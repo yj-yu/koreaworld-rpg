@@ -61,11 +61,46 @@ for (const [province, , address] of treeProvinces) {
       assert.ok(step.metres >= 100 && step.metres <= 1500);
     }
   }
+  // A player can omit the village between the district and species.
+  const local = treeSearch(rows, () => assert.fail('Korean input triggered a translation'));
+  const groups = new Map();
+  for (const row of rows) {
+    const query = row.district + row.species;
+    if (!groups.has(query)) groups.set(query, []);
+    groups.get(query).push(row);
+  }
+  for (const [query, group] of groups) {
+    assert.deepEqual(local.find({ query }), group, query);
+    const init = query.replace(/[가-힣]/g, c =>
+      'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[(c.charCodeAt(0) - 44032) / 588 | 0]);
+    const { district, species } = group[0];
+    assert.deepEqual(local.find({ query: init, district, species }), group, init);
+  }
+  const solitary = rows.filter(row => !row.near.length);
+  if (solitary.length > 1) {
+    assert.equal(solitary[0].near, solitary[1].near);
+    assert.ok(Object.isFrozen(solitary[0].near));
+    assert.deepEqual(treeWalk(solitary[0]), [{ tree: solitary[0], metres: 0 }]);
+  }
   const nearby = search.find({ nearby: true });
   assert.ok(nearby.length && nearby.every(row => row.near.length));
   starts += nearby.length;
+  if (province === '경북') {
+    const probe = '울진군 회화나무';
+    const expected = local.find({ query: probe, nearby: true });
+    assert.ok(expected.length && expected.every(row => row.district === '울진군' && row.species === '회화나무'));
+    for (const query of ['ㅇㅈㄱㅎㅎㄴㅁ', '울진군ㅎㅎㄴㅁ', 'ㅇㅈㄱ회화나무']) {
+      assert.deepEqual(local.find({ query, nearby: true, district: '울진군' }), expected, query);
+    }
+  }
   const first = nearby[0];
   const criteria = { district: first.district, species: first.species, nearby: true };
+  const compact = first.district + first.species;
+  const english = (search.label(first.district) + search.label(first.species)).replaceAll(' ', '');
+  for (const query of [compact, compact.normalize('NFD'), english, first.district + ' ' + first.species]) {
+    assert.deepEqual(search.find({ ...criteria, query }), search.find(criteria), query);
+    assert.deepEqual(search.find({ ...criteria, query, district: '없는군' }), []);
+  }
   assert.ok(search.find({ ...criteria, query: first.locality }).includes(first));
   assert.ok(search.find({ ...criteria, query: search.name(first).toUpperCase() }).includes(first));
   for (const order of ['age', 'height', 'girth']) {

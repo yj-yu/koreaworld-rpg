@@ -1,3 +1,9 @@
+import { inlandMeals } from './inland-meals.mjs';
+import { yeongnamMeals } from './yeongnam-meals.mjs';
+import { woodlandMeals } from './woodland-meals.mjs';
+import { shoreMeals } from './shore-meals.mjs';
+import { localMeals } from './local-meals.mjs';
+
 // Food associations only. No claims about vendors, GI status of meals, or stock.
 // Source: NAQS, 2025-06-18, regional table on p. 3 (KOGL attribution, text).
 // https://www.korea.kr/briefing/pressReleaseView.do?newsId=156711682
@@ -65,6 +71,11 @@ export const meals = [
   ['충북 단양군', '단양구경시장', '단양마늘', '마늘빵', 'garlic bread', '🧄'],
   ['충북 영동군', '영동전통시장', '영동포도', '포도화채', 'grape punch', '🍇'],
   ['충북 충주시', '엄정내창시장', '충주사과', '사과칩', 'apple chips', '🍎'],
+  ...woodlandMeals,
+  ...shoreMeals,
+  ...localMeals,
+  ...inlandMeals,
+  ...yeongnamMeals,
 ];
 
 // Reuse the directory's vetted coordinates without shipping a second catalogue
@@ -81,6 +92,6 @@ export function bakeMeals(markets, cities) {
     const [, , , lat, lon] = matches[0];
     return JSON.stringify([city, name, lat, lon, dish, icon]);
   });
-  return '// Game dishes inspired by NAQS regional products. SEMAS locations. See scripts/journey/regional-meals.mjs.\n'
+  return '// Game dishes inspired by regional products. SEMAS locations. See scripts/journey/regional-meals.mjs.\n'
     + 'export function regionalMeals() { return [\n' + rows.join(',\n') + '\n]; }\n';
 }

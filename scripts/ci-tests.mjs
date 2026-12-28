@@ -78,7 +78,9 @@ const seconds = {
 const pipelineParts = ['high', 'still', 'top', 'first', 'cold'].flatMap(part => ['webgpu', 'webgl2'].map(mode => `webgpu-pipeline.mjs --${mode} --${part}`));
 const hookParts = ['usual', 'thin'].flatMap(part => ['target', 'gl'].map(mode => `webgpu-hooks.mjs --${mode} --${part}`)); // together they took over nine minutes on a busy runner
 const units = names => [...names].flatMap(n => n === 'webgpu-pipeline.mjs' ? pipelineParts : n === 'webgpu-hooks.mjs' ? hookParts : [n]);
-const cost = name => name.includes(' ') ? 95 : seconds[name.replace(/\.mjs$/, '')] ?? 1;
+// Busy train 52301988805: first frames took 209-247 s, top views 58-84 s.
+const partSeconds = { '--usual': 345, '--thin': 195, '--high': 200, '--still': 115, '--top': 70, '--first': 230, '--cold': 155 };
+const cost = name => name.includes(' ') ? partSeconds[name.split(' ').at(-1)] ?? 95 : seconds[name.replace(/\.mjs$/, '')] ?? 1;
 
 // Balance the workers after choosing the existing number of runners.
 // On two hosted runs the usual target hooks took 478 s and the palace

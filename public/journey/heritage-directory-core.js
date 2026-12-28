@@ -50,6 +50,71 @@ export function nearestProvince(cities, { x, z }, cityAt) {
 
 const normalize = value => value.normalize('NFC').toLowerCase().replace(/[\s'()-]/g, '');
 
+// The two province directories share this module already. Compile only the
+// current words, without adding another per-site index or holding past queries.
+export function directoryTerms(query, rawNames = false) {
+  return query.trim().split(/\s+/).map(normalize).filter(Boolean).map(text => ({
+    text, latin: /[a-z]/.test(text), ranges: letterRanges(text, rawNames),
+    qualified: /^[가-힣]{1,6}[시군]./.test(text), numeric: /^\d+$/.test(text),
+  }));
+}
+
+const consonants = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+function letterRanges(text, rawNames) {
+  // Keep pasted input from creating an unbounded typed array. A single
+  // word longer than 256 characters exceeds the directory labels.
+  if (text.length > 256 || !/[ㄱ-ㅎ]/.test(text) && !(rawNames && /[가-힣]/.test(text) && !/[a-z]/.test(text))) return null;
+  // A leading consonant covers 21 vowels times 28 final sounds. A
+  // complete syllable, digit or other character still matches literally.
+  const ranges = new Uint16Array(text.length * 2);
+  for (let i = 0; i < text.length; i++) {
+    const index = consonants.indexOf(text[i]);
+    const lower = index < 0 ? text.charCodeAt(i) : 0xac00 + index * 588;
+    ranges[i * 2] = lower;
+    ranges[i * 2 + 1] = index < 0 ? lower : lower + 587;
+  }
+  return ranges;
+}
+
+function matchesAt(value, start, ranges, offset, length) {
+  for (let i = 0; i < length; i++) {
+    // Registry names can contain spaces and paired names in parentheses.
+    let code = value.charCodeAt(start++);
+    while (code <= 45 && " '()-".includes(value[start - 1])) code = value.charCodeAt(start++);
+    if (start > value.length) return false;
+    const j = (offset + i) * 2;
+    if (code < ranges[j] || code > ranges[j + 1]) return false;
+  }
+  return true;
+}
+
+function containsRange(value, ranges, offset = 0) {
+  const size = ranges.length / 2 - offset;
+  const lower = ranges[offset * 2], upper = ranges[offset * 2 + 1];
+  for (let i = 0; i <= value.length - size; i++) {
+    const code = value.charCodeAt(i);
+    if (code >= lower && code <= upper && matchesAt(value, i + 1, ranges, offset + 1, size - 1)) return true;
+  }
+  return false;
+}
+
+// An explicit district must come from this same record. The remainder may
+// describe only a species or part of a site name, skipping a village label.
+export function districtMatch(term, district, englishDistrict, name) {
+  const { text, ranges, qualified, latin } = term;
+  if (ranges) {
+    if (containsRange(name, ranges) || containsRange(district, ranges)) return true;
+    return text.length > district.length && matchesAt(district, 0, ranges, 0, district.length) &&
+      containsRange(name, ranges, district.length);
+  }
+  if (qualified && text.startsWith(district)) return name.includes(text.slice(district.length));
+  if (latin && englishDistrict) {
+    return text.length > englishDistrict.length && text.startsWith(englishDistrict) &&
+      name.includes(text.slice(englishDistrict.length));
+  }
+  return false;
+}
+
 // Whole-name lookup can decline long names and ordinal numbers. Keep those searchable
 // by romanizing the individual Hangul runs with the existing place-name dictionaries.
 export function englishSite(value, lang) {
@@ -76,25 +141,31 @@ export function heritageRows(data, province, { x, z }, toXZ, en = s => s) {
     let area = districts.get(district);
     if (!area) {
       const label = en(district);
-      area = { label, search: normalize(district + '|' + label) };
+      area = { label, search: normalize(label) };
       districts.set(district, area);
     }
     const enName = en(name), enDistrict = area.label;
     return { id, district, name, type, enName, enDistrict, stamp, x: mx, z: mz,
       distance: Math.hypot(mx - x, mz - z),
-      search: normalize(name + '|' + enName), districtSearch: area.search };
+      enSearch: normalize(enName), districtSearch: area.search };
   });
   return rows.sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id));
 }
 
 export function findHeritage(rows, { query = '', district, type, stamp } = {}) {
-  const terms = query.trim().split(/\s+/).map(normalize).filter(Boolean);
-  const numeric = terms.some(term => /^\d+$/.test(term));
+  // Keep only the folded English key. Compare raw Korean letters with
+  // the same range matcher as initials so spaces require no extra index.
+  const terms = directoryTerms(query, true);
   return rows.filter(row => {
     if ((district && row.district !== district) || (type && row.type !== type) || (stamp && !row.stamp)) return false;
     for (const term of terms) {
-      if (numeric && row.id.includes(term)) continue;
-      if (!row.search.includes(term) && !row.districtSearch.includes(term)) return false;
+      if (term.numeric && row.id.includes(term.text)) continue;
+      if (term.ranges) {
+        if (!districtMatch(term, row.district, row.districtSearch, row.name)) return false;
+        continue;
+      }
+      if (row.enSearch.includes(term.text) || row.districtSearch.includes(term.text)) continue;
+      if (!districtMatch(term, row.district, row.districtSearch, row.enSearch)) return false;
     }
     return true;
   });

@@ -79,6 +79,17 @@ for (const selected of [new Map(), pick('phone'), pick('public-loading', 'phone'
   assert.ok(runs.every(r => r.length >= 2 && r.length <= 4), 'pipeline runs on each runner: ' + runs.map(r => r.length));
   assert.deepEqual(runs.flat().sort(), ['webgl2', 'webgpu'].flatMap(m => ['cold', 'first', 'high', 'still', 'top'].map(p => `--${m} --${p}`)));
 }
+// The two graphics suites alone took over 2,600 worker-seconds in train 52301988805.
+{
+  const graphics = ['webgpu-hooks.mjs', 'webgpu-pipeline.mjs'];
+  const batches = shards(graphics);
+  assert.equal(batches.length, 4);
+  for (const flag of ['--first', '--usual']) {
+    assert.equal(batches.filter(group => group.some(unit => unit.endsWith(flag))).length, 2, flag);
+  }
+  const expected = executionPlan(graphics).map(e => [e.name, ...e.args].join(' '));
+  assert.deepEqual(batches.flat().sort(), expected.sort());
+}
 const groups = shards(everything);
 assert.equal(groups.length, 8);
 // Above the ordinary three-runner plan, the matrix still dispatches

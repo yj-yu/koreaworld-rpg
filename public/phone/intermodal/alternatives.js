@@ -1,5 +1,5 @@
 import { nextRun } from './service.js';
-import { search } from './route.js';
+import { search, CHANGE, walkMinutes } from './route.js';
 
 const radius = 5000;
 const budget = 8;
@@ -83,21 +83,40 @@ function canBoard({ offset, entries, rows }, from, query) {
   return false;
 }
 
-// For direct trips scan boarding entries once per nearby origin, not
-// once per pair. Rank only services that can actually run in the window.
-// This also covers towns with more than nine nearby stations or terminals.
-function directArrivals({ offset, entries, rows }, from, { weekday, minute }, targets) {
-  const arrivals = new Map();
-  for (let i = 2 * offset[from]; i < 2 * offset[from + 1]; i += 2) {
-    const row = rows[entries[i]], j = entries[i + 1], { base, calls } = row;
-    const start = nextRun(row, weekday, minute - calls[j + 2], minute + 1440 - calls[j + 4]);
-    for (let p = j + 3; p < calls.length; p += 3) {
-      const arrive = start + calls[p + 1];
-      if (arrive > minute + 1440) break;
-      const to = base + calls[p];
-      if (targets.has(to) && arrive < (arrivals.get(to) ?? Infinity)) arrivals.set(to, arrive);
+// Share the timetable scan across nearby destinations. Direct searches
+// visit all nearby origins. One-change searches reuse the same scan
+// from platforms reached by a first ride and at most one walk.
+function nearbyArrivals({ offset, entries, rows }, from, query, targets, paths) {
+  const { minute, weekday, mode = 'any', maxWalk = 750 } = query;
+  const arrivals = new Map(), changes = paths && new Map();
+  function offer(map, id, time) {
+    if (time < (map.get(id) ?? Infinity)) map.set(id, time);
+  }
+  function scan(id, ready, first) {
+    for (let i = 2 * offset[id]; i < 2 * offset[id + 1]; i += 2) {
+      const row = rows[entries[i]], j = entries[i + 1], { base, calls } = row;
+      const start = nextRun(row, weekday, ready - calls[j + 2], minute + 1440 - calls[j + 4]);
+      for (let p = j + 3; p < calls.length; p += 3) {
+        const arrive = start + calls[p + 1], to = base + calls[p];
+        if (arrive > minute + 1440) break;
+        if (to === from || to === id) continue;
+        if (targets.has(to)) offer(arrivals, to, arrive);
+        if (first) offer(changes, to, arrive + CHANGE);
+      }
     }
   }
+  scan(from, minute, !!changes);
+  if (!changes) return arrivals;
+  // Only vehicle arrivals can initiate a walk. Snapshot before adding
+  // walked platforms so a second short walk cannot extend the radius.
+  if (mode === 'any' && maxWalk) {
+    for (const [id, time] of [...changes]) {
+      for (const [to, meters] of paths[id]) {
+        if (to !== from && meters <= maxWalk) offer(changes, to, time + walkMinutes(meters));
+      }
+    }
+  }
+  for (const [id, time] of changes) scan(id, time, false);
   return arrivals;
 }
 
@@ -135,7 +154,17 @@ function connectedPairs(graph, query, origins, pairs) {
       }
     }
   }
-  return pairs.filter(({ from, to }) => sources[from] & landed[to]);
+  const possible = pairs.filter(({ from, to }) => sources[from] & landed[to]);
+  if (transfers !== 1 || possible.length <= budget) return possible;
+  // Topology alone cannot distinguish a missed last bus from a viable
+  // connection. Share a timetable scan across destinations per origin
+  // before allocating the eight full journey searches.
+  const targets = new Set(possible.map(p => p.to)), byOrigin = new Map();
+  for (const pair of possible) {
+    if (!byOrigin.has(pair.from)) byOrigin.set(pair.from, nearbyArrivals(graph, pair.from, query, targets, paths));
+    pair.arrival = byOrigin.get(pair.from).get(pair.to) ?? Infinity;
+  }
+  return possible.filter(p => Number.isFinite(p.arrival)).sort(rank);
 }
 
 const displacement = pair => pair.fromMeters + pair.toMeters;
@@ -154,7 +183,7 @@ export function alternatives(directory, graph, query) {
   const targets = query.transfers === 0 && new Set(destinations.map(b => b.id));
   const pairs = [];
   for (const a of origins) {
-    const times = targets && directArrivals(graph, a.id, query, targets);
+    const times = targets && nearbyArrivals(graph, a.id, query, targets);
     for (const b of destinations) {
       const from = a.id, to = b.id;
       if (from === to || (from === query.from && to === query.to)) continue;

@@ -25,7 +25,7 @@ const tasting = createTasting(saved, FOOD_DATA, toXZ, regionalMeals());
 const market = createMarketCore(MARKET_DATA, toXZ);
 const newSpots = tasting.spots.filter(s => s.regional);
 assert.equal(newSpots.length, meals.length);
-assert.ok(newSpots.length >= 50);
+assert.ok(newSpots.length >= 117);
 assert.equal(new Set(newSpots.map(s => s.city.split(' ')[0])).size, 9);
 assert.equal(new Set(tasting.spots.map(s => s.id)).size, tasting.spots.length);
 assert.deepEqual(tasting.log(), [original]);
@@ -58,7 +58,25 @@ for (const [i, spot] of newSpots.entries()) {
   assert.equal(saved.taste[spot.id], 999);
   seen.add(city);
 }
-assert.ok(seen.size >= 50);
+assert.ok(seen.size >= 109);
+// Every district present in both the market directory and city guide gets a dish.
+const districts = new Set(CITY_DATA.cities.map(c => c.id));
+for (const [, district] of anchors) {
+  if (districts.has(district)) assert.ok(seen.has(district), district);
+}
+// Restoring a completed original district must not unlock its rewards twice.
+const priorSave = {};
+const before = createTasting(priorSave, FOOD_DATA, toXZ, regionalMeals().slice(0, 59));
+const completed = new Set();
+for (const spot of before.spots.filter(s => s.regional)) {
+  if (before.taste(spot, 123).cityDone) completed.add(spot.city);
+}
+assert.equal(completed.size, 51);
+const restored = createTasting(priorSave, FOOD_DATA, toXZ, regionalMeals());
+assert.deepEqual(restored.log(), before.log());
+for (const spot of restored.spots.filter(s => s.regional)) {
+  assert.equal(restored.taste(spot, 456).first, !completed.has(spot.city));
+}
 assert.equal(createTasting(saved, FOOD_DATA, toXZ, regionalMeals()).progress().got, newSpots.length + 1);
 assert.deepEqual(Object.keys(saved), ['taste']);
 console.log('[PASS] provincial game tasting', { districts: seen.size, dishes: meals.length, gzip: gzipSync(source).length });

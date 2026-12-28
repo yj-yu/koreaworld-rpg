@@ -154,6 +154,35 @@ assert.equal(daejeon[0].from, goesan.from);
 assert.equal(daejeon[0].to, station('대전', false));
 assert.ok(daejeon.some(x => x.from === goesan.from && x.to === station('신흥동', false)));
 
+// A dense terminal district can use all eight searches before the
+// faster Daejeon rail connection. The Centum endpoint remains explicit.
+const bexco = directory.stops.findIndex(([name, x, z]) => name === '벡스코' && x === 190232 && z === 266166);
+assert.ok(bexco >= 0);
+const evening = { from: station('대전청사', false), to: bexco, weekday: 1, minute: 1050, transfers: 1 };
+assert.deepEqual(search(network, evening), []);
+const [centum] = alternatives(directory, network, evening);
+assert.equal(centum.from, station('대전', true));
+assert.equal(centum.to, station('센텀', true));
+assert.equal(centum.toMeters, 1619);
+assert.equal(centum.journey.arrive, 1224);
+
+// Eight closer connections leave a minute before the feeder can
+// change. Only the ninth has a usable onward departure that day.
+const lateChangeTown = makeDirectory([[0], [30000], [15000], ...Array.from({ length: 9 }, (_, i) => [30010 + i])]);
+const timed = [line(0, 2, 20), ...Array.from({ length: 9 }, (_, i) => line(2, i + 3, i === 8 ? 38 : 37, 1))];
+const one = { ...query, transfers: 1 };
+const [lastBus] = alternatives(lateChangeTown, prepare(lateChangeTown, [timed]), one);
+assert.equal(lastBus.to, 11);
+assert.equal(lastBus.journey.arrive, 48);
+assert.equal(lastBus.journey.transfers, 1);
+lateChangeTown.stops.push(['change', 15065, 0]);
+lateChangeTown.modes[1].base++;
+lateChangeTown.walks = [[2, 12, 65]];
+timed[9] = line(12, 11, 39, 1);
+const curb = prepare(lateChangeTown, [timed]);
+assert.equal(alternatives(lateChangeTown, curb, { ...one, maxWalk: 65 })[0].journey.arrive, 49);
+assert.deepEqual(alternatives(lateChangeTown, curb, { ...one, maxWalk: 64 }), []);
+
 // Eight closer candidates require two walks in succession. The ninth
 // is a valid two-change journey via a repeated stop.
 const crowded = makeDirectory([[0], [30000], [11000], [11100], [11200], [18000],

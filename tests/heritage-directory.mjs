@@ -64,11 +64,35 @@ for (const [province, , address] of provinces) {
     }
     total++;
   }
+  // Keep the displayed county even when the formal title repeats its stem,
+  // such as 고령군 + 고령 주산성. Search results retain proximity order.
+  for (const row of rows) {
+    const stem = row.district.slice(0, -1);
+    const site = row.name.startsWith(stem + ' ') ? row.name.slice(stem.length + 1) : row.name;
+    const query = (row.district + site).replaceAll(' ', '');
+    const matches = findHeritage(rows, { query });
+    assert.ok(matches.includes(row), query);
+    assert.ok(matches.every(m => m.district === row.district), query);
+    assert.ok(matches.every((m, i) => !i || m.distance >= matches[i - 1].distance), query);
+  }
   const first = rows[0];
   for (const query of [first.enName, first.name, first.enDistrict + ' ' + first.id]) {
     assert.equal(findHeritage(rows, { query, district: first.district, type: first.type })[0], first);
   }
+  const joined = (first.enDistrict + first.enName).replaceAll(' ', '').toUpperCase();
+  assert.ok(findHeritage(rows, { query: joined, type: first.type }).includes(first));
   assert.deepEqual(findHeritage(rows, { stamp: true }), rows.filter(r => r.stamp));
+  if (province === '경북') {
+    const match = rows.find(r => r.id === '1333700610000');
+    assert.ok(match?.stamp);
+    const filters = { stamp: true, type: 'fort', district: '고령군' };
+    for (const query of ['고령군주산성', '고령군 고령 주산성', 'ㄱㄹㄱㅈㅅㅅ', '고령군ㅈㅅㅅ', 'ㄱㄹㄱ 주산성 700610000']) {
+      assert.deepEqual(findHeritage(rows, { query: query.normalize('NFD'), ...filters }), [match], query);
+    }
+    assert.deepEqual(findHeritage(rows, { query: '고령군주산성', type: 'temple' }), []);
+    assert.deepEqual(findHeritage(rows, { query: '고령군주산성', district: '영덕군' }), []);
+    assert.deepEqual(findHeritage(rows, { query: '영덕군주산성' }), []);
+  }
   assert.deepEqual(findHeritage(rows, { query: 'no such name 99999999999' }), []);
   // A single query can match three different fields. Keep ID fragments
   // searchable without embedding each 13-digit ID in a bilingual string.

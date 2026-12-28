@@ -1,6 +1,7 @@
 import { nextRun, previousRun } from './service.js';
 
-const CHANGE = 8;
+export const CHANGE = 8;
+export const walkMinutes = meters => Math.max(1, Math.ceil(meters / 65));
 
 // Index boardings, not every departure. Repeated stops have separate entries.
 export function prepare(directory, tables) {
@@ -156,7 +157,7 @@ export function search(graph, { from, to, weekday, minute, mode = 'any', transfe
       if (at.time >= best[to]) continue;
       for (const [dest, meters] of paths[id]) {
         if (dest === to || meters > maxWalk) continue;
-        const time = at.time + Math.max(1, Math.ceil(meters / 65));
+        const time = at.time + walkMinutes(meters);
         if (time >= board[dest]) continue;
         board[dest] = time;
         const leg = { mode: 'walk', from: id, to: dest, depart: at.time, arrive: time, meters, estimated: true };

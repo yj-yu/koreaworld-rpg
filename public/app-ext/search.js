@@ -20,13 +20,35 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   const dist = i => distanceFrom(i, pos), esc = s => (s || '').replace(/</g, '&lt;');
   const { db, pushDb } = searchRows();
   const add = (n, s, c, a, o) => pushDb([n, s, c, ...xz(a, o)]);
-  const stg = v => (v ? svJ(ds.k, v) : ldJ(ds.k, []));
+  function recentPlaces() {
+    const rows = ldJ(ds.k, []);
+    if (!Array.isArray(rows)) return [];
+    return rows.filter(r => Array.isArray(r) && typeof r[0] === 'string' && r[0] &&
+      (r[1] == null || typeof r[1] === 'string') && typeof r[2] === 'string' &&
+      Number.isFinite(r[3]) && Number.isFinite(r[4])).slice(0, 6);
+  }
   function remember(i, arrival) {
-    const previous = stg().filter(r => r[0] !== i[0] || Math.hypot(r[3] - i[3], r[4] - i[4]) >= 5);
-    stg([[...i.slice(0, 5), '최근', ...(arrival ? [arrival] : [])], ...previous].slice(0, 6));
+    const previous = recentPlaces().filter(r => r[0] !== i[0] || Math.hypot(r[3] - i[3], r[4] - i[4]) >= 5);
+    svJ(ds.k, [[...i.slice(0, 5), '최근', ...(arrival ? [arrival] : [])], ...previous].slice(0, 6));
   }
   const rememberPoint = (x, z, label) => remember([label || fx(...ll(x, z)), '', 'p', x, z]);
-  const syncPool = () => { map.syncCommunity?.(); for (const p of map.pool) pushDb(Object.assign([p.n, p.s, p.c, p.x, p.z], { en: ltn(p.en?.normalize('NFD') || '') || undefined })); };
+  // map.js appends places. An atlas extension can notify us both through
+  // onExtend and through the resolved enableKorea call.
+  let indexedPool, indexedCount = 0;
+  function syncPool() {
+    map.syncCommunity?.();
+    const pool = map.pool;
+    if (pool !== indexedPool || pool.length < indexedCount) {
+      indexedPool = pool;
+      indexedCount = 0;
+    }
+    for (; indexedCount < pool.length; indexedCount++) {
+      const p = pool[indexedCount];
+      const row = [p.n, p.s, p.c, p.x, p.z];
+      row.en = ltn(p.en?.normalize('NFD') || '') || undefined;
+      pushDb(row);
+    }
+  }
 
   const init = () => {
     if (ex++) return; syncPool();
@@ -305,7 +327,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
       return;
     }
     const e = parseExternalMapInput(q);
-    const recent = !q && tab === 'a' ? stg() : [];
+    const recent = !q && tab === 'a' ? recentPlaces() : [];
     vw = e ? (e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon), e.source]] : [])
       : localRows ?? [...recent, ...find(q, tab).filter(i => !recent.some(r => r[0] === i[0] && Math.hypot(r[3] - i[3], r[4] - i[4]) < 5))];
     if (!e && q[1]) for (const place of nom) appendUnique(vw, place);

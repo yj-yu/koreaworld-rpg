@@ -22,16 +22,30 @@ export function createTasting(saved, food, toXZ, regional = []) {
     const [x, z] = toXZ(lat, lon);
     spots.push({ id: city + '/' + name, city, name, x, z, dish, icon, regional: true });
   }
+  // A fixed spot outside the 2R square cannot enter the strict R circle
+  // while both coordinates stay within R of this scan, even diagonally.
+  // Recheck a lone candidate on every call. For overlaps retain list order.
+  let scanX = NaN, scanZ = NaN, candidate = null;
   const near = (x, z) => {
-    let b = null, bd = TASTE_R;
-    for (const s of spots) {
+    if (Math.abs(x - scanX) <= TASTE_R && Math.abs(z - scanZ) <= TASTE_R) {
+      return candidate && Math.hypot(candidate.x - x, candidate.z - z) < TASTE_R ? candidate : null;
+    }
+    let b = null, bd = TASTE_R, count = 0;
+    candidate = null;
+    for (let i = 0; i < spots.length; i++) {
+      const s = spots[i];
       const dx = s.x - x;
-      if (Math.abs(dx) >= bd) continue;
+      if (Math.abs(dx) > 2 * TASTE_R) continue;
       const dz = s.z - z;
-      if (Math.abs(dz) >= bd) continue;
+      if (Math.abs(dz) > 2 * TASTE_R) continue;
+      candidate = s;
+      count++;
+      if (Math.abs(dx) >= bd || Math.abs(dz) >= bd) continue;
       const d = Math.hypot(dx, dz);
       if (d < bd) { b = s; bd = d; }
     }
+    scanX = count < 2 ? x : NaN;
+    scanZ = z;
     return b;
   };
   const ofCity = c => spots.filter(s => s.city === c);

@@ -587,6 +587,17 @@ const {
     assert.deepEqual(pinHistory[1], ['Map pin', '', 'p', 31, -91, '최근']);
     assert.equal(pinHistory.filter(row => row[0] === 'Map pin').length, 1);
     assert.equal(teleports.length, visits, 'recording a map click must not travel twice');
+    // A broken record must not hide valid destinations or block the next save.
+    store.sw_test_recent = JSON.stringify([null, ['Bad pin', '', 'p', null, 42], pinHistory[1]]);
+    mgr.openModal('');
+    assert.ok(ls.innerHTML.includes('Map pin'));
+    assert.ok(!ls.innerHTML.includes('Bad pin'));
+    mgr.rememberPoint(2, 3, 'Another pin');
+    assert.deepEqual(JSON.parse(store.sw_test_recent).slice(1), [pinHistory[1]]);
+    store.sw_test_recent = '{}';
+    mgr.rememberPoint(4, 5, 'Recovered');
+    assert.deepEqual(JSON.parse(store.sw_test_recent), [['Recovered', '', 'p', 4, 5, '최근']]);
+    store.sw_test_recent = JSON.stringify(pinHistory);
     // The same itinerary must stay local even if typed on a filtered tab.
     mgr.openModal('');
     const station = makeEl('button');
