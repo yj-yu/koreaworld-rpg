@@ -761,6 +761,13 @@ Six corners of the two buildings in the square photograph give an approximate vi
 
 The left side of the wide view shows the pitch, overhang, seams and low caps on the rectangular stacks. The portrait view gives another angle on the right roof line. The game map supplies both footprints. The roof valleys, seam spacing, hidden stacks, small flues and rain hats are estimates.
 
+<a id="hoeryong-windows"></a>
+### 회령 큰길 양쪽의 창 / Windows along the avenue in Hoeryong
+
+[광장 전경](https://www.flickr.com/photos/zaruka/9165867332/)의 두 건물에서 흰 벽 세 층과 넓은 창 여섯 칸, 기둥 뒤로 보이는 짙은 창틀과 커튼, 낮은 회색 기단을 참고했다. [거리 사진](https://www.flickr.com/photos/zaruka/9163648145/)에서 옆면의 창 간격을 가늠했다. 출입구, 홈통, 열린 창의 수와 위치, 보이지 않는 뒷면은 창작했다. 비탈에 맞춰 1층 창턱 높이를 조절했다.
+
+The wide view shows three white storeys, six broad windows across each end, dark panes, curtains and low grey plinths. The street view helped estimate spacing on the side walls. The doors, drainpipes, number and placement of open sashes and unseen rear elevations are interpretations. The lower sills step down the slope.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 

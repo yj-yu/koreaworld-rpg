@@ -1412,6 +1412,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const shopCycle=streetDisplays([hoeryongShop],'north-hoeryong-bicycle.js',162);
   const squarePosts=streetDisplays([hoeryongSquare],'north-hoeryong-pillars.js',312);
   const roofView=streetDisplays([hoeryongAvenue],'north-hoeryong-roofs.js',312);
+  const blockFronts=streetDisplays([hoeryongAvenue],'north-hoeryong-windows.js',285);
   const harvest=streetDisplays([migok],'north-migok.js',382);
   const orchard=streetDisplays([kosan],'north-kosan.js',232);
   const applePicker=streetDisplays([kosan],'north-apple-picker.js',99);
@@ -1689,6 +1690,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(posts)work.push(posts);
     const roofSheets=roofView.refresh(x,z,collider);
     if(roofSheets)work.push(roofSheets);
+    const frontWalls=blockFronts.refresh(x,z,collider);
+    if(frontWalls)work.push(frontWalls);
     const rice=harvest.refresh(x,z,collider);
     if(rice)work.push(rice);
     const apples=orchard.refresh(x,z,collider);
@@ -1857,6 +1860,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       shopCycle.release();
       squarePosts.release();
       roofView.release();
+      blockFronts.release();
       cornerGarden.release();
       harvest.release();
       orchard.release();

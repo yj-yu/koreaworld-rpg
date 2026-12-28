@@ -121,6 +121,9 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, []);
   } else if (f === 'public/app-ext/north-pedestrian.js') {
     assert.deepEqual(imps, ['./north-moorings.js', './north-arm-poses.js']);
+  } else if (f === 'public/app-ext/north-hoeryong-windows.js') {
+    // Windows and roof edges use the same twelve wall lengths.
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-hoeryong-roofs.js']);
   } else if (f === 'public/app-ext/north-hyesan-shopfront.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js', './north-arm-poses.js',
       './north-pedestrian.js', './north-hyesan-handcarts.js']);

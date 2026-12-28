@@ -28,6 +28,7 @@ import { createScenery as posterWagon } from '../public/app-ext/north-hoeryong-b
 import { createScenery as shopBicycle } from '../public/app-ext/north-hoeryong-bicycle.js';
 import { createScenery as starPillars } from '../public/app-ext/north-hoeryong-pillars.js';
 import { createScenery as avenueRoofs, streetBlocks } from '../public/app-ext/north-hoeryong-roofs.js';
+import { createScenery as avenueWindows } from '../public/app-ext/north-hoeryong-windows.js';
 import { createScenery as flowerbed } from '../public/app-ext/north-hoeryong-flowerbed.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
@@ -1985,6 +1986,44 @@ try{
     late.dispose();await late.ready;
     assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
     console.log('[PASS] Hoeryong roofs',tris,'triangles',bytes,'bytes, sloping landings and free eaves');
+  }
+  {
+    const site=hoeryongAvenue;
+    const make=(terrain=world.north.terrain)=>avenueWindows({T,scene,sites:[site],terrain,collider});
+    const view=make();await view.ready;
+    assert.equal(scene.children.length,1);
+    const mesh=scene.getObjectByName('KP Hoeryong windows');
+    const {tris,bytes,getReleased}=measure(scene);
+    assert.ok(tris<20000&&bytes<2e6);
+    assert.equal(collider.extra.length,base+32);
+    // The two streets slope in different directions. Check the sill,
+    // both doorways on each long wall, and the clear strip beyond.
+    let doors=0;
+    for(const {wall} of streetBlocks)for(let j=0;j<wall.length;j++){
+      const [u,v]=wall[j],[m,n]=wall[(j+1)%wall.length];
+      const len=Math.hypot(m-u,n-v),c=(m-u)/len,s=(n-v)/len;
+      const hit=(t,a)=>{
+        const x=site.x+u+c*t-s*a,z=site.z+v+s*t+c*a;
+        return !!collider.push({x,z},.43,surfaceAt(x,z)+.62);
+      };
+      let entry=false;
+      for(let t=2.4;t<len-2.4;t+=.271){
+        assert.ok(hit(t,.59));
+        assert.ok(!hit(t,.959));
+        const contact=hit(t,.885);
+        if(contact&&!entry)doors++;
+        entry=contact;
+      }
+    }
+    assert.equal(doors,8);
+    releaseOwned(view,mesh.geometry);
+    assert.equal(getReleased(),3);
+    assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+    let resolve;
+    const late=make(()=>new Promise(r=>{resolve=r;}));
+    late.dispose();resolve(null);await late.ready;
+    assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+    console.log('[PASS] Hoeryong windows',tris,'triangles',bytes,'bytes, eight doorways and twelve walls');
   }
   {
     const {x,z,angle}=kosan,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);

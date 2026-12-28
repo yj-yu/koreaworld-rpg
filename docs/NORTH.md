@@ -404,6 +404,10 @@ Turn past the shop's flower bed and cross the square in Hoeryong. A pair of ston
 
 Beyond the pillars, two blue roofs follow the avenue. The roof valleys turn at the inner corners. From above, look for short rectangular stacks and rain hats between the seams of the metal sheets.
 
+푸른 지붕 아래 흰 건물은 광장 쪽으로 한 층에 창이 여섯 칸씩 난다. 두 건물 사이로 걸으면 커튼을 걷은 집과 창 한 짝을 연 집이 보인다. 푸른 차양이 달린 출입문은 양쪽 긴 벽에 있다.
+
+Under the blue roofs each white building has six wide windows per floor facing the square. Walk down the avenue to see gathered curtains and occasional open casements. Blue canopies mark the doors along the long walls.
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)
