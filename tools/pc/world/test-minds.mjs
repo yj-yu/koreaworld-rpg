@@ -97,6 +97,60 @@ const mini=profile('mini'),config=mindBudget(mini);
   assert.equal(read().sleeping,1);
   console.log('[PASS] Observed stops, no invented meal, short shifts, clock precedence and need cache');
 }
+// A long shift is still one plan. Only the person being asked can look
+// beyond the ambient window. No extra destinations go to the worker.
+{
+  const plan=[[0,12,'home_rest','home'],[12,15,'work_focus','office'],
+    [15,18.25,'work_focus','office'],[18.25,18.75,'commute_transit','home'],
+    [18.75,24,'home_rest','home']];
+  const a={npc:{uuid:'a',age:31,plan},activity:'work_focus',x:0,y:0,z:1};
+  const peer={...a,npc:{...a.npc,uuid:'b'}};
+  const g={hour:14.5,npc:{active:[peer,a],talkingTo:'a'},st:{pos:{x:0,y:0,z:0}}};
+  const read=()=>sense(2,{planAt,storyRole,isMealActivity},g,null);
+  const city=neighbours(config), ask=async()=> (await city.sample(read()))[0];
+  const snapshot=structuredClone(plan);
+  let row=await ask();
+  assert.equal(row.id,'a');
+  assert.equal(row.facts.next,'homeward');
+  assert.equal(row.facts.nextMinute,1095);
+  assert.equal(row.facts.nextIn,225);
+  assert.equal(read().people[1].next,undefined);
+  assert.doesNotMatch(JSON.stringify(read()),/office|work_focus|commute_transit/);
+  assert.match(residentReply(row,'다음 일정은 몇 시예요?',false),/집에 가려고요.*오후 6시 15분/);
+  assert.match(residentReply(row,'다음 일정까지 얼마나 남았어요?',false),/3시간 45분/);
+  assert.match(residentReply(row,'다음 일정까지 몇 분 남았어요?',false),/225분/);
+  assert.match(residentReply(row,'How long until your next activity?',true),/3 hours and 45 minutes/);
+  assert.deepEqual(plan,snapshot);
+  g.hour=15.25;
+  assert.equal(read().people[1].next,undefined,'no distant plan on a bystander');
+  assert.match(residentReply(await ask(),'다음 일정까지 얼마나 남았어요?',false),/3시간 정도/);
+  g.hour=17;
+  assert.equal(read().people[1].next,'leave');
+  g.hour=18.1;
+  assert.equal(read().people[0].cue,'leave');
+  g.hour=19;
+  row=await ask();
+  assert.equal(row.facts.next,undefined);
+  assert.match(residentReply(row,'다음 일정은 뭐예요?',false),/오늘.*없어요/);
+  assert.match(residentReply(row,'When is your next activity?',true),/scheduled today/);
+  assert.equal(residentReply(row,'When is your next shift?',true),undefined);
+  g.npc.talkingTo='b';
+  assert.equal((await city.sample(read()))[1].facts.dayEnd,undefined);
+  g.npc.talkingTo='a';
+  g.hour=15.25;
+  // A night shift, an actual change of direction, and a short errand.
+  const set=r=>{a.npc.plan=r;return read().people[0];};
+  const home=[0,19,'home_rest','home'];
+  assert.equal(set([home,[19,20,'commute_transit','work']]).next,'toWork');
+  assert.equal(set([[0,19,'commute_transit','visit7'],[19,20,'commute_transit','home']]).next,'homeward');
+  assert.equal(set([home,[19,19.05,'errand_shop','shop'],[19.05,20,'commute_transit','work']]).next,'errand');
+  for (const next of [[19,20,'unknown'],[18,20,'work_focus'],[19.1,20,'work_focus'],[19,25,'work_focus']]) {
+    assert.equal(set([home,next]).next,undefined);
+    assert.equal((await ask()).facts.dayEnd,undefined);
+  }
+  assert.equal(set([home]).dayEnd,undefined,'a partial plan cannot rule out later plans');
+  console.log('[PASS] Direct same-day questions, short stops, sparse plans and unchanged ambient horizon');
+}
 assert.equal(mindChannel(profile('shared')),undefined);
 assert.throws(()=>mindChannel(profile('shared'),null,'local'));
 assert.throws(()=>mindBudget(mini,'http://example.com/ model'));

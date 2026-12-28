@@ -49,16 +49,25 @@ export function residentReply(row,text,english,missing,company) {
     return row.facts?.doing==='served'?row.current?.[i]??missing:missing;
   }
   // Use only the current plan, never a guessed duration, venue or booking.
+  const noPlan=row.facts?.dayEnd===true && !row.facts.next
+    ? english?'I don’t have anything else scheduled today.':'오늘은 이 뒤로 따로 잡아 둔 일정이 없어요.' : missing;
   const when=/^(?:다음일정(?:은|이)?(?:몇시|언제)(?:예요|에요|인가요|야)|(?:whenis|whattimeis)yournext(activity|shift|class))$/.exec(short);
   const until=/^(?:다음일정까지(?:시간이)?(?:얼마나?|몇분)남았(?:어요|나요|어)|howlong(?:isit)?untilyournext(activity|shift|class))$/.exec(short);
   if (when || until) {
     const minute=row.facts?.nextMinute;
     const kind=(when || until)[1];
+    if (!row.upcoming?.[i] && (!kind || kind==='activity')) return noPlan;
     if (!row.upcoming?.[i] || !Number.isInteger(minute) || minute<=0 || minute>=1440 ||
         (kind && kind!=='activity' && row.facts.next!==kind)) return missing;
     if (until) {
       const left=row.facts.nextIn;
-      if (!Number.isInteger(left) || left<1 || left>90 || left>minute) return missing;
+      if (!Number.isInteger(left) || left<1 || left>minute) return missing;
+      if (left>90 && !short.includes('몇분')) {
+        const h=Math.floor(left/60),m=left%60;
+        const duration=english ? h+(h===1?' hour':' hours')+(m?' and '+m+(m===1?' minute':' minutes'):'') :
+          h+'시간'+(m?' '+m+'분':'');
+        return row.upcoming[i]+' '+(english?'About '+duration+' to go.':duration+' 정도 남았어요.');
+      }
       const wait=english ? 'About '+left+(left===1?' minute':' minutes')+' to go.' :
         left+'분 정도 남았어요.';
       return row.upcoming[i]+' '+wait;
@@ -86,7 +95,7 @@ export function residentReply(row,text,english,missing,company) {
   if (/^(?:(?:(?:아까|방금|좀\s*전(?:에)?|그\s*전에(?:는)?)\s*)?(?:뭐|무엇을)\s*(?:하다(?:가)?\s*(?:오셨어요|왔어요|왔어)|하고\s*(?:계셨어요|있었어요|있었어))|what were you doing (?:earlier|before(?: this)?|just now))[?？!. ]*$/i.test(question))
     return row.previous?.[i]??missing;
   if (/^(?:(?:다음|이따|이따가|이제)(?:엔|에는|에)?(?:일정(?:이|은)?뭐예요|뭐(?:하실거예요|할거야|할거예요|하세요|하실(?:계획|생각)(?:이에요|이세요|인지궁금(?:해요|한데요))))|what(?:'s|is)next(?:foryou)?|what(?:willyoudo|areyoudoing)next)$/.test(short))
-    return row.upcoming?.[i]??missing;
+    return row.upcoming?.[i]??noPlan;
   if (/^(?:(?:(?:지금|오늘)\s*)?컨디션(?:은|이)?\s*어때(?:요)?|how (?:do you feel|are you feeling)(?: (?:today|now))?)[?？!. ]*$/i.test(question))
     return row.condition?.[i]??missing;
   if (/^(?:그\s*전에(?:는)?\s*무슨\s*일(?:이)?\s*(?:있었|났)(?:어|어요|나요)|what happened before that)[?？!. ]*$/i.test(question))

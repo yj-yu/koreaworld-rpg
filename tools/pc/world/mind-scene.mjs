@@ -80,18 +80,25 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     if (typeof name==='string' && name.length<64 &&
         (book.npk?.some(item=>item[1]===name) || book.ch?.hobby===name || book.pr?.d?.hobby===name)) return name;
   }
-  function intention(n,now,soon) {
-    if (!soon || soon[2]===now[2]) return;
+  function intention(n,now,soon,partner) {
+    if (!soon || soon[2]===now[2] && !(partner && soon[2]==='commute_transit' && soon[3]!==now[3])) return;
     if (calendar.isMealActivity?.(soon[2])) return 'meal';
     switch (soon[2]) {
       case 'work_focus':return school(n)?'class':'shift';
-      case 'commute_transit':return 'leave';
-      case 'home_rest':return now[3]!=='home'?'rest':undefined;
+      case 'commute_transit':
+        // Night workers can head to work in the evening. Only the
+        // destination category in the actual row can distinguish trips.
+        if (partner && soon[3]==='home') return 'homeward';
+        if (partner && soon[3]==='work') return school(n)?'toSchool':'toWork';
+        return 'leave';
+      case 'home_rest':return now[3]!=='home'?'rest':partner?'pause':undefined;
       case 'cafe_break':return 'cafe';
       case 'errand_shop':return 'errand';
       case 'social_chat':return 'visit';
       case 'park_leisure':return 'walk';
       case 'exercise_run':return 'run';
+      case 'hike':return partner?'hike':undefined;
+      case 'dog_walk':return partner?'dog':undefined;
     }
   }
   function condition(n,person,now) {
@@ -127,25 +134,46 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
       if (row.activity==='home' && calendar.sleepPeriod?.(person,now,hour)) return 'asleep';
       // Ask for the very next interval, even when a short stop would
       // otherwise be skipped. Tomorrow's plan is not known tonight.
-      const end=now[1], boundary=end>hour && end<24 && end-hour<=1.5;
-      const at=boundary?end:hour+.25;
-      const soon=at<24 && calendar.planAt(person,at);
-      const next=intention(n,now,soon);
+      const talking=n.uuid===g.npc.talkingTo, end=now[1];
+      const boundary=Number.isFinite(end) && end>hour && end<24 && (talking || end-hour<=1.5);
+      let at=boundary?end:hour+.25;
+      let soon=at<24 && calendar.planAt(person,at);
+      // Only the current partner can answer about the rest of today's
+      // shift. Join adjacent fragments of the same activity in the same
+      // place. Never jump a gap, an unknown activity or a short stop.
+      if (talking && boundary) {
+        for (let i=0;soon && i<n.plan.length;i++) {
+          if (soon[0]!==at || !Number.isFinite(soon[1]) || soon[1]<=at || soon[1]>24) {
+            soon=null;
+            break;
+          }
+          if (soon[2]!==now[2] || soon[3]!==now[3] || soon[6]!==now[6]) break;
+          at=soon[1];
+          soon=at<24 && calendar.planAt(person,at);
+        }
+      }
+      const next=intention(n,now,soon,talking && boundary);
+      // Only a complete final interval proves there's nothing else on
+      // today's calendar. A missing or partial timetable proves nothing.
+      if (talking && !next && end===24 && now===n.plan.at(-1) && n.plan[0]?.[0]===0) row.dayEnd=true;
       if (next) {
         row.next=next;
         // A look-ahead sample alone does not tell us the start time.
         // Announce it only where two actual rows meet today.
-        if (boundary && Number.isFinite(end) && soon[0]===end) {
-          const minute=Math.round(end*60);
+        if (boundary && soon[0]===at) {
+          const minute=Math.round(at*60);
           if (minute>hour*60 && minute<1440) {
             row.nextMinute=minute;
             // Count the minutes on the displayed game clock, including
             // after fast travel. A real-world timer would drift.
             const left=minute-Math.floor(hour*60+1e-7);
-            if (left>0 && left<=90) row.nextIn=left;
+            if (left>0 && (talking || left<=90)) row.nextIn=left;
           }
         }
-        if (at-hour<=.25 && ['meal','shift','class','leave','rest'].includes(next)) row.cue=next;
+        if (at-hour<=.25 && soon[2]!==now[2]) {
+          if (soon[2]==='commute_transit') row.cue='leave';
+          else if (['meal','shift','class','rest'].includes(next)) row.cue=next;
+        }
       }
       const need=calendar.dailyNeeds && condition(n,person,now);
       if (need && !(need==='hungry' && row.doing==='snack') && !(need==='tired' && row.doing==='bench')) {

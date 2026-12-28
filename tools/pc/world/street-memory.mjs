@@ -102,7 +102,13 @@ export function residentVoice() {
     shift:['이따 일을 시작할 예정이에요.','My shift is coming up.'],
     class:['다음엔 수업이 있어요.','I have class next.'],
     leave:['이따 이동할 예정이에요.','I’m planning to head out next.'],
+    homeward:['이따 집에 가려고요.','I’m planning to head home next.'],
+    toWork:['이따 출근하려고요.','I’m heading to work later.'],
+    toSchool:['이따 학교에 가려고요.','I’m heading to school later.'],
     rest:['이따 집에 가서 좀 쉬려고요.','I plan to go home and rest.'],
+    pause:['이따 좀 쉬려고요.','I plan to take a break next.'],
+    hike:['이따 등산하러 가려고요.','I’m going for a hike later.'],
+    dog:['이따 강아지랑 산책하려고요.','I’m planning to walk the dog later.'],
     cafe:['이따 카페에 들를까 해요.','I may stop by a café next.'],
     errand:['이따 볼일을 좀 보려고요.','I’m planning to run an errand.'],
     visit:['이따 사람 좀 만나려고요.','I’m planning to meet up with someone.'],
@@ -301,7 +307,8 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
       record.nextMinute=record.next && Number.isInteger(person.nextMinute) &&
         person.nextMinute>0 && person.nextMinute<1440 ? person.nextMinute : undefined;
       record.nextIn=record.nextMinute && Number.isInteger(person.nextIn) &&
-        person.nextIn>0 && person.nextIn<=90 ? person.nextIn : undefined;
+        person.nextIn>0 && person.nextIn<=record.nextMinute ? person.nextIn : undefined;
+      record.dayEnd=!record.next && person.dayEnd===true;
       record.need=Object.hasOwn(needs,person.need)?person.need:undefined;
       if (record.activity!==activity) remember(id,null,activity,3);
       const intent=routine.has(cue)?cue:undefined;
@@ -361,6 +368,7 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
         ...(r.last && {last:r.last}),...(r.next && {next:r.next}),...(r.need && {need:r.need}),
         ...(r.nextMinute && {nextMinute:r.nextMinute}),
         ...(r.nextIn && {nextIn:r.nextIn}),
+        ...(r.dayEnd && {dayEnd:true}),
         ...(report && {event:report}),...(before && {before:before.facts}),...(met && {met})};
       const row=describe(facts);
       facts.cue=row.cue;

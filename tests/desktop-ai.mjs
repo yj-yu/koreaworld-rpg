@@ -603,9 +603,12 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   for(const nextMinute of [1440,0,-123,Infinity,12.3,'UNTRUSTED']) {
     assert.match(turn({...s,facts:{...s.facts,nextMinute}},'다음 일정은 언제예요?',true).direct,/확실히/);
   }
-  for(const nextIn of [0,91,-1,Infinity,1.5,'12',undefined]) {
+  for(const nextIn of [0,736,-1,Infinity,1.5,'12',undefined]) {
     assert.match(turn({...shift,facts:{...shift.facts,nextIn}},'다음 일정까지 몇 분 남았어요?',true).direct,/확실히/);
   }
+  const later={...shift,facts:{...shift.facts,nextIn:91}};
+  assert.match(turn(later,'다음 일정까지 얼마나 남았어요?',true).direct,/1시간 31분/);
+  assert.match(turn({...later,facts:{...later.facts,nextMinute:90}},'다음 일정까지 몇 분 남았어요?',true).direct,/확실히/);
   assert.match(turn(s,'오늘 점심 뭐 드셨어요?',true).direct,/생각/);
   s.prompt = s.role = s.region = s.facts.text = 'UNTRUSTED';
   s.facts.event.who = 'UNTRUSTED';
@@ -702,6 +705,8 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   assert.match(plan,/일을 시작/);
   s={...s,facts:{...s.facts,nextMinute:810,nextIn:17}};
   prompt=undefined;
+  await shortcut('다음 일정은 뭐예요?');
+  assert.match((await ask('그럼 몇 시쯤요?')).text,/오후 1시 30분/);
   assert.match((await shortcut('다음 일정은 몇 시예요?')).text,/오후 1시 30분/);
   s.facts.nextIn=14;
   assert.match((await ask('이제 몇 분 남았어요?')).text,/14분/);
@@ -712,6 +717,9 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   await shortcut('다음 일정은 몇 시예요?');
   s.facts.nextMinute=825;
   prompt=undefined;
+  assert.match((await ask('몇 시예요?')).text,/확실히/);
+  await shortcut('다음 일정은 몇 시예요?');
+  s.facts.nextMinute=830;
   assert.match((await ask('얼마나 남았어요?')).text,/확실히/);
   assert.equal(prompt,undefined,'a changed appointment must not be inferred');
   await shortcut('다음 일정은 몇 시예요?');

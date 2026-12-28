@@ -251,7 +251,7 @@ async function scene(observe) {
       const same = seen && seen === memory?.eventSerial && live.kind === f?.event?.kind;
       const fresh = newer || f?.cue === 'witness' && f?.event;
       result.facts = { activity:row.activity, doing:current, waiting:row.waiting, last,
-        next:row.next, nextMinute:row.nextMinute, nextIn:row.nextIn, need:row.need, hobby:row.hobby,
+        next:row.next, nextMinute:row.nextMinute, nextIn:row.nextIn, dayEnd:row.dayEnd, need:row.need, hobby:row.hobby,
         met:f?.met, event:newer ? undefined : f?.event, before:newer ? f?.event : f?.before,
         ...(newer || same ? { live } : {}),
         cue:fresh ? 'witness' : f?.met || row.cue || sample.weather };
@@ -280,9 +280,12 @@ function turn(s, question, ko, previous) {
   // clock advances. Do not silently attach it to a new or moved shift.
   const plan = row?.upcoming?.[i];
   const samePlan = previous?.plan && previous.plan === plan && previous.minute === s.facts?.nextMinute;
-  if (previous?.plan && /^(?:(?:이제\s*)?(?:얼마나?|몇\s*분)\s*남았(?:어요|나요|어)|how (?:long|much time) (?:is )?left)[?？!. ]*$/i.test(question)) {
-    if (!samePlan) return { direct:unknown };
-    question = '다음 일정까지 얼마나 남았어요?';
+  if (previous?.plan) {
+    const when=/^(?:(?:그럼\s*)?몇\s*시(?:쯤)?(?:요|예요|에요|인가요|이세요|야)|what time|when(?: is that)?)[?？!. ]*$/i.test(question);
+    const left=/^(?:(?:이제\s*)?(?:얼마나?|몇\s*분)\s*남았(?:어요|나요|어)|how (?:long|much time) (?:is )?left)[?？!. ]*$/i.test(question);
+    if ((when || left) && !samePlan) return { direct:unknown };
+    if (when) question = '다음 일정은 몇 시예요?';
+    if (left) question = /몇\s*분/.test(question) ? '다음 일정까지 몇 분 남았어요?' : '다음 일정까지 얼마나 남았어요?';
   }
   const direct = residentReply(row ? { ...row,facts:s.facts } : {}, question, !ko, unknown, () => s.company);
   if (direct) {
