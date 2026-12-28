@@ -1,5 +1,5 @@
 import { walkRows, walkProvinceHints } from './district-walk-data.js';
-import { readWalkSite, signature, walkId, visitedCity } from './district-walk-sites.js';
+import { SCENE_BASE, readWalkSite, signature, walkId, visitedCity } from './district-walk-sites.js';
 import { provinces, types } from './heritage-directory-core.js';
 import { treeProvinces } from './tree-directory-core.js';
 import { regionalPhotoRows } from './photo-data.js';
@@ -45,7 +45,8 @@ export async function loadWalks(rows, cities, toXZ, { signal, fetchData = fetch 
     needs(1) && readPack(provinces, province, fetchData, signal),
   ]);
   if (signal?.aborted) return [];
-  const packs = { trees, heritage, photos: needs(2) && regionalPhotoRows() };
+  const album = rows.some(row => row.some((r, i) => i >= 2 && r % 3 === 2 && r < SCENE_BASE * 3));
+  const packs = { trees, heritage, photos: album && regionalPhotoRows() };
   return rows.map(([id, expected, ...refs]) => {
     const city = cities.find(c => c.id === id);
     if (!city || !id.startsWith(province + ' ') || refs.length < 2 || refs.length > 3) return incompatible();

@@ -15,17 +15,21 @@ export function decodePorts(pack, id) {
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('koop:skew'));
     invalid();
   }
-  if (!Array.isArray(pack.rows) || !pack.rows.length || pack.rows.length > 32) invalid();
+  // A smaller snapshot than the published v1 routes could discard an
+  // island checkpoint during restore, even if the JSON is well formed.
+  if (!Array.isArray(pack.rows) || pack.rows.length < 4 || pack.rows.length > 32) invalid();
+  let checkpoints = 0;
   const seen = new Set(), result = [];
   for (const row of pack.rows) {
     if (!Array.isArray(row) || row.length !== 4) invalid();
     const [slug, name, en, stops] = row;
+    if (!Array.isArray(stops) || stops.length < 3 || stops.length > 6) invalid();
+    checkpoints += stops.length;
     if (typeof slug !== 'string' || !/^[a-z]{1,40}$/.test(slug) || seen.has(slug)) invalid();
     seen.add(slug);
     const key = prefix + slug;
     if (id !== undefined && id !== key) continue;
     labels(name, en);
-    if (!Array.isArray(stops) || stops.length < 3 || stops.length > 6) invalid();
     for (const stop of stops) {
       if (!Array.isArray(stop) || stop.length !== 4) invalid();
       const [ko, english, lat, lon] = stop;
@@ -35,6 +39,7 @@ export function decodePorts(pack, id) {
     }
     result.push({id: key, area: '전남 여수시', areaEn: 'Yeosu, Jeonnam', name, en, source, stops});
   }
+  if (checkpoints < 15) invalid();
   return result;
 }
 
@@ -49,7 +54,7 @@ export async function extraRoutes(category, {id, signal} = {}) {
   const url = new URL('../../data/regional-pass/port-yeosu.json', import.meta.url);
   const response = await fetch(url, {signal});
   checkAbort(signal);
-  if (!response.ok) throw Error('Regional ports HTTP ' + response.status);
+  if (!response.ok || response.status === 206) throw Error('Regional ports HTTP ' + response.status);
   const pack = await response.json();
   checkAbort(signal);
   return decodePorts(pack, id);

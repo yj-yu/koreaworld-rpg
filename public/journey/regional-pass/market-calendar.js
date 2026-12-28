@@ -9,7 +9,7 @@ function koreanDay(ms) {
   return Math.abs(day) <= 100000000 ? day : NaN;
 }
 
-function dateString(day) {
+export function dateString(day) {
   const date = new Date(day * DAY);
   return Number.isFinite(date.getTime()) ? date.toISOString().split('T')[0] : null;
 }

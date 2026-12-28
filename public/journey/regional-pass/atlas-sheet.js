@@ -34,6 +34,7 @@ export async function atlas({ui,ctx,pass,book,sections,detail,reset,home,signal}
   }
 
   function index() {
+    cancel();
     directory = makeDirectory(areas,{
       done:pass.done,favorites:book.favorites,position:ctx.position?.(),toXZ:ctx.toXZ
     });
@@ -131,6 +132,7 @@ export async function atlas({ui,ctx,pass,book,sections,detail,reset,home,signal}
   }
 
   function county(area,offset=0) {
+    cancel();
     reset();
     action('‹ '+title,index);
     el('strong',en?area.en:area.area,'font-size:18px',body);
@@ -176,29 +178,51 @@ export async function atlas({ui,ctx,pass,book,sections,detail,reset,home,signal}
     }
   }
 
-  let last;
+  // Share one in-flight pack, but only the latest tap may open a route.
+  let last, choice, pending;
+  function cancel() {
+    choice = null;
+    pending?.controller.abort();
+    pending = null;
+  }
+  signal.addEventListener('abort',cancel,{once:true});
   async function openRoute(area,ref,offset,b) {
     if (b.disabled) return;
     const {category:key,id} = ref;
-    const prev = b.textContent;
+    choice?.reset();
+    if (pending && pending.key!==key) cancel();
+    b.querySelector('[data-retry]')?.remove();
+    const prev = [...b.childNodes];
+    const tap = choice = {reset() {
+      b.disabled = false;
+      b.replaceChildren(...prev);
+    }};
+    const current = () => choice===tap && body.contains(b) && !signal.aborted && d.open;
     b.disabled = true;
     b.textContent = t('불러오는 중','Loading');
     try {
       const data = await sections.get(key)[2]();
-      if (!body.contains(b) || signal.aborted || !d.open) return;
+      if (!current()) return;
       let routes = last?.key===key ? last.routes : data.routes;
       if (!routes.some(r=>r.id===id)) {
-        routes = data.routes.concat(await extend(key,signal));
+        if (!pending) {
+          const controller = new AbortController();
+          pending = {key,controller,extra:extend(key,controller.signal)};
+        }
+        const extra = await pending.extra;
+        if (!current()) return;
+        routes = data.routes.concat(extra);
       }
-      if (!body.contains(b) || signal.aborted || !d.open) return;
       const route = routes.find(r=>r.id===id);
       if (!route) throw Error('Unknown route');
       last = {key,routes};
-      detail(key,route,data,()=>county(area,offset));
+      detail(key,route,data,()=>county(area,offset),routes===data.routes ? undefined : routes);
+      cancel();
     } catch {
-      if (!body.contains(b) || signal.aborted || !d.open) return;
-      b.disabled = false;
-      b.textContent = prev+' / '+t('다시 시도','Retry');
+      if (!current()) return;
+      tap.reset();
+      cancel();
+      el('span',' / '+t('다시 시도','Retry'),'',b).dataset.retry = '';
     }
   }
   index();

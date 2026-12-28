@@ -155,7 +155,7 @@ liveEngine.stepWeek(4);
   assert.ok(byDemo.get('worker') > byDemo.get('child'), 'worker should benefit more from WFH than child');
   assert.ok(wfhRes.subgroups.seoulDemographicsSpread.range > 0);
 
-  // 4b. National regional balance + transport SOC investment lifts non-capital vs capital and rural vs urban
+  // 4b. Combined policy and the marginal effect of transport investment
   const balRes = runCounterfactualExperiment(liveEngine, {
     weeks: 6,
     treatment: { policy: { nation: { balance: 0.9, share: { soc: 0.14 } } } },
@@ -163,9 +163,37 @@ liveEngine.stepWeek(4);
   assert.equal(balRes.ok, true);
   assert.equal(balRes.sidoAte.length, 17);
   assert.ok(balRes.ate.nation.sat > 0, `expected national balance + SOC to lift nation sat, got ${balRes.ate.nation.sat}`);
+  // Balance allocates capacity by service pressure. That pressure can
+  // move across the capital boundary when district inventories change.
+  // Recompute both population-weighted effects directly from the 17 rows.
+  const capital = new Set(['서울', '인천', '경기']);
+  const weighted = inCapital => {
+    const rows = balRes.sidoAte.filter(row => capital.has(row.short) === inCapital);
+    assert.equal(rows.length, inCapital ? 3 : 14);
+    const pop = rows.reduce((sum, row) => sum + row.pop, 0);
+    const change = rows.reduce((sum, row) =>
+      sum + row.pop * (row.treatmentSat - row.controlSat), 0);
+    return Number((change / pop).toFixed(3));
+  };
+  const tier = balRes.subgroups.regionTier;
+  assert.equal(tier.capital.satDelta, weighted(true));
+  assert.equal(tier.nonCapital.satDelta, weighted(false));
+  assert.equal(tier.gapNonCapitalMinusCapital.satDelta, Number((weighted(false) - weighted(true)).toFixed(3)));
+  assert.ok(tier.nonCapital.satDelta > 0 && tier.capital.satDelta > 0);
+
+  // Hold the balancing policy fixed in both arms to isolate transport.
+  const transport = runCounterfactualExperiment(liveEngine, {
+    weeks: 6,
+    control: { policy: { nation: { balance: 0.9 } } },
+    treatment: { policy: { nation: { balance: 0.9, share: { soc: 0.14 } } } },
+  });
+  assert.equal(transport.ok, true);
+  assert.deepEqual(transport.sidoAte.map(s => s.treatmentSat), balRes.sidoAte.map(s => s.treatmentSat));
+  assert.ok(transport.ate.nation.sat > 0);
+  assert.ok(transport.subgroups.urbanRural.gapRuralMinusUrban.satDelta > 0);
   assert.ok(
-    balRes.subgroups.regionTier.gapNonCapitalMinusCapital.satDelta > 0,
-    `expected non-capital to gain relative to capital, got ${balRes.subgroups.regionTier.gapNonCapitalMinusCapital.satDelta}`,
+    transport.subgroups.regionTier.gapNonCapitalMinusCapital.satDelta > 0,
+    `expected non-capital to gain relative to capital from transport, got ${transport.subgroups.regionTier.gapNonCapitalMinusCapital.satDelta}`,
   );
   assert.ok(
     balRes.subgroups.urbanRural.gapRuralMinusUrban.satDelta > 0,

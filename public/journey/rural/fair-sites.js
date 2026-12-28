@@ -20,6 +20,15 @@ function serves(stop, { primary, jeju, range }) {
   return range(stop) <= 90000;
 }
 
+// The legacy primary buyer and the in-world stall can have different
+// coordinates. A matching name alone is not sufficient to link the two.
+export function stallFor(stop, province) {
+  const row = directory.find(item => item[0] === stop.name);
+  if (!row || row[1] !== province || row[2].length !== stop.digits.length ||
+      !row[2].every(digit => stop.digits.includes(digit))) return null;
+  return unpack(row);
+}
+
 export function findFair(channel, area) {
   if (!isFair(channel)) return null;
   const name = channel.slice(5);

@@ -82,6 +82,19 @@ The rules are in `scripts/lib/rail-tunnels/`, the part the game runs in `public/
   3.5 %. A mouth is drawn only where the terrain of the game rises over the crown.
 - Left out: yards, and gaps with another track on the ground above.
 
+### Railway banks outside Seoul
+
+The terrain survey has a point every 30 m or so. It knows the dips and rises a line crosses, not the earthworks that level
+them, so tracks laid straight on it climbed up to a tenth and more. `public/structs/rail-bank/` lays them on a bank.
+
+- Estimated: the whole bank. Around every high place the bed falls by 2 percent at most, up to 8 m over the ground.
+  Earth is added and never dug, so a rise that a real line cuts through stays.
+- Kept on the ground: 5,315 places where a road meets the track or passes over it, platforms, and tunnel mouths. The bed
+  comes down to them at 3.5 percent. `node --max-old-space-size=9000 scripts/build-rail-crossings.mjs` writes the places to
+  `public/data/rail-crossings.bin` (21 KB) from the national track and road tiles. Add `--check` after a change of those.
+- Around Daejeon (290 km of track on the ground) 28 percent of the length was steeper than 3.5 percent, now 5.6 percent.
+  What is left lies mostly at crossings and cuttings.
+
 ### Decks outside Seoul
 
 `public/data/regional-decks/*.bin` holds the lane heights of 14,328 bridge, viaduct and ramp records (1,454 km) in 5,619
@@ -359,6 +372,18 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 316번 중 310번 맞습니다. 이 노선은 30 m로 간추린 자료라 산속의 굽이는 부드럽게 채운 추정입니다.
 69곳은 마주 보는 두 입구를 1 km 안에서 이은 추정이고, 100곳은 한쪽 입구만 둡니다.
 높이, 갱문, 내부 벽, 앞의 깎은 자리는 모두 추정입니다. 게임 지형이 천장 위로 올라오는 곳에만 갱문을 세웁니다.
+
+### 서울 밖 철도 둑
+
+지형 자료는 약 30 m마다 한 점이라 선로가 지나는 골과 언덕은 알지만 그것을 고르게 만든 흙 둑은 모릅니다. 그래서 땅에 바로 놓인
+선로가 10%가 넘는 비탈을 오르내렸습니다. `public/structs/rail-bank/`가 선로를 둑 위에 올립니다.
+
+- 추정: 둑 전체. 높은 곳에서 멀어질수록 최대 2%로 내려가고, 땅에서 8 m까지만 쌓습니다. 흙은 쌓기만 하고 깎지 않으므로
+  실제로는 깎아서 지나는 언덕은 그대로 남습니다.
+- 땅 높이 유지: 도로가 선로와 만나거나 위로 지나는 5,315곳, 승강장, 터널 입구. 둑은 그곳까지 3.5%로 내려갑니다.
+  `node --max-old-space-size=9000 scripts/build-rail-crossings.mjs`가 전국 선로와 도로 타일에서 이 위치를
+  `public/data/rail-crossings.bin`(21 KB)에 씁니다. 타일을 바꾼 뒤에는 `--check`로 맞는지 봅니다.
+- 대전 주변 지상 선로 290 km에서 3.5%보다 가파른 길이가 28%였고 이제 5.6%입니다. 남은 곳은 주로 건널목과 깎아야 할 언덕입니다.
 
 ### 서울 밖 고가도로와 교량
 

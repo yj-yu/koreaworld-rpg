@@ -1,7 +1,6 @@
 import { distanceKm } from './market-rank.js';
 
-// The source reports types of merchandise sold at pickup. Individual parcels and the
-// delivery itself are game tasks. They do not claim a real supply chain or local specialty.
+// Merchandise comes from the pickup market. The parcels and deliveries are fictional.
 const freight = [
   ['농산물 꾸러미', 'Produce basket'],
   ['수산물 상자', 'Seafood crate'],
@@ -42,11 +41,12 @@ function stop(value) {
   return value;
 }
 
-export function indexMarkets(data) {
+export function indexMarkets(data, target) {
   expect(data?.version === 1 && data.dataset === '15012894');
   expect(Array.isArray(data.routes) && data.routes.length > 0 && data.routes.length <= 400);
-  const byId = new Map(), byRegion = new Map();
-  const rows = data.routes.map((record, index) => {
+  const byId = new Map(), byRegion = new Map(), rows = [];
+  for (let index = 0; index < data.routes.length; index++) {
+    const record = data.routes[index];
     expect(Array.isArray(record) && record.length === 7);
     const [slug, region, district, area, kind, start, end] = record;
     expect(text(slug) && /^[a-z]+(?:-[a-z]+)*$/.test(slug));
@@ -56,12 +56,17 @@ export function indexMarkets(data) {
     const pickup = stop(start), delivery = stop(end);
     const km = distanceKm(start[2], start[3], end);
     expect(km >= 1.2 && km <= 35);
+    // Keep duplicate detection and the pack count, but materialize only the requested route.
+    if (target && target !== id) {
+      byId.set(id, null);
+      continue;
+    }
     const row = { id, region, district, area, kind, pickup, delivery, km, index };
     byId.set(id, row);
     if (!byRegion.has(region)) byRegion.set(region, []);
     byRegion.get(region).push(row);
-    return row;
-  });
+    rows.push(row);
+  }
   return { rows, byId, byRegion };
 }
 

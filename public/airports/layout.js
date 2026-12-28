@@ -165,15 +165,34 @@ export function grade(buf,tx,tz,decode,encode) {
   const a = nearby(tx*1000+500,tz*1000+500,660);
   if(!a) return buf;
   const t = decode(buf);
-  for(let i=0;i<t.heights.length;i++) {
-    const x = t.x0+(i%t.n)*t.cell, z = t.z0+Math.floor(i/t.n)*t.cell;
-    const d = distance(a.area,x,z);
-    if(d>=95) continue;
-    const f = clamp((d-22)/73,0,1);
-    t.heights[i] = a.y+(t.heights[i]-a.y)*f*f*(3-2*f);
-    // Grassed shoulders. Urban paving would seed parking stalls, trees
-    // and lamp posts in the middle of the runway.
-    if(d<22) t.cover[i]=d<8?14:2;
+  // At fixed Z the two local projections in gap() change by at most
+  // one metre per metre along X. Include the whole halo and round up by
+  // half a cell so a shoulder on either tile edge is never discarded.
+  const mid=t.x0+(t.n-1)*t.cell/2, limit=95+t.n*t.cell/2;
+  const spans=new Array(a.area.length);
+  for(let row=0;row<t.n;row++) {
+    const z=t.z0+row*t.cell;
+    let count=0;
+    for(const s of a.area)if(gap(s,mid,z)<limit)spans[count++]=s;
+    if(!count)continue;
+    for(let col=0,i=row*t.n;col<t.n;col++,i++) {
+      const x=t.x0+col*t.cell;
+      let d=Infinity;
+      // Inside the paved strip, closer segments cannot change height or cover.
+      for(let j=0;j<count && d>=8;j++)d=Math.min(d,gap(spans[j],x,z));
+      if(d>=95) {
+        // The nearest span cannot approach faster than one cell per step.
+        // Leave the boundary sample for the next iteration.
+        const skip=Math.floor((d-95-1e-6)/t.cell);
+        if(skip>0){col+=skip;i+=skip;}
+        continue;
+      }
+      const f=clamp((d-22)/73,0,1);
+      t.heights[i]=a.y+(t.heights[i]-a.y)*f*f*(3-2*f);
+      // Grassed shoulders. Urban paving would seed parking stalls, trees
+      // and lamp posts in the middle of the runway.
+      if(d<22)t.cover[i]=d<8?14:2;
+    }
   }
   return encode(t);
 }

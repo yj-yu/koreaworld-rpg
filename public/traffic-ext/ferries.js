@@ -211,6 +211,10 @@ export function createFerries({ THREE, scene, assetUrl }) {
     let top = 0; for (const [l, k, d] of at) if (d > 0 && d <= 14 && (l.y[k] - tip) / d >= m - 1e-9) top = max(top, d);
     for (const [l, k, d] of at) if (d <= top) l.y[k] = max(l.y[k], tip + m * d);
     r.tip[e] = legs[0].y[0];
+    // Slipways are built once while their terrain is resident. Keep just
+    // the exit height for a parked car left behind after a remote teleport.
+    const exit = X[min(2, X.length - 1)];
+    (r.exitHeight ??= {})[e] = ground(exit[0], exit[1]);
     let o = j * SLIP_SEG * 54;
     const quad = (A, B, C, D, n) => { for (const p of [A, B, C, A, C, D]) { sNor.set(n, o); sPos[o++] = p[0]; sPos[o++] = p[1]; sPos[o++] = p[2]; } };
     const solids = solidsOf();
@@ -246,7 +250,22 @@ export function createFerries({ THREE, scene, assetUrl }) {
   const place = (r, e, b) => { for (let k = 0; k < DECK; k++) if (!r.load[e].includes(k) && free(k, e, b)) return k; return -1; };
   // put the player's vehicle down somewhere else (the crew moved it)
   const shift = (v, x, y, z, yaw) => { const c = v.c; c.pos.x = x; c.pos.y = y; c.pos.z = z; c.yaw = yaw + PI; c.pitch = c.roll = c.speed = c.drift = 0; G().fleet?.pose?.(); };
-  const ashore = (r, e, v, key) => { const X = e === 'a' ? r.ax : r.bx, q = X[min(2, X.length - 1)], n = X[min(3, X.length - 1)] === q ? X[0] : X[min(3, X.length - 1)], y = ground(q[0], q[1]); if (y == null) return false; shift(v, q[0], y, q[1], atan2(n[0] - q[0], n[1] - q[1])); say(key); return true; };
+  const ashore = (r, e, v, key, cached = false) => {
+    const X = e === 'a' ? r.ax : r.bx, q = X[min(2, X.length - 1)];
+    const y = cached ? r.exitHeight?.[e] : ground(q[0], q[1]);
+    if (!Number.isFinite(y)) return false;
+    const next = X[min(3, X.length - 1)], n = next === q ? X[0] : next;
+    shift(v, q[0], y, q[1], atan2(n[0] - q[0], n[1] - q[1]));
+    say(key);
+    return true;
+  };
+  function recoverParkedCar(r, v) {
+    // Keep the mainland preference when both exits are available. Check
+    // both live shores before falling back to a measured elevation.
+    for (const cached of [false, true]) {
+      if (ashore(r, 'a', v, 'back', cached) || ashore(r, 'b', v, 'back', cached)) return;
+    }
+  }
   // parts for the cars around the player: boxes nobody walks or drives through (air: no standing on them)
   const carPart = () => ({ low: 0, top: 0, air: true, see: true, pts: [[0, 0], [0, 0], [0, 0], [0, 0]] });
   const wall = (b, x, y, z, hd, n) => {
@@ -407,7 +426,7 @@ export function createFerries({ THREE, scene, assetUrl }) {
     }
     for (const [r, b] of bodies) if (!b.seen) {
       // out of sight with the player's vehicle still aboard: it goes ashore instead of staying behind on open water
-      if (b.on && veh && !veh.driving && onDeck(b, veh.p)) ashore(r, 'a', veh, 'back');
+      if (b.on && veh && !veh.driving && onDeck(b, veh.p)) recoverParkedCar(r, veh);
       b.on = b.cars.on = false;
     }
     if (st0) st0.deckCar = deckCar;

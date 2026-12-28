@@ -11,8 +11,6 @@ const PAGE = 6;
 export function openDesk({facilities,ui,ctx,pass,reset,home,loads}) {
   const {t,en,button,body,action,el,d,note} = ui;
   const name = row => en ? row.en : row.name;
-  const done = new Set(Array.isArray(ctx.saved.passMail) ?
-    ctx.saved.passMail.filter(id=>typeof id==='string' && id.startsWith('rel-')) : []);
   const title = text => el('strong',text,heading,body);
   const label = text => el('p',text,subtitle,body);
   const km = n => n.toFixed(1)+' km';
@@ -77,7 +75,6 @@ export function openDesk({facilities,ui,ctx,pass,reset,home,loads}) {
   }
 
   function directory(region,district,routes) {
-    const record = packProgress(routes,done);
     const origin = originFor(ctx);
     const day = koreaDay();
     const modes = [
@@ -87,13 +84,24 @@ export function openDesk({facilities,ui,ctx,pass,reset,home,loads}) {
     ];
     let mode = origin ? 'near' : 'short';
     let page = 0;
-    let ranked;
+    let ranked, done, record, stamps;
     let remainingOnly = false;
-    function order() {
-      page = 0;
-      ranked = orderPack(routes,{origin,day,mode,done});
-    }
     function show() {
+      // Delivery completion replaces passMail. Only index stamps belonging
+      // to this list, and refresh on return from a preview or page change.
+      const current = ctx.saved.passMail;
+      if (!record || stamps !== current) {
+        stamps = current;
+        done = new Set();
+        if (Array.isArray(stamps) && stamps.length) {
+          const local = new Set(routes.map(route=>route.id));
+          for (const id of stamps) if (local.has(id)) done.add(id);
+        }
+        record = packProgress(routes,done);
+        ranked = null;
+        page = 0;
+      }
+      ranked ??= orderPack(routes,{origin,day,mode,done});
       reset();
       back(desk,choose);
       title(district ? name(region)+' - '+name(district) : name(region));
@@ -109,7 +117,7 @@ export function openDesk({facilities,ui,ctx,pass,reset,home,loads}) {
         item.value = id;
       }
       select.value = mode;
-      select.onchange = ()=>{ mode=select.value; order(); show(); };
+      select.onchange = ()=>{ mode=select.value; page=0; ranked=null; show(); };
       if (mode==='daily') label(day+t(' - 한국 시간 기준 추천 순서',' - daily order in Korea'));
       const toggle = action(t('미완주만 보기','Unfinished only')+(remainingOnly?' ✓':''),()=>{
         remainingOnly = !remainingOnly;
@@ -136,7 +144,6 @@ export function openDesk({facilities,ui,ctx,pass,reset,home,loads}) {
       }
       if (district) action(t('도 전체 보기','Show province'),()=>open(region));
     }
-    order();
     show();
   }
 

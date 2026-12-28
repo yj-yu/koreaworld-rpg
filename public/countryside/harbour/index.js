@@ -23,7 +23,23 @@ export const SHAPES = { ...beds, ...landing, ...lines, ...nets, ...pots, ...shor
 
 const SUNK = -.55; // metres: foot of a tetrapod against the sea
 
-export const load = async env => createSpots(await env.json('country/harbours.json'), 128);
+// Nets and their menders use the same survey. The harbour theme owns
+// seasonal fields on each spot, crews only read its fixed coordinates.
+// A countryEnv belongs to one visit, including its request's abort signal.
+const surveys = new WeakMap();
+export async function load(env) {
+  let pending = surveys.get(env);
+  if (!pending) {
+    pending = Promise.resolve(env.json('country/harbours.json')).then(raw => createSpots(raw, 128));
+    surveys.set(env, pending);
+  }
+  try {
+    return await pending;
+  } catch (error) {
+    if (surveys.get(env) === pending) surveys.delete(env);
+    throw error;
+  }
+}
 export const away = data => data.clear();
 
 export function sites(spots, x, z, r, env) {

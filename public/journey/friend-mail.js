@@ -33,13 +33,15 @@ const invitations = [
   '이번 주엔 이곳에서 나만의 구도를 찾아보세요!',
   '사진 모드를 켜서 이 풍경을 앨범에 남겨 보세요!',
 ];
-export function pickPhotoMail(start, here, scenic, collected) {
+export function pickPhotoMail(start, here, scenic, collected, photoCity) {
   if (!Number.isFinite(start) || !scenic?.length) return null;
   const week = Math.floor(start / 604800000);
   if (week % 4 === 3) return null;
   const turn = week - Math.floor(week / 4);
   const districts = new Set();
-  for (const s of scenic) if (s.city !== here) districts.add(s.city);
+  // Album sites may lie beyond the town's arrival radius or inside a
+  // neighbour's circle. Exclude both the active photo and arrival districts.
+  for (const s of scenic) if (s.city !== here && s.city !== photoCity) districts.add(s.city);
   if (!districts.size) return null;
   // Step across provinces rather than spending consecutive weeks in one area.
   const order = [...districts];
@@ -58,9 +60,9 @@ export function createFriendMail(saved) {
   const ok = v => v && typeof v === 'object' && !Array.isArray(v) && typeof v.week === 'string';
   if (saved.mail != null && !ok(saved.mail)) saved.mail = null;
   // 이번 주 엽서가 아직이고 세션 시간이 됐으면 새 엽서(저장), 아니면 null
-  function due(wk, playedS, here, cities, stamped, now = Date.now(), scenic, collected = () => false) {
+  function due(wk, playedS, here, cities, stamped, now = Date.now(), scenic, collected = () => false, photoCity) {
     if (playedS < MAIL_DELAY_S || saved.mail?.week === wk.key) return null;
-    const p = pickPhotoMail(wk.start, here, scenic, collected) || pickMail(wk.week, here, cities, stamped);
+    const p = pickPhotoMail(wk.start, here, scenic, collected, photoCity) || pickMail(wk.week, here, cities, stamped);
     if (!p) return null;
     saved.mail = { week: wk.key, city: p.city, spot: p.spot, name: p.name, msg: p.msg, at: now };
     if (p.scene) saved.mail.scene = true;

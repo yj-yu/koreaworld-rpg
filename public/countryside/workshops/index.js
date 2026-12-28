@@ -31,7 +31,8 @@ export const SHAPES = {
   ...concrete, ...cured, ...fruit, ...gate, ...grain, ...metal, ...pottery, ...stacks, ...station, ...stone, ...timber,
 };
 
-export const load = async env => createWorks((await env.json('country/workshops.json')).works);
+export const load = async env => createWorks((await env.json('country/workshops.json')).works, 128);
+export const away = data => data.clear();
 
 /** One site for every part of the layout. before: those of the last hour, which go when the new ones are there. A part that stays as it is keeps its site */
 function sitesOf(place, state, before = []) {
@@ -67,6 +68,7 @@ export function sites(works, x, z, r, env) {
 
 export function* build(site, env, out) {
   const grid = yield* survey(site.place, env);
+  site.place.remember?.(grid);
   for (const piece of site.pieces) {
     const h = hand(site.place, grid, piece, env, out);
     if (h) SHAPES[piece.shape](h, piece);

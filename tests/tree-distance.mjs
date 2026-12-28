@@ -127,6 +127,42 @@ for (const [slot, species] of [['farC'], ['farZ', 'zelkova'], ['farG', 'ginkgo']
   mesh.dispose();
 }
 
+// Losing a dense stand must not upload the clean trees on either side.
+// Another tile can still be evicted before the first edit reaches the GPU.
+{
+  const im = treeInstances(geometry, material, 1024);
+  im.treeSlot = 'farG';
+  const pool = { im, hs: new Set() }, pack = treePacker([pool]);
+  const cam = new OrthographicCamera(-120, 120, 40, -40, .1, 200);
+  const patches = [64, 129, 51, 6, 16, 512].map((n, j) => {
+    const a = new Float32Array(n * 16);
+    for (let i = 0; i < n; i++) world.makeTranslation(j * 10, 0, -1 - i / 8).toArray(a, i * 16);
+    const h = { p: pool, a };
+    attachTrees(h);
+    return h;
+  });
+  pack(cam, false);
+  const m = im.instanceMatrix, gpu = m.array.slice();
+  m.clearUpdateRanges();
+  for (const i of [1, 3]) {
+    detachTrees(patches[i]);
+    pack(cam, false);
+    assert.equal(m.updateRanges.length, 1);
+    const { start, count } = m.updateRanges[0];
+    assert.equal(start, 64 * 16);
+    assert.equal(start + count, (i === 1 ? 193 : 250) * 16);
+  }
+  for (const { start, count } of m.updateRanges) gpu.set(m.array.subarray(start, start + count), start);
+  assert.deepEqual(gpu.subarray(0, 16 * im.count), m.array.subarray(0, 16 * im.count));
+  m.clearUpdateRanges();
+  // A new frame can use sparse writes again.
+  detachTrees(patches[0]);
+  detachTrees(patches[4]);
+  pack(cam, false);
+  assert.deepEqual(m.updateRanges, [{ start: 0, count: 64 * 16 }, { start: 250 * 16, count: 16 * 16 }]);
+  im.dispose();
+}
+
 // Replay changes without drawing after every camera update. Apply only
 // the declared upload ranges to a second buffer, just as WebGL does.
 {

@@ -1,21 +1,15 @@
-import { fromPlayer, legs } from './planner.js';
+import { fromPlayer, legs, matcher } from './planner.js';
 import { extend,supportsMore } from './catalog.js';
 
 // Keep filtering, sorting and Korean initial search on the route list only.
-const initials = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 function normalize(text) {
   return text.normalize('NFC').toLowerCase().replace(/[\s'’.-]+/gu,'');
-}
-
-function leading(text) {
-  return text.replace(/[가-힣]/gu,c => initials[Math.floor((c.charCodeAt(0)-44032)/588)]);
 }
 
 function keywords(route) {
   const fields = [route.name,route.en,route.area,route.areaEn,route.theme,route.themeEn,route.region];
   for (const [ko,en] of route.stops) fields.push(ko,en);
-  const key = normalize(fields.filter(Boolean).join('|'));
-  return key+'|'+leading(key);
+  return normalize(fields.filter(Boolean).join('|'));
 }
 
 function marketDigit(now) {
@@ -48,9 +42,9 @@ export function createPlanner(routes,{position,toXZ,now,favorites,done}) {
   };
   // The route metrics belong to this position snapshot. Keep just the
   // active order, never a filtered list of changing bookmarks or stamps.
-  let ranked, comparator;
+  let ranked, comparator, lastQuery, tokens, hits;
   function select({query='',order,filter,page=0}) {
-    const tokens = query.slice(0,80).trim().split(/\s+/u).map(normalize).filter(Boolean);
+    const input = query.slice(0,80).trim();
     // A sheet can remain open over Korean midnight. Use a single clock
     // reading for the filter and badges, including after returning from detail.
     const day = marketDigit(now === undefined ? Date.now() : now);
@@ -61,9 +55,22 @@ export function createPlanner(routes,{position,toXZ,now,favorites,done}) {
       comparator = compare;
     }
     const source = compare ? ranked : rows;
-    const matches = !accept && !tokens.length ? source : source.filter(row =>
-      (!accept || accept(row,day)) &&
-      tokens.every(token => (row.key ??= keywords(row.route)).includes(token)));
+    // Reuse just the last text search for paging. Filters always run
+    // against current stamps, bookmarks and the current market day.
+    if (input !== lastQuery) {
+      tokens = input.split(/\s+/u).map(normalize).filter(Boolean).map(token => matcher(token));
+      lastQuery = input;
+      hits = null;
+    }
+    let matches;
+    if (hits?.source === source) {
+      matches = accept ? hits.rows.filter(row => accept(row,day)) : hits.rows;
+    } else {
+      const candidates = accept ? source.filter(row => accept(row,day)) : source;
+      matches = tokens.length ? candidates.filter(row =>
+        tokens.every(test => test(row.key ??= keywords(row.route)))) : candidates;
+      if (!accept) hits = {source,rows:matches};
+    }
     const pages = Math.ceil(matches.length/pageSize);
     const index = Math.max(0,Math.min(pages-1,Math.floor(page)||0));
     return {
@@ -82,7 +89,7 @@ export function browse({ui,key,data,pass,book,ctx,detail,showHeader,signal}) {
   const {t,en,body,el,button,d} = ui;
   const delivery = key==='delivery';
   const state = {query:'',filter:'',order:'',page:0};
-  let expanded = false;
+  let expanded;
   let planner;
   let pending = false;
   let lastFocus;
@@ -147,7 +154,7 @@ export function browse({ui,key,data,pass,book,ctx,detail,showHeader,signal}) {
     const name = (pass.done.has(r.id)?'✓  ':'')+(book.favorites.has(r.id)?'★  ':'')+(en?r.en:r.name);
     const b = button(name,()=>{
       lastFocus = r.id;
-      detail(key,r,data,render);
+      detail(key,r,data,render,expanded);
     },results);
     b.dataset.route = r.id;
     const info = [km.toFixed(1)+' km'];
@@ -181,8 +188,9 @@ export function browse({ui,key,data,pass,book,ctx,detail,showHeader,signal}) {
       const extra = await extend(key,signal);
       if (signal.aborted) return;
       if (!extra.length) throw Error('empty pack');
-      compile(data.routes.concat(extra));
-      expanded = true;
+      const routes = data.routes.concat(extra);
+      compile(routes);
+      expanded = routes;
       if (body.contains(more)) {
         more.remove();
         update();

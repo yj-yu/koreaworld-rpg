@@ -74,16 +74,21 @@ export const crossings = {
   ulleung: [piers.jeo, piers.pohang],
 };
 
+// The picker already resolves each eligible fair. Reuse its verified
+// stop without searching for that name a second time.
+export function fairStops(region, stop) {
+  return stop.sido === '제주' || !crossings[region] ? [stop] : [...crossings[region], stop];
+}
+
 export function route(region, channel) {
   const { buyer, market } = regions[region];
   if (channel === 'island') return islandRuns[region] || [];
-  const stops = [...(crossings[region] || [])];
   if (channel !== 'fair' && isFair(channel)) {
     const stop = findFair(channel, serviceArea(region));
-    if (!stop) return [];
-    return stop.sido === '제주' ? [stop] : [...stops, stop];
+    return stop ? fairStops(region, stop) : [];
   }
   if (channel !== 'fair' && channel !== 'wholesale') return [];
+  const stops = [...(crossings[region] || [])];
   if (channel === 'fair') {
     const row = MARKET_DATA.markets.find(([name]) => name === market);
     if (!row) return [];

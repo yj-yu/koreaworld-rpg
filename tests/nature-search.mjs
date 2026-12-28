@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { bake } from '../scripts/nature/pack-camps.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { romanizeKo } from '../src/road-name-roman.js';
@@ -133,8 +134,66 @@ assert.ok(search('경주시 저수지').length);
 for (const q of ['', '산', 'ㄷㅊㅂ', 'https://example.org', 'x'.repeat(100)]) {
   assert.equal(queryPlan(q, romanizeKo), undefined);
 }
+// Camp locations come from the atlas, independently of the OSM prefix pages.
+const camps = bake(true);
+assert.equal(camps.pages, 8);
+assert.ok(camps.sites >= 1300 && camps.largest <= 32768);
+const campFolder = new URL('../public/korea/camp-search/', import.meta.url);
+const campOptions = { romanizeKo, distance: i => Math.hypot(i[3], i[4]),
+  xz: () => assert.fail('grid coordinates are already projected') };
+function camping(q) {
+  const plan = queryPlan(q, romanizeKo);
+  assert.equal(plan.kind, 'camp', q);
+  return selectNature(JSON.parse(readFileSync(new URL(plan.page + '.json', campFolder))), plan, campOptions);
+}
+const gapyeong = camping('가평군 캠핑장');
+for (const q of ['가평군캠핑장', '가평군야영장', '경기도 가평군캠핑장',
+  'Gapyeong County campsites', 'camping in Gapyeong County', 'CAMPGROUNDS IN GAPYEONG COUNTY']) {
+  assert.deepEqual(camping(q), gapyeong, q);
+}
+for (const province of ['강원', '경남']) {
+  assert.deepEqual(camping(province + ' 고성군야영장'), camping(province + ' 고성군 야영장'));
+}
+for (const q of ['가평캠핑장', '가평군캠핑장입구', '힐링가평군야영장', '가평군캠핑', '미등록군캠핑장',
+  'Gapyeong County campsite cafe', 'Gapyeong County beach', 'Jeju County campsites',
+  'Unknown County campsites', 'Campsites near Gapyeong County', 'Gapyeong County']) {
+  assert.notEqual(queryPlan(q, romanizeKo)?.kind, 'camp', q);
+}
+assert.equal(gapyeong.length, 14);
+assert.ok(gapyeong.every((item, i) => item.row[1] === '경기도 가평군, 캠핑장' &&
+  (!i || item.score >= gapyeong[i - 1].score)));
+for (const q of ['가평 야영장', '캠핑장 가평군', 'camping in Gapyeong', 'Gapyeong-gun campsites']) {
+  assert.deepEqual(camping(q), gapyeong);
+}
+for (const [query, prefix] of [['강원 고성군 캠핑장', '강원특별자치도'], ['경남 고성 캠핑', '경상남도']]) {
+  const hits = camping(query);
+  assert.ok(hits.length && hits.every(item => item.row[1].startsWith(prefix)), query);
+}
+assert.equal(queryPlan('캠핑장', romanizeKo).key, '캠핑');
+assert.equal(queryPlan('가평 캠핑장거리', romanizeKo).key, '캠핑');
+const plan = queryPlan('가평 캠핑장', romanizeKo);
+const valid = ['숲', '', 0, 'camp', 54000, -18000];
+const rows = [null, ['bad', '', 9, 'camp', 0, 0], ['bad', '', 0, 'camp', null, 0], valid];
+assert.equal(selectNature([['경기도 가평군'], { [plan.key]: JSON.stringify(rows) }], plan, campOptions).length, 1);
 const old = globalThis.fetch;
 try {
+  let campRequests = 0;
+  globalThis.fetch = async (url, init) => {
+    campRequests++;
+    assert.match(url, /^https:\/\/assets\.test\/korea\/camp-search\/[0-7]\.json$/);
+    assert.equal(init.priority, 'low');
+    return new Response(readFileSync(new URL(url.split('/').pop(), campFolder)));
+  };
+  const remote = { ...campOptions, assetUrl: path => 'https://assets.test/' + path };
+  assert.deepEqual(await lookupNature('가평 캠핑장', remote, AbortSignal.abort()), []);
+  assert.deepEqual(await lookupNature('가평 캠핑장', remote), gapyeong);
+  assert.equal(campRequests, 1);
+  const controller = new AbortController();
+  globalThis.fetch = async () => {
+    controller.abort();
+    return new Response(readFileSync(new URL(plan.page + '.json', campFolder)));
+  };
+  assert.deepEqual(await lookupNature('가평 캠핑장', remote, controller.signal), []);
   let requests = 0;
   globalThis.fetch = async url => {
     requests++;

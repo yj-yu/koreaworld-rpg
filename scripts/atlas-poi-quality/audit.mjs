@@ -2,13 +2,15 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {parseArgs} from 'node:util';
 import {fields} from '../atlas-poi/normalize.mjs';
+import {registry,decode} from '../atlas-poi/palette.mjs';
 import {evaluate} from './report.mjs';
 
 const read=file=>JSON.parse(readFileSync(file,'utf8'));
 
 function inspect(input,shards) {
   const files=readdirSync(shards).filter(f=>f.endsWith('.json')).sort();
-  const shipped=files.flatMap(file=>read(join(shards,file)));
+  const index=registry(shards);
+  const shipped=files.flatMap(file=>decode(file.slice(0,-5),read(join(shards,file)),index));
   if(!shipped.some(r=>Object.hasOwn(fields,r[1]))) throw Error('Missing portal pins');
   return evaluate({
     input:Object.fromEntries(Object.keys(fields).map(k=>[k,read(join(input,k+'.json'))])),

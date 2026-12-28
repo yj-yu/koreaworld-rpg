@@ -121,37 +121,45 @@ export async function findTransfer(a, b, c, context) {
   if (!right.rides.length) return { pairs, partial: left.partial || right.partial };
 
   let partial = combine(left.rides, right.rides, direct, pairs) || left.partial || right.partial;
-  if (!pairs.length) {
+  // One successful connection says nothing about the other lines or
+  // their service days. Search the bounded set of alternate bays even
+  // when the nearest calls already supplied a weekday connection.
+  const expand = pairs.length < LIMIT && left.rides.length * right.rides.length > pairs.length;
+  if (expand || pairs.some(pair => pair.gap)) {
     incoming ??= changeStops(first.selected, left.rides, separation(start, via), true);
     const outgoing = changeStops(next.selected, right.rides, separation(via, end), false);
-    if (incoming.extras.length || outgoing.extras.length) {
-      const a = alternatives(left.rides, incoming.extras, true);
-      const b = alternatives(right.rides, outgoing.extras, false);
-      partial = combine(a, b, direct, pairs) || incoming.partial || outgoing.partial || partial;
-    }
-  } else {
-    let outgoing, improved = false;
+    let improved = false;
     for (const pair of pairs) {
-      if (!pair.gap) continue;
-      incoming ??= changeStops(first.selected, left.rides, separation(start, via), true);
-      outgoing ??= changeStops(next.selected, right.rides, separation(via, end), false);
-      if (shortenWalk(pair, incoming.extras, outgoing.extras)) improved = true;
+      if (pair.gap && shortenWalk(pair, incoming.extras, outgoing.extras)) improved = true;
     }
     if (improved) pairs.sort(compare);
+    if (expand && (incoming.extras.length || outgoing.extras.length)) {
+      const a = alternatives(left.rides, incoming.extras, true);
+      const b = alternatives(right.rides, outgoing.extras, false);
+      // Existing choices keep their hop budget. Only fill empty slots
+      // with distinct line and calendar combinations.
+      const extra = [];
+      partial = combine(a, b, direct, extra, pairs) || incoming.partial || outgoing.partial || partial;
+      if (extra.length > LIMIT - pairs.length) partial = true;
+      pairs.push(...extra.slice(0, LIMIT - pairs.length));
+      if (extra.length) pairs.sort(compare);
+    }
   }
   return { pairs, partial };
 }
 
-function combine(left, right, direct, pairs) {
+function combine(left, right, direct, pairs, existing) {
   let partial = false;
   for (const first of left) for (const second of right) {
     if (first.no === second.no) continue;
     if (Math.abs(first.to[3] - second.from[3]) > 200 || Math.abs(first.to[4] - second.from[4]) > 200) continue;
     const gap = separation(first.to, second.from);
+    if (existing && !gap && first.to[0] !== second.from[0]) continue;
     if (gap > 200 || first.start + gap + second.end >= direct) continue;
     const days = first.counts.map((count, i) => count > 0 && second.counts[i] > 0);
     if (!days.some(Boolean)) continue;
     const pair = { first, second, gap, days };
+    if (existing?.some(p => sameChoice(p, pair))) continue;
     const index = pairs.findIndex(p => sameChoice(p, pair));
     if (index >= 0) {
       if (compare(pair, pairs[index]) >= 0) continue;

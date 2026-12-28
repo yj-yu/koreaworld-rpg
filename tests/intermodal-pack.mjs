@@ -36,6 +36,11 @@ assert.equal(bytes.readUInt32LE(8 + 4 * rows.length), bytes.length);
 const meta = { labels, marker: rows.length, size: stops.length, base: 21 };
 const buffer = asBuffer(bytes);
 const services = decode(buffer, meta);
+assert.deepEqual(decode(buffer, meta, { id: 23 }), [], 'no boardings at a terminal');
+assert.deepEqual(decode(buffer, meta, { id: 21, destination: 21 }), [services.at(-1)],
+  'a circular service returns to the same platform later');
+assert.deepEqual(decode(buffer, meta, { id: 22, destination: 21 }), [services.at(-1)],
+  'a destination before boarding only counts on the return');
 assert.deepEqual([...services[0].runs], [10, 90, 1439, 2879]);
 assert.deepEqual(services.map(r => r.flags), [0, 0, 1, 2, 3, 0, 0, 0]);
 for (const [i, row] of services.entries()) {
@@ -80,6 +85,8 @@ function corrupt(edit, message) {
   const copy = Buffer.from(bytes);
   edit(copy);
   assert.throws(() => decode(asBuffer(copy), meta), message);
+  // Even a corrupt row that the board would discard must fail validation.
+  assert.throws(() => decode(asBuffer(copy), meta, { id: 23 }), message);
 }
 const offset = bytes.readUInt32LE(8), calls = offset + 8, runs = calls + 3 * 3 * 2;
 corrupt(b => b.write('KWI2'), /Incompatible/);

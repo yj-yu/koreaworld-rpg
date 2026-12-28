@@ -18,6 +18,7 @@
 import { BEACH_SAND } from './beach-keep.js';
 import { make as makeGrounds } from './apt-grounds.js';
 import { make as makeLots } from './apt-lots.js';
+import { yardCircles } from './yard-circles.js';
 import { make as makeSchools } from './school-yards.js';
 import { TERMINALS } from '../traffic-ext/terminals.js';
 // 역 광장 줄(ex 반경, station-plazas.js는 import 없음)
@@ -661,11 +662,15 @@ export function make(L) {
     let works = null, worksIn = false;
     // 절, 서원, 고택 경내(korea-atlas.json cfg.hanok 원 중 넷째 값이 있는 것): 마당은 흙과 박석이므로 주차 칸을 두지 않음
     const yards = () => { const C = st?.korea?.atlas?.cfg?.hanok, O = o.manifest?.origin; return C && O ? C.filter(c => c[3]).map(([la, lo, r]) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz, r]) : []; };
-    let ex = o.blockYardsEx || null, parks = o.blockYardsParks || null;
+    let ex = o.blockYardsEx ? () => o.blockYardsEx.concat(yards()) : null, parks = o.blockYardsParks || null;
     if (!parks) import('./small-parks-data.js').then(m => { parks = parksOf(m.SMALL_PARKS); }).catch(() => { parks = []; });
     if (!ex) {
       const get = u => fetch(new URL(u, import.meta.url)).then(r => (r.ok ? r.json() : null)).catch(() => null);
-      Promise.all([get('../props-ext/ktx-stations.json'), get('../data/lot-gates.json'), get('./rest-areas.json'), get('../props-ext/station-halls.json'), get('../data/landmark-tree-clear.json'), import('../traffic-ext/toll-gates/load.js').then(m => m.tollCircles()).catch(() => [])]).then(a => { ex = [...exOf(a), ...plazaEx(o.manifest?.origin), ...siteEx(a[4], o.manifest?.origin), ...a[5]]; });
+      Promise.all([get('../props-ext/ktx-stations.json'), get('../data/lot-gates.json'), get('./rest-areas.json'), get('../props-ext/station-halls.json'), get('../data/landmark-tree-clear.json'), import('../traffic-ext/toll-gates/load.js').then(m => m.tollCircles()).catch(() => [])]).then(a => {
+        const origin = o.manifest?.origin;
+        const near = yardCircles([...exOf(a), ...plazaEx(origin), ...siteEx(a[4], origin), ...a[5]]);
+        ex = (tx, tz) => near(tx * C0 - PAD, tz * C0 - PAD, C0 + 2 * PAD, yards());
+      });
     }
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
     // 땅 위 선로 질의(railways.js scene.userData.railNear: segs(x0, z0, x1, z1), version 0 = 아직 안 채움). 처음 RAIL_WAIT ms까지만 채워지길 기다림
@@ -719,7 +724,7 @@ export function make(L) {
           for (let i = 0; i < c.count; i++) { const x = A[i * 16 + 12], z = A[i * 16 + 14]; if (x >= X0 && x < X0 + 580 && z >= Z0 && z < Z0 + 580) trunks.push(x, z); }
         }
         const OG = o.manifest?.origin, terms = OG ? TERMINALS.map(t => [(t.lon - OG.lon) * OG.kx, (OG.lat - t.lat) * OG.kz]) : [];
-        const out = yield* placeSteps({ ...ctx, cover: o.coverAt, ex: ex.concat(yards()), parks, mk, trunks, lots: true, plazas: true, parkLights: true, terms, bare: true, rails: railQ(), exP }), ud = scene?.userData;
+        const out = yield* placeSteps({ ...ctx, cover: o.coverAt, ex: ex(ctx.tx, ctx.tz), parks, mk, trunks, lots: true, plazas: true, parkLights: true, terms, bare: true, rails: railQ(), exP }), ud = scene?.userData;
         if (ud) {
           const A = ud.aptStalls ||= new Map();
           // [BLDG-A] V70 terminal coach bays as '#bays' (each { x, z, y, yaw, k: 11 }: traffic stands a coach there by the hour)

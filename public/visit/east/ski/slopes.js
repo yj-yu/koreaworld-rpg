@@ -54,6 +54,8 @@ export function createSlopes({ THREE, G }, D, pads, lamps) {
     /** 0 to 1: prepared snow at a place */
     at(x, z) { if (!data) return 0; const i = floor((x - box.x) / size * n), j = floor((z - box.z) / deep * m); return i < 0 || j < 0 || i >= n || j >= m ? 0 : data[(j * n + i) * 2] / 255; },
     get lit() { return lit; },
+    // The coast can retire its sampler while snow still occupies the slot.
+    replaceHeld(previous, replacement) { if (held === previous) held = replacement; },
     /** now and then: holds the map while the player is at the resort. on: the floodlights */
     step(on) {
       const u = U(); if (!tex || !u) return; if (u.uSea.value[3] > 0) return;          // a real sea comes first

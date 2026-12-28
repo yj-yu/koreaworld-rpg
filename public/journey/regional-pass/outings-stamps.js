@@ -4,10 +4,10 @@ export function districtStamps(routes,done) {
   const towns = new Map();
   for (const route of routes) {
     const visited = done.has(route.id);
-    const seen = new Set();
-    for (const [i,key] of route.towns.entries()) {
-      if (seen.has(key)) continue;
-      seen.add(key);
+    // Each route has just one or two districts.
+    for (let i=0;i<route.towns.length;i++) {
+      const key = route.towns[i];
+      if (route.towns.indexOf(key)!==i) continue;
       if (!towns.has(key)) {
         towns.set(key,{key,en:route.townsEn[i],count:0,done:0});
       }

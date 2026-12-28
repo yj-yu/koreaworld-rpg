@@ -117,4 +117,37 @@ const en = JSON.parse(readFileSync(new URL('../public/i18n/en.json', import.meta
   w.run(.1); w.R.struck(a, foe); assert.equal(a.re.ph, 'cower'); assert.equal(a.act.name, 'cover_head'); const at = [a.x, a.z]; w.run(2); assert.ok(a.sit); assert.deepEqual([a.x, a.z], at); w.run(8); assert.ok(!a.act, 'the arms come down again');
   let seed = 1; while (brave(seed, 34)) seed++; b.hs0 = seed; w.R.struck(b, foe); assert.notEqual(b.re.ph, 'cower'); assert.ok(b.re.up); assert.equal(b.re.act, 'flee');
 }
+// Both callers have finished reporting the crash. Their next two lines
+// belong to the conversation, even if both have already used the phone.
+{
+  const w = world(), a = w.add(1, 8, { hs0: 4 }), b = w.add(2, 8, { hs0: 7 }), p = { x: 5, z: 0 };
+  w.S.post('crash', p.x, p.z, {});
+  const first = w.R.phone(a, p, 'first'), second = w.R.phone(b, p, 'second');
+  w.run(2); assert.ok(first.ready() && second.ready()); first.stop(); second.stop();
+  w.run(3);
+  assert.equal(a.re.mate, b); assert.equal(b.re.mate, a);
+  assert.equal(a.gl, a.re.line); assert.equal(b.gl, 'second');
+  w.run(2); assert.equal(b.gl, b.re.line);
+  assert.deepEqual(w.said, ['first', 'second', a.re.line, b.re.line]);
+}
+// A call has already begun in the half second before its pose is visible.
+{
+  const w = world(), a = w.add(1, 8, { hs0: 4 }), p = { x: 5, z: 0 };
+  w.S.post('crash', p.x, p.z, {});
+  const first = w.R.phone(a, p, 'first');
+  w.run(2); first.stop(); w.run(1.9);
+  const b = w.add(2, 8), call = w.R.phone(b, p, 'second');
+  w.run(2);
+  assert.ok(call.on() && call.ready()); assert.equal(b.gl, 'second'); assert.equal(b.re.mate, null);
+}
+// Face somebody with room to stand on the same level, even when the
+// nearest pair of map coordinates belongs to somebody on a walkway above.
+for (const [x, y] of [[1.15, 0], [1.65, 3]]) {
+  const w = world(), a = w.add(1, 8, { hs0: 4 }), b = w.add(x, 8, { hs0: 7, y });
+  const c = w.add(2.3, 8, { hs0: 11 }), p = { x: 5, z: 0 };
+  w.S.post('crash', p.x, p.z, {});
+  const calls = [a, b, c].map(u => w.R.phone(u, p, 'report'));
+  w.run(2); for (const call of calls) call.stop();
+  w.run(3); assert.equal(a.re.mate, c); assert.equal(c.re.mate, a);
+}
 console.log('street reactions ok');

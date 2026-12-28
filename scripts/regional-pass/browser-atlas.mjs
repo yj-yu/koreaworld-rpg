@@ -116,7 +116,7 @@ async function linked(ui) {
   await ui.open();
   await ui.section('delivery');
   await ui.load.tap();
-  await dialog.getByRole('status').filter({hasText:/134/}).waitFor();
+  await dialog.getByRole('status').filter({hasText:/136/}).waitFor();
   await ui.search.fill('전남');
   await ui.cards.first().tap();
   await btn(tr('연결 코스 추천','Plan onward')).tap();
@@ -142,6 +142,44 @@ async function linked(ui) {
   await ui.close();
 }
 
+async function chooseWhileLoading(ui) {
+  const {btn,tr,dialog,net} = ui;
+  const file = prefix+'transit-bus.json';
+  const count = net.count(file);
+  await ui.open();
+  await btn(tr('지역별 도장','Regional stamps')).tap();
+  await dialog.getByRole('searchbox').fill('평ㅊ');
+  await dialog.locator('[data-area]').tap();
+  const buses = dialog.locator('[data-choice^="transit-extra-"]');
+  const abandoned = net.pause(file);
+  try {
+    await buses.first().tap();
+    await abandoned.started;
+    const failed = ui.page.waitForEvent('requestfailed',r=>new URL(r.url()).pathname===file);
+    await btn(/^‹ /).tap();
+    await failed;
+  } finally {
+    abandoned.release();
+  }
+  await dialog.locator('[data-area]').tap();
+  const gate = net.pause(file);
+  const selected = await buses.nth(1).getAttribute('data-choice');
+  try {
+    await buses.first().tap();
+    await gate.started;
+    await buses.nth(1).tap();
+  } finally {
+    gate.release();
+  }
+  await btn(tr('연결 코스 추천','Plan onward')).tap();
+  await dialog.locator('select').first().waitFor();
+  assert.equal(net.count(file),count+2,'one cancelled, one shared by both routes and planning');
+  await btn(/^1\. /).tap();
+  await btn(tr('지도에 표시하고 출발','Start on map')).tap();
+  await ui.closed();
+  assert.equal((await ui.saved()).passTrip.id,selected,'the most recent choice wins');
+}
+
 const browser = await chromium.launch({headless:true});
 try {
   for (const [language,width] of [['ko',320],['en',390]]) {
@@ -150,6 +188,7 @@ try {
       const id = await directory(ui);
       await follow(ui,id);
       await linked(ui);
+      await chooseWhileLoading(ui);
       ui.net.verify();
       console.log(language,width,'directory, offline retry, directions, linked market plans passed');
     } catch (error) {

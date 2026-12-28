@@ -51,7 +51,7 @@ export function koreanTime(now = Date.now()) {
 }
 
 /** The env of public/nature/index.js with the things above. get(name): a file of public/data/country */
-export function countryEnv(env, get, farm) {
+export function countryEnv(env, get, farm, fields) {
   const villages = createVillages(get);
   let regions = null;
   farm.then(d => { regions = d; }, () => {});
@@ -71,8 +71,13 @@ export function countryEnv(env, get, farm) {
   }
   const more = {
     villages,
-    get countyReady() { return regions != null; },
-    county: (x, z) => regions && regionAt(regions, x, z),
+    // A later field retry may have recovered from an offline first visit.
+    // Use only the lookup validated against this scene's registry.
+    get countyReady() { return regions != null || fields?.regions != null; },
+    county(x, z) {
+      const data = regions ?? fields?.regions;
+      return data ? regionAt(data, x, z, fields?.district) : null;
+    },
     get day() { calendar(); return day; },
     get year() { calendar(); return year; },
     get winter() { calendar(); return winter; },
@@ -96,9 +101,10 @@ async function prepare(theme) {
 }
 
 /** Register one theme at a time, importing at most one extra module ahead. */
-export async function loadCountry(env, add, failed, signal) {
+export async function loadCountry(env, add, failed, signal, fields) {
   if (signal?.aborted) return;
-  const own = countryEnv(env, getFile, env.json('nature/farmland.json', signal));
+  const farm = fields ? fields.registry() : env.json('nature/farmland.json', signal);
+  const own = countryEnv(env, getFile, farm, fields);
   // Keep scene-owned requests cancellable. Shared tide tables belong to
   // other scenes too, so leave their lifetime with the original provider.
   own.json = (name, request) => env.json(name, request ?? (name.startsWith('country/') ? signal : undefined));

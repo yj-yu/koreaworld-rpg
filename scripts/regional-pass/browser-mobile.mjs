@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { mobile, publicAssets } from './browser-harness.mjs';
 import { browseAndStart, restoreAndFinish } from './browser-delivery.mjs';
-import { abandonDownload, sections, invalidSave } from './browser-sections.mjs';
+import { abandonDownload, sections, invalidSave, onward } from './browser-sections.mjs';
 import { measurements } from './browser-metrics.mjs';
 
 const {values} = parseArgs({options:{
@@ -35,6 +35,7 @@ try {
       await abandonDownload(ui);
       await sections(ui);
       await invalidSave(ui);
+      await onward(ui);
       ui.net.verify();
       console.log(JSON.stringify(report));
     } catch (error) {

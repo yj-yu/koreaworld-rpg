@@ -190,6 +190,43 @@ assert.equal(G.map.dest, null, 'cancelling an errand cannot revive finished phon
   assert.equal(cd.errands.offer(null, x, z, fairJob.day, m, cd.core.cities), null);
   assert.ok(cd.errands.offer(null, x, z, fairJob.day, { ...m, town: 'another township' }, cd.core.cities));
   assert.ok(cd.errands.offer(null, x, z, 'next', m, cd.core.cities));
+  // A second town has no city discovery spot in range. Only the live
+  // trader may request a new destination, and a tap must recheck it.
+  const fallback = fairs.list.find(row => row.name === '거진전통시장');
+  const stops = JSON.parse(rd('public/data/country/fair-errands.json'));
+  const target = stops['fair/강원 고성군/거진읍/거진전통시장'];
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  try {
+    globalThis.fetch = async url => {
+      requests++;
+      assert(url.pathname.endsWith('/data/country/fair-errands.json'));
+      return { status: 200, json: async () => stops };
+    };
+    T = Date.UTC(2027, 6, fallback.days[0] + 10, 2);
+    fairs.near(fallback.x, fallback.z, 120);
+    wake(fallback, T, 'clear');
+    const trader = fallback.traders.find((_, i) => fallback.states[i]?.phase === 'open');
+    const p = fallback.pitches[trader.no];
+    G.st.pos = { x: p.x, z: p.z };
+    document.documentElement.lang = 'en';
+    tick(p.x, p.z);
+    await new Promise(resolve => setImmediate(resolve));
+    tick(p.x, p.z);
+    assert.equal(requests, 1);
+    assert(box.innerHTML.includes(target[3]));
+    box.on.click({ target: { dataset: { errand: '1' } } });
+    assert.equal(cd.errands.job.to, target[3]);
+    assert.equal(G.map.dest.label, target[3]);
+    assert.deepEqual([G.map.dest.x, G.map.dest.z], target.slice(0, 2));
+    key();
+    assert.equal(cd.errands.job, null);
+    assert.deepEqual(cd.errandCard(), card);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete document.documentElement.lang;
+    fairs.away();
+  }
   delete G.scene;
 }
 
@@ -198,6 +235,60 @@ const cdSrc = rd('public/journey/city-discovery.js'), qs = rd('public/quests/que
 assert.ok(cdSrc.includes('safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z);'));
 assert.ok(qs.includes('if (cd.errandCard) { const v = cd.errandCard(); addCard(v.got, v.title, v.desc, []); }'));
 for (const s of [rd('public/journey/errand-core.js'), cdSrc, qs]) assert.ok(!/[\u00b7\u2013\u2014]/.test(s));
+
+// A parcel is session-only. Its day belongs to the saved ledger, which
+// changes only after a replacement with actual errand records commits.
+{
+  const { encode } = await import('../public/journey/save-code.js');
+  const replacement = { cities: {}, day: {}, done: 0 };
+  const blank = await encode({ errands: replacement });
+  const legacy = await encode({ cities: {} });
+  T = Date.parse('2027-07-01T11:00:00+09:00');
+  G.st.pos = { x: mx, z: mz };
+  G.map.dest = prevDest;
+  tick(mx, mz);
+  assert.equal(key(), true);
+  const active = cd.errands.job, marker = G.map.dest;
+  assert.ok(active && marker.label === active.to);
+  const store = localStorage.setItem;
+  try {
+    localStorage.setItem = () => { throw Error('full'); };
+    assert.equal((await cd.importCode(blank, 'replace')).ok, false);
+  } finally {
+    localStorage.setItem = store;
+  }
+  assert.equal(cd.errands.job, active);
+  assert.equal(G.map.dest, marker);
+  for (const [code, mode] of [[blank, 'merge'], [legacy, 'replace']]) {
+    assert.ok((await cd.importCode(code, mode)).ok);
+    assert.equal(cd.errands.job, active);
+    assert.equal(G.map.dest, marker);
+    assert.equal(cd.errands.saved.day[active.from], '2027-07-01');
+  }
+
+  const payouts = paid.length;
+  assert.ok((await cd.importCode(blank, 'replace')).ok);
+  assert.equal(cd.errands.job, null);
+  assert.equal(G.map.dest, prevDest);
+  assert.ok(!box.classList.contains('on'));
+  assert.equal(keyL.size, before);
+  const steps = Math.ceil(active.d / 100);
+  for (let i = 1; i <= steps; i++) tick(mx + (active.x - mx) * i / steps, mz + (active.z - mz) * i / steps);
+  assert.equal(paid.length, payouts);
+  assert.deepEqual(cd.errands.saved, replacement);
+
+  // An offer displayed before importing a used market cannot be accepted
+  // in the interval before the next 500 ms poll.
+  tick(mx, mz);
+  assert.ok(box.classList.contains('on'));
+  const used = { ...replacement, day: { [mk[0]]: '2027-07-01' } };
+  assert.ok((await cd.importCode(await encode({ errands: used }), 'replace')).ok);
+  assert.equal(cd.errandNow(), null);
+  assert.ok(!box.classList.contains('on'));
+  tick(mx, mz);
+  assert.ok(!box.classList.contains('on'));
+  assert.deepEqual(cd.errands.saved, used);
+}
 
 // 5. 영어
 const dict = JSON.parse(rd('public/i18n/en.json'));

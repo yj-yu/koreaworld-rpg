@@ -331,6 +331,7 @@ export function createStreetTraffic({ THREE = null } = {}) {
       }
       // 다른 길이 없는 곳(지도 도로 조각이 끊긴 자리, 규칙과 어긋난 맞춤)은 막지 않는다.
       for (const k of ban) { const e = edges[floor(k / 1048576)], o = k % 1048576; if (!nodes[e.v][3].some(id => id !== o && edges[id].v !== e.u && !ban.has(e.id * 1048576 + id))) ban.delete(k); }
+      for (const k of g.tb || []) ban.add(k); // 서울 밖 회전 금지 (traffic-ext/turn-rules)가 먼저 와 있을 수 있다
       g.tb = ban; tbSt = 2;
     }, () => {});
   }

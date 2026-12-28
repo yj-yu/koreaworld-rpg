@@ -4,7 +4,7 @@
 //   anywhere else in the country. What is real and what is estimated: plan.js. Where the gaits come from (MIT): gait.js.
 import * as R from './plan.js';
 import { createGait } from './gait.js';
-import { horse, rail, stride, COATS, PARTS, BACK } from './build.js';
+import { horse, rail, stride, fitRider, COATS, PARTS, BACK } from './build.js';
 import { board } from '../para/build.js';
 import { createSite } from '../site.js';
 import { startRide } from '../ride.js';
@@ -16,7 +16,7 @@ const GAUGE = ['서 있음', '평보 시속 {v}km', '속보 시속 {v}km', '구�
 
 export async function create(K) {
   const { G } = K, at = K.xz(...R.SITE.at), name = R.SITE.name, high = (x, z) => G().heightAt(x, z), down = k => k.some(c => G().keys?.has(c));
-  const home = [0, 0], spot = {}, herd = [], body = {};
+  const home = [0, 0], spot = {}, herd = [];
   let y0 = 0, me = null, gauge = null, shown = 0, told = -99;
   const stand = i => [home[0] + (i - (N - 1) / 2) * 1.9, home[1] + 1.5];
   const S = createSite(K, {
@@ -70,14 +70,16 @@ export async function create(K) {
   async function mount(kind) {
     if (me) return; if (!ok()) return about(); const h = herd.find(waiting), course = R.COURSES[kind]; if (!h) return K.say('🐴 말들이 아직 돌아오는 중입니다. 잠시 뒤에 오세요');
     if (!await K.pay(course.won)) return K.say('💸 돈이 모자랍니다'); if (me || !S.on || !waiting(h)) return;
-    const m = h.m, arg = { is: 'horse', saddle: P.seat, lean: 0 }, r = { h, kind, ride: null, gone: false }; m.far = 0; m.top = 0;
+    const m = h.m, gear = { is: 'horse', lean: 0 }, arg = { saddle: P.seat, lean: 0 }, r = { h, kind, ride: null, gone: false }; m.far = 0; m.top = 0;
     r.ride = startRide(S, {
-      sit: 0, doing: 'horse', arg, gear: arg, free: Infinity,
+      sit: 0, doing: 'horse', arg, gear, free: Infinity,
       place(dt, o) {
         if (me !== r) return false; if (moved(o)) { r.gone = true; return false; }
         dt = min(dt, .1); m.step(dt, (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), down(GO) ? 1 : down(HOLD) ? -1 : 0, S.free, course); h.g.step(dt, m.v, m.rate);
         if (m.note === 'balk') say('🐴 말이 멈춰 섰습니다. 앞이 막혔으니 방향을 돌려 주세요', null, 6); else if (m.note === 'far') say('🐴 여기까지입니다. 이 표로는 더 멀리 가지 않습니다. 돌아서 주세요', null, 6);
-        o.x = m.x - sin(m.yaw) * BACK; o.z = m.z - cos(m.yaw) * BACK; o.y = high(m.x, m.z); o.yaw = m.yaw; arg.saddle = P.seat + h.g.body(body).bob; arg.lean = .05 * h.g.w[1] + .16 * (h.g.w[2] + h.g.w[3]);
+        o.x = m.x - sin(m.yaw) * BACK; o.z = m.z - cos(m.yaw) * BACK; o.y = high(m.x, m.z); o.yaw = m.yaw;
+        fitRider(arg, h.g, h.pitch, G().getPerson?.()?.getObjectByName?.('seoul-quaternius-avatar')?.scale?.y);
+        gear.lean = arg.lean = .05 * h.g.w[1] + .16 * (h.g.w[2] + h.g.w[3]);
         return true;
       },
       leave(o) {

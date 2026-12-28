@@ -92,6 +92,27 @@ export function mount(root, ctx) {
     draw();
   }
 
+  // Reopening directions midway through a crossing must not turn the
+  // remaining legs into a new itinerary. The return button needs the
+  // completed prefix too. Re-read the active traveller before skipping
+  // the write so a stale panel still follows the normal revision check.
+  function rememberDeparture() {
+    if (!active() || busy) return false;
+    let saved;
+    try {
+      saved = book.current();
+    } catch {
+      lost();
+      return false;
+    }
+    const p = saved.plan;
+    if (saved.revision === revision && !saved.trip && p && p.index === itinerary.index &&
+        !!p.freight === !!itinerary.freight && p.stops.length === itinerary.stops.length &&
+        p.stops.every((id, i) => id === itinerary.stops[i])) return true;
+    return apply({ type: 'plan', plan: { ...itinerary, index: 0,
+      stops: itinerary.stops.slice(itinerary.index) } });
+  }
+
   async function travel(id, boarding = false, emergency = false) {
     if (!active() || busy) return;
     const swimming = emergency && ctx.game?.st?.swimP?.on;
@@ -101,8 +122,7 @@ export function mount(root, ctx) {
     }
     const p = piers[id];
     if (boarding && !apply({ type: 'board', pier: origin, to: id, plan: itinerary })) return;
-    if (!boarding && !emergency && !apply({ type: 'plan', plan: { ...itinerary, index: 0,
-      stops: itinerary.stops.slice(itinerary.index) } })) return;
+    if (!boarding && !emergency && !rememberDeparture()) return;
     const request = revision;
     busy = true;
     root.setAttribute('aria-busy', 'true');
@@ -132,8 +152,7 @@ export function mount(root, ctx) {
 
   function navigate(id, remember = false) {
     const p = piers[id];
-    if (remember && !apply({ type: 'plan', plan: { ...itinerary, index: 0,
-      stops: itinerary.stops.slice(itinerary.index) } })) return;
+    if (remember && !rememberDeparture()) return;
     if (active() && !busy) ctx.navigate(p.lat, p.lon, name(id));
   }
 
@@ -207,7 +226,9 @@ export function mount(root, ctx) {
     const list = itineraries(origin, minute(now));
     const saved = remaining(s.plan, minute(now));
     const picked = direct && remaining({ stops: [origin, dest], index: 0 }, minute(now));
-    const continuing = !picked && saved && origin === saved.from && dest === saved.to;
+    // The board may reselect the final leg, or skip an island with a direct sailing.
+    const continuing = saved && origin === saved.from && dest === saved.to &&
+      (!picked || saved.legs.length === 1);
     const trip = picked || (continuing ? saved : list.find(q => q.to === dest) || list[0]);
     dest = trip.to;
     itinerary = continuing ? s.plan : prepare(trip);

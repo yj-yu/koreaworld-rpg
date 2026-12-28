@@ -10,6 +10,7 @@ import { stations } from './stations.mjs';
 import { attractions } from './attractions.mjs';
 import { nature } from './nature.mjs';
 import { culture } from './culture.mjs';
+import { festivalVenues } from './festival-venues.mjs';
 import { venues } from './venues.mjs';
 import { leisure } from './leisure.mjs';
 import { collectLandmarks } from './shop-landmarks.mjs';
@@ -29,7 +30,7 @@ import { landingRanges } from './landing-ranges.mjs';
 import { attachIslandStarts } from './island-starts.mjs';
 import { venueLeaves } from './venue-partition.mjs';
 import { localLeaves } from './local-partition.mjs';
-import { initialKey } from '../../public/app-ext/regional/indexing.js';
+import { initialKey, MAX_ROWS } from '../../public/app-ext/regional/indexing.js';
 import { nameLeaves, spatialLeaves, sortedLeaves } from './partition.mjs';
 
 const check = process.argv.includes('--check');
@@ -78,7 +79,8 @@ const shops = () => community(collectLandmarks(collectTravelSigns(regionalSigns(
 for (const provider of [nature, culture, schools, shops, transit, portal, attractions, outdoors, stations,
   () => monuments(areas), townServices, () => hamlets(groups), () => mills(millCandidates, groups),
   () => fuelSigns(fuelCandidates, groups), () => leisure(groups, areas), () => venues(groups, areas),
-  () => grocers(groceryCandidates, groups), () => travelSigns(travel, groups)]) {
+  () => grocers(groceryCandidates, groups), () => travelSigns(travel, groups),
+  () => festivalVenues(groups, areas)]) {
   for await (const { name, x, z, kind, source } of provider()) {
     if (!Number.isFinite(x) || !Number.isFinite(z) || !/^[a-z]+$/.test(kind) ||
         !name || name.length > 100 || /[<>\p{Cc}\p{Cf}]/u.test(name)) throw Error('Invalid ' + kind + ': ' + name);
@@ -111,9 +113,13 @@ attachIslandStarts(groups.get('island'));
 attachShoreStarts(groups);
 attachGateStarts(groups.get('hamlet'), areas);
 const nearby = {};
+const { towns } = JSON.parse(readFileSync(new URL('data/country/towns.json', root)));
 for (const [kind, rows] of groups) {
   const local = ['bus', 'school', 'clinic', 'pharmacy', 'restroom'].includes(kind);
-  const split = kind === 'sport' || kind === 'civic' ? venueLeaves : spatialLeaves;
+  // Keep broad park catchments intact. Compare the 5 km reach of both
+  // median cuts only when each half can fit within one page's row limit.
+  const split = kind === 'sport' || kind === 'civic' ? (points, emit) => venueLeaves(points, emit, towns)
+    : (points, emit) => spatialLeaves(points, emit, kind === 'park' ? 5000 : 0, 2 * MAX_ROWS);
   nearby[kind] = index(emit => local ? localLeaves(rows, emit, kind) : split(rows, emit), kind);
   console.log(kind, rows.length, sources[kind]);
 }

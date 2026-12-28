@@ -2,6 +2,13 @@
 // ground below it, and says how far its legs may reach down. Where that is not enough it moves a few steps or is left out.
 const STEPS = [[0, 0], [0, 3], [3, 0], [-3, 0], [0, -3], [3, 3], [-3, 3], [4, -4], [-4, -4]];
 
+// The survey keeps this transform for seats and steam after the build.
+// Give it its own scope so the frame's drawing callbacks cannot keep
+// the sculptors, paths and collision buffers alive through piece.spot.
+function transform(x, z, c, s) {
+  return (u, v) => [x + c * u + s * v, z - s * u + c * v];
+}
+
 /** half: half sizes [u, v] of the footprint. fall: most metres between its highest and lowest ground. Answers the frame or null */
 export function stand(env, out, piece, { half: [hu, hv], fall, move = true, lift = 0 }) {
   const { yaw } = piece;
@@ -10,7 +17,7 @@ export function stand(env, out, piece, { half: [hu, hv], fall, move = true, lift
     const x = piece.x + c * mu + s * mv;
     const z = piece.z - s * mu + c * mv;
     if (move && Math.hypot(mu, mv) > 0 && !env.free(x, z, Math.min(hu, hv))) continue;
-    const point = (u, v) => [x + c * u + s * v, z - s * u + c * v];
+    const point = transform(x, z, c, s);
     const under = [];
     for (const u of [-hu, 0, hu]) for (const v of [-hv, 0, hv]) under.push(env.H(...point(u, v)));
     const top = Math.max(...under);

@@ -1,3 +1,4 @@
+import { addPark } from './play-parks.js';
 // 제기차기 (DOM 없음, three 없음, node 테스트 가능): 지방 도시 명소,공원,번화가 광장(city-data l, p, a; 공항,산 정상,시장은 뺌) JEGI_R 안을
 // 걸을 때 한 판: 제기가 떨어지는 동안(주기 P0 초에서 차일수록 P_MIN 까지 빨라짐) 아래 칸(끝 WIN 몫, LATE 만큼 늦어도 됨)에 닿을 때 차면
 // 한 번, 너무 일찍 차거나 놓치면 끝. 도시마다 최고 기록, 새 기록이면 작은 XP, 처음 GOAL 번 넘기면 한 번 더. 시간,칸 크기는 게임 추정
@@ -10,12 +11,13 @@ export const period = n => Math.max(P_MIN, P0 - n * P_STEP);
 const eligible = (kind, name) => 'lpa'.includes(kind) && !JEGI_SKIP_RE.test(name);
 
 // Reuse projected points for all activities in the current city.
-export function localPlaySites() {
+export function localPlaySites(toXZ) {
   let current = null, sites = [];
   return city => {
     if (current !== city) {
       current = city;
       sites = city ? city.spots.filter(s => eligible(s.kind, s.name)) : [];
+      if (city) addPark(sites,city.id,toXZ);
     }
     return sites;
   };
@@ -28,6 +30,7 @@ export function jegiSites(cityData, toXZ) {
     const [x, z] = toXZ(la, lo);
     out.push({ x, z, name, city: c.id });
   }
+  for (const c of cityData?.cities || []) addPark(out,c.id,toXZ);
   return out;
 }
 

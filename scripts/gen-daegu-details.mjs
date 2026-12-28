@@ -46,8 +46,9 @@ for (const [id, [file, fn]] of Object.entries(MODELS)) {
   }
   // The old town centre holds many models in one view: glass goes into the wall call.
   if (id === 'daegu-gyesan-cathedral') L.b.flat = true;
-  const report = await exportLeveled(L, id, id === 'airport-daegu-terminal' ? { finish: L.finish } : {});
-  if (id === 'airport-daegu-terminal') {
+  const report = await exportLeveled(L, id, { finish: L.finish });
+  L.register?.();
+  if (id === 'airport-daegu-terminal' || id === 'daegu-art-museum') {
     registerFiles(['public/models/heroes/' + id + '.glb']);
   }
   console.log(JSON.stringify(report));

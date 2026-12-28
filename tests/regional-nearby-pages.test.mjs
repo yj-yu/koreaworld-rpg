@@ -104,18 +104,21 @@ test('real stations expose all bus pins within 2 km under the three-leaf cap', a
   const buses = rows('bus');
   const data = new Map();
   t.mock.method(globalThis, 'fetch', async url => {
+    if (url.pathname.includes('/regional-pages/')) reads++;
     if (!data.has(url.href)) data.set(url.href, readFileSync(url));
     return new Response(data.get(url.href));
   });
   const signal = new AbortController().signal;
-  let more = 0;
+  let more = 0, reads = 0, logical = 0;
   for (const [name, x, z] of rows('rail')) {
     const expected = buses.filter(r => (r[1] - x) ** 2 + (r[2] - z) ** 2 <= 2000 ** 2)
       .map(r => JSON.stringify([r[0], r[1], r[2]])).sort();
     const hits = [];
-    let current, turns = 0;
+    let current, scope, turns = 0;
     do {
-      const page = await nearby([name, '', 'p', x, z], 'bus', { labels, signal }, current);
+      const page = await nearby([name, '', 'p', x, z], 'bus', { labels, signal }, current, undefined, scope);
+      scope = page.scope;
+      logical += page.count;
       assert.ok(page.count <= MAX_PAGES && page.rows.length <= 14);
       for (const [n, , , a, b] of page.rows) {
         if (Math.hypot(a - x, b - z) <= 2000) hits.push(JSON.stringify([n, a, b]));
@@ -127,4 +130,36 @@ test('real stations expose all bus pins within 2 km under the three-leaf cap', a
     assert.deepEqual(hits.sort(), expected, name);
   }
   assert.ok(more > 100);
+  assert.ok(reads < logical, 'Overlapping windows reuse the preceding response bytes');
+});
+
+test('nearby bytes stay private to one search and one asset host', async t => {
+  const rows = Array.from({ length: 30 }, (_, i) => row('Stop ' + i, i));
+  const box = [0, 0, 29, 0, 'a'.repeat(20)];
+  const index = { version: 1, nearby: { bus: [box] }, sources: { bus: 'busStops' } };
+  const controller = new AbortController();
+  let hits = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (String(url).endsWith('regional-index.json')) return Response.json(index);
+    hits++;
+    if (hits === 2) return Response.json([['bad']]);
+    return Response.json(rows);
+  });
+  const request = (host, previous) => nearby(origin, 'bus', {
+    labels, signal: controller.signal, assetUrl: path => host + path
+  }, previous?.next, undefined, previous?.scope);
+  const first = await request('/one/');
+  const second = await request('/one/', first);
+  assert.equal(second.rows[0][0], 'Stop 14');
+  assert.equal(hits, 1);
+  await assert.rejects(request('/two/', first), /Invalid regional destination/);
+  assert.deepEqual((await request('/one/', first)).rows, second.rows);
+  assert.equal(hits, 2);
+  await request('/two/', first);
+  assert.equal(hits, 3);
+  await request('/two/');
+  assert.equal(hits, 4);
+  controller.abort();
+  await assert.rejects(request('/two/', first), { name: 'AbortError' });
+  assert.equal(hits, 4);
 });

@@ -7,6 +7,7 @@ const IN = 260; // metres from the line of the beach
 const OUT = 330;
 
 let stop = null;
+let owner = null;
 let shown = null; // { b, it } it: null while it loads
 
 function close() {
@@ -18,6 +19,7 @@ async function open(b, scene, env) {
   const mine = shown = { b, it: null };
   try {
     const { createVisit } = await import('./visit.js');
+    if (shown !== mine) return;
     const it = await createVisit(b, scene, env);
     if (shown === mine) mine.it = it;
     else it.dispose();
@@ -55,9 +57,15 @@ export const life = {
   /** What is awake now, for tests and the console */
   get shown() { return shown; },
   tick(list, env) {
-    if (!stop && globalThis.__game?.scene) start(list, env);
+    if (owner && owner !== list) life.stop();
+    if (!stop && globalThis.__game?.scene) {
+      start(list, env);
+      owner = list;
+    }
   },
-  stop() {
+  stop(list) {
+    if (list && owner !== list) return [];
+    owner = null;
     close();
     stop?.();
     stop = null;

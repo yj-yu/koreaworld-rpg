@@ -1,13 +1,13 @@
 // What stands on the beaches of the mainland, as a theme of the countryside (public/countryside/index.js): drawn by the shared mesh of the nature details, no draw
 // call of its own. One site for every 40 m of beach near the player. What stands there follows the day, the hour and the sea: now.js.
-import { measure } from './ground.js';
+import { measure, packSurvey } from './ground.js';
 import { createHand, taken } from './hand.js';
 import { life } from './life.js';
 import { nowOf } from './now.js';
-import { near } from './places.js';
+import { near, within } from './places.js';
 import { HALF, middleOf, piecesOf, rolesOf, stretches, surfed } from './plan.js';
 import { SOFT } from './shapes/colours.js';
-import { note } from './stands.js';
+import { forget, note } from './stands.js';
 import * as dune from './shapes/dune.js';
 import * as guard from './shapes/guard.js';
 import * as pine from './shapes/pine.js';
@@ -45,11 +45,25 @@ export function around(b, x, z, r) {
   return out;
 }
 
+// The parasol theme runs inside this radius and shares our ground. Hold
+// both records until even the main nature pool's last job has gone.
+const active = new WeakMap();
+function retire(beaches, b) {
+  packSurvey(b);
+  b.kept = b.now = null;
+  forget(b);
+  beaches.delete(b);
+}
+
 export function sites(list, x, z, r, env) {
+  let beaches = active.get(list);
+  if (!beaches) active.set(list, beaches = new Set());
+  for (const b of beaches) if (!within(b, x, z, R + 160 + ROOM)) retire(beaches, b);
   life.tick(list, env);
   const out = [];
   const left = { n: LOOKS };
   for (const b of near(list, x, z, r + ROOM)) {
+    beaches.add(b);
     const now = nowOf(b, env);
     b.kept ||= new Map(); // number of a stretch -> its name now and the one before, which goes when the new one stands
     for (const i of around(b, x, z, r)) {
@@ -65,7 +79,11 @@ export function sites(list, x, z, r, env) {
   return out;
 }
 
-export const away = () => life.stop();
+export function away(list) {
+  const beaches = active.get(list);
+  if (beaches) for (const b of beaches) retire(beaches, b);
+  return life.stop(list);
+}
 
 export function* build({ k, b, i, g, now }, env, out) {
   const h = createHand(env, out, b, g);

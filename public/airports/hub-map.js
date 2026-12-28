@@ -34,6 +34,9 @@ export function hubMap() {
       const path = walker.path?.points.filter(p => abs(p[2] - y) < 3.6).map(p => h.world(p[0], p[1]));
       return { floors: pick(m.floors), holes: pick(m.holes), blocks: pick(m.blocks), steps: m.steps, walls: [], rails: [], marks, path, radius, north: true, label: y === UPPER ? J?.stage >= 3 ? '탑승 구역' : '출발층' : '도착층' };
     },
-    clear() { levels.clear(); },
+    clear(view) {
+      if (!view) levels.clear();
+      else for (const [key, level] of levels) if (level.view === view) levels.delete(key);
+    },
   };
 }

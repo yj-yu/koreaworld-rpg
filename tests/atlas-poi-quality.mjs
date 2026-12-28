@@ -85,7 +85,8 @@ input.park.push({...encoded,PARK_NM:'stale park',PHONE_NUMBER:'private-field'});
 input.library.push({...record,LATITUDE:'37.96',LONGITUDE:'124.72',LBRRY_NM:'island library'});
 const stale=['stale park','park',...position];
 const library=['island library','library',x,z];
-const shipped=[stale,library,['old shrine','heritage',x,z],['market','market',x,z],['school','school',x,z]];
+const shipped=[stale,library,['old shrine','heritage',x,z],['market','market',x,z],['school','school',x,z],
+  ['tree','tree',x,z],['temple','monument',x,z]];
 const districts=[
   ['옹진군','인천',,,,,[37.2,126.2]],
   ['청주시','충북',,,,,[36.65,127.45]]

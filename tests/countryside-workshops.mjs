@@ -26,6 +26,30 @@ const envWith = async over => Object.defineProperties(await testEnv(over), clock
 const env = await envWith({});
 const of = kind => all.filter(p => p.kind === kind);
 
+// A nationwide trip must not retain all of its hourly layouts.
+{
+  const live = await works.load({ json: async () => data });
+  assert.equal(live.retained(), 0);
+  const first = all.find(p => p.kind === 'goods');
+  const read = () => works.sites(live, first.x, first.z, 1, env)[0];
+  const site = read();
+  assert.equal(read(), site);
+  buildSite(works, site, await envWith({ free: (x, z) => x + z > first.x + first.z }));
+  const identity = p => [p.x, p.z, p.kind, p.yaw, p.sign, p.county, p.sido];
+  for (const p of all) {
+    const near = live.near(p.x, p.z, works.R + 40);
+    assert.deepEqual(near.map(identity), yards.near(p.x, p.z, works.R + 40).map(identity));
+    assert(near.length < 128 && live.retained() <= 128);
+  }
+  works.away(live);
+  assert.equal(live.retained(), 0);
+  const back = read();
+  assert.notEqual(site.place, back.place);
+  assert.deepEqual(site.pieces, back.pieces);
+  assert.deepEqual(back.place.grid, site.place.grid, 'restore the exact original survey before drawing again');
+  buildSite(works, back, await envWith({ free: () => assert.fail('unexpected second terrain survey') }));
+}
+
 // ---- the list ----
 
 const sample = [{ area: '충남|보령시', places: [{ x: 5000, z: 90010, yaw: 6.28, kind: 'scale' }, { x: 5100, z: 89900, yaw: 1.5, kind: 'gate', sign: '주포농공단지' }] }];

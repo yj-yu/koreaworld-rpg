@@ -211,3 +211,7 @@ hwaseong|조암시장|Joam|발안만세시장|Baran Manse
 sagang|사강시장|Sagang|남양시장|Namyang
 @gyeonggi|평택시|Pyeongtaek
 pyeongtaek|통복시장|Tongbok|안중시장|Anjung
+@chungbuk|보은군|Boeun
+hoein|회인재래시장|Hoein|청주시/오창전통시장|Ochang
+@chungnam|금산군|Geumsan
+majeon|마전시장|Majeon|논산시/연무안심시장|Yeonmu Ansim

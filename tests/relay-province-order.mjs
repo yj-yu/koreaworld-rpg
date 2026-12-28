@@ -73,4 +73,33 @@ for (const left of [7,0]) {
   click('Unfinished only');
   assert.deepEqual(visible(),firstPage);
 }
+// A delivery can finish while a player chooses a province or inspects a
+// route. Progress replaces passMail with a new array after each first stamp.
+const national = REGIONS.flatMap(region=>JSON.parse(readFileSync(
+  new URL('../public/journey/regional-pass/relay/packs/'+region.id+'.json',import.meta.url)
+)).map(route=>route.id));
+assert.equal(national.length,726);
+const saved = {};
+let reads = 0, mail = national.filter(id=>!pack.some(row=>row.id===id));
+Object.defineProperty(saved,'passMail',{get(){reads++;return mail;}});
+openDesk({
+  ui, ctx:{saved}, pass:{active:null}, reset(){ controls.length=0; },
+  loads:{cancel(){}, begin:()=>new AbortController().signal},
+});
+assert.equal(reads,0,'the province picker needs no stamp index');
+mail = [...mail,pack[0].id];
+await click(province.en+'  -');
+assert.ok(controls.some(c=>c.text.startsWith('Delivered 1 / '+pack.length)));
+const first = visible()[0];
+controls.find(c=>c['data-mail']===first).click();
+mail = [...mail,first];
+click('‹ Delivery routes');
+assert.ok(controls.some(c=>c.text.startsWith('Delivered 2 / '+pack.length)));
+click('Unfinished only');
+assert.ok(!visible().includes(first));
+mail = national;
+click('Unfinished only');
+assert.ok(controls.some(c=>c.text.startsWith('Delivered '+pack.length+' / '+pack.length)));
+assert.equal(visible().length,6);
+assert.ok(controls.filter(c=>c['data-mail']).every(c=>c.text.startsWith('✓')));
 console.log('Verified delivery listings and filtering for',REGIONS.length,'provinces');

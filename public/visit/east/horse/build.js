@@ -42,6 +42,38 @@ export function rail(T, b, long) {
   T.box(b, 0x8d969c, long / 2 + .7, .28, 0, .9, .5, .5).box(b, 0x5f8fa6, long / 2 + .7, .5, 0, .8, .02, .4);
 }
 const leg = {}, trunk = {}, fold = [0, 0, 0, 0], { sin, cos, min } = Math;
+// Express the saddle top and the two stirrup treads in the rider's own units.
+// stride() applies yaw, pitch and roll in that order. The player already faces the horse's yaw.
+function contact(p, x, y, z, b) {
+  const up = x * b.sr + y * b.cr;
+  p[0] = (x * b.cr - y * b.sr) * b.unit;
+  p[1] = (up * b.cp - z * b.sp + b.bob) * b.unit;
+  p[2] = (up * b.sp + z * b.cp + BACK) * b.unit;
+}
+export function fitRider(a, gait, slope, scale) {
+  const tack = a.tack ||= { seat: [], L: [], R: [], body: {} }, b = gait.body(tack.body);
+  const tilt = -(slope * .9 + b.pitch);
+  b.unit = scale >= .5 && Number.isFinite(scale) ? 1 / scale : 1;
+  b.sr = sin(b.roll); b.cr = cos(b.roll); b.sp = sin(tilt); b.cp = cos(tilt);
+  a.saddle = PONY.seat + b.bob; a.poseRide = mounted;
+  contact(tack.seat, 0, PONY.seat, -.04, b);
+  contact(tack.L, .3, .64, 0, b);
+  contact(tack.R, -.3, .64, 0, b);
+}
+function mounted(o) {
+  const a = o.arg, t = a.tack, p = o.joint('Hips'), pad = o.leg * .02 + .06 * o.scale, v = a.lean || 0;
+  o.hips(t.seat[0] - p[0], t.seat[1] + pad - p[1], t.seat[2] - p[2], false);
+  o.spine(.05 + v); o.head(-.03 - v * .6);
+  for (const k of [-1, 1]) {
+    // The tread supports the ball of the boot. Estimate the sole from the toe joint and shoe thickness.
+    const s = k > 0 ? 'L' : 'R', f = o.joint('Foot.' + s), toe = o.joint('Toe.' + s), leg = o.joint('UpperLeg.' + s), b = t[s];
+    const x = b[0] + f[0] - toe[0] - k * .0075 * o.scale, y = b[1] + f[1] - toe[1] + o.floor + .037 * o.scale, z = b[2] + f[2] - toe[2];
+    // A short rider may not reach the tread. Keep the knee bent around the pony's side.
+    const span = (.89 * o.leg) ** 2 - (x - leg[0]) ** 2 - (z - leg[2]) ** 2;
+    o.foot(s, [x, Math.max(y, leg[1] - Math.sqrt(Math.max(0, span))), z], null, o.w, [k * .8, .35, 1]);
+    o.hand(s, { off: [-.13, -.58, .4], palm: [-.3, -.9, .1], fingers: [-.2, -.3, 1], pole: [.8, -.8, -.3], hand: 'shaft', via: 'grip' });
+  }
+}
 /** The parts of one horse where its gait g (gait.js) has them, on the bones b to b + 11 of the puppet R: under the player and under another
     player (online/gear-shapes.js). (x, y, z): the ground under its middle; pitch: of the ground, nose up; t: seconds of its own; i: its
     number; graze: 0 to 1, the head down to the grass. The legs fold so that the hooves stay on the ground. */

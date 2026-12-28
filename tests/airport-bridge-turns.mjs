@@ -44,6 +44,28 @@ const returning=floor.filter(q=>q.color===0x65e0bf);
 assert.equal(returning.length,4);
 for(const {v:[a,b,c,d]} of returning){
   assert.ok(c.z+d.z>a.z+b.z);
-  assert.ok([a,b,c,d].every(p=>p.x>0&&p.x<1.05&&p.z>0));
+  assert.ok([a,b,c,d].every(p=>p.x<0&&p.x> -1.05&&p.z>0&&p.z<1.28));
 }
+const outbound=floor.filter(q=>q.color===0xf6bd47);
+assert.equal(outbound.length,4);
+for(const {v:[a,b,c,d]} of outbound){
+  assert.ok(c.x+d.x<a.x+b.x,'boarding arrows point left toward the aircraft');
+  assert.ok([a,b,c,d].every(p=>p.z<0&&p.z>-.96),'opposite the return lane');
+}
+
+// The moving section carries the guide marks so they retract with the floor.
+const pairs=new Map();
+for(const {color,v} of moving) {
+  if(![0x65e0bf,0xf6bd47].includes(color)||v.some(p=>p.h!==.029))continue;
+  const dir=color===0x65e0bf?1:-1, [a,b,c,d]=v;
+  assert.ok((c.x+d.x-a.x-b.x)*dir>0,'point along the matching lane');
+  const bay=Math.floor(a.x);
+  assert.ok(v.every(p=>p.z*dir>0&&Math.abs(p.z)<.96&&p.x>bay+.04&&p.x<bay+.96),
+    'stay inside the curb and between the silver deck joints');
+  const pair=pairs.get(bay)||[];
+  pair.push(dir);
+  pairs.set(bay,pair);
+}
+assert.equal(pairs.size,2);
+for(const pair of pairs.values())assert.deepEqual(pair.sort(),[-1,-1,1,1]);
 console.log('[PASS] Aircraft and terminal turns, deck clearance and bridge geometry budget');

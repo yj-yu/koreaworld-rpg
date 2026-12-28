@@ -1,4 +1,5 @@
 import { MARKET_DATA } from '../market-data.js';
+import { stallFor } from './fair-sites.js';
 import { distance } from './places.js';
 
 // The optional countryside theme publishes today() as a read-only query.
@@ -8,16 +9,23 @@ import { distance } from './places.js';
 export function handoffPoint(stop, env, radius) {
   const { game, position, day } = env;
   if (!stop.digits || !position || distance(position, stop) <= radius) return stop;
+  const date = new Date(day * 86400000).getUTCDate();
+  if (!stop.digits.includes(date % 10)) return stop;
+  const province = stop.sido || MARKET_DATA.markets.find(([name]) => name === stop.name)?.[1];
+  if (!province) return stop;
+
+  // Alternate fairs already use the stall position. For a primary buyer
+  // use the same shipped location even before the optional theme starts.
+  if (!stop.sido) {
+    const stall = stallFor(stop, province);
+    if (stall && distance(position, stall) <= radius) return stall;
+  }
   const service = game?.scene?.userData?.fiveDays;
   const origin = game?.manifest?.origin;
   if (typeof service?.today !== 'function' || !origin || !(origin.kx > 0 && origin.kz > 0)) return stop;
   const x = (position.lon - origin.lon) * origin.kx;
   const z = (origin.lat - position.lat) * origin.kz;
   if (!Number.isFinite(x) || !Number.isFinite(z)) return stop;
-  const date = new Date(day * 86400000).getUTCDate();
-  if (!stop.digits.includes(date % 10)) return stop;
-  const province = stop.sido || MARKET_DATA.markets.find(([name]) => name === stop.name)?.[1];
-  if (!province) return stop;
   try {
     const market = service.today(x, z, date, radius);
     if (market?.name !== stop.name || market.sido !== province ||

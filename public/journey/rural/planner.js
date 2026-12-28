@@ -13,13 +13,15 @@ export function quote(lot, env, state) {
   return preview(lot, env, state, route(lot.region, lot.channel));
 }
 
-function preview(lot, env, state, stops, batch) {
+export function preview(lot, env, state, stops, batch, markets) {
   const buyer = stops.at(-1);
   if (!buyer || env.day < lot.day) return null;
   const first = Math.max(env.day, readyDay(lot));
   const hours = marketHours(buyer, first, first === env.day ? env.hour : 0);
   const settlement = hours.next ?? first;
-  const bill = estimate(lot, settlement, state, batch ?? daily(lot.region, lot.crop, lot.day), stops);
+  const atPickup = batch ?? daily(lot.region, lot.crop, lot.day);
+  const atSale = markets && (markets[settlement - lot.day] ??= daily(lot.region, lot.crop, settlement));
+  const bill = estimate(lot, settlement, state, atPickup, stops, atSale);
   return {
     buyer, settlement, open: first === env.day && hours.open, start: hours.start, end: hours.end,
     eligible: settlement <= bill.due, ...bill,

@@ -68,3 +68,25 @@ test('worker stop views respect boundaries, return visits and timetable changes'
   assert.throws(() => createPlanner({ stops, routes: [{ stops: Uint16Array.of(0, 6) }] }), /Missing regional platform/);
   assert.throws(() => createPlanner({ stops, routes: [{ stops: Uint16Array.of(1) }] }), /Invalid regional route/);
 });
+
+test('large last interchanges preserve route order, terminal walks and circular returns', () => {
+  const platforms = Array.from({ length: 40 }, (_, i) => ({ x: i * 500, z: 0 }));
+  const chain = Array.from({ length: 34 }, (_, i) => i);
+  const feeder = route(chain, [600], chain);
+  const lines = [
+    feeder,
+    route([2, 35], [650], [0, 5]),
+    // Stop 1 marks this route first even though boarding there is too late.
+    route([3, 35, 1, 37], [650], [0, 5, 8, 10]),
+    route([38, 34, 38], [650], [0, 3, 7])
+  ];
+  platforms[34].x = platforms[33].x + 70;
+  const planner = createPlanner({ stops: platforms, routes: lines });
+  const search = to => planner.plan(0, to, 600, { maxTransfers: 1 });
+  assert.equal(search(35).legs.at(-1).route, 2);
+  assert.deepEqual(search(38).legs.map(l => [l.type, l.from, l.to]), [
+    ['bus', 0, 33], ['walk', 33, 34], ['bus', 34, 38]
+  ]);
+  assert.equal(search(38).arrive, 657);
+  assert.equal(search(39).status, 'unreachable');
+});

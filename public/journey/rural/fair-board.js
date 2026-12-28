@@ -3,8 +3,8 @@ import { daily } from './daily.js';
 import { apcs } from './jeju.js';
 import { loadLimit } from './ledger.js';
 import { methods } from './packing.js';
-import { fairOptions, regions } from './places.js';
-import { nearestCentre, quote } from './planner.js';
+import { fairOptions, fairStops, regions } from './places.js';
+import { nearestCentre, preview } from './planner.js';
 import { goods } from './products.js';
 
 // A dispatch compares buyers for one specific load. Do not let a later
@@ -34,11 +34,17 @@ export function fairBoard(state, env, choice = {}) {
   const { max } = loadLimit(state, region, crop, env, pack, batch, duty);
   const quantity = choice.quantity ?? Math.max(1, max);
   if (!Number.isSafeInteger(quantity) || quantity <= 0 || quantity > 12) return [];
+  // One crop and release date per picker. Buyers settling on the same day
+  // share a production forecast, never a freight allowance or a receipt.
+  const markets = [batch];
   const rows = [];
   for (const { channel, stop } of fairOptions(region)) {
+    // The stop is a picker snapshot, but its date digits belong to the
+    // catalogue. Keep edits to a preview out of future orders.
+    stop.digits = stop.digits.slice();
     const lot = { region, crop, centre, channel, quantity, day: env.day, harvest: duty.harvest };
     if (pack !== 'plain') lot.pack = pack;
-    const bill = quote(lot, env, state);
+    const bill = preview(lot, env, state, fairStops(region, stop), batch, markets);
     if (!bill) continue;
     const status = !bill.eligible ? 'late' : bill.open ? 'open' : 'closed';
     rows.push({ channel, stop, lot, bill, status, max, selectable: bill.eligible && quantity <= max });

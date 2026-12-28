@@ -62,7 +62,12 @@ export function hubScene(T, root, scene, field, stands, gate, collider, time, sh
     }
     return v;
   }
-  function drop(s) { const v = s.view; if (!v) return; s.view = null; if (v.jets) for (const m of [v.jets, v.far]) { m.removeFromParent(); m.dispose(); } v.coarse?.dispose(); v.dispose(); }
+  function drop(s) {
+    const v = s.view; if (!v) return;
+    s.view = null; maps.clear(v);
+    if (v.jets) for (const m of [v.jets, v.far]) { m.removeFromParent(); m.dispose(); }
+    v.coarse?.dispose(); v.dispose();
+  }
   /** Aircraft at the other gates: gone for the minute after their departure, and never two on one spot. */
   function fleet(h) {
     const s = standOf(h), v = s.view; if (!v?.jets) return; const now = time.now() / 1000, free = [];
@@ -121,7 +126,7 @@ export function hubScene(T, root, scene, field, stands, gate, collider, time, sh
       if (walker.on && !gate.inside && globalThis.__game?.st && (__game.st.mode !== 'walk' || !__game.st.hallEye)) { const J = __game.st.airTrip; if (J && __game.st.mode === 'drive') { J.flight = null; J.stage = 0; } walker.leave(); }
       for (const s of list) {
         const [d, k] = local(s.hub.t, pos.x, pos.z), door = s.hub.plan.door.to(0, 0), far = Math.hypot(d - door[0], k - door[1]);
-        if (!s.view && far < NEAR && gate.ready()) view(s.hub); else if (s.view && far > FAR && s.hub !== shown && Math.abs(d) > FAR) drop(s);
+        if (!s.view && far < NEAR && gate.ready()) view(s.hub); else if (s.view && far > FAR && s.hub !== shown) drop(s);
         if (s.view && s.hub === shown) { s.view.step(dt); if (t - boardT > 1000) { boardT = t; boards(s.hub); hide(s.hub); } if (t - jetT > 2000 || s.view.stale) { jetT = t; fleet(s.hub); } eye(s.hub); }
       }
     },

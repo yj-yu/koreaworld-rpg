@@ -5,7 +5,7 @@ import { hillBehind, layBore } from './level.js';
 import { drawBore } from './draw.js';
 import { openingOf } from './openings.js';
 import { pieceIndex, walkOut } from './chain.js';
-import { RUN, agree, applyProfile, cuttingOf, profile } from './approach.js';
+import { RUN, agree, applyProfile, cuttingOf, levelAlong, profile } from './approach.js';
 import { drawCutting } from './cutting.js';
 import { createMemory } from './memory.js';
 import { beside, carried } from './carry.js';
@@ -60,6 +60,11 @@ export function createRailBores({ url, heightAt, onReady }) {
           for (const [p, part, G] of parts) (on.get(p) || on.set(p, []).get(p)).push([part, G]);
         }
       }
+    },
+    // Height that the approach of a mouth gives a piece d metres along, or null: the banks (rail-bank) end there.
+    held(p, d) {
+      for (const [part, G] of on.get(p) || []) { const q = part.from + (part.back ? part.length - d : d); if (q <= G.at(-1)[5]) return q < G[0][5] ? G[0][2] : levelAlong(G, q); }
+      return null;
     },
     // p: a piece given to begin, S: the points drawn for it
     grade(S, p) { for (const [part, G] of on.get(p) || []) applyProfile(S, part, G, ground); },

@@ -1,7 +1,7 @@
 // The floor plates are in world metres. Tests use exact intersections,
 // including cases in which neither polygon contains a vertex of the other.
 import assert from 'node:assert/strict';
-import { footprintOverlap, parcelIndex } from '../public/app-ext/korea-stream.js';
+import { crossesFootprint, footprintOverlap, parcelIndex } from '../public/app-ext/korea-stream.js';
 import { pointInPoly } from '../src/streamer.js';
 
 function ring(pts) {
@@ -52,3 +52,27 @@ for (let i=0;i<row.length;i++) {
   assert.ok(!street.occupied(box(i*10,8,9,8)));
 }
 console.log('PASS regional floor plates, party walls, courtyards, rotations and tile buffers');
+
+
+// The grid assigns buildings to parcels in world coordinates. Neither
+// road direction nor a split at a parcel corner should affect a crossing.
+function checkCrossing(building, a, b, expected, core = false) {
+  const footprint = { ...building, a: (building.x1 - building.x0) * (building.z1 - building.z0) };
+  for (const [start, end] of [[a, b], [b, a]]) {
+    assert.equal(crossesFootprint(footprint, ...start, ...end, core, pointInPoly), expected);
+  }
+}
+checkCrossing(hall, [-7, 3], [-2, 8], false);
+checkCrossing(hall, [-8, 0], [0, 8], false);
+checkCrossing(hall, [-8, -.3], [0, 7.7], true);
+checkCrossing(hall, [-4, -10], [-4, 10], false);
+checkCrossing(hall, [0, 0], [0, 0], false);
+checkCrossing(hall, [-5, -5], [5, 5], true);
+checkCrossing(hall, [0, 0], [1, 1], true);
+checkCrossing(hall, [-5, 3.9], [5, 3.9], false, true);
+checkCrossing(hall, [-5, 3.5], [5, 3.5], true, true);
+checkCrossing(wing, [5, 4], [15, 4], false);
+checkCrossing(wing, [5, 4], [17, 4], true);
+checkCrossing(wing, [5, 8], [15, 8], false);
+checkCrossing(diamond, [-6, 0], [0, -6], false);
+checkCrossing(diamond, [-6, 0], [6, 0], true);

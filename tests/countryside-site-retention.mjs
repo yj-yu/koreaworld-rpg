@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as harbour from '../public/countryside/harbour/index.js';
+import * as people from '../public/countryside/people/theme.js';
+import { onQuays } from '../public/countryside/people/crews/quays.js';
 import * as town from '../public/countryside/town/index.js';
 import { createPlaces } from '../public/countryside/town/places.js';
 import { createSpots, encodeSpots } from '../public/countryside/harbour/spots.js';
@@ -22,6 +24,52 @@ test('signed cells preserve source order and exclude the exact edge', () => {
 });
 
 const layout = sites => sites.map(s => [s.k, s.x, s.z, s.r, s.kind, s.pieces]);
+
+test('one coastal survey per visit, including crew arrivals and failed requests', async t => {
+  let reads = 0;
+  const visit = { ...env, villages: { near: () => [] }, async json(file) {
+    if (++reads === 1) throw new Error('offline');
+    return load(file);
+  } };
+  await assert.rejects(harbour.load(visit), /offline/);
+  const [a, shore] = await Promise.all([people.load(visit), harbour.load(visit)]);
+  assert.equal(reads, 2);
+  assert.equal(a.source, shore);
+  const crew = onQuays(visit, a.source);
+  const raw = load('country/harbours.json');
+  const separate = onQuays(visit, createSpots(raw));
+  const keys = plans => plans.map(p => p.key);
+  let shown = 0;
+  for (let i = 0, x = 0, z = 0; i < raw.at.length; i += 3) {
+    x += raw.at[i];
+    z += raw.at[i + 1];
+    harbour.sites(shore, x, z, harbour.R, visit);
+    const plans = crew(x, z, 120, visit);
+    assert.deepEqual(keys(plans), keys(separate(x, z, 120, visit)));
+    shown += plans.length;
+    assert.ok(shore.retained() <= 128);
+  }
+  assert.ok(shown > 0);
+  const game = globalThis.__game;
+  t.after(() => { globalThis.__game = game; });
+  function tick(owner, glow) {
+    globalThis.__game = { scene: { getObjectByName: () => ({ material: { uniforms: { uGlow: { value: glow } } } }) } };
+    people.sites(owner, 20000, 10000, 0, visit);
+  }
+  tick(a, .3);
+  const b = await people.load({ ...visit });
+  assert.notEqual(b.source, shore);
+  tick(b, .7);
+  people.away(a);
+  harbour.away(shore);
+  assert.equal(a.renderer, null);
+  assert.equal(a.lamps, null);
+  assert.equal(shore.retained(), 0);
+  assert.ok(b.renderer);
+  assert.equal(b.lamps.value, .7);
+  people.away(b);
+  assert.equal(reads, 3);
+});
 
 for (const [theme, max] of [[harbour, 128], [town, 32]]) {
   test(theme.id + ' keeps only nearby detailed layouts on a nationwide trip', async t => {

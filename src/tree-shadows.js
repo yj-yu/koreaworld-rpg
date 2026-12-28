@@ -107,6 +107,18 @@ function lodStands(h, eye) {
   return cells;
 }
 
+// WebGPU sends each range separately. Join touching writes as trees move
+// into neighbouring slots. After 128 writes before a draw, keep just the
+// span they cover instead of sending the entire visible forest.
+function writeTrees(m, first, end) {
+  const ranges = m.updateRanges, last = ranges[ranges.length - 1];
+  if (!last || first > last.start + last.count || end < last.start)
+    return m.addUpdateRange(first, end - first);
+  end = Math.max(end, last.start + last.count);
+  last.start = Math.min(first, last.start);
+  last.count = end - last.start;
+}
+
 // Keep a dense prefix. Evicting a tree costs at most one move from the end.
 // Do not clear upload ranges between the simulation and the actual draw.
 function packStands(p, frustum, eye, same) {
@@ -150,7 +162,8 @@ function packStands(p, frustum, eye, same) {
     next.array.set(m.array);
     p.im.instanceMatrix = m = next;
   }
-  let changed = false;
+  const pending = m.updateRanges.length && p.writes || 0;
+  let writes = pending, lo = count * 16, hi = 0;
   for (const c of active) if (c.frame !== frame) {
     active.delete(c);
     c.source = null;
@@ -160,7 +173,10 @@ function packStands(p, frustum, eye, same) {
       if (i === order.length) continue;
       order[i] = last; last.slot = i;
       m.array.copyWithin(i * 16, order.length * 16, order.length * 16 + 16);
-      if (i < count) { m.addUpdateRange(i * 16, 16); changed = true; }
+      if (i < count) {
+        if (++writes <= 128) writeTrees(m, i * 16, i * 16 + 16);
+        else { lo = Math.min(lo, i * 16); hi = Math.max(hi, i * 16 + 16); }
+      }
     }
   }
   const start = order.length;
@@ -171,13 +187,22 @@ function packStands(p, frustum, eye, same) {
       copyTree(m.array, row.slot * 16, c.source, row.i, c.dense ? WIDE : 1);
     }
   }
-  if (count > start) m.addUpdateRange(start * 16, (count - start) * 16);
+  if (count > start) {
+    if (++writes <= 128) writeTrees(m, start * 16, count * 16);
+    else { lo = Math.min(lo, start * 16); hi = count * 16; }
+  }
   if (!count) m.clearUpdateRanges();
-  else if (changed || count > start) {
-    // Limit pending ranges even if many simulation ticks precede a draw.
-    if (m.updateRanges.length > 128) {
-      m.clearUpdateRanges();
-      m.addUpdateRange(0, count * 16);
+  else if (writes !== pending) {
+    p.writes = writes;
+    if (writes > 128) {
+      const ranges = m.updateRanges;
+      for (const r of ranges) {
+        lo = Math.min(lo, r.start);
+        hi = Math.max(hi, r.start + r.count);
+      }
+      if (ranges.length > 1) ranges.length = 1;
+      ranges[0].start = lo;
+      ranges[0].count = Math.min(hi, count * 16) - lo;
     }
     m.needsUpdate = true;
   }

@@ -35,6 +35,7 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Posted speed limits outside Seoul / 서울 밖 도로 제한속도 (`public/data/regional-speed/`, `data/roads/osm-maxspeed-kr.bin.gz`), © OpenStreetMap contributors (ODbL-1.0)
 - Map and Vector Footprint Data (`public/chunks/`, `public/data/`, OpenFreeMap MVT):
   (c) OpenStreetMap contributors (ODbL-1.0) and Overture Maps Foundation (ODbL-1.0)
+- Turn restrictions outside Seoul / 서울 밖 회전 금지 (`public/data/regional-turns/`, `data/roads/osm-turns-kr.json.gz`), © OpenStreetMap contributors (ODbL-1.0)
 - Stop signs, height bars, parking entrances and speed humps outside Seoul / 서울 밖 정지 표지, 높이 제한 막대, 주차장 입구, 과속방지턱 (`data/road-furniture/`, `public/data/road-furniture/`): © OpenStreetMap contributors (ODbL-1.0), facing and shapes estimated / 방향과 모양은 추정
 - Regional trail atlas / 지역 탐방로 자료 (`public/data/trails/`), © OpenStreetMap contributors (ODbL-1.0), Mapzen Terrain Tiles (USGS, NOAA). [Sources and limits / 출처와 범위](docs/TRAIL-ATLAS.md)
 - Elevation / DEM (`public/chunks/terrain_*.bin`, `public/data/korea-overview.bin`):
@@ -158,7 +159,9 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   (c) OpenStreetMap contributors (ODbL-1.0). Stop places: Ministry of Land, Infrastructure and Transport file 15067528 (no restriction on use).
   한국어 위키백과를 고쳐 쓴 버스 노선(강원 14개 시군, 고속, 시외, 공항버스)은 CC BY-SA 4.0입니다. 고친 자료도 같은 조건으로 공유합니다.
 - Road names: Ministry of the Interior and Safety road name address map (KOGL Type 1)
+- Junction names outside Seoul / 서울 밖 교차로 이름 (`public/data/junction-names/`): (c) OpenStreetMap contributors (ODbL-1.0), with data.go.kr 15063101 충청남도, 15110217 대전광역시, 15084050 부산광역시 (이용허락범위 제한 없음). The English lines are romanised by the game
 - Road signs outside Seoul / 서울 밖 도로 표지 (`public/data/road-signs/`): junction names, exit numbers, destinations and route numbers (c) OpenStreetMap contributors (ODbL-1.0). Positions are estimates
+- Enforcement cameras / 무인교통단속카메라 (`public/data/enforcement/`, `data/enforcement-cameras/`): National Police Agency and local governments, 전국무인교통단속카메라표준데이터 (data.go.kr 15028200, fetched 2026-12-28), no restriction on use (이용허락범위 제한 없음). Places are moved to the nearest road of the game
 - Parking lots outside Seoul (`public/data/parking-std/`): Ministry of the Interior and Safety national parking lot standard data
   (전국주차장정보표준데이터, data.go.kr 15012896, data of 2026-11-20), KOGL Type 1 (공공누리 제1유형), read from the per-province files of
   `iseohyun/transit` at commit `7e18f771` (`scripts/fetch-parking-standard.mjs`). Place, name, bay count, hours and tariff are the

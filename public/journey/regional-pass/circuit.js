@@ -1,3 +1,4 @@
+import { itinerarySearch } from './itinerary-search.js';
 import {distance,legs} from './planner.js';
 
 const maxTrips = 5;
@@ -47,13 +48,16 @@ export function planStore({saved,save}) {
 }
 
 export function resolvePlan(ids,routes) {
-  const table = new Map(routes.map(r=>[r.id,r]));
   const rows = [];
   let total = 0;
   let transfer = 0;
   let previous = null;
   for (const id of ids) {
-    const route = table.get(id);
+    // Only five IDs can be saved. Avoid a full index on each picker change.
+    let route;
+    for (let i=routes.length-1;i>=0;i--) {
+      if (routes[i].id===id) { route=routes[i]; break; }
+    }
     if (!route) {
       rows.push({id,missing:true});
       previous = null;
@@ -96,7 +100,7 @@ function seed(n) {
 
 function onward(previous,next,gap) {
   return {
-    path:previous.path.concat(next),
+    path:[...previous.path,next],
     key:previous.key+'/'+next.route.id,
     tail:next,
     total:previous.total+gap+next.km,
@@ -104,16 +108,6 @@ function onward(previous,next,gap) {
     seen:previous.seen+next.seen,
     favorite:previous.favorite+next.favorite
   };
-}
-
-// Bound candidate storage before sorting. Keep more than one possible last
-// stop, since the nearest route alone can leave the player at a dead end.
-function retain(frontier,candidate) {
-  if (frontier.length===maxWork && compare(candidate,frontier.at(-1))>=0) return;
-  let i=frontier.length;
-  while (i && compare(frontier[i-1],candidate)>0) i--;
-  frontier.splice(i,0,candidate);
-  if (frontier.length>maxWork) frontier.pop();
 }
 
 export function circuit(routes,{
@@ -126,32 +120,28 @@ export function circuit(routes,{
   }
   if (routes.length>maxRoutes) throw RangeError('too many routes');
   const nodes = routes.map(route=>node(route,done,favorites));
+  // The bounded search of displaced paths must not depend on pack order.
+  nodes.sort((a,b)=>a.route.id < b.route.id ? -1 : Number(a.route.id !== b.route.id));
   const first = nodes.find(n=>n.route.id===startId);
   if (!first || first.km>budget) return [];
-  let current = [seed(first)];
   const links = new Map();
   function neighbors(from) {
     if (links.has(from)) return links.get(from);
     const result = [];
     for (const to of nodes) {
-      if (to===from) continue;
+      // One degree of latitude alone exceeds 111 km on this sphere.
+      if (to===from || Math.abs(from.last[2]-to.first[2])*111>maxGap) continue;
       const gap = distance(from.last,to.first);
       if (gap<=maxGap && gap+to.km<=budget) result.push({to,gap});
     }
     links.set(from,result);
     return result;
   }
-  for (let depth=1;depth<count;depth++) {
-    const next = [];
-    for (const prefix of current) {
-      for (const {to,gap} of neighbors(prefix.tail)) {
-        if (prefix.total+gap+to.km>budget) continue;
-        if (prefix.path.some(n=>n.route.id===to.route.id)) continue;
-        retain(next,onward(prefix,to,gap));
-      }
-    }
-    if (!next.length) break;
-    current = next;
+  function advance(prefix,{to,gap}) {
+    if (prefix.total+gap+to.km>budget) return null;
+    if (prefix.path.some(n=>n.route.id===to.route.id)) return null;
+    return onward(prefix,to,gap);
   }
-  return current[0].path.map(n=>n.route);
+  const best = itinerarySearch([seed(first)],count,maxWork,compare,p=>neighbors(p.tail),advance);
+  return best.path.map(n=>n.route);
 }

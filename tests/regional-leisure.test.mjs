@@ -31,7 +31,7 @@ test('public snapshot stores only the projected site data and explicit provenanc
   }
 });
 
-test('the existing public pins and gate exclusion survive the two new layers', async t => {
+test('existing public pins and gate exclusions survive the reviewed venue layer', async t => {
   const projected = new Map();
   const key = row => JSON.stringify(row.slice(0, 4));
   for (const kind of ['park', 'museum']) {
@@ -41,6 +41,12 @@ test('the existing public pins and gate exclusion survive the two new layers', a
     for (const row of list) projected.set(key(row), row[4]);
     for (const pin of groups.get(kind)) assert.ok(projected.delete(key(pin)), pin[0]);
     t.diagnostic(kind + ' ' + list.length + ' pins across ' + ids.size + ' districts');
+  }
+  for (const { kind, name, x, z, district } of json('data/places/festival-venues-reviewed.json')) {
+    if (kind !== 'park') continue;
+    const id = key([name, x, z, kind]);
+    assert.equal(catalog.areas[projected.get(id)], district, name);
+    assert.ok(projected.delete(id), name);
   }
   const added = projected.size;
   for await (const { kind, name, x, z } of leisure(groups, areas)) {

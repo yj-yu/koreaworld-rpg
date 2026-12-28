@@ -1,3 +1,4 @@
+import { itinerarySearch } from './itinerary-search.js';
 import { connections, normalizeTripOptions, prepareNodes, timetable } from './market-network.js';
 
 // A beam bounds the working set even when many markets trade on the same date.
@@ -36,19 +37,6 @@ function seen(state, candidate) {
   return false;
 }
 
-function keep(list, candidate) {
-  if (candidate === null) return;
-  if (list.length === FRONTIER && better(candidate, list.at(-1)) >= 0) return;
-  let lo = 0, hi = list.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (better(candidate, list[mid]) < 0) hi = mid;
-    else lo = mid + 1;
-  }
-  list.splice(lo, 0, candidate);
-  if (list.length > FRONTIER) list.pop();
-}
-
 function itinerary(best, requested) {
   const legs = [];
   for (let state = best; state; state = state.previous) {
@@ -84,24 +72,18 @@ export function planDeliveries(routes, options = {}) {
   const nextSlot = timetable(settings.now, settings.days);
   const after = connections(nodes, settings.transferKm);
   const { trips, startId, totalKm } = settings;
-  let current = [];
-  for (const node of nodes) {
-    if (startId && node.job.id !== startId) continue;
-    const slot = nextSlot(0, node.pickup[4], node.delivery[4]);
-    if (slot) keep(current, extend(null, node, node.approach, slot, totalKm));
-  }
-  for (let step = 1; step < trips && current.length; step++) {
-    const next = [];
-    for (const state of current) {
-      if (state.last + 1 >= settings.days) continue;
-      for (const {node, km} of after(state.node)) {
-        if (seen(state, node)) continue;
-        const slot = nextSlot(state.last + 1, node.pickup[4], node.delivery[4]);
-        if (slot) keep(next, extend(state, node, km, slot, totalKm));
-      }
+  function* starts() {
+    for (const node of nodes) {
+      if (startId && node.job.id !== startId) continue;
+      const slot = nextSlot(0, node.pickup[4], node.delivery[4]);
+      if (slot) yield extend(null, node, node.approach, slot, totalKm);
     }
-    if (!next.length) break;
-    current = next;
   }
-  return itinerary(current[0], trips);
+  function advance(state, {node, km}) {
+    if (state.distance + node.km + km > totalKm || seen(state, node)) return null;
+    const slot = nextSlot(state.last + 1, node.pickup[4], node.delivery[4]);
+    return slot && extend(state, node, km, slot, totalKm);
+  }
+  const links = state => state.last + 1 >= settings.days ? [] : after(state.node);
+  return itinerary(itinerarySearch(starts(), trips, FRONTIER, better, links, advance), trips);
 }

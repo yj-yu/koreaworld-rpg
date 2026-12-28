@@ -43,9 +43,11 @@ export function shores(wet, n) {
 
 /**
  * cover(x, z): land cover, 3 is water, -1 not known. line: thickness by distance from ice-plan.js.
- * Returns { data, box: [x, z of the first cell, 1 / cell], wet: number of cells with water, most: cm }
+ * Returns { data, box: [x, z of the first cell, 1 / cell], wet: number of cells with water, most: cm }.
+ * The live shader and collision only sample thickness. Keep the RGBA shore
+ * channel for analysis, but skip even the thickness buffer on dry land.
  */
-export function* iceMap(px, pz, cover, line, data = new Uint8Array(SIZE * SIZE * 4)) {
+export function* iceMap(px, pz, cover, line, data, thicknessOnly = false) {
   const X = (round(px / CELL) - SIZE / 2) * CELL;
   const Z = (round(pz / CELL) - SIZE / 2) * CELL;
   const wet = new Uint8Array(SIZE * SIZE);
@@ -59,6 +61,8 @@ export function* iceMap(px, pz, cover, line, data = new Uint8Array(SIZE * SIZE *
     if ((j & 7) === 7) yield;
   }
   let most = 0;
+  const stride = thicknessOnly ? 1 : 4;
+  if (count || !thicknessOnly) data ??= new Uint8Array(SIZE * SIZE * stride);
   if (count) {
     const d = yield* distances(wet, SIZE);
     // Dry cells keep the ice of the bank for interpolation. Compute it
@@ -69,13 +73,13 @@ export function* iceMap(px, pz, cover, line, data = new Uint8Array(SIZE * SIZE *
         if (wet[q]) {
           const cm = read(line, (d[q] - .5) * CELL);
           most = max(most, cm);
-          data[q * 4] = round(min(1, cm / MOST_CM) * 255);
-          data[q * 4 + 1] = min(255, round(d[q] * CELL / 4));
+          data[q * stride] = round(min(1, cm / MOST_CM) * 255);
+          if (!thicknessOnly) data[q * 4 + 1] = min(255, round(d[q] * CELL / 4));
         } else {
-          data[q * 4] = bank;
-          data[q * 4 + 1] = 0;
+          data[q * stride] = bank;
+          if (!thicknessOnly) data[q * 4 + 1] = 0;
         }
-        data[q * 4 + 3] = 255;
+        if (!thicknessOnly) data[q * 4 + 3] = 255;
       }
       if ((j & 31) === 31 && j + 1 < SIZE) yield;
     }

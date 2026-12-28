@@ -32,7 +32,7 @@ function check(rows, env, choice) {
     const { channel, stop, bill, lot, status, selectable, max } = row;
     assert.ok(channels.delete(channel), 'each dispatch channel appears once');
     assert.deepEqual(stop, route(choice.region, channel).at(-1));
-    assert.deepEqual(stop, bill.buyer);
+    assert.equal(stop, bill.buyer, 'the board should retain only one copy of each stop');
     assert.equal(lot.channel, channel);
     assert.equal(lot.quantity, choice.quantity);
     assert.equal(max, available(initial, choice.region, choice.crop, env, choice.pack).max);
@@ -67,6 +67,35 @@ for (const [region, site] of Object.entries(regions)) {
   }
 }
 assert.ok(alternatives > 0);
+
+// A cancelled picker, even if its returned preview has been modified,
+// must not alter the calendar or freight on a saved consignment.
+const pending = { region: 'chilgok', crop: 'chamoe', quantity: 1 };
+const opening = envAt(dayOf(8, 1), regions.chilgok);
+const original = fairBoard(initial, opening, pending);
+for (const row of [original.find(r => r.channel === 'fair'), original.find(r => r.channel !== 'fair')]) {
+  const saved = structuredClone(row.lot);
+  const target = structuredClone(row.stop);
+  const amount = invoice(saved, row.bill.settlement, initial);
+  row.bill.buyer.name = '';
+  row.stop.lat = 0;
+  row.stop.digits.length = 0;
+  row.lot.quantity++;
+  assert.deepEqual(route(saved.region, saved.channel).at(-1), target);
+  assert.deepEqual(invoice(saved, row.bill.settlement, initial), amount);
+  const reopened = fairBoard(initial, opening, pending).find(r => r.channel === saved.channel);
+  assert.deepEqual(reopened.stop, target);
+  assert.deepEqual(reopened.lot, saved);
+}
+
+// A new crop or origin on the same game date gets its own forecast.
+const lastDay = envAt(dayOf(8, 31), regions.gyeongsan, end);
+for (const region of ['gyeongsan', 'yeongcheon', 'okcheon']) {
+  for (const crop of regions[region].crops) {
+    const choice = { region, crop, quantity: 1 };
+    check(fairBoard(initial, lastDay, choice), lastDay, choice);
+  }
+}
 
 // Reopening the planner after a paid trip must not promise a second
 // distance bonus on the same day, including at alternative buyers.

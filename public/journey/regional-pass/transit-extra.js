@@ -34,13 +34,18 @@ export function decodeTransit(pack, id) {
   if (pack?.v !== 1 && typeof window !== 'undefined') {
     window.dispatchEvent(new Event('koop:skew'));
   }
+  // The published v1 snapshot has 46 lines and 229 checkpoints. An
+  // incomplete snapshot must not be mistaken for a retired route on resume.
   check(pack?.v === 1 && pack.areas && Array.isArray(pack.lines) &&
-    pack.lines.length && pack.lines.length <= 100);
+    pack.lines.length >= 46 && pack.lines.length <= 100);
+  let checkpoints = 0;
   const seen = new Set();
   const result = [];
   for (const row of pack.lines) {
     check(Array.isArray(row) && row.length === 5);
     const [key, slug, number, numberEn, stops] = row;
+    check(Array.isArray(stops));
+    checkpoints += stops.length;
     check(label(slug) && label(key) && /^[a-z]+$/.test(key) && label(number) && label(numberEn));
     check(/^[가-힣0-9-]+$/.test(number) && /^[A-Za-z0-9 -]+$/.test(numberEn));
     const routeId = prefix + key + '-' + slug;
@@ -63,6 +68,7 @@ export function decodeTransit(pack, id) {
       stops,
     });
   }
+  check(checkpoints >= 229);
   return result;
 }
 
@@ -76,7 +82,7 @@ export async function extraRoutes(category, {id, signal} = {}) {
   const url = new URL('../../data/regional-pass/transit-bus.json', import.meta.url);
   const response = await fetch(url, {signal});
   checkAbort(signal);
-  if (!response.ok) throw new Error('Regional bus HTTP ' + response.status);
+  if (!response.ok || response.status === 206) throw new Error('Regional bus HTTP ' + response.status);
   const pack = await response.json();
   checkAbort(signal);
   return decodeTransit(pack, id);

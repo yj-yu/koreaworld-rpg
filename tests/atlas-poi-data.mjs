@@ -14,6 +14,7 @@ const marketAudit = refresh(folder, 'public/data/regional-names.json', true);
 assert.ok(marketAudit.added > 0);
 assert.equal(marketAudit.removed, 0);
 assert.ok(marketAudit.schoolCount > 0);
+assert.ok(marketAudit.heritageCount > 0);
 const site = ['향교', 'heritage', 100, 200];
 const distant = ['향교', 'heritage', 1500, 2100];
 const adjacent = ['향교 도서관', 'library', 102, 201];
@@ -29,15 +30,26 @@ assert.deepEqual(files, [...sheets].map(key => key + '.json').sort(), 'Missing o
 for (const file of files) {
   const rows = json(folder + '/' + file);
   assert.ok(rows.length <= 128, 'Excess labels in ' + file);
+  const styles = new Set([...Object.keys(fields),'heritage','market','school']);
+  assert.ok(rows.every(row => styles.has(row[1])), 'Unsupported paint style in ' + file);
 }
 const {issues, nearby, baseline, additions, shards} =
   readDirectory('public/data/regional-names.json', folder, 12 * 1024);
 assert.deepEqual(issues, []);
 assert.deepEqual(nearby, []);
-assert.deepEqual(new Set(additions.map(row => row[1])), new Set([...Object.keys(fields), 'heritage', 'market', 'school']));
+assert.deepEqual(new Set(additions.map(row => row[1])), new Set([...Object.keys(fields), 'heritage', 'market', 'school', 'monument', 'tree']));
 for (const [name, , x, z] of additions) {
   assert.ok(Number.isInteger(x) && Number.isInteger(z), name);
   assert.doesNotMatch(name, /[\u0000-\u001f\ufffd]/);
+}
+
+const extra = additions.filter(r => r[1] === 'tree' || r[1] === 'monument');
+assert.equal(extra.length, marketAudit.heritageCount);
+assert.ok(extra.some(([n,k]) => k === 'monument' && n === '강화 볼음도 은행나무'));
+assert.ok(extra.some(([n,k]) => k === 'tree' && n === '소원면 영전리 소나무'));
+for (const [name,,x,z] of extra) {
+  assert.ok(!additions.some(([n,,u,v]) => n !== name && Math.abs(x-u) < 750 &&
+    Math.hypot(x-u,z-v) < 750), name);
 }
 
 // A county office can be on the mainland while its township is on an island.
@@ -75,6 +87,8 @@ await window.__i18n.enable();
 assert.equal(window.__i18n.place('대정초등학교가파분교장'), 'Daejeong Elementary School, Gapa Branch');
 assert.equal(window.__i18n.place('금일중학교 생일분교'), 'Geumil Middle School, Saengil Branch');
 assert.equal(window.__i18n.place('대정초등학교'), 'Daejeong Elementary School');
+assert.equal(window.__i18n.place('용평면 이목정리 돌배나무'), 'Yongpyeong-myeon Imokjeongni Sand Pear');
+assert.equal(window.__i18n.place('강정리오층석탑'), 'Five-story Stone Pagoda in Gangjeong-ri');
 const bad = [];
 for (const [name] of additions) {
   const en = window.__i18n.place(name);

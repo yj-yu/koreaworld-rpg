@@ -17,9 +17,15 @@ export async function extraRoutes(category, { id, signal } = {}) {
   if (!matchesRoute(category, id)) return [];
   aborted(signal);
   const response = await fetch(locationFor(category), { signal });
-  if (!response.ok) throw new Error('Regional heritage HTTP ' + response.status);
+  if (!response.ok || response.status === 206) throw new Error('Regional heritage HTTP ' + response.status);
   aborted(signal);
   const pack = await response.json();
   aborted(signal);
-  return readPack(pack, category, id);
+  // HTTP serves a whole category even for a single saved trip. Keep the
+  // published v1 minimum here, since offline builds can decode small batches.
+  const routes = readPack(pack, category, id);
+  if (pack.rows.length < (category === 'trails' ? 33 : 55)) {
+    throw new Error('Incomplete regional heritage pack');
+  }
+  return routes;
 }

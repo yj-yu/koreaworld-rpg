@@ -1,5 +1,7 @@
 // Every kind of piece in every state it can have: built twice alike, small enough for a phone, on the ground, inside its circle; seats and steam where they belong.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { FIRE, STEAM } from '../public/industry/air.js';
 import { momentOf } from '../public/retreats/calendar.js';
 import { stateOf } from '../public/retreats/guests.js';
@@ -93,4 +95,6 @@ for (const fire of [true, false]) {
 const said = name => rowsOf(data.places.all.find(p => p.name === name), true).map(([t]) => t).join(' | ');
 assert.match(said('동래온천'), /70.3℃ \| 깊이 207m {2}pH 7.76 \| Na-Cl \| 족욕장 10:00~17:00 월, 화 휴무/);
 assert.doesNotMatch(said('백암온천'), /족욕/);
+// The liveness check uses a separate process for explicit garbage collection.
+execFileSync(process.execPath, ['--expose-gc', fileURLToPath(new URL('./lib/retreat-lifetime.mjs', import.meta.url))], { stdio: 'inherit' });
 console.log(`retreats shapes: ${seen.size} kinds of pieces and states [OK]`);

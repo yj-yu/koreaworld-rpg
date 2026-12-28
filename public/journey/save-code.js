@@ -181,10 +181,15 @@ function progress(data, id) {
 }
 
 function mergeTours(local, incoming, done) {
-  const active = local.active ?? incoming.active;
+  // Only bonus walks are single-use. Check the combined stamps before
+  // choosing a destination, or restore will discard the winning walk and
+  // the other device's active route will have already been displaced.
+  const finishedWalk = id => id.startsWith('district:walk:') && Object.hasOwn(done, id);
+  const playable = trip => trip && !finishedWalk(trip.id) ? trip : null;
+  const active = playable(local.active) ?? playable(incoming.active);
   const paused = {};
   const keep = (id, names) => {
-    if (!names?.length || names.length >= MAX_STOPS) return;
+    if (!names?.length || names.length >= MAX_STOPS || finishedWalk(id)) return;
     if (!Object.hasOwn(paused, id) || paused[id].length <= names.length) paused[id] = names.slice();
   };
   for (const source of [incoming, local]) {

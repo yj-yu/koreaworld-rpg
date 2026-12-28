@@ -51,6 +51,13 @@ try {
     assert.notEqual((await extraRoutes(category))[0].stops[0][0], 'test mutation');
 
     const doc = JSON.parse(read(category));
+    // A valid offline batch isn't a complete HTTP catalogue, even when
+    // the requested trip happens to be present in that batch.
+    const batch = {...doc, rows:doc.rows.slice(-1)};
+    assert.deepEqual(readPack(batch, category), [last]);
+    globalThis.fetch = async () => ok(batch);
+    await assert.rejects(extraRoutes(category, {id:last.id}), /Incomplete/);
+    globalThis.fetch = serve;
     const bad = change => {
       const value = structuredClone(doc);
       change(value);

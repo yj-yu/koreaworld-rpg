@@ -33,6 +33,14 @@ async function local(url) {
   if (fault==='offline') throw new TypeError('Transport unavailable');
   if (fault==='http') return new Response(null,{status:502});
   if (fault==='partial') return new Response('{"v":');
+  if (fault==='range') return Response.json(responses.get(file),{status:206});
+  if (fault==='missing-row' || fault==='missing-stop') {
+    const copy = structuredClone(responses.get(file));
+    const rows = copy.lines ?? copy.rows;
+    if (fault==='missing-row') rows.shift();
+    else rows[0].at(-1).pop();
+    return Response.json(copy);
+  }
   return {ok:true,json:async()=>responses.get(file)};
 }
 
@@ -118,8 +126,32 @@ async function retry(ref) {
   assert.equal(writes.length,1);
 }
 
+async function incompletePack(category,id) {
+  const index = expected.get(id).stops.length-1;
+  const record = {category,id,index};
+  const {ctx,saved,writes,map} = game(record);
+  for (fault of ['missing-row','missing-stop','range']) {
+    const blocked = await connect(ctx);
+    assert.deepEqual(saved.passTrip,record,id+' '+fault);
+    assert.equal(blocked.active,null);
+    assert.equal(map.dest,null);
+    assert.equal(writes.length,0);
+  }
+  fault = null;
+  const live = await connect(ctx);
+  assert.deepEqual(live.active.stop,expected.get(id).stops[index]);
+  assert.equal(writes.length,0);
+}
+
 try {
   globalThis.fetch = local;
+  const [area,slug] = responses.get(packs.get('bus')).lines[0];
+  await incompletePack('bus','transit-extra-'+area+'-'+slug);
+  await incompletePack('ferry','port-extra-'+responses.get(packs.get('ferry')).rows[0][0]);
+  for (const category of ['tourism','trails']) {
+    const [slug] = responses.get(packs.get(category)).rows[0];
+    await incompletePack(category,'heritage-'+category+'-'+slug);
+  }
   const tested = new Set();
   let count = 0;
   for (const area of atlas) {

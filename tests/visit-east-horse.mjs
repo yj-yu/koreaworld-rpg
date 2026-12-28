@@ -1,6 +1,8 @@
 // Riding a Jeju horse at Gasi-ri: the gaits by their footfalls, the folding of a leg, what the reins do, and the module itself in a world without a page.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { Matrix4, Vector3 } from 'three';
+import { personDouble, rigs } from './helpers/person-double.mjs';
 import { visit } from './helpers/east-world.mjs';
 import { EAST } from '../public/visit/east/list.js';
 import { PLACES } from '../public/visit/places.js';
@@ -63,6 +65,27 @@ w.go(w.P.spot.x + 1, w.P.spot.z); assert.equal(w.offers().filter(o => o.icon ===
 const real = document.createElement, made = []; document.createElement = () => { const e = { style: {}, textContent: '', remove() { e.gone = true; } }; made.push(e); return e; };
 await w.P.mount('field'); assert.equal(w.won, 1e6 - 50000); const r = w.P.me; assert.ok(r && w.G.st.seat, 'in the saddle'); assert.equal(w.G.st.seat.doing.do, 'horse'); assert.equal(w.offers().length, 1, 'standing, one can get off');
 w.G.keys = new Set(); const sit = s => { for (let t = 0; t < s && w.G.st.seat; t += .05) { w.G.st.seat(.05); w.run(.05); } }, m = r.h.m, from = [m.x, m.z];
+// At the actual saddle, compare the player's skeleton to the horse's moving trunk in metres.
+const normal = w.G.getPerson;
+for (const [rig, body, heightM] of [['man', 'm', 1.74], ['man', 'm', 1.42], ['woman', 'f', 2.1], ['child', 'm', 1]]) {
+  const p = personDouble({ body, heightM }, { rig }), scale = p.obj.scale.y, actor = w.G.st.seat.doing;
+  p.obj.name = 'seoul-quaternius-avatar'; w.G.getPerson = () => p.obj;
+  p.acts.start(actor.do, { arg: actor.arg });
+  for (let i = 0; i < 10; i++) { sit(.05); p.step(.05); }
+  p.obj.position.copy(w.pos); p.obj.rotation.y = m.yaw; p.obj.updateMatrixWorld(true);
+  const frame = new Matrix4().fromArray(bones(), r.h.b * 16), at = (x, y, z) => new Vector3(x, y, z).applyMatrix4(frame).add(w.mesh().position);
+  const joint = n => p.joints[n].getWorldPosition(new Vector3()), hips = joint('Hips').sub(at(0, 1.19, -.04));
+  assert.ok(Math.hypot(hips.x, hips.z) < .01 && hips.y > .025 && hips.y < .12, 'hips over the saddle at ' + heightM + ' m');
+  const info = rigs[rig], sole = info.bodyY - info.bones.Body.p[1] + .037 * info.marks.size;
+  for (const side of ['L', 'R']) {
+    const sign = side === 'L' ? 1 : -1, ball = joint('Toe.' + side);
+    ball.y -= sole * scale;
+    if (rig !== 'child') assert.ok(ball.distanceTo(at(sign * .3, .64, 0)) < .015, 'ball of the boot on the tread');
+    assert.ok(joint('Foot.' + side).distanceTo(joint('UpperLeg.' + side)) < .91 * info.leg * scale, 'no straightened leg');
+  }
+  p.dispose();
+}
+w.G.getPerson = normal;
 // turn away from the rail first, then ask twice
 w.G.keys.add('KeyA'); sit(2.5); w.G.keys.clear(); w.G.keys.add('KeyW'); sit(.1); w.G.keys.clear(); sit(3); assert.ok(Math.abs(m.v - P.speeds[0]) < 1e-6 || m.note, 'walking'); assert.equal(w.offers().length, 0, 'not from a moving horse');
 w.G.keys.add('KeyW'); sit(.1); w.G.keys.clear(); sit(4); assert.equal(r.h.g.gait, m.v > 2 ? 1 : 0); assert.ok(Math.hypot(w.pos.x - m.x, w.pos.z - m.z) < .5, 'the rider is on the horse'); assert.ok(/\d|서 있음/.test(made[0].textContent), made[0].textContent);

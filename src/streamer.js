@@ -2849,7 +2849,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (end - start > 1.8) performance.measure(trace, { start, end });
     }
   }
-  function flushCommits(budget = 1.8) {
+  function flushCommits(budget = 1.8, retiredAtStart = P[7]) {
     const fast = budget > 0 && isFast(), canS = (budget <= 0 || (lSpd <= 28 && lAlt <= 160)) && signQ.size > 0, canD = !fast && pDets > 0;
     if (!cmtQ.length && !canS && !canD && !pDisp.length) { P[0] = lCmt = 0; return 0; }
     // Match marks to the same invocation even when Chrome rounds their timestamps.
@@ -2878,7 +2878,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       // A flight can spend hundreds of frames alternating preparation slices
       // and commits. Retire one detached resource after a short slice too.
       if (fast) {
-        if (!preparing || performance.now() - t0 < budget * .35) disp1(pDisp.pop());
+        if (P[7] === retiredAtStart && (!preparing || performance.now() - t0 < budget * .35)) disp1(pDisp.pop());
       } else if (!preparing) {
         do disp1(pDisp.pop()); while (pDisp.length && performance.now() - t0 < budget * .35);
       }
@@ -3128,13 +3128,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     { const o = _px.uR01O.value; if (Mh(pos.x - o.x, pos.z - o.z) > 6e3) o.set(Mr(pos.x / 8192) * 8192, 0, Mr(pos.z / 8192) * 8192); }
     if (due && fast && !cmtNx) cmtNx = true;
     else {
+      // The extra slices catch up on preparation, not on disposal. A busy
+      // frame may still use any one short slice to retire an old resource.
+      const retired = P[7];
       cmtNx = false; flushCommits(1.8);
       // In a fast flight one call prepares for a tenth of its share only, so that showing a tile still fits. One call a frame left
       // the city behind (2 of 45 tiles around the player at 1000 km/h and 13 fps): two calls for each 60th of a second that has
       // passed keep the pace the same on every machine, and all of them together stay under 2 ms of preparing.
-      for (let n = fast ? Mn(9, ((now - lFrT) / 17 | 0) * 2 + 1) : 0; n > 0 && cmtQ.length && performance.now() - now < 2; n--) flushCommits(1.8);
+      for (let n = fast ? Mn(9, ((now - lFrT) / 17 | 0) * 2 + 1) : 0; n > 0 && cmtQ.length && performance.now() - now < 2; n--) flushCommits(1.8, retired);
       // Slower, a frame has one share for each 60th of a second it took, four at most. Else a phone at 30 fps fills the street in half as fast.
-      if (!fast) for (let n = Mn(4, (now - lFrT) / 17 + .5 | 0); n > 1 && cmtQ.length && performance.now() - now < 1.8 * n; n--) flushCommits(1.8);
+      if (!fast) for (let n = Mn(4, (now - lFrT) / 17 + .5 | 0); n > 1 && cmtQ.length && performance.now() - now < 1.8 * n; n--) flushCommits(1.8, retired);
       lFrT = now;
       if (due && fast) return;
     }
@@ -3170,7 +3173,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         cur.wu = wu;
         if (!cur.fast || lSpd > 28 || (!cur.groundChanged && krMod?.demWait?.(tx, tz))) continue;
       }
-      if (!tInFl.has(k)) tQ.push({ k, tx, tz, ...s });
+      // The point 2.5 seconds ahead can reach past the eviction circle.
+      // A worker result from there would be dropped on arrival and queued
+      // again next update. Keep the same pin exceptions as the commit path.
+      if (!tInFl.has(k) && !farUnp(tMid(tx), tMid(tz), tEv)) tQ.push({ k, tx, tz, ...s });
     }
     tQ.sort((a, b) => a.s - b.s);
     for (const e of tLoaded.values()) if (e.wu !== wu && farUnp(tMid(e.tx), tMid(e.tz), tEv)) {
@@ -3190,7 +3196,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const b = m.reach, cur = loaded.get(k);
       const lod = s.d <= lodCfg.nearR || b && Mx(b[0]-pos.x,b[1]-pos.z,pos.x-b[2],pos.z-b[3]) < (cur?.lod==='near'?160:120) ? 'near' : 'mid';
       if (cur) cur.wu = wu;
-      if (!skipC(cur, inFl.get(k), lod, cx, cz)) cQ.push({ k, m, lod, ...s });
+      if (!skipC(cur, inFl.get(k), lod, cx, cz) && !farUnp(cx, cz, lodCfg.evictR)) cQ.push({ k, m, lod, ...s });
     }
     cQ.sort((a, b) => a.s - b.s); pumpQ();
     for (const e of loaded.values()) if (e.wu !== wu && farUnp(cMid(e.tx), cMid(e.tz), lodCfg.evictR)) {

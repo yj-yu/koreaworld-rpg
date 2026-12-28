@@ -33,7 +33,8 @@ export function edgeHere(ctx, x, z) {
   }
   return be;
 }
-export function createSchoolCam() {
+/** real: enforcement/packs.js. 실제 카메라 자료가 있는 곳은 이 추정 대신 enforcement/fixed-cam.js가 본다 */
+export function createSchoolCam(real) {
   let acc = 0, px0 = NaN, pz0 = NaN, t = 0;
   const seen = new Map(), stats = { checks: 0, inZone: 0, shots: 0, won: 0 };
   const pay = (w, msg, ctx, ic, spend) => Promise.resolve().then(() => globalThis.__game?.ensureQuests?.()).then(q => {
@@ -50,6 +51,7 @@ export function createSchoolCam() {
       stats.checks++;
       const e = edgeHere(ctx, x, z); if (!e || !(e.szR || e.sz)) return;
       stats.inZone++;
+      if (real?.known(x, z)) return;
       if (!camOn(e) || t - (seen.get(e) ?? -1e9) < SCAM.again) return;
       const kmh = Math.round(pv * 3.6), w = fineFor(kmh, h); if (!w) return;
       seen.set(e, t); stats.shots++; stats.won += w;

@@ -1,3 +1,5 @@
+import { matcher } from '../planner.js';
+
 // The game uses a local east/south grid. Derive its axes from the same
 // projection as the quest marker instead of requesting device location.
 export function originFor(ctx) {
@@ -16,9 +18,6 @@ export function koreaDay(now=Date.now()) {
 function normalized(s) {
   return s.normalize('NFC').toLowerCase().replace(/[\s\-_.]/g,'');
 }
-function initials(s) {
-  return s.replace(/[가-힣]/g,c=>'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[Math.floor((c.charCodeAt(0)-44032)/588)]);
-}
 
 // The pack directory uses short province names. Match both current and
 // older address forms without duplicating the district list on mobile.
@@ -33,18 +32,22 @@ export function districtMatches(regions,input,limit=6) {
   const needle = normalized(input);
   const top = [];
   if (!needle || limit<=0) return top;
+  // Compile only for initial searches. A recognized province can shorten
+  // the district token, but all other regions share the same matcher.
+  const mixed = /[ㄱ-ㅎ]/.test(needle) ? matcher(needle,true) : null;
   for (const region of regions) {
     const province = normalized(region.name);
     const english = normalized(region.en);
     const full = provinceNames[province]?.find(name=>needle.startsWith(name));
     const prefix = full || (needle.startsWith(province) ? province : '');
     const match = needle.slice(prefix.length) || needle;
+    const districtPrefix = mixed && match!==needle ? matcher(match,true) : mixed;
     for (const district of region.districts) {
       const ko = normalized(district.name);
       const en = normalized(district.en);
       const rank = ko===needle || ko===match || en===match ? 0 :
         ko.startsWith(match) || en.startsWith(match) ? 1 :
-        initials(ko).startsWith(match) ? 2 :
+        districtPrefix?.(ko) ? 2 :
         full===needle || (province+ko).includes(needle) ||
         (english+en).includes(needle) ? 3 : -1;
       if (rank<0) continue;

@@ -31,8 +31,17 @@ export function decodeTile(key, json) {
   for (const k of KINDS) {
     const a = json?.[k];
     if (!Array.isArray(a) || a.length % 2) continue;
-    const w = out[k] = new Int32Array(a.length);
-    for (let i = 0; i < a.length; i += 2) { w[i] = gx * TILE + a[i]; w[i + 1] = gz * TILE + a[i + 1]; }
+    const w = new Int32Array(a.length);
+    let n = 0;
+    for (let i = 0; i < a.length; i += 2) {
+      // Validate before arithmetic or Int32 coercion can turn null into a tile-edge pin.
+      const dx = a[i], dz = a[i + 1];
+      if (!Number.isInteger(dx) || dx < 0 || dx >= TILE ||
+          !Number.isInteger(dz) || dz < 0 || dz >= TILE) continue;
+      w[n++] = gx * TILE + dx;
+      w[n++] = gz * TILE + dz;
+    }
+    if (n) out[k] = n === w.length ? w : w.slice(0, n);
   }
   return out;
 }

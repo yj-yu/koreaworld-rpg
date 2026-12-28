@@ -1,6 +1,45 @@
 import assert from 'node:assert/strict';
 import { market } from './browser-harness.mjs';
 
+// The detail and plan share the expanded catalogue while the sheet is
+// open. A fresh visit must still download the current version.
+export async function onward(ui) {
+  const {net,open,section,load,dialog,btn,tr,close} = ui;
+  for (const [key,file,prefix] of [
+    ['tourism','heritage-tourism','heritage-tourism-'],
+    ['trails','heritage-trails','heritage-trails-'],
+    ['bus','transit-bus','transit-extra-'],
+    ['ferry','port-yeosu','port-extra-'],
+    ['delivery','market-circuits','cargo-extra-']
+  ]) {
+    const url = '/data/regional-pass/'+file+'.json';
+    const before = net.count(url);
+    await open();
+    await section(key);
+    await load.tap();
+    await ui.search.waitFor();
+    await btn(tr('불러오는 중','Loading')).waitFor({state:'detached'});
+    const extra = dialog.locator('[data-route^="'+prefix+'"]').first();
+    for (let n=0;n<2 && !await extra.count();n++) await btn(tr('다음','Next')).tap();
+    await extra.tap();
+    await btn(tr('연결 코스 추천','Plan onward')).tap();
+    await dialog.locator('select').first().waitFor();
+    assert.equal(net.count(url),before+1,key+' reloaded on planning');
+    await btn(/^1\. /).tap();
+    await btn(tr('연결 코스 추천','Plan onward')).tap();
+    await dialog.locator('select').first().waitFor();
+    assert.equal(net.count(url),before+1,key+' reloaded on replanning');
+    await close();
+    await open();
+    await section(key);
+    await load.tap();
+    await ui.search.waitFor();
+    await btn(tr('불러오는 중','Loading')).waitFor({state:'detached'});
+    assert.equal(net.count(url),before+2,key+' reused a previous session');
+    await close();
+  }
+}
+
 export async function abandonDownload(ui) {
   const { net, open, section, load, close, layout, page, btn, tr, search } = ui;
   await open();

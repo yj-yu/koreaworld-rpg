@@ -78,13 +78,18 @@ jobs[0].resolve(response([point]));
 await wait(0);
 assert.equal(paints,0);
 assert.deepEqual(read(),[]);
-jobs[1].resolve(response([point,['outside','school',-63000,89000]]));
+jobs[1].resolve(response([point,['outside','school',-63000,89000],
+  ['tree','village',-63100,88200],['monument','heritage',-63200,88300]]));
 await wait(0);
 assert.equal(paints,1);
 assert.deepEqual(read(),[point]);
+const held=read()[0];
+assert.equal(held,read()[0],'stable identity for cached translations');
 // Same sheet, different clip. Reusing tile keys must never freeze label visibility.
 const pan={x0:-63100,x1:-62900,z0:88900,z1:89100};
 assert.deepEqual(read(pan).map(row=>row[0]),['outside']);
+assert.deepEqual(held,point,'panning never mutates a previously emitted row');
+assert.deepEqual(read({x0:-63300,x1:-63050,z0:88000,z1:88500}).map(row=>row[1]),['village','heritage']);
 pan.x0=-60500;
 pan.x1=-60000;
 pan.z0=89000;

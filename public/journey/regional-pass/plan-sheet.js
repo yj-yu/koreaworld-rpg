@@ -11,7 +11,9 @@ export async function showPlan(ctx,key,starting,signal) {
   const {ui,pass,book,store,sections,home,detail,extend,reset} = ctx;
   const {t,en,button,body,action,el,d,note} = ui;
   const data = await sections.get(key)[2]();
-  const routes = await all(key,data,starting?['*']:store.ids,extend,signal);
+  // Only a fully expanded list can seed a new plan. Saved lists may
+  // have loaded the base routes alone and still need the other pack.
+  const routes = ctx.routes ?? await all(key,data,starting?['*']:store.ids,extend,signal);
   if (signal.aborted || !d.open) return;
   const cargo = key==='delivery';
   const planDeliveries = cargo && starting
@@ -101,7 +103,7 @@ export async function showPlan(ctx,key,starting,signal) {
     } else {
       const r = item.route;
       const title = prefix+(pass.done.has(r.id)?'✓ ':'')+(en?r.en:r.name);
-      const b = button(title,()=>detail(key,r,data,render),results);
+      const b = button(title,()=>detail(key,r,data,render,routes===data.routes ? undefined : routes),results);
       const km = [item.km.toFixed(1)+' km'];
       if (index) km.push(t('앞 코스에서','From previous')+' '+item.approach.toFixed(1)+' km');
       el('small',km.join(' / '),'display:block;color:#bde4dd',b);

@@ -5,8 +5,11 @@ export function selectNature([regions, groups], plan, { romanizeKo, xz, distance
   if (!Object.hasOwn(groups, plan.key)) return [];
   const items = JSON.parse(groups[plan.key]);
   const hits = [];
-  for (const [name, en, region, kind, lat, lon] of items) {
+  for (const item of items) {
+    if (!Array.isArray(item)) continue;
+    const [name, en, region, kind, a, b] = item;
     const label = regions[region];
+    if (typeof label !== 'string') continue;
     if (plan.province && !label.startsWith(plan.province + ' ')) continue;
     if (plan.region && !label.endsWith(' ' + plan.region)) {
       if (!plan.kind || /[시군구]$/.test(plan.region)) continue;
@@ -20,10 +23,21 @@ export function selectNature([regions, groups], plan, { romanizeKo, xz, distance
       if (!keys.some(k => k.startsWith(plan.name))) continue;
       exact = keys.includes(plan.name);
     }
-    if (!Object.hasOwn(kinds, kind) || !Number.isInteger(lat) || !Number.isInteger(lon)
-      || lat < 3302000 || lat > 3900000 || lon < 12410000 || lon > 13197000
-      || /[<>&]/.test(name + label)) continue;
-    const row = [name, label + ', ' + kinds[kind], 'p', ...xz(lat / 1e5, lon / 1e5)];
+    let row;
+    if (plan.kind === 'camp') {
+      const x = a, z = b;
+      // Atlas points already use the game grid. Avoid a lossy degree round trip.
+      if (typeof name !== 'string' || !name.trim() || name.length > 26 || en !== '' ||
+          /[<>\p{Cc}]|&(?:#|[a-z]+;)/iu.test(name + label) || !Number.isInteger(x) || !Number.isInteger(z) ||
+          x < -256000 || x >= 440000 || z < -624000 || z >= 504000) continue;
+      row = [name, label + ', 캠핑장', 'p', x, z];
+    } else {
+      const lat = a, lon = b;
+      if (!Object.hasOwn(kinds, kind) || !Number.isInteger(lat) || !Number.isInteger(lon)
+          || lat < 3302000 || lat > 3900000 || lon < 12410000 || lon > 13197000
+          || /[<>&]/.test(name + label)) continue;
+      row = [name, label + ', ' + kinds[kind], 'p', ...xz(lat / 1e5, lon / 1e5)];
+    }
     if (en) row.en = en;
     const score = (exact ? 0 : 1e6) + distance(row);
     if (hits.length === 14 && hits[13].score <= score) continue;
@@ -38,7 +52,8 @@ export async function lookupNature(q, options, signal) {
   const plan = queryPlan(q, options.romanizeKo);
   if (!plan || signal?.aborted) return [];
   const resolve = options.assetUrl || (path => path);
-  const url = resolve('data/nature-search/' + plan.page + '.json');
+  const url = resolve(plan.kind === 'camp' ? 'korea/camp-search/' + plan.page + '.json' :
+    'data/nature-search/' + plan.page + '.json');
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal?.addEventListener('abort', cancel, { once: true });

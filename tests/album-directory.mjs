@@ -51,6 +51,31 @@ assert.deepEqual(stamped.map(lastPhotoDate), ['2026-12-13', '2026-12-12']);
 assert.deepEqual(stamped.map(row => row.metro), [false, true]);
 assert.equal(find({ status: 'yes', radius: 1, province: list[0].province }).length, 1);
 assert.ok(find({ query: '경 주' }).length);
+// Initials mixed with punctuation remain literal input, not a pattern.
+for (const query of ['ㄱ.*ㄷ', 'ㄱ[', 'ㄱ|ㄹ', 'ㄱ'.repeat(101)]) {
+  assert.deepEqual(find({query}), [], query);
+}
+assert.ok(list.every(row => !row.english));
+// A player can paste the district and label together or type initials
+// without translating or storing another copy of the catalogue.
+const initials = text => text.replace(/[가-힣]/g, c =>
+  'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[Math.floor((c.charCodeAt(0) - 0xac00) / 588)]);
+for (const row of list) {
+  if (row.metro) continue;
+  const district = row.city.split(' ').at(-1).replace(/[시군]$/, '');
+  for (const query of [initials(row.name), row.city.replaceAll(' ', '') + row.name,
+    district + row.name, row.city + ' ' + initials(row.name)]) {
+    assert.ok(find({query}).includes(row), query);
+  }
+}
+assert.ok(find({query:'강릉시경포대'}).some(row => row.name === '강릉 경포대'));
+const sample = {...list[0], city:'강원 강릉시', province:'강원', search:'강원강릉시|경포대'};
+for (const query of ['강릉ㄱㅍㄷ','강릉시경ㅍ대','강원강릉경포대','ㄱㄹㅅ ㄱㅍㄷ']) {
+  assert.deepEqual(findAlbumLocations([sample],{query}),[sample]);
+}
+for (const query of ['릉시경포대','강릉ㄱㅂㄷ','강릉경포대역','강릉시청경포대']) {
+  assert.deepEqual(findAlbumLocations([sample],{query}),[]);
+}
 assert.ok(list.every(row => !row.english));
 assert.ok(find({ query: 'GYEONG-JU' }).length);
 for (const [i, row] of list.entries()) {

@@ -11,15 +11,15 @@ const mint=0x65e0bf;
 export function bridgeFloor(trim,pt,elbow) {
   for(let z=-20;z>elbow;z-=3)
     stripe(trim,pt,-1.46,z,2.92,0,.04,.018,ink);
-  // The last metre of the bend has no centre seam. Follow the overhead
-  // aircraft sign around the turn without obscuring the return lane.
+  // Stay on the right around the bend. Boarding heads down -X on the
+  // -Z half of the sleeve, arrivals turn onto the -X half of the hall.
   for(const x of [-.18,-.76])
     for(const side of [-1,1])
-      stripe(trim,pt,x,elbow+.32*side,-.3,-.32*side,.096,.029,amber);
+      stripe(trim,pt,x,elbow-.46+.32*side,-.3,-.32*side,.096,.029,amber);
   // Returning passengers turn right here, opposite the boarding marks.
-  for(const dz of [.4,.97])
+  for(const dz of [.4,.88])
     for(const side of [-1,1])
-      stripe(trim,pt,.32+.26*side,elbow+dz,-.26*side,.29,.096,.029,mint);
+      stripe(trim,pt,-.46+.26*side,elbow+dz,-.26*side,.29,.096,.029,mint);
 }
 
 // One sign is fixed to the door bumper and the other to the ceiling at
@@ -86,7 +86,14 @@ export function aircraftSleeve(sleeve,pt,box,elbow,jetX,sill) {
     b(-3.43,side*1.16,3.78,.066,.93,.066,0xe7eef0);
     for(const x of [-5.32,-3.43,-1.54])
       b(x,side*1.23,.054,.17,.93,.06,0x445460);
-    b(-3.43,side*1.277,3.8,.041,.01,.14,0x33475a);
+    // Only the inner face and top of the kick plate are exposed.
+    const a=-3.43-1.9*side, endX=-3.43+1.9*side;
+    const toe=(x,h,depth=1.2565)=>pt(x,elbow+depth*side,h);
+    sleeve.quad(toe(a,.01),toe(a,.15),toe(endX,.15),toe(endX,.01),0x33475a);
+    sleeve.quad(toe(a,.15),toe(a,.15,1.2975),toe(endX,.15,1.2975),toe(endX,.15),0x33475a);
+    // Fit two pairs of arrows between moving seams before the door narrows.
+    for(const x of [-2.5,-4.5])for(const wing of [-1,1])
+      paint(x-side*.13,side*.46+wing*.24,side*.26,-wing*.24,.09,.029,side<0?amber:mint);
     paint(-1.5,side*.96,-4.6,0,.064,.024,amber);
     paint(-6.1,side*.96,-1.45,-side*.47,.064,.024,amber);
     // High contrast edge on each rubber door bumper.

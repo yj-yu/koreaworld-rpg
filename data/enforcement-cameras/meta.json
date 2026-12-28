@@ -1,0 +1,179 @@
+{
+ "source": "전국무인교통단속카메라표준데이터",
+ "publisher": "경찰청, 지방자치단체",
+ "home": "https://www.data.go.kr/data/15028200/standard.do",
+ "terms": "https://www.data.go.kr/data/15028200/fileData.do",
+ "license": "이용허락범위 제한 없음",
+ "fetched": "2026-12-28",
+ "newest": "2026-11-23",
+ "input": 44933,
+ "dropped": {
+  "parking, passage and other kinds": 13311,
+  "speed camera without a usable limit": 1,
+  "listed twice": 1725,
+  "no usable position": 1
+ },
+ "cameras": 29895,
+ "onRoad": 28488,
+ "noRoad": 1407,
+ "sites": 24670,
+ "partial": [
+  "제주"
+ ],
+ "inferred": "which way a camera looks is not in the data, so it reads both directions; a signal camera with a posted limit reads speed too",
+ "provinces": {
+  "서울": {
+   "cameras": 2467,
+   "onRoad": 2401,
+   "sites": 2239,
+   "speed": 538,
+   "signal": 1701,
+   "childZone": 1218,
+   "otherZone": 33
+  },
+  "부산": {
+   "cameras": 1377,
+   "onRoad": 1345,
+   "sites": 1246,
+   "speed": 281,
+   "signal": 965,
+   "childZone": 641,
+   "otherZone": 4
+  },
+  "대구": {
+   "cameras": 897,
+   "onRoad": 870,
+   "sites": 819,
+   "speed": 213,
+   "signal": 606,
+   "childZone": 298,
+   "otherZone": 9
+  },
+  "인천": {
+   "cameras": 1107,
+   "onRoad": 1058,
+   "sites": 952,
+   "speed": 191,
+   "signal": 761,
+   "childZone": 574,
+   "otherZone": 29
+  },
+  "광주": {
+   "cameras": 526,
+   "onRoad": 516,
+   "sites": 468,
+   "speed": 93,
+   "signal": 375,
+   "childZone": 244,
+   "otherZone": 1
+  },
+  "대전": {
+   "cameras": 892,
+   "onRoad": 866,
+   "sites": 756,
+   "speed": 220,
+   "signal": 536,
+   "childZone": 409,
+   "otherZone": 17
+  },
+  "울산": {
+   "cameras": 962,
+   "onRoad": 933,
+   "sites": 767,
+   "speed": 181,
+   "signal": 586,
+   "childZone": 207,
+   "otherZone": 19
+  },
+  "세종": {
+   "cameras": 335,
+   "onRoad": 312,
+   "sites": 252,
+   "speed": 102,
+   "signal": 150,
+   "childZone": 109,
+   "otherZone": 5
+  },
+  "경기": {
+   "cameras": 7886,
+   "onRoad": 7246,
+   "sites": 6520,
+   "speed": 1324,
+   "signal": 5196,
+   "childZone": 2897,
+   "otherZone": 88
+  },
+  "강원": {
+   "cameras": 1135,
+   "onRoad": 1083,
+   "sites": 889,
+   "speed": 464,
+   "signal": 425,
+   "childZone": 427,
+   "otherZone": 15
+  },
+  "충북": {
+   "cameras": 1112,
+   "onRoad": 1086,
+   "sites": 974,
+   "speed": 435,
+   "signal": 539,
+   "childZone": 469,
+   "otherZone": 33
+  },
+  "충남": {
+   "cameras": 2461,
+   "onRoad": 2315,
+   "sites": 1917,
+   "speed": 907,
+   "signal": 1010,
+   "childZone": 808,
+   "otherZone": 60
+  },
+  "전북": {
+   "cameras": 2337,
+   "onRoad": 2302,
+   "sites": 1920,
+   "speed": 1163,
+   "signal": 757,
+   "childZone": 754,
+   "otherZone": 19
+  },
+  "전남": {
+   "cameras": 2045,
+   "onRoad": 1962,
+   "sites": 1605,
+   "speed": 1062,
+   "signal": 543,
+   "childZone": 603,
+   "otherZone": 33
+  },
+  "경북": {
+   "cameras": 2184,
+   "onRoad": 2100,
+   "sites": 1688,
+   "speed": 962,
+   "signal": 726,
+   "childZone": 645,
+   "otherZone": 28
+  },
+  "경남": {
+   "cameras": 2104,
+   "onRoad": 2025,
+   "sites": 1590,
+   "speed": 722,
+   "signal": 868,
+   "childZone": 692,
+   "otherZone": 27
+  },
+  "제주": {
+   "cameras": 68,
+   "onRoad": 68,
+   "sites": 68,
+   "speed": 23,
+   "signal": 45,
+   "childZone": 0,
+   "otherZone": 0
+  }
+ }
+}

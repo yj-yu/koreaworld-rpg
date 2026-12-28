@@ -190,6 +190,57 @@ try {
   game.st.mode='fly';assert.equal(view().gestures,undefined);game.st.mode='walk';
   so.t=0;assert.equal(step(.05,false).gestures,undefined,'time reversal');
 
+  // A question and its answer after an incident. The live pair and the
+  // line clocks come from street-reacts, even when arriving mid-sentence.
+  {
+    const a=actor(56,0),b=actor(57,1.4),e={x:.6,z:2};
+    a.re={e,ph:'talk',mate:b,at:.3,t:0,line:'first'};
+    b.re={e,ph:'talk',mate:a,at:2.7,t:0,line:'second'};
+    actors(a,b);
+    function exchange(at,n=9) {
+      let frame;
+      for (let i=n-1;i>=0;i--) {
+        for (const p of [a,b]) {
+          const r=p.re;
+          r.t=at-i*.05;
+          if (r.t>r.at) { r.told=1;p.gl=r.line; }
+        }
+        frame=step(.05,false);
+      }
+      return frame;
+    }
+    const first=exchange(.99);
+    assert.ok(byIndex(first,0)?.[6]>0 && byIndex(first,1)?.[5]>0,'speaker and listener');
+    assert.equal(byIndex(first,1)[6],0);assert.deepEqual(hands(first),[0]);
+    assert.ok(first.faces[1][2]>.5 && first.faces.every(f=>f[3]<=0),'a concerned nod');
+    const glance=exchange(1.72);
+    assert.ok(glance.faces[1][1]>.08,'the listener looks towards the incident');
+    const back=exchange(2.65,18);
+    assert.ok(Math.abs(back.faces[1][1])<.05,'the listener turns back before answering');
+    const second=exchange(3.41,15);
+    assert.ok(byIndex(second,1)?.[6]>0 && byIndex(second,0)?.[5]>0);
+    assert.equal(byIndex(second,0)[6],0);assert.deepEqual(hands(second),[1]);
+    actors(b,a);
+    b.carry={};
+    const busy=exchange(3.85);
+    assert.equal(byIndex(busy,0)[2],-1,'the free hand follows the speaker, independent of order');
+    b.sbg=3;
+    const full=exchange(4.22);
+    assert.deepEqual(hands(full),[]);assert.ok(byIndex(full,0)[6]>0,'both hands full');
+    b.gl='another line';
+    assert.ok(!byIndex(step(.05,false),0)?.[6],'a replacement line interrupts the jaw motion');
+    for (const change of [{phone:'in use'},{mate:null},{e:{...e}},{ph:'help'},{ph:'watch'},{ph:'flee'}]) {
+      const re=b.re;b.re={...re,...change};
+      assert.equal(step(.05,false).gestures,undefined,'both speakers leave when interrupted');
+      b.re=re;
+    }
+    actors(a);assert.equal(step(.05,false).gestures,undefined,'no offscreen reply');
+    actors(a,b);b.y=4;
+    assert.equal(step(.05,false).gestures,undefined,'another floor');
+    b.y=0;
+    assert.ok(!exchange(5.56).gestures,'no extra line after the reply');
+  }
+
   const one=actor(44,0),two=actor(45,1);
   one.gu=two.gu='district';actors(one,two);
   assert.equal(stepNeighborGreeting([one,two],1,.05),1);

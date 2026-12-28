@@ -1,3 +1,4 @@
+import { attachIslandHubs } from './island-hubs.mjs';
 // Second input to the phone's area catalog. Reuse the repository's licensed
 // city exports and source metadata. Run after the OSM bake, before shelters,
 // links and nearby, or verify the city content alone with --check.
@@ -7,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { PASS } from '../../scripts/lib/bus-place.mjs';
 import { clean } from '../../scripts/bus/lib.mjs';
 import { cities, complements } from './cities-list.mjs';
+import { holidayServices } from './holiday-services.mjs';
 import { jejuShortTurns } from './jeju-short-turns.mjs';
 import { attachCoachHubs } from './coach-hubs.mjs';
 import { attachCityHubs } from './city-hubs.mjs';
@@ -80,6 +82,7 @@ export function makeCity(region, slug, name, input = read(new URL(region + '/' +
   const existing = existingService(region, slug);
   const excluded = {};
   function skip(reason) { excluded[reason] = (excluded[reason] || 0) + 1; }
+  const holidays = holidayServices(region, slug, input);
   const selected = slug === 'jeju' ? jejuService(input.routes) : input.routes;
   for (const r of selected) {
     if (existing?.numbers.has(numberKey(r.no))) {
@@ -161,6 +164,10 @@ export function makeCity(region, slug, name, input = read(new URL(region + '/' +
     const service = r.wd == null ? {} : { wd: schedule(r.wd) };
     for (const day of ['sat', 'sun']) if (r[day]) service[day] = schedule(r[day]);
     if (r.est?.length) service.est = r.est;
+    if (holidays.has(r.id)) {
+      service.sun = schedule(holidays.get(r.id));
+      service.est = [...(r.est ?? []), 'hours'];
+    }
     // A return journey can finish where it started. It is a loop only
     // when the source explicitly describes it as a circulating service.
     routes.push({
@@ -179,6 +186,7 @@ export function makeCity(region, slug, name, input = read(new URL(region + '/' +
   }
   attachCityHubs(pack);
   attachCoachHubs(pack);
+  attachIslandHubs(pack);
   if (!routes.length) throw Error('No passenger routes in ' + id);
   if (existing || routes.length !== input.routes.length) {
     pack.coverage = { sourceRoutes: input.routes.length, excluded };

@@ -144,6 +144,9 @@ export function rescue(state, pos) {
     if (!piers[x].island) {
       if (x === state.home) return x;
       closest ||= x;
+      // As in mainlandOptions, reaching a road-connected port ends the
+      // rescue. A saved home beyond another sea crossing is not an exit.
+      continue;
     }
     for (const e of edges(x)) if (!seen.has(e.to)) {
       seen.add(e.to);

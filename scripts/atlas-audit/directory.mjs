@@ -1,5 +1,6 @@
 import {readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
+import {registry,decode} from '../atlas-poi/palette.mjs';
 import {gzipSync} from 'node:zlib';
 
 function load(path) {
@@ -83,13 +84,14 @@ export function readDirectory(base, shards, maxBytes) {
   }
   collect(names, null, baseline);
   if (shards) {
+    const indexBySheet = registry(shards);
     const paths = readdirSync(shards).filter(path => path.endsWith('.json')).sort();
     if (!paths.length) throw Error('No JSON shards in ' + shards);
     for (const file of paths) {
       const {rows, bytes, gzipBytes} = load(join(shards, file));
       files.push({file, bytes, gzipBytes});
       if (bytes > maxBytes) issues.push({where: file, reason: 'exceeds ' + maxBytes + ' bytes'});
-      collect(rows, file, additions);
+      collect(decode(file.slice(0,-5), rows, indexBySheet), file, additions);
     }
   }
   return {baseline, additions, issues, nearby, baseSize: {bytes, gzipBytes}, shards: summarize(files)};

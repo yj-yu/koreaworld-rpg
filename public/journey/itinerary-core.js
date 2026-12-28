@@ -47,20 +47,37 @@ function bitCount(mask) {
 
 // Rank by extra length rather than just distance from the last stop. Prefer
 // a new activity over another of the same kind, within a fixed travel budget.
-function nextStop(origin, route, candidates, radius, excluded) {
+function nextStop(origin, route, candidates, radius, excluded, probe = false, removed = null) {
   const selected = route.legs.map(leg => leg.stop);
   const covered = selected.reduce((bits, point) => bits | point.mask, 0);
-  let chosen = null, best = Infinity;
+  let chosen = null, best = Infinity, rejected = false;
   for (const point of candidates) {
-    if (excluded?.has(point.key) || !distinct(selected, point)) continue;
-    let last = origin, extra = Infinity;
+    if (excluded?.has(point.key) || point.name === removed || !distinct(selected, point)) continue;
+    let previous = distance(origin, point), extra = Infinity;
     for (const { stop, metres } of route.legs) {
-      extra = Math.min(extra, distance(last, point) + distance(point, stop) - metres);
-      last = stop;
+      const next = distance(point, stop);
+      extra = Math.min(extra, previous + next - metres);
+      previous = next;
     }
-    extra = Math.min(extra, distance(last, point));
-    if (route.total + extra > radius * 2) continue;
+    extra = Math.min(extra, previous);
+    if (route.total + extra > radius * 2) {
+      rejected = true;
+      continue;
+    }
+    if (probe) return point;
     const score = extra - radius * .35 * bitCount(point.mask & ~covered);
+    if (score < best) { best = score; chosen = point; }
+  }
+  // Inserting into the current order can prove a fit but cannot rule one out.
+  // Only retry when the trip would otherwise end early. Reorder at most five
+  // stops, including the proposed stop, never the entire regional catalogue.
+  if (chosen || !rejected || selected.length < 2) return chosen;
+  for (const point of candidates) {
+    if (excluded?.has(point.key) || point.name === removed || !distinct(selected, point)) continue;
+    const { total } = orderStops(origin, [...selected, point]);
+    if (total > radius * 2) continue;
+    if (probe) return point;
+    const score = total - route.total - radius * .35 * bitCount(point.mask & ~covered);
     if (score < best) { best = score; chosen = point; }
   }
   return chosen;
@@ -68,10 +85,28 @@ function nextStop(origin, route, candidates, radius, excluded) {
 
 export function planTrip(origin, candidates, radius, limit) {
   if (!RADII.includes(radius) || !LIMITS.includes(limit)) throw new RangeError('Invalid itinerary filter');
+  const route = fill(origin, candidates, radius, limit);
+  if (route.legs.length === limit || route.legs.length === candidates.length) return route;
+  // An automatic suggestion can trade a distant stop for two nearby
+  // ones. Never change an existing plan or a manual replacement this way.
+  const activities = trip => trip.legs.reduce((mask, leg) => mask | leg.stop.mask, 0);
+  const required = activities(route);
+  let best = route;
+  for (const {stop} of route.legs) {
+    const alternative = fill(origin, candidates, radius, limit, new Set([stop.key]));
+    if (alternative.legs.length > best.legs.length && (activities(alternative) & required) === required) {
+      best = alternative;
+    }
+    if (best.legs.length === limit) break;
+  }
+  return best;
+}
+
+function fill(origin, candidates, radius, limit, excluded) {
   const selected = [];
   let route = orderStops(origin, selected);
   while (selected.length < limit) {
-    const point = nextStop(origin, route, candidates, radius);
+    const point = nextStop(origin, route, candidates, radius, excluded);
     if (!point) break;
     selected.push(point);
     route = orderStops(origin, selected);
@@ -81,13 +116,24 @@ export function planTrip(origin, candidates, radius, limit) {
 
 // Swapping keeps every other stop and rechecks the whole length, so a change
 // in a sparse coastal area never silently removes part of the player's trip.
+export function canSwapStop(origin, route, candidates, radius, key, skipped) {
+  return !!replacement(origin, route, candidates, radius, key, skipped, true);
+}
+
 export function swapStop(origin, route, candidates, radius, key, skipped) {
-  const remaining = route.legs.filter(leg => leg.stop.key !== key).map(leg => leg.stop);
-  if (remaining.length === route.legs.length) return null;
+  return replacement(origin, route, candidates, radius, key, skipped, false);
+}
+
+function replacement(origin, route, candidates, radius, key, skipped, probe) {
+  const removed = route.legs.find(leg => leg.stop.key === key);
+  if (!removed) return null;
+  const remaining = route.legs.filter(leg => leg !== removed).map(leg => leg.stop);
   const excluded = new Set(skipped);
   excluded.add(key);
-  const point = nextStop(origin, orderStops(origin, remaining), candidates, radius, excluded);
-  if (!point) return null;
+  // A summit can also have a separate photo marker with the same name.
+  // Replacing one with the other leaves the itinerary visibly unchanged.
+  const point = nextStop(origin, orderStops(origin, remaining), candidates, radius, excluded, probe, removed.stop.name);
+  if (probe || !point) return point;
   return orderStops(origin, [...remaining, point]);
 }
 

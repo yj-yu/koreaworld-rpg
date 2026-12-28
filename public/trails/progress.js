@@ -37,14 +37,17 @@ function makeLine(points, reverse) {
     blocks.push({ first, end, left, right, top, bottom });
   }
 
-  function at(distance) {
+  function segmentAt(distance) {
     let low = 0, high = segments.length - 1;
     while (low < high) {
       const mid = (low + high + 1) >> 1;
       if (segments[mid].start <= distance) low = mid;
       else high = mid - 1;
     }
-    const s = segments[low];
+    return segments[low];
+  }
+
+  function at(distance, s = segmentAt(distance)) {
     const d = Math.min(s.size, Math.max(0, distance - s.start));
     return [s.x + s.dx * d, s.z + s.dz * d];
   }
@@ -93,7 +96,7 @@ function makeLine(points, reverse) {
     return { alongM: bestAlong, index: bestIndex, offsetM: Math.sqrt(best) };
   }
 
-  return { at, project, segments, lengthM };
+  return { at, segmentAt, project, segments, lengthM };
 }
 
 function instructions(line, cycling) {
@@ -134,6 +137,7 @@ export function createProgress(points, { reverse = false, cycling = false } = {}
   const line = makeLine(points, reverse);
   const guide = instructions(line, cycling);
   const { lengthM } = line;
+  const [endX, endZ] = line.at(lengthM);
   const corridor = cycling ? 34 : 24;
   const speed = cycling ? 24 : 11;
   const finishZone = Math.min(12, lengthM * .1);
@@ -164,7 +168,6 @@ export function createProgress(points, { reverse = false, cycling = false } = {}
         if (anchor.alongM <= covered + joinSlack) covered = Math.max(covered, alongM);
       }
     }
-    const [endX, endZ] = line.at(lengthM);
     const endDistance = Math.hypot(x - endX, z - endZ);
     const nearEnd = !offRoute && !teleported && remainingM <= finishZone && endDistance <= finishZone;
     const arrived = nearEnd && covered >= lengthM - finishZone &&
@@ -175,8 +178,16 @@ export function createProgress(points, { reverse = false, cycling = false } = {}
     const reachedEnd = arrived || Boolean(nearEnd && anchor && anchor.alongM > 0 &&
       alongM >= anchor.alongM && alongM - anchor.alongM <= allowance &&
       endDistance < Math.hypot(anchor.x - endX, anchor.z - endZ));
-    const nearest = line.at(alongM);
+    const arm = line.segmentAt(alongM);
+    const nearest = line.at(alongM, arm);
     const next = offRoute ? nearest.slice() : line.at(alongM + (cycling ? 80 : 55));
+    // A hairpin or out-and-back can place the lookahead on the return
+    // leg, behind us or even on top of us. Aim at the next vertex until
+    // the target lies ahead again. An exact vertex uses the outgoing arm.
+    if (!offRoute && (next[0] - nearest[0]) * arm.dx + (next[1] - nearest[1]) * arm.dz <= 0) {
+      next[0] = arm.x + arm.dx * arm.size;
+      next[1] = arm.z + arm.dz * arm.size;
+    }
     const cue = guide(alongM);
     const pace = anchor && motion > 0 && Math.abs(alongM - anchor.alongM) <= allowance
       ? (alongM - anchor.alongM) / elapsed : 0;

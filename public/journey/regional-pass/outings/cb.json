@@ -31,5 +31,8 @@
 ["cb-okcheon-yeongdong-link","link",[["옥천군","Okcheon"],["영동군","Yeongdong"]],[["구일교차로 사거리 아래공원","Park below Guil Junction",36.281434,127.590812],["웃골 아래공원","Lower Utgol Park",36.276664,127.587324],["영동전통시장","Yeongdong Traditional Market",36.177692,127.774284],["레인보우영동도서관","Rainbow Yeongdong Library",36.172753,127.777791]],"portal"],
 ["cb-yeongdong-local","local",[["영동군","Yeongdong"]],[["영동 부용리 고분","Ancient Tomb in Buyong-ri, Yeongdong",36.17187,127.76887],["영동교육도서관","Yeongdong Education Library",36.171351,127.772701],["용두공원","Yongdu Park",36.168044,127.785614]],"both"],
 ["cb-yeongdong-market","market",[["영동군","Yeongdong"]],[["레인보우힐링관광지","Rainbow Healing Tourist Area",36.156353,127.786514],["영동중앙시장","Yeongdong Jungang Market",36.174667,127.7757],["영동향교","Yeongdong Confucian School",36.17604,127.76973]],"both"],
-["cb-eumseong-market","market",[["음성군","Eumseong"]],[["설성공원","Seolseong Park",36.932789,127.691018],["음성시장","Eumseong Market",36.938166,127.692127],["음성향교","Eumseong Confucian School",36.94171,127.69467]],"both"]
+["cb-eumseong-market","market",[["음성군","Eumseong"]],[["설성공원","Seolseong Park",36.932789,127.691018],["음성시장","Eumseong Market",36.938166,127.692127],["음성향교","Eumseong Confucian School",36.94171,127.69467]],"both"],
+["cb-village-eumseong-local","local",[["음성군","Eumseong"]],[["음성시장","Eumseong Market",36.938166,127.692127],["음성 읍내리 삼층석탑","Three-story Stone Pagoda in Eupnaeri, Eumseong",36.9321,127.6915],["체리마을","Cherry Village",36.892827,127.754728]],"both"],
+["cb-village-jincheon-local","local",[["진천군","Jincheon"]],[["진천종박물관","Jincheon Bell Museum",36.870029,127.413175],["물안뜰마을","Murantteul Village",36.880438,127.381523],["명심체험마을","Myeongsim Village",36.904352,127.393923]],"portal"],
+["cb-village-goesan-local","local",[["괴산군","Goesan"]],[["농업역사박물관","Agricultural History Museum",36.805336,127.824356],["산막이옛길농촌체험휴양마을","Sanmagi Old Trail Village",36.770035,127.840192],["사오랑마을","Saorang Village",36.764739,127.835314]],"portal"]
 ]

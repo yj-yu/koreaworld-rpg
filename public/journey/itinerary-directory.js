@@ -1,7 +1,7 @@
 import { element, button, select, checkbox, openDirectory, navigation, tr } from './directory-controls.js';
 import { englishSite } from './heritage-directory-core.js';
 import { ACTIVITIES, ALL, MARKET, cityOrigins, nearbyStops } from './itinerary-stops.js';
-import { RADII, LIMITS, planTrip, swapStop, restoreTrip } from './itinerary-core.js';
+import { RADII, LIMITS, planTrip, canSwapStop, swapStop, restoreTrip } from './itinerary-core.js';
 import { localDay, midnight, dayLabel, snapshot, readPin, writePin } from './itinerary-pin.js';
 
 const HERE = '', SAVED = '@';
@@ -96,6 +96,7 @@ function renderTrip(view, options, cd) {
     note.textContent = plan.mask & MARKET ? tr('장날 노점은 선택한 날짜에 맞춰 표시합니다.') : '';
     summary.textContent = route.legs.length ? tr('직선거리 합계') + ' ' + distance(route.total)
       : tr(plan.mask ? '주변에 맞는 곳이 없습니다. 반경이나 날짜를 바꿔 보세요.' : '최소 한 종류를 선택하세요.');
+    const current = route;
     for (const [i, { stop, metres }] of route.legs.entries()) {
       const item = element('article', list);
       const title = (i + 1) + '. ' + nameOf(stop.name);
@@ -105,9 +106,11 @@ function renderTrip(view, options, cd) {
       navigation(dialog, item, stop, title, options);
 
       // On sparse routes the only valid replacement may have already been used.
-      const alternative = swapStop(plan.origin, route, candidates, plan.radius, stop.key, skipped);
-      if (!alternative) continue;
+      if (!canSwapStop(plan.origin, route, candidates, plan.radius, stop.key, skipped)) continue;
       const replace = button(item, tr('다른 곳으로 교체'), () => {
+        if (current !== route || controller.signal.aborted) return;
+        const alternative = swapStop(plan.origin, route, candidates, plan.radius, stop.key, skipped);
+        if (!alternative) return;
         skipped.add(stop.key);
         route = alternative;
         render();

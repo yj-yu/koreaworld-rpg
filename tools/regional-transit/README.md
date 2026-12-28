@@ -64,11 +64,15 @@ node tools/regional-transit/nearby.mjs
 node tools/regional-transit/cities.mjs --check
 node tools/regional-transit/coach-hubs.mjs --check
 node tests/regional-coach-hubs.mjs
+node tests/regional-island-hubs.mjs
+node tests/regional-holiday-services.mjs
 node tools/regional-transit/links.mjs --check
 node tools/regional-transit/nearby.mjs --check
 node tests/regional-cities.mjs
 node tests/regional-published-service.mjs
+node tests/regional-holiday-services.mjs
 node tests/regional-jeju-timetable.mjs
+node tests/regional-jeju-short-turns.mjs
 node tests/regional-nearby.mjs
 node tests/regional-calendar.mjs
 python -B tools/regional-transit/test_stops.py
@@ -243,3 +247,33 @@ The local planner does not sell through tickets or promise a walkable route.
 See the [MOLIT stop register](https://www.data.go.kr/data/15067528/fileData.do),
 [Korean Wikipedia source revisions](../../data/bus/coach/pages.tsv) (CC BY-SA 4.0)
 and [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL 1.0).
+
+## 고흥과 영암의 휴일 운행 / Holiday services in Goheung and Yeongam
+
+[한국교통안전공단 노선 및 시간표정보](https://www.data.go.kr/data/15150451/fileData.do)의
+2026년 7월 22일 자료를 [저장소의 운행표](../../data/bus/official/routes.tsv.gz)에서 읽는다.
+고흥 38개와 영암 3개 노선의 일요일과 공휴일 운행 횟수를 평일 기준 183회에서 111회로
+바로잡았다. 평일과 토요일 횟수는 그대로다. 예를 들어 고흥터미널에서 녹동터미널로
+가는 100번은 평일 18회, 휴일 9회다. 두 종점의 시각이 합쳐져 있어 실제 기점 출발
+시각과 경유 정류장 순서는 추정으로 표시한다.
+
+The [offline compiler](holiday-services.mjs) matches the county, route ID,
+public number, both endpoint IDs and weekday schedule. It requires an
+identical Saturday row and a separate Sunday or holiday row. Missing rows,
+ambiguous branch families and inconsistent counts leave the source service
+unchanged. [The national importer](../../scripts/bus/official.mjs) pools the
+times at both termini. All departure times on these 41 services therefore
+carry the estimate flag, including weekdays. The local bus app uses the
+reported counts without fetching the national registry at runtime.
+
+## 섬 여행 집결지 / Island meeting points
+
+`coach-hubs.mjs`를 실행하면 `island-hubs.mjs`가 섬 여행의 육상 집결지를
+같이 반영한다. 버스 승차와 하차가 모두 가능한 곳만 추가한다. 집결지에서
+직선거리 350 m까지 검색하며 승강장 좌표 보정에 45 m를 남긴다.
+실제 보행 경로나 여객선 출항 시각은 보장하지 않는다.
+
+The offline build uses the island journey's road meeting points. The
+350 m search limit is independent of the recovery radius. Run the island
+hub test after moving a pier or changing the stop order. It checks both
+directions of bus access and the transfer guide against the packed data.

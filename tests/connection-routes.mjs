@@ -8,6 +8,7 @@ import { connections, filterConnections, nearestArea, targets, serviceDay } from
 import { dayOf, departures, joinTiles } from '../public/traffic-ext/bus-net.js';
 import { links, pointLookup, radii } from '../scripts/journey/connection-matches.mjs';
 import { piers } from '../public/journey/islands/piers.js';
+import { terminals as airports } from '../scripts/airport-bus/game.mjs';
 import { PORTS } from '../public/harbours/ports.js';
 import { RAIL_DATA } from '../public/journey/rail-data.js';
 import { xz } from '../scripts/lib/korea-cells.mjs';
@@ -25,6 +26,8 @@ for (const p of Object.values(PORTS)) {
   if (!p.ship && !berths.has(p.name)) berths.set(p.name,p.at.map(Math.round));
 }
 const meetings = new Map(Object.values(piers).map(p=>[p.name,xz(p.lon,p.lat).map(Math.round)]));
+const airfields = new Map(airports().map(t=>[t.ko,t]));
+const servedAirports = new Set();
 const connectionsByPier = new Map();
 const position = {x:0,z:0};
 assert.equal(areas.length,16);
@@ -34,14 +37,45 @@ for (const [key,province,url,centers] of areas) {
   const source = readFileSync(url);
   largest = Math.max(largest,gzipSync(source).length);
   let translated = 0;
-  const data = JSON.parse(source), directory = connections(data,key,position,s=>{
+  const packed = JSON.parse(source), directory = connections(packed,key,position,s=>{
     translated++;
     return s==='정동진역' ? 'Jeongdongjin Station' : s;
   });
+  // A v2 client that does not know about airport hubs sees only
+  // original hub types and valid indices. New clients must also read
+  // pre-airport packs, with no visible change to those journeys.
+  const {airports:extra,...base} = packed;
+  assert.ok(base.terms.every(t=>t[4]===0 || t[4]===1));
+  assert.ok(base.rows.every(r=>r[0]<base.terms.length));
+  if (extra) {
+    const legacy = connections(base,key,position);
+    const before = legacy.pairs.map(({terminal,site})=>[terminal.id,site.name]);
+    assert.deepEqual(directory.pairs.filter(p=>p.terminal.type!=='airport')
+      .map(({terminal,site})=>[terminal.id,site.name]),before);
+    assert.throws(()=>connections({...packed,airports:{...extra,rows:[base.rows[0]]}},key,position));
+    assert.throws(()=>connections({...base,terms:base.terms.concat(extra.terms)},key,position));
+  }
+  const data = extra ? {...base,terms:base.terms.concat(extra.terms),rows:base.rows.concat(extra.rows)} : base;
+  // Every direction owns its list, even for one-way services. Do not
+  // truncate routes that alternate between weekdays and weekends.
+  const directions = directory.pairs.flatMap(pair=>pair.legs);
+  assert.equal(new Set(directions).size,2*directory.pairs.length);
+  assert.ok(directions.every(Array.isArray));
+  assert.equal(directions.reduce((total,list)=>total+list.length,0),data.rows.length);
   const original = read('data/bus-terminals/'+key).t;
   assert.deepEqual(centers,data.terms.flatMap(([,x,z])=>[x,z]));
-  for (const [n,x,z,,station] of data.terms) {
-    if (station) {
+  for (const [n,x,z,,type] of data.terms) {
+    if (type===2) {
+      const airport = airfields.get(n);
+      assert.ok(airport,n);
+      assert.deepEqual([x,z],xz(airport.lon,airport.lat).map(Math.round));
+      assert.ok(!original.some(([,a,b])=>Math.hypot(a-x,b-z)<=500));
+      assert.equal(nearestArea(areas,{x,z}),key);
+      assert.ok(!servedAirports.has(airport.code));
+      servedAirports.add(airport.code);
+      continue;
+    }
+    if (type===1) {
       assert.deepEqual(rail.get(n),[province,x,z]);
       stations.add(n);
       continue;
@@ -56,7 +90,19 @@ for (const [key,province,url,centers] of areas) {
   assert.ok(translated<=data.terms.length,'browsing must not translate every route or stop');
   const byRail = filterConnections(directory.pairs,{both:true,hub:'station'});
   assert.ok(byRail.every(({pair})=>pair.terminal.type==='station' && pair.site.type!=='rail'));
-  assert.equal(byRail.length+filterConnections(directory.pairs,{both:true,hub:'terminal'}).length,forward.length);
+  const byAir = filterConnections(directory.pairs,{both:true,hub:'airport'});
+  for (const back of [0,1]) {
+    for (const {pair,routes} of filterConnections(directory.pairs,{hub:'airport',back})) {
+      assert.equal(pair.terminal.type,'airport');
+      assert.ok(airfields.has(pair.terminal.name));
+      for (const leg of routes) {
+        const points = targets(pair,leg,back).map(([,p])=>p);
+        assert.ok(points.includes(leg.board) && points.includes(leg.alight));
+        assert.ok(!points.includes(pair.terminal));
+      }
+    }
+  }
+  assert.equal(byRail.length+byAir.length+filterConnections(directory.pairs,{both:true,hub:'terminal'}).length,forward.length);
   railTrips += byRail.length;
   if (key==='gangwon') {
     const found = filterConnections(directory.pairs,{hub:'station',query:'Jeongdongjin 등명사지',both:true,exact:true});
@@ -127,7 +173,10 @@ for (const [region,rows] of checks) {
     assert.deepEqual(data.stops[a],stopPoint(route.stops[start]));
     assert.deepEqual(data.stops[next],stopPoint(route.stops[start+1]));
     assert.deepEqual(data.stops[b],stopPoint(route.stops[end]));
-    verifyGap(data.terms[t],route.stops[back?end:start],back?d2:d1,data.terms[t][4] ? radii.station : radii.terminal);
+    const hub = data.terms[t], nearHub = route.stops[back?end:start];
+    const airport = hub[4]===2 && airfields.get(hub[0]);
+    if (airport) assert.match(nearHub.name,/공항|국제선청사|국내선청사/);
+    verifyGap(hub,nearHub,back?d2:d1,airport ? airport.reach : hub[4] ? radii.station : radii.terminal);
     verifyGap(data.sites[s],route.stops[back?start:end],back?d1:d2,radii[data.sites[s][3]]);
     legs++;
     if (est&1) estimated++;
@@ -141,6 +190,12 @@ const route = {no:'5',wd:[300,600,5],sat:[0,0,0],sun:[0,0,0],stops:[0,1500,2500]
 assert.deepEqual([...links(route,nearby)].map(v=>[v.back,v.days,v.count]),[[false,1,2]]);
 assert.equal([...links({...route,turn:1},nearby)].length,0);
 assert.equal([...links({...route,stops:[route.stops[0],route.stops[2]]},nearby)].length,0);
+for (const code of ['CJU','WJU','USN','RSU','HIN','YNY']) assert.ok(servedAirports.has(code),code);
+// A passing bus across the fence is not an airport service.
+const airportStop = pointLookup([{type:'airport',x:0,z:0,reach:250}]);
+assert.equal(airportStop({x:10,z:0,name:'다호마을'}).length,0);
+assert.equal(airportStop({x:251,z:0,name:'원주공항'}).length,0);
+assert.equal(airportStop({x:250,z:0,name:'원주공항'}).length,1);
 assert.ok(legs>=10000 && served.size>=400 && sites.size>=1200 && roundTrips>=2500);
 assert.ok(stations.size>=125 && railTrips>=650);
 assert.ok(largest<60000,'largest province gzip '+largest);

@@ -59,6 +59,26 @@ const done = new Set([tea.id]);
 const now = Date.parse('2026-12-01T15:00Z');
 const routes = [...markets,...trails];
 const context = {position:{x,z},toXZ,now,done,favorites:book.favorites};
+// A first search inside an empty collection must not index every route.
+{
+  let reads = 0;
+  const route = {...tea,get name(){ reads++; return '지역여행'; }};
+  const favorites = new Set(), done = new Set();
+  const planner = createPlanner([route],{...context,favorites,done});
+  const query = '지역ㅇㅎ';
+  for (const filter of ['saved','stamped']) {
+    assert.equal(planner.select({query,filter}).count,0);
+  }
+  assert.equal(reads,0);
+  favorites.add(route.id);
+  assert.equal(planner.select({query,filter:'saved'}).count,1);
+  assert.equal(planner.select({query}).count,1);
+  favorites.clear();
+  done.add(route.id);
+  assert.equal(planner.select({query,filter:'saved'}).count,0);
+  assert.equal(planner.select({query,filter:'stamped',order:'nearest'}).count,1);
+  assert.equal(reads,1);
+}
 // Return from a detail view on the next market day without reopening the sheet.
 {
   const clock = Date.now;
@@ -95,6 +115,15 @@ assert.deepEqual(ids({query:'Boseong  벌교'}),[tea.id]);
 assert.deepEqual(ids({query:'BO-seong'}),[tea.id]);
 assert.deepEqual(ids({query:'보성'.normalize('NFD')+' ㄴㅊㄱ'}),[tea.id]);
 assert.deepEqual(ids({query:'ㄴㅎ  garlic'}),[garlic.id]);
+// A mobile IME can leave any syllable as its initial while typing.
+for (const query of ['보성ㄴㅊ', 'ㅂ성녹ㅊ', '녹ㅊ골ㅂ성', '벌교ㅈㅌㅅ장', 'ㅂ성 Boseong']) {
+  assert.deepEqual(ids({query}), [tea.id], query);
+}
+assert.deepEqual(ids({query:'ㄴ해마ㄴ',filter:'saved'}), [garlic.id]);
+assert.deepEqual(ids({query:'보성ㄴㅊ',filter:'todo'}), []);
+for (const query of ['ㅂ[', '보성ㄴ+','ㅂ(성)', 'ㅂ.*성', 'ㅂ|남해', 'ㅂ\\']) {
+  assert.deepEqual(ids({query}), [], query);
+}
 assert.deepEqual(ids({query:'missing area'}),[]);
 assert.deepEqual(ids({query:'보성',filter:'todo'}),[]);
 assert.ok(ids({filter:'today'}).includes(tea.id));

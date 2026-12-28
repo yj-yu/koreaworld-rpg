@@ -5,6 +5,24 @@ import { createJejuFalls } from './jeju-falls.js';
 import { createPalms } from './jeju-palms.js';
 import { createFields } from './jeju-fields.js';
 export function createJeju(env, scene) {
-  const all = [createJejuRocks(env, scene), createCanola(env, scene), createJejuFalls(env, scene), createPalms(env, scene), createFields(env, scene)];
-  return { all, tick(px, pz, ready, lamp) { for (const m of all) m.tick(px, pz, ready, lamp); }, dispose() { for (const m of all) m.dispose(); } };
+  const flowers = createCanola(env, scene);
+  const all = [];
+  function leave() {
+    for (const m of all) {
+      // Repainting the crop synchronously takes several frames. Keep its
+      // single reusable mesh detached, just like leaving the field on foot.
+      if (m === flowers) m.mesh?.removeFromParent();
+      else m.dispose();
+    }
+    all.length = 0;
+  }
+  return {
+    all, leave,
+    tick(px, pz, ready, lamp) {
+      if (!all.length) all.push(createJejuRocks(env, scene), flowers,
+        createJejuFalls(env, scene), createPalms(env, scene), createFields(env, scene));
+      for (const m of all) m.tick(px, pz, ready, lamp);
+    },
+    dispose() { leave(); flowers.dispose(); },
+  };
 }

@@ -86,10 +86,54 @@ const inactive = prepare(dense, [Array.from({ length: 25 }, (_, i) => line(i + 2
 let attempts = 0;
 const counted = { ...inactive, get paths() { attempts++; return inactive.paths; } };
 assert.deepEqual(alternatives(dense, counted, query), []);
+assert.equal(attempts, 0);
+assert.deepEqual(alternatives(dense, counted, { ...query, transfers: 1 }), []);
+assert.equal(attempts, 0);
+
+// Calendar filtering must happen before the endpoint and search caps.
+// A tenth boarding stop and a tenth arrival platform both have service.
+for (const reverse of [false, true]) {
+  const lines = Array.from({ length: 25 }, (_, i) =>
+    reverse ? line(1, i + 2, 100, i === 9 ? 1 : 8) : line(i + 2, 1, 100, i === 9 ? 1 : 8));
+  const q = reverse ? { ...query, from: 1, to: 0 } : query;
+  for (const transfers of [0, 1]) {
+    const choices = alternatives(dense, prepare(dense, [lines]), { ...q, transfers });
+    assert.equal(choices.length, 1);
+    assert.equal(reverse ? choices[0].to : choices[0].from, 11);
+    assert.equal(choices[0].journey.arrive, 110);
+  }
+}
+
+// A fully active town still gets at most eight full timetable searches.
+const active = prepare(dense, [Array.from({ length: 25 }, (_, i) => line(i + 2, 1, 100))]);
+const measured = { ...active, get paths() { attempts++; return active.paths; } };
+assert.equal(alternatives(dense, measured, query).length, 3);
 assert.equal(attempts, 8);
 attempts = 0;
-assert.deepEqual(alternatives(dense, counted, { ...query, transfers: 1 }), []);
-assert.equal(attempts, 9); // Read paths once for connectivity and once per timetable search.
+assert.equal(alternatives(dense, measured, { ...query, transfers: 1 }).length, 3);
+assert.equal(attempts, 9);
+
+// A Friday train boards downstream on Sunday and ends exactly at
+// the inclusive 24-hour deadline. A later arrival misses the cutoff.
+const friday = { ...line(2, 1, 2875, 32), calls: [0, 0, 0, 2, 5, 5, 1, 1445, 1445] };
+assert.equal(alternatives(dense, prepare(dense, [[friday]]), query)[0].journey.arrive, 1440);
+friday.calls[7]++;
+friday.calls[8]++;
+assert.deepEqual(alternatives(dense, prepare(dense, [[friday]]), query), []);
+
+// All nearer terminals operate, but their first trips arrive later.
+const early = prepare(dense, [Array.from({ length: 25 }, (_, i) => line(i + 2, 1, i === 14 ? 6 : 100))]);
+assert.deepEqual(alternatives(dense, early, query).map(x => x.from), [16, 2, 3]);
+
+// The rail stations themselves have no direct service in this window.
+// The alternative is a coach between separate nearby endpoints.
+const coastal = { ...query, from: station('센텀', true), to: station('마산', true), weekday: 2, minute: 1050 };
+assert.deepEqual(search(network, coastal), []);
+const [masan] = alternatives(directory, network, coastal);
+assert.equal(masan.from, station('동래', false));
+assert.equal(masan.to, station('마산고속버스터미널', false));
+assert.ok(masan.fromMeters > 0 && masan.toMeters > 0);
+assert.deepEqual(masan.journey, search(network, { ...coastal, from: masan.from, to: masan.to })[0]);
 
 // Disconnected nearby platforms used to consume all eight searches before
 // the rural coach could connect to a train.

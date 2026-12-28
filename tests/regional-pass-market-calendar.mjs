@@ -1,8 +1,26 @@
 import assert from 'node:assert/strict';
 import { marketCalendar, serviceDate, deliveryWindow } from '../public/journey/regional-pass/market-calendar.js';
+import { timetable } from '../public/journey/regional-pass/market-network.js';
 
 const DAY = 86400000;
 const midnight = text => Date.parse(text + 'T00:00:00+09:00');
+// Every leg can start on a different day. Compare the whole planning
+// horizon to the individual market cards, including the last usable day.
+for (const boundary of ['2026-03-01','2028-03-01','2027-01-01','2027-05-01']) {
+  const start = midnight(boundary) - 1;
+  for (const days of [1,7,14,21,31]) {
+    const slot = timetable(start,days);
+    assert.equal(slot(days,1,1),null);
+    for (let i=0;i<days;i++) {
+      const calendar = marketCalendar(start + i*DAY);
+      for (let a=1;a<=5;a++) for (let b=1;b<=5;b++) {
+        const {pickup,delivery,wait,elapsed} = deliveryWindow(a,b,calendar);
+        const first = i+wait, last = first+elapsed;
+        assert.deepEqual(slot(i,a,b),last<days ? {pickup,delivery,first,last} : null);
+      }
+    }
+  }
+}
 const examples = [
   [1, '2026-12-31', '2026-12-31'],
   [1, '2027-01-01', '2027-01-01'],

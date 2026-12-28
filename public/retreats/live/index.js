@@ -9,6 +9,19 @@ import { createVoices } from './voices.js';
 
 const { hypot } = Math;
 
+// The interaction registry is append-only. Keep a single forwarding
+// provider per registry, detached from the scene between visits.
+const providers = new WeakMap();
+function providerFor(interact) {
+  let provider = providers.get(interact);
+  if (!provider) {
+    provider = { active: null, near(x, z, out) { provider.active?.(x, z, out); } };
+    interact.register(provider);
+    providers.set(interact, provider);
+  }
+  return provider;
+}
+
 /** What the board says to somebody who cannot read the sign: [text, slots] */
 export function told(place) {
   switch (place.kind) {
@@ -30,10 +43,15 @@ export function createLive(env, scene) {
     const K = makeKit({ THREE: env.THREE, scene, place: { id: 'retreats' } });
     live = { K, people: createPeople(K), seats: createSeats(K), voices: createVoices(), air: createRising(env.THREE, scene) };
     const { interact } = K.G();
-    if (interact?.register && joined !== interact) { joined = interact; interact.register({ near }); }
+    if (interact?.register) {
+      joined = providerFor(interact);
+      joined.active = near;
+    }
   }
   function close() {
     if (!live) return;
+    if (joined?.active === near) joined.active = null;
+    joined = null;
     cancelAnimationFrame(raf);
     raf = 0;
     live.seats.stop();

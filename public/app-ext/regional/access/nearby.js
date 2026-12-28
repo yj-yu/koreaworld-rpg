@@ -1,7 +1,11 @@
-import { loadIndex, lookup } from '../lookup.js';
+import { loadIndex, loadPage, lookup } from '../lookup.js';
 import { boundedDistance } from '../indexing.js';
 import { toRow } from '../place.js';
 import { copyStop, RADII } from './plan.js';
+
+// The live pager owns at most one window (three 32 KiB leaves). History
+// stores only cursors. Leaving the scope releases the raw response bytes.
+const windows = new WeakMap();
 
 // One category per user request. All radius changes reuse up to fourteen
 // already ranked destinations. No country-wide pool or player GPS is used.
@@ -55,13 +59,20 @@ export async function nearbyAt(pos, kind, { signal, labels, assetUrl }, current 
 
   // Filter by exact distance in the plan. A bounding box can contain places
   // beyond the outer radius, especially for sparse types like lighthouses.
-  const result = await lookup(scope, { kind, query: '', pos, signal, assetUrl, spatialWindow: current });
+  const previous = windows.get(scope), pages = new Map();
+  const result = await lookup(scope, { kind, query: '', pos, signal, assetUrl, spatialWindow: current },
+    hash => loadPage(hash, signal, assetUrl, previous, pages));
   signal.throwIfAborted();
+  const rows = result.rows.map(raw => copyStop(toRow(raw, scope.sources, scope.areas)));
+  const keep = result.next || result.unread || current.page || current.score !== undefined;
+  // Publish only after validation and cancellation checks. Retrying a bad
+  // response must fetch it again while the preceding window stays usable.
+  if (keep) windows.set(scope, pages);
   return {
-    rows: result.rows.map(raw => copyStop(toRow(raw, scope.sources, scope.areas))),
+    rows,
     partial: result.partial,
     count: result.count,
-    scope: result.next || result.unread || current.page || current.score !== undefined ? scope : undefined,
+    scope: keep ? scope : undefined,
     current, next: result.next, hidden: result.hidden, unread: result.unread
   };
 }

@@ -151,8 +151,17 @@ test('Gimje and Gunsan services share Daecheong-ri without extra hops or tile re
     'app-ext/regional/bus-cells.json', 'bus/jeolla/t_-2_23.json', 'bus/jeolla/t_-2_22.json'
   ]);
   assert.equal(partial, false);
-  assert.equal(pairs.length, 3);
-  const [{ first, second, gap, days }, other] = pairs;
+  assert.equal(pairs.length, 5);
+  const [{ first, second, gap, days }, express, ordinary, other, last] = pairs;
+  for (const pair of [express, ordinary]) {
+    assert.equal(pair.first.no, '23');
+    assert.equal(pair.first.to[0], '척산');
+    assert.deepEqual(pair.first.to, pair.second.from);
+    assert.deepEqual(pair.days, [true, true, true]);
+    assert.deepEqual([pair.first.hops, pair.second.hops, pair.gap], [15, 1, 0]);
+  }
+  assert.deepEqual([express.second.no, ordinary.second.no], ['18-1', '18']);
+  assert.deepEqual([last.first.no, last.second.no], ['13(하행)', '대청리 방면']);
   assert.deepEqual([first.no, second.no], ['23', '대청리 방면']);
   assert.deepEqual([first.start, gap, second.end], [0, 0, 0]);
   assert.deepEqual(first.to, second.from);
@@ -266,4 +275,27 @@ test('a zero-walk weekday pair does not hide a shared weekend kerb', async t => 
   assert.equal(weekend.first.to[3], 12800);
   assert.equal(weekend.first.hops + weekend.second.hops, 3);
   assert.equal(pairs.find(p => p.days[0]).first.to[3], 12000);
+});
+
+test('a weekday connection does not mask a weekend transfer beyond the nearest bays', async t => {
+  const [left, middle, right] = fixture(t);
+  // Nearest calls of 1 and 2 are 400 m apart. Only the secondary
+  // calls at 12800 connect on the weekend. Lines 3 and 4 run weekdays.
+  for (const tile of [left, middle, right]) for (const row of tile.r) {
+    row[7][2] = 0;
+    row[8][2] = 3;
+  }
+  left.r.push(route('3', 0, [[0, 0, 0]]));
+  middle.s.push(stop(12000));
+  middle.r.push(route('3', 0, [[1, 0, 3]]), route('4', 0, [[0, 0, 3]]));
+  right.r.push(route('4', 0, [[1, 0, 0]]));
+  const { pairs } = await findTransfer(a, b, c, context());
+  assert.equal(pairs.length, 2);
+  const weekend = pairs.find(p => p.days[1]);
+  assert.deepEqual(weekend.days, [false, true, true]);
+  assert.deepEqual([weekend.first.no, weekend.second.no, weekend.gap], ['1', '2', 0]);
+  assert.equal(weekend.first.to[3], 12800);
+  assert.equal(pairs.find(p => p.days[0]).first.to[3], 12000);
+  middle.r[0][5] = left.r[0][5] = 1;
+  assert.equal((await findTransfer(a, b, c, context())).pairs.length, 1);
 });

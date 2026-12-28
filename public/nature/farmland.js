@@ -71,6 +71,16 @@ export function createFarmland(env, scene) {
   const blocks = new Map(); // "i,j" -> { farm, pieces, trees, near } or null while it cannot be laid out yet
   const solids = new Map();
   let data = null;
+  // Country themes can arrive before the first field (including on Jeju).
+  // Share the scene's request and parsed registry, but let the existing
+  // field retry schedule replace a failed request.
+  let registryRequest = null;
+  function registry() {
+    return registryRequest ??= env.json('nature/farmland.json', env.signal).catch(error => {
+      registryRequest = null;
+      throw error;
+    });
+  }
   let districtAt = null;
   let pendingDistrict = null;
   let salt = new Set(); // blocks of salt pans
@@ -468,6 +478,9 @@ export function createFarmland(env, scene) {
   return {
     stats,
     get meshes() { return [pieces, trees]; },
+    registry,
+    get regions() { return data; },
+    get district() { return districtAt ?? pendingDistrict; },
     tick(px, pz, ready, lamp, glow) {
       if (dead) return;
       if (pz > JEJU || hypot(px, pz) < HOME) return hide();
@@ -479,7 +492,7 @@ export function createFarmland(env, scene) {
           pans ??= env.json('nature/salt-pans.json').then(d => {
             if (!dead) salt = saltBlocks(d);
           }, () => { pans = null; });
-          const farms = env.json('nature/farmland.json');
+          const farms = registry();
           farms.then(async d => { await pans; if (!dead) data = d; }, () => {
             if (dead) return;
             // A rejected fetch can settle before the very next frame.
@@ -519,7 +532,7 @@ export function createFarmland(env, scene) {
       dead = true;
       globalThis.removeEventListener?.('online', reconnect);
       hide();
-      districtAt = pendingDistrict = data = null;
+      districtAt = pendingDistrict = data = registryRequest = null;
       if (scene.userData.farms?.blocks === blocks) delete scene.userData.farms;
       for (const m of [pieces, trees]) {
         if (!m) continue;

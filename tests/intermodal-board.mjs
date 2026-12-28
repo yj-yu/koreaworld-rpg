@@ -124,3 +124,28 @@ for (const weekday of [0, 3, 6]) for (const minute of [0, 45, 200, 1395, 1439]) 
   }
 }
 console.log('[PASS] passenger departure boards, day boundaries and exhaustive comparisons', comparisons);
+
+
+// Check every terminal and station against the complete snapshot, including
+// real destination filters, last departures and the following service day.
+for (const meta of directory.modes) {
+  const raw = Uint8Array.from(read(meta.filename)).buffer;
+  const all = decode(raw, meta);
+  for (let i = 0; i < meta.size; i++) {
+    const id = meta.base + i, weekday = i % 7, minute = i * 97 % 1440;
+    const first = departures(all, { id, weekday, minute: 0, limit: 1 }).items[0];
+    for (const destination of [null, first?.headsign ?? id]) {
+      const request = { id, weekday, minute, destination };
+      const selected = decode(raw, meta, request);
+      assert.deepEqual(departures(selected, request), departures(all, request));
+      for (const { calls, base } of selected) {
+        let board = false, reachable = false;
+        for (let j = 0; j < calls.length; j += 3) {
+          if (board && (destination === null || base + calls[j] === destination)) reachable = true;
+          if (base + calls[j] === id) board = true;
+        }
+        assert.ok(reachable, 'the decoder must not retain unrelated services');
+      }
+    }
+  }
+}

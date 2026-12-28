@@ -133,6 +133,33 @@ for (let i = 1; weeks.size < regional.size && i < 220; i++) {
   weeks.set(p.city, { time, p });
 }
 assert.deepEqual(new Set(weeks.keys()), regional);
+// A supplemental site need not trigger its own city banner. In its invitation
+// week a player standing there still needs a destination in another district.
+{
+  const stored = mem.get('koreaCityStamps'), clock = T;
+  T = MON;
+  mem.clear();
+  const local = mk();
+  let remote = 0, border = 0;
+  for (const site of local.scenic) {
+    const here = local.core.cityAt(site.x, site.z)?.id;
+    if (here === site.city) continue;
+    if (here) border++;
+    else remote++;
+    const { time } = weeks.get(site.city);
+    local.core.saved.mail = null;
+    const offer = local.checkMail(site.x, site.z, time);
+    assert.ok(offer.scene);
+    assert.notEqual(offer.city, site.city, site.name);
+    assert.notEqual(offer.city, here, site.name);
+    local.mailCard(time).go();
+    assert.deepEqual(tps.at(-1), [offer.x, offer.z, offer.name]);
+    assert.equal(local.checkMail(offer.x, offer.z, time + 500), null);
+  }
+  assert.ok(remote && border, 'include both remote sites and overlapping city circles');
+  mem.set('koreaCityStamps', stored);
+  T = clock;
+}
 const sokcho = weeks.get('강원 속초시');
 const alternate = pickPhotoMail(isoWeek(sokcho.time).start, null, scenes, s => s.id === sokcho.p.spot);
 assert.equal(alternate.city, sokcho.p.city);

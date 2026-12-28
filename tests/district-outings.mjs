@@ -6,7 +6,7 @@ import { provinces, provinceFor, loadProvince, unpack } from '../public/journey/
 
 const path = '../public/journey/regional-pass/';
 
-const sourceCodes = new Set(['khs','15012890','15012894','15013109','15013111','15013112','15017323','15021141']);
+const sourceCodes = new Set(['khs','15012890','15012894','15013109','15013111','15013113','15013112','15017323','15021141']);
 const toXZ = (lat,lon) => [(lon-126.978)*88237.38, (37.5665-lat)*110950];
 const gap = (a,b) => Math.hypot((a[2]-b[2])*110950,(a[3]-b[3])*88237.38);
 const category = 'outings';
@@ -144,6 +144,23 @@ try {
     const count = calls.length;
     const {routes} = await loadProvince(region.id);
     assert.deepEqual(calls.slice(count),[url]);
+    // Valid JSON can still omit a trip. A partial download must not
+    // look like a retired route and erase the saved checkpoint.
+    const complete = response;
+    const trip = {category,id:routes.at(-1).id,index:1};
+    for (const partial of [
+      rows=>complete(rows.slice(0,-1)),
+      rows=>({...complete(rows),status:206}),
+    ]) {
+      response = partial;
+      const interrupted = context({passTrip:{...trip}},false,original);
+      const restored = await connect(interrupted);
+      assert.equal(restored.active,null);
+      assert.deepEqual(interrupted.saved.passTrip,trip);
+      assert.equal(interrupted.writes,0);
+      assert.equal(interrupted.map().dest,original);
+    }
+    response = complete;
     const sources = provenance.get(region.id);
     for (const [n,r] of routes.entries()) {
       checkRoute(region,r,sources[n]);
@@ -179,9 +196,18 @@ try {
       assert(!live.saved.passTrip);
     }
   }
-  assert.deepEqual([seen.size,links.size,districts.size,visits,coordinates.size],[423,113,153,1382,1339]);
+  assert.deepEqual([seen.size,links.size,districts.size,visits,coordinates.size],[461,113,153,1496,1417]);
   // A cross-district stage alone should never count as a local outing.
   assert.deepEqual(localDistricts, new Set(districts.keys()));
+  const standalone = new Map();
+  for (const rows of packs.values()) {
+    for (const [id,theme,[[town]]] of rows) {
+      if (!town.endsWith('군') || theme === 'link') continue;
+      const key = id.slice(0,2) + ':' + town;
+      standalone.set(key,(standalone.get(key) ?? 0) + 1);
+    }
+  }
+  for (const [key,count] of standalone) assert(count >= 2,key);
   const coverage = provinces.map(p => [...localDistricts].filter(key => key.startsWith(p.ko+' ')).length);
   assert.deepEqual(coverage,[18,11,15,14,22,22,18,2,31]);
   assert.equal(pass.done.size,base.length+seen.size);

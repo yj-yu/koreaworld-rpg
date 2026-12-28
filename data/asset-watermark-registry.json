@@ -4775,23 +4775,23 @@
     {
       "path": "models/heroes/aqua-yeosu-expo.glb",
       "watermarkId": "models/heroes/aqua-yeosu-expo.glb",
-      "sha256": "f5d68d8dcd3cdbbdbd9e1ae399e1b198bd380a2e51b9192b8c6fd2b3670fe5dc",
-      "bytes": 142420,
+      "sha256": "ac8ab5c87a4692a4885e23c957f3511897c3c1ef465e46fa4f883d7dd7d7302b",
+      "bytes": 476760,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 670,
-      "matchedBits": 657,
-      "matchRate": 0.980597,
-      "zScore": 24.8799,
-      "tris": 3832,
+      "geomBits": 1087,
+      "matchedBits": 999,
+      "matchRate": 0.919043,
+      "zScore": 27.6314,
+      "tris": 8662,
       "quantTransforms": [
         {
           "s": [
-            0.004,
-            0.004,
-            0.004
+            0.00390625,
+            0.00390625,
+            0.00390625
           ],
           "t": [
             0,
@@ -15894,23 +15894,23 @@
     {
       "path": "models/heroes/cheongju-airport-terminal.glb",
       "watermarkId": "models/heroes/cheongju-airport-terminal.glb",
-      "sha256": "72b3203fd3e7c514fba3f07b50a51107afb6964d3fe26b10ae62d182bcef4ebb",
-      "bytes": 194636,
+      "sha256": "ecffa72cdf47efcab7dbe0d9127dc1dd869a43ae9408f71eb602980e6720c9c8",
+      "bytes": 474676,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 573,
-      "matchedBits": 547,
-      "matchRate": 0.954625,
-      "zScore": 21.7651,
-      "tris": 4144,
+      "geomBits": 1659,
+      "matchedBits": 1558,
+      "matchRate": 0.93912,
+      "zScore": 35.7714,
+      "tris": 10128,
       "quantTransforms": [
         {
           "s": [
-            0.005,
-            0.005,
-            0.005
+            0.00390625,
+            0.00390625,
+            0.00390625
           ],
           "t": [
             0,
@@ -19795,17 +19795,17 @@
     {
       "path": "models/heroes/daegu-art-museum.glb",
       "watermarkId": "models/heroes/daegu-art-museum.glb",
-      "sha256": "dad8b5e5dc897333912371d46d420ec11b9a9d8d0571c4eb1c8e3408069b4373",
-      "bytes": 157716,
+      "sha256": "c062c0d28383ea1287d6e9ffd7221cfa4f78aa33e21c38ce0f176af8947684c7",
+      "bytes": 386336,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 717,
-      "matchedBits": 684,
-      "matchRate": 0.953975,
-      "zScore": 24.312,
-      "tris": 4156,
+      "geomBits": 1216,
+      "matchedBits": 1179,
+      "matchRate": 0.969572,
+      "zScore": 32.7491,
+      "tris": 8040,
       "quantTransforms": [
         {
           "s": [
@@ -21180,23 +21180,23 @@
     {
       "path": "models/heroes/daejeon-museum-of-art.glb",
       "watermarkId": "models/heroes/daejeon-museum-of-art.glb",
-      "sha256": "98ca679d16004d54527e0757416b8c42b1ef8169ff443273b3bbe5688ab0bb7f",
-      "bytes": 158120,
+      "sha256": "ab812bf02e5e52244be3f6395d1a2d1571a491d4735d776919419322911aece8",
+      "bytes": 406012,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 467,
-      "matchedBits": 467,
-      "matchRate": 1,
-      "zScore": 21.6102,
-      "tris": 3282,
+      "geomBits": 1298,
+      "matchedBits": 1228,
+      "matchRate": 0.946071,
+      "zScore": 32.1419,
+      "tris": 8810,
       "quantTransforms": [
         {
           "s": [
-            0.002,
-            0.002,
-            0.002
+            0.001953125,
+            0.001953125,
+            0.001953125
           ],
           "t": [
             0,
@@ -24032,40 +24032,40 @@
     {
       "path": "models/heroes/ferry-gangneung-port.glb",
       "watermarkId": "models/heroes/ferry-gangneung-port.glb",
-      "sha256": "8e47a195417cc3e0470ffd2d1dc5fedb72ad0486a1bb7f5f4f7dbd7e37d75a48",
-      "bytes": 116740,
+      "sha256": "4500d7400e4af750a0edf70b5791c253b83a5835060ab228c599680b73043aa8",
+      "bytes": 400040,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 393,
-      "matchedBits": 386,
-      "matchRate": 0.982188,
-      "zScore": 19.118,
-      "tris": 3254,
+      "geomBits": 953,
+      "matchedBits": 864,
+      "matchRate": 0.906611,
+      "zScore": 25.1047,
+      "tris": 8886,
       "quantTransforms": [
         {
           "s": [
-            0.000717184972685934,
-            0.000717184972685934,
-            0.000717184972685934
+            0.0007721182955636727,
+            0.0007721182955636727,
+            0.0007721182955636727
           ],
           "t": [
-            -5.700000762939453,
-            2.7050000429153442,
-            41.68819999694824
+            -5.699999809265137,
+            2.5349998474121094,
+            31.98625087738037
           ]
         },
         {
           "s": [
-            0.0008230841796122468,
-            0.0008230841796122468,
-            0.0008230841796122468
+            0.0007155064744559629,
+            0.0007155064744559629,
+            0.0007155064744559629
           ],
           "t": [
-            -6.629999160766602,
-            0.715437650680542,
-            40.01420021057129
+            -5.699999809265137,
+            3.0049999058246613,
+            33.58874988555908
           ]
         }
       ]
@@ -24305,17 +24305,17 @@
     {
       "path": "models/heroes/ferry-tongyeong-coastal.glb",
       "watermarkId": "models/heroes/ferry-tongyeong-coastal.glb",
-      "sha256": "45efb35b0e8774e6c98d74968a964558bd5f16fc74e80715c2263d9e423b780f",
-      "bytes": 137372,
+      "sha256": "2e32624fed196f7de1240e107277a08af266a7f11c810b18115ff719d3414923",
+      "bytes": 482688,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 526,
-      "matchedBits": 486,
-      "matchRate": 0.923954,
-      "zScore": 19.4465,
-      "tris": 3820,
+      "geomBits": 1308,
+      "matchedBits": 1245,
+      "matchRate": 0.951835,
+      "zScore": 32.6824,
+      "tris": 9628,
       "quantTransforms": [
         {
           "s": [

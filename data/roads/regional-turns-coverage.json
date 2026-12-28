@@ -1,0 +1,217 @@
+{
+ "source": "OpenStreetMap contributors, relations type=restriction, through the Overpass API",
+ "license": "ODbL-1.0",
+ "osmBase": "2026-12-21T16:25:38Z",
+ "relations": 28312,
+ "used": 18781,
+ "skipped": {
+  "member missing or no street": 7232,
+  "ways do not make the turn": 1308,
+  "nothing else to forbid": 205,
+  "through a way": 774,
+  "other kind": 12
+ },
+ "tiles": 303,
+ "bytes": 55336,
+ "largest": 2320,
+ "provinces": {
+  "서울": {
+   "movements": 0,
+   "matched": 0,
+   "closed": 0,
+   "kept": 0,
+   "left": 0,
+   "right": 0,
+   "straight": 0,
+   "uturn": 0,
+   "matchRate": 0
+  },
+  "부산": {
+   "movements": 810,
+   "matched": 530,
+   "closed": 12,
+   "kept": 518,
+   "left": 81,
+   "right": 75,
+   "straight": 9,
+   "uturn": 353,
+   "matchRate": 0.654
+  },
+  "대구": {
+   "movements": 676,
+   "matched": 313,
+   "closed": 18,
+   "kept": 295,
+   "left": 56,
+   "right": 49,
+   "straight": 9,
+   "uturn": 181,
+   "matchRate": 0.463
+  },
+  "인천": {
+   "movements": 1040,
+   "matched": 524,
+   "closed": 4,
+   "kept": 520,
+   "left": 88,
+   "right": 49,
+   "straight": 5,
+   "uturn": 378,
+   "matchRate": 0.504
+  },
+  "광주": {
+   "movements": 558,
+   "matched": 321,
+   "closed": 2,
+   "kept": 319,
+   "left": 155,
+   "right": 14,
+   "straight": 11,
+   "uturn": 139,
+   "matchRate": 0.575
+  },
+  "대전": {
+   "movements": 557,
+   "matched": 341,
+   "closed": 3,
+   "kept": 338,
+   "left": 47,
+   "right": 77,
+   "straight": 7,
+   "uturn": 207,
+   "matchRate": 0.612
+  },
+  "울산": {
+   "movements": 635,
+   "matched": 463,
+   "closed": 18,
+   "kept": 445,
+   "left": 106,
+   "right": 28,
+   "straight": 25,
+   "uturn": 286,
+   "matchRate": 0.729
+  },
+  "세종": {
+   "movements": 87,
+   "matched": 65,
+   "closed": 4,
+   "kept": 61,
+   "left": 19,
+   "right": 12,
+   "straight": 4,
+   "uturn": 26,
+   "matchRate": 0.747
+  },
+  "경기": {
+   "movements": 4165,
+   "matched": 2035,
+   "closed": 32,
+   "kept": 2003,
+   "left": 296,
+   "right": 273,
+   "straight": 37,
+   "uturn": 1397,
+   "matchRate": 0.489
+  },
+  "강원": {
+   "movements": 1490,
+   "matched": 558,
+   "closed": 10,
+   "kept": 548,
+   "left": 62,
+   "right": 83,
+   "straight": 10,
+   "uturn": 393,
+   "matchRate": 0.374
+  },
+  "충북": {
+   "movements": 1294,
+   "matched": 458,
+   "closed": 15,
+   "kept": 443,
+   "left": 65,
+   "right": 111,
+   "straight": 3,
+   "uturn": 264,
+   "matchRate": 0.354
+  },
+  "충남": {
+   "movements": 2202,
+   "matched": 976,
+   "closed": 29,
+   "kept": 947,
+   "left": 157,
+   "right": 123,
+   "straight": 8,
+   "uturn": 659,
+   "matchRate": 0.443
+  },
+  "전북": {
+   "movements": 619,
+   "matched": 274,
+   "closed": 7,
+   "kept": 267,
+   "left": 49,
+   "right": 109,
+   "straight": 2,
+   "uturn": 107,
+   "matchRate": 0.443
+  },
+  "전남": {
+   "movements": 685,
+   "matched": 289,
+   "closed": 5,
+   "kept": 284,
+   "left": 51,
+   "right": 64,
+   "straight": 1,
+   "uturn": 168,
+   "matchRate": 0.422
+  },
+  "경북": {
+   "movements": 3046,
+   "matched": 1295,
+   "closed": 42,
+   "kept": 1253,
+   "left": 137,
+   "right": 215,
+   "straight": 28,
+   "uturn": 873,
+   "matchRate": 0.425
+  },
+  "경남": {
+   "movements": 751,
+   "matched": 264,
+   "closed": 6,
+   "kept": 258,
+   "left": 42,
+   "right": 61,
+   "straight": 5,
+   "uturn": 150,
+   "matchRate": 0.352
+  },
+  "제주": {
+   "movements": 383,
+   "matched": 144,
+   "closed": 1,
+   "kept": 143,
+   "left": 18,
+   "right": 18,
+   "straight": 0,
+   "uturn": 107,
+   "matchRate": 0.376
+  }
+ },
+ "total": {
+  "movements": 18998,
+  "matched": 8850,
+  "closed": 208,
+  "kept": 8642,
+  "left": 1429,
+  "right": 1361,
+  "straight": 164,
+  "uturn": 5688,
+  "matchRate": 0.466
+ }
+}

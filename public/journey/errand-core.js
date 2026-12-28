@@ -9,8 +9,19 @@ export const ERRAND_XP = d => 20 + Math.round(d / 100), ERRAND_WON = d => 300 + 
 export const PARCELS = [['🥬', '채소 상자'], ['🐟', '건어물 꾸러미'], ['🍎', '과일 바구니'], ['🧺', '떡 상자'], ['🫙', '반찬 통'], ['🌶️', '고춧가루 봉지']].map(([icon, name]) => ({ icon, name }));
 const DTS = d => Math.round(d / PACE + SLACK_S);
 
+// Keep only the selected stop. Labels also appear inside the HUD's HTML.
+export async function fairStop(key, signal, english) {
+  const response = await fetch(new URL('../data/country/fair-errands.json', import.meta.url), { signal });
+  if (signal.aborted || response.status !== 200) return null;
+  const row = (await response.json())?.[key];
+  if (!Array.isArray(row) || row.length !== 4 || !Number.isInteger(row[0]) || !Number.isInteger(row[1])) return null;
+  const name = row[english() ? 3 : 2];
+  return typeof name === 'string' && name.trim() && name.length <= 96 && !/[<>&\x00-\x1f]/.test(name)
+    ? [row[0], row[1], name] : null;
+}
+
 // places: { 도시: { markets: [[x, z, 이름]], dests: [[x, z, 이름]] } }
-export function createErrands(saved, places, rnd = () => Math.random()) {
+export function createErrands(saved, places, rnd = () => Math.random(), lookup) {
   if (!saved.errands || typeof saved.errands !== 'object' || Array.isArray(saved.errands)) saved.errands = {};
   const S = saved.errands;
   for (const k of ['cities', 'day']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {};
@@ -31,12 +42,28 @@ export function createErrands(saved, places, rnd = () => Math.random()) {
     const far = all.filter(([, d]) => d > D_FALLBACK).sort((a, b) => a[1] - b[1])[0];
     return far ? { t: far[0], d: far[1] } : null;
   }
+  let visit;
+  function leave() {
+    visit?.controller.abort();
+    visit = null;
+  }
+  function nearby(key) {
+    if (!lookup) return;
+    if (!visit) {
+      const request = visit = { key, controller: new AbortController() };
+      lookup(key, request.controller.signal).then(stop => {
+        if (visit === request) request.stop = stop;
+      }).catch(() => {}); // Offline: retry on the next visit, not every poll.
+    }
+    return visit.stop;
+  }
   // An open five-day stall can be outside the town's discovery circle.
   // Use its own county, never the nearest city across a boundary. Keep
   // only the offer, not the market, its traders or streamed geometry.
   function fairOffer(market, cities, x, z, day) {
     const city = market.sido + ' ' + market.county.split(' ')[0];
     const key = ['fair', city, market.town, market.name].join('/');
+    if (visit && visit.key !== key) leave();
     if (S.day[key] === day) return null;
     if (offerK === key && offerV.day === day) return offerV;
     const stops = cities.find(c => c.id === city)?.spots;
@@ -47,7 +74,13 @@ export function createErrands(saved, places, rnd = () => Math.random()) {
       const d = Math.hypot(tx - x, tz - z);
       if (d >= D_MIN && d <= D_MAX) choices.push({ t: [tx, tz, name], d });
     }
-    if (!choices.length) return null;
+    if (!choices.length) {
+      const t = nearby(key);
+      if (!t) return null;
+      const d = Math.hypot(t[0] - x, t[1] - z);
+      if (!(d >= D_MIN && d <= D_MAX)) return null;
+      choices.push({ t, d });
+    }
     const dst = choices[Math.min(choices.length - 1, Math.floor(rnd() * choices.length))];
     offerK = key;
     offerV = { ...parcel(city, market.name, dst), key, day };
@@ -63,6 +96,7 @@ export function createErrands(saved, places, rnd = () => Math.random()) {
     if (job) return null;
     const m = marketAt(city, x, z, day);
     if (!m && market) return fairOffer(market, cities, x, z, day);
+    if (visit) leave();
     if (!m) { offerK = offerV = null; return null; }
     const k = m[2] + day;
     if (offerK === k) return offerV;
@@ -74,6 +108,7 @@ export function createErrands(saved, places, rnd = () => Math.random()) {
   function accept(o, now, day) {
     if (job || !o) return null;
     if (o.key && (o !== offerV || o.day !== day || S.day[o.key] === day)) return null;
+    leave();
     S.day[o.key || o.from] = day; offerK = offerV = null;
     job = { ...o, t: now, until: now + o.limit * 1000 };
     return job;
@@ -92,7 +127,12 @@ export function createErrands(saved, places, rnd = () => Math.random()) {
     }
     return null;
   }
-  const cancel = () => { const j = job; job = null; return j; };
+  function cancel() {
+    const previous = job;
+    leave();
+    job = offerK = offerV = null;
+    return previous;
+  }
   const cities = () => Object.keys(S.cities).filter(k => Number.isInteger(S.cities[k]) && S.cities[k] > 0);
-  return { offer, accept, step, cancel, cities, get job() { return job; }, saved: S };
+  return { offer, accept, step, cancel, leave, cities, get job() { return job; }, saved: S };
 }

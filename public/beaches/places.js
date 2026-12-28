@@ -19,13 +19,23 @@ function unpack(row, seasons, index) {
 
 export const read = data => data.beaches.map((row, i) => unpack(row, data.seasons, i));
 
-let shared = null;
-/** The beaches, read once for both themes */
-export const load = env => (shared ||= env.json('country/beaches.json').then(read, e => { shared = null; throw e; }));
+// Both themes of one scene share surveys. A new scene may have different
+// ground loaded and must not inherit the old scene's unfinished request.
+const shared = new WeakMap();
+export function load(env) {
+  if (!shared.has(env)) {
+    shared.set(env, env.json('country/beaches.json').then(read, e => { shared.delete(env); throw e; }));
+  }
+  return shared.get(env);
+}
 
 /** Those whose box comes within r of a point */
+export function within({ box }, x, z, r) {
+  return x > box[0] - r && x < box[2] + r && z > box[1] - r && z < box[3] + r;
+}
+
 export function near(list, x, z, r) {
-  return list.filter(({ box }) => x > box[0] - r && x < box[2] + r && z > box[1] - r && z < box[3] + r);
+  return list.filter(b => within(b, x, z, r));
 }
 
 /** Point and directions at s metres along the line: { x, z, tx, tz (along), nx, nz (inland) }. The directions turn evenly between the points */

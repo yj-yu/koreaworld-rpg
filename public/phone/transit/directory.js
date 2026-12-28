@@ -94,11 +94,21 @@ function hubLinks(pack, index, role) {
   // The temporary grid covers every platform within 650 m in nine cells.
   const cells = new Map();
   const key = (x, z) => Math.floor(x / 700) * 4096 + Math.floor(z / 700);
-  for (const [i, stop] of pack.stops.entries()) {
+  // Reserve only cells a facility will actually inspect. Most platforms
+  // in a rural district lie far outside every interchange's walking range.
+  for (const [, , lat, lon] of pack.hubs) {
+    const center = key((lon - 126.978) * 88237.38064104556, (37.5665 - lat) * 110950);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      cells.set(center + dx * 4096 + dz, null);
+    }
+  }
+  for (let i = 0; i < pack.stops.length; i++) {
+    const stop = pack.stops[i];
     if (role && !(index.flags[i] & role)) continue;
     const code = key(stop.x, stop.z);
-    if (!cells.has(code)) cells.set(code, []);
-    cells.get(code).push(stop);
+    const bucket = cells.get(code);
+    if (bucket) bucket.push(stop);
+    else if (bucket === null) cells.set(code, [stop]);
   }
   // Only the closest usable boarding or exit platforms for each facility.
   // Keep nearby alternative kerbs, never merge IDs. Check the same walking
@@ -123,6 +133,33 @@ function hubLinks(pack, index, role) {
   return links;
 }
 
+// A partial sign match must not reintroduce 서경주역 for 경주역. Limit
+// this exception to a single cardinal prefix on a full facility query.
+function differentDirection(name, q) {
+  const label = normalize(name);
+  return /^[동서남북]/.test(label) && label.startsWith(q, 1);
+}
+
+// Only an existing facility link can supply a shorter search name. Compare
+// the whole locality, including direction prefixes like 서경주. Distinct
+// coach bays can share a query without sharing a boarding position.
+function facilityAlias(q, filter) {
+  if ((!filter || filter === 'rail') && /^[가-힣0-9]{2,}역$/.test(q)) {
+    const station = q.slice(0, -1);
+    if (!station.endsWith('역')) return hub => hub.kind === 'rail' && normalize(hub.name) === station;
+  }
+  if ((!filter || filter === 'coach') && /^[가-힣0-9]{2,}터미널$/.test(q)) {
+    const place = q.slice(0, -3);
+    return hub => {
+      if (hub.kind !== 'coach') return false;
+      const name = normalize(hub.name);
+      return name.startsWith(place) &&
+        /^(?:종합|시외|고속|공용|공동|여객|버스|자동차)+터미널$/.test(name.slice(place.length));
+    };
+  }
+  return null;
+}
+
 // Only scan route names for plausible bus numbers. Pool branches with the
 // exact public label, including loops and short workings. Discard this
 // one-byte-per-stop scratch space after the search.
@@ -142,29 +179,44 @@ function lineCalls(pack, q, minute) {
 // Keep results bounded even for a one-character search on a small screen.
 export function findStops(pack, origin, query, names, match, filter, use, minute = 0) {
   const q = normalize(query);
+  const alias = q && facilityAlias(q, filter);
   const role = use === 'board' ? BOARD : use === 'exit' ? EXIT : 0;
   const index = indexFor(pack, minute, role);
   const line = q && lineCalls(pack, q, minute);
   const hubs = filter || (q && !line) ? hubLinks(pack, index, role) : null;
-  const matches = s => match(s, q) || match(names(s), q);
+  // Most labels keep their native spelling. Avoid a second name or
+  // initials scan when the display translation returns the same string.
+  const matches = s => {
+    if (match(s, q)) return !alias || !differentDirection(s, q);
+    const display = names(s);
+    return display !== s && match(display, q) && (!alias || !differentDirection(display, q));
+  };
+  const exact = s => {
+    if (normalize(s) === q) return true;
+    const display = names(s);
+    return display !== s && normalize(display) === q;
+  };
   return closest(pack.stops, origin, (stop, position) => {
     if (role && !(index.flags[position] & role)) return false;
     const links = hubs?.get(stop);
     if (filter && category(stop.name) !== filter && !links?.some(h => h.kind === filter)) return false;
     if (!q) return 1;
-    if (normalize(stop.id) === q) return 4;
+    // A Korean facility suffix cannot match the digits, Latin letters
+    // or Hangul initials of a platform code. Keep native script IDs.
+    const checkId = !alias || /[가-힣]/.test(stop.id);
+    if (checkId && normalize(stop.id) === q) return 4;
     if (line) {
       // Preserve exact platform names and codes. Partial digits in an
       // unrelated national ID would otherwise crowd out the real line.
-      if (normalize(stop.name) === q || normalize(names(stop.name)) === q) return 3;
+      if (exact(stop.name)) return 3;
       return line[position] & (role || BOARD | EXIT) ? 2 : 0;
     }
     // A village name often occurs in every nearby school, junction and
     // industrial park. Keep its own platforms ahead of those partial hits.
-    if (matches(stop.name)) {
-      return normalize(stop.name) === q || normalize(names(stop.name)) === q ? 2 : 1;
-    }
-    if (match(String(stop.id), q)) return 1;
+    const named = matches(stop.name);
+    if (named && exact(stop.name)) return 3;
+    if (alias && links?.some(alias)) return 2;
+    if (named || (checkId && match(String(stop.id), q))) return 1;
     return links?.some(h => (!filter || filter === h.kind) && matches(h.name)) ? 1 : 0;
   }, 14);
 }

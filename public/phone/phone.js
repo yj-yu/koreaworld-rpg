@@ -32,7 +32,14 @@ const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul
 const mix = h => { h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ h >>> 16) >>> 0; }, mh = s => mix(hash(s));
 const nextArr = (seed, h) => h - (Date.now() / 1e3 + hash(seed) % h) % h;
 const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', cho = s => s.replace(/[가-힣]/g, c => CHO[F((c.charCodeAt(0) - 44032) / 588)]);
-const norm = s => s.toLowerCase().replace(/\s+/g, ''), match = (t, q) => !q || norm(t).includes(q) || cho(norm(t)).includes(q);
+const norm = s => s.toLowerCase().replace(/\s+/g, '');
+export function match(t, q) {
+  if (!q) return true;
+  const name = norm(t);
+  // Replacing syllables can only introduce initial consonants. Every
+  // substring without one was already present before that conversion.
+  return name.includes(q) || (/[ㄱ-ㅎ]/.test(q) && cho(name).includes(q));
+}
 // 폰 시계는 게임 시계(__game.clockH: 깃든 시민의 일과 시계, 미니맵 시계)와 같다. 없을 때만 실제 한국 시각. 날짜(달력, 공휴일)는 실제 날짜
 const kst = () => { const h = window.__game?.clockH?.(); if (!(h >= 0)) return new Date().toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false }); const m = Math.floor(h * 60) % 1440; return String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 
@@ -283,6 +290,33 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (!p.near && !p.quiet) toast(f('navGo', { n: nav.name }));
     speak(f('vStart', { n: nav.name, d: dist(d).replace('km', T.vKm).replace('m', T.vM) }));
   };
+
+  // Every Seoul dock is at least 2 km inside this range. The bake
+  // excludes regional docks within 2 km of it, so a search needs one source.
+  const limits = J.seoulBikeBounds;
+  const regionalBike = () => limits && (P.x < limits[0] || P.z < limits[1] || P.x > limits[2] || P.z > limits[3]);
+  const bikeTitle = () => window.__i18n?.on ? 'Bike share' : '공공자전거';
+  let dockLoad, dockPins;
+  function releaseDocks() {
+    dockLoad?.controller.abort();
+    dockLoad = dockPins = null;
+  }
+  function regionalStations() {
+    if (dockLoad) return dockLoad.lookup;
+    const controller = new AbortController();
+    const task = dockLoad = { controller };
+    Promise.all([
+      import(/* @vite-ignore */ U('phone/regional-docks.js')),
+      fetch(assetUrl('data/regional-docks.json'), { signal:controller.signal }),
+    ]).then(async ([mod,response]) => {
+      if (task === dockLoad) task.lookup = await mod.readDocks(response);
+    }).catch(() => {
+      controller.abort();
+      task.lookup = null;
+    }).finally(() => {
+      if (task === dockLoad && open && cur === 'bike') refresh();
+    });
+  }
 
   // 따릉이: 걷기 속도를 자전거 속도로 바꾸고(walking.js st.bike) 발 아래에 자전거를 붙인다(st.onWalk).
   // 모양은 길가 따릉이와 같은 원본(traffic-ext/bicycle.js share)이고, 바퀴와 크랭크는 지나온 거리만큼 돈다. 타는 사람은 내 아바타다.
@@ -886,22 +920,40 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       return link + live + (body || card(T.noStop, '')) + note(RB ? f('busNoteReal', { f: won(busBase), ym: ymTxt(RB.ym) }) : f('busNoteOsm', { f: won(busBase) }));
     }],
     bike: [() => {
-      const D2 = tp(); if (D2 === undefined) return wait; if (!D2) return card(T.bike, m(T.noData));
-      const ns = near(D2.bike, 5, 2e3), [d0, s0] = ns[0] || [Infinity], at = d0 < 30;
+      const local = regionalBike(), en = window.__i18n?.on;
+      if (!local && dockLoad) releaseDocks();
+      const source = local ? regionalStations() : tp();
+      if (source === undefined) return wait;
+      const title = local ? bikeTitle() : T.bike;
+      if (!source) return card(title, m(T.noData) + (local ? btn(en ? 'Retry' : '다시 시도', () => {
+        releaseDocks();
+        refresh();
+      }) : ''));
+      const ns = local ? source(P) : near(source.bike, 5, 2000);
+      dockPins = local ? ns.filter(([d]) => d < 600) : null;
+      const [d0, s0] = ns[0] || [Infinity], at = d0 < 30;
+      const pass = local ? (en ? '🚲 Bike share (1 hour) ' : '🚲 공공자전거 1시간권 ') + won(FA.bike)
+        : f('bikePass', { f: won(FA.bike) });
+      const info = local ? (en
+        ? 'Stations from the Korean public bike register. Prices and availability are simulated.'
+        : '전국자전거대여소표준데이터 기준 위치예요. 요금과 남은 자전거 수는 게임 설정이에요.') : T.bikeNote;
       let top;
       if (sv.bike) {
         const mn = (Date.now() - sv.bike) / 6e4, over = X(0, ceil((mn - 60) / 5)) * 200;
         top = card(T.bikeUse, arr(T.useTime, `<em>${F(mn)}${T.min}</em>`) + (over ? arr(T.over, won(over)) : '')
           + btn(at ? f('giveBack', { n: esc(s0.name) }) : T.giveFar, () => {
+            if (!sv.bike || !s0 || dd(s0) >= 30) return refresh();
             if (over && !pay(over, T.over)) return;
-            sv.bike = 0; save(); bikeOn(false); cnt('bike'); msg(T.bike, f('bikeBack', { n: s0.name, m: F(mn), o: over ? ', ' + T.over + ' ' + won(over) : '' })); toast(T.bikeBackT); refresh();
+            sv.bike = 0; save(); bikeOn(false); cnt('bike'); msg(title, f('bikeBack', { n: s0.name, m: F(mn), o: over ? ', ' + T.over + ' ' + won(over) : '' })); toast(T.bikeBackT); refresh();
           }, 'g', !at));
-      } else top = card(f('bikePass', { f: won(FA.bike) }), at ? m(f('atDock', { n: esc(s0.name) })) + btn(T.rent, () => {
+      } else top = card(pass, at ? m(f('atDock', { n: esc(s0.name) })) + btn(en ? 'Rent bike' : '자전거 대여', () => {
+        if (sv.bike || dd(s0) >= 30) return refresh();
         if (st.mode !== 'walk') return toast(T.walkOnly);
-        if (!pay(FA.bike, T.bike)) return;
-        sv.bike = Date.now(); save(); bikeOn(true); toast(T.bikeGo); refresh();
+        if (!pay(FA.bike, title)) return;
+        sv.bike = Date.now(); save(); bikeOn(true); toast(local ? (en ? '🚲 Bike rented' : '🚲 자전거를 빌렸어요') : T.bikeGo); refresh();
       }, 'g') : m(T.rentFar));
-      return roadView() + top + ns.map(([d, s]) => row('🚲', s.name, f('bikes', { r: dir(s), n: 3 + hash(s.name + new Date().getHours()) % 12 }), dist(d), () => setNav(s), 'data-pl data-ko')).join('') + note(T.bikeNote);
+      if (local && !ns.length) top += note(en ? 'No registered docks within 2 km.' : '2km 안에 등록된 대여소가 없어요.');
+      return roadView() + top + ns.slice(0, 5).map(([d, s]) => row('🚲', s.name, f('bikes', { r: dir(s), n: 3 + hash(s.name + new Date().getHours()) % 12 }), dist(d), () => setNav(s), 'data-pl data-ko')).join('') + note(info);
     }],
     suit: [() => ''], // no page of its own: go() puts the suit on
     taxi: [() => {
@@ -1150,7 +1202,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const roads = view.querySelector('.ph-roads');
     if (roads) {
       const bikes = cur === 'bike';
-      const points = bikes ? near(data.tp?.bike || [], 16, 600).map(([,p]) => [3 + hash(p.name + new Date().getHours()) % 12, p])
+      const points = bikes ? (dockPins || near(data.tp?.bike || [], 16, 600)).map(([,p]) => [3 + hash(p.name + new Date().getHours()) % 12, p])
         : once(find('', 40, 500)).map(([,p]) => [nm(p.name, p.e), p]);
       streetMap(roads, G, points, bikes);
     }
@@ -1243,6 +1295,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const tile = ([id, , , c]) => `<i style="--c:${colors[id] || c}">${art[id] ? `<svg class=art viewBox="0 0 56 56" aria-hidden=true>${art[id]}</svg>` : glyph(id)}</i>`;
   const icon = ([id, , l]) => {
     const b = badge(id);
+    if (id === 'bike' && regionalBike()) l = bikeTitle();
     return `<button class=ph-a data-app="${esc(id)}" data-k=${A(() => go(id))}>${tile(app(id))}${b ? `<b class=bd>${esc(String(b))}</b>` : ''}<span>${esc(l)}</span></button>`;
   };
   const pickFolder = index => { folder = index; view.scrollTop = 0; render(); view.querySelector('.ph-g')?.scrollTo(0, 0); };
@@ -1345,7 +1398,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     }
     const [fn, list] = APPS[cur];
     const cv = (cur === 'msg' && chatU) || cur === 'ai';
-    view.innerHTML = header(app(cur)[2], back) + `<div class="ph-c${cv ? ' cv' : ''}">${fn()}</div>`;
+    view.innerHTML = header(cur === 'bike' && regionalBike() ? bikeTitle() : app(cur)[2], back) + `<div class="ph-c${cv ? ' cv' : ''}">${fn()}</div>`;
     decorate();
     if (cur === 'regional' && open) openRegional(view.querySelector('.ph-c'));
     const line = view.querySelector('#ph-reply');
@@ -1404,6 +1457,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     }
     if (id !== cur) {
       if (cur === 'bus') leaveTransit();
+      if (cur === 'bike') releaseDocks();
       chatU = subTarget = destination = pick = null;
       mealIndex = 0;
     }
@@ -1448,6 +1502,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         if (id === stowId) root.classList.remove('stowing');
       });
       if (cur === 'bus') leaveTransit();
+      if (cur === 'bike') releaseDocks();
       if (call) hang(call.s === 'ring');
       if (view.contains(D.activeElement)) D.activeElement.blur();
       camFx();

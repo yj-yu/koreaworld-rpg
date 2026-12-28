@@ -1,7 +1,7 @@
 // The real edge of the water and depth of the sand at a place of a beach, read from the ground that is drawn (cells of 10 m). The line of the beach comes from
 // cells of 40 m, so the drawn water may begin some 30 m before or behind it.
 import { frame } from './places.js';
-import { middleOf } from './plan.js';
+import { middleOf, stretches } from './plan.js';
 
 const WATER = 3;
 const SAND = new Set([8, 9, 12]);
@@ -38,7 +38,33 @@ export function across(env, b, s) {
     if (SAND.has(env.cover(f.x + f.nx * (edge + d), f.z + f.nz * (edge + d)))) deep = d;
     else if (d - deep > 2 * STEP) break;
   }
-  return deep < 2 * STEP ? null : { ...f, x: f.x + f.nx * edge, z: f.z + f.nz * edge, edge, deep };
+  return deep < 2 * STEP ? null : section(f, edge, deep);
+}
+
+function section(f, edge, deep) {
+  return { ...f, x: f.x + f.nx * edge, z: f.z + f.nz * edge, edge, deep };
+}
+
+// Distant beaches keep three numbers per stretch instead of frames and
+// their site keys. A measured absence of sand (zero depth) is distinct
+// from an unmeasured stretch (NaN time). Keep the original expiry time.
+export function packSurvey(b) {
+  if (!b.cut?.size) return;
+  const saved = b.saved ||= new Float64Array(3 * stretches(b)).fill(NaN);
+  for (const [i, { at, g }] of b.cut) {
+    saved[3 * i] = at;
+    saved[3 * i + 1] = g?.edge ?? 0;
+    saved[3 * i + 2] = g?.deep ?? 0;
+  }
+  b.cut = null;
+}
+
+const marked = g => g && { ...g, mark: `${Math.round(g.edge)}/${g.deep}` };
+
+function restore(b, i) {
+  const edge = b.saved[3 * i + 1], deep = b.saved[3 * i + 2];
+  if (!deep) return null;
+  return marked(section(frame(b, middleOf(b, i)), edge, deep));
 }
 
 const KEPT = 8e3; // ms: after that a stretch is measured again, because finer ground comes bit by bit
@@ -50,10 +76,18 @@ export function measure(env, b, i, left) {
   b.cut ||= new Map();
   let m = b.cut.get(i);
   const now = performance.now();
+  // Even stale measurements remain usable while this look's quota is
+  // exhausted. Coming back must not blank the far end of a long beach.
+  if (!m && b.saved) {
+    const at = b.saved[3 * i];
+    if (Number.isFinite(at) && (now - at <= KEPT || !left.n)) {
+      b.cut.set(i, m = { at, g: restore(b, i) });
+    }
+  }
   if ((!m || now - m.at > KEPT) && left.n > 0) {
     left.n--;
     const g = across(env, b, middleOf(b, i));
-    b.cut.set(i, m = { at: now, g: g && { ...g, mark: `${Math.round(g.edge)}/${g.deep}` } });
+    b.cut.set(i, m = { at: now, g: marked(g) });
   }
   return m?.g || null;
 }

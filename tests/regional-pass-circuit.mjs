@@ -27,6 +27,22 @@ const choose = options=>circuit(routes,{startId:'start',maxGap:2,...options}).ma
 assert.deepEqual(choose({}),['start','next','last']);
 assert.deepEqual(choose({count:1}),['start']);
 assert.deepEqual(choose({count:2}),['start','end']);
+// More equally ranked transfers than the frontier can hold. The
+// preferred IDs must still win when they arrive last in file order.
+{
+  const ties = Array.from({length:64},(_,i)=>route('stop-'+(100+i),2,3));
+  const shuffled = [start,...ties.toReversed()];
+  const first = circuit(shuffled,{startId:start.id,count:2,maxGap:0});
+  assert.equal(first[1],ties[0]);
+  const favorite = ties[57];
+  const selected = circuit(shuffled,{
+    startId:start.id,count:2,maxGap:0,favorites:new Set([favorite.id])
+  });
+  assert.equal(selected[1],favorite);
+  const gap = resolvePlan(['start','next'],routes).transfer;
+  assert.deepEqual(circuit([start,next],{startId:start.id,maxGap:gap}),[start,next]);
+  assert.deepEqual(circuit([start,next],{startId:start.id,maxGap:gap-1e-9}),[start]);
+}
 assert.deepEqual(choose({count:2,budget:10}),['start','next']);
 assert.deepEqual(choose({count:2,favorites:new Set(['next'])}),['start','next']);
 assert.deepEqual(choose({count:2,done:new Set(['end'])}),['start','next']);
@@ -126,3 +142,21 @@ assert.deepEqual(store.ids,[b.id]);
 assert.equal(map.dest.label,'manual');
 assert.equal(again.step(0,0),false);
 console.log('Regional plans for',count,'possible starting routes passed');
+
+// All 48 preferred second legs strand the player. A less attractive
+// transfer is the only one with an onward connection.
+const stranded = Array.from({length:48}, (_,i)=>route('stranded-'+i,2,50));
+const detour = [start,...stranded,next,last];
+assert.deepEqual(circuit(detour,{startId:'start',maxGap:2}),[start,next,last]);
+assert.deepEqual(circuit(detour.reverse(),{startId:'start',maxGap:2}),[start,next,last]);
+assert.deepEqual(circuit(detour,{startId:'start',maxGap:0,count:2}),[start,stranded[0]]);
+
+const {itinerarySearch} = await import('../public/journey/regional-pass/itinerary-search.js');
+let attempts = 0;
+const edges = Array.from({length:100},(_,i)=>i);
+const best = itinerarySearch([1],5,2,(a,b)=>a-b,()=>edges,(state,edge)=>{
+  attempts++;
+  return state+edge+1;
+});
+assert.equal(best,5);
+assert.ok(attempts<=1200+(1+2+2+2)*edges.length);

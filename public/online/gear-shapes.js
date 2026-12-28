@@ -78,7 +78,7 @@ export function createGear({ THREE, seen = () => {}, heightAt }) {
         const p = e.root.position, dx = sin(e.yaw) * .4, dz = cos(e.yaw) * .4, s = atan((heightAt(p.x + dx, p.z + dz) - heightAt(p.x - dx, p.z - dz)) / .8), turn = g.yaw === undefined || !(dt > 0) ? 0 : atan2(sin(e.yaw - g.yaw), cos(e.yaw - g.yaw)) / dt;
         g.gait ||= g.poses.createGait(g.poses.PONY.speeds, g.poses.PONY.H); g.yaw = e.yaw; g.rate = (g.rate || 0) + (Math.max(-2, Math.min(2, turn)) - (g.rate || 0)) * Math.min(1, dt * 6);
         g.slope = Number.isFinite(g.slope) ? g.slope + (s - g.slope) * Math.min(1, dt * 8) : s || 0;
-        g.gait.step(dt, hypot(e.vx, e.vz), g.rate); a.saddle = g.poses.PONY.seat + g.gait.body(g.trunk ||= {}).bob;
+        g.gait.step(dt, hypot(e.vx, e.vz), g.rate); g.poses.fitRider(a, g.gait, g.slope, e.av?.obj?.scale?.y);
       } else if (is === 'dinghy') {
         // The crew changes sides as the boom does, at the pace of the one who sails, and slips to the middle when the boat goes over.
         const boom = g.poses.boomFrom(a.down); if (Math.abs(boom) > 6) g.side = boom > 0 ? -1 : 1;

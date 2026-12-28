@@ -34,11 +34,12 @@ function stopOK(s) {
 }
 
 // Each row names its own districts. A stale or broken pack must not move a saved target.
-export function unpack(region,rows) {
+export function unpack(region,rows,only) {
   if (!known(region) || !Array.isArray(rows) || !rows.length || rows.length>100)
     throw Error('Invalid province');
   const ids = new Set();
-  const routes = rows.map(([id,theme,districts,stops,origin])=>{
+  const routes = [];
+  for (const [id,theme,districts,stops,origin] of rows) {
     const link = theme==='link';
     if (provinceFor(id)!==region || ids.has(id) || !Object.hasOwn(themes,theme)
         || !Array.isArray(districts) || districts.length!==(link?2:1)
@@ -46,27 +47,31 @@ export function unpack(region,rows) {
         || !Array.isArray(stops) || stops.length!==(link?4:3) || !stops.every(stopOK)
         || !['portal','khs','both'].includes(origin)) throw Error('Invalid outing');
     ids.add(id);
+    // Validate every row, but only build bilingual labels for the saved trip on resume.
+    if (only !== undefined && id !== only) continue;
     const towns = districts.map(t=>t[0]), townsEn = districts.map(t=>t[1]);
     const [ko,en] = themes[theme];
     const source = origin==='both' ? '국가유산청, 공공데이터포털 / KHS, data.go.kr'
       : origin==='khs' ? '국가유산청 / Korea Heritage Service' : '공공데이터포털 / data.go.kr';
-    return {
+    routes.push({
       id,theme,towns,townsEn,stops,source,
       name:link ? towns.join(' → ') : towns[0]+' '+ko,
       en:link ? townsEn.join(' → ') : townsEn[0]+' '+en,
-    };
-  });
+    });
+  }
   return {routes};
 }
 
 // Fetch JSON on demand. Unlike a module per province, packs can be collected on exit.
-export async function loadProvince(region,signal) {
+const published = {gw:56,cb:36,cn:49,jb:44,jn:73,gb:62,gn:55,jj:7,gg:79};
+export async function loadProvince(region,signal,only) {
   if (!known(region)) throw Error('Unknown province');
   const url = new URL('./outings/'+region+'.json',import.meta.url);
   const res = await fetch(url,{signal});
-  if (!res.ok) throw Error('Province unavailable');
+  if (!res.ok || res.status===206) throw Error('Province unavailable');
   signal?.throwIfAborted();
   const rows = await res.json();
   signal?.throwIfAborted();
-  return unpack(region,rows);
+  if (rows?.length < published[region]) throw Error('Incomplete outing pack');
+  return unpack(region,rows,only);
 }

@@ -8,6 +8,7 @@ import { ringRadius } from '../structs/roundabouts/ring.js';
 import { lanesAt } from '../structs/roundabouts/index.js';
 import { fitSignals } from './signal-survey/fit.js';
 import { createSignalPacks } from './signal-survey/packs.js';
+import { createTurnRules } from './turn-rules/packs.js';
 // Regional (non-Seoul) street graph helpers for src/traffic/index.js, outside the main bundle (totalJS budget): the traffic manager loads this
 // module next to seoul-signals.bin (readySignals waits for both) and regional graphs wait for it. Self-contained (no imports from src).
 // [BLDG-B] 2026-12-11: noderizeWays (regional ways joined at crossings and T junctions), planRegionalBuses (estimated routes through stops).
@@ -1564,6 +1565,7 @@ export function regionalWays(ways) {
 // lane and signal rules and keep a private scratch object for phase readings.
 export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, agents, laneCount, laneOffset, stopRem, turnOf, usesKerbLane, laneFits, chooseNextEdge, signalPhaseState, throughEnd, unseen, corridorOffset, getData }) {
   const { nodes, edges, lights, edgeBuckets } = graph, _sigOut = {}, survey = getData ? createSignalPacks(f => getData('data/regional-signals/' + f)) : null;
+  const turns = getData && createTurnRules(graph, f => getData('data/regional-turns/' + f), agents); // 회전 금지 (OSM), graph.tb에 넣는다
   let signals = null; // what the last street graph took from the survey
   // Posted speed limits outside Seoul (speed-survey/packs.js): the module and its tiles are asked for with the first regional graph,
   // which waits for them a second at most. After that the estimate serves and a later arrival rebuilds the graph (late).
@@ -1624,6 +1626,7 @@ export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, a
       if (mn.size) for (const f of g.edges) if (f.c === 1 && f.w >= RAMP_MAIN_W && (mn.has(f.u) || mn.has(f.v))) f.jw = Mmax(f.jw, RAMP_JW);
     }
     feeders(E1, krJC, krJB);
+    turns?.enter(E1, N1);
   }
   function outlets(added) {
     for (const e of added) if (e.el >= 0 && e.c <= 2 && !e.ow && nodes[e.v][3].length >= 4) {
@@ -1818,7 +1821,7 @@ export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, a
       front - lights[e.el][7] >= ag.len + follower.len + 1.6 - jamK*JAM_GAP;
   }
   // ready: the surveyed signals around a place are in (or not to be had). The street graph is built after that.
-  return { attach, approaches, join, opposite, speed, note, fitsPair, ready: (x, z, t) => { if (!limitsAsked) limitsT = t; askLimits(); limitsNew = false; const posted = limits ? limits.ready(x, z, t) : !getData || t - limitsT >= 1; return (!survey || survey.ready(x, z, t)) && posted; }, late: () => !!survey?.late() || limitsNew || !!limits?.late(), get signals() { return signals; } };
+  return { attach, retire: () => turns?.leave(), turns, approaches, join, opposite, speed, note, fitsPair, ready: (x, z, t) => { if (!limitsAsked) limitsT = t; askLimits(); limitsNew = false; const posted = limits ? limits.ready(x, z, t) : !getData || t - limitsT >= 1; return (!survey || survey.ready(x, z, t)) && posted; }, late: () => !!survey?.late() || limitsNew || !!limits?.late(), get signals() { return signals; } };
 }
 
 // [번들 밖] 서울 실제 신호(data/seoul-signals.bin)와 버스정류장(seoul-transit-points.bin)을 도로 그래프에 합치는 일. src/traffic/index.js

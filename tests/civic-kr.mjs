@@ -59,6 +59,13 @@ console.log(`[PASS] 16 provinces outside Seoul covered: ${outN('school')} school
 assert.equal(tileKey(0, 0), '0_0'); assert.equal(tileKey(-1, 15999), '-1_0'); assert.equal(tileKey(16000, -16000), '1_-1');
 assert.deepEqual(tilesAround(100, 100, 50), ['0_0']);
 assert.deepEqual(tilesAround(100, 100, 200).sort(), ['-1_-1', '-1_0', '0_-1', '0_0']);
+const damaged = decodeTile('-1_0', {
+  school: [null, 20, 200, 300, 4, '2', -1, 5, 4, TILE, 7.5, 3, 0, TILE - 1],
+  hospital: [TILE, 10, 30, null]
+});
+assert.deepEqual([...damaged.school], [-15800, 300, -16000, 15999]);
+assert.equal(nearest([damaged], 'school', -16000, 20, 100), null);
+assert.equal(damaged.hospital, undefined);
 const d = decodeTile('-2_3', { school: [0, 0, 15999, 15999], hospital: [10, 20], bogus: [1, 2], library: [1] });
 assert.deepEqual([...d.school], [-32000, 48000, -16001, 63999]); assert.deepEqual(Object.keys(d), ['school', 'hospital']);
 assert.equal(nearest([d], 'school', -32010, 48000).d, 10);

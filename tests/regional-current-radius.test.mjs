@@ -73,7 +73,7 @@ test('ties and additional leaves are reachable, and paging keeps the original sc
   assert.equal(first.rows.length, 14);
   const second = await visit('currentpage:next', first);
   assert.deepEqual(second.rows.map(r => r[0]), ['약국14', '약국15']);
-  assert.equal(calls.length, 1 + MAX_PAGES * 2);
+  assert.equal(calls.length, 1 + MAX_PAGES, 'Reuse the same three leaves on the next screen');
   const third = await visit('currentpage:next', second);
   assert.deepEqual(third.rows.map(r => r[0]), ['세번째']);
   assert.doesNotMatch(third.head, /currentpage:next/);

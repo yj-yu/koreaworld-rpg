@@ -42,7 +42,8 @@ for (const [region, slug] of cities) {
   const native = data.hubs.filter(h => h.length === 5);
   const packed = new Set(native.map(h => JSON.stringify(h.slice(0, 4))));
   assert.equal(packed.size, native.length);
-  assert(data.hubs.every(h => h.length === 5 || (h.length === 6 && h[0] === 'coach' && h[5] === 180)));
+  assert(data.hubs.every(h => h.length === 5 || (h.length === 6 && (
+    (h[0] === 'coach' && h[5] === 180) || (h[0] === 'port' && h[5] === 350)))));
   const expected = new Set();
   const xs = data.stops.map(s => project(s.lat, s.lon));
   const lowX = Math.min(...xs.map(([x]) => x)) - 650, highX = Math.max(...xs.map(([x]) => x)) + 650;

@@ -1,3 +1,4 @@
+import { attachIslandHubs } from './island-hubs.mjs';
 // Join existing coach boarding kerbs to local passenger platforms offline.
 // The phone downloads the matched points only, never the coach directory.
 import { createHash } from 'node:crypto';
@@ -115,6 +116,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const { id } of load(folder + 'index').regions) {
     const pack = load(folder + id), before = JSON.stringify(pack);
     const n = attachCoachHubs(pack);
+    attachIslandHubs(pack);
     if (n) areas++;
     added += n;
     for (const row of pack.hubs) if (row[5] === radius) unique.add(row[4]);

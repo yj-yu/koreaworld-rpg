@@ -240,9 +240,32 @@ function rideRound(pack, services, index, frontier, best, target, change, query,
   return improved;
 }
 
+// In the final interchange only consider lines serving the destination.
+// Keep even the downstream boarding positions of each such line: the
+// first marked position determines route order on equal arrivals, even
+// when a later frontier entry moves the actual boarding upstream.
+// Walk origins remain unrestricted, including terminal-only exits.
+function finalPlatforms(pack, index, target) {
+  const allowed = new Uint8Array(pack.stops.length);
+  const { begin, line } = index;
+  function mark(stops) {
+    for (let i = 0; i < stops.length - 1; i++) allowed[stops[i]] = 1;
+  }
+  // The boarding index deliberately omits the last stop of each line.
+  for (const { stops } of pack.routes) {
+    if (stops[stops.length - 1] === target) mark(stops);
+  }
+  for (let k = begin[target]; k < begin[target + 1]; k++) {
+    if (k > begin[target] && line[k - 1] === line[k]) continue;
+    const stops = pack.routes[line[k]].stops;
+    if (stops[stops.length - 1] !== target) mark(stops);
+  }
+  return allowed;
+}
+
 // Walk at most once per interchange. Never chain proximity links across
 // a district. The journey starts and finishes at the selected platforms.
-function interchange(improved, best, walk, index) {
+function interchange(improved, best, walk, index, allowed) {
   const frontier = new Map();
   const deadline = best.result?.arrive;
   const { begin } = index;
@@ -250,7 +273,7 @@ function interchange(improved, best, walk, index) {
   // the round, even when thousands of platforms are possible exits.
   let from, label;
   function visit(to, meters, minutes) {
-    if (begin[to] === begin[to + 1]) return;
+    if (allowed ? !allowed[to] : begin[to] === begin[to + 1]) return;
     const arrive = label.arrive + minutes;
     if (!improves(best.times, to, arrive)) return;
     const old = frontier.get(to);
@@ -260,7 +283,7 @@ function interchange(improved, best, walk, index) {
   for ([from, label] of improved) {
     if (deadline != null && label.arrive + CHANGE_MINUTES >= deadline) continue;
     const old = frontier.get(from);
-    if (begin[from] !== begin[from + 1] && (!old || label.arrive < old.arrive)) {
+    if ((allowed ? allowed[from] : begin[from] !== begin[from + 1]) && (!old || label.arrive < old.arrive)) {
       frontier.set(from, label);
     }
     walk(from, visit);
@@ -310,7 +333,10 @@ export function createPlanner(pack) {
       const improved = rideRound(pack, services, index, frontier, best, to, change, query, round === maxTransfers);
       if (round === maxTransfers || !improved.size) break;
       walk ??= createWalkIndex(stops);
-      frontier = interchange(improved, best, walk, index);
+      // Small frontiers cost less to inspect directly.
+      const allowed = round + 1 === maxTransfers && improved.size >= 32
+        ? finalPlatforms(pack, index, to) : null;
+      frontier = interchange(improved, best, walk, index, allowed);
     }
     return itinerary(best.result, services, query, routes, index);
   }

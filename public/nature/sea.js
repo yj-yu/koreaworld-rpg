@@ -260,14 +260,14 @@ export function* seaMap(px, pz, cover, land, data, place = null) {
 // tile column. Each hex digit marks the 8 km quadrants with no marine cell.
 const INLAND = {"0":[-2,"affffffffffff5"],"1":[-1,"bffffffffffff4"],"2":[-1,"bffffffffffffd"],"3":[-1,"bfffffffffffff"],"4":[-3,"cc0fffffffffffff"],"5":[-3,"bfcfffffffffffff5"],"6":[-3,"afffffffffffffff"],"7":[-3,"2fffffffffffffff5"],"8":[-2,"fffffffffffffff"],"9":[-2,"fffffffffffffff"],"10":[-2,"2ffffffffffffff"],"11":[-2,"2afffffffffffffd"],"12":[-2,"cffffffffffffff5"],"13":[-2,"bffffffffffffff5"],"14":[-3,"8fffffffffffffff"],"15":[-3,"effffffffffffff1"],"16":[-3,"fffffffffff7333"],"17":[-3,"effffffb3f700000000000000000f"],"18":[-3,"fffff30000000000003"],"19":[-3,"2ff72"],"20":[-2,"6508000000000004"],"21":[-5,"818"],"22":[22,"c"],"23":[22,"f"],"24":[-13,"f"],"25":[20,"84"],"26":[19,"a5d"],"27":[19,"effd"],"28":[-4,"8cf000000000000000000efffff"],"29":[-4,"33300000000000000004fffdfff"],"30":[15,"bf10ffff"],"-8":[-9,"c0ffffffffffffff4"],"-7":[-11,"afffffffffffffffff5"],"-6":[-12,"8fffffffffffffffffff"],"-5":[-11,"fffffffffffffffffff5"],"-4":[-9,"f3bfffffffffffffff"],"-3":[-9,"300371ffffffffffffd"],"-2":[-2,"afffffffffff4"],"-1":[-3,"3fffffffffffff"]};
 
-export function inlandWindow(x, z, half, listed) {
+export function inlandWindow(x, z, half, hasCover) {
   const step = LC / 2;
   for (let j = floor((z - half) / step); j <= floor((z + half) / step); j++) {
     const gz = floor(j / 2), row = INLAND[gz];
     if (!row) return false;
     for (let i = floor((x - half) / step); i <= floor((x + half) / step); i++) {
       const gx = floor(i / 2), bit = (j & 1) * 2 + (i & 1);
-      if (!(parseInt(row[1][gx - row[0]], 16) & (1 << bit)) || !listed.has(gx + '_' + gz)) return false;
+      if (!(parseInt(row[1][gx - row[0]], 16) & (1 << bit)) || !hasCover(gx, gz)) return false;
     }
   }
   return true;
@@ -317,35 +317,72 @@ export function sampleFlat(d, u, x, z) {
 
 export function createSea({ THREE, json }) {
   const G = () => globalThis.__game, U = globalThis.__koopSea, files = new Map();
-  let busy = false, dead = false, X = 1e9, Z = 1e9, seen = 0, next = 0, tex = null;
+  const placeholder = U?.tSea?.value, half = M / 2 * WIDE + 100;
+  let atlasTiles;
+  // Older streamers expose only the raw pairs. Do not build a second catalogue.
+  function scanCover(gx, gz) {
+    for (let i = 0; i < atlasTiles.length; i += 2) {
+      if (atlasTiles[i] === gx && atlasTiles[i + 1] === gz) return true;
+    }
+    return false;
+  }
+  function unbind() {
+    stats.on = false;
+    if (!tex) return;
+    if (U.tSea.value === tex) {
+      U.uSea.value[3] = 0;
+      U.tSea.value = placeholder;
+    }
+    // A ski slope temporarily holds the previous sampler to restore on departure.
+    U.slopes?.replaceHeld?.(tex, placeholder);
+  }
+  function off() {
+    unbind();
+    tex?.dispose();
+    tex = null;
+  }
+  let pending, dead = false, X = 1e9, Z = 1e9, seen = 0, next = 0, tex = null;
   const flats = createTidalFlats({ json }), stats = { maps: 0, ms: 0, on: false, tide: flats.stats };
-  async function file(gx, gz, listed) {
+  function cancel() {
+    pending?.controller.abort();
+    pending?.steps?.return();
+    pending = null;
+    files.clear();
+    // A second coastal destination can reuse the same texture allocation.
+    unbind();
+  }
+  async function file(gx, gz, hasCover, signal) {
+    if (!hasCover(gx, gz)) return null;
     const k = gx + '_' + gz;
-    if (!listed.has(k)) return null;
-    if (!files.has(k)) files.set(k, fetch(new URL(`korea/lc_${k}.bin`, document.baseURI)).then(async r => { if (!r.ok) throw Error('land cover'); return readLand(new Uint8Array(await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())); }).catch(() => { files.delete(k); return undefined; }));
+    if (!files.has(k)) {
+      const url = new URL(`korea/lc_${k}.bin`, document.baseURI);
+      files.set(k, fetch(url, { signal }).then(async r => {
+        if (!r.ok || signal.aborted) return;
+        const bytes = await r.arrayBuffer();
+        if (signal.aborted) return;
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        const raw = await new Response(stream).arrayBuffer();
+        if (!signal.aborted) return readLand(new Uint8Array(raw));
+      }).catch(() => undefined).then(tile => {
+        // A late failure must not evict a fresh request for the same tile.
+        if (!tile && !signal.aborted) files.delete(k);
+        return tile;
+      }));
+    }
     return files.get(k);
   }
-  async function make(x, z) {
-    const g = G(), kr = g.streamer.korea, at = kr?.atlas?.lcTiles, half = M / 2 * WIDE + 100;
-    if (!at) return false;
-    const listed = new Set(); for (let i = 0; i < at.length; i += 2) listed.add(at[i] + '_' + at[i + 1]);
-    // The wide scan includes 64 m of centre rounding and 32 m subcell offsets.
-    // Missing tiles use macroCoverAt and a local provider may add a beach.
-    const inland = !kr.north?.seaMap && inlandWindow(x, z, half, listed);
+  async function make(job, hasCover) {
+    const { x, z, controller: { signal } } = job;
+    const g = G(), kr = g.streamer.korea;
     const L = new Map(), jobs = [];
     for (let gz = floor((z - half) / LC); gz <= floor((z + half) / LC); gz++) for (let gx = floor((x - half) / LC); gx <= floor((x + half) / LC); gx++) {
       const key = gx * 4096 + gz;
-      if (inland) L.set(key, null);
-      else jobs.push(file(gx, gz, listed).then(t => L.set(key, t)));
+      jobs.push(file(gx, gz, hasCover, signal).then(t => L.set(key, t)));
     }
     if (jobs.length) await Promise.all(jobs);
+    if (signal.aborted) return false;
     // Keep overlapping files for the return journey. Drop distant files.
     for (const k of files.keys()) { const [a, b] = k.split('_'); if (!L.has(a * 4096 + +b)) files.delete(k); }
-    if (inland) {
-      U.uSea.value[3] = 0;
-      stats.on = false;
-      return true;
-    }
     if ([...L.values()].includes(undefined)) return false;
     let lk = NaN, lt = null;
     const land = (a, b) => {
@@ -355,11 +392,13 @@ export function createSea({ THREE, json }) {
     };
     const st = g.streamer, drawn = (a, b) => st.hasTerrainAt(a, b) ? g.coverAt(a, b) : -1;
     const local = kr.north?.seaMap?.(x, z, drawn, land);
-    const steps = seaMap(x, z, local?.cover || drawn, local?.land || land, undefined, await flats.settle(g.manifest.origin, x, z));
+    const place = await flats.settle(g.manifest.origin, x, z, signal);
+    if (signal.aborted) return false;
+    const steps = job.steps = seaMap(x, z, local?.cover || drawn, local?.land || land, undefined, place);
     const r = await (globalThis.__koopWork ? globalThis.__koopWork.run(steps) : (() => { let s; do s = steps.next(); while (!s.done); return s.value; })());
-    if (dead) { spent(r?.data); return true; }
+    if (signal.aborted) { spent(r?.data); return false; }
     const u = U.uSea.value;
-    if (!r) { u[3] = 0; stats.on = false; return true; }
+    if (!r) { off(); return true; }
     if (!tex) { tex = new THREE.DataTexture(r.data, N, N + M); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; } else { tex.image.data.set(r.data); spent(r.data); }
     tex.needsUpdate = true; U.tSea.value = tex;
     const o = g.manifest.origin, t = seaTone(o.lat - z / o.kz, o.lon + x / o.kx);
@@ -384,16 +423,61 @@ export function createSea({ THREE, json }) {
     next: () => stats.on ? flats.next(G()) : null,
     tick(x, z) {
       const st = G()?.streamer, now = performance.now();
-      if (stats.on && U && !dead) U.uSea.value.set(flats.now(G()), 16);
-      if (busy || dead || !U || now < next || !st?.korea || !st.hasTerrainAt) return;
+      if (dead || !U) return;
+      // A warp beyond the wide map must not wait for a previous coast's
+      // fetch, frame queue or cooldown. Ordinary travel still shares tiles.
+      const far = (pending || tex || now < next) &&
+        max(abs(x - (pending?.x ?? X)), abs(z - (pending?.z ?? Z))) > half;
+      if (far) {
+        cancel();
+        X = x; Z = z; seen = null; next = 0;
+      }
+      if (stats.on) U.uSea.value.set(flats.now(G()), 16);
+      if (pending || now < next) return;
       // Tiles come and go all the time in fast flight. The map reaches 2.5 km, so there it follows the place alone.
-      if (globalThis.__koopRush && hypot(x - X, z - Z) < 1500) return;
+      if (!far && globalThis.__koopRush && hypot(x - X, z - Z) < 1500) return;
+      const at = st?.korea?.atlas?.lcTiles;
+      if (!at || !st.hasTerrainAt) {
+        if (far) off();
+        return;
+      }
+      if (at !== atlasTiles) {
+        atlasTiles = at;
+        seen = null;
+      }
+      const hasCover = st.korea.hasCoverTile || scanCover;
+      // No terrain change can introduce a sea in a certified inland window.
+      // Check its tiles before the 625 local samples. Missing tiles and local
+      // overrides still need the full scan, even without player movement.
+      if (!st.korea.north?.seaMap && inlandWindow(x, z, half, hasCover)) {
+        if (files.size) files.clear();
+        off();
+        if (seen !== null || hypot(x - X, z - Z) >= 700) {
+          X = x; Z = z; seen = null;
+          next = now + 1500;
+        }
+        stats.ms = performance.now() - now;
+        return;
+      }
       // Built again after 700 m, and when the ground tiles around have come or changed: the land cover at 625 fixed places tells.
       let sig = 7; for (let j = -12; j <= 12; j++) for (let i = -12; i <= 12; i++) { const a = (round(x / 700) * 3.5 + i) * 200, b = (round(z / 700) * 3.5 + j) * 200; sig = (sig * 31 + (st.hasTerrainAt(a, b) ? G().coverAt(a, b) + 1 : 0)) | 0; }
       if (sig === seen && hypot(x - X, z - Z) < 700) return;
-      busy = true; const t0 = now;
-      make(x, z).then(ok => { if (ok) { X = x; Z = z; seen = sig; } stats.ms = performance.now() - t0; next = performance.now() + (ok ? 1500 : 4000); }, e => { console.warn('[sea]', e); next = performance.now() + 2e4; }).finally(() => { busy = false; });
+      const job = pending = { x, z, controller: new AbortController() };
+      make(job, hasCover).then(ok => {
+        if (pending !== job) return;
+        pending = null;
+        if (ok) { X = x; Z = z; seen = sig; }
+        else if (!stats.on) off();
+        stats.ms = performance.now() - now;
+        next = performance.now() + (ok ? 1500 : 4000);
+      }, e => {
+        if (pending !== job) return;
+        pending = null;
+        if (!stats.on) off();
+        console.warn('[sea]', e);
+        next = performance.now() + 2e4;
+      });
     },
-    dispose() { dead = true; if (U) U.uSea.value[3] = 0; tex?.dispose(); files.clear(); },
+    dispose() { dead = true; cancel(); off(); atlasTiles = null; },
   };
 }

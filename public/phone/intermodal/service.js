@@ -1,7 +1,7 @@
 // The timetable snapshot is immutable. Use zero-copy views on little-endian
 // devices. DataView handles uncommon big-endian hosts without an extra copy.
 const nativeLE = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
-export function decode(buffer, meta) {
+export function decode(buffer, meta, board) {
   const data = new DataView(buffer);
   const count = data.getUint32(4, true);
   if (data.getUint32(0, false) !== 0x4b574931 || count !== meta.marker ||
@@ -17,18 +17,31 @@ export function decode(buffer, meta) {
     if (pos !== data.getUint32(8 + r * 4, true)) throw Error('Bad pattern');
     const line = meta.labels[word(pos)], mask = word(pos + 2);
     const n = word(pos + 4), k = word(pos + 6);
-    const calls = view(pos + 8, 3 * n), runs = view(pos + 8 + 6 * n, k);
     if (!line || !(mask & 127) || n < 2 || !k) throw Error('Bad service');
-    let end = 0;
-    for (let j = 0; j < calls.length; j += 3) {
-      if (calls[j] >= meta.size || calls[j + 1] < end || calls[j + 2] < calls[j + 1]) throw Error('Bad stop');
-      end = calls[j + 2];
+    const first = pos + 8, times = first + 6 * n;
+    // Validate every pattern, including those not shown. A departure
+    // board only needs views for lines the passenger can actually board.
+    // The requested destination must occur strictly after that visit.
+    let end = 0, seen = false, keep = !board;
+    for (let at = first; at < times; at += 6) {
+      const stop = word(at), arrive = word(at + 2), depart = word(at + 4);
+      if (stop >= meta.size || arrive < end || depart < arrive) throw Error('Bad stop');
+      end = depart;
+      if (!keep) {
+        const id = meta.base + stop;
+        if (seen && (board.destination == null || board.destination === id)) keep = true;
+        if (id === board.id) seen = true;
+      }
     }
-    for (let j = 0; j < runs.length; j++) {
-      if (runs[j] >= 2880 || (j && runs[j] <= runs[j - 1])) throw Error('Bad departure');
+    let previous = -1;
+    for (let j = 0; j < k; j++) {
+      const run = word(times + 2 * j);
+      if (run >= 2880 || run <= previous) throw Error('Bad departure');
+      previous = run;
     }
-    rows.push({ line, base: meta.base, days: mask & 127, flags: mask >> 8, calls, runs });
-    pos += 8 + 6 * n + 2 * k;
+    if (keep) rows.push({ line, base: meta.base, days: mask & 127, flags: mask >> 8,
+      calls: view(first, 3 * n), runs: view(times, k) });
+    pos = times + 2 * k;
   }
   if (pos !== buffer.byteLength) throw Error('Truncated timetable');
   return rows;

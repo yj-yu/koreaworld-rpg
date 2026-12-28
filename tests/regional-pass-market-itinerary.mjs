@@ -104,3 +104,22 @@ assert.ok(run().includes(parsed.legs[0].route.name));
 assert.ok(run('--lang', 'en').includes(parsed.legs[0].route.en));
 assert.throws(() => run('--start', 'not-a-route'), /Unknown start ID/);
 console.log('Linked market itineraries passed in ' + regions.size + ' regions and both CLI languages');
+
+// One earned stamp can demote the only viable continuation below the
+// shortlist. Both circuits can still make five deliveries within budget.
+const full = (await import('../public/journey/regional-pass/delivery.js')).routes.concat(routes);
+for (const [from, stamp, totalKm, days] of [['gosan','hongseong',200,21], ['yeongam','naju',100,31]]) {
+  const options = {
+    startId: 'cargo-extra-' + from, done: ['cargo-extra-' + stamp],
+    now: Date.UTC(2027,1,25), days, trips: 5, transferKm: 60, totalKm,
+  };
+  const result = planDeliveries(full, options);
+  assert.ok(result.complete && result.totalKm <= totalKm && result.daysUsed <= days);
+  assert.equal(new Set(ids(result)).size, 5);
+  assert.equal(ids(result)[0], options.startId);
+  assert.deepEqual(ids(planDeliveries(full.slice().reverse(), options)), ids(result));
+  for (const [i, leg] of result.legs.entries()) {
+    assert.ok(leg.transferKm <= 60);
+    if (i) assert.ok(leg.pickupDate > result.legs[i-1].deliveryDate);
+  }
+}

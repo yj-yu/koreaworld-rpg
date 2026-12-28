@@ -33,3 +33,21 @@ export function bookmarks({saved,save}) {
   }
   return {favorites,toggle};
 }
+
+const initials = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+// Only initials expand to Hangul ranges. Escape all other regex syntax.
+export function matcher(token, prefix = false) {
+  if (!/[ㄱ-ㅎ]/u.test(token)) return key => prefix ? key.startsWith(token) : key.includes(token);
+  let pattern = prefix ? '^' : '';
+  for (const c of token) {
+    const index = initials.indexOf(c);
+    if (index < 0) {
+      pattern += '^$.*+?()[]{}|\\'.includes(c) ? '\\'+c : c;
+      continue;
+    }
+    const start = 0xac00 + index * 588;
+    pattern += '['+c+String.fromCharCode(start)+'-'+String.fromCharCode(start+587)+']';
+  }
+  const expression = new RegExp(pattern,'u');
+  return key => expression.test(key);
+}

@@ -19,9 +19,9 @@ const manifest = { origin: JSON.parse(data('chunks/manifest.json')).origin, zone
 const requests = [];
 let hold = false;
 globalThis.fetch = async (path, opts) => {
-  if (!path.includes('nature-search/')) return new Response('[]');
+  if (!path.includes('nature-search/') && !path.includes('camp-search/')) return new Response('[]');
   const response = new Response(data(path));
-  const request = { signal: opts.signal };
+  const request = { path, signal: opts.signal };
   requests.push(request);
   if (hold) await new Promise(resolve => { request.release = resolve; });
   return response;
@@ -71,4 +71,36 @@ await until(() => requests.at(-1)?.release);
 search.close();
 assert.ok(requests.at(-1).signal.aborted);
 requests.at(-1).release();
+
+// The map and phone use different search entry points. Both should resolve
+// Gapyeong against a single campsite page, never the ordinary prefix page.
+hold = false;
+const start = requests.length;
+const camps = await search.suggest('가평군 캠핑장');
+assert.equal(requests.length, start + 1);
+assert.match(requests[start].path, /korea\/camp-search\/[0-7]\.json$/);
+assert.equal(camps.length, 14);
+assert.ok(camps.every(([, detail, kind]) => detail === '경기도 가평군, 캠핑장' && kind === 'p'));
+assert.deepEqual(camps[0].slice(0, 5), ['캠플레이', '경기도 가평군, 캠핑장', 'p', 27421, -23771]);
+search.openModal('가평군 캠핑장');
+await until(() => list.innerHTML.includes('캠플레이'));
+assert.equal(requests.length, start + 2);
+assert.equal(requests.at(-1).path, requests[start].path);
+
+// Even a server that ignores cancellation must not replace the next search.
+hold = true;
+type('가평군 야영장');
+await until(() => requests.at(-1)?.release);
+const late = requests.at(-1);
+assert.equal(late.path, requests[start].path);
+hold = false;
+type('임실군 국사봉');
+assert.ok(late.signal.aborted);
+await until(() => list.innerHTML.includes('국사봉'));
+assert.match(requests.at(-1).path, /data\/nature-search\//);
+late.release();
+await wait(20);
+assert.match(list.innerHTML, /임실군/);
+assert.doesNotMatch(list.innerHTML, /가평군|캠플레이/);
+search.close();
 console.log('Nature search modal, late responses, keyboard travel and lookup passed');

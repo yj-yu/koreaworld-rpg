@@ -15,7 +15,7 @@ import { createCityCore } from '../../public/journey/city-core.js';
 import { districtRows } from '../../public/journey/district-tour-data.js';
 import { treeProvinces } from '../../public/journey/tree-directory-core.js';
 import { nearestProvince, provinces } from '../../public/journey/heritage-directory-core.js';
-import { signature } from '../../public/journey/district-walk-sites.js';
+import { signature, SCENE_BASE, scenes } from '../../public/journey/district-walk-sites.js';
 
 export function firstCourses() {
   const tours = buildTours({ cities: CITY_DATA.cities, photo: PHOTO_DATA.cities,
@@ -46,6 +46,8 @@ export function references(id, { trees, heritage, photos }) {
   trees.forEach(([c], i) => { if (c === county) refs.push(i * 3); });
   heritage.forEach(([, c], i) => { if (c === county) refs.push(i * 3 + 1); });
   photos.forEach(([c], i) => { if (c === id) refs.push(i * 3 + 2); });
+  if (photos.length > SCENE_BASE) throw Error('Album and walk photo indices overlap');
+  scenes.forEach(([city], i) => { if (city === id) refs.push((SCENE_BASE + i) * 3 + 2); });
   return refs;
 }
 

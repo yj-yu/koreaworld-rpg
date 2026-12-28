@@ -98,7 +98,10 @@ try{
   draw();
   assert.ok(labels.includes('Docking')&&labels.includes('0:00'));
   assert.ok(!button().disabled);
+  let released=0;
+  tex.addEventListener('dispose',()=>released++);
   view.dispose();
+  assert.equal(released,1,'the screen mesh owns the shared cabin texture');
   assert.ok(box.removed);
   assert.equal(model.children.length,0);
 }finally{

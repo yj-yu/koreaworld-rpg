@@ -15,8 +15,10 @@ export const daytime = h => h >= DAY_H[0] && h < DAY_H[1];
 
 // 오늘 이 도시의 소풍 자리(이름순으로 줄 세운 뒤 도시+날짜 해시)
 export function siteOf(sites, city, dayKey) {
-  const L = sites.filter(s => s.city === city).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return L.length ? L[hash(`${city}|${dayKey}`) % L.length] : null;
+  // Existing saves index slips by city and day. Keep their original
+  // daily site, and use the added park only in previously empty cities.
+  const L = sites.filter(s => s.city === city && !s.park).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return L.length ? L[hash(`${city}|${dayKey}`) % L.length] : sites.find(s => s.city === city && s.park) ?? null;
 }
 // 쪽지 자리: 자리 둘레 HIDE_R 안, ok(x, z) 인 땅(없으면 null), 서로 6 m 넘게 떨어지게(안 되면 3 m)
 export function slipsFor(site, dayKey, ok = null) {

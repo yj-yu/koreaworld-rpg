@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { describe, cities, makeCity } from '../tools/regional-transit/cities.mjs';
 import { PASS } from '../scripts/lib/bus-place.mjs';
+import { holidayServices } from '../tools/regional-transit/holiday-services.mjs';
 import { clean } from '../scripts/bus/lib.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL('../' + path, import.meta.url), 'utf8'));
@@ -126,12 +127,15 @@ for (const [region, slug, name] of cities) {
   } else {
     assert.equal(pack.coverage, undefined);
   }
+  const holidays = holidayServices(region, slug, city);
   for (const [i, r] of retained.entries()) {
     const actual = pack.routes[i];
     assert.equal(actual.id, scope + '-' + r.id);
     assert.equal(actual.name, clean(r.no));
+    const timetable = holidays.has(r.id)
+      ? { ...r, sun: holidays.get(r.id), est: [...r.est, 'hours'] } : r;
     for (const field of ['wd', 'sat', 'sun', 'est']) {
-      assert.deepEqual(actual.service[field], r[field]);
+      assert.deepEqual(actual.service[field], timetable[field]);
     }
     // Keep an out-and-back journey together even when both ends use one bay.
     const expected = r.stops.map(index => city.stops[index]).filter(s => !PASS.test(s[1]));
@@ -150,7 +154,7 @@ for (const [region, slug, name] of cities) {
     }
     assert.equal(actual.orderEstimated, !!r.est?.includes('stops'));
     if (!actual.orderEstimated) explicitOrder++;
-    if (r.est?.some(e => e === 'hours' || e === 'runs')) estimates++;
+    if (actual.service.est?.some(e => e === 'hours' || e === 'runs')) estimates++;
     else if (typeof (r.wd ?? r.sun ?? r.sat)[2] === 'number') byCount++;
     else lists++;
     variantCount++;

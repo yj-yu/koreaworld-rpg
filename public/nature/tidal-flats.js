@@ -134,8 +134,9 @@ export function createTidalFlats(env) {
   return {
     stats,
     /** Reads the partial tides of a place. Returns place(x, z) for paint(), or null where the tide is too small to see */
-    async settle(origin, x, z) {
+    async settle(origin, x, z, signal) {
       const list = await tidePorts(env.json);
+      if (signal?.aborted) return null;
       if (!list) { parts = null; return null; }
       const spot = (a, b) => [origin.lat - b / origin.kz, origin.lon + a / origin.kx];
       parts = between(list, ...spot(x, z));

@@ -17,18 +17,21 @@ export async function directory(signal) {
 }
 
 export async function calculate(data, query, signal) {
-  const [{ decode }, { prepare, search }] = await Promise.all([import('./service.js'), import('./route.js')]);
+  const [{ decode }, engine] = await Promise.all([
+    import('./service.js'), query.board ? import('./board.js') : import('./route.js')
+  ]);
+  signal?.throwIfAborted();
   const tables = await Promise.all(['coach', 'rail'].map(async (mode, i) => {
     if (query.mode !== 'any' && mode !== query.mode) return [];
     const buffer = await (await read(mode + '.bin', signal)).arrayBuffer();
     signal?.throwIfAborted();
-    return decode(buffer, data.modes[i]);
+    return decode(buffer, data.modes[i], query.board ? query : undefined);
   }));
   signal?.throwIfAborted();
   if (query.board) {
-    const { departures } = await import('./board.js');
-    return departures(tables[query.mode === 'coach' ? 0 : 1], query);
+    return engine.departures(tables[query.mode === 'coach' ? 0 : 1], query);
   }
+  const { prepare, search } = engine;
   const graph = prepare(data, tables);
   const journeys = search(graph, query);
   if (journeys.length) return { journeys, options: [] };

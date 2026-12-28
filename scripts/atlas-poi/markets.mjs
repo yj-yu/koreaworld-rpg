@@ -7,6 +7,8 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadAreas } from '../regional-services/areas.mjs';
 import { schoolRows, fillSchoolGaps } from './schools.mjs';
+import { fillHeritageGaps } from './heritage.mjs';
+import { registry, ledger, encode, decode } from './palette.mjs';
 import { project } from './normalize.mjs';
 import { size, limit, unique } from './select.mjs';
 
@@ -57,7 +59,7 @@ export function reconcile(sheets, baseline, markets) {
   return { sheets: next, removed: local.length - keep.size, added };
 }
 
-export function refresh(folder, baseline, check) {
+export function refresh(folder, baseline, check, fresh = false) {
   const origin = read('public/chunks/manifest.json').origin;
   const source = read('data/places/portal-regions.json').groups.traditional;
   const areas = loadAreas();
@@ -68,19 +70,25 @@ export function refresh(folder, baseline, check) {
   }
   const files = readdirSync(folder).filter(f => f.endsWith('.json')).sort();
   const old = new Map(files.map(file => [file.slice(0,-5), read(join(folder,file))]));
-  const base = new Map([...old].map(([id, rows]) => [id, rows.filter(row => row[1] !== 'school')]));
+  const previous = fresh ? {} : registry(folder);
+  const base = new Map([...old].map(([id, rows]) => [id, decode(id, rows, previous).filter(row => !['school', 'tree', 'monument'].includes(row[1]))]));
   const {sheets, removed, added} = reconcile(base, names, markets);
   const schools = schoolRows(read('data/places/koies-schools.json'), areas);
   const schoolCount = fillSchoolGaps(sheets, names, schools);
-  const changes = [];
+  const heritageCount = fillHeritageGaps(sheets, names, areas);
+  const changes = [], next = {};
   for (const [key, rows] of sheets) {
-    const text = JSON.stringify(rows) + '\n';
+    const text = JSON.stringify(encode(key, rows, next)) + '\n';
     if (!rows.length || rows.length > limit || Buffer.byteLength(text) > 12288) throw Error('Review atlas tile ' + key);
     if (JSON.stringify(old.get(key)) !== text.trimEnd()) changes.push([join(folder,key+'.json'), text]);
   }
+  if (fresh || JSON.stringify(previous) !== JSON.stringify(next)) {
+    const lines = Object.entries(next).map(([id, value]) => '  ' + JSON.stringify(id) + ': ' + JSON.stringify(value));
+    changes.push([ledger, '{\n' + lines.join(',\n') + '\n}\n']);
+  }
   if (check && changes.length) throw Error('Stale local atlas: ' + changes[0][0]);
   for (const [file, text] of changes) writeFileSync(file, text);
-  return {removed, added, schoolCount, changed: changes.length, total: [...sheets.values()].flat().length};
+  return {removed, added, schoolCount, heritageCount, changed: changes.length, total: [...sheets.values()].flat().length};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

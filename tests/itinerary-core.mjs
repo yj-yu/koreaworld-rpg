@@ -11,7 +11,7 @@ import { createPhotoCore } from '../public/journey/photo-core.js';
 import { createMarketCore } from '../public/journey/market-core.js';
 import { scenicSpots } from '../public/journey/scenic-core.js';
 import { nearbyStops, cityOrigins, ALL, MARKET, DISCOVERY, VIEW, PHOTO } from '../public/journey/itinerary-stops.js';
-import { RADII, MIN_GAP, orderStops, planTrip, restoreTrip, swapStop } from '../public/journey/itinerary-core.js';
+import { RADII, MIN_GAP, orderStops, planTrip, restoreTrip, swapStop, canSwapStop } from '../public/journey/itinerary-core.js';
 import { midnight, localDay } from '../public/journey/itinerary-pin.js';
 
 const O = JSON.parse(readFileSync(new URL('../public/chunks/manifest.json', import.meta.url))).origin;
@@ -51,6 +51,7 @@ for (const origin of origins.values()) {
       if (spot.mask & MARKET) assert.ok(market.today(fixed).some(m => m.name === spot.name));
       if (spot.mask & VIEW) assert.ok(view.views.some(v => v.tx === spot.x && v.tz === spot.z));
       const alt = swapStop(origin, route, candidates, radius, spot.key, []);
+      assert.equal(canSwapStop(origin, route, candidates, radius, spot.key, []), !!alt);
       if (!alt) continue;
       altered++;
       assert.equal(alt.legs.length, path.length);
@@ -84,4 +85,48 @@ const synthetic = [{ x: 3, z: 0 }, { x: 1, z: 0 }, { x: 2, z: 0 }, { x: -1, z: 0
 assert.equal(orderStops(start, synthetic).total, 5, 'shortest open route, no return leg');
 assert.throws(() => orderStops(start, Array(6)));
 assert.deepEqual(planTrip(start, [], 5000, 3), { total: 0, legs: [] });
+
+// Rounded game metres relative to Gangneung. The shortest four-stop order
+// after dropping Gyeongpodae runs the wrong way to finish at Daegwallyeong.
+const coast = [
+  ['경포대', 1801, -4789], ['경포해변', 2868, -4826], ['초당동', 3719, -3892],
+  ['강릉역', 2053, -1354], ['굴산사지', 1039, 5012], ['양떼목장', -10915, 7079],
+].map(([name, x, z]) => ({ key: name, name, x, z, mask: DISCOVERY }));
+const original = orderStops(start, coast.slice(0, 5));
+const replacement = swapStop(start, original, coast, 15000, '경포대', []);
+assert.deepEqual(replacement, orderStops(start, coast.slice(1)));
+assert.ok(replacement.total <= 30000);
+assert.equal(canSwapStop(start, original, coast, 15000, '경포대', ['양떼목장']), false);
+assert.equal(swapStop(start, original, coast, 15000, '경포대', ['양떼목장']), null);
+assert.equal(canSwapStop(start, original, coast, 15000, '양떼목장', []), false);
+
+// Probing a dense district must stop as soon as a legal option is known.
+function* probeChoices() {
+  yield coast[0];
+  throw Error('Unnecessary scan past the first feasible replacement');
+}
+assert.equal(canSwapStop(start, replacement, probeChoices(), 15000, '양떼목장', []), true);
+
+// Namhae Geumsan has separate discovery and summit coordinates. A different
+// marker for the same site should not be the only reason to offer a swap.
+const peak = { ...coast[0], name:'남해 금산', key:'peak', mask:VIEW };
+const marker = { ...peak, x:peak.x+300, key:'photograph', mask:PHOTO };
+const lonePeak = orderStops(start, [peak]);
+assert.equal(canSwapStop(start, lonePeak, [peak, marker], 15000, peak.key, []), false);
+assert.equal(swapStop(start, lonePeak, [peak, marker], 15000, peak.key, []), null);
+assert.equal(swapStop(start, lonePeak, [marker, coast[1]], 15000, peak.key, []).legs[0].stop, coast[1]);
 console.log('[PASS] local itineraries', { routes, areas: regions.size, threeStops: rich.size, combined, altered });
+
+// The combined point wins the first choice, but visiting both sides
+// even in the cheaper order would cost 10.2 km in a 10 km budget. Rebuild only
+// an automatic suggestion and preserve the original kinds of activity.
+const split = [
+  ['west',-3800,DISCOVERY|PHOTO], ['east',3200,DISCOVERY],
+  ['bridge',3500,PHOTO], ['end',3800,DISCOVERY],
+].map(([key,x,mask])=>({key,name:key,x,z:0,mask}));
+const filled = planTrip(start,split,5000,3);
+assert.deepEqual(filled.legs.map(l=>l.stop.key),['east','bridge','end']);
+assert.equal(filled.total,3800);
+const unique = [{...split[0],mask:DISCOVERY|VIEW},...split.slice(1)];
+assert.deepEqual(planTrip(start,unique,5000,3).legs.map(l=>l.stop.key),['west']);
+assert.deepEqual(restoreTrip(start,split,5000,3,['west']).legs.map(l=>l.stop.key),['west']);

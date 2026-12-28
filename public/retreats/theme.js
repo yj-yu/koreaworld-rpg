@@ -60,15 +60,21 @@ export function around(env) {
 const USUAL = [-2, 0, 6, 12, 18, 22, 25, 26, 21, 14, 7, 0]; // degrees by month in the middle of the country, where the weather of the game is not there
 
 export async function load(env) {
-  return { places: createPlaces(await env.json('country/retreats.json')), live: null, asked: false };
+  return { places: createPlaces(await env.json('country/retreats.json')), live: null, pending: null };
 }
 
 /** The live part is fetched the first time a retreat is near, and told where the player is twice a second */
 function wake(data, near, x, z, env) {
   if (data.live) data.live.tick(near, x, z, env);
-  else if (near.length && !data.asked) {
-    data.asked = true;
-    import('./live/index.js').then(m => { data.live = m.createLive(env, globalThis.__game.scene); }, () => { data.asked = false; });
+  else if (!near.length) data.pending = null;
+  else if (!data.pending) {
+    const scene = globalThis.__game.scene;
+    const request = data.pending = import('./live/index.js');
+    request.then(m => {
+      if (request !== data.pending) return;
+      data.pending = null;
+      if (scene === globalThis.__game?.scene) data.live = m.createLive(env, scene);
+    }, () => { if (request === data.pending) data.pending = null; });
   }
 }
 
@@ -97,7 +103,9 @@ export function* build(site, env, out) {
   yield* BUILD[site.piece.role](site.piece, env, out, site);
 }
 
-/** The player is back in Seoul: what is live went when the last retreat was left */
-export function away() {
+/** A direct jump into Seoul or a scene abort skips the last empty tick. */
+export function away(data) {
+  data.pending = null;
+  data.live?.close();
   return [];
 }

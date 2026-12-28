@@ -164,4 +164,6 @@ if (globalThis.document && globalThis.location && !/[?&]eye=0/.test(location.sea
     clearInterval(wait);
     try { start(g); } catch (e) { console.warn('Shade eye', e); }
   }, 500);
+  // The Node streamer can load a regional tile without ever opening a renderer.
+  wait.unref?.();
 }

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { toWorld } from '../scripts/heritage-kr/ground.mjs';
 import { CITY_DATA } from '../public/journey/city-data.js';
 import { createTourCore } from '../public/journey/tour-core.js';
+import { tourCatalog } from '../public/journey/tour-catalog.js';
+import { provinces } from '../public/journey/heritage-directory-core.js';
 import { resolveDistrict } from '../public/journey/district-tour-core.js';
 import { districtRows } from '../public/journey/district-tour-data.js';
 import { walkRows } from '../public/journey/district-walk-data.js';
@@ -79,6 +81,43 @@ for (const row of cases) {
   assert.equal(restored.start(id, route), null);
   assert.equal(restored.saved.done[id], 999);
 }
+
+// One device is still on a walk that the other finished before starting
+// another tour. The finished walk must not displace that new destination.
+const catalog = tourCatalog(cities, toWorld);
+let checked = 0;
+for (const [province] of provinces) {
+  const area = rows.filter(([city]) => city.startsWith(province + ' '));
+  for (const walk of await loadWalks(area, cities, toWorld)) {
+    const city = walk.district;
+    const current = { tour: { done: { [city]: 123 } } };
+    const live = createTourCore(catalog, current);
+    live.start(walk.id, walk);
+    visit(live, walk.stops[0]);
+    const remote = structuredClone(current);
+    const other = createTourCore(catalog, remote);
+    other.start(walk.id, walk);
+    for (const site of walk.stops.slice(1)) visit(other, site);
+    assert.equal(other.saved.done[walk.id], 999);
+    // Ordinary tours remain replayable even with a previous completion.
+    const replay = other.start(city);
+    const before = requests;
+    for (const n of [0, 1]) {
+      if (n) visit(other, replay.stops[0]);
+      for (const pair of [[current, remote], [remote, current]]) {
+        const combined = merge(...pair, catalog);
+        assert.equal(combined.tour.active?.id, city, walk.id);
+        assert.equal(combined.tour.paused, undefined);
+        const restored = createTourCore(catalog, combined, resolve);
+        assert.equal(restored.next().stop.name, replay.stops[n].name);
+        assert.equal(restored.start(walk.id, walk), null);
+      }
+    }
+    assert.equal(requests, before, 'a completed walk needs no pack on merge');
+    checked++;
+  }
+}
+assert.equal(checked, rows.length);
 
 // Publishing is never allowed after a region switch or close, even when the
 // network ignores cancellation. Stale row numbers must not navigate elsewhere.

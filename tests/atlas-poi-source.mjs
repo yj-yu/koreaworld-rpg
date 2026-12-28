@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {encode,decode} from '../scripts/atlas-poi/palette.mjs';
+import {countySites} from '../scripts/atlas-poi/heritage.mjs';
 import {fillSchoolGaps, schoolRows} from '../scripts/atlas-poi/schools.mjs';
 import {districtCheck,normalize,project} from '../scripts/atlas-poi/normalize.mjs';
 import {unique,distribute,limit,removeAmbiguous} from '../scripts/atlas-poi/select.mjs';
@@ -50,4 +52,22 @@ assert.throws(()=>schoolRows({url:'unverified'},{}), /KOIES/);
 const crowded = new Map([['0_0',many.slice(0,limit)]]);
 assert.equal(fillSchoolGaps(crowded,[],{counties:[['far','school',28000,28000]],cities:[]}),0);
 
+// Preserve the vetted location and label, excluding age, rank, and cross-border guesses.
+const areas = {at: () => 1, names: ['', '전남광주 완도군']};
+const catalog = {areas: [...areas.names, '전남광주 목포시'], sources: {tree: 'kfs'}, nearby: {tree: [[0,0,20,20,'test']]}};
+const oldTree = ['완도읍 마을리 느티나무', 10, 15, 'tree', 1, 350];
+const sample = () => [oldTree, ['city', 10, 15, 'tree', 2], ['<invalid>', 10, 15, 'tree', 1]];
+assert.deepEqual(countySites(catalog, areas, 'tree', sample), [[oldTree[0], 'tree', 10, 15]]);
+assert.throws(() => countySites(catalog, {...areas, at: () => 0}, 'tree', sample), /District mismatch/);
+assert.throws(() => countySites({...catalog, sources:{}}, areas, 'tree', sample), /source/);
+const original = [['마을','village',1,2],['유적','heritage',4,8]];
+const marked = [...original, ['향교','monument',7,8],[oldTree[0],'tree',10,15]];
+const index = {};
+const painted = encode('0_0', marked, index);
+assert.deepEqual(painted.map(r=>r[1]), ['village','heritage','heritage','village']);
+assert.deepEqual(decode('0_0', painted, index), marked);
+assert.deepEqual(encode('0_1', original, index), original);
+assert.throws(()=>decode('0_0', painted.slice(1).reverse(), index), /Unverified/);
+assert.throws(()=>encode('0_0', [['소나무','tree',0,1]], {}), /Missing village/);
+assert.throws(()=>encode('0_0', [...marked,...original], {}), /Interleaved/);
 console.log('[PASS] Atlas source filters, provenance boundary, duplicate priority and spatial sampling');

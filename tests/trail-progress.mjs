@@ -32,6 +32,34 @@ close(left.alongM, 60);
 assert.deepEqual(left.next, [65, 0]);
 assert.deepEqual(road, [[0, 0], [100, 0], [100, 80]]);
 
+// A fixed lookahead on a switchback can lie further back than the
+// projection. The pin should stay on the current arm until the bend.
+for (const cycling of [false, true]) {
+  for (const reverse of [false, true]) {
+    const points = [[0, 0], [100, 0], [100, 8], [0, 8]];
+    const tracker = createProgress(points, { reverse, cycling });
+    const z = reverse ? 8 : 0;
+    const approach = tracker.update(90, z, 0);
+    assert.deepEqual(approach.next, [100, z]);
+    close(approach.remainingM, 118);
+    const corner = tracker.update(100, z, 1500);
+    const beyond = tracker.update(100, 8 - z, 3000);
+    assert.equal(corner.next[1], 8 - z);
+    assert.ok(beyond.next[0] < 100);
+    close(beyond.traveledM, 18);
+    assert.ok(!beyond.arrived);
+    const far = tracker.update(75, reverse ? 65 : -65, 4500);
+    assert.ok(far.offRoute);
+    assert.deepEqual(far.next, far.nearest);
+  }
+}
+
+// Half a lookahead before an exact turnaround the old pin was coincident
+// with the walker. The outgoing arm becomes current at the turnaround.
+const turnaround = createProgress([[0, 0], [100, 0], [0, 0]]);
+assert.deepEqual(turnaround.update(72.5, 0, 0).next, [100, 0]);
+assert.deepEqual(turnaround.update(100, 0, 3000).next, [45, 0]);
+
 const line = [[0, 0], [100, 0]];
 const samples = Array.from({ length: 11 }, (_, i) => [10 * i, 0]);
 for (const reverse of [false, true]) {

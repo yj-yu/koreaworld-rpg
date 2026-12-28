@@ -31,6 +31,7 @@ const WORDS = {
 export function createSeats(K) {
   const S = { G: K.G, ride: null };
   function sit(p, s) {
+    const player = K.G().st;
     const [, , words, fx] = WORDS[p.role];
     let t = 0;
     const ride = startRide(S, {
@@ -43,8 +44,10 @@ export function createSeats(K) {
         if (before < LONG && t >= LONG) act(fx);
       },
       leave() {
+        // A scene close can stop the ride before its next movement check.
+        if (K.G()?.st !== player || Math.hypot(player.pos.x - s.x, player.pos.z - s.z) > 40) return;
         const [x, z] = s.from;
-        K.G().st.pos.set(x, K.ground(x, z), z);
+        player.pos.set(x, K.ground(x, z), z);
       },
     });
     if (ride) K.say(words, { c: bathWater(p.place) });

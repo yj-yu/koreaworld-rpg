@@ -40,16 +40,28 @@ export function underSapgyoDeck(pts) {
 // side, including whole tiles across the boundary. Only a long move can
 // separate the old and new views enough to justify dropping warm sources.
 export function regionalSourceSweep(project, dem, vectors, macros, empty) {
-  let x, z, due = Infinity, follow = false;
+  let x, z, due = Infinity, follow = false, remote;
   return (pos, loaded, now) => {
     if (x === undefined) { x = pos.x; z = pos.z; return; }
     if (Math.abs(pos.x - x) > 48000 || Math.abs(pos.z - z) > 48000) {
       x = pos.x; z = pos.z;
       due = now + 3000;
       follow = true;
+      remote = null;
       return;
     }
     if (now < due) return;
+    // A pinned arrival may outlast both sweeps. Keep one key per distant
+    // cluster, never the chunk or its buffers. Recheck only those keys
+    // until one leaves, then rebuild protection from the current view.
+    if (remote) {
+      if (remote.every(key => loaded.has(key))) {
+        due = now + 3000;
+        return;
+      }
+      remote = null;
+      follow = true;
+    }
     // An old download can finish after a teleport. Sweep once more after
     // the request timeout, without installing a timer or visiting every frame.
     due = follow ? now + 20000 : Infinity;
@@ -57,10 +69,14 @@ export function regionalSourceSweep(project, dem, vectors, macros, empty) {
     const centers = [[pos.x, pos.z]];
     // A remote view can be pinned while its destination loads. Protect
     // every still-loaded cluster, even if it is not the current camera.
-    for (const chunk of loaded.values()) {
+    for (const [key, chunk] of loaded) {
       const cx = chunk.tx * 500 + 250, cz = chunk.tz * 500 + 250;
-      if (!centers.some(([a,b]) => Math.abs(cx - a) < 4000 && Math.abs(cz - b) < 4000)) centers.push([cx, cz]);
+      if (centers.some(([a,b]) => Math.abs(cx - a) < 4000 && Math.abs(cz - b) < 4000)) continue;
+      centers.push([cx, cz]);
+      if (due === Infinity && (Math.abs(cx - pos.x) > 24000 || Math.abs(cz - pos.z) > 24000))
+        (remote ??= []).push(key);
     }
+    if (remote) due = now + 3000;
     const bounds = centers.map(([a,b]) => [
       a - 24000, b - 24000, a + 24000, b + 24000
     ]);
@@ -75,6 +91,65 @@ export function regionalSourceSweep(project, dem, vectors, macros, empty) {
     const far = key => outside(bounds, ...key.split('_').map(Number), 16000);
     for (const files of macros) files.prune?.(far);
   };
+}
+
+// Clip a road centreline to the interior of a building in world metres.
+// On a measured footprint only the central disk counts, as before. A
+// short crossing between two samples must not depend on where a road
+// was split. A tangent or a shared wall is not an interior crossing.
+export function crossesFootprint(b, ax, az, bx, bz, coreOnly, contains) {
+  const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz;
+  if (!len2) return false;
+  let lo = 0, hi = 1;
+  if (coreOnly) {
+    const x = b.cx - ax, z = b.cz - az;
+    const center = (x * dx + z * dz) / len2;
+    const left = Math.min(36, b.a * .2) - (x * dz - z * dx) ** 2 / len2;
+    if (left <= 0) return false;
+    const radius = Math.sqrt(left / len2);
+    lo = Math.max(lo, center - radius);
+    hi = Math.min(hi, center + radius);
+    if (hi <= lo) return false;
+  }
+  const p = b.pts;
+  const tolerance = Math.sqrt(len2) * 1e-7;
+  let walls, cuts;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    const x = p[j] - ax, z = p[j + 1] - az;
+    const u = p[i] - ax, v = p[i + 1] - az;
+    let a = dx * z - dz * x, c = dx * v - dz * u;
+    if (Math.abs(a) <= tolerance) a = 0;
+    if (Math.abs(c) <= tolerance) c = 0;
+    if (a * c > 0) continue;
+    if (a === c) {
+      const t = (x * dx + z * dz) / len2, s = (u * dx + v * dz) / len2;
+      if (t > lo && t < hi) (cuts ??= [lo, hi]).push(t);
+      if (s > lo && s < hi) (cuts ??= [lo, hi]).push(s);
+      (walls ??= []).push(Math.min(t, s), Math.max(t, s));
+    } else {
+      const t = (x * v - z * u) / (c - a);
+      if (t <= lo + 1e-10 || t >= hi - 1e-10) continue;
+      // A crossing strictly inside an edge has interior on one side.
+      // At a vertex both adjoining edges may instead turn away.
+      if (a && c) return true;
+      (cuts ??= [lo, hi]).push(t);
+    }
+  }
+  if (!cuts && !walls) {
+    const t = (lo + hi) / 2;
+    return contains(ax + dx * t, az + dz * t, p);
+  }
+  cuts ??= [lo, hi];
+  cuts.sort((a, b) => a - b);
+  intervals: for (let i = 1; i < cuts.length; i++) {
+    if (cuts[i] - cuts[i - 1] < 1e-10) continue;
+    const t = (cuts[i - 1] + cuts[i]) / 2;
+    if (walls) for (let k = 0; k < walls.length; k += 2) {
+      if (t >= walls[k] && t <= walls[k + 1]) continue intervals;
+    }
+    if (contains(ax + dx * t, az + dz * t, p)) return true;
+  }
+  return false;
 }
 
 // Compare the actual rings. Adjacent homes can share the same rounded
@@ -2540,16 +2615,14 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
       }
     }
     const hitsRoad = (b, maxCls, coreOnly) => {
-      const r2Max = Mn(36, b.a * .2);
       for (let gx = Mf(b.x0 / 28), x1 = Mf(Mx(b.x0, b.x1) / 28); gx <= x1; gx++)
         for (let gz = Mf(b.z0 / 28), z1 = Mf(Mx(b.z0, b.z1) / 28); gz <= z1; gz++)
           for (const [ax, az, bx, bz, rc] of rGrid.get(rgK(gx, gz)) || []) {
             if (rc > maxCls || Mx(ax, bx) < b.x0 || Mn(ax, bx) > b.x1 || Mx(az, bz) < b.z0 || Mn(az, bz) > b.z1) continue;
-            const st = Mx(1, Mc(Mh(bx - ax, bz - az) / 2));
-            for (let s = 0; s <= st; s++) {
-              const qx = ax + (bx - ax) * s / st, qz = az + (bz - az) * s / st;
-              if (qx >= b.x0 && qx <= b.x1 && qz >= b.z0 && qz <= b.z1 && (!coreOnly || (qx - b.cx) ** 2 + (qz - b.cz) ** 2 <= r2Max) && pip(qx, qz, b.pts)) return 1;
-            }
+            // Each segment is indexed in every cell of its bounds. Test
+            // it only in the first cell shared with this footprint.
+            if (gx !== Mf(Mx(b.x0, Mn(ax, bx)) / 28) || gz !== Mf(Mx(b.z0, Mn(az, bz)) / 28)) continue;
+            if (crossesFootprint(b, ax, az, bx, bz, coreOnly, pip)) return 1;
           }
       return 0;
     };
@@ -2736,6 +2809,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
 
   return {
     readyP, enableNorth, disableNorth, scenery, get north() { return north; }, get kov() { return kov; }, get atlas() { return atlas; }, get places() { return placeXZ; }, get regions() { return regXZ; },
+    get hasCoverTile() { return hasCover; },
     macroHeightAt, macroCoverAt, inKoreaTile, hasLandChunk, searchShops, setTileMasked,
     setGroundFill: hex => { gHex = hex; horizon?.mat?.emissive.setHex(hex); hills?.light(hex); north?.relief?.light(hex); },
     buildTerrain, dressTile, lotOf, buildChunk, roofCaps, shopFronts, recovered, crossings: getCrossings, krSigns, krPublic, patchChunk, detectRegion,

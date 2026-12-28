@@ -57,6 +57,34 @@ assert.notEqual(draw(target), draw(twin));
   await wait(40); assert.equal(one.version, 2, 'asked for again, once'); assert.ok(two.version === 1 && asked === 0, 'one thrown away is not woken');
   textures.updateTexture(one); assert.ok(!card.get(one).texture.blank); await wait(20); assert.equal(one.version, 2);
 }
+// A slow upload can outlast the short polling window. Use a logical clock, including a disposed
+// texture and one whose card was replaced before the old timer woke up.
+{
+  const wait = globalThis.setTimeout, jobs = [], card = new Map(), notes = new Map();
+  const late = () => ({ version: 1, image: { complete: false }, set needsUpdate(_) { this.version++; } });
+  const alive = late(), gone = late(), reused = late();
+  const textures = {
+    has: t => notes.has(t), get: t => notes.get(t),
+    updateTexture(t) { if (!notes.has(t)) notes.set(t, {}); return t.version; },
+  };
+  const backend = { get: t => card.get(t) || {}, createDefaultTexture(t) { card.set(t, { texture: {} }); } };
+  const tick = () => jobs.splice(0).map(([fn, delay, ...args]) => { fn(...args); return delay; });
+  try {
+    globalThis.setTimeout = (...job) => jobs.push(job);
+    holdPlaces(textures, backend);
+    for (const t of [alive, gone, reused]) textures.updateTexture(t);
+    for (let i = 0; i < 100; i++) tick();
+    assert.equal(alive.version, 1);
+    const delay = tick();
+    notes.delete(gone);
+    notes.set(reused, { isDefaultTexture: true });
+    for (const t of [alive, gone, reused]) t.image = {};
+    tick();
+    assert.equal(alive.version, 2, 'a picture arriving after ten seconds must wake its binding');
+    assert.deepEqual([gone.version, reused.version, jobs.length], [1, 1, 0]);
+    assert.ok(delay.length && delay.every(ms => ms > 100 && ms <= 2000), 'long waits back off');
+  } finally { globalThis.setTimeout = wait; }
+}
 // The store can only be made once the graphics card is open. A slow card and quick files once left every tile to itself.
 {
   const file = fileURLToPath(new URL('../src/main.js', import.meta.url)), text = fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n'), main = webgpuPlugin().transform(text, file).code;

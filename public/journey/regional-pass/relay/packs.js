@@ -20,7 +20,8 @@ export async function readPack(url,signal) {
     return JSON.parse(await fs.readFile(url,{encoding:'utf8',signal}));
   }
   const response = await fetch(url,{signal});
-  if (!response.ok) throw new Error('Delivery map unavailable: '+response.status);
+  if (!response.ok || response.status===206) throw new Error('Delivery map unavailable: '+response.status);
+  signal?.throwIfAborted();
   return response.json();
 }
 
@@ -40,7 +41,7 @@ export function validate(region,routes) {
     if (typeof r?.id!=='string' || !r.id.startsWith('rel-'+r.district+'-') ||
         !expected.get(r.district) || ids.has(r.id) ||
         typeof r.name!=='string' || !r.name || typeof r.en!=='string' || !r.en ||
-        !Array.isArray(r.stops) || r.stops.length<2 || !r.stops.every(stopValid)) return false;
+        !Array.isArray(r.stops) || r.stops.length!==3 || !r.stops.every(stopValid)) return false;
     expected.set(r.district,expected.get(r.district)-1);
     ids.add(r.id);
   }

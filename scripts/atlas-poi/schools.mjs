@@ -1,5 +1,5 @@
 import { schoolPlaces } from '../regional-services/schools.mjs';
-import { limit, size, unique } from './select.mjs';
+import { fillGaps } from './gaps.mjs';
 
 // KOIES public facility locations, data.go.kr 15159184. Use the regional
 // directory's coordinate validation and grade-band name deduplication.
@@ -26,41 +26,7 @@ export function schoolRows(source, areas) {
   return { counties, cities };
 }
 
-// Prefer places far from existing destinations. The index includes neighbours
-// across sheet boundaries. Append only, preserving all existing label priority.
+// Fill county gaps first, then only large gaps in cities without wards.
 export function fillSchoolGaps(sheets, baseline, {counties, cities}) {
-  const existing = [...sheets.values()].flat();
-  const spacing = 1500;
-  const grid = new Map();
-  const key = (a, b) => a + '_' + b;
-  function mark([,,x,z]) {
-    const id = key(Math.floor(x / spacing), Math.floor(z / spacing));
-    if (!grid.has(id)) grid.set(id, []);
-    grid.get(id).push([x,z]);
-  }
-  function near([,,x,z], radius) {
-    const i = Math.floor(x / spacing), j = Math.floor(z / spacing);
-    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
-      if (grid.get(key(a,b))?.some(([u,v]) => Math.hypot(x-u,z-v) < radius)) return true;
-    }
-    return false;
-  }
-  existing.forEach(mark);
-  for (const row of baseline) if (!['city','rail','metro','bus','s','r'].includes(row[1])) mark(row);
-  let added = 0;
-  // Fill county gaps first, then only large gaps in cities without wards.
-  for (const [group, radius] of [[counties, 750], [cities, spacing]]) {
-    for (const row of unique([...baseline, ...existing], group)) {
-      const [,,x,z] = row;
-      const tile = sheets.get(key(Math.floor(x / size), Math.floor(z / size)));
-      if (!tile || tile.length >= limit || near(row, radius)) continue;
-      // No new requests, and leave dense tiles below the existing high-water mark.
-      if (Buffer.byteLength(JSON.stringify([...tile, row])) + 1 > 6656) continue;
-      tile.push(row);
-      existing.push(row);
-      mark(row);
-      added++;
-    }
-  }
-  return added;
+  return fillGaps(sheets, baseline, [[counties, 750], [cities, 1500]]);
 }

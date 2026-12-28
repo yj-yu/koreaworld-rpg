@@ -26,6 +26,21 @@ for (let k = 0; k < 3; k++) {
   for (const [i, j] of [[-1, 0], [127, 0], [-1, -128], [0, 0]]) assert.equal(grid.at(i, j), undefined);
 }
 
+// Compare a driver's scan with the full grid, including aliased rows and columns.
+for (const i of [-1, 127]) {
+  for (const j of [-33, -32, -1, 0, 2, 30, 31, 32, 127]) put(i * CELL_SIZE, j * CELL_SIZE, j);
+}
+for (const i of [-1, 0, 127, 255]) for (let z = -40; z < 130; z++) for (const width of [3, 5, 7]) {
+  const all = [], seen = [];
+  for (let j = z; j < z + width; j++) all.push(...(ids(i, j) || []));
+  for (let bits = grid.occupied(i, z, width); bits; bits &= bits - 1) {
+    seen.push(...(ids(i, z + 31 - Math.clz32(bits & -bits)) || []));
+  }
+  assert.deepEqual(seen, all);
+}
+grid.clear();
+assert.equal(grid.occupied(-1, -2, 7), 0);
+
 // People on foot enter in one loop: place, speed since the last call, pavement or not.
 {
   const { createObstacleGrid } = await import('../src/traffic/obstacles.js');

@@ -191,13 +191,30 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
   }
   // witness.js chose this person to report it: they stand where they are and stay on the telephone until they are told to stop
   function phoning(R) { set(R, 'watch'); R.v = 0; R.act2 = 'call'; R.told = 0; R.dur = 60; R.kid = null; }
+  // The call and the conversation have separate lines, even when the
+  // same person speaks twice. Start both turns with their own cue.
+  function talkLine(R, mate, line, at) {
+    set(R, 'talk'); R.mate = mate; R.line = line; R.at = at; R.told = 0; R.dur = mate ? 5.6 : 2.4;
+  }
   // afterwards: a few words with whoever stands next to them
   function talk(a, R) {
     const role = roleOf(R.e), L = SAY[topic(R.e)]; if (!L || kid(a) || role.said > 3) return false;
-    let b = null, bd = 4.2; for (const p of all) { const q = p.re; if (p === a || !q || q.e !== R.e || q.mate || q.stay || kid(p) || !/calm|watch/.test(q.ph) || q.pose === 'call' || q.pose === 'squat') continue; const d = hypot(p.x - a.x, p.z - a.z); if (d < bd) { bd = d; b = p; } }
+    let b = null, bd = 4.2;
+    for (const p of all) {
+      const q = p.re;
+      if (p === a || !q || q.e !== R.e || q.mate || q.stay || kid(p) || !/calm|watch/.test(q.ph) || q.pose === 'squat') continue;
+      // A call starts half a second before the phone reaches the ear.
+      if (q.phone || q.pose === 'call' || q.ph === 'watch' && (q.act2 || q.act) === 'call') continue;
+      // Two walkers can still overlap after a rush. Leave half a metre
+      // between them, and do not talk across different street levels.
+      if (abs(p.y - a.y) >= 1.05) continue;
+      const d = hypot(p.x - a.x, p.z - a.z); if (d >= .5 && d < bd) { bd = d; b = p; }
+    }
     if (!b && one(a.hs0, R.e.id, 13) > .3) return false;
-    const pair = L[(role.said++ + R.e.id) % L.length]; set(R, 'talk'); R.dur = b ? 5.6 : 2.4; R.line = pair[0]; R.mate = b;
-    if (b) { set(b.re, 'talk'); b.re.mate = a; b.re.dur = 5.6; b.re.line = pair[1]; b.re.at = 2.7; } R.at = .3; return true;
+    const pair = L[(role.said++ + R.e.id) % L.length];
+    talkLine(R, b, pair[0], .3);
+    if (b) talkLine(b.re, a, pair[1], 2.7);
+    return true;
   }
   // may they go back to where they were, or does it still burn there?
   function safe(x, z) { for (const e of street.live()) if (hypot(x - e.x, z - e.z) < e.K.ring * .6 && (e.kind === 'fire' || e.kind === 'danger' && clock() - e.last < 2 || e.kind === 'blast' && clock() - e.at < 14)) return false; return true; }

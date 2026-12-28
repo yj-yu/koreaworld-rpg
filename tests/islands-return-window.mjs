@@ -130,6 +130,14 @@ for (const [id, p] of Object.entries(piers)) {
   for (const time of [0, 390, 660, 1080, 1439]) {
     const options = mainlandOptions(id, time);
     assert.ok(options.length, id);
+    const exits = new Set(options.map(q => q.to));
+    for (const [home, port] of Object.entries(piers)) {
+      if (port.island) continue;
+      const back = rescue({ home }, p);
+      assert.ok(exits.has(back), id + ' via ' + home + ' returned to ' + back);
+      if (exits.has(home)) assert.equal(back, home);
+      else assert.equal(back, rescue({}, p));
+    }
     for (const route of options) {
       assert.ok(route.legs.every(e => piers[e.from].island));
       assert.ok(!piers[route.to].island);

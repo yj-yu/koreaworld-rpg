@@ -16,7 +16,7 @@ export function animatedTheme(create, step) {
     const game = globalThis.__game;
     if (owner.scene !== game.scene) away(owner);
     if (!owner.renderer) {
-      owner.renderer = create(env, game.scene);
+      owner.renderer = create(env, game.scene, owner.source);
       owner.scene = game.scene;
     }
     if (step) step(owner.renderer, x, z, game);

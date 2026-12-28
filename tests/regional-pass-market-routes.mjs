@@ -21,6 +21,22 @@ assert(jobs.length >= 120);
 assert.equal(new Set(jobs.map(j => j.region)).size, regions.size);
 assert(gzipSync(bytes).length < 16000, 'Keep the on-demand file small');
 const catalogue = indexMarkets(data);
+// Cross-district deliveries belong to the pickup county. Both markets must
+// agree with the directory on their location and five-day cycle.
+const directory = JSON.parse(readFileSync(new URL('../market-directory.json', file)));
+for (const [id, from, to] of [
+  ['cargo-extra-hoein', '충북 보은군', '충북 청주시'],
+  ['cargo-extra-majeon', '충남 금산군', '충남 논산시'],
+]) {
+  const route = jobs.find(job => job.id === id);
+  assert.equal(route.area, from);
+  for (const [i, [name, , lat, lon, first]] of route.stops.entries()) {
+    const area = i === 0 ? from : to;
+    const matches = directory.rows.filter(row => row[0] === name && row[1] === area);
+    assert.equal(matches.length, 1, name);
+    assert.deepEqual(matches[0].slice(3, 6), [lat, lon, first]);
+  }
+}
 const seen = [];
 for (const job of jobs) {
   assert.match(job.id, /^cargo-extra-[a-z-]+$/);

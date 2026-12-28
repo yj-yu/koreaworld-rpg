@@ -4,6 +4,8 @@ const tables = new WeakMap(); // beach -> Map: 'kind,stretch' -> { site, g, set 
 
 const table = b => tables.get(b) || tables.set(b, new Map()).get(b);
 
+export const forget = b => tables.delete(b);
+
 /** The finished pieces of a site of a theme (id:k). set: their numbers, g: the measured ground they were set on. Until then the note of the site before it holds */
 export const note = (b, kind, i, site, g, set) => { table(b).set(`${kind},${i}`, { site, g, set }); };
 

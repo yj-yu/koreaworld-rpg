@@ -49,5 +49,9 @@
 ["gn-yangsan-local","local",[["양산시","Yangsan"]],[["양산 용화사 석조여래좌상","Stone Seated Buddha at Yonghwasa Temple, Yangsan",35.31625,128.97493],["임경대","Imgyeongdae Pavilion",35.322435,128.977807],["양산시립중앙도서관","Yangsan Central Library",35.325227,128.99651]],"both"],
 ["gn-yangsan-market","market",[["양산시","Yangsan"]],[["양산시립상북도서관","Yangsan Sangbuk Library",35.415917,129.059601],["석계시장","Seokgye Market",35.419573,129.063938],["봉수대공원","Bongsudae Park",35.41438,129.070534]],"portal"],
 ["gn-sacheon-history","history",[["사천시","Sacheon"]],[["사천 신벽동 지석묘","Sinbyeok-dong Dolmen, Sacheon",34.97998,128.06426],["사천 덕곡리 지석묘군","Deokgok-ri Dolmens, Sacheon",34.99745,128.06152],["용현택지근린1공원","Yonghyeon Neighborhood Park 1",35.004534,128.062425]],"both"],
-["gn-hadong-market","market",[["하동군","Hadong"]],[["하동도서관","Hadong Library",35.06388,127.744653],["하동공설시장","Hadong Public Market",35.069808,127.748381],["하동향교","Hadong Confucian School",35.07047,127.74372]],"both"]
+["gn-hadong-market","market",[["하동군","Hadong"]],[["하동도서관","Hadong Library",35.06388,127.744653],["하동공설시장","Hadong Public Market",35.069808,127.748381],["하동향교","Hadong Confucian School",35.07047,127.74372]],"both"],
+["gn-village-geochang-local","local",[["거창군","Geochang"]],[["거창시장","Geochang Market",35.687003,127.913872],["죽전만당농촌체험휴양마을","Jukjeon Mandang Village",35.691184,127.911408],["월천 농어촌체험휴양마을","Wolcheon Village",35.714843,127.918342]],"portal"],
+["gn-village-hamyang-local","local",[["함양군","Hamyang"]],[["함양대덕리마애여래입상","Rock-carved Standing Buddha in Daedeok-ri, Hamyang",35.53482,127.71931],["마평마을","Mapyeong Village",35.561799,127.716368],["개평마을","Gaepyeong Village",35.564227,127.769255]],"both"],
+["gn-village-hapcheon-local","local",[["합천군","Hapcheon"]],[["합천 벽한정","Byeokhanjeong Pavilion, Hapcheon",35.55571,128.12483],["물안개피는마을","Mulangaepineun Village",35.540986,128.112169],["대양권역농촌체험휴양마을","Daeyang Village",35.515608,128.175671]],"both"],
+["gn-village-hadong-local","local",[["하동군","Hadong"]],[["산야초치유휴양마을","Sanyacho Healing Village",35.179185,127.658187],["평사드레","Pyeongsadeure Village",35.148856,127.687655],["입석마을","Ipseok Village",35.157772,127.705172]],"portal"]
 ]

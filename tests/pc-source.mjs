@@ -9,6 +9,8 @@ import { impact } from '../tools/pc/impact.mjs';
 import { discover,reviewed,sampleStorageNames,storageChanges } from '../tools/pc/storage-index.mjs';
 import { journalPrefixes } from '../tools/pc/world/travel-records.mjs';
 import { slotKeys } from '../tools/pc/world/progress.mjs';
+import { sourceOptions } from '../tools/pc/world/source.mjs';
+import { resolveConfig } from 'vite';
 import { approachHeight } from '../src/landmarks/ground-reference.js';
 
 // A shared picture the PC importer does not know stops the whole national pack.
@@ -326,3 +328,12 @@ assert.ok(changes.commands.includes('pc:coverage -- --check-storage'));
 assert.ok(changes.commands.includes('pc:slot:check -- --motion'));
 assert.deepEqual(storageChanges(undefined,nextKeys),[]);
 console.log('[PASS] Storage source, ownership, missing use and key-only sampling');
+
+// Exercise the actual merge with vite.config.js. The inline settings alone
+// do not tell us whether Vite will watch the checkout and generated models.
+const {server}=await resolveConfig(sourceOptions(),'serve');
+assert.equal(server.watch,null,'PC play must not watch the development tree');
+assert.equal(server.hmr,false);
+assert.equal(server.open,false);
+assert.equal(server.host,'127.0.0.1');
+console.log('[PASS] Private PC source without file watching or hot reload');

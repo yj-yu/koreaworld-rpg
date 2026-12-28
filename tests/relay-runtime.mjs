@@ -106,6 +106,28 @@ for (const cancel of [false,true]) {
     fs.readFile = original;
   }
 }
+// A lost delivery stop is still valid JSON with the right route count.
+// It must not retire a checkpoint or turn the second stop into the finish.
+{
+  const original = fs.readFile;
+  const partial = structuredClone(rows);
+  partial[0].stops.pop();
+  const trip = {category:'relay',id:rows[0].id,index:2};
+  const writes = [];
+  const pass = {
+    start:(category,route,index)=>writes.push([category,route.stops[index]]),
+    stop:()=>writes.push('stop')
+  };
+  try {
+    fs.readFile = async () => JSON.stringify(partial);
+    assert.equal(await restore(pass,trip,new Map()),false);
+    assert.deepEqual(writes,[]);
+  } finally {
+    fs.readFile = original;
+  }
+  assert.equal(await restore(pass,trip,new Map()),true);
+  assert.deepEqual(writes,[['relay',rows[0].stops[2]]]);
+}
 const corrupt = structuredClone(rows);
 corrupt[0].stops[0][2] = Number.NaN;
 assert.equal(validate(sample,corrupt),false);

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { stallFor } from '../public/journey/rural/fair-sites.js';
 import { clock } from '../public/journey/rural/daily.js';
 import { blank, execute, radius, valid } from '../public/journey/rural/ledger.js';
 import { distance, regions, route } from '../public/journey/rural/places.js';
@@ -95,4 +97,38 @@ game.scene.userData.fiveDays.today = () => { calls++; return physical; };
 assert.equal(issue(pickup('jeju', 'tangerine', env), env, 'handoff').error, 'away');
 assert.equal(issue(pickup('gimje', 'rice', env, 'wholesale'), env, 'handoff').error, 'away');
 assert.equal(calls, 0);
+// Replay the country's actual market anchors without mounting a scene.
+// Deliver through the real sequence, including the Jeju sea crossing.
+const markets = JSON.parse(readFileSync('public/data/country/fivedays.json', 'utf8')).markets;
+const displaced = new Set();
+for (const [id, region] of Object.entries(regions)) {
+  const stops = route(id, 'fair');
+  const stop = stops.at(-1);
+  const row = markets.find(m => m[0] === stop.name);
+  if (!row) continue;
+  const [, place, days, x, z] = row;
+  const position = loc(x, z);
+  if (distance(position, stop) <= radius) continue;
+  displaced.add(id);
+  const province = place.split('|')[0];
+  assert.equal(stallFor(stop, '서울'), null);
+  assert.equal(stallFor({ ...stop, digits: [8, 9] }, province), null);
+  const base = { ...clock(new Date(2026, 10, 10 + days[0], 10)), actor: 'owner', mode: 'drive' };
+  let state = pickup(id, region.crops[0], base);
+  for (const pier of stops.slice(0, -1)) {
+    assert.equal(issue(state, { ...base, position }, 'handoff').error, 'away');
+    state = issue(state, { ...base, position: pier }, 'handoff').state;
+  }
+  const expected = issue(state, { ...base, position: stop }, 'handoff');
+  assert(expected.earned > 0, id);
+  const here = { ...base, position };
+  assert.deepEqual(issue(state, here, 'handoff'), expected, id);
+  assert.equal(issue(expected.state, here, 'handoff').error, 'empty');
+  assert.equal(issue(state, { ...here, hour: 16 }, 'handoff').error, 'closed');
+  assert.equal(handoffPoint(stop, { ...here, day: base.day + 1 }, radius), stop);
+  // Check just beyond the stall radius on the side away from the old pin.
+  const far = { ...position, lat: position.lat + Math.sign(position.lat - stop.lat) * (radius + 1) / origin.kz };
+  assert.equal(issue(state, { ...base, position: far }, 'handoff').error, 'away');
+}
+for (const id of ['goesan', 'wando', 'jeju', 'tongyeong']) assert(displaced.has(id), id);
 console.log('Fair handoff compatibility, original settlement and live location checks passed.');

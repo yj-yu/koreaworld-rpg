@@ -1,3 +1,4 @@
+import {outerParts} from './window-view.js';
 import {cabinPrompt,targetSeat} from './seats.js';
 import {cabinShape,cabinMesh,flightDeckLeaf,flightDeckDoor,aisle,seats,seatNear} from './cabin.js';
 import {beltOn,cabinScreens,cell} from './cabin-screens.js';
@@ -21,32 +22,6 @@ function screenMesh(T,screens) {
   const mesh=new T.Mesh(quads.geometry(T),new T.MeshBasicMaterial({map:screens.texture,toneMapped:false,side:T.DoubleSide}));
   mesh.name='cabin-screens';
   return mesh;
-}
-
-/** The wings, engines and tail without the fuselage around the viewer, copied from the loaded body. */
-function outerParts(T,body) {
-  const g=body.geometry,{position,normal,color}=g.attributes,all=g.index.array,{start,count}=g.drawRange;
-  const end=Math.min(all.length,start+count),remap=new Map(),pos=[],norm=[],col=[],idx=[];
-  for(let i=start;i<end;i+=3) {
-    const t=[all[i],all[i+1],all[i+2]];
-    if(t.every(v=>Math.abs(position.getX(v))<1.99))continue;
-    for(const v of t) {
-      let n=remap.get(v);
-      if(n==null) {
-        remap.set(v,n=pos.length/3);
-        pos.push(position.getX(v),position.getY(v),position.getZ(v));
-        norm.push(normal.getX(v),normal.getY(v),normal.getZ(v));
-        col.push(color.getX(v),color.getY(v),color.getZ(v));
-      }
-      idx.push(n);
-    }
-  }
-  const out=new T.BufferGeometry();
-  out.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  out.setAttribute('normal',new T.Float32BufferAttribute(norm,3));
-  out.setAttribute('color',new T.Float32BufferAttribute(col,3));
-  out.setIndex(idx);
-  return out;
 }
 
 export function flightView(T,st,model,pilot,toast){
@@ -290,7 +265,6 @@ export function flightView(T,st,model,pilot,toast){
         if(!o.isMesh)return;
         o.geometry.dispose();o.material.map?.dispose();o.material.dispose();
       });
-      screens?.texture.dispose();
     }
   };
   return view;

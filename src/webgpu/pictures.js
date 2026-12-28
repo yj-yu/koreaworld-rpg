@@ -12,6 +12,17 @@ const keyOf = (t, o) => [o.width, o.height, o.depth, o.levels, t.format, t.type,
 const packs = (t, o) => t.source.dataReady && t.format === RGBAFormat && t.type === UnsignedByteType && t.magFilter === LinearFilter && !t.internalFormat && !t.mipmaps.length
   && !t.isArrayTexture && !t.isDataArrayTexture && !(o.depth > 1) && o.width * o.height >= 32768 && o.width % 4 === 0 && o.height % 4 === 0;
 
+// A picture may be late even after the first ten seconds. Poll less often then. Nothing kept by
+// the timer should hold a discarded model, its bindings or the renderer alive.
+function look(store, item, note, left, delay) {
+  const textures = store.deref(), texture = item.deref(), data = note.deref();
+  if (!textures || !texture || !data?.isDefaultTexture || !textures.has(texture) || textures.get(texture) !== data) return;
+  const image = texture.image;
+  if (image && image.complete !== false) { texture.needsUpdate = true; return; }
+  if (--left <= 0) delay = Math.min(2000, delay * 2);
+  setTimeout(look, delay, store, item, note, left, delay);
+}
+
 // A canvas at rest (lib/canvas-rest.js) or a picture still on its way (lib/picture-stream.js) answers with a size and no pixels.
 // WebGLRenderer draws without it and asks again. Three's node renderer noted it as sent with nothing on the card, and the list of
 // bindings that wanted it threw. In a compile that left the target of the compile set, and the canvas froze for the visit.
@@ -26,12 +37,7 @@ export function holdPlaces(textures, backend, { every = 100, tries = 100 } = {})
     const data = this.get(texture);
     backend.createDefaultTexture(texture);
     data.isDefaultTexture = true;
-    const look = left => {
-      if (!left || !this.has(texture) || this.get(texture) !== data || !data.isDefaultTexture) return; // thrown away, or sent
-      if (texture.image && texture.image.complete !== false) texture.needsUpdate = true;
-      else setTimeout(look, every, left - 1);
-    };
-    setTimeout(look, every, tries);
+    setTimeout(look, every, new WeakRef(this), new WeakRef(texture), new WeakRef(data), tries, every);
     return generation;
   };
 }

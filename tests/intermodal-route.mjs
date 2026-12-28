@@ -165,6 +165,17 @@ const dir = { stops: Array(6), modes: [{ base: 0 }, { base: 6 }], walks: [[1, 2,
 const ride = (a, b, d, t) => ({ base: 0, days: 127, flags: 0, line: 'local', runs: [d], calls: [a, 0, 0, b, t, t] });
 const lines = [ride(0, 1, 0, 10), ride(0, 4, 0, 10), ride(4, 2, 20, 5), ride(3, 5, 34, 6)];
 const journey = { from: 0, to: 5, weekday: 0, minute: 0, transfers: 2 };
+// A last boarding must visit the destination after this platform. A
+// previous visit alone should not trigger even a timetable lookup.
+let lookups = 0;
+const passed = { ...ride(5, 0, 10, 5), calls: [5, 0, 0, 0, 5, 5, 3, 10, 10],
+  get runs() { lookups++; return [10]; } };
+const loop = { ...ride(0, 5, 20, 20), calls: [0, 0, 0, 4, 3, 4, 5, 12, 15, 5, 20, 20] };
+const [direct] = search(prepare(dir, [[passed, loop]]), { ...journey, transfers: 0 });
+assert.equal(lookups, 0);
+assert.equal(direct.arrive, 32);
+assert.equal(direct.legs[0].calls, 2);
+
 const [via] = check(dir, prepare(dir, [lines]), lines, journey);
 assert.deepEqual(via.legs.map(l => l.to), [4, 2, 3, 5]);
 assert.equal(via.arrive, 40);

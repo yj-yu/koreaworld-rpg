@@ -20,7 +20,7 @@ function fits(rows) {
 
 // Median splits bound memory even in dense cities. Actual bounding boxes
 // also let offshore searches discard empty ocean without a grid walk.
-export function spatialLeaves(rows, emit, radius = 0) {
+export function spatialLeaves(rows, emit, radius = 0, compareBelow = Infinity) {
   const boxes = [];
   function split(points) {
     const box = bounds(points);
@@ -33,7 +33,7 @@ export function spatialLeaves(rows, emit, radius = 0) {
     const axis = box[2] - box[0] > box[3] - box[1] ? 1 : 2;
     const pivot = points.length >> 1;
     points.sort((a, b) => a[axis] - b[axis]);
-    if (radius > 0) {
+    if (radius > 0 && points.length <= compareBelow) {
       // Count possible query centres in a radius-wide band around each
       // child. The corner term cancels when comparing two pairs of boxes.
       const reach = set => {

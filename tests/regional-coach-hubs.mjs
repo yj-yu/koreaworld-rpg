@@ -64,7 +64,7 @@ let pairs = 0, areas = 0, playable = 0;
 const names = new Set();
 for (const { id } of read('data/regional-transit/index').regions) {
   const raw = read('data/regional-transit/' + id);
-  const added = raw.hubs.filter(h => h.length === 6);
+  const added = raw.hubs.filter(h => h.length === 6 && h[0] === 'coach');
   if (!added.length) continue;
   areas++;
   assert(raw.hubSources.some(s => s.includes('15067528') && s.includes('CC BY-SA')));
