@@ -3714,11 +3714,12 @@ export function createNpcManager(
         companion.rainUntil = companion.courtesyUntil = companion.gm = simT + 2.5;
       }
     } else if (pair.actor) pair.reset();
-    pl?.props(all, isR);
+    const finishHeld = pl?.props(all, isR, undefined, true);
     // Defer the bubble before recording a greeting as seen on landscape phones.
     if (bubA && D.body.classList.contains?.('mb-land') && D.querySelector('#god-vg, #god-wish:not(.min), #hud.xp')) bubA = null;
     drawNear(dt, all, playerPos, bubA);
     finishDraw();
+    finishHeld?.();
     ambFrame(dt, px, pz, h, wKey, low);
     if (!flyH) {
       // The people bring their own shade. Vehicles need this one, and the lamps at night.

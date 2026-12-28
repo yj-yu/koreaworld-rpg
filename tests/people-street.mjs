@@ -126,12 +126,21 @@ for (const [name, b] of Object.entries(pack.breeds)) {
   const { createNearAvatars } = await import('../public/people/street.js');
   hooks.deregister();
   const body = { position: new THREE.Vector3(), ready: true, leg: .8, row: -1, distance: 55, seen: true };
-  let active, held;
+  const joint = bodies[0], carries = createHeld({ THREE: lent, props, group, vertices: 4000 });
+  let active, held, seen = true;
   (await import(stageURL)).set({
     THREE, bank, levels: { seats: [0], add: () => body, fade() {}, remove() {} },
     room() {}, dogs: { begin() {}, end() {} },
     far: { drew: true, show(b, clip, on, needs) { active = on; held = needs.map(n => n.name); return clip; } },
-    finish() { if (body.visible) body.onFar(); },
+    held: carries,
+    finish() {
+      carries.begin(.05);
+      if (body.visible && seen) {
+        if (body.row >= 0) body.onPose(joint.bones);
+        else body.onFar();
+      }
+      carries.end();
+    },
   });
   const street = createNearAvatars({ THREE, scene: new THREE.Scene() });
   await street.ready;
@@ -153,7 +162,27 @@ for (const [name, b] of Object.entries(pack.breeds)) {
   assert.ok(active.some(a => a.name === 'talk_hand'));
   for (let i = 0; i < 20; i++) frame();
   assert.ok(!active.some(a => a.name === 'talk_hand'), 'a stale bubble is silent');
+  // A joint row arrives this frame. Use the actual cup immediately,
+  // even if an earlier far pose left the slot to the fallback renderer.
+  c._bt = '';
+  Object.assign(body,{ distance:2, row:0, bodyY:joint.bodyY, leg:joint.leg,
+    info:{ bones:joint.list }, face:{look(){}}, mood(){} });
+  c.sbg = 5;
+  frame();
+  assert.ok(c._held & DRAWN.bag, 'first close pose already carries the cup');
+  assert.equal(carries.count,1);
+  for (let i=0;i<8;i++) frame();
+  assert.equal(carries.count,1);
+  body.row = -1;
+  frame();
+  assert.ok(held.includes('cup') && c._held & DRAWN.bag);
+  // An unseen, still loading shape cannot leave a loose drink.
+  seen = false;
+  c.sbg = 0;
+  frame();
+  assert.ok(c._held & 32);
   street.dispose();
+  carries.dispose();
 }
 
 console.log(`people street ok: ${names2.length} things, one draw for all of them`);
