@@ -1,5 +1,5 @@
 import { t } from './labels.js';
-import { listPage, findStops } from './directory.js';
+import { listPage, findStops, matchesLine } from './directory.js';
 import { clock, roadDiagram } from './ride.js';
 import { history as historyPage } from './history.js';
 import { areaView } from './network.js';
@@ -47,7 +47,7 @@ export function screens(ui, state, actions) {
     const from = stop(origin);
     const dest = state.screen === 'destination';
     const view = areaView(pack, dest ? state.targetArea : state.originArea);
-    const hits = findStops(view, dest ? from : P, state.query, nm, match, state.filter, dest ? 'exit' : 'board', actions.minute());
+    const hits = findStops(view, dest ? from : P, state.query, nm, match, state.filter, dest ? 'exit' : 'board', actions.minute(), !dest);
     const filters = ['all','rail','coach','port'].map(key => btn(t(key === 'rail' ? 'station' : key), () => {
       state.filter = key === 'all' ? '' : key;
       redraw();
@@ -60,8 +60,8 @@ export function screens(ui, state, actions) {
       + switcher + '<form data-regional><input name="stop" aria-label="' + esc(t('search')) + '" placeholder="' + esc(t('search')) +
       '" value="' + esc(state.query) + '" autocomplete="off"><button class="btn" type="submit">' + t('find') + '</button></form>'
       + '<div class="two" style="flex-wrap:wrap;display:grid;grid-template-columns:1fr 1fr">' + filters + '</div>' + (state.filter ? note(t('candidate')) : ''))
-      + card(t(dest ? 'dest' : 'origin'), hits.map(([s, d]) =>
-        row('🚏', place(s), esc(s.id) + ' / ' + esc(dir(s)), dist(d), () => choose(s.index))).join('') || note(t('none')))
+      + card(t(dest ? 'dest' : 'origin'), hits.map(([s, d, boardLine]) =>
+        row('🚏', place(s), esc(s.id) + ' / ' + esc(dir(s)), dist(d), () => choose(s.index, boardLine))).join('') || note(t('none')))
       + btn(t('records'), actions.viewHistory, 'k') + note(t('source') + ' ' + esc(pack.source));
   }
 
@@ -85,18 +85,20 @@ export function screens(ui, state, actions) {
 
   function board() {
     const from = stop(origin);
-    const entries = planner.board(origin, actions.minute());
+    const { boardLine } = state;
+    const entries = planner.board(origin, actions.minute(), boardLine ? r => matchesLine(r, boardLine) : null);
+    const all = boardLine ? btn(t('all'), () => { state.boardLine = null; show('board'); }, 'k') : '';
     return card(label(from), arr(esc(from.id), side(from)) + btn(t('choose'), () => search(true)) +
       two(guideTo(from), btn(t('change'), () => search(false), 'k')))
       + btn(t('continue'), actions.interchange, 'k')
       + (pack.serviceDate ? note(t('time') + ' ' + esc(pack.serviceDate)) : '')
-      + card(t('bus'), pageOf(entries, e => {
+      + card(t('bus'), all + (pageOf(entries, e => {
         const r = pack.routes[e.route];
         const next = stop(r.stops[e.index + 1]);
         return row('→', (r.areaName ? nm(r.areaName) + ' ' : '') + String(r.name) + ' → ' + headsign(r, e.index),
           (r.orderEstimated ? t('estimate') + ' / ' : '') + t('next') + ' ' + label(next),
           e.ended ? t('ended') : time(e), () => { state.selected = e; show('sequence'); });
-      }) || note(t('noLine'))) + (entries.every(e => e.ended) ? taxi() : '') + note(t('sim'));
+      }) || note(t('noLine')))) + (entries.every(e => e.ended) ? taxi() : '') + note(t('sim'));
   }
 
   function sequence() {

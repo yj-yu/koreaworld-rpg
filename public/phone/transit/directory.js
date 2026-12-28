@@ -168,17 +168,24 @@ function sameLabel(value, q) {
   return s === q || (/[^\da-z가-힣~_.()-]/.test(s) && normalize(s) === q);
 }
 
+const lineLabel = q => q.replace(/(\d[a-z]?)번$/, '$1');
+
+// A departure board opened from a line hit must accept the same set of
+// variants as the directory, including the optional numeric suffix.
+export function matchesLine(route, label) {
+  if (route.name == null) return false;
+  const name = String(route.name);
+  return sameLabel(name, label) || (name.includes('번') && lineLabel(normalize(name)) === label);
+}
+
 // Pool only exact public labels, including loops and short workings.
 // The one-byte-per-stop scratch space is discarded after each search.
 function lineCalls(pack, q, minute) {
   if (!/\d/.test(q) && (q.length < 2 || !/[가-힣]/.test(q))) return null;
-  const label = q.replace(/(\d[a-z]?)번$/, '$1');
+  const label = lineLabel(q);
   let flags;
   for (const route of pack.routes || []) {
-    if (route.name == null) continue;
-    const name = String(route.name);
-    if (!sameLabel(name, label) && !(name.includes('번') &&
-        normalize(name).replace(/(\d[a-z]?)번$/, '$1') === label)) continue;
+    if (!matchesLine(route, label)) continue;
     flags ??= new Uint8Array(pack.stops.length);
     markCalls(flags, route, pack.stops, minute);
   }
@@ -187,7 +194,7 @@ function lineCalls(pack, q, minute) {
 
 // Match platform codes, initials, local scripts and the displayed name.
 // Keep results bounded even for a one-character search on a small screen.
-export function findStops(pack, origin, query, names, match, filter, use, minute = 0) {
+export function findStops(pack, origin, query, names, match, filter, use, minute = 0, includeLine = false) {
   const q = normalize(query);
   const alias = q && facilityAlias(q, filter);
   const role = use === 'board' ? BOARD : use === 'exit' ? EXIT : 0;
@@ -210,7 +217,7 @@ export function findStops(pack, origin, query, names, match, filter, use, minute
     const display = names(s);
     return display !== s && normalize(display) === q;
   };
-  return closest(pack.stops, origin, (stop, position) => {
+  const hits = closest(pack.stops, origin, (stop, position) => {
     if (role && index && !(index.flags[position] & role)) return false;
     const links = hubs?.get(stop);
     if (filter && category(stop.name) !== filter && !links?.some(h => h.kind === filter)) return false;
@@ -239,6 +246,16 @@ export function findStops(pack, origin, query, names, match, filter, use, minute
     if (named || (checkId && match(String(stop.id), q))) return 1;
     return links?.some(h => (!filter || filter === h.kind) && matches(h.name)) ? 1 : 0;
   }, 14);
+  // Carry only a short label to the board. Never keep the per-stop flags
+  // alive through an event handler or narrow a platform-name selection.
+  if (includeLine && role === BOARD && line) {
+    const label = lineLabel(q);
+    for (const hit of hits) {
+      const stop = hit[0];
+      if (normalize(stop.id) !== q && !exact(stop.name)) hit.push(label);
+    }
+  }
+  return hits;
 }
 
 export function listPage(items, start, render, change, button) {
