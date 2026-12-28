@@ -55,4 +55,28 @@ const known = new Set([...TOWN, ...Object.values(WORDS).flat()]);
   const near = [box(0, 0, 2), box(0, -4, 2)];
   assert.deepEqual(openShops(near, [[5, .5, 0, 0, '가']], pip), [0], 'no shop front onto a gap between houses');
 }
+// 6. Two registered points competing for the same board. Rounded from the Muju
+// centre tile, town-fronts fullb placement with flat ground and no prior signs.
+{
+  const face = { nx: -.01692466, nz: -.99985677, w: 3.700573, y: 3.25, h: .9 };
+  const left = row(60169.49763, 173083.62304, '사진관', face);
+  const right = row(60173.49763, 173083.55533, '문구', face);
+  const green = [60172.4, 173088.3, 0, 0, '그린데이'], sandy = [60180.3, 173086.4, 0, 0, '무주ON샌디'];
+  const actual = (other, shops = [green, sandy], named = []) =>
+    nameBoards([other, right], [], shops, named).filter(q => q.real).map(q => [q.x, q.name]);
+  // Green is nearer the right board but is also within reach of the left. Sandy only fits on the right.
+  const both = [[left.x, green[4]], [right.x, sandy[4]]];
+  assert.deepEqual(actual(left), both);
+  assert.deepEqual(actual(left, [sandy, green, sandy]), both);
+  const onlyGreen = [[right.x, green[4]]];
+  assert.deepEqual(actual(left, [green]), onlyGreen);
+  assert.deepEqual(actual(left, [green, sandy], [sandy[4]]), onlyGreen);
+  for (const change of [{ y: 7 }, { z: left.z - 1 }, { x: left.x - 1 }, { nx: 1, nz: 0 }]) {
+    assert.deepEqual(actual({ ...left, ...change }), onlyGreen, 'never move a winner off its row');
+  }
+  const busy = [left.x, left.z, 2.8, 3.8, 1.8, face.nx, face.nz];
+  assert.deepEqual(nameBoards([left, right], busy, [green, sandy], []).map(q => q.name), [green[4]]);
+  const first = [left.x, left.z, 0, 1, '상회'];
+  assert.deepEqual(actual(left, [first, green, sandy]), [[left.x, first[4]], ...onlyGreen], 'keep occupied neighbours');
+}
 console.log('[PASS] town-signs');

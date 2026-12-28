@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { PORTS, LINES } from '../public/harbours/ports.js';
 import { LANES } from '../public/harbours/lanes.js';
 import { lines, stateAt, poseAt, STAY, OUT, IN, hhmm } from '../public/harbours/service.js';
-import { plan, solids, build, boardMesh, places, world, inside, SIZE } from '../public/harbours/quay.js';
+import { plan, solids, build, boardMesh, places, world, inside, gatePass, SIZE } from '../public/harbours/quay.js';
 import { link, onward, pierSolids } from '../public/harbours/river.js';
 import { SHAPES, createSolids } from '../public/traffic-ext/moving-solids.js';
 const { hypot, sin, cos, atan2, abs, PI, max } = Math, wrap = a => abs(atan2(sin(a), cos(a)));
@@ -69,6 +69,41 @@ for (const ship of ['ferry', 'cruise']) for (const flip of [0, PI]) for (const l
 }
 assert.equal(plan({ at: [0, 0], f: 0, yaw: 0, door: DOOR.ferry }, () => 0, () => 3), null, 'no quay without a shore');
 console.log(`[PASS] 3. ${walks} quays walked from the land to the ship`);
+
+// Returning passengers have no onward ticket. Exercise the moving gate at the
+// actual berths and headings, with level dry terrain to isolate gate contact.
+let exits = 0;
+for (const line of lines) for (const e of [0, 1]) {
+  const id = e ? line.b : line.a, { at, ship = 'ferry' } = PORTS[id];
+  const w = line.ways[e], away = w.at(w.T * 0.02 + 6);
+  const yaw = [w.f, w.f + PI].find(a => (away.x - at[0]) * cos(a) - (away.z - at[1]) * sin(a) < 0);
+  const p = plan({ at, ship, yaw, f: w.f, door: DOOR[ship] }, () => 2, () => 0);
+  const S = createSolids(), gate = S.add(solids(p).gate), g = p.gang;
+  S.move(gate, p.x, 0, p.z, p.s, p.c);
+  for (const step of [0.01, 1 / 60, 0.06, 0.15]) {
+    let x = -1;
+    const move = (dx, open, paid) => {
+      gate.on = !gatePass(open, paid, gate.on, x);
+      const [X, Z] = world(p, g.x1 + x + dx, g.z), player = { x: X, z: Z };
+      S.push(player, 0.3, p.y + RISE, p.y + RISE, {});
+      x = inside(p, player.x, player.z)[0] - g.x1;
+    };
+    for (let i = 0; i < 3 / step && x < 1; i++) {
+      const last = x;
+      move(step, true, false);
+      assert.ok(abs(x - last - step) < 1e-7, `${id} exit interrupted at ${last} with step ${step}`);
+    }
+    assert.ok(x >= 1 && gate.on, `${id} closes behind passenger`);
+    for (let i = 0; i < 2 / step; i++) move(-step, true, false);
+    assert.ok(x > 0.25, `${id} return trip needs a ticket`);
+    for (let i = 0; i < 2 / step; i++) move(-step, false, true);
+    assert.ok(x > 0.25, `${id} no late boarding`);
+    for (let i = 0; i < 2 / step; i++) move(-step, true, true);
+    assert.ok(x < 0, `${id} paid boarding`);
+    exits++;
+  }
+}
+console.log(`[PASS] ${exits} gate crossings including slow disembarkation`);
 
 // 4. Han river piers: the bridge starts on the pontoon's edge, reaches the shore, and goes on down to the ground where the bank is lower
 const W = JSON.parse(fs.readFileSync('public/data/hangang-water.json', 'utf8')), key = Object.keys(W).find(k => Array.isArray(W[k]) && W[k][0]?.shore !== undefined), piers = W[key] ?? []; assert.ok(piers.length >= 7, 'piers of hangang-water.json');

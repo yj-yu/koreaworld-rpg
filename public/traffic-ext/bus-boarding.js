@@ -203,19 +203,58 @@ export function createBusBoarding(c) {
   const eta = () => call && !call.came ? call.d / PACE : 0;
 
   // ---- 고속버스: 행선지와 건너뛰기 ----
-  let places = [], placesAt = null, placesN = 0;
-  /** 이 정류장에서 고속버스로 갈 수 있는 곳. 노선을 다시 놓을 때만 새로 센다 */
-  // 행선지를 실제 터미널 이름과 시군으로도 찾게 한다 (번들 밖 bus-terminals.js, 고속버스 정류장에 섰을 때만 받고 떠나면 놓는다)
-  let TP = null, tpAsked = false;
-  const terms = L => { if (L.length && !tpAsked) { tpAsked = true; import('./bus-terminals.js').then(m => { TP = m.createTerminalPlaces(); TP.tag(L); }, () => {}); } return TP ? TP.tag(L) : L; };
+  let places = [], placesAt, placesN, service, terminals, opening, disposed = false;
+  // The optional module and its data are visit-scoped. Keep the original
+  // destinations available while alias search is loading or offline.
+  function clearPlaces() {
+    if (!placesN) return;
+    clearTimeout(opening?.timer);
+    opening = null;
+    terminals?.release();
+    terminals = placesAt = placesN = service = null;
+    places = [];
+    picker.close();
+  }
+  function warmPlaces() {
+    if (terminals || opening || !places.length) return;
+    const visit = opening = {};
+    let delay = 1000;
+    function attempt() {
+      if (opening !== visit) return;
+      import('./bus-terminals.js').then(module => {
+        if (opening !== visit) return;
+        opening = null;
+        terminals = module.createTerminalPlaces(undefined, () => {
+          if (picker.open && !disposed && !step && !c.rider()) picker.refresh(priced());
+        });
+        terminals.tag(places);
+      }, () => {
+        if (opening !== visit) return;
+        visit.timer = setTimeout(attempt, delay);
+        delay = min(60000, delay * 4);
+      });
+    }
+    attempt();
+  }
   function reach() {
-    const S = c.service?.(); if (!stop || !S?.coach) { TP?.release(); return (places = []); }
-    if (placesAt !== c.routes() || placesN !== stop) { placesAt = c.routes(); placesN = stop; places = S.places(stop); terms(places); if (S.wish && places.length && !places.some(p => p.name === S.wish)) S.wish = ''; }
+    const S = c.service?.();
+    if (disposed || !stop || c.rider() || !S?.coach) { clearPlaces(); return places; }
+    const routes = c.routes();
+    if (placesAt !== routes || placesN !== stop || service !== S) {
+      clearPlaces();
+      placesAt = routes; placesN = stop; service = S;
+      places = S.places(stop);
+      warmPlaces();
+      if (S.wish && places.length && !places.some(p => p.name === S.wish)) S.wish = '';
+    }
     return places;
   }
   /** 깃든 시민의 나이와 버스 시계로 셈한 고속버스 요금. 목록에 보이는 값과 단말기에서 내는 값이 같다 */
   const quote = (kind, km) => coachQuote(kind, km, { age: G()?.npc?.life?.n?.age, min: c.service?.()?.minute });
-  const priced = () => terms(reach()).map(p => ({ ...p, fare: quote(p.kind, p.km).n }));
+  const priced = () => {
+    const list = reach();
+    return (terminals ? terminals.tag(list) : list).map(p => ({ ...p, fare: quote(p.kind, p.km).n }));
+  };
   /** 고른 곳으로 가는 버스가 길 건너 정류장에만 서나 */
   const far = name => !!name && !!reach().find(p => p.name === name)?.across;
   const picker = createPicker({ tr, place, pick(name) { const S = c.service?.(); if (S) { S.wish = name; if (name && !armed && !far(name)) wait(true); if (far(name)) armed = false; if (call && !fits(call.bus)) release(); gap = 0; } view(); } });
@@ -320,7 +359,7 @@ export function createBusBoarding(c) {
       else {
         const [x, z] = doorPoint(bus, 0, tap && s.paid < 2 ? IN + .28 : IN), k = max(0, min(1, (OUT - lat) / (OUT - FLANK)));
         const d = stride(x, z, 1.1, dt, s.y0 + (m[5] - s.y0) * k + stepUp(lat));
-        if (s.paid === 2 && d < .05) { end(); c.ride(bus); return true; }
+        if (s.paid === 2 && d < .05) { end(); clearPlaces(); c.ride(bus); return true; }
       }
     } else {
       const [x, z] = doorPoint(bus, s.gate, 2.35), lat = onBus(bus, P.x, P.z)[0], k = max(0, min(1, (lat - IN) / (2.1 - IN)));
@@ -441,11 +480,12 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
 
   let tick = 0;
   function frame(dt) {
+    if (disposed) return;
     const bus = c.rider(), t = c.trip();
     drawDoors(c.THREE, c.scene, fleet(), now(), G()?.camera?.position || P, c.uBusDoor, c.night(), a => a === bus && !!t?.cabinInside);
     if (step && st.seat !== control) step = null;
     if (bus) {
-      armed = false; stop = null;
+      armed = false; stop = null; clearPlaces();
       if (call) release();
       if (t.bell) {
         if (t.stops > t.bell.stops) t.bell = null;
@@ -471,7 +511,8 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
         scan = .4;
         const e = st.mode === 'walk' && !busy() && !st.bike ? findStop() : null;
         if (!e && stop && !stop.dead && (stop.stopS > 0 || (gone += .4) < 5) && (step || armed)) { /* 정류장 자료를 다시 만드는 동안에는 기다린다 */ }
-        else if (e !== stop) { if (!e || !stop) stay = 0; stop = e; gone = 0; }
+        else if (e !== stop) { clearPlaces(); if (!e || !stop) stay = 0; stop = e; gone = 0; }
+        if (placesN && !c.service?.()?.coach) clearPlaces();
         if (stop) fit(stop);
         if (call && (call.e !== stop && hypot(at(call.e, call.e.stopS)[0] - P.x, at(call.e, call.e.stopS)[1] - P.z) > 60)) { release(); }
       }
@@ -498,8 +539,8 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     /** 같은 채널의 다른 플레이어와 같은 버스를 본다. kit: ./shared-bus.js (online/univ-online.js가 함께하기를 켰을 때만 받는다) */
     share: kit => SB ||= kit.createSharedBus(c), shared: ag => SB?.begin(ag) || null,
     /** 걷지 않고 바로 타기 (점검용) */
-    seat(ag) { end(); return c.ride(ag); },
+    seat(ag) { end(); clearPlaces(); return c.ride(ag); },
     get stepping() { return step?.bus || null; }, get stop() { return stop; }, get call() { return call; }, get armed() { return armed; }, get served() { return served; },
-    dispose() { bar?.remove(); picker.close(); },
+    dispose() { disposed = true; clearPlaces(); bar?.remove(); picker.close(); },
   };
 }

@@ -4,7 +4,7 @@ import { chain, place, tubeAxis } from '../public/structs/rail-bores/axis.js';
 import { CURVED, MOUTH } from '../public/structs/rail-bores/codec.js';
 import { pieceIndex, walkOut } from '../public/structs/rail-bores/chain.js';
 import { GRADE, agree, applyProfile, cuttingOf, profile } from '../public/structs/rail-bores/approach.js';
-import { STEEPEST, coverAt, layBore } from '../public/structs/rail-bores/level.js';
+import { STEEPEST, coverAt, hillBehind, layBore } from '../public/structs/rail-bores/level.js';
 import { onFace, vault } from '../public/structs/rail-bores/section.js';
 import { drawBore, spans } from '../public/structs/rail-bores/draw.js';
 import { drawCutting } from '../public/structs/rail-bores/cutting.js';
@@ -63,6 +63,7 @@ assert.equal(layBore(t, () => null, G), null, 'nor without a track');
 const steep = layBore(t, x => x ? level + 40 : level, G); near(steep.y(0), level); near(steep.y(600), level + 40);
 const lone = layBore({ ...t, kind: MOUTH, tracks: [[[0, 0], [140, 0]]], leads: [[0, 0]] }, () => level, G);
 assert.ok(lone.cover[0] >= 0 && lone.cover[1] === -1);
+assert.ok(hillBehind(t, 0, level, G) && hillBehind(t, 1, level, G) && !hillBehind(t, 0, 20, () => 24));
 assert.equal(coverAt(s => ({ x: s, z: 0, y: 20 }), 600, 8, () => null, 70), -1);
 
 // Openings: a floor under every cut, and a new signature when the ground moves.

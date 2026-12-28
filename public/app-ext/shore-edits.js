@@ -26,3 +26,15 @@ export const OVER_SEA = [
   ['Hakdong tour boat pier, foot', 128.64075, 34.77266, 26],
 ].map(([, lon, lat, r]) => [X(lon), Z(lat), r]);
 export const overSea = (x, z) => OVER_SEA.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r);
+
+// 영덕 장사상륙작전 전승기념관은 바다 위에 놓인다. 선체 안 한 점을 건물과 지형, 보행교에 공유한다.
+export const jangsa = {
+  hull: [211846, 142724],
+  contains(tx, tz, size) {
+    return tx === Math.floor(this.hull[0] / size) && tz === Math.floor(this.hull[1] / size);
+  },
+  async fit(roads, flag) {
+    const lane = await import('../coast/jangsa-lane.js').catch(() => null);
+    lane?.trimGangway(roads, this.hull, flag);
+  }
+};

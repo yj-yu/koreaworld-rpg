@@ -39,7 +39,9 @@ export function shapes(THREE) {
     },
     /** uv: false leaves the places on a picture out where there is none */
     finish(uv = true) {
-      const g = new THREE.BufferGeometry(), F = (a, k) => new THREE.BufferAttribute(new Float32Array(a), k); g.setAttribute('position', F(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(NO.map(a => round(a * 127))), 3, true)); g.setAttribute('color', new THREE.BufferAttribute(new Uint16Array(C.map(a => round(a * 65535))), 3, true)); if (uv) g.setAttribute('uv', F(U, 2)); g.setAttribute('aWave', new THREE.BufferAttribute(new Int8Array(W.map(a => round(a * 127))), 1, true));
+      const g = new THREE.BufferGeometry(), F = (a, k) => new THREE.BufferAttribute(new Float32Array(a), k); g.setAttribute('position', F(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(NO.map(a => round(a * 127))), 3, true)); g.setAttribute('color', new THREE.BufferAttribute(new Uint16Array(C.map(a => round(a * 65535))), 3, true)); if (uv) g.setAttribute('uv', F(U, 2));
+      // One lone byte for each corner has no vertex format in WebGPU, and the whole picture went back to WebGL at the guards of Gwanghwamun.
+      g.setAttribute('aWave', globalThis.__game?.renderer?.isWebGPURenderer ? F(W, 1) : new THREE.BufferAttribute(new Int8Array(W.map(a => round(a * 127))), 1, true));
       g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(B), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(B.map((_, i) => i % 4 ? 0 : 255)), 4, true)); return g;
     },
   };

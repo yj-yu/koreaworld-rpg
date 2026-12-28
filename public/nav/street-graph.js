@@ -9,7 +9,6 @@ const SNAP = 4, PIN = .2; // 20 cm is the routed endpoint tolerance in the traff
 function grid(size) {
   const cells = new Map();
   return {
-    add(x, z, v) { const k = key(floor(x / size), floor(z / size)), a = cells.get(k); if (a) a.push(v); else cells.set(k, [v]); },
     line(ax, az, bx, bz, v) {
       const i1 = floor(max(ax, bx) / size), j0 = floor(min(az, bz) / size), j1 = floor(max(az, bz) / size), l2 = (bx - ax) ** 2 + (bz - az) ** 2 || 1;
       for (let i = floor(min(ax, bx) / size); i <= i1; i++) for (let j = j0; j <= j1; j++) {
@@ -28,16 +27,50 @@ function grid(size) {
   };
 }
 
+// One worker indexes the whole national atlas, plus the regional packs at both endpoints.
+// Chain node numbers in fixed buckets instead of allocating a Map entry and array per snap
+// cell. The total number of source vertices bounds the number of distinct nodes.
+function pinIndex(sets, X, Z, only) {
+  let count = 0;
+  for (const { roads } of sets) for (const r of roads) count += max(1, (r.length - 2) >> 1);
+  const heads = new Uint32Array(2 ** Math.ceil(Math.log2(count || 1))), next = new Uint32Array(count);
+  const size = SNAP * 4, mask = heads.length - 1;
+  const hash = (a, b) => (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) & mask;
+
+  // Equal distances used to take the first 4 m cell in x,z order, then its first insertion.
+  function earlier(i, j) {
+    return (floor(X[i] / SNAP) - floor(X[j] / SNAP) || floor(Z[i] / SNAP) - floor(Z[j] / SNAP) || i - j) < 0;
+  }
+  return (x, z) => {
+    let best = -1, bd = SNAP;
+    const x1 = floor((x + SNAP) / size), z0 = floor((z - SNAP) / size), z1 = floor((z + SNAP) / size);
+    for (let a = floor((x - SNAP) / size); a <= x1; a++) for (let b = z0; b <= z1; b++) {
+      for (let i = heads[hash(a, b)] - 1; i >= 0; i = next[i] - 1) {
+        const dx = X[i] - x, dz = Z[i] - z;
+        if (abs(dx) >= SNAP || abs(dz) >= SNAP) continue;
+        const d = hypot(dx, dz);
+        if (d < bd || d === bd && best >= 0 && earlier(i, best)) { bd = d; best = i; }
+      }
+    }
+    if (best >= 0) return best;
+    const bucket = hash(floor(x / size), floor(z / size)), n = X.length;
+    next[n] = heads[bucket]; heads[bucket] = n + 1;
+    X.push(x); Z.push(z); only.push(0);
+    return n;
+  };
+}
+
+// The graph keeps this function during path finding. Capture only the coordinates,
+// allowing temporary node and junction indexes to be collected.
+const projection = (X, Z) => (s, x, z) => {
+  const dx = X[s.b] - X[s.a], dz = Z[s.b] - Z[s.a], t = max(0, min(1, ((x - X[s.a]) * dx + (z - Z[s.a]) * dz) / (dx * dx + dz * dz || 1)));
+  return [t, X[s.a] + t * dx, Z[s.a] + t * dz];
+};
+
 /** `sets` are { roads, ow, reach }: an end that touches nothing is joined to a street within `reach` metres of its kerb. */
 export function streetGraph(sets) {
-  const X = [], Z = [], only = [], at = grid(SNAP), segs = [];
-  const node = (x, z) => {
-    let best = -1, bd = SNAP;
-    at.near(x, z, SNAP, i => { const d = hypot(X[i] - x, Z[i] - z); if (d < bd) { bd = d; best = i; } });
-    if (best >= 0) return best;
-    at.add(x, z, X.length); X.push(x); Z.push(z); only.push(0);
-    return X.length - 1;
-  };
+  const X = [], Z = [], only = [], segs = [];
+  let node = pinIndex(sets, X, Z, only);
 
   // A dangling arm can be present in the SKRR pack and in the streamed
   // tile. A positive entry keeps the sole eligible segment number plus one.
@@ -91,12 +124,10 @@ export function streetGraph(sets) {
       touch(a, i - 2, r, eligible); touch(b, i, r, eligible); a = b;
     }
   });
+  node = null; // Finished snapping before allocating the segment grid.
   const lines = grid(200);
   segs.forEach((s, i) => lines.line(X[s.a], Z[s.a], X[s.b], Z[s.b], i));
-  const project = (s, x, z) => {
-    const dx = X[s.b] - X[s.a], dz = Z[s.b] - Z[s.a], t = max(0, min(1, ((x - X[s.a]) * dx + (z - Z[s.a]) * dz) / (dx * dx + dz * dz || 1)));
-    return [t, X[s.a] + t * dx, Z[s.a] + t * dz];
-  };
+  const project = projection(X, Z);
   function joinCopy(n, own) {
     const x = X[n], z = Z[n];
     let best = null, bd = 1, bt = 0, blocked = false;

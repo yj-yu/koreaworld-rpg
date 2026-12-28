@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import unicodedata
 
-from portal_source import LICENSE, TABLES, download
+from portal_source import LICENSE, TABLES, Table, download
 
 
 TARGET = Path(__file__).resolve().parents[2] / "data/places/portal-regions.json"
@@ -99,18 +99,27 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--download", action="store_true", required=True)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--leisure", action="store_true",
+                        help="Refresh only public parks and museums")
     args = parser.parse_args()
+    tables, target = TABLES, TARGET
+    if args.leisure:
+        target = TARGET.with_name("portal-leisure.json")
+        tables = {
+            "museum": Table(15017323, "전국박물관미술관정보표준데이터", "시설명", 600),
+            "park": Table(15012890, "전국도시공원정보표준데이터", "공원명", 12000),
+        }
     groups = {}
-    for kind, table in TABLES.items():
+    for kind, table in tables.items():
         batch = groups[kind] = snapshot(table, download(table))
         print(kind, batch["inputRows"], "read,", len(batch["rows"]), "kept")
     data = {"version": 1, "fields": ["name", "lat", "lon"], "groups": groups}
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     if args.check:
-        if TARGET.read_text(encoding="utf-8") != text:
+        if target.read_text(encoding="utf-8") != text:
             raise SystemExit("Public tables changed, review and regenerate the snapshot")
     else:
-        TARGET.write_text(text, encoding="utf-8")
+        target.write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":

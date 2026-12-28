@@ -70,7 +70,33 @@ for (let n = 0; n < 3 && !(r?.state === 'there'); n++) {
   far = Math.hypot(r.ag.motion[4] - YX, r.ag.motion[6] - YZ); if (r.state !== 'there') { console.log(`ambulance ${n + 1}: ${r.state}, ${far.toFixed(0)} m away`); r.cancel(); run(60); }
 }
 assert.ok(r.state === 'there' && far < 20, `${r.state}, ${far.toFixed(0)} m away (106 m before)`); r.release();
-await go(BX, BZ); let touch = 0, cars = 0, svc = 0;
+await go(BX, BZ);
+// Block unassigned cars at the decision point. A driver must not commit
+// to an approach that ends in a driveway, even if the other turns are busy.
+{
+  const car = { slot: 1 }, lights = { slot: 1, emg: true, sr: true };
+  const call = { ...lights, em: {} }, home = { ...car, home: {} }, chase = { ...car, pursuit: true };
+  const service = b => b.ly?.svc, stem = b => b.ly?.k === 1, dead = b => b.ly?.k === 0 && !b.ly.out && !b.ly.svc;
+  function reserved(e, only) {
+    if (!A.next(call, e, only)) return 0;
+    assert.ok(A.next(home, e, only) && A.next(chase, e, only), 'response paths stay open');
+    assert.ok(!A.next(car, e, only) && !A.next(lights, e, only), 'unassigned turn at ' + e.id);
+    return 1;
+  }
+  let entrances = 0, stems = 0, ends = 0, exits = 0;
+  for (const e of A.list) {
+    if (e.ly.k === 2 || e.ly.svc) continue;
+    entrances += reserved(e, service);
+    if (e.ly.k || !e.ly.out) continue;
+    stems += reserved(e, stem);
+    ends += reserved(e, dead);
+    assert.ok(A.next(car, e) && A.next(lights, e), 'must still find a way out at ' + e.id);
+    exits++;
+  }
+  assert.ok(entrances && stems && ends && exits, 'sample all three turn types and through traffic');
+  console.log(`[PASS] ${entrances} service turns, ${stems} stems, ${ends} dead ends excluded with ${exits} exits retained`);
+}
+let touch = 0, cars = 0, svc = 0;
 for (let i = 0; i < 30 * 60; i++) {
   run(1); if (i % 60 === 0) await tick(1); const L = T.agents.filter(inAlley); cars += L.length;
   for (const a of L) { if (a.edge.ly.svc && !a.em && !a.pursuit && !a.home) svc++; for (const b of L) if (b !== a && Math.hypot(b.motion[4] - a.motion[4], b.motion[6] - a.motion[6]) < 9 && overlap(a, b) > .3) touch++; }

@@ -41,6 +41,36 @@ export function decodeLots(view, X, Z) {
   return { n, lots, lotOf };
 }
 
+/** The recorded point has priority within 12 m. Farther out, let a walker
+ * read the tariff beside one of this lot's estimated stalls. Do not extend
+ * shared source points or turn the entire estimated footprint into a trigger.
+ * layoutLot searches up to 100 m along a road found within 40 m plus the
+ * kerb offset. The outer filter is checked against all shipped stalls.
+ */
+export function boardNear(tiles, x, z) {
+  let point = null, bay = null;
+  for (const t of tiles) {
+    const ox = t.X * TILE, oz = t.Z * TILE;
+    if (x < ox - 12 || x > ox + TILE + 12 || z < oz - 12 || z > oz + TILE + 12) continue;
+    for (const lot of t.lots) {
+      const dx = lot.x - x, dz = lot.z - z;
+      if (Math.abs(dx) > 163 || Math.abs(dz) > 163) continue;
+      const d2 = dx * dx + dz * dz;
+      if (d2 <= 144 && (!point || d2 < point.d2)) point = { lot, x: lot.x, z: lot.z, d2, r: 12 };
+      if (point || lot.shared || !lot.n || lot.s0 + lot.n > t.n) continue;
+      for (let i = lot.s0; i < lot.s0 + lot.n; i++) {
+        const bx = ox + t.view.getUint16(8 + 6 * i, true) * Q;
+        if (Math.abs(bx - x) > 3) continue;
+        const bz = oz + t.view.getUint16(10 + 6 * i, true) * Q;
+        const distance = (bx - x) ** 2 + (bz - z) ** 2;
+        if (distance <= 9 && (!bay || distance < bay.d2)) bay = { lot, x: bx, z: bz, d2: distance, r: 3 };
+      }
+    }
+  }
+  const hit = point || bay;
+  return hit && { lot: hit.lot, x: hit.x, z: hit.z, d: Math.sqrt(hit.d2), r: hit.r };
+}
+
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 /** every way a tile can break its format, as text; empty when the tile is sound */
 export function tileErrors(view) {

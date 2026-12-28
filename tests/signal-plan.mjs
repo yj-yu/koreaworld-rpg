@@ -104,6 +104,9 @@ try {
   }
   const [e, n] = left, L = lights[e.el], sr = nodes[e.v][3].reduce((r, id) => Math.max(r, edges[id].w / 2), e.w / 2) + 7, line = e.L - sr - car.len / 2;
   const eye = new THREE.Vector3(e.mx + 120, 0, e.mz + 120), t0 = 420 - L[4] + e.ea * L.s1;
+  // This sedan represents a vehicle already approaching the stop line.
+  // Keep it in service even when overnight demand removes most slots.
+  car.densityRoll = 0;
   Object.assign(car, { active: true, edge: e, nf: e, nx: n, n2e: null, n2: null, turn: 1, lane: 0, cv: null, bx: -1, bxE: null, bt: 1e9 });
   car.motion.set([line - 12, 6, 0, 0, e.mx, 0, e.mz, e.dx1, e.dz1]);
   const born = car.spawnN;

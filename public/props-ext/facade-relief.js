@@ -15,6 +15,7 @@
 //   cafe-fronts.js, the open bays of car repair and hardware shops from garages.js, the rooms of laundries from laundries.js. All are drawn by the same two meshes.
 import { bared, cafeFronts, cafePieces } from './cafe-fronts.js';
 import { garageFronts, garagePieces, garages } from './garages.js';
+import { aptSide, aptWall, schemeOf } from '../structs/house-types.js';
 import { coins, LAUNDRY, LAUNDRY_KIT, laundryFronts, laundryPieces } from './laundries.js';
 import { COARSE, cullToView, texel } from './view-cull.js';
 import { GARAGE, WORK, WORKS, collector, isBay as isWorkBay, workBays } from './workshop-fronts.js';
@@ -36,7 +37,8 @@ const PART = [
 // Round to tens first, as in the wall shader. A value just below 6000 still has no window override.
 const windowPattern = D => Math.round(D / 10) % 100;
 // Apartment towers built since about 2015, the same numbers as estateWide and estateTone in the wall shader.
-export const openWidth = (c, bay) => c === 8 && (bay + 1 & 3) > 1 ? .27 : FRAME[c];
+// scheme: number of the paint of an older block (house-types.js), -1 for every other wall.
+export const openWidth = (c, bay, scheme = -1) => c === 8 && (bay + 1 & 3) > 1 ? .27 : c === 3 && scheme >= 0 ? aptSide(bay) : FRAME[c];
 const DARK = [[.088, .093, .10], [.118, .102, .09], [.074, .086, .108]], FOOT = [.23, .215, .195];
 export function estateTone(rgb, D, bay, row) {
   const plan = windowPattern(D), q = bay & 3, dark = DARK[D < 6500 ? 0 : D < 7500 ? 1 : 2], edge = q === 0 || q === 3;
@@ -104,7 +106,7 @@ export function cladding(r, g, b) {
 // The other shop buildings: granite slabs, small tile and sheet metal, again picked by the hue of the base colour (estimated
 // colours and shares). Same table as finishOf in the wall shader.
 const FINISH = [[-1, .43, .45, .47], [-.04, .15, .152, .155], [-.015, .46, .455, .445], [.003, .6, .6, .575],
-  [.048, .52, .505, .475], [.062, .58, .555, .495], [.074, .52, .475, .43], [.088, .5, .48, .45],
+  [.048, .52, .505, .475], [.062, .58, .555, .495], [.0676, .60, .57, .505], [.0707, .50, .505, .495], [.074, .52, .475, .43], [.088, .5, .48, .45],
   [.1, .26, .165, .125], [.112, .47, .405, .32]];
 export function finish(r, g, b) {
   const s = r + g + b, h = (r - b) / Math.max(s, 1e-4), k = cl(.45 + .3 * s, .6, 1.1);
@@ -230,6 +232,7 @@ export function faceWindows(F, o, cx, cz, emit) {
   const D0 = F[o + 10], D1 = F[o + 11], over = D0 >= 5000, seed = F[o + 20];
   const base = y0 - D0, [c, r, g, b] = wallClass(F[o + 17], F[o + 18], F[o + 19], over ? D0 : 0, seed, x0, z0, base);
   const joinery = frameFinish(c, seed), P = PART[c], sill = SILL[c], lin = LINTEL[c], R = body(c, r, g, b, over || r !== F[o + 17]), H = (y1 - y0) / (v1 - v0);
+  const scheme = c === 3 && !over ? schemeOf([r, g, b]) : -1;
   const named = over && windowPattern(D0) > 0; // a registered window pattern has no plant floor
   const block = Math.floor(v1 / 512), vb = block > 0 ? block * 512 + 16 : 0, ua = Math.min(u0 + du * s0, u0 + du * s1), ub = Math.max(u0 + du * s0, u0 + du * s1);
   // straight pieces: a ledge from s = a to b with its top at y, and an upright pipe
@@ -243,7 +246,7 @@ export function faceWindows(F, o, cx, cz, emit) {
   const rowA = Math.floor(v0 - vb + 1e-3), rowB = Math.min(STOREYS - 1, Math.floor(v1 - vb - 1e-3));
   for (let bay = Math.floor(ua); bay <= Math.floor(ub); bay++) {
     // opening edges along the wall, left to right as seen from outside
-    const fr = openWidth(c, bay);
+    const fr = openWidth(c, bay, scheme);
     let sa = (bay + fr - u0) / du, sb = (bay + 1 - fr - u0) / du;
     if (sa > sb) { const t = sa; sa = sb; sb = t; }
     const cutL = sa < 0, cutR = sb > 1;
@@ -271,7 +274,7 @@ export function faceWindows(F, o, cx, cz, emit) {
       // the shader's rail sits at .245 of the opening, the render class has its transom at .64 of the storey
       if (P[4] > 0 && !small) { const y = at(c === 1 ? P[4] : sill + P[4] * (lin - sill)); rail = (y - ya) / (yb - ya); if (rail < .08 || rail > .92) rail = -1; }
       const k = over ? 1 : cl((ya - (y0 + 3.2 - D0)) / 3.2 + 1, 0, 1); // foot shade of the painted wall
-      const tone = c === 8 ? estateTone([r, g, b], D0, bay, row) : R;
+      const tone = c === 8 ? estateTone([r, g, b], D0, bay, row) : scheme >= 0 ? aptWall([r, g, b], scheme, bay, row) : R;
       const m = q => F[o + 14 + q] + (F[o + 17 + q] - F[o + 14 + q]) * k;
       emit(x0 + dx * pa, z0 + dz * pa, dx * (pb - pa), dz * (pb - pa), ya, yb, small ? .03 : P[0], over ? D0 : ya - y0 + D0 + (D1 - D0) * (pa + pb) / 2,
         uA, v0 + (ya - y0) / H, uB, v0 + (yb - y0) / H, m(0), m(1), m(2), open && !small ? P[1] : 0,
