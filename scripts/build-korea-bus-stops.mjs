@@ -33,7 +33,9 @@ for (const g of fs.readdirSync(ROUTES)) for (const f of fs.readdirSync(path.join
   if (!f.endsWith('.json')) continue;
   const j = JSON.parse(fs.readFileSync(path.join(ROUTES, g, f), 'utf8')), used = new Set(j.routes.flatMap(r => r.stops));
   for (const i of used) {
-    const [, , lat, lon] = j.stops[i], k = lat + ',' + lon; if (seen.has(k)) continue; seen.add(k);
+    const [, name, lat, lon] = j.stops[i];
+    if (PASS.test(name)) continue;
+    const k = lat + ',' + lon; if (seen.has(k)) continue; seen.add(k);
     const [x, z] = xz(lon, lat), p = placeStop(x, z), q = typeof p === 'string' ? { x, z } : p;
     put(sites, HIT, q.x, q.z); put(towns, AREA, q.x, q.z);
   }
@@ -53,6 +55,8 @@ for (const s of nationalStops()) {
 }
 for (const l of zlib.gunzipSync(fs.readFileSync(path.join(ROOT, 'data/bus/official/osm-stops.tsv.gz'))).toString('utf8').trimEnd().split('\n')) {
   const f = l.split('\t'), r = [+f[0], +f[1], +f[2], +f[3], f[4], f[5] || '', f[6] || ''], x = r[0] / 10, z = r[1] / 10;
+  // Filter before merging too: a closed point must not donate route numbers.
+  if (PASS.test(r[4])) { inc('osmPass'); continue; }
   let twin = null;
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of near.get(cell(x) + a + ',' + (cell(z) + b)) || []) { const d = Math.hypot(q[0] - r[0], q[1] - r[1]); if (d < NEAR * 10 && (!twin || d < twin[0])) twin = [d, q]; }
   if (twin) { if (r[6] && !twin[1][6] && twin[1][2] * r[2] + twin[1][3] * r[3] > 0) twin[1][6] = r[6]; inc('osmTwin'); continue; }

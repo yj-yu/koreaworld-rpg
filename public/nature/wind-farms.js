@@ -53,7 +53,19 @@ export function shape(fine) {
 
 const HEAD = `attribute float aPart; attribute vec4 aAt; attribute vec4 aDim; // x, y, z of the foot, 1 in the sea; hub height, rotor radius, phase, size class
 uniform float uWndYaw; uniform float uWndSpin[8]; uniform vec3 uWndEye; varying float vWndLamp;
-vec3 wndTurn(vec3 p, vec4 d) { if (aPart > 1.5) { float a = d.z - uWndSpin[int(d.w + .5)], c = cos(a), s = sin(a); p.xy = mat2(c, s, -s, c) * p.xy; } float c = cos(uWndYaw), s = sin(uWndYaw); return vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x); }
+// The beacon is bolted to the nacelle. It follows the yaw but never
+// participates in rotor spin, even when the blade tips are moving fast.
+vec3 wndYaw(vec3 p) {
+  float c = cos(uWndYaw), s = sin(uWndYaw);
+  return vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x);
+}
+vec3 wndTurn(vec3 p, vec4 d) {
+  if (aPart > 1.5 && aPart < 2.5) {
+    float a = d.z - uWndSpin[int(d.w + .5)], c = cos(a), s = sin(a);
+    p.xy = mat2(c, s, -s, c) * p.xy;
+  }
+  return wndYaw(p);
+}
 `;
 const NORMAL = 'vec3 objectNormal = vec3(normal); if (aPart > .5 && aPart < 2.5) objectNormal = wndTurn(objectNormal, aDim);';
 const PLACE = `vec3 transformed = position; vWndLamp = 0.; {
@@ -61,7 +73,7 @@ const PLACE = `vec3 transformed = position; vWndLamp = 0.; {
   if (aPart < .5) { transformed.xz *= max(k, wide / max(length(position.xz), .1)); if (position.y > 0.) transformed.y = position.y * aDim.x; }
   else if (aPart < 1.5) transformed = wndTurn(position * k, aDim) + vec3(0., aDim.x, 0.);
   else if (aPart < 2.5) { vec3 p = position * aDim.y; p.z *= max(1., wide * .4 / max(aDim.y * .01, .1)); p.z += 3.9 * k; transformed = wndTurn(p, aDim) + vec3(0., aDim.x, 0.); }
-  else if (aPart < 3.5) { vWndLamp = 1.; transformed = position * max(.22, away * 2.4e-3) + wndTurn(vec3(0., 2.6 * k, -5.2 * k), vec4(0.)) + vec3(0., aDim.x, 0.); }
+  else if (aPart < 3.5) { vWndLamp = 1.; transformed = position * max(.22, away * 2.4e-3) + wndYaw(vec3(0., 2.6 * k, -5.2 * k)) + vec3(0., aDim.x, 0.); }
   else if (aPart < 4.5) transformed *= aAt.w; // folded away on land
   else { transformed.xz *= k; transformed *= 1. - aAt.w; }
   transformed += aAt.xyz; }`;
@@ -81,7 +93,7 @@ export function createWindFarms(env, scene) {
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vWndLamp > .5 && uWndLamp < .02) discard;\ntotalEmissiveRadiance += diffuseColor.rgb * uWndFill;')
         .replace('#include <fog_fragment>', '#include <fog_fragment>\nif (vWndLamp > .5) gl_FragColor = vec4(mix(gl_FragColor.rgb, vec3(1., .10, .05), uWndLamp), 1.);');
     };
-    m.customProgramCacheKey = () => 'wind-farms-1';
+    m.customProgramCacheKey = () => 'wind-farms-2';
     const o = new THREE.InstancedMesh(g, m, n); o.instanceMatrix.array.forEach((_, i, a) => { a[i] = +(i % 16 % 5 === 0); }); o.count = 0; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); // matrices stay 1: the shader places the parts
     o.name = fine ? 'wind-turbines-near' : 'wind-turbines'; o.castShadow = o.receiveShadow = false; o.matrixAutoUpdate = false;
     o.onBeforeRender = (_, __, cam) => {
@@ -93,7 +105,14 @@ export function createWindFarms(env, scene) {
   function wind() { const W = globalThis.__game?.weather; speed = tipSpeed(windMs(W)); goal = facing(+W?.liveData?.windDirDeg || 0); if (!set) { set = true; U.uWndYaw.value = goal; } }
   function put(o, L, ox, oz) {
     const g = o.geometry, a = g.attributes.aAt, d = g.attributes.aDim; let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-    L.forEach(([, x, z, c, sea, y, i], n) => { const [, h, r] = D.size[c], p = [x - ox, y, z - oz]; a.array.set([...p, sea], n * 4); d.array.set([h, r, hash(i, 7) * 2 * PI, c], n * 4); for (let j = 0; j < 3; j++) { lo[j] = min(lo[j], p[j] - (j === 1 ? 14 : r + 8)); hi[j] = max(hi[j], p[j] + (j === 1 ? h + r : r + 8)); } });
+    L.forEach(([, x, z, c, sea, y, i], n) => {
+      const [, h, r] = D.size[c], u = x - ox, v = z - oz, width = r + 8;
+      a.setXYZW(n, u, y, v, sea);
+      d.setXYZW(n, h, r, hash(i, 7) * 2 * PI, c);
+      lo[0] = min(lo[0], u - width); hi[0] = max(hi[0], u + width);
+      lo[1] = min(lo[1], y - 14); hi[1] = max(hi[1], y + (h + r));
+      lo[2] = min(lo[2], v - width); hi[2] = max(hi[2], v + width);
+    });
     for (const b of [a, d]) { b.clearUpdateRanges(); b.addUpdateRange(0, L.length * 4); b.needsUpdate = true; }
     o.count = L.length; if (!L.length) { o.removeFromParent(); return; }
     o.boundingSphere.center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2); o.boundingSphere.radius = hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
@@ -112,8 +131,17 @@ export function createWindFarms(env, scene) {
       if (lamp) U.uWndFill.value.copy(lamp).multiplyScalar(.35); on = glow || 0; wind();
       if (hypot(px - lx, pz - lz) < 60 && ++ver % 6) return; // the ground of the towers arrives later: look again every 3 s
       lx = px; lz = pz; const A = D.at, L = [];
-      for (let i = 0; i < A.length; i += 4) { const d = hypot(A[i] - px, A[i + 1] - pz); if (d < SEEN) L.push([d, A[i], A[i + 1], A[i + 2], A[i + 3], 0, i / 4]); }
-      if (!L.length && !far) return;
+      // Reject remote farms without a distance calculation or another
+      // spatial index. Keep exact Euclidean distances for ordering and LOD.
+      for (let i = 0; i < A.length; i += 4) {
+        const dx = A[i] - px;
+        if (abs(dx) >= SEEN) continue;
+        const dz = A[i + 1] - pz;
+        if (abs(dz) >= SEEN) continue;
+        const d = hypot(dx, dz);
+        if (d < SEEN) L.push([d, A[i], A[i + 1], A[i + 2], A[i + 3], 0, i / 4]);
+      }
+      if (!L.length && !stats.seen) return;
       L.sort((a, b) => a[0] - b[0]); L.length = min(L.length, MOST); for (const l of L) { const y = env.H(l[1], l[2]); l[5] = l[4] ? max(0, Number.isFinite(y) ? min(y, 1) : 0) : Number.isFinite(y) ? y : 0; }
       far ||= mesh(false); const close = L.filter(l => l[0] < FINE).slice(0, CLOSE), ox = round(px), oz = round(pz);
       if (close.length) near ||= mesh(true); if (near) put(near, close, ox, oz); put(far, L.slice(close.length), ox, oz); block(L);

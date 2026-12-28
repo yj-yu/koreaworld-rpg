@@ -9,6 +9,9 @@
 // Facial motion is optional for both the shared and fitted rigs.
 import * as THREE from 'three';
 import { kit,fitPerson } from './person.mjs';
+import { armRoom } from './arm-room.mjs';
+import { tuckWaist } from './waist.mjs';
+import { soleWeights } from './footwear.mjs';
 import { MeshoptSimplifier } from '../../../public/lib/meshopt_simplifier.js';
 import { createBody,farNames } from '../../../public/people/pose.js';
 import { createPoser } from '../../../public/people/poser.js';
@@ -44,8 +47,9 @@ function person(arch) {
 }
 
 // One 3x4 matrix for each row and joint, in the order of boneNames.
-function table(bank,rig,scale,clips,boneNames) {
+function table(bank,rig,scale,clips,boneNames,rest) {
   const body=createBody(THREE,bank,{...rig,skirt:.08}),line=new Float32Array(27*12);
+  const relax=armRoom(body,rest);
   const poser=createPoser(bank,{bones:body.bones,list:rig.bones,leg:rig.leg,bodyY:rig.bodyY});
   const at=boneNames.map(n=>bank.bones.indexOf(n)),out=Buffer.alloc(rows*boneNames.length*24);
   if (at.includes(-1)) throw Error('Unknown crowd joint');
@@ -54,6 +58,7 @@ function table(bank,rig,scale,clips,boneNames) {
     // slow clips are held for a few seconds only: a breath in and out again
     const phase=n===16?k/n:.6*(1-Math.cos(2*Math.PI*k/n))/clip.T;
     body.play(clip,phase%1);
+    if (kind==='idle') relax();
     if (kind==='hail') poser.apply({},[moment('high_hand',1,{side:'R'})]);
     body.settle();body.world(0,0,0,0,scale);body.writeFar(line,0);
     at.forEach((b,j)=>{
@@ -84,67 +89,6 @@ function raiseSeat(poses,boneNames,{position,pair,share}) {
     const at=row*size+j*24+14;
     poses.writeInt16LE(poses.readInt16LE(at)+Math.round(lift*2048),at);
   }
-}
-
-// The far mesh simplifies each garment separately. On a short sweater,
-// a few triangles from the waistband can then poke out through its back.
-// Check the shared rig once. Only tighten trousers when that happens.
-export function tuckWaist({position,classes,pair,index}) {
-  let hem=Infinity,belt=-Infinity;
-  for (let i=0;i<classes.length;i++) {
-    if (classes[i]===TOP && (pair[i]>>8)<4) hem=Math.min(hem,position[i*3+1]);
-    if (classes[i]===LEGS) belt=Math.max(belt,position[i*3+1]);
-  }
-  if (!(hem>0 && hem<belt)) return false;
-  const scale=hem/.9,low=hem-.033*scale,loops=[[],[]],points=new Map();
-  const point=i=>{
-    if (!points.has(i)) points.set(i,new THREE.Vector3().fromArray(position,i*3));
-    return points.get(i);
-  };
-  for (let i=0;i<index.length;i+=3) {
-    const a=index[i],b=index[i+1],c=index[i+2],kind=classes[a];
-    if ((kind!==TOP && kind!==LEGS) || classes[b]!==kind || classes[c]!==kind) continue;
-    if (kind===TOP && [a,b,c].some(j=>(pair[j]>>8)>=4)) continue; // sleeves
-    const x=position[3*a+1],y=position[3*b+1],z=position[3*c+1];
-    if (Math.min(x,y,z)>belt || Math.max(x,y,z)<hem) continue;
-    const tri=[point(a),point(b),point(c)];
-    loops[kind===TOP?0:1].push({tri,box:new THREE.Box3().setFromPoints(tri)});
-  }
-  const ray=new THREE.Ray(),hit=new THREE.Vector3();
-  const cuts=(a,b)=>{
-    for (let i=0;i<3;i++) {
-      ray.origin.copy(a[i]);
-      const length=ray.direction.subVectors(a[(i+1)%3],a[i]).length();
-      ray.direction.normalize();
-      if (ray.intersectTriangle(...b,false,hit) && hit.distanceTo(ray.origin)<length) return true;
-    }
-    return false;
-  };
-  const crosses=()=>loops[1].some(b=>{
-    b.box.setFromPoints(b.tri);
-    return loops[0].some(a=>a.box.intersectsBox(b.box) && (cuts(a.tri,b.tri) || cuts(b.tri,a.tri)));
-  });
-  if (!crosses()) return false;
-  const band=new THREE.Box3(),vertices=[];
-  for (let i=0;i<classes.length;i++) if (classes[i]===LEGS && position[i*3+1]>low) {
-    vertices.push(i);band.expandByPoint(point(i));
-  }
-  const mid=(band.max.z+band.min.z)*.5;
-  // Ease towards the hem. Leave the original mesh if even the largest
-  // correction fails. Never change the number of vertices or their joints.
-  for (const inset of [.007,.014,.021,.024]) {
-    for (const i of vertices) {
-      const p=point(i).fromArray(position,i*3),dz=p.z-mid;
-      const t=Math.min(1,(p.y-low)/(.05*scale));
-      const k=t*t*(3-2*t)*inset*scale/Math.max(.04,Math.hypot(p.x,dz));
-      p.x-=k*p.x;p.z-=k*dz;
-    }
-    if (!crosses()) {
-      for (const i of vertices) point(i).toArray(position,i*3);
-      return true;
-    }
-  }
-  return false;
 }
 
 // Things worn on the face are kept hidden until the actor wears them. They
@@ -298,10 +242,12 @@ export async function fitPasser(arch,boneNames,social=false) {
   const colour=new Float32Array(n*3),normal=new Float32Array(n*3),classes=new Uint8Array(n);
   const head=boneNames.indexOf('Head'),fixed=new Set(['Neck','Head','Wrist.L','Wrist.R','Foot.L','Foot.R'].map(x=>boneNames.indexOf(x)));
   const index=Uint32Array.from(mesh.index.subarray(0,mesh.solid));
+  const sole=soleWeights(boneNames,bones);
   const each=(kind,f)=>{ if (span[kind]) new Set(index.subarray(span[kind][1],span[kind][2])).forEach(f); };
   for (let i=0;i<n;i++) {
     const a=joint[mesh.joints[i*4]],b=joint[mesh.joints[i*4+1]];
-    pair[i]=a*256+b;share[i]=a===b?1:mesh.joints[i*4+2]/255;
+    pair[i]=a*256+b;
+    share[i]=a===b?1:sole(pair[i],mesh.position[i*3+1],mesh.joints[i*4+2]/255);
     const open=.55+.45*mesh.color[i*4+3]/255,l=Math.hypot(...mesh.normal.subarray(i*4,i*4+3))||1;
     for (let k=0;k<3;k++) { colour[i*3+k]=Math.min(1,(mesh.color[i*4+k]/255)**2*open);normal[i*3+k]=mesh.normal[i*4+k]/l; }
   }
@@ -339,14 +285,14 @@ export async function fitPasser(arch,boneNames,social=false) {
   // leave out the points nobody uses any more
   const use=[...new Set(kept)],place=new Map(use.map((v,i)=>[v,i])),pick=(a,w)=>use.flatMap(v=>a.slice(v*w,v*w+w)),final=Uint32Array.from(kept,v=>place.get(v));
   const position=Float32Array.from(pick(all.position,3)),things=faceThings({position,index:final},['skin',fine[0].start,fine[0].end],eyes),at=k=>bones.find(b=>b.name===k).bindP;
-  const pairs=Float32Array.from(pick(all.pair,1)),shares=Float32Array.from(pick(all.share,1)),poses=table(bank,bodies[rig],size,clips,boneNames);
+  const pairs=Float32Array.from(pick(all.pair,1)),shares=Float32Array.from(pick(all.share,1)),poses=table(bank,bodies[rig],size,clips,boneNames,fitted.rest);
   const dyes=Uint8Array.from(pick(all.classes,1));
   tuckWaist({position,classes:dyes,pair:pairs,index:final});
   raiseSeat(poses,boneNames,{position,pair:pairs,share:shares});
   return {look,position,normal:Float32Array.from(pick(all.normal,3)),colour:Float32Array.from(pick(all.colour,3)),
     pair:pairs,share:shares,index:final,classes:dyes,things,
     pivot:[at('Head')[0],at('Head')[2],at('Abdomen')[1]],
-    motion:social?{bones,leg:bodies[rig].leg,bodyY:bodies[rig].bodyY,scale:size,height:arch.heightM,clips}:undefined,
+    motion:social?{bones,leg:bodies[rig].leg,bodyY:bodies[rig].bodyY,scale:size,height:arch.heightM,clips,rest:fitted.rest}:undefined,
     faceMotion:social?()=>headMovement(arch.id,fine,place,use.length+things.points.length,turn,scale):undefined,poses};
 }
 

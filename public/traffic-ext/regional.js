@@ -61,7 +61,7 @@ export function noderizeWays(R, OW, locked) {
     }
     A.push(line); O.push(OW[i]);
   });
-  const G = new Map(), ins = A.map(() => []);
+  const G = new Map(), ins = new Array(A.length);
   let bd2 = null, rj = 0, xr = 0;
   A.forEach((r, a) => { for (let j = 2; j + 3 < r.length; j += 2) for (let gx = Mfloor(Mmin(r[j], r[j + 2]) / 50); gx <= Mfloor(Mmax(r[j], r[j + 2]) / 50); gx++) for (let gz = Mfloor(Mmin(r[j + 1], r[j + 3]) / 50); gz <= Mfloor(Mmax(r[j + 1], r[j + 3]) / 50); gz++) { const k = cellKey(gx, gz); (G.get(k) || G.set(k, []).get(k)).push(a, j); } });
   // T junctions first (moves an end), then crossings
@@ -83,7 +83,7 @@ export function noderizeWays(R, OW, locked) {
       }
       if (best) {
         r[e] = best[3]; r[e + 1] = best[4];
-        ins[best[0]].push(best.slice(1));
+        (ins[best[0]] ||= []).push(best.slice(1));
         continue;
       }
     }
@@ -94,7 +94,11 @@ export function noderizeWays(R, OW, locked) {
       (Mabs(x - cx * 50 - 25) > 21 || Mabs(z - cz * 50 - 25) > 21);
     const o = e === 2 ? 4 : r.length - 4, ux = x - r[o], uz = z - r[o+1], ul = Mhypot(ux, uz);
     let joined = false;
-    for (const [b, j] of pairs(G.get(cellKey(cx, cz)))) {
+    // Each 50 m bucket already stores consecutive road and vertex indices.
+    // Keep insertion order for ties without constructing a pair for every test.
+    const own = G.get(cellKey(cx, cz));
+    for (let k = 0; own && k < own.length; k += 2) {
+      const b = own[k], j = own[k + 1];
       if (b === a) continue;
       const q = A[b], p = segProj(x, z, q[j], q[j + 1], q[j + 2], q[j + 3]), L = Msqrt(p[4]);
       // 고속도로(c 0)는 평면 교차가 없다: 그 중앙선 위에서 비스듬히 끊긴 시내 길(고가, 지하 통로가 그 자리에서 나뉜 것)은 고속도로에 잇지 않는다.
@@ -114,7 +118,9 @@ export function noderizeWays(R, OW, locked) {
     if (edge && !best && !joined) {
       for (let gx = Mfloor((x-4)/50); gx <= Mfloor((x+4)/50); gx++) for (let gz = Mfloor((z-4)/50); gz <= Mfloor((z+4)/50); gz++) {
         if (gx === cx && gz === cz) continue;
-        for (const [b, j] of pairs(G.get(cellKey(gx, gz)))) {
+        const near = G.get(cellKey(gx, gz));
+        for (let k = 0; near && k < near.length; k += 2) {
+          const b = near[k], j = near[k + 1];
           const q = A[b];
           if (b === a || !q[0]) continue;
           const p = segProj(x, z, q[j], q[j+1], q[j+2], q[j+3]), L = Msqrt(p[4]);
@@ -127,18 +133,22 @@ export function noderizeWays(R, OW, locked) {
         }
       }
     }
-    if (best) { r[e] = best[3]; r[e + 1] = best[4]; ins[best[0]].push([best[1], best[2], best[3], best[4]]); }
+    if (best) { r[e] = best[3]; r[e + 1] = best[4]; (ins[best[0]] ||= []).push([best[1], best[2], best[3], best[4]]); }
     // Older centreline data can still stop at a motorway shoulder.
     // Keep this fallback for arterials only. An alley beside a motorway
     // is never a ramp. Routed exits already carry explicit shared nodes.
     if (!best && !joined && r[0] > 0 && r[0] <= 2 && r[1] >= 5) {
-      for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) for (const [b, j] of pairs(G.get(cellKey(Mfloor(x / 50) + gx, Mfloor(z / 50) + gz)))) {
-        const q = A[b]; if (q[0] !== 0 || b === a) continue;
-        const p = segProj(x, z, q[j], q[j + 1], q[j + 2], q[j + 3]), L = Msqrt(p[4]), dx = q[j + 2] - q[j], dz = q[j + 3] - q[j + 1];
-        if (p[3] < Mmin(bd2 ?? 1e9, (q[1] / 2 + 14) ** 2) && p[0] * L > 3 && (1 - p[0]) * L > 3 && Mabs(ux * dx + uz * dz) > 0.7*ul*L) { bd2 = p[3]; best = [b, j, p[0], p[1], p[2]]; }
+      for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
+        const near = G.get(cellKey(gx, gz));
+        for (let k = 0; near && k < near.length; k += 2) {
+          const b = near[k], j = near[k + 1];
+          const q = A[b]; if (q[0] !== 0 || b === a) continue;
+          const p = segProj(x, z, q[j], q[j + 1], q[j + 2], q[j + 3]), L = Msqrt(p[4]), dx = q[j + 2] - q[j], dz = q[j + 3] - q[j + 1];
+          if (p[3] < Mmin(bd2 ?? 1e9, (q[1] / 2 + 14) ** 2) && p[0] * L > 3 && (1 - p[0]) * L > 3 && Mabs(ux * dx + uz * dz) > 0.7*ul*L) { bd2 = p[3]; best = [b, j, p[0], p[1], p[2]]; }
+        }
       }
       bd2 = null;
-      if (best) { rj++; r[e] = best[3]; r[e + 1] = best[4]; ins[best[0]].push([best[1], best[2], best[3], best[4]]); }
+      if (best) { rj++; r[e] = best[3]; r[e + 1] = best[4]; (ins[best[0]] ||= []).push([best[1], best[2], best[3], best[4]]); }
     }
   } });
   // a segment pair shares every cell both cover: count the crossing only in the cell holding the crossing point
@@ -160,13 +170,13 @@ export function noderizeWays(R, OW, locked) {
       const arm = P.ring ? Q : Q.ring ? P : null;
       if (arm && (Mhypot(arm[2] - x, arm[3] - z) < .2 ||
           Mhypot(arm.at(-2) - x, arm.at(-1) - z) < .2)) continue;
-      ins[a].push([j, t, x, z]); ins[b].push([m, u, x, z]);
+      (ins[a] ||= []).push([j, t, x, z]); (ins[b] ||= []).push([m, u, x, z]);
     }
   }
   noderizeWays.rampJoins = rj; noderizeWays.crossSkips = xr;
   return [A.map((r, a) => {
     const hits = ins[a];
-    if (!hits.length) return r;
+    if (!hits) return r;
     hits.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
     const o = r.slice(0, 4);
     if (r.ring) { o.ring = r.ring; o.ringStops = new Set(); }
@@ -201,7 +211,6 @@ export function noderizeWays(R, OW, locked) {
     return loop;
   }), O];
 }
-function* pairs(L) { if (L) for (let i = 0; i < L.length; i += 2) yield [L[i], L[i + 1]]; }
 
 // [BLDG-B] Estimated regional bus routes. Regional stops (public/korea/bs_*.json via props-ext/korea-stops.js scene.userData.xs: name, x, z,
 // routes "r1;r2", no stop order) are snapped to the regional edge they stand right of (right-hand traffic, as fuseRealBusStops). Stops that
@@ -1363,7 +1372,12 @@ export function regionalWays(ways) {
   const id=(x,z)=>Mround(x*10)*16777216+Mround(z*10);
   const end=(p,i)=>i?id(p.at(-2),p.at(-1)):id(p[2],p[3]);
   for(const s of ways) {
-    const r=[s.c,s.w,...s.pts.flat()];
+    const r = new Array(2 + 2 * s.pts.length);
+    r[0] = s.c; r[1] = s.w;
+    for (let i = 0; i < s.pts.length; i++) {
+      r[2 + 2 * i] = s.pts[i][0];
+      r[3 + 2 * i] = s.pts[i][1];
+    }
     const routed=(s.f&176)===48;
     if(!routed && s.f!==64 && !s.bridge) {
       ground.push(r);
@@ -1395,8 +1409,25 @@ export function regionalWays(ways) {
   // slip roads stop 0.1 to 0.3 m off the carriageway line) touches down there: the ground road gets a vertex at that point, or the
   // end moves onto a vertex within 0.5 m. Ends that continue in another piece, routed ways and class 0 ground are left alone.
   if(separate.length) {
-    const cell=new Map();
-    ground.forEach((g,a)=>{ if(!g[0])return; for(let j=2;j+3<g.length;j+=2)for(let gx=Mfloor(Mmin(g[j],g[j+2])/50);gx<=Mfloor(Mmax(g[j],g[j+2])/50);gx++)for(let gz=Mfloor(Mmin(g[j+1],g[j+3])/50);gz<=Mfloor(Mmax(g[j+1],g[j+3])/50);gz++){ const k=cellKey(gx,gz); (cell.get(k)||cell.set(k,[]).get(k)).push(a); } });
+    // Only loose bridge and tunnel ends consult this grid. Each end moves
+    // at most once and snapping can add tips but never remove one.
+    const cell = new Map();
+    for (const r of separate) if (!r.routed) for (const e of [0, 1]) {
+      const i = e ? r.length - 2 : 2, x = r[i], z = r[i + 1];
+      if (x % 500 && z % 500 && tips.get(end(r, e)).length === 1)
+        cell.set(cellKey(Mfloor(x / 50), Mfloor(z / 50)), []);
+    }
+    if (cell.size) ground.forEach((g, a) => {
+      if (!g[0]) return;
+      for (let j = 2; j + 3 < g.length; j += 2) {
+        const right = Mfloor(Mmax(g[j], g[j+2]) / 50), bottom = Mfloor(Mmax(g[j+1], g[j+3]) / 50);
+        for (let gx = Mfloor(Mmin(g[j], g[j+2]) / 50); gx <= right; gx++)
+          for (let gz = Mfloor(Mmin(g[j+1], g[j+3]) / 50); gz <= bottom; gz++) {
+            const bucket = cell.get(cellKey(gx, gz));
+            if (bucket && bucket[bucket.length-1] !== a) bucket.push(a);
+          }
+      }
+    });
     for(const r of separate) {
       if(r.routed)continue;
       for(const e of [0,1]) {
@@ -1404,7 +1435,7 @@ export function regionalWays(ways) {
         const i=e?r.length-2:2,x=r[i],z=r[i+1];
         if(x%500===0 || z%500===0)continue;
         let best=null,bd=.25;
-        for(const a of new Set(cell.get(cellKey(Mfloor(x/50),Mfloor(z/50)))||[])) {
+        for(const a of cell.get(cellKey(Mfloor(x/50),Mfloor(z/50)))) {
           const g=ground[a];
           for(let j=2;j+3<g.length;j+=2) { const q=segProj(x,z,g[j],g[j+1],g[j+2],g[j+3]); if(q[3]<bd){ bd=q[3]; best=[g,j,q]; } }
         }

@@ -12,6 +12,14 @@ const ALL = Object.values(WORDS).flat();
 export const places = globalThis.__townShops ||= { lists: new Map(), set(key, rows) { rows.length ? this.lists.set(key, rows) : this.lists.delete(key); }, near(x, z, r = REACH) { return [...this.lists.values()].flat().filter(q => Math.hypot(q.x - x, q.z - z) < r); } };
 export const stamp = rows => rows.length + ':' + rows.reduce((s, q) => (s + Math.round(q.x * 8) * 31 + Math.round(q.z * 8)) | 0, 0);
 
+// town-fronts.js leaves .3 m between adjacent boards on one continuous row.
+// A spare on another storey, around a corner or across an alley cannot stand in.
+function adjacent(a, b) {
+  if (a.nx !== b.nx || a.nz !== b.nz || a.w !== b.w || a.y !== b.y) return false;
+  const dx = b.x - a.x, dz = b.z - a.z;
+  return Math.abs(dx * a.nx + dz * a.nz) < .01 && Math.abs(Math.abs(dx * a.nz - dz * a.nx) - a.w - .3) < .01;
+}
+
 // rows: { x, z, nx, nz, d, w, y, h, word, letters } on the wall, d in front of it, y the middle of the board. letters: height of the letters
 // on a board that is already there.
 // rects: signs in place, seven numbers each (see floor-signs.js). shops: [x, z, yaw, trade, name] of the data, named: names with a sign.
@@ -27,16 +35,34 @@ export function nameBoards(rows, rects, shops, named) {
   });
   const pairs = [], own = new Map(), used = new Set(named);
   for (const s of shops) if (s[3] < 6 && s[4]?.length < 13 && !used.has(s[4])) for (const q of free) {
-    const dx = s[0] - q.x, dz = s[1] - q.z, out = dx * q.nx + dz * q.nz, far = Math.hypot(Math.max(0, Math.abs(dx * q.nz - dz * q.nx) - q.w / 2), out);
-    if (out < 2.5 && far < NEAR) pairs.push([far, q, s]);
+    const dx = s[0] - q.x, dz = s[1] - q.z, out = dx * q.nx + dz * q.nz;
+    if (out >= 2.5 || out <= -NEAR) continue;
+    const far = Math.hypot(Math.max(0, Math.abs(dx * q.nz - dz * q.nx) - q.w / 2), out);
+    if (far < NEAR) pairs.push([far, q, s]);
   }
   for (const [, q, s] of pairs.sort((a, b) => a[0] - b[0])) if (!own.has(q) && !used.has(s[4])) { own.set(q, s); used.add(s[4]); }
+  // Two neighbouring shops sometimes compete for one bay. Give the displaced shop that bay
+  // only if the winner can move directly to a spare on the same facade. No cascading moves.
+  const spare = new Map();
+  for (const [, q, s] of pairs) if (!own.has(q) && !spare.has(s)) spare.set(s, q);
+  if (spare.size) for (const [, q, s] of pairs) {
+    if (used.has(s[4])) continue;
+    const winner = own.get(q), next = spare.get(winner);
+    if (!next || own.has(next) || !adjacent(q, next)) continue;
+    own.set(next, winner);
+    own.set(q, s);
+    used.add(s[4]);
+  }
   const said = [];
   return free.flatMap(q => {
     const s = own.get(q);
     if (s) return [{ ...q, name: s[4], cat: s[3], real: true }];
     const at = Math.floor(sample(Math.round(q.x * 2), Math.round(q.z * 2), 43) * ALL.length);
-    const name = [q.word, ...ALL.slice(at), ...ALL.slice(0, at)].find(w => !said.some(o => o[2] === w && Math.hypot(o[0] - q.x, o[1] - q.z) < APART));
+    let name;
+    for (let i = -1; i < ALL.length; i++) {
+      const word = i < 0 ? q.word : ALL[(at + i) % ALL.length];
+      if (!said.some(o => o[2] === word && Math.hypot(o[0] - q.x, o[1] - q.z) < APART)) { name = word; break; }
+    }
     if (!name) return [];
     said.push([q.x, q.z, name]);
     return [{ ...q, name, cat: tradeCat(name), real: false }];

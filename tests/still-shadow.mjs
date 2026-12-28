@@ -67,6 +67,28 @@ for (let i = 0; i < 8; i++) {
   assert.ok(f[0][1].includes(extra.name), 'no missing shadow during handoff');
 }
 frame(16); f = frame(); assert.ok(!f.at(-1)[1].includes(extra.name), 'and is kept once it was found');
+// Reuse the moored ship's sun depth on both renderers.
+// Leaving the beach drops it from both lists, including its reserved layer.
+for (const name of ['coast-jangsa']) {
+  const light = mesh(name), casters = new StillCasters();
+  casters.update(scene);
+  const stamp = casters.stamp;
+  assert.ok(casters.has(light, stamp));
+  tiles++;
+  assert.deepEqual(frame(200)[0], ['kept', [...standing, extra.name, name]]);
+  for (let i = 0; i < 24; i++) {
+    assert.deepEqual(frame(), [['sun', moving]]);
+    casters.update(scene);
+    assert.equal(casters.stamp, stamp);
+    assert.ok(casters.has(light, stamp) && light.castShadow);
+  }
+  light.removeFromParent();
+  tiles++;
+  casters.update(scene);
+  assert.ok(casters.stamp > stamp && !casters.has(light, stamp));
+  assert.deepEqual(frame(200)[0], ['kept', [...standing, extra.name]]);
+  assert.equal(light.layers.mask, 1);
+}
 // Turning or growing in place counts too.
 tower.rotation.y = 1; tower.updateMatrixWorld(); assert.deepEqual(frame(200)[0], ['kept', [...standing, extra.name]], 'a thing that turned where it stands is drawn again');
 tower.scale.y = 2; tower.updateMatrixWorld(); assert.equal(frame(200).length, 2); assert.equal(frame(200).length, 1, 'once');
@@ -88,12 +110,15 @@ renderer.properties = { get: () => ({ __webglFramebuffer:'same' }) };
 renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
 frame(); f = frame(200);
 assert.equal(copies, oldCopies, 'do not blit a buffer into itself');
+assert.equal(sun.shadow.camera.userData.shellCopy, 0, 'keep shell casters when both handles point to the live map');
 assert.equal(f.at(-1)[1].length, all + 1, 'unavailable buffers keep all casters');
 renderer.properties = { get: () => ({}) };
 frame(200);
 assert.equal(copies, oldCopies, 'a missing buffer never hides the building');
+assert.equal(sun.shadow.camera.userData.shellCopy, 0, 'only an actual copy can replace the shell');
 renderer.properties = prior;
 frame(200); assert.equal(copies, oldCopies + 1, 'resume using the new property store');
+assert.ok(sun.shadow.camera.userData.shellCopy > 0, 'resume skipping the copied shell after restoration');
 sun.castShadow = false; frame(); assert.equal(still.rest, 0);
 assert.equal(createStillShadow({ THREE, scene, sun, renderer: { domElement: {} } }), null, 'other renderers keep their own way');
 // Two staggered cascades can contain different revisions of the same street.

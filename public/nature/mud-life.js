@@ -1,20 +1,29 @@
 // Crabs, fiddler crabs and mudskippers on the tidal flats round the player. They feed beside their burrows, and vanish into them when somebody comes near. Who stands
 // still for a while sees them come out again. mud-life-plan.js has the rules, mud-life-shapes.js the shapes.
 // Two instanced meshes, two draws, only on foot on a flat: MOST animals within SEEN metres and the mouths of the burrows a little further.
-import { CELL, SKIPPER, WAYS, animal, around, awake, burrow, hop, live } from './mud-life-plan.js';
+import { CELL, SKIPPER, WAYS, animal, around, awake, burrow, hop, live, possible } from './mud-life-plan.js';
 import { HEAD, HOLE, MOVE, animals } from './mud-life-shapes.js';
 import { groundOf } from './flat-ground.js';
 import { today } from './farmland.js';
+import { gameDay } from '../lib/game-day.js';
 
 const { hypot, sin, cos, round, min } = Math;
 export const SEEN = 13;
 export const HOLES_SEEN = 19;
 export const MOST = 90;
 export const HOLES = 420;
+// Even the densest mud cannot contain the cells rejected here. Skip
+// sorting and sampling them without changing which burrows are nearest.
+const candidate = (i, j) => possible(i, j, 1, 0);
 
 export function createMudLife(env, scene, sea, at) {
   const { THREE } = env;
-  const day = today();
+  let date, day, map;
+  // The nearest wet and dry heights bound the interval where the same
+  // burrows stay visible. Track activity boundaries per species as well.
+  let wetTop = -Infinity, dryBottom = Infinity;
+  const active = new Float64Array(WAYS.length);
+  const hidden = new Float64Array(WAYS.length);
   const stats = { animals: 0, holes: 0, out: 0 };
   const alive = new Map(); // "i,j" -> animal
   const U = { uMlFill: { value: new THREE.Color(0) } };
@@ -68,24 +77,41 @@ export function createMudLife(env, scene, sea, at) {
   function settle(px, pz) {
     lx = px;
     lz = pz;
+    map = sea.stats.maps;
+    wetTop = -Infinity;
+    dryBottom = Infinity;
+    const { share, range } = sea.stats.tide;
     const holes = [];
-    for (const [i, j, d] of around(px, pz, HOLES_SEEN)) {
+    for (const [i, j, d] of around(px, pz, HOLES_SEEN, candidate)) {
       const [x, z] = [(i + .5) * CELL, (j + .5) * CELL];
       const flat = sea.flat(x, z);
-      const foot = flat && at(x, z);
-      if (!foot || foot.dry < .02) continue;
-      const hole = burrow(i, j, groundOf(flat, x, z), flat[0]);
-      if (hole) holes.push([hole, d]);
+      if (!flat || flat[3] < .5 || !possible(i, j, flat[1], flat[0])) continue;
+      const ground = groundOf(flat, x, z);
+      const hole = burrow(i, j, ground, flat[0]);
+      if (!hole) continue;
+      if ((ground.up - share) * range < .02) {
+        wetTop = Math.max(wetTop, ground.up);
+        continue;
+      }
+      if (!at(x, z, flat, ground)) continue;
+      dryBottom = min(dryBottom, ground.up);
+      holes.push([hole, d]);
       if (holes.length >= HOLES) break;
     }
+    active.fill(-Infinity);
+    hidden.fill(Infinity);
     const keep = new Set();
     for (const [hole, d] of holes) {
       if (keep.size >= MOST || d > SEEN) break;
-      if (hole.luck > awake(hole.kind, day, night)) continue;
+      if (hole.luck > awake(hole.kind, day, night)) {
+        hidden[hole.kind] = min(hidden[hole.kind], hole.luck);
+        continue;
+      }
+      active[hole.kind] = Math.max(active[hole.kind], hole.luck);
       const key = hole.i + ',' + hole.j;
       keep.add(key);
       // those further off are out already, those close by have hidden
-      if (!alive.has(key)) alive.set(key, animal(hole, d > WAYS[hole.kind].flee * 1.6));
+      if (alive.get(key)?.hole.kind !== hole.kind) alive.set(key, animal(hole, d > WAYS[hole.kind].flee * 1.6));
     }
     for (const key of alive.keys()) if (!keep.has(key)) alive.delete(key);
     stats.holes = holes.length;
@@ -94,6 +120,10 @@ export function createMudLife(env, scene, sea, at) {
       hide();
       return;
     }
+    if (!alive.size) {
+      bodies?.removeFromParent();
+      stats.out = 0;
+    }
     if (!bodies) build();
     const y = env.H(px, pz);
     const look = mouths.geometry.attributes.aMh;
@@ -101,8 +131,11 @@ export function createMudLife(env, scene, sea, at) {
       const w = (hole.kind === SKIPPER ? .2 : .13) * hole.size;
       const c = cos(hole.turn) * w;
       const s = sin(hole.turn) * w;
-      mouths.instanceMatrix.array.set([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, hole.x - round(px), .008, hole.z - round(pz), 1], k * 16);
-      look.array.set([hole.luck, min(1, (HOLES_SEEN - d) / 5)], k * 2);
+      const m = mouths.instanceMatrix.array, o = k * 16;
+      m[o] = m[o + 10] = c;
+      m[o + 2] = -s; m[o + 8] = s;
+      m[o + 12] = hole.x - round(px); m[o + 13] = .008; m[o + 14] = hole.z - round(pz);
+      look.setXY(k, hole.luck, min(1, (HOLES_SEEN - d) / 5));
     });
     mouths.count = holes.length;
     mouths.instanceMatrix.needsUpdate = look.needsUpdate = true;
@@ -111,6 +144,23 @@ export function createMudLife(env, scene, sea, at) {
       m.updateMatrixWorld();
     }
     if (!mouths.parent) scene.add(mouths);
+  }
+
+  function changed() {
+    const key = gameDay();
+    if (key !== date) {
+      date = key;
+      day = today(Date.parse(key));
+      return true;
+    }
+    if (map !== sea.stats.maps) return true;
+    const { share, range } = sea.stats.tide;
+    if ((wetTop - share) * range >= .02 || (dryBottom - share) * range < .02) return true;
+    for (let k = 0; k < WAYS.length; k++) {
+      const limit = awake(k, day, night);
+      if (limit < active[k] || limit >= hidden[k]) return true;
+    }
+    return false;
   }
 
   function frame(now) {
@@ -141,6 +191,7 @@ export function createMudLife(env, scene, sea, at) {
     raf = requestAnimationFrame(frame);
   }
   function hide() {
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
     bodies?.removeFromParent();
     mouths?.removeFromParent();
     alive.clear();
@@ -152,6 +203,7 @@ export function createMudLife(env, scene, sea, at) {
     alive,
     /** on: the player is on foot on a flat. light: fill of the hour, glow: 0 day to 1 night */
     tick(px, pz, on, light, glow) {
+      if (dead) return;
       if (light) U.uMlFill.value.copy(light);
       night = glow || 0;
       if (!on) {
@@ -159,7 +211,7 @@ export function createMudLife(env, scene, sea, at) {
         lx = 1e9;
         return;
       }
-      if (hypot(px - lx, pz - lz) > 2.5) settle(px, pz);
+      if (changed() || hypot(px - lx, pz - lz) > 2.5) settle(px, pz);
       if (alive.size && !raf) {
         last = performance.now();
         raf = requestAnimationFrame(frame);
@@ -167,7 +219,6 @@ export function createMudLife(env, scene, sea, at) {
     },
     dispose() {
       dead = true;
-      cancelAnimationFrame(raf);
       hide();
       for (const m of [bodies, mouths]) {
         if (!m) continue;

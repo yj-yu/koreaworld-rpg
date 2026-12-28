@@ -121,7 +121,7 @@ export function make(L) {
     let all;
     const api = createStreetProps({
       ...o, geometry: buildVault(), material: new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(...[0.9, 0.91, 0.86].map(v => v ** 2.2)), transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }),
-      maxCount: MAX[0], radius: [520, 320], move: 60, target: 'coll', shadow: false,
+      compact: true, maxCount: MAX[0], radius: [520, 320], move: 60, target: 'coll', shadow: false,
       compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, mk }) : []; }, write: () => {},
       onRebuild: placed => {
         const n = [0, 0];

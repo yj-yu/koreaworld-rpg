@@ -1,7 +1,7 @@
 // Security lights of lanes without a utility pole (public/props-ext/lane-lamps.js), and every pole lens that shines lights the ground.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { place, lampBoxes, GAP, NEAR_POLE, HEIGHT } from '../public/props-ext/lane-lamps.js';
+import { createLaneLamps, place, lampBoxes, GAP, NEAR_POLE, HEIGHT } from '../public/props-ext/lane-lamps.js';
 
 const box = (x0, z0, x1, z1, top = 9) => ({ x0, z0, x1, z1, top, pts: [x0, z0, x1, z0, x1, z1, x0, z1] });
 const lane = { c: 5, w: 4, pts: [[0, 0], [200, 0]] }, go = o => place({ roads: [lane], houses: [], heightAt: () => 0, ...o });
@@ -40,3 +40,66 @@ for (const wall of [false, true]) {
 const src = readFileSync('src/props/streetlights.js', 'utf8'), rebuild = src.slice(src.indexOf('const alleyRebuild'), src.indexOf('scene.add(poles, pools)'));
 assert.ok(!/continue;[\s\S]*near\[0\]\.push/.test(rebuild), 'no pole is left out before its light is listed');
 console.log('[PASS] lane lamps: posts, brackets, spacing, crossings, and a light for every lens');
+
+// Utility poles and kerb lights often finish after the empty lane pass.
+// Loading them must unseat only those brackets whose lane is now lit.
+{
+  const houses = [box(0, -15, 200, -5), box(0, 5, 200, 15)];
+  const have = go({ houses });
+  const poles = [20, 60, 100, 140, 180].map(x => [x, 1]);
+  assert.deepEqual(go({ houses, have, poles }), [], 'delayed utility lights');
+  const lamps = have.map(p => [p.hx, p.hz]);
+  assert.deepEqual(go({ houses, have, lamps }), [], 'delayed streetlights');
+  assert.deepEqual(go({ houses, have, lamps: [[have[0].hx, 16]] }), have, 'occluded light stays on the other lane');
+  const partial = go({ houses, have, poles: [[20, 1]] });
+  assert.ok(!partial.includes(have[0]) && partial.includes(have.at(-1)));
+  assert.deepEqual(go({ houses, have: partial, poles: [[20, 1]] }), partial, 'stable on repeat');
+}
+
+// A stationary player does not cross the movement threshold. Test the
+// version invalidation with the actual periodic job and a mock box pool.
+{
+  const saved = { setInterval, clearInterval, requestAnimationFrame: globalThis.requestAnimationFrame, __game: globalThis.__game };
+  const queued = [];
+  let tick, draws = 0, published;
+  const pool = { refs: 0, set() { draws++; }, clear() {}, release() { this.refs--; } };
+  const scene = { userData: { boxPool: pool } };
+  const streetlights = { lamps: [], version: 0, laneLamps(list) { published = list; } };
+  const houses = [box(0, 5, 200, 15)];
+  const streamer = { collider: { byChunk: new Map([['0,0', houses]]) }, roadWaysAround: () => [lane] };
+  const step = () => { tick(); while (queued.length) queued.shift()(); };
+  let worker;
+  try {
+    globalThis.setInterval = f => { tick = f; return 1; };
+    globalThis.clearInterval = () => {};
+    globalThis.requestAnimationFrame = f => queued.push(f);
+    globalThis.__game = {
+      st: { pos: { x: 100, z: 0 } }, streamer, streetlights,
+      streetPoles: { items: [] }, heightAt: () => 0, mobile: { lowSpecActive: true },
+    };
+    worker = createLaneLamps({}, scene);
+    step(); step();
+    const initial = published;
+    assert.ok(initial.length >= 5);
+    streetlights.lamps = initial;
+    streetlights.version++;
+    step();
+    assert.deepEqual(published, []);
+    const settled = draws;
+    step();
+    assert.equal(draws, settled, 'unchanged version needs no rebuild');
+    streetlights.lamps = [];
+    streetlights.version++;
+    step();
+    assert.deepEqual(published, initial, 'restore lighting as the streetlights leave');
+  } finally {
+    worker?.dispose();
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+  }
+  assert.deepEqual(published, []);
+  assert.equal(pool.refs, 0);
+}
+console.log('[PASS] late streetlights, utility poles, occlusion and idle rebuilds');
