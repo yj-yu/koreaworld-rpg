@@ -367,8 +367,9 @@ export function makeMap(manifest, streamer = null, cfg) {
       const active = list.findIndex(([g]) => api.moving?.(g)), following = active >= 0;
       if (active > 0) list.unshift(...list.splice(active,1));
       const pins = list.map(([g,color]) => {
-        const [x,y] = pt(g.x,g.z);
-        return {x,y,pin:reserve(x,y),g,color};
+        const end = st.mode === 'walk' && g.walkTo || g;
+        const [x,y] = pt(end.x,end.z);
+        return {x,y,pin:reserve(x,y),g,end,color};
       });
       // Anchor station and landmark dots exactly, even when there is no
       // room for text. A station wins over a landmark at the same junction.
@@ -430,7 +431,7 @@ export function makeMap(manifest, streamer = null, cfg) {
       drawNames(mg, labels, { hR, oy, compact, fit, placeText, family: FONT, textW, txt: put });
       const goal = pins[0];
       if (goal && (pins.length === 1 || following)) {
-        const d = Mh(goal.g.x-wx,goal.g.z-wz);
+        const d = Mh(goal.end.x-wx,goal.end.z-wz);
         const text = d < 1000 ? Mr(d)+'m' : (d/1000).toFixed(1)+'km';
         const size = compact ? 41 : 31;
         const font = '800 '+size+FONT;

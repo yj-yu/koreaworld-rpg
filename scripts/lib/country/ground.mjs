@@ -21,15 +21,20 @@ export function* roadsRound(x, z, r) {
   }
 }
 
+/** Whether a building stands within r metres. far: outlines that begin farther away are not looked at, which misses the largest halls */
+export function builtOn(x, z, r, far = 90) {
+  for (const cell of cellsRound(x, z, r + 60)) {
+    for (const P of cell.b) {
+      if (Math.abs(P[0] - x) > far || Math.abs(P[1] - z) > far) continue;
+      if (inPoly(x, z, P)) return true;
+      for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if (segD(x, z, P[j], P[j + 1], P[i], P[i + 1]) < r) return true;
+    }
+  }
+  return false;
+}
+
 /** Whether a circle is free of roads and buildings */
 export function clear(x, z, r) {
   for (const road of roadsRound(x, z, r)) if (road.d < r) return false;
-  for (const cell of cellsRound(x, z, r + 60)) {
-    for (const P of cell.b) {
-      if (Math.abs(P[0] - x) > 90 || Math.abs(P[1] - z) > 90) continue;
-      if (inPoly(x, z, P)) return false;
-      for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if (segD(x, z, P[j], P[j + 1], P[i], P[i + 1]) < r) return false;
-    }
-  }
-  return true;
+  return !builtOn(x, z, r);
 }

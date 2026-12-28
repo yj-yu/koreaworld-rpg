@@ -48,8 +48,12 @@ function page(rows) {
   const hash = createHash('sha256').update(text).digest('hex').slice(0, 20);
   if (!hashes.has(hash)) {
     const file = hash + '.json';
-    // Keep unmodified, content-addressed leaves intact on incremental rebuilds.
-    if (check || !stale.has(file)) save(new URL(file, pages), text);
+    // A merge can leave conflict markers under a valid content-addressed
+    // filename. Preserve unchanged files, but repair damaged pages on rebuild.
+    const url = new URL(file, pages);
+    if (check || !stale.has(file) || readFileSync(url, 'utf8').replaceAll('\r\n', '\n') !== text) {
+      save(url, text);
+    }
     hashes.add(hash);
     stale.delete(hash + '.json');
     largest = Math.max(largest, Buffer.byteLength(text));

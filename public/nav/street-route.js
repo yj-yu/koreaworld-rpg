@@ -79,13 +79,14 @@ export function follow(G) {
       const base = net.sets.map(({ roads, ow, reach }) => ({ ...flatten(roads), ow, reach, regional: roads === net.kr }));
       worker.postMessage({ base }, base.flatMap(s => [s.flat.buffer, s.ends.buffer]));
     }
-    const near = hypot(goal.x - p.x, goal.z - p.z) < 1400;
-    const local = ways(p.x, p.z, 700).concat(near ? [] : ways(goal.x, goal.z, 500));
-    const packs = tiles(p, goal);
+    const target = !drive && goal.walkTo || goal;
+    const near = hypot(target.x - p.x, target.z - p.z) < 1400;
+    const local = ways(p.x, p.z, 700).concat(near ? [] : ways(target.x, target.z, 500));
+    const packs = tiles(p, target);
     busy = true; sent = now;
     last = { x: p.x, z: p.z, gx: goal.x, gz: goal.z, drive, near, key: roads };
     const packed = { ...flatten(local), flags: Uint8Array.from(local, r => r.flags) };
-    worker.postMessage({ id: rev, from: [p.x, p.z], to: [goal.x, goal.z],
+    worker.postMessage({ id: rev, from: [p.x, p.z], to: [target.x, target.z],
       local: packed, tiles: packs,
       rounds: packs.length ? new URL(net.url('data/regional-roundabouts.bin'), document.baseURI).href : null,
       options: { mode: drive ? 'drive' : 'walk', yaw: st.mode === 'drive' ? (st.car.yaw ?? st.yaw) : null } },

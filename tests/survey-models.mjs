@@ -105,7 +105,7 @@ for(const [id,ox,oz] of [['jongmyo',1432.88,-906.13],['munmyo',1575.03,-2119.15]
     }
   }
 }
-for(const code of [87,73,75,81]){
+for(const code of [87,73,75,78,81]){
   const gate=survey.find(s=>s.id==='151145'+code);
   assert(gate.gate&&Number.isFinite(gate.portal));
   assert(paths.jongmyo.some(([x,z])=>Math.hypot(x-gate.x,z-gate.z)<.1));
@@ -141,9 +141,29 @@ function centre(ring){
 }
 const centres=footprints.filter(b=>b.osm).map(b=>centre(b.ring));
 const aligned=survey.filter(s=>s.footprint);
-assert.equal(new Set(aligned.map(s=>s.footprint)).size,22);
+assert.equal(new Set(aligned.map(s=>s.footprint)).size,23);
+assert.equal(survey.find(s=>s.id==='15114587').footprint,170403782);
 for(const s of aligned){
   assert(centres.some(([x,z])=>Math.hypot(x-s.x,z-s.z)<.02),s.title);
+}
+// The gate and bath are two separate meshes in one survey. Check the
+// geographic anchors separately so an empty space cannot stand in for the gate.
+const jaegung=survey.find(s=>s.id==='15114578');
+for(const [x,z] of [[jaegung.x,jaegung.z],jaegung.wing]){
+  assert(centres.some(([u,v])=>Math.hypot(u-x,v-z)<.02));
+}
+const file=readFileSync(source(jaegung.id+'.glb'));
+const scan=JSON.parse(file.toString('utf8',20,20+file.readUInt32LE(12)));
+assert.deepEqual(scan.scenes[0].nodes,[0,1]);
+for(const node of scan.nodes){
+  const prim=scan.meshes[node.mesh].primitives[0],pos=scan.accessors[prim.attributes.POSITION];
+  const [u,,v]=pos.min.map((lo,i)=>(lo+pos.max[i])*.5*node.scale[i]);
+  const angle=2*Math.atan2(node.rotation?.[1]||0,node.rotation?.[3]||1)+jaegung.yaw;
+  const dx=node.translation[0]-jaegung.pivot[0],dz=node.translation[2]-jaegung.pivot[2];
+  const x=jaegung.x+jaegung.scale*(Math.cos(jaegung.yaw)*dx+Math.sin(jaegung.yaw)*dz+Math.cos(angle)*u+Math.sin(angle)*v);
+  const z=jaegung.z+jaegung.scale*(Math.cos(jaegung.yaw)*dz-Math.sin(jaegung.yaw)*dx+Math.cos(angle)*v-Math.sin(angle)*u);
+  const [cx,cz]=node.mesh?jaegung.wing:[jaegung.x,jaegung.z];
+  assert(Math.hypot(x-cx,z-cz)<.4,'Jaegung mesh centre');
 }
 const {westPath,gravel}=await import('../public/palaces/footpaths.js');
 const T=await import('three');
@@ -176,3 +196,57 @@ for(const e of meta.filter(e=>e.id.startsWith('palace-')&&e.coll)){
   const under=survey.find(s=>e.coll.some(q=>q.pts?.length>3&&Math.hypot(q.pts.reduce((a,p)=>a+p[0],0)/q.pts.length+X-s.x,q.pts.reduce((a,p)=>a+p[1],0)/q.pts.length+Z-s.z)<1));
   if(under&&!e.id.startsWith('palace-gate-'))assert(host.test(e.id),e.id+' does not hide its plain hall under '+under.en);
 }
+
+// Seoul OA-22241, 1:5,000 N3P_F002 spot heights. See docs/KHS-SEOUL.md.
+// Test the shipped grid at the observation coordinates, also outside the fit.
+const {sampleTri}=await import('../src/streamer.js');
+const {decodeTerrainTile}=await import('../src/chunk-decode.js');
+const tiles=new Map();
+function elevationError([x,z,expected]){
+  const tz=Math.floor(z/1000);
+  if(!tiles.has(tz)){
+    const bytes=readFileSync(new URL('../public/chunks/height_1_'+tz+'.bin',import.meta.url));
+    tiles.set(tz,decodeTerrainTile(Uint8Array.from(bytes).buffer,1));
+  }
+  const t=tiles.get(tz);
+  return Math.abs(sampleTri(t.heights,t.n,t.n,t.x0,t.z0,t.cell,x,z,t.cover)-expected);
+}
+function checkHeights(name,limit,points){
+  const errors=points.map(elevationError);
+  const mean=errors.reduce((sum,v)=>sum+v,0)/errors.length;
+  console.log(name,points.length,'MAE',mean.toFixed(3));
+  assert(mean<limit,name+' elevation error '+mean);
+}
+checkHeights('jongmyo',1.5,[
+  [1258.93,-1000.678,28.78],
+  [1264.568,-1075.712,31.35],
+  [1321.804,-814.367,35.43],
+  [1386.034,-901.232,28.68],
+  [1246.146,-866.713,28.86],
+  [1448.637,-674.474,23.53],
+  [1352.668,-677.967,25.78],
+  [1243.974,-678.088,25.65],
+]);
+checkHeights('munmyo',1,[
+  [1497.809,-2196.698,44.57],
+  [1628.027,-2038.979,36.95],
+  [1547.427,-2046.953,38.63],
+  [1514.047,-2104.052,40.2],
+  [1576.304,-2148.949,40.51],
+]);
+checkHeights('jongmyo perimeter',3.8,[
+  [1388.364,-1162.881,45.62],
+  [1192.073,-1030.192,31.15],
+  [1220.87,-1150.723,34.13],
+  [1559.306,-1160.142,26.62],
+  [1554.883,-1109.919,27.69],
+  [1425.939,-582.115,23.76],
+  [1218.103,-576.411,24.47],
+]);
+checkHeights('munmyo perimeter',1.25,[
+  [1503.95,-2239.784,47.35],
+  [1680.024,-2094.702,35.76],
+  [1629.776,-2016.527,36.69],
+  [1646.502,-2237.711,38.77],
+  [1686.803,-2226.366,42.44],
+]);

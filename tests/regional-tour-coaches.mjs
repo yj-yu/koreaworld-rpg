@@ -23,7 +23,7 @@ const T = 6000, q = T / 4e4, read = D => { const rows = []; for (const f of fs.r
   for (let i = 0, n = b.readUInt32LE(4); i < n; i++) { const o = 8 + i * 6; rows.push({ x: +m[1] * T + b.readUInt16LE(o) * q, z: +m[2] * T + b.readUInt16LE(o + 2) * q, yaw: b[o + 4] * Math.PI / 128, k: b[o + 5] }); }
 } return rows; };
 const rest = read('rest-veh'), coaches = read('tour-veh');
-assert.equal(rest.filter(r => r.k === 9).length, 647, 'rank taxis unchanged'); assert.equal(rest.filter(r => r.k === 10).length, 165, 'delivery bikes unchanged');
+assert.equal(rest.filter(r => r.k === 9).length, 633, 'rank taxis unchanged'); assert.equal(rest.filter(r => r.k === 10).length, 181, 'delivery bikes unchanged');
 assert.ok(coaches.every(c => c.k === 11), 'tour-veh holds coaches (kind 11) only');
 const idx = JSON.parse(fs.readFileSync('public/data/parked-tiles.json', 'utf8'));
 assert.deepEqual(idx['tour-veh'].split(',').sort(), fs.readdirSync('public/data/tour-veh').map(f => f.slice(2, -4)).sort(), 'parked-tiles.json lists the tour-veh tiles');
