@@ -10,6 +10,8 @@ const replies=[true,false].map(ko=>['지금 누구랑 같이 걸어요?','다음
   .map(question=>turn(resident,question,ko).direct));
 
 export async function run({ page, url, side, device, capture }) {
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(answers => {
     // Fixed panel inputs. Do not install a model or load any saved game.
     const params = new URL(location.href).searchParams;
@@ -26,7 +28,7 @@ export async function run({ page, url, side, device, capture }) {
       async call(action, id, input) {
         if (action === 'state') return { scene, ai, ko, enabled:true };
         if (action === 'chat') {
-          window.shortcut = input;
+          window.pc.lastQuestion = input;
           const text=lines.shift();
           publish(text);
           return { actor:scene.actor, text };
@@ -61,7 +63,7 @@ export async function run({ page, url, side, device, capture }) {
       }).map(el => el.id));
     assert.deepEqual(clipped,[],device + ' ' + view);
     await page.locator('#askMore').click();
-    const request = await page.evaluate(() => window.shortcut);
+    const request = await page.evaluate(() => window.pc.lastQuestion);
     assert.ok(request.directOnly && request.revision === 2);
     assert.equal(request.text,lang === 'ko' ? '지금 누구랑 같이 걸어요?' : 'Who are you walking with?');
     for (const id of ['askNext','askHobby']) await page.locator('#'+id).click();
@@ -77,4 +79,5 @@ export async function run({ page, url, side, device, capture }) {
       assert.ok(visible,device+' '+view+' last answer');
     }
   }
+  assert.deepEqual(errors,[]);
 }
