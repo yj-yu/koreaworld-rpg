@@ -272,6 +272,15 @@ for (const ko of [true,false]) {
   globalThis.window=globalThis;
   try {
     const q='지금 누구랑 같이 걸어요?';
+    // On a slow renderer the pair can already be at the conversation
+    // card while neither walker is in the worker's last short sample.
+    assert.equal(layer.minds.has('A'),false);
+    assert.match(layer.recall('A',q,false),/동료/);
+    assert.match(layer.recall('A','Who are you walking with?',true),/colleague/);
+    assert.equal(layer.recall('A','다음 일정은 언제예요?',false),undefined);
+    follower.y=3;
+    assert.equal(layer.recall('A',q,false),undefined);
+    follower.y=0;
     layer.minds.set('A',{});
     npc.canContact=()=>false;
     assert.match(layer.recall('A',q,false),/동료/,'street view has no phone owner');

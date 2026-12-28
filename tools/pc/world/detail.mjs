@@ -17,7 +17,7 @@ export function profile(name='auto',threads=availableParallelism(),memory=totalm
 
 // Same exact questions in the street and the local settings window.
 export function residentReply(row,text,english,missing,company) {
-  if (!row || typeof text!=='string' || text.length>56) return;
+  if (typeof text!=='string' || text.length>56) return;
   // Answer only specific questions from firsthand observations. Leave
   // all other turns, promises and transactions with the original game.
   const question=text.trim();
@@ -35,6 +35,9 @@ export function residentReply(row,text,english,missing,company) {
     const role=company?.();
     return typeof role==='string' && Object.hasOwn(withMe,role)?withMe[role][i]:missing;
   }
+  // Company was checked against the two live walkers. All other
+  // observations still need their own row from the street worker.
+  if (!row) return;
   if (/^(?:(?:우리)?(?:음식|주문|주문한거)(?:이|가)?(?:벌써|이제)?나왔(?:어요|어|나요)|isour(?:food|order)here|hasour(?:food|order)arrived)$/.test(short)) {
     if (row.facts?.doing==='seated') return english?'Nothing has arrived yet.':'아직 나온 건 없어요.';
     return row.facts?.doing==='served'?row.current?.[i]??missing:missing;
