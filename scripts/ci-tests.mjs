@@ -82,17 +82,6 @@ const units = names => [...names].flatMap(n => n === 'webgpu-pipeline.mjs' ? pip
 const partSeconds = { '--usual': 345, '--thin': 195, '--high': 200, '--still': 115, '--top': 70, '--first': 230, '--cold': 155 };
 const cost = name => name.includes(' ') ? partSeconds[name.split(' ').at(-1)] ?? 95 : seconds[name.replace(/\.mjs$/, '')] ?? 1;
 
-// Balance the workers after choosing the existing number of runners.
-// On two hosted runs the usual target hooks took 478 s and the palace
-// took 400 s. Treating all backend/part pairs as 95 s put both on one
-// runner, starving the street tests. Keep the same jobs and coverage.
-const workerTime = new Map([
-  ['webgpu-palace.mjs',400], ['webgpu-cull.mjs',222], ['webgpu-parity.mjs',134],
-  ...hookParts.map((name,i) => [name,[478,289,165,144][i]]),
-  ...pipelineParts.map((name,i) => [name,[198,199,195,116,130,66,262,167,191,153][i]]),
-]);
-const weight = name => workerTime.get(name) ?? cost(name);
-
 // Share the selected tests between runners. Frame budgets need an idle CPU and
 // stay together on the first one. The two taxi checks share one process.
 const runnerSeconds = 150;
@@ -106,7 +95,7 @@ const pairs = new Map([['regional-taxi-stands.mjs', 'regional-ktx-taxi-queue.mjs
 export function shards(selected) {
   const names = units([...selected].filter(n => !needsBuild.has(n)));
   const isolated = names.filter(n => phaseFor(n) === 'isolated');
-  const rest = names.filter(n => phaseFor(n) !== 'isolated').sort((a, b) => weight(b) - weight(a) || a.localeCompare(b));
+  const rest = names.filter(n => phaseFor(n) !== 'isolated').sort((a, b) => cost(b) - cost(a) || a.localeCompare(b));
   // Two workers halve the remaining tests. Isolated ones run alone.
   const total = isolated.reduce((s, n) => s + cost(n) * 2, 0) + rest.reduce((s, n) => s + cost(n), 0);
   const ordinary = Math.min(3, Math.ceil(total / (runnerSeconds * 2)));
@@ -116,13 +105,13 @@ export function shards(selected) {
   // observed setup time for each, including ones without a cost entry.
   if (count) for (const n of isolated) {
     groups[0].names.push(n);
-    groups[0].load += (count > 3 ? Math.max(35, weight(n)) : weight(n)) * 2;
+    groups[0].load += (count > 3 ? Math.max(35, cost(n)) : cost(n)) * 2;
   }
   for (const n of rest) {
     const twin = pairs.get(n);
     const g = groups.find(x => x.names.includes(twin)) || groups.reduce((a, b) => b.load < a.load ? b : a);
     g.names.push(n);
-    g.load += weight(n);
+    g.load += cost(n);
   }
   return groups.map(g => g.names);
 }

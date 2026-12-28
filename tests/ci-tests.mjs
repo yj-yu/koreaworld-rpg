@@ -111,9 +111,12 @@ assert.equal(groups.length, 8);
   assert.deepEqual(shards(everything), groups, 'the planner and every job need identical assignments');
 }
 {
-  const graphics = shards(['webgpu-hooks.mjs','webgpu-pipeline.mjs','webgpu-palace.mjs','webgpu-cull.mjs','webgpu-parity.mjs']);
-  assert.equal(graphics.length,3);
-  assert.equal(graphics.flat().length,17);
+  // The two split suites above plus palace, culling and parity fill five runners.
+  const checks = ['webgpu-hooks.mjs', 'webgpu-pipeline.mjs', 'webgpu-palace.mjs', 'webgpu-cull.mjs', 'webgpu-parity.mjs'];
+  const graphics = shards(checks);
+  assert.equal(graphics.length, 5);
+  assert.equal(graphics.flat().length, 17);
+  assert.deepEqual(graphics.flat().sort(), executionPlan(checks).map(e => [e.name, ...e.args].join(' ')).sort());
   assert.ok(!graphics.some(g => g.includes('webgpu-palace.mjs') && g.includes('webgpu-hooks.mjs --target --usual')));
 }
 assert.ok(groups.slice(1).flat().every(n => phaseFor(n) !== 'isolated'));
