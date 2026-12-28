@@ -24,6 +24,28 @@ const T = new Map();
 const tile = async (tx, tz, fast) => { const k = `${tx},${tz},${fast}`; if (!T.has(k)) T.set(k, decodeTerrainTile(await kr.buildTerrain(tx, tz, undefined, fast), 1)); return T.get(k); };
 const at = async (x, z, fast) => { const t = await tile(Math.floor(x / 1000), Math.floor(z / 1000), fast), q = Math.round((z - t.z0) / t.cell) * t.n + Math.round((x - t.x0) / t.cell); return [t.cover[q], +t.heights[q].toFixed(1)]; };
 
+// Regional ground queries and meshes use the same grid on arrival and upgrade.
+{
+  const { buildTerrainTileMesh, decodeSurfaceTile } = await import('../src/streamer.js');
+  const [x, z] = toXZ(38.2010, 128.5930);
+  let last;
+  for (const fast of [true, false]) {
+    const buf = await kr.buildTerrain(Math.floor(x / 1000), Math.floor(z / 1000), undefined, fast);
+    const tile = decodeSurfaceTile(buf), before = structuredClone(tile);
+    const mesh = await buildTerrainTileMesh(buf, true);
+    const heights = tile.heights;
+    let reads = 0;
+    Object.defineProperty(tile, 'heights', { get() { reads++; return heights; } });
+    assert.deepEqual(await buildTerrainTileMesh(buf, true, false, null, tile), mesh);
+    assert.ok(reads, 'reused a matching regional surface');
+    assert.deepEqual(tile, before);
+    if (last) {
+      assert.deepEqual(await buildTerrainTileMesh(buf, true, false, null, last), mesh);
+    }
+    last = tile;
+  }
+}
+
 // 1. The two shots: the camera cell and the view line match between fast and full
 {
   const [x, z] = toXZ(38.2010, 128.5930);

@@ -186,7 +186,7 @@ for (const file of ['scripts/build-bank-heights.mjs', 'scripts/lib/bank-heights-
   assert.ok(selected.includes('bank-heights.mjs'), file);
 }
 assert(!names(['public/chunks/height_notes.txt']).includes('bank-heights.mjs'));
-for (const file of ['scripts/vite-glsl-minify.mjs', 'src/surface-highlights.js']) {
+for (const file of ['scripts/vite-glsl-minify.mjs', 'src/surface-highlights.js', 'src/street-surfaces.js']) {
   assert.ok(names([file]).includes('vite-glsl-minify.mjs'), file);
 }
 for (const file of ['scripts/lib/fleet-bake/models.js', 'scripts/bake-fleet-models.mjs', 'public/models/fleet-pack.fmb', 'src/fleet/models.js']) {
@@ -379,7 +379,8 @@ assert.ok(!rides({ inputs: null, ref: 'refs/heads/merge-train/1' }) && !rides({}
   try {
     git('read-tree', 'HEAD');
     git('update-index', '--cacheinfo', '100644,' + git('rev-parse', 'HEAD:package.json') + ',src/main.js');
-    const base = git('-c', 'user.name=test', '-c', 'user.email=test@localhost', 'commit-tree', git('write-tree'), '-m', 'test');
+    // All entries are from HEAD. Comparing paths needs only their IDs, even in a partial clone.
+    const base = git('-c', 'user.name=test', '-c', 'user.email=test@localhost', 'commit-tree', git('write-tree', '--missing-ok'), '-m', 'test');
     const jobs = event => {
       writeFileSync(at('event'), JSON.stringify(event)); writeFileSync(at('out'), '');
       execFileSync('node', ['scripts/ci-tests.mjs', 'plan', base], { env, stdio: ['ignore', 'ignore', 'inherit'] });

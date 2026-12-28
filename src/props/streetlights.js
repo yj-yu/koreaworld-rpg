@@ -6,7 +6,7 @@ import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, heroExclusionIndex, TIME_M
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createStreetlightPlacementScratch, placeStreetlights, placeStreetlightsSteps } from './streetlight-placement.js';
 import { typeAttribute } from './prop-kit.js';
-import { streetLight } from '../surface-highlights.js';
+import { streetLight } from '../street-surfaces.js';
 import { warmHidden } from '../zero-hitch.js';
 import { modelModule } from '../model-module.js';
 

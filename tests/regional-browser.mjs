@@ -107,6 +107,46 @@ try {
   await inp.fill('Ulleung');
   await first.waitFor();
   assert.match(await first.innerText(), /울릉/);
+  // A pause longer than the normal typing delay is common halfway
+  // through a syllable. Only the final committed value should be read.
+  const regionalReads = () => requests.filter(path => path.endsWith('regional-index.json')).length;
+  const start = regionalReads();
+  await inp.evaluate(el => {
+    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    for (const value of ['동', '동대', '동대ㄱ', '동대구']) {
+      el.value = value;
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+      const status = document.querySelector('#sw-list [role=status]');
+      if (!status || (window.loading && status !== window.loading)) throw Error('Replaced pending controls');
+      window.loading = status;
+    }
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
+  });
+  await page.waitForTimeout(320);
+  assert.equal(regionalReads(), start);
+  await inp.evaluate(el => {
+    el.value = '동대구역';
+    el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+    delete window.loading;
+  });
+  await first.filter({ hasText: '동대구역' }).waitFor();
+  assert.equal(regionalReads(), start + 1);
+  await inp.evaluate(el => {
+    el.value = '한라산';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+    el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+  });
+  await first.filter({ hasText: '한라산' }).waitFor();
+  await inp.evaluate(el => {
+    el.value = '독도박물관';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
+  });
+  await first.filter({ hasText: '독도박물관' }).waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(regionalReads(), start + 3);
+  assert.deepEqual(await page.evaluate(() => window.visits), []);
+
   await click('menu');
   offline = true;
   await click('bus');

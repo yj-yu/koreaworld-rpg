@@ -11,4 +11,5 @@ export const GANGWON_CHUNGCHEONG = [
   { id: 'goesan', label: '괴산', name: '괴산 청안 과학화예비군훈련장', lat: 36.79138, lon: 127.65104, level: 134.9, side: 'e', town: 4 },    // 병무청: Cheongan-myeon, Jocheon-ro 2-gil 86
   { id: 'okcheon', label: '옥천', name: '옥천 과학화예비군훈련장', lat: 36.29032, lon: 127.55558, level: 134.9, side: 'w', town: 1 },       // 병무청: Okcheon-eup, Maam-ro 125-26
   { id: 'chungju', label: '충주', name: '충주 동량 과학화예비군훈련장', lat: 37.02811, lon: 127.92713, level: 81.9, side: 'e', town: 5 },    // Semyung University: Dongnyang-myeon, Jideung-ro 29. Place along the road estimated from the number
+  { id: 'yangyang', label: '양양', name: '양양 과학화예비군훈련장', lat: 38.13571, lon: 128.59496, level: 32.7, side: 'e', town: 2 },        // 병무청: Ganghyeon-myeon, Jangsan 1-gil 82-8. Placed in the fields of the village
 ];

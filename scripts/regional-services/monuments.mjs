@@ -1,4 +1,5 @@
 // Reuse the fixed outdoor features selected by scripts/heritage-kr.
+import { modelledSites } from './modelled-sites.mjs';
 import { unpackTrees } from './heritage-trees.mjs';
 import { readFile } from 'node:fs/promises';
 import { loadAreas } from './areas.mjs';
@@ -68,4 +69,8 @@ export async function* monuments(areas = loadAreas()) {
     }
   }
   for (const point of villages.values()) if (accept(point)) yield point;
+  // Keep the existing marker when a model and a tile describe the same place.
+  for (const point of modelledSites()) {
+    if (areas.at(Math.round(point.x), Math.round(point.z)) && accept(point)) yield point;
+  }
 }

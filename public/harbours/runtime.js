@@ -8,14 +8,14 @@ import { SHAPES, solidsOf } from '../traffic-ext/moving-solids.js';
 import { inService, ferryHour, gale, fogHold } from '../traffic-ext/ferries.js';
 import { serviceClock } from '../metro/metro-clock.js';
 import { PORTS } from './ports.js';
-import { lines, stateAt, poseAt, wayOut, hhmm, STAY, IN } from './service.js';
+import { lines, stateAt, poseAt, wayOut, hhmm, STAY, IN, OUT } from './service.js';
 import { createLandings } from './landings.js';
 import { createRiver } from './river.js';
 import { ferryFare } from './fare.js';
 import { dayType } from '../lib/shop-hours.js';
 import { gameDay } from '../lib/game-day.js';
 import { logSpend } from '../lib/spend-log.js';
-import { plan, solids, build, boardMesh, places, world, inside, BOARD } from './quay.js';
+import { plan, solids, build, boardMesh, places, world, inside, gatePass, BOARD } from './quay.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs, round, ceil } = Math;
 
 const SEE = 1500, SHIP = 2600, CLEAR = 34;
@@ -126,7 +126,7 @@ export function createHarbours({ THREE, scene, boats }) {
   const mins = s => max(1, ceil(s / 60));
   function ticketLabel(P) {
     const st = now(P.l), on = goes(P.l, st), to = nm(other(P)); if (!on) return tr(why());
-    if (has(P)) return st.open ? tr('승선권 있음, 지금 타세요') : tr('승선권 있음, 탑승까지 {n}분', { n: mins(st.stage === 'quay' ? 1 : st.land) });
+    if (has(P)) return st.open ? tr('승선권 있음, 지금 타세요') : tr('승선권 있음, 탑승까지 {n}분', { n: mins(st.u <= OUT ? OUT - st.u : st.land + OUT) });
     return tr('{to} 승선권 사기 {n}원', { to, n: won(fareOf(P).won) });
   }
   async function buy(P) {
@@ -152,10 +152,14 @@ export function createHarbours({ THREE, scene, boats }) {
   function carryOver(dt) {
     const J = jump, g = G(), S0 = g.st, P = J.to; J.t += dt;
     if (J.t < 0.65) return; // until the picture is dark
-    const p = poseAt(P.l, P.e, now(P.l)), s = sin(p.yaw), c = cos(p.yaw);
+    const q = now(P.l), p = poseAt(P.l, P.e, q), s = sin(p.yaw), c = cos(p.yaw);
     if (!J.done) {
-      J.done = true; const q = now(P.l); if (q.stage === 'out' && q.sea > 3) J.ashore = true; // came back so late that this boat has sailed again
-      Promise.resolve(g.teleport?.(p.x, p.z, true)).catch(() => {}).then(() => { J.loaded = true; }); g.npc?.advClock?.(P.l.min);
+      J.done = true; if (q.stage === 'out' && q.sea > 3) J.ashore = true; // came back so late that this boat has sailed again
+      // For a direct landing stream the berth, not the other ship. At sea
+      // the latter can be farther from the quay than its construction radius.
+      const x = J.ashore ? P.at[0] : p.x, z = J.ashore ? P.at[1] : p.z;
+      Promise.resolve(g.teleport?.(x, z, true)).catch(() => {}).then(() => { J.loaded = true; });
+      if (!J.local) g.npc?.advClock?.(P.l.min);
       if (!J.ashore) { const turn = atan2(sin(p.yaw - J.yaw), cos(p.yaw - J.yaw)); S0.yaw += turn; S0.camYaw += turn; } J.at = J.t;
     }
     // held on deck, or on the quay, until the harbour ahead is there
@@ -169,12 +173,28 @@ export function createHarbours({ THREE, scene, boats }) {
     // after a pause (hidden tab, long hitch) the boat has gone on without its passenger: bring them back to their place on it
     if (ride?.pose && S0.mode === 'walk') {
       const R = ride, q = now(R.P.l), b = poseAt(R.P.l, R.P.e, q), a = R.pose;
-      if (hypot(b.x - a.x, b.z - a.z) > 15 && hypot(S0.pos.x - a.x, S0.pos.z - a.z) < R.P.K.hl + 37) {
-        if (R.stage === 'out' && (q.stage !== 'out' || q.n !== R.n)) { cut(R.P, a, false); return; }
+      // The return ship retraces this path. After a hitch across the cut
+      // it may be less than a metre from the previous outbound position.
+      const crossed = R.stage === 'out' && (q.stage !== 'out' || q.n !== R.n);
+      if ((crossed || hypot(b.x - a.x, b.z - a.z) > 15) && hypot(S0.pos.x - a.x, S0.pos.z - a.z) < R.P.K.hl + 37) {
+        if (crossed) { cut(R.P, a, q.n !== R.n); return; }
         const s = sin(b.yaw), c = cos(b.yaw); S0.pos.set(b.x + R.at[2] * s + R.at[0] * c, R.at[1], b.z + R.at[2] * c - R.at[0] * s); S0.vy = 0; S0.yaw += b.yaw - a.yaw; S0.camYaw += b.yaw - a.yaw;
       }
     }
-    let P = null, st, p; for (const q of ports) if (hypot(q.at[0] - S0.pos.x, q.at[1] - S0.pos.z) < 2200) { st = now(q.l); if (goes(q.l, st)) { p = poseAt(q.l, q.e, st); if (aboard(S0, p, q.K)) { P = q; break; } } }
+    // Incheon and Jeodong have neighbouring routes. Where two deck
+    // footprints overlap, keep this passenger on their original sailing.
+    let P = null, st, p, closest = Infinity;
+    for (const q of ports) {
+      if (hypot(q.at[0] - S0.pos.x, q.at[1] - S0.pos.z) >= 2200) continue;
+      const state = now(q.l);
+      if (!goes(q.l, state)) continue;
+      const pose = poseAt(q.l, q.e, state);
+      if (!aboard(S0, pose, q.K)) continue;
+      const distance = (pose.x - S0.pos.x) ** 2 + (pose.z - S0.pos.z) ** 2;
+      if (q !== ride?.P && distance >= closest) continue;
+      P = q; st = state; p = pose; closest = distance;
+      if (q === ride?.P) break;
+    }
     if (!P) { ride = null; return; }
     if (!ride || ride.P !== P) { ride = { P, stage: st.stage, paid: false }; if (st.stage === 'quay' && has(P)) say('{to}행 배에 탔어요. 곧 출항해요.', { to: nm(other(P)) }); }
     const to = nm(other(P));
@@ -191,7 +211,26 @@ export function createHarbours({ THREE, scene, boats }) {
   function ashore(P) { const Q = P.quay, S0 = G().st; if (!Q) return; const [x, z] = world(Q.pl, Q.at.ashore[0], Q.at.ashore[2]); S0.pos.set(x, Q.at.ashore[1], z); S0.vy = 0; }
   // at sea a passenger in a hurry can go straight to the other harbour
   let asked = false;
-  const near = (x, z, out) => { if (!ride || jump) return; const st = now(ride.P.l); if (st.stage === 'quay') return; const to = st.stage === 'out' ? other(ride.P) : ride.P; out.push({ kind: 'deck', x, z, d: 3, r: 4, low: 1, icon: '⏩', label: tr('{to}에 바로 도착하기', { to: nm(to) }), run: () => { if (st.stage === 'out') cut(ride.P, poseAt(ride.P.l, ride.P.e, now(ride.P.l)), true); else { ashore(ride.P); ticket = null; } return Promise.resolve(true); } }); };
+  const near = (x, z, out) => {
+    if (!ride || jump) return;
+    const current = ride, P = current.P, st = now(P.l);
+    if (st.stage === 'quay') return;
+    const to = st.stage === 'out' ? other(P) : P;
+    out.push({ kind: 'deck', x, z, d: 3, r: 4, low: 1, icon: '⏩', label: tr('{to}에 바로 도착하기', { to: nm(to) }), run: async () => {
+      // A prompt can outlive a sailing or be tapped twice during the fade.
+      const q = now(P.l);
+      if (ride !== current || jump || q.stage !== st.stage || q.n !== st.n) return false;
+      if (st.stage === 'out') cut(P, poseAt(P.l, P.e, q), true);
+      else if (P.quay) { ashore(P); ticket = null; ride = null; }
+      else {
+        // Already on the inbound leg. Load this quay without charging the
+        // sailing time again or sending the passenger back to the origin.
+        jump = { to: P, t: 0, ashore: true, local: true };
+        shade(1, tr('{to}까지 가는 중', { to: nm(P) }));
+      }
+      return true;
+    } });
+  };
 
   const landings = createLandings({ THREE, scene, mat, say, tr }), river = createRiver({ THREE, scene, mat, say, tr, pay });
   const api = {
@@ -209,7 +248,8 @@ export function createHarbours({ THREE, scene, boats }) {
         const p = on ? poseAt(P.l, P.e, st) : { x: P.at[0], z: P.at[1], yaw: P.f }; steer(P, p); P.steer = true; P.pose = p;
         if (!Q) continue;
         const open = on && st.open, S0 = g.st, [a, b] = inside(Q.pl, S0.pos.x, S0.pos.z), gx = Q.pl.gang.x1, onway = a < gx + 0.1 && a > 0 && abs(b - Q.pl.gang.z) < 1.4 && S0.pos.y > min(Q.pl.gang.y0, Q.pl.gang.y1) - 0.4;
-        Q.lift += max(-dt / 3, min(dt / 3, (open ? 0 : 1) - Q.lift)); const pass = open && (has(P) || a < gx + 0.15);
+        Q.lift += max(-dt / 3, min(dt / 3, (open ? 0 : 1) - Q.lift));
+        const pass = gatePass(open, has(P), Q.bodies.gate.on, a - gx);
         Q.out += max(-dt / 0.7, min(dt / 0.7, (pass && abs(b - Q.pl.gang.z) < 4 && abs(a - gx) < 5 ? 1 : 0) - Q.out)); pose(Q, Q.lift, Q.out);
         Q.bodies.gate.on = !pass; const was = Q.bodies.gang.on, down = Q.lift < 0.05; Q.bodies.gang.on = down;
         if (was && !down && S0.mode === 'walk' && onway && a > Q.pl.gang.x0 + 0.5) ashore(P); // still on the gangway as it goes up
