@@ -75,7 +75,10 @@ export function create(K, line) {
       if (why) continue;
       if (wait) { offer(g.x, g.z, GATE, '🚪', '줄에서 나오기', () => { wait = null; }); continue; }
       if (t) for (const dir of [1, -1]) { const to = dir > 0 ? O.at.length - 1 : 0; if (to !== i) offer(g.x, g.z, GATE, t.glass ? '💎' : '🚡', '{to} 방면 타기 (표 {n}장)', () => line_(i, dir), { to: K.L(O.at[to].end.name), n: t.left }); }
-      else for (const k of tickets.kinds) offer(g.x, g.z, GATE, k.icon, k.label, async () => { if (await tickets.buy(k)) { sound('chae', .3); K.say('🎫 표를 샀습니다. 오늘 {n}번 탈 수 있습니다', { n: k.rides }); } }, tickets.slots(k));
+      else for (const k of tickets.kinds) offer(g.x, g.z, GATE, k.icon, k.label, () =>
+        S.buy(g, GATE, k.price, () => !me && !wait && !tickets.now && !closed(), () => {
+          tickets.issue(k); sound('chae', .3); K.say('🎫 표를 샀습니다. 오늘 {n}번 탈 수 있습니다', { n: k.rides });
+        }), tickets.slots(k));
     }
   }
   const WHY = { rest: '🚡 {name}: 오늘은 쉬는 날입니다', early: '🚡 {name}: {a}에 문을 엽니다', late: '🚡 {name}: 오늘 운행이 끝났습니다. {a}부터 {b}까지 다닙니다', wind: '💨 {name}: 바람이 세서 멈췄습니다. 바람이 잦아들면 다시 다닙니다', bolt: '⚡ {name}: 번개가 쳐서 멈췄습니다' };
@@ -83,7 +86,12 @@ export function create(K, line) {
     const s = span(line, S.day) || [0, 0], o = { name: name(), a: clockText(s[0]), b: clockText(s[1]), m: line.length.toLocaleString('en-US'), n: line.cabins, k: line.seats, t: Math.round((C.phases.reduce((q, f) => q + (f.ride ? f.t1 - f.t0 : 0), 0) / 2) / 60) };
     K.say(why ? WHY[why] : '🚡 {name}: 길이 {m}m, {k}인승 {n}대, 편도 {t}분쯤. 오늘은 {a}부터 {b}까지 다닙니다', o);
   }
-  function line_(i, dir) { wait = { i, dir, told: false }; queue(S, ''); }
+  const closed = () => stopped(line, S.day, G().weather?.mode, G().weather?.flash);
+  function line_(i, dir) {
+    const g = gate(i);
+    if (me || wait || !S.on || !tickets.now || closed() || hypot(S.P.x - g.x, S.P.z - g.z) >= GATE) return;
+    wait = { i, dir, told: false }; queue(S, '');
+  }
   /** twice a second while one stands in the line */
   function queue(S, why) {
     const g = gate(wait.i), P = S.P; if (why || !K.onFoot() || hypot(P.x - g.x, P.z - g.z) > 25 || !tickets.now) { if (why) about(wait.i, why); wait = null; return; }
@@ -109,10 +117,10 @@ export function create(K, line) {
       },
       leave() {
         const who = body(); if (who) who.visible = st.mode !== 'drive'; seat.off(); if (me !== me_) return; me = null;
-        if (!me_.went) { tickets.giveBack(); return; } if (me_.done) arrive(me_.goal);
+        if (!me_.went) { tickets.giveBack(me_.ticket); return; } if (me_.done) arrive(me_.goal);
       },
     });
-    if (!r) return; me = me_; tickets.use(); if (!peaks.length) import('../mountains/peaks.js').then(m => { peaks = m.PEAKS; }).catch(() => {}); sound('iron', .3); C.at(T, i, c); O.place(c, p); seat.on(O.legs[min(start, O.legs.length - 1)].yaw + (dir > 0 ? 0 : Math.PI));
+    if (!r) return; me = me_; me_.ticket = tickets.use(); if (!peaks.length) import('../mountains/peaks.js').then(m => { peaks = m.PEAKS; }).catch(() => {}); sound('iron', .3); C.at(T, i, c); O.place(c, p); seat.on(O.legs[min(start, O.legs.length - 1)].yaw + (dir > 0 ? 0 : Math.PI));
     const rideNow = body(); if (rideNow) rideNow.visible = false;
   }
   /** eyes to a summit or a landmark: up to its top when that is higher than the cabin */

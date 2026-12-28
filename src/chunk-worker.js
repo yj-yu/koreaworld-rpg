@@ -64,19 +64,25 @@ function ht(x, z, cov) {
 function geo(d) {
   // Only p is read outside. The rest grow as typed arrays: as lists of numbers one dense tile left up to 60 MB behind.
   const p = [];
-  let n = new Float32Array(3072), c = new Float32Array(3072), u = new Float32Array(2048), e = new Float32Array(1024), i = new Uint32Array(6144), N = 0, m = 0;
-  const wide = a => { const b = new a.constructor(a.length * 2); b.set(a); return b; };
+  // A sparse tile can have no walls, glazing, shop fronts or details. Wait
+  // for the first vertex and triangle before committing 60 KiB per batch.
+  let n, c, u, e, i, N = 0, m = 0;
+  const wide = (a, k, T = Float32Array) => {
+    const b = new T(a ? a.length * 2 : k * 1024);
+    if (a) b.set(a);
+    return b;
+  };
   const t = (a, b, q) => {
     const A = a * 3, B = b * 3, C = q * 3,
       ax = p[B] - p[A], ay = p[B + 1] - p[A + 1], az = p[B + 2] - p[A + 2],
       bx = p[C] - p[A], by = p[C + 1] - p[A + 1], bz = p[C + 2] - p[A + 2],
       f = (ay * bz - az * by) * n[C] + (az * bx - ax * bz) * n[C + 1] + (ax * by - ay * bx) * n[C + 2];
-    if (f) { if (m == i.length) i = wide(i); i[m++] = a; i[m++] = f < 0 ? q : b; i[m++] = f < 0 ? b : q; } // f == 0: zero area (or normal in its plane) → nothing to draw
+    if (f) { if (!m || m == i.length) i = wide(i, 6, Uint32Array); i[m++] = a; i[m++] = f < 0 ? q : b; i[m++] = f < 0 ? b : q; } // f == 0: zero area (or normal in its plane) → nothing to draw
   };
   return {
     p, t,
     v: (x, y, z, nx, ny, nz, col, D = d, s = .06, w = .06) => {
-      if (N == e.length) { n = wide(n); c = wide(c); u = wide(u); e = wide(e); }
+      if (!N || N == e.length) { n = wide(n, 3); c = wide(c, 3); u = wide(u, 2); e = wide(e, 1); }
       const k = N * 3; p.push(x, y, z); n[k] = nx; n[k + 1] = ny; n[k + 2] = nz;
       c[k] = col[0]; c[k + 1] = col[1]; c[k + 2] = col[2]; u[N * 2] = s; u[N * 2 + 1] = w; e[N] = D;
       return N++;

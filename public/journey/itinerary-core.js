@@ -91,6 +91,7 @@ export function planTrip(origin, candidates, radius, limit) {
   // ones. Never change an existing plan or a manual replacement this way.
   const activities = trip => trip.legs.reduce((mask, leg) => mask | leg.stop.mask, 0);
   const required = activities(route);
+  if (candidates.length <= 8) return sparseTrip(origin, candidates, radius * 2, limit, route, required);
   let best = route;
   for (const {stop} of route.legs) {
     const alternative = fill(origin, candidates, radius, limit, new Set([stop.key]));
@@ -100,6 +101,54 @@ export function planTrip(origin, candidates, radius, limit) {
     if (best.legs.length === limit) break;
   }
   return best;
+}
+
+// Sparse districts can have two nearby clusters and no room to cross
+// between them. Try complete paths here only, never a dense city catalogue.
+// Each bit excludes the stop itself and any duplicate label or nearby marker.
+function sparseTrip(origin, points, budget, limit, seed, required) {
+  const n = points.length;
+  const blocked = new Uint8Array(n);
+  const costs = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) {
+    blocked[i] |= 1 << i;
+    for (let j = 0; j < i; j++) {
+      const a = points[i], b = points[j];
+      const metres = distance(a, b);
+      costs[i * n + j] = costs[j * n + i] = metres;
+      if (metres < MIN_GAP || a.name === b.name || a.key === b.key) {
+        blocked[i] |= 1 << j;
+        blocked[j] |= 1 << i;
+      }
+    }
+  }
+
+  const path = [];
+  let best, count = seed.legs.length, kinds = 0, length = Infinity;
+  function visit(last, available, covered, total) {
+    const depth = path.length;
+    if (depth > seed.legs.length && (covered & required) === required) {
+      const variety = bitCount(covered);
+      if (depth > count || (depth === count && (variety > kinds || (variety === kinds && total < length)))) {
+        best = path.slice();
+        count = depth;
+        kinds = variety;
+        length = total;
+      }
+    }
+    if (!available || depth === limit || depth + bitCount(available) < count) return;
+    for (let bits = available; bits; bits &= bits - 1) {
+      const i = 31 - Math.clz32(bits & -bits);
+      const point = points[i];
+      const cost = total + (depth ? costs[last * n + i] : distance(origin, point));
+      if (cost > budget) continue;
+      path.push(point);
+      visit(i, available & ~blocked[i], covered | point.mask, cost);
+      path.pop();
+    }
+  }
+  visit(0, (1 << n) - 1, 0, 0);
+  return best ? orderStops(origin, best) : seed;
 }
 
 function fill(origin, candidates, radius, limit, excluded) {

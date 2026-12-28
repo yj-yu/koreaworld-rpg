@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { paintedCrossings, keepCrossings, inMouth, crossingIndex, zebraLinks, crossingClear, crossingPace, onCrossing, fitsKerb, cutAtZebras } from '../public/npc/crosswalk.js';
+import { finish } from '../public/lib/tile-ready.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { signalPhaseState, signalFlash, SIGNAL_FLAG } from '../src/traffic/index.js';
 import { pedestrianFlow, pedestrianLink, pedestrianRoute, retracePark, passed } from '../public/npc/walking.js';
@@ -316,6 +317,32 @@ assert.equal(bars.length,2);
   left[0].ext=3; assert.deepEqual(exhaust(paintedCrossings(road)),bars);
   const p=bars[0], at=(t,s)=>inMouth(bars.slice(0,1),p.x+t*p.ux-s*p.uz,p.z+t*p.uz+s*p.ux);
   assert.deepEqual([at(p.w+1.5,0),at(-p.w-1.5,0),at(p.w+4,0),at(p.w+1.5,p.depth/2+1)],[true,true,false,false]);
+}
+// The worker and the sliced fallback must agree on both kinds of paint.
+// Include a two way street in the same pack as a retired crossing pad.
+{
+  const base = mesh.detail.length, transfers = [];
+  const road = {
+    idx: new Uint32Array([...mesh.idx, base, base+1, base+2, base+1, base+3, base+2]),
+    detail: new Float32Array([...mesh.detail, ...Array(4).fill(9*160)]),
+    col: new Float32Array([...mesh.col, ...Array(12).fill(0)]),
+    pos: new Float32Array([...mesh.pos, -9,0,0, 9,0,0, -9,0,20, 9,0,20]),
+    uv: new Float32Array([...mesh.uv, -1.8,0, 1.8,0, -1.8,4, 1.8,4]),
+  };
+  const fallback = { ...road };
+  exhaust(keepCrossings(fallback));
+  finish({ road, lod: 'mid' }, transfers);
+  assert.deepEqual(transfers, [road.mid.buffer]);
+  const copy = structuredClone(road, { transfer: transfers });
+  assert.equal(road.mid.byteLength, 0);
+  assert.equal(copy.mid.length, 8);
+  assert.equal(copy.bars.length, 2);
+  assert.deepEqual(copy.mid, fallback.mid);
+  assert.deepEqual(copy.bars, fallback.bars);
+  copy.col = null;
+  exhaust(keepCrossings(copy));
+  assert.deepEqual(exhaust(paintedCrossings(copy)), fallback.bars);
+  assert.deepEqual(copy.mid, fallback.mid);
 }
 // A wide step passes straight over a missing strip by the kerb.
 // Walkable detail alone includes stop bars and arrows. Check the

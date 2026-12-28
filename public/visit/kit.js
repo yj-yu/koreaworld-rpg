@@ -1,4 +1,5 @@
 // What the modules of this folder share: map to world, one merged mesh from simple shapes, people, money, words, saved progress.
+import { gameNow } from '../lib/game-day.js';
 import { samePlayer, visitor } from '../lib/visitor.js';
 import { loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
 
@@ -55,7 +56,7 @@ export function makeKit({ THREE, scene, place }) {
     /** height of the ground or paving to stand on */
     ground: (x, z, y) => G().surfaceAt(x, z, (y ?? G().heightAt(x, z)) + .6, 1.2),
     hour: () => G().clockH?.() ?? 12,
-    kst: () => new Date(Date.now() + 9 * 36e5),
+    kst: () => new Date(gameNow() + 9 * 36e5),
     onFoot: () => { const { st, traffic, interact } = G(); return st.mode === 'walk' && !st.metro && !st.seat && !st.home?.active && !traffic?.riding && !interact?.inside; },
     /** takes won from the purse. false: not enough, nothing taken */
     async pay(won, valid) {

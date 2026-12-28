@@ -1,18 +1,17 @@
 // This is a navigation bookmark, never a journey log, reward or proof of
 // travel. Store stable names instead of offsets into generated arrays.
-import { STAMP_R } from './rail-core.js';
+import { atRailStation } from './rail-core.js';
 import { planTransfer } from './rail-transfer-core.js';
 
 export const KEY = 'koop:rail-itinerary:1';
 const signature = route => route.legs.map(l=>[l.line.id,l.to.name]);
-const NEAR2 = STAMP_R*STAMP_R;
 
 export function nextTarget(route,index,position) {
   const target = i => i===0 ? route.start : route.legs[i-1]?.to;
   let stop = target(index);
   // Never credit the itinerary just because navigation was requested. A
   // failed teleport or an unrelated map visit must leave the same target.
-  if (stop && (position.x-stop.x)**2+(position.z-stop.z)**2<NEAR2) {
+  if (stop && atRailStation(stop,position)) {
     index++;
     stop = target(index);
   }

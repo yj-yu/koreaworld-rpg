@@ -7,7 +7,7 @@
 // renderers. While this runs, its meshes are only kept off the picture through their layers.
 // Amounts, sizes and fall speeds are tuned by eye (estimated).
 import { CanvasTexture, DataTexture, DirectionalLight, DoubleSide, FloatType, InstancedBufferGeometry, Layers, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, NearestFilter, PlaneGeometry, RedFormat, SRGBColorSpace, Vector2, Vector3, Vector4 } from 'three/webgpu';
-import { Discard, Fn, If, Loop, abs, cameraProjectionMatrix, cameraViewMatrix, cos, cross, dot, exp, float, floor, fract, hash, instanceIndex, instancedArray, int, ivec2, length, max, min, mix, mrt, normalize, pow, renderGroup, select, sin, smoothstep, sqrt, step, texture, textureLoad, uniform, uniformArray, uv, varying, vec2, vec3, vec4, vertexStage } from 'three/tsl';
+import { Discard, Fn, If, Loop, abs, cameraProjectionMatrix, cameraViewMatrix, cos, cross, dot, exp, float, floor, fract, hash, instanceIndex, instancedArray, int, ivec2, length, max, min, mix, mrt, normalize, output, pow, renderGroup, select, sin, smoothstep, sqrt, step, texture, textureLoad, uniform, uniformArray, uv, varying, vec2, vec3, vec4, vertexStage } from 'three/tsl';
 import { SunCascades } from '../light/sun-cascades.js';
 
 export const LAMPS = 8, TREES = 24, CARS = 8;
@@ -21,9 +21,10 @@ const KINDS = {
   leaves: { fall: 1.15, blow: .55, end: 40, quick: 2.6, gust: 1.1 },
 };
 // The most that move, for each tier of light/tiers.js.
-const MOST = {
+export const MOST = {
   top: { rain: 60000, snow: 48000, leaves: 900 }, high: { rain: 40000, snow: 32000, leaves: 700 },
-  medium: { rain: 24000, snow: 20000, leaves: 400 }, phone: { rain: 12000, snow: 10000, leaves: 200 },
+  medium: { rain: 24000, snow: 20000, leaves: 400 }, hand: { rain: 18000, snow: 15000, leaves: 300 },
+  phone: { rain: 12000, snow: 10000, leaves: 200 },
 };
 const wrap = (v, m) => ((v % m) + m) % m;
 
@@ -211,11 +212,13 @@ export function createWeather(renderer) {
   const random = n => fract(sin(n).mul(43758.547));
   const turned = v => cameraViewMatrix.mul(vec4(v, 0)).xyz;
   const gone = vec4(0, 0, 2, 1);
-  function unlit(name) {
+  function unlit(name, own = float(1)) {
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, fog: false });
     m.name = name;
-    // A streak lasts one picture. A place off screen tells the temporal pass that there is no older one to mix in.
-    m.mrtNode = mrt({ motion: vec4(4, 4, 0, 1) });
+    // A streak lasts one picture. A place off screen tells the temporal pass that there is no older one to mix in. That also takes
+    // the smooth edges from what is behind, so only a drop that shows says it, and never the wide, all but clear sheets.
+    m.keepsMotion = true;
+    m.mrtNode = mrt({ motion: vec4(vec2(select(output.a.mul(own).greaterThan(.15), 4, -4)), 0, 1) });
     return m;
   }
   function quads(name, material, count, order = 4, halves = 1) {
@@ -228,7 +231,7 @@ export function createWeather(renderer) {
   }
 
   function fallMesh(kind, place, speed, count) {
-    const m = unlit('weather.' + kind), rain = kind === 'rain', shown = varying(float(0), 'wxAlpha'), light = varying(vec3(0), 'wxLight'), shape = varying(vec3(0), 'wxShape'), sheet = varying(vec3(0), 'wxSheet');
+    const shown = varying(float(0), 'wxAlpha'), light = varying(vec3(0), 'wxLight'), shape = varying(vec3(0), 'wxShape'), sheet = varying(vec3(0), 'wxSheet'), rain = kind === 'rain', m = unlit('weather.' + kind, sheet.x.oneMinus());
     m.vertexNode = Fn(() => {
       const A = place.element(instanceIndex).toVar(), B = speed.element(instanceIndex).toVar(), box = boxOf(instanceIndex).toVar(), seed = B.w, rnd = fract(seed.mul(57.31)).toVar();
       const p = A.xyz.sub(U.eye.draw).toVar(), v = B.xyz.sub(U.view).toVar(), pace = max(length(v), .001).toVar(), q = uv();

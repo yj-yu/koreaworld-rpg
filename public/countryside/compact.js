@@ -72,7 +72,10 @@ const cellKey = (i, j) => Math.abs(i) < 32768 && Math.abs(j) < 32768
   ? i * 65536 + j : i + ',' + j;
 
 export function pointIndex(count, side, xAt, zAt, decode, limit) {
-  const heads = new Map(), next = new Uint32Array(count);
+  // Links are one-based, with zero reserved for the end of each cell.
+  // Most local lists fit in two bytes per link. A larger one must keep
+  // its last point reachable even when every point is in the same cell.
+  const heads = new Map(), next = count <= 0xffff ? new Uint16Array(count) : new Uint32Array(count);
   for (let i = count - 1; i >= 0; i--) {
     const key = cellKey(Math.floor(xAt(i) / side), Math.floor(zAt(i) / side));
     next[i] = heads.get(key) || 0;

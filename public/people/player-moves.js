@@ -45,8 +45,20 @@ const LIST = {
   handle: [(o) => { const k = o.arg?.k ?? 1, jig = o.arg?.jig || 0; o.spine(.10); o.head(.20); o.hand(o.side, { off: [-.10 + .02 * jig, -.50, .70 - .26 * k], palm: [-.3, .35 * (1 - k), -.9], fingers: [-.75, .25, .5], pole: [.8, -.9, -.2], hand: 'shaft' }); o.hand(o.other, { off: [.12, -.62, .34], palm: [-1, 0, 0], fingers: [0, -.4, .9], pole: [.4, -.6, -1], hand: 'loose', k: .7 }); }, .15],
   grab: [(o) => { const k = o.arg?.k ?? 1; o.hips(0, -.05 * o.scale, -.05 * k * o.scale); o.spine(.52 - .42 * k); o.head(-.12 + .12 * k); both((s, z) => o.hand(s, { off: [-.20, -.34 + .10 * k + z * .03, .92 - .30 * k], palm: [-.85, -.1, -.2], fingers: [-.25, .1, 1], pole: [.8, -.8, -.2], hand: 'fist' })); o.mood({ frown: .7 }); }, .12],
   duck: [(o) => { const k = o.arg?.k ?? 1; o.hips(0, -.16 * k * o.leg, -.06 * k * o.scale); o.spine(.55 * k); o.head(.10 * k); o.knee('R', .55 * k, .55 * k); o.hand('L', { off: [.02, -.10, .64], palm: [-.2, -.7, -.6], fingers: [-.2, .4, .8], pole: [.8, -.6, -.2], hand: 'shaft', k }); }, .15],
-  // sitting at the wheel: the back leans on the seat and the right foot is on the pedal
-  drive: [(o) => { const back = o.arg?.back ?? .17; o.spine(-back); o.head(back * .9); GESTURES.steer.run(o, 0, 0); }, .3],
+  // Keep the heels on the car floor even if the underlying seated clip crosses its legs.
+  drive: [(o) => {
+    const back = o.arg?.back ?? .17; o.spine(-back); o.head(back * .9); GESTURES.steer.run(o, 0, 0);
+    if (!o.arg?.footwell || !o.seat) return;
+    const m = o.seat.height, floor = o.arg.footwell.floor * m + o.floor, arch = o.arg.footwell.arch * m;
+    // Estimated footrest and pedal angles. Knees open a little under a low steering wheel.
+    const spread = .24 + (o.arg.hub ? .18 * smooth((.78 - o.arg.hub[1] / o.scale) / .1) : 0);
+    both((s, k) => {
+      const pedal = s === 'R' && o.arg.hub, angle = PI / 4 - (pedal ? .32 : .12);
+      const reach = (pedal ? .84 : .78) * o.leg, room = arch - (pedal ? .13 : .25) * o.scale;
+      const ankle = [k * .135 * o.scale, floor + (pedal ? .086 : .081) * o.scale, arch > 0 ? Math.min(reach, room) : reach];
+      o.foot(s, ankle, [sin(angle), 0, 0, cos(angle)], 1, [k * spread, .8, 1], true);
+    });
+  }, .3],
 
   // ---- in the water. arg.y: how high the hips are above the player's own spot, which swim.js keeps below the surface
   breaststroke_swim: [(o, t, u) => { lay(o, .30); GESTURES.breaststroke.run(o, t, u); }, .5],

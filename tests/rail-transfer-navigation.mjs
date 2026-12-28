@@ -80,6 +80,33 @@ for (const fast of [false,true]) {
   assert.ok(savePlan(null,0,storage));
   assert.equal(readPlan(rail,storage),null);
 }
+// Platform signs can be separate from the journey exits. A saved plan
+// should advance at either point, even if this station was stamped before.
+const signs = JSON.parse(readFileSync(new URL('../public/data/small-stations.json',import.meta.url))).s;
+let separate = 0;
+for (const [name,,x,z] of signs) {
+  const station = find(name);
+  if (!station) continue;
+  const route = planTransfer(rail,station,from===station?to:from);
+  assert.equal(nextTarget(route,0,{x,z}).index,1,name+' departure');
+  if (Math.hypot(x-station.x,z-station.z)<STAMP_R) continue;
+  separate++;
+  const boundary = {x:x+Math.sign(x-station.x)*STAMP_R,z};
+  assert.equal(nextTarget(route,0,boundary).index,0,name+' radius');
+  const shifted = {...route,start:{...station,x:station.x+10}};
+  assert.equal(nextTarget(shifted,0,{x,z}).index,0,name+' stale platform');
+  const inbound = planTransfer(rail,from,station);
+  assert.equal(nextTarget(inbound,inbound.legs.length,{x,z}).stop,undefined,name+' arrival');
+}
+assert.equal(separate,5);
+const transfer = planTransfer(rail,find('오송'),find('철암'));
+assert.equal(transfer.legs[1].to.name,'동백산');
+assert.ok(savePlan(transfer,2,storage));
+const resumed = readPlan(rail,storage);
+const [,,x,z] = signs.find(s=>s[0]==='동백산');
+assert.equal(nextTarget(resumed.route,1,{x,z}).stop.name,'제천','do not skip a change');
+assert.equal(nextTarget(resumed.route,resumed.index,{x,z}).stop.name,'철암');
+
 for (raw of ['{','null','[1,2,3]',JSON.stringify(['문경','벌교',false,100,[]]),' '.repeat(4097)]) {
   assert.equal(readPlan(rail,storage),null);
 }

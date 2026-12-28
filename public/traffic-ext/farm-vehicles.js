@@ -65,9 +65,13 @@ export function createFarmVehicles({ THREE, scene, assetUrl }) {
   let disposed = false;
   const stream = farmStream(assetUrl, decode, api);
   function decode(v, gx, gz) {
-    const np = v.getUint16(4, true), nr = v.getUint16(6, true), X0 = gx * 16000, Z0 = gz * 16000, p = new Float32Array(np * 4), routes = [];
-    let o = 8;
-    for (let i = 0; i < np; i++, o += 6) { p[i * 4] = X0 + v.getUint16(o, true) / 4; p[i * 4 + 1] = Z0 + v.getUint16(o + 2, true) / 4; p[i * 4 + 2] = v.getUint8(o + 4) * PI / 128; p[i * 4 + 3] = v.getUint8(o + 5); }
+    const np = v.getUint16(4, true), nr = v.getUint16(6, true), routes = [];
+    // Keep the six-byte parked records packed across the nine cached tiles.
+    // A truncated tile must fail here so that the stream can retry it.
+    let o = 8 + np * 6;
+    if (o > v.byteLength) throw Error('truncated parked vehicles');
+    const p = nr ? new DataView(v.buffer.slice(v.byteOffset + 8, v.byteOffset + o))
+      : new DataView(v.buffer, v.byteOffset + 8, np * 6);
     for (let r = 0; r < nr; r++) {
       const n = v.getUint16(o, true), P = new Float32Array(n * 2), D = new Float32Array(n), rx = v.getInt32(o + 2, true), rz = v.getInt32(o + 6, true); o += 10;
       for (let i = 0; i < n; i++, o += 4) { P[i * 2] = (rx + v.getUint16(o, true)) / 4; P[i * 2 + 1] = (rz + v.getUint16(o + 2, true)) / 4; if (i) D[i] = D[i - 1] + hypot(P[i * 2] - P[i * 2 - 2], P[i * 2 + 1] - P[i * 2 - 1]); }
@@ -117,7 +121,13 @@ export function createFarmVehicles({ THREE, scene, assetUrl }) {
         // the tile, so always apply their own length-aware test below.
         const dx = P.x - a * 16000, dz = P.z - b * 16000;
         if (dx > -350 && dx < 16384 + 350 && dz > -350 && dz < 16384 + 350) {
-          for (let i = 0; i < T.np; i++) { const x = T.p[i * 4], z = T.p[i * 4 + 1], d = hypot(x - P.x, z - P.z); if (d < 350) cand.push([d, x, z, T.p[i * 4 + 2], T.p[i * 4 + 3], i]); }
+          for (let i = 0, o = 0; i < T.np; i++, o += 6) {
+            const x = a * 16000 + T.p.getUint16(o, true) / 4;
+            if (Math.abs(x - P.x) >= 350) continue;
+            const z = b * 16000 + T.p.getUint16(o + 2, true) / 4;
+            const d = hypot(x - P.x, z - P.z);
+            if (d < 350) cand.push([d, x, z, Math.fround(T.p.getUint8(o + 4) * PI / 128), T.p.getUint8(o + 5), i]);
+          }
         }
         for (const r of T.routes) { const d = hypot(r.x - P.x, r.z - P.z); if (d < 900 + r.L) mc.push([d, r]); }
       }

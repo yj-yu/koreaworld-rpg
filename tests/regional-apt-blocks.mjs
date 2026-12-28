@@ -7,6 +7,7 @@
 //     rooftop-props,roof-life(kr) 옥상 소품이 물탱크실 자리에 없음
 //  4. 런타임: manifest에 없는 청크면 메시 1개에 그려지고, manifest에 있으면 0
 //  5. URL 적재: 번들의 aptNumbers.life가 public/props/apt-blocks.js를 받아 그림
+import { decodeCell, tileOf } from '../public/props-ext/building-names/codec.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -218,6 +219,9 @@ assert.equal(nSeoul, 0, 'Seoul manifest chunk: none');
 // 5. 번들 URL 적재
 {
   globalThis.document = { baseURI: pathToFileURL(path.resolve('public') + '/').href, createElement: () => ({ getContext: () => ctx2, width: 0, height: 0, style: {} }) };
+  // the bundle draws the mapped numbers outside Seoul (public/props-ext/building-names/), read here from the same files
+  const file = f => new URL('../public/data/building-names/' + f, import.meta.url), was = globalThis.fetch;
+  globalThis.fetch = async (u, ...a) => { const f = String(u).split('data/building-names/')[1]; return f ? { ok: true, json: async () => JSON.parse(fs.readFileSync(file(f), 'utf8')) } : was(u, ...a); };
   try {
     const { createAllStreetProps } = await import('../src/street-props-bundle.js');
     const c = built[0], cx = c.tx * 500, cz = c.tz * 500, coll = new ChunkCollider();
@@ -227,8 +231,11 @@ assert.equal(nSeoul, 0, 'Seoul manifest chunk: none');
     const m = game.aptNumbers.life, p = { x: cx + 250, y: 0, z: cz + 250 };
     for (let f = 0; f < 4000 && !(m.items.length && game.aptNumbers.items.length); f++) { for (const a of all) a.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
     assert.ok(m.items.length > 0, 'apt-blocks.js loaded from public/props through the bundle');
-    assert.ok(game.aptNumbers.items.some(it => it.r === 300), 'bundle numbers layer passes kr for regional chunks');
+    const mapped = new Set(decodeCell(JSON.parse(fs.readFileSync(file(`t_${tileOf(c.tx, c.tz)}.json`), 'utf8')), c.tx, c.tz).map(r => r[2])), drawn = new Set();
+    let word = '';
+    for (const it of game.aptNumbers.items) if (it.g < 10) word += it.g; else { drawn.add(+word); word = ''; }
+    assert.ok(drawn.size > 5 && [...drawn].every(n => mapped.has(n)), `regional chunk shows mapped numbers only (${[...drawn].slice(0, 5)})`);
     all.forEach(a => a.dispose());
-  } finally { delete globalThis.document; }
+  } finally { delete globalThis.document; globalThis.fetch = was; }
 }
 console.log(`[PASS] regional-apt-blocks ${JSON.stringify(stats)} | strips ${strips} tanks ${tanks} new numbers ${newNums} | runtime ${nKr}`);

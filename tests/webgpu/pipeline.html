@@ -292,6 +292,12 @@ window.start = async mode => {
       async places() { const f = picture.weather.flocks.get(kind), e = camera.position; return { count: f.count, eye: e.toArray(), a: [...new Float32Array(await r.getArrayBufferAsync(f.place.value))] }; },
       // Shaders are made beside the drawing, and the leaf shapes are fetched.
       async ready(ms) { for (let i = 0; i < 400 && !(picture.weather.flocks.get(kind)?.frames > 6); i++) { await new Promise(r => setTimeout(r, 25)); this.step(1, kind, ms); } },
+      // The part of the picture that is told to start over, without its older pictures and so without smooth edges.
+      async restarts() {
+        const t = picture.chain(scene).asWorld(() => r.getRenderTarget()), { width: w, height: h } = t, d = await r.readRenderTargetPixelsAsync(t, 0, 0, w, h, t.textures.findIndex(x => x.name === 'motion')), row = Math.ceil(w * 4 / 256) * 128;
+        let n = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (half(d[y * row + x * 2]) > 3) n++;
+        return n / (w * h);
+      },
       hidden: () => ['rain', 'snow', 'splash'].map(k => precip.sets[k]?.mesh).filter(Boolean).every(m => !m.layers.test(camera.layers)),
       end() { performance.now = now; precip.dispose(); scene.remove(root, canopy); },
     };

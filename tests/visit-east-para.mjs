@@ -1,6 +1,9 @@
 // Paragliding from Yangbangsan in Danyang: when it flies, how a wing glides, turns, climbs on a slope and lands, and the module itself in a world without a page.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { decodeTerrainOverview } from '../src/chunk-format.js';
+import { decodeDemPatches, patchHeight } from '../src/dem-patches.js';
+import { sampleTri } from '../src/streamer.js';
 import { visit } from './helpers/east-world.mjs';
 import { EAST } from '../public/visit/east/list.js';
 import { PLACES } from '../public/visit/places.js';
@@ -41,14 +44,14 @@ assert.ok(w.mesh(), 'built'); const tri = [...w.shown].reduce((n, o) => n + (o.g
 assert.equal(w.shown.size, 1, 'one mesh'); assert.ok(tri <= 2500, `${tri} triangles`); assert.ok(mb <= .3, `${mb} MB`); if (process.env.SHOW) console.log(tri, mb.toFixed(3));
 const icons = () => w.offers().map(o => o.icon).join(''); w.go(w.P.spot.board.x + 1, w.P.spot.board.z); assert.ok(icons().includes('🪂') && icons().includes('🎫'), 'the board sells the flight');
 w.go(w.P.spot.go.x, w.P.spot.go.z); assert.ok(!w.offers().some(o => o.label.includes('이륙')), 'no take off without a flight paid'); w.P.takeOff(); assert.equal(w.P.flight, null, 'no flight without paying'); assert.ok(/신청하세요/.test(w.said.at(-1)));
-await w.P.pay(); assert.equal(w.won, 1e6 - R.PRICE); assert.ok(w.offers().some(o => o.label.includes('이륙'))); 
+w.go(w.P.spot.board.x, w.P.spot.board.z); await w.P.pay(); w.go(w.P.spot.go.x, w.P.spot.go.z); assert.equal(w.won, 1e6 - R.PRICE); assert.ok(w.offers().some(o => o.label.includes('이륙')));
 const real = document.createElement, made = []; document.createElement = t => { const e = { style: {}, textContent: '', remove() { e.gone = true; } }; made.push(e); return e; };
 w.P.takeOff(); assert.ok(w.P.flight && w.G.st.seat, 'in the air'); const f = w.P.flight, sit = s => { for (let t = 0; t < s && w.G.st.seat; t += .05) { w.G.st.seat(.05); w.run(.05); } };
 sit(2); assert.ok(!f.landed && f.far > 8 && f.speed > 5, `flying: ${f.far.toFixed(0)} m`); // the ground of this test world is flat, so a flight here is short assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones'); assert.ok(made[0] && /\d/.test(made[0].textContent), 'the gauge shows numbers'); assert.ok(!w.offers().length, 'no prompts in the air');
 // a jump on the map during the flight: it lets go
 const far = w.pos.x + 800; w.G.st.pos.x = far; w.G.st.seat?.(.05); assert.equal(w.P.flight, null, 'let go'); assert.equal(w.G.st.pos.x, far); assert.equal(w.G.st.seat, null); assert.ok(made[0].gone, 'the gauge is taken away');
 // paid again: down to the ground
-w.go(w.P.spot.go.x, w.P.spot.go.z); await w.P.pay(); w.P.takeOff(); const g = w.P.flight; assert.ok(g); sit(1200); assert.ok(g.landed, `landed after ${g.t.toFixed(0)} s`); assert.equal(w.P.flight, null); assert.equal(w.G.st.seat, null); assert.ok(/날았습니다/.test(w.said.at(-1)), w.said.at(-1));
+w.go(w.P.spot.board.x, w.P.spot.board.z); await w.P.pay(); w.go(w.P.spot.go.x, w.P.spot.go.z); w.P.takeOff(); const g = w.P.flight; assert.ok(g); sit(1200); assert.ok(g.landed, `landed after ${g.t.toFixed(0)} s`); assert.equal(w.P.flight, null); assert.equal(w.G.st.seat, null); assert.ok(/날았습니다/.test(w.said.at(-1)), w.said.at(-1));
 w.set(2026, 12, 27, 20).run(1); w.go(w.P.spot.go.x, w.P.spot.go.z); await w.P.pay(); assert.ok(/지금은 비행하지 않습니다/.test(w.said.at(-1)), 'closed in the evening'); w.P.takeOff(); assert.equal(w.P.flight, null);
 w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, 'put away'); assert.equal(w.G.streamer.collider.extra.length, 0); w.P.dispose(); document.createElement = real;
 console.log('visit-east-para ok:', tri, 'triangles');
@@ -60,3 +63,39 @@ console.log('visit-east-para ok:', tri, 'triangles');
   assert.ok(v.offers().some(o => o.icon === '🎫' && o.label.includes('80,000'))); v.offers().find(o => o.icon === '🪂').run?.(); await v.P.pay(); assert.equal(v.won, 1e6 - 80000);
   v.set(2026, 12, 27, 18).run(1); v.P.takeOff(); assert.equal(v.P.flight, null, 'closed after 17:30 in winter'); assert.ok(/10:00~17:30/.test(v.said.at(-1)), v.said.at(-1)); v.go(x + 9000, z).run(1); v.P.dispose(); }
 console.log('visit-east-para second launch ok');
+
+// A fresh offline visit can see the national overview before the local elevation tile arrives.
+// Exercise the actual board, launch and neutral controls on both surfaces.
+const data = name => Uint8Array.from(fs.readFileSync(new URL(`../public/data/${name}.bin`, import.meta.url))).buffer;
+const grid = decodeTerrainOverview(data('korea-overview')), hills = decodeDemPatches(data('yangbangsan'));
+const broad = (x, z) => sampleTri(grid.heights, grid.nx, grid.nz, grid.x0, grid.z0, grid.cell, x, z);
+const local = (x, z) => patchHeight(hills, x, z)[0]; // first minute stays inside the full-weight part of the crop
+for (const [id, start, next] of [['para', broad], ['para', local], ['para', broad, local], ['para', local, broad], ['para-okmasan', broad]]) {
+  const [, la, lo, , open] = EAST.find(e => e[0] === id), site = await visit(id, open, la, lo, {});
+  site.K.ground = site.G.heightAt = start;
+  const [x, z] = site.K.xz(la, lo); site.go(x, z).set(2026, 10, 10, 13).run(4);
+  const terrain = next || start;
+  if (next) {
+    const first = { ...site.P.spot.board };
+    site.pos.set(first.x, next(first.x, first.z), first.z);
+    site.K.ground = site.G.heightAt = next; site.run(3);
+    const { board, sock } = site.P.spot, mesh = site.mesh();
+    if (next === local) assert.deepEqual([board.x, board.z], [first.x, first.z], 'a usable launch stays in reach');
+    for (const [i, p] of [board, sock].entries()) {
+      const y = mesh.position.y + mesh.skeleton.boneMatrices[i * 16 + 13];
+      assert.ok(Math.abs(y - terrain(p.x, p.z)) < .01, 'the board and windsock settle onto the new terrain');
+    }
+  }
+  const { board, go } = site.P.spot, offset = Math.hypot(go.x - x, go.z - z);
+  if (id === 'para-okmasan') assert.ok(Math.abs(offset - 220) < .01, 'Okmasan keeps its earlier launch');
+  site.pos.set(board.x, terrain(board.x, board.z), board.z); await site.P.pay();
+  site.pos.set(go.x, terrain(go.x, go.z), go.z); site.P.takeOff();
+  const f = site.P.flight; assert.ok(f);
+  if (id === 'para') {
+    const drop = terrain(go.x, go.z) - terrain(go.x + Math.sin(f.yaw) * 40, go.z + Math.cos(f.yaw) * 40);
+    assert.ok(drop > 40 * R.WING.sinkTrim / (R.WING.trim - R.WIND), `Yangbangsan ${terrain.name}: ${drop} m drop`);
+  }
+  for (let i = 0; i < 1200 && site.G.st.seat; i++) { site.G.st.seat(.05); site.run(.05); }
+  assert.ok(!f.landed && f.agl > 10 && f.far > 380, `${id} ${terrain.name}: ${f.t}s, ${f.agl}m above ground`);
+  site.P.dispose(); assert.equal(site.G.st.seat, null);
+}

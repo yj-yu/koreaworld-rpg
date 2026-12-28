@@ -1,13 +1,25 @@
 import { gameNow } from '../../lib/game-day.js';
 
+// The handset presents a read-only KST wall clock. A local Date silently
+// advances times skipped by the device's DST rules. Keep the requested
+// minute for schedules and the existing local timestamp for stamp history.
+class HandsetTime extends Date {
+  #minute;
+  constructor(day, minute) {
+    super(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 0, minute);
+    this.#minute = minute;
+  }
+  getHours() { return Math.floor(this.#minute / 60); }
+  getMinutes() { return this.#minute % 60; }
+}
+
 // As on the phone's home screen, use the active character's date and clock.
 export function handsetDate(hour, utc = gameNow()) {
   const date = new Date(utc + 9 * 3600000);
   const minutes = Number.isFinite(hour) && hour >= 0
     ? Math.floor(hour * 60) % 1440
     : date.getUTCHours() * 60 + date.getUTCMinutes();
-  return new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(),
-    Math.floor(minutes / 60), minutes % 60);
+  return new HandsetTime(date, minutes);
 }
 
 export function travelMode(st) {

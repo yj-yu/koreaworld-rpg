@@ -1,5 +1,5 @@
 import { nextRun } from './service.js';
-import { search, CHANGE, walkMinutes } from './route.js';
+import { searchBatch, search, CHANGE, walkMinutes } from './route.js';
 
 const radius = 5000;
 const budget = 8;
@@ -48,23 +48,21 @@ function candidates(directory, graph, query, origin) {
     stops.push({ id: i, distance });
   }
   if (incoming && stops.length) {
-    let remaining = stops.length;
-    outer: for (const row of graph.rows) {
-      const { calls, base } = row;
-      for (let j = 3; j < calls.length; j += 3) {
-        const dest = base + calls[j];
-        if (incoming[dest] !== 1 || !operates(row, j - 3, j, query)) continue;
-        incoming[dest] = 2;
-        if (!--remaining) break outer;
-      }
-    }
+    // Walk the raw alighting index and open a timetable only for a
+    // candidate destination still missing an active arrival.
+    graph.visit(3, (dest, id, j) => {
+      if (incoming[dest] === 1 && operates(graph.rowAt(id), j - 3, j, query)) incoming[dest] = 2;
+    });
     for (let i = stops.length - 1; i >= 0; i--) {
       if (incoming[stops[i].id] !== 2) stops.splice(i, 1);
     }
   }
   stops.sort((a, b) => a.distance - b.distance ||
     Number(b.id === id) - Number(a.id === id) || a.id - b.id);
-  return query.transfers === 0 ? stops : stops.slice(0, budget + 1);
+  // Multiple destinations share one scan per origin. Keep the origin
+  // mask bounded, but include denser arrival districts such as Centum.
+  if (query.transfers === 0 || query.transfers === 1) return stops;
+  return stops.slice(0, origin ? budget + 1 : 2 * budget);
 }
 
 // A usable journey must include its first and last adjacent segments
@@ -75,10 +73,10 @@ function operates(row, start, end, { weekday, minute }) {
     minute + 1440 - row.calls[end + 1]) !== Infinity;
 }
 
-function canBoard({ offset, entries, rows }, from, query) {
+function canBoard({ offset, entries, rowAt }, from, query) {
   for (let i = 2 * offset[from]; i < 2 * offset[from + 1]; i += 2) {
     const j = entries[i + 1];
-    if (operates(rows[entries[i]], j, j + 3, query)) return true;
+    if (operates(rowAt(entries[i]), j, j + 3, query)) return true;
   }
   return false;
 }
@@ -86,7 +84,7 @@ function canBoard({ offset, entries, rows }, from, query) {
 // Share the timetable scan across nearby destinations. Direct searches
 // visit all nearby origins. One-change searches reuse the same scan
 // from platforms reached by a first ride and at most one walk.
-function nearbyArrivals({ offset, entries, rows }, from, query, targets, paths) {
+function nearbyArrivals({ offset, entries, rowAt }, from, query, targets, paths) {
   const { minute, weekday, mode = 'any', maxWalk = 750 } = query;
   const arrivals = new Map(), changes = paths && new Map();
   function offer(map, id, time) {
@@ -94,7 +92,7 @@ function nearbyArrivals({ offset, entries, rows }, from, query, targets, paths) 
   }
   function scan(id, ready, first) {
     for (let i = 2 * offset[id]; i < 2 * offset[id + 1]; i += 2) {
-      const row = rows[entries[i]], j = entries[i + 1], { base, calls } = row;
+      const row = rowAt(entries[i]), j = entries[i + 1], { base, calls } = row;
       const start = nextRun(row, weekday, ready - calls[j + 2], minute + 1440 - calls[j + 4]);
       for (let p = j + 3; p < calls.length; p += 3) {
         const arrive = start + calls[p + 1], to = base + calls[p];
@@ -124,7 +122,7 @@ function nearbyArrivals({ offset, entries, rows }, from, query, targets, paths) 
 // boarding entries. Timetable searches still check service days, departure
 // times and interchange margins for the surviving pairs.
 function connectedPairs(graph, query, origins, pairs) {
-  const { n, rows, paths, offset, entries } = graph;
+  const { n, rowAt, paths, offset, entries } = graph;
   const { transfers = 2, mode = 'any', maxWalk = 750 } = query;
   if (!Number.isInteger(transfers) || transfers < 0 || transfers > 3) throw RangeError('Invalid journey');
   const sources = new Uint16Array(n);
@@ -136,7 +134,7 @@ function connectedPairs(graph, query, origins, pairs) {
       const mask = board[id];
       if (!mask) continue;
       for (let k = 2 * offset[id]; k < 2 * offset[id + 1]; k += 2) {
-        const { base, calls } = rows[entries[k]];
+        const { base, calls } = rowAt(entries[k]);
         for (let j = entries[k + 1] + 3; j < calls.length; j += 3) {
           landed[base + calls[j]] |= mask;
         }
@@ -154,17 +152,7 @@ function connectedPairs(graph, query, origins, pairs) {
       }
     }
   }
-  const possible = pairs.filter(({ from, to }) => sources[from] & landed[to]);
-  if (transfers !== 1 || possible.length <= budget) return possible;
-  // Topology alone cannot distinguish a missed last bus from a viable
-  // connection. Share a timetable scan across destinations per origin
-  // before allocating the eight full journey searches.
-  const targets = new Set(possible.map(p => p.to)), byOrigin = new Map();
-  for (const pair of possible) {
-    if (!byOrigin.has(pair.from)) byOrigin.set(pair.from, nearbyArrivals(graph, pair.from, query, targets, paths));
-    pair.arrival = byOrigin.get(pair.from).get(pair.to) ?? Infinity;
-  }
-  return possible.filter(p => Number.isFinite(p.arrival)).sort(rank);
+  return pairs.filter(({ from, to }) => sources[from] & landed[to]);
 }
 
 const displacement = pair => pair.fromMeters + pair.toMeters;
@@ -180,10 +168,15 @@ export function alternatives(directory, graph, query) {
   if (!origins.length) return [];
   const destinations = candidates(directory, graph, query, false);
   if (!destinations.length) return [];
-  const targets = query.transfers === 0 && new Set(destinations.map(b => b.id));
+  // A ninth or tenth active platform can be the only one to catch the
+  // last connection. Share the timetable probe across all destinations
+  // before ranking endpoint pairs, without retaining the full product.
+  const probe = query.transfers === 1 && origins.length * destinations.length > budget;
+  const paths = probe ? graph.paths : null;
+  const targets = (query.transfers === 0 || probe) && new Set(destinations.map(b => b.id));
   const pairs = [];
   for (const a of origins) {
-    const times = targets && nearbyArrivals(graph, a.id, query, targets);
+    const times = targets && nearbyArrivals(graph, a.id, query, targets, paths);
     for (const b of destinations) {
       const from = a.id, to = b.id;
       if (from === to || (from === query.from && to === query.to)) continue;
@@ -194,7 +187,7 @@ export function alternatives(directory, graph, query) {
         fromMeters: Math.round(a.distance), toMeters: Math.round(b.distance) };
       if (!times) pairs.push(pair);
       else {
-        // Keep the direct shortlist bounded even in a dense station area.
+        // Keep the timetable shortlist bounded even in a dense station area.
         let i = pairs.length;
         while (i && rank(pair, pairs[i - 1]) < 0) i--;
         if (i >= budget) continue;
@@ -204,11 +197,13 @@ export function alternatives(directory, graph, query) {
     }
   }
   if (!targets) pairs.sort(rank);
-  const shortlist = pairs.length > budget && query.transfers !== 0
+  const shortlist = pairs.length > budget
     ? connectedPairs(graph, query, origins, pairs) : pairs;
   const found = [];
-  for (const pair of shortlist.slice(0, budget)) {
-    const [journey] = search(graph, { ...query, from: pair.from, to: pair.to });
+  const grouped = (query.transfers ?? 2) > 1 && shortlist.length > 1
+    ? searchBatch(graph, query, shortlist, budget) : null;
+  for (const pair of grouped ? shortlist : shortlist.slice(0, budget)) {
+    const journey = grouped ? grouped.get(pair) : search(graph, { ...query, from: pair.from, to: pair.to })[0];
     if (journey) {
       const { from, to, fromMeters, toMeters } = pair;
       found.push({ from, to, fromMeters, toMeters, journey });

@@ -142,8 +142,8 @@ for (const { district, stops } of walks) {
       const expected = selected || province;
       const pack = provinces.find(([p]) => p === expected)[2].pathname.split('/').at(-1);
       assert.equal(view.all('select')[0].value, expected);
-      assert.ok(requests.length && requests.length <= 2);
-      assert.ok(requests.every(path => path.endsWith('/' + pack)));
+      assert.equal(requests.length, 1);
+      assert.ok(requests.every(path => path.endsWith('/walk-local/' + pack)));
       assert.ok(view.all('article').length);
       if (!selected && stop === stops[0]) assert.ok(text(view.all('article')[0]).includes(district));
       view.close();
@@ -171,7 +171,7 @@ for (const english of [false, true]) {
   assert.equal(body.children.length, 1);
   const directory = body.children[0];
   assert.equal(directory.id, 'district-walk-directory');
-  assert.ok(requests.length > 0 && requests.length <= 2);
+  assert.equal(requests.length, 1);
   const query = directory.all('input')[0];
   query.value = fixture.district + ' ' + fixture.stops[0].name;
   query.oninput();

@@ -16,6 +16,13 @@ export function axisAt(rails, x, z, half = 60) {
   for (let n = 0; n < 3; n++) { const a = cut(rails, x, z, ux, uz, -half), b = cut(rails, x, z, ux, uz, half); if (!a.length || !b.length) break; const p = low(a), q = low(b), s = hypot(2 * half, q - p), vx = (ux * 2 * half - uz * (q - p)) / s, vz = (uz * 2 * half + ux * (q - p)) / s; ux = vx; uz = vz; }
   return { x, z, ux, uz, d };
 }
+/** 축을 한 선로에 다시 맞춘다: 양 끝에서 옆 선로를 집어 축이 비스듬해진 구내에서, 역 점에 가장 가까운 선로 하나만 따라가며 방향을 잡는다 */
+export function alongLane(rails, axis, half = 50) {
+  let a = axis; for (let n = 0; n < 3; n++) {
+    const L = lanesAt(rails, a, half).filter(l => l.o.size > 8).sort((p, q) => abs(p.o.get(0)) - abs(q.o.get(0)))[0]; if (!L) return a; const K = [...L.o.keys()], k0 = Math.min(...K), k1 = Math.max(...K), dt = (k1 - k0) * STEP, d = L.o.get(k1) - L.o.get(k0), s = hypot(dt, d);
+    a = { ...a, ux: (a.ux * dt - a.uz * d) / s, uz: (a.uz * dt + a.ux * d) / s };
+  } return a;
+}
 const low = A => A.reduce((m, [o]) => (abs(o) < abs(m) ? o : m), Infinity);
 /** 축 위 t에서 가로로 자른 자리들 [[o, 고가 1]], 옆으로 wide m까지 */
 export function cut(rails, x, z, ux, uz, t, wide = 60) {

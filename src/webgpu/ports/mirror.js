@@ -38,6 +38,9 @@ export const FILM = [
 ];
 // on: the picture pipeline draws mirror images. Set before the first material is built.
 export const mirrors = { on: false };
+// Materials that say how much they mirror. Not a mark on the material: Three names a shader after all that a material holds,
+// and one that changes while its shader is made is stored under a name that nobody asks for again.
+export const mirrored = new WeakSet();
 export function openMirror(material, shader) {
   if (!MARK.test(shader.fragmentShader)) return;
   let text = shader.fragmentShader.replace(MARK, '');
@@ -46,5 +49,5 @@ export function openMirror(material, shader) {
     text = text.replace(from, to);
   }
   shader.fragmentShader = text;
-  material.koopMirror = true;
+  mirrored.add(material);
 }

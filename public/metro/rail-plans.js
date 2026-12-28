@@ -21,7 +21,9 @@ export const terminals={
   용산:plan(40,12,'drum','sea',[0,-9,9],60,27,12,'gallery',-1,3),
   공주:plan(36,7,'bow','ivory',[0,10],42,17,6,'grid',1,2),
   익산:plan(31,10,'box','cobalt',[0,-8,8],42,23,9,'pillars',-1,3),
-  정읍:plan(26,8,'lantern','stone',[0],36,19,7,'slats',1,2),
+  // The plaza stair lands left of the centre of the glazed enclosure.
+  정읍:{...plan(26,8,'lantern','stone',[0],36,19,7,'slats',1,2),
+    vestibule:10.8,vestibuleOffset:-1.6,vestibuleDepth:2.36},
   광주송정:plan(26,9,'crescent','sea',[0,7],42,22,8,'clerestory',1,3),
   나주:plan(21,7,'steps','sand',[0],34,18,9,'ring',-1,2),
   목포:plan(26,6,'arcade','ivory',[0,-7,7],38,17,6,'grid',-1,3),

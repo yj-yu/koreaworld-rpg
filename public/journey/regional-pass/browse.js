@@ -1,3 +1,4 @@
+import { gameNow } from '../../lib/game-day.js';
 import { fromPlayer, legs, matcher } from './planner.js';
 import { extend,supportsMore } from './catalog.js';
 
@@ -47,7 +48,7 @@ export function createPlanner(routes,{position,toXZ,now,favorites,done}) {
     const input = query.slice(0,80).trim();
     // A sheet can remain open over Korean midnight. Use a single clock
     // reading for the filter and badges, including after returning from detail.
-    const day = marketDigit(now === undefined ? Date.now() : now);
+    const day = marketDigit(now === undefined ? gameNow() : now);
     const accept = Object.hasOwn(filters,filter) ? filters[filter] : null;
     const compare = Object.hasOwn(orders,order) ? orders[order] : null;
     if (compare && comparator !== compare) {

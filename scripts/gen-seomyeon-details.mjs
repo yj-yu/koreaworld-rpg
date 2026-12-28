@@ -23,7 +23,8 @@ const ids = process.argv.slice(2);
 for (const id of ids.length ? ids : Object.keys(FILES)) {
   const { build } = await import(`./lib/seomyeon/${FILES[id]}.mjs`);
   const L = build(); faceNormals(L.b); faceNormals(L.d);
-  const r = await exportLeveled(L, id);
+  const r = await exportLeveled(L, id, { finish:L.finish });
   console.log(JSON.stringify(r));
   if (r.standard > 10000 || r.full > 16000 || r.bytes > 640 * 1024) throw Error(`${id}: over budget`);
+  L.afterExport?.();
 }

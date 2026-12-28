@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
+import { interruptVisitors } from '../public/lib/visitor.js';
 import { visit } from './helpers/east-world.mjs';
 import { personDouble, rigs } from './helpers/person-double.mjs';
 import { EAST } from '../public/visit/east/list.js';
@@ -145,6 +146,74 @@ for (const [rig, body] of Object.entries(rigs)) for (const board of [false, true
   m.dispose(); m.geometry.dispose(); m.material.dispose();
 }
 
+// Exercise the actual indoor callbacks, including alternative rentals
+// and the interval while the purse is loading.
+async function shop(w, kind) {
+  const door = w.P.doors[0], desk = { ticket: [[0, 0]], ski: [[4, 0]], board: [[4, 0]], info: [], back: [[8, 0]] };
+  const floor = { desks: desk, group: { position: { x: door.x, z: door.z } } };
+  let counters;
+  const room = w.G.interact = { run(c) { counters = c.desks; }, floor };
+  w.P.goIn(door);
+  const at = x => {
+    const out = [];
+    w.go(door.x + x, door.z);
+    counters(floor, x, 0, out);
+    return out;
+  };
+  const before = w.won, pay = w.K.pay;
+  w.K.pay = async (cost, valid) => {
+    await Promise.resolve();
+    return (!valid || valid()) && pay(cost);
+  };
+  const previous = at(0).find(o => o.icon === '🎫');
+  interruptVisitors(w.G.st);
+  await previous.run();
+  assert.equal(w.won, before, 'a ticket prompt from the previous visit cannot charge on return');
+  const ticket = at(0).find(o => o.icon === '🎫');
+  const away = ticket.run();
+  at(4);
+  await away;
+  assert.equal(w.won, before, 'leaving the ticket window cancels the sale');
+  at(0);
+  const exit = ticket.run();
+  room.floor = null;
+  await exit;
+  assert.equal(w.won, before, 'leaving the room cancels the sale');
+  room.floor = floor;
+  await Promise.all([ticket.run(), ticket.run()]);
+  const paid = w.won;
+  assert.ok(paid < before);
+  await ticket.run();
+  assert.equal(w.won, paid, 'an active pass is not sold twice');
+  const old = at(4).find(o => o.icon === '🎿');
+  const npc = w.G.npc;
+  w.G.npc = () => ({ life: { n: { uuid: 'another visitor' } } });
+  await old.run();
+  assert.equal(w.won, paid, 'an earlier visitor cannot rent equipment for a new character');
+  w.G.npc = npc;
+  const offers = at(4), first = offers.find(o => o.icon === (kind === 'ski' ? '🎿' : '🏂'));
+  const other = offers.find(o => o !== first);
+  await Promise.all([first.run(), other.run()]);
+  const rented = w.won;
+  assert.equal(w.K.kept.gear.k, kind);
+  await other.run();
+  assert.equal(w.won, rented, 'the second rental cannot replace the first');
+  const stale = at(8).find(o => o.icon === '↩️');
+  interruptVisitors(w.G.st);
+  stale.run();
+  assert.equal(w.K.kept.gear?.k, kind, 'an old return cannot remove equipment from another visit');
+  const drop = at(8).find(o => o.icon === '↩️'), gear = w.K.kept.gear;
+  at(0);
+  drop.run();
+  assert.equal(w.K.kept.gear, gear, 'return requires a counter');
+  at(8);
+  w.K.kept.gear = { ...gear };
+  drop.run();
+  assert.equal(w.K.kept.gear.k, kind, 'an old return cannot clear a new rental');
+  w.K.pay = pay;
+  delete w.G.interact;
+}
+
 // ---- the module: built in season and out of it, light, and put away
 const real = { fetch: globalThis.fetch, make: document.createElement, base: document.baseURI }, ctx = new Proxy({}, { get: (t, k) => (k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : typeof k === 'string' && /^[a-z]/.test(k) ? () => {} : undefined), set: () => true });
 globalThis.fetch = async u => ({ ok: true, json: async () => JSON.parse(fs.readFileSync(new URL('../public/data/ski/' + String(u).split('/').pop(), import.meta.url), 'utf8')) }); document.baseURI = 'http://x/'; document.createElement = t => (t === 'canvas' ? { width: 0, height: 0, getContext: () => ctx } : real.make(t));
@@ -165,7 +234,7 @@ for (const at of [[2026, 12, 27, 13], [2026, 7, 15, 13]]) {
   if (winter) {
     // nothing rides without a ticket; a ticket and a board, then up the Red lift and down again
     const l = w.P.lifts.find(l => l.name === '레드'), a = l.line.at(1); w.go(a.x, a.z); w.P.lift1(l); assert.equal(w.P.lift, null); assert.ok(/리프트권이 없습니다/.test(w.said.at(-1)));
-    await w.P.pass(); await w.P.rent('board'); assert.equal(w.won, 1e6 - R.price(R.HOME, w.P.day).pass - R.price(R.HOME, w.P.day).rent); w.P.lift1(l); assert.ok(w.P.lift && w.G.st.seat, 'on the chair');
+    await shop(w, 'board'); w.go(a.x, a.z); assert.equal(w.won, 1e6 - R.price(R.HOME, w.P.day).pass - R.price(R.HOME, w.P.day).rent); w.P.lift1(l); assert.ok(w.P.lift && w.G.st.seat, 'on the chair');
     // The lift also counts slow frames on the host. Give it the same clock as the simulated rider,
     // including the frames spent checking the second passenger before the halfway mark.
     const dt = .05, half = l.length / l.rule.v / 2, now = performance.now, start = performance.now();
@@ -207,7 +276,7 @@ for (const id of OTHER) {
   const [, lat, lon, , load] = EAST.find(e => e[0] === 'ski-' + id), d = JSON.parse(fs.readFileSync(new URL(`../public/data/ski/${id}.json`, import.meta.url), 'utf8'));
   const w = await visit('ski-' + id, load, lat, lon, { at: W.xz ? undefined : null }), [bx, bz] = w.K.xz(...d.base); w.go(bx + 30, bz + 30).set(2026, 12, 27, 13).run(8);
   assert.ok(w.mesh() && w.P.slopes, id + ' built'); assert.equal(w.shown.size, 3); for (const d of w.P.doors) { w.go(d.x + d.nx, d.z + d.nz); assert.ok(w.offers().some(o => o.icon === '🚪'), id + ' has a door'); }
-  const l = w.P.lifts[w.P.lifts.length - 1], a = l.line.at(1); await w.P.pass(); await w.P.rent('ski'); w.go(a.x, a.z); w.P.lift1(l); assert.ok(w.P.lift, id + ' lift');
+  const l = w.P.lifts[w.P.lifts.length - 1], a = l.line.at(1); await shop(w, 'ski'); w.go(a.x, a.z); w.P.lift1(l); assert.ok(w.P.lift, id + ' lift');
   for (let t = 0; t < l.length / l.rule.v + 6; t += .05) { w.G.st.seat?.(.05); w.run(.05); } await new Promise(r => setTimeout(r, 5)); assert.equal(w.P.lift, null, id + ' arrives'); assert.equal(w.P.glide?.kind, 'ski', id + ' skis on at the top');
   assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), id + ' bones'); for (let k = 0; k < 400; k++) { w.run(.05); assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), id + ' bones while people get on and off'); } w.G.st.seat = null; w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, id + ' put away'); w.P.dispose();
 }

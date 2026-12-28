@@ -1,0 +1,112 @@
+// The tiles of one group of grounds round the player: fetched when the player comes near, dropped when far away. No request is made for a tile that was never written.
+import { TILE, decodeTile, tileName } from './format.js';
+
+const AHEAD = 1500;  // metres before the edge of a tile at which it is fetched
+const KEEP = 6000;   // metres behind it at which it is dropped
+const AGAIN = 20000; // ms until a failed request is tried again
+const SQUARE = 500;
+
+let index;
+const INDEX = 'data/grounds/index.json'; // which tiles there are; the tiles stand beside it
+const root = () => new URL(INDEX, globalThis.document?.baseURI ?? 'http://localhost/');
+
+export async function fetchFile(name) {
+  const r = await fetch(new URL(name, root()));
+  if (!r.ok) throw new Error(name + ' ' + r.status);
+  return name.endsWith('.json') ? r.json() : new Uint8Array(await r.arrayBuffer());
+}
+
+/** Rows by squares of the land, so that a look touches only those near by */
+function squares(items) {
+  const of = new Map();
+  let most = 0;
+  for (const s of items) {
+    const k = Math.floor(s.x / SQUARE) + ',' + Math.floor(s.z / SQUARE);
+    if (!of.has(k)) of.set(k, []);
+    of.get(k).push(s);
+    most = Math.max(most, s.r);
+  }
+  return { of, most };
+}
+
+/**
+ * decode(row, x, z, i): a site { x, z, r, ... } from the numbers of a row, whose middle is x, z in metres.
+ * near(x, z, r): the sites of the tiles that have come, whose circle reaches within r. Always the same objects while their tile is kept.
+ */
+export function createStore(group, decode, { get = fetchFile, clock = Date.now } = {}) {
+  const tiles = new Map();
+  let known = null;
+  let asked = false;
+  let lost = false; // the index could not be had
+
+  const list = async () => {
+    index ||= get('index.json').catch(e => {
+      index = null;
+      throw e;
+    });
+    const all = (await index).groups[group] || [];
+    known = new Set(Array.from({ length: all.length / 2 }, (_, i) => all[2 * i] + ',' + all[2 * i + 1]));
+  };
+
+  async function load(gx, gz, tile) {
+    try {
+      const rows = decodeTile(await get(tileName(group, gx, gz)));
+      if (tiles.get(gx + ',' + gz) !== tile) return; // dropped while it was on its way
+      Object.assign(tile, squares(rows.map((row, i) => decode(row, gx * TILE + row[0] / 10, gz * TILE + row[1] / 10, i)).filter(Boolean)));
+    } catch {
+      tile.failed = clock();
+    }
+  }
+
+  const gap = (v, g) => Math.max(g * TILE - v, v - (g + 1) * TILE, 0);
+  return {
+    tiles,
+    /** Asks for the tiles near by. true once each of them has come or failed, for work that is done only once */
+    ready(x, z) {
+      this.near(x, z, 0);
+      if (!known) return lost;
+      for (const t of tiles.values()) if (!t.of && !t.failed && Math.hypot(gap(x, t.i), gap(z, t.j)) <= AHEAD) return false;
+      return true;
+    },
+    near(x, z, r) {
+      if (!known) {
+        if (!asked) {
+          asked = true;
+          list().catch(() => {
+            lost = true;
+            setTimeout(() => { asked = false; }, AGAIN);
+          });
+        }
+        return [];
+      }
+      const [gx, gz] = [Math.floor(x / TILE), Math.floor(z / TILE)];
+      for (let i = gx - 1; i <= gx + 1; i++) {
+        for (let j = gz - 1; j <= gz + 1; j++) {
+          const k = i + ',' + j;
+          if (!known.has(k) || Math.hypot(gap(x, i), gap(z, j)) > AHEAD) continue;
+          const old = tiles.get(k);
+          if (old && !(clock() - old.failed > AGAIN)) continue; // failed is only set after a failure
+          const tile = { i, j };
+          tiles.set(k, tile);
+          load(i, j, tile);
+        }
+      }
+      const out = [];
+      for (const [k, tile] of tiles) {
+        if (Math.hypot(gap(x, tile.i), gap(z, tile.j)) > KEEP) {
+          tiles.delete(k);
+          continue;
+        }
+        if (!tile.of) continue;
+        const far = r + tile.most;
+        for (let i = Math.floor((x - far) / SQUARE); i <= Math.floor((x + far) / SQUARE); i++) {
+          for (let j = Math.floor((z - far) / SQUARE); j <= Math.floor((z + far) / SQUARE); j++) {
+            for (const s of tile.of.get(i + ',' + j) || []) if (Math.hypot(s.x - x, s.z - z) < r + s.r) out.push(s);
+          }
+        }
+      }
+      return out;
+    },
+    clear: () => tiles.clear(),
+  };
+}

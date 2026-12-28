@@ -164,3 +164,57 @@ test('no obsolete frame may remount a farm after a season jump, departure or dis
   farms.dispose();
   assert.equal(scene.children.length, 0);
 });
+
+test('working boats only see pieces submitted to the mesh at the instance limit', async t => {
+  const { farms, scene, drain } = await setup(t);
+  setGameDay('2028-01-01', true);
+  let capped = 0;
+  for (const {x, z} of placed(data.regions, xz)) {
+    farms.tick(x, z);
+    drain();
+    const mesh = scene.getObjectByName('sea-farms');
+    let n = 0;
+    for (const [i, j, kind, pieces] of farms.farms()) {
+      assert.ok(kind && pieces.length && farms.hasFarm(i + ',' + j));
+      for (const p of pieces) {
+        assert.ok(n < mesh.count);
+        assert.equal(mesh.instanceMatrix.array[n * 16 + 12], Math.fround(p.x - mesh.position.x));
+        assert.equal(mesh.instanceMatrix.array[n * 16 + 14], Math.fround(p.z - mesh.position.z));
+        n++;
+      }
+    }
+    assert.equal(n, farms.stats.pieces);
+    if (n === MOST) capped++;
+  }
+  assert.ok(capped > 0, 'exercise the full mesh on open water');
+});
+
+test('a storm retires a nearby crew and a jump cancels pending work on the previous coast', async t => {
+  const { farms, boats, game, scene, frames, drain } = await setup(t);
+  const {x,z} = seasonal[0];
+  setGameDay('2028-01-01', true);
+  farms.tick(x,z);
+  drain();
+  boats.tick(x,z);
+  const vessel = scene.getObjectByName('work-boats');
+  const px = vessel.position.x + vessel.instanceMatrix.array[12];
+  const pz = vessel.position.z + vessel.instanceMatrix.array[14];
+  game.weather = {mode:'storm'};
+  boats.tick(px,pz);
+  assert.equal(boats.stats.boats, 0);
+  assert.equal(vessel.parent, null);
+  game.weather = null;
+  boats.tick(px,pz);
+  assert.ok(boats.stats.boats);
+  farms.tick(x+250,z);
+  const pending = [...frames.keys()][0];
+  assert.ok(pending);
+  farms.tick(0,0);
+  assert.ok(!frames.has(pending));
+  assert.equal(farms.here, false);
+  assert.deepEqual([...farms.farms()], []);
+  drain();
+  assert.equal(farms.here, false);
+  boats.tick(px,pz);
+  assert.equal(boats.stats.boats, 0);
+});

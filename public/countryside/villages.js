@@ -4,6 +4,7 @@ import { TILE } from './village-format.js';
 import { villageTile } from './village-tile.js';
 
 const REACH = 1500; // metres: fetch before the first village can be seen
+const MAX_RADIUS = 255 * 2; // village-format.js: one byte in two-metre steps
 const KEEP = 4;     // a corner can touch four tiles
 const RETRY = 2000; // no timer or network activity while the player is away
 
@@ -19,7 +20,13 @@ export function createVillages(get, now = () => performance.now()) {
     try {
       const data = await get('index.json', controller.signal);
       if (request !== controller) return;
-      const keys = new Set(data.tiles);
+      const keys = new Map();
+      data.tiles.forEach((key, i) => {
+        const edge = data.overhang?.[i];
+        const valid = Array.isArray(edge) && edge.length === 4 &&
+          edge.every(d => Number.isInteger(d) && d >= 0 && d <= MAX_RADIUS);
+        keys.set(key, valid ? edge : null);
+      });
       // Most trips need only a handful of the 2,500+ town names. Keep
       // the strings until the first lookup, then reuse that slot for the
       // decoded name. A provider may share its input across scenes.
@@ -61,9 +68,17 @@ export function createVillages(get, now = () => performance.now()) {
     }
   }
 
-  function open(gx, gz) {
+  function open(gx, gz, x, z, r) {
     const key = gx + '_' + gz;
-    if (!index.has(key)) return null;
+    const edge = index.get(key);
+    if (edge === undefined) return null;
+    // Preserve the usual prefetch window. Farther out, only request a
+    // neighbour whose packed villages can reach the search area. An old
+    // index has no edge data, so use the full radius bound in that case.
+    if (edge && (x < gx * TILE - Math.max(REACH, r + edge[0]) ||
+        z < gz * TILE - Math.max(REACH, r + edge[1]) ||
+        x > (gx + 1) * TILE + Math.max(REACH, r + edge[2]) ||
+        z > (gz + 1) * TILE + Math.max(REACH, r + edge[3]))) return null;
     let tile = tiles.get(key);
     if (tile) {
       tiles.delete(key);
@@ -107,11 +122,11 @@ export function createVillages(get, now = () => performance.now()) {
         return [];
       }
       const out = [];
-      const far = Math.max(r, REACH);
+      const far = Math.max(r + MAX_RADIUS, REACH);
       trim(x, z, far);
       for (let gx = Math.floor((x - far) / TILE); gx <= Math.floor((x + far) / TILE); gx++) {
         for (let gz = Math.floor((z - far) / TILE); gz <= Math.floor((z + far) / TILE); gz++) {
-          open(gx, gz)?.collect(x, z, r, out);
+          open(gx, gz, x, z, r)?.collect(x, z, r, out);
         }
       }
       return out;

@@ -19,12 +19,26 @@ export function airportRows() {
   return rows;
 }
 
-// Keep ordinary IATA searches for airport facilities. Only materialize
-// these rows for an explicit trip query, never during map initialization.
+// Only explicit airport itineraries should bypass normal place searches.
+// Derive aliases from the 15 fields already in memory, with no startup index.
+function tripAirport(query) {
+  const text=query.trim();
+  const suffix=/(?:여행|trip)$/i.exec(text);
+  if(!suffix)return;
+  const key=text.slice(0,suffix.index).trim();
+  if(/^[a-z]{3}$/i.test(key))return key.toUpperCase();
+  if(!/(?:공항|airport)$/i.test(key))return;
+  const name=key.toLowerCase().replace(/[\s-]+/g,'');
+  for(const a of airports){
+    if(name===a.name || name===a.name.replace('국제',''))return a.code;
+    const city=a.en.toLowerCase().replace(/[\s-]+/g,'');
+    if(name===city+'airport' || (a.name.includes('국제') && name===city+'internationalairport'))return a.code;
+  }
+}
+
 export function arrivalRows(query, category) {
-  const match = /^([a-z]{3})\s*(?:여행|trip)$/i.exec(query.trim());
-  if (!match) return;
-  const code = match[1].toUpperCase();
+  const code=tripAirport(query);
+  if(!code)return;
   const stops = arrivalTrail(code);
   if (!stops.length) return;
   // An empty list is still a local answer on e.g. the stations tab.

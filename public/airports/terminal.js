@@ -1,5 +1,5 @@
 import {checkpoint} from './checkpoint.js';
-import {checkInKiosk,kioskX,kioskZ} from './kiosk.js';
+import {checkInKiosk,bagDropKiosk,kioskX,kioskZ} from './kiosk.js';
 import {lounge} from './lounge.js';
 import {bridgeFloor,aircraftSleeve} from './bridge-detail.js';
 import {hallHalf,elbow,jetX,sill,floorAt} from './boarding.js';
@@ -111,17 +111,9 @@ export function terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,s
     }
     // A check-in station at the queue entrance and a bag-drop
     // terminal at the far end of the belt.
-    checkInKiosk(side,{b,pt:(x,k,y)=>pt(t,d+x,k,y),trim,light,label});
-    {
-      const x=7.14;
-      b(side*x,11.35,.79,.68,.12,.18,0x526273);
-      b(side*x,11.35,.64,.53,.26,1.47,white);
-      b(side*x,11.64,.6,.08,1.12,.59,navy);
-      b(side*x,11.69,.52,.03,1.18,.46,0x328eaa,light);
-      for(let i=0;i<3;i++)b(side*x,11.713,.37,.019,1.28+i*.088,.03,0xd8ffff,light);
-      b(side*x,11.72,.6,.32,.98,.07,metal);
-      b(side*x,11.624,.33,.06,.81,.065,navy);
-    }
+    const station={b,pt:(x,k,y)=>pt(t,d+x,k,y),trim,light,label};
+    checkInKiosk(side,station);
+    bagDropKiosk(side,station);
     for(const x of [kioskX,4.83]){
       const end=x===kioskX?kioskZ-.27:16.44;
       for(const z of [13.64,15.04,16.44]){
@@ -151,7 +143,8 @@ export function terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,s
   b(0,18.72,H*2,.32,3.94,3.9,0x40566c);
   b(0,-18.5,3.05,.3,sill+2.82,1.56,metal);
   board('출발   Departures   ↑',0,18.93,4.02,5,1.16);
-  board('↑   탑승구   Gates',0,5.6,4.45,5,1.24);
+  // Share the lounge's Gate 01 cell to make space for Bag Drop.
+  board('↑   탑승구   Gate 01',0,5.6,4.45,5,1.24);
   b(0,-15.4,5.28,.22,sill+2.16,1.39,navy);
   checkpoint(stand,{b,trim,panes,light,security});
   lounge(stand,{b,pt,trim,panes,light,label});

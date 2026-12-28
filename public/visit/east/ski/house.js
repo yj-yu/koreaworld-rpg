@@ -4,6 +4,7 @@
 //   a typical one drawn in ../../../interact/rooms/ski.js.
 //   The order of things inside is the usual one: a lift pass at the ticket desk, height and shoe size typed in at a screen, gear over the
 //   rental counter, boots changed on a bench, the rest in a locker, gear back over the same counter.
+import { visitor } from '../../../lib/visitor.js';
 import { DOORS } from './plan.js';
 
 const { hypot, atan2 } = Math;
@@ -34,12 +35,34 @@ export const facts = (price, hours, R, runs, lifts) => ({ ...price, hours, lifts
 export function desks(K, won, act) {
   return (room, lx, lz, out, till) => {
     const D = room.desks; if (!D) return;
-    const offer = (spots, r, icon, label, run, slots) => { let d = 1e9; for (const [x, z] of spots) d = Math.min(d, hypot(lx - x, lz - z)); if (d < r) out.push({ kind: 'desk', d, r, low: -1, icon, label: K.L(label, slots), run }); };
-    const take = async (kind, x, z) => { if (await act.rent(kind)) { room.assist?.(x, z); till?.carry?.([kind === 'ski' ? { id: 'skis', colour: '#c8352c' } : { id: 'snowboard', colour: '#2c8f86' }]); } };
-    if (!act.paid()) offer(D.ticket, 1.3, '🎫', '리프트권 사기 (4시간 {won}원)', async () => { if (await act.pass()) room.assist?.(lx, lz); }, { won: won(act.price().pass) });
+    const offer = (spots, r, icon, label, run, slots) => {
+      let d = Infinity;
+      for (const [x, z] of spots) d = Math.min(d, hypot(lx - x, lz - z));
+      if (!(d < r)) return;
+      // K.pay protects a payment in progress. Bind the prompt itself to
+      // this visit too, before another player can press the same key.
+      const current = visitor(K);
+      out.push({ kind: 'desk', d, r, low: -1, icon, label: K.L(label, slots),
+        run: () => current() ? run() : undefined });
+    };
+    // Shop movement is local to this room. The same resort can remain
+    // loaded after exit or while a new instance of the room opens.
+    const at = (spots, radius) => () => {
+      const g = K.G(), pos = g.st.pos, origin = room.group.position;
+      return g.interact?.floor === room && spots.some(([x, z]) =>
+        hypot(pos.x - origin.x - x, pos.z - origin.z - z) < radius);
+    };
+    const take = async (kind, x, z) => { if (await act.rent(kind, at(D[kind], .95))) { room.assist?.(x, z); till?.carry?.([kind === 'ski' ? { id: 'skis', colour: '#c8352c' } : { id: 'snowboard', colour: '#2c8f86' }]); } };
+    if (!act.paid()) offer(D.ticket, 1.3, '🎫', '리프트권 사기 (4시간 {won}원)', async () => { if (await act.pass(at(D.ticket, 1.3))) room.assist?.(lx, lz); }, { won: won(act.price().pass) });
     offer(act.paid() ? D.ticket : D.info, 1.3, '🎿', '스키장 안내 보기', act.about);
     const mine = act.mine();
     if (!mine) for (const [k, icon, label] of [['ski', '🎿', '스키 빌리기 ({won}원)'], ['board', '🏂', '스노보드 빌리기 ({won}원)']]) offer(D[k], .95, icon, label, () => take(k, lx, lz), { won: won(act.price().rent) });
-    else offer([...D.back, ...D.ski, ...D.board], 1.3, '↩️', '장비 반납하기', () => { act.back(); room.assist?.(lx, lz); till?.carry?.([]); });
+    else {
+      const returns = [...D.back, ...D.ski, ...D.board], here = at(returns, 1.3), gear = K.kept.gear;
+      offer(returns, 1.3, '↩️', '장비 반납하기', () => {
+        if (!here() || K.kept.gear !== gear || act.mine() !== mine) return;
+        act.back(); room.assist?.(lx, lz); till?.carry?.([]);
+      });
+    }
   };
 }

@@ -69,7 +69,7 @@ vec3 stream(){
 export function createJeonju({ THREE }, scene) {
   const G = () => globalThis.__game;
   const uFill = { value: new THREE.Color(0) }, uGlow = { value: 0 }, uDry = { value: 0 }, uT = { value: 0 }, LINES = [TAEJO, EUNHAENG].map(l => rows(l, STEP)), REACH = SHOW + 320;
-  let mesh = null, job = null, built = null, listed = [], shown = false, dead = false, lamp = null, away = 0, wait = 0, maxMs = 0;
+  let finish = null, mesh = null, job = null, built = null, listed = [], shown = false, dead = false, lamp = null, away = 0, wait = 0, maxMs = 0;
 
   function material() {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, metalness: 0, envMapIntensity: .25, polygonOffset: true, polygonOffsetFactor: -2.2, polygonOffsetUnits: -6 });
@@ -192,10 +192,17 @@ if(sK<.5){float side=exp(-(vS.y+vG.y)*.45)+exp(-(vG.z-vS.y)*.45);
     if (on === shown || on && !built) return;
     shown = on; unlist();
     if (!on) { mesh.removeFromParent(); return; }
-    if (!mesh) { mesh = new THREE.Mesh(built.geo, material()); mesh.name = 'jeonju-streets'; mesh.receiveShadow = true; mesh.onBeforeRender = () => { uT.value = performance.now() / 1000 % 600; }; } else mesh.geometry = built.geo;
+    if (!mesh) { mesh = new THREE.Mesh(built.geo, finish ||= material()); mesh.name = 'jeonju-streets'; mesh.receiveShadow = true; mesh.onBeforeRender = () => { uT.value = performance.now() / 1000 % 600; }; } else mesh.geometry = built.geo;
     scene.add(mesh); G().streamer.collider.extra.push(...listed = built.solids.slice());
   }
-  function release() { job = null; show(false); if (built) { built.geo.dispose(); built = null; } }
+  function release() {
+    job = null;
+    show(false);
+    // dispose() releases GPU state. Drop the mesh as well so its vertex
+    // arrays can go away, keeping the shader for a return visit.
+    built?.geo.dispose();
+    built = mesh = lamp = null;
+  }
   function pump() {
     if (dead || !job) return;
     const t0 = performance.now(); let r;
@@ -216,5 +223,5 @@ if(sK<.5){float side=exp(-(vS.y+vG.y)*.45)+exp(-(vG.z-vS.y)*.45);
     if (sr.mats?.road?.emissive) uFill.value.copy(sr.mats.road.emissive);
     lamp ||= scene.getObjectByName?.('streetlight-pools') || null; uGlow.value = lamp?.material?.uniforms?.uGlow?.value || 0;
   }, 1000);
-  return { get mesh() { return mesh; }, build, dispose() { dead = true; clearInterval(tick); release(); mesh?.material.dispose(); } };
+  return { get mesh() { return mesh; }, build, dispose() { dead = true; clearInterval(tick); release(); finish?.dispose(); finish = null; } };
 }

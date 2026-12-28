@@ -130,3 +130,25 @@ assert.equal(filled.total,3800);
 const unique = [{...split[0],mask:DISCOVERY|VIEW},...split.slice(1)];
 assert.deepEqual(planTrip(start,unique,5000,3).legs.map(l=>l.stop.key),['west']);
 assert.deepEqual(restoreTrip(start,split,5000,3,['west']).legs.map(l=>l.stop.key),['west']);
+
+// Leaving out just one western stop keeps the other one in the way.
+// Three distinct places on the opposite side fit, even with a duplicate
+// label and another marker too close to count as a separate visit.
+const forks = [
+  ['a', -3300], ['b', -3500], ['c', 3900], ['d', 4100],
+  ['e', 4300], ['e', 4500], ['near', 4400],
+].map(([name, x]) => ({ key: String(x), name, x, z: 0, mask: PHOTO }));
+const retreat = planTrip(start, forks, 5000, 5);
+assert.deepEqual(retreat.legs.map(l => l.stop.name), ['c', 'd', 'e']);
+assert.equal(retreat.total, 4300);
+assert.equal(restoreTrip(start, forks, 5000, 5, ['-3300', '-3500']).total, 3500);
+assert.equal(planTrip(start, forks.map(p => p.x < 0 ? { ...p, mask: VIEW } : p), 5000, 5).total, 3500);
+
+// In Yanggu the first four photos lead toward Inje. Turning toward
+// Hwacheon instead can fit a fifth regional photograph on the same day.
+const yanggu = origins.get('강원 양구군');
+const photos = nearbyStops(cd, { origin: yanggu, radius: 30000, mask: PHOTO, date: fixed });
+const excursion = planTrip(yanggu, photos, 30000, 5);
+assert.equal(excursion.legs.length, 5);
+assert.ok(excursion.total <= 60000);
+assert.equal(new Set(excursion.legs.map(l => l.stop.name)).size, 5);

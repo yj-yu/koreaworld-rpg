@@ -60,7 +60,11 @@ export function visitWindow(outbound, stay) {
   const ready = outbound.end + stay;
   const [back] = itineraries(from, ready, { target: to });
   if (!back) return null;
-  const last = lastConnection(from, to);
+  // Shortening a long stay can still rescue a day trip, but the last
+  // departure must leave room for even the shortest selectable visit.
+  const earliest = outbound.end + CHANGE;
+  const candidate = earliest < DAY ? lastConnection(from, to) : null;
+  const last = candidate && candidate.start >= earliest ? candidate : null;
   const spare = last ? last.start - ready : null;
   return { ready, back, last, spare, sameDay: back.end < DAY };
 }

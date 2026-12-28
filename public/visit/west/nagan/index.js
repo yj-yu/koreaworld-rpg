@@ -6,8 +6,11 @@ import { BOARDS, build } from './build.js';
 import { createPlace } from '../kit/place.js';
 
 export function create(K) {
-  let roof = null, side = 1, top = 0, spots = null, mat = null, own = 0, lift = null, clock = 0, made = false, shown = -1; const house = R.houseOf(K.kst()), G = K.G;
-  const month = () => K.kst().getUTCMonth() + 1, season = () => R.inSeason(month()), working = () => season() && K.hour() >= R.WORK[0] && K.hour() < R.WORK[1];
+  let roof = null, side = 1, top = 0, spots = null, mat = null, own = 0, lift = null, clock = 0, made = false, shown = -1;
+  // A mat in progress belongs to the roof on which it was started.
+  const built = K.kst(), builtDay = Math.floor(+built / 864e5);
+  const house = R.houseOf(built), G = K.G;
+  const month = () => built.getUTCMonth() + 1, season = () => R.inSeason(month()), working = () => season() && K.hour() >= R.WORK[0] && K.hour() < R.WORK[1];
   const open = () => { const [a, b] = R.openHours(month()), h = K.hour(); return h >= a && h < b; }, now = () => performance.now() / 1000;
 
   /** the building of the streamed map over this footprint: its eaves carry the roof */
@@ -39,7 +42,7 @@ export function create(K) {
     c.stage.put('lift', a[0] + (x - a[0]) * t, a[1] + (y - a[1]) * t + 1.3 * Math.sin(Math.PI * t), a[2] + (z - a[2]) * t, roof.yaw, t * 5); if (t < 1) return;
     lift = null; c.stage.hide('lift'); c.sounds.straw(x, z, .3); own++; lay(c); c.acts.done('rows', 60, 15); const who = c.people.list.find(q => q.id === 'nagan-c'); if (who) c.people.tell(who, K.L('고맙소! 이 줄은 자네 이엉이네.'), 4); else K.say('이엉 한 줄이 지붕에 올라갔어요');
   }
-  return createPlace(K, 'nagan', {
+  const visit = createPlace(K, 'nagan', {
     boards: BOARDS, centre: () => [R.roofOf(R.HOUSES[house]).x, R.roofOf(R.HOUSES[house]).z], ready: find,
     build(c) { spots = c.spots = build(c, roof, side, top); Object.assign(c, { roof, top, side }); },
     slow(c) { lay(c); crew(c); if (mat && c.acts.away({ x: spots.mat[0], z: spots.mat[1] }, 4)) { mat = null; c.stage.hide('mat'); } },
@@ -55,4 +58,6 @@ export function create(K) {
       else c.acts.offer(out, x, z, 'shut', spot, '🌾', '이엉 엮는 곳', () => K.say('오늘 일은 끝났어요. {h}시부터 볼 수 있어요', { h: R.openHours(month())[0] === 9 ? '9' : '8:30' }), { r: 2.4 });
     },
   });
+  visit.needsRefresh = () => !visit.c.acts.busy && !mat && !made && !lift && Math.floor(+K.kst() / 864e5) !== builtDay;
+  return visit;
 }

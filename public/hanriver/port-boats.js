@@ -15,6 +15,7 @@ import { boatGeo, boatMaterial, fineOn, litAt } from '../traffic-ext/boat-geomet
 import { openBoat, glassMaterial } from '../traffic-ext/boat-cabins.js';
 import { SHAPES, solidsOf } from '../traffic-ext/moving-solids.js';
 import { wear } from '../traffic-ext/vehicle-wear.js';
+import { shoreRound } from '../grounds/shore/real.js';
 const { hypot, sin, cos, PI, floor } = Math;
 
 export function createPortBoats({ THREE, scene, assetUrl }) {
@@ -53,21 +54,24 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
   const seaCheck = i => {
     const G = globalThis.__game, S = G?.streamer; if (!S?.hasTerrainAt || !G.coverAt) return 0;
     const [hl, hw] = SIZE[D.kind[i]], fx = sin(D.yaw[i]), fz = cos(D.yaw[i]);
+    const piers = shoreRound(D.x[i], D.z[i], hl); // a mapped pier or breakwater there is real, the place of the boat is estimated
     for (const a of [0, hl, -hl]) for (const s of [0, hw, -hw]) {
       const px = D.x[i] + fx * a + fz * s, pz = D.z[i] + fz * a - fx * s;
       if (!S.hasTerrainAt(px, pz)) return 0;
-      if (G.coverAt(px, pz) !== 3) return -1;
+      if (G.coverAt(px, pz) !== 3 || piers.any && piers.covers(px, pz)) return -1;
     }
     return 1;
   };
   // 가장 가까운 여객선 한 척은 문이 열리고 안에 들어갈 수 있는 모형(../traffic-ext/coastal-ferry-cabin.js)으로 바꾼다.
   // OPEN_LOAD m 안에서 만들기 시작해(작업 스레드) OPEN_R m 안에서 바꾸고, 충돌체도 벽과 바닥, 계단이 있는 것으로 바꾼다. Draw call: 그 배 1, 유리 1
   const OPEN_LOAD = 170, OPEN_R = 75;
-  let cabin = null, cabinFor = null, openMesh = null, openGlass = null, openI = -1;
+  let cabin = null, cabinFor = null, retryAt = 0, openMesh = null, openGlass = null, openI = -1;
   const openShip = (want, hi) => {
-    if (want && (!cabinFor || hi && !cabinFor.hi)) {
+    if (want && !disposed && t0 >= retryAt && (!cabinFor || hi && !cabinFor.hi)) {
       const job = cabinFor = { hi };
-      import('../traffic-ext/coastal-ferry-cabin.js').then(m => m.loadCabin(hi).then(D => {
+      import('../traffic-ext/coastal-ferry-cabin.js').then(async m => {
+        if (disposed || job !== cabinFor) return;
+        const D = await m.loadCabin(hi);
         if (disposed || job !== cabinFor) return;
         for (const o of [openMesh, openGlass]) if (o) { scene.remove(o); o.geometry.dispose(); }
         // 같은 인스턴스 재질을 써서 셰이더를 새로 만들지 않는다
@@ -77,7 +81,13 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
         openGlass = new THREE.InstancedMesh(m.glassGeo(THREE, D.glass), glassMat, 1); openGlass.name = 'port-ferry-glass'; openGlass.renderOrder = 2;
         for (const o of [openMesh, openGlass]) { o.frustumCulled = false; o.count = 0; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(o); }
         cabin = D.parts;
-      })).catch(e => console.warn('[port-ferry]', e));
+      }).catch(e => {
+        if (disposed || job !== cabinFor) return;
+        // Keep a working standard cabin if only the detail upgrade failed.
+        cabinFor = cabin ? { hi: false } : null;
+        retryAt = t0 + 30;
+        console.warn('[port-ferry]', e);
+      });
     }
   };
   let glassMat = null;

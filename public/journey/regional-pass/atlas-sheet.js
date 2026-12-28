@@ -51,6 +51,7 @@ export async function atlas({ui,ctx,pass,book,sections,detail,reset,home,signal}
     search.value = state.query;
     search.oninput = ()=>update('query',search.value);
 
+    action(t('경유지나 여행 이름으로 찾기','Find by checkpoint or journey'),()=>checkpoints(state.query));
     const filters = el('div','',row,body);
     const provinces = new Map();
     for (const a of areas) {
@@ -128,6 +129,28 @@ export async function atlas({ui,ctx,pass,book,sections,detail,reset,home,signal}
       const next = button(t('다음','Next'),()=>turn(1),nav);
       next.disabled = page.index+1===page.pages;
       for (const b of [previous,next]) if (b.disabled) b.style.opacity='.45';
+    }
+  }
+
+  async function checkpoints(query) {
+    cancel();
+    reset();
+    const controller = new AbortController();
+    pending = {controller};
+    action('‹ '+title,index);
+    const loading = note(t('여행 경유지 불러오는 중','Loading checkpoints'));
+    const current = ()=>!controller.signal.aborted && !signal.aborted && d.open;
+    try {
+      const {checkpointIndex,showCheckpoints} = await import('./checkpoint-search.js');
+      if (!current()) return;
+      const catalog = await checkpointIndex(areas,sections,controller.signal);
+      if (!current()) return;
+      pending = null;
+      showCheckpoints({ui,ctx,pass,book,sections,detail,reset,back:index,retry:checkpoints,field,row},catalog,query);
+    } catch {
+      if (!current()) return;
+      loading.textContent = t('경유지를 불러오지 못했어요','Could not load checkpoints');
+      action(t('다시 시도','Retry'),()=>checkpoints(query));
     }
   }
 

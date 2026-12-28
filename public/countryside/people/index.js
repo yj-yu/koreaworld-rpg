@@ -3,6 +3,7 @@
 // built, and there are few of them, as the land is old and thinly peopled.
 //   crews/*.js   who is at which place, by the farming year          calendar.js  hours, heat, rain, festivals, with the sources
 //   tasks.js     roles, sizes and the table of the shader            dress.js     work clothes
+//   sport/*.js   those who play and run: poses, dress, roles, their way through a game and the flight of the ball
 //   body.js, skeleton.js, poses.js, motion.js, shader.js             joints, key poses, movement on the GPU
 //   figures.js, shapes.js, slots.js                                  shapes, the texture they are kept in, who is drawn and how finely
 // The street crowd of the game (collider.outdoorVisitors) takes guests without a draw of its own, but only fourteen within 48 m, one place at a time and without
@@ -38,7 +39,7 @@ export function createCountryPeople(env, scene, spots) {
   let start = 0;
   let origin = [0, 0];
   let shown = '';
-  let hourWas = null;
+  let hourWas = null, dateWas;
   let place = [0, 0]; // of the player at the last look
   const rest = between(() => slice(...place));
 
@@ -87,8 +88,8 @@ export function createCountryPeople(env, scene, spots) {
       const { a } = line;
       writeLine(data, i, a, shapeAt(a.figure, line.near), ...origin);
       [a.x - origin[0], a.y, a.z - origin[1]].forEach((v, k) => {
-        lo[k] = min(lo[k], v - a.way);
-        hi[k] = max(hi[k], v + a.way);
+        lo[k] = min(lo[k], v - (a.reach || a.way));
+        hi[k] = max(hi[k], v + (a.reach || a.way));
       });
     });
     table.needsUpdate = true;
@@ -135,19 +136,27 @@ export function createCountryPeople(env, scene, spots) {
     for (const plan of near(px, pz, SEEN, clock)) {
       wanted.add(plan.key);
       let c = crews.get(plan.key);
-      const fresh = !c; // a crew that is found only now may stand there at once
-      if (!c) crews.set(plan.key, c = { plan, state: '', members: [], work: null });
+      const fresh = !c || c.plan.block !== plan.block; // a crew that is found only now may stand there at once
+      if (fresh && c) shown = '';
+      if (fresh) crews.set(plan.key, c = { plan, state: '', members: [], work: null });
       c.plan = plan;
-      const state = plan.state(clock, sunAt(plan.x, plan.z, clock.day)) ? `${clock.day}` : '';
+      const state = plan.state(clock, sunAt(plan.x, plan.z, clock.day, clock.time)) ? `${clock.day}` : '';
       if (state === c.state) {
         c.work = null;
         continue;
       }
       if (!jump && !fresh && hypot(plan.x - px, plan.z - pz) - plan.r < HUSH) continue;
-      if (!state) Object.assign(c, { members: [], state, work: null });
+      if (!state) {
+        Object.assign(c, { members: [], state, work: null });
+        c.plan.left?.();
+      }
       else if (c.work?.to !== state) c.work = { to: state, steps: settle(c, state, clock) };
     }
-    for (const key of crews.keys()) if (!wanted.has(key)) crews.delete(key);
+    for (const [key, c] of crews) {
+      if (wanted.has(key)) continue;
+      crews.delete(key);
+      c.plan.left?.();
+    }
     place = [px, pz];
     if (slice(px, pz)) rest.go();
   }
@@ -162,10 +171,19 @@ export function createCountryPeople(env, scene, spots) {
   function tick(px, pz, glow = 0) {
     if (!crews.size && !mesh?.parent) start = performance.now() / 1000; // seconds stay small, for the sake of 32 bit numbers
     const clock = clockOf(globalThis.__game);
+    // A saved day can change at the same hour. Drop pending placements
+    // as well as the previous day's members before polling the next pair.
+    if (dateWas !== clock.key) {
+      crews.clear();
+      shown = '';
+      dateWas = clock.key;
+    }
     const jump = hourWas === null || min(abs(clock.hour - hourWas), 24 - abs(clock.hour - hourWas)) > JUMP;
     hourWas = clock.hour;
     look(px, pz, clock, jump);
     const members = [...crews.values()].flatMap(c => c.members);
+    const now = seconds();
+    for (const a of members) a.follow?.(now); // runners: where they are at this moment
     const chosen = drawing ? [] : choose(members, px, pz, env.low ? MOST / 2 : MOST);
     stats.crews = crews.size;
     stats.people = members.length;
@@ -176,7 +194,7 @@ export function createCountryPeople(env, scene, spots) {
     // in a steady order, so that nothing is written again while the same ones are in sight
     const order = new Map(members.map((a, i) => [a, i]));
     chosen.sort((a, b) => order.get(a.a) - order.get(b.a));
-    const sign = chosen.map(c => `${c.a.role}${c.a.x.toFixed(1)},${c.a.z.toFixed(1)}${c.near ? '+' : ''}`).join();
+    const sign = chosen.map(c => `${c.a.role}${c.a.x.toFixed(1)},${c.a.z.toFixed(1)}${c.a.keys ? c.a.seed : ''}${c.near ? '+' : ''}`).join();
     if (sign !== shown) {
       write(fill(chosen), px, pz);
       shown = sign;
@@ -193,6 +211,7 @@ export function createCountryPeople(env, scene, spots) {
     dispose() {
       rest.stop();
       hide();
+      for (const c of crews.values()) c.plan.left?.();
       crews.clear();
       if (!mesh) return;
       mesh.geometry.dispose();

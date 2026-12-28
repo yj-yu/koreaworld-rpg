@@ -6,6 +6,7 @@ const { sin, cos, atan, atan2, hypot, PI } = Math, SEAT = 1.15;          // from
 let seatIn = null;
 const tilt = e => atan2(-e.vy, hypot(e.vx, e.vz) || 1);
 // parts: bones. make(T): the shapes. put(R, e, a, t): where they are, seen from the feet of the player
+const moonBoat = () => import('../visit/east/moonbridge/index.js');
 const KINDS = {
   ski: {
     parts: 4, make: async T => { const B = await import('../visit/east/ski/build.js'); B.ski(T, 0, 0x2f6fc4); B.ski(T, 1, 0x2f6fc4); B.pole(T, 2); B.pole(T, 3); },
@@ -42,7 +43,8 @@ const KINDS = {
       const g = e.gear, B = g.poses, boom = B.boomFrom(a.down), q = B.crewAt(e.yaw, a.lean, g.out, Math.abs(a.lean) > 1, g.at ||= {});
       B.rigged(R, 0, -q.x, -q.y, -q.z, e.yaw, hypot(e.vx, e.vz), a.lean, boom, 0, g.out * (Math.abs(boom) + 18) * PI / 180);
     } },
-  moonboat: { parts: 1, make: async T => (await import('../visit/east/moonbridge/index.js')).hull(T, 0, 1), put(R, e) { R.put(0, sin(e.yaw) * .25, -.12, cos(e.yaw) * .25, e.yaw); } },
+  moonboat: { parts: 1, make: async T => (await moonBoat()).hull(T, 0, 1),
+    put(R, e) { const { BACK, FLOOR } = e.gear.poses; R.put(0, sin(e.yaw) * BACK, -FLOOR, cos(e.yaw) * BACK, e.yaw); } },
 };
 function over(R, e, a, back, low) { R.put(0, 0, SEAT + .25, 0, e.yaw, back, -a.lean * .8); R.put(1, 0, SEAT - low, 0, e.yaw, 0, -a.lean * .5); }
 
@@ -50,7 +52,7 @@ export function createGear({ THREE, seen = () => {}, heightAt }) {
   const shapesOf = new Map();
   function shape(is) {
     let s = shapesOf.get(is); if (s) return s; s = { geo: null }; shapesOf.set(is, s); const T = shapes(THREE);
-    const pose = is === 'ski' || is === 'snowboard' ? import('../visit/east/ski/bindings.js') : is === 'surfboard' ? import('../visit/east/surf/pose.js') : is === 'fall' ? import('../visit/east/dive/pose.js') : is === 'horse' ? import('../visit/east/horse/build.js') : is === 'dinghy' ? import('../visit/east/sail/build.js') : null;
+    const pose = is === 'ski' || is === 'snowboard' ? import('../visit/east/ski/bindings.js') : is === 'surfboard' ? import('../visit/east/surf/pose.js') : is === 'fall' ? import('../visit/east/dive/pose.js') : is === 'horse' ? import('../visit/east/horse/build.js') : is === 'dinghy' ? import('../visit/east/sail/build.js') : is === 'moonboat' ? moonBoat() : null;
     Promise.all([KINDS[is].make(T), pose]).then(([, poses]) => { s.poses = poses; s.geo = T.finish(false); }).catch(e => { console.warn('[gear]', is, e); }); return s;
   }
   function off(e) { const g = e.gear; if (!g) return; e.gear = null; g.R.mesh.removeFromParent(); g.R.free(); g.R.mat.dispose(); }
@@ -83,6 +85,8 @@ export function createGear({ THREE, seen = () => {}, heightAt }) {
         // The crew changes sides as the boom does, at the pace of the one who sails, and slips to the middle when the boat goes over.
         const boom = g.poses.boomFrom(a.down); if (Math.abs(boom) > 6) g.side = boom > 0 ? -1 : 1;
         g.out = (g.out || 0) + ((Math.abs(a.lean) > 1 ? 0 : g.side || 0) - (g.out || 0)) * Math.min(1, dt * 3);
+      } else if (is === 'moonboat') {
+        a.poseRide ??= g.poses.fitPassenger(arg => e.gearArg === arg);
       } else if (is === 'fall') {
         a.scale = e.av?.obj?.scale?.y || 1;
         a.poseRide ??= g.poses.fitFall(arg => e.gearArg === arg);

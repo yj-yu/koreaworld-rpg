@@ -81,3 +81,41 @@ test('Gyeonggi Gwangju branches are discoverable by number at their actual origi
     assert.ok(planner.board(first, 480).some(row => !row.ended && pack.routes[row.route].name === number));
   }
 });
+
+test('regional route signs find their own boarding and exit platforms', () => {
+  for (const [area, label, query] of [
+    ['jeolla-wanju', '용진52-2', '용진 52-2번'],
+    ['jeolla-jangheung', '9-9-2', '9-9-2'],
+    ['gyeongnam-miryang', '4퇴로2', '4퇴로2'],
+    ['jeolla-imsil', '오수-관기', '오수 - 관기'],
+    ['jeolla-yeosu', '율촌 방면', '율촌방면'],
+    ['gangwon-yeongwol', '영월~공기', '영월~공기'],
+    ['gyeongbuk-yecheon', '용두', '용두번']
+  ]) {
+    const id = 'kr-' + area;
+    const raw = JSON.parse(readFileSync(new URL('../public/data/regional-transit/' + id + '.json', import.meta.url)));
+    const pack = preparePack(raw, id, project);
+    const routes = pack.routes.filter(r => r.name === label);
+    for (const role of ['board', 'exit']) {
+      const calls = new Set(routes.flatMap(r => role === 'board' ? r.stops.slice(0, -1) : r.stops.slice(1)));
+      const from = pack.stops[[...calls][0]];
+      const hits = search(pack, query, role, 480, '', from);
+      assert.ok(hits.includes(from.index), query);
+      assert.ok(hits.every(i => calls.has(i)), query);
+    }
+  }
+});
+
+test('a bare village remains a place search and similar branches stay separate', () => {
+  const pack = area('local', [
+    line('용두', [0, 1]), line('용진52', [2, 3]), line('용진52-2', [4, 5]),
+    line('9-9-2', [6, 7]), line('9-9', [8, 9]), line('9-9-2', [10, 11], []),
+    line('1', [10, 12])
+  ]);
+  pack.stops[10].name = '용두마을';
+  assert.deepEqual(search(pack, '용두'), [10]);
+  assert.deepEqual(search(pack, '용두번'), [0]);
+  assert.deepEqual(search(pack, '용진52'), [2]);
+  assert.deepEqual(search(pack, '9-9-2'), [6]);
+  assert.deepEqual(search(pack, '9-9'), [8]);
+});

@@ -33,7 +33,7 @@ import { createPicnic, siteOf as pcSiteOf, slipsFor, heat as pcHeat, daytime as 
 import { createBusking, buskerOn, evening as bkEvening, songFor, notesBetween, midiHz, hash as bkHash, SHOW_R as BK_SHOW_R, LISTEN_R as BK_LISTEN_R, LEAVE_R as BK_LEAVE_R, BUSK_XP, BUSK_PARTS, BUSK_COL } from './busk-core.js';
 import { createClamDig } from './clam-dig.js';
 import { createBankAccess, bankCell, createFishing, waterKind, FISH, FISH_KEY, FISH_XP, BITE_S as FISH_BITE_S, WATER_NAME, FLOAT_PARTS, FLOAT_COL } from './fish-core.js';
-import { SITES as VISIT_SITES } from './visit/sites.js';
+import { visitLookup } from './visit/nearby.js';
 import { createKite, kiteSites, KITE_R, KITE_PARTS, KITE_COL, HOLD_S as KITE_HOLD_S, DAY_H as KITE_DAY_H, KITE_XP } from './kite-core.js';
 import { createPigeons, PIGEON_XP, FLY_S as PG_FLY_S } from './pigeon-core.js';
 import { createJegi, localPlaySites, JEGI_R, WIN as JEGI_WIN, REC_XP as JEGI_XP, GOAL as JEGI_GOAL, GOAL_XP as JEGI_GOAL_XP } from './jegi-core.js';
@@ -44,7 +44,7 @@ import { plainView } from '../lib/plain-view.js';
 import { lineIcons } from '../ui/line-icons.js';
 import { placeCat, placeFlock } from './street-animals.js';
 import { createCats, COATS as CAT_COATS, CAT_REWARD } from './cat-core.js';
-import { createSkips, nearWater, SKIP_KEY, REC_XP as SKIP_XP, PERIOD as SKIP_PERIOD } from './skip-core.js';
+import { createSkips, nearWater, waterRay, SKIP_KEY, REC_XP as SKIP_XP, PERIOD as SKIP_PERIOD } from './skip-core.js';
 import { kstNow as nmKst } from './night-market.js';
 import { QUIZ_DATA } from './quiz-data.js';
 import { VIEW_DATA } from './view-data.js';
@@ -387,7 +387,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const skNear = (x, z) => {
     const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
     if (!st || (st.mode !== 'walk' && st.mode !== 'run') || rd || !G?.coverAt || toastLevel === 'off') return false;
-    try { return nearWater((a, b) => G.coverAt(a, b) === 3, x, z); } catch { return false; }
+    try { return nearWater(fsWater, x, z); } catch { return false; }
   };
   const skClaim = e => e?.type !== 'keyup' && keyIs(SKIP_KEY, e) && !/^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '');
   const skKd = e => {
@@ -972,29 +972,29 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const fsKd = e => { if (!fsClaim(e)) return; e.preventDefault?.(); if (!e.repeat) fishNow(); };
   fsBox.addEventListener?.('click', e => { const b = e?.target?.closest?.('[data-fish]') || (e?.target?.dataset?.fish ? e.target : null); if (b) (b.dataset?.fish === 'reel' ? fishReel() : fishNow()); });
   // 지방 도시 밖은 옛 낚시터 표식 근처의 게임 속 물가에서만 허용
-  function fsPlace(x, z) {
+  function fsPlace(x, z, shore, cast = false) {
     const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
     if (!st || (st.mode !== 'walk' && st.mode !== 'run') || rd || !G?.coverAt || toastLevel === 'off') return banks.leave();
     if (!fishing.line && clams.here) return banks.leave();
     const c = core.cityAt(x, z);
     if (c) banks.leave();
     else if (!bankCell(x, z)) return banks.leave();
-    try { if (!nearWater(fsWater, x, z)) return banks.leave(); } catch { return banks.leave(); }
+    let ray;
+    try {
+      if (shore === undefined) ray = waterRay(fsWater, x, z);
+      if (!(shore ?? ray)) return banks.leave();
+    } catch { return banks.leave(); }
     if (!c && !banks.near(x, z)) return null;
+    if (cast) fsAt = fsSpot(x, z, ray);
     let kind = 'fresh'; try { kind = waterKind(fsWater, x, z); } catch {}
     return c ? { city: c.id, name: c.name, kind } : { city: '물가', name: '물가', kind };
   }
   // 찌 자리: 가장 가까운 물 방향으로 물가에서 3 m 더
-  function fsSpot(x, z) {
-    for (const r of [3, 6, 10]) for (let k = 0; k < 8; k++) {
-      const a = k * Math.PI / 4, c = Math.cos(a), s = Math.sin(a);
-      if (!fsWater(x + c * r, z + s * r)) continue;
-      const far = fsWater(x + c * (r + 3), z + s * (r + 3)) ? r + 3 : r, fx = x + c * far, fz = z + s * far;
-      // 둑 높이는 서 있는 자리(물가 땅): 물낯은 둑보다 높을 수 없음
-      const hb = G.heightAt?.(x, z) ?? 0, hw = G.heightAt?.(fx, fz) ?? 0;
-      return { x: fx, z: fz, y: Math.min(hw + 1.1, hb) };
-    }
-    return null;
+  function fsSpot(x, z, ray) {
+    const far = fsWater(x + ray.farX, z + ray.farZ);
+    const fx = x + (far ? ray.farX : ray.dx), fz = z + (far ? ray.farZ : ray.dz);
+    const hb = G.heightAt?.(x, z) ?? 0, hw = G.heightAt?.(fx, fz) ?? 0;
+    return { x: fx, z: fz, y: Math.min(hw + 1.1, hb) };
   }
   function fsDrop() {
     if (fsRaf && globalThis.cancelAnimationFrame) globalThis.cancelAnimationFrame(fsRaf); fsRaf = 0;
@@ -1059,9 +1059,9 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     fsDrop(); fsMsg = null; fsBoxDraw(now);
   }
   const inReach = (x, z) => fsAt && Math.hypot(fsAt.x - x, fsAt.z - z) <= 16;
-  function checkFish(x, z, now = Date.now()) {
+  function checkFish(x, z, now = Date.now(), shore) {
     clams.check(x, z, now, toastLevel === 'off');
-    fsHere = fsPlace(x, z);
+    fsHere = fsPlace(x, z, shore);
     if (fishing.line) {
       // 물가를 벗어나거나 탈것에 타면 줄을 거둠(물가를 따라 몇 걸음은 괜찮음)
       if (!fsHere || !inReach(x, z)) { fishing.cancel(); fsDrop(); fsMsg = fsHere ? null : '<b>🎣 줄을 거뒀어요</b>'; fsMsgT = now + 3000; }
@@ -1081,8 +1081,8 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     }
     if (!p) return null;
     if (clams.press(now)) return null;
-    const here = fsPlace(p.x, p.z); if (!here) return null;
-    fsHere = here; fsAt = fsSpot(p.x, p.z); if (!fsAt) return null;
+    const here = fsPlace(p.x, p.z, undefined, true); if (!here) return null;
+    fsHere = here;
     fsMsg = null;
     const l = fishing.cast({ city: here.city, kind: here.kind, month: kstMonth(now) }, now);
     fsDraw(now); fsLoop(); fsBoxDraw(now);
@@ -3251,14 +3251,27 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const pollWarned = new Set(), guard = (k, f) => (x, z) => { try { return f(x, z); } catch (e) { if (!pollWarned.has(k)) { pollWarned.add(k); console.warn('[journey] ' + k + ' failed', e); } } };
   // What a visitor can do at the main sights (visit/): the module comes with the first of them that is near
   let visit = null, visitP = null;
-  const visitSites = G?.scene ? VISIT_SITES.map(v => { const [vx, vz] = toXZ(...v.at); return { x: vx, z: vz, r: v.r }; }) : [];
+  const visitSites = G?.scene ? visitLookup(toXZ) : null;
   function checkVisit(x, z) {
     if (visit) return visit.step(x, z);
-    if (visitP || !G?.interact?.show || !visitSites.some(v => Math.hypot(v.x - x, v.z - z) < v.r + 100)) return null;
-    visitP = import('./visit/index.js').then(m => { visit = m.createVisit({ G, toast, toXZ, reward, saved: core.saved, save }); }).catch(e => console.warn('[visit]', e));
+    if (visitP || !G?.interact?.show || !visitSites?.(x, z, 100)) return null;
+    visitP = import('./visit/index.js').then(m => { visit = m.createVisit({ G, toast, toXZ, reward, saved: core.saved, save, visitSites }); }).catch(e => console.warn('[visit]', e));
     return null;
   }
-  const pollChecks = { checkVisit, checkBell, checkPuddle, checkStone, checkBubble, checkPlane, checkEcho, checkFire, checkSnow, checkPicnic, checkBusk, checkFish, checkKite, checkPigeons, checkJegi, checkYut, checkBoat, checkErrand, checkCats, checkSkip, checkFinds, checkBus, checkMail, checkWx, checkBites, checkReview, checkHero, checkScene, checkTaste, checkHaggle, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkFestStalls, checkFestPins, checkStars, checkShelf, checkPass, checkTop, checkPinwheel, checkTuho, checkMeteor };
+  // Only the paired, synchronous 500 ms checks share a result.
+  // Direct input, a failed probe or a position change resamples the bank.
+  let shoreX, shoreZ, polledShore;
+  function pollSkipping(x, z) {
+    polledShore = undefined;
+    shoreX = x; shoreZ = z;
+    return polledShore = checkSkip(x, z);
+  }
+  function pollFishing(x, z) {
+    const near = x === shoreX && z === shoreZ ? polledShore : undefined;
+    polledShore = undefined;
+    return checkFish(x, z, Date.now(), near);
+  }
+  const pollChecks = { checkVisit, checkBell, checkPuddle, checkStone, checkBubble, checkPlane, checkEcho, checkFire, checkSnow, checkPicnic, checkBusk, checkFish: pollFishing, checkKite, checkPigeons, checkJegi, checkYut, checkBoat, checkErrand, checkCats, checkSkip: pollSkipping, checkFinds, checkBus, checkMail, checkWx, checkBites, checkReview, checkHero, checkScene, checkTaste, checkHaggle, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkFestStalls, checkFestPins, checkStars, checkShelf, checkPass, checkTop, checkPinwheel, checkTuho, checkMeteor };
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, amb(f))]));
   // 아래 이름들은 감싼 것(safe)으로 가림
   let radioChkRef = null; // 19차: 떠난 도시의 라디오와 퀴즈를 내리는 점검 (아래에서 채움)

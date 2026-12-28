@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { Worker as Thread } from 'node:worker_threads';
 import path from 'node:path';
 import * as THREE from 'three';
 import { createZeroHitch } from '../src/zero-hitch.js';
@@ -53,12 +54,36 @@ globalThis.self = { location: { href: 'file:///src/chunk-worker.js' }, postMessa
 globalThis.postMessage = m => globalThis.self.postMessage(m);
 await import('../src/chunk-worker.js');
 const workerOnMessage = globalThis.self.onmessage;
+
+// Survey tiles use the shared helper, which has a different message
+// protocol from the chunk builder. Run it with its own self and no page
+// so the real transfer list, packed normals and draw ranges reach the pool.
+const helper = new URL('data:text/javascript,' + encodeURIComponent(`
+  import { parentPort, workerData } from 'node:worker_threads';
+  globalThis.self = { postMessage: (msg, move) => parentPort.postMessage(msg, move) };
+  await import(workerData);
+  parentPort.on('message', data => self.onmessage({ data }));
+`));
 globalThis.Worker = class {
-  constructor() { this.ls = new Set(); }
+  constructor(url) {
+    this.ls = new Set();
+    if (!url?.pathname?.endsWith('/aside-worker.js')) return;
+    this.pending = 0;
+    this.thread = new Thread(helper, { workerData: url.href });
+    this.thread.on('message', data => {
+      if (--this.pending === 0) this.thread.unref();
+      this.onmessage({ data });
+    });
+  }
   addEventListener(t, f) { if (t === 'message') this.ls.add(f); }
   removeEventListener(t, f) { this.ls.delete(f); }
   _emit(m) { setImmediate(() => { for (const f of [...this.ls]) f({ data: m }); }); }
-  postMessage(m) {
+  postMessage(m, move) {
+    if (this.thread) {
+      this.thread.postMessage(m, move);
+      if (++this.pending === 1) this.thread.ref();
+      return;
+    }
     const run = async () => {
       // 같은 (청크, LOD) 빌드는 첫 실제 워커 출력을 구조 복제로 재생(새 ArrayBuffer, 전송과 같은 소유권). 실제 빌드 2,000회는 수 분이라 회귀 테스트로 과함
       const ck = buildCache && m.type === 'build' && `${m.key}|${m.lod}`, hit = ck && buildCache.get(ck);
@@ -68,7 +93,7 @@ globalThis.Worker = class {
     };
     setImmediate(() => { dispatched = dispatched.then(run); });
   }
-  terminate() {}
+  terminate() { this.thread?.terminate(); }
 };
 
 const S = await import('../src/streamer.js');

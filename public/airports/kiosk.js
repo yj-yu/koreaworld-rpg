@@ -1,10 +1,10 @@
 // The entrance-facing end of each queue rail. Keep the machine inside
 // the existing 0.70 m divider so it does not narrow either walking lane.
-export const kioskX=2.35, kioskZ=16.41;
+export const kioskX=2.35, kioskZ=16.41, bagDropX=7.14;
+const navy=0x203953, white=0xe3e6e1, metal=0xa7b7bf;
 
 export function checkInKiosk(side,{b,pt,trim,light,label}) {
   const x=side*kioskX, z=kioskZ;
-  const navy=0x203953, white=0xe3e6e1, metal=0xa7b7bf;
   const at=(u,k,y)=>pt(x+u,z+k,y);
   const face=(batch,k,y,w,h,c,u=0,tilt=0)=>{
     const l=u-w/2,r=u+w/2;
@@ -30,8 +30,36 @@ export function checkInKiosk(side,{b,pt,trim,light,label}) {
   b(x+.15,z+.237,.088,.043,1.16,.014,0x54edc6,light);
   face(trim,.195,.81,.36,.092,navy);
   face(light,.201,.824,.29,.012,0xffc34b);
-  // Reuse the two overhead check-in sign cells from the back wall.
+  // Both queue entrances share a single bilingual sign cell.
   b(x,z-.18,.055,.055,1.76,.47,metal);
   b(x,z-.18,1.44,.1,2.23,.36,navy);
-  label('셀프 수속',[at(-.72,-.12,2.23),at(.72,-.12,2.23),at(.72,-.12,2.59),at(-.72,-.12,2.59)],true);
+  label('셀프 수속   Check-in',[at(-.72,-.12,2.23),at(.72,-.12,2.23),at(.72,-.12,2.59),at(-.72,-.12,2.59)],true);
+}
+
+export function bagDropKiosk(side,{b,pt,trim,light,label}) {
+  const x=side*bagDropX;
+  b(x,11.35,.79,.68,.12,.18,0x526273);
+  b(x,11.35,.64,.53,.26,1.47,white);
+  b(x,11.64,.6,.08,1.12,.59,navy);
+  b(x,11.72,.6,.32,.98,.07,metal);
+  // Recessed ticket slot on the front of the cabinet.
+  const slot=(u,y)=>pt(x+u,11.62,y);
+  trim.quad(slot(-.165,.81),slot(.165,.81),slot(.165,.875),slot(-.165,.875),navy);
+  // Flush screen and suitcase glyph. Only the entrance-facing surfaces
+  // are visible, leaving room for a sign in the existing mesh budget.
+  const face=(u,y,w,h,z,c)=>{
+    const l=x+u-w/2,r=l+w;
+    light.quad(pt(l,z,y),pt(r,z,y),pt(r,z,y+h),pt(l,z,y+h),c);
+  };
+  face(0,1.18,.52,.46,11.685,0x187494);
+  face(0,1.29,.29,.19,11.69,0xd8ffff);
+  face(0,1.52,.112,.022,11.69,0xd8ffff);
+  for(const edge of [-1,1]){
+    face(edge*.045,1.48,.022,.04,11.69,0xd8ffff);
+    face(edge*.084,1.29,.022,.19,11.695,0x187494);
+  }
+  b(x,11.35,.055,.055,1.73,.24,metal);
+  b(x,11.35,1.04,.10,1.97,.26,navy);
+  const p=(u,y)=>pt(x+u,11.41,y);
+  label('수하물 위탁   Bag Drop',[p(-.52,1.97),p(.52,1.97),p(.52,2.23),p(-.52,2.23)],true);
 }

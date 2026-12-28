@@ -20,9 +20,35 @@ export function createLine(ax, ay, az, bx, by, bz, sag) {
     /** metres of cable left from t to the low end */
     left(t) { let s = 0; const n = 40; for (let i = 0; i < n; i++) s += ds(t + (1 - t) * (i + .5) / n) * (1 - t) / n; return s; } };
 }
-/** the most sag (from `want` down) with which the cable stays `clear` metres over the ground everywhere between the ends; ground(x, z) */
-export function fit(ax, ay, az, bx, by, bz, ground, want, clear = LINE.clear) {
-  for (let sag = want; ; sag -= 3) { const l = createLine(ax, ay, az, bx, by, bz, max(2, sag)); let ok = true; for (let i = 2; i < 39 && ok; i++) { const [x, y, z] = l.at(i / 40); ok = y - ground(x, z) >= clear; } if (ok || sag <= 2) return l; }
+/** Fit both strands and their centreline above the ground. A straight
+ *  chord through a ridge cannot be fixed by tightening the line. Leave it closed instead. */
+export function fit(ax, ay, az, bx, by, bz, ground, want, clear = LINE.clear, halfGap = 0, riderT = null) {
+  const dx = bx - ax, dz = bz - az, D = hypot(dx, dz), drop = ay - by;
+  if (!(D > 0 && drop > 0 && want >= 2) || !Number.isFinite(D + drop + want + clear + halfGap)) return null;
+  const step = min(1, 10 / max(Math.abs(dx), Math.abs(dz)));
+  let sag = min(want, drop / 4); // no uphill stretch before the brake
+  // Ground triangles are linear between the 10 m grid edges and either diagonal.
+  // At least one boundary every step bounds the dip below its chord by sag * step².
+  function strand(side) {
+    const x = ax + side * dz / D, z = az - side * dx / D;
+    function limit(t) {
+      const room = ay - drop * t - ground(x + dx * t, z + dz * t) - clear;
+      if (!Number.isFinite(room)) return false;
+      sag = min(sag, room / (4 * t * (1 - t) + step * step));
+      return sag >= 2;
+    }
+    function crossings(start, delta) {
+      const end = start + delta, hi = max(start, end);
+      for (let a = (Math.floor(min(start, end) / 10) + 1) * 10; a < hi; a += 10) {
+        if (!limit((a - start) / delta)) return false;
+      }
+      return true;
+    }
+    if (!limit(0) || !limit(1) || (riderT !== null && !limit(riderT))) return false;
+    return crossings(x, dx) && crossings(z, dz) && crossings(x + z, dx + dz) && crossings(x - z, dx - dz);
+  }
+  if (!strand(0) || (halfGap && (!strand(-halfGap) || !strand(halfGap)))) return null;
+  return createLine(ax, ay, az, bx, by, bz, sag);
 }
 /** Somebody on the pulley. line() gives the cable as it is now. After `wait` seconds the gate opens; a spring brake takes the last stretch. */
 export function createRide(line, P = LINE) {

@@ -33,9 +33,12 @@ function fixture(count, padding) {
 }
 
 const f = fixture(48, 2000);
-assert.equal(f.run().stops, 48);
+const plan = f.run();
+assert.equal(plan.stops, 48);
 assert.ok(f.reads() <= 4000, 'irrelevant roads visited once for bounds and once for incoming links');
 for (let i = 0; i < 48; i++) {
+  assert.equal(plan.fareStops.get(f.edges[i * 3 + 1]), f.stops[i], 'use original survey coordinates on approach');
+  assert.ok(!plan.fareStops.has(f.edges[i * 3 + 2]));
   assert.equal(f.edges[i * 3 + 1].sn, 'Stop ' + i);
   assert.equal(f.edges[i * 3 + 1].stopS, 43);
 }
@@ -51,6 +54,10 @@ junction.edges[1].dx1 = 0;
 junction.run();
 assert.equal(junction.edges[2].stopS, 18, 'do not move a stop around a sharp turn');
 junction.stops[0].x = 82;
-junction.run();
+const source = { x: 78, z: 3, name: 'Stop 0' };
+junction.stops[0].regionalStop = source;
+assert.equal(junction.run().fareStops.get(junction.edges[2]), source, 'use survey point before shelter adjustment');
 assert.equal(junction.edges[2].stopS, 32);
+junction.stops[0].est = 1;
+assert.equal(junction.run().fareStops.get(junction.edges[2]), null, 'synthetic stop has no surveyed district');
 console.log('[PASS] regional bus approaches, dead roads, two-way junctions and bounded scans');

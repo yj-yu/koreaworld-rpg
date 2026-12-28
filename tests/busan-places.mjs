@@ -47,6 +47,21 @@ console.log('busan-places ok');
   G.st.pos.x = 80; await tick(); assert.equal(s.mesh.geometry.drawn, 30, 'small parts are left out from afar'); assert.equal(builds, 1);
   level = 2; await tick(); assert.equal(builds, 2, 'lower ground, new build'); assert.equal(scene.list.size, 1); assert.equal(extra.size, 1);
   G.st.pos.x = 500; for (let i = 0; i < 62; i++) s.update(); assert.equal(scene.list.size, 0); assert.equal(extra.size, 0);
+  // Depart between generator slices, before there is a mesh to hide.
+  G.st.pos.x = 0;
+  skip += 3000;
+  s.update();
+  G.st.pos.x = 500;
+  s.update();
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(scene.list.size, 0, 'a stale build cannot publish after departure');
+  assert.equal(extra.size, 0);
+  G.camera.position = { x: 0, z: 0 };
+  await tick();
+  assert.equal(extra.size, 1, 'the remote camera can still visit');
+  G.streamer = { collider: {} };
+  s.dispose();
+  assert.equal(extra.size, 0, 'unregister with the collider that received the boxes');
   performance.now = now;
 }
 console.log('busan-places lifetime ok');

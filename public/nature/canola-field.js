@@ -2,6 +2,7 @@
 //   no shadow, at most 6,000 cards (12,000 triangles), only within 400 m of the field.
 // Place: OpenStreetMap viewpoints 'Canola Flower Field' beside the car park (ODbL). Sown in autumn for visitors, the fields round Seongsan flower from
 //   about the new year to April. ESTIMATED: the outline of the plot, plant height, dates to the day, colours.
+import { cropDay } from '../lib/jeju-calendar.js';
 import { hash } from './kit.js';
 import { CANOLA, inCanola } from './jeju-ground.js';
 const { hypot, sin, cos, min, max, PI, floor } = Math, MAXN = 6000, S = 1.25;
@@ -25,9 +26,8 @@ function picture(sea) {
   const img = g.getImageData(0, 0, W, Hh), d = img.data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 8) { const y = floor(i / 4 / W), t = sea.bloom * max(0, 1 - y / 150); d[i] = 60 + 150 * t; d[i + 1] = 88 + 90 * t; d[i + 2] = 36 - 14 * t; } return img; // clear pixels keep a plant colour for the mipmaps
 }
 export function createCanola(env, scene) {
-  const { THREE } = env, U = { uCanT: { value: 0 }, uCanFill: { value: new THREE.Color(0) } }; let mesh = null, tex = null, C = null, sea = null, lx = 1e9, lz = 1e9, off = 0;
+  const { THREE } = env, U = { uCanT: { value: 0 }, uCanFill: { value: new THREE.Color(0) } }; let dormant = false, mesh = null, tex = null, C = null, sea = null, lx = 1e9, lz = 1e9, lastDay;
   function build() {
-    const n9 = new Date(Date.now() + 324e5), q = new URLSearchParams(globalThis.location?.search || '').get('season'), day = { spring: 95, blossom: 95, summer: 210, autumn: 300, bare: 355, winter: 355 }[q] ?? floor((n9 - Date.UTC(n9.getUTCFullYear(), 0, 1)) / 864e5); sea = canolaSeason(day); if (!sea.h) { off = 1; return; }
     const img = picture(sea); tex = new THREE.DataTexture(new Uint8Array(img.data.buffer), 512, 256, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4; tex.needsUpdate = true;
     const geo = new THREE.BufferGeometry(); for (const [n, a, k] of [['position', [-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3], ['normal', [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3], ['uv', [0, .995, 1, .995, 1, .01, 0, .01], 2]]) geo.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); geo.setIndex([0, 1, 2, 0, 2, 3]);
     const mat = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, alphaTest: .4 });
@@ -53,9 +53,29 @@ export function createCanola(env, scene) {
   return {
     get mesh() { return mesh; },
     tick(px, pz, ready, lamp) {
-      if (off || pz < 43e4 && !mesh) return; const d = hypot(px - CANOLA.x, pz - CANOLA.z) - CANOLA.r; if (d > 400) { mesh?.removeFromParent(); return; }
-      if (!mesh) { if (!ready(CANOLA)) return; C = cells().filter(c => env.cover(c[0], c[1]) !== 3 && env.free(c[0], c[1], .8)); build(); if (!mesh) return; }
-      if (lamp) U.uCanFill.value.copy(lamp); if (!mesh.parent || hypot(px - lx, pz - lz) > 3 && d < 60) { lx = px; lz = pz; fill(px, pz); scene.add(mesh); }
+      if (pz < 43e4 && !mesh) return; const d = hypot(px - CANOLA.x, pz - CANOLA.z) - CANOLA.r; if (d > 400) { mesh?.removeFromParent(); return; }
+      const day = cropDay();
+      if (day !== lastDay) {
+        const next = canolaSeason(day);
+        dormant = !next.h;
+        if (dormant) { mesh?.removeFromParent(); lastDay = day; return; }
+        if (!mesh) {
+          if (!ready(CANOLA)) return;
+          C = cells().filter(c => env.cover(c[0], c[1]) !== 3 && env.free(c[0], c[1], .8));
+          sea = next;
+          build();
+        } else {
+          if (next.bloom !== sea.bloom) {
+            tex.image.data.set(picture(next).data);
+            tex.needsUpdate = true;
+          }
+          if (next.h !== sea.h) lx = 1e9;
+          sea = next;
+        }
+        lastDay = day;
+      }
+      if (dormant) return;
+      if (lamp) U.uCanFill.value.copy(lamp); if (!mesh.parent || lx === 1e9 || hypot(px - lx, pz - lz) > 3 && d < 60) { lx = px; lz = pz; fill(px, pz); if (!mesh.parent) scene.add(mesh); }
     },
     dispose() { if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); } tex?.dispose(); },
   };

@@ -66,7 +66,6 @@ export function createCountryBirds(env, scene) {
   let work = null; // puts birds on the ground, bit by bit
   let clockWas = 0;
   let half = false;
-  let month = 0;
 
   const seconds = () => performance.now() / 1000;
 
@@ -158,10 +157,10 @@ export function createCountryBirds(env, scene) {
     stats.flocks = stats.birds = stats.triangles = 0;
   }
 
-  function show(s) {
+  function show(s, groups) {
     hide();
     site = s;
-    flocks = flocksOf(s, month, half).map(createFlock);
+    flocks = groups.map(createFlock);
     stats.site = s.name;
     stats.flocks = flocks.length;
     if (!flocks.length) return;
@@ -181,8 +180,9 @@ export function createCountryBirds(env, scene) {
       const d = min(...f.places.map(([x, z]) => hypot(x - px, z - pz) - f.radius));
       const now = range(d);
       if (f.spots[0] && now === f.seen && (now > 1 || seconds() - f.looked < AGAIN)) continue;
+      const ends = yield* settle(env, scene, f.places, f.slots, f.wet);
       for (const side of [ROOST, FIELD]) {
-        const done = yield* settle(env, scene, f.places[side], f.slots, f.wet[side]);
+        const done = ends[side];
         f.spots[side] = done.spots;
         relevel(f, side, done.level);
       }
@@ -216,13 +216,19 @@ export function createCountryBirds(env, scene) {
       return;
     }
     const ms = moment(globalThis.__game);
-    const jump = site !== next || half !== !!env.low || abs(ms - clockWas) > JUMP;
-    clockWas = ms;
-    if (jump) {
+    let jump = site !== next || half !== !!env.low || abs(ms - clockWas) > JUMP;
+    // monthOf changes on the hour, even if the clock advances in small
+    // steps. Keep flights and terrain work intact on a stable population.
+    if (jump || floor(ms / 36e5) !== floor(clockWas / 36e5)) {
       half = !!env.low;
-      month = monthOf(ms);
-      show(next);
+      const groups = flocksOf(next, monthOf(ms), half);
+      jump ||= groups.length !== flocks.length || groups.some((g, i) => {
+        const f = flocks[i];
+        return g.kind !== f.kind || g.birds !== f.birds || g.share !== f.share;
+      });
+      if (jump) show(next, groups);
     }
+    clockWas = ms;
     if (!flocks.length) return;
 
     const now = seconds();

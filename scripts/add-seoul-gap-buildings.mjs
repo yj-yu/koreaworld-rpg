@@ -145,15 +145,15 @@ for (const list of Object.values(manifest.playgrounds || {})) for (const [x, z, 
 }
 const BAKE = path.join(DIR, 'bake.json');
 if (fs.existsSync(BAKE)) for (const r of JSON.parse(fs.readFileSync(BAKE, 'utf8'))) put(fixedGrid, { x0: r[1], x1: r[1], z0: r[3], z1: r[3] }, [r[1], r[3]]);
-// 구운 주차,공사장,차고 차량 자리(public/data 아래 p_X_Z.bin, 'ALPK' 6 km 타일, 좌표 0.15 m): 중심과 큰 차(기중기 트럭) 차체 모서리 5 x 2.6 m
+// 구운 주차,공사장,차고 차량 자리(public/data 아래 p_X_Z.bin, 'ALPK' 6 km 타일, 좌표 0.15 m, 서울 골목 주차 parking만 2 km, 0.05 m): 중심과 큰 차(기중기 트럭) 차체 모서리 5 x 2.6 m
 for (const d of fs.readdirSync(path.join(ROOT, 'public/data'), { withFileTypes: true })) {
   if (!d.isDirectory()) continue;
   for (const f of fs.readdirSync(path.join(ROOT, 'public/data', d.name))) {
     const m = f.match(/^p_(-?\d+)_(-?\d+)\.bin$/); if (!m) continue;
-    const b = fs.readFileSync(path.join(ROOT, 'public/data', d.name, f));
+    const b = fs.readFileSync(path.join(ROOT, 'public/data', d.name, f)), [T, U] = d.name === 'parking' ? [2000, .05] : [6000, .15];
     if (b.length < 8 || b.readUInt32LE(0) !== 0x4b504c41 || b.length !== 8 + b.readUInt32LE(4) * 6) continue;
     for (let i = 0, n = b.readUInt32LE(4); i < n; i++) {
-      const o = 8 + i * 6, x = +m[1] * 6000 + b.readUInt16LE(o) * 0.15, z = +m[2] * 6000 + b.readUInt16LE(o + 2) * 0.15, a = b[o + 4] * Math.PI / 128;
+      const o = 8 + i * 6, x = +m[1] * T + b.readUInt16LE(o) * U, z = +m[2] * T + b.readUInt16LE(o + 2) * U, a = b[o + 4] * Math.PI / 128;
       const fx = Math.sin(a), fz = Math.cos(a);
       for (const [u, v] of [[0, 0], [5, 2.6], [5, -2.6], [-5, 2.6], [-5, -2.6]]) { const px = x + fx * u + fz * v, pz = z + fz * u - fx * v; put(fixedGrid, { x0: px, x1: px, z0: pz, z1: pz }, [px, pz]); }
     }

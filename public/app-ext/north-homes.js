@@ -382,6 +382,122 @@ function shedWall(detail,face,side,quad,height,front,len,base,eave,tx,tz,nx,nz,e
   patch(s+.306,s+.441,y+.768,y+.882,.315,coal);
 }
 
+
+// In a few sunny bays a small trough sits on a wider portion of the
+// coping. Its four sloping sides, soil and six folded leaves cost the
+// same as nine quads, including the shelf. Pick colour independently
+// of the stair paint. 5000 opts out of automatic wall finishes.
+const plants=[[.25,.31,.19],[.44,.51,.24],[.21,.38,.29]].map(linear);
+function flowerBox(mesh,side,quad,tx,tz,nx,nz,D,x,y,f){
+  const p=(s,h,d)=>side(x+s,y+h,D-d);
+  const pot=f<.48 ? brick : slate;
+  quad(mesh,[p(-.4,0,0),p(.4,0,0),p(.4,0,.32),p(-.4,0,.32)],0,1,0,trim,5000);
+  for(const t of [-1,1]){
+    const e=t<0?.282:.038;
+    quad(mesh,[p(-.315,0,e-.03*t),p(.315,0,e-.03*t),p(.36,.215,e),p(-.36,.215,e)],
+      t*nx,-.138,t*nz,t<0?tint(pot,.7):pot,5000);
+    quad(mesh,[p(.315*t,0,.068),p(.315*t,0,.252),p(.36*t,.215,.282),p(.36*t,.215,.038)],
+      t*tx,-.205,t*tz,tint(pot,.84),5000);
+  }
+  quad(mesh,[p(-.36,.215,.038),p(.36,.215,.038),p(.36,.215,.282),p(-.36,.215,.282)],0,1,0,coal,5000);
+  // Each pair of pointed leaves shares its base. Three pairs use
+  // twelve vertices, the same as three ordinary quads.
+  for(let j=0;j<3;j++){
+    const a=(j-1)*.23;
+    const v=(s,h,d,c)=>mesh.v(...p(a+s,h,d),nx,0,nz,c,5000);
+    const l=v(-.104,.204,.21,plants[0]),r=v(.089,.204,.137,plants[0]);
+    mesh.t(l,r,v(-.19,.42+.05*j,.035,plants[2]));
+    mesh.t(l,r,v(.135,.53-.051*j,.24,plants[1]));
+  }
+}
+
+// A short cloth wraps the cap. Four folds fan out towards a slack edge.
+// Use the remaining allowance for a woven border on taller galleries.
+const cloth=[linear([.49,.61,.69]),lime,linear([.61,.34,.27]),linear([.45,.58,.51])];
+function airing(mesh,side,quad,nx,nz,D,x,y,f,spare){
+  const c=cloth[floor(f*4)],w=.43+.14*f;
+  const p=(s,h,d)=>side(x+s,y+h,D+d);
+  const a=p(-w,.01,-.21),b=p(w,.01,-.21);
+  quad(mesh,[p(-w,.037,.076),p(w,.037,.076),b,a],0,1,0,c,5000);
+  quad(mesh,[a,b,p(w,-.31,-.227),p(-w,-.25,-.227)],-nx,0,-nz,tint(c,.65),5000);
+  // Two rows of five vertices cost less than separate quads and let
+  // the projected folds change shade continuously along their length.
+  const column=(s,u,h,d,t)=>{
+    const add=(q,color)=>mesh.v(...q,nx,0,nz,color,5000);
+    const top=add(p(s*w,.037,.076),tint(c,.94+.11*t));
+    const low=add(p(u*w,h,d),tint(c,t));
+    if(spare<10)return [top,low];
+    const edge=tint(trim,.96*t);
+    return [top,low,add(p(u*w,h,d),edge),add(p(u*w,h-.052,d),edge)];
+  };
+  const cols=[column(-1,-.94,-.564,.069,.85),column(-.61,-.51,-.59,.153,1.19),
+    column(-.23,-.16,-.548,.071,.54),column(.25,.32,-.616,.168,1.12),
+    column(1,.96,-.489,.087,.73)];
+  for(let j=1;j<cols.length;j++){
+    const a=cols[j-1],b=cols[j];
+    mesh.q(a[0],b[0],b[1],a[1]);
+    if(spare>=10)mesh.q(a[2],b[2],b[3],a[3]);
+  }
+}
+// Concrete galleries seen in Hamhung, Chongjin, Nampo and Kaesong.
+// Join the cheeks vertically through the decks. The divisions land on
+// whole sash bays, keeping the original stair windows and their lights.
+// Four faces per floor leave three for each full-height screen and nine
+// for both ends and the canopy, within the old seven faces per floor.
+function gallery(detail,side,face,quad,tx,tz,nx,nz,a,b,D,feet,floorH,rows,eave,slot,panel,frame,g,f){
+  const levels=rows-1,depth=D-.094;
+  const first=feet+floorH,top=eave-.18,w=.16,A=a+w,B=b-w;
+  const shade=tint(frame,.69),bottom=tint(panel,.63),upper=tint(panel,1.11);
+  const cheek=(x,y,Y,d,sign,color)=>quad(detail,[
+    side(x,y,.01),side(x,y,d),side(x,Y,d),side(x,Y,.01)
+  ],tx*sign,0,tz*sign,color);
+  const slab=(l,r,y,up,c)=>quad(detail,[
+    side(l,y,.01),side(l,y,D),side(r,y,D),side(r,y,.01)
+  ],0,up,0,c);
+  // Wrap the outside of the first slab and the upper cornice.
+  for(const s of [-1,1]){
+    const outer=s<0?a:b,inner=s<0?A:B;
+    cheek(outer,first-.13,eave,D,s,frame);
+    cheek(inner,first+.035,top,D,-s,shade);
+    face(detail,min(outer,inner),max(outer,inner),first-.13,eave,D,frame);
+  }
+  slab(A,B,top,-1,shade);
+  slab(a,b,eave,1,frame);
+  face(detail,A,B,top,eave,D,frame);
+
+  const start=round(a/slot),bays=round(b/slot)-start;
+  const groups=min(levels-2,max(1,round(bays/(g<.36?2:3))));
+  // Only spend spare faces after the architectural pieces fit. Keep
+  // the ornaments in the centre of a bay clear of the dividing walls.
+  const spare=3*(levels-2-groups);
+  if(spare>=6 && bays>0){
+    const x=(start+floor(f*bays)+.5)*slot;
+    const y=first+floor(g*levels)*floorH+.82;
+    if(spare>=9 && g<.62)flowerBox(detail,side,quad,tx,tz,nx,nz,D,x,y,f);
+    else airing(detail,side,quad,nx,nz,D,x,y,f,spare);
+  }
+  for(let i=1;i<groups;i++){
+    const x=(start+round(i*bays/groups))*slot;
+    cheek(x-.068,first+.035,top,depth,-1,shade);
+    cheek(x+.068,first+.035,top,depth,1,shade);
+    face(detail,x-.068,x+.068,first+.035,top,depth,frame);
+  }
+
+  for(let r=1;r<rows;r++){
+    const y=feet+r*floorH;
+    if(r===1)slab(a,b,y-.13,-1,shade);
+    else slab(A,B,y-.13,-1,shade);
+    slab(A,B,y+.035,1,frame);
+    // The damp lower edge of each parapet darkens toward the slab.
+    // Suppress finish selection here. The darker edge is a continuous
+    // gradient, so treating it as a facade code makes the finish flicker.
+    const corner=(x,h,c)=>detail.v(...side(x,h,D),nx,0,nz,c,5000);
+    detail.q(corner(A,y-.13,bottom),corner(B,y-.13,bottom),
+      corner(B,y+.735,upper),corner(A,y+.735,upper));
+    face(detail,A,B,y+.735,y+.82,D,frame);
+  }
+}
+
 function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, quad, earcut,
               ax, az, u0, v0, u1, v1, palette, counter) {
   // Glass landmarks retain the common curtain-wall path. Bits 6 and 7 are
@@ -760,7 +876,11 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
         const sideGap=short ? min(core(0)-cols,bays-core(stride-1)-1-cols,2,max(1,floor(bays*.14)))*bay : 0;
         const ranges=short?[[sideGap,sideGap+cols*bay],[len-sideGap-cols*bay,len-sideGap]]:[[edge,len-edge]];
         const panel=tint(wc,.88), D=short ? .87 : .77;
-        for(const [a,b] of ranges)for(let r=1;r<rows;r++){
+        if(rows>=4 && g<.86 && slot>2 && eave>feet+(rows-1)*floorH+1.4){
+          const frame=g<.32?tint(band,1.03):trim;
+          for(const [a,b] of ranges)gallery(detail,side,face,quad,tx,tz,nx,nz,
+            a,b,D,feet,floorH,rows,eave,slot,g<.18?trim:panel,frame,g,f);
+        }else for(const [a,b] of ranges)for(let r=1;r<rows;r++){
           const y=feet+r*floorH;
           const lip=(d,bottom,up)=>quad(detail,[side(a,bottom,.01),side(a,bottom,d),
             side(b,bottom,d),side(b,bottom,.01)],0,up,0,trim);

@@ -89,6 +89,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const openNow = x => { if (!SH || !CIJ) return true; const k = CIJ.shop.find(([, re]) => re && new RegExp(re, 'i').test(x.name))?.[0] || 'food'; return SH.isOpenAt(k, gameHour() ?? 12, CIJ, Date.now(), x.name + '@' + Math.round(x.x) + ',' + Math.round(x.z)); };
   const curReg = () => {
     if (!ECO) return null;
+    const profile = ECO.regionForArea?.(G.areaAt?.(P.x, P.z));
+    if (profile) return profile;
     const r = ECO.detectRegion($('where')?.textContent || '');
     if (r.id !== 'national') return r;
     const [la, lo] = llNow();
@@ -1021,9 +1023,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         + btn(T.goIn, () => { close(); G.enterHome?.(); }, 'g') + btn(T.homeNav, () => setNav(h), 'k')) : card(T.myHome, m(T.noHome));
       if (S === undefined) return top + wait;
       const ag = near(S.filter(x => x.c === 4 && /공인중개|부동산/.test(x.name)), 1, 1500)[0]?.[1];
-      const ls = near(allPlaces().filter(p => p.e === '🏢'), 6, 1200), r = curReg();
-      const OW = globalThis.__koopOwn?.homes, sd = G.areaAt?.(P.x, P.z); quests(); if (!OW || !ECO) return top + wait;
-      const rg = sd ? ECO.detectRegion(sd.sido + ' ' + sd.gu) : r; // 영어 화면에서도 지도의 시도로
+      const ls = near(allPlaces().filter(p => p.e === '🏢'), 6, 1200), rg = curReg();
+      const OW = globalThis.__koopOwn?.homes; quests(); if (!OW || !ECO) return top + wait;
       const kinds = Object.keys(OW.types), i = homeKind ?? N(3, kinds.indexOf(OW.own?.home?.type) + 1), k = kinds[i], v = OW.offer(k, rg?.rentIdx), own = OW.own, now = OW.day(), hc = OW.cost(own?.home?.type), vc = OW.cost(k, rg?.id);
       const lease = own ? card(T.lease, arr(T.dep, won(own.home.dep)) + (own.home.loan ? arr(T.depLoan, won(own.home.loan)) : '') + arr(T.rent, own.home.rent ? won(own.home.rent) : T.rentNone) + arr(T.upkeep, won(hc.fee)) + (hc.util ? arr(T.utility, won(hc.util)) : '') + arr(T.perDay, won(now.rent + now.home)) + (own.home.free > 0 ? m(f('rentFree', { d: own.home.free })) : '') + (own.due > 0 ? m(f('due', { w: won(own.due) })) : '')) : '';
       const tabs = kinds.map((x, j) => `<button class="${j === i ? 'on' : ''}" data-k=${A(() => { homeKind = j; refresh(); })}>${esc(OW.TYPE[x])}</button>`).join('');

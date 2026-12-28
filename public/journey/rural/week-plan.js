@@ -3,8 +3,8 @@ import { daily, marketHours, iso } from './daily.js';
 import { goods } from './products.js';
 import { regions, route } from './places.js';
 import { crew, hours } from './crew.js';
-import { available } from './ledger.js';
-import { quote } from './planner.js';
+import { loadLimit } from './ledger.js';
+import { preview } from './planner.js';
 import { won } from './view.js';
 
 const time = slot => hours([[slot, slot + 1]], '').split('~')[0];
@@ -16,7 +16,8 @@ const slotNow = env => env.hour * 4 + Math.floor((env.minute ?? 0) / 15);
 export function weekPlan(state, env, choice, slot) {
   if (!Number.isInteger(slot) || slot < 0 || slot >= 96) return [];
   const { region, crop, centre, channel } = choice;
-  const buyer = route(region, channel).at(-1);
+  const stops = route(region, channel);
+  const buyer = stops.at(-1);
   if (!buyer) return [];
   const rows = [];
   for (let offset = 0; offset < 7; offset++) {
@@ -28,13 +29,15 @@ export function weekPlan(state, env, choice, slot) {
     const duty = crew(region, goods[crop], then);
     const pack = methodOf(choice);
     const product = daily(region, crop, day);
-    const { max } = available(state, region, crop, then, pack);
+    const { max } = loadLimit(state, region, crop, then, pack, product, duty);
     const past = day < state.day || (!offset && slot < slotNow(env));
     const plan = { region, crop, channel, centre, day, slot };
     if (pack !== 'plain') plan.pack = pack;
     const first = readyDay(plan);
     const market = marketHours(buyer, first, first === day ? then.hour : 0);
-    const bill = max && !past ? quote({ ...plan, quantity: max, harvest: duty.harvest }, then, state) : null;
+    const bill = max && !past
+      ? preview({ ...plan, quantity: max, harvest: duty.harvest }, then, state, stops, product)
+      : null;
     rows.push({ plan, duty, market, max, past, product, bill });
   }
   return rows;
@@ -45,13 +48,9 @@ export function planView(ui, parent, t, state, env, choice, action) {
   const details = add(parent, 'details');
   add(details, 'summary', t('주간 출하 계획'), 'cursor:pointer;padding:12px 0;font-weight:700');
   let slot = slotNow(env);
-  function draw() {
-    const prior = details.querySelector('section');
-    if (prior) prior.remove();
-    const content = add(details, 'section');
+  function draw(content) {
+    content.replaceChildren();
     const rows = weekPlan(state, env, choice, slot);
-    const options = Array.from({ length: 96 }, (_, n) => [n, time(n)]);
-    select(content, '계획 시각', options, slot, value => { slot = Number(value); draw(); });
     line(content, t('날짜를 골라 출하 시각과 장날을 확인하세요.'));
     line(content, t('기록만 저장합니다. 화물과 보상은 출하할 때 다시 계산해요.'));
     const best = rows.filter(r => r.bill?.eligible).sort((a, b) => b.bill.points - a.bill.points)[0];
@@ -81,8 +80,17 @@ export function planView(ui, parent, t, state, env, choice, action) {
     }
   }
   details.ontoggle = () => {
-    if (details.open) draw();
-    else details.querySelector('section')?.remove();
+    details.querySelector('section')?.remove();
+    if (!details.open) return;
+    // Keep the focused time picker and its 96 options for this expansion.
+    const panel = add(details, 'section');
+    const options = Array.from({ length: 96 }, (_, n) => [n, time(n)]);
+    select(panel, '계획 시각', options, slot, value => {
+      slot = Number(value);
+      draw(content);
+    });
+    const content = add(panel, 'div');
+    draw(content);
   };
 }
 

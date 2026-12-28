@@ -273,8 +273,17 @@ export function createTowerNames(deps, scene, heightAt) {
   let cgl = null;
   import('./cheonggye-lanterns.js').then(m => { if (!dead) cgl = m.createCheonggyeLanterns(deps, scene); }, () => {});
   // Cheonggyecheon walls, water, banks, stones, stairs and railings up close (cheonggye-stream.js)
-  let cgs = null;
-  import('./cheonggye-stream.js').then(m => { if (!dead) cgs = m.createCheonggyeStream(deps, scene); }, () => {});
+  let cgs = null, sbs = null;
+  import('./cheonggye-stream.js').then(m => { if (!dead) { cgs = m.createCheonggyeStream(deps, scene); sbs = m.createCheonggyeStream(deps, scene, 'seongbukcheon'); } }, () => {});
+  // cherry trees and ginkgos along Seongbukcheon (stream-trees.js)
+  let stw = null;
+  import('./stream-trees.js').then(m => { if (!dead) stw = m.createStreamTrees(scene); }, () => {});
+  // tables in front of the cafes along Seongbukcheon (stream-cafes.js)
+  let stc = null;
+  import('./stream-cafes.js').then(m => { if (!dead) stc = m.createStreamCafes(deps, scene); }, () => {});
+  // benches of the little park at exits 5 and 6 of Bomun station (bomun-park.js)
+  let bmp = null;
+  import('./bomun-park.js').then(m => { if (!dead) bmp = m.createBomunPark(deps, scene); }, () => {});
   // the paved cycle path from the Cheonggyecheon to Ttukseom (riverside-cycle.js)
   let rcy = null;
   import('./riverside-cycle.js').then(m => { if (!dead) rcy = m.createRiversideCycle(deps, scene); }, () => {});
@@ -306,7 +315,7 @@ export function createTowerNames(deps, scene, heightAt) {
     a.update(px, pz);
     q = [() => pw?.update(px, pz), () => bb?.update(px, pz), () => rw?.update(px, pz), () => ks?.update(px, pz), () => ex?.update(px, pz), () => rs?.update(px, pz), () => hb?.update(px, pz), () => ss?.update(px, pz), () => lg?.update(px, pz), () => pe?.update(px, pz), () => me?.update(px, pz)];
     if (!raf) raf = requestAnimationFrame(step);
-  }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; nat?.dispose(); sgt?.dispose(); pzs?.dispose(); prk?.dispose(); cgl?.dispose(); cgs?.dispose(); rcy?.dispose(); sfl?.dispose(); a.dispose(); sh?.dispose(); sst?.dispose(); bus?.dispose(); bch?.dispose(); wf?.dispose(); delete scene.userData.railNear; pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); me?.dispose(); kt?.dispose(); rpf?.dispose(); mp?.dispose(); hs?.dispose(); fls?.dispose(); nt?.dispose(); scl?.dispose(); ens?.dispose(); pst?.dispose(); flv?.dispose(); gb?.dispose(); sc?.dispose(); al?.dispose(); fr?.dispose(); sz?.dispose(); kb?.dispose(); mg?.dispose(); egt?.dispose(); mal?.dispose(); sp?.dispose(); ppl?.dispose(); acu?.dispose(); cvt?.dispose(); shp?.dispose(); bdp?.dispose(); bnb?.dispose(); wst?.dispose(); tst?.dispose(); rcv?.dispose(); ssg?.dispose(); tlt?.dispose(); stt?.dispose(); vdl?.dispose(); clearInterval(rfTick); rf?.dispose(); scene.userData.trainsApi = null; } };
+  }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; nat?.dispose(); sgt?.dispose(); pzs?.dispose(); prk?.dispose(); cgl?.dispose(); cgs?.dispose(); sbs?.dispose(); rcy?.dispose(); stw?.dispose(); stc?.dispose(); bmp?.dispose(); sfl?.dispose(); a.dispose(); sh?.dispose(); sst?.dispose(); bus?.dispose(); bch?.dispose(); wf?.dispose(); delete scene.userData.railNear; pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); me?.dispose(); kt?.dispose(); rpf?.dispose(); mp?.dispose(); hs?.dispose(); fls?.dispose(); nt?.dispose(); scl?.dispose(); ens?.dispose(); pst?.dispose(); flv?.dispose(); gb?.dispose(); sc?.dispose(); al?.dispose(); fr?.dispose(); sz?.dispose(); kb?.dispose(); mg?.dispose(); egt?.dispose(); mal?.dispose(); sp?.dispose(); ppl?.dispose(); acu?.dispose(); cvt?.dispose(); shp?.dispose(); bdp?.dispose(); bnb?.dispose(); wst?.dispose(); tst?.dispose(); rcv?.dispose(); ssg?.dispose(); tlt?.dispose(); stt?.dispose(); vdl?.dispose(); clearInterval(rfTick); rf?.dispose(); scene.userData.trainsApi = null; } };
 }
 // is the wall behind a tower name solid at the letters' bottom edge (1.2 m in, at the middle and both ends of the line)?
 export const wallSolid = (coll, cx, cz, nx, nz, d, hw, yb) => [0, -.6, .6].every(f => !!coll.push({ x: cx + nx * (d - 1.2) - nz * hw * f, z: cz + nz * (d - 1.2) + nx * hw * f }, .05, yb));
@@ -316,13 +325,16 @@ export function paleWalls({ buildings }) {
   return (x, z) => !!at.find(a => (a[0] - x) ** 2 + (a[1] - z) ** 2 < a[2] ** 2)?.[3];
 }
 function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
-  let pale = () => false, D = [], mesh = null, key = '', raf = 0;
+  let pale = () => false, D = [], mesh = null, key = '', raf = 0, away = null;
   const uv = [0, 0, 0, 0];
-  fetch(new URL('data/tower-names.json', document.baseURI)).then(r => r.json()).then(a => { D = a; key = ''; }, () => {});
+  fetch(new URL('data/tower-names.json', document.baseURI)).then(r => r.json()).then(a => { D = a.concat(D); key = ''; }, () => {});
   fetch(new URL('data/building-colors.json', document.baseURI)).then(r => r.json()).then(a => { pale = paleWalls(a); key = ''; }, () => {});
   return {
     get busy() { return !!raf; },
     update(px, pz) {
+      // the first step outside the Seoul map brings the tower names of the other provinces (building-names/towers.js)
+      const chunks = globalThis.__game?.manifest?.chunks;
+      if (!away && chunks && !chunks[Math.floor(px / 500) + ',' + Math.floor(pz / 500)]) away = import('./building-names/towers.js').then(m => m.loadTowers()).then(a => { D = D.concat(a); }, () => { setTimeout(() => { away = null; }, 15e3); });
       // the solid check below needs the buildings of the chunks around: build again as chunks arrive
       const k = D.length + ',' + Math.round(px / 250) + ',' + Math.round(pz / 250) + ',' + ((globalThis.__game?.streamer?.committedCount | 0) >> 3);
       if (k == key) return;

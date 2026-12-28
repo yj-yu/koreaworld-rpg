@@ -42,7 +42,8 @@ export function fleet(ground, index, ms, weather, xz) {
   const [, lat, lon, km, most, from, to] = ground;
   if (weather === 'storm') return [];
   const night = nightOf(ms);
-  const month = new Date(ms + 9 * 36e5).getUTCMonth() + 1;
+  // The season belongs to the evening of departure, even at a month boundary.
+  const month = new Date(night * 864e5).getUTCMonth() + 1;
   const moon = moonlight(night * 864e5 + 15 * 36e5); // at midnight in Korea
   const calm = weather === 'rain' || weather === 'snow' ? .6 : 1;
   const n = round(most * season(from, to, month) * calm * (1 - .75 * max(0, moon - .6) / .4) * (.7 + .5 * draw(night, index, 1)));

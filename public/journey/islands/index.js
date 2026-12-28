@@ -3,7 +3,7 @@ import { hold, itineraries, minute, nearest } from './network.js';
 import { islandAtlas } from './atlas.js';
 import { activity, cargo, completed, openBook, rescue } from './log.js';
 import { controls, liveBoard } from './view.js';
-import { prepare, remaining, nearby, displayTime, dayReturn, fromHere } from './connections.js';
+import { prepare, remaining, nearby, displayTime, dayReturn, fromHere, follows } from './connections.js';
 import { returnView } from './return-view.js';
 import { boardView } from './port-board.js';
 
@@ -45,8 +45,10 @@ export function mount(root, ctx) {
   const active = () => !disposed && ctx.current?.() !== false && ctx.active() === actor;
   const name = id => t(piers[id].name);
   const route = ({ from, to }) => name(from) + ' → ' + name(to);
+  // Walking on a passenger deck still looks like walking to the phone.
+  const onShip = () => ctx.game?.harbours?.ride || ctx.game?.harbours?.jump;
   const env = () => ({
-    mode: ctx.mode(), weather: ctx.game?.weather, at: ctx.now().getTime(), position: ctx.position(),
+    mode: onShip() ? 'other' : ctx.mode(), weather: ctx.game?.weather, at: ctx.now().getTime(), position: ctx.position(),
   });
   const lost = () => {
     root.replaceChildren();
@@ -116,11 +118,11 @@ export function mount(root, ctx) {
   async function travel(id, boarding = false, emergency = false) {
     if (!active() || busy) return;
     const swimming = emergency && ctx.game?.st?.swimP?.on;
-    if (ctx.game?.harbours?.ride || ctx.game?.harbours?.jump || (!swimming && ctx.mode() !== 'foot')) {
+    if (onShip() || (!swimming && ctx.mode() !== 'foot')) {
       ctx.notify(t(errors.walk));
       return;
     }
-    const p = piers[id];
+    const p = piers[id].hall ?? piers[id];
     if (boarding && !apply({ type: 'board', pier: origin, to: id, plan: itinerary })) return;
     if (!boarding && !emergency && !rememberDeparture()) return;
     const request = revision;
@@ -151,7 +153,7 @@ export function mount(root, ctx) {
   }
 
   function navigate(id, remember = false) {
-    const p = piers[id];
+    const p = piers[id].hall ?? piers[id];
     if (remember && !rememberDeparture()) return;
     if (active() && !busy) ctx.navigate(p.lat, p.lon, name(id));
   }
@@ -210,10 +212,22 @@ export function mount(root, ctx) {
       text(t(product[cargo(s.parcel.from, s.parcel.to)]) + ' / ' + route(s.parcel), p);
       if (here === s.parcel.to && s.parcel.crossed) {
         button(t('짐 전달하기'), () => act({ type: 'deliver' }, '배송 도장을 받았어요.'), p, true);
+      } else if (!s.trip && s.parcel.crossed) {
+        // Already ashore. Guide to the recipient without replanning the
+        // completed crossing over the remaining journey.
+        const panel = ticket;
+        button(t('도착지 길 안내'), () => {
+          if (ticket === panel) navigate(s.parcel.to);
+        }, p);
       } else if (!s.trip) {
         button(t('배송 구간 보기'), () => {
+          // A parcel must take its contracted crossing, even when an
+          // indirect trip is faster. Preserve a matching onward itinerary.
           origin = s.parcel.from;
-          dest = s.parcel.to;
+          const resume = follows(s.plan, origin, s.parcel.to);
+          dest = resume ? s.plan.stops.at(-1) : s.parcel.to;
+          direct = !resume;
+          freight = false;
           draw();
         }, p);
       }
@@ -286,7 +300,10 @@ export function mount(root, ctx) {
       });
     }
     title(t('목적지와 환승'));
-    select(list.map(q => [q.to, name(q.to) + (q.legs.length > 1 ? ' / ' + t('환승') : '')]),
+    select(list.map(q => {
+      const shown = q.to === trip.to ? trip : q;
+      return [q.to, name(q.to) + (shown.legs.length > 1 ? ' / ' + t('환승') : '')];
+    }),
       dest, t('목적지와 환승'), id => { dest = id; direct = freight = false; draw(); });
     const show = displayTime;
     if (!continuing) button(t('이 여정 저장'), () => act({ type: 'plan', plan: itinerary }, '여정을 저장했어요.'));
@@ -355,7 +372,8 @@ export function mount(root, ctx) {
       dest = s.plan.stops.at(-1);
       freight = !!s.plan.freight;
     }
-    origin ||= here || s.trip?.to || s.parcel?.from || nearby(pos)[0]?.id || 'wando';
+    origin ||= here || s.trip?.to || (s.parcel?.crossed ? s.parcel.to : s.parcel?.from) ||
+      nearby(pos)[0]?.id || 'wando';
     const panel = ++ticket;
     if (sheet && !s.trip) return returnView(sheet, ctx, ui, s, {
       name, errors, navigate, draw, active: () => active() && !busy && panel === ticket,
@@ -380,7 +398,18 @@ export function mount(root, ctx) {
     if (showBoard && !s.trip) return boardView({
       origin, ctx, name, controls: ui, errors, refresh: draw,
       close: () => { showBoard = false; draw(); },
-      choose(id) { direct = true; showBoard = freight = false; dest = id; draw(); },
+      choose(id) {
+        showBoard = false;
+        // Confirming the next sailing, including the first one home, keeps
+        // the destination. A changed destination or a direct shortcut still wins.
+        if (!direct && follows(s.plan, origin, id) && dest === s.plan.stops.at(-1)) {
+          return draw();
+        }
+        direct = true;
+        freight = false;
+        dest = id;
+        draw();
+      },
     });
     button(t(atlas ? '배편으로 돌아가기' : '섬 도감'), () => { atlas = !atlas; draw(); });
     if (atlas) return catalogue(s);

@@ -11,8 +11,8 @@ of those settings.
 
 ## Rebuild and verify
 
-Run from the repository root with the checked-in coach tiles and regional train data. The build
-needs no API key, network fetch or private source directory.
+Run from the repository root with the checked-in coach tiles, terminal registers and regional
+train data. The build needs no API key, network fetch or private source directory.
 
 ```sh
 node tools/intermodal/build.mjs
@@ -30,7 +30,7 @@ binary files in the same commit. Stop numbers are local to that version.
 
 | Output | Current contents | Bytes |
 | --- | --- | ---: |
-| `directory.json` | 886 named stops, source credits, line labels and 129 walking pairs | 55,125 |
+| `directory.json` | 886 named stops, 293 additional terminal names, source credits, line labels and 129 walking pairs | 57,150 |
 | `coach.bin` | 614 coach stops, 7,520 patterns, 70,810 distinct starts within patterns | 349,664 |
 | `rail.bin` | 272 stations, 1,080 trains, 11,439 passenger calls | 83,766 |
 
@@ -50,6 +50,17 @@ also apply to the corresponding material in these files.
 `t_*.json` fragments by direction and stop sequence using the game's coach reader. Only passenger
 calls are boardable. Road guide points are excluded. A reverse route needs evidence in the baked
 tiles. A matching place name alone cannot establish a return journey.
+
+[terminal-names.mjs](terminal-names.mjs) checks the full facility names in
+[the highway and intercity sources](../../data/bus/coach/) against the
+[provincial terminal register](../../public/data/bus-terminals/index.json).
+The register credits OpenStreetMap contributors (ODbL) and TAGO (KOGL Type 1).
+The name must identify a single source within 60 m and the register must link
+the same short coach label and facility name within that radius. Article titles
+and unresolved namesakes are omitted. The optional `coachNames.codes` string has
+one character per coach platform. Its code point minus 64 selects a form, with
+zero for no alias, a leading `+` for a suffix and other entries for full names.
+Older directories still support the existing short labels.
 
 * The terminal tables are adaptations of Korean Wikipedia contributors' work under
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

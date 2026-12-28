@@ -44,10 +44,10 @@ const gz = f => zlib.gunzipSync(fs.readFileSync(path.join(DIR, f))).toString('ut
 let stops;
 /** 전국 정류장 [{ id, name, lat, lon, city, ars }] (data/bus/official/stops.tsv.gz) */
 export const nationalStops = () => (stops ||= gz('official/stops.tsv.gz').map(([id, name, lat, lon, city, ars]) => ({ id, name, lat: +lat, lon: +lon, city, ars })));
-/** 군 지역 50곳의 노선 [{ id, no, from, to, fromId, toId, city, wd, sat, sun }] (data/bus/official/routes.tsv.gz). wd 등은 [첫차, 막차, 하루 횟수] 또는 null */
+/** 군 지역 50곳의 노선 [{ id, no, from, to, fromId, toId, city, wd, sat, sun, daily }] (data/bus/official/routes.tsv.gz). wd 등은 [첫차, 막차, 하루 횟수] 또는 null */
 export const officialRoutes = () => gz('official/routes.tsv.gz').map(([id, no, city, fromId, toId, from, to, ...d]) => {
-  const [wd, sat, sun] = d.map(v => { if (!v) return null; const [a, b, n] = v.split(' '); return [a, b, +n]; });
-  return { id, no, city, fromId, toId, from, to, wd, sat, sun };
+  const [wd, sat, sun, daily = null] = d.map(v => { if (!v) return null; const [a, b, n] = v.split(' '); return [a, b, +n]; });
+  return { id, no, city, fromId, toId, from, to, wd, sat, sun, daily };
 });
 
 /** 경기도 노선의 정류장 차례 [{ id, no, turn, missing, stops }] (data/bus/official/gyeonggi.tsv.gz). stops는 전국 정류장 객체, missing은 자리를 몰라 뺀 정류장 수.

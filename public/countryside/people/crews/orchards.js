@@ -24,7 +24,7 @@ function crew(block, day) {
   const x = (i + .5) * CELL + 90 * (daily(2) - .5);
   const z = (j + .5) * CELL + 90 * (daily(3) - .5);
   return {
-    key: `orchard:${i},${j}`, x, z, r: 14,
+    key: `orchard:${i},${j}`, x, z, r: 14, block,
     state: (clock, sun) => clock.day === day && working(clock, sun, daily(4)),
     * place(put, env) {
       const trees = treesNear(i, j, fruit, angle, x, z, 13).map((t, k) => ({ ...t, draw: hash(seed, k, 161) })).sort((a, b) => a.draw - b.draw);
@@ -47,17 +47,19 @@ function crew(block, day) {
 }
 
 export function inOrchards() {
-  const known = new Map(); // block and day -> plan or null
+  const known = new WeakMap(); // current layout -> last day and plan
   return (x, z, r, { day }) => {
     const out = [];
     for (const block of globalThis.__game?.scene?.userData?.farms?.blocks.values() || []) {
       if (block.farm !== 'orchard' || !PLANTING[block.fruit][1] || !ripe(day, block.fruit)) continue; // grapes grow under low roofs of film
       if (hypot((block.i + .5) * CELL - x, (block.j + .5) * CELL - z) > r + CELL) continue;
-      const key = `${block.i},${block.j},${day}`;
-      if (!known.has(key)) known.set(key, hash(block.i * 7 + block.j, day, 163) < SHARE ? crew(block, day) : null);
-      if (known.get(key)) out.push(known.get(key));
+      let entry = known.get(block);
+      if (entry?.day !== day) {
+        entry = { day, plan: hash(block.i * 7 + block.j, day, 163) < SHARE ? crew(block, day) : null };
+        known.set(block, entry);
+      }
+      if (entry.plan) out.push(entry.plan);
     }
-    if (known.size > 80) known.clear();
     return out;
   };
 }

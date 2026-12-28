@@ -1,5 +1,6 @@
 // The sports grounds outside Seoul: the data agrees with the models and the map, pitches have room, seats lie in the stands and not on the grass.
 import assert from 'node:assert/strict';
+import './grounds-seating.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { GROUNDS } from '../public/grounds/list.js';

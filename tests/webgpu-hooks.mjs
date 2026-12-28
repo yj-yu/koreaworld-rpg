@@ -13,7 +13,7 @@ const server = http.createServer((req, res) => {
   const file = path.join(root, decodeURIComponent(req.url.split('?')[0]).replace(/^\/three\//, '/node_modules/three/build/'));
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return void res.writeHead(404).end();
   res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
-  if (/build\/three\.tsl\.js$/.test(file)) return void res.end(plugin.transform.call({ error(m) { throw Error(m); } }, fs.readFileSync(file, 'utf8'), file).code);
+  if (/build[\\/]three\.tsl\.js$/.test(file)) return void res.end(plugin.transform.call({ error(m) { throw Error(m); } }, fs.readFileSync(file, 'utf8'), file).code);
   fs.createReadStream(file).pipe(res);
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -63,6 +63,9 @@ try {
     const bent = await page.evaluate('api.bent()'); console.log(mode, 'bent', JSON.stringify(bent));
     assert.ok(Math.abs(bent.widths[0] - .4) < .12 && Math.abs(bent.widths[1] - 1) < .15, mode + ': copies do not bend each by its own amount');
     assert.ok(!bent.failed && bent.said === 1 && bent.calls === 3 && bent.good[2] > 1.5 * bent.good[0] && bent.bad[1] < 1.3 * bent.bad[0], mode + ': one thing that cannot be drawn ends the picture, or is tried for ever');
+    const points = await page.evaluate('api.points()'); console.log(mode, 'points', JSON.stringify(points));
+    assert.ok(points.scale < .9 && points.calls > 40, mode + ': the hook of points is not called');
+    assert.ok(Math.abs(points.wide - 1) < .1 && Math.abs(points.deep - 1) < .1 && Math.abs(points.at - 1) < .06, mode + ': a point one metre wide has another size');
     assert.deepEqual(await page.evaluate('api.errors'), [], mode); await page.close();
     console.log(`[PASS] ${mode}: hooks run, one new letter sends ${letters.bytes} bytes and not ${letters.sheet}, dogs and window parts cast their own shadow`);
   }

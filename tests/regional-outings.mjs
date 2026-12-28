@@ -61,6 +61,32 @@ for (const mode of ['walk', 'cycle']) {
   }
 }
 
+
+// Standalone runs have no second stage to trigger the old pair generator.
+const solo = rows.filter(row => row.parts === 1);
+assert.ok(solo.length >= 159);
+assert.deepEqual(new Set(all.filter(trip => trip.ids.length === 1).map(trip => trip.points[0].key)),
+  new Set(solo.map(row => row.key)));
+for (const row of solo) {
+  const id = 'trails:' + row.key;
+  const trip = all.find(item => item.ids[0] === id);
+  assert.deepEqual(trip.append, [id]);
+  assert.equal(trip.metres, row.length);
+  assert.ok(!find({ ids:[id] }).some(item => item.ids.includes(id) || !item.append.length));
+}
+const seven = Object.keys(regions).slice(0,7).map(key => 'rural:' + key);
+const lastSlot = outingOptions({ rows, time, slots:1 });
+const remaining = args => searchOutings(lastSlot, { ids:seven, index, t, ...args })
+  .filter(item => item.metres);
+const singles = remaining({});
+assert.equal(singles.length, rows.length);
+assert.equal(new Set(singles.map(item => item.append[0])).size, rows.length);
+assert.ok(singles.every(item => item.append.length === 1));
+assert.equal(remaining({ fresh:true, recent:[{kind:'trails',key:rows[0].key}] }).length, rows.length - 1);
+const tail = 'trails:' + rows[0].key;
+assert.equal(remaining({ids:seven.slice(1).concat(tail)}).length, rows.length - 1);
+assert.equal(remaining({ids:seven.concat(tail)}).length, 0);
+
 const wando = find({ mode:'delivery', query:'Wa Ndo' })[0];
 const chain = find({ mode:'walk' }).find(item => item.ids.length === 3);
 assert.ok(chain);

@@ -6,7 +6,7 @@
 // time in slices of a millisecond and kept while the player is near.
 // ESTIMATED: which field grows what, all shapes and colours, the hours of light in the greenhouses.
 import {
-  CELL, TUNNEL, SHED, SPAN, BALE, FARMS, regionAt, changedDistrict, farmOf, layBlock, treesNear, everyProbe, leaves, blossom, ripe, inMarsh,
+  filmed, CELL, TUNNEL, SHED, SPAN, BALE, FARMS, regionAt, changedDistrict, farmOf, layBlock, treesNear, everyProbe, leaves, blossom, ripe, inMarsh,
 } from './farmland-plan.js';
 import {
   SECTIONS, strip, cross, PIECE_HEAD, PIECE_NORMAL, PIECE_PLACE, PIECE_PAINT, TREE_HEAD, TREE_PLACE, TREE_PAINT,
@@ -19,6 +19,7 @@ import { yearOf, RICE } from '../countryside/paddy/calendar.js';
 import { secondCrops } from '../countryside/paddy/regions.js';
 import { RACK, hung, placeYards, standing, yardAt } from './drying-racks.js';
 import { NET, ROOF, dried, placeSheds } from './drying-sheds.js';
+import { gameDay } from '../lib/game-day.js';
 import { readFarmDistricts } from './farm-districts.js';
 
 const { hypot, floor, ceil, round, max, min, abs, atan2, cos, sin, PI } = Math;
@@ -50,23 +51,33 @@ export function cleared(i, j, county, lat, day) {
 
 export function createFarmland(env, scene) {
   const { THREE } = env;
-  const day = today();
+  let date = gameDay(), day = today(Date.parse(date));
   const uniforms = {
     uFrmCut: { value: SECTIONS.flat().map(([a, y]) => new THREE.Vector2(a, y)) },
     uFrmFill: { value: new THREE.Color(0) },
     uFrmGlow: { value: 0 },
-    uFrmLeaf: { value: leaves(day) },
-    uFrmBloom: { value: blossom(day) },
+    uFrmLeaf: { value: 0 },
+    uFrmBloom: { value: 0 },
     // Distant hedges can be visible without a nearby orchard. Both meshes
     // carry a crop code per instance; grapes use tunnels, not tree shaders.
-    uFrmRipe: { value: new Float32Array([ripe(day, 0), ripe(day, 1), ripe(day, 2), ripe(day, 3)]) },
-    uFrmHung: { value: hung(day) ? 1 : 0 },
-    uFrmDry: { value: dried(day) },
+    uFrmRipe: { value: new Float32Array(4) },
+    uFrmHung: { value: 0 },
+    uFrmDry: { value: 0 },
     uFrmNear: { value: new THREE.Vector3() }, // set by hanging.js
-    uFrmSalt: { value: making(day) ? 1 : 0 },
+    uFrmSalt: { value: 0 },
     uFrmSky: { value: new THREE.Color(.45, .62, .78) },
-    uFrmGreen: { value: day > 110 && day < 290 ? 1 : 0 },
+    uFrmGreen: { value: 0 },
   };
+  function paintSeason() {
+    uniforms.uFrmLeaf.value = leaves(day);
+    uniforms.uFrmBloom.value = blossom(day);
+    for (let i = 0; i < 4; i++) uniforms.uFrmRipe.value[i] = ripe(day, i);
+    uniforms.uFrmHung.value = hung(day) ? 1 : 0;
+    uniforms.uFrmDry.value = dried(day);
+    uniforms.uFrmSalt.value = making(day) ? 1 : 0;
+    uniforms.uFrmGreen.value = day > 110 && day < 290 ? 1 : 0;
+  }
+  paintSeason();
   const stats = { pieces: 0, trees: 0, blocks: 0, farm: '', ms: 0 };
   const blocks = new Map(); // "i,j" -> { farm, pieces, trees, near } or null while it cannot be laid out yet
   const solids = new Map();
@@ -85,10 +96,46 @@ export function createFarmland(env, scene) {
   let pendingDistrict = null;
   let salt = new Set(); // blocks of salt pans
   const wintering = openFields(env.xz); // where cranes and geese feed
-  const yards = [...(standing(day) ? placeYards(env.xz) : []), ...placeSheds(env.xz)]; // fish, leaves and fruit dried in the wind
+  const dryingYards = () => [...(standing(day) ? placeYards(env.xz) : []), ...placeSheds(env.xz)]; // fish, leaves and fruit dried in the wind
+  let yards = dryingYards();
   let asked = false;
   let retryAt = 0, retryDelay = 1000;
-  let pans = null;
+  // A missing optional file must neither hold up the registry nor be
+  // abandoned after the registry succeeds. Poll only on mainland ticks.
+  let pendingSalt = null;
+  function optional(load) {
+    let busy = false, complete = false, after = 0, delay = 5000;
+    async function fetchOnce(farms) {
+      busy = true;
+      try {
+        await load(farms);
+        complete = true;
+        wait = looks = 0;
+      } catch {
+        after = performance.now() + delay;
+        delay = min(120000, delay * 2);
+      } finally {
+        busy = false;
+      }
+    }
+    return function request(initial = false, farms = data) {
+      if (!busy && !complete && (initial || performance.now() >= after)) fetchOnce(farms);
+    };
+  }
+  const requestSalt = optional(async () => {
+    const result = await env.json('nature/salt-pans.json', env.signal);
+    if (dead) return;
+    const at = result?.at;
+    if (!Array.isArray(at) || !at.length || at.length % 2 || !at.every(Number.isSafeInteger)) {
+      throw Error('Invalid salt-pan coordinates');
+    }
+    pendingSalt = saltBlocks(result);
+  });
+  const requestDistrict = env.unzip && optional(async farms => {
+    const bytes = await env.unzip('nature/farm-districts.bin', env.signal);
+    const registry = await farms;
+    if (!dead) pendingDistrict = readFarmDistricts(bytes, registry, CELL);
+  });
   function reconnect() {
     retryAt = 0;
     retryDelay = 1000;
@@ -102,6 +149,29 @@ export function createFarmland(env, scene) {
   let lz = 1e9;
   let looks = 0;
   let wait = 0;
+
+  // Keep the shader uniforms shared by both meshes. Fields which can
+  // acquire or lose solid pieces use the district-change safety radius.
+  function calendar() {
+    const key = gameDay();
+    if (key === date) return;
+    date = key;
+    const before = day;
+    day = today(Date.parse(key));
+    if (day === before) return;
+    paintSeason();
+    const racksChanged = standing(before) !== standing(day);
+    if (racksChanged) yards = dryingYards();
+    // A partly generated plan can already contain yesterday's straw or
+    // laden rows, even if it has not been inserted into blocks yet.
+    if (raf) cancelAnimationFrame(raf);
+    job = null;
+    raf = wait = looks = 0;
+    for (const block of blocks.values()) {
+      if (racksChanged || block.farm === 'rice' || block.farm === 'sheds' ||
+          (block.farm === 'film' && filmed(before) !== filmed(day))) block.replan = true;
+    }
+  }
 
   // ---- meshes ----
 
@@ -175,7 +245,7 @@ export function createFarmland(env, scene) {
     return angle;
   }
 
-  scene.userData.farms = { blocks, direction, near: uniforms.uFrmNear.value }; // read by public/countryside/paddy, hanging.js and yard-crew.js
+  scene.userData.farms = { blocks, direction, get day() { return day; }, near: uniforms.uFrmNear.value }; // read by public/countryside/paddy, hanging.js and yard-crew.js
 
   /** Whether a block is worth a farm: most of it farmland, and how steep it is. null: no farm */
   function slopeOf(cx, cz) {
@@ -285,6 +355,13 @@ export function createFarmland(env, scene) {
     for (const k of blocks.keys()) if (!wanted.has(k)) blocks.delete(k);
     // Switch between passes so an unfinished block cannot reintroduce
     // the nearest-centre profile after the correction has run.
+    if (pendingSalt) {
+      salt = pendingSalt;
+      pendingSalt = null;
+      for (const [key, block] of blocks) {
+        if (block && salt.has(key)) block.replan = true;
+      }
+    }
     if (pendingDistrict) {
       districtAt = pendingDistrict;
       pendingDistrict = null;
@@ -488,12 +565,10 @@ export function createFarmland(env, scene) {
         if (!asked && (!retryAt || performance.now() >= retryAt)) {
           asked = true;
           if (retryAt) globalThis.removeEventListener?.('online', reconnect);
-          // without the list of salt pans the fields are drawn all the same
-          pans ??= env.json('nature/salt-pans.json').then(d => {
-            if (!dead) salt = saltBlocks(d);
-          }, () => { pans = null; });
+          // Only first entry and a real online event bypass the optional backoff.
+          requestSalt(!retryAt);
           const farms = registry();
-          farms.then(async d => { await pans; if (!dead) data = d; }, () => {
+          farms.then(d => { if (!dead) data = d; }, () => {
             if (dead) return;
             // A rejected fetch can settle before the very next frame.
             asked = false;
@@ -501,19 +576,13 @@ export function createFarmland(env, scene) {
             retryDelay = min(8000, retryDelay * 2);
             globalThis.addEventListener?.('online', reconnect, { once: true });
           });
-          // Do not block the first frame on the optional index.
-          if (env.unzip) {
-            Promise.all([farms, env.unzip('nature/farm-districts.bin')])
-              .then(([registry, bytes]) => {
-                if (dead) return;
-                pendingDistrict = readFarmDistricts(bytes, registry, CELL);
-                wait = looks = 0;
-              })
-              .catch(() => { /* offline or stale file: keep the nearest-centre lookup */ });
-          }
+          requestDistrict?.(!retryAt, farms);
         }
         return;
       }
+      requestSalt();
+      requestDistrict?.();
+      calendar();
       if (lamp) uniforms.uFrmFill.value.copy(lamp).multiplyScalar(.35);
       if (scene.fog) uniforms.uFrmSky.value.copy(scene.fog.color);
       uniforms.uFrmGlow.value = min(1, glow || 0);
@@ -532,7 +601,7 @@ export function createFarmland(env, scene) {
       dead = true;
       globalThis.removeEventListener?.('online', reconnect);
       hide();
-      districtAt = pendingDistrict = data = registryRequest = null;
+      districtAt = pendingDistrict = pendingSalt = data = registryRequest = null;
       if (scene.userData.farms?.blocks === blocks) delete scene.userData.farms;
       for (const m of [pieces, trees]) {
         if (!m) continue;

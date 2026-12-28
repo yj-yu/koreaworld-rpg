@@ -192,6 +192,48 @@ try {
   assert.ok(book.keep([first],settings));
   assert.equal(activeTrip(ctx),manual);
   manual.stop();
+
+  // A second tab can finish a revised survey between opening the detail
+  // screen and pressing Start. Never replace a certificate not shown here.
+  actor = 'revised';
+  pos = first;
+  const revision = first.revision === 'abcabcabcabc' ? 'abcabcabcabd' : 'abcabcabcabc';
+  const revised = { revision, at: first.length, day: 21000, seen: [] };
+  const openStage = () => mount(root, { ...ctx, intent: { key: first.key } });
+  close = openStage();
+  await wait(() => find('button', '기록 시작'));
+  const partial = { ...revised, at: 150, day: null };
+  assert.ok(saveLeg(actor, first.key, partial));
+  click('기록 시작');
+  assert.deepEqual(readJournal(actor).legs[first.key], partial);
+  assert.equal(activeTrip(ctx), null);
+  close();
+
+  // Even after a warning, it may have changed from partial to complete.
+  close = openStage();
+  await wait(() => find('button', '기록 시작'));
+  assert.ok(saveLeg(actor, first.key, revised));
+  click('기록 시작');
+  assert.deepEqual(readJournal(actor).legs[first.key], revised);
+  assert.equal(activeTrip(ctx), null);
+  close();
+
+  // Reopening shows the revision warning. Only the explicit restart may
+  // replace the old entry, not later checkpoints after another restore.
+  close = openStage();
+  await wait(() => find('button', '기록 시작'));
+  assert.ok([...root.all()].some(n => n.textContent.startsWith('경로가 바뀌었어요.')));
+  click('기록 시작');
+  const restarted = activeTrip(ctx);
+  assert.ok(restarted);
+  assert.equal(readJournal(actor).legs[first.key].revision, first.revision);
+  move(restarted.line, 5);
+  assert.ok(restarted.state.at > 0);
+  assert.ok(saveLeg(actor, first.key, revised, first.revision));
+  restarted.stop();
+  assert.deepEqual(readJournal(actor).legs[first.key], revised);
+  close();
+
   actor = 'C';
 
   // A goal that spans a link must carry through the verified handoff.

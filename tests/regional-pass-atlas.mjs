@@ -185,4 +185,44 @@ try {
 } finally {
   globalThis.fetch = original;
 }
+
+// Full checkpoint search is opt-in. Reuse the same published packs as the
+// theme views and ensure every stop is reachable in both languages.
+const {checkpointIndex,lookup} = await import('../public/journey/regional-pass/checkpoint-search.js');
+const sections = new Map([...categories].map(key=>[key,[key,key,
+  ()=>import('../public/journey/regional-pass/'+key+'.js')]]));
+try {
+  globalThis.fetch = async url=>Response.json(JSON.parse(readFileSync(url)));
+  const signal = new AbortController().signal;
+  const {rows,missing} = await checkpointIndex(areas,sections,signal);
+  assert.equal(missing.size,0);
+  assert.equal(rows.length,stats.routes);
+  for (const {route} of rows) {
+    assert.deepEqual(route.stops,byId.get(route.id).stops);
+    for (const stop of route.stops) for (const query of stop.slice(0,2)) {
+      const found = lookup(rows,query).find(hit=>hit.row.route===route);
+      assert.ok(found,route.id+' '+query);
+    }
+  }
+  const hit = lookup(rows,'충청남도 ㅈ림사지')[0];
+  assert.equal(hit.row.route.id,'tourism-buyeo');
+  assert.equal(hit.index,1);
+  assert.equal(hit.km,null);
+  assert.equal(lookup(rows,'정림사지 동헌').length,0);
+  assert.equal(lookup(rows,'BUsOsANseong')[0].index,3);
+  const ordered = lookup(rows,'',{x:0,z:0},(x,z)=>[x,z]);
+  assert.ok(ordered.every((r,i)=>!i || ordered[i-1].km<=r.km));
+  const partial = await checkpointIndex(areas,sections,signal,async()=>{throw Error('offline');});
+  assert.deepEqual(partial.missing,categories);
+  assert.ok(partial.rows.every(row=>row.routes===undefined));
+  assert.ok(rows.every(row=>row.routes.includes(row.route)));
+  assert.ok(lookup(partial.rows,'정림사지').length);
+  const controller = new AbortController();
+  await assert.rejects(checkpointIndex(areas,sections,controller.signal,async()=>{
+    controller.abort();
+    return [];
+  }),{name:'AbortError'});
+} finally {
+  globalThis.fetch = original;
+}
 console.log('Regional directory validated',stats);

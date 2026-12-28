@@ -25,14 +25,89 @@ for (const k of Object.keys(size)) {
   for (const x of ['x', 'z']) assert.ok(Math.abs(a.max[x] - c.max[x]) < .4 && Math.abs(a.min[x] - c.min[x]) < .4, `${k} far size ${x}`);
   assert.ok(Math.abs(a.max.y - c.max.y) < .3); assert.ok(F[k].idx.length < P[k].idx.length * .42 && F[k].idx.length / 3 <= (k === 'straddle' ? 6000 : 3000), `${k} far ${F[k].idx.length / 3} of ${P[k].idx.length / 3}`);
 }
+async function loaded(expected, ...levels) {
+  for (let i = 0; i < 50; i++) {
+    if (levels.every(level => level.length === expected)) return;
+    await new Promise(resolve => setTimeout(resolve, 2));
+  }
+  assert.fail('timed out waiting for all fleet meshes');
+}
 const wait = () => new Promise(r => setTimeout(r, 20)); let asked = [], ok = false, q = 'high';
 globalThis.fetch = async u => { asked.push(u); return ok ? new Response(/far/.test(u) ? fb : /mid/.test(u) ? mb : b) : new Response(null, { status: 503 }); };
 const scene = new THREE.Scene(), mk = () => workDetail({ THREE, scene, assetUrl: p => p, kinds: ['tractor', 'truck'], dist: 100, fine: 40, cap: 2, farCap: 3, quality: () => q }), M = new THREE.Matrix4(), warn = console.warn; console.warn = () => {};
 const farUrl = 'models/work-vehicles-far.fmb', nearUrl = 'models/work-vehicles.fmb', midUrl = 'models/work-vehicles-mid.fmb', put = (k, m) => d.put(k, M, [.6, .06, .04], m);
 let d = mk(); d.begin(); assert.equal(put(0, 150), false); assert.deepEqual(asked, [farUrl], 'far vehicles download only the light pack');
 assert.equal(put(0, 20), false); await wait(); assert.equal(put(0, 20), false); assert.deepEqual(asked, [farUrl, midUrl, nearUrl], 'a failed download waits before trying again'); d.dispose(); console.warn = warn;
-ok = true; d = mk(); d.begin(); put(0, 20); await wait(); d.begin();
+ok = true; d = mk(); d.begin(); put(0, 20); await loaded(2, d.meshes, d.mid, d.far); d.begin();
 assert.deepEqual([20, 30, 35, 70, 80, 150, 160, 170].map(m => put(0, m)), [true, true, true, true, true, true, true, false], 'two detailed, two normal, three far, then the caller keeps its own shape'); assert.equal(put(1, 120), true); d.end();
 assert.deepEqual([d.meshes[0].count, d.mid[0].count, d.far[0].count, d.far[1].count], [2, 2, 3, 1]); assert.ok(d.meshes[0].visible && !d.meshes[1].visible && d.far[1].visible); d.dispose();
-q = 'low'; asked = []; d = mk(); d.begin(); put(0, 20); await wait(); d.begin(); put(0, 20); d.end(); assert.deepEqual([d.meshes.length, d.mid[0].count], [0, 1], 'low graphics use the normal model'); d.dispose(); assert.equal(scene.children.length, 0, 'disposed');
+q = 'low'; asked = []; d = mk(); d.begin(); put(0, 20); await loaded(2, d.mid, d.far); d.begin(); put(0, 20); d.end(); assert.deepEqual([d.meshes.length, d.mid[0].count], [0, 1], 'low graphics use the normal model'); d.dispose(); assert.equal(scene.children.length, 0, 'disposed');
+
+// Check all three LODs against the original FMB1 conversion, including the exact paint mask.
+for (const [raw, models] of [[b, P], [mb, N], [fb, F]]) {
+  const length = raw.readUInt32LE(4);
+  const meta = JSON.parse(raw.subarray(8, 8 + length));
+  for (const [name, id] of Object.entries(meta.models)) {
+    const [vertices, indices, , offset] = meta.geos[id];
+    const start = raw.byteOffset + 8 + length + offset, n = vertices * 3;
+    const model = models[name];
+    assert.deepEqual(model.pos, Float32Array.from(new Int16Array(raw.buffer, start, n), x => x * 5e-4));
+    assert.deepEqual(model.idx, new Uint16Array(raw.buffer, start + 2 * n, indices));
+    assert.deepEqual(model.norm, new Int8Array(raw.buffer, start + 2 * (n + indices), n));
+    assert.deepEqual(model.col, Float32Array.from(new Uint8Array(raw.buffer, start + 3 * n + 2 * indices, n), x => (x / 255) ** 2.2));
+  }
+}
+
+// Scene changes can overlap a download. Retire only the departing scene, and
+// reuse the completed mesh data for both later visitors and a different fleet.
+const { createHarbourYards } = await import('../public/traffic-ext/harbour-yards.js');
+const requests = [];
+let finish;
+globalThis.fetch = url => {
+  if (url.endsWith('.bin')) return Promise.resolve({ ok: false });
+  requests.push(url);
+  return new Promise(resolve => { finish = () => resolve(new Response(fb)); });
+};
+const visit = fleet => {
+  fleet.begin();
+  const shown = fleet.put(0, M, [1, 1, 1], 500);
+  fleet.end();
+  return shown;
+};
+const first = mk();
+visit(first);
+first.dispose();
+const farm = mk(), yard = createHarbourYards({ THREE, scene, assetUrl: p => p });
+visit(farm);
+visit(yard.detail);
+assert.deepEqual(requests, [farUrl]);
+finish();
+await loaded(2, farm.far);
+await loaded(3, yard.detail.far);
+assert.equal(first.far.length, 0, 'a late load cannot resurrect disposed vehicles');
+assert(visit(farm) && visit(yard.detail));
+assert.deepEqual(yard.detail.far[0].geometry.attributes.position.array, F.straddle.pos);
+const visitor = mk();
+visit(visitor);
+await loaded(2, visitor.far);
+assert.equal(visitor.far[0].geometry.attributes.position.array, farm.far[0].geometry.attributes.position.array);
+let released = 0;
+for (const mesh of [yard.mesh, yard.stackMesh]) mesh.addEventListener('dispose', () => released++);
+yard.dispose();
+yard.dispose();
+assert.equal(released, 2, 'both instance buffers receive exactly one disposal event');
+farm.dispose();
+assert(visit(visitor), 'another scene still uses the shared pack');
+assert.deepEqual(requests, [farUrl]);
+visitor.dispose();
+assert.equal(visitor.far.length, 0);
+assert.equal(scene.children.length, 0);
+const restart = mk();
+visit(restart);
+assert.deepEqual(requests, [farUrl, farUrl], 'last owner released the completed pack');
+restart.dispose();
+finish();
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(scene.children.length, 0);
+
 console.log('[PASS] work vehicle models: sizes, paint mask, near and far shapes, cap, failed download, disposal');

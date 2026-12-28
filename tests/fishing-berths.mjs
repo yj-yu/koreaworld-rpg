@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { inflateRawSync } from 'node:zlib';
+import { rng } from '../public/jobs/roles.js';
+import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createPortBoats } from '../public/hanriver/port-boats.js';
-import { create } from '../public/jobs/fish.js';
+import { create, seaward, returnRoute } from '../public/jobs/fish.js';
 
 const bytes = readFileSync('public/data/port-boats.bin');
 const fishing = [];
@@ -70,3 +72,61 @@ await crossing;
 assert.equal(arrived, 0);
 assert.equal(moved.length, 8);
 console.log('[PASS] berth selection and interrupted fishing trips for', fishing.length, 'boats');
+
+// Same offline WorldCover raster as port-boats.mjs. Check the legs the
+// player is actually directed along, including the trip back to auction.
+const tiles = new Map();
+function water(x, z) {
+  const tx = Math.floor(x / 16000), tz = Math.floor(z / 16000);
+  const key = tx + '_' + tz;
+  if (!tiles.has(key)) {
+    const file = 'public/korea/lc_' + key + '.bin';
+    tiles.set(key, existsSync(file) ? inflateRawSync(readFileSync(file)) : null);
+  }
+  const col = Math.floor(x / 40) - tx * 400, row = Math.floor(z / 40) - tz * 400;
+  return tiles.get(key)?.[8 + row * 400 + col] === 13;
+}
+function verifyCourse(home, route, sea) {
+  assert.equal(route.buoys.length, 3);
+  for (const q of route.buoys) {
+    assert.ok(sea(q.x, q.z));
+    for (let k = 0; k < 8; k++) {
+      assert.ok(sea(q.x + 18 * Math.sin(k * Math.PI / 4), q.z + 18 * Math.cos(k * Math.PI / 4)));
+    }
+  }
+  const back = returnRoute(home, route.buoys, sea);
+  let p = home;
+  for (const q of [...route.buoys, ...back, home]) {
+    const dx = q.x - p.x, dz = q.z - p.z;
+    const n = Math.ceil(Math.hypot(dx, dz) / 8);
+    for (let j = 1; j < n; j++) assert.ok(sea(p.x + dx * j / n, p.z + dz * j / n));
+    p = q;
+  }
+  return back;
+}
+let routes = 0, turns = 0;
+for (const boat of fishing) {
+  const { x, z } = boat;
+  const roll = rng([Math.round(x), Math.round(z), 0].join());
+  const route = seaward(x, z, water, undefined, roll);
+  if (!route) continue;
+  routes++;
+  if (verifyCourse(boat, route, water).length) turns++;
+}
+assert.ok(routes > fishing.length * .95 && turns > 0);
+let probes = 0;
+const open = seaward(0, 0, () => { probes++; return true; });
+assert.equal(open.a, 0);
+assert.ok(probes < 400, 'stop after checking the first full-length open-water route');
+probes = 0;
+const enclosed = seaward(0, 0, (x, z) => { probes++; return Math.hypot(x, z) < 90; });
+assert.equal(enclosed, null);
+assert.equal(probes, 129, 'only the origin and 128 candidate exits are needed inside a blocked harbour');
+const elbow = (x, z) => (Math.abs(x) < 35 && z >= 0 && z <= 170) ||
+  (x >= 0 && x < 600 && Math.abs(z - 130) < 35);
+let draws = 0;
+const bend = seaward(0, 0, elbow, undefined, () => { draws++; return .5; });
+assert.equal(draws, 3);
+assert.ok(verifyCourse({ x: 0, z: 0 }, bend, elbow).length);
+assert.equal(seaward(0, 0, (x, z) => Math.hypot(x, z) < 100 || Math.hypot(x, z) > 111), null);
+console.log('[PASS] fishing routes', { routes, turns });

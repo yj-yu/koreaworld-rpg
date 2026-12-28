@@ -2,6 +2,8 @@
 // over the country; with them long sleeves, cloth sleeves over the forearms and rubber boots, for the sun and the ticks. Divers wear black rubber suits.
 // ESTIMATED: the colours, how often each is worn. Everyone here is made up; the outfits say nothing about a person or a place.
 import { hash, mix } from '../../nature/kit.js';
+import { BARE, SPORT_WARDROBE } from './sport/dress.js';
+import { visitorWardrobe } from './visitors/dress.js';
 
 export const SKIN = 0;
 export const HAIR = 1;
@@ -28,7 +30,7 @@ const [ASH, STEEL] = [[.62, .5, .33], [.5, .51, .53]];
 const NAVY = [.15, .18, .27];
 const RUBBER = [.12, .13, .15];
 
-const outfit = (hair, top, sleeve, legs, boot, hat, { gear = ASH, load = [.6, .2, .16], pattern = PLAIN } = {}) => ({ hair, top, sleeve, legs, boot, hat, gear, load, pattern });
+const outfit = (hair, top, sleeve, legs, boot, hat, { gear = ASH, load = [.6, .2, .16], pattern = PLAIN, glow = PLAIN } = {}) => ({ hair, top, sleeve, legs, boot, hat, gear, load, pattern, glow });
 const flowery = { pattern: FLOWERS };
 
 export const WARDROBE = {
@@ -72,6 +74,8 @@ export const WARDROBE = {
     outfit(BLACK, [.56, .7, .82], [.56, .7, .82], [.3, .3, .33], [.72, .24, .26], BLACK, { load: [.66, .3, .46] }),
     outfit(BLACK, [.8, .8, .78], [.8, .8, .78], [.24, .36, .32], [.2, .22, .3], BLACK, { load: [.2, .22, .26] }),
   ],
+  ...SPORT_WARDROBE,
+  ...visitorWardrobe(outfit),
 };
 
 const FIRST = {};
@@ -85,8 +89,9 @@ export const OUTFITS = ALL.length;
 /** Number of an outfit of a wardrobe. draw: 0 to 1 */
 export const outfitOf = (name, draw) => FIRST[name] + Math.floor(draw * WARDROBE[name].length);
 
-/** Colours of all outfits, linear, TONES texels for each; the fourth number of the trousers is their pattern */
+/** Colours of all outfits, linear, TONES texels for each; the fourth number of the trousers is their pattern, that of the load whether it shines */
 export const outfitNumbers = () => ALL.flatMap((o, i) => {
   const skin = mix(TAN[i % TAN.length], [.62, .43, .32], .25 * hash(i, 1, 41));
-  return [skin, o.hair, o.top, o.sleeve, o.legs, o.boot, o.hat, o.gear, o.load, STEEL, [.3, .55, .2], [.72, .6, .36]].flatMap((c, k) => [...c.map(v => v ** 2.2), k === LEGS ? o.pattern : PLAIN]);
+  return [skin, o.hair, o.top, o.sleeve, o.legs, o.boot, o.hat, o.gear, o.load === BARE ? skin : o.load, STEEL, [.3, .55, .2], [.72, .6, .36]]
+    .flatMap((c, k) => [...c.map(v => v ** 2.2), k === LEGS ? o.pattern : k === LOAD ? o.glow ?? PLAIN : PLAIN]);
 });

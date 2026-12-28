@@ -1,0 +1,65 @@
+import { nationalStops, officialRoutes } from './lib.mjs';
+import { serviceDays } from './daily-calendar.mjs';
+import { PASS } from '../lib/bus-place.mjs';
+
+const family = no=>no.replace(/\(.*?\)/g,'').replace(/(-\d+)+$/,'');
+const key = (city,no,a,b)=>JSON.stringify([city,family(no),a,b]);
+const sameStop = ([id,name,lat,lon],p)=>p && p.id===id && p.name===name &&
+  Math.abs(p.lat-lat)<0.00001 && Math.abs(p.lon-lon)<0.00001 && !PASS.test(name);
+
+// Some city compilers pool related line numbers or several trips with
+// identical endpoints. Reject the entire family even for an untimed sibling.
+export function dailyLookup(routes=officialRoutes(),stops=nationalStops()) {
+  const registered = Map.groupBy(routes,r=>key(r.city,r.no,r.fromId,r.toId));
+  const ids = new Map(stops.map(s=>[s.id,s]));
+  if (ids.size!==stops.length || new Set(routes.map(r=>r.id)).size!==routes.length)
+    throw Error('Duplicate national identifier');
+  return input=>{
+    const city = input.city.split(' ').at(-1);
+    const service = r=>{
+      const a = input.stops[r.stops[0]], b = input.stops[r.stops.at(-1)];
+      return key(city,r.no,a[0],b[0]);
+    };
+    if (new Set(input.routes.map(r=>String(r.id))).size!==input.routes.length)
+      throw Error('Duplicate local route ID in '+input.city);
+    const groups = Map.groupBy(input.routes,service);
+    const result = new Map();
+    for (const [k,variants] of groups) {
+      const candidates = registered.get(k);
+      if (variants.length!==1 || candidates?.length!==1) continue;
+      const [line] = variants, [source] = candidates;
+      if (!source.daily || source.no!==line.no || line.turn || source.fromId===source.toId) continue;
+      if (line.dailyId) {
+        if (line.dailyId!==source.id) continue;
+      } else if (line.sat || line.sun || !line.est?.includes('hours') || !line.est.includes('runs')) continue;
+      // A municipal ID may have its own namespace. If it embeds a
+      // national ID, the ID must agree as well as all the stop fields.
+      const suffix = /(?:^|\D)(\d{9})$/.exec(line.id);
+      if (suffix && suffix[1]!==source.id) continue;
+      const a = input.stops[line.stops[0]], b = input.stops[line.stops.at(-1)];
+      if (a[1]!==line.from || b[1]!==line.to || a[1]!==source.from || b[1]!==source.to ||
+          !sameStop(a,ids.get(source.fromId)) || !sameStop(b,ids.get(source.toId))) continue;
+      if (!line.est?.includes('stops')) continue;
+      result.set(line.id,source);
+    }
+    for (const line of input.routes) {
+      if (line.dailyId && !result.has(line.id)) throw Error('Review unmatched timetable '+city+' '+line.id);
+    }
+    return result;
+  };
+}
+
+// A single trip and two boundary trips already give a complete timetable.
+// Use the shorter existing list encoding and avoid expanding it on phones.
+function compact(day) {
+  if (!day || day[2]>2) return day;
+  return day.slice(0,day[2]);
+}
+
+// Only the origin window and count are published. Do not manufacture
+// intermediate departure times, a return run or a stop sequence.
+export function useDaily(line,source) {
+  const { wd,sat,sun } = serviceDays(source);
+  const est = line.est.filter(k=>k!=='hours' && k!=='runs');
+  return {...line,wd:compact(wd),sat:compact(sat),sun:compact(sun),est,dailyId:source.id};
+}

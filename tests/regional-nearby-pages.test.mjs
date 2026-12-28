@@ -97,6 +97,20 @@ test('an unread leaf can contain the entire in-radius result', async t => {
   assert.deepEqual(names(await act('nearpage:prev', second)), []);
 });
 
+test('a wide leaf preserves the radius boundary but drops distant stops before paging', async t => {
+  const pages = [[row('경계', 2000), row('바로 밖', 2001), ['대각선', 1500, 1500, 'bus'],
+    ...Array.from({ length: 25 }, (_, i) => row('먼 곳' + i, 40000 + i))]];
+  const reads = fixture(t, pages);
+  const context = { labels, signal: new AbortController().signal };
+  const landing = await nearby(origin, 'bus', context, undefined, 2000);
+  assert.deepEqual(landing.rows.map(r => r[0]), ['경계']);
+  assert.equal(landing.next, undefined);
+  assert.equal(landing.hidden, undefined);
+  assert.equal(reads.length, 2);
+  const land = await nearby(origin, 'bus', context);
+  assert.deepEqual(land.rows.map(r => r[0]), ['경계', '바로 밖', '대각선']);
+});
+
 test('real stations expose all bus pins within 2 km under the three-leaf cap', async t => {
   const read = file => JSON.parse(readFileSync('public/' + file + '.json'));
   const catalog = read('app-ext/regional-index');

@@ -23,37 +23,50 @@ export function lakeAt(scene, x, z) {
   tilesOf(scene)?.children.forEach(o => { if (o.name === 'water') look(o); });
   return level;
 }
-let tiles = null;
-/** The group of the ground tiles. Found once: it stays for the whole game */
+// Each streamer adds its own tile group to its scene. A retired scene
+// must not supply lake heights to a later game or be pinned by the cache.
+const tileGroups = new WeakMap();
 function tilesOf(scene) {
-  if (tiles?.parent) return tiles;
-  tiles = null;
+  const cached = tileGroups.get(scene);
+  if (cached?.parent === scene) return cached;
+  if (cached) tileGroups.delete(scene);
+  let tiles = null;
   scene.traverse?.(o => { if (!tiles && o.name === 'water' && o.isMesh) tiles = o.parent; });
+  if (tiles) tileGroups.set(scene, tiles);
   return tiles;
 }
 
 /** What a flock wants under its feet */
 const suits = (cover, wet) => (wet ? cover === WATER : cover === FARM || cover === SOIL);
 
-/**
- * Puts the birds of a flock down round a place [x, z]. slots: [[x, z], ...] of layout.js; wet: a place on the water.
- * A bird whose spot does not suit is drawn towards the middle of the flock, which the bake has checked.
- * Returns { level, spots: [[x, z, height over the level], ...] }
- */
-export function* settle(env, scene, place, slots, wet) {
-  const [px, pz] = place;
+function surface(env, scene, [px, pz], wet) {
   const lake = wet ? lakeAt(scene, px, pz) : null;
-  const height = (x, z) => (env.cover(x, z) === WATER ? lake ?? Math.max(0, env.H(x, z)) : env.H(x, z));
-  const level = height(px, pz);
-  const spots = [];
+  const height = (x, z, cover) => cover === WATER ? lake ?? Math.max(0, env.H(x, z)) : env.H(x, z);
+  const level = height(px, pz, env.cover(px, pz));
+  return {
+    level, spots: [],
+    fits: (x, z) => suits(env.cover(px + x, pz + z), wet),
+    relative: (x, z) => height(px + x, pz + z, env.cover(px + x, pz + z)) - level,
+  };
+}
+
+// The two ends of a flight share one horizontal offset in aGround.
+// Check it at both ends before measuring either height. When the distant
+// tile is missing, prefer the widest slot that suits at least one end.
+const scales = [1, .7, .45, .25];
+export function* settle(env, scene, places, slots, wet) {
+  const ends = places.map((place, i) => surface(env, scene, place, wet[i]));
+  const [a, b] = ends;
   for (const [i, [x, z]] of slots.entries()) {
-    let at = [x, z];
-    for (const k of [1, .7, .45, .25]) {
-      at = [x * k, z * k];
-      if (suits(env.cover(px + at[0], pz + at[1]), wet)) break;
+    let scale = 1, best = 0;
+    for (const k of scales) {
+      const score = Number(a.fits(x * k, z * k)) + Number(b.fits(x * k, z * k));
+      if (score > best) { scale = k; best = score; }
+      if (score === 2) break;
     }
-    spots.push([at[0], at[1], height(px + at[0], pz + at[1]) - level]);
-    if (i % 16 === 15) yield;
+    const dx = x * scale, dz = z * scale;
+    for (const end of ends) end.spots.push([dx, dz, end.relative(dx, dz)]);
+    if (i % 8 === 7) yield;
   }
-  return { level, spots };
+  return ends;
 }

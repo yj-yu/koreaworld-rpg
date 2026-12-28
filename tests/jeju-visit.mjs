@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { setGameDay } from '../public/lib/game-day.js';
 import { createNature } from '../public/nature/index.js';
 import { CANOLA, IL } from '../public/nature/jeju-ground.js';
 
@@ -89,7 +90,19 @@ test('Jeju scenery is local to a visit, including pending imports and frame jobs
   // The winter flower texture is expensive to paint. Crossing the strait
   // must neither repaint it nor wait for another dynamic import on return.
   let paintings = 0, releases = 0;
-  replace('location', { search: '?season=winter' });
+  t.after(() => setGameDay(null, true));
+  replace('location', { search: '' });
+  setGameDay('2092-07-01', true);
+  go(CANOLA.x, CANOLA.z);
+  drain();
+  assert.equal(scene.getObjectByName('canola-field'), undefined);
+  const grove = scene.getObjectByName('jeju-groves');
+  const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+  grove.material.onBeforeCompile(shader);
+  const fruit = shader.uniforms.uFldFruit;
+  assert.equal(fruit.value, 0);
+  const version = grove.instanceMatrix.version;
+  setGameDay('2092-12-31', true);
   document.createElement = () => ({ getContext: () => ({
     save() {}, restore() {}, translate() {}, rotate() {}, beginPath() {},
     moveTo() {}, lineTo() {}, quadraticCurveTo() {}, fill() {}, stroke() {}, arc() {},
@@ -101,6 +114,17 @@ test('Jeju scenery is local to a visit, including pending imports and frame jobs
   go(CANOLA.x, CANOLA.z);
   const crop = scene.getObjectByName('canola-field');
   assert.ok(crop?.count);
+  assert.equal(fruit.value, 1);
+  assert.equal(grove.instanceMatrix.version, version);
+  setGameDay('2093-07-01', true);
+  tick();
+  tick();
+  assert.equal(fruit.value, 0);
+  assert.equal(crop.parent, null);
+  location.search = '?season=winter';
+  tick();
+  assert.equal(crop.parent, scene);
+  assert.equal(fruit.value, 1);
   crop.material.map.addEventListener('dispose', () => releases++);
   go();
   drain();
@@ -109,7 +133,61 @@ test('Jeju scenery is local to a visit, including pending imports and frame jobs
   assert.equal(scene.getObjectByName('canola-field'), crop);
   assert.equal(paintings, 1);
   assert.equal(releases, 0);
+  location.search = '';
+  setGameDay('2093-10-29', true);
+  tick();
+  const height = crop.instanceMatrix.array[5];
+  assert.equal(paintings, 2);
+  setGameDay('2093-11-07', true);
+  tick();
+  assert.ok(crop.instanceMatrix.array[5] > height);
+  assert.equal(paintings, 2, 'growth without new flowers reuses the texture');
+  setGameDay('2094-01-01', true);
+  tick();
+  assert.equal(paintings, 3);
+  assert.equal(scene.getObjectByName('canola-field'), crop);
   nature.dispose();
   assert.equal(releases, 1);
   assert.equal(crop.parent, null);
+});
+
+test('a long jump retires queued Jeju layouts even while destination terrain loads', async t => {
+  const { createFields } = await import('../public/nature/jeju-fields.js');
+  const frames = new Map();
+  let id = 0;
+  for (const [key, fn] of Object.entries({
+    requestAnimationFrame(cb) { frames.set(++id, cb); return id; },
+    cancelAnimationFrame(i) { frames.delete(i); },
+  })) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => before ? Object.defineProperty(globalThis, key, before) : delete globalThis[key]);
+    globalThis[key] = fn;
+  }
+  const fields = createFields({ THREE, cover: () => 11, free: () => true, H: () => 20 }, new THREE.Scene());
+  t.after(() => fields.dispose());
+  const go = (x, ready = true) => fields.tick(x, 470000, () => ready);
+  const drain = () => {
+    for (let i = 0; frames.size && i < 500; i++) {
+      const [key, fn] = frames.entries().next().value;
+      frames.delete(key);
+      fn();
+    }
+    assert.equal(frames.size, 0);
+  };
+  go(0);
+  drain();
+  assert.ok(fields.meshes.every(m => m.visible && m.count));
+  go(45);
+  const stale = frames.values().next().value;
+  go(5000, false);
+  assert.equal(frames.size, 0);
+  assert.ok(fields.meshes.every(m => !m.visible));
+  go(5000);
+  stale();
+  assert.equal(frames.size, 1);
+  drain();
+  for (const mesh of fields.meshes) {
+    assert.ok(mesh.visible && mesh.count);
+    for (let i = 0; i < mesh.count; i++) assert.ok(Math.abs(mesh.instanceMatrix.array[i * 16 + 12] - 5000) < 300);
+  }
 });

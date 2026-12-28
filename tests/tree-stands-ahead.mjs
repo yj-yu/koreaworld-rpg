@@ -74,6 +74,16 @@ assert.ok(drawn > 900, 'the camera must see the trees: ' + drawn);
   prepareStands(tile);
   assert.equal(rows.filter(r => r.slot !== -1).length, 1);
   assert.equal(tile.lod.cells, cells);
+  // In the last square before the origin both axes wrap. Keep the
+  // order of all four children and of the rows kept in the distance.
+  const west = { lod: { pine: true }, a: tile.a.slice() };
+  for (let i = 0; i < west.a.length; i += 16) {
+    west.a[i + 12] -= 31.25;
+    west.a[i + 14] -= 31.25;
+  }
+  prepareStands(west);
+  const rowOrder = s => s.lod.cells.map(c => c.rows.map(r => r.i));
+  assert.deepEqual(rowOrder(west), rowOrder(tile));
 }
 
 // Preserve the original row-major order, including the last square on
@@ -116,6 +126,25 @@ for (const h of lazy.hs) assert.ok(h.lod ? h.lod.cells : h.cells, 'the packer st
   assert.equal(done(b), 2);
   assert.equal(done(a), 0, 'a shown tile is left to the packer');
   view.prepare(1e9, () => 0); // nothing left
+
+  // A cancelled upload never gets its reveal callback. Its remaining
+  // stands must not take time away from a tile that is still coming in.
+  const live = tile(2), gone = tile(3), old = tile(2), next = tile(1);
+  view.replace(live, null, 500);
+  view.replace(gone, null, 500);
+  view.prepare(1, () => t += 2);
+  assert.equal(done(gone), 1);
+  view.replace(old, null, 500);
+  view.evict(gone);
+  view.replace(next, old, 500);
+  view.prepare(1, () => t += 2);
+  assert.equal(done(next), 1);
+  view.prepare(1, () => t += 2);
+  assert.equal(done(live), 1, 'cancelled trees should not spend a slice');
+  view.prepare(1e9, () => 0);
+  assert.equal(done(live), 2);
+  assert.equal(done(gone), 1, 'eviction after a partial slice');
+  assert.equal(done(old), 0, 'replaced before its first slice');
 }
 // Tree shapes are measured when they are made. The street obstacles (public/carjack/carjack.js classify) tell a trunk by the box of
 // its shape and measure it themselves only when there is none or the vertices changed, which, once the vertices have gone to the card,

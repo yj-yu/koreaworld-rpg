@@ -3,6 +3,7 @@
 //  1. 목포 3×3 청크: 창마다 창살 2, 창턱 1, 벽돌 기둥 > 0(벽돌 건물만), 걸레받이 = 벽 판 수, 불 켜진 창 = 창의 30 ~ 75 %(lw, 깊이 0.01, 벽 바깥 OUT + 0.1 ~ 0.15, 건물 밖)
 //     새 상자는 벽 판(깊이 0.1),창틀(깊이 0.06, 폭 1.1/1.8) 모양을 쓰지 않음
 //  2. 런타임: 큰 메시에서 lw 항목은 크기 0, 낮엔 old-town-lights 숨김, 밤(uGlow 1)엔 보이고 개수 = 큰 메시 lw 항목, 발광 > 1, dispose 뒤 장면 = 웅덩이 원본만
+import { regionalRoadQueries } from './lib/regional-road-queries.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -86,8 +87,7 @@ assert.ok(cnt.lintels > 0 && cnt.lintels < tot.windows && tot.piers > 0 && cnt.p
 assert.ok(tot.lit >= 0.3 * tot.windows && tot.lit <= 0.75 * tot.windows, `lit share ${tot.lit} / ${tot.windows}`);
 // 2
 const cc2 = new ChunkCollider(); for (const [k, c] of built) cc2.setChunk(k, c.coll);
-const segs = [...built.values()].flatMap(c => c.roads);
-const streamer = { root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround() { yield* segs; }, korea: { buildChunk: async () => ({ signs: [] }) } };
+const streamer = { root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, ...regionalRoadQueries(built), korea: { buildChunk: async () => ({ signs: [] }) } };
 const scene = new THREE.Scene(), pm = new THREE.ShaderMaterial({ uniforms: { uGlow: { value: 0 } } }), src = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pm);
 src.name = 'streetlight-pools'; scene.add(src);
 const layer = M.create({ scene, streamer, coll: cc2, isLowSpec: () => false, heightAt: H, manifest: { origin: O, chunks: {} } });

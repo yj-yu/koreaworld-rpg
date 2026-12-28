@@ -3,6 +3,7 @@
 //  1. 구역: OLD_TOWNS는 목포 그대로, zonesOf = 목포 + 군산(hmax 15.5, nmax 4), 촬영 자리 gs0 ~ gs4가 군산 구역 안
 //  2. 군산 3×3 청크: 결정적, 껍질 건물 60+, 벽돌,회반죽 둘 다, 창 > 건물, 12.5 ~ 15.5 m 건물도 껍질(구역 높이 한계), 촬영 자리마다 60 m 안 껍질 건물 2+
 //  3. town-fronts 런타임(create): 구역 안 항목 없음, 구역을 2 km 옮기면 항목 수 그대로
+import { regionalRoadQueries } from './lib/regional-road-queries.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -77,8 +78,7 @@ assert.ok(tot.buildings >= 60 && tot.brick > 0 && tot.plaster > 0 && tot.windows
 for (const [x, z] of SHOTS) assert.ok(centres.filter(([a, b]) => Math.hypot(a - x, b - z) < 60).length >= 4, 'skinned walls at each shot spot');
 // 3
 const TF = (await import('../public/props/town-fronts.js')).make(L);
-const segs = [...built.values()].flatMap(c => c.roads);
-const streamer = { root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround() { yield* segs; }, korea: { buildChunk: async () => ({ signs: [] }) } };
+const streamer = { root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, ...regionalRoadQueries(built), korea: { buildChunk: async () => ({ signs: [] }) } };
 // 글자 아틀라스 캔버스 흉내(tests/regional-town-fronts.mjs와 같은 꼴)
 const ctx2 = new Proxy({}, { get: (t, k) => k in t ? t[k] : () => ({ data: new Uint8ClampedArray(4), width: 1 }), set: (t, k, v) => { t[k] = v; return true; } });
 globalThis.document = { createElement: () => ({ getContext: () => ctx2, width: 0, height: 0, style: {} }) };

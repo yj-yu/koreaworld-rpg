@@ -124,6 +124,50 @@ assert.ok(cores[0]>30 && cores[3]<48);
 assert.ok(Math.abs(door[0]+door[1]-cores[0]-cores[1])<.01);
 const slab=await build(true,0,3,rectangle,1,28);
 assert.ok(slab.det.idx.length>120 && slab.coll[0].win>20);
+// A continuous concrete gallery, two short stacks, and an east-facing
+// block near the edge of the map. Keep the original number of windows
+// and the old detail ceiling (triangles and vertices, including the pots).
+for(const [x,z,w,rows,east,limit,stacks,kind] of [
+  [19,24,36,4,false,154,2,'plain'],
+  [19,24,18,8,false,168,1,'plant'],
+  [-225000,-501123,18,8,true,168,1,'cloth'],
+  [-225000,-501123,48,15,false,414,1,'plant'],
+]){
+  const pts=east?[x,z,x,z+w,x+9,z+w,x+9,z]:[x,z,x+w,z,x+w,z+9,x,z+9];
+  const h=3*rows,near=await build(true,0,3,pts,1,h);
+  const mid=await build(true,0,3,pts,1,h,'mid');
+  assert.deepEqual(mid.wall,near.wall);
+  assert(!mid.det && !mid.coll);
+  assert.equal(near.coll[0].win,2*rows*w/3);
+  assert.equal(near.coll[0].top,h);
+  const {pos,idx,detail,col,norm}=near.det;
+  assert(idx.length<=3*limit && pos.length<=6*limit);
+  const depth=i=>pos[i*3+(east?0:2)]-(east?x:z)-9;
+  let leaf=false,hem=false;
+  const sills=new Map();
+  for(let i=0;i<detail.length;i++){
+    if(detail[i]!==5000)continue;
+    const y=pos[3*i+1],d=depth(i);
+    assert(y>2.8&&y<h&&d>.39&&d<1);
+    if(d>.90)hem=true;
+    if(col[3*i+1]>col[3*i]*1.19&&col[3*i+2]<col[3*i+1]*.7)leaf=true;
+    const floor=Math.round((y+.13)/3);
+    if(Math.abs(y+.13-3*floor)<.001)
+      sills.set(floor,(sills.get(floor)||0)+1);
+  }
+  for(let i=1;i<rows;i++)assert.equal(sills.get(i),stacks*2);
+  assert.equal(hem,kind==='cloth');
+  assert.equal(leaf,kind==='plant');
+  // No zero-area or back-facing triangles after Float32 projection.
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+  for(let i=0;i<idx.length;i+=3){
+    const v=idx[i];
+    a.fromArray(pos,3*v);
+    b.fromArray(pos,idx[i+1]*3).sub(a);
+    c.fromArray(pos,idx[i+2]*3).sub(a);
+    assert(b.cross(c).dot(a.fromArray(norm,3*v))>1e-5);
+  }
+}
 const shed=await build(true,1,6,rectangle,6,6);
 assert.equal(shed.coll[0].proceduralFacade,2);
 // Only the mapped 3.5 m utility arches carry tied plastic film. A

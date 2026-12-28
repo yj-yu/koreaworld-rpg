@@ -16,7 +16,7 @@ assert.equal(busEtaMin(S, 1500, '9401'), 4);
 assert.equal(busEtaMin(S, 10, '472'), 1);
 assert.ok(busEtaMin(S, 900, '7016') >= busEtaMin(S, 900, '472'));
 const ci = readFileSync(new URL('../public/interact/city-interact.js', import.meta.url), 'utf8');
-assert.ok(ci.includes('m: busEtaMin(J.busSpeed, d, ag.showNo ?? ag.lineNo, !!regionSido(c), J.taxiSpeed)'), 'city-interact bus()');
+assert.ok(ci.includes('m: busEtaMin(J.busSpeed, d, ag.showNo ?? ag.lineNo, !!sido, J.taxiSpeed)'), 'city-interact bus()');
 assert.ok(!/d \/ 4\.5 \/ 60/.test(ci), 'fixed 4.5 m/s gone');
 console.log('bus-eta OK');
 // 비, 눈 오는 동안 도착 안내도 느리게(택시 도로 속도와 같은 날씨 값, 추정)

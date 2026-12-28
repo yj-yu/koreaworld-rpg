@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { planRegionalBuses, busPath } from '../public/traffic-ext/regional.js';
+import { planRegionalBuses, busPath, snapStop } from '../public/traffic-ext/regional.js';
 import { GATES } from '../public/traffic-ext/bus-doors.js';
 
 function road(id, u, v, a, b) {
@@ -19,6 +19,18 @@ function graph(edges) {
 }
 
 const stop = x => ({ name: '정류소', x, z: 5 });
+
+test('a distant first stop does not hide a long road across a bucket boundary', () => {
+  const edges = [road(0, 0, 1, 20, 60), road(1, 2, 3, 110, 380), road(2, 4, 5, 110, 380)];
+  const { edgeBuckets } = graph(edges);
+  const bounds = new Map();
+  const locate = x => snapStop(stop(x), edges, edgeBuckets, 0, Infinity, null, 20, bounds);
+  assert.equal(locate(-220), undefined);
+  for (const x of [495, 390, 260, 115, 41, -210]) {
+    assert.deepEqual(locate(x), snapStop(stop(x), edges, edgeBuckets, 0));
+  }
+  assert.equal(locate(390)[0], edges[1], 'equal candidates keep their input order');
+});
 
 test('guided routing preserves weighted costs, unreachable stops and exact cap boundaries', () => {
   const nodes = Array.from({ length: 48 }, (_, i) => [i % 8 * 100, Math.floor(i / 8) * 100, 0, []]);

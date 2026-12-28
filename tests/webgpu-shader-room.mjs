@@ -1,7 +1,22 @@
 // Shaders stay within the 8,192 bytes that WebGPU gives their variables, and mean the same afterwards (src/webgpu/lean-wgsl.js).
+// A shader is also made only once: making it leaves the name that Three stores it under as it was (ports/mirror.js).
 // Runs without a browser. tests/webgpu-parity.mjs draws with these shaders and compares the pixels.
 import assert from 'node:assert/strict';
+import { MeshStandardMaterial } from 'three';
+import RenderObject from 'three/src/renderers/common/RenderObject.js';
 import { leanShader, leanShaders, privateBytes, sizeOf, watchShaders } from '../src/webgpu/lean-wgsl.js';
+import { mirrored, openMirror } from '../src/webgpu/ports/mirror.js';
+
+{
+  // The name of a shader as Three works it out from the material, without a graphics card.
+  const nameOf = material => RenderObject.prototype.getMaterialCacheKey.call({ object: {}, material, renderer: { backend: {} }, scene: {}, context: { stateKey: '' }, clippingContextCacheKey: '', _nodes: { getCustomProgramCacheKey: () => 'road' } });
+  const road = new MeshStandardMaterial(), plain = new MeshStandardMaterial(), before = nameOf(road), shader = { fragmentShader: 'if(uTrace>.5)gl_FragColor.a=1.-rdWater;' };
+  openMirror(road, shader); openMirror(plain, { fragmentShader: 'gl_FragColor.a=1.;' });
+  assert.equal(shader.fragmentShader, 'gl_FragColor.a=1.-rdWater;');
+  assert.deepEqual([mirrored.has(road), mirrored.has(plain)], [true, false]);
+  assert.equal(nameOf(road), before, 'a road that starts to mirror gets another name, and its shader is made twice');
+  road.map2 = true; assert.notEqual(nameOf(road), before, 'Three no longer names a shader after what the material holds');
+}
 
 assert.deepEqual(['f32', 'vec2<f32>', 'vec3<f32>', 'mat4x4<f32>', 'array< vec4<f32>, 10 >'].map(sizeOf), [4, 8, 16, 64, 160]);
 

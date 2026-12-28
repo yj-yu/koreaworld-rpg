@@ -18,6 +18,19 @@ const platformStamps = [
   ['삼례', 7588, 184155, 7747, 184454],
 ];
 
+const matchesExit = (s, point) => s.name === point[0] && Math.round(s.x) === point[1] && Math.round(s.z) === point[2];
+const d2 = (s, x, z) => (s.x - x) ** 2 + (s.z - z) ** 2;
+
+// A saved itinerary can revisit an already stamped station. Check the
+// current position without writing to the stamp book or relying on its age.
+export function atRailStation(station, position) {
+  if (d2(station, position.x, position.z) < STAMP_R ** 2) return true;
+  for (const point of platformStamps) {
+    if (matchesExit(station, point)) return d2(position, point[3], point[4]) < STAMP_R ** 2;
+  }
+  return false;
+}
+
 export function createRailCore(data, toXZ, saved) {
   if (!saved.rail || typeof saved.rail !== 'object' || Array.isArray(saved.rail)) saved.rail = {};
   const S = saved.rail;
@@ -31,14 +44,12 @@ export function createRailCore(data, toXZ, saved) {
   // Most regional stops have just one service. Compact the append buffers
   // once the network is linked, preserving station and service order.
   for (const station of stations) station.lines = station.lines.slice();
-  const d2 = (s, x, z) => (s.x - x) ** 2 + (s.z - z) ** 2;
   // Sorted references keep the twice-per-second stamp poll local even as
   // the network grows. Preserve the original order for saved station IDs.
   const byX = stations.slice();
-  for (const [name, px, pz, x, z] of platformStamps) {
-    const station = stations.find(s => s.name === name);
-    if (station && Math.round(station.x) === px && Math.round(station.z) === pz)
-      byX.push({ x, z, station });
+  for (const point of platformStamps) {
+    const station = stations.find(s => matchesExit(s, point));
+    if (station) byX.push({ x: point[3], z: point[4], station });
   }
   byX.sort((a, b) => a.x - b.x);
   function lowerBound(x) {

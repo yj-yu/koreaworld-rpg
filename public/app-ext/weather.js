@@ -385,6 +385,8 @@ const CLOUD_OVC = { from: 30, max: .75 }, FROST = .22, CLEAR_H = 6, CLEAR_S = 90
 const rainK = mm => typeof mm === 'number' && mm >= 0 ? Math.min(1, .3 + .7 * Math.log1p(mm) / Math.log(16)) : 1;
 const snowK = cm => typeof cm === 'number' && cm >= 0 ? Math.min(1, .3 + .7 * Math.log1p(cm * 2) / Math.log(7)) : 1;
 const cloudOvc = pct => typeof pct === 'number' && pct > CLOUD_OVC.from ? CLOUD_OVC.max * Math.min(1, (pct - CLOUD_OVC.from) / (100 - CLOUD_OVC.from)) : 0;
+const forecastFields = 'current=temperature_2m,relative_humidity_2m,rain,snowfall,weather_code,wind_speed_10m,wind_direction_10m,visibility,snow_depth,cloud_cover,apparent_temperature,precipitation';
+const observations = forecastFields.slice('current='.length).split(',');
 function liveMode(cur, c = cur?.weather_code ?? 0, wind = cur?.wind_speed_10m ?? 0, air = null) {
   return (cur?.snowfall || 0) > 0 || (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'snow'
     : (cur?.rain || 0) > 0 || (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95 ? 'rain'
@@ -560,9 +562,9 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
       const optional = url => get(url).catch(() => null);
       const aq = optional(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${la}&longitude=${lo}&current=pm10,pm2_5,ozone&hourly=pm2_5&forecast_days=2&timezone=Asia%2FSeoul`);
       const sea = optional(`https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&current=sea_surface_temperature,wave_height`); // 수온(℃), 유의 파고(m), 자료 없으면 null
-      const js = await get(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,relative_humidity_2m,rain,snowfall,weather_code,wind_speed_10m,wind_direction_10m,visibility,snow_depth,cloud_cover,apparent_temperature,precipitation&hourly=rain,snowfall&past_hours=3&forecast_hours=1&wind_speed_unit=ms`);
+      const js = await get(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&${forecastFields}&hourly=rain,snowfall&past_hours=3&forecast_hours=1&wind_speed_unit=ms`);
       const cur = js?.current;
-      if (!cur || typeof cur !== 'object') throw 0;
+      if (!cur || !observations.some(key => Number.isFinite(cur[key]))) throw 0;
       // 세 응답을 한 번에 반영한다. 이동 전 응답은 버린다.
       const aqj = await aq, sc = (await sea)?.current;
       if (id !== revision || gone) return liveData;

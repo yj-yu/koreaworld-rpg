@@ -76,6 +76,13 @@ export function createVisit({ THREE }, scene) {
     for (const place of PLACES) {
       const d2 = (at.x - place.x) ** 2 + (at.z - place.z) ** 2, p = live.get(place.id);
       if (p && d2 > (place.r * LEAVE) ** 2) sleep(place.id);
+      else if (p?.it?.needsRefresh) {
+        // Some sites build a different scene for the day. Reuse the
+        // normal ownership and cleanup path, including the exit margin.
+        try {
+          if (p.it.needsRefresh()) { sleep(place.id); wake(place); }
+        } catch (e) { fail(p, e); }
+      }
       else if (d2 < place.r ** 2 && (!p || p.retry && p.retry <= performance.now())) wake(place);
     }
     return live.size > 0;

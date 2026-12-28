@@ -25,14 +25,14 @@ export function runs(way, H, seed, rocky) {
   return out;
 }
 /** All sites of the approach to one summit: s { p: row of peaks.js, x, z: its top in the game }. to: guide post words (facts.js), notice: what the ranger's board says */
-export function approach(s, env, to, notice) {
+export function approach(s, env, to, notice, reserveBoard = false) {
   const { H } = env, seed = s.p.i * 37 + 11, g = globalThis.__game, c = g?.streamer?.collider;
   const ok = (x, z) => env.cover(x, z) !== 3 && !c?.kindAt?.(x, z) && !c?.hits?.({ x, z }, 1.6) && !env.road(x, z, 2);
   const pts = wayDown(H, s.x, s.z, gentle(H, s.x, s.z), { ok, step: STEP, from: 6 + (s.p.parts.sheet || 0) * .4 }); if (pts.length < 4) return [];
   const way = { c: 7, w: 2.6, pts, ridgeLine, edgeSeed: seed }, rocky = 'gvc'.includes(s.p.rock) && s.p.parts.tor > 1.5, out = runs(way, H, seed, rocky);
   const len = (pts.length - 1) * STEP, mark = (k, t, i, o) => { const [x, z] = pts[min(i, pts.length - 1)], [u, v] = pts[max(0, min(i, pts.length - 1) - 1)], l = hypot(x - u, z - v) || 1; out.push({ k, t, x, z, r: 4, dx: (x - u) / l, dz: (z - v) / l, seed, ...o }); };
   for (let i = 0; i < len / RUN; i++) { const [x, z] = pts[min(pts.length - 1, round(i * RUN / STEP))]; out.push({ k: 'soil' + i, t: 'soil', x, z, r: RUN, way, a: i * RUN, b: min(len, (i + 1) * RUN), seed: seed + i }); }
-  if (to) mark('post', 'post', 1, { to, p: s.p }); mark('ribbon', 'ribbon', 9, {}); if (notice) mark('board', 'board', pts.length - 2, { notice });
+  if (to) mark('post', 'post', 1, { to, p: s.p }); mark('ribbon', 'ribbon', 9, {}); if (notice || reserveBoard) mark('board', 'board', pts.length - 2, { notice });
   return out;
 }
 const OWN = { soil, post: guidePost, ribbon: ribbons, board: seasonBoard };

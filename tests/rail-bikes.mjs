@@ -28,7 +28,13 @@ assert.ok(cruise() > 15 && cruise() < 20, cruise() + ' km/h'); { let v = 5, m = 
 // ---- a ride at Jeonju there and back, and one at Samcheok that ends at the other station
 const open = id => () => CABLEWAYS.find(c => c[0] === 'rail-' + id)[4](), ride = (W, s) => { for (let t = 0; t < s; t += .05) { W.run(.05); W.G.st.seat?.(.05); } }, start = async id => { const l = line(id), q = createCourse(l).at(16), W = await visit('rail-' + id, open(id), 0, 0, { at: [q.x, q.z] }); W.set(2026, 12, 27, 12).run(3); const g = W.P.spots()[0]; assert.ok(g && !inBuilding(g.x, g.z), id); W.go(g.x, g.z).run(.6); return W; };
 {
-  const W = await start('jeonju'); assert.ok(W.mesh() && W.triangles() < 20000, W.triangles() + ' triangles'); assert.equal(W.shown.size, 1); const o = W.offers().find(e => e.label.includes('타기')), won = W.won; assert.ok(o); await o.run(); assert.equal(won - W.won, line('jeonju').fare); assert.ok(W.P.me && W.G.st.seat);
+  const W = await start('jeonju'); assert.ok(W.mesh() && W.triangles() < 20000, W.triangles() + ' triangles'); assert.equal(W.shown.size, 1); const o = W.offers().find(e => e.label.includes('타기')), won = W.won; assert.ok(o);
+  const charge = W.K.pay, { x, z } = W.pos;
+  W.K.pay = async (price, valid) => { await Promise.resolve(); return valid() && charge(price); };
+  const pending = o.run(); W.go(x + 12, z); await pending;
+  assert.equal(W.won, won); assert.ok(!W.P.me && !W.G.st.seat);
+  W.go(x, z); W.K.pay = charge;
+  await Promise.all([o.run(), o.run()]); assert.equal(won - W.won, line('jeonju').fare); assert.ok(W.P.me && W.G.st.seat);
   W.G.keys = new Set(['KeyW']); ride(W, 60); assert.ok(W.P.me.s > 150 && W.P.me.v > 2, 'on the way'); let dark = false; for (let i = 0; i < 700 && W.P.me; i++) { ride(W, 1); dark ||= !!W.P.me?.dark && !!W.G.st.airView; } assert.ok(dark, 'through a tunnel'); assert.equal(W.P.me, null, 'back again'); assert.ok(W.said.some(s => s.includes('방향을 돌려'))); assert.ok(W.said.at(-1).includes('첫 레일바이크')); assert.ok(!W.G.st.airView);
   W.P.dispose(); assert.equal(W.shown.size, 0); assert.equal(W.G.streamer.collider.extra.length, 0);
 }

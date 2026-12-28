@@ -7,6 +7,7 @@
 // - An early return cannot be expanded in place, so the rest of the body moves into the other branch.
 // - Every local and every argument becomes a variable of its own, because a node is evaluated where it is first used.
 import { pixelStep } from '../light/pixel.js';
+import { noise, NOISE, ROOM } from './noise-table.js';
 import * as TSL from 'three/tsl';
 import { Color, DataArrayTexture, DataTexture, Matrix3, Matrix4, Vector2, Vector3, Vector4 } from 'three/webgpu';
 
@@ -214,10 +215,12 @@ const READS_SCREEN = /^(dFd|fwidth|texture|texel|BRDF)/;
 
 export class Shader {
   // globals: result of parse(). inputs: name -> value for everything the text reads but does not declare.
-  constructor(globals, uniforms, inputs = {}) {
+  // gather: whether the card can read four texels at once (WebGPU, not WebGL 2).
+  constructor(globals, uniforms, inputs = {}, gather = false) {
     this.g = globals; this.uniforms = uniforms; this.inputs = inputs;
     this.root = { vars: new Map(), up: null };
     this.fns = new Map(); this.pure = new Map(); this.loops = 0;
+    this.table = gather && [...globals.uniforms.values()].filter(u => u.type.startsWith('sampler')).length < ROOM;
     for (const d of globals.consts) this.statement(d, this.root);
   }
   scope() { return { vars: new Map(), up: this.root }; }
@@ -316,6 +319,7 @@ export class Shader {
   }
   // No uniforms, varyings, textures or derivatives, directly or through a call.
   isPure(f) {
+    if (this.table && NOISE.has(f.name)) return false;
     if (this.pure.has(f)) return this.pure.get(f);
     this.pure.set(f, false);
     const own = new Set(f.params.map(p => p.name)); let ok = !this.g.structs.has(f.type) && f.type !== 'void' && f.params.every(p => !p.out && !p.type.startsWith('sampler') && !this.g.structs.has(p.type));
@@ -327,6 +331,7 @@ export class Shader {
     this.pure.set(f, ok); return ok;
   }
   callUser(f, args) {
+    if (this.table && NOISE.has(f.name)) return val(noise(this.cast(args[0], 'vec2').n), 'float');
     if (!this.isPure(f)) return this.invoke(f, args, this.root);
     let fn = this.fns.get(f);
     if (!fn) {

@@ -30,6 +30,7 @@ import shapely as geom
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 from paging import encode
+from rail_clearance import centreline
 from regional_roofs import classes
 from settlements import (CACHE, NORTH, PAD, PIX, SIZE, atlas, buildings, grid, packets,
                          polygons, roads, slots)
@@ -237,8 +238,8 @@ def obstacles(tile, shapes):
                 d = np.diff(p, axis=0)
                 seg.append(np.c_[(p[1:]+p[:-1])/2, np.hypot(*d.T), np.arctan2(d[:, 1], d[:, 0])])
         for _, buf in rails.get(t, {}).get('t', ()):
-            q = np.array([buf[:2], *[buf[i:i+2] for i in range(3, len(buf), 3)]], 'f8').cumsum(0) / 10
-            line = geom.LineString(q + (t[0]*MACRO, t[1]*MACRO)) if len(q) > 1 else None
+            q = centreline(buf)
+            line = geom.LineString(q) if len(q) > 1 else None
             if line is not None and line.intersects(frame):
                 lines.append(line.buffer(8, quad_segs=1))
     # Shore of Chongjin Youth Park and the riding circuit. Keep the

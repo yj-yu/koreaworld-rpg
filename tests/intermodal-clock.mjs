@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { create } from '../public/phone/intermodal/app.js';
-import { directory } from '../public/phone/intermodal/load.js';
+import { calculate, directory } from '../public/phone/intermodal/load.js';
 
 // Drive the retained phone app through its public methods, form bindings and
 // rendered buttons. Use the packed timetable without a browser or network.
@@ -177,3 +177,92 @@ assert.match(direct.html(), /07:36/);
 assert.match(direct.html(), /09:29/);
 assert.doesNotMatch(direct.html(), /다른 교통수단도 확인/);
 console.log('[PASS] Hwanggan to Pyeongtaek, optional rail timetable only on retry');
+
+// A Monday deadline includes Sunday trains. The board remains independent.
+const deadline = phone(station('강릉', true));
+deadline.at('2026-12-27T15:30:00Z', .5);
+deadline.open();
+await deadline.wait(/data-time/);
+deadline.set('maxWalk', 0);
+deadline.tap('역 또는 터미널 찾기');
+await Promise.resolve();
+deadline.pick(station('부산', true));
+files.length = 0;
+deadline.tap('이 시각까지 도착');
+await deadline.wait(/data-journey/);
+assert.match(deadline.html(), /월 00:30까지 도착/);
+assert.match(deadline.html(), /-1 \d\d:\d\d/);
+assert.deepEqual(files, ['rail.bin']);
+deadline.tap('조건 변경');
+await Promise.resolve();
+deadline.tap('plan');
+await deadline.wait(/data-journey/);
+assert.match(deadline.html(), /월 00:30 이후/);
+assert.doesNotMatch(deadline.html(), /까지 도착/);
+console.log('[PASS] arrival deadline to ordinary search on the same phone');
+
+// Keep the deadline when there is no direct journey, including in English.
+const empty = phone(station('안동', true));
+empty.open();
+await empty.wait(/data-time/);
+empty.set('transfers', 0);
+empty.tap('역 또는 터미널 찾기');
+await Promise.resolve();
+empty.pick(station('청송', false));
+empty.tap('이 시각까지 도착');
+await empty.wait(/이전 24시간/);
+assert.doesNotMatch(empty.html(), /다음 날 첫차부터/);
+assert.match(empty.html(), /5 km 이내 대체 경로.*안동 → 청송/s);
+globalThis.__i18n = { on: true };
+empty.draw();
+assert.match(empty.html(), /Sun 23:30 arrival deadline/);
+assert.match(empty.html(), /No trip leaving/);
+assert.match(empty.html(), /Alternatives within 5 km/);
+empty.tap('안동 → 청송');
+assert.match(empty.html(), /Sun 23:30 arrival deadline/);
+assert.match(empty.html(), /data-journey/);
+empty.tap('Edit search');
+assert.match(empty.html(), /Leave at or after/);
+assert.match(empty.html(), /Arrive by/);
+delete globalThis.__i18n;
+
+const retry = phone(station('황간', false));
+retry.at('2026-12-27T22:00:00Z', 7);
+retry.open();
+await retry.wait(/data-time/);
+retry.set('transfers', 0);
+retry.tap('역 또는 터미널 찾기');
+await Promise.resolve();
+retry.pick(station('평택고속버스터미널', false));
+files.length = 0;
+retry.tap('이 시각까지 도착');
+await retry.wait(/다른 교통수단도 확인/);
+assert.deepEqual(files, ['coach.bin']);
+files.length = 0;
+retry.tap('다른 교통수단도 확인');
+await retry.wait(/5 km 이내 대체 경로/);
+assert.deepEqual(files, ['rail.bin']);
+assert.match(retry.html(), /월 07:00까지 도착/);
+retry.tap('황간역 → 평택역');
+assert.match(retry.html(), /월 07:00까지 도착/);
+assert.match(retry.html(), /-1 \d\d:\d\d/);
+console.log('[PASS] arrival deadline retained on nearby station and optional network retry');
+
+// The opposite endpoint can be within both 5 km circles. The actual
+// reverse trains are valid services but not substitutes for this journey.
+for (const [origin, destination, rail] of [
+  ['지탄', '심천', true], ['민둥산', '별어곡', true], ['건국대', '충주', false],
+]) {
+  const from = station(origin, rail), to = station(destination, rail);
+  const result = await calculate(data, {
+    from, to, weekday: 0, minute: 720, transfers: 0, maxWalk: 750,
+    mode: rail ? 'rail' : 'coach', arriveBy: true,
+  });
+  assert.equal(result.journeys.length, 0);
+  for (const option of result.options) {
+    assert.notEqual(option.from, to, 'cannot start at the requested destination');
+    assert.notEqual(option.to, from, 'cannot arrive at the requested origin');
+  }
+  if (!rail) assert.ok(result.options.some(o => o.from === station('교통대', false) && o.to === to));
+}
+console.log('[PASS] nearby arrival alternatives keep the requested direction');

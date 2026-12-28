@@ -5,7 +5,7 @@
 //   Which map outline it is, heights, bay count and the tower size are estimated.
 // Culture and Arts Center: exhibition block of joined hexagons, performance roof drawn from a dancer's hood
 //   (https://www.jjan.kr/articleAmp/20240805580193). Heights, roof slopes, openings and colours estimated.
-// Seobu terminal: three storeys, 1976, faded paint (https://nocutnews.co.kr/news/6576368). Bays, platforms and signs estimated.
+// Seobu terminal: historic narrow end and sign, long red roof, sheltered walk to the bays. See the Blender script for references.
 // Market, university north gate and district court: map outlines; heights beyond the map, bays, gates and colours estimated.
 // Usage: node scripts/gen-daegu-civic-details.mjs [id ...]
 import { exportLeveled } from './lib/leveled-kit.mjs';
@@ -21,7 +21,8 @@ const MODELS = {
 const only = process.argv.slice(2);
 for (const [id, file] of Object.entries(MODELS)) {
   if (only.length && !only.includes(id)) continue;
-  const { build } = await import(`./lib/daegu-civic/${file}.mjs`);
+  const { build, writeSeobu } = await import(`./lib/daegu-civic/${file}.mjs`);
   const L = build();
-  console.log(JSON.stringify(await exportLeveled(L, id)));
+  if (writeSeobu) await writeSeobu(L, id);
+  else console.log(JSON.stringify(await exportLeveled(L, id)));
 }

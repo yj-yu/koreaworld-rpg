@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { prepare, search } from '../public/phone/intermodal/route.js';
+import { prepare, search, searchBatch } from '../public/phone/intermodal/route.js';
 import { decode, nextRun, previousRun } from '../public/phone/intermodal/service.js';
 import { departures } from '../public/phone/intermodal/board.js';
 
@@ -91,6 +91,10 @@ function scheduled(rows, weekday, leg) {
 function check(dir, prepared, rows, query) {
   const result = search(prepared, query);
   assert.deepEqual(result.map(r => [r.arrive, r.transfers]), reference(dir, rows, query), JSON.stringify(query));
+  return validateLegs(prepared, rows, query, result);
+}
+
+function validateLegs(prepared, rows, query, result) {
   for (const route of result) {
     let stop = query.from, time = query.minute, walking = 0, rides = 0, walked = false;
     assert.equal(route.depart, route.legs[0].depart);
@@ -230,6 +234,17 @@ for (let sample = 0; sample < 48; sample++) {
   });
   const prepared = prepare(d, [rows]);
   for (const minute of [0, 375, 1425]) for (let from = 0; from < 8; from++) {
+    const pairs = Array.from({ length: 8 }, (_, to) => ({ from, to })).filter(p => p.to !== from);
+    const batchQuery = { minute, weekday: sample % 7, transfers: 2 + (sample % 2),
+      mode: ['any', 'rail', 'coach'][sample % 3], maxWalk: [0, 90, 360, 750][sample % 4] };
+    const batch = searchBatch(prepared, batchQuery, pairs, 8);
+    for (const pair of pairs) {
+      const request = { ...batchQuery, ...pair };
+      const trip = batch.get(pair);
+      // Tied runs can be encountered in different orders as pruning varies.
+      assert.deepEqual(trip && [trip.arrive, trip.transfers], reference(d, rows, request)[0]);
+      if (trip) validateLegs(prepared, rows, request, [trip]);
+    }
     for (let to = 0; to < 8; to++) {
       if (from === to) continue;
       const query = { minute, from, to, weekday: roll(7), transfers: roll(4),

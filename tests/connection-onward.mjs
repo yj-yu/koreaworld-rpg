@@ -76,7 +76,15 @@ for (const [area,,url] of areas) {
 assert.deepEqual(hubs,busAreas);
 const total = Object.keys(hubs).length;
 assert.ok(total>=120 && destinations.size>=500 && pairs>=730 && returns>=650 && routes>=1400);
-assert.ok(adjusted>0 && rejected>0 && available>600);
+assert.ok(adjusted>0 && available>600);
+assert.equal(rejected,0,'no published boarding stop should exceed the exit walking limit');
+// Cached v2 packs can still contain the old Pyeongtaek centre. It must
+// not make the AK Plaza stop a valid connection at Pyeongtaek Jije.
+const legacy = {v:2,area:'gyeonggi',terms:[['평택지제역',9706,63741,'경기',1]],
+  sites:[['이충무공사적비',2329,87152,'heritage']],
+  stops:[['평택역.AKPLAZA',9620,63646],['온양온천역',2321,87018],['평택역AK',9532,63664]],
+  lines:[['500',7,7,'chungcheong/asan:osm11202734']],rows:[[0,0,0,0,0,1,128,134,94,78,2]]};
+assert.equal(fromExit(legacy,'gyeonggi',exits.get('평택지제역')),null);
 const bytes = gzipSync(readFileSync(new URL('journey/rail-transfer-stations.js',root))).length;
 assert.ok(bytes<1200,'index limited to candidate station names and area IDs');
 

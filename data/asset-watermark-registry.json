@@ -4717,23 +4717,23 @@
     {
       "path": "models/heroes/aqua-seocheon-mabik.glb",
       "watermarkId": "models/heroes/aqua-seocheon-mabik.glb",
-      "sha256": "3e150f6644d5f031b211bc3d85d2fd5f828152799ceca4c47d317863330ebdc3",
-      "bytes": 111096,
+      "sha256": "04db38b49648a36f67c12b1cab46387e71768c39f75f69fb04e27921f048f644",
+      "bytes": 355156,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 413,
-      "matchedBits": 405,
-      "matchRate": 0.98063,
-      "zScore": 19.5351,
-      "tris": 2551,
+      "geomBits": 1330,
+      "matchedBits": 1254,
+      "matchRate": 0.942857,
+      "zScore": 32.3013,
+      "tris": 8259,
       "quantTransforms": [
         {
           "s": [
-            0.002,
-            0.002,
-            0.002
+            0.001953125,
+            0.001953125,
+            0.001953125
           ],
           "t": [
             0,
@@ -5565,23 +5565,23 @@
     {
       "path": "models/heroes/arts-daejeon-center.glb",
       "watermarkId": "models/heroes/arts-daejeon-center.glb",
-      "sha256": "0dde16b31ec83aaeadb71154ce343cc81c50a95cf234d9348b76498643de953b",
-      "bytes": 218508,
+      "sha256": "af350c9d8a7a36f814ecc2e20ce6ac42fd17a5a7612520498d4007a6502eca84",
+      "bytes": 538828,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 657,
-      "matchedBits": 613,
-      "matchRate": 0.933029,
-      "zScore": 22.1988,
-      "tris": 4656,
+      "geomBits": 1122,
+      "matchedBits": 981,
+      "matchRate": 0.874332,
+      "zScore": 25.0774,
+      "tris": 9925,
       "quantTransforms": [
         {
           "s": [
-            0.005,
-            0.005,
-            0.005
+            0.00390625,
+            0.00390625,
+            0.00390625
           ],
           "t": [
             0,
@@ -5652,23 +5652,23 @@
     {
       "path": "models/heroes/arts-sejong-center.glb",
       "watermarkId": "models/heroes/arts-sejong-center.glb",
-      "sha256": "dc7a9c071576e74b99c0668257a9a90e15516e6be72226ef7d0d222abd2271ab",
-      "bytes": 266340,
+      "sha256": "58aaea39dabb900ebc729a8b840d44c6bdbca454eb55dbece762b7b8bd9aa1f9",
+      "bytes": 583628,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 742,
-      "matchedBits": 729,
-      "matchRate": 0.98248,
-      "zScore": 26.2852,
-      "tris": 6259,
+      "geomBits": 1811,
+      "matchedBits": 1731,
+      "matchRate": 0.955826,
+      "zScore": 38.7961,
+      "tris": 10497,
       "quantTransforms": [
         {
           "s": [
-            0.002,
-            0.002,
-            0.002
+            0.001953125,
+            0.001953125,
+            0.001953125
           ],
           "t": [
             0,
@@ -9531,17 +9531,17 @@
     {
       "path": "models/heroes/busan-mangmi-culture-factory.glb",
       "watermarkId": "models/heroes/busan-mangmi-culture-factory.glb",
-      "sha256": "c143d7e919475417ec8be636661a4e7826fd3e43792a7b74ea2f6135868563c3",
-      "bytes": 160684,
+      "sha256": "6719f8223212e54cea723ee051cc8fb36d7936032664afcf2bf59c195a2847ac",
+      "bytes": 459884,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 773,
-      "matchedBits": 768,
-      "matchRate": 0.993532,
-      "zScore": 27.4432,
-      "tris": 4388,
+      "geomBits": 1834,
+      "matchedBits": 1732,
+      "matchRate": 0.944384,
+      "zScore": 38.0617,
+      "tris": 9984,
       "quantTransforms": [
         {
           "s": [
@@ -10126,17 +10126,17 @@
     {
       "path": "models/heroes/busan-station-ktx.glb",
       "watermarkId": "models/heroes/busan-station-ktx.glb",
-      "sha256": "c8e8168f7f09402b42b6affb7ee5de90b36ccf86876099777cf19b30ebfe1db9",
-      "bytes": 34896,
+      "sha256": "c6b6bc1c4779ad958c7684671af98059f6edd1c3b96c315cc143438bea677633",
+      "bytes": 33284,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 341,
-      "matchedBits": 340,
-      "matchRate": 0.997067,
-      "zScore": 18.3579,
-      "tris": 2356,
+      "geomBits": 387,
+      "matchedBits": 385,
+      "matchRate": 0.994832,
+      "zScore": 19.469,
+      "tris": 2498,
       "quantTransforms": [
         {
           "s": [
@@ -10152,13 +10152,13 @@
         },
         {
           "s": [
-            0.002631305807855643,
-            0.002631305807855643,
-            0.002631305807855643
+            0.002658711509461274,
+            0.002658711509461274,
+            0.002658711509461274
           ],
           "t": [
-            0.22999954223632812,
-            16.12504005432129,
+            -0.6680030822753906,
+            14.879040122032166,
             36
           ]
         }
@@ -10720,40 +10720,28 @@
     {
       "path": "models/heroes/cablecar-chuncheon-samaksan.glb",
       "watermarkId": "models/heroes/cablecar-chuncheon-samaksan.glb",
-      "sha256": "ddfcc5b3da2244adc9178a262c059b4e168d9d5d972eeb356e6bd2aa1edb83a0",
-      "bytes": 189648,
+      "sha256": "0cd54e65cc72a47c5c0ba467cea19aade50ad3f2f9e3594590d8dbe5308d586b",
+      "bytes": 390996,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 635,
-      "matchedBits": 591,
-      "matchRate": 0.930709,
-      "zScore": 21.707,
-      "tris": 4876,
+      "geomBits": 1364,
+      "matchedBits": 1309,
+      "matchRate": 0.959677,
+      "zScore": 33.954,
+      "tris": 8620,
       "quantTransforms": [
         {
           "s": [
-            0.004247748644768811,
-            0.004247748644768811,
-            0.004247748644768811
+            0.001953125,
+            0.001953125,
+            0.001953125
           ],
           "t": [
-            -0.23992919921875,
-            12.217405319213867,
-            115.81765174865723
-          ]
-        },
-        {
-          "s": [
-            0.0006991873568355188,
-            0.0006991873568355188,
-            0.0006991873568355188
-          ],
-          "t": [
-            -12.710272312164307,
-            9.285000041127205,
-            -1.4057235717773438
+            0,
+            0,
+            0
           ]
         }
       ]
@@ -16988,40 +16976,28 @@
     {
       "path": "models/heroes/chuncheon-national-museum.glb",
       "watermarkId": "models/heroes/chuncheon-national-museum.glb",
-      "sha256": "24bff3f9eb00aeff7d2aff4f99d43fb39c1d00e513dc422cdcfca8b391ac8c8e",
-      "bytes": 171996,
+      "sha256": "60ea6b1b00de90a2bae04d7bf5e371a3bf94717d6158c0586dd9c4d5d8185a4d",
+      "bytes": 414608,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 727,
-      "matchedBits": 695,
-      "matchRate": 0.955983,
-      "zScore": 24.5893,
-      "tris": 4362,
+      "geomBits": 1487,
+      "matchedBits": 1464,
+      "matchRate": 0.984533,
+      "zScore": 37.3687,
+      "tris": 8614,
       "quantTransforms": [
         {
           "s": [
-            0.0017184972522947593,
-            0.0017184972522947593,
-            0.0017184972522947593
+            0.001953125,
+            0.001953125,
+            0.001953125
           ],
           "t": [
-            3.190000534057617,
-            3.6999998092651367,
-            2.0842971801757812
-          ]
-        },
-        {
-          "s": [
-            0.0016159551000378262,
-            0.0016159551000378262,
-            0.0016159551000378262
-          ],
-          "t": [
-            0.5,
-            5.099999904632568,
-            -1
+            0,
+            0,
+            0
           ]
         }
       ]
@@ -20919,17 +20895,17 @@
     {
       "path": "models/heroes/daejeon-expo-tower.glb",
       "watermarkId": "models/heroes/daejeon-expo-tower.glb",
-      "sha256": "fcaa7e4a45f6fad8dbb8723a8c90a2c85742747388ac69fa7e2c88b7dd2285db",
-      "bytes": 177240,
+      "sha256": "34b249ee98da744a8fdb49c639eff32bdc66c7ffde974fcf0f53bfc22cf5975a",
+      "bytes": 272852,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 481,
-      "matchedBits": 477,
-      "matchRate": 0.991684,
-      "zScore": 21.5669,
-      "tris": 3632,
+      "geomBits": 676,
+      "matchedBits": 637,
+      "matchRate": 0.942308,
+      "zScore": 23,
+      "tris": 5760,
       "quantTransforms": [
         {
           "s": [
@@ -22725,40 +22701,28 @@
     {
       "path": "models/heroes/eco-taebaek-paleozoic.glb",
       "watermarkId": "models/heroes/eco-taebaek-paleozoic.glb",
-      "sha256": "64ff808092bd596ef6401e9c7446643d3e9212c86dfb8812de1a409643b4013a",
-      "bytes": 182444,
+      "sha256": "0c70dcf94cd64b57edba81ce5ac24d86c2f82fb0374537f0dd8af4932ff39bda",
+      "bytes": 430624,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 838,
-      "matchedBits": 835,
-      "matchRate": 0.99642,
-      "zScore": 28.741,
-      "tris": 4900,
+      "geomBits": 1619,
+      "matchedBits": 1518,
+      "matchRate": 0.937616,
+      "zScore": 35.2165,
+      "tris": 9608,
       "quantTransforms": [
         {
           "s": [
-            0.0017578661574593258,
-            0.0017578661574593258,
-            0.0017578661574593258
+            0.00390625,
+            0.00390625,
+            0.00390625
           ],
           "t": [
-            -3.6000003814697266,
-            2.2250003814697266,
-            22.586602210998535
-          ]
-        },
-        {
-          "s": [
-            0.0013858455106482775,
-            0.0013858455106482775,
-            0.0013858455106482775
-          ],
-          "t": [
-            8.069999694824219,
-            7.705000177025795,
-            -0.5016665458679199
+            0,
+            0,
+            0
           ]
         }
       ]
@@ -24276,17 +24240,17 @@
     {
       "path": "models/heroes/ferry-seongsanpo.glb",
       "watermarkId": "models/heroes/ferry-seongsanpo.glb",
-      "sha256": "ef9b76a0be7ea6740710b07ee5f00f4049e3e15760f00c59e0d7283c9d3eff4b",
-      "bytes": 266232,
+      "sha256": "b39d3be5c86f4ed5e5f87ca70a174f32d607cd83158a14fb830e4d1d231607ba",
+      "bytes": 411680,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 936,
-      "matchedBits": 894,
-      "matchRate": 0.955128,
-      "zScore": 27.8485,
-      "tris": 7029,
+      "geomBits": 1256,
+      "matchedBits": 1198,
+      "matchRate": 0.953822,
+      "zScore": 32.167,
+      "tris": 9809,
       "quantTransforms": [
         {
           "s": [
@@ -32012,28 +31976,28 @@
     {
       "path": "models/heroes/gunsan-wolmyeong-stadium.glb",
       "watermarkId": "models/heroes/gunsan-wolmyeong-stadium.glb",
-      "sha256": "b3378c10b4cb12f703ff42c94b69c0653c3c0392dc72ccae86efd7d46fa57034",
-      "bytes": 262684,
+      "sha256": "5d4558708df0b457dbe0c26b2bb1cb4cef6e436d4f08fa575c1dfacf32cbd28d",
+      "bytes": 531176,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 541,
-      "matchedBits": 534,
-      "matchRate": 0.987061,
-      "zScore": 22.6575,
-      "tris": 5928,
+      "geomBits": 1361,
+      "matchedBits": 1255,
+      "matchRate": 0.922116,
+      "zScore": 31.1452,
+      "tris": 11561,
       "quantTransforms": [
         {
           "s": [
-            0.003043784167356413,
-            0.003043784167356413,
-            0.003043784167356413
+            0.0030466228087769804,
+            0.0030466228087769804,
+            0.0030466228087769804
           ],
           "t": [
-            5.849292755126953,
+            5.8513641357421875,
             13.149999618530273,
-            3.7299156188964844
+            4.0207061767578125
           ]
         }
       ]
@@ -45656,17 +45620,17 @@
     {
       "path": "models/heroes/lib-busan-library.glb",
       "watermarkId": "models/heroes/lib-busan-library.glb",
-      "sha256": "454fa80d4ca43192e847a8260cb40c4fe23cdc931e7ba30e645266337f3c0651",
-      "bytes": 225632,
+      "sha256": "e633ffb649a622b94b2e4c12083bb9f77e60e3afba068327223f255b91f308d4",
+      "bytes": 523944,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 996,
-      "matchedBits": 975,
-      "matchRate": 0.978916,
-      "zScore": 30.2286,
-      "tris": 6350,
+      "geomBits": 1891,
+      "matchedBits": 1829,
+      "matchRate": 0.967213,
+      "zScore": 40.6341,
+      "tris": 12120,
       "quantTransforms": [
         {
           "s": [
@@ -48107,23 +48071,23 @@
     {
       "path": "models/heroes/muju-taekwondowon.glb",
       "watermarkId": "models/heroes/muju-taekwondowon.glb",
-      "sha256": "33f61b44961e576fa7ccdc3893fcb92e0cc848791d8f59476797337abd7c9d22",
-      "bytes": 274416,
+      "sha256": "9de310cfd293c9197aa833e88f82e93fe1bcaf30d1fa80db876653369d6771f0",
+      "bytes": 483708,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1029,
-      "matchedBits": 977,
-      "matchRate": 0.949466,
-      "zScore": 28.8359,
-      "tris": 7486,
+      "geomBits": 1215,
+      "matchedBits": 1018,
+      "matchRate": 0.83786,
+      "zScore": 23.5535,
+      "tris": 9584,
       "quantTransforms": [
         {
           "s": [
-            0.0055,
-            0.0055,
-            0.0055
+            0.0078125,
+            0.0078125,
+            0.0078125
           ],
           "t": [
             0,
@@ -60871,23 +60835,23 @@
     {
       "path": "models/heroes/sejong-presidential-archives.glb",
       "watermarkId": "models/heroes/sejong-presidential-archives.glb",
-      "sha256": "d859964aa50bcf09f35325930f5a41d82013dc90cd7de82384f8414ab056a662",
-      "bytes": 127468,
+      "sha256": "d468bbf05eca4d38610fab38703189dd530f25bfcbdc7b2b1c77bfd877c96845",
+      "bytes": 343836,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 414,
-      "matchedBits": 386,
-      "matchRate": 0.932367,
-      "zScore": 17.5947,
-      "tris": 2653,
+      "geomBits": 1469,
+      "matchedBits": 1396,
+      "matchRate": 0.950306,
+      "zScore": 34.5183,
+      "tris": 7520,
       "quantTransforms": [
         {
           "s": [
-            0.005,
-            0.005,
-            0.005
+            0.00390625,
+            0.00390625,
+            0.00390625
           ],
           "t": [
             0,
@@ -66107,23 +66071,23 @@
     {
       "path": "models/heroes/station-branch-jeongeup.glb",
       "watermarkId": "models/heroes/station-branch-jeongeup.glb",
-      "sha256": "bd162f1824c335faf019c7c638e9c7a04e645e5bbb000857c07efae106cfe1c1",
-      "bytes": 283128,
+      "sha256": "186be8e4f39d66854ec56afc4e555b494ffdde8c681dd111b96335ff5f5e603a",
+      "bytes": 622120,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 1007,
-      "matchedBits": 919,
-      "matchRate": 0.912612,
-      "zScore": 26.187,
-      "tris": 7664,
+      "geomBits": 1437,
+      "matchedBits": 1318,
+      "matchRate": 0.917189,
+      "zScore": 31.6294,
+      "tris": 11331,
       "quantTransforms": [
         {
           "s": [
-            0.004,
-            0.004,
-            0.004
+            0.00390625,
+            0.00390625,
+            0.00390625
           ],
           "t": [
             0,
@@ -66235,17 +66199,17 @@
     {
       "path": "models/heroes/station-city-andong.glb",
       "watermarkId": "models/heroes/station-city-andong.glb",
-      "sha256": "600862bbd46ab5173114fa0e3d73e0bce3924fd8d6616f5a38b1f5f751f18233",
-      "bytes": 156360,
+      "sha256": "4807465bf0d47edf31f5b10b699528da31bfa11ddc6e4dfa61cd0fc18931efbe",
+      "bytes": 395344,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 522,
-      "matchedBits": 484,
-      "matchRate": 0.927203,
-      "zScore": 19.5209,
-      "tris": 4310,
+      "geomBits": 1268,
+      "matchedBits": 1210,
+      "matchRate": 0.954259,
+      "zScore": 32.3514,
+      "tris": 8344,
       "quantTransforms": [
         {
           "s": [
@@ -66612,17 +66576,17 @@
     {
       "path": "models/heroes/station-ktx-pohang.glb",
       "watermarkId": "models/heroes/station-ktx-pohang.glb",
-      "sha256": "35df9a9f91d5402b8b71423ee1137237231a9224bf9f72f621c175cc30e03077",
-      "bytes": 175268,
+      "sha256": "5107be0fb8a97c53cb44946217536b6f1333fda575a93bc44cb43f93fe15818b",
+      "bytes": 457120,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 649,
-      "matchedBits": 620,
-      "matchRate": 0.955316,
-      "zScore": 23.1988,
-      "tris": 5230,
+      "geomBits": 1386,
+      "matchedBits": 1353,
+      "matchRate": 0.97619,
+      "zScore": 35.4562,
+      "tris": 9704,
       "quantTransforms": [
         {
           "s": [
@@ -68626,17 +68590,17 @@
     {
       "path": "models/heroes/terminal-daegu-seobu.glb",
       "watermarkId": "models/heroes/terminal-daegu-seobu.glb",
-      "sha256": "c5b9c32ae1ad01267ef3fe7839605b5a60c6628e206386c5709c3f9048405ffd",
-      "bytes": 151904,
+      "sha256": "1a60e8670a4e64eb94049d2fbd047ea8bc0be616204088bd2a5ea0158e43116a",
+      "bytes": 480960,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 713,
-      "matchedBits": 692,
-      "matchRate": 0.970547,
-      "zScore": 25.1291,
-      "tris": 4141,
+      "geomBits": 1131,
+      "matchedBits": 1048,
+      "matchRate": 0.926614,
+      "zScore": 28.6943,
+      "tris": 7619,
       "quantTransforms": [
         {
           "s": [
@@ -70238,17 +70202,17 @@
     {
       "path": "models/heroes/tongyeong-concert-hall.glb",
       "watermarkId": "models/heroes/tongyeong-concert-hall.glb",
-      "sha256": "46ee111ef0ecc410ad87bad92d30567633376eb9ed068f8d3f15877274b49a99",
-      "bytes": 143144,
+      "sha256": "72ab3bf71eff7374fe1dc5b76036ca5ec8a24319e3b737264fa3c6add88fed7c",
+      "bytes": 434764,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 736,
-      "matchedBits": 662,
-      "matchRate": 0.899457,
-      "zScore": 21.674,
-      "tris": 3837,
+      "geomBits": 1713,
+      "matchedBits": 1526,
+      "matchRate": 0.890835,
+      "zScore": 32.3521,
+      "tris": 9627,
       "quantTransforms": [
         {
           "s": [
@@ -71559,17 +71523,17 @@
     {
       "path": "models/heroes/ulsan-museum.glb",
       "watermarkId": "models/heroes/ulsan-museum.glb",
-      "sha256": "9b9c9a8d9e69c423732dabc0849b86167c99dcc9a7bb939defe5d085dbe596dc",
-      "bytes": 116760,
+      "sha256": "6fa4dcdd23e3e5bf65ee97d372f41e082d8bf4639926fbe8c8be0c78a80f17d1",
+      "bytes": 447908,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 679,
-      "matchedBits": 636,
-      "matchRate": 0.936672,
-      "zScore": 22.7573,
-      "tris": 3136,
+      "geomBits": 1336,
+      "matchedBits": 1240,
+      "matchRate": 0.928144,
+      "zScore": 31.2984,
+      "tris": 6539,
       "quantTransforms": [
         {
           "s": [

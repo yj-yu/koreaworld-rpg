@@ -17,10 +17,11 @@ import { manifest, terrainY } from './seoul-road-worker.mjs';
 
 const { floor, min, max, abs, round, hypot } = Math, HEAD = 125;
 const KERB = .35, WIDTH = 1.35, WALL = .75; // kerb strip, narrowest track, least room to the wall's outer face
-export async function streetside({ rows, base, across, surveyed, kerbs, depth }) {
+// brook: Seongbukcheon has no surveyed track and no plaza, its bridges start at the first metre (scripts/build-seongbukcheon.mjs)
+export async function streetside({ rows, base, across, surveyed, kerbs, depth, bridges = FOOTBRIDGES, brook = false }) {
   const read = f => Uint8Array.from(fs.readFileSync(new URL('../../public/' + f, import.meta.url))).buffer;
   const build = await roadTiles(manifest, decodeTerrainOverview(read(manifest.terrain.overview)), getWorkerBridges()), coll = new ChunkCollider(), keys = new Set();
-  for (const [x, z] of [...longLine().slice(0, BEFORE), ...rows]) for (const a of [-45, 45]) for (const b of [-45, 45]) keys.add(floor((x + a) / 500) + ',' + floor((z + b) / 500));
+  for (const [x, z] of [...brook ? [] : longLine().slice(0, BEFORE), ...rows]) for (const a of [-45, 45]) for (const b of [-45, 45]) keys.add(floor((x + a) / 500) + ',' + floor((z + b) / 500));
   for (const k of keys) { const t = await build(...k.split(',').map(Number)); if (t) coll.setRoad(k, t.road, t.roadSegs); }
   const N = rows.length, lerp = (a, b, t) => a + (b - a) * t;
   const frame = s => { const i = min(N - 2, max(0, floor(s / STEP))), t = s / STEP - i, A = rows[i], B = rows[i + 1], a = normalAt(rows, i), b = normalAt(rows, i + 1); return { s, x: lerp(A[0], B[0], t), z: lerp(A[1], B[1], t), nx: lerp(a[0], b[0], t), nz: lerp(a[1], b[1], t), hw: [lerp(A[2], B[2], t), lerp(A[3], B[3], t)], y: lerp(A[4], B[4], t) }; };
@@ -35,9 +36,9 @@ export async function streetside({ rows, base, across, surveyed, kerbs, depth })
   const lid = F => F.s < 5190 ? 3.2 : 9, isDeck = (F, o) => top(F, o, lid(F)) > F.y - depth + 1.8;
   const K = 12, off = (F, k) => { const a = -F.hw[1] + .3, b = F.hw[0] - .3; return a + (b - a) * k / K; };
   for (let r = 0; r <= rowsN; r++) {
-    const s = r * D; if (s < HEAD) { cells.push(null); continue; }
+    const s = r * D; if (s < (brook ? 5 : HEAD)) { cells.push(null); continue; }
     const F = frame(s), row = Array.from({ length: K + 1 }, (_, k) => isDeck(F, off(F, k)));
-    const goes = f => [0, -1.2, 1.2, -2.4, 2.4, -3.6, 3.6].some(d => { const G = frame(max(HEAD, s + d)); return isDeck(G, f(G)); });
+    const goes = f => [0, -1.2, 1.2, -2.4, 2.4, -3.6, 3.6].some(d => { const G = frame(max(brook ? 5 : HEAD, s + d)); return isDeck(G, f(G)); });
     const inR = goes(G => -G.hw[1] + 2.8), inL = goes(G => G.hw[0] - 2.8); if (!inR) for (let k = 0; off(F, k) < -F.hw[1] + 2.8; k++) row[k] = false; if (!inL) for (let k = K; off(F, k) > F.hw[0] - 2.8; k--) row[k] = false;
     cells.push(row.some(Boolean) ? row : null);
   }
@@ -59,7 +60,7 @@ export async function streetside({ rows, base, across, surveyed, kerbs, depth })
   }
   // the footbridges (lower-cheonggye-footbridges.mjs) bring their own railings and are no road surface: only the way in is left open
   const cars = open.map(a => a.map(v => [...v])); // the cycle track stops at the bridges of the streets, it passes the footbridges
-  const feet = []; for (const b of FOOTBRIDGES) {
+  const feet = []; for (const b of bridges) {
     const P = span(rows, STEP, b.line), all = []; for (const e of [0, 1]) { const [a, c] = e ? [P.at(-1), P.at(-2)] : [P[0], P[1]], l = hypot(a[0] - c[0], a[1] - c[1]), h = b.w / 2 + .1, at = [1, -1].map(k => beside(rows, STEP, a[0] - (a[1] - c[1]) / l * h * k, a[1] + (a[0] - c[0]) / l * h * k)), s = at.map(q => q.s); open[at[0].o > 0 ? 0 : 1].push([min(...s), max(...s)]); all.push(...s); }
     for (const p of P) all.push(beside(rows, STEP, ...p).s); feet.push([min(...all) - 2, max(...all) + 2].map(v => round(v * 10) / 10));
   }
@@ -90,6 +91,7 @@ export async function streetside({ rows, base, across, surveyed, kerbs, depth })
     return runs.filter(r => r.p.length >= 16);
   });
   // beside the plaza, above the head of the stream: [x, y, z] of the edge towards the plaza and the edge towards the cars in turn
+  if (brook) return { pave, feet, file: { open, deck } };
   const long = longLine(), lt = longTrack(), ground = (x, z) => max(coll.roadAt(x, z, rows[0][4] + 4), terrainY(x, z) ?? -1e9);
   const plaza = [lt.south, lt.north].map((T, q) => { const out = []; for (let i = 0; i <= BEFORE; i++) { if (!T[i]) continue; const [nx, nz] = normalAt(long, i), sg = q ? -1 : 1; for (const o of T[i]) { let y = -1e9; const x = long[i][0] + nx * sg * o, z = long[i][1] + nz * sg * o; for (const e of [-2.4, -1.2, 0, 1.2, 2.4]) y = max(y, ground(x + e, z)); out.push(...[x, y, z].map(v => round(v * 100) / 100)); } }
     // the last pair is where the track beside the stream begins

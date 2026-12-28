@@ -160,13 +160,36 @@ export function nightNow(g) {
 //   site = { id, x, z, show, near, probes: [[x, z], ...], *build(K, ctx) }, ctx = { ground, streamer, THREE }. after(mesh, THREE, material, K) may add moving parts as children
 export function createSite(scene, site) {
   const G = () => globalThis.__game; let mesh = null, listed = [], sums = null, job = 0, dead = false, away = 0, wait = 0, tries = 0;
-  const drop = () => { if (!mesh) return; mesh.removeFromParent(); for (const m of mesh.children) { m.geometry.dispose(); m.dispose?.(); } mesh.geometry.dispose(); mesh = null; const c = G()?.streamer?.collider; if (listed.length) c?.removeExtra ? c.removeExtra(listed) : 0; listed = []; };
+  let owner = null, building = false;
+  const drop = () => {
+    if (!mesh) return;
+    mesh.removeFromParent();
+    for (const m of mesh.children) { m.geometry.dispose(); m.dispose?.(); }
+    mesh.geometry.dispose();
+    mesh = null;
+    if (listed.length) owner?.removeExtra?.(listed);
+    owner = null;
+    listed = [];
+  };
+  function cancel() {
+    job++;
+    building = false;
+    sums = null;
+    wait = 0;
+  }
   const api = {
     get mesh() { return mesh; }, stats: null,
     update() {
       const g = G(), p = g?.st?.pos, sr = g?.streamer; if (dead || !p || !sr || !g.heightAt) return;
       const cam = g.camera?.position || p, d = Math.min(Math.hypot(p.x - site.x, p.z - site.z), Math.hypot(cam.x - site.x, cam.z - site.z));
-      if (d > site.show) { if (mesh) { mesh.visible = false; if (++away > 60) { drop(); sums = null; job++; } } return; }
+      if (d > site.show) {
+        if (building) cancel();
+        if (mesh) {
+          mesh.visible = false;
+          if (++away > 60) { drop(); sums = null; }
+        }
+        return;
+      }
       away = 0; const now = performance.now();
       if (now > wait) {
         wait = now + 2000;
@@ -174,15 +197,34 @@ export function createSite(scene, site) {
         // rebuild when finer ground or more houses arrived
         if (q.every(Number.isFinite) && (!sums || extra !== sums.extra || q.some((y, i) => Math.abs(y - sums.q[i]) > .25))) {
           if (site.ready && !site.ready(ctx) && ++tries < 30) return;
-          sums = { q, extra };
+          building = true; sums = { q, extra };
           const K = shapes(site.x, site.z), run = site.build(K, ctx), id = ++job; let ms = 0;
           const done = () => {
             const t0 = performance.now(); drop();
             mesh = new g.THREE.Mesh(toGeometry(g.THREE, K), siteMaterial(g.THREE)); mesh.name = 'site-' + site.id; mesh.position.set(site.x, 0, site.z); mesh.castShadow = mesh.receiveShadow = true; site.shadow === false && (mesh.castShadow = false); site.after?.(mesh, g.THREE, siteMaterial(g.THREE), K); scene.add(mesh);
-            listed = K.solids; sr.collider?.addExtra?.(listed); api.stats = { tris: K.tris, far: K.lists.far.I.length / 3, ms: ms + performance.now() - t0 };
+            listed = K.solids; owner = sr.collider; owner?.addExtra?.(listed); api.stats = { tris: K.tris, far: K.lists.far.I.length / 3, ms: ms + performance.now() - t0 };
           };
           // a section at a time, so no frame waits for the whole place
-          const step = () => { if (dead || id !== job) return; const t0 = performance.now(); try { const r = run.next(); ms += performance.now() - t0; r.done ? done() : setTimeout(step, 4); } catch (e) { console.warn('[site ' + site.id + ']', e?.message || e); wait = performance.now() + 60000; sums = null; } }; step();
+          const step = () => {
+            if (dead || id !== job) return;
+            const current = G(), p = current?.st?.pos, c = current?.camera?.position || p;
+            if (!p || current.streamer !== sr ||
+                (Math.hypot(p.x - site.x, p.z - site.z) > site.show &&
+                 Math.hypot(c.x - site.x, c.z - site.z) > site.show)) return cancel();
+            const t0 = performance.now();
+            try {
+              const r = run.next();
+              ms += performance.now() - t0;
+              if (!r.done) return setTimeout(step, 4);
+              building = false;
+              done();
+            } catch (e) {
+              console.warn('[site ' + site.id + ']', e?.message || e);
+              cancel();
+              wait = performance.now() + 60000;
+            }
+          };
+          step();
         }
       }
       if (mesh) { mesh.visible = true; const f = mesh.geometry.userData.far, all = mesh.geometry.index.count; mesh.geometry.setDrawRange(0, d < site.near ? all : f || all); uNight.value = nightNow(g); }

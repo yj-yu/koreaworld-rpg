@@ -107,3 +107,75 @@ test('a late import cannot start a request after an abort, or leak a rejected ne
   assert.deepEqual(registered, [0, 1, 2]);
   assert.deepEqual(errors, []);
 });
+
+test('a visit recovers missing country data and imports without reloading a healthy theme', async t => {
+  const harbour = Promise.withResolvers();
+  let imports = 0, loads = 0, healthy = 0, releases = 0;
+  const { controller, registered, errors, done } = visit(t, [
+    async () => ({ id: 'village', load: () => healthy++ }),
+    async () => {
+      imports++;
+      return {
+        id: 'harbour',
+        load() {
+          if (++loads === 1) throw Error('temporary outage');
+          return harbour.promise;
+        },
+        away(value) { assert.equal(value, 'quay'); releases++; },
+      };
+    },
+    (() => {
+      let offline = true;
+      return async () => {
+        if (offline) { offline = false; throw Error('offline'); }
+        return { id: 'hill' };
+      };
+    })(),
+    () => import('../public/countryside/works/index.js'),
+  ], async () => ({ works: [] }));
+  const retry = await done;
+  assert.deepEqual(registered, ['village', 'works']);
+  const later = performance.now() + 6000;
+  await retry(20000, 0, 0);
+  await retry(0, 0, later);
+  assert.equal(loads, 1);
+  const pending = retry(20000, 0, later);
+  await retry(20000, 0, later);
+  assert.equal(loads, 2);
+  assert.equal(registered.length, 2, 'one request at a time');
+  harbour.resolve('quay');
+  await pending;
+  await retry(20000, 0, later);
+  await retry(20000, 0, later + 300000);
+  assert.deepEqual(registered, ['village', 'works', 'harbour', 'hill']);
+  assert.deepEqual([healthy, imports, loads, errors.length], [1, 1, 2, 2]);
+  controller.abort();
+  assert.equal(releases, 1);
+});
+
+test('failed files back off independently and a late retry cannot install after disposal', async t => {
+  let tries = 0;
+  const late = Promise.withResolvers();
+  const { controller, registered, errors, done } = visit(t, [
+    () => import('../public/countryside/works/index.js'),
+    async () => ({ id: 'next' }),
+  ], async (name, signal) => {
+    if (name !== 'country/works.json') return [];
+    if (++tries < 3) throw Error('works unavailable');
+    assert.equal(signal, controller.signal);
+    return late.promise;
+  });
+  const retry = await done;
+  const due = performance.now() + 6000;
+  await retry(20000, 0, due);
+  for (let i = 0; i < 20; i++) await retry(20000, 0, due + i * 500);
+  assert.equal(tries, 2);
+  const pending = retry(20000, 0, due + 10000);
+  assert.equal(tries, 3);
+  controller.abort();
+  late.resolve({ works: [] });
+  await pending;
+  await retry(20000, 0, due + 300000);
+  assert.deepEqual(registered, ['next']);
+  assert.deepEqual([tries, errors.length], [3, 1]);
+});

@@ -2,6 +2,7 @@
 // 실제 응급의료 전용 헬기도 사고 자리가 아니라 미리 정한 인계점(운동장, 공터)에서 구급차를 만난다. 여기서는 그 목록 대신 신고 둘레에서
 //   헬기가 내릴 만큼 트이고 평평한 곳을 찾는다(traffic-ext/air-rules.js landing, 응급헬기와 같은 규칙). 병원과 헬기장은 data/bases/heli.json의 실제 자리다.
 // 추정과 단순화: 신고의 갈래, 보수(pay.js), 시간 안에 닿았다고 보는 기준. 구급차 없이 대원 두 사람과 들것만 나와 있고, 병원에서는 내리면 바로 인계한다.
+import { airBases } from '../traffic-ext/air-bases.js';
 import { createCrew } from '../traffic-ext/emergency-crew.js';
 import { createStretcher } from '../traffic-ext/ambulance-kit.js';
 import { landing, grounded, flies } from '../traffic-ext/air-rules.js';
@@ -32,8 +33,9 @@ export const hospitalFor = (rows, x, z, night) => rows.filter(r => flies(r, nigh
 
 export function create(c, D) {
   const { THREE, scene, st, coll } = c, crew = createCrew(c), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 }), me = D.me;
-  let J = null, rows = null, clock = 0, told = '', asked = '', waved = 0, old = null;
-  fetch(c.asset ? c.asset('data/bases/heli.json') : new URL('data/bases/heli.json', document.baseURI)).then(r => r.json()).then(j => { rows = j.heli.map(([name, x, z, kind, all]) => ({ name, x, z, kind, all: !!all })); }).catch(e => console.warn('[air]', e));
+  let J = null, clock = 0, told = '', asked = '', waved = 0, old = null;
+  const bases = airBases(c, () => clock);
+  bases.load();
   const night = () => (c.night?.() || 0) > .5, mine = () => st.mode === 'drive' && G()?.fleet?.currentId === 'heli' && !st.car.wrecked ? st.car : null, dist = (x, z) => hypot(me().x - x, me().z - z);
   const cover = (x, z) => G()?.coverAt?.(x, z) ?? 0, ground = (x, z) => c.surf(x, z, c.ground(x, z));
   const env = { ground, cover, road: (x, z) => (coll?.roadAt?.(x, z) ?? -Infinity) > -1e8, open: (x, z, r) => !coll?.hits?.({ x, z }, r) && !exits(x, z).some(e => hypot(e.x - x, e.z - z) < r + 3) && !c.agents.some(a => a.active && hypot(a.motion[4] - x, a.motion[6] - z) < r + 2), *way() { return true; } };
@@ -44,6 +46,7 @@ export function create(c, D) {
 
   function offer(k) {
     const why = grounded(G()?.weather); if (why) { if (clock > waved) { waved = clock + 240; D.say('날씨가 나빠 헬기가 뜨지 못합니다'); } return null; }
+    const rows = bases.rows;
     if (!rows) return null; const kind = choose(RULE.kinds, k.roll());
     for (let i = 0; i < 8; i++) {
       const a = k.roll() * 2 * PI, d = RULE.far[0] + k.roll() * (RULE.far[1] - RULE.far[0]), x = k.x + sin(a) * d, z = k.z + cos(a) * d; if (cover(x, z) === 3 || cover(x, z) === 1) continue;
@@ -125,14 +128,16 @@ export function create(c, D) {
   function quit() { const j = J; if (!j) return; J = null; told = ''; ask('', null); for (const m of j.all) m.remove(); j.bed?.dispose(); lift(j.pad); }
   function lift(p) { if (!p?.mesh) return; p.mesh.removeFromParent(); p.mesh.geometry.dispose(); p.mesh.material.map.dispose(); p.mesh.material.dispose(); if (p.solid) solidsOf(coll)?.remove(p.solid); if (p === old) old = null; } // 내린 뒤에는 떠날 때까지 둔다
   return {
-    wear: uniform({ shirt: '#3f4a3c', vest: '#2c352b', slacks: '#2c352b' }), crew, offer, quit, get job() { return J; }, holding: () => !!J?.carry, get rows() { return rows; },
+    wear: uniform({ shirt: '#3f4a3c', vest: '#2c352b', slacks: '#2c352b' }), crew, offer, quit, get job() { return J; }, holding: () => !!J?.carry, get rows() { return bases.rows; },
     begin(k) { const j = J = { ...k, dt: 0, all: [], t: 0 }; told = ''; j.tale = tale(j); },
     step(dt) {
-      clock += dt; if (old && dist(old.mesh.position.x, old.mesh.position.z) > 300) lift(old); const j = J; if (!j || !dt) return; j.dt = dt; j.t += dt;
+      clock += dt;
+      if (!bases.rows) bases.load();
+      if (old && dist(old.mesh.position.x, old.mesh.position.z) > 300) lift(old); const j = J; if (!j || !dt) return; j.dt = dt; j.t += dt;
       const C = G()?.fleet; if (C && (C.currentId !== 'heli' || st.car.wrecked)) { quit(); return D.lost(st.car.wrecked ? '헬기가 부서져 임무를 마치지 못했습니다' : '헬기를 떠나 임무를 마치지 못했습니다'); }
       try { if (j.tale.next().done && J === j) quit(); } catch (e) { console.warn('[air]', e); quit(); D.lost('신고를 마쳤습니다'); }
     },
     frame(dt, now, addOb) { crew.frame(dt, addOb); },
-    stop() { quit(); lift(old); crew.dispose(); mat.dispose(); },
+    stop() { bases.dispose(); quit(); lift(old); crew.dispose(); mat.dispose(); },
   };
 }

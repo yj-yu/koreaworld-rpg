@@ -165,3 +165,39 @@ test('saving replaces one route without storing location, caps recency and suppo
   assert.equal(after.length, 19);
   assert.ok(after.every(p => p.id !== all[5].id));
 });
+
+test('joined province, district and trail terms resolve on one section', () => {
+  for (const query of ['고성군바다길', '고성군 바다길', '고성군-바다길', 'Goseong-gunCoastalTrail']) {
+    assert.deepEqual(ids({query}), ['r20', 'r10'], query);
+  }
+  for (const query of ['강원고성군바다길', '강원도고성군 바다길', '강원특별자치도고성군', 'gangwonGoseong-gunCoastalTrail']) {
+    const result = catalog.results({query}, here);
+    assert.deepEqual(result.map(r => r.route.id), ['r10'], query);
+    assert.deepEqual(result[0].choices.map(c => [c.index, c.area]), [[0, 0]], query);
+  }
+  assert.deepEqual(ids({query:'ㄱㅅㄱㅂㄷㄱ'}), ['r10']);
+  assert.deepEqual(ids({query:'경남고성군바다길',mode:'bike'}), ['r20']);
+  assert.deepEqual(ids({query:'강원고성군바다길',province:'경상남도'}), []);
+  assert.deepEqual(ids({query:'강원고성군바다길',district:'통영시'}), []);
+  assert.deepEqual(ids({query:'강원도통영시바다길'}), []);
+  assert.deepEqual(ids({query:'전북전라북도'}), [], 'separate aliases never form a longer name');
+  assert.deepEqual(ids({query:'고성바다길'}), [], 'a stem alone is not a delimiter');
+  assert.deepEqual(ids({query:'통영시바다길 고성군'}), [], 'two areas sharing a leg cannot satisfy one query');
+  assert.deepEqual(ids({query:'강원고성군바다길',onlySaved:true},[{id:'r10',index:1}]), []);
+  assert.deepEqual(ids({query:'강원고성군바다길',withStops:true}), []);
+  assert.deepEqual(ids({query:'고성군항구 등대',maxM:3000}), ['r10']);
+});
+
+test('a matching name fragment does not waive the joined county requirement', () => {
+  const route = {...routes[0], name: '강원 고성군 바다길 연장'};
+  const local = searchable({routes:[route], regions}, romanizeKo, initials);
+  const [hit] = local.results({query:'강원고성군바다길'}, here);
+  assert.deepEqual(hit.choices.map(c => c.index), [0]);
+});
+
+test('a place word within an official title is preserved after a separate district filter', () => {
+  const route = {...routes[0], name: '국토종주 통영시자전거길'};
+  const local = searchable({routes:[route], regions}, romanizeKo, initials);
+  const [hit] = local.results({query:'강원 고성군 국토종주 통영시자전거길'}, here);
+  assert.deepEqual(hit.choices.map(c => c.index), [0]);
+});

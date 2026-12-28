@@ -305,8 +305,20 @@ async function visit(farm, lat, lon, when, over = {}) {
   paddies.dispose();
 }
 {
-  const { paddies, codes } = await visit('orchard', ...MUAN, day(4, 20));
+  const { scene, paddies, codes, x, z } = await visit('orchard', ...MUAN, day(4, 20));
   assert(codes.every(c => c === KEPT) && shared.uPad.value.subarray(7).every(v => v === 0), 'orchards keep their ground');
+  for (const farm of ['film', 'orchard', 'film']) {
+    const blocks = new Map();
+    scene.userData.farms.blocks = { get(key) {
+      if (!blocks.has(key)) blocks.set(key, { farm, angle: .3 });
+      return blocks.get(key);
+    } };
+    paddies.tick(x, z, null, 20);
+    while (queue.length) queue.shift()();
+    const fresh = [...shared.uPadMap.value].flatMap(v => [v & 65535, v >>> 16]);
+    assert(fresh.every(c => farm === 'film' ? isDry(c) : c === KEPT), farm);
+    assert.equal(!!scene.getObjectByName('country-paddy'), farm === 'film');
+  }
   paddies.dispose();
 }
 {

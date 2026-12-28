@@ -36,7 +36,8 @@ export const feeToday = (place, t) => (place.national && FREE.has(t.month) ? 0 :
 export const boothOpen = (place, t) => t.hour >= 9 && t.hour < 18 && !(place.national && shut(t));
 
 const TAKEN = [.25, .25, .35, .6, .85, .8, .95, 1, .85, 1, .6, .3]; // of the pitches on a Saturday night, by month
-const isHolidays = t => t.day >= 200 && t.day <= 231; // 20 July to 20 August
+// Summer holidays keep their dates in leap years. Day of year still drives daylight.
+const isHolidays = t => (t.month === 7 && t.date >= 20) || (t.month === 8 && t.date <= 20);
 const between = (m, [a, b]) => (a <= b ? m >= a && m <= b : m >= a || m <= b);
 
 /** Share of the pitches taken in the night that begins today */

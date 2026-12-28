@@ -1,5 +1,5 @@
 import { cargoName, readyDay } from './packing.js';
-import { marketHours, daily, invoice, estimate } from './daily.js';
+import { marketHours, daily, estimate } from './daily.js';
 import { apcs } from './jeju.js';
 import { distance, source, regions, route } from './places.js';
 import { loadLimit, channels } from './ledger.js';
@@ -31,12 +31,16 @@ export function preview(lot, env, state, stops, batch, markets) {
 // Compare holding a specific lot over the next days. Do not replace stored
 // goods with a new harvest or award another harvest bonus after a rollover.
 export function holdOptions(lot, env, state) {
-  const first = quote(lot, env, state);
+  // The route and the original harvest are fixed for this one load.
+  const stops = route(lot.region, lot.channel);
+  if (!stops.length || env.day < lot.day) return [];
+  const batch = daily(lot.region, lot.crop, lot.day);
+  const first = preview(lot, env, state, stops, batch);
   if (!first?.eligible) return [];
   const options = [first];
   for (let day = first.settlement + 1; day <= first.due; day++) {
     if (first.buyer.digits && !marketHours(first.buyer, day, first.start).open) continue;
-    options.push({ ...invoice(lot, day, state), settlement: day });
+    options.push({ ...estimate(lot, day, state, batch, stops), settlement: day });
   }
   return options;
 }

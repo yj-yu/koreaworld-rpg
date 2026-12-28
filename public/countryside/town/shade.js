@@ -62,7 +62,10 @@ export function shelter(h, { sign }) {
   for (const x of [-1.08, .02, 1.08]) near.bar([x, .46, -.12], [x, .66, -.12], .02, .02, 4, STEEL).bar([x, .66, -.12], [x, .66, -.42], .02, .02, 4, STEEL, 2);
   // knitted cushions
   for (let i = 0; i < 3; i++) if (hash(seed, i, 42) < .7) near.box(-.6 + i * .55, .46, -.27, .36, .05, .34, [[.72, .3, .34], [.36, .5, .66], [.82, .7, .36]][i]);
-  for (const x of [-.7, 0, .7]) h.solid(x, -.3, .3, .5);
+  // Keep the back wall solid. Standing up moves the walker .34 m forward
+  // from the seat, clear of even a diagonal solid and the .35 m walk radius.
+  for (const x of [-.7, 0, .7]) h.solid(x, -.5, .22, .5);
+  h.out.bench = { x: h.x, y: h.y, z: h.z, yaw: h.yaw, s: Math.sin(h.yaw), c: Math.cos(h.yaw) };
 }
 
 /** A light frame on four small wheels with a box to sit on and carry things in */

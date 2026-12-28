@@ -10,6 +10,7 @@ import { links, pointLookup, radii } from '../scripts/journey/connection-matches
 import { piers } from '../public/journey/islands/piers.js';
 import { terminals as airports } from '../scripts/airport-bus/game.mjs';
 import { PORTS } from '../public/harbours/ports.js';
+import { createRailCore } from '../public/journey/rail-core.js';
 import { RAIL_DATA } from '../public/journey/rail-data.js';
 import { xz } from '../scripts/lib/korea-cells.mjs';
 import { provinces } from '../scripts/journey/rail-provinces.mjs';
@@ -17,7 +18,29 @@ import { provinces } from '../scripts/journey/rail-provinces.mjs';
 const read = name => JSON.parse(readFileSync(new URL('../public/'+name+'.json',import.meta.url)));
 const served = new Set(), sites = new Set(), checks = new Map();
 let legs=0, largest=0, roundTrips=0, railTrips=0, estimated=0;
-const rail = new Map(RAIL_DATA.stations.map(([n,a,b])=>[n.replace(/역?$/,'역'),[provinces.get(n),...xz(b,a).map(Math.round)]]));
+// Exercise the game's actual stamp poll at every published station, both
+// as a departure hub and as a destination. Keep an already usable centre
+// rather than replacing its working bus stops with a different selection.
+const rail = createRailCore(RAIL_DATA,(lat,lon)=>xz(lon,lat),{});
+const exits = new Map(rail.stations.map(s=>[s.name.replace(/역?$/,'역'),s]));
+const moved = new Set();
+function verifyStation(name,x,z) {
+  const s = exits.get(name);
+  assert.ok(s,name);
+  const [,lat,lon] = RAIL_DATA.stations[s.i];
+  const centre = xz(lon,lat).map(Math.round);
+  const stamped = (a,b)=>{
+    const {stamped} = rail.stamp(a,b);
+    for (const station of stamped) delete rail.saved[station.name];
+    return stamped;
+  };
+  if (stamped(...centre).includes(s)) assert.deepEqual([x,z],centre,name);
+  else {
+    assert.deepEqual([x,z],[Math.round(s.x),Math.round(s.z)],name);
+    moved.add(name);
+  }
+  assert.deepEqual(stamped(x,z).map(station=>station.name),[s.name],name);
+}
 const stations = new Set();
 // Some playable ferry departures are in the island journey book only.
 // The existing berth coordinates must still win for names in both sources.
@@ -76,14 +99,18 @@ for (const [key,province,url,centers] of areas) {
       continue;
     }
     if (type===1) {
-      assert.deepEqual(rail.get(n),[province,x,z]);
+      verifyStation(n,x,z);
+      assert.equal(provinces.get(exits.get(n).name),province);
       stations.add(n);
       continue;
     }
     assert.ok(original.some(([name,a,b])=>n===name && x===Math.round(a) && z===Math.round(b)));
     served.add([n,x,z].join('|'));
   }
-  for (const p of data.sites) sites.add(JSON.stringify(p));
+  for (const p of data.sites) {
+    sites.add(JSON.stringify(p));
+    if (p[3]==='rail') verifyStation(p[0],p[1],p[2]);
+  }
   assert.throws(()=>connections({...data,v:0},key,position));
   assert.throws(()=>connections({...data,rows:[[0,0,0,-1]]},key,position));
   const forward = filterConnections(directory.pairs,{both:true});
@@ -197,6 +224,7 @@ assert.equal(airportStop({x:10,z:0,name:'다호마을'}).length,0);
 assert.equal(airportStop({x:251,z:0,name:'원주공항'}).length,0);
 assert.equal(airportStop({x:250,z:0,name:'원주공항'}).length,1);
 assert.ok(legs>=10000 && served.size>=400 && sites.size>=1200 && roundTrips>=2500);
+for (const name of ['평택지제역','진주역','조치원역','만종역']) assert.ok(moved.has(name),name);
 assert.ok(stations.size>=125 && railTrips>=650);
 assert.ok(largest<60000,'largest province gzip '+largest);
 console.log('[PASS]',{legs,estimated,terminals:served.size,stations:stations.size,destinations:sites.size,roundTrips,railTrips,largest});

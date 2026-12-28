@@ -38,7 +38,7 @@ for (const [id, kind, use, given] of grounds) {
     row.dir = cm(pitch.dir);
     row.track = pitch.track;
   }
-  row.seats = seatsOf(layers(model, 170, 2), row).flat().map(v => Math.round(v * 10));
+  row.seats = seatsOf(layers(model, 170, 2), row, model, { ...hero, ...meta }).flat().map(v => Math.round(v * 10));
   rows.push(row);
   places.push(`  ['ground-${id}', ${+hero.lat.toFixed(6)}, ${+hero.lon.toFixed(6)}, ${Math.round((meta.r ?? 120) + MARGIN)}, ground('${id}')],`);
   if (!CHECK) console.log(id, row.at, row.dir ?? '', 'track', row.track ?? '', 'seats', row.seats.length / 3);

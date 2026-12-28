@@ -73,6 +73,10 @@ ride('fly', 'fall'); const tandem = await ready();
 ride('fly', 'surfboard'); const prone = await ready();
 assert.notEqual(tandem.poseRide, prone.poseRide);
 assert.doesNotThrow(() => tandem.poseRide({ arg: tandem }, 0), 'the old tandem harness releases the rider on the board');
+ride('hands_lap', 'moonboat'); const moon = await ready();
+ride('hands_lap', 'surfboard'); const waiting = await ready();
+assert.notEqual(moon.poseRide, waiting.poseRide);
+assert.doesNotThrow(() => moon.poseRide({ arg: moon }), 'a change of seat releases both legs even with the same gesture');
 // A missed dismount packet can put two different rides with the same gesture name side by side.
 const rider = createActor(); acts.start = rider.start; acts.stop = rider.stop;
 ride('parachute', 'pulley'); at({ do: 'parachute' }); run(1);

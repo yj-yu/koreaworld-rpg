@@ -21,8 +21,14 @@ export function heading(line, at) {
   const here = line.point(at), ahead = line.point(at + 30);
   const rise = ahead.height - here.height;
   const grade = ahead.at - here.at >= 20 ? Math.round(100 * rise / (ahead.at - here.at)) : null;
+  return { here, ahead, grade, turn: nextTurn(line, at), bearing: bearing(here, ahead) };
+}
+
+// Keep the full preview on the map. Only the six samples from 10 to
+// 35 m can trigger a walking alert, which needs neither grade nor heading.
+export function nextTurn(line, at, limit = Infinity) {
   let turn = null;
-  for (let s = at + 10; s + 12 < Math.min(at + 105, line.length); s += 5) {
+  for (let s = at + 10; s + 12 < Math.min(at + 105, line.length) && s <= at + limit; s += 5) {
     const mid = line.point(s);
     const change = (bearing(mid, line.point(s + 16)) - bearing(line.point(s - 16), mid) + 540) % 360 - 180;
     if (Math.abs(change) >= 38) {
@@ -30,7 +36,7 @@ export function heading(line, at) {
       break;
     }
   }
-  return { here, ahead, grade, turn, bearing: bearing(here, ahead) };
+  return turn;
 }
 
 // A sample may only extend the already walked prefix. No active sampling

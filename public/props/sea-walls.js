@@ -10,6 +10,7 @@
 // 밤: 머리 Lambert 발광(GLOW × 길 가로등 streetlight-pools uGlow) + 빛 웅덩이(같은 재질). 메시는 첫 호안이 생길 때 장면에 넣음(sea-walls, 밤 sea-wall-lamp-heads, sea-wall-light-pools)
 // 번들 밖 모듈(public/props, totalJS 밖): public/props/promenades.js create가 같이 만듦(번들 그대로). o.coverAt 없으면 빈 층
 import { FERRIES } from '../traffic-ext/ferries-data.js';
+import { shoreRound, waitForShore } from '../grounds/shore/real.js';
 // 카페리 경사로(traffic-ext/ferries.js 폭 8 m) 자리: 차가 오르내리는 길에는 호안과 난간을 세우지 않음. 배 쪽 끝 ~ 부두 점 ~ 줄 맨 앞, 가운데와 양옆 6 m 표본
 export const SLIPS = FERRIES.routes.flatMap(r => [r.a, r.b]).flatMap(({ c, land, q }) => {
   const L = Math.hypot(land[0] - c[0], land[1] - c[1]), out = [];
@@ -19,7 +20,7 @@ export const SLIPS = FERRIES.routes.flatMap(r => [r.a, r.b]).flatMap(({ c, land,
   }
   return out;
 });
-export const LEVEL = 0.15, LAND = 1.2, HSAND = 1.5, DMAX = 14, HMAX = 5.6, SMAX = 3, SEA = 0.3, GRID = 10, LAMP_P = 0.4;
+export const LEVEL = 0.15, LAND = 1.2, HSAND = 1.5, DMAX = 14, HMAX = 5.6, SMAX = 3, SEA = 0.3, GRID = 10, LAMP_P = 0.4, PIER = 3;
 // Keep references in the 500 m tiles touched by each clearance, including
 // across seams. Never expand an entire promenade into 4 m point arrays.
 const TILE = 500;
@@ -83,8 +84,9 @@ export function make(L) {
   const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Mhypot(x - ax - t * dx, z - az - t * dz); };
   // 반환 [{ x, y, z, yaw, s, col, lh? }], 기록 placeSteps.last = { walls, posts, lamps, skip: { bldg, road, sand, prom, port, deep, tall } }
   //   avoid = [[x, z, 거리 = 8]...](산책로 선 표본, 모래 해변 물가 beach-keep.js), quays = [[ax, az, bx, bz, 거리 = 120]...](항만 안벽, 여객 항구 부두 34 m)
-  function* placeSteps({ tx, tz, bAt, rd, H, cover, avoid = [], shore, quays = [] }) {
-    const out = [], rec = { walls: 0, posts: 0, lamps: 0, segs: [], skip: { bldg: 0, road: 0, sand: 0, prom: 0, port: 0, deep: 0, tall: 0 } };
+  //   piers = 지도에 있는 방파제, 부두, 잔교(public/grounds/shore/real.js, OSM ODbL): 실제 구조물이 서는 자리에는 추정 호안을 세우지 않음
+  function* placeSteps({ tx, tz, bAt, rd, H, cover, avoid = [], shore, quays = [], piers }) {
+    const out = [], rec = { walls: 0, posts: 0, lamps: 0, segs: [], skip: { bldg: 0, road: 0, sand: 0, prom: 0, port: 0, deep: 0, tall: 0, pier: 0 } };
     placeSteps.last = rec;
     if (!cover) return out;
     const C0 = TILE, x0 = tx * C0, z0 = tz * C0, N = C0 / GRID;
@@ -126,6 +128,7 @@ export function make(L) {
         // Sand with no pavement in the 40 m behind it is a natural shore (Hyeopjae, Geumneung): no concrete there
         if (!h.some((_, k) => land[k] && paved(c[k])) && ![10, 20, 30, 40].some(d => paved(cover(mx + nx * d, mz + nz * d)))) { rec.skip.sand++; continue; }
         if (blocksWall(near, mx, mz)) { rec.skip.prom++; continue; }
+        if (piers?.covers(mx, mz, PIER)) { rec.skip.pier++; continue; }
         if (quays.some(([qa, qb, qc, qd, r = 120]) => segD(mx, mz, qa, qb, qc, qd) < r)) { rec.skip.port++; continue; }
         // 로컬 x = 선분(u), 로컬 z = 법선(n): yaw = atan2(nx, nz)일 때 로컬 z → (sin yaw, cos yaw) = n, 로컬 x → (cos yaw, −sin yaw) = (nz, −nx) = ±u
         const yaw = Matan2(nx, nz), y0 = -1.5, y1 = top + 0.06;
@@ -166,7 +169,7 @@ export function make(L) {
     const build = () => {
       inner = createStreetProps({
         ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), compact: true, maxCount: MAX, radius: [450, 280], move: 60, target: 'coll', col: true,
-        compute: function* (ctx) { if (!isKr(o, ctx) || !o.coverAt) return []; while (!Qs) yield 'wait'; return yield* placeSteps({ ...ctx, cover: o.coverAt, shore, quays: Qs }); },
+        compute: function* (ctx) { if (!isKr(o, ctx) || !o.coverAt) return []; while (!Qs) yield 'wait'; yield* waitForShore(ctx); return yield* placeSteps({ ...ctx, cover: o.coverAt, shore, quays: Qs, piers: shoreRound((ctx.tx + .5) * TILE, (ctx.tz + .5) * TILE, TILE * .75) }); },
         // 가로등 머리(lh)는 상자 메시에선 0 크기(밤 층이 그림)
         write: (it, i, m) => { m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), it.lh ? S.set(1e-4, 1e-4, 1e-4) : S.set(...it.s))); m.setColorAt(i, CC.setRGB(...it.col)); },
         onRebuild: placed => { lit = placed.filter(it => it.lh); dirty = true; },

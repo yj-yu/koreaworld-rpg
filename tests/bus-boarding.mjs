@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { FLANK, FLOOR, GATES, WHEELS, climbIn, doorOpen, doorPoint, gateZ, inside, onBus, stepUp } from '../public/traffic-ext/bus-doors.js';
 import { createBusBoarding, upstream, upstreamRoute } from '../public/traffic-ext/bus-boarding.js';
+import { joinTiles } from '../public/traffic-ext/bus-net.js';
+import { createBusService } from '../public/traffic-ext/bus-service.js';
 
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const near = (a, b, e = 1e-6) => assert(Math.abs(a - b) < e, `${a} !== ${b}`);
@@ -83,13 +85,14 @@ const E = [edge(0, 0, 1, -300, 0, 0, 0), edge(1, 1, 2, 0, 0, 200, 0, { stopS: 10
 // ---- 타고 내리기 한 바퀴 ----
 const el = () => ({ style: {}, hidden: false, textContent: '', kids: [], setAttribute() {}, addEventListener(k, f) { this[k] = f; }, append(...a) { this.kids.push(...a); for (const k of a) if (k && typeof k === 'object') k.parentNode = this; }, replaceChildren(...a) { this.kids = a; }, remove() {}, blur() {} });
 globalThis.document = { createElement: el, head: el(), body: el(), getElementById: () => null };
-function world({ pay = true, service, routes = [] } = {}) {
+function world({ pay = true, service, routes = [], regionalStop, fareAreaAt } = {}) {
   const V = (x, y, z) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; } });
   const st = { mode: 'walk', onGround: true, pos: V(100, 10.1, 6), yaw: 0, camYaw: 0, walkPhase: 0, vy: 0 };
   const b = makeBus(-100, 2); Object.assign(b, { edge: E[0], off: false }); b.motion[0] = 200;
   const w = { st, bus: b, t: 0, rider: null, trip: null, said: [], paid: 0, keys: new Set() };
-  globalThis.__game = { keys: w.keys, velVec: V(0, 0, 0), busStops: { stops: [] }, surfaceAt: () => 10.1, interact: { async busEnter(no, on, coach) { w.paid++; w.coach = coach; return pay; } } };
+  globalThis.__game = { keys: w.keys, velVec: V(0, 0, 0), busStops: { stops: [] }, surfaceAt: () => 10.1, interact: { async busEnter(no, on, coach, stop) { w.paid++; w.coach = coach; w.stop = stop; return pay; } } };
   w.api = createBusBoarding({
+    regionalStop, fareAreaAt,
     THREE, scene: { userData: {}, add() {} }, st, fleet: () => [b], uBusDoor: { value: new Float32Array(12) }, unseen: () => true, inShot: () => false, spawnAgent: () => false, busLine() {},
     nearestBus: () => null, frameBusExit() { w.framed = true; }, sample: (e, m, o) => { o[0] = e.pts[0] + e.dx0 * m[0]; o[1] = e.pts[1] + e.dz0 * m[0]; o[2] = e.dx0; o[3] = e.dz0; },
     no: () => '101', name: () => '', fmt: s => s, toast: s => w.said.push(s), text: k => k, texts: {}, eachNear: (x, z, f) => E.forEach(f), now: () => w.t, night: () => 0, routes: () => routes, service,
@@ -146,6 +149,65 @@ function world({ pay = true, service, routes = [] } = {}) {
   api.press(); await w.run(6, () => ask); assert(ask, 'fare asked'); assert(active()); await w.run(30, () => !api.stepping);
   assert.equal(api.stepping, null); assert(!st.seat, 'controls are back'); assert(!active(), 'a late fare is not taken');
   ask(true); await w.run(1); assert.equal(w.rider, null);
+}
+{
+  // Repeated name and one road edge, but different platform coordinates
+  // and independent tile dictionaries. The tap must use the active visit.
+  const tile = (i, area, ...index) => ({
+    a: [area], s: [[1000 + i, 60, 1000, 0, '시험 정류장', ...index]],
+    r: [['test', '101', 0, '', '', 0, 0, 0, 0, 0, [[i, i * 10, 0]]]],
+  });
+  const left = tile(0, '강원|인제군', 0), right = tile(1, '강원|양구군', 0);
+  left.s[0][0] = 79999; right.s[0][0] = 80001;
+  const r = joinTiles([right, left]).get('test');
+  for (const s of r.stops) assert.ok(!Object.hasOwn(s, 'fareArea'));
+  const origin = { lat: 37.5665, lon: 126.978, kx: 88237, kz: 110950 };
+  const e = { ...E[1], kr: 1 }, S = createBusService({ origin, get: async path => {
+    if (path === 'bus/gyeonggi-north/index.json') return ['0_0', '1_0'];
+    if (path === 'bus/gyeonggi-north/t_0_0.json') return left;
+    if (path === 'bus/gyeonggi-north/t_1_0.json') return right;
+    if (path === 'bus/gangwon/index.json') return ['15_2'];
+    if (path === 'bus/gangwon/t_15_2.json') return JSON.parse(read('public/' + path));
+    return path.includes('/coach/') ? { t: [], r: [], s: [] } : [];
+  } });
+  const load = async (x, z) => {
+    for (let i = 0; i < 2; i++) { S.load(x, z); await new Promise(resolve => setImmediate(resolve)); }
+  };
+  await load(8000, 6);
+  assert.deepEqual(r.stops.map(S.fareAreaAt), ['강원|인제군', '강원|양구군']);
+  assert.equal(S.fareAreaAt({ x: 8000, z: 6, name: '시험 정류장' }), undefined);
+  left.a.push('');
+  for (const row of [tile(0, ''), tile(0, '', 1), tile(0, '강원|인제군', 2), tile(0, '강원|인제군', '0')]) {
+    left.s.push(...row.s);
+    assert.equal(S.fareAreaAt({ x: 100, z: 6 }), undefined);
+    left.s.pop();
+  }
+  const [first, second] = r.stops.map(({ i, x, z }) => ({ e, i, x, z, k: i * 2 }));
+  first.nextVisit = second;
+  S.passes.push({ r, seq: [e, E[2], e], stop: new Map([[e, first]]) });
+  assert.equal(S.boardingStop({ edge: e, krt: 0, kri: 1 }), undefined);
+  for (const mode of ['real', 'fallback', 'synthetic', 'seoul']) {
+    const fallback = { x: 7999.9, z: 6, name: '시험 정류장' };
+    let queries = 0;
+    const regionalStop = edge => mode === 'synthetic' ? null : fallback;
+    const fareAreaAt = stop => { queries++; return S.fareAreaAt(stop); };
+    const service = mode === 'real' ? () => ({ of: S.of, at: S.at, boardingStop: S.boardingStop, fareAreaAt: S.fareAreaAt, due: () => [] }) : undefined;
+    const w = world({ service, regionalStop, fareAreaAt }), b = w.bus;
+    Object.assign(b, { edge: mode === 'seoul' ? E[1] : e, krt: 0, kri: 2, servedStop: true, doorAt: 0 });
+    b.motion[0] = b.motion[4] = 100; b._dw = b.motion[2] = 60;
+    await w.run(1); w.api.board(b, true); await w.run(12, () => w.paid);
+    assert.equal(w.paid, 1, mode);
+    assert.equal(queries, mode === 'fallback' ? 1 : 0, 'only query at fallback tap');
+    assert.deepEqual(w.stop, mode === 'real' ? { x: 8000.1, z: 6, fareArea: '강원|양구군' }
+      : mode === 'fallback' ? { x: 7999.9, z: 6, fareArea: '강원|인제군' } : undefined);
+  }
+  await load(126796.6, 17645.4);
+  assert.equal(S.fareAreaAt(r.stops[1]), undefined, 'evicted tiles cannot set a fare');
+  const { api } = world({ service: () => null, fareAreaAt: S.fareAreaAt });
+  assert.equal(api.fareAreaAt({ x: 126796.6, z: 17645.4 }), '강원|평창군');
+  assert.equal(api.fareAreaAt({ x: 126801.6, z: 17645.4, name: '주진2리' }), '강원|평창군');
+  assert.equal(api.fareAreaAt({ x: 126801.7, z: 17645.4, name: '주진2리' }), undefined);
+  assert.equal(api.fareAreaAt({ x: 126801.6, z: 17645.4, name: '주진' }), undefined);
 }
 { // 고속버스 단말기: 깃든 시민의 나이와 버스 시계로 셈한 값을 낸다. 시내버스는 null이라 city-interact의 시내버스 요금을 쓴다
   const S = { of: () => ({ kind: 'intercity' }), line: () => [{ name: '부산서부', km: 124 }], minute: 12 * 60, wish: '', goesTo: () => true, due: () => [], places: () => [], calls: () => true, at: () => null };

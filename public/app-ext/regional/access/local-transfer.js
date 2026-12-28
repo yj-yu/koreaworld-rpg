@@ -5,12 +5,12 @@ import { planTiles } from './local-cells.js';
 import { copyStop, separation } from './plan.js';
 
 // One flat list with at most six additional stops per selected service.
-function changeStops(selected, rides, direct, incoming) {
+function changeStops(selected, rides, incoming) {
   const extras = [];
   let partial = false;
   for (let i = 0; i < selected.length; i++) {
     const ride = rides[i], begin = extras.length, limit = begin + 6;
-    visitChanges(selected[i], ride, direct, incoming, (stop, distance, hops) => {
+    visitChanges(selected[i], ride, incoming, (stop, distance, hops) => {
       let at = begin;
       while (at < extras.length && extras[at].distance <= distance) {
         const other = extras[at];
@@ -113,7 +113,7 @@ export async function findTransfer(a, b, c, context) {
   // If every tile was shared, try the nearest stops before any expansion.
   let incoming;
   if (next.files.length) {
-    incoming = changeStops(first.selected, left.rides, separation(start, via), true);
+    incoming = changeStops(first.selected, left.rides, true);
     first.selected.length = 0;
   }
   const right = await findLocal(via, end, context, next);
@@ -126,8 +126,8 @@ export async function findTransfer(a, b, c, context) {
   // when the nearest calls already supplied a weekday connection.
   const expand = pairs.length < LIMIT && left.rides.length * right.rides.length > pairs.length;
   if (expand || pairs.some(pair => pair.gap)) {
-    incoming ??= changeStops(first.selected, left.rides, separation(start, via), true);
-    const outgoing = changeStops(next.selected, right.rides, separation(via, end), false);
+    incoming ??= changeStops(first.selected, left.rides, true);
+    const outgoing = changeStops(next.selected, right.rides, false);
     let improved = false;
     for (const pair of pairs) {
       if (pair.gap && shortenWalk(pair, incoming.extras, outgoing.extras)) improved = true;

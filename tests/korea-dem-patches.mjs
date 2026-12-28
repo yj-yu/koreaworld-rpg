@@ -111,7 +111,75 @@ const [fx, fz] = xz(34.7910, 126.4400), ft = await build(fx, fz); T += DEM_RETRY
 assert.ok(Math.abs(hAt(ft, fx, fz) - hAt(ft2, fx, fz)) < 0.01, 'no patch: the rebuild is the same overview ground');
 assert.equal(kr.demMissed(Math.floor(pts[0][1] / 1000), Math.floor(pts[0][2] / 1000)), true, 'still retried on the network');
 console.log(`[PASS] 3. blocked network: first build overview, the rebuild stands Yudalsan from the patch (${res.join(', ')}); no patch, no change`);
-// 4. a terrarium request that never answers times out (DEM_TIMEOUT_MS, shortened here) into a recorded miss; the caller's abort still aborts
+// 4. The first miss in the two narrow valleys needs a local surface. A working
+// Terrarium service always wins, for the fast and the detailed terrain alike.
+{
+  const oldFetch = globalThis.fetch, seen = [];
+  const world = async () => {
+    const stream = createKoreaStreamer({ manifest: man, assetUrl: p => p });
+    await stream.readyP;
+    return async (tx, tz, fast = true) => decodeTerrainTile(await stream.buildTerrain(tx, tz, undefined, fast), true);
+  };
+  const data = Buffer.alloc(256 * 256 * 4).fill(Buffer.from([128, 222, 0, 255]));
+  const image = PNG.sync.write({ width: 256, height: 256, data });
+  let live = false, torn = false;
+  globalThis.fetch = async url => {
+    const s = String(url);
+    if (s.includes('elevation-tiles')) {
+      const present = live === true || live === 'partial' && s.includes('/14/14046/6356.png');
+      return present ? new Response(image) : new Response(null, { status: 404 });
+    }
+    if (/^https?:/.test(s)) return new Response(null, { status: 404 });
+    if (/\/(arihills|yangbangsan)\.bin$/.test(s)) {
+      seen.push(s);
+      if (torn) return new Response(fs.readFileSync(path.join(ROOT, 'public', s)).subarray(0, -1));
+    }
+    return oldFetch(url);
+  };
+  const here = await world();
+  await here(142, 22); await here(119, 66); await here(40, 40);
+  assert.deepEqual(seen, [], 'no valley sample requests beyond either crop');
+  for (const [file, ax, az, bx, bz, summit, foot] of [
+    ['data/arihills.bin', 146260, 22670, 145310, 22910, 559, 297],
+    ['data/yangbangsan.bin', 124040, 66470, 122860, 65220, 546, 156],
+  ]) {
+    const buf = fs.readFileSync(path.join(ROOT, 'public', file));
+    const ps = decodeDemPatches(Uint8Array.from(buf).buffer);
+    assert.equal(ps.length, 1); assert.ok(buf.length < 10000); assert.match(ps[0].name, /Copernicus WorldDEM-90/);
+    const { x0 } = ps[0];
+    assert.equal(patchHeight(ps, x0, az, 1200)[1], 0);
+    assert.equal(patchHeight(ps, x0 + 600, az, 1200)[1], .5);
+    assert.equal(patchHeight(ps, ax, az, 1200)[1], 1);
+    const tx = Math.floor(ax / 1000), tz = Math.floor(az / 1000);
+    for (const fast of [true, false]) {
+      const a = await here(tx, tz, fast), b = await here(tx - 1, tz, fast);
+      const c = file.includes('arihills') ? b : await here(Math.floor(bx / 1000), Math.floor(bz / 1000), fast);
+      assert.ok(Math.abs(hAt(a, ax, az) - summit) < 3 && Math.abs(hAt(c, bx, bz) - foot) < 3, file);
+      for (let z = tz * 1000; z <= tz * 1000 + 1000; z += 10) {
+        assert.equal(hAt(a, tx * 1000, z), hAt(b, tx * 1000, z), 'shared edge at ' + z);
+      }
+    }
+  }
+  assert.deepEqual(seen, ['data/arihills.bin', 'data/yangbangsan.bin'], 'one shared request per valley');
+  torn = true;
+  const broken = await world();
+  assert.ok(hAt(await broken(146, 22), 146260, 22670) > 640, 'damaged crop leaves the overview usable');
+  torn = false; live = 'partial'; seen.length = 0;
+  const mixed = await (await world())(145, 22, false);
+  assert.equal(hAt(mixed, 145920, 22720), 222, 'one online tile covers the east');
+  assert.ok(Math.abs(hAt(mixed, 145310, 22910) - 297) < 3, 'the west still gets local heights');
+  assert.deepEqual(seen, ['data/arihills.bin']);
+  live = true; seen.length = 0;
+  const detailed = await world();
+  for (const fast of [true, false]) {
+    assert.equal(hAt(await detailed(146, 22, fast), 146260, 22670), 222);
+    assert.equal(hAt(await detailed(124, 66, fast), 124040, 66470), 222);
+  }
+  assert.deepEqual(seen, [], 'no valley files fetched on live terrain');
+  globalThis.fetch = oldFetch;
+}
+console.log('[PASS] 4. Jeongseon and Danyang on both grids, first miss, failed crop, edges and live DEM');
+// 5. a terrarium request that never answers times out (DEM_TIMEOUT_MS, shortened here) into a recorded miss; the caller's abort still aborts
 {
   const { DEM_TIMEOUT_MS } = await import('../src/korea-stream.js');
   const TO = AbortSignal.timeout.bind(AbortSignal); let asked = 0; AbortSignal.timeout = ms => { asked = ms; return TO(60); };
@@ -131,7 +199,7 @@ console.log(`[PASS] 3. blocked network: first build overview, the rebuild stands
   const keep2 = setInterval(() => {}, 1000); await assert.rejects(p, e => e?.name === 'AbortError', 'caller abort still aborts'); clearInterval(keep2);
   AbortSignal.timeout = TO;
 }
-console.log('[PASS] 4. a hung terrarium request times out into a recorded miss; the caller abort still aborts');
+console.log('[PASS] 5. a hung terrarium request times out into a recorded miss; the caller abort still aborts');
 for (const s of [rd('src/dem-patches.js'), rd('public/app-ext/korea-stream.js'), rd('scripts/bake-dem-patches.mjs'), rd('tests/korea-dem-patches.mjs')]) assert.ok(!/[\u00b7\u2013\u2014]/.test(s));
 console.log('=== KOREA DEM PATCHES TESTS PASSED ===');
 process.exit(0);

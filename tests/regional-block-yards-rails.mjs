@@ -4,6 +4,7 @@
 //  2. rails 없이: 칸 일부가 선로 3.4 m 안(고칠 것의 증거). rails 넣으면 0, 칸은 남음, 결정적
 //  3. rails = () => []는 rails 없는 것과 같은 배치(다른 도시 영향 없음)
 //  4. 런타임 create: railNear version 0 동안 질의 없음(기다림), 채운 뒤 #yards 칸이 선로 3.4 m 밖
+import { regionalRoadQueries } from './lib/regional-road-queries.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -99,8 +100,7 @@ for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) {
 }
 // 4. 런타임: scene.userData.railNear가 version 0(안 채움)으로 있다가 60프레임 뒤 채워짐 -> 계산이 기다렸다가 rails로 배치, 교통에 넘기는 #yards 칸도 선로 밖
 {
-  const segs = [...built.values()].flatMap(c => c.roads);
-  const streamer = { root: { children: [] }, mats: {}, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround() { yield* segs; }, addTrees: () => () => {} };
+  const streamer = { root: { children: [] }, mats: {}, committedCount: 1, hasTerrainAt: () => true, ...regionalRoadQueries(built), addTrees: () => () => {} };
   const scene = new THREE.Scene();
   let ver = 0, asked = 0;
   scene.userData.railNear = { get version() { return ver; }, segs: (a, b, c, d) => { asked++; return rails(a, b, c, d); } };

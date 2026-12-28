@@ -72,7 +72,9 @@ def region(item, codes):
     return ""
 
 
-def download(table, read=get):
+def download(table, read=get, *, classify_library=False):
+    if classify_library and table != TABLES["library"]:
+        raise ValueError("Library classification requires table 15013109")
     terms = read(table.terms)
     if not re.search(r"이용허락범위\s*제한 없음", terms):
         raise ValueError(f"Recheck terms at {table.terms}")
@@ -104,4 +106,13 @@ def download(table, read=get):
                 "date": item[codes["데이터기준일자"]],
                 "province": region(item, codes),
             })
+            if classify_library:
+                rows[-1].update(
+                    kind=item[codes["도서관유형"]],
+                    district=item[codes["시군구명"]],
+                    unavailable=bool(re.search(
+                        r"폐관|임시휴관|폐업|운영중단|리모델링|장기휴관",
+                        str(item.get(codes["휴관일"]) or "").replace(" ", ""),
+                    )),
+                )
     return rows

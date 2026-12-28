@@ -31,7 +31,15 @@ export async function create(K, id = R.HOME) {
       Rg.put(CROSS, spot.field.x - at[0], spot.field.y, spot.field.z - at[1], blow); Rg.hide(WING, 2);
     },
     step(S, dt) {
-      if ((tick -= dt) <= 0) { tick = 2; if (!edge && S.far < 400) { stand(true); set(); } const f = spot.field; if (f) { f.y = high(f.x, f.z) - y0; S.R.put(CROSS, f.x - at[0], f.y, f.z - at[1], atan2(wind.x, wind.z)); const s2 = spot.sock2; s2.y = high(s2.x, s2.z) - y0; S.R.put(SOCK2, s2.x - at[0], s2.y, s2.z - at[1], atan2(wind.x, wind.z)); } }
+      if ((tick -= dt) <= 0) {
+        tick = 2;
+        if (!flight && S.far < 400) refreshLaunch();
+        const f = spot.field;
+        if (f) {
+          f.y = high(f.x, f.z) - y0; S.R.put(CROSS, f.x - at[0], f.y, f.z - at[1], atan2(wind.x, wind.z));
+          const s2 = spot.sock2; s2.y = high(s2.x, s2.z) - y0; S.R.put(SOCK2, s2.x - at[0], s2.y, s2.z - at[1], atan2(wind.x, wind.z));
+        }
+      }
       if (flight) show(dt); S.R.flush?.();
     },
     offers(S, offer) {
@@ -45,14 +53,32 @@ export async function create(K, id = R.HOME) {
   /** where the take off is: the first place in front of the summit, toward the wind, where the ground falls away steeply enough to run off.
       The height of ground far away is coarse, so this is looked for again once the walker is near (sure). */
   function stand(sure) {
-    const ux = sin(face), uz = cos(face); let d = 0; for (; d < 220; d += 5) { const x = at[0] + ux * d, z = at[1] + uz * d; if ((high(x, z) - high(x + ux * 40, z + uz * 40)) / 40 > .3) break; }
+    const ux = sin(face), uz = cos(face), d = R.launchEdge(id, r => high(at[0] + ux * r, at[1] + uz * r));
     const bx = at[0] + ux * d, bz = at[1] + uz * d, put = (k, f, side, r) => { const p = sure ? S.clear(bx + ux * f + uz * side, bz + uz * f - ux * side, r, 40) : [bx + ux * f + uz * side, bz + uz * f - ux * side]; spot[k] = { x: p[0], z: p[1], y: S.ground(...p) - y0 }; };
     put('board', -7, -4, 1.4); put('sock', -4, 7, .6); spot.go = { x: bx, z: bz, y: high(bx, bz) - y0 }; edge = sure;
   }
   function set() { const Rg = S.R, blow = atan2(wind.x, wind.z); Rg.put(BOARD, spot.board.x - at[0], spot.board.y, spot.board.z - at[1], face); Rg.put(SOCK, spot.sock.x - at[0], spot.sock.y, spot.sock.z - at[1], blow); }
+  function refreshLaunch() {
+    if (!edge) stand(true);
+    else if (id === 'yangbangsan') {
+      // Keep the board in reach when terrain arrives late. Move it only if the new runway runs uphill.
+      const { go, board, sock } = spot, y = high(go.x, go.z);
+      if (Math.abs(y - y0 - go.y) > .05 && high(go.x + sin(face) * 40, go.z + cos(face) * 40) > y) stand(true);
+      else {
+        go.y = y - y0;
+        board.y = S.ground(board.x, board.z) - y0; sock.y = S.ground(sock.x, sock.z) - y0;
+      }
+    } else return;
+    set();
+  }
   const month = () => K.kst().getUTCMonth() + 1, ok = () => R.flying(K.hour(), S.wet, S.wind, D, month());
   function about() { K.say(ok() ? '🪂 {name}: 해발 {high}m 정상에서 떠서 아래 착륙장에 내립니다. 비행은 {from}~{to}, 비나 눈, 강풍에는 쉽니다' : '🪂 {name}: 지금은 비행하지 않습니다. {from}~{to}, 비나 눈, 강풍이 없을 때 뜹니다', { name, high: D.high, from: R.hhmm(D.open), to: R.hhmm(D.close(month())) }); }
-  async function pay() { if (!ok()) return about(); if (!await K.pay(D.price)) return K.say('💸 돈이 모자랍니다'); K.kept.paid = S.day.n; K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 조종사가 장비를 채워 줍니다. 앞쪽 이륙장으로 가서 이륙하세요'); }
+  function pay() {
+    if (!ok()) return about();
+    return S.buy(spot.board, 2.6, D.price, () => !flight && ok() && K.kept.paid !== S.day.n, () => {
+      K.kept.paid = S.day.n; K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 조종사가 장비를 채워 줍니다. 앞쪽 이륙장으로 가서 이륙하세요');
+    });
+  }
 
   /** something else moved the player (a jump on the map, a taxi, a quest): the flight lets go instead of pulling them back */
   const jumped = (o, f) => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60 || !f; };

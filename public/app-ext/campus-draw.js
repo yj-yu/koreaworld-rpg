@@ -127,10 +127,36 @@ export async function prepareCampus(THREE, scene, renderer = globalThis.__koopRe
   // The lobbies behind the open doorways. A page without them still has its campus.
   // Take the mesh now: by the time the rooms are here it has left this scene.
   let shell = null; scene.traverse(o => { if (o.isMesh) shell ||= o; });
-  if (shell && globalThis.document?.baseURI) import(/* @vite-ignore */ new URL('campus/rooms.js', document.baseURI).href).then(m => m.openLobbies(THREE, shell)).catch(console.warn);
-  // Courts and bicycle stands around the buildings.
-  if (shell && globalThis.document?.baseURI) import(/* @vite-ignore */ new URL('campus/yard.js', document.baseURI).href).then(m => m.openYard(THREE, shell)).catch(console.warn);
+  if (shell && globalThis.document?.baseURI) openCampusDetails(THREE, shell);
   return mesh;
+}
+
+// Observe eviction before starting either import. The rooms and courts only
+// attach their own disposal listeners once their initial JSON has arrived.
+function openCampusDetails(THREE, shell) {
+  const visit = new AbortController();
+  const { signal } = visit;
+  shell.geometry.addEventListener('dispose', () => visit.abort());
+  const base = new URL('campus/', document.baseURI);
+  async function load(file) {
+    const response = await fetch(new URL(file, base), { signal });
+    if (!response.ok) throw new Error(file);
+    const data = await response.json();
+    if (signal.aborted) throw signal.reason;
+    return data;
+  }
+  async function start(file, open) {
+    try {
+      const module = await import(/* @vite-ignore */ new URL(file, base).href);
+      if (signal.aborted) return;
+      const layer = await module[open](THREE, shell, { load });
+      if (signal.aborted) layer.close();
+    } catch (error) {
+      if (!signal.aborted) console.warn(error);
+    }
+  }
+  start('rooms.js', 'openLobbies');
+  start('yard.js', 'openYard');
 }
 
 // A district of a city (scripts/gen-daejeon-districts.mjs): the same single draw, but its buildings stand far apart, so each one is

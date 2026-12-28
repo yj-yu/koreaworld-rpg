@@ -16,25 +16,28 @@ export function attachTrees(h) {
 export function detachTrees(h) {
   if (h.p.hs.delete(h) && h.on) {
     h.on = false;
-    if (h.p.im?.treeSlot?.startsWith('far')) {
-      // Revisit this patch on reattachment. Its neighbours can reuse
-      // their tests if the camera and the level of detail haven't moved.
-      h.checked = 0;
+    if (h.standView) {
+      // The far pool retires missing rows on the next scan. Unchanged
+      // neighbours can keep their visibility if the camera stayed put.
+      // This handle still needs a fresh test if reattached before the scan.
+      h.standView.checked = -1;
       h.p.scan = true;
     } else h.p.d = 1;
   }
 }
 
-// During a staged upload the patches have left their pools. Include
-// them when a railway arrives before the tile is drawn.
-export function* waitingTrees(tiles) {
-  for (const e of tiles.values()) if (e.waiting)
-    for (const h of e.group.userData.shell) if (h.p) yield h;
-}
-
 export function createTilePresentation(scene, pool, free, dispose, mask) {
   const staged = [];
+  // A newer tile can overtake one that never made it to the screen.
+  // Queue the tile once, so both cancellation and reveal release every
+  // remaining stand without retaining the scene until a later tick.
+  function unstage(e) {
+    if (!e.treeAt) return;
+    staged.splice(staged.lastIndexOf(e), 1);
+    e.treeAt = 0;
+  }
   function remove(e) {
+    unstage(e);
     const node = e.group || e.mesh;
     node.removeFromParent();
     free(node);
@@ -60,23 +63,30 @@ export function createTilePresentation(scene, pool, free, dispose, mask) {
 
     const reveal = () => {
       if (e.back) { remove(e.back); e.back = null; }
-      if (e.waiting) {
+      const waiting = e.waiting;
+      if (waiting) {
+        unstage(e);
         e.waiting = false;
         node.visible = true;
         if (e.lakeMesh) e.lakeMesh.visible = true;
+      }
+      if (ranges) {
         for (const h of ranges) {
           if (h.p) attachTrees(h); // treeFill publishes it when in view
-          else h.ok = 1;
+          else if (waiting) h.ok = 1;
         }
+        pool?.shown?.(ranges, node.userData.det);
       }
-      if (ranges) pool?.shown?.(ranges, node.userData.det);
       mask(e, true);
     };
     if (!ranges?.some(h => h.q)) return reveal();
     e.waiting = true;
     node.visible = false;
     if (e.lakeMesh) e.lakeMesh.visible = false;
-    for (const h of ranges) if (h.p) { detachTrees(h); staged.push(e, h); }
+    for (const h of ranges) if (h.p) {
+      detachTrees(h);
+      if (!e.treeAt) { e.treeAt = ranges.length; staged.push(e); }
+    }
     pool.stage(ranges, e.tx, e.tz, size, reveal);
   }
 
@@ -89,8 +99,10 @@ export function createTilePresentation(scene, pool, free, dispose, mask) {
   function prepare(ms, now = () => performance.now()) {
     const end = now() + ms;
     while (staged.length) {
-      const h = staged.pop(), e = staged.pop();
-      if (!e.waiting) continue;
+      const e = staged[staged.length - 1];
+      const h = (e.group || e.mesh).userData.shell[--e.treeAt];
+      if (!e.treeAt) staged.pop();
+      if (!h.p) continue;
       prepareStands(h);
       if (now() >= end) break;
     }

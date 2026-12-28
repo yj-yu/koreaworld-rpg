@@ -118,7 +118,10 @@ for (const v of low) { pool.push([v, 1]); while (pool.length > 1 && pool.at(-1)[
 const fit = mean(mean(pool.flatMap(([v, n]) => Array(n).fill(v)), 20), 20);
 // The plaza falls and Mojeongyo were modelled on these levels: keep them, then ease into the fitted ones.
 const kept = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')).s.slice(0, DATUM).map(r => r[4]) : [];
-const yTop = fit.map((v, i) => i < kept.length ? kept[i] : kept.length && i < DATUM + 40 ? kept.at(-1) + (v - kept.at(-1)) * (i - DATUM + 1) / 41 : v);
+// Seongbukcheon joins at 4436 m. The streets round the mouth stand at 18.9 m in the survey, 3 to 4 m under the terrain of the game, and the
+// tributary comes in under them: the bed goes down to meet it and rises nowhere further on.
+const LOW = [[3400, 99], [3400.1, 22.5], [4000, 20.2], [4435, 18.8], [4900, 18.2], [5200, 16.9], [5201, 99], [1e9, 99]], lowAt = s => { const i = LOW.findIndex(a => a[0] >= s), [p, u] = LOW[Math.max(0, i - 1)], [q, v] = LOW[i]; return i < 1 ? 99 : u + (v - u) * (s - p) / (q - p); };
+const yTop = mean(fit.map((v, i) => Math.min(v, lowAt(i * STEP))), 6).map((v, i) => i * STEP < 3300 || i * STEP > 5300 ? fit[i] : v).map((v, i) => i < kept.length ? kept[i] : kept.length && i < DATUM + 40 ? kept.at(-1) + (v - kept.at(-1)) * (i - DATUM + 1) / 41 : v);
 
 // crossings: any road segment that crosses the centerline
 const cross = [];
@@ -154,6 +157,8 @@ const out = {
   lane: street.lane,
   cross: merged.map(([a, b]) => [r1(a), r1(b)]),
 };
+// the wall opens where Seongbukcheon runs in: [from, to, side], side -1 for the north (scripts/build-seongbukcheon.mjs, run this again after it)
+{ const f = path.join(ROOT, 'public/data/seongbukcheon.json'); if (fs.existsSync(f)) { const w = JSON.parse(fs.readFileSync(f, 'utf8')).join.map(([x, z]) => { let m = [1e9, 0]; for (let i = 0; i + 1 < N; i++) { const [p, q] = S[i], u = S[i + 1][0] - p, v = S[i + 1][1] - q, t = Math.max(0, Math.min(1, ((x - p) * u + (z - q) * v) / (u * u + v * v))), d = Math.hypot(x - p - u * t, z - q - v * t); if (d < m[0]) m = [d, (i + t) * STEP]; } return m[1]; }).sort((p, q) => p - q); out.mouth = [[r1(w[0]), r1(w[1]), -1]]; } }
 const level = underMojeon(out); Object.assign(level, places({ ...level, cross: [...level.cross, ...street.feet].sort((a, b) => a[0] - b[0]) })); // no stair or stepping stones under a footbridge
 const txt = JSON.stringify(level);
 const lenKm = (N - 1) * STEP / 1000, narrowed = out.s.filter(r => r[2] + r[3] < targetW(r[0]) - 1).length;

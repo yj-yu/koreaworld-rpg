@@ -245,6 +245,10 @@ export function boarding(field,stands,ready,detach,time=clock) {
       if(allowed(a,z,open))x=a;
       if(!screened&&b<scanLine)continue;
       if(allowed(x,b,open))z=b;
+      // At the foot of the arrival stairs the path narrows twice.
+      // Slide a blocked forward step inward, leaving steering untouched.
+      else if(leavingHall && dz>0 && z>6 && z<8.45 && Math.abs(dx)<1e-7 && Math.abs(x)<2.1)
+        x+=clamp(-x,-dz,dz);
     }
     // The gate releases the stand as soon as the passenger reaches the
     // lounge. Keep directions separate from that boarding state. A long

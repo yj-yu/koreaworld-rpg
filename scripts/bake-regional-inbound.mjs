@@ -5,7 +5,43 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { makeLinks } from './bake-regional-links.mjs';
 
-import { connections } from '../public/app-ext/regional/access/rail-change.js';
+import { connectionShift } from '../public/app-ext/regional/access/rail-change.js';
+
+// Index all first-leg service days once per origin. The directory only
+// needs existence, so a destination served every day can stop immediately.
+export function transferCalendar(origin) {
+  const calls = origin.places.map(() => []);
+  const index = new Map(origin.places.map(([name, x, z], i) => [x + '_' + z, { name, calls: calls[i] }]));
+  for (const trip of origin.trips) {
+    for (let i = 4; i < trip.length; i += 2) calls[trip[i]].push(trip, trip[i + 1]);
+  }
+  return target => {
+    const shared = target.places.map(([name, x, z]) => {
+      const entry = index.get(x + '_' + z);
+      return entry?.name === name ? entry.calls : null;
+    });
+    let days = 0;
+    for (const next of target.trips) {
+      const end = 2879 - next[3];
+      for (let i = 4; i < next.length; i += 2) {
+        const list = shared[next[i]];
+        if (!list) continue;
+        const start = 2879 - next[i + 1];
+        for (let j = 0; j < list.length; j += 2) {
+          const trip = list[j];
+          if (!(trip[0] & ~days)) continue;
+          const shift = connectionShift(trip, list[j + 1], next, start, end);
+          if (shift === null) continue;
+          // Rotate the second train's mask back to the first service day.
+          const offset = (shift + 7) % 7;
+          days |= trip[0] & ((next[0] >>> offset) | (next[0] << (7 - offset)));
+          if (days === 127) return days;
+        }
+      }
+    }
+    return days;
+  };
+}
 
 // Compute reachability offline so the phone can skip impossible destinations
 // without downloading each station's inbound timetable.
@@ -13,14 +49,12 @@ function addDirectories(pages, names, outbound) {
   const arrivals = names.map(([, x, z]) => JSON.parse(pages.get(x + '_' + z + '.json')));
   for (const [key, raw] of outbound) {
     const origin = JSON.parse(raw);
+    const daysTo = transferCalendar(origin);
     const rows = [];
     for (const target of arrivals) {
       const [, x, z] = target.from;
       if (origin.from[1] === x && origin.from[2] === z) continue;
-      let days = 0;
-      for (let day = 0; day < 7; day++) {
-        if (connections(origin, target, day).length) days |= 1 << day;
-      }
+      const days = daysTo(target);
       if (days) rows.push(days === 127 ? target.from : [...target.from, days]);
     }
     const text = JSON.stringify(rows) + '\n';

@@ -1,4 +1,5 @@
 // Seats and tracks in the model of a ground, read from the heights of all its faces on a grid.
+import { rowFit } from './row-fit.mjs';
 import { hash } from '../../public/nature/kit.js';
 
 const { PI, abs, cos, floor, hypot, round, sin } = Math;
@@ -12,14 +13,15 @@ const at = ({ n, cell, half, up }, x, z) => {
 const near = (levels, y, reach) => levels.find(h => abs(h - y) <= reach);
 
 /** [[x, y, z], ...] of places in the stands: the floor rises away from the field on both sides of the place, like rows do, with room for a head above */
-export function seatsOf(grid, { at: [cx, cy, cz], kind, dir }) {
+function candidates(grid, { at: [cx, cy, cz], kind, dir }, stride) {
   const ahead = kind === 'baseball' ? 45 : 0; // the stands look at the infield and the grass behind it
   const [mx, mz] = [cx + cos(dir * PI / 180 || 0) * ahead, cz + sin(dir * PI / 180 || 0) * ahead];
   const found = [];
-  const step = 4;
-  for (let x = -166; x < 166; x += step) {
-    for (let z = -166; z < 166; z += step) {
-      const [px, pz] = [x + 2 * hash(x, z, 1), z + 2 * hash(x, z, 2)];
+  // Shallow tiers outside a cycling bank can span several survey cells.
+  const step = kind === 'velodrome' && stride < 4 ? 6 : 4;
+  for (let x = -166; x < 166; x += stride) {
+    for (let z = -166; z < 166; z += stride) {
+      const [px, pz] = [x + stride / 2 * hash(x, z, 1), z + stride / 2 * hash(x, z, 2)];
       const far = hypot(px - mx, pz - mz);
       if (far < 30 || far > 150) continue;
       const [ox, oz] = [(px - mx) / far * step, (pz - mz) / far * step];
@@ -32,7 +34,24 @@ export function seatsOf(grid, { at: [cx, cy, cz], kind, dir }) {
       }
     }
   }
-  return found.map((p, i) => [hash(i, 7), p]).sort((a, b) => a[0] - b[0]).slice(0, MOST).map(([, p]) => p.map(v => round(v * 10) / 10));
+  return found.map((p, i) => [hash(i, 7), p]).sort((a, b) => a[0] - b[0]).map(([, p]) => p.map(v => round(v * 10) / 10));
+}
+
+// Keep the original order and count where possible. Fill any gaps from
+// finer candidates with exactly the same support and headroom checks.
+export function seatsOf(grid, row, model, meta) {
+  const found = [], fits = rowFit(model, row, meta);
+  let target = MOST;
+  for (const stride of [4, 2, 1, .5, .25]) {
+    const choices = candidates(grid, row, stride);
+    if (stride === 4) target = Math.min(MOST, choices.length);
+    if (!target) break;
+    for (const seat of choices) {
+      if (fits(seat, found)) found.push(seat);
+      if (found.length === target) return found;
+    }
+  }
+  return found;
 }
 
 /** The racing line of a banked track: 48 points round it, a little up the banking. { centre: [x, y, z], line } */

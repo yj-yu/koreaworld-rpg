@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { decode, distance } from '../public/journey/trails/line.js';
-import { begin, step, heading, record } from '../public/journey/trails/walk.js';
+import { begin, step, heading, nextTurn, record } from '../public/journey/trails/walk.js';
 import { readJournal, saveLeg, finished } from '../public/journey/trails/journal.js';
 import { activeTrip, startTrip } from '../public/journey/trails/session.js';
 import { mount } from '../public/journey/trails/index.js';
@@ -29,6 +29,11 @@ for (const row of rows) {
   if (row.part > 1) {
     const previous = rows.find(r => r.key === row.key.replace(/-\d+$/, '-' + (row.part - 1)));
     assert.ok(distance(load(previous).points.at(-1), row) < 1.5);
+  }
+  // Every stage, including the last metres and fractional positions.
+  for (let at = 0; at < length; at += 97.25) {
+    const preview = heading(line, at).turn;
+    assert.deepEqual(nextTurn(line, at, 35), preview && preview.in <= 35 ? preview : null);
   }
   if (!full && groups.has(row.group)) continue;
   groups.add(row.group);
@@ -202,6 +207,56 @@ forecast.cancel();
 await Promise.resolve();
 assert.ok(pending[0].aborted);
 assert.equal(forecast.take(), null);
+// A tunnel or weak signal on the last approach should not disable the
+// next stage for the entire walk. Retry only from new valid samples.
+{
+  let attempts = 0;
+  const link = continuation(ctx, first, route, () => true, async () => {
+    if (++attempts < 3) throw Error('offline');
+    return second;
+  });
+  const near = { at: first.length - 100, last: {} };
+  link.approach(near);
+  await new Promise(resolve => setImmediate(resolve));
+  time += 1900;
+  link.approach(near);
+  assert.equal(attempts, 1);
+  time += 101;
+  link.approach({ ...near, last: null });
+  assert.equal(attempts, 1);
+  link.approach(near);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(attempts, 2);
+  time += 6001;
+  link.approach(near);
+  await new Promise(resolve => setImmediate(resolve));
+  currentPos = second.point(0);
+  assert.equal(link.take(), second);
+  link.cancel();
+  currentPos = first.point(0);
+  let requests = 0, reject;
+  const outage = continuation(ctx, first, route, () => true, () => {
+    requests++;
+    return new Promise((resolve, fail) => { reject = fail; });
+  });
+  outage.approach(near);
+  const late = reject;
+  outage.cancel();
+  outage.approach(near);
+  late(Error('cancelled'));
+  await new Promise(resolve => setImmediate(resolve));
+  time += 10000;
+  outage.approach(near);
+  assert.equal(requests, 2, 'old failure cannot unlock an in-flight request');
+  for (let i = 0; i < 5; i++) {
+    reject(Error('offline'));
+    await new Promise(resolve => setImmediate(resolve));
+    time += 10000;
+    outage.approach(near);
+  }
+  assert.equal(requests, 4, 'one cancelled and three attempts, no unlimited retries');
+  outage.cancel();
+}
 let downloads = 0;
 globalThis.fetch = async url => {
   const key = url.pathname.split('/').at(-1).replace('.json', '');
@@ -243,6 +298,20 @@ time += 1000;
 currentPos = first.point(6);
 tick();
 assert.ok(background.state.at > 5);
+// Another tab has already completed the target since the preview opened.
+assert.ok(saveLeg(actor, second.row.key, { revision: second.row.revision,
+  at: Math.floor(second.length), seen: [], day: 21000 }, null, storage));
+const listener = tick;
+assert.equal(startTrip(ctx, second), null);
+assert.equal(activeTrip(ctx), background, 'a rejected destination must not stop a live trip');
+assert.equal(tick, listener);
+const set = storage.setItem;
+storage.setItem = () => { throw Error('quota'); };
+try {
+  assert.equal(startTrip(ctx, line), null);
+  assert.equal(activeTrip(ctx), background, 'a failed replacement leaves the original trip active');
+  assert.equal(tick, listener);
+} finally { storage.setItem = set; }
 document.hidden = true;
 document.dispatchEvent(new Event('visibilitychange'));
 assert.ok(readJournal(actor).legs[first.row.key].at >= 5);

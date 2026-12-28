@@ -12,6 +12,7 @@ const LEAVE = 1.15; // an animal keeps its fine shape a little beyond the distan
 export const REACH = {
   hanwoo: [70, 260], dairy: [70, 260], horse: [70, 260], sheep: [45, 230], goat: [40, 210], dog: [32, 130], hen: [18, 80], rooster: [18, 85], cat: [16, 65],
   pipes: [0, 190], boards: [0, 220], feed: [0, 110], coop: [35, 120],
+  runner: [32, 130],
   ...SAFARI_REACH,
 };
 

@@ -58,8 +58,11 @@ export async function create(K) {
       : s === 'calm' ? '⛵ {name}: 지금은 바람이 초속 약 {w}m로 너무 약해 배를 내지 않습니다' : s === 'strong' ? '⛵ {name}: 지금은 바람이 초속 약 {w}m로 너무 세어 배를 내지 않습니다' : '⛵ {name}: 지금은 배를 내지 않습니다. 9시~18시에 엽니다', slots);
   }
   const moved = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 80; };
-  async function go() {
-    if (me) return; if (how() !== 'on') return about(); if (!await K.pay(R.PRICE)) return K.say('💸 돈이 모자랍니다'); if (me || !S.on) return;
+  function go() {
+    if (me) return; if (how() !== 'on') return about();
+    return S.buy(spot, 3, R.PRICE, () => !me && how() === 'on', launch);
+  }
+  function launch() {
     // pushed off from the head of the pontoon, the bow to where the water is open furthest, but never closer to the wind than a boat can sail
     const [x0, z0] = world(LONG + 6, 0), from = atan2(-wind.x, -wind.z); let y0 = F.yaw, most = -1;
     for (let i = 0; i < 24; i++) { const y = i * PI / 12; if (cos(y - from) > .55) continue; let d = 0; while (d < 300 && wet(x0 + sin(y) * (d + 10), z0 + cos(y) * (d + 10))) d += 10; d += 20 * cos(y - F.yaw); if (d > most) { most = d; y0 = y; } }

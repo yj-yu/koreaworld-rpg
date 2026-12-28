@@ -4,7 +4,7 @@
 //
 // Three refreshes the values of one object only when that object changed. A value that is different for each object
 // would keep the camera of an older frame, so anything still must need no value of its own.
-import { Matrix4, Vector4 } from 'three/webgpu';
+import { BlendMode, CustomBlending, Matrix4, MaxEquation, NoBlending, OneFactor, Vector4 } from 'three/webgpu';
 import { Fn, instanceIndex, positionView, renderGroup, uniform, uniformArray, varying, vec2, vec4 } from 'three/tsl';
 import { followsObject } from '../still.js';
 
@@ -28,6 +28,18 @@ export function copySteps(d, matrices, count) {
     places[i * 3] = x; places[i * 3 + 1] = y; places[i * 3 + 2] = z;
   }
   d.places = last; d.last = places; d.count = count;
+}
+
+// Every material writes its motion over what is there. One with keepsMotion leaves the larger of the two, so where it writes less
+// than any motion the thing behind it keeps its own.
+// Three has one blend for all materials of a target and reads it while it makes the pipeline of an object, so it is set for each.
+export const motionBlend = Object.assign(new BlendMode(NoBlending), { blendSrc: OneFactor, blendDst: OneFactor, blendEquation: MaxEquation });
+export function watchBlend(backend) {
+  const make = backend.createRenderPipeline;
+  backend.createRenderPipeline = function (object, promises) {
+    motionBlend.blending = object.material.keepsMotion ? CustomBlending : NoBlending;
+    try { return make.call(this, object, promises); } finally { motionBlend.blending = NoBlending; }
+  };
 }
 
 export function createMotion() {

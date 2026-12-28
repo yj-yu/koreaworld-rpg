@@ -40,12 +40,15 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Regional trail atlas / 지역 탐방로 자료 (`public/data/trails/`), © OpenStreetMap contributors (ODbL-1.0), Mapzen Terrain Tiles (USGS, NOAA). [Sources and limits / 출처와 범위](docs/TRAIL-ATLAS.md)
 - Elevation / DEM (`public/chunks/terrain_*.bin`, `public/data/korea-overview.bin`):
   AWS Terrain Tiles (SRTM / ETOPO1 / GMTED2010 public domain sources)
+- Offline elevation estimates in Jeongseon and Danyang / 정선과 단양의 오프라인 고도 추정값 (`public/data/arihills.bin`, `public/data/yangbangsan.bin`). [Sources and terms / 자료 출처와 이용 조건](docs/ASSETS.md). Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - Wind turbines and solar parks (`data/energy/`, `public/data/nature/wind-farms.json`, `public/data/solar/`): Korea Energy Agency (data.go.kr 15085304, no restriction on use)
   and Global Renewables Watch v1.0, Copyright (c) Microsoft Corporation, MIT License
   (https://github.com/microsoft/global-renewables-watch/blob/main/LICENSE; the permission notice printed below for Rocketbox applies in the same words).
   Solar outlines marked 1 in `data/energy/solar-parks.json` come from OpenStreetMap contributors (ODbL-1.0).
   풍력발전기와 태양광 단지 위치: 한국에너지공단 풍력기 위치정보(이용허락범위 제한 없음), Global Renewables Watch(MIT, 일부 외곽선은 OpenStreetMap ODbL).
 - Public cemeteries and hot springs outside Seoul / 서울 밖 공원묘지와 온천 (`public/data/country/cemeteries.json`, `springs.json`): bus stop names from data.go.kr (no restriction on use) and OpenStreetMap contributors via Overture Maps (ODbL-1.0); clearings from ESA WorldCover 2021 (CC BY 4.0); outlines of buildings from the regional tiles named here (V-World KOGL Type 1, OpenStreetMap ODbL-1.0); firms from Overture Maps places (CDLA-Permissive-2.0). Grounds and choice of building are estimated
+- Seongbukcheon / 성북천 (`data/seongbukcheon-line.json`, `data/seongbukcheon-footbridges.json`, `public/data/seongbukcheon.json`): stream line, paths and footbridges from OpenStreetMap contributors via Overture Maps (ODbL-1.0); street heights from the NGII HD road map (국토지리정보원 정밀도로지도, KOGL Type 1). Width, banks and depth are estimates. See [docs/SEONGBUKCHEON.md](docs/SEONGBUKCHEON.md)
+- Trees along Seongbukcheon / 성북천 가로수 (`public/data/seongbukcheon-trees.json`): species by 50 m cell from 서울시 가로수 위치정보 2026 (서울 열린데이터광장, 공공누리 제1유형). Side and spacing are estimates.
 - Recreational forests, camp sites and hot springs / 자연휴양림, 캠핑장, 온천 (`data/retreats/`, `public/data/country/retreats.json`): national standard data of recreational forests
   (data.go.kr 15013111, no restriction on use), tourism information of the Korea Tourism Organization (KOGL Type 1), facts of the Ministry of the Interior and Safety and the Korea Forest Service.
 - Heritage sites and protected old trees outside Seoul (`data/heritage/`, `public/data/heritage-kr/`): register of the Korea Heritage Service (open API of www.khs.go.kr: names, classes and positions only)
@@ -161,6 +164,7 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Road names: Ministry of the Interior and Safety road name address map (KOGL Type 1)
 - Junction names outside Seoul / 서울 밖 교차로 이름 (`public/data/junction-names/`): (c) OpenStreetMap contributors (ODbL-1.0), with data.go.kr 15063101 충청남도, 15110217 대전광역시, 15084050 부산광역시 (이용허락범위 제한 없음). The English lines are romanised by the game
 - Road signs outside Seoul / 서울 밖 도로 표지 (`public/data/road-signs/`): junction names, exit numbers, destinations and route numbers (c) OpenStreetMap contributors (ODbL-1.0). Positions are estimates
+- Apartment block numbers and tower names outside Seoul / 서울 밖 아파트 동 번호와 건물 이름 (`public/data/building-names/`): Overture Maps buildings theme, names (c) OpenStreetMap contributors (ODbL-1.0). Size, place and colour of the lettering are estimates
 - Enforcement cameras / 무인교통단속카메라 (`public/data/enforcement/`, `data/enforcement-cameras/`): National Police Agency and local governments, 전국무인교통단속카메라표준데이터 (data.go.kr 15028200, fetched 2026-12-28), no restriction on use (이용허락범위 제한 없음). Places are moved to the nearest road of the game
 - Parking lots outside Seoul (`public/data/parking-std/`): Ministry of the Interior and Safety national parking lot standard data
   (전국주차장정보표준데이터, data.go.kr 15012896, data of 2026-11-20), KOGL Type 1 (공공누리 제1유형), read from the per-province files of

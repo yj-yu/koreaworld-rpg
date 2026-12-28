@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { Store, chipBuffer, createBatches, inShadow, layoutOf } from '../public/people/batch.js';
+import { createMaterials } from '../public/people/materials.js';
 import { SHARE } from '../public/people/parts.js';
 import { createLevels, QUALITY } from '../public/people/levels.js';
 import { patternPoints } from '../public/people/props.js';
@@ -126,9 +127,17 @@ import { arrival, castLooks } from '../public/people/walkers.js';
   const tex = () => ({ value: new THREE.Texture() }), pair = () => ({ c: { name: 'c' + pair.n, at: 'at_big', texture: tex() }, n: { name: 'n' + pair.n++, at: 'at_big', texture: tex() } }); pair.n = 0;
   const art = { plain: () => new THREE.Texture(), skin: { name: 'aSkin', at: 'at_skin', texture: tex() }, old: { name: 'aOld', at: 'at_old', texture: tex() }, weave: { name: 'aWeave', at: 'at_weave', texture: tex() }, big: pair(), small: pair() };
   const size = [30, 30], B = createBatches({ THREE, renderer: {}, live: 4, people: 8, art, sizes: { skin: size, eyes: size, teeth: size, lash: size, cloth: size, hair: size, prop: size, far: size } }); let seen = 0;
+  // Off the face, an entire neck or hand triangle can fall beyond both edges. Keep its gradients up to the texture lookup.
+  const skinUV = (fs, batch) => {
+    assert.match(fs, /texture2D\(\s*uClose,\s*fu\s*\)/, 'the close face map receives continuous UVs');
+    assert.match(fs, batch ? /of_uOld\(\s*hu\s*\)/ : /texture2D\(\s*uOld,\s*hu\s*\)/, 'the older face map receives continuous UVs');
+  };
+  const solo = createMaterials(THREE).skin({ map: tex().value, old: tex().value, close: tex().value, hair: [0, 0, 0], face: {} });
+  const shader = { ...THREE.ShaderLib.physical, uniforms: {} }; solo.onBeforeCompile(shader, {}); skinUV(shader.fragmentShader, false);
   for (const [kind, s] of Object.entries(B.stores)) {
     const m = s.mesh.material, lib = THREE.ShaderLib[m.isMeshBasicMaterial ? 'basic' : 'physical'], sh = { uniforms: THREE.UniformsUtils.clone(lib.uniforms), vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
     m.onBeforeCompile(sh, {}); assert.match(sh.vertexShader, /getIndirectIndex\(gl_DrawID\)/, kind); seen++;
+    if (kind === 'skin') skinUV(sh.fragmentShader, true);
     if (kind === 'ground') assert.match(sh.fragmentShader, /sole\(vSpot, vBall\[0\], vBall\[1\]\).*sole\(vSpot, vBall\[4\], vBall\[5\]\)/);
     if (kind === 'far' || kind === 'ground') continue; for (const name of Object.keys(B.layouts[kind])) assert.doesNotMatch(sh.vertexShader + sh.fragmentShader, new RegExp(`uniform\\s+\\w+\\s+${name}\\s*;`), `${kind}: ${name} is still one value for everybody`);
   }

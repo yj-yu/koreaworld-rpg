@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TILE, encodeVillages } from '../public/countryside/village-format.js';
+import { TILE, encodeVillages, decodeVillages } from '../public/countryside/village-format.js';
 import { housesOf } from './lib/country/houses.mjs';
 import { clusters } from './lib/country/clusters.mjs';
 import { gateOf, yardsOf } from './lib/country/places.mjs';
@@ -67,8 +67,22 @@ export function bake(log = () => {}) {
     towns: [...names.keys()],
   };
   joinTownships(index, files);
+  index.overhang = index.tiles.map(key => overhang(files.get('v_' + key + '.bin')));
   files.set('index.json', Buffer.from(JSON.stringify(index) + '\n'));
   return files;
+}
+
+// How far a village can extend beyond each tile edge, in whole metres.
+// Use the packed centre and radius so rounding agrees with the game.
+export function overhang(bytes) {
+  const edge = [0, 0, 0, 0];
+  for (const { x, z, r } of decodeVillages(0, 0, bytes)) {
+    edge[0] = Math.max(edge[0], r - x);
+    edge[1] = Math.max(edge[1], r - z);
+    edge[2] = Math.max(edge[2], x + r - TILE);
+    edge[3] = Math.max(edge[3], z + r - TILE);
+  }
+  return edge.map(Math.ceil);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

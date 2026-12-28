@@ -157,8 +157,14 @@ export function createPoser(bank, person) {
     hips(x, y, z, planted = true) { const w = o.w, feet = ['L', 'R'].map(s => [wp[at[`Foot.${s}`]].slice(), wq[at[`Foot.${s}`]].slice()]); root[0] += x * w; root[1] += y * w; root[2] += z * w; fk(); if (planted) ['L', 'R'].forEach((s, i) => o.foot(s, feet[i][0], feet[i][1], 1)); },
     tilt(pitch, yaw = 0, roll = 0, lift = 0) { const w = o.w; lq[at.Body] = mulQ(slerp([0, 0, 0, 1], mulQ(axisQ(0, 1, 0, yaw), mulQ(axisQ(1, 0, 0, pitch), axisQ(0, 0, 1, roll))), w), lq[at.Body]); root[1] += lift * w; fk(); },
     height(y) { root[1] += (y - wp[at.Hips][1]) * o.w; fk(); },
-    // ankle to a point of the whole person; pole: where the knee points
-    foot(s, p, q, k = o.w, pole) { const L = legs[s], i = at[`Foot.${s}`], keep = q || wq[i].slice(), ahead = turn(keep, turn(conj(J[`Foot.${s}`].q), [0, 0, 1])), r = bend(L, p, pole || plus([0, .05, 1], ahead, .8), k); setW(L.a, r.a); wp[L.b] = plus(wp[L.a], turn(wq[L.a], off[L.b])); setW(L.b, slerp(wq[L.b], r.b, k)); wp[i] = plus(wp[L.b], turn(wq[L.b], off[i])); setW(i, keep); again(`UpperLeg.${s}`); },
+    // ankle to a point of the whole person; pole: where the knee points. A flat sole releases a toe curled by the clip.
+    foot(s, p, q, k = o.w, pole, flat = false) { const L = legs[s], i = at[`Foot.${s}`], keep = q || wq[i].slice(), ahead = turn(keep, turn(conj(J[`Foot.${s}`].q), [0, 0, 1])), r = bend(L, p, pole || plus([0, .05, 1], ahead, .8), k); setW(L.a, r.a); wp[L.b] = plus(wp[L.a], turn(wq[L.a], off[L.b])); setW(L.b, slerp(wq[L.b], r.b, k)); wp[i] = plus(wp[L.b], turn(wq[L.b], off[i])); setW(i, keep);
+      if (flat) {
+        const toe = `Toe.${s}`, j = at[toe];
+        if (j != null) lq[j] = slerp(lq[j], mulQ(conj(J[`Foot.${s}`].q), J[toe].q), k);
+      }
+      again(`UpperLeg.${s}`);
+    },
     knee(s, thigh, shin, out = 0) { const k = s === 'L' ? 1 : -1, w = o.w; spin(`UpperLeg.${s}`, slerp([0, 0, 0, 1], mulQ(axisQ(0, 0, 1, out * k), axisQ(1, 0, 0, -thigh)), w)); again(`UpperLeg.${s}`); spin(`LowerLeg.${s}`, axisQ(1, 0, 0, shin * w)); again(`UpperLeg.${s}`); },
     shoulders(lift, ahead = 0) { for (const [s, k] of [['L', 1], ['R', -1]]) { spin(`Shoulder.${s}`, mulQ(axisQ(0, 1, 0, -k * ahead * o.w), axisQ(0, 0, 1, k * lift * o.w))); again(`Shoulder.${s}`); } },
     // goal: { at: spot or 'air', off, palm, fingers, pole, hand, via, k }. 'air' starts at the shoulder and counts in arm lengths; '~' takes the spot on the other side.

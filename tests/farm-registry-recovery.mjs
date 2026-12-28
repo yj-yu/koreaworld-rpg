@@ -32,7 +32,7 @@ for (let frame = 0; frame < 600; frame++) {
 }
 console.log({ requests, optional, checks });
 assert.equal(requests, 4, 'immediate, then at 1, 3 and 7 seconds');
-assert.equal(optional, 5, 'retain salt pans and retry the unavailable district index');
+assert.equal(optional, 3, 'salt once, district at first entry and on the 7-second retry');
 assert.equal(checks, 0);
 online = true;
 network.dispatchEvent(new Event('online'));
@@ -43,6 +43,7 @@ tick();
 await turn();
 tick();
 assert.equal(requests, 5);
+assert.equal(optional, 4, 'online retries the missing district immediately and retains salt');
 assert.equal(checks, 1, 'terrain generation resumes after connectivity returns');
 farm.dispose();
 now += 60000;

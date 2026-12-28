@@ -41,7 +41,7 @@ void main() {
 }`;
 
 export function createSeaLights(env, scene) {
-  const { THREE } = env, U = { uSeaT: { value: 0 }, uSeaOn: { value: 0 }, uSeaMist: { value: 0 } }; let mesh = null, rows = null, wait = 0; const stats = { lights: 0, beams: 0 };
+  const { THREE } = env, U = { uSeaT: { value: 0 }, uSeaOn: { value: 0 }, uSeaMist: { value: 0 } }; let mesh = null, rows = null, visible = [], wait = 0; const stats = { lights: 0, beams: 0 };
   function build() {
     const P = [], I = []; for (const x of [0, 1]) for (const y of [-1, 0, 1]) P.push(x, y, 0); I.push(0, 1, 3, 3, 1, 4, 1, 2, 4, 4, 2, 5); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.push(x, y, 1); I.push(6, 7, 8, 6, 8, 9);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aSea', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
@@ -57,7 +57,10 @@ export function createSeaLights(env, scene) {
       const on = max(0, min(1, ((glow || 0) - .15) / .5)), L = on > 0 ? rows.filter(r => hypot(r.x - px, r.z - pz) < SEEN) : []; stats.lights = L.length;
       if (!L.length) { mesh?.removeFromParent(); stats.beams = 0; wait = 0; return; }
       const W = globalThis.__game?.weather; U.uSeaOn.value = on; U.uSeaMist.value = { fog: 1, rain: .7, storm: .8, snow: .7 }[W?.mode] || 0;
-      if (wait-- > 0 && mesh?.parent) return; wait = 6; if (!mesh) build();
+      if (wait-- > 0 && mesh?.parent && L.length === visible.length && L.every((r, i) => r === visible[i])) return;
+      visible = L;
+      wait = 6;
+      if (!mesh) build();
       const M = mesh.instanceMatrix.array, lit = mesh.geometry.attributes.aLit; let n = 0; mesh.position.set(Math.round(px), 0, Math.round(pz)); // near the player, so that places far from Seoul stay exact
       for (const { l, x, z } of L) for (const b of beams(l)) { if (n >= MOST) break; const o = n * 16, y = env.H(x, z); M.fill(0, o, o + 16); M[o] = M[o + 5] = M[o + 10] = M[o + 15] = 1; M[o + 12] = x - mesh.position.x; M[o + 13] = max(l[7], Number.isFinite(y) ? y : 0) + l[3] - 1.6; M[o + 14] = z - mesh.position.z; lit.array.set([b.turn, b.behind], n++ * 2); }
       mesh.count = stats.beams = n; mesh.instanceMatrix.needsUpdate = lit.needsUpdate = true; mesh.updateMatrixWorld(); if (!mesh.parent) scene.add(mesh);

@@ -48,10 +48,16 @@ export function pairs(data, graph, origin, destination) {
 // infer a reverse trip. Decode each shared interchange at most once and
 // keep only onward calls in range of the destination.
 export function transfers(data, graph, origin, destination) {
+  return coachOptions(data, graph, origin, destination).changes;
+}
+
+// The guide offers both lists for a leg. Decode the nearby departures first
+// so a terminal used as both departure and transfer is still read only once.
+export function coachOptions(data, graph, origin, destination) {
   checkGraph(data, graph);
   const { places } = data;
   const a = copyStop(origin), b = copyStop(destination);
-  const result = [], starts = [], ends = [], onward = [];
+  const results = [], changes = [], starts = [], ends = [], onward = [];
   const chord = (p, q) => Math.hypot(p[1] - q[1], p[2] - q[2]);
   function distance(p, pin) {
     const dx = p[1] - pin[3], dz = p[2] - pin[4];
@@ -67,21 +73,30 @@ export function transfers(data, graph, origin, destination) {
     const start = distance(p, a);
     if (start <= RADIUS) starts.push({ from: id, start });
   }
-  if (!starts.length || !ends.length) return result;
-  // A later departure cannot beat the eighth walk once its first walk alone
-  // is longer. Keep ties because the span and terminal IDs may break them.
+  if (!starts.length) return { results, changes };
   starts.sort((x, y) => x.start - y.start);
-  const direct = new Uint16Array(places.length), connections = [];
-  const rank = (x, y) => x.total - y.total || x.span - y.span || compare(x, y) || x.via - y.via;
-  for (const { from, start } of starts) {
-    if (result.length === LIMIT && start > result[LIMIT - 1].total) break;
-    // The origin ID plus one marks only this departure's direct links.
-    // Reuse the scratch space even when two origins share an interchange.
-    connections.length = 0;
-    visitLinks(graph.links[from], from, places.length, id => {
-      direct[id] = from + 1;
-      if (places[id][3]) connections.push(id);
+  for (const entry of starts) {
+    const { from, start } = entry;
+    const nearby = onward[from] = [], connections = entry.connections = [];
+    visitLinks(graph.links[from], from, places.length, to => {
+      if (places[to][3]) connections.push(to);
+      const end = ends[to];
+      if (end === undefined) return;
+      nearby.push(to);
+      const total = start + end;
+      if (results.length < LIMIT || total <= results[LIMIT - 1].total) {
+        retain(results, { from, to, start, end, total }, compare);
+      }
     });
+  }
+  // Validate departures even when no stop is within reach of the destination.
+  if (!ends.length) return { results, changes };
+  const direct = new Uint16Array(places.length);
+  const rank = (x, y) => x.total - y.total || x.span - y.span || compare(x, y) || x.via - y.via;
+  for (const { from, start, connections } of starts) {
+    if (changes.length === LIMIT && start > changes[LIMIT - 1].total) break;
+    // Only calls near the destination can rule out a one-change option.
+    for (const to of onward[from]) direct[to] = from + 1;
     for (const via of connections) {
       let targets = onward[via];
       if (!targets) {
@@ -90,22 +105,26 @@ export function transfers(data, graph, origin, destination) {
           if (ends[to] !== undefined) targets.push(to);
         });
       }
-      if (!targets.length) continue;
+      let first;
       for (const to of targets) {
         if (to === from || direct[to] === from + 1) continue;
         const end = ends[to], total = start + end;
-        if (result.length === LIMIT && total > result[LIMIT - 1].total) continue;
-        const span = chord(places[from], places[via]) + chord(places[via], places[to]);
-        const route = { from, via, to, start, end, total, span };
-        let i = result.length;
-        while (i && rank(route, result[i - 1]) < 0) i--;
-        if (i === LIMIT) continue;
-        for (let j = Math.min(result.length, LIMIT - 1); j > i; j--) result[j] = result[j - 1];
-        result[i] = route;
+        if (changes.length === LIMIT && total > changes[LIMIT - 1].total) continue;
+        first ??= chord(places[from], places[via]);
+        const span = first + chord(places[via], places[to]);
+        retain(changes, { from, via, to, start, end, total, span }, rank);
       }
     }
   }
-  return result;
+  return { results, changes };
+}
+
+function retain(list, option, order) {
+  let i = list.length;
+  while (i && order(option, list[i - 1]) < 0) i--;
+  if (i === LIMIT) return;
+  for (let j = Math.min(list.length, LIMIT - 1); j > i; j--) list[j] = list[j - 1];
+  list[i] = option;
 }
 
 export function rankPairs(places, origin, destination, destinations) {

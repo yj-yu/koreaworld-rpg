@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { clock, iso } from '../public/journey/rural/daily.js';
-import { regions, route } from '../public/journey/rural/places.js';
-import { blank, execute, valid } from '../public/journey/rural/ledger.js';
+import { clock, iso, invoice } from '../public/journey/rural/daily.js';
+import { regions, route, fairOptions } from '../public/journey/rural/places.js';
+import { blank, execute, valid, available } from '../public/journey/rural/ledger.js';
+import { quote, holdOptions } from '../public/journey/rural/planner.js';
 import { weekPlan } from '../public/journey/rural/week-plan.js';
 import { load, transact } from '../public/journey/rural/store.js';
 
@@ -61,6 +62,30 @@ for (const [region, site] of Object.entries(regions)) {
   }
 }
 assert.ok(closed > 0);
+// The picker reuses supply and staff within a row only. Compare against
+// independent quotes when a fresh batch crosses into the next month.
+for (const [region, crop] of [['jeju', 'tangerine'], ['sinan', 'laver'], ['ulleung', 'squid']]) {
+  const env = { ...now, ...clock(new Date(2027, 0, 31, 10)), mode: 'drive' };
+  const channels = ['wholesale', fairOptions(region).at(-1).channel];
+  if (region === 'jeju') channels.push('island');
+  for (const channel of channels) for (const pack of ['plain', 'chill', 'cure']) {
+    const choice = { region, crop, channel, pack, centre: region === 'jeju' ? 39 : 0 };
+    const rows = weekPlan(old, env, choice, 40);
+    assert.equal(rows.length, 7);
+    for (const { plan, max, duty, bill } of rows) {
+      const then = { ...env, day: plan.day, month: new Date(plan.day * 86400000).getUTCMonth() + 1 };
+      assert.equal(max, available(old, region, crop, then, pack).max);
+      const lot = { ...plan, quantity: max, harvest: duty.harvest };
+      assert.deepEqual(bill, max ? quote(lot, then, old) : null);
+      if (!bill?.eligible) continue;
+      const [first, ...later] = holdOptions(lot, then, old);
+      assert.deepEqual(first, bill);
+      for (const { settlement, ...projected } of later) {
+        assert.deepEqual(projected, invoice(lot, settlement, old));
+      }
+    }
+  }
+}
 let raw = null;
 const storage = { getItem: () => raw, setItem: (_, value) => { raw = value; } };
 await transact(pin(plan), () => now, storage, null);

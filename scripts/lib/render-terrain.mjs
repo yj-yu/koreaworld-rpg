@@ -29,7 +29,15 @@ export function renderTerrain({ offline = false } = {}) {
         if (fs.existsSync(f + '.404')) return new Response(null, { status: 404 });
         if (!fs.existsSync(f)) {
           stats.net++;
-          let r; for (let k = 0; k < 4; k++) { try { r = await realFetch(s); if (r.ok || r.status === 404) break; } catch { r = null; } await new Promise(z => setTimeout(z, 1500 * (k + 1))); }
+          let r;
+          for (let k = 0; k < 4; k++) {
+            try {
+              r = await realFetch(s);
+              // tests/helpers/rendered-terrain.mjs deliberately blocks online requests with 599.
+              if (r.ok || r.status === 404 || r.status === 599) break;
+            } catch { r = null; }
+            if (k < 3) await new Promise(z => setTimeout(z, 1500 * (k + 1)));
+          }
           if (!r?.ok) { if (r?.status === 404) fs.writeFileSync(f + '.404', ''); else throw new Error(`[render-terrain] fetch failed ${s}`); return new Response(null, { status: 404 }); }
           fs.writeFileSync(f, Buffer.from(await r.arrayBuffer()));
         } else stats.cached++;
@@ -56,7 +64,19 @@ export function renderTerrain({ offline = false } = {}) {
       else {
         const buf = await kr.buildTerrain(tx, tz, undefined, false);
         if (!buf) t = { n: 0, cover: null };
-        else { const d = decodeTerrainTile(buf, 1); t = { n: d.n, cover: d.cover }; const b = Buffer.alloc(2 + d.cover.length); b.writeUInt16LE(d.n, 0); Buffer.from(d.cover).copy(b, 2); fs.writeFileSync(f, b); }
+        else {
+          const d = decodeTerrainTile(buf, 1);
+          t = { n: d.n, cover: d.cover };
+          // The streamer can still draw provisional ground after a failed DEM
+          // or vector request. A later run must get another chance to build it.
+          // Confirmed 404s are resolved sources, as in the offline renderer.
+          if (!kr.demMissed(tx, tz)) {
+            const b = Buffer.alloc(2 + d.cover.length);
+            b.writeUInt16LE(d.n, 0);
+            Buffer.from(d.cover).copy(b, 2);
+            fs.writeFileSync(f, b);
+          }
+        }
         stats.built++;
       }
       t.x0 = tx * 1000 - 20; t.z0 = tz * 1000 - 20;

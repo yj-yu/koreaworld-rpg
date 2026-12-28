@@ -162,6 +162,35 @@ const [village] = (await villagesAt(env, 35.8, 126.88)).filter(v => v.yards.leng
 assert(village, 'a village on the plain of Gimje');
 const ear = { x: village.x, y: env.H(village.x, village.z) + 1.6, z: village.z };
 {
+  const blocks = new Map();
+  const changed = { userData: { farms: { blocks: { get(key) {
+    if (!blocks.has(key)) blocks.set(key, { farm: 'rice', angle: .3 });
+    return blocks.get(key);
+  } } } } };
+  const places = createPlaces(env, changed);
+  const survey = seconds => {
+    for (let k = 0; k < 50; k++) places.look(ear.x, ear.z, on(6, 12), seconds);
+    return places.found.paddies.length;
+  };
+  assert(survey(1) > 20);
+  for (const key of blocks.keys()) blocks.set(key, { farm: 'orchard' });
+  assert.equal(survey(20), 0, 'a replaced rice district no longer supplies paddy sounds');
+  blocks.clear();
+  assert(survey(40) > 20);
+  const old = Object.getOwnPropertyDescriptor(performance, 'now');
+  let elapsed = 0;
+  try {
+    Object.defineProperty(performance, 'now', { configurable: true, value: () => ++elapsed });
+    places.look(ear.x, ear.z, on(6, 13), 41);
+    places.look(ear.x, ear.z, on(1, 15), 42);
+    assert.equal(places.found.paddies.length, 0, 'no old harvest while the next survey is pending');
+  } finally {
+    if (old) Object.defineProperty(performance, 'now', old);
+    else delete performance.now;
+  }
+  assert(!heard(places.found, moment(1, 15, 22), ear).has('treefrog'));
+}
+{
   const found = await look(env, ear.x, ear.z, on(6, 12));
   assert(found.paddies.length > 20 && found.woods.length > 20 && found.cocks.length + found.dogs.length > 0);
   const june = heard(found, moment(6, 12, 22), ear);

@@ -9,6 +9,7 @@
 //  3. runtime: dark by day, heads and pools at night with the street lamp pool material; Seoul chunks get nothing; dispose
 //  4. wired into the street props bundle after block-yards (aptNumbers.life x 6)
 // Run: node tests/regional-open-lamps.mjs
+import { regionalRoadQueries } from './lib/regional-road-queries.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -129,9 +130,9 @@ console.log('[PASS] 1. Songdo 4 and Dunsan 5: lamps on the dark open ground', JS
   assert.ok(bl.every(b => sp.isBldg(b)), 'synthetic buildings count as buildings');
   const way = { c: 7, w: 2.6, pts: [[X0 + 5, Z0 + 200], [X0 + 495, Z0 + 200]] };
   const trail = { c: 7, w: 2.6, pts: [[X0 + 100, Z0 + 420], [X0 + 250, Z0 + 420]] };
-  const run2 = (roads, lit = null, bls = bl, yardExclusions) => {
+  const run2 = (roads, lit = null, bls = bl, yardExclusions, formerBuildings = []) => {
     const rd = sp.run(sp.roadIndex(roads, 9, undefined, 0.3)), bA = bls === bl ? bAt : sp.gridIndex(bls, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
-    OL.place({ tx: TX, tz: TZ, coll: bls, blds: bls, bAt: bA, rd, H: () => 0, cover: cov, roads, ex: [], parks: [], mk: [], lit, yardExclusions });
+    OL.place({ tx: TX, tz: TZ, coll: bls, blds: bls, bAt: bA, rd, H: () => 0, cover: cov, roads, ex: [], parks: [], mk: [], lit, yardExclusions, formerBuildings });
     return OL.placeSteps.last.lamps.filter(l => l.k === 'path');
   };
   const P = run2([way, trail]);
@@ -140,7 +141,8 @@ console.log('[PASS] 1. Songdo 4 and Dunsan 5: lamps on the dark open ground', JS
   // at the same stations outside the projected landmark footprint.
   const { x, z } = P[3];
   const stairs = new Float64Array([x-9, z-9, x+9, z-9, x+9, z+9, x-9, z+9]);
-  assert.deepEqual(run2([way, trail], null, bl, [stairs]), P.filter(l => l.x !== x));
+  const kept = run2([way, trail], null, bl, [stairs]);
+  assert.deepEqual(kept, P.filter(l => l.x !== x));
   for (const l of P) {
     assert.ok(cov(l.x, l.z) === 2, `path lamps on park ground only (${l.x - X0}, ${l.z - Z0})`);
     assert.ok(Math.abs(l.z - (Z0 + 200) - 2.0) < 1e-6, 'beside the way, half width + 0.7 m to its left');
@@ -151,6 +153,24 @@ console.log('[PASS] 1. Songdo 4 and Dunsan 5: lamps on the dark open ground', JS
   // split at x = 50150 (as at a chunk edge): same lamps
   const split = run2([{ ...way, pts: [way.pts[0], [X0 + 150, Z0 + 200]] }, { ...way, pts: [[X0 + 150, Z0 + 200], way.pts[1]] }, trail]);
   assert.equal(JSON.stringify(split.map(l => [l.x, l.z])), JSON.stringify(P.map(l => [l.x, l.z])), 'a way split in two gives the same lamps');
+  // A landmark replaces all six standard buildings. The park paths
+  // still use the surrounding building count even across the boundary.
+  const former = bl.map(b => ({ tx: TX, tz: TZ, pts: b.pts, h: 12 }));
+  assert.deepEqual(run2([way, trail], null, [], [stairs], former), kept);
+  assert.deepEqual(run2([way, trail], null, [], [stairs], former.map(b => ({ ...b, tx: TX - 1 }))), kept);
+  assert.deepEqual(run2([way, trail], null, [], [stairs], former.map(b => ({ ...b, tx: TX - 2 }))), []);
+  // Retain the original wall distances on a paved forecourt too.
+  const road = { c: 3, w: 9, pts: [[X0, Z0 + 144], [X0 + 350, Z0 + 144]] };
+  const plaza = (walls, formerBuildings) => {
+    const rd = sp.run(sp.roadIndex([road], 9, undefined, 0.3));
+    const index = sp.gridIndex(walls, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
+    const cover = (x, z) => x < X0 + 340 && z < Z0 + 140 ? 6 : 11;
+    OL.place({ tx: TX, tz: TZ, coll: walls, blds: walls, bAt: index, rd, H: () => 0, cover, roads: [road], formerBuildings });
+    return OL.placeSteps.last.lamps;
+  };
+  const litPlaza = plaza(bl, []);
+  assert.ok(litPlaza.length > 0);
+  assert.deepEqual(plaza([], former), litPlaza, 'preserve the plaza grid after a replacement');
   // a street (class 3) 6 m beside the footway: its stretch stays to the street lamps
   const st = run2([way, trail, { c: 3, w: 10, pts: [[X0 + 100, Z0 + 193], [X0 + 200, Z0 + 193]] }]);
   assert.ok(st.length < P.length && st.every(l => l.x < X0 + 100 - 8 || l.x > X0 + 200 + 8 || Math.abs(l.z - (Z0 + 193)) > 13), `none within 8 m of a class <= 5 road (${st.length} of ${P.length})`);
@@ -165,9 +185,8 @@ console.log('[PASS] 2. park paths: park ground only, every 25 m, seam-stable, cl
 {
   const [, x, z] = SPOTS[1];
   const coll = new ChunkCollider(); for (const [k, c] of built) coll.setChunk(k, c.coll);
-  const segs = [...built.values()].flatMap(c => c.roads);
   const glow = { value: 0 };
-  const streamer = { root: { children: [] }, mats: {}, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround() { yield* segs; } };
+  const streamer = { root: { children: [] }, mats: {}, committedCount: 1, hasTerrainAt: () => true, ...regionalRoadQueries(built) };
   const scene = new THREE.Scene(), pools = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: { uGlow: glow } }));
   pools.name = 'streetlight-pools'; scene.add(pools);
   const mk = o => OL.create({ scene, streamer, coll, isLowSpec: () => false, heightAt: () => 0, coverAt: cover, openLampsEx: EXO, openLampsParks: PARKS, openLampsLit: LIT, ...o });

@@ -6,10 +6,11 @@ const { min, max, abs } = Math;
 
 // 운전대 중심 [y, z]: scripts/lib/fleet-bake의 cars.js interior(), trucks.js cabin(), buses.js 좌석이 그리는 자리.
 // roof: 앉은 머리가 닿지 않아야 할 천장, floor: 발을 두는 바닥. 없으면 제원에서 어림한다
+// Police car and pickup floors are estimated 18 mm above the baked underbody (cars.js underbody).
 export const CABIN = {
-  sedan_c: { wheel: [.837, .54] }, sedan_l: { wheel: [.866, .60] }, sedan_mid: { wheel: [.846, .58] }, police_ev: { wheel: [.934, .78] },
+  sedan_c: { wheel: [.837, .54] }, sedan_l: { wheel: [.866, .60] }, sedan_mid: { wheel: [.846, .58] }, police_ev: { wheel: [.934, .78], floor: .28 },
   suv_c: { wheel: [.932, .56] }, suv_mid: { wheel: [.962, .54] }, suv_ev: { wheel: [.911, .68] }, kcar_box: { wheel: [.878, .80] },
-  pickup_ev: { wheel: [.993, 1.36] }, roadster: { wheel: [.674, .42], floor: .16 }, roadster_open: { wheel: [.71, .20], floor: .18 },
+  pickup_ev: { wheel: [.993, 1.36], floor: .39 }, roadster: { wheel: [.674, .42], floor: .16 }, roadster_open: { wheel: [.71, .20], floor: .18 },
   cab_2s: {}, // 자율주행차라 운전대가 없다
   ambulance: { wheel: [.96, .90] },
   truck_1t: { wheel: [1.24, 1.77], rim: .2, lean: -.95, roof: 1.92, floor: .66, seats: [[.5, .67, 1.27], [-.5, .67, 1.27]] },
@@ -28,8 +29,8 @@ export const CABIN = {
 export function cabinOf(id, model, spec, own = null) {
   const c = own || CABIN[id], u = model?.userData, seats = c?.seats || u?.seats || u?.seat && [u.seat];
   if (!c || !seats?.length) return null;
-  const top = spec.height - .05;
-  return { ...c, wheel: c.wheel || !own && u?.wheel, seats, floor: c.floor ?? spec.height * .16, roofOver: x => (c.roof ? () => c.roof : roofLine(model, x, top)) };
+  const top = spec.height - .05, axle = u?.wheelContact;
+  return { ...c, arch: axle ? axle.front - axle.r : null, wheel: c.wheel || !own && u?.wheel, seats, floor: c.floor ?? spec.height * .16, roofOver: x => (c.roof ? () => c.roof : roofLine(model, x, top)) };
 }
 // 승용차의 지붕은 뒤로 갈수록 낮아진다. x 자리에서 z마다 가장 낮은 천장을 모델에서 잰다
 function roofLine(model, x, top) {
@@ -74,6 +75,9 @@ export function seatSpot(cabin, i, drives, size = 1) {
   const free = seat[1] + .09 - SIT, y = free - min(.34, max(0, free + 1.23 * size - cabin.roofOver(seat[0])(z + (car ? .05 : .3) * size)));
   const at = cabin.wheel && cabin.wheel[1] - z < REACH ? cabin.wheel : null, arg = { back };
   if (drives && at) Object.assign(arg, { hub: [0, (at[0] - y) / size, (at[1] - z) / size], rim: (cabin.grip || cabin.rim || RIM) / size, lean: cabin.lean ?? LEAN });
+  // A low roof lowers the seated origin. Keep the floor and the front wheel arch in place.
+  // Use seat heights so players and visitors can convert both distances to their own body units.
+  if (drives && !cabin.roof && Number.isFinite(cabin.floor)) arg.footwell = { floor: (cabin.floor - y) / SIT, arch: cabin.arch > z ? (cabin.arch - z) / SIT : 0 };
   return { x: seat[0], y, z, sit: SIT, arg };
 }
 /** n { o: 놓을 물체, d: 아바타 한 벌(avatar.js makeDouble) }을 i번 자리에 앉힌다. 앉는 자세는 몸이 스스로 정한다. 앉혔으면 true */

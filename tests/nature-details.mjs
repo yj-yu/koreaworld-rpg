@@ -158,7 +158,7 @@ globalThis.location ??= { search: '' };
   const S = solids(), m = [(GA[0] + GB[0]) / 2, (GA[1] + GB[1]) / 2]; assert.ok(S.some(s => m[0] > s.x0 && m[0] < s.x1 && m[1] > s.z0 && m[1] < s.z1 && s.top > WY + 4), 'the gates stop a boat');
   console.log(`[PASS] singok-weir.js: ${g.i.length / 3} triangles`);
 }
-for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|jamsil-weir|singok-weir|lake-woods|park-woods|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|maisan-ground|sanbang-ground|mudeung-ground|halla-ground|ulsan-ground|museom-ground|sosu-ground|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field|wind-farms|sea-lights|solar-parks|farmland|farmland-plan|farmland-shapes|tides|tidal-flats|sea-farms|sea-farms-plan|sea-farms-shapes|salt-pans|drying-racks|squid-fleet|squid-boats|flat-ground|flat-walk|mud-prints|mud-life|mud-life-plan|mud-life-shapes|near|ice-fishing|ice-fishing-plan|drying-sheds|drying-paint|hanging|hanging-plan|hanging-shapes|yard-crew|yard-crew-plan|yard-crew-shapes|ice-fishing-shapes|work-boats|work-boats-plan|work-boats-shapes|lake-ice|ice-map|ice-plan|dig-pits|winter-birds|winter-birds-plan|bird-flocks|bird-flock-shader|field-birds|field-bird-shape)\.js$/.test(f) && (!only || f === only + '.js'))) {
+for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|jamsil-weir|singok-weir|lake-woods|park-woods|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|maisan-ground|sanbang-ground|mudeung-ground|halla-ground|ulsan-ground|museom-ground|sosu-ground|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field|wind-farms|sea-lights|solar-parks|farmland|farmland-plan|farmland-shapes|tides|tidal-flats|sea-farms|sea-farms-plan|sea-farms-shapes|salt-pans|drying-racks|squid-fleet|squid-boats|flat-ground|flat-walk|mud-prints|mud-life|mud-life-plan|mud-life-shapes|near|ice-fishing|ice-fishing-plan|drying-sheds|drying-paint|hanging|hanging-plan|hanging-shapes|mainland-falls|falls-list|falls-flow|falls-site|falls-rock|falls-water|falls-climbers|yard-crew|yard-crew-plan|yard-crew-shapes|ice-fishing-shapes|work-boats|work-boats-plan|work-boats-shapes|lake-ice|ice-map|ice-plan|dig-pits|winter-birds|winter-birds-plan|bird-flocks|bird-flock-shader|field-birds|field-bird-shape)\.js$/.test(f) && (!only || f === only + '.js'))) {
   // The district decoder supplies farmland, it has no geometry of its own.
   // Exercise the shipped rows and boundary lookups instead of a mesh contract.
   if (f === 'farm-districts.js') {
@@ -166,6 +166,27 @@ for (const f of fs.readdirSync(dir).filter(f => !/^(kit|index|jamsil-weir|singok
     continue;
   }
   const m = await import(new URL(f, dir)), env = { THREE: NS, H, cover: () => 1, free: () => true, road: () => null, bare: true, winter: true, low: false, xz: (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], json: async p => J(p) };
+  if (f === 'uiam-lake.js') {
+    // The regional streamer draws these pieces. A clip can include an
+    // island as a hole or a notch at the tile edge.
+    const levels = new Map();
+    let tiles = 0;
+    for (let x=60; x<67; x++) for (let z=-40; z<-29; z++) {
+      const [map] = m.uiam(x,z,levels);
+      if (!map) continue;
+      tiles++;
+      for (const w of map.w) {
+        assert.ok(w.lake && !w.id && levels.get(w) === 72.9);
+        for (const r of [...w.o,...w.h]) {
+          assert.ok(r.pts.length >= 6 && !(r.pts.length % 2) && r.pts.every(Number.isFinite));
+          assert.ok(r.x0 >= map.x0-40 && r.x1 <= map.x1+40 && r.x0 < r.x1);
+          assert.ok(r.z0 >= map.z0-40 && r.z1 <= map.z1+40 && r.z0 < r.z1);
+        }
+      }
+    }
+    assert.equal(tiles,34);
+    continue;
+  }
   if (f === 'deokjin-pond.js') {
     // This outline feeds the terrain water pass. There is no separate
     // nature instance. Check its source geometry here and the clipped

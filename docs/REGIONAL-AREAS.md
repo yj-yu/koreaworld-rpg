@@ -56,3 +56,25 @@ The village compiler checks each packed village centre against the same release.
 - Inspect or update current tiles / 기존 타일 점검과 갱신 `node scripts/relabel-villages.mjs` then `--write`
 - Check packed memberships / 소속 번호 확인 `node scripts/relabel-villages.mjs --check`
 - Rebuild in memory and compare / 전체 재생성 대조 `node scripts/bake-villages.mjs --check`
+
+## Bus boarding districts / 버스 승차 정류장 시군구
+
+The [SGIS attribution](#attribution) above applies to bus stop labels. We joined
+the 1 October 2026 boundaries modified by vuski/admdongkor to the game's rounded
+stop coordinates. The derived labels are distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Actual operator fare jurisdictions may differ.
+
+The optional `a` dictionary in each 8 km tile contains province and district pairs
+such as `강원|양구군`. A stop's optional sixth field indexes that tile alone, starting at
+zero. Fares follow the original stop even when a shelter moves to fit the road.
+Unresolved stops and old tiles retain the previous estimate.
+
+버스 정류장 시군구는 2026년 10월 1일 기준 SGIS 경계와 게임 정류장 좌표를 대조해
+만들었습니다. 실제 운송 사업자의 운임 적용 구역은 다를 수 있습니다.
+8km 타일의 `a`에 시도와 시군구를 한 번씩 기록합니다. 정류장 배열의 여섯 번째 값은
+그 타일 안에서만 유효한 0부터 시작하는 번호입니다. 쉼터를 옮겨도 원래 정류장 좌표를
+씁니다. 경계가 모호하거나 옛 타일에 번호가 없으면 기존 추정값으로 계산합니다.
+
+- Verify labels / 지역 번호 확인 `node scripts/bus/refresh-stop-areas.mjs --check`
+- Compare fares / 운임 대조 `node scripts/bus/audit-stop-fares.mjs`
+- Check tiles / 타일 대조 `node scripts/bake-bus.mjs --check`

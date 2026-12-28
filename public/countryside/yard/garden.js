@@ -30,7 +30,8 @@ export function gardenState(state, t, region, { day, bare }) {
   }
 }
 
-const PLANTS = {
+/** Also drawn on allotments, public/grounds/plots/plants.js */
+export const PLANTS = {
   pepper: { every: .45, film: true, draw(S, u, y, v, size, q, day) {
     const h = .75 * size;
     S.bar([u + .05, y - .1, v], [u + .05, y + .95, v], .011, .011, 3, [.7, .68, .6]);

@@ -137,7 +137,7 @@ export function applyStreetFacades({ wall, px, ui }, section) {
   `);
   // With an untagged wall use the same neutral seed everywhere. Taking the
   // block or ambient occlusion from a fragment can split a lit window.
-  between(wall[5], 'if(wFc>.01&&wWs>.5){','float il=r11Lit', 'int wSd=wCl.x;');
+  between(wall[5], 'if(uNight>=.16&&wFc>.01&&wWs>.5){','float il=r11Lit', 'int wSd=wCl.x;');
   between(wall[1], 'int wA=1;', 'ivec4 wCl=', 'vec3 wLight=vec3(0.);float wTrim=0.;vec3 sillProfile=vec3(0.);');
   between(wall[1], 'wWm=gMk*wFc;', '{float fF=S(.14,.46', `
     float edgeX=min(wFu.x,1.-wFu.x);

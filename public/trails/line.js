@@ -28,7 +28,13 @@ export function decodeLine(text) {
 }
 
 export function meters(a, b) {
-  return Math.hypot((a[0] - b[0]) * Math.cos((a[1] + b[1]) * Math.PI / 360), a[1] - b[1]) * DEG;
+  return metersFrom(a[0], a[1], b);
+}
+
+// The catalog keeps midpoints as scaled integers. Avoid building a second
+// pair for every section, or allocating a temporary pair on every keystroke.
+export function metersFrom(lon, lat, b) {
+  return Math.hypot((lon - b[0]) * Math.cos((lat + b[1]) * Math.PI / 360), lat - b[1]) * DEG;
 }
 
 export function chain(points, lengthM) {

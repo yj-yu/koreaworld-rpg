@@ -14,6 +14,9 @@
 //   an average open hour, 3.8 times the park path base (ambient-crowd parkPerM, .036), whose hour, weekend, month and rain shape
 //   the stream follows. The downtown end is busier than the far end in reality; not modelled.
 export const STREAM_K = 3.8;
+// Seongbukcheon (data/seongbukcheon.json) is a neighbourhood stream: a third of that, an estimate without a count. Its path runs on one
+//   side at a time (wk: width of the strip under each wall).
+export const QUIET_K = 1.3;
 /** Walkway height at (x, z) from the channel data, also under the bridges; NaN outside the channel walls. */
 export function walkwayY(D) {
   const S = D?.s || [], K = 25, B = new Map(), k = (a, b) => a * 65536 + b;
@@ -27,12 +30,14 @@ export function walkwayY(D) {
 }
 export function streamWalks(D, tx, tz, CS = 500) {
   const out = [], S = D?.s; if (!S?.length) return out;
-  const X0 = tx * CS - 6, Z0 = tz * CS - 6, X1 = X0 + CS + 12, Z1 = Z0 + CS + 12, wk = D.walk || 3.5, N = S.length;
+  const X0 = tx * CS - 6, Z0 = tz * CS - 6, X1 = X0 + CS + 12, Z1 = Z0 + CS + 12, full = D.walk || 3.5, N = S.length;
   for (const sd of [1, -1]) {
     let pts = [], ys = [];
-    const flush = () => { if (pts.length > 2) out.push({ pts, ys, c: 7, w: wk, low: 1, pk: STREAM_K }); pts = []; ys = []; };
+    const flush = () => { if (pts.length > 2) out.push({ pts, ys, c: 7, w: full, low: 1, pk: D.at ? QUIET_K : STREAM_K }); pts = []; ys = []; };
     for (let i = 0; i < N; i++) {
-      const a = S[Math.max(0, i - 1)], b = S[Math.min(N - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, P = S[i];
+      const a = S[Math.max(0, i - 1)], b = S[Math.min(N - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, P = S[i], wk = D.wk ? D.wk[sd > 0 ? 0 : 1][i] / 10 : full;
+      if (wk < full - .5) { flush(); continue; } // only a footing under this wall
+      if (!D.at && (D.mouth || []).some(([a, b, g]) => g === sd && i * (D.step || 5) > a && i * (D.step || 5) < b)) { flush(); continue; } // a tributary runs in: open water
       const o = sd * ((sd > 0 ? P[2] : P[3]) - wk / 2), x = P[0] - (b[1] - a[1]) / L * o, z = P[1] + (b[0] - a[0]) / L * o;
       if (x < X0 || x > X1 || z < Z0 || z > Z1) { flush(); continue; }
       pts.push([+x.toFixed(2), +z.toFixed(2)]); ys.push(+(P[4] - D.depth + .4).toFixed(2)); // walkway height (src/cheonggyecheon.js)

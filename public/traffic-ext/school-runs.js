@@ -37,7 +37,8 @@ export function yardsFromMesh(im) {
     if (C && !(C[i * 3] > C[i * 3 + 2] * 2)) continue;
     out.push({ x: M[o + 12], z: M[o + 14], Lx: sx, D: sz, ux: M[o] / sx, uz: M[o + 2] / sx });
   }
-  return out;
+  // schools beside a mapped sports ground (public/grounds/pitches) have no dirt plate: school-yards.js names that ground
+  return im.userData?.realYards ? out.concat(im.userData.realYards) : out;
 }
 // distance from a point to a yard plate (0 inside)
 export const yardDist = (y, x, z) => { const dx = x - y.x, dz = z - y.z, p = Math.abs(dx * y.ux + dz * y.uz) - y.Lx / 2, q = Math.abs(dz * y.ux - dx * y.uz) - y.D / 2; return Math.hypot(Math.max(0, p), Math.max(0, q)); };

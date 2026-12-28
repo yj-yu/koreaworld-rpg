@@ -170,13 +170,13 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'na
   const mesh = new THREE.Mesh(geo, mat); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false;
   // letters are quads of the same mesh with the glyph sheet of the signs; their edges are smoothed by the multisampled screen where there is one
   let first = true; mesh.onBeforeRender = r => { U.uNatT.value = performance.now() / 1000 % 1e4; if (first) { first = false; if (atlas && r.getContextAttributes?.()?.antialias) { mat.alphaToCoverage = true; mat.needsUpdate = true; } } if (atlas) { atlas.upload?.(r); U.uNatV.value = atlas.vScale; U.uNatInk.value = atlas.texture; } };
-  let sig = '';
+  let drawn = new Map(); // id -> the shape that is in the mesh
   return {
-    mesh, U, get count() { return geo.drawRange.count; },
+    mesh, U, get count() { return geo.drawRange.count; }, get drawn() { return drawn; },
     // parts: [{ id, g: done() result }], nearest first
     show(parts, cap = CAP) {
       const use = [], n = selectParts(parts, cap, use);
-      const s = use.map(p => p.id).sort().join(); if (s === sig) return n; sig = s;
+      if (use.length === drawn.size && use.every(p => drawn.get(p.id) === p.g)) return n; drawn = new Map(use.map(p => [p.id, p.g])); // a site that was built anew has its old name and a new shape
       let o = 0, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; const mx = use[0]?.g.ax || 0, mz = use[0]?.g.az || 0, A = at.position.array;
       for (const { g } of use) { const dx = (g.ax || 0) - mx, dz = (g.az || 0) - mz; for (let i = 0; i < g.p.length; i += 3) { A[o * 3 + i] = g.p[i] + dx; A[o * 3 + i + 1] = g.p[i + 1]; A[o * 3 + i + 2] = g.p[i + 2] + dz; } at.normal.array.set(g.v, o * 4); at.color.array.set(g.c, o * 4); at.aNat.array.set(g.k, o * 4); if (g.u) at.aNatUv.array.set(g.u, o * 2); o += g.n; for (let i = 0; i < g.p.length; i++) { const j = i % 3, v = g.p[i] + (j === 0 ? dx : j === 2 ? dz : 0); if (v < lo[j]) lo[j] = v; if (v > hi[j]) hi[j] = v; } }
       for (const k in at) { at[k].clearUpdateRanges(); at[k].addUpdateRange(0, o * at[k].itemSize); at[k].needsUpdate = true; }

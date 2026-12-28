@@ -27,6 +27,9 @@ export const separation = (a, b) => Math.hypot(a[3] - b[3], a[4] - b[4]);
 // Schools with different names can share one campus. Keep them distinct.
 // Source rounding may move a pin by a metre when switching indexes.
 function samePlace(a, b) {
+  // Reject distant pins before splitting their labels. Keep the exact
+  // circular distance check below for close or diagonally offset pins.
+  if (Math.abs(a[3] - b[3]) > 2 || Math.abs(a[4] - b[4]) > 2) return false;
   const normalize = s => s.normalize('NFC').toLowerCase().replace(/\s+/g, '');
   // Nearby rows may include a district suffix absent from timetable pins.
   const bothStations = a[1].split(',')[0] === '기차역' && b[1].split(',')[0] === '기차역';

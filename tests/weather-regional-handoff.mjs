@@ -131,6 +131,27 @@ try {
     direct.dispose();
   }
 
+  // A successful HTTP response can carry only the observation timestamp.
+  // Neither the timestamp nor the optional sea report is a weather reading.
+  const empty = create();
+  for (const current of [{}, [], { time: '2027-08-10T02:00', interval: 900, temperature_2m: null, rain: '2' }]) {
+    respond = snowy;
+    await empty.liveTick(coast, true);
+    assert.equal(empty.mode, 'snow');
+    respond = kind => kind === 'weather' ? reply(current) : snowy(kind);
+    await empty.liveTick(coast, true);
+    empty.update(.016, coast);
+    assert.equal(empty.liveData.source, 'kma-normal');
+    assert.equal(empty.liveData.tempLive, null);
+    assert.equal(empty.liveData.sst, null);
+    assert(empty.climOn && !empty.liveOn);
+  }
+  respond = kind => reply(kind === 'weather' ? { temperature_2m: 0 } : {});
+  await empty.liveTick(coast, true);
+  assert.equal(empty.liveData.tempLive, 0);
+  assert.equal(empty.liveData.source, 'open-meteo');
+  empty.dispose();
+
   // A failed refresh in place must also release ownership to local normals.
   const still = create();
   respond = snowy;

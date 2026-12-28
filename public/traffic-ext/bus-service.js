@@ -149,7 +149,7 @@ export function createBusService({ origin, get }) {
   // Batch changes until the planner checks the version. A slow tile on a
   // previous route must not delay usable local routes in the next town.
   let deadline = 0;
-  const { tiles, lists, load: nearby, pendingHere, dispose: disposeTiles } = createBusTiles(get, () => {
+  const { tiles, lists, load: nearby, pendingHere, dispose: disposeTiles, fareAreaAt } = createBusTiles(get, () => {
     // Give neighbouring tiles up to half a service tick to arrive together.
     deadline ||= performance.now() + 250;
   });
@@ -527,7 +527,11 @@ export function createBusService({ origin, get }) {
     const h = hour * 60, jump = Number.isNaN(T) || abs(((h - hour0 + DAY * 1.5) % DAY) - DAY / 2) > 5 || h !== hour0 && abs(((h - T + DAY * 1.5) % DAY) - DAY / 2) > 45; // 시각을 멈춰 둔 하늘에서는 버스 시계만 간다
     if (jump) { T = h; ahead = 0; done.clear(); } else { T += dt / 60; if (T >= DAY) { T -= DAY; day++; days = [days[1], days[2], (days[2] + 1) % 7]; } }
     hour0 = h; if (o.days?.some((d, i) => d !== days[i])) days = o.days;
-    if (real !== !!o.real) { real = !real; done.clear(); tickT = 0; ver++; }
+    if (real !== !!o.real) {
+      real = !real;
+      if (!real) CR?.release();
+      done.clear(); tickT = 0; ver++;
+    }
     if ((tickT -= dt) > 0) return; tickT = .5;
     ride = rider && runs.get(rider)?.n === rider.spawnN ? rider : null;
     load(px, pz);
@@ -598,7 +602,7 @@ export function createBusService({ origin, get }) {
     get air() { return air; }, set air(v) { if (air !== v) { air = v; cityReset(); ver++; } },
     tick, plan, planSteps, due, start, headway,
     clear() { cityReset(); clear(); },
-    dispose() { disposeTiles(); cityReset(); clear(); },
+    dispose() { disposeTiles(); CR?.release(); cityReset(); clear(); },
     load(x, z) { cityReset(); load(x, z); },
     /** 서울 둘레 노선을 한 프레임에 1.5 ms씩 놓는다. 다 놓은 프레임에만 노선 목록을 돌려준다 */
     city,
@@ -694,6 +698,17 @@ export function createBusService({ origin, get }) {
     at(a, e) {
       const p = passes[a.krt], c = visit(p, e, a.kri ?? 0);
       return c ? { takes: takes(p, c), drops: c.i > 0 } : null;
+    },
+    // Only at card tap. Use the current visit on a loop, not the first
+    // stop with this name or the nearest shelter on the opposite side.
+    fareAreaAt,
+    boardingStop(a) {
+      const p = passes[a.krt];
+      if (!p || p.coach || p.seq[a.kri] !== a.edge) return;
+      const c = visit(p, a.edge, a.kri);
+      if (!takes(p, c) || c.k !== a.kri) return;
+      const fareArea = fareAreaAt(c);
+      if (fareArea) return { x: c.x, z: c.z, fareArea };
     },
     calls: (a, e) => { const p = passes[a.krt]; return !p || p.stop.has(e); },
     /** 정류장 길 e에서 고속버스로 갈 수 있는 곳 [{ name, km, kind, est, stops, across }] 가까운 차례 */

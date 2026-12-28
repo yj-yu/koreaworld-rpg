@@ -1,0 +1,67 @@
+// Tiles of the open grounds outside Seoul (public/data/grounds/<group>_<gx>_<gz>.bin), shared by the bakes (scripts/lib/grounds/pack.mjs) and the game.
+//   'GRD1', number of rows, then for each row its length and that many whole numbers. All of them are zigzag varints, so small differences take one byte.
+//   The first two numbers of a row are its middle in decimetres from the corner of the tile. What the others mean is up to the group that wrote them.
+export const TILE = 16000; // metres
+const MAGIC = [71, 82, 68, 49];
+
+export const tileOf = v => Math.floor(v / TILE);
+export const tileName = (group, gx, gz) => `${group}_${gx}_${gz}.bin`;
+
+/** rows: [[x, z, ...]] with x and z in decimetres from the corner of the tile */
+export function encodeTile(rows) {
+  const out = [...MAGIC];
+  const put = v => {
+    if (!Number.isSafeInteger(v)) throw new Error('not a whole number: ' + v);
+    let n = v < 0 ? -2 * v - 1 : 2 * v;
+    while (n >= 128) {
+      out.push(n % 128 + 128);
+      n = Math.floor(n / 128);
+    }
+    out.push(n);
+  };
+  put(rows.length);
+  for (const row of rows) {
+    put(row.length);
+    row.forEach(put);
+  }
+  return Uint8Array.from(out);
+}
+
+export function decodeTile(bytes) {
+  if (MAGIC.some((v, i) => bytes[i] !== v)) throw new Error('not a tile of grounds');
+  let at = MAGIC.length;
+  const get = () => {
+    let [n, unit, b] = [0, 1, 0];
+    do {
+      if (at >= bytes.length) throw new Error('a tile of grounds ends too early');
+      b = bytes[at++];
+      n += (b & 127) * unit;
+      unit *= 128;
+    } while (b > 127);
+    return n % 2 ? -(n + 1) / 2 : n / 2;
+  };
+  const rows = Array.from({ length: get() }, () => Array.from({ length: get() }, get));
+  if (at !== bytes.length) throw new Error('a tile of grounds is too long');
+  return rows;
+}
+
+/** A line as differences: numbers for a row, from points in metres */
+export function packPoints(points, x, z) {
+  let [px, pz] = [Math.round(x * 10), Math.round(z * 10)];
+  return points.flatMap(p => {
+    const [qx, qz] = [Math.round(p[0] * 10), Math.round(p[1] * 10)];
+    const d = [qx - px, qz - pz];
+    [px, pz] = [qx, qz];
+    return d;
+  });
+}
+
+/** Points in metres from the numbers of a row */
+export function unpackPoints(row, from, count, x, z) {
+  let [px, pz] = [Math.round(x * 10), Math.round(z * 10)];
+  return Array.from({ length: count }, (_, i) => {
+    px += row[from + 2 * i];
+    pz += row[from + 2 * i + 1];
+    return [px / 10, pz / 10];
+  });
+}

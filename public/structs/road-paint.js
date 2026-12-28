@@ -107,12 +107,25 @@ function lanePattern(rp,P,r,paint) {
   return r.lanes;
 }
 
+// Four Uiam spans in the 4_-3 RPL1 pack. Keep their dash origins and
+// both end rises together when the pack is missing. The geometry key
+// includes every vertex, so a rerouted road cannot inherit an old ramp.
+const uiamSpans = {
+  2657840422: [3717, 1162, 731],
+  2407453564: [1209, 948, 1162],
+  2989214526: [1930, 1602, 1],
+  1911049906: [2443, 1, 1602],
+};
+
 // On bridge records the two bearing fields store distances from a known
 // abutment. Never override explicit layers or guess across missing tiles.
 export function deckPaint(r,P,paint) {
   // Narrow routed ramps use the deck profile but never acquire painted lanes.
-  if(!paint || r.c>4 || r.beforeClip || (r.w<5 && (r.f&176)!==48))return;
-  const record=paint.get(paintKey(r.c,r.w,r.f,r.pts));
+  if(r.c>4 || r.beforeClip || (r.w<5 && (r.f&176)!==48))return;
+  const uiam = r.b && !r.x && P[0][0] > 64000 && P[0][0] < 66300 && P[0][1] > -37000 && P[0][1] < -35000;
+  if(!paint && !uiam)return;
+  const key=paintKey(r.c,r.w,r.f,r.pts);
+  const record=paint?.get(key) ?? (uiam && uiamSpans[key]);
   if(!record)return;
   const [phase,a,b]=record;
   if(r.w>=5) {

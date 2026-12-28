@@ -123,6 +123,16 @@ try {
   assert.equal(await panel.evaluate(el => el.contains(document.activeElement)), true);
   await page.keyboard.press('Tab');
   assert.equal(await focus(back), true);
+  const search = page.locator('.tr-query');
+  const matches = () => panel.locator('.tr-card').evaluateAll(cards => cards.map(c => c.dataset.route));
+  await search.fill('연천군 평화누리길');
+  const spaced = await matches();
+  assert.ok(spaced.length > 0, 'The checked-in index includes Yeoncheon trails');
+  await search.fill('연천군평화누리길');
+  assert.deepEqual(await matches(), spaced);
+  await search.fill('');
+  assert.equal(catalogs, 2);
+  assert.equal(sections, 0, 'Filtering must not prefetch section pages');
   await card.press('Enter');
   await retry.waitFor();
   assert.equal(sections, 1);

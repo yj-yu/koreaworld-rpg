@@ -3,6 +3,9 @@
 import fs from 'node:fs';
 import {NodeIO} from '@gltf-transform/core';
 import {PNG} from 'pngjs';
+import {CHUNK_SIZE,QUANT} from '../../src/chunk-decode.js';
+import {heroLandmarkExclusion,overlapsHeroLandmark} from '../../src/districts.js';
+import {createKoreaTiles} from './korea-tiles.mjs';
 import {parseExact} from './json-merge.mjs';
 import {exportHeritageGlb} from './heritage-park-kit.mjs';
 
@@ -35,13 +38,48 @@ export async function writeOffice(site){
     const {weld}=await import('@gltf-transform/functions');
     await doc.transform(weld());
   }
+  // Colour is linear in glTF. Normalised bytes use the core format,
+  // keeping positions, normals, indices and window coordinates exact.
+  if(site.packColors)for(const mesh of root.listMeshes())for(const prim of mesh.listPrimitives()){
+    const tint=prim.getAttribute('COLOR_0');
+    const bytes=Uint8Array.from(tint.getArray(),v=>{
+      if(!(v>=0&&v<=1))throw Error('Colour outside the normalised range');
+      return Math.round(v*255);
+    });
+    tint.setArray(bytes).setNormalized(true);
+  }
   await io.write(file,doc);
   console.log(id,stats.triangles,fs.statSync(file).size,stats.maxY);
   registerTower(site);
 }
 
+// Preserve the mapped buildings only as inputs to the parking layout.
+// Round to the chunk codec's grid before the worker reads them as floats.
+function yardFootprints(site){
+  const tiles=createKoreaTiles('.',{buildingQuant:QUANT}),o=tiles.O,polys=[];
+  const area=heroLandmarkExclusion(site,lo=>(lo-o.lon)*o.kx,la=>(o.lat-la)*o.kz);
+  const {x,z,r}=area,tile=t=>Math.floor(t/CHUNK_SIZE);
+  // A building can be encoded on a different tile from the centre
+  // of its bounding box. Use the source tile for neighbourhood counts.
+  for(let tx=tile(x-r);tx<=tile(x+r);tx++)for(let tz=tile(z-r);tz<=tile(z+r);tz++){
+    tiles.loadBlds(tx,tz,(P,h)=>{
+      let u=0,v=0,x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+      for(let i=0;i<P.length;i+=2){
+        const a=P[i],b=P[i+1];
+        u+=a;v+=b;
+        x0=Math.min(x0,a);x1=Math.max(x1,a);
+        z0=Math.min(z0,b);z1=Math.max(z1,b);
+      }
+      if(overlapsHeroLandmark(area,u*2/P.length,v*2/P.length,P,x0,z0,x1,z1)){
+        polys.push({tx,tz,h,pts:P.map(t=>Math.round(t*QUANT)/QUANT)});
+      }
+    });
+  }
+  return polys;
+}
+
 export function registerTower({id,name,title,assetName,x,z,top,plan,coll,far,walls,radius,notes,
-  gu='인천 연수구',dem=3,treeRadius=27,treeOffset=[0,0],ry=0,plat,groundOffset,excludeYards,viewColl,viewWalls}){
+  gu='인천 연수구',dem=3,treeRadius=27,treeOffset=[0,0],ry=0,plat,groundOffset,excludeYards,viewColl,viewWalls,preserveYardRows,preserveRelief}){
   const glb='models/heroes/'+id+'.glb';
   // Keep other sites' numeric literals (including -0 and trailing .0) intact.
   const read=(path,parser=JSON.parse)=>parser(fs.readFileSync('public/'+path+'.json','utf8'));
@@ -59,8 +97,11 @@ export function registerTower({id,name,title,assetName,x,z,top,plan,coll,far,wal
     emissiveNight:1,glb,ry,coll,groundOffset,viewColl,viewWalls,...(plat?.length?{plat,walkSlope:true}:{}),yOff:0});
   catalog.farShapes[id]=far;
   catalog.skyline.walls[id]=walls;
-  put(world.heroLandmarks,{id,name,gu,lat,lon,h:top,exclusionRadius:radius,
-    exclusionPoly:plan.map(([a,c])=>ll(x+a,z+c)),kr:1,est:1,...(excludeYards?{excludeYards:true}:{})});
+  const site={id,name,gu,lat,lon,h:top,exclusionRadius:radius,
+    exclusionPoly:plan.map(([a,c])=>ll(x+a,z+c)),kr:1,est:1,...(excludeYards?{excludeYards:true}:{})};
+  if(preserveRelief)site.preserveRelief=true;
+  if(preserveYardRows)site.yardFootprints=yardFootprints(site);
+  put(world.heroLandmarks,site);
   world.landmarkDemY[id]=dem;
   const label='지방 랜드마크 '+name,i=trees.circles.findIndex(a=>a[3]===label);
   // A paved forecourt can be well away from the building centre. Use

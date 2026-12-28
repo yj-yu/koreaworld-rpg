@@ -3,8 +3,9 @@ import {readFileSync} from 'node:fs';
 import {NodeIO} from '@gltf-transform/core';
 import {validateBytes} from 'gltf-validator';
 import {PNG} from 'pngjs';
-import {Group,Raycaster,Scene,Vector3} from 'three';
-import {inspectGlb} from '../../public/contribute/asset-checks.mjs';
+import {Group,Matrix4,Raycaster,Scene,Vector3} from 'three';
+import {checkGlbStats,inspectGlb} from '../../public/contribute/asset-checks.mjs';
+import {QUANT} from '../../src/chunk-decode.js';
 import {ChunkCollider} from '../../src/streamer.js';
 import '../../scripts/lib/world-static.mjs';
 import {createWalkCamera} from '../../public/structs/walk-camera.js';
@@ -14,14 +15,15 @@ import {createKoreaTiles} from '../../scripts/lib/korea-tiles.mjs';
 import {localLandmarkFiles} from './landmark-meshes.mjs';
 
 // Exercise the same GLB, tile data, yaw and collision code the game loads.
-export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance=clearance,clearWalk=[],lookOut=[],excludeYards=false,check:inspect,entry=[0,0],fallback=dem+14.44}){
+export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance=clearance,meshClearance,clearWalk=[],lookOut=[],excludeYards=false,check:inspect,entry=[0,0],fallback=dem+14.44}){
   const read=file=>JSON.parse(readFileSync('public/'+file+'.json'));
   const world=read('data/world-static'),catalog=read('data/landmarks-meta');
-  const {origin}=read('chunks/manifest'),K=createKoreaTiles('.');
+  const {origin}=read('chunks/manifest');
   const sites=world.heroLandmarks.filter(e=>e.id===id),meta=catalog.meta.filter(e=>e.id===id);
   assert.equal(sites.length,1);
   assert.equal(meta.length,1);
   const [site]=sites,[m]=meta;
+  const K=createKoreaTiles('.',site.yardFootprints?{buildingQuant:QUANT}:{});
   const X=lon=>(lon-origin.lon)*origin.kx,Z=lat=>(origin.lat-lat)*origin.kz;
   assert.ok(site.est&&site.kr&&m.approxDims&&m.approxFacade);
   assert.ok(Math.hypot(X(site.lon)-x,Z(site.lat)-z)<.01);
@@ -34,24 +36,38 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
   assert.ok(shapes.some(s=>s[0]==='b'&&Math.abs(s[2]+s[5]-h)<.05));
   const worldPoint=(u,v)=>({x:x+u*Math.cos(ry)+v*Math.sin(ry),z:z+v*Math.cos(ry)-u*Math.sin(ry)});
   K.around(x,z);
-  const exclusion=heroLandmarkExclusion(site,X,Z),roads=K.segsNear(x,z,m.r+50);
+  // Handrails can follow a path closer to the kerb than the main
+  // building. Resolve each setback before choosing the search radius.
+  const setbacks=(shapes,gap)=>shapes.map(shape=>typeof gap==='function'?gap(shape.pts):gap);
+  const walls=setbacks(m.coll,clearance),paths=setbacks(m.plat??[],pathClearance);
+  const radius=Math.max(50,...walls,...paths,meshClearance??0);
+  assert.ok(Number.isFinite(radius),'finite road search radius');
+  const exclusion=heroLandmarkExclusion(site,X,Z),roads=K.segsNear(x,z,m.r+radius);
   assert.ok(roads.length);
   if(excludeYards)assert.ok(site.excludeYards&&exclusion.poly,'keep parking and lamps off the model');
-  const kept=[],replaced=[];
+  const kept=[],replaced=[],mapped=[];
   for(const item of K.bldsNear(x,z,m.r+50)){
     const {P,x0,z0,x1,z1}=item;
     let cx=0,cz=0;
     for(let i=0;i<P.length;i+=2){cx+=P[i]*2/P.length;cz+=P[i+1]*2/P.length}
-    if(overlapsHeroLandmark(exclusion,cx,cz,P,x0,z0,x1,z1))replaced.push(P.length/2);
+    if(overlapsHeroLandmark(exclusion,cx,cz,P,x0,z0,x1,z1)){
+      replaced.push(P.length/2);
+      if(site.yardFootprints)mapped.push(P.map(t=>Math.round(t*QUANT)/QUANT));
+    }
     else kept.push(P);
   }
   assert.deepEqual(replaced.sort((a,b)=>a-b),hidden);
+  if(site.yardFootprints){
+    assert.ok(site.excludeYards && exclusion.poly);
+    assert.deepEqual(site.yardFootprints.map(b=>b.pts).sort(),mapped.sort(),'retain all mapped building polygons');
+    for(const {tx,tz,h} of site.yardFootprints)
+      assert.ok(Number.isInteger(tx)&&Number.isInteger(tz)&&Number.isFinite(h)&&h>0,'source tile and building height');
+  }
   // For separated segments the closest pair includes at least one
   // endpoint. Test both directions, plus proper crossings in the interior.
   const side=(a,b,c,d,u,v)=>Math.sign((c-a)*(v-b)-(d-b)*(u-a));
-  function checkSpace(shapes,gap,point){
-    for(const {pts} of shapes){
-      let nearest=Infinity;
+  function checkSpace(shapes,gaps,point){
+    for(const [shape,{pts}] of shapes.entries()){
       assert.ok(pts.length>=3);
       const poly=pts.flatMap(([u,v])=>{
         assert.ok(Math.hypot(u,v)<m.r);
@@ -72,23 +88,40 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
       for(const P of kept)assert.ok(!heroLandmarkHitsBuilding({poly},P,P[0],P[1]),'overlap with retained building');
       for(const [a,b,c,d,width] of roads){
         assert.ok(!K.pip(a,b,poly),'road inside footprint');
-        for(let i=0,j=poly.length-2;i<poly.length;j=i,i+=2){
-          const u=poly[j],v=poly[j+1],s=poly[i],t=poly[i+1];
-          assert.ok(u!==s||v!==t,'zero length edge');
-          if(side(a,b,c,d,u,v)*side(a,b,c,d,s,t)<0&&side(u,v,s,t,a,b)*side(u,v,s,t,c,d)<0)
-            assert.fail('road crosses footprint');
-          const dist=Math.min(K.segP(u,v,a,b,c,d)[0],K.segP(a,b,u,v,s,t)[0],K.segP(c,d,u,v,s,t)[0]);
-          nearest=Math.min(nearest,dist-width);
-        }
+        checkEdges(poly,gaps[shape],false,a,b,c,d,width);
       }
-      const required=typeof gap==='function'?gap(pts):gap;
-      assert.ok(nearest>required,'road clearance '+nearest+' m, expected over '+required+' m');
+    }
+  }
+  function checkEdges(poly,gap,face,a,b,c,d,width){
+    for(let i=0,j=poly.length-2;i<poly.length;j=i,i+=2){
+      const u=poly[j],v=poly[j+1],s=poly[i],t=poly[i+1];
+      if(!face)assert.ok(u!==s||v!==t,'zero length edge');
+      if(side(a,b,c,d,u,v)*side(a,b,c,d,s,t)<0&&side(u,v,s,t,a,b)*side(u,v,s,t,c,d)<0)
+        assert.fail('road crosses footprint');
+      const dist=Math.min(K.segP(u,v,a,b,c,d)[0],K.segP(a,b,u,v,s,t)[0],K.segP(c,d,u,v,s,t)[0]);
+      if(!(dist>width+gap))assert.fail(id+(face?' mesh':' footprint')+' road clearance '+(dist-width)+' m, expected over '+gap+' m');
+    }
+  }
+  function checkMeshRoads(poly,gap){
+    // Vertical faces project to a segment or a point. Their edge
+    // lengths may be zero, unlike a wall or a walkable platform.
+    let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+    for(let i=0;i<poly.length;i+=2){
+      const u=poly[i],v=poly[i+1];
+      x0=Math.min(x0,u);x1=Math.max(x1,u);
+      z0=Math.min(z0,v);z1=Math.max(z1,v);
+    }
+    for(const [a,b,c,d,width] of roads){
+      const r=width+gap;
+      if(Math.max(a,c)<x0-r||Math.min(a,c)>x1+r||Math.max(b,d)<z0-r||Math.min(b,d)>z1+r)continue;
+      assert.ok(!K.pip(a,b,poly),'road inside footprint');
+      checkEdges(poly,gap,true,a,b,c,d,width);
     }
   }
   // Collision polygons follow the model yaw. platformAt reads offsets in
   // the world axes, so rotating those vertices here would test a different path.
-  checkSpace(m.coll,clearance,worldPoint);
-  checkSpace(m.plat??[],pathClearance,(dx,dz)=>({x:x+dx,z:z+dz}));
+  checkSpace(m.coll,walls,worldPoint);
+  checkSpace(m.plat??[],paths,(dx,dz)=>({x:x+dx,z:z+dz}));
   if(clearWalk.length){
     const circles=read('data/landmark-tree-clear').circles.filter(a=>a[3]==='지방 랜드마크 '+site.name);
     assert.equal(circles.length,1);
@@ -100,11 +133,31 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
   }
   const file=readFileSync('public/'+m.glb),stats=inspectGlb(file);
   assert.equal(stats.drawCalls,2);
-  assert.ok(stats.tris<20000&&file.length<2000000);
+  assert.ok(stats.tris<20000);
+  assert.deepEqual(checkGlbStats(stats,'landmark',m.glb).errors,[]);
   assert.ok(Math.abs(stats.max[1]-h)<.05&&stats.min[1]<=-3);
   const {issues}=await validateBytes(file);
   assert.equal(issues.numErrors+issues.numWarnings,0);
   const root=(await new NodeIO().readBinary(file)).getRoot();
+  // Eaves, railings and retaining walls can reach past a collider.
+  // Check the actual indexed triangles, including their node transforms.
+  if(meshClearance!==undefined)for(const node of root.listNodes()){
+    const matrix=new Matrix4().fromArray(node.getWorldMatrix());
+    for(const part of node.getMesh()?.listPrimitives()??[]){
+      assert.equal(part.getMode(),4);
+      const xyz=part.getAttribute('POSITION'),indices=part.getIndices()?.getArray();
+      const vertices=Array.from({length:xyz.getCount()},(_,j)=>{
+        const v=new Vector3(...xyz.getElement(j,[])).applyMatrix4(matrix);
+        assert.ok(Math.hypot(v.x,v.z)<m.r,'model exceeds search radius');
+        return worldPoint(v.x,v.z);
+      });
+      const count=indices?.length??vertices.length;
+      for(let j=0;j<count;j+=3){
+        const a=vertices[indices?.[j]??j],b=vertices[indices?.[j+1]??j+1],c=vertices[indices?.[j+2]??j+2];
+        checkMeshRoads([a.x,a.z,b.x,b.z,c.x,c.z],meshClearance);
+      }
+    }
+  }
   const glass=root.listMaterials().find(m=>m.getBaseColorTexture());
   const {data,width,height}=PNG.sync.read(Buffer.from(glass.getEmissiveTexture().getImage()));
   assert.deepEqual([width,height],[512,512]);

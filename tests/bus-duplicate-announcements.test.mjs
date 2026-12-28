@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setImmediate as settle } from 'node:timers/promises';
 import test from 'node:test';
+import { nextStops, dropState } from '../public/journey/bus-ride-core.js';
 import { joinTiles } from '../public/traffic-ext/bus-net.js';
 import { createBusService, distinctRegionalCalls } from '../public/traffic-ext/bus-service.js';
 
@@ -112,4 +113,53 @@ test('a suppressed platform in the middle of a loop does not hide later stops', 
   assert.deepEqual(calls, expected.map(s => ({
     name: '조양2리', d: Math.round(15 + s.d - trip.stops[0].d)
   })));
+});
+
+
+test('assisted exits offer both mapped Munam platforms but open only at the selected kerb', async t => {
+  const { service, bus } = await launch(t, 'jeolla', '-5_32', tile, route, 2);
+  const pass = service.passes[bus.krt];
+  const ride = { seq: pass.seq, calls: pass.stop, ahead: service.ahead(bus),
+    i: bus.kri, e: bus.edge, s: bus.motion[0], loop: pass.loop };
+  const picks = nextStops(ride, 3, true);
+  assert.deepEqual(picks.map(({ name, d }) => ({ name, d })), ride.ahead.slice(0, 2));
+  const [near, far] = picks;
+  assert.notEqual(near.edge, far.edge);
+  assert.equal(near.name, far.name);
+  const trip = { bus, spawn: bus.spawnN };
+  bus.motion = [near.at, 0, 1];
+  bus.doorAt = 1;
+  ride.s = near.at;
+  assert.equal(dropState(near, ride, trip, picks), 'open');
+  assert.equal(dropState(far, ride, trip, picks), 'waiting');
+  bus.edge = ride.e = far.edge;
+  bus.motion[0] = ride.s = far.at;
+  bus.motion[2] = 0;
+  assert.equal(dropState(far, ride, trip, []), 'near');
+  bus.motion[2] = 1;
+  assert.equal(dropState(far, ride, trip, []), 'open');
+  bus.spawnN++;
+  assert.equal(dropState(far, ride, trip, []), 'lost');
+});
+
+test('an announcement cannot create a second assisted exit without matching road evidence', async t => {
+  const { service, bus } = await launch(t, 'jeolla', '-5_32', tile, route, 2);
+  const pass = service.passes[bus.krt];
+  const ride = { seq: pass.seq, calls: pass.stop, ahead: service.ahead(bus),
+    i: bus.kri, e: bus.edge, s: bus.motion[0], loop: pass.loop };
+  const [first, second] = ride.ahead;
+  const picks = overrides => nextStops({ ...ride, ...overrides }, 3, true).map(s => s.edge);
+  for (const ahead of [undefined, [first], [second, first], [first, { ...second, d: second.d + 1 }]]) {
+    assert.deepEqual(picks({ ahead }), [bus.edge]);
+  }
+  const last = pass.calls[1];
+  for (const change of [{ via: 1 }, { i: last.i + 1 }, { k: last.k + 1 }]) {
+    const calls = new Map(pass.stop).set(last.e, { ...last, ...change });
+    assert.deepEqual(picks({ calls }), [bus.edge]);
+  }
+  assert.deepEqual(picks({ coach: true }), [bus.edge]);
+  const missing = await launch(t, 'jeolla', '-5_32', tile, route, 1);
+  const partial = missing.service.passes[missing.bus.krt];
+  assert.deepEqual(picks({ seq: partial.seq, calls: partial.stop, e: missing.bus.edge,
+    ahead: missing.service.ahead(missing.bus) }), [missing.bus.edge]);
 });

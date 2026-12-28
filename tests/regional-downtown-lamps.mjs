@@ -7,6 +7,7 @@
 //  3. runtime: dark by day, heads and pools at night with the street pool material, nothing in Seoul chunks; dispose;
 //  4. bundle wiring.
 // Run: node tests/regional-downtown-lamps.mjs (offline)
+import { regionalRoadQueries } from './lib/regional-road-queries.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -95,9 +96,8 @@ console.log('[PASS] 1. real downtown chunks: ' + JSON.stringify(res));
 {
   const [, x, z] = SPOTS[0];
   const coll = new ChunkCollider(); for (const [k, c] of built) coll.setChunk(k, c.coll);
-  const segs = [...built.values()].flatMap(c => c.roads);
   const glow = { value: 0 };
-  const streamer = { root: { children: [] }, mats: {}, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround() { yield* segs; } };
+  const streamer = { root: { children: [] }, mats: {}, committedCount: 1, hasTerrainAt: () => true, ...regionalRoadQueries(built) };
   const scene = new THREE.Scene(), pools = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: { uGlow: glow } }));
   pools.name = 'streetlight-pools'; scene.add(pools);
   const run = async manifest2 => {
@@ -105,6 +105,7 @@ console.log('[PASS] 1. real downtown chunks: ' + JSON.stringify(res));
     const p = { x, y: 0, z };
     glow.value = 0;
     for (let f = 0; f < 6000 && (f < 10 || layer.busy); f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
+    assert.equal(layer.busy, false, 'all downtown chunks must finish before checking lamp counts');
     return layer;
   };
   const layer = await run({ origin: O, chunks: {} });

@@ -3,10 +3,11 @@
 // channel, which moved to its surveyed place. A second run changes nothing.
 // Usage: node scripts/clear-cheonggye-track.mjs [--check]   (after build-cheonggyecheon.mjs or any bake of street props)
 import fs from 'node:fs';
-import { setCheonggyeData, inCgcBand, onCgcLane } from '../src/cheonggyecheon.js';
+import { inCgcBand, onCgcLane } from '../src/cheonggyecheon.js';
+import { loadStreams } from './lib/streams.mjs';
 
 const D = new URL('../public/chunks/', import.meta.url), CHECK = process.argv.includes('--check'), read = f => JSON.parse(fs.readFileSync(new URL(f, D), 'utf8'));
-setCheonggyeData(JSON.parse(fs.readFileSync(new URL('../public/data/cheonggyecheon.json', import.meta.url))));
+loadStreams();
 // the pavement between wall and track belongs to walkers; benches there may stay
 const E = 5440, track = JSON.parse(fs.readFileSync(new URL('../public/data/cheonggye-track.json', import.meta.url)));
 const S = JSON.parse(fs.readFileSync(new URL('../public/data/cheonggyecheon.json', import.meta.url))).s;

@@ -1,7 +1,7 @@
 import { walkRows, walkProvinceHints } from './district-walk-data.js';
 import { SCENE_BASE, readWalkSite, signature, walkId, visitedCity } from './district-walk-sites.js';
-import { provinces, types } from './heritage-directory-core.js';
-import { treeProvinces } from './tree-directory-core.js';
+import { types } from './heritage-directory-core.js';
+import { incompatible, readWalkPack } from './district-walk-pack.js';
 import { regionalPhotoRows } from './photo-data.js';
 import { loopLen, REACH_M } from './tour-core.js';
 
@@ -15,38 +15,19 @@ export function nearbyWalkProvince(position) {
   return province;
 }
 
-function incompatible() {
-  globalThis.dispatchEvent?.(new Event('koop:skew'));
-  throw Error('Unexpected walk catalogue');
-}
-
-async function readPack(sources, province, fetchData, signal) {
-  const [, , url] = sources.find(s => s[0] === province) || [];
-  if (!url) return incompatible();
-  const response = await fetchData(url, { signal });
-  if (signal?.aborted) return;
-  if (!response.ok) throw Error('Walk data ' + response.status);
-  const data = await response.json();
-  // A previous province must not trigger a catalogue refresh after a switch.
-  if (signal?.aborted) return;
-  if (data?.province !== province || data.v !== 1 || !Array.isArray(data.rows) ||
-      !data.rows.length || data.rows.length > 2000) return incompatible();
-  return data.rows;
-}
-
-// Only unpack the province being viewed. Single-route recovery requests no
-// catalogue if the selected stops do not reference it.
+// Photo-only walks need no request. Mixed routes include the selected photos.
 export async function loadWalks(rows, cities, toXZ, { signal, fetchData = fetch } = {}) {
   if (signal?.aborted || !rows.length) return [];
   const province = rows[0][0].split(' ')[0];
-  const needs = source => rows.some(row => row.some((r, i) => i >= 2 && r % 3 === source));
-  const [trees, heritage] = await Promise.all([
-    needs(0) && readPack(treeProvinces, province, fetchData, signal),
-    needs(1) && readPack(provinces, province, fetchData, signal),
-  ]);
-  if (signal?.aborted) return [];
-  const album = rows.some(row => row.some((r, i) => i >= 2 && r % 3 === 2 && r < SCENE_BASE * 3));
-  const packs = { trees, heritage, photos: album && regionalPhotoRows() };
+  const needsPack = rows.some(row => row.some((r, i) => i >= 2 && r % 3 !== 2));
+  let packs;
+  if (needsPack) {
+    packs = await readWalkPack(province, fetchData, signal);
+    if (signal?.aborted) return [];
+  } else {
+    const album = rows.some(row => row.some((r, i) => i >= 2 && r < SCENE_BASE * 3));
+    packs = { photos: album && regionalPhotoRows() };
+  }
   return rows.map(([id, expected, ...refs]) => {
     const city = cities.find(c => c.id === id);
     if (!city || !id.startsWith(province + ' ') || refs.length < 2 || refs.length > 3) return incompatible();

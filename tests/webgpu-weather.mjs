@@ -6,6 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { launch } from './helpers/webgpu-browser.mjs';
 import { webgpuPlugin } from '../scripts/vite-webgpu.mjs';
+import { TIERS } from '../src/webgpu/light/tiers.js';
 
 const root = process.cwd(), types = { '.js': 'text/javascript', '.html': 'text/html' };
 const plugin = webgpuPlugin(), self = { error(m) { throw Error(m); } };
@@ -18,6 +19,9 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
+// A tier without numbers of its own switched all of it off for the visit: High on a phone had none.
+const { MOST } = await import('../src/webgpu/effects/weather.js');
+for (const name of Object.keys(TIERS)) for (const k of ['rain', 'snow', 'leaves']) assert.ok(MOST[name]?.[k] > 0, `${name}: how much ${k} falls`);
 const browser = await launch();
 const missing = 'THREE.NodeBuilder: Material "ShaderMaterial" is not compatible.'; // the rain of the game, which the build translates and this page does not
 try {
@@ -48,7 +52,7 @@ try {
           else if (s === 0 && y > -1) { n.fall++; if (inside && y < 2.7) n.under++; }
           else if (s < 0) { if (inside && Math.abs(y - 3.1) < .1) n.roof++; else if (Math.abs(y) < .15) n.ground++; else if (inside && y < 2.7) n.under++; else n.odd++; }
         }
-        return { before, count, n, off: wx.off, failed: api.picture.failed, hidden: w.hidden(), drawn: wx.flocks.get(k).meshes.map(m => m.geometry.instanceCount), errors: api.errors.splice(0) };
+        return { before, count, n, restarts: await w.restarts(), off: wx.off, failed: api.picture.failed, hidden: w.hidden(), drawn: wx.flocks.get(k).meshes.map(m => m.geometry.instanceCount), errors: api.errors.splice(0) };
       }, kind);
       const { n } = got;
       assert.deepEqual([got.before, got.off, got.failed, got.hidden, n.lost], [0, false, false, true, 0], kind + ' ' + JSON.stringify(got));
@@ -56,6 +60,8 @@ try {
       assert.ok(n.fall > got.count * .2 && n.ground > got.count * .005 && n.roof > 0, `${kind}: falls and lands, ${JSON.stringify(n)}`);
       // A gust carries a few in from the side.
       if (kind !== 'leaves') assert.ok(n.under < got.count * .002, `${kind}: under the canopy, ${JSON.stringify(n)}`);
+      // The wide sheets once said so for the whole picture, and every edge was a staircase in the rain.
+      if (kind !== 'leaves') assert.ok(got.restarts > 0 && got.restarts < .05, `${kind}: ${got.restarts} of the picture has no smooth edges`);
       // The sky clears: nothing left to move or to draw. The rain of the game is as it was.
       const clear = await page.evaluate(k => { __game.streamer = null; w.step(3, 'none'); const out = [api.picture.weather.flocks.size, !!api.scene.getObjectByName('weather-' + k), w.hidden()]; w.end(); return out; }, kind);
       assert.deepEqual(clear, [0, false, kind === 'leaves'], kind + ': clear sky');

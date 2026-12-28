@@ -50,7 +50,12 @@ P.crew.assist(...room.desks.ski[0]); P.update(.1, ...room.desks.ski[0]); assert.
 
 // ---- the desks: a pass, gear of either kind at its own window, and the way back
 const act = { gear: '', has: false, price: () => ({ pass: 1, rent: 2 }), about() {}, mine: () => act.gear, paid: () => act.has, pass: async () => (act.has = true), rent: async k => { act.gear = k; return true; }, back: () => { act.gear = ''; } }, D = make('용평리조트 스키하우스', true);
-let held = null; const near = ([x, z]) => { const out = []; desks({ L: (s, o = {}) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]) }, String, act)(D, x, z, out, { carry: g => { held = g; } }); return out.sort((a, b) => a.d - b.d); };
+let held = null;
+const game = { st: {}, interact: { floor: D } };
+const near = ([x, z]) => {
+  game.st.pos = { x: D.group.position.x + x, z: D.group.position.z + z };
+  const out = []; desks({ kept: {}, G: () => game, L: (s, o = {}) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]) }, String, act)(D, x, z, out, { carry: g => { held = g; } }); return out.sort((a, b) => a.d - b.d);
+};
 assert.match(near(D.desks.ticket[0])[0].label, /리프트권 사기/); await near(D.desks.ticket[0])[0].run(); assert.match(near(D.desks.ticket[0])[0].label, /안내/);
 for (const [k, re] of [['ski', /스키 빌리기/], ['board', /스노보드 빌리기/]]) for (const p of D.desks[k]) { assert.match(near(p)[0].label, re); await near(p)[0].run(); assert.equal(act.gear, k); assert.ok(GOODS[held[0].id]); assert.match(near(D.desks.back[0])[0].label, /반납/); near(D.desks.back[0])[0].run(); assert.equal(act.gear, ''); assert.deepEqual(held, []); }
 assert.equal(near([0, 5]).length, 0);

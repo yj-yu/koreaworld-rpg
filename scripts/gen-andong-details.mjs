@@ -22,6 +22,8 @@ const make = {
 const ids = process.argv.slice(2);
 for (const id of ids.length ? ids : Object.keys(make)) {
   if (!make[id]) throw Error(`unknown id ${id}`);
-  const r = await exportLeveled(rewind((await make[id]()).L), id);
+  const { L } = await make[id]();
+  const r = await exportLeveled(rewind(L), id, { finish: L.finish });
+  L.register?.(r);
   console.log(JSON.stringify(r));
 }

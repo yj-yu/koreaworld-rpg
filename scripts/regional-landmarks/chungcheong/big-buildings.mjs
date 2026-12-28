@@ -107,11 +107,11 @@ sites['daejeon-station-ktx'] = async () => {
 // The one-draw material has a horizontal palette for surface and gloss.
 // Use its spare vertical coordinate to dim the rooms, keep the
 // front doors warm, and separate the amber and blue floor edges.
-async function expoLights() {
+async function expoLights(close) {
   const { NodeIO } = await import('@gltf-transform/core');
   const { KHRMeshQuantization } = await import('@gltf-transform/extensions');
   const { PNG } = await import('pngjs');
-  const { Color } = await import('three');
+  const { Color, Vector3 } = await import('three');
   const file = fileURLToPath(new URL('../../../public/models/heroes/daejeon-expo-tower.glb', import.meta.url));
   const io = new NodeIO().registerExtensions([KHRMeshQuantization]);
   const doc = await io.read(file), root = doc.getRoot();
@@ -141,9 +141,22 @@ async function expoLights() {
   const far = root.listAccessors().find(a => a.getName() === 'far');
   if (far) {
     const indices = [];
+    const xyz = prim.getAttribute('POSITION').getArray();
+    const a = new Vector3(), b = new Vector3(), c = new Vector3();
+    const fine = new Set();
+    for (let j = 0; j < xyz.length; j += 3)
+      if (close.has(xyz.subarray(j,j+3).join())) fine.add(j/3);
     for (const source of [far, prim.getIndices()]) {
       const I = source.getArray();
       for (let j = 0; j < I.length; j += 3) {
+        if (source === far) {
+          if (fine.has(I[j]) && fine.has(I[j + 1]) && fine.has(I[j + 2])) continue;
+          // A reduced pane on the leaning wall can be exactly collinear at 1 cm.
+          a.fromArray(xyz, I[j] * 3);
+          b.fromArray(xyz, I[j + 1] * 3).sub(a);
+          c.fromArray(xyz, I[j + 2] * 3).sub(a);
+          if (!b.cross(c).lengthSq()) continue;
+        }
         const row = rows[I[j] * 2 + 1], strip = row > 64 && row < 192;
         if (strip !== (source === far)) indices.push(I[j], I[j + 1], I[j + 2]);
       }
@@ -158,48 +171,55 @@ async function expoLights() {
 }
 const goldLedge = '#cac5b3', blueLedge = '#b7c6d9';
 sites['daejeon-expo-tower'] = async () => {
+  const close = new Set();
+  const { addPorch } = await import('./expo-porch.mjs');
   const b = mk(47), coll = [], H = 190, N = 43, fh = H / N, E = 23.2, W0 = -27.5, W1 = -4.8, Z0 = -18.4, Z1 = 19;
-  const X = y => lerp(W0, W1, max(0, y) / H), champ = '#c9b299', pale = '#d8d0c4', bronze = ['#4a3d30', '#5a4a38', '#3b332b', '#66543e'];
-  const sky = ['#7f929e', '#91a3ad', '#6c818f', '#a3b1b8', '#5d7483'], warm = ['#8b8580', '#9a9087', '#7b7a7b', '#a89b8d'];
+  const X = y => lerp(W0, W1, max(0, y) / H), champ = '#b7b1a6', pale = '#ced1ce', bronze = ['#4a3d30', '#5a4a38', '#3b332b', '#66543e'];
+  const sky = ['#7f929e', '#91a3ad', '#6c818f', '#a3b1b8', '#5d7483'], warm = ['#6c7f8c', '#889399', '#576975', '#939e9e'];
   // Frame between two leaning corners, u in metres at the foot.
   const lean = (p, q) => { const a = p(0), c = q(0), L = Math.hypot(c[0] - a[0], c[1] - a[1]), n = [(c[1] - a[1]) / L, -(c[0] - a[0]) / L];
-    return { L, at: (u, y, d = 0) => { const P = p(y), Q = q(y); return [lerp(P[0], Q[0], u / L) + n[0] * d, y, lerp(P[1], Q[1], u / L) + n[1] * d]; } }; };
+    return { L, at: (u, y, d = 0) => {
+      // Mitre the projecting bands at all four corners, including where the tower tapers.
+      const P = p(y), Q = q(y), end = u === 0 ? -d : u === L ? d : 0;
+      return [lerp(P[0], Q[0], u / L) + n[0] * d - n[1] * end, y, lerp(P[1], Q[1], u / L) + n[1] * d + n[0] * end];
+    } }; };
   const SE = () => [E, Z1], NE = () => [E, Z0], SW = y => [X(y), Z1], NW = y => [X(y), Z0];
   const faces = { s: lean(SE, SW), w: lean(SW, NW), n: lean(NW, NE), e: lean(NE, SE) };
   for (const [k, f] of Object.entries(faces)) {
     const side = k === 's' || k === 'n';
-    pane(b, f, 0, f.L, -3, .4, 0, '#8d8981');
+    if (k !== 's') pane(b, f, 0, f.L, -3, .4, .03, '#8d8981');
     for (let i = 0; i < N; i++) {
       const y = .4 + i * (H - .4) / N, t = y + (H - .4) / N, plant = i > 19 && i < 25 && !side, low = i < 7 && k === 'w';
-      const tones = plant ? (k === 'w' ? ['#4b3e35', '#584a3f'] : ['#b4b6b4', '#a4a8a8']) : low ? bronze : side ? warm : sky, m = plant ? 1 : 5;
-      for (let j = 0; j < m; j++) { const c = f.L / m, s = m > 1 && j && j < m ? (b.rng() - .5) * 4 : 0; pane(b, f, j * c, (j + 1) * c + (j + 1 < m ? 0 : 0) + s * 0, y, t, .03, pick(b, tones), plant ? WALL : b.rng() < (i ? .24 : .8) ? LIT : GLASS); }
+      const tones = plant ? (k === 'w' ? ['#4b3e35', '#584a3f'] : ['#b4b6b4', '#a4a8a8']) : low ? bronze : side ? warm : sky;
+      const portal = k === 's' && !i, rooms = i >= 25 && i < 37;
+      const m = plant ? 1 : rooms ? (side ? 10 : 8) : 5;
+      for (let j = 0; !portal && j < m; j++) {
+        const tint = pick(b, tones), bucket = plant ? WALL : b.rng() < (rooms ? .39 : i ? .14 : .65) ? LIT : GLASS;
+        pane(b, f, f.L * j / m, f.L * (j + 1) / m, y, t, .03, tint, bucket);
+      }
       // The light is the outer face of the ledge, without a second skin.
       const h = t - .5, metal = side ? champ : pale;
       pane(b, f, 0, f.L, h, t, .55, i >= 35 ? blueLedge : goldLedge, LIT);
       b.pushQuad(WALL, f.at(f.L, t, .55), f.at(0, t, .55), f.at(0, t), f.at(f.L, t), metal);
       b.pushQuad(WALL, f.at(0, h, .55), f.at(f.L, h, .55), f.at(f.L, h), f.at(0, h), metal);
-      if (side) pane(b, f, 0, f.L, t - 1.25, t - .5, .07, champ);
+      if (side && !portal) pane(b, f, 0, f.L, t - 1.25, t - .5, .07, champ);
     }
-    const n = side ? 30 : 24;
-    for (let i = 0; i <= n; i++) { const u = min(f.L - .12, max(.12, f.L * i / n)); b.pushQuad(WALL, f.at(u + .12, .4, .36), f.at(u - .12, .4, .36), f.at(u - .12, H, .36), f.at(u + .12, H, .36), side ? champ : pale); b.pushQuad(WALL, f.at(u, .4, .36), f.at(u, .4, 0), f.at(u, H, 0), f.at(u, H, .36), side ? '#a8927a' : '#a59d92'); }
+    const n = side ? 30 : 24, bottom = k === 's' ? .4 + (H - .4) / N - .5 : .4;
+    for (let i = 0; i <= n; i++) { const u = min(f.L - .12, max(.12, f.L * i / n)); b.pushQuad(WALL, f.at(u + .12, bottom, .36), f.at(u - .12, bottom, .36), f.at(u - .12, H, .36), f.at(u + .12, H, .36), side ? champ : pale); b.pushQuad(WALL, f.at(u, bottom, .36), f.at(u, bottom, 0), f.at(u, H, 0), f.at(u, H, .36), side ? '#a8927a' : '#a59d92'); }
   }
   // Roof: a ring of white frames around plant rooms and the landing pad.
   const x1 = W1, R = rect(x1, E, Z0, Z1);
   flat(b, R, H - 2.2, '#b9bbb7'); for (const f of [front(x1, E, Z1), back(x1, E, Z0), west(x1, Z0, Z1), east(E, Z0, Z1)]) { pane(b, f, 0, f.L, H, H + .02, 0, pale); b.pushQuad(WALL, f.at(0, H - 2.2, -.5), f.at(f.L, H - 2.2, -.5), f.at(f.L, H, -.5), f.at(0, H, -.5), pale); b.pushQuad(WALL, f.at(f.L, H, .1), f.at(0, H, .1), f.at(0, H, -.5), f.at(f.L, H, -.5), pale);
     for (let u = 1; u < f.L; u += 3) b.pushQuad(WALL, f.at(u + .4, H - 1.6, -.5), f.at(u, H - 1.6, -.5), f.at(u, H - 1.6, -3), f.at(u + .4, H - 1.6, -3), '#e6e6e1'); }
   box(b, -2.4, 3, -15, -6, H - 2.2, H + .6, '#d9c6a2'); box(b, 5, 19.5, -15.4, -11, H - 2.2, H + .8, '#dfe2e0'); box(b, 0, 18, 9.6, 15, H - 2.2, H + .4, '#d5d8d6'); box(b, 17.6, 20, -10, 8, H - 2.2, H, '#c5cac9');
-  box(b, 3.9, 16.5, -8.6, 7.5, H + 2.2, 193, '#dccdb0', { bottom: true }); for (const x of [5, 15.4]) for (const z of [-7.4, 6.3]) box(b, x - .3, x + .3, z - .3, z + .3, H - 2.2, H + 2.2, '#b3b7b6', { top: false });
-  flat(b, ellipse(10.2, -.5, 4.6, 4.6, 20), 192.95 + .04, '#f1efe9', { holes: [ellipse(10.2, -.5, 4, 4, 20)] }); for (const x of [8.7, 11.3]) flat(b, rect(x, x + .5, -2.4, 1.4), 192.99, '#f1efe9'); flat(b, rect(9.2, 11.3, -.8, -.2), 192.99, '#f1efe9');
-  // River side: a white canopy over the doors, planters left and right.
-  { const f = front(W0, E, Z1); box(b, 1, 9.8, Z1, 25, 4.1, 4.6, '#f3f3f0', { bottom: true }); box(b, 1.6, 9.2, Z1 + .5, 24.4, 4.02, 4.08, '#fff0d0', { bucket: LIT, top: false, bottom: true });
-    pane(b, f, E - 9.4, E - 1.4, .4, 3.6, .4, '#ffe6b8', LIT); for (let i = 0; i <= 6; i++) pane(b, f, E - 9.4 + i * 1.33, E - 9.3 + i * 1.33, .4, 3.6, .45, '#5b5046');
-    box(b, 0, 10.8, Z1, 25.6, -3, .14, '#c9c4b9'); for (const [a, c] of [[-25, -1.6], [12.4, 23.2]]) { box(b, a, c, 21.6, 24.6, -3, .55, '#b7b1a5'); box(b, a + .25, c - .25, 21.85, 24.35, .55, 1.15, '#4f6d3a'); } }
+  box(b, 3.9, 16.5, -8.6, 7.5, H + 2.2, 192.96, '#dccdb0', { bottom: true }); for (const x of [5, 15.4]) for (const z of [-7.4, 6.3]) box(b, x - .3, x + .3, z - .3, z + .3, H - 2.2, H + 2.2, '#b3b7b6', { top: false });
+  flat(b, ellipse(10.2, -.5, 4.6, 4.6, 20), 193, '#f1efe9', { holes: [ellipse(10.2, -.5, 4, 4, 20)] }); for (const x of [8.7, 11.3]) flat(b, rect(x, x + .5, -2.4, 1.4), 193, '#f1efe9'); flat(b, rect(9.2, 11.3, -.8, -.2), 193, '#f1efe9');
   for (let i = 0; i < 6; i++) coll.push([+X(H * i / 6).toFixed(2), E, Z0, Z1, i < 5 ? +(H * (i + 1) / 6).toFixed(1) : H]);
-  await finishSite(b, { id: 'daejeon-expo-tower', name: '대전 엑스포 타워', en: 'Daejeon Expo Tower', gu: '대전 유성구', enGu: 'Yuseong-gu, Daejeon', lat: 36.37497, lon: 127.38332, ry: 0, h: 193, demY: 49.75, near: 2200, coll,
+  await finishSite(b, { id: 'daejeon-expo-tower', name: '대전 엑스포 타워', en: 'Daejeon Expo Tower', gu: '대전 유성구', enGu: 'Yuseong-gu, Daejeon', lat: 36.37497, lon: 127.38332, ry: 0, h: 193, demY: 49.75, near: 2200, coll, ...addPorch(b, coll, close),
     farShapes: [['b', -11, -2, 1, 22, 195, 34, 0, 6389649], ['b', 11, -2, -1, 22, 195, 34, 0, 6455443]],
     footprint: [[-22.4, -18.5], [23.8, -18.5], [23.8, 26], [-28, 26], [-28, 14], [-22.4, 14]],
-    notes: 'Original model by scripts/regional-landmarks/chungcheong/big-buildings.mjs. Anchor and foot from OpenStreetMap contributors (way 923326998, ODbL). HanmiGlobal project 121 gives the 193 m height and 43 floors above ground. Position, foot, roof size (about 28 by 38 m over a foot of about 51 by 37 m) and landing pad compared with satellite imagery. Fronts compared with a public photograph at korean.visitkorea.or.kr (hotel page): a ledge at every floor, fine posts, warm metal on the river side, grey glass and a dark band of plant floors on the west side. That the whole taper lies on the west side is read from the lean of the satellite picture and stays an estimate, as do the north side, floor heights, post spacing, roof plant, door group and night lighting. The amber and blue edge lights follow the river view at night. See audit/regional-landmarks/daejeon-expo-store.md for sources.' });
-  await expoLights();
+    notes: 'Original model by scripts/regional-landmarks/chungcheong/big-buildings.mjs. Anchor and foot from OpenStreetMap contributors (way 923326998, ODbL). HanmiGlobal project 121 gives the 193 m height and 43 floors above ground. Position, foot, roof size (about 28 by 38 m over a foot of about 51 by 37 m) and landing pad compared with satellite imagery. Fronts compared with a public photograph at korean.visitkorea.or.kr (hotel page): a ledge at every floor, fine posts, warm metal on the river side, grey glass and a dark band of plant floors on the west side. That the whole taper lies on the west side is read from the lean of the satellite picture and stays an estimate, as do the north side, floor heights, post spacing, roof plant, door group and night lighting. The amber and blue edge lights follow the river view at night. See audit/regional-landmarks/daejeon-expo-store.md for sources. The south portal and entrance apron use scripts/blender/gen_hero_daejeon_expo_tower.py. The first-floor photo in the Marriott gallery (https://www.marriott.com/en-us/hotels/cjjak-hotel-onoma-daejeon-autograph-collection/photos/) shows the revolving door between paired leaves, metal surround and luminous gridded ceiling. Hotel floors follow https://www.shinsegaegroupnewsroom.com/hotel-onoma-daejeon-new-world/. South canopy and planting checked against Esri World Imagery. Glass, paving, crossfall, night occupancy and dimensions of the door assembly are estimates. No photo, lettering or artwork embedded.' });
+  await expoLights(close);
 };
 
 // ---- Culture Factory, main hall --------------------------------------------------------------------------------------

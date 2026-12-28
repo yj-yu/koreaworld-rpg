@@ -1,3 +1,4 @@
+import { gameNow } from '../../lib/game-day.js';
 // SEMAS 전국전통시장표준데이터, reference 2026-11-09.
 // https://www.data.go.kr/data/15012894/standard.do
 // Coordinates and day pairs are observations. Cargo and itineraries are game fiction.
@@ -35,7 +36,7 @@ export const routes = jobs.map(([id,name,en,...stops]) => ({
   id: 'cargo-' + id, name, en, stops, source: 'SEMAS 15012894',
 }));
 
-export function marketDate(first, now = Date.now()) {
+export function marketDate(first, now = gameNow()) {
   if (!Number.isInteger(first) || first < 1 || first > 5 || !Number.isFinite(now)) return null;
   const date = new Date(now + 9 * 3600000);
   if (!Number.isFinite(date.getTime())) return null;

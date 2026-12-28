@@ -13,13 +13,12 @@ export function createTickets(K, line, day) {
   return {
     kinds: KINDS, get now() { return kept(); },
     slots: k => ({ name: K.L(line.name), won: won(k.price) }),
-    async buy(k) {
-      if (!await K.pay(k.price)) { K.say('💸 돈이 모자랍니다'); return false; }
-      K.kept.ticket = { n: day().n, left: k.rides, glass: k.glass }; K.save(); return true;
+    issue(k) {
+      K.kept.ticket = { n: day().n, left: k.rides, glass: k.glass }; K.save();
     },
     /** a ride begins */
     use() { const t = kept(); if (!t) return null; t.left--; K.save(); return t; },
     /** the line stopped before the cabin left */
-    giveBack() { const t = K.kept.ticket; if (t) { t.left++; K.save(); } },
+    giveBack(t) { if (t && t === K.kept.ticket) { t.left++; K.save(); } },
   };
 }

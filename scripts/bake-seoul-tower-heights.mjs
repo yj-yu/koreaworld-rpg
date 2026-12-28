@@ -7,7 +7,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { hasFixedGround } from '../src/landmarks/ground-reference.js';
 import { terrainTileCoords } from '../src/chunk-format.js';
 import { setHanRiverData } from '../src/hanriver.js';
-import { setCheonggyeData, cgcFloorAt } from '../src/cheonggyecheon.js';
+import { cgcFloorAt } from '../src/cheonggyecheon.js';
+import { loadStreams } from './lib/streams.mjs';
 import { decodeSurfaceTile, sampleTri } from '../src/streamer.js';
 
 const worldPath = 'public/data/world-static.json';
@@ -15,7 +16,7 @@ const world = JSON.parse(readFileSync(worldPath));
 const { meta } = JSON.parse(readFileSync('public/data/landmarks-meta.json'));
 const { origin, terrain } = JSON.parse(readFileSync('public/chunks/manifest.json'));
 setHanRiverData(JSON.parse(readFileSync('public/data/han-river.json')));
-setCheonggyeData(JSON.parse(readFileSync('public/data/cheonggyecheon.json')));
+loadStreams();
 
 const available = new Set(terrain.tiles),
   tiles = new Map();

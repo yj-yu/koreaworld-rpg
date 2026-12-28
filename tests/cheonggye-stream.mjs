@@ -59,9 +59,11 @@ const hits = (s, o, foot) => { const P = at(C, s), x = P.x + P.nx * o, z = P.z +
 let rail = 0, wall = 0, n = 0;
 for (let s = C.SILL + 12; s < end - 12; s += 1.3) for (const [q, sg] of [[0, 1], [1, -1]]) {
   const P = at(C, s), stair = C.stairs.some(t => t.sg === sg && s > t.s - 1 && s < t.e + 1); if (stair) continue;
+  if ((D.mouth || []).some(m => m[2] === sg && s > m[0] - 1 && s < m[1] + 1)) continue; // Seongbukcheon runs in
   n++; if (hits(s, sg * (P.hw[q] + .2), P.y + .4)) wall++; // from the walkway, under the bridges too
   assert.ok(!hits(s, sg * (P.hw[q] - 1.2), P.y + .4), `the walkway is blocked at ${s.toFixed(0)}`);
   const deck = C.street.open[q].some(([a, b]) => s > a - .3 && s < b + .3), inside = C.street.open[q].some(([a, b]) => s > a + .6 && s < b - .6);
+  if ((D.mouth || []).some(m => m[2] === sg && s > m[0] - 1 && s < m[1] + 1)) continue; // Seongbukcheon runs in
   if (!deck) { if (hits(s, sg * (P.hw[q] + .2), P.top[q] + .08)) rail++; else assert.fail(`no railing at ${s.toFixed(0)}`); }
   else if (inside) assert.ok(!hits(s, sg * (P.hw[q] + .2), P.top[q] + .08), `the railing crosses the bridge at ${s.toFixed(0)}`);
 }

@@ -1,4 +1,4 @@
-// Low brick houses and small villas whose ground floor was opened up as a cafe, bar or small shop (Yeonnam, Mangwon, Seongsu, Hannam).
+// Low brick houses and small villas whose ground floor was opened up as a cafe, bar or small shop (Yeonnam, Mangwon, Seongsu, Hannam, Bomun).
 //   Up to here they carried the same wide sign board over the glass as every other shop. On these walls the building's own brick now
 //   comes down to the head of the window and beside it, or a coat of white render or bare concrete does. The name is a row of small
 //   plain letters on the wall, a small plate standing out from it, or both. The window gets a thin dark or wooden frame.
@@ -10,8 +10,10 @@
 import { FACE, sample, wallClass } from './facade-relief.js';
 import { HEIGHT, isLobby, shopFronts } from './shop-frames.js';
 
-// middle and radius in metres of the game's world: Yeonnam-dong, Mangwon-dong, Seongsu-dong, Hannam-dong
-export const AREAS = [[-4632, 443, 480], [-6617, 1164, 450], [6882, 2440, 550], [2029, 3494, 380]];
+// middle and radius in metres of the game's world: Yeonnam-dong, Mangwon-dong, Seongsu-dong, Hannam-dong, then the cafe street on Seongbukcheon
+// Both banks of Seongbukcheon from Bomun station down to Anam Bridge: cafes in the ground floors of brick villas (photographs of 2025 and 2026), so only the rows along the water
+export const STREAM = [[3690, -2310, 75], [3775, -2187, 75], [3808, -2065, 75], [3837, -1945, 75], [3875, -1828, 75], [3922, -1710, 75], [3972, -1597, 75], [4026, -1483, 75]];
+export const AREAS = [[-4632, 443, 480], [-6617, 1164, 450], [6882, 2440, 550], [2029, 3494, 380], ...STREAM];
 export const SHARE = .65, TALL = 11.6;
 const FRONT = .05, PIER = .2, HEAD = 2.985;
 const RENDER = [.60, .585, .55], CONCRETE = [.315, .31, .295];

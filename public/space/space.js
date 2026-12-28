@@ -277,6 +277,21 @@ function abort() {
   G.camera.fov = launch.fov; G.camera.updateProjectionMatrix(); toast('발사를 취소했습니다');
 }
 const _v = { a: null, b: null, c: null };
+// 1단 분리. 발사체가 이번 프레임의 끝에 이미 도착했으므로 다음 프레임부터 따로 움직인다.
+export function stepFirstStage(pad, L, tt, direction, dt) {
+  const split = tt > 17 && !L.s1Free;
+  if (split) {
+    pad.g.attach(pad.s1);
+    L.s1Free = true;
+    L.s1v = direction.clone().multiplyScalar((9 * tt + .48 * tt * tt) * .8);
+  } else if (L.s1Free) {
+    L.s1v.y -= 9.8 * dt;
+    pad.s1.position.addScaledVector(L.s1v, dt);
+    pad.s1.rotateX(dt * .25);
+  }
+  return split;
+}
+
 function launchFrame(dt) {
   dt = clampSpaceDt(dt);
   const L = launch, cam = G.camera, r = pad.rocket; L.t += dt; const t = L.t;
@@ -311,13 +326,7 @@ function launchFrame(dt) {
     }
   }
   stepSmoke(dt);
-  // 1단 분리 (발사 17초 뒤): 1단은 떨어져 나가며 천천히 구른다
-  if (tt > 17 && !L.s1Free) {
-    L.s1Free = true; pad.s1.updateMatrixWorld(); const wp = pad.s1.getWorldPosition(new T.Vector3()), wq = pad.s1.getWorldQuaternion(new T.Quaternion());
-    pad.g.add(pad.s1); pad.g.worldToLocal(wp); pad.s1.position.copy(wp); pad.s1.quaternion.copy(wq);
-    L.s1v = V.clone().multiplyScalar((9 * tt + .48 * tt * tt) * .8); toast('1단 분리');
-  }
-  if (L.s1Free) { L.s1v.y -= 9.8 * dt; pad.s1.position.addScaledVector(L.s1v, dt); pad.s1.rotateX(dt * .25); }
+  if (stepFirstStage(pad, L, tt, V, dt)) toast('1단 분리');
   // 카메라: 카운트다운은 천천히 돌며 보고, 이륙 뒤 땅에서 올려다보다가 로켓 뒤 위에서 따라간다
   const W0 = pad.g.position, rw = r.getWorldPosition(Q);
   if (t < 0) {

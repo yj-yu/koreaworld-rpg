@@ -8,7 +8,7 @@
 // Orchards, ginseng, greenhouses and all farms with buildings keep the ground they have, and so does Jeju.
 import { CELL } from '../../nature/farmland-plan.js';
 import { latitude } from '../field/calendar.js';
-import { KEPT } from '../paddy/blocks.js';
+import { KEPT, blockCache } from '../paddy/blocks.js';
 import { dryGroundIn, encodeDry, mainSlot } from './blocks.js';
 import { dryGround, dryStand } from './look.js';
 import { LENGTH, SETS, chooseSets, writeLook } from './palette.js';
@@ -18,32 +18,24 @@ import { MIXES, mixAt, slotsOf } from './regions.js';
 const DRY_LAND = .5;
 
 export function createDryfields(env) {
-  const known = new Map(); // "i,j" -> { mix, main, angle } or null
   let held = Array(SETS).fill(null);
   let stands = [];
   let when = '';
 
-  function blockAt(farms, i, j) {
-    const key = i + ',' + j;
-    if (known.has(key)) return known.get(key);
-    const block = farms?.blocks.get(key);
-    if (!block) return null;
+  const blockAt = blockCache((farms, i, j, block) => {
     const x = (i + .5) * CELL;
     const z = (j + .5) * CELL;
     const county = env.county(x, z);
-    if (!county) return null;
+    if (!county) return;
     const mix = dryGroundIn(env, block.farm, i, j) && mixAt(county.name, latitude(z), x, z, env.H(x, z), env.xz);
-    const found = mix ? { mix, main: mainSlot(i, j), angle: block.angle ?? farms.direction(x, z, i, j) } : null;
-    known.set(key, found);
-    return found;
-  }
+    return mix ? { mix, main: mainSlot(i, j), angle: block.angle ?? farms.direction(x, z, i, j) } : null;
+  });
 
   return {
     get stands() { return stands; },
     get mixes() { return held; },
     /** Before the numbers of the blocks are asked for. list: [i, j] of the blocks on the map without paddies */
     look(farms, x, z, list) {
-      if (known.size > 2000) known.clear();
       const near = new Map();
       for (const [i, j] of list) {
         const block = blockAt(farms, i, j);
@@ -71,7 +63,7 @@ export function createDryfields(env) {
     /** For uPad[1].w: share of the unknown blocks, plus the number of the set they take. 0: they stay as they are */
     beyond: () => { const set = held.findIndex(Boolean); return set < 0 ? 0 : set + DRY_LAND; },
     forget() { when = ''; },
-    dispose() { known.clear(); },
+    dispose() { held.fill(null); stands = []; when = ''; },
   };
 }
 export { LENGTH };

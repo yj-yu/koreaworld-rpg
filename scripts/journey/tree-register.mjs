@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { readCsv } from '../heritage-kr/csv.mjs';
 import { pointGrid, toWorld } from '../heritage-kr/ground.mjs';
+import { boundaryTowns } from '../lib/country/town-boundaries.mjs';
 import { CITY_DATA } from '../../public/journey/city-data.js';
 
 export const regions = new Map([
@@ -79,9 +80,19 @@ export function landSampler() {
 
 export function verifiedTrees(land, reject) {
   const index = treeIndex(), result = [];
+  // Moving one tree can expose another candidate previously hidden by the
+  // spacing rule. Screen the entire reviewed county before ranking villages.
+  const reviewed = new Set(readCsv(source('data/heritage/tree-coordinate-repairs.csv'))
+    .map(row => regions.get(row.province) + ' ' + row.county));
+  const township = boundaryTowns();
+  function inReviewedTown(site) {
+    if (!reviewed.has(site.province + ' ' + site.district)) return true;
+    return township(site.x, site.z) === [site.province, site.district, site.town].join('|');
+  }
   for (const r of readCsv(source('data/heritage/protected-trees.csv'))) {
     const site = checkRegisterRow(r);
     if (typeof site === 'string') reject(site, r);
+    else if (!inReviewedTown(site)) reject('boundary', r);
     else if (!matchesTile(site, index)) reject('tile', r);
     else if (!land(site.x, site.z)) reject('water', r);
     else result.push(site);

@@ -9,7 +9,8 @@ import { ChunkCollider } from '../../src/streamer.js';
 import { createWalkCamera } from '../../public/structs/walk-camera.js';
 import { readSurfaces } from './packed-surfaces.mjs';
 
-export async function checkCameras(cases) {
+export async function checkCameras(cases, { readSingleRange } = {}) {
+  const ranges = readSingleRange ? [false] : [false,true];
   const pack = JSON.parse(readFileSync('public/data/landmarks-meta.json'));
   pack.meta = pack.meta.filter(m => Object.hasOwn(cases, m.id));
   assert.equal(pack.meta.length, Object.keys(cases).length);
@@ -31,15 +32,17 @@ export async function checkCameras(cases) {
   }) }) };
   const { createLandmarkManager } = await import('../../src/landmarks/index.js');
   const coll = new ChunkCollider();
-  const lm = createLandmarkManager({ scene: new Scene(), coll, origin, heightAt: () => 70, hasTerrainAt: () => true });
+  let ground = 70;
+  const lm = createLandmarkManager({ scene: new Scene(), coll, origin, heightAt: () => ground, hasTerrainAt: () => true });
   const UP = new Vector3(0,1,0);
-  for (const {id} of pack.meta) lm.get(id).nearPromise = Promise.resolve();
 
   // Points are [x, z, outwardX, outwardZ, standingY] in the architect's
   // local frame. A rotation baked into a model must not be applied twice.
   for (const [id, { doors, posts = [], baked, open, distance = 1.5 }] of Object.entries(cases)) {
-    const site = lm.get(id), surface = await readSurfaces(id);
-    site.nearPromise = Promise.resolve();
+    const site = lm.get(id), surface = await (readSingleRange ?? readSurfaces)(id);
+    // A previous update may have evicted the next pair of buildings.
+    // ensureNear can request both, even when only one door is under test.
+    for (const m of pack.meta) lm.get(m.id).nearPromise = Promise.resolve();
     const [ox, oz, yaw] = baked || [0, 0, site.ry || 0];
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const world = (x,y,z) => new Vector3(site.x + ox + c*x + s*z, site.y + y, site.z + oz - s*x + c*z);
@@ -56,7 +59,7 @@ export async function checkCameras(cases) {
       const start = local(head.sub(new Vector3(site.x,site.y + (site.yOff || 0),site.z)));
       const direction = local(boom.normalize());
       let gap = Infinity;
-      for (const far of [false,true]) gap = Math.min(gap, surface(...start.toArray(), ...direction.toArray(), far) - length);
+      for (const far of ranges) gap = Math.min(gap, surface(...start.toArray(), ...direction.toArray(), far) - length);
       return {length, gap};
     }
     function covered(point, pitch, d, reverse=false, camera) {
@@ -78,17 +81,25 @@ export async function checkCameras(cases) {
       assert.ok(outside.length > (open?.min || 6.99) && outside.gap > 0, 'obstructed square '+[id,p,outside.length]);
       for (const angle of open?.roof || []) covered(p,angle,1.5,true);
     }
+    for (const p of open?.passages || []) {
+      const through = arm(p,.08,1.5,false);
+      assert.ok(through.length > 6.99 && through.gap > 0, 'closed passage '+[id,p,through.length]);
+    }
     for (const [x,z,u,v,y] of posts) {
       const post = world(x,y,z);
       assert.ok(coll.push(post,.35,post.y+.5),id+' missing post '+[x,z]);
       covered([x,z,u,v,y],.12,2);
     }
+    // A rising boom can reach a projecting jamb or soffit between
+    // the standard pitches. Sample those exact positions as well.
+    for (const [point, pitch, d] of cases[id].closeViews ?? []) covered(point,pitch,d);
     const y = site.y;
-    site.nearPromise = Promise.resolve();
+    // One update can already seat the next building across the street.
+    if (y === ground) ground += 10;
     lm.update(site,null,0,true);
     assert.notEqual(site.y,y);
     covered(doors[0],.28,1.5);
-    console.log(id,rays,'camera probes at both ranges, minimum gap',nearest.toFixed(3));
+    console.log(id,rays,readSingleRange ? 'camera probes, minimum gap' : 'camera probes at both ranges, minimum gap',nearest.toFixed(3));
   }
   lm.dispose();
   assert.ok(!coll.viewWalls);

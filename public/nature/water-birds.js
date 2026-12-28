@@ -215,7 +215,30 @@ export async function load(env) {
   return S;
 }
 let turn = 0;
+// The renderer keeps a detached pool for nearby returns. Its materials,
+// water tile references and flock paths belong to one world only.
+let ownerScene = null;
+function leaveWorld() {
+  E?.signal?.removeEventListener('abort', leaveWorld);
+  if (pool) {
+    if (ownerScene?.userData?.birds?.pool === pool) delete ownerScene.userData.birds;
+    pool.mesh.onBeforeRender = () => {};
+    pool.dispose();
+  }
+  pool = birds = E = ownerScene = han = tiles = null;
+  flocks.clear();
+  shown = [];
+  sig = '';
+  turn = last = asked = px = pz = pt = pv = 0;
+}
 export function sites(D, x, z, R, env) {
+  if (env?.signal?.aborted) return [];
+  const scene = globalThis.__game?.scene;
+  if (scene && env && (scene !== ownerScene || E?.signal !== env.signal)) {
+    if (ownerScene) leaveWorld();
+    ownerScene = scene;
+    env.signal?.addEventListener('abort', leaveWorld, { once: true });
+  }
   if (globalThis.__game?.scene) show(x, z, env);
   const L = D.filter(s => { const near = abs(s.x - x) < R + s.r && abs(s.z - z) < R + s.r; if (!near) s.ok = false; return near; }), win = L.some(s => s.t === 'r') && cold();
   if (globalThis.__game?.scene) { const N = L.filter(s => !s.ok && s.t !== 'g'), s = N.length && N[turn++ % N.length]; if (s) s.ok = wet(s.x, s.z) || s.t === 'p' && (s.n = (s.n || 0) + 1) > 30; } // one look at the water a call; a terminal gets its birds in any case

@@ -126,7 +126,39 @@ export function createBusTiles(get, changed) {
     tiles.clear();
     retry.clear();
   }
-  return { lists, tiles, load, pendingHere, dispose };
+  // Look up a single platform only when opening its fare or tapping a card.
+  // The stops are in decimetres. Adjacent cells matter at a tile seam.
+  function fareAreaAt(stop) {
+    if (!Number.isFinite(stop?.x) || !Number.isFinite(stop.z)) return;
+    const x = Math.round(stop.x * 10), z = Math.round(stop.z * 10);
+    const dx = Math.floor((x - 50) / (10 * TILE)), ex = Math.floor((x + 50) / (10 * TILE));
+    const dz = Math.floor((z - 50) / (10 * TILE)), ez = Math.floor((z + 50) / (10 * TILE));
+    let near, conflict = false;
+    for (const [key, slot] of positions) {
+      if (slot.gx < dx || slot.gx > ex || slot.gz < dz || slot.gz > ez ||
+          slot.id === 'seoul' || slot.id === 'coach') continue;
+      const tile = tiles.get(key);
+      if (!Array.isArray(tile?.a)) continue;
+      for (const row of tile.s) {
+        const a = row[0] - x;
+        if (Math.abs(a) > 50) continue;
+        const b = row[1] - z, exact = a === 0 && b === 0;
+        if (!exact && (!stop.name || stop.name !== row[4] || a * a + b * b > 2500)) continue;
+        const code = row[5];
+        const area = Number.isInteger(code) && code >= 0 && code < tile.a.length ? tile.a[code] : null;
+        if (typeof area !== 'string' || !/^[가-힣]{2}\|[가-힣]+[시군구](?: [가-힣]+구)?$/.test(area)) {
+          if (exact) return;
+          continue;
+        }
+        if (exact) return area;
+        // Surveyed shelters may be slightly offset. Do not guess at borders.
+        if (near && near !== area) conflict = true;
+        near = area;
+      }
+    }
+    if (!conflict) return near;
+  }
+  return { lists, tiles, load, pendingHere, dispose, fareAreaAt };
 }
 /** 추정 표시: 정류장 순서, 하루 횟수, 첫차와 막차 */
 export const EST = { stops: 1, runs: 2, hours: 4 };
@@ -227,7 +259,12 @@ function expand(routes, ix) {
       let distance = d * 10, px, pz;
       for (let j = skip; j < points.length; j++) {
         const s = table[points[j]], x = s[0] / 10, z = s[1] / 10;
-        if (j !== skip) distance += Math.hypot(x - px, z - pz) * factor;
+        if (j !== skip) {
+          // Survey coordinates are bounded in metres. The squared deltas
+          // stay in range even for the longest intercity segment.
+          const dx = x - px, dz = z - pz;
+          distance += Math.sqrt(dx * dx + dz * dz) * factor;
+        }
         const tx = s[2] / scale, tz = s[3] / scale;
         if (ix) {
           const via = s[4] === undefined;

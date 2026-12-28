@@ -2523,9 +2523,9 @@ export function createNpcManager(
     ambNets = nets;
     // squares and setbacks beside main roads (ambient-crowd plazaChains): one net a frame, cached on the net, added to the walk graph
     if (netsChanged) ambPzL = null;
-    // Cheonggyecheon walkways (stream-walks.js): footway lines the chunks do not carry, added once to each net when the channel data is in
-    if (cgcD === undefined) { cgcD = null; fetch(new URL('../data/cheonggyecheon.json', import.meta.url)).then(r => r.json()).then(d => { cgcD = d; cgcY = walkwayY(d); }, () => { cgcD = 0; }); }
-    if (cgcD) for (const n of nets) if (!n._cgc) { n._cgc = 1; const w = n.fw ? streamWalks(cgcD, n.tx, n.tz, CS) : []; if (w.length) { n.fw.push(...w); n._ydOk = 0; ambPzL = null; } }
+    // Cheonggyecheon and Seongbukcheon walkways (stream-walks.js): footway lines the chunks do not carry, added once to each net when the channel data is in
+    if (cgcD === undefined) { cgcD = null; Promise.all([fetch(new URL('../data/cheonggyecheon.json', import.meta.url)), fetch(new URL('../data/seongbukcheon.json', import.meta.url))].map(f => f.then(r => r.json()))).then(d => { cgcD = d; const y = d.map(walkwayY); cgcY = (x, z) => { const a = y[0](x, z); return a === a ? a : y[1](x, z); }; }, () => { cgcD = 0; }); }
+    if (cgcD) for (const n of nets) if (!n._cgc) { n._cgc = 1; const w = n.fw ? cgcD.flatMap(d => streamWalks(d, n.tx, n.tz, CS)) : []; if (w.length) { n.fw.push(...w); n._ydOk = 0; ambPzL = null; } }
     if (!ambPzL) {
       const todo = nets.find(n => !n._pzOk || n.fw?.length && !n._ydOk);
       if (todo) {

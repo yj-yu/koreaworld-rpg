@@ -134,3 +134,28 @@ Real departures, grades, adult fares and trip minutes of 234 coach terminal pair
 - `scripts/bus/official.mjs`: 전국 공식 파일을 `data/bus/official/`로 정리합니다.
 - `scripts/build-korea-bus-stops.mjs`: 게임에 서는 정류장(`public/korea/bs_*.json`)을 전국 공식 정류장으로 만들고, 60 m 안에 공식 정류장이 없는 곳만 OSM으로 채웁니다. 노선 자료가 1.5 km 안에 있는 곳은 그 노선이 서는 정류장만 세웁니다(단순화). 기다려도 버스가 오지 않는 쉘터를 막기 위해서이고, 노선을 더하면 정류장도 늘어납니다. 노선을 고친 뒤에는 이 스크립트도 다시 돌립니다.
 - `public/traffic-ext/bus-net.js`: 구운 타일의 형식과, 게임이 타일을 이어 노선으로 만드는 코드입니다.
+
+### 매일 운행 노선의 기점 시각
+
+[한국교통안전공단 버스 노선 및 시간표 정보](https://www.data.go.kr/data/15150451/fileData.do)의 파일명 기준일은 2026-07-16입니다. 시군별 sources의 date는 같은 자료의 공공데이터포털 수정일(updtDt) 2026-07-22입니다. 이용허락범위 제한 없음(COEX07)을 확인했습니다. 실시간 운행 자료가 아닙니다.
+
+시간표의 매일 항목 5,027건 중 기점 시각과 횟수가 일치하는 5,007건만 노선 파일의 선택 열에 보존합니다. 11번째 열은 기점 첫차, 막차, 일일 운행 횟수입니다. 기존 10개 열은 유지합니다. 평일, 토요일, 일요일과 공휴일 예외가 우선하며 같은 요일 정보가 충돌하면 매일 값을 쓰지 않습니다. 자정을 넘는 막차는 24시 이후로 적습니다. 종점 출발 시각을 역방향이나 기점 운행에 더하지 않습니다.
+
+시군, 번호, 기점과 종점의 순서, 정류장 ID와 명칭 및 좌표를 대조합니다. 같은 구간에 파생 번호나 중복 후보가 있으면 제외합니다. 결과는 21개 군과 5개 시의 기존 541개 노선입니다. 원본의 dailyId는 공단 노선 ID이며 휴대폰이나 교통 타일에는 넣지 않습니다. 하루 한두 번 운행하는 444개 노선은 기점 시각만 배열로 저장합니다. 나머지 97개 노선의 중간 회차는 보간값입니다. 정류장 순서는 여전히 추정이므로 정류장 사이 시각이나 환승을 보장하지 않습니다.
+
+갱신 시 파일 기준일과 이용조건을 확인하고 포털 수정일이 달라지면 기존 출처도 함께 검토합니다. 다른 지역 원본을 다시 만들 때도 시군별 입력을 만든 뒤 아래 순서로 적용합니다.
+
+```sh
+node scripts/bus/get.mjs 15150451
+node scripts/bus/official.mjs --daily
+node scripts/bus/refresh-daily.mjs
+node scripts/bake-bus.mjs chungcheong gyeongbuk gyeongnam jeolla
+node scripts/bus/daily-phone.mjs
+node scripts/journey/connection-bake.mjs
+node scripts/bus/refresh-daily.mjs --check
+node tools/regional-transit/cities.mjs --check
+node tests/bus-daily-calendar.mjs
+node tests/bus-daily-services.mjs
+```
+
+The 2026-07-16 timetable file was updated on the portal on 2026-07-22. Use the commands above to refresh origin clocks after municipal imports. The optional eleventh TSV column holds the daily origin window and count. Explicit day overrides take precedence. The 541 matched lines still have estimated stop order and 97 use interpolated intermediate runs. No reverse trip or new connection is inferred.

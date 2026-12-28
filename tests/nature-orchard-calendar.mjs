@@ -23,14 +23,18 @@ async function visit(day, x, z, crop) {
   const now = Date.now;
   Date.now = () => Date.UTC(2026, 0, day + 1);
   const farm = createFarmland(env, new THREE.Scene());
-  Date.now = now;
   const tick = () => {
     farm.tick(x, z, () => true);
     while (queue.length) queue.shift()();
   };
-  tick();
-  await new Promise(resolve => setImmediate(resolve));
-  tick();
+  // The active scene follows the game calendar at each tick.
+  try {
+    tick();
+    await new Promise(resolve => setImmediate(resolve));
+    tick();
+  } finally {
+    Date.now = now;
+  }
   const [pieces] = farm.meshes;
   const { aFrm, aFrmB } = pieces.geometry.attributes;
   let rows = 0;

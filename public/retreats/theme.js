@@ -53,7 +53,7 @@ export function around(env) {
   const g = globalThis.__game;
   const live = g?.weather?.liveData;
   const mode = g?.weather?.mode;
-  const moment = momentOf(Date.now(), { hour: env.hour, rain: mode === 'rain' || mode === 'storm' });
+  const moment = momentOf(env.dayMs ?? Date.now(), { hour: env.hour, rain: mode === 'rain' || mode === 'storm' });
   const celsius = Number.isFinite(live?.tempC) ? live.tempC : USUAL[moment.month - 1];
   return { moment, air: { celsius, humidity: Number.isFinite(live?.humidity) ? live.humidity / 100 : .6, wind: live?.windSpeedMs ?? 1.5 } };
 }
@@ -64,8 +64,8 @@ export async function load(env) {
 }
 
 /** The live part is fetched the first time a retreat is near, and told where the player is twice a second */
-function wake(data, near, x, z, env) {
-  if (data.live) data.live.tick(near, x, z, env);
+function wake(data, near, x, z, env, snapshot) {
+  if (data.live) data.live.tick(near, x, z, env, snapshot);
   else if (!near.length) data.pending = null;
   else if (!data.pending) {
     const scene = globalThis.__game.scene;
@@ -80,9 +80,12 @@ function wake(data, near, x, z, env) {
 
 export function sites(data, x, z, r, env) {
   const near = globalThis.__koopRetreats === false ? [] : data.places.near(x, z, r); // the switch is for scripts/perf-ab.mjs
-  if (globalThis.__game?.scene) wake(data, near, x, z, env);
-  if (!near.length) return near;
-  const { moment, air } = around(env);
+  if (!near.length) {
+    if (globalThis.__game?.scene) wake(data, near, x, z, env);
+    return near;
+  }
+  const snapshot = around(env);
+  const { moment, air } = snapshot;
   const out = [];
   for (const place of near) {
     for (const p of place.pieces) {
@@ -96,6 +99,8 @@ export function sites(data, x, z, r, env) {
       out.push({ k: p.k, was: p.was, x: p.x, z: p.z, r: p.r, piece: p, state, moment });
     }
   }
+  // Visitors, fires and steam read the pieces just classified for this tick.
+  if (globalThis.__game?.scene) wake(data, near, x, z, env, snapshot);
   return out;
 }
 

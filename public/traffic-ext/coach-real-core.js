@@ -17,18 +17,59 @@ const EST_STOPS = 1, EST_TIMES = 6; // bus-net.js EST: stops 1, runs 2, hours 4
 
 /** index.json → { grades, nodes: [{ i, names, x, z, slug, prov, near, label, tago }], byName: Map(서는 곳 이름 → node), files: [떠나는 쌍이 있는 시도의 파일 이름] } */
 export function decodeIndex(j) {
-  const nodes = j.t.map(([names, x, z, p, flags, label, tago], i) => ({ i, names, x, z, slug: j.p[p][0], prov: j.p[p][1], near: !!(flags & FLAG.near), label, tago }));
-  const byName = new Map();
-  for (const n of nodes) for (const name of n.names) byName.set(name, n);
-  return { grades: j.g, nodes, byName, files: j.p.filter(p => p[2]).map(p => p[0]) };
+  if (!Array.isArray(j.g) || !j.g.length || j.g.some(g => typeof g !== 'string' || !g) ||
+      !Array.isArray(j.t) || !j.t.length || !Array.isArray(j.p)) throw Error('Invalid coach index');
+  const files = [], counts = new Map();
+  for (const region of j.p) {
+    const slug = region[0], count = region[2];
+    if (typeof slug !== 'string' || !/^[a-z]+$/.test(slug) || !Number.isInteger(count) || count < 0) throw Error('Invalid coach province');
+    if (count) files.push(slug);
+    counts.set(slug, count);
+  }
+  if (!files.length) throw Error('No coach services');
+  const byName = new Map(), nodes = new Array(j.t.length);
+  for (let i = 0; i < nodes.length; i++) {
+    const row = j.t[i], names = row[0], region = j.p[row[3]], tago = row[6];
+    if (!Array.isArray(names) || !Array.isArray(tago) || !region) throw Error('Invalid coach terminal');
+    const node = nodes[i] = { i, names, x: row[1], z: row[2], slug: region[0], prov: region[1],
+      near: !!(row[4] & FLAG.near), label: row[5], tago };
+    for (const name of names) byName.set(name, node);
+  }
+  return { grades: j.g, nodes, byName, files, counts };
 }
 
 /** 시도 파일 → [{ from, to, kind, min, max, fares: Map(등급 번호 → 요금), deps: [분], grade: [등급 번호], untimed, rids: [게임 노선 번호] }] */
-export function decodeRoutes(file) {
-  return file.r.map(([from, to, kind, min, max, fares, deps, grade, untimed, rids]) => {
-    const F = new Map(); for (let i = 0; i < fares.length; i += 2) F.set(fares[i], fares[i + 1]);
-    return { from, to, kind: KINDS[kind], min, max, fares: F, deps, grade: [...grade].map(Number), untimed, rids };
-  });
+export function decodeRoutes(file, db, slug) {
+  const rows = file.r;
+  if (!Array.isArray(rows) || (db && rows.length !== db.counts.get(slug))) throw Error('Incomplete coach schedule');
+  const routes = new Array(rows.length);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i], from = row[0], to = row[1], kind = KINDS[row[2]], min = row[3], max = row[4];
+    const prices = row[5], deps = row[6], codes = row[7], rids = row[9];
+    if ((db && (db.nodes[from]?.slug !== slug || !db.nodes[to])) || !kind ||
+        !Number.isFinite(min) || !Number.isFinite(max) || min < 0 || max < min ||
+        !Array.isArray(rids) || !rids.every(Number.isSafeInteger) ||
+        !Array.isArray(prices) || !prices.length || !Array.isArray(deps) ||
+        typeof codes !== 'string' || deps.length !== codes.length) throw Error('Invalid coach schedule');
+    const fares = new Map();
+    for (let j = 0; j < prices.length; j += 2) {
+      const g = prices[j], n = prices[j+1];
+      if ((db && !db.grades[g]) || !Number.isSafeInteger(n) || n < 0) throw Error('Invalid coach fare');
+      fares.set(g, n);
+    }
+    // One digit per departure. Decode in place in the result array and
+    // check the matching fare before publishing either index. Fare-only
+    // services have an empty departure list and remain valid.
+    const grade = new Array(deps.length);
+    for (let j = 0; j < deps.length; j++) {
+      const m = deps[j], g = codes.charCodeAt(j) - 48;
+      if (!Number.isInteger(m) || m < 0 || m > DAY || (j && m < deps[j-1]) ||
+          g < 0 || g > 9 || !fares.has(g)) throw Error('Invalid coach departure');
+      grade[j] = g;
+    }
+    routes[i] = { from, to, kind, min, max, fares, deps, grade, untimed: row[8], rids };
+  }
+  return routes;
 }
 
 /** 받은 쌍들에서 찾기: (기점, 종점) → 쌍들(고속과 시외가 둘 다 있을 수 있다) */

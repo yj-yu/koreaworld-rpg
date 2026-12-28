@@ -24,6 +24,9 @@ function plazaSteps(site) {
   const rotate = (x, z) => [round(c*x+s*z), round(c*z-s*x)];
   const half = 4, rise = deck / 32;
   const footprints = [], platforms = [];
+  // View-only silhouettes. Avoid pushing the player or sealing the open
+  // track bed. The low canopy is the roof of the runtime rail vestibule.
+  const viewWalls = [[-85.78,-84.82,4,27,-3,7.2],[-91.1,-85.1,5.15,39.25,3.53,4.38]];
   // Keep the train bed and the two plaza exits clear. Keep the stone
   // planters solid on both sides, all the way to the side of the hall.
   for (const [left,right,lo,hi,height] of site.coll) {
@@ -50,8 +53,27 @@ function plazaSteps(site) {
     add(mid,mid+.45,[deck/2,0,0]);
     add(mid+.45,top-run/2,flight(mid+.45,deck/2));
     add(top-run/2,door,[deck,0,0]);
+
+    // Six bands below head height at the first step in each group.
+    // A single tall wall here would collapse the camera on the plaza.
+    const edge = i => round(heel+run*i+(i>=16 ? .45 : 0));
+    let from = heel;
+    for (const i of [6,11,16,22,27,32]) {
+      viewWalls.push([from,edge(i),z-4.88,z+4.88,-3,round(i*rise)]);
+      from = edge(i);
+    }
+    for (const [lo,hi] of [[-8.85,-4.6],[4.6,8.85]])
+      viewWalls.push([heel,top,z+lo,z+hi,-3,7.9]);
+    // Lintel, glazing and the soffit projecting over the landing.
+    viewWalls.push([door-.33,door+.2,z-3,z+3,9.78,10.55],
+      [door-.1,door+.25,z-3,z+3,deck,9.78],
+      [door-5.4,door+.43,z-4.88,z+9.8,10.32,11.08]);
   }
   site.coll = footprints;
+  // Omit the four player blockers on the sides of the flights. They
+  // extend into the open space between the two actual handrails.
+  site.viewColl = [0,1,2,3,4,5,6,7,8,9,14];
+  site.viewWalls = viewWalls.map(wall => wall.map(round));
   site.plat = platforms;
   site.walkSlope = true;
   // Seat the station on the plaza just before the north flight. The track

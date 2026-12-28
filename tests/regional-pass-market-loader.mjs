@@ -1,3 +1,8 @@
+import { setGameDay } from '../public/lib/game-day.js';
+import { createPlanner } from '../public/journey/regional-pass/browse.js';
+import { marketDate } from '../public/journey/regional-pass/delivery.js';
+import { serviceDate } from '../public/journey/regional-pass/market-calendar.js';
+import { planDeliveries } from '../public/journey/regional-pass/market-itinerary.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createMarketLoader } from '../public/journey/regional-pass/market-extra.js';
@@ -174,4 +179,46 @@ for (const mutate of [
   assert.throws(() => indexMarkets(data), /Unsupported/);
   assert.throws(() => indexMarkets(data, 'cargo-extra-' + small.routes[1][0]), /Unsupported/);
 }
+
+// Keep a sheet open while the saved Korean day changes. The market stalls
+// use the game clock too. Online play follows the real day instead.
+{
+  const clock = Date.now, previous = globalThis.__game;
+  Date.now = () => Date.UTC(2028, 1, 27, 15); // 28 February in Korea
+  globalThis.__game = {};
+  const all = createMarketLoader(async () => fixture);
+  const jobs = await all('delivery');
+  const planner = createPlanner(jobs, { position: null, favorites: new Set(), done: new Set() });
+  try {
+    for (const [date, online] of [['2028-02-29', false], ['2028-03-01', false],
+      ['2028-02-28', true], ['2028-03-01', false]]) {
+      if (!online) setGameDay(date, true);
+      globalThis.__game.online = online ? { hour: 0 } : null;
+      const instant = Date.parse(date);
+      const expected = await all('delivery', { todayOnly: true, now: instant });
+      const actual = await all('delivery', { todayOnly: true });
+      assert(expected.length > 0);
+      assert.deepEqual(actual, expected);
+      const page = planner.select({ filter: 'today' });
+      assert(page.items.length);
+      const ids = new Set(expected.map(j => j.id));
+      for (const { route } of page.items) assert(ids.has(route.id));
+      for (const job of jobs) {
+        const digit = job.stops[0][4];
+        assert.equal(marketDate(digit), serviceDate(digit, instant));
+        assert.equal(marketDate(digit) === date, ids.has(job.id));
+      }
+      const route = actual[0];
+      const plan = planDeliveries([route], { trips: 1 });
+      assert.equal(plan.legs[0].pickupDate, date);
+      assert.equal(plan.legs[0].deliveryDate, marketDate(route.stops[1][4]));
+    }
+  } finally {
+    setGameDay(null, true);
+    Date.now = clock;
+    if (previous === undefined) delete globalThis.__game;
+    else globalThis.__game = previous;
+  }
+}
+
 console.log('Market pack validation, deduplication, cancellation and retries passed');

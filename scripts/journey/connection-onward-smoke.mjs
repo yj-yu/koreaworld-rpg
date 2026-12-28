@@ -20,6 +20,8 @@ try {
       if (u.origin!=='https://local.test') return route.abort();
       if (u.pathname==='/') return route.fulfill({contentType:'text/html',body:
         '<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body></body></html>'});
+      if (/^\/lib\/(?:game-day|kr-holidays|sun-times)\.js$/.test(u.pathname))
+        return route.fulfill({path:fileURLToPath(new URL('.'+u.pathname,root))});
       if (u.pathname.startsWith('/data/')) {
         fetched.push(u.pathname);
         if (u.pathname!==expected) return route.abort();

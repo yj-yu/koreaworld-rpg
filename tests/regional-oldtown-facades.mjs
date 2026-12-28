@@ -5,6 +5,7 @@
 //     벽 판마다: 가장 가까운 입힌 건물 변에서 0.06 m 바깥(그 건물 안 아님), 위 = 그 건물 옥상, 밑 = 지반 − 0.2. 창 틀은 벽 판보다 바깥
 //     입힌 건물 = 가운데가 구역 안이고 높이 2.5 ~ 12.5 m인 것 전부(빠짐,더함 없음). 구역 없는 청크(오동도)는 빈 배열
 //  3. 런타임: old-town create가 old-town 메시를 그림(쏜 자리 둘레), dispose 뒤 장면 빔. hanok-lanes가 만들어 넘김(oldTown)
+import { regionalRoadQueries } from './lib/regional-road-queries.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -85,8 +86,7 @@ for (const [x, z] of SHOTS) assert.ok(skinned.filter(b => Math.hypot(b._c[0] - x
 }
 // 3
 const cc2 = new ChunkCollider(); for (const [k, c] of built) cc2.setChunk(k, c.coll);
-const segs = [...built.values()].flatMap(c => c.roads);
-const streamer = { root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround() { yield* segs; }, korea: { buildChunk: async () => ({ signs: [] }) } };
+const streamer = { root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, ...regionalRoadQueries(built), korea: { buildChunk: async () => ({ signs: [] }) } };
 const scene = new THREE.Scene();
 const host = (await import('../public/props/hanok-lanes.js')).make(L);
 const layer = host.create({ scene, streamer, coll: cc2, isLowSpec: () => false, heightAt: H, manifest: { origin: O, chunks: {} } });

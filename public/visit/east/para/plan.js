@@ -24,6 +24,22 @@ export const WING = { trim: 10, slow: 7.2, fast: 13.5, sinkTrim: 1.1, sinkSlow: 
 export const LAND = { soft: 2.6, fast: 9.5, near: 45 }; // a landing is rough above this sink (m/s) or this speed over the ground; within `near` metres of the field's mark it is on the spot
 const { sin, cos, hypot, min, max, exp, atan2, PI } = Math;
 
+/** Metres toward the field. Prefer the steep launch near the summit on detailed terrain. */
+export function launchEdge(id, height) {
+  const near = 220;
+  for (let d = 0; d < near; d += 5) if (height(d) - height(d + 40) > 12) return d;
+  // The broad elevation grid places Yangbangsan's crest beyond 220 m. Within the same 400 m
+  // approach, find a downhill run and room for the next glide, without counting on slope lift.
+  if (id === 'yangbangsan') {
+    const grade = WING.sinkTrim / (WING.trim - WIND);
+    for (let d = near; d < 400; d += 5) {
+      const h = height(d);
+      if (h > height(d + 20) && h - height(d + 40) > 40 * grade && h - height(d + 80) > 80 * grade) return d;
+    }
+  }
+  return near;
+}
+
 /** can one fly now? hour 0..24; wet: rain or snow; storm; site: one of SITES; month 1..12 (a launch may close later in summer) */
 export const flying = (hour, wet, storm, site = SITES[HOME], month = 1) => !wet && !storm && hour >= site.open && hour < site.close(month);
 /** speed through the air and sink in still air for a hand on the controls: pedal -1 (both brakes) .. 0 (hands up) .. 1 (speed bar) */

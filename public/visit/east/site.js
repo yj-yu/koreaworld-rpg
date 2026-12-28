@@ -4,12 +4,13 @@
 //   build(S): generator that yields between small steps and calls S.mesh(...) at the end;  step(S, dt): each frame while it is built
 //   phase(S), optional: when what it returns changes, the mesh is built anew (another feast, another season)
 //   offers(S, offer): prompts for a walker;  leave(S): before the mesh goes
+import { visitor } from '../../lib/visitor.js';
 import { shapes, puppet } from '../rig.js';
-import { createDay } from './when.js';
+import { createVisitDay } from '../visit-day.js';
 import { openGround } from './crowd.js';
 
 export function createSite(K, site) {
-  const { THREE, G } = K, [ax, az] = site.at, day = createDay(), night = { value: 0 }, nearby = [], solids = [], people = new Map();
+  const { THREE, G } = K, [ax, az] = site.at, day = createVisitDay(), night = { value: 0 }, nearby = [], solids = [], people = new Map();
   let job = null, T = null, phase = '', tick = 0, lastH = null, lastT = 0, lamp = null, dead = false, faulty = false;
   const S = {
     // slow: true in one frame every half second, for whatever need not be asked each time
@@ -44,6 +45,18 @@ export function createSite(K, site) {
     dismiss(key) { people.get(key)?.leave(); people.delete(key); },
     /** something that takes a while and that only one can do at a time */
     async act(run) { if (S.busy || !S.on) return; const me = S.busy = {}; try { await run(() => !dead && S.on && S.busy === me); } catch (e) { console.warn('[visit]', K.place.id, e); } finally { if (S.busy === me) S.busy = null; } },
+    // Lock the whole counter (including alternative prices) until the
+    // ticket is issued or the ride starts. K.pay rechecks before debit.
+    buy(counter, radius, won, available, issue) {
+      return S.act(async live => {
+        const current = visitor(K), day = S.day.n;
+        const valid = () => live() && current() && K.onFoot() && S.day.n === day && counter &&
+          Math.hypot(S.P.x - counter.x, S.P.z - counter.z) < radius && available();
+        if (!valid()) return;
+        if (await K.pay(won, valid)) issue();
+        else if (valid()) K.say('💸 돈이 모자랍니다');
+      });
+    },
     /** what a sight shows of itself to tests and the console, live */
     expose: o => Object.defineProperties(S, Object.getOwnPropertyDescriptors(o)),
     wait: s => new Promise(r => setTimeout(r, s * 1000)),

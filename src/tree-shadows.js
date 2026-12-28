@@ -36,8 +36,8 @@ function copyTree(A, o, a, i, w) {
 // off squares of 31 m; a wood is then sorted in quarters of those, or a tree 60 m away would still be whole
 // because its square begins 24 m away.
 function squares(a, rows, pine, size) {
-  // Subdivision gets one parent square at a time. Its four children
-  // have the same order using just the low bit of each coordinate.
+  // A subdivision receives just one parent square. The low bit of each
+  // axis selects its four children in the same order, also west of zero.
   const cells = [], n = rows ? 2 : 500 / size, count = rows ? rows.length : a.length >> 4;
   // During a tile swap walk the matrices directly. On subdivision each
   // row goes into exactly one child, so keep its original upload slot.
@@ -81,7 +81,23 @@ function stands(a, pine, size = 125) {
 // while its buffers upload; the packers build whatever is still missing.
 function groupsOf(h) {
   const s = h.lod || h;
-  return s.cells ||= h.lod ? stands(h.a, s.pine, FINE) : stands(h.a, h.p.im.treeSlot === 'farC');
+  if (s.cells) return s.cells;
+  // A new railway can remove rows while the camera is stationary.
+  if (h.lod) s.at = null;
+  const cells = s.cells = h.lod ? stands(h.a, s.pine, FINE) : stands(h.a, h.p.im.treeSlot === 'farC');
+  // When turning away from a forest, one test can reject the whole
+  // patch. Use the final crown bounds, including wall and bank edits.
+  if (cells.length >= 6) {
+    const b = s.standBounds = cells[0].bounds.slice();
+    for (let i = 1; i < cells.length; i++) {
+      const a = cells[i].bounds;
+      for (let j = 0; j < 3; j++) {
+        b[j] = Math.min(b[j], a[j]);
+        b[j + 3] = Math.max(b[j + 3], a[j + 3]);
+      }
+    }
+  } else s.standBounds = null;
+  return cells;
 }
 export function prepareStands(h) {
   if (h.lod || h.p.im.treeSlot?.startsWith('far')) groupsOf(h);
@@ -109,6 +125,7 @@ function lodStands(h, eye) {
   return cells;
 }
 
+const MAX_RANGES = 128;
 // WebGPU sends each range separately. Join touching writes as trees move
 // into neighbouring slots. After 128 writes before a draw, keep just the
 // span they cover instead of sending the entire visible forest.
@@ -124,33 +141,48 @@ function writeTrees(m, first, end) {
 // Keep a dense prefix. Evicting a tree costs at most one move from the end.
 // Do not clear upload ranges between the simulation and the actual draw.
 function packStands(p, frustum, eye, same) {
-  const active = p.active ||= new Set(), order = p.order ||= [], added = p.added ||= [];
+  const active = p.active ||= new Set(), order = p.order ||= [];
   const frame = p.frame = (p.frame || 0) + 1;
-  let count = 0, incoming = 0;
+  const arrivals = p.arrivals ||= [];
+  let count = 0, added = 0;
   for (const h of p.hs) {
     if (h.vis) p.scan = true;
     if (h.vis?.visible === false) { h.on = false; continue; }
     // A reveal can add stands between the tick and the draw. Revisit the
     // proxy above, but reuse unchanged patches from the immediately preceding
     // pass. A hidden patch doesn't advance and must be tested on its return.
-    const again = same && h.checked === frame - 1 && (!h.lod || h.lod.at === eye);
-    h.checked = frame;
-    if (again) { count += h.drawn; continue; }
-    const first = count;
-    h.tested = frame;
-    for (const c of lodStands(h, eye)) {
+    // Keep just the scan and matrices until the next pack. Retiring
+    // stands must not keep the visibility proxy or its scene alive.
+    const view = h.standView ||= { checked: -1, scan: -1, drawn: 0, source: h.a };
+    const again = same && view.checked === frame - 1 && (!h.lod || h.lod.at === eye);
+    view.checked = frame;
+    if (again) {
+      count += view.drawn;
+      continue;
+    }
+    view.scan = frame;
+    view.source = h.a;
+    const before = count;
+    const cells = lodStands(h, eye), bounds = (h.lod || h).standBounds;
+    if (!bounds || inBox(frustum, bounds, 0, 3, 0)) for (const c of cells) {
       if (c.full || c.off || !inBox(frustum, c.bounds, 0, 3, 0)) continue;
       c.frame = frame;
-      if (!c.owner) { c.owner = h; added.push(c); incoming += c.rows.length; }
+      if (!c.patch) {
+        active.add(c);
+        arrivals.push(c);
+        added += c.rows.length;
+      }
+      if (c.patch !== view) c.patch = view;
       count += c.rows.length;
     }
-    h.drawn = count - first;
-    h.on = count > first;
+    view.drawn = count - before;
+    h.on = count > before;
   }
   p.d = 0;
   p.im.count = count;
   p.im.visible = count > 0;
-  if (!incoming && order.length === count) return;
+  const removed = order.length > count - added;
+  if (!added && !removed) return;
   let m = p.im.instanceMatrix;
   if (count > m.count) {
     // A dense hillside can have more than one third of the original
@@ -162,13 +194,11 @@ function packStands(p, frustum, eye, same) {
   }
   const pending = m.updateRanges.length && p.writes || 0;
   let writes = pending, lo = count * 16, hi = 0;
-  // New stands already arrived in draw order. When the entire old prefix
-  // is still visible, append them without walking the forest twice. Count
-  // retained rows separately so a same-size replacement still evicts.
-  if (order.length !== count - incoming) for (const c of active) {
-    if (c.owner.checked === frame && c.frame === c.owner.tested) continue;
+  // A patch we reused this frame keeps the result of its last scan. A
+  // stand expires when its patch is gone or a later scan skipped it.
+  if (removed) for (const c of active) if (c.patch.checked !== frame || c.frame !== c.patch.scan) {
     active.delete(c);
-    c.owner = null;
+    c.patch = null;
     for (const row of c.rows) {
       const last = order.pop(), i = row.slot;
       row.slot = -1;
@@ -176,29 +206,28 @@ function packStands(p, frustum, eye, same) {
       order[i] = last; last.slot = i;
       m.array.copyWithin(i * 16, order.length * 16, order.length * 16 + 16);
       if (i < count) {
-        if (++writes <= 128) writeTrees(m, i * 16, i * 16 + 16);
+        if (++writes <= MAX_RANGES) writeTrees(m, i * 16, i * 16 + 16);
         else { lo = Math.min(lo, i * 16); hi = Math.max(hi, i * 16 + 16); }
       }
     }
   }
   const start = order.length;
-  for (const c of added) {
-    active.add(c);
+  for (const c of arrivals) {
     for (const row of c.rows) {
       row.slot = order.length;
       order.push(row);
-      copyTree(m.array, row.slot * 16, c.owner.a, row.i, c.dense ? WIDE : 1);
+      copyTree(m.array, row.slot * 16, c.patch.source, row.i, c.dense ? WIDE : 1);
     }
   }
-  added.length = 0;
+  arrivals.length = 0;
   if (count > start) {
-    if (++writes <= 128) writeTrees(m, start * 16, count * 16);
+    if (++writes <= MAX_RANGES) writeTrees(m, start * 16, count * 16);
     else { lo = Math.min(lo, start * 16); hi = count * 16; }
   }
   if (!count) m.clearUpdateRanges();
   else if (writes !== pending) {
     p.writes = writes;
-    if (writes > 128) {
+    if (writes > MAX_RANGES) {
       const ranges = m.updateRanges;
       for (const r of ranges) {
         lo = Math.min(lo, r.start);

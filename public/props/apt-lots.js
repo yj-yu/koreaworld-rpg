@@ -11,6 +11,8 @@
 // 메시 1개(DC +1): 단위 상자(Lambert + instanceColor, 기울기 p(로컬 x), ro(로컬 z)). 충돌체 없음. 새 재질 없음
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
 import { make as makeGrounds } from './apt-grounds.js';
+import { playgroundsRound, waitForPlaygrounds } from '../grounds/playgrounds/real.js';
+import { standingRound, waitForStanding } from '../grounds/standing/real.js';
 // [id, 위도, 경도, 반경 m] 추정(둔산 신도시 아파트 단지, 상무 신도시 아파트 단지 범위)
 export const DISTRICTS = [['dunsan', 36.3545, 127.3835, 1700], ['sangmu', 35.1495, 126.8525, 1500]];
 export function make(L) {
@@ -66,7 +68,9 @@ export function make(L) {
     yield;
     // bAt(x, z)는 상자 + 0.4 m가 점을 덮는 건물만 줌: pad만큼 떨어진 네 점도 물어 합침
     const nearB = (x, z, pad) => { const seen = new Set(); for (const [dx, dz] of [[0, 0], [pad, 0], [-pad, 0], [0, pad], [0, -pad]]) for (const o of bAt(x + dx, z + dz)) { if (seen.has(o) || !isBldg(o)) continue; seen.add(o); if (pip(x, z, o.pts)) return true; const P = o.pts; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if (segD(x, z, P[j], P[j + 1], P[i], P[i + 1]) < pad) return true; } return false; };
-    const free = (x, z, pb = 2) => !occ.has(key(Mfloor(x), Mfloor(z))) && !rd(x, z, 1.2, 6) && !nearB(x, z, pb);
+    // mapped playgrounds (OSM) stay free and count among those an estate has
+    const real = playgroundsRound(cxm, czm, 450), things = standingRound(cxm, czm, 450);
+    const free = (x, z, pb = 2) => !real.covers(x, z, 1) && !things.covers(x, z, .5) && !occ.has(key(Mfloor(x), Mfloor(z))) && !rd(x, z, 1.2, 6) && !nearB(x, z, pb);
     // 동,단지
     const A = [];
     let k = 0;
@@ -110,7 +114,7 @@ export function make(L) {
       x0 -= 20; x1 += 20; z0 -= 20; z1 += 20;
       const inBox = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
       const existing = agL.playgrounds.filter(p => inBox(p.x, p.z));
-      let pg = existing.length;
+      let pg = existing.length + real.all.filter(([a, b, c, d]) => inBox((a + c) / 2, (b + d) / 2)).length;
       rec.agPlaygrounds += pg;
       const needPg = Mceil(cx.length / 6);
       // When adding a second playground, try the unserved part of the complex first.
@@ -191,6 +195,8 @@ export function make(L) {
       // [BLDG-D] 칸 자리를 scene.userData.aptStalls(키 = 청크 + '#lots', apt-grounds 키와 안 겹침)에 남김, 3 km 밖 '#lots' 기록은 지움
       compute: function* (ctx) {
         if (!isKr(o, ctx)) return [];
+        yield* waitForPlaygrounds(ctx);
+        yield* waitForStanding(ctx);
         const out = yield* placeSteps({ ...ctx, mk }), ud = o.scene?.userData;
         if (ud) {
           const A = ud.aptStalls ||= new Map();

@@ -3,6 +3,7 @@
 // 지역마다 폴더가 따로라 여러 지역을 나란히 작업해도 같은 파일을 건드리지 않는다.
 // 쓰는 곳과 타일 형식: public/traffic-ext/bus-net.js. 적는 법: data/bus/README.md
 // 사용: node scripts/bake-bus.mjs [지역 ...] [--check]
+import { tagStopAreas } from './bus/stop-areas.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { NO_BOARDING, PASS, placeStop } from './lib/bus-place.mjs';
@@ -46,7 +47,7 @@ export function bakeRegion(region) {
       for (const [t, p] of parts) t.r.push([slug + ':' + r.id, clean(r.no), KINDS.indexOf(r.kind), from, to, turn, est, day(r.wd), day(r.sat), day(r.sun), p]);
     }
   }
-  return new Map([...[...T].map(([k, t]) => [`t_${k}.json`, JSON.stringify({ s: t.s, r: t.r })]), ['index.json', JSON.stringify([...T.keys()].sort())]]);
+  return new Map([...[...T].map(([k, t]) => [`t_${k}.json`, JSON.stringify(tagStopAreas(region, { s: t.s, r: t.r }))]), ['index.json', JSON.stringify([...T.keys()].sort())]]);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   const put = (f, s) => { if (fs.existsSync(f) && fs.readFileSync(f, 'utf8') === s) return; bad++; if (!CHECK) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); } };

@@ -1,7 +1,8 @@
+import { maxStops } from './plan.js';
 import { outingOptions, searchOutings } from './outings.js';
 import { readLog } from './log.js';
 
-const titles = { delivery:'산지에서 섬까지', sea:'섬 나들이', walk:'이어 걷기', cycle:'자전거 여행' };
+const titles = { delivery:'산지에서 섬까지', sea:'섬 나들이', walk:'걷기', cycle:'자전거 여행' };
 
 export function timeText(value) {
   const pad = n => String(n).padStart(2, '0');
@@ -36,7 +37,7 @@ export function createPicker({ ctx, index, rows, el, button, dim, flex, field, d
   const perPage = 3;
   let mode = '', query = '', fresh = false;
   return function render(root, ids) {
-    const options = outingOptions({ rows, time:ctx.now(), weather:ctx.game?.weather });
+    const options = outingOptions({ rows, slots:maxStops - ids.length, time:ctx.now(), weather:ctx.game?.weather });
     const recent = readLog(ctx.active());
     const origin = ctx.position();
     const controls = el('div', '', flex);
@@ -77,14 +78,14 @@ export function createPicker({ ctx, index, rows, el, button, dim, flex, field, d
       if (visible.some(item => item.kind === 'sea')) {
         results.append(el('p', t('게임 시각 기준으로 30분 머문 뒤 돌아오는 예시예요. 돌아오는 배는 담지 않아요.'), dim));
       }
-      if (visible.some(item => item.metres)) {
-        results.append(el('p', t('같은 코스의 연속 구간이에요. 실제 이동 전 구간별 연결을 확인하세요.'), dim));
-      }
       for (const item of visible) {
         const card = el('article', '', 'padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere');
         const names = item.points.map(p => t(p.name) + p.suffix).join(' → ');
         card.append(el('div', t(titles[item.kind]), dim), el('strong', names));
         for (const text of details(item, t, distanceText)) card.append(el('div', text, dim));
+        if (item.metres && item.ids.length > 1) {
+          card.append(el('div', t('같은 코스의 연속 구간이에요. 실제 이동 전 구간별 연결을 확인하세요.'), dim));
+        }
         const save = button(t('일정에 추가') + ' (+' + item.append.length + ')', () => {
           if (root.contains(card)) append(item.append);
         }, true);

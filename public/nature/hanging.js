@@ -15,8 +15,8 @@ const STEP = .7; // metres to walk before the circle follows
 
 export function createHanging(env, scene) {
   const { THREE } = env;
-  const day = today();
   const farms = scene.userData.farms;
+  let day = farms.day ?? today();
   const stats = { things: 0, r: 0 };
   const U = { uHgTime: { value: 0 }, uHgDry: { value: dried(day) }, uHgFill: { value: new THREE.Color(0) } };
   let last = [1e9, 1e9, 0];
@@ -70,6 +70,11 @@ export function createHanging(env, scene) {
   return {
     stats,
     tick(px, pz, light) {
+      if (farms.day != null && day !== farms.day) {
+        day = farms.day;
+        U.uHgDry.value = dried(day);
+        last = [1e9, 1e9, 0];
+      }
       if (light) U.uHgFill.value.copy(light);
       // blocks may still be on their way, so look again now and then where nothing hangs yet
       if (Math.hypot(px - last[0], pz - last[1]) < STEP && (stats.things || last[2]++ % 4)) return;

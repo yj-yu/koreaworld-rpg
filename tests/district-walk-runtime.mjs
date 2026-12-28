@@ -33,7 +33,7 @@ const cases = [
 for (const row of cases) {
   const city = row[0], id = walkId(city), parent = district.has(city) ? 'district:' + city : city;
   const before = requests, route = await resolve(id);
-  assert.equal(requests - before, new Set(row.slice(2).map(n => n % 3).filter(n => n !== 2)).size);
+  assert.equal(requests - before, Number(row.slice(2).some(n => n % 3 !== 2)));
   assert.equal(route.id, id);
   const save = {};
   const game = createTourCore([], save, resolve);

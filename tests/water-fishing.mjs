@@ -82,7 +82,8 @@ const els = [];
 const el = () => { const o = { classList: { s: new Set(), add(c) { this.s.add(c); }, remove(c) { this.s.delete(c); }, toggle() {}, contains(c) { return this.s.has(c); } }, setAttribute() {}, style: {}, innerHTML: '', appendChild() {}, remove() {}, addEventListener(t, f) { (o.on ||= {})[t] = f; } }; els.push(o); return o; };
 globalThis.document = { createElement: el, getElementById: () => null, head: { appendChild() {} }, body: { appendChild() {}, classList: { toggle() {}, contains: () => false } }, documentElement: { style: { setProperty() {} } }, activeElement: null };
 const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
-globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {}; globalThis.setInterval = () => ({ unref() {} });
+globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {}; const polls = [];
+globalThis.setInterval = (f,ms) => { if (ms === 500) polls.push(f); return { unref() {} }; };
 const rafQ = []; globalThis.requestAnimationFrame = f => (rafQ.push(f), rafQ.length); globalThis.cancelAnimationFrame = () => { rafQ.length = 0; };
 const scene = new THREE.Scene();
 const G = { THREE, scene, st: { pos: { x: bx - 40, z: bz }, mode: 'walk' }, env: { tod: 'noon' }, weather: { mode: 'clear' }, heightAt: (x) => (water(x, 0) ? 0 : 2), coverAt: (x, z) => (water(x, z) ? 3 : 1), streamer: { collider: { kindAt: () => 0, roofAt: () => -Infinity } }, traffic: { riding: null, agents: [] } };
@@ -101,7 +102,15 @@ const here = poll(); assert.deepEqual(here, { city: '부산', name: '부산', ki
 assert.ok(box.classList.contains('on') && box.innerHTML.includes('🎣 낚시') && box.innerHTML.includes('민물') && box.innerHTML.includes('Shift+F 로 찌 던지기'));
 key({ shiftKey: false }); assert.equal(car.length, 2, 'plain F still gets in the car');
 key({ code: 'KeyK', key: 'K' }); assert.equal(avatar.length, 0, 'Shift+K stays stone skipping at the water edge'); assert.equal(cd.fishing.line, null);
-key(); assert.ok(cd.fishing.line, 'Shift+F casts'); assert.equal(car.length, 2, 'and does not touch the car');
+const cover = G.coverAt;
+let rays = 0;
+G.coverAt = (x,z) => {
+  if (x === bx + 6 && z === bz) rays++;
+  return cover(x,z);
+};
+key(); assert.ok(cd.fishing.line, 'Shift+F casts');
+assert.equal(rays,1,'the first wet point is reused for placing the float');
+G.coverAt = cover; assert.equal(car.length, 2, 'and does not touch the car');
 assert.equal(cd.fishing.line.kind, 'fresh'); assert.equal(cd.fishing.line.month, 12);
 const mesh = scene.getObjectByName('journey-fish'); assert.ok(mesh?.isInstancedMesh && mesh.count === FLOAT_PARTS.length + 1, 'float and line: one instanced mesh');
 const m4 = new THREE.Matrix4(), v = new THREE.Vector3();
@@ -217,4 +226,40 @@ assert.equal(rafQ.length, 0);
 console.log('[PASS] regional shores share the fishing log, first-catch rewards, English toast and line cleanup');
 
 console.log(`[PASS] water fishing: ${FISH.length} fish (open water and fresh water, by month); at a regional water edge Shift+F casts (claimed only there, plain F and Shift+K untouched), the float bites after ${WAIT_S[0]} to ${WAIT_S[1]} s and Shift+F within ${BITE_S} s lands a fish (first of each kind +${FISH_XP} XP, all released), early gives an empty hook and late lets it go; water width picks open or fresh water; float and line one instanced mesh drawn by frames only while cast; leaving, driving or the button reel in; none in Seoul; real city-discovery near Haeundae; J card fish log; English names from the dictionary`);
+
+// Check all radii and directions, including the first hit when multiple rays are wet.
+const { waterRay } = await import('../public/journey/skip-core.js');
+let first = 0;
+for (const radius of [3, 6, 10]) for (let k = 0; k < 8; k++) {
+  const angle = k*Math.PI/4, c = Math.cos(angle), s = Math.sin(angle);
+  let samples = 0;
+  const ray = waterRay(() => ++samples > first+1, -7, 9);
+  assert.deepEqual(ray, { dx:c*radius, dz:s*radius, farX:c*(radius+3), farZ:s*(radius+3) });
+  assert.equal(samples, first+2);
+  first++;
+}
+
+// Exercise the actual poll, not two manual checks. A dry shore requires
+// all 24 samples. Count the last diagonal, away from other activities.
+G.st.mode = 'walk';
+G.st.pos = { x:bx, z:bz };
+const tick = polls.find(f=>String(f).includes('safe.checkSkip'));
+assert.ok(tick);
+const diagonal = 7*Math.PI/4;
+let probes = 0;
+G.coverAt = (x,z) => {
+  if (x === bx + 10*Math.cos(diagonal) && z === bz + 10*Math.sin(diagonal)) probes++;
+  return 1;
+};
+tick();
+assert.equal(probes,1);
+assert.ok(!box.classList.contains('on'));
+G.coverAt = (x,z) => x > bx + 4 ? 3 : 1;
+tick();
+assert.ok(box.classList.contains('on'), 'new terrain at the same position');
+G.coverAt = () => 1;
+assert.equal(cd.fishNow(),null,'a keypress must sample again before casting');
+assert.equal(cd.fishing.line,null);
+tick();
+assert.ok(!box.classList.contains('on'));
 process.exit(0);

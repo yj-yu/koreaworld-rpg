@@ -79,10 +79,10 @@ export function createLive(env, scene) {
   return {
     get state() { return live && { rising: live.air.count, people: live.people.here.size, calls: live.voices.heard.calls }; },
     /** places: those near the player, from ../places.js */
-    tick(places, x, z, own) {
+    tick(places, x, z, own, snapshot) {
       if (!places.length) { close(); return; }
       if (!live) open();
-      const { moment, air } = around(own);
+      const { moment, air } = snapshot ?? around(own);
       pieces = places.flatMap(p => p.pieces).filter(p => p.state !== undefined || p.role === 'vent');
       live.air.show(pieces, x, z, air, own.H, moment.dark ? 1 : 0);
       const fires = pieces.filter(p => p.role === 'pitch' && p.place.fire && p.state.startsWith('fire'));

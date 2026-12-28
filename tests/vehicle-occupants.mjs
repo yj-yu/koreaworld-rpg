@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { personDouble } from './helpers/person-double.mjs';
+import { seedOf } from '../public/people/actor.js';
 import { CABIN, cabinOf, guestSeat, sitIn, carve, plates, createPanes } from '../public/carjack/occupants.js';
 import { openPatrol } from '../public/traffic-ext/patrol-cabin.js';
 import { createCrew } from '../public/online/crew.js';
@@ -51,6 +52,26 @@ for (const id of ids) {
   model.removeFromParent();
 }
 assert.ok(seated > 20 && held > 14, `앉혀 본 자리 ${seated}, 운전대를 쥔 사람 ${held}`);
+
+// The normal seated clip can cross a leg. A driver keeps both heels in the footwell, even in a low car.
+for (const id of ['sedan_l', 'kcar_box']) {
+  const car = Models.create(id), cabin = cabinOf(id, car, specs[id]), [x] = cabin.seats[0];
+  for (const [body, scale] of [['m', 1], ['f', .94]]) {
+    const d = personDouble({ body }, { seed: seedOf(''), scale }), n = { o: d.obj, d };
+    for (let i = 0; i < 30; i++) sitIn(THREE, n, car, cabin, 0, true, .05, .4);
+    const at = b => car.worldToLocal(d.joints[b].getWorldPosition(new THREE.Vector3()));
+    for (const side of 'LR') {
+      const foot = at('Foot.' + side), toe = at('Toe.' + side), k = side === 'L' ? 1 : -1;
+      assert.ok((foot.x - x) * k > .06 && foot.z > n.spot.z + .32, id + ' ' + body + side + ' feet crossed or behind the seat');
+      assert.ok(foot.y > cabin.floor + .055 * scale && foot.y < cabin.floor + .15 * scale, id + ' ' + body + side + ' heel off the floor');
+      assert.ok(toe.z > foot.z && (k < 0 ? toe.y > foot.y : toe.z < cabin.arch), id + ' ' + body + side + ' toe outside footwell');
+    }
+    d.acts.stop('drive');
+    for (let i = 0; i < 12; i++) d.step(.05);
+    assert.ok(at('Foot.R').z < n.spot.z + .18, id + ' ' + body + ' foot stuck on pedal');
+    d.dispose();
+  }
+}
 
 // 3. 유리: 켜면 투명한 메시 하나, 끄면 차의 형상과 보임이 그대로 돌아온다 (기체의 유리는 모형이 이미 비친다)
 const state = m => { const l = []; m.traverse(o => { if (o.isMesh) l.push([o, o.geometry, o.visible]); }); return l; };

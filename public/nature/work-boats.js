@@ -97,12 +97,18 @@ export function createWorkBoats(env, scene, farms) {
       }
       const wanted = new Map();
       // nobody goes out in a storm
-      if (game.weather?.mode !== 'storm') {
+      if (game.weather?.mode === 'storm') {
+        shown.clear();
+      } else {
         const hour = fieldHour(game) ?? 12;
         for (const [i, j, farm, pieces] of farms.farms()) {
           const b = boatAt(i, j, farm, pieces, season, day, hour);
           if (b && afloat(b)) wanted.set(i + ',' + j, b);
         }
+      }
+      // Keep the close-up grace period only on a farm still in the mesh.
+      for (const [key, boat] of shown) {
+        if (!farms.hasFarm(key) || (wanted.get(key)?.turn !== boat.turn && !afloat(boat))) shown.delete(key);
       }
       if (!wanted.size && !shown.size && !mesh?.parent) return;
       // after a jump everything may change at once

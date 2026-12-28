@@ -101,7 +101,7 @@ import { offsetAt, bridgeSurfaceAt, splitPolylineOutsideHanWater } from '../src/
   // Shared stone and water are both visible looking east from Independence Gate.
   // Retain every masonry ribbon, the water and their common end rows. Straight reaches skip samples.
   const full = JSON.parse(fs.readFileSync('public/data/cheonggyecheon.json', 'utf8'));
-  setCheonggyeData(full);
+  setCheonggyeData({ ...full, mouth: undefined }); // the wall opens where Seongbukcheon runs in, counted here without the gap
   const built = await buildCgcMeshes(parent, waterMat);
   for (const [name, strips, most] of [['cgc-stone', 15, 3], ['cgc-water', 3, 1], ['cgc-flow-water', 3, 3]]) {
     const parts = built.group.children.filter(o => o.name === name).map(o => o.geometry);

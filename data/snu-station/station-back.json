@@ -1,0 +1,929 @@
+{
+  "buildings": [
+    {
+      "id": "-5_19/251",
+      "at": [
+        -2243.1,
+        9787.6
+      ],
+      "n": "코코미 building",
+      "wall": "#915359",
+      "style": "panel",
+      "accent": "#4a6f6c",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-08: crimson painted wall, teal glass. Colour read by eye."
+    },
+    {
+      "id": "-5_19/248",
+      "at": [
+        -2239.1,
+        9742.3
+      ],
+      "n": "홍콩반점 building",
+      "wall": "#dad8d2",
+      "style": "panel",
+      "accent": "#5a6a74",
+      "windows": "ribbon",
+      "estimated": [
+        "wall",
+        "style",
+        "accent",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-08: white panels with long dark window bands. Colour read by eye."
+    },
+    {
+      "id": "-5_19/249",
+      "at": [
+        -2241.3,
+        9767
+      ],
+      "n": "세무사배현준사무소 building",
+      "wall": "#9c8e78",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-08: beige-brown small tile. Colour read by eye."
+    },
+    {
+      "id": "-5_19/538",
+      "at": [
+        -2236.9,
+        9826.6
+      ],
+      "n": "하이웨이네일 building",
+      "wall": "#6a615c",
+      "style": "stone",
+      "accent": "#3a5f9a",
+      "windows": "grid",
+      "estimated": [
+        "wall",
+        "style",
+        "accent",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-08: brown granite base, blue glass tower. Colour read by eye."
+    },
+    {
+      "id": "-5_19/221",
+      "at": [
+        -2242.1,
+        9867.6
+      ],
+      "n": "다숲 building",
+      "wall": "#75685f",
+      "style": "panel",
+      "accent": "#cfcabf",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-08: brown vertical fins over a pale base. Colour read by eye."
+    },
+    {
+      "id": "-5_19/252",
+      "at": [
+        -2226.6,
+        9791.4
+      ],
+      "n": "컴포즈커피 building",
+      "wall": "#8a554c",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: red-brown small tile. Colour read by eye."
+    },
+    {
+      "id": "-5_19/238",
+      "at": [
+        -2232.3,
+        9709.4
+      ],
+      "n": "신세계인터내셔날JAJ building",
+      "wall": "#8c8680",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey plaster. Colour read by eye."
+    },
+    {
+      "id": "-5_19/239",
+      "at": [
+        -2220.3,
+        9710.8
+      ],
+      "n": "진지방순대국&돈가스 building",
+      "wall": "#b5a68e",
+      "style": "stone",
+      "accent": "#6a7476",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige tile. Colour read by eye."
+    },
+    {
+      "id": "-5_19/222",
+      "at": [
+        -2232.6,
+        9858.8
+      ],
+      "n": "동우사 building",
+      "wall": "#b5aea4",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige-grey plaster. Colour read by eye."
+    },
+    {
+      "id": "-5_19/228",
+      "at": [
+        -2227.2,
+        9925.9
+      ],
+      "n": "DY미디어 building",
+      "wall": "#5e626c",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-08: dark grey stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/254",
+      "at": [
+        -2218.7,
+        9757.1
+      ],
+      "n": "이태리파파 building",
+      "wall": "#e4e0d4",
+      "style": "panel",
+      "accent": "#a83028",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: white upper wall, red boards. Colour read by eye."
+    },
+    {
+      "id": "-5_19/247",
+      "at": [
+        -2222.8,
+        9735.6
+      ],
+      "n": "음주가의책방 building",
+      "wall": "#8a8a88",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey granite. Colour read by eye."
+    },
+    {
+      "id": "-5_19/220",
+      "at": [
+        -2218.8,
+        9834
+      ],
+      "n": "우먼파워공인중개사사무 building",
+      "wall": "#8c554e",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: red-brown brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/19",
+      "at": [
+        -2206.6,
+        9650.2
+      ],
+      "n": "짚모텔 building",
+      "wall": "#a3a3a0",
+      "style": "panel",
+      "accent": "#7a2030",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: silver panels with crimson fields. Colour read by eye."
+    },
+    {
+      "id": "-5_19/253",
+      "at": [
+        -2221.5,
+        9775.2
+      ],
+      "n": "지오북카페 building",
+      "wall": "#b1a173",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: yellow-beige glazed brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/212",
+      "at": [
+        -2213.1,
+        9813.6
+      ],
+      "n": "쁨헤어&블링네일 building",
+      "wall": "#c2beb8",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/8",
+      "at": [
+        -2177.5,
+        9658.2
+      ],
+      "n": "우마담샤로수길 building",
+      "wall": "#8a8880",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey stone tile. Colour read by eye."
+    },
+    {
+      "id": "-5_19/260",
+      "at": [
+        -2172.5,
+        9797
+      ],
+      "n": "종합건축사사무소선 building",
+      "wall": "#7a675e",
+      "style": "brick",
+      "accent": "#5f8f8a",
+      "windows": "ribbon",
+      "estimated": [
+        "wall",
+        "style",
+        "accent",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-07: brown tile with bands of teal glass. Colour read by eye."
+    },
+    {
+      "id": "-5_19/3",
+      "at": [
+        -2164.8,
+        9550.4
+      ],
+      "n": "새마을식당 building",
+      "wall": "#595d62",
+      "style": "panel",
+      "accent": "#c2b574",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: dark upper floors over yellow corrugated steel. Colour read by eye."
+    },
+    {
+      "id": "-5_19/533",
+      "at": [
+        -2160,
+        9534.2
+      ],
+      "n": "포뷰트맨즈헤어서울대 building",
+      "wall": "#55595f",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: black granite. Colour read by eye."
+    },
+    {
+      "id": "-5_19/6",
+      "at": [
+        -2168.9,
+        9592.5
+      ],
+      "n": "building -5_19/6",
+      "wall": "#6a6664",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey tile. Colour read by eye."
+    },
+    {
+      "id": "-5_19/240",
+      "at": [
+        -2175.5,
+        9716.2
+      ],
+      "n": "building -5_19/240",
+      "wall": "#8f9092",
+      "style": "stone",
+      "accent": "#38393b",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey granite over black granite. Colour read by eye."
+    },
+    {
+      "id": "-5_19/4",
+      "at": [
+        -2160.9,
+        9518.8
+      ],
+      "n": "제오피부과의원 building",
+      "wall": "#6f918a",
+      "style": "glass",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: green glass. Colour read by eye."
+    },
+    {
+      "id": "-5_19/262",
+      "at": [
+        -2162.3,
+        9654.3
+      ],
+      "n": "와룸 building",
+      "wall": "#565c62",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: black granite. Colour read by eye."
+    },
+    {
+      "id": "-5_19/264",
+      "at": [
+        -2160.1,
+        9633.2
+      ],
+      "n": "호텔담 building",
+      "wall": "#cdbb9c",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: cream plaster. Colour read by eye."
+    },
+    {
+      "id": "-5_19/263",
+      "at": [
+        -2151.3,
+        9599.5
+      ],
+      "n": "원스에셋 building",
+      "wall": "#59616a",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: dark blue-grey granite. Colour read by eye."
+    },
+    {
+      "id": "-5_19/355",
+      "at": [
+        -2139.9,
+        9803.8
+      ],
+      "n": "젠젠 building",
+      "wall": "#595c5d",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: black granite. Colour read by eye."
+    },
+    {
+      "id": "-5_19/287",
+      "at": [
+        -2132.7,
+        9622.2
+      ],
+      "n": "독도쭈꾸미 building",
+      "wall": "#a89c88",
+      "style": "stone",
+      "accent": "#8a5f4a",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige stone with brown window frames. Colour read by eye."
+    },
+    {
+      "id": "-5_19/285",
+      "at": [
+        -2120.7,
+        9602.9
+      ],
+      "n": "building -5_19/285",
+      "wall": "#b5b1aa",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/267",
+      "at": [
+        -2111.3,
+        9575.2
+      ],
+      "n": "힐링아카데미 building",
+      "wall": "#8b5a4d",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: orange-red brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/265",
+      "at": [
+        -2122.4,
+        9550.1
+      ],
+      "n": "뷰티스한의원 building",
+      "wall": "#c9c6bc",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/301",
+      "at": [
+        -2078.1,
+        9645.2
+      ],
+      "n": "관악클린케어 building",
+      "wall": "#c2beb6",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale granite. Colour read by eye."
+    },
+    {
+      "id": "-5_19/270",
+      "at": [
+        -2076,
+        9585.6
+      ],
+      "n": "building -5_19/270",
+      "wall": "#74574a",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: brown brick house. Colour read by eye."
+    },
+    {
+      "id": "-5_19/295",
+      "at": [
+        -2077.3,
+        9613.2
+      ],
+      "n": "게이밍컴퓨터 building",
+      "wall": "#b5bab8",
+      "style": "panel",
+      "accent": "#36383a",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: white vertical louvres over a dark base. Colour read by eye."
+    },
+    {
+      "id": "-5_19/300",
+      "at": [
+        -2065.6,
+        9618.1
+      ],
+      "n": "아이블라썸 building",
+      "wall": "#8e9296",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey metal panels. Colour read by eye."
+    },
+    {
+      "id": "-5_19/539",
+      "at": [
+        -2075.9,
+        9801.2
+      ],
+      "n": "building -5_19/539",
+      "wall": "#cfc3a0",
+      "style": "panel",
+      "accent": "#4a4a4a",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: cream tower on dark long brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/412",
+      "at": [
+        -2058.8,
+        9843.2
+      ],
+      "n": "building -5_19/412",
+      "wall": "#c4c6c4",
+      "style": "stone",
+      "accent": "#6f7173",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale tile over a grey base. Colour read by eye."
+    },
+    {
+      "id": "-5_19/456",
+      "at": [
+        -2057.1,
+        9825.7
+      ],
+      "n": "안녕베트남 building",
+      "wall": "#a09c94",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey granite. Colour read by eye."
+    },
+    {
+      "id": "-5_19/275",
+      "at": [
+        -2056.4,
+        9595.6
+      ],
+      "n": "building -5_19/275",
+      "wall": "#d4d6d4",
+      "style": "panel",
+      "accent": "#8aa6c8",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: white panels with pale blue fields. Colour read by eye."
+    },
+    {
+      "id": "-5_19/306",
+      "at": [
+        -2052.6,
+        9628.2
+      ],
+      "n": "마왕족발 building",
+      "wall": "#b0aaa0",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige-grey stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/457",
+      "at": [
+        -2042.8,
+        9829.6
+      ],
+      "n": "트레이너 building",
+      "wall": "#6e655e",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: brown-grey brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/276",
+      "at": [
+        -2031.6,
+        9611.7
+      ],
+      "n": "가챠양 building",
+      "wall": "#b0a79c",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/273",
+      "at": [
+        -2042,
+        9584.2
+      ],
+      "n": "복돈이부추삼겹살서울대 building",
+      "wall": "#d4d2c8",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: white tile. Colour read by eye."
+    },
+    {
+      "id": "-5_19/469",
+      "at": [
+        -2030.2,
+        9635.9
+      ],
+      "n": "대중주점 building",
+      "wall": "#e6e6e4",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: white painted brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/472",
+      "at": [
+        -2027.8,
+        9660.4
+      ],
+      "n": "예림원 building",
+      "wall": "#a8a69e",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey-beige stone tile. Colour read by eye."
+    },
+    {
+      "id": "-5_19/462",
+      "at": [
+        -2020.2,
+        9834.8
+      ],
+      "n": "꿈나무태권도 building",
+      "wall": "#b8ab9a",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/415",
+      "at": [
+        -2023.3,
+        9853.9
+      ],
+      "n": "CU building",
+      "wall": "#a89c92",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pinkish beige stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/416",
+      "at": [
+        -2023.8,
+        9871.5
+      ],
+      "n": "building -5_19/416",
+      "wall": "#c9c5ba",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: white brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/280",
+      "at": [
+        -2018.4,
+        9625.1
+      ],
+      "n": "그골목갈비살 building",
+      "wall": "#7d574b",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: brown boards, one storey. Colour read by eye."
+    },
+    {
+      "id": "-5_19/282",
+      "at": [
+        -2005.6,
+        9628.1
+      ],
+      "n": "기분좋은집 building",
+      "wall": "#7d574b",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: brown boards, one storey. Colour read by eye."
+    },
+    {
+      "id": "-5_19/494",
+      "at": [
+        -2009.1,
+        9887
+      ],
+      "n": "현대농산 building",
+      "wall": "#795147",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: brown brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/470",
+      "at": [
+        -2017.7,
+        9640
+      ],
+      "n": "building -5_19/470",
+      "wall": "#8f7278",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pinkish mauve tile. Colour read by eye."
+    },
+    {
+      "id": "-5_19/486",
+      "at": [
+        -2003.9,
+        9643.5
+      ],
+      "n": "땅콩 building",
+      "wall": "#a89e88",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: olive-beige stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/493",
+      "at": [
+        -2006.7,
+        9874.3
+      ],
+      "n": "건물보기 building",
+      "wall": "#b0a69c",
+      "style": "stone",
+      "accent": "#8a5f4a",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige stone with pink-brown frames. Colour read by eye."
+    },
+    {
+      "id": "-5_19/492",
+      "at": [
+        -2001.7,
+        9860.4
+      ],
+      "n": "구슬케이크 building",
+      "wall": "#a89e98",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pinkish grey stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/466",
+      "at": [
+        -2002.8,
+        9801
+      ],
+      "n": "부자공인중개사사무소 building",
+      "wall": "#d8d8d4",
+      "style": "panel",
+      "accent": "#8a8c8e",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: white wall with a grey upper floor. Colour read by eye."
+    },
+    {
+      "id": "-4_19/106",
+      "at": [
+        -1997.9,
+        9789.2
+      ],
+      "n": "딱좋은푸드 building",
+      "wall": "#865648",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: brown-red brick over a white shop base. Colour read by eye."
+    },
+    {
+      "id": "-4_19/96",
+      "at": [
+        -1988.9,
+        9616.5
+      ],
+      "n": "샤로수길생선구이집 building",
+      "wall": "#c4c2bc",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: old white painted brick. Colour read by eye."
+    },
+    {
+      "id": "-4_19/100",
+      "at": [
+        -1983.2,
+        9630.4
+      ],
+      "n": "청사포 building",
+      "wall": "#4e6e8c",
+      "style": "glass",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: blue glass front. Colour read by eye."
+    }
+  ]
+}

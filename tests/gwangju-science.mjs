@@ -4,7 +4,7 @@ import {checkCivic} from './helpers/civic-landmark.mjs';
 let basin=false;
 await checkCivic({
   id:'gwangju-science',x:-11305,z:259246,ry:.956,h:35.13,dem:25.90,
-  entry:[2.41,65.82],fallback:30.878,hidden:[12,12],pathClearance:40.44,
+  entry:[2.41,65.82],fallback:30.878,hidden:[12,12],pathClearance:40.44,meshClearance:40.44,
   // The refitted road follows the bend beside the eastern pond. The old
   // straight chord gave 86.265 m. Keep the old margin everywhere else.
   clearance(pts){

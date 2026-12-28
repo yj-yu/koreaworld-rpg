@@ -8,6 +8,7 @@
 import { HalfFloatType, LinearFilter, Matrix4, RenderTarget, Vector2 } from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, cos, cross, exp, exp2, float, floor, fract, ivec2, log2, luminance, max, min, mix, normalView, normalize, output, positionViewDirection, reflect, roughness, select, sin, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { QuadPass } from './quad-pass.js';
+import { mirrored } from '../ports/mirror.js';
 
 // Two corners of ten bits for the normal, four bits of roughness, eight of mask. Eight bits a corner would move a
 // mirror image by a dozen pixels from one step to the next.
@@ -27,7 +28,7 @@ const normalOf = Fn(([s]) => {
 });
 const roughOf = s => floor(floor(s.z.mul(255).add(.5)).div(16)).div(15);
 
-// Roads, walls, shops and water say in the alpha of an opaque pixel how much they mirror (see ports: koopMirror).
+// Roads, walls, shops and water say in the alpha of an opaque pixel how much they mirror (see ports/mirror.js: mirrored).
 // For all others it follows from roughness and angle. Clear layers write nothing, so what is behind them stays:
 // with the blending of the material, zero adds nothing and hides nothing.
 export const surfaceOutput = Fn((_, builder) => {
@@ -35,7 +36,7 @@ export const surfaceOutput = Fn((_, builder) => {
   if (material.transparent) return vec4(0);
   if (!(material.isMeshStandardMaterial || material.isMeshStandardNodeMaterial) || material.fragmentNode) return vec4(.5, .5, 0, 0);
   const n = normalize(normalView).toVar();
-  if (material.koopMirror) return packed(n, roughness, output.a.oneMinus().clamp(0, 1));
+  if (mirrored.has(material)) return packed(n, roughness, output.a.oneMinus().clamp(0, 1));
   const fresnel = n.dot(positionViewDirection).clamp(0, 1).oneMinus().pow(5).mul(.96).add(.04);
   return packed(n, roughness, fresnel.mul(roughness.oneMinus().smoothstep(.55, .9)));
 })();

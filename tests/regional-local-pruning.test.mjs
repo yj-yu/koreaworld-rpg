@@ -63,3 +63,26 @@ test('village searches match full tile reads across the regional network', async
   t.diagnostic(JSON.stringify({ planned, reads, matched }));
   assert.ok(matched > 0 && reads < planned);
 });
+
+test('a live neighbour cannot keep a stranded operator alive or consume an onward tile', async t => {
+  const files = [tile('0_0'), tile('0_0', 'gangwon'), tile('2_0'), tile('2_0', 'gangwon')];
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    const name = String(url);
+    requests.push(name);
+    const start = name.endsWith('t_0_0.json');
+    const s = [[start ? 30000 : 190000, 40000, 0, 0, start ? '첫 정류장' : '종점']];
+    const r = name.includes('/jeolla/') ? [] :
+      [['A', '21', 0, '', '', 0, 0, [300, 900, 4], 0, 0, [[start ? 0 : 2, 0, 0]]]];
+    return Response.json({ s, r });
+  });
+  const a = pin(3000, 4000), b = pin(19000, 4000);
+  const next = { files: [tile('2_0')], routes: new Map(), end: pin(22000, 4000) };
+  const result = await findLocal(a, b, { signal: new AbortController().signal }, { files, next });
+  assert.equal(requests.length, 3);
+  assert.ok(requests.every(url => !url.endsWith('/jeolla/t_2_0.json')));
+  assert.deepEqual(next.files, [tile('2_0')]);
+  assert.equal(result.rides[0].no, '21');
+  assert.equal(result.rides[0].hops, 2);
+  assert.equal(result.rides[0].access, 0);
+});

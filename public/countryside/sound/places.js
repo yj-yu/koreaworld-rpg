@@ -12,7 +12,7 @@ import { ROUTINE } from '../birds/species.js';
 import { latitude } from '../field/calendar.js';
 import { graves } from '../hill/graves-plan.js';
 import { grass } from '../hill/seasons.js';
-import { codeOf, decode, paddyAt } from '../paddy/blocks.js';
+import { blockCache, codeOf, decode, paddyAt } from '../paddy/blocks.js';
 import { stageOf } from '../paddy/calendar.js';
 import { secondCrops } from '../paddy/regions.js';
 import { sites as villageSites } from '../village/index.js';
@@ -51,7 +51,6 @@ function* around(x, z, r, step, seed) {
 
 export function createPlaces(env, scene) {
   const found = { paddies: [], woods: [], trees: [], grass: [], cocks: [], dogs: [], sheds: [], speakers: [], geese: [], graves: [], temples: [], groves: [] };
-  const codes = new Map(); // "i,j" -> number of a block of paddies
   const herdsOf = new WeakMap(); // village -> { cocks, dogs }
   const seen = {}; // kind -> { x, z, day, at }
   let here = null;
@@ -72,15 +71,8 @@ export function createPlaces(env, scene) {
     }, () => {});
   }
 
-  function codeAt(i, j) {
-    const key = i + ',' + j;
-    if (codes.has(key)) return codes.get(key);
-    const farms = scene.userData?.farms;
-    const code = farms ? codeOf(env, farms, i, j, (county, z) => secondCrops(county, latitude(z))) : 0;
-    if (code) codes.set(key, code);
-    if (codes.size > 300) codes.delete(codes.keys().next().value);
-    return code;
-  }
+  const second = (county, z) => secondCrops(county, latitude(z));
+  const codeAt = blockCache((farms, i, j, block) => codeOf(env, farms, i, j, second, block));
 
   // Generators that yield between small steps. One answers false when something it needs is not here yet
   const LOOK = {
@@ -90,7 +82,7 @@ export function createPlaces(env, scene) {
       for (const [px, pz, a, b] of around(x, z, 300, 48, 901)) {
         if (n++ % 4 === 3) yield;
         const [i, j] = [floor(px / CELL), floor(pz / CELL)];
-        const code = codeAt(i, j);
+        const code = codeAt(scene.userData?.farms, i, j) ?? 0;
         const { crop, draw, angle } = decode(code);
         if (!crop || env.cover(px, pz) !== FARMLAND) continue;
         const { look, edge } = paddyAt(i, j, draw, [Math.cos(angle), Math.sin(angle)], px, pz);
@@ -181,7 +173,14 @@ export function createPlaces(env, scene) {
     look(x, z, day, seconds) {
       if (!here) load();
       if (here && hypot(x - here[0], z - here[1]) > JUMP) this.forget();
-      here = [x, z];
+      else if (here && day !== here[2]) {
+        // A suspended survey can otherwise restore the previous harvest.
+        job = null;
+        found.paddies = [];
+        found.graves = [];
+        turn = 0;
+      }
+      here = [x, z, day];
       const from = performance.now();
       do {
         job ||= next(x, z, day, seconds);

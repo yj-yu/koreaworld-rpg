@@ -1,21 +1,27 @@
 import { continuation } from './continuation.js';
-import { begin, record, step, heading } from './walk.js';
+import { begin, record, step, nextTurn } from './walk.js';
 import { distance } from './line.js';
 import { readJournal, saveLeg } from './journal.js';
 import { approachHints, reached, sameGoal, validGoal } from './day-progress.js';
 
 import { activeTrip, register } from './active.js';
 export { activeTrip };
-export function startTrip(ctx, line, chain = [], goal = null) {
+export function startTrip(ctx, line, chain = [], goal = null, replacement = null) {
   if (ctx.current?.() === false) return null;
   const actor = ctx.active(), { key, name, run, part } = line.row;
   if (goal && !validGoal(goal, line.row, chain)) return null;
   const previous = activeTrip(ctx);
   if (previous?.line === line && sameGoal(previous.goal, goal)) return previous;
-  previous?.stop();
+  // Keep the old listener until the new stage has a usable save. Flush
+  // the short tail first so changing goals on the same leg cannot rewind.
+  if (previous && !previous.checkpoint()) return null;
   const book = readJournal(actor);
   if (!book) return null;
   const entry = book.legs[key];
+  // A different survey may have been completed in another tab since the
+  // preview opened. Only replace the exact record behind its warning.
+  if (entry && entry.revision !== line.row.revision &&
+      (!replacement || JSON.stringify(entry) !== JSON.stringify(replacement))) return null;
   const state = begin(line, entry);
   if (state.day !== null || reached(goal, line.row, state) ||
       goal && part === goal.first && state.at < goal.firstOffset) return null;
@@ -29,14 +35,21 @@ export function startTrip(ctx, line, chain = [], goal = null) {
   const terminal = goal?.key === key;
   const hint = goal ? approachHints(goal, line, state) : null;
   const follow = continuation(ctx, line, terminal ? [] : chain, current);
-  const trip = { line, state, stop, current, goal, render: null, advance: null,
+  const trip = { line, state, stop, current, checkpoint, goal, render: null, advance: null,
     continuous: !terminal && chain.length > 1 };
-  function store() {
-    if (!current()) return false;
-    if (saveLeg(actor, key, record(line, trip.state), entry?.revision)) {
+  function checkpoint() {
+    return current() && (trip.state.at <= saved || persist());
+  }
+  function persist(previousRevision) {
+    if (saveLeg(actor, key, record(line, trip.state), previousRevision)) {
       saved = trip.state.at;
       return true;
     }
+    return false;
+  }
+  function store() {
+    if (!current()) return false;
+    if (persist()) return true;
     ctx.notify(ctx.t('기록을 저장할 수 없어 걷기를 멈췄어요.'));
     stop(false);
     return false;
@@ -112,7 +125,7 @@ export function startTrip(ctx, line, chain = [], goal = null) {
     else if (next.last && !prev.last) ctx.notify(ctx.t('경로를 따라 기록하고 있어요.'));
     else if (next.last && next.at > prev.at) {
       const message = hint?.(next);
-      const turn = !message && next.at - lastTurn >= 50 && heading(line, next.at).turn;
+      const turn = !message && next.at - lastTurn >= 50 && nextTurn(line, next.at, 35);
       if (message) ctx.notify(ctx.t(message));
       else if (turn && turn.in <= 35) {
         lastTurn = next.at;
@@ -122,7 +135,9 @@ export function startTrip(ctx, line, chain = [], goal = null) {
     }
     if (prev.at !== next.at || prev.reason !== next.reason || found || !next.last) trip.render?.();
   }
-  if (!store()) return null;
+  // Consent to replace a survey applies to this write only.
+  if (!current() || !persist(entry?.revision)) return null;
+  previous?.stop(false);
   release = register(ctx.game, trip);
   off = ctx.track(update, stop);
   globalThis.document?.addEventListener?.('visibilitychange', suspend);

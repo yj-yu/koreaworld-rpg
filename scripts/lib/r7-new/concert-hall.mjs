@@ -5,13 +5,15 @@ import { ShapeUtils, Vector2 } from 'three';
 import { addBox, addPolyFrustum, createLeveled, GLASS, GLOW } from '../leveled-kit.mjs';
 import { plane, lamp } from './parts.mjs';
 import { tone } from './hanok.mjs';
+import { plan, foyer } from './concert-approach.mjs';
+import { finishConcert } from './concert-foyers.mjs';
 
-export const SITE = { lat: 34.8260, lon: 128.4402, near: 1800, dem: 27.5, name: '통영국제음악당', nameEn: 'Tongyeong International Concert Hall', gu: '경남 통영시',
-  notes: 'Roof corners, fold lines, decks and wall lines follow an aerial view corrected for its lean; prows, glass end, ribbon windows and the glazed link were compared with public tourism photographs. Heights, the sea side and rear openings are estimated.',
+export const SITE = { lat: 34.8260, lon: 128.4402, near: 1800, dem: 14.09, name: '통영국제음악당', nameEn: 'Tongyeong International Concert Hall', gu: '경남 통영시',
+  notes: 'Roof folds, wall lines and entrance plaza follow aerial imagery. The WFIMC ISANGYUN Competition venue photograph shows the two pale wings, glazed link, ribbon windows and west foyer. Heights, sea side, rear openings, door panels, stair flights and night lighting are estimates. The approach meets game terrain. Original geometry, no source images included.',
   note: '통영 바닷가 언덕에 선 통영국제음악당의 날개처럼 접힌 금속 지붕 두 채와 띠창을 두른 밝은 돌벽, 유리 연결 다리를 옮겼습니다.' };
 export const POLY = [[-66.5, 55], [-18, 69.5], [42.5, 9.5], [40, -8], [27, -34], [30.5, -82], [27, -88], [3.5, -94], [-11, -91], [-24.5, -35], [-31, -4], [-53, 21], [-61, 30]];
 
-const STONE = 0xd2cbbd, STONE2 = 0xbdb5a5, HALL = 0xb5aa95, ROOF = 0x9aa19f, ROOF2 = 0x8b9391, UNDER = 0xa6a59c, GL = 0x64838f, MUL = 0x6d787b, DECK = 0xa9a08d, DARK = 0x3a4447;
+const STONE = 0xe3e0d9, STONE2 = 0xcacac1, HALL = 0xb2aaa0, ROOF = 0xb4b9b8, ROOF2 = 0x8b9391, UNDER = 0xa6a59c, GL = 0x435d68, MUL = 0x6d787b, DECK = 0xa9a08d, DARK = 0x3a4447;
 const flat = (B, poly, y, hex, up = 1) => { const V = poly.map(p => new Vector2(...p)); for (const t of ShapeUtils.triangulateShape(V, [])) { const [a, b, c] = t.map(i => [poly[i][0], typeof y === 'function' ? y(poly[i]) : y, poly[i][1]]); B.pushTri(0, a, b, c, hex, [0, up, 0]); } };
 const nrm = (a, b, c) => { const u = b.map((x, i) => x - a[i]), v = c.map((x, i) => x - a[i]); let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (n[1] < 0) n = n.map(x => -x); const l = Math.hypot(...n); return n.map(x => x / l); };
 const mix = (p, q, t) => p.map((x, i) => x + (q[i] - x) * t);
@@ -58,20 +60,21 @@ export function build() {
   const A = [-64.5, 53.5], B = [-18.5, 67], C = [40, 9], D = [36, -4.5], E = [15, -21], G = [-12, -21], H = [-28.5, -3.5], I = [-51.5, 23], J = [-59.5, 31], S1 = [-4.5, 53.1], S2 = [-10.5, 45], S3 = [33, 2.5], T = 15.5, TS = 11;
   const w = (p, q, y1, y0 = DN, hex = STONE) => { const e = plane(p, q); e.quad(b, 0, e.len, y0, y1, 0, hex); return e; };
   const cope = (p, q, y) => { const e = plane(p, q); e.bar(b, 0, e.len, y - .05, y + .3, -.5, .06, 0xe0dace); e.quad(b, 0, e.len, y - .6, y + .3, -.5, STONE2); };
-  // south-west front: ground floor glazing between piers, two stepped ribbons, high parapet
-  let e = w(A, B, T); joints(L, e, -2, T - .4); for (let i = 0; i < 6; i++) { const s = 2.5 + i * 7.4; curtain(L, e, s, s + 5.6, -2.6, 1.5, { dx: 1.4, dy: 2, lit: 0 }); e.bar(b, s - .3, s + 5.9, 1.5, 1.8, 0, .3, 0xe3ddd0); }
-  e.bar(b, 0, e.len, 2.6, 2.8, 0, .14, 0xe3ddd0, { ends: false }); ribbon(L, e, [[1, 4.4], [18, 4.4], [20.5, 5.6], [30, 5.6], [32, 4.6], [47.9, 4.6]], 1.5); ribbon(L, e, [[1, 9], [22, 9], [24.5, 10.2], [36, 10.2], [38, 9.4], [47.9, 9.4]], 1.5, true);
+  // South-west elevation: two stepped ribbons above the stone plinth.
+  // The hill on the south side reaches the bottom sill. Keep this service plinth solid.
+  let e = w(A, B, T); joints(L, e, -2, T - .4);
+  e.bar(b, 0, e.len, 2.6, 2.8, 0, .14, 0xe3ddd0, { ends: false }); ribbon(L, e, [[1, 6.5], [10, 6.5], [13, 6.1], [25, 6.1], [31, 5.4], [47.9, 5.4]], 1.5); ribbon(L, e, [[1, 9], [22, 9], [24.5, 10.2], [36, 10.2], [38, 9.4], [47.9, 9.4]], 1.5, true);
   // sea side
   e = w(B, S1, T); joints(L, e, -2, T - .4); ribbon(L, e, [[0, 4.6], [19.4, 4.6]], 1.5); ribbon(L, e, [[0, 9.4], [19.4, 9.4]], 1.5, true);
   e = w(S1, C, TS); joints(L, e, -3, TS - .4); ribbon(L, e, [[0, 4.6], [24, 4.6], [26, 3.2], [58, 3.2]], 1.5); ribbon(L, e, [[2, 7.9], [30, 7.9], [32, 7], [58, 7]], 1.4); 
   w(S1, S2, T, TS - .5); e = w(S2, S3, T, TS - .5, HALL); curtain(L, e, 4, 54, TS + .3, T - .7, { dx: 2.2, dy: 1.8 });
   flat(b, [S2, S1, C, D, S3], TS, 0x8a9088); cope(S1, C, TS); cope(C, D, TS); for (const [p, q] of [[[5, 41], [2, 37]], [[13, 33], [10, 29]]]) { const f = plane(p, q); f.bar(b, 0, f.len, TS, TS + 1, -.3, .3, 0xd9d2c4); }
   // east end over the upper court: stone base, tall glass, stone band
-  const CY = 4.2; e = w(C, D, TS); joints(L, e, -3, TS - .3); w(D, S3, T, TS - .5);
+  const CY = plan.high; e = w(C, D, TS); joints(L, e, -3, TS - .3); w(D, S3, T, TS - .5);
   e = w(D, E, T); curtain(L, e, 1.2, e.len - .2, CY + .1, CY + 3.2, { dx: 1.8, lit: 2.6 }); e.bar(b, 0, e.len, CY + 3.2, CY + 4.5, 0, .7, STONE); curtain(L, e, .4, e.len, CY + 4.5, T - 1.4, { dx: 1.8 }); e.bar(b, 0, e.len, T - 1.4, T, 0, .5, STONE); for (const s of [6, 13, 20]) e.bar(b, s, s + 1.2, CY, CY + 3.2, 0, .5, STONE);
-  e = w(E, G, T); curtain(L, e, 0, e.len - 1, CY + .1, CY + 3.2, { dx: 1.8, lit: 2.6 }); e.bar(b, 0, e.len, CY + 3.2, CY + 4.5, 0, .7, STONE); curtain(L, e, 0, e.len - 1, CY + 4.5, T - 1.4, { dx: 1.8 }); e.bar(b, 0, e.len, T - 1.4, T, 0, .5, STONE);
-  // road side: glass box in a stone frame, then the blank stone flank
-  e = w(G, H, T); curtain(L, e, 1.4, e.len - 1.4, .5, T - 1.6, { dx: 1.9, lit: 0 }); for (const [a, c] of [[0, 1.4], [e.len - 1.4, e.len]]) e.bar(b, a, c, DN, T, 0, .5, STONE); e.bar(b, 0, e.len, T - 1.6, T, 0, .5, STONE); e.bar(b, 1.4, e.len - 1.4, 5.2, 5.9, 0, .3, STONE);
+  w(E, G, T);
+  // Road side: tall glass in a stone frame and a lower band of shaded bays.
+  w(G, H, T);
   e = w(H, I, T); joints(L, e, -3, T - .4); ribbon(L, e, [[3, 4.4], [14, 4.4], [16, 5.4], [32, 5.4]], 1.5); ribbon(L, e, [[3, 9], [20, 9], [22, 10], [32, 10]], 1.5, true); e = w(I, J, T); joints(L, e, -3, T - .4); e = w(J, A, T); joints(L, e, -3, T - .4); ribbon(L, e, [[3, 4.4], [22, 4.4]], 1.5); ribbon(L, e, [[3, 9], [22, 9]], 1.5, true);
   flat(b, [A, B, S1, S2, S3, D, E, G, H, I, J], T - .3, DECK); for (const [p, q] of [[A, B], [B, S1], [H, I], [I, J], [J, A], [G, H]]) cope(p, q, T);
   rail(L, D, E, T); rail(L, E, G, T); rail(L, S1, S2, T); rail(L, S2, S3, T);
@@ -84,17 +87,18 @@ export function build() {
   // ---- small hall
   const a1 = [-22.5, -35], a2 = [-13, -33.5], a3 = [-10, -38], a4 = [14, -36.5], a5 = [21, -34], a6 = [28.5, -80], a7 = [24, -84.5], a8 = [4, -89.5], a9 = [-9.5, -88.5], TN = 10;
   e = w(a9, a1, TN); joints(L, e, -5, TN - .4); ribbon(L, e, [[2, .6], [20, .6], [22, 1.6], [53, 1.6]], 1.5); ribbon(L, e, [[2, 5.4], [30, 5.4], [32, 6.3], [53, 6.3]], 1.5, true);
-  e = w(a1, a2, TN); joints(L, e, -3, TN - .4); w(a2, a3, TN); e = w(a3, a4, TN); curtain(L, e, .5, e.len - .5, CY + .1, CY + 3, { dx: 1.8, lit: 2.5 }); e.bar(b, 0, e.len, CY + 3, TN, 0, .6, STONE); for (const s of [6, 13, 19]) e.bar(b, s, s + 1, CY, CY + 3, 0, .5, STONE);
+  e = w(a1, a2, TN); joints(L, e, -3, TN - .4); w(a2, a3, TN); w(a3, a4, TN);
   e = w(a4, a5, TN); joints(L, e, -3, TN - .4); e = w(a5, a6, TN); joints(L, e, -5, TN - .4); ribbon(L, e, [[3, 5], [22, 5], [24, 4], [44, 4]], 1.5); w(a6, a7, TN); e = w(a7, a8, TN); joints(L, e, -5, TN - .4); w(a8, a9, TN);
   const NP = [a1, a2, a3, a4, a5, a6, a7, a8, a9]; flat(b, NP, TN - .25, DECK); NP.forEach((p, i) => cope(p, NP[(i + 1) % 9], TN));
   drum(L, NORTH, [[-4, -45], [10.5, -43], [20, -80], [6.5, -83.5]], TN - .25, HALL); addBox(b, -19.5, -11.5, TN - .3, TN + 1.6, -48, -39, STONE); for (const [x, z] of [[-6, -39.5], [2, -38.5], [10, -38]]) addPolyFrustum(b, { cx: x, cz: z, y0: TN - .3, y1: over(NORTH, [x, z]) - .9, r0: .35, r1: .35, sides: 7, hex: 0xb9bab4, capTop: false });
   folded(L, NORTH, [N1, N2, N3, N4, N5, N6], [.24, -.97]);
   // ---- upper court between the halls, glazed link, sea-side retaining wall
-  const ct = [[-13, -33.5], [-8, -21], [15, -21], [36, -4.5], [38.5, -9], [27, -26], [21, -34], [14, -36.5], [-10, -38]]; flat(b, ct, CY, 0xb7ae9d); for (const [p, q] of [[[38.5, -9], [27, -26]], [[27, -26], [21, -34]], [[36, -4.5], [38.5, -9]]]) { e = w(p, q, CY + .4, DN); joints(L, e, -4, CY); plane(q, p).quad(b, 0, e.len, CY, CY + .4, 0, STONE); }
-  for (let x = -6; x < 24; x += 3) d.pushQuad(0, [x, CY + .02, -23], [x + .08, CY + .02, -23], [x + .08, CY + .02, -34], [x, CY + .02, -34], 0x978f80, [0, 1, 0]);
-  const l1 = [-22, -34.6], l2 = [-15, -17.8], l3 = [-10, -21], l4 = [-15.5, -34], ly = CY + .2, lt = 9.2; for (const [p, q] of [[l1, l2], [l3, l4]]) { e = plane(p, q); e.quad(b, 0, e.len, ly - .9, ly, .05, STONE); curtain(L, e, 0, e.len, ly, lt - .6, { dx: 1.5, dy: 1.6, lit: 1.4 }); e.bar(b, 0, e.len, lt - .6, lt, 0, .3, 0xcfd2cd); } flat(b, [l1, l2, l3, l4], lt, 0x7d8a8d); flat(b, [l1, l2, l3, l4], ly - .9, STONE2, -1);
-  for (const [x, z] of [[-16.5, -23], [-18.5, -29]]) addPolyFrustum(b, { cx: x, cz: z, y0: DN, y1: ly - .9, r0: .4, r1: .4, sides: 7, hex: 0xb9bab4, capTop: false });
+  flat(b, plan.terrace, CY, 0xc4bdae); flat(b, plan.plaza, plan.low, 0xd1ccbe);
+  for (const [p, q] of [[[38.5, -9], [27, -26]], [[27, -26], [21, -34]], [[36, -4.5], [38.5, -9]]]) { e = w(p, q, CY + .4, DN); joints(L, e, -4, CY); plane(q, p).quad(b, 0, e.len, CY, CY + .4, 0, STONE); }
+  // The Blender addition fits the stair well before projecting any joints.
+  const [l1,l2,l3,l4] = plan.bridge, ly = CY + .2, lt = 9.2; for (const [p, q] of [[l1, l2], [l3, l4]]) { e = plane(p, q); e.quad(b, 0, e.len, ly - .9, ly, .05, STONE); if (p === l3) curtain(L, e, 0, e.len, ly, lt - .6, { dx: 1.5, dy: 1.6, lit: 1.4 }); e.bar(b, 0, e.len, lt - .6, lt, 0, .3, 0xcfd2cd); } flat(b, [l1, l2, l3, l4], lt, 0x7d8a8d); flat(b, [l1, l2, l3, l4], ly - .9, STONE2, -1);
+  for (const [x, z] of plan.posts) addPolyFrustum(b, { cx: x, cz: z, y0: DN, y1: ly - .9, r0: .4, r1: .4, sides: 7, hex: 0xb9bab4, capTop: false });
   for (const [x, z] of [[4, -29], [20, -25]]) lamp(L, x, z, 4, CY);
-  return L;
+  return finishConcert(L, [[P1, P2, F3, F2, P3, P4, F1], [N1, N2, N3, N4, N5, N6]]);
 }
-export const COLL = () => [{ pts: [[-64.5, 53.5], [-18.5, 67], [40, 9], [36, -4.5], [15, -21], [-12, -21], [-28.5, -3.5], [-51.5, 23], [-59.5, 31]], h: 15 }, { pts: [[-22.5, -35], [21, -34], [28.5, -80], [24, -84.5], [4, -89.5], [-9.5, -88.5]], h: 10 }];
+export const COLL = () => foyer().coll;

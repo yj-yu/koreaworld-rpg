@@ -1,5 +1,6 @@
 // Boards for the player: hire one for the day at the rack, wade in, and ride (board-ride.js). Prompts of the E key only, no panel of its own.
 // Price: shapes/surfing.js (30,000 won for a board with a wetsuit, as of April 2026). Out in daylight only and never under a red flag.
+import { daySale } from '../visit/day-sale.js';
 import { startRide } from '../visit/east/ride.js';
 import { createBoardRide } from './board-ride.js';
 import { surfing } from './calendar.js';
@@ -27,7 +28,7 @@ export function createRental({ K, b, env, place, piece, water, now, board, hide 
   const racks = all.filter(i => rolesOf(b, i).rack);
   const reports = all.filter(i => rolesOf(b, i).report);
   let r = null; // the ride
-  let shore = null;
+  let shore = null, disposed = false;
 
   const held = codes => codes.some(k => G().keys?.has(k));
   const lean = () => (held(RIGHT) ? 1 : 0) - (held(LEFT) ? 1 : 0);
@@ -36,11 +37,13 @@ export function createRental({ K, b, env, place, piece, water, now, board, hide 
     return !water.dry && surfing(v.t, v.sun) && v.flag !== 'red' && surf(v.sea, v.weather) > 0 && surf(v.sea, v.weather) < 4;
   };
 
-  async function hire() {
-    if (!await K.pay(PRICE, () => K.onFoot())) return K.say('가진 돈이 모자랍니다');
-    K.kept.board = day();
-    K.save();
-    K.say('🏄 보드와 슈트를 하루 빌렸습니다. 물가에서 보드에 엎드려 나가세요');
+  function hire(i) {
+    const date = day();
+    return daySale(K, 'board', date, PRICE, p => {
+      if (disposed || r || day() !== date) return false;
+      const w = piece(i, 'rack');
+      return w && hypot(w[0] - p.x, w[1] - p.z) < 3.2;
+    }, '🏄 보드와 슈트를 하루 빌렸습니다. 물가에서 보드에 엎드려 나가세요');
   }
 
   function launch() {
@@ -145,7 +148,7 @@ export function createRental({ K, b, env, place, piece, water, now, board, hide 
       }
       if (!mine) for (const i of racks) {
         const w = piece(i, 'rack');
-        if (w) offer(...w, 3.2, '🏄', '보드와 슈트 종일 빌리기 {w}원', hire, { w: PRICE.toLocaleString() });
+        if (w && hypot(w[0] - x, w[1] - z) < 3.2) offer(...w, 3.2, '🏄', '보드와 슈트 종일 빌리기 {w}원', hire(i), { w: PRICE.toLocaleString() });
       }
       if (!mine || !good()) return;
       const { s, d } = locate(b, x, z);
@@ -153,6 +156,7 @@ export function createRental({ K, b, env, place, piece, water, now, board, hide 
       if (hypot(edge.x - x, edge.z - z) < 7 && d < 90) offer(x, z, 1, '🏄', '보드에 엎드려 나가기', launch);
     },
     dispose() {
+      disposed = true;
       S.ride?.stop();
       hide();
     },

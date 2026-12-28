@@ -107,16 +107,20 @@ export function decode(row, raw) {
       for (let slot = grid.get(hash(ix, iy)); slot; slot = links[slot] & 0xffff) {
         const i = links[slot] >>> 16;
         const a = points[i - 1], b = points[i];
-        if (b.at < from || a.at > to) continue;
+        // Each chain is ordered by distance along the path.
+        if (a.at > to) break;
+        if (b.at < from) continue;
         const vx = (b.lon - a.lon) * kx, vy = (b.lat - a.lat) * K;
         const t = ((pos.lon - a.lon) * kx * vx + (pos.lat - a.lat) * K * vy) / (vx * vx + vy * vy);
-        const p = interpolate(a, b, clamp(t, 0, 1));
-        if (p.at < from || p.at > to) continue;
+        const u = clamp(t, 0, 1);
+        const at = a.at + u * (b.at - a.at);
+        if (at < from || at > to) continue;
+        const p = interpolate(a, b, u);
         const d = distance(pos, p);
         // An out-and-back can use exactly the same mapped edge. For an
         // equal cross-track error, prefer the expected direction of progress.
         if (!best || d < best.d - .02 || Math.abs(d - best.d) <= .02 &&
-            Math.abs(p.at - expected) < Math.abs(best.at - expected)) best = { ...p, d };
+            Math.abs(p.at - expected) < Math.abs(best.at - expected)) { p.d = d; best = p; }
       }
     }
     return best;

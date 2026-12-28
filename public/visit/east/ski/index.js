@@ -104,7 +104,7 @@ export async function create(K, id = R.HOME) {
       for (const d of doors) offer(d.x + d.nx, d.z + d.nz, 3.2, '🚪', '스키하우스 들어가기', () => goIn(d));
       if (!season) return;
       const desk = !doors.length;          // a resort without a known door sells and hires out at the board and the rack
-      if (desk && !(k.pass > R.clock(S.day))) offer(b.x, b.z, 2.6, '🎫', '리프트권 사기 (4시간 {won}원)', pass, { won: R.price(id, S.day).pass.toLocaleString('en-US') });
+      if (desk && !(k.pass > R.clock(S.day))) offer(b.x, b.z, 2.6, '🎫', '리프트권 사기 (4시간 {won}원)', () => pass(), { won: R.price(id, S.day).pass.toLocaleString('en-US') });
       if (!mine) { if (desk) offer(r.x, r.z, 2.8, '🎿', '스키 빌리기 ({won}원)', () => rent('ski'), { won: R.price(id, S.day).rent.toLocaleString('en-US') }); if (desk) offer(r.x, r.z, 2.8, '🏂', '스노보드 빌리기 ({won}원)', () => rent('board'), { won: R.price(id, S.day).rent.toLocaleString('en-US') }); }
       else { if (desk) offer(r.x, r.z, 2.8, '↩️', '장비 반납하기', back); if (onSnow(p)) offer(p.x, p.z, 1.5, mine === 'ski' ? '🎿' : '🏂', mine === 'ski' ? '스키 신기' : '보드 신기', () => wear(mine)); }
       board1(offer, p);
@@ -128,8 +128,37 @@ export async function create(K, id = R.HOME) {
     const open = R.session(d, id), left = k.pass > R.clock(d) ? Math.ceil((k.pass - R.clock(d)) * 60) : 0;
     K.say(open ? '🎿 {name}: 슬로프 {runs}면, 리프트 {lifts}기. 주간 {a}~{b}, 야간 {c}~{d}. {pass}' : '🎿 {name}: 지금은 정설 시간입니다. 주간 {a}~{b}, 야간 {c}~{d}. {pass}', { name, ...R.hoursSaid(id), runs: runs.filter(r => r.name).length || runs.length, lifts: lifts.length, pass: left ? K.L('리프트권 {n}분 남음', { n: left }) : K.L('리프트권 없음') });
   }
-  async function pass() { if (!R.session(S.day, id)) return K.say('🎫 지금은 리프트가 쉽니다. 주간 {a}, 야간 {c}에 다시 돕니다', R.hoursSaid(id)); if (!await K.pay(R.price(id, S.day).pass)) return K.say('💸 돈이 모자랍니다'); K.kept.pass = R.clock(S.day) + R.PASS_HOURS; K.save(); sound('chae', .3); K.say('🎫 리프트권을 샀습니다. 지금부터 4시간 동안 탈 수 있습니다'); return true; }
-  async function rent(k) { if (!await K.pay(R.price(id, S.day).rent)) return K.say('💸 돈이 모자랍니다'); K.kept.gear = { k, n: S.day.n }; K.save(); sound('chae', .3); K.say(k === 'ski' ? '🎿 스키와 폴을 빌렸습니다. 눈 위에서 신고, 리프트를 타고 올라가세요' : '🏂 스노보드를 빌렸습니다. 눈 위에서 신고, 리프트를 타고 올라가세요'); return true; }
+  // A lift pass and either rental share one till. Do not overwrite a
+  // previous purchase if its prompt was still visible when E was pressed.
+  const outside = (point, radius) => () => K.onFoot() && !doors.length &&
+    Math.hypot(S.P.x - point.x, S.P.z - point.z) < radius;
+  async function purchase(item, at, available, issue) {
+    const day = S.day.n, quoted = price()[item];
+    let bought = false;
+    await S.act(async live => {
+      const valid = () => live() && S.day.n === day && season && !glide && !lift &&
+        at() && available() && price()[item] === quoted;
+      if (!valid()) return;
+      if (!await K.pay(quoted, valid)) {
+        if (valid()) K.say('💸 돈이 모자랍니다');
+        return;
+      }
+      issue();
+      bought = true;
+    });
+    return bought;
+  }
+  function pass(at = outside(spot.board, 2.6)) {
+    if (!R.session(S.day, id)) return K.say('🎫 지금은 리프트가 쉽니다. 주간 {a}, 야간 {c}에 다시 돕니다', R.hoursSaid(id));
+    return purchase('pass', at, () => R.session(S.day, id) && !(K.kept.pass > R.clock(S.day)), () => {
+      K.kept.pass = R.clock(S.day) + R.PASS_HOURS; K.save(); sound('chae', .3); K.say('🎫 리프트권을 샀습니다. 지금부터 4시간 동안 탈 수 있습니다');
+    });
+  }
+  function rent(k, at = outside(spot.rack, 2.8)) {
+    return purchase('rent', at, () => isOpen(S.day.h, R.hours(id)) && K.kept.gear?.n !== S.day.n, () => {
+      K.kept.gear = { k, n: S.day.n }; K.save(); sound('chae', .3); K.say(k === 'ski' ? '🎿 스키와 폴을 빌렸습니다. 눈 위에서 신고, 리프트를 타고 올라가세요' : '🏂 스노보드를 빌렸습니다. 눈 위에서 신고, 리프트를 타고 올라가세요');
+    });
+  }
   function back() { K.kept.gear = null; K.save(); K.say('↩️ 장비를 반납했습니다'); }
 
   // ---- down the hill

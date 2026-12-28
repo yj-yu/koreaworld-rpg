@@ -10,6 +10,7 @@ import { xz } from '../lib/korea-cells.mjs';
 import { terminals as airports } from '../airport-bus/game.mjs';
 import { PORTS } from '../../public/harbours/ports.js';
 import { piers } from '../../public/journey/islands/piers.js';
+import { atRailStation, createRailCore } from '../../public/journey/rail-core.js';
 import { RAIL_DATA } from '../../public/journey/rail-data.js';
 import { decode } from '../../public/traffic-ext/bus-terminals-core.js';
 import { joinTiles } from '../../public/traffic-ext/bus-net.js';
@@ -39,8 +40,14 @@ const areas = read('data/bus-terminals/index').p.filter(([id])=>id!=='seoul');
 for (const [area] of areas) {
   for (const t of decode(read('data/bus-terminals/'+area))) add('terminal',t.name,[t.x,t.z],area,t.county);
 }
-for (const [n,lat,lon] of RAIL_DATA.stations) {
-  const station = n.replace(/역?$/,'역'), place = xz(lon,lat);
+// The source station centre and the playable exit can be kilometres
+// apart. Preserve working stop matches at signed platforms and nearby
+// station centres. Otherwise search again at the actual journey exit.
+const rail = createRailCore(RAIL_DATA,(lat,lon)=>xz(lon,lat),{});
+for (const exit of rail.stations) {
+  const [n,lat,lon] = RAIL_DATA.stations[exit.i];
+  const station = n.replace(/역?$/,'역'), [x,z] = xz(lon,lat).map(Math.round);
+  const place = atRailStation(exit,{x,z}) ? [x,z] : [exit.x,exit.z];
   add('rail',station,place);
   const province = provinces.get(n);
   if (province==='서울') continue;

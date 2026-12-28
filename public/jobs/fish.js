@@ -24,10 +24,113 @@ export function wind(s, dt, press, give, swell = 0) {
   s.t = max(0, s.t + press * RULE.pull - give * RULE.slack - RULE.ease * dt + max(0, swell) * .22 * dt); s.k = min(1, s.k + press * RULE.wind * (s.t > .75 ? .5 : 1));
   if (s.t >= 1) { s.slip++; s.k = max(0, s.k - .16); s.t = .35; return 'slip'; } return s.k >= 1 ? 'done' : '';
 }
-/** 항구에서 바다로 가장 길게 트인 쪽: { a, far } 또는 null. sea(x, z) 배가 떠 있을 수 있나 */
-export function seaward(x, z, sea, want = RULE.first + RULE.gap * (RULE.buoys - 1)) {
-  let best = null; for (let i = 0; i < 32; i++) { const a = i / 32 * 2 * PI; let far = 0, miss = 0; for (let r = 30; r <= want + 260; r += 15) { if (sea(x + sin(a) * r, z + cos(a) * r)) { far = r; miss = 0; } else if (r > 90 && (miss += 15) > 15) break; } if (!best || far > best.far) best = { a, far }; }
-  return best && best.far >= 260 ? best : null;
+// 지도 물 칸에서 조업할 세 지점과 그 사이의 직선 항로를 함께 고른다.
+// 먼 바다의 타일이 없거나 방파제에 막히면 더 짧은 방향도 시도한다.
+const RANGE = RULE.first + RULE.gap * (RULE.buoys - 1);
+function passage(a, b, sea) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const n = Math.ceil(hypot(dx, dz) / 8);
+  for (let j = 1; j < n; j++) {
+    if (!sea(a.x + dx * j / n, a.z + dz * j / n)) return false;
+  }
+  return true;
+}
+
+function clearWater(q, sea) {
+  if (!sea(q.x, q.z)) return false;
+  for (let k = 0; k < 8; k++) {
+    if (!sea(q.x + sin(k * PI / 4) * 18, q.z + cos(k * PI / 4) * 18)) return false;
+  }
+  return true;
+}
+
+// 직선으로 나가기 힘든 항구에서는 첫 부표를 돌아 나간다.
+// 항구 안에서 맴돌지 않게 각 부표는 출항지에서 점점 멀어진다.
+function aroundPier(x, z, sea, rays) {
+  for (const { a, dx, dz, far } of rays) {
+    let first;
+    for (let r = min(176, far - 24); r >= 72; r -= 16) {
+      const q = { x: x + dx * r, z: z + dz * r, up: false };
+      if (clearWater(q, sea) && passage({ x, z }, q, sea)) {
+        first = q;
+        break;
+      }
+    }
+    if (!first) continue;
+    for (const turn of [0, 1, -1, 2, -2, 3, -3, 4, -4]) {
+      const angle = a + turn * PI / 8;
+      for (const gap of [180, 90]) {
+        const at = d => ({ x: first.x + sin(angle) * d, z: first.z + cos(angle) * d, up: false });
+        const second = at(gap), last = at(2 * gap);
+        if (clearWater(second, sea) && clearWater(last, sea) &&
+            passage(first, second, sea) && passage(second, last, sea)) {
+          return { a, far, buoys: [first, second, last] };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+export function seaward(x, z, sea, want = RANGE, roll = () => .5) {
+  if (!sea(x, z)) return null;
+  // 후보를 바꿔도 어획량 추첨 순서가 바뀌지 않는다.
+  const offsets = Array.from({ length: RULE.buoys }, () => (roll() - .5) * 90);
+  // 좁은 출구에서만 기존 방향 사이를 한 번 더 살핀다.
+  return search(x, z, sea, want, offsets, 32) || search(x, z, sea, want, offsets, 128);
+}
+
+function straight(x, z, sea, offsets, a, dx, dz, far) {
+  const step = min(1, (far - 60) / RANGE), buoys = [];
+  let prev = { x, z };
+  for (let i = 0; i < RULE.buoys; i++) {
+    const r = (RULE.first + RULE.gap * i) * step;
+    for (const s of [offsets[i] * step, 0, -offsets[i] * step]) {
+      const q = { x: x + dx * r + dz * s, z: z + dz * r - dx * s, up: false };
+      if (!clearWater(q, sea) || !passage(prev, q, sea)) continue;
+      buoys.push(q);
+      prev = q;
+      break;
+    }
+    if (buoys.length <= i) break;
+  }
+  if (buoys.length === RULE.buoys) return { a, far, buoys };
+}
+
+function search(x, z, sea, want, offsets, directions) {
+  const rays = [], full = Math.floor((want + 260) / 8) * 8;
+  for (let i = 0; i < directions; i++) {
+    if (directions > 32 && i % 4 === 0) continue;
+    const a = i / directions * 2 * PI, dx = sin(a), dz = cos(a);
+    // 96m 앞이 막힌 방향은 첫 부표를 놓을 수 없다. 가까운 물 칸을 훑기 전에 거른다.
+    if (full < 96 || !sea(x + dx * 96, z + dz * 96)) continue;
+    let far = 0;
+    for (let r = 8; r <= full; r += 8) {
+      if (r !== 96 && !sea(x + dx * r, z + dz * r)) break;
+      far = r;
+    }
+    // 끝까지 트인 방향은 이후 후보보다 짧을 수 없고 동률이면 먼저 찾은 방향이 우선이다.
+    if (far === full && far >= 260) {
+      const route = straight(x, z, sea, offsets, a, dx, dz, far);
+      if (route) return route;
+    }
+    if (far >= 96) rays.push({ a, dx, dz, far });
+  }
+  for (const { a, dx, dz, far } of rays.sort((u, v) => v.far - u.far)) {
+    if (far < 260) break;
+    if (far === full) continue;
+    const route = straight(x, z, sea, offsets, a, dx, dz, far);
+    if (route) return route;
+  }
+  return aroundPier(x, z, sea, rays);
+}
+
+// 직선으로 위판장에 갈 수 없다면 지난 부표를 역순으로 경유한다.
+export function returnRoute(home, buoys, sea) {
+  const [first, second, last] = buoys;
+  if (passage(last, home, sea)) return [];
+  if (passage(last, first, sea)) return [first];
+  return passage(second, home, sea) ? [second] : [second, first];
 }
 
 export function create(c, D) {
@@ -48,10 +151,13 @@ export function create(c, D) {
     T.buoys.forEach((q, i) => { E.set(sin(clock * .9 + i) * .12, i, sin(clock * 1.1 + i * 2) * .14); mesh.setMatrixAt(i, M.compose(P.set(q.x, c.ground(q.x, q.z) + sin(clock * .9 + i) * .08, q.z), Q.setFromEuler(E), q.up ? O : S)); }); mesh.instanceMatrix.needsUpdate = true;
   }
   function trip(C) {
-    const home = near || { x: C.pos.x, z: C.pos.z }, w = seaward(C.pos.x, C.pos.z, sea); if (!w) return null;
-    const roll = rng([round(C.pos.x), round(C.pos.z), D.count].join()), step = min(1, (w.far - 60) / (RULE.first + RULE.gap * (RULE.buoys - 1))), buoys = [];
-    for (let i = 0; i < RULE.buoys; i++) { const r = (RULE.first + RULE.gap * i) * step, s = (roll() - .5) * 90 * step, a = [C.pos.x + sin(w.a) * r + cos(w.a) * s, C.pos.z + cos(w.a) * r - sin(w.a) * s], ok = [0, 1, 2, 3, 4, 5, 6, 7].every(k => sea(a[0] + sin(k * PI / 4) * 18, a[1] + cos(k * PI / 4) * 18)); buoys.push({ x: ok ? a[0] : C.pos.x + sin(w.a) * r, z: ok ? a[1] : C.pos.z + cos(w.a) * r, up: false }); }
-    return { home: { x: C.pos.x, z: C.pos.z }, buoys, roll, catch: [], kg: 0, port: home };
+    const home = near || { x: C.pos.x, z: C.pos.z };
+    const roll = rng([round(C.pos.x), round(C.pos.z), D.count].join());
+    const route = seaward(C.pos.x, C.pos.z, sea, RANGE, roll);
+    if (!route) return null;
+    const { buoys } = route;
+    const start = { x: C.pos.x, z: C.pos.z };
+    return { home: start, buoys, back: returnRoute(start, buoys, sea), roll, catch: [], kg: 0, port: home };
   }
   // 가까운 어선. 바다로 나갈 길이 없는 물가(운하, 막힌 만)는 가 보고 알게 되면 뺀다: 먼 곳의 물은 아직 받지 않아 미리 알 수 없다
   let stopped = false;
@@ -84,7 +190,7 @@ export function create(c, D) {
         b0 = null;
       }
       if (!b0) return await returnToStart();
-      let best = null; for (const b of P.nearest(b0.x, b0.z, 14)) { if (b.d > 400) break; for (let r = 3; r <= 12; r += 1.5) for (let i = 0; i < 24; i++) { const x = b.x + sin(i * PI / 12) * r, z = b.z + cos(i * PI / 12) * r; if (sea(x, z) || c.coll?.hits?.({ x, z }, .5)) continue; const k = r + abs(c.surf(x, z, c.ground(x, z)) - c.ground(b.x, b.z)) * .5; if (!best || k < best.k) best = { k, x, z, b }; } if (best && best.k < 6) break; }
+      let best = null; for (const b of P.nearest(b0.x, b0.z, 14)) { if (b.d > 400) break; if (b.i !== b0.i && !seaward(b.x, b.z, sea)) continue; for (let r = 3; r <= 12; r += 1.5) for (let i = 0; i < 24; i++) { const x = b.x + sin(i * PI / 12) * r, z = b.z + cos(i * PI / 12) * r; if (sea(x, z) || c.coll?.hits?.({ x, z }, .5)) continue; const k = r + abs(c.surf(x, z, c.ground(x, z)) - c.ground(b.x, b.z)) * .5; if (!best || k < best.k) best = { k, x, z, b }; } if (best && best.k < 6) break; }
       if (!best) {
         shut.push(b0);
         return await returnToStart();
@@ -96,6 +202,8 @@ export function create(c, D) {
     const C = boat();
     if (T) {
       const q = T.buoys.find(b => !b.up), n = T.buoys.filter(b => b.up).length; if (!C) return { name: '조업', line: '배의 키를 잡으세요', x: st.car.pos.x, z: st.car.pos.z };
+      const via = T.back[0];
+      if (!q && via) return { name: '조업', line: '항구로 가세요', x: via.x, z: via.z };
       return q ? { name: `그물 부표 ${n + 1}/${T.buoys.length}`, line: haul ? '그물을 걷는 중' : dist(q.x, q.z) < 90 ? '속도를 줄이고 부표 곁에 멈추세요' : `잡은 고기 ${T.kg}kg`, x: q.x, z: q.z } : { name: '위판장', line: `항구로 돌아가 ${T.kg}kg을 넘기세요`, x: T.home.x, z: T.home.z };
     }
     if (C && storm) return { name: '조업', line: '풍랑이나 안개로 배가 나가지 못합니다. 날씨를 기다리세요' };
@@ -123,6 +231,7 @@ export function create(c, D) {
       if (T && C) {
         const q = T.buoys.find(b => !b.up), at = q && dist(q.x, q.z) < RULE.reach && abs(C.speed) < RULE.slow;
         if (haul && q) pull(dt, C, q); else { drop(); ask(at ? 'haul' : '', at ? { title: '그물 부표에 닿았습니다', button: '그물 걷기', onPress: () => { const b = boat(); if (b && T) { ask('', null); haul = { k: 0, t: 0, slip: 0, press: 0, give: 0 }; } } } : null); }
+        if (!q && T.back.length && dist(T.back[0].x, T.back[0].z) < RULE.reach) T.back.shift();
         if (!q && dist(T.home.x, T.home.z) < RULE.home && abs(C.speed) < RULE.slow) { const { kg } = T; T = null; D.done({ base: share(kg), xp: RULE.xp * RULE.buoys, text: `🎣 고기 ${kg}kg을 위판장에 넘겼습니다` }); near = null; look = 25; }
       } else drop();
       draw(); const m = rest(), s = [m.name, m.line, m.x | 0, m.z | 0, m.acts?.length].join('|'); if (s !== told) { told = s; D.show(m); }

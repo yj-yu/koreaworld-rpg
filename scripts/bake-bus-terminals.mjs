@@ -7,6 +7,7 @@
 //   node scripts/bake-bus-terminals.mjs [--check] [--report]
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { xz } from './lib/korea-cells.mjs';
 import { DIR, ROOT, clean } from './bus/lib.mjs';
 import { TYPES, fromTsv } from './bus-terminals/upstream.mjs';
@@ -72,7 +73,7 @@ function report({ list, matched, added, rejected, absorbed }) {
   if (process.argv.includes('--list')) { for (const t of A) console.log(`  + ${PROVINCES[t.prov][1]} ${t.county} ${t.name} [${t.coach.join(',')}] bus ${t.bus} ${t.nos.join(',')}`); for (const r of rejected) console.log(`  - ${r.row.name}: ${r.why}`); }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const B = build(), check = process.argv.includes('--check');
   if (check) {
     const have = fs.existsSync(OUT) ? fs.readdirSync(OUT).sort() : [], want = [...B.files.keys()].sort();

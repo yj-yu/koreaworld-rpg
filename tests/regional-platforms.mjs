@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { axisAt, clearOf, cut, lanesAt, STEP } from '../scripts/regional-platforms/lanes.mjs';
+import { alongLane, axisAt, clearOf, cut, lanesAt, STEP } from '../scripts/regional-platforms/lanes.mjs';
 import { GAUGE, ISLAND_MAX, ISLAND_MIN, lengthFor, MIN_LEN, platformsFor, SIDE, trim } from '../scripts/regional-platforms/layout.mjs';
 import { rowOf, thin } from '../scripts/regional-platforms/outline.mjs';
 import { EST, middle, RailTiles } from '../scripts/regional-platforms/rows.mjs';
@@ -17,6 +17,8 @@ const area = P => { let a = 0; P.forEach((p, i) => { const q = P[(i + 1) % P.len
   const bend = Array.from({ length: 40 }, (_, i) => { const p = k => [600 * Math.sin(k / 60), 600 - 600 * Math.cos(k / 60)]; return [...p(i - 20), ...p(i - 19), 1]; }), b = lanesAt(bend, axisAt(bend, 0, 0), 80); assert.equal(b.length, 1); assert.equal(b[0].o.size, 33, 'follows the bend'); assert.equal(b[0].up, 33, 'on a viaduct');
   assert.ok(lanesAt(track(0, -200, 30), axisAt(track(0, -200, 30), 0, 0), 80)[0].o.size < 25, 'stops where the track ends');
 }
+// 1-2) 비스듬히 잡힌 축은 한 선로를 따라 바로 선다
+{ const R = [...track(0), ...track(11)], skew = { x: 0, z: 0, ux: Math.cos(.08), uz: Math.sin(.08), d: 0 }, a = alongLane(R, skew); near(a.uz, 0, 1e-6, 'straightened'); assert.equal(platformsFor(lanesAt(R, a, 80), 160, yes)[0].c.length, 160 / STEP + 1); }
 // 2) 고르기: 넓은 틈은 섬식, 좁은 복선은 바깥 두 편, 단선은 한 편, 막힌 쪽에는 놓지 않는다
 {
   const plan = (zs, free = yes, len = 160) => { const R = zs.flatMap(z => track(z)); return platformsFor(lanesAt(R, axisAt(R, 0, zs[0]), len / 2), len, free); };

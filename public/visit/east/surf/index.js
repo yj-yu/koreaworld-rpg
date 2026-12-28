@@ -67,7 +67,12 @@ export async function create(K) {
       : s === 'flat' ? '🏄 {name}: 오늘은 파도가 약 {h}m로 잔잔합니다. 패들 연습은 할 수 있습니다. 9시~18시'
       : s === 'big' ? '🏄 {name}: 오늘 파도는 약 {h}m로 높아 보드를 빌려주지 않습니다' : '🏄 {name}: 지금은 보드를 빌려주지 않습니다. 9시~18시, 풍랑이 없을 때 엽니다', h);
   }
-  async function rent() { const s = how(); if (s !== 'on' && s !== 'flat') return about(); if (!await K.pay(R.RENT)) return K.say('💸 돈이 모자랍니다'); K.kept.rent = S.day.n; K.save(); sound('chae', .3); K.say('🏄 보드와 슈트를 빌렸습니다. 물가로 가서 바다로 들어가세요'); }
+  function rent() {
+    const s = how(); if (s !== 'on' && s !== 'flat') return about();
+    return S.buy(spot, 3.2, R.RENT, () => !me && ['on', 'flat'].includes(how()) && K.kept.rent !== S.day.n, () => {
+      K.kept.rent = S.day.n; K.save(); sound('chae', .3); K.say('🏄 보드와 슈트를 빌렸습니다. 물가로 가서 바다로 들어가세요');
+    });
+  }
 
   const moved = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60; }, say = (text, slots, gap = 0) => { if (S.t - told < gap) return; told = S.t; K.say(text, slots); };
   function enter() {

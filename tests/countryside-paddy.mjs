@@ -251,6 +251,36 @@ assert(shared.uPad.value[2] === 1 && shared.uPadMap.value.every(v => v !== 0), '
     assert(p.sub(mesh.position).distanceTo(mesh.boundingSphere.center) < mesh.boundingSphere.radius);
   }
 }
+// A district correction can replace a block at the same coordinates.
+const drawHere = () => theme.sites(null, gx, gz, 300, inGame);
+const original = new Map(blocks);
+theme.sites(null, gx + 12, gz, 300, inGame);
+const late = queue[0];
+for (const key of blocks.keys()) blocks.set(key, { farm: 'orchard', angle: .7 });
+drawHere();
+assert.equal(mesh.parent, null, 'no rice left over the orchard');
+late();
+assert.equal(queue.length, 1, 'the old callback cannot advance the new placement');
+while (queue.length) queue.shift()();
+assert(!scene.getObjectByName('country-paddy'));
+assert(shared.uPadMap.value.every(v => v === KEPT * 65537));
+blocks.clear();
+drawHere();
+while (queue.length) queue.shift()();
+assert(shared.uPadMap.value.every(v => v === 0), 'unloaded blocks are unknown');
+for (const [key, block] of original) blocks.set(key, block);
+drawHere();
+while (queue.length) queue.shift()();
+assert.equal(mesh.parent, scene);
+const distant = (gi + 4) + ',' + (gj + 4);
+blocks.set(distant, { farm: 'greenhouse' });
+drawHere();
+assert.equal(queue.length, 0, 'a distant correction leaves nearby rows alone');
+theme.sites(null, gx + 15000, gz, 300, inGame);
+assert.equal(mesh.parent, null);
+drawHere();
+while (queue.length) queue.shift()();
+assert.equal(mesh.parent, scene);
 // Start another placement but fly up before the next frame can finish it.
 theme.sites(null, gx + 12, gz, 300, inGame);
 assert(queue.length > 0);

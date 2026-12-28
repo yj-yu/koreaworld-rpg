@@ -129,8 +129,11 @@ function* materials(T){
   });
   yield;
   paint(straw,(u,v,g)=>{
-    const a=abs(u-.5),p=sin(83*u+sin(5*v)),b=cos(14*v+u*5);
-    const n=202+g*.87+p*17+b*14+min(16,(.4-a)*61);
+    const a=abs(u-.5),b=cos(13*v+u*5);
+    const x=10*u+.417*sin(u*13+v*1.47)+.177*cos(7*v+u*31),q=x-floor(x);
+    const ridge=sin((3.3+cos(.4*v))*q)*28+16*cos(31*u+4*b);
+    const shade=q<.153?33:0;
+    const n=192+g*.74+ridge+b*13+min(11,(.4-a)*69)-shade;
     return [n+7,n,n-11];
   });
   paint(soil,(u,v,g)=>{
@@ -140,23 +143,39 @@ function* materials(T){
     return [s+4,s,s-7];
   });
   yield;
-  paint(furrows,(u,v,g)=>{
-    const side=min(1,121*min(u,1-u),44*min(v,1-v));
-    const bend=.131*sin(4*v+7*u)+.078*sin(15*v+cos(8*u))+.043*cos(33*u+9*v);
-    const p=tau*(u*19+bend);
-    const mark=21*cos(p)+7*sin(2*p)-10*cos(p*.5);
-    const drift=12*sin(18*u+11*v)+8*cos(51*u-12*v);
-    const t=204+g*1.22+drift+side*mark+(1-side)*22;
-    const end=min(166*min(u,1-u),31*min(v,1-v));
-    const fringe=.492+.364*sin(91*u+8*cos(23*v))+.227*sin(164*u-59*v);
-    return [t+3,t,t-6,end<fringe?0:255];
-  });
+  function rows(bare){
+    paint(furrows,(u,v,g)=>{
+      const side=min(1,121*min(u,1-u),44*min(v,1-v));
+      const bend=.131*sin(4*v+7*u)+.078*sin(15*v+cos(8*u))+.043*cos(33*u+9*v);
+      const p=tau*(u*19+bend);
+      const mark=21*cos(p)+7*sin(2*p)-10*cos(p*.5);
+      const drift=12*sin(18*u+11*v)+8*cos(51*u-12*v);
+      const t=204+g*1.22+drift+side*mark+(1-side)*22;
+      const end=min(166*min(u,1-u),31*min(v,1-v));
+      const fringe=.492+.364*sin(91*u+8*cos(23*v))+.227*sin(164*u-59*v);
+      if(!bare)return [t+3,t,t-6,end<fringe?0:255];
+      // In winter the ground shows through the ends of the rows,
+      // windswept crests and occasional pockets in the furrows.
+      const bank=2.8+1.43*sin(17*u+8*v)+.95*cos(24*v)+.67*sin(39*u-9*v);
+      const pool=drift+mark*.517+g*.61+25*cos(13*u+6*v)+15*sin(17*v-9*u);
+      const patch=pool+max(0,bank+fringe-end)*34;
+      const t0=t+min(53,patch*.71);
+      return [t0+4,t0+2,t0-2,patch>37?0:255];
+    });
+  }
+  rows(false);
   yield;
   const map=new T.DataTexture(pixels,width,scale);
   map.colorSpace=T.SRGBColorSpace;
   map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
   map.generateMipmaps=map.needsUpdate=true;
-  return map;
+  let winter=false;
+  function season(bare){
+    if(bare===winter)return;
+    winter=bare;rows(bare);
+    map.needsUpdate=true;
+  }
+  return {map,season};
 }
 
 // Folded forelegs and a pelvis resting to one side. Deepen the
@@ -761,7 +780,9 @@ function* plain(kit,level,toXZ){
     const shift=.053*(1+sin(5.16*i)),pitch=.825+.058*(i%4);
     const at=(u,v,s,t)=>{
       const r=s*pitch+(1-pitch)*(i%2?1-t:t);
-      return [...toXZ(u,v),u,v,r,t*(1-shift)];
+      // Reverse alternate prints so the winter patches and the ends
+      // of the furrows do not repeat across neighbouring plots.
+      return [...toXZ(u,v),u,v,i%3===1?1-r:r,(i%2?1-t:t)*(1-shift)];
     };
     const poly=[at(g,h,0,1),at(e,f,1,1),at(c,d,1,0),at(a,b,0,0)];
     const first=kit.count;
@@ -774,19 +795,20 @@ function* plain(kit,level,toXZ){
 
 // The top part of the soil print carries fine grit at foot level. The
 // lower strip spans a parcel, with an unploughed margin on each side.
-function colourGround(T,g,{start,paint,slices}){
+function colourGround(T,g,{start,paint,slices},season){
   const {uv,color}=g.attributes;
   const [x,y,w,h]=furrows;
   for(let i=0;i<paint.length;i+=2){
     uv.setXY(start+i/2,(x+paint[i]*w)/512,1-(y+paint[i+1]*h)/scale);
   }
   const shades={
-    bare:[0xa69881,0xb3a189,0xb9a996,0xa19583,0xb7a181],
+    bare:[0xbcb4a6,0xc2b5aa,0xcac2b9,0xafa79a,0xc9beb2],
     spring:[0xb8a66d,0xb79463,0xb4a473,0xab8151,0xc4a979],
     summer:[0x88a44f,0x84993d,0xb3af59,0x6b9032,0x99a53b]
   };
   const swatch=new T.Color();
   return k=>{
+    season(k==='bare');
     const palette=shades[k]||harvestColors;
     for(let j=0;j<slices.length;j+=3){
       swatch.setHex(palette[slices[j+2]]);
@@ -816,36 +838,37 @@ function* sheaves({face},ground){
   }
   const stalks=[0xc1985e,0xad8152,0xd4ac71,0xc49f63,0xd7b886,0xc29965,0xa07b51];
   for(const [j,[x,z,k]] of shocks.entries()){
-    const near=j<5,n=near?7:j<10?5:4;
+    const n=j<5?7:6;
     const y=ground(x,z),lean=.165*sin(6.83*j+1);
     const point=(i,r,h,sway=0)=>{
       const u=tau*i/n+j*.613,b=r*k*(1+.154*cos(3*u+j)+.114*sin(5*u+j));
       const p=x+b*cos(u+sway)+lean*h,q=z+b*sin(u+sway)+.07*h;
       return [p,h?y+h*k:ground(p,q)+.009,q];
     };
-    const foot=i=>point(i,.642,0);
-    const waist=i=>point(i,.329,.54+.08*sin(i*tau/n+j));
-    const knot=i=>point(i,.163,.764);
-    const crown=i=>point(i,.089+.063*sin(j+i*tau/n),1.005+.126*cos(j+2*i*tau/n),-.61);
+    const foot=i=>point(i,.607+.061*cos(j+5*i*tau/n),0);
+    const waist=i=>point(i,.358,.472+.076*sin(i*tau/n+j));
+    const tie=i=>point(i,.151,.696+.011*sin(j+i*tau/n));
+    const knot=i=>point(i,.139,.742+.011*sin(j+i*tau/n));
+    const crown=i=>point(i,.167+.089*sin(j+i*tau/n),
+      1.008+.127*cos(j+2*i*tau/n)+.046*sin(i*tau/n),-.197);
     for(let i=0;i<n;i++){
       const col=stalks[(i+2*j)%7];
       const a=i+1;
       fold(foot(a),foot(i),waist(i),waist(a),col);
-      fold(waist(a),waist(i),knot(i),knot(a),col);
+      face(waist(a),waist(i),tie(i),tie(a),col,straw);
+      // The rope is part of the silhouette, including the distant rows.
+      face(tie(a),tie(i),knot(i),knot(a),0x735330,weave,.58);
       fold(knot(a),knot(i),crown(i),crown(a),col);
-      face(crown(a),crown(i),point(i,0,.896),null,0x94724a,straw);
-      if(!near)continue;
-      face(point(a,.194,.729),point(i,.194,.729),point(i,.174,.755),
-        point(a,.174,.755),0x71542b);
+      face(crown(a),crown(i),point(i,0,.891),null,0x86633e,straw);
+      const blade=point(i+.27,.353+.091*sin(i+j),1.012+.118*cos(i*3.77+j));
+      face(knot(i),point(i+.34,.149,.746),blade,null,0xe3bd89,straw);
       // Long dry leaves come loose in the wind. Use both sides of the
       // crease, and let a few stalks stick up above the binding.
       const d=.114*cos(i*3.5+j*.82),h=.326+.141*sin(j+4.97*i);
-      const l=point(i-.22,.348,.582),r=point(i+.11,.361,.605);
-      const s=point(i-.36,.584,h+d),t=point(i-.12,.619,h);
+      const l=point(i-.22,.321,.554),r=point(i+.11,.343,.581);
+      const s=point(i-.36,.534,h+d),t=point(i-.183,.557,h);
       fold(l,r,t,s,0xebc77f);
-      face(s,t,point(i-.681,.732,h*.412,-.136),null,0xcd9d6d,straw);
-      face(knot(i),point(i+.31,.173,.74),
-        point(i+.216,.31+d,.965+.111*sin(3.41*i+j)),null,0xe3bd89,straw);
+      face(s,t,point(i-.577,.686,.094+h*.273,-.136),null,0xcd9d6d,straw);
     }
     yield;
   }
@@ -909,6 +932,9 @@ function* litter(kit,h,rand){
     const start=p(.031,0,.022);
     const a0=p(length*.572,.013,.031+.055*rand());
     const a1=p(length*.437,-.016,a0[1]-h(a0[0],a0[2])+.004);
+    // Keep the original seed for the crops. Leave every fourth chip
+    // out, and skip the chaff already hidden by the wagon.
+    if(j%4===3||abs(x)<.877&&abs(z-.192)<1.469)continue;
     const tint=debris[j%5];
     face(start,a0,a1,null,tint);
     face(a1,a0,p(length,0,.024),null,tint);
@@ -1118,7 +1144,7 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
     shape(people,ox.point([-1.293,0,-.235]),rest[2]+26,.44,.298,1.289);
     for(const [x,z,t] of party)shape(people,[x,0,z],t,.255,.204,1.674);
     for(const [u,v,k]of shocks)shape(hay,[u,0,v],0,.396*k,.396*k,1.18*k);
-    const map=yield* materials(T);
+    const {map,season:paint}=yield* materials(T);
     const rig=skinned(T,kit,joints,map,'KP Posang workers',new T.Vector3(-.17,.82,.157),3.821);
     crew=rig.mesh;
     crew.visible=false;
@@ -1127,7 +1153,7 @@ export function createScenery({T,scene,terrain,collider,sites:[origin]}){
     move=movement(rig,x,z);
     mesh=new T.Mesh(lane.finish(),mat);
     mesh.name='KP Posang harvest';
-    season=foliage(mesh.geometry,ranges,colourGround(T,mesh.geometry,beds),stacks);
+    season=foliage(mesh.geometry,ranges,colourGround(T,mesh.geometry,beds,paint),stacks);
     for(const item of [mesh,crew]){
       item.position.set(x,y,z);item.rotation.y=-angle*degree;
       item.castShadow=item.receiveShadow=true;

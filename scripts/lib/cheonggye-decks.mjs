@@ -4,6 +4,7 @@ import { normalAt } from './cheonggye-line.mjs';
 
 const { hypot, abs, floor, max, min } = Math, OVER = .45; // the deck rests on the coping
 export const FOOTBRIDGES = JSON.parse(fs.readFileSync(new URL('../../data/cheonggye-footbridges.json', import.meta.url), 'utf8')).bridges;
+export const BROOK_BRIDGES = JSON.parse(fs.readFileSync(new URL('../../data/seongbukcheon-footbridges.json', import.meta.url), 'utf8')).bridges; // Seongbukcheon
 /** Position beside the channel samples: distance s, signed offset o (left bank positive) and the wall on that side. */
 export function beside(rows, step, x, z) {
   let b = -1, d = 1e18; for (let i = 0; i < rows.length; i++) { const e = (rows[i][0] - x) ** 2 + (rows[i][1] - z) ** 2; if (e < d) { d = e; b = i; } }

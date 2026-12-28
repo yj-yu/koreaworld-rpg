@@ -1,3 +1,4 @@
+import { gameNow } from '../../lib/game-day.js';
 // Date and distance constraints for a string of voluntary market-day challenges.
 // The delivery game remains available every day. No road or ferry timings are inferred.
 import { dateString, marketCalendar } from './market-calendar.js';
@@ -15,7 +16,7 @@ function bounded(value, fallback, min, max, name, integer = false) {
 }
 
 export function normalizeTripOptions(options) {
-  const now = options.now ?? Date.now();
+  const now = options.now ?? gameNow();
   if (!marketCalendar(now)) throw new RangeError('Invalid time');
   const position = options.lat !== undefined || options.lon !== undefined;
   if (position && (!Number.isFinite(options.lat) || !Number.isFinite(options.lon))) {

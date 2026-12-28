@@ -21,6 +21,21 @@ export const STOP_KIND = [
   [/아트|회관|센터|기술원|공사|공단|쉼터/, '공공시설'],
 ];
 export const stopName = raw => placeName(raw) || STOP_KIND.find(([re]) => re.test(String(raw || '')))?.[1] || '정류장';
+// The ordinary announcement has already checked for distinct regional
+// platforms. For assisted exits, also require two mapped calls on separate
+// roads, in the same source order and at the announced distances. A name
+// alone cannot identify a kerb or make an unmapped stop selectable.
+function announcedPair(r, out, edge, index, distance) {
+  const prev = out.at(-1), name = edge.sn;
+  if (!prev || prev.name !== name || !r.ahead || !r.calls?.get || r.coach || edge.dead || prev.edge.dead) return false;
+  const before = r.ahead[out.length - 1], now = r.ahead[out.length];
+  if (before?.name !== name || before.d !== prev.d || now?.name !== name ||
+      now.d !== distance || distance <= prev.d) return false;
+  const a = r.calls.get(prev.edge), b = r.calls.get(edge);
+  return !!a && !!b && !a.via && !b.via && a.k < b.k && b.k === index &&
+    Number.isInteger(a.i) && b.i === a.i + 1;
+}
+
 // r: traffic.riding 의 { seq, calls, i, e, s, loop }: 노선 가장자리 차례, 지금 가장자리의 차례 번호, 지금 가장자리, 가장자리 위 거리(m), 끝 다음 이어질 차례(-1: 끝이 종점).
 // calls: 실제 노선이면 이 노선이 서는 길들. 다른 노선만 서는 정류장은 그냥 지나간다.
 // ahead: 실제 노선이면 bus-service.js가 센 앞 정류장들(길이 아직 안 온 먼 곳까지)
@@ -40,9 +55,10 @@ export function nextStops(r, n = NEXT_N, withRoute = false) {
     if (e && e.stopS >= 0 && e.sn && (!r.calls || r.calls.has(e)) && !(k === 0 && e.stopS <= s0 + 2) && !seen.has(e)) {
       seen.add(e);
       const name = r.calls ? e.sn : stopName(e.sn); // 실제 노선은 공식 정류장 이름 그대로
-      if (!names.has(name)) {
+      const d = Math.max(0, Math.round(acc + e.stopS));
+      if (!names.has(name) || (withRoute && announcedPair(r, out, e, i, d))) {
         names.add(name);
-        const stop = { name, d: Math.max(0, Math.round(acc + e.stopS)) };
+        const stop = { name, d };
         // Generic labels recur. The precise kerb, not its label or row,
         // identifies a stop even if streaming rebuilds the route array.
         if (withRoute) Object.assign(stop, { edge:e, at:e.stopS, raw:e.sn });

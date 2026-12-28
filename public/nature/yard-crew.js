@@ -11,8 +11,8 @@ const LOADS = [[.31, .27, .20], [.17, .17, .15], [.16, .17, .05], [.60, .17, .02
 
 export function createYardCrew(env, scene) {
   const { THREE } = env;
-  const day = today();
   const farms = scene.userData.farms;
+  let day = farms.day ?? today();
   const stats = { teams: 0, people: 0 };
   const U = { uYcTime: { value: 0 }, uYcFill: { value: new THREE.Color(0) } };
   const known = new Map(); // block of farmland.js -> its teams
@@ -77,6 +77,12 @@ export function createYardCrew(env, scene) {
   return {
     stats,
     tick(px, pz, light) {
+      if (farms.day != null && day !== farms.day) {
+        day = farms.day;
+        known.clear();
+        shown.clear();
+        last = drawn = null;
+      }
       const game = globalThis.__game;
       if (light) U.uYcFill.value.copy(light);
       const teams = [];

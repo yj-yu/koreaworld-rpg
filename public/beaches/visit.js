@@ -65,7 +65,11 @@ export async function createVisit(b, scene, env) {
   const { THREE } = env;
   const G = () => globalThis.__game;
   const K = makeKit({ THREE, scene, place: { id: 'beach' } });
-  const n = env.low ? HALF : FULL;
+  // These two groups depend only on the beach. Keep slots for every
+  // seasonal visitor, even if nobody is swimming or surfing right now.
+  const limit = env.low ? HALF : FULL;
+  const gullsHere = hash(b.index, 9) < .7;
+  const n = { ...limit, surf: b.has('surf') ? limit.surf : 0, gulls: gullsHere ? limit.gulls : 0 };
   const bone = bonesOf(n);
   const people = createPeople(K);
   const say = createAnnouncer();
@@ -73,7 +77,6 @@ export async function createVisit(b, scene, env) {
   const P = () => G().st.pos;
   const prints = createMudPrints(env, scene); // of the player, one draw call while there are any; none in summer, when the sand is trodden everywhere
   const flock = resting(n.gulls, b.index + 3);
-  const gullsHere = hash(b.index, 9) < .7;
 
   let now = nowOf(b, env);
   let R = null;
@@ -224,6 +227,7 @@ export async function createVisit(b, scene, env) {
     R = puppet(THREE, work.T, bone.count, { name: 'beach-life', x: 0, y: 0, z: 0, reach: 300, night });
     work = null;
     R.mesh.castShadow = false; // those near enough for one are drawn, with theirs, by the street crowd
+    R.mesh.visible = false; // no poses until the next decision
     K.show(R.mesh);
     if (old) {
       K.drop(old.mesh);
@@ -250,10 +254,13 @@ export async function createVisit(b, scene, env) {
       decide.low = ebb(s);
       settle(s);
     }
-    guests.look(p.x, p.z);
+    const stiff = guests.look(p.x, p.z) > guests.real;
     sound();
     crew();
     walkers(s);
+    // Gulls go home at night. Real guests and footprints draw separately.
+    // Keep the mesh resident for sunrise and for a rented board still out.
+    R.mesh.visible = !now.state.night || stiff || !!(swimmers.length || board.length || searcher || rental.ride);
     prints.tick(washed);
     const line = say(now.state, now.flag);
     if (line && b.season && off < HEARD) {
@@ -340,7 +347,7 @@ export async function createVisit(b, scene, env) {
       people.step(dt);
       if (!R || at < -1e8) return;
       move(dt);
-      R.flush();
+      if (R.mesh.visible) R.flush();
     },
     dispose() {
       if (scene.userData.beach === guarded) delete scene.userData.beach;

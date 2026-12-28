@@ -56,6 +56,8 @@ const CHOICE = {
   rooster: [[0, 'rooster']],
   dog: [[0, 'fawnDog'], [.55, 'whiteDog'], [.9, 'tanDog']],
   cat: [[0, 'gingerCat'], [.38, 'tabbyCat'], [.75, 'blackCat']],
+  parkDog: [[0, 'fawnDog'], [.4, 'tanDog'], [.7, 'whiteDog']],
+  lapDog: [[0, 'whiteDog'], [.55, 'fawnDog'], [.8, 'tanDog']],
   ...SAFARI_CHOICE,
 };
 export const coatOf = (breed, draw) => CHOICE[breed].filter(([from]) => draw >= from).at(-1)[1];

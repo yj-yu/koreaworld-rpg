@@ -18,6 +18,37 @@ assert.equal(HAN_RIVER.packed.length, SRC.HAN_BRIDGES.length, 'han-river.json pa
 HG.setHanBridgePacked(HAN_RIVER.packed);
 const { HAN_BRIDGE_PROFILES, deckYAt, bridgeSurfaceAt, inHanBridgeWaterCorridor, splitPolylineOutsideHanWater, bboxTouchesHanBridges } = HG;
 const { HAN_BRIDGES } = SRC;
+
+// The height and lateral samples use the same station lookup. Exact
+// joints belong to the preceding span, including at a repeated station.
+assert.equal(HG.offsetAt(undefined, 20), 0);
+assert.equal(HG.offsetAt([[9, 13]], 50), 13);
+const profiles = HAN_BRIDGE_PROFILES.flatMap(b => [b.curve, ...b.decks.map(d => d.grade)]).filter(Boolean);
+for (const curve of [...profiles, HG.jamsilSide, [[0, 6], [1, 9], [1, 4], [3, 5]]]) {
+  for (let i = 1; i < curve.length; i++) {
+    const [a, y] = curve[i - 1], [b, z] = curve[i];
+    assert.ok(b >= a, 'bridge stations must be ordered');
+    if (a === b) continue;
+    for (const s of [a + (b - a) * .25, b]) {
+      assert.equal(HG.offsetAt(curve, s), y + (z - y) * ((s - a) / (b - a)));
+    }
+  }
+  assert.equal(HG.offsetAt(curve, curve[0][0] - 10), curve[0][1]);
+  assert.equal(HG.offsetAt(curve, curve.at(-1)[0] + 10), curve.at(-1)[1]);
+}
+
+const mapo = HAN_BRIDGE_PROFILES[8].decks[0].grade;
+let reads = 0;
+const measured = new Proxy(mapo, {
+  get(points, key) {
+    if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
+    return points[key];
+  },
+});
+const station = (mapo.at(-1)[0] + mapo.at(-2)[0]) / 2;
+assert.equal(HG.offsetAt(measured, station), HG.offsetAt(mapo, station));
+assert.ok(reads <= Math.ceil(Math.log2(mapo.length)) + 2, 'avoid a linear scan of the Mapo deck');
+
 // [JS-DIET] 브라우저는 교량 이름을 public/data/world-static.json(hanBridgeNames)에서 받는다, 원본 표와 순서,이름 일치 검증
 assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8')).hanBridgeNames, HAN_BRIDGES.map(b => b[0]), 'world-static hanBridgeNames must match HAN_BRIDGES order');
 const AUDIT = JSON.parse(fs.readFileSync(path.join(ROOT, 'audit/han-bridges.json'), 'utf8'));

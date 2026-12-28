@@ -20,6 +20,7 @@ for (const sec of ['px', 'wall', 'shop']) {
 }
 const pxCol = getHook('px', 'color_fragment');
 const pxEmis = getHook('px', 'emissivemap_fragment');
+const wallCommon = getHook('wall', 'common');
 const wallCol = getHook('wall', 'color_fragment');
 const wallEmis = getHook('wall', 'emissivemap_fragment');
 const shopCol = getHook('shop', 'color_fragment');
@@ -37,6 +38,10 @@ assert.ok(shopCol.includes('t45Cell(vMapUv)'), 'shop:color_fragment must keep t4
 assert.ok(wallEmis.includes('(.72+.5*wFu.y)') && wallEmis.includes('S(.18,.32,wFu.y)'), 'wall must preserve BLDG-A59 ceiling/sill gradient');
 assert.ok(wallEmis.includes('step(1.-.55*fract(w2*7.1),wFu.y)'), 'wall must preserve BLDG-A59 randomized blinds');
 assert.ok(wallEmis.includes('emissive.r*nSc*wLt'), 'wall must use scalar wallGlow * true linear multi-temp palette');
+// By day no window is lit, so the wall skips the whole calculation, from the same value of uNight on as r11Lit.
+const dark = /float r11Lit\([^)]*\)\{\\?\s*if\(uNight<([\d.]+)\)return 0\.;/.exec(wallCommon)?.[1];
+assert.ok(dark, 'wall:common r11Lit must return 0 by day');
+assert.match(wallEmis, new RegExp(`if\\(uNight>=${dark.replace('.', '\\.')}&&[^{]*\\)\\{\\\\?\\s*int wSd=`), 'wall must not work out lit windows by day');
 
 // BLDG-A61 shop glass reflection suppression & s1 texture preservation
 assert.ok(shopLights.includes('radiance*=1.-.8*S(.5,1.,uNight)*shG;'), 'shop must preserve BLDG-A61 night glass reflection fix');

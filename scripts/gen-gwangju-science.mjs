@@ -653,6 +653,6 @@ const viewWalls=[
 ];
 await writeOffice({id:'gwangju-science',name:'국립광주과학관',title:'Gwangju National Science Museum',
   gu:'광주 북구',x,z,top,deck,dem:25.9,ry,groundOffset:[...toWorld(2.41,65.82,ry),0],
-  treeOffset:toWorld(-16,36,ry),treeRadius:102,plan,excludeYards:true,coll,plat,viewColl,viewWalls,far,walls:[0,0,0,0,0],radius:162,...facade,glassShadow:true,shareVertices:true,repeatedPixels:true,
+  treeOffset:toWorld(-16,36,ry),treeRadius:102,plan,excludeYards:true,preserveYardRows:true,coll,plat,viewColl,viewWalls,far,walls:[0,0,0,0,0],radius:162,...facade,glassShadow:true,shareVertices:true,repeatedPixels:true,
   notes:'Original model and textures by scripts/gen-gwangju-science.mjs. Main hall and Space 360 footprint references from OpenStreetMap contributors (ODbL), ways 398110506 and 565081133. Reflecting ponds based on ways 473540624 and 473541081. Heights, facade, gallery ramp and landscaping estimated. See audit/regional-landmarks/gwangju-science.md.'});
 registerFiles(['public/models/heroes/gwangju-science.glb']);

@@ -3,12 +3,12 @@
 //   Heads: sun hat with a cloth over the neck and cheeks (the usual one in the fields), cap, short permed hair, the hood and mask of a diver, a child.
 //   Sizes: low round seats on wheels are some 30 cm across; the float of a diver is as thick as that of ../harbour/shore.js. ESTIMATED: all other sizes.
 import { model } from '../animals/loft.js';
-import { ANKLE, ARM, ELBOW, FOOT, FOREARM, GROUND, HEAD, HIP, HIP_X, KNEE, NECK, PELVIS, SHIN, SHOULDER, SHOULDER_X, THIGH, TOOL, TRUNK, follows } from './body.js';
+import { ANKLE, ARM, ELBOW, FOOT, FOREARM, HIP, HIP_X, KNEE, NECK, PELVIS, SHIN, SHOULDER, SHOULDER_X, THIGH, TRUNK, follows } from './body.js';
 import { BOOT, GEAR, HAIR, HAT, IRON, LEAF, LEGS, LOAD, SKIN, SLEEVE, STRAW, TOP } from './dress.js';
+import { G, H, T, face, ring, stick } from './forms.js';
 import { REACH, RUNG, SEAT } from './poses.js';
-
-const UP = -Math.PI / 2; // tubes that run upright: w is half the width, h half the depth, `low` the colour of the back
-const ring = (y, w, h, part, c, more) => ({ y, z: 0, w, h, a: UP, part, c, ...more });
+import { SPORT_FIGURES } from './sport/figures.js';
+import { VISITOR_FIGURES, VISITOR_HEADS, VISITOR_THINGS, VISITOR_TOOLS } from './visitors/figures.js';
 
 // ---- body ----
 
@@ -44,14 +44,15 @@ function legs(m, near, { loose }) {
   }
 }
 
-function arms(m, near, { slim }) {
+function arms(m, near, { slim, vest }) {
+  const upper = vest ? SLEEVE : TOP;
   for (const [i, s] of [[0, 1], [1, -1]]) {
     const x = s * SHOULDER_X;
     const thick = slim ? .9 : 1;
     const at = (y, w, h, part, c) => ring(y, w * thick, h * thick, part, c, { x });
     const rings = [
-      at(SHOULDER + .035, .04, .05, follows(ARM + i, .5), TOP),
-      at(SHOULDER - .06, .05, .058, ARM + i + .5, TOP),
+      at(SHOULDER + .035, .04, .05, follows(ARM + i, .5), upper),
+      at(SHOULDER - .06, .05, .058, ARM + i + .5, upper),
       at(ELBOW, .041, .046, follows(FOREARM + i, .5), SLEEVE),
       at(.81, .031, .034, FOREARM + i + .5, SLEEVE),
       at(.7, .024, .04, FOREARM + i + .5, SKIN),
@@ -71,15 +72,6 @@ function arms(m, near, { slim }) {
 }
 
 // ---- heads ----
-
-const H = HEAD + .5;
-
-/** back: colour of the back of the head, crown: of its top from afar, k: its size */
-function face(m, near, back, crown = back, k = 1) {
-  const at = (y, w, h, z = 0) => ({ ...ring(NECK + y * k, w * k, h * k, H, SKIN, { low: back }), z });
-  if (near) m.tube(6, [at(.012, .042, .05, .012), at(.075, .068, .083, .01), at(.15, .074, .094), at(.215, .058, .076, -.004)], [true, true]);
-  else m.tube(4, [at(.01, .052, .066), { ...at(.22, .06, .074), c: crown }], [false, true]);
-}
 
 const HEADS = {
   sunhat(m, near) {
@@ -115,14 +107,10 @@ const HEADS = {
     if (near) m.tube(6, [{ ...ring(1.53, .09, .1, H, HAIR), z: -.016 }, { ...ring(1.63, .072, .09, H, HAIR), z: -.01 }], [false, true]);
     m.box([-.12, 1, -.26], [.12, 1.3, -.09], LOAD, TRUNK + .5); // school bag
   },
+  ...VISITOR_HEADS,
 };
 
 // ---- tools, held in the right palm and hanging down from it ----
-
-const T = TOOL + .5;
-const G = GROUND + .5;
-/** A stick of three sides from y to y */
-const stick = (m, y0, y1, r, c = GEAR) => m.tube(3, [ring(y0, r, r, T, c), ring(y1, r, r, T, c)], [false, false]);
 
 const TOOLS = {
   hoe(m) {
@@ -182,6 +170,7 @@ const TOOLS = {
     m.flat([[-.22, .5, .18], [.24, .5, .18], [.3, .44, .5], [-.26, .44, .5]], G, GEAR, [0, 1, .3]);
     m.flat([[-.26, .44, .5], [.3, .44, .5], [.42, .02, .78], [-.4, .02, .74]], G, GEAR, [0, .7, .7]);
   },
+  ...VISITOR_TOOLS,
 };
 
 // ---- things on the ground that belong to one person ----
@@ -206,9 +195,10 @@ const THINGS = {
     for (let k = near ? 1 : 3; k <= 3; k++) m.box([-.24, k * RUNG / 3 - .03, -.12 - (3 - k) * .09], [.24, k * RUNG / 3, .14 - (3 - k) * .09], GEAR, G);
     m.flat([[-.02, 1.6, .24], [.02, 1.6, .24], [.02, 0, 1.05], [-.02, 0, 1.05]], G, GEAR, [1, .2, .4]);
   },
+  ...VISITOR_THINGS,
 };
 
-/** head, loose trousers, slim suit, tool in the hands, thing on the ground */
+/** head, loose trousers, slim suit, vest over other sleeves, tool in the hands, thing on the ground */
 export const FIGURES = {
   weeder: { head: 'sunhat', loose: true, tool: 'hoe', thing: 'seat' },
   picker: { head: 'sunhat', loose: true, thing: ['seat', 'basket'] },
@@ -229,18 +219,25 @@ export const FIGURES = {
   diver: { head: 'hood', slim: true, tool: 'float' },
   sorter: { head: 'hood', slim: true, thing: 'basket' },
   child: { head: 'child' },
+  ...SPORT_FIGURES,
+  ...VISITOR_FIGURES,
 };
 export const FIGURE_NAMES = Object.keys(FIGURES);
 
-/** Corners of a figure: [{ p, n, part, colour }] */
+/** A part of a figure is told by its name in a table above, or by the function that makes it */
+const partOf = (table, v) => (typeof v === 'function' ? v : table[v]);
+
+/** Corners of a figure: [{ p, n, part, colour }]. bare: a thing without a person */
 export function shapeOf(name, near) {
   const f = FIGURES[name];
   const m = model();
-  trunk(m, near, f);
-  legs(m, near, f);
-  arms(m, near, f);
-  HEADS[f.head](m, near);
-  if (f.tool) TOOLS[f.tool](m, near);
-  for (const t of [f.thing || []].flat()) THINGS[t](m, near);
+  if (!f.bare) {
+    trunk(m, near, f);
+    (f.legs || legs)(m, near, f);
+    (f.arms || arms)(m, near, f);
+    partOf(HEADS, f.head)(m, near);
+  }
+  if (f.tool) partOf(TOOLS, f.tool)(m, near);
+  for (const t of [f.thing || []].flat()) partOf(THINGS, t)(m, near);
   return m.done();
 }

@@ -41,6 +41,7 @@ export function otherStops(list, state, ui, actions) {
     state.options.map((opt, i) => {
       const names = list[opt.from].label + ' → ' + list[opt.to].label;
       return ui.row('↗', names, opt.fromMeters + ' m / ' + opt.toMeters + ' m',
+        (state.arriveBy ? at(opt.journey.depart, opt.journey.legs[0].departureEstimated) + ' → ' : '') +
         at(opt.journey.arrive, opt.journey.legs.some(l => l.estimated)), () => actions.use(i));
     }).join(''));
 }

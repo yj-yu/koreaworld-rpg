@@ -1,3 +1,4 @@
+import { gameNow } from '../../lib/game-day.js';
 // The two dates in a SEMAS pair refer to the last decimal digit of a Korean civil day.
 // Months restart at 1. Adding five days to a timestamp would drift in February.
 const DAY = 86400000;
@@ -19,7 +20,7 @@ function valid(day) {
 }
 
 // Calculate all five cycles together once per listing, independently of market count.
-export function marketCalendar(now = Date.now()) {
+export function marketCalendar(now = gameNow()) {
   const start = koreanDay(now);
   if (!Number.isFinite(start)) return null;
   const days = [null, [], [], [], [], []];
@@ -32,7 +33,7 @@ export function marketCalendar(now = Date.now()) {
   return { start, days };
 }
 
-export function serviceDate(first, now = Date.now()) {
+export function serviceDate(first, now = gameNow()) {
   if (!valid(first)) return null;
   const calendar = marketCalendar(now);
   return calendar ? dateString(calendar.start + calendar.days[first][0]) : null;

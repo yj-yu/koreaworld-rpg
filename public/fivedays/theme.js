@@ -6,6 +6,7 @@
 //   live.js      what moves and what can be done there, fetched when the player comes near: people, steam, sounds, the bang, buying, closed streets
 // The stalls join the one mesh of public/nature and cost no draw call. The nearest go first when there are more than fit into it.
 import { moment } from '../lib/game-moment.js';
+import { dayOf, isClosed, turnout } from './calendar.js';
 import { WIDE, createMarkets, wake } from './markets.js';
 import { hasLorry } from './plan.js';
 import { buildLorry, buildStall } from './stalls/index.js';
@@ -17,12 +18,9 @@ export const FINE = 34;
 export const follows = 'at:';
 const LIVE = 60; // metres from the last stall at which people and sounds begin
 
-let own = null; // the data of the one game, for away()
-
 export async function load(env) {
-  const markets = createMarkets(await env.json('country/fivedays.json'), () => env.json('country/fivedays-pitches.json'));
-  own = { markets, live: null, asked: false };
-  return own;
+  const markets = createMarkets(await env.json('country/fivedays.json'), signal => env.json('country/fivedays-pitches.json', signal));
+  return { markets, live: null, pending: null };
 }
 
 const game = () => globalThis.__game;
@@ -53,9 +51,13 @@ export function sites(data, x, z, r, env) {
   const now = moment(game());
   const out = [];
   let here = null;
-  for (const m of data.markets.near(x, z, Math.max(r, WIDE))) {
+  // The road closure includes unloading and packing, not just selling.
+  const day = dayOf(now), weather = game()?.weather?.mode;
+  const active = isClosed(day.hour) && turnout(day, weather);
+  if (!active) data.markets.away();
+  else for (const m of data.markets.near(x, z, Math.max(r, WIDE), day.date)) {
     const { version } = m;
-    wake(m, now, game()?.weather?.mode);
+    wake(m, now, weather);
     if (m.version !== version && m.pitches) m.sites = sitesOf(m, m.sites || []);
     if (!m.traders.length) continue;
     const d = Math.hypot(m.x - x, m.z - z);
@@ -68,19 +70,26 @@ export function sites(data, x, z, r, env) {
 
 /** Fetches what lives at a market when one is near, and lets it go afterwards */
 function attend(data, market, env) {
-  tellJourney(data);
+  const scene = game()?.scene;
+  if (!scene || env.signal?.aborted) return;
+  tellJourney(data, scene, env.signal);
   if (data.live) data.live.visit(market);
-  else if (market && !data.asked) {
-    data.asked = true;
-    import('./live.js').then(m => { if (data.asked) data.live = m.createLive(env, game().scene); }, () => { data.asked = false; });
+  else if (!market) data.pending = null;
+  else if (!data.pending) {
+    // Leaving and returning can start a second import before the first settles.
+    const request = data.pending = import('./live.js');
+    request.then(m => {
+      if (data.pending !== request) return;
+      data.pending = null;
+      if (game()?.scene === scene && !env.signal?.aborted) data.live = m.createLive(env, scene);
+    }, () => { if (data.pending === request) data.pending = null; });
   }
 }
 
 /** What public/journey asks: the market of a day near a place, and where its stalls stand open now */
-function tellJourney({ markets }) {
-  const { scene } = game() || {};
-  if (!scene || scene.userData.fiveDays) return;
-  scene.userData.fiveDays = {
+function tellJourney({ markets }, scene, signal) {
+  if (scene.userData.fiveDays) return;
+  const api = scene.userData.fiveDays = {
     tradingAt: markets.tradingAt,
     today: (x, z, date, r) => markets.onDate(x, z, date, r),
     /** [[x, z], ...], or null for a market this list does not have */
@@ -91,15 +100,19 @@ function tellJourney({ markets }) {
     /** A bargain struck at the stalls of a market: share off what is bought there today */
     bargain: null,
   };
+  // Journey queries remain available in Seoul until this nature layer retires.
+  signal?.addEventListener('abort', () => {
+    if (scene.userData.fiveDays === api) delete scene.userData.fiveDays;
+  }, { once: true });
 }
 
-/** The player is back in Seoul */
-export function away() {
+/** Back in Seoul or unloading this game. Other games may still have open stalls. */
+export function away(own) {
   if (!own) return;
   own.live?.dispose();
   own.markets.away();
   own.live = null;
-  own.asked = false;
+  own.pending = null;
 }
 
 export function* build(site, env, out) {

@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { inPoly, near as nearCells, railOf, segD } from './lib/korea-cells.mjs';
-import { axisAt, clearOf, lanesAt, STEP } from './regional-platforms/lanes.mjs';
+import { alongLane, axisAt, clearOf, lanesAt, STEP } from './regional-platforms/lanes.mjs';
 import { GAUGE, lengthFor, platformsFor, trim } from './regional-platforms/layout.mjs';
 import { rowOf } from './regional-platforms/outline.mjs';
 import { RailTiles } from './regional-platforms/rows.mjs';
@@ -22,9 +22,13 @@ tiles.reset(); const done = [], none = [];
 stations.forEach(([name, , x, z], i) => {
   const tx = Math.floor(x / 500), tz = Math.floor(z / 500); if (seoul[tx + ',' + tz] || tiles.near(x, z, HAS_R).length) return;
   const rails = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) rails.push(...railOf(tx + a, tz + b));
-  const axis = axisAt(rails, x, z); if (!axis || axis.d > REACH) { none.push(name); return; }
-  const len = lengthFor(kinds[i]), lanes = lanesAt(rails, axis, len / 2), up = l => l.up * 2 > l.n, high = lanes.filter(up).length * 2 > lanes.length, at = (k, o) => [axis.x + axis.ux * k * STEP - axis.uz * o, axis.z + axis.uz * k * STEP + axis.ux * o];
-  const strips = platformsFor(lanes, len, (k, o) => high || open(...at(k, o)), clearOf(rails, axis, GAUGE)).map(s => trim(s, len)); if (!strips.length) { none.push(name); return; }
+  const first = axisAt(rails, x, z); if (!first || first.d > REACH) { none.push(name); return; }
+  const len = lengthFor(kinds[i]), up = l => l.up * 2 > l.n, lay = axis => {
+    const lanes = lanesAt(rails, axis, len / 2), high = lanes.filter(up).length * 2 > lanes.length, at = (k, o) => [axis.x + axis.ux * k * STEP - axis.uz * o, axis.z + axis.uz * k * STEP + axis.ux * o];
+    return { axis, high, strips: platformsFor(lanes, len, (k, o) => high || open(...at(k, o)), clearOf(rails, axis, GAUGE)).map(s => trim(s, len)) };
+  };
+  // 갈라지는 선로가 많은 구내에서는 축이 비스듬히 잡혀 자리를 못 찾는다: 그때만 한 선로를 따라 축을 다시 잡는다
+  let laid = lay(first); if (!laid.strips.length) laid = lay(alongLane(rails, first)); const { axis, high, strips } = laid; if (!strips.length) { none.push(name); return; }
   // 지붕: 고가역과 KTX가 서는 역의 섬식 승강장(추정)
   for (const s of strips) tiles.add(rowOf(s, axis, { roof: high || kinds[i].has('KTX') && s.kind === 'island', up: high })); done.push([name, high ? '고가' : '지상', strips.map(s => `${s.kind} ${(s.c.length - 1) * STEP} m x ${(s.c[0][1] - s.c[0][0]).toFixed(1)}`).join(', ')]);
 });

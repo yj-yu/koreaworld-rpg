@@ -3,6 +3,7 @@
 //   Which villages: those of public/data/country whose rim lies within NEAR metres of the sea, and the fishing harbours of public/data/port-boats.bin
 //   (stops named after harbours and fish markets, OpenStreetMap via Overture Maps, ODbL). Sea: the 40 m land cover with its sea bit (public/korea/lc_*.bin,
 //   ESA WorldCover 2021, CC BY 4.0). Free of the roads and buildings that the game draws.
+//   Additional shores: Ministry of Oceans and Fisheries surveys (data/sea/fishing-shores.md), only outside the original set.
 //   ESTIMATED: every single place. The game looks for the drawn water line there and leaves out what does not fit (public/countryside/harbour/footing.js).
 // Usage: node scripts/bake-country-harbours.mjs [--check]
 import fs from 'node:fs';
@@ -13,6 +14,7 @@ import { decodeVillages } from '../public/countryside/village-format.js';
 import { MOLE, OPEN, PORT, encodeSpots } from '../public/countryside/harbour/spots.js';
 import { landAt } from './bake-salt-pans.mjs';
 import { clear } from './lib/country/ground.mjs';
+import { fishingShores } from './lib/country/fishing-shores.mjs';
 import { createTowns } from './lib/country/towns.mjs';
 import { onBeach } from './lib/bathing-beaches.mjs';
 import { O, korea, segD } from './lib/korea-cells.mjs';
@@ -173,13 +175,23 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const moored = boats();
   const south = p => korea(O.lon + p.x / O.kx, O.lat - p.z / O.kz);
   const towns = createTowns();
-  const spots = bake([...harboursOf(moored), ...villages()].filter(south), moored, { busy: taken() }).filter(s => {
+  const busy = taken();
+  const spots = bake([...harboursOf(moored), ...villages()].filter(south), moored, { busy }).filter(s => {
     s.county = towns.at(s.x, s.z)?.split('|').slice(0, 2).join(' ');
     return s.county;
   });
+  const occupied = buckets(190), fleet = buckets(250);
+  for (const p of spots) occupied.add({ x: Math.round(p.x), z: Math.round(p.z) });
+  moored.forEach(fleet.add);
+  const additions = fishingShores({
+    occupied, fleet, chosen: buckets(300), towns,
+    candidates: anchor => bake([anchor], moored, { busy }),
+    free: (x, z) => !busy(x, z) && landAt(x, z)?.sea === false && clear(x, z, BARE),
+  });
+  for (const { spot } of additions) spots.push(spot);
   const text = JSON.stringify({
     v: 1, estimated: true,
-    source: 'Shore beside villages and fishing harbours of the game on ESA WorldCover 2021 (CC BY 4.0), OpenStreetMap and Overture Maps (ODbL); counties by public/data/kr-dong-points.json; scripts/bake-country-harbours.mjs',
+    source: 'Shore beside villages and fishing harbours of the game and MOF 15147449, 15148635 on ESA WorldCover 2021 (CC BY 4.0), OpenStreetMap and Overture Maps (ODbL); counties by SGIS and public/data/kr-dong-points.json; scripts/bake-country-harbours.mjs',
     ...encodeSpots(spots),
   }) + '\n';
   if (!process.argv.includes('--check')) {

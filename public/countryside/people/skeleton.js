@@ -24,13 +24,14 @@ export function handAt(p, side, [raise, out, elbow]) {
 
 const LIMITS = [[-.9, 3.1], [-.5, 1.5], [.05, 2.5]];
 const NEAR = .004; // metres: this is good enough
+const CLOSE = .015; // and this for an act of sport, sought from the pose before it
 const START = [[.5, .15, .5], [1.4, .3, 1.2], [2.3, .2, .6], [.2, .5, 1.8]];
 
-/** Finds { arm: [raise, out, elbow], off } that brings the palm as near to a place as the arm reaches. A step for every start of the search */
-export function* reachFor(p, side, goal) {
+/** Finds { arm: [raise, out, elbow], off } that brings the palm as near to a place as the arm reaches. A step for every start of the search. from: a start to be tried first */
+export function* reachFor(p, side, goal, from = null) {
   const miss = arm => hypot(...handAt(p, side, arm).map((v, i) => v - goal[i]));
   let best = null;
-  for (const start of START) {
+  for (const start of from ? [from, ...START] : START) {
     let arm = start;
     let off = miss(arm);
     // a compass search: a step along every joint, halved when none helps
@@ -48,7 +49,7 @@ export function* reachFor(p, side, goal) {
     }
     if (!best || off < best.off) best = { arm, off };
     yield;
-    if (off <= NEAR) break;
+    if (off <= (from ? CLOSE : NEAR)) break;
   }
   return best;
 }

@@ -67,9 +67,11 @@ export async function create(K) {
     if (g.falls && me?.h === h) sound('hoof', (.1 + .04 * g.gait) * heard(S.P, m.x, m.z));
   }
   const moved = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60; };
-  async function mount(kind) {
+  function mount(kind) {
     if (me) return; if (!ok()) return about(); const h = herd.find(waiting), course = R.COURSES[kind]; if (!h) return K.say('🐴 말들이 아직 돌아오는 중입니다. 잠시 뒤에 오세요');
-    if (!await K.pay(course.won)) return K.say('💸 돈이 모자랍니다'); if (me || !S.on || !waiting(h)) return;
+    return S.buy(spot, 3, course.won, () => !me && ok() && waiting(h), () => saddle(h, kind, course));
+  }
+  function saddle(h, kind, course) {
     const m = h.m, gear = { is: 'horse', lean: 0 }, arg = { saddle: P.seat, lean: 0 }, r = { h, kind, ride: null, gone: false }; m.far = 0; m.top = 0;
     r.ride = startRide(S, {
       sit: 0, doing: 'horse', arg, gear, free: Infinity,

@@ -38,6 +38,27 @@ export const THEMES = [
   () => import('./sound/theme.js'), // no draw call: what is to be heard
   () => import('../fivedays/theme.js'), // five-day markets, one more draw call near a cauldron or pan
   () => import('../retreats/theme.js'), // recreational forests, camp sites, hot springs: one more draw call where smoke or steam rises
+  () => import('../grounds/golf/theme.js'), // golf courses: greens, tees, bunkers, ranges
+  () => import('../grounds/pitches/theme.js'), // sports pitches and running tracks
+  () => import('../grounds/playgrounds/theme.js'), // playgrounds of estates, parks and villages
+  () => import('../grounds/barriers/theme.js'), // walls, fences, hedges and retaining walls of the map
+  () => import('../grounds/plots/theme.js'), // allotments, gardens, flowerbeds, vineyards, nurseries
+  () => import('../grounds/pits/theme.js'), // quarries, landfills, brownfields
+  () => import('../grounds/training/theme.js'), // courses of driving schools, dog parks
+  () => import('../grounds/construction/skyline.js'), // building sites: cranes and buildings, seen from far
+  () => import('../grounds/construction/theme.js'), // and what lies between them
+  () => import('../grounds/masts/theme.js'), // masts, small tanks, water and lookout towers
+  () => import('../grounds/standing/theme.js'), // gates, car park arms, public toilets, recycling, viewpoints, fountains
+  () => import('../grounds/shore/skyline.js'), // breakwaters, piers and quays with their lights, seen from far
+  () => import('../grounds/shore/theme.js'), // and their fittings, gangways and moored boats
+  () => import('../grounds/dams/skyline.js'), // dams, weirs and sluices, seen from far
+  () => import('../grounds/dams/theme.js'), // and their rails, intakes, gauges and boards
+  () => import('../grounds/rides/skyline.js'), // coasters, wheels and slides, seen from far
+  () => import('../grounds/rides/theme.js'), // rides, pools, luge tracks, sledge slopes
+  () => import('../grounds/points/theme.js'), // benches, guideposts, boards, artworks, bins, racks, charging bays
+  () => import('../grounds/points/lamps.js'), // lamps of parks, squares, paths and lanes
+  () => import('../grounds/motion/theme.js'), // what moves on the grounds: one more draw call near it
+  () => import('../uses/theme.js'), // what one can do at all of these: one more draw call while something is done
 ];
 
 const KST = 324e5;
@@ -110,14 +131,36 @@ export async function loadCountry(env, add, failed, signal, fields) {
   own.json = (name, request) => env.json(name, request ?? (name.startsWith('country/') ? signal : undefined));
   let outsideHome = false;
   signal?.addEventListener('abort', () => own.villages.away(), { once: true });
+  async function register(m) {
+    const data = await m.load?.(own);
+    if (signal?.aborted) return;
+    if (m.away) signal?.addEventListener('abort', () => m.away(data), { once: true });
+    function sites(d, x, z, r) {
+      if (signal?.aborted) return [];
+      if (outside(x, z)) {
+        outsideHome = true;
+        return m.sites(d, x, z, r, own);
+      }
+      if (outsideHome) {
+        outsideHome = false;
+        own.villages.away();
+      }
+      return m.away?.(d) || [];
+    }
+    add({ m: { ...m, sites, build: (s, _, out) => m.build(s, own, out) }, data });
+  }
+
+  const missed = [];
+  const initialDelay = 5000;
   let pending;
   for (let i = 0; i < THEMES.length; i++) {
     if (signal?.aborted) return;
+    const importer = THEMES[i];
+    let m;
     try {
-      let m;
       if (i < 3) {
         // Leave the network to the village, yards and fields on arrival.
-        m = await THEMES[i]();
+        m = await importer();
       } else {
         // Import one dependency tree at a time. Overlap the next import
         // with this theme's data, not its burst of JavaScript requests.
@@ -128,25 +171,39 @@ export async function loadCountry(env, add, failed, signal, fields) {
         m = result.module;
       }
       if (signal?.aborted) return;
-      const data = await m.load?.(own);
-      if (signal?.aborted) return;
-      if (m.away) signal?.addEventListener('abort', () => m.away(data), { once: true });
-      function sites(d, x, z, r) {
-        if (signal?.aborted) return [];
-        if (outside(x, z)) {
-          outsideHome = true;
-          return m.sites(d, x, z, r, own);
-        }
-        if (outsideHome) {
-          outsideHome = false;
-          own.villages.away();
-        }
-        return m.away?.(d) || [];
-      }
-      add({ m: { ...m, sites, build: (s, _, out) => m.build(s, own, out) }, data });
+      await register(m);
     } catch (e) {
       if (signal?.aborted) return;
       failed(e);
+      missed.push({ importer, m, delay: initialDelay, after: performance.now() + initialDelay });
+    }
+  }
+
+  // Reuse the existing scene tick. No timers, extra initial downloads or
+  // repeated error reports. One slow district file must not start a burst
+  // of requests or keep an already registered theme from running.
+  if (!missed.length) return;
+  let busy = false;
+  return function retry(x, z, now = performance.now()) {
+    if (busy || !missed.length || signal?.aborted || !outside(x, z)) return;
+    const i = missed.findIndex(item => item.after <= now);
+    if (i < 0) return;
+    const [item] = missed.splice(i, 1);
+    busy = true;
+    return recover(item, now);
+  };
+
+  async function recover(item, now) {
+    try {
+      item.m ??= await item.importer();
+      if (!signal?.aborted) await register(item.m);
+    } catch {
+      if (signal?.aborted) return;
+      item.delay = Math.min(120000, item.delay * 2);
+      item.after = Math.max(performance.now(), now) + item.delay;
+      missed.push(item);
+    } finally {
+      busy = false;
     }
   }
 }

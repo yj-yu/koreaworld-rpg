@@ -2,7 +2,7 @@ import { directory, plan } from './load.js';
 import { form, picker, results, stationList, tr } from './views.js';
 import { departureView, otherStops } from './departures.js';
 import { harbourScreen, journalScreen } from './excursions.js';
-import { nearby } from './access.js';
+import { nearby, RADIUS, EXTENDED } from './access.js';
 
 export function gameTime(date, hour) {
   const local = new Date(+new Date(date) + 9 * 3600000);
@@ -154,14 +154,16 @@ export function create(ui) {
       Object.assign(state, { from, to, index: 0, results: [journey], options: [] });
       show('results');
     },
-    otherMode() { if (state.retryMode) actions.run(false, state.retryMode); },
-    run(nextDay = false, retryMode) {
+    otherMode() { if (state.retryMode) actions.run(false, state.retryMode, state.arriveBy); },
+    arrive() { actions.run(false, undefined, true); },
+    run(nextDay = false, retryMode, arriveBy = false) {
       if (state.to == null) return;
       const { from, to, weekday, minute, transfers, maxWalk } = state;
       const isRail = id => id >= data.modes[1].base;
       const mode = (!transfers || !maxWalk) && isRail(from) === isRail(to)
         ? isRail(from) ? 'rail' : 'coach' : 'any';
       const query = { from, to, weekday, minute, transfers, maxWalk, mode: retryMode || mode };
+      if (arriveBy) query.arriveBy = true;
       if (nextDay) Object.assign(query, { weekday: (weekday + 1) % 7, minute: 0 });
       request(signal => plan(data, query, signal), ({ journeys, options, retryMode: available }) => {
         // A cancelled next-day search must leave the previous alternatives
@@ -170,6 +172,7 @@ export function create(ui) {
           manualTime = true;
           Object.assign(state, { weekday: query.weekday, minute: query.minute });
         }
+        state.arriveBy = arriveBy;
         state.retryMode = available;
         state.options = options;
         state.results = journeys;
@@ -205,7 +208,7 @@ export function create(ui) {
     const field = root.querySelector('[data-station-search] input');
     if (!field) return;
     const box = root.querySelector('[data-choices]');
-    const update = () => { box.innerHTML = picker(list, state, ui); };
+    const update = () => { box.innerHTML = picker(list, state, ui, data.coachNames); };
     field.oninput = () => {
       state.text = field.value;
       state.count = 12;
@@ -248,8 +251,10 @@ export function create(ui) {
         'Historical rail service. Bus durations, reverse and interpolated times are estimates. Service and walking access may vary.') +
       data.modes.map(mode => '<p>' + m(esc(mode.source)) + '</p>').join('') + btn(tr('닫기', 'Close'), back));
     if (page === 'local' || page === 'portStops') {
-      const { partial, stops } = state.signs;
-      return card(esc(state.station.label) + ' / 650 m',
+      const { partial, stops, extended } = state.signs;
+      return card(esc(state.station.label) + ' / ' + (extended ? EXTENDED : RADIUS) + ' m',
+        (extended ? m(tr('주변에 표시된 정류장이 없어 범위를 넓혔습니다. 보행 경로를 확인하세요.',
+          'Wider search because no nearby stops were listed. Check walking access.')) : '') +
         m(tr('직선거리 순 / 표지판에 있는 노선만 표시', 'Straight-line distances / posted routes only')) +
         (partial ? '<p>' + tr('일부 지역 자료 누락', 'Incomplete coverage') + '</p>' : '') +
         (stops.map(s => ui.row('🚏', ui.nm(s.name), esc([s.ref, s.routes].filter(Boolean).join(' / ')),

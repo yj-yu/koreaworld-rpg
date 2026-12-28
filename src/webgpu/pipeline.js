@@ -8,7 +8,7 @@ import { mrt, output, pass, texture, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { bloom as rawBloom } from './light/bloom.js';
 import { TIERS, createPacer, isHandheld, pickTier, pinnedTier } from './light/tiers.js';
-import { createMotion } from './light/motion.js';
+import { createMotion, motionBlend, watchBlend } from './light/motion.js';
 import { withAirLight } from './light/air.js';
 import { drawnAt } from './light/pixel.js';
 import { createOcclusion, occlusionContext } from './light/ambient-occlusion.js';
@@ -46,6 +46,7 @@ function createChain(renderer, scene, camera, tier) {
   if (tier.reflections) outputs.surface = surfaceOutput;
   const targets = mrt(outputs);
   targets.setClearColor('motion', new Color(0, 0, 0), 0);
+  targets.setBlendMode('motion', motionBlend);
   Object.assign(world.getTexture('motion'), { format: RGFormat, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter });
   if (tier.reflections) {
     targets.setBlendMode('surface', new BlendMode(MaterialBlending));
@@ -146,6 +147,7 @@ export function createPicture(renderer) {
   let glass = null, far = null, ground = null;
   let name = '', tier = null, scale = 1, last = 0, frames = 0, busy = false, sun = null, cascades = null, failed = false, renew = 0, spare = true, limit = Infinity, building = 0;
   // Storage buffers in the vertex stage need WebGPU. The WebGL 2 backend keeps the rain and snow of the game.
+  if (webgpu) watchBlend(renderer.backend);
   const weather = webgpu ? createWeather(renderer) : null;
   const chains = new Map();
   mirrors.on = Object.values(TIERS).some(t => t.reflections);

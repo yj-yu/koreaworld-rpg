@@ -471,6 +471,9 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     let indices = src, done = false;
     const rebase = !!vs || !(src instanceof Uint32Array);
     try {
+      // A pre-cut tile can allocate a new page and a large index buffer
+      // back to back. Let the caller check its deadline between them.
+      if (sliced && large && pack.packed && fast?.()) yield;
       if (rebase) {
         const size = 4 * (ni <= 262144 ? 2 ** Math.ceil(Math.log2(Math.max(1, ni))) : ni);
         indices = new Uint32Array(indexBuffer(size), 0, ni);

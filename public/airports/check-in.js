@@ -1,4 +1,4 @@
-import {kioskX,kioskZ} from './kiosk.js';
+import {kioskX,kioskZ,bagDropX} from './kiosk.js';
 import {period,closes} from './service.js';
 import {kioskSeat} from './seat-allocation.js';
 
@@ -38,7 +38,7 @@ export function regionalCheckIn(time) {
   }
   function scan(x,z,dt,current,t,toast,traveller) {
     // The outer lanes stop at z=13.28 in front of the bag terminals.
-    const drop=z>=13.27 && z<14.25 && Math.abs(Math.abs(x)-7.14)<.76;
+    const drop=z>=13.27 && z<14.25 && Math.abs(Math.abs(x)-bagDropX)<.76;
     const near=z>kioskZ+.36 && z<kioskZ+1.29 && Math.abs(Math.abs(x)-kioskX)<.63;
     const at=drop?2*Math.sign(x):near?Math.sign(x):0;
     // A completed scan can outlive its flight while the tab is suspended.

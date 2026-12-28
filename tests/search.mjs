@@ -163,6 +163,8 @@ const {
     const names = async q => (await mgr.suggest(q)).map(row => row[0]);
     const yeosu = ['순천만 자연생태관', '순천만 국가정원 동문광장', '순천만국가정원 꿈의다리'];
     assert.deepEqual(await names('RSU 여행'), yeosu);
+    assert.deepEqual(await names('여수공항 여행'), yeosu);
+    assert.deepEqual(await names('Yeosu Airport trip'), yeosu);
     assert.deepEqual(await names(' rsu  TRIP '), yeosu);
     assert.equal(teleports.length, 0, 'previewing a regional trail does not move the player');
     assert.deepEqual(await names('Busan Beach'), []);
@@ -613,6 +615,8 @@ const {
     for (const label of yeosu) assert.ok(ls.innerHTML.includes(label));
     assert.equal(teleports.length, visits);
     await mgr.teleportByInput('RSU 여행');
+    assert.equal(teleports.at(-1).label, yeosu[0]);
+    await mgr.teleportByInput('여수 공항 여행');
     assert.equal(teleports.at(-1).label, yeosu[0]);
     assert.equal(directoryRequests, 0);
     delete map.destinations;

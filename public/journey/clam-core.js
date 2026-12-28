@@ -61,17 +61,49 @@ export function createClams(saved, rnd = () => Math.random()) {
   const book = saved.clams;
   if (!plain(book.log)) book.log = {};
   if (!Number.isInteger(book.digs) || book.digs < 0) book.digs = 0;
-  const holes = []; // [x, z, time]
+  // Keep holes in time order for the next tide, and in 8 m cells
+  // for spacing. A lookup touches at most four small buckets even
+  // when the player has crossed several tidal flats since low water.
+  const cells = new Map();
+  const key = (i, j) => i * 1048576 + j;
+  let oldest = null, newest = null;
 
-  const dug = (x, z, now) => {
-    while (holes.length && now - holes[0][2] > TIDE_MS) holes.shift();
-    return holes.some(h => hypot(h[0] - x, h[1] - z) < SPACING);
-  };
+  function remember(x, z, now) {
+    const id = key(floor(x / 8), floor(z / 8));
+    let bucket = cells.get(id);
+    if (!bucket) cells.set(id, bucket = []);
+    const hole = { x, z, now, id, next:null };
+    bucket.push(hole);
+    if (newest) newest.next = hole;
+    else oldest = hole;
+    newest = hole;
+  }
+
+  function dug(x, z, now) {
+    while (oldest && now - oldest.now > TIDE_MS) {
+      const bucket = cells.get(oldest.id);
+      bucket.shift();
+      if (!bucket.length) cells.delete(oldest.id);
+      oldest = oldest.next;
+      if (!oldest) newest = null;
+    }
+    if (!oldest) return false;
+    const left = floor((x - SPACING) / 8), top = floor((z - SPACING) / 8);
+    const right = floor((x + SPACING) / 8), bottom = floor((z + SPACING) / 8);
+    if (!Number.isSafeInteger(right) || !Number.isSafeInteger(bottom)) return false;
+    for (let i = left; i <= right; i++) for (let j = top; j <= bottom; j++) {
+      const bucket = cells.get(key(i, j));
+      if (bucket) for (const h of bucket) {
+        if (hypot(h.x - x, h.z - z) < SPACING) return true;
+      }
+    }
+    return false;
+  }
 
   /** Turns the ground over. Returns { found: [{ name, mm, small }], news: [names met for the first time], total } or null where one has dug already */
   function dig(x, z, ground, day, now) {
-    if (dug(x, z, now)) return null;
-    holes.push([x, z, now]);
+    if (!Number.isFinite(x + z) || !Number.isFinite(now) || dug(x, z, now)) return null;
+    remember(x, z, now);
     book.digs++;
     const thick = bed(x, z, ground, day);
     const kinds = kindsIn(ground);

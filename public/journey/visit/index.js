@@ -1,8 +1,8 @@
 // What a visitor can do at the sights outside Seoul. city-discovery.js loads this near one of SITES and calls step() twice a second.
 // One word on arrival, then the F prompt opens the list; the stands stand in the world. Nothing stays on the screen.
 import { createKit, byHand, L } from './kit.js';
-import { siteAt } from './core.js';
-import { SITES } from './sites.js';
+import { visitLookup } from './nearby.js';
+import { WALKS } from './heritage-walks.js';
 import { createSurf } from './surf.js';
 import { createSunrise } from './sunrise.js';
 import { createHanbok } from './hanbok.js';
@@ -19,10 +19,20 @@ const CSS = `#visit-bow{position:fixed;inset:0;pointer-events:none;z-index:5}#vi
 .visit-card{position:fixed;left:50%;box-sizing:border-box;width:max-content;top:108px;transform:translateX(-50%);z-index:7;padding:10px 14px 12px;background:#f7efdc;border:1px solid #b99b69;border-radius:6px;color:#4a3120;font:600 13px/1.3 system-ui,sans-serif;text-align:center;box-shadow:0 6px 22px #0006;max-width:min(560px,94vw);cursor:pointer}.visit-card b{display:block;margin-bottom:8px;font-size:15px}.visit-card div{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.visit-card i{font-style:normal;box-sizing:border-box;width:79px;height:46px;padding:0;overflow-wrap:anywhere;display:grid;place-items:center;border:1.5px dashed #b99b69;border-radius:8px;font-size:9.2px;letter-spacing:-.05em;line-height:1.2;opacity:.65;overflow:hidden}.visit-card i.on{border:2.5px solid #b23327;color:#b23327;opacity:1;transform:rotate(-8deg)}.visit-card i.new{animation:visit-hit .45s ease-out}@keyframes visit-hit{0%{transform:scale(2.2) rotate(-14deg);opacity:0}60%{transform:scale(.92) rotate(-8deg);opacity:1}}`;
 
 export function createVisit(o) {
-  const { G, toXZ } = o, sites = SITES.map(s => { const [x, z] = toXZ(...s.at); return { ...s, x, z }; }); let site = null, kit = null, acts = [], since = 0, seen = false, quiet = false, lx = 0, lz = 0, still = 0;
+  const { G, toXZ } = o, lookup = o.visitSites || visitLookup(toXZ); let site = null, kit = null, acts = [], since = 0, seen = false, quiet = false, lx = 0, lz = 0, still = 0;
   if (!document.getElementById('visit-css')) { const c = document.createElement('style'); c.id = 'visit-css'; c.textContent = CSS; document.head.append(c); }
   const names = () => acts.map(a => L(a.name));
   function enter(s) {
+    if (s.walk != null) {
+      const [area, ...stops] = WALKS[s.walk];
+      s.id = 'khs-' + stops[0][0];
+      s.name = area;
+      s.do = { tour: s.id };
+      s.route = {
+        name: L('도장 찍기') + ' / ' + L(area),
+        stops: stops.map(([id, name, lat, lon]) => [id, L(name), lat, lon]),
+      };
+    }
     site = s; kit = createKit(o); acts = Object.keys(MAKE).filter(k => s.do[k]).map(k => { try { return MAKE[k](kit, s, s.do[k]); } catch (e) { console.warn('[visit]', k, e); return null; } }).filter(Boolean); since = 0; seen = false; quiet = false; still = 0;
   }
   function leave() { for (const a of acts) try { a.dispose?.(); } catch (e) { console.warn('[visit]', e); } kit.dispose(); site = kit = null; acts = []; }
@@ -41,7 +51,7 @@ export function createVisit(o) {
   return {
     step(x, z) {
       if (!asked && G.interact?.register) { asked = true; G.interact.register({ near }); }
-      const s = siteAt(sites, x, z, site ? 120 : 0); if (site && s !== site && (!s || Math.hypot(site.x - x, site.z - z) > site.r + 60)) leave(); if (!site && s) enter(s); if (!site) { const c = G.st.costume; if (c && Math.hypot(x - c.from.x, z - c.from.z) > 3200) { G.st.costume = null; o.toast?.('👘 멀리 나와서 한복을 반납했어요'); } return; }
+      const s = lookup(x, z, site ? 120 : 0); if (site && s !== site && (!s || Math.hypot(site.x - x, site.z - z) > site.r + 60)) leave(); if (!site && s) enter(s); if (!site) { const c = G.st.costume; if (c && Math.hypot(x - c.from.x, z - c.from.z) > 3200) { G.st.costume = null; o.toast?.('👘 멀리 나와서 한복을 반납했어요'); } return; }
       since += .5; still = Math.hypot(x - lx, z - lz) < .4 ? still + .5 : 0; lx = x; lz = z; for (const a of acts) try { a.step?.(); } catch (e) { console.warn('[visit]', a.id, e); } kit.props.step(x, z);
       if (!quiet && since > 5 && kit.afoot()) { quiet = true; o.toast?.(`📍 ${site.name}에서 할 수 있어요: ${names().join(', ')}`); }
     },

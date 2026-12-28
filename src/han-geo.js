@@ -48,11 +48,18 @@ export function smooth(line) {
 export const bends = Object.fromEntries(Object.entries(corners).map(([i,line])=>[i,smooth(line)]));
 export function offsetAt(curve,s) {
   if (!curve) return 0;
-  for (let i=1;i<curve.length;i++) {
-    const [a,p] = curve[i-1], [b,q] = curve[i];
-    if (s<=b) return b>a ? p+(q-p)*Math.max(0,(s-a)/(b-a)) : p;
+  // The deck stations are in order. Pick the first segment ending at or
+  // beyond s, including at a joint. Mapo alone has 315 height samples.
+  let lo = 1, hi = curve.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (s <= curve[mid][0]) hi = mid;
+    else lo = mid + 1;
   }
-  return curve.at(-1)[1];
+  if (lo === curve.length) return curve[lo - 1][1];
+  const left = curve[lo - 1], right = curve[lo];
+  const a = left[0], p = left[1], b = right[0], q = right[1];
+  return b>a ? p+(q-p)*Math.max(0,(s-a)/(b-a)) : p;
 }
 // One-way U-turn links on the island, OSM 470195226 and 470195227.
 // Leave turning clearance for the rear overhang of a city bus.

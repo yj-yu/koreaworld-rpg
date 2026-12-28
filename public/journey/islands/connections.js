@@ -1,7 +1,7 @@
 // Keep the player's choice of piers across body changes, reloads and
 // overnight transfers. Times are always recalculated from the current clock.
 import { piers } from './piers.js';
-import { leg, next, distance, lastDeparture } from './network.js';
+import { leg, next, meetingDistance, lastDeparture } from './network.js';
 
 export function validPlan(plan) {
   const stops = plan?.stops;
@@ -59,7 +59,7 @@ export function fromHere(id, plan) {
 
 export function nearby(pos) {
   return Object.entries(piers)
-    .map(([id, p]) => ({ id, metres: distance(pos, p) }))
+    .map(([id, p]) => ({ id, metres: meetingDistance(pos, p) }))
     .filter(p => Number.isFinite(p.metres))
     .sort((a, b) => a.metres - b.metres);
 }

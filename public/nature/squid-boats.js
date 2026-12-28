@@ -68,7 +68,7 @@ export function createSquidBoats(env, scene) {
   const stats = { boats: 0, hulls: 0 };
   let glow = null;
   let hulls = null;
-  let wait = 0;
+  let wait = 0, lastX, lastZ, lastMode, lastTime;
 
   function build() {
     const g = new THREE.BufferGeometry();
@@ -123,9 +123,13 @@ export function createSquidBoats(env, scene) {
       const mode = game.weather?.mode;
       U.uOn.value = on;
       U.uMist.value = { fog: 1, rain: .5, snow: .5 }[mode] || 0;
-      if (wait-- > 0) return;
-      wait = 8;
       const ms = moment(game);
+      // A short refresh interval is fine for drift, but not a warp, a
+      // weather change or a jump to a different night.
+      if (wait-- > 0 && mode === lastMode && Math.abs(ms - lastTime) < 60000 &&
+          hypot(px - lastX, pz - lastZ) < 100) return;
+      wait = 8;
+      lastX = px; lastZ = pz; lastMode = mode; lastTime = ms;
       const near = [];
       GROUNDS.forEach((g, i) => {
         if (!within(g, env.xz, px, pz, SEEN)) return;

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { journeySession, handsetDate, travelMode } from '../public/journey/regional/session.js';
 import { addEntry, readLog, nearby } from '../public/journey/regional/log.js';
+import { clock } from '../public/journey/rural/daily.js';
+import { blank, execute } from '../public/journey/rural/ledger.js';
+import { weekPlan } from '../public/journey/rural/week-plan.js';
 
 const data = new Map();
 const store = {
@@ -28,6 +31,43 @@ for (const [hour, day, h] of [[14, 31, 23], [15, 1, 0]]) {
   const d = handsetDate(null, Date.UTC(2026, 11, 31, hour));
   assert.equal(d.getDate(), day);
   assert.equal(d.getHours(), h);
+}
+// A spring-forward on the device can skip midnight or part of an hour.
+// The game's KST pickup slots remain consecutive even in those time zones.
+const originalTZ = process.env.TZ;
+try {
+  for (const [zone, date, start, end] of [
+    ['America/Santiago', '2026-09-06', 0, 60],
+    ['America/New_York', '2027-03-14', 120, 180],
+    ['Australia/Lord_Howe', '2027-10-03', 120, 150],
+    ['Asia/Seoul', '2028-03-01', 0, 60],
+  ]) {
+    process.env.TZ = zone;
+    const midnight = Date.parse(date + 'T00:00:00+09:00');
+    const day = Math.floor((midnight + 9 * 3600000) / 86400000);
+    const previous = clock(handsetDate(null, midnight - 60000));
+    assert.equal(previous.day, day - 1);
+    assert.equal(previous.hour * 60 + previous.minute, 1439);
+    for (let minute = start; minute <= end; minute += 15) {
+      const live = handsetDate(null, midnight + minute * 60000);
+      const simulated = handsetDate(minute / 60, midnight);
+      const env = { ...clock(live), mode: 'drive', actor: 'driver' };
+      assert.equal(env.day, day);
+      assert.equal(env.hour * 60 + env.minute, minute, zone);
+      assert.deepEqual(clock(simulated), clock(live));
+      const [year, month, dom] = date.split('-').map(Number);
+      assert.equal(live.getTime(), new Date(year, month - 1, dom, 0, minute).getTime());
+      const choice = { region: 'jeju', crop: 'tangerine', centre: 39, channel: 'island' };
+      const [row] = weekPlan(blank(), env, choice, minute / 15);
+      assert.equal(row.past, false);
+      assert.ok(row.bill?.eligible);
+      const pin = { type: 'pin', rev: 0, actor: env.actor, day, plan: row.plan };
+      assert.deepEqual(execute(blank(), pin, env).state?.plan, row.plan);
+    }
+  }
+} finally {
+  if (originalTZ === undefined) delete process.env.TZ;
+  else process.env.TZ = originalTZ;
 }
 assert.equal(ctx.mode(), 'foot');
 assert.equal(travelMode({ ...st, bike:true }), 'cycle');

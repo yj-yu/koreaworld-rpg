@@ -1,7 +1,8 @@
 // What happens on the summits while a player is there: noting the climb, the prompts of the E key (name stone, a hiker's greeting, the board at a park gate),
 //   the hiker who rests there, the sea of clouds. Made by index.js when a summit or a gate is near and thrown away afterwards. No panel: toasts only.
 import { makeKit } from '../visit/kit.js';
-import { PEAKS, metres, xz } from './peaks.js';
+import { peaksNear } from './nearby.js';
+import { metres, xz } from './peaks.js';
 import { gentle } from '../nature/hill-tops.js';
 import { summit, loaded } from './tops.js';
 import { GATES, reading } from './gates.js';
@@ -28,7 +29,7 @@ function courseText(site) {
 export function createLife({ THREE, env, scene }) {
   const K = makeKit({ THREE, scene, place: { id: 'peaks' } }), G = K.G, clouds = createClouds(THREE, scene); let here = null, hiker = null, valley = 0, fog = 0, stood = 0;
   /** the summit within r of the player, on its ground of now */
-  const top = (P, r) => { let b = null, bd = r; for (const p of PEAKS) { const d = hypot(p.x - P.x, p.z - P.z); if (d < bd + 260 && loaded(p.x, p.z, 60)) { const t = summit(p, env.H), e = hypot(t.x - P.x, t.z - P.z); if (e < bd) { bd = e; b = { p, id: p.id, i: p.i, x: t.x, y: t.y, z: t.z }; } } } return b; };
+  const top = (P, r) => { let b = null, bd = r; for (const p of peaksNear(P.x, P.z, r + 260)) { const d = hypot(p.x - P.x, p.z - P.z); if (d < bd + 260 && loaded(p.x, p.z, 60)) { const t = summit(p, env.H), e = hypot(t.x - P.x, t.z - P.z); if (e < bd) { bd = e; b = { p, id: p.id, i: p.i, x: t.x, y: t.y, z: t.z }; } } } return b; };
   // Course stones follow mapped routes. The terrain maximum can be over
   // 100 m away. Match height and locality too (two peaks are called 비로봉).
   function stoneAt(t) {
@@ -87,5 +88,5 @@ export function worth(x, z, r, markers) {
   if (markers) for (const m of markers.values()) {
     if (m.course && Math.abs(m.x - x) < 25 && Math.abs(m.z - z) < 25) return true;
   }
-  return PEAKS.some(p => Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) || gates.some(g => hypot(g.x - x, g.z - z) < g.off + 90);
+  return peaksNear(x, z, r).length > 0 || gates.some(g => hypot(g.x - x, g.z - z) < g.off + 90);
 }

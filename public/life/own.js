@@ -48,8 +48,13 @@ let ECO = null, asked = false;
 const month = () => new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1;
 function here(type = own?.home?.type, reg) {
   if (!ECO) return { life: id !== 'me' };
-  const h = read(PHONE)?.home, O = G()?.manifest?.origin;
-  reg ||= h && O ? ECO.detectRegion({ lat: O.lat - h.z / O.kz, lon: O.lon + h.x / O.kx }).id : 'seoul';
+  if (!reg) {
+    const h = read(PHONE)?.home, g = G(), O = g?.manifest?.origin;
+    // Use the saved address even when travelling. The dong index can arrive
+    // after the first bill estimate, so never cache the coordinate fallback.
+    if (Number.isFinite(h?.x) && Number.isFinite(h?.z)) reg = ECO.regionForArea?.(g?.areaAt?.(h.x, h.z))?.id;
+    reg ||= h && O ? ECO.detectRegion({ lat: O.lat - h.z / O.kz, lon: O.lon + h.x / O.kx }).id : 'seoul';
+  }
   return { seoul: reg === 'seoul' || reg === 'gangnam', extra: ECO.seasonalUtility(month(), reg, (HOME[type] || HOME.studio).hh).extraWon, life: id !== 'me' };
 }
 /** 상금 레이스의 기록부(racing/prize-rules.js book)를 두는 자리. 살림을 따로 두지 않는 몸은 이번에 연 동안만 */

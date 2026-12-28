@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
+import { searchable } from '../public/trails/catalog.js';
+import { romanizeKo } from '../src/road-name-roman.js';
 import { readIndex, readSection } from '../public/trails/data.js';
 import { createReader } from '../public/trails/reader.js';
 import { decodeLine, meters } from '../public/trails/line.js';
@@ -236,4 +238,33 @@ test('reader rejects oversized and missing pages without poisoning retries', asy
   assert.equal((await reader.section(first, 0)).lengthM, first.legs[0][0]);
   assert.equal(attempts.length, 0);
   reader.dispose();
+});
+
+test('every Korean county trail is discoverable with a joined district prefix', () => {
+  const initials = s => s.replace(/[가-힣]/g, c => 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[(c.charCodeAt(0)-44032)/588|0]);
+  const catalog = searchable({routes, regions}, romanizeKo, initials);
+  const counties = new Set();
+  for (const route of routes) {
+    if (!/[가-힣]/.test(route.name)) continue;
+    for (const area of new Set(route.legs.flatMap(leg => leg[3]))) {
+      const [province, district] = regions[area];
+      if (!district.endsWith('군')) continue;
+      const query = (district + route.name).replace(/\s+/g, '');
+      if (query.length > 100) continue;
+      counties.add(area);
+      const expected = route.legs.flatMap((leg, i) => leg[3].includes(area) ? [i] : []);
+      // The dropdown disambiguates counties sharing the same initials.
+      const examples = [{query, province}, {query:initials(query), province, district}];
+      if (province.length + query.length <= 100) examples.push({query:province + query});
+      for (const filter of examples) {
+        const text = filter.query;
+        const hit = catalog.results(filter, [127,36])
+          .find(r => r.route.id === route.id);
+        assert.ok(hit, text);
+        assert.deepEqual(hit.choices.map(c => c.index).sort((a,b) => a-b), expected, text);
+        assert.ok(hit.choices.every(c => c.area === area), text);
+      }
+    }
+  }
+  assert.ok(counties.size > 0);
 });

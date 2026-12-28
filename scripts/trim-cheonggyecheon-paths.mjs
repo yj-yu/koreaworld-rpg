@@ -11,17 +11,18 @@
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { FOOTBRIDGES } from './lib/cheonggye-decks.mjs';
+import { FOOTBRIDGES, BROOK_BRIDGES } from './lib/cheonggye-decks.mjs';
 import { decodeChunk, encodeChunk, RFLAG_BRIDGE, RFLAG_EXPLICIT } from '../src/chunk-format.js';
-import { setCheonggyeData, inCgcBand, cgcBBox, cgcDirAt, cgcSideAt } from '../src/cheonggyecheon.js';
+import { inCgcBand, cgcBBox, cgcDirAt, cgcSideAt } from '../src/cheonggyecheon.js';
+import { loadStreams } from './lib/streams.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks'), CHECK = process.argv.includes('--check');
-setCheonggyeData(JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/cheonggyecheon.json'), 'utf8')));
+loadStreams();
 const [bx0, bz0, bx1, bz1] = cgcBBox(), PAD = -0.3, MIN_PIECE = 3, STRAIGHT_MAX = 90, STRAIGHT_DEV = 10;
 const inside = (x, z) => inCgcBand(x, z, PAD);
 const edge = (ax, az, bx, bz) => { let lo = 0, hi = 1; const ia = inside(ax, az); for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2; if (inside(ax + (bx - ax) * m, az + (bz - az) * m) === ia) lo = m; else hi = m; } const m = (lo + hi) / 2; return [ax + (bx - ax) * m, az + (bz - az) * m]; };
 
-const DECKS = FOOTBRIDGES, br0 = r => r.flags & RFLAG_BRIDGE;
+const DECKS = [...FOOTBRIDGES, ...BROOK_BRIDGES], br0 = r => r.flags & RFLAG_BRIDGE;
 const near = ({ line }, x, z) => { let m = 1e9; for (let i = 1; i < line.length; i++) { const [a, b] = line[i - 1], u = line[i][0] - a, v = line[i][1] - b, l = u * u + v * v || 1, t = ((x - a) * u + (z - b) * v) / l, e = Math.max(i > 1 ? 0 : -9, Math.min(i < line.length - 1 ? 1 : 9, t)); m = Math.min(m, Math.hypot(x - a - u * e, z - b - v * e)); } return m; };
 // metres a path covers across the stream, and whether it crosses there rather than follows the water
 const off = (x, z) => { const d = cgcDirAt(x, z); return d ? [-d[1], d[0]] : null; };

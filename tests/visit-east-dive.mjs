@@ -44,7 +44,23 @@ assert.equal(w.shown.size, 1, 'one mesh'); assert.ok(tri <= 2500, `${tri} triang
 w.go(w.P.spot.board.x + 1, w.P.spot.board.z); assert.equal(w.offers().filter(o => o.icon === '🎫').length, 2, 'two heights on sale'); w.go(w.P.spot.plane.x, w.P.spot.plane.z); assert.ok(!w.offers().some(o => o.icon === '🛩️'));
 w.P.boardPlane(); assert.ok(!w.G.st.costume); assert.equal(w.P.jump, null, 'no seat without a jump paid'); assert.ok(/신청하세요/.test(w.said.at(-1)));
 const real = document.createElement, made = []; document.createElement = () => { const e = { style: {}, textContent: '', remove() { e.gone = true; } }; made.push(e); return e; };
-await w.P.pay(R.JUMPS[0]); assert.equal(w.won, 1e6 - 440000); assert.ok(w.offers().some(o => o.icon === '🛩️')); w.P.boardPlane(); const j = w.P.jump; assert.ok(j && w.G.st.seat, 'aboard');
+const desk = () => w.go(w.P.spot.board.x, w.P.spot.board.z).offers().filter(o => o.icon === '🎫');
+{
+  const charge = w.K.pay, before = w.won;
+  w.K.pay = async (won, valid) => { await Promise.resolve(); return (!valid || valid()) && charge(won); };
+  const left = desk()[0].run();
+  w.go(w.P.spot.board.x + 4, w.P.spot.board.z);
+  await left;
+  assert.equal(w.won, before, 'walking away cancels a pending jump before debit');
+  assert.ok(!w.K.kept.paid);
+  const [first, second] = desk();
+  await Promise.all([first.run(), second.run(), first.run()]);
+  assert.equal(w.K.kept.paid.alt, R.JUMPS[0].alt);
+  await second.run();
+  assert.equal(before - w.won, R.JUMPS[0].won, 'one ticket, including a stale alternate altitude');
+  w.K.pay = charge;
+}
+w.go(w.P.spot.plane.x, w.P.spot.plane.z); assert.equal(w.won, 1e6 - 440000); assert.ok(w.offers().some(o => o.icon === '🛩️')); w.P.boardPlane(); const j = w.P.jump; assert.ok(j && w.G.st.seat, 'aboard');
 const sit = (s, keys = []) => { w.G.keys = new Set(keys); for (let t = 0; t < s && w.G.st.seat; t += .05) { w.G.st.seat(.05); w.run(.05); } w.G.keys = new Set(); };
 sit(30); assert.equal(j.phase, 'climb'); assert.ok(j.agl > 60 && Math.abs(w.pos.y + 1.15 - j.y) < 1e-6, `climbing: ${j.agl.toFixed(0)} m up`); assert.ok(!w.offers().length); assert.ok(/\d/.test(made[0].textContent), 'the gauge shows numbers');
 const a = w.G.st.seat.doing, suit = w.G.st.costume;
@@ -89,7 +105,7 @@ assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones');
 // a jump on the map during the climb lets go; nothing flies in the evening
 for (const loan of [null, { id: 'other' }]) {
   w.G.st.costume = loan; w.won = 1e6;
-  w.go(w.P.spot.plane.x, w.P.spot.plane.z); await w.P.pay(R.JUMPS[1]); w.P.boardPlane(); assert.ok(w.P.jump);
+  await desk()[1].run(); w.go(w.P.spot.plane.x, w.P.spot.plane.z); w.P.boardPlane(); assert.ok(w.P.jump);
   sit(5); assert.equal(w.G.st.costume.id, loan?.id || 'tandem');
   const far = w.pos.x + 900; w.G.st.pos.x = far; w.G.st.seat?.(.05);
   assert.equal(w.P.jump, null); assert.equal(w.G.st.pos.x, far); assert.equal(w.G.st.costume, loan);

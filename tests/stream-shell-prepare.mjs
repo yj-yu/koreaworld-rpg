@@ -181,6 +181,28 @@ pool.free(terrStep.value);
   next.forEach(pool.free);
 }
 
+// In flight the caller can cancel a prepared worker pack just after
+// reserving a page. No upload, empty reservation and no spent normals.
+{
+  const sky = createShellPool(new Group(), new Scene(), undefined, () => true);
+  const ready = { ...pack(6144), norm: new Float32Array(9), packed: new Uint32Array(6), cut: new Uint32Array(8) };
+  const keep = ready.packed, flag = { visible: false, userData: {} };
+  const pending = sky.prepare('wall', material, true, true, ready, flag, true);
+  assert.equal(pending.next().done, false);
+  const page = [...sky.pools.values()][0].pages[0];
+  assert.equal(page.ranges.size, 1);
+  assert.equal(sky.pending, 0);
+  pending.return();
+  assert.equal(ready.packed, keep);
+  assert.equal(page.ranges.size, 0);
+  assert.deepEqual(page.xf, [[0, page.icap]]);
+  assert.deepEqual(page.vf, [[0, page.vcap]]);
+  const h = sky.prepare('wall', material, true, true, ready, flag, false).next().value;
+  assert.equal(h.vs, 0);
+  assert.equal(h.is, 0);
+  assert.equal(h.vis, flag);
+  sky.free(h);
+}
 // A tile that comes in a fast flight goes up whole, in slices of 3072 indices only. It is cut once the flight is over.
 {
   let fast = true;

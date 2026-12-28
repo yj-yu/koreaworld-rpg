@@ -1,5 +1,5 @@
 import { changeDetails, choices, kinds, loadBoard, loadDirectory, loadLinks, ridePoints } from './coach-data.js';
-import { pairs, transfers, insertRide } from './link-pairs.js';
+import { coachOptions, insertRide } from './link-pairs.js';
 import { button, itinerary } from './view.js';
 import { appendStop, MAX_STOPS, units } from './plan.js';
 
@@ -73,8 +73,7 @@ export async function linkGuide(command, value, state, context) {
     try {
       data = await loadDirectory(context);
       const graph = await loadLinks(data, context);
-      results = pairs(data, graph, stops[leg], stops[leg + 1]);
-      changes = transfers(data, graph, stops[leg], stops[leg + 1]);
+      ({ results, changes } = coachOptions(data, graph, stops[leg], stops[leg + 1]));
     } catch {
       signal.throwIfAborted();
       return show(legs + retry(command + ':' + leg));
@@ -105,7 +104,7 @@ export async function linkGuide(command, value, state, context) {
     });
     return show(html, list);
   }
-  if (command === 'linkvia' || command === 'linkviaadd') {
+  if (command === 'linkvia' || command === 'linkviaadd' || command === 'linkride' || command === 'linkbays') {
     const menu = button('linkchanges', '환승 경로 선택');
     if (command === 'linkvia') {
       index = pick(value, changes.length);
@@ -118,11 +117,21 @@ export async function linkGuide(command, value, state, context) {
     }
     const { from, via, to } = changes[index];
     const { first, second, gap, estimates } = detail;
-    const [, arrival] = ridePoints(data, from, first);
-    // A single itinerary pin marks the arrival side of the interchange.
-    // The second boarding position can differ, even at the same terminal.
-    const insert = () => [...stops.slice(0, leg + 1), arrival, ...stops.slice(leg + 1)].reduce(appendStop, []);
-    if (command === 'linkviaadd') return itinerary({ base, stops: insert() }, context);
+    const [boarding, arrival] = ridePoints(data, from, first);
+    const [onward, finish] = ridePoints(data, via, second);
+    // Keep both actual kerbs for a walk. Only an identical coordinate
+    // can serve twice, even if the terminal names agree.
+    const same = (a, b) => a[3] === b[3] && a[4] === b[4];
+    const middle = same(arrival, onward) ? [arrival] : [arrival, onward];
+    const all = middle.slice();
+    if (!same(stops[leg], boarding)) all.unshift(boarding);
+    if (!same(stops[leg + 1], finish)) all.push(finish);
+    const insert = pins => [...stops.slice(0, leg + 1), ...pins, ...stops.slice(leg + 1)].reduce(appendStop, []);
+    if (command !== 'linkvia') {
+      signal.throwIfAborted();
+      const pins = command === 'linkride' ? all : command === 'linkbays' ? middle : [arrival];
+      return itinerary({ base, stops: insert(pins) }, context);
+    }
     const ride = (id, { row, at }) => '<b>' + kinds[row[0]] + ' ' + enN(row[1]) + '</b><b>' +
       [name(id), ...row[4].slice(0, at + 1).map(([stop]) => name(stop))].join(' → ') + '</b>';
     let html = menu + back + '<b>' + route({ from, to }) + '</b>' +
@@ -130,10 +139,20 @@ export async function linkGuide(command, value, state, context) {
       ride(from, first) + '<b>' + name(via) + ' 환승, 승강장 간 추정 직선거리 ' + units(gap) + '</b>' +
       ride(via, second);
     if (estimates) html += '<b>정류장 순서가 추정된 노선이 포함됩니다.</b>';
-    try {
-      insert();
+    // Keep the single arrival action on short itineraries too. Preview
+    // with the same duplicate and capacity rules used when saving.
+    function fits(pins) {
+      if (stops.length + pins.length > MAX_STOPS) return false;
+      try { insert(pins); return true; } catch { return false; }
+    }
+    if (fits([arrival])) {
       html += button('linkviaadd', '환승 하차 위치만 일정에 넣기');
-    } catch {
+      if (all.length > 1 && fits(all)) {
+        html += button('linkride', '두 버스의 승하차 위치를 일정에 넣기');
+      } else if (middle.length === 2 && all.length > 2 && fits(middle)) {
+        html += button('linkbays', '환승 하차와 다음 승차 위치를 일정에 넣기');
+      }
+    } else {
       html += '<b>일정에 같은 장소가 있거나 남은 칸이 부족합니다.</b>';
     }
     return show(html, { ...list, index, detail });

@@ -78,6 +78,24 @@ assert.equal(visitWindow(outbound, stay + 1).spare, -1);
 assert.equal(visitWindow(outbound, 0), null);
 assert.equal(visitWindow(undefined, 60), null);
 
+// A same-day departure that leaves less than the minimum visit is
+// unusable, including when the first leg back is an on-island transfer.
+for (const [from, to, minute, gap] of [
+  ['seong', 'udo', 1050, 0], ['seong', 'udo2', 1050, 0],
+  ['udo', 'seong', 1065, 0], ['udo2', 'seong', 1065, 0],
+  ['jeju', 'udo', 935, 0], ['jeju', 'udo2', 935, 0],
+  ['udo', 'jeju', 825, 10], ['udo2', 'jeju', 825, 10],
+  ['chuja', 'seong', 690, 10],
+]) {
+  const [there] = itineraries(from, minute, { target: to });
+  assert.equal(lastConnection(to, from).start - there.end, gap);
+  const visit = visitWindow(there, 15);
+  assert.equal(visit.sameDay, false);
+  assert.equal(visit.last, null, from + '/' + to);
+  assert.equal(visit.spare, null);
+  assert.ok(visit.back.end >= 1440);
+}
+
 const late = itineraries('wando', 1397).find(q => q.to === 'udo');
 assert.ok(late.end > 1440);
 assert.equal(visitWindow(late, 60).sameDay, false);

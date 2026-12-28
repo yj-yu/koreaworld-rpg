@@ -160,15 +160,16 @@ function facilityAlias(q, filter) {
   return null;
 }
 
-// Only scan route names for plausible bus numbers. Pool branches with the
-// exact public label, including loops and short workings. Discard this
-// one-byte-per-stop scratch space after the search.
+// Rural signs also use village prefixes, several branch numbers, or
+// endpoints joined with - or ~. Require a line marker so a bare village
+// still finds its stops. Append 번 to select a place-only line explicitly.
 function lineCalls(pack, q, minute) {
-  if (!/^[a-z]?\d{1,5}(?:-\d{1,4})?[a-z]?번?$/.test(q)) return null;
-  const number = q.replace(/번$/, '');
+  if (!/\d|[가-힣][~_-][가-힣]|방면$|번$/.test(q)) return null;
+  const label = q.replace(/번$/, '');
+  if (!label) return null;
   let flags;
   for (const route of pack.routes || []) {
-    if (normalize(route.name).replace(/번$/, '') !== number) continue;
+    if (normalize(route.name).replace(/번$/, '') !== label) continue;
     flags ??= new Uint8Array(pack.stops.length);
     markCalls(flags, route, pack.stops, minute);
   }

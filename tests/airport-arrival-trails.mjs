@@ -14,16 +14,26 @@ const english = read('i18n/en.json');
 const hubs = new Set(['ICN', 'GMP']);
 const visited = new Set();
 
-for (const [code, , , , lat, lon] of sites) {
+for (const [code, name, en, , lat, lon] of sites) {
   const trail = arrivalTrail(code);
   if (hubs.has(code)) {
     assert.deepEqual(trail, [], code);
+    assert.equal(arrivalRows(name + ' 여행', 'a'), undefined);
+    assert.equal(arrivalRows(en + ' Airport trip', 'a'), undefined);
     continue;
   }
   assert.equal(trail.length, 3, code);
   const rows = arrivalRows(code + ' 여행', 'a');
   assert.deepEqual(rows, arrivalRows(code.toLowerCase() + ' trip', 'l'));
   assert.deepEqual(rows.map(r => [r[0], r[3], r[4]]), trail.map(p => [p.name, p.x, p.z]));
+  for (const q of [name+' 여행',name.replace('국제','')+'여행',name.replace('공항',' 공항  여행'),
+    en+' Airport Trip',en.toUpperCase()+(name.includes('국제')?' INTERNATIONAL':'')+' AIRPORT TRIP',en.replace('-', ' ')+' airport 여행']) {
+    assert.deepEqual(arrivalRows(q, 'a'),rows,q);
+    assert.deepEqual(arrivalRows(q, 's'),[],q);
+  }
+  for (const q of [name, en+' airport',en+' trip',name+' 여행사', '서울 '+name+' 여행',name+' 근처 여행']) {
+    assert.equal(arrivalRows(q, 'a'), undefined, q+' stays in normal search');
+  }
   assert.equal(arrivalRows(code, 'a'), undefined, 'plain codes still find terminals');
   assert.deepEqual(arrivalRows(code + ' trip', 's'), [], 'respect the station filter offline');
   assert.equal(arrivalRows('ZZZ trip', 's'), undefined, 'unknown codes use normal search');

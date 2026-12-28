@@ -22,5 +22,7 @@ for (const [id, file] of Object.entries(MODELS)) {
   const levels = (await import(url)).build();
   // The old town of Daegu holds many models in one view, so this one draws in one call.
   if (id === 'daegu-seongmodang') levels.b.flat = 'all';
-  console.log(JSON.stringify(await exportLeveled(levels, id)));
+  const stats = await exportLeveled(levels, id, levels.output);
+  levels.register?.(stats);
+  console.log(JSON.stringify(stats));
 }

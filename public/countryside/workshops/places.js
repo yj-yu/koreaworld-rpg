@@ -33,28 +33,33 @@ export function encodeWorks(groups) {
     const x = Math.round(places.reduce((s, p) => s + p.x, 0) / places.length);
     const z = Math.round(places.reduce((s, p) => s + p.z, 0) / places.length);
     const numbers = places.flatMap(p => {
+      // Check the packed index format at bake time, before a typed array could truncate a value.
+      const kind = kindOf(p.kind);
+      if (p.x !== (p.x | 0) || p.z !== (p.z | 0)) throw new RangeError(area + ': expected signed 32-bit metre coordinates');
+      if (kind < 0 || kind * STEPS >= 65536 || !Number.isFinite(p.yaw)) throw new RangeError(area + ': invalid workshop kind or heading');
       const turn = Math.round((p.yaw % TURN + TURN) % TURN / TURN * STEPS) % STEPS;
-      return [p.x - x, p.z - z, kindOf(p.kind) * STEPS + turn];
+      return [p.x - x, p.z - z, kind * STEPS + turn];
     });
     const signs = places.filter(p => p.kind === 'gate').map(p => p.sign);
     return signs.length ? [area, x, z, numbers, signs] : [area, x, z, numbers];
   });
 }
 
-function yard([area, x, z, numbers, signs], i, gate) {
-  const [sido, county] = area.split('|');
-  const kind = KINDS[Math.floor(numbers[i + 2] / STEPS)];
-  const p = { x: x + numbers[i], z: z + numbers[i + 1], yaw: numbers[i + 2] % STEPS / STEPS * TURN, kind: kind.id, r: kind.r, sido, county };
-  if (kind.id === 'gate') p.sign = signs?.[gate];
+function yard(area, x, z, code, sign) {
+  const split = area.indexOf('|');
+  const sido = area.slice(0, split), county = area.slice(split + 1);
+  const kind = KINDS[Math.floor(code / STEPS)];
+  const p = { x, z, yaw: code % STEPS / STEPS * TURN, kind: kind.id, r: kind.r, sido, county };
+  if (kind.id === 'gate') p.sign = sign;
   return p;
 }
 
 export function decodeWorks(rows) {
   const out = [];
-  for (const row of rows) {
+  for (const [area, x, z, numbers, signs] of rows) {
     let gate = 0;
-    for (let i = 0; i < row[3].length; i += 3) {
-      const p = yard(row, i, gate);
+    for (let i = 0; i < numbers.length; i += 3) {
+      const p = yard(area, x + numbers[i], z + numbers[i + 1], numbers[i + 2], signs?.[gate]);
       if (p.kind === 'gate') gate++;
       out.push(p);
     }
@@ -66,26 +71,33 @@ export function decodeWorks(rows) {
  * use the default limit so all and near share the same objects throughout. */
 export function createWorks(rows, limit = Infinity) {
   const count = rows.reduce((n, row) => n + row[3].length / 3, 0);
-  const group = new Uint32Array(count), offset = new Uint32Array(count), sign = new Uint32Array(count);
+  // Keep the integer world coordinates, kind and heading without holding
+  // on to every nested JSON row. Only industrial entrances carry a sign.
+  const xy = new Int32Array(count * 2), code = new Uint16Array(count);
+  const group = rows.length <= 65536 ? new Uint16Array(count) : new Uint32Array(count);
+  const areas = new Array(rows.length), signs = new Map();
   const entrance = kindOf('gate');
   for (let g = 0, n = 0; g < rows.length; g++) {
-    const numbers = rows[g][3];
+    const row = rows[g], numbers = row[3];
+    areas[g] = row[0];
     let gate = 0;
     for (let i = 0; i < numbers.length; i += 3, n++) {
       group[n] = g;
-      offset[n] = i;
-      if (Math.floor(numbers[i + 2] / STEPS) === entrance) sign[n] = gate++;
+      xy[n * 2] = row[1] + numbers[i];
+      xy[n * 2 + 1] = row[2] + numbers[i + 1];
+      code[n] = numbers[i + 2];
+      if (Math.floor(code[n] / STEPS) === entrance) signs.set(n, row[4]?.[gate++]);
     }
   }
   // A group can straddle several cells. Index individual yards in file
   // order and check their radius before allocating any layout or strings.
-  const xAt = n => rows[group[n]][1] + rows[group[n]][3][offset[n]];
-  const zAt = n => rows[group[n]][2] + rows[group[n]][3][offset[n] + 1];
+  const xAt = n => xy[n * 2], zAt = n => xy[n * 2 + 1];
   // Surveying the ground checks hundreds of collisions. Preserve that
   // first answer across trips, independently of the disposable layout.
   const ground = [];
   const index = pointIndex(count, CELL, xAt, zAt, n => {
-    const p = yard(rows[group[n]], offset[n], sign[n]);
+    const sign = Math.floor(code[n] / STEPS) === entrance ? signs.get(n) : undefined;
+    const p = yard(areas[group[n]], xAt(n), zAt(n), code[n], sign);
     if (limit !== Infinity) {
       const bits = ground[n];
       if (bits) {
@@ -115,7 +127,7 @@ export function createWorks(rows, limit = Infinity) {
           for (let n = index.first(i, j); n >= 0; n = index.next(n)) {
             const dx = xAt(n) - x, dz = zAt(n) - z;
             if (Math.abs(dx) >= far || Math.abs(dz) >= far) continue;
-            const kind = KINDS[Math.floor(rows[group[n]][3][offset[n] + 2] / STEPS)];
+            const kind = KINDS[Math.floor(code[n] / STEPS)];
             if (Math.hypot(dx, dz) < r + kind.r) out.push(index.get(n));
           }
         }

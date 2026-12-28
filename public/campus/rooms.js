@@ -163,7 +163,12 @@ export async function openLobbies(THREE, shell, { load = f => fetch(new URL('cam
       r.leaves = c.leaves; r.clear = b; swing(r.leaves, b.attributes.position.array, r.angle); b.computeBoundingSphere(); b.boundingSphere.radius += 1;
       mesh(b, new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }), 'lobby-clear');
       r.state = 'ready';
-    } catch (e) { console.warn('campus lobby', r.id, e); clear(r); r.again = performance.now() + 5000; }
+    } catch (e) {
+      if (dead) return; // the campus was evicted while its room was loading
+      console.warn('campus lobby', r.id, e);
+      clear(r);
+      r.again = performance.now() + 5000;
+    }
   }
   function clear(r) {
     for (const o of [...r.group.children]) { o.removeFromParent(); o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); }

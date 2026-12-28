@@ -101,8 +101,9 @@ export function detail(root, ctx, line, back, chain, show, plan, requested = nul
     }
     spots.update(state);
   };
+  let replacement;
   function start() {
-    const run = startTrip(ctx, line, continuous || goal ? chain : [], goal);
+    const run = startTrip(ctx, line, continuous || goal ? chain : [], goal, replacement);
     if (!run) { ctx.notify(t('여행 기록을 확인해 주세요.')); return false; }
     trip = run;
     trip.render = refresh;
@@ -127,8 +128,9 @@ export function detail(root, ctx, line, back, chain, show, plan, requested = nul
       return;
     }
     if (goal) actions.append(muted(t('하루 목표에 도착하면 자동으로 기록을 멈춰요.')));
-    const revision = saved()?.revision;
-    if (revision && revision !== row.revision) {
+    const previous = saved();
+    replacement = previous && previous.revision !== row.revision ? previous : null;
+    if (replacement) {
       actions.append(muted(t('경로가 바뀌었어요. 출발하면 이 구간의 기존 기록을 교체해요.')));
     }
     actions.append(muted(t(row.group === 'cycle' ? '자전거 또는 걸어서 이동하세요.' : '걸어서만 기록할 수 있어요.')));

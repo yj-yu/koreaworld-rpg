@@ -4,6 +4,7 @@
 //  1. 모든 dtx 항목은 isDowntownEdgeX인 변(길,마당,골목) 앞 1.3 m 안, 상자 모서리가 다른 건물 밖, 차양 끝이 차도 밖, 낱말은 도심 낱말
 //  2. 예전 dt 항목은 dtx에 모두 그대로, 'full' = 읍내 + dtx, 쏜 자리 70 m 탑(가운데 150 m 안 k 3, 25 m 이상, 1500 m² 이상)에 항목 ≥ 50
 //  3. corner-stores는 탑 변에 가게를 안 냄. 4. 런타임(송도 1, 'full'): 탑 변 위 항목 ≥ 50, 상자,글자 수가 MAX 안(잘림 없음)
+import { regionalRoadQueries } from './lib/regional-road-queries.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -121,8 +122,7 @@ for (const [id, x, z, TX, TZ] of SPOTS) {
   const coll = new ChunkCollider(), shopMat = new THREE.MeshBasicMaterial(), grp = new THREE.Group();
   for (const c of built.values()) { coll.setChunk(`${c.tx},${c.tz}`, c.coll); if (c.shop) { const g = makeGeo(c.shop); g.computeBoundingSphere(); grp.add(new THREE.Mesh(g, shopMat)); } }
   shopMat.emissiveIntensity = 0.04;
-  const segs = [...built.values()].flatMap(c => c.roads);
-  const streamer = { root: { children: [grp] }, mats: { shop: shopMat }, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround(x, z, r) { yield* segs; } };
+  const streamer = { root: { children: [grp] }, mats: { shop: shopMat }, committedCount: 1, hasTerrainAt: () => true, ...regionalRoadQueries(built) };
   const cvs = { getContext: () => new Proxy({}, { get: (t, k) => k in t ? t[k] : () => ({ data: new Uint8ClampedArray(4), width: 1 }), set: (t, k, v) => { t[k] = v; return true; } }), width: 0, height: 0 };
   globalThis.document = { createElement: () => cvs };
   const scene = new THREE.Scene(), layer = TF.create({ scene, streamer, coll, isLowSpec: () => false, heightAt: () => 0, manifest: { chunks: {} } });

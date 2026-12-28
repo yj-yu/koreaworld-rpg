@@ -102,7 +102,7 @@ function atRow(block, row, day) {
   const f = frame(row.x, row.z, row.yaw);
   const { seed, daily } = drawsOf(row.x, row.z, day);
   return {
-    key: `film:${block.i},${block.j}`, x: row.x, z: row.z, r: 9,
+    key: `film:${block.i},${block.j}`, x: row.x, z: row.z, r: 9, block,
     state: (clock, sun) => clock.day === day && working(clock, sun, daily(2)),
     * place(put, env) {
       const n = 4 + floor(daily(3) * 3);
@@ -120,7 +120,7 @@ function atRow(block, row, day) {
 export function inFields(env) {
   const farms = () => globalThis.__game?.scene?.userData?.farms || null;
   const sites = new Map(); // key -> plan
-  const rows = new Map(); // block and day -> plan or null
+  const rows = new WeakMap(); // current layout -> last day and plan
   return (x, z, r, { day }) => {
     const out = [];
     for (const s of field.sites(null, x, z, r, env)) {
@@ -132,14 +132,14 @@ export function inFields(env) {
     if (!lifting(day, latitude(z))) return out;
     for (const block of farms()?.blocks.values() || []) {
       if (block.farm !== 'film' || Math.hypot((block.i + .5) * CELL - x, (block.j + .5) * CELL - z) > r + CELL) continue;
-      const key = `${block.i},${block.j},${day}`;
-      if (!rows.has(key)) {
+      let entry = rows.get(block);
+      if (entry?.day !== day) {
         const row = hash(block.i * 7 + block.j, day, 155) < HARVEST ? rowOf(block, day) : null;
-        rows.set(key, row && atRow(block, row, day));
+        entry = { day, plan: row && atRow(block, row, day) };
+        rows.set(block, entry);
       }
-      if (rows.get(key)) out.push(rows.get(key));
+      if (entry.plan) out.push(entry.plan);
     }
-    if (rows.size > 80) rows.clear();
     return out;
   };
 }

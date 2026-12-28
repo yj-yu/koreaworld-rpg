@@ -37,7 +37,12 @@ export async function create(K) {
   /** the aircraft waits beside the field, wheels on the grass */
   function park() { const p = spot.plane; if (!p || !S.R) return; p.y = high(p.x, p.z) - y0; S.R.put(PLANE, p.x - at[0], p.y + WHEELS, p.z - at[1], 0); S.R.put(PROP, p.x - at[0], p.y + WHEELS, p.z - at[1], 0, 0, .4); parked = p; }
   function about() { K.say(ok() ? '🪂 {name}: 교관과 함께 뛰는 텐덤 강하. 2,300m 또는 3,300m에서 뛰어 약 1km에서 낙하산을 폅니다. 9시~18시, 비나 강풍에는 쉽니다' : '🪂 {name}: 지금은 강하하지 않습니다. 9시~18시, 비나 강풍이 없을 때 뜁니다', { name }); }
-  async function pay(j) { if (!ok()) return about(); if (!await K.pay(j.won)) return K.say('💸 돈이 모자랍니다'); K.kept.paid = { n: S.day.n, alt: j.alt }; K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 교관이 장비를 채워 줍니다. 옆에 서 있는 비행기에 타세요'); }
+  function pay(j) {
+    if (!ok()) return about();
+    return S.buy(spot.board, 2.6, j.won, () => !jump && ok() && K.kept.paid?.n !== S.day.n, () => {
+      K.kept.paid = { n: S.day.n, alt: j.alt }; K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 교관이 장비를 채워 줍니다. 옆에 서 있는 비행기에 타세요');
+    });
+  }
 
   const jumped = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 80; };
   function boardPlane() {

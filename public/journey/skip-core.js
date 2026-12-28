@@ -18,10 +18,20 @@ export function skipsFor(pw, rnd = () => Math.random(), rough = 0) {
   return clamp(Math.floor(q * q * 10 + rnd() * 3) - (rough ? 1 : 0), 0, MAX_SKIPS);
 }
 // 물가인가: 발밑은 물이 아니고, 둘레(3, 6, 10 m) 8방향 가운데 물이 있음. isWater(x, z) 가 없으면 false
+// Search in the original radius and direction order. The cast can
+// extend the first wet ray without probing the whole bank again.
+const rays = [];
+for (const r of NEAR_M) for (let k = 0; k < 8; k++) {
+  const angle = k * Math.PI / 4, c = Math.cos(angle), s = Math.sin(angle);
+  rays.push(Object.freeze({ dx:c*r, dz:s*r, farX:c*(r+3), farZ:s*(r+3) }));
+}
+export function waterRay(isWater, x, z) {
+  if (typeof isWater !== 'function' || isWater(x, z)) return null;
+  for (const ray of rays) if (isWater(x + ray.dx, z + ray.dz)) return ray;
+  return null;
+}
 export function nearWater(isWater, x, z) {
-  if (typeof isWater !== 'function' || isWater(x, z)) return false;
-  for (const r of NEAR_M) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; if (isWater(x + Math.cos(a) * r, z + Math.sin(a) * r)) return true; }
-  return false;
+  return !!waterRay(isWater, x, z);
 }
 
 export function createSkips(saved, rnd = () => Math.random()) {

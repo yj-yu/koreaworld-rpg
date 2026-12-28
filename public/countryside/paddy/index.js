@@ -12,11 +12,11 @@ import { outside } from '../index.js';
 import { latitude } from '../field/calendar.js';
 import { LENGTH, createDryfields } from '../dryfield/index.js';
 import { dryNear } from '../dryfield/rows.js';
-import { KEPT, codeOf } from './blocks.js';
+import { KEPT, blockCache, codeOf } from './blocks.js';
 import { standsOf } from './look.js';
 import { plantMesh, writePlants } from './plants.js';
 import { secondCrops } from './regions.js';
-import { MOST, plantsNear } from './rows.js';
+import { MOST, REACH, plantsNear } from './rows.js';
 import { SIDE, firstBlock, writeLooks, writeMap } from './uniforms.js';
 
 const SLICE = 1; // ms of a frame while plants are placed
@@ -39,7 +39,6 @@ export function createPaddies(env, scene) {
   const dry = createDryfields(env);
   const writer = {};
   const stats = { on: false, blocks: 0, plants: 0, ms: 0 };
-  const codes = new Map(); // "i,j" -> number of a block that is known
   const spots = new Map(); // "a,b" -> whether plants may stand there
   const map = new Uint16Array(SIDE * SIDE);
   let stands = null;
@@ -52,40 +51,41 @@ export function createPaddies(env, scene) {
 
   const second = (county, z) => secondCrops(county, latitude(z));
 
-  function codeAt(i, j) {
-    const key = i + ',' + j;
-    const held = codes.get(key);
-    if (held) return held;
-    const farms = scene.userData?.farms;
-    const code = farms ? codeOf(env, farms, i, j, second) : 0;
-    if (code) codes.set(key, code);
-    return code;
-  }
+  const cachedCode = blockCache((farms, i, j, block) => codeOf(env, farms, i, j, second, block));
+  const codeAt = (i, j) => cachedCode(scene.userData?.farms, i, j) ?? 0;
 
-  /** The number of a block with paddies or dry fields */
-  function fieldsAt(i, j) {
-    const code = codeAt(i, j);
-    return code === KEPT ? dry.code(scene.userData.farms, i, j) : code;
+  // Read the exact map published to the ground shader, including while
+  // farmland is building its next batch between animation frames.
+  function mapped(i, j) {
+    const pad = shared.uPad.value;
+    return map[i - pad[0] + (j - pad[1]) * SIDE];
   }
 
   function ground(x, z) {
     const pad = shared.uPad.value;
     const i0 = firstBlock(x, CELL);
     const j0 = firstBlock(z, CELL);
-    if (codes.size > 6 * SIDE * SIDE) codes.clear();
     stats.blocks = 0;
     const list = [];
+    const moved = pad[0] !== i0 || pad[1] !== j0;
+    const ix = Math.floor(x / CELL), iz = Math.floor(z / CELL);
+    // Rows reach 60 m. Only the player's 240 m block and its neighbours
+    // can change them as new terrain arrives.
+    const record = (i, j, k, code) => {
+      if (map[k] !== code && Math.abs(i - ix) <= 1 && Math.abs(j - iz) <= 1) stale = true;
+      map[k] = code;
+    };
     for (let k = 0; k < map.length; k++) {
-      const at = [i0 + k % SIDE, j0 + Math.floor(k / SIDE)];
-      if (codeAt(...at) === KEPT) list.push(at);
+      const i = i0 + k % SIDE, j = j0 + Math.floor(k / SIDE);
+      const code = codeAt(i, j);
+      if (code === KEPT) list.push([i, j, k]);
+      else record(i, j, k, code);
+      if (code) stats.blocks++;
     }
     dry.look(scene.userData?.farms, x, z, list);
-    if (dry.write(pad, z)) stale = true;
-    for (let k = 0; k < map.length; k++) {
-      map[k] = fieldsAt(i0 + k % SIDE, j0 + Math.floor(k / SIDE));
-      if (map[k]) stats.blocks++;
-    }
-    if (writeMap(shared.uPadMap.value, map) || pad[0] !== i0 || pad[1] !== j0) stale = true;
+    if (dry.write(pad, z) || moved) stale = true;
+    for (const [i, j, k] of list) record(i, j, k, dry.code(scene.userData.farms, i, j));
+    writeMap(shared.uPadMap.value, map);
     const county = env.county(x, z);
     const far = county ? second(county.name, z) : { barley: 0, grass: 0 };
     pad.set([i0, j0, 1, county ? 1 : 0, RICE_LAND, far.barley, far.grass, dry.beyond()]);
@@ -116,8 +116,8 @@ export function createPaddies(env, scene) {
   function* place(x, z) {
     if (spots.size > KEEP) spots.clear();
     const near = env.low ? .7 : 1;
-    const list = yield* plantsNear(x, z, { code: codeAt, stands, open, near });
-    const others = yield* dryNear(x, z, { code: fieldsAt, stands: dry.stands, open, near });
+    const list = yield* plantsNear(x, z, { code: mapped, stands, open, near });
+    const others = yield* dryNear(x, z, { code: mapped, stands: dry.stands, open, near });
     for (const p of others) list.push(p);
     if (list.length > MOST) list.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
     stats.plants = Math.min(list.length, MOST);
@@ -130,15 +130,15 @@ export function createPaddies(env, scene) {
     if (!plants.mesh.parent) scene.add(plants.mesh);
   }
 
-  function pump() {
+  function pump(layout) {
+    if (layout !== job) return;
     raf = 0;
-    if (!job) return;
     const t0 = performance.now();
     let r;
     do r = job.next(); while (!r.done && performance.now() - t0 < SLICE);
     stats.ms = Math.max(stats.ms, performance.now() - t0);
     if (r.done) job = null;
-    else raf = requestAnimationFrame(pump);
+    else raf = requestAnimationFrame(() => pump(layout));
   }
 
   function clearPlants() {
@@ -183,16 +183,22 @@ export function createPaddies(env, scene) {
         clearPlants();
         return;
       }
+      // The terrain already uses the new map. A suspended placement must
+      // not publish rows from two dates, districts or distant locations.
+      if (stale || at && Math.hypot(x - at[0], z - at[1]) > REACH) {
+        spots.clear();
+        clearPlants();
+      }
       if (job || !stale && at && Math.hypot(x - at[0], z - at[1]) < MOVED) return;
       stale = false;
       at = [x, z];
-      job = place(x, z);
-      raf ||= requestAnimationFrame(pump);
+      const layout = place(x, z);
+      job = layout;
+      raf = requestAnimationFrame(() => pump(layout));
     },
     dispose() {
       off();
       dry.dispose();
-      codes.clear();
       spots.clear();
       if (!plants) return;
       plants.mesh.geometry.dispose();

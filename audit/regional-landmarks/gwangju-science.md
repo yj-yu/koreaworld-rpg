@@ -58,4 +58,8 @@ The first soffit shared a plane with the underside of the hall. The pale ceiling
 
 `node tests/gwangju-science.mjs`
 
-2 draws, 18,344 triangles, 1,520,700 bytes.
+사진을 찍은 뒤 바닥 줄눈 아래를 메우고 본관과 스페이스360 출입구에 카메라가 멈추는 면을 보강했다. 주차열은 두 동을 교체하기 전의 건물 윤곽을 기준으로 계산한다.
+
+The images predate the fill below the pavement joints and the camera stops at the hall and Space 360. Parking rows use the outlines of the two buildings that were replaced.
+
+2 draws, 18,360 triangles, 1,522,220 bytes.

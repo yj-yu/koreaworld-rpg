@@ -2,6 +2,7 @@
 // of Jeju's divers, tetrapods. A site module of public/countryside. Moored boats, lighthouses, container quays and sea walls belong to other modules.
 //   Where: spots.js and scripts/bake-country-harbours.mjs. What stands there and when: plan.js, regions.js, seasons.js (sources are named there and in the shapes).
 import * as beds from './beds.js';
+import { shoreRound } from '../../grounds/shore/real.js';
 import { footing } from './footing.js';
 import * as landing from './landing.js';
 import * as lines from './lines.js';
@@ -21,6 +22,7 @@ export const FINE = 34;
 export const follows = 'at:';
 export const SHAPES = { ...beds, ...landing, ...lines, ...nets, ...pots, ...shore };
 
+const BESIDE = 2;   // metres round a mapped pier or breakwater that are left to it
 const SUNK = -.55; // metres: foot of a tetrapod against the sea
 
 // Nets and their menders use the same survey. The harbour theme owns
@@ -60,7 +62,8 @@ export function sites(spots, x, z, r, env) {
         spot.key = k;
       }
     }
-    if (spot.kind) out.push({ k: spot.key, was: spot.was, x: spot.x, z: spot.z, r: RADIUS, spot, kind: spot.kind, day, hour });
+    // built anew once the mapped piers and breakwaters of the place are known: this guess gives way to them
+    if (spot.kind) out.push({ version: shoreRound(spot.x, spot.z, RADIUS).any ? 1 : 0, k: spot.key, was: spot.was, x: spot.x, z: spot.z, r: RADIUS, spot, kind: spot.kind, day, hour });
   }
   return out;
 }
@@ -71,13 +74,14 @@ export function* build(site, env, out) {
   const { spot, kind, day = env.day, hour = env.hour } = site;
   const foot = footing(spot, env);
   if (!foot) return;
+  const real = shoreRound(spot.x, spot.z, RADIUS);
   yield;
   for (const piece of layout(spot, kind, day, hour)) {
     const inSea = piece.v === undefined;
     const v = inSea ? foot.brink(piece.u) : piece.v;
     if (v === null) continue;
     const [x, z] = foot.at(piece.u, inSea ? v + 1.3 : v);
-    if (Math.hypot(x - spot.x, z - spot.z) + piece.r > RADIUS) continue;
+    if (Math.hypot(x - spot.x, z - spot.z) + piece.r > RADIUS || real.covers(x, z, inSea ? BESIDE + piece.r : 0)) continue;
     const pen = createPen(env, out, x, z, foot.yaw + piece.turn);
     if (inSea) {
       if (env.road(x, z, piece.r)) continue;

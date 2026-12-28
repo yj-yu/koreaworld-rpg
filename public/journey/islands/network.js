@@ -59,10 +59,16 @@ export function distance(p, q) {
   return Math.hypot((p.lat - q.lat) * 110950, (p.lon - q.lon) * 88237.38);
 }
 
+// Do not extend the boarding radius across the gap between the two stops.
+export function meetingDistance(pos, pier) {
+  const road = distance(pos, pier);
+  return pier.hall ? Math.min(road, distance(pos, pier.hall)) : road;
+}
+
 export function nearest(pos) {
   let best = null;
   for (const [id, p] of Object.entries(piers)) {
-    const metres = distance(pos, p);
+    const metres = meetingDistance(pos, p);
     if (metres <= 180 && (!best || metres < best.metres)) best = { id, metres };
   }
   return best;

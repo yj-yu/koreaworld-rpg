@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dayOf, joinTiles } from '../public/traffic-ext/bus-net.js';
-import { REGIONS, MAX_FILES, ALPHABET, planTiles } from '../public/app-ext/regional/access/local-cells.js';
+import { REGIONS, MAX_FILES, ALPHABET, tileMask, planTiles } from '../public/app-ext/regional/access/local-cells.js';
 import { collectTile, bestRides } from '../public/app-ext/regional/access/local-rides.js';
 import { findLocal } from '../public/app-ext/regional/access/local-search.js';
 
@@ -13,26 +13,28 @@ const from = ['평창버스터미널', '', 'p', 124867, 22188];
 const to = ['장평시외버스터미널', '', 'p', 126728, -2146];
 
 test('every regional tile and sampled one-seat ride agrees with the game bus network', t => {
-  assert.equal(grid.v, 2);
+  assert.equal(grid.v, 3);
+  assert.ok(Buffer.byteLength(read('app-ext/regional/bus-cells')) <= 8192);
   let tiles = 0, cases = 0, matched = 0, limited = 0;
   for (const [bit, region] of REGIONS.entries()) {
     const path = 'bus/' + region + '/';
     const byName = new Map();
     for (const key of JSON.parse(read(path + 'index'))) {
       const [u, v] = key.split('_').map(Number);
-      const [left, top, width, data] = grid.grid[bit];
-      const offset = 2 * ((v - top) * width + u - left);
-      const bits = ALPHABET.indexOf(data[offset]) | ALPHABET.indexOf(data[offset + 1]) << 6;
+      const [left, top, width] = grid.grid[bit];
+      const bits = tileMask(grid.grid[bit], (v - top) * width + u - left);
       assert.ok(bits > 0, region + '/' + key);
       const raw = read(path + 't_' + key);
       assert.ok(Buffer.byteLength(raw) <= 163840);
       const tile = JSON.parse(raw);
       byName.set(key, tile);
+      let expected = 0;
       for (const [x, z] of tile.s) {
-        const i = Math.min(2, Math.floor((x - u * 80000) / (80000 / 3)));
+        const i = Math.min(5, Math.floor((x - u * 80000) / (80000 / 6)));
         const j = Math.min(3, Math.floor((z - v * 80000) / 20000));
-        assert.ok(bits & (1 << (3 * j + i)), region + '/' + key);
+        expected |= 1 << (6 * j + i);
       }
+      assert.equal(bits, expected, region + '/' + key);
       const anchor = stop({ name: tile.s[0][4], x: tile.s[0][0] / 10, z: tile.s[0][1] / 10 });
       collectTile(new Map(), region, tile, anchor, anchor);
       tiles++;
@@ -65,8 +67,7 @@ test('every regional tile and sampled one-seat ride agrees with the game bus net
     }
     assert.ok(checks > 0, region);
   }
-  assert.equal(grid.grid.reduce((sum, [, , , data]) =>
-    sum + data.match(/../g).filter(cell => cell !== 'AA').length, 0), tiles);
+  assert.equal(grid.grid.reduce((sum, [, , , , data]) => sum + data.length / 4, 0), tiles);
   t.diagnostic(JSON.stringify({ tiles, cases, matched, limited }));
 });
 
@@ -150,5 +151,35 @@ test('edge-of-tile walks keep Jeolla connections and recover a Yanggu stop pair'
     assert.ok([...routes.values()].some(({ calls }) =>
       calls.some(c => c.point.stop[0] === start && c.point.start <= 1200 &&
         calls.some(d => d.index > c.index && d.point.stop[0] === end && d.point.end <= 1200))), start);
+  }
+});
+
+test('packed tiles across empty groups preserve boundary stops and reject truncated masks', () => {
+  const region = [0, 0, 6, 'hAB', 'BAAA' + 'AAAg' + 'CAAA'];
+  assert.equal(tileMask(region, 0), 1);
+  assert.equal(tileMask(region, 5), 1 << 23);
+  assert.equal(tileMask(region, 7), 0);
+  assert.equal(tileMask(region, 12), 2);
+  assert.equal(tileMask(region, 18), 0);
+  const bad = grid.grid.slice();
+  bad[0] = [...region.slice(0, 4), 'BAAA'];
+  assert.throws(() => planTiles({ v: 3, grid: bad }, from, to), /Invalid bus grid/);
+});
+
+test('sparse tiles leave room for mountain and river village stops', () => {
+  for (const [x, z, u, v, start, end] of [
+    [112031.3, 38035.1, 108654.3, 30929.1, '미고개', '계야강'],
+    [-7853.6, 166266.9, -12547.6, 168730.9, '오류동', '원나포']
+  ]) {
+    const a = ['A', '', 'p', x, z], b = ['B', '', 'p', u, v];
+    const { files } = planTiles(grid, a, b);
+    assert.ok(files.length <= MAX_FILES);
+    const routes = new Map();
+    for (const { region, key } of files) {
+      collectTile(routes, region, JSON.parse(read('bus/' + region + '/t_' + key)), a, b);
+    }
+    const [ride] = bestRides(routes, a, b);
+    assert.equal(ride.from[0], start);
+    assert.equal(ride.to[0], end);
   }
 });

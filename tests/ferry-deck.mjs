@@ -67,6 +67,24 @@ put(st.car.pos, -3.1, F.DECK_Y, 14); go(.2); assert.equal(st.deckCar, true); P.s
 // 5) 운항이 끝나도 가던 길은 간다
 st.mode = 'drive'; st.car.pos.set(KM, 0, KM); P.set(R.a.land[0], GY, R.a.land[1]); go(.2); { let n = 0; while (fe.state(0).at && n++ < 700) { R.off += 2; go(.1); } }
 G.hour = 23; go(5); assert.equal(fe.state(0).at, null, 'still under way'); { let n = 0; while (fe.state(0).on && n++ < 4000) { R.off += 2; go(.1); } } assert.equal(fe.state(0).at, 'a'); assert.equal(fe.stats.cars, 0);
+// A new map may be live by the time the old scene is torn down.
+const instances = fe.meshes.filter(mesh => mesh.isInstancedMesh);
+assert.equal(instances.length, 3);
+const events = new Map();
+for (const obj of [...instances, ...fe.meshes.map(mesh => mesh.geometry)]) {
+  events.set(obj, 0);
+  obj.addEventListener('dispose', () => events.set(obj, events.get(obj) + 1));
+}
+assert.ok(S.list.length > 0);
+G.streamer.collider = new ChunkCollider();
+const replacement = F.createFerries({ THREE, scene, assetUrl: p => p });
 fe.dispose(); assert.equal(S.list.length, 0, 'solids removed');
+fe.dispose();
+fe.update(.1, P);
+assert.equal(S.list.length, 0);
+assert.equal(G.ferries, replacement);
+assert.ok([...events.values()].every(count => count === 1), 'release each instance and active geometry once');
+replacement.dispose();
+assert.equal(G.ferries, undefined);
 console.log(`ferry deck: ramp, ride (${most} others aboard), stairs, crew, end of service OK`);
 process.exit(0);

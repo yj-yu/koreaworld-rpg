@@ -131,7 +131,19 @@ export function createHarbourYards({ THREE, scene, assetUrl }) {
     detail.end(); api.shown = sh; mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; kindA.needsUpdate = true;
   };
   api.mesh = mesh; api.stackMesh = stacks; api.detail = detail;
-  api.dispose = () => { disposed = true; scene.remove(mesh); scene.remove(stacks); detail.dispose(); geo.dispose(); mat.dispose(); sgeo.dispose(); smat.dispose(); };
+  api.dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    scene.remove(mesh);
+    scene.remove(stacks);
+    detail.dispose();
+    mesh.dispose();
+    stacks.dispose();
+    geo.dispose();
+    mat.dispose();
+    sgeo.dispose();
+    smat.dispose();
+  };
   if (globalThis.__game) globalThis.__game.harbourYards = api;
   return api;
 }

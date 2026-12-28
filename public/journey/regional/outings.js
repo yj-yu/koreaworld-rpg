@@ -54,9 +54,19 @@ function* sail(time, blocked) {
 
 // No geometry here. The tracker still checks the actual endpoint before
 // handing off automatically. A relation may have several disjoint runs.
-function* rambles(rows) {
-  const byKey = new Map(rows.map(row => [row.key, row]));
+function* rambles(rows, slots) {
+  if (slots < 1) return;
+  const byKey = slots === 1 ? null : new Map(rows.map(row => [row.key, row]));
   for (const row of rows) {
+    // A single-stage run cannot seed a pair. With just one slot left,
+    // offer every valid stage once, without implying a connection.
+    if (row.parts === 1 || slots === 1) {
+      if (row.length > 0 && row.length <= 25000) yield {
+        kind:row.group === 'cycle' ? 'cycle' : 'walk',
+        ids:['trails:' + row.key], metres:row.length, gain:row.gain, views:row.views, first:row,
+      };
+      continue;
+    }
     const ids = [];
     let metres = 0, gain = 0, views = 0;
     const prefix = row.key.slice(0, row.key.lastIndexOf('-') + 1);
@@ -77,9 +87,9 @@ function* rambles(rows) {
   }
 }
 
-export function outingOptions({ rows, time, weather }) {
+export function outingOptions({ rows, time, weather, slots = maxStops }) {
   const blocked = hold(weather);
-  return [...deliveries(time, blocked), ...sail(time, blocked), ...rambles(rows)];
+  return [...deliveries(time, blocked), ...sail(time, blocked), ...rambles(rows, slots)];
 }
 
 const normalized = text => text.toLowerCase().replace(/\s/g, '');
@@ -97,7 +107,7 @@ export function searchOutings(options, { index, ids, origin, recent, t, mode, qu
     const skip = Number(option.ids[0] === ids.at(-1));
     if (ids.length + option.ids.length - skip > maxStops) continue;
     const append = option.ids.slice(skip);
-    if (append.some(id => chosen.has(id) || (fresh && seen.has(id)))) continue;
+    if (!append.length || append.some(id => chosen.has(id) || (fresh && seen.has(id)))) continue;
     // A stage represents travel, whereas a port is a shared transfer point.
     // Both A-B-C and B-C may extend an itinerary ending at A. Only count
     // the distance and ascent of the new sections, and show them once.

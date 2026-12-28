@@ -1,6 +1,7 @@
 // 구간단속(traffic-ext/section-cam.js): 평균 속도, 시작과 끝 순간 가운데 무거운 하나, 방향과 높이, 날씨 제한, 실제 길 위의 자리
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { SECTIONS, SEC_MSG, createSectionCam, gateAt, sectionLimit, worst } from '../public/traffic-ext/section-cam.js';
 import { createSchoolCam } from '../public/traffic-ext/school-cam.js';
 import { wetSpeed } from '../public/traffic-ext/regional.js';
@@ -42,7 +43,7 @@ for (const [o, why] of [[{ z: 30 }, '옆길'], [{ deck: 8 }, '고가 위아래�
 for (const car of [{ vid: 'ambulance' }, { vid: 'sedan', ai: {} }]) { G.st.car = car; assert.equal((await run(() => 130)).in, 0); } G.st.car = { vid: 'sedan' };
 
 // 자리: 문마다 게임의 고속도로 위에 있고, 그 길의 달리는 방향이 문의 방위와 같다
-const atlas = JSON.parse(src('public/data/korea-atlas.json')), packs = readPacks(url('public/korea').pathname, atlas.rTiles);
+const atlas = JSON.parse(src('public/data/korea-atlas.json')), packs = readPacks(fileURLToPath(url('public/korea')), atlas.rTiles);
 for (const s of SECTIONS) {
   const straight = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) / 1000; assert.ok(straight < s.km && straight > s.km * .8, s.n + ' 길이 ' + straight);
   for (const g of [s.a, s.b]) {

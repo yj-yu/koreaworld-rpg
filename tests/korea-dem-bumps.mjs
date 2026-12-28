@@ -26,7 +26,7 @@ const HALL = xz(36.3504, 127.3845), HALL_GROUND = 58;
 const DURYU = (l => xz(l.lat, l.lon))(WORLD_STATIC.heroLandmarks.find(l => l.id === 'daegu-83-tower'));
 // Seomyeon in Busan, beside a 427 m mountain: the overview is not flat, the towers of the block explain the mound (EDGE: a mound over a tile edge there)
 const SEO = xz(35.1565, 129.0564), EDGE = [184000, 267300];
-const bumps = [[...SEO, 75, 25], [...EDGE, 45, 20], [...HALL, 75, 27], [...DURYU, 75, 60], [...DS1, 45, 30], [...SEAM, 40, 20], [...YONG, 45, 30]];
+const bumps = [[88381, 27309, 75, 25], [88607, 26841, 75, 25], [...SEO, 75, 25], [...EDGE, 45, 20], [...HALL, 75, 27], [...DURYU, 75, 60], [...DS1, 45, 30], [...SEAM, 40, 20], [...YONG, 45, 30]];
 const ground = (x, z) => {
   let h = Math.abs(x - HALL[0]) < 4000 && Math.abs(z - HALL[1]) < 4000 ? HALL_GROUND : 50;
   for (const [bx, bz, r, a] of bumps) { const d = Math.hypot(x - bx, z - bz); if (d < r) h += a * .5 * (1 + Math.cos(Math.PI * d / r)); }
@@ -130,6 +130,26 @@ const relief = (t, x, z, r) => { let lo = 1e9, hi = -1e9; for (let dz = -r; dz <
   const t = await tile(Math.floor(DURYU[0] / 1000), Math.floor(DURYU[1] / 1000)), h = hAt(t, ...DURYU);
   assert.ok(h > ground(...DURYU) - 5, `Duryusan kept: ${h.toFixed(1)} vs ${ground(...DURYU).toFixed(1)}`);
   console.log(`[PASS] 4c. Daegu 83 Tower keeps its hill (${h.toFixed(1)} m)`);
+}
+// 4d. At Wonju the exclusion covers two wings and a long footbridge.
+// Replacing the buildings must not lower the ridge or the road beyond.
+{
+  const { setSeoulHeroLandmarks } = await import('../src/districts.js');
+  const sites = WORLD_STATIC.heroLandmarks;
+  const north = await tile(88, 26), south = await tile(88, 27);
+  setSeoulHeroLandmarks(sites.filter(l => l.id !== 'wonju-hira'));
+  try {
+    const before = KS.createKoreaStreamer({ scene: null, manifest: man, assetUrl: p => p, seoulOv: null, seoulTilesByNum: new Map() });
+    await before.readyP;
+    for (const [tz, current] of [[26, north], [27, south]]) {
+      const original = decodeTerrainTile(await before.buildTerrain(88, tz));
+      const changed = original.heights.findIndex((h, i) => h !== current.heights[i]);
+      assert.equal(changed, -1, 'Wonju relief changed in tile 88,' + tz);
+    }
+  } finally {
+    setSeoulHeroLandmarks(sites);
+  }
+  console.log('[PASS] 4d. Wonju ridge and road retain the original heights');
 }
 // One Pyeongchang ground tile straddles four z14 Terrarium images.
 // Distinct plateaus expose stale cursor reuse across either image boundary.

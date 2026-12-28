@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { buildCoach } from './coach.mjs';
 import { buildRail } from './rail.mjs';
+import { coachNames } from './terminal-names.mjs';
 import { groupTrips, encodeServices, walkLinks } from './pack.mjs';
 
 const dest = new URL('../../public/data/intermodal/', import.meta.url);
@@ -35,5 +36,6 @@ for (const [i, feed] of feeds.entries()) {
   put(filename, bytes);
 }
 directory.walks = walkLinks(directory.stops);
+directory.coachNames = coachNames(directory.stops.slice(0, directory.modes[0].size));
 console.log('walk links', directory.walks.length);
 put('directory.json', Buffer.from(JSON.stringify(directory) + '\n'));

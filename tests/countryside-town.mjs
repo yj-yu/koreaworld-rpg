@@ -30,6 +30,33 @@ assert(Math.cos(back[0].yaw - 6.28) > .999 && Math.abs(back[1].yaw - 1.5) < .02,
 assert.equal(all.length, places.count);
 for (const p of all) assert(places.near(p.x, p.z, 0).includes(p), 'a place far from the middle of its town is found');
 
+// A shared cell is not a reason to decode a town. Exercise both sides
+// of zero, including a rental yard whose edge reaches past its centre.
+const outskirts = createPlaces(encodeTowns([
+  {name:'충북|보은군|가면', places:[
+    {x:-1204,z:-1,yaw:0,role:'notice'}, {x:-4,z:-1,yaw:0,role:'rental'},
+  ]},
+  {name:'충북|보은군|나면', places:[{x:1500,z:20,yaw:0,role:'rest'}]},
+]));
+assert.deepEqual(outskirts.near(4,-1,0), []);
+assert.equal(outskirts.retained(), 0);
+assert.deepEqual(outskirts.near(3.5,-1,0), []);
+assert.deepEqual(outskirts.near(3.49,-1,0).map(p => p.role), ['rental']);
+assert.equal(outskirts.retained(), 1);
+outskirts.clear();
+assert.deepEqual(outskirts.near(174,-1,170), []);
+assert.equal(outskirts.retained(), 0);
+assert.deepEqual(outskirts.near(173,-1,170).map(p => p.role), ['rental']);
+
+// Compare the ordinary streaming radius against a full scan in grid order.
+const travel = createPlaces(data.towns,32);
+for (let i = 0; i < all.length; i += 37) {
+  const x = all[i].x + 160, z = all[i].z - 25;
+  const expected = all.filter(p => Math.hypot(p.x-x,p.z-z) < 170 + p.r);
+  assert.deepEqual(travel.near(x,z,170), expected);
+}
+assert.ok(travel.retained() <= 32);
+
 const names = new Set(all.map(p => [p.sido, p.county, p.town].join()));
 assert(names.size > 1000, `${names.size} towns`);
 const of = role => all.filter(p => p.role === role);

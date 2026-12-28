@@ -1543,8 +1543,12 @@ export function* landmarkSteps({
     if (e._li >= 0) SR[e._li] = 0;
     if (!e.nearPromise) {
       const gen = e.nearGen;
+      // A rapid return can start a new load for this same entry. Never install
+      // the old model's trees, lighting or fountains on the replacement visit.
+      const current = () => !disposed && gen === e.nearGen;
       e.nearPromise = (e.glb
-        ? getGltfLoader().then(l => l.loadAsync(e.glb)).then(async gltf => {
+        ? getGltfLoader().then(l => current() ? l.loadAsync(e.glb) : null).then(async gltf => {
+          if (!current()) { if (gltf) disposeGlb(gltf.scene); return e; }
           gltf.scene.updateMatrixWorld(true);
           gltf.scene.traverse(o => {
             if (!o.isMesh) return;
@@ -1556,9 +1560,9 @@ export function* landmarkSteps({
               if (e.id.startsWith('gangnam-')) eveningWall(m);
             }
           });
-          if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun(-walls)?|gwanghwamun|bongeunsa|kaist-campus|daejeon-district-.+)$/.test(e.id)) await import('./night.js').then(M => M.prepareNight(e, gltf.scene, pbrSource)).catch(console.warn);
-          if (/palace-gate-(dae|don)h/.test(e.glb)) await import('./night.js').then(M => M.lightPalace(e.glb.match(/gate-(\w+)/)[1], gltf.scene, undefined, e.nearGroup)).catch(console.warn);
-          if (/^(gwanghwamun-(square|statues)|cheonggye-plaza|seoul-(plaza|arts-center)|civic-.+-office)$/.test(e.id)) await fountains().then(M => M.prepareFountains(THREE, e, gltf.scene, screenTime, heightAt)).catch(console.warn);
+          if (/^(ifc-parc1|parc1|myeongdong-cathedral|sungnyemun|heunginjimun(-walls)?|gwanghwamun|bongeunsa|kaist-campus|daejeon-district-.+)$/.test(e.id)) await import('./night.js').then(M => current() && M.prepareNight(e, gltf.scene, pbrSource)).catch(console.warn);
+          if (/palace-gate-(dae|don)h/.test(e.glb)) await import('./night.js').then(M => current() && M.lightPalace(e.glb.match(/gate-(\w+)/)[1], gltf.scene, undefined, e.nearGroup)).catch(console.warn);
+          if (/^(gwanghwamun-(square|statues)|cheonggye-plaza|seoul-(plaza|arts-center)|civic-.+-office)$/.test(e.id)) await fountains().then(M => current() && M.prepareFountains(THREE, e, gltf.scene, screenTime, heightAt)).catch(console.warn);
           // 거리 모델(*-street)은 부품 재질 이름을 다른 모듈이 찾으므로(media-poles 화면, street-clear) 그대로 둔다
           // 같은 셰이더,같은 텍스처를 쓰는 부품을 한 번에 그린다(부품별 거칠기,금속성,발광색,UV 변환은 셰이더 배열, 화면 같음)
           const mg = (globalThis.__koopLmMerge ?? (mergeParts?.() ? 1 : 0)) && !e.ride && !/street$/.test(e.id) && !gltf.animations.length && !(FIT_ID.test(e.id) || e.id.startsWith('palace-hanok-') || FIT_TILT.has(e.id) || e.fitProps);
@@ -1567,9 +1571,10 @@ export function* landmarkSteps({
           const grow = e.treePts?.length && pbrSource?.addTrees && await import('./groves.js').catch(console.warn);
           const g = gltf.scene;
           const grass = /^palace-\w+(neung|reung|unmyo)$/.test(e.id) && await turf().catch(console.warn); // 왕릉 봉분과 단의 잔디
+          if (!current()) { disposeGlb(g); return e; }
           if (!MM) grass?.growTurf?.(g);
           if (!MM) await warmObj(g);
-          if (disposed || gen !== e.nearGen) { disposeGlb(g); return e; }
+          if (!current()) { disposeGlb(g); return e; }
           g.updateMatrixWorld(true);
           const parts = MM ? new THREE.Group() : e.nearGroup;
           const gMats = new Set(), ms = [];
@@ -1594,9 +1599,10 @@ export function* landmarkSteps({
             // Link only the materials that survive merging. Keep this generation
             // detached until its shaders are ready, even if the site is evicted.
             const merged = await MM.mergeLandmarkGlbSoft(parts, gMats);
+            if (!current()) { disposeGlb(parts); return e; }
             grass?.growTurf?.(parts);
             await warmObj(parts);
-            if (disposed || gen !== e.nearGen) { disposeGlb(parts); return e; }
+            if (!current()) { disposeGlb(parts); return e; }
             for (const o of parts.children.slice()) e.nearGroup.add(o);
             e.merged = merged;
           }

@@ -136,6 +136,39 @@ function improveFeeders(legs, routes, services, index, query) {
   return changes || legs;
 }
 
+// The earliest label at a boarding bay can be a walk from the previous
+// stop, even when both buses serve the very same bay in time. Inspect
+// just the overlap of the selected runs, after feeder times are final.
+// Keep the first departure, last arrival and both service origins intact.
+function avoidCrossings(legs, routes, services) {
+  for (let i = legs.length - 2; i > 0; i--) {
+    if (legs[i].type !== 'walk') continue;
+    const first = legs[i - 1], second = legs[i + 1];
+    const exits = routes[first.route].stops, entries = routes[second.route].stops;
+    const a = services[first.route].elapsed, b = services[second.route].elapsed;
+    const inbound = first.arrive - a[first.end], outbound = second.depart - b[second.start];
+    // Prefer the last usable visit of the onward bus on a loop. Never
+    // substitute a matching sign or the opposite side of the road.
+    const calls = new Map();
+    for (let j = second.start; j >= 0; j--) {
+      if (outbound + b[j] < first.arrive + CHANGE_MINUTES) break;
+      if (!calls.has(entries[j])) calls.set(entries[j], j);
+    }
+    for (let end = first.end; end < exits.length; end++) {
+      const arrive = inbound + a[end];
+      if (arrive + CHANGE_MINUTES > second.depart) break;
+      const stop = exits[end], start = calls.get(stop);
+      if (start == null || stop === first.from || stop === second.to) continue;
+      const depart = outbound + b[start];
+      if (arrive + CHANGE_MINUTES > depart) continue;
+      Object.assign(first, { end, to: stop, arrive });
+      Object.assign(second, { start, from: stop, depart });
+      legs.splice(i, 1);
+      break;
+    }
+  }
+}
+
 function itinerary(label, services, query, routes, index) {
   if (!label) return empty('unreachable');
   if (!Number.isFinite(label.arrive)) return empty('ended');
@@ -162,6 +195,7 @@ function itinerary(label, services, query, routes, index) {
   legs.reverse();
   delayFeeders(legs, services, query);
   const trip = improveFeeders(legs, routes, services, index, query);
+  avoidCrossings(trip, routes, services);
   return { status: 'ok', legs: trip, arrive: label.arrive, estimated: trip.some(leg => leg.estimated) };
 }
 

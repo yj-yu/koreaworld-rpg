@@ -29,9 +29,13 @@ const files = new Map();
 export function landAt(x, z) {
   const gx = Math.floor(x / LC);
   const gz = Math.floor(z / LC);
-  const file = path.join(ROOT, `public/korea/lc_${gx}_${gz}.bin`);
-  if (!files.has(file)) files.set(file, fs.existsSync(file) ? zlib.inflateRawSync(fs.readFileSync(file)) : null);
-  const bytes = files.get(file);
+  const tile = gx * 1e4 + gz; // asked for by the million: no path is put together for a tile that is known
+  let bytes = files.get(tile);
+  if (bytes === undefined) {
+    const file = path.join(ROOT, `public/korea/lc_${gx}_${gz}.bin`);
+    bytes = fs.existsSync(file) ? zlib.inflateRawSync(fs.readFileSync(file)) : null;
+    files.set(tile, bytes);
+  }
   if (!bytes) return null;
   const k = Math.floor((z - gz * LC) / 40) * SIDE + Math.floor((x - gx * LC) / 40);
   const bits = 8 + SIDE * SIDE;

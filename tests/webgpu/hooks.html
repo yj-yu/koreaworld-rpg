@@ -51,6 +51,16 @@ window.api = {
     scene.remove(...boxes);
     return { calls, right: seen.camera === seen.calls, objects: seen.objects.size, quick: R.picture.quick.drawn > quick, dark: dark[at], lit: lit[at] };
   },
+  // Points with a hook of their own, as the smoke of tyres has for its size and the lights over people for their places: nothing is
+  // there before the first call. A disc one metre wide, in a world drawn smaller than the canvas.
+  async points() {
+    const px = { value: 0 }, view = new T.Vector4(), g = new T.BufferGeometry(); let calls = 0; g.setAttribute('position', new T.BufferAttribute(new Float32Array(3), 3)); g.setDrawRange(0, 0);
+    const m = new T.ShaderMaterial({ uniforms: { uPx: px }, vertexShader: 'uniform float uPx; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = uPx / -p.z; }', fragmentShader: 'void main() { if (length(gl_PointCoord - .5) > .5) discard; gl_FragColor = vec4(1., 0., 0., 1.); }' });
+    const p = new T.Points(g, m); p.frustumCulled = false; await draw(8); const empty = await shot();
+    p.onBeforeRender = (r, s, c, own, look) => { calls += +(own === g && look === m && s === scene); r.getCurrentViewport(view); const high = r.getRenderTarget()?.height || r.domElement.height; px.value = (high === view.w ? high : 0) * .5 * c.projectionMatrix.elements[5]; g.attributes.position.setXYZ(0, 1, .02, 0); g.attributes.position.needsUpdate = true; g.setDrawRange(0, 1); };
+    scene.add(p); await draw(40); const { x, z } = apart(await shot(), empty, 60); scene.remove(p); await draw(24);
+    return { calls, scale: R.picture.scale, wide: x[1] - x[0], deep: z[1] - z[0], at: (x[0] + x[1]) / 2 };
+  },
   // A village that is fitted to the ground while it is on screen (props/landmark-ground.js): its shape is thrown away and comes back
   // with points in floats instead of whole numbers. How far the picture is from the one before, with the board there and without it.
   async fitted() {

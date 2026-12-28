@@ -53,7 +53,7 @@ export function returnView(sheet, ctx, ui, state, handlers) {
     const p = group();
     text(t(visit.sameDay ? '오늘 안에 복귀 가능' : '다음 날 이후 도착'), p);
     describe(visit.back, p);
-    if (visit.last && visit.last.start >= trip.end) {
+    if (visit.last) {
       const last = group();
       text(t('오늘 복귀할 수 있는 마지막 출발') + ' ' + clock(visit.last.start), last);
       note(t('최대 체류 시간') + ' ' + duration(visit.last.start - trip.end), last);

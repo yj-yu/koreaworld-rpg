@@ -71,12 +71,24 @@ const load1 = id => () => CABLEWAYS.find(c => c[0] === 'cable-' + id)[4]();
   const Y = line('yeosu'), [x, z] = xz(...Y.ends[0].at), W = await visit('cable-yeosu', load1('yeosu'), ...Y.ends[0].at); W.set(2026, 12, 27, 12).run(2);
   assert.ok(W.mesh(), 'the line is built'); assert.ok(W.triangles() < 20000, W.triangles() + ' triangles'); assert.equal(W.shown.size, 1, 'one draw'); assert.equal(W.mesh().castShadow, false);
   const g = W.P.gate(0); assert.ok(Math.hypot(g.x - x, g.z - z) < 95 && !inBuilding(g.x, g.z)); W.go(g.x, g.z).run(.6);
-  let o = W.offers(); const buy = o.filter(e => e.label.includes('표 사기')); assert.equal(buy.length, 4); const won = W.won; await buy.find(e => e.label.includes('왕복') && e.label.includes('유리')).run(); assert.equal(won - W.won, 24000);
+  let o = W.offers(); const buy = o.filter(e => e.label.includes('표 사기')); assert.equal(buy.length, 4); const won = W.won;
+  const charge = W.K.pay;
+  W.K.pay = async (price, valid) => { await Promise.resolve(); return valid() && charge(price); };
+  const pending = buy[0].run();
+  W.G.weather.mode = 'wind'; await pending;
+  assert.equal(W.won, won); assert.equal(W.P.tickets.now, null);
+  W.G.weather.mode = 'clear'; W.K.pay = charge;
+  const glass = buy.find(e => e.label.includes('왕복') && e.label.includes('유리'));
+  await Promise.all([glass.run(), buy[0].run()]); await buy[1].run(); assert.equal(won - W.won, 24000);
   o = W.offers(); const go = o.find(e => e.label.includes('방면 타기')); assert.ok(go && go.label.includes('자산정류장') && go.label.includes('2')); go.run(); ride(W, 40); assert.ok(W.P.me, 'in a cabin'); assert.ok(isGlass(Y, W.P.me.i), 'with a glass floor'); assert.equal(W.P.tickets.now.left, 1);
   assert.equal(W.G.st.airView != null, true, 'eyes in the cabin'); let high = 0; for (let i = 0; i < 24; i++) { ride(W, 10); high = Math.max(high, W.pos.y); } assert.ok(high > 24, `${high.toFixed(0)} m over the harbour`); assert.ok(W.said.some(s => s.includes('여수항')));
   ride(W, 120); assert.equal(W.P.me, null); const [ux, uz] = xz(...Y.ends[1].at); assert.ok(Math.hypot(W.pos.x - ux, W.pos.z - uz) < 95, 'at the other station'); assert.equal(W.G.st.airView, null); assert.ok(W.said.at(-1).includes('자산정류장'));
   // a gale: nobody boards, the cabins stand still, the ticket stays
-  W.G.weather.mode = 'wind'; W.run(1); assert.ok(W.P.held); const T = W.P.T; W.run(3); assert.equal(W.P.T, T); assert.ok(!W.offers().some(e => e.label.includes('방면'))); W.G.weather.mode = 'clear'; W.run(1); assert.ok(W.P.T > T); assert.equal(W.P.tickets.now.left, 1);
+  W.G.weather.mode = 'wind'; go.run(); assert.ok(!W.P.waiting && !W.P.me); W.run(1); assert.ok(W.P.held); const T = W.P.T; W.run(3); assert.equal(W.P.T, T); assert.ok(!W.offers().some(e => e.label.includes('방면'))); W.G.weather.mode = 'clear'; W.run(1); assert.ok(W.P.T > T); assert.equal(W.P.tickets.now.left, 1);
+  const old = W.P.tickets.use();
+  W.K.kept.ticket = { ...old, left: 1 };
+  W.P.tickets.giveBack(old);
+  assert.equal(W.P.tickets.now.left, 1, 'cancelled cabin cannot credit a replacement ticket');
   W.P.dispose(); assert.equal(W.shown.size, 0); assert.equal(W.G.streamer.collider.extra.length, 0);
 }
 // ---- Mokpo: off at the station on the way; Daedunsan: two cabins, the wait is that of the timetable
