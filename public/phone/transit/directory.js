@@ -160,15 +160,25 @@ function facilityAlias(q, filter) {
   return null;
 }
 
-// Only scan route names for plausible bus numbers. Pool branches with the
-// exact public label, including loops and short workings. Discard this
-// one-byte-per-stop scratch space after the search.
+// The phone prints the agency label verbatim, including village names,
+// directions and punctuation. Keep separators significant: 2-S is not 2S.
+// Most labels and signs are already lowercase or Hangul with no spaces.
+function sameLabel(value, q) {
+  const s = String(value);
+  return s === q || (/[^\da-z가-힣~_.()-]/.test(s) && normalize(s) === q);
+}
+
+// Pool only exact public labels, including loops and short workings.
+// The one-byte-per-stop scratch space is discarded after each search.
 function lineCalls(pack, q, minute) {
-  if (!/^[a-z]?\d{1,5}(?:-\d{1,4})?[a-z]?번?$/.test(q)) return null;
-  const number = q.replace(/번$/, '');
+  if (!/\d/.test(q) && (q.length < 2 || !/[가-힣]/.test(q))) return null;
+  const label = q.replace(/(\d[a-z]?)번$/, '$1');
   let flags;
   for (const route of pack.routes || []) {
-    if (normalize(route.name).replace(/번$/, '') !== number) continue;
+    if (route.name == null) continue;
+    const name = String(route.name);
+    if (!sameLabel(name, label) && !(name.includes('번') &&
+        normalize(name).replace(/(\d[a-z]?)번$/, '$1') === label)) continue;
     flags ??= new Uint8Array(pack.stops.length);
     markCalls(flags, route, pack.stops, minute);
   }
@@ -181,8 +191,12 @@ export function findStops(pack, origin, query, names, match, filter, use, minute
   const q = normalize(query);
   const alias = q && facilityAlias(q, filter);
   const role = use === 'board' ? BOARD : use === 'exit' ? EXIT : 0;
-  const index = indexFor(pack, minute, role);
   const line = q && lineCalls(pack, q, minute);
+  // The selected service already has its own direction and day flags.
+  // Build the full directory only for a facility filter or a competing
+  // exact stop name/code, not for every village line lookup.
+  let index = !line || filter ? indexFor(pack, minute, role) : null;
+  const nativeId = alias || ((line || pack.id?.startsWith('kr-')) && /[가-힣]/.test(q));
   const hubs = filter || (q && !line) ? hubLinks(pack, index, role) : null;
   // Most labels keep their native spelling. Avoid a second name or
   // initials scan when the display translation returns the same string.
@@ -192,25 +206,31 @@ export function findStops(pack, origin, query, names, match, filter, use, minute
     return display !== s && match(display, q) && (!alias || !differentDirection(display, q));
   };
   const exact = s => {
-    if (normalize(s) === q) return true;
+    if (sameLabel(s, q)) return true;
     const display = names(s);
     return display !== s && normalize(display) === q;
   };
   return closest(pack.stops, origin, (stop, position) => {
-    if (role && !(index.flags[position] & role)) return false;
+    if (role && index && !(index.flags[position] & role)) return false;
     const links = hubs?.get(stop);
     if (filter && category(stop.name) !== filter && !links?.some(h => h.kind === filter)) return false;
     if (!q) return 1;
-    // A Korean facility suffix cannot match the digits, Latin letters
-    // or Hangul initials of a platform code. Keep native script IDs.
-    const checkId = !alias || /[가-힣]/.test(stop.id);
-    if (checkId && normalize(stop.id) === q) return 4;
+    // A syllable cannot match an ASCII platform code even after the
+    // phone's initials conversion. Keep codes written in native script.
+    const checkId = !nativeId || /[가-힣]/.test(stop.id);
+    const code = checkId && normalize(stop.id) === q;
     if (line) {
       // Preserve exact platform names and codes. Partial digits in an
       // unrelated national ID would otherwise crowd out the real line.
-      if (exact(stop.name)) return 3;
-      return line[position] & (role || BOARD | EXIT) ? 2 : 0;
+      const called = line[position] & (role || BOARD | EXIT);
+      if (!code && !exact(stop.name)) return called ? 2 : 0;
+      if (!called && role) {
+        index ??= indexFor(pack, minute, role);
+        if (!(index.flags[position] & role)) return 0;
+      }
+      return code ? 4 : 3;
     }
+    if (code) return 4;
     // A village name often occurs in every nearby school, junction and
     // industrial park. Keep its own platforms ahead of those partial hits.
     const named = matches(stop.name);
