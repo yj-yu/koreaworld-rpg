@@ -8,6 +8,27 @@ import { lathe } from './parts.js';
 const SOIL = [.42, .32, .23];
 const FILM = [.14, .14, .15];
 const ROWS = 3;
+const rowCrop = (day, region, seed, row) => crop(day, region, hash(seed, row, 132));
+const redPods = day => day > 205;
+const autumnTint = day => Math.max(0, Math.min(1, (day - 275) / 30));
+
+// Only the three planted rows and visible leaves can change a garden's
+// colour or shape. A bare patch in January shouldn't rebuild every day.
+export function gardenState(state, t, region, { day, bare }) {
+  if (t.kind === 'tree') {
+    const leaf = bare ? 0 : leaves(day);
+    state.push(persimmons(day), leaf > .15 ? leaf : 0, leaf > .15 ? autumnTint(day) : 0);
+    return;
+  }
+  const seed = Math.floor(t.draw * 9999);
+  for (let row = 0; row < ROWS; row++) {
+    const kind = rowCrop(day, region, seed, row);
+    state.push(kind);
+    if (!kind || kind === 'garlic' || kind === 'scallion') continue;
+    state.push(grown(day, kind));
+    if (kind === 'pepper') state.push(+redPods(day));
+  }
+}
 
 const PLANTS = {
   pepper: { every: .45, film: true, draw(S, u, y, v, size, q, day) {
@@ -16,7 +37,7 @@ const PLANTS = {
     S.rock(u, y + h * .12, v, .2 * size, h * .46, .2 * size, tint([.2, .4, .17], .85 + .4 * q), { seed: 1 + Math.floor(q * 50), sides: 4, rows: 2, rough: .3, sunk: 0 });
     if (size < .9) return;
     // the first pods turn red at the end of July
-    const red = day > 205;
+    const red = redPods(day);
     for (let k = 0; k < 2; k++) S.blade(u + (k ? -.09 : .08), y + h * .5, v + (k ? -.14 : .14), -.12, .035, k + q, .01, red ? [.75, .1, .07] : [.35, .55, .2]);
   } },
   cabbage: { every: .45, draw(S, u, y, v, size, q) {
@@ -47,7 +68,7 @@ export function patch(out, at, t, { region, day }) {
   const wide = t.d / ROWS;
   for (let j = 0; j < ROWS; j++) {
     const v = (j - (ROWS - 1) / 2) * wide;
-    const kind = crop(day, region, hash(seed, j, 132));
+    const kind = rowCrop(day, region, seed, j);
     const plant = PLANTS[kind];
     const [a, b] = [-t.l / 2 + .05, t.l / 2 - .05];
     const p = (u, w, up) => [u, at.ground(u, v + w) + up, v + w];
@@ -93,7 +114,7 @@ export function persimmon(out, at, t, { day, bare }) {
   twigs.forEach(([a, b]) => near.bar(a, b, .018, .007, 3, bark));
   const leaf = bare ? 0 : leaves(day);
   if (leaf > .15) {
-    const autumn = Math.max(0, Math.min(1, (day - 275) / 30));
+    const autumn = autumnTint(day);
     const col = mix([.24, .4, .16], [.72, .36, .12], autumn);
     tips.forEach(([x, y, z], i) => {
       const r = .32 + .3 * leaf;

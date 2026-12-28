@@ -1,0 +1,19 @@
+{
+  "id": "naju-nampa-house",
+  "kind": "landmark",
+  "name": "Nampa House, Naju (나주 남파고택)",
+  "files": [
+    "models/heroes/naju-nampa-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.71842,
+    35.030533
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0002630000000-36. Documented there and shown: very large women's quarters of 1884 beside parts of the 1910s and 1930s. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0069060) adds seven and a half bays with floors in front, behind and on the right, the order of kitchen, main room, hall and small room, guest quarters of 1932, a lower house, a gate range east of the guest quarters and a cottage for study. Read by eye from the official photographs: lattice doors between white panels, pale base, open floor at the right end with fire wood below, cottage under fresh straw with a clay screen, beds edged with stones, walls of piled stones. Estimated: five mapped outlines give place and size of the houses, which outline is which house follows from size and text only. Heights, inner bays in metres, the form of guest quarters, lower house, store and gate range, the walls. The strokes on the boards only suggest writing. Left out: the raised loft behind the small room, the kindergarten and bath house on the same plot."
+}

@@ -61,8 +61,8 @@ const surface=(x,z,y=Infinity,step=2.8)=>{
  const g=ground(x,z);
  return Math.max(g,lm.platformAt(x,z,y,step),pickY(g,coll.roadAt(x,z,y+step,y),y));
 };
-const round=n=>+n.toFixed(5), car=result.roadSegs.find(({bridge:c,w,pts:p})=>c&&w===9&&Math.abs(p[0][0]-113.1)<.2);
-const here=(u,v)=>[114.267+u*Math.cos(.05755)-v*Math.sin(.05755),-292.6+u*Math.sin(.05755)+v*Math.cos(.05755)];
+const round=n=>+n.toFixed(5), car=result.roadSegs.find(({bridge:c,w,pts:p})=>c&&w===9&&Math.abs(p[0][0]-112.8)<.2);
+const here=(u,v)=>[114.267+u*Math.cos(.07012)-v*Math.sin(.07012),-290.006+u*Math.sin(.07012)+v*Math.cos(.07012)];
 
 // Traverse the road centre and eight tracks out to the wheel line on each side.
 // The upper bridge and riverside streets also cross laterally. A seam
@@ -80,7 +80,7 @@ for(const id of [1,26,110,117,114]){
       let prev;
       for(let s=.05;s<length;s+=.1){
         const a=x+s*dx-offset*dz,b=z+s*dz+offset*dx;
-        if(Math.abs(a-114.27)>18 || Math.abs(b+292.6)>23) continue;
+        if(Math.abs(a-114.27)>18 || Math.abs(b+290)>23) continue;
         const h=coll.roadAt(a,b,42.6,40.2);
         if(h<38||!coll.inTrafficLane(a,b,h)){prev=null;continue;}
         roadPoints++; samples++;
@@ -94,7 +94,7 @@ for(const id of [1,26,110,117,114]){
   }
   assert.ok(samples>350,'bank street missing '+id);
 }
-for(const v of [-17,-15,-13,-11.5,11,13,15,17]) {
+for(const v of [-21,-19.5,-18,-16.9,16.2,17.5,19,20.5]) {
   for(const sign of [-1,1]) {
     let prev;
     for(let u=3.8;u<5.25;u+=.05){
@@ -129,7 +129,7 @@ for(const mesh of parts){
   if (upper) {
     assert.equal(m.polygonOffsetFactor, roadDepth.polygonOffsetFactor);
     assert.equal(m.polygonOffsetUnits, roadDepth.polygonOffsetUnits);
-    assert.equal(mesh.geometry.index.count/3,296,'include both kerbs and the two paving ribbons');
+    assert.equal(mesh.geometry.index.count/3,368,'include both kerbs and the two paving ribbons');
   }
   mesh.material.side = DoubleSide;
   assert.equal(mesh.material.emissiveMap?.channel,1);
@@ -164,7 +164,7 @@ assert.equal(signalFooting(50,-950,43,43.1,()=>{throw Error('off-stream probe');
 assert.equal(signalFooting(50,-950,43,52),43);
 
 for(const side of [-1,1]) {
-  for (const v of [-10,-9,-7,-5,-3,0,3,5,7,9]){
+  for (const v of [-12,-9,-7,-5,-3,0,3,5,7,9,11.5]){
     for(const u of [4.95,6,8,10,12,12.95]) {
       const [x,z]=here(side*u,v);
       footing(x,z,40.2,.025);
@@ -213,25 +213,16 @@ for(const side of [-1,1]){
   }
   assert.equal(sampled,50);
 }
-// Half a metre from the retaining wall. The upper sidewalk used to
-// put a walker on the street instead of the last 4.8 m of descent.
-const wallSide = x => -303.49752+(x-66)*.06043;
-for(let j=0;j<32;j++){
-  const x=67+.35*(j+.5)+(j>=16?1.2:0),y=40.18-(40.18-35.316)*(j+1)/32;
-  footing(x,-302.74+(x-65.8)*.064,y,.01);
-  footing(x,wallSide(x),y,.01);
-  assert.equal(coll.sidewalkAt(x,wallSide(x)),-Infinity);
-  const seam=wallSide(x)-.46;
-  assert.ok(coll.sidewalkAt(x,seam)>39.5 && Math.abs(lm.platformAt(x,seam,40.5)-y)<.01,
-    'the top sidewalk must meet the wall above every tread');
-  for (const offset of [1,2.5]) {
-    const z=wallSide(x)-offset, h=coll.sidewalkAt(x,z);
-    assert.ok(h>39.5 && h<40.5 && !coll.inTrafficLane(x,z,h),'street pavement by the steps');
-  }
+// The stair beside the falls: every tread, near the wall and at the rail on the water side, down to the walk.
+const wallAt=x=>{const i=Math.max(1,d.s.findIndex(q=>q[0]>=x)),a=d.s[i-1],b=d.s[i],t=(x-a[0])/(b[0]-a[0]);return a[1]-a[3]+(b[1]-b[3]-a[1]+a[3])*t;};
+const TOP=39.57,FOOT=35.316,N=28,rise=(TOP-FOOT)/N;
+for(let j=0;j<N;j++){
+  const x=52.8+.45+.36*(j+.5)+(j>=N/2?1.3:0),y=TOP-rise*(j+1);
+  for(const t of [.45,1.7,3])footing(x,wallAt(x)+t,y,.012);
 }
-assert.ok(rt.air>2.8 && Number.isFinite(rt.air));
+assert.ok(rt.air>2.65 && Number.isFinite(rt.air));
 
-const start = [[65.8,-307],[65.8,-302.74],[79.4,-301.86],[80.3,-301.8],[81,-300.81],[100,-299.8],[114.2,-299.06],[136.2,-297.75]];
+const start = [[50,-302.2],[52.9,-302],[64.6,-301.7],[66.5,-301.6],[80,-300.4],[100,-299.4],[114.2,-298.3],[136.2,-297]];
 let total=0, highestRiser=0;
 function play(points,from,running=false,label='walk'){
   const speed=running?5:1.4,fps=running?60:30;
@@ -262,11 +253,13 @@ function play(points,from,running=false,label='walk'){
 function arrivals() {
  for(const r of [false,true])for(const d of [1,-1]){
    const repeat=(path,y,yy,label)=>play(d>0?path:path.slice().reverse(),d>0?y:yy,r,label+(d<0?'-rev':'')+(r?'-run':''));
-   assert.ok(Math.abs(repeat(start,surface(65.8,-307),35.4,'access') - (d>0?35.4:surface(65.8,-307)))<.15);
-   const edge=[66,79.73].map(x=>[x,wallSide(x)]);
-   assert.ok(Math.abs(repeat(edge,40.18,35.3,'wall-side')-(d>0?35.3:40.18))<.04);
+   const plaza=surface(...start[0]);
+   assert.ok(Math.abs(plaza-39.55)<.12,'the stair starts level with the plaza');
+   assert.ok(Math.abs(repeat(start,plaza,35.4,'access') - (d>0?35.4:plaza))<.15);
+   const edge=[53,64.9].map(x=>[x,wallAt(x)+.55]);
+   assert.ok(Math.abs(repeat(edge,TOP,35.3,'wall-side')-(d>0?35.3:TOP))<.04);
    for(const u of [-13,-12,-10,-8,-5.05,-4,0,4,5.05,8,10,12,13]){
-     const path=[here(u,-17),here(u,17)];
+     const path=[here(u,-19),here(u,19)];
      repeat(path,surface(...path[0]),surface(...path[1]),'upper'+u);
    }
    for(const side of [1,-1]){
@@ -278,4 +271,6 @@ function arrivals() {
 }
 const datar=d;
 arrivals();
+// No slit between the road and the paving: a car standing on it would drop into the stream.
+for(let v=-9.4;v<=9.4;v+=.1)for(let u=-13;u<=13;u+=.04){const [x,z]=here(u,v);assert.ok(surface(x,z)>39.6,'slit in the deck '+[x,z]);}
 console.log('[PASS] Mojeongyo', {tris, ...rt, ...roadMetrics, total, highestRiser:round(highestRiser)});

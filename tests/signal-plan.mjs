@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { signalPhaseState, signalFlash, turnOf, SIGNAL_VEH as V, createTrafficManager, setFleetSpecs, loadTrafficPack } from '../src/traffic/index.js';
 import { leftArrow, throughEnd, CYCLE_STD } from '../src/traffic/signals.js';
 import { corridorOffset } from '../src/traffic/road-graph.js';
-import { throughGreen, CROSS_S } from '../public/traffic-ext/signal-plan.js';
+import { throughGreen, planSignals, CROSS_S } from '../public/traffic-ext/signal-plan.js';
 import { setTrafficMeta } from '../src/props/streetlights.js';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
@@ -57,6 +57,23 @@ try {
   }
   const main = planned.filter(L => L.s1 !== 21).length;
   assert.ok(planned.length > 3500 && main > planned.length * .7, `${main} of ${planned.length}`);
+
+  { // 1b) 왼쪽으로 나갈 길이 있는 축만 좌회전 화살표를 켠다. 길 중간 횡단보도와 우회전만 되는 어귀는 그만큼 직진 녹색이 길다
+    const plan = (arms, ms) => {
+      const N = [[0, 0, 0, []]], E = [], at = (x, z) => N.push([x, z, 0, []]) - 1, add = (u, v, o = {}) => {
+        const [ax, az] = N[u], [bx, bz] = N[v], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
+        N[u][3].push(E.length); E.push({ id: E.length, u, v, L, w: 18, c: 1, el: -1, ea: 0, dx0: dx, dz0: dz, dx1: dx, dz1: dz, pts: [ax, az, bx, bz], ...o });
+      };
+      for (const [x, z, way] of arms) { const n = at(x, z); if (way !== 'out') add(n, 0, ms ? { ms: [[80, 0, 0]] } : { el: 0, ea: x ? 0 : 1 }); if (way !== 'in') add(0, n); }
+      const L = [0, 0, 1, 0, 0, 0, 1, 12]; L.real = 1;
+      for (const _ of planSignals({ edges: E, nodes: N, lights: [L] }, () => false));
+      return L;
+    };
+    const cross = plan([[-100, 0], [100, 0], [0, -100], [0, 100]]), mid = plan([[-100, 0], [100, 0]], true), right = plan([[-100, 0, 'in'], [100, 0, 'out'], [0, 100, 'out']]);
+    assert.ok(leftArrow(cross, 0) && leftArrow(cross, 1), 'a crossroads keeps both arrows');
+    assert.ok(!leftArrow(mid, 0) && throughEnd(mid, 0) === mid.s1 - 4, 'a crossing between junctions has no arrow');
+    assert.ok(!leftArrow(right, 0), 'nor has an approach that can only turn right');
+  }
 
   // 2) 큰길을 곧게 달리는 차가 신호에 걸리는 비율: 배분과 연동이 없던 때와 견준다
   const box = e => Math.hypot(e.pts[0] - lights[e.el][0], e.pts[1] - lights[e.el][1]) < Math.max(10, lights[e.el][7] * .6);

@@ -152,11 +152,22 @@ export function costumeProps(K) {
     },
     // Riding helmets of the street (scooters and motorbikes), not the hard hat of a building site. Usual shell sizes, estimates.
     // Open face: shell down over the ears and the nape, dark rim, a smoked shield lifted to the brow, strap under the chin.
-    'helmet-open'(B, s, c) {
+    'helmet-open'(B, s, c, lens, item) {
       const { k, h, H } = s, S = rideShell(s), low = a => mix(-.20, .60, smooth(.10, .52, cos(a))), at = (a, t, o = 0) => S.at(a, mix(S.under(a, H[1] + low(a) * h), PI / 2, t), o), main = lin(c), black = '#17181a';
       press(s, a => low(a) + .10); B.on('Head').ink(main, SHINE).sheet(48, 14, (u, w) => at(u * TAU, w), { round: true, flip: true }); B.ink('#24262a', PAD).sheet(48, 4, (u, w) => at(u * TAU, w * .5, -.016 * k), { round: true }).sheet(48, 1, (u, w) => at(u * TAU, 0, -.016 * k * (1 - w)), { round: true });
       B.ink(black, RUBBER).tube(Array.from({ length: 56 }, (_, i) => at(TAU * i / 56, 0)), .0045 * k, 6, { closed: true });
-      const shield = (a, w) => { const x = a / 1.45, e = mix(.62, 1.04, w) - .42 * x * x * (1 - .35 * w); return S.at(a, e, (.011 + .004 * (1 - w)) * k); }; B.ink('#2b3742', GLOSS).sheet(24, 5, (u, w) => shield((u * 2 - 1) * 1.45, w)); B.sheet(24, 1, (u, w) => plus(shield((u * 2 - 1) * 1.45, 0), S.normal((u * 2 - 1) * 1.45), -w * .003), { flip: true });
+      if (item?.name === 'helmet-ski') {
+        // A tinted visor lowered over the eyes with a soft rim and a notch above the nose.
+        const shield = (x, w) => {
+          const r = abs(x), bottom = -.36 + .16 * (1 - smooth(0, .24, r)) + .48 * smooth(.43, 1, r);
+          return S.at(x * 1.45, mix(bottom, .4 - .08 * x * x, w), (.014 - .008 * x * x) * k);
+        };
+        const deep = lin('#163253'), ice = lin('#47b9dc'), edge = (side, w) => Array.from({ length: 29 }, (_, i) => shield((i / 14 - 1) * side, w));
+        B.ink(deep, GLOSS).sheet(28, 6, (u, w) => ({ p: shield(2 * u - 1, w), c: lerp(deep, ice, smooth(.16, .85, w)) }), { flip: true });
+        B.ink(black, RUBBER).tube([...edge(1, 0), ...edge(-1, 1)], .004 * k, 6, { closed: true });
+      } else {
+        const shield = (a, w) => { const x = a / 1.45, e = mix(.62, 1.04, w) - .42 * x * x * (1 - .35 * w); return S.at(a, e, (.011 + .004 * (1 - w)) * k); }; B.ink('#2b3742', GLOSS).sheet(24, 5, (u, w) => shield((u * 2 - 1) * 1.45, w)); B.sheet(24, 1, (u, w) => plus(shield((u * 2 - 1) * 1.45, 0), S.normal((u * 2 - 1) * 1.45), -w * .003), { flip: true });
+      }
       pivots(B, S, 1.46, .26, k, black); chinStrap(B, s, '#1c1d20');
     },
     // Full face: chin bar, closed smoked shield in a rubber frame, vents at the chin and the brow.

@@ -4,7 +4,7 @@
 //   anywhere else in the country. What is real and what is estimated: plan.js. Where the gaits come from (MIT): gait.js.
 import * as R from './plan.js';
 import { createGait } from './gait.js';
-import { horse, rail, COATS, PARTS, NECK, HEAD, TAIL, LEGS } from './build.js';
+import { horse, rail, stride, COATS, PARTS, BACK } from './build.js';
 import { board } from '../para/build.js';
 import { createSite } from '../site.js';
 import { startRide } from '../ride.js';
@@ -12,12 +12,11 @@ import { sound, heard } from '../sound.js';
 
 const BOARD = 0, RAIL = 1, HORSES = 2, N = COATS.length, COUNT = HORSES + N * PARTS, P = R.PONY;
 const { sin, cos, PI, hypot, atan2, min, max, round } = Math, LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'], GO = ['KeyW', 'ArrowUp'], HOLD = ['KeyS', 'ArrowDown'];
-const BACK = .36;          // the body of a rider stands this far ahead of its own middle: back onto the saddle
 const GAUGE = ['서 있음', '평보 시속 {v}km', '속보 시속 {v}km', '구보 시속 {v}km'];
 
 export async function create(K) {
   const { G } = K, at = K.xz(...R.SITE.at), name = R.SITE.name, high = (x, z) => G().heightAt(x, z), down = k => k.some(c => G().keys?.has(c));
-  const home = [0, 0], spot = {}, herd = [], leg = {}, body = {}, fold = [0, 0, 0, 0];
+  const home = [0, 0], spot = {}, herd = [], body = {};
   let y0 = 0, me = null, gauge = null, shown = 0, told = -99;
   const stand = i => [home[0] + (i - (N - 1) / 2) * 1.9, home[1] + 1.5];
   const S = createSite(K, {
@@ -59,29 +58,21 @@ export async function create(K) {
     K.say(ok() ? '🐴 {name}: 제주마를 타고 직접 고삐를 잡습니다. 트랙 승마는 가까운 곳에서 평보와 속보, 초원 승마는 목장 멀리까지 구보로 달립니다. 9시~18시, 비나 강풍에는 쉽니다'
       : '🐴 {name}: 지금은 말을 태우지 않습니다. 9시~18시, 비나 강풍이 없을 때 탑니다', { name });
   }
-  /** Each part of a horse where the gait has it now. The mesh stands at the rail; the legs fold so that the hooves stay on the ground. */
+  /** Each part of a horse where the gait has it now. The mesh stands at the rail. */
   function show(h, dt) {
     const Rg = S.R, m = h.m, g = h.g, b = h.b, fx = sin(m.yaw), fz = cos(m.yaw), still = m.v < .01 && g.move < .01; h.t += dt;
     if (!still || S.slow) { h.y = high(m.x, m.z); h.pitch += (atan2(high(m.x + fx * .4, m.z + fz * .4) - high(m.x - fx * .4, m.z - fz * .4), .8) - h.pitch) * min(1, dt * 8); }
-    const B = g.body(body), rest = 1 - g.move, graze = me?.h === h || !waiting(h) ? 0 : max(0, min(1, sin(h.t * .13 + h.i * 2.1) * 3 - 1.2));
-    Rg.body(b, m.x - home[0], h.y - y0 + B.bob, m.z - home[1], m.yaw, -(h.pitch * .9 + B.pitch), B.roll);
-    for (let i = 0; i < 4; i++) {
-      const L = i < 2 ? P.fore : P.hind, side = i % 2 ? -1 : 1, s = g.leg(i, L.z, leg), [a1, a2, ky, kz] = R.bend(L.a, L.b, -L.y + s.lift - B.bob, s.dz + (i < 2 ? graze * (side > 0 ? .12 : -.03) : 0), i < 2, fold), x = side * L.x + s.side;
-      Rg.limb(b + LEGS + i * 2, x, L.y, L.z, a1); Rg.limb(b + LEGS + i * 2 + 1, x, L.y + ky, L.z + kz, a2);
-    }
-    // the neck comes down with speed and to the grass; the head hangs on its end, and both look into a turn
-    const a = B.low + B.nod * .6 + graze * 1.05 + rest * .03 * sin(h.t * .9), yaw = B.bend * 2, [ey, ez] = P.neck.end, py = ey * cos(a) - ez * sin(a), pz = ey * sin(a) + ez * cos(a);
-    Rg.limb(b + NECK, 0, P.neck.y, P.neck.z, a, 0, yaw); Rg.limb(b + HEAD, sin(yaw) * pz, P.neck.y + py, P.neck.z + cos(yaw) * pz, a * .45 + B.nod * .4 + graze * .2, 0, yaw * 1.5);
-    Rg.limb(b + TAIL, 0, P.tail.y, P.tail.z, .12 + min(.9, m.v * .13) + B.nod, .1 * sin(h.t * 1.3 + h.i) * (.4 + rest));
+    const graze = me?.h === h || !waiting(h) ? 0 : max(0, min(1, sin(h.t * .13 + h.i * 2.1) * 3 - 1.2));
+    stride(Rg, b, g, m.x - home[0], h.y - y0, m.z - home[1], m.yaw, h.pitch, h.t, h.i, graze);
     if (g.falls && me?.h === h) sound('hoof', (.1 + .04 * g.gait) * heard(S.P, m.x, m.z));
   }
   const moved = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60; };
   async function mount(kind) {
     if (me) return; if (!ok()) return about(); const h = herd.find(waiting), course = R.COURSES[kind]; if (!h) return K.say('🐴 말들이 아직 돌아오는 중입니다. 잠시 뒤에 오세요');
     if (!await K.pay(course.won)) return K.say('💸 돈이 모자랍니다'); if (me || !S.on || !waiting(h)) return;
-    const m = h.m, arg = { saddle: P.seat, lean: 0 }, r = { h, kind, ride: null, gone: false }; m.far = 0; m.top = 0;
+    const m = h.m, arg = { is: 'horse', saddle: P.seat, lean: 0 }, r = { h, kind, ride: null, gone: false }; m.far = 0; m.top = 0;
     r.ride = startRide(S, {
-      sit: 0, doing: 'horse', arg, free: Infinity,
+      sit: 0, doing: 'horse', arg, gear: arg, free: Infinity,
       place(dt, o) {
         if (me !== r) return false; if (moved(o)) { r.gone = true; return false; }
         dt = min(dt, .1); m.step(dt, (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), down(GO) ? 1 : down(HOLD) ? -1 : 0, S.free, course); h.g.step(dt, m.v, m.rate);

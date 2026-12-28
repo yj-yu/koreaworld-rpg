@@ -31,3 +31,7 @@ audit/conflicts.json merge=ours
 /research/seoulsim/data/korea-targets.json text eol=lf
 /public/data/social/korea-social.json text eol=lf
 /research/nationsim/data/kosis_calib.json text eol=lf
+
+# Retreat source headers and the generated map are read byte for byte.
+/data/retreats/*.csv text eol=lf
+/public/data/country/retreats.json text eol=lf

@@ -1,0 +1,19 @@
+{
+  "id": "folk-yeongju-museom-houses",
+  "kind": "landmark",
+  "name": "Museom Village houses, Yeongju (영주 무섬마을 고택과 초가)",
+  "files": [
+    "models/heroes/folk-yeongju-museom-houses.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6213627,
+    36.7318
+  ],
+  "notes": "Houses of the village that folk-yeongju-museom-village leaves out: seven tiled square houses, eleven tiled and eighteen thatched ones. Plans from the map outlines of the game. Straw and tile from an aerial press photograph (www.imaeil.com/page/view/2025090712365389820), for reference only and not stored, checked for the south-east half and estimated elsewhere. Estimated too: heights, bays, courts and walls."
+}

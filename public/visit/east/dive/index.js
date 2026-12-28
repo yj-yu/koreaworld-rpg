@@ -3,6 +3,7 @@
 //   Wakes within reach of the field and builds one mesh (board, windsock, cross, aircraft, parachute, instructor). Nothing here runs or
 //   is fetched anywhere else in the country. What is real and what is estimated: plan.js.
 import * as R from './plan.js';
+import { fitFall } from './pose.js';
 import { plane, prop, canopy, mate, fall, WHEELS, FLOOR } from './build.js';
 import { board, sock, cross } from '../para/build.js';
 import { createSite } from '../site.js';
@@ -42,20 +43,36 @@ export async function create(K) {
   function boardPlane() {
     const k = K.kept; if (k.paid?.n !== S.day.n) return K.say('🎫 먼저 안내판에서 텐덤 강하를 신청하세요'); if (!ok()) return about();
     const st = G().st, p = spot.plane, j = R.createJump(p.x, p.z, (x, z) => high(x, z) + SEAT, k.paid.alt); let was = 'climb';
+    const suit = { id: 'tandem', from: j, dress(p) {
+      delete p.trim; p.acc = {};
+      return { gear: { outfit: { wear: ['cargo #192436', 'windbreaker #ff5836'], shoes: 'runners #142036' }, over: ['helmet-ski #192945'], gloves: '#182235' } };
+    } };
     const gear = { is: 'plane', lean: 0 }, r = startRide(S, {
       sit: .4, doing: 'hands_lap', gear, free: Infinity,
       place(dt, o) {
         if (jump !== j || jumped(o)) return false;
         j.step(dt, (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), down(GO) ? 1 : down(STOP) ? -1 : 0, down(GO));
-        if (j.phase !== was) { was = j.phase; if (was === 'fall') { r.act.do = 'fly'; r.act.fresh = true; sound('slosh', .5); K.say(S.touch ? '🪂 뛰었습니다! 스틱으로 방향을 틀고, 앞으로 밀면 앞으로 나아갑니다. 낙하산은 약 1km에서 교관이 폅니다' : '🪂 뛰었습니다! A와 D로 방향을 틀고, W로 앞으로 나아갑니다. 낙하산은 약 1km에서 교관이 폅니다'); } else if (was === 'canopy') { r.act.do = 'parachute'; r.act.fresh = true; sound('chae', .4); K.say(S.touch ? '🪂 낙하산이 펴졌습니다. 흰 십자 표지로 가서, 땅에 닿기 직전에 스틱을 뒤로 당기세요' : '🪂 낙하산이 펴졌습니다. 흰 십자 표지로 가서, 땅에 닿기 직전에 S를 길게 누르세요'); } }
+        // Leave the aircraft seat before pitching forward. Sit in the harness again under the canopy.
+        if (j.phase !== was) {
+          was = j.phase;
+          if (was === 'fall') {
+            r.act.sit = 0; r.act.do = 'fly'; r.act.fresh = true;
+            r.act.arg = { poseRide: fitFall(arg => S.ride === r && r.act.arg === arg) };
+            sound('slosh', .5); K.say(S.touch ? '🪂 뛰었습니다! 스틱으로 방향을 틀고, 앞으로 밀면 앞으로 나아갑니다. 낙하산은 약 1km에서 교관이 폅니다' : '🪂 뛰었습니다! A와 D로 방향을 틀고, W로 앞으로 나아갑니다. 낙하산은 약 1km에서 교관이 폅니다');
+          } else if (was === 'canopy') {
+            r.act.sit = .4; r.act.do = 'parachute'; r.act.fresh = true; r.act.arg = null;
+            sound('chae', .4); K.say(S.touch ? '🪂 낙하산이 펴졌습니다. 흰 십자 표지로 가서, 땅에 닿기 직전에 스틱을 뒤로 당기세요' : '🪂 낙하산이 펴졌습니다. 흰 십자 표지로 가서, 땅에 닿기 직전에 S를 길게 누르세요');
+          }
+        }
+        if (j.phase === 'fall') r.act.arg.scale = G().getPerson?.()?.getObjectByName?.('seoul-quaternius-avatar')?.scale?.y || 1;
         if (j.phase === 'canopy' && j.agl < 40 && G().streamer?.collider?.hits?.(w3(j.x, j.y, j.z), .6)) { j.phase = 'landed'; j.rough = true; }
         o.x = j.x; o.y = j.y - SEAT; o.z = j.z; o.yaw = j.yaw; gear.is = j.phase === 'climb' ? 'plane' : j.phase === 'fall' ? 'fall' : 'chute'; gear.lean = j.bank;
         if (performance.now() - (st.lastMouse || 0) > 1500) { const d = j.yaw + PI - st.camYaw; st.camYaw += atan2(sin(d), cos(d)) * min(1, dt * 1.6); }
         return j.phase !== 'landed';
       },
-      leave() { if (jump === j) { jump = null; S.R?.hide(CHUTE, 2); S.R?.hide(FALL); park(); gauge?.remove(); gauge = null; told(j); } },
+      leave() { if (st.costume === suit) st.costume = null; if (jump === j) { jump = null; S.R?.hide(CHUTE, 2); S.R?.hide(FALL); park(); gauge?.remove(); gauge = null; told(j); } },
     });
-    if (!r) return; jump = j; k.paid = null; K.save();
+    if (!r) return; r.act.off = true; st.costume ||= suit; jump = j; k.paid = null; K.save();
     gauge = document.createElement('div'); gauge.style.cssText = 'position:fixed;left:50%;top:max(54px,env(safe-area-inset-top));transform:translateX(-50%);z-index:20;padding:4px 12px;border-radius:999px;background:#10131cb8;color:#fff;font:600 13px Pretendard Variable,sans-serif;pointer-events:none;white-space:nowrap'; document.body.append(gauge);
     K.say(S.touch ? '🛩️ 이륙합니다. 강하 고도까지 올라갑니다. 스틱을 앞으로 밀고 있으면 시간이 빨리 갑니다' : '🛩️ 이륙합니다. 강하 고도까지 올라갑니다. W를 누르고 있으면 시간이 빨리 갑니다');
   }

@@ -712,6 +712,10 @@ The station point sits on the tracks. The passenger hall follows its own outline
 
 Copernicus Sentinel-2 L2A imagery from 18 September 2025 (52TDL) shows a long reddish strip. The 10 m pixels cannot establish roof profiles. We estimated a 13.5 m central ridge and 10 m wings from the photographic context and contrast around the roof. The 37.7 m height match for the station seemed too high. The adjacent footprint has a 3D-GloBFP estimate of 19.3 m. We used five storeys and drew on a street photograph of Hyesan for the paint scheme. The use of that building is unknown. Elevations, floor counts, roofing, canopy length, signs, steps, counters, bicycles and handcarts are interpretations. The models and surface artwork are original. There is no station interior or boarding.
 
+아시아프레스의 [두 번째 사진](https://www.asiapress.org/apn/wp-content/uploads/2024/07/010_solarpanel-1-1.jpg)은 2013년 10월 혜산 시내에서 찍은 손수레다. 높이가 다른 노란 포대와 붉은 포대, 흰 묶음, 짐을 가로지르는 끈을 참고했다. 사진의 정확한 위치는 알 수 없다. 역 앞 세 수레는 기존 위치를 따르고 포대의 주름과 매듭, 빈 수레의 밧줄, 바퀴살과 손잡이의 마모는 새로 그렸다.
+
+The second Asia Press photograph was taken in Hyesan in October 2013. It shows the sacks standing at different heights, white ties and a strap across the load. The street is unidentified. The three barrows retain their earlier positions outside the station. The folds, knots, coil, spokes and wear on the handles are interpretations.
+
 <a id="ryanggang-river"></a>
 ### 혜산 압록강변 / Hyesan riverfront
 
@@ -1012,6 +1016,17 @@ The [Migok cabbage harvest](https://commons.wikimedia.org/wiki/File:North_Korea-
 The Youth Park spread in the [1985 Chongjin booklet](https://www.retrodprk.com/2012/12/1985-chongjin-city.html?m=1) shows upturned roof ends, pale trim, a dark roof, white bars and looped rail panels. The painted patterns, roof profile, posts, benches, deck widths and masonry are estimates.
 
 The bends of [OpenStreetMap way 134112903](https://www.openstreetmap.org/way/134112903) locate the [19 September 2023 image in RFA](https://www.rfa.org/korean/in_focus/nk_nuclear_talks/zoominnk-09282023095612.html). Narrow lines lead to a pavilion, an eastern island and two islands on the west. Tree shadows obscure parts of the western crossings. Sentinel-2 scenes from the two dates above still show vegetation on all three islands. The long pale strip with a dark edge on the eastern island in the [August 2022 image](https://www.rfa.org/korean/in_focus/horselover-09192023140354.html), and the red edge in 2023, suggest a sheltered seating area. The shape and material of the roof, colours of the columns and red benches are estimates. Tree species, counts, water level and bank grades are estimates confined to the local terrain tile.
+
+<a id="manpo-river-homes"></a>
+
+### 만포 강변마을 / Manpo Riverside Village
+
+- [2024년 가을 공사 중인 주택](https://www.asiapress.org/rimjin-gang/2024/11/photo/manpo-1/)과 [2025년 8월 보도에 실린 벌등도 건너편 완공 사진](https://www.fnnews.com/news/202508100702238852)을 비교했다. 언덕 위의 살구색 삼층집, 양쪽 발코니, 단차가 있는 지붕과 도로 쪽의 연두색 박공지붕을 참고했다. [만포 수확철 사진](https://www.asiapress.org/rimjin-gang/2024/11/photo/manpo-2/)에서 본 마름모 무늬 담과 사다리, 낮은 지붕 위의 옥수수는 이 지역 농가의 예다.
+- [벌등도 일대](https://www.38north.org/2019/05/tclement050319/)에서 센티널 2호의 [2024년 10월 26일](https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/BL/2024/10/S2A_52TBL_20241026_0_L2A/TCI.tif)과 [2026년 9월 16일](https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/52/T/BL/2026/9/S2C_52TBL_20260916_0_L2A/TCI.tif) 등을 비교했다. 한 화소가 10 m인 영상에서 밝은 점들이 나타난 방향과 간격으로 윗줄의 위치를 추정했다. 아래쪽 집 배치와 수, 각 건물의 크기와 뒷면, 밭의 경계와 계단은 추정이다. 게임에는 직접 만든 모형과 절차적으로 그린 무늬만 넣었다.
+
+The construction view and the photograph across Boldung Island show the three-storey terrace, paired balconies, stepped roofline and lower gables. The painted walls, ladders and corn drying on smaller roofs are regional details from the harvest series. Bright clusters in the 10 m Sentinel-2 imagery suggest an alignment for the upper row. The exact site, dimensions, backs, number and positions of lower houses, field boundaries and stairs are estimates. The game uses original meshes and procedural finishes.
+
+Contains modified Copernicus Sentinel data (2023 to 2026).
 
 <a id="rajin-shore-homes"></a>
 

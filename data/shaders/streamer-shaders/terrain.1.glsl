@@ -7,13 +7,34 @@ if(b.x>0.&&abs(dot(d,a.zw))<b.x&&abs(dot(d,vec2(-a.w,a.z)))<b.y)discard;\
 vec3 tN=normalize(vTrN);\
 float wB=vColor.b-max(vColor.r,vColor.g),w0=S(.004,.078,wB),tW=w0*mix(S(.94,.99,tN.y),1.,S(.068,.085,wB)),tG=clamp((vColor.g-max(vColor.r,vColor.b))*9.,0.,1.),tGs=1.-S(.04,.25,length(fwidth(vTrL.xz))),tGq=tG+(trN(r03(vTrL.xz,.6,1024.))*.7+trN(r03(vTrL.xz,2.3,1024.)+5.1)*.3-.5)*mix(.006,.04,S(.1,.15,vColor.r-vColor.b))-.5,tGw=max(fwidth(tGq),1e-4),tGx=(tG=mix(tG,clamp(tGq/tGw+.5,0.,1.),tGs*step(.02,tG)*step(tG,.98))),tFld=S(1.82,1.9,vColor.g/max(vColor.b,.001))*S(1.8,1.87,vColor.r/max(vColor.b,.001)),tFd=max(clamp((vColor.r-vColor.b-.12)*7.,0.,1.),tFld)*(1.-tG)*(1.-w0),tU=(1.-tG)*(1.-w0)*(1.-tFd)*(1.-tFld),tMc=mix(trFL(vTrL.xz,.032,vec2(0.)),.5,S(.6,2.,.032*length(fwidth(vTrL.xz)))),tMs=trFL(vTrL.xz,.18,vec2(31.7)),tMi=trN(r03(vTrL.xz,1.45,1024.))*.62+trN(r03(vTrL.xz,4.2,1024.)+13.1)*.38,tLw=S(.37,.54,vColor.g);\
 /* paddy */
-// Rice paddies through the year. All of it is skipped in Seoul, on Jeju and on every ground but level farmland, and while uPad is zero.
+// Rice paddies and dry fields through the year. All of it is skipped in Seoul, on Jeju and on every ground but farmland, and while uPad is zero.
 float padK=0.,padW=0.,padTall=0.;
 if(uPad[0].z>.5&&tFld>.01&&w0<.5&&vTrW.z<430000.&&length(vTrL.xz+uR01O.xz)>13000.){
   vec2 padUv;
   float padEdge,padPx=length(fwidth(vTrL.xz));
-  int look=padAt(vTrL.xz,padPx,padUv,padEdge);
-  if(look>=0){
+  int look=padAt(vTrL.xz,padPx,tN.y,padUv,padEdge);
+  if(look>27){
+    look-=28;
+    highp vec4 two=uPad[2+(look>>1)];
+    highp uvec2 bits=uvec2(((look&1)==0?two.xy:two.zw)+.5);
+    vec3 root=padBytes(bits.x).rgb;
+    // height of the plants, contrast of the ridges, film, distance of the rows
+    vec4 b=vec4(uvec4(bits.y,bits.y>>6u,bits.y>>12u,bits.y>>18u)&63u)/63.;
+    float inside=mix(clamp((padEdge-.7+.8*(tMi-.5))/max(padPx,.06)+.5,0.,1.),.95,S(6.,24.,padPx));
+    padK=tFld*(1.-w0)*S(.93,.96,tN.y)*inside;
+    vec3 field=root*root;
+    float pitch=max(b.w*2.4,.2),ridge=abs(fract(padUv.y/pitch)-.5)*2.,fine=1.-S(.09,.42,padPx/pitch);
+    field*=1.+b.y*(.62*(.5-ridge)+.34*(tMi-.5))*fine;
+    field*=1.+b.z*(.4-.7*(1.-S(.5,.65,ridge)))*fine;
+    field*=.9+.2*tMs;
+    field*=1.-.4*S(.3,.8,b.x)*(1.-S(25.,55.,distance(vTrW,cameraPosition)));
+    diffuseColor.rgb=mix(diffuseColor.rgb,field,padK);
+    padTall=b.x;
+    tG*=1.-padK;
+    tGq-=2.*padK;
+    tFd=max(tFd,padK);
+    tU*=1.-padK;
+  }else if(look>=0){
     highp uvec4 pair=uPadLook[look>>1];
     highp uvec2 bits=(look&1)==0?pair.xy:pair.zw;
     vec4 a=padBytes(bits.x),b=padBytes(bits.y);

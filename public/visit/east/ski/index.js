@@ -5,6 +5,7 @@
 //   What is real and what is estimated: plan.js.
 import * as R from './plan.js';
 import { board, rack, ski, pole, snowboard, pylon, rope, chair, chairFar, cabin, mast, lamps, gun, net, station, groomer, shade } from './build.js';
+import { createBindings } from './bindings.js';
 import { createCrowd, share } from './crowd.js';
 import { BONES, SLOTS, createSkiers, figures, figureShades } from './skiers.js';
 import { createSlopes } from './slopes.js';
@@ -18,7 +19,7 @@ import { doorsOf, isOpen, porch, facts, desks } from './house.js';
 import { serviceClock } from '../../../metro/metro-clock.js';
 import { hold } from '../../../online/gear.js';
 
-const BOARD = 0, RACK = 1, SKI = 2, POLE = 4, DECK = 6, POST = 7, POSTS = 14, WIRE = POST + POSTS, WIRES = 28, CHAIR = WIRE + WIRES, CHAIRS = 12, CABIN = CHAIR + CHAIRS, CABINS = 6, FARS = CABIN + CABINS, FARN = 44, MAST = FARS + FARN, MASTS = 12, HEAD = MAST + MASTS, HEADS = 16, GUN = HEAD + HEADS, GUNS = 4, NET = GUN + GUNS, NETS = 14, STATION = NET + NETS, STATIONS = 3, GROOM = STATION + STATIONS, GROOMS = 2, PEOPLE = GROOM + GROOMS, PORCH = PEOPLE + SLOTS * BONES, LIFT = .02, WIDE = 46;
+const BOARD = 0, RACK = 1, SKI = 2, POLE = 4, DECK = 6, POST = 7, POSTS = 14, WIRE = POST + POSTS, WIRES = 28, CHAIR = WIRE + WIRES, CHAIRS = 12, CABIN = CHAIR + CHAIRS, CABINS = 6, FARS = CABIN + CABINS, FARN = 44, MAST = FARS + FARN, MASTS = 12, HEAD = MAST + MASTS, HEADS = 16, GUN = HEAD + HEADS, GUNS = 4, NET = GUN + GUNS, NETS = 14, STATION = NET + NETS, STATIONS = 3, GROOM = STATION + STATIONS, GROOMS = 2, PEOPLE = GROOM + GROOMS, PORCH = PEOPLE + SLOTS * BONES, WIDE = 46;
 const { sin, cos, PI, hypot, atan2, min, max, floor, round, abs } = Math, LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'], GO = ['KeyW', 'ArrowUp'], STOP = ['KeyS', 'ArrowDown'], SEAT = .46;
 
 /** the same module at another resort: list.js names it */
@@ -31,11 +32,11 @@ const turn = S => { if (!open || open !== S && !open.ride && !open.glide && !ope
 
 export async function create(K, id = R.HOME) {
   const { G } = K, D = await fetch(new URL(`data/ski/${id}.json`, document.baseURI), { signal: K.signal }).then(r => { if (!r.ok) throw new Error('ski ' + r.status); return r.json(); });
-  const { runs, lifts } = R.layout(D), at = K.xz(...(D.base || [R.LAT, R.LON])), name = D.name || '', doors = doorsOf(id, K.xz), COUNT = PORCH + doors.length, spot = {}, q = {}, w = {}, wrist = { L: null, R: null, of: null };
+  const { runs, lifts } = R.layout(D), at = K.xz(...(D.base || [R.LAT, R.LON])), name = D.name || '', doors = doorsOf(id, K.xz), COUNT = PORCH + doors.length, spot = {}, q = {}, w = {};
   // packed snow round both stations of every lift (the radius is an estimate)
   const pads = lifts.flatMap(l => [l.line.at(0, {}), l.line.at(l.line.length, {})].map((e, i) => [e.x + e.u * (i ? 6 : -6), e.z + e.v * (i ? 6 : -6), 30]));
   const high = (x, z) => G().heightAt(x, z), down = k => k.some(c => G().keys?.has(c)), gauge = l => l.gauge;
-  let y0 = 0, season = false, slopes = null, crowd = null, skiers = null, side = null, was = null, mist = null; const shown = []; let glide = null, lift = null, clockL = 0, release = null, ran = 0, tick = 0, look = 0, near = null, swish = 0, onRun = true, lastRun = null, bones = null, last = null;
+  let y0 = 0, season = false, slopes = null, crowd = null, skiers = null, side = null, was = null, mist = null; const shown = [], seats = new Map(); let glide = null, lift = null, clockL = 0, release = null, ran = 0, tick = 0, look = 0, near = null, swish = 0, onRun = true, lastRun = null, bones = null, bindings = null;
   // The lifts run by the time of day that all devices share, so that players of one channel see each other on the same chairs. mates: who of them is on which
   const service = serviceClock(), mates = new Map(), time = () => service.now() / 1e3 % 86400, late = () => R.behind(clockL, time()); clockL = time();
   /** seconds that the lifts go on in dt. In a hurry they run ahead on this device alone; afterwards they fall back into step a little slower or faster */
@@ -88,7 +89,7 @@ export async function create(K, id = R.HOME) {
       const front = doors.map(d => ({ x: d.x + d.nx * 3, z: d.z + d.nz * 3 })), lit = R.clearOf(R.masts(runs, lifts), front); slopes = createSlopes({ THREE: K.THREE, G }, D, pads, lit); yield* slopes.make();
       side = { lit, guns: R.clearOf(R.guns(runs), front), nets: R.clearOf(R.nets(runs), front, 11), classes: R.clearOf(R.classes(runs), front, 14) }; yield; crowd = createCrowd({ runs, lifts }); crowd.full = (l, m) => mates.size > 0 && crew(l, m).length > 0; crowd.given = a => (lift && lift.m === a.m && lift.l === a.at.l && lift.gear.seat === a.seat) || mates.size > 0 && crew(a.at.l, a.m).some(o => o.seat === a.seat); yield; const kind = R.session(S.day, id); clockL = time(); crowd.want(share(S.day, kind, R.hours(id))); if (kind) crowd.fill(performance.now() / 1e3, clockL); was = null;
       mist = createMist({ THREE: K.THREE, show: S.show });
-      skiers = createSkiers({ THREE: K.THREE, S, base: PEOPLE, crowd, at, y0, high, seat: (l, s) => (l.y0 === undefined ? high(l.line.at(s, w).x, w.z) + 7 : ropeY(l, s) - l.rule.hang) });
+      skiers = createSkiers({ THREE: K.THREE, S, base: PEOPLE, crowd, at, y0, high, seat });
     },
     step(S, dt) {
       const p = S.P; slopes?.step(R.lights(S.day, id)); const kind = R.session(S.day, id); release ||= hold(carry); if (S.slow) service.sync(); if (kind || lift || crowd?.riding) clockL += run(dt);
@@ -108,7 +109,7 @@ export async function create(K, id = R.HOME) {
       else { if (desk) offer(r.x, r.z, 2.8, '↩️', '장비 반납하기', back); if (onSnow(p)) offer(p.x, p.z, 1.5, mine === 'ski' ? '🎿' : '🏂', mine === 'ski' ? '스키 신기' : '보드 신기', () => wear(mine)); }
       board1(offer, p);
     },
-    leave() { release?.(); release = null; mates.clear(); slopes?.dispose(); slopes = crowd = skiers = side = mist = null; glide = lift = near = bones = null; },
+    leave() { release?.(); release = null; mates.clear(); seats.clear(); skiers?.mesh.dispose(); slopes?.dispose(); slopes = crowd = skiers = side = mist = null; glide = bindings = lift = near = bones = null; },
   });
   /** the lower station of a lift within reach */
   function board1(offer, p) { for (const l of lifts) { const a = l.line.at(0, q); if (hypot(a.x - p.x, a.z - p.z) < 14) offer(a.x, a.z, 14, l.kind === 'gondola' ? '🚠' : '🚡', l.kind === 'gondola' ? '{name} 타기' : '{name} 리프트 타기', () => ride(l), { name: l.name || '' }); } }
@@ -135,23 +136,28 @@ export async function create(K, id = R.HOME) {
   /** something else moved the player (a jump on the map, a taxi, a quest): the ride lets go instead of pulling them back */
   const jumped = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 40; };
   function wear(kind, silent) {
-    const st = G().st, g = R.createGlide(kind, st.pos.x, st.pos.z, st.yaw, high), arg = { is: kind === 'ski' ? 'ski' : 'snowboard', lean: 0, tuck: 0, plough: 0, air: 0, down: 0 }; let falls = 0;
+    const st = G().st, g = R.createGlide(kind, st.pos.x, st.pos.z, st.yaw, high), gear = { is: kind === 'ski' ? 'ski' : 'snowboard', lean: 0, tuck: 0, plough: 0, air: 0, down: 0 }; let falls = 0;
+    const fit = createBindings(K.THREE, kind === 'board'), arg = {}, place = () => fit.place(Object.assign(arg, gear), g.pitch, G().getPerson?.()?.getObjectByName?.('seoul-quaternius-avatar')?.scale?.y);
+    const suit = { id: 'snow-' + kind, from: g, dress(p) {
+      delete p.trim; p.acc = {};
+      return { gear: { outfit: { wear: ['cargo #1a283b', kind === 'ski' ? 'puffer #e83c26' : 'puffer #f3a138'], shoes: 'winter-boots #172135' }, over: ['helmet-ski #162031'], gloves: '#161f2a' } };
+    } };
     const r = startRide(S, {
-      sit: 0, doing: kind === 'ski' ? 'ski' : 'snowboard', arg, gear: arg, free: Infinity,
+      sit: 0, doing: gear.is, arg, gear, free: Infinity,
       place(dt, o) {
         if (jumped(o)) return false;
         const px = g.x, pz = g.z; g.step(dt, (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), down(GO) ? 1 : down(STOP) ? -1 : 0, onRun ? 0 : .3);
         const hit = g.v > .5 && G().streamer?.collider?.hits?.(w3(g.x, g.y, g.z), .35); if (hit) g.bump(px, pz);
         if ((g.falls || 0) > falls) { falls = g.falls; sound('slosh', .5); K.say(hit ? '💥 부딪혀 넘어졌습니다. 천천히 일어납니다' : '❄️ 착지가 거칠어 넘어졌습니다'); }
-        o.x = g.x; o.y = g.y; o.z = g.z; o.yaw = g.yaw; arg.lean = g.lean; arg.tuck = g.tuck; arg.plough = g.plough; arg.air = g.air > 0 ? 1 : 0; arg.down = g.fell > 0 ? 1 : 0;
+        o.x = g.x; o.y = g.y; o.z = g.z; o.yaw = g.yaw; gear.lean = g.lean; gear.tuck = g.tuck; gear.plough = g.plough; gear.air = g.air > 0 ? 1 : 0; gear.down = g.fell > 0 ? 1 : 0; place();
         // the view swings in behind once the hand has left it alone for a moment
         if (performance.now() - (st.lastMouse || 0) > 1500 && g.v > 2) { const d = g.yaw + PI - st.camYaw; st.camYaw += atan2(sin(d), cos(d)) * min(1, dt * 2.2); }
         if (g.spray > .45 && (swish -= dt) < 0) { swish = .5; sound('slosh', .12 + .2 * g.spray); }
         return true;
       },
-      leave() { if (glide === g) glide = null; if (!silent || g.far > 30) told(g); },
+      leave() { if (bindings === fit) glide = bindings = null; if (st.costume === suit) st.costume = null; if (!silent || g.far > 30) told(g); },
     });
-    if (!r) return; glide = g; look = 0; lastRun = null;
+    if (!r) return; glide = g; bindings = fit; place(); st.costume ||= suit; look = 0; lastRun = null;
     if (!silent && !K.kept.told) { K.kept.told = 1; K.save(); K.say(S.touch ? '🎿 스틱을 좌우로 기울여 돌고, 앞으로 밀면 웅크려 빨라지고, 뒤로 당기면 멈춥니다' : '🎿 A와 D로 돌고, W로 웅크려 빨라지고, S로 멈춥니다. 멈춘 뒤 E로 벗습니다'); }
   }
   function told(g) {
@@ -222,9 +228,25 @@ export async function create(K, id = R.HOME) {
       const turn = atan2(o.u * sg, o.v * sg) - q2.yaw; q2.yaw += atan2(sin(turn), cos(turn)) * .06; S.R.put(GROOM + i, x - at[0], (y + (a + c) / 2) / 2 - y0, z - at[1], q2.yaw, -Math.atan((a - c) / 6));
     }
   }
+  // Put each passenger on the actual uphill chair this frame. The lower-detail chairs share
+  // the same origin. There is no exposed seat in a closed cabin or beyond the end of the line.
+  function note(l, m, b) {
+    let row = seats.get(l); if (!row) seats.set(l, row = new Map());
+    row.set(m, b * 16);
+  }
+  function seat(a, out) {
+    const l = a.at.l, i = seats.get(l)?.get(a.m);
+    if (i === undefined || crowd.given(a)) return false;
+    const off = R.seatAt(l.rule, a.seat).side;
+    out.x = at[0] + bones[i + 12] - bones[i] * off; out.y = y0 + bones[i + 13];
+    out.z = at[1] + bones[i + 14] - bones[i + 2] * off;
+    out.u = bones[i + 8]; out.v = bones[i + 10]; out.sp = 0;
+    return true;
+  }
   /** each frame: the chairs of the nearest lift, on both ropes; those farther along it and on the other lifts in a simpler shape */
   function chairs() {
     if (!bones) return; const Rg = S.R, l = near, pool = l?.kind === 'gondola' ? [CABIN, CABINS] : [CHAIR, CHAIRS], other = l?.kind === 'gondola' ? [CHAIR, CHAIRS] : [CABIN, CABINS];
+    for (const row of seats.values()) row.clear();
     farChairs(l); Rg.hide(other[0], other[1]); if (!l) return Rg.hide(pool[0], pool[1]);
     const L = l.line.length, gap = l.rule.gap, half = pool[1] / 2, p = S.P, me = lift ? lift.s : l.line.near(p.x, p.z).s, g = gauge(l), run = clockL * l.rule.v;
     for (let side = 0; side < 2; side++) {
@@ -232,6 +254,7 @@ export async function create(K, id = R.HOME) {
       const along = side ? L - me - run : me - run, m0 = round(along / gap - (half - 1) / 2);
       for (let j = 0; j < half; j++) {
         const s0 = (m0 + j) * gap + run, s = side ? L - s0 : s0, b = pool[0] + side * half + j; if (s < 0 || s > L) { Rg.hide(b); continue; }
+        if (crowd && !side && l.kind === 'chair_lift') note(l, m0 + j, b);
         const c = l.line.at(s, q), k = side ? -g : g; Rg.put(b, c.x + c.v * k - at[0], ropeY(l, s) - l.rule.hang - y0, c.z - c.u * k - at[1], l.dir + (side ? PI : 0));
       }
     }
@@ -242,7 +265,9 @@ export async function create(K, id = R.HOME) {
       const l = o.l, L = l.line.length, gap = l.rule.gap, me = l === lift?.l ? lift.s : o.s, g = gauge(l), run = clockL * l.rule.v, own = l === mine ? CHAIRS / 4 : 0, n = Math.ceil(FARN / 2 / shown.length);
       for (let side = 0; side < 2; side++) {
         const along = side ? L - me - run : me - run, m0 = round(along / gap - (CHAIRS / 2 - 1) / 2), mid = m0 + (CHAIRS / 2 - 1) / 2;
-        for (let j = 0; j < n && b < end; j++) { const m = own ? (j & 1 ? m0 - 1 - (j >> 1) : m0 + CHAIRS / 2 + (j >> 1)) : round(mid) + (j & 1 ? -1 - (j >> 1) : j >> 1), s0 = m * gap + run, s = side ? L - s0 : s0; if (s < 0 || s > L) continue; const c = l.line.at(s, q), k = side ? -g : g; Rg.put(b++, c.x + c.v * k - at[0], ropeY(l, s) - l.rule.hang - y0, c.z - c.u * k - at[1], l.dir + (side ? PI : 0)); }
+        for (let j = 0; j < n && b < end; j++) { const m = own ? (j & 1 ? m0 - 1 - (j >> 1) : m0 + CHAIRS / 2 + (j >> 1)) : round(mid) + (j & 1 ? -1 - (j >> 1) : j >> 1), s0 = m * gap + run, s = side ? L - s0 : s0; if (s < 0 || s > L) continue;
+          if (crowd && !side) note(l, m, b);
+          const c = l.line.at(s, q), k = side ? -g : g; Rg.put(b++, c.x + c.v * k - at[0], ropeY(l, s) - l.rule.hang - y0, c.z - c.u * k - at[1], l.dir + (side ? PI : 0)); }
       }
     }
     if (b < end) Rg.hide(b, end - b);
@@ -278,16 +303,9 @@ export async function create(K, id = R.HOME) {
 
   // ---- what is on the feet and in the hands
   function gear() {
-    const Rg = S.R; if (!glide) { Rg.hide(SKI, 5); last = null; return; }
-    const g = glide, c = cos(g.yaw), s = sin(g.yaw), x = g.x - at[0], y = g.y - y0 + LIFT + .02, z = g.z - at[1], rx = g.air ? -.15 : -g.pitch;
-    if (g.kind === 'board') { Rg.hide(SKI, 4); Rg.put(DECK, x, y, z, g.yaw + g.plough * 1.25, rx * cos(g.plough * 1.25), g.lean * .5); return; }
-    Rg.hide(DECK); const V = g.plough * .3, flat = g.fell > 0 ? .5 : 0;
-    Rg.put(SKI, x + c * .12, y, z - s * .12, g.yaw - V + flat, rx, g.lean * .6); Rg.put(SKI + 1, x - c * .12, y, z + s * .12, g.yaw + V - flat, rx, g.lean * .6);
-    // the poles hang from the wrists of the body as it stood a frame ago, carried on by what the player moved since
-    const body = G().getPerson?.(); if (!body) return Rg.hide(POLE, 2);
-    if (wrist.of !== body) { wrist.of = body; wrist.L = body.getObjectByName('WristL') || null; wrist.R = body.getObjectByName('WristR') || null; }
-    const b = body.position, mx = last ? b.x - last.x : 0, my = last ? b.y - last.y : 0, mz = last ? b.z - last.z : 0; last ||= { x: 0, y: 0, z: 0 }; last.x = b.x; last.y = b.y; last.z = b.z;
-    ['L', 'R'].forEach((k, i) => { const o = wrist[k]; if (!o) return Rg.hide(POLE + i); const e = o.matrixWorld.elements; Rg.put(POLE + i, e[12] + mx - at[0], e[13] + my - y0 - .03, e[14] + mz - at[1], g.yaw, .85 + .4 * g.tuck, (i ? -1 : 1) * .12); });
+    const g = glide;
+    if (!g) return S.R.hide(SKI, 5);
+    bindings.draw(S.R, SKI, POLE, DECK, g.x - at[0], g.y - y0, g.z - at[1], g.yaw);
   }
   const end = S.dispose; S.dispose = () => { if (open === S) open = null; end(); };
   return S.expose({ spot, doors, goIn, runs, lifts, get glide() { return glide; }, GROOM, get folk() { return crowd; }, get skiers() { return skiers; }, get side() { return side; }, get lift() { return lift; }, mates, get late() { return late(); }, get slopes() { return slopes; }, get nearLift() { return near; }, wear, lift1: ride, rent, pass });

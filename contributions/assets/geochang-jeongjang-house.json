@@ -1,0 +1,19 @@
+{
+  "id": "geochang-jeongjang-house",
+  "kind": "landmark",
+  "name": "Western Style House, Jeongjang-ri, Geochang (거창 정장리 양식 가옥)",
+  "files": [
+    "models/heroes/geochang-jeongjang-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.911956,
+    35.667442
+  ],
+  "notes": "Farm house built in 1947, two storeys, 205 m2, its roof steep because of the snow of the region. The broken roof of green sheet with red verges and finials, the grey gable end with its porch, the front room with a balcony on top and the dormer behind it follow the two photographs of the record. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002030000000-38; official photographs were compared by eye only. Estimated: place and heading (the map has no outline here, the model stands on the official point and looks south), plan sizes set by the recorded area, heights, back and right end, the wing behind the left corner, the garden."
+}

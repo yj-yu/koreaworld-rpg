@@ -173,9 +173,10 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
       inspect({...probes,walk});
     }
     const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
-    const roof=(u,v,y,tolerance=.1)=>{
+    // Start below a canopy when checking the walking surface under it.
+    const roof=(u,v,y,tolerance=.1,from=h+5)=>{
       const p=worldPoint(u,v);
-      ray.ray.origin.set(p.x,e.y+h+5,p.z);
+      ray.ray.origin.set(p.x,e.y+from,p.z);
       const [hit]=ray.intersectObject(e.nearGroup,true);
       assert.ok(hit&&Math.abs(hit.point.y-e.y-y)<tolerance,'roof at '+[u,v,y].join(',')+' actual '+(hit?.point.y-e.y));
     };

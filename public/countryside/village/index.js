@@ -2,7 +2,7 @@
 // shared place with the old shade tree, the pavilion and the things of the village hall. What it has is drawn in customs.js, where it stands is in plan.js.
 import { customsOf } from './customs.js';
 import { GATE_R, ROOMS, SEEK, findPlace, guess, layCommon, layGate } from './plan.js';
-import { azaleas, latitude, litter, mats, papers, peppers } from './season.js';
+import { azaleas, latitude, litter, mats, papers, peppers, phase, winter } from './season.js';
 import { sizeOf, tree } from './trees.js';
 import { pavilion } from './pavilions.js';
 import { platform, ring } from './seats.js';
@@ -47,8 +47,26 @@ function sitesOf(v, env) {
 
 export function sites(data, x, z, r, env) {
   const out = [];
+  let day, cold, drying, clock;
   for (const v of env.villages.near(x, z, r + PAST)) {
-    for (const s of sitesOf(v, env)) if (Math.hypot(s.x - x, s.z - z) < r + s.r) out.push(s);
+    for (const s of sitesOf(v, env)) {
+      if (Math.hypot(s.x - x, s.z - z) >= r + s.r) continue;
+      // Do not read the clock for unbuilt or permanently static sites.
+      if (s.phase !== undefined) {
+        if (clock === undefined) {
+          day = env.day;
+          cold = winter(day, env.year);
+          drying = peppers(day, env.hour);
+          clock = day * 4 + 2 * cold + Number(drying);
+        }
+        if (s.clock !== clock) {
+          s.clock = clock;
+          const next = phase(s, day, cold, drying);
+          if (next !== s.phase) { s.phase = next; s.version = (s.version || 0) + 1; }
+        }
+      }
+      out.push(s);
+    }
   }
   return out;
 }
@@ -62,7 +80,7 @@ const BUILD = {
   sotdae,
   cairn: (env, out, p, t) => cairn(env, out, p, papers(t.day) && { paper: t.day < 100 }),
   bangsatap: (env, out, p) => cairn(env, out, p, null),
-  stone(env, out, p, t) { nameStone(env, out, p, t.town, azaleas(t.day, t.lat)); },
+  stone(env, out, p, t) { nameStone(env, out, p, t.town, azaleas(t.day, t.lat), t.cold); },
   // two poles in a small village, three in a large one
   flags(env, out, p, t) { flags(env, out, p, t.size > 1); },
   board,
@@ -87,14 +105,26 @@ export function* build(site, env, out) {
   } else pieces = layGate(site.v, site.customs);
 
   const shade = pieces.find(p => p.kind === 'tree');
+  const day = env.day;
   const time = {
-    day: env.day,
+    day,
+    cold: winter(day, env.year),
     hour: env.hour,
     lat: latitude(env, site.z),
     town: site.town,
     size: site.customs.size,
     trunk: shade ? sizeOf(shade.species, shade.crown, shade.age).r : .4,
   };
+  if (shade ? shade.rope || shade.seat === 'platform' || (shade.seat !== 'ring' && shade.species !== 'pine')
+    : !site.from && ['stone', 'cairn'].includes(site.customs.gate.kind)) {
+    site.lat = time.lat;
+    if (shade?.seat === 'platform') {
+      site.canDry = pieces.some(p => p.kind === 'platform' && p.drying);
+      site.secondPlatform = pieces.some(p => p.kind === 'platform' && !p.drying);
+    }
+    site.phase = phase(site, day, time.cold, peppers(day, time.hour));
+    site.clock = undefined;
+  }
   for (const p of pieces) {
     const work = BUILD[p.kind](env, out, p, time);
     if (work) yield* work;

@@ -13,6 +13,10 @@ import {
 } from './farmland-shapes.js';
 import { PAN, STORE, making, saltBlocks } from './salt-pans.js';
 import { openFields } from './winter-birds-plan.js';
+import { latitude } from '../countryside/field/calendar.js';
+import { cropOf } from '../countryside/paddy/blocks.js';
+import { yearOf, RICE } from '../countryside/paddy/calendar.js';
+import { secondCrops } from '../countryside/paddy/regions.js';
 import { RACK, hung, placeYards, standing, yardAt } from './drying-racks.js';
 import { NET, ROOF, dried, placeSheds } from './drying-sheds.js';
 import { readFarmDistricts } from './farm-districts.js';
@@ -36,6 +40,12 @@ const SLICE = 1; // ms
 export function today(now = Date.now()) {
   const d = new Date(now + 324e5);
   return floor((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5);
+}
+
+/** Straw is off a paddy before barley or ryegrass is sown on it, so blocks under a winter crop carry no bales. lat: degrees north */
+export function cleared(i, j, county, lat, day) {
+  const crop = cropOf(i, j, secondCrops(county, lat));
+  return crop !== RICE && (day < 200 || day >= yearOf(crop, lat, 0).sow);
 }
 
 export function createFarmland(env, scene) {
@@ -220,6 +230,7 @@ export function createFarmland(env, scene) {
     if (farm === 'plain') return none;
     yield;
     const angle = direction(x, z, i, j);
+    if (farm === 'rice' && cleared(i, j, region.name, latitude(z), day)) region.straw = 0;
     const plan = layBlock(i, j, farm, region, angle, day);
     yield;
     const out = [];

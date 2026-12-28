@@ -112,6 +112,47 @@ if (vInk.z > .5) { diffuseColor.a = smoothstep(.085, .865, ink); if (diffuseColo
 if (ink < .42) discard;
 #endif`;
 export const CAP = 30000, LOW = 15000; // corners: 10,000 triangles at most (20,000 with their shadow), 5,000 on low settings, nearest sites first
+
+// Most lettering belongs to the base. A notice can be built entirely
+// in the near mesh even when the monument has its own far inscription.
+export function recordText(out, line) {
+  if (line[9] === 'near') (out.nearWords ||= []).push(line);
+  else out.words.push(line);
+}
+
+/** Append base geometry before its lettering and close-up details. A site
+ * made of detail alone (no far geometry) can still stand on its own. */
+export function appendSite(parts, big, id, b, d, low) {
+  const k = low && !b.own ? .55 : 1, to = b.own ? big : parts;
+  const parent = b.far.n ? id : b.requires;
+  if (d < b.R * k && b.far.n) to.push({ id, d, g: b.far, requires: b.requires });
+  if (d < b.F * k && b.near.n) {
+    const detail = id + '+';
+    to.push({ id: detail, d: d + (b.own ? 1e4 : 5), g: b.near, requires: parent });
+    // Equal priority, stable order: a board can fit without its lettering,
+    // but the lettering must never be selected without its board.
+    if (b.near.words && d < 45 && !b.own) {
+      parts.push({ id: detail + '"', d: d + 5, g: b.near.words, requires: detail });
+    }
+  }
+  // Large sites use a different pool without an atlas.
+  if (b.words && d < 45) parts.push({ id: id + '"', d, g: b.words, requires: b.own ? null : parent });
+}
+
+/** A small detail can fit in the remaining vertex budget when its support
+ * did not. Skip it and keep looking for a complete site that fits. */
+export function selectParts(parts, cap, use) {
+  const selected = new Set();
+  let n = 0;
+  for (const p of parts) {
+    if (!p.g.n || n + p.g.n > cap || (p.requires && !selected.has(p.requires))) continue;
+    use.push(p);
+    selected.add(p.id);
+    n += p.g.n;
+  }
+  return n;
+}
+
 export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'nature-details') {
   const BA = THREE.BufferAttribute, geo = new THREE.BufferGeometry(), U = { uNatFill: { value: new THREE.Color(0) }, uNatGlow: { value: 0 }, uNatInk: { value: atlas?.texture || null }, uNatV: { value: 1 }, uNatT: { value: 0 } };
   if (atlas) U.uNatV.value = atlas.vScale;
@@ -134,7 +175,7 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'na
     mesh, U, get count() { return geo.drawRange.count; },
     // parts: [{ id, g: done() result }], nearest first
     show(parts, cap = CAP) {
-      const use = []; let n = 0; for (const p of parts) if (p.g.n && n + p.g.n <= cap) { use.push(p); n += p.g.n; }
+      const use = [], n = selectParts(parts, cap, use);
       const s = use.map(p => p.id).sort().join(); if (s === sig) return n; sig = s;
       let o = 0, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; const mx = use[0]?.g.ax || 0, mz = use[0]?.g.az || 0, A = at.position.array;
       for (const { g } of use) { const dx = (g.ax || 0) - mx, dz = (g.az || 0) - mz; for (let i = 0; i < g.p.length; i += 3) { A[o * 3 + i] = g.p[i] + dx; A[o * 3 + i + 1] = g.p[i + 1]; A[o * 3 + i + 2] = g.p[i + 2] + dz; } at.normal.array.set(g.v, o * 4); at.color.array.set(g.c, o * 4); at.aNat.array.set(g.k, o * 4); if (g.u) at.aNatUv.array.set(g.u, o * 2); o += g.n; for (let i = 0; i < g.p.length; i++) { const j = i % 3, v = g.p[i] + (j === 0 ? dx : j === 2 ? dz : 0); if (v < lo[j]) lo[j] = v; if (v > hi[j]) hi[j] = v; } }

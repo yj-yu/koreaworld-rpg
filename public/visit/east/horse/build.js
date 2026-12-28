@@ -1,7 +1,10 @@
 // The shapes of a Jeju horse in twelve stiff parts (body with the saddle, neck, head, tail, and for each leg an upper and a lower part), and
 // the rail the horses stand at. Each part is bound to one bone of the mesh (../../rig.js); z of a bone looks ahead, the origin of a limb is
 // the joint it hangs from. Drawn from general knowledge of the breed (short, stocky, thick mane), not from one animal: ESTIMATES.
-import { PONY } from './plan.js';
+import { PONY, bend } from './plan.js';
+export { createGait } from './gait.js';
+export { PONY };
+export const BACK = .36;          // the body of a rider stands this far ahead of its own middle: back onto the saddle
 export const PARTS = 12, BODY = 0, NECK = 1, HEAD = 2, TAIL = 3, LEGS = 4;          // legs: fore left, fore right, hind left, hind right, each upper then lower
 const HOOF = 0x1c1a18, LEATHER = 0x4a2f1c, WOOD = 0x7a5c3c;
 /** [coat, mane and tail, lower legs, saddle cloth] */
@@ -37,4 +40,21 @@ export function horse(T, b, [coat, mane, sock, cloth], saddle = true) {
 export function rail(T, b, long) {
   for (let i = 0; i <= 2; i++) T.box(b, WOOD, (i - 1) * long / 2, .6, 0, .12, 1.2, .12); T.box(b, WOOD, 0, 1.1, 0, long, .09, .09).box(b, WOOD, 0, .65, 0, long, .08, .08);
   T.box(b, 0x8d969c, long / 2 + .7, .28, 0, .9, .5, .5).box(b, 0x5f8fa6, long / 2 + .7, .5, 0, .8, .02, .4);
+}
+const leg = {}, trunk = {}, fold = [0, 0, 0, 0], { sin, cos, min } = Math;
+/** The parts of one horse where its gait g (gait.js) has them, on the bones b to b + 11 of the puppet R: under the player and under another
+    player (online/gear-shapes.js). (x, y, z): the ground under its middle; pitch: of the ground, nose up; t: seconds of its own; i: its
+    number; graze: 0 to 1, the head down to the grass. The legs fold so that the hooves stay on the ground. */
+export function stride(R, b, g, x, y, z, yaw, pitch, t, i = 0, graze = 0) {
+  const P = PONY, B = g.body(trunk), rest = 1 - g.move;
+  R.body(b, x, y + B.bob, z, yaw, -(pitch * .9 + B.pitch), B.roll);
+  for (let k = 0; k < 4; k++) {
+    const L = k < 2 ? P.fore : P.hind, side = k % 2 ? -1 : 1, s = g.leg(k, L.z, leg), [a1, a2, ky, kz] = bend(L.a, L.b, -L.y + s.lift - B.bob, s.dz + (k < 2 ? graze * (side > 0 ? .12 : -.03) : 0), k < 2, fold), across = side * L.x + s.side;
+    R.limb(b + LEGS + k * 2, across, L.y, L.z, a1); R.limb(b + LEGS + k * 2 + 1, across, L.y + ky, L.z + kz, a2);
+  }
+  // the neck comes down with speed and to the grass; the head hangs on its end, and both look into a turn
+  const a = B.low + B.nod * .6 + graze * 1.05 + rest * .03 * sin(t * .9), look = B.bend * 2, [ey, ez] = P.neck.end, py = ey * cos(a) - ez * sin(a), pz = ey * sin(a) + ez * cos(a);
+  R.limb(b + NECK, 0, P.neck.y, P.neck.z, a, 0, look); R.limb(b + HEAD, sin(look) * pz, P.neck.y + py, P.neck.z + cos(look) * pz, a * .45 + B.nod * .4 + graze * .2, 0, look * 1.5);
+  R.limb(b + TAIL, 0, P.tail.y, P.tail.z, .12 + min(.9, g.v * .13) + B.nod, .1 * sin(t * 1.3 + i) * (.4 + rest));
+  return B;
 }

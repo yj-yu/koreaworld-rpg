@@ -4,6 +4,13 @@ import { grade, lineup, nearby, pavementLevel } from './layout.js';
 export function airfields(THREE,scene,collider) {
   collider.lineup = lineup;
   let current, pending, active, aircraft, retry = 0;
+  // Listed bus times and fares of this airport (traffic-ext/airport-bus.js), fetched on arrival and dropped on leaving.
+  let buses, busesAsked;
+  const followBuses=code=>{
+    if(!code&&!busesAsked)return;
+    busesAsked||=import('../traffic-ext/airport-bus.js').then(m=>{buses=m.createAirportBus(()=>globalThis.__game?.traffic?.busService);});
+    busesAsked.then(()=>buses.follow(current?.code),()=>{busesAsked=null;});
+  };
   async function populate(model) {
     const s=await import('./stands.js');
     if(active!==model)return;
@@ -23,8 +30,9 @@ export function airfields(THREE,scene,collider) {
       aircraft = active = null;
       current = field;
       retry = 0;
+      followBuses(field?.code);
     }
-    if(field)clock.sync();
+    if(field){clock.sync();buses?.attach();}
     active?.boarding.update(pos);
     if (!current || aircraft || pending || performance.now()<retry) return;
     // A failed aircraft download keeps the terminal walkable. Retry only

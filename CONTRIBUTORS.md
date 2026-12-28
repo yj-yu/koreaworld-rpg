@@ -8,29 +8,29 @@ Who built KO-OP and how much, as of 2026-12-28. Thank you all. Points come only 
 
 | # | Who | Points | Share | With AI | Commits | Recognition |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4135.9 | 63.1% | 32.4% | 7076 | Pillar |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1071.9 | 16.4% | 15.6% | 1517 | Pillar |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1001.6 | 15.3% | 0.0% | 1044 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 170.3 | 2.6% | 0.0% | 42 | Core contributor |
-| 5 | [usingcolor](https://github.com/usingcolor) | 84.8 | 1.3% | 100.0% | 14 | Thanks list |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4198.4 | 61.8% | 32.0% | 7140 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1153.6 | 17.0% | 14.8% | 1682 | Pillar |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1005.1 | 14.8% | 0.0% | 1053 | Pillar |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 183.1 | 2.7% | 0.0% | 44 | Core contributor |
+| 5 | [usingcolor](https://github.com/usingcolor) | 151.2 | 2.2% | 100.0% | 39 | Core contributor |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.4% | 0.0% | 11 | Thanks list |
-| 7 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.4% | 0.0% | 6 | Thanks list |
-| 8 | [acensia](https://github.com/acensia) | 15.6 | 0.2% | 0.0% | 10 | Thanks list |
-| 9 | Codex | 14.4 | 0.2% | 0.0% | 4 | Thanks list |
+| 7 | Codex | 24.7 | 0.4% | 0.0% | 7 | Thanks list |
+| 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.4% | 0.0% | 6 | Thanks list |
+| 9 | [acensia](https://github.com/acensia) | 19.8 | 0.3% | 0.0% | 14 | Thanks list |
 | 10 | yj-yu | 8.3 | 0.1% | 0.0% | 1 |  |
 
 ### This week (2026-12-22 to 2026-12-28)
 
 | # | Who | Points | Share of the week |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1422.4 | 46.6% |
-| 2 | [eetaekim](https://github.com/eetaekim) | 741.1 | 24.3% |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 647.6 | 21.2% |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 96.1 | 3.1% |
-| 5 | [usingcolor](https://github.com/usingcolor) | 84.8 | 2.8% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1484.8 | 45.0% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 822.8 | 25.0% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 651.1 | 19.8% |
+| 4 | [usingcolor](https://github.com/usingcolor) | 151.2 | 4.6% |
+| 5 | [Parkprogrammer](https://github.com/Parkprogrammer) | 108.8 | 3.3% |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.8% |
-| 7 | [acensia](https://github.com/acensia) | 15.6 | 0.5% |
-| 8 | Codex | 14.4 | 0.5% |
+| 7 | Codex | 24.7 | 0.8% |
+| 8 | [acensia](https://github.com/acensia) | 19.8 | 0.6% |
 | 9 | yj-yu | 8.3 | 0.3% |
 
 Share is each person's points over all people's points. "With AI" is the part done through AI agents or machines working for that person. Recognition: Pillar 500+, Core contributor 100+, Thanks list 10+ points.
@@ -127,13 +127,13 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-23: Thank you for place name labels, fixes to the asset upload page, a recovery comparison for all 17 regions, and racing ghosts with replays.
 - 2026-12-27: Thank you for bringing the national road survey to streets outside Seoul, including lane markings, traffic signals, pavements and 161 roundabouts.
 
-- Main areas: `public/korea`, `scripts/regional-landmarks`, `public/data`, `tests`
+- Main areas: `public/korea`, `scripts/regional-landmarks`, `tests`, `public/data`
 - Biggest pieces of work:
   - 2026-12-28 [d52fd2f](https://github.com/yj-yu/koreaworld-rpg/commit/d52fd2ff6e39597b1c204d7f6d810bb35036cb37) Find named village entrances and reduce rural district search reads across five national datasets
   - 2026-12-26 [a4ae03f](https://github.com/yj-yu/koreaworld-rpg/commit/a4ae03ffd729adb1e20b4947be7d4f77a563b470) Road marks in 8 km packs
   - 2026-12-27 [e67dcfd](https://github.com/yj-yu/koreaworld-rpg/commit/e67dcfd9580461af463c70679ced822873c8b009) Browse 231 districts, add six national datasets and plan nearby stops
   - 2026-12-26 [1a8a946](https://github.com/yj-yu/koreaworld-rpg/commit/1a8a946d10037a9d1cf1b2443e1d7bd41e13ed10) Work in progress: surveyed road marks outside Seoul
-  - 2026-12-26 [e28e22d](https://github.com/yj-yu/koreaworld-rpg/commit/e28e22de6188699db4ea831ce8b81156684ea475) Real parking lots outside Seoul from the national parking standard data
+  - 2026-12-28 [62c7972](https://github.com/yj-yu/koreaworld-rpg/commit/62c79727b2f5efaaa29ff398e2c99b990dcc492e) Refit rural services, forecourts and Wolmi piers to the surveyed roads and rebuild district lookup pages
 
 ### [lastdefiance20](https://github.com/lastdefiance20)
 
@@ -161,7 +161,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-21: Thank you for casting shadows from vehicles, streetlights, traffic signals and bus stops and keeping people and vehicle shadows visible on cloudy days.
 - 2026-12-23: Thank you for lamp shadows at night, spray behind cars on wet roads, citizens who open umbrellas in the rain, and snow and rain on landmark forecourts.
 
-- Main areas: `tests`, `public/npc`, `scripts/patches`, `public/app-ext`
+- Main areas: `tests`, `public/app-ext`, `public/npc`, `scripts/patches`
 - Biggest pieces of work:
   - 2026-12-22 [5e92dff](https://github.com/yj-yu/koreaworld-rpg/commit/5e92dffe5f9be72138a49ac2ff8a0548898e1b69) 밤 가로등 그림자, 젖은 길에서 차 뒤에 이는 물보라
   - 2026-12-16 [22d430c](https://github.com/yj-yu/koreaworld-rpg/commit/22d430c8e7e991ecdfda78d248be425a753329d8) 우주: 지구 궤도 인공위성과 실제 타원 궤도, 고정 시점에서 로켓으로 태양계 탐색
@@ -174,13 +174,13 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-24: Thank you for rebuilding Seongsu Bridge with its real wall piers and portals, so the bridge stands where and how it does over the Han.
 - 2026-12-27: Thank you for fitting 182 km of Seoul's elevated roads and ramps to the national road survey, and for giving Hannam Bridge its real slope, piers and green girders.
 
-- Main areas: `scripts/lib`, `scripts`, `tests`, `public/data`
+- Main areas: `scripts/lib`, `scripts`, `public/data`, `tests`
 - Biggest pieces of work:
   - 2026-12-25 [7c006ba](https://github.com/yj-yu/koreaworld-rpg/commit/7c006bae70cda20b3d542c662116ccafc13d1eff) Fit the elevated roads of Seoul and Hannam Bridge to the survey
-  - 2026-12-26 [66a0fb3](https://github.com/yj-yu/koreaworld-rpg/commit/66a0fb308b1ccf932d668709187cdaca6c298e4b) Level the streets that lean beside the fitted viaducts
-  - 2026-12-25 [8fef90b](https://github.com/yj-yu/koreaworld-rpg/commit/8fef90b952049184191c492e8bba74fd8965cf8c) Carry ten streets over their streams on real bridges after the regrading
-  - 2026-12-26 [6fa88a7](https://github.com/yj-yu/koreaworld-rpg/commit/6fa88a7e347a1372d8b9aea008c7940301b464d8) Refit the river paths and Heunginjimun to the ground of this branch
-  - 2026-12-23 [a7b39be](https://github.com/yj-yu/koreaworld-rpg/commit/a7b39be964170663cecb5e5301ea65d543ed702f) Lower the humps and the riverside bank south of Seongsu Bridge
+  - 2026-12-25 [cfe9f90](https://github.com/yj-yu/koreaworld-rpg/commit/cfe9f90b984e418af1af2a8add3cb2b0a3445967) Lay the Cheonggyecheon cycle tracks and close the railings a car fell through
+  - 2026-12-25 [029e180](https://github.com/yj-yu/koreaworld-rpg/commit/029e180930e145e4488a79c6e7bd4d5b3895dc32) fix(cheonggyecheon): fit the plaza and Mojeongyo to the HD road survey
+  - 2026-12-27 [2d84da3](https://github.com/yj-yu/koreaworld-rpg/commit/2d84da31250ecb52805d8d18e05f6dd7cb6678ae) feat(yeongju): Seonbichon, Sosuseowon, Sosu Museum and Museom rebuilt after the city's own maps and photos
+  - 2026-12-27 [e4093d1](https://github.com/yj-yu/koreaworld-rpg/commit/e4093d1a427aa1b46be013ea21bbf95678b872e1) feat(yeongju): the Okgye brook with its bridges, a working station lift, Buseoksa rebuilt; national parks keep their woods
 
 ### [YeonwooSung](https://github.com/YeonwooSung)
 
@@ -191,6 +191,16 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
   - 2026-12-27 [45ed840](https://github.com/yj-yu/koreaworld-rpg/commit/45ed840df8b0c1b8b64348b91d0d92a68e55d8e6) Compare the English family card on desktop and touch screens
   - 2026-12-27 [aef0307](https://github.com/yj-yu/koreaworld-rpg/commit/aef0307bffc9e277fdfd787fcd03ea0e64276f1d) Read packed Busan Tower outlines and separate plaza contacts from approach obstacles
   - 2026-12-27 [484b604](https://github.com/yj-yu/koreaworld-rpg/commit/484b6040a47712bf7cd28d71e944f4a99a19f7f5) perf(webgl): skip one early fence retry after a sustained GPU wait
+
+### Codex
+
+- Main areas: `public/app-ext`, `tests`, `public/structs`, `public/countryside`
+- Biggest pieces of work:
+  - 2026-12-28 [2e8e8ca](https://github.com/yj-yu/koreaworld-rpg/commit/2e8e8ca33558103c5d03f0710bf41ddfabd2347e) Find nearby shops and bus platforms across regional Korea from existing map tiles
+  - 2026-12-28 [fb68d85](https://github.com/yj-yu/koreaworld-rpg/commit/fb68d853e1609bf14b4401dc8dc9847d86affd6e) Keep regional access roads and walking paths continuous across map cells
+  - 2026-12-28 [d93b5fd](https://github.com/yj-yu/koreaworld-rpg/commit/d93b5fd60f5295949ed71f16c1d21ed4124c1978) Compare regional building footprints before filling gaps in the national map
+  - 2026-12-28 [21d93ee](https://github.com/yj-yu/koreaworld-rpg/commit/21d93eece2fe6589567e4f4c9e6f2781f84019b3) Skip dry terrain samples in Korean regional road and parking masks
+  - 2026-12-27 [bef6fc4](https://github.com/yj-yu/koreaworld-rpg/commit/bef6fc4f785f13e23cdcde66fc1c4ff12dd5d802) Keep workshop yards separate from the rural utilities and rice mill datasets
 
 ### [seunghoonator-png](https://github.com/seunghoonator-png)
 
@@ -209,22 +219,13 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 - 2026-12-24: Thank you for the world patrol, agents that walk the game at eye level, check what they find against real sources and propose fixes with before and after views.
 
-- Main areas: `tools/world-patrol`, `tests`, `tools`, `(root)`
+- Main areas: `tools/world-patrol`, `tests`, `scripts`, `scripts/lib`
 - Biggest pieces of work:
   - 2026-12-24 [1b1052a](https://github.com/yj-yu/koreaworld-rpg/commit/1b1052a43bae8df0f4b0ca45d15fe3e7365c9013) world-patrol: copy the files into tools/world-patrol instead of a submodule, add a records test
+  - 2026-12-24 [d2ec654](https://github.com/yj-yu/koreaworld-rpg/commit/d2ec654503924809adfac55b32a3b9fdcd6f0f99) Subway pole signs leave medians and junction boxes, starting with the Jamsil junction
+  - 2026-12-24 [e06e321](https://github.com/yj-yu/koreaworld-rpg/commit/e06e321b4ac8d75d81c0a927abe40312343b3cf5) Remove the building record standing in the water of Suseong pond, Daegu
+  - 2026-12-24 [413526f](https://github.com/yj-yu/koreaworld-rpg/commit/413526f514713948c2a57b4adf0271acc4408061) Keep regional bus shelters off drawn side street mouths and crossings
   - 2026-12-24 [34c8c64](https://github.com/yj-yu/koreaworld-rpg/commit/34c8c64cc9b29d60553a7704bb95b7c549309425) world-patrol: report page links files instead of copying, GPU-only switch, read-only report server
-  - 2026-12-24 [2b28a76](https://github.com/yj-yu/koreaworld-rpg/commit/2b28a762f79f26909a7106cfae409fa23bb8d48e) world-patrol: run on macOS with Metal, GPU-only mode refuses a software renderer, finding id prefix per machine
-  - 2026-12-24 [7ca0bd1](https://github.com/yj-yu/koreaworld-rpg/commit/7ca0bd1f00a511f93b48ce7d8bf0501241c627e2) world-patrol: fixes are bundled into few branches and PRs, one commit per finding
-  - 2026-12-23 [93df664](https://github.com/yj-yu/koreaworld-rpg/commit/93df664a6a7e5b0e5ebe5e2b4a5199a76789cfd5) Add world-patrol as an optional submodule under tools/ (agents that walk the world and report what is built wrong)
-
-### Codex
-
-- Main areas: `public/app-ext`, `tests`, `public/structs`
-- Biggest pieces of work:
-  - 2026-12-28 [fb68d85](https://github.com/yj-yu/koreaworld-rpg/commit/fb68d853e1609bf14b4401dc8dc9847d86affd6e) Keep regional access roads and walking paths continuous across map cells
-  - 2026-12-28 [d93b5fd](https://github.com/yj-yu/koreaworld-rpg/commit/d93b5fd60f5295949ed71f16c1d21ed4124c1978) Compare regional building footprints before filling gaps in the national map
-  - 2026-12-28 [21d93ee](https://github.com/yj-yu/koreaworld-rpg/commit/21d93eece2fe6589567e4f4c9e6f2781f84019b3) Skip dry terrain samples in Korean regional road and parking masks
-  - 2026-12-27 [048e84d](https://github.com/yj-yu/koreaworld-rpg/commit/048e84dd43c1b6c37b4ab71f3e155ce17ada38b5) Propose scoped Codex attribution for Yeouido and Jongmyo work
 
 ### yj-yu
 
@@ -249,29 +250,29 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 비율 | AI와 함께 | 커밋 | 인정 |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4135.9 | 63.1% | 32.4% | 7076 | 기둥 |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1071.9 | 16.4% | 15.6% | 1517 | 기둥 |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1001.6 | 15.3% | 0.0% | 1044 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 170.3 | 2.6% | 0.0% | 42 | 핵심 기여자 |
-| 5 | [usingcolor](https://github.com/usingcolor) | 84.8 | 1.3% | 100.0% | 14 | 감사 명단 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4198.4 | 61.8% | 32.0% | 7140 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1153.6 | 17.0% | 14.8% | 1682 | 기둥 |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1005.1 | 14.8% | 0.0% | 1053 | 기둥 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 183.1 | 2.7% | 0.0% | 44 | 핵심 기여자 |
+| 5 | [usingcolor](https://github.com/usingcolor) | 151.2 | 2.2% | 100.0% | 39 | 핵심 기여자 |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.4% | 0.0% | 11 | 감사 명단 |
-| 7 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.4% | 0.0% | 6 | 감사 명단 |
-| 8 | [acensia](https://github.com/acensia) | 15.6 | 0.2% | 0.0% | 10 | 감사 명단 |
-| 9 | Codex | 14.4 | 0.2% | 0.0% | 4 | 감사 명단 |
+| 7 | Codex | 24.7 | 0.4% | 0.0% | 7 | 감사 명단 |
+| 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.4% | 0.0% | 6 | 감사 명단 |
+| 9 | [acensia](https://github.com/acensia) | 19.8 | 0.3% | 0.0% | 14 | 감사 명단 |
 | 10 | yj-yu | 8.3 | 0.1% | 0.0% | 1 |  |
 
 ### 이번 주 (2026-12-22 ~ 2026-12-28)
 
 | # | 누구 | 점수 | 이번 주 비율 |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1422.4 | 46.6% |
-| 2 | [eetaekim](https://github.com/eetaekim) | 741.1 | 24.3% |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 647.6 | 21.2% |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 96.1 | 3.1% |
-| 5 | [usingcolor](https://github.com/usingcolor) | 84.8 | 2.8% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1484.8 | 45.0% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 822.8 | 25.0% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 651.1 | 19.8% |
+| 4 | [usingcolor](https://github.com/usingcolor) | 151.2 | 4.6% |
+| 5 | [Parkprogrammer](https://github.com/Parkprogrammer) | 108.8 | 3.3% |
 | 6 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.8% |
-| 7 | [acensia](https://github.com/acensia) | 15.6 | 0.5% |
-| 8 | Codex | 14.4 | 0.5% |
+| 7 | Codex | 24.7 | 0.8% |
+| 8 | [acensia](https://github.com/acensia) | 19.8 | 0.6% |
 | 9 | yj-yu | 8.3 | 0.3% |
 
 비율은 전체 점수 가운데 그 사람의 점수입니다. "AI와 함께"는 그 사람을 위해 AI 에이전트나 기기가 한 부분입니다. 인정 단계: 기둥 500+, 핵심 기여자 100+, 감사 명단 10+점.
@@ -368,13 +369,13 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-23: 주요 장소 이름표, 에셋 제출 화면 수정, 전국 17개 시도의 경기 회복 비교, 레이싱 고스트와 리플레이를 더해 주셔서 고맙습니다.
 - 2026-12-27: 국토지리정보원 정밀도로지도를 활용해 서울 밖 도로에 노면표시와 신호등, 보도와 회전교차로 161곳을 담아 주셔서 고맙습니다.
 
-- 주로 한 곳: `public/korea`, `scripts/regional-landmarks`, `public/data`, `tests`
+- 주로 한 곳: `public/korea`, `scripts/regional-landmarks`, `tests`, `public/data`
 - 가장 큰 작업:
   - 2026-12-28 [d52fd2f](https://github.com/yj-yu/koreaworld-rpg/commit/d52fd2ff6e39597b1c204d7f6d810bb35036cb37) Find named village entrances and reduce rural district search reads across five national datasets
   - 2026-12-26 [a4ae03f](https://github.com/yj-yu/koreaworld-rpg/commit/a4ae03ffd729adb1e20b4947be7d4f77a563b470) Road marks in 8 km packs
   - 2026-12-27 [e67dcfd](https://github.com/yj-yu/koreaworld-rpg/commit/e67dcfd9580461af463c70679ced822873c8b009) Browse 231 districts, add six national datasets and plan nearby stops
   - 2026-12-26 [1a8a946](https://github.com/yj-yu/koreaworld-rpg/commit/1a8a946d10037a9d1cf1b2443e1d7bd41e13ed10) Work in progress: surveyed road marks outside Seoul
-  - 2026-12-26 [e28e22d](https://github.com/yj-yu/koreaworld-rpg/commit/e28e22de6188699db4ea831ce8b81156684ea475) Real parking lots outside Seoul from the national parking standard data
+  - 2026-12-28 [62c7972](https://github.com/yj-yu/koreaworld-rpg/commit/62c79727b2f5efaaa29ff398e2c99b990dcc492e) Refit rural services, forecourts and Wolmi piers to the surveyed roads and rebuild district lookup pages
 
 ### [lastdefiance20](https://github.com/lastdefiance20)
 
@@ -402,7 +403,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-21: 자동차, 가로등, 신호등과 정류장에 햇빛 방향을 따르는 그림자를 더하고 구름 낀 낮에도 사람과 차의 그림자가 보이도록 해 주셔서 감사합니다.
 - 2026-12-23: 밤 가로등 아래 사람과 차의 그림자, 젖은 길에서 차 뒤에 이는 물보라, 비 올 때 우산을 드는 시민과 눈비 속 랜드마크 앞마당을 사실적으로 다듬어 주셔서 감사합니다.
 
-- 주로 한 곳: `tests`, `public/npc`, `scripts/patches`, `public/app-ext`
+- 주로 한 곳: `tests`, `public/app-ext`, `public/npc`, `scripts/patches`
 - 가장 큰 작업:
   - 2026-12-22 [5e92dff](https://github.com/yj-yu/koreaworld-rpg/commit/5e92dffe5f9be72138a49ac2ff8a0548898e1b69) 밤 가로등 그림자, 젖은 길에서 차 뒤에 이는 물보라
   - 2026-12-16 [22d430c](https://github.com/yj-yu/koreaworld-rpg/commit/22d430c8e7e991ecdfda78d248be425a753329d8) 우주: 지구 궤도 인공위성과 실제 타원 궤도, 고정 시점에서 로켓으로 태양계 탐색
@@ -415,13 +416,13 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-24: 성수대교의 실제 벽식 교각과 출입부를 다시 세워 한강 위 다리가 실제 자리와 모양대로 서도록 해 주셔서 감사합니다.
 - 2026-12-27: 서울 고가도로와 램프 182km를 정밀도로지도의 실측 높이에 맞추고 한남대교의 경사, 교각과 초록색 거더를 실제대로 고쳐 주셔서 감사합니다.
 
-- 주로 한 곳: `scripts/lib`, `scripts`, `tests`, `public/data`
+- 주로 한 곳: `scripts/lib`, `scripts`, `public/data`, `tests`
 - 가장 큰 작업:
   - 2026-12-25 [7c006ba](https://github.com/yj-yu/koreaworld-rpg/commit/7c006bae70cda20b3d542c662116ccafc13d1eff) Fit the elevated roads of Seoul and Hannam Bridge to the survey
-  - 2026-12-26 [66a0fb3](https://github.com/yj-yu/koreaworld-rpg/commit/66a0fb308b1ccf932d668709187cdaca6c298e4b) Level the streets that lean beside the fitted viaducts
-  - 2026-12-25 [8fef90b](https://github.com/yj-yu/koreaworld-rpg/commit/8fef90b952049184191c492e8bba74fd8965cf8c) Carry ten streets over their streams on real bridges after the regrading
-  - 2026-12-26 [6fa88a7](https://github.com/yj-yu/koreaworld-rpg/commit/6fa88a7e347a1372d8b9aea008c7940301b464d8) Refit the river paths and Heunginjimun to the ground of this branch
-  - 2026-12-23 [a7b39be](https://github.com/yj-yu/koreaworld-rpg/commit/a7b39be964170663cecb5e5301ea65d543ed702f) Lower the humps and the riverside bank south of Seongsu Bridge
+  - 2026-12-25 [cfe9f90](https://github.com/yj-yu/koreaworld-rpg/commit/cfe9f90b984e418af1af2a8add3cb2b0a3445967) Lay the Cheonggyecheon cycle tracks and close the railings a car fell through
+  - 2026-12-25 [029e180](https://github.com/yj-yu/koreaworld-rpg/commit/029e180930e145e4488a79c6e7bd4d5b3895dc32) fix(cheonggyecheon): fit the plaza and Mojeongyo to the HD road survey
+  - 2026-12-27 [2d84da3](https://github.com/yj-yu/koreaworld-rpg/commit/2d84da31250ecb52805d8d18e05f6dd7cb6678ae) feat(yeongju): Seonbichon, Sosuseowon, Sosu Museum and Museom rebuilt after the city's own maps and photos
+  - 2026-12-27 [e4093d1](https://github.com/yj-yu/koreaworld-rpg/commit/e4093d1a427aa1b46be013ea21bbf95678b872e1) feat(yeongju): the Okgye brook with its bridges, a working station lift, Buseoksa rebuilt; national parks keep their woods
 
 ### [YeonwooSung](https://github.com/YeonwooSung)
 
@@ -432,6 +433,16 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
   - 2026-12-27 [45ed840](https://github.com/yj-yu/koreaworld-rpg/commit/45ed840df8b0c1b8b64348b91d0d92a68e55d8e6) Compare the English family card on desktop and touch screens
   - 2026-12-27 [aef0307](https://github.com/yj-yu/koreaworld-rpg/commit/aef0307bffc9e277fdfd787fcd03ea0e64276f1d) Read packed Busan Tower outlines and separate plaza contacts from approach obstacles
   - 2026-12-27 [484b604](https://github.com/yj-yu/koreaworld-rpg/commit/484b6040a47712bf7cd28d71e944f4a99a19f7f5) perf(webgl): skip one early fence retry after a sustained GPU wait
+
+### Codex
+
+- 주로 한 곳: `public/app-ext`, `tests`, `public/structs`, `public/countryside`
+- 가장 큰 작업:
+  - 2026-12-28 [2e8e8ca](https://github.com/yj-yu/koreaworld-rpg/commit/2e8e8ca33558103c5d03f0710bf41ddfabd2347e) Find nearby shops and bus platforms across regional Korea from existing map tiles
+  - 2026-12-28 [fb68d85](https://github.com/yj-yu/koreaworld-rpg/commit/fb68d853e1609bf14b4401dc8dc9847d86affd6e) Keep regional access roads and walking paths continuous across map cells
+  - 2026-12-28 [d93b5fd](https://github.com/yj-yu/koreaworld-rpg/commit/d93b5fd60f5295949ed71f16c1d21ed4124c1978) Compare regional building footprints before filling gaps in the national map
+  - 2026-12-28 [21d93ee](https://github.com/yj-yu/koreaworld-rpg/commit/21d93eece2fe6589567e4f4c9e6f2781f84019b3) Skip dry terrain samples in Korean regional road and parking masks
+  - 2026-12-27 [bef6fc4](https://github.com/yj-yu/koreaworld-rpg/commit/bef6fc4f785f13e23cdcde66fc1c4ff12dd5d802) Keep workshop yards separate from the rural utilities and rice mill datasets
 
 ### [seunghoonator-png](https://github.com/seunghoonator-png)
 
@@ -450,22 +461,13 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 
 - 2026-12-24: 사람 눈높이로 게임 세상을 걸으며 찾은 오류를 실제 자료와 대조하고 고치기 전후 화면과 함께 수정을 제안하는 월드 패트롤을 만들어 주셔서 감사합니다.
 
-- 주로 한 곳: `tools/world-patrol`, `tests`, `tools`, `(root)`
+- 주로 한 곳: `tools/world-patrol`, `tests`, `scripts`, `scripts/lib`
 - 가장 큰 작업:
   - 2026-12-24 [1b1052a](https://github.com/yj-yu/koreaworld-rpg/commit/1b1052a43bae8df0f4b0ca45d15fe3e7365c9013) world-patrol: copy the files into tools/world-patrol instead of a submodule, add a records test
+  - 2026-12-24 [d2ec654](https://github.com/yj-yu/koreaworld-rpg/commit/d2ec654503924809adfac55b32a3b9fdcd6f0f99) Subway pole signs leave medians and junction boxes, starting with the Jamsil junction
+  - 2026-12-24 [e06e321](https://github.com/yj-yu/koreaworld-rpg/commit/e06e321b4ac8d75d81c0a927abe40312343b3cf5) Remove the building record standing in the water of Suseong pond, Daegu
+  - 2026-12-24 [413526f](https://github.com/yj-yu/koreaworld-rpg/commit/413526f514713948c2a57b4adf0271acc4408061) Keep regional bus shelters off drawn side street mouths and crossings
   - 2026-12-24 [34c8c64](https://github.com/yj-yu/koreaworld-rpg/commit/34c8c64cc9b29d60553a7704bb95b7c549309425) world-patrol: report page links files instead of copying, GPU-only switch, read-only report server
-  - 2026-12-24 [2b28a76](https://github.com/yj-yu/koreaworld-rpg/commit/2b28a762f79f26909a7106cfae409fa23bb8d48e) world-patrol: run on macOS with Metal, GPU-only mode refuses a software renderer, finding id prefix per machine
-  - 2026-12-24 [7ca0bd1](https://github.com/yj-yu/koreaworld-rpg/commit/7ca0bd1f00a511f93b48ce7d8bf0501241c627e2) world-patrol: fixes are bundled into few branches and PRs, one commit per finding
-  - 2026-12-23 [93df664](https://github.com/yj-yu/koreaworld-rpg/commit/93df664a6a7e5b0e5ebe5e2b4a5199a76789cfd5) Add world-patrol as an optional submodule under tools/ (agents that walk the world and report what is built wrong)
-
-### Codex
-
-- 주로 한 곳: `public/app-ext`, `tests`, `public/structs`
-- 가장 큰 작업:
-  - 2026-12-28 [fb68d85](https://github.com/yj-yu/koreaworld-rpg/commit/fb68d853e1609bf14b4401dc8dc9847d86affd6e) Keep regional access roads and walking paths continuous across map cells
-  - 2026-12-28 [d93b5fd](https://github.com/yj-yu/koreaworld-rpg/commit/d93b5fd60f5295949ed71f16c1d21ed4124c1978) Compare regional building footprints before filling gaps in the national map
-  - 2026-12-28 [21d93ee](https://github.com/yj-yu/koreaworld-rpg/commit/21d93eece2fe6589567e4f4c9e6f2781f84019b3) Skip dry terrain samples in Korean regional road and parking masks
-  - 2026-12-27 [048e84d](https://github.com/yj-yu/koreaworld-rpg/commit/048e84dd43c1b6c37b4ab71f3e155ce17ada38b5) Propose scoped Codex attribution for Yeouido and Jongmyo work
 
 ### yj-yu
 

@@ -31,6 +31,7 @@ export const KINDS = {
   tree: { l: 1, d: 1, place: 1, far: 152, near: 180, step: .4 },
 };
 
+const kinds = Object.keys(KINDS);
 const share = region => ({
   gas: .55, tap: .6, jars: region.jars === 'west' ? .8 : .7, frame: region.gotgam || region.garlic ? .75 : .45, boiler: region.boiler, wood: region.wood,
   line: .55, mat: .5, dog: .3, barrow: .35, cart: .22, patch: .5, tiller: .3, tree: region.persimmon,
@@ -40,20 +41,22 @@ const share = region => ({
 export const seedOf = yard => Math.round(yard.x * 4) * 31 + Math.round(yard.z * 4);
 
 /** [{ kind, x, z, yaw, l, d, draw }] of a yard, none overlapping */
-export function layYard(yard, town) {
+export function layYard(yard, town, region = regionOf(town)) {
   const seed = seedOf(yard);
-  const region = regionOf(town);
   const shares = share(region);
   const depth = yard.half - WAY;
   const sides = [-1, 1].map(side => ({ side, left: yard.half * 2, things: [] }));
   const sum = { far: 0, near: 0 };
   // what the county is known for finds room first, and hardly a yard is without its jars
-  const early = { frame: region.gotgam || region.garlic ? 0 : 1, jars: .4 };
-  const rank = t => t.first * (early[t.kind] ?? 1);
-  const wanted = Object.keys(KINDS)
-    .map((kind, i) => ({ kind, draw: hash(seed, i, 71), first: hash(seed, i, 72) }))
-    .filter(t => t.draw < shares[t.kind])
-    .sort((a, b) => rank(a) - rank(b));
+  const wanted = [];
+  for (let i = 0; i < kinds.length; i++) {
+    const kind = kinds[i];
+    if (hash(seed, i, 71) >= shares[kind]) continue;
+    const first = hash(seed, i, 72);
+    const weight = kind === 'jars' ? .4 : kind === 'frame' && (region.gotgam || region.garlic) ? 0 : 1;
+    wanted.push({ kind, first, rank: first * weight });
+  }
+  wanted.sort((a, b) => a.rank - b.rank);
   for (const { kind, first } of wanted) {
     const { l: size, d, far, near } = KINDS[kind];
     const l = Array.isArray(size) ? size[0] + (size[1] - size[0]) * hash(seed, first * 1e6, 73) : size;
@@ -65,15 +68,17 @@ export function layYard(yard, town) {
     sum.near += near;
     roomy.things.push({ kind, l, d, draw: hash(seed, first * 1e6, 74) });
   }
-  const out = [];
+  // These arrays live as long as the decoded village. Allocate only occupied slots.
+  const out = new Array(sides[0].things.length + sides[1].things.length);
+  let i = 0;
   for (const { side, left, things } of sides) {
     things.sort((a, b) => KINDS[a.kind].place - KINDS[b.kind].place);
     // what is left of the edge is shared between the gaps
     const gap = GAP + left / (things.length + 1);
     let z = yard.half - gap + GAP / 2;
-    for (const t of things) {
-      out.push({ ...t, x: side * (yard.half - t.d / 2), z: z - t.l / 2, yaw: -side * Math.PI / 2 });
-      z -= t.l + gap;
+    for (const { kind, l, d, draw } of things) {
+      out[i++] = { kind, l, d, draw, x: side * (yard.half - d / 2), z: z - l / 2, yaw: -side * Math.PI / 2 };
+      z -= l + gap;
     }
   }
   return out;

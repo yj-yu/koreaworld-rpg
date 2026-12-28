@@ -28,10 +28,22 @@ export const sizeOf = (kv, type, bays, sides) => {
 };
 
 /** [x, z, heading in 1/1000 rad, kV, type, bays of a side, sides, flip, evidence, name, lines [side, bay, tower x, tower z] in steps of STEP, towers it replaces [x, z, ...]] */
-export function decode([x, z, yaw, kv, type, bays, sides, flip, evidence, name, lines, gone], i = 0) {
+function location([x, z, yaw, kv, type, bays, sides, flip, evidence, name], i) {
   const [w, d] = sizeOf(kv, type, bays, sides);
   const a = yaw / 1000;
-  const site = { i, x, z, yaw: a, sin: sin(a), cos: cos(a), kv, type, bays, sides, flip, evidence, name, w, d, r: Math.hypot(w, d) / 2, c: CLASSES[kv] };
+  return { i, x, z, yaw: a, sin: sin(a), cos: cos(a), kv, type, bays, sides, flip, evidence, name, w, d, r: Math.hypot(w, d) / 2, c: CLASSES[kv] };
+}
+
+// Equipment uses just the bay and side, not the wire layer's tower keys.
+export function equipment(row, i) {
+  const site = location(row, i);
+  site.lines = row[10].map(([side, bay]) => ({ side, bay }));
+  return site;
+}
+
+export function decode(row, i = 0) {
+  const site = location(row, i);
+  const lines = row[10], gone = row[11];
   site.lines = lines.map(([side, bay, ix, iz]) => ({ side, bay, tower: ix + ',' + iz, x: ix * STEP, z: iz * STEP }));
   site.gone = [];
   for (let k = 0; k < gone.length; k += 2) site.gone.push(nameOf([gone[k] * STEP, gone[k + 1] * STEP]));
@@ -67,22 +79,38 @@ export function hooks(s, side, bay) {
   return P;
 }
 
-/** Places whose height decides the level of the yard: at most 15 m apart, 1.5 m past the fence */
+// Visit the grid in survey order, at most 15 m apart and 1.5 m past
+// the fence. The live terrain probe needn't allocate every sample first.
+function eachSample(s, visit) {
+  const a = s.w / 2 + 1.5, b = s.d / 2 + 1.5, n = ceil(2 * a / 15), m = ceil(2 * b / 15);
+  for (let i = 0; i <= n; i++) {
+    const u = -a + 2 * a * i / n;
+    const across = s.flip ? -u : u;
+    const x = s.x + across * s.cos, z = s.z - across * s.sin;
+    for (let j = 0; j <= m; j++) {
+      const v = -b + 2 * b * j / m;
+      if (visit(x + v * s.sin, z + v * s.cos) === false) return false;
+    }
+  }
+  return true;
+}
+
 export function samples(s) {
-  const P = [], a = s.w / 2 + 1.5, b = s.d / 2 + 1.5, n = ceil(2 * a / 15), m = ceil(2 * b / 15);
-  for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) P.push(world(s, -a + 2 * a * i / n, -b + 2 * b * j / m));
+  const P = [];
+  eachSample(s, (x, z) => P.push([x, z]));
   return P;
 }
 /** { y: level of the gravel, low: lowest ground } or null where the ground is not known or too steep. The yard is filled up to the highest ground, never cut */
 export function levelOf(s, H) {
   let lo = Infinity, hi = -Infinity;
-  for (const [x, z] of samples(s)) {
+  const valid = eachSample(s, (x, z) => {
     const y = H(x, z);
-    if (!Number.isFinite(y)) return null;
+    if (!Number.isFinite(y)) return false;
     lo = min(lo, y);
     hi = max(hi, y);
-  }
-  return hi - lo > RELIEF ? null : { y: hi + .15, low: lo };
+    return hi - lo <= RELIEF;
+  });
+  return valid ? { y: hi + .15, low: lo } : null;
 }
 
 /** How far a direction (from the yard outwards) turns from the way a gantry looks, radians */

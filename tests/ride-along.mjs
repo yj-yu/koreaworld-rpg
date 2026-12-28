@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import * as P from '../public/online/place.js';
 import { nearest, beside, gap, SLOW } from '../public/online/ride-along.js';
-import { GESTURES } from '../public/people/gestures.js';
+import { createActor, GESTURES } from '../public/people/gestures.js';
 import { GOODS } from '../public/people/goods.js';
 import '../public/people/player-moves.js';
 import '../public/people/contact-moves.js';
@@ -52,4 +52,31 @@ paces.length = 0; for (let i = 0; i < 8; i++) { at({ do: 'crawl_swim' }, 5 + i *
 started.length = paces.length = 0; for (let i = 0; i < 8; i++) { tell({ id: 'mina', z: 9 + i * .5, speed: P.packGear({ do: 'ski', gear: { is: 'ski', lean: .5 } }) }); run(1); }
 assert.equal(started.filter(a => a.n === 'ski').length, 1); assert.ok(started.find(a => a.n === 'ski').arg.lean > .1); assert.ok(paces.every(v => v === 0), 'a skier does not walk');
 tell({ id: 'mina', z: 13, speed: P.packGear({ do: 'hands_lap', gear: { is: 'chair', seat: 2 } }) }); run(2); assert.ok(stopped.includes('ski')); assert.ok(started.some(a => a.n === 'hands_lap')); tell({ id: 'mina', z: 13 }); run(1);
+// The paddle stays on this board. The same gesture name on a different board needs the new bindings.
+const ride = (move, is = 'surfboard', z = 14) => { tell({ id: 'mina', z, speed: P.packGear({ do: move, gear: { is, lean: .5, down: .2 } }) }); run(1); };
+const ready = async () => {
+  for (let i = 0; i < 120 && !started.at(-1)?.arg?.poseRide; i++) { await pause(); run(1); }
+  const a = started.at(-1).arg;
+  assert.equal(typeof a.poseRide, 'function'); return a;
+};
+started.length = paces.length = 0;
+for (let i = 0; i < 5; i++) ride('crawl', 'surfboard', 14 + i * .2);
+const paddle = await ready();
+assert.equal(paddle.push, 1); assert.equal(started.length, 1); assert.ok(paces.every(v => v === 0), 'paddles without walking');
+ride('fly'); const glide = await ready();
+assert.equal(glide.push, 0); assert.equal(glide.pitch, 0); assert.equal(paddle.push, 1);
+assert.doesNotThrow(() => paddle.poseRide({ arg: paddle }, 0), 'the outgoing stroke leaves the new posture alone');
+ride('snowboard'); const surf = await ready(); assert.notEqual(surf.poseRide, paddle.poseRide);
+ride('snowboard', 'snowboard'); const snow = await ready(); assert.notEqual(snow.poseRide, surf.poseRide);
+ride('tread'); assert.ok(!started.at(-1).arg.poseRide); tell({ id: 'mina' }); run(1); assert.ok(stopped.includes('tread'));
+ride('fly', 'fall'); const tandem = await ready();
+ride('fly', 'surfboard'); const prone = await ready();
+assert.notEqual(tandem.poseRide, prone.poseRide);
+assert.doesNotThrow(() => tandem.poseRide({ arg: tandem }, 0), 'the old tandem harness releases the rider on the board');
+// A missed dismount packet can put two different rides with the same gesture name side by side.
+const rider = createActor(); acts.start = rider.start; acts.stop = rider.stop;
+ride('parachute', 'pulley'); at({ do: 'parachute' }); run(1);
+assert.ok(rider.playing('parachute'), 'the old seat does not cancel the next gesture');
+ride('fly', 'fall'); ride('fly', 'surfboard');
+assert.ok(rider.playing('fly'), 'the glide continues after the change of gear');
 console.log('ride along ok');

@@ -1,0 +1,19 @@
+{
+  "id": "yeongju-seonbichon-okgye",
+  "kind": "landmark",
+  "name": "Okgye brook and footbridges, Seonbichon, Yeongju (영주 선비촌 옥계와 다리)",
+  "files": [
+    "models/heroes/yeongju-seonbichon-okgye.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5822567,
+    36.9275
+  ],
+  "notes": "Line of the water from OpenStreetMap (ODbL), checked against the guide map in the city's barrier-free leaflet (www.yeongju.go.kr/open_content/tour/page.do?mnu_uid=11915), which also places and names the two bridges, for reference only and not stored. Estimated: depth, width, stones, look and height of the bridges."
+}

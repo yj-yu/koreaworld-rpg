@@ -275,9 +275,10 @@ export const coachFare = (kind, km) => 100 * Math.round((kind === 'highway' ? Ma
 /** 나이와 떠나는 시각까지 넣은 요금 { n, night }. age 모르면(깃들지 않은 나) 어른, min 하루의 분(버스 시계)
  *  심야 할증: 22시 ~ 04시에 떠나는 고속, 시외버스 20 % (국토교통부 2024-02 조정안의 상한. 2026-10 광주 서울 우등 33,500원, 심야 우등 40,200원)
  *  할인: 만 6세 미만 무료, 초등학생(6 ~ 12) 50 %, 중고생(13 ~ 18)은 시외 20 %, 우등 고속은 원칙적으로 없음. 어르신 할인은 없다
- *  단순화: 첫 정류장이 아니라 타는 정류장의 시각으로 보고, 공항버스는 심야 할증을 넣지 않고 나이 할인은 시외버스와 같게 둔다 */
-export function coachQuote(kind, km, { age = null, min = 720 } = {}) {
+ *  단순화: 첫 정류장이 아니라 타는 정류장의 시각으로 보고, 공항버스는 심야 할증을 넣지 않고 나이 할인은 시외버스와 같게 둔다
+ *  base: 어림셈 대신 쓸 어른 낮 요금(원). 공항공사가 실은 요금을 아는 행선지에서 넣는다(airport-bus-core.js) */
+export function coachQuote(kind, km, { age = null, min = 720, base = 0 } = {}) {
   const m = ((min % 1440) + 1440) % 1440, night = kind !== 'airport' && (m >= 1320 || m < 240), a = age == null ? 99 : +age;
-  const k = a < 6 ? 0 : a <= 12 ? .5 : a <= 18 && kind !== 'highway' ? .8 : 1, day = coachFare(kind, km);
+  const k = a < 6 ? 0 : a <= 12 ? .5 : a <= 18 && kind !== 'highway' ? .8 : 1, day = base || coachFare(kind, km);
   return { n: 100 * Math.round(day * (night ? 1.2 : 1) * k / 100 + 1e-6), night };
 }

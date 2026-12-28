@@ -33,11 +33,16 @@ function wheel(T, b, x, y, z, r) { T.skin(b, [[x - .1, y, z, .02, .02, TYRE], [x
 export function prop(T, b) { for (let i = 0; i < 3; i++) { const a = i * 2 * PI / 3; T.box(b, DARK, -sin(a) * .62, cos(a) * .62, 5.8, .15, 1.05, .03, { rz: a }); } }
 /** the instructor under the open parachute, and in the fall: belly to the earth and arched over the passenger's back, the small
     drogue parachute that holds a tandem pair at the speed of one jumper trailing above */
-export const mate = (T, b) => figure(T, b, HANG, { suit: 0x8a1f24, helm: 0x23262d });
+export const mate = (T, b) => figure(T, b, { ...HANG, shoulder: [.13, .79, -.4] }, { suit: 0x8a1f24, helm: 0x23262d });
 export const ARCH = { hip: [0, .3, -.5], chest: [0, .4, -.02], neck: [0, .46, .16], head: [0, .54, .3], face: [0, -.35, .94], back: [0, 1, 0], toe: [0, .35, -.94],
-  shoulder: [.2, .42, .1], elbow: [.52, .46, .16], hand: [.6, .5, .5], knee: [.22, .3, -.98], foot: [.2, .62, -1.3] };
+  shoulder: [.123, .42, .06], elbow: [.46, .46, .16], hand: [.56, .5, .5], knee: [.265, .3, -.98], foot: [.29, .62, -1.3] };
 export function fall(T, b) {
   figure(T, b, ARCH, { suit: 0x8a1f24, helm: 0x23262d });
+  // Four short risers and metal links between the two harnesses, at the shoulders and hips.
+  for (const k of [-1, 1]) for (const [h, z] of [[.3, -.49], [.4, -.05]]) {
+    T.skin(b, [[k * .118, h - .29, z + .038, .022, .017, DARK], [k * .15, h - .16, z, .022, .017, DARK], [k * .12, h, z - .04, .022, .017, DARK]], 4);
+    T.box(b, STEEL, k * .15, h - .16, z, .048, .033, .038);
+  }
   T.skin(b, [[0, .5, -.3, .012, .012, WHITE], [0, 4.4, -1.1, .012, .012, WHITE]], 4, false).skin(b, [[0, 4.4, -1.1, .02, .02, BLUE], [0, 4.75, -1.17, .62, .62, BLUE], [0, 4.86, -1.19, .5, .5, WHITE], [0, 4.92, -1.2, .02, .02, WHITE]], 10, false);
 }
 /** the tandem parachute: nearly square, nine cells, shorter lines than a paraglider */

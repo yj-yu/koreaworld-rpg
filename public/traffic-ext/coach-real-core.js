@@ -1,0 +1,111 @@
+// 고속, 시외버스의 실제 시각표 읽기 (번들 밖, 화면과 three 없이 돈다). 굽기: scripts/bake-tago-coach.mjs
+// 원본: 국토교통부 TAGO 고속버스정보, 시외버스정보(공공누리 제1유형)를 하루(index.sample) 조회한 것. 터미널 쌍 234개뿐이고 요일별 차이는 없다.
+// public/data/coach-real/index.json: { source, license, release, sample, commit, hash, estimated, method, g: [등급, ...],
+//   t: [[서는 곳 이름들(public/bus/coach/index.json), x, z (m), 시도 번호(p의 차례), 표시(FLAG), 터미널 이름, TAGO 이름들], ...],
+//   p: [[파일 이름, 시도, 그 시도에서 떠나는 쌍의 수], ...] }
+// public/data/coach-real/<시도>.json: { r: [[기점, 종점 (t의 번호), 종류(KINDS), 가장 짧게, 가장 길게 (분), [등급 번호, 어른 요금, ...],
+//   [출발 분, ...] (자정 출발은 1440), 출발마다 등급 번호 한 글자씩, 시각이 없는 출발 수, [이 쌍을 끝에서 끝까지 다니는 게임 노선 번호, ...]], ...] }
+// 실제인 것: 쌍, 출발 시각, 등급, 어른 요금, 걸리는 시간. 추정인 것: 게임의 어느 노선이 어느 출발을 맡는지(여럿이면 차례로 나눔), 나이 할인(게임 규칙).
+// Real express and intercity coach departures between terminal pairs: decoding, next departure, fares, and timetables for game routes.
+export const KINDS = ['express', 'intercity'];
+/** 서는 곳이 그 터미널이 아니라 가까운 다른 터미널일 때(남원고속버스터미널 → 남원공용버스터미널) */
+export const FLAG = { near: 1 };
+/** 게임의 노선 종류 → 원본의 종류 */
+export const CLASS = { highway: 'express', intercity: 'intercity' };
+export const DAY = 1440;
+const EST_STOPS = 1, EST_TIMES = 6; // bus-net.js EST: stops 1, runs 2, hours 4
+
+/** index.json → { grades, nodes: [{ i, names, x, z, slug, prov, near, label, tago }], byName: Map(서는 곳 이름 → node), files: [떠나는 쌍이 있는 시도의 파일 이름] } */
+export function decodeIndex(j) {
+  const nodes = j.t.map(([names, x, z, p, flags, label, tago], i) => ({ i, names, x, z, slug: j.p[p][0], prov: j.p[p][1], near: !!(flags & FLAG.near), label, tago }));
+  const byName = new Map();
+  for (const n of nodes) for (const name of n.names) byName.set(name, n);
+  return { grades: j.g, nodes, byName, files: j.p.filter(p => p[2]).map(p => p[0]) };
+}
+
+/** 시도 파일 → [{ from, to, kind, min, max, fares: Map(등급 번호 → 요금), deps: [분], grade: [등급 번호], untimed, rids: [게임 노선 번호] }] */
+export function decodeRoutes(file) {
+  return file.r.map(([from, to, kind, min, max, fares, deps, grade, untimed, rids]) => {
+    const F = new Map(); for (let i = 0; i < fares.length; i += 2) F.set(fares[i], fares[i + 1]);
+    return { from, to, kind: KINDS[kind], min, max, fares: F, deps, grade: [...grade].map(Number), untimed, rids };
+  });
+}
+
+/** 받은 쌍들에서 찾기: (기점, 종점) → 쌍들(고속과 시외가 둘 다 있을 수 있다) */
+export function pairs(routes) {
+  const M = new Map();
+  for (const r of routes) { const k = r.from * 4096 + r.to; M.has(k) ? M.get(k).push(r) : M.set(k, [r]); }
+  return (from, to) => M.get(from * 4096 + to) || [];
+}
+
+/** 하루의 분 minute 뒤의 첫 출발: { i, at (분, 0 ~ 1439), wait (분), tomorrow }. 막차가 떠났으면 다음 날 첫차.
+ *  시각표는 날마다 같다고 보고 돌려 읽는다(자정 출발 1440은 0시의 차). 시각이 없으면 null */
+export function nextDeparture(deps, minute) {
+  if (!deps.length) return null;
+  const m = ((minute % DAY) + DAY) % DAY;
+  let i = 0, wait = Infinity;
+  deps.forEach((d, k) => { const w = ((d - m) % DAY + DAY) % DAY; if (w < wait) { wait = w; i = k; } });
+  return { i, at: deps[i] % DAY, wait, tomorrow: deps[i] % DAY < m };
+}
+
+export const clock = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+/** 나이에 따른 몫: 게임의 고속버스 규칙(bus-net.js coachQuote)과 같다. 만 6세 미만 무료, 초등학생 50 %, 중고생은 시외버스만 20 % 할인 */
+export const ageShare = (kind, age) => { const a = age == null ? 99 : +age; return a < 6 ? 0 : a <= 12 ? .5 : a <= 18 && kind !== 'express' ? .8 : 1; };
+
+/** 쌍 하나를 지금 시각에서 본 것: { real, kind, first, last, n, untimed, next, wait, tomorrow, grade (이름), fare (어른), night, min, max }
+ *  시각이 하나도 없는 쌍은 가장 싼 등급의 요금만 준다(next는 '') */
+export function summary(route, minute, grades) {
+  const nx = nextDeparture(route.deps, minute), g = nx ? route.grade[nx.i] : [...route.fares].sort((a, b) => a[1] - b[1])[0][0], name = grades[g];
+  return {
+    real: true, kind: route.kind, n: route.deps.length, untimed: route.untimed, first: nx ? clock(route.deps[0]) : '', last: nx ? clock(route.deps.at(-1)) : '',
+    next: nx ? clock(nx.at) : '', wait: nx ? nx.wait : -1, tomorrow: !!nx?.tomorrow, grade: name, fare: route.fares.get(g), night: name.startsWith('심야'), min: route.min, max: route.max,
+  };
+}
+
+/** (기점 이름, 종점 이름)의 쌍. kind(게임의 종류)에 맞는 것을 먼저, 없으면 다른 종류 */
+export function findPair(db, find, from, to, kind) {
+  const a = db.byName.get(from), b = db.byName.get(to); if (!a || !b) return null;
+  const L = find(a.i, b.i);
+  return L.find(r => r.kind === CLASS[kind]) || L[0] || null;
+}
+
+/** 행선지 목록 [{ name, from, kind, ... }]에 실제 시각표를 붙인다: 쌍이 있으면 { ...place, real: summary, words }.
+ *  words에는 TAGO 이름과 실제 터미널 이름을 더해 그 이름으로도 찾게 한다 */
+export function tagPlaces(places, db, find, minute) {
+  return places.map(p => {
+    const r = findPair(db, find, p.from, p.name, p.kind); if (!r) return p;
+    const to = db.nodes[r.to];
+    return { ...p, real: summary(r, minute, db.grades), words: [p.words, to.label, ...to.tago].filter(Boolean).join(' ') };
+  });
+}
+
+/** 낼 요금 { n, night, real: true }: 다음 출발의 등급 요금(실제)에 나이 몫(게임 규칙)을 곱한다. 쌍이 없으면 null */
+export function quote(db, find, from, to, kind, { age = null, min = 720 } = {}) {
+  const r = findPair(db, find, from, to, kind); if (!r) return null;
+  const s = summary(r, min, db.grades);
+  return { n: 100 * Math.round(s.fare * ageShare(r.kind, age) / 100 + 1e-6), night: s.night, real: true };
+}
+
+/** 노선 k째(m개 가운데)가 맡는 출발: 차례로 하나씩 나눈다 */
+export const share = (deps, k, m) => deps.filter((_, i) => i % m === k);
+/** 출발 분들 → bus-net.js의 하루 형식 */
+export const dayOf = L => (L.length > 3 ? L : L.length === 3 ? [...L, -1] : L.length ? [L[0], L.at(-1), L.length] : [0, 0, 0]);
+
+/** 게임의 고속버스 노선 r(joinCoach의 줄, id 'coach:번호')에 실제 출발을 싣는다. 받은 쌍 가운데 이 노선 번호를 가진 쌍이 있고
+ *  두 끝의 이름이 그 쌍의 터미널과 같을 때만(고속버스 노선을 다시 구워 번호가 달라졌으면 싣지 않는다). 실으면 true.
+ *  요일별 자료가 없어 토요일과 일요일도 같은 시각으로 다닌다(게임의 고속버스가 원래 그렇다) */
+export function applyTimes(r, db, byRid) {
+  const hit = byRid.get(+String(r.id).slice(6)); if (!hit) return false;
+  const [route, k, m] = hit;
+  if (db.byName.get(r.from)?.i !== route.from || db.byName.get(r.to)?.i !== route.to || !route.deps.length) return false;
+  r.wd = dayOf(share(route.deps, k, m)); r.sat = r.sun = 0;
+  r.est = (r.est & EST_STOPS) | (m > 1 ? EST_TIMES : 0); r.tago = 1;
+  return true;
+}
+
+/** 받은 쌍들 → Map(게임 노선 번호 → [쌍, 차례, 수]) */
+export function ridIndex(routes) {
+  const M = new Map();
+  for (const r of routes) r.rids.forEach((rid, k) => M.set(rid, [r, k, r.rids.length]));
+  return M;
+}

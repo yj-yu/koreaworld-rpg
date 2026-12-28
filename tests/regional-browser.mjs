@@ -232,6 +232,28 @@ try {
   assert.equal(stationRequests.length, 2);
   assert.equal(stationRequests[0], stationRequests[1]);
   await click('access:results');
+  await click('access:choose');
+  await click('access:start:0');
+  await click('access:rail');
+  const changes = [];
+  await page.route('**/korea/rail-inbound/*.json', route => {
+    changes.push(route.request().url());
+    return changes.length === 2 ? route.fulfill({ status: 503 }) : route.fallback();
+  });
+  await click('access:railx');
+  await click('access:railxgroup:0');
+  await page.locator('[data-region="access:railxdest:0"]').filter({ hasText: '가남역' }).tap();
+  await page.locator('#sw-list [role=alert]').waitFor();
+  await click('access:railxdest:0');
+  const connection = page.locator('[data-region="access:railxadd:0"]');
+  await connection.waitFor();
+  assert.match(await connection.innerText(), /충주역.*05:37.*09:37.*10:52.*11:18/s);
+  assert.ok(await page.locator('#sw-list').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await connection.tap();
+  await page.locator('#sw-list [data-i="2"]').filter({ hasText: '가남역' }).waitFor();
+  assert.equal(changes.length, 3);
+  assert.equal(changes[1], changes[2]);
+  await click('access:results');
   await first.filter({ hasText: '동대구역' }).waitFor();
   await inp.fill('독도박물관');
   await click('close');

@@ -40,3 +40,17 @@ export function pontoon(T, b, long) {
 export function flag(T, b) { T.box(b, RED, 0, 0, .55, .02, .6, 1.1).box(b, WHITE, 0, 0, .55, .024, .2, 1.1); }
 /** a mark of the course: an orange buoy with a pole and a flag */
 export function mark(T, b) { T.skin(b, [[0, -.3, 0, .1, .1, ORANGE], [0, 0, 0, .45, .45], [0, .7, 0, .4, .4], [0, 1.1, 0, .12, .12]], 8).box(b, DARK, 0, 1.8, 0, .04, 1.5, .04).box(b, ORANGE, 0, 2.3, .22, .02, .35, .45); }
+
+const RAD = Math.PI / 180, STEP = 12, { sin, cos, min } = Math;
+/** The dinghy as the wind has it, on four bones from b: under the player and under another player (online/gear-shapes.js). boom, helm: degrees; awa: radians the wind comes from */
+export function rigged(R, b, x, y, z, yaw, u, heel, boom, helm, awa, flap = 0) {
+  R.body(b, x, y, z, yaw, -.02 * min(3, u), heel); R.limb(b + 1, 0, MAST.y + MAST.foot, MAST.z, 0, 0, -boom * RAD + flap);
+  R.limb(b + 2, 0, .3, STERN, 0, 0, -helm * RAD); R.limb(b + 3, 0, MAST.y + MAST.high + .1, MAST.z, 0, 0, awa);
+}
+/** Where the crew sits, from the middle of the hull at the waterline: out on the side the wind comes over (out: -1 to 1), a little aft. over: the boat lies on its side */
+export function crewAt(yaw, heel, out, over, at) {
+  const side = .45 * out, aft = -.75, sy = sin(yaw), cy = cos(yaw);
+  at.x = cy * side + sy * aft; at.y = .05 + side * sin(heel) * .9 - (over ? .5 : 0); at.z = -sy * side + cy * aft; return at;
+}
+/** the boom for the other players: a number from 0 to 1 in steps of 12 degrees, 8 / 15 is amidships; and back to degrees */
+export const boomCode = boom => Math.max(0, min(15, 8 + Math.round(boom / STEP))) / 15, boomFrom = code => (code * 15 - 8) * STEP;

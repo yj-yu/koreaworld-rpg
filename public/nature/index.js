@@ -5,6 +5,7 @@
 //   follows (optional): sites whose k starts with this text stand on something that can change or go. One that is no longer listed is taken away.
 //   build(site, env, out) generator: out.far and out.near are sculpt() of kit.js (near parts are drawn within FINE), out.solid(x, z, r, top) blocks walkers.
 //   out.text(str, x, z, nx, nz, half width, y foot, height, [r, g, b]) letters on a face that looks along (nx, nz), the shared Korean sign glyphs
+//   Pass 'near' after the colour for lettering on a face built in out.near (shared pool only).
 //   out.path(x, z, y, yaw, [[t, h], ...], half width, rail) a walkable strip along local +x (t metres on, top h above y), rail: height of side rails or 0
 //   OWN (optional): the sites go into a mesh of their own (one draw call more near them), at full range on every setting
 //   SHADED (optional): that mesh casts no shadow for these sites, their shade is drawn into them
@@ -36,7 +37,7 @@ import { createSeaFarms } from './sea-farms.js';
 import { createSquidBoats } from './squid-boats.js';
 import { createSolarParks } from './solar-parks.js';
 import { createIndustry } from '../industry/index.js';
-import { naturePool, sculpt, CAP, LOW, WORN } from './kit.js';
+import { appendSite, naturePool, recordText, sculpt, CAP, LOW, WORN } from './kit.js';
 import { bareAt } from '../lib/tree-season.js';
 import { wearProp } from '../app-ext/prop-wear.js';
 import { solidsOf } from '../traffic-ext/moving-solids.js';
@@ -50,7 +51,6 @@ const LIST = [
   () => import('./insecthouse.js'), () => import('./windhill.js'), () => import('./jamsu.js'),
   () => import('../heritage-kr/index.js'), () => import('../heritage-kr/trees/index.js'),
 ];
-const TEXT_R = 45; // metres: lettering is only drawn this near
 /** Built sites of this prefix that have been off the list for more than 5 looks (3 s): a tile that is read again is missing for a moment */
 export function left(built, listed, prefix) {
   const out = []; for (const [k, b] of built) if (k.startsWith(prefix)) { b.gone = listed.has(k) ? 0 : (b.gone || 0) + 1; if (b.gone > 5) out.push(k); }
@@ -87,6 +87,56 @@ export function siteReadiness() {
     },
     get size() { return current.size + prior.size; }
   };
+}
+
+// Seasonal sites keep their key so linked details still identify the same
+// support. A queued generator may hold the same mutable site object as the
+// next scan, so compare the version captured when that generator was made.
+export function needsBuild(k, s, built, jobs, ready, wait) {
+  const current = built.get(k);
+  if (current && !current.pending && current.version === s.version) return false;
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
+    if (job.k !== k) continue;
+    if (job.version === s.version) return false;
+    // No geometry or colliders have been published for this job yet.
+    jobs.splice(i, 1);
+    if (!current) return ready(s);
+    current.pending = false;
+    if (current.version === s.version) return false;
+    break;
+  }
+  if (!ready(s)) return false;
+  if (!current) return wait.observed(k);
+  current.pending = true;
+  return true;
+}
+
+
+// A dense village can enqueue many yards in the same scan. Only the front
+// job needs the two sculptors and generator, even while it yields over frames.
+export function siteJob(m, s, k) {
+  return { k, s, m, version: s.version, out: null, gen: null };
+}
+
+export function beginSite(job, env) {
+  if (job.out) return;
+  const out = { far: sculpt(), near: sculpt(), coll: [], ways: [], words: [], crowns: [], crown(...a) { out.crowns.push(a); }, path(x, z, y, yaw, P, hw, rail = 0) { const fx = Math.cos(yaw), fz = -Math.sin(yaw); for (const { t, parts } of strip(P, hw, rail)) out.ways.push([parts, x + fx * t, y, z + fz * t, fx, fz]); }, text(...a) { recordText(out, a); }, solid(x, z, r, top) { out.coll.push({ pts: new Float32Array([x - r, z - r, x + r, z - r, x + r, z + r, x - r, z + r]), x0: x - r, z0: z - r, x1: x + r, z1: z + r, top }); } };
+  job.out = out;
+  job.gen = job.m.build(job.s, env, out);
+}
+
+// Use the same retention distance as finished sites. Preserve FIFO order
+// and keep a site until its last edge is outside the band.
+export function trimJobs(jobs, x, z) {
+  let kept = 0;
+  for (const job of jobs) {
+    const dx = job.s.x - x, dz = job.s.z - z;
+    const limit = job.m.R + 160 + (job.s.r || 0);
+    if (dx * dx + dz * dz > limit * limit) continue;
+    jobs[kept++] = job;
+  }
+  jobs.length = kept;
 }
 
 export function createNature({ THREE, atlas, line }, scene) {
@@ -134,25 +184,36 @@ export function createNature({ THREE, atlas, line }, scene) {
     if (!dead) mods.push({ m, data });
   }).catch(e => { if (!dead) stats.failed.push(String(e)); });
   function drop(k) { const b = built.get(k), ex = G()?.streamer?.collider?.extra; built.delete(k); env.markers?.delete(k); if (ex && b.coll.length) { const s = new Set(b.coll); let n = 0; for (let i = 0; i < ex.length; i++) if (!s.has(ex[i])) ex[n++] = ex[i]; ex.length = n; } for (const o of b.ways) solidsOf()?.remove(o); for (const free of b.trees) free(); ver++; }
-  function start(m, s, k) {
-    const out = { far: sculpt(), near: sculpt(), coll: [], ways: [], words: [], crowns: [], crown(...a) { out.crowns.push(a); }, path(x, z, y, yaw, P, hw, rail = 0) { const fx = Math.cos(yaw), fz = -Math.sin(yaw); for (const { t, parts } of strip(P, hw, rail)) out.ways.push([parts, x + fx * t, y, z + fz * t, fx, fz]); }, text(...a) { out.words.push(a); }, solid(x, z, r, top) { out.coll.push({ pts: new Float32Array([x - r, z - r, x + r, z - r, x + r, z + r, x - r, z + r]), x0: x - r, z0: z - r, x1: x + r, z1: z + r, top }); } };
-    jobs.push({ k, s, m, out, gen: m.build(s, env, out) });
-  }
   // letters become quads of the shared mesh, in the layout of sculpt().done() plus the place in the glyph sheet
   function letters(W, ax, az) {
     const Pp = [], Uu = [], Ii = [], C = [], F = [], uv = [0, 0, 0, 0];
     for (const [t, x, z, nx, nz, hw, y, h, col = [.1, .1, .1]] of W) { line(atlas, uv, Pp, Uu, Ii, t, x, z, nx, nz, hw, y, h); while (C.length < Pp.length / 3) { C.push(col.map(v => Math.round(Math.min(1, v) ** 2.2 * 255))); F.push([nx * 127, 0, nz * 127]); } }
-    atlas.flush(); const n = Ii.length, o = { n, ax, az, p: new Float32Array(n * 3), v: new Int8Array(n * 4), c: new Uint8Array(n * 4), k: new Uint8Array(n * 4), u: new Uint16Array(n * 2) };
+    const n = Ii.length, o = { n, ax, az, p: new Float32Array(n * 3), v: new Int8Array(n * 4), c: new Uint8Array(n * 4), k: new Uint8Array(n * 4), u: new Uint16Array(n * 2) };
     Ii.forEach((v, i) => { for (let j = 0; j < 3; j++) { o.p[i * 3 + j] = Pp[v * 3 + j] - (j === 0 ? ax : j === 2 ? az : 0); o.v[i * 4 + j] = F[v][j]; o.c[i * 4 + j] = C[v][j]; } o.c[i * 4 + 3] = 255; o.k[i * 4 + 2] = 255; o.u[i * 2] = Uu[v * 2] * 65535; o.u[i * 2 + 1] = Uu[v * 2 + 1] * 65535; });
     return o;
   }
   const pump = () => {
     raf = 0; const t0 = performance.now(), j = jobs[0]; if (!j || dead) return;
-    let r; try { do r = j.gen?.next?.() || { done: true }; while (!r.done && performance.now() - t0 < 2); } catch (e) { stats.failed.push(j.k + ' ' + e); j.out = null; r = { done: true }; }
+    // Leave queued sites visible until their own build slice. Release
+    // the old solids before the first placement check to avoid self-hits.
+    if (built.has(j.k)) drop(j.k);
+    let r;
+    try {
+      beginSite(j, env);
+      do r = j.gen?.next?.() || { done: true }; while (!r.done && performance.now() - t0 < 2);
+    } catch (e) {
+      stats.failed.push(j.k + ' ' + e);
+      j.out = null;
+      r = { done: true };
+    }
     if (r.done) {
       jobs.shift(); const o = j.out, ax = Math.round(j.s.x), az = Math.round(j.s.z);
       const reg = o?.ways.length ? solidsOf() : null, ways = reg ? o.ways.map(([parts, ...at]) => { const b = reg.add(parts); reg.move(b, ...at); return b; }) : [];
-      built.set(j.k, { ways, trees: o?.crowns.length ? plantCrowns(G().streamer, o.crowns) : [], x: j.s.x, z: j.s.z, r: j.s.r || 0, R: j.m.R, F: j.m.FINE || 70, own: j.m.OWN, shaded: j.m.SHADED, far: o ? o.far.done(ax, az) : { n: 0 }, near: o ? o.near.done(ax, az) : { n: 0 }, coll: o ? o.coll : [], words: o?.words.length && atlas ? letters(o.words, ax, az) : null });
+      const near = o ? o.near.done(ax, az) : { n: 0 };
+      const words = atlas && o?.words.length ? letters(o.words, ax, az) : null;
+      if (atlas && near.n && o?.nearWords?.length) near.words = letters(o.nearWords, ax, az);
+      if (words || near.words) atlas.flush();
+      built.set(j.k, { ways, version: j.version, requires: o?.requires, trees: o?.crowns.length ? plantCrowns(G().streamer, o.crowns) : [], x: j.s.x, z: j.s.z, r: j.s.r || 0, R: j.m.R, F: j.m.FINE || 70, own: j.m.OWN, shaded: j.m.SHADED, far: o ? o.far.done(ax, az) : { n: 0 }, near, coll: o ? o.coll : [], words });
       // Only successfully placed boards and stones can be read. Keep their
       // exact positions for the same lifetime as the site's collision shapes.
       if (o?.marker) (env.markers ||= new Map()).set(j.k, o.marker);
@@ -171,10 +232,12 @@ export function createNature({ THREE, atlas, line }, scene) {
         c.loadCountry(env, t => { if (!dead) mods.push(t); }, e => stats.failed.push(String(e)), visit.signal),
       () => { country = false; });
     }
+    if (jobs.length) trimJobs(jobs, P.x, P.z);
     wait.begin();
     for (const { m, data } of mods) { const listed = m.follows && new Set(); for (const s of m.sites(data, P.x, P.z, m.R + 40, env)) {
-      const k = m.id + ':' + s.k; listed?.add(k); if (s.was && built.has(k) && built.has(m.id + ':' + s.was)) drop(m.id + ':' + s.was); if (built.has(k) || jobs.some(j => j.k === k) || !ready(s)) continue;
-      if (wait.observed(k)) start(m, s, k);
+      const k = m.id + ':' + s.k; listed?.add(k);
+      if (s.was && built.has(k) && built.has(m.id + ':' + s.was)) drop(m.id + ':' + s.was);
+      if (needsBuild(k, s, built, jobs, ready, wait)) jobs.push(siteJob(m, s, k));
     }
     if (listed) for (const k of left(built, listed, m.id + ':' + m.follows)) drop(k); }
     peaks.tick(P.x, P.z);
@@ -188,7 +251,7 @@ export function createNature({ THREE, atlas, line }, scene) {
     if (ver === seen && Math.hypot(P.x - lx, P.z - lz) < 8) return;
     lx = P.x; lz = P.z; seen = ver;
     const L = low(), parts = [], big = [];
-    for (const [id, b] of built) { const d = D(b), k = L && !b.own ? .55 : 1, to = b.own ? big : parts; if (d < b.R * k) to.push({ id, d, g: b.far }); if (d < b.F * k) to.push({ id: id + '+', d: d + (b.own ? 1e4 : 5), g: b.near }); if (b.words && d < TEXT_R) parts.push({ id: id + '"', d, g: b.words }); }
+    for (const [id, b] of built) appendSite(parts, big, id, b, D(b), L);
     stats.tris = pool.show(parts.sort((a, b) => a.d - b.d), L ? LOW : CAP) / 3; stats.sites = built.size;
     if (big.length && !own) { own = naturePool(THREE, scene, m => wearProp(m, { foot: false, amount: .6, where: WORN }), null, 'nature-large'); own.U.uNatFill.value = pool.U.uNatFill.value; }
     if (own) { own.mesh.castShadow = big.some(q => !built.get(q.id.replace(/\+$/, ''))?.shaded); stats.large = own.show(big.sort((a, b) => a.d - b.d)) / 3; if (!big.length) { own.dispose(); own = null; } }

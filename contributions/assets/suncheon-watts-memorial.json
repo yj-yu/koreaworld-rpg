@@ -1,0 +1,19 @@
+{
+  "id": "suncheon-watts-memorial",
+  "kind": "landmark",
+  "name": "Former Southern Presbyterian Church George Watts Memorial Hall, Suncheon (순천 구 남장로교회 조지와츠 기념관)",
+  "files": [
+    "models/heroes/suncheon-watts-memorial.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.482355,
+    34.957655
+  ],
+  "notes": "Built about 1913 as a Bible school that trained Korean church leaders, one basement and two storeys, 388.43 m2 in all, kept almost as it was; a clinic and a memorial to the donor of the mission use it today. The gable roof that bends near its ridge, one dormer in front and one behind, and the belt course between the storeys are named in the record and modelled. Flat brick arches, stone sills, the porch with brick piers and pierced parapets, the chimneys with arched covers and the gate piers follow the photographs of the record. Place, heading and size from the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001270000000-36; official photographs were compared by eye only. Estimated: that the porch looks east to the road (read from the low building beside it), heights, one side wall, the place of the second chimney, the forecourt. The boards with names on the front, the low building beside it and the parked cars are left out."
+}

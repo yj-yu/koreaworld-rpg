@@ -320,6 +320,7 @@ for (const n in HATS) WORN[n] = HATS[n];
 let dressing = null; // costumes are made with the tools above, once they are all there
 const costume = n => (dressing ||= costumeProps({ clamp, smooth, mix, sub, plus, dot, cross, unit, lin, lerp, basis, facing, press, shell, level, brim, chinStrap, band, keepArc, METAL, GLOSS, WOVEN, RUBBER, PLASTIC, LEATHER, GLOW, envelope, neckLoop }))[n];
 for (const n of ['plate-armour', 'space-rig', 'helmet-space', 'helmet-tactical', 'pouches', 'knee-pads', 'helmet-open', 'helmet-full', 'gloves', 'turnout-bands', 'air-tank', 'helmet-fire', 'helmet-miles', 'miles-harness']) WORN[n] = (...a) => costume(n)(...a);
+WORN['helmet-ski'] = WORN['helmet-open'];
 // POLICE in strokes, bent round the chest (side 1) or the back (side -1)
 const POLICE = { P: [[0, 0, 0, 1], [0, 1, .8, 1], [.8, 1, .8, .5], [.8, .5, 0, .5]], O: [[0, 0, 0, 1], [0, 1, .8, 1], [.8, 1, .8, 0], [.8, 0, 0, 0]], L: [[0, 1, 0, 0], [0, 0, .8, 0]], I: [[.4, 0, .4, 1]], C: [[.8, 1, 0, 1], [0, 1, 0, 0], [0, 0, .8, 0]], E: [[.8, 1, 0, 1], [0, 1, 0, 0], [0, 0, .8, 0], [0, .5, .65, .5]] };
 function policeMark(B, s, c, side, { y: up = .085, size = 1, lift = .009 } = {}) {

@@ -10,15 +10,17 @@ export const GEAR = [null,
   { is: 'snowboard', how: SNOW, poses: [['snowboard', 0]] },
   { is: 'chair', how: SEAT, poses: [['hands_lap', .46]] },
   { is: 'gondola', how: SEAT, poses: [['hands_lap', .45]] },
-  { is: 'surfboard', how: LEVEL, poses: [['hands_lap', .3], ['crawl', .3], ['fly', .3, { pitch: 1.5 }], ['snowboard', .3], ['tread', .3]] },
+  { is: 'surfboard', how: LEVEL, poses: [['hands_lap', .3], ['crawl', 0], ['fly', 0, { pitch: 1.5 }], ['snowboard', 0], ['tread', 0]] },
   { is: 'sled', how: LEVEL, poses: [['hands_lap', .16]] },
   { is: 'wing', how: LEVEL, poses: [['hands_lap', .4]] },
   { is: 'plane', how: LEVEL, poses: [['hands_lap', .4]] },
-  { is: 'fall', how: LEVEL, poses: [['fly', .4]] },
+  { is: 'fall', how: LEVEL, poses: [['fly', 0]] },
   { is: 'chute', how: LEVEL, poses: [['hands_lap', .4]] },
   { is: 'pulley', how: LEVEL, poses: [['parachute', .4]] },
   { is: 'moonboat', how: LEVEL, poses: [['hands_lap', .34]] },
   { is: 'swing', how: LEVEL, poses: [['pole', .4]] },
+  { is: 'horse', how: LEVEL, poses: [['horse', 0]] },          // lean: forward with the speed
+  { is: 'dinghy', how: LEVEL, poses: [['hands_lap', .3]] },     // lean: the heel of the hull; down: where the boom is (east/sail/build.js)
 ];
 const { round, min, max } = Math, WHAT = new Map(GEAR.map((g, i) => [g?.is, i])), POSES = 8, LEANS = 32, STATES = 16, MID = 15, MOST = 1.25, AIR = 11, DOWN = 12;
 const step5 = v => min(5, max(0, round((v || 0) * 5)));

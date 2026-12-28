@@ -3,6 +3,7 @@ import { CABLEWAYS } from '../cableways/list.js';
 import { EAST } from './east/list.js';
 import { WEST } from './west/list.js';
 import { RESERVE } from './reserve/sites.js';
+import { WATERWORKS } from '../waterworks/list.js';
 export const xz = (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950];
 const at = (id, lat, lon, r, load) => { const [x, z] = xz(lat, lon); return { id, lat, lon, x, z, r, load }; };
 export const PLACES = [
@@ -20,4 +21,5 @@ export const PLACES = [
   ...WEST.map(place => at(...place)),          // Jeolla and Chungcheong
   ...EAST.map(p => at(...p)),          // Gyeongsang and Gangwon
   ...RESERVE.map(p => at(...p)),       // reserve training centres
+  ...WATERWORKS.map(p => at(...p)),          // dams, weirs and estuary barrages, stamp booths of the cycle routes
 ];

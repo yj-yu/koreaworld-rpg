@@ -1,0 +1,19 @@
+{
+  "id": "yeongwol-gwanpungheon",
+  "kind": "landmark",
+  "name": "Yeongwol Government Office (Gwanpungheon and Jagyuru) (영월부 관아)",
+  "files": [
+    "models/heroes/yeongwol-gwanpungheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.470498,
+    37.183933
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 13-0005340000000-32. Documented there and shown: the guesthouse of old Yeongwol as repaired in 1791: the east wing Gwanpungheon of 5 bays, where Danjong was kept, the main hall of 3 bays and the west wing of 4 bays in one row; Jagyuru, a raised pavilion of 3 by 2 bays; the paved ways found by excavation in 2013 and 2015 between the main hall and the inner gate and from Gwanpungheon to Jagyuru. Read by eye from the official photographs: only a view from above: one long line of roofs with hipped ends and the verges of the main hall across it, the outer gate under a gable roof, Jagyuru turned a little and standing in its own walls, the walls of the yard, two very large trees. Estimated: everything below the eaves (depth of the bays, posts, doors, walls, brackets, colours, railing and the place of the stairs), all heights, the outer gate, which way the pavilion faces, the characters on the two boards. Left out: the site of the inner gate, which is only a trace in the ground, the larger building beside the outer gate and the shed at the wall. The elevation data of the game drops by 7 m between the halls and the pavilion; each building stands on the ground it has there."
+}

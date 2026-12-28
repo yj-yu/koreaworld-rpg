@@ -1,0 +1,19 @@
+{
+  "id": "yangyang-hyanggyo",
+  "kind": "landmark",
+  "name": "Yangyang County School (Yangyanghyanggyo) (양양향교)",
+  "files": [
+    "models/heroes/yangyang-hyanggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.60613,
+    38.078698
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 31-0001050000000-32. Documented there and shown: a shrine hall of three bays by three, side shrines of three bays by two on either side, dormitories of four bays by two in front of them and a lecture hall of seven bays by two at the very front, rebuilt in 1952 and 1953. Read by eye from the official photographs: the free row of round red columns before the shrine, mint green lattice doors (four leaves in the middle), salmon panels in pale frames, red gable boards, a base of long stones with a small flight at either side, the dormitories with closed ends and a raised floor in the two middle bays over a rubble base, the red arrow gate with its disc, the steps behind it. Estimated: what the mapped outlines of OpenStreetMap and Overture Maps stand for: 11.5 by 9 m the shrine, 22 by 8.5 m the lecture hall 42 m before it, 8.5 by 6 m between them one dormitory. The second dormitory is set 10 m beside it, the side shrines 10 m from the axis, the arrow gate 28 m before the lecture hall, all without an outline. Heights, openings of lecture hall and side shrines, the inner gate, the straight walls and the slope of the steps, flatter than in the photographs because the game ground is smooth, are estimates too. Left out: the stone monuments beside the steps."
+}

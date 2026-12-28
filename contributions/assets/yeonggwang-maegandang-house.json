@@ -1,0 +1,19 @@
+{
+  "id": "yeonggwang-maegandang-house",
+  "kind": "landmark",
+  "name": "Maegandang House, Yeonggwang (영광 매간당 고택)",
+  "files": [
+    "models/heroes/yeonggwang-maegandang-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.4744,
+    35.240775
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0002340000000-36. Documented there and shown: gate of honour with an upper storey and a gate for every day in the bay beside it, guest quarters, school and groom's house round the outer yard, middle gate, women's quarters and lower house round the inner yard, shrine on the slope behind, the whole turned to the north. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0037219) adds the inner yard in the west and the outer yard in the east. Read by eye from the official photographs: glazed upper storey under steep corners, terrace of large field stones with a stair in the middle, low stores of boards before the house, old board doors, earth walls with tiled caps, lotus pond below a small raised house. Estimated: seven bays for the guest quarters come from press reports. Two mapped outlines give place and size of women's quarters and gate range, the other places follow the text. Heights, bays, levels, the terrace of the shrine; the old board doors are given to the shrine. The strokes on the boards only suggest writing. Left out: the store behind the women's quarters and the tiles with characters."
+}

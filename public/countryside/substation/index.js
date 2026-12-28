@@ -3,7 +3,7 @@
 //   plan.js sizes, records, level   layout.js what stands where   steel.js gantries   apparatus.js switchgear in the open   transformer.js   halls.js   enclosure.js ground, fence, gate
 // Every unit of a yard has its own level by distance: 0 outline, 1 whole shape, 2 details; the mesh of the fence exists only close by.
 // ESTIMATED: see plan.js and layout.js. A yard whose ground falls more than RELIEF gets nothing, and its lines keep their pylons.
-import { EDGE, decode, levelOf, world } from './plan.js';
+import { EDGE, decode, equipment, levelOf, sizeOf, world } from './plan.js';
 import { layout } from './layout.js';
 import { bay, bus, BUS } from './apparatus.js';
 import { mast, portal } from './steel.js';
@@ -34,18 +34,67 @@ export const BUDGET = 8000;
 export const WHOLE = 5600; // of these for level 1, the rest is kept for the details next to the player
 const SLACK = 1.15; // a level is kept until this much farther away
 
-export const load = async env => prepare(await env.json('country/substations.json'));
-export function prepare(data) {
+// Keep only the packed survey and sight radius until a station is in view.
+// Radius is the same half-diagonal used by decode() and the ground unit.
+export async function load(env) {
+  const data = await env.json('country/substations.json');
   return data.sites.map((row, i) => {
-    const s = decode(row, i), units = layout(s), k = s.c.s;
-    const house = units.find(q => q.id === 'h');
-    s.gate = units.find(q => q.id === 'e').v;
-    s.road = s.type === 2 ? [2.2, 5.8] : [house.u + house.l / 2 + s.w / 2 + 1, s.c.strip - 13 * k + (s.kv === 154 ? 0 : 1)];
-    const hall = units.find(q => q.kind === 'switchgear');
-    if (hall) s.duct = s.d / 2 - EDGE * k - Math.abs(hall.v) - hall.b / 2 + .2; // from a gantry to the wall of the hall
-    s.units = units.map(q => { const [x, z] = world(s, q.u, q.v); return { ...q, x, z, lod: -1 }; });
-    return s;
+    const [x, z, , kv, type, bays, sides] = row;
+    const [w, d] = sizeOf(kv, type, bays, sides);
+    return { row, i, x, z, r: Math.hypot(w, d) / 2, current: null, history: null };
   });
+}
+
+// Survey tools need every unit, regardless of player distance.
+export function prepare(data) {
+  return data.sites.map((row, i) => equip(decode(row, i)));
+}
+
+function equip(s) {
+  const units = layout(s), k = s.c.s;
+  const house = units.find(q => q.id === 'h');
+  s.gate = units.find(q => q.id === 'e').v;
+  s.road = s.type === 2 ? [2.2, 5.8] : [house.u + house.l / 2 + s.w / 2 + 1, s.c.strip - 13 * k + (s.kv === 154 ? 0 : 1)];
+  const hall = units.find(q => q.kind === 'switchgear');
+  if (hall) s.duct = s.d / 2 - EDGE * k - Math.abs(hall.v) - hall.b / 2 + .2; // from a gantry to the wall of the hall
+  for (const q of units) {
+    [q.x, q.z] = world(s, q.u, q.v);
+    q.lod = -1;
+  }
+  s.units = units;
+  return s;
+}
+
+// Keep the hysteresis and replacement keys across long journeys. Don't
+// mutate the retiring layout: an unfinished build may still need its buses.
+function retire(slot) {
+  const s = slot.current;
+  const state = new Array(s.units.length * 3);
+  let i = 0;
+  for (const q of s.units) {
+    state[i++] = q.lod;
+    state[i++] = q.k;
+    state[i++] = q.was;
+  }
+  slot.history = { state, looks: s.looks, level: s.level };
+  slot.current = null;
+}
+
+function enter(slot) {
+  const s = equip(equipment(slot.row, slot.i));
+  if (slot.history) {
+    const { state, looks, level } = slot.history;
+    s.looks = looks;
+    s.level = level;
+    let i = 0;
+    for (const q of s.units) {
+      q.lod = state[i++];
+      q.k = state[i++];
+      q.was = state[i++];
+    }
+    slot.history = null;
+  }
+  return s;
 }
 
 /** Level of a unit d metres away that has level now */
@@ -71,10 +120,25 @@ export function choose(L, budget = 1) {
 
 export function sites(yards, x, z, r, env) {
   const L = [], out = [];
-  for (const s of yards) {
-    if (Math.hypot(s.x - x, s.z - z) > r + s.r) continue;
+  for (const slot of yards) {
+    const dx = Math.abs(slot.x - x), dz = Math.abs(slot.z - z), reach = r + slot.r;
+    if (dx > reach || dz > reach || Math.hypot(dx, dz) > reach) {
+      // Keep a margin beyond visibility to avoid churn at the boundary.
+      if (slot.current && (dx > reach + 500 || dz > reach + 500)) retire(slot);
+      continue;
+    }
+    const s = slot.units ? slot : (slot.current ??= enter(slot));
     if (!(s.looks = ((s.looks || 0) + 1) % 4) || !s.level) s.level = levelOf(s, env.H); // the ground arrives in steps
-    if (s.level) for (const q of s.units) L.push({ s, q, d: Math.hypot(q.x - x, q.z - z) - q.r });
+    if (s.level) for (const q of s.units) {
+      const d = Math.hypot(q.x - x, q.z - z) - q.r;
+      // Fence panels have no outline. Beyond the hysteresis band they
+      // cannot consume any budget or affect the order of visible units.
+      if (q.near && levelAt(q, d, q.lod) < 0) {
+        if (q.k !== null) { q.was = q.k; q.k = null; q.lod = -1; }
+        continue;
+      }
+      L.push({ s, q, d });
+    }
   }
   for (const { s, q, lod } of choose(L, env.low ? .5 : 1)) {
     const k = lod < 0 ? null : `s${s.i}${q.id},${lod},${Math.round(s.level.y * 5)}`;

@@ -87,6 +87,10 @@ export async function make(bytes, gravel = false, needPicture = true) {
 // geometry, tint or snow. Share them even when two requests overlap.
 // The pending promise resolves to pixels only, never another peak's mesh.
 const pictures = new WeakMap();
+// Allow a quick return over the visibility boundary without downloading or
+// painting again. Only the last hidden peak per scene can stay warm.
+const spare = new WeakMap();
+const RETURN_MS = 30000;
 function acquire(scene, bytes, gravel) {
   let pool = pictures.get(scene);
   if (!pool) pictures.set(scene, pool = new Map());
@@ -110,6 +114,7 @@ function acquire(scene, bytes, gravel) {
 
 export function createDomes(env, scene, set = SEOUL) {
   let lease, retry = 0;
+  let pending, frame, expires = 0;
   const { THREE } = env, BA = THREE.BufferAttribute, U = { uRock: { value: null }, uRockG: { value: null }, uRockSnow: { value: new THREE.Vector3(9999, 0, 0) }, uRockFill: { value: new THREE.Color(0) } }, solids = new Map(); let state = 0, M = null, mesh = null, sig = '', dead = 0, coll = null;
   function drop(k) { const s = new Set(solids.get(k)), ex = coll?.extra; solids.delete(k); if (ex) { let n = 0; for (let i = 0; i < ex.length; i++) if (!s.has(ex[i])) ex[n++] = ex[i]; ex.length = n; } }
   function build(px) {
@@ -177,29 +182,72 @@ ${set === SEOUL ? '' : '  c = mix(c, mix(vec3(.03, .05, .018), vec3(.075, .105, 
     for (const { q, lv } of use) { const [a, far] = q[lv], c = lv === 'far' && own ? q.walls : far; if (n + c > I.length) continue; I.set(M.i.subarray(a, a + c), n); n += c; }
     geo.index.clearUpdateRanges(); geo.index.addUpdateRange(0, n); geo.index.needsUpdate = true; geo.setDrawRange(0, n); mesh.visible = true;
   }
-  async function load() {
-    const response = await fetch(new URL('data/nature/' + set.file + '.json', document.baseURI));
+  function resume() {
+    if (!expires) return;
+    spare.delete(scene);
+    expires = 0;
+  }
+  function release() {
+    resume();
+    pending?.abort();
+    pending = null;
+    if (frame != null) globalThis.cancelAnimationFrame?.(frame);
+    frame = null;
+    for (const k of solids.keys()) drop(k);
+    coll = null;
+    if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); }
+    lease?.release();
+    lease = M = mesh = U.uRock.value = U.uRockG.value = null;
+    state = 0;
+    sig = '';
+  }
+  function leave() {
+    if (!state) return;
+    if (!mesh) return release();
+    if (expires) {
+      if (performance.now() >= expires) release();
+      return;
+    }
+    mesh.visible = false;
+    for (const k of solids.keys()) drop(k);
+    coll = null;
+    spare.get(scene)?.();
+    spare.set(scene, release);
+    expires = performance.now() + RETURN_MS;
+  }
+  async function load(signal) {
+    const response = await fetch(new URL('data/nature/' + set.file + '.json', document.baseURI), { signal });
+    if (signal.aborted) return;
     if (!response.ok) throw Error('rock data unavailable');
     const bytes = await response.arrayBuffer();
-    if (dead) return;
+    if (signal.aborted) return;
     lease = acquire(scene, bytes, set.gravel);
     const [out, px] = await lease.ready;
-    if (dead) return;
+    // A worker already assembling the old geometry may finish after a
+    // second visit. Only the current visit can publish into the scene.
+    if (signal.aborted) return;
     M = out.M;
-    requestAnimationFrame(() => { if (!dead) { build(px); state = 2; } });
+    frame = requestAnimationFrame(() => {
+      if (signal.aborted) return;
+      frame = pending = null;
+      build(px);
+      state = 2;
+    });
   }
   return {
     get mesh() { return mesh; }, solids,
     /** called twice a second with the player's place */
     tick(px, pz, lamp) {
-      if (hypot(px - set.at[0], pz - set.at[1]) > set.seen) { if (mesh) mesh.visible = false; for (const k of [...solids.keys()]) drop(k); return; }
       if (dead) return;
+      if (hypot(px - set.at[0], pz - set.at[1]) > set.seen) return leave();
+      resume();
       if (!state && performance.now() >= retry) {
         state = 1;
-        load().catch(() => {
-          lease?.release();
-          lease = null;
-          state = 0;
+        pending = new AbortController();
+        const { signal } = pending;
+        load(signal).catch(() => {
+          if (signal.aborted) return;
+          release();
           retry = performance.now() + 15000;
         });
       }
@@ -213,10 +261,7 @@ ${set === SEOUL ? '' : '  c = mix(c, mix(vec3(.03, .05, .018), vec3(.075, .105, 
     },
     dispose() {
       dead = 1;
-      for (const k of [...solids.keys()]) drop(k);
-      if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); }
-      lease?.release();
-      lease = M = mesh = U.uRock.value = U.uRockG.value = null;
+      release();
     },
   };
 }

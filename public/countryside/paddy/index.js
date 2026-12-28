@@ -5,11 +5,14 @@
 //   blocks.js    which paddy a place belongs to         uniforms.js numbers for the ground shader
 //   rows.js      where plants stand near the player     plants.js   their mesh
 // The ground is painted by the terrain shader: no mesh, no draw and no texture. Near the player one draw call of at most 9,000 triangles stands on it.
+// Blocks without paddies are asked of ../dryfield: its looks lie behind the numbers of uPad and its plants are instances of the same mesh.
 // The rows, dikes and kinds of farms are those of public/nature/farmland.js, which also lays the bales. Jeju grows no paddy rice to speak of and is left out.
 import { CELL } from '../../nature/farmland-plan.js';
 import { outside } from '../index.js';
 import { latitude } from '../field/calendar.js';
-import { codeOf } from './blocks.js';
+import { LENGTH, createDryfields } from '../dryfield/index.js';
+import { dryNear } from '../dryfield/rows.js';
+import { KEPT, codeOf } from './blocks.js';
 import { standsOf } from './look.js';
 import { plantMesh, writePlants } from './plants.js';
 import { secondCrops } from './regions.js';
@@ -31,6 +34,9 @@ const writers = new WeakMap();
 
 export function createPaddies(env, scene) {
   const shared = globalThis.__koopPaddy;
+  // streamer.js makes room for the paddies only; the shader reads zeros where nothing was sent
+  if (shared && shared.uPad.value.length < LENGTH) shared.uPad.value = new Float32Array(LENGTH);
+  const dry = createDryfields(env);
   const writer = {};
   const stats = { on: false, blocks: 0, plants: 0, ms: 0 };
   const codes = new Map(); // "i,j" -> number of a block that is known
@@ -56,20 +62,33 @@ export function createPaddies(env, scene) {
     return code;
   }
 
+  /** The number of a block with paddies or dry fields */
+  function fieldsAt(i, j) {
+    const code = codeAt(i, j);
+    return code === KEPT ? dry.code(scene.userData.farms, i, j) : code;
+  }
+
   function ground(x, z) {
     const pad = shared.uPad.value;
     const i0 = firstBlock(x, CELL);
     const j0 = firstBlock(z, CELL);
     if (codes.size > 6 * SIDE * SIDE) codes.clear();
     stats.blocks = 0;
+    const list = [];
     for (let k = 0; k < map.length; k++) {
-      map[k] = codeAt(i0 + k % SIDE, j0 + Math.floor(k / SIDE));
+      const at = [i0 + k % SIDE, j0 + Math.floor(k / SIDE)];
+      if (codeAt(...at) === KEPT) list.push(at);
+    }
+    dry.look(scene.userData?.farms, x, z, list);
+    if (dry.write(pad, z)) stale = true;
+    for (let k = 0; k < map.length; k++) {
+      map[k] = fieldsAt(i0 + k % SIDE, j0 + Math.floor(k / SIDE));
       if (map[k]) stats.blocks++;
     }
     if (writeMap(shared.uPadMap.value, map) || pad[0] !== i0 || pad[1] !== j0) stale = true;
     const county = env.county(x, z);
     const far = county ? second(county.name, z) : { barley: 0, grass: 0 };
-    pad.set([i0, j0, 1, county ? 1 : 0, RICE_LAND, far.barley, far.grass, 0]);
+    pad.set([i0, j0, 1, county ? 1 : 0, RICE_LAND, far.barley, far.grass, dry.beyond()]);
   }
 
   function season(z) {
@@ -96,7 +115,11 @@ export function createPaddies(env, scene) {
 
   function* place(x, z) {
     if (spots.size > KEEP) spots.clear();
-    const list = yield* plantsNear(x, z, { code: codeAt, stands, open, near: env.low ? .7 : 1 });
+    const near = env.low ? .7 : 1;
+    const list = yield* plantsNear(x, z, { code: codeAt, stands, open, near });
+    const others = yield* dryNear(x, z, { code: fieldsAt, stands: dry.stands, open, near });
+    for (const p of others) list.push(p);
+    if (list.length > MOST) list.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
     stats.plants = Math.min(list.length, MOST);
     if (!list.length) {
       plants?.mesh.removeFromParent();
@@ -149,6 +172,8 @@ export function createPaddies(env, scene) {
       stats.on = true;
       if (writers.get(shared) !== writer) {
         writers.set(shared, writer);
+        shared.uPad.value.fill(0); // discard unused dry-field slots from the previous scene
+        dry.forget();
         when = ''; // another visit may have written a different season
       }
       season(z);
@@ -166,6 +191,7 @@ export function createPaddies(env, scene) {
     },
     dispose() {
       off();
+      dry.dispose();
       codes.clear();
       spots.clear();
       if (!plants) return;

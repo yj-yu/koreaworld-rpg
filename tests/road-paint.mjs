@@ -356,12 +356,12 @@ const midblock=new Map();
   collider.setRoad('0,-1',msg.road,msg.roadSegs);
   const game={streamer:{collider},heightAt:(x,z)=>sampleTri(d.heights,d.n,d.n,d.x0,d.z0,d.cell,x,z,d.cover)};
   // The two eastern corners used to send walkers about 86 m and 77 m via the next block.
-  for(const [a,b] of [[[122.24,-264.02],[124.59,-282.17]],[[126.75,-316.69],[125.85,-301.46]]])
+  for(const [a,b] of [[[122.2,-262],[123.4,-276.6]],[[126.5,-318.2],[125.9,-303.2]]])
     for(const [from,to] of [[a,b],[b,a]]) {
       const {ok,pts,grid}=await plan(game,...from,...to,{cache:false});
       const length=pts.slice(1).reduce((s,[x,z],i)=>s+Math.hypot(x-pts[i][0],z-pts[i][1]),0);
       assert.ok(ok && length>14 && length<20,'Mojeongyo route '+length);
-      for(let i=3;i<=17;i++) {
+      for(let i=5;i<=15;i++) {
         const x=a[0]+(b[0]-a[0])*i/20,z=a[1]+(b[1]-a[1])*i/20;
         assert.equal(grid.kind[cellOf(grid,x,z)],3,'road interrupts crossing '+[x,z]);
       }

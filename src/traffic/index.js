@@ -134,6 +134,18 @@ export function waitRing(ag, o, now) {
   }
   return false;
 }
+// On a short bend the projected bumpers can block one another even though
+// the bodies are clear. The player must be stopped for this particular car.
+// Allow 0.25 m/s after 4 s, retaining 45 cm between the circles enclosing
+// both bodies at any heading (estimates). Other stops still take precedence.
+const TURN_CRAWL = .25;
+export function turnCrawlSpeed(ag, ap, speed, vehicle, dx, dz, dot) {
+  if (!(dot < -.5) || !ag.cv?.[7] || !ap?.on || ap.rv || ap.kt || !(Mabs(speed) < .1) ||
+      ap.lsR !== ag || !(ap.lsT > 4) || ap.why?.[3]?.ref !== ag ||
+      !(vehicle?.length > 0 && vehicle.width > 0 && ag.len > 0 && ag.wid > 0)) return 0;
+  const room = Mhypot(dx, dz) - (Mhypot(ag.len, ag.wid) + Mhypot(vehicle.length, vehicle.width)) * .5;
+  return Mmin(TURN_CRAWL, Mmax(0, room - .45));
+}
 // 겹친 두 차 중 ag가 상대를 무시하고 가도 되는가. 상대가 ag 뒤 간선에 있으면 간다. 같은 간선이면 칸,순번으로 한 대만.
 // 상대가 ag 다음 간선에 있으면 선다. 둘 다 같은 노드에서 갈라지면 더 나간 차, 같은 노드로 모이면 끝에 가까운 차가 간다(둘 다 서는 교착 방지).
 export function overlapGo(ag, o, oe = o.edge) {
@@ -2241,8 +2253,14 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
           if (g < n && g > -n - 2 - Mmax(0, q[1] - m[1]) * 2) { const cap = Mmax(3, q[1] - 5); if (cap < sp) { sp = cap; who = 0; whoV = q[1]; ag._wr = o.ref; } }
         }
         // 플레이어 차는 원(반지름 2.2)이 아니라 차체 직사각형을 이 차 진행 방향에 비춰 본 반폭,반길이로 잰다(옆에 나란히 선 내 차를 앞길 막는 차로 보고 서로 기다렸다).
-        let pR = o.r, pL = o.r;
-        if (o.kind === 3) { const pf = -Msin(st.car.yaw), pz = -Mcos(st.car.yaw), cs = Mabs(pf * tx + pz * tz), sn = Mabs(pf * tz - pz * tx); pR = sn * PCB.len * 0.5 + cs * PCB.wid * 0.5; pL = cs * PCB.len * 0.5 + sn * PCB.wid * 0.5; }
+        let pR = o.r, pL = o.r, pDot = 0;
+        if (o.kind === 3) {
+          const pf = -Msin(st.car.yaw), pz = -Mcos(st.car.yaw);
+          pDot = pf * tx + pz * tz;
+          const cs = Mabs(pDot), sn = Mabs(pf * tz - pz * tx);
+          pR = sn * PCB.len * .5 + cs * PCB.wid * .5;
+          pL = cs * PCB.len * .5 + sn * PCB.wid * .5;
+        }
         // 차도 위 보행자는 횡단 중 한 걸음 더 움직일 수 있어 차체 옆 1.5m를 비운다(추정).
         const lim = ag.wid * 0.5 + (o.kind === 0 ? o.ref.wid * 0.5 + 0.35 : o.kind === 3 ? pR + 0.35 : o.kind === 1 ? (ag.isBus && o.ref?.activity === 'commute_transit' && Mabs(ag.edge?.stopS - m[0]) < 25 ? .45 : 1.5) : o.r + 0.55); // 정류장에 줄 선 사람 옆으로는 바짝 댄다
         // 나란히 도는 두 차로가 좁아지면 옆으로 다가오는 앞쪽 차에게 미리(1초 앞을 보고, 추정) 조금 늦춰 자리를 내준다.
@@ -2385,10 +2403,9 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
           // 가속이 실제만큼 느려지자 보행자가 다가오는 횡단보도로 출발했다가 그 위에 멈춰 섰다(서울대입구 우회전 차).
         } else if (along > look + o.r) continue;
         else if (o.kind === 3) {
-          const dot = -Msin(st.car.yaw) * tx - Mcos(st.car.yaw) * tz;
-          if (aheadOfPlayer(x, z, tx, tz) || dot < -.5 && lat > ag.wid * .5 + pR - .4) continue;
+          if (aheadOfPlayer(x, z, tx, tz) || pDot < -.5 && lat > ag.wid * .5 + pR - .4) continue;
           if ((lat > lim || ag.blockT > 5 && lat > ag.wid * .5 + 1.3) &&
-              (dot < .92 || !playerInMerge(ag, o, along, lim))) continue;
+              (pDot < .92 || !playerInMerge(ag, o, along, lim))) continue;
         } else if (lat > lim || o.kind === 1 && ag.em && ag.blockT > 6 && lat > ag.wid * .5 + .6 && !(Mhypot(o.vx, o.vz) > .2)) continue; // 손님을 태운 택시: 차로 옆에서 차가 지나가기를 기다리는 사람과 서로 100초를 기다렸다(강남). 0.6 m를 두고 천천히 지나간다(추정)
         // (마주 오는 플레이어 차가 옆 차로로 비켜 있으면 막힌 것으로 보지 않는다: 서서 기다리다 그쪽으로 비켜 가며 들이받았다.)
         // (플레이어 차 때문에 5초 넘게 섰는데 그 차가 내 앞길 정면이 아니라 옆으로 비켜 있으면 붙어서 지나간다. 서로 기다리는 고리를 푼다.)
@@ -2397,6 +2414,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         // 젖은 길은 앞차와 거리를 1.5배, 눈 20 mm나 얼음, 짙은 안개(wetSpeed 50/100)면 3배 둔다 (빗길 50% 더, 눈길과 빙판 3배 안전거리 권고, hdK, 추정)
         const gk = o.kind === 0 ? (hw && RX?.HW_GAP_K || 1.15) * dG * (ag.edge?.bridge ? hbK : ag.edge?.tun ? 1 : hdK) : 0.9;
         let lim2 = gap <= 0 ? 0 : Mmin(sp, gap * gk);
+        if (o.kind === 3 && lim2 < TURN_CRAWL && sp > lim2 && APM?.on)
+          lim2 = Mmax(lim2, Mmin(sp, turnCrawlSpeed(ag, APM.AP, st.car.speed, FleetSpecs[st.car.id], dx, dz, pDot)));
         // 느린 앞차는 일찍 알아채고 편한 감속(3 m/s², 추정)으로 그 속도까지 줄인다. 예전에는 간격만 보아(0.87초) 앞차 20 m 뒤에서야
         // 시속 48 km에서 8 m/s²로 급제동했다(traffic-natural brake, 잠실 앞 버스).
         // 앞차가 달리고 있으면 간격이 조금 짧아도 한 번에 서지 않고 앞차 속도에서 모자란 간격만큼(1.5초에 메움) 덜 낸다(추정).
@@ -2415,7 +2434,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         if (lim2 < sp) {
           sp = lim2; who = o.kind; ag._wr = o.ref;
           whoV = o.kind === 0 ? (o.ref.motion[2] > 0 ? 0 : 9) : o.kind === 1 ? (o.ref.kdT > 0 ? 0 : 9) : o.kind === 3 ? Mabs(st?.car?.speed || 0) : 0;
-          if (o.kind === 3) ag._whoH = -Msin(st.car.yaw) * tx - Mcos(st.car.yaw) * tz < -0.5; // 플레이어 차와 마주 봄
+          if (o.kind === 3) ag._whoH = pDot < -.5; // 플레이어 차와 마주 봄
         }
       }
     }

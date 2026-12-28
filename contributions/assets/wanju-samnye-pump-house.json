@@ -1,0 +1,19 @@
+{
+  "id": "wanju-samnye-pump-house",
+  "kind": "landmark",
+  "name": "Former Samnye Pump House, Wanju (완주 구 삼례양수장)",
+  "files": [
+    "models/heroes/wanju-samnye-pump-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.073201,
+    35.90167
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-221, Wanju, and its photographs, used for comparison only): pump house of the 1920s for the water supply of Samnye and Iksan, one storey, 50.58 m2. Flat arches over every opening, bricks laid in level bands above the entrance porch and corners raised like pillars are in the record. The gabled middle with two tall barred windows and an attic light, the low wings and the greenish sheet roof follow the one photograph. Estimated: the photograph shows one side only. The building (about 9 by 6.5 m) stands in the middle of a larger mapped outline (131 m2) and faces down the slope to the river. Porch and door on the south end, the other walls, the pipe, all heights and the planting are estimates. Machinery is not modelled."
+}

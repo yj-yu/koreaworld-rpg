@@ -47,7 +47,7 @@ export const terminals={
   // Jecheon: the existing three entrances share one recessed wing.
   // The landmark supplies its upper glass wall and illuminated name.
   제천:{...plan(34,9,'crescent','silver',[0,-6.4,6.4],42,20,7,'slats',1,3),vestibule:20.4},
-  영주:plan(36,9,'fins','wood',[0,-10,10],44,21,9,'timber',1,3),
+  영주:plan(28,4.4,'canopy','stone',[0,-10,10],44,21,9,'timber',1,3),
   안동:plan(44,8,'wave','brick',[0,-9,9],48,22,9,'ring',-1,3),
   영등포:plan(30,12,'mall','sand',[0,-7,7],48,22,7,'gallery',1,3),
   수원:plan(46,11,'oval','silver',[0,-12,12],60,26,12,'ring',-1,4),

@@ -60,7 +60,8 @@ export function sites(_, x, z, r, env) {
     // Never rewrite the site's cached grid key. A previous survey can still
     // be in the renderer's queue when a clock adjustment arrives.
     const binary = site.kind === 'canal' || site.kind === 'pump' || site.kind === 'hut' || site.kind === 'planting';
-    out[i] = { ...site, k: base + phase, was: binary ? base + (1 - phase) : undefined };
+    // A crew belongs to the same plot when the machine turns on or off.
+    out[i] = { ...site, crewKey: site.k, k: base + phase, was: binary ? base + (1 - phase) : undefined };
   }
   return out;
 }

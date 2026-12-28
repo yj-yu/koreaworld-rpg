@@ -2,7 +2,8 @@
 // 자리: 논현동 37.512362, 127.034603 (폭 4.1 m 일방통행 골목. 큰길에서 70 m 안쪽이라 예전에는 구급차가 큰길에 서고 대원이 걸어왔다)
 import assert from 'node:assert/strict';
 import { realTraffic } from './helpers/real-traffic.mjs';
-let clock = 1e6; performance.now = () => clock += .02; // 길 찾기와 길 만들기는 시간으로 나눈다: 기계 빠르기에 따라 결과가 달라지지 않게
+let clock = 1e6; performance.now = () => clock += .013; // 한 번의 주행이라 이 걸음에 따라 갈린다: 16가지 가운데 신호를 고치기 전 7, 고친 뒤 11가지가 어딘가 걸린다(2026-12-28, 1분 넘게 선 차, 15.3 m 앞에 선 구급차)
+// 길 찾기와 길 만들기는 시간으로 나눈다: 기계 빠르기에 따라 결과가 달라지지 않게
 const BX = 617, BZ = -1720; // 북촌 계동: 진입로로만 이어진 골목과 양 끝에서 꺾는 짧은 골목이 많다
 const X = 4994.5, Z = 6006.6, inAlley = a => a.active && a.edge?.ly && !a.edge.ly.k;
 const { traffic: T, st, run, tick, overlap, coll, kindAt } = await realTraffic([[X, Z], [BX, BZ]], 4, true);

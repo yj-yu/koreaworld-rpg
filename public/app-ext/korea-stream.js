@@ -530,10 +530,13 @@ const SMOOTH_FLOOD = new Set([2, 8, 12]), SMOOTH_EDGE = 5;
 // scripts/blender/gen_palaces.py minga) paved town ground (0, built-up WorldCover and the 6 m building stamp) and stone plaza (6) read as
 // city paving between thatched houses; they become bare packed earth (12). Fields, gardens, trees and water stay. Estimated, not surveyed.
 // Same cells from world position on both tiles of a seam and on fast tiles (no change when the full tile lands). Returns the cells changed.
-const FOLK_GROUND = /^(palace-kr-hanok-hahoe-\d+|thatched-village)$/;
+const FOLK_GROUND = /^(palace-kr-hanok-hahoe-\d+|thatched-village|earth-yard)$/;
 // Naganeupseong and Seongeup have no hero outline: their thatched-village circles (korea-atlas.json cfg.hanok, fourth value 3) stand in for it.
 // A fifth value 1 keeps the ground and lanes paved: the houses north of the Seongeup wall stand on asphalt lots in the satellite picture.
-const folkCircle = ([x, z, r]) => ({ id: 'thatched-village', x, z, r, poly: Array.from({ length: 48 }, (_, i) => (i & 1 ? z + r * Math.sin((i >> 1) * Math.PI / 12) : x + r * Math.cos((i >> 1) * Math.PI / 12))) });
+// A fifth value 2 gives a temple, seowon or tiled village (fourth value 1 or 2) the same bare earth: their yards are swept sandy soil, not asphalt.
+// Their lanes become plain paved ways as in Hahoe, not dirt trails.
+// A fifth value 3 also takes the grass and field cells: in Seonbichon the land cover map reads the sandy yards between the houses as grass (estimate).
+const folkCircle = ([x, z, r, kind, ground]) => ({ bare: ground === 3, id: kind === 3 ? 'thatched-village' : 'earth-yard', x, z, r, poly: Array.from({ length: 48 }, (_, i) => (i & 1 ? z + r * Math.sin((i >> 1) * Math.PI / 12) : x + r * Math.cos((i >> 1) * Math.PI / 12))) });
 function folkGround(n, cell, x0, z0, cover, exs) {
   let k = 0;
   for (const e of exs || []) {
@@ -541,7 +544,7 @@ function folkGround(n, cell, x0, z0, cover, exs) {
     const i0 = Mx(0, Mf((e.x - e.r - x0) / cell)), i1 = Mn(n - 1, Mc((e.x + e.r - x0) / cell)), j0 = Mx(0, Mf((e.z - e.r - z0) / cell)), j1 = Mn(n - 1, Mc((e.z + e.r - z0) / cell));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const q = j * n + i, c = cover[q];
-      if ((c === 0 || c === 6) && pip(x0 + i * cell, z0 + j * cell, e.poly)) { cover[q] = 12; k++; }
+      if ((c === 0 || c === 6 || e.bare && (c === 2 || c === 11)) && pip(x0 + i * cell, z0 + j * cell, e.poly)) { cover[q] = 12; k++; }
     }
   }
   return k;
@@ -2302,6 +2305,8 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     { const campus = await groundOf(tx, tz); if (campus) coverGround(campus, cover); }
     if (tz > 430) { const g = await import('../nature/jeju-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // rocks of Jeju the 30 m elevation model smooths away
     if (tz > 463 && tz < 469) { const g = await import('../nature/halla-ground.js').catch(() => null), d = g?.near(tx, tz) && await g.load(); if (d) g.paint(d, x0, z0, n, cell, heights, cover); } // the summit of Hallasan: crater lake, bare walls, no tall wood above the firs
+    if (tx === 144 || tx === 145) { const g = await import('../nature/museom-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // the sand bed of the Naeseongcheon round Museom village
+    if (tx === 141 && (tz === 70 || tz === 71) || tx === 150 && (tz === 62 || tz === 63)) { const g = await import('../nature/sosu-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights); } // the level court of the Sosu Museum the brook of Seonbichon and a court of Buseoksa, Yeongju
     if (tx === 37 || tx === 38) { const g = await import('../nature/maisan-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // the two rock peaks of Jinan, which it smears
     { const g = await import('./crags.js').catch(() => null), k = g?.place(tx, tz), rock = k && await g.load(k); if (rock) g.paint(rock, x0, z0, n, cell, heights, cover); } // crags of Wolchulsan, Seoraksan and others, seen by satellite
     if (tx > 129 && tx < 133 && tz > -72 && tz < -69) { const g = await import('../nature/ulsan-ground.js').catch(() => null), d = g?.near(tx, tz) && await g.load(); if (d) g.paint(d, x0, z0, n, cell, heights, cover); } // Ulsanbawi, after the crags: its own surface
@@ -2323,7 +2328,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
   const basesIn = async (tx, tz) => (await Promise.all(tablesFor(tx * CHUNK_SIZE + 250, tz * CHUNK_SIZE + 250, O).map(baseFiles))).flatMap(m => m?.get(`${tx},${tz}`) || []);
 
   let hEx = null;
-  const folkEx = () => [...heroEx().filter(e => FOLK_GROUND.test(e.id)), ...precinctXZ.filter(c => c[3] === 3 && !c[4]).map(folkCircle)];
+  const folkEx = () => [...heroEx().filter(e => FOLK_GROUND.test(e.id)), ...precinctXZ.filter(c => c[4] > 1 || c[3] === 3 && !c[4]).map(folkCircle)];
   const heroEx = () => hEx ||= Dist.SEOUL_HERO_LANDMARKS.filter(l => l.kr).map(l => heroLandmarkExclusion(l, lo => (lo - O.lon) * O.kx, la => (O.lat - la) * O.kz));
   let tall; const towers = () => tall ||= Dist.SEOUL_HERO_LANDMARKS.filter(l => l.kr && l.h >= TOWER_H).map(l => ({ hill: ON_HILL.has(l.id), x: (l.lon - O.lon) * O.kx, z: (O.lat - l.lat) * O.kz, r: l.exclusionRadius || 0 }));
   const buildChunk = (tx, tz, sig) => {
@@ -2383,7 +2388,9 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
         roads.push(r);
         for (let i = 0; i + 3 < r.pts.length; i += 2) regRoadSeg(r.pts[i], r.pts[i + 1], r.pts[i + 2], r.pts[i + 3], r.c, r.flags);
       }
+      const logs = tx === 289 && tz === 185 && (await import('../nature/museom-ground.js').catch(() => null))?.onBridge; // the log footbridge of Museom is a model, not a paved way
       for (const r of minorRoadsFill(rSlot, mvts, tx, tz)) {
+        if (logs && logs(r.pts)) continue;
         roads.push(r);
         for (let i = 0; i + 3 < r.pts.length; i += 2) regRoadSeg(r.pts[i], r.pts[i + 1], r.pts[i + 2], r.pts[i + 3], r.c, r.flags);
       }

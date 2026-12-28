@@ -17,7 +17,23 @@ export async function connect(ctx) {
     const {planStore} = await import('./circuit.js');
     store = planStore(ctx);
   }
-  let ready = await restore(pass,ctx.saved.passTrip,sections);
+  const trip = ctx.saved.passTrip;
+  let ready = true;
+  if (trip?.category==='outings') await restoreOuting(trip,()=>true);
+  else ready = await restore(pass,trip,sections);
+
+  async function restoreOuting(trip,valid) {
+    try {
+      const {provinceFor,loadProvince} = await import('./outings-data.js');
+      const region = provinceFor(trip.id);
+      const data = region && await loadProvince(region);
+      if (!valid() || ctx.saved.passTrip!==trip) return;
+      const route = data?.routes.find(r=>r.id===trip.id);
+      if (!route || !Number.isInteger(trip.index) || !pass.start('outings',route,trip.index,true)) pass.stop();
+    } catch {
+      // A network failure must leave this save recoverable.
+    }
+  }
   let dialog;
   function open() {
     if (dialog?.open) return;
@@ -57,9 +73,27 @@ export async function connect(ctx) {
     const note = text => el('p',text,'color:#b8d8d5;margin:10px 0;word-break:keep-all;overflow-wrap:anywhere',body);
     const action = (text,fn,primary) => button(text,fn,body,primary);
     const loads = requests();
+    let revision = 0;
     function reset() {
       if (d.open) d.scrollTop = 0;
       body.replaceChildren();
+      return ++revision;
+    }
+    const outingsTitle = t('시군별 나들이','District outings');
+    async function outings() {
+      loads.cancel();
+      const token = reset();
+      action(t('‹ 여행 목록','‹ Journeys'),home);
+      const loading = note(t('불러오는 중','Loading'));
+      const valid = id => id===revision && d.open;
+      try {
+        const {showOutings} = await import('./outings-ui.js');
+        if (valid(token)) showOutings({en,body,el,action,note,reset,home,pass,detail,valid});
+      } catch {
+        if (!valid(token)) return;
+        loading.textContent = t('여행을 불러오지 못했어요','Could not load journeys');
+        action(t('다시 시도','Retry'),outings);
+      }
     }
     function home() {
       loads.cancel();
@@ -94,11 +128,22 @@ export async function connect(ctx) {
         });
         action(t('여행 그만두기','End journey'),()=>{pass.stop();home();});
       }
+      if (!a && ctx.saved.passTrip?.category==='outings') {
+        note(t('저장된 나들이를 불러오지 못했어요.','Could not load your saved outing.'));
+        action(t('다시 불러오기','Reload saved outing'),async()=>{
+          const token = reset();
+          action(t('‹ 여행 목록','‹ Journeys'),home);
+          note(t('불러오는 중','Loading'));
+          await restoreOuting(ctx.saved.passTrip,()=>token===revision && d.open);
+          if (token===revision && d.open) home();
+        });
+      }
       note(t('완주 도장','Completed')+'  '+pass.done.size);
       if (store?.ids.length && sections.has(store.category)) {
         action(t('저장한 일정','Saved plan')+'  '+store.ids.length,()=>plan(store.category));
       }
       for (const [key,row] of sections) action(row[en?1:0]+'  ›',()=>list(key));
+      action(outingsTitle+'  ›',outings);
       action(t('지역별 도장','Regional stamps'),openAtlas);
     }
     async function openAtlas() {
@@ -179,30 +224,34 @@ export async function connect(ctx) {
     }
     function detail(key,r,data,back) {
       reset();
-      action('‹ '+sections.get(key)[en?1:0],back);
+      action('‹ '+(key==='outings' ? outingsTitle : sections.get(key)[en?1:0]),back);
       el('strong',en?r.en:r.name,'font-size:17px',body);
+      if (key==='outings') note(t('순서대로 각 지점에서 '+reach+'m 안에 들어오세요. 실제 통행 경로와 다를 수 있어요.',
+        'Reach each stop in order within '+reach+' m. Game checkpoints may differ from real routes.'));
       const cargo = key==='delivery';
       if (cargo) note(t('게임 배송은 장날과 관계없이 가능해요. 표시된 장날은 한국 시간 기준입니다.',
         'Game deliveries run every day. Market dates use Korean time.'));
       const lengths = legs(r);
       const area = en?r.areaEn:r.area;
-      const theme = en?r.themeEn:r.theme;
+      const theme = key==='outings' ? null : en?r.themeEn:r.theme;
       if (area || theme) note([area,theme].filter(Boolean).join(' / '));
-      const favorite = action('',()=>{
-        if (!book.toggle(r.id)) {
-          note(t('즐겨찾기는 100개까지 저장할 수 있어요','Save up to 100 favorites'));
-          favorite.disabled = true;
-          return;
+      if (key!=='outings') {
+        const favorite = action('',()=>{
+          if (!book.toggle(r.id)) {
+            note(t('즐겨찾기는 100개까지 저장할 수 있어요','Save up to 100 favorites'));
+            favorite.disabled = true;
+            return;
+          }
+          paint();
+        });
+        function paint() {
+          const saved = book.favorites.has(r.id);
+          favorite.textContent = saved?t('★ 즐겨찾기 해제','★ Remove favorite'):t('☆ 즐겨찾기 추가','☆ Add favorite');
+          favorite.setAttribute('aria-pressed',String(saved));
         }
         paint();
-      });
-      function paint() {
-        const saved = book.favorites.has(r.id);
-        favorite.textContent = saved?t('★ 즐겨찾기 해제','★ Remove favorite'):t('☆ 즐겨찾기 추가','☆ Add favorite');
-        favorite.setAttribute('aria-pressed',String(saved));
+        action(t('연결 코스 추천','Plan onward'),()=>plan(key,r));
       }
-      paint();
-      action(t('연결 코스 추천','Plan onward'),()=>plan(key,r));
       r.stops.forEach((s,i)=>{
         const prefix = cargo ? (i?t('배송','Deliver'):t('수령','Collect')) : (i+1)+'.';
         const row = note(prefix+'  '+s[en?1:0]+(i?'  +'+lengths[i].toFixed(1)+' km':''));
@@ -216,7 +265,7 @@ export async function connect(ctx) {
       note(t('구간 직선거리 합계','Straight-line total')+'  '+lengths.reduce((a,b)=>a+b,0).toFixed(1)+' km');
       note(en?r.source.split(' / ').at(-1):r.source);
       const same = pass.active?.route.id===r.id;
-      const start = same?t('이어가기','Resume'):pass.active?t('진행 중인 여행을 바꾸고 출발','Replace current journey'):t('지도에 표시하고 출발','Start on map');
+      const start = same?t('이어가기','Resume'):ctx.saved.passTrip?t('진행 중인 여행을 바꾸고 출발','Replace current journey'):t('지도에 표시하고 출발','Start on map');
       action(start,()=>{
         if (pass.active?.route.id===r.id) pass.point(true);
         else pass.start(key,r);

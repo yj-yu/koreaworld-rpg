@@ -17,10 +17,10 @@ const SKIP = /묘|사당|향교|서원|충렬사|공장|구 동본원사 목포�
 // 한국석유공사 본사 등 공기업 사옥의 '공사'는 절 이름이 아니다.
 const CORPORATION_OFFICE = /공사[\s,(]+(?:본사|본부|본관|신?사옥|지사)(?:[\s,()]|$)/;
 
-// 절 이름: 'OO사'(두 글자 넘게; 청사, 역사(역 건물), 객사, 당사, 기숙사 아님) 낱말. 'OO사지'(절터)는 낱말 끝이 '지'라 안 걸림
+// 절 이름: 'OO사'(두 글자 넘게; 청사, 역사(역 건물), 객사, 당사, 기숙사, 선교사 아님) 낱말. 'OO사지'(절터)는 낱말 끝이 '지'라 안 걸림
 export function templeName(name) {
   if (typeof name !== 'string' || SKIP.test(name) || CORPORATION_OFFICE.test(name)) return null;
-  for (const w of name.split(/[\s,()]+/)) if (/^[가-힣]{2,6}사$/.test(w) && !/(청|역|객|당|숙|귀빈|현충)사$/.test(w)) return w;
+  for (const w of name.split(/[\s,()]+/)) if (/^[가-힣]{2,6}사$/.test(w) && !/(청|역|객|당|숙|귀빈|현충|선교)사$/.test(w)) return w;
   return null;
 }
 // heroLandmarks -> [{ id, name, x, z }]: 같은 이름 절이 400 m 안에 여러 항목(대웅전, 일주문)이면 하나로

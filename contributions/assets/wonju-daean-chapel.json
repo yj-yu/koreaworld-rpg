@@ -1,0 +1,19 @@
+{
+  "id": "wonju-daean-chapel",
+  "kind": "landmark",
+  "name": "Daeanri Chapel Station of Heungeop Catholic Church, Wonju (원주 흥업성당 대안리공소)",
+  "files": [
+    "models/heroes/wonju-daean-chapel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.880374,
+    37.308091
+  ],
+  "notes": "Catholic chapel station in a Korean timber frame, built between 1900 and 1906 and consecrated in 1910, one storey, 73.92 m2, with a hall, a vestry and an entrance room (two bays were added in the 1950s, the windows are of 1986). It once had thatch, slate sheets followed in the 1970s, and the model shows the tiled roof of the later photographs. The bent logs in the white walls, the entrance box with its own roof, the rounded terrace, the cross on the ridge, the steel bell tower and the statue on the slope side follow the photographs of the record. Place, heading and size from the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001400000000-32; official photographs were compared by eye only. Estimated: that the entrance looks north (from the slope and the shadows of the photographs), the spacing of the bays, heights, the exact place of tower, statue and trees. The long flight of steps down the slope is left out."
+}

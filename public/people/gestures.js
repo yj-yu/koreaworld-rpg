@@ -301,7 +301,8 @@ export function createActor() {
     },
     step(dt) {
       this.advance(dt);
-      return on.map(a => ({ name: a.g.name, run: a.g.run, t: a.t, u: a.g.seconds ? Math.min(1, a.t / a.g.seconds) : 0, w: (a.ending && a.g.out ? 1 : smooth(a.k)) * a.weight, off: a.ending && a.g.out ? 1 - a.k : 0, side: a.side, arg: a.arg }));
+      // A ride can fit the same gesture to its moving equipment while the local feature is active.
+      return on.map(a => ({ name: a.g.name, run: typeof a.arg?.poseRide === 'function' ? a.arg.poseRide : a.g.run, t: a.t, u: a.g.seconds ? Math.min(1, a.t / a.g.seconds) : 0, w: (a.ending && a.g.out ? 1 : smooth(a.k)) * a.weight, off: a.ending && a.g.out ? 1 - a.k : 0, side: a.side, arg: a.arg }));
     },
   };
 }

@@ -1,0 +1,19 @@
+{
+  "id": "buyeo-dongheon",
+  "kind": "landmark",
+  "name": "Magistrate Offices of Buyeo (부여동헌)",
+  "files": [
+    "models/heroes/buyeo-dongheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.913133,
+    36.284964
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0000960000000-34. Documented there and shown: the hall of the magistrate, built in 1869: 5 by 2 bays without brackets under a hip and gable roof, three boarded bays on the left, two heated rooms with a porch on the right, the board Choyeondang. The house of the magistrate: 5 by 2 bays, three bays of open floor between two rooms. Read by eye from the official photographs: only the hall of the magistrate is in the photographs: bare grey brown timber, clay walls, shutters of boards and of white paper folded back, a low panelled band under the windows, reddish gables, a free standing chimney of laid tiles behind the rooms, a low stone base, old round stones in the lawn behind. Estimated: which mapped outline is which building (from the size, the number of bays and the place of the official point), all heights and bay widths, the front of the hall, the whole look of the house beyond its bays, the number of old stones, the ground between the buildings. Left out: the guesthouse of the same year, which stands about 84 m to the west, the rooms inside and what stands between the buildings."
+}

@@ -112,7 +112,7 @@ export function bins(env, out, p) {
     const front = p.islands ? .34 + LAYER : .39 + LAYER;
     const y = p.islands ? .55 : .86;
     if (!p.islands) N.box(u, y - .02, .36, .5, .17, .06, col, { bottom: true });
-    out.text(name, p.x + c * u + s * front, p.z - s * u + c * front, nx, nz, name.length * .055, high + y, .12, [.95, .95, .92]);
+    out.text(name, p.x + c * u + s * front, p.z - s * u + c * front, nx, nz, name.length * .055, high + y, .12, [.95, .95, .92], 'near');
     out.solid(p.x + c * u, p.z - s * u, .36, high + 1);
   });
   // flattened boxes lean at the side

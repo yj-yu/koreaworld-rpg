@@ -14,7 +14,7 @@ export function layout(s) {
   const { c, w, d } = s, k = c.s, left = -w / 2, U = [];
   const strip = s.type === INDOOR ? INDOOR_SIZE.strip : c.strip, used = side => s.lines.some(l => l.side === side), swing = w / 2 - EDGE;
   U.push({ id: 'g', kind: 'ground', u: 0, v: 0, r: hypot(w, d) / 2 });
-  for (const l of s.lines) { const g = gantry(s, l.side, l.bay); U.push({ id: 'b' + l.side + l.bay, kind: 'bay', ...g, r: c.portal / 2 }); }
+  for (const l of s.lines) { const { u, v, out } = gantry(s, l.side, l.bay); U.push({ id: 'b' + l.side + l.bay, kind: 'bay', u, v, out, r: c.portal / 2 }); }
   if (s.type === OPEN) {
     for (let side = 0; side < s.sides; side++) if (used(side)) {
       const g = gantry(s, side, 0);
@@ -37,16 +37,19 @@ export function layout(s) {
   }
   // lightning masts stand clear of the bays, at the corners
   const m = 3.2, H = c.top * 1.45;
-  for (const [i, [a, b]] of [[left + m, d / 2 - m], [w / 2 - m, d / 2 - m], [w / 2 - m, -d / 2 + m]].entries()) U.push({ id: 'm' + i, kind: 'mast', u: a, v: b, h: H, r: 1 });
+  for (let i = 0; i < 3; i++) U.push({ id: 'm' + i, kind: 'mast', u: i === 0 ? left + m : w / 2 - m, v: i === 2 ? -d / 2 + m : d / 2 - m, h: H, r: 1 });
   // fence panels: side 0 front (+v), 1 right end, 2 back, 3 the end with the gate
-  for (const [side, L] of [w, d, w, d].entries()) {
-    const n = ceil(L / PANEL);
+  for (let side = 0; side < 4; side++) {
+    const end = side % 2, L = end ? d : w, n = ceil(L / PANEL);
+    const a = (side === 3 ? -1 : side) * Math.PI / 2;
+    const fixed = (end ? w : d) / 2 * (side < 2 ? 1 : -1);
     for (let i = 0; i < n; i++) {
-      const t = -L / 2 + (i + .5) * L / n, [u, v, a] = [[t, d / 2, 0], [w / 2, t, Math.PI / 2], [t, -d / 2, Math.PI], [left, t, -Math.PI / 2]][side];
+      const t = -L / 2 + (i + .5) * L / n;
+      const u = end ? fixed : t, v = end ? t : fixed;
       U.push({ id: `~${side}.${i}`, kind: 'fence', u, v, a, l: L / n, r: L / n / 2, near: true, sign: i % 2 === 0 });
     }
   }
-  const gate = { u: left, v: d / 2 - max(7, 6 * k) };
-  U.push({ id: 'e', kind: 'gate', ...gate, a: -Math.PI / 2, r: GATE / 2 + 2 });
+  const gate = d / 2 - max(7, 6 * k);
+  U.push({ id: 'e', kind: 'gate', u: left, v: gate, a: -Math.PI / 2, r: GATE / 2 + 2 });
   return U;
 }

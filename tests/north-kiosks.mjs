@@ -26,11 +26,13 @@ import { createScenery as hut } from '../public/app-ext/north-chimchon.js';
 import { createCrossings } from '../public/props-ext/level-crossings.js';
 import { createScenery as avenue } from '../public/app-ext/north-chongbong.js';
 import { createScenery as gardenWalls, plots as gardens, lanes, rows } from '../public/app-ext/north-ryonpho-gardens.js';
+import { createScenery as stationCarts } from '../public/app-ext/north-hyesan-handcarts.js';
 import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js';
 import { createScenery as villageYards } from '../public/app-ext/north-rajin-yards.js';
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
+import { createScenery as manpo } from '../public/app-ext/north-manpo.js';
 import { createScenery as haean } from '../public/app-ext/north-haean.js';
-import { haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
+import { manpoHomes, haeanGate, rajinLanding, shoreYards, bipaPier, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan } from '../public/app-ext/north-world.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -109,6 +111,7 @@ try{
   }
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
   points.push([293284,-518945],[293288,-518914]);
+  points.push([-69108,-393166],[-69131,-393255]);
   points.push([294032,-514039],[293998,-514072]);
   points.push([301450,-525369],[301534,-525358]);
   points.push([118445,-469603],[118450,-469737],[118556,-469692]);
@@ -242,6 +245,88 @@ try{
     console.log('[PASS] Rajin yards,',houses.length,'homes,',steps,'steps,',tris,'triangles,',bytes+morphBytes,'bytes');
   }
 
+  // Above Boldung Island. The pin looks uphill. The line of mint roofs
+  // follows the road, oblique to both the steps and the upper terrace.
+  {
+    const n=world.north,pin=n.places.find(p=>p.name==='만포 강변마을');
+    assert.equal(pin?.en,'Manpo Riverside Village');
+    const [px,pz,yaw]=n.view(pin.name,pin.x,pin.z);
+    assert.ok(Math.cos(Math.atan2(pin.x-px,pz-pin.z)+yaw)>.999);
+    const {x,z,y,angle}=manpoHomes;
+    const a=angle*Math.PI/180,b=(angle-17.55)*Math.PI/180;
+    const upper=(u,v)=>[x+Math.cos(a)*u-Math.sin(a)*v,z+Math.sin(a)*u+Math.cos(a)*v];
+    const [ox,oz]=upper(0,96);
+    const lower=(u,v)=>[ox+Math.cos(b)*u-Math.sin(b)*v,oz+Math.sin(b)*u+Math.cos(b)*v];
+    const make=(terrain=n.terrain)=>manpo({T,scene,collider,terrain,sites:[manpoHomes]});
+    const display=make();
+    await display.ready;
+    const {geometry}=scene.children[0],{tris,bytes,getReleased}=measure(scene);
+    assert.equal(scene.children.length,1);
+    assert.ok(tris>17000&&tris<=20000&&bytes<=2e6);
+    const {floor}=display.surface,count=collider.extra.length;
+    const walk=([x,z])=>{
+      const h=floor(x,z)??surfaceAt(x,z);
+      assert.ok(Number.isFinite(h)&&coverAt(x,z)!==3);
+      assert.ok(!collider.push({x,z},.43,h+.42));
+      return h;
+    };
+    assert.ok(Math.abs(walk([px,pz])-y)<.4);
+    for(const point of [upper(-34,0),upper(-2,0),upper(30,0),lower(-56,-22),lower(26,-22)]){
+      const [x,z]=point,h=heightAt(x,z);
+      assert.ok(floor(x,z)>h+2);
+      assert.ok(collider.push({x,z},.37,h+.64));
+    }
+    for(const [i,u]of [-66,-46,-26,-6,16,36,56,76].entries()){
+      const entry=u-.537*(i%3===2?-1:1);
+      assert.ok(floor(...lower(u,-26))>heightAt(...lower(u,-26))+5);
+      for(const d of [-.53,0,.53]){
+        let prev=walk(lower(entry+d,-12.8));
+        for(let j=1;j<=87;j++){
+          const h=walk(lower(entry+d,-12.8-j*.102));
+          assert.ok(Math.abs(h-prev)<.23);
+          prev=h;
+        }
+        // Stand on the top tread. Next step brings the player into
+        // contact with the closed door.
+        assert.ok(Math.abs(prev-heightAt(...lower(u,-26))-.431)<.02);
+        const [x,z]=lower(entry+d,-21.776);
+        assert.ok(collider.push({x,z},.43,prev+.42));
+      }
+      for(const d of [-3.77,3.77]){
+        const [x,z]=lower(entry+d,-16.03);
+        assert.ok(collider.push({x,z},.36,heightAt(x,z)+.56));
+      }
+    }
+    for(const d of [-1.46,0,1.46]){
+      let prev=walk(upper(34.69+d,21));
+      for(let j=1;j<=334;j++){
+        const h=walk(upper(34.69+d,21+j*.1));
+        assert.ok(Math.abs(h-prev)<.245);
+        prev=h;
+      }
+      for(let j=0;j<=90;j++)walk(lower(46+d,-31.59+j*.21));
+    }
+    const {treeSeason}=await import('../src/season.js');
+    const summer=geometry.drawRange.count,color=geometry.attributes.color.array.slice();
+    display.watch(treeSeason,Date.UTC(2027,9,18));
+    assert.equal(geometry.drawRange.count,tris*3);
+    assert.ok(summer<tris*3);
+    display.watch(treeSeason,Date.UTC(2028,0,18));
+    assert.ok(geometry.drawRange.count<summer);
+    display.watch(treeSeason,Date.UTC(2028,6,18));
+    assert.deepEqual(geometry.attributes.color.array,color);
+    assert.equal(geometry.drawRange.count,summer);
+    assert.equal(collider.extra.length,count);
+    releaseOwned(display,geometry);
+    assert.equal(getReleased(),3);
+    assert.equal(floor(...upper(-34,0)),undefined);
+    const late=make(()=>Promise.resolve(null));
+    late.dispose();
+    await late.ready;
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    console.log('[PASS] Manpo, hillside stairs and eight gates',tris,'triangles',bytes,'bytes');
+  }
   // The old packed footprint crossed the whole of the covered footway.
   // Test a line through each bay and a crossing between the two rows.
   {
@@ -2105,6 +2190,63 @@ try{
   }finally{
     if(work===undefined)delete globalThis.__koopWork;
     else globalThis.__koopWork=work;
+  }
+  {
+    const site=world.north.sites.find(p=>p.key==='hyesanStation');
+    assert.ok(site);
+    const open=()=>stationCarts({T,scene,sites:[site]});
+    const handcarts=open();
+    await handcarts.ready;
+    const mesh=scene.getObjectByName('KP Hyesan freight lashings');
+    const {tris,bytes,getReleased}=measure(scene,false);
+    assert.ok(tris<20000&&bytes<2e6);
+    assert.equal(mesh.position.x,site.x);
+    assert.equal(mesh.position.y,site.y);
+    assert.equal(mesh.position.z,site.z);
+    const p=mesh.geometry.attributes.position;
+    const a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    // Each vertex belongs to one parked barrow. The centre one is empty.
+    const spots=[[29.12,11.16,-1.19],[34.77,10.09,-.36],[-26.47,12.73,.9]];
+    const hits=spots.map(()=>[0,0,0,0]);
+    for(let j=0;j<p.count;j++){
+      const u=p.getX(j)*c+p.getZ(j)*s,v=p.getZ(j)*c-p.getX(j)*s,y=p.getY(j);
+      let owners=0;
+      for(let i=0;i<spots.length;i++){
+        const [x,z,t]=spots[i];
+        const w=(u-x)*Math.cos(t)+(v-z)*Math.sin(t);
+        const d=(v-z)*Math.cos(t)-(u-x)*Math.sin(t);
+        if(Math.abs(w)>.697||d<-.812||d>2.008)continue;
+        assert.ok(y>-.004&&y<(i===1?.91:1.667));
+        if(y>1.39)hits[i][0]++;
+        if(d>1.72)hits[i][1]++;
+        if(Math.abs(Math.hypot(d,y-.351)-.34)<.009&&Math.abs(w)>.568)hits[i][w<0?2:3]++;
+        owners++;
+      }
+      assert.equal(owners,1);
+    }
+    for(const [i,[high,grip,left,right]] of hits.entries()){
+      assert.equal(high>0,i!==1);
+      assert.ok(grip>20&&left>=36&&right>=36);
+    }
+    handcarts.dispose();handcarts.dispose();
+    assert.equal(getReleased(),2);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,base);
+    const work=globalThis.__koopWork;
+    try{
+      let resume;
+      globalThis.__koopWork={async run(it){
+        assert.ok(!it.next().done);
+        await new Promise(r=>{resume=r;});
+        assert.ok(it.next().done);
+      }};
+      const slow=open();
+      slow.dispose();resume();await slow.ready;
+      assert.equal(scene.children.length,0);
+    }finally{
+      if(work===undefined)delete globalThis.__koopWork;else globalThis.__koopWork=work;
+    }
+    console.log('[PASS] Hyesan freight',tris,'triangles',bytes,'bytes, 3 carts, 6 wheels');
   }
 }finally{
   globalThis.fetch=savedFetch;

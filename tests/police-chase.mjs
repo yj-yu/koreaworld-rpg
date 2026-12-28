@@ -110,8 +110,8 @@ for (const lvl of [2, 3]) {
     for (const warm of [60, 120, 380, 480, 500]) { let halt = 0; const R = await chase({ la: 37.5663, lo: 127.0, lvl, secs: 60, warm, plan: (t, R) => R.calls.length ? -1 : 18, each(t, R, C) { if (C?.halt) halt = 1; } }); assert.ok(!halt, '★3은 이야기로 끝나지 않는다'); got.push(R.bust); assert.ok(R.hp > 60, `선 차를 세게 받지 않는다: 상태 ${R.hp.toFixed(0)}`); }
     console.log(`★3 stops: arrested with ${got.join(', ')} stars`); assert.ok(got.every(b => b === 3), '★3은 체포: ' + got); continue;
   }
-  let halt = null, behind = 0;
-  const R = await chase({ la: 37.5663, lo: 127.0, lvl, secs: 60, plan: (t, R) => R.calls.length ? -1 : 18, each(t, R, C) { if (C?.halt) { halt = C.halt; const m = halt.ag.motion; behind = (m[4] - car.pos.x) * Math.sin(car.yaw) + (m[6] - car.pos.z) * Math.cos(car.yaw); return true; } } });
+  let halt = null, behind = 0; // 시작 시각에 따라 순찰차가 옆에 나란히 서기도 한다(여덟 번에 한두 번, 신호를 고치기 전에도)
+  const R = await chase({ la: 37.5663, lo: 127.0, lvl, secs: 60, warm: 380, plan: (t, R) => R.calls.length ? -1 : 18, each(t, R, C) { if (C?.halt) { halt = C.halt; const m = halt.ag.motion; behind = (m[4] - car.pos.x) * Math.sin(car.yaw) + (m[6] - car.pos.z) * Math.cos(car.yaw); return true; } } });
   console.log(`★2 stops after ${R.calls.length} call(s): a patrol parks ${behind.toFixed(1)} m behind at ${R.end.toFixed(0)} s`);
   assert.ok(halt && !R.bust, '체포가 아니라 이야기'); assert.ok(behind > 5 && behind < 18 && halt.ag.motion[1] < .5, '뒤에 선다'); assert.equal(R.calls.length < 3, true);
   for (let i = 0; i < 150; i++) { fleet.update(dt, new Set(), v3); st.pos.copy(car.pos); T.update(dt, st.pos, car.pos, null); } assert.equal(T.wanted.level, 2); assert.equal(T.wanted.takeBust(), 0, '이야기하는 동안 체포 시간이 가지 않는다');

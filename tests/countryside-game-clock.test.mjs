@@ -80,6 +80,13 @@ test('a new game day changes town holidays, riverside activity and the ceremonia
   assert.equal(yearOf(env), 2028);
   setGameDay('2028-03-01', true);
   assert.equal(env.day, 60);
+  assert.equal(env.winter, false);
+  setGameDay('2028-02-29', true);
+  assert.equal(env.winter, true);
+  setGameDay('2028-11-30', true);
+  assert.equal(env.winter, false);
+  setGameDay('2028-12-01', true);
+  assert.equal(env.winter, true);
 });
 
 test('KST day cache rolls over exactly and supports looking back across midnight', () => {

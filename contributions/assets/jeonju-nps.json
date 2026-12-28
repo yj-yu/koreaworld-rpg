@@ -1,0 +1,19 @@
+{
+  "id": "jeonju-nps",
+  "kind": "landmark",
+  "name": "National Pension Service Headquarters, Jeonju (국민연금공단 본부)",
+  "files": [
+    "models/heroes/jeonju-nps.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0717245,
+    35.8373157
+  ],
+  "notes": "Original model and window maps by scripts/gen-jeonju-nps.mjs. Footprint from OpenStreetMap contributors (ODbL), way 702947823. Heights, exterior details and landscaping estimated. See audit/regional-landmarks/jeonju-nps.md."
+}

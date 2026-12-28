@@ -4,14 +4,14 @@
 //   Wakes within reach of the slip and builds one mesh. Nothing here runs or is fetched anywhere else in the country.
 //   What is real and what is estimated: plan.js. Where the lift and drag of sail and blades come from (Apache-2.0): foil.js.
 import * as R from './plan.js';
-import { hull, sail, rudder, vane, pontoon, flag, mark, MAST, STERN } from './build.js';
+import { hull, sail, rudder, vane, pontoon, flag, mark, rigged, crewAt, boomCode } from './build.js';
 import { board } from '../para/build.js';
 import { createSite } from '../site.js';
 import { startRide } from '../ride.js';
 import { sound } from '../sound.js';
 
 const BOARD = 0, PIER = 1, FLAG = 2, HULL = 3, SAIL = 4, RUDDER = 5, VANE = 6, MARKS = 7, NM = 3, COUNT = MARKS + NM, LONG = 14;
-const { sin, cos, PI, hypot, atan2, min, max, round, abs } = Math, RAD = PI / 180, LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'], IN = ['KeyW', 'ArrowUp'], OUT = ['KeyS', 'ArrowDown'];
+const { sin, cos, PI, hypot, atan2, min, max, round, abs } = Math, LEFT = ['KeyA', 'ArrowLeft'], RIGHT = ['KeyD', 'ArrowRight'], IN = ['KeyW', 'ArrowUp'], OUT = ['KeyS', 'ArrowDown'];
 const POINT = ['바람 정면 (돛이 펄럭임)', '클로즈 홀드', '빔 리치', '브로드 리치', '러닝 (뒷바람)'];
 
 export async function create(K) {
@@ -64,8 +64,9 @@ export async function create(K) {
     const [x0, z0] = world(LONG + 6, 0), from = atan2(-wind.x, -wind.z); let y0 = F.yaw, most = -1;
     for (let i = 0; i < 24; i++) { const y = i * PI / 12; if (cos(y - from) > .55) continue; let d = 0; while (d < 300 && wet(x0 + sin(y) * (d + 10), z0 + cos(y) * (d + 10))) d += 10; d += 20 * cos(y - F.yaw); if (d > most) { most = d; y0 = y; } }
     const b = R.createBoat(x0, z0, y0), r = { b, ride: null, gone: false, course: marks.length > 1 ? R.createCourse(marks) : null }; lean = 0;
+    const seen = { is: 'dinghy', lean: 0, down: boomCode(0) }, seat = {};
     r.ride = startRide(S, {
-      sit: .3, doing: 'hands_lap', free: Infinity,
+      sit: .3, doing: 'hands_lap', gear: seen, free: Infinity,
       place(dt, o) {
         if (me !== r) return false; if (r.ride && moved(o)) { r.gone = true; return false; }
         for (let left = min(dt, .1); left > 1e-4; left -= .02) b.step(min(.02, left), wind, (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), (down(IN) ? 1 : 0) - (down(OUT) ? 1 : 0), wet);
@@ -74,8 +75,8 @@ export async function create(K) {
         const [hx, hz] = world(LONG + 6, 0); if (hypot(b.x - hx, b.z - hz) > R.REACH) { b.x = hx; b.z = hz; b.u = b.v = b.r = 0; say('🛟 너무 멀리 나가 안전 보트가 폰툰 앞으로 끌고 왔습니다'); }
         const n = r.course?.step(min(dt, .1), b.x, b.z); if (n === 'mark') { sound('chae', .3); say('⛵ 부표를 돌았습니다. 다음 부표로 가세요'); } else if (n === 'lap') { sound('chae', .4); K.say(S.once('lap', 80) ? '🏁 처음으로 부표 셋을 모두 돌았습니다! {s}초' : '🏁 부표 셋을 모두 돌았습니다. {s}초 (가장 빠른 기록 {best}초)', { s: round(r.course.last), best: round(r.course.best) }); }
         // the crew sits out on the side the wind comes over, a little aft of the middle
-        lean += ((b.down > 0 ? 0 : b.awa >= 0 ? 1 : -1) - lean) * min(1, dt * 3); const sy = sin(b.yaw), cy = cos(b.yaw), side = .45 * lean, aft = -.75;
-        o.x = b.x + cy * side + sy * aft; o.z = b.z - sy * side + cy * aft; o.y = sea(b.x, b.z) + .05 + side * sin(b.heel) * .9 - (b.down > 0 ? .5 : 0); o.yaw = b.yaw;
+        lean += ((b.down > 0 ? 0 : b.awa >= 0 ? 1 : -1) - lean) * min(1, dt * 3); crewAt(b.yaw, b.heel, lean, b.down > 0, seat);
+        o.x = b.x + seat.x; o.z = b.z + seat.z; o.y = sea(b.x, b.z) + seat.y; o.yaw = b.yaw; seen.lean = b.heel; seen.down = boomCode(b.boom);
         return true;
       },
       leave(o) {
@@ -92,8 +93,7 @@ export async function create(K) {
   /** the boat as the forces have it now: the hull heels, the boom lies to leeward, the tiller answers, the vane points into the wind over the deck */
   function show(dt) {
     const Rg = S.R, b = me.b, y = sea(b.x, b.z) - F.y + .03 * sin(S.t * 1.7), flap = b.alpha < 3 ? .12 * sin(S.t * 17) : 0;
-    Rg.body(HULL, b.x - F.x, y, b.z - F.z, b.yaw, -.02 * min(3, b.u), b.heel); Rg.limb(SAIL, 0, MAST.y + MAST.foot, MAST.z, 0, 0, -b.boom * RAD + flap);
-    Rg.limb(RUDDER, 0, .3, STERN, 0, 0, -b.helm * RAD); Rg.limb(VANE, 0, MAST.y + MAST.high + .1, MAST.z, 0, 0, b.awa);
+    rigged(Rg, HULL, b.x - F.x, y, b.z - F.z, b.yaw, b.u, b.heel, b.boom, b.helm, b.awa, flap);
     if ((shown -= dt) <= 0 && gauge) { shown = .3; const p = K.L(POINT[R.point(b.twa)]); gauge.textContent = K.L('{kn}노트, 바람 초속 {w}m', { kn: (max(0, b.u) * 1.944).toFixed(1), w: wind.speed.toFixed(1) }) + '  ' + p; }
   }
   return S.expose({ F, spot: () => spot, marks, air: wind, get me() { return me; }, go });

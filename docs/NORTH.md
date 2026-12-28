@@ -368,6 +368,10 @@ At the `Ryanggang Provincial Art Theatre`, climb the steps and walk between the 
 
 Search for `Hyesan Chongnyon Station`. Cross the square toward the red roof. Walk past the ticket windows and carts, then around the end of the building to the platform. Look across the tracks for the name boards and benches under the blue canopy. Trains here do not take passengers. [Sources and estimates](NORTH_PHOTOS.md#hyesan-station)
 
+광장 쪽에는 노란 포대와 붉은 포대를 묶은 손수레가 두 대 있다. 바퀴 가운데에서 엇갈려 뻗은 살을 따라가면 공기 넣는 꼭지가 보인다. 짐을 내린 수레에는 밧줄을 타원으로 감아 두었다.
+
+On the square, ropes hold red and yellow sacks on two of the handcarts. Follow the crossed spokes out to the valve at the rim. A coil of rope rests on the slats of the empty cart.
+
 ### 평양종합병원 / Pyongyang General Hospital
 
 평양에서 `평양종합병원`을 검색하면 문수거리 쪽으로 간다. 1동과 2동 사이를 올려다보면 두 건물을 잇는 유리 통로가 보인다. 둥근 지붕 사이를 지나 화분이 놓인 현관으로 걸어가자. 서쪽에는 긴 차양 아래에 계단이 있다. 비행 모드에서는 두 병동 사이의 옥상 정원과 서쪽 헬기장 표식을 볼 수 있다. [사진과 추정 범위](NORTH_PHOTOS.md#general-hospital)
@@ -860,6 +864,14 @@ With `--compare-tiles`, verification uses the game decoders to check all pages a
 At **Inpung Health Complex, Kanggye**, step through the break in the white railing and follow the planting beds to the ten steps. From the landing, look either way for the two small projecting pavilions. Follow the path around the wings or come back in the evening when light picks out the tiles above the gilt lettering.
 
 The [river view](NORTH_PHOTOS.md#inpungwon) is the basis for the front. Visitors can walk as far as the entrance doors. The backs of the wings, their connections, the heights and the dimensions of the stairs are estimates.
+
+### 만포 강변마을 / Manpo Riverside Village
+
+**만포 강변마을**을 검색하면 벌등도 건너편 언덕 위에 선다. 가운데 집은 발코니를 창으로 막았고 지붕 높이가 두 갈래로 나뉘는 집은 계단실 위까지 창이 이어진다. 그 집 앞에서 밭 사이 계단을 따라 내려가면 강변 도로와 나란히 늘어선 연두색 지붕이 보인다. 마름모 무늬 담장 너머 별채 지붕에는 가을에만 옥수수를 널어 둔다.
+
+Search **Manpo Riverside Village** to start on the terrace across from Boldung Island. Look for glazed balconies on the middle block and a tall stair window under the split roof. Follow the steps through the fields to a row of mint roofs by the river road. In autumn, look over the patterned walls for corn drying on the sheds.
+
+[강 건너에서 본 주택과 수확철 풍경 / River views and harvest photographs](NORTH_PHOTOS.md#manpo-river-homes)
 
 ### 라진 어촌길 / Rajin Fishing Village Lane
 

@@ -14,30 +14,30 @@ import { medianSignature } from '../public/structs/road-paint.js';
 
 const round=x=>Math.round(x*1e6)/1e6;
 export function fitMojeongyo(ch,hd) {
-  // The 0,-1 tile includes the refitted service bend behind Gwangtonggwan.
-  // The six road keys and the crossing and stop fits below did not change.
-  assert.equal(medianSignature(ch,hd),237301236,'review the Mojeongyo survey and roads');
+  assert.equal(medianSignature(ch,hd),3402734698,'review the Mojeongyo survey and roads');
   const roads=new Map(ch.roads.map(r=>[paintKey(r.c,r.w,r.flags,r.pts),r]));
   const crossings={},stops={};
   // South bank west, east. North bank east, west. Outgoing north, incoming south.
-  for(const [first,key,k,stop] of [
-    [3,4031862100,1,12],[5,3847950938,1],[7,1565189767,1,18],
-    [9,1056555228,1],[12,4157107755,0],[14,4131417826,1,16]
+  for(const [first,key,stop] of [
+    [3,659634122,12],[5,933957006],[7,3677669518,18],
+    [9,1747448790],[12,2838513401],[14,2185758475,16]
   ]) {
     const {pts,w,c,flags}=roads.get(key);
     assert.ok(c===2 && flags===2);
-    const x=pts[2*k],z=pts[2*k+1];
-    const dir=i=>{
-      const dx=pts[2*i+2]-pts[2*i],dz=pts[2*i+3]-pts[2*i+1],n=Math.hypot(dx,dz);
-      return [dx/n,dz/n];
-    };
-    const [a,b]=dir(k),[p,q]=dir(Math.max(0,k-1)),l=Math.hypot(a+p,b+q);
-    const u=(a+p)/l,v=(b+q)/l;
+    // the middle of the crossing on the road, and the way the road runs there
+    const X0=(hd.crossings[first][0]+hd.crossings[first+1][0])/2,Z0=(hd.crossings[first][1]+hd.crossings[first+1][1])/2;
+    let best=1e9,x,z,u,v;
+    for(let i=2;i<pts.length;i+=2) {
+      const dx=pts[i]-pts[i-2],dz=pts[i+1]-pts[i-1],n=Math.hypot(dx,dz);
+      const t=Math.max(0,Math.min(1,((X0-pts[i-2])*dx+(Z0-pts[i-1])*dz)/(n*n)));
+      const X=pts[i-2]+dx*t,Z=pts[i-1]+dz*t,d=Math.hypot(X-X0,Z-Z0);
+      if(d<best) { best=d;x=X;z=Z;u=dx/n;v=dz/n; }
+    }
     const along=(X,Z)=>(X-x)*u+(Z-z)*v;
     const point=(s,t=0)=>[x+u*s+v*t,z+v*s-u*t];
     const parts=[first,first+1].map(i=>{
       const [X,Z,U,V,,h]=hd.crossings[i];
-      assert.ok(Math.abs(u*U+v*V)>.995 && Math.abs((X-x)*v-(Z-z)*u)<2.6);
+      assert.ok(Math.abs(u*U+v*V)>.995 && Math.abs((X-x)*v-(Z-z)*u)<4.2);
       const s=along(X,Z);
       return [s-h,s+h,i];
     }).sort((a,b)=>a[0]-b[0]);

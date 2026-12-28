@@ -36,27 +36,31 @@ const ready = () => T.alleys && T.dispatch?.rescue && T.dispatch?.roadside && T.
 for (let i = 0; i < 300 && !ready(); i++) await tick(20);
 assert.ok(ready(), 'street graph, services and stations ready');
 const off = a => Math.min(...[-.5, -.25, 0, .25, .5].map(k => laneRight(a.edge, Math.max(0, Math.min(a.edge.L, a.motion[0] + a.len * k))))) - a.wid / 2 - .3 - a.lo;
-// If all drivers approach on the kerb side, none has to change lanes.
-// Check the decision on every arrival and require a real manoeuvre in 3.
-const { kerb } = T.dispatch, { begin } = kerb, checked = new Set();
+// If every driver arrives in the kerb lane, repeat both streets at another
+// time. Each round must meet the original arrival and stopping limits.
+const { kerb } = T.dispatch, { begin } = kerb, checked = new WeakSet();
 kerb.begin = r => { checked.add(r); return begin(r); };
-let came = 0, near = 0, mid = 0; const line = [];
-for (const [X, Z] of SPOTS) {
-  // 시작 시각은 늦게 선 차가 자리를 옮겨야 하는 경우로 골랐다. 여섯 시각 가운데 둘은 모두 바로 길가에 서서 옮길 일이 없다
-  st.pos.set(X, 0, Z); T.onTeleport(st.pos); T.setSimTime(1007.3); run(340); for (let k = 0; k < 300 && !T.dispatch?.bases('fire').length; k++) { await tick(20); run(1); } for (let i = 0; i < 40; i++) { await tick(3); run(5); }
-  const D = T.dispatch, R = [];
-  for (const kind of ['ambulance', 'police', 'firetruck']) { let r = null; for (let k = 0; k < 40 && !r; k++) { r = D.call({ kind, x: X, z: Z, y: 0, along: kind === 'firetruck' ? 16 : kind === 'ambulance' ? -7 : 6, min: 4, reach: 170, early: kind !== 'firetruck' }); await tick(2); run(10); } if (r) R.push(r); }
-  for (let t = 0; t < 240; t++) { run(30); await tick(1); if (R.every(r => r.state === 'there' && !r.tuck)) break; }
-  for (const r of R) if (r.state === 'there') { // 외길 골목에서는 먼저 온 차들 뒤에 설 수밖에 없을 때가 있어 가운데 남는 차로 세지 않는다
-    assert.ok(checked.has(r), r.kind + ' driver checked the kerb before stopping');
-    const d = off(r.ag); came++; if (d < .75) near++; if (d > 2 && !r.ag.edge.ly) mid++; line.push(`${r.ag.kind} ${d.toFixed(2)} m`); if (process.env.SHOW) console.log(r.ag.kind, d.toFixed(2), 's', r.ag.motion[0].toFixed(0), 'of', r.ag.edge.L.toFixed(0), 'lo', r.ag.lo.toFixed(1), 'w', r.ag.edge.w, 'alley', r.ag.edge.ly?.k, 'mouth', r.ag.edge.dead); }
-  for (const r of R) r.release();
-  assert.ok(R.every(r => r.state === 'end' && !D.runs.includes(r)), 'release each dispatch before travelling');
+const initial = kerb.stats.tried;
+for (const start of [1007.3, 1000, 1014.6]) {
+  let came = 0, near = 0, mid = 0; const line = [];
+  for (const [X, Z] of SPOTS) {
+    st.pos.set(X, 0, Z); T.onTeleport(st.pos); T.setSimTime(start); run(340); for (let k = 0; k < 300 && !T.dispatch?.bases('fire').length; k++) { await tick(20); run(1); } for (let i = 0; i < 40; i++) { await tick(3); run(5); }
+    const D = T.dispatch, R = [];
+    for (const kind of ['ambulance', 'police', 'firetruck']) { let r = null; for (let k = 0; k < 40 && !r; k++) { r = D.call({ kind, x: X, z: Z, y: 0, along: kind === 'firetruck' ? 16 : kind === 'ambulance' ? -7 : 6, min: 4, reach: 170, early: kind !== 'firetruck' }); await tick(2); run(10); } if (r) R.push(r); }
+    for (let t = 0; t < 240; t++) { run(30); await tick(1); if (R.every(r => r.state === 'there' && !r.tuck)) break; }
+    for (const r of R) if (r.state === 'there') { // 외길 골목에서는 먼저 온 차들 뒤에 설 수밖에 없을 때가 있어 가운데 남는 차로 세지 않는다
+      assert.ok(checked.has(r), r.kind + ' driver checked the kerb before stopping');
+      const d = off(r.ag); came++; if (d < .75) near++; if (d > 2 && !r.ag.edge.ly) mid++; line.push(`${r.ag.kind} ${d.toFixed(2)} m`); if (process.env.SHOW) console.log(r.ag.kind, d.toFixed(2), 's', r.ag.motion[0].toFixed(0), 'of', r.ag.edge.L.toFixed(0), 'lo', r.ag.lo.toFixed(1), 'w', r.ag.edge.w, 'alley', r.ag.edge.ly?.k, 'mouth', r.ag.edge.dead); }
+    for (const r of R) r.release();
+    assert.ok(R.every(r => r.state === 'end' && !D.runs.includes(r)), 'release each dispatch before travelling');
+  }
+  console.log('from the kerb: ' + line.join(', '));
+  assert.ok(came >= 4, 'they come: ' + came); assert.ok(near >= came - 1, `${near} of ${came} stand at the kerb`); assert.equal(mid, 0, 'none stays in the middle of the road');
+  console.log(`[PASS] 2. ${near} of ${came} at the kerb`, JSON.stringify(T.dispatch.kerb.stats));
+  if (kerb.stats.tried > initial) break;
 }
 kerb.begin = begin;
-console.log('from the kerb: ' + line.join(', '));
-assert.ok(came >= 4, 'they come: ' + came); assert.ok(near >= came - 1, `${near} of ${came} stand at the kerb`); assert.equal(mid, 0, 'none stays in the middle of the road');
-console.log(`[PASS] 2. ${near} of ${came} at the kerb`, JSON.stringify(T.dispatch.kerb.stats));
+assert.ok(kerb.stats.tried > initial, 'at least one arriving driver had to move over');
 
 // 3. Exercise the ambulance manoeuvre from a real through lane, even if
 // another vehicle moved over in the two visits. As at a checkpoint, dispatch

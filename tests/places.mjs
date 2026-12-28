@@ -11,7 +11,7 @@ const dir = new URL('../public/places/', import.meta.url), src = f => readFileSy
 { // every site loads and can be built; ids are used in saves, so they stay unique
   assert.equal(new Set(SITES.map(s => s.id)).size, SITES.length);
   for (const s of SITES) {
-    assert.ok(s.lat > 37.4 && s.lat < 37.7 && s.lon > 126.7 && s.lon < 127.2 && s.r >= 100 && s.r <= 800, s.id);
+    assert.ok(s.lat > 33 && s.lat < 38.7 && s.lon > 124.5 && s.lon < 131 && s.r >= 100 && s.r <= 800, s.id);
     assert.equal(typeof (await import(`../public/places/${s.id}.js`)).create, 'function', s.id);
   }
 }

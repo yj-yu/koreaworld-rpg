@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-suchang-elementary-school",
+  "kind": "landmark",
+  "name": "Suchang Elementary School Main Building, Gwangju (광주 수창초등학교 본관)",
+  "files": [
+    "models/heroes/gwangju-suchang-elementary-school.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.90656,
+    35.15685
+  ],
+  "notes": "Built in 1931 for a public school founded in 1921, two storeys of brick; the bond changes between the first and second floor to enliven the walls, dormers in the roof let in light and air and keep the frame from rotting. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000950000000-24; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, number of windows, which slope the vents stand on, the entrance on the playground side, planting. The record gives 925.27 m2 as total floor area, but the photographs show one building of two floors about as long as the mapped outline (1,577 m2, which also takes in the rear additions). The old bar is therefore as long as mapped and only 8.5 m deep, so that its area on the ground is that of the record. The two flat roofed towers and the pink front at the right are later additions shown in the photographs."
+}

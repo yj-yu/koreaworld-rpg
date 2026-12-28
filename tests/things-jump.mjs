@@ -6,6 +6,18 @@ import { THINGS } from '../public/ui/things-to-do.js';
 import { PLACES } from '../public/visit/places.js';
 import { startRide } from '../public/visit/east/ride.js';
 
+// A merge can leave both the plain help text and a second copy with
+// destinations. Count all rows, including the ones that have no jump.
+const activities = THINGS.flatMap(([, list]) => list);
+const descriptions = new Set();
+for (const [what, where] of activities) {
+  const key = JSON.stringify([what, where]);
+  assert.ok(!descriptions.has(key), `Duplicate help activity: ${what}`);
+  descriptions.add(key);
+}
+const retreat = activities.find(([what]) => what === '족욕, 야영데크, 모닥불');
+assert.deepEqual(retreat?.[2]?.map(([label]) => label), ['유성온천', '수안보온천', '동래온천', '망상 캠핑장']);
+
 let n = 0, rows = 0;
 for (const [title, list] of THINGS) for (const [what, where, to] of list) {
   assert.ok(what && where, title); if (!to) continue; rows++; assert.ok(Array.isArray(to) && to.length, what);

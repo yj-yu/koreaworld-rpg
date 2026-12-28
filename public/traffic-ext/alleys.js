@@ -36,9 +36,20 @@ export function createAlleys(c) {
   const push = (m, k, v) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
 
   // ---- 길 만들기. 여러 프레임에 나눈다 ----
+  // The first scan can precede the regional roads. Each Seoul parking file covers one occupied
+  // group of 4 by 4 chunks. Without the index use the bounds from props-ext/alley-life.js.
+  function inSurvey(X, Z) {
+    const chunks = globalThis.__game?.manifest?.chunks;
+    if (!chunks) return abs(X) <= 10 && abs(Z) <= 8;
+    for (let x = X * 4; x < X * 4 + 4; x++)
+      for (let z = Z * 4; z < Z * 4 + 4; z++)
+        if (chunks[x + ',' + z]) return true;
+    return false;
+  }
   function parked(X, Z) {
     const k = X + '_' + Z, t = tiles.get(k);
     if (t !== undefined) return t;
+    if (!inSurvey(X, Z)) return null;
     tiles.set(k, null);
     fetch(c.asset(`data/parking/p_${k}.bin`)).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
       if (b?.byteLength >= 8 && new DataView(b).getUint32(0, true) === 0x4b504c41) { tiles.set(k, new DataView(b)); dirty = true; }

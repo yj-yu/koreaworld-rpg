@@ -1,0 +1,19 @@
+{
+  "id": "daegu-dongsan-hospital-old-hall",
+  "kind": "landmark",
+  "name": "Old Main Building of Dongsan Hospital, Daegu (대구 동산병원 구관)",
+  "files": [
+    "models/heroes/daegu-dongsan-hospital-old-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.582604,
+    35.869064
+  ],
+  "notes": "Mission hospital of 1931 in one straight block with rooms on both sides of a corridor; the porch that stood before the middle was removed in 2010 for metro line 3 and is left out; floor area 2,015 m2. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000150000000-22; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: plan of 48 by 13 m from the floor area and the photographs, which were taken with the porch still standing, because the map draws the whole hospital as one block of 9,695 m2; its south west corner gives place and heading. Heights, the closed entrance, the rear and the roof sheds are estimates too. The later wings behind are masses only, and window air conditioners and signs are left out."
+}

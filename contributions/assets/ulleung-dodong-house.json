@@ -1,0 +1,19 @@
+{
+  "id": "ulleung-dodong-house",
+  "kind": "landmark",
+  "name": "Japanese Style House, Dodong-ri, Ulleung (울릉 도동리 일본식 가옥)",
+  "files": [
+    "models/heroes/ulleung-dodong-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    130.90715,
+    37.482921
+  ],
+  "notes": "House built in the 1910s by a Japanese timber merchant, two storeys, 99.19 m2 of building area without later additions and 159.19 m2 in all. The lapped boards, the green pent roof and hipped roof, the sliding doors on the lane, the shutter boxes, the sheet on the near end and the upright board follow the photographs of the record. Place and heading from the mapped outline next to the official point, which way it faces from the photograph along the lane towards the sea. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002350000000-37; official photographs were compared by eye only. Estimated: plan (within the mapped outline, whose 78 m2 are less than the recorded building area, so that the lanes at both ends stay free), heights, the yard side, the far end, the bars on the name board, which do not form letters."
+}

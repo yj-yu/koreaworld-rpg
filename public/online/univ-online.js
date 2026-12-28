@@ -243,7 +243,7 @@ export function createOnline(g) {
       const d = await m.makeDouble(p, { seed: e.id });
       if (!d) return retry();
       if (!current()) { d.dispose(); return; }
-      pedals?.off(e); e.av?.dispose(); e.av?.obj.removeFromParent(); e.av = d; e.air = ''; e.avOk = t; e.did = ''; e.root.add(d.obj); seen(d.obj);
+      pedals?.off(e); e.av?.dispose(); e.av?.obj.removeFromParent(); e.av = d; e.air = ''; e.avOk = t; e.did = e.bodily = ''; e.root.add(d.obj); seen(d.obj);
       e.person.traverse(o => { if (o.isMesh) o.visible = false; });   // 캡슐은 자리 잡기와 몸짓 기준으로만 남긴다
     } catch { retry(); } finally { avBusy = false; }
   }
@@ -543,15 +543,21 @@ export function createOnline(g) {
   }
   // A friend who sits, lies or works at something on the spot (e.act). Their seat, bed or table is the same one in this room.
   function settle(e, dt) {
-    const b = e.mode === 'w' && e.act?.over ? e.act : null, tag = b && b.do !== 'bike' ? b.do + b.turn + b.side : '';
+    const b = e.mode === 'w' && e.act?.over ? e.act : null, tag = b && b.do !== 'bike' ? b.do + b.turn + b.side + (b.gear || '') : '';
+    // Release the seat first. Both rides can use the same gesture name.
+    if (b && e.did) { e.av?.acts?.stop(e.did); e.did = ''; e.doing = null; }
     if (tag !== (e.bodily || '')) {
       const A = e.av?.acts, was = e.moving;
       if (A) { if (was && was !== b?.do) A.stop(was); e.moving = tag && b.do; if (tag) { const a = A.start(b.do, { side: b.side, need: b.need, arg: b.do === 'climb_out' ? { k: .5 } : b.gear ? e.gearArg : undefined }); if (a) a.t = 0; } e.bodily = tag; }
-      const shade = e.av?.obj.getObjectByName?.('ground'); if (shade) shade.visible = !(b && STILL.has(b.do));
+      const shade = e.av?.obj.getObjectByName?.('ground'); if (shade) shade.visible = !(b && (b.gear || STILL.has(b.do)));
     }
-    if (b) { if (e.did) { e.av?.acts?.stop(e.did); e.did = ''; } if (e.low) { e.low = e.root.userData.sit = false; fold(e, false); } return false; }
+    if (b) { if (e.low) { e.low = e.root.userData.sit = false; fold(e, false); } return false; }
     const a = e.mode === 'w' || e.mode === 'b' ? e.act : null, low = !!a && (a.sit > 0 || a.lie != null), key = a ? a.do : '';
-    if (e.did !== key) { const A = e.av?.acts; if (A) { if (e.did) A.stop(e.did); e.doing = key ? A.start(key, { seconds: 1e9, out: .15, ...(a.gear && { arg: e.gearArg }) }) : null; e.did = key; } }
+    const arg = a?.gear ? e.gearArg : undefined;
+    if (e.did !== key || e.doing?.arg !== arg) {
+      const A = e.av?.acts;
+      if (A) { if (e.did) A.stop(e.did); e.doing = key ? A.start(key, { seconds: 1e9, out: .15, arg }) : null; e.did = key; }
+    }
     if (e.low !== low) { e.low = e.root.userData.sit = low; fold(e, low && a.sit > 0); if (e.av) e.av.obj.position.set(0, 0, 0); }
     if (!a) return false;
     const flat = a.lie != null, turned = flat && a.do !== 'on_stretcher';        // that movement lies down by itself
@@ -617,7 +623,8 @@ export function createOnline(g) {
   function alongWith(e, dt) {
     if (!gearsAsked) { gearsAsked = true; import('./gear-shapes.js').then(m => { gears = m.createGear({ THREE, seen, heightAt: (x, z) => globalThis.__game.heightAt(x, z) }); }, () => { gearsAsked = false; }); }
     const p = e.root.position, at = holding.at ||= { x: 0, y: 0, z: 0, yaw: 0 }; at.x = p.x; at.y = p.y; at.z = p.z; at.yaw = e.yaw; holding.id = e.id; holding.first = e.id < String(myId); holding.gear = e.act.gear; holding.arg = e.gearArg;
-    if (held(holding)) { p.set(at.x, at.y, at.z); e.yaw = at.yaw; return true; }
+    const own = held(holding); holding.arg = null;
+    if (own) { p.set(at.x, at.y, at.z); e.yaw = at.yaw; return true; }
     // skis stay on the snow although the news of the height comes ten times a second
     if ((e.act.gear === 'ski' || e.act.gear === 'snowboard') && !e.act.arg.air) { const h = globalThis.__game.heightAt?.(p.x, p.z); if (Math.abs(h - p.y) < 4) p.y = h; }
     return false;
@@ -680,14 +687,19 @@ export function createOnline(g) {
       e.root.position.set(x+offset, y, z);
       company(e, dt, now, { base: e, news: e.newsAt ||= { get x() { return e.tx; }, get z() { return e.tz; } }, turned: rotation });
       if (!e.root.visible) continue;
-      const geared = e.mode === 'w' && !e.room && e.act?.gear; let own = false;
-      if (geared) { ease(e.gearArg ||= { ...e.act.arg }, e.act.arg, dt); own = alongWith(e, dt); } else if (e.gearArg) { gears?.off(e); e.gearArg = null; }
+      const geared = e.mode === 'w' && !e.room && e.act?.gear;
+      if (geared) {
+        // An outgoing stroke still eases out with its own arguments while the boarder stands.
+        if (e.gearArg?.is !== geared || e.gearArg.do !== e.act.do) e.gearArg = { is: geared, do: e.act.do, ...e.act.arg };
+        ease(e.gearArg, e.act.arg, dt);
+        const own = alongWith(e, dt); gears?.step(e, dt, own);
+      } else if (e.gearArg) { gears?.off(e); e.gearArg = null; }
       const sp = dt > 0 ? Math.hypot(e.x - ox, e.z - oz) / dt : 0;
-      if (settle(e, dt)) { if (geared) gears?.step(e, dt, own); if (e.dist < 120) requestAv(e, now); continue; }
+      if (settle(e, dt)) { if (geared) gears?.draw(e); if (e.dist < 120) requestAv(e, now); continue; }
       if (e.mode === 'w') {
         e.person.rotation.set(e.down ? -PI / 2 : 0, e.yaw, 0, 'YXZ');
         e.phase += dt * clamp(sp, 0, 12) * 2.1;
-        const amp = clamp(sp / 4, 0, 1) * .65, s = Math.sin(e.phase) * amp, L = e.legs;
+        const amp = geared ? 0 : clamp(sp / 4, 0, 1) * .65, s = Math.sin(e.phase) * amp, L = e.legs;
         if (L.ll) L.ll.rotation.x = s; if (L.rl) L.rl.rotation.x = -s; if (L.la) L.la.rotation.x = -s * .8; if (L.ra) L.ra.rotation.x = s * .8;
         e.person.position.y = Math.abs(Math.sin(e.phase)) * .05 * amp;
       } else if (e.mode === 'f' && e.suit) {
@@ -711,12 +723,12 @@ export function createOnline(g) {
         const flight = fast ? 'fly' : fly ? 'hover' : ''; if (flight !== (e.air || '')) { if (e.air) A.stop(e.air); e.air = flight; } if (e.down !== !!e.lies) { e.lies = e.down; if (!e.down) A.stop('knocked_down'); } if (e.down) { A.start('knocked_down'); o.position.set(-Math.sin(e.yaw) * .9, 0, -Math.cos(e.yaw) * .9); }
         if (flight) A.start(flight, { arg: { pitch: Math.min(1.35, sp / 14) } });
         if (e.anim && !e.anim.shown) { e.anim.shown = true; if (o.visible) A.start(EMOTE_GESTURES[e.anim.k] || 'wave'); }
-        const still = e.mode === 'w' && e.act?.over && STILL.has(e.act.do);
+        const still = e.mode === 'w' && e.act?.over && (e.act.gear || STILL.has(e.act.do));
         if (o.visible) e.av.step(dt, e.mode === 'w' && sp > .15 && !still ? Math.min(sp, 9) : 0, undefined, undefined, e.lineT > 0 ? e.line : '');
       }
       if (e.mode === 'w' && e.act?.do === 'bike') { if (pedals) pedals.step(e, sp * dt); else if (!pedalsAsked) { pedalsAsked = true; import('./pedal.js').then(m => { pedals = m.createPedals({ THREE, scene }); }, () => { pedalsAsked = false; }); } }
       else if (e.bike) pedals.off(e);
-      if (geared) gears?.step(e, dt, own);
+      if (geared) gears?.draw(e);
       // 다른 플레이어가 모는 어선의 갑판에도 올라서서 함께 다닌다
       if (e.car && e.carId === 'fishingboat' || e.deck) shipDeck(e, x, y, z);
       if (e.dist < 120) requestAv(e, now);

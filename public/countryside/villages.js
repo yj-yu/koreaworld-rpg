@@ -20,10 +20,11 @@ export function createVillages(get, now = () => performance.now()) {
       const data = await get('index.json', controller.signal);
       if (request !== controller) return;
       const keys = new Set(data.tiles);
-      names = data.towns.map(t => {
-        const [sido, county, town] = t.split('|');
-        return { sido, county, town };
-      });
+      // Most trips need only a handful of the 2,500+ town names. Keep
+      // the strings until the first lookup, then reuse that slot for the
+      // decoded name. A provider may share its input across scenes.
+      if (!Array.isArray(data.towns) || !data.towns.every(t => typeof t === 'string')) throw Error('Invalid town list');
+      names = data.towns.slice();
       index = keys;
     } catch {
       if (request !== controller) return;
@@ -94,7 +95,12 @@ export function createVillages(get, now = () => performance.now()) {
 
   return {
     stats,
-    town: v => names?.[v.town] || null,
+    town(v) {
+      const name = names?.[v.town];
+      if (typeof name !== 'string') return name || null;
+      const [sido, county, town] = name.split('|');
+      return names[v.town] = { sido, county, town };
+    },
     near(x, z, r) {
       if (!index) {
         if (!request && now() >= retry) loadIndex();

@@ -35,7 +35,11 @@ export async function railGuide(command, value, state, context) {
       return { head, rows: [], access: { base, stops } };
     }
   } else if (!rail) throw Error('No station timetable');
-  else if (command === 'railday') {
+  else if (command.startsWith('railx') && to === undefined) {
+    const { changeGuide } = await import('./rail-transfer.js');
+    context.signal.throwIfAborted();
+    return changeGuide(command, value, state, context);
+  } else if (command === 'railday') {
     day = number(value, days.length);
     page = listPage = 0;
   } else if (command === 'railto') {
@@ -62,6 +66,7 @@ export async function railGuide(command, value, state, context) {
   html += days.map((d, i) => button('railday:' + i, i === day ? '✓ ' + d : d, i === day)).join('');
   if (!options.length) html += '<b>해당 요일에 환승 없이 가는 열차가 없습니다.</b>';
   if (list) {
+    if (options.length) html += button('railx', '한 번 갈아타기');
     html += '<b>환승 없이 가는 역과 열차 편수</b>';
   } else if (options.length) {
     const [, x, z] = rail.places[to];

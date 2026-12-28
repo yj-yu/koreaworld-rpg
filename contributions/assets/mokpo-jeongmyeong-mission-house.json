@@ -1,0 +1,19 @@
+{
+  "id": "mokpo-jeongmyeong-mission-house",
+  "kind": "landmark",
+  "name": "Former Missionary House at Jeongmyeong Girls' Middle School, Mokpo (목포 정명여자중학교 구 선교사 사택)",
+  "files": [
+    "models/heroes/mokpo-jeongmyeong-mission-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.384268,
+    34.795631
+  ],
+  "notes": "Registered heritage no. 62 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0000620000000/36): house of the American Southern Presbyterian mission, 1912, one cellar and two storeys, 156.9 m2 as surveyed. It is built of worked granite from the quarries beside the town instead of the usual red brick, was the residence of the headmaster until 1990, and is now memorial hall and music room of the school. Rock-faced courses, the belt course, white windows with a wide one on the side, the cellar door, the cement parapet and the porch with paired posts follow the photographs. Estimated: the regional map has no outline of the house. It stands at the official point beside the mapped school block, parallel to it; the front to the south is read from the school seen left of it on the photograph. Plan (about 12.6 x 11 m and the porch, after the surveyed area), heights, the north and west sides, the upper yard and its steps, planting."
+}

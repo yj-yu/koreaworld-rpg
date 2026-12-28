@@ -11,6 +11,9 @@ export const G = 9.81, SLOPE = 1 / 40, BREAK = .78, PERIOD = 7, FAR = 170, WIDE 
 /** mean significant wave height off Yangyang by month, metres: high in the north-east swell of autumn and winter, low in summer */
 export const MONTH_H = [1.2, 1.1, 1.0, .8, .6, .5, .6, .7, 1.0, 1.1, 1.2, 1.2];
 export const FLAT = .3, BIG = 2.2;
+// The wave is sampled in sections alongshore. The playing width ends before the mesh tapers into the open sea.
+export const SPAN = 16, SECTIONS = 16;
+export function profile(d) { const L = d < 0 ? 3.2 : 9; return abs(d) < L ? cos(d / L * PI / 2) ** 2 : 0; }
 export const BOARD = { paddle: 1.4, turn: 1.3, catch: 1.0, trimMax: 1.0, trimProne: .35, trim: 1.6, pop: .7, wash: 2.6, shallow: .3, long: 2.7 };
 const { sqrt, min, max, abs, sin, cos, PI, hypot, tan } = Math;
 
@@ -45,8 +48,17 @@ export function createSea(H, seed = 1) {
     broken: (w, v) => w.tb >= 0 && (w.all || abs(v - w.peak) < PEEL * w.tb + 2),
     /** height of the crest at v: the unbroken wave is highest at its peak, the broken one is a bore that the shallows wear down */
     high(w, v) { const lean = 1 - .3 * min(1, abs(v - w.peak) / 90); return sea.broken(w, v) ? min(w.hb * .55 * lean, depth(w.u) * .9 + .1) : shoal(w.h, w.u) * lean; },
-    /** the water over the still level at (u, v): each crest is a hump, steep in front and long behind */
-    lift(u, v) { let y = 0; for (const w of sea.waves) { const d = u - w.u, L = d < 0 ? 3.2 : 9; if (abs(d) < L) y += sea.high(w, v) * cos(d / L * PI / 2) ** 2; } return y; },
+    /** height at the join of two sections, fading where the wave first comes into view */
+    crest(w, i) {
+      const v = (i - SECTIONS / 2) * SPAN;
+      return sea.high(w, v) * min(1, max(0, (SECTIONS * SPAN / 2 - abs(v)) / SPAN)) * min(1, (FAR - w.u) / 25);
+    },
+    /** The board follows the same surface as the mesh. Each crest is a hump, steep in front and long behind. */
+    lift(u, v) {
+      const q = v / SPAN + SECTIONS / 2, i = Math.floor(q), k = q - i; let y = 0;
+      for (const w of sea.waves) { const h = profile(u - w.u); if (h) y += h * ((1 - k) * sea.crest(w, i) + k * sea.crest(w, i + 1)); }
+      return y;
+    },
     /** the crest that is next to reach u from the sea */
     next(u) { let b = null; for (const w of sea.waves) if (w.u > u && (!b || w.u < b.u)) b = w; return b; },
   };
@@ -70,13 +82,19 @@ export function createSurfer(sea, u, v, B = BOARD) {
         return edge();
       }
       // on a wave: carried in front of the crest at its speed, sliding along it by the trim of the board
-      const w = s.wave, foam = sea.broken(w, s.v), most = s.stand >= 1 ? (foam ? .3 : B.trimMax) : B.trimProne;
+      const w = s.wave, foam = sea.broken(w, s.v);
+      // The white water hits the board at its incoming angle, before it limits the next turn to .3 radians.
+      if (foam && !s.ride.foam) { s.ride.foam = true; if (s.standing && abs(s.trim) > .5) return fall('foam'); }
+      const most = s.stand >= 1 ? (foam ? .3 : B.trimMax) : B.trimProne;
       if (up && s.stand === 0) s.stand = 1e-3; if (s.stand > 0 && s.stand < 1) s.stand = min(1, s.stand + dt / B.pop);
       s.trim = max(-most, min(most, s.trim + steer * B.trim * dt)); if (!steer) s.trim *= max(0, 1 - dt * .8);
-      const c = speed(w.u), along = c * tan(s.trim) * (s.stand >= 1 ? 1.5 : 1); s.sp = hypot(c, along);
-      s.u = w.u - 1.6; s.v += along * dt; s.a = PI + s.trim; const r = s.ride; r.t += dt; r.far += s.sp * dt; if (!foam) r.clean += dt; if (s.stand >= 1) r.stood += dt;
+      // Settle onto the face over one pop-up, preserving the board's position and heading at the catch.
+      const r = s.ride, f = min(1, (r.t + dt) / B.pop), k = 1 - f * f * (3 - 2 * f);
+      const u = w.u - 1.6 + k * r.takeoff, along = speed(w.u) * tan(s.trim) * (s.stand >= 1 ? 1.5 : 1);
+      s.sp = hypot(dt > 0 ? (s.u - u) / dt : 0, along);
+      s.u = u; s.v += along * dt; s.a = PI + s.trim + k * r.heading;
+      r.t += dt; r.far += s.sp * dt; if (!foam) r.clean += dt; if (s.stand >= 1) r.stood += dt;
       // the foam takes a standing rider who is still across the wave; a wave that is not steep any more lets the board go; it is spent in the shallows
-      if (foam && !r.foam) { r.foam = true; if (s.stand >= 1 && abs(s.trim) > .5) return fall('foam'); }
       if (!foam && sea.high(w, s.v) < .4 * BREAK * depth(s.u) || sea.high(w, s.v) < .12 || !sea.waves.includes(w)) return end('shoulder');
       if (depth(s.u) < B.shallow) return end('beach');
       return edge();
@@ -84,7 +102,11 @@ export function createSurfer(sea, u, v, B = BOARD) {
   };
   function meet(w) {
     const toShore = -cos(s.a), foam = sea.broken(w, s.v), h = sea.high(w, s.v), steep = h >= .6 * BREAK * depth(s.u);
-    if (toShore > .6 && h > .2 && (foam ? s.sp >= B.catch * .5 : steep && s.sp >= B.catch)) { s.mode = 'ride'; s.wave = w; s.stand = 0; s.trim = 0; s.ride = { t: 0, far: 0, clean: 0, stood: 0, foam, h }; s.note = 'caught'; return; }
+    if (toShore > .6 && h > .2 && (foam ? s.sp >= B.catch * .5 : steep && s.sp >= B.catch)) {
+      s.mode = 'ride'; s.wave = w; s.stand = 0; s.trim = 0;
+      s.ride = { t: 0, far: 0, clean: 0, stood: 0, foam, h, takeoff: s.u - w.u + 1.6, heading: Math.atan2(-sin(s.a), toShore) };
+      s.note = 'caught'; return;
+    }
     // a broken wave washes over whoever is in its way and carries the board back; an unbroken one only lifts
     if (foam && h > .25) { s.push = min(B.wash * min(1.5, h), .8 * speed(s.u)); s.note = 'washed'; } else if (toShore > .6 && s.sp >= B.catch * .5) s.note = steep ? 'slow' : 'early';
   }
