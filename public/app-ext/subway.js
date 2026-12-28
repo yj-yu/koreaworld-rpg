@@ -573,7 +573,8 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   const getNearestStation = (x, z, md = Infinity) => { const b = nearestSt(x, z, md); return b ? { station: b, dist: nsD } : null; };
 
   const local = s => globalThis.__i18n?.tr?.(s) ?? s;
-  const stationName = st => fmt(local('{n}역'), { n: st.labelName });
+  const baseName = st => st.regional ? st.labelName.replace(/역$/, '') : st.labelName;
+  const stationName = st => fmt(local('{n}역'), { n: baseName(st) });
   const lineNames = st => st.lines.map(lineLbl).join(', ');
   const platformLabel = () => local(cutOn ? '승강장 닫기' : '승강장 보기');
   const togglePlatform = () => toggleCutawayPlatform(cutOn ? false : nearSt);
@@ -669,9 +670,8 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     }
     frameStation();
   }
-  function renderM() {
-    const current=underground?.active?.station,region=current?.regional,rail=current?.intercity;
-    const directory=underground?.catalog || stations;
+  function renderNetwork(current,rail,directory,flt) {
+    const fSet = new Set(flt.map(s => s.id));
     const xOf=s=>rail ? 35+(s.lon-126.3)*170 : sx(s.lon);
     const yOf=s=>rail ? 16+(37.8-s.lat)*133 : sy(s.lat);
     let svg = rail ? '' : fmt(M.svgRiver, { y0: sy(mp[8]), y1: sy(mp[9]), y2: sy(mp[10]), y3: sy(mp[11]) });
@@ -684,9 +684,6 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
       if (pts.length >= 2) svg += fmt(M.svgLine, { pts: pts.join(' '), c: lCol(lid, '#fff'), w: selL === lid ? 4.2 : 2.6 });
     }
 
-    const available=rail && selL!=='ALL' ? railLines[selL].indices.map(i=>directory[i]) : directory;
-    mapWrap.hidden=!!region;
-    const flt = available.filter(s => (!region || s.lines.some(l=>current.lines.includes(l))) && (selL === 'ALL' || s.lines.includes(selL)) && matchKorean(`${s.labelName}역 ${s.gu} ${s.lines.join(' ')}`, sQ)), fSet = new Set(flt.map(s => s.id));
     for (const s of rail ? directory : stations) {
       const a = fSet.has(s.id), cx = xOf(s).toFixed(1), cy = yOf(s).toFixed(1);
       if ((rail ? current : nearSt)?.id === s.id) svg += fmt(M.svgRing, { cx, cy });
@@ -712,6 +709,25 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
         if (stop && fSet.has(stop.id)) highlight(stop, true);
       };
     });
+  }
+  function renderM() {
+    const current=underground?.active?.station,region=current?.regional,rail=current?.intercity;
+    const directory=underground?.catalog || stations;
+    const available=rail && selL!=='ALL' ? railLines[selL].indices.map(i=>directory[i]) : directory;
+    // The walk catalog already covers just this city. Keep the short list of
+    // direct stops on entry, but let a search find stations beyond a change.
+    const direct = region && !sQ.trim();
+    const flt = available.filter(s => {
+      if (selL !== 'ALL' && !s.lines.includes(selL)) return false;
+      if (direct) return s.lines.some(l=>current.lines.includes(l));
+      const labels = region ? lineNames(s) : s.lines.join(' ');
+      return matchKorean(`${baseName(s)}역 ${s.gu} ${labels}`, sQ);
+    });
+    mapWrap.hidden=!!region;
+    // A provincial map shows a list only. Release the previous network
+    // instead of rebuilding hundreds of invisible capital stops on input.
+    if (region) svgE.textContent = '';
+    else renderNetwork(current,rail,directory,flt);
     lstE.innerHTML = '';
     for (const s of flt) {
       const r = mkEl('div', { className: SI[9], innerHTML: fmt(M.rowTpl, { n: s.name.replace(/역$/, ''), gu: s.gu, b: s.lines.map(l => fmt(M.badgeTpl, { c: lCol(l), l: lineLbl(l) })).join(''), dl: M.depthLabel, d: s.depthEst ? "≈"+s.depth : s.depth, id: s.id, cb: M.cutBtn, rb: M.rideBtn }) }, lstE);

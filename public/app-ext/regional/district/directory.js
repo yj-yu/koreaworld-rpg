@@ -1,11 +1,75 @@
 import { loadIndex, loadPage, lookup } from '../lookup.js';
-import { districtLeaves } from '../indexing.js';
+import { districtLeaves, MAX_PAGES, spatialPlan } from '../indexing.js';
+
+// Freeze the ranking origin until a new category is opened. A bookmark
+// stores only numbers, never a reference to a result, page or earlier view.
+function turn(action, previous, pos) {
+  const pager = previous?.pager;
+  if (action === 'district:next' || action === 'district:prev') {
+    const forward = action === 'district:next';
+    const current = forward ? pager?.next : pager?.history.at(-1);
+    if (!current) throw Error('Bad district page');
+    const history = forward ? [...pager.history, pager.current] : pager.history.slice(0, -1);
+    return { action: pager.action, pos: pager.pos, current, history };
+  }
+  return { action, pos: { ...pos }, current: { start: 0, leaf: 0 }, history: [] };
+}
+
+// Keep the usual nearest-14 ranking and three-leaf read limit. When the
+// entire scanned group is exhausted, continue with untouched leaves. Within
+// a group, ties are in stable leaf and source order, even for identical pins.
+async function batch(index, table, total, pager, options, io) {
+  const { current, pos } = pager;
+  const { area, kind } = options;
+  const remaining = current.leaf
+    ? spatialPlan(table, pos).slice(current.leaf).map(({ page }) => table[page])
+    : table;
+  const selected = { ...index, nearby: { [kind]: remaining } };
+  const distance = row => Math.hypot(row[1] - pos.x, row[2] - pos.z);
+  let ties = current.ties, available = 0;
+  async function read(hash, signal, assetUrl) {
+    const rows = await io.loadPage(hash, signal, assetUrl);
+    signal.throwIfAborted();
+    if (current.distance === undefined) {
+      for (const row of rows) if (row[4] === area) available++;
+      return rows;
+    }
+    return rows.filter(row => {
+      if (row[4] !== area) return false;
+      const score = distance(row);
+      if (score < current.distance) return false;
+      if (score === current.distance && ties > 0) {
+        ties--;
+        return false;
+      }
+      available++;
+      return true;
+    });
+  }
+  // Most categories fit the read budget. Their directory count gives the
+  // full size, so the first search needs no extra scan or filtered copy.
+  const direct = remaining.length <= MAX_PAGES && current.distance === undefined;
+  const result = await io.lookup(selected, { ...options, pos }, direct ? io.loadPage : read);
+  if (direct) available = total - current.start;
+  const start = current.start + result.rows.length;
+  if (available > result.rows.length) {
+    const score = distance(result.rows.at(-1));
+    let n = score === current.distance ? current.ties : 0;
+    for (const row of result.rows) if (distance(row) === score) n++;
+    pager.next = { start, leaf: current.leaf, distance: score, ties: n };
+  } else if (result.count < remaining.length) {
+    pager.next = { start, leaf: current.leaf + result.count };
+  }
+  return result;
+}
 
 // A result page can point back to the district through the action itself.
 // Retain the index and at most one province only while browsing this mode.
 export async function openDirectory(action, options, io = { loadIndex, loadPage, lookup }) {
   const { signal, labels, pos, previous, assetUrl } = options;
   signal.throwIfAborted();
+  const pager = turn(action, previous, pos);
+  action = pager.action;
   if (!/^district:(open|\d+(?::\d+(?::[a-z]+)?)?)$/.test(action)) throw Error('Bad district action');
   const [, target, area, kind] = action.split(':');
   const cached = previous?.district;
@@ -38,11 +102,10 @@ export async function openDirectory(action, options, io = { loadIndex, loadPage,
   const category = categories.find(([key]) => key === kind);
   if (!category) throw Error('Unknown category for district');
   const table = districtLeaves(index.nearby[kind], category[2], category[3]);
-  const selected = { ...index, nearby: { [kind]: table } };
-  const result = await io.lookup(selected, { kind, area: id, pos, signal, assetUrl, query: '' }, io.loadPage);
+  const result = await batch(index, table, category[1], pager, { kind, area: id, signal, assetUrl, query: '' }, io);
   signal.throwIfAborted();
   if (result.rows.some(row => row[4] !== id)) throw Error('Mixed district rows');
-  return { ...state, district, category, result };
+  return { ...state, district, category, result, pager };
 }
 
 export function checkedDistrict(index, labels, district) {

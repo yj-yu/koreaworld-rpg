@@ -62,7 +62,11 @@ export function* listPasses(runs, tiles, px, pz, pos, narrow = c => c) {
     for (const p of t.passes) {
       const c = by[p.way]; if (!c.length) continue; if (++n % 40 === 0) yield;
       const w = t.ways[p.way], q0 = c[0].ways.get(w), sg = p.back ? -1 : 1, m = pickRun(narrow(c, p.train), q0.ux * sg, q0.uz * sg), q = m.ways.get(w);
-      const knots = p.stops.map(s => { const [x, z] = pos(s.st); return [nearest(w.p, w.D, x, z).s, s.arr, s.arr + s.wait]; });
+      const knots = [];
+      for (let i = 0; i < p.calls.length; i += 3) {
+        const [x, z] = pos(p.calls[i]), arr = p.calls[i + 1];
+        knots.push([nearest(w.p, w.D, x, z).s, arr, arr + p.calls[i + 2]]);
+      }
       const time = timeAt(p, w.L, q.s, knots), dir = (q.ux * m.at.ux + q.uz * m.at.uz) * sg > 0 ? 1 : -1;
       // 역에서 두 길로 나뉘거나 타일 경계에 걸친 열차는 한 번만
       const last = seen.get(p.train); if (last?.some(v => Math.abs(v - time) < 12)) continue;

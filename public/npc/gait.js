@@ -61,7 +61,11 @@ export function stepGait(a, distance, dt, moving, idleMode = 0) {
   a.gaitMode = mode;
   a.gaitSpeed = v;
   if (moving) {
-    a.p = stepWalkPhase(a.p, run ? distance * .6 : distance, a.arch, a.hs * (a.wf || 1) * (run ? 1 : a.wsK || 1)); // a.wsK: 걸음걸이 보폭 배(walk-style.js)
+    // Take a short step back while still facing a friend. Reverse the
+    // walk cycle around its current phase, keeping speed positive.
+    const back = a.st?.go === -1;
+    const phase = stepWalkPhase(back ? 1 - (a.p || 0) : a.p, run ? distance * .6 : distance, a.arch, a.hs * (a.wf || 1) * (run ? 1 : a.wsK || 1)); // a.wsK: 걸음걸이 보폭 배(walk-style.js)
+    a.p = back ? (1 - phase) % 1 : phase;
     if (a.fadeMode > 0) a.fadePhase = a.p;
   } else if (mode === -2) {
     // The four seated rows support a seat from .37 to .64 m before body scaling.

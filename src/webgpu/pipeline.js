@@ -3,7 +3,7 @@
 //   then ambient occlusion and contact shade from this frame's depth for the next one.
 // Light stays linear until the last step. light/tiers.js holds every number that differs between devices.
 import { BlendMode, MaterialBlending, RenderPipeline, UnsignedByteType, HalfFloatType, Matrix4, RGFormat, RGBAFormat, NearestFilter, Color, Vector2, RenderObjectRefreshType } from 'three/webgpu';
-import { tracePass } from '../surface-highlights.js';
+import { tracePass } from '../street-surfaces.js';
 import { mrt, output, pass, texture, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { bloom as rawBloom } from './light/bloom.js';

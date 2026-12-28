@@ -1046,9 +1046,9 @@ export function create(X) {
     trackPayment(l, BP.then(body => G()?.ensureQuests?.().then(q => {
       if (life !== l || !body?.dailyHousing || !q?.addWon) return;
       // 스스로 계약한 집은 그 월세를, 아니면 이 사람의 주거비 어림을 낸다. 할부는 어느 쪽이든 (public/life/own.js)
-      const ow = globalThis.__koopOwn, base = ow?.rents() ? 0 : body.dailyHousing(me, q.state?.won), hv = base + (ow?.charge((q.state?.won || 0) - base) || 0);
+      const ow = globalThis.__koopOwn, base = ow?.rents() ? 0 : body.dailyHousing(me, q.state?.won), own = ow?.charge((q.state?.won || 0) - base) || 0, hv = base + own;
       if (!(hv > 0) || q.addWon(-hv) === false) return;
-      const t = trTpl('🏠 주거비 (하루 몫, 모형 추정) -{0}원', [hv.toLocaleString()]);
+      const t = trTpl(own > 0 ? '🏠 집과 차에 든 돈 (하루 몫, 모형 추정) -{0}원' : '🏠 주거비 (하루 몫, 모형 추정) -{0}원', [hv.toLocaleString()]);
       if (!ffNote({ house: hv })) onToast?.(t); // 23차 비평: 빨리 감는 동안 낸 주거비는 요약 한 장에 (지갑이 요약보다 10,700원 더 줄던 몫)
       G()?.phone?.()?.then?.(p => p?.inbox?.(trTpl('🏠 자동이체', []), t), () => {});
     }, () => {})).catch(() => {}));

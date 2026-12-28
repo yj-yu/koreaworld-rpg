@@ -69,13 +69,15 @@ of `public/korea/r_*.bin`. `node tests/korea-tunnels.mjs` compares the mouths an
 ### Railway tunnels outside Seoul
 
 `node --max-old-space-size=6000 scripts/build-rail-tunnels.mjs` joins the track ends of `public/korea/rw_*.json`, which stop
-at every tunnel, and writes `public/data/rail-tunnels.bin` (62 KB). Add `--check` after a change of those tiles.
+at every tunnel, and writes `public/data/rail-tunnels.bin` (79 KB). Add `--check` after a change of those tiles.
 The rules are in `scripts/lib/rail-tunnels/`, the part the game runs in `public/structs/rail-bores/`.
 
 - Surveyed: 377 tunnels (385 km) join the two mouths that an outline of class A0071213 connects, and follow its line.
-- Estimated line: 319 more (114 km), none over 1 km, join two mouths that face each other. Tried on the surveyed ones
-  without looking at the map, the same rule finds the right mouth 238 times out of 244.
-- One mouth only: 294. Where they lead is not known, so a train disappears inside the hill as before.
+- By line: 493 more (565 km, up to 17 km) join the two mouths where a passenger line of `data/transit/korea-rail-tracks.json`
+  goes in and comes out. Tried on the surveyed ones without the map, the line finds the right mouth 310 times out of 316.
+  That source is thinned to 30 m, so the bends inside the hill are smoothed in: an estimate.
+- Estimated line: 69 (freight lines, none over 1 km) join two mouths that face each other. The same trial: 238 of 244.
+- One mouth only: 100. Where they lead is not known, so a train disappears inside the hill as before.
 - Estimated for all: every height, the portal, the lining and the cutting in front. The approach keeps to 2 %, the bore to
   3.5 %. A mouth is drawn only where the terrain of the game rises over the crown.
 - Left out: yards, and gaps with another track on the ground above.
@@ -351,9 +353,11 @@ Exact arguments per file are in `data/ngii/sources.json`. Add `--check` to compa
 ### 서울 밖 철도 터널
 
 `node --max-old-space-size=6000 scripts/build-rail-tunnels.mjs`가 터널마다 끊겨 있는 `public/korea/rw_*.json`의 선로 끝을 이어
-`public/data/rail-tunnels.bin`(62 KB)을 만듭니다. 선로 타일을 바꾼 뒤에는 `--check`로 맞는지 봅니다.
-377곳(385 km)은 수치지형도의 철도 터널 외곽선으로 잇고 그 선을 따릅니다. 319곳(114 km)은 마주 보는 두 입구를 1 km 안에서
-이은 추정입니다. 같은 규칙을 측량된 곳에 자료를 보지 않고 써 보면 244번 중 238번 맞습니다. 294곳은 한쪽 입구만 둡니다.
+`public/data/rail-tunnels.bin`(79 KB)을 만듭니다. 선로 타일을 바꾼 뒤에는 `--check`로 맞는지 봅니다.
+377곳(385 km)은 수치지형도의 철도 터널 외곽선으로 잇고 그 선을 따릅니다. 493곳(565 km, 최장 17 km)은
+`data/transit/korea-rail-tracks.json`의 여객 노선이 들어가고 나오는 두 입구를 이었습니다. 측량된 곳에 자료를 보지 않고 써 보면
+316번 중 310번 맞습니다. 이 노선은 30 m로 간추린 자료라 산속의 굽이는 부드럽게 채운 추정입니다.
+69곳은 마주 보는 두 입구를 1 km 안에서 이은 추정이고, 100곳은 한쪽 입구만 둡니다.
 높이, 갱문, 내부 벽, 앞의 깎은 자리는 모두 추정입니다. 게임 지형이 천장 위로 올라오는 곳에만 갱문을 세웁니다.
 
 ### 서울 밖 고가도로와 교량

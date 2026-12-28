@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict';
+import { createPlanner } from '../public/app-ext/regional-transit/planner.js';
+import { localBoards } from '../public/phone/transit/catalog.js';
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { attachBoards, boardingIndex, nearbyDepartures, pageFor, pagePath } from '../public/phone/transit/nearby.js';
+import { build, compile, signs, splitPages } from '../tools/regional-transit/nearby.mjs';
+
+const arrayBuffer = buf => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+const sign = { x: -42.5, z: 163.4, name: 'River Lane' };
+const far = { ...sign, z: 149.8 };
+const stop = { id: 'n4', shelter: [sign.x, sign.z], name: 'RiverLane' };
+const end = { id: 'n5', shelter: [far.x, far.z], name: far.name };
+const local = [[sign, 11], [far, 20]];
+const area = {
+  id: 'osm-a', stops: [stop, end], routes: [
+    { stops: [0, 1], departures: [560, 738] },
+    { stops: [1, 0], departures: [] }
+  ]
+};
+const bytes = arrayBuffer(compile([area], [sign, far]));
+const oldPage = bytes.slice(0);
+new DataView(oldPage).setUint32(0, 0x3142534b, true);
+assert.equal(attachBoards(local, [area], oldPage), local, 'Ignore cached pages from the old grid');
+const rows = attachBoards(local, [area], bytes);
+assert.equal(rows[0][0].boardArea, area.id);
+assert.equal(rows[0][1], 11);
+assert.equal(rows[1], local[1]); // End of the line, reverse has no service.
+assert.equal(sign.boardArea, undefined);
+assert.equal(boardingIndex(area, rows[0][0]), 0);
+assert.equal(boardingIndex({ ...area, routes: [] }, rows[0][0]), -1);
+assert.equal(boardingIndex(area, { ...rows[0][0], name: 'Old name' }), -1);
+assert.equal(boardingIndex(area, { ...rows[0][0], x: -42.6 }), -1);
+assert.equal(boardingIndex({ ...area, id: 'osm-other' }, rows[0][0]), -1);
+assert.equal(boardingIndex({ ...area, stops: [stop, stop] }, rows[0][0]), -1);
+assert.equal(attachBoards(local, [], bytes), local);
+assert.equal(attachBoards(local, [area], bytes.slice(0, 12)), local);
+assert.deepEqual(attachBoards(local, [area], arrayBuffer(compile([area], [sign, sign]))), local);
+
+const other = { ...area, id: 'osm-b', routes: [{ stops: [0, 1] }, { stops: [0, 1, 0, 1] }] };
+const both = arrayBuffer(compile([area, other], [sign, far]));
+assert.equal(attachBoards(local, [other, area], both)[0][0].boardArea, other.id);
+const ambiguous = { ...other, id: 'county' };
+assert.deepEqual(attachBoards(local, [area, ambiguous],
+  arrayBuffer(compile([area, ambiguous], [sign, far])))[0], local[0]);
+
+// A service day without departures can still have an incoming run
+// from last night, or a next-day departure just beyond midnight.
+{
+  const route = { stops: [0, 1, 2], offsets: [0, 20, 40], departures: [],
+    previousDepartures: [1430], nextDepartures: [15] };
+  const pack = { ...area, stops: [...area.stops, { name: 'Harbour' }], routes: [route] };
+  const planner = createPlanner(pack);
+  const at = (s, t) => boardingIndex(pack, { ...s, boardArea: pack.id }, planner, t);
+  assert.equal(at(sign, 0), -1); // Already left the origin yesterday.
+  assert.equal(at(far, 10), 1);
+  assert.equal(at(far, 11), -1);
+  assert.equal(at(sign, 1259), -1);
+  assert.equal(at(sign, 1260), 0);
+  assert.equal(at(far, 1439), 1);
+  assert.equal(boardingIndex(area, rows[0][0], createPlanner({
+    ...area, routes: area.routes.map(r => ({ ...r, offsets: [0, 1] }))
+  }), 1200), 0, 'keep the last-bus fallback on a normal service day');
+}
+
+// An offline download can end at the seam. Do not discard its signs
+// when the request on the other side fails, or load a distant tile.
+{
+  const visit = async missing => {
+    const requests = [];
+    const result = await localBoards({ x: -1, z: 8000 }, async path => {
+      if (path.endsWith('stops.json')) return { k: [-1, 0, 0, 0, 3, 0] };
+      requests.push(path);
+      const left = path.includes('bs_-1_');
+      if (missing.has(left)) throw Error('not installed');
+      return [null, [], [10, 80000], [left ? -20 : 30, 80000, 0, 0, 'River Lane']];
+    });
+    assert.equal(requests.length, 2);
+    return result.map(([s, d]) => [s.x, d]);
+  };
+  assert.deepEqual(await visit(new Set()), [[-2, 1], [3, 4]]);
+  assert.deepEqual(await visit(new Set([true])), [[3, 4]]);
+  assert.deepEqual(await visit(new Set([false])), [[-2, 1]]);
+  assert.deepEqual(await visit(new Set([true, false])), []);
+}
+
+// The request can finish after the original player has left. A later
+// visit must get a new opportunity to load the missing lookup.
+const previous = globalThis.fetch;
+try {
+  let calls = 0;
+  const controller = new AbortController();
+  globalThis.fetch = async (url, { signal }) => {
+    calls++;
+    assert.equal(url.pathname.endsWith('/phone/transit/' + pagePath(pageFor(sign)).slice(2)), true);
+    if (calls === 1) {
+      assert.equal(signal, controller.signal);
+      return { ok: true, arrayBuffer: async () => { controller.abort(); return bytes; } };
+    }
+    if (calls === 2) throw Error('offline');
+    if (calls === 3) return { ok: false };
+    return { ok: true, arrayBuffer: async () => bytes };
+  };
+  assert.deepEqual(await nearbyDepartures([], [area]), []);
+  assert.equal(calls, 0);
+  assert.equal(await nearbyDepartures(local, [area], controller.signal), local);
+  assert.equal(await nearbyDepartures(local, [area], controller.signal), local);
+  assert.equal(calls, 1);
+  assert.equal(await nearbyDepartures(local, [area]), local);
+  assert.equal(await nearbyDepartures(local, [area]), local);
+  assert.deepEqual(await nearbyDepartures(local, [area]), rows);
+} finally {
+  globalThis.fetch = previous;
+}
+
+const read = file => readFileSync(new URL('../public/' + file, import.meta.url));
+// Even a diagonal seam or a negative coordinate must not require a second
+// request. All signs below fit inside a circle centred at a cell corner.
+for (const x of [-64000, -32000, 0, 32000]) for (const z of [-32000, 0, 32000]) {
+  const corners = [-700, 700].flatMap(dx => [-700, 700].map(dz =>
+    ({ x: x + dx, z: z + dz, name: 'Boundary' })));
+  assert.equal(new Set(corners.map(pageFor)).size, 4);
+  const region = { id: 'seam', stops: corners.map(s => ({ name: s.name, shelter: [s.x, s.z] })),
+    routes: [{ stops: [0, 1, 2, 3, 0] }] };
+  const pages = splitPages(compile([region], corners), corners);
+  for (const sign of corners) {
+    const list = corners.map(s => [s, 990]);
+    const result = attachBoards(list, [region], arrayBuffer(pages[pageFor(sign)]));
+    assert(result.every(([s]) => s.boardArea === 'seam'));
+  }
+}
+
+const data = build();
+const pages = splitPages(data, signs());
+for (const [page, expected] of pages.entries()) {
+  const deployed = read('phone/transit/' + pagePath(page).slice(2));
+  assert.deepEqual(deployed, expected);
+  assert.ok(deployed.length <= 30_232, 'Keep the pre-Incheon maximum lookup size');
+}
+const { regions } = JSON.parse(read('data/regional-transit/index.json'));
+const packs = new Map(regions.map(({ id }) => [id, JSON.parse(read('data/regional-transit/' + id + '.json'))]));
+const grouped = pages.map(() => []);
+for (const sign of signs()) grouped[pageFor(sign)].push([sign, 0]);
+const indexed = grouped.flatMap((list, page) => attachBoards(list, regions, arrayBuffer(pages[page])));
+let count = 0;
+for (const [s] of indexed) {
+  if (!s.boardArea) continue;
+  const pack = packs.get(s.boardArea);
+  const i = boardingIndex(pack, s);
+  assert.ok(i >= 0, 'A displayed shortcut must open an exact departure platform');
+  assert.deepEqual(pack.stops[i].shelter, [s.x, s.z]);
+  count++;
+}
+assert.equal(count, data.readUInt32LE(4));
+assert.ok(count > 0);
+console.log('PASS nearby bus boards', { checked: indexed.length, mapped: count, gzip: gzipSync(data).length });

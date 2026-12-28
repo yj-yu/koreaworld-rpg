@@ -1,14 +1,48 @@
 // KWH1 supplements a single guest wardrobe. The detailed mesh is already
 // posed, so keep only the original bind points influenced by an arm and
 // the expression deltas of the moving head. No second body or per-pose meshes.
-import { fittedJoints } from './social-motion.mjs';
+// KWH2 also keeps the remaining weights for bending and kneeling. Even
+// where shoulder and torso meet, each vertex is still stored only once.
+import { fittedJoints,fittedStance } from './social-motion.mjs';
+import { soleWeights } from './footwear.mjs';
 import { morphLayers,hasMotion } from './expressive-outfit.mjs';
 
-export function socialFit(person,{out,expression}) {
+// A fitted head is attached once. The adjoining ring of skin still lives
+// in the moving body, so it needs the same turn, falling off at the neck.
+// Store only influences, once per outfit. No extra per-frame data.
+export function neckFit(person,{out}) {
+  const head=person.motion.bones.findIndex(b=>b.name==='Head');
+  if (head<0) return;
+  const body=out.readUInt32LE(12),bytes=Buffer.alloc(24+4*body);
+  bytes.write('KNK1');
+  out.copy(bytes,4,4,20);
+  let base=0,n=0;
+  for (const {own,joints,weights} of person.body) {
+    for (let i=0;i<own.length;i++) {
+      let amount=0;
+      for (let k=own[i]*4;k<own[i]*4+4;k++) if (joints[k]===head) amount+=weights[k];
+      if (!amount) continue;
+      bytes.writeUInt16LE(base+i,24+4*n);
+      // Match the rigid triangle threshold used by fitPerson at the seam.
+      bytes[26+4*n]=amount>=253 ? 255 : amount;
+      n++;
+    }
+    base+=own.length;
+  }
+  if (base!==body) throw Error('Unmatched neck mesh');
+  bytes.writeUInt32LE(n,20);
+  // Short Buffer.from(view) allocations may share a non-transferable
+  // Node pool. The worker needs an independently owned ArrayBuffer.
+  if (n) return Buffer.from(bytes.buffer.slice(0,24+4*n));
+}
+
+export function socialFit(person,{out,expression},stance=false) {
   const b=out.readUInt32LE(12),active=expression?.readUInt32LE(20)??0;
-  const map=person.motion.bones.map(b=>fittedJoints.indexOf(b.name));
+  const names=stance?fittedJoints.concat(fittedStance):fittedJoints;
+  const map=person.motion.bones.map(b=>names.indexOf(b.name));
+  const sole=stance && soleWeights(names,person.motion.bones);
   const bytes=Buffer.alloc(36+36*b+56*active);
-  bytes.write('KWH1');
+  bytes.write(stance?'KWH2':'KWH1');
   out.copy(bytes,4,4,20);
   bytes.writeUInt32LE(active,20);
   let at=36,base=0;
@@ -32,6 +66,12 @@ export function socialFit(person,{out,expression}) {
           bytes[at+k]=j;
           bytes[at+4+k]=weights[v+k];
         }
+      }
+      if (sole && bytes[at+4] && bytes[at+5]) {
+        const total=bytes[at+4]+bytes[at+5];
+        const first=sole(bytes[at]*256+bytes[at+1],position[3*i+1],bytes[at+4],total);
+        bytes[at+4]=Math.min(255,Math.max(total-255,Math.round(first)));
+        bytes[at+5]=total-bytes[at+4];
       }
       at+=8;
     }

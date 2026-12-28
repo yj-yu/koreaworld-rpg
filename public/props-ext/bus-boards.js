@@ -68,14 +68,20 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
         if (d < (low ? 140 ** 2 : 170 ** 2)) poles.push(i);
       }
       if (!ids.length) { key = null; clear(); return; }
-      if (!asked) {
+      // A fitted regional shelter already knows its own name and routes.
+      // The Seoul board index can arrive late, fail, or cover a nearby
+      // but unrelated stop. Only unmatched instances need that lookup.
+      const labels = host.userData?.busLabels;
+      const regional = labels && ids.some(i => labels[i]?.regionalStop);
+      const lookup = !regional || ids.some(i => !labels[i]?.regionalStop);
+      if (lookup && !asked) {
         asked = 1;
         track(fetch(new URL('data/bus-boards.json', document.baseURI)), j => { J = j; });
       }
-      if (!J) return;
+      if (!J && !regional) { key = null; clear(); return; }
       // 4 km 타일 중 글자 반경과 OSM 매칭 거리(30 m)가 닿는 것만 받는다.
       const r = radius + 30, want = new Set();
-      for (let i = 0; i < (J.s || []).length; i += 2) {
+      for (let i = 0; lookup && J && i < (J.s || []).length; i += 2) {
         const x = J.s[i] * 4000, z = J.s[i + 1] * 4000;
         if (x <= px + r && x + 4000 >= px - r && z <= pz + r && z + 4000 >= pz - r) want.add(J.s[i] + '_' + J.s[i + 1]);
       }
@@ -88,7 +94,9 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
       // translation and yaw used by W and N, even within a single metre.
       const k = ids.map(i => {
         const j = i * 16;
-        return [e[j + 12], e[j + 13], e[j + 14], e[j], e[j + 2]].join(':');
+        const f = labels?.[i]?.regionalStop;
+        const pose = [e[j + 12], e[j + 13], e[j + 14], e[j], e[j + 2]].join(':');
+        return f ? pose + '/' + f.name + '/' + f.ref + '/' + f.routes : pose;
       }).join(',') + '/' + poles.join(',');
       if (k == key) return;
       key = k; clear();
@@ -96,8 +104,10 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
       const mark = col => { while (C.length < P.length) C.push(...col); };
       for (const i of ids) {
         const o = i * 16, c = e[o], s = -e[o + 2], x0 = e[o + 12], y0 = e[o + 13], z0 = e[o + 14];
-        const st = near(x0, z0); if (!st) continue;
-        const [, , name, ref, rs] = st;
+        const f = labels?.[i]?.regionalStop;
+        const st = !f && J && near(x0, z0);
+        if (!f && !st) continue;
+        const name = f ? f.name : st[2], ref = f ? f.ref : st[3], rs = f ? f.routes : st[4];
         // 로컬 → 월드 (makeRotationY: 로컬 X = (c, -s), 로컬 Z = (s, c))
         const W = (lx, lz) => [x0 + lx * c + lz * s, z0 - lx * s + lz * c], N = (lx, lz) => [lx * c + lz * s, -lx * s + lz * c];
         // 지붕 앞 이름판(kind 4, 로컬 z -1.14, 3.2 x 0.175 m, 앞면 -z): 버스 아이콘 오른쪽 칸에 이름, 맨 오른쪽 칸에 정류장 번호

@@ -12,6 +12,9 @@ const BACK_MS = 24e4; // a startled group stays away for four minutes
 export function createFieldBirds(env, scene, stats = { birds: 0, groups: 0, flying: 0 }) {
   const { THREE } = env;
   const groups = new Map(); // "i,j" -> group with y, and since: when it was startled
+  // A departed flock no longer needs a model or a frame callback. Remember
+  // only the earliest time that its cell may be occupied again.
+  const returns = new Map();
   const ground = new Map(); // "i,j" -> height where a group can stand
   const fill = { value: new THREE.Color(0) };
   let mesh = null;
@@ -68,10 +71,12 @@ export function createFieldBirds(env, scene, stats = { birds: 0, groups: 0, flyi
     lx = px;
     lz = pz;
     looked = performance.now();
+    for (const [key, back] of returns) if (looked >= back) returns.delete(key);
     const keep = new Set();
     let n = 0;
     for (const [i, j] of cellsRound(px, pz, SEEN)) {
       const key = i + ',' + j;
+      if (returns.has(key)) continue;
       let g = groups.get(key);
       if (!g) {
         const plan = groupAt(i, j, now.site, now.centre, now.day, now.share);
@@ -80,13 +85,13 @@ export function createFieldBirds(env, scene, stats = { birds: 0, groups: 0, flyi
         if (hypot(plan.x - px, plan.z - pz) < wary(plan.kind) * 1.25) continue;
         const y = stands(plan);
         if (y === null) continue;
-        g = { ...plan, y, since: 0, from: null };
+        g = { ...plan, y, since: null, from: null };
         groups.set(key, g);
       }
       keep.add(key);
       n += g.birds.length;
     }
-    for (const [key, g] of groups) if (!keep.has(key) && !g.since) groups.delete(key);
+    for (const [key, g] of groups) if (!keep.has(key) && g.since === null) groups.delete(key);
     stats.groups = groups.size;
   }
 
@@ -104,30 +109,37 @@ export function createFieldBirds(env, scene, stats = { birds: 0, groups: 0, flyi
     for (const [key, g] of groups) {
       const d = hypot(g.x - pos.x, g.z - pos.z);
       // from a car one gets nearer than on foot
-      if (!g.since && d < wary(g.kind) * (mode === 'walk' ? 1 : .6)) {
+      if (g.since === null && d < wary(g.kind) * (mode === 'walk' ? 1 : .6)) {
         g.since = ms;
         g.from = atan2(g.x - pos.x, g.z - pos.z);
       }
-      const out = g.since ? (ms - g.since) / 1000 : 0;
-      if (out > AWAY_S) {
-        if (ms - g.since > BACK_MS) groups.delete(key);
+      const out = g.since !== null ? (ms - g.since) / 1000 : 0;
+      if (out >= AWAY_S) {
+        groups.delete(key);
+        if (ms < g.since + BACK_MS) returns.set(key, g.since + BACK_MS);
         continue;
       }
       for (const b of g.birds) {
         if (n >= MOST) break;
         const w = graze(b.seed, t);
-        const f = g.since ? flight(b.seed, out) : null;
+        const f = g.since !== null ? flight(b.seed, out) : null;
         const yaw = f?.open ? g.from + (b.seed - .5) * .5 : w.yaw;
         const s = (b.young ? .88 : 1) * (g.kind === 0 ? 1 : g.kind === GOOSE ? 1 : 1.25) * (f ? 1 - f.gone : 1);
         const x = b.x + w.dx + (f ? sin(yaw) * f.along : 0);
         const z = b.z + w.dz + (f ? cos(yaw) * f.along : 0);
-        const [c, e] = [cos(yaw) * s, sin(yaw) * s];
-        at.set([c, 0, -e, 0, 0, s, 0, 0, e, 0, c, 0, x - ox, g.y + (f?.up || 0), z - oz, 1], n * 16);
-        life.array.set([g.kind, f ? w.feed * (1 - f.open) : w.feed, f?.open || 0, f ? t * (g.kind === GOOSE ? 4.2 : 2.6) + b.seed : w.steps * 1.6], n * 4);
+        // Instance matrices start as identity. The remaining zeroes and
+        // homogeneous component never change between poses.
+        const c = cos(yaw) * s, e = sin(yaw) * s, k = n * 16;
+        at[k] = at[k + 10] = c;
+        at[k + 2] = -e; at[k + 5] = s; at[k + 8] = e;
+        at[k + 12] = x - ox; at[k + 13] = g.y + (f?.up || 0); at[k + 14] = z - oz;
+        life.setXYZW(n, g.kind, f ? w.feed * (1 - f.open) : w.feed, f?.open || 0,
+          f ? t * (g.kind === GOOSE ? 4.2 : 2.6) + b.seed : w.steps * 1.6);
         n++;
         if (f) flying++;
       }
     }
+    stats.groups = groups.size;
     stats.birds = n;
     stats.flying = flying;
     mesh.count = n;
@@ -142,6 +154,8 @@ export function createFieldBirds(env, scene, stats = { birds: 0, groups: 0, flyi
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     now = null;
     groups.clear();
+    returns.clear();
+    ground.clear();
     mesh?.removeFromParent();
     lx = 1e9;
     stats.birds = stats.groups = stats.flying = 0;
@@ -157,7 +171,7 @@ export function createFieldBirds(env, scene, stats = { birds: 0, groups: 0, flyi
         if (now) hide();
         return;
       }
-      if (now?.site !== place.site) hide();
+      if (now?.site !== place.site || now.day !== place.day) hide();
       now = place;
       if (hypot(px - lx, pz - lz) > 14 || performance.now() - looked > 5000) settle(px, pz);
       if (groups.size && !raf) raf = requestAnimationFrame(frame);

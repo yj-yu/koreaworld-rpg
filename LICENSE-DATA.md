@@ -30,6 +30,7 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Summits outside Seoul / 서울 밖 산 정상 (`public/mountains/`, `data/mountains/`): positions of the peak nodes from OpenStreetMap (ODbL-1.0); list, heights and districts from the Korea Forest Service (facts)
 - Map and Vector Footprint Data (`public/chunks/`, `public/data/`, OpenFreeMap MVT):
   (c) OpenStreetMap contributors (ODbL-1.0) and Overture Maps Foundation (ODbL-1.0)
+- Regional trail atlas / 지역 탐방로 자료 (`public/data/trails/`), © OpenStreetMap contributors (ODbL-1.0), Mapzen Terrain Tiles (USGS, NOAA). [Sources and limits / 출처와 범위](docs/TRAIL-ATLAS.md)
 - Elevation / DEM (`public/chunks/terrain_*.bin`, `public/data/korea-overview.bin`):
   AWS Terrain Tiles (SRTM / ETOPO1 / GMTED2010 public domain sources)
 - Wind turbines and solar parks (`data/energy/`, `public/data/nature/wind-farms.json`, `public/data/solar/`): Korea Energy Agency (data.go.kr 15085304, no restriction on use)
@@ -120,6 +121,7 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   ```
 - Korean Public Administrative, Commercial and Building Records (when imported):
   MOLIT V-World, Architecture HUB, SBIZ, Seoul Open Data Plaza (KOGL Type 1 / 공공누리 제1유형)
+- Regional beach exclusions and salt pond overlap / 지방 해변 배치 제한과 염전 경계 (`data/osm-bathing-areas.json`, `data/sea/osm-salt-overlap.json`): © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Geofabrik South Korea](https://download.geofabrik.de/asia/south-korea.html) 2026-12-10, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). [Beach source / 해변 출처](docs/BATHING-AREAS.md), [salt pond source / 염전 출처](docs/SALT-PLACEMENT.md).
 - Land cover (`public/korea/lc_*.bin`, Seoul terrain cover): ESA WorldCover 2021 v200
   (CC BY 4.0, (c) ESA WorldCover project / Contains modified Copernicus Sentinel data)
 - Places and facilities: Overture Maps Foundation places/base themes (CDLA-Permissive-2.0,
@@ -127,6 +129,11 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Public service points outside Seoul (`public/data/civic-kr/`, `data/gov/overture-korea-services.json`, `scripts/bake-civic-kr.mjs`):
   Overture Maps Foundation places 2026-11-18.0 (CDLA-Permissive-2.0, OpenStreetMap-derived parts ODbL-1.0). Points only, no names.
   서울 밖 공공시설 점(학교, 행정복지센터, 병원, 도서관, 보건소, 경찰, 소방): Overture Maps places. 이름과 학교급은 없습니다.
+- Nationwide governance school and library estimates outside Seoul (`public/data/gov/korea-gov.json`):
+  Korea Institute of Educational Facility Safety, [초중등학교위치](https://www.data.go.kr/data/15159184/fileData.do) (2026-09-20)
+  and the [national library directory](https://www.data.go.kr/data/15013109/standard.do) (2019 to 2026). Both directories permit unrestricted use.
+  Local name checks use the administrative names in `public/data/kr-dong-points.json` from [vuski/admdongkor](https://github.com/vuski/admdongkor) (2025-04-01, SGIS, KOGL Type 1, CC BY 4.0).
+  서울 밖 국정 모형의 학교와 도서관 수 보완에 한국교육시설안전원의 학교 위치와 전국도서관표준데이터를 사용했습니다. 두 자료 모두 이용허락범위 제한 없음입니다.
 - Subway stations and lines (`data/transit/`): Wikidata (CC0-1.0)
 - Bus routes adapted from [Korean Wikipedia](https://ko.wikipedia.org) by its contributors, under
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): 14 cities and counties in Gangwon (`data/bus/routes/gangwon/`,
@@ -161,3 +168,4 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   and logos belong to their owners; the game does not draw brand logos.
 - Community Contributions (`contributions/**`, `public/zones/**`):
   Contributed under CC0-1.0, CC-BY-4.0, CC-BY-SA-4.0, ODbL-1.0, MIT or AGPL-3.0-or-later as declared per entry.
+- Regional nature search / 지역 자연 지명 검색 (`public/data/nature-search/`). © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Names, locations and administrative boundaries from the [Geofabrik South Korea extract](https://download.geofabrik.de/asia/south-korea.html), 2026-12-10. Rebuild and limitations / 재생성과 한계 [Nature search](docs/NATURE-SEARCH.md).

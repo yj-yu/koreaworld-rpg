@@ -65,3 +65,35 @@ export function createAreas(items, side = 1000) {
     },
   };
 }
+
+// Reverse insertion preserves source order within each occupied square.
+// Large out-of-world coordinates retain distinct keys.
+const cellKey = (i, j) => Math.abs(i) < 32768 && Math.abs(j) < 32768
+  ? i * 65536 + j : i + ',' + j;
+
+export function pointIndex(count, side, xAt, zAt, decode, limit) {
+  const heads = new Map(), next = new Uint32Array(count);
+  for (let i = count - 1; i >= 0; i--) {
+    const key = cellKey(Math.floor(xAt(i) / side), Math.floor(zAt(i) / side));
+    next[i] = heads.get(key) || 0;
+    heads.set(key, i + 1);
+  }
+  // Bound decoded layouts during travel. Inventory tools can retain all
+  // identities without changing or sorting the raw data.
+  const active = new Map();
+  return {
+    first: (i, j) => (heads.get(cellKey(i, j)) || 0) - 1,
+    next: i => next[i] - 1,
+    get(i) {
+      let value = active.get(i);
+      if (value === undefined) {
+        value = decode(i);
+        if (active.size >= limit) active.delete(active.keys().next().value);
+        active.set(i, value);
+      }
+      return value;
+    },
+    clear: () => active.clear(),
+    retained: () => active.size,
+  };
+}

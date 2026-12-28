@@ -33,6 +33,9 @@ try {
     const hook = await page.evaluate('api.hook()'); console.log(mode, 'hook', JSON.stringify(hook));
     assert.ok(hook.quick && hook.right && hook.objects === 2); assert.equal(hook.calls, 24, mode + ': once for each object and picture, not for shadows');
     assert.ok(hook.dark < 20 && hook.lit > 180, mode + ': a value that a hook changes is not drawn');
+    const late = await page.evaluate('api.late()'); console.log(mode, 'late', JSON.stringify(late));
+    assert.ok(late.threw && late.same, mode + ': a failed compile leaves its state behind');
+    assert.ok(late.shown[0] > 120 && late.shown[1] < 60 && late.gone.every((v, i) => Math.abs(v - late.floor[i]) < 12) && !late.failed && late.said === 0, mode + ': a picture that came late is not shown, or the canvas stands still');
     const glass = await page.evaluate('api.glass()'); console.log(mode, 'glass', JSON.stringify(glass));
     assert.ok(glass.done && glass.target === null && glass.off < 60, mode + ': a view for the glass disturbs the picture');
     for (const [name, i] of [['red', 0], ['green', 1], ['blue', 2]]) assert.ok(glass[name][i] > 120 && glass[name].every((v, k) => k === i || v < glass[name][i] * .9), `${mode}: ${name} is not where the glass shader looks for it`);
