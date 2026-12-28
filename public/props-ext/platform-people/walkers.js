@@ -1,6 +1,6 @@
 // 승강장 위 한 사람의 움직임. 들어와서(in) 기다리고(wait) 문으로 가서(board) 타고, 내려서(alight) 나간다(out).
 //   길은 통로 줄을 따라가다 제자리에서 옆으로 비킨다. 좌표는 layout.js의 (t, o)이고, 승강장이 휘어도 줄이 테두리를 따라간다.
-import { inside, lane, toWorld, usable } from './layout.js';
+import { inside, lane, usable } from './layout.js';
 export const WALK = 1.25, HURRY = 1.9, STEP_IN = 1.5, HIDE_R = 14;
 const { abs, atan2, hypot, max, min } = Math;
 
@@ -8,7 +8,9 @@ export function createWalker(id, p, side, state, t, o, extra) { return { id, p, 
 // (t, o)로 dt 동안 다가간다. 닿으면 true
 function toward(w, t, o, v, dt) {
   const dt0 = t - w.t, do0 = o - w.o, d = hypot(dt0, do0), s = v * dt; w.moving = d > .02;
-  if (d > 1e-6) { const [ax, az] = toWorld(w.p, 0, 0), [bx, bz] = toWorld(w.p, dt0 / d, do0 / d); if (w.moving) w.want = atan2(bx - ax, bz - az); }
+  // Rotate local movement directly. Subtracting two distant world
+  // positions would allocate both points on every walking frame.
+  if (w.moving) w.want = atan2(w.p[2] * dt0 - w.p[3] * do0, w.p[3] * dt0 + w.p[2] * do0);
   if (d <= s) { w.t = t; w.o = o; return true; }
   w.t += dt0 / d * s; w.o += do0 / d * s; return false;
 }
@@ -18,7 +20,7 @@ export function along(w, t, o, v, dt) {
   const next = w.t + Math.sign(t - w.t) * 2.5, l = lane(w.p, w.side, next); toward(w, next, l ?? w.o, v, dt); return false;
 }
 // 선로를 바라보는 방향
-export function facing(w) { const [ax, az] = toWorld(w.p, 0, 0), [bx, bz] = toWorld(w.p, 0, w.side); return atan2(bx - ax, bz - az); }
+export function facing(w) { return atan2(-w.p[3] * w.side || 0, w.p[2] * w.side || 0); }
 const edge = (w, t, d) => inside(w.p, w.side, t, d) ?? w.o;
 
 /** env: { exit 드나드는 t, player [t, o] 또는 null } */

@@ -35,7 +35,9 @@ export const LEAF = [
 
 export function createFallenLeaves({ THREE }, scene) {
   const G = () => globalThis.__game, o3 = new THREE.Object3D();
-  let mesh = null, tex = null, key = '', dead = 0, day = '';
+  let mesh, tex, dead = false, day = -1, revision = 0;
+  let lastTrees, lastX, lastZ, lastCount, settled = false;
+  const peak = typeof location !== 'undefined' && new URLSearchParams(location.search).get('leaves');
   const per = new Map();
   const img = new Image(); img.src = new URL('../textures/fallen_leaves.webp', import.meta.url).href;
   const ensure = () => {
@@ -63,7 +65,7 @@ export function createFallenLeaves({ THREE }, scene) {
   function treeLeaves(t, coll, lit, brn) {
     const seed = Math.round(t.x * 10) * 7919 + Math.round(t.z * 10), r = (k => () => hash(seed, k++))(0);
     const sp = speciesOf(t.k), n = sp < 0 ? 0 : Math.round(PEAK * lit * (.6 + .8 * r()));
-    if (!n) return { m: new Float32Array(0), c: new Float32Array(0), n: 0 };
+    if (!n) return { n: 0 };
     if (coll.warmAt && coll.warmAt(t.x, t.z, 4) === false) return null;
     // nearest kerb across the road direction (yaw follows the road)
     const ux = Math.cos(t.yaw || 0), uz = -Math.sin(t.yaw || 0), nx = -uz, nz = ux;
@@ -100,46 +102,113 @@ export function createFallenLeaves({ THREE }, scene) {
       for (let j = 0; j < 3; j++) c[k * 3 + j] = (L.fresh[j] + (L.dry[j] - L.fresh[j]) * Math.max(0, b)) * v;
       k++;
     }
+    if (!k) return { n: 0 };
+    // A thin subarray retains the entire allocation. Bound backing
+    // storage to twice the live matrices and colours even at a cliff.
+    if (2 * k < n) return { m: m.slice(0, k * 16), c: c.slice(0, k * 3), n: k };
     return { m: m.subarray(0, k * 16), c: c.subarray(0, k * 3), n: k };
   }
-  function rebuild(px, pz) {
-    const g = G(), coll = g?.streamer?.collider, trees = g?.streamer?.boulevardTrees;
-    if (!coll?.roadAt || !trees || !ensure()) return false;
-    const q = typeof location < "u" ? new URLSearchParams(location.search).get("leaves") : null, now = q ? Date.UTC(2026, 10, 20) : g.news?.now?.() ?? Date.now(), lit = litterAt(now), brn = brownAt(now), dk = Math.round(lit * 40) + ':' + Math.round(brn * 10);
-    if (dk !== day) { per.clear(); day = dk; }
+  function upload(attr, n) {
+    // Every replacement covers the drawn prefix, including any writes
+    // still queued while snow hid this mesh.
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, n * attr.itemSize);
+    attr.needsUpdate = true;
+  }
+  function rebuild(px, pz, trees, coll, lit, brn) {
+    if (!coll?.roadAt || !ensure()) return false;
     const t0 = performance.now();
-    let done = true, n = 0;
+    let done = true, n = 0, changed = false;
     const im = mesh.instanceMatrix.array, ic = mesh.instanceColor.array;
+    revision++;
     for (const t of trees) {
       if ((t.x - px) ** 2 + (t.z - pz) ** 2 > R * R) continue;
-      const tk = Math.round(t.x * 10) + ',' + Math.round(t.z * 10);
+      const tk = [t.x, t.z, t.y, t.k, t.yaw || 0].join(',');
       let L = per.get(tk);
-      if (L === undefined) {
-        // slice the tree searches (about 4 ms per tick)
+      if (!L || (L.n && !L.m && n + L.n <= MAX)) {
+        // Preserve the four millisecond slice when cold or revisiting.
         if (performance.now() - t0 > 4) { done = false; continue; }
         L = treeLeaves(t, coll, lit, brn);
         if (!L) { done = false; continue; }
         per.set(tk, L);
       }
-      if (!L.n || n + L.n > MAX) continue;
-      im.set(L.m, n * 16); ic.set(L.c, n * 3); n += L.n;
+      L.seen = revision;
+      if (!L.n) continue;
+      if (n + L.n > MAX) {
+        // Remember overflow counts so the next slice can skip them
+        // without retaining undrawn geometry or starving later trees.
+        if (L.drawn !== revision) L.m = L.c = null;
+        continue;
+      }
+      if (L.drawn !== revision - 1 || L.offset !== n) {
+        im.set(L.m, n * 16);
+        ic.set(L.c, n * 3);
+        changed = true;
+      }
+      L.drawn = revision;
+      L.offset = n;
+      n += L.n;
     }
-    if (per.size > 1500) per.clear();
-    mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
-    if (n && !mesh.parent) scene.add(mesh); else if (!n && mesh.parent) mesh.removeFromParent();
+    // Retire departed trees independently. A long drive must never
+    // trigger a wholesale purge of the trees still beside the player.
+    for (const [id, entry] of per) if (entry.seen !== revision) per.delete(id);
+    mesh.count = n;
+    if (changed) {
+      upload(mesh.instanceMatrix, n);
+      upload(mesh.instanceColor, n);
+    }
+    if (n && !mesh.parent) scene.add(mesh);
+    else if (!n && mesh.parent) mesh.removeFromParent();
     return done;
   }
   const tick = setInterval(() => {
     if (dead) return;
-    const g = G(), P = g?.st?.pos;
-    if (!P) return;
-    if (mesh) mesh.visible = !(g.weather?.lying > .25); // under the snow
-    const k = Math.round(P.x / 25) + ',' + Math.round(P.z / 25) + ',' + (g.streamer?.boulevardTrees?.length | 0);
-    if (k === key) return;
-    key = rebuild(P.x, P.z) ? k : '';
+    const g = G(), P = g?.st?.pos, trees = g?.streamer?.boulevardTrees;
+    if (!P || !trees?.length) {
+      if (mesh?.parent) mesh.removeFromParent();
+      if (mesh) mesh.count = 0;
+      per.clear();
+      lastTrees = null;
+      settled = false;
+      return;
+    }
+    // The streamer replaces its list when a regional tile settles.
+    // A replacement can have exactly the old number of trees.
+    const x = Math.round(P.x / 25), z = Math.round(P.z / 25);
+    const now = peak ? Date.UTC(2026, 10, 20) : g.news?.now?.() ?? Date.now();
+    const lit = litterAt(now), brn = brownAt(now);
+    const season = Math.round(lit * 40) * 11 + Math.round(brn * 10);
+    const snow = g.weather?.lying > .25;
+    if (mesh) mesh.visible = !snow;
+    if (settled && day === season && x === lastX && z === lastZ &&
+        trees === lastTrees && trees.length === lastCount) return;
+    if (day !== season) { per.clear(); day = season; }
+    lastTrees = trees;
+    lastCount = trees.length;
+    lastX = x; lastZ = z;
+    settled = rebuild(P.x, P.z, trees, g.streamer.collider, lit, brn);
+    if (mesh) mesh.visible = !snow;
   }, 700);
   return {
     get count() { return mesh?.count || 0; },
-    dispose() { dead = 1; clearInterval(tick); if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); } tex?.dispose(); per.clear(); },
+    get cachedBytes() {
+      let bytes = 0;
+      for (const L of per.values()) if (L.m) bytes += L.m.buffer.byteLength + L.c.buffer.byteLength;
+      return bytes;
+    },
+    dispose() {
+      if (dead) return;
+      dead = true;
+      clearInterval(tick);
+      if (mesh) {
+        mesh.removeFromParent();
+        mesh.dispose();
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
+      tex?.dispose();
+      mesh = tex = lastTrees = null;
+      per.clear();
+    },
   };
 }

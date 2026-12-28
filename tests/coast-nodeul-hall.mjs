@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { heightAt } from '../scripts/bake-props.mjs';
 import { ChunkCollider } from '../src/streamer.js';
 import { loadLandmarks } from './helpers/landmark-block.mjs';
-import { survey, assemble } from '../public/coast/assemble.js';
+import { survey, assemble, retire } from '../public/coast/assemble.js';
 import { model } from '../public/coast/steel.js';
 import { addYard } from '../public/coast/nodeul-yard.js';
 import { install } from '../public/coast/attach.js';
@@ -29,13 +29,13 @@ const near = (a,b) => assert.ok(Math.abs(a-b)<.003, a + ' / ' + b);
 near(ray(-43,2,-7,1,0,0).intersectObject(nearGroup)[0].distance, 5);
 // 합치기 전의 외장 예산과 새 마당 예산을 동시에 지킨다.
 const batch = model(THREE,x,z);
-addYard(batch,{x,z,u:c,v:-s},entry.y);
+const grove = addYard(batch,{x,z,u:c,v:-s},entry.y);
 const { mesh:yard, solids } = batch.finish();
 const g = yard.geometry;
 const yardTriangles = g.index.count/3;
 const yardBytes = [g.index,...Object.values(g.attributes)].reduce((n,a) => n+a.array.byteLength,0);
 const yardFloors = solids.filter(a => a.walkableRoof).length;
-assert.ok(yardTriangles <= 3500 && yardBytes <= 150000);
+assert.ok(yardTriangles <= 3500 && yardBytes+grove.mats.byteLength <= 150000);
 yard.geometry.dispose();
 yard.material.dispose();
 for (let visit=0; visit<2; visit++) {
@@ -47,7 +47,36 @@ for (let visit=0; visit<2; visit++) {
   near(data.y,entry.y);
   assert.equal(floors.length-yardFloors,0);
   assert.equal(walls.length-(solids.length-yardFloors),7);
-  const leave = install(THREE,scene,{st:{},streamer:{collider:coll}},site,data);
+  let added = 0, freed = 0;
+  const g = {st:{},streamer:{collider:coll,addTrees(kind,mats,bounds,reach) {
+    assert.equal(kind,'zelk');
+    assert.deepEqual(mats,grove.mats);
+    assert.equal(mats.length,3*16);
+    assert.ok(reach > 20 && reach <= 30);
+    const center = new THREE.Vector3(...bounds);
+    const trunks = [[-24.15,31.8],[-20.8,35.55],[-25.45,36.2]];
+    trunks.forEach(([u,v],i) => {
+      const root = point(u,.28,v), k = 16*i;
+      assert.ok(root.distanceTo(new THREE.Vector3().fromArray(mats,k+12))<.001);
+      const height = mats[k+5];
+      assert.ok(height>5 && height<8);
+      near(Math.hypot(mats[k],mats[k+2]),height);
+      assert.ok(root.distanceTo(center)<bounds[3]);
+      assert.ok(root.clone().add(new THREE.Vector3(0,height,0)).distanceTo(center)<bounds[3]);
+      assert.ok(coll.push(root,.30,root.y+.6));
+    });
+    added++;
+    return () => { freed++; };
+  }}};
+  const leave = install(THREE,scene,g,site,data);
+  assert.equal(added,1); assert.equal(freed,0);
+  const { prunedTree } = scene.userData;
+  for (let i=12; i<grove.mats.length; i+=16) {
+    const x = grove.mats[i], z = grove.mats[i+2];
+    assert.ok(prunedTree('zelk',x,z));
+    assert.ok(!prunedTree('gink',x,z));
+    assert.ok(!prunedTree('zelk',x+1,z));
+  }
   const [mesh] = scene.children;
   assert.equal(scene.children.length,1);
   mesh.updateMatrixWorld(true);
@@ -113,9 +142,19 @@ for (let visit=0; visit<2; visit++) {
   leave();
   leave();
   assert.equal(disposed,2);
+  assert.equal(freed,1);
+  assert.equal(scene.userData.prunedTree,undefined);
   assert.equal(scene.children.length,0);
   assert.equal(coll.extra.length,before);
   assert.equal(coll.solids.list.length,0);
+  // A cancelled draw must release trees already inserted into the shared pool.
+  assert.throws(()=>install(THREE,{userData:scene.userData,add(){throw Error('cancelled');}},g,site,data),/cancelled/);
+  assert.equal(added,2); assert.equal(freed,2);
+  assert.equal(scene.userData.prunedTree,undefined);
+  assert.equal(coll.extra.length,before);
+  assert.equal(coll.solids.list.length,0);
+  retire(data);
+  if (ArrayBuffer.prototype.transfer) assert.equal(data.grove.mats.byteLength,0);
 }
 lm.dispose();
 console.log('노들섬 외장, 승강기, 통로와 계단, 재방문 및 해제 확인');

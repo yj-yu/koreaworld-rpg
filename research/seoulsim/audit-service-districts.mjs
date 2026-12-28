@@ -8,6 +8,7 @@ import { deepStrictEqual, ok, strictEqual } from 'node:assert';
 import { loadAreas } from '../../scripts/regional-services/areas.mjs';
 import { xz } from '../../scripts/lib/korea-cells.mjs';
 import { setSeoulDistricts, setSeoulDistrictBoundaries, detectSeoulDistrictStrict } from '../../src/districts.js';
+import { directoryCounts, serviceFloor } from './service-floors.mjs';
 import { jurisdiction, kinds } from './service-districts.mjs';
 
 const read = path => JSON.parse(readFileSync(new URL('../../' + path, import.meta.url)));
@@ -124,13 +125,19 @@ function capacity(f, pop) {
 const services = model.services.map(([id]) => id);
 deepStrictEqual(services, ['police', 'fire', 'health', 'school', 'admin', 'library']);
 const byService = Object.fromEntries(services.map(id => [id, { increased: 0, decreased: 0, delta: 0 }]));
+// Keep map movement totals separate from independent inventory corrections.
+const directory = directoryCounts(model.units, polygon);
+const additions = { school: 0, library: 0 };
 const results = [];
 for (const [name, { unit, before, after, incoming, outgoing, restored }] of districts) {
-  deepStrictEqual(after, unit.fac, name + ' facility mismatch');
+  const floor = directory.counts.get(name);
+  const published = serviceFloor(after, floor);
+  deepStrictEqual(published, unit.fac, name + ' facility mismatch');
+  for (const kind of Object.keys(additions)) additions[kind] += published[kind] - after[kind];
   const delta = Object.fromEntries(kinds.map(kind => [kind, after[kind] - before[kind]]));
   strictEqual(Object.values(delta).reduce((a, b) => a + b, 0), incoming - outgoing + restored, name);
   const oldCap = capacity(before, unit.pop);
-  deepStrictEqual(capacity(after, unit.pop), unit.cap, name + ' capacity mismatch');
+  deepStrictEqual(capacity(published, unit.pop), unit.cap, name + ' capacity mismatch');
   const capacityDelta = {};
   for (const [index, id] of services.entries()) {
     const difference = unit.cap[index] - oldCap[index];
@@ -138,7 +145,7 @@ for (const [name, { unit, before, after, incoming, outgoing, restored }] of dist
     byService[id].delta += difference;
     if (difference) byService[id][difference > 0 ? 'increased' : 'decreased']++;
   }
-  results.push({ name, before, after, delta, capacityDelta, incoming, outgoing, restored });
+  results.push({ name, before, after, floor, published, delta, capacityDelta, incoming, outgoing, restored });
 }
 const changed = results.filter(row => Object.values(row.delta).some(Boolean));
 totals.changedDistricts = changed.length;
@@ -162,10 +169,12 @@ if (baseline >= 0) {
 
 if (args.includes('--json')) {
   console.log(JSON.stringify({ release: source.release, baselineVerified: baseline >= 0, totals,
-    byKind, byService, transfers, exceptions, review, districts: results }, null, 2));
+    byKind, byService, directory: directory.stats, additions, transfers, exceptions, review, districts: results }, null, 2));
 } else {
   console.log('시설 배정 검증 / Service allocation audit', source.release, totals);
   console.table(byKind);
+  console.table(directory.stats);
+  console.log('학교와 도서관 보완 / Additional service units', additions);
   console.table(byService);
   console.log('광역 이동 / Province transfers', transfers);
   console.table(exceptions.filter(row => row.mode !== 'proxy' || !row.to));

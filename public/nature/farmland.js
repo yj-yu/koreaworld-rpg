@@ -47,7 +47,9 @@ export function createFarmland(env, scene) {
     uFrmGlow: { value: 0 },
     uFrmLeaf: { value: leaves(day) },
     uFrmBloom: { value: blossom(day) },
-    uFrmRipe: { value: 0 },
+    // Distant hedges can be visible without a nearby orchard. Both meshes
+    // carry a crop code per instance; grapes use tunnels, not tree shaders.
+    uFrmRipe: { value: new Float32Array([ripe(day, 0), ripe(day, 1), ripe(day, 2), ripe(day, 3)]) },
     uFrmHung: { value: hung(day) ? 1 : 0 },
     uFrmDry: { value: dried(day) },
     uFrmNear: { value: new THREE.Vector3() }, // set by hanging.js
@@ -116,7 +118,7 @@ export function createFarmland(env, scene) {
     g.setIndex(s.I);
     attribute(g, 'aFrm', MOST, 4);
     attribute(g, 'aFrmB', MOST, 4);
-    pieces = instanced(g, material(PIECE_HEAD, PIECE_NORMAL, PIECE_PLACE, PIECE_PAINT, 'farmland-1'), MOST, 'farmland');
+    pieces = instanced(g, material(PIECE_HEAD, PIECE_NORMAL, PIECE_PLACE, PIECE_PAINT, 'farmland-2'), MOST, 'farmland');
 
     const c = cross();
     const t = new THREE.BufferGeometry();
@@ -125,7 +127,7 @@ export function createFarmland(env, scene) {
     t.setAttribute('aFrmUv', new THREE.Float32BufferAttribute(c.U, 2));
     t.setIndex(c.I);
     attribute(t, 'aFrm', TREES, 3);
-    trees = instanced(t, material(TREE_HEAD, '', TREE_PLACE, TREE_PAINT, 'farmland-trees-1'), TREES, 'farmland-trees');
+    trees = instanced(t, material(TREE_HEAD, '', TREE_PLACE, TREE_PAINT, 'farmland-trees-2'), TREES, 'farmland-trees');
   }
 
   // ---- layout ----
@@ -265,7 +267,6 @@ export function createFarmland(env, scene) {
   function* fill(px, pz, list) {
     const show = [];
     const wood = [];
-    let fruit = 0;
     for (const b of list) {
       const block = blocks.get(b.key);
       if (!block) continue;
@@ -278,7 +279,6 @@ export function createFarmland(env, scene) {
           const d = hypot(t.x - px, t.z - pz);
           if (d < TREE_REACH) wood.push([d, t]);
         }
-        fruit = block.fruit;
       }
       yield;
     }
@@ -297,7 +297,6 @@ export function createFarmland(env, scene) {
       buildMeshes();
       yield;
     }
-    uniforms.uFrmRipe.value = ripe(day, fruit);
     const ox = round(px);
     const oz = round(pz);
     write(pieces, show, ox, oz, (p, k, A) => {

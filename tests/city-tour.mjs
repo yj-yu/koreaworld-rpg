@@ -156,6 +156,16 @@ assert.equal(mapApi.dest.label, '경주 첨성대');
 for (const s of gj.stops) { st.pos.x = s.x; st.pos.z = s.z; poll(); }
 assert.equal(cd.tourCard(0, 0).title, `🚌 시티 투어 버스 (완주 2/${tours.length})`);
 assert.equal(mapApi.dest, prev);
+mapApi.dest = mapApi.phoneGoal = { ...prev };
+cd.startTour('부산'); mapApi.phoneGoal = null; cd.stopTour();
+assert.equal(mapApi.dest, null, 'stopping a tour cannot revive finished phone directions');
+cd.startTour('부산');
+const stop = cd.tour.next().stop, manual = mapApi.dest = { ...prev };
+assert.ok(cd.checkTour(stop.x, stop.z));
+assert.equal(mapApi.dest, manual, 'passing a tour stop must not replace a newer pin');
+cd.tourCard(0, 0).btns[0][1]();
+assert.equal(mapApi.dest.label, cd.tour.next().stop.name, 'the player may resume tour directions');
+cd.stopTour(); assert.equal(mapApi.dest, manual);
 assert.deepEqual(warns, []); console.warn = cw;
 const qs = fs.readFileSync(path.join(ROOT, 'public/quests/quests.js'), 'utf8');
 assert.ok(qs.includes('if (cd.tourCard) {'), 'J window card');

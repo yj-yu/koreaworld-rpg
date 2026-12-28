@@ -7,12 +7,12 @@ import { createLuggage } from './rail-fittings.js';
 import { createReaders } from './metro-readers.js';
 import { buildElevator } from './metro-elevator.js';
 import { fitHall } from './metro-fittings.js';
-import { makePlate } from './metro-signs.js';
+import { makePlate, hallBoards } from './metro-signs.js';
 import { buildTrain } from './metro-train.js';
 import { profiles } from './metro-profiles.js';
 import { createCrowd, footShadows } from './metro-passengers.js';
 import { entranceRoute, vestibule } from './metro-concourse.js';
-import { BOX, PLATFORM_SPAN } from './metro-path.js';
+import { BOX, PLATFORM_SPAN, firstExitNumber } from './metro-path.js';
 import { createTunnels, doorReach, doorway, removeTransfer, transferMesh, wayfinding } from './metro-tunnel.js';
 import { approachSteps, WALL } from './metro-transfer.js';
 import { tagFinish } from './metro-finish.js';
@@ -217,7 +217,6 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   }
   // Keep the hall open right up to the fare line. All fixtures are
   // recessed behind the walking zone or in the piers between stairs.
-  const maps=[];
   // Mainline walls carry a plain steel rail instead of a line colour.
   const atrium=!!station.intercity, band=atrium?steel:stripe;
   const slide=atrium && (station.hub.plan ? buildTerminal(T,boxes,root,station,true,hall)
@@ -243,6 +242,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
   // Doors beside the paid passage serve the exits behind the hall.
   const rears=mouths.filter(m=>m.side===2).map(m=>m.x).sort((a,b)=>a-b);
   const atRear=(x,reach)=>rears.some(u=>Math.abs(u-x)<reach);
+  const caseSigns=atrium?null:hallBoards(T,root,station,line,half,H,bay,atRear);
   for(const side of [-1,1]) {
     const far=half-4.55;
     let from=4.55;
@@ -265,17 +265,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       [far,.014,.51,side*(half+4.55)/2,H+.008,back-.44,0x58646a],
       [far,.012,.071,side*(half+4.55)/2,H+.008,back-.83,steel]);
     // Flush service boards and a stainless ledge in each wing.
-    if(!station.intercity) for(let x=6.25;x<half-(side>0 && half>11?6.45:3.65);x+=26.4) {
-      // Slide a service board along the wing to clear a doorway.
-      const u=[0,2.2,4.4,6.6,8.8].map(d=>side*(x+d)).find(u=>!atRear(u,4) &&
-        Math.abs(u)<half-(side>0 && half>11?6.45:3.65));
-      if(u==null) continue;
-      serviceBoard(u);
-      face(root,'station',2.84,.6,u,H+2.29,bay-.076,Math.PI)
-        .paint(station.name,station.signEn,line,station.codes?.[line.id]);
-      const stops=face(root,'route',3,.63,u,H+1.56,bay-.077,Math.PI);
-      maps.push(stops);
-    }
+    caseSigns?.wing(side, serviceBoard);
   }
   // Openings in the four walls of the same public rectangle. Coordinates on
   // the two short ends run along Z, not along the fare bank. The rear wall (2)
@@ -758,11 +748,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
         this.foreground=[access];
     },
     dock(p,run,index) {
-      if(run.order[index]===station && maps.length) {
-        const start=Math.max(0,Math.min(index-2,run.order.length-5));
-        const labels=run.order.slice(start,start+5).map(s=>s.labelName || s.name);
-        for(const map of maps) map.paint(labels,index-start,line);
-      }
+      caseSigns?.dock(run.order,index);
       lastDeck=p;
       // Gangbyeon has waist-high gates. Keep the full screen elsewhere.
       if(line.brand) {
@@ -802,7 +788,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       const current=stop.labelName;
       board.paint(line.brand?line.name:current+'역',message);
       if (lastStop!==stop) {
-        const number=stop===station ? exitNumber : stop.exits?.[0]?.[3] || 1;
+        const number=stop===station ? exitNumber : firstExitNumber(stop);
         exitBox.paint(number);
         if(exitPost) {
           exitPost.panel.visible=['ov-073','ov-222'].includes(stop.id);
@@ -840,6 +826,7 @@ export function createHall(T, boxes, path, station, line, finishes,exitNumber=1)
       coach.dispose();
       approaches.clear();
       tunnels.dispose();
+      caseSigns?.releaseCopies();
       scene.traverse(o=>{ if(o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); if(o.material.map || atrium)o.material.dispose(); } });
       standard.dispose(); lit.dispose(); lamps.dispose(); glass.dispose();
     }

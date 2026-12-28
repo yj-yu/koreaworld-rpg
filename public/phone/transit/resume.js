@@ -1,0 +1,86 @@
+import { walkBetween } from '../../app-ext/regional-transit/planner-walk.js';
+import { areaView } from './network.js';
+import { transferReady } from './transfer.js';
+
+// A shared index can refer to different municipal IDs. Persist the
+// selected area's native reference, including after a change of operator.
+export function platformRef(pack, area, index) {
+  if (index == null) return null;
+  const stop = pack.parts && area !== pack.id
+    ? areaView(pack, area)?.stops.find(s => s.index === index)
+    : pack.stops[index];
+  if (!stop) return null;
+  const { id, name, lat, lon } = stop;
+  return { id, name, lat, lon };
+}
+
+export function resolvePlatform(pack, area, ref) {
+  if (!ref) return null;
+  const view = areaView(pack, area);
+  if (!view || view.id !== area) return null;
+  let match = null;
+  for (const stop of view.stops) {
+    if (stop.id !== ref.id || stop.name !== ref.name || stop.lat !== ref.lat || stop.lon !== ref.lon) continue;
+    if (match) return null;
+    match = stop;
+  }
+  return match;
+}
+
+function location(pack, index, area) {
+  return { area, ...platformRef(pack, area, index) };
+}
+
+// Persist a transfer only after a confirmed exit. Never save a planned
+// teleport, live traffic geometry, a worker, or the arrays of route stops.
+export function checkpoint(state, time) {
+  const { pack, origin, originArea, journey, dest, plannedAt, arrival } = state;
+  const legs = journey.legs.filter(l => l.type === 'bus');
+  const next = legs[0], final = legs.at(-1);
+  return {
+    version: 1, time, plannedAt, arrival, ...(state.extended === true && { extended: true }), serviceDate: pack.serviceDate || '',
+    areas: (pack.parts || [pack]).map(a => a.id),
+    from: location(pack, origin, originArea),
+    board: location(pack, next.from, pack.routes[next.route].areaId || pack.id),
+    target: location(pack, dest, pack.routes[final.route].areaId || pack.id)
+  };
+}
+
+export function pendingTransfer(sv, regions) {
+  const p = sv.pendingRegional, last = sv.regional?.trips?.[0];
+  if (p?.version !== 1 || !last || !Number.isSafeInteger(p.time) || p.time !== last.time ||
+      p.from?.name !== last.to || !Number.isInteger(p.plannedAt) || !Number.isInteger(p.arrival) ||
+      p.plannedAt < 0 || p.plannedAt >= 1440 || p.arrival < p.plannedAt || p.arrival >= 2880 ||
+      !Array.isArray(p.areas) || ![1, 2].includes(p.areas.length)) return null;
+  const [first, other] = p.areas;
+  if (!p.areas.every(id => typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id)
+    && regions.some(r => r.id === id))) return null;
+  if (other && !regions.find(r => r.id === first).links?.some(l => l.id === other)) return null;
+  for (const s of [p.from, p.board, p.target]) {
+    if (!s || !p.areas.includes(s.area) || !Number.isFinite(s.lat) || !Number.isFinite(s.lon) ||
+        typeof s.name !== 'string' || !s.name.trim() || s.name.length > 160 ||
+        typeof s.id !== 'string' || !s.id || s.id.length > 128) return null;
+  }
+  return p;
+}
+
+// Look up stable, agency-scoped platform IDs after reloading. Reordering a
+// feed is safe. A moved or removed stop requires a fresh route selection.
+export function restoreTransfer(pack, p) {
+  if ((pack.serviceDate || '') !== p.serviceDate) return null;
+  const locate = ref => resolvePlatform(pack, ref.area, ref);
+  const from = locate(p.from), board = locate(p.board), target = locate(p.target);
+  if (!from || !board || !target || target.index === board.index) return null;
+  let footpath = null;
+  if (from.index !== board.index) {
+    const link = walkBetween(from, board);
+    if (!link) return null;
+    footpath = { type: 'walk', from: from.index, to: board.index, depart: p.arrival,
+      arrive: p.arrival + link.minutes, meters: link.meters, estimated: true };
+  }
+  return {
+    transfer: true, extended: p.extended === true, footpath, transferStop: board.index, origin: from.index, dest: target.index,
+    originArea: p.from.area, targetArea: p.target.area, plannedAt: p.plannedAt, arrival: p.arrival,
+    ready: transferReady({ legs: footpath ? [footpath] : [] }, p.arrival)
+  };
+}

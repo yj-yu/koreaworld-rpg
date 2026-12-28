@@ -22,18 +22,55 @@ const SEAT = 3, TRIES = 3;                               // 오른쪽 뒷자리(
 const PIN = `#taxi-pin{position:fixed;left:0;top:0;z-index:12;pointer-events:none;padding:5px 10px;border-radius:999px;background:var(--task-bg,rgb(10 17 28 / 90%));border:1px solid var(--line-hi,rgb(255 255 255 / 22%));
 color:var(--task-text,#f6f9fd);font:600 13px/1.2 var(--task-font,"Pretendard Variable",system-ui,sans-serif);font-variant-numeric:tabular-nums;white-space:nowrap;will-change:transform}#taxi-pin[hidden]{display:none}`;
 
-const CELL = 16;
+const CELL = 16, CLEAR = 16;
+const cell = (x, z) => x * 100003 + z;
+
+// Only the incoming edges carry the junction light. The exit kerb is
+// part of the same crossing. Keep both sides clear even on a one-way
+// street, and check individual crossings between junctions as well.
+function awayFromCrossings(e, s, signals) {
+  if (s < CLEAR && signals.has(e.u) || e.el >= 0 && s > e.L - CLEAR) return false;
+  if (e.ms) for (const row of e.ms) if (abs(s - row[0]) < CLEAR) return false;
+  return true;
+}
+
 /** 손님을 태우고 내릴 수 있는 자리만 고른다: 고속도로와 그 진입로(도로교통법 제64조), 교차로와 그 앞 횡단보도 둘레 10 m, 버스 정류장 10 m 안(제32조)은 뺀다.
  *  edges: 둘레의 길들. 좁은 골목 어귀는 2 m만 비운다(골목이 촘촘한 동네에서도 설 데가 있게, 추정) -> (e, s, x, z, tx, tz) => boolean */
-export function placesToStop(edges, sample, at = null, reach = 300) {
-  const grid = new Map(), o = [0, 0, 0, 0];
-  for (const e of edges) if (!e.dead && !e.ys && e.L > 0) for (let n = Math.max(1, Math.ceil(e.L / 4)), i = 0; i <= n; i++) {
-    o[0] = e.L * i / n; sample(e, o, o); if (at && Math.hypot(o[0] - at[0], o[1] - at[1]) > reach) continue; const k = Math.floor(o[0] / CELL) + ',' + Math.floor(o[1] / CELL), q = [o[0], o[1], o[2], o[3], (e.w || 6) / 2 + 2.5 + (e.w >= 8 ? 12 : 2), e]; grid.get(k)?.push(q) || grid.set(k, [q]);
+export function placesToStop(edges, sample, at = null, reach = 300, loose = false) {
+  const grid = new Map(), signals = new Set(), o = [0, 0, 0, 0];
+  for (const e of edges) {
+    if (e.dead || e.ys || !(e.L > 0)) continue;
+    if (e.el >= 0 && e.v >= 0) signals.add(e.v);
+    if (loose) continue;
+    // A point on this polyline cannot lie farther than half its length
+    // from the midpoint of its endpoints. Reject distant streets before
+    // interpolating a sample every four metres.
+    if (at && (abs(e.mx - at[0]) > reach + e.L / 2 || abs(e.mz - at[1]) > reach + e.L / 2)) continue;
+    const radius = (e.w || 6) / 2 + 2.5 + (e.w >= 8 ? 12 : 2);
+    const n = Math.max(1, Math.ceil(e.L / 4));
+    for (let i = 0; i <= n; i++) {
+      o[0] = e.L * i / n;
+      sample(e, o, o);
+      if (at && (o[0] - at[0]) ** 2 + (o[1] - at[1]) ** 2 > reach * reach) continue;
+      const k = cell(Math.floor(o[0] / CELL), Math.floor(o[1] / CELL));
+      let bucket = grid.get(k);
+      if (!bucket) grid.set(k, bucket = []);
+      bucket.push(o[0], o[1], o[2], o[3], radius * radius, e);
+    }
   }
   return (e, s, x, z, tx, tz) => {
-    if (!e.c || e.jr || e.stopS > 0 && Math.abs(s - e.stopS) < 14 || e.el >= 0 && s > e.L - 16) return false; // el: 끝에 신호등과 정지선이 있다
+    if (!e.c || e.jr || !awayFromCrossings(e, s, signals)) return false;
+    if (loose) return true;
+    if (e.stopS > 0 && abs(s - e.stopS) < 14) return false;
     const a = Math.floor(x / CELL), b = Math.floor(z / CELL);
-    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const q of grid.get((a + i) + ',' + (b + j)) || []) if (q[5] !== e && Math.abs(q[2] * tx + q[3] * tz) < .8 && Math.hypot(q[0] - x, q[1] - z) < q[4]) return false;
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+      const q = grid.get(cell(a + i, b + j));
+      if (!q) continue;
+      for (let k = 0; k < q.length; k += 6) {
+        if (q[k + 5] !== e && abs(q[k + 2] * tx + q[k + 3] * tz) < .8 &&
+            (q[k] - x) ** 2 + (q[k + 1] - z) ** 2 < q[k + 4]) return false;
+      }
+    }
     return true;
   };
 }
@@ -87,10 +124,10 @@ export function createService(c) {
   const door = function* (j, to) { j.act = { do: 'open_door', side: 'R', over: true }; yield* wait(j, .35); yield* swing(j, to); j.act = null; };
   const walk = (j, spot, face, near = .2, sec = 9) => { const [x, z] = j.car.at(...spot); return until(j, () => j.me.go(x, z, { speed: 1.5, near, face }), sec); };
 
-  /** 둘레에 설 만한 자리. 아무 데도 없는 곳이면(좁은 섬 길 등) 큰길만 피한다 */
+  /** 둘레에 설 만한 자리. 아무 데도 없는 곳이면(좁은 섬 길 등) 큰길과 신호 횡단보도는 피한다 */
   function spots(x, z, loose) {
-    if (loose) return e => !!e.c && !e.jr;
-    const L = new Set(); c.eachNear(x, z, e => L.add(e), 2); const legal = placesToStop(L, c.sample, [x, z]);
+    const L = new Set(); c.eachNear(x, z, e => L.add(e), 2); const legal = placesToStop(L, c.sample, [x, z], 300, loose);
+    if (loose) return legal;
     // 문을 열고 내려설 데가 난간이나 울타리로 막힌 자리도 뺀다 (둘레의 물건을 받은 곳에서만 안다)
     const open = (x, z, tx, tz) => { const y = c.surf(x, z, c.ground?.(x, z) ?? 0), hit = env.test(y, .25, []); return !hit(x - tz * 1.7, z + tx * 1.7) && !hit(x - tz * 2.7, z + tx * 2.7); };
     return (e, s, x, z, tx, tz) => legal(e, s, x, z, tx, tz) && open(x, z, tx, tz);
