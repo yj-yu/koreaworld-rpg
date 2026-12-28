@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { create } from '../../../public/npc/npc-sim.js';
+import { sameLevel,censusTie,introductionTie } from '../../../public/npc/citizen-ties.js';
 import { stepNeighborGreeting } from '../../../public/npc/core.js';
 import { createStreetScenes } from '../../../public/npc/street-scenes.js';
 import { peopleScenes } from '../../../public/npc/incident-people.js';
 import { worldFrame } from './frame.mjs';
 import { attachDetail,profile } from './detail.mjs';
-import { cues } from './conversations.mjs';
+import { installConversations } from './conversations.mjs';
+import { cues } from './gesture-cues.mjs';
 
 const capacity=readFileSync('public/data/citizens/capacity.bin');
 const sim=create(capacity.buffer.slice(capacity.byteOffset,capacity.byteOffset+capacity.length),{econ:false});
@@ -68,11 +70,19 @@ try {
   c.x=c.st.x;c.z=c.st.z;
   for (const p of [a,b,c]) p.yaw=p.st.yaw;
   a.wv=0;
+  const facesOnly=installConversations({budget:profile('full')});
   const seen=new Set();
   let third=false;
   for (let i=0;i<220;i++) {
     sim.tick([a,b,c],.05);game.worldFrames++;
     const before=structuredClone([a,b,c]),f=view();
+    const cast=facesOnly(game.st.pos,undefined,game.worldFrames);
+    const poses=[a,b,c].map((actor,j)=>{
+      const row=[j,0,.5,0,so.t];
+      cast.observe(actor,row);
+      return row;
+    });
+    assert.equal(cast.finish(),undefined,'Electron keeps the stock gesture animation');
     assert.deepEqual([a,b,c],before,"view leaves the actors untouched");
     assert.deepEqual(f,view(),'reading twice in one frame');
     assert.equal(f.faces.length,3,'duplicate rosters');
@@ -82,6 +92,7 @@ try {
       if (voice>.04) seen.add(index);
       if (index===2 && voice>.05 && so.t>join.t0+.16) {
         assert.ok(f.faces[0][1]<0 && f.faces[1][1]>0,'both turn towards the arrival');
+        assert.ok(poses[0][1]<0 && poses[1][1]>0,'both Electron listeners follow the third speaker');
         third=true;
       }
     }
@@ -97,6 +108,14 @@ try {
   v.y=0; // the pavement query after joining a companion
   step(14);
   assert.equal(so.say.length,2);
+  const layer=globalThis.__koopDetail;
+  Object.assign(layer.calendar,{sameLevel,censusTie,introductionTie});
+  game.npc.talkingTo=w.npc.uuid;
+  assert.equal(layer.company(w.npc.uuid,game),'fam','use the walking pair recorded by npc-sim');
+  v.y=3;
+  assert.equal(layer.company(w.npc.uuid,game),undefined,'reject a different floor');
+  v.y=0;
+  delete game.npc.talkingTo;
   let walk=sample(13,true);
   assert.deepEqual(hands(walk),[0]);
   assert.equal(byIndex(walk,0)[2],1,'outside hand');

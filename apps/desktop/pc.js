@@ -137,7 +137,11 @@ async function refresh() {
     if (updating !== request || !data) return;
     state = data; ko = data.ko;
     render(data);
-  } catch { message(text('PC 설정을 열 수 없습니다.', 'Could not read PC settings.'), true); }
+  } catch {
+    if (updating === request) message(text('PC 설정을 열 수 없습니다.', 'Could not read PC settings.'), true);
+  } finally {
+    if (updating === request) updating = null;
+  }
 }
 async function perform(action, id, input) {
   try { return await call(action, id, input); }
@@ -185,16 +189,26 @@ $('chat').onsubmit = async e => {
   $('input').value = ''; render(state);
   append('user', value);
   line = append('reply', text('생각 중입니다. 게임을 계속하셔도 됩니다.', 'Thinking. You can keep playing.'));
-  const reply = await perform('chat', $('model').value, {text:value, revision:state.scene.revision});
+  const { revision } = state.scene;
+  const reply = await perform('chat', $('model').value, {text:value, revision});
   if (line) {
     line.textContent = reply?.text || text('대화가 중단되었습니다.', 'Chat stopped.');
     if (reply?.actor) line.dataset.resident = '1';
   }
-  speaking = false; await refresh();
+  speaking = false;
+  // A completed turn already checked the live scene. Don't wait another
+  // game frame for the keyboard, or let a mid-turn poll lock it again.
+  if (line && reply?.text && revision === state.scene.revision && reply.actor === actor) {
+    updating = null;
+    if (state.ai.task === 'check' || state.ai.task === 'chat') {
+      state = { ...state, ai:{ ...state.ai, task:'' } };
+    }
+    render(state);
+  } else await refresh();
   $('input').focus();
 };
 refresh();
 addEventListener('keydown', event => {
   if (!event.isComposing && (event.key === 'Escape' || event.key === 'F8')) window.close();
 });
-setInterval(() => { if (!document.hidden) refresh(); }, 1500);
+setInterval(() => { if (!document.hidden && !updating) refresh(); }, 1500);

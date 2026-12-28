@@ -11,6 +11,9 @@ import { isMealActivity } from '../../../public/npc/work-day.js';
 async function attachCalendar() {
   const local=globalThis.__koopDetail?.calendar;
   if (!local || location.protocol!=='http:' || location.hostname!=='127.0.0.1' || window!==window.top) return;
+  import('/npc/citizen-ties.js').then(ties=>{
+    Object.assign(local,{sameLevel:ties.sameLevel,censusTie:ties.censusTie,introductionTie:ties.introductionTie});
+  }).catch(()=>{});
   const [daily,core,story,day]=await Promise.all([
     import('/npc/daily-life.js'),import('/npc/core.js'),import('/npc/npc-story.js'),import('/npc/work-day.js')
   ]);

@@ -285,6 +285,8 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
       record.hobby=typeof person.hobby==='string' && Object.hasOwn(voice.interests,person.hobby)?person.hobby:undefined;
       record.seen=tick;
       record.next=Object.hasOwn(next,person.next)?person.next:undefined;
+      record.nextMinute=record.next && Number.isInteger(person.nextMinute) &&
+        person.nextMinute>0 && person.nextMinute<1440 ? person.nextMinute : undefined;
       record.need=Object.hasOwn(needs,person.need)?person.need:undefined;
       if (record.activity!==activity) remember(id,null,activity,3);
       const intent=routine.has(cue)?cue:undefined;
@@ -342,6 +344,7 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
       const facts={activity:r.activity,doing:r.doing,waiting:r.waiting,cue,
         ...(r.hobby && {hobby:r.hobby}),
         ...(r.last && {last:r.last}),...(r.next && {next:r.next}),...(r.need && {need:r.need}),
+        ...(r.nextMinute && {nextMinute:r.nextMinute}),
         ...(report && {event:report}),...(before && {before:before.facts}),...(met && {met})};
       const row=describe(facts);
       facts.cue=row.cue;

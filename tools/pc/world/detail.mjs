@@ -16,26 +16,58 @@ export function profile(name='auto',threads=availableParallelism(),memory=totalm
 }
 
 // Same exact questions in the street and the local settings window.
-export function residentReply(row,text,english,missing) {
+export function residentReply(row,text,english,missing,company) {
   if (!row || typeof text!=='string' || text.length>56) return;
   // Answer only specific questions from firsthand observations. Leave
   // all other turns, promises and transactions with the original game.
   const question=text.trim();
   const i=+!!english;
-  if (/^(?:(?:우리)?(?:음식|주문|주문한거)(?:이|가)?(?:벌써|이제)?나왔(?:어요|어|나요)|isour(?:food|order)here|hasour(?:food|order)arrived)[?？!.]*$/i.test(question.replace(/\s+/g,''))) {
+  const short=question.toLowerCase().replace(/\s+/g,'').replace(/[?？!.]+$/,'').replace(/^혹시/,'');
+  if (/^(?:(?:지금)?누구(?:랑|하고|와)(?:같이|함께)?(?:걸어요|걷고(?:있어요|계세요)|가세요|가요)|whoareyouwalkingwith(?:rightnow)?)$/.test(short)) {
+    const withMe={
+      fam:['가족이랑 같이 걷고 있어요.','I’m walking with my family.'],
+      friend:['친구랑 같이 가는 길이에요.','I’m walking with a friend.'],
+      sch:['같은 학교 다니는 사람이랑 걷고 있어요.','I’m walking with someone from school.'],
+      cow:['같은 직장에 다니는 분이랑 가고 있어요.','I’m walking with someone from work.'],
+      colleague:['동료랑 같이 가는 길이에요.','I’m walking with a colleague.'],
+      nb:['이웃이랑 같이 걷고 있어요.','I’m walking with a neighbour.']
+    };
+    const role=company?.();
+    return typeof role==='string' && Object.hasOwn(withMe,role)?withMe[role][i]:missing;
+  }
+  if (/^(?:(?:우리)?(?:음식|주문|주문한거)(?:이|가)?(?:벌써|이제)?나왔(?:어요|어|나요)|isour(?:food|order)here|hasour(?:food|order)arrived)$/.test(short)) {
     if (row.facts?.doing==='seated') return english?'Nothing has arrived yet.':'아직 나온 건 없어요.';
     return row.facts?.doing==='served'?row.current?.[i]??missing:missing;
   }
+  // Use only the current plan, never a guessed duration, venue or booking.
+  const when=/^(?:다음일정(?:은|이)?(?:몇시|언제)(?:예요|에요|인가요|야)|(?:whenis|whattimeis)yournext(activity|shift|class))$/.exec(short);
+  if (when) {
+    const minute=row.facts?.nextMinute;
+    if (!row.upcoming?.[i] || !Number.isInteger(minute) || minute<=0 || minute>=1440 ||
+        (when[1] && when[1]!=='activity' && row.facts.next!==when[1])) return missing;
+    const hour=Math.floor(minute/60),m=minute%60;
+    const clock=english ? 'Around '+(hour%12||12)+':'+String(m).padStart(2,'0')+(hour<12?' am.':' pm.') :
+      (hour<12?'오전 ':'오후 ')+(hour%12||12)+'시'+(m?' '+m+'분':'')+'쯤이요.';
+    return row.upcoming[i]+' '+clock;
+  }
+  if (/^(?:(?:평소(?:에|엔|에는)?|보통)?(?:한가하면|시간(?:이)?나면|쉴때|쉬는시간|여유가생기면)(?:은|는|엔|에|에는)?(?:보통|주로)?(?:뭐(?:하세요|해요|하고지내세요)|어떻게시간을보내세요)|(?:howdoyouspend|whatdoyoudoin)your(?:spare|free)time)$/.test(short))
+    return row.hobby?.[i]??missing;
+  if (/^(?:지금)?(?:뭐|무엇을)(?:하시는지|하고계신지)궁금해요$/.test(short))
+    return row.current?.[i]??missing;
+  if (/^(?:지금|오늘)?(?:배(?:가)?고프세요|배고파요|출출하세요|areyouhungry)$/.test(short) && row.facts)
+    return row.facts.need==='hungry'?row.condition?.[i]??missing:missing;
+  if (/^(?:지금|오늘)?(?:피곤하세요|피곤해요|많이피곤하시죠|areyoutired)$/.test(short) && row.facts)
+    return row.facts.need==='tired'?row.condition?.[i]??missing:missing;
   if (/^(?:(?:요즘(?:은)?\s*)?(?:취미(?:가|는)?\s*(?:뭐예요|뭐야|어떻게\s*되세요)|(?:뭘|뭐|무엇을)\s*할\s*때(?:가)?\s*(?:(?:가장|제일)\s*)?(?:즐거워요|좋아요|재밌어요)|쉬는\s*날(?:엔|에는)?\s*뭐\s*(?:하세요|해요))|what (?:do you (?:like to do|do) for fun|are your hobbies|is your hobby|makes you (?:happy|happiest)))[?？!. ]*$/i.test(question))
     return row.hobby?.[i]??missing;
   if (/^(?:(?:지금\s*)?(?:뭐|무엇을)\s*(?:하세요|하고\s*(?:있어|있어요|계세요)|해요|해)|what are you (?:doing|up to)(?: (?:now|right now))?)[?？!. ]*$/i.test(question))
     return row.current?.[i]??missing;
-  if (/^(?:(?:지금\s*)?어디(?:로)?\s*(?:가세요|가(?:시)?는\s*(?:길이에요|중이에요|거예요)|가요|가)|where are you (?:going|headed|heading)(?: now)?)[?？!. ]*$/i.test(question))
+  if (/^(?:(?:지금)?어디(?:로)?(?:가세요|가(?:시)?는(?:길이에요|중이에요|거예요|(?:길인)?지궁금해요)|가요|가)|whereareyou(?:going|headed|heading)(?:now)?)$/.test(short))
     return ['food','toward','dog','hike','run','walk','errand','visit','cafe','transit'].includes(row.facts?.doing)
       ? row.current?.[i]??missing : missing;
   if (/^(?:(?:(?:아까|방금|좀\s*전(?:에)?|그\s*전에(?:는)?)\s*)?(?:뭐|무엇을)\s*(?:하다(?:가)?\s*(?:오셨어요|왔어요|왔어)|하고\s*(?:계셨어요|있었어요|있었어))|what were you doing (?:earlier|before(?: this)?|just now))[?？!. ]*$/i.test(question))
     return row.previous?.[i]??missing;
-  if (/^(?:(?:다음|이따|이따가|이제)(?:엔|에는|에)?\s*(?:일정(?:이|은)?\s*뭐예요|뭐\s*(?:하실\s*거예요|할\s*거야|할\s*거예요|하세요))|what(?:'s| is) next(?: for you)?|what (?:will you do|are you doing) next)[?？!. ]*$/i.test(question))
+  if (/^(?:(?:다음|이따|이따가|이제)(?:엔|에는|에)?(?:일정(?:이|은)?뭐예요|뭐(?:하실거예요|할거야|할거예요|하세요|하실(?:계획|생각)(?:이에요|이세요|인지궁금(?:해요|한데요))))|what(?:'s|is)next(?:foryou)?|what(?:willyoudo|areyoudoing)next)$/.test(short))
     return row.upcoming?.[i]??missing;
   if (/^(?:(?:(?:지금|오늘)\s*)?컨디션(?:은|이)?\s*어때(?:요)?|how (?:do you feel|are you feeling)(?: (?:today|now))?)[?？!. ]*$/i.test(question))
     return row.condition?.[i]??missing;
@@ -554,6 +586,47 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
     const freedom=weight*(1-Math.abs(smile)/.65);
     return [head+yaw*weight*(1-Math.abs(head)/.32),q+bend*freedom,smile+expression*freedom];
   }
+  // These are live links from npc-sim.js and npc.js. A prior encounter,
+  // nearby stranger or shared destination cannot establish present company.
+  // Never send the other person's name, ID or relationship list to a worker.
+  const calendar={};
+  function company(id,g=globalThis.__game) {
+    const npc=typeof g?.npc==='function'?g.npc():g?.npc;
+    if (!id || npc?.talkingTo!==id || npc.guestOnly) return;
+    const owner=g.residentBody?.person?.uuid??npc.life?.n?.uuid;
+    // canContact also requires a local phone owner. A visitor without a
+    // resident body may still ask the current person a street question.
+    if (owner && npc.canContact?.(id)===false) return;
+    const live=a=>a?.npc?.uuid && a.npc.uuid!==owner && !a.ab && !a.inside && !a.sit &&
+      !a.fell && !a.re && !(a.kdT>0) && !a._rd && Number.isFinite(a.y);
+    const byId=a=>a?.npc?.uuid===id;
+    const a=npc.active?.find(byId)??npc.crowd?.find(byId);
+    if (!live(a)) return;
+    const b=a._cp || (a.cmp ? npc.active?.find(t=>t?.npc?.uuid===a.cmp) :
+      npc.active?.find(t=>t?.cmp===id));
+    if (!live(b) || b.npc.uuid===id || !(Math.hypot(b.x-a.x,b.z-a.z)<=2.6) ||
+        !calendar.sameLevel?.(a,b)) return;
+    if (a._cp) {
+      if (b._cp!==a || !(npc.active?.includes(b) || npc.crowd?.includes(b))) return;
+      const tie=calendar.censusTie?.(a.npc.sim,b.npc.sim);
+      if (tie) return tie;
+      // Non-census populations keep the relationship calculation private.
+      // Their simulator records the kind when it forms this walking pair.
+      const log=globalThis.__seoulsim?.so?.log??npc.encounters;
+      const peer=b.npc.uuid;
+      if (Array.isArray(log)) for (let j=log.length-1;j>=Math.max(0,log.length-128);j--) {
+        const entry=log[j];
+        if (!Array.isArray(entry) || !((entry[2]===id && entry[4]===peer) ||
+            (entry[2]===peer && entry[4]===id))) continue;
+        if (['fam_walk','cow_walk','sch_walk'].includes(entry[6])) return entry[6].slice(0,3);
+      }
+      return;
+    }
+    const lead=a.cmp?b:a,follow=a.cmp?a:b;
+    const tie=lead.npc.rel?.find?.(r=>r?.[0]===follow.npc.uuid)?.[1];
+    if (follow.cmp!==lead.npc.uuid || !['f','c','n'].includes(tie)) return;
+    return calendar.introductionTie?.(lead.npc,follow.npc);
+  }
   function recall(id,text,english) {
     const row=minds.get(id);
     const g=globalThis.__game;
@@ -564,11 +637,11 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
       if (!guest?.inside || !guest.table || guest.mode!=='sit' || g.npc.canContact?.(id)===false ||
           row?.facts?.doing!==(guest.table.served?'served':'seated')) return;
     }
-    return reply(row,text,english);
+    return reply(row,text,english,undefined,()=>company(id,g));
   }
   const layer=early??{};
   delete layer.desktopPending;
-  globalThis.__koopDetail=Object.freeze(Object.assign(layer,{budget,stats,frame,approach,minds,recall,react,alert:risk,calendar:{},session,
+  globalThis.__koopDetail=Object.freeze(Object.assign(layer,{budget,stats,frame,approach,minds,recall,react,alert:risk,calendar,company,session,
     count:(kind,count)=>kinds.has(kind)?Math.round(count*budget.cars):count}));
 }
 
@@ -579,7 +652,8 @@ export async function attachDetail(page,url,budget) {
   await page.addInitScript({content:'('+installDetail+')('+JSON.stringify({origin,budget})+','+residentReply+')'});
   if (budget.level>=2) {
     // Only the native pose reader needs the full gesture and wardrobe graph.
-    const {installConversations,cues}=await import('./conversations.mjs');
+    const {installConversations}=await import('./conversations.mjs');
+    const {cues}=await import('./gesture-cues.mjs');
     await page.addInitScript(installConversations,{origin,budget,cues});
   }
 }

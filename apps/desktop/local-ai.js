@@ -74,6 +74,18 @@ async function download(fetcher, file, spec, signal, progress) {
   await fs.rename(part, file);
 }
 
+const modelFile = spec => spec.name + '-Q4_K_M.gguf';
+
+// On x64 the small CPU model can read its mapped weights directly. For
+// short chats this saves the startup pass and a second large allocation.
+// Keep the engine's preferred layout for ARM and the larger model.
+function cpuOptions(model, arch = process.arch, available = os.availableParallelism()) {
+  const threads = String(Math.max(1, Math.min(5, Math.floor(available / 2))));
+  const args = ['--threads',threads,'--threads-batch',threads,'--prio','-1','--n-gpu-layers','0'];
+  if (arch === 'x64' && path.basename(model) === modelFile(models.small)) args.push('--no-repack');
+  return args;
+}
+
 function inference() {
   let active;
   function close() {
@@ -88,15 +100,13 @@ function inference() {
     force.unref();
   }
   function launch(executable, model) {
-    const threads = String(Math.max(1, Math.min(5, Math.floor(os.availableParallelism() / 2))));
     const key = randomBytes(32).toString('hex');
     const env = { LLAMA_API_KEY:key };
     for (const name of ['SystemRoot', 'SystemDrive', 'TMPDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'PATH', 'LANG'])
       if (process.env[name]) env[name] = process.env[name];
     const child = spawn(executable, ['--host','127.0.0.1','--port','0','-m',model,'--alias','koop',
       '--offline','--no-mmproj','--no-webui','--no-slots','--reasoning','off','--no-warmup',
-      '--parallel','1','--threads',threads,'--threads-batch',threads,'--prio','-1',
-      '--ctx-size','3072','--n-gpu-layers','0','--cache-ram','0'],
+      '--parallel','1',...cpuOptions(model),'--ctx-size','3072','--cache-ram','0'],
     { cwd:path.dirname(executable), env, windowsHide:true, stdio:['ignore','pipe','pipe'] });
     const stop = new AbortController();
     const unit = active = { child, stop, key };
@@ -133,7 +143,7 @@ function inference() {
       const headers = { Authorization:'Bearer ' + unit.key, 'Content-Type':'application/json' };
       const request = { method:'POST', headers, signal:limit, redirect:'error',
         body:JSON.stringify({ model:'koop', messages, max_tokens:sentence ? 64 : 128,
-          temperature:sentence ? .45 : .55, stream:true }) };
+          temperature:sentence ? .25 : .55, ...(sentence && { repeat_penalty:1.04 }), stream:true }) };
       let response;
       for (;;) {
         response = await fetch(url + '/v1/chat/completions', request);
@@ -186,7 +196,7 @@ function localAi(dir, fetcher = fetch) {
   const runtime = archives[platform];
   const bin = path.join(dir, version);
   const exe = process.platform === 'win32' ? path.join(bin, 'llama-server.exe') : path.join(bin, 'llama-' + version, 'llama-server');
-  const modelPath = spec => path.join(dir, spec.name + '-Q4_K_M.gguf');
+  const modelPath = spec => path.join(dir, modelFile(spec));
   const runner = inference();
   let op, selected, problem, task = '', received = 0, total = 0;
   const verified = new Set();
@@ -272,4 +282,4 @@ function localAi(dir, fetcher = fetch) {
   return { state, run, close, unload:runner.close };
 }
 
-module.exports = { localAi, download };
+module.exports = { localAi, download, cpuOptions };

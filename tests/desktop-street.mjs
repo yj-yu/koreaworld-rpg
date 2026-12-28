@@ -7,6 +7,7 @@ import { residentDetail } from '../apps/desktop/residents.js';
 import { footMarks } from '../apps/desktop/footsteps.js';
 import { streetScript } from '../apps/desktop/street.js';
 import { profile } from '../tools/pc/world/detail.mjs';
+import { installConversations } from '../tools/pc/world/conversations.mjs';
 import { mindBudget, neighbours } from '../tools/pc/world/street-brain.mjs';
 
 const tier = profile('ultra');
@@ -301,6 +302,8 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
 {
   const script = streetScript(true,tier);
   assert.ok(script.includes(String(residentDetail)) && script.includes(String(footMarks)));
+  assert.ok(script.includes(String(installConversations)));
+  assert.ok(!streetScript(false,tier).includes(String(installConversations)),'omit advanced poses from the mini profile');
   const scene = new T.Scene(), pos = new T.Vector3(183639.63,41.283,267245.26);
   const actor = { npc:{ uuid:'walker' }, x:pos.x,y:pos.y,z:pos.z,yaw:0,hdY:0 };
   const before = structuredClone(actor);
@@ -402,6 +405,46 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
   assert.equal(people.get('fourth').onPose,pose);
   limited.release();
   assert.ok([...people.values()].every(p=>p.onPose===pose));
+  // The real walking pair takes turns. There is no copy of the dialogue,
+  // hand animation, mouth animation or timeline in the desktop renderer.
+  const b={...actor,x:actor.x+.8,npc:{uuid:'peer'}};
+  b._cp=actor; actor._cp=b;
+  const second={...p,id:b.npc.uuid};
+  people.set(second.id,second);
+  actors.set(second.id,b);
+  for (const key of actors.keys()) detail.minds.set(key,{cue:'out'});
+  const social={t:0,J:{bubble:1.9},say:[{a:actor,walkWith:b,t0:0,
+    get s(){throw Error('private words');}}]};
+  globalThis.__seoulsim={so:social};
+  const together=residentDetail(detail,()=>true,3,null,installConversations);
+  try {
+    together.update(city,actors);
+    const draw=()=>{social.t+=.05;city.worldFrames=(city.worldFrames||0)+1;advance();};
+    for(let i=0;i<8;i++)draw();
+    assert.ok(bones.Head.quaternion.y>.015,'the speaker glances at the actual other walker');
+    assert.ok(bones.Neck.quaternion.x>0,'brief nod during a turn');
+    assert.equal(globalThis.__koopConversations,undefined,'no extra native gesture stream');
+    b.y+=4;draw();
+    assert.equal(bones.Head.quaternion.y,0,'separate decks cannot share a turn');
+    b.y=actor.y;
+    for(let i=0;i<5;i++)draw();
+    assert.ok(bones.Head.quaternion.y>.015);
+    b._cp=null;draw();
+    assert.equal(bones.Head.quaternion.y,0,'a broken pair is no longer speaking');
+    b._cp=actor;
+    actor.gesture='phone';draw();
+    assert.equal(bones.Head.quaternion.y,0,'leave authored gestures in control');
+    delete actor.gesture;
+    social.say=[];social.t+=2;draw();
+    assert.equal(bones.Head.quaternion.y,0);
+  } finally {
+    together.release();
+    delete globalThis.__seoulsim;
+    delete actor._cp;
+  }
+  assert.deepEqual(actor,before);
+  assert.equal(p.onPose,pose);
+  assert.equal(second.onPose,pose);
   detail.minds.clear();
   console.log('[PASS] PC resident joints, face ownership, actual foot locks, weather, age and GPU release');
 }

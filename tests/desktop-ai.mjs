@@ -3,17 +3,30 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { download, localAi } from '../apps/desktop/local-ai.js';
+import vm from 'node:vm';
+import { download, localAi, cpuOptions } from '../apps/desktop/local-ai.js';
 import { conversation, scene, turn } from '../apps/desktop/dialogue.js';
 import { streetMemory,residentVoice } from '../tools/pc/world/street-memory.mjs';
 import { npkTrait,getNpcTemplates,setNpcTemplates } from '../public/npc/core.js';
 import { citizenMemory } from '../public/npc/citizen-memory.js';
 import { friendIds,sharedOrder } from '../public/npc/bond-greeting.js';
 import { promiseState } from '../public/npc/citizen-promise.js';
-import { residentReply } from '../tools/pc/world/detail.mjs';
+import { residentReply, installDetail, profile } from '../tools/pc/world/detail.mjs';
+import { sameLevel, censusTie, introductionTie } from '../public/npc/citizen-ties.js';
 import { sense } from '../tools/pc/world/mind-scene.mjs';
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'koop-local-ai-'));
+{
+  const small=path.join(dir,'Qwen3-1.7B-Q4_K_M.gguf');
+  for (const [model,arch,n,budget,lean] of [[small,'x64',4,'2',true],[small,'arm64',16,'5',false],
+    ['Qwen3-4B-Instruct-2507-Q4_K_M.gguf','x64',8,'4',false],[small,'x64',1,'1',true]]) {
+    const args=cpuOptions(model,arch,n);
+    assert.equal(args.includes('--no-repack'),lean);
+    for(const flag of ['--threads','--threads-batch']) assert.equal(args[args.indexOf(flag)+1],budget);
+    assert.equal(args[args.indexOf('--n-gpu-layers')+1],'0');
+    assert.equal(args[args.indexOf('--prio')+1],'-1');
+  }
+}
 const file = path.join(dir, 'model.gguf'), part = file + '.part';
 const data = Buffer.from('GGUF:sample');
 const spec = { url:'https://example.invalid/model', size:data.length, hash:createHash('sha256').update(data).digest('hex') };
@@ -45,6 +58,10 @@ const exists = name => fs.stat(name).then(() => true, () => false);
   const memory=streetMemory({count:1,hot:2,cold:2});
   const reply=async()=> (await memory.sample(sense(1,cal,g,null)))[0];
   assert.match(residentReply(await reply(),'취미가 뭐예요?',false),/카메라/);
+  for (const question of ['한가하면 보통 어떻게 시간을 보내세요?', '시간 나면 주로 뭐 하세요?'])
+    assert.match(turn({actor:'1',facts:row},question,true).direct,/카메라/);
+  assert.match(turn({actor:'1',facts:row},'What do you do in your free time?',false).direct,/camera/);
+  assert.equal(turn({actor:'1',facts:row},'시간 나면 저랑 만나실래요?',true).direct,undefined);
   assert.doesNotMatch(JSON.stringify(row),/SECRET/);
   g.npc.talkingTo=null;
   assert.equal((await reply()).hobby,undefined);
@@ -142,6 +159,57 @@ const exists = name => fs.stat(name).then(() => true, () => false);
   } finally { delete globalThis.window; }
   console.log('[PASS] Current-body greeting, repeat visits and shared meals stay grounded and private');
 }
+// Present company requires both a live pair and the game's own relationship
+// selector. A walking companion is neither the player nor an old meeting.
+{
+  const lead={npc:{uuid:'A',age:32,rel:[['PRIVATE','c']]},x:1,y:0,z:1,_escort:true};
+  const follower={npc:{uuid:'PRIVATE',age:29},cmp:'A',x:2,y:0,z:1};
+  const npc={active:[lead,follower],talkingTo:'A'};
+  const g={npc,st:{pos:{x:0,y:0,z:0}},hour:9,renderer:{}};
+  installDetail({budget:profile('full')});
+  const layer=globalThis.__koopDetail;
+  Object.assign(layer.calendar,{sameLevel,censusTie,introductionTie,planAt:()=>{}});
+  globalThis.__game=g;
+  globalThis.window=globalThis;
+  try {
+    const q='지금 누구랑 같이 걸어요?';
+    layer.minds.set('A',{});
+    npc.canContact=()=>false;
+    assert.match(layer.recall('A',q,false),/동료/,'street view has no phone owner');
+    npc.life={n:{uuid:'owner'}};
+    assert.equal(layer.recall('A',q,false),undefined,'respect a request for space');
+    delete npc.life;delete npc.canContact;
+    const current=await scene(sense);
+    assert.match(turn(current,q,true).direct,/동료/);
+    assert.equal(turn(current,q,true).direct,layer.recall('A',q,false));
+    assert.doesNotMatch(JSON.stringify(current),/PRIVATE/);
+    assert.doesNotMatch(turn(current,'잘 지내세요?',true).system,/PRIVATE/);
+    assert.equal(turn(current,'저랑 같이 걷지 않을래요?',true).direct,undefined);
+    lead.npc.rel[0][1]='f';
+    npc.talkingTo='PRIVATE';
+    assert.match(turn(await scene(sense),'Who are you walking with?',false).direct,/a friend/);
+    npc.talkingTo='A';
+    lead.npc.rel[0][1]='n';
+    assert.match(layer.recall('A',q,false),/이웃/);
+    for (const patch of [{cmp:''},{x:5},{y:3},{inside:true},{kdT:1},{ab:true}]) {
+      npc.active=[lead,{...follower,...patch}];
+      assert.equal(layer.recall('A',q,false),undefined);
+    }
+    lead._cp=follower; follower._cp=lead;
+    lead.npc.sim={pop:'census',agent:12,school_id:11};
+    follower.npc.sim={pop:'census',agent:13,school_id:11};
+    npc.active=[lead,follower];
+    assert.match(layer.recall('A',q,false),/학교/);
+    delete follower._cp;
+    assert.equal(layer.recall('A',q,false),undefined);
+    npc.active=[lead];
+    follower._cp=lead;
+    assert.equal(layer.recall('A',q,false),undefined,'no old walking partner after a stream change');
+    assert.match(turn(await scene(sense),q,true).direct,/확실히/);
+    assert.equal(turn({actor:'1',company:'PRIVATE'},q,true).direct,turn({actor:'1'},q,true).direct);
+  } finally {delete globalThis.__game;delete globalThis.__koopDetail;delete globalThis.window;}
+  console.log('[PASS] Live walking pairs, shared roles, no bystanders, old contacts or names');
+}
 // The F8 prompt reads only the citizen in front of the player. Their actual
 // plan and needs stay in the game, as they do in the paired PC observer.
 const actor = { x:0, y:0, z:1, npc:{ uuid:'local', displayName:'private', plan:[[0,24,'work_focus']] } };
@@ -180,6 +248,13 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   }
   assert.match(turn(s,'구급차 왔어요?',true).direct,/확실히/,'a call is not evidence of arrival');
   assert.match(turn(s,'What is next for you?',false).direct,/planning to eat/);
+  assert.match(turn(s,'다음 일정은 언제예요?',true).direct,/확실히/,'a sample fifteen minutes ahead has no exact start time');
+  const shift={...s,facts:{...s.facts,nextMinute:735}};
+  assert.match(turn(shift,'다음 일정은 몇 시인가요?',true).direct,/오후 12시 15분/);
+  assert.doesNotMatch(turn(shift,'무슨 기분이에요?',true).system,/735|12시 15분/);
+  for(const nextMinute of [1440,0,-123,Infinity,12.3,'UNTRUSTED']) {
+    assert.match(turn({...s,facts:{...s.facts,nextMinute}},'다음 일정은 언제예요?',true).direct,/확실히/);
+  }
   assert.match(turn(s,'오늘 점심 뭐 드셨어요?',true).direct,/생각/);
   s.prompt = s.role = s.region = s.facts.text = 'UNTRUSTED';
   s.facts.event.who = 'UNTRUSTED';
@@ -240,14 +315,47 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   assert.match((await ask('오늘 만날까요?')).text,/모르겠/);
   ai.run=async()=> '음식이 나왔어요.';
   assert.match((await ask('배고프세요?')).text,/모르겠/);
+  for (const mixed of ['오늘도 잘 지过了어요.', 'Assistant: 좋아요.', 'https://example.invalid 에서 봐요.']) {
+    ai.run=async()=>mixed;
+    assert.match((await ask('한마디 해주세요.')).text,/모르겠/);
+  }
   s={...s,service:'seated'};
+  ai.run=async()=> '기다리는 동안 잠깐 얘기해요.';
+  assert.match((await ask('기다리면서 뭘 할까요?')).text,/기다리는 동안/);
   const waiting=words.length;
   ai.run=async()=>{ s={...s,service:'served'};return '좀 더 기다려야겠어요.'; };
   assert.equal(await ask('이제 어쩔까요?'),undefined);
   assert.equal(words.length,waiting,'a message from before the tray arrived stays private');
+  ai.run=async (_,id,messages)=>{
+    assert.equal(messages.length,2,'no stale table history after service');
+    return '냄새가 참 좋아요.';
+  };
+  assert.match((await ask('어떤 느낌인가요?')).text,/냄새/);
   s={...s,service:undefined};
   ai.run=async()=> '산책이 좋아요. 어제는 빵을 먹었어요.';
   assert.equal((await ask('뭐가 즐거워요?')).text,'산책이 좋아요.');
+  s={...s,facts:{activity:'out',doing:'food',next:'shift',hobby:'골목 카페,편집숍 나들이'}};
+  let prompt;
+  ai.run=async (_,id,messages)=>{prompt=messages;return '조용한 분위기가 마음에 들어요.';};
+  const hobby=(await ask('취미가 뭐예요?')).text;
+  assert.match(hobby,/카페/);
+  assert.equal(prompt,undefined);
+  await ask('어떤 점이 제일 마음에 들어요?');
+  assert.deepEqual(prompt.slice(1,-1),[{role:'user',content:'취미가 뭐예요?'},{role:'assistant',content:hobby}]);
+  await ask('더 이야기해 주세요.');
+  assert.equal(prompt.length,4,'only the preceding free turn survives');
+  assert.doesNotMatch(JSON.stringify(prompt.slice(1)),/취미|카페/);
+  const plan=(await ask('다음 일정은 뭐예요?')).text;
+  assert.match(plan,/일을 시작/);
+  s={...s,facts:{activity:'out',doing:'food'}};
+  await ask('그건 어때요?');
+  assert.equal(prompt.length,2,'no stale plan, earlier hobby or prior preference');
+  assert.doesNotMatch(JSON.stringify(prompt),/취미|카페|일을 시작|분위기/);
+  s={...s,facts:{hobby:'골목 카페,편집숍 나들이'}};
+  await ask('취미가 뭐예요?');
+  assert.match((await ask('기억나요?')).text,/확실히/);
+  await ask('그 얘기 더 해 주세요.');
+  assert.equal(prompt.length,2,'a different topic supersedes the hobby, no uncertain reply in model history');
   s={...s,actor:''};
   words.length=0;
   ai.run=async (_,id,messages,partial,sentence)=>{
@@ -258,6 +366,50 @@ assert.deepEqual(sense(1, calendar, local, null).people, []);
   assert.equal((await ask('안녕하세요!')).text,'안녕하세요. 반가워요.');
   assert.deepEqual(words,['안녕'],'the guide retains streaming');
   console.log('[PASS] F8 and street facts, no model on direct questions, private character sessions and late answers');
+}
+{
+  // Replay the panel script with a slow game renderer. An old state poll
+  // can still say "chat" several frames after the reviewed turn returned.
+  const elements=new Map(), requests=[];
+  function element(id) {
+    if (!elements.has(id)) elements.set(id,{dataset:{},classList:{toggle(){}},add(){},setAttribute(){},
+      append(){},replaceChildren(){},scrollIntoView(){},focus(){this.focused=true;}});
+    return elements.get(id);
+  }
+  const document={documentElement:{},getElementById:element,createElement:()=>element(Symbol())};
+  const data=(task='',revision=2)=>({ko:true,enabled:true,scene:{actor:String(revision),session:1,revision},
+    ai:Object.freeze({task,engine:true,free:1e9,supported:true,list:[{id:'small',name:'Qwen',size:1e9,installed:true}]})});
+  const pc={onWords(){},call:action=>new Promise(resolve=>requests.push({action,resolve}))};
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  let poll;
+  vm.runInNewContext(await fs.readFile('apps/desktop/pc.js','utf8'),{window:{pc},document,Option:class {},
+    addEventListener(){},setInterval:fn=>{poll=fn;}});
+  requests.shift().resolve(data()); await flush();
+  const input=element('input');
+  const submit=()=>{
+    input.value='안녕하세요'; input.focused=false;
+    const done=element('chat').onsubmit({preventDefault(){}});
+    assert.ok(input.disabled);
+    return done;
+  };
+  const first=submit();
+  const chat=requests.shift();
+  assert.equal(chat.action,'chat');
+  poll(); requests.shift().resolve(data('check')); await flush();
+  poll(); poll();
+  assert.equal(requests.length,1,'keep a single background read in flight');
+  const old=requests.shift();
+  chat.resolve({text:'반갑습니다.',actor:'2'}); await flush();
+  assert.ok(input.focused && !input.disabled,'ready without another game frame');
+  assert.equal(requests.length,0);
+  old.resolve(data('chat')); await first; await flush();
+  assert.ok(!input.disabled,'late state cannot lock the keyboard');
+  const interrupted=submit();
+  requests.shift().resolve(undefined); await flush();
+  assert.ok(input.disabled && !input.focused,'cancelled turns wait for a fresh identity');
+  requests.shift().resolve(data('',3)); await interrupted;
+  assert.ok(!input.disabled && input.focused);
+  console.log('[PASS] F8 unlocks after a validated reply, coalesces polls and waits on interruption');
 }
 try {
   const ai = localAi(dir, () => assert.fail('unexpected network access'));

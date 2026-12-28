@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { createBody } from '../../../public/people/pose.js';
 import { createPoser } from '../../../public/people/poser.js';
 import { at } from '../../../public/people/gestures.js';
-import { actions } from './conversations.mjs';
+import { actions } from './gesture-cues.mjs';
 
 export const armJoints=['L','R'].flatMap(s=>['Shoulder','UpperArm','LowerArm','Wrist'].map(n=>n+'.'+s));
 export const fittedJoints=armJoints.concat(['L','R'].flatMap(s=>['Index','Middle','Ring','Pinky','Thumb']

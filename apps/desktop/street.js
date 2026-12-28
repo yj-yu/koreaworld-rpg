@@ -5,6 +5,7 @@ const path = require('node:path');
 const root = existsSync(path.join(__dirname, 'world', 'detail.mjs')) ?
   path.join(__dirname, 'world') : path.resolve(__dirname, '../../tools/pc/world');
 const { profile, installDetail, residentReply } = require(path.join(root, 'detail.mjs'));
+const { installConversations } = require(path.join(root, 'conversations.mjs'));
 const { sense, showMinds } = require(path.join(root, 'mind-scene.mjs'));
 const { streetMemory, mindBudget, residentVoice } = require(path.join(root, 'street-memory.mjs'));
 const patrolPath = path.join(__dirname, 'world', 'road-patrol.js');
@@ -69,10 +70,10 @@ function streetScript(enough, hardware = profile()) {
   const worker = '(' + workerMain + ')(' + streetMemory + ',' + JSON.stringify(limits) + ',' + residentVoice + ')';
   return '(' + desktopStreet + ')(window,' + [installDetail, sense, showMinds, captureLoad,
     JSON.stringify(budget), JSON.stringify(worker), JSON.stringify(counts), roadBridge, createRoadPatrol,
-    sceneLights, residentReply, residentDetail, footMarks].join(',') + ')';
+    sceneLights, residentReply, residentDetail, footMarks, tier.level>=2 ? installConversations : 'null'].join(',') + ')';
 }
 
-function desktopStreet(page, install, observe, present, load, budget, source, counts, bridge, patrol, lighting, reply, faces, steps) {
+function desktopStreet(page, install, observe, present, load, budget, source, counts, bridge, patrol, lighting, reply, faces, steps, turns) {
   const early = page.__koopDetail;
   if (page !== page.top || early && !early.desktopPending) return;
   install({ budget:Object.freeze(budget), early, session:sessionFor }, reply);
@@ -85,7 +86,7 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
   // The scene owns the GPU buffers. No independent animation loop and no
   // effect on call eligibility or driving at any graphics setting.
   const reduced = page.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const actors = new Map(), residents = faces?.(layer,allow,budget.level,steps);
+  const actors = new Map(), residents = faces?.(layer,allow,budget.level,steps,turns);
   let ownerDispatch, lights, removeLights, headroom = false;
   function allow(g) {
     return headroom && !closed && page.__game === g && page.__koopApp === 'desktop' &&
@@ -207,6 +208,9 @@ function desktopStreet(page, install, observe, present, load, budget, source, co
     // Use the live game's own selectors. Old packs can still report visible
     // actions and street events even when they lack the schedule helpers.
     try {
+      import(new URL('npc/citizen-ties.js',page.location.href).href).then(ties=>{
+        Object.assign(layer.calendar,{sameLevel:ties.sameLevel,censusTie:ties.censusTie,introductionTie:ties.introductionTie});
+      }).catch(()=>{});
       const [daily, core, story, day] = await Promise.all(['daily-life','core','npc-story','work-day']
         .map(name => import(new URL('npc/' + name + '.js', page.location.href).href)));
       Object.assign(layer.calendar, { cache:new WeakMap(), dailyNeeds:daily.dailyNeeds, sleepPeriod:daily.sleepPeriod,

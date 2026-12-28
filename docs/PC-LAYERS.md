@@ -96,10 +96,15 @@
 
 **1.6 시민의 하루와 로컬 대화**
 
+- 지금 같이 걷는 사람을 물으면 `detail.mjs`의 `company`로 대화 시점에만 확인한다. `npc-sim.js`가 만든 양방향 `_cp` 또는 `npc.js`의 `cmp` 연결과 실제 관계가 필요하다. 둘 다 같은 층의 2.6 m 안에 있어야 한다. 과거 만남이나 같은 길에 있다는 이유만으로 동행을 만들지 않는다.
+- 두세 명이 대화를 주고받을 때 Electron은 `conversations.mjs`로 기존 화자, 청자, 발언 시간을 읽는다. 문장 내용은 읽지 않는다. 머리와 목, 표정만 기존 관절 전송 전에 더한다. 손 동작과 입은 게임에 맡긴다. 네이티브 변환용 손 동작 표는 `gesture-cues.mjs`에 둔다. 거리 디테일이 꺼지거나 인물이 바뀌면 동작을 이어받지 않는다.
+- “다음 일정은 몇 시예요?”에는 오늘 일과표의 두 구간이 맞닿을 때만 시작 시각을 분 단위로 표시한다. 15분 뒤의 활동을 관찰한 것만으로 시작 시간을 정하지 않는다. 시각은 정해진 답변을 만드는 데만 쓰고 모델에 보내지 않는다.
+- x64에서 1.7B는 `--no-repack`으로 시작해 가중치 복사와 첫 대화의 준비 시간을 줄인다. 연속 대화에서는 한 문장당 시간이 늘 수 있다. ARM과 4B는 기존 설정을 쓴다. 같은 질문으로 첫 답변과 후속 답변, 엔진 최대 메모리를 나눠 측정한다.
 - 길에서 “지금 뭐 하세요?”, “방금 뭐 하고 계셨어요?”, “다음 일정은 뭐예요?”, “오늘 컨디션 어때요?”라고 물어본다. 일반 대화에는 모델 설치가 필요 없다. 약속, 주문, 보호 규칙이 먼저다. 아는 내용이 없으면 기존 대화가 이어진다.
 - `sense`는 게임의 시계, `planAt`, `sleepPeriod`, `dailyNeeds`와 실제 동작을 읽는다. 다음 90분 안에 시작하는 첫 구간만 계획으로 표시한다. 식사하러 가는 길, 가게 앞 정지, 간식을 먹는 동작을 따로 구분한다. 본 적 없는 식사, 결제, 새벽의 다음 날 일과를 만들지 않는다.
 - 직전 행동은 연속으로 관찰한 사람마다 하나만, 게임 시간 한 시간 미만 보관한다. 주변 사람의 욕구 단서는 같은 일과와 같은 게임 분 안에서 재사용한다. 대화 상대는 매번 새로 읽는다. 일과표와 주소는 게임 안에 남는다.
 - F8은 같은 `residentReply`로 사실 질문을 먼저 처리한다. 자유 대화에는 설치 파일의 `buildCitizenPrompt`와 확인된 문장, 해당 대화의 최근 두 차례만 쓴다. 모델은 창에서 질문을 보낼 때만 실행한다. 시민, 몸, 문서, 모델이 바뀌면 대화 이력을 비운다. `node tests/desktop-ai.mjs`와 `npm run test:pc-minds`로 확인한다.
+- “취미가 뭐예요?” 다음에 “어떤 점이 좋아요?”를 묻는다. 취미, 현재 활동, 다음 계획, 컨디션에 대한 앞선 답변이 지금도 확인될 때만 바로 다음 자유 대화 한 번에 그 문답을 붙인다. 배식이나 주제가 바뀌면 지운다. 답변을 확인한 뒤에는 새 프레임을 기다리지 않고 입력을 열되 취소되면 먼저 상대를 다시 확인한다.
 - F8에서 “저 기억하세요?”, “우리 친구예요?”, “인사 약속 기억나요?”, “같이 식사한 적 있어요?”를 확인한다. 현재 몸의 `social.journal`, `friendIds`, `promiseState`, `sharedOrder`를 읽는다. 같은 세계에서 다른 자리에 앉은 친구와 실제로 받은 주문만 회상한다. 약속을 바꾸거나 관계 점수를 올리지 않는다. 명단, 약속 장소, 주문 내용은 게임에 남긴다. 관찰 중 몸이나 기록이 바뀌면 이전 작업의 답도 버린다.
 
 **1.5 교통사고와 출동**
@@ -262,10 +267,15 @@ Keep ordinary source checks short. Run the following manually for delayed locati
 
 **A resident's day and local dialogue in 1.6**
 
+- Ask `company` in `detail.mjs` about current companions only at the moment of dialogue. Require a reciprocal `_cp` from `npc-sim.js` or a `cmp` link from `npc.js` with a confirmed relationship. Both people must be on the same level within 2.6 m. A previous meeting or shared route cannot establish a pair.
+- Electron reuses `conversations.mjs` to follow the current speaker and listeners in pairs and trios. It reads timing without the line of dialogue. Blend only the head, neck and expression before the existing joint upload. Keep hands and mouth under game control. The native gesture table stays in `gesture-cues.mjs`. Discard pose history when detail stops or a person changes.
+- Answer “When is your next activity?” to the nearest game minute only when two consecutive intervals meet today. A sample 15 minutes ahead cannot establish the start time. Use that time only in the direct answer. Keep it out of the prompt.
+- On x64, launch 1.7B with `--no-repack` to save a copy of the weights and reduce startup time. Later turns can take longer. Keep engine defaults for ARM and 4B. Measure the first answer, follow-up answers and peak engine memory separately on the same questions.
 - Ask “What are you doing?”, “What were you doing earlier?”, “What is next for you?” or “How are you feeling?” in the street without installing a model. Promises, orders and safety rules have priority. When there is no observation, the original dialogue continues.
 - Use the street clock and the game's own `planAt`, `sleepPeriod` and `dailyNeeds`. Only the immediate next interval starting within 90 minutes can be a plan. Distinguish walking to eat, stopping outside a shop and visibly having a snack. Never infer a purchase, completed meal or tomorrow's schedule.
 - Keep one previous observed activity for less than a game hour per continuously observed resident. Reuse ambient needs within the same schedule interval and game minute. Always resample the conversation partner. The calendar and addresses stay in the game.
 - F8 handles exact questions with the same `residentReply` first. For open questions use the installed `buildCitizenPrompt`, confirmed lines and up to two recent exchanges from that conversation. Run the optional model only on an explicit request from the local panel. Clear context on changes of resident, player body, document and model. Test with `node tests/desktop-ai.mjs` and `npm run test:pc-minds`.
+- Ask “What is your hobby?” then “What do you like about it?”. Carry a reply about a hobby, current activity, next plan or condition into the very next open question only if it still matches a live observation. Drop it when service or topic changes. Unlock the input after a validated answer without waiting for another game frame. On interruption, recheck the partner first.
 - In F8 ask “Do you remember me?”, “Are we friends?”, “Do you remember our greeting?” and “Have we eaten together?”. Read the current body's `social.journal`, `friendIds`, `promiseState` and `sharedOrder`. A shared meal requires a friend, the same world and a served order with distinct seats. Leave agreements and affinity alone. Keep contacts, meeting places and order details in the game. Discard outstanding work on a body or journal change.
 
 **Road response in 1.5**

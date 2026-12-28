@@ -50,7 +50,7 @@
       {
         "from": "../../tools/pc/world",
         "to": "world",
-        "filter": ["detail.mjs", "mind-scene.mjs", "street-memory.mjs"]
+        "filter": ["detail.mjs", "mind-scene.mjs", "street-memory.mjs", "conversations.mjs"]
       },
       {
         "from": "../../public/traffic-ext",

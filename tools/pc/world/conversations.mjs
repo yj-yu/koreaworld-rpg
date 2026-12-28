@@ -1,11 +1,6 @@
-// Only installed on the private PC page. All participants, speaking turns
-// and authored gestures come from the game. A turn contains no dialogue.
-import { GESTURES } from '../../../public/people/gestures.js';
-
-export const actions=['talk_hand','talk_both','wave_small','wave','point','give','take',
-  'think','laugh','surprise','v_sign','hips','cheer','high_five','reach','beckon',
-  'thumb_up','shrug','big_heart','smile_hair','hug','tears'];
-export const cues=Object.fromEntries(actions.map((name,i)=>[name,[i+1,GESTURES[name].seconds]]));
+// All participants and speaking turns come from the game. No text is read.
+// The private native bridge also supplies the hand animation table. Electron
+// keeps the game's own hands, mouth and gestures, and reads only face poses.
 
 // Self-contained for page.addInitScript. Keep clocks outside pooled actors.
 // The game supplies the pairs. There is no neighbour search or new activity.
@@ -24,7 +19,7 @@ export function installConversations({origin,budget,cues}) {
     (a.gaitMode<0 && a.gaitMode!==-3) || globalThis.__koopDetail?.alert?.(a);
   // Respect the original hand assignments in people/habits.js. A briefcase
   // or cane leaves the left hand free, a cup or shopping bag the right.
-  const both=new Set(['talk_both','give','take','think','surprise','hips','cheer',
+  const both=cues && new Set(['talk_both','give','take','think','surprise','hips','cheer',
     'shrug','big_heart','hug','tears'].map(name=>cues[name][0]));
   const available=a=>{
     if (a.hH || a.hih || a.strl || a.soloCanopy || a.sharedCanopy || a.passGrip ||
@@ -36,7 +31,7 @@ export function installConversations({origin,budget,cues}) {
   };
   const distance=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
   let past=new WeakMap(),requests=new WeakMap(),previous,previousFrame;
-  globalThis.__koopConversations=(viewer,owner,frame)=>{
+  const projectFrame=(viewer,owner,frame)=>{
     if (!viewer || owner!==previous || frame<previousFrame) {
       past=new WeakMap();requests=new WeakMap();
     }
@@ -45,6 +40,12 @@ export function installConversations({origin,budget,cues}) {
     const cast=new Map();
     const so=globalThis.__seoulsim?.so;
     function observe(a,face) {
+      // Spoken turns between companions and small groups are the only
+      // addition to the installed renderer. Its direct chat already animates.
+      if (!cues && (a.act || a.st?.scene || a.grT>0 || a.talkT>0 || a.chatGaze)) {
+        past.delete(a);
+        return;
+      }
       if (!(a.st?.peer || a._cp || a.grT>0 || a.talkT>0 || past.has(a)) ||
           !a.npc?.uuid || a.npc.uuid===owner || !(distance(a,viewer)<radius*radius) ||
           !(Math.abs(a.y-viewer.y)<2) || blocked(a)) {
@@ -141,7 +142,7 @@ export function installConversations({origin,budget,cues}) {
           voice=k*(.18+.09*Math.sin(s*22+seed*4)+.065*Math.sin(s*14.1));
           brow=.31*beat(s,.08,.75);
         };
-        const move=(name,s,scale=1,len=cues[name]?.[1])=>{
+        const move=(name,s,scale=1,len=cues?.[name]?.[1])=>{
           if (!Object.hasOwn(cues,name) || !(s>=0 && s<len)) return;
           hand=cues[name][0];elapsed=s;strength=scale*envelope(s,len,Math.min(.34,len*.32));
         };
@@ -212,7 +213,7 @@ export function installConversations({origin,budget,cues}) {
           if (!speaking) {
             brow=.22*k;
             if (!walk && !formal && seed>.65) bend+=.032*beat(s,delay+.6,.46);
-          } else {
+          } else if (cues) {
             speak(s,len);
             // A companion keeps a smaller gesture on the outside hand.
             if (walk) side=turnTo>0?1:-1;
@@ -237,6 +238,7 @@ export function installConversations({origin,budget,cues}) {
         if (Math.abs(face[3])<.65) face[3]=clamp(face[3]+last.joy*(1-Math.abs(face[3])/.65),-1,1);
         if (st?.loud || st?.scene==='quarrel') face[3]=Math.min(0,face[3]);
       }
+      if (!cues) return;
       // Ease one motion away before switching sides or starting another.
       const free=available(a);
       if (free!==2) {
@@ -262,6 +264,10 @@ export function installConversations({origin,budget,cues}) {
     return {observe,finish(seen) {
       if (!cast.size) return;
       turns();
+      if (!cues) {
+        for (const [a,row] of cast) project(a,row,seen);
+        return;
+      }
       const out=[];
       for (const [a,row] of cast) {
         const action=project(a,row,seen);
@@ -280,4 +286,6 @@ export function installConversations({origin,budget,cues}) {
       return selected.sort((a,b)=>a[0]-b[0]);
     }};
   };
+  if (!cues) return projectFrame;
+  globalThis.__koopConversations=projectFrame;
 }

@@ -1,11 +1,12 @@
 // The street already animates the resident, fits clothes and writes the
 // joints once for the main view, shadows and mirrors. Add the PC reaction
 // after the authored pose and before the same joint upload. No actor writes.
-function residentDetail(layer, allow, tier, makeSteps) {
+function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
   const limit = [0,4,8,12][tier];
   const bound = new Map();
   const info = { attached:0, reactions:0, marks:0 };
   let sample = 0;
+  let turns, frame = 0, until = -Infinity;
   let game, stage, levels, finish, end, steps, rotation, angles, failed = false;
 
   function release() {
@@ -13,6 +14,8 @@ function residentDetail(layer, allow, tier, makeSteps) {
     bound.clear();
     if (stage && stage.finish === end) stage.finish = finish;
     steps?.release();
+    turns = null;
+    until = -Infinity;
     game = stage = levels = finish = end = steps = rotation = angles = null;
     info.attached = info.marks = 0;
   }
@@ -29,6 +32,31 @@ function residentDetail(layer, allow, tier, makeSteps) {
     angles.set(pitch * share, yaw * share, 0, 'YXZ');
     joint.quaternion.multiply(rotation.setFromEuler(angles));
   }
+  // Observe the same people the stage is about to draw. Group membership
+  // and speaking order come from the native turn reader, never the text.
+  function conversation() {
+    frame++;
+    const social = globalThis.__seoulsim?.so, t = social?.t;
+    if (!Number.isFinite(t)) return;
+    if (social.say?.length) until = t + .6;
+    else if (t > until || t < until - .6) return;
+    const owner = game.residentBody?.person?.uuid ?? game.npc.life?.n?.uuid;
+    let cast;
+    for (const ref of bound.values()) {
+      const {a,p} = ref;
+      if (!(a._cp || a.st?.peer) || !available(a,p) || a.hih || a.snack > 0 ||
+          !Number.isFinite(a.yaw)) continue;
+      cast ||= turns(game.st.pos,owner,game.worldFrames);
+      const pose = ref.poseRow ||= [0,0,.5,0,0];
+      pose[1] = ref.head = (a.hdY || 0) + .3 * (a.eyeYaw || 0);
+      pose[2] = .5;
+      pose[3] = ref.smile = p.info?.slots?.[0]?.uMood?.[0] || 0;
+      pose[4] = t;
+      ref.frame = frame;
+      cast.observe(a,pose);
+    }
+    cast?.finish();
+  }
   function expression(ref, bones) {
     const { a, p } = ref;
     // Mouth and hand contact, looking at the player, checking traffic,
@@ -41,11 +69,17 @@ function residentDetail(layer, allow, tier, makeSteps) {
     const head = (a.hdY || 0) + .3 * (a.eyeYaw || 0), smile = mood[0];
     const time = levels.clock.value, owner = game.residentBody?.person?.uuid ?? game.npc.life?.n?.uuid;
     // Neutral posture is .5 in the existing bridge's two-part encoding.
-    const result = layer.react(a,time,head,.5,smile,game.st.pos,owner);
+    const row = ref.frame === frame && ref.poseRow;
+    const responding = row && !layer.alert?.(a) &&
+      (row[1] !== ref.head || row[2] !== .5 || row[3] !== ref.smile);
+    const result = responding ? row : layer.react(a,time,head,.5,smile,game.st.pos,owner);
     if (!result) return;
-    const yaw = Math.max(-.24,Math.min(.24,result[0]-head));
-    const pitch = result[1] < .5 ? -result[1]*.14 : (result[1]-.5)*.44;
-    const joy = result[2] - smile;
+    // The native face row starts with its actor index. The three values
+    // from react start at head yaw. Read either layout without a slice.
+    const yaw = Math.max(-.24,Math.min(.24,responding ? row[1]-ref.head : result[0]-head));
+    const posture = responding ? row[2] : result[1];
+    const pitch = posture < .5 ? -posture*.14 : (posture-.5)*.44;
+    const joy = responding ? row[3]-ref.smile : result[2]-smile;
     if (!(Math.abs(yaw) + Math.abs(pitch) + Math.abs(joy) > .002)) return;
     // Use the live neck and head axes, never turn the whole person or a
     // carried item. The clip player resets these two joints on each pose.
@@ -69,9 +103,12 @@ function residentDetail(layer, allow, tier, makeSteps) {
     angles = new g.THREE.Euler();
     const original = finish = stage.finish;
     steps = makeSteps?.(g, tier);
+    turns = makeTurns?.({budget:layer.budget});
     // Read the completed per-foot locks once. Never advance the clock or
     // repeat this work on a mirror, map or shadow pass.
     end = function() {
+      if (turns && stage === av && end === stage.finish) try { conversation(); }
+      catch { turns = null; frame++; }
       const result = original.call(this);
       if (stage === av && end === stage.finish) try {
         if (!allow(g)) release();

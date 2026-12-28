@@ -51,6 +51,9 @@ async function scene(observe) {
       import(new URL('npc/' + n + '.js', location.href).href)));
     Object.assign(calendar, ...parts);
   } catch {}
+  if (!calendar.sameLevel && (nearby?.cmp || nearby?._cp || nearby?._escort)) try {
+    Object.assign(calendar, await import(new URL('npc/citizen-ties.js',location.href).href));
+  } catch {}
   result.role = calendar.storyRole?.(person);
   // Use the current body's own relationship book on demand. Keep the
   // contact list, locations, receipt contents and all journal text here.
@@ -82,6 +85,7 @@ async function scene(observe) {
     return { actor:'', name:'', session:result.session };
   if (seat) result.service = seat.served ? 'served' : 'seated';
   if (nearby && pos) {
+    result.company = window.__koopDetail?.company?.(id,g);
     // Use the same expressed traits as gait and idle cues. No personality
     // vector, biography or relationship score crosses into inference.
     const trait = nearby.b5;
@@ -99,7 +103,8 @@ async function scene(observe) {
       const last = f && current !== f.doing ? f.doing : f?.last;
       const fresh = f?.cue === 'witness' && f?.event;
       result.facts = { activity:row.activity, doing:current, waiting:row.waiting, last,
-        next:row.next, need:row.need, hobby:row.hobby, met:f?.met, event:f?.event, before:f?.before,
+        next:row.next, nextMinute:row.nextMinute, need:row.need, hobby:row.hobby,
+        met:f?.met, event:f?.event, before:f?.before,
         cue:fresh ? 'witness' : f?.met || row.cue || sample.weather };
     }
   }
@@ -108,7 +113,7 @@ async function scene(observe) {
 
 // Ground a free turn in the same lines as in-game recall. Both text and
 // ordering are local. Do not accept a page-supplied prompt or biography.
-function turn(s, question, ko) {
+function turn(s, question, ko, previous) {
   const i = ko ? 0 : 1;
   const region = typeof s.region === 'string' && /^[가-힣]{2,9}(?: [가-힣]{2,8})?$/.test(s.region) ? s.region : '대한민국';
   const hour = Number.isInteger(s.hour) && s.hour >= 0 && s.hour < 24 ? s.hour : 12;
@@ -122,7 +127,7 @@ function turn(s, question, ko) {
   if (s.paused) return { direct:ko ? '아직은 조금 더 시간이 필요해요.' : 'I need a little more time.' };
   const row = voice.describe(s.facts);
   const unknown = ko ? '그건 제가 확실히 말씀드리기 어려워요.' : 'I can’t say for sure.';
-  const direct = residentReply(row ? { ...row,facts:s.facts } : {}, question, !ko, unknown);
+  const direct = residentReply(row ? { ...row,facts:s.facts } : {}, question, !ko, unknown, () => s.company);
   if (direct) return { direct };
   // Never accept, renew or decline a promise in this window. The game
   // handles that when the two people actually meet.
@@ -157,12 +162,18 @@ function turn(s, question, ko) {
   const facts = row ? [row.hobby, row.previous, row.current, row.upcoming, row.condition, row.meeting,
     row.report, row.call !== row.action && row.call, row.help !== row.action && row.help, row.police, row.ambulance]
     .filter(Boolean).map(pair => pair[i]).join(' ') : '';
-  const grounding = ko ? ' 과거 경험이나 가게 이름을 만들지 마세요. 계획은 아직 안 한 일입니다. 내 상황은 이래요. ' :
-    ' Use these facts about yourself. A plan is not a completed act. Do not invent past events or names. ';
-  const instruction = ko ? ' 지금 느끼는 점이나 바람을 짧은 한국어 한 문장으로만 답하세요.' :
-    ' Answer in one short English sentence about your feelings or wishes right now.';
   const shared = [friend || returning,promise,dinner].filter(Boolean).join(' ');
-  return { system:context + grounding + facts + (shared ? ' ' + shared : '') + instruction };
+  const day = [facts,shared].filter(Boolean).join(' ');
+  const lines = [context];
+  if (day) lines.push(day);
+  if (row?.upcoming) lines.push(ko ? '계획은 아직 안 한 일이에요.' : 'A plan has not happened yet.');
+  lines.push(ko ? '한국어로 10단어 이내로만 답하세요. 인사말, 질문 반복 없이 한 문장으로.' :
+    'In one short English sentence, give your own thoughts without repeating the question.');
+  // Let "what do you like about it?" refer to the preceding answer only
+  // when it is still a verbatim, current observation about this person.
+  const follow = !!previous && [row?.hobby,row?.current,row?.upcoming,row?.condition]
+    .some(pair => pair?.[i] === previous);
+  return { system:lines.join('\n'), follow };
 }
 
 // Only the guide streams unreviewed tokens. On the small model the next
@@ -176,6 +187,12 @@ function opinion(text,s,ko) {
   const row = voice.describe(s.facts);
   const i = ko ? 0 : 1;
   const unsure = ko ? '그건 잘 모르겠어요.' : 'I’m not sure about that.';
+  // A tiny model can switch scripts or expose a prompt fragment mid-line.
+  // Fall back to this person's own observations, never that fragment.
+  if ((ko ? !/[가-힣]/.test(line) || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(line) :
+    !/[a-z]/i.test(line) || /[가-힣\p{Script=Han}]/u.test(line)) ||
+    /<\||https?:\/\/|(?:^|\s)(?:system|assistant|user|내 일상|My day)\s*[:：]|(?:언어|인공지능)\s*모델|\bas an ai\b/i.test(line))
+    return row?.condition?.[i] || row?.current?.[i] || unsure;
   if (/(?:우리|저희)(?:는|가|랑|하고)?\s*(?:정말|오랜|좋은|가까운|친한)?\s*(?:절친|친구|연인|가족)|\bwe(?:'re|’re| are) (?:close |best |old )?(?:friends|a couple|family)\b/i.test(line))
     return s.friend === true ? (ko ? '우리 친구잖아요.' : 'We’re friends.') : unsure;
   if (/(?:주문|음식|요리)(?:이|가|한\s*게)?\s*(?:다|벌써|방금)?\s*나왔|\b(?:order|food) (?:has arrived|is here)\b/i.test(line))
@@ -191,15 +208,19 @@ function opinion(text,s,ko) {
 // The only history is a bounded pair of turns in this panel. A new
 // character, body, document or model starts with an empty conversation.
 function conversation(ai, read, ko) {
-  let serial = 0, revision = 0, actor, session, model, paused, history = [], typing = false;
-  function clear() {
+  let serial = 0, revision = 0, actor, session, model, paused, service, history = [], topic, typing = false;
+  function forget() {
     history = [];
+    topic = undefined;
+  }
+  function clear() {
+    forget();
     serial++;
     if (typing) ai.close();
   }
   function reset() {
     clear();
-    actor = session = model = paused = undefined;
+    actor = session = model = paused = service = undefined;
     revision++;
   }
   function sync(s) {
@@ -210,6 +231,9 @@ function conversation(ai, read, ko) {
       paused = s.paused;
       revision++;
     }
+    // The partner may remain seated when the tray arrives. Do not put
+    // a previous "we are waiting" into the next turn's model history.
+    if (service !== s.service) { service = s.service; forget(); }
     // Do not pass actor IDs to either the panel or the model.
     return { ...s, actor:actor ? String(revision) : '', revision };
   }
@@ -222,12 +246,12 @@ function conversation(ai, read, ko) {
     try {
       const s = await read(true);
       if (!alive() || sync(s).revision !== input.revision) return;
-      if (model !== id) { history = []; model = id; }
+      if (model !== id) { forget(); model = id; }
       const user = { role:'user', content:value.trim() };
-      const { direct, system } = turn(s, user.content, ko);
+      const { direct, system, follow } = turn(s, user.content, ko, topic?.[1].content);
       let text = direct;
       if (!text) {
-        const messages = [{ role:'system', content:system }, ...history, user];
+        const messages = [{ role:'system', content:system }, ...(follow ? topic : history), user];
         text = await ai.run('chat', id, messages, line => {
           if (!s.actor && alive()) sender.send('koop:words', sanitizeLlmReply(line));
         }, s.actor ? sentence : undefined);
@@ -240,9 +264,11 @@ function conversation(ai, read, ko) {
       // Use the existing transcript's scroll-to-latest path for the final
       // reviewed sentence too, including a long answer from the calendar.
       if (s.actor) sender.send('koop:words', text);
-      // The current facts are already in the next system message. Don't
-      // prefill them again or let a prior plan outweigh a new observation.
-      if (!direct) history = [...history, user, { role:'assistant', content:text }].slice(-4);
+      // A fact starts a new subject. Check it again on the next question
+      // and never keep it in the model's longer conversation history.
+      const pair = [user, { role:'assistant', content:text }];
+      topic = direct ? pair : undefined;
+      history = direct ? [] : [...history, ...pair].slice(-4);
       return { text, actor:actor ? String(revision) : '', name:s.name };
     } finally { typing = false; }
   }

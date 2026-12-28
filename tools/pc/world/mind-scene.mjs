@@ -119,9 +119,16 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
       // otherwise be skipped. Tomorrow's plan is not known tonight.
       const end=now[1], boundary=end>hour && end<24 && end-hour<=1.5;
       const at=boundary?end:hour+.25;
-      const next=at<24 && intention(n,now,calendar.planAt(person,at));
+      const soon=at<24 && calendar.planAt(person,at);
+      const next=intention(n,now,soon);
       if (next) {
         row.next=next;
+        // A look-ahead sample alone does not tell us the start time.
+        // Announce it only where two actual rows meet today.
+        if (boundary && Number.isFinite(end) && soon[0]===end) {
+          const minute=Math.round(end*60);
+          if (minute>hour*60 && minute<1440) row.nextMinute=minute;
+        }
         if (at-hour<=.25 && ['meal','shift','class','leave','rest'].includes(next)) row.cue=next;
       }
       const need=calendar.dailyNeeds && condition(n,person,now);
