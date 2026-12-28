@@ -39,7 +39,9 @@ export function createPaddies(env, scene) {
   const dry = createDryfields(env);
   const writer = {};
   const stats = { on: false, blocks: 0, plants: 0, ms: 0 };
-  const codes = new Map(); // "i,j" -> number of a block that is known
+  // Farmland replaces a block after the district lookup arrives, except
+  // under the player. Follow the published object, not its previous address.
+  let codes = new WeakMap();
   const spots = new Map(); // "a,b" -> whether plants may stand there
   const map = new Uint16Array(SIDE * SIDE);
   let stands = null;
@@ -53,12 +55,13 @@ export function createPaddies(env, scene) {
   const second = (county, z) => secondCrops(county, latitude(z));
 
   function codeAt(i, j) {
-    const key = i + ',' + j;
-    const held = codes.get(key);
-    if (held) return held;
     const farms = scene.userData?.farms;
-    const code = farms ? codeOf(env, farms, i, j, second) : 0;
-    if (code) codes.set(key, code);
+    const block = farms?.blocks.get(i + ',' + j);
+    if (!block) return 0;
+    const held = codes.get(block);
+    if (held) return held;
+    const code = codeOf(env, farms, i, j, second, block);
+    if (code) codes.set(block, code);
     return code;
   }
 
@@ -72,19 +75,18 @@ export function createPaddies(env, scene) {
     const pad = shared.uPad.value;
     const i0 = firstBlock(x, CELL);
     const j0 = firstBlock(z, CELL);
-    if (codes.size > 6 * SIDE * SIDE) codes.clear();
     stats.blocks = 0;
     const list = [];
     for (let k = 0; k < map.length; k++) {
-      const at = [i0 + k % SIDE, j0 + Math.floor(k / SIDE)];
-      if (codeAt(...at) === KEPT) list.push(at);
+      const i = i0 + k % SIDE, j = j0 + Math.floor(k / SIDE);
+      const code = map[k] = codeAt(i, j);
+      if (code) stats.blocks++;
+      if (code === KEPT) list.push([i, j]);
     }
     dry.look(scene.userData?.farms, x, z, list);
     if (dry.write(pad, z)) stale = true;
-    for (let k = 0; k < map.length; k++) {
-      map[k] = fieldsAt(i0 + k % SIDE, j0 + Math.floor(k / SIDE));
-      if (map[k]) stats.blocks++;
-    }
+    // Only non-paddy fields need a second pass after choosing dry palettes.
+    for (const [i, j] of list) map[(j - j0) * SIDE + i - i0] = dry.code(scene.userData.farms, i, j);
     if (writeMap(shared.uPadMap.value, map) || pad[0] !== i0 || pad[1] !== j0) stale = true;
     const county = env.county(x, z);
     const far = county ? second(county.name, z) : { barley: 0, grass: 0 };
@@ -183,7 +185,10 @@ export function createPaddies(env, scene) {
         clearPlants();
         return;
       }
-      if (job || !stale && at && Math.hypot(x - at[0], z - at[1]) < MOVED) return;
+      if (!stale && (job || at && Math.hypot(x - at[0], z - at[1]) < MOVED)) return;
+      // A pending placement must not repaint retired rows. Reuse the queued
+      // frame for the replacement and recheck obstructions on the new layout.
+      if (stale) spots.clear();
       stale = false;
       at = [x, z];
       job = place(x, z);
@@ -192,7 +197,7 @@ export function createPaddies(env, scene) {
     dispose() {
       off();
       dry.dispose();
-      codes.clear();
+      codes = new WeakMap();
       spots.clear();
       if (!plants) return;
       plants.mesh.geometry.dispose();

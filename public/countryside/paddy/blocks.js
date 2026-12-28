@@ -73,8 +73,7 @@ const reeds = (i, j) => LOOKS.some(([a, b]) => inMarsh((i + .5) * CELL + a, (j +
  * The number of a block, 0 while farmland.js has not laid it out. farms: { blocks, direction } of farmland.js
  * second(county, z) -> { barley, grass }
  */
-export function codeOf(env, farms, i, j, second) {
-  const block = farms.blocks.get(i + ',' + j);
+export function codeOf(env, farms, i, j, second, block = farms.blocks.get(i + ',' + j)) {
   if (!block) return 0;
   const x = (i + .5) * CELL;
   const z = (j + .5) * CELL;

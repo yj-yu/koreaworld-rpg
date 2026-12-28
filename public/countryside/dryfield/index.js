@@ -18,23 +18,25 @@ import { MIXES, mixAt, slotsOf } from './regions.js';
 const DRY_LAND = .5;
 
 export function createDryfields(env) {
-  const known = new Map(); // "i,j" -> { mix, main, angle } or null
+  // A county correction can replace a greenhouse with a film field at
+  // exactly the same coordinates. Null results also belong to one layout.
+  let known = new WeakMap();
   let held = Array(SETS).fill(null);
   let stands = [];
   let when = '';
 
   function blockAt(farms, i, j) {
-    const key = i + ',' + j;
-    if (known.has(key)) return known.get(key);
-    const block = farms?.blocks.get(key);
+    const block = farms?.blocks.get(i + ',' + j);
     if (!block) return null;
+    const cached = known.get(block);
+    if (cached !== undefined) return cached;
     const x = (i + .5) * CELL;
     const z = (j + .5) * CELL;
     const county = env.county(x, z);
     if (!county) return null;
     const mix = dryGroundIn(env, block.farm, i, j) && mixAt(county.name, latitude(z), x, z, env.H(x, z), env.xz);
     const found = mix ? { mix, main: mainSlot(i, j), angle: block.angle ?? farms.direction(x, z, i, j) } : null;
-    known.set(key, found);
+    known.set(block, found);
     return found;
   }
 
@@ -43,7 +45,6 @@ export function createDryfields(env) {
     get mixes() { return held; },
     /** Before the numbers of the blocks are asked for. list: [i, j] of the blocks on the map without paddies */
     look(farms, x, z, list) {
-      if (known.size > 2000) known.clear();
       const near = new Map();
       for (const [i, j] of list) {
         const block = blockAt(farms, i, j);
@@ -71,7 +72,7 @@ export function createDryfields(env) {
     /** For uPad[1].w: share of the unknown blocks, plus the number of the set they take. 0: they stay as they are */
     beyond: () => { const set = held.findIndex(Boolean); return set < 0 ? 0 : set + DRY_LAND; },
     forget() { when = ''; },
-    dispose() { known.clear(); },
+    dispose() { known = new WeakMap(); },
   };
 }
 export { LENGTH };
