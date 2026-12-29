@@ -8,6 +8,8 @@
 import { shopFronts, shopShut, shutterKey, stairOf, taken } from './shop-frames.js';
 import { partsOff } from './box-set.js';
 import { front, writer } from './storefront-kit.js';
+import { streetsNear } from './street-areas.js';
+import { STREETS } from './street-areas-list.js';
 
 // Districts with fronts: their data files, the box round them [x0, x1, z0, z1] in metres and the 500 m tiles they touch. Only the files of the district
 //   the player is in are fetched. Another district is one more line here (at least 400 m from the others) and its areas in fronts.mjs.
@@ -25,7 +27,16 @@ export const DISTRICTS = [
   { files: ['seomyeon-youth', 'seomyeon-first', 'seomyeon-jeonpo', 'seomyeon-north'], box: [183270, 184300, 266900, 268100], tiles: [366, 368, 533, 536] }, // Seomyeon, Busan: scripts/seomyeon/README.md
   { files: ['dongseongno-north', 'dongseongno-middle', 'dongseongno-south'], box: [142540, 143115, 187690, 188705], tiles: [285, 286, 375, 377] }, // Dongseongno, Daegu: scripts/dongseongno/README.md
 ];
-export const FILES = DISTRICTS.flatMap(d => d.files);
+// The other shopping streets (data/streets/, scripts/streets/README.md) have one file each. They may touch one another and a district above:
+//   every area within PAD metres counts at once, so the fronts on both sides of a border stand together.
+export const FILES = [...DISTRICTS.flatMap(d => d.files), ...Object.keys(STREETS)];
+const PAD = 120, inTiles = (t, e) => e.tx >= t[0] && e.tx <= t[1] && e.tz >= t[2] && e.tz <= t[3];
+/** What the player is near: files to have, and the tiles they touch */
+export function around(x, z, streets = STREETS) {
+  const d = DISTRICTS.findLast(({ box: b, pad = PAD }) => x > b[0] - pad && x < b[1] + pad && z > b[2] - pad && z < b[3] + pad), near = streetsNear(x, z, PAD, streets);
+  // two metres more: the building of a wall at the edge of a tile may belong to the next one
+  return { files: [...d ? d.files : [], ...near], tiles: [...d ? [d.tiles] : [], ...near.map(k => { const b = streets[k]; return [b[0] - 2, b[1] + 2, b[2] - 2, b[3] + 2].map(v => Math.floor(v / 500)); })] };
+}
 export const RANGE = 95, NEAR = 34, MID = 62, STEP = 7, LIMIT = 19500, LOW = 9000;
 const cell = (x, z) => Math.round(x / 4) + ',' + Math.round(z / 4);
 
@@ -102,9 +113,10 @@ else totalEmissiveRadiance+=uSfN*diffuseColor.rgb*vec3(1.,.86,.68)*(.10+sfGlow);
 
 export function createStorefronts({ THREE }, scene) {
   const G = () => globalThis.__game, Q = new URLSearchParams(globalThis.location?.search), night = { value: 0 };
-  let here = null, find = null, request = null, mesh = null, job = null, key = '', dead = false, raf = 0, wait = 0, rev = 0;
+  let here = '', spots = [], find = null, request = null, mesh = null, job = null, key = '', dead = false, raf = 0, wait = 0, rev = 0;
   const listeners = globalThis.__storefrontsChanged ||= new Set(); // whoever draws things a front replaces
   let known = new Map();
+  const have = new Map(); // file -> its walls, of the set that stands
   const slot = (x, z) => Math.round(x / 2) + ',' + Math.round(z / 2);
   function changed() { rev++; for (const f of listeners) f(); }
   const stats = globalThis.__storefronts = {
@@ -114,7 +126,7 @@ export function createStorefronts({ THREE }, scene) {
     // Does the bay whose middle is near (x, z) have a front of its own?
     owns(x, z) { for (const a of [0, -1, 1]) for (const b of [0, -1, 1]) for (const p of known.get(Math.round(x / 2) + a + ',' + (Math.round(z / 2) + b)) || []) if (Math.hypot(p[0] - x, p[1] - z) < p[2] * .5) return true; return !!this.guest?.at(x, z); },
   };
-  const tiles = () => { const t = G().streamer.relief?.tiles; return t && here ? [...t.values()].filter(e => e.tx >= here.tiles[0] && e.tx <= here.tiles[1] && e.tz >= here.tiles[2] && e.tz <= here.tiles[3]) : []; };
+  const tiles = () => { const t = G().streamer.relief?.tiles; return t ? [...t.values()].filter(e => spots.some(b => inTiles(b, e))) : []; };
   // Every bay with a front: [x, z, width, the quad, index of the bay, its front]. Worked out once for each loaded wall geometry.
   let read = new WeakMap();
   function* baysOf(e) {
@@ -198,25 +210,29 @@ export function createStorefronts({ THREE }, scene) {
   function leave() {
     // A generator paused before the first mesh can still hold all the old
     // district's tiles. Also invalidate any pending wall index fetch.
-    here = find = request = null;
+    here = ''; spots = []; find = request = null; have.clear();
     read = new WeakMap();
     drop();
   }
   function tick(budget = 1.2) {
     const g = G(), p = g?.camera?.position;
     if (dead || !p || !g.streamer?.relief?.tiles) return;
-    const at = DISTRICTS.findLast(({ box: b, pad = 120 }) => p.x > b[0] - pad && p.x < b[1] + pad && p.z > b[2] - pad && p.z < b[3] + pad);
-    if (!at || Q.get('relief') === '0') { if (here) leave(); return; }
-    if (at !== here) { if (here) leave(); here = at; }
-    if (!find) {
-      if (!request) {
-        const loading = request = Promise.all(here.files.map(f => fetch(new URL(`../data/storefronts/${f}.json`, import.meta.url)).then(r => r.ok ? r.json() : { walls: [] })));
-        loading.then(j => {
-          if (request === loading) { request = null; find = wallIndex(j); }
-        }, () => { if (request === loading) request = null; });
-      }
-      return;
+    const next = around(p.x, p.z), want = next.files.join();
+    if (!want || Q.get('relief') === '0') { if (here) leave(); return; }
+    // Walking from one area into the next: the fronts that stand stay until the files of the next set are here.
+    //   A set that shares no file with the last one (a teleport) starts empty.
+    if (want !== here && !(find && next.files.some(f => have.has(f)))) { if (here) leave(); here = want; spots = next.tiles; }
+    if (want === here && find) request = null; // also when the player turned back before the next set had come
+    else if (request?.want !== want) {
+      const loading = request = { want };
+      Promise.all(next.files.map(async f => [f, have.get(f) || await fetch(new URL(`../data/storefronts/${f}.json`, import.meta.url)).then(r => r.ok ? r.json() : { walls: [] })])).then(l => {
+        if (request !== loading) return;
+        request = null; here = want; spots = next.tiles;
+        have.clear(); for (const [f, j] of l) have.set(f, j);
+        find = wallIndex(l.map(e => e[1])); read = new WeakMap(); job = null; key = '';
+      }, () => { if (request === loading) request = null; });
     }
+    if (!find) return;
     night.value = g.streamer.relief.night?.value ?? 0;
     if (!job && ++wait >= 12) {
       wait = 0;
