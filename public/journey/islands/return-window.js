@@ -27,12 +27,15 @@ export function lastConnection(from, to, deadline = DAY - 1, exitOnly = false) {
   while (true) {
     let pier, route;
     for (const [id, candidate] of best) {
-      if (final.has(id) || (route && candidate.start <= route.start)) continue;
+      if (route && candidate.start <= route.start) continue;
       pier = id;
       route = candidate;
     }
     if (!route) return null;
     if (pier === from) return { from, to, ...route };
+    // Settled ports cannot improve again. The map holds only the
+    // pending routes, in discovery order for equal departure times.
+    best.delete(pier);
     final.add(pier);
     const limit = route.start - (route.legs.length ? CHANGE : 0);
     for (const edge of edges(pier)) {

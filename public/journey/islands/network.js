@@ -159,26 +159,36 @@ export function next(leg, time) {
 // one interval between arrivals and transfers is sufficient at every pier.
 function search(origin, time, target, exitOnly, summary) {
   if (!graph.has(origin) || !Number.isFinite(time)) return [];
-  const seen = new Set();
-  const trips = new Map([[origin, { to: origin, end: time, legs: summary ? 0 : [] }]]);
-  while (true) {
+  const start = { to: origin, end: time, legs: summary ? 0 : [] };
+  const trips = new Map([[origin, start]]);
+  // Only unsettled piers compete for the next arrival. Update a better
+  // route in place to retain discovery order when arrival times tie.
+  const pending = new Set([start]);
+  while (pending.size) {
     let current;
-    for (const p of trips.values()) {
-      if (!seen.has(p.to) && (!current || current.end > p.end)) current = p;
+    for (const p of pending) {
+      if (!current || current.end > p.end) current = p;
     }
-    if (!current) break;
     // Once settled, the requested return trip cannot be improved.
     if (current.to === target) return current.to === origin ? [] : [current];
-    seen.add(current.to);
+    pending.delete(current);
     // The first mainland port ends a recovery trip. Do not let another
     // crossing displace a valid exit when searching for mainland ports.
     if (exitOnly && !piers[current.to].island) continue;
     for (const e of edges(current.to)) {
-      if (seen.has(e.to)) continue;
+      const prior = trips.get(e.to);
+      if (prior && prior.end <= current.end) continue;
       const slot = next(e, current.end + (current.to !== origin ? 15 : 0));
-      if (trips.has(e.to) && trips.get(e.to).end <= slot.end) continue;
+      if (prior && prior.end <= slot.end) continue;
       const legs = summary ? current.legs + 1 : [...current.legs, { ...e, ...slot }];
-      trips.set(e.to, { to: e.to, end: slot.end, legs });
+      if (prior) {
+        prior.end = slot.end;
+        prior.legs = legs;
+      } else {
+        const trip = { to: e.to, end: slot.end, legs };
+        trips.set(e.to, trip);
+        pending.add(trip);
+      }
     }
   }
   if (target !== undefined) return [];

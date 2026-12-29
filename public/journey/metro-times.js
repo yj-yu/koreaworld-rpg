@@ -4,7 +4,7 @@
 // is null and the caller keeps its estimate. Reading: metro-times-core.js.
 import { openMetroTimes, flowHours, gateShut } from './metro-times-core.js';
 import { dayType } from '../lib/shop-hours.js';
-import { gameNow } from '../lib/game-day.js';
+import { gameDay, gameNow } from '../lib/game-day.js';
 
 export const CITIES = ['busan', 'daegu', 'daejeon', 'gwangju'];
 const IDLE = 120000;
@@ -60,13 +60,16 @@ export function rideMinutes(from, to) {
 }
 
 /** For the people at a street entrance { name, city } at hour h: { hours: { down, up } in hours, headway in minutes }. */
-// Asked every frame by the crowd, so the answer for one entrance is kept for five seconds.
+// The city table is immutable until drop() clears it and this single entrance.
 export function entranceFlow(m, h, day) {
-  const t = m?.city && metroTimes(m.city), now = Date.now();
+  const t = m?.city && metroTimes(m.city);
   if (!t) return null;
-  if (memo?.t !== t || memo.name !== m.name || now - memo.at > 5000 || day) {
+  // Check the cheap date key each frame. Resolve holidays only on a miss.
+  const wd = globalThis.__game?.weekday;
+  const key = day || (Number.isInteger(wd) ? wd : gameDay(held.used)), early = !day && h < 4;
+  if (!memo || memo.name !== m.name || memo.key !== key || memo.early !== early) {
     const d = day || serviceDay(h), open = t.hours(m.name, d);
-    memo = { t, name: m.name, at: now, v: open ? { hours: flowHours(open), headway: t.headway(m.name, d) } : null };
+    memo = { name: m.name, key, early, v: open ? { hours: flowHours(open), headway: t.headway(m.name, d) } : null };
   }
   return memo.v;
 }

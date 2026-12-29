@@ -145,6 +145,7 @@ def main():
                  ['무산시장', 'Musan Market', 42.228591032, 129.223669563, 'l'],
                  ['신의주 무수식료상점', 'Musu Food Store, Sinuiju', 40.097555027, 124.388074927, 'l'],
                  ['신의주 위화도 하단동 상가', 'Hadan Shops, Wihwa Island', 40.126603652, 124.404740562, 'l'],
+                 ['개성 림한리 살림집', 'Rimhan-ri Homes, Kaesong', 37.805847563, 126.63781584, 'l'],
                  ['신의주 위화도 온실농장', 'Wihwa Greenhouses, Sinuiju', 40.130100417, 124.419984233, 'l'],
                  ['삼지연 청봉거리', 'Chongbong Street, Samjiyon', 41.799578708, 128.320460514, 'l'],
                  ['은파군 대청리 살림집', 'Taechong-ri Houses, Unpha County', 38.435678695, 125.793341759, 'l'],

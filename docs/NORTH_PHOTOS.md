@@ -1398,6 +1398,17 @@ The low roofs follow the bridge view above. All eight outlines are mapped, inclu
 
 The reference photographs show short rough ends near a tiled roof and a low wall, and pieces of different sizes on a rural road. The game places small stacks on fairly level ground beside some one-storey homes. Their positions, size, supporting stakes and arrangement are illustrative. The selection says nothing about which households use wood for heating.
 
+<a id="rimhan-ri"></a>
+### 개성 림한리 살림집 / Rimhan-ri Homes, Kaesong
+
+2020년 12월에 나온 [가까운 사진 네 장](https://www.sisaweekly.com/news/articleView.html?idxno=33442)에서 두 층 집의 한 쌍 아치, 낮은 집 벽 아래의 옥색 띠, 평지붕 위로 올라온 붉은 부분과 구멍을 낸 벽돌담을 확인했다. [겨울 사진](https://www.newsis.com/view/NISI20210119_0017074785)과 [여름 사진](https://www.newsis.com/view/NISI20210727_0017726893)을 비교해 밭에서 산 쪽으로 높아지는 집의 줄을 맞췄다.
+
+[림한리 지명](https://www.openstreetmap.org/node/8420262597) 남쪽 밭 가장자리에서 위성사진의 밝기가 달라진 부분을 찾았다. 집의 줄과 밭 경계가 위치 추정의 근거다. 한 화소가 10 m라서 건물 수와 모서리, 뒷벽, 골목, 마당 높이와 나무의 위치는 추정이다. 지도에 추가한 26동에는 모두 추정 표시가 있다. 게임에서는 한 동에 현관을 둘씩 두고 52곳에 길과 문턱 사이 높이에 맞춰 계단을 한 단에서 네 단까지 놓았다.
+
+The four close views show two arches, mint paint at the foot of a wall, raised brick panels on the flat roofs and gaps between the bricks in the fences. The two hillside views show the houses in rising rows above the fields. South of the OpenStreetMap place label, changes on the edge of the fields helped locate the rows. Individual footprints, heights of the terraces, rear elevations, lane and gate positions and garden details are estimates. All 26 added buildings carry the estimate flag. Each has two modelled entrances. The 52 flights have between one and four risers, depending on the height of each threshold above the yard.
+
+Copernicus Sentinel-2 L2A, tile 52SBG. The comparisons use 3 and 23 May 2019, 4 and 19 September 2020, 2 and 22 May 2021, 2 and 27 May and 19 and 24 September 2022, 10 September 2025, 1 May and 15 June 2026. All textures and geometry are original. No source images ship with the game.
+
 <a id="ryonpho-village"></a>
 
 ### 련포 농장마을 / Ryonpho Farm Village

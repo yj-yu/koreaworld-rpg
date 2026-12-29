@@ -55,8 +55,40 @@ await loadTimetable(() => Promise.reject(Error('offline')));
 console.warn = quiet;
 followTimetable(realFlight);
 assert.deepEqual(legacy('HIN'), before.HIN, 'a failed download leaves the game timetable');
-let asked;
-await loadTimetable(url => { asked = String(url); return Promise.resolve(table); });
+// Some webviews have AbortController but no AbortSignal.timeout. Delay the
+// body after headers and run the deadline without waiting four real seconds.
+const saved = {fetch, setTimeout, clearTimeout, AbortSignal};
+let asked, deadline, reading, cleared = 0;
+try {
+  globalThis.AbortSignal = {};
+  globalThis.setTimeout = (fn, ms) => { deadline = {fn, ms}; return deadline; };
+  globalThis.clearTimeout = id => { assert.equal(id, deadline); cleared++; };
+  globalThis.fetch = async (url, {signal}) => ({
+    ok: true,
+    json: () => new Promise((_, reject) => {
+      reading = signal;
+      signal.addEventListener('abort', () => reject(signal.reason), {once: true});
+    })
+  });
+  const pending = loadTimetable();
+  assert.equal(loadTimetable(), pending);
+  await Promise.resolve();
+  assert.equal(deadline.ms, 4000);
+  assert.equal(cleared, 0);
+  assert.equal(reading.aborted, false);
+  console.warn = () => {};
+  deadline.fn();
+  assert.equal(reading.aborted, true);
+  await pending;
+  assert.equal(cleared, 1);
+  assert.deepEqual(legacy('HIN'), before.HIN);
+  globalThis.fetch = async url => { asked = String(url); return {ok: true, json: async () => table}; };
+  await loadTimetable();
+  assert.equal(cleared, 2);
+} finally {
+  Object.assign(globalThis, saved);
+  console.warn = quiet;
+}
 assert.equal(asked, 'http://localhost/data/airports/domestic-flights.json', 'a failed download is asked again');
 
 const hin = field('HIN'), gate = hin.terminals[0], wed = kst('2026-12-23T13:10:00') * 1000;

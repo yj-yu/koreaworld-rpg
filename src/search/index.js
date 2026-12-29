@@ -26,23 +26,30 @@ const matchTok = (t, tc, tk) => {
   }
   return false;
 };
+const matchesName = (name, cho, whole, query) => matchTok(name, cho, whole) ||
+  query.includes(' ') && query.split(/\s+/).every(tk => matchTok(name, cho, tk));
+const initialsFor = (name, query) => /[ㄱ-ㅎ]/.test(query) ? toChoseong(name) : '';
 export const matchKorean = (t, q) => {
   const q0 = (q || '').toLowerCase().trim();
   if (!q0) return true;
-  const t0 = (t || '').toLowerCase().replace(/\s+/g, ''), tc = toChoseong(t0), qs = q0.replace(/\s+/g, '');
-  if (matchTok(t0, tc, qs)) return true;
-  return q0.includes(' ') && q0.split(/\s+/).every(tk => matchTok(t0, tc, tk));
+  const t0 = (t || '').toLowerCase().replace(/\s+/g, '');
+  return matchesName(t0, initialsFor(t0, q0), q0.replace(/\s+/g, ''), q0);
 };
 export const rankSearchMatch = (item, q, distKm = 0, enText = '') => {
-  const qn = (q || '').toLowerCase().replace(/\s+/g, ''), ql = ltn(q);
-  const n0 = (item[0] || '').toLowerCase().replace(/\s+/g, ''), st = item[2] === 's';
+  const st = item[2] === 's';
+  // Opening the panel scans the nationwide index. Nonblank names all
+  // match the empty prefix, including stations with the usual penalty.
+  if (!q && item[2] !== 'a' && /\S/.test(item[0] || '')) return 1e6 + (st ? 5e5 : 0) + distKm;
+  const query = (q || '').toLowerCase().trim(), qn = query.replace(/\s+/g, ''), ql = ltn(q);
+  const n0 = (item[0] || '').toLowerCase().replace(/\s+/g, '');
   const rn = ql && (item.rm ??= ltn(romanizeKo(item[0] || '')) || ''), et = enText ? ltn(enText) || '' : '';
   if (n0 === qn || item[2] === 'a' && n0 === qn + '시' || (ql && (rn === ql || et === ql))) return distKm;
   // '광화문, 경복궁'처럼 묶인 명소도 각 이름이 일치하면 건물의 접두사보다 앞에 둔다.
   if (qn && n0.includes(',') && n0.split(',').includes(qn))
     return 5e5 + (item[1] ? 0 : 1e5) + Math.min(100, n0.length) * 1000 + distKm;
-  if (n0.startsWith(qn) || (qn && toChoseong(n0).startsWith(qn)) || (ql && (rn.startsWith(ql) || et.startsWith(ql)))) return 1e6 + (st ? 5e5 : 0) + distKm;
-  if (matchKorean(item[0], q) || (ql && (rn.includes(ql) || et.includes(ql)))) return 2e6 + (st ? 2e5 : 0) + distKm;
+  const cho = initialsFor(n0, qn);
+  if (n0.startsWith(qn) || cho.startsWith(qn) || (ql && (rn.startsWith(ql) || et.startsWith(ql)))) return 1e6 + (st ? 5e5 : 0) + distKm;
+  if (matchesName(n0, cho, qn, query) || (ql && (rn.includes(ql) || et.includes(ql)))) return 2e6 + (st ? 2e5 : 0) + distKm;
   return 3e6 + distKm;
 };
 

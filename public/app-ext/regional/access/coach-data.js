@@ -1,5 +1,5 @@
 import { read } from '../lookup.js';
-import { appendStop, copyStop } from './plan.js';
+import { appendStop, copyStop, MAX_STOPS } from './plan.js';
 
 export const kinds = { 6: '공항버스', 8: '고속버스', 9: '시외버스' };
 const integer = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
@@ -94,12 +94,15 @@ async function board(data, id, context, pages) {
 
 // Keep the shortest service to each distinct transfer kerb. A different
 // service at the same terminal can avoid a walk between the two buses.
-function callsAt(rows, target, incoming) {
+function callsAt(rows, target, incoming, endpoint) {
   const byKerb = new Map();
   for (const row of rows) row[4].forEach(([id, x, z], at) => {
     if (id !== target) return;
+    const reused = endpoint && (incoming
+      ? row[2] === endpoint[3] && row[3] === endpoint[4]
+      : x === endpoint[3] && z === endpoint[4]);
     if (!incoming) [x, z] = [row[2], row[3]];
-    const key = x + ':' + z, old = byKerb.get(key);
+    const key = x + ':' + z + (reused ? '*' : ''), old = byKerb.get(key);
     if (!old || at < old.at || (at === old.at && row[5] < old.row[5])) {
       byKerb.set(key, { row, at, x, z });
     }
@@ -107,7 +110,7 @@ function callsAt(rows, target, incoming) {
   return byKerb.values();
 }
 
-export async function changeDetails(data, { from, via, to }, context) {
+export async function changeDetails(data, { from, via, to }, context, stops, leg) {
   const pages = new Map();
   const [a, b] = await Promise.all([from, via].map(id => board(data, id, context, pages)));
   context.signal.throwIfAborted();
@@ -123,7 +126,48 @@ export async function changeDetails(data, { from, via, to }, context) {
     }
   }
   if (!best) throw Error('Interchange no longer served');
-  return best;
+  if (!stops || stops.length >= MAX_STOPS) return best;
+
+  // A longer service can use an existing endpoint, saving a slot.
+  // Only reconsider an unsavable pair. Never increase the transfer walk.
+  const slots = MAX_STOPS - stops.length;
+  const needed = best.gap ? 2 : 1;
+  if (slots < needed || slots >= needed + 2) return best;
+  function fits(pair) {
+    const pins = transferPins(data, { from, via }, pair, stops, leg).all;
+    if (pins.length > slots) return false;
+    try {
+      insertTransfer(stops, leg, pins);
+      return true;
+    } catch { return false; }
+  }
+  if (fits(best)) return best;
+  const alternatives = [...callsAt(b, to, false, stops[leg + 1])];
+  let saved;
+  for (const first of callsAt(a, via, true, stops[leg])) for (const second of alternatives) {
+    if (Math.hypot(first.x - second.x, first.z - second.z) !== best.gap) continue;
+    const hops = first.at + second.at + 2;
+    const estimates = first.row[5] + second.row[5];
+    if (saved && (hops > saved.hops || (hops === saved.hops && estimates >= saved.estimates))) continue;
+    const candidate = { first, second, gap: best.gap, hops, estimates };
+    if (fits(candidate)) saved = candidate;
+  }
+  return saved ?? best;
+}
+
+export function transferPins(data, { from, via }, { first, second }, stops, leg) {
+  const [boarding, arrival] = ridePoints(data, from, first);
+  const [onward, finish] = ridePoints(data, via, second);
+  const same = (a, b) => a[3] === b[3] && a[4] === b[4];
+  const middle = same(arrival, onward) ? [arrival] : [arrival, onward];
+  const all = middle.slice();
+  if (!same(stops[leg], boarding)) all.unshift(boarding);
+  if (!same(stops[leg + 1], finish)) all.push(finish);
+  return { arrival, middle, all };
+}
+
+export function insertTransfer(stops, leg, pins) {
+  return [...stops.slice(0, leg + 1), ...pins, ...stops.slice(leg + 1)].reduce(appendStop, []);
 }
 
 // Select the shortest sequence of calls for each destination and type.

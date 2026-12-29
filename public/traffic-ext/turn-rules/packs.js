@@ -2,7 +2,7 @@
 // forbidden turns go into graph.tb, the set the cars, the dispatcher and the player's autopilot already ask in Seoul
 // (carjack/street-traffic.js fills that part). Nothing waits for a tile: until it is in, the junctions are as before.
 import { decodeTurns, TILE } from './codec.js';
-import { resolveTurns, PAIR } from './resolve.js';
+import { resolveTurns, PAIR, REACH } from './resolve.js';
 
 const KEEP = 4; // tiles in memory. A graph reaches 1.7 km and a tile is 16 km, so four meet at a corner at most
 
@@ -24,7 +24,7 @@ export function chooseAgain(agents, banned) {
 export function createTurnRules(graph, get, agents = []) {
   const tiles = new Map();
   let index = null, turn = 0, own = [];
-  const listed = () => index ||= Promise.resolve(get('index.json')).then(j => {
+  const listed = () => index ||= Promise.resolve().then(() => get('index.json')).then(j => {
     if (!Array.isArray(j?.tiles)) throw Error('Missing turn index');
     return new Set(j.tiles);
   }).catch(error => { index = null; throw error; });
@@ -49,10 +49,17 @@ export function createTurnRules(graph, get, agents = []) {
       const now = turn, { nodes } = graph, ids = [];
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (let i = fromNode; i < nodes.length; i++) { const [x, z] = nodes[i]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      // A surveyed turn may lie across the tile boundary from its graph node.
+      x0 -= REACH; x1 += REACH; z0 -= REACH; z1 += REACH;
       const c = v => Math.floor(v / TILE);
       for (let i = c(x0); i <= c(x1); i++) for (let j = c(z0); j <= c(z1); j++) ids.push(i + '_' + j);
-      const rules = (await Promise.all(ids.map(rulesOf))).flat().filter(r => r.x >= x0 - 25 && r.x <= x1 + 25 && r.z >= z0 - 25 && r.z <= z1 + 25);
-      if (now !== turn || !rules.length) return 0;
+      const packs = await Promise.all(ids.map(rulesOf));
+      if (now !== turn) return 0;
+      const rules = [];
+      for (const pack of packs) for (const r of pack) {
+        if (r.x >= x0 && r.x <= x1 && r.z >= z0 && r.z <= z1) rules.push(r);
+      }
+      if (!rules.length) return 0;
       own = [...resolveTurns(rules, graph, fromEdge, fromNode).pairs];
       graph.tb ||= new Set();
       for (const k of own) graph.tb.add(k);

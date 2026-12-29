@@ -197,13 +197,20 @@ export function createHarbours({ THREE, scene, boats }) {
     shade(1, tr('{to}까지 가는 중', { to: nm(to) }) + '\n' + tr('실제 뱃길 {t}은 건너뛰어요.', { t: time }));
   }
   function carryOver(dt) {
-    const J = jump, g = G(), S0 = g.st, P = J.to; J.t += dt;
+    let J = jump;
+    const g = G(), S0 = g.st, P = J.to; J.t += dt;
     if (J.t < 0.65) return; // until the picture is dark
     const q = now(P.l), p = poseAt(P.l, P.e, q), s = sin(p.yaw), c = cos(p.yaw);
+    // A second suspension can span a sailing even after streaming starts.
+    // Keep the original ticket until landing. The elapsed voyage has already
+    // been charged to the clock, and a late offshore load must not mark the
+    // replacement berth request ready.
+    if (!J.ashore && (q.n > J.sailing || q.stage === 'out' && q.sea > 3)) {
+      if (J.done) J = jump = { from: J.from, to: P, t: J.t, ashore: true, local: true };
+      else J.ashore = true;
+    }
     if (!J.done) {
       J.done = true;
-      // A second suspension can happen during the fade itself.
-      if (q.n > J.sailing || q.stage === 'out' && q.sea > 3) J.ashore = true;
       // For a direct landing stream the berth, not the other ship. At sea
       // the latter can be farther from the quay than its construction radius.
       const x = J.ashore ? P.at[0] : p.x, z = J.ashore ? P.at[1] : p.z;

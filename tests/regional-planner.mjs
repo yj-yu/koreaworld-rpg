@@ -29,6 +29,25 @@ function build(routes, stops = platforms(8)) {
 }
 
 {
+  // The first and last runs are published, the middle one is interpolated.
+  // Test a downstream stop so boarding time differs from the run's origin.
+  const planner = build([
+    { ...route([0, 1, 2], [600, 630, 660], [0, 3, 5]),
+      departuresEstimated: true, publishedOrigins: [600, 660] },
+    route([2, 3], [640], [0, 5]),
+    route([2, 4], [667], [0, 5])
+  ]);
+  const trip = planner.plan(1, 3, 603);
+  assert.equal(trip.legs[0].depart, 603, 'keep the published feeder despite a longer wait');
+  assert.equal(trip.estimated, false);
+  assert.equal(trip.arrive, 645);
+  const missed = planner.plan(1, 3, 604);
+  assert.equal(missed.legs[0].depart, 633, 'still offer an estimate if the published run was missed');
+  assert.equal(missed.estimated, true);
+  assert.equal(planner.plan(1, 4, 603).legs[0].depart, 663, 'delay to a later published run');
+}
+
+{
   const timetable = [620, 600, 620];
   const planner = build([
     route([0, 1, 2, 0, 3], timetable, [0, 3, 6, 9, 13]),

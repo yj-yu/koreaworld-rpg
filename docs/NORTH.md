@@ -1113,6 +1113,14 @@ Look near the eaves of low houses in the North for small, silver-edged electrici
 
 Walk round the gable ends of low houses. Some have [firewood](NORTH_PHOTOS.md#firewood) under the eaves. The pale ends of the short logs face out between two stakes. Longer pieces lie across the top.
 
+### 개성 림한리 살림집 / Rimhan-ri Homes, Kaesong
+
+북한 지도에서 **개성 림한리 살림집**을 찾으면 낮은 담장 너머로 둥근 아치 두 개가 보인다. 파란 지붕을 따라 서쪽으로 걸으면 흰 박공이 두 개씩 나란히 선 집이 나온다. 동쪽에서 밭 쪽으로 돌면 평지붕 집 두 채가 한 단 낮은 땅에 서 있다. 경사에 따라 현관 앞 돌계단의 단수가 달라진다. 대문 가까이에서 벽돌 사이로 마당을 들여다볼 수 있다. 늦가을이면 어린나무 잎이 물들고 겨울에는 지지대와 매듭이 드러난다.
+
+Search the northern map for **Rimhan-ri Homes, Kaesong**. Look for two arches under the blue roof. Walk west along the low wall for pairs of white gables. At the other end of the lane, turn towards the fields to see the flat roofs on the lower terrace. Count the steps at the two entrances as the yard slopes downhill. The brickwork lets you see into the yards. Look beside the gates for saplings braced with poles.
+
+[거리 사진과 지붕 배치 추정 / Street photographs and roof estimates](NORTH_PHOTOS.md#rimhan-ri)
+
 ### 련포 농장마을 / Ryonpho Farm Village
 
 **련포 농장마을**을 검색하면 박공지붕 두 개가 직각으로 만나는 옥색 집 앞에 선다. 양쪽 출입문 사이에 벽돌 무늬가 있고 지붕 위로 작은 굴뚝 두 개가 올라온다. 동쪽으로 두 집을 더 걸으면 붉은 지붕 밑에 벽돌 기둥이 있는 집이 나온다.

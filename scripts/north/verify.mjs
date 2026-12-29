@@ -16,6 +16,7 @@ import { shallows } from '../../public/dmz/heron.js';
 import { verge } from '../../public/dmz/water-deer.js';
 import { musanMarket } from '../../public/app-ext/north-world.js';
 import { lookouts } from '../../public/app-ext/north-guide.js';
+import { rimhanLane } from '../../public/app-ext/north-world.js';
 import { taebong, hotelSteps } from '../../public/app-ext/north-world.js';
 import { tanchonStation } from '../../public/app-ext/north-world.js';
 import { verifyShelters } from './verify-stops.mjs';
@@ -5126,6 +5127,20 @@ assert.ok(!fleet.children.some(m=>m.visible));
     assert.equal(mesh.parent,null);
     assert.ok(boxes.length<count);
   }
+}
+// The winter leaf cut and the gate collisions follow one local display.
+{
+  const {x,z}=rimhanLane;
+  await local.prime(x,z,collider);
+  const mesh=scene.getObjectByName('KP Rimhan courts');
+  assert.ok(mesh);
+  const {geometry:g}=mesh;
+  local.update({x,z},new Map(),collider,()=>({k:'bare'}));
+  assert.ok(g.drawRange.count>0&&g.drawRange.count<g.index.count);
+  local.update({x,z},new Map(),collider,()=>({k:'summer'}));
+  assert.equal(g.drawRange.count,g.index.count);
+  await local.prime(0,0,collider);
+  assert.equal(mesh.parent,null);
 }
 // Turn away while Namyang is still loading. Check two visits to the
 // same threshing yard and leave no farm mesh behind on the southern map.

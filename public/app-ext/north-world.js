@@ -46,6 +46,7 @@ const samjiyonHomes=new URL('./north-samjiyon.js',import.meta.url).href;
 const musanRoofs=new URL('./north-musan-market.js',import.meta.url).href;
 const ryonphoHomes=new URL('./north-ryonpho.js',import.meta.url).href;
 const huichonRooms=new URL('./north-huichon.js',import.meta.url).href;
+const rimhanHomes=new URL('./north-rimhan.js',import.meta.url).href;
 const namyangHomes=new URL('./north-namyang-roofs.js',import.meta.url).href;
 const songhakHomes=new URL('./north-songhak.js',import.meta.url).href;
 const jungphyongHomes=new URL('./north-jungphyong.js',import.meta.url).href;
@@ -169,6 +170,21 @@ export const taechong={x:-104498.12,z:-96426.91,angle:-9.5,y:9,clear:[]};
 }
 export const namyang={x:253778.45,z:-596851.39,y:97.3,angle:0};
 export const songhak={x:223430.22,z:-534972.56,angle:29.69,lat:42.388,y:301};
+// Rimhan-ri. The houses and the lane share terraces fitted to the terrain.
+export const rimhanLane={x:-30016.9592,z:-26555.6121,y:14.5,angle:-39};
+const rimhan={x:-30027.7,z:-26545.82,y:14.5,angle:-46.3,pads:[
+  [27.25,2.6,101,20,14.09,9,7.3,-.036],
+  [49,29.2,52,12.5,11.57,9,7.3,-.019],
+  [-47,-7,48,15,17.63,11,7.3,-.019],
+  [-64,-37,48,14,21.88,10,5.3,.018],
+  [-101,-112,16,19,29.89,9,-23.7],[-85,-79,16,19,26.69,10,-23.7],
+  [-129,-96,15,18,26.84,8,-23.7],[-101,-142,14,16,32.47,7,-23.7],
+  [98.5,-24.7,110,14,13.63,9,4.3],
+  [95,-49.2,110,14,16.45,10,4.3,-.005],
+  [135,15,23,41,13.5,10,4.3],
+  [169.5,53,49,22,13.62,9,4.3]
+],clear:[[12.45,17.14,44,5.2,null,0,7.3]]};
+
 export const jungphyongGreen={x:232700,z:-443489};
 export const kosan={x:42184.368,z:-144346.483,angle:9.925};
 // Western farm entrance on lane 178262155 outside Sariwon.
@@ -749,6 +765,7 @@ function stationCourt({x,z,h,rot,tr}) {
 function siteGrades(sites) {
   // The market replaces one estimated volume outside the landmark list.
   sites.push(musanMarket);
+  sites.push(rimhan);
   const cells=new Map(),runs=runEdges(sites.find(p=>p.pistes)?.pistes);
   // The estimated lots at Unpha use the tree clearance index without
   // registering their individual homes on the map or grading the road.
@@ -1238,6 +1255,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     taehongdan: [42.013111778, 128.851095417, 190.0442089, 0.126],
     sindo: [39.822610382, 124.227694084, 30.0785776, 0.16],
     posangLane: [41.07267841, 126.126272587, -40.1157, 0.218],
+    rimhanLane: [37.805698019, 126.637876091, -4.627, -0.102],
     manpoVillage: [41.110280446, 126.194694294, 150.2, -0.113],
     tanchonStation: [40.454127845, 128.905305779, 47.4892629, -0.211],
     rajinLanding: [42.19929712, 130.310624805, 318.8309, -0.012],
@@ -1301,6 +1319,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '대홍단 감자밭' ? 'taehongdan'
       : name === '신도군 비단섬 갈대밭 (위치 추정)' ? 'sindo'
       : name === '만포 포상 농로' ? 'posangLane'
+      : name === '개성 림한리 살림집' ? 'rimhanLane'
       : name === '만포 강변마을' ? 'manpoVillage'
       : name === '해주려관' ? 'haejuHotel'
       : name === '해주 태봉각' ? 'taebong'
@@ -1549,6 +1568,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   // disjoint. The hotel volume and its lit windows stay on the tile.
   const hotelSquare=streetDisplays([hotelSteps],'north-haeju-square.js',180,22);
   const hotelEntry=streetDisplays([hotelSteps],'north-haeju-steps.js',180,22);
+  const rimhanYards=streetDisplays([rimhanLane],'north-rimhan-courts.js',226,36);
   const bookWalk=streetDisplays([taebong],'north-reading-walk.js',180,22);
   const pavilion=streetDisplays([taebong],'north-taebong.js',180,22);
   const parkGate=streetDisplays([haeanGate],'north-haean.js',420);
@@ -1849,6 +1869,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(courtyard)work.push(courtyard);
     const doormat=hotelEntry.refresh(x,z,collider);
     if(doormat)work.push(doormat);
+    const yards=rimhanYards.refresh(x,z,collider);
+    if(yards)work.push(yards);
     const reading=bookWalk.refresh(x,z,collider);
     if(reading)work.push(reading);
     const memorial=pavilion.refresh(x,z,collider);
@@ -2059,6 +2081,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       lakeGarden.release();
       hotelSquare.release();
       hotelEntry.release();
+      rimhanYards.release();
       bookWalk.release();
       pavilion.release();
       parkGate.release();
@@ -2151,6 +2174,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       if(tx===340 && tz===-641)return tanchonHomes;
       if(tx===588 && tz===-1029)return shoreHomes;
       if((tx===446 && (tz===-1071 || tz===-1070)) || (tx===447 && tz===-1071))return songhakHomes;
+      if((tx===-61||tx===-60) && tz===-54)return rimhanHomes;
       if(tx===465 && (tz===-887 || tz===-888))return jungphyongHomes;
       if(tx===96 && tz===-521)return noodleHouse;
       if(tx===-198 && tz===-373)return hotelRooms;
@@ -2206,6 +2230,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       inshore.current?.watch(pos);
       concourse.current?.watch(light,pos);
       hotelSquare.current?.watch(treeSeason,light);
+      rimhanYards.current?.watch(treeSeason);
       bookWalk.current?.watch(treeSeason);
       parkGate.current?.watch(treeSeason);
       cottagesAtUnpha.current?.watch(pos,treeSeason,light);

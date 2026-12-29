@@ -32,9 +32,9 @@ async function readLayer(url,index) {
 }
 function drawPack(g,{dv,u8},buildings,labels) {
   const u = i => dv.getUint16(i,true), signed = i => dv.getInt16(i,true)*.1;
-  // Rural cells often use only the lowest height band. Avoid allocating
-  // native paths and issuing canvas calls for empty bands.
-  const paths = [];
+  // A rural cell often uses only one height band. Leave empty bands
+  // unallocated, including road classes absent across the whole pack.
+  const paths = [null,null,null,null,null];
   const signCells=new Set();
   for (let slot=0;slot<1024;slot++) {
     let o = dv.getUint32(4+slot*4,true);
@@ -44,8 +44,7 @@ function drawPack(g,{dv,u8},buildings,labels) {
     o+=2;
     for (let j=0;j<count;j++) {
       if (!buildings) {
-        const band=Math.min(4,u8[o]), n=u(o+4);
-        const path=paths[band] ??= new Path2D();
+        const path=paths[Math.min(4,u8[o])] ??= new Path2D(), n=u(o+4);
         o+=6;
         for(let i=0;i<n;i++,o+=4) {
           const a=x+250+signed(o), b=z+250+signed(o+2);
@@ -86,8 +85,6 @@ function drawPack(g,{dv,u8},buildings,labels) {
         const a=x-250+u(o)/64, b=z-250+u(o+2)/64;
         const id=Math.floor(a/350)*100+Math.floor(b/350);
         o+=6+len;
-        // Once a 350 m label cell has a usable shop, skip the remaining
-        // UTF-8 decodes in that cell (also across 500 m pack slots).
         if (signCells.has(id)) continue;
         const name=decoder.decode(u8.subarray(o-len,o));
         if (name.length>=3 && name.length<=12 && !/서울/.test(name)) {

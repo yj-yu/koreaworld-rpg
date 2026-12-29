@@ -32,7 +32,7 @@ function fixture(line, end, stage) {
   assert.equal(prompts.length, 1, line.id + stage);
   assert.ok(prompts[0].label.includes(target.name), [line.id, end, stage, prompts[0].label,target.name]);
   function loadShore() {
-    const [x, z] = calls[0];
+    const [x, z] = calls.at(-1);
     g.streamer.hasTerrainAt = (a, b) => Math.hypot(a - x, b - z) < 180;
     const dry = (a, b) => (a - x) * Math.cos(target.yaw) - (b - z) * Math.sin(target.yaw) > SIZE[target.ship || 'ferry'].edge + 9;
     g.heightAt = (a, b) => dry(a, b) ? 2.6 : 0;
@@ -95,6 +95,49 @@ try {
     const inbound = poseAt(line, 1, api.now(line));
     assert.deepEqual(calls, [[inbound.x, inbound.z, true]]);
     assert.deepEqual(advances, [line.min]);
+    api.dispose();
+  }
+  // Suspend after the offshore load starts. The next boat may be at the
+  // same coordinates, even though the passenger missed disembarkation.
+  for (const line of lines) for (const end of [0, 1]) {
+    const { api, tick, seek, target, calls, advances, pos, loadShore } = fixture(line, end, 'out');
+    const g = globalThis.__game, teleport = g.teleport, pending = [];
+    g.teleport = (...args) => {
+      teleport(...args);
+      return new Promise(resolve => pending.push(resolve));
+    };
+    const origin = api.ride.P;
+    await api.buy(origin);
+    assert.ok(origin.ticket);
+    seek(STAY + line.T + 4, 5);
+    tick(.05);
+    tick(.7);
+    assert.equal(calls.length, 1);
+    assert.equal(api.jump.ashore, false);
+    seek(end ? STAY + line.T + 4 : STAY + 8, 6);
+    tick(.05);
+    assert.deepEqual(calls[1], [...target.at, true], line.id);
+    loadShore();
+    pending[0]();
+    await Promise.resolve();
+    await Promise.resolve();
+    tick(1.6);
+    tick(.1);
+    assert.ok(target.quay);
+    assert.ok(api.jump?.ashore, 'offshore response must not release the fade');
+    assert.ok(origin.ticket);
+    pending[1]();
+    await Promise.resolve();
+    await Promise.resolve();
+    tick(.1);
+    assert.equal(api.jump, null);
+    assert.equal(api.ride, null);
+    assert.equal(origin.ticket, null);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(advances, [line.min]);
+    const { pl, at } = target.quay;
+    const [x, z] = world(pl, at.ashore[0], at.ashore[2]);
+    assert.deepEqual(pos.toArray(), [x, at.ashore[1], z]);
     api.dispose();
   }
   // Leaving the ship after the last rendered frame invalidates its prompt
