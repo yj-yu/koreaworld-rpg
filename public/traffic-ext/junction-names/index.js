@@ -15,13 +15,18 @@ export function createJunctionNames(get, changed, now = Date.now) {
     return new Set(j.tiles);
   }).catch(e => { index = null; throw e; });
   const load = id => {
-    const e = { rows: [], failed: null };
+    const e = { rows: [], ordered: true, failed: null };
     tiles.set(id, e);
     // a tile the index does not list has no names: that is an answer, not a failure
     list().then(async has => {
       if (!has.has(id)) return;
-      const rows = decodeTile(id, await get(id + '.json'));
-      if (tiles.get(id) === e) { e.rows = rows; changed(); }
+      if (tiles.get(id) !== e) return;
+      const data = await get(id + '.json');
+      if (tiles.get(id) !== e) return;
+      e.rows = decodeTile(id, data);
+      // encodeTile orders rows by z. Keep file order for ties, even on older unordered tiles.
+      e.ordered = e.rows.every((r, i, rows) => !i || rows[i - 1][3] <= r[3]);
+      changed();
     }).catch(() => { e.failed = now(); });
     return e;
   };
@@ -35,7 +40,22 @@ export function createJunctionNames(get, changed, now = Date.now) {
         let e = tiles.get(id);
         tiles.delete(id);
         if (!e || e.failed !== null && now() - e.failed >= RETRY) e = load(id); else tiles.set(id, e); // last used
-        for (const r of e.rows) { const d = Math.hypot(r[2] - x, r[3] - z); if (d < bd) { bd = d; best = r; } }
+        const rows = e.rows;
+        // Skip the rows north of the search circle without a second index.
+        let start = 0, end = rows.length;
+        if (e.ordered) while (start < end) {
+          const mid = (start + end) >>> 1;
+          if (rows[mid][3] - z <= -bd) start = mid + 1;
+          else end = mid;
+        }
+        for (let k = start; k < rows.length; k++) {
+          const r = rows[k], dz = r[3] - z;
+          if (e.ordered && dz >= bd) break;
+          const dx = r[2] - x;
+          if (Math.abs(dx) >= bd) continue;
+          const d = Math.hypot(dx, dz);
+          if (d < bd) { bd = d; best = r; }
+        }
       }
       while (tiles.size > KEEP) tiles.delete(tiles.keys().next().value);
       return best;

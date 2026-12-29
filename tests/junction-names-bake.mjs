@@ -94,6 +94,47 @@ assert.ok(!crossingNear([side, [-90, 0, 90, 0, 4, 3, 0]], 0, 0), 'two minor road
 }
 console.log('[PASS] junction names: tags, one row a junction, matching rule, tile format, loader');
 
+// An old unordered tile must keep its first match in a tie. Compare the
+// clipped search with the original full scan, including exact tangencies.
+{
+  const points = [['첫길', '', 100, 100], ['둘길', '', 120, 100],
+    ['물길', '', 90, 150], ['산길', '', 96, 195], ['숲길', '', 100, 206]];
+  for (const rows of [points, points.slice().reverse()]) {
+    const names = createJunctionNames(async file => file === 'index.json'
+      ? { size: TILE, tiles: ['0_0'] } : rows, () => {});
+    names.at(100, 100);
+    await new Promise(setImmediate);
+    for (const x of [50, 51, 90, 110, 150, 169.99, 170]) {
+      for (let z = 50; z <= 256; z += .5) {
+        let want = null, best = REACH;
+        for (const row of rows) {
+          const distance = Math.hypot(row[2] - x, row[3] - z);
+          if (distance < best) { best = distance; want = row; }
+        }
+        assert.deepEqual(names.at(x, z), want);
+      }
+    }
+  }
+}
+
+// Crossing five tiles before the index arrives evicts the first request.
+// A later visit to that tile still loads its data normally.
+{
+  const asked = [];
+  const names = createJunctionNames(async file => {
+    if (file === 'index.json') return { size: TILE, tiles: ['0_0'] };
+    asked.push(file);
+    return [['돌길', '', 100, 100]];
+  }, () => {});
+  for (let i = 0; i < 5; i++) names.at(i * TILE + 100, 100);
+  await new Promise(setImmediate);
+  assert.deepEqual(asked, []);
+  names.at(100, 100);
+  await new Promise(setImmediate);
+  assert.deepEqual(asked, ['0_0.json']);
+  assert.equal(names.at(100, 100)[0], '돌길');
+}
+
 // 5. what is committed
 const ROOT = fileURLToPath(new URL('../', import.meta.url)), DIR = ROOT + 'public/data/junction-names/', index = JSON.parse(fs.readFileSync(DIR + 'index.json'));
 const { origin: O, chunks } = JSON.parse(fs.readFileSync(ROOT + 'public/chunks/manifest.json'));
