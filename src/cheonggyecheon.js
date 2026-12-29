@@ -7,13 +7,13 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshStandardM
 
 const { floor: Mf, hypot: Mh, max: Mx, min: Mn, abs: Ma } = Math;
 const BK = 25;
-let D = null, B = null, bb = null, cs = null, bk = null, rows = [], stairs = [], SILL = 125, all = [];
+let D = null, cs = null, bk = null, rows = [], stairs = [], SILL = 125, all = [];
 // SILL: // 이보다 상류(청계광장, 모전교)는 광장 모형에 맞춘 단면을 그대로 둔다
 const BED = -.2, KERB = .36, RISE = .16, GO = .3, STW = 1.4;
 
 export const CHEONGGYE_URL = 'data/cheonggyecheon.json';
 export const cgcReady = () => !!D;
-const use = c => { [D, B, bb, cs, bk, rows, stairs, SILL] = c; };
+const use = c => { ({ D, cs, bk, rows, stairs, SILL } = c); };
 // 벽 아래 길의 폭: 하천마다 하나, 또는 표본마다(wk, dm)
 const dm = (a, i, t) => (a[i] + (a[i + 1] - a[i]) * t) / 10, wkAt = (i, t, q) => D.wk ? dm(D.wk[q], i, t) : D.walk;
 // gw: 길과 물가 사이 평평한 풀밭, stands: 물가 계단 좌석 [시작, 끝, 쪽]
@@ -25,18 +25,25 @@ const LAP = 3.2, OUT = 3.6, gaps = d => (d.mouth || []).map(([a, b, g]) => d.at 
 const slope = (s, sg, o) => { let h = 0; for (const [, , g, go, rise, a, b] of D.plaza || []) if (g === sg && o < go) h = Mx(h, rise * Mn(1, (s - a) / 6, (b - s) / 6) * (1 - o / go)); return h; };
 
 export function setCheonggyeData(...list) {
-  all = []; D = B = bb = cs = bk = null; rows = []; stairs = []; SILL = 125;
+  all = []; D = cs = bk = null; rows = []; stairs = []; SILL = 125;
   for (const d of list) if (d?.s?.length) add(d);
   if (all.length) use(all[0]);
 }
 function add(d) {
-  D = d; B = new Map(); cs = d.cross || []; SILL = d.sill ?? 125;
+  const buckets = new Map(), grid = new Map();
+  D = d; cs = d.cross || []; SILL = d.sill ?? 125;
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
   d.s.forEach(([x, z, l, r], i) => {
-    const k = Mf(x / BK) * 65536 + Mf(z / BK); (B.get(k) || B.set(k, []).get(k)).push(i);
+    const k = Mf(x / BK) * 65536 + Mf(z / BK); (buckets.get(k) || buckets.set(k, []).get(k)).push(i);
     const w = Mx(l, r) + 16; x0 = Mn(x0, x - w); x1 = Mx(x1, x + w); z0 = Mn(z0, z - w); z1 = Mx(z1, z + w);
   });
-  bb = [x0, z0, x1, z1]; layout(); all.push([D, B, bb, cs, bk, rows, stairs, SILL]);
+  // Index the nine neighbouring cells once. Keep the old scan order for ties
+  // on a bend, and share each cell's indices across all of its neighbours.
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [key, indices] of buckets) {
+    const k = key - a * 65536 - b;
+    (grid.get(k) || grid.set(k, []).get(k)).push(indices);
+  }
+  layout(); all.push({ D, grid, box: [x0, z0, x1, z1], cs, bk, rows, stairs, SILL });
 }
 // 벽 위 땅 높이(sg 1 왼쪽, -1 오른쪽; k 0..3 = 벽에서 0.6, 4, 9, 15 m)
 const edgeY = (i, sg, k = 0) => D.edge ? D.s[i][4] + D.edge[i][(sg > 0 ? 0 : 4) + k] / 100 : D.s[i][4] + (D.s[i][sg > 0 ? 5 : 6] - D.s[i][4]) * k / 3;
@@ -54,26 +61,26 @@ function layout() {
   stairs = (D.stairs || []).map(([s, sg, n, top]) => ({ s, sg, n, e: s + 1.5 + n * GO, top }));
 }
 // 두 하천을 모두 담는 상자
-export const cgcBBox = () => all.length ? all.map(c => c[2]).reduce((a, b) => [Mn(a[0], b[0]), Mn(a[1], b[1]), Mx(a[2], b[2]), Mx(a[3], b[3])]) : null;
+export const cgcBBox = () => all.length ? all.map(c => c.box).reduce((a, b) => [Mn(a[0], b[0]), Mn(a[1], b[1]), Mx(a[2], b[2]), Mx(a[3], b[3])]) : null;
 
 const _q = { i: 0, t: 0, sd: 0, hw: 0, s: 0, top: 0 }, _p = { ..._q };
 // 가장 가까운 중심선 구간에 투영: sd > 0 이면 진행 방향 왼쪽
 function locate(x, z) {
-  if (all.length < 2) return find(x, z, _q);
+  if (all.length < 2) return D ? find(x, z, _q, all[0]) : null;
   let hit = null, own = null, g = 1e9;
   for (const c of all) {
-    const e = c[2]; if (!(x >= e[0] && x <= e[2] && z >= e[1] && z <= e[3])) continue;
-    use(c); const q = find(x, z, hit === _q ? _p : _q), d = q ? Ma(q.sd) - q.hw : 1e9; if (d < g) { g = d; hit = q; own = c; }
+    const q = find(x, z, hit === _q ? _p : _q, c), d = q ? Ma(q.sd) - q.hw : 1e9; if (d < g) { g = d; hit = q; own = c; }
   }
-  if (own) use(own); return hit;
+  if (own && own.D !== D) use(own); return hit;
 }
-function find(x, z, _q) {
-  if (!D || !(x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3])) return null;
-  const S = D.s, cx = Mf(x / BK), cz = Mf(z / BK);
+function find(x, z, _q, stream) {
+  const bb = stream.box;
+  if (!(x >= bb[0] && x <= bb[2] && z >= bb[1] && z <= bb[3])) return null;
+  const cells = stream.grid.get(Mf(x / BK) * 65536 + Mf(z / BK));
+  if (!cells) return null;
+  const S = stream.D.s;
   let best = -1, bd = 1e18;
-  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-    const cell = B.get((cx + a) * 65536 + cz + b);
-    if (!cell) continue;
+  for (const cell of cells) {
     for (let j = 0; j < cell.length; j++) {
       const i = cell[j], d = (S[i][0] - x) ** 2 + (S[i][1] - z) ** 2;
       if (d < bd) { bd = d; best = i; }
@@ -86,7 +93,7 @@ function find(x, z, _q) {
   if ((i === 0 && tr < 0) || (i === S.length - 2 && tr > 1)) return null; // 수로 머리(청계광장 폭포),끝 밖은 띠가 아니다
   const t = Mx(0, Mn(1, tr)), sd = (x - A[0]) * -uz + (z - A[1]) * ux;
   const k = sd > 0 ? 2 : 3;
-  _q.i = i; _q.t = t; _q.sd = sd; _q.hw = A[k] + (C[k] - A[k]) * t; _q.s = (i + t) * D.step; _q.top = A[4] + (C[4] - A[4]) * t;
+  _q.i = i; _q.t = t; _q.sd = sd; _q.hw = A[k] + (C[k] - A[k]) * t; _q.s = (i + t) * stream.D.step; _q.top = A[4] + (C[4] - A[4]) * t;
   return _q;
 }
 // 중심선 진행 방향(빌드 스크립트용)
@@ -106,7 +113,8 @@ export function offCgcLane(x, z) { const q = locate(x, z), o = q && D.lane?.[q.s
 
 // 흩뿌린 나무 가운데 수로 안에 선 것을 뺀다: 묶음마다 행렬 16칸, 자리는 12번째와 14번째
 export function dryTrees(built) {
-  const b = built.treeBs, bb = cgcBBox(); if (!bb || !b || b[0] + b[3] < bb[0] || b[0] - b[3] > bb[2] || b[2] + b[3] < bb[1] || b[2] - b[3] > bb[3]) return;
+  const b = built.treeBs;
+  if (!b || !all.some(({ box }) => b[0] + b[3] >= box[0] && b[0] - b[3] <= box[2] && b[2] + b[3] >= box[1] && b[2] - b[3] <= box[3])) return;
   for (const k of ['trees0Mats', 'trees1Mats']) {
     const a = built[k]; if (!a) continue; let o = 0;
     for (let i = 0; i < a.length; i += 16) if (!inCgcBand(a[i + 12], a[i + 14], .9)) { if (o < i) a.copyWithin(o, i, i + 16); o += 16; }

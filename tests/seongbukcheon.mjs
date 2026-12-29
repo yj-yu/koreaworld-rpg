@@ -5,11 +5,28 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import * as THREE from 'three';
-import { cgcFloorAt, cgcShape, buildCgcMeshes, setCheonggyeData } from '../src/cheonggyecheon.js';
+import { cgcDirAt, cgcFloorAt, cgcShape, buildCgcMeshes, dryTrees, setCheonggyeData } from '../src/cheonggyecheon.js';
 import { readStreams, loadStreams } from '../scripts/lib/streams.mjs';
 import { at, CAP_AT, ford, stems, solids, plants, barriers, pathAt, PIECE, RANGE, NEAR } from '../public/props-ext/cheonggye-stream.js';
 import { fold, reeds } from '../public/props-ext/brook-mesh.js';
 import { streamWalks } from '../public/npc/stream-walks.js';
+
+// At a bend, two equally close banks in neighbouring cells must give the
+// same direction as scanning from the lower x and z cells first.
+for (const offset of [0, -25, 50]) {
+  const s = [[4,-4], [4,4], [0,18], [-4,4], [-4,-4]].map(([x,z]) => [x + offset,z + offset,6,6,10]);
+  setCheonggyeData({ s, step: 8, walk: 1, depth: 5 });
+  assert.deepEqual(cgcDirAt(offset, offset), [0, -1]);
+  const tree = new Float32Array(32);
+  tree[12] = tree[14] = tree[30] = offset;
+  tree[28] = offset + 20;
+  const built = { treeBs: [offset, 0, offset, 25], trees1Mats: tree };
+  const dry = tree.slice(16);
+  dryTrees(built);
+  assert.deepEqual(built.trees1Mats, dry);
+}
+setCheonggyeData();
+assert.equal(cgcDirAt(50, 50), null);
 
 for (const s of ['grade-seongbukcheon', 'build-seongbukcheon']) { const r = spawnSync(process.execPath, [`scripts/${s}.mjs`, '--check'], { encoding: 'utf8' }); assert.equal(r.status, 0, s + ' ' + r.stdout + r.stderr); }
 const [A, B] = loadStreams(), S = B.s, N = S.length, st = B.step; assert.ok((N - 1) * st > 3600);
