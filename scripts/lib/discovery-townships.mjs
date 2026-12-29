@@ -30,16 +30,33 @@ export function townRadius(x, z, polygons) {
   return Math.min(1500, 100 * Math.floor((distance - 5) / 100));
 }
 
+// A composite stop may also name a nearby school or village. Match a
+// complete component rather than a substring or a bare 'town office'.
+// The SGIS unit must supply the exact stem when a stop omits eup/myeon.
+export function officeName(name, town) {
+  if (/미정차|폐쇄|이전|\(구\)/.test(name)) return false;
+  const parts = name.replace(/\s/g, '').split(/[.,]/);
+  const offices = parts.filter(part => /사무소|행정복지센터/.test(part));
+  if (offices.length !== 1) return false;
+  const office = offices[0].replace(/(?:앞|건너|건너편|맞은편|입구|\[[동서남북]\]|\([가-힣]+(?:방면|방향)\))$/, '');
+  return office === town + '사무소' || office === town + '행정복지센터' ||
+    (town.length >= 3 && office === town.slice(0, -1) + '행정복지센터');
+}
+
 export function officeCentres(stops, at) {
-  const groups = new Map();
+  // Keep exact matches authoritative. A distant stop with a direction
+  // suffix must neither shift an existing centre nor rescue ambiguous data.
+  const groups = new Map(), variants = new Map();
   for (const { name, lat, lon } of stops) {
-    const town = /^([가-힣]+[읍면])(?:행정복지센터|사무소)$/.exec(name)?.[1];
-    if (!town || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || !/사무소|행정복지센터/.test(name)) continue;
     const [x, z] = xz(lon, lat), key = at(x, z);
-    if (!key || !key.endsWith('|' + town)) continue;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push([x, z]);
+    const town = key?.split('|')[2];
+    if (!town || !/[읍면]$/.test(town) || !officeName(name, town)) continue;
+    const target = name === town + '행정복지센터' || name === town + '사무소' ? groups : variants;
+    if (!target.has(key)) target.set(key, []);
+    target.get(key).push([x, z]);
   }
+  for (const [key, points] of variants) if (!groups.has(key)) groups.set(key, points);
   const centres = new Map();
   for (const [key, points] of groups) {
     const mean = i => Math.round(points.reduce((s, p) => s + p[i], 0) / points.length);
