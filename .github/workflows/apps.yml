@@ -231,7 +231,7 @@ jobs:
                       if time.monotonic() > next_view:
                           shot('03-loading')
                           next_view = time.monotonic() + 40
-                      last.append('still loading')
+                      last.extend(['still loading', *[x[:70] for x in titles if x][:16]])
                       continue
                   for item in nodes:
                       if item.get('package') != app: continue
@@ -241,14 +241,15 @@ jobs:
                           last.append(title[:64])
                           # Android includes #start::after (the decorative arrow) in the accessible label.
                           accessible = ' '.join(title.split()).rstrip('→').strip()
-                          if accessible.split('/')[-1] not in labels: continue
+                          personal = name == '02-ready' and re.fullmatch(r'Live a day as .{1,70}|.{1,70} 씨의 하루 살아보기', accessible)
+                          if not personal and accessible.split('/')[-1] not in labels: continue
                           left, top, right, bottom = map(int, re.findall(r'-?\d+', item.get('bounds', '')))
                           if right <= left or top >= bottom or item.get('enabled') != 'true': continue
                           shot(name)
-                          print(name, 'visible', title, flush=True)
+                          print(name, 'visible', 'personal start' if personal else title, flush=True)
                           if tap: adb('shell', 'input', 'tap', str((left+right)//2), str((top+bottom)//2))
                           return
-                  if name == '02-ready' and ('Ready' in titles or '준비 완료' in titles) and "Seoul Nat'l Univ. Stn. (default)" in titles:
+                  if name == '02-ready' and ('Ready' in titles or '준비 완료' in titles) and ("Seoul Nat'l Univ. Stn. (default)" in titles or 'Citizens to possess' in titles):
                       # Some versions omit the button from the accessibility tree. Only this specific
                       # fresh 2400 x 1080 Pixel 6 layout has a verified lower-right start target.
                       shot(name)
