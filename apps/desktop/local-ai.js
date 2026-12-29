@@ -83,6 +83,11 @@ const modelFile = spec => spec.name + '-Q4_K_M.gguf';
 function cpuOptions(model, arch = process.arch, available = os.availableParallelism(), free = os.freemem()) {
   const threads = String(Math.max(1, Math.min(5, Math.floor(available / 2))));
   const args = ['--threads',threads,'--threads-batch',threads,'--prio','-1','--n-gpu-layers','0'];
+  // One local request at a time. Keep a second handler for a stream
+  // that is closing. On CPU-only x64 the context and offload are fixed,
+  // so the engine can skip its extra device fitting pass at startup.
+  args.push('--threads-http','2');
+  if (arch === 'x64') args.push('--fit','off');
   const file = path.basename(model);
   if (arch === 'x64' && (file === modelFile(models.small) ||
       file === modelFile(models.large) && free < 8 * 1024 ** 3)) args.push('--no-repack');

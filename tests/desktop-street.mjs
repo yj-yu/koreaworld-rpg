@@ -530,6 +530,38 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
     assert.equal(read(),undefined,'older packs need no timing bridge');
     delete city.npc.scenes;
     delete actor.st;delete b.st;
+    // A stall has its own turn clock. The street already owns the mouth,
+    // nod and hands, even when the social chat and scene queues are empty.
+    const circle = (kind,peer,speaking)=>({key:'stall',kind,peer,speaking,age:.45,length:2.14});
+    const vendor=actor.circle=circle('vendor',b,true);
+    const buyer=b.circle=circle('customer',actor,false);
+    actor.murmur='.';
+    face.uMood[1]=.17;
+    together.update(city,actors);
+    const spoken=read();
+    assert.ok(spoken?.[0]===.17 && spoken[1]>.2,'keep the original speaker jaw');
+    assert.equal(face.uMood2[1],0);
+    assert.deepEqual(read(),spoken,'a paused stall exchange has no desktop clock');
+    face.uMood[1]=0;
+    actor.murmur='';
+    vendor.speaking=false;buyer.speaking=true;
+    vendor.age=buyer.age=.86;
+    vendor.nod=actor.nodWeight=.34;
+    const heard=read();
+    assert.ok(heard?.[0]===0 && heard[1]>.05,'a listener can acknowledge the customer without a second nod');
+    for (const [target,key,value] of [[face.uMood2,1,.3],[actor,'nodWeight',.6],[actor,'chatGaze',true],
+        [actor,'act',{name:'phone'}],[b,'fell',{}],[second,'seen',false],[buyer,'key','elsewhere'],
+        [buyer,'speaking',false],[buyer,'peer',null],[vendor,'age',vendor.length]]) {
+      const owned=Object.hasOwn(target,key),prev=target[key];
+      target[key]=value;
+      assert.equal(read(),undefined,'a standing exchange yields to '+key);
+      if (owned) target[key]=prev;
+      else delete target[key];
+    }
+    delete actor.nodWeight;
+    delete actor.murmur;
+    delete actor.circle;delete b.circle;
+    assert.equal(read(),undefined,'the stall released both people');
     face.uMood2=[0,0,.13,.4];
     p.tell=second.tell;
     const e={id:55,kind:'hit',x:pos.x-.6,z:pos.z+2};

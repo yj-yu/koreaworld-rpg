@@ -20,7 +20,9 @@ They pick up published game changes online. Features built into the app, such as
 
 **1.6.8에서 다음 일정 이어 묻기**　F8의 ‘다음 일정’을 누르고 로컬 AI로 “기대되세요?”라고 물어보세요. 배가 고플 때 식사, 피곤할 때 귀가처럼 다음 활동과 지금 마음이 맞으면 그 이유를 말합니다. 이어 “그럼 몇 시쯤요?”라고 물어 시작 시각을 확인할 수 있습니다. 출근길에 뛰던 시민에게는 “아까 왜 서두르셨어요?”라고 물어보세요. 직전 행동을 본 경우만 답합니다.
 
-**1.6.9에서 마음과 시간 묻기**　F8에서 시민에게 “지금 뭐 하고 싶으세요?”라고 물어보세요. 로컬 AI가 밥을 먹고 싶다고 답하면 “왜요?”, “언제쯤요?”, “그럼 얼마나 남았어요?”로 이어갈 수 있습니다. 이때 게임이 직접 현재 상태와 일정을 확인합니다. 다음 일정이 출근이면 식사 시간은 모른다고 답합니다.
+**1.6.10에서 식사 시간 묻기**　시민 카드를 열고 F8에서 로컬 AI를 선택하세요. “지금 뭐 하고 싶으세요?”에 밥을 먹고 싶다고 답하면 “왜요?”, “언제쯤요?”, “그럼 얼마나 남았어요?”를 이어서 물어보세요. 출근이 먼저라면 “다음 일정은 몇 시예요?”와 “다음 식사는 언제예요?”를 비교해 보세요. 오늘 일과가 식사까지 끊기지 않아야 시간을 답합니다. 일정에 있는 식사만으로 이미 먹었다고 말하지 않습니다.
+
+시장이나 공원에서 서서 대화하는 시민을 가까이서 보세요. Full 이상에서 여유가 있으면 말하는 사람과 듣는 사람의 눈썹도 차례에 맞춰 움직입니다. 낮음으로 시작했다면 높음을 선택한 뒤 다음 실행부터 가까운 인물에 더 큰 그래픽 예산을 쓸 수 있습니다.
 
 동행 중인 시민에게 ‘동행’을 눌러 누구와 걷는지 확인하세요. 로컬 AI를 설치했다면 “같이 걸으니까 어때요?”라고 이어서 써 보세요. 피곤한 사람은 다리가 무겁다는 얘기를 하고, 조용한 사람은 옆에서 들리는 발소리에 안심할 수 있습니다. 대답하는 사이에 동행이 달라지면 앞사람과 걸을 때의 느낌을 다음 사람에게 옮기지 않습니다. 눈이 쌓인 날에는 가까운 운동화와 부츠, 구두가 남기는 자국도 살펴보세요. 밑창 모양과 물결은 그래픽 효과를 위한 추정입니다.
 
@@ -55,7 +57,9 @@ They pick up published game changes online. Features built into the app, such as
 
 **Continue a plan in 1.6.8**　Choose Next plan in F8. With a local model, try “Are you looking forward to it?” Hunger before a meal or fatigue on the way home can shape the reply. Follow up with “What time?” to check the start. After watching a commuter slow down, try “Why were you in a hurry?” The game needs to have observed that last action.
 
-**Ask about needs and timing in 1.6.9**　In F8, try “What do you feel like doing right now?” If a local model says the person wants a bite to eat, try “Why?”, “When is that?” and “How long is left?” The game checks the current need and schedule for each reply. If work comes next, the person won’t give you a mealtime.
+**Ask about a meal in 1.6.10**　Open a citizen’s card and select a local model in F8. Try “What do you feel like doing right now?” If they want a bite to eat, follow up with “Why?”, “When is that?” and “How long is left?” If work comes first, compare “When is your next activity?” with “When is your next meal?” They can give a time if today’s schedule reaches the meal without gaps. A planned meal does not say whether they have eaten.
+
+Look at people chatting at a stall or in a park. With headroom at Full or above, the speaker and listener raise their brows at different moments. If you started on Low, choosing High can give nearby people a larger graphics budget the next time you launch.
 
 Press Company while two residents walk together. With a local model installed, try typing “What’s it like walking together?” A tired person might mention heavy legs, while a quiet walker might enjoy the sound of footsteps. If the pair changes before the answer arrives, the old reply cannot refer to the new companion. Look for different tracks from trainers, boots and dress shoes in the snow. Sole shapes and ripples are visual estimates.
 

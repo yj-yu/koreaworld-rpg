@@ -6,7 +6,7 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
   const bound = new Map();
   const info = { attached:0, reactions:0, marks:0 };
   let sample = 0;
-  let turns, frame = 0, lastLine = -Infinity, witnesses = false;
+  let turns, frame = 0, lastLine = -Infinity, localTurns = false;
   let game, stage, levels, finish, end, steps, rotation, angles, failed = false;
 
   function release() {
@@ -15,7 +15,7 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     if (stage && stage.finish === end) stage.finish = finish;
     steps?.release();
     turns = null;
-    witnesses = false;
+    localTurns = false;
     lastLine = -Infinity;
     game = stage = levels = finish = end = steps = rotation = angles = null;
     info.attached = info.marks = 0;
@@ -24,7 +24,7 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
   function available(a, p) {
     if (!game || !allow(game) || game.npc?.nearAv !== stage || levels.people.get(p.id) !== p ||
         !p.visible || !p.seen || !(p.row >= 0 && p.distance < 16) || !p.grounded ||
-        p.lent || a.ab || a.kdT > 0 || a.inside || a.guestScene || a.sit || a.transfer ||
+        p.lent || a.ab || a.fell || a.kdT > 0 || a.inside || a.guestScene || a.sit || a.transfer ||
         a.npc?.uuid !== p.id || !layer.minds.has(p.id)) return false;
     const owner = game.residentBody?.person?.uuid ?? game.npc.life?.n?.uuid;
     return p.id !== owner && (p.position.x-a.x)**2 + (p.position.z-a.z)**2 < 1;
@@ -33,7 +33,7 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     angles.set(pitch * share, yaw * share, 0, 'YXZ');
     joint.quaternion.multiply(rotation.setFromEuler(angles));
   }
-  // Witnesses and authored street scenes have clocks of their own.
+  // Witnesses, standing groups and street scenes have clocks of their own.
   // The turn reader also works when the street hides its bubbles.
   function conversation() {
     frame++;
@@ -42,7 +42,7 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     const group = Number.isFinite(social?.t) && social.t >= lastLine && social.t <= lastLine + .6;
     const scenes = game.npc.scenes;
     const live = scenes?.speechAge && scenes.live?.length;
-    if (!witnesses && !group && !live) return;
+    if (!localTurns && !group && !live) return;
     const t = Number.isFinite(social?.t) ? social.t : levels.clock.value;
     if (!Number.isFinite(t)) return;
     const owner = game.residentBody?.person?.uuid ?? game.npc.life?.n?.uuid;
@@ -50,7 +50,7 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     for (const ref of bound.values()) {
       const {a,p} = ref;
       const paired = a.re?.ph === 'talk' && a.re.mate;
-      if (!(paired || live && a.st?.scene || group && (a._cp || a.st?.peer)) || !available(a,p) ||
+      if (!(paired || a.circle?.peer || live && a.st?.scene || group && (a._cp || a.st?.peer)) || !available(a,p) ||
           a.hih || a.snack > 0 || !Number.isFinite(a.yaw)) continue;
       cast ||= turns(game.st.pos,owner,game.worldFrames,scenes);
       const pose = ref.poseRow ||= [0,0,.5,0,0];
@@ -69,7 +69,7 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     // Mouth and hand contact, looking at the player, checking traffic,
     // a held prop and first aid all have priority over an ambient thought.
     if (p.onPose !== ref.wrap || !available(a,p) || a.act && !a.st?.scene || a.chatGaze || a.snack > 0 || a.hih ||
-        a.gesture && a.gesture !== 'none' || a._crossWalk || a.nodWeight > 0 || a.lauW > 0 ||
+        a.gesture && a.gesture !== 'none' || a._crossWalk || a.lauW > 0 ||
         !bones?.Head?.quaternion?.multiply || !bones.Neck?.quaternion?.multiply) return;
     const face = p.info?.slots?.[0], mood = face?.uMood, extra = face?.uMood2;
     if (!mood || !extra || typeof p.tell !== 'function' || !Number.isFinite(mood[0] + extra[0])) return;
@@ -78,6 +78,16 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     // Neutral posture is .5 in the existing bridge's two-part encoding.
     const row = ref.frame === frame && ref.reaction === a.re && ref.poseRow;
     const mark = row && ref.mark;
+    const circle = !a.st && !a.re && a.circle?.peer && a.circle;
+    if (a.nodWeight > 0 && (!circle || circle.nod !== a.nodWeight)) return;
+    if (circle) {
+      // Preserve the original nod, gaze and speaking mouth, including
+      // in the gap between turns and when a partner leaves the frame.
+      if (mark !== circle || !(ref.brow > .002) || extra[1] !== 0 || layer.alert?.(a)) return;
+      try { extra[1] = ref.brow; p.tell(0); } finally { extra[1] = 0; }
+      info.reactions++;
+      return;
+    }
     // Keep the street's gesture, head, smile, gaze and any authored
     // mouth motion. Only a free face on the same mark can take this line.
     if (mark || a.st?.scene) {
@@ -174,19 +184,19 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     // Reuse the existing callbacks in priority order. A full set of
     // passers-by must not shut out a new conversation or a closer walker.
     sample++;
-    witnesses = false;
+    localTurns = false;
     let picked = 0;
     for (const [id,a] of actors) {
       if (picked === limit) break;
       const p = levels.people.get(id);
       if (typeof p?.onPose !== 'function' || !available(a,p)) continue;
-      if (a.re?.ph === 'talk' && a.re.mate) witnesses = true;
+      if (a.circle?.peer || a.re?.ph === 'talk' && a.re.mate) localTurns = true;
       const previous = bound.get(id);
       if (previous) {
         if (p === previous.p && a === previous.a && p.onPose === previous.wrap) {
           // Release the old pair even if the next frame has no speakers.
           if (previous.reaction !== a.re) previous.reaction = undefined;
-          if (previous.mark !== a.st) previous.mark = undefined;
+          if (previous.mark !== a.st && previous.mark !== a.circle) previous.mark = undefined;
           previous.sample = sample;
           picked++;
           continue;

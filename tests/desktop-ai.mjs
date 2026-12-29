@@ -31,6 +31,9 @@ const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'koop-local-ai-'));
     for(const flag of ['--threads','--threads-batch']) assert.equal(args[args.indexOf(flag)+1],budget);
     assert.equal(args[args.indexOf('--n-gpu-layers')+1],'0');
     assert.equal(args[args.indexOf('--prio')+1],'-1');
+    assert.equal(args[args.indexOf('--threads-http')+1],'2');
+    if (arch==='x64') assert.equal(args[args.indexOf('--fit')+1],'off');
+    else assert.ok(!args.includes('--fit'),'keep the unified-memory default');
   }
 }
 const file = path.join(dir, 'model.gguf'), part = file + '.part';
@@ -582,6 +585,91 @@ for (const ko of [true,false]) {
     assert.equal(turn({actor:'1',company:'PRIVATE'},q,true).direct,turn({actor:'1'},q,true).direct);
   } finally {delete globalThis.__game;delete globalThis.__koopDetail;delete globalThis.window;}
   console.log('[PASS] Live walking pairs, shared roles, no bystanders, old contacts or names');
+}
+// A hungry commuter has work before lunch. The immediate appointment,
+// appetite and next meal are three separate facts.
+for (const ko of [true,false]) {
+  const plan=[[0,11,'commute_transit','work'],[11,11.5,'work_focus','work'],
+    [11.5,12.75,'work_focus','work'],[12.75,13,'lunch_local','work']];
+  const key='local-meal-test', npc={uuid:key,age:34,plan};
+  const a={npc,x:0,y:0,z:1,activity:'commute_transit',gaitMode:1};
+  const game={renderer:{},hour:10.5,st:{pos:{x:0,y:0,z:0}},npc:{active:[a],talkingTo:key}};
+  let hunger=.1;
+  const calendar={planAt:(n,h)=>n.plan.find(r=>h>=r[0] && h<r[1]),
+    isMealActivity:x=>x==='lunch_local',dailyNeeds:()=>({ene:1,hun:hunger,soc:1,fun:1})};
+  globalThis.window={__game:game,__koopDetail:{calendar}};
+  try {
+    const read=()=>scene(sense);
+    assert.ok(!('mealMinute' in sense(1,calendar,game,null).people[0]),'no extra work for street samples');
+    assert.equal((await scene()).facts,undefined);
+    const first=await read();
+    assert.equal(first.facts.next,'shift');
+    assert.equal(first.facts.nextMinute,660);
+    assert.equal(first.facts.mealMinute,765);
+    assert.equal(first.facts.mealIn,135);
+    assert.ok(!JSON.stringify(first.facts).includes('lunch_local'));
+    game.hour=11-10/3600;
+    const almost=await read();
+    assert.equal(almost.facts.nextMinute,660);
+    // At 11:00:00 a shift that starts ten seconds later would round
+    // to the current minute. Lunch is still unambiguous.
+    game.hour=11;
+    plan[0][1]=plan[1][0]=11+10/3600;
+    const between=await read();
+    assert.equal(between.facts.nextMinute,undefined);
+    assert.equal(between.facts.mealMinute,765);
+    assert.match(turn(between,ko?'다음 식사까지 몇 분 남았어요?':'How long until your next meal?',ko).direct,ko?/105/:/1 hour and 45 minutes/);
+    plan[0][1]=plan[1][0]=11;
+    game.hour=10.5;
+    const calls=[];
+    let delay=()=>{};
+    const ai={close(){},run(_,id,messages) {
+      calls.push(messages);
+      delay();
+      return ko?'밥을 먹을 생각에 기분이 좋아요.':'I’m excited about a meal.';
+    }};
+    const chat=conversation(ai,read,ko),{revision}=chat.sync(first);
+    const ask=(text,directOnly=true)=>chat.ask({isDestroyed:()=>false,send(){}},'small',{text,revision,directOnly});
+    const meal=ko?'그럼 밥은 언제 드세요?':'When do you eat next?';
+    const wait=ko?'다음 식사까지 얼마나 남았어요?':'How long until your next meal?';
+    const clock=ko?'몇 시쯤요?':'What time?';
+    const remaining=ko?'그럼 얼마나 남았어요?':'How long is left?';
+    const feel=ko?'기대되세요?':'Are you looking forward to it?';
+    const atLunch=ko?/오후 12시 45분/:/12:45 pm/;
+    assert.match((await ask(meal)).text,atLunch);
+    assert.match((await ask(remaining)).text,ko?/2시간 15분/:/2 hours and 15 minutes/);
+    assert.match((await ask(ko?'다음 일정은 몇 시예요?':'When is your next activity?')).text,/11/);
+    assert.match((await ask(clock)).text,/11/);
+    assert.match((await ask(wait)).text,ko?/2시간 15분/:/2 hours and 15 minutes/);
+    assert.equal(calls.length,0);
+    assert.match((await ask(feel,false)).text,ko?/밥/:/meal/);
+    assert.equal(calls.length,1);
+    assert.doesNotMatch(JSON.stringify(calls),/local-meal-test|commute|lunch_local|work_focus|[0-9]|기대되세요|forward to it/);
+    assert.match((await ask(ko?'왜요?':'Why?')).text,ko?/고파/:/hungry/);
+    game.hour=11.75;
+    assert.match((await ask(remaining)).text,/60/);
+    assert.match((await ask(clock)).text,atLunch);
+    hunger=1;
+    assert.doesNotMatch((await ask(ko?'왜요?':'Why?')).text,/고파|hungry/);
+    hunger=.1;
+    game.hour=10.5;
+    ai.run=()=>ko?'뭔가 먹고 싶어요.':'I want to eat something.';
+    await ask(ko?'지금 뭐 하고 싶어요?':'What would you like to do now?',false);
+    assert.match((await ask(clock)).text,atLunch);
+    plan[2][1]=plan[3][0]=12.5;
+    assert.doesNotMatch((await ask(clock)).text,/12/,'do not move a previous meal silently');
+    assert.match((await ask(ko?'다음 식사는 언제예요?':'When is your next meal?')).text,/30/);
+    delay=()=>{plan[2][1]=plan[3][0]=12.75;};
+    ai.run=()=>{delay();return ko?'밥이 기대돼요.':'I look forward to a meal.';};
+    assert.equal(await ask(feel,false),undefined,'a changed meal invalidates an in-flight thought');
+    for(const [row,col,value] of [[1,0,11.2],[1,1,11.7],[2,2,'unknown'],[2,1,24],[3,1,12.75]]) {
+      const was=plan[row][col];plan[row][col]=value;
+      assert.doesNotMatch((await ask(meal)).text,/[0-9]/,'no inferred time over bad rows');
+      plan[row][col]=was;
+    }
+    game.hour=12.8;
+    assert.doesNotMatch((await ask(meal)).text,/[0-9]/);
+  } finally {delete globalThis.window;}
 }
 // A schedule describes an intention. A person who waves outside can
 // still have "home" on their calendar, even after bedtime.

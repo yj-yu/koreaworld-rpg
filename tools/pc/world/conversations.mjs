@@ -17,6 +17,7 @@ export function installConversations({origin,budget,cues}) {
   const jaw=(s,len,seed)=>envelope(s,len,.22)*(.18+.09*Math.sin(s*22+seed*4)+.065*Math.sin(s*14.1));
   const lineJaw=(age,seed)=>jaw(age,1.45+seed*.36,seed);
   const emphasis=age=>.31*beat(age,.08,.75);
+  const placeBeat=(turn,seed)=>beat(turn.age,turn.speaking ? .09 : .34+seed*.21,.83);
   const bearing=(a,b)=>{
     const angle=Math.atan2(b.x-a.x,b.z-a.z)-a.yaw;
     return Math.atan2(Math.sin(angle),Math.cos(angle));
@@ -221,6 +222,17 @@ export function installConversations({origin,budget,cues}) {
     }
     function project(a,row,seen) {
       const {face,t}=row,id=a.npc.uuid,st=a.st;
+      // npc-places already gives the street model its speaking and
+      // nodding cues. Only the eyebrow is free on an installed face.
+      if (!cues && row.eyes && a.circle?.peer && !st && !a.re) {
+        past.delete(a);
+        const c=placeTurn(a);
+        if (c) {
+          row.eyes.mark=c;
+          row.eyes.brow=c.speaking ? emphasis(c.age) : .25*placeBeat(c,variation(a));
+        }
+        return;
+      }
       const incident=a.re;
       if (incident && (!incident.e || !paired(a,incident.mate,4.2) ||
           incident.mate.re?.mate!==a || incident.mate.re.e!==incident.e)) {
@@ -552,7 +564,7 @@ export function installConversations({origin,budget,cues}) {
           // customer consider the answer after looking up.
           const {age:s,length:len,kind,speaking}=turn;
           const sale=kind==='vendor'||kind==='customer',quiet=kind==='park'||kind==='gather'||kind==='guardian'||kind==='pupil';
-          const k=beat(s,speaking ? .09 : .34+seed*.21,.83);
+          const k=placeBeat(turn,seed);
           yaw=(target-face[1])*.48*envelope(s,len,.32);
           if (friendly) joy=k*(sale ? .11 : quiet ? .16 : .24);
           if (speaking) {
