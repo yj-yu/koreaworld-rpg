@@ -203,8 +203,18 @@ jobs:
                       doc = xml.fromstring(adb('exec-out', 'cat', '/sdcard/koop.xml'))
                   except (subprocess.SubprocessError, xml.ParseError):
                       continue
-                  last = []
-                  for item in doc.iter('node'):
+                  nodes = list(doc.iter('node'))
+                  # The first immersive activity on a new device has a one-time Android tutorial.
+                  if any(n.get('text', '').strip() == 'Viewing full screen' or 'swipe down from the top of your screen' in n.get('text', '') for n in nodes):
+                      ok = next((n for n in nodes if n.get('text') == 'Got it'), None)
+                      if ok is not None:
+                          l, t, r, b = map(int, re.findall(r'-?\d+', ok.get('bounds')))
+                          shot('00-tutorial')
+                          adb('shell', 'input', 'tap', str((l+r)//2), str((t+b)//2))
+                          print('Android full screen tutorial acknowledged', flush=True)
+                          continue
+                  last = [','.join(sorted({n.get('package','') for n in nodes}))]
+                  for item in nodes:
                       if item.get('package') != app: continue
                       for field in ('text', 'content-desc', 'resource-id'):
                           title = item.get(field, '').strip()
