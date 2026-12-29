@@ -5,8 +5,9 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { DISTRICTS } from '../../public/props-ext/storefronts.js';
+import { AREAS } from '../streets/areas.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const out = process.argv[2] || 'walls.json', asked = process.env.DISTRICT || 0, which = isNaN(asked) ? DISTRICTS.findIndex(d => d.files[0].startsWith(asked)) : +asked, BOX = DISTRICTS[which].box;
+const out = process.argv[2] || 'walls.json', asked = process.env.DISTRICT || 0, street = AREAS[asked], which = street ? -1 : isNaN(asked) ? DISTRICTS.findIndex(d => d.files[0].startsWith(asked)) : +asked, BOX = (street || DISTRICTS[which]).box; // a key of scripts/streets/areas.mjs works too
 // a district without stops of its own is walked in steps of 130 m
 const grid = ([x0, x1, z0, z1]) => { const L = []; for (let x = x0 + 60; x < x1 + 60; x += 130) for (let z = z0 + 60; z < z1 + 60; z += 130) L.push([Math.min(x, x1), Math.min(z, z1)]); return L; };
 const STOPS = [
