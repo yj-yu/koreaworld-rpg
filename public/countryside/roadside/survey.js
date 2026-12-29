@@ -9,13 +9,56 @@ const LEAST = 5; // metres: a narrower road is a farm lane
 const BUILT = 0; // land cover: town
 const ROUND = [[70, 0], [50, 50], [0, 70], [-50, 50], [-70, 0], [-50, -50], [0, -70], [50, -50]];
 
+// Regional roads belong to a 500 m chunk, but a way can continue well
+// beyond it. Survey the loaded neighbours once, not once per probe.
+// 240 m is the regional deck survey's allowance for overhanging ways.
+// The window touches at most nine chunks, even at a corner.
+const OVERHANG = 240;
+const GAP = CELL / PROBES;
+const REACH = GAP * .75;
+const HALF_WIDTH = 20;
+
+function batch(around, i, j) {
+  const cx = (i + .5) * CELL, cz = (j + .5) * CELL;
+  const span = (CELL - GAP) / 2;
+  const firstX = cx - span, firstZ = cz - span;
+  const best = new Float64Array(PROBES * PROBES).fill(REACH);
+  const winners = new Array(best.length);
+  for (const way of around(cx, cz, span + REACH + HALF_WIDTH + OVERHANG)) {
+    const half = way.w / 2, pad = REACH + half, P = way.pts;
+    for (let k = 1; k < P.length; k++) {
+      const a = P[k - 1], b = P[k];
+      if (Math.min(a[0], b[0]) > cx + span + pad || Math.max(a[0], b[0]) < firstX - pad ||
+          Math.min(a[1], b[1]) > cz + span + pad || Math.max(a[1], b[1]) < firstZ - pad) continue;
+      // Clip each segment to its possible rows and columns. Keep the
+      // streamer's traversal and strict distance comparison for ties.
+      const x0 = Math.max(0, Math.ceil((Math.min(a[0], b[0]) - pad - firstX) / GAP));
+      const x1 = Math.min(PROBES - 1, Math.floor((Math.max(a[0], b[0]) + pad - firstX) / GAP));
+      const z0 = Math.max(0, Math.ceil((Math.min(a[1], b[1]) - pad - firstZ) / GAP));
+      const z1 = Math.min(PROBES - 1, Math.floor((Math.max(a[1], b[1]) + pad - firstZ) / GAP));
+      const dx = b[0] - a[0], dz = b[1] - a[1], length2 = dx * dx + dz * dz || 1;
+      for (let u = x0; u <= x1; u++) for (let v = z0; v <= z1; v++) {
+        const x = firstX + u * GAP, z = firstZ + v * GAP;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / length2));
+        const d = Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) - half;
+        const at = u * PROBES + v;
+        if (d < best[at]) { best[at] = d; winners[at] = way; }
+      }
+    }
+  }
+  const found = new Set(winners);
+  found.delete(undefined);
+  return [...found];
+}
+
 /** All ways within a cell, found by asking for the nearest one at a grid of points */
 function waysIn(env, i, j) {
+  const around = env.roadWaysAround;
+  if (around) return batch(around, i, j);
   const found = new Set();
-  const gap = CELL / PROBES;
   for (let a = 0; a < PROBES; a++) {
     for (let b = 0; b < PROBES; b++) {
-      const near = env.road(i * CELL + (a + .5) * gap, j * CELL + (b + .5) * gap, gap * .75);
+      const near = env.road(i * CELL + (a + .5) * GAP, j * CELL + (b + .5) * GAP, REACH);
       if (near) found.add(near.way);
     }
   }
