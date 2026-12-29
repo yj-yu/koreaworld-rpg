@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import { download, localAi, cpuOptions } from '../apps/desktop/local-ai.js';
+import { download, localAi, cpuOptions, installBytes } from '../apps/desktop/local-ai.js';
 import { conversation, scene, turn } from '../apps/desktop/dialogue.js';
 import { streetMemory,residentVoice } from '../tools/pc/world/street-memory.mjs';
 import { npkTrait,getNpcTemplates,setNpcTemplates } from '../public/npc/core.js';
@@ -775,19 +775,25 @@ for (const ko of [true,false]) {
     assert.equal(await ask(how,true),undefined);
     assert.equal(requests.length,0);
     assert.equal((await sample()).meetingSerial,first.meetingSerial);
+    if (ko) speak = () => '안녕하세요, ' + answer;
     assert.equal(await ask(how),answer);
     assert.equal(requests[0].length,2);
     assert.doesNotMatch(JSON.stringify(requests),/private|local|cow|동료|직장|stamp|[0-9]/i);
+    speak = () => assert.fail('repeated feelings should not run the model again');
+    assert.equal(await ask(again,true),undefined);
+    assert.equal(await ask(again),answer);
+    assert.equal(requests.length,1);
     person.b5[2] = -.9;
     assert.match(await ask(why),ko?/반갑/:/nice/,'explain only the feeling just expressed');
     assert.equal(requests.length,1);
     person.b5[2] = 0;
-    await ask(who,true);
     for (const invented of ko ? ['민수를 보니 기분이 좋아요.','내일 또 만나기로 해서 웃음이 나요.'] :
       ['I smile when I see Alex.', 'I smile at plans to meet tomorrow.']) {
+      await ask(who,true);
       speak = () => invented;
       assert.match(await ask(again),ko?/생각하니/:/thinking about it/);
     }
+    await ask(who,true);
     speak = () => { person.b5[2] = .9; return answer; };
     assert.match(await ask(how),ko?/얘기하고 싶은/:/talking a little longer/);
     person.b5[2] = 0;
@@ -804,12 +810,32 @@ for (const ko of [true,false]) {
     speak = () => {person.re={ph:'talk',mate:{},e:{id:8,kind:'hit'}}; return answer;};
     assert.match(await ask(how),ko?/겨를/:/right now/);
     delete person.re;
+    assert.equal(requests.length,6);
+    await ask(who,true);
+    speak = () => answer;
+    assert.equal(await ask(how),answer);
+    person.b5[2] = .9;
+    speak = () => ko ? '수다를 더 떨고 싶어 해요.' : 'They want to chat longer.';
+    const refreshed = await ask(again);
+    assert.match(refreshed,ko?/얘기하고 싶은/:/talking a little longer/);
+    assert.equal(await ask(how),refreshed);
+    assert.equal(requests.length,8);
+    meet();
+    await sample();
+    assert.match(await ask(again),unsure,'new encounter with the same role');
+    if (ko) {
+      await ask(who,true);
+      person.b5[2] = -.9;
+      speak = () => '내 아는 얼굴이 마음이 편해요.';
+      assert.equal(await ask(how),'아는 얼굴을 보니 마음이 놓여요.');
+    }
+    person.b5[2] = 0;
     await ask(who,true);
     g.hour += 2.1;
     assert.equal((await sample()).meetingSerial,undefined);
     assert.notEqual((await read(false)).topic,'meeting');
     assert.match(await ask(how),unsure);
-    assert.equal(requests.length,6);
+    assert.equal(requests.length,ko ? 9 : 8);
   } finally { delete globalThis.window; }
 }
 // A single read for F8 must match the street observer. The page never
@@ -1080,6 +1106,23 @@ for (const ko of [true,false]) {
   assert.ok(input.disabled && !input.focused,'cancelled turns wait for a fresh identity');
   requests.shift().resolve(data('',3)); await interrupted;
   assert.ok(!input.disabled && input.focused);
+  // A reset changes the revision in the main process before the panel
+  // can see it. Do not send a new question with the discarded revision.
+  for (const restart of [element('reset').onclick,element('model').onchange]) {
+    poll();
+    const stale=requests.shift(), done=restart(), clear=requests.shift();
+    assert.equal(clear.action,'reset');
+    assert.ok(input.disabled && element('askMore').disabled,'lock during a session change');
+    clear.resolve();await flush();
+    const next=requests.shift();
+    assert.equal(next.action,'state');
+    stale.resolve(data('',3));await flush();
+    assert.ok(input.disabled,'wait for the fresh revision after clearing');
+    await submit();
+    assert.equal(requests.length,0);
+    next.resolve(data('',4));await done;
+    assert.ok(!input.disabled && !element('askMore').disabled);
+  }
   console.log('[PASS] F8 unlocks after a validated reply, coalesces polls and waits on interruption');
 }
 // Run both languages through the actual panel, trusted conversation and
@@ -1098,7 +1141,9 @@ for (const ko of [true,false]) {
       event:{kind:'hit',role:'call',to:119},hobby:'골목 카페,편집숍 나들이'}};
   const sender={isDestroyed:()=>false,send(){}};
   const chat=conversation({run(){assert.fail('unexpected inference');}, close(){}},async()=>s,ko);
-  const ai={task:'',engine:false,free:1e9,supported:ko,list:[{id:'small',name:'Qwen',size:1e9,installed:false}]};
+  const model={id:'small',name:'Qwen',size:1107409472,installed:false};
+  model.required=installBytes(model,false);
+  const ai={task:'',engine:false,free:2e9,supported:ko,list:[model]};
   const pc={onWords(){},async call(action,id,input){
     if (action==='state') return {ko,enabled:true,scene:chat.sync(s),ai};
     assert.equal(action,'chat');
@@ -1114,6 +1159,31 @@ for (const ko of [true,false]) {
   await flush();
   assert.ok(!element('talk').hidden && !element('questions').hidden && element('chat').hidden);
   assert.equal(element('install').hidden,!ko);
+  const space = async (free, blocked, label) => {
+    ai.free=free;
+    poll();await flush();
+    assert.equal(element('install').disabled,blocked);
+    assert.equal(element('msg').textContent,label);
+    assert.ok(!element('askNow').disabled && !element('questions').hidden);
+  };
+  ai.supported=true;
+  const reserve=512*1024*1024;
+  assert.equal(model.required,model.size+120000000+reserve);
+  await space(1250000000,true,ko?'0.52 GB 더 필요':'Free up 0.52 GB');
+  await space(model.required-1,true,ko?'0.01 GB 더 필요':'Free up 0.01 GB');
+  await space(model.required,false,ko?'필요 공간 1.77 GB':'Allow 1.77 GB');
+  // A quota can interrupt a write even when the next poll sees free space.
+  ai.selected=model.id;ai.problem='space';
+  await space(2e9,false,ko?'공간 부족으로 설치가 멈췄어요.':'Install stopped. Disk was full.');
+  ai.problem='';
+  ai.engine=true;model.partial=500000000;
+  model.required=installBytes(model,true);
+  assert.equal(model.required,model.size-model.partial+reserve);
+  await space(model.required,false,ko?'0.50 GB 받음, 1.15 GB 필요':'0.50 GB saved, 1.15 GB needed');
+  assert.equal(installBytes({...model,installed:true},false),120000000+reserve);
+  assert.equal(installBytes({...model,installed:true},true),0);
+  ai.supported=ko;
+  poll();await flush();
   const press=async id=>{
     const b=element(id), n=sent.length, text=b.title;
     const install=element('install'), hidden=install.hidden;
@@ -1163,6 +1233,8 @@ for (const ko of [true,false]) {
 }
 try {
   const ai = localAi(dir, () => assert.fail('unexpected network access'));
+  const start = await ai.state();
+  assert.ok(start.list.every(m => m.required === installBytes(m,start.engine)));
   await ai.run('install', '../file');
   assert.equal((await ai.state()).task, '');
   assert.deepEqual(await fs.readdir(dir), []);

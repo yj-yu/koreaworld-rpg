@@ -2,6 +2,7 @@
 // An old revision without that file returns 404 for the empty matte.
 import assert from 'node:assert/strict';
 import { turn } from '../apps/desktop/dialogue.js';
+import { installBytes } from '../apps/desktop/local-ai.js';
 
 export const views = { pc:[870,630,false], compact:[740,500,false] };
 const resident={actor:'2',company:'friend',facts:{activity:'out',doing:'walk',
@@ -10,6 +11,7 @@ const replies=[true,false].map(ko=>['지금 누구랑 같이 걸어요?','다음
   .map(question=>turn(resident,question,ko).direct));
 const meeting={...resident,meeting:1,facts:{...resident.facts,met:'cow'}};
 const recent=[true,false].map(ko=>[turn(meeting,'아까 누구 만났어요?',ko).direct]);
+const model={ id:'small', name:'Qwen3-1.7B', size:1107409472 };
 
 export async function run({ page, url, side, device, capture }) {
   const errors=[];
@@ -21,8 +23,8 @@ export async function run({ page, url, side, device, capture }) {
     const scene = { name:'한지은', actor:'2', session:1, revision:2, topic:'company', timed:true,
       gpu:'WebGL 2', quality:'high', scale:100, reason:'active', fps:58, work:6,
       samples:[56,60,59,57,58,60,60,59,58,58,58,59,60,58] };
-    const ai = { free:23e9, supported:true, task:'', engine:ready,
-      list:[{ id:'small', name:'Qwen3-1.7B', size:1107409472, installed:ready }] };
+    const ai = { free:params.has('space')?1.25e9:23e9, supported:true, task:'', engine:ready,
+      list:[{ ...answers.model, installed:ready }] };
     let publish;
     if (params.has('meeting')) scene.topic='meeting';
     const lines=answers[scene.topic][ko ? 0 : 1];
@@ -39,25 +41,30 @@ export async function run({ page, url, side, device, capture }) {
         throw Error(action);
       }
     };
-  },{company:replies,meeting:recent});
-  for (const lang of ['ko','en']) for (const mode of ['quick','ready','meeting']) {
-    const ready=mode!=='quick', met=mode==='meeting';
+  },{company:replies,meeting:recent,model:{...model,required:installBytes(model,false)}});
+  for (const lang of ['ko','en']) for (const mode of ['quick','ready','meeting','space']) {
+    const low=mode==='space', ready=mode!=='quick' && !low, met=mode==='meeting'||low;
     const view = mode + '-' + lang;
     const answers='answers-'+lang;
-    const response = await page.goto(url + '?lang=' + lang + (ready ? '&ready' : '') + (met ? '&meeting' : ''));
+    const response = await page.goto(url + '?lang=' + lang + (ready ? '&ready' : '') +
+      (met ? '&meeting' : '') + (low ? '&space' : ''));
     if (side === 'before' && response.status() === 404) {
       await capture(view,'#missing-f8',{allowMissing:true});
-      if (!ready) await capture(answers,'#missing-f8',{allowMissing:true});
+      if (mode==='quick') await capture(answers,'#missing-f8',{allowMissing:true});
       continue;
     }
     assert.equal(response.status(),200);
     await page.waitForFunction(() => document.querySelector('#ai')?.textContent);
     await capture(view,'header, main');
     if (side === 'before' && !await page.locator('#askHobby').count()) {
-      if (!ready) await capture(answers,'#askHobby',{allowMissing:true});
+      if (mode==='quick') await capture(answers,'#askHobby',{allowMissing:true});
       continue;
     }
     assert.equal(await page.locator('#input').isVisible(),ready);
+    if (!ready && side==='after') {
+      assert.equal(await page.locator('#install').isDisabled(),low);
+      assert.match(await page.locator('#msg').textContent(),low ? /0\.52 GB/ : /1\.77 GB/);
+    }
     assert.equal(await page.locator('#questions button:visible').count(),4);
     const clipped = await page.evaluate(() => [...document.querySelectorAll('button, #privacy, #videos')]
       .filter(el => {
@@ -79,7 +86,7 @@ export async function run({ page, url, side, device, capture }) {
     await page.waitForFunction(() => !document.querySelector('#askHobby').disabled);
     const bubbles=page.locator('#transcript .reply');
     assert.deepEqual(await bubbles.allTextContents(),(met ? recent : replies)[lang==='ko' ? 0 : 1]);
-    if (!ready) await capture(answers,'header, main');
+    if (mode==='quick') await capture(answers,'header, main');
     if (side==='after') {
       const visible=await bubbles.last().evaluate(el=>{
         const r=el.getBoundingClientRect(), box=el.parentElement.getBoundingClientRect();

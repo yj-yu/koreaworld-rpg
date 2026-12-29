@@ -199,6 +199,14 @@ function inference() {
   return { close, chat };
 }
 
+// Both the F8 panel and the final check before download must count the
+// unpacking allowance, the existing partial and the same free space reserve.
+function installBytes({ installed, partial = 0, size }, engine) {
+  if (installed && engine) return 0;
+  return 512 * 1024 * 1024 + (engine ? 0 : 120000000) +
+    (installed ? 0 : Math.max(0, size - partial));
+}
+
 function localAi(dir, fetcher = fetch) {
   const platform = process.platform + '-' + process.arch;
   const runtime = archives[platform];
@@ -210,13 +218,15 @@ function localAi(dir, fetcher = fetch) {
   const verified = new Set();
   async function state() {
     const disk = await fs.statfs(path.dirname(dir));
+    const engine = !!await bytes(exe);
     const list = [];
     for (const [id, spec] of Object.entries(models)) {
       const file = modelPath(spec);
       const installed = await bytes(file) === spec.size;
-      list.push({ id, name:spec.name, size:spec.size, installed, partial:await bytes(file + '.part') });
+      const row = { id, name:spec.name, size:spec.size, installed, partial:await bytes(file + '.part') };
+      list.push({ ...row, required:installBytes(row, engine) });
     }
-    return { supported:!!runtime, task, selected, received, total, problem, list, free:disk.bavail * disk.bsize, engine:!!await bytes(exe) };
+    return { supported:!!runtime, task, selected, received, total, problem, list, free:disk.bavail * disk.bsize, engine };
   }
   async function installRuntime(signal) {
     if (await bytes(exe)) return;
@@ -261,8 +271,7 @@ function localAi(dir, fetcher = fetch) {
       }
       if (action === 'install') {
         const s = await state(), row = s.list.find(a => a.id === id);
-        if (s.free < 512 * 1024 * 1024 + (s.engine ? 0 : 120000000) +
-            (row.installed ? 0 : spec.size - Math.min(row.partial, spec.size))) throw Error('space');
+        if (s.free < row.required) throw Error('space');
         await installRuntime(signal);
         if (!row.installed) {
           task = 'model'; total = spec.size; received = row.partial;
@@ -290,4 +299,4 @@ function localAi(dir, fetcher = fetch) {
   return { state, run, close, unload:runner.close };
 }
 
-module.exports = { localAi, download, cpuOptions };
+module.exports = { localAi, download, cpuOptions, installBytes };

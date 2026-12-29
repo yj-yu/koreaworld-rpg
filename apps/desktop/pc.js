@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const { call } = window.pc;
 const gb = n => (n / 1e9).toFixed(2) + ' GB';
+const atLeast = n => gb(Math.ceil(n / 1e7) * 1e7);
 let ko, lang, state, actor, session, speaking = false, busy = false, removing = false, line, updating;
 const text = (a, b) => ko ? a : b;
 const set = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
@@ -42,7 +43,7 @@ const reasons = {
 };
 const problems = {
   network:['다운로드를 다시 시도하세요.', 'Retry the download.'],
-  space:['저장 공간을 더 확보해 주세요.', 'Free up more disk space.'],
+  space:['공간 부족으로 설치가 멈췄어요.', 'Install stopped. Disk was full.'],
   integrity:['파일 확인 실패. 삭제 후 다시 받아 주세요.', 'Invalid file. Remove and reinstall it.'],
   engine:['AI가 응답하지 않습니다. 다시 시도하세요.', 'AI did not respond. Please try again.'],
   empty:['답변을 받지 못했습니다.', 'No reply received.'],
@@ -120,6 +121,7 @@ function render({ enabled, scene:s, ai:a }) {
   set('disk', gb(a.free) + text(' 사용 가능', ' free'));
   const m = a.list.find(item => item.id === $('model').value);
   const ready = a.engine && m.installed && a.supported;
+  const short = a.supported && !ready && m.required > a.free;
   const downloading = !!a.task && !speaking && a.task !== 'chat';
   const locked = busy || speaking || !!a.task;
   const quick = !!s.actor && !s.paused;
@@ -144,7 +146,7 @@ function render({ enabled, scene:s, ai:a }) {
   // Keep the action row at the same height during a model-free answer.
   // Otherwise bringing Install back hides the last line of the reply.
   show('install', !ready && a.supported && (!locked || speaking));
-  $('install').disabled = locked;
+  $('install').disabled = locked || short;
   set('install', m.partial ? text('이어받기', 'Resume') : text('설치', 'Install'));
   show('remove', !locked && (m.installed || m.partial));
   set('remove', removing ? text('삭제 확인', 'Confirm') : text('삭제', 'Remove'));
@@ -153,12 +155,15 @@ function render({ enabled, scene:s, ai:a }) {
   show('progress', downloading && a.total);
   $('progress').value = a.total ? Math.min(1, a.received / a.total) : 0;
   const error = a.selected === m.id && problems[a.problem];
-  if (error) message(text(...error), true);
+  if (short && !downloading) {
+    const missing = atLeast(m.required - a.free);
+    message(text(missing + ' 더 필요', 'Free up ' + missing), true);
+  } else if (error) message(text(...error), true);
   else if (!a.supported) message(text('이 기기에서는 로컬 AI를 지원하지 않습니다.', 'Local AI is not available on this device.'));
   else if (downloading) message(a.received === a.total ? text('파일 확인 중', 'Checking files') :
     (a.task === 'runtime' ? 'llama.cpp' : 'Qwen3') + '   ' + Math.floor(100 * a.received / a.total) + '%');
-  else if (!ready) message(m.partial ? gb(m.partial) + text(' 받음', ' downloaded') :
-    text('필요 공간 ', 'Allow ') + gb((m.installed ? 0 : m.size) + (a.engine ? 0 : 120000000)));
+  else if (!ready) message(m.partial ? gb(m.partial) + text(' 받음, ', ' saved, ') + atLeast(m.required) + text(' 필요', ' needed') :
+    text('필요 공간 ', 'Allow ') + atLeast(m.required));
   else message('');
   if (session !== s.session || speaking && (s.actor || '') !== actor) reset();
   session = s.session;
@@ -208,7 +213,12 @@ $('enabled').onchange = async () => {
   await refresh();
 };
 $('model').onchange = $('reset').onclick = async () => {
-  removing = false; reset(); await perform('reset'); await refresh();
+  // Clearing chat invalidates the old revision. Keep both the shortcuts
+  // and the keyboard locked until the game returns the next one.
+  if (!state || busy || speaking) return;
+  busy = true; removing = false; reset(); render(state);
+  await perform('reset');
+  busy = false; await refresh();
 };
 for (const id of ['pause', 'cancel']) $(id).onclick = () => perform('cancel');
 for (const id of ['install', 'remove']) $(id).onclick = async () => {

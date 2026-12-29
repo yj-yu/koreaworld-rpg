@@ -98,6 +98,11 @@ const afterMeeting = {
     /웃|미소|반가|반갑|기분이? 좋|\b(?:smil|grin|glad|happ|brighten)/i,
     '뜻밖에 아는 얼굴을 보면 반갑잖아요.', 'It’s nice to run into someone I know.']
 };
+const reunionHint = {
+  ease:'아는 얼굴이라 마음이 편해요.',
+  chat:'조금 더 수다를 떨고 싶어요.',
+  smile:'반가워서 웃음이 절로 나요.'
+};
 function meetingThought(s, ko, tag, reason = false) {
   const at = ko ? 0 : 1, facts = s.facts;
   const row = voice.describe(facts);
@@ -113,7 +118,7 @@ function meetingThought(s, ko, tag, reason = false) {
   return { meeting:{ ...tag, mood }, system:ko ?
     '아는 사람을 마주친 지금 내 기분을 한국어 한 문장으로 바꿔 말해요. 이름이나 사건은 더하지 않아요.' :
     'Rephrase how I feel now in one short English sentence. Do not add names or events.',
-    focus:{ reunion:mood, fallback:thought[at], cue:thought[2] } };
+    focus:{ reunion:mood, hint:ko ? reunionHint[mood] : undefined, fallback:thought[at], cue:thought[2] } };
 }
 
 // An immediate wish isn't a booked outing. Only the game can start the
@@ -519,6 +524,7 @@ function isImpression(line,focus,prior,row,ko) {
       if (/["“”]|안\s*(?:먹|쉬|쉴|하)|나중|출근|퇴근|수업|병원|회사|공원|직장|공부|주문|돈|\b(?:company|office|park|college|work|shift|hospital|later|tonight|money|pay|leave)\b/i.test(line)) return false;
     }
     if (focus.reunion) {
+      if (ko && /싶어\s*(?:해|하)|그\s*(?:분|사람|녀)(?:은|는|이|가)|얼굴이\s*마음이/.test(line)) return false;
       if (/계획|다시\s*만|만나기로|[가-힣]\s*(?:씨|님)|슬[퍼프]|안\s*(?:반|좋|웃)|\b(?:meet|promise|sad|angry|hate|dislike)\b/i.test(line)) return false;
       if (ko ? /[가-힣]{2,4}(?:이는|은|는|이|가|를|을)\s*(?:만나|만날|보니|보다|보면|보고|볼\s*때)/.test(line.replace(/얼굴|표정|사람|모습|미소/g,'')) :
         /^[A-Z][a-z]+ (?:makes?|gives?|brings?|and|puts?|feels?)\b/.test(line)) return false;
@@ -558,6 +564,7 @@ function opinion(text,s,ko,focus,prior,user) {
   // into the present, never rewrite an action or an earlier appointment.
   if (ko && focus?.reason) line = line.replace(/마음에 드는 게요([.!。！]?)$/, '마음에 들어요$1');
   if (ko && focus?.looking) line = line.replace(/생각에\s*,\s*/, '생각에 ');
+  if (ko && focus?.reunion) line = line.replace(/^안녕하세요[,，]\s*/, '');
   if (ko && focus && !focus.reason) line = line
     .replace(/(기분|느낌)이었어요([.!。！]?)$/, '$1이에요$2')
     .replace(/(기분|느낌)이 들었어요([.!。！]?)$/, '$1이 들어요$2')
@@ -635,11 +642,14 @@ function conversation(ai, read, ko) {
       const { direct, system, follow, plan, minute, meal, focus } = answer;
       let { motive, meeting } = answer;
       const present = focus?.walking || focus?.wish || focus?.looking || focus?.reunion;
-      let text = direct;
+      // A shortcut must remain local to the game, including on a PC
+      // that has a model. A missing match never starts inference.
+      if (!direct && directOnly) return;
+      // turn rechecked the encounter and any interruption. Reuse only
+      // this speaker's last reviewed line while the feeling still fits.
+      const repeat = focus?.reunion && focus.reunion === topic?.meeting?.mood;
+      let text = repeat ? topic.pair[1].content : direct;
       if (!text) {
-        // A shortcut must remain local to the game, including on a PC
-        // that has a model. A missing match never starts inference.
-        if (directOnly) return;
         const previous = topic;
         const aboutPlan = !meal && (focus?.looking || follow && topic.plan);
         const prior = present ? [] : follow ? topic.pair : history.flatMap(h => h.pair);
