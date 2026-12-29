@@ -161,6 +161,24 @@ const {
     // Match the English name and romanized district in either order, even
     // when the nationwide directory arrives after the first query.
     const names = async q => (await mgr.suggest(q)).map(row => row[0]);
+    // Search aliases must select the existing public door, not an apron,
+    // a runway, or the other terminal at Gimhae.
+    const { airports } = await import('../public/airports/layout.js');
+    for (const field of airports) {
+      const terminals = field.terminals.filter(t => !t.big);
+      if (!terminals.length) continue;
+      const rows = await mgr.suggest(field.name.replace('국제','') + '터미널');
+      for (const t of terminals) {
+        const row = rows.find(r => r[0] === field.name + ' 여객청사 ' + t.label);
+        assert.ok(row, field.code + ' ' + t.label);
+        assert.deepEqual(row.slice(3,5), t.entry);
+        assert.deepEqual(row[6], [t.ry,-.07]);
+      }
+    }
+    for (const q of ['김해공항 국내선', '김해국제공항국내선터미널', 'PUS DOM',
+      'Gimhae Domestic Terminal', 'PUS domestic terminal']) {
+      assert.deepEqual(await names(q), ['김해국제공항 여객청사 DOM'], q);
+    }
     // Explicit challenge terms work from Seoul without replacing ordinary places.
     assert.equal((await names('명산 가야산'))[0], '가야산 칠불봉');
     assert.equal((await names('summit Gayasan'))[0], '가야산 칠불봉');
