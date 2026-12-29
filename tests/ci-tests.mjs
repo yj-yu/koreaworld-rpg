@@ -30,6 +30,14 @@ for (const path of ['public/data/connection-rail/gyeongbuk.json', 'public/data/c
   assert.ok(selected.has('connection-onward.mjs') && selected.has('data-contracts.mjs'), path);
 }
 
+for (const path of ['public/bus/gyeonggi-south/t_-1_0.json', 'public/data/connection-local/gangwon.json']) {
+  const selected = plan([path], undefined, () => '').selected;
+  assert.ok(selected.has('connection-routes.mjs') && selected.has('connection-tours.mjs'), path);
+}
+assert.ok(plan(['public/journey/islands/piers.js'], undefined, () => '').selected.has('connection-routes.mjs'));
+const tourPage = plan(['public/data/connection-tours/gyeonggi.json'], undefined, () => '').selected;
+assert.ok(tourPage.has('connection-tours.mjs') && tourPage.has('data-contracts.mjs'));
+
 // The generated school stop catalog uses dynamic URLs. Even one district
 // update needs both the deployment inventory and the ordered stop proof.
 const schoolPage = plan(['public/data/school-buses/209.json'], undefined, () => '').selected;

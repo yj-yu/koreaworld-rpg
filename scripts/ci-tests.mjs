@@ -978,6 +978,12 @@ const owners = [
     ['reading-catalog']],
   [/^(?:public\/data\/connection-(?:local|rail)\/|public\/journey\/(?:connection-(?:onward-core|directory)|rail-transfer-directory)\.js$|scripts\/journey\/rail-connection-packs\.mjs$)/,
     ['connection-onward', 'data-contracts']],
+  // Bus service days and meeting points are read dynamically by the connection bakers.
+  [/^(?:public\/bus\/(?!coach\/|seoul\/)[^/]+\/(?:index|t_[^/]+)\.json$|public\/data\/connection-local\/|public\/journey\/connection-index\.js$|scripts\/journey\/connection-(?:bake|matches)\.mjs$)/,
+    ['connection-routes', 'connection-tours']],
+  [/^public\/journey\/islands\/piers\.js$/, ['connection-routes']],
+  [/^(?:public\/data\/connection-tours\/|public\/journey\/tour-index\.js$|scripts\/journey\/(?:tour-(?:links|bake)|connection-pack)\.mjs$)/,
+    ['connection-tours', 'data-contracts']],
   [/^public\/data\/library-buses\/.*\.json$/, ['connection-libraries', 'data-contracts']],
   [/^(?:data\/places\/public-libraries\.json|scripts\/regional-services\/import-public-libraries\.py|scripts\/journey\/(?:library-(?:links|bake)|district-bake)\.mjs)$/,
     ['connection-libraries']],

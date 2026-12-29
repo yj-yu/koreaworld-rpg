@@ -1,6 +1,7 @@
 // Independently replay the stored departure, next stop, alighting stop,
 // direction and day mask against the same game tiles used by bus service.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { tours } from '../public/journey/tour-index.js';
@@ -109,7 +110,7 @@ for (const [region,entries] of groups) {
     assert.ok(r && r.no===number && r.est===est,id);
     assert.equal(est & EST.stops,0);
     if (!est) exact.add(key(site));
-    for (const day of [1,6,0]) assert.equal(Boolean(days & serviceDay(day)),departures(dayOf(r,day)).length>0);
+    for (const day of [1,6,0]) assert.equal(Boolean(days & serviceDay(day)),departures(dayOf(r,day)).length>0, id+' day '+day);
     const end = start+count;
     assert.ok(start>=0 && count>0 && count<=100 && end<r.stops.length);
     assert.ok(!(start<r.turn && r.turn<end));
@@ -139,5 +140,7 @@ malformed.lines[0][2] |= EST.stops;
 assert.throws(()=>connections(malformed,'gangwon',pos),/sequence/);
 assert.ok(legs>=6000 && pairs>=1900 && returns>=1400 && pins.size>=540 && exact.size>=310);
 assert.ok(districts.size>=100 && counties.size>=12 && largest<=60000);
+// Semantic checks above audit existing legs. Rebuild in memory to catch missing new links too.
+execFileSync(process.execPath, ['scripts/journey/tour-bake.mjs','--check'], {cwd:new URL('..',import.meta.url)});
 console.log('Verified', {legs,pairs,returns,sites:pins.size,exact:exact.size,districts:districts.size,
   counties:counties.size,largest});
