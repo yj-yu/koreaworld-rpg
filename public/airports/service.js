@@ -294,6 +294,16 @@ export function bagReceipt(tag) {
     tr('수하물표 {0} / 부친 가방을 받았습니다.').replace('{0}',tag);
 }
 
+// A manual stop or a missing terminal has no belt. Settle only the
+// departing passenger's own claim when they reach the ground.
+function exitWithBag(message,pass) {
+  if(pass?.bag!=='sent')return message;
+  message+=' / '+bagReceipt(pass.tag||true);
+  pass.bag='';
+  pass.tag=null;
+  return message;
+}
+
 // A passenger borrows only an aircraft mesh, never the player's saved vehicle.
 // This object outlives the origin's streamed geometry.
 export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTag) {
@@ -313,12 +323,14 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
   };
   const trip=st.airTrip;
   let elapsed=0, aircraft,pose=route.pose(0),stage,angle=pose.yaw+.87;
+  let wheels,fanL,fanR;
   let captain, lost=0, exit=false;
   const end=(arriving=false)=>{
     // A passenger can switch seats and then stand again before arrival.
     if(arriving&&!route.target.hub&&trip&&trip===st.airTrip&&seats.lastSeat)trip.seat=seats.lastSeat.label;
     seats.close();
     aircraft?.removeFromParent();
+    aircraft=wheels=fanL=fanR=null;
     // The destination consumes the pass on a normal arrival. A cancelled
     // ride, pilot disconnect or unloaded terminal never reaches that code.
     if(!arriving && trip && st.airTrip===trip)st.airTrip=null;
@@ -331,6 +343,7 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
     get canExit(){return pose.stopped && !lost;},
     leave(){if(this.canExit)exit=true;},
     step(dt,scene,createAircraft,coll,velocity,surfaceAt) {
+      if(aircraft===null)return;
       if(ticket!==st.tpFrom||st.mode!=='walk')return end();
       if(!aircraft) {
         aircraft=createAircraft('airliner');
@@ -363,6 +376,7 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
       } else if(exit || (lost+=dt)>2) {
         // A disconnected pilot cannot strand a passenger in flight. Leave
         // beside the stopped plane, or use the game's parachute in the air.
+        const pass=trip===st.airTrip&&trip;
         end();velocity.set(0,0,0);
         st.pos.set(pose.x+Math.cos(pose.yaw)*3,pose.y,pose.z-Math.sin(pose.yaw)*3);
         const ground=surfaceAt(st.pos.x,st.pos.z,pose.y);
@@ -372,7 +386,8 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
           coll.push?.(st.pos,.4,ground+.5);
         } else st.airBail=true;
         st.camPitch=.2;st.camDist=7;
-        toast(globalThis.__i18n?.tr?.('비행기에서 내렸습니다.')??'비행기에서 내렸습니다.');
+        const message=globalThis.__i18n?.tr?.('비행기에서 내렸습니다.')??'비행기에서 내렸습니다.';
+        toast(st.onGround?exitWithBag(message,pass):message);
         return;
       }
       const {x,y,z,yaw,pitch,gear}=pose;
@@ -384,19 +399,24 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
       st.hallEye=true;st.yaw=yaw;st.walkPhase=0;
       aircraft.position.copy(st.pos);
       aircraft.rotation.set(-pitch,yaw,pose.roll||0,'YXZ');
-      const wheels=aircraft.getObjectByName('gear');
+      // The fleet adds these children after loading. Detail swaps change
+      // geometry in place. Reacquire a missing or replaced part only.
+      if(wheels?.parent!==aircraft)wheels=aircraft.getObjectByName('gear');
+      if(fanL?.parent!==aircraft)fanL=aircraft.getObjectByName('fanL');
+      if(fanR?.parent!==aircraft)fanR=aircraft.getObjectByName('fanR');
       if(wheels)wheels.visible=gear;
-      for(const name of ['fanL','fanR']) {
-        const fan=aircraft.getObjectByName(name);
-        if(fan)fan.rotation.z+=dt*(gear?13:54);
-      }
+      const spin=dt*(gear?13:54);
+      if(fanL)fanL.rotation.z+=spin;
+      if(fanR)fanR.rotation.z+=spin;
       if(stage!==pose.stage) {
         stage=pose.stage;
         if(stage==='cruise'||stage==='approach')toast(run.number+'   →   '+run.dest.code);
       }
       if(captain)return;
       const remaining=route.duration-elapsed;
-      if(remaining<45 && coll.airport?.reserve(route.target,remaining)) {
+      // Both the cabin exit and the hub belt read the player's current
+      // pass. Never hand a replacement ticket to this flight's stand.
+      if(remaining<45 && trip===st.airTrip && coll.airport?.reserve(route.target,remaining)) {
         if(remaining===0) {
           end(true);velocity.set(0,0,0);
           coll.airport.arrive(route.target,st,toast,run.slot);
@@ -404,16 +424,9 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
       } else if(remaining===0) {
         // Keep rendering at the gate while a slow destination downloads.
         this.wait=(this.wait||0)+dt;
-        if(this.wait>12) {
+        if(trip!==st.airTrip || this.wait>12) {
           const [ex,ez]=(route.target.hub||route.target).entry;
-          // There is no reachable belt when the destination fails to load.
-          // Settle this trip only, never a newer ticket on the same player.
-          let message=run.dest.code;
-          if(trip===st.airTrip && trip?.bag==='sent'){
-            message+=' / '+bagReceipt(trip.tag||true);
-            trip.bag='';
-            trip.tag=null;
-          }
+          const message=exitWithBag(run.dest.code,trip===st.airTrip&&trip);
           end();st.pos.set(ex,(run.dest.abroad?field:run.dest).y,ez);velocity.set(0,0,0);
           st.onGround=true;
           toast(message);

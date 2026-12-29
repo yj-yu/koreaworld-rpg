@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Group, Vector3 } from '../src/three-ns.js';
+import { BufferGeometry, Group, Mesh, Vector3 } from '../src/three-ns.js';
 import { airports, local } from '../public/airports/layout.js';
 import { hubOf } from '../public/airports/hub-flights.js';
 import { boarding, jetX, elbow } from '../public/airports/boarding.js';
@@ -189,6 +189,35 @@ function depart(from, dest, bagTag, previous) {
   return { st, ride, step, arrival, messages };
 }
 
+// The aircraft may arrive after its first frame, then gain fine geometry.
+// Only a replaced child needs another lookup during the flight.
+{
+  const { st, ride, step } = depart(yeosu, jeju, tag);
+  step(.1);
+  const jet = ride.model, part = name => Object.assign(new Mesh(), { name });
+  const gear = part('gear'), left = part('fanL'), right = part('fanR');
+  jet.add(gear, left, right);
+  const reads = [], lookup = jet.getObjectByName.bind(jet);
+  jet.getObjectByName = name => { reads.push(name); return lookup(name); };
+  step(.1);
+  assert.ok(gear.visible && left.rotation.z > 0 && left.rotation.z === right.rotation.z);
+  reads.length = 0;
+  left.geometry = new BufferGeometry();
+  const spin = left.rotation.z;
+  step(ride.route.duration / 2);
+  assert.ok(!gear.visible && left.rotation.z > spin);
+  assert.deepEqual(reads, []);
+  const replacement = part('fanR'), old = right.rotation.z;
+  jet.remove(right).add(replacement);
+  step(.1);
+  assert.deepEqual(reads, ['fanR']);
+  assert.ok(replacement.rotation.z > 0 && right.rotation.z === old);
+  step(ride.route.duration);
+  assert.ok(gear.visible && !jet.parent && !ride.model && !st.airRide);
+  step(.1);
+  assert.ok(!ride.model, 'a late frame cannot recreate the aircraft');
+}
+
 {
   const { st, ride, step, arrival } = depart(yeosu, gimpo, tag);
   assert.ok(ride.route.target.hub);
@@ -292,6 +321,21 @@ for(const airport of airports)for(const terminal of airport.terminals){
 }
 for(const action of ['hand','legacy','cancel','turn'])reclaim(yeosu,yeosu.terminals[0],action);
 
+// A different ticket can take over while the destination is loading.
+// A ready stand must not consume its seat or forward its tag to the belt.
+for (const dest of [jeju, gimpo]) {
+  const { st, ride, step, arrival, messages } = depart(yeosu, dest, tag);
+  step(ride.route.duration - 1, null);
+  const next = { bag: 'sent', tag: 'KO123456', seat: '14A' };
+  st.airTrip = next;
+  step(1.1);
+  assert.equal(st.airTrip, next);
+  assert.ok(!arrival.inside && !st.airRide && st.onGround);
+  const { target } = ride.route;
+  assert.deepEqual([st.pos.x, st.pos.z], (target.hub || target).entry);
+  assert.equal(messages.at(-1), dest.code);
+}
+
 // A missing terminal can leave the rider outside without access to its belt.
 // Only this flight's checked bag goes to the passenger at the public door.
 for (const kind of ['regional', 'hub', 'legacy', 'hand', 'replaced', 'recovered']) {
@@ -331,17 +375,33 @@ for (const kind of ['regional', 'hub', 'legacy', 'hand', 'replaced', 'recovered'
   }
 }
 
-for (const cause of ['timeout', 'cancel', 'new trip', 'pilot lost', 'mode']) {
+// A pilot can stop away from a terminal. Only a grounded passenger can
+// take a checked bag with them when no belt is reachable.
+for (const kind of ['stop', 'pilot lost', 'hand', 'replaced', 'airborne']) {
+  const { st, ride, step, messages } = depart(yeosu, jeju, kind === 'hand' ? null : tag);
+  const pass = st.airTrip, next = { bag: 'sent', tag: 'KO123456' };
+  const flying = kind === 'airborne';
+  let captain = { id: 1, name: 'A', attitude: { gear: flying ? 0 : 3 }, tx: 1, ty: flying ? 300 : 1, tz: 1, tyaw: 0 };
+  st.airCrew = { captain: () => captain };
+  step(.1);
+  if (kind === 'replaced') st.airTrip = next;
+  if (flying || kind === 'pilot lost') captain = null;
+  else ride.leave();
+  step(captain ? .1 : 2.1);
+  assert.equal(st.airRide, null);
+  assert.equal(st.airTrip, kind === 'replaced' ? next : null);
+  assert.equal(st.onGround, !flying);
+  const received = kind === 'stop' || kind === 'pilot lost';
+  assert.equal(messages.at(-1).includes(tag), received);
+  assert.equal(messages.at(-1).includes('부친 가방을 받았습니다'), received);
+  if (received) assert.equal(pass.tag, null);
+}
+
+for (const cause of ['timeout', 'cancel', 'new trip', 'mode']) {
   const { st, ride, step } = depart(yeosu, gimpo, tag);
   const next = { bag: 'hand' };
   if (cause === 'timeout') {
     step(ride.route.duration + 1, null);
-  } else if (cause === 'pilot lost') {
-    let captain = { id: 1, name: 'A', attitude: { gear: 3 }, tx: 1, ty: 1, tz: 1, tyaw: 0 };
-    st.airCrew = { captain: () => captain };
-    step(.1);
-    captain = null;
-    step(2.1);
   } else {
     if (cause === 'new trip') st.airTrip = next;
     if (cause === 'mode') st.mode = 'drive';
