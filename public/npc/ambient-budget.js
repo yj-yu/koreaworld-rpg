@@ -5,6 +5,13 @@ const recover = .45;
 const busy = .60;
 const overload = .75;
 
+// Keep a moving off-camera walker within 0.28 s of a fresh path
+// sample. A slow frame restores the ordinary stepping schedule.
+export function outsideStride(previous, dt, ms) {
+  if (!(ms > (previous ? recover : busy)) || !(dt > 0 && dt <= .28 / 4)) return 0;
+  return dt <= .28 / 8 ? 8 : 4;
+}
+
 export function fullWalkerLimit(limit, maximum, floor, ms) {
   // Drop faster on sustained overload. Candidate streets refresh every
   // two seconds, so a one-person correction can take several refreshes.

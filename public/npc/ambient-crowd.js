@@ -1,4 +1,4 @@
-import { fullWalkerLimit, outerWalkerLimit } from './ambient-budget.js';
+import { fullWalkerLimit, outerWalkerLimit, outsideStride } from './ambient-budget.js';
 // Far street crowd: hundreds of cheap pedestrians on the same pavement graph as the near citizens (npc.js chunk nets).
 // The near tier (npc.js active and crowd, about 50 people) keeps the detailed life: names, talk, plans, benches, shops.
 // This tier only walks, so it scales: typed arrays, no per person objects, one sort per frame, no allocation per frame.
@@ -276,6 +276,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   const landed = F(), still = F(), edge = F(), pausePose = new Int8Array(N);
   const s = F(), lat = F(), latT = F(), rr = F(), v0 = F(), v = F(), tm = F(), fade = F(), x = F(), y = F(), z = F(), yaw = F(), ph = F(), yT = F(), yG = F(), cap = F(), ev = F(), hd = F(), hdT = F(), hdA = F(), sdT = F(), planD = new Int8Array(N), planL = F(), pvT = F(), nxW = F(), nzW = F(), stk = F(), lrT = F(), scT = F(), hold = F(), rest = F(), tried = F(), wayT = F(), wayX = F(), wayZ = F(), owed = F();
   const hl = new Uint8Array(N), tp = new Uint8Array(N), hlT = new Float32Array(N), dr = new Uint8Array(N), drX = new Float32Array(N), drZ = new Float32Array(N), d = new Int8Array(N), st = new Uint8Array(N), sg = new Int16Array(N), fdir = new Int8Array(N), mate = new Int16Array(N).fill(-1), g3 = new Int16Array(N).fill(-1), gait = new Int8Array(N), sd = new Int8Array(N);
+  const outside = new Uint8Array(N);
   const seed = new Uint32Array(N), arch = new Uint8Array(N), order = new Int32Array(N), okey = new Float64Array(N), inO = new Uint8Array(N), far = new Uint8Array(N), hid = new Uint8Array(N), red = new Uint8Array(N), hur = new Uint8Array(N), vxS = new Float32Array(N), vzS = new Float32Array(N);
   const ordOk = i => ch[i] && (st[i] === WALK || st[i] === STOP || st[i] === WAIT);
   // A country road can have tens of walkers in a pool sized for a city.
@@ -433,7 +434,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     if (px[i]?.npc) px[i] = null;
     self.fights?.gone(i);
     if (!ch[i] && st[i] === FREE) return;
-    ch[i] = pv[i] = path[i] = nx[i] = plan[i] = null; st[i] = FREE; fade[i] = 0; fdir[i] = 0; hl[i] = dr[i] = hid[i] = 0; react.reset(i);
+    ch[i] = pv[i] = path[i] = nx[i] = plan[i] = null; st[i] = FREE; fade[i] = 0; fdir[i] = 0; hl[i] = dr[i] = outside[i] = hid[i] = 0; react.reset(i);
     if (mate[i] >= 0 && mate[mate[i]] === i) mate[mate[i]] = -1;
     mate[i] = -1; g3[i] = -1; live--;
     while (slotEnd && !ch[slotEnd - 1]) slotEnd--;
@@ -1649,6 +1650,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     ob.length = 0;
     const out2 = (AMB.rOut + 25) ** 2, handoff2 = E.air ? 0 : AMB.cOut ** 2;
     self.fights?.frame(dt);
+    const spacing = E.outsideStride;
     for (let i = 0; i < slotEnd; i++) {
       if (!ch[i]) continue;
       const dx = x[i] - E.px, dz = z[i] - E.pz, dist2 = dx * dx + dz * dz;
@@ -1686,9 +1688,15 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       // check, stagger whole groups together by their leader's slot.
       const calm = dist2 > 50 * 50 && st[i] === WALK && !hl[i] && fade[i] >= 1 && !act[i] && gait[i] !== GAIT.RUN;
       const away = calm && hid[i] > 0, lod = calm && (away || dist2 > 75 * 75 || mate[i] < 0 && g3[i] < 0);
-      const lk = away ? 8 : lod ? dist2 > 110 * 110 ? 4 : 2 : 1;
+      const leader = lod ? turnOf(i) : i;
+      let lk = away ? 8 : lod ? dist2 > 110 * 110 ? 4 : 2 : 1;
+      // Let clear, distant paths behind the camera share the CPU
+      // budget with nearby conversations. Unlike hidden walkers they
+      // still move, animate and cast a shadow on every intervening frame.
+      if (spacing && lod && !away && dist2 > 75 * 75 && outside[i] > 1 && outside[leader] > 1)
+        lk = spacing;
       far[i] = lod ? lk : 0;
-      if (lod && (turnOf(i) + frameN) & (lk - 1)) {
+      if (lod && (leader + frameN) & (lk - 1)) {
         owed[i] += dt; stats.walk++; if (away) continue; const ex = vxS[i] * dt, ez = vzS[i] * dt; x[i] += ex; z[i] += ez;
         const e = length2(ex, ez); if (e > 1e-5) ph[i] = E.phase ? E.phase(ph[i], e, arch[i], i) : (ph[i] + e * .7) % 1;
         continue;
@@ -1899,7 +1907,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
   }
 
   const self = {
-    N, frame, stats, ob, falls, react, knock, loosen,
+    N, frame, stats, ob, outside, falls, react, knock, loosen,
     bump(i) { const b = px[i]?.shv; return b?.until > clk ? b : null; },
     get slotEnd() { return slotEnd; }, get tailEnd() { return tailEnd; },
     // ambient-fight.js holds a walker for a while: their age, a step to a place, the ground under them, and back to their own way
@@ -1929,6 +1937,7 @@ export function createAmbientCrowd(o) {
   // tail looks (the light outer ring): picked once, handed over with the walker both ways
   const tlooks = new Array(TN).fill(null), tpers = new Array(TN).fill(null), tsty = new Uint8Array(TN);
   const looks = new Array(N).fill(null), pers = new Array(N).fill(null), sty = new Uint8Array(N), styN = new Uint8Array(N), styT = new Float32Array(N);
+  let spacing = 0;
   let styClock = 0, umbOn = false, umbT = -1e9, umbS = 0;
   let W = null, waiting = N > 0, closed = false; // W: people/walkers.js
   const kinds = archs.map(a => ({ id: a.id })), usable = kinds.map((_, k) => k);
@@ -2024,12 +2033,28 @@ export function createAmbientCrowd(o) {
     const share = umbOn ? wet : umbS, umbAge = styClock - umbT, open = sd => share > 0 && (umbOn ? umbAge >= 2 + ((sd >>> 17) % 64) * .9 : umbAge < 2 + ((sd >>> 17) % 64) * .9) && (sd >>> 5) % 100 < share * 100;
     W.begin(dt, camera, o.height?.() || globalThis.__game?.renderer?.domElement.height || 900);
     HOW.plain = !!E.air; // from the air: nobody gets a full body, and whoever is out of the picture is left out
+    const { outside, g3 } = sim;
+    const fights = sim.fights?.size ? sim.fights : null, falls = sim.falls.size ? sim.falls : null;
+    const canOpen = !!U && share > 0;
     for (let i = 0, n = sim.slotEnd; i < n; i++) {
-      const L = looks[i]; if (!ch[i] || fade[i] <= .02 || !L) continue; const sd = seed[i], m2 = mate[i], pair = m2 >= 0 && mate[m2] === i, fol = pair && m2 < i, held = !!U && fade[i] * solid > .5 && open(sd) && !(fol && sim.shareUmb(m2)), fresh = styT[i] === 0;
+      const L = looks[i]; if (!ch[i] || fade[i] <= .02 || !L) continue; const sd = seed[i], m2 = mate[i], pair = m2 >= 0 && mate[m2] === i, fol = pair && m2 < i, held = canOpen && fade[i] * solid > .5 && open(sd) && !(fol && sim.shareUmb(m2)), fresh = styT[i] === 0;
       if (styT[i] <= styClock && pers[i]) { styT[i] = styClock + 1 + (i & 7) * .06; tctx.umbrella = held; tctx.wait = st[i] === 2; styN[i] = pickStyle(pers[i], tctx); }
       if (styN[i] !== sty[i] && (fresh || switchOk(ph[i], gait[i] === 1))) sty[i] = styN[i]; // in the middle of a step, where most walks look alike
-      sp.center.set(x[i], y[i] + .9, z[i]); const f = sim.falls.size && sim.falls.get(i);
-      HOW.waiting = st[i] === 2; HOW.held = held && gait[i] > -3; HOW.tipsy = !!tp[i]; HOW.turn = abs(hd[i]) > .01 ? hd[i] : 0; HOW.seen = fr.intersectsSphere(sp); if (sim.hid[i] && !f && !L.body && (x[i] - camX) ** 2 + (z[i] - camZ) ** 2 > AMB.hid ** 2) { L.ready = 1; continue; } HOW.fall = f ? f.k : 0; HOW.bed = !!f?.bed; HOW.knock = sim.fights?.size ? sim.fights.knock(i) : null; HOW.act = sim.fights?.size ? sim.fights.act(i) : null; if (HOW.plain && !HOW.seen) continue;
+      const f = falls?.get(i);
+      if (sim.hid[i] && !f && !L.body && (x[i] - camX) ** 2 + (z[i] - camZ) ** 2 > AMB.hid ** 2) { L.ready = 1; continue; }
+      sp.center.set(x[i], y[i] + .9, z[i]);
+      HOW.seen = fr.intersectsSphere(sp);
+      // A visible companion keeps the whole group at its normal rate.
+      // Two misses also cover the case where the leader is drawn last.
+      if (HOW.seen) {
+        outside[i] = 0;
+        if (pair) outside[m2] = 0;
+        if (g3[i] >= 0) outside[g3[i]] = 0;
+      } else if (outside[i] < 2) outside[i]++;
+      if (HOW.plain && !HOW.seen) continue;
+      HOW.waiting = st[i] === 2; HOW.held = held && gait[i] > -3; HOW.tipsy = !!tp[i];
+      HOW.turn = abs(hd[i]) > .01 ? hd[i] : 0; HOW.fall = f ? f.k : 0; HOW.bed = !!f?.bed;
+      HOW.knock = fights ? fights.knock(i) : null; HOW.act = fights ? fights.act(i) : null;
       if (!HOW.knock && HOW.seen && !f) HOW.knock = sim.bump(i);
       const H = W.add(L, x[i], y[i], z[i], yaw[i], ph[i], gait[i], sty[i], fade[i] * solid, HOW);
       if (H && HOW.seen && gait[i] === GAIT.FILM) { phoneUp(H, yaw[i], sd); continue; }
@@ -2040,7 +2065,7 @@ export function createAmbientCrowd(o) {
       const L = tlooks[b]; if (T.tfade[b] <= .02 || !T.tc[b] || !L) continue; const te = min(tk, T.tEnd[b]) - T.tt0[b], X = T.tAx[b] + T.tVx[b] * te, Y = T.tAy[b] + T.tVy[b] * te, Z = T.tAz[b] + T.tVz[b] * te;
       sp.center.set(X, Y + .9, Z); HOW.seen = fr.intersectsSphere(sp); if (HOW.plain && !HOW.seen || gone(L, X, Y, Z)) continue;
       const v = T.tSpeed[b], sd = T.tseed[b];
-      HOW.held = !!U && T.tfade[b] * solid > .5 && open(sd);
+      HOW.held = canOpen && T.tfade[b] * solid > .5 && open(sd);
       const H = W.add(L, X, Y, Z, T.tyaw[b], v > 0 ? stepOf(T.tph[b], v * te, null, b) : T.tph[b], v > 0 && tk < T.tEnd[b] ? tRunning(b) ? GAIT.RUN : 1 : 0, tsty[b], T.tfade[b] * solid, HOW); if (H && HOW.seen) canopy(H, X, Z, T.tyaw[b], sd, false, -1);
     }
     // people another module moves (the skaters of props-ext/plaza-rink.js): scene.userData.moved() gives [{ arch, seed, x, y, z, yaw, ph, sty }]
@@ -2077,6 +2102,7 @@ export function createAmbientCrowd(o) {
     tctx.tempC = wx?.liveData?.tempC;
     tctx.t = styClock + dt;
     tctx.umbrella = false;
+    E.outsideStride = spacing = outsideStride(spacing,dt,ms);
     sim.frame(dt, E);
     syncHail();
     styClock += dt;

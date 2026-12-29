@@ -70,3 +70,42 @@ tick();
 bounds(crowd);
 assert.ok(crowd.slotEnd && crowd.tailEnd, 'both pools refill after clear');
 console.log('[PASS] sparse walker slots, companion links, handoffs and clear');
+
+// The same straight streets with a busy or idle CPU. Off-camera bodies
+// keep moving between path samples, including on the first frame back.
+function lookAway(stride, dt = 1/30) {
+  const sim = createAmbientSim(300, ambRand(765));
+  let checks = 0;
+  const e = { ...environment(), nets: [{chs:[-103, -93, 87, 100].map(street)}],
+    pairs:0, density:()=>.08, hidden:()=>{ checks++; return false; } };
+  for (let f=0; f<95; f++) sim.frame(dt,e);
+  const ids = sim.seed.slice(), x = sim.x.slice(), z = sim.z.slice(), phase = sim.ph.slice();
+  const travel = new Float32Array(ids.length);
+  checks = 0;
+  e.outsideStride = stride;
+  let moving = 0, peak = 0, work;
+  for (let f=0; f<72; f++) {
+    sim.outside.fill(f<56 ? 2 : 0);
+    sim.frame(dt,e);
+    if (f===55) work=checks;
+    for (let i=0;i<sim.slotEnd;i++) if (sim.ch[i] && sim.seed[i] === ids[i]) {
+      const d=Math.hypot(sim.x[i]-x[i],sim.z[i]-z[i]);
+      peak=Math.max(peak,d);
+      travel[i]+=d;
+      if (d>.002 && sim.ph[i] !== phase[i]) moving++;
+      x[i]=sim.x[i]; z[i]=sim.z[i]; phase[i]=sim.ph[i];
+    }
+  }
+  const moved=travel.filter(t=>t>1).length;
+  assert.ok(moved>4 && moving > moved*40 && peak < 2.71*dt, [moved,moving,peak]);
+  assert.ok(checks-work>0);
+  for (let i=0;i<sim.slotEnd;i++) if (sim.ch[i]) sim.outside[i]=2;
+  sim.clear();
+  assert.ok(!sim.outside.some(Boolean));
+  return {work,moved,peak};
+}
+for (const dt of [1/30,1/60]) {
+  const standard=lookAway(0,dt), busy=lookAway(8,dt);
+  assert.ok(busy.work < standard.work*.8);
+  assert.ok(busy.moved >= standard.moved*.85);
+}
