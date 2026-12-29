@@ -51,6 +51,7 @@ export function mount(root, ctx) {
     mode: onShip() ? 'other' : ctx.mode(), weather: ctx.game?.weather, at: ctx.now().getTime(), position: ctx.position(),
   });
   const lost = () => {
+    ticket++;
     root.replaceChildren();
     note(t('섬 기록을 열거나 저장할 수 없어요. 기존 기록은 그대로 두었습니다.'));
     button(t('다시 읽기'), draw);
@@ -236,6 +237,9 @@ export function mount(root, ctx) {
   }
 
   function planner(s, here) {
+    // A queued mainland shortcut must never use a newly selected island.
+    const page = ticket, from = origin;
+    const current = () => page === ticket && active() && !busy;
     const now = ctx.now();
     const list = itineraries(origin, minute(now));
     const saved = remaining(s.plan, minute(now));
@@ -270,6 +274,7 @@ export function mount(root, ctx) {
     const close = nearby(ctx.position());
     const choices = close.length ? close.map(q => q.id) : Object.keys(piers);
     select(choices.map(id => [id, name(id)]), origin, t('출발 선착장'), id => {
+      if (!current()) return;
       origin = id;
       direct = freight = false;
       dest = null;
@@ -279,15 +284,15 @@ export function mount(root, ctx) {
     if (away) note(t('선착장까지 직선거리') + ' ' + (away.metres < 1000
       ? Math.round(away.metres) + ' m' : (away.metres / 1000).toFixed(1) + ' km'));
     if (here !== origin) {
-      button(t('출발지 길 안내'), () => navigate(origin, true));
-      if (!piers[origin].island && !s.trip) button(t('출발 항구로 빠른 이동'), () => travel(origin));
-      if (here) button(t('현재 선착장 선택'), () => { origin = here; draw(); });
+      button(t('출발지 길 안내'), () => current() && navigate(from, true));
+      if (!piers[origin].island && !s.trip) button(t('출발 항구로 빠른 이동'), () => current() && travel(from));
+      if (here) button(t('현재 선착장 선택'), () => { if (current()) { origin = here; draw(); } });
     } else if (!s.trip && (!s.visits[origin] || ctx.isNext?.('islands', origin))) {
       button(t(s.visits[origin] ? '현재 선착장 방문 확인' : '방문 도장 찍기'),
         () => act({ type: 'visit', pier: origin }, '도착을 기록했어요.'));
     }
     note(t('현재 항구 일과 추정') + ' / ' + t(shifts[activity(origin, now)]));
-    liveBoard(ctx, origin, note, button, active);
+    liveBoard(ctx, origin, note, button, current);
     button(t('항구 출발과 도착 보기'), () => { showBoard = true; draw(); });
     const reverse = fromHere(here, s.back);
     if (reverse && !s.plan && !s.parcel) {
@@ -304,7 +309,10 @@ export function mount(root, ctx) {
       const shown = q.to === trip.to ? trip : q;
       return [q.to, name(q.to) + (shown.legs.length > 1 ? ' / ' + t('환승') : '')];
     }),
-      dest, t('목적지와 환승'), id => { dest = id; direct = freight = false; draw(); });
+      dest, t('목적지와 환승'), id => {
+        if (!current()) return;
+        dest = id; direct = freight = false; draw();
+      });
     const show = displayTime;
     if (!continuing) button(t('이 여정 저장'), () => act({ type: 'plan', plan: itinerary }, '여정을 저장했어요.'));
     if (trip.legs.length > 1) note(t('환승마다 최소 15분의 여유를 두었어요.'));
@@ -331,7 +339,7 @@ export function mount(root, ctx) {
       }
       if (!blocked) {
         const label = line.land ? '섬 안 빠른 이동' : '승선 후 빠른 이동';
-        button(t(label) + ' → ' + name(line.to), () => travel(line.to, true), root, true);
+        button(t(label) + ' → ' + name(line.to), () => current() && travel(line.to, true), root, true);
         note(t('이동 후 섬과 항구를 다시 열어 하선하세요.'));
       }
     }

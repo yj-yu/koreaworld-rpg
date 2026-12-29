@@ -502,6 +502,35 @@ show();
 button('하선하고 방문 기록')();
 assert.deepEqual(book().current().plan, { ...onward, index: 1 });
 
+// A mainland shortcut cannot follow the mutable origin into an island.
+// A queued event from a retired selector must not change the current trip.
+actor = 'retired-port-controls';
+pos = piers.tong;
+show({ from: 'wando', to: 'jeju' });
+const quick = button('출발 항구로 빠른 이동');
+const guide = button('출발지 길 안내');
+const portChoice = () => root.all().find(c => c.attrs['aria-label'] === '출발 선착장');
+const previous = portChoice();
+previous.value = 'udo';
+previous.onchange();
+assert.ok(!has('출발 항구로 빠른 이동'));
+const navBefore = nav.length;
+await quick();
+assert.equal(pos, piers.tong);
+guide();
+assert.equal(nav.length, navBefore);
+assert.equal(book().current().plan, null);
+const current = portChoice();
+previous.value = 'wando';
+previous.onchange();
+assert.equal(portChoice(), current);
+assert.ok(!has('출발 항구로 빠른 이동'));
+current.value = 'wando';
+current.onchange();
+await button('출발 항구로 빠른 이동')();
+assert.deepEqual(pos, { lat: piers.wando.lat, lon: piers.wando.lon });
+assert.equal(book().current().plan.stops[0], 'wando');
+
 dispose();
 assert.deepEqual(root.children, []);
 console.log('Island day trip, changing conditions, guided return and cargo checks passed');
