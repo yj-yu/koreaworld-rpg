@@ -11,13 +11,13 @@ const RETRY = 15;     // s before a failed request is tried again
 // get(file): ArrayBuffer or JSON of public/data/regional-speed, null when it cannot be had
 export function createLimitPacks(get) {
   const tiles = new Map();
-  let asked = null;
+  let asked = null, owed = null;
   const list = () => asked ||= Promise.resolve().then(() => get('index.json')).then(j => {
     if (!Array.isArray(j?.tiles)) throw Error('Missing speed index');
     return new Set(j.tiles);
   }).catch(error => { asked = null; throw error; });
   const load = (id, t, retry) => {
-    const e = { t, data: null, settled: false, failed: false, used: false, retry };
+    const e = { t, data: null, settled: false, failed: false, retry };
     tiles.set(id, e);
     list().then(async index => {
       // An unlisted tile is a valid result: no posted limit is known there.
@@ -31,18 +31,20 @@ export function createLimitPacks(get) {
     // true answer has every tile that is in.
     ready(x, z, now) {
       let ok = true;
+      owed = null;
       const c = v => Math.floor(v / TILE);
       for (let i = c(x - REACH); i <= c(x + REACH); i++) for (let j = c(z - REACH); j <= c(z + REACH); j++) {
         const id = i + '_' + j, old = tiles.get(id), retry = old?.failed && now - old.t >= RETRY;
         const e = retry || !old ? load(id, now, retry) : old;
         tiles.delete(id); tiles.set(id, e); // last used
-        if (e.settled) e.used = true; else if (!e.retry && now - e.t < PATIENCE) ok = false;
+        if (e.settled) continue;
+        if (!e.retry && now - e.t < PATIENCE) ok = false; else (owed ||= []).push(e);
       }
       while (tiles.size > KEEP) tiles.delete(tiles.keys().next().value);
       return ok;
     },
-    // A tile has come in that no graph has been built with.
-    late: () => { for (const e of tiles.values()) if (e.settled && e.data && !e.used) return true; return false; },
+    // Only the current area can invalidate this graph. Older requests still populate the cache.
+    late: () => !!owed && owed.some(e => e.settled && e.data),
     // Posted limits onto the regional edges of a new graph. graph.vlRev tells the sign renderer to look again,
     // vlFrom where those edges begin.
     apply(graph, from, curve) {

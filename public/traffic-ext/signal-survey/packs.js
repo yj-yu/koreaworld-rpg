@@ -44,8 +44,8 @@ export function createSignalPacks(get) {
       while (tiles.size > KEEP) tiles.delete(tiles.keys().next().value);
       return ok;
     },
-    // A graph was built without tiles that have come in since.
-    late: () => !!owed && owed.every(e => e.settled) && owed.some(e => e.data),
+    // Refresh for any late tile. A stalled neighbour must not hold back a surveyed junction.
+    late: () => !!owed && owed.some(e => e.settled && e.data),
     junctions(x, z, r) {
       const out = [];
       for (const id of around(x, z, r)) for (const J of tiles.get(id)?.data?.junctions || []) if (Math.abs(J.x - x) <= r && Math.abs(J.z - z) <= r) out.push(J);
