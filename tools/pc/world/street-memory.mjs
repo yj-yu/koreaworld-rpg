@@ -354,7 +354,7 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
     }
     while (records.size>config.hot+config.cold) records.delete(records.keys().next().value);
     for(let i=Math.max(0,encounters.length-128);i<encounters.length;i++) {
-      const {stamp,a,b,kind,age=0}=encounters[i];
+      const {stamp,a,b,kind,age=0,earlier}=encounters[i];
       if (!Number.isFinite(age) || age<0 || age>=2 || a===b || !isActor(a) || !isActor(b) || typeof stamp!=='string' || typeof kind!=='string') continue;
       const directions=kind.startsWith('ask_');
       const tie=directions?kind:kind.replace(/_walk$/,'');
@@ -375,7 +375,10 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
         const role=j && directions?'guide_'+kind.slice(4):tie;
         remember(id,roles[role],role,7);
         meetings++;
-        if (tick-age>=record.met) Object.assign(record,{role,met:tick-age,meetingSerial:meetings,change:true});
+        if (tick-age>=record.met) {
+          const known=!directions && (earlier==='talk' || earlier==='walk' || earlier==='both');
+          Object.assign(record,{role,met:tick-age,meetingSerial:meetings,earlier:known?earlier:undefined,change:true});
+        }
       }
       if (received!==previous) seen.set(key,received);
       if (seen.size>2048) seen.delete(seen.keys().next().value);
@@ -414,7 +417,7 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
       // awards, scheduled actions, identity, or a persisted preference.
       // Keep the local ordering key outside the conversation facts.
       result.push({...m,id,thought,...row,facts,...(report && {eventSerial:r.event.serial}),
-        ...(met && {meetingSerial:r.meetingSerial})});
+        ...(met && {meetingSerial:r.meetingSerial,...(r.earlier && {earlier:r.earlier})})});
     }
     return result;
   }

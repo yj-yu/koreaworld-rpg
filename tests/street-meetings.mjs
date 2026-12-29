@@ -404,6 +404,7 @@ for (const mode of ['complete','interrupted','expired','other']) {
       assert.ok(!a.st && !b.st && !s.so.say.length && !a._cp && !b._cp,interrupt);
       assert.equal(Object.keys(b.npc.met).length,0,interrupt);
       assert.equal(s.so.log.at(-1).pending,true,interrupt);
+      assert.equal(s.so.log.at(-1).earlier,undefined);
     }
     hide();
     assert.equal(news,0); assert.equal(writes,0);
@@ -412,8 +413,10 @@ for (const mode of ['complete','interrupted','expired','other']) {
     assert.ok(!strangers[0]._cp);
     assert.equal(news,1);
     assert.equal(s.so.log.at(-1).pending,false);
+    assert.equal(s.so.log.at(-1).earlier,undefined);
     const elsewhere = neighbours(101,550);
     const second = meet(s,elsewhere);
+    assert.equal(s.so.log.at(-1).earlier,'talk');
     assert.ok(!elsewhere[0]._cp,'one earlier encounter in another district');
     assert.equal(second[0].a.npc.uuid,first[1].a.npc.uuid,'the previous listener takes the lead');
     assert.notEqual(second[2].s,first[2].s);
@@ -447,6 +450,7 @@ for (const mode of ['complete','interrupted','expired','other']) {
     const errands = neighbours(101,550).reverse();
     change(errands[0],'cafe_break');
     meet(again,errands);
+    assert.equal(again.so.log.at(-1).earlier,'both');
     assert.equal(errands[0]._cp,errands[1],'a shared walk survives a reload and a change of plans');
     change(errands[1],'work_focus'); again.tick(errands,.5);
     assert.ok(!errands[0]._cp && !errands[1]._cp);

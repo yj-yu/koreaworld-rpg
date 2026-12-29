@@ -30,6 +30,16 @@ export function pavementApproach(a, ux, uz, length, tx, tz, coll, openWay) {
     return { x, z, ux, uz };
 }
 
+// The marker belongs to one approach only. A new path discards it.
+// Don't stop short in traffic or interrupt a companion or a phone call.
+export function pauseAtSide(a,lead,coll) {
+  if (a._cp || a._np || a._nq || a._rd || a._g || a.st || a.cmp || a.sit || a.wsPh ||
+      a.gesture === 'phone' || a.talkT > 0 || a.fell || !canStop(a) ||
+      !((a.x-lead.x)**2 + (a.z-lead.z)**2 <= 1.75**2) ||
+      coll.kindAt?.(a.x,a.z,true) !== 2 || coll.inTrafficLane?.(a.x,a.z,a.y)) return;
+  a.wt = max(a.wt || 0,lead.pause);
+}
+
 // A group can occupy the last metre of a park visit for minutes. A*
 // may finish far from the original walk. Backtrack on its own waypoints
 // instead of cutting straight through the park. Signal gates point in

@@ -50,7 +50,7 @@ import { breakNow, lunarPhase, suneungNow } from '../lib/kr-holidays.js';
 import { paintedCrossings, crossingIndex, zebraLinks, crossingClear, onCrossing, fitsKerb, cutAtZebras } from './crosswalk.js';
 import { sidewalkQueue } from './sidewalk-queue.js';
 import { createNotice, showOf } from './notice-player.js';
-import { faceCommute, commuteTurn, createHomeProbes, passed, trimAlleys, retracePark, pedestrianFlow, pedestrianLink, pedestrianRoute, sidewalkCourtesy, rainWalk, recentRain, walkGreeting, canJoinWalk, canPauseAlone, pauseAtWaypoint, offerRoom, MEET_STREET, FRIEND_STREET, OTHER_STREET, SHARED_STREET, isWalkOffer, kerbEnd, pavementApproach } from './walking.js';
+import { faceCommute, commuteTurn, createHomeProbes, passed, trimAlleys, retracePark, pedestrianFlow, pedestrianLink, pedestrianRoute, sidewalkCourtesy, rainWalk, recentRain, walkGreeting, canJoinWalk, canPauseAlone, pauseAtWaypoint, offerRoom, MEET_STREET, FRIEND_STREET, OTHER_STREET, SHARED_STREET, isWalkOffer, kerbEnd, pavementApproach, pauseAtSide } from './walking.js';
 import { dialectFor } from './dialect.js';
 import { createRegionalCitizens } from './regional-citizen.js';
 import { NOBODY, lookFor, stepGuest } from './citizen-avatar.js';
@@ -1954,6 +1954,7 @@ export function createNpcManager(
       if (a._arc !== 3) return;
       const l = a._laneLead;
       if (l && (a._tx - a.x) * l.ux + (a._tz - a.z) * l.uz > 1.6) return;
+      if (l?.pause) pauseAtSide(a,l,coll);
     }
     if (a._laneLead) a._laneLead = null;
     const i = vi * 2, vx = P[i], vz = P[i + 1]; let tx = vx, tz = vz;
@@ -2081,7 +2082,19 @@ export function createNpcManager(
         if (s < bs) { bs = s; best = [x, z]; }
       }
     }
-    if (!best || !navAim(a, best[0], best[1], null, true)) a.wt = max(a.wt || 0, 14 + (a.hs0 >>> 4) % 22);
+    if (best && navAim(a, best[0], best[1], null, true)) return;
+    const pause = 14 + (a.hs0 >>> 4) % 22;
+    // At an isolated end the pedestrian has already turned around.
+    // Leave the end clear by taking the safe approach back along
+    // the pavement. Keep the brief turn and the total waiting time.
+    if (!a._cp && !a._nq && !a._g && !a.st && a.ln && canStop(a) && a.pts === a.ch.p && a.wt < pause) {
+      cacheWayTarget(a);
+      if (a._laneLead && a._arc === 3) {
+        a._laneLead.pause = pause - a.wt;
+        return;
+      }
+    }
+    a.wt = max(a.wt || 0, pause);
   }
   // 두 점 사이를 오가는 사람이 끝에서 머무는 시간 (초, 추정). 배달 기사는 문 앞에서 건네주고 오토바이 옆에서 다음 주문을 본다.
   //   쉬지 않고 5초마다 되돌아 뛰면 같은 자리를 맴도는 것으로 보인다. 공을 차는 아이들은 멈추지 않는다

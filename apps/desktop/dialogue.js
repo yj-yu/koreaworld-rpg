@@ -389,8 +389,11 @@ async function scene(observe) {
       // board can have different owners and may contain free-form text.
       const memory = window.__koopDetail?.minds?.get(id);
       const f = memory?.facts;
-      if (f?.met && Number.isSafeInteger(memory.meetingSerial) && memory.meetingSerial > 0)
+      if (f?.met && Number.isSafeInteger(memory.meetingSerial) && memory.meetingSerial > 0) {
         result.meeting = memory.meetingSerial;
+        if (!/^(?:ask|guide)_/.test(f.met) && ['talk','walk','both'].includes(memory.earlier))
+          result.earlier = memory.earlier;
+      }
       const current = row.doing || row.activity;
       const last = f && current !== f.doing ? f.doing : f?.last;
       // Reuse the close-range observation immediately. Never attach a
@@ -459,6 +462,29 @@ function clockQuestion(left,short) {
 
 // Ground a free turn in the same lines as in-game recall. Both text and
 // ordering are local. Do not accept a page-supplied prompt or biography.
+// These are memories of this pair before the encounter in question.
+// Silence in a bounded seven-day history cannot establish a first meeting.
+function earlierReply(s, short, ko, tag, row, unknown) {
+  const q = short.replace(/^그분(?:하고|과|이랑|도|은|을)?(?:는)?/,'');
+  const walk = /^(?:예|이)?전에(?:도)?(?:같이|함께)(?:걸었|걸어봤|걸어보셨|걸은적있|걸어본적있)(?:어요|나요)$/.test(q) ||
+    /^(?:haveyou(?:ever)?walked|didyouwalk)(?:together|withthem)before$/.test(q);
+  const talk = /^(?:예|이)?전에(?:도)?(?:얘기|이야기|대화)(?:를|도)?(?:했|나눴|해봤|해보셨|나눠봤|해본적있)(?:어요|나요)$/.test(q) ||
+    /^(?:haveyou(?:ever)?(?:talked|spoken|chatted)|didyou(?:talk|chat))(?:together|(?:with|to)them)?before$/.test(q);
+  if (!walk && !talk && !/^(?:(?:예|이)?전에(?:도)?(?:만났|만나봤|만나보셨|본적있|만난적있)(?:어요|나요)|자주(?:만나|보|뵈)(?:요|세요|시나요|나요)|(?:haveyou(?:ever)?met|didyoumeet)(?:them)?before|doyou(?:meet|seethem)often)$/.test(q)) return;
+  if (!tag || !row?.meeting || tag.serial !== s.meeting || tag.role !== s.facts?.met ||
+      row.cue === 'witness' || s.facts?.live) return { direct:unknown };
+  let direct = ko ? '그 전 일은 잘 기억나지 않아요.' : 'I don’t remember that far back.';
+  const chat = s.earlier === 'talk' || s.earlier === 'both';
+  const stroll = s.earlier === 'walk' || s.earlier === 'both';
+  if (!talk && !walk && chat && stroll)
+    direct = ko ? '전에도 얘기를 나눈 적이 있어요. 같이 걸은 적도 있고요.' : 'We’ve talked before. We’ve also walked together.';
+  else if (!talk && stroll)
+    direct = ko ? '전에도 같이 걸은 적이 있어요.' : 'We’ve walked together before.';
+  else if (!walk && chat)
+    direct = ko ? '전에도 얘기를 나눈 적이 있어요.' : 'We’ve talked before.';
+  return { meeting:tag, direct };
+}
+
 function turn(s, question, ko, previous, localOnly = false) {
   const i = ko ? 0 : 1;
   const region = typeof s.region === 'string' && /^[가-힣]{2,9}(?: [가-힣]{2,8})?$/.test(s.region) ? s.region : '대한민국';
@@ -481,6 +507,8 @@ function turn(s, question, ko, previous, localOnly = false) {
   // "Them" belongs to the person just asked about, even when the next
   // encounter has the same role. Keep this separate from walking together.
   const askedAbout = previous?.meeting;
+  const earlier = earlierReply(s, short, ko, askedAbout, row, unknown);
+  if (earlier) return earlier;
   if (askedAbout && /^(?:(?:그분(?:은|이)?)?(?:길(?:은|을)?(?:잘)?찾았|잘찾아(?:갔|가셨)|도착(?:했|하셨))(?:어|어요|나요)|did(?:they|you)(?:find(?:it|theway)|getthere|arrive))$/.test(short)) {
     if (row?.cue === 'witness' || s.facts?.live) return { direct:unknown };
     if (!row?.meeting || askedAbout.serial !== s.meeting || askedAbout.role !== s.facts?.met) return { direct:unknown };
@@ -767,7 +795,7 @@ function conversation(ai, read, ko) {
     // a previous "we are waiting" into the next turn's model history.
     if (service !== s.service) { service = s.service; forget(); }
     // Do not pass actor IDs to either the panel or the model.
-    const { walk, meeting, ...view } = s;
+    const { walk, meeting, earlier, ...view } = s;
     return { ...view, actor:actor ? String(revision) : '', revision };
   }
   async function ask(sender, id, input) {

@@ -732,8 +732,12 @@ export function create(capBuf, o = {}) {
     const {ua,ub} = pair, stamp = nsOn && feed()?.clock?.(), p = place(pair.a,pair.b);
     const now = stamp ? Math.round((24*stamp.day + stamp.hour)*3600000) : gameNow();
     const ledger = history || sharedHistory(saved,now);
-    const past = kind !== 'walk' && ledger.recall(ua,ub,now,p);
+    const past = (kind !== 'walk' || pair.entry) && ledger.recall(ua,ub,now,p);
     if (!kind) return past;
+    // A confirmed pair can recall an earlier exchange. Leave the
+    // ledger, names, order and counts out of the desktop observation.
+    if (pair.entry && (past?.talks || past?.walks))
+      pair.entry.earlier = past.walks ? past.talks ? 'both' : 'walk' : 'talk';
     if (!history) { history = local = ledger; saved = undefined; }
     const topic = kind === 'talk' && pair.k === 'nb' ? pair.topic : undefined;
     const added = history.record(ua,ub,now,p,kind,topic);

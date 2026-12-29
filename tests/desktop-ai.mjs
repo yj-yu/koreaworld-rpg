@@ -990,6 +990,11 @@ for (const ko of [true,false]) {
     const how = ko ? '반가웠어요?' : 'Was it nice to see them?';
     const again = ko ? '만나니까 기분이 어땠어요?' : 'How did that feel?';
     const why = ko ? '왜요?' : 'Why?';
+    const met = ko ? '그분하고 전에도 만났어요?' : 'Have you met them before?';
+    const walked = ko ? '전에도 같이 걸었어요?' : 'Have you walked together before?';
+    const talked = ko ? '예전에도 얘기 나눴어요?' : 'Have you talked with them before?';
+    const forgot = ko ? /기억나지/ : /don’t remember/;
+    const certain = ko ? /확실히/ : /for sure/;
     const answer = ko ? '낯익은 얼굴에 미소가 번져요.' : 'A familiar face makes me smile.';
     const unsure = ko ? /어느 만남/ : /which encounter/;
     let speak = () => answer;
@@ -1000,11 +1005,19 @@ for (const ko of [true,false]) {
     const ask = async (text,directOnly=false) => (await chat.ask(sender,'small',{text,revision,directOnly}))?.text;
     assert.match(await ask(how),unsure);
     meet();
+    const entry = npc.encounters.at(-1);
+    entry.pending = true;
+    entry.earlier = 'both';
+    assert.equal((await sample()).meetingSerial,undefined);
+    entry.pending = false;
+    entry.earlier = 'PRIVATE_GUEST';
     const first = await sample();
     assert.equal(first.facts.met,'cow');
     assert.equal((await read(false)).topic,'meeting');
     assert.equal(chat.sync(await read(true)).meeting,undefined);
     assert.match(await ask(who,true),ko?/직장 동료/:/coworker/);
+    assert.equal(first.earlier,undefined);
+    assert.match(await ask(met,true),forgot);
     assert.equal(await ask(how,true),undefined);
     assert.equal(requests.length,0);
     assert.equal((await sample()).meetingSerial,first.meetingSerial);
@@ -1056,6 +1069,22 @@ for (const ko of [true,false]) {
     meet();
     await sample();
     assert.match(await ask(again),unsure,'new encounter with the same role');
+    for (const code of ['talk','walk','both',undefined]) {
+      meet();
+      npc.encounters.at(-1).earlier = code;
+      const r = await sample();
+      assert.equal(r.earlier,code);
+      assert.equal(r.facts.earlier,undefined);
+      assert.equal(chat.sync(await read(true)).earlier,undefined);
+      if (code !== 'talk') assert.match(await ask(met,true),certain,'another person with the same occupation');
+      await ask(who,true);
+      const line = await ask(ko ? '자주 만나세요?' : 'Do you see them often?',true);
+      assert.match(line,!code ? forgot : code === 'walk' ? ko ? /같이 걸/ : /walked/ : ko ? /얘기/ : /talked/);
+      assert.match(await ask(talked,true),!code || code === 'walk' ? forgot : ko ? /얘기/ : /talked/);
+      assert.match(await ask(walked,true),!code || code === 'talk' ? forgot : ko ? /같이 걸/ : /walked/);
+      if (code === 'both') assert.match(await ask(met,true),ko ? /얘기.*같이 걸/ : /talked.*walked/);
+    }
+    assert.equal(requests.length,8);
     if (ko) {
       await ask(who,true);
       person.b5[2] = -.9;
@@ -1066,6 +1095,7 @@ for (const ko of [true,false]) {
     await ask(who,true);
     g.hour += 2.1;
     assert.equal((await sample()).meetingSerial,undefined);
+    assert.match(await ask(met,true),certain);
     assert.notEqual((await read(false)).topic,'meeting');
     assert.match(await ask(how),unsure);
     assert.equal(requests.length,ko ? 9 : 8);
@@ -1073,7 +1103,9 @@ for (const ko of [true,false]) {
       const guest='PRIVATE_ID'+npc.encounters.length;
       npc.encounters.push(['stamp'+npc.encounters.length,g.hour.toFixed(2),
         guide?guest:'local','PRIVATE',guide?'local':guest,'PRIVATE_GUEST','ask_exit','',350,198]);
+      npc.encounters.at(-1).earlier='both';
       const visit=await sample();
+      assert.equal(visit.earlier,undefined);
       assert.equal(visit.facts.met,guide?'guide_exit':'ask_exit');
       const last=await ask(who,true);
       assert.match(last,ko?guide?/지하철 입구 쪽을 알려/:/지하철 입구 가는 길을 물어/:
@@ -1081,6 +1113,7 @@ for (const ko of [true,false]) {
       const prompt=ko?(guide?'길을 알려 줬어요?':'아까 길 물어봤어요?'):
         (guide?'Did you give someone directions?':'Did you ask for directions?');
       assert.equal(await ask(prompt,true),last);
+      assert.match(await ask(met,true),forgot);
       const n=requests.length;
       speak=()=>ko?'지하철역에 도착하니 한결 마음이 놓여요.':'I feel relieved at the station.';
       const feeling=await ask(again);

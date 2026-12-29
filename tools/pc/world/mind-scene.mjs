@@ -355,7 +355,11 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     // Its second column is the game's local hour rounded to 0.01 h.
     const hourAt=typeof at==='string' && /^\d{1,2}\.\d{2}$/.test(at)?Number(at):NaN;
     const age=hourAt<=24?Math.max(0,hour-hourAt+(hourAt>hour+.0051?24:0)):0;
-    if (age<2) encounters.push({stamp:stamp.slice(0,32),a,b,kind,age});
+    if (age>=2) continue;
+    const visit={stamp:stamp.slice(0,32),a,b,kind,age};
+    if (!kind.startsWith('ask_') && (row.earlier==='talk' || row.earlier==='walk' || row.earlier==='both'))
+      visit.earlier=row.earlier;
+    encounters.push(visit);
   }
   return {people,encounters,weather,time,scheduled,sleeping};
 }
