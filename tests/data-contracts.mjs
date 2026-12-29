@@ -14,6 +14,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { urls as ruralFiles } from '../public/app-ext/regional/district/rural-index.js';
 import { sheets as atlasSheets } from '../public/ui/atlas-sheets.js';
+import { regions as historyRegions } from '../public/journey/community-decades/regions.js';
+import { checkPage as checkHistory } from '../public/journey/community-decades/round.js';
 import { districts as hallDistricts } from '../public/journey/village-halls/catalog.js';
 import { validate as checkHalls } from '../public/journey/village-halls/core.js';
 import { REGIONS } from '../public/traffic-ext/bases.js';
@@ -420,6 +422,13 @@ const tourGuides = tours.map(([id, , url]) => {
   return name;
 });
 assert.equal(new Set(tourGuides).size, tourGuides.length, 'duplicate tour pack');
+for (const region of historyRegions) {
+  const name = 'community-decades/' + region[2].pathname.split('/').pop();
+  assert.equal(region[2].href, new URL('../public/data/' + name, import.meta.url).href);
+  assert.ok(!Object.hasOwn(buildConsumers, name));
+  checkHistory(json(name), region);
+  buildConsumers[name] = ['public/journey/community-decades/regions.js'];
+}
 for (const district of hallDistricts) {
   const key = createHash('sha256').update(district[0]).digest('hex').slice(0, 12);
   const name = 'village-halls/' + key + '.json';

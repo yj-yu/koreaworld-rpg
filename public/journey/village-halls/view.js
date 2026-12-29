@@ -18,6 +18,20 @@ export function openVillageHalls(options) {
   const picker = select(region, [['', tr('시군구 선택')], ...districts.map(([label, n]) =>
     [label, display(label) + ' (' + n + ')'])]);
   picker.className = 'md-search';
+  const quiz = button(region, tr('읍면 건립 연대 퀴즈'), async () => {
+    if (!dialog.open || quiz.disabled) return;
+    quiz.disabled = true;
+    try {
+      const url = new URL('../community-decades/history.js', import.meta.url);
+      const { openHistory } = await import(url.href);
+      if (dialog.open) openHistory(controller.signal, picker.value);
+    } catch {
+      if (dialog.open) status.textContent = tr('건립 기록을 불러오지 못했습니다.');
+    } finally {
+      quiz.disabled = false;
+    }
+  });
+  quiz.className = 'md-search';
   const body = element('section', dialog);
   let pending;
   controller.signal.addEventListener('abort', () => pending?.abort(), { once: true });

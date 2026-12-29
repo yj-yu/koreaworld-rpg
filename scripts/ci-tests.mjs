@@ -961,6 +961,7 @@ const owners = [
     ['connection-libraries']],
   [/^(?:(?:data|public)\/journey\/local-quiz\/|scripts\/local-quiz\/)/, ['local-quiz-places', 'local-quiz-place-review', 'local-quiz-practice', 'local-quiz-replay']],
   [/^public\/(?:journey\/city-sounds|ui\/menu)/, ['city-sounds']],
+  [/^(?:public\/(?:data|journey)\/community-decades\/|public\/journey\/village-halls\/view\.js|scripts\/regional-services\/(?:community-decades|village-halls|portal_source)\.py|public\/data\/country\/towns\.json)/, ['community-decades', 'community-decades-ui']],
   [/^(?:public\/(?:data|journey)\/village-halls\/|scripts\/regional-services\/village-hall(?:-pages\.mjs|s\.py)|data\/places\/(?:village-halls\.json|regional-town-parts\.json\.gz))/, ['village-halls', 'village-halls-ui']],
   [/^(?:public\/journey\/crops\/|public\/data\/country\/(?:towns|crop-trail)\.json|scripts\/regional-services\/(?:crop-|town-services\.mjs)|data\/places\/(?:crop-|regional-areas|regional-town-parts))/, ['crop-trail', 'crop-trail-ui']],
   [/^(?:public\/journey\/museum-|scripts\/journey\/museum-|data\/places\/museum-facilities\.json$|scripts\/regional-services\/(?:import-museum-facilities|portal_source)\.py$)/,

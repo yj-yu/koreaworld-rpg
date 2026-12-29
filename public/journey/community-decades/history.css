@@ -1,0 +1,40 @@
+#community-decades .history-choices, #community-decades .history-stats {
+  display: grid;
+  gap: 6px;
+  margin-block: 10px;
+  font-variant-numeric: tabular-nums;
+}
+#community-decades .history-stats > div {
+  display: grid;
+  grid-template-columns: 6em 1fr 3em;
+  align-items: center;
+  gap: 5px;
+}
+#community-decades .history-stats strong {
+  text-align: end;
+}
+#community-decades .history-stats .history-right {
+  color: #90eed5;
+}
+#community-decades .history-stats span {
+  height: 9px;
+  border-radius: 4px;
+  background: #65c8de;
+}
+#community-decades .history-stats .history-right span {
+  background: #90eed5;
+}
+#community-decades .history-choices button {
+  font-size: 1em;
+  border-color: #70aaca;
+}
+#community-decades small {
+  display: block;
+  margin-top: 12px;
+  color: #bfd0dd;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+#community-decades button:focus-visible {
+  outline: 2px solid #b6eaf8;
+}
