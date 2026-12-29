@@ -77,7 +77,33 @@ export function routeTable(path) {
     let lo = 0, hi = m - 1; while (hi - lo > 1) { const k = (lo + hi) >> 1; if (t[k] <= u) lo = k; else hi = k; }
     return min(L, (lo + (u - t[lo]) / ((t[hi] - t[lo]) || 1)) * step);
   };
-  return { L, T, at, sAt, path };
+  // The water layer also ticks inland. Reject distant routes without walking
+  // the path and include the entire final approach to the island pier.
+  let x0 = path[0], x1 = x0, z0 = path[1], z1 = z0;
+  for (let i = 2; i < path.length; i += 2) {
+    x0 = min(x0, path[i]); x1 = max(x1, path[i]);
+    z0 = min(z0, path[i + 1]); z1 = max(z1, path[i + 1]);
+  }
+  const near = (x, z) => {
+    if (x < x0 - SHOW_R || x > x1 + SHOW_R || z < z0 - SHOW_R || z > z1 + SHOW_R) return false;
+    const radius2 = SHOW_R * SHOW_R;
+    // Fast paths for the two quays. Inland corners of the bounds can still
+    // be outside the radius, so test the actual polyline in between.
+    const ax = x - path[0], az = z - path[1];
+    const bx = x - path[path.length - 2], bz = z - path[path.length - 1];
+    if (ax * ax + az * az < radius2 || bx * bx + bz * bz < radius2) return true;
+    for (let i = 2; i < path.length; i += 2) {
+      const dx = path[i] - path[i - 2], dz = path[i + 1] - path[i - 1];
+      const px = x - path[i - 2], pz = z - path[i - 1];
+      const len2 = dx * dx + dz * dz;
+      if (!len2) continue;
+      const u = max(0, min(1, (px * dx + pz * dz) / len2));
+      const ex = px - u * dx, ez = pz - u * dz;
+      if (ex * ex + ez * ez < radius2) return true;
+    }
+    return false;
+  };
+  return { L, T, at, sAt, path, near };
 }
 // yaw of the ferry's +z end at s: it points back towards end a (the -z end leads from a to b), from the route direction over 40 m
 export function headingAt(R, s) {
@@ -282,9 +308,7 @@ export function createFerries({ THREE, scene, assetUrl }) {
     let firstSlip = 6, lastSlip = -1;
     let nf = 0, nr = 0, nw = 0, dNear = 1e9, deckCar = false; const queued = [], aboard = [];
     for (const r of R) {
-      // near enough to see: any route point within SHOW_R
-      let near = false; for (let k = 0; k < r.path.length && !near; k += 8) near = hypot(r.path[k] - P.x, r.path[k + 1] - P.z) < SHOW_R;
-      if (!near) { r.run = false; r.now = null; queued.push(0); aboard.push(0); continue; }
+      if (!r.T.near(P.x, P.z)) { r.run = false; r.now = null; queued.push(0); aboard.push(0); continue; }
       // Keep terrain and solids cached, but submit only the nearby route's span.
       for (const e of ['a', 'b']) {
         const j = r.i * 2 + (e === 'b');
