@@ -154,7 +154,7 @@ jobs:
   personal-iphone:
     if: github.repository == 'yj-yu/koreaworld-rpg' && github.ref == 'refs/heads/check/personal-iphone' && github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
-    timeout-minutes: 19
+    timeout-minutes: 32
     permissions:
       contents: read
     steps:
@@ -164,10 +164,165 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /apps/ios/
-      - name: Verify links, compile and open the simulator without a developer account
+      - name: Attach UI checks to a temporary copy of the verified app
         run: |
           set -euo pipefail
-          bash apps/ios/Tests/simulator.sh
+          test "$(git rev-parse HEAD:apps/ios)" = 76a797b01d7a5f7be1aa727f025250174ec7e294
+          xcodebuild -version
+          ditto apps/ios "$RUNNER_TEMP/Visit"
+          cd "$RUNNER_TEMP/Visit"
+          cat > LaunchTests.swift <<'SWIFT'
+          import XCTest
+
+          final class LaunchTests: XCTestCase {
+              @MainActor
+              private func screen(_ name: String) {
+                  let item = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
+                  item.name = "KOOP-" + name
+                  item.lifetime = .keepAlways
+                  add(item)
+              }
+
+              @MainActor
+              func testStreet() {
+                  continueAfterFailure = false
+                  let game = XCUIApplication()
+                  game.launchArguments = ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
+                  game.launch()
+                  defer { screen("last") }
+                  XCTAssertTrue(game.wait(for: .runningForeground, timeout: 40))
+                  let web = game.webViews.firstMatch
+                  XCTAssertTrue(web.waitForExistence(timeout: 60))
+                  let start = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Live a day as", "Spend a day as")).firstMatch
+                  XCTAssertTrue(start.waitForExistence(timeout: 150), "No English start button")
+                  screen("english")
+                  let languages = web.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label == %@", "한국어", "Language")).firstMatch
+                  XCTAssertTrue(languages.waitForExistence(timeout: 30))
+                  languages.tap()
+                  let korean = web.buttons.matching(NSPredicate(format: "label CONTAINS %@", "하루 살아보기")).firstMatch
+                  XCTAssertTrue(korean.waitForExistence(timeout: 60), "Korean start button missing")
+                  screen("korean")
+                  korean.tap()
+
+                  // Opening a HUD button requires the loading screen to have gone away.
+                  let hud = web.buttons.matching(NSPredicate(format: "label IN %@", ["장소 검색", "큰 지도 열기", "메뉴", "위치와 이동 정보", "가이드 건너뛰기"])).firstMatch
+                  let visible = NSPredicate(format: "exists == true AND hittable == true")
+                  let arrival = XCTNSPredicateExpectation(predicate: visible, object: hud)
+                  XCTAssertEqual(XCTWaiter.wait(for: [arrival], timeout: 200), .completed)
+                  XCTAssertFalse(languages.exists, "Opening screen still present")
+                  XCTAssertFalse(korean.exists, "The start screen still covers the street")
+                  XCTAssertEqual(game.state, .runningForeground)
+                  screen("street")
+                  let guide = web.buttons.matching(NSPredicate(format: "label CONTAINS %@", "건너뛰기")).firstMatch
+                  if guide.exists && guide.isHittable { guide.tap() }
+                  let map = web.buttons["큰 지도 열기"].firstMatch
+                  let open = XCTNSPredicateExpectation(predicate: visible, object: map)
+                  XCTAssertEqual(XCTWaiter.wait(for: [open], timeout: 45), .completed)
+                  map.tap()
+                  XCTAssertTrue(web.searchFields.firstMatch.waitForExistence(timeout: 30) || web.textFields.firstMatch.exists)
+                  XCTAssertEqual(game.state, .runningForeground)
+                  screen("map")
+              }
+          }
+          SWIFT
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as xml
+          import re
+          proj = Path('KOOP.xcodeproj')
+          spec = proj/'project.pbxproj'
+          scheme = proj/'xcshareddata/xcschemes/KOOP.xcscheme'
+          pb = spec.read_text()
+          target = "A0B4D2000000000000000051"
+          root = "A0B4D2000000000000000052"
+          def code(i):
+              return 'BA91BC44D38000000000' + str(i).zfill(4)
+          def item(i, body):
+              return '        ' + code(i) + ' = {' + body + '};\n'
+          ui = item(1, 'isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CityUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;')
+          ui += item(2, 'isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTests.swift; sourceTree = "<group>";')
+          ui += item(3, 'isa = PBXBuildFile; fileRef = '+code(2)+';')
+          ui += item(4, 'isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ('+code(3)+',); runOnlyForDeploymentPostprocessing = 0;')
+          ui += item(5, 'isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;')
+          ui += item(6, 'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;')
+          ui += item(7, 'isa = PBXContainerItemProxy; containerPortal = '+root+'; proxyType = 1; remoteGlobalIDString = '+target+'; remoteInfo = KOOP;')
+          ui += item(8, 'isa = PBXTargetDependency; target = '+target+'; targetProxy = '+code(7)+';')
+          for j,mode in enumerate(('Debug','Release')):
+              ui += item(9+j, 'isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = io.github.yjyu.koop.simulationtest; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; TEST_TARGET_NAME = KOOP; }; name = '+mode+';')
+          ui += item(11,'isa = XCConfigurationList; buildConfigurations = ('+code(9)+', '+code(10)+',); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
+          ui += item(12,'isa = PBXNativeTarget; buildConfigurationList = '+code(11)+'; buildPhases = ('+', '.join(map(code,(4,5,6)))+',); buildRules = (); dependencies = ('+code(8)+',); name = CityUITests; productName = CityUITests; productReference = '+code(1)+'; productType = "com.apple.product-type.bundle.ui-testing";')
+          for old,new in [
+           ('        '+target+' = {\n',ui+'        '+target+' = {\n'),
+           ('TargetAttributes = { ', 'TargetAttributes = { '+code(12)+' = {CreatedOnToolsVersion = 16.0; TestTargetID = '+target+'; }; '),
+           ('targets = ('+target+',);','targets = ('+target+', '+code(12)+',);'),
+           ('children = (A0B4D2000000000000000022,','children = ('+code(2)+', A0B4D2000000000000000022,'),
+           ('children = (A0B4D2000000000000000010,','children = ('+code(1)+', A0B4D2000000000000000010,')
+          ]:
+              assert pb.count(old)==1, old
+              pb=pb.replace(old,new)
+          objects=re.findall(r'^        ([A-F0-9]{24}) = ',pb,re.M)
+          assert len(set(objects))==len(objects)==44 and set(objects)==set(re.findall(r'\b[A-F0-9]{24}\b',pb))
+          spec.write_text(pb)
+          ref='<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="'+code(12)+'" BuildableName="CityUITests.xctest" BlueprintName="CityUITests" ReferencedContainer="container:KOOP.xcodeproj"/>'
+          sc=scheme.read_text().replace('<Testables/>','<Testables><TestableReference skipped="NO" parallelizable="NO">'+ref+'</TestableReference></Testables>').replace('</BuildActionEntries>','<BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">'+ref+'</BuildActionEntry></BuildActionEntries>')
+          tree=xml.fromstring(sc)
+          assert tree.find('.//TestableReference/BuildableReference').get('BlueprintIdentifier')==code(12)
+          scheme.write_text(sc)
+          PY
+          plutil -lint KOOP.xcodeproj/project.pbxproj
+      - name: Build for the iPhone simulator with a test runner
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/Visit"
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/choices.json"
+          device="$(python3 -c '
+          import json,re,sys
+          valid=[]
+          for k,items in json.load(open(sys.argv[1]))["devices"].items():
+              v=re.search(r"[.]iOS-([0-9-]+)$",k)
+              if not v or int(v[1].split("-")[0])<17:continue
+              for d in items:
+                  if d["isAvailable"] and d["name"].startswith("iPhone"):
+                      valid.append((d["name"]=="iPhone 17 Pro",tuple(int(i) for i in v[1].split("-")),d["name"],d["udid"]))
+          chosen=max(valid)
+          print(chosen[1],chosen[2],file=sys.stderr)
+          print(chosen[3])' "$RUNNER_TEMP/choices.json")"
+          echo "IPHONE=$device" >> "$GITHUB_ENV"
+          xcodebuild -quiet -project KOOP.xcodeproj -scheme KOOP -configuration Debug -derivedDataPath "$RUNNER_TEMP/CheckBuild" -destination "platform=iOS Simulator,id=$device" build-for-testing
+      - name: Boot the test phone
+        run: |
+          set -euo pipefail
+          xcrun simctl bootstatus "$IPHONE" -b
+      - name: Choose Korean, start a citizen and open the map
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/Visit"
+          xcodebuild -project KOOP.xcodeproj -scheme KOOP -configuration Debug -derivedDataPath "$RUNNER_TEMP/CheckBuild" -destination "platform=iOS Simulator,id=$IPHONE" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Visit.xcresult" test-without-building
+      - name: Select game screenshots
+        if: always()
+        run: |
+          set -euo pipefail
+          test -d "$RUNNER_TEMP/Visit.xcresult"
+          cd "$RUNNER_TEMP"
+          xcrun xcresulttool export attachments --path Visit.xcresult --output-path Shots
+          python3 - <<'PY'
+          import json,re
+          from pathlib import Path
+          out = Path('koop-screen')
+          out.mkdir()
+          for group in json.loads(Path('Shots/manifest.json').read_text()):
+              for a in group.get('attachments', []):
+                  name = a.get('suggestedHumanReadableName', '')
+                  match = re.search(r"KOOP-(english|korean|street|map|last)", name)
+                  if not match: continue
+                  p=Path('Shots')/Path(a['exportedFileName']).name
+                  assert p.is_file() and p.stat().st_size < 14000000
+                  buf=p.read_bytes()
+                  assert buf.startswith(bytes.fromhex("89504e47"))
+                  (out/(match[1]+'.png')).write_bytes(buf)
+                  print(match[1],len(buf))
+          assert list(out.glob('*.png'))
+          PY
       - name: Keep simulator screens only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
