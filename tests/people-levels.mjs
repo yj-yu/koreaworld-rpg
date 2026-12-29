@@ -126,7 +126,21 @@ import { arrival, castLooks } from '../public/people/walkers.js';
 {
   const tex = () => ({ value: new THREE.Texture() }), pair = () => ({ c: { name: 'c' + pair.n, at: 'at_big', texture: tex() }, n: { name: 'n' + pair.n++, at: 'at_big', texture: tex() } }); pair.n = 0;
   const art = { plain: () => new THREE.Texture(), skin: { name: 'aSkin', at: 'at_skin', texture: tex() }, old: { name: 'aOld', at: 'at_old', texture: tex() }, weave: { name: 'aWeave', at: 'at_weave', texture: tex() }, big: pair(), small: pair() };
-  const size = [30, 30], B = createBatches({ THREE, renderer: {}, live: 4, people: 8, art, sizes: { skin: size, eyes: size, teeth: size, lash: size, cloth: size, hair: size, prop: size, far: size } }); let seen = 0;
+  const size = [30, 30], make = renderer => createBatches({ THREE, renderer, live: 4, people: 8, art, sizes: { skin: size, eyes: size, teeth: size, lash: size, cloth: size, hair: size, prop: size, far: size } });
+  // Coverage is a sample mask, not permission to show the page behind an opaque head.
+  for (const antialias of [false, true]) {
+    const batch = make({ isWebGLRenderer: true, getContextAttributes: () => ({ antialias }) });
+    const { hair, soft } = batch.materials;
+    assert.equal(hair.alphaToCoverage, antialias);
+    assert(!hair.transparent && hair.depthWrite && hair.alphaTest === .5);
+    assert(soft.transparent && !soft.depthWrite && !soft.alphaToCoverage);
+    if (antialias) assert.deepEqual([hair.blending, hair.blendSrc, hair.blendDst, hair.blendSrcAlpha, hair.blendDstAlpha],
+      [THREE.CustomBlending, THREE.OneFactor, THREE.ZeroFactor, THREE.ZeroFactor, THREE.OneFactor]);
+    else assert.equal(hair.blending, THREE.NormalBlending);
+    batch.dispose();
+  }
+  const B = make({ isWebGPURenderer: true, getContextAttributes: () => ({ antialias: false }) }); let seen = 0;
+  assert(B.materials.hair.alphaToCoverage && B.materials.hair.blending === THREE.NormalBlending);
   // Off the face, an entire neck or hand triangle can fall beyond both edges. Keep its gradients up to the texture lookup.
   const skinUV = (fs, batch) => {
     assert.match(fs, /texture2D\(\s*uClose,\s*fu\s*\)/, 'the close face map receives continuous UVs');
