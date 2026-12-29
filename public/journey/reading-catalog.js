@@ -4,6 +4,18 @@ const number = (n,min,max)=>Number.isSafeInteger(n) && n>=min && n<=max;
 const count = (n,max)=>n===null || number(n,1,max);
 const key = s=>s.normalize('NFC').toLowerCase().replace(/[\s'()-]/g,'');
 
+// Share accessors across a page. A Korean reader should not romanize the
+// entire province just to compare seats. The rows own their cached spellings.
+class LibraryLabel {
+  constructor(name, translate) {
+    this.name = name;
+    this.translate = translate;
+  }
+  get en() { return this.english ??= this.translate(this.name); }
+  get local() { return this.koreanKey ??= key(this.name); }
+  get search() { return this.englishKey ??= key(this.en); }
+}
+
 export function libraryRows(page,region,position,translate) {
   if (page?.v!==1 || page.region!==region || !Array.isArray(page.rows) ||
       !page.rows.length || page.rows.length>320) {
@@ -21,13 +33,16 @@ export function libraryRows(page,region,position,translate) {
         !count(seats,10000) || !count(books,10000000) || (!seats && !books)) throw Error('Invalid public library');
     seen.add(x+','+z);
     let area = districts.get(district);
-    if (!area) {
-      const en = translate(district);
-      districts.set(district,area={name:district,en,local:key(district),search:key(en)});
-    }
-    const en = translate(name);
-    return {name,en,area,x,z,date,seats,books,distance:Math.hypot(x-position.x,z-position.z),
-      local:key(name),search:key(en)};
+    if (!area) districts.set(district,area=new LibraryLabel(district,translate));
+    const row = new LibraryLabel(name,translate);
+    row.area = area;
+    row.x = x;
+    row.z = z;
+    row.date = date;
+    row.seats = seats;
+    row.books = books;
+    row.distance = Math.hypot(x-position.x,z-position.z);
+    return row;
   }).sort((a,b)=>a.distance-b.distance);
 }
 
@@ -36,8 +51,8 @@ export function selectLibraries(rows,{query='',district='',seats=0,books=0,order
   const list = rows.filter(row=>{
     if (district && row.area.name!==district || seats>row.seats || books>row.books) return false;
     return terms.every(term=>term.ranges
-      ? districtMatch(term,row.area.local,row.area.search,row.local)
-      : row.search.includes(term.text) || row.local.includes(term.text) ||
+      ? districtMatch(term,row.area.local,null,row.local)
+      : row.local.includes(term.text) || row.search.includes(term.text) ||
         row.area.search.includes(term.text) || districtMatch(term,row.area.local,row.area.search,row.search));
   });
   // Stable sorting keeps closer libraries first when register counts tie.
