@@ -1,6 +1,11 @@
 import { arrivalTrail } from './arrival-trails.js';
 import { airports, point } from './layout.js';
 
+function terminalKeys(short, name, service = '') {
+  const suffix = service + '터미널';
+  return '|' + short + suffix + (short === name ? '' : '|' + name + suffix);
+}
+
 export function airportRows() {
   const rows = [];
   for (const a of airports) {
@@ -23,11 +28,10 @@ export function airportRows() {
       if (t.big) continue;
       // Keep the displayed name, approach and bearing. Only the search key
       // accepts 터미널 as well as 여객청사, including unspaced queries.
-      row.key += '|'+short+'터미널';
-      if (short !== a.name) row.key += '|'+a.name+'터미널';
+      row.key += terminalKeys(short, a.name);
       // Gimhae has two separate entrances. DOM is the domestic stand.
       if (t.label === 'DOM') {
-        row.key += '|'+short+'국내선터미널|'+a.name+'국내선터미널';
+        row.key += terminalKeys(short, a.name, '국내선');
         row.en += '|'+a.en.toLowerCase()+'domesticterminal|'+a.code.toLowerCase()+'domesticterminal';
       }
     }
