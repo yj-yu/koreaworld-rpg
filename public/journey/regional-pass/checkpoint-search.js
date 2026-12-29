@@ -39,6 +39,15 @@ export async function checkpointIndex(areas,sections,signal,more=extend,ready) {
   // A partial theme can open individual details, but onward planning
   // must retry the expansion instead of treating base routes as complete.
   for (const row of rows) if (missing.has(row.category)) row.routes = undefined;
+  // Retain only complete themes for a retry. The old search index can be released.
+  if (ready) {
+    ready.clear();
+    if (missing.size) {
+      for (const [key,group] of groups) {
+        if (group && !missing.has(key)) ready.set(key,group.routes);
+      }
+    }
+  }
   return {rows,missing};
 }
 

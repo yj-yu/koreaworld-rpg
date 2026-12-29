@@ -146,12 +146,6 @@ export async function atlas({ui,ctx,pass,book,sections,detail,reset,home,signal}
       const catalog = await checkpointIndex(areas,sections,controller.signal,extend,ready);
       if (!current()) return;
       pending = null;
-      // Keep only complete route arrays across retries, never the previous
-      // search index. Returning to the district list releases this map.
-      ready.clear();
-      if (catalog.missing.size) {
-        for (const item of catalog.rows) if (item.routes) ready.set(item.category,item.routes);
-      }
       const retry = value=>checkpoints(value,ready);
       showCheckpoints({ui,ctx,pass,book,sections,detail,reset,back:index,retry,field,row},catalog,query);
     } catch {
