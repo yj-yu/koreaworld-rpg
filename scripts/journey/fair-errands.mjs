@@ -10,9 +10,10 @@ import { gzipSync } from 'node:zlib';
 import { unpackPitches } from '../../public/fivedays/format.js';
 import { CITY_DATA } from '../../public/journey/city-data.js';
 import { createCityCore } from '../../public/journey/city-core.js';
-import { D_MAX, D_MIN, OFFER_R } from '../../public/journey/errand-core.js';
+import { D_MAX, D_MIN, OFFER_R, fairPage } from '../../public/journey/errand-core.js';
 import { REGIONS } from '../../public/journey/regional-pass/relay/directory.js';
 import { unpack } from '../../public/journey/regional-pass/outings-data.js';
+import { villageLookup } from './fair-villages.mjs';
 
 const file = path => new URL('../../public/' + path + '.json', import.meta.url);
 const read = path => JSON.parse(readFileSync(file(path)));
@@ -63,7 +64,7 @@ export function buildErrands() {
   const { pitches } = read('data/country/fivedays-pitches');
   if (markets.length !== pitches.length) throw Error('Mismatched pitch list');
   const { cities } = createCityCore(CITY_DATA, project, {});
-  const candidates = publicStops(), targets = {};
+  const candidates = publicStops(), targets = {}, village = villageLookup();
   for (const [i, [name, location, , x, z]] of markets.entries()) {
     const [province, county, town] = location.split('|');
     const city = province + ' ' + county.split(' ')[0];
@@ -80,9 +81,10 @@ export function buildErrands() {
       const d = distance(p, stop);
       return d >= D_MIN + OFFER_R && d <= D_MAX - OFFER_R;
     }));
-    if (!usable.length) continue;
     const centre = { x, z };
-    const best = usable.sort((a, b) => distance(centre, a) - distance(centre, b))[0];
+    const best = usable.sort((a, b) => distance(centre, a) - distance(centre, b))[0] ||
+      village(location, centre, sites);
+    if (!best) continue;
     const key = ['fair', city, town, name].join('/');
     if (Object.hasOwn(targets, key)) throw Error('Duplicate market ' + key);
     targets[key] = [best.x, best.z, best.name, best.en];
@@ -92,11 +94,13 @@ export function buildErrands() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const targets = buildErrands();
-  const body = '{\n' + Object.entries(targets).map(([key, row]) =>
-    JSON.stringify(key) + ':' + JSON.stringify(row)).join(',\n') + '\n}\n';
-  const path = file('data/country/fair-errands');
-  if (process.argv.includes('--check')) {
-    if (readFileSync(path, 'utf8').replaceAll('\r', '') !== body) throw Error('Rebuild fair errands');
-  } else writeFileSync(path, body);
-  console.log(Object.keys(targets).length, 'market errands, gzip bytes', gzipSync(body).length);
+  for (const [page, entries] of Object.entries(Object.groupBy(Object.entries(targets), ([key]) => fairPage(key)))) {
+    const body = '{\n' + entries.map(([key, row]) =>
+      JSON.stringify(key) + ':' + JSON.stringify(row)).join(',\n') + '\n}\n';
+    const path = file('data/country/' + page);
+    if (process.argv.includes('--check')) {
+      if (readFileSync(path, 'utf8').replaceAll('\r', '') !== body) throw Error('Rebuild ' + page);
+    } else writeFileSync(path, body);
+    console.log(page, entries.length, 'market errands, gzip bytes', gzipSync(body).length);
+  }
 }

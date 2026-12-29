@@ -5,7 +5,7 @@ import { buildErrands } from '../scripts/journey/fair-errands.mjs';
 import { CITY_DATA } from '../public/journey/city-data.js';
 import { createCityCore } from '../public/journey/city-core.js';
 import { createMarkets, wake } from '../public/fivedays/markets.js';
-import { createErrands, fairStop, D_MIN, D_MAX, OFFER_R, ERRAND_XP, ERRAND_WON } from '../public/journey/errand-core.js';
+import { createErrands, fairPage, fairStop, D_MIN, D_MAX, OFFER_R, ERRAND_XP, ERRAND_WON } from '../public/journey/errand-core.js';
 import { encode, decode } from '../public/journey/save-code.js';
 
 const read = file => readFileSync(new URL('../public/' + file + '.json', import.meta.url));
@@ -14,10 +14,19 @@ const project = (lat, lon) => [(lon - o.lon) * o.kx, (o.lat - lat) * o.kz];
 const { cities } = createCityCore(CITY_DATA, project, {});
 const fairs = createMarkets(JSON.parse(read('data/country/fivedays')),
   async () => JSON.parse(read('data/country/fivedays-pitches')));
-const bytes = read('data/country/fair-errands');
-const targets = JSON.parse(bytes);
+const packs = new Map(), targets = {};
+for (const suffix of ['', '-east', '-south']) {
+  const page = 'fair-errands' + suffix;
+  const bytes = read('data/country/' + page);
+  assert(gzipSync(bytes).length < 3000);
+  packs.set(page,bytes);
+  for (const [key,row] of Object.entries(JSON.parse(bytes))) {
+    assert(!Object.hasOwn(targets,key));
+    assert.equal(fairPage(key),page);
+    targets[key] = row;
+  }
+}
 assert.deepEqual(buildErrands(), targets);
-assert(gzipSync(bytes).length < 5000);
 // Verify both district positions in linked outings. A facility may also
 // appear in a later single-district pack without changing this destination.
 for (const [province, route, index, market] of [
@@ -110,7 +119,9 @@ for (const market of fairs.list) {
   fairs.away();
 }
 assert.deepEqual(checked, new Set(Object.keys(targets)));
-assert(checked.size >= 95);
+assert(checked.size >= 150);
+assert(served.size >= 244);
+assert(districts(served).size > 108);
 assert(districts(served).size - districts(prior).size >= 20);
 assert.equal(saved.errands.done, days);
 assert.deepEqual((await decode(await encode(saved))).data.errands, saved.errands);
@@ -145,7 +156,20 @@ const originalFetch = globalThis.fetch;
 try {
   const signal = new AbortController().signal;
   const key = pending[0].key;
-  globalThis.fetch = async () => new Response(bytes);
+  const bytes = packs.get(fairPage(key));
+  let calls = 0;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(options.signal,signal);
+    calls++;
+    return new Response(packs.get(url.pathname.split('/').at(-1).replace(/\.json$/,'')));
+  };
+  for (const [key,[x,z,ko,en]] of Object.entries(targets)) {
+    assert.deepEqual(await fairStop(key,signal,()=>false),[x,z,ko]);
+    assert.deepEqual(await fairStop(key,signal,()=>true),[x,z,en]);
+  }
+  assert.equal(calls,2 * Object.keys(targets).length);
+  assert.equal(await fairStop(key,AbortSignal.abort(),()=>false),null);
+  assert.equal(calls,2 * Object.keys(targets).length);
   const [x, z, name, en] = targets[key];
   assert.deepEqual(await fairStop(key, signal, () => false), [x, z, name]);
   assert.deepEqual(await fairStop(key, signal, () => true), [x, z, en]);
@@ -153,6 +177,13 @@ try {
   assert.equal(await fairStop(key, signal, () => false), null);
   globalThis.fetch = async () => Response.json({ [key]: [x, z, '<b>', 'foo'] });
   assert.equal(await fairStop(key, signal, () => false), null);
+  const controller = new AbortController(), loading = Promise.withResolvers();
+  globalThis.fetch = async () => ({ status:200,json:() => loading.promise });
+  const delayedBody = fairStop(key,controller.signal,()=>false);
+  await Promise.resolve();
+  controller.abort();
+  loading.resolve(targets);
+  assert.equal(await delayedBody,null);
 } finally {
   globalThis.fetch = originalFetch;
 }

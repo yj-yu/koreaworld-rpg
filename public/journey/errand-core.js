@@ -9,11 +9,25 @@ export const ERRAND_XP = d => 20 + Math.round(d / 100), ERRAND_WON = d => 300 + 
 export const PARCELS = [['🥬', '채소 상자'], ['🐟', '건어물 꾸러미'], ['🍎', '과일 바구니'], ['🧺', '떡 상자'], ['🫙', '반찬 통'], ['🌶️', '고춧가루 봉지']].map(([icon, name]) => ({ icon, name }));
 const DTS = d => Math.round(d / PACE + SLACK_S);
 
+// Pick exactly one pack, only if the town's regular stops are out of range.
+// Keep the saved market key independent of how destinations are distributed.
+export function fairPage(key) {
+  if (/^fair\/경북 /.test(key)) return 'fair-errands-east';
+  if (/^fair\/(전남|전북|경남|제주) /.test(key)) return 'fair-errands-south';
+  return 'fair-errands';
+}
+
 // Keep only the selected stop. Labels also appear inside the HUD's HTML.
 export async function fairStop(key, signal, english) {
-  const response = await fetch(new URL('../data/country/fair-errands.json', import.meta.url), { signal });
+  if (signal.aborted) return null;
+  const page = fairPage(key);
+  const url = page === 'fair-errands-east' ? new URL('../data/country/fair-errands-east.json', import.meta.url)
+    : page === 'fair-errands-south' ? new URL('../data/country/fair-errands-south.json', import.meta.url)
+    : new URL('../data/country/fair-errands.json', import.meta.url);
+  const response = await fetch(url, { signal });
   if (signal.aborted || response.status !== 200) return null;
   const row = (await response.json())?.[key];
+  if (signal.aborted) return null;
   if (!Array.isArray(row) || row.length !== 4 || !Number.isInteger(row[0]) || !Number.isInteger(row[1])) return null;
   const name = row[english() ? 3 : 2];
   return typeof name === 'string' && name.trim() && name.length <= 96 && !/[<>&\x00-\x1f]/.test(name)
