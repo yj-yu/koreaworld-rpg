@@ -314,6 +314,9 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
   const trip=st.airTrip;
   let elapsed=0, aircraft,pose=route.pose(0),stage,angle=pose.yaw+.87;
   let captain, lost=0, exit=false;
+  // The fleet can fill this trip's empty group after takeoff. Cache only
+  // parts already present. Detail changes replace geometry on the same mesh.
+  let wheels, fanL, fanR;
   const end=(arriving=false)=>{
     // A passenger can switch seats and then stand again before arrival.
     if(arriving&&!route.target.hub&&trip&&trip===st.airTrip&&seats.lastSeat)trip.seat=seats.lastSeat.label;
@@ -384,12 +387,13 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
       st.hallEye=true;st.yaw=yaw;st.walkPhase=0;
       aircraft.position.copy(st.pos);
       aircraft.rotation.set(-pitch,yaw,pose.roll||0,'YXZ');
-      const wheels=aircraft.getObjectByName('gear');
+      wheels??=aircraft.getObjectByName('gear');
+      fanL??=aircraft.getObjectByName('fanL');
+      fanR??=aircraft.getObjectByName('fanR');
       if(wheels)wheels.visible=gear;
-      for(const name of ['fanL','fanR']) {
-        const fan=aircraft.getObjectByName(name);
-        if(fan)fan.rotation.z+=dt*(gear?13:54);
-      }
+      const spin=dt*(gear?13:54);
+      if(fanL)fanL.rotation.z+=spin;
+      if(fanR)fanR.rotation.z+=spin;
       if(stage!==pose.stage) {
         stage=pose.stage;
         if(stage==='cruise'||stage==='approach')toast(run.number+'   →   '+run.dest.code);
@@ -399,7 +403,7 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
       if(remaining<45 && coll.airport?.reserve(route.target,remaining)) {
         if(remaining===0) {
           end(true);velocity.set(0,0,0);
-          coll.airport.arrive(route.target,st,toast,run.slot);
+          coll.airport.arrive(route.target,st,toast,run.slot,trip??null);
         }
       } else if(remaining===0) {
         // Keep rendering at the gate while a slow destination downloads.

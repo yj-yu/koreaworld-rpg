@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {Group,Vector3} from '../src/three-ns.js';
-import {airports} from '../public/airports/layout.js';
+import {airports,local} from '../public/airports/layout.js';
 import {hubOf} from '../public/airports/hub-flights.js';
 import {hubs} from '../public/airports/hub-walk.js';
 import {GROUND} from '../public/airports/hubs.js';
@@ -52,6 +52,31 @@ function arrive(from,terminal,to,slot,checked=true){
   bag.at=bag.f.to(0,0);
   assert.equal(hall.next.key,'belt');
   assert.deepEqual(hall.next.goal,[...expected.to(3.4,0),GROUND]);
+}
+
+// A new ticket may replace this flight's pass while scenery is loading.
+// Recovering the destination must not use the new seat or claim number.
+{
+  const field=code=>airports.find(a=>a.code===code);
+  const from=field('RSU'),to=field('CJU');
+  const pos=new Vector3(),st={pos,mode:'walk',tpFrom:1};
+  const run={at:120,slot:1,number:'KO101',dest:to};
+  let now=run.at;
+  const time={now:()=>now*1000};
+  const ride=st.airRide=passengerTrip(st,from,from.terminals[0],run,noop,time);
+  const t=ride.route.target,stand={t,d:t.door+jetX,extend:noop,status:noop};
+  const gate=boarding(to,[stand],()=>true,noop,time);
+  const step=airport=>ride.step(.1,new Group(),()=>new Group(),{airport},new Vector3(),()=>0);
+  now+=ride.route.duration+1;
+  step(null);
+  assert.equal(st.airRide,ride);
+  const next=st.airTrip={seat:'22D',bag:'sent',tag:'KO123456'};
+  step(gate);
+  gate.update(pos);
+  assert.ok(gate.inside && !st.airRide);
+  assert.equal(st.airTrip,next);
+  assert.equal(stand.indicators.reclaim,false);
+  assert.ok(Math.abs(local(t,pos.x,pos.z)[1]-elbow)<1e-6);
 }
 
 let halls=0,terminals=0;

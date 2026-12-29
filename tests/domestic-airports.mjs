@@ -71,6 +71,41 @@ globalThis.document = { createElement:()=>({getContext(){
 }}) };
 const scene = new T.Scene();
 const craft=decode(Uint8Array.from(gunzipSync(readFileSync('public/craft/airliner.bin'))));
+
+// If the first frame showed no aircraft, the cached instance bounds may
+// still be at the runway origin when the next flight appears at its gate.
+{
+  const field=airports.find(a=>a.code==='RSU'), t=field.terminals[0];
+  const root=new T.Group(), stand={t,d:t.door+jetX};
+  root.position.set(field.strips[0].x,field.y,field.strips[0].z);
+  parkedJets(T,craft,root,[stand]);
+  const jets=root.getObjectByName('parked-airliners');
+  root.updateMatrixWorld();
+  const camera=new T.OrthographicCamera(-8,8,8,-8,1,160);
+  const inView=(back=0)=>{
+    const m=new T.Matrix4();
+    jets.getMatrixAt(0,m);
+    const p=new T.Vector3().setFromMatrixPosition(m).applyMatrix4(jets.matrixWorld);
+    const [x,z]=point(t,stand.d,jetZ-back);
+    assert.ok(Math.hypot(x-p.x,z-p.z)<.01,'the jet follows the stand heading');
+    camera.position.copy(p);
+    camera.position.y+=80;
+    camera.lookAt(p);
+    camera.updateMatrixWorld();
+    return new T.Frustum().setFromProjectionMatrix(
+      m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    ).intersectsObject(jets);
+  };
+  stand.show(false);
+  jets.computeBoundingSphere();
+  stand.show(true);
+  assert.ok(inView(),'a newly parked jet is visible at the gate');
+  stand.idle(7);
+  assert.ok(inView(52*.9*.9*1.2),'keep the jet visible as it moves away from the bridge');
+  stand.show(true);
+  assert.ok(inView(),'restore visibility at the next boarding');
+}
+
 const coll = { lineup, extra:[], push(){}, addExtra(b){this.extra.push(...b);},
   removeExtra(b){this.extra=this.extra.filter(item=>!b.includes(item));} };
 assert.equal(rows,24);
