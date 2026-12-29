@@ -3,9 +3,9 @@
  "license": "ODbL-1.0",
  "osmBase": "2026-12-20T22:30:17Z",
  "osmWays": 64463,
- "samples": 502727,
+ "samples": 502724,
  "tiles": 412,
- "bytes": 1661914,
+ "bytes": 1661905,
  "largest": 30009,
  "provinces": {
   "서울": {
