@@ -13,16 +13,18 @@ The box is x 4060 to 4800, z 6940 to 8000. `areaOf(x, z)` in `areas.mjs` is the 
 ## What follows a source and what is an estimate
 
 - The towers at the crossing and along the avenues are models or `real-walls` entries of earlier work. Their sources are in `scripts/blender/station_facades.md`.
-- 100 buildings in the back streets have wall colour, cladding, window pattern and accent after the road view of Kakao Map (taken June 2026, looked at 2026-12-28). Roof colour and window spacing are estimates, and shades are read by eye.
-- 76 shop walls (`SEEN` in `fronts-seen.mjs`) follow the same road view: material, colour, canopy, window type and what stands outside. The bay a part belongs to is an estimate where the map's wall and the real one differ.
-- Every other shop front is drafted from the trade in the shop's name. Its `note` says `estimate`.
-- All other buildings of the box keep the game's ordinary walls. None of them was looked at.
+- 525 buildings have wall colour, cladding, window pattern and accent after the road view of Kakao Map (taken June 2026): 100 looked at on 2026-12-28 (`crown`, `frontage` and so on by hand), 425 on 2026-12-30. Roof colour and window spacing are estimates, and shades are read by eye.
+- 48 buildings stood too low on the map. `data/gangnam/heights.json` gives them the height measured in the pictures (about 1 m off, `est`). Where it says 30 m or so, the top lay above the picture and the building is at least that high. A building with a taller one close behind it on the map was left alone, because the two cannot be told apart in the picture.
+- 1,130 of 1,306 shop walls follow the road view: 76 of the first round (`SEEN` in `fronts-seen.mjs`), the others of the second, whose `note` says `looked at 2026-12-30`. Taken over: material, colour, canopy, window type and what stands outside. The bay a part belongs to is an estimate where the map's wall and the real one differ.
+- The other shop walls (back yards, fences, trees or no camera in sight) are drafted from the trade in the shop's name. Their `note` says `estimate`.
+- Building sites of June 2026 keep the old house of the map: 8_14/31, 8_14/99, 8_15/56, 8_15/72, 9_14/333, 9_15/369.
 - Road views are looked at, never stored. No logos, no brand names, no copied chain interiors.
 
 ## Work
 
 ```sh
 node scripts/snu-station/build.mjs --list 4060 4800 6940 8000 5                    # buildings: id, centre, height, shops
+node scripts/gangnam/heights.mjs                                                   # heights -> city tiles, once
 node scripts/gangnam/build.mjs                                                     # walls -> building-colors.json
 npx vite --port 5199 --host 127.0.0.1 &
 DISTRICT=3 node scripts/snu-station/walls.mjs walls.json                           # all shop walls with their signs (3 minutes). Do not commit it

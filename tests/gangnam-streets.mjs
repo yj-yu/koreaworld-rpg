@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { AREAS, areaOf } from '../scripts/gangnam/areas.mjs';
 import { registry } from '../scripts/gangnam/build.mjs';
+import { raiseRows } from '../scripts/lib/raise-rows.mjs';
 import { SEEN } from '../scripts/gangnam/fronts-seen.mjs';
 import { src } from '../scripts/snu-station/fronts.mjs';
 import { buildingsOf, centre } from '../scripts/snu-station/build.mjs';
@@ -27,5 +28,8 @@ for (const [key, bays] of Object.entries(SEEN)) {
   bays.forEach((o, i) => { if (o) { fronts++; assert.deepEqual(w.bays[i], JSON.parse(JSON.stringify(o)), `${key} bay ${i}: run node scripts/gangnam/fronts-seen.mjs`); } });
 }
 // what was not looked at says so
-for (const j of Object.values(files)) for (const w of j.walls) assert.ok(w.note === 'estimate' || SEEN[[...w.at, w.face].join()], `${w.at}: neither seen nor marked as an estimate`);
-console.log('gangnam streets ok:', walls, 'buildings and', fronts, 'fronts seen,', Object.values(files).flatMap(j => j.walls).filter(w => w.note === 'estimate').length, 'walls estimated');
+const all = Object.values(files).flatMap(j => j.walls), later = all.filter(w => /^road view of Kakao Map, .*looked at 2026-12-30/.test(w.note));
+for (const w of all) assert.ok(w.note === 'estimate' || SEEN[[...w.at, w.face].join()] || later.includes(w), `${w.at}: neither seen nor marked as an estimate`);
+assert.ok(later.length > 1000, 'the walls looked at in the second round are gone');
+assert.equal(raiseRows({ file: 'data/gangnam/heights.json', tag: 'gangnam-heights', check: true }), 0, 'run node scripts/gangnam/heights.mjs');
+console.log('gangnam streets ok:', walls, 'buildings,', fronts, 'fronts of the first round,', later.length, 'shop walls of the second,', all.filter(w => w.note === 'estimate').length, 'walls estimated');
