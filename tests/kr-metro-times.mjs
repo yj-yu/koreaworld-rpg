@@ -157,6 +157,63 @@ for (const [li, [id, , name]] of METRO_DATA.lines.entries()) {
   assert.equal(live.metroTimes('busan'), null, 'Busan was dropped when Daejeon came in'); live.releaseMetroTimes();
 }
 
+// A brief outage must not leave both directions on the same estimated
+// schedule while the player stays at Jeungsan past the last train to Hopo.
+{
+  const realNow = Date.now;
+  const here = { regional: true, city: 'busan', name: '증산', lines: ['부산2'] };
+  const face = name => live.platformAt(here, { city: 'busan', name }, 23.5, 0, 'wd');
+  let now = 1000, attempts = 0, finish;
+  try {
+    Date.now = () => now;
+    live.readMetroTimesWith(async () => {
+      attempts++;
+      if (attempts === 1) throw Error('offline');
+      if (attempts === 2) return null; // non-OK response
+      return new Promise(resolve => { finish = resolve; });
+    });
+    assert.equal(face('호포'), null);
+    await null;
+    for (let i = 0; i < 100; i++) {
+      assert.equal(live.entranceFlow(here, 23.5, 'wd'), null);
+      now += 50;
+    }
+    assert.equal(attempts, 1);
+    assert.equal(face('호포'), null);
+    await null;
+    assert.equal(attempts, 2);
+    now += 9999;
+    assert.equal(live.gateAt(here, 23.5, 0, 'wd'), null);
+    assert.equal(attempts, 2, 'second failure increases the cooldown');
+    now++;
+    assert.equal(face('호포'), null);
+    now += 60000;
+    assert.equal(face('부산대양산캠퍼스'), null);
+    assert.equal(attempts, 3, 'both platforms share one pending retry');
+    finish(tables.busan);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(face('호포').shut, true);
+    assert.equal(face('부산대양산캠퍼스').shut, false);
+    assert.equal(attempts, 3);
+
+    live.releaseMetroTimes();
+    face('호포');
+    const oldVisit = finish;
+    live.releaseMetroTimes();
+    face('호포');
+    oldVisit(tables.busan);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(face('호포'), null, 'late response cannot populate a new visit to the same city');
+    finish(tables.busan);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(face('호포').shut, true);
+    assert.equal(attempts, 5);
+  } finally {
+    live.releaseMetroTimes();
+    Date.now = realNow;
+  }
+}
+
 // 7. The crowd at an entrance takes a station's own hours and headway
 {
   const h = flowHours({ first: 318, last: 1411 });

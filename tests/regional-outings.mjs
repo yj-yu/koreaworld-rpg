@@ -100,6 +100,24 @@ assert.equal(continued[0].gain, chain.gain - first.gain);
 assert.equal(continued[0].views, chain.views - first.views);
 const batch = ['rural:wando', 'islands:wando', 'islands:cheong'];
 assert.deepEqual(wando.ids, batch);
+
+// The picker builds all four modes before applying the search filter.
+const ownDescriptor = Object.getOwnPropertyDescriptor(Object, 'hasOwn');
+const atDescriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'at');
+try {
+  delete Object.hasOwn;
+  delete Array.prototype.at;
+  const legacy = outingOptions({ rows, time });
+  assert.deepEqual(legacy, options);
+  assert.equal(cargoLeg('__proto__'), undefined);
+  assert.equal(cargoLeg('constructor'), undefined);
+  const extend = ids => searchOutings(legacy, { ids, index, t, mode:'delivery', query:'청산도' });
+  assert.deepEqual(extend([])[0].append, batch);
+  assert.deepEqual(extend([batch[0]])[0].append, batch.slice(1));
+} finally {
+  if (ownDescriptor) Object.defineProperty(Object, 'hasOwn', ownDescriptor);
+  if (atDescriptor) Object.defineProperty(Array.prototype, 'at', atDescriptor);
+}
 assert.deepEqual(find({ ids:[batch[0]], mode:'delivery', query:'청산도' })[0].append, batch.slice(1));
 assert.ok(!find({ ids:[batch[1]] }).some(trip => trip.ids.join() === batch.join()));
 assert.ok(!find({ fresh:true, recent:[{ kind:'islands', key:'cheong' }] })

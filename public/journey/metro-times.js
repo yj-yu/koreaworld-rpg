@@ -12,17 +12,34 @@ let read = city => fetch(new URL(`data/metro-times/${city}.json`, document.baseU
 let held = null, timer = null, memo = null;
 
 function drop() { held = memo = null; clearInterval(timer); timer = null; }
+// Retry on demand only. Crowds and platform boards can query every frame,
+// so a pending read owns the slot and failures back off even during use.
+async function loadTable(mine) {
+  mine.retryAt = Infinity;
+  try {
+    const data = await read(mine.city);
+    if (held !== mine) return;
+    if (data) {
+      mine.table = openMetroTimes(data);
+      return;
+    }
+  } catch {
+    if (held !== mine) return;
+  }
+  mine.retryAt = Date.now() + mine.delay;
+  mine.delay = Math.min(mine.delay * 2, 60000);
+}
 /** The table of a city, or null while it loads (or if it cannot be had). */
 export function metroTimes(city) {
   if (held?.city !== city) {
     drop();
     if (!CITIES.includes(city)) return null;
-    const mine = held = { city, table: null, used: 0 };
-    read(city).then(j => { if (held === mine && j) mine.table = openMetroTimes(j); }, () => {});
+    const mine = held = { city, table: null, used: 0, retryAt: 0, delay: 5000 };
     timer = setInterval(() => { if (Date.now() - mine.used > IDLE) drop(); }, IDLE / 2);
     timer.unref?.();
   }
   held.used = Date.now();
+  if (held.used >= held.retryAt) loadTable(held);
   return held.table;
 }
 export const releaseMetroTimes = drop;
