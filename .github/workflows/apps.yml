@@ -167,7 +167,7 @@ jobs:
           echo '6eb65e80a2c64ae17a7e13246be47fbfff1d1b309973d995799e83b4fbf076fb  KO-OP-1.6.8-android.apk' | sha256sum -c -
           tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
           "$tools" verify --verbose --print-certs KO-OP-1.6.8-android.apk | tee sig.txt
-          grep -Fqx 'Signer #1 certificate SHA-256 digest: e67611dd40fe8aae3cab54de7a0c2968cf2c46a493e83034481ab993a498b6ba' sig.txt
+          test "$(awk '/ certificate SHA-256 digest: / {print $NF}' sig.txt)" = 'e67611dd40fe8aae3cab54de7a0c2968cf2c46a493e83034481ab993a498b6ba'
           grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' sig.txt
           grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' sig.txt
       - name: Prepare the same Pixel profile as the Android package check
