@@ -189,7 +189,6 @@ jobs:
                   let game = XCUIApplication()
                   game.launchArguments = ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
                   game.launch()
-                  defer { screen("last") }
                   XCTAssertTrue(game.wait(for: .runningForeground, timeout: 40))
                   let web = game.webViews.firstMatch
                   XCTAssertTrue(web.waitForExistence(timeout: 60))
@@ -212,18 +211,37 @@ jobs:
                   XCTAssertFalse(languages.exists, "Opening screen still present")
                   XCTAssertFalse(korean.exists, "The start screen still covers the street")
                   XCTAssertEqual(game.state, .runningForeground)
-                  // The citizen transition may expose controls underneath the loading screen.
-                  let cover = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@ OR label ENDSWITH %@", "주변 거리와 건물을 불러오는 중", "차와 사람을 거리에 놓는 중", " 씨의 하루")).firstMatch
-                  let clear = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: cover)
-                  XCTAssertEqual(XCTWaiter.wait(for: [clear], timeout: 190), .completed)
-                  XCTAssertEqual(game.state, .runningForeground)
-                  screen("street")
+                  // WebKit exposes HUD controls while the citizen transition is still painting.
+                  // Require the result of a real tap, including the close control specific to the map.
                   let guide = web.buttons.matching(NSPredicate(format: "label CONTAINS %@", "건너뛰기")).firstMatch
-                  if guide.exists && guide.isHittable { guide.tap() }
-                  let map = web.buttons["큰 지도 열기"].firstMatch
-                  let open = XCTNSPredicateExpectation(predicate: visible, object: map)
-                  XCTAssertEqual(XCTWaiter.wait(for: [open], timeout: 45), .completed)
-                  map.tap()
+                  let map = web.buttons.matching(NSPredicate(format: "label IN %@", ["큰 지도 열기", "전국 지도"])).firstMatch
+                  let close = web.buttons.matching(NSPredicate(format: "label IN %@", ["지도 닫기", "Close map"])).firstMatch
+                  let until = Date().addingTimeInterval(300)
+                  var attempts = 0
+                  var nextTap = Date().addingTimeInterval(40)
+                  var nextReport = Date()
+                  while Date() < until && game.state == .runningForeground {
+                      if close.exists { break }
+                      if Date() >= nextReport {
+                          screen("last")
+                          let labels = web.buttons.allElementsBoundByIndex.prefix(16).map { String($0.label.prefix(26)) }
+                          print("KOOP accessibility buttons:", labels)
+                          nextReport = Date().addingTimeInterval(50)
+                      }
+                      if guide.exists && guide.isHittable {
+                          guide.tap()
+                      } else if Date() >= nextTap && attempts < 3 && map.exists && map.isHittable {
+                          screen("street")
+                          if close.exists { break }
+                          map.tap()
+                          attempts += 1
+                          nextTap = Date().addingTimeInterval(50)
+                      }
+                      if close.waitForExistence(timeout: 6) { break }
+                  }
+                  screen("last")
+                  XCTAssertGreaterThan(attempts, 0, "No accessible map button in the city")
+                  XCTAssertTrue(close.exists, "The map did not open")
                   XCTAssertTrue(web.searchFields.firstMatch.waitForExistence(timeout: 30) || web.textFields.firstMatch.exists)
                   XCTAssertEqual(game.state, .runningForeground)
                   screen("map")
