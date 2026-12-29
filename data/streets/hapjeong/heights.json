@@ -1,0 +1,20 @@
+{ "rows": [
+  {"id":"-12_2/507","n":"동교로16길 유리 건물","was":20,"to":20,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-07, top measured within about 1 m"},
+  {"id":"-12_2/663","n":"동교로9길 어두운 벽돌 건물","was":8,"to":8,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-12_2/105","n":"동교로12길 석재 건물","was":8,"to":8,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-12_3/329","n":"월드컵로7길 밝은 석재 건물","was":14,"to":14,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-11_3/386","n":"양화로8길 어두운 벽돌 건물","was":11,"to":11,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-11_3/254","n":"독막로3길 어두운 벽돌 건물","was":9,"to":9,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-11_3/255","n":"독막로3길 어두운 벽돌 건물","was":9,"to":9,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-12_3/300","n":"독막로 외벽 건물","was":14,"to":14,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-11_4/426","n":"독막로 석재 건물","was":20,"to":20,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-12_3/221","n":"월드컵로1길 외벽 건물","was":14,"to":14,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-12_4/197","n":"독막로2길 어두운 벽돌 건물","was":12.5,"to":12.5,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-12_4/593","n":"독막로 외벽 건물","was":26,"to":26,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-12_4/396","n":"성지길 석재 건물","was":16,"to":16,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-12_4/227","n":"독막로2길 밝은 벽돌 건물","was":17,"to":17,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-12_4/228","n":"독막로2길 밝은 외벽 건물","was":13,"to":13,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-12_4/491","n":"양화진4길 어두운 벽돌 건물","was":13,"to":13,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-12_4/316","n":"토정로3길 어두운 외벽 건물","was":14,"to":14,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"},
+  {"id":"-12_4/317","n":"토정로 밝은 외벽 건물","was":10,"to":10,"est":true,"source":"road view of Kakao Map, looked at 2026-12-30, picture 2026-06, top measured within about 1 m"}
+] }
