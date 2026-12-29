@@ -332,7 +332,8 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     const [stamp,at,a,,b,,kind]=row;
     if ((!ids.has(a) && !ids.has(b)) || a===me || b===me || a===b ||
         typeof stamp!=='string' || typeof a!=='string' || typeof b!=='string' ||
-        a.length>160 || b.length>160 || !/^(fam|cow|sch|nb)(_walk)?$/.test(kind)) continue;
+        a.length>160 || b.length>160 || typeof kind!=='string' ||
+        !/^(?:(?:fam|cow|sch|nb)(?:_walk)?|ask_(?:cv|exit|mk))$/.test(kind)) continue;
     // The social log may still hold a meeting that predates this sample.
     // Its second column is the game's local hour rounded to 0.01 h.
     const hourAt=typeof at==='string' && /^\d{1,2}\.\d{2}$/.test(at)?Number(at):NaN;

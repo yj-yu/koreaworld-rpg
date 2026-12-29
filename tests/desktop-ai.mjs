@@ -836,6 +836,32 @@ for (const ko of [true,false]) {
     assert.notEqual((await read(false)).topic,'meeting');
     assert.match(await ask(how),unsure);
     assert.equal(requests.length,ko ? 9 : 8);
+    for (const guide of [false,true]) {
+      const guest='PRIVATE_ID'+npc.encounters.length;
+      npc.encounters.push(['stamp'+npc.encounters.length,g.hour.toFixed(2),
+        guide?guest:'local','PRIVATE',guide?'local':guest,'PRIVATE_GUEST','ask_exit','',350,198]);
+      const visit=await sample();
+      assert.equal(visit.facts.met,guide?'guide_exit':'ask_exit');
+      const last=await ask(who,true);
+      assert.match(last,ko?guide?/지하철 입구 쪽을 알려/:/지하철 입구 가는 길을 물어/:
+        guide?/gave someone directions to the subway/:/asked a passerby how to get to the subway/);
+      const prompt=ko?(guide?'길을 알려 줬어요?':'아까 길 물어봤어요?'):
+        (guide?'Did you give someone directions?':'Did you ask for directions?');
+      assert.equal(await ask(prompt,true),last);
+      const n=requests.length;
+      speak=()=>ko?'지하철역에 도착하니 한결 마음이 놓여요.':'I feel relieved at the station.';
+      const feeling=await ask(again);
+      assert.match(feeling,ko?guide?/도움이 되면/:/마음이 한결 놓여/:guide?/hope that helps/:/I feel relieved now/);
+      assert.doesNotMatch(JSON.stringify(requests.at(-1)),/지하철|입구|시장|행인|길을|역에|subway|passerby|PRIVATE|ask_|guide_|station|market/i);
+      assert.equal(await ask(again),feeling);
+      assert.match(await ask(why),ko?guide?/설명/:/알려 주셨/:guide?/guidance/:/way to go/);
+      assert.equal(requests.length,n+1);
+      await ask(who,true);
+      const arrived=await ask(ko?(guide?'그분은 잘 찾아가셨나요?':'길 찾았어요?'):
+        (guide?'Did they get there?':'Did you find the way?'));
+      assert.match(arrived,ko?guide?/모르겠어요/:/방향은 안내받았어요/:guide?/don’t know/:/right direction/);
+      assert.equal(requests.length,n+1);
+    }
   } finally { delete globalThis.window; }
 }
 // A single read for F8 must match the street observer. The page never
@@ -1076,13 +1102,23 @@ for (const ko of [true,false]) {
   const document={documentElement:{},getElementById:element,createElement:()=>element(Symbol())};
   const data=(task='',revision=2)=>({ko:true,enabled:true,scene:{actor:String(revision),session:1,revision},
     ai:Object.freeze({task,engine:true,free:1e9,supported:true,list:[{id:'small',name:'Qwen',size:1e9,installed:true}]})});
-  const pc={onWords(){},call:action=>new Promise(resolve=>requests.push({action,resolve}))};
+  const pc={onWords(){},call:(action,...args)=>new Promise(resolve=>requests.push({action,resolve,args}))};
   const flush=()=>new Promise(resolve=>setImmediate(resolve));
   let poll;
   vm.runInNewContext(await fs.readFile('apps/desktop/pc.js','utf8'),{window:{pc},document,Option:class {},
     addEventListener(){},setInterval:fn=>{poll=fn;}});
   requests.shift().resolve(data()); await flush();
   const input=element('input');
+  assert.equal(requests.length,0,'opening F8 never starts a model');
+  input.value='   '; input.oninput({isTrusted:true});
+  input.value='안녕'; input.oninput({isTrusted:false});
+  assert.equal(requests.length,0);
+  input.oninput({isTrusted:true});
+  input.value+='하세요'; input.oninput({isTrusted:true});
+  assert.equal(requests.length,1);
+  const draft=requests.shift();
+  assert.equal(draft.action,'prepare');
+  assert.deepEqual(draft.args,['small'],'the draft stays in the input');
   const submit=()=>{
     input.value='안녕하세요'; input.focused=false;
     const done=element('chat').onsubmit({preventDefault(){}});
@@ -1092,6 +1128,7 @@ for (const ko of [true,false]) {
   const first=submit();
   const chat=requests.shift();
   assert.equal(chat.action,'chat');
+  draft.resolve();
   poll(); requests.shift().resolve(data('check')); await flush();
   poll(); poll();
   assert.equal(requests.length,1,'keep a single background read in flight');
@@ -1234,10 +1271,16 @@ for (const ko of [true,false]) {
 try {
   const ai = localAi(dir, () => assert.fail('unexpected network access'));
   const start = await ai.state();
+  ai.prepare('../file');
+  ai.prepare('small');
+  ai.prepare('small');
+  ai.unload();
+  assert.equal((await ai.state()).task,'');
   assert.ok(start.list.every(m => m.required === installBytes(m,start.engine)));
   await ai.run('install', '../file');
   assert.equal((await ai.state()).task, '');
   assert.deepEqual(await fs.readdir(dir), []);
+  ai.prepare('small');
   await ai.run('chat', 'small', [], () => assert.fail('uninstalled model'));
   if ((await ai.state()).supported) assert.equal((await ai.state()).problem, 'missing');
   ai.close();

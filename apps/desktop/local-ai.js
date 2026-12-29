@@ -117,7 +117,7 @@ function inference() {
       '--parallel','1',...cpuOptions(model),'--ctx-size','3072','--cache-ram','0'],
     { cwd:path.dirname(executable), env, windowsHide:true, stdio:['ignore','pipe','pipe'] });
     const stop = new AbortController();
-    const unit = active = { child, stop, key };
+    const unit = active = { child, stop, key, model };
     unit.ready = new Promise((resolve, reject) => {
       let log = '';
       const scan = data => {
@@ -131,6 +131,7 @@ function inference() {
       };
       child.stdout.on('data', scan); child.stderr.on('data', scan);
       const failed = () => {
+        clearTimeout(unit.idle);
         stop.abort();
         if (active === unit) active = null;
         reject(Error('engine'));
@@ -140,7 +141,16 @@ function inference() {
     });
     return unit;
   }
+  function prepare(executable, model) {
+    if (active) return;
+    const unit = launch(executable, model);
+    // A draft can be abandoned or the panel closed before startup.
+    // No HTTP request, prompt or sampling happens until chat().
+    unit.ready.catch(() => { if (active === unit) close(); });
+    unit.idle = setTimeout(close, 30000);
+  }
   async function chat(executable, model, messages, signal, partial, sentence) {
+    if (active && active.model !== model) close();
     const unit = active || launch(executable, model);
     clearTimeout(unit.idle);
     const limit = AbortSignal.any([signal, unit.stop.signal, AbortSignal.timeout(120000)]);
@@ -196,7 +206,7 @@ function inference() {
       if (active === unit) unit.idle = setTimeout(close, 60000);
     }
   }
-  return { close, chat };
+  return { close, chat, prepare, using:model => active?.model === model };
 }
 
 // Both the F8 panel and the final check before download must count the
@@ -215,7 +225,44 @@ function localAi(dir, fetcher = fetch) {
   const modelPath = spec => path.join(dir, modelFile(spec));
   const runner = inference();
   let op, selected, problem, task = '', received = 0, total = 0;
-  const verified = new Set();
+  const verified = new Map();
+  let warming;
+  async function identity(file) {
+    const s = await fs.stat(file, {bigint:true});
+    return [s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join('/');
+  }
+  async function check(id, signal) {
+    const spec = models[id], file = modelPath(spec);
+    if (!await bytes(exe) || await bytes(file) !== spec.size) throw Error('missing');
+    if (await sha256(exe, signal) !== servers[platform]) throw Error('integrity');
+    const before = await identity(file);
+    signal.throwIfAborted();
+    if (verified.get(id) === before) return;
+    runner.close();
+    if (await sha256(file, signal) !== spec.hash || await identity(file) !== before) throw Error('integrity');
+    signal.throwIfAborted();
+    verified.set(id, before);
+  }
+  function unload() {
+    warming?.controller.abort();
+    warming = undefined;
+    runner.close();
+  }
+  function prepare(id) {
+    if (!runtime || op || warming || !Object.hasOwn(models,id)) return;
+    const spec = models[id], file = modelPath(spec);
+    if (runner.using(file) || os.freemem() < 2 * spec.size + 512 * 1024 ** 2) return;
+    unload();
+    selected = id;
+    const controller = new AbortController();
+    const job = warming = { controller, ready:check(id,controller.signal) };
+    job.ready.then(() => {
+      if (warming === job && !op) runner.prepare(exe, file);
+    }).catch(() => {
+      // A failed preflight is silent. A submitted question checks again
+      // or reports the error from the shared check below.
+    }).finally(() => { if (warming === job) warming = undefined; });
+  }
   async function state() {
     const disk = await fs.statfs(path.dirname(dir));
     const engine = !!await bytes(exe);
@@ -252,10 +299,11 @@ function localAi(dir, fetcher = fetch) {
   }
   async function run(action, id, messages, partial, sentence) {
     if (!runtime || op || !Object.hasOwn(models, id)) return;
-    op = new AbortController();
+    if (id !== selected || action !== 'chat') unload();
+    const draft = warming;
+    op = draft?.controller || new AbortController();
     const { signal } = op, spec = models[id], file = modelPath(spec);
     task = 'check'; received = total = 0; problem = '';
-    if (id !== selected || action !== 'chat') runner.close();
     selected = id;
     try {
       await fs.mkdir(dir, {recursive:true, mode:0o700});
@@ -277,16 +325,12 @@ function localAi(dir, fetcher = fetch) {
           task = 'model'; total = spec.size; received = row.partial;
           const url = 'https://huggingface.co/unsloth/' + spec.name + '-GGUF/resolve/' + spec.revision + '/' + path.basename(file);
           await download(fetcher, file, { ...spec, url }, signal, n => { received = n; });
-          verified.add(id);
+          verified.set(id, await identity(file));
         }
         return;
       }
-      if (action !== 'chat' || !await bytes(exe) || await bytes(file) !== spec.size) throw Error('missing');
-      if (await sha256(exe, signal) !== servers[platform]) throw Error('integrity');
-      if (!verified.has(id)) {
-        if (await sha256(file, signal) !== spec.hash) throw Error('integrity');
-        verified.add(id);
-      }
+      if (action !== 'chat') throw Error('missing');
+      await (draft?.ready || check(id,signal));
       signal.throwIfAborted();
       task = 'chat';
       return await runner.chat(exe, file, messages, signal, partial, sentence);
@@ -295,8 +339,8 @@ function localAi(dir, fetcher = fetch) {
         ['engine','missing','empty','space','integrity'].includes(err.message) ? err.message : task === 'chat' ? 'engine' : 'network';
     } finally { op = null; task = ''; }
   }
-  function close() { op?.abort(); runner.close(); }
-  return { state, run, close, unload:runner.close };
+  function close() { op?.abort(); unload(); }
+  return { state, run, close, unload, prepare };
 }
 
 module.exports = { localAi, download, cpuOptions, installBytes };

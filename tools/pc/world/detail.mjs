@@ -122,6 +122,8 @@ export function residentReply(row,text,english,missing,company) {
     return row.help?.[i]??missing;
   if (/^(?:(?:아까\s*)?(?:누구|누굴)\s*만났(?:어|어요|나요)|who did you (?:meet|see)(?: earlier)?)[?？!. ]*$/i.test(question))
     return row.meeting?.[i]??missing;
+  if (/^(?:(?:아까\s*)?(?:누구(?:한테|에게)\s*)?길(?:을)?\s*(?:물어봤|알려\s*(?:줬|드렸))(?:어|어요|나요)|did you (?:ask (?:someone )?for|give(?: someone)?) directions)[?？!. ]*$/i.test(question))
+    return /^(ask|guide)_/.test(row.facts?.met)?row.meeting?.[i]??missing:missing;
   if (!/^(?:(?:지금\s*)?(?:무슨|어떤)\s*생각\s*(?:중|해|하세요|중이에|하고\s*(?:있어|계세요))?(?:요|세요)?|what(?:'s| is) on your mind|what are you thinking(?: about)?)[?!. ]*$/i.test(text.trim())) return;
   if (!row.line) return missing;
   return english?row.en:row.cue==='witness'?row.line:'“'+row.line+'” 하는 생각이 들었어요.';

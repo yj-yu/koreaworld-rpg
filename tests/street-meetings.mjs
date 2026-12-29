@@ -19,6 +19,15 @@ const blocked = (distance, properties = {}) => {
   sim.tick([a, b], .6);
   assert.ok(!a.st && !b.st && !a.npc.met && !sim.so.say.length);
 };
+{
+  const [a,b] = pair(1.2), counts = {...sim.so.n};
+  sim.guided(a,b,'other');
+  for (const kind of ['cv','mk','exit']) sim.guided(a,b,kind);
+  assert.deepEqual(sim.so.log.splice(0).map(r=>[r[2],r[4],r[6]]),
+    ['ask_cv','ask_mk','ask_exit'].map(kind=>[a.npc.uuid,b.npc.uuid,kind]));
+  assert.deepEqual(sim.so.n,counts);
+  assert.ok(!a.npc.met && !b.npc.met);
+}
 blocked(13);
 blocked(1, { y: 3.5 });
 blocked(1, { _crossWalk: true });

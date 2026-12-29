@@ -218,6 +218,22 @@ const whole={...sample,time:23.5,weather:'other',encounters:[{stamp:'first',a:'a
   assert.equal(street.stats().meetings,2,'no duplicate contact after swapping the order again');
 }
 const found=await city.sample(whole);
+for (const place of ['exit','cv','mk']) {
+  const street=neighbours(config,()=>{throw Error('Unexpected request');});
+  const view={...whole,encounters:[{stamp:'guided',a:'a',b:'b',kind:'ask_'+place}]};
+  const [second]=await street.sample({...view,people:whole.people.slice(1,2)});
+  assert.equal(second.facts.met,'guide_'+place);
+  const pair=await street.sample(view);
+  assert.equal(pair[0].facts.met,'ask_'+place);
+  assert.notEqual(second.meeting[0],pair[0].meeting[0]);
+  assert.notEqual(second.meeting[1],pair[0].meeting[1]);
+  assert.equal(second.meetingSerial,pair[1].meetingSerial);
+  for (const kind of ['guide_'+place,'ask_'+place+'_walk','ask_unknown'])
+    await street.sample({...view,encounters:[{stamp:'ignored',a:'a',b:'b',kind}]});
+  assert.equal(street.stats().meetings,2,'one direction exchange, once for each party');
+  const ended=await street.sample({...view,time:1.5});
+  assert.ok(ended.every(a=>!a.meetingSerial && !a.meeting));
+}
 assert.equal(found[0].cue,'nb');
 assert.equal(city.stats().meetings,2);
 assert.deepEqual(await city.sample(whole),found);

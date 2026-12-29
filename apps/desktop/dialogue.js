@@ -88,6 +88,12 @@ function walkingThought(s) {
 // A passing acquaintance need not be a friend of the player. The model
 // can put a feeling into words, never identify anyone or arrange a visit.
 const afterMeeting = {
+  relief:['마음이 한결 놓여요.', 'I feel relieved now.',
+    /놓여|편해|안심|마음이?\s*가벼|든든|안도|\b(?:ease|relie|relax|reassur)/i,
+    '어느 쪽으로 가야 할지 알려 주셨거든요.', 'Someone showed me which way to go.'],
+  helpful:['도움이 되면 좋겠어요.', 'I hope that helps.',
+    /도움|도울|보탬|\b(?:help|useful)/i,
+    '길을 찾을 때는 작은 설명도 힘이 되잖아요.', 'A little guidance can make all the difference.'],
   ease:['아는 얼굴을 보니 마음이 놓여요.', 'Seeing a familiar face puts me at ease.',
     /편안|편해|놓여|포근|안심|차분|\b(?:calm|relax|ease|comfort|reliev)/i,
     '낯익은 얼굴만 봐도 긴장이 좀 풀리거든요.', 'It’s easier to relax around a familiar face.'],
@@ -99,6 +105,8 @@ const afterMeeting = {
     '뜻밖에 아는 얼굴을 보면 반갑잖아요.', 'It’s nice to run into someone I know.']
 };
 const reunionHint = {
+  relief:'이제 마음이 좀 편해요.',
+  helpful:'조금이나마 도움이 되면 좋겠어요.',
   ease:'아는 얼굴이라 마음이 편해요.',
   chat:'조금 더 수다를 떨고 싶어요.',
   smile:'반가워서 웃음이 절로 나요.'
@@ -110,13 +118,18 @@ function meetingThought(s, ko, tag, reason = false) {
     return { direct:ko ? '어느 만남 얘기인지 잘 모르겠어요.' : 'I’m not sure which encounter you mean.' };
   if (row.cue === 'witness' || facts.live)
     return { direct:ko ? '지금은 그 얘기를 할 겨를이 없어요.' : 'I can’t talk about that right now.' };
+  if (reason && !tag.mood && tag.role.startsWith('ask_'))
+    return { direct:ko ? '어느 쪽으로 가야 할지 확인하려고요.' : 'I wanted to check which way to go.' };
+  if (reason && !tag.mood && tag.role.startsWith('guide_'))
+    return { direct:ko ? '길을 물어보시길래 알려 드렸어요.' : 'They asked me for directions.' };
   if (reason) return { direct:afterMeeting[tag.mood]?.[at + 3] ||
     (ko ? '왜 마주쳤는지는 잘 모르겠어요.' : 'I’m not sure why we crossed paths.') };
-  const mood = facts.need === 'tired' || s.tone === 'quiet' || s.tone === 'careful' ? 'ease' :
+  const mood = tag.role.startsWith('ask_') ? 'relief' : tag.role.startsWith('guide_') ? 'helpful' :
+    facts.need === 'tired' || s.tone === 'quiet' || s.tone === 'careful' ? 'ease' :
     facts.need === 'talk' || s.tone === 'outgoing' ? 'chat' : 'smile';
   const thought = afterMeeting[mood];
   return { meeting:{ ...tag, mood }, system:ko ?
-    '아는 사람을 마주친 지금 내 기분을 한국어 한 문장으로 바꿔 말해요. 이름이나 사건은 더하지 않아요.' :
+    '지금 내 기분을 한국어 한 문장으로 바꿔 말해요. 이름이나 사건은 더하지 않아요.' :
     'Rephrase how I feel now in one short English sentence. Do not add names or events.',
     focus:{ reunion:mood, hint:ko ? reunionHint[mood] : undefined, fallback:thought[at], cue:thought[2] } };
 }
@@ -362,6 +375,15 @@ function turn(s, question, ko, previous) {
   // "Them" belongs to the person just asked about, even when the next
   // encounter has the same role. Keep this separate from walking together.
   const askedAbout = previous?.meeting;
+  if (askedAbout && /^(?:(?:그분(?:은|이)?)?(?:길(?:은|을)?찾았|잘찾아(?:갔|가셨)|도착(?:했|하셨))(?:어요|나요)|did(?:they|you)(?:find(?:it|theway)|getthere|arrive))$/.test(short)) {
+    if (!row?.meeting || askedAbout.serial !== s.meeting || askedAbout.role !== s.facts?.met) return { direct:unknown };
+    if (askedAbout.role.startsWith('guide_'))
+      return { direct:ko ? '어느 쪽인지 알려 드렸는데 잘 찾아가셨는지는 모르겠어요.' :
+        'I gave directions, but I don’t know if they got there.' };
+    if (askedAbout.role.startsWith('ask_'))
+      return { direct:ko ? '가는 방향은 안내받았어요.' : 'Someone pointed me in the right direction.' };
+    return { direct:unknown };
+  }
   if (askedAbout && /^(?:왜(?:요|죠|그렇게느끼세요)|why|howcome)$/.test(short))
     return meetingThought(s, ko, askedAbout, true);
   if (/^(?:(?:만나서|다시보니|만나니까|보니까)?반가(?:웠어요|우셨어요|웠나요|우셨나요)|wasitnicetoseethem|wereyougladtoseethem)$/.test(short) ||
@@ -524,6 +546,12 @@ function isImpression(line,focus,prior,row,ko) {
       if (/["“”]|안\s*(?:먹|쉬|쉴|하)|나중|출근|퇴근|수업|병원|회사|공원|직장|공부|주문|돈|\b(?:company|office|park|college|work|shift|hospital|later|tonight|money|pay|leave)\b/i.test(line)) return false;
     }
     if (focus.reunion) {
+      if (focus.reunion === 'relief' && /싶|바라|좋겠|면 좋|\b(?:want|wish|hope|would|if only)\b/i.test(line)) return false;
+      if (focus.reunion === 'relief' || focus.reunion === 'helpful') {
+        // No claim of friendship, a destination or a completed trip.
+        if (/반가|아는|얼굴|어디|입구|편의점|시장|지하철|방향|도착|찾|따라|안내|[가-힣]+역|\b(?:familiar|face|passerby|person|found|arriv\w*|get there|entrance|station|subway|market|store|directions?)\b/i.test(line)) return false;
+        if (focus.reunion === 'helpful' && !(ko ? /좋겠|바라|바랍|싶어|되길/ : /\b(?:hope|hopefully|wish|like to)\b/i).test(line)) return false;
+      }
       if (ko && /싶어\s*(?:해|하)|그\s*(?:분|사람|녀)(?:은|는|이|가)|얼굴이\s*마음이/.test(line)) return false;
       if (/계획|다시\s*만|만나기로|[가-힣]\s*(?:씨|님)|슬[퍼프]|안\s*(?:반|좋|웃)|\b(?:meet|promise|sad|angry|hate|dislike)\b/i.test(line)) return false;
       if (ko ? /[가-힣]{2,4}(?:이는|은|는|이|가|를|을)\s*(?:만나|만날|보니|보다|보면|보고|볼\s*때)/.test(line.replace(/얼굴|표정|사람|모습|미소/g,'')) :

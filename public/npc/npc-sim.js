@@ -681,6 +681,11 @@ export function create(capBuf, o = {}) {
     so.log.push([new Date().toISOString(), (o.hr?.() ?? 12).toFixed(2), a.npc.uuid, a.npc.displayName, b.npc.uuid, b.npc.displayName, k, a.npc.districtShort || '', Math.round(a.x), Math.round(a.z)]);
     if (so.log.length > 5000) so.log.shift();
   }
+  // The first person asked for directions. This preserves the order of
+  // the exchange without creating a tie, sharing news or counting a reunion.
+  function guided(a, b, kind) {
+    if (kind === 'cv' || kind === 'mk' || kind === 'exit') recordEncounter(a, b, 'ask_' + kind);
+  }
   function exchangeNews(a, b, k, key) {
     so.cd.set(key, so.t + (so.J.cool || 150));
     o.shareNews?.(a.npc, b.npc);
@@ -1022,7 +1027,7 @@ export function create(capBuf, o = {}) {
       .then(r => r.json()).then(j => j[n.uuid] || null);
     return got.then(m => { if (!m?.thought) return; n.sim.mind = m; n.persona += ` 지금 속으로 '${m.thought}' 하고 생각합니다.`; minds.set(n.uuid, m); }, () => {}).then(() => q);
   }
-  const api = { retainWalker, get census() { return censusStats; }, get censusOn() { return censusOn; },
+  const api = { retainWalker, guided, get census() { return censusStats; }, get censusOn() { return censusOn; },
     dispose() { stopWorker(); capacity?.cancel(); wReg = PSn = null; censusRows = {}; },
     gen: 0, minds, prep, warm, who, person, tick, region, get P() { return P ||= seoul(); }, get cap() { return (P || seoul())?.cap; }, get seoul() { return seoul(); }, so, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P ||= seoul(), i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true,
     get nsim() { return nsList ? { on: true, hour: nsH, weekend: nsWe, chunks: nsList.size, pop: !!P } : null; }, // [NSIM] 콘솔용

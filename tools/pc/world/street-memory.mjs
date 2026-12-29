@@ -170,6 +170,22 @@ export function residentVoice() {
     sch:['아까 학교 친구를 만났어요.','I ran into a schoolmate earlier.'],
     nb:['아까 이웃을 만났어요.','I saw a neighbour earlier.']
   };
+  // The shared encounter log puts the person asking first. Keep only
+  // what each person said. There is no evidence of a later arrival.
+  for (const [place,ko,en] of [
+    ['exit','지하철 입구','the subway entrance'],
+    ['mk','시장','the market'],
+    ['cv','편의점','a convenience store']
+  ]) {
+    const asker='ask_'+place, guide='guide_'+place;
+    roles[asker]=roles[guide]='행인';
+    notes[asker]=[ko+' 쪽으로 가는 길을 알려 주셔서 다행이네','I’m glad someone gave me directions.'];
+    notes[guide]=[ko+' 가는 쪽을 잘 설명했나 모르겠네','I hope my directions were clear.'];
+    meetingsByRole[asker]=['아까 지나가던 분한테 '+ko+' 가는 길을 물어봤어요.',
+      'I asked a passerby how to get to '+en+'.'];
+    meetingsByRole[guide]=['아까 길을 묻는 분께 '+ko+' 쪽을 알려 드렸어요.',
+      'I gave someone directions to '+en+'.'];
+  }
   const events={
     blast:['폭발음이 들렸어요.','I heard an explosion.'],
     fire:['차에 불이 났어요.','A vehicle caught fire.'],
@@ -334,8 +350,9 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
     for(let i=Math.max(0,encounters.length-128);i<encounters.length;i++) {
       const {stamp,a,b,kind,age=0}=encounters[i];
       if (!Number.isFinite(age) || age<0 || age>=2 || a===b || !isActor(a) || !isActor(b) || typeof stamp!=='string' || typeof kind!=='string') continue;
-      const role=kind.replace(/_walk$/,'');
-      if (!Object.hasOwn(roles,role)) continue;
+      const directions=kind.startsWith('ask_');
+      const tie=directions?kind:kind.replace(/_walk$/,'');
+      if (kind.startsWith('guide_') || !Object.hasOwn(roles,tie)) continue;
       // The observer may see just one person, then both in reverse
       // order. Keep one key with an independent bit for each recipient.
       const first=a<b?a:b, second=first===a?b:a;
@@ -349,6 +366,7 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
         const record=active.get(id);
         if (!record) continue;
         received|=bit;
+        const role=j && directions?'guide_'+kind.slice(4):tie;
         remember(id,roles[role],role,7);
         meetings++;
         if (tick-age>=record.met) Object.assign(record,{role,met:tick-age,meetingSerial:meetings,change:true});

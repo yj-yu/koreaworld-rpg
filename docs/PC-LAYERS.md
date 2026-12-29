@@ -135,6 +135,8 @@
 - 눈과 물의 자국은 `apps/desktop/footsteps.js`에서 플레이어와 시민의 원래 발 접점을 쓴다. `scripts/people/shoes.py`와 공용 의상의 신발 이름에 맞춰 밑창 네 모양을 추정한다. 기존 인스턴스에 눌린 모양을 남기며, 인물이 옷을 갈아입어도 이전 자국은 그대로다. 카메라 6 m 안에서 중간과 상위 단계는 프레임당 각각 한 번과 두 번 새로 디딘 발 주변의 높이 네 곳을 읽는다. 턱처럼 앞뒤와 좌우의 중앙 높이가 맞지 않으면 자국을 건너뛴다. 낮은 단계와 먼 사람, 이전 지면을 제공하는 팩에서는 발이 기억한 경사를 쓴다. `node tests/desktop-street.mjs`로 확인한다.
 - 한 질문에 추론은 한 번이다. 한국어의 반복된 질문과 단순 감정의 과거형 어미만 다듬는다. 같은 문장을 되풀이하거나 답을 쓰기 어려우면 미리 쓴 감상을 사용한다. 답변 도중 취미가 바뀌면 폐기한다. 이 문구를 관찰 기록, 행동이나 저장 파일에 쓰지 않는다.
 - F8에서 “저 기억하세요?”, “우리 친구예요?”, “인사 약속 기억나요?”, “같이 식사한 적 있어요?”를 확인한다. 현재 몸의 `social.journal`, `friendIds`, `promiseState`, `sharedOrder`를 읽는다. 같은 세계에서 다른 자리에 앉은 친구와 실제로 받은 주문만 회상한다. 약속을 바꾸거나 관계 점수를 올리지 않는다. 명단, 약속 장소, 주문 내용은 게임에 남긴다. 관찰 중 몸이나 기록이 바뀌면 이전 작업의 답도 버린다.
+- 1.6.11의 길 안내는 공용 `street-scenes.js`에서 같은 두 사람이 같은 층 가까이에서 질문하고 대답한 뒤 감사까지 해야 성립한다. 실제로 찾은 편의점, 시장, 지하철 입구만 `so.log`에 질문자부터 남긴다. 인맥, 만남 횟수와 소문은 그대로 둔다. `street-memory.mjs`에서는 두 사람이 각자 한 말을 기억한다. F8의 최근 만남과 이어지는 감정, 이유는 이 기록을 쓴다. 도착 여부는 추측하지 않는다.
+- F8에서 플레이어가 직접 첫 글자를 입력하면 설치된 모델의 종류만 `prepare`로 보낸다. 가용 메모리가 모델 크기 두 배와 512 MiB의 합 이상이면 파일을 검증하고 CPU 엔진을 준비한다. 준비 중 전송하면 같은 검증과 엔진을 쓴다. 질문을 제출할 때까지 추론 요청을 보내지 않는다. 질문 없이 30초가 지나거나 대화를 지우거나 창을 닫으면 해제한다. 바로 묻기와 패널 열기는 이 준비를 시작하지 않는다.
 
 **1.5 교통사고와 출동**
 
@@ -360,6 +362,8 @@ Keep ordinary source checks short. Run the following manually for delayed locati
 - In `apps/desktop/footsteps.js`, use the original foot contacts of the player and the crowd. Estimate four sole shapes from the shared wardrobe and `scripts/people/shoes.py`. Store shape at contact in the existing instance so old tracks survive a wardrobe change. Within 6 m of the camera, the middle and top tiers sample four heights on each of at most one and two landings per frame respectively. Skip a kerb where the two midpoint heights disagree. On the lowest tier, at distance or on a different deck, keep the original slope. Check with `node tests/desktop-street.mjs`.
 - Run inference once per question. In Korean, remove a repeated question opening and put simple feelings in the present tense. Use a written impression for an echo or an unusable reply. Discard the answer if the interest changed during inference. Keep these lines out of observations, actions and saves.
 - In F8 ask “Do you remember me?”, “Are we friends?”, “Do you remember our greeting?” and “Have we eaten together?”. Read the current body's `social.journal`, `friendIds`, `promiseState` and `sharedOrder`. A shared meal requires a friend, the same world and a served order with distinct seats. Leave agreements and affinity alone. Keep contacts, meeting places and order details in the game. Discard outstanding work on a body or journal change.
+- In 1.6.11, `street-scenes.js` requires the same two people to ask, answer and give thanks close together on the same level. Log the asker first in `so.log` only for a real convenience store, market or subway entrance. Keep ties, reunion counts and news unchanged. In `street-memory.mjs` remember each person's part in the exchange. F8 uses it for recent encounters, feelings and reasons. Never infer arrival.
+- At the first nonblank keystroke in F8, send only the installed model choice to `prepare`. Require twice the model size plus 512 MiB free RAM to verify the files and start the CPU server early. Reuse the check and server on submission. Inference waits for a question. Release after 30 seconds without a request, on reset or when the panel closes. Opening the panel or using a shortcut never triggers this preparation.
 
 **Road response in 1.5**
 

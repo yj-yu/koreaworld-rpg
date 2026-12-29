@@ -41,8 +41,9 @@ function desktopPanel(game, isGame, ko) {
       return;
     }
     if (action === 'cancel') { chat.cancel(); return; }
-    if (action === 'reset') { chat.reset(); return; }
+    if (action === 'reset') { chat.reset(); ai.unload(); return; }
     if (id !== 'small' && id !== 'large') return;
+    if (action === 'prepare') { ai.prepare(id); return; }
     if (action === 'chat') return chat.ask(e.sender, id, value);
     if (action === 'install' || action === 'remove') { chat.reset(); await ai.run(action, id); }
   });

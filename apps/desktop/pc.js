@@ -54,8 +54,10 @@ function message(t, error = false) {
   $('msg').classList.toggle('error', error);
   show('actions', t || !$('install').hidden || !$('pause').hidden);
 }
+let draft = false;
 function reset() {
   $('transcript').replaceChildren($('hint'));
+  draft = false;
   $('input').value = '';
   line = null;
 }
@@ -244,6 +246,15 @@ window.pc.onWords(words => {
   line.textContent = words;
   line.scrollIntoView({block:'nearest'});
 });
+$('input').oninput = event => {
+  // Only the model choice crosses the bridge while the player types.
+  // Opening the panel and using a shortcut never start the engine.
+  if (!event.isTrusted || busy || speaking || !state || $('chat').hidden || $('input').disabled) return;
+  if (!$('input').value.trim()) { draft = false; return; }
+  if (draft) return;
+  draft = true;
+  void call('prepare', $('model').value).catch(() => {});
+};
 $('chat').onsubmit = async e => {
   e.preventDefault();
   if ($('chat').hidden || $('input').disabled) return;
@@ -254,7 +265,7 @@ async function ask(value,button) {
   if (button && (button.disabled || $('questions').hidden || !state.scene.actor || state.scene.paused)) return;
   if (!actor && line?.dataset.resident) reset();
   speaking = true;
-  if (!button) $('input').value = '';
+  if (!button) { $('input').value = ''; draft = false; }
   render(state);
   append('user', value);
   line = append('reply', button ? text('확인 중…','Checking…') :
