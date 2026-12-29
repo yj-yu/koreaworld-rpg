@@ -26,6 +26,7 @@ Every shop on these streets had the same aluminium front. Here a wall of the map
 | Itaewon Station | `itaewon-north.json`, `itaewon-west.json`, `itaewon-east.json` | x 1040 to 1780, z 3410 to 3850: borders and sources in `scripts/itaewon/README.md`, files in `data/itaewon/fronts/` |
 | Seomyeon, Busan | `seomyeon-first.json`, `seomyeon-youth.json`, `seomyeon-jeonpo.json`, `seomyeon-north.json` | x 183270 to 184300, z 266900 to 268100: `scripts/seomyeon/README.md`, files in `data/seomyeon/fronts/`. Places outside Seoul: `scripts/regional-streets/README.md` |
 | Dongseongno, Daegu | `dongseongno-north.json`, `dongseongno-middle.json`, `dongseongno-south.json` | x 142540 to 143115, z 187690 to 188705: `scripts/dongseongno/README.md`, files in `data/dongseongno/fronts/` |
+| Every other shopping street of Seoul | `data/streets/<key>/fronts.json` | the table in `scripts/streets/areas.mjs`: `scripts/streets/README.md` |
 
 `areaOf()` in `fronts.mjs` decides which wall belongs where. World metres, x east, z south. The files are `data/snu-station/fronts/<area>.json` (Hongdae: `data/hongdae/fronts/`, Myeongdong: `data/myeongdong/fronts/`, Sinchon: `data/sinchon/fronts/`, Seongsu: `data/seongsu/fronts/`), and the game reads the short copies in `public/data/storefronts/`. Two areas share no file. `DISTRICTS` in `storefronts.js` lists the districts: only the files of the one the player is in are loaded, so a further district costs nothing elsewhere. Change `storefront-kit.js` only when a shape is really missing, and then alone: put it in its own commit and say so.
 
