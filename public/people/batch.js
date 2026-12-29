@@ -159,7 +159,7 @@ export function createBatches({ THREE, renderer, live = 32, people = 256, sizes,
   const make = gl ? (...a) => chipBuffer(gl, ...a) : renderer.ownBuffer && renderer.initialized ? (...a) => rendererBuffer(THREE, renderer, ...a) : null, kept = { make, warm: !!gl };
   const times = instancedDraws(renderer), who = `int(getIndirectIndex(gl_DrawID))${times ? ' + gl_InstanceID' : ''}`; // the WebGPU renderer has no such number: there everybody is an entry of the list
   const joints = dataTexture(THREE, new Float32Array(LIVE_BONES * 3 * live * 4), LIVE_BONES * 3, live), settings = dataTexture(THREE, new Float32Array(SLOTS * 8 * live * 4), SLOTS * 8, live);
-  const place = dataTexture(THREE, new Float32Array(4 * people * 4), 4, people), mats = createMaterials(THREE), clock = mats.clock, group = new THREE.Group(); group.name = 'people';
+  const place = dataTexture(THREE, new Float32Array(4 * people * 4), 4, people), mats = createMaterials(THREE, renderer), clock = mats.clock, group = new THREE.Group(); group.name = 'people';
   const blank = dataTexture(THREE, new Uint8Array(4).fill(255), 1, 1, { type: 1009 }), look = { uMoves: { value: null } }, stores = {}, layouts = {};
   const face0 = { uMood: { value: [0, 0, 0, 0] }, uMood2: { value: [0, 0, 0, 0] }, uLife: { value: [0, 0, 0, 0] }, uFit: { value: 1 } }; layouts.face = layoutOf(face0);
   const faceWithMoves = { ...face0, uMoves: look.uMoves };
@@ -210,18 +210,6 @@ export function createBatches({ THREE, renderer, live = 32, people = 256, sizes,
     cloth: near('cloth', patterned(mats.cloth({ map: blank, normalMap: blank, fine: blank, tile: 1 })), { map: [art.big.c, art.small.c], normalMap: [art.big.n, art.small.n], uDet: [art.weave] }, ['roughness', 'uPattern', 'uCuff']),
     hair: near('hair', mats.hair({ map: strand, colour: u3 }), {}), soft: near('soft', mats.hair({ map: strand, colour: u3, soft: true }), {}),
   };
-  // Strands can cover a sample without making the street behind it transparent.
-  // Keep the framebuffer alpha as for birds (nature/bird-motion.js). On single
-  // sample WebGL use the existing cutout. Fine ends still use the soft pass.
-  if (renderer.isWebGLRenderer) {
-    const msaa = renderer.getContextAttributes?.()?.antialias;
-    if (msaa === false) M.hair.alphaToCoverage = false;
-    else if (msaa) {
-      const zero = 200; // Three's ZeroFactor, omitted from the lean namespace
-      Object.assign(M.hair, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: zero,
-        blendSrcAlpha: zero, blendDstAlpha: THREE.OneFactor });
-    }
-  }
   { // hats, glasses, bags: no pictures and no settings, all of it in the points; the cut edge of a cloth travels in the colour's alpha.
     // At night they take the lamps and the light of the city as the clothes they lie on do: a scarf was dark blue on a lit coat.
     const m = propMaterial(THREE), build = m.onBeforeCompile; m.defines = { ...m.defines, GLOW_BODY: '' }; m.onBeforeCompile = sh => { build(sh); lamps(sh); sh.vertexShader = swap(swap(sh.vertexShader, 'attribute float edge;', ''), 'vEdge = edge;', 'vEdge = color.a * 2. - 1.;'); }; M.prop = near('prop', m, {});

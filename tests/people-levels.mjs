@@ -129,14 +129,19 @@ import { arrival, castLooks } from '../public/people/walkers.js';
   const size = [30, 30], make = renderer => createBatches({ THREE, renderer, live: 4, people: 8, art, sizes: { skin: size, eyes: size, teeth: size, lash: size, cloth: size, hair: size, prop: size, far: size } });
   // Coverage is a sample mask, not permission to show the page behind an opaque head.
   for (const antialias of [false, true]) {
-    const batch = make({ isWebGLRenderer: true, getContextAttributes: () => ({ antialias }) });
-    const { hair, soft } = batch.materials;
-    assert.equal(hair.alphaToCoverage, antialias);
-    assert(!hair.transparent && hair.depthWrite && hair.alphaTest === .5);
-    assert(soft.transparent && !soft.depthWrite && !soft.alphaToCoverage);
-    if (antialias) assert.deepEqual([hair.blending, hair.blendSrc, hair.blendDst, hair.blendSrcAlpha, hair.blendDstAlpha],
-      [THREE.CustomBlending, THREE.OneFactor, THREE.ZeroFactor, THREE.ZeroFactor, THREE.OneFactor]);
-    else assert.equal(hair.blending, THREE.NormalBlending);
+    const renderer = { isWebGLRenderer: true, getContextAttributes: () => ({ antialias }) };
+    const batch = make(renderer), solo = createMaterials(THREE, renderer);
+    const strand = { map: new THREE.Texture(), colour: [0, 0, 0] };
+    const player = { hair: solo.hair(strand), soft: solo.hair({ ...strand, soft: true }) };
+    for (const { hair, soft } of [player, batch.materials]) {
+      assert.equal(hair.alphaToCoverage, antialias);
+      assert(!hair.transparent && hair.depthWrite && hair.alphaTest === .5);
+      assert(soft.transparent && !soft.depthWrite && !soft.alphaToCoverage);
+      if (antialias) assert.deepEqual([hair.blending, hair.blendSrc, hair.blendDst, hair.blendSrcAlpha, hair.blendDstAlpha],
+        [THREE.CustomBlending, THREE.OneFactor, THREE.ZeroFactor, THREE.ZeroFactor, THREE.OneFactor]);
+      else assert.equal(hair.blending, THREE.NormalBlending);
+    }
+    player.hair.dispose(); player.soft.dispose(); strand.map.dispose();
     batch.dispose();
   }
   const B = make({ isWebGPURenderer: true, getContextAttributes: () => ({ antialias: false }) }); let seen = 0;

@@ -46,7 +46,7 @@ export const SOCK = .15;          // metres a sock reaches above the ankle joint
 export const packSock = (c, top) => (c ? Math.max(1, Math.min(63, Math.round(top * 100))) * 262144 + c.reduce((n, x) => n * 64 + Math.max(0, Math.min(63, Math.round(Math.sqrt(Math.max(0, x)) * 63))), 0) : 0);
 export const sockOf = n => (n > .5 ? { top: Math.floor(n / 262144) * .01, colour: [4096, 64, 1].map(d => (Math.floor(n / d) % 64 / 63) ** 2) } : null);
 
-export function createMaterials(THREE) {
+export function createMaterials(THREE, renderer) {
   const std = (name, o, uniforms, build) => {
     const m = new THREE.MeshStandardMaterial(o); m.name = name; m.defines = { ...m.defines, GLOW_BODY: '' }; m.userData.u = uniforms; m.customProgramCacheKey = () => 'people-' + name;
     m.onBeforeCompile = sh => { Object.assign(sh.uniforms, uniforms); build(sh); lamps(sh); };
@@ -156,10 +156,24 @@ export function createMaterials(THREE) {
         { float seam = smoothstep(.72, 1., vColor.g); reflectedLight.directSpecular *= seam; reflectedLight.indirectSpecular *= seam; }`]]);
   });
 
+  // Both the player's own hair and the crowd's should cover the colour of
+  // a sample without punching through the street behind it in a capture.
+  // On single-sample WebGL, keep the cutout. Fine tips use the soft pass.
+  const solidHair = { alphaTest: .5, alphaToCoverage: true };
+  if (renderer?.isWebGLRenderer) {
+    const msaa = renderer.getContextAttributes?.()?.antialias;
+    if (msaa === false) solidHair.alphaToCoverage = false;
+    else if (msaa) {
+      const zero = 200; // Three's ZeroFactor, omitted from the lean namespace
+      Object.assign(solidHair, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: zero,
+        blendSrcAlpha: zero, blendDstAlpha: THREE.OneFactor });
+    }
+  }
+
   // forceSinglePass: three.js otherwise draws a blended two-sided surface twice, once with its normals turned inside out.
   // The picture is a pair: red the tone of a hair, green how much of it there is. Shadows look for that in `alphaMap`, which three reads from green.
   // Two highlights along the strand, one pale at the surface and one coloured from inside, and light through thin hair.
-  const hair = ({ map, colour, soft = false, swing = { value: [0, 0, 0, 0] } }) => std(soft ? 'hair-soft' : 'hair', { map, alphaMap: map, roughness: .62, envMapIntensity: .3, side: THREE.DoubleSide, vertexColors: true, ...(soft ? { transparent: true, depthWrite: false, alphaTest: .02, forceSinglePass: true } : { alphaTest: .5, alphaToCoverage: true }) }, { uHair: vec(colour) }, sh => { sh.uniforms.uSwing = swing;
+  const hair = ({ map, colour, soft = false, swing = { value: [0, 0, 0, 0] } }) => std(soft ? 'hair-soft' : 'hair', { map, alphaMap: map, roughness: .62, envMapIntensity: .3, side: THREE.DoubleSide, vertexColors: true, ...(soft ? { transparent: true, depthWrite: false, alphaTest: .02, forceSinglePass: true } : solidHair) }, { uHair: vec(colour) }, sh => { sh.uniforms.uSwing = swing;
     sh.vertexShader = swap(sh.vertexShader, [['#include <common>', '#include <common>\nattribute vec4 strand; varying vec3 vStrand; uniform vec4 uSwing;'],
       // swing.js: strands bend with what they hang free (strand.w), and slide along the body instead of into it
       ['#include <skinning_vertex>', `#include <skinning_vertex>
