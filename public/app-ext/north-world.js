@@ -248,6 +248,11 @@ export const tiledLane={x:194359.85,z:-344872.453125,y:26.9,angle:-178.921};
 // in the same frame on both sides of x=250000, including the halo.
 // The road and the lake in Youth Park lie beyond the inland blend.
 export const chongjinBeach={x:249826.332,z:-467366.674,angle:-24.35,clear:[[-27,-34,658,47]]};
+// Estimated site of the two wings and forecourt on the uphill side
+// of the main street, west of the junction. Leave room for the kerb.
+export const musanCentre={x:197381.58,z:-517314.81,angle:45.84,y:475.25,lat:42.229087772,
+  pads:[[-1,-8,84,82,475.25,10]]};
+
 // Bridges at Chongjin Youth Park. The four spans start on the bank
 // (tile-local metres), followed by bearing, deck bounds and half width.
 // Keep generic roadside trees clear of the same four approaches.
@@ -774,6 +779,7 @@ function stationCourt({x,z,h,rot,tr}) {
 
 // Rotated surfaces are feathered into the unmodified hillside.
 function siteGrades(sites) {
+  sites.push(musanCentre);
   // The market replaces one estimated volume outside the landmark list.
   sites.push(musanMarket);
   sites.push(rimhan);
@@ -1257,6 +1263,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     jangsusan: [39.247631555, 125.859314877, 186.7671004, -0.214],
     washingStones: [40.669643113,129.195826417,103.69491,.171],
     tiledLane: [40.674896449,129.180665718,167.01824,.067],
+    musanCentre: [42.228897363, 129.214781679, 31.81493565, -0.117],
     chongjinLake: [41.781728235,129.803685313,229.481,-.013],
     chongjinBeach: [41.778657303,129.807562452,103.56,-0.112],
     haejuHotel: [38.041500256, 125.707663832, -71.0584, -0.203],
@@ -1328,6 +1335,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '평성 장수산려관' ? 'jangsusan'
       : name === '김책역 북쪽 빨래터' ? 'washingStones'
       : name === '김책시장 북쪽 기와골목' ? 'tiledLane'
+      : name === '무산군 종합봉사소 (위치 추정)' ? 'musanCentre'
       : name === '청진청년공원 호수' ? 'chongjinLake'
       : name === '청진해수욕장' ? 'chongjinBeach'
       : name === '대홍단 감자밭' ? 'taehongdan'
@@ -1580,6 +1588,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const cottages=streetDisplays([tiledLane],'north-kimchaek-lane.js',228);
   const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
+  const centre=streetDisplays([musanCentre],'north-musan-centre.js',426);
   const lakeGarden=streetDisplays([chongjinLake],'north-chongjin-lake.js',437);
   // The two Haeju walks are 413 m apart. Keep both release circles
   // disjoint. The hotel volume and its lit windows stay on the tile.
@@ -1883,6 +1892,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(coast)work.push(coast);
     const loop=track.refresh(x,z,collider);
     if(loop)work.push(loop);
+    const shops=centre.refresh(x,z,collider);
+    if(shops)work.push(shops);
     const lakeside=lakeGarden.refresh(x,z,collider);
     if(lakeside)work.push(lakeside);
     const courtyard=hotelSquare.refresh(x,z,collider);
@@ -2104,6 +2115,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       cottages.release();
       beach.release();
       track.release();
+      centre.release();
       lakeGarden.release();
       hotelSquare.release();
       hotelEntry.release();
@@ -2254,6 +2266,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       shallows.current?.watch(treeSeason,light,pos);
       cottages.current?.watch(treeSeason,light,pos);
       beach.current?.watch();
+      centre.current?.watch(treeSeason,light,pos);
       lakeGarden.current?.watch(treeSeason);
       shoreFences.current?.watch(pos,treeSeason);
       foreshore.current?.watch(treeSeason);

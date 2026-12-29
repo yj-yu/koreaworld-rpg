@@ -163,3 +163,33 @@ test('an announcement cannot create a second assisted exit without matching road
   assert.deepEqual(picks({ seq: partial.seq, calls: partial.stop, e: missing.bus.edge,
     ahead: missing.service.ahead(missing.bus) }), [missing.bus.edge]);
 });
+
+test('Naju 610 lets the rider pick the later 문화예술회관 only with all three calls mapped', () => {
+  const file = new URL('../public/bus/jeolla/t_-3_35.json', import.meta.url);
+  const line = joinTiles([JSON.parse(readFileSync(file))]).get('naju:na46906102');
+  const stops = line.stops.filter(s => s.i >= 41 && s.i <= 43);
+  assert.deepEqual(stops.map(s => s.name), ['문화예술회관', '나주문화예술회관', '문화예술회관']);
+  // Simulate distinct mapped edges. A tile that snaps two nearby stops
+  // to one road must not get a third button from the announcement alone.
+  const seq = stops.map((s, k) => ({
+    sn: s.name, stopS: k ? 1 : 16, L: k < 2 ? stops[k + 1].d - s.d + (k ? 0 : 15) : 10
+  }));
+  const calls = new Map(seq.map((e, k) => [e, { e, k, i: stops[k].i }]));
+  const ahead = stops.map(s => ({ name: s.name, d: Math.round(s.d - stops[0].d + 16) }));
+  const ride = { e: seq[0], i: 0, s: 0, seq, loop: -1, calls, ahead };
+  const picks = overrides => nextStops({ ...ride, ...overrides }, 3, true);
+  const [first, middle, last] = seq;
+  assert.deepEqual(picks().map(s => s.edge), seq);
+  const trip = { spawn: 1, bus: { active: true, spawnN: 1, edge: first, doorAt: 1, motion: [first.stopS, 0, 1] } };
+  const target = picks()[2];
+  assert.equal(dropState(target, { ...ride, e: first, s: first.stopS }, trip, picks()), 'waiting');
+  trip.bus.edge = last;
+  trip.bus.motion[0] = last.stopS;
+  assert.equal(dropState(target, { ...ride, e: last, s: 1 }, trip, []), 'open');
+  const stale = [...ahead];
+  stale[1] = { ...stale[1], d: stale[1].d + 1 };
+  assert.deepEqual(picks({ ahead: stale }).map(s => s.edge), [first, middle]);
+  const partial = new Map(calls);
+  partial.delete(middle);
+  assert.deepEqual(picks({ calls: partial }).map(s => s.edge), [first]);
+});

@@ -566,6 +566,23 @@ def clear_tanchon_platform(extra):
         yield (tx, tz), record
 
 
+def clear_musan_service_centre(extra):
+    """Reserve the forecourt and two wings of the service centre.
+
+    Estimated site on the north side of w199781702, west of
+    w203932052. Preserve mapped buildings and the nearest rear row.
+    """
+    apron = geom.Polygon([(197388.93, -517381.88), (197447.45, -517321.62),
+                          (197383.60, -517259.62), (197325.08, -517319.88)])
+    for (tx, tz), record in extra:
+        if (tx, tz) == (394, -1035) and record[3] == 1 and record[0] & 15 == 4:
+            corners = np.frombuffer(record, '<u2', 8, 4).reshape(4, 2)
+            points = corners / 64 + (tx * 500 - 250, tz * 500 - 250)
+            if apron.intersects(geom.Polygon(points)):
+                continue
+        yield (tx, tz), record
+
+
 def merge(tile, extra):
     """Mapped records byte for byte, followed by the current estimates."""
     if tile == (10, -21):
@@ -579,6 +596,8 @@ def merge(tile, extra):
                 if raw[o+3] == 0:
                     slot[i].append(raw[o:o+size])
                 o += size
+    if tile == (12, -33):
+        extra = clear_musan_service_centre(extra)
     for (tx, tz), buf in extra:
         slot[(tz & 31)*32 + (tx & 31)].append(buf)
     if tile == (-2, -2):

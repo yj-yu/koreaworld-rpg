@@ -1083,6 +1083,14 @@ Search **Bipa Sightseeing Pier** to arrive north of the causeway. Follow the gre
 
 [사진과 위치 자료 / Photographs and location](NORTH_PHOTOS.md#bipa-pier)
 
+### 무산군 종합봉사소 / Musan County Service Centre
+
+**무산군 종합봉사소** 앞에서 둥근 창 아래로 들어가면 왼쪽으로 곡물 매대와 인형이 보인다. 맑은 낮에는 기둥 옆에서 아이와 어른이 곰 인형을 함께 든다. 오른쪽의 별도 출입구는 영화관이다. 붉은 좌석 사이로 걸어가면 막에 비친 저녁 호수가 보인다. 위치는 추정했다.
+
+Search for **Musan County Service Centre**. Enter below the curved windows and look left for grain bins and a shelf of toys. In dry daylight an adult and a child hold a teddy bear outside. Take the separate door on the right and follow the aisle to the lake on the cinema screen. The location is approximate.
+
+[사진과 위치 추정 / Photographs and location estimate](NORTH_PHOTOS.md#musan-centre)
+
 ### 무산시장 / Musan Market
 
 **무산시장**을 찾아 짐수레 옆의 푸른 글씨 아래로 들어가자. 맨 앞 알곡 매대에는 저울과 열린 자루가 있다. 낮에 쌀을 바가지로 떠 담는 상인과 장바구니를 든 손님을 볼 수 있다. 기둥 사이로 매달린 일곱 표지를 따라가면 옷감 매대 뒤로 둑 쪽 문이 보인다.

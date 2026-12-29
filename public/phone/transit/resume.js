@@ -36,7 +36,7 @@ function location(pack, index, area) {
 export function checkpoint(state, time) {
   const { pack, origin, originArea, journey, dest, plannedAt, arrival } = state;
   const legs = journey.legs.filter(l => l.type === 'bus');
-  const next = legs[0], final = legs.at(-1);
+  const next = legs[0], final = legs[legs.length - 1];
   return {
     version: 1, time, plannedAt, arrival, ...(state.extended === true && { extended: true }), serviceDate: pack.serviceDate || '',
     areas: (pack.parts || [pack]).map(a => a.id),

@@ -39,7 +39,7 @@ export function connections(project, hubs = []) {
     }
     // Preserve the municipal marker, walking distance and access radius.
     // A similarly named terminal in another town is not the same boarding bay.
-    if (kind === 'coach' && !detail && Object.hasOwn(coachEnds, name)) {
+    if (kind === 'coach' && !detail && Object.prototype.hasOwnProperty.call(coachEnds, name)) {
       const [bx, bz, ends] = coachEnds[name];
       if (Math.hypot(x - bx, z - bz) <= 90) detail = ends;
     }
@@ -93,7 +93,7 @@ export function nearbyConnections(stop, points, radius = 650) {
   // type as evidence for another hall or move the user's navigation pin.
   if (hall && !hall.point.detail && !ambiguous) {
     const { name, x, z } = hall.point;
-    const call = Object.hasOwn(passengerCalls, name) && passengerCalls[name];
+    const call = Object.prototype.hasOwnProperty.call(passengerCalls, name) && passengerCalls[name];
     if (call && Math.hypot(x - call[0], z - call[1]) <= 180) {
       hall.point = { ...hall.point, detail: call[2] };
     }

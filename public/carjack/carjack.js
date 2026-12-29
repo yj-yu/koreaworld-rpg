@@ -379,7 +379,10 @@ export function createCarjack(g) {
   const cellK = (x, z) => (Math.floor(x / CELL) + 4096) * 8192 + Math.floor(z / CELL) + 4096;
   function addOb(o) {
     obs.push(o);
-    const x0 = Math.floor((min(o.ax, o.bx) - o.r) / CELL), x1 = Math.floor((max(o.ax, o.bx) + o.r) / CELL), z0 = Math.floor((min(o.az, o.bz) - o.r) / CELL), z1 = Math.floor((max(o.az, o.bz) + o.r) / CELL);
+    // Include the walker's radius even across a cell boundary.
+    const r = o.r + (o.pk === 1 ? .55 : .45);
+    const x0 = Math.floor((min(o.ax, o.bx) - r) / CELL), x1 = Math.floor((max(o.ax, o.bx) + r) / CELL);
+    const z0 = Math.floor((min(o.az, o.bz) - r) / CELL), z1 = Math.floor((max(o.az, o.bz) + r) / CELL);
     for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = (x + 4096) * 8192 + z + 4096; let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(o); }
   }
   function rebuildObs() {
@@ -427,14 +430,16 @@ export function createCarjack(g) {
   };
   // 한 점(원 반지름 rr)을 물체 밖으로 밀어낸다. 밀었으면 [nx, nz] 반환. cars: 주차된 차(pk)도 포함
   const _n = [0, 0]; let _pkHit = 0; // _pkHit: 이번 avoid에서 주차된 차를 피했다 (a._pk: 원경 군중이 보도 폭 한계를 차 폭만큼 넓힌다)
-  function pushProps(p, rr, y, cars) {
+  function pushProps(p, rr, y, cars, test = false) {
     const list = grid.get(cellK(p.x, p.z)); if (!list) return null;
     let hit = null;
     for (const o of list) {
       if (y < o.y0 - 1.6 || y > o.y1 || o.pk && !cars) continue;
       const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez, t = L2 ? clamp(((p.x - o.ax) * ex + (p.z - o.az) * ez) / L2, 0, 1) : 0;
-      const qx = o.ax + ex * t, qz = o.az + ez * t; let dx = p.x - qx, dz = p.z - qz; const d = hypot(dx, dz), need = o.r + rr;
-      if (d >= need) continue;
+      const qx = o.ax + ex * t, qz = o.az + ez * t; let dx = p.x - qx, dz = p.z - qz; const need = o.r + rr, d2 = dx * dx + dz * dz;
+      if (d2 >= need * need) continue;
+      if (test) return true;
+      const d = Math.sqrt(d2);
       if (d < 1e-4) { dx = -ez || 1; dz = ex; } const k = (need - d) / (hypot(dx, dz) || 1);
       p.x += dx * k; p.z += dz * k; _n[0] = dx; _n[1] = dz; hit = _n; if (o.pk === 1) _pkHit = 1;
     }
@@ -449,18 +454,39 @@ export function createCarjack(g) {
     {
       _pkHit = 0;
       if (!a || a.ab || a.sit || a.kdT > 0 || !(abs(a.x - P.x) < 70 && abs(a.z - P.z) < 70)) { if (a) { a._cx = a.x; a._cz = a.z; } return; }
-      const vx = a.x - (a._cx ?? a.x), vz = a.z - (a._cz ?? a.z), sp = hypot(vx, vz);
-      if (sp > 1e-3 && sp < 0.5) {
-        const fx = vx / sp, fz = vz / sp, ay = a.y ?? P.y;
+      const vx = a.x - (a._cx ?? a.x), vz = a.z - (a._cz ?? a.z), sp = Math.sqrt(vx * vx + vz * vz);
+      if ((sp > 1e-3 || a.alongX != null) && sp < 0.5) {
+        const fx = a.alongX ?? vx / sp, fz = a.alongZ ?? vz / sp, ay = a.y ?? P.y;
         let side = 0, best = 9;
         const look = (list2) => { if (list2) for (const o of list2) {
           if (ay < o.y0 - 1.6 || ay > o.y1) continue;
+          if (o.pk === 1 && a.alongX != null) {
+            const ax = o.ax - a.x, az = o.az - a.z, bx = o.bx - a.x, bz = o.bz - a.z;
+            const fa = ax * fx + az * fz, fb = bx * fx + bz * fz, along = min(fa, fb);
+            // Project the whole parked vehicle on the pavement axes.
+            // Keep following it until the back of the capsule is clear.
+            const following = a.route?.ax === o.ax && a.route?.az === o.az;
+            if (along < 4.3 && max(fa, fb) > (following ? -o.r - .25 : -.3) && (!a.vehicle || along < a.near)) {
+              const la = az * fx - ax * fz, lb = bz * fx - bx * fz;
+              const left = min(la, lb) - o.r - .41, right = max(la, lb) + o.r + .41;
+              if (left < .14 && right > -.14) {
+                a.vehicle = o; a.near = along; a.far = max(fa, fb); a.left = left; a.right = right;
+              }
+            }
+            continue;
+          }
           const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez, px = a.x + fx * 0.9, pz = a.z + fz * 0.9;
           const t = L2 ? clamp(((px - o.ax) * ex + (pz - o.az) * ez) / L2, 0, 1) : 0, qx = o.ax + ex * t - a.x, qz = o.az + ez * t - a.z;
           const ahead = qx * fx + qz * fz, lat = qx * -fz + qz * fx;
           if (ahead > 0 && ahead < 1.6 && abs(lat) < o.r + 0.45 && ahead < best) { best = ahead; side = lat >= 0 ? -1 : 1; if (o.pk === 1) _pkHit = 1; }
         } };
-        look(grid.get(cellK(a.x, a.z))); look(grid.get(cellK(a.x + fx * 1.6, a.z + fz * 1.6)));
+        const l0 = grid.get(cellK(a.x, a.z)), l1 = grid.get(cellK(a.x + fx * 1.6, a.z + fz * 1.6));
+        look(l0);
+        if (l1 !== l0) look(l1);
+        if (a.alongX != null) {
+          const l2 = grid.get(cellK(a.x + fx * 3.7, a.z + fz * 3.7));
+          if (l2 !== l1) look(l2);
+        }
         // 플레이어도 비켜 간다
         const qx = P.x - a.x, qz = P.z - a.z, ah = qx * fx + qz * fz, lt = qx * -fz + qz * fx;
         if (st.mode === 'walk' && ah > 0 && ah < 1.8 && abs(lt) < 0.8 && ah < best) { best = ah; side = lt >= 0 ? -1 : 1; }
@@ -470,16 +496,23 @@ export function createCarjack(g) {
         if (side && !(a._esc > 0)) { const k = min(1.3, (1.6 - best) * 2.6 + 0.6) * dt; a.x += -fz * side * k; a.z += fx * side * k; }
         // 막힘 탈출: 1초 동안 0.35m도 못 나가면 1.5초 동안 옆으로 크게 돌아간다. 필드 이름은 npc.js의 것(_st, _sx, _sz)과 겹치면 안 된다: 겹치면 잘 걷던 시민이 막힌 줄 알고 돌아선다
         // Only with a thing in the way (_sdT). Behind other people they wait: escaping there slid them sideways and back.
-        if ((a._avT = (a._avT || 0) + dt) > 1) { if (hypot(a.x - (a._avX ?? a.x + 9), a.z - (a._avZ ?? 0)) < 0.35 && !a._esc && a._sdT > 0) { a._esc = 1.5; a._ed = a._sd || (random() < 0.5 ? 1 : -1); a._ex = -fz; a._ez = fx; } a._avT = 0; a._avX = a.x; a._avZ = a.z; }
+        if ((a._avT = (a._avT || 0) + dt) > 1) { if (!a._esc && a._sdT > 0 && hypot(a.x - (a._avX ?? a.x + 9), a.z - (a._avZ ?? 0)) < 0.35) { a._esc = 1.5; a._ed = a._sd || (random() < 0.5 ? 1 : -1); a._ex = -fz; a._ez = fx; } a._avT = 0; a._avX = a.x; a._avZ = a.z; }
         if (a._esc > 0) { a._esc -= dt; const k = 1.3 * dt; a.x += a._ex * a._ed * k - fx * 0.4 * k; a.z += a._ez * a._ed * k - fz * 0.4 * k; if (a._esc <= 0) a._esc = 0; }
       }
       pushProps(a, 0.3, a.y ?? P.y, 1); a._pk = _pkHit; G().loose?.block?.(a);
       const body = G().contact;
       if (body && st.mode === 'walk' && !jack && !knock) { const w = dt > 0 ? 1 / dt : 0, hard = abs(a.x - P.x) < 1 && abs(a.z - P.z) < 1 ? body.meet(a, dt, sp < 0.5 ? vx * w : 0, sp < 0.5 ? vz * w : 0) : 0; if (hard) shake = max(shake, 0.16 * hard); }
-      else if (st.mode === 'walk') { const dx = a.x - P.x, dz = a.z - P.z, d = hypot(dx, dz); if (d < 0.62 && d > 1e-3 && abs((a.y ?? P.y) - P.y) < 1.5) { a.x += dx / d * (0.62 - d); a.z += dz / d * (0.62 - d); } }
+      else if (st.mode === 'walk') { const dx = a.x - P.x, dz = a.z - P.z, r2 = dx * dx + dz * dz; if (r2 < 0.62 * 0.62 && r2 > 1e-6 && abs((a.y ?? P.y) - P.y) < 1.5) { const d = Math.sqrt(r2); a.x += dx / d * (0.62 - d); a.z += dz / d * (0.62 - d); } }
       a._cx = a.x; a._cz = a.z;
     }
   }
+
+  // Test proposed positions without pushing anyone or changing contact state.
+  const stance = { x: 0, z: 0 };
+  avoid.clear = (x, z, y) => {
+    stance.x = x; stance.z = z;
+    return !pushProps(stance, .36, y, 1, true);
+  };
 
   // st.onWalk는 휴대폰 따릉이도 쓰므로, 덮어써도 함께 불리게 감쌉니다.
   let otherWalk = st.onWalk || null;

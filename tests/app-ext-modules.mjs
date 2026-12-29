@@ -353,6 +353,32 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, []);
   } else if (f === 'public/app-ext/north-apple-picker.js' || f === 'public/app-ext/north-posang.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js', './north-arm-poses.js', './north-pedestrian.js']);
+  } else if (f === 'public/app-ext/north-musan-centre.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-park-kit.js', './north-musan-print.js', './north-musan-round.js', './north-musan-doors.js', './north-musan-roofs.js', './north-musan-square.js', './north-musan-gift.js', './north-musan-shop.js', './north-musan-bins.js', './north-musan-cinema.js', './north-musan-stands.js', './north-musan-grove.js']);
+  } else if (f === 'public/app-ext/north-musan-print.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-musan-round.js') {
+    assert.deepEqual(imps, ['./north-musan-print.js']);
+  } else if (f === 'public/app-ext/north-musan-doors.js') {
+    assert.deepEqual(imps, ['./north-musan-print.js']);
+  } else if (f === 'public/app-ext/north-musan-roofs.js') {
+    assert.deepEqual(imps, ['./north-musan-print.js']);
+  } else if (f === 'public/app-ext/north-musan-square.js') {
+    assert.deepEqual(imps, ['./north-musan-print.js']);
+  } else if (f === 'public/app-ext/north-musan-stands.js') {
+    assert.deepEqual(imps, ['./north-moorings.js', './north-musan-print.js']);
+  } else if (f === 'public/app-ext/north-musan-grove.js') {
+    assert.deepEqual(imps, ['./north-moorings.js']);
+  } else if (f === 'public/app-ext/north-musan-cinema.js') {
+    assert.deepEqual(imps, ['./north-musan-print.js']);
+  } else if (f === 'public/app-ext/north-musan-shop.js') {
+    assert.deepEqual(imps, ['./north-musan-print.js']);
+  } else if (f === 'public/app-ext/north-musan-bins.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-musan-family.js') {
+    assert.deepEqual(imps, ['./north-kimchaek-kit.js', './north-arm-poses.js', './north-pedestrian.js', './north-moorings.js']);
+  } else if (f === 'public/app-ext/north-musan-gift.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-pedestrian.js', './north-arm-poses.js', './north-musan-family.js']);
   } else if (f === 'public/app-ext/north-musan-stalls.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-park-kit.js', './north-musan-paint.js', './north-musan-yard.js', './north-musan-barrow.js', './north-musan-goods.js', './north-musan-vendor.js']);
   } else if (f === 'public/app-ext/north-musan-paint.js') {

@@ -77,5 +77,5 @@ export function roadDiagram(road) {
   const dot = ([x, y], color) => '<circle cx="' + x + '" cy="' + y + '" r="5" fill="' + color + '"/>';
   return '<svg viewBox="0 0 240 88" width="100%" aria-hidden="true">' +
     '<polyline points="' + points.join(' ') + '" fill="none" stroke="#62c9ff" stroke-width="3" stroke-linejoin="round"/>' +
-    dot(points[0], '#fff') + dot(points.at(-1), '#69efaa') + '</svg>';
+    dot(points[0], '#fff') + dot(points[points.length - 1], '#69efaa') + '</svg>';
 }

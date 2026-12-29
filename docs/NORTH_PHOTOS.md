@@ -1369,6 +1369,20 @@ The stones at the marker, bracing, hull height and gangway placement are estimat
 
 The [winter photographs](https://www.kancc.org/bbs/board.php?bo_table=news&page=352&wr_id=43069) show the green paint, white swan necks, two scrolls, bowl lights and square timber guards. The [opposite view with leaves](https://kkfonline.com/wp-content/uploads/2023/01/Changed-City-of-Samjiyon.pdf#page=8) shows slender crowns. The photographs of birch planting are of another street in Samjiyon. Species, heights, three stems per guard, spacing on this stretch and lighting hours are estimates.
 
+<a id="musan-centre"></a>
+
+### 무산군 종합봉사소 / Musan County Service Centre
+
+[건물 전경](https://www.news1.kr/photos/8279361), [정면](https://www.news1.kr/photos/8279364), [기둥과 유리문](https://www.news1.kr/photos/8279362), [광장](https://www.news1.kr/photos/8279371)을 대조했다. 엷은색 타일 건물에서 두 기둥이 받치는 둥근 돌출부, 푸른 바탕에 따로 붙인 ‘종합상업구’ 다섯 글자, 붉은 세로 골, 영화관 문과 앞뜰 주차선을 옮겼다. 문 높이를 2.12m로 가정하고 곡면 반지름을 약 8m로 잡았다. 준공식 인파와 임시 현수막은 제외했다.
+
+[상점과 영화관](https://www.news1.kr/photos/8279367), [곡물과 인형](https://www.news1.kr/photos/8279370), [병과 포장](https://www.news1.kr/photos/8279368), [2 위생용품](https://www.news1.kr/photos/8279369)을 참고했다. 실내 평면과 동선, 좌석 수, 물건의 배치, 두 사람이 곰 인형을 든 장면은 추정과 창작이다. 상표와 영화 포스터, 화면 속 풍경은 게임용으로 그렸다.
+
+**위치 추정.** [큰길](https://www.openstreetmap.org/way/199781702)의 [삼거리](https://www.openstreetmap.org/way/200351241) 맞은편, [교차로](https://www.openstreetmap.org/way/203932052) 서쪽과 [뒷길](https://www.openstreetmap.org/way/203931660) 사이에 배치했다. [Copernicus Sentinel-2 L2A](https://browser.dataspace.copernicus.eu/?zoom=17&lat=42.22909&lng=129.21493) 52TEM의 2025년 11월 22일과 2026년 5월 31일, 10월 8일과 28일, 11월 4일과 22일, 12월 12일과 14일, 22일 영상을 비교했다. 두 후보 중 서쪽의 그림자 길이와 건너편 주택, 삼거리의 위치가 사진에 더 가깝다. [Copernicus DEM GLO-30](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N42_00_E129_00_DEM/Copernicus_DSM_COG_10_N42_00_E129_00_DEM.tif)의 산 능선은 동쪽 후보와도 맞는다. 10m 화소로는 개별 건물을 식별하기 어려워 검색 결과에 추정임을 표시했다.
+
+The December 2026 photographs show the curved bay on two columns, individual blue sign panels, ribbed red walls, the separate cinema door and the parking apron. A presumed door height of 2.12 m gives a radius of about 8 m. The store includes the hanging sign over aisle two, piles of grain, bottles, bowls and soft toys. The layout, seating capacity and family vignette are interpretations. The three posters, product labels and film still are original drawings.
+
+The pin is an estimate. Of two candidates on the same street, the western site fits the short shadow, the flats across the road and the side street better. The distant ridges fit either site. The 10 m Sentinel pixels do not resolve an entrance. The lot replaces seven estimated footprints. The page retains all 173 mapped outlines.
+
 <a id="musan-market"></a>
 
 ### 무산시장 / Musan Market

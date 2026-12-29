@@ -40,6 +40,8 @@ import { createScenery as hut } from '../public/app-ext/north-chimchon.js';
 import { createCrossings } from '../public/props-ext/level-crossings.js';
 import { chongsanStore } from '../public/app-ext/north-world.js';
 import { musuStore, hadanQuay, wihwaFarm } from '../public/app-ext/north-world.js';
+import { musanCentre } from '../public/app-ext/north-world.js';
+import { createScenery as musanShops } from '../public/app-ext/north-musan-centre.js';
 import { musanMarket } from '../public/app-ext/north-world.js';
 import { createScenery as musanStalls } from '../public/app-ext/north-musan-stalls.js';
 import { createScenery as queueAtMusu } from '../public/app-ext/north-musu.js';
@@ -184,6 +186,7 @@ try{
   const stationCourt=world.north.sites.find(p=>p.key==='namphoStation');
   const stationWalk=world.north.sites.find(p=>p.key==='namphoStreet');
   points.push([stationCourt.x,stationCourt.z],[stationWalk.x,stationWalk.z]);
+  points.push([musanCentre.x,musanCentre.z],[musanCentre.x+62,musanCentre.z+65]);
   points.push([musanMarket.x,musanMarket.z]);
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
   points.push([-112124,-52713],[-112068,-52696]);
@@ -1854,6 +1857,110 @@ try{
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Songhak-ri,',lots.length,'gates,',tris,'triangles,',bytes,'bytes');
+  }
+  // The civic centre at Musan. Both entrances lead to walkable
+  // interiors. Test the three walking levels and both pairs of hands.
+  {
+    const {x,z,y,angle}=musanCentre,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const at=(u,v)=>[x+u*c-v*s,z+u*s+v*c];
+    const n=world.north,place=n.places.find(p=>p.name==='무산군 종합봉사소 (위치 추정)');
+    assert.equal(place?.en,'Musan County Service Centre (approximate location)');
+    const [px,pz,heading]=n.view(place.name,place.x,place.z);
+    const [a,b]=at(6.025,25.12);
+    assert.ok(Math.hypot(a-px,b-pz)<.01);
+    assert.ok(Math.cos(Math.atan2(place.x-px,pz-place.z)+heading)>.999);
+    const previous=globalThis.__game,weather={mode:'clear'},saved=context.fillText;
+    const media=globalThis.matchMedia,pref={matches:false},near={x:px,z:pz};
+    try{
+      const labels=[];
+      context.fillText=text=>labels.push(text);
+      globalThis.__game={clockH:()=>11,weather};
+      globalThis.matchMedia=()=>pref;
+      const hall=musanShops({T,scene,collider,sites:[musanCentre],terrain:n.terrain});
+      await hall.ready;
+      const field=scene.getObjectByName('KP Musan Service Centre');
+      const pair=scene.getObjectByName('KP Musan bear');
+      const floor=hall.surface.floor,fixed=collider.extra.length;
+      assert.ok(field&&pair&&!pair.visible&&fixed>base);
+      for(const label of ['무산군','위생용품','영화관'])assert.ok(labels.includes(label));
+      const main=measure(field,true,false,true),actors=measure(pair,false);
+      const tris=main.tris+actors.tris,bytes=main.bytes+actors.bytes;
+      assert.ok(tris<=35000&&bytes<=2000000);
+      const step=(ms,k='summer',hour=12,p=near)=>hall.watch({k},hour,p,ms);
+      const hit=(u,v)=>{
+        const [x,z]=at(u,v);
+        return !!collider.push({x,z},.399,y+.699);
+      };
+      for(const p of [[-31,-12.46],[-3.2,-2.06],[-5.24,4.84],[23.977,-6.04],[22.6,-21]])
+        assert.ok(hit(...p));
+      for(const [u,v,h] of [[0,0,.19],[6,25,.12],[22.6,-5,.265],[24,-5,.229]])
+        assert.ok(Math.abs(floor(...at(u,v))-y-h)<.001);
+      assert.equal(floor(...at(77,0)),undefined);
+      step(0,'summer',11,pair.position);
+      assert.ok(!pair.visible&&!hit(-7.47,6.74));
+      step(200);
+      assert.ok(pair.visible&&hit(-7.47,6.74));
+      const joint=id=>pair.skeleton.bones.find(b=>b.name===id);
+      const grip=new T.Vector3(),gift=joint('gift');
+      for(let ms=380;ms<7240;ms+=181){
+        step(ms);
+        for(const key of ['adult','small'])for(const n of [-1,1]){
+          const kid=key==='small';
+          const arm=joint(key+'Arm'+n),elbow=joint(key+'Elbow'+n),hand=joint(key+'Hand'+n);
+          assert.ok(Math.abs(arm.position.distanceTo(elbow.position)-(kid?.207:.321))<.0001);
+          assert.ok(Math.abs(elbow.position.distanceTo(hand.position)-(kid?.196:.304))<.0001);
+          grip.set(n*(kid?-.093:.103),kid?.017:-.047,kid?.072:-.029);
+          grip.applyQuaternion(gift.quaternion).add(gift.position);
+          assert.ok(hand.position.distanceTo(grip)<.0001);
+        }
+      }
+      pref.matches=true;
+      step(7510);
+      const still=gift.position.clone();
+      step(8160);
+      assert.ok(still.equals(gift.position));
+      pref.matches=false;
+      step(8390);
+      assert.ok(!still.equals(gift.position));
+      const walk=(a,b,c,d)=>{
+        const steps=Math.ceil(Math.hypot(a-c,b-d)/.127);
+        let last;
+        for(let i=0;i<=steps;i++){
+          const [x,z]=at(a+(c-a)*i/steps,b+(d-b)*i/steps);
+          const h=Math.max(surfaceAt(x,z),floor(x,z)??-Infinity);
+          assert.ok(!collider.push({x,z},.399,h+.59));
+          if(i)assert.ok(Math.abs(h-last)<.172);
+          assert.notEqual(coverAt(x,z),3);
+          last=h;
+        }
+      };
+      for(const span of [[0,52,0,-8.1],[6,25,0,3.9],[0,-3.61,0,-16],[-33,-3.722,5.84,-3.722],
+        [-32,-15.932,5.846,-15.932],[-31,-7.94,5.6,-7.94],[-9.207,4.13,-9.207,10.522],
+        [22.6,45.2,22.6,-15.7],[37,10,-36,10],[15.153,-4.31,15.153,-15.4],
+        [30.03,-4.31,30.03,-15.4]])walk(...span);
+      for(let i=0;i<4;i++)walk(15,-7.415-i*1.816,30.11,-7.415-i*1.816);
+      weather.mode='rain';step(8590);
+      assert.ok(!pair.visible&&!hit(-7.47,6.74)&&collider.extra.length===fixed);
+      const g=field.geometry,range=g.drawRange;
+      weather.mode='clear';step(8770,'bare',17.5);
+      assert.ok(!pair.visible&&range.count<g.index.count&&range.start===0);
+      const winter=range.count;
+      step(8920,'bare',12,{x:x+132,z});
+      assert.ok(!pair.visible&&range.start>0&&range.count+range.start===winter);
+      step(9310,'summer',9);
+      assert.ok(pair.visible&&range.start===0&&range.count>=g.index.count);
+      hall.dispose();hall.dispose();
+      assert.equal(floor(px,pz),undefined);
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      assert.equal(main.getReleased(),3);
+      assert.equal(actors.getReleased(),2);
+      console.log('[PASS] Musan, hands, shop, cinema, winter and cleanup',tris,'triangles',bytes,'bytes');
+    }finally{
+      if(saved===undefined)delete context.fillText;else context.fillText=saved;
+      if(previous===undefined)delete globalThis.__game;else globalThis.__game=previous;
+      if(media===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=media;
+    }
   }
   // Musan. Come from the paving, pass both people in the grain
   // aisle, walk the two ends of the market and cross all seven bays.

@@ -14,6 +14,7 @@ import { wihwaFarm } from '../../public/app-ext/north-world.js';
 import * as land from '../../public/app-ext/north-land.js';
 import { shallows } from '../../public/dmz/heron.js';
 import { verge } from '../../public/dmz/water-deer.js';
+import { musanCentre } from '../../public/app-ext/north-world.js';
 import { musanMarket } from '../../public/app-ext/north-world.js';
 import { lookouts } from '../../public/app-ext/north-guide.js';
 import { rimhanLane } from '../../public/app-ext/north-world.js';
@@ -1494,6 +1495,7 @@ seasonalSites.push({...chongjinLake,key:'chongjinLake'},{...chongbongWalk,key:'c
   {...ryonphoGardens,key:'ryonphoGardens'},{...taebong,key:'taebong'},
   {...sinhung,key:'sinhung'},
   {...hotelSteps,key:'hotelSteps'});
+seasonalSites.push({...musanCentre,key:'musanCentre'});
 seasonalSites.push({...sindo,key:'sindo'});
 function checkSeasons(p,x,z,obj) {
   const leaves=crowns.get(p.key)?.[1];
@@ -5109,6 +5111,36 @@ assert.ok(!fleet.children.some(m=>m.visible));
   assert.equal(mesh.parent,null);
   assert.ok(local.deck(px,pz)==null);
 }
+// Cancel during loading and return twice to the two doors at Musan.
+{
+  const {x,z,angle,y}=musanCentre,a=angle*Math.PI/180;
+  const at=(u,v)=>[x+u*Math.cos(a)-v*Math.sin(a),z+u*Math.sin(a)+v*Math.cos(a)];
+  const name='KP Musan Service Centre',worker='KP Musan bear';
+  assert.ok(!scene.getObjectByName(name));
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;
+  assert.ok(!scene.getObjectByName(name)&&local.deck(...at(0,0))==null);
+  const saved=displayHour;
+  for(const hour of [9,16]){
+    displayHour=hour;
+    await local.prime(x,z,collider);
+    local.update({x,z},new Map(),collider,()=>({k:'summer'}));
+    const field=scene.getObjectByName(name),pair=scene.getObjectByName(worker);
+    assert.ok(field&&pair?.visible);
+    assert.ok(Math.abs(local.deck(...at(0,0))-y-.19)<.001);
+    assert.ok(Math.abs(local.deck(...at(22.6,-5))-y-.265)<.001);
+    displayHour=20;
+    local.update({x,z},new Map(),collider,()=>({k:'summer'}));
+    assert.equal(pair.visible,false);
+    await local.prime(0,0,collider);
+    assert.ok(!field.parent&&!pair.parent);
+    assert.equal(scene.getObjectByName(name),undefined);
+    assert.ok(local.deck(...at(0,0))==null);
+  }
+  displayHour=saved;
+}
+
 // Interrupted and repeated approaches to Musan, then an evening
 // visit. The permanent roofs remain in the building worker.
 {

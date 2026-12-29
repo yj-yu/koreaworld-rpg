@@ -465,6 +465,76 @@ assert.ok(AMB.rIn === 0 && AMB.rOut <= 260, 'no hole around the player, reach bo
   console.log(`[ambient] rain: mean nearest walker ${dry.toFixed(2)} m dry, ${wet.toFixed(2)} m under umbrellas`);
   assert.ok(wet > dry * 1.08, 'people keep wider gaps under umbrellas');
 }
+// People who share one canopy are meant to be closer than a usual
+// pair. They have room to walk side by side on this straight pavement.
+{
+  const c = chain([-44, 0, 44, 0]);
+  const sim = createAmbientSim(18, ambRand(18)), env = {
+    nets: [{ chs: [c] }], px: 0, pz: 0, density: () => .5, ground: () => 0, pairs: 1,
+    umb: 1, width: () => [3, 3], pave: (x, z) => Math.abs(z) < 3, seen: () => true
+  };
+  let shared = 0, beside = 0;
+  for (let f = 0; f < 480; f++) {
+    sim.frame(1 / 30, env);
+    if (f < 90) continue;
+    for (let i = 0; i < sim.slotEnd; i++) {
+      const j = sim.mate[i];
+      if (j <= i || !sim.shareUmb(i) || Math.abs(sim.x[i]) > 37 || sim.st[i] !== 1 || sim.st[j] !== 1) continue;
+      shared++;
+      const gap = Math.abs(sim.z[i] - sim.z[j]);
+      if (gap > .34 && gap < .7 && Math.abs(sim.x[i] - sim.x[j]) < .3) beside++;
+    }
+  }
+  console.log(`[ambient] sharing an umbrella side by side ${beside}/${shared}`);
+  assert.ok(shared > 300 && beside > .8 * shared, 'a shared umbrella does not make the pair walk single file');
+}
+
+for (const hz of [15, 30, 60]) {
+  // Move a pair through both distance bands and back. They still take
+  // every visible step, even while decisions are shared across frames.
+  const c = chain([-60, 0, 60, 0]), sim = createAmbientSim(2, ambRand(8));
+  const env = { px: 0, pz: -60, nets: [{ chs: [c] }], density: () => .5, pairs: 1, umb: 1,
+    width: () => [3, 3], pave: () => true, seen: () => true, ground: () => 0 };
+  let least = 9, most = 0, min = 4, max = 0, steps = 0;
+  for (let f = 0; f <= hz * 16; f++) {
+    env.pz = -55 - Math.min(f/hz, 16-f/hz) * 10;
+    const a = sim.x[0], b = sim.x[1];
+    sim.frame(1/hz, env);
+    if (f < hz || Math.max(Math.abs(sim.x[0]), Math.abs(sim.x[1])) > 54) continue;
+    assert.equal(sim.mate[0], 1);
+    const gap = Math.hypot(sim.z[0] - sim.z[1], sim.x[0] - sim.x[1]);
+    least = Math.min(least, gap); most = Math.max(most, gap);
+    const step = Math.abs(a - sim.x[0]), step2 = Math.abs(b - sim.x[1]);
+    min = Math.min(min, step * hz, step2 * hz);
+    max = Math.max(max, step * hz, step2 * hz);
+    steps++;
+  }
+  assert.ok(steps > 14*hz && min > .55 && max < 2.3, 'one visible stride per frame across the distance bands');
+  assert.ok(least > .84 && most < 1.05, 'the pair stays level at a walking pace');
+}
+
+// Two companions reach a narrow approach together. One takes a step
+// first. The other still needs a walk signal when there is room to start.
+for (const change of [false, true]) {
+  const A = chain([-30, 0, 0, 0]), B = chain([5, 11, -30, 11]);
+  A.n1 = [[B, 0, true, [4, 0, 4, 11]]];
+  const sim = createAmbientSim(2, ambRand(8));
+  let f = 0, first = -1, next = -1, gap = Infinity;
+  const red = () => change && first >= 0 && f - first >= 4 && f - first < 70;
+  const env = { px: 0, pz: -10, nets: [{ chs: [A] }], density: () => .5, pairs: 1, umb: 1,
+    width: () => [.65, 1.10], pave: () => true, seen: () => true, walk: () => !red(), red, ground: () => 0 };
+  for (; f < 900; f++) {
+    sim.frame(1 / 30, env);
+    if (first < 0 && sim.stats.crossings) first = f;
+    if (sim.stats.crossings === 2 && next < 0) next = f;
+    if (sim.ch[0] === B && sim.ch[1] === B) break;
+    if (first >= 0) gap = Math.min(gap, Math.hypot(sim.x[0] - sim.x[1], sim.z[0] - sim.z[1]));
+  }
+  assert.ok(f < 900 && first >= 0 && next > first && gap > .32, 'file onto the same crossing without overlapping');
+  assert.equal(sim.stats.redStarts, 0);
+  assert.ok(change ? next - first >= 70 : next - first < 30, 'step out promptly if still green');
+}
+
 // late night: taxi hailing at the kerb facing the road, arm up now and then; tipsy walkers sway more
 {
   let q = 91; const r = () => ((q = (q * 1103515245 + 12345) >>> 0) / 4294967296), m = createAmbientSim(80, r);
