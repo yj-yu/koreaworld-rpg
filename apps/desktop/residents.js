@@ -147,18 +147,27 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     }
     if (paint) {
       const sad = extra[0];
+      // The same fatigue cue already eases the head down over 3.6 s.
+      // Lower relaxed lids with it, without starting another clock or
+      // touching the existing blink, the speaking face or a crossing.
+      const thought = tier >= 2 && !responding && joy < -.002 && posture > .5 &&
+        extra[2] === 0 && mood[1] === 0 && extra[3] === 0 && !a.xg && !a._rush &&
+        layer.minds.get(p.id);
+      const tired = thought && thought.cue === 'tired' && thought.facts?.need === 'tired';
       try {
         // tell copies into this frame's GPU row. Don't leave the expression
         // on a borrowed outfit or accumulate it when an idle pose is held.
         mood[0] = Math.min(1,Math.max(0,smile+joy));
         if (jaw) mood[1] = ref.jaw;
         extra[0] = Math.min(1,Math.max(sad,-joy*.82));
+        if (tired) extra[2] = Math.min(.22, -joy * 1.2);
         if (lift) extra[1] = brow+lift;
         if (glance) life[0] = eye+glance;
         p.tell(0);
       } finally {
         mood[0] = smile; extra[0] = sad;
         if (jaw) mood[1] = 0;
+        if (tired) extra[2] = 0;
         if (lift) extra[1] = brow;
         if (glance) life[0] = eye;
       }

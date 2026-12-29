@@ -28,8 +28,6 @@ function label() {
   for (const [id, pair] of Object.entries(copy)) set(id, text(...pair));
   $('model').setAttribute('aria-label',text('자유 대화용 로컬 AI','Local AI for open questions'));
   $('questions').setAttribute('aria-label',text('시민에게 바로 묻기','Quick questions for this resident'));
-  $('input').placeholder = text('메시지를 입력하세요', 'Write a message');
-  $('input').setAttribute('aria-label', $('input').placeholder);
 }
 const reasons = {
   off:['기본 거리로 표시 중', 'Using normal distances'],
@@ -54,7 +52,7 @@ function message(t, error = false) {
   $('msg').classList.toggle('error', error);
   show('actions', t || !$('install').hidden || !$('pause').hidden);
 }
-let draft = false;
+let draft = false, modelReady = false;
 function reset() {
   $('transcript').replaceChildren($('hint'));
   draft = false;
@@ -123,6 +121,7 @@ function render({ enabled, scene:s, ai:a }) {
   set('disk', gb(a.free) + text(' 사용 가능', ' free'));
   const m = a.list.find(item => item.id === $('model').value);
   const ready = a.engine && m.installed && a.supported;
+  modelReady = !!ready;
   const short = a.supported && !ready && m.required > a.free;
   const downloading = !!a.task && !speaking && a.task !== 'chat';
   const locked = busy || speaking || !!a.task;
@@ -132,13 +131,20 @@ function render({ enabled, scene:s, ai:a }) {
   show('sources', a.supported);
   if (!ready && !quick) set('intro',s.paused ?
     text('이 시민은 대화를 쉬고 싶어 해요.', 'This resident needs a little space.') :
-    text('시민 대화 중에 F8을 누르면 설치 없이 질문을 고를 수 있어요.', 'Press F8 while talking to a resident to pick a question without a download.') +
+    text('시민 대화 중에 F8을 누르면 설치 없이 하루 일정을 물을 수 있어요.', 'Press F8 while talking to a resident to ask about their day without a download.') +
     (a.supported ? text(' 자유롭게 대화하거나 여행 안내자에게 물어보려면 모델을 설치하세요.',
-      ' Install a model to write your own questions or chat with a travel guide.') : ''));
+      ' Install a model for open conversation or travel advice.') : ''));
   $('setup').classList.toggle('brief', quick);
   show('talk', ready || quick);
   show('questions', quick);
-  show('chat', ready);
+  show('chat', ready || quick);
+  $('downloads').classList.toggle('compact', quick && !ready);
+  const example = quick && !ready ? text('언제 쉬세요?', 'Try “When can you rest?”') :
+    text('메시지를 입력하세요', 'Write a message');
+  if ($('input').placeholder !== example) {
+    $('input').placeholder = example;
+    $('input').setAttribute('aria-label',example);
+  }
   if (quick) {
     shortcut('askNow','now',locked);
     shortcut('askNext',s.timed ? 'when' : 'next',locked);
@@ -150,7 +156,8 @@ function render({ enabled, scene:s, ai:a }) {
   show('install', !ready && a.supported && (!locked || speaking));
   $('install').disabled = locked || short;
   set('install', m.partial ? text('이어받기', 'Resume') : text('설치', 'Install'));
-  show('remove', !locked && (m.installed || m.partial));
+  show('remove', (!locked || speaking) && (m.installed || m.partial));
+  $('remove').disabled = locked;
   set('remove', removing ? text('삭제 확인', 'Confirm') : text('삭제', 'Remove'));
   $('model').disabled = locked || !a.supported;
   show('pause', downloading);
@@ -174,14 +181,15 @@ function render({ enabled, scene:s, ai:a }) {
     // that reply visible until the next question. Never reuse it with
     // another character.
     if (s.actor || !line) reset();
-    else $('input').value = '';
+    else { $('input').value = ''; draft = false; }
     actor = s.actor || '';
   }
   if (!speaking) {
     set('who', s.actor ? (s.name ? text(s.name,'Resident (' + s.name + ')') : text('시민','Resident')) :
       text('여행 안내자', 'Travel guide'));
     set('hint', s.paused ? text('지금은 잠시 대화를 쉬고 싶어요.', 'I need a little space right now.') :
-      quick && !ready ? text('아래 질문은 AI 설치 없이 바로 물어볼 수 있어요.', 'Ask a question below without installing a model.') :
+      quick && !ready ? text('설치 없이 일정이나 최근 만남을 직접 물어보세요.',
+        'Ask about plans or recent encounters without a model.') :
       quick && s.topic === 'meeting' ? text('‘최근 만남’을 누른 뒤 “반가웠어요?”라고 물어보세요.',
         'Ask who they met, then try “Was it nice to see them?”') :
       s.actor ? text('이 시민에게 궁금한 것을 물어보세요.', 'Ask this resident a question.') :
@@ -241,6 +249,18 @@ function append(kind, value) {
   p.scrollIntoView({block:'nearest'});
   return p;
 }
+// A resumed download or a resized panel can take a row from the
+// transcript. Keep the end in view unless the player scrolled back.
+if (typeof ResizeObserver !== 'undefined') {
+  const log = $('transcript');
+  let height = 0;
+  new ResizeObserver(() => {
+    const old = height;
+    height = log.clientHeight;
+    if (line && old > height && log.scrollHeight - log.scrollTop <= old + 16)
+      line.scrollIntoView({block:'nearest'});
+  }).observe(log);
+}
 window.pc.onWords(words => {
   if (!speaking || !line) return;
   line.textContent = words;
@@ -252,8 +272,9 @@ $('input').oninput = event => {
   if (!event.isTrusted || busy || speaking || !state || $('chat').hidden || $('input').disabled) return;
   if (!$('input').value.trim()) { draft = false; return; }
   if (draft) return;
-  draft = true;
-  void call('prepare', $('model').value).catch(() => {});
+  // Keep a model-free draft local through a change in availability.
+  draft = modelReady ? 'model' : 'basic';
+  if (modelReady) void call('prepare', $('model').value).catch(() => {});
 };
 $('chat').onsubmit = async e => {
   e.preventDefault();
@@ -262,24 +283,31 @@ $('chat').onsubmit = async e => {
 };
 async function ask(value,button) {
   if (!value || speaking || busy || !state || state.ai.task) return;
-  if (button && (button.disabled || $('questions').hidden || !state.scene.actor || state.scene.paused)) return;
+  const basic = !button && (draft === 'basic' || !modelReady);
+  if ((button || basic) && (button?.disabled || $('questions').hidden || !state.scene.actor || state.scene.paused)) return;
   if (!actor && line?.dataset.resident) reset();
   speaking = true;
   if (!button) { $('input').value = ''; draft = false; }
   render(state);
   append('user', value);
-  line = append('reply', button ? text('확인 중…','Checking…') :
+  line = append('reply', button || basic ? text('확인 중…','Checking…') :
     text('생각 중입니다. 게임을 계속하셔도 됩니다.', 'Thinking. You can keep playing.'));
   const { revision } = state.scene;
-  const reply = await perform('chat', $('model').value, {text:value, revision, directOnly:!!button});
+  const request = { text:value, revision, directOnly:!!button || basic };
+  if (basic) request.basic = true;
+  const reply = await perform('chat', $('model').value, request);
   if (line) {
-    line.textContent = reply?.text || text('대화가 중단되었습니다.', 'Chat stopped.');
+    if (reply?.limited) {
+      line.dataset.note = '1';
+      line.textContent = text('일정이나 만남을 물어보세요. 자유 대화에는 로컬 AI가 필요해요.',
+        'Ask about plans or encounters. Open conversation needs a local model.');
+    } else line.textContent = reply?.text || text('대화가 중단되었습니다.', 'Chat stopped.');
     if (reply?.actor) line.dataset.resident = '1';
   }
   speaking = false;
   // A completed turn already checked the live scene. Don't wait another
   // game frame for the keyboard, or let a mid-turn poll lock it again.
-  if (line && reply?.text && revision === state.scene.revision && reply.actor === actor) {
+  if (line && (reply?.text || reply?.limited) && revision === state.scene.revision && reply.actor === actor) {
     updating = null;
     if (state.ai.task === 'check' || state.ai.task === 'chat') {
       state = { ...state, ai:{ ...state.ai, task:'' } };

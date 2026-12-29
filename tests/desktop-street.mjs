@@ -337,6 +337,28 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
   actor.snack=1;advance();
   assert.equal(bones.Head.quaternion.y,0,'keep the hand at the mouth');
   delete actor.snack;
+  // After a long shift the same gesture reaches the eyes. Keep one
+  // upload per expression and preserve a closed eyelid from the game.
+  const tellBefore=p.tell, lids=[];
+  p.tell=()=>{lids.push(face.uMood2[2]);tellBefore();};
+  detail.minds.set(id,{cue:'tired',facts:{need:'tired'}});
+  advance();advance(.25);advance(.3);
+  assert.equal(lids.length,2);
+  assert.ok(lids[0]>0 && lids[0]<lids[1] && lids[1]<=.22);
+  assert.deepEqual(face.uMood2,[0,0,0,0]);
+  face.uMood2[2]=.6;advance();
+  assert.equal(lids.at(-1),.6);
+  assert.equal(face.uMood2[2],.6);
+  face.uMood2[2]=0;
+  actor.xg=true;advance();
+  assert.equal(lids.at(-1),0);
+  delete actor.xg;
+  detail.minds.set(id,{cue:'tired',facts:{need:'hungry'}});
+  advance();assert.equal(lids.at(-1),0);
+  detail.minds.set(id,{cue:'tired',facts:{need:'tired'}});
+  advance(2.5);assert.ok(lids.at(-1)>0 && lids.at(-1)<lids[0]);
+  assert.deepEqual(face.uMood2,[0,0,0,0]);
+  p.tell=tellBefore;
   detail.minds.set(id,{cue:'hurry'});
   Object.assign(actor,{_rush:true,gaitMode:2,_clear:1.4});
   advance();advance(.65);

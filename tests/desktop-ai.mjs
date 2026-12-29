@@ -104,6 +104,22 @@ for (const ko of [true,false]) {
   const ask=(i,directOnly=false)=>chat.ask(sender,'small',{revision:chat.sync(s).revision,text:q[i],directOnly});
   const first=(await ask(0,true)).text;
   assert.equal(requests.length,0);
+  // The same interest has a reason and a feeling before the download.
+  // A later model turn can use the game topic but never that typed text.
+  const basic=i=>chat.ask(sender,'small',{revision:chat.sync(s).revision,text:q[i],basic:true,directOnly:true});
+  assert.equal((await basic(0)).text,first);
+  assert.ok((await basic(1)).text);
+  assert.ok((await basic(2)).text);
+  assert.equal((await basic(3)).limited,true);
+  assert.equal(requests.length,0);
+  assert.equal((await basic(0)).text,first);
+  reply=()=>ko?'빛이 예뻐서 좋아요.':'I love the light.';
+  assert.ok((await ask(1)).text);
+  assert.equal(requests.length,1);
+  assert.deepEqual(requests[0].map(m=>m.role),['system','user']);
+  assert.ok(!JSON.stringify(requests[0]).includes(q[0]));
+  requests.length=0;
+  await ask(0,true);
   const photo=ko ? '골목에 비치는 햇빛이 늘 달라서 좋아요.' : 'I love the way the light changes in that alley.';
   reply=()=>photo;
   assert.equal((await ask(1)).text,photo);
@@ -422,6 +438,13 @@ for (const ko of [true,false]) {
   assert.match((await ask(ko?'그건 언제예요?':'When is that?',true)).text,/12/,
     'a new need does not invalidate a known start time');
   assert.equal((await ask(ko?'왜 기대되세요?':'Why is that?',true)).text,uncertain);
+  Object.assign(s.facts,{next:'pause',need:'tired'});
+  const breakLine=turn(s,explicit,ko).focus.fallback;
+  for (const wrong of ko?['잠시 쉬는 마음이 차분해져요.', '휴식을 취할 생각에 그저 그런 기대를 느끼고 싶네요.']:
+      ['I’m looking forward to a little rest after a busy day.']) {
+    output=()=>wrong;
+    assert.equal((await ask(explicit)).text,breakLine);
+  }
   Object.assign(s.facts,{next:'meal',need:'hungry'});
   const fallback=turn(s,explicit,ko).focus.fallback;
   for (const wrong of ko?['세 시에 밥을 먹어서 좋아요.','밥은 벌써 결제했어요.','밥이 기대되세요?', '밥이랑 산책이 기대돼요.']:
@@ -713,6 +736,15 @@ for (const ko of [true,false]) {
       assert.doesNotMatch(style('careful').system,/careful|worker|[0-9]/);
     }
     const atRest=ko?/오전 7시 15분/:/7:15 am/;
+    // A typed turn works from the very same day before installing a model.
+    const local=text=>chat.ask({isDestroyed:()=>false,send(){}},'small',{text,revision,basic:true});
+    assert.match((await local(rest)).text,atRest);
+    assert.match((await local(feel)).text,ko?/쉴/:/rest/);
+    assert.match((await local(ko?'왜요?':'Why?')).text,ko?/피곤/:/tired/);
+    assert.match((await local(left)).text,ko?/120분/:/2 hours/);
+    assert.equal((await local(ko?'산문을 지어 주세요.':'Write a poem.')).limited,true);
+    assert.equal(calls.length,0);
+    assert.match((await local(later)).text,atRest);
     assert.match((await ask(home)).text,ko?/오전 6시/:/6:00 am/);
     assert.match((await ask(left)).text,/45/);
     assert.match((await ask(ko?'다음 식사는 언제예요?':'When is your next meal?')).text,ko?/6시 45분/:/6:45 am/);
@@ -720,11 +752,18 @@ for (const ko of [true,false]) {
     const shift=ko?'몇 시에 퇴근하세요?':'When do you get off work?';
     const school=ko?'하교는 언제 해요?':'When do you leave school?';
     const six=ko?/오전 6시/:/6:00 am/;
+    const off=ko?'퇴근까지 몇 분 남았어?':'How long until your shift ends?';
+    const end=ko?'하교까지 얼마나 남았어요?':'How long until school ends?';
+    assert.match((await local(ko?'오늘 몇 시 퇴근해?':'When does your shift end?')).text,six);
+    assert.match((await local(off)).text,/45/);
+    assert.doesNotMatch((await local(end)).text,/[0-9]/);
     assert.match((await ask(shift)).text,six);
     assert.doesNotMatch((await ask(school)).text,/[0-9]/);
     assert.doesNotMatch((await ask(ko?'집에 언제 도착해요?':'When will you get home?')).text,/[0-9]/);
     calendar.storyRole=()=> 't';
     assert.doesNotMatch((await ask(shift)).text,/[0-9]/);
+    assert.doesNotMatch((await local(off)).text,/[0-9]/);
+    assert.match((await local(end)).text,/45/);
     assert.match((await ask(school)).text,six);
     delete calendar.storyRole;
     assert.doesNotMatch((await ask(later)).text,/[0-9]/,'the same minute for a different activity is stale');
@@ -1286,7 +1325,7 @@ for (const ko of [true,false]) {
   vm.runInNewContext(await fs.readFile('apps/desktop/pc.js','utf8'),{window:{pc},document,Option:class {},
     addEventListener(){},setInterval:fn=>{poll=fn;}});
   await flush();
-  assert.ok(!element('talk').hidden && !element('questions').hidden && element('chat').hidden);
+  assert.ok(!element('talk').hidden && !element('questions').hidden && !element('chat').hidden);
   assert.equal(element('install').hidden,!ko);
   const space = async (free, blocked, label) => {
     ai.free=free;
@@ -1313,6 +1352,22 @@ for (const ko of [true,false]) {
   assert.equal(installBytes({...model,installed:true},true),0);
   ai.supported=ko;
   poll();await flush();
+  async function type(value) {
+    const n=sent.length, box=element('input');
+    box.value=value;
+    box.oninput({isTrusted:true});
+    assert.equal(sent.length,n,'no request before submission');
+    await element('chat').onsubmit({preventDefault(){}});
+    assert.equal(sent.length,n+1);
+    assert.equal(sent[n][0],value);
+    assert.equal(box.value,'');
+    assert.ok(box.focused);
+    return visibleReply;
+  }
+  assert.match(await type(ko?'다음 일정은 몇 시예요?':'What time is your next activity?'),/1시 30분|1:30 pm/);
+  assert.match(await type(ko?'몇 분 남았어요?':'How long is left?'),/8분|8 minutes/);
+  assert.match(await type(ko?'시 한 편 지어 줄래요?':'Write a haiku about marbles.'),/로컬 AI|local model/);
+  assert.ok(!element('questions').hidden && !element('input').disabled);
   const press=async id=>{
     const b=element(id), n=sent.length, text=b.title;
     const install=element('install'), hidden=install.hidden;
@@ -1345,9 +1400,14 @@ for (const ko of [true,false]) {
     if (topic==='left') assert.match(answer,/8분|8 minutes/);
   }
   assert.match(await press('askNext'),/1시 30분|1:30 pm/);
+  const box=element('input');
+  box.value=ko?'임시 입력': 'Private draft';
+  box.oninput({isTrusted:true});
   ai.engine=ai.supported=ai.list[0].installed=true;
   poll();await flush();
   assert.ok(!element('chat').hidden);
+  await element('chat').onsubmit({preventDefault(){}});
+  assert.match(visibleReply,/로컬 AI|local model/,'never pass a model-free draft on to a newly available engine');
   element('input').value='draft';
   await press('askHobby');
   assert.equal(element('input').value,'draft');

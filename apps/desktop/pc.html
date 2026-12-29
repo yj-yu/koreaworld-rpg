@@ -53,11 +53,19 @@
   progress { width:100%; accent-color:#6099f7; height:10px; }
   #msg { color:var(--accent); font-size:14px; overflow-wrap:anywhere; }
   #msg.error { color:#ffb7a6; }
+  #downloads { display:contents; }
+  #downloads.compact { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  #downloads.compact > :first-child { flex:1 0 166px; }
+  #downloads.compact #actions { flex:0 1 auto; gap:9px; }
+  #downloads.compact #actions button { flex:none; }
+  #downloads.compact:has(#remove:not([hidden])) > :first-child { flex-basis:100%; }
+  #downloads.compact:has(#remove:not([hidden])) #actions { flex:1; }
   #talk { flex:1; display:flex; flex-direction:column; min-height:150px; gap:10px; }
   #transcript { flex:1; overflow:auto; padding:12px; background:#101926; border-radius:12px; display:flex; flex-direction:column; gap:10px; }
   #transcript p { max-width:94%; line-height:1.6; overflow-wrap:anywhere; white-space:pre-wrap; }
   #transcript .user,#transcript .reply { background:#234779; padding:8px 12px; border-radius:12px 12px 2px 12px; align-self:flex-end; color:white; }
   #transcript .reply { background:#212e40; color:#e3ecf7; border-radius:12px 12px 12px 2px; align-self:flex-start; }
+  #transcript .reply[data-note] { background:none; padding:0; color:#adc6e6; }
   #setup { margin-top:6px; }
   #setup p { margin-top:8px; }
   #setup.brief { background:none; margin:0; padding:0; }
@@ -113,14 +121,16 @@
   </section>
   <section>
     <div class="row"><h2 id="ai"></h2><p id="disk"></p></div>
-    <div class="row">
-      <select id="model"></select>
-      <button id="remove" class="minor" hidden></button>
-    </div>
-    <div class="row" id="actions">
-      <p id="msg" role="status"></p>
-      <button id="install" class="primary" aria-describedby="msg" hidden></button>
-      <button id="pause" hidden></button>
+    <div id="downloads">
+      <div class="row">
+        <select id="model"></select>
+        <button id="remove" class="minor" hidden></button>
+      </div>
+      <div class="row" id="actions">
+        <p id="msg" role="status"></p>
+        <button id="install" class="primary" aria-describedby="msg" hidden></button>
+        <button id="pause" hidden></button>
+      </div>
     </div>
     <progress hidden id="progress"></progress>
     <div class="block" id="setup">
