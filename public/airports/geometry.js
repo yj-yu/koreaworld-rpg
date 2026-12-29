@@ -3,10 +3,20 @@
 export function batch(T,root,material,resetOnFinish=false) {
   // Only textured pavement samples UVs. Skip the staging array as well
   // as the GPU attribute for paint, terminal panels and bridge frames.
-  const positions=[],colours=[],uv=material.map?[]:null,colour=new T.Color();
-  let lastHex;
+  const pages=[],colours=[],uv=material.map?[]:null,colour=new T.Color();
+  // Stage 128 quads per page at the final vertex precision. Large halls
+  // don't need a growing array of doubles alongside the GPU attributes.
+  const pageSize=128*12;
+  let size=0,lastHex;
   function quad(p,q,r,s,c,u=1,v=1) {
-    positions.push(p[0],p[1],p[2],q[0],q[1],q[2],r[0],r[1],r[2],s[0],s[1],s[2]);
+    const i=size%pageSize;
+    if(!i)pages.push(new Float32Array(pageSize));
+    const a=pages[pages.length-1];
+    a[i]=p[0];a[i+1]=p[1];a[i+2]=p[2];
+    a[i+3]=q[0];a[i+4]=q[1];a[i+5]=q[2];
+    a[i+6]=r[0];a[i+7]=r[1];a[i+8]=r[2];
+    a[i+9]=s[0];a[i+10]=s[1];a[i+11]=s[2];
+    size+=12;
     // Consecutive faces of a box usually share a hex colour.
     if(typeof c!=='number' || c!==lastHex)colour.set(c);
     lastHex=c;
@@ -14,8 +24,12 @@ export function batch(T,root,material,resetOnFinish=false) {
     if(uv)uv.push(0,0,u,0,u,v,0,v);
   }
   function finish() {
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+    const g=new T.BufferGeometry(), positions=new Float32Array(size);
+    for(let i=0;i<pages.length;i++) {
+      const offset=i*pageSize;
+      positions.set(pages[i].subarray(0,size-offset),offset);
+    }
+    g.setAttribute('position',new T.BufferAttribute(positions,3));
     // Expand directly into the final arrays once the number of faces is
     // known. WebGL reserves 0xffff as the fixed primitive restart index.
     const count=positions.length/3, Index=count>65535?Uint32Array:Uint16Array;
@@ -35,7 +49,7 @@ export function batch(T,root,material,resetOnFinish=false) {
     // Terminal callbacks can outlive construction. The attributes now
     // own copies, so release the staging arrays for single-use batches.
     if(resetOnFinish) {
-      positions.length=colours.length=0;
+      size=pages.length=colours.length=0;
       if(uv)uv.length=0;
     }
     const m=new T.Mesh(g,material);
@@ -43,7 +57,7 @@ export function batch(T,root,material,resetOnFinish=false) {
     root.add(m);
     return m;
   }
-  return {quad,finish,get count(){return positions.length/3;}};
+  return {quad,finish,get count(){return size/3;}};
 }
 
 // Each face owns its four vertices. Accumulate the two indexed triangles
