@@ -108,7 +108,7 @@ export function ripe(day, fruit) {
 }
 
 /** The rows of a block: u runs along them, v across. Only what lies inside its own block counts, so farms of neighbours never meet */
-function frame(i, j, angle) {
+export function frame(i, j, angle) {
   const cx = (i + .5) * CELL;
   const cz = (j + .5) * CELL;
   const c = Math.cos(angle);
@@ -117,14 +117,29 @@ function frame(i, j, angle) {
   const inside = (u, v) => Math.abs(c * u + s * v) < HALF && Math.abs(c * v - s * u) < HALF;
   /** The longest stretch of the line v inside the block: [from, to] or null. across: the line runs along v at this u instead */
   const reach = (at, across = false) => {
-    let from = null;
-    let to = null;
-    for (let t = -CELL * .75; t <= CELL * .75; t += 4) {
-      if (!(across ? inside(at, t) : inside(t, at))) continue;
-      from ??= t;
-      to = t;
-    }
-    return from !== null && to - from > 24 ? [from, to] : null;
+    // Clip the line to the two strips |a*t+b| < HALF, |d*t+e| < HALF.
+    // The intersection is contiguous. Only its endpoints need the original
+    // strict test, including rows lying exactly on a four-metre sample.
+    const a = across ? s : c, b = (across ? c : s) * at;
+    const d = across ? c : -s, e = (across ? -s : c) * at;
+    let from = -CELL * .75, to = CELL * .75;
+    // Near-parallel strips can magnify rounding at their boundary.
+    // Leave those to the endpoint tests, rejecting only a definite miss.
+    if (Math.abs(a) > 1e-8) {
+      const edge = a > 0 ? HALF : -HALF;
+      from = Math.max(from, (-edge - b) / a);
+      to = Math.min(to, (edge - b) / a);
+    } else if (Math.abs(b) - Math.abs(a) * CELL > HALF) return null;
+    if (Math.abs(d) > 1e-8) {
+      const edge = d > 0 ? HALF : -HALF;
+      from = Math.max(from, (-edge - e) / d);
+      to = Math.min(to, (edge - e) / d);
+    } else if (Math.abs(e) - Math.abs(d) * CELL > HALF) return null;
+    from = Math.floor(from / 4) * 4;
+    to = Math.ceil(to / 4) * 4;
+    while (to - from > 24 && !(across ? inside(at, from) : inside(from, at))) from += 4;
+    while (to - from > 24 && !(across ? inside(at, to) : inside(to, at))) to -= 4;
+    return to - from > 24 ? [from || 0, to || 0] : null;
   };
   return { cx, cz, c, s, world, inside, reach };
 }
