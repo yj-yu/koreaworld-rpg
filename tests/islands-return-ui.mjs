@@ -481,6 +481,30 @@ for (const [from, to, via, departure] of [
   assert.equal(book().current().parcel, null);
 }
 
+// Reopen the saved journey after landing at Deokjeok. A return to
+// Deokjeok is still possible, but it misses the boat
+// to the starting pier at Daebu unless the visit is shortened.
+actor = 'day-return-transfer';
+pos = piers.daebu;
+time = 390;
+show({ from: 'daebu', to: 'incheon' });
+button('이 여정 저장')();
+await cross('deok');
+time = 515;
+show();
+const atTransfer = book().current();
+button('당일치기 계산')();
+assert.ok(has('다음 날 이후 도착'));
+assert.ok(has('오늘 복귀할 수 있는 마지막 출발 11:30'));
+assert.ok(has('부족한 시간 15 분'));
+assert.ok(has([piers.incheon.name, piers.deok.name, piers.daebu.name].join(' → ')));
+const shorter = root.all().find(c => c.attrs['aria-label'] === '머무는 시간');
+shorter.value = '30';
+shorter.onchange();
+assert.ok(has('오늘 안에 복귀 가능'));
+assert.ok(!has('부족한 시간'));
+assert.deepEqual(book().current(), atTransfer);
+
 // Board each new western crossing from the island and the road side.
 // No physical gate has to be loaded for the phone itinerary to work.
 for (const [a, b] of [
