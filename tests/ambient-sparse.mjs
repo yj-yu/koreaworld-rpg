@@ -1,6 +1,8 @@
 // Slot order is part of the simulation: companions and taxi callbacks
 // refer to slots, not to the index in a compacted list.
 import assert from 'node:assert/strict';
+import { PerspectiveCamera } from 'three';
+import { walkerProjection } from '../public/npc/ambient-budget.js';
 import { createAmbientSim, ambRand } from '../public/npc/ambient-crowd.js';
 
 function street(z) {
@@ -73,19 +75,26 @@ console.log('[PASS] sparse walker slots, companion links, handoffs and clear');
 
 // The same straight streets with a busy or idle CPU. Off-camera bodies
 // keep moving between path samples, including on the first frame back.
-function lookAway(stride, dt = 1/30) {
+function measureWalk(stride, dt, lens) {
   const sim = createAmbientSim(300, ambRand(765));
   let checks = 0;
-  const e = { ...environment(), nets: [{chs:[-103, -93, 87, 100].map(street)}],
+  const rows = lens ? [-148, -124, -102, -95] : [-103, -93, 87, 100];
+  const e = { ...environment(), nets: [{chs:rows.map(street)}],
     pairs:0, density:()=>.08, hidden:()=>{ checks++; return false; } };
   for (let f=0; f<95; f++) sim.frame(dt,e);
   const ids = sim.seed.slice(), x = sim.x.slice(), z = sim.z.slice(), phase = sim.ph.slice();
   const travel = new Float32Array(ids.length);
   checks = 0;
   e.outsideStride = stride;
+  if (lens) walkerProjection(e,lens.camera,lens.height);
   let moving = 0, peak = 0, work;
   for (let f=0; f<72; f++) {
-    sim.outside.fill(f<56 ? 2 : 0);
+    if (!lens) sim.outside.fill(f<56 ? 2 : 0);
+    else if (f===56) {
+      lens.camera.zoom=4;
+      lens.camera.updateProjectionMatrix();
+      walkerProjection(e,lens.camera,lens.height);
+    }
     sim.frame(dt,e);
     if (f===55) work=checks;
     for (let i=0;i<sim.slotEnd;i++) if (sim.ch[i] && sim.seed[i] === ids[i]) {
@@ -102,10 +111,29 @@ function lookAway(stride, dt = 1/30) {
   for (let i=0;i<sim.slotEnd;i++) if (sim.ch[i]) sim.outside[i]=2;
   sim.clear();
   assert.ok(!sim.outside.some(Boolean));
-  return {work,moved,peak};
+  return {work,moved,peak,moving,back:checks-work};
 }
 for (const dt of [1/30,1/60]) {
-  const standard=lookAway(0,dt), busy=lookAway(8,dt);
+  const standard=measureWalk(0,dt), busy=measureWalk(8,dt);
   assert.ok(busy.work < standard.work*.8);
   assert.ok(busy.moved >= standard.moved*.85);
+
+  // All four streets stay in front of the camera. Projecting more
+  // pixels by zoom or a taller render target restores the usual rate.
+  function lens(stride, zoom=1, height=900, eyeZ=0) {
+    const camera=new PerspectiveCamera(70,16/9,.3,3000);
+    camera.position.z=eyeZ;
+    camera.zoom=zoom;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    return measureWalk(stride,dt,{camera,height});
+  }
+  const full=lens(0), distant=lens(8);
+  assert.ok(distant.work < full.work*.8);
+  assert.equal(distant.moved,full.moved);
+  assert.equal(distant.moving,full.moving);
+  assert.equal(distant.back,full.back);
+  assert.deepEqual(lens(8,4),full);
+  assert.deepEqual(lens(8,1,3600),full);
+  assert.deepEqual(lens(8,1,900,-92),full);
 }

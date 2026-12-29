@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { outsideStride, fullWalkerLimit, outerWalkerLimit } from '../public/npc/ambient-budget.js';
 
-// A slow CPU only changes the path cadence behind the camera.
+// Allow longer path sampling only under sustained CPU pressure.
 assert.equal(outsideStride(0,1/60,.6),0);
 assert.equal(outsideStride(0,1/60,.61),8);
 assert.equal(outsideStride(8,1/30,.51),8);

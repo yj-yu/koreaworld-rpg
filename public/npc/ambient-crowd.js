@@ -1,4 +1,4 @@
-import { fullWalkerLimit, outerWalkerLimit, outsideStride } from './ambient-budget.js';
+import { fullWalkerLimit, outerWalkerLimit, outsideStride, walkerProjection } from './ambient-budget.js';
 // Far street crowd: hundreds of cheap pedestrians on the same pavement graph as the near citizens (npc.js chunk nets).
 // The near tier (npc.js active and crowd, about 50 people) keeps the detailed life: names, talk, plans, benches, shops.
 // This tier only walks, so it scales: typed arrays, no per person objects, one sort per frame, no allocation per frame.
@@ -1650,7 +1650,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     ob.length = 0;
     const out2 = (AMB.rOut + 25) ** 2, handoff2 = E.air ? 0 : AMB.cOut ** 2;
     self.fights?.frame(dt);
-    const spacing = E.outsideStride;
+    const spacing = E.outsideStride, view = E.walkerView;
     for (let i = 0; i < slotEnd; i++) {
       if (!ch[i]) continue;
       const dx = x[i] - E.px, dz = z[i] - E.pz, dist2 = dx * dx + dz * dz;
@@ -1690,11 +1690,20 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       const away = calm && hid[i] > 0, lod = calm && (away || dist2 > 75 * 75 || mate[i] < 0 && g3[i] < 0);
       const leader = lod ? turnOf(i) : i;
       let lk = away ? 8 : lod ? dist2 > 110 * 110 ? 4 : 2 : 1;
-      // Let clear, distant paths behind the camera share the CPU
-      // budget with nearby conversations. Unlike hidden walkers they
-      // still move, animate and cast a shadow on every intervening frame.
-      if (spacing && lod && !away && dist2 > 75 * 75 && outside[i] > 1 && outside[leader] > 1)
-        lk = spacing;
+      // Stay outside the 60 m vehicle reaction zone. A group still
+      // samples together when turning away from the camera. Every
+      // visible step and every shadow is drawn even between samples.
+      if (spacing && lod && !away && dist2 > 60 * 60) {
+        if (outside[i] > 1 && outside[leader] > 1)
+          lk = dist2 > 75 * 75 ? spacing : 4;
+        else if (view && dist2 > 75 * 75 && !hold[i] && !ch[i].strideGain) {
+          // Depth in the current lens, including zoom. Leave a close-up
+          // on the usual schedule even with the player far from the camera.
+          const depth = -(view[2] * x[i] + view[6] * (y[i] + .9) + view[10] * z[i] + view[14]);
+          if (dist2 > 110 * 110 && depth > E.tinyDepth) lk = spacing;
+          else if (depth > E.smallDepth) lk = 4;
+        }
+      }
       far[i] = lod ? lk : 0;
       if (lod && (leader + frameN) & (lk - 1)) {
         owed[i] += dt; stats.walk++; if (away) continue; const ex = vxS[i] * dt, ez = vzS[i] * dt; x[i] += ex; z[i] += ez;
@@ -2025,13 +2034,13 @@ export function createAmbientCrowd(o) {
   const CASES = ['#17181b', '#2b2f3a', '#d9d6cf'];
   function phoneUp(H, YW, sd) { pm.makeRotationY(YW + 2.4).setPosition(H[0], H[1] + .045, H[2]); W.thing('phone', pm, CASES[(sd >>> 9) % 3]); }
   const HOW = { plain: false, waiting: false, held: false, tipsy: false, turn: 0, seen: true, fall: 0, bed: false };
-  function drawPeople(dt, E, camera) {
+  function drawPeople(dt, E, camera, height) {
     const { x, y, z, yaw, ph, gait, fade, ch, hd, seed, mate, st, tp } = sim, T = sim.tail, tk = T.clk;
     const TN = sim.tailEnd; // Limit this draw pass to occupied slots.
     const solid = E.show ?? 1, wet = U ? E.umb || 0 : 0; if (U) U.n = 0;
     if ((wet > 0) !== umbOn) { umbOn = wet > 0; umbT = styClock < 3 ? -1e9 : styClock; if (wet > 0) umbS = wet; }
     const share = umbOn ? wet : umbS, umbAge = styClock - umbT, open = sd => share > 0 && (umbOn ? umbAge >= 2 + ((sd >>> 17) % 64) * .9 : umbAge < 2 + ((sd >>> 17) % 64) * .9) && (sd >>> 5) % 100 < share * 100;
-    W.begin(dt, camera, o.height?.() || globalThis.__game?.renderer?.domElement.height || 900);
+    W.begin(dt, camera, height);
     HOW.plain = !!E.air; // from the air: nobody gets a full body, and whoever is out of the picture is left out
     const { outside, g3 } = sim;
     const fights = sim.fights?.size ? sim.fights : null, falls = sim.falls.size ? sim.falls : null;
@@ -2103,10 +2112,12 @@ export function createAmbientCrowd(o) {
     tctx.t = styClock + dt;
     tctx.umbrella = false;
     E.outsideStride = spacing = outsideStride(spacing,dt,ms);
+    const height = o.height?.() || globalThis.__game?.renderer?.domElement.height || 900;
+    walkerProjection(E, camera, height);
     sim.frame(dt, E);
     syncHail();
     styClock += dt;
-    drawPeople(dt, E, camera); spent(t0, E);
+    drawPeople(dt, E, camera, height); spent(t0, E);
   }
   function spent(t0, E) {
     const tq = performance.now() - t0; ms = ms * .95 + tq * .05; spentT += tq;
