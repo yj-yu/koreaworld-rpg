@@ -118,7 +118,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   const defMieG = su.mieDirectionalG.value;
   const clearDensity = su.cloudDensity?.value ?? 0;
 
-  const pmrem = new SkyProbe(renderer), envScene = new THREE.Scene(), envSky = new Sky();
+  const envScene = new THREE.Scene(), envSky = new Sky();
   envSky.scale.setScalar(10);
   // The reflection and visible sky sample the same moving sun and clouds.
   // Only the solar disc and the glow on the horizon differ in the probe.
@@ -151,16 +151,73 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
       .then(([m, d]) => { if (disposed) return; starMod = m; if (skyglow.value === 1) skyglow.value = glowAt(); stars = m.createStarSky(THREE, d); scene.add(stars.points); starSet(); }).catch(() => {});
   }
   const probeSize = () => QUALITY[quality][3];
-  let daylight;
+  const gl = renderer.isWebGLRenderer && renderer.getContext?.(), initialSky = scene.environment;
+  let daylight, pmrem, restoring, resume, probeError;
+  // A lost device can make createShader return null before the canvas event
+  // arrives. Never use that cube, even if the driver returned a target.
+  function releaseProbe() {
+    if (!envRT) return;
+    if (scene.environment === envRT.texture) scene.environment = initialSky;
+    envRT.dispose(); envRT = null;
+  }
+  function loseProbe() {
+    if (disposed || restoring) return;
+    restoring = new Promise(resolve => { resume = resolve; });
+    releaseProbe();
+    pmrem?.dispose(); pmrem = null;
+  }
+  async function waitForSky() {
+    if (gl && gl.isContextLost()) loseProbe();
+    while (restoring) await restoring;
+    if (probeError) throw probeError;
+  }
   function refreshProbe() {
+    if (disposed || restoring) return;
+    if (gl && gl.isContextLost()) return loseProbe();
     daylight?.update(TOD_PRESETS[todIndex].id, ocv, dsv);
-    envRT?.dispose();
-    envRT = pmrem.fromScene(envScene, 0, .1, 100, { size: probeSize() });
+    releaseProbe(); // One reflection target at a time, including high quality.
+    const source = pmrem ||= new SkyProbe(renderer);
+    const { autoClear, autoClearColor, autoClearDepth, autoClearStencil } = renderer;
+    const xr = renderer.xr?.enabled, background = envScene.background;
+    let target;
+    try {
+      target = source.fromScene(envScene, 0, .1, 100, { size: probeSize() });
+    } catch (e) {
+      // Three can leave the renderer pointing at a cube face if a draw throws.
+      Object.assign(renderer, { autoClear, autoClearColor, autoClearDepth, autoClearStencil });
+      if (renderer.xr) renderer.xr.enabled = xr;
+      envScene.background = background;
+      if (source !== pmrem) return;
+      if (gl && gl.isContextLost()) return loseProbe();
+      throw e;
+    }
+    if (source !== pmrem || gl && gl.isContextLost()) {
+      target.dispose();
+      if (source === pmrem) loseProbe();
+      return;
+    }
+    probeError = null; envRT = target;
     scene.environment = envRT.texture;
   }
 
-  // The probe lives on the graphics card only. After a lost context everything stood in its shade until the weather or the hour changed.
-  const probeAgain = () => { if (envRT && !disposed) refreshProbe(); };
+  // Three registered its own restore listener first. Rebuild once with the
+  // current weather and quality, even when the first bake never finished.
+  function probeAgain() {
+    if (!restoring || disposed || gl && gl.isContextLost()) return;
+    const done = resume;
+    restoring = resume = null;
+    try {
+      renderer.resetState?.();
+      if (renderer.shadowMap) renderer.shadowMap.never = quality === 'low';
+      refreshProbe();
+    } catch (e) {
+      // The tile workers may finish after the restore event. Surface the
+      // error at the next boot barrier even if nobody was waiting yet.
+      probeError = e;
+      console.warn('Sky reflection recovery failed', e);
+    } finally { done(); }
+  }
+  renderer.domElement?.addEventListener?.('webglcontextlost', loseProbe);
   renderer.domElement?.addEventListener?.('webglcontextrestored', probeAgain);
 
   const _fg = new THREE.Color(), _f2 = new THREE.Color();
@@ -526,8 +583,10 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     if (disposed) return; disposed = true;
     if (import.meta.env?.DEV) lab?.dispose();
     if (envRT) { if (scene.environment === envRT.texture) scene.environment = null; envRT.dispose(); envRT = null; }
+    renderer.domElement?.removeEventListener?.('webglcontextlost', loseProbe);
     renderer.domElement?.removeEventListener?.('webglcontextrestored', probeAgain);
-    pmrem.dispose(); scene.remove(moon.mesh); moon.dispose(); if (stars) { scene.remove(stars.points); stars.dispose(); }
+    resume?.(); restoring = resume = probeError = null;
+    pmrem?.dispose(); scene.remove(moon.mesh); moon.dispose(); if (stars) { scene.remove(stars.points); stars.dispose(); }
     envScene.traverse(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
   }
 
@@ -551,6 +610,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     });
   }
   return {
+    waitForSky,
     syncTime(id) { return applyTod(TOD_PRESETS.findIndex(p => p.id === id)); },
     applyTod: (...args) => globalThis.__game?.online?.hour == null ? lock.applyTod(...args) : TOD_PRESETS[todIndex],
     pinTod: lock.pinTod, get pinnedTod() { return lock.pinnedTod; },

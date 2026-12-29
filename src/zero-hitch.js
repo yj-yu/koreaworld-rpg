@@ -47,6 +47,7 @@ export function registerCutaway(materials, opacity = .34) {
 export function createZeroHitch({ renderer, scene, camera }) {
   const cA = (o, alternate = false) => {
     try {
+      if (gl?.isContextLost?.()) return Promise.resolve();
       if (!skipOk || !gl?.fenceSync || !renderer.isWebGLRenderer) return Promise.resolve(renderer.compileAsync?.(o, camera, scene)).catch(() => {});
       // Keep both shadow variants. Three's compileAsync polls immediately, while earlier
       // draws are still queued, and the next compile can change currentProgram.
@@ -99,6 +100,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   const programReady = p => !p?.program || !p.isReady || checked.has(p) || (!waiting(p) && p.isReady());
   let capturing = false;
   const gate = o => {
+    if (gl?.isContextLost?.()) return;
     if (gated.has(o)) return; // 가려진 물체를 뗐다 다시 붙이면(프로필 사진) 가림 값 false를 원래 값으로 기억해 영영 안 보였다
     // compileAsync는 경량 three 빌드에서 빠져 있어 compile(제출만, 비차단) 뒤 프로그램 isReady를 직접 확인한다
     // Only what is shown: hidden templates, other levels and parts switched on later are built when first drawn (the skip below
@@ -110,7 +112,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
     gates.add(open); gated.add(o);
     const poll = () => {
       if (!live) return;
-      if (performance.now() - t0 > BUILDING) return open();
+      if (performance.now() - t0 > BUILDING || gl?.isContextLost?.()) return open();
       for (const m of ms) {
         const p = props.get(m).currentProgram;
         if (p && !checked.has(p) && !p.isReady()) { tid = setTimeout(poll, 10); return; }
@@ -125,7 +127,16 @@ export function createZeroHitch({ renderer, scene, camera }) {
   };
   let patchedAdd = null;
   if (asyncOk) {
-    patchedAdd = function (...a) { const r = add0.apply(this, a); try { if (asyncOk && inScene(this)) for (const o of a) if (o?.isObject3D && fresh(o)) gate(o); } catch (e) { asyncOk = false; console.warn('async compile off', e); } return r; };
+    patchedAdd = function (...a) {
+      const r = add0.apply(this, a);
+      try {
+        if (asyncOk && inScene(this)) for (const o of a) if (o?.isObject3D && fresh(o)) gate(o);
+      } catch (e) {
+        // The first tiles can still arrive while the phone restores WebGL.
+        if (!gl?.isContextLost?.()) { asyncOk = false; console.warn('async compile off', e); }
+      }
+      return r;
+    };
     Ob.add = patchedAdd;
   }
 

@@ -35,6 +35,32 @@ function rig({ ext = true, gl = null } = {}) {
 let n = 0;
 const test = async (name, fn) => { skew = 0; await fn(); n++; console.log('[PASS]', name); };
 
+await test('WebGL interruption during the opening tiles leaves later shader preparation enabled', async () => {
+  let lost = true, attempted = 0, built = 0;
+  const { scene, renderer, zh } = rig({ gl: { isContextLost: () => lost } });
+  renderer.compile = () => {
+    if (lost) { attempted++; throw new Error('context lost'); }
+    built++;
+    return [];
+  };
+  renderer.compileAsync = renderer.compile;
+  try {
+    scene.add(new THREE.Mesh());
+    await warmObj(new THREE.Mesh());
+    lost = false;
+    scene.add(new THREE.Mesh());
+    assert.equal(attempted, 0);
+    assert.equal(built, 1);
+    // A loss in the middle of a call must not turn the optimization off.
+    renderer.compile = () => { lost = true; throw new Error('context lost during compile'); };
+    scene.add(new THREE.Mesh());
+    lost = false;
+    renderer.compile = () => { built++; return []; };
+    scene.add(new THREE.Mesh());
+    assert.equal(built, 2);
+  } finally { zh.dispose(); }
+});
+
 await test('scene and stepped warmup submit live materials only and release their probe geometry', () => {
   const { zh, scene, renderer } = rig();
   const wall = new THREE.MeshStandardMaterial(), pane = new THREE.MeshBasicMaterial({ transparent: true });

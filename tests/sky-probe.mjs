@@ -229,9 +229,99 @@ try {
     assert.equal(renderer.shadowMap.enabled,level!=='low');
   }
   built.dispose();
+
+  // A phone can revoke WebGL before the first reflection exists, or partway
+  // through rendering the cube. An incomplete target cannot light a new frame.
+  for (const mode of ['before', 'throw', 'return', 'after', 'dispose']) {
+    const canvas = new EventTarget(), world = new Scene(), placeholder = world.environment = {};
+    world.fog = new Fog();
+    let lost = mode === 'before', failed = false, attempts = 0;
+    const gl = { isContextLost: () => lost };
+    const gpu = {
+      domElement: canvas, isWebGLRenderer: true, getContext: () => gl,
+      xr: { enabled: true }, autoClear: false, resetState() { this.target = null; },
+      setPixelRatio() {}, shadowMap: { enabled: true },
+    };
+    const writes = [], generators = new Set();
+    const lose = () => { lost = true; canvas.dispatchEvent(new Event('webglcontextlost')); };
+    const restore = () => { lost = false; canvas.dispatchEvent(new Event('webglcontextrestored')); };
+    SkyProbe.prototype.fromScene = function (dome) {
+      assert(!lost, 'no shader allocation on a lost context');
+      generators.add(this);
+      if (attempts++ === 0 && (mode === 'throw' || mode === 'return')) {
+        lost = true; // The event can be delivered later than the exception.
+        if (mode === 'throw') {
+          gpu.xr.enabled = false;
+          gpu.autoClear = true;
+          gpu.target = {};
+          dome.background = {};
+          throw new TypeError('shaderSource requires a WebGLShader');
+        }
+      } else {
+        assert.equal(dome.background, null);
+        assert.equal(gpu.xr.enabled, true);
+        assert.equal(gpu.autoClear, false);
+        assert(!gpu.target);
+      }
+      if (failed) throw new Error('unrelated sky error');
+      const target = { texture: {}, freed: 0, dispose() { assert.equal(++this.freed, 1); } };
+      writes.push(target);
+      return target;
+    };
+    const cycle = createEnvironment({ scene: world, sky: new Sky(), renderer: gpu, sunDir: new Vector3(), hemi: new HemisphereLight(), sun: new DirectionalLight() });
+    if (mode === 'before') assert.equal(attempts, 0);
+    if (lost) assert.equal(world.environment, placeholder);
+    lose();
+    cycle.setQuality('low', false, true);
+    gpu.shadowMap = { enabled: false }; // Three replaces this object during restoration.
+    const wait = cycle.waitForSky();
+    assert(wait instanceof Promise);
+    const before = attempts;
+    cycle.setOvercast(.8);
+    assert.equal(attempts, before);
+    if (mode === 'dispose') cycle.dispose();
+    restore();
+    await wait;
+    assert.equal(attempts, before + (mode === 'dispose' ? 0 : 1));
+    if (mode !== 'dispose') {
+      assert.equal(gpu.shadowMap.never, true);
+      assert.equal(world.environment, writes.at(-1).texture);
+      assert.equal(generators.size, before + 1);
+      lose(); restore();
+      assert.equal(attempts, before + 2);
+      assert.equal(world.environment, writes.at(-1).texture);
+      if (mode === 'before' || mode === 'after') {
+        // Restore can come while the tile workers still own the boot promise.
+        // A failed sky rebuild must reach both early and late subscribers.
+        lose();
+        const first = mode === 'before' ? cycle.waitForSky() : null;
+        failed = true;
+        const warn = console.warn, messages = [];
+        try {
+          console.warn = (what, e) => messages.push([what, e?.message]);
+          restore();
+        } finally { console.warn = warn; }
+        assert.deepEqual(messages, [['Sky reflection recovery failed', 'unrelated sky error']]);
+        if (first) await assert.rejects(first, /unrelated sky error/);
+        await assert.rejects(async () => cycle.waitForSky(), /unrelated sky error/);
+        failed = false;
+        cycle.setOvercast(0);
+        await cycle.waitForSky();
+        assert.equal(world.environment, writes.at(-1).texture);
+      } else {
+        failed = true;
+        assert.throws(() => cycle.setOvercast(0), /unrelated sky error/);
+      }
+      cycle.dispose();
+    }
+    assert(writes.every(t => t.freed === 1));
+    const n = attempts;
+    lose(); restore();
+    assert.equal(attempts, n, 'a closed sky never rebuilds');
+  }
 } finally {
   delete SkyProbe.prototype.fromScene;
   if (win) globalThis.window=win; else delete globalThis.window;
   if (doc) globalThis.document = doc; else delete globalThis.document;
 }
-console.log('[PASS] One probe per wet preset and clear cloud density restored');
+console.log('[PASS] Sky reflection at startup, context recovery and weather changes');

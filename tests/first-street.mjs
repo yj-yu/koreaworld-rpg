@@ -29,14 +29,19 @@ const a = src.indexOf('const tiles = !firstPin');
 const boot = src.slice(a, src.indexOf("} catch (e) { $('ld-status')", a));
 async function firstMesh({ forceLow, lite, touch, saved, weak } = {}) {
   let quality = 'high', built;
+  const order = [];
   await runInNewContext('(async () => {' + boot + '})()', {
     P: {}, firstPin: null, renderer: {}, scene: {}, camera: {}, sky: {}, sun: {}, sunDir: {}, hemi: {}, terrainOverview: null,
-    toast() {}, createEnvironment: () => ({ setQuality(q, auto, now) { assert.ok(now); quality = q; } }),
-    streamer: { async ensureInitial() { await 0; built = quality; } },
+    toast() {}, createEnvironment: () => ({
+      setQuality(q, auto, now) { assert.ok(now); quality = q; },
+      async waitForSky() { order.push('wait'); await 0; order.push('restored'); },
+    }),
+    streamer: { async ensureInitial() { await 0; built = quality; order.push('tiles'); } },
     forceLow, lite, localStorage: { getItem: () => JSON.stringify({ q: saved }) },
     qP: new URLSearchParams({ touch: touch ? '1' : '0' }), weakChip: () => weak, D: {},
-    step() {}, UI: { st: [] }, makeMap() {}, manifest: {},
+    step() { order.push('prewarm'); }, UI: { st: [] }, makeMap() {}, manifest: {},
   });
+  assert.deepEqual(order, ['tiles', 'wait', 'restored', 'prewarm']);
   return built;
 }
 assert.equal(await firstMesh({ forceLow: true, saved: 'high' }), 'low');
