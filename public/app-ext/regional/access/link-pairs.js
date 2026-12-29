@@ -1,4 +1,4 @@
-import { copyStop, appendStop } from './plan.js';
+import { copyStop, appendStop, samePlace } from './plan.js';
 
 const LIMIT = 8;
 const RADIUS = 30000;
@@ -133,17 +133,21 @@ export function rankPairs(places, origin, destination, destinations) {
   return rankStationPairs(places, origin, destination, destinations, 2);
 }
 
-export function rankStationPairs(places, origin, destination, destinations, slots) {
+export function rankStationPairs(places, origin, destination, destinations, slots, reuse) {
   const a = copyStop(origin), b = copyStop(destination);
   const result = [];
   places.forEach(([, x, z], from) => {
     const dx = x - a[3], dz = z - a[4];
     if (Math.abs(dx) > RADIUS || Math.abs(dz) > RADIUS) return;
-    const start = Math.hypot(dx, dz);
+    // Timetable pins representing an existing station need no extra
+    // slot. Coach graph points are approximate and supply no matcher.
+    let start = Math.hypot(dx, dz);
+    if (start && start <= 2 && reuse?.(places[from], a)) start = 0;
     if (start > RADIUS) return;
     destinations(from, to => {
       const [, tx, tz] = places[to];
-      const end = Math.hypot(tx - b[3], tz - b[4]);
+      let end = Math.hypot(tx - b[3], tz - b[4]);
+      if (end && end <= 2 && reuse?.(places[to], b)) end = 0;
       if (end > RADIUS) return;
       const total = start + end;
       if (result.length === LIMIT && total > result[LIMIT - 1].total &&
@@ -172,7 +176,8 @@ export function rankStationPairs(places, origin, destination, destinations, slot
 // information where the player already selected a terminal as an endpoint.
 export function insertRide(stops, leg, kerbs) {
   const result = stops.slice(0, leg + 1);
-  const same = (a, b) => a[3] === b[3] && a[4] === b[4];
+  const same = (a, b) => (a[3] === b[3] && a[4] === b[4]) ||
+    (b[1] === '기차역' && samePlace(a, b));
   if (!same(stops[leg], kerbs[0])) result.push(kerbs[0]);
   if (!same(stops[leg + 1], kerbs[1])) result.push(kerbs[1]);
   return result.concat(stops.slice(leg + 1)).reduce(appendStop, []);

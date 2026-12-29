@@ -1,7 +1,7 @@
 import { read } from '../lookup.js';
 import { departures, timetable, trainStop } from './rail-data.js';
 import { rankStationPairs } from './link-pairs.js';
-import { MAX_STOPS } from './plan.js';
+import { MAX_STOPS, sameStation } from './plan.js';
 
 function checkDay(day) {
   if (!Number.isInteger(day) || day < 0 || day > 6) throw Error('Invalid service day');
@@ -68,10 +68,9 @@ const REACH = 30000; // metres per endpoint, as in rankStationPairs and the trai
 // ranking so an unusable service cannot displace a usable ninth choice.
 function repeats(place, endpoint, stops) {
   const x = place[1], z = place[2];
-  if (x === endpoint[3] && z === endpoint[4]) return false;
+  if ((x === endpoint[3] && z === endpoint[4]) || sameStation(place, endpoint)) return false;
   for (let i = 0; i < stops.length; i++) {
-    const s = stops[i];
-    if (x === s[3] && z === s[4] && place[0] === s[0] && stationPin(s)) return true;
+    if (sameStation(place, stops[i])) return true;
   }
   return false;
 }
@@ -89,7 +88,7 @@ export function trainsBetween(data, day, a, b, stops = [a, b]) {
       if (Math.abs(p[1] - b[3]) > REACH || Math.abs(p[2] - b[4]) > REACH) return;
       if (!check || !repeats(p, b, stops)) visit(to);
     });
-  }, MAX_STOPS - stops.length);
+  }, MAX_STOPS - stops.length, sameStation);
 }
 
 // Verify both labels and coordinates against the actual departure page.
