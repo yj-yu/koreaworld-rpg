@@ -4,7 +4,7 @@
 // Desktop dialogue supplies a view of just the resident in the current
 // conversation. The full street observer keeps its original defaults.
 export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
-                      g=globalThis.__game,s=globalThis.__seoulsim,askMeal=false) {
+                      g=globalThis.__game,s=globalThis.__seoulsim,askDay=false) {
   if (!g?.npc || !g.st?.pos || !Number.isSafeInteger(limit) || limit<1) return null;
   const me=g.residentBody?.person?.uuid ?? g.npc.life?.n?.uuid;
   const visible=new Map(), p=g.st.pos;
@@ -102,29 +102,40 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
     }
   }
   const sameActivity=(a,b)=>a[2]===b[2] && a[3]===b[3] && a[6]===b[6];
-  // Only an open conversation asks beyond the next activity. Walk the
-  // shared day in order. A missing row, overlap or unknown stop leaves
-  // the answer open. Do not mistake a cafe or an errand for a meal.
-  function nextMeal(n,person,now,row) {
-    // The first stop can round to the current minute. Only the meal's
-    // own boundary decides whether it has a time we can announce.
-    if (!row.next || !calendar.isMealActivity || calendar.isMealActivity(now[2])) return;
+  // Only the current F8 partner looks past the next activity. Read
+  // one continuous part of today's shared calendar. A trip home, a
+  // meal on arrival and time to rest can have three different starts.
+  function laterToday(n,person,now,row) {
+    if (!row.next) return;
     const plan=n.plan,start=plan.indexOf(now);
     if (start<0) return;
-    let prev=now;
+    let meal=!calendar.isMealActivity || calendar.isMealActivity(now[2]);
+    let homeward=now[2]==='commute_transit' && now[3]==='home';
+    let rest=false,prev=now;
+    const mark=(kind,at)=>{
+      const minute=Math.round(at*60);
+      if (minute>hour*60 && minute<1440) {
+        row[kind+'Minute']=minute;
+        row[kind+'In']=minute-Math.floor(hour*60+1e-7);
+      }
+    };
     for (let i=start+1;i<plan.length && prev[1]<24;i++) {
       const slot=plan[i],at=prev[1];
       if (!slot || slot[0]!==at || !(slot[1]>at && slot[1]<=24) || !Number.isFinite(slot[1]) ||
           calendar.planAt(person,at)!==slot) return;
-      if (calendar.isMealActivity(slot[2])) {
-        const minute=Math.round(at*60);
-        if (minute>hour*60 && minute<1440) {
-          row.mealMinute=minute;
-          row.mealIn=minute-Math.floor(hour*60+1e-7);
+      if (!sameActivity(prev,slot)) {
+        const next=intention(n,prev,slot,true);
+        if (!next) return;
+        if (!meal && next==='meal') { meal=true;mark('meal',at); }
+        if (!homeward && next==='homeward') {
+          homeward=true;
+          mark('homeward',at);
+          if (prev[2]==='work_focus' && prev[3]==='work' && row.homewardMinute)
+            row.fromDuty=school(n)?'class':'shift';
         }
-        return;
+        if (!rest && slot[2]==='home_rest' && slot[3]==='home') { rest=true;mark('rest',at); }
+        if (meal && homeward && rest) return;
       }
-      if (!sameActivity(prev,slot) && !intention(n,prev,slot,true)) return;
       prev=slot;
     }
   }
@@ -216,7 +227,7 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
         row.need=need;
         row.cue??=need;
       }
-      if (askMeal && talking && boundary) nextMeal(n,person,now,row);
+      if (askDay && talking && boundary) laterToday(n,person,now,row);
     } catch { /* Keep the visible action when a transient plan is incomplete. */ }
   }
   // The street can keep running behind a restaurant window. In a guest

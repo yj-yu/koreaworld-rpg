@@ -7,7 +7,8 @@ import vm from 'node:vm';
 import { download, localAi, cpuOptions, installBytes } from '../apps/desktop/local-ai.js';
 import { conversation, scene, turn } from '../apps/desktop/dialogue.js';
 import { streetMemory,residentVoice } from '../tools/pc/world/street-memory.mjs';
-import { npkTrait,getNpcTemplates,setNpcTemplates } from '../public/npc/core.js';
+import { npkTrait,planAt,getNpcTemplates,setNpcTemplates } from '../public/npc/core.js';
+import { isMealActivity,varyDay } from '../public/npc/work-day.js';
 import { citizenMemory } from '../public/npc/citizen-memory.js';
 import { friendIds,sharedOrder } from '../public/npc/bond-greeting.js';
 import { promiseState } from '../public/npc/citizen-promise.js';
@@ -671,6 +672,95 @@ for (const ko of [true,false]) {
     assert.doesNotMatch((await ask(meal)).text,/[0-9]/);
   } finally {delete globalThis.window;}
 }
+// Use the actual night shift and breakfast from work-day. A person
+// leaving at six plans to eat before they have time to rest at home.
+for (const ko of [true,false]) {
+  const npc={uuid:'worker-6',occupation:'생산직',age:37};
+  const plan=npc.plan=varyDay([[0,8,'home_rest','home'],[8,9,'commute_transit','work'],
+    [9,17,'work_focus','work'],[17,18,'commute_transit','home'],[18,24,'home_rest','home']],npc);
+  const actor={npc,x:1,y:0,z:0,activity:'work_focus'};
+  const game={renderer:{},hour:5.25,st:{pos:{x:0,y:0,z:0}},npc:{active:[actor],talkingTo:npc.uuid}};
+  let energy=.15;
+  const calendar={planAt,isMealActivity,dailyNeeds:()=>({ene:energy,hun:.8,soc:.7,fun:.65})};
+  const calls=[];
+  let change=()=>{};
+  const ai={close(){},run(_,id,messages){
+    calls.push(messages);
+    change();
+    return ko?'쉴 생각에 마음이 한결 편해져요.':'I’m looking forward to a rest.';
+  }};
+  globalThis.window={__game:game,__koopDetail:{calendar}};
+  try {
+    const read=()=>scene(sense),sample=await read();
+    assert.equal(sample.facts.homewardMinute,360);
+    assert.equal(sample.facts.mealMinute,405);
+    assert.equal(sample.facts.restMinute,435);
+    assert.equal(sample.facts.restIn,120);
+    const nearby=sense(1,calendar,game,null).people[0];
+    assert.ok(!('restMinute' in nearby || 'homewardMinute' in nearby));
+    assert.ok(!JSON.stringify(sample.facts).includes('breakfast_local'));
+    const chat=conversation(ai,read,ko),{revision}=chat.sync(sample);
+    const ask=(text,directOnly=true)=>chat.ask({isDestroyed:()=>false,send(){}},'small',{text,revision,directOnly});
+    const home=ko?'집에 언제 가세요?':'When do you head home?';
+    const rest=ko?'언제 쉴 수 있어요?':'When can you rest?';
+    const feel=ko?'기대되세요?':'Are you looking forward to it?';
+    const later=ko?'그럼 몇 시쯤요?':'What time?';
+    const left=ko?'몇 분 남았어요?':'How long is left?';
+    for (const q of [home,rest]) {
+      const tag=turn(sample,q,ko);
+      const style=tone=>turn({...sample,tone},feel,ko,tag);
+      assert.notEqual(style('quiet').system,style('outgoing').system);
+      assert.doesNotMatch(style('careful').system,/careful|worker|[0-9]/);
+    }
+    const atRest=ko?/오전 7시 15분/:/7:15 am/;
+    assert.match((await ask(home)).text,ko?/오전 6시/:/6:00 am/);
+    assert.match((await ask(left)).text,/45/);
+    assert.match((await ask(ko?'다음 식사는 언제예요?':'When is your next meal?')).text,ko?/6시 45분/:/6:45 am/);
+    assert.match((await ask(rest)).text,atRest);
+    const shift=ko?'몇 시에 퇴근하세요?':'When do you get off work?';
+    const school=ko?'하교는 언제 해요?':'When do you leave school?';
+    const six=ko?/오전 6시/:/6:00 am/;
+    assert.match((await ask(shift)).text,six);
+    assert.doesNotMatch((await ask(school)).text,/[0-9]/);
+    assert.doesNotMatch((await ask(ko?'집에 언제 도착해요?':'When will you get home?')).text,/[0-9]/);
+    calendar.storyRole=()=> 't';
+    assert.doesNotMatch((await ask(shift)).text,/[0-9]/);
+    assert.match((await ask(school)).text,six);
+    delete calendar.storyRole;
+    assert.doesNotMatch((await ask(later)).text,/[0-9]/,'the same minute for a different activity is stale');
+    await ask(rest);
+    assert.equal(calls.length,0);
+    const feeling=await ask(feel,false);
+    assert.match(feeling.text,ko?/쉴/:/rest/);
+    assert.equal((await ask(feel,false)).text,feeling.text);
+    assert.match((await ask(ko?'왜요?':'Why?')).text,ko?/피곤/:/tired/);
+    assert.equal(calls.length,1);
+    assert.doesNotMatch(JSON.stringify(calls),/worker|clock|breakfast|출근|퇴근|기대되세요|[0-9]/);
+    game.hour=6.25;
+    assert.match((await ask(left)).text,/60/);
+    assert.match((await ask(later)).text,atRest);
+    assert.equal((await ask(feel,false)).text,feeling.text);
+    assert.equal(calls.length,1,'keep a reviewed line through a reason and a clock check');
+    assert.doesNotMatch((await ask(home)).text,/[0-9]/,'do not report a departure that has passed');
+    await ask(rest);
+    change=()=>{plan[2][1]=plan[3][0]=7.5;};
+    assert.equal(await ask(feel,false),undefined,'changed rest invalidates an outstanding reply');
+    change=()=>{};
+    assert.match((await ask(rest)).text,ko?/7시 30분/:/7:30 am/);
+    energy=.9;
+    assert.doesNotMatch((await ask(feel,false)).text,/피곤|쉴|tired|relief/);
+    assert.equal(calls.length,2);
+    game.hour=5.25;
+    for (const [index,key,value] of [[1,1,6.5],[2,2,'unknown'],[3,3,'work'],[3,1,24.1]]) {
+      const was=plan[index][key];plan[index][key]=value;
+      assert.doesNotMatch((await ask(rest)).text,/[0-9]/);
+      plan[index][key]=was;
+    }
+    plan[1][3]='visit7';
+    assert.doesNotMatch((await ask(home)).text,/[0-9]/,'a ride to an unknown place is not a trip home');
+    assert.match((await ask(rest)).text,/30/,'an explicit rest remains on the schedule');
+  } finally { delete globalThis.window; }
+}
 // A schedule describes an intention. A person who waves outside can
 // still have "home" on their calendar, even after bedtime.
 {
@@ -856,11 +946,13 @@ for (const ko of [true,false]) {
       assert.equal(await ask(again),feeling);
       assert.match(await ask(why),ko?guide?/설명/:/알려 주셨/:guide?/guidance/:/way to go/);
       assert.equal(requests.length,n+1);
-      await ask(who,true);
       const arrived=await ask(ko?(guide?'그분은 잘 찾아가셨나요?':'길 찾았어요?'):
         (guide?'Did they get there?':'Did you find the way?'));
       assert.match(arrived,ko?guide?/모르겠어요/:/방향은 안내받았어요/:guide?/don’t know/:/right direction/);
+      assert.equal(await ask(how),feeling,'a clarification does not replace the feeling');
       assert.equal(requests.length,n+1);
+      await ask(who,true);
+      assert.match(await ask(why),ko?guide?/물어보시/:/방향|어느 쪽/:guide?/asked/:/which way/);
     }
   } finally { delete globalThis.window; }
 }

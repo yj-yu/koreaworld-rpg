@@ -119,10 +119,10 @@ function meetingThought(s, ko, tag, reason = false) {
   if (row.cue === 'witness' || facts.live)
     return { direct:ko ? '지금은 그 얘기를 할 겨를이 없어요.' : 'I can’t talk about that right now.' };
   if (reason && !tag.mood && tag.role.startsWith('ask_'))
-    return { direct:ko ? '어느 쪽으로 가야 할지 확인하려고요.' : 'I wanted to check which way to go.' };
+    return { meeting:tag, direct:ko ? '어느 쪽으로 가야 할지 확인하려고요.' : 'I wanted to check which way to go.' };
   if (reason && !tag.mood && tag.role.startsWith('guide_'))
-    return { direct:ko ? '길을 물어보시길래 알려 드렸어요.' : 'They asked me for directions.' };
-  if (reason) return { direct:afterMeeting[tag.mood]?.[at + 3] ||
+    return { meeting:tag, direct:ko ? '길을 물어보시길래 알려 드렸어요.' : 'They asked me for directions.' };
+  if (reason) return { meeting:tag, direct:afterMeeting[tag.mood]?.[at + 3] ||
     (ko ? '왜 마주쳤는지는 잘 모르겠어요.' : 'I’m not sure why we crossed paths.') };
   const mood = tag.role.startsWith('ask_') ? 'relief' : tag.role.startsWith('guide_') ? 'helpful' :
     facts.need === 'tired' || s.tone === 'quiet' || s.tone === 'careful' ? 'ease' :
@@ -173,6 +173,15 @@ const anticipation = {
   visit:['talk','만나서 이런저런 얘기 나눌 생각에 설레요.','I’m excited about having a good chat.',/이야기|수다|얘기|대화|\b(?:chat|talk|conversation)\b/i,'얘기를 나눌 생각에'],
   walk:['break','바람 쐴 생각에 벌써 기분이 좋아요.','The thought of some fresh air lifts my spirits.',/바람|산책|바깥|\b(?:fresh air|walk|outside)\b/i,'바람을 쐴 생각에']
 };
+// Give the model a register for this sentence, never the resident's
+// personality scores, the calendar, or the text of an earlier exchange.
+const relief = {
+  quiet:['마음이 차분해져요','quiet relief'],
+  careful:['한결 마음이 놓여요','a little relief'],
+  outgoing:['기분이 좋아져요','cheerful anticipation'],
+  curious:['벌써 기대돼요','eagerness'],
+  kind:['마음이 편안해져요','gentle relief']
+};
 function lookingAhead(s,ko,row = voice.describe(s.facts),next = s.facts?.next) {
   if (row?.cue === 'witness') return { direct:ko ? '지금은 그 생각을 할 겨를이 없어요.' : 'I can’t think about that right now.' };
   const key = next === 'pause' ? 'rest' : ['hike','dog'].includes(next) ? 'walk' : next;
@@ -181,10 +190,11 @@ function lookingAhead(s,ko,row = voice.describe(s.facts),next = s.facts?.next) {
     return { direct:ko ? '글쎄요, 그때 가 봐야 알 것 같아요.' : 'Hard to say until I get there.' };
   // A complete example tends to be echoed by a small model. Give it the
   // subject and the speaker's register, with no user text or personal data.
-  const feeling = s.tone === 'quiet' || s.tone === 'careful' || s.facts.need === 'tired' ?
-    '마음이 편해져요' : key === 'meal' ? '기분이 좋아요' : '설레요';
+  const style = s.facts.need === 'tired' && Object.hasOwn(relief,s.tone) && relief[s.tone];
+  const gentle = s.tone === 'quiet' || s.tone === 'careful' || s.facts.need === 'tired';
+  const feeling = style?.[0] || (gentle ? '마음이 편해져요' : key === 'meal' ? '기분이 좋아요' : '설레요');
   return { system:ko ? '내 기분을 한국어로 “~' + feeling + '.” 한 문장으로 대답하세요.' :
-    'Rephrase what I look forward to in a short first-person sentence.',
+    'Rephrase what I look forward to in a short first-person sentence.' + (style ? ' Express ' + style[1] + '.' : ''),
     focus:{ looking:key, fallback:thought[ko ? 1 : 2], cue:thought[3], hint:ko ? thought[4] : undefined } };
 }
 
@@ -329,6 +339,7 @@ async function scene(observe) {
       result.facts = { activity:row.activity, doing:current, waiting:row.waiting, last,
         next:row.next, nextMinute:row.nextMinute, nextIn:row.nextIn, dayEnd:row.dayEnd, need:row.need, hobby:row.hobby,
         mealMinute:row.mealMinute, mealIn:row.mealIn,
+        homewardMinute:row.homewardMinute, homewardIn:row.homewardIn, restMinute:row.restMinute, restIn:row.restIn, fromDuty:row.fromDuty,
         met:f?.met, event:newer ? undefined : f?.event, before:newer ? f?.event : f?.before,
         ...(newer || same ? { live } : {}),
         cue:fresh ? 'witness' : f?.met || row.cue || sample.weather };
@@ -337,14 +348,44 @@ async function scene(observe) {
   return result;
 }
 
-// A meal later today can have appointments in front of it. Keep it
-// separate from "what's next", including across the start of a shift.
-function mealAt(s,row = voice.describe(s.facts)) {
+// Keep later appointments separate from the next activity. Only the game
+// reads the clock and calculates how much time is left.
+const daySubjects = {
+  meal:['다음 식사는','식사까지는','My next meal?'],
+  homeward:['집으로 출발하는 건','집으로 출발할 때까지','Heading home?'],
+  rest:['집에서 쉬는 건','집에서 쉴 때까지','Time to rest at home?']
+};
+function laterAt(s,kind,row = voice.describe(s.facts)) {
+  if (!row || !Object.hasOwn(daySubjects,kind) || row.cue === 'witness' || s.facts?.live || s.service) return;
   const f = s.facts;
-  if (!row || row.cue === 'witness' || s.service || ['seated','served','snack'].includes(f.doing)) return;
-  const minute = f.mealMinute;
+  if (!f || ['seated','served'].includes(f.doing) || kind==='meal' && f.doing==='snack') return;
+  const minute = f[kind+'Minute'], left = f[kind+'In'];
   if (Number.isInteger(minute) && minute > 0 && minute < 1440 && minute >= (f.nextMinute ?? 0) &&
-      Number.isInteger(f.mealIn) && f.mealIn > 0 && f.mealIn <= minute) return minute;
+      Number.isInteger(left) && left > 0 && left <= minute) return {
+    kind, minute, left, from:kind==='homeward' ? f.fromDuty : undefined
+  };
+}
+const sameSlot = (a,b) => !!a && !!b && a.kind===b.kind && a.minute===b.minute && a.from===b.from;
+function dayQuestion(short,from) {
+  // Only an uninterrupted change from class or work into the trip
+  // home identifies the departure as leaving school or finishing work.
+  if (/^(?:오늘)?(?:퇴근(?:은|이)?(?:언제|몇시)(?:쯤)?에?|(?:언제|몇시)(?:쯤)?에?퇴근)(?:하세요|해요|하시나요|이에요|예요)$/.test(short) ||
+      /^(?:when|whattime)(?:(?:doyou|willyou)(?:getoff|leave|finish)work|doesyourshiftend)$/.test(short))
+    return from==='shift' ? 'homeward' : 'unknown';
+  if (/^(?:오늘)?(?:하교(?:는|가)?(?:언제|몇시)(?:쯤)?에?|(?:언제|몇시)(?:쯤)?에?하교)(?:하세요|해요|하시나요|예요)$/.test(short) ||
+      /^(?:when|whattime)(?:(?:doyou|willyou)(?:leave|finish)school|doesschoolend)$/.test(short))
+    return from==='class' ? 'homeward' : 'unknown';
+  if (/^(?:오늘)?(?:집에(?:는)?(?:언제|몇시)(?:쯤)?에?|(?:언제|몇시)(?:쯤)?에?집에)도착(?:하세요|해요|하시나요|할거예요)$/.test(short) ||
+      /^(?:when|whattime)(?:doyou|willyou)(?:get|arrive)home$/.test(short)) return 'unknown';
+  if (/^(?:그럼|오늘)?(?:다음)?(?:식사(?:시간)?|밥|끼니)(?:은|는|을|를)?(?:언제|몇시)(?:쯤)?(?:에)?(?:요|예요|이에요|인가요|드세요|드시나요|먹어요|먹나요|먹을거예요|하세요)?$/.test(short) ||
+      /^(?:when|whattime)(?:isyournextmeal|doyoueatnext|doyouplantoeat|willyoueatnext)$/.test(short)) return 'meal';
+  if (/^(?:(?:다음)?(?:식사|밥먹기|끼니)까지(?:얼마나|몇분)남았(?:어요|나요|어)|howlong(?:isit)?untilyournextmeal)$/.test(short)) return 'meal';
+  if (/^(?:그럼|오늘)?(?:집에(?:는)?(?:언제|몇시)(?:쯤)?에?|(?:언제|몇시)(?:쯤)?에?집에)(?:가세요|가시나요|가요|갈거예요|가실거예요)$/.test(short) ||
+      /^(?:when|whattime)(?:doyou|willyou|areyougoingto)(?:head|go)home$/.test(short) ||
+      /^(?:집에갈때까지(?:얼마나|몇분)남았(?:어요|나요)|howlonguntilyou(?:head|go)home)$/.test(short)) return 'homeward';
+  if (/^(?:그럼|오늘)?(?:집에서(?:는)?)?(?:언제|몇시)(?:쯤)?에?(?:집에서)?(?:쉬세요|쉬시나요|쉬어요|쉴수있어요|쉴수있나요)$/.test(short) ||
+      /^(?:when|whattime)(?:doyou|willyou|canyou)(?:getto)?rest(?:athome)?$/.test(short) ||
+      /^(?:집에서쉴때까지(?:얼마나|몇분)남았(?:어요|나요)|howlonguntilyoucanrestathome)$/.test(short)) return 'rest';
 }
 function clockQuestion(left,short) {
   if (!left) return '다음 일정은 몇 시예요?';
@@ -376,12 +417,13 @@ function turn(s, question, ko, previous) {
   // encounter has the same role. Keep this separate from walking together.
   const askedAbout = previous?.meeting;
   if (askedAbout && /^(?:(?:그분(?:은|이)?)?(?:길(?:은|을)?찾았|잘찾아(?:갔|가셨)|도착(?:했|하셨))(?:어요|나요)|did(?:they|you)(?:find(?:it|theway)|getthere|arrive))$/.test(short)) {
+    if (row?.cue === 'witness' || s.facts?.live) return { direct:unknown };
     if (!row?.meeting || askedAbout.serial !== s.meeting || askedAbout.role !== s.facts?.met) return { direct:unknown };
     if (askedAbout.role.startsWith('guide_'))
-      return { direct:ko ? '어느 쪽인지 알려 드렸는데 잘 찾아가셨는지는 모르겠어요.' :
+      return { meeting:askedAbout, direct:ko ? '어느 쪽인지 알려 드렸는데 잘 찾아가셨는지는 모르겠어요.' :
         'I gave directions, but I don’t know if they got there.' };
     if (askedAbout.role.startsWith('ask_'))
-      return { direct:ko ? '가는 방향은 안내받았어요.' : 'Someone pointed me in the right direction.' };
+      return { meeting:askedAbout, direct:ko ? '가는 방향은 안내받았어요.' : 'Someone pointed me in the right direction.' };
     return { direct:unknown };
   }
   if (askedAbout && /^(?:왜(?:요|죠|그렇게느끼세요)|why|howcome)$/.test(short))
@@ -394,24 +436,22 @@ function turn(s, question, ko, previous) {
   const motive = previous?.motive;
   const when=previous && /^(?:(?:그럼|그건)?(?:몇시|언제)(?:쯤)?(?:요|예요|에요|인가요|이세요|야|할수있어요)|whattime|when(?:isthat|canyoudothat)?)$/.test(short);
   const left=previous && /^(?:(?:이제|그럼)?(?:얼마나?|몇분)남았(?:어요|나요|어)|how(?:long|muchtime)(?:is)?left)$/.test(short);
-  const why=(motive || previous?.meal) && /^(?:왜(?:요|죠|그래요|그러세요|기대돼요|기대되세요|그렇게생각하세요)|이유가뭐예요|why(?:(?:is|['’]s)that)?|howcome)$/.test(short);
-  const mealTime=/^(?:그럼|오늘)?(?:다음)?(?:식사(?:시간)?|밥|끼니)(?:은|는|을|를)?(?:언제|몇시)(?:쯤)?(?:에)?(?:요|예요|이에요|인가요|드세요|드시나요|먹어요|먹나요|먹을거예요|하세요)?$/.test(short) ||
-    /^(?:when|whattime)(?:isyournextmeal|doyoueatnext|doyouplantoeat|willyoueatnext)$/.test(short);
-  const mealWait=/^(?:(?:다음)?(?:식사|밥먹기|끼니)까지(?:얼마나|몇분)남았(?:어요|나요|어)|howlong(?:isit)?untilyournextmeal)$/.test(short);
-  const mealTopic = previous?.meal || (!previous?.plan && motive?.need === 'hungry' && motive.meal);
-  const askedMeal = mealTime || mealWait;
-  if (askedMeal || mealTopic && (when || left) || previous?.meal && (why || looking && !explicit)) {
-    const meal = mealAt(s,row);
-    if (!meal || !askedMeal && mealTopic !== meal) return { direct:unknown };
-    if (looking) return { ...lookingAhead(s,ko,row,'meal'), meal };
-    const cause = motive?.need === 'hungry' && motive.meal === meal ? motive : undefined;
-    const hungry = cause && s.facts.need === 'hungry' && row.condition;
-    if (why) return hungry ? { direct:row.condition[i], meal, motive:cause } : { direct:unknown };
-    if (!previous?.meal && !askedMeal && !hungry) return { direct:unknown };
-    const until = left || mealWait;
-    const upcoming = [until ? '식사까지는' : '다음 식사는', 'My next meal?'];
-    const facts = { next:'meal', nextMinute:meal, nextIn:s.facts.mealIn };
-    return { direct:residentReply({upcoming,facts},clockQuestion(until,short),!ko,unknown), meal, motive:cause };
+  const why=(motive || previous?.slot) && /^(?:왜(?:요|죠|그래요|그러세요|기대돼요|기대되세요|그렇게생각하세요)|이유가뭐예요|why(?:(?:is|['’]s)that)?|howcome)$/.test(short);
+  const requested=dayQuestion(short,s.facts?.fromDuty);
+  const lastSlot=previous?.slot || (!previous?.plan && motive?.slot);
+  if (requested || lastSlot && (when || left) || previous?.slot && (why || looking && !explicit)) {
+    const slot=laterAt(s,requested || lastSlot.kind,row);
+    if (!slot || !requested && !sameSlot(slot,lastSlot)) return { direct:unknown };
+    const { kind, minute }=slot;
+    if (looking) return { ...lookingAhead(s,ko,row,kind), slot };
+    const cause=sameSlot(slot,motive?.slot) ? motive : undefined;
+    const current=cause && cause.need===s.facts.need && row.condition;
+    if (why) return current ? { direct:row.condition[i], slot, motive:cause } : { direct:unknown };
+    if (!previous?.slot && !requested && !current) return { direct:unknown };
+    const until=left || short.startsWith('howlong') || short.includes('남았');
+    const labels=daySubjects[kind],upcoming=[labels[until?1:0],labels[2]];
+    const facts={ next:kind, nextMinute:minute, nextIn:slot.left };
+    return { direct:residentReply({upcoming,facts},clockQuestion(until,short),!ko,unknown), slot, motive:cause };
   }
   if (looking) {
     if (!plan || !explicit && !samePlan) return { direct:unknown };
@@ -488,7 +528,7 @@ function turn(s, question, ko, previous) {
   const tone = trait ? trait[0] + ' ' : '';
   // A focused Korean answer already has this person's words in the
   // previous pair. Keep the prompt short and leave age and location out.
-  const focus = !previous?.meal && hobbyTurn(s,previous,row?.hobby?.[i],short,ko,trait);
+  const focus = !previous?.slot && hobbyTurn(s,previous,row?.hobby?.[i],short,ko,trait);
   const context = focus && ko ? '현재 내 느낌을 한국어 해요체 한 문장으로 짧게 바꿔 말해요. 사실이나 이름을 더하지 말아요.' :
     buildCitizenPrompt({ name:'한 사람', age:s.age, occupation:tone + occupation, region, hour, weather,
       register:s.familiar === true ? 'banmal' : 'haeyo' });
@@ -504,7 +544,7 @@ function turn(s, question, ko, previous) {
   lines.push(ko ? '한국어로 10단어 이내로만 답하세요. 인사말, 질문 반복 없이 한 문장으로.' :
     'In one short English sentence, give your own thoughts without repeating the question.');
   // Outside the hobby thread only quote a still-current observation.
-  const follow = !motive && !previous?.meal && (previous?.plan ? samePlan : !!previous && !previous.interest && [row?.current,row?.condition]
+  const follow = !motive && !previous?.slot && (previous?.plan ? samePlan : !!previous && !previous.interest && [row?.current,row?.condition]
     .some(pair => pair?.[i] === previous.pair[1].content));
   return { system:lines.join('\n'), follow };
 }
@@ -560,9 +600,10 @@ function isImpression(line,focus,prior,row,ko) {
     }
     if (focus.looking) {
       if (/[*#]|생각에 대한 기분|바람이\s*쐴|시간이 기다려요|가게 기대|쉬게 기대/.test(line)) return false;
+      if (/도착|쉬고\s*있|자고\s*있|집에\s*있|침대|\b(?:arriv\w*|asleep|got home|made it home|back at home|resting now)\b/i.test(line)) return false;
       if (Object.values(anticipation).some(t => t[3] !== focus.cue && t[3].test(line))) return false;
-      if (!(ko ? /기대|설레|기다려|편해|편안|놓여|좋아|가벼/ :
-        /\b(?:forward|excited|eager|relief|relieved|happy|lifts|better|glad)\b/i).test(line)) return false;
+      if (!(ko ? /기대|설레|기다려|편해|편안|차분|놓여|좋아|가벼/ :
+        /\b(?:forward|excited|eager|relief|relieved|calm|happy|lifts|better|glad)\b/i).test(line)) return false;
     }
     if (focus.wish) {
       if (Object.values(wishes).some(w=>w[2]!==focus.cue && w[2].test(line))) return false;
@@ -667,7 +708,7 @@ function conversation(ai, read, ko) {
       if (history.some(h => h.interest && h.interest !== s.facts?.hobby)) forget();
       const user = { role:'user', content:value.trim() };
       const answer = turn(s, user.content, ko, topic);
-      const { direct, system, follow, plan, minute, meal, focus } = answer;
+      const { direct, system, follow, plan, minute, slot, focus } = answer;
       let { motive, meeting } = answer;
       const present = focus?.walking || focus?.wish || focus?.looking || focus?.reunion;
       // A shortcut must remain local to the game, including on a PC
@@ -676,10 +717,15 @@ function conversation(ai, read, ko) {
       // turn rechecked the encounter and any interruption. Reuse only
       // this speaker's last reviewed line while the feeling still fits.
       const repeat = focus?.reunion && focus.reunion === topic?.meeting?.mood;
-      let text = repeat ? topic.pair[1].content : direct;
+      const sameDay = slot && topic?.reviewed &&
+        sameSlot(slot,topic.slot) &&
+        topic.tone === s.tone && topic.motive?.need === s.facts?.need;
+      const repeatPlan = focus?.looking && sameDay;
+      if (repeatPlan) motive = topic.motive;
+      let text = repeat || repeatPlan ? topic.reviewed : direct;
       if (!text) {
         const previous = topic;
-        const aboutPlan = !meal && (focus?.looking || follow && topic.plan);
+        const aboutPlan = !slot && (focus?.looking || follow && topic.plan);
         const prior = present ? [] : follow ? topic.pair : history.flatMap(h => h.pair);
         const request = present ? { role:'user', content:focus.hint || focus.fallback } : user;
         const messages = [{ role:'system', content:system }, ...prior, request];
@@ -689,7 +735,7 @@ function conversation(ai, read, ko) {
         if (!text || !alive()) return;
         const now = await read(!!(aboutPlan || focus));
         if (!alive() || sync(now).revision !== input.revision || now.service !== s.service || previous !== topic) return;
-        if (meal && mealAt(now) !== meal || focus?.interest && now.facts?.hobby !== focus.interest ||
+        if (slot && !sameSlot(slot,laterAt(now,slot.kind)) || focus?.interest && now.facts?.hobby !== focus.interest ||
             aboutPlan && (now.facts?.next !== s.facts.next || now.facts.nextMinute !== s.facts.nextMinute)) {
           forget();
           return;
@@ -704,12 +750,13 @@ function conversation(ai, read, ko) {
           }
         }
         if (focus?.looking || focus?.wish) {
-          const fresh = focus.looking ? lookingAhead(now,ko,undefined,meal ? 'meal' : undefined) : presentWish(now,ko);
+          const fresh = focus.looking ? lookingAhead(now,ko,undefined,slot?.kind) : presentWish(now,ko);
           if (fresh.focus?.looking !== focus.looking || fresh.focus?.wish !== focus.wish)
             text = fresh.direct || fresh.focus.fallback;
           if (fresh.focus) {
             const { need, next, nextMinute } = now.facts;
-            motive = { need, next, minute:nextMinute, meal:need === 'hungry' ? mealAt(now) : undefined };
+            const kind = need === 'hungry' ? 'meal' : need === 'tired' ? 'rest' : undefined;
+            motive = { need, next, minute:nextMinute, slot:slot || kind && laterAt(now,kind) };
           }
         }
         if (focus?.walking) {
@@ -732,7 +779,13 @@ function conversation(ai, read, ko) {
       // A clock answer stays local to the panel. The model can discuss
       // the plan itself, without seeing a clock time or a countdown.
       const pair = [user, { role:'assistant', content:plan || text }];
-      topic = meal ? { meal, motive } : direct || plan || motive || meeting ? { pair, plan, minute, motive, meeting } :
+      // A reason, countdown or arrival question can continue the same
+      // exchange. Retain one reviewed feeling, separate from the last
+      // answer. A new meeting or a changed plan releases it.
+      const keep = sameDay && motive || meeting && meeting === topic?.meeting;
+      const reviewed = focus?.reunion || focus?.looking && motive ? text : keep ? topic.reviewed : undefined;
+      topic = slot ? { slot, motive, tone:s.tone, reviewed } :
+        direct || plan || motive || meeting ? { pair, plan, minute, motive, meeting, reviewed } :
         focus?.interest && !topic.interest ? { pair, interest:focus.interest } : undefined;
       // Internal tags expire with their pair. Only the text goes to the
       // model, even when the second follow-up is still in the transcript.

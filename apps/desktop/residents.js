@@ -97,14 +97,20 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
       if (!mark || mark !== a.st || a.re || a.talkT > 0 || a.grT > 0 || a.murmur ||
           mood[1] !== 0 || mood[2] !== 0 || extra[3] !== 0 || layer.alert?.(a)) return;
       const brow = extra[1], lift = brow === 0 && ref.brow > .002, open = ref.jaw > .002;
-      if (!lift && !open) return;
+      // The original eye turn tends to zero gradually. Fade into the
+      // last few degrees of it without replacing a deliberate look.
+      const life = face.uLife, eye = life?.[0];
+      const glance = a.act?.name === 'point' && Math.abs(eye) < .04 ? ref.glance * (1-Math.abs(eye)/.04) : 0;
+      if (!lift && !open && !(Math.abs(glance) > .002)) return;
       try {
         if (open) mood[1] = ref.jaw;
         if (lift) extra[1] = ref.brow;
+        if (glance) life[0] = eye + glance;
         p.tell(0);
       } finally {
         if (open) mood[1] = 0;
         if (lift) extra[1] = brow;
+        if (glance) life[0] = eye;
       }
       info.reactions++;
       return;

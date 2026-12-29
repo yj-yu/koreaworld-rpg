@@ -500,7 +500,7 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
     face.uMood2=[0,0,.13,0];
     p.tell=slot=>{
       assert.equal(slot,0);
-      writes.push([face.uMood[1],face.uMood2[1]]);
+      writes.push([face.uMood[1],face.uMood2[1],face.uLife[0]]);
     };
     const scene={kind:'ask',cast:[actor,b]};
     const scenes=city.npc.scenes={live:[scene],speechAge:a=>marks.get(a)};
@@ -529,6 +529,37 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
       if (Array.isArray(array)) array[key]=0;
       else delete array[key];
     }
+    scene.cast=[b,actor];
+    scene.held=new Map([[actor,actor.st],[b,b.st]]);
+    marks.set(actor,2.12);
+    assert.equal(read()?.[2],-.3,'keep an authored gaze during a point');
+    face.uLife[0]=0;
+    const glance=read();
+    assert.ok(glance?.[0]===0 && glance[1]>.1 && glance[2]>.12 && glance[2]<=.16);
+    assert.deepEqual(face.uLife,[0,.03,.4,1]);
+    face.uLife[0]=.01;
+    const drift=read();
+    assert.ok(drift?.[2]>.08 && drift[2]<glance[2]);
+    assert.equal(face.uLife[0],.01,'restore the small residual turn');
+    face.uLife[0]=0;
+    marks.set(actor,2.495);
+    assert.equal(read(),undefined,'release the eyes as the point ends');
+    marks.set(actor,2.12);
+    b.y+=4;
+    assert.equal(read(),undefined,'no glance through the deck');
+    b.y=actor.y;
+    scene.held.set(b,{...b.st});
+    assert.equal(read(),undefined,'a replaced mark cannot receive the glance');
+    scene.held.set(b,b.st);
+    b.re={hot:true};
+    assert.equal(read(),undefined,'an emergency interrupts the exchange');
+    delete b.re;
+    b.x-=1.6;
+    assert.ok(read()?.[2]<-.12,'look the other way for a person on the left');
+    b.x+=1.6;
+    scene.cast=[actor,b];
+    assert.equal(read(),undefined,'the person checking the bearing does not guide');
+    delete scene.held;
     delete actor.act;
     actor.yaw=Math.PI/2;
     marks.set(actor,1.2);marks.set(b,.7);

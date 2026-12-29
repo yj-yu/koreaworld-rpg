@@ -53,7 +53,7 @@ function desktopStart(page, software, chip, load = href => import(href)) {
 // frame cap, 30 Hz detection and backoff after an unsuccessful recovery.
 function desktopPicture(frameGuard, page, detail, street) {
   const { document } = page;
-  let renderer, guard, previous, unbind, busy = 0;
+  let renderer, guard, previous, unbind, cache, busy = 0;
   const cover = document.getElementById('loading');
   // A fast average can hide clusters of long frames. Chromium delivers
   // only actual stalls here. No second animation loop or frame polling.
@@ -101,6 +101,8 @@ function desktopPicture(frameGuard, page, detail, street) {
     };
     canvas?.addEventListener?.('webglcontextrestored', restored);
     function aligned(tiles, now) {
+      if (g.renderer.ownsPace) return saved.call(this, tiles, now);
+      detail?.daylight?.(g, sun);
       if (sun.castShadow) {
         const c = shadow.camera, at = target.position;
         const dx = (c.right - c.left) / shadow.mapSize.x, dy = (c.top - c.bottom) / shadow.mapSize.y;
@@ -168,10 +170,20 @@ function desktopPicture(frameGuard, page, detail, street) {
       detail?.release();
       street?.pause();
       unbind?.();
+      detail?.clearLight?.();
+      cache = unbind = null;
       renderer = r;
-      unbind = r?.isWebGLRenderer && !r.ownsPace ? steadySun(g) : null;
     }
     if (!r) return;
+    // The shadow cache can arrive after the renderer or be replaced
+    // on a change of quality. Keep just one grid and daylight hook.
+    const still = page.__koopStill;
+    if (r.isWebGLRenderer && !r.ownsPace && (cache !== still || (still && !unbind))) {
+      unbind?.();
+      cache = still;
+      unbind = still ? steadySun(g) : null;
+      if (!unbind) detail?.daylight?.(g, null);
+    }
     if (!g.worldFrames && street && !document.hidden && !page.__loopHook) void street.prepare?.(g);
     const cinematic = !r.ownsPace && !page.__koopLite && g.env?.quality === 'cinematic' && r.worldPass;
     if (!cinematic && guard) reset();
@@ -207,6 +219,7 @@ function desktopPicture(frameGuard, page, detail, street) {
     observer?.disconnect();
     reset();
     detail?.release();
+    detail?.clearLight?.();
     unbind?.();
   }, { once:true });
 }

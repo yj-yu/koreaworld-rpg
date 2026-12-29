@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { DirectionalLight, Vector3 } from 'three';
+import * as THREE from 'three';
+import { createBatches } from '../public/people/batch.js';
 import { frameGuard } from '../public/lib/frame-guard.js';
 import { desktopPicture, desktopStart, startScript } from '../apps/desktop/picture.js';
 import { chipName, softwareDesktop } from '../public/lib/weak-chip.js';
@@ -224,3 +226,72 @@ assert.equal(g.desktopView.samples.length, 30);
 assert.ok(!Object.hasOwn(b, 'detailWithin'));
 console.log('[PASS] PC reach and fine parts respect memory, uploads, other renderers and frame budget');
 console.log('[PASS] Desktop frame recovery, CPU and GPU limits, fixed near shadow through a 360 degree orbit');
+
+// Use the actual skin and cloth programs with tiny buffers. The sun
+// and its static map can arrive a second apart during a cold start.
+{
+  const layer = (name,at) => ({name,at:'at_'+at,texture:{value:new THREE.Texture()}});
+  const pair = id => ({c:layer('c'+id,'big'), n:layer('n'+id,'big')});
+  const art = {plain:() => new THREE.Texture(), skin:layer('aSkin','skin'), old:layer('aOld','old'),
+    weave:layer('aWeave','weave'), big:pair(1), small:pair(2)};
+  const sizes = Object.fromEntries(['skin','eyes','teeth','lash','cloth','hair','prop','far'].map(k => [k,[30,30]]));
+  const batches = createBatches({THREE,renderer,live:4,people:8,art,sizes});
+  const {skin,cloth,eyes} = batches.materials;
+  const build = skin.onBeforeCompile, key = cloth.customProgramCacheKey, version = skin.version;
+  const group = {parent:g.scene};
+  g.npc = {nearAv:{levels:{batches,group}}};
+  renderer.toneMappingExposure = .67;
+  sun.intensity = 13;
+  const tick = () => page.__koopStill.update(1,time);
+  page.__koopStill = null;
+  desktopPicture(frameGuard,page,detail);
+  step(2,60);
+  page.__koopStill = {update:original};
+  step(1,60);
+  tick();
+  assert.equal(skin.onBeforeCompile,build,'the low preset keeps its own programs');
+  g.env.quality = 'high';
+  desktopDetail({...page,addEventListener(){}},true,false).daylight(g,sun);
+  assert.equal(skin.onBeforeCompile,build,'small memory budget');
+  tick();
+  assert.notEqual(skin.onBeforeCompile,build);
+  assert.equal(eyes.customProgramCacheKey(),'people-batch-eyes');
+  function uniform(material) {
+    const shader = {...THREE.ShaderLib.physical,uniforms:{}};
+    material.onBeforeCompile(shader,renderer);
+    const f = shader.fragmentShader;
+    assert.equal(f.split('uniform float uStreetSun;').length,2);
+    assert.ok(f.indexOf('float fineK =') < f.indexOf('float shoulder'));
+    assert.ok(f.indexOf('float shoulder') < f.indexOf('#include <opaque_fragment>'));
+    assert.equal(f.includes('mix(.44, .38, smoothstep'),material === cloth);
+    return shader.uniforms.uStreetSun;
+  }
+  const light = uniform(skin);
+  assert.equal(light,uniform(cloth));
+  assert.equal(light.value,1);
+  assert.equal(cloth.customProgramCacheKey(),'people-batch-cloth-sun');
+  step(2,22,18); tick();
+  assert.equal(light.value,1,'stable through a bad frame');
+  sun.intensity = 8; tick();
+  assert.ok(light.value > 0 && light.value < 1);
+  sun.intensity = 0; tick(); assert.equal(light.value,0);
+  group.parent = {}; sun.intensity = 13; tick(); assert.equal(light.value,0);
+  group.parent = g.scene; tick(); assert.equal(light.value,1);
+  listeners.get('koop:detail-off')({type:'koop:detail-off'});
+  tick(); assert.equal(light.value,0);
+  listeners.get('koop:detail-on')({type:'koop:detail-on'});
+  const first = page.__koopStill;
+  page.__koopStill = {update:original}; step(1,60); tick();
+  assert.equal(first.update,original);
+  assert.equal(light.value,1);
+  assert.equal(light,uniform(skin));
+  assert.equal(skin.version,version,'no request to recompile');
+  const newer = cloth.onBeforeCompile = () => {};
+  listeners.get('pagehide')();
+  assert.equal(light.value,0);
+  assert.equal(skin.onBeforeCompile,build);
+  assert.equal(cloth.customProgramCacheKey,key);
+  assert.equal(cloth.onBeforeCompile,newer);
+  batches.dispose();
+  console.log('[PASS] PC sun on skin and cloth, shared fold and distance cues, shadow cache replacement');
+}

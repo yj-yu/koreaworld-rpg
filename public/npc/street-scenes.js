@@ -211,7 +211,18 @@ export function createStreetScenes(o) {
           dist(a, b) < 1.7 && abs(a.y - b.y) < .9 && !a.re && !b.re;
         put(s, a, x, z, toward(a, b), 1.8, b); stay(s, b, a);
         yield .7; yield there(s);
-        const to = pick(o.directions?.(b.x, b.z) || []);
+        // Use one query and one roll as before. Commuters prefer
+        // a station entrance. On an errand ask about the closer shop.
+        const places = o.directions?.(b.x, b.z) || [];
+        let to = pick(places);
+        if (a.activity === 'commute_transit') {
+          to = places.find(p => p.kind === 'exit') || to;
+        } else if (a.activity === 'errand_shop') {
+          let closest;
+          for (const p of places) if ((p.kind === 'mk' || p.kind === 'cv') &&
+              (!closest || dist(a, p) < dist(a, closest))) closest = p;
+          to = closest || to;
+        }
         const heard = together();
         act(a, 'nod');
         const asked = say(a, to?.kind === 'exit' ? '지하철 타려면 어느 쪽으로 가야 해요?' :
@@ -254,9 +265,16 @@ export function createStreetScenes(o) {
         const thanked = say(a, '아, 감사합니다!');
         // A point or an approach alone is not a conversation. The same
         // two people have to finish all three turns within earshot.
-        if (asked && heard && answered && nearby && thanked && to && together())
-          o.guided?.(a, b, to.kind);
-        yield .5; act(b, 'nod'); yield 1.6;
+        const understood = asked && heard && answered && nearby && thanked && to && together();
+        if (understood) o.guided?.(a, b, to.kind);
+        yield .5; act(b, 'nod'); yield 1.1;
+        // Check the bearing again as the bow ends. Resume the real
+        // pavement route after the scene. A bearing is not a path.
+        if (understood && together() && dist(a, to) > 4) {
+          a.act = null;
+          face(a, toward(a, to));
+        }
+        yield .5;
         a.act = b.act = null;
       },
     },

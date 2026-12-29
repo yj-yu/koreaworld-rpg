@@ -17,6 +17,7 @@ export function installConversations({origin,budget,cues}) {
   const jaw=(s,len,seed)=>envelope(s,len,.22)*(.18+.09*Math.sin(s*22+seed*4)+.065*Math.sin(s*14.1));
   const lineJaw=(age,seed)=>jaw(age,1.45+seed*.36,seed);
   const emphasis=age=>.31*beat(age,.08,.75);
+  const checkBack=(angle,age,seed)=>Math.abs(angle)<2.65 ? beat(age,1.44+seed*.12,1.36) : 0;
   const placeBeat=(turn,seed)=>beat(turn.age,turn.speaking ? .09 : .34+seed*.21,.83);
   const bearing=(a,b)=>{
     const angle=Math.atan2(b.x-a.x,b.z-a.z)-a.yaw;
@@ -63,7 +64,7 @@ export function installConversations({origin,budget,cues}) {
     let walkers,street,counters;
     const so=globalThis.__seoulsim?.so;
     function observe(a,face,eyes) {
-      if (eyes) { eyes.brow=eyes.jaw=0; eyes.mark=undefined; }
+      if (eyes) { eyes.brow=eyes.jaw=eyes.glance=0; eyes.mark=undefined; }
       const line=!cues && eyes && a.st?.scene && scenes?.speechAge;
       // Companions, small groups and witnesses share the same
       // gaze cues. The installed game already animates direct chat.
@@ -278,18 +279,28 @@ export function installConversations({origin,budget,cues}) {
       if (!scenes?.speechAge) return;
       for (const s of scenes.live) {
         if (s.loud || !cues && !s.cast.some(a=>rows.has(a))) continue;
-        // While pointing, the guide's mark faces a spot down the
-        // street. Only the actual person who asked can get a look back.
-        if (cues && s.kind==='ask' && s.held) {
-          const [asker,guide]=s.cast;
-          if (asker?.st?.scene==='ask' && guide?.st?.scene==='ask' &&
-              s.held.get(asker)===asker.st && s.held.get(guide)===guide.st && paired(asker,guide,1.65,rows))
-            rows.get(guide).asker=asker;
-        }
         let speaker,age=Infinity;
         for (const a of s.cast) {
           const elapsed=scenes.speechAge(a);
           if (Number.isFinite(elapsed) && elapsed>=0 && elapsed<age) { age=elapsed;speaker=a; }
+        }
+        // While pointing, the guide's mark faces a spot down the
+        // street. Only the actual person who asked can get a look back.
+        if (s.kind==='ask' && s.held) {
+          const [asker,guide]=s.cast;
+          if (asker?.st?.scene==='ask' && guide?.st?.scene==='ask' &&
+              s.held.get(asker)===asker.st && s.held.get(guide)===guide.st && paired(asker,guide,1.65,rows)) {
+            const row=rows.get(guide);
+            if (cues) row.asker=asker;
+            else if (speaker===guide && guide.act?.name==='point' && !blocked(asker) && !blocked(guide)) {
+              // The installed game already turns the head. Only the
+              // remaining small angle belongs to the eyes here.
+              const angle=bearing(guide,asker);
+              const k=checkBack(angle,age,variation(guide))*rise((2.5-age)/.36);
+              row.glance=clamp(angle-row.head,-.16,.16)*k;
+              row.brow=.15*k;
+            }
+          }
         }
         if (!speaker) continue;
         for (const a of s.cast) {
@@ -299,7 +310,7 @@ export function installConversations({origin,budget,cues}) {
           row.mark=a.st;
           if (a===speaker) {
             row.jaw=lineJaw(age,variation(a));
-            row.brow=emphasis(age);
+            row.brow=Math.max(row.brow,emphasis(age));
           } else if (a.st.peer===speaker && speaker.st?.scene===s.kind && paired(a,speaker,5,rows)) {
             row.brow=.22*acknowledge(a,age,variation(a),bearing(a,speaker));
           }
@@ -625,10 +636,8 @@ export function installConversations({origin,budget,cues}) {
               yaw+=((target-face[1])*.64-yaw)*k;bend*=1-k;
             }
             if (name==='point' && row.asker) {
-              const b=row.asker,d=Math.atan2(b.x-a.x,b.z-a.z)-a.yaw;
-              const angle=Math.atan2(Math.sin(d),Math.cos(d));
-              if (Math.abs(angle)<2.65) {
-                const k=beat(s,1.44+seed*.12,1.36);
+              const angle=bearing(a,row.asker),k=checkBack(angle,s,seed);
+              if (k) {
                 yaw+=(clamp(angle,-.61,.61)-face[1]-yaw)*k;
                 brow=Math.max(brow,.15*k);
               }
