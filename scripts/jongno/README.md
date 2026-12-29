@@ -53,3 +53,16 @@ Looked at on 2026-12-28/29 in the road view of Kakao Map, taken in June and July
 - Houses that are gone: the block across from Jongmyo and the block of the former cinema (construction areas of OpenStreetMap) and seven houses at Cheonggyecheon (road view only) are in `scripts/lib/seoul-new-estates.json`. The hoarding round them is `public/props-ext/jongno-sites.js`, tested by `tests/jongno-sites.mjs`. When a building stands there one day, take the ring out of `SITES` and add the building.
 - `VIEWS=scripts/jongno/samga-views.json node scripts/snu-station/look.mjs OUT` takes the comparison pictures.
 - Not done: names of jewellers and other shops that the map does not know (the game shows a sign with the trade), letters on the hoarding, what lies behind it, the footbridge deck of Seun Sangga.
+
+## Second round, 2026-12-30: the rest of the four areas
+
+What the first round only guessed from names or from the air in `nakwon`, `insadong`, `donhwamun` and `avenue` was looked at in the road view of Kakao Map, by eye only, nothing stored. Most pictures are of June and July 2026, some of 2021, 2023 and 2025.
+
+- 828 building walls (77 replace estimates, 751 are new): `insadong` 167, `nakwon` 105, `donhwamun` 351, `avenue` 205. Everything compared before was left as it was.
+- About 400 of them stand in back alleys with pictures of 2013 or 2015 only. `source` names the month and `wall` is listed in `estimated`.
+- 198 heights, all `est`: storeys counted by eye. A house was left alone when a similar height stands within 16 m behind it or when it is the base of a model.
+- 1,015 shop walls carry a note with the picture month. 242 of them are plain or hidden from the street and keep the front of the game. About 1,160 of 2,624 walls are still estimates: no camera has passed them since 2021.
+- Estimated everywhere: roofs, accents, bay widths, exact shades (softened, brick is kept warm because it turns purple in the shade, dark blue fronts are greyed because they glow). Signs are those of the map, not of the street.
+- Not done: building sites still show the old houses (the Gongpyeong-dong block, plots along Cheonggyecheon-ro, the plot on Yulgok-ro near Donhwamun).
+
+Order after a merge: `heights.mjs`, `build.mjs`, `node scripts/snu-station/fronts.mjs`, `node scripts/recolor-hlod.mjs --area jongno`, `node scripts/build-playgrounds.mjs`, `node scripts/build-twin-validation.mjs`. `was` in `heights.json` is the height in untouched tiles.
