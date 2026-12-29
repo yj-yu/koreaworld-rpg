@@ -29,13 +29,28 @@ export function taskTravel(map, st, io) {
     io.fly.start({ x:end.x, z:end.z, label:g.targetName || g.name || g.label, task:true, apron:!!t.door });
     t.flight = io.fly.dest;
   }
+  const walkInterrupted = () => st.mode !== 'walk' || st.seat || st.metro || st.airRide ||
+    io.traffic()?.riding || io.interrupted();
+  // Imports and route searches can settle after boarding, before the next
+  // frame can cancel this trip. A failed path must not launch the suit then.
+  function resumeWalk(t) {
+    if (trip !== t) return false;
+    if (current(t) && !walkInterrupted()) return true;
+    stop();
+    return false;
+  }
   async function walk(t) {
     try {
       t.walker ??= await io.walker();
-      if (!current(t)) return;
+      if (!resumeWalk(t)) return;
+      if (t.goal.live) {
+        t.x = t.goal.x;
+        t.z = t.goal.z;
+        if (!t.door && distance(t,st.pos) > 600) return start(t.goal);
+      }
       const end = t.door || t;
       const result = await t.walker.go(end.x,end.z,t.door ? { r:2, goalR:3 } : { r:t.goal.near ? 2 : 4 });
-      if (!current(t)) return;
+      if (!resumeWalk(t)) return;
       if (result === 'stopped') return stop();
       if (result === 'arrived') {
         if (t.goal.live && distance(t,t.goal) > 3 && distance(st.pos,t.goal) > 4)
@@ -43,7 +58,7 @@ export function taskTravel(map, st, io) {
         if (t.landed || (t.door ? distance(st.pos,end) < 6 : distance(st.pos,t.goal) < 24)) return stop();
       }
     } catch {
-      if (!current(t)) return;
+      if (!resumeWalk(t)) return;
     }
     t.walker?.stop();
     t.walker = null;
@@ -65,12 +80,15 @@ export function taskTravel(map, st, io) {
       try {
         const car = await io.loadTraffic();
         t.loading = false;
-        if (!current(t)) return;
-        if (st.mode !== 'drive' || io.aircraft()) return stop();
+        if (trip !== t) return;
+        if (!current(t) || st.mode !== 'drive' || io.aircraft()) return stop();
         t.car = car;
-        if (!car.autopilot(true,t.x,t.z)) stop();
+        if (!car.autopilot(true,goal.x,goal.z)) stop();
       } catch {
-        if (trip === t) { stop(); io.driveError(); }
+        if (trip !== t) return;
+        const report = current(t) && st.mode === 'drive' && !io.aircraft();
+        stop();
+        if (report) io.driveError();
       }
       return;
     }
@@ -106,8 +124,11 @@ export function taskTravel(map, st, io) {
         if (st.mode !== 'drive' || !t.car.autopiloting) stop();
         return;
       }
-      if (t.loading && st.mode === 'drive') return;
-      if (st.mode !== 'walk' || st.seat || io.traffic()?.riding || io.interrupted()) return stop();
+      if (t.loading) {
+        if (st.mode !== 'drive' || io.aircraft()) stop();
+        return;
+      }
+      if (walkInterrupted()) return stop();
       // Follow a moving contact in useful steps, without restarting the path
       // search after every small change in the citizen's position.
       if (t.goal.live && t.walker && distance(t,t.goal)>7) {
