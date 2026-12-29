@@ -38,6 +38,8 @@ import { walkLayer } from './footways/worker.js';
 import { isBored, boreFloor, floorAt, arcs, along as alongBore, overBore } from './korea-tunnels.js';
 export { finish } from '../lib/tile-ready.js'; // for the builder that loads this file
 import * as corners from './sidewalk-corners.js';
+import { streetWalls } from '../props-ext/street-areas.js';
+const streets = streetWalls();
 const {reset:swReset,outside,strip,zebra,registerShoulder,fitFootway,refuges,busPlatforms,supportedPlatforms,cornerFace}=corners;
 const roadFits={slip:true,forecourt:!!(registerShoulder && hdPaint.TRIPLE_STOP_STEP),
   turnBay:!!(corners.joinFootway && hdPaint.TURN_BAY_FIT),kerbed:hdPaint.KERBED_FIT};
@@ -645,10 +647,15 @@ export function mk(I, b, h) {
   };
   let nearby, treeX, treeZ;
   const registry=I.bldgColors;
+  // Walls of the shopping streets come by area, before the first tile that touches one is built.
+  f.near=(tx,tz)=>streets.want(tx*500+250,tz*500+250,350);
   f.fit=({buildings,tx,tz},veto)=>{
     nearby=undefined; treeX=tx*500; treeZ=tz*500;
     // Registered walls of this tile and its edges: the list covers the whole city, and every building searches it.
     I.bldgColors=registry?.filter(c=>Math.max(Math.abs(c[0]-tx*500-250),Math.abs(c[1]-tz*500-250))<900);
+    // They stand on one building each (2 m), so they go before the wider circles of the older list.
+    const own=streets.rows(tx*500+250,tz*500+250,350);
+    if (own.length) I.bldgColors=[...own.filter(c=>Math.max(Math.abs(c[0]-tx*500-250),Math.abs(c[1]-tz*500-250))<900),...I.bldgColors||[]];
     joinAnnexes(buildings,I.tables?.[22]?.[tx+','+tz]);
     metroBuildings(buildings,veto);
     clearBuildings(buildings,veto);
