@@ -3,7 +3,7 @@
 // 검색 결과의 거리 기준(public/app-ext/search.js appendUnique)과 같게 400 m 밖의 동명 장소는 따로 둠.
 // 부제에 '도장', '맛 지도', '사진 명소', 노선 이름을 넣어 그 말로도 찾게 함(검색은 이름 + 부제로 맞춤)
 import { CITY_DATA } from './city-data.js';
-import { FOOD_DATA, regionalMeals } from './food-data.js';
+import { FOOD_DATA, regionalMeals, tourMeals } from './food-data.js';
 import { PHOTO_DATA } from './photo-data.js';
 import { RAIL_DATA } from './rail-data.js';
 import { eachRailPoint } from './rail-points.js';
@@ -37,7 +37,7 @@ export function journeyRows(toXZ) {
   // These names are game dishes, not a restaurant listing. Use the dish as
   // the search title for exact and translated matches. The market address
   // is the same point used by on-foot tasting, even outside city circles.
-  for (const [city, market, lat, lon, dish] of regionalMeals()) {
+  for (const [city, market, lat, lon, dish] of tourMeals(regionalMeals())) {
     row(dish, market + ', ' + city + ', 맛보기', 'm', lat, lon);
   }
   const lines = RAIL_DATA.stations.map(() => []);

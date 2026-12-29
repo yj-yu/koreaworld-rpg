@@ -690,13 +690,22 @@ const {
       manifest, st, bridges: [], map: { pool: [] }, onToast() {},
       teleport: async (x, z, label, a, o, options) => { teleports.push({ x, z, label, options }); },
     });
-    const { regionalMeals } = await import('../public/journey/food-data.js');
+    const { regionalMeals, tourMeals } = await import('../public/journey/food-data.js');
     for (const [, market, la, lo, dish] of regionalMeals()) {
       const result = await meals.teleportByInput(dish);
       assert.ok(result.ok, dish);
       const dest = teleports.at(-1);
       assert.equal(dest.label, dish);
       assert.ok(dest.options.search);
+      assert.deepEqual([dest.x, dest.z], [(lo - lon) * kx, (lat - la) * kz], market);
+    }
+    // A dish can have two tasting stops in different counties. Search
+    // with the market to select the second one, without moving the first.
+    for (const [, market, la, lo, dish] of tourMeals([])) {
+      const result = await meals.teleportByInput(dish + ' ' + market);
+      assert.ok(result.ok, dish);
+      const dest = teleports.at(-1);
+      assert.equal(dest.label, dish);
       assert.deepEqual([dest.x, dest.z], [(lo - lon) * kx, (lat - la) * kz], market);
     }
     const previousWindow = globalThis.window;

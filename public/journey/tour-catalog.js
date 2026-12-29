@@ -91,38 +91,4 @@ export function nearestUnfinished(tours, done, x, z, paused) {
   return best;
 }
 
-// Market locations come from SEMAS 15012894 via the existing tour stops.
-// See docs/TOUR-MEALS.md for the local food associations.
-export function tourMeals(base) {
-  const dishes = {
-    '강원 동해시': ['동쪽바다중앙시장', '곰치국', '🍲'],
-    '강원 삼척시': ['삼척중앙시장', '성게백반', '🍚'],
-    '강원 속초시': ['속초관광수산시장', '오징어순대', '🦑'],
-    '강원 영월군': ['서부아침시장', '메밀전병', '🥞'],
-    '강원 춘천시': ['춘천중앙시장', '닭갈비', '🍗'],
-    '강원 태백시': ['황지자유시장', '물닭갈비', '🍲'],
-    '강원 홍천군': ['홍천중앙시장', '찐찰옥수수', '🌽'],
-    '경남 통영시': ['북신전통시장', '충무김밥', '🍙'],
-    '경북 김천시': ['부곡시장', '자두화채', '🍹'],
-    '경북 영주시': ['영주문화시장', '사과정과', '🍎'],
-    '전남 목포시': ['동부시장', '낙지연포탕', '🐙'],
-    '전남 여수시': ['쌍봉시장', '돌산갓김치', '🥬'],
-    '전북 부안군': ['부안상설시장', '바지락죽', '🥣'],
-    '전북 전주시': ['모래내시장', '전주비빔밥', '🍚'],
-    '전북 정읍시': ['샘고을시장', '쌍화차', '🍵'],
-    '충남 아산시': ['온양온천시장', '배깍두기', '🍐'],
-    '충북 옥천군': ['옥천공설시장', '포도떡', '🍇'],
-    '충북 음성군': ['음성시장', '고추전', '🌶️'],
-  };
-  for (const row of ROUTES) {
-    const meal = dishes[row[0]];
-    if (!meal) continue;
-    const [name, dish, icon] = meal;
-    for (let i = 1; i < row.length; i += 4) {
-      if (row[i+2] !== 'm' || row[i+3] !== name) continue;
-      base.push([row[0], name, row[i] / 1e6, row[i+1] / 1e6, dish, icon]);
-      break;
-    }
-  }
-  return base;
-}
+export { tourMeals } from './food-data.js';

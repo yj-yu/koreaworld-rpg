@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkAccess } from '../scripts/tour-access/index.mjs';
+import { CITY_DATA } from '../public/journey/city-data.js';
 import { FOOD_DATA, regionalMeals } from '../public/journey/food-data.js';
 import { createTasting, TASTE_R } from '../public/journey/taste-core.js';
 import { tourMeals } from '../public/journey/tour-catalog.js';
@@ -14,22 +15,29 @@ const known = new Set(prior.map(([city])=>city));
 const rows = tourMeals(regionalMeals());
 assert.deepEqual(rows.slice(0, prior.length), prior);
 const additions = rows.slice(prior.length);
-assert.equal(additions.length,18);
+const tourMarkets = additions.slice(0,18);
+assert.equal(additions.length,22);
+const regional = CITY_DATA.cities.filter(c => !/^경기 |^인천$/.test(c.id));
+assert.equal(regional.length,128);
 assert.equal(new Set(additions.map(([city])=>city)).size, additions.length);
 const state = {};
 const previous = createTasting(state, FOOD_DATA, toWorld, prior);
 for (const s of previous.spots) previous.taste(s,1);
 const game = createTasting(state, FOOD_DATA, toWorld, rows);
 assert.deepEqual(game.log(),previous.log());
+for (const city of regional) assert.ok(game.ofCity(city.id).length, city.id);
+assert.equal(new Set(game.spots.map(s => s.id)).size, game.spots.length);
 const sources = new Map();
 let farthest = 0;
 for (const [city, name, lat, lon, dish] of additions) {
   assert.ok(!known.has(city), city);
-  const province = city.split(' ')[0];
-  if (!sources.has(province)) sources.set(province, read('data/journey/tours/'+province+'.json'));
-  const matches = sources.get(province).filter(r=>r[0]===city && r[1]===name && r[4]==='market' && r[5]==='15012894');
-  assert.equal(matches.length,1,name);
-  assert.deepEqual(matches[0].slice(2,4).map(v=>Math.round(v*1e6)),[lat,lon].map(v=>Math.round(v*1e6)));
+  if (tourMarkets.some(row => row[0] === city)) {
+    const province = city.split(' ')[0];
+    if (!sources.has(province)) sources.set(province, read('data/journey/tours/'+province+'.json'));
+    const matches = sources.get(province).filter(r=>r[0]===city && r[1]===name && r[4]==='market' && r[5]==='15012894');
+    assert.equal(matches.length,1,name);
+    assert.deepEqual(matches[0].slice(2,4).map(v=>Math.round(v*1e6)),[lat,lon].map(v=>Math.round(v*1e6)));
+  }
   for (const label of [name,dish]) assert.ok(en[label] && !/[가-힣]/.test(en[label]),label);
   const access = checkAccess(lat,lon);
   assert.ok(access.ok,city);
