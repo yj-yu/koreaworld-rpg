@@ -151,258 +151,49 @@ jobs:
             out/**/*.exe
             out/**/*.apk
 
-  android-install:
+  publish-android:
     if: github.repository == 'yj-yu/koreaworld-rpg' && github.ref == 'refs/heads/release/android-v1.6.8' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 24
+    timeout-minutes: 8
     permissions:
-      contents: read
+      contents: write
+      actions: read
     steps:
-      - name: Check the signed universal APK and certificate
+      - name: Verify the package against the emulator run, tag and release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/yj-yu/koreaworld-rpg/git/blobs/976928ef7cb989f520d2a1b9ac468421e5f4a31c --jq .content | base64 -d > KO-OP-1.6.8-android.apk
-          echo '6eb65e80a2c64ae17a7e13246be47fbfff1d1b309973d995799e83b4fbf076fb  KO-OP-1.6.8-android.apk' | sha256sum -c -
+          repo='yj-yu/koreaworld-rpg'
+          test "$(gh api repos/$repo/actions/runs/52505166831 --jq '[.head_repository.full_name,.head_sha,.conclusion,.event]|join(" ")')" = "$repo 0c3aaa283676d7a8dbfb9351a6eb9d3c01dfce01 success workflow_dispatch"
+          test "$(gh api repos/$repo/actions/jobs/162436819250 --jq '[.run_id,.name,.conclusion]|join(" ")')" = "52505166831 android-install success"
+          test "$(gh api repos/$repo/actions/artifacts/18137068958 --jq '[.workflow_run.id,.name,.expired]|join(" ")')" = "52505166831 android-release-screen false"
+          test "$(gh api repos/$repo/git/ref/tags/pc-v1.6.8 --jq .object.sha)" = "b46983dbb8afb1bda0a842826684e1ff70902229"
+          test "$(gh api repos/$repo/releases/501950930 --jq '[.tag_name,.target_commitish,.draft,.prerelease,.immutable]|join(" ")')" = "pc-v1.6.8 b46983dbb8afb1bda0a842826684e1ff70902229 false false false"
+          mkdir upload
+          cd upload
+          gh api repos/$repo/git/blobs/976928ef7cb989f520d2a1b9ac468421e5f4a31c --jq .content | base64 -d > KO-OP-1.6.8-android.apk
+          gh api repos/$repo/git/blobs/941b4363052898bdfb1e1d4323c576a17b5d555a --jq .content | base64 -d > KO-OP-1.6.8-android-source.zip
+          sha256sum KO-OP-1.6.8-android.apk KO-OP-1.6.8-android-source.zip > SHA256SUMS-android.txt
+          echo '78da3177658e6514acf404e286d4a102ee182d7b425779a252966c81648ffae7  SHA256SUMS-android.txt' | sha256sum -c -
+          sha256sum -c SHA256SUMS-android.txt
+          grep -Fx '6eb65e80a2c64ae17a7e13246be47fbfff1d1b309973d995799e83b4fbf076fb  KO-OP-1.6.8-android.apk' SHA256SUMS-android.txt
+          grep -Fx 'de36e085e3feb8872457794dfcbeff2e1459bce5943368ea392e42cfffbde3e7  KO-OP-1.6.8-android-source.zip' SHA256SUMS-android.txt
           tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
-          "$tools" verify --verbose --print-certs KO-OP-1.6.8-android.apk | tee sig.txt
-          test "$(awk '/ certificate SHA-256 digest: / {print $NF}' sig.txt)" = 'e67611dd40fe8aae3cab54de7a0c2968cf2c46a493e83034481ab993a498b6ba'
-          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' sig.txt
-          grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' sig.txt
-      - name: Prepare the same Pixel profile as the Android package check
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          cat > check_install.py <<'PY'
-          import pathlib
-          import re
-          import subprocess
-          import time
-          import xml.etree.ElementTree as xml
-          import threading
-
-          app = 'io.github.yjyu.koop'
-          out = pathlib.Path('observations')
-          out.mkdir(exist_ok=True)
-
-          def adb(*args, timeout=120):
-              return subprocess.check_output(['adb', *args], timeout=timeout).decode('utf8', errors='replace')
-
-          def shot(name):
-              data = subprocess.check_output(['adb', 'exec-out', 'screencap', '-p'], timeout=85)
-              if not data.startswith(bytes.fromhex('89504e470d0a1a0a')) or not data.endswith(bytes.fromhex('0000000049454e44ae426082')):
-                  raise AssertionError('ADB capture incomplete at ' + name)
-              (out / (name + '.png')).write_bytes(data)
-
-          def wait_for(name, labels, seconds, tap=False):
-              end = time.monotonic() + seconds
-              last = []
-              next_view = time.monotonic() + 25
-              retry_start = time.monotonic() + 25
-              attempts = 0
-              while time.monotonic() < end:
-                  time.sleep(3)
-                  assert adb('shell', 'pidof', app).strip(), 'App exited'
-                  try:
-                      adb('shell', 'uiautomator', 'dump', '/sdcard/koop.xml', timeout=24)
-                      doc = xml.fromstring(adb('exec-out', 'cat', '/sdcard/koop.xml'))
-                  except (subprocess.SubprocessError, xml.ParseError):
-                      continue
-                  nodes = list(doc.iter('node'))
-                  # The first immersive activity on a new device has a one-time Android tutorial.
-                  if any(n.get('text', '').strip() == 'Viewing full screen' or 'swipe down from the top of your screen' in n.get('text', '') for n in nodes):
-                      ok = next((n for n in nodes if n.get('text') == 'Got it'), None)
-                      if ok is not None:
-                          l, t, r, b = map(int, re.findall(r'-?\d+', ok.get('bounds')))
-                          shot('00-tutorial')
-                          adb('shell', 'input', 'tap', str((l+r)//2), str((t+b)//2))
-                          print('Android full screen tutorial acknowledged', flush=True)
-                          continue
-                  # The emulator's Pixel Launcher can block every touch with a recurring
-                  # ANR dialog. This is a disposable CI device. Leave KO-OP's own ANRs fatal.
-                  if any(n.get('package') == 'android' and n.get('text','').replace(chr(8217), "'").strip() == "Pixel Launcher isn't responding" for n in nodes):
-                      close = next((n for n in nodes if n.get('package') == 'android' and n.get('text') == 'Close app'), None)
-                      if close is not None:
-                          l, t, r, b = map(int, re.findall(r'-?\d+', close.get('bounds')))
-                          shot('00-pixel-launcher')
-                          adb('shell', 'input', 'tap', str((l+r)//2), str((t+b)//2))
-                          print('Closed only the emulator launcher after its ANR', flush=True)
-                          continue
-                  last = [','.join(sorted({n.get('package','') for n in nodes}))]
-                  titles = [' '.join((x.get(field) or '').split()).rstrip('→').strip() for x in nodes
-                            if x.get('package') == app for field in ('text', 'content-desc', 'resource-id')]
-                  if name == '03-city' and any(t in {'Start the day', '하루 시작', 'Play as myself instead', '내 모습으로 하기'} for t in titles):
-                      print('Acting citizen card now covers the street', flush=True)
-                      return
-                  # The second loading screen exposes HUD nodes in the WebView tree.
-                  # Its percentage and title must disappear before we count the street.
-                  if name == '03-city' and any(t.startswith(('Loading the streets and buildings', 'Putting cars and people on the streets', 'A day as ', '주변 거리와 건물을', '차와 사람을 거리에')) or t.endswith(' 씨의 하루') or t in {'ld-pct','ld-person','ld-go'} for t in titles if t):
-                      if time.monotonic() > next_view:
-                          print('Loading the street, still covered', flush=True)
-                          shot('02-street-progress')
-                          next_view = time.monotonic() + 50
-                      continue
-                  # WebView also exposes map controls behind the loading screen. Wait until it closes.
-                  if name == '03-city' and any(t in {'Spend a day as a local', '누군가의 하루 살아보기', 'KO-OP Korea', 'ld-scene', 'ld-lang',
-                                                     "Seoul Nat'l Univ. Stn. (default)", '서울대입구역 (기본)', 'An open-world Korea in your browser'} for t in titles):
-                      # Retry a lost touch only when still on the exact original start screen.
-                      if time.monotonic() > retry_start and attempts < 2 and ('Ready' in titles or '준비 완료' in titles) and ('ld-lang' in titles or 'KO-OP Korea' in titles) and ('start' in titles or any(re.fullmatch(r'Live a day as .{1,70}|.{1,70} 씨의 하루 살아보기|Spend a day as a local|누군가의 하루 살아보기', t) for t in titles)):
-                          import struct
-                          shot('02-resume')
-                          dimensions = struct.unpack('>II', (out / '02-resume.png').read_bytes()[16:24])
-                          if dimensions == (2400,1080) and any(app+'/' in line and 'mCurrentFocus' in line for line in adb('shell','dumpsys','window').splitlines()):
-                              adb('shell', 'input', 'tap', '1863', '1001')
-                              print('02-ready repeated on the still visible Pixel start control', flush=True)
-                              attempts += 1
-                              retry_start = time.monotonic() + 45
-                              continue
-                      if time.monotonic() > next_view:
-                          shot('03-loading')
-                          next_view = time.monotonic() + 40
-                      last.extend(['still loading', *[x[:70] for x in titles if x][:16]])
-                      continue
-                  if name == '03-street':
-                      skip = next((n for n in nodes if n.get('package') == app and
-                                   any(n.get(key, '').strip() in {'Skip guide','가이드 건너뛰기','uc-skip'} for key in ('text','content-desc','resource-id'))), None)
-                      if skip is not None:
-                          x0,y0,x1,y1 = map(int, re.findall(r'-?\d+', skip.get('bounds')))
-                          if x1 > x0 and y1 > y0:
-                              adb('shell','input','tap',str((x0+x1)//2),str((y0+y1)//2))
-                              print('Dismissed optional controls guide',flush=True)
-                              continue
-                  for item in nodes:
-                      if item.get('package') != app: continue
-                      for field in ('text', 'content-desc', 'resource-id'):
-                          title = item.get(field, '').strip()
-                          if not title: continue
-                          last.append(title[:64])
-                          # Android includes #start::after (the decorative arrow) in the accessible label.
-                          accessible = ' '.join(title.split()).rstrip('→').strip()
-                          personal = name == '02-ready' and re.fullmatch(r'Live a day as .{1,70}|.{1,70} 씨의 하루 살아보기', accessible)
-                          if not personal and accessible.split('/')[-1] not in labels: continue
-                          left, top, right, bottom = map(int, re.findall(r'-?\d+', item.get('bounds', '')))
-                          if right <= left or top >= bottom or item.get('enabled') != 'true': continue
-                          shot(name)
-                          print(name, 'visible', 'personal start' if personal else title, flush=True)
-                          if tap:
-                              x, y = (left+right)//2, (top+bottom)//2
-                              if name == '02-ready':
-                                  import struct
-                                  dimensions = struct.unpack('>II', (out / (name+'.png')).read_bytes()[16:24])
-                                  if dimensions == (2400,1080):
-                                      print('02-ready WebView bounds', left, top, right, bottom, flush=True)
-                                      x, y = 1863, 1001
-                              assert any(app+'/' in line and ('mCurrentFocus' in line or 'mFocusedApp' in line) for line in adb('shell', 'dumpsys', 'window').splitlines()), 'No game focus'
-                              adb('shell', 'input', 'tap', str(x), str(y))
-                          return
-                  if name == '02-ready' and ('Ready' in titles or '준비 완료' in titles) and ("Seoul Nat'l Univ. Stn. (default)" in titles or 'Citizens to possess' in titles):
-                      # Some versions omit the button from the accessibility tree. Only this specific
-                      # fresh 2400 x 1080 Pixel 6 layout has a verified lower-right start target.
-                      shot(name)
-                      import struct
-                      dimensions = struct.unpack('>II', (out / (name + '.png')).read_bytes()[16:24])
-                      if dimensions == (2400, 1080):
-                          adb('shell','input','tap','1863','1001')
-                          print(name,'visible, tap the observed Pixel 6 start control')
-                          return
-                  if time.monotonic() > next_view:
-                      shot(name + '-waiting')
-                      next_view = time.monotonic() + 40
-              raise AssertionError((name, (last[:13], last[-12:])))
-
-          def memory():
-              print('Host memory', [row for row in pathlib.Path('/proc/meminfo').read_text().splitlines() if row.startswith(('MemAvailable:', 'MemTotal:'))])
-              print('Device memory', [row for row in adb('shell','cat','/proc/meminfo').splitlines() if row.startswith(('MemAvailable:', 'MemTotal:'))], flush=True)
-
-          def host_diagnostics():
-              while True:
-                  time.sleep(10)
-                  host = subprocess.check_output(['ps','-e','-o','comm=,rss='],text=True)
-                  print('Emulator RSS KiB', [s for s in host.splitlines() if s.startswith(('qemu-system','emulator'))], flush=True)
-                  mem = {row.split(':')[0]:row.split()[1] for row in pathlib.Path('/proc/meminfo').read_text().splitlines() if row.startswith(('MemAvailable:', 'MemFree:'))}
-                  print('Free host KiB', mem, flush=True)
-                  events=pathlib.Path('/sys/fs/cgroup/memory.events')
-                  if events.exists():
-                      print('Emulator host OOM count', [row for row in events.read_text().splitlines() if row.startswith('oom_kill ')], flush=True)
-
-          threading.Thread(target=host_diagnostics,daemon=True).start()
-          memory()
-          print(adb('install', '--no-streaming', 'KO-OP-1.6.8-android.apk', timeout=75), flush=True)
-          info = adb('shell', 'dumpsys', 'package', app)
-          assert 'versionCode=285 ' in info and 'versionName=1.6.8' in info and 'DEBUGGABLE' not in info
-          try:
-              print(adb('shell', 'am', 'start', '-W', '-n', app+'/.MainActivity', timeout=75), flush=True)
-              time.sleep(9)
-              first_pid = adb('shell', 'pidof', app).strip()
-              assert first_pid
-              wait_for('01-files', {'Play now', '바로 시작', 'play'}, 65, True)
-              wait_for('02-ready', {'Spend a day as a local', '누군가의 하루 살아보기', '여기서 하루 시작하기', 'Start the day here', 'start'}, 260, True)
-              # Let the WebView compile its first landscape shaders before accessibility polling.
-              time.sleep(32)
-              shot('02-after-tap')
-              wait_for('03-city', {'Search places','Skip guide','Auto life','🤖 Auto life','mb-menu','mb-search','uc-skip','메뉴','가이드 건너뛰기','장소 검색','자동 생활','🤖 자동 생활','Skip','Menu'}, 415)
-              wait_for('03-id', {'Start the day', '하루 시작'}, 125, True)
-              time.sleep(7)
-              wait_for('03-street', {'Open map', 'Country map', '전국 지도', '큰 지도 열기', 'mini'}, 112, True)
-              wait_for('03-map', {'Close map', '지도 닫기'}, 95, True)
-              time.sleep(12)
-              assert adb('shell', 'pidof', app).strip()
-              assert first_pid == adb('shell','pidof',app).strip(), 'App restarted'
-              assert any(app+'/' in line and ('mCurrentFocus' in line or 'mFocusedApp' in line) for line in adb('shell','dumpsys','window').splitlines()), 'Window not focused'
-              assert any(app+'/' in line and ('mResumedActivity' in line or 'topResumedActivity' in line) for line in adb('shell','dumpsys','activity','activities').splitlines()), 'Activity not resumed'
-              assert 'ANR in ' + app not in adb('logcat', '-d','ActivityManager:E','*:S')
-              assert 'Process: ' + app not in adb('logcat', '-b', 'crash', '-d')
-              memory()
-              shot('04-screen')
-              print('Verified installed release on Android 15')
-          except Exception:
-              klog=subprocess.run(['journalctl','-k','-n','75','--no-pager'],capture_output=True,text=True)
-              print('Host signals', [s.split('kernel: ')[-1][:115] for s in klog.stdout.splitlines() if ('qemu-system' in s and ('Killed process' in s or 'segfault' in s))],flush=True)
-              print('Runner free memory', [row for row in pathlib.Path('/proc/meminfo').read_text().splitlines() if row.startswith('MemAvailable:')], flush=True)
-              try:
-                  print('App crash:', 'Process: '+app in adb('logcat', '-b', 'crash', '-d', timeout=16))
-                  print('App ANR:', 'ANR in ' + app in adb('logcat', '-d','ActivityManager:E','*:S', timeout=16))
-                  shot('failed')
-              except subprocess.SubprocessError:
-                  print('Failed to query the emulator after an error', flush=True)
-              raise
-          PY
-      - name: Prepare a software GLES host for the Pixel display
+          "$tools" verify --verbose --print-certs KO-OP-1.6.8-android.apk > ../verified.txt
+          test "$(awk '/ certificate SHA-256 digest: / {print $NF}' ../verified.txt)" = 'e67611dd40fe8aae3cab54de7a0c2968cf2c46a493e83034481ab993a498b6ba'
+      - name: Add only missing Android assets, never replace an existing download
         env:
-          DISPLAY: ':88'
-          LIBGL_ALWAYS_SOFTWARE: '1'
-          LP_NUM_THREADS: '2'
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if ! command -v Xvfb || ! command -v glxinfo; then
-            sudo apt-get update -qq
-            sudo apt-get install --no-install-recommends -y xvfb mesa-utils libgl1-mesa-dri
-          fi
-          Xvfb "$DISPLAY" -screen 0 2560x1280x24 -nolisten tcp +extension GLX > "$RUNNER_TEMP/mesa-xvfb.txt" 2>&1 &
-          for i in {1..12}; do if glxinfo -B >/dev/null 2>&1; then break; fi; sleep 1; done
-          glxinfo -B
-      - name: Install the release and enter the public game by touch
-        env:
-          DISPLAY: ':88'
-          LIBGL_ALWAYS_SOFTWARE: '1'
-          LP_NUM_THREADS: '2'
-          ANDROID_EMULATOR_USE_SYSTEM_LIBS: '1'
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          cores: 4
-          ram-size: 6144M
-          disk-size: 8G
-          emulator-options: -no-window -gpu host -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
-          script: python3 check_install.py
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: android-release-screen
-          path: observations/*.png
-          retention-days: 5
-          if-no-files-found: error
+          repo='yj-yu/koreaworld-rpg'
+          cd upload
+          for file in KO-OP-1.6.8-android-source.zip SHA256SUMS-android.txt KO-OP-1.6.8-android.apk; do
+            known="$(gh api repos/$repo/releases/501950930 --jq ".assets[] | select(.name==\"$file\") | .digest")"
+            if test -n "$known"; then
+              test "$known" = "sha256:$(sha256sum "$file" | cut -f1 -d' ')"
+            else
+              gh release upload pc-v1.6.8 --repo "$repo" "$file"
+            fi
+          done
