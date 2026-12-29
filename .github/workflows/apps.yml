@@ -164,139 +164,132 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /apps/ios/
-      - name: Check a temporary simulator copy using only visible game controls
+      - name: Check the standalone Xcode project and target a generic iPhone
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD:apps/ios)" = 76a797b01d7a5f7be1aa727f025250174ec7e294
+          test "$(git rev-parse HEAD:apps/ios)" = 1695d07380c66db3b0b2db08eab692d4805166f8
           xcodebuild -version
           ditto apps/ios "$RUNNER_TEMP/Visit"
           cd "$RUNNER_TEMP/Visit"
-          cat > Journey.js <<'JAVASCRIPT'
-          (async function () {
-            if (location.origin !== "https://yj-yu.github.io" || location.pathname !== "/koreaworld-rpg/") return;
-            const signal = word => window.webkit.messageHandlers.koopVisit.postMessage(word);
-            const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
-            const find = q => document.querySelector(q);
-            const visible = node => {
-              if (!node || !node.isConnected) return false;
-              const bounds = node.getBoundingClientRect(), style = getComputedStyle(node);
-              return bounds.width > 4 && bounds.height > 4 && style.visibility === "visible" && style.opacity !== "0";
-            };
-            const reveal = selector => {
-              const node = find(selector);
-              if (visible(node) && !node.disabled) {
-                const box=node.getBoundingClientRect();
-                if(box.top<0 || box.bottom>innerHeight)node.scrollIntoView({ block:"center" });
+          plutil -lint Phone/Info.plist Phone/*lproj/*.strings
+          xcrun swiftc Phone/GameSite.swift Tests/main.swift -o "$RUNNER_TEMP/CheckRoutes"
+          "$RUNNER_TEMP/CheckRoutes"
+          xcodebuild -quiet -project KOOP.xcodeproj -scheme KOOP -configuration Debug -derivedDataPath "$RUNNER_TEMP/Unsigned" -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+          echo "Generic iPhone build passed without signing"
+      - name: Add a simulator test target only to the temporary copy
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/Visit"
+          cat > LaunchTests.swift <<'SWIFT'
+          import XCTest
+
+          final class LaunchTests: XCTestCase {
+              @MainActor
+              private func screen(_ name: String) {
+                  let item = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
+                  item.name = "KOOP-" + name
+                  item.lifetime = .keepAlways
+                  add(item)
               }
-              return active(selector);
-            };
-            const active = selector => {
-              const node = find(selector);
-              if (!visible(node) || node.disabled) return false;
-              const b = node.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
-              return node.contains(document.elementFromPoint(x,y)) && node;
-            };
-            const frames = () => window.__game?.worldFrames || 0;
-            const street = () => {
-              const c = find("#c");
-              return visible(c) && c.width > 100 && c.height > 100 && !find("#koop-bd[open]") && active("#mini");
-            };
-            const until = async (read, seconds = 100) => {
-              const end = Date.now() + seconds * 1000;
-              while (Date.now() < end) {
-                const answer = read();
-                if (answer) return answer;
-                await wait(470);
+
+              @MainActor
+              private func useShortcut(_ home: XCUIApplication, picture: String) {
+                  XCUIDevice.shared.press(.home)
+                  Thread.sleep(forTimeInterval: 1.8)
+                  let icon = home.icons["KO-OP"].firstMatch
+                  for _ in 0..<3 {
+                      if icon.waitForExistence(timeout: 3) && icon.isHittable { break }
+                      home.swipeLeft()
+                  }
+                  XCTAssertTrue(icon.isHittable, "KO-OP icon unavailable")
+                  icon.press(forDuration: 1.0)
+                  Thread.sleep(forTimeInterval: 1.4)
+                  screen(picture)
+                  let target = home.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label == %@", "최저 화질로 열기", "Open with minimum graphics")).firstMatch
+                  XCTAssertTrue(target.waitForExistence(timeout: 8), "No light option in the icon menu")
+                  target.tap()
               }
-              throw new Error("step timed out");
-            };
-            const dismissHints = () => {
-              const hint = active("#ui-lite button:last-child") || active("#ui-coach.open #uc-skip");
-              if (hint) hint.click();
-            };
-            const show = async name => { signal(name); await wait(7900); };
-            try {
-              signal("loaded");
-              if (!window.__koopLite) throw Error("The light setting did not take effect");
-              await until(() => {
-                if (find("#ld-status[open]") && /webgl|shader/i.test(find("#lmsg")?.textContent || "")) throw Error("Graphics failure");
-                return visible(find("#start")) && !find("#start").disabled && reveal("#ld-lang") && !document.documentElement.classList.contains("i18n-wait");
-              }, 240);
-              if (find("#ld-lang").textContent.includes("한국어")) {
-                await show("english");
-                (await until(() => active("#ld-lang"))).click();
-              }
-              await until(() => reveal("#start") && /하루|살아보기/.test(find("#start").textContent));
-              await show("korean");
-              (await until(() => reveal("#start"))).click();
-              await wait(2600);
-              signal("loading");
-              const begin = await until(() => {
-                dismissHints();
-                return reveal("#koop-me.on button.y");
-              }, 360);
-              await show("citizen");
-              (await until(() => reveal("#koop-me.on button.y"))).click();
-              const first = frames();
-              await until(() => {
-                dismissHints();
-                return frames() >= first + 3 && street();
-              }, 180);
-              await show("street");
-              (await until(() => { dismissHints(); return street(); })).click();
-              const closeMap = () => visible(find("#bigmap[open] #map-inp")) && active("#bigmap[open] .map-x");
-              await until(() => { dismissHints(); return closeMap(); });
-              await wait(6400);
-              await show("map");
-              (await until(closeMap)).click();
-              const last = frames();
-              await until(() => {
-                dismissHints();
-                return !find("#bigmap[open]") && street() && frames() >= last + 3;
-              }, 160);
-              await show("returned");
-              if (!street() || frames() <= last + 3) { await until(() => { dismissHints(); return street() && frames() > last + 3; }); }
-              signal("done");
-            } catch {
-              signal("incomplete");
-            }
-          })();
-          JAVASCRIPT
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('Phone/KOOP.swift')
-          code=p.read_text()
-          hook='        web.load(URLRequest(url: GameSite.home))\n'
-          assert code.count(hook)==1
-          code=code.replace(hook,'''        #if targetEnvironment(simulator)
-                  let visit = Visit()
-                  let controller = web.configuration.userContentController
-                  controller.add(visit, name: "koopVisit")
-                  controller.addUserScript(WKUserScript(source: Visit.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-                  #else
-                  #error("Only a disposable simulator target can use the journey test")
-                  #endif
-          '''+hook.replace('GameSite.home', 'GameSite.home.appending(queryItems: [URLQueryItem(name: "lite", value: "1")])'))
-          code += '''
-          #if targetEnvironment(simulator)
-          @MainActor
-          private final class Visit: NSObject, WKScriptMessageHandler {
-              static let script = #"""
-          '''+Path('Journey.js').read_text()+'''"""#
-              func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-                  guard message.frameInfo.isMainFrame,
-                        message.frameInfo.securityOrigin.host == "yj-yu.github.io",
-                        message.frameInfo.securityOrigin.protocol == "https",
-                        let word = message.body as? String,
-                        ["loaded","english","korean","loading","citizen","street","map","returned","done","incomplete"].contains(word) else { return }
-                  let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("koop-phase.txt")
-                  try? word.write(to: file, atomically: true, encoding: .utf8)
+
+              @MainActor
+              func testHomeScreen() {
+                  continueAfterFailure = false
+                  let game = XCUIApplication()
+                  game.launchArguments = ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
+                  game.launch()
+                  XCTAssertTrue(game.wait(for: .runningForeground, timeout: 35))
+                  let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+                  Thread.sleep(forTimeInterval: 1.0)
+                  useShortcut(home, picture: "menu")
+                  XCTAssertTrue(game.wait(for: .runningForeground, timeout: 35))
+                  Thread.sleep(forTimeInterval: 2.5)
+                  screen("confirm")
+                  let alert = game.alerts["KO-OP"].firstMatch
+                  XCTAssertTrue(alert.waitForExistence(timeout: 15))
+                  let cancel = alert.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "취소", "Cancel")).firstMatch
+                  XCTAssertTrue(cancel.isHittable)
+                  cancel.tap()
+                  Thread.sleep(forTimeInterval: 1.2)
+                  XCTAssertFalse(alert.exists, "Cancel must keep the session")
+                  game.terminate()
+                  XCTAssertTrue(game.wait(for: .notRunning, timeout: 20))
+                  useShortcut(home, picture: "cold")
+                  XCTAssertTrue(game.wait(for: .runningForeground, timeout: 45))
+                  Thread.sleep(forTimeInterval: 18)
+                  screen("started")
+                  XCTAssertEqual(game.state, .runningForeground)
+                  game.terminate()
               }
           }
-          #endif
-          '''
-          p.write_text(code)
+          SWIFT
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as xml
+          import re
+          proj = Path('KOOP.xcodeproj')
+          spec = proj/'project.pbxproj'
+          scheme = proj/'xcshareddata/xcschemes/KOOP.xcscheme'
+          pb = spec.read_text()
+          target = "A0B4D2000000000000000051"
+          root = "A0B4D2000000000000000052"
+          def code(i):
+              return 'BA91BC44D38000000000' + str(i).zfill(4)
+          def item(i, body):
+              return '        ' + code(i) + ' = {' + body + '};\n'
+          ui = item(1, 'isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CityUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR;')
+          ui += item(2, 'isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTests.swift; sourceTree = "<group>";')
+          ui += item(3, 'isa = PBXBuildFile; fileRef = '+code(2)+';')
+          ui += item(4, 'isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ('+code(3)+',); runOnlyForDeploymentPostprocessing = 0;')
+          ui += item(5, 'isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;')
+          ui += item(6, 'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;')
+          ui += item(7, 'isa = PBXContainerItemProxy; containerPortal = '+root+'; proxyType = 1; remoteGlobalIDString = '+target+'; remoteInfo = KOOP;')
+          ui += item(8, 'isa = PBXTargetDependency; target = '+target+'; targetProxy = '+code(7)+';')
+          for j,mode in enumerate(('Debug','Release')):
+              ui += item(9+j, 'isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = io.github.yjyu.koop.simulationtest; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; TEST_TARGET_NAME = KOOP; }; name = '+mode+';')
+          ui += item(11,'isa = XCConfigurationList; buildConfigurations = ('+code(9)+', '+code(10)+',); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;')
+          ui += item(12,'isa = PBXNativeTarget; buildConfigurationList = '+code(11)+'; buildPhases = ('+', '.join(map(code,(4,5,6)))+',); buildRules = (); dependencies = ('+code(8)+',); name = CityUITests; productName = CityUITests; productReference = '+code(1)+'; productType = "com.apple.product-type.bundle.ui-testing";')
+          for old,new in [
+           ('        '+target+' = {\n',ui+'        '+target+' = {\n'),
+           ('TargetAttributes = { ', 'TargetAttributes = { '+code(12)+' = {CreatedOnToolsVersion = 16.0; TestTargetID = '+target+'; }; '),
+           ('targets = ('+target+',);','targets = ('+target+', '+code(12)+',);'),
+           ('children = (A0B4D2000000000000000022,','children = ('+code(2)+', A0B4D2000000000000000022,'),
+           ('children = (A0B4D2000000000000000010,','children = ('+code(1)+', A0B4D2000000000000000010,')
+          ]:
+              assert pb.count(old)==1, old
+              pb=pb.replace(old,new)
+          objects=re.findall(r'^        ([A-F0-9]{24}) = ',pb,re.M)
+          assert len(set(objects))==len(objects)==44 and set(objects)==set(re.findall(r'\b[A-F0-9]{24}\b',pb))
+          spec.write_text(pb)
+          ref='<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="'+code(12)+'" BuildableName="CityUITests.xctest" BlueprintName="CityUITests" ReferencedContainer="container:KOOP.xcodeproj"/>'
+          sc=scheme.read_text().replace('<Testables/>','<Testables><TestableReference skipped="NO" parallelizable="NO">'+ref+'</TestableReference></Testables>').replace('</BuildActionEntries>','<BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">'+ref+'</BuildActionEntry></BuildActionEntries>')
+          tree=xml.fromstring(sc)
+          assert tree.find('.//TestableReference/BuildableReference').get('BlueprintIdentifier')==code(12)
+          scheme.write_text(sc)
           PY
+          plutil -lint KOOP.xcodeproj/project.pbxproj
+      - name: Build for the iPhone simulator with a test runner
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/Visit"
           xcrun simctl list devices available -j > "$RUNNER_TEMP/choices.json"
           device="$(python3 -c '
           import json,re,sys
@@ -311,47 +304,45 @@ jobs:
           print(chosen[1],chosen[2],file=sys.stderr)
           print(chosen[3])' "$RUNNER_TEMP/choices.json")"
           echo "IPHONE=$device" >> "$GITHUB_ENV"
-          xcodebuild -quiet -project KOOP.xcodeproj -scheme KOOP -configuration Debug -derivedDataPath "$RUNNER_TEMP/CheckBuild" -destination "platform=iOS Simulator,id=$device" build
-      - name: Save iPhone screenshots as the game moves from Korean start to street and back
+          xcodebuild -quiet -project KOOP.xcodeproj -scheme KOOP -configuration Debug -derivedDataPath "$RUNNER_TEMP/CheckBuild" -destination "platform=iOS Simulator,id=$device" build-for-testing
+      - name: Boot the test phone
         run: |
           set -euo pipefail
-          device="$IPHONE"
-          xcrun simctl bootstatus "$device" -b
-          echo 'Booted device for light mode'
-          app="$RUNNER_TEMP/CheckBuild/Build/Products/Debug-iphonesimulator/KOOP.app"
-          bid="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
-          xcrun simctl install "$device" "$app"
-          data="$(xcrun simctl get_app_container "$device" "$bid" data)"
-          file="$data/Documents/koop-phase.txt"
-          test ! -e "$file"
-          out="$RUNNER_TEMP/koop-screen"
-          mkdir -p "$out"
-          trap 'xcrun simctl io "$device" screenshot "$out/last.png" || true' EXIT
-          xcrun simctl launch "$device" "$bid" -AppleLanguages '(ko)' -AppleLocale ko_KR
-          prev=none
-          for n in $(seq 1 480); do
-            if [ -f "$file" ]; then
-              word="$(cat "$file")"
-              if [ "$prev" != "$word" ]; then
-                case "$word" in
-                  loaded|english|korean|loading|citizen|street|map|returned)
-                    echo "Stage $word at sample $n"
-                    xcrun simctl io "$device" screenshot "$out/$word.png"
-                    prev="$word"
-                    ;;
-                  done)
-                    for phase in korean citizen street map returned; do test -s "$out/$phase.png"; done
-                    echo 'PASS. Korean start, citizen, street, map and advancing street frames.'
-                    exit 0 ;;
-                  incomplete) echo "Test timed out after $prev" >&2; exit 1 ;;
-                  *) exit 1 ;;
-                esac
-              fi
-            fi
-            sleep 2
-          done
-          echo "No completion after $prev" >&2
-          exit 1
+          xcrun simctl bootstatus "$IPHONE" -b
+      - name: Use the icon menu when KO-OP is running and when it is closed
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/Visit"
+          xcodebuild -project KOOP.xcodeproj -scheme KOOP -configuration Debug -derivedDataPath "$RUNNER_TEMP/CheckBuild" -destination "platform=iOS Simulator,id=$IPHONE" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Visit.xcresult" test-without-building
+      - name: Select game screenshots
+        if: always()
+        run: |
+          set -euo pipefail
+          test -d "$RUNNER_TEMP/Visit.xcresult"
+          cd "$RUNNER_TEMP"
+          xcrun xcresulttool export attachments --path Visit.xcresult --output-path Shots
+          python3 - <<'PY'
+          import json,re
+          from pathlib import Path
+          out = Path('koop-screen')
+          out.mkdir()
+          for group in json.loads(Path('Shots/manifest.json').read_text()):
+              for a in group.get('attachments', []):
+                  name = a.get('suggestedHumanReadableName', '')
+                  match = re.search(r"KOOP-(menu|confirm|cold|started)", name)
+                  if not match: continue
+                  p=Path('Shots')/Path(a['exportedFileName']).name
+                  assert p.is_file() and p.stat().st_size < 14000000
+                  buf=p.read_bytes()
+                  assert buf.startswith(bytes.fromhex("89504e47"))
+                  (out/(match[1]+'.png')).write_bytes(buf)
+                  print(match[1],len(buf))
+          assert list(out.glob('*.png'))
+          PY
+      - name: Stop the test device
+        if: always()
+        run: |
+          if [ -n "${IPHONE:-}" ]; then xcrun simctl shutdown "$IPHONE" || true; fi
       - name: Keep simulator screens only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
