@@ -298,6 +298,44 @@ for (const ko of [true,false]) {
   }
   s.facts.need='hungry';
   const fallback=turn(s,prompt,ko).focus.fallback;
+  // Ask about a desire, not the nearest appointment on the calendar.
+  // Only a matching, unchanged plan can answer a time question.
+  const why=ko?'왜요?':'How come?', when=ko?'언제쯤요?':'When is that?';
+  const left=ko?'그럼 얼마나 남았어요?':'How much time is left?';
+  const reason=()=>residentVoice().describe(s.facts).condition[ko?0:1];
+  output=()=>replies.hungry[ko?0:1];
+  await ask(prompt);
+  const n=sent.length;
+  assert.equal((await ask(why)).text,reason());
+  assert.doesNotMatch((await ask(when)).text,/18|6|시작|shift/);
+  assert.equal(sent.length,n,'a work shift is not a meal');
+  Object.assign(s.facts,{next:'meal',nextMinute:1140,nextIn:45});
+  await ask(prompt);
+  assert.equal((await ask(why,true)).text,reason());
+  assert.match((await ask(when,true)).text,/7|19/);
+  s.facts.nextIn=37;
+  assert.match((await ask(left,true)).text,/37/);
+  assert.equal((await ask(ko?'왜 그러세요?':"Why's that?",true)).text,reason());
+  assert.equal(sent.length,n+1,'grounded short questions never start a second model request');
+  await ask(prompt);
+  assert.match((await ask(ko?'언제쯤 할 수 있어요?':'When can you do that?',true)).text,/7|19/);
+  await ask(prompt);
+  Object.assign(s.facts,{cue:'witness',event:{kind:'crash'}});
+  assert.doesNotMatch((await ask(why,true)).text,/배|hungr/i);
+  delete s.facts.cue;
+  delete s.facts.event;
+  await ask(prompt);
+  s.facts.nextMinute++;
+  assert.doesNotMatch((await ask(when,true)).text,/7|19/,'a rescheduled meal needs a new question');
+  await ask(prompt);
+  s.facts.need='tired';
+  assert.doesNotMatch((await ask(why,true)).text,/배|피곤|hungr|tired/i,'do not retrofit a new reason');
+  output=()=>replies.tired[ko?0:1];
+  s.facts.next='homeward';
+  await ask(prompt);
+  assert.doesNotMatch((await ask(when,true)).text,/7|19/,'heading home is not proof of a rest time');
+  Object.assign(s.facts,{next:'shift',nextMinute:1080,need:'hungry'});
+  delete s.facts.nextIn;
   for(const bad of [ko?'밥을 먹고 싶지 않아요.':"I don't want to eat.",
     ko?'점심 안 먹고 싶어요.':'I want to eat at the office.',
     ko?'먹고 나서 쉬고 싶어요.':'I want to rest and eat.',
@@ -324,6 +362,15 @@ for (const ko of [true,false]) {
   assert.match(pause,ko?/마음/:/collect myself/);
   assert.equal((await ask(prompt)).text,pause);
   assert.equal(sent.length,count);
+  delete s.facts.cue;
+  delete s.facts.event;
+  output=()=>replies.hungry[ko?0:1];
+  await ask(prompt);
+  s.actor='Another';
+  const otherRevision=chat.sync(s).revision;
+  assert.notEqual(otherRevision,revision);
+  assert.equal(await chat.ask(sender,'small',{text:why,revision:otherRevision,directOnly:true}),undefined);
+  assert.equal(sent.length,count+1,'a wish belongs to this speaker only');
   console.log('[PASS] A current wish, stale model turns, changes of activity and no prompt carryover',ko?'ko':'en');
 }
 
@@ -360,8 +407,17 @@ for (const ko of [true,false]) {
     assert.equal(sent.length,n+1);
     assert.deepEqual(sent.at(-1).map(m=>m.role),['system','user']);
     assert.doesNotMatch(JSON.stringify(sent.at(-1)),/\d|부산|Secret/);
+    const why=ko?'왜 기대돼요?':'Why is that?';
+    assert.equal((await ask(why,true)).text,residentVoice().describe(s.facts).condition[ko?0:1]);
     assert.match((await ask(when)).text,/12/);
+    assert.equal(sent.length,n+1,'reason and clock stay outside inference');
   }
+  output=()=>ko?examples[4][2]:examples[4][3];
+  await ask(explicit);
+  s.facts.need='hungry';
+  assert.match((await ask(ko?'그건 언제예요?':'When is that?',true)).text,/12/,
+    'a new need does not invalidate a known start time');
+  assert.equal((await ask(ko?'왜 기대되세요?':'Why is that?',true)).text,uncertain);
   Object.assign(s.facts,{next:'meal',need:'hungry'});
   const fallback=turn(s,explicit,ko).focus.fallback;
   for (const wrong of ko?['세 시에 밥을 먹어서 좋아요.','밥은 벌써 결제했어요.','밥이 기대되세요?', '밥이랑 산책이 기대돼요.']:

@@ -20,6 +20,8 @@ They pick up published game changes online. Features built into the app, such as
 
 **1.6.8에서 다음 일정 이어 묻기**　F8의 ‘다음 일정’을 누르고 로컬 AI로 “기대되세요?”라고 물어보세요. 배가 고플 때 식사, 피곤할 때 귀가처럼 다음 활동과 지금 마음이 맞으면 그 이유를 말합니다. 이어 “그럼 몇 시쯤요?”라고 물어 시작 시각을 확인할 수 있습니다. 출근길에 뛰던 시민에게는 “아까 왜 서두르셨어요?”라고 물어보세요. 직전 행동을 본 경우만 답합니다.
 
+**1.6.9에서 마음과 시간 묻기**　F8에서 시민에게 “지금 뭐 하고 싶으세요?”라고 물어보세요. 로컬 AI가 밥을 먹고 싶다고 답하면 “왜요?”, “언제쯤요?”, “그럼 얼마나 남았어요?”로 이어갈 수 있습니다. 이때 게임이 직접 현재 상태와 일정을 확인합니다. 다음 일정이 출근이면 식사 시간은 모른다고 답합니다.
+
 동행 중인 시민에게 ‘동행’을 눌러 누구와 걷는지 확인하세요. 로컬 AI를 설치했다면 “같이 걸으니까 어때요?”라고 이어서 써 보세요. 피곤한 사람은 다리가 무겁다는 얘기를 하고, 조용한 사람은 옆에서 들리는 발소리에 안심할 수 있습니다. 대답하는 사이에 동행이 달라지면 앞사람과 걸을 때의 느낌을 다음 사람에게 옮기지 않습니다. 눈이 쌓인 날에는 가까운 운동화와 부츠, 구두가 남기는 자국도 살펴보세요. 밑창 모양과 물결은 그래픽 효과를 위한 추정입니다.
 
 로컬 AI가 있다면 ‘취미’를 누르고 “어떤 점이 제일 마음에 들어요?”, “그때는 어떤 기분이 드세요?”라고 이어서 물어보세요. 모델이 앞 대답을 그대로 반복하거나 되물으면 그 취미에 맞게 미리 쓴 감상을 들려줍니다. 이 대화는 시민의 기억이나 실제 행동에 영향을 주지 않습니다.
@@ -52,6 +54,8 @@ They pick up published game changes online. Features built into the app, such as
 **Ask about street actions in 1.6.7**　Open a resident’s card and select Now in F8 while they wave. Once they start walking, try “What were you doing just now?” or “Did you just wave?” The street observer and conversation use the same movement data. A gesture does not identify its recipient and a step does not establish a destination. Waiting to cross and crossing the road have separate answers. The next plan still comes from the original calendar.
 
 **Continue a plan in 1.6.8**　Choose Next plan in F8. With a local model, try “Are you looking forward to it?” Hunger before a meal or fatigue on the way home can shape the reply. Follow up with “What time?” to check the start. After watching a commuter slow down, try “Why were you in a hurry?” The game needs to have observed that last action.
+
+**Ask about needs and timing in 1.6.9**　In F8, try “What do you feel like doing right now?” If a local model says the person wants a bite to eat, try “Why?”, “When is that?” and “How long is left?” The game checks the current need and schedule for each reply. If work comes next, the person won’t give you a mealtime.
 
 Press Company while two residents walk together. With a local model installed, try typing “What’s it like walking together?” A tired person might mention heavy legs, while a quiet walker might enjoy the sound of footsteps. If the pair changes before the answer arrives, the old reply cannot refer to the new companion. Look for different tracks from trainers, boots and dress shoes in the snow. Sole shapes and ripples are visual estimates.
 

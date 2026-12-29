@@ -33,14 +33,16 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     angles.set(pitch * share, yaw * share, 0, 'YXZ');
     joint.quaternion.multiply(rotation.setFromEuler(angles));
   }
-  // The street's witness exchange uses its own clock and speech bubbles.
-  // Feed it to the same turn reader, even if the social queue is empty.
+  // Witnesses and authored street scenes have clocks of their own.
+  // The turn reader also works when the street hides its bubbles.
   function conversation() {
     frame++;
     const social = globalThis.__seoulsim?.so;
     if (Number.isFinite(social?.t) && social.say?.length) lastLine = social.t;
     const group = Number.isFinite(social?.t) && social.t >= lastLine && social.t <= lastLine + .6;
-    if (!witnesses && !group) return;
+    const scenes = game.npc.scenes;
+    const live = scenes?.speechAge && scenes.live?.length;
+    if (!witnesses && !group && !live) return;
     const t = Number.isFinite(social?.t) ? social.t : levels.clock.value;
     if (!Number.isFinite(t)) return;
     const owner = game.residentBody?.person?.uuid ?? game.npc.life?.n?.uuid;
@@ -48,9 +50,9 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     for (const ref of bound.values()) {
       const {a,p} = ref;
       const paired = a.re?.ph === 'talk' && a.re.mate;
-      if (!(paired || group && (a._cp || a.st?.peer)) || !available(a,p) ||
+      if (!(paired || live && a.st?.scene || group && (a._cp || a.st?.peer)) || !available(a,p) ||
           a.hih || a.snack > 0 || !Number.isFinite(a.yaw)) continue;
-      cast ||= turns(game.st.pos,owner,game.worldFrames);
+      cast ||= turns(game.st.pos,owner,game.worldFrames,scenes);
       const pose = ref.poseRow ||= [0,0,.5,0,0];
       pose[1] = ref.head = (a.hdY || 0) + .3 * (a.eyeYaw || 0);
       pose[2] = .5;
@@ -66,7 +68,7 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     const { a, p } = ref;
     // Mouth and hand contact, looking at the player, checking traffic,
     // a held prop and first aid all have priority over an ambient thought.
-    if (p.onPose !== ref.wrap || !available(a,p) || a.act || a.chatGaze || a.snack > 0 || a.hih ||
+    if (p.onPose !== ref.wrap || !available(a,p) || a.act && !a.st?.scene || a.chatGaze || a.snack > 0 || a.hih ||
         a.gesture && a.gesture !== 'none' || a._crossWalk || a.nodWeight > 0 || a.lauW > 0 ||
         !bones?.Head?.quaternion?.multiply || !bones.Neck?.quaternion?.multiply) return;
     const face = p.info?.slots?.[0], mood = face?.uMood, extra = face?.uMood2;
@@ -75,6 +77,25 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     const time = levels.clock.value, owner = game.residentBody?.person?.uuid ?? game.npc.life?.n?.uuid;
     // Neutral posture is .5 in the existing bridge's two-part encoding.
     const row = ref.frame === frame && ref.reaction === a.re && ref.poseRow;
+    const mark = row && ref.mark;
+    // Keep the street's gesture, head, smile, gaze and any authored
+    // mouth motion. Only a free face on the same mark can take this line.
+    if (mark || a.st?.scene) {
+      if (!mark || mark !== a.st || a.re || a.talkT > 0 || a.grT > 0 || a.murmur ||
+          mood[1] !== 0 || mood[2] !== 0 || extra[3] !== 0 || layer.alert?.(a)) return;
+      const brow = extra[1], lift = brow === 0 && ref.brow > .002, open = ref.jaw > .002;
+      if (!lift && !open) return;
+      try {
+        if (open) mood[1] = ref.jaw;
+        if (lift) extra[1] = ref.brow;
+        p.tell(0);
+      } finally {
+        if (open) mood[1] = 0;
+        if (lift) extra[1] = brow;
+      }
+      info.reactions++;
+      return;
+    }
     const responding = row && !layer.alert?.(a) &&
       (row[1] !== ref.head || row[2] !== .5 || row[3] !== ref.smile || ref.brow > .002);
     // The reader requires the same incident, reciprocal partners and a
@@ -165,6 +186,7 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
         if (p === previous.p && a === previous.a && p.onPose === previous.wrap) {
           // Release the old pair even if the next frame has no speakers.
           if (previous.reaction !== a.re) previous.reaction = undefined;
+          if (previous.mark !== a.st) previous.mark = undefined;
           previous.sample = sample;
           picked++;
           continue;

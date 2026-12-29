@@ -312,17 +312,35 @@ function turn(s, question, ko, previous) {
     if (!plan || !explicit && !samePlan) return { direct:unknown };
     return { ...lookingAhead(s,ko,row), plan, minute:s.facts.nextMinute };
   }
-  if (previous?.plan) {
-    const when=/^(?:(?:그럼\s*)?몇\s*시(?:쯤)?(?:요|예요|에요|인가요|이세요|야)|what time|when(?: is that)?)[?？!. ]*$/i.test(question);
-    const left=/^(?:(?:이제\s*)?(?:얼마나?|몇\s*분)\s*남았(?:어요|나요|어)|how (?:long|much time) (?:is )?left)[?？!. ]*$/i.test(question);
-    if ((when || left) && !samePlan) return { direct:unknown };
+  const motive = previous?.motive;
+  let clockMotive;
+  if (previous?.plan || motive) {
+    const when=/^(?:(?:그럼|그건)?(?:몇시|언제)(?:쯤)?(?:요|예요|에요|인가요|이세요|야|할수있어요)|whattime|when(?:isthat|canyoudothat)?)$/.test(short);
+    const left=/^(?:(?:이제|그럼)?(?:얼마나?|몇분)남았(?:어요|나요|어)|how(?:long|muchtime)(?:is)?left)$/.test(short);
+    const why=motive && /^(?:왜(?:요|죠|그래요|그러세요|기대돼요|기대되세요|그렇게생각하세요)|이유가뭐예요|why(?:(?:is|['’]s)that)?|howcome)$/.test(short);
+    if (previous.plan && (when || left || why) && !samePlan) return { direct:unknown };
+    if (motive && (why || !previous.plan && (when || left))) {
+      // Explain only the need behind the reviewed line. Recheck the same
+      // meal, bench and incident gates before saying it still applies.
+      const current = previous.plan ? lookingAhead(s,ko,row) : presentWish(s,ko,row);
+      if (!current.focus || motive.need !== s.facts?.need) return { direct:unknown };
+      if (why) return { direct:row.condition[i], motive, plan:previous.plan, minute:previous.minute };
+      // An appetite does not tell us when a shift starts. Travelling
+      // home can be a relief, but isn't a scheduled rest either.
+      if (!plan || motive.next !== s.facts.next || motive.minute !== s.facts.nextMinute ||
+          motive.next === 'homeward' || !lookingAhead(s,ko,row).focus)
+        return { direct:ko ? '언제 할 수 있을지는 아직 모르겠어요.' : 'I’m not sure when I’ll get to do that.' };
+    }
+    // A confirmed time can outlive the feeling. Carry the reason only
+    // across a short clock follow-up and validate it again on "why".
+    if (when || left) clockMotive = motive;
     if (when) question = '다음 일정은 몇 시예요?';
     if (left) question = /몇\s*분/.test(question) ? '다음 일정까지 몇 분 남았어요?' : '다음 일정까지 얼마나 남았어요?';
   }
   const direct = residentReply(row ? { ...row,facts:s.facts } : {}, question, !ko, unknown, () => s.company);
   if (direct) {
     if (plan && (direct === plan || direct.startsWith(plan + ' ')))
-      return { direct, plan, minute:s.facts.nextMinute };
+      return { direct, plan, minute:s.facts.nextMinute, motive:clockMotive };
     return { direct };
   }
   // Never accept, renew or decline a promise in this window. The game
@@ -382,8 +400,8 @@ function turn(s, question, ko, previous) {
   lines.push(ko ? '한국어로 10단어 이내로만 답하세요. 인사말, 질문 반복 없이 한 문장으로.' :
     'In one short English sentence, give your own thoughts without repeating the question.');
   // Outside the hobby thread only quote a still-current observation.
-  const follow = previous?.plan ? samePlan : !!previous && !previous.interest && [row?.current,row?.condition]
-    .some(pair => pair?.[i] === previous.pair[1].content);
+  const follow = !motive && (previous?.plan ? samePlan : !!previous && !previous.interest && [row?.current,row?.condition]
+    .some(pair => pair?.[i] === previous.pair[1].content));
   return { system:lines.join('\n'), follow };
 }
 
@@ -530,7 +548,9 @@ function conversation(ai, read, ko) {
       if (model !== id) { forget(); model = id; }
       if (history.some(h => h.interest && h.interest !== s.facts?.hobby)) forget();
       const user = { role:'user', content:value.trim() };
-      const { direct, system, follow, plan, minute, focus } = turn(s, user.content, ko, topic);
+      const answer = turn(s, user.content, ko, topic);
+      const { direct, system, follow, plan, minute, focus } = answer;
+      let motive = answer.motive;
       const present = focus?.walking || focus?.wish || focus?.looking;
       let text = direct;
       if (!text) {
@@ -554,13 +574,14 @@ function conversation(ai, read, ko) {
           return;
         }
         text = s.actor ? opinion(text,s,ko,focus,prior,user) : sanitizeLlmReply(text);
-        if (focus?.looking) {
-          const fresh = lookingAhead(now,ko);
-          if (fresh.focus?.looking !== focus.looking) text = fresh.direct || fresh.focus.fallback;
-        }
-        if (focus?.wish) {
-          const fresh = presentWish(now,ko);
-          if (fresh.focus?.wish !== focus.wish) text = fresh.direct || fresh.focus.fallback;
+        if (focus?.looking || focus?.wish) {
+          const fresh = focus.looking ? lookingAhead(now,ko) : presentWish(now,ko);
+          if (fresh.focus?.looking !== focus.looking || fresh.focus?.wish !== focus.wish)
+            text = fresh.direct || fresh.focus.fallback;
+          if (fresh.focus) {
+            const { need, next, nextMinute } = now.facts;
+            motive = { need, next, minute:nextMinute };
+          }
         }
         if (focus?.walking) {
           // A slower PC can finish the sentence after the pair have parted
@@ -582,7 +603,7 @@ function conversation(ai, read, ko) {
       // A clock answer stays local to the panel. The model can discuss
       // the plan itself, without seeing a clock time or a countdown.
       const pair = [user, { role:'assistant', content:plan || text }];
-      topic = direct || plan ? { pair, plan, minute } :
+      topic = direct || plan || motive ? { pair, plan, minute, motive } :
         focus?.interest && !topic.interest ? { pair, interest:focus.interest } : undefined;
       // Internal tags expire with their pair. Only the text goes to the
       // model, even when the second follow-up is still in the transcript.

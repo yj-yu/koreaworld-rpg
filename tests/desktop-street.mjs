@@ -477,6 +477,61 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
     delete globalThis.__seoulsim;
     delete actor._cp;
     delete b._cp;
+    // A quiet exchange has no visible bubble or queued line. Both hands
+    // and the neck stay with the street, even while someone points.
+    const writes=[],marks=new Map([[actor,.42]]);
+    face.uMood2=[0,0,.13,0];
+    p.tell=slot=>{
+      assert.equal(slot,0);
+      writes.push([face.uMood[1],face.uMood2[1]]);
+    };
+    const scene={kind:'ask',cast:[actor,b]};
+    const scenes=city.npc.scenes={live:[scene],speechAge:a=>marks.get(a)};
+    actor.st={scene:scene.kind,peer:b};
+    b.st={scene:scene.kind,peer:actor};
+    actor.act={name:'point'};
+    const read=()=>{
+      writes.length=0;
+      draw();
+      assert.equal(bones.Head.quaternion.y,0);
+      assert.equal(bones.Neck.quaternion.x,0);
+      assert.ok(writes.length<=1);
+      return writes[0];
+    };
+    const line=read();
+    assert.ok(line?.[0]>0 && line[1]>.1,'a silent bubble still has an actor and a clock');
+    assert.deepEqual(read(),line,'reading again does not advance that clock');
+    assert.deepEqual(face.uMood,[0,0,0,0]);
+    assert.deepEqual(face.uMood2,[0,0,.13,0]);
+    assert.deepEqual(face.uLife,[-.3,.03,.4,1]);
+    for (const [array,key,v] of [[face.uMood,1,.1],[face.uMood,2,.15],[face.uMood2,3,.4],
+        [actor,'chatGaze',true],[actor,'snack',1],[actor,'talkT',1],[actor,'murmur','other'],
+        [actor,'_crossWalk',true],[scene,'loud',true]]) {
+      array[key]=v;
+      assert.equal(read(),undefined,'leave an occupied face or urgent turn alone: '+key);
+      if (Array.isArray(array)) array[key]=0;
+      else delete array[key];
+    }
+    delete actor.act;
+    actor.yaw=Math.PI/2;
+    marks.set(actor,1.2);marks.set(b,.7);
+    const answer=read();
+    assert.ok(answer?.[0]===0 && answer[1]>0 && answer[1]<=.22,'the previous speaker listens');
+    b.y+=4;
+    assert.equal(read(),undefined,'no conversation across separate decks');
+    b.y=actor.y;actor.yaw=0;
+    marks.clear();
+    assert.equal(read(),undefined,'an interrupted exchange leaves no expression');
+    marks.set(actor,.42);
+    scenes.live=[];
+    assert.equal(read(),undefined,'the scene has left');
+    delete scenes.speechAge;
+    scenes.live=[scene];
+    assert.equal(read(),undefined,'older packs need no timing bridge');
+    delete city.npc.scenes;
+    delete actor.st;delete b.st;
+    face.uMood2=[0,0,.13,.4];
+    p.tell=second.tell;
     const e={id:55,kind:'hit',x:pos.x-.6,z:pos.z+2};
     actor.re={e,ph:'talk',mate:b,at:.3,line:'first'};
     b.re={e,ph:'talk',mate:actor,at:2.7,line:'second'};

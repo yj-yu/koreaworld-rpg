@@ -1,6 +1,6 @@
 // All participants and speaking turns come from the game. No text is read.
 // The private native bridge also supplies the hand animation table. Electron
-// keeps the game's own hands, mouth and gestures, and reads only face poses.
+// reads only face poses. The game keeps its gestures and any active mouth.
 
 // Self-contained for page.addInitScript. Keep clocks outside pooled actors.
 // The game supplies the pairs. There is no neighbour search or new activity.
@@ -15,6 +15,12 @@ export function installConversations({origin,budget,cues}) {
   const variation=a=>((Math.imul(a.hs0|0,2654435761)>>>8)+.5)/16777216;
   // Estimated jaw rhythm, no speech analysis or sound on this link.
   const jaw=(s,len,seed)=>envelope(s,len,.22)*(.18+.09*Math.sin(s*22+seed*4)+.065*Math.sin(s*14.1));
+  const lineJaw=(age,seed)=>jaw(age,1.45+seed*.36,seed);
+  const emphasis=age=>.31*beat(age,.08,.75);
+  const bearing=(a,b)=>{
+    const angle=Math.atan2(b.x-a.x,b.z-a.z)-a.yaw;
+    return Math.atan2(Math.sin(angle),Math.cos(angle));
+  };
   const atWindow=a=>a.st?.scene==='window' && a.st.peer?.st?.scene==='window' &&
     a.st.peer.npc?.guardianUuid===a.npc.uuid;
   const blocked=(a,joining,witness)=>a.ab || a.sit || a.kdT>0 || a.shv || a.re && !witness ||
@@ -52,13 +58,14 @@ export function installConversations({origin,budget,cues}) {
     previous=owner;previousFrame=frame;
     if (!viewer) return;
     const cast=new Map();
-    let walkers;
+    let walkers,street;
     const so=globalThis.__seoulsim?.so;
     function observe(a,face,eyes) {
-      if (eyes) eyes.brow=0;
+      if (eyes) { eyes.brow=eyes.jaw=0; eyes.mark=undefined; }
+      const line=!cues && eyes && a.st?.scene && scenes?.speechAge;
       // Companions, small groups and witnesses share the same
       // gaze cues. The installed game already animates direct chat.
-      if (!cues && (a.act || a.st?.scene || a.grT>0 || a.talkT>0 || a.chatGaze)) {
+      if (!cues && (!line && (a.act || a.st?.scene) || a.grT>0 || a.talkT>0 || a.chatGaze)) {
         past.delete(a);
         return;
       }
@@ -66,10 +73,17 @@ export function installConversations({origin,budget,cues}) {
       const replying=cues && !a.st && a.act && !a.act.need && replies.has(a.act.name);
       const witness=a.re?.ph==='talk' && a.re.mate && !a.re.pose && !a.re.out && !a.re.phone &&
         !a.st && !a.act && !a.hH && !a._cp;
-      if (!(witness || joining || a.st?.peer || a._cp || a.drunk || a.grT>0 || a.talkT>0 || replying || past.has(a)) ||
+      if (!(line || witness || joining || a.st?.peer || a._cp || a.drunk || a.grT>0 || a.talkT>0 || replying || past.has(a)) ||
           !a.npc?.uuid || a.npc.uuid===owner || !(distance(a,viewer)<radius*radius) ||
           !(Math.abs(a.y-viewer.y)<2) || blocked(a,joining,witness)) {
         past.delete(a);
+        return;
+      }
+      // Street poses on Electron belong to the game, including the neck
+      // and hands. Keep them out of the social and gesture queues.
+      if (line) {
+        past.delete(a);
+        (street??=new Map()).set(a,eyes);
         return;
       }
       const t=Number.isFinite(so?.t)?so.t:face[4];
@@ -123,8 +137,8 @@ export function installConversations({origin,budget,cues}) {
         out.push({range,action:row.grip},{range,action:peer.grip});
       }
     }
-    function paired(a,b,range) {
-      if (!cast.has(a) || !cast.has(b) || a===b || a.npc.uuid===b.npc.uuid ||
+    function paired(a,b,range,rows=cast) {
+      if (!rows.has(a) || !rows.has(b) || a===b || a.npc.uuid===b.npc.uuid ||
           !(Math.abs(a.y-b.y)<1.05)) return false;
       const d=distance(a,b);
       return d>.04 && d<range*range;
@@ -166,22 +180,34 @@ export function installConversations({origin,budget,cues}) {
     // Bubbles can overlap. The latest authored line in each live scene
     // takes the floor, even during a bow or a handoff. Do not restart it
     // when the mark, the pose or the list of nearby actors changes.
-    function streetLines() {
+    function streetLines(rows) {
       if (!scenes?.speechAge) return;
       for (const s of scenes.live) {
-        if (s.loud) continue;
+        if (s.loud || !cues && !s.cast.some(a=>rows.has(a))) continue;
         let speaker,age=Infinity;
         for (const a of s.cast) {
           const elapsed=scenes.speechAge(a);
-          if (elapsed<age) { age=elapsed;speaker=a; }
+          if (Number.isFinite(elapsed) && elapsed>=0 && elapsed<age) { age=elapsed;speaker=a; }
         }
         if (!speaker) continue;
         for (const a of s.cast) {
-          const row=cast.get(a);
+          const row=rows.get(a);
           if (!row || a.st?.scene!==s.kind || a.talkT>0 || a.grT>0 || a.re) continue;
-          row.speaker=speaker;row.since=age;
+          if (cues) { row.speaker=speaker;row.since=age;continue; }
+          row.mark=a.st;
+          if (a===speaker) {
+            row.jaw=lineJaw(age,variation(a));
+            row.brow=emphasis(age);
+          } else if (a.st.peer===speaker && speaker.st?.scene===s.kind && paired(a,speaker,5,rows)) {
+            row.brow=.22*acknowledge(a,age,variation(a),bearing(a,speaker));
+          }
         }
       }
+    }
+    function acknowledge(a,age,seed,angle) {
+      const name=a.act?.name;
+      return (!name || name==='talk_hand' || name==='talk_both') && !a.act?.hold &&
+        Math.abs(angle)<1.45 ? beat(age,.28+seed*.24,.74) : 0;
     }
     function project(a,row,seen) {
       const {face,t}=row,id=a.npc.uuid,st=a.st;
@@ -242,14 +268,13 @@ export function installConversations({origin,budget,cues}) {
           last.start=t;last.speaker=direct && !!a.say;
         }
         last.mode=mode;last.peer=peer;last.person=peer.npc;last.peerId=peer.npc?.uuid;last.st=st;
-        const angle=Math.atan2(peer.x-a.x,peer.z-a.z)-a.yaw;
-        const turnTo=Math.atan2(Math.sin(angle),Math.cos(angle));
+        const turnTo=bearing(a,peer);
         const target=clamp(turnTo,-.85,.85),age=t-last.start;
         const friendly=face[3]>=0 && !(peer.mo<0) && st?.scene!=='quarrel' && !st?.loud;
         const speak=(s,len)=>{
           if (row.speaker) return;
           if (cues) voice=jaw(s,len,seed);
-          brow=.31*beat(s,.08,.75);
+          brow=emphasis(s);
         };
         const move=(name,s,scale=1,len=cues?.[name]?.[1])=>{
           if (!cues || !Object.hasOwn(cues,name) || !(s>=0 && s<len)) return;
@@ -487,9 +512,8 @@ export function installConversations({origin,budget,cues}) {
           }
           // A listener acknowledges the line a little later. The source
           // still owns any pointing, contact, bow or turn towards a prop.
-          if (row.speaker===peer && (!name || talking) && !act?.hold &&
-              paired(a,peer,5) && Math.abs(turnTo)<1.45) {
-            const k=beat(row.since,.28+seed*.24,.74);
+          if (row.speaker===peer && paired(a,peer,5)) {
+            const k=acknowledge(a,row.since,seed,turnTo);
             brow=Math.max(brow,.22*k);
             bend+=(st.scene==='quarrel' ? .018 : .055)*k;
           }
@@ -637,8 +661,9 @@ export function installConversations({origin,budget,cues}) {
       }
     }
     return {observe,finish(seen,point) {
+      if (street) streetLines(street);
       if (!cast.size && !walkers) return;
-      if (cast.size) { turns(); if (cues) streetLines(); }
+      if (cast.size) { turns(); if (cues) streetLines(cast); }
       if (!cues) {
         for (const [a,row] of cast) project(a,row,seen);
         return;
@@ -680,7 +705,7 @@ export function installConversations({origin,budget,cues}) {
         if (row.speaker===a) {
           // A greeting can start before a friend turns or comes within
           // reach. Animate only the face until the normal pose is ready.
-          const seed=variation(a),voice=jaw(row.since,1.45+seed*.36,seed),brow=.31*beat(row.since,.08,.75);
+          const voice=lineJaw(row.since,variation(a)),brow=emphasis(row.since);
           if (action) { action[5]=Math.max(action[5],brow);action[6]=voice; }
           else if (brow>.01 || voice>.01) action=[row.face[0],0,1,0,0,brow,voice];
         }

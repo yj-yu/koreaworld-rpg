@@ -61,7 +61,7 @@ try {
   c.npc.sim={...b.npc.sim};c.z=4;
   const facesOnly=installConversations({budget:profile('full')});
   function observeFaces() {
-    const cast=facesOnly(game.st.pos,undefined,game.worldFrames);
+    const cast=facesOnly(game.st.pos,undefined,game.worldFrames,game.npc.scenes);
     const eyes=[];
     const poses=game.npc.active.map((actor,j)=>{
       const row=[j,0,.5,0,so.t];
@@ -261,17 +261,27 @@ try {
     actors(a,d,b,c);
     const first=step(.05,false);
     assert.ok(byIndex(first,0)?.[6]>0 && byIndex(first,1)?.[6]>0);
+    const installed=observeFaces();
+    for (const i of [0,1]) assert.equal(installed.eyes[i].jaw,byIndex(first,i)[6]);
+    assert.equal(installed.eyes[2].brow,0,'listen before reacting');
+    assert.ok(installed.poses.every(p=>p[1]===0 && p[2]===.5),'keep the authored neck and posture');
     assert.ok(!byIndex(first,2)?.[5],'a listener has not reacted yet');
     ages.set(a,.73);
     const nod=step(.05,false);
     assert.ok(byIndex(nod,2)?.[5]>0 && nod.faces[2][2]>.5,'delayed acknowledgment');
+    // The native pose eases the entire neck towards this response.
+    // The installed game keeps its own neck and uses the brow alone.
+    const response=observeFaces().eyes[2];
+    assert.ok(response.brow>0 && response.brow<=.22 && !response.jaw);
     assert.deepEqual(hands(nod),[]);
     ages.set(b,.26);
     const reply=step(.05,false);
     assert.ok(!byIndex(reply,0)?.[6] && byIndex(reply,2)?.[6]>0,'the later line takes priority');
+    assert.deepEqual(observeFaces().eyes.map(e=>e.jaw>0),[false,true,true,false]);
     assert.equal(byIndex(reply,1)[6],byIndex(first,1)[6],'independent timing');
     ages.clear();
     assert.ok(!step(.05,false).gestures?.some(g=>g[6]),'no speech after interruption');
+    assert.ok(observeFaces().eyes.every(e=>!e.jaw && !e.brow),'a cancelled line also releases the installed faces');
     delete game.npc.scenes;
   }
 
@@ -301,6 +311,7 @@ try {
       if (active && scenes.speechAge(active)>.24 && scenes.speechAge(active)<.72) {
         const i=roster.indexOf(active);
         assert.ok(byIndex(f,i)?.[6]>0,kind+' mouth follows the current line during '+active.act?.name);
+        assert.equal(observeFaces().eyes[i].jaw,byIndex(f,i)[6],kind+' uses the same street clock with or without a bubble');
         assert.ok(!byIndex(f,1-i)?.[6],kind+' the previous speaker listens');
         const started=Math.round((so.t-scenes.speechAge(active))*1000);
         if (!spoken.has(started)) {

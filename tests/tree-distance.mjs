@@ -127,6 +127,39 @@ for (const [slot, species] of [['farC'], ['farZ', 'zelkova'], ['farG', 'ginkgo']
   mesh.dispose();
 }
 
+// More than 24,576 trees of the same species can be in view. Bringing
+// in a few more rows must not replace the entire buffer on each reveal.
+{
+  const im = treeInstances(geometry, material, 24576);
+  im.treeSlot = 'farG';
+  const pool = { im, hs: new Set() }, pack = treePacker([pool]);
+  const cam = new OrthographicCamera(-120, 120, 40, -40, .1, 200);
+  let drops = 0;
+  im.addEventListener('dispose', () => drops++);
+  const plant = (x, n = 1) => {
+    const a = new Float32Array(n * 16);
+    for (let i = 0; i < n; i++) world.makeTranslation(x, 0, -1 - i % 100).toArray(a, i * 16);
+    attachTrees({ p:pool, a });
+    pack(cam, false);
+  };
+  plant(5, 24576);
+  for (let i = 0; i < 16; i++) plant(10 + i);
+  assert.equal(drops, 1);
+  assert.ok(im.instanceMatrix.count - im.count < 4096, 'bounded spare rows');
+  assert.equal(im.count, 24592);
+  const x = i => im.instanceMatrix.array[i * 16 + 12];
+  for (let i = 0; i < im.count; i++) assert.equal(x(i), i < 24576 ? 5 : 10 + i - 24576);
+  // A complete change of view without a draw in between. There are
+  // no surviving rows for the old pending writes to update.
+  for (const patch of pool.hs) detachTrees(patch);
+  plant(80, 3);
+  assert.equal(im.count, 3);
+  assert.deepEqual(im.instanceMatrix.updateRanges, [{ start:0, count:48 }]);
+  assert.deepEqual([x(0), x(1), x(2)], [80,80,80]);
+  assert.equal(pool.order.length, 3);
+  im.dispose();
+}
+
 // Losing a dense stand must not upload the clean trees on either side.
 // Another tile can still be evicted before the first edit reaches the GPU.
 {

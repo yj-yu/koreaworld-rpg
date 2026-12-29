@@ -178,6 +178,10 @@ for (const hz of [30,60,120]) {
   // A night shift, an actual change of direction, and a short errand.
   const set=r=>{a.npc.plan=r;return read().people[0];};
   const home=[0,19,'home_rest','home'];
+  assert.equal(set([home,[19,21,'home_rest','home'],[21,24,'home_rest','home']]).dayEnd,true);
+  assert.match(residentReply(await ask(),'다음 일정은 뭐예요?',false),/오늘.*없어요/);
+  assert.equal(set([home,[19,24,'home_rest','home',0,0,'different']]).dayEnd,undefined);
+  assert.equal(set([home,[19,21,'home_rest','home'],[21.1,24,'home_rest','home']]).dayEnd,undefined);
   assert.equal(set([home,[19,20,'commute_transit','work']]).next,'toWork');
   assert.equal(set([[0,19,'commute_transit','visit7'],[19,20,'commute_transit','home']]).next,'homeward');
   assert.equal(set([home,[19,19.05,'errand_shop','shop'],[19.05,20,'commute_transit','work']]).next,'errand');

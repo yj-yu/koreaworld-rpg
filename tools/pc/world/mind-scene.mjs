@@ -144,7 +144,7 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
       // otherwise be skipped. Tomorrow's plan is not known tonight.
       const talking=n.uuid===g.npc.talkingTo, end=now[1];
       const boundary=Number.isFinite(end) && end>hour && end<24 && (talking || end-hour<=1.5);
-      let at=boundary?end:hour+.25;
+      let at=boundary?end:hour+.25, last=now;
       let soon=at<24 && calendar.planAt(person,at);
       // Only the current partner can answer about the rest of today's
       // shift. Join adjacent fragments of the same activity in the same
@@ -156,6 +156,7 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
             break;
           }
           if (soon[2]!==now[2] || soon[3]!==now[3] || soon[6]!==now[6]) break;
+          last=soon;
           at=soon[1];
           soon=at<24 && calendar.planAt(person,at);
         }
@@ -163,7 +164,7 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
       const next=intention(n,now,soon,talking && boundary);
       // Only a complete final interval proves there's nothing else on
       // today's calendar. A missing or partial timetable proves nothing.
-      if (talking && !next && end===24 && now===n.plan.at(-1) && n.plan[0]?.[0]===0) row.dayEnd=true;
+      if (talking && !next && last[1]===24 && last===n.plan.at(-1) && n.plan[0]?.[0]===0) row.dayEnd=true;
       if (next) {
         row.next=next;
         // A look-ahead sample alone does not tell us the start time.
