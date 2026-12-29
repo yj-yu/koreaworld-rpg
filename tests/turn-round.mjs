@@ -1,7 +1,7 @@
 // 차가 돌아서는 길(public/traffic-ext/turn-round.js): 실제 회전 반경보다 급하게 돌지 않고, 한순간에 뒤집히지 않는다. node tests/turn-round.mjs
 // 자리: 논현동 x 5065, z 5941 (고치기 전에는 여기서 90초에 14대가 한 프레임에 173도 돌며 7 m를 건너뛰었다)
 import assert from 'node:assert/strict';
-import { planTurn, radiusOf } from '../public/traffic-ext/turn-round.js';
+import { createTurns, planTurn, radiusOf } from '../public/traffic-ext/turn-round.js';
 import { realTraffic } from './helpers/real-traffic.mjs';
 let clock = 1e6; performance.now = () => clock += .02; // 기계 빠르기에 따라 결과가 달라지지 않게
 
@@ -17,6 +17,17 @@ const road = turn(4, 3); check(road); assert.ok(road.some(p => p.d < 0) && road.
 assert.ok(Math.min(...road.map(p => p.z)) > -10, 'stays about the road');
 assert.equal(turn(4, 0, 11), null, 'a bus has no sweep on a narrow road without swinging far out');
 console.log(`[PASS] one sweep of ${wide.at(-1).s.toFixed(0)} m, or ${road.parts} moves over ${road.at(-1).s.toFixed(0)} m`);
+
+// 방향각이 -π와 π 사이를 넘는 길(골목에서 서쪽을 보며 물러나는 차, alleys.js): 가까운 쪽으로 돌아야 한다
+for (const sign of [1, -1]) {
+  const h = i => Math.atan2(Math.sin(Math.PI + sign * (i - 10) * .02), Math.cos(Math.PI + sign * (i - 10) * .02)), P = Array.from({ length: 21 }, (_, i) => ({ x: i * .25, z: 0, h: h(i), d: -1, k: 0, s: i * .25 }));
+  assert.ok(P.some((p, i) => i && Math.abs(p.h - P[i - 1].h) > 6), 'the path crosses the seam'); P.s = 5; P.stop = true;
+  const edge = { L: 40, pts: [10, 0, -30, 0], cumLen: [0, 40], w: 6, dx1: -1, dz1: 0 }, ag = { active: true, edge, motion: [10, 0, 0, 0, 0, 0, 0, Math.cos(P[0].h), Math.sin(P[0].h), 0, 0, 0], len: 4.7, wid: 1.9, spawnN: 1, sa: 0 };
+  createTurns({ agents: [ag] }).follow(ag, P, edge); let worst = 0, far = 0, n = 0;
+  for (let was = P[0].h; ag.yard && n < 900; n++) { ag.yard.drive(ag, ag.motion, 1 / 30); const now = Math.atan2(ag.motion[8], ag.motion[7]), turn = b => Math.abs(Math.atan2(Math.sin(now - b), Math.cos(now - b))); worst = Math.max(worst, turn(was)); far = Math.max(far, turn(Math.PI)); was = now; }
+  assert.ok(!ag.yard, 'the reversing car arrives'); assert.ok(worst < .02 && far < .21, `backing past due west swings ${worst.toFixed(2)} rad in a frame, ${far.toFixed(2)} rad from the lane`);
+}
+console.log('[PASS] a car backing past due west turns the short way');
 
 // 2. 실제 길 위: 아무 차도 한 프레임에 홱 돌지 않고, 돌아서는 차는 몇 초 안에 끝낸다
 const X = 4994.5, Z = 6006.6, { traffic: T, st, run, tick } = await realTraffic([[X, Z]], 4, true); globalThis.__game.traffic = T;
