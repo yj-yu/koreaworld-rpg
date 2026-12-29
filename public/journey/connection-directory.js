@@ -277,7 +277,7 @@ export function openBusDirectory(options,onward) {
       }
       return;
     }
-    let sources = areas;
+    let sources = onward?.sources ?? areas;
     if (touring) {
       try {
         sources = (await import('./tour-index.js')).tours;

@@ -5,12 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = new URL('../../public/',import.meta.url);
-const expected = '/data/connection-local/jeonnam.json';
-const pack = JSON.parse(readFileSync(new URL('.'+expected,root)));
+const subset = '/data/connection-rail/jeonnam.json';
+const pack = JSON.parse(readFileSync(new URL('.'+subset,root)));
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined});
 try {
   for (const locale of ['ko','en']) {
     const page = await browser.newPage({viewport:{width:320,height:760},isMobile:true,hasTouch:true});
+    let expected = subset;
     const failures = [], fetched = [];
     let response='delay', resume;
     const wait = new Promise(resolve=>{resume=resolve;});
@@ -113,12 +114,14 @@ try {
       assert.equal(result.got,0,'the guide never grants a rail stamp');
     }
     assert.ok(fetched.every(p=>p===expected));
+    expected = '/data/connection-local/jeonnam.json';
     // Ordinary quest launchers pass the city API in the second argument.
     await page.evaluate(async()=>{
       const {openConnectionDirectory} = await import('/journey/connection-directory.js');
       const position = window.rail.stations.find(s=>s.name==='나주');
       await openConnectionDirectory({position},{rail:window.rail});
     });
+    assert.equal(fetched.at(-1),expected);
     assert.equal(await guide.locator('.md-filters select').count(),5);
     await close.click();
     assert.deepEqual(failures,[]);

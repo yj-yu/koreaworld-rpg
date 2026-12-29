@@ -3,6 +3,25 @@
 // in metres and retain each recorded direction independently.
 import { connections, version } from './connection-core.js';
 
+// Only loaded on the rail planner's onward action. Literal data URLs get
+// build content keys. Stations in the same province share the cached subset.
+export const railSources = [
+  ['busan',null,new URL('../data/connection-rail/busan.json',import.meta.url)],
+  ['chungbuk',null,new URL('../data/connection-rail/chungbuk.json',import.meta.url)],
+  ['chungnam',null,new URL('../data/connection-rail/chungnam.json',import.meta.url)],
+  ['daegu',null,new URL('../data/connection-rail/daegu.json',import.meta.url)],
+  ['daejeon',null,new URL('../data/connection-rail/daejeon.json',import.meta.url)],
+  ['gangwon',null,new URL('../data/connection-rail/gangwon.json',import.meta.url)],
+  ['gwangju',null,new URL('../data/connection-rail/gwangju.json',import.meta.url)],
+  ['gyeongbuk',null,new URL('../data/connection-rail/gyeongbuk.json',import.meta.url)],
+  ['gyeonggi',null,new URL('../data/connection-rail/gyeonggi.json',import.meta.url)],
+  ['gyeongnam',null,new URL('../data/connection-rail/gyeongnam.json',import.meta.url)],
+  ['jeonbuk',null,new URL('../data/connection-rail/jeonbuk.json',import.meta.url)],
+  ['jeonnam',null,new URL('../data/connection-rail/jeonnam.json',import.meta.url)],
+  ['sejong',null,new URL('../data/connection-rail/sejong.json',import.meta.url)],
+  ['ulsan',null,new URL('../data/connection-rail/ulsan.json',import.meta.url)],
+];
+
 const stationName = name => name.replace(/역?$/, '역');
 const WALK = 500;
 

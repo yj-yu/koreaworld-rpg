@@ -24,6 +24,12 @@ function readTest(name) {
 }
 const plan = (files, tests, read = readTest, manifests) => buildPlan(files, tests, read, manifests);
 
+for (const path of ['public/data/connection-rail/gyeongbuk.json', 'public/data/connection-local/gyeongbuk.json',
+  'scripts/journey/rail-connection-packs.mjs']) {
+  const selected = plan([path], undefined, () => '').selected;
+  assert.ok(selected.has('connection-onward.mjs') && selected.has('data-contracts.mjs'), path);
+}
+
 // The generated school stop catalog uses dynamic URLs. Even one district
 // update needs both the deployment inventory and the ordered stop proof.
 const schoolPage = plan(['public/data/school-buses/209.json'], undefined, () => '').selected;

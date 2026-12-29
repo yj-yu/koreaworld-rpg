@@ -976,6 +976,8 @@ const owners = [
     ['reading-catalog','data-contracts']],
   [/^(?:data\/places\/(?:public-libraries|portal-regions)\.json|scripts\/regional-services\/import-public-libraries\.py|scripts\/journey\/library-links\.mjs)$/,
     ['reading-catalog']],
+  [/^(?:public\/data\/connection-(?:local|rail)\/|public\/journey\/(?:connection-(?:onward-core|directory)|rail-transfer-directory)\.js$|scripts\/journey\/rail-connection-packs\.mjs$)/,
+    ['connection-onward', 'data-contracts']],
   [/^public\/data\/library-buses\/.*\.json$/, ['connection-libraries', 'data-contracts']],
   [/^(?:data\/places\/public-libraries\.json|scripts\/regional-services\/import-public-libraries\.py|scripts\/journey\/(?:library-(?:links|bake)|district-bake)\.mjs)$/,
     ['connection-libraries']],
