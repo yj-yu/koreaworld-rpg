@@ -17,6 +17,39 @@ import { buildAirport } from '../public/airports/render.js';
 import { placeVehicle } from '../src/fleet/boarding.js';
 import { encodeTerrainTile, decodeTerrainTile } from '../src/chunk-format.js';
 
+// A passenger can leave the cockpit and ask again before the room replies.
+// The first claim may lose to a pilot who departs before the second claim.
+{
+  const sent=[], decisions=[];
+  const crew=aircrew(m=>sent.push(m),new Map());
+  const ask=vehicleId=>crew.reserve(vehicleId,ok=>decisions.push([vehicleId,ok]));
+  const answer=(vehicleId,ok)=>crew.reply({t:'claim',vehicleId,ok});
+  const gate='car-6', other='car-8';
+  ask(gate);
+  crew.cancel();
+  ask(gate);
+  answer(gate,false);
+  assert.deepEqual(decisions,[],'late refusal must not reject a new reservation');
+  answer(gate,true);
+  assert.deepEqual(decisions,[[gate,true]]);
+  crew.cancel();
+  assert.deepEqual(sent.map(m=>m.t),['claim','release','claim','release']);
+
+  // A settled reservation leaves no reply behind. Count only the two
+  // unanswered claims and do not mix them with another terminal's pilot.
+  ask(gate);
+  ask(gate);
+  ask(other);
+  answer(gate,true);
+  answer(other,false);
+  ask(gate);
+  answer(gate,true);
+  assert.deepEqual(decisions,[[gate,true],[other,false]],'stale approvals cannot start pushback');
+  answer(gate,false);
+  assert.deepEqual(decisions.at(-1),[gate,false]);
+  crew.close();
+}
+
 // Cabin coordinates and seats are shared by the boarding and flight views.
 {
   const peers=new Map(), room='jet1';

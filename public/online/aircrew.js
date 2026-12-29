@@ -3,11 +3,18 @@
 // simultaneous requests and releases a disconnected client's claim.
 export function aircrew(send, peers, id) {
   let request, claims={};
+  // The room answers each claim in socket order with just a vehicleId.
+  // A release cannot retract a reply already on its way to this terminal.
+  let cancelled;
   const owner = id => claims[id];
   function update(next) { if (next) claims=next; }
   function cancel() {
     if (!request) return;
     const {vehicleId, timer} = request;
+    if (request.waiting) {
+      cancelled ??= new Map();
+      cancelled.set(vehicleId, (cancelled.get(vehicleId) || 0) + 1);
+    }
     clearTimeout(timer);
     request = null;
     send({t:'release', vehicleId});
@@ -16,10 +23,17 @@ export function aircrew(send, peers, id) {
     cancel();
     if (!send({t:'claim',vehicleId})) return decide(false);
     const timer = setTimeout(() => { cancel(); decide(false); }, 4000);
-    request = {vehicleId, decide, timer};
+    request = {vehicleId, decide, timer, waiting:true};
   }
   function reply(m) {
-    if (!request || m.vehicleId !== request.vehicleId) return;
+    const skipped = cancelled?.get(m.vehicleId);
+    if (skipped) {
+      if (skipped === 1) cancelled.delete(m.vehicleId);
+      else cancelled.set(m.vehicleId, skipped - 1);
+      return;
+    }
+    if (!request?.waiting || m.vehicleId !== request.vehicleId) return;
+    request.waiting = false;
     const {timer, decide} = request;
     clearTimeout(timer);
     if (!m.ok) request = null;
@@ -33,6 +47,7 @@ export function aircrew(send, peers, id) {
     request.timer=setTimeout(cancel,4000);
   }
   function close() {
+    cancelled = null;
     const pending = request;
     if (!pending) return;
     clearTimeout(pending.timer);
