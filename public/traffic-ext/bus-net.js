@@ -209,12 +209,14 @@ function localIds(tiles, area) {
   return ids;
 }
 
-function coachIds(tiles, area) {
-  const ids = new Set();
-  if (area.ride?.startsWith('coach:')) ids.add(Number(area.ride.slice(6)));
+// Use the same numeric lookup for selection and assembly. A missing key
+// is outside the search, null is selected, and a route has its first part.
+function selectedCoaches(tiles, area) {
+  const ids = new Map();
+  if (area.ride?.startsWith('coach:')) ids.set(Number(area.ride.slice(6)), null);
   if (area.reach > 0) for (const t of tiles) for (const [points, on] of t.w) {
     if (!inReach(points, 0, t.s, area)) continue;
-    for (let k = 0; k < on.length; k += 3) ids.add(on[k]);
+    for (let k = 0; k < on.length; k += 3) ids.set(on[k], null);
   }
   return ids;
 }
@@ -294,16 +296,19 @@ export const shortStop = s => s.replace(/(?:고속|시외|종합|공용|공영|�
 /** 타일들 → joinTiles와 같은 Map. 지나는 점은 via: 1 */
 export function joinCoach(ix, tiles, area) {
   if (area && !Array.isArray(tiles)) tiles = Array.from(tiles);
-  const ids = area && coachIds(tiles, area);
+  const ids = area && selectedCoaches(tiles, area);
   const R = new Map();
   for (const t of tiles) for (const [P, on] of t.w) for (let k = 0; k < on.length; k += 3) {
-    if (ids && !ids.has(on[k])) continue;
-    const id = 'coach:' + on[k];
-    let r = R.get(id);
+    const run = on[k];
+    const key = ids ? run : 'coach:' + run;
+    let r = (ids || R).get(key);
+    if (ids && r === undefined) continue;
     if (!r) {
-      const [no, kind, S, est, wd, km] = ix.r[on[k] >> 1];
-      const L = on[k] & 1 ? [...S].reverse() : S, to = ix.s[L.at(-1)][0];
+      const id = ids ? 'coach:' + run : key;
+      const [no, kind, S, est, wd, km] = ix.r[run >> 1];
+      const L = run & 1 ? S.slice().reverse() : S, to = ix.s[L[L.length - 1]][0];
       R.set(id, r = { id, no: no || shortStop(to) + ' 방면', kind: KINDS[kind], from: ix.s[L[0]][0], to, turn: 0, est, wd, sat: 0, sun: 0, km, calls: L, coach: 1, stops: [] });
+      if (ids) ids.set(run, r);
     }
     r.stops.push({ i: on[k + 1], d: on[k + 2], points: P, table: t.s, order: r.stops.length });
   }

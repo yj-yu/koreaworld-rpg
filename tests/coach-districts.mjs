@@ -25,7 +25,9 @@ for (const [id, [name, x, z]] of s.entries()) {
   covered.add(id);
   districts.add(words);
 }
-assert.equal(linked, 422);
+assert.equal(linked, 423);
+const [, jx, jz] = s.find(([name]) => name === '진도');
+assert.equal(terminalOf(all, { name: '진도', x: jx, z: jz }).name, '진도공용터미널');
 assert.equal(covered.size, 187);
 const near = { name: '안성', x: 59642, z: 188549 };
 assert.match(tagPlaces([near], all)[0].words, /무주군/);

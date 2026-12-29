@@ -69,9 +69,9 @@ console.log(`[PASS] bake is reproducible, valid and small: index ${size('index.j
 
 // 게임 노선과의 관계와 시도별 수
 const R = built.routes, cov = Object.fromEntries(coverage(built).map(c => [c.ko, c]));
-assert.equal(R.filter(q => q.rids.length).length, 209); assert.equal(R.filter(q => q.through).length, 21); assert.equal(R.filter(q => !q.rids.length && !q.through).length, 4);
-assert.deepEqual(cov['전남'], { ko: '전남', routes: 56, terminals: 11, boardable: 10, timed: 39, through: 13, absent: 4 });
+assert.equal(R.filter(q => q.rids.length).length, 211); assert.equal(R.filter(q => q.through).length, 23); assert.equal(R.filter(q => !q.rids.length && !q.through).length, 0);
+assert.deepEqual(cov['전남'], { ko: '전남', routes: 56, terminals: 11, boardable: 11, timed: 41, through: 15, absent: 0 });
 assert.deepEqual(cov['경남'], { ko: '경남', routes: 40, terminals: 9, boardable: 9, timed: 40, through: 0, absent: 0 });
 assert.deepEqual(cov['강원'], { ko: '강원', routes: 30, terminals: 8, boardable: 8, timed: 27, through: 3, absent: 0 });
 assert.equal(cov['제주'], undefined);
-console.log('[PASS] 209 pairs ride a game route end to end, 21 a passing route, 4 (Jindo) are not in the game');
+console.log('[PASS] 211 pairs ride a game route end to end and 23 a passing route');

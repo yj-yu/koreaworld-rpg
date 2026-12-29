@@ -1,4 +1,4 @@
-import {decode,decodeAbroad,gateFlight,hourAbroad,hourBlock,nextDepartures,clockText} from './timetable-core.js';
+import {decode,decodeAbroad,gateFlight,hourAbroad,hourBlock,clockText} from './timetable-core.js';
 import {airports} from './layout.js';
 
 // Fetched the first time the player comes near an airfield (runtime.js),
@@ -9,8 +9,18 @@ const picks=new Map();
 const row=f=>({to:f.to,no:f.no,time:clockText(f.min)});
 
 // Never rejects and never hangs: a field without the table still opens.
-const get=url=>fetch(url,{signal:AbortSignal.timeout(4000)})
-  .then(r=>r.ok?r.json():Promise.reject(Error('timetable '+r.status)));
+async function get(url) {
+  const controller=globalThis.AbortSignal?.timeout?null:new AbortController();
+  const timer=controller?setTimeout(()=>controller.abort(),4000):null;
+  try {
+    const signal=controller?controller.signal:AbortSignal.timeout(4000);
+    const r=await fetch(url,{signal});
+    if(!r.ok)throw Error('timetable '+r.status);
+    return await r.json(); // Keep the deadline active until the body arrives.
+  } finally {
+    if(controller)clearTimeout(timer);
+  }
+}
 export function loadTimetable(ask=get) {
   return asked||=ask(new URL('data/airports/domestic-flights.json',document.baseURI))
     .then(useTimetable)
@@ -30,13 +40,9 @@ export function realFlight(code,slot,start,period,terminal,terminals) {
   let flight=picks.get(key);
   if(flight===undefined) {
     if(picks.size>48)picks.clear();
-    flight=gateFlight(table,code,start,period,terminal,terminals);
-    if(flight) {
-      // The board lists the real departures that follow the one at the gate.
-      const later=nextDepartures(table,code,flight.at,12);
-      const i=later.findIndex(f=>f.at===flight.at&&f.no===flight.no&&f.to===flight.to);
-      flight={...row(flight),after:later.slice(i+1,i+3).map(row)};
-    }
+    const later=[];
+    flight=gateFlight(table,code,start,period,terminal,terminals,later);
+    if(flight)flight={...row(flight),after:later.map(row)};
     picks.set(key,flight);
   }
   return flight;

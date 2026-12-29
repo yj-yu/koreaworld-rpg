@@ -23,11 +23,6 @@ export function openMetroTimes(json) {
     for (const l of lines) { const i = l.at.get(key); if (i !== undefined && (!keys || keys.includes(l.key))) out.push([l, i]); }
     return out;
   };
-  // [first, last, trains] for every way a train leaves this station that day
-  const ways = (name, day) => stops(name).flatMap(([l, i]) => {
-    const a = rowsOf(l, day) || [], o = i * 6;
-    return [a.slice(o, o + 3), a.slice(o + 3, o + 6)].filter(r => r[0] >= 0);
-  });
   /** Earliest first and latest last departure at the station, minutes from midnight (last can pass 1440). */
   function hours(name, day, keys, towards) {
     // A gate serves the station's playable lines. A platform only serves
@@ -54,8 +49,18 @@ export function openMetroTimes(json) {
   }
   /** Mean minutes between trains on the busiest way out of the station. */
   function headway(name, day) {
-    const v = ways(name, day).filter(r => r[2] > 1).map(r => (r[1] - r[0]) / (r[2] - 1));
-    return v.length ? Math.min(...v) : null;
+    const key = normName(name);
+    let best = Infinity;
+    for (const l of lines) {
+      const i = l.at.get(key), rows = rowsOf(l, day);
+      if (i === undefined || !rows) continue;
+      // Two adjacent triples of first, last and count. Avoid copying them on a station change.
+      for (let o = i * 6; o < (i + 1) * 6; o += 3) {
+        const count = rows[o + 2];
+        if (rows[o] >= 0 && count > 1) best = Math.min(best, (rows[o + 1] - rows[o]) / (count - 1));
+      }
+    }
+    return best < Infinity ? best : null;
   }
   /** Timetabled minutes from station a to station b on one line (keys: line names to keep to). */
   function minutes(a, b, keys) {

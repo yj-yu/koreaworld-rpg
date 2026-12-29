@@ -149,7 +149,7 @@ for (const reverse of [false, true]) {
   assert.deepEqual(search(network, q), []);
   const [best] = alternatives(directory, network, q);
   assert.equal(reverse ? best.to : best.from, station('동래', false));
-  assert.equal(reverse ? best.toMeters : best.fromMeters, 4877);
+  assert.equal(reverse ? best.toMeters : best.fromMeters, 4878);
   assert.equal(best.journey.arrive, reverse ? 700 : 717);
   assert.deepEqual(best.journey, search(network, { ...q, from: best.from, to: best.to })[0]);
 }

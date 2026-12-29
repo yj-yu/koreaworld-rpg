@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mount } from '../public/journey/islands/index.js';
+import { openBook } from '../public/journey/islands/log.js';
+import { piers } from '../public/journey/islands/piers.js';
+
+class Element {
+  style = {};
+  children = [];
+  attrs = new Map();
+  constructor(tag) { this.tag = tag; }
+  append(child) { this.children.push(child); }
+  replaceChildren() { this.children = []; }
+  setAttribute(name, value) { this.attrs.set(name, value); }
+  removeAttribute(name) { this.attrs.delete(name); }
+  find(label) {
+    if (this.textContent?.startsWith(label)) return this;
+    for (const child of this.children) {
+      const result = child.find(label);
+      if (result) return result;
+    }
+  }
+}
+
+function phone() {
+  globalThis.document = { createElement: tag => new Element(tag) };
+  const storage = new Map();
+  globalThis.localStorage = {
+    getItem: key => storage.get(key),
+    setItem: (key, value) => storage.set(key, value),
+  };
+  const root = new Element('div');
+  const trip = { actor: 'resident', pos: piers.cheong, date: new Date(2026, 2, 1, 10) };
+  const notices = [];
+  const ctx = {
+    t: label => label, active: () => trip.actor, mode: () => 'foot',
+    now: () => trip.date, position: () => trip.pos, game: {},
+    notify: msg => notices.push(msg),
+    go: () => new Promise(resolve => { trip.finish = resolve; }),
+  };
+  const book = openBook('resident', localStorage);
+  const click = label => {
+    const el = root.find(label);
+    assert.equal(el?.tag, 'button', label);
+    return el.onclick();
+  };
+  return { root, trip, click, book, notices, open: () => mount(root, ctx) };
+}
+
+test('a missing game time leaves a usable refresh action on Cheongsando', () => {
+  const { trip, root, click, book, open } = phone();
+  trip.date = new Date(NaN);
+  const dispose = open();
+  assert.ok(root.find('게임 시각을 확인하세요.'));
+  assert.ok(!root.find('승선 후 빠른 이동'));
+  trip.date = new Date(2026, 2, 1, 11);
+  click('위치와 시간 새로고침');
+  assert.ok(root.find('승선 후 빠른 이동'));
+  assert.equal(book.current().revision, 0);
+  dispose();
+});
+
+for (const outcome of ['actor change', 'closed phone', 'new revision', 'wrong shore']) {
+  test('emergency return to Wando with ' + outcome, async () => {
+    const { trip, root, click, book, open } = phone();
+    const dispose = open();
+    click('배송 맡기');
+    const saved = book.current();
+    assert.equal(saved.parcel.to, 'wando');
+    click('육지로 긴급 복귀');
+    const pending = click('복귀 확정');
+    assert.equal(root.attrs.get('aria-busy'), 'true');
+    if (outcome === 'actor change') trip.actor = 'visitor';
+    if (outcome === 'closed phone') dispose();
+    if (outcome === 'new revision') book.apply({ type: 'returnParcel' }, { at: Date.now() });
+    const before = book.current();
+    trip.pos = outcome === 'wrong shore' ? piers.mokpo : piers.wando;
+    trip.finish(true);
+    await pending;
+    if (outcome === 'closed phone') {
+      assert.equal(book.current().home, 'wando');
+      assert.equal(book.current().parcel, null);
+      assert.equal(root.children.length, 0);
+    } else {
+      assert.deepEqual(book.current(), before);
+    }
+    if (outcome === 'actor change') assert.equal(openBook('visitor', localStorage).current().revision, 0);
+    if (outcome === 'new revision') assert.ok(!root.find('의뢰 반납'));
+    if (outcome !== 'closed phone') dispose();
+    assert.equal(root.attrs.has('aria-busy'), false);
+  });
+}

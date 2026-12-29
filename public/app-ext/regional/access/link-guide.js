@@ -1,7 +1,7 @@
-import { changeDetails, choices, kinds, loadBoard, loadDirectory, loadLinks, ridePoints } from './coach-data.js';
+import { transferPins, insertTransfer, changeDetails, choices, kinds, loadBoard, loadDirectory, loadLinks, ridePoints } from './coach-data.js';
 import { coachOptions, insertRide } from './link-pairs.js';
 import { button, itinerary } from './view.js';
-import { appendStop, MAX_STOPS, units } from './plan.js';
+import { MAX_STOPS, units } from './plan.js';
 
 function pick(key, n) {
   if (!/^[0-9]$/.test(key) || +key >= n) throw Error('Invalid leg selection');
@@ -109,7 +109,7 @@ export async function linkGuide(command, value, state, context) {
     if (command === 'linkvia') {
       index = pick(value, changes.length);
       try {
-        detail = await changeDetails(data, changes[index], context);
+        detail = await changeDetails(data, changes[index], context, stops, leg);
       } catch {
         signal.throwIfAborted();
         return show(menu + retry('linkvia:' + index), list);
@@ -117,16 +117,8 @@ export async function linkGuide(command, value, state, context) {
     }
     const { from, via, to } = changes[index];
     const { first, second, gap, estimates } = detail;
-    const [boarding, arrival] = ridePoints(data, from, first);
-    const [onward, finish] = ridePoints(data, via, second);
-    // Keep both actual kerbs for a walk. Only an identical coordinate
-    // can serve twice, even if the terminal names agree.
-    const same = (a, b) => a[3] === b[3] && a[4] === b[4];
-    const middle = same(arrival, onward) ? [arrival] : [arrival, onward];
-    const all = middle.slice();
-    if (!same(stops[leg], boarding)) all.unshift(boarding);
-    if (!same(stops[leg + 1], finish)) all.push(finish);
-    const insert = pins => [...stops.slice(0, leg + 1), ...pins, ...stops.slice(leg + 1)].reduce(appendStop, []);
+    const { arrival, middle, all } = transferPins(data, changes[index], detail, stops, leg);
+    const insert = pins => insertTransfer(stops, leg, pins);
     if (command !== 'linkvia') {
       signal.throwIfAborted();
       const pins = command === 'linkride' ? all : command === 'linkbays' ? middle : [arrival];

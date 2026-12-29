@@ -145,6 +145,7 @@ def main():
                  ['무산시장', 'Musan Market', 42.228591032, 129.223669563, 'l'],
                  ['신의주 무수식료상점', 'Musu Food Store, Sinuiju', 40.097555027, 124.388074927, 'l'],
                  ['신의주 위화도 하단동 상가', 'Hadan Shops, Wihwa Island', 40.126603652, 124.404740562, 'l'],
+                 ['개성 림한리 살림집', 'Rimhan-ri Homes, Kaesong', 37.805847563, 126.63781584, 'l'],
                  ['신의주 위화도 온실농장', 'Wihwa Greenhouses, Sinuiju', 40.130100417, 124.419984233, 'l'],
                  ['삼지연 청봉거리', 'Chongbong Street, Samjiyon', 41.799578708, 128.320460514, 'l'],
                  ['은파군 대청리 살림집', 'Taechong-ri Houses, Unpha County', 38.435678695, 125.793341759, 'l'],
@@ -156,6 +157,7 @@ def main():
                  ['중평남새온실농장', 'Jungphyong Vegetable Greenhouse Farm', 41.553653312, 129.633247791, 'l'],
                  ['련포 농장마을', 'Ryonpho Farm Village', 39.801859714, 127.530667443, 'l'],
                  ['련포온실농장', 'Ryonpho Greenhouse Farm', 39.7931621, 127.524459558, 'l'],
+                 ['재령 삼지강농장 논판양어 (위치 추정)', 'Rice and fish at Samjigang Farm, Jaeryong (approximate location)', 38.416917366, 125.685056707, 'l'],
                  ['미곡농장', 'Migok Farm', 38.48718283, 125.737726748, 'l'],
                  ['고산과수종합농장', 'Kosan Combined Fruit Farm', 38.867504804, 127.456078199, 'l'],
                  ['장천리 농장마을', 'Jangchon-ri Farm Village', 38.987054484, 125.843096524, 'l']]))

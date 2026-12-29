@@ -5,7 +5,7 @@
 //   place  그 줄이 목록에 없으면 자리로: ANY m 안, 곳 이름이 한쪽에 들어 있고 PART m 안, 곳 이름이 같고 SAME m 안(터미널 목록과 같은 기준)
 //   name   원본에 자리가 없으면(영광, 마산남부) 이름이 TAGO 이름과 글자까지 같은 서는 곳이 하나뿐일 때 그곳
 // 서는 곳: 맞은 터미널에 서는 것으로 적힌 이름들. 하나도 없으면 TAGO 이름과 같은 이름의 서는 곳이 NEAR m 안에 있을 때 그곳을 쓰고
-//   est로 표시한다(남원고속버스터미널은 1.4 km 떨어진 남원공용버스터미널에서 탄다). 그것도 없으면 탈 곳이 없는 터미널이다(진도).
+//   est로 표시한다(남원고속버스터미널은 1.4 km 떨어진 남원공용버스터미널에서 탄다). 그것도 없으면 탈 곳이 없는 터미널이다.
 // Matching rule between TAGO terminal ids and the game's terminals and coach stops. Pure: no files, no clock.
 import { RULE } from '../bus-terminals/reconcile.mjs';
 import { stem } from '../bus-terminals/upstream.mjs';

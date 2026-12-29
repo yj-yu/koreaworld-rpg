@@ -7,8 +7,23 @@
 import assert from 'node:assert/strict';
 import { coastalFerry } from '../public/traffic-ext/boat-models.js';
 import * as F from '../public/traffic-ext/boat-details.js';
-import { ferryCabin, packed } from '../public/traffic-ext/coastal-ferry-cabin.js';
+import { ferryCabin, pack, packed } from '../public/traffic-ext/coastal-ferry-cabin.js';
 import { SHAPES, createSolids } from '../public/traffic-ext/moving-solids.js';
+
+// Painted faces can meet at the same rounded position. Only weld corners
+// that also agree on the normal, paint and surface parameters.
+{
+  const p = [0, 0, 0, 0.0001, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const n = [0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0];
+  const c = Array(18).fill(0), s = Array(12).fill(0);
+  c[10] = 1;
+  s[9] = -1;
+  const result = pack({ p, n, c, s, i: [0, 2, 3, 1, 4, 5] });
+  assert.deepEqual([...result.i], [0, 1, 2, 0, 3, 1]);
+  assert.equal(result.p.length, 12);
+  assert.equal(result.c[7], 255);
+  assert.equal(result.s[7], -32767);
+}
 
 const box = P => { const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i++) { a[i % 3] = Math.min(a[i % 3], P[i]); b[i % 3] = Math.max(b[i % 3], P[i]); } return [a, b]; };
 const [lo, hi] = box(coastalFerry(0).p), tris = [], sizes = [];

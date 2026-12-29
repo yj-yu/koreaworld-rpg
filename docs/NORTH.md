@@ -1113,6 +1113,14 @@ Look near the eaves of low houses in the North for small, silver-edged electrici
 
 Walk round the gable ends of low houses. Some have [firewood](NORTH_PHOTOS.md#firewood) under the eaves. The pale ends of the short logs face out between two stakes. Longer pieces lie across the top.
 
+### 개성 림한리 살림집 / Rimhan-ri Homes, Kaesong
+
+북한 지도에서 **개성 림한리 살림집**을 찾으면 낮은 담장 너머로 둥근 아치 두 개가 보인다. 파란 지붕을 따라 서쪽으로 걸으면 흰 박공이 두 개씩 나란히 선 집이 나온다. 동쪽에서 밭 쪽으로 돌면 평지붕 집 두 채가 한 단 낮은 땅에 서 있다. 경사에 따라 현관 앞 돌계단의 단수가 달라진다. 대문 가까이에서 벽돌 사이로 마당을 들여다볼 수 있다. 늦가을이면 어린나무 잎이 물들고 겨울에는 지지대와 매듭이 드러난다.
+
+Search the northern map for **Rimhan-ri Homes, Kaesong**. Look for two arches under the blue roof. Walk west along the low wall for pairs of white gables. At the other end of the lane, turn towards the fields to see the flat roofs on the lower terrace. Count the steps at the two entrances as the yard slopes downhill. The brickwork lets you see into the yards. Look beside the gates for saplings braced with poles.
+
+[거리 사진과 지붕 배치 추정 / Street photographs and roof estimates](NORTH_PHOTOS.md#rimhan-ri)
+
 ### 련포 농장마을 / Ryonpho Farm Village
 
 **련포 농장마을**을 검색하면 박공지붕 두 개가 직각으로 만나는 옥색 집 앞에 선다. 양쪽 출입문 사이에 벽돌 무늬가 있고 지붕 위로 작은 굴뚝 두 개가 올라온다. 동쪽으로 두 집을 더 걸으면 붉은 지붕 밑에 벽돌 기둥이 있는 집이 나온다.
@@ -1172,6 +1180,16 @@ The [photographs and maps](NORTH_PHOTOS.md#glasshouses) show broad production ha
 From **Sariwon Folk Street Entrance**, look for the griddle under the eaves. The cook glances up at visitors after turning a pancake. Look above the stack of bowls for a red funnel on the blue rack. Walk past the tray of rice cakes to see two players take turns moving their chariots on a stone janggi table. The griddle and the empty seats stay out overnight.
 
 [사진과 추정한 부분 / Photographs and estimates](NORTH_PHOTOS.md#sariwon-food)
+
+### 재령 삼지강농장 논판양어 / Rice and fish at Samjigang Farm, Jaeryong
+
+**재령 삼지강농장 논판양어 (위치 추정)**를 찾으면 논 사이로 이어지는 바퀴 자국이 보인다. 오른쪽에 있는 파란 수조를 돌아가면 상자에 가려졌던 수레와 바퀴 받침이 드러난다. 물을 댄 논, 푸른 벼, 고개를 숙인 이삭과 그루터기가 철에 따라 바뀐다. 여름과 가을에는 수조 안에 메기가 보인다. 한국 시각 7시부터 18시 전까지 비나 눈이 오지 않으면 농장원이 뜰채를 담갔다 들어 올린다.
+
+[삼지강리와 양어 사진](NORTH_PHOTOS.md#samjigang)을 참고했다. 논 위치, 장비와 작업 시각은 추정이다. 농장원은 장면 안에서만 움직인다. 물고기 수, 생산량이나 주민 통계와 연결하지 않는다.
+
+Search for **Rice and fish at Samjigang Farm, Jaeryong (approximate location)**. Take the wheel tracks between the plots. Round the blue tank to see the loaded bed on the other side of the crates. Flooded beds give way to green rice, drooping grain and short stubble. Catfish appear in summer and autumn. A worker dips a scoop from 07:00 until 18:00 Korea time in dry weather.
+
+See the [village and fish farming photographs](NORTH_PHOTOS.md#samjigang). The location of the plots, equipment layout and working hours are estimates. The worker is local to this scene. Fish counts, yields and population statistics are independent of the display.
 
 ### 사리원 미곡농장 / Migok Farm in Sariwon
 

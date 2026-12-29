@@ -16,6 +16,7 @@ import { shallows } from '../../public/dmz/heron.js';
 import { verge } from '../../public/dmz/water-deer.js';
 import { musanMarket } from '../../public/app-ext/north-world.js';
 import { lookouts } from '../../public/app-ext/north-guide.js';
+import { rimhanLane } from '../../public/app-ext/north-world.js';
 import { taebong, hotelSteps } from '../../public/app-ext/north-world.js';
 import { tanchonStation } from '../../public/app-ext/north-world.js';
 import { verifyShelters } from './verify-stops.mjs';
@@ -41,6 +42,7 @@ import { locate, crossing } from '../../public/app-ext/crossing.js';
 import { possible, regionTravel } from '../../src/region-travel.js';
 const { seaWalk, shore, front } = land;
 import { createKoreaStreamer } from '../../src/korea-stream.js';
+import { samjigang } from '../../public/app-ext/north-world.js';
 import { taehongdan } from '../../public/app-ext/north-world.js';
 import { withinRoofRange } from '../../src/autofly.js';
 import { decodeChunk, decodeTerrainTile } from '../../src/chunk-decode.js';
@@ -1482,6 +1484,7 @@ assert.equal(new Set(avenue.map(k=>sites[k].view.slice(0,2).join(','))).size,6);
 assert.ok(avenue.reduce((n,k)=>n+counts.get(k)[0],0)<=6300*3,'Distant Ryomyong triangle budget');
 // A single refresh can recolour a treeless burial mound and nearby trees.
 const seasonalSites=Object.values(sites).filter(s=>crowns.has(s.key)||grassRanges.has(s.key));
+seasonalSites.push({...samjigang,key:'samjigang'});
 // Nearby street scenes can share one season update with a landmark.
 seasonalSites.push({...chongjinLake,key:'chongjinLake'},{...chongbongWalk,key:'chongbongWalk'},
   {...huichon,key:'huichon'},
@@ -4986,6 +4989,36 @@ assert.ok(!fleet.children.some(m=>m.visible));
   }
   displayHour=saved;
 }
+// Samjigang. The flooded cut and the harvest share one mesh. Remove
+// both the worker and the fish when moving away or changing season.
+{
+  const {x,z}=samjigang,name='KP Samjigang paddies',shoal='KP Samjigang scoop';
+  const saved=displayHour;
+  assert.ok(!scene.getObjectByName(name));
+  const first=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await first;
+  assert.ok(!scene.getObjectByName(name));
+  for(const visit of [1,2]){
+    displayHour=12;
+    await local.prime(x,z,collider);
+    const field=scene.getObjectByName(name),fish=scene.getObjectByName(shoal);
+    const show=k=>local.update({x,z},new Map(),collider,()=>({k}));
+    show('autumn');
+    assert.ok(field&&fish.visible);
+    const full=fish.geometry.drawRange.count;
+    displayHour=22;
+    show('summer');
+    assert.ok(fish.visible&&fish.geometry.drawRange.count<full);
+    show('bare');
+    assert.equal(field.geometry.drawRange.start,0);
+    assert.ok(!fish.visible);
+    await local.prime(0,0,collider);
+    assert.equal(field.parent,null);
+    assert.equal(fish.parent,null);
+  }
+  displayHour=saved;
+}
 // The stair is indexed only while the foreshore model is present.
 {
   const {x,y,z,angle}=majon,a=angle*Math.PI/180;
@@ -5126,6 +5159,20 @@ assert.ok(!fleet.children.some(m=>m.visible));
     assert.equal(mesh.parent,null);
     assert.ok(boxes.length<count);
   }
+}
+// The winter leaf cut and the gate collisions follow one local display.
+{
+  const {x,z}=rimhanLane;
+  await local.prime(x,z,collider);
+  const mesh=scene.getObjectByName('KP Rimhan courts');
+  assert.ok(mesh);
+  const {geometry:g}=mesh;
+  local.update({x,z},new Map(),collider,()=>({k:'bare'}));
+  assert.ok(g.drawRange.count>0&&g.drawRange.count<g.index.count);
+  local.update({x,z},new Map(),collider,()=>({k:'summer'}));
+  assert.equal(g.drawRange.count,g.index.count);
+  await local.prime(0,0,collider);
+  assert.equal(mesh.parent,null);
 }
 // Turn away while Namyang is still loading. Check two visits to the
 // same threshing yard and leave no farm mesh behind on the southern map.

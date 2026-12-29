@@ -65,13 +65,19 @@ export function createRegional(ui) {
       if (request === task) show('error');
     }
   }
-  // A ride keeps its timeline through the exit. A confirmed overnight
-  // arrival can be resumed on the new calendar just like a reopened phone.
-  const stale = () => state.pack?.serviceDate && !state.ride && (!state.transfer || sv.pendingRegional?.arrival >= 1440) &&
+  // Keep the original timetable only while aboard. A waiting passenger
+  // must revalidate the connection even if the first bus arrived before midnight.
+  const stale = () => state.pack?.serviceDate && !state.ride &&
     service && !service.currentService(state.pack);
   function refreshDay() {
     if (!stale()) return;
-    if (state.transfer) return resume();
+    if (state.transfer) {
+      // An ordinary same-day transfer cannot move to a different date.
+      // Avoid reloading municipal data just to discard the expired ticket.
+      const pending = sv.pendingRegional;
+      if (pending?.arrival < 1440 && pending.serviceDate !== service.calendar().date) return expireTransfer();
+      return resume();
+    }
     const saved = service.serviceSelection(state);
     const extended = state.extended;
     return fetchArea(async get => {
@@ -116,6 +122,12 @@ export function createRegional(ui) {
     }
   }
 
+  function expireTransfer() {
+    forgetTransfer();
+    toast(t('expired'));
+    return home();
+  }
+
   function resume() {
     const p = pendingTransfer(sv, state.regions);
     const extended = state.transfer && state.extended;
@@ -131,11 +143,7 @@ export function createRegional(ui) {
       return () => {
         const pack = parts.length === 1 ? parts[0] : joinAreas(...parts);
         const restored = restoreTransfer(pack, p, minute());
-        if (!restored) {
-          forgetTransfer();
-          toast(t('expired'));
-          return home();
-        }
+        if (!restored) return expireTransfer();
         activate(pack);
         Object.assign(state, restored, { extended: extended || restored.extended });
         replan();

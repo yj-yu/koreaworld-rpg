@@ -9,6 +9,7 @@ import { bakeAll } from '../scripts/bake-kr-metro-times.mjs';
 import { rawFile } from '../scripts/fetch-kr-metro-times.mjs';
 import { openMetroTimes, gateShut, flowHours, normName } from '../public/journey/metro-times-core.js';
 import * as live from '../public/journey/metro-times.js';
+import { setGameDay } from '../public/lib/game-day.js';
 import { METRO_DATA } from '../public/journey/metro-data.js';
 import { metroOpen, metroPulse, METRO_HOURS, createMetroFlow } from '../public/npc/regional-crowd.js';
 
@@ -122,7 +123,35 @@ for (const [li, [id, , name]] of METRO_DATA.lines.entries()) {
   const flow = live.entranceFlow({ city: 'busan', name: '서면' }, 12, 'wd');
   assert.deepEqual(flow.hours, flowHours({ first: 327, last: 1442 })); assert.ok(flow.headway > 5 && flow.headway < 8);
   assert.equal(live.entranceFlow({ name: '지하상가' }, 12), null, 'an underground mall exit has no station');
-  globalThis.__game = { weekday: 6 }; assert.equal(live.serviceDay(12), 'sat'); assert.equal(live.entranceFlow({ city: 'busan', name: '서면' }, 12).hours.down[0], T.busan.hours('서면', 'sat').first / 60 - .25); delete globalThis.__game;
+  const entrance = { city: 'busan', name: '서면' };
+  const expected = day => ({ hours: flowHours(T.busan.hours(entrance.name, day)), headway: T.busan.headway(entrance.name, day) });
+  globalThis.__game = { weekday: 6 };
+  assert.equal(live.serviceDay(12), 'sat');
+  assert.deepEqual(live.entranceFlow(entrance, 3.99), expected('wd'), 'Saturday before 04:00 serves Friday trains');
+  const saturday = live.entranceFlow(entrance, 4);
+  assert.deepEqual(saturday, expected('sat'), 'Saturday 04:00 changes both hours and headway immediately');
+  assert.notEqual(expected('wd').headway, expected('sat').headway, 'actual weekday and Saturday headways differ');
+  assert.equal(live.entranceFlow(entrance, 12), saturday, 'same day and entrance reuse the result');
+  assert.deepEqual(live.entranceFlow(entrance, 12, 'wd'), expected('wd'), 'explicit day is respected');
+  assert.deepEqual(live.entranceFlow(entrance, 12), expected('sat'), 'explicit weekday must not poison implicit Saturday');
+  globalThis.__game.weekday = 0;
+  assert.deepEqual(live.entranceFlow(entrance, 12), expected('rest'), 'weekday override change invalidates the cached result');
+  delete globalThis.__game;
+  // The saved game date and online mode can change without moving to a different entrance.
+  const realNow = Date.now;
+  try {
+    Date.now = () => Date.UTC(2026, 11, 25, 2); // Friday, 11:00 KST
+    setGameDay(null, true);
+    assert.deepEqual(live.entranceFlow(entrance, 12), expected('rest'), 'Christmas holiday');
+    setGameDay('2026-12-26', true);
+    assert.deepEqual(live.entranceFlow(entrance, 12), expected('sat'), 'game date changes without elapsed real time');
+    globalThis.__game = { online: { hour: 11 } };
+    assert.deepEqual(live.entranceFlow(entrance, 11), expected('rest'), 'online mode restores the real holiday');
+  } finally {
+    delete globalThis.__game;
+    setGameDay(null, true);
+    Date.now = realNow;
+  }
   assert.equal(live.metroTimes('daejeon'), null); await null; await null;
   assert.ok(live.metroTimes('daejeon').hours('시청', 'wd')); assert.deepEqual(reads, ['busan', 'daejeon']);
   assert.equal(live.metroTimes('busan'), null, 'Busan was dropped when Daejeon came in'); live.releaseMetroTimes();

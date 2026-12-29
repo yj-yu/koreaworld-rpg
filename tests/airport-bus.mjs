@@ -128,6 +128,21 @@ const at = code => { const s = sites.find(s => s[0] === code), [x, z] = xz(s[5],
   // 받는 동안 떠나거나 다른 공항으로 가면 늦게 온 답은 버린다
   A.follow('TAE'); A.follow('MWX'); await flush(); assert.equal(A.code, 'MWX'); assert.equal(svc.air.fare('무안국제공항', '광주'), 6500); assert.equal(svc.air.fare('대구공항', '구미'), 0);
   A.follow('PUS'); A.follow(''); await flush(); assert.equal(svc.air, null); assert.equal(A.code, '');
+  // An aborted visit may finish after the new airport has cached a valid index.
+  for (const stale of [null, { a: [] }]) {
+    let requests = 0, finish;
+    const first = new Promise(resolve => { finish = resolve; });
+    const trip = createAirportBus(() => svc, async file =>
+      file === 'index.json' && ++requests === 1 ? first : read(path.join(OUT, file)));
+    trip.follow('PUS'); trip.follow('TAE'); await tick();
+    assert.equal(svc.air.fare('대구공항', '구미'), 8000);
+    finish(stale); await tick();
+    trip.follow('PUS'); await tick();
+    assert.equal(trip.code, 'PUS');
+    assert.equal(svc.air.fare('김해국제공항', '동대구'), 11600);
+    assert.equal(requests, 2, 'reuse the current index');
+    trip.follow('');
+  }
   // 버스 운행이 나중에 생기거나 새로 만들어지면 attach가 다시 붙인다. 남이 붙인 것은 떼지 않는다
   let now = null; const late = createAirportBus(() => now, get); late.follow('TAE'); await flush(); assert.equal(late.code, 'TAE');
   now = { air: null }; late.attach(); assert.ok(now.air); const old = now; now = { air: null }; late.attach(); assert.ok(now.air); assert.equal(old.air, null);

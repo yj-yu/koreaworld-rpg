@@ -100,6 +100,29 @@ console.log('[PASS] 4. a road always keeps a way out and a way in');
 }
 console.log('[PASS] 5. tiles are asked for once, turns leave with their graph');
 
+// A T junction at the rim of the graph. The surveyed point across a tile seam
+// is still in range, including the exact 25 m boundary.
+for (const [z, expected] of [[-25, 1], [-25.25, 0]]) {
+  const g = graphOf([cross[0], cross[2], cross[3]]);
+  const tile = encodeTurns('0_-1', [{ x: 0, z, in: N, out: W }]);
+  const turns = createTurnRules(g, f => f === 'index.json' ? { tiles: ['0_-1'] } : tile);
+  assert.equal(await turns.enter(0, 0), expected, 'across a tile seam at ' + z);
+  turns.leave();
+  assert.equal(g.tb?.size || 0, 0);
+}
+
+{
+  let offline = true;
+  const graph = graphOf(cross);
+  const turns = createTurnRules(graph, file => {
+    if (offline) throw Error('synchronous loader failure');
+    return file === 'index.json' ? { tiles: ['0_0'] } : encodeTurns('0_0', [{ x: 6, z: 4, in: N, out: W }]);
+  });
+  assert.equal(await turns.enter(0, 0), 0);
+  offline = false;
+  assert.equal(await turns.enter(0, 0), 1);
+}
+
 // 6. Cars that had already chosen
 {
   const e = { L: 200 }, f = {}, g = {}, car = (s, more) => ({ active: true, edge: e, nf: e, nx: f, n2: null, n2e: null, turn: 1, motion: [s], ...more });

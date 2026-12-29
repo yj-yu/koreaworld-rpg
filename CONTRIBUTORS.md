@@ -8,12 +8,12 @@ Who built KO-OP and how much, as of 2026-12-29. Thank you all. Points come only 
 
 | # | Who | Points | Share | With AI | Commits | Recognition |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4410.3 | 58.2% | 30.5% | 7394 | Pillar |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1493.8 | 19.7% | 16.0% | 2765 | Pillar |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4423.5 | 58.2% | 30.4% | 7411 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1505.0 | 19.8% | 15.9% | 2828 | Pillar |
 | 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1077.2 | 14.2% | 0.0% | 1141 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 203.8 | 2.7% | 0.0% | 65 | Core contributor |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 210.1 | 2.8% | 0.0% | 71 | Core contributor |
 | 5 | [usingcolor](https://github.com/usingcolor) | 177.2 | 2.3% | 100.0% | 54 | Core contributor |
-| 6 | Codex | 134.0 | 1.8% | 0.0% | 102 | Core contributor |
+| 6 | Codex | 136.0 | 1.8% | 0.0% | 106 | Core contributor |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.3% | 0.0% | 11 | Thanks list |
 | 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.3% | 0.0% | 6 | Thanks list |
 | 9 | [acensia](https://github.com/acensia) | 19.8 | 0.3% | 0.0% | 14 | Thanks list |
@@ -23,12 +23,12 @@ Who built KO-OP and how much, as of 2026-12-29. Thank you all. Points come only 
 
 | # | Who | Points | Share of the week |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1505.5 | 41.5% |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1061.5 | 29.3% |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 592.4 | 16.3% |
-| 4 | [usingcolor](https://github.com/usingcolor) | 177.2 | 4.9% |
-| 5 | Codex | 134.0 | 3.7% |
-| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 100.4 | 2.8% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1518.7 | 41.5% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1072.7 | 29.3% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 592.4 | 16.2% |
+| 4 | [usingcolor](https://github.com/usingcolor) | 177.2 | 4.8% |
+| 5 | Codex | 136.0 | 3.7% |
+| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 106.7 | 2.9% |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.7% |
 | 8 | [acensia](https://github.com/acensia) | 19.8 | 0.5% |
 | 9 | yj-yu | 8.3 | 0.2% |
@@ -250,12 +250,12 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 비율 | AI와 함께 | 커밋 | 인정 |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4410.3 | 58.2% | 30.5% | 7394 | 기둥 |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1493.8 | 19.7% | 16.0% | 2765 | 기둥 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4423.5 | 58.2% | 30.4% | 7411 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1505.0 | 19.8% | 15.9% | 2828 | 기둥 |
 | 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1077.2 | 14.2% | 0.0% | 1141 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 203.8 | 2.7% | 0.0% | 65 | 핵심 기여자 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 210.1 | 2.8% | 0.0% | 71 | 핵심 기여자 |
 | 5 | [usingcolor](https://github.com/usingcolor) | 177.2 | 2.3% | 100.0% | 54 | 핵심 기여자 |
-| 6 | Codex | 134.0 | 1.8% | 0.0% | 102 | 핵심 기여자 |
+| 6 | Codex | 136.0 | 1.8% | 0.0% | 106 | 핵심 기여자 |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.3% | 0.0% | 11 | 감사 명단 |
 | 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.3% | 0.0% | 6 | 감사 명단 |
 | 9 | [acensia](https://github.com/acensia) | 19.8 | 0.3% | 0.0% | 14 | 감사 명단 |
@@ -265,12 +265,12 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 이번 주 비율 |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1505.5 | 41.5% |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1061.5 | 29.3% |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 592.4 | 16.3% |
-| 4 | [usingcolor](https://github.com/usingcolor) | 177.2 | 4.9% |
-| 5 | Codex | 134.0 | 3.7% |
-| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 100.4 | 2.8% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1518.7 | 41.5% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1072.7 | 29.3% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 592.4 | 16.2% |
+| 4 | [usingcolor](https://github.com/usingcolor) | 177.2 | 4.8% |
+| 5 | Codex | 136.0 | 3.7% |
+| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 106.7 | 2.9% |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.7% |
 | 8 | [acensia](https://github.com/acensia) | 19.8 | 0.5% |
 | 9 | yj-yu | 8.3 | 0.2% |

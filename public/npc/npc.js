@@ -1211,8 +1211,26 @@ export function createNpcManager(
   // 아는 시민의 길 인사: 지난 대화 한 마디를 꺼내거나, 시간대와 날씨 인사, 아니면 호감 단계별 인사 (아이와 어르신은 따로)
   const greetFor = (a, af, cm, h, rain) => {
     const G = ui.rc; if (!G) return '';
-    const s = a.hs0 + (simT | 0), last = cm && [...cm].reverse().find(m => m.r === 1)?.t, pk = L => L[s % L.length];
-    if (last && s % 3 === 0) return fmtTpl(pk(G.cb), [last.length > 16 ? last.slice(0, 15) + '...' : last]);
+    const s = a.hs0 + (simT | 0), pk = L => L[s % L.length];
+    if (cm?.length && s % 3 === 0 && G.again) {
+      // 이름 소개와 약속은 대화창에 남긴다. 길에서는 짧은 일상 이야기만 그대로 인용한다.
+      const last = cm.findLast(m => m.r === 1)?.t, R = G.again;
+      const t = typeof last === 'string' && last.trim();
+      if (t) {
+        if (t === ui.gr) return pk(R.walk);
+        if (/^(?:안녕(?:하세요)?|반가워요|고마워요|감사합니다|잘 지내세요|hi|hello|thanks|thank you|how are you)[!.?？ ]*$/i.test(t)) return pk(R.hello);
+        if (/^(?:어디 )?(?:아파요|괜찮아요|괜찮으세요|are you (?:ok|okay|all right))[?？]*$/i.test(t)) return pk(R.care);
+        if (/(?:식사|밥|점심|저녁|아침)(?:은|는|을)? ?(?:드셨어|먹었|하셨어)|^(?:have|did) you (?:eat|have lunch)/i.test(t)) return pk(R.meal);
+        if (/어디(?:예요|인가요|죠|에 있)|어떻게 가|가는 길 (?:좀|알려)|\b(?:directions to|how do I get to|where is the|where's the)\b/i.test(t)) return pk(R.way);
+        if (/[?？]$/.test(t)) return pk(R.ask);
+        if (t.length <= 8) {
+          const smallTalk = /^(?:바람|날씨|햇살|하늘|공원|산책|커피|국밥|밥|여기)[이가은는]? ?(?:좋아요|맛있어요|맑아요|시원해요|예뻐요|(?:좋|맑|맛있|시원하|예쁘)(?:네요|죠))$/;
+          if (/^(?:nice day|so sunny|yum|tasty)$/i.test(t) || !globalThis.__i18n?.on && smallTalk.test(t))
+            return fmtTpl(pk(G.cb), [t]);
+        }
+        return pk(R.talk);
+      }
+    }
     // 저녁 회고 (Generative Agents의 반성 단계를 가볍게): 18~23시에는 아는 시민이 오늘 하루를 돌아보는 한마디를 한다. 기분과 스트레스 원인은 마음 모형(psyche.js)에서
     if (h >= 18 && h < 23 && s % 2 === 0 && a.md != null && G.rf) return pk(a.sr && G.rf[a.sr] || G.rf[a.md >= 2 ? 'g' : 'n']);
     // 지방 도시(경상,전라,충청)의 어른은 두 번에 한 번 그 지방 말씨로 인사 (혼잣말 말풍선과 같은 줄)

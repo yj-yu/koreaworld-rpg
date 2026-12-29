@@ -54,30 +54,45 @@ export const destinations=(tt,code)=>
 // In an hour without departures it boards those of the next hour that has
 // some, tomorrow's first flights after the last one tonight. Terminals of
 // one field take alternate flights.
-export function hourBlock(tt,code,sec) {
+function firstHour(tt,code,sec) {
   // The daily lists are sorted. Read one hour directly rather than
   // constructing 60 departures (up to eight days at small fields).
   const first=Math.floor((sec+KST)/DAY);
   const from=Math.floor((sec+KST-first*DAY)/HOUR)*60;
-  const out=[];
   for(let day=first;day<first+8;day++) {
-    let until;
-    for(const f of dayList(tt,code,day)) {
-      if(day===first && f.min<from)continue;
-      until??=Math.floor(f.min/60)*60+60;
-      if(f.min>=until)break;
-      out.push({...f,at:day*DAY+f.min*60-KST});
-    }
-    if(out.length)break;
+    const list=dayList(tt,code,day);
+    let begin=0;
+    if(day===first)while(begin<list.length && list[begin].min<from)begin++;
+    if(begin===list.length)continue;
+    const until=Math.floor(list[begin].min/60)*60+60;
+    let end=begin+1;
+    while(end<list.length && list[end].min<until)end++;
+    return {day,list,begin,end};
   }
+}
+
+const dated=(flight,day)=>({...flight,at:day*DAY+flight.min*60-KST});
+
+export function hourBlock(tt,code,sec) {
+  const block=firstHour(tt,code,sec), out=[];
+  if(block)for(let i=block.begin;i<block.end;i++)out.push(dated(block.list[i],block.day));
   return out;
 }
 
-export function gateFlight(tt,code,start,period,terminal=0,terminals=1) {
-  const block=hourBlock(tt,code,start);
-  if(!block.length)return null;
+// Pass a fresh empty array for the board. Its entries are read-only rows from the decoded table.
+export function gateFlight(tt,code,start,period,terminal=0,terminals=1,after) {
+  const block=firstHour(tt,code,start);
+  if(!block)return null;
+  const {day,list,begin,end}=block;
   const cycle=Math.floor(((start+KST)%HOUR+HOUR)%HOUR/period);
-  return block[(cycle*terminals+terminal)%block.length];
+  const index=begin+(cycle*terminals+terminal)%(end-begin);
+  // Continue at the precise row, including other flights at the same minute.
+  // Only the departure board needs the two following rows.
+  if(after)for(let d=day;d<day+8 && after.length<2;d++) {
+    const rows=d===day?list:dayList(tt,code,d);
+    for(let i=d===day?index+1:0;i<rows.length && after.length<2;i++)after.push(rows[i]);
+  }
+  return dated(list[index],day);
 }
 
 // Departures abroad (data/airports/international-flights.json): the same shape, but `days` names real weekdays, 1 for Monday to 64 for Sunday.

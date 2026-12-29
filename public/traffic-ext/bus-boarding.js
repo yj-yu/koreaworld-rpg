@@ -279,7 +279,7 @@ export function createBusBoarding(c) {
         if (opening !== visit) return;
         opening = null;
         terminals = module.createTerminalPlaces(undefined, () => {
-          if (picker.open && !disposed && !step && !c.rider()) picker.refresh(priced());
+          if (picker.open && !disposed && !step && !c.rider()) picker.refresh(priced(), service?.minute, passengerAge());
         });
         terminals.prefetch(places);
       }, () => {
@@ -297,7 +297,7 @@ export function createBusBoarding(c) {
       const real = CR = module.createCoachReal(undefined, () => {
         if (CR !== real || disposed) return;
         real.tag(places, service.minute);
-        if (picker.open && !step && !c.rider()) picker.refresh(priced());
+        if (picker.open && !step && !c.rider()) picker.refresh(priced(), service?.minute, passengerAge());
       });
       real.tag(places, service.minute);
     }, () => {});
@@ -321,7 +321,8 @@ export function createBusBoarding(c) {
   /** 깃든 시민의 나이와 버스 시계로 셈한 고속버스 요금. 목록에 보이는 값과 단말기에서 내는 값이 같다 */
   // 자료에 있는 터미널 쌍은 다음 출발의 실제 등급 요금을 낸다(나이 할인은 게임 규칙). to: 행선지 이름
   // origin: 노선의 기점 이름. 공항에서 떠나는 노선이면 공항공사가 실은 요금을 쓴다(service.air, airport-bus.js)
-  const quote = (kind, km, to, origin) => { const o = { age: G()?.npc?.life?.n?.age, min: c.service?.()?.minute, base: c.service?.()?.air?.fare(origin, to) }; return to && CR?.quote(places[0]?.from, to, kind, o) || coachQuote(kind, km, o); };
+  const passengerAge = () => G()?.npc?.life?.n?.age;
+  const quote = (kind, km, to, origin) => { const o = { age: passengerAge(), min: c.service?.()?.minute, base: c.service?.()?.air?.fare(origin, to) }; return to && CR?.quote(places[0]?.from, to, kind, o) || coachQuote(kind, km, o); };
   const priced = () => {
     const list = reach();
     const named = terminals ? terminals.tag(list) : list;
@@ -553,7 +554,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       // Retry expired timetable reads on an explicit open, never on HUD refresh.
       if (!picker.open) CR?.sweep();
       const list = priced(), S = c.service?.();
-      picker.toggle(list, S?.wish || '', S?.target);
+      picker.toggle(list, S?.wish || '', S?.target, S?.minute, passengerAge());
     });
     row = D.createElement('div'); row.append(jump, dest, btn); bar.append(text, row); D.body.append(bar);
   }
@@ -587,6 +588,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     // 버스 안에서는 실내 막대(bus-cabin.js #bus-walk)에 단추만 보탠다. 막대가 둘이면 겹친다
     const host = bus && document.getElementById('bus-walk');
     if (!to || bus) picker.close();
+    else if (picker.open) picker.tick(service.minute, passengerAge(), priced);
     if (bar && host && btn.parentNode !== host) { host.append(dest, btn); shown = ''; } else if (bar && !host && btn.parentNode !== row) { row.append(dest, btn); shown = ''; }
     const key = head + '|' + line + '|' + act + skippable + to;
     if (key === shown) return;

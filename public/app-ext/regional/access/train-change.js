@@ -1,11 +1,14 @@
 import { DAYS, fetchPage, pick, nav, describe, stationGroups } from './rail-transfer.js';
 import { trainStop, validate, timetable } from './rail-data.js';
 import { connections } from './rail-change.js';
-import { appendStop, units } from './plan.js';
+import { appendStop, units, sameStation } from './plan.js';
 import { button, itinerary } from './view.js';
 
 const key = p => p[1] + '_' + p[2];
-const distance = (p, stop) => Math.hypot(p[1] - stop[3], p[2] - stop[4]);
+function distance(p, stop) {
+  const delta = Math.hypot(p[1] - stop[3], p[2] - stop[4]);
+  return delta && delta <= 2 && sameStation(p, stop) ? 0 : delta;
+}
 const nearby = (places, stop) => places.filter(p => distance(p, stop) <= 30000)
   .sort((a, b) => distance(a, stop) - distance(b, stop));
 

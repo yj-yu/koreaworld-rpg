@@ -33,6 +33,12 @@ test('coaches sharing waypoints keep separate point objects, headings, offsets a
     w: [[[2], [1, 8, 100, 0, 2, 50]], [[0, 1], [0, 0, 0, 1, 5, 20]]],
   };
   const result = joinCoach(ix, [t].values(), { x: 0, z: 0, reach: 1 });
+  // A rider can be far from every waypoint. Selecting by run alone must
+  // collect all parts of that direction and not share results between calls.
+  const rider = joinCoach(ix, [t], { ride: 'coach:1' });
+  assert.deepEqual([...rider], [['coach:1', result.get('coach:1')]]);
+  assert.notEqual(rider.get('coach:1'), result.get('coach:1'));
+  assert.equal(joinCoach(ix, [t], { ride: 'coach:2' }).size, 0);
   assert.deepEqual([...result.keys()], ['coach:1', 'coach:0']);
   const a = result.get('coach:0'), b = result.get('coach:1');
   assert.deepEqual(a.calls, [0, 1]);

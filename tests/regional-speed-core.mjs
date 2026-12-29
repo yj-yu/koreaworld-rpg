@@ -79,6 +79,17 @@ console.log('[PASS] 3. edge limits, estimate kept and flagged elsewhere');
   assert.deepEqual(asked, ['index.json', '2_-1.bin']);
   for (let k = 2; k < 8; k++) packs.ready(X0 + 8000 + TILE * k, Z0 + 8000, 14); await tick();
   assert.ok(packs.size <= 4, 'old tiles are let go'); assert.equal(packs.tileAt(2, -1), null);
+  // Move away with a request still in flight. Keep its result for the return trip.
+  let finish;
+  const trip = createLimitPacks(f => f === 'index.json' ? { tiles: ['2_-1'] } : new Promise(ok => { finish = ok; }));
+  trip.ready(X0 + 8000, Z0 + 8000, 0); await tick();
+  assert.equal(trip.ready(X0 + 8000, Z0 + 8000, 2), true);
+  trip.ready(X0 + 8000 + TILE, Z0 + 8000, 3); await tick();
+  assert.equal(trip.ready(X0 + 8000 + TILE, Z0 + 8000, 4), true);
+  finish(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); await tick();
+  assert.equal(trip.late(), false, 'old limits must not rebuild the current graph');
+  assert.equal(trip.ready(X0 + 8000, Z0 + 8000, 5), true);
+  assert.equal(trip.apply({ edges: structuredClone(E) }, 0), 3);
   const down = createLimitPacks(() => Promise.reject(Error('offline')));
   assert.equal(down.ready(0, 0, 0), false); await tick(); await tick(); assert.equal(down.ready(0, 0, .1), true, 'a failed request does not hold the graph'); assert.equal(down.late(), false);
 }

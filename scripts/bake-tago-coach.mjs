@@ -7,6 +7,7 @@
 //   node scripts/bake-tago-coach.mjs [--check] [--report] [--list]
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { xz } from './lib/korea-cells.mjs';
 import { DIR, ROOT } from './bus/lib.mjs';
 import { fromTsv } from './bus-terminals/upstream.mjs';
@@ -94,7 +95,7 @@ function report(B) {
   if (process.argv.includes('--list')) for (const r of R) if (!r.rids.length) console.log(`  ${r.through ? 'passing' : 'absent '} ${r.kind} ${r.a.label} > ${r.b.label} ${r.deps.length}`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const B = build(), check = process.argv.includes('--check');
   if (check) {
     const have = fs.existsSync(OUT) ? fs.readdirSync(OUT).sort() : [], want = [...B.files.keys()].sort();

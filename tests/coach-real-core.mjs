@@ -50,8 +50,7 @@ assert.equal(tagged[0].real.fare, 12700); assert.match(tagged[0].words, /김해/
 const namwon = db.byName.get('남원'); assert.equal(namwon.near, true); assert.equal(namwon.label, '남원고속버스터미널');
 const toNamwon = tagPlaces([{ name: '남원', from: '서울호남', kind: 'highway', km: 300 }], db, fs2, 600)[0];
 assert.equal(toNamwon.real.n, 7); assert.match(toNamwon.words, /남원고속버스터미널/);
-// 탈 곳이 없는 진도: 목록에는 있지만 서는 곳 이름이 없다
-assert.deepEqual(db.nodes.find(n => n.label === '진도공용터미널').names, []);
+assert.equal(db.byName.get('진도').label, '진도공용터미널');
 console.log('[PASS] destinations with a real pair gain fare, next departure and the real terminal name');
 
 // 게임 노선에 싣기: 차례로 나눈 몫, 하루 형식, 추정 표시
@@ -60,6 +59,27 @@ assert.deepEqual(dayOf([]), [0, 0, 0]); assert.deepEqual(dayOf([5]), [5, 5, 1]);
 for (const L of [[], [5], [5, 9], [5, 7, 9], [5, 6, 7, 9]]) assert.deepEqual(departures(dayOf(L)), L, 'bus-net departures reads the day back');
 const ix = JSON.parse(fs.readFileSync(new URL('../public/bus/coach/index.json', import.meta.url), 'utf8'));
 const line = rid => { const S = ix.r[rid >> 1][2], L = rid & 1 ? [...S].reverse() : S; return { id: 'coach:' + rid, from: ix.s[L[0]][0], to: ix.s[L.at(-1)][0], est: 7, wd: ix.r[rid >> 1][4], sat: 0, sun: 0 }; };
+// Gwangju runs carry the full timetable across the bridge. Mokpo is an
+// intermediate call and must not replace the vehicle's end-to-end times.
+const jindoRoutes = [...load('jeonnam'), ...load('gwangju')], jindoIndex = ridIndex(jindoRoutes);
+const island = db.byName.get('진도');
+const crossings = jindoRoutes.filter(r => r.from === island.i || r.to === island.i);
+assert.equal(crossings.length, 4);
+for (const pair of crossings) {
+  if (!pair.rids.length) {
+    assert.ok([pair.from, pair.to].includes(db.byName.get('목포').i));
+    assert.equal(pair.deps.length, 8);
+    continue;
+  }
+  assert.ok([pair.from, pair.to].includes(db.byName.get('광주').i));
+  const actual = pair.rids.flatMap(rid => {
+    const service = line(rid);
+    assert.equal(applyTimes(service, db, jindoIndex), true);
+    return departures(service.wd);
+  });
+  assert.deepEqual(actual.sort((a, b) => a - b), pair.deps);
+}
+assert.equal(crossings.reduce((n, pair) => n + pair.deps.length, 0), 43);
 const byRid = ridIndex(gn), one = gn.find(r => r.rids.length === 1 && r.deps.length > 3), r1 = line(one.rids[0]);
 assert.equal(applyTimes(r1, db, byRid), true); assert.deepEqual(r1.wd, one.deps); assert.equal(r1.est, 1); assert.notEqual(r1.wd, ix.r[one.rids[0] >> 1][4]);
 const many = seoul.find(r => r.rids.length > 1), parts = many.rids.map(rid => { const r = line(rid); assert.equal(applyTimes(r, db, ridIndex(seoul)), true); assert.equal(r.est & 6, 6); return departures(r.wd); });

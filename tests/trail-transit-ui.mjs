@@ -8,7 +8,7 @@ const browser = await chromium.launch(executablePath ? { executablePath } :
   process.env.GITHUB_ACTIONS === 'true' && process.platform === 'linux' ? { channel:'chrome' } : {});
 const origin = 'http://localhost:19251';
 
-async function run(en) {
+async function run(en, legacy = false) {
   const page = await browser.newPage({ viewport:{width:320,height:640},hasTouch:true });
   const errors = [], requests = [];
   let reads = 0, release;
@@ -32,7 +32,11 @@ async function run(en) {
     return route.fulfill({contentType:p.endsWith('json')?'application/json':'text/javascript',body});
   });
   await page.goto(origin);
-  await page.evaluate(async english=>{
+  await page.evaluate(async ({english, legacy})=>{
+    if (legacy) {
+      delete AbortSignal.prototype.throwIfAborted;
+      delete AbortSignal.prototype.reason;
+    }
     if (english) await window.__i18n.enable();
     const { catalog,survey } = await import('/journey/trails/fetch.js');
     const { detail } = await import('/journey/trails/detail.js');
@@ -49,7 +53,7 @@ async function run(en) {
       window.releaseList = mount(root,ctx);
     };
     window.releaseView = detail(root,ctx,line,()=>{},[row]);
-  },en);
+  },{english:en, legacy});
   const btn = (ko,eng) => page.getByRole('button',{name:en?eng:ko,exact:true});
   const open = btn('구간 양끝 버스 찾기','Find buses at the trail ends');
   const close = btn('버스 안내 접기','Hide bus details');
@@ -95,4 +99,5 @@ async function run(en) {
 
 try {
   for (const en of [false,true]) await run(en);
+  await run(false, true);
 } finally { await browser.close(); }

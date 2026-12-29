@@ -64,16 +64,48 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
   };
   // 가장 가까운 여객선 한 척은 문이 열리고 안에 들어갈 수 있는 모형(../traffic-ext/coastal-ferry-cabin.js)으로 바꾼다.
   // OPEN_LOAD m 안에서 만들기 시작해(작업 스레드) OPEN_R m 안에서 바꾸고, 충돌체도 벽과 바닥, 계단이 있는 것으로 바꾼다. Draw call: 그 배 1, 유리 1
-  const OPEN_LOAD = 170, OPEN_R = 75;
+  const OPEN_LOAD = 170, OPEN_R = 75, CABIN_GRACE = 30;
+  let releaseAt = 0;
   let cabin = null, cabinFor = null, retryAt = 0, openMesh = null, openGlass = null, openI = -1;
-  const openShip = (want, hi) => {
-    if (want && !disposed && t0 >= retryAt && (!cabinFor || hi && !cabinFor.hi)) {
-      const job = cabinFor = { hi };
+  const removeCabin = () => {
+    for (const o of [openMesh, openGlass]) if (o) {
+      scene.remove(o);
+      o.dispose();
+      o.geometry.dispose();
+    }
+    openMesh = openGlass = cabin = null;
+    openI = -1;
+  };
+  const leaveFerries = () => {
+    cabinFor?.controller?.abort();
+    cabinFor = null;
+    removeCabin();
+    glassMat?.dispose();
+    glassMat = null;
+  };
+  const openShip = (distance, hi) => {
+    // Stop background work at once. Keep an existing cabin across short tile gaps.
+    if (distance > RAD[1]) {
+      if (cabinFor?.controller) {
+        cabinFor.controller.abort();
+        cabinFor = cabin ? { hi: false } : null;
+      }
+      if (cabin) {
+        releaseAt ||= t0 + CABIN_GRACE;
+        if (t0 >= releaseAt) leaveFerries();
+      }
+      return;
+    }
+    releaseAt = 0;
+    if (distance < OPEN_LOAD && !disposed && t0 >= retryAt && (!cabinFor || hi && !cabinFor.hi)) {
+      cabinFor?.controller?.abort();
+      const job = cabinFor = { hi, controller: new AbortController() };
       import('../traffic-ext/coastal-ferry-cabin.js').then(async m => {
         if (disposed || job !== cabinFor) return;
-        const D = await m.loadCabin(hi);
+        const D = await m.loadCabin(hi, job.controller.signal);
         if (disposed || job !== cabinFor) return;
-        for (const o of [openMesh, openGlass]) if (o) { scene.remove(o); o.geometry.dispose(); }
+        job.controller = null;
+        removeCabin();
         // 같은 인스턴스 재질을 써서 셰이더를 새로 만들지 않는다
         openMesh = new THREE.InstancedMesh(m.cabinGeo(THREE, D), mats[1], 1); openMesh.name = 'port-ferry-open';
         openMesh.instanceColor = iba(THREE, new Float32Array(3).fill(1), 3);
@@ -97,7 +129,7 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
   // 가까이 그린 배(NEAR)만 부딪히고 올라설 수 있다. 배 번호마다 선체 하나, 멀어지면 뺀다
   const bodies = new Map(), gone = new Set(), steered = new Map(); let harbours = null;
   api.update = (dt, P, tod) => {
-    if (!D || !P) return;
+    if (disposed || !D || !P) return;
     harbours?.update(dt, P, tod); // moves the ferries in service, and at sea the player with them
     t0 += dt; tSel -= dt;
     if (tSel <= 0 || hypot(P.x - lx, P.z - lz) > 40) {
@@ -120,7 +152,7 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
       const S = sel[k], near = nNear[k], solids = solidsOf(), top = hi && details ? nFine[k] : 0;
       const G = !k && roomD < ROOM_R + 20 ? openBoat(THREE, top ? details.fishingBoat : null, true) : null, o = G && roomD < ROOM_R ? 1 : 0; mats[k].userData.lit.value = litAt(tod) * GLOW[k];
       const d0 = k && S.length ? hypot(D.x[S[0]] - P.x, D.z[S[0]] - P.z) : 1e9;
-      if (k) { openShip(d0 < OPEN_LOAD, hi); openI = cabin && d0 < OPEN_R ? S[0] : -1; for (const w of [openMesh, openGlass]) if (w) w.count = openI >= 0 ? 1 : 0; }
+      if (k) { openShip(d0, hi); openI = cabin && d0 < OPEN_R ? S[0] : -1; for (const w of [openMesh, openGlass]) if (w) w.count = openI >= 0 ? 1 : 0; }
       for (let j = 0; j < S.length; j++) {
         const i = S[j], open = k === 1 && i === openI, a = Math.max(top, o), [m, q] = open ? [openMesh, 0] : j < o ? [room[0], 0] : j < a ? [fine[k], j - o] : j < near ? [meshes[k], j - a] : [far[k], j - near];
         // 잔물결에 살짝 흔들림(어선만 눈에 띄게)
@@ -227,8 +259,18 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
   };
   api.meshes = [...meshes, ...far, ...fine, ...room];
   api.open = () => ({ i: openI, meshes: [openMesh, openGlass], body: bodies.get(openI) });
-  if (globalThis.__game) globalThis.__game.portBoats = api;
-  api.dispose = () => { disposed = true; harbours?.dispose(); for (const b of bodies.values()) solidsOf()?.remove(b); for (const m of [...api.meshes, openMesh, openGlass]) if (m) { scene.remove(m); m.geometry.dispose(); } [...mats, glassMat].forEach(m => m?.dispose()); room[1].material.dispose(); };
+  api.dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    harbours?.dispose();
+    leaveFerries();
+    for (const b of bodies.values()) solidsOf()?.remove(b);
+    bodies.clear();
+    for (const m of api.meshes) { scene.remove(m); m.dispose(); m.geometry.dispose(); }
+    mats.forEach(m => m.dispose());
+    room[1].material.dispose();
+    if (globalThis.__game?.portBoats === api) delete globalThis.__game.portBoats;
+  };
   if (globalThis.__game) globalThis.__game.portBoats = api;
   return api;
 }

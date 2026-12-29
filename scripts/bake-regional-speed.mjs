@@ -19,8 +19,9 @@ const root = new URL('../', import.meta.url), OUT = new URL('public/data/regiona
 const note = JSON.parse(readFileSync(new URL('data/roads/osm-maxspeed-kr.json', root), 'utf8'));
 const ways = decodeSnapshot(readFileSync(new URL('data/roads/osm-maxspeed-kr.bin.gz', root)));
 const { chunks } = JSON.parse(readFileSync(new URL('public/chunks/manifest.json', root), 'utf8')), inSeoul = (x, z) => !!chunks[Math.floor(x / 500) + ',' + Math.floor(z / 500)];
-const grid = segmentGrid(ways), cover = createCoverage(root), byTile = new Map(), posted = [];
+const cover = createCoverage(root), byTile = new Map(), posted = [];
 
+let grid = segmentGrid(ways);
 for (const r of regionalRoads(root)) {
   let any = false;
   for (const [x, z, ux, uz, metres] of waySamples(r.pts)) {
@@ -34,10 +35,11 @@ for (const r of regionalRoads(root)) {
   }
   if (any) posted.push(r);
 }
+grid = null; // Let the forward index go before allocating the reverse index.
 // the OSM side: how much of the tagged length outside Seoul lies on a game road that took a limit
-const under = segmentGrid(posted);
+grid = segmentGrid(posted);
 for (const w of ways) for (const [x, z, ux, uz, metres] of waySamples(w.pts)) {
-  if (!inSeoul(x, z)) cover.osm(x, z, metres, roadUnder(under, posted, x, z, ux, uz, w.kind, w.kmh));
+  if (!inSeoul(x, z)) cover.osm(x, z, metres, roadUnder(grid, posted, x, z, ux, uz, w.kind, w.kmh));
 }
 
 const out = new Map();

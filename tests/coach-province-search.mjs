@@ -16,7 +16,7 @@ const formal = {
   전남: '전라남도', 경북: '경상북도', 경남: '경상남도', 제주: '제주특별자치도',
 };
 const matchers = Object.entries(formal).map(([p, full]) => [p, coachMatcher(full)]);
-let count = 0;
+let count = 0, addresses = 0;
 const areas = new Set();
 for (const id of linked) {
   // A stop can only use the provinces its own location requested.
@@ -32,6 +32,14 @@ for (const id of linked) {
   if (!formal[province] || !county) continue;
   const text = coachWords(place, name, '시외버스', value => value);
   const full = formal[province];
+  const address = t?.county || place.words.split(' ').slice(1).join(' ');
+  if (address.includes(' ')) {
+    const compact = address.replaceAll(' ', '');
+    for (const query of [compact, province + compact, full + compact, full + ' ' + compact, compact + ' 시외버스']) {
+      assert.ok(coachMatcher(query)(text), query + ' → ' + text);
+    }
+    addresses++;
+  }
   for (const query of [full + ' ' + county, full + county, province + county]) {
     assert.ok(coachMatcher(query)(text), query + ' → ' + text);
   }
@@ -40,7 +48,8 @@ for (const id of linked) {
   count++;
 }
 assert.ok(count >= 600 && areas.size >= 170);
-console.log('[PASS] Provincial coach search', { count, districts: areas.size });
+assert.ok(addresses >= 300);
+console.log('[PASS] Provincial coach search', { count, districts: areas.size, addresses });
 
 const query = (words, name = '정류소') => coachWords({ name, words, kind: 'intercity' }, name, '시외버스', s => s);
 assert.ok(!coachMatcher('광주')(query('전남광주 나주시')));
@@ -49,3 +58,11 @@ assert.ok(!coachMatcher('광주광역시')(query('경기 광주시')));
 assert.ok(coachMatcher('전라북도전주')(query('전북 전주시')));
 assert.ok(coachMatcher('강원도 강릉시')(query('강원 강릉시')));
 assert.ok(coachMatcher('경기도청')(query('', '경기도청')));
+const jumunjin = query('강원 강릉시 주문진읍', '주문진');
+assert.ok(coachMatcher('강원특별자치도강릉시주문진읍')(jumunjin));
+assert.ok(!coachMatcher('경북강릉시주문진읍')(jumunjin));
+assert.ok(!coachMatcher('강릉시주문진읍 고속버스')(jumunjin));
+assert.ok(!coachMatcher('강릉시주문진읍')(query('강원 강릉시 교1동', '주문진읍')));
+assert.ok(!coachMatcher('충주시칠금.금릉동')(query('충북 충주시 칠금X금릉동')));
+assert.ok(coachMatcher('광주시경안동')(query('경기 광주시 경안동')));
+assert.ok(!coachMatcher('광주광역시경안동')(query('경기 광주시 경안동')));

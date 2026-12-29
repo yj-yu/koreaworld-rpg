@@ -8,6 +8,7 @@ import { vectorSlots } from '../public/app-ext/north-world.js';
 const north = new URL('../public/north/', import.meta.url);
 const read = name => readFileSync(new URL(name, north));
 const count = [0, 0];
+const rimhan = [0, 0, 0];
 let mixed = 0, gyenam = 0;
 // Exercise the actual pages at Sinanju, Chongjin and the western line.
 // A point test at the four corners misses a track through a house.
@@ -68,6 +69,19 @@ for (const [hash, ...row] of JSON.parse(inflateRawSync(read('atlas.bin'))).pages
           assert.ok(head & 0x1000, 'Ridge height remains an estimate');
           gyenam++;
         }
+        // The lane below Rimhan-ri crosses the two 500 m slots at x = -30000.
+        // These tags drive the arch, twin gables and parapet in the worker.
+        if (guess && row[i + 1] === -2 && row[i + 2] === -2 && (s === 323 || s === 324)) {
+          const j = [0xdb24, 0xbb24, 0x9e24].indexOf(head);
+          if (j >= 0 && dv.getUint8(o + 2) === [20, 12, 9][j]) {
+            const dx = dv.getUint16(o + 8, true) - dv.getUint16(o + 4, true);
+            const dz = dv.getUint16(o + 10, true) - dv.getUint16(o + 6, true);
+            if (Math.abs(Math.hypot(dx,dz)/64 - [12.5,17.5,18.8][j]) < .025) {
+              assert.ok(dx > 0 && dz < 0, 'Keep the front edge first');
+              rimhan[j]++;
+            }
+          }
+        }
         if (guess) {
           guessed++;
           if (yard && yard.gx * 32 + s % 32 === yard.x && yard.gz * 32 + (s >> 5) === yard.z) {
@@ -95,5 +109,6 @@ for (const { x, z, track, houses } of yards) {
 assert(count[0] > 1_200_000, 'Mapped buildings went missing');
 assert(count[1] > 500_000, 'Rerun scripts/north/infill.py after atlas.py');
 assert(mixed > 1000);
+assert.deepEqual(rimhan, [10, 10, 6]);
 assert.equal(gyenam, 21, 'Retain both rows and their explicit gable tags');
 console.log(`[PASS] Northern settlements: ${count[0]} mapped and ${count[1]} estimated volumes`);

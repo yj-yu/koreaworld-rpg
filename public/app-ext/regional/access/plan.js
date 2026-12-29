@@ -32,7 +32,7 @@ export const separation = (a, b) => Math.hypot(a[3] - b[3], a[4] - b[4]);
 
 // Schools with different names can share one campus. Keep them distinct.
 // Source rounding may move a pin by a metre when switching indexes.
-function samePlace(a, b) {
+export function samePlace(a, b) {
   // Reject distant pins before splitting their labels. Keep the exact
   // circular distance check below for close or diagonally offset pins.
   if (Math.abs(a[3] - b[3]) > 2 || Math.abs(a[4] - b[4]) > 2) return false;
@@ -41,6 +41,15 @@ function samePlace(a, b) {
   const bothStations = a[1].split(',')[0] === '기차역' && b[1].split(',')[0] === '기차역';
   return separation(a, b) <= 2 && normalize(a[0]) === normalize(b[0]) &&
     (bothStations || a[1] === b[1]);
+}
+
+// A timetable row has a different layout from an itinerary pin. Use
+// exactly the insertion rule when checking rounded station coordinates,
+// without allocating a five-field pin for every distant call.
+export function sameStation(place, pin) {
+  if (Math.abs(place[1] - pin[3]) > 2 || Math.abs(place[2] - pin[4]) > 2) return false;
+  if (place[1] === pin[3] && place[2] === pin[4] && place[0] === pin[0] && pin[1] === '기차역') return true;
+  return samePlace(pin, [place[0], '기차역', 'p', place[1], place[2]]);
 }
 
 export function appendStop(stops, raw) {

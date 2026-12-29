@@ -1,7 +1,7 @@
 import { read } from '../lookup.js';
 import { trainStop, validate, clock, types } from './rail-data.js';
 import { connectionChoices } from './rail-change.js';
-import { appendStop, MAX_STOPS } from './plan.js';
+import { appendStop, MAX_STOPS, sameStation } from './plan.js';
 import { button, itinerary } from './view.js';
 
 const SIZE = 12, OPTIONS = 4;
@@ -140,7 +140,7 @@ export async function changeGuide(command, value, state, context) {
     for (let i = start; i < Math.min(start + OPTIONS, options.length); i++) {
       const item = options[i], via = rail.places[item.via];
       const label = describe(item, via, enN);
-      const repeated = stops.some(s => [via, dest].some(p => s[3] === p[1] && s[4] === p[2]));
+      const repeated = stops.some(s => [via, dest].some(p => (s[3] === p[1] && s[4] === p[2]) || sameStation(p, s)));
       html += repeated || stops.length > MAX_STOPS - 2 ? '<b>' + label + '</b>' : button('railxadd:' + i, label);
     }
   }

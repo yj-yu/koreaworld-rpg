@@ -77,6 +77,18 @@ const planned = g => { createRegionPlan()(g, () => false, 0); return g; };
   assert.equal(slow.ready(8000, 8000, now), false); now += 3; await wait();
   assert.equal(slow.ready(8000, 8000, now), true, 'a slow line does not keep the streets empty'); assert.equal(slow.late(), false);
   answer(); await wait(); assert.equal(slow.late(), true, 'come in after the graph was built'); assert.equal(slow.ready(8000, 8000, now), true); assert.equal(slow.late(), false, 'once');
+  // Both sides of a tile boundary missed the first graph. One response may stall.
+  const pending = new Map();
+  const pair = createSignalPacks(f => f === 'index.json' ? { tiles: ids } : new Promise(ok => pending.set(f, ok)));
+  assert.equal(pair.ready(16000, 8000, 0), false); await wait();
+  assert.equal(pair.ready(16000, 8000, 2), true);
+  for (const [id, x] of [['1_0', 16020], ['0_0', 15980]]) {
+    pending.get(id + '.bin')(tile(id, x)); await wait();
+    assert.equal(pair.late(), true, 'each available side can replace its estimates');
+    assert.equal(pair.ready(16000, 8000, 3), true);
+    assert.equal(pair.late(), false);
+  }
+  assert.equal(pair.junctions(16000, 8000, 50).length, 2);
   const none = createSignalPacks(async () => { throw Error('offline'); }); none.ready(0, 0, now); await wait(); assert.equal(none.ready(0, 0, now), true);
   for (const fail of ['index.json', '0_0.bin', 'broken']) {
     let failed = false, calls = 0;

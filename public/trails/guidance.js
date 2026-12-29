@@ -58,6 +58,7 @@ export function launchGuidance({
     return { ...progress.update(p.x, p.z, now), id, label, reverse, cycling, lengthM: progress.lengthM };
   }
   let snapshot = sample(start, performance.now());
+  let lastX = start.x, lastZ = start.z;
   if (snapshot.offsetM > LEAVE_M) throw new RangeError('Player is too far from this section');
   active.get(map)?.stop();
 
@@ -89,12 +90,17 @@ export function launchGuidance({
     const p = position(st);
     if (!p) return finish('unavailable');
     const now = performance.now();
-    if (progress.hold(p.x, p.z, now)) {
+    // Off-route fixes never anchor travel. While stopped we can keep the
+    // same rejoin pin without projecting the entire section four times/s.
+    const waiting = snapshot.offRoute && p.x === lastX && p.z === lastZ;
+    if (waiting || progress.hold(p.x, p.z, now)) {
       [pin.x, pin.z] = snapshot.next;
       return;
     }
     const previous = snapshot;
     snapshot = sample(p, now);
+    lastX = p.x;
+    lastZ = p.z;
     if (snapshot.offsetM > LEAVE_M) return finish('departure');
     if (snapshot.arrived) {
       finish('arrival');

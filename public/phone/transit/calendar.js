@@ -1,6 +1,6 @@
 import { gameDay } from '../../lib/game-day.js';
 import { tableWeekday } from '../../lib/kr-holidays.js';
-import { dayOf, departures } from '../../traffic-ext/bus-net.js';
+import { dayOf, minuteAt } from '../../traffic-ext/bus-net.js';
 import { platformRef, resolvePlatform } from './resume.js';
 
 export function calendar(date = gameDay(), override = globalThis.__game?.weekday) {
@@ -52,7 +52,12 @@ export function scheduledDay(service, weekday) {
     // Some single-run tables give two different boundaries (e.g. Buyeo).
     // Keep the one fallback departure but flag that inconsistent source.
     const ambiguous = count === 1 && a !== b;
-    return { departures: departures([a, b, count]).map(Math.round), estimated: inferred || count > 2 || ambiguous };
+    // Round directly into the service-day array. Keep the same interpolation
+    // as the traffic simulation without allocating a second list of runs.
+    const span = [a, b, count];
+    const runs = new Array(count);
+    for (let i = 0; i < count; i++) runs[i] = Math.round(minuteAt(span, i));
+    return { departures: runs, estimated: inferred || count > 2 || ambiguous };
   }
   return { departures: values.map(minute), estimated: inferred };
 }
