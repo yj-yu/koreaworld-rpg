@@ -5,6 +5,9 @@ import { joinTiles } from '../../public/traffic-ext/bus-net.js';
 import { REGIONS, WALK } from '../../public/app-ext/regional/access/local-cells.js';
 import { cell, pageFor, PAGES, LIMIT, CENTRES } from '../../public/app-ext/regional/access/local-hubs.js';
 
+import { walkingHints } from './walk-hubs.mjs';
+import { clearGap } from './walk-clearance.mjs';
+
 const root = new URL('../../public/', import.meta.url);
 const hubs = new Map();
 
@@ -29,10 +32,13 @@ function visit(sequence, field, no) {
   }
 }
 
-for (const region of REGIONS) {
+function routesIn(region) {
   const read = key => JSON.parse(readFileSync(new URL('bus/' + region + '/' + key + '.json', root)));
-  const routes = joinTiles(read('index').map(key => read('t_' + key)));
-  for (const { stops, turn, no } of routes.values()) {
+  return joinTiles(read('index').map(key => read('t_' + key))).values();
+}
+
+for (const region of REGIONS) {
+  for (const { stops, turn, no } of routesIn(region)) {
     const parts = turn > 0 ? [stops.slice(0, turn + 1), stops.slice(turn)] : [stops];
     for (const part of parts) {
       const path = part.map(hub);
@@ -95,6 +101,26 @@ for (const [start, choices] of hints) {
   pages[pageFor(start)].cells[start] = [coordinates, [...groups.values()]];
 }
 
+// Keep the existing page shape and request limit. Release the shared
+// stop graph first, then add just one search centre per missing pair.
+hubs.clear();
+for (const [start, choices] of hints) hints.set(start, new Set(choices.keys()));
+const walks = new Map();
+for (const region of REGIONS) walkingHints(routesIn(region), hints, walks, clearGap);
+for (const [start, additions] of walks) {
+  const { cells } = pages[pageFor(start)];
+  const [points, groups] = cells[start] ??= [[], []];
+  for (const [end, { x, z }] of additions) {
+    let i = 0;
+    while (i < points.length && (points[i] !== x || points[i + 1] !== z)) i += 2;
+    if (i === points.length) points.push(x, z);
+    const match = groups.find(([, ids]) => ids.length === 1 && ids[0] === i / 2);
+    if (match) match[0].push(end);
+    else groups.push([[end], [i / 2]]);
+    count++;
+  }
+}
+
 const dir = new URL('korea/bus-hubs/', root);
 const check = process.argv.includes('--check');
 if (!check) mkdirSync(dir, { recursive: true });
@@ -107,4 +133,4 @@ for (const [id, page] of pages.entries()) {
   } else writeFileSync(file, text);
   bytes += Buffer.byteLength(text);
 }
-console.log('Regional bus hub hints', hints.size, 'origins', count, 'pairs', bytes, 'bytes');
+console.log('Regional bus hub hints', new Set([...hints.keys(), ...walks.keys()]).size, 'origins', count, 'pairs', bytes, 'bytes');
