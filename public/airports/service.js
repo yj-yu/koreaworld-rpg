@@ -294,8 +294,14 @@ export function itinerary(field,t,dest,run) {
 
 // Non-overlapping room claims for the two possible terminals at each field.
 // The server releases the claim on departure, cancellation or disconnect.
-export const terminalSlot=(field,t)=>'car-'+(airports.indexOf(field)*2+place(field,t));
-export const flightRoom=(field,t,run)=>'jet'+field.code.toLowerCase()+place(field,t)+run.slot.toString(36);
+const terminalId=(field,t)=>airports.indexOf(field)*2+place(field,t);
+export const terminalSlot=(field,t)=>'car-'+terminalId(field,t);
+// One player may have the published timetable while another uses fallback flights.
+// The wire allows 14 alphanumeric characters. Use the same departure ID
+// as the pilot claim, leaving room for the destination and hub slot.
+export function flightRoom(field,t,run) {
+  return 'jet'+terminalId(field,t).toString(36)+run.dest.code.toLowerCase()+run.slot.toString(36);
+}
 
 // Older tickets may have a checked bag without a printed claim number.
 export function bagReceipt(tag) {
@@ -316,7 +322,7 @@ function withBagReceipt(message,trip) {
 // A passenger borrows only an aircraft mesh, never the player's saved vehicle.
 // This object outlives the origin's streamed geometry.
 export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTag) {
-  // Flight numbers repeat. Only this terminal and departure slot share a
+  // Flight numbers repeat. Only this route, terminal and departure slot share a
   // cabin. Publish a stationary local pose like the train, never a walking
   // avatar crossing hundreds of network cells at cruising speed.
   const room=flightRoom(field,t,run);
