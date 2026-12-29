@@ -87,7 +87,9 @@ test('ending a visit aborts current JSON without starting data or callbacks for 
   controller.abort();
   await done;
   assert.deepEqual(calls, ['nature/farmland.json', 'country/harbours.json']);
-  assert.ok(signals.every(signal => signal === controller.signal && signal.aborted));
+  assert.equal(signals[0], controller.signal);
+  assert.notEqual(signals[1], controller.signal);
+  assert.ok(signals.every(signal => signal.aborted && signal.reason === controller.signal.reason));
   assert.deepEqual(registered, [0, 1, 2]);
   assert.deepEqual(errors, []);
 });
@@ -162,7 +164,7 @@ test('failed files back off independently and a late retry cannot install after 
   ], async (name, signal) => {
     if (name !== 'country/works.json') return [];
     if (++tries < 3) throw Error('works unavailable');
-    assert.equal(signal, controller.signal);
+    assert.equal(signal.aborted, false);
     return late.promise;
   });
   const retry = await done;
@@ -178,4 +180,75 @@ test('failed files back off independently and a late retry cannot install after 
   await retry(20000, 0, due + 300000);
   assert.deepEqual(registered, ['next']);
   assert.deepEqual([tries, errors.length], [3, 1]);
+});
+
+test('a stalled file cannot block later themes or publish stale data after recovery', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const stale = Promise.withResolvers();
+  const requests = [];
+  const { registered, errors, done, controller } = visit(t, [
+    async () => ({ id: 'harbour', load: env => env.json('country/harbours.json') }),
+    ...first,
+    async () => ({ id: 'shops' }),
+  ], async (name, signal) => {
+    if (name !== 'country/harbours.json') return [];
+    requests.push(signal);
+    return requests.length === 1 ? stale.promise : [];
+  });
+  await settle();
+  t.mock.timers.tick(29999);
+  assert.deepEqual(registered, []);
+  t.mock.timers.tick(1);
+  const retry = await done;
+  assert.deepEqual(registered, [0, 1, 2, 'shops']);
+  assert.equal(errors.length, 1);
+  assert.ok(requests[0].aborted);
+  assert.ok(!controller.signal.aborted);
+  await retry(20000, 0, performance.now() + 6000);
+  stale.resolve([]);
+  await settle();
+  assert.deepEqual(registered, [0, 1, 2, 'shops', 'harbour']);
+  assert.equal(requests.length, 2);
+});
+
+test('a stalled import and stalled retry release the queue without duplicate registration', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const late = Promise.withResolvers();
+  let calls = 0;
+  const { registered, done } = visit(t, [...first, () => ++calls < 3 ? late.promise : { id: 'hill' },
+    async () => ({ id: 'ponds' })]);
+  await settle();
+  t.mock.timers.tick(30000);
+  const retry = await done;
+  const due = performance.now() + 6000;
+  const stuck = retry(20000, 0, due);
+  t.mock.timers.tick(30000);
+  await stuck;
+  await retry(20000, 0, due + 11000);
+  late.resolve({ id: 'obsolete' });
+  await settle();
+  assert.deepEqual(registered, [0, 1, 2, 'ponds', 'hill']);
+});
+
+test('a shared loader may finish after timeout but never registers twice', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const shared = Promise.withResolvers();
+  const { registered, errors, done } = visit(t, [
+    async () => ({ id: 'coast', load: env => env.json('nature/tides.json') }),
+    async () => ({ id: 'inland' }),
+  ], async (name, signal) => {
+    if (name !== 'nature/tides.json') return [];
+    assert.equal(signal, undefined);
+    return shared.promise;
+  });
+  await settle();
+  t.mock.timers.tick(30000);
+  const retry = await done;
+  assert.deepEqual(registered, ['inland']);
+  assert.equal(errors.length, 1);
+  shared.resolve([]);
+  await settle();
+  assert.deepEqual(registered, ['inland']);
+  await retry(20000, 0, performance.now() + 6000);
+  assert.deepEqual(registered, ['inland', 'coast']);
 });
