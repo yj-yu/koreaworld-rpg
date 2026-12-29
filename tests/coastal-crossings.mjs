@@ -18,9 +18,9 @@ function asWay({ c, w10, fl, pts }) {
 
 // Include the approach streets so the regional splitter sees the same
 // T junctions as traffic. The road reader stores a line under one owner.
-function roadNetwork({ index, anchors, fresh }) {
+function roadNetwork({ index, anchors, fresh }, extraCells = []) {
   const tiles = readPacks(root, index), ways = [];
-  const near = new Set();
+  const near = new Set(extraCells);
   for (const [key] of [...anchors, ...fresh]) {
     const [x, z] = key.split(',').map(Number);
     for (let i = x - 1; i <= x + 1; i++) {
@@ -97,5 +97,20 @@ check('Myeongchon', myeongchon, 480, 500, 1);
       for (const u of reached) for (const e of edges) if (e.u === u) reached.add(e.v);
       assert.ok(reached.has(to) && reached.has(junction), 'Dongbaek bridge to Gunsan approach');
     }
+  }
+}
+
+// Follow the Bang-eojin approach beyond the cell seam. The bridge can
+// pass its deck checks even with a break in the width taper to the east.
+{
+  const { edges, find } = roadNetwork(myeongchon, ['421,448']);
+  const south = find(myeongchon.anchors[0][1]);
+  const east = find([210987.2,224309.3]);
+  for (const [from,to] of [[south,east],[east,south]]) {
+    const reached = new Set([from]);
+    for (const u of reached) {
+      for (const e of edges) if (e.u === u && !e.dead && e.c === 2) reached.add(e.v);
+    }
+    assert.ok(reached.has(to), 'Myeongchon bridge to Bang-eojin arterial');
   }
 }
