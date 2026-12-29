@@ -31,3 +31,9 @@ export function codec(kinds) {
     },
   };
 }
+
+/** Validate the fixed layout of a codec row before its site is made on approach. */
+export function rowCheck(kinds) {
+  const lengths = Object.values(kinds).map(({ sizes = [], notes = [] }) => 5 + sizes.length + notes.length);
+  return row => lengths[row[2]] === row.length;
+}

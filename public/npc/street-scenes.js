@@ -344,11 +344,12 @@ export function createStreetScenes(o) {
   const drinks = a => a.sbg >= 4 && (!a.buy || a.buy.sip), away = a => { a.buy = undefined; a.nocup = a.npc; a.sbg = 0; };
   SCENES.binned = {
     *play(s, [a], { b, p }) {
-      put(s, a, p.x, p.z, atan2(b.x - p.x, b.z - p.z), 1.25, b); yield there(s); if (!drinks(a)) return;
+      put(s, a, p.x, p.z, atan2(b.x - p.x, b.z - p.z), 1.25, b); yield there(s); if (b.hidden || !drinks(a)) return;
       face(a, toward(a, b), b); const buy = a.buy, code = a.sbg, arg = { hand: 'cup', palm: [-.6, -.5, 0], k: 0 }, h = { x: b.x + b.fx * .05, y: b.y + .05, z: b.z + b.fz * .05 }; let t = 0, gone = false;
       s.undo = () => { if (gone || a.nocup !== a.npc) return; a.nocup = undefined; a.buy = buy; a.sbg = code; }; away(a);          // called off before it fell: they still have it
       a.act = { name: 'use_at', hold: true, side: 'L', need: buy?.id || (code === 4 ? 'cup-iced' : 'cup'), colour: buy?.colour, arg, at: () => h };
       yield () => { t += D; arg.k = min(1, t / .6); return t > .85; };
+      if (b.hidden) return; // undo returns the cup when the site was unloaded
       gone = true; a.act.need = undefined; arg.hand = 'loose'; stats.binned++; globalThis.__koopSfx?.cue?.('can', buy && buy.id !== 'cup-iced' ? .12 : .05, b.x, b.z, { rate: .5 });
       t = 0; yield () => { t += D; arg.k = 1 - min(1, max(0, t - .15) / .5); return t > .65; }; a.act = null;
     },
@@ -359,7 +360,10 @@ export function createStreetScenes(o) {
       if (!drinks(a) || thirst.get(a) === a.npc || hypot(a.x - px, a.z - pz) > SEEN[1] || !free(a, T)) continue;
       const b = o.bins(a.x, a.z, 9).filter(b => abs(b.y - .9 - a.y) < .8).sort((m, n) => dist(a, m) - dist(a, n))[0]; if (!b || a.buy && T - (kept.get(a.buy) ?? -1e9) < DRINK) continue;
       if (rand() > EMPTY) { thirst.set(a, a.npc); continue; }          // not empty yet: past this bin with it
-      const u = atan2(b.fx, b.fz), p = [0, .6, -.6].map(q => ({ x: b.x + sin(u + q) * .46, z: b.z + cos(u + q) * .46, y: a.y })).find(p => over(p, a)); if (p) { begin('binned', { cast: [a], b, p }); return; }
+      const u = b.round ? atan2(a.x - b.x, a.z - b.z) : atan2(b.fx, b.fz);
+      const reach = b.round ? .72 : .46;
+      const p = [0, .6, -.6].map(q => ({ x: b.x + sin(u + q) * reach, z: b.z + cos(u + q) * reach, y: a.y })).find(p => over(p, a));
+      if (p) { begin('binned', { cast: [a], b, p }); return; }
     }
   }
   function fallen(it, K) { if (down.length < 12 && !down.some(d => d.it === it)) stats.fallen++, down.push({ it, K, at: T + roll(2, 6), asked: new WeakMap() }); }

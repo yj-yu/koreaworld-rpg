@@ -31,7 +31,7 @@ export function careRoads() {
         for (let k = 1; k < P.length; k++) {
           const [ax, az] = P[k - 1], [bx, bz] = P[k];
           if (segD(x, z, ax, az, bx, bz) - w / 2 >= 70) continue;
-          lines.push({ ax, az, bx, bz, c, half: w / 2, bridge: flags & 1, walkable: walkable(road) });
+          lines.push({ ax, az, bx, bz, c, half: w / 2, flags, bridge: flags & 1, walkable: walkable(road) });
         }
       }
     }

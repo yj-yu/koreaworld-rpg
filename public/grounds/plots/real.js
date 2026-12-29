@@ -1,9 +1,11 @@
 // The laid out plots near a place, for the game's own ones (theme.js) and for public/props/block-yards.js, which only guesses where a car park is:
 // no stall on the beds, lawns and flowers of the map.
+import { squareIndex } from '../square-index.js';
 import { createStore } from '../store.js';
-import { decode } from './format.js';
+import { decode, validRow } from './format.js';
 
-export const store = createStore('plots', decode);
+export const indexTile = squareIndex(17, validRow);
+export const store = createStore('plots', decode, { indexTile });
 
 const CHUNK = 500;
 const LAID = new Set(['beds', 'vines', 'nursery', 'flowers', 'lawn']);

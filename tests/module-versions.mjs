@@ -60,6 +60,21 @@ const links = [...html.matchAll(/rel="preload"[^>]*href="(\.\/[^"]+\?[^"]+)"/g)]
 assert.ok(links.length >= 10);
 for (const link of links) { const { pathname, search } = new URL(link); assert.equal(search.slice(-6), keyOf(fs.readFileSync('dist' + pathname.replace('/koreaworld-rpg', ''))), link); }
 for (const link of links) assert.equal(get(link.replace(/[?&][\w-]{6}$/, '')), link);
+// Check the built lookup, including negative coordinates and gaps in
+// coastal columns. Each file still gets its own six-character version.
+for (const directory of ['heritage-kr', 'civic-kr', 'road-signs', 'junction-names', 'building-names', 'atlas-poi']) {
+  const folder = 'data/' + directory + '/';
+  const names = fs.readdirSync('dist/' + folder).filter(f => /_-?\d+\.json$/.test(f));
+  assert.ok(names.length, folder);
+  for (const name of names) {
+    const file = folder + name;
+    assert.match(get(file), /\?[\w-]{6}$/, file);
+    assert.equal(get(get(file)), get(file));
+  }
+  const missing = folder + '0_99999.json';
+  assert.equal(get(missing), missing);
+}
+
 assert.match(get('data/traffic-meta.json'), /\/data\/traffic-meta\.json\?[\w-]{6}$/);
 assert.match(get('chunks/manifest.json'), /\/chunks\/manifest\.json\?[\w-]{6}$/);
 assert.equal(get(get('data/traffic-meta.json')), get('data/traffic-meta.json'), 'one key, never two');
@@ -68,6 +83,7 @@ assert.equal(get('index.html.id'), 'index.html.id');
 // Only the mutable trail catalog belongs to the boot key map.
 assert.match(get('data/trails/index.json'), /\/data\/trails\/index\.json\?[\w-]{6}$/);
 assert.doesNotMatch(wrap, /data\/trails\/[0-9a-f]{16}\.json/);
+assert.doesNotMatch(wrap, /data\/local-meals\/[0-9a-f]{16}\.json/);
 const pageKey = JSON.parse(fs.readFileSync('dist/data/trails/index.json')).routes[0].pages[0];
 const detailUrl = 'data/trails/' + pageKey + '.json?v=' + pageKey.slice(0, 10);
 assert.equal(get(detailUrl), detailUrl);
@@ -109,10 +125,16 @@ try {
   const body = '{"0":{}}', key = createHash('sha256').update(body).digest('hex').slice(0, 16);
   const detail = 'data/trails/' + key + '.json';
   put(detail, body);
+  fs.mkdirSync(dir + '/data/local-meals', { recursive: true });
+  const menu = 'data/local-meals/' + key + '.json';
+  put(menu, body);
   put('data/trails/index.json', '{}');
   put('data/trails/notes.json', '[]');
   const one = publicVersions(dir); put('leaf.js', 'export const a = 2;'); const two = publicVersions(dir);
   assert.deepEqual(Object.keys(one.data).sort(), ['data/trails/index.json', 'data/trails/notes.json']);
+  put(menu, body + ' ');
+  assert.throws(() => publicVersions(dir), /Incorrect menu page digest/);
+  put(menu, body);
   put(detail, body + ' ');
   assert.throws(() => publicVersions(dir), /Incorrect trail page digest/);
   const changed = [...one.modules.keys()].filter(f => one.modules.get(f) !== two.modules.get(f)).sort();

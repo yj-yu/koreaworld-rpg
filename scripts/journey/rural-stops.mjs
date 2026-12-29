@@ -4,6 +4,7 @@ import { nationalStops, clean } from '../bus/lib.mjs';
 import { PASS } from '../lib/bus-place.mjs';
 import { xz } from '../lib/korea-cells.mjs';
 import { consistentArea, hamletName } from '../regional-services/hamlet-names.mjs';
+import { ruralLabel } from './registered-ri.mjs';
 
 const folder = new URL('../../data/bus/routes/',import.meta.url);
 const dist = (a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -13,10 +14,11 @@ export function stopRegister(town,dry,rows=nationalStops()) {
   for (const s of rows) {
     if (!s.id || ids.has(s.id)) throw Error('Ambiguous national stop ID');
     ids.add(s.id);
-    const name = hamletName(s.name);
+    const [x,z] = xz(s.lon,s.lat), local = town(x,z);
+    const name = ruralLabel(s.name,local);
     if (!name) continue;
-    const [x,z] = xz(s.lon,s.lat), raw = clean(s.name);
-    const local = town(x,z), key = local+'|'+name;
+    const raw = clean(s.name);
+    const key = local+'|'+name;
     const p = {id:s.id,name,raw,x,z,key,local};
     if (!names.has(raw)) names.set(raw,[]);
     names.get(raw).push(p);
@@ -25,7 +27,11 @@ export function stopRegister(town,dry,rows=nationalStops()) {
     groups.get(key).push(p);
   }
   // Opposite platforms may share a label. Never merge remote clusters.
-  for (const group of groups.values()) {
+  for (const candidates of groups.values()) {
+    // A bare ri and a village hall can be far apart. Keep established
+    // labels and their exact platforms intact when both share a key.
+    const established = candidates.filter(p=>hamletName(p.raw));
+    const group = established.length ? established : candidates;
     if (group.some(a=>group.some(b=>dist(a,b)>200))) continue;
     for (const p of group) eligible.set(p.id,p);
   }

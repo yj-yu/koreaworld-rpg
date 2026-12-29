@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { encode, decode, validate, merge, applyInPlace, importDraft, MAX_ENTRIES, MAX_STR } from '../public/journey/save-code.js';
+import { encode, decode, crc32, validate, merge, applyInPlace, importDraft, MAX_ENTRIES, MAX_STR } from '../public/journey/save-code.js';
 import { CITY_DATA } from '../public/journey/city-data.js';
 import { RAIL_DATA } from '../public/journey/rail-data.js';
 import { createSkips } from '../public/journey/skip-core.js';
@@ -194,12 +194,14 @@ console.log('[PASS] SWJ1 activity records, playing after import, overlapping his
 {
   const { readFileSync } = await import('node:fs');
   const { routes: ferries } = await import('../public/journey/regional-pass/ferry.js');
-  const { unpack } = await import('../public/journey/regional-pass/outings-data.js');
+  const { unpack, provinces } = await import('../public/journey/regional-pass/outings-data.js');
   const { createPass } = await import('../public/journey/regional-pass/progress.js');
   const { bookmarks } = await import('../public/journey/regional-pass/planner.js');
   const { planStore } = await import('../public/journey/regional-pass/circuit.js');
-  const pack = new URL('../public/journey/regional-pass/outings/gw.json', import.meta.url);
-  const { routes: outings } = unpack('gw', JSON.parse(readFileSync(pack, 'utf8')));
+  const outings = provinces.flatMap(({ id }) => {
+    const pack = new URL('../public/journey/regional-pass/outings/' + id + '.json', import.meta.url);
+    return unpack(id, JSON.parse(readFileSync(pack, 'utf8'))).routes;
+  });
   const [a, b, c] = ferries, [walk] = outings;
   const context = saved => ({
     saved, save() {}, map: () => null, english: () => false,
@@ -275,8 +277,39 @@ console.log('[PASS] SWJ1 activity records, playing after import, overlapping his
     const input = { passPlan: { category: 'bus', ids } };
     assert.deepEqual(validate(input).data, input);
   }
-  const outingTrip = { passTrip: { category: 'outings', id: walk.id, index: 0 } };
-  assert.deepEqual((await decode(await encode(outingTrip))).data, outingTrip);
+  // Older SWJ1 encoders accepted an index past the last stop. Such a
+  // checkpoint previously won the merge, then failed when navigation resumed.
+  const stamps = outings.map(route => route.id);
+  assert.ok(stamps.length >= 492);
+  const stamped = { passOutings: stamps };
+  assert.deepEqual((await decode(await encode(stamped))).data, stamped);
+  for (const route of outings) {
+    const { id, stops, theme } = route;
+    assert.ok(id.endsWith('-' + theme), id);
+    const checkpoint = index => ({ passTrip: { category: 'outings', id, index } });
+    const local = { ...checkpoint(1), passOutings: [walk.id] };
+    for (let i = 0; i < stops.length; i++) {
+      const incoming = (await decode(await encode(checkpoint(i), { compress: false }))).data;
+      assert.deepEqual(incoming, checkpoint(i));
+      const merged = merge(local, incoming);
+      assert.equal(merged.passTrip.index, Math.max(1, i));
+      const resumed = createPass(context(merged));
+      assert.ok(resumed.start('outings', route, merged.passTrip.index, true));
+      assert.equal(resumed.active.stop, stops[Math.max(1, i)]);
+      assert.deepEqual(merged.passOutings, local.passOutings);
+    }
+    const pastEnd = checkpoint(stops.length);
+    const raw = Buffer.from(JSON.stringify(pastEnd));
+    const legacy = 'SWJ1j.' + raw.toString('base64url') + '.' + crc32(raw).toString(16).padStart(8, '0');
+    await assert.rejects(decode(legacy), { code: 'schema' }, id);
+    assert.throws(() => merge(local, pastEnd), { code: 'schema' }, id);
+    assert.deepEqual(local, { ...checkpoint(1), passOutings: [walk.id] });
+  }
+  // Other catalogues and unrecognised future themes are checked on resume.
+  for (const [category, id] of [['outings', 'gw-next-future'], ['bus', walk.id]]) {
+    const state = { passTrip: { category, id, index: 4 } };
+    assert.deepEqual(validate(state).data, state);
+  }
   bad.push({ passPlan: { category: 'outings', ids: [walk.id] } });
   for (const index of [-1, 1.5, '1', Number.MAX_SAFE_INTEGER + 1]) {
     bad.push({ passTrip: { ...trip, index } });

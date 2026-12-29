@@ -101,6 +101,75 @@ assert.ok(card.desc.startsWith('<span>정선 아리랑시장</span>'));
 assert.equal(mc.today(day).filter(m => card.desc.split('<details>')[0].includes(m.name)).length, 4);
 card.go(); assert.equal(tps.at(-1)[2], '정선 아리랑시장', 'nearest market today');
 
+// Use the real streamed lookup, keeping the stall names and shop ownership.
+{
+  const { createMarkets } = await import('../public/fivedays/markets.js');
+  const index = JSON.parse(readFileSync(new URL('public/data/country/fivedays.json', root)));
+  const directory = JSON.parse(readFileSync(new URL('public/data/market-directory.json', root))).rows;
+  const world = createMarkets(index, () => assert.fail('visits do not load stall geometry'));
+  const service = { today: world.onDate, open: () => null };
+  scene.userData.fiveDays = service;
+  const ledger = cd.core.saved, visits = () => cd.achieveCats().find(c => c.key === 'market').got;
+  const noon = d => at(2026, 12, 10 + d, 12);
+  const byName = name => mc.markets.find(m => m.name === name);
+  const old = {};
+  for (const m of mc.markets) {
+    for (const digit of m.ds) {
+      ledger.mktv = {};
+      const active = cd.checkMarket(m.x, m.z, noon(digit));
+      assert.deepEqual(Object.keys(ledger.mktv), [m.name], m.name);
+      assert.equal(visits(), 1);
+      if (active.name === m.name) continue;
+      const variants = world.list.filter(stall => stall.name === active.name);
+      assert.equal(variants.length, 1);
+      const [stall] = variants;
+      const source = directory.find(row => row[0] === m.name);
+      assert.equal(source[1], stall.sido + ' ' + stall.county);
+      assert.equal(source[2], stall.town);
+      assert.deepEqual(stall.days, m.ds);
+      assert.ok(Math.hypot(stall.x - m.x, stall.z - m.z) < 300);
+      // Eonyang's two registered markets use one set of street stalls.
+      if (!byName(active.name)) old[active.name] = ledger.mktv[m.name];
+    }
+  }
+  assert.equal(Object.keys(old).length, 8);
+  const { encode, decode, merge } = await import('../public/journey/save-code.js');
+  const incoming = await decode(await encode({ mktv: { ...old, '언양공설시장': '2026-12-12' } }));
+  ledger.mktv = merge({ mktv: { '간성전통시장': '2026-11-02' } }, incoming.data).mktv;
+  assert.equal(visits(), 9);
+  for (const name of ['간성전통시장', '동송전통시장', '영암5일시장']) {
+    const m = byName(name);
+    const next = cd.achieveCands(m.x, m.z, noon(m.ds[0])).find(c => c.key === 'market');
+    assert.ok(!next.label.startsWith(name));
+  }
+  for (const m of mc.markets) cd.checkMarket(m.x, m.z, noon(m.ds[0]));
+  assert.equal(visits(), mc.markets.length);
+  assert.equal(ledger.mktv['언양공설시장'], '2026-12-12');
+  for (const key of Object.keys(old)) assert.equal(ledger.mktv[key], old[key]);
+  const m = byName('간성전통시장'), time = noon(m.ds[0]);
+  const actual = world.onDate(m.x, m.z, 12, 300);
+  for (const change of [{ name: 'another' }, { sido: '경기' }, { days: [2, 8] }, { x: m.x + 320 }]) {
+    ledger.mktv = {};
+    service.today = () => ({ ...actual, ...change });
+    cd.checkMarket(m.x, m.z, time);
+    assert.equal(visits(), 0, 'unverified nearby stalls must not stamp a catalogue market');
+  }
+  service.today = world.onDate;
+  cd.weekly.sync(time);
+  const week = cd.weekly.state;
+  week.ids = ['market'];
+  week.keys.market = [actual.name];
+  cd.checkWeek(m.x, m.z, time);
+  assert.deepEqual(week.keys.market, [actual.name], 'legacy weekly visit is not awarded again');
+  week.keys.market = [];
+  cd.checkWeek(m.x, m.z, time);
+  assert.deepEqual(week.keys.market, [m.name]);
+  delete scene.userData.fiveDays;
+  cd.checkWeek(m.x, m.z, time);
+  assert.deepEqual(week.keys.market, [m.name], 'unloading stalls cannot create a second visit');
+  assert.ok(!week.done.market);
+}
+
 // 4. 영어 화면: 장 이름 모두, 알림, 카드
 const dict = JSON.parse(readFileSync(new URL('public/i18n/en.json', root), 'utf8'));
 const win = { __i18nStrict: false, __i18nDict: Promise.resolve({ ok: true, json: async () => dict }) };

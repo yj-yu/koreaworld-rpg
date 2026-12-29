@@ -3,6 +3,24 @@ import { read, loadNearbyIndex, loadPage, lookup } from './lookup.js';
 import { toRow } from './place.js';
 
 const walkingUrl = new URL('./walking-index.json', import.meta.url);
+const parkUrl = new URL('./park-index.json', import.meta.url);
+
+// Digits refer to original page positions, before distance or city
+// filtering. Boundary pages have their own independently ordered rows.
+function parkCodes(directory, hash, count) {
+  const boxes = directory.groups.park[0];
+  let id = boxes.findIndex(box => box[4] === hash);
+  if (id < 0 && Array.isArray(directory.edges)) {
+    const edge = directory.edges.indexOf(hash);
+    if (edge >= 0) id = boxes.length + edge;
+  }
+  const codes = directory.codes?.[id];
+  if (typeof codes !== 'string' || codes.length !== Math.ceil(count / 2) || /[^#-s]/.test(codes)) {
+    globalThis.dispatchEvent?.(new Event('koop:skew'));
+    throw Error('Inconsistent urban park classifications');
+  }
+  return codes;
+}
 
 // A walking search has up to 39 boxes. Avoid truncation at 32 bits.
 // Overrides either discard unreachable pages or replace an expensive
@@ -44,15 +62,16 @@ function candidates(index, kind, pos, radius) {
 
 // Keep only the compact page selector for the lifetime of this world.
 // An interrupted first request cannot strand later lookups behind it.
-const directories = new WeakMap(), walking = new WeakMap();
+const directories = new WeakMap(), walking = new WeakMap(), parks = new WeakMap();
 
-export async function nearbyPlaces(kind, pos, seoul, signal, assetUrl, manifest) {
+export async function nearbyPlaces(kind, pos, seoul, signal, assetUrl, manifest, type = 0) {
   signal ??= new AbortController().signal;
   signal.throwIfAborted();
   const short = kind === 'park' || kind === 'restroom';
   const radius = short ? 1000 : 5000;
-  const cache = short ? walking : directories;
-  const directory = cache.get(manifest) ?? await (short ? read(walkingUrl, signal, 6144) : loadNearbyIndex(signal));
+  const cache = type ? parks : short ? walking : directories;
+  const limit = type ? 11264 : 6144;
+  const directory = cache.get(manifest) ?? await (short ? read(type ? parkUrl : walkingUrl, signal, limit) : loadNearbyIndex(signal));
   signal.throwIfAborted();
   const pages = candidates(directory, kind, pos, radius);
   if (manifest && typeof manifest === 'object') cache.set(manifest, directory);
@@ -60,12 +79,17 @@ export async function nearbyPlaces(kind, pos, seoul, signal, assetUrl, manifest)
   const index = { nearby: { [kind]: pages }, sources: directory.sources };
   // The requested directory and all decoded page bodies together fit in
   // 64 KiB, even if a host serves an outdated or malformed set of pages.
-  const budget = { remaining: short ? 65536 - 6144 : 64000 };
+  const budget = { remaining: short ? 65536 - limit : 64000 };
   const result = await lookup(index, { kind, pos, signal, assetUrl, query: '' }, async hash => {
     const rows = await loadPage(hash, signal, assetUrl, undefined, undefined, budget);
+    const codes = type && parkCodes(directory, hash, rows.length);
     // Exclude city chunks before keeping the nearest fourteen. Match the
     // ordinary civic search on the non-Seoul side of a chunk boundary.
-    return rows.filter(([, x, z]) => {
+    return rows.filter(([, x, z], i) => {
+      if (codes) {
+        const pair = codes.charCodeAt(i >> 1) - 35;
+        if ((i % 2 ? pair % 9 : Math.floor(pair / 9)) !== type) return false;
+      }
       const dx = x - pos.x, dz = z - pos.z;
       return dx * dx + dz * dz <= radius * radius && !seoul(x, z);
     });

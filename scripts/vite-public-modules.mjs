@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { lookupSource } from './regional-page-keys.mjs';
 import { minifySync, parseSync } from 'vite';
 
 const thirdParty = new Set(['lib/gltf-loader.js', 'lib/meshopt_decoder.js']);
@@ -14,9 +15,9 @@ const thirdParty = new Set(['lib/gltf-loader.js', 'lib/meshopt_decoder.js']);
 const roadEntry = 'structs/road-structs.js';
 const skipped = /(?:^|\/)vendor\/|^(?:contribute|project)\/|^sw\.js$/; // sw.js: its address must never change
 const dataFiles = /^(?:data|props|props-ext|traffic-ext|app-ext|structs|avatar-assets|i18n|models|models\/(?:citizens|fleet-light))\/[^/]+\.(?:json|bin|fmb)$|^data\/(?!arch-inst\/|lm-coll\/).+\.json$|^data\/(?:citizens|economy)\/[^/]+\.bin$|^models\/tree-[a-z]+\.glb$|^textures\/[^/]+\.webp$|^(?:zones|models\/citizens)\/[^/]+\.(?:json|glb)$|^population-v1\/(?:index|clock)\.bin$|^chunks\/(?:manifest\.json|(?:hlod|terrain_overview)\.bin)$/;
-// The trail index carries each page's SHA-256 prefix. Duplicating those
-// addresses in the inline fetch map would charge every visit for the atlas.
-const trailPage = /^data\/trails\/([0-9a-f]{16})\.json$/;
+// Trail and menu indexes carry each page's SHA-256 prefix. Duplicating those
+// addresses in the inline fetch map would charge every visit for unused catalogs.
+const immutablePage = /^data\/(?:trails|local-meals)\/([0-9a-f]{16})\.json$/;
 const toolchain = ['pack-chunks-v2', 'meshopt-lite-glbs', 'gzip-lite-glbs'];
 // new URL('./x.js', import.meta.url), except inside import(): those addresses reach a worker.
 const moduleUrl = /(import\s*\(\s*)?new URL\(\s*(['"])((?!\/|\w+:)[\w./-]+\.js)\2\s*,\s*import\.meta\.url/g;
@@ -36,10 +37,10 @@ export function publicVersions(dir, salt = '') {
       if (skipped.test(entry.isDirectory() ? file + '/' : file)) continue;
       if (entry.isDirectory()) visit(file);
       else if (dataFiles.test(file)) {
-        const page = trailPage.exec(file), bytes = fs.readFileSync(path.join(dir, file));
+        const page = immutablePage.exec(file), bytes = fs.readFileSync(path.join(dir, file));
         if (!page) data[file] = digest(salt, bytes);
         else if (!createHash('sha256').update(bytes).digest('hex').startsWith(page[1]))
-          throw new Error('Incorrect trail page digest: ' + file);
+          throw new Error('Incorrect ' + (file.startsWith('data/trails/') ? 'trail' : 'menu') + ' page digest: ' + file);
       }
       else if (file.endsWith('.js')) {
         const text = fs.readFileSync(path.join(dir, file), 'utf8'), mod = parseSync(file, text).module;
@@ -108,9 +109,9 @@ export function publicVersions(dir, salt = '') {
 // Map chunks, models and other files keep plain addresses, so after a change of build the browser may still hold the old
 // ones for ten minutes. During that time they are revalidated, which costs a short answer when they did not change.
 // A page that hands an address to a worker gives it __koopKeyed(address), or the worker downloads the same file again.
-const versionedFetch = (data, build) => '<script>(()=>{const V=' + JSON.stringify(data) + `,B=new URL('.',document.baseURI).href,f=fetch;let T=0;
+const versionedFetch = (data, build) => '<script>(()=>{' + lookupSource(data) + `const base=new URL('.',document.baseURI),B=base.href,f=fetch;let T=0;
 try{const k='koop.build',[b,t]=(localStorage.getItem(k)||'').split(' ');T=b==='${build}'?+t:b?Date.now()+6e5:0;localStorage.setItem(k,'${build} '+T)}catch{}
-const K=window.__koopKey=u=>{const a=new URL(u,B),v=a.href.startsWith(B)&&!/[?&][\\w-]{4,6}$/.test(a.search)&&V[a.pathname.slice(new URL(B).pathname.length)];return v?a.href+(a.search?'&':'?')+v:u};
+const K=window.__koopKey=u=>{const a=new URL(u,B),v=a.href.startsWith(B)&&!/[?&][\\w-]{4,6}$/.test(a.search)&&key(a.pathname.slice(base.pathname.length));return v?a.href+(a.search?'&':'?')+v:u};
 window.__koopKeyed=u=>new URL(K(u),B).href;
 window.fetch=function(u,o){try{const q=u instanceof Request,s=q?u.url:u,k=K(s),a=new URL(s,B);if(k!==s)u=q?new Request(k,u):k;else if(a.href.startsWith(B)&&Date.now()<T&&!/[?&][\\w-]{4,6}$/.test(a.search)&&!o?.cache&&(!q||u.cache==='default'))o={...o,cache:'no-cache'}}catch{}return f.call(this,u,o)}})()</script>`;
 

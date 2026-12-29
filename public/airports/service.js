@@ -281,6 +281,13 @@ export function itinerary(field,t,dest,run) {
 export const terminalSlot=(field,t)=>'car-'+(airports.indexOf(field)*2+place(field,t));
 export const flightRoom=(field,t,run)=>'jet'+field.code.toLowerCase()+place(field,t)+run.slot.toString(36);
 
+// Older tickets may have a checked bag without a printed claim number.
+export function bagReceipt(tag) {
+  const tr=text=>globalThis.__i18n?.tr?.(text)??text;
+  return tag===true ? tr('부친 가방을 받았습니다.') :
+    tr('수하물표 {0} / 부친 가방을 받았습니다.').replace('{0}',tag);
+}
+
 // A passenger borrows only an aircraft mesh, never the player's saved vehicle.
 // This object outlives the origin's streamed geometry.
 export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTag) {
@@ -393,8 +400,17 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
         this.wait=(this.wait||0)+dt;
         if(this.wait>12) {
           const [ex,ez]=(route.target.hub||route.target).entry;
+          // There is no reachable belt when the destination fails to load.
+          // Settle this trip only, never a newer ticket on the same player.
+          let message=run.dest.code;
+          if(trip===st.airTrip && trip?.bag==='sent'){
+            message+=' / '+bagReceipt(trip.tag||true);
+            trip.bag='';
+            trip.tag=null;
+          }
           end();st.pos.set(ex,(run.dest.abroad?field:run.dest).y,ez);velocity.set(0,0,0);
-          toast(run.dest.code);
+          st.onGround=true;
+          toast(message);
         }
       }
     },

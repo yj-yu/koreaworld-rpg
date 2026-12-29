@@ -1,0 +1,94 @@
+// Direction bits are north, east, south, west. The board is a game, not
+// a surveyed pipe network. A connected spanning tree guarantees a solution.
+export const side = 4;
+export const size = side * side;
+export const turn = mask => ((mask << 1) & 15) | (mask >>> 3);
+
+export function neighbor(cell,d) {
+  if (d === 0) return cell >= side ? cell-side : -1;
+  if (d === 1) return cell % side === side-1 ? -1 : cell+1;
+  if (d === 2) return cell+side < size ? cell+side : -1;
+  return cell % side ? cell-1 : -1;
+}
+
+export function flow(board) {
+  const wet = new Set([0]);
+  for (const cell of wet) {
+    for (let d=0; d<4; d++) {
+      if (!(board[cell] & (1 << d))) continue;
+      const next = neighbor(cell,d);
+      if (next >= 0 && board[next] & (1 << (d ^ 2))) wet.add(next);
+    }
+  }
+  return wet;
+}
+
+export function puzzle(district, row) {
+  // Stable even if the directory order or language changes.
+  let state = 7;
+  for (const char of [district,...row].join('/')) state = (Math.imul(state,31)+char.codePointAt(0)) >>> 0;
+  const pick = n => {
+    state = (Math.imul(state,1664525)+1013904223) >>> 0;
+    return Math.floor(state / 4294967296 * n);
+  };
+  const target = Array(size).fill(0);
+  const candidates = [];
+  function add(cell) {
+    for (let d=0; d<4; d++) {
+      const next = neighbor(cell,d);
+      if (next >= 0 && next !== 0 && !target[next]) candidates.push([cell,d,next]);
+    }
+  }
+  add(0);
+  while (candidates.length) {
+    const [[cell,d,next]] = candidates.splice(pick(candidates.length),1);
+    if (target[next]) continue;
+    target[cell] |= 1 << d;
+    target[next] = 1 << (d ^ 2);
+    add(next);
+  }
+  const start = target.slice();
+  for (let i=1; i<size; i++) {
+    for (let n=pick(4); n>0; n--) start[i] = turn(start[i]);
+  }
+  if (flow(start).size === size) {
+    const leaf = start.findIndex((mask,i) => i > 0 && turn(mask) !== mask);
+    start[leaf] = turn(start[leaf]);
+  }
+  return { target, start };
+}
+
+// Hints restore one canonical tile. Any connected orientation wins.
+// There are exactly 15 pairs of ends, so connecting all 16 cells leaves no leak.
+export function createRound(district,row) {
+  const { target,start } = puzzle(district,row);
+  const board = start.slice();
+  let moves = 0, hints = 0, wet = flow(board);
+  function rotate(cell, hint = false) {
+    if (wet.size === size || !Number.isInteger(cell) || cell < 1 || cell >= size ||
+        board[cell] === 15) return false;
+    if (hint) {
+      if (target[cell] === board[cell]) return false;
+      board[cell] = target[cell];
+      hints++;
+    } else {
+      board[cell] = turn(board[cell]);
+      moves++;
+    }
+    wet = flow(board);
+    return true;
+  }
+  return {
+    rotate:cell => rotate(cell),
+    help:() => rotate(board.findIndex((mask,i) => mask !== target[i]),true),
+    reset() {
+      moves = hints = 0;
+      board.splice(0,size,...start);
+      wet = flow(board);
+    },
+    get wet() { return wet; },
+    get moves() { return moves; },
+    get hints() { return hints; },
+    get board() { return board; },
+  };
+}

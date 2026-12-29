@@ -6,7 +6,7 @@
 
 [English](#korea-openworld-opensource-project-ko-op-korea) | [한국어](#한국어)
 
-[Play in your browser](https://yj-yu.github.io/koreaworld-rpg/?lang=en) | [한국어로 플레이](https://yj-yu.github.io/koreaworld-rpg/?lang=ko) | [Explore KO-OP](https://yj-yu.github.io/koreaworld-rpg/project/?lang=en)
+[Play in your browser](https://yj-yu.github.io/koreaworld-rpg/?lang=en) | [한국어로 플레이](https://yj-yu.github.io/koreaworld-rpg/?lang=ko) | [Download for Windows or Mac](https://github.com/yj-yu/koreaworld-rpg/releases/tag/pc-v1.6.8) | [Explore KO-OP](https://yj-yu.github.io/koreaworld-rpg/project/?lang=en)
 
 Start on a sidewalk in Seoul. Watch two pedestrians make room for each other, then open the citizen dashboard from the menu. Pick a citizen and compare what they are doing with what comes next. Who is heading home when the rest of the city goes to work?
 
@@ -50,9 +50,13 @@ npm install
 npm run dev            # http://localhost:5199
 ```
 
+### Desktop app
+
+[Download KO-OP 1.6.8](https://github.com/yj-yu/koreaworld-rpg/releases/tag/pc-v1.6.8) for Windows x64 or macOS 13 and later (Intel and Apple silicon). You can download it without a GitHub account. The app runs the web game and needs internet access on first launch. The installers are unsigned and the Mac app is unnotarized, so your system may block them.
+
 ### PC version in Unreal
 
-A high-end PC version is being built in the same repository. It shows the same Korea and runs the same rules, drawn by Unreal Engine 5. It is a developer project for now, without a download. Start with the [Unreal project](apps/unreal/README.md) and [what is connected and what is still missing](docs/PC-HANDOFF.md#connected).
+A separate PC version uses Unreal Engine 5 to draw the same world with the same rules. It is still in development. Start with the [Unreal project](apps/unreal/README.md) and [what is connected and what is still missing](docs/PC-HANDOFF.md#connected).
 
 ## How to contribute
 
@@ -63,10 +67,10 @@ Open source leaderboard, 2026-12-29. Points come only from merged work; see [how
 
 | # | Who | Share | Points | This week | Recognition |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 58.4% | 4406.4 | 1501.6 | Pillar |
-| 2 | [eetaekim](https://github.com/eetaekim) | 19.5% | 1474.0 | 1041.7 | Pillar |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.3% | 1077.2 | 592.4 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.7% | 203.0 | 99.6 | Core contributor |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 58.3% | 4408.4 | 1503.6 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 19.7% | 1489.1 | 1056.8 | Pillar |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.2% | 1077.2 | 592.4 | Pillar |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.7% | 203.8 | 100.4 | Core contributor |
 | 5 | [usingcolor](https://github.com/usingcolor) | 2.3% | 177.2 | 177.2 | Core contributor |
 | 6 | Codex | 1.8% | 134.0 | 134.0 | Core contributor |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.3% | 24.8 | 24.8 | Thanks list |
@@ -143,7 +147,7 @@ External AI coding assistants and automated agents: see [AI-USE-POLICY.md](AI-US
 
 # 한국어
 
-[한국어로 플레이](https://yj-yu.github.io/koreaworld-rpg/?lang=ko) | [프로젝트 소개](https://yj-yu.github.io/koreaworld-rpg/project/?lang=ko)
+[한국어로 플레이](https://yj-yu.github.io/koreaworld-rpg/?lang=ko) | [Windows와 Mac 다운로드](https://github.com/yj-yu/koreaworld-rpg/releases/tag/pc-v1.6.8) | [프로젝트 소개](https://yj-yu.github.io/koreaworld-rpg/project/?lang=ko)
 
 서울의 보도에서 마주 오는 두 사람이 어떻게 길을 비켜 주는지 지켜보세요. 메뉴에서 시민 상황판을 열고 한 사람을 골라 지금 하는 일과 다음 일정을 비교해 보세요. 남들이 출근할 때 집으로 돌아가는 사람은 누구일까요?
 
@@ -186,9 +190,13 @@ npm install
 npm run dev            # http://localhost:5199
 ```
 
+### 데스크톱 앱
+
+GitHub 계정 없이 [KO-OP 1.6.8](https://github.com/yj-yu/koreaworld-rpg/releases/tag/pc-v1.6.8)을 내려받을 수 있습니다. Windows x64와 macOS 13 이상(Intel, Apple Silicon)을 지원합니다. 앱에서 웹판을 실행하며 처음 실행할 때는 인터넷 연결이 필요합니다. 설치 파일에 배포자 서명이 없고 Mac 앱은 Apple 공증도 받지 않아 운영체제가 실행을 차단할 수 있습니다.
+
 ### 언리얼 PC 버전
 
-같은 저장소에서 고사양 PC 버전을 함께 만들고 있습니다. 같은 한국과 같은 규칙을 언리얼 엔진 5로 그립니다. 아직은 개발용 프로젝트이고 내려받아 바로 하는 판은 없습니다. [언리얼 프로젝트](apps/unreal/README.md#한국어)와 [이어진 것과 남은 것](docs/PC-HANDOFF.md#connected)부터 보세요.
+같은 한국과 같은 규칙을 언리얼 엔진 5로 그리는 PC 버전은 별도로 개발 중입니다. [언리얼 프로젝트](apps/unreal/README.md#한국어)와 [이어진 것과 남은 것](docs/PC-HANDOFF.md#connected)부터 보세요.
 
 ## 참여하는 방법
 
@@ -199,10 +207,10 @@ npm run dev            # http://localhost:5199
 
 | # | 누구 | 비율 | 점수 | 이번 주 | 인정 |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 58.4% | 4406.4 | 1501.6 | 기둥 |
-| 2 | [eetaekim](https://github.com/eetaekim) | 19.5% | 1474.0 | 1041.7 | 기둥 |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.3% | 1077.2 | 592.4 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.7% | 203.0 | 99.6 | 핵심 기여자 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 58.3% | 4408.4 | 1503.6 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 19.7% | 1489.1 | 1056.8 | 기둥 |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.2% | 1077.2 | 592.4 | 기둥 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 2.7% | 203.8 | 100.4 | 핵심 기여자 |
 | 5 | [usingcolor](https://github.com/usingcolor) | 2.3% | 177.2 | 177.2 | 핵심 기여자 |
 | 6 | Codex | 1.8% | 134.0 | 134.0 | 핵심 기여자 |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.3% | 24.8 | 24.8 | 감사 명단 |

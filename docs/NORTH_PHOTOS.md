@@ -1270,6 +1270,20 @@ The position follows OpenStreetMap ways 1420038895 and 533503831. Satellite imag
 
 Copernicus Sentinel-2 L2A, tile 52TCK, 14 August 2025. Contains modified Copernicus Sentinel data (2025).
 
+<a id="sinpho"></a>
+
+### 신포시 바다가양식사업소 / Sinpho City Offshore Farm
+
+- [준공 당시의 현장 사진](https://koreanradio.info/the-ceremony-of-completion-of-the-serpukhov-municipal-mariculture-facility-was-held-in-a-solemn-atmosphere/)에서 흰 선체, 붉은 뱃전과 기관, 돛대처럼 솟은 지주, 타이어, 부두의 검정과 노랑 띠, 건물의 둥근 유리창을 살폈다. [바다를 향해 찍은 사진](https://www.bairdmaritime.com/fishing/aquaculture/north-korea-inaugurates-new-aquaculture-facility-calls-for-regional-development)에서 두 방파제가 꺾이는 방향과 바깥쪽 벽, 콘크리트 소파블록을 대조했다.
+- 같은 기사의 실내 선별 작업 사진에서 푸른 옷, 털모자와 주황색 앞치마, 고무장갑을 참고했다. 두 사람이 부두에서 채롱을 점검하는 모습과 시간은 게임에서 정했다. 실제 인원, 근무 시간이나 물량을 나타내지 않는다.
+- [풍어동 마을 표기](https://www.openstreetmap.org/node/9381896158)에서 남동쪽으로 약 1 km 떨어진 해안이다. Copernicus Sentinel-2 L2A 52TDK 구역의 2025년 4월 11일과 8월 24일, 2026년 5월 31일과 10월 8일 영상을 겹쳐 두 방파제의 직선 구간과 끝에서 꺾이는 부분을 추정했다. 한 화소는 약 10 m다. 개별 선박의 폭과 수는 판독할 수 없다.
+
+The opening views show the engines, outriggers, fenders, hull colours, mooring lines and stair glazing. A reverse view shows the outer wall, concrete wave breakers and the bend of each arm. The basin lies about a kilometre southeast of the village label. Four Sentinel-2 scenes helped estimate the axes of the piers.
+
+Blue coats, knit caps, rubber gloves and orange aprons appear in photos of the indoor sorting line. The scene on the pier, its workbench, schedules and gestures are invented.
+
+The game uses twenty boats to suggest the groups in the photographs. This is an estimate for the scene. Heights, positions within the yard, sea state, lettering, weathering and the back of the buildings are inferred. The last few wet cells under the pier meet the sea along the outer face of the apron. The depth below the water is only for rendering. The photos and satellite pixels stay outside the game.
+
 <a id="bipa-pier"></a>
 
 ### 비파 유람선 선착장 / Bipa Sightseeing Pier
@@ -1290,6 +1304,16 @@ The stones at the marker, bracing, hull height and gangway placement are estimat
 - [삼지연시 화보의 맞은편 풍경](https://kkfonline.com/wp-content/uploads/2023/01/Changed-City-of-Samjiyon.pdf#page=8)에는 잎이 돋은 가로수가 길을 따라 솟아 있다. [봇나무 식재 사진](https://sisaweekly.com/news/articleView.html?idxno=32083)은 이 도시의 다른 거리다. 나무 종류와 높이, 보호틀마다 세 그루씩 심은 배열, 조명 시간과 색, 다리 동쪽 [도로](https://www.openstreetmap.org/way/232417100)에 놓인 개별 가로등과 나무 위치는 추정이다.
 
 The [winter photographs](https://www.kancc.org/bbs/board.php?bo_table=news&page=352&wr_id=43069) show the green paint, white swan necks, two scrolls, bowl lights and square timber guards. The [opposite view with leaves](https://kkfonline.com/wp-content/uploads/2023/01/Changed-City-of-Samjiyon.pdf#page=8) shows slender crowns. The photographs of birch planting are of another street in Samjiyon. Species, heights, three stems per guard, spacing on this stretch and lighting hours are estimates.
+
+<a id="musan-market"></a>
+
+### 무산시장 / Musan Market
+
+[무산시장 부지](https://www.openstreetmap.org/way/1112243829), [시장 앞 도로](https://www.openstreetmap.org/way/256631068), [제방](https://www.openstreetmap.org/way/1329830068)을 기준으로 삼았다. [산업연구원 그림 3-7](https://www.fne.or.kr/wp-content/uploads/kboard_attached/4/201901/5c52a42eb7f0b2749337.pdf#page=121)의 예전 시장과 [2016년 수해 전후 사진](https://www.nkeconwatch.com/2016/12/08/musan-market-damage/), [통일연구원 2022년 조사 117쪽](https://www.kinu.or.kr/data/report/1/digital-files/20230727094127Szth.pdf#page=119)을 비교했다. 수해 뒤 부지가 약 5천 제곱미터로 줄어든 점을 고려했다. 코페르니쿠스 센티널 2호 지표면 반사도 영상(52TEM, 2025년 11월 22일, 2026년 4월 16일, 5월 31일, 10월 8일)에서 도로와 둑 사이에 남은 지붕의 범위와 색을 살폈다.
+
+매대 안쪽은 무산 사진만으로 읽기 어렵다. [다른 도시의 시장 입구와 손수레](https://dprk360.com/inside-north-korea/jangmadang/2265/), [신의주 매대 위 생활용품](https://www.dailynk.com/20250217-6/), [비어 있는 자리와 물건을 덮은 천](https://www.dailynk.com/20250714-1/), [혜산시장의 들보와 천창](https://www.asiapress.org/korean/2017/04/society-human-rights/nk-movie-market-crackdown/)을 참고했다. 출입문, 글씨, 지붕 수와 높이, 품목별 배치, 인물과 영업 시간은 게임에서 걷기 좋도록 구성했다. 매대의 두 사람은 무산에서만 보이며 인구 자료에는 들어가지 않는다.
+
+The Musan site, road, dike and roof extent come from OpenStreetMap, market surveys and a comparison of Sentinel-2 L2A scenes. The pre-flood photographs show a larger market. The smaller rebuilt lot guided the model. A single estimated block in the game gives way to seven roof bays. Pictures of markets in other cities informed the carts, blue railings, wrapped washing soap, scourers and high windows. The lettering, roof count, entrances, stalls and working hours are interpretations. The two figures are local scenery. No photographs or satellite pixels ship with the game.
 
 <a id="sinuiju-musu"></a>
 

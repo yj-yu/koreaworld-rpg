@@ -11,6 +11,7 @@ import { capabilities,withLayers } from './layers.mjs';
 import { encodeFrame,publish } from './protocol.mjs';
 import { windowBlock } from './windows.mjs';
 import { districtSheets } from './district-paint.mjs';
+import { PHONE,QUEST } from '../life-state.mjs';
 import { SPEND } from '../../../public/lib/spend-log.js';
 
 const scenes=['station','outdoorRink','skatePark','electronicsHall','mansuFountainPark','okryugwan',
@@ -113,9 +114,38 @@ async function approach(key) {
 
 function snapshot(keys) {
   const g=window.__game,p=g.st.pos;
-  return {x:p.x,z:p.z,north:!!g.streamer.korea?.north,won:g.quests.stats().won,
+  const {won,visitedDistricts}=g.quests.stats();
+  const state={x:p.x,z:p.z,north:!!g.streamer.korea?.north,won,
     owner:g.npc?.life?.n?.uuid??null,body:JSON.stringify(g.avatar.profile),
     receipts:localStorage.getItem(keys.key),month:localStorage.getItem(keys.monthKey)};
+  if (keys.phone) state.rewards={visitedDistricts,saved:JSON.parse(localStorage.getItem(keys.quest)).won,
+    paid:JSON.parse(localStorage.getItem(keys.phone))?.ach??[]};
+  return state;
+}
+
+// Opening the wallet in checkServices enables the phone's periodic district
+// rewards. The last Seoul journey can have earned one just before departure.
+// Verify that deposit on its own, with the player still in the same place.
+async function departure(page) {
+  const {ach}=JSON.parse(readFileSync(new URL('../../../public/data/phone.json',import.meta.url)));
+  const read=()=>page.evaluate(snapshot,{...SPEND,phone:PHONE,quest:QUEST});
+  const {rewards,...start}=await read();
+  assert.equal(rewards.saved,start.won,'Saved balance before departure');
+  const pending=ach.filter(([id,,,,key,target])=>key==='gu' &&
+    rewards.visitedDistricts>=target && !rewards.paid.includes(id));
+  if (!pending.length) return start;
+
+  const ids=pending.map(row=>row[0]);
+  await page.waitForFunction(({phone,ids})=>{
+    const paid=JSON.parse(localStorage.getItem(phone))?.ach;
+    return ids.every(id=>paid?.includes(id));
+  },{phone:PHONE,ids},{polling:150,timeout:30000});
+  const amount=pending.reduce((sum,row)=>sum+row[6],0),won=start.won+amount;
+  const {rewards:after,...settled}=await read();
+  assert.deepEqual(after,{...rewards,saved:won,paid:[...rewards.paid,...ids]});
+  assert.deepEqual(settled,{...start,won});
+  console.log('Verified district rewards before departure',ids,amount);
+  return settled;
 }
 
 function actors(block) {
@@ -132,11 +162,11 @@ function actors(block) {
 
 export async function checkTour(page,probe,budget,all) {
   const stops=route(all);
+  const start=await departure(page);
   const dir=mkdtempSync(join(tmpdir(),'KO-OP-route-'));
   const stream=connect(page,dir,{update(){}},budget);
   let serial=0,visits=0,activity=0,transport=0,close=0;
   const account=()=>page.evaluate(snapshot,SPEND);
-  const start=await account();
   const frameFile=join(dir,'Latest.kwf');
   async function sample() {
     const f=await stream.tick(true),base=encodeFrame(f,stream.session,++serial);

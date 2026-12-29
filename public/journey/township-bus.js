@@ -1,7 +1,7 @@
 import { connections, hubTypes } from './connection-core.js';
 import { element, button, select, tr } from './directory-controls.js';
 import { provinceLoader } from './heritage-directory-core.js';
-import { townshipHubs } from './township-index.js';
+import { townshipHubs,villageHubs } from './township-index.js';
 
 export const signKinds = {
   board:'읍면 안내판', market:'지역 농산물 판매점 간판', mill:'방앗간 간판', grocer:'식료품점 간판',
@@ -27,7 +27,7 @@ export async function showTownship(context) {
   credit.textContent = 'SEMAS 2026-09 / SGIS / ESA WorldCover (CC BY 4.0) / TAGO / © OpenStreetMap contributors (ODbL)';
   const {villages,switchDirectory} = context;
   const kinds = villages ? villageKinds : signKinds;
-  const directory = villages ? (await import('./township-villages.js')).townshipHubs : townshipHubs;
+  const directory = villages ? villageHubs : townshipHubs;
   if (signal.aborted) return;
   if (villages) credit.textContent += ' / data.go.kr';
   const hubs = directory(area);

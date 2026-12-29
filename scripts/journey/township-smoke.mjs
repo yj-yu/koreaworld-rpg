@@ -10,7 +10,6 @@ try {
   for (const locale of ['ko','en']) {
     const page = await browser.newPage({viewport:{width:360,height:740},isMobile:true,hasTouch:true});
     const failures = [], fetched = [];
-    let villageModules = 0;
     let wait, resume, rejectHub = true, modules = 0;
     page.on('pageerror',e=>failures.push(e.message));
     await page.route('**/*',async route=>{
@@ -20,7 +19,6 @@ try {
         '<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body></body></html>'});
       if (!/^\/(journey|lib|data\/(?:connection-local|township-buses|village-buses)|i18n)\//.test(u.pathname)) return route.abort();
       if (u.pathname.startsWith('/journey/township-')) modules++;
-      if (u.pathname==='/journey/township-villages.js') villageModules++;
       if (u.pathname.startsWith('/data/township-buses/') || u.pathname.startsWith('/data/village-buses/')) {
         fetched.push(u.pathname);
         if (rejectHub) {
@@ -112,15 +110,16 @@ try {
     await first.locator('.md-actions button').last().click();
     await dialog.waitFor({state:'detached'});
     assert.deepEqual(await page.evaluate(()=>picks),[['trip',-40118,277887,'함평터미널']]);
-    // The second catalog must not load just because a player visits a shop.
-    assert.equal(villageModules,0);
+    // Switching modes must reuse the same province directory.
+    const loaded = modules;
+    assert.ok(loaded>0);
     const before = fetched.length;
     await page.evaluate(()=>window.openLinks());
     await toggle.click();
     const switcher = dialog.locator('[data-village-buses]');
     await switcher.click();
     await hub.waitFor();
-    assert.equal(villageModules,1);
+    assert.equal(modules,loaded);
     assert.equal(fetched.length,before);
     await hub.selectOption('0');
     await first.waitFor();
@@ -140,7 +139,7 @@ try {
     await hub.selectOption('1');
     await first.waitFor();
     assert.equal(fetched.length,before+2);
-    assert.equal(villageModules,1);
+    assert.equal(modules,loaded);
     await dialog.locator('.md-header button').click();
     await dialog.waitFor({state:'detached'});
     assert.deepEqual(failures,[]);

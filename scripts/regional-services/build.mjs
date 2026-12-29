@@ -32,6 +32,7 @@ import { venueLeaves } from './venue-partition.mjs';
 import { localLeaves } from './local-partition.mjs';
 import { initialKey, MAX_ROWS } from '../../public/app-ext/regional/indexing.js';
 import { walkingDirectory } from './walking-directory.mjs';
+import { parkDirectory } from './park-directory.mjs';
 import { nearbyDirectory } from './nearby-directory.mjs';
 import { nameLeaves, spatialLeaves, sortedLeaves } from './partition.mjs';
 
@@ -156,6 +157,7 @@ save(new URL('app-ext/regional/education.json', root), education);
 const readLeaf = hash => readFileSync(new URL(hash + '.json', pages), 'utf8').replaceAll('\r\n', '\n');
 const walks = walkingDirectory(nearby, sources, readLeaf, page);
 save(new URL('app-ext/regional/walking-index.json', root), walks);
+save(new URL('app-ext/regional/park-index.json', root), parkDirectory(walks, readLeaf));
 const facilities = nearbyDirectory(nearby, sources, readLeaf);
 save(new URL('app-ext/regional/nearby-index.json', root), facilities);
 save(manifest, catalog);

@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { civicSearch } from '../../public/app-ext/search-civic.js';
+import { classifyParks } from './park-directory.mjs';
 
 const root = new URL('../../public/', import.meta.url);
 const read = file => readFileSync(new URL(file, root));
@@ -13,8 +14,13 @@ const manifest = JSON.parse(read('chunks/manifest.json'));
 const { chunks, chunkSize } = manifest;
 const city = (x, z) => chunks[Math.floor(x / chunkSize) + ',' + Math.floor(z / chunkSize)];
 // Use --walking to replay the separate 1 km park and public restroom queries.
-const walking = process.argv.includes('--walking');
-const queries = walking ? { park: '근처 공원', restroom: 'public restrooms near me' } : {
+// With --park-types, compare each query against the uncompressed national
+// classification, independent of the positions encoded in the page index.
+const types = process.argv.includes('--park-types') && JSON.parse(read('../data/places/park-types.json'));
+const pins = types && classifyParks(JSON.parse(read('../data/places/portal-leisure.json')).groups.park, types);
+const walking = types || process.argv.includes('--walking');
+const queries = types ? Object.fromEntries(types.types.map(label => [label, '근처 ' + label]))
+  : walking ? { park: '근처 공원', restroom: 'public restrooms near me' } : {
   village: '근처 체험마을', museum: 'nearby museum', touristinfo: '근처 관광안내소',
   forest: '가까운 휴양림', attraction: 'tourist attractions nearby', temple: '사찰 주변'
 };
@@ -24,10 +30,11 @@ const anchors = new Set(), communities = new Set();
 let maxBytes = 0, maxReads = 0, searches = 0;
 const original = globalThis.fetch;
 try {
-  for (const [kind, query] of Object.entries(queries)) {
+  for (const [category, query] of Object.entries(queries)) {
+    const kind = types ? 'park' : category;
     // The byte map is local to this offline audit only. Each lookup must
     // decode its own responses, without reusing an earlier result.
-    const name = walking ? 'walking-index.json' : 'nearby-index.json';
+    const name = types ? 'park-index.json' : walking ? 'walking-index.json' : 'nearby-index.json';
     const files = new Map([[name, read('app-ext/regional/' + name)]]);
     if (walking) {
       for (const hash of Object.values(JSON.parse(files.get(name)).groups[kind][1])) {
@@ -39,7 +46,9 @@ try {
       const file = box.at(-1) + '.json';
       const data = read('korea/regional-pages/' + file);
       files.set(file, data);
-      pointsByKind.push(...JSON.parse(data));
+      for (const point of JSON.parse(data)) {
+        if (!types || pins.get(JSON.stringify(point.slice(0, 3))) === types.types.indexOf(category) + 1) pointsByKind.push(point);
+      }
     }
     let bytes = 0, hits = 0;
     const seen = new Set();
@@ -84,7 +93,7 @@ try {
         }
       }
     }
-    coverage.push({ kind, anchors: hits, catalogRows: pointsByKind.length });
+    coverage.push({ kind: category, anchors: hits, catalogRows: pointsByKind.length });
   }
 } finally {
   globalThis.fetch = original;

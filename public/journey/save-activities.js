@@ -150,11 +150,28 @@ export function activityFields({ maxEntries, validKey, validString, invalid }) {
     category: value(v => sections.has(v)),
     ids: routeIds(5, 1),
   }, local);
-  const passTrip = record({
+  const checkpoint = record({
     category: value(v => sections.has(v) || v === 'outings' || v === 'relay'),
     id: value(routeId),
     index: count,
   }, (a, b) => a.category === b.category && a.id === b.id && b.index > a.index ? b : a);
+
+  const passTrip = {
+    merge: checkpoint.merge,
+    read(v, path) {
+      const trip = checkpoint.read(v, path);
+      if (trip.category === 'outings') {
+        // Reject an impossible winner before comparing checkpoints. Published
+        // IDs end in their theme, checked against each pack in save-activities.
+        // Leave new themes to the on-demand province loader.
+        const local = /-(?:history|culture|market|green|local)$/.test(trip.id);
+        if ((local && trip.index >= 3) || (trip.id.endsWith('-link') && trip.index >= 4)) {
+          invalid(path + '.index');
+        }
+      }
+      return trip;
+    },
+  };
 
   return {
     passPlan, passTrip, passFavorites: routeIds(100),

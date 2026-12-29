@@ -1,6 +1,7 @@
 import { read, readBytes } from '../lookup.js';
 import { copyStop } from './plan.js';
 import { directory } from './local-search.js';
+import { transferPlanner } from './local-cells.js';
 import { findTransfer } from './local-transfer.js';
 
 export const LIMIT = 49152, PAGES = 96, CENTRES = 12;
@@ -86,11 +87,13 @@ export async function automatic(a, b, context) {
   if (!candidates.length) return { pairs: [], partial: true };
   if (candidates.length === 1) return findTransfer(start, candidates[0], end, context);
   const grid = await read(directory, signal, 24576);
+  signal.throwIfAborted();
+  const plan = transferPlanner(grid, start, end);
   const search = { ...context, readTile: tileReader(signal) };
   let incomplete = false;
   for (const centre of candidates) {
     try {
-      const result = await findTransfer(start, centre, end, search, grid);
+      const result = await findTransfer(start, centre, end, search, plan);
       signal.throwIfAborted();
       if (result.pairs.length) return incomplete ? { ...result, partial: true } : result;
     } catch (error) {

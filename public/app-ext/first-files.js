@@ -6,6 +6,7 @@
 const B = document.baseURI, at = f => new URL(f, B).href, low = { priority: 'low' };
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
 
+let seoulStart = false;
 export function warmGround(load) {
   // The ground waits for the airfields. Ask for their whole chain of modules in one step.
   for (const f of ['airports/runtime', 'airports/sites', 'airports/seats', 'airports/cabin', 'app-ext/interior-kit', 'metro/metro-clock']) load(f + '.js').catch(() => {});
@@ -22,7 +23,8 @@ export async function streetTiles(manifest, sx, sz, { prefix, suffix, ahead, fir
     for (const a of [-1, 1]) for (const b of [-1, 1]) h.hdChunk({ tx: sx + a, tz: sz + b });
   }).catch(() => {});
 
-  if (!manifest.chunks[chunkKey(sx, sz)]) {
+  seoulStart = !!manifest.chunks[chunkKey(sx, sz)];
+  if (!seoulStart) {
     import(at('app-ext/korea-stream.js')).catch(() => {});
     import(at('app-ext/earcut.js')).catch(() => {});
     import(at('app-ext/campus-ground.js')).catch(() => {});
@@ -107,7 +109,10 @@ export const when = (k, max) => Promise.race([k === 'calm' ? quiet ||= calm() : 
 // a few dozen at a time so that the tiles of the city keep their place in the line.
 async function street() {
   const [{ files }, { wanted }] = await Promise.all([import(at('app-ext/street-files.js')), import(at('people/switch.js'))]);
-  const left = files.filter(f => wanted() || !f.startsWith('people/')).values(); // nothing that draws people while they are switched off
+  // The Seoul stop survey is requested on approach by traffic. Do not
+  // spend the optional warmup on it before we even know the start tile.
+  const left = files.filter(f => f === 'data/seoul-transit-points.bin'
+    ? seoulStart : wanted() || !f.startsWith('people/')).values();
   await Promise.all(Array.from({ length: 32 }, async () => { for (const f of left) await all([f]); }));
 }
 

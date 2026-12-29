@@ -1,6 +1,7 @@
 // Where one can walk on piers and breakwaters, and what stops boats, swimmers and walkers at them
 import { NOTE } from './format.js';
 import { PARAPET, crownOf, parapetAt } from './body.js';
+import { fitsCrown } from './pieces.js';
 import { RAIL } from './deck.js';
 
 const JOIN = .35;  // metres that strips go on over a joint, so that no gap opens in a bend
@@ -17,20 +18,50 @@ function stop(out, site, P, low, top) {
 const mid = (a, b) => a.map((v, i) => (v + b[i]) / 2);
 const add = (p, v, t) => [p[0] + v[0] * t, p[1], p[2] + v[2] * t];
 
+const width = s => Math.hypot(s.left[0] - s.right[0], s.left[2] - s.right[2]);
 const RAILED = new Set(['deck', 'trestle']);
 const MASS = new Set(['units', 'stone', 'groyne', 'detached', 'caisson', 'quay']);
+
+// Use the four corners drawn by body, deck and float. Extending a rectangle
+// into a turn leaves invisible floor over water and holes on the wide side.
+function crownFloor(out, site, a, b, p, q) {
+  const cx = (p[0] + q[0]) / 2, cz = (p[2] + q[2]) / 2;
+  const dy = q[1] - p[1];
+  let fx = 0, fz = 1;
+  if (dy) {
+    const length = Math.hypot(a.n[0] + b.n[0], a.n[2] + b.n[2]);
+    fx = -(a.n[2] + b.n[2]) / length;
+    fz = (a.n[0] + b.n[0]) / length;
+  }
+  const point = v => {
+    // Let neighbouring prisms share their seam despite roundoff at large
+    // world coordinates. One part per billion is below a micrometre here.
+    const x = (v[0] - cx) * 1.000000001;
+    const z = (v[2] - cz) * 1.000000001;
+    return [x * fz - z * fx, x * fx + z * fz];
+  };
+  const pts = [point(a.left), point(b.left), point(b.right), point(a.right)];
+  const part = { pts, low: Math.min(0, dy) - .6, top: Math.max(0, dy) };
+  if (dy) {
+    const half = (q[0] - cx) * fx + (q[2] - cz) * fz;
+    part.rise = [-half, 0, half, dy];
+  }
+  out.ways.push([[part], site.x + cx, p[1], site.z + cz, fx, fz]);
+}
 
 export function walk(site, out) {
   const crown = crownOf(site);
   const bare = site.notes & NOTE.bare;
+  const exact = !bare && (site.exactFloor ?? fitsCrown(site));
   for (let i = 1; i < crown.length; i++) {
     const [a, b] = [crown[i - 1], crown[i]];
     const [p, q] = [mid(a.left, a.right), mid(b.left, b.right)];
     const long = Math.hypot(q[0] - p[0], q[2] - p[2]);
     if (long < .05) continue;
-    const way = [(q[0] - p[0]) / long, 0, (q[2] - p[2]) / long];
-    const half = Math.min(...[a, b].map(s => Math.hypot(s.left[0] - s.right[0], s.left[2] - s.right[2]))) / 2;
-    if (!bare && half > .2) {
+    const half = exact || bare ? 0 : Math.min(width(a), width(b)) / 2;
+    if (exact) crownFloor(out, site, a, b, p, q);
+    else if (half > .2) {
+      const way = [(q[0] - p[0]) / long, 0, (q[2] - p[2]) / long];
       const slope = (q[1] - p[1]) / long;
       const s = add(p, way, -JOIN);
       out.path(site.x + s[0], site.z + s[2], p[1], Math.atan2(-way[2], way[0]), [[0, -slope * JOIN], [long + 2 * JOIN, slope * (long + JOIN)]], half);

@@ -6,6 +6,7 @@
 //   as a tunnel: its course inside is an ESTIMATE.
 // Use: node scripts/bake-rail-bikes.mjs [--check]
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { xz } from '../public/visit/places.js';
 
 const ROOT = new URL('../', import.meta.url), OUT = new URL('public/data/cableways/rail-bikes.json', ROOT), JOIN = 6, BORE = 1500;
@@ -47,8 +48,8 @@ export function course([id, cls, from, to]) {
   return { id, length: Math.round(length), tunnels: Math.round(bores), pts };
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const was = JSON.parse(fs.readFileSync(OUT, 'utf8')), lines = was.lines.map(l => { const c = COURSES.find(c => c[0] === l.id), r = course(c); console.log(l.id, r.length, 'm,', r.tunnels, 'm of tunnels,', r.pts.length / 3, 'points'); return { ...l, course: r.length, tunnels: r.tunnels, pts: r.pts }; });
   const { lines: _, ...head } = was, text = JSON.stringify(head, null, 1).slice(0, -2) + ',\n "lines": [\n' + lines.map(l => '  ' + JSON.stringify(l)).join(',\n') + '\n ]\n}\n';
-  if (process.argv.includes('--check')) { if (text !== fs.readFileSync(OUT, 'utf8')) { console.error('run node scripts/bake-rail-bikes.mjs'); process.exit(1); } } else fs.writeFileSync(OUT, text);
+  if (process.argv.includes('--check')) { if (text !== fs.readFileSync(OUT, 'utf8').replaceAll('\r\n', '\n')) { console.error('run node scripts/bake-rail-bikes.mjs'); process.exit(1); } } else fs.writeFileSync(OUT, text);
 }

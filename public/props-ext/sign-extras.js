@@ -1,5 +1,6 @@
 // 번들 밖 글자 소품(public/props-ext, vite 번들 예산 밖): 옥상 광고판 글자, 아파트 동 번호
 // rooftop-props.js가 처음 쓸 때 한 번 받아 옵니다. THREE, 공용 글리프 아틀라스, line, legendMesh는 번들에서 넘겨받습니다.
+import { followNearby } from '../lib/nearby.js';
 import { inSeoul } from './road-furniture-core.js';
 
 // 옥상 광고판(seoul-rooftop-sign, rooftop-props 슬롯 19, 위치 자체가 절차적 추정) 판면 글자: 그 건물 주변 25m 안 실제 상가 간판 상호 하나(입주 상호라는 근거 없음, 추정)
@@ -122,6 +123,33 @@ export function createBridgeNames({ atlas, line, legendMesh, THREE }, scene) {
   return { update() {}, dispose() { dead = 1; for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); } meshes = []; } };
 }
 
+// The planting and furniture timers share the same park footprints. Keep
+// them together, with room beyond the outermost trees for the distant view.
+export function watchSeoulParks(deps, scene) {
+  let visit, sp, ppl;
+  function leave() {
+    visit?.abort();
+    sp?.dispose(); ppl?.dispose();
+    visit = sp = ppl = null;
+  }
+  const detach = followNearby(scene, { period: 1, scan(p, below) {
+    const distance = below ? Infinity : Math.max(Math.abs(p.x), Math.abs(p.z));
+    if (visit && distance > 30000) leave();
+    if (!visit && distance <= 25000) {
+      visit = new AbortController();
+      const { signal } = visit;
+      import('./small-parks-seoul.js').then(m => {
+        if (!signal.aborted) sp = m.createSmallParksSeoul(deps, scene, signal);
+      }, () => {});
+      import('./park-planting.js').then(m => {
+        if (!signal.aborted) ppl = m.createParkPlanting(deps, scene, signal);
+      }, () => {});
+    }
+    return !!visit;
+  } });
+  return () => { detach(); leave(); };
+}
+
 // 고층 건물 꼭대기 이름(public/data/tower-names.json, scripts/build-tower-names.mjs, OSM 건물 이름): 폭 14 m 넘는 벽마다 꼭대기 바로 아래 흰 글자(밤에 은은히 빛남)
 //   이름만 데이터, 글자 크기,위치,색은 추정(estimated). 플레이어 1.6 km 안, 250 m 움직일 때마다 다시 만듦, 메시 1개
 // 고층 이름과 함께 송전탑,송전선(power-lines.js), 버스정류장 글자(bus-boards.js), 지상 철도 선로(railways.js), 서울 밖 버스정류장 자리(korea-stops.js), 도시고속도로 출구 표지(exit-signs.js), 국도 노선 번호 표지(route-shields.js), 높이 제한 막대(height-bars.js), 정지,양보 표지(stop-signs.js), 주차 차단기(lift-gates.js), 주차장 입구 표지(parking-entrances.js)도 띄운다 (번들 쪽 호출 하나로 묶어 본 번들 크기를 늘리지 않는다)
@@ -220,12 +248,7 @@ export function createTowerNames(deps, scene, heightAt) {
   // ribs, sign boards, cloth, goods and night light on the covered market streets of the street models (market-arcade-look.js)
   let mal = null;
   import('./market-arcade-look.js').then(m => { if (!dead) mal = m.createMarketArcadeLook(deps, scene); }, () => {});
-  // pergolas, exercise yards, benches and edge trees in Seoul's small parks (small-parks-seoul.js)
-  let sp = null;
-  import('./small-parks-seoul.js').then(m => { if (!dead) sp = m.createSmallParksSeoul(deps, scene); }, () => {});
-  // hedges, azalea beds, grasses, fences, benches, lamps and groves in Seoul's parks (park-planting.js)
-  let ppl = null;
-  import('./park-planting.js').then(m => { if (!dead) ppl = m.createParkPlanting(deps, scene); }, () => {});
+  const leaveParks = watchSeoulParks(deps, scene);
   // outdoor air conditioner units in front of real shops (shop-ac.js)
   let acu = null;
   import('./shop-ac.js').then(m => { if (!dead) acu = m.createShopAc(deps, scene); }, () => {});
@@ -315,7 +338,7 @@ export function createTowerNames(deps, scene, heightAt) {
     a.update(px, pz);
     q = [() => pw?.update(px, pz), () => bb?.update(px, pz), () => rw?.update(px, pz), () => ks?.update(px, pz), () => ex?.update(px, pz), () => rs?.update(px, pz), () => hb?.update(px, pz), () => ss?.update(px, pz), () => lg?.update(px, pz), () => pe?.update(px, pz), () => me?.update(px, pz)];
     if (!raf) raf = requestAnimationFrame(step);
-  }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; nat?.dispose(); sgt?.dispose(); pzs?.dispose(); prk?.dispose(); cgl?.dispose(); cgs?.dispose(); sbs?.dispose(); rcy?.dispose(); stw?.dispose(); stc?.dispose(); bmp?.dispose(); sfl?.dispose(); a.dispose(); sh?.dispose(); sst?.dispose(); bus?.dispose(); bch?.dispose(); wf?.dispose(); delete scene.userData.railNear; pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); me?.dispose(); kt?.dispose(); rpf?.dispose(); mp?.dispose(); hs?.dispose(); fls?.dispose(); nt?.dispose(); scl?.dispose(); ens?.dispose(); pst?.dispose(); flv?.dispose(); gb?.dispose(); sc?.dispose(); al?.dispose(); fr?.dispose(); sz?.dispose(); kb?.dispose(); mg?.dispose(); egt?.dispose(); mal?.dispose(); sp?.dispose(); ppl?.dispose(); acu?.dispose(); cvt?.dispose(); shp?.dispose(); bdp?.dispose(); bnb?.dispose(); wst?.dispose(); tst?.dispose(); rcv?.dispose(); ssg?.dispose(); tlt?.dispose(); stt?.dispose(); vdl?.dispose(); clearInterval(rfTick); rf?.dispose(); scene.userData.trainsApi = null; } };
+  }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; nat?.dispose(); sgt?.dispose(); pzs?.dispose(); prk?.dispose(); cgl?.dispose(); cgs?.dispose(); sbs?.dispose(); rcy?.dispose(); stw?.dispose(); stc?.dispose(); bmp?.dispose(); sfl?.dispose(); a.dispose(); sh?.dispose(); sst?.dispose(); bus?.dispose(); bch?.dispose(); wf?.dispose(); delete scene.userData.railNear; pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); me?.dispose(); kt?.dispose(); rpf?.dispose(); mp?.dispose(); hs?.dispose(); fls?.dispose(); nt?.dispose(); scl?.dispose(); ens?.dispose(); pst?.dispose(); flv?.dispose(); gb?.dispose(); sc?.dispose(); al?.dispose(); fr?.dispose(); sz?.dispose(); kb?.dispose(); mg?.dispose(); egt?.dispose(); mal?.dispose(); leaveParks(); acu?.dispose(); cvt?.dispose(); shp?.dispose(); bdp?.dispose(); bnb?.dispose(); wst?.dispose(); tst?.dispose(); rcv?.dispose(); ssg?.dispose(); tlt?.dispose(); stt?.dispose(); vdl?.dispose(); clearInterval(rfTick); rf?.dispose(); scene.userData.trainsApi = null; } };
 }
 // is the wall behind a tower name solid at the letters' bottom edge (1.2 m in, at the middle and both ends of the line)?
 export const wallSolid = (coll, cx, cz, nx, nz, d, hw, yb) => [0, -.6, .6].every(f => !!coll.push({ x: cx + nx * (d - 1.2) - nz * hw * f, z: cz + nz * (d - 1.2) + nx * hw * f }, .05, yb));

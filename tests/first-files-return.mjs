@@ -13,7 +13,7 @@ const { streetTiles } = await import('../public/app-ext/first-files.js');
 const src = fs.readFileSync(new URL('app-ext/first-files.js', base), 'utf8')
   .replaceAll('import.meta.resolve(url)', 'url');
 
-async function reads(lean, pressed = false) {
+async function reads(lean, pressed = false, seoul = false) {
   document.getElementById = id => id === 'start' ? { disabled: pressed } : null;
   globalThis.__koopLean = lean;
   const urls = new Set();
@@ -28,7 +28,11 @@ async function reads(lean, pressed = false) {
     bytes += data.length;
     return new Response(data);
   };
-  const first = await import('data:text/javascript,' + encodeURIComponent(src) + '#' + lean + '-' + pressed);
+  const first = await import('data:text/javascript,' + encodeURIComponent(src) + '#' + lean + '-' + pressed + '-' + seoul);
+  const hd = Promise.resolve({ hdChunk() {} });
+  await first.streetTiles(map, seoul ? 13 : -32, seoul ? 5 : -64, {
+    prefix: 'chunks/', hd, ahead: () => null, n3, chunkKey, terrainTileKey, chunkTerrainOffsets,
+  });
   await first.start();
   assert.ok(first.arrived('body') && first.arrived('cars'));
   assert.equal(first.arrived('street'), !lean && !pressed);
@@ -80,6 +84,10 @@ assert.deepEqual([...edge.keys()].filter(p => p.startsWith('korea/')).sort(),
   ['korea/lc_-1_-2.bin', 'korea/r_-1_-2.bin', 'korea/r_-2_-3.bin']);
 assert.ok(![...edge.keys()].some(f => f.startsWith('chunks/')));
 const full = await reads(0), reduced = await reads(1), lite = await reads(2);
+const survey = 'data/seoul-transit-points.bin';
+assert.ok(!full.urls.has(survey), 'regional warmup leaves the Seoul stop survey to traffic');
+const capital = await reads(0, false, true);
+assert.deepEqual(capital.urls, new Set([...full.urls, survey]), 'Seoul still preloads its survey');
 assert.deepEqual(lite.urls, reduced.urls);
 for (const url of reduced.urls) assert.ok(full.urls.has(url), 'unexpected extra warmup ' + url);
 assert.ok(files.some(f => f.startsWith('airports/') && full.urls.has(f) && !reduced.urls.has(f)));

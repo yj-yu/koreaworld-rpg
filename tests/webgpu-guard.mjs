@@ -162,7 +162,7 @@ const server = http.createServer((req, res) => {
   const file = path.join(root, decodeURIComponent(url).replace(/^\/three\//, '/node_modules/three/build/'));
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return void res.writeHead(404).end();
   res.writeHead(200, { 'content-type': file.endsWith('.js') ? 'text/javascript' : 'application/octet-stream' });
-  if (/build\/three\.tsl\.js$/.test(file)) return void res.end(plugin.transform.call({ error(m) { throw Error(m); } }, fs.readFileSync(file, 'utf8'), file).code);
+  if (/build[\\/]three\.tsl\.js$/.test(file)) return void res.end(plugin.transform.call({ error(m) { throw Error(m); } }, fs.readFileSync(file, 'utf8'), file).code);
   fs.createReadStream(file).pipe(res);
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));

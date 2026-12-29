@@ -1,9 +1,12 @@
 // The yards of factories near a place, for the site modules (theme.js, skyline.js) and for public/props/block-yards.js, which only guesses where a car park is:
 // no stall where something of a yard stands, nor on the lane in front of it.
+import { squareIndex } from '../square-index.js';
+import { rowCheck } from '../pits/rows.js';
 import { createStore } from '../store.js';
-import { OVER, boxOf, decode } from './format.js';
+import { KINDS, OVER, boxOf, decode } from './format.js';
 
-export const store = createStore('factories', decode);
+export const indexTile = squareIndex(26, rowCheck(KINDS));
+export const store = createStore('factories', decode, { indexTile });
 
 const CHUNK = 500;
 export const LANE = 6;     // metres kept open before a thing for lorries, the bake keeps to it (scripts/lib/grounds/factories/yard.mjs)

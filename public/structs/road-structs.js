@@ -160,6 +160,18 @@ export function sill(ep, h = ht) {
   return mid + max(0, min(.5, up - .15 - mid));
 }
 
+// The jittered trunk is checked against the chunk bounds before this runs.
+// A clearing can still reach it from outside, even across a diagonal seam.
+function chunkClearings(circles, x0, z0) {
+  const nearby = [];
+  for (let i = 0; i < circles.length; i += 3) {
+    const x = circles[i], z = circles[i + 1], r2 = circles[i + 2];
+    const dx = Math.max(x0 - x, 0, x - (x0 + 500)), dz = Math.max(z0 - z, 0, z - (z0 + 500));
+    if (dx * dx + dz * dz <= r2) nearby.push([x, z, r2]);
+  }
+  return nearby;
+}
+
 export function mk(I, b, h) {
   box = b; ht = h; TB = I.tables; han = I.hanBridges || [];
   PAVED = [TB[4][6].map(v => v ** 2.2), 1, 0, 0, 1, 3];
@@ -631,8 +643,10 @@ export function mk(I, b, h) {
       if (old[i] !== b) transfers[transfers.indexOf(old[i])] = b;
     }
   };
+  let nearby, treeX, treeZ;
   const registry=I.bldgColors;
   f.fit=({buildings,tx,tz},veto)=>{
+    nearby=undefined; treeX=tx*500; treeZ=tz*500;
     // Registered walls of this tile and its edges: the list covers the whole city, and every building searches it.
     I.bldgColors=registry?.filter(c=>Math.max(Math.abs(c[0]-tx*500-250),Math.abs(c[1]-tz*500-250))<900);
     joinAnnexes(buildings,I.tables?.[22]?.[tx+','+tz]);
@@ -640,7 +654,13 @@ export function mk(I, b, h) {
     clearBuildings(buildings,veto);
     clearPavilions(buildings,veto);
   };
-  f.airTree=(x,z)=>airTree(x,z) || !!noTree?.(x,z);
+  f.airTree=(x,z)=>{
+    if (I.packedTreeClear) {
+      nearby ||= chunkClearings(I.packedTreeClear, treeX, treeZ);
+      for (const c of nearby) if ((x-c[0])**2+(z-c[1])**2<c[2]) return true;
+    }
+    return airTree(x,z) || !!noTree?.(x,z);
+  };
   f.roof=o=>roofGear(I.tables,o);
   // Seoul and the south. Towns north of the line have their own walls.
   f.look=houses.look;f.back=houses.back;f.piers2=houses.piers;f.skin=houses.skin;

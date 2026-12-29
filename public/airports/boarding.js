@@ -2,7 +2,7 @@ import {cabinPrompt,seatPlan,targetSeat} from './seats.js';
 import {settleTicket} from './seat-allocation.js';
 import {scanSeconds,beltSeconds,claimLine} from './checkpoint.js';
 import {cabinLength,aisle,seats as cabinSeats} from './cabin.js';
-import {clock,schedule,standSchedule,departure,passengerTrip,itinerary,flightRoom,terminalSlot} from './service.js';
+import {bagReceipt,clock,schedule,standSchedule,departure,passengerTrip,itinerary,flightRoom,terminalSlot} from './service.js';
 import {local, point} from './layout.js';
 import {showArrivalGuide} from './arrival-guide.js';
 import {regionalCheckIn} from './check-in.js';
@@ -274,8 +274,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
     if(claimTag && z>=claimLine){
       const tag=claimTag;
       claimTag=undefined;
-      toast(tag===true ? sign('부친 가방을 받았습니다.') :
-        sign('수하물표 {0} / 부친 가방을 받았습니다.').replace('{0}',tag),true);
+      toast(bagReceipt(tag),true);
     }
     if(z>24.95||z>19.8&&Math.abs(x)>2.65) {clear();st.hallEye=false;return;}
     const along=t.door+x;

@@ -130,11 +130,37 @@ export function beginSite(job, env) {
 // Only publish interactions when the whole site has finished building.
 // Mountain markers and shelter benches have separate, local readers.
 export function publishSite(env, key, out) {
+  if (out?.binSlots) {
+    const bins = env.nature.bins ||= new Map();
+    if (!bins.size) {
+      // The mobile mesh budget can omit even a built site. Match the
+      // exact shape, as a replacement can have the same site key.
+      env.showBins = (built, drawn) => {
+        for (const [id, slots] of bins) {
+          const detail = built.get(id)?.near;
+          const hidden = !detail || drawn.get(id + '+') !== detail;
+          for (const slot of slots) slot.hidden = hidden;
+        }
+      };
+      env.shown.add(env.showBins);
+    }
+    bins.set(key, out.binSlots);
+  }
   if (out?.marker) (env.markers ||= new Map()).set(key, out.marker);
   if (out?.bench) (env.townBenches ||= new Map()).set(key, out.bench);
 }
 
 export function unpublishSite(env, key) {
+  const bins = env.nature?.bins;
+  const slots = bins?.get(key);
+  if (slots) {
+    for (const slot of slots) slot.hidden = true;
+    bins.delete(key);
+    if (!bins.size) {
+      env.shown.delete(env.showBins);
+      env.showBins = env.nature.bins = null;
+    }
+  }
   env.markers?.delete(key);
   env.townBenches?.delete(key);
 }
@@ -162,7 +188,7 @@ export function createNature({ THREE, atlas, line }, scene) {
   const at = { x: 0, z: 0 };
   const visit = new AbortController();
   const env = {
-    signal: visit.signal,
+    signal: visit.signal, nature: stats,
     THREE, H: (x, z) => G().heightAt(x, z), cover: (x, z) => G().coverAt(x, z),
     xz(lat, lon) { const o = G().manifest.origin; return [(lon - o.lon) * o.kx, -(lat - o.lat) * o.kz]; },
     json: (f, signal) => fetch(new URL('data/' + f, document.baseURI), { signal }).then(r => r.json()),

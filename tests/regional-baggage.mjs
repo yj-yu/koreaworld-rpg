@@ -259,6 +259,45 @@ for(const airport of airports)for(const terminal of airport.terminals){
 }
 for(const action of ['hand','legacy','cancel','turn'])reclaim(yeosu,yeosu.terminals[0],action);
 
+// A missing terminal can leave the rider outside without access to its belt.
+// Only this flight's checked bag goes to the passenger at the public door.
+for (const kind of ['regional', 'hub', 'legacy', 'hand', 'replaced', 'recovered']) {
+  const fromHub = kind === 'legacy';
+  const { st, ride, step, messages } = depart(fromHub ? gimpo : yeosu,
+    kind === 'hub' ? gimpo : jeju, kind === 'hand' ? null : tag, fromHub ? {bag:'sent'} : null);
+  const pass = st.airTrip;
+  const replacement = {bag:'sent', tag:'KO123456'};
+  st.onGround = false;
+  step(ride.route.duration - 1, null);
+  step(1.1, null);
+  step(10, null);
+  assert.equal(st.airRide, ride);
+  assert.equal(st.airTrip, pass);
+  assert.ok(!messages.some(text => text.includes('부친 가방을 받았습니다')));
+  if (kind === 'recovered') {
+    step(.1);
+    assert.match(messages.at(-1), /중앙 벨트/);
+    assert.equal(pass.bag, 'sent');
+    continue;
+  }
+  if (kind === 'replaced') st.airTrip = replacement;
+  step(1, null);
+  assert.equal(st.airRide, null);
+  assert.equal(st.airTrip, kind === 'replaced' ? replacement : null);
+  const [x,z] = (ride.route.target.hub || ride.route.target).entry;
+  assert.deepEqual([st.pos.x,st.pos.z], [x,z]);
+  const receipt = messages.at(-1);
+  assert.ok(receipt.includes(ride.run.dest.code));
+  assert.equal(receipt.includes('부친 가방을 받았습니다'), !['hand','replaced'].includes(kind));
+  assert.equal(receipt.includes(tag), ['regional','hub'].includes(kind));
+  assert.ok(!receipt.includes(replacement.tag));
+  assert.equal(st.onGround, true);
+  if (['regional','hub','legacy'].includes(kind)) {
+    assert.equal(pass.bag, '');
+    assert.equal(pass.tag, null);
+  }
+}
+
 for (const cause of ['timeout', 'cancel', 'new trip', 'pilot lost', 'mode']) {
   const { st, ride, step } = depart(yeosu, gimpo, tag);
   const next = { bag: 'hand' };

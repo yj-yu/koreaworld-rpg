@@ -1,9 +1,12 @@
 // The things on the campuses of the map, for the game's own ones (theme.js, skyline.js) and for the layer that guesses a school yard (public/props/school-yards.js):
 // a guess gives way to what stands there.
+import { squareIndex } from '../square-index.js';
+import { rowCheck } from '../pits/rows.js';
 import { createStore } from '../store.js';
-import { FLAT, boxOf, unpack } from './format.js';
+import { KINDS, FLAT, boxOf, unpack } from './format.js';
 
-export const store = createStore('campuses', unpack);
+export const indexTile = squareIndex(26, rowCheck(KINDS));
+export const store = createStore('campuses', unpack, { indexTile });
 
 const CHUNK = 500;
 const ROUND = 460; // metres round the middle of a chunk within which a yard may lie

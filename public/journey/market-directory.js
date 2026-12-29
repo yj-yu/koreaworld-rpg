@@ -1,4 +1,4 @@
-import { PARKING, RESTROOM, PRODUCE, SEAFOOD, FOOD, STALLS, marketCalendar, projectMarkets, findMarkets } from './market-directory-core.js';
+import { PARKING, RESTROOM, PRODUCE, SEAFOOD, FOOD, STALLS, marketCalendar, projectMarkets, findMarkets, prepareMarketSearch } from './market-directory-core.js';
 
 import { element, button, select, checkbox, openDirectory, navigation, tr } from './directory-controls.js';
 import { calendarGame } from './market-calendar-game.js';
@@ -9,12 +9,16 @@ function showList(dialog, payload, { toXZ, position, mark, travel }, signal, cd)
   const tr = s => lang?.tr(s) || s;
   const en = s => lang?.en?.(s) || s;
   const display = s => lang?.on ? en(s) : s;
-  const rows = projectMarkets(payload, toXZ, position.x, position.z, en);
+  const rows = projectMarkets(payload, toXZ, position.x, position.z, lang?.en ? en : undefined);
   let calendar = marketCalendar();
   const filters = element('form', dialog, null, 'md-filters');
   filters.onsubmit = e => e.preventDefault();
   const query = element('input', filters, null, 'md-search');
   query.type = 'search';
+  query.onfocus = () => {
+    query.onfocus = null;
+    if (lang?.en) prepareMarketSearch(rows, signal);
+  };
   query.placeholder = tr('시장명 또는 읍면');
   query.setAttribute('aria-label', query.placeholder);
   const provinces = [...new Set(rows.map(r => r.province))].sort();
