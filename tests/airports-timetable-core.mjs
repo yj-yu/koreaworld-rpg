@@ -42,6 +42,22 @@ assert.deepEqual([0, 120, 240, 3480].map(s => turn(ten + s)), [12, 13, 12, 13]);
 assert.deepEqual([turn(ten, 0, 2), turn(ten, 1, 2), turn(ten + 120, 0, 2)], [12, 13, 12], 'two terminals take alternate flights');
 assert.equal(gateFlight(toy, 'BBB', ten, 120), null);
 
+// Select by position rather than re-finding a flight in a fixed-size sample.
+// Several flights can share one minute, even across two gate rotations.
+const busy = { airports: ['AAA','BBB','CCC'], dep: { AAA: [
+  ...Array.from({length: 14}, (_, i) => [600, 1, 200+i, 1]).flat(),
+  450, 2, 301, 2, 510, 1, 302, 2,
+] } };
+useTimetable(busy);
+const friday = kst('2026-12-25T10:00:00');
+const board = i => realFlight('AAA', i, friday + i*120, 120, 0, 1);
+assert.equal(board(12).no, 212);
+assert.deepEqual(board(12).after, [
+  {time:'10:00', no:213, to:'BBB'}, {time:'07:30', no:301, to:'CCC'},
+]);
+assert.deepEqual(board(13).after.map(f => f.no), [301, 302], 'both rows come from Saturday');
+useTimetable(null);
+
 // The baked table in the existing flight service.
 const table = JSON.parse(readFileSync(new URL('../public/data/airports/domestic-flights.json', import.meta.url), 'utf8'));
 const field = code => airports.find(a => a.code === code);

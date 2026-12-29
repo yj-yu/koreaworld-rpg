@@ -62,6 +62,28 @@ const line = (stops, departures, offsets, extra = {}) => ({ stops, departures, o
 }
 
 {
+  // Friday's last feeder and Saturday's first one are both published.
+  // The later 00:30 run is interpolated. Board three minutes downstream.
+  const bays = [0, 1000, 2000, 2100, 3000].map(x => ({ x, z: 0 }));
+  function trip(changeAt, departure) {
+    const pack = withCalendar({ stops: bays, routes: [
+      { stops: [0, 1, 2], offsets: [0, 3, 5],
+        service: { wd: ['23:30', '23:50', 2], sat: ['00:10', '00:50', 3], est: ['runs'] } },
+      { stops: [changeAt, 4], offsets: [0, 5], service: { wd: [departure] } }
+    ] }, { yesterday: 4, today: 5, tomorrow: 6 });
+    return createPlanner(pack).plan(1, 4, 1433);
+  }
+  for (const bay of [2, 3]) {
+    const result = trip(bay, '24:40');
+    const feeder = result.legs[0];
+    assert.deepEqual([feeder.depart, feeder.arrive, feeder.estimated], [1453, 1455, false]);
+    assert.equal(result.arrive, 1485);
+    if (bay === 3) assert.deepEqual([result.legs[1].depart, result.legs[1].arrive], [1455, 1457]);
+    assert.equal(trip(bay, '24:16').legs[0].depart, 1433, 'allow time to change buses');
+  }
+}
+
+{
   // Boeun: line 331 reaches the same bay as 950 in time for line 214.
   // The snapshot estimates timing for all three services.
   const file = new URL('../public/data/regional-transit/kr-chungcheong-boeun.json', import.meta.url);

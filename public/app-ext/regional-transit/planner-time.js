@@ -109,6 +109,7 @@ function firstAtLeast(times, value) {
 
 function lastAtMost(times, value) {
   if (!times.length || value < times[0]) return -Infinity;
+  if (value >= times[times.length - 1]) return times[times.length - 1];
   return times[lowerBound(times, Math.floor(value) + 1) - 1];
 }
 

@@ -69,16 +69,26 @@ function delayFeeders(legs, services, query) {
     const feeder = legs[i];
     const service = services[feeder.route];
     const deadline = onward.depart - CHANGE_MINUTES - (walk ? walk.arrive - walk.depart : 0);
-    const origin = latestOrigin(service, feeder.end, deadline, query);
-    const delay = origin + service.elapsed[feeder.end] - feeder.arrive;
-    if (delay <= 0) continue;
-    // Keep explicit published origins on a partially interpolated line.
-    // Across calendar days the latest feasible service still wins.
-    const inferred = originEstimated(service, origin);
-    if (inferred && service.publishedOrigins?.includes(feeder.depart - service.elapsed[feeder.start])) continue;
+    const initial = feeder.depart - service.elapsed[feeder.start];
+    const latest = latestOrigin(service, feeder.end, deadline, query);
+    if (latest <= initial) continue;
+    let origin = latest;
+    const published = service.publishedOrigins;
+    if (published?.includes(initial) && originEstimated(service, latest)) {
+      // The latest run is interpolated. Try the first/last times across
+      // midnight without admitting a departure outside this query's window.
+      origin = initial;
+      for (let j = 0; j < published.length; j++) {
+        const time = published[j];
+        if (time > origin && time < latest &&
+            latestOrigin(service, feeder.end, time + service.elapsed[feeder.end], query) === time) origin = time;
+      }
+      if (origin === initial) continue;
+    }
+    const delay = origin - initial;
     feeder.depart += delay;
     feeder.arrive += delay;
-    feeder.estimated = inferred || service.travelEstimated;
+    feeder.estimated = service.travelEstimated || originEstimated(service, origin);
     if (walk) {
       walk.depart += delay;
       walk.arrive += delay;
