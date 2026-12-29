@@ -153,7 +153,7 @@ jobs:
 
   personal-iphone:
     if: github.repository == 'yj-yu/koreaworld-rpg' && github.ref == 'refs/heads/check/personal-iphone' && github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 32
     permissions:
       contents: read
@@ -211,6 +211,11 @@ jobs:
                   XCTAssertEqual(XCTWaiter.wait(for: [arrival], timeout: 200), .completed)
                   XCTAssertFalse(languages.exists, "Opening screen still present")
                   XCTAssertFalse(korean.exists, "The start screen still covers the street")
+                  XCTAssertEqual(game.state, .runningForeground)
+                  // The citizen transition may expose controls underneath the loading screen.
+                  let cover = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@ OR label ENDSWITH %@", "주변 거리와 건물을 불러오는 중", "차와 사람을 거리에 놓는 중", " 씨의 하루")).firstMatch
+                  let clear = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: cover)
+                  XCTAssertEqual(XCTWaiter.wait(for: [clear], timeout: 190), .completed)
                   XCTAssertEqual(game.state, .runningForeground)
                   screen("street")
                   let guide = web.buttons.matching(NSPredicate(format: "label CONTAINS %@", "건너뛰기")).firstMatch
