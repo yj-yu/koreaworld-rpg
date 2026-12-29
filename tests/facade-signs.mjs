@@ -387,7 +387,7 @@ for (const c of builtChunks) {
   slot.splice(6, 3, 2, 4, '동양사진실');
   const plain = bake(), colors = bake(true);
   assert.deepEqual(colors, bake(true), 'the stripe colour must not depend on the last glyph');
-  assert.ok(colors[0] > .99 && colors[1] > .6 && colors[2] < .05, 'yellow stripe, linear RGB');
+  assert.ok(colors[0] > .85 && colors[1] > .83 && colors[2] > .75, 'warm white stripe, linear RGB');
   assert.equal(plain.length, 24, 'a flush window only needs the stripe and five letters');
   f[11].glassLobby = true;
   const decal = bake();

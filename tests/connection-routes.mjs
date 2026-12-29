@@ -131,6 +131,17 @@ for (const [key,province,url,centers] of areas) {
     }
   }
   assert.equal(byRail.length+byAir.length+filterConnections(directory.pairs,{both:true,hub:'terminal'}).length,forward.length);
+  if (key==='ulsan') {
+    // The first stop after boarding distinguishes services to the same
+    // station. Its label belongs to one direction of one bus.
+    const search = (query,back=0)=>filterConnections(directory.pairs,{hub:'airport',query,back})
+      .flatMap(row=>row.routes.map(leg=>[leg.line.no,leg.board.name,leg.alight.name]));
+    assert.deepEqual(search('울산공항 울산역 5005 북구청앞'),[['5005','울산공항','울산역(종점)']]);
+    assert.deepEqual(search('태화강역 482 화봉중학교앞'),[['482','울산공항','태화강역(2번 정류소)']]);
+    assert.deepEqual(search('태화강역 762 화봉중학교앞'),[]);
+    assert.deepEqual(search('태화강역 482 화봉중학교앞',1),[]);
+    assert.deepEqual(search('태화강역 482 평창리비에르아파트앞',1),[['482','태화강역(1번 정류소)','울산공항']]);
+  }
   railTrips += byRail.length;
   if (key==='gangwon') {
     const found = filterConnections(directory.pairs,{hub:'station',query:'Jeongdongjin 등명사지',both:true,exact:true});

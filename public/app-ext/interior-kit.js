@@ -13,22 +13,30 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const unit = v => { const l = hypot(...v) || 1; return v.map(x => x / l); };
 export const span = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
 
-export function kit(shade) {
-  const pos = [], norm = [], col = [], idx = [];
+// Unlit cabins still use each normal to bake the vertex colour, but
+// need not retain a second full set of coordinates for the mesh.
+export function kit(shade, { normals = true } = {}) {
+  const pos = [], norm = normals ? [] : null, col = [], idx = [];
   function vertex(p, n, c, gain = 1) {
     let k = rgb(c);
     if (shade) k = shade(p, n, k);
-    pos.push(...p); norm.push(...n); col.push(k[0] * gain, k[1] * gain, k[2] * gain);
+    pos.push(p[0], p[1], p[2]);
+    if (norm) norm.push(n[0], n[1], n[2]);
+    col.push(k[0] * gain, k[1] * gain, k[2] * gain);
     return pos.length / 3 - 1;
   }
   /** Flat quad. `out` is the side it is seen from (a direction) when the corner order does not say so. */
   function face(a, b, c, d, hex, out, gain) {
-    let n = unit(cross(sub(b, a), sub(d, a)));
-    if (!hypot(...cross(sub(b, a), sub(d, a)))) n = unit(cross(sub(c, b), sub(d, b)));
+    const normal = cross(sub(b, a), sub(d, a));
+    let n = unit(normal[0] || normal[1] || normal[2] ? normal : cross(sub(c, b), sub(d, b)));
     const flip = out && dot(n, out) < 0;
     if (flip) n = n.map(v => -v);
-    const i = [a, b, c, d].map(p => vertex(p, n, hex, gain));
-    idx.push(...flip ? [i[0], i[2], i[1], i[0], i[3], i[2]] : [i[0], i[1], i[2], i[0], i[2], i[3]]);
+    const i = vertex(a, n, hex, gain);
+    vertex(b, n, hex, gain);
+    vertex(c, n, hex, gain);
+    vertex(d, n, hex, gain);
+    if (flip) idx.push(i, i + 2, i + 1, i, i + 3, i + 2);
+    else idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
   /** Smooth surface through rows of points; seen from the side `out(p)` points to. hex may differ per row. */
   function patch(rows, hex, out, gain) {
@@ -58,18 +66,26 @@ export function kit(shade) {
   }
   /** Box with rounded edges (44 triangles). warp moves its points, for wedges and leaning parts. */
   function soft(x, y, z, w, h, l, r, hex, warp) {
-    const H = [w / 2, h / 2, l / 2], q = [min(r, H[0]), min(r, H[1]), min(r, H[2])], mid = [x, y + h / 2, z], id = {};
+    const H = [w / 2, h / 2, l / 2], q = [min(r, H[0]), min(r, H[1]), min(r, H[2])], mid = [x, y + h / 2, z];
+    // Three vertices per corner, ordered by sign in x, y, z then axis.
+    // Keep their normals local: a warp can change the triangle winding.
+    const base = pos.length / 3, axes = [];
     for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) for (let k = 0; k < 3; k++) {
       const s = [a, b, c], n = [0, 0, 0]; n[k] = s[k];
       let p = s.map((v, i) => mid[i] + v * (H[i] - (i === k ? 0 : q[i])));
       if (warp) p = warp(p);
-      id[a + ',' + b + ',' + c + ',' + k] = vertex(p, n, hex);
+      axes.push(n);
+      vertex(p, n, hex);
     }
-    const at = (s, k) => id[s.join() + ',' + k];
+    const at = ([a, b, c], k) => base + 3 * ((a > 0 ? 4 : 0) + (b > 0 ? 2 : 0) + (c > 0 ? 1 : 0)) + k;
     const tri = (a, b, c) => {
-      const v = i => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], m = i => [norm[i * 3], norm[i * 3 + 1], norm[i * 3 + 2]];
-      const n = cross(sub(v(b), v(a)), sub(v(c), v(a))), o = [a, b, c].map(m).reduce((s, u) => s.map((t, i) => t + u[i]));
-      idx.push(...dot(n, o) < 0 ? [a, c, b] : [a, b, c]);
+      const A = a * 3, B = b * 3, C = c * 3;
+      const u = [pos[B] - pos[A], pos[B + 1] - pos[A + 1], pos[B + 2] - pos[A + 2]];
+      const v = [pos[C] - pos[A], pos[C + 1] - pos[A + 1], pos[C + 2] - pos[A + 2]];
+      const p = axes[a - base], q = axes[b - base], r = axes[c - base];
+      const out = [p[0] + q[0] + r[0], p[1] + q[1] + r[1], p[2] + q[2] + r[2]];
+      if (dot(cross(u, v), out) < 0) idx.push(a, c, b);
+      else idx.push(a, b, c);
     };
     for (let k = 0; k < 3; k++) {
       const [i, j] = [0, 1, 2].filter(v => v !== k);
@@ -120,7 +136,7 @@ export function kit(shade) {
     geometry(T, { normals = true } = {}) {
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-      if (normals) g.setAttribute('normal', new T.Float32BufferAttribute(norm, 3));
+      if (norm && normals) g.setAttribute('normal', new T.Float32BufferAttribute(norm, 3));
       g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
       g.setIndex(idx);
       return g;
@@ -135,9 +151,10 @@ export function decals() {
     /** corners seen from the front: bottom left, bottom right, top right, top left */
     add(corners, [a, b, c, d]) { const i = pos.length / 3; pos.push(...corners.flat()); uv.push(a, 1 - d, c, 1 - d, c, 1 - b, a, 1 - b); idx.push(i, i + 1, i + 2, i, i + 2, i + 3); },
     get count() { return idx.length / 6; },
-    geometry(T) {
+    geometry(T, { normals = true } = {}) {
       const g = new T.BufferGeometry();
-      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+      if (normals) g.computeVertexNormals();
       return g;
     },
   };

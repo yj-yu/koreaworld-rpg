@@ -31,7 +31,7 @@ const EDITS = {
     // src/sign-glyphs.js reads all four there (below). Before, they ended the picture a few seconds after the start.
     ["geo.setAttribute('aSgAge', new InterleavedBufferAttribute(b, 1, 3, true));", "geo.setAttribute('aSgTurn', new InterleavedBufferAttribute(b, 4, 0, true));"],
     ["geo.setAttribute('aSgEm', new Half(shared, 1, 3));", "geo.setAttribute('aSgTint', new InterleavedBufferAttribute(shared, 4, 0));"],
-    ["signNames.push(name);", "signNames.push(name); const lit = signLamp(it, signStyle(it), BRAND_STYLE[name]?.[0] || V_BG[hashStr(name) % V_BG.length]); if (lit) (signNames.lamps ||= []).push(lit);"],
+    ["signNames.push(name);", "signNames.push(name); const lit = signLamp(it, signStyle(it), BRAND_STYLE[name]?.[0] || boardOf(hashStr(name) >>> 3, 7)[0]); if (lit) (signNames.lamps ||= []).push(lit);"],
   ],
   // Other makers of signs still bring a glow of their own (aSgEm). What a shape does not have reads 0.
   'src/sign-glyphs.js': [

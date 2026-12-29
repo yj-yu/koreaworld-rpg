@@ -365,7 +365,8 @@ try {
   }
 
   for (const quiet of [true,false]) for (const kind of ['ask','quarrel','friend','seniors','seeoff']) {
-    const scenes=createStreetScenes({ok:()=>true,wall:()=>false,quiet:()=>quiet,rand:()=>kind==='friend' ? .55 : .21});
+    const scenes=createStreetScenes({ok:()=>true,wall:()=>false,quiet:()=>quiet,rand:()=>kind==='friend' ? .55 : .21,
+      directions:()=>[{kind:'exit',x:0,z:79}]});
     const roster=[actor(50,-3),actor(51,3)];
     if (kind==='friend') roster[0].carry={w:.1};
     for (const a of roster) {
@@ -505,6 +506,53 @@ try {
       assert.ok(bowed,'one last bow to the departing colleague');
     }
     assert.equal(sample(22).gestures,undefined,'release the walking group');
+  }
+
+  // Follow a live request rather than a pair selected from the crowd.
+  // On a longer answer the visitor points too, after the guide.
+  for (const mode of ['market','unknown','interrupt']) for (const dir of [-1,1]) {
+    const a=actor(311,0),b=actor(312,1.7),roster=[a,b];
+    for (const p of roster) Object.assign(p,{z:8,ws:0,_cid:'cr:'+p.hs0});
+    const scenes=createStreetScenes({ok:()=>true,wall:()=>false,quiet:()=>dir<0,rand:()=>.9,
+      directions:(x,z)=>mode==='unknown'?[]:[{kind:'mk',x,z:z+dir*113}]});
+    actors(a,b);
+    game.npc.scenes=scenes;
+    const advance=()=>{
+      scenes.step(so.t,.05,roster,0,0,16);
+      for (const p of roster) if (p.st) Object.assign(p,{x:p.st.x,z:p.st.z,yaw:p.st.yaw,gaitMode:0});
+      return step(.05,false);
+    };
+    advance();
+    assert.deepEqual(scenes.start('ask').cast,roster);
+    let screen=false,read=false,reply=false,lookBack=false,no=false,nod=false;
+    const pointed=new Set();
+    for (let i=0;i<440 && scenes.live.length;i++) {
+      const f=advance(),u=byIndex(f,0),v=byIndex(f,1);
+      assert.ok(!(u?.[6] && v?.[6]),'one voice');
+      if (u?.[1]===cues.text[0] && u[4]>.8) {
+        if (f.faces[0][2]>.78) screen=true;
+        if (f.faces[1][2]>.70) read=true;
+        if (screen && b.act?.name==='think' && f.faces[0][2]<.55) reply=true;
+      }
+      if (mode==='interrupt' && read) b.hl=true;
+      if (v?.[1]===cues.point[0] && v[4]>.5) pointed.add(1);
+      if (b.act?.name==='point' && f.faces[1][1]*dir<-.34) lookBack=true;
+      if (u?.[1]===cues.point[0] && u[4]>.5) {
+        assert.ok(pointed.has(1) && v?.[1]!==cues.point[0]);
+        pointed.add(0);
+      }
+      if (v?.[1]===cues.shrug[0] && v[4]>.55) no=true;
+      if (a.act?.name==='point' && b.act?.name==='nod' && f.faces[1][2]>.59) nod=true;
+      if (!(i%28)) assert.deepEqual(view(),f);
+    }
+    assert.ok(!scenes.live.length && screen && read);
+    assert.equal(reply,mode!=='interrupt');
+    assert.equal(no,mode==='unknown');
+    assert.deepEqual([...pointed],mode==='market'?[1,0]:[]);
+    assert.equal(lookBack,mode==='market');
+    assert.equal(nod,mode==='market');
+    assert.equal(sample(18).gestures,undefined);
+    delete game.npc.scenes;
   }
 
   // An existing direction request. Wait for the speaker to point, then

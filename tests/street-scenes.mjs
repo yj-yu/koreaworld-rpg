@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createStreetScenes, KINDS, weights, EVERY, MOST, free } from '../public/npc/street-scenes.js';
 import { createStreetEvents } from '../public/npc/street-events.js';
-import { turnStride } from '../public/npc/gait.js';
+import { turnStride, meetStride } from '../public/npc/gait.js';
 import * as THREE from 'three';
 import { createShopDoor, FRAMELESS } from '../public/interact/shop-door.js';
 
@@ -20,9 +20,18 @@ function walker(x, z, dir, age, more = {}) {
 function move(a, dt) {
   const x0 = a.x, z0 = a.z; if (a.wt > 0) a.wt -= dt;
   if (a.st && a.wt > 0) {
-    const s = a.st, r = hypot(s.x - a.x, s.z - a.z);
-    if (r > .05) { let stp = min(r, (s.v || a.spd) * dt), lx = (s.x - a.x) / r, lz = (s.z - a.z) / r; if (!(s.go && r < .8)) stp *= turnStride(a, lx, lz, dt); a.x += lx * stp; a.z += lz * stp; a.wt += dt; a.gaitMode = 1; }
-    else { a.x = s.x; a.z = s.z; a.yaw += atan2(sin(s.yaw - a.yaw), cos(s.yaw - a.yaw)) * min(1, dt * 4); a.gaitMode = 0; }
+    const s = a.st, r = hypot(s.x - a.x, s.z - a.z), speed = s.v || a.spd, asking = s.scene === 'ask';
+    if (r > (asking ? .0001 : min(.05, speed * dt))) {
+      const lx = (s.x - a.x) / r, lz = (s.z - a.z) / r;
+      const step = asking ? meetStride(a, lx, lz, r, speed, dt) :
+        min(r, speed * dt) * (s.go && r < .8 ? 1 : turnStride(a, lx, lz, dt));
+      a.x += lx * step; a.z += lz * step; a.wt += dt; a.gaitMode = 1;
+    } else {
+      a.x = s.x; a.z = s.z;
+      if (asking) turnStride(a, sin(s.yaw), cos(s.yaw), dt);
+      else a.yaw += atan2(sin(s.yaw - a.yaw), cos(s.yaw - a.yaw)) * min(1, dt * 4);
+      a.gaitMode = 0;
+    }
   } else if (!a.st) { if (Math.abs(a.z) > LONG - 2) { a.d = a.z > 0 ? -1 : 1; a._tz = a.d * LONG; } a.z += a.d * a.spd * (a._rush ? 2.3 : 1) * dt * turnStride(a, 0, a.d, dt); a.gaitMode = 1; }
   if (a.st && !(a.wt > 0)) a.st = 0;
   return hypot(a.x - x0, a.z - z0) / dt;
@@ -34,6 +43,59 @@ function world(h, o = {}) {
   return w;
 }
 const crowd = (n, ages) => Array.from({ length: n }, (_, i) => walker(-3.5 + rand() * 7, (i & 1 ? 1 : -1) * (16 + rand() * 12), rand() < .5 ? 1 : -1, ages[i % ages.length]));
+
+// Ask once, let both people turn to the actual location and make
+// sure even a fast client walks the final centimetres to the mark.
+for (const hz of [10, 30, 120]) for (const mode of ['exit','mk','cv','near','across','unknown','interrupt']) {
+  const all = [walker(-2, 8, 1, 31), walker(2, 8, -1, 23)];
+  let target, requests = 0;
+  const scenes = createStreetScenes({ ok:pave, wall:()=>false, rand:()=>.8,
+    directions(x,z) {
+      requests++;
+      if (mode === 'unknown') return [];
+      const across = mode === 'across', kind = ['exit','mk'].includes(mode) ? mode : 'cv';
+      target = {kind, x:across ? x - 20 : x, z:across ? z : z + (mode === 'near' ? .2 : mode === 'cv' ? 32 : 103)};
+      return [target];
+    } });
+  scenes.step(0, 0, all, 0, 0, 15);
+  const scene = scenes.start('ask'), [a,b] = scene.cast;
+  const actions = new Set(), lines = new Set();
+  const interrupt = mode === 'interrupt';
+  let gone = false, age = 0, both = false;
+  for (let n = 1; n < 22*hz && scenes.live.includes(scene); n++) {
+    const stop = interrupt && a.act?.name === 'text';
+    scenes.step(n/hz, 1/hz, all, 0, 0, 15, stop ? b.npc.uuid : null);
+    if (stop) gone = true;
+    if (!scenes.live.includes(scene)) break;
+    for (const p of all) {
+      const v = move(p,1/hz);
+      assert.ok(v <= 1.801, 'one stride even on arrival');
+      if (p.gl) lines.add(p.gl);
+      if (p.act?.name === 'point') {
+        actions.add(p);
+        assert.ok(target && p.st);
+        assert.equal(p.st.yaw, atan2(target.x-p.x,target.z-p.z));
+        assert.equal(p === a ? b.act?.name === 'point' : a.act?.name === 'point', false);
+      }
+    }
+    assert.ok(hypot(a.x-b.x,a.z-b.z) >= 1.199);
+    if (b.act?.name === 'point' && (age += 1/hz) > 1.65 && age < 2.1) {
+      for (const p of all) assert.ok(cos(p.yaw - atan2(target.x-p.x,target.z-p.z)) > .999);
+      both = true;
+    }
+  }
+  assert.equal(requests, 1);
+  assert.ok(!scenes.live.length && all.every(p=>!p.act && !p.st));
+  const pointing = ['exit','mk','cv'].includes(mode);
+  assert.equal(actions.has(b), pointing);
+  assert.equal(both, pointing);
+  assert.equal(actions.has(a), mode === 'exit' || mode === 'mk');
+  assert.equal(lines.has('네, 그쪽 맞아요.'), actions.has(a));
+  assert.equal(lines.has('죄송해요, 저도 잘 모르겠어요.'), mode === 'unknown');
+  assert.equal(lines.has('어, 바로 여기예요.'), mode === 'near');
+  assert.equal(lines.has('아, 감사합니다!'), !interrupt);
+  assert.equal(gone, interrupt);
+}
 
 // A long approach must not use up the handoff or the pose that follows.
 // Walk to each mark at normal speed, including the turn back for the photo.

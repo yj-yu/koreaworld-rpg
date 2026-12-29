@@ -364,7 +364,7 @@ export function cabinInterior(k=kit(lamps),{airborne=false,screen=()=>{}}={}) {
   return k;
 }
 
-export function flightDeckLeaf(k=kit(lamps)) {
+export function flightDeckLeaf(k=kit(lamps,{normals:false})) {
   const z=flightDeckDoor-.03;
   k.soft(0,.01,z,.8,1.92,.045,.012,0xd5d8d8);
   k.soft(.31,.95,z+.03,.05,.13,.03,.01,steel);
@@ -378,10 +378,10 @@ const built={};
 export function cabinShape(T,airborne) {
   const key=airborne?'air':'gate';
   if(!built[key]) {
-    const displays=[], k=cabinInterior(undefined,{airborne,screen:(q,name)=>displays.push([q,name])});
+    const displays=[], k=cabinInterior(kit(lamps,{normals:false}),{airborne,screen:(q,name)=>displays.push([q,name])});
     // Normals drive lamp shading and triangle winding during construction.
     // This unlit mesh needs only the baked colours after construction.
-    built[key]={geometry:k.geometry(T,{normals:false}),displays,triangles:k.triangles};
+    built[key]={geometry:k.geometry(T),displays,triangles:k.triangles};
   }
   return built[key];
 }

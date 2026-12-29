@@ -64,7 +64,32 @@ export function observatory(L) {
   for (let i = 0; i < N; i++) {
     const j = (i + 1) % N, p = up(lo[i], SOFFIT + .5), q = up(lo[j], SOFFIT + .5), s = up(hi[j], T), t = up(hi[i], T), at = (k, f, m = 0) => { const a = p.map((x, n) => mix(x, t[n], f)), c = q.map((x, n) => mix(x, s[n], f)), v = a.map((x, n) => mix(x, c[n], k)); return [CX + (v[0] - CX) * (1 + m / 10), v[1], cz + (v[2] - cz) * (1 + m / 10)]; };
     b.pushQuad(0, up(foot[i], SOFFIT - .35), up(foot[j], SOFFIT - .35), q, p, i % 2 ? 0xc6c6bf : 0xc0c1bb, [0, -1, 0]);
-    b.pushQuad(GLASS, p, t, s, q, i % 3 ? GL : GL2);
+    // Use the facet normal for a continuous sky reflection across the ring.
+    // Darker spandrels above and below the view band stay in the glass batch.
+    const a = (i + .5) * 2 * Math.PI / N;
+    const sky = Math.cos(a - .6) + .38 * Math.cos(3 * a + .5);
+    const tone = sky > .8 ? 3 : sky > .2 ? 2 : sky > -.5 ? 1 : 0;
+    const pane = (low, high, palette) => b.pushQuad(GLASS, at(0, low), at(0, high),
+      at(1, high), at(1, low), palette[tone]);
+    pane(0, .2, [0x233e51, 0x304f63, 0x44677b, 0x5d7c87]);
+    pane(.2, .8, [0x26455d, 0x386379, 0x51839a, 0x81a9b5]);
+    pane(.8, 1, [0x385367, 0x4a7286, 0x6594a5, 0x98b7bd]);
+    // Recessed vents and opening lights on alternate sides.
+    if (i % 6 === 1) {
+      for (const k of [.12, .36, .6]) {
+        const frame = (u, v, y, z, color) => d.pushQuad(0, at(u, y, .075),
+          at(u, z, .075), at(v, z, .075), at(v, y, .075), color);
+        frame(k, k + .21, .255, .55, STEEL);
+        frame(k + .023, k + .187, .267, .54, 0x243b48);
+        frame(k + .023, k + .187, .282, .51, 0x416479);
+      }
+    }
+    // Radial seams and recessed soffit lights seen from the entrance.
+    const under = (v, f) => up(foot[i], SOFFIT - .35).map((x, n) =>
+      mix(mix(x, up(foot[j], SOFFIT - .35)[n], v), mix(p[n], q[n], v), f) - (n === 1 ? .026 : 0));
+    d.pushQuad(0, under(0, .04), under(.018, .04), under(.018, .99), under(0, .99), JOINT, [0,-1,0]);
+    if (i % 2 === 0) d.pushQuad(GLOW, under(.43, .76), under(.57, .76),
+      under(.57, .8), under(.43, .8), 0xffedcc, [0,-1,0]);
     b.pushQuad(0, at(0, 0, .05), at(0, 1, .05), at(.045, 1, .05), at(.045, 0, .05), STEEL);
     for (let k = 1; k < 5; k++) b.pushQuad(0, at(0, k / 5 - .007, .04), at(0, k / 5 + .007, .04), at(1, k / 5 + .007, .04), at(1, k / 5 - .007, .04), STEEL);
     d.pushQuad(0, at(.49, 0, .04), at(.49, 1, .04), at(.51, 1, .04), at(.51, 0, .04), STEEL);
@@ -76,9 +101,27 @@ export function observatory(L) {
   }
   const rim = circle(CX, cz, 10.45, N), inner = circle(CX, cz, 9.7, N);
   slab(b, rim, T + .38, PALE, { holes: [inner] }); slab(b, inner, T - .7, 0xa7a48f); ringWall(b, inner.slice().reverse(), T - .7, T + .38, PALE);
+  // Keep the guard rail inside the coping and the walking strip clear.
+  const rail = circle(CX, cz, 10.07, N).map(p => up(p, T + .38));
+  railing(d, [...rail, rail[0]], { h: .54, gap: 1.35, bars: 2, r: .029, hex: STEEL });
+  walls(inner, e => {
+    e.quad(d, .04, e.len - .04, T - .58, T - .31, -.035, DARK);
+    e.quad(d, .17, e.len - .17, T - .47, T - .41, -.05, 0xffe6be, GLOW);
+  });
   // Roof house of the aerial view: planted roof south, dark open plant well north.
   { const Y = T + 2.9, a = -.1, c = Math.cos(a), w = Math.sin(a), at = (x, z) => [CX + x * c - z * w, cz + x * w + z * c], box = (x0, x1, z0, z1) => [at(x0, z0), at(x1, z0), at(x1, z1), at(x0, z1)], q = box(-3.9, 3.9, -5.6, 5.6);
     walls(q, e => { e.quad(b, 0, e.len, T - .7, Y, 0, WHITE); e.bar(b, 0, e.len, Y - .1, Y + .4, -.3, .15, PALE); });
+    // Two sliding leaves below a shallow drip edge on the south wall.
+    const door = (l, r, low, high, offset, color, bucket = 0) => {
+      const point = (x, h) => up(at(x, 5.6 + offset), T - .7 + h);
+      d.pushQuad(bucket, point(l, low), point(r, low), point(r, high), point(l, high), color, [-w, 0, c]);
+    };
+    door(-1.55, 1.55, 0, 2.74, .04, DARK);
+    for (const x of [-.72, .72]) {
+      door(x - .68, x + .68, .16, 2.58, .065, GL, GLASS);
+      door(x - .68, x + .68, .95, 1.04, .089, STEEL);
+    }
+    slab(d, box(-1.78, 1.78, 5.59, 6.36), T + 2.1, STEEL);
     slab(b, box(-3.9, 3.9, -1.4, 5.6), Y, 0x7f8a68); slab(b, box(-3.9, 3.9, -5.6, -1.4), Y - .5, 0x3f4f52); for (let k = 0; k < 5; k++) { const x = -3.3 + k * 1.6; slab(b, box(x - .1, x + .1, -5.5, -1.5), Y + .2, PALE); }
     tube(b, [[CX, Y, cz], [CX, 61.4, cz], [CX, 63, cz]], t => .14 - t * .09, 0xb4b9ba, { sides: 6 }); }
 }

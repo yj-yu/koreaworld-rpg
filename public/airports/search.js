@@ -1,8 +1,7 @@
 import { arrivalTrail } from './arrival-trails.js';
 import { airports, point } from './layout.js';
 
-function terminalKeys(short, name, service = '') {
-  const suffix = service + '터미널';
+function terminalKeys(short, name, suffix = '터미널') {
   return '|' + short + suffix + (short === name ? '' : '|' + name + suffix);
 }
 
@@ -40,10 +39,13 @@ export function airportRows() {
       // Keep the displayed name, approach and bearing. Only the search key
       // accepts 터미널 as well as 여객청사, including unspaced queries.
       row.key += terminalKeys(short, a.name);
-      // Gimhae has two separate entrances. DOM is the domestic stand.
-      if (t.label === 'DOM') {
-        row.key += terminalKeys(short, a.name, '국내선');
-        row.en += '|'+a.en.toLowerCase()+'domesticterminal|'+a.code.toLowerCase()+'domesticterminal';
+      // Gimhae's PUS and DOM labels identify buildings, not flight schedules.
+      if (a.code === 'PUS' && (t.label === 'PUS' || t.label === 'DOM')) {
+        const domestic = t.label === 'DOM';
+        const service = domestic ? '국내선' : '국제선';
+        const terminal = domestic ? 'domesticterminal' : 'internationalterminal';
+        row.key += terminalKeys(short, a.name, service + '터미널') + terminalKeys(short, a.name, service + '청사');
+        row.en += '|gimhae' + terminal + '|pus' + terminal + (domestic ? '' : '|pusintl');
       }
     }
   }

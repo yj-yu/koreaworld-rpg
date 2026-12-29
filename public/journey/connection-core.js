@@ -167,17 +167,28 @@ export function filterConnections(pairs,{query='',hub='',terminal='',category=''
   const valid = leg => (leg.line.days & day) && !(exact && (leg.line.est & 1)) && !(timed && (leg.line.est & 6));
   const terminalId = terminal === '' ? null : Number(terminal);
   const result = [];
+  // Neighboring cards share a hub. Cache just the first search word for this query.
+  let terminalMatch, previous;
   for (const pair of pairs) {
     if (hub && hub!==pair.terminal.type) continue;
     if (terminalId!==null && terminalId!==pair.terminal.id || category && category!==pair.site.type) continue;
     // A name search usually excludes most pairs. Defer allocating the
     // result and checking return service until a matching leg is found.
     let routes;
+    let siteMatch;
     legs: for (const leg of pair.legs[back]) {
       if (!valid(leg)) continue;
-      for (const {q,latin,digit} of tokens) {
-        if (!pair.terminal.matches(q,latin,digit) && !pair.site.matches(q,latin,digit) && !leg.line.matches(q,latin,digit) &&
-            !leg.board.matches(q,latin,digit) && !leg.alight.matches(q,latin,digit)) continue legs;
+      for (let i=0; i<tokens.length; i++) {
+        const {q,latin,digit} = tokens[i];
+        if (!i) {
+          if (previous!==pair.terminal) {
+            previous = pair.terminal;
+            terminalMatch = previous.matches(q,latin,digit);
+          }
+          if (terminalMatch || (siteMatch ??= pair.site.matches(q,latin,digit))) continue;
+        } else if (pair.terminal.matches(q,latin,digit) || pair.site.matches(q,latin,digit)) continue;
+        if (!leg.line.matches(q,latin,digit) && !leg.board.matches(q,latin,digit) &&
+            !leg.alight.matches(q,latin,digit) && !leg.next.matches(q,latin,digit)) continue legs;
       }
       if (!routes?.some(r=>r.line.no===leg.line.no)) routes = append(routes,leg);
       if (routes.length===3) break;

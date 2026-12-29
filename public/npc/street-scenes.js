@@ -202,9 +202,47 @@ export function createStreetScenes(o) {
     ask: {
       cast: (a, L) => { const b = grown(a) && others(a, L, 1.5, 7, b => ageOf(b) >= 17 && b.ws !== undefined)[0]; if (!b) return null; const d = dist(a, b), k = max(0, d - 1.2) / d, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k; return clear(a, x, z) && open(x, z, [a, b]) ? { cast: [a, b], x, z } : null; },
       *play(s, [a, b], { x, z }) {
-        put(s, a, x, z, toward(a, b), 1.8, b); yield .7; say(a, '저기요, 이 근처에 편의점 있어요?'); stay(s, b, a); yield there(s); act(a, 'nod'); yield .9; act(a, 'phone'); yield 1.6; act(b, 'think'); yield 1.7;
-        const way = b.yaw + pick([1.1, -1.1, 2.2, PI]); face(b, way); yield .55; act(b, 'point'); say(b, '저쪽으로 조금만 가시면 있어요.'); yield .5; face(a, way); yield 1.9; face(b, toward(b, a), a); yield .4; act(b, 'talk_hand'); yield 1; face(a, toward(a, b), b); nod(a); yield 1.3;
-        act(a, 'bow'); say(a, '아, 감사합니다!'); yield .5; act(b, 'nod'); yield 1.6;
+        // The mark is 1.2 m in front of this passer. Stop them at
+        // that spot before they walk into the person approaching.
+        put(s, a, x, z, toward(a, b), 1.8, b); stay(s, b, a);
+        yield .7; yield there(s);
+        const to = pick(o.directions?.(b.x, b.z) || []);
+        act(a, 'nod');
+        say(a, to?.kind === 'exit' ? '지하철 타려면 어느 쪽으로 가야 해요?' :
+          to?.kind === 'mk' ? '저기요, 시장이 어느 쪽이에요?' : '저기요, 이 근처에 편의점 있어요?');
+        yield .9; if (empty(a)) map(a);
+        yield 1.6; act(b, empty(b) ? 'think' : 'nod');
+        yield 1.7; calm(a);
+        if (to && dist(b, to) >= 4) {
+          const way = toward(b, to);
+          // Do not reach through the other person's face. Each
+          // looks at the destination from their own position.
+          const across = cos(way - toward(b, a)) > .9;
+          face(b, way); yield .8;
+          const side = sin(toward(b, a) - way) > 0 ? 'R' : 'L';
+          act(b, across ? 'talk_hand' : 'point', empty(b) ? { side } : undefined);
+          say(b, to.kind === 'exit' ? '저기 지하철 입구가 있어요.' :
+            to.kind === 'mk' ? '시장은 저쪽이에요.' : '저쪽으로 조금만 가시면 있어요.');
+          const follow = toward(a, to);
+          yield .55; face(a, follow); yield 1.95;
+          b.act = null; face(b, toward(b, a), a); yield .7;
+          // If the place is some way off, check the bearing together.
+          // Do not repeat a point through the passer or with a busy hand.
+          const back = toward(a, b) - follow;
+          if (dist(a, to) > 80 && empty(a) && cos(back) < .9) {
+            act(a, 'point', { side: sin(back) > 0 ? 'R' : 'L' });
+            say(a, '아, 이쪽이요?', 1.6); yield 1.7;
+            act(b, 'nod'); say(b, '네, 그쪽 맞아요.', 1.7); yield .8; a.act = null;
+          } else { nod(b); yield .65; }
+          face(a, toward(a, b), b);
+        } else {
+          act(b, to ? 'nod' : empty(b) ? 'shrug' : 'shake_head');
+          say(b, to ? '어, 바로 여기예요.' : '죄송해요, 저도 잘 모르겠어요.');
+          yield 2.3;
+        }
+        nod(a); yield 1.3;
+        act(a, empty(a) ? 'bow' : 'nod'); say(a, '아, 감사합니다!'); yield .5; act(b, 'nod'); yield 1.6;
+        a.act = b.act = null;
       },
     },
     // friends ask a stranger to take their picture

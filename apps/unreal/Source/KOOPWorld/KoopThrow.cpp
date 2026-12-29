@@ -70,10 +70,10 @@ void AKoopController::UpdateRipples()
         TEXT("Hit0"), TEXT("Hit1"), TEXT("Hit2"), TEXT("Hit3"), TEXT("Hit4"), TEXT("Hit5")
     };
     static_assert(UE_ARRAY_COUNT(Keys) == KoopArc::RippleSlots);
-    KoopArc::Ripples(Contacts, Contacts.Num(), Flight, [this](int Slot, double East, double South, double Age)
+    KoopArc::Ripples(Contacts, Contacts.Num(), Flight, [this](int Index, double East, double South, double Age)
     {
         for (const auto& Mat : RiverMaterials)
-            Mat->SetVectorParameterValue(Keys[Slot], FLinearColor(float(East), float(South), float(Age), 1.f));
+            Mat->SetVectorParameterValue(Keys[Index], FLinearColor(float(East), float(South), float(Age), 1.f));
     });
 }
 
@@ -119,7 +119,7 @@ void AKoopController::Toss(bool bReplay)
 
 void AKoopController::FollowThrow(float DeltaSeconds)
 {
-    auto* Pawn = GetPawn();
+    APawn* Pawn = GetPawn();
     if (!Pawn || !Stone || !Drops) return;
     if (auto* Move = Pawn->GetMovementComponent()) Move->StopMovementImmediately();
     const FVector Side = FVector::CrossProduct(Aim, FVector::UpVector);

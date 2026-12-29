@@ -17,7 +17,7 @@ npm run pc:unreal
 cd apps/unreal
 ```
 
-3. Python 3.10 이상을 사용한다. `doctor`는 로컬에서 하드웨어, 남은 공간과 설치 여부를 읽는다. 외부로 보내지 않는다. 자동 검색에서 원하는 엔진을 찾지 못하면 모든 명령에 `--engine "/path/to/UE_5.x"`를 붙이거나 `UE_ROOT`를 지정한다. 경로는 `Engine` 폴더의 상위다.
+3. Python 3.10 이상을 사용한다. `doctor`는 로컬에서 하드웨어, 남은 공간과 설치 여부를 읽는다. 외부로 보내지 않는다. Mac에서는 Xcode 버전이 엔진이 받는 범위 안인지, Metal 컴파일러가 실제로 실행되는지도 확인한다. 자동 검색에서 원하는 엔진을 찾지 못하면 모든 명령에 `--engine "/path/to/UE_5.x"`를 붙이거나 `UE_ROOT`를 지정한다. 경로는 `Engine` 폴더의 상위다.
 
 ```sh
 python3 BuildTools/prepare.py doctor
@@ -67,7 +67,7 @@ python3 BuildTools/prepare.py package
 - `review`는 매번 새 폴더 `Saved/KOOP-Review/<id>/`에 장면 6개와 `Review.json`을 쓴다. 해상도, PNG 구조와 동일 장면 반복 여부를 검사한다. 한글 글꼴, 반사, 교량 하부와 모델 경계는 원본 화면을 보며 확인한다.
 - `benchmark`는 준비 후 시점별 틱 간격, 평균 FPS, 하위 1% 구간, 95와 99백분위 프레임 시간을 `Saved/KOOP-Frames.csv`와 `Saved/KOOP-Benchmark.json`에 남긴다. GPU 비용과 VRAM은 Unreal Insights와 GPU 프로파일러로 따로 확인한다.
 - `package`는 현재 운영체제용 Development 빌드를 `Saved/Evaluation`에 만든다. 외부 계산기와 Steam SDK는 동봉하지 않는다. Windows용은 Windows 도구 체인에서 따로 검증한다.
-- `python3 BuildTools/tests.py`는 가상 자료로 검사 도구의 오류 처리를 확인한다. `python3 BuildTools/shaders.py`는 재질식 검사를 한다. `DXC`를 [공식 컴파일러](https://github.com/microsoft/DirectXShaderCompiler/releases) 경로로 지정하면 DXIL과 SPIR-V로도 컴파일한다. 언리얼의 재질 조합과 Mac Metal 검사는 에디터에서 진행한다.
+- `python3 BuildTools/tests.py`는 가상 자료로 검사 도구의 오류 처리를 확인한다. `python3 BuildTools/shaders.py`는 재질식 검사를 한다. 컴파일러가 없어도 두 가지는 막는다. 숫자만 고르는 중첩 조건식(`a ? (b ? 1. : 2.) : 3.`)은 64비트 실수로 남아 Mac의 Metal 변환이 중단되므로 `1.f`처럼 적는다. 미분값의 성분을 바로 읽는 식(`ddx(Eye).z`)은 Lumen이 Nanite 메시를 담는 컴퓨트 패스에서 컴파일되지 않으므로 변수에 담은 뒤 읽는다. `DXC`를 [공식 컴파일러](https://github.com/microsoft/DirectXShaderCompiler/releases) 경로로 지정하면 DXIL과 SPIR-V로도 컴파일한다. 언리얼의 재질 조합과 Mac Metal 검사는 에디터에서 진행한다.
 
 ## English
 
@@ -77,7 +77,7 @@ On Windows double-click [`Windows/start-unreal.cmd`](Windows/start-unreal.cmd), 
 
 1. Install UE 5.6 or later in the 5.x series. Follow Epic's [macOS](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine), [Linux](https://dev.epicgames.com/documentation/en-us/unreal-engine/linux-development-requirements-for-unreal-engine) or [Windows](https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-and-software-specifications-for-unreal-engine) instructions for the matching Xcode and Metal tools, Linux toolchain or C++ workload.
 2. In a repository checkout, run `npm ci`, `npm run pc:unreal` and `cd apps/unreal`. The standalone archive includes `Inputs/`. Unzip it and start in the directory containing `KOOPWorld.uproject`.
-3. Use Python 3.10 or later, or `py -3` on Windows. Set `UE_ROOT` or pass `--engine` with the directory containing `Engine/` if detection picks the wrong version. The doctor prints local hardware and installation details without transmitting them.
+3. Use Python 3.10 or later, or `py -3` on Windows. Set `UE_ROOT` or pass `--engine` with the directory containing `Engine/` if detection picks the wrong version. The doctor prints local hardware and installation details without transmitting them. On a Mac it also checks that Xcode is within the range the engine accepts and that the Metal compiler runs.
 4. Use the commands below. `verify` checks the input pack and compiles the mesh reader and level selection tests when `c++`, or Visual Studio on Windows, is available. `all` combines `build`, `bake` and `smoke`. Wait for shader compilation on first use. The game preview closes after the smoke test. Check `Saved/Koop-smoke.log` for `KOOP_VIEW_OK` before starting `play`.
 
 ```sh
@@ -110,7 +110,7 @@ Drag the timeline or use P and the arrow keys. H changes the day sample, V toggl
 - Run `python3 BuildTools/prepare.py review --profile mini` for six game frames in a new `Saved/KOOP-Review/<id>/` directory with `Review.json`. Add `--english` to repeat. The tool checks PNG integrity, dimensions and duplicates. Check fonts, reflections, bridge undersides and model transitions visually.
 - The benchmark warms up for ten seconds and samples four poses for ten seconds each by day and by night. Save `Saved/KOOP-Frames.csv` and `Saved/KOOP-Benchmark.json` before comparing profiles. Check average FPS, the slowest one percent and the 95th and 99th percentiles by pose. Tick intervals require separate GPU and memory profiling in Unreal Insights.
 - Package creates a local Development build for the host OS in `Saved/Evaluation`. Use a Windows toolchain for Win64. The packaged test excludes the external simulation process and Steam SDK.
-- Run `python3 BuildTools/tests.py` to exercise failure handling with synthetic inputs. `python3 BuildTools/shaders.py` examines the material expressions. Set `DXC` to the [official compiler](https://github.com/microsoft/DirectXShaderCompiler/releases) to also compile DXIL and SPIR-V. The editor must still check full material permutations and Metal.
+- Run `python3 BuildTools/tests.py` to exercise failure handling with synthetic inputs. `python3 BuildTools/shaders.py` examines the material expressions. Without a compiler it still rejects two patterns. A nested conditional that chooses only between bare numbers, `a ? (b ? 1. : 2.) : 3.`, can stay a 64-bit float and stops Apple's Metal converter, so write `1.f`. A component read straight off a derivative, `ddx(Eye).z`, does not compile in the compute pass where Lumen captures Nanite meshes, so store the derivative in a variable first. Set `DXC` to the [official compiler](https://github.com/microsoft/DirectXShaderCompiler/releases) to also compile DXIL and SPIR-V. The editor must still check full material permutations and Metal.
 
 ## Korea
 

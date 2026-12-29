@@ -52,7 +52,7 @@ public:
         {
             const auto B = Item.Area;
             const bool bControl = Item.Key != Action::Empty && Item.Key != Action::Seek;
-            const unsigned RGB = bControl && Item.Key == Hot && Item.Enabled && Item.Colour == Button ? Hover : Item.Colour;
+            const unsigned RGB = bControl && Item.Key == Hot && Item.Enabled && Item.Colour == KoopOverlay::Button ? Hover : Item.Colour;
             const auto Colour = FLinearColor::FromSRGBColor(FColor(uint8(RGB>>16),uint8(RGB>>8),uint8(RGB),
                 RGB == Card ? 236 : 255));
             float X = Fit.Left + B.X*Fit.Zoom, Y = Fit.Top + B.Y*Fit.Zoom;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { rowMarker, floorGuides, bridgeSign } from '../public/airports/cabin-wayfinding.js';
-import { exits, cabinShape, cabinMesh, monitors } from '../public/airports/cabin.js';
+import { exits, cabinShape, cabinMesh, cabinInterior, flightDeckLeaf, monitors } from '../public/airports/cabin.js';
+import { flightDeck } from '../public/airports/flight-deck.js';
 import * as T from 'three';
 
 // Both mounts flip cabin z. A label read from the nose therefore needs its
@@ -52,6 +53,8 @@ for(const z of [.5,...monitors]) {
   assert.ok(wings.every(([x,y])=>door?x>0:y>0));
 }
 
+// Baked shading uses the normals while emitting each vertex. Omitting
+// their storage must preserve the winding, including warped seats.
 for(const airborne of [false,true]){
   const {geometry,displays}=cabinShape(T,airborne);
   const bytes=Object.values(geometry.attributes).reduce((sum,a)=>sum+a.array.byteLength,geometry.index.array.byteLength);
@@ -60,6 +63,11 @@ for(const airborne of [false,true]){
   assert.ok(mesh.material.isMeshBasicMaterial && mesh.material.vertexColors && !mesh.material.envMap);
   assert.equal(geometry.getAttribute('normal'),undefined);
   assert.equal(geometry.attributes.position.count,geometry.attributes.color.count);
+  const reference=cabinInterior(undefined,{airborne}).geometry(T);
+  assert.equal(reference.attributes.normal.count,reference.attributes.position.count);
+  for(const key of ['position','color'])assert.deepEqual(geometry.attributes[key].array,reference.attributes[key].array);
+  assert.deepEqual(geometry.index.array,reference.index.array);
+  reference.dispose();
   mesh.material.dispose();
   assert.ok(bytes<=(airborne?1578804:1572408),`cabin buffer grew to ${bytes}`);
   const signs=displays.filter(([,name])=>name==='exit').map(([q])=>q);
@@ -74,4 +82,13 @@ for(const airborne of [false,true]){
     }
   }
 }
+const door=flightDeckLeaf().geometry(T);
+assert.equal(door.getAttribute('normal'),undefined);
+door.dispose();
+const deck=flightDeck(T);
+const shell=deck.getObjectByName('flight-deck');
+assert.ok(shell.material.isMeshBasicMaterial && !shell.material.envMap);
+assert.equal(shell.geometry.getAttribute('normal'),undefined);
+shell.geometry.dispose();
+shell.material.dispose();
 console.log('[PASS] Row markers, aisle strips, bridge turns and visible in-flight exits within cabin buffer budget');

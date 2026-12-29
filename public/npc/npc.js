@@ -3394,16 +3394,19 @@ export function createNpcManager(
       }
       else if (a.st?.trail && a.wt > 0) mv = pl.stepBench(a,dt,nc || hl || tk,turnStride);
       else if (a.st && a.wt > 0 && !nc && !hl && !tk) {
-        const s = a.st, r2 = d2(s.x, s.z, a.x, a.z), meeting = s.peer && !s.scene;
-        if (r2 > (meeting ? .0001 : s.scene ? .05 : .15)) {
-          let stp = min(r2, (s.v || a.spd) * dt); lx = (s.x - a.x) / r2; lz = (s.z - a.z) / r2;
+        // Come to rest in front of a passer just as for a friend.
+        // At high frame rates even 5 cm can be several steps.
+        const s = a.st, r2 = d2(s.x, s.z, a.x, a.z), meeting = s.peer && (!s.scene || s.scene === 'ask');
+        const stride = (s.v || a.spd) * dt;
+        if (r2 > (meeting ? .0001 : s.scene ? min(.05, stride) : .15)) {
+          let stp = min(r2, stride); lx = (s.x - a.x) / r2; lz = (s.z - a.z) / r2;
           // 줄 끝이나 대화 자리로 갈 때 서 있는 사람을 뚫고 지나가지 않게 옆으로 비켜 간다 (멈추지는 않는다; 마지막 0.9 m는 곧장)
           const sv = r2 > .9 && a._walk && flow.steer(a, lx, lz, a.spd, dt);
           if (sv && (sv.fx * lx + sv.fz * lz) > .3 && swOk(a.x + sv.fx * stp, a.z + sv.fz * stp, 1)) { lx = sv.fx; lz = sv.fz; }
           // street-scenes.js: they turn before they set off, and keep their heading beside somebody they walk with (s.go)
           if (meeting) stp = meetStride(a, lx, lz, r2, s.v || a.spd, dt);
           if (s.go && r2 < .8) { a.x += lx * stp; a.z += lz * stp; lx = sin(s.yaw); lz = cos(s.yaw); lk = 6; }
-          else { if (s.scene) stp *= turnStride(a, lx, lz, dt); else if (!meeting) lk = 6; a.x += lx * stp; a.z += lz * stp; }
+          else { if (!meeting) { if (s.scene) stp *= turnStride(a, lx, lz, dt); else lk = 6; } a.x += lx * stp; a.z += lz * stp; }
           mv = true; a.wt += dt;
         }
         else {
@@ -3990,7 +3993,7 @@ export function createNpcManager(
   // little scenes among the people walking past (street-scenes.js)
   const binAt = {}, binMesh = name => (binAt[name]?.parent ? binAt[name] : binAt[name] = scene.getObjectByName(name));
   const scenes = held.scenes = createStreetScenes({ blow, faint, hp: a => CA.hp(a.npc?.uuid), male: a => a.npc?.sex === T.ch.sx[0], stairs: (x, z) => !!mxSN?.some(m => hy(m.x - x, m.z - z) < 4.5), ok: (x, z, y) => swOk(x, z) && seatClear(x, z, y), lot: (x, z, y) => okW(x, z) && seatClear(x, z, y), wall: (x, z) => rfA(x, z) > -1e8, unseen: (x, z, y) => ridersUnseen(x, z, y), hidden: (x, z, y) => ridersUnseen(x, z, y) || behindWall(x, z, y),
-    weekend: isWeekend, wx: () => effW() === NK[26] ? 'rain' : weather?.mode, harsh: () => { const c = weather?.feelsC; return c < -12 || c > 33; }, quiet: () => quietMode, street, leaf: createShopDoor({ THREE }), bins: (x, z, r) => openings(binMesh, x, z, r), shop: (x, z, y) => globalThis.__game?.openShop?.(x, z, y),
+    weekend: isWeekend, wx: () => effW() === NK[26] ? 'rain' : weather?.mode, harsh: () => { const c = weather?.feelsC; return c < -12 || c > 33; }, quiet: () => quietMode, street, leaf: createShopDoor({ THREE }), directions: (x, z) => pl?.directions?.(x, z), bins: (x, z, r) => openings(binMesh, x, z, r), shop: (x, z, y) => globalThis.__game?.openShop?.(x, z, y),
     // some places on the pavements within 60 m, as walkers start on them
     // want: the caller takes only the first spot that passes it, so the search stops there (a shop door asked 260 samples: 28 ms in one frame)
     spots: (cx, cz, want) => { const { x = cx, z = cz } = cx == null ? st?.pos || {} : {}, out = [], r0 = cx == null ? 15 : 0, r1 = cx == null ? 56 : 9; if (x == null) return out;

@@ -14,6 +14,28 @@ const toX = lon => (lon-126.98)*88000, toZ = lat => (37.57-lat)*111000;
 const day = new Date('2026-10-08T03:40:00Z');
 const pl = await create({ THREE, scene: new THREE.Scene(), getJ: async file => read(file),
   toX, toZ, ar: Array.from({length:10},(_,i) => i), ok: () => true, now: () => day });
+// Direction requests use existing spatial buckets, including the
+// smaller ones around station exits. Compare with the source points.
+{
+  const points = { cv: [], exit: [], mk: [] };
+  for (const key of ['cv', 'mk']) for (let i = 0; i < data[key].length; i += 2)
+    points[key].push([toX((data[key][i+1]+12676000)/1e5), toZ((data[key][i]+3742000)/1e5)]);
+  for (const s of read('data/subway-stations.json').stations) for (const [lat, lon] of s.exits || [])
+    points.exit.push([toX(lon), toZ(lat)]);
+  for (const [kind, list] of Object.entries(points)) {
+    let covered = 0;
+    for (let i = 0; i < list.length; i += 113) {
+      const x = list[i][0] - 121, z = list[i][1] + 33;
+      const choices = pl.directions(x, z).filter(p => p.kind === kind);
+      assert.equal(choices.length, 1);
+      const d = Math.min(...list.map(([u,v]) => Math.hypot(x-u,z-v)));
+      assert.equal(Math.hypot(x-choices[0].x,z-choices[0].z), d, kind);
+      covered++;
+    }
+    assert.ok(covered > 1);
+  }
+  assert.deepEqual(pl.directions(280000,320000), [], 'no guesses outside the loaded places');
+}
 function near(key,i,h,low) {
   const rows = data[key];
   const x = toX((rows[i+1]+12676000)/1e5), z = toZ((rows[i]+3742000)/1e5);

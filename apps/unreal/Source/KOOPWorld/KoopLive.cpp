@@ -763,17 +763,17 @@ struct FKoopLiveView
     {
         if (!bInside && !bCutaway && Now < StreetAt) return;
         StreetAt = Now + .075;
-        const double Range = double(StreetDistance.GetValueOnGameThread()) * 100.;
+        const double Reach = double(StreetDistance.GetValueOnGameThread()) * 100.;
         const APawn* Viewer = Owner->GetPawn();
         int32 Active = 0;
-        if (!bInside && !bCutaway && Night > 0 && Range > 0. && FMath::IsFinite(Range) && Viewer)
+        if (!bInside && !bCutaway && Night > 0 && Reach > 0. && FMath::IsFinite(Reach) && Viewer)
         {
             const FVector Eye = Viewer->GetActorLocation();
             auto Illuminate=[&](const FStreetHead& Head,const FVector& Shift)
             {
                 const FVector Point = Head.Centre + Shift;
                 const double D2 = FVector::DistSquared(Point,Eye);
-                if (D2 >= Range*Range) return;
+                if (D2 >= Reach*Reach) return;
                 if (Active == StreetPool.Num()) StreetPool.AddDefaulted();
                 auto* Spot = StreetPool[Active].Get();
                 if (!Spot)
@@ -791,7 +791,7 @@ struct FKoopLiveView
                     StreetPool[Active] = Spot;
                 }
                 ++Active;
-                const float Fade = 1.f - FMath::SmoothStep(.72f,1.f,float(FMath::Sqrt(D2)/Range));
+                const float Fade = 1.f - FMath::SmoothStep(.72f,1.f,float(FMath::Sqrt(D2)/Reach));
                 Spot->SetWorldLocation(Point);
                 Spot->SetLightColor(Head.bShelter ? FLinearColor(1.f,.9f,.78f) :
                     Head.bAlley ? FLinearColor(1.f,.62f,.31f) : FLinearColor(1.f,.78f,.5f));
@@ -803,8 +803,8 @@ struct FKoopLiveView
             for (const auto& Region : Loaded)
             {
                 const FVector Shift = FrameOffset(Region.Key,Centre);
-                if (FMath::Abs(Shift.X-50000.-Eye.X)>50000.+Range ||
-                    FMath::Abs(Shift.Y+50000.-Eye.Y)>50000.+Range) continue;
+                if (FMath::Abs(Shift.X-50000.-Eye.X)>50000.+Reach ||
+                    FMath::Abs(Shift.Y+50000.-Eye.Y)>50000.+Reach) continue;
                 for (const auto& Head : Region.Value.Streets) Illuminate(Head,Shift);
             }
         }

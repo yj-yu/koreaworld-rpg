@@ -116,8 +116,8 @@ if(old>0.){
   }
   float tone=dot(paint,vec3(.3,.59,.11)), bleach=old*(.36+.34*patina)*(letter?.6:1.);
   paint=mix(paint,vec3(tone)*vec3(1.04,1.,.93)+.035,bleach*(paint.b>max(paint.r,paint.g)?.85:1.));
-  paint=mix(paint,vec3(.21,.195,.165),old*(.10+.20*patina)*(letter?.4:1.)); // a film of dust
-  paint*=mix(vec3(1.),vec3(.90,.81,.62),old*smoothstep(.25,.6,tone)*(.55+.45*patina));
+  paint=mix(paint,vec3(.21,.195,.165),old*(.07+.13*patina)*(letter?.4:1.)); // a film of dust
+  paint*=mix(vec3(1.),vec3(.93,.88,.76),old*smoothstep(.25,.6,tone)*(.55+.45*patina));
   if(!letter && sheet==0){ // film that has peeled to the sheet behind, with a lifted dark edge
     float gone=.92-.20*smoothstep(.75,1.,old), aa=.02+footprint*3.;
     float bared=smoothstep(gone-aa,gone+aa,worn);

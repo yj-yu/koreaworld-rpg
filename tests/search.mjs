@@ -175,9 +175,18 @@ const {
         assert.deepEqual(row[6], [t.ry,-.07]);
       }
     }
-    for (const q of ['김해공항 국내선', '김해국제공항국내선터미널', 'PUS DOM',
+    for (const q of ['김해공항 국내선', '김해국제공항국내선터미널', '김해공항 국내선청사', 'PUS DOM',
       'Gimhae Domestic Terminal', 'PUS domestic terminal']) {
       assert.deepEqual(await names(q), ['김해국제공항 여객청사 DOM'], q);
+    }
+    const gimhae = airports.find(a => a.code === 'PUS');
+    const intl = gimhae.terminals.find(t => t.label === 'PUS');
+    for (const q of ['김해공항 국제선', '김해국제공항국제선터미널', '김해공항 국제선청사',
+      'Gimhae International Terminal', 'PUS international terminal', 'PUS INTL']) {
+      const rows = await mgr.suggest(q);
+      assert.deepEqual(rows.map(r => r[0]), ['김해국제공항 여객청사 PUS'], q);
+      assert.deepEqual(rows[0].slice(3, 5), intl.entry);
+      assert.deepEqual(rows[0][6], [intl.ry, -.07]);
     }
     // Explicit challenge terms work from Seoul without replacing ordinary places.
     assert.equal((await names('명산 가야산'))[0], '가야산 칠불봉');

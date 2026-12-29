@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import prepare
 import review
+import shaders
 
 
 def chunk(kind, data):
@@ -53,6 +54,39 @@ class LocalTools(unittest.TestCase):
         graph.write_bytes((text + "// different coating\n").encode("utf-8"))
         with self.assertRaisesRegex(ValueError, "bake"):
             prepare.check_scene_materials(self.path)
+
+    def test_compact_scene_needs_no_live_materials(self):
+        # pc:unreal stages no citizens, so the bake writes none of the live materials.
+        world = self.path / "World.json"
+        world.write_text(json.dumps({"groups": [{"id": "centre"}, {"id": "crowd/sky_suit"}]}))
+        self.assertFalse(prepare.has_scene_materials(self.path))
+        world.write_text(json.dumps({"groups": [{"id": "centre"}, {"id": "crowd/kr-youth-m_16"}]}))
+        self.assertTrue(prepare.has_scene_materials(self.path))
+        world.write_text("{}")
+        self.assertFalse(prepare.has_scene_materials(self.path))
+
+    def test_wide_literals(self):
+        # Which of these DXC leaves as a double depends on the surrounding code, so none may stay.
+        for code in ("float a=c?(d?1.:2.):3.;", "float b=step(x,k==7?.30:o?.61:.34)*y;",
+                     "x+=a?(b?-1.:1e-3):.5;", "float q=lerp(a?(b?1.:2.):3.,4.,t);",
+                     "float w = outer ? (flakes ? 160. : 96.) : (flakes ? 32. : 28.);"):
+            self.assertEqual(len(shaders.wide_choices(code)), 1, code)
+        for code in ("float a=c?(d?1.f:2.f):3.f;", "float a=c?1.:2.;", "float a=c?(d?1.:x):3.;",
+                     "int a=c?(d?1:2):3;", "// float a=c?(d?1.:2.):3.;\nfloat z=1.;",
+                     "float q=f(a?1.:2.,b?3.:4.);",
+                     "float3 t=!s?(z<.3?float3(.36,.37,.38):float3(.05,.053,.058)):float3(1,1,1);"):
+            self.assertEqual(shaders.wide_choices(code), [], code)
+        for name, source in shaders.expressions():
+            self.assertEqual(shaders.wide_choices(source), [], name)
+
+    def test_derivative_components(self):
+        # ddx(x) is 0 in some compute passes, and 0.z is not HLSL.
+        for code in ("float a=ddx(Eye).z;", "float2 d=float2(dot(ddy( Eye ),side),ddy(Eye) .z);",
+                     "float w=fwidth(q*f(2.)).x;", "float s=ddx(f(g(p))).y;"):
+            self.assertTrue(shaders.SLOPE_PART.search(code), code)
+        for code in ("float3 e=ddx(Eye); float a=e.z;", "float w=length(fwidth(Pcm.xy))*.01;",
+                     "float2 per=(dx*ddx(q)+dy*ddy(q))/max(dx*dx+dy*dy,.1);", "float3 g=cross(ddx(Eye),ddy(Eye));"):
+            self.assertIsNone(shaders.SLOPE_PART.search(code), code)
 
     def test_landmark_lighting(self):
         prepare.check_light({})
@@ -243,6 +277,49 @@ class LocalTools(unittest.TestCase):
             self.assertIn("--profile mini", str(result["notes"]))
             self.assertNotIn(str(self.path), str(result))
             self.assertIsNone(prepare.diagnose(None, self.path, "mini")["unreal"])
+
+    def test_xcode_range(self):
+        # A newer Xcode than the engine accepts stops the build in seconds with an unrelated message.
+        root = self.path / "UE_5.7"
+        build = root / "Engine/Build"
+        (build / "BatchFiles/Mac").mkdir(parents=True)
+        (build / "Build.version").write_text(json.dumps({"MajorVersion": 5, "MinorVersion": 7, "PatchVersion": 4}))
+        (build / "BatchFiles/Mac/Build.sh").touch()
+        table = root / "Engine/Config/Apple/Apple_SDK.json"
+        table.parent.mkdir(parents=True)
+        table.write_text(json.dumps({"//1": "Xcode versions:", "MinVersion": "15.2.0", "MaxVersion": "26.9.0"}))
+        def notes(xcode):
+            hw = {"xcode": xcode, "metalCompiler": True, "node": None, "memoryGiB": 24}
+            with patch.object(prepare, "SYSTEM", "Darwin"), patch.object(prepare, "TARGET", "Mac"), \
+                    patch.object(prepare, "hardware", return_value=hw):
+                return str(prepare.diagnose(root, self.path, "mini")["notes"])
+        late = notes("Xcode 27.3\nBuild version 27C47")
+        self.assertIn("Xcode 27.3 is outside", late)
+        self.assertIn("15.2.0 to 26.9.0", late)
+        self.assertNotIn(str(self.path), late)
+        self.assertIn("outside", notes("Xcode 15.1"))
+        for fine in ("Xcode 15.2", "Xcode 16.4\nBuild version 16F6", "Xcode 26.9", "Xcode", None):
+            self.assertNotIn("outside", notes(fine))
+        table.write_text("not json")
+        self.assertNotIn("outside", notes("Xcode 27.3"))
+        table.unlink()
+        self.assertNotIn("outside", notes("Xcode 27.3"))
+
+    def test_metal_stand_in(self):
+        # Finding the tool is not enough. Without the component it only prints how to install it.
+        def missing(*args):
+            if args[0] != "xcrun":
+                return ""
+            return None if args[1:] == ("metal", "--version") else "/usr/bin/" + args[-1]
+        def installed(*args):
+            return "32023.830" if args[0] == "xcrun" else ""
+        with patch.object(prepare, "SYSTEM", "Darwin"), patch.object(prepare, "probe", side_effect=missing):
+            self.assertIs(prepare.hardware()["metalCompiler"], False)
+        with patch.object(prepare, "SYSTEM", "Darwin"), patch.object(prepare, "probe", side_effect=installed):
+            self.assertIs(prepare.hardware()["metalCompiler"], True)
+        hw = {"xcode": "Xcode 27.3", "metalCompiler": False, "node": None, "memoryGiB": 24}
+        with patch.object(prepare, "SYSTEM", "Darwin"), patch.object(prepare, "hardware", return_value=hw):
+            self.assertIn("downloadComponent MetalToolchain", str(prepare.diagnose(None, self.path, "mini")["notes"]))
 
     def test_custom_scene_is_data_only(self):
         script = self.path / "simulation/tools/pc/day.mjs"

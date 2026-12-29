@@ -68,7 +68,8 @@ def hardware():
         "projectFreeGiB": round(shutil.disk_usage(PROJECT).free / 2**30, 1),
         "gpuOrChip": gpu or "unknown", "node": probe("node", "--version"),
         "xcode": probe("xcodebuild", "-version") if SYSTEM == "Darwin" else None,
-        "metalCompiler": bool(probe("xcrun", "--find", "metal")) if SYSTEM == "Darwin" else None,
+        # Xcode ships a stand-in that is found even while the Metal Toolchain component is missing. Run it.
+        "metalCompiler": probe("xcrun", "metal", "--version") is not None if SYSTEM == "Darwin" else None,
     }
 
 
@@ -135,6 +136,19 @@ def build_tools(root):
             batch / ("RunUAT.bat" if SYSTEM == "Windows" else "RunUAT.sh"))
 
 
+def release(text):
+    return tuple(int(n) for n in (text.split(".") + ["0", "0"])[:3])
+
+
+def xcode_limits(root):
+    # The engine's build tool refuses an Xcode outside this range before it compiles anything.
+    try:
+        table = json.loads((root / "Engine/Config/Apple/Apple_SDK.json").read_text(encoding="utf-8-sig"))
+        return table["MinVersion"], table["MaxVersion"], release(table["MinVersion"]), release(table["MaxVersion"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def has_rule(pack, name):
     # A custom --scene can supply data, never an adjacent program to execute.
     return (pack.resolve() == INPUT.resolve() and
@@ -155,8 +169,16 @@ def diagnose(root, pack, profile):
         notes.append("Install UE 5.6 or newer 5.x or set UE_ROOT to its parent of Engine/.")
     elif not info["builder"]:
         notes.append("Check the installed engine build tools.")
-    if SYSTEM == "Darwin" and (not info["xcode"] or not info["metalCompiler"]):
+    if SYSTEM == "Darwin" and not info["xcode"]:
         notes.append("Verify Xcode and its matching Metal toolchain before building.")
+    elif SYSTEM == "Darwin" and not info["metalCompiler"]:
+        notes.append("The Metal compiler does not run, so the editor closes at start. "
+                     "Install it with xcodebuild -downloadComponent MetalToolchain.")
+    found = re.match(r"Xcode (\d+(?:\.\d+){0,2})\b", info["xcode"] or "") if SYSTEM == "Darwin" else None
+    limits = xcode_limits(root) if found and info["builder"] else None
+    if limits and not limits[2] <= release(found.group(1)) <= limits[3]:
+        notes.append(f"Xcode {found.group(1)} is outside the range this engine builds with, {limits[0]} to {limits[1]}. "
+                     "Select a matching Xcode with xcode-select or install an engine that supports it.")
     if not info["node"] or not info["rules"]:
         notes.append("Live experiments need the simulation folder and Node. Two sample days remain available.")
     if profile == "full" and 0 < (info["memoryGiB"] or 0) < 32:
@@ -458,6 +480,13 @@ def scene_materials(project):
     return [root / f"M_V4_{style}_Front_G{revision}.uasset" for style in names]
 
 
+def has_scene_materials(pack):
+    # The commandlet bakes the live materials only for a pack with the fitted citizen.
+    # The compact scene from pc:unreal has none and never needs them.
+    groups = json.loads((pack / "World.json").read_bytes()).get("groups", [])
+    return any(group.get("id") == "crowd/kr-youth-m_16" for group in groups)
+
+
 def check_scene_materials(project):
     for asset in scene_materials(project):
         ensure(asset.is_file() and asset.stat().st_size > 0,
@@ -668,7 +697,8 @@ def main():
             *(["-MaxParallelActions=2"] if args.profile == "mini" else []))
     if evaluate or args.action in ("all", "bake"):
         editor("bake", "-run=KoopBake", "-unattended", "-AllowCommandletRendering")
-    if evaluate or args.action in ("all", "bake", "smoke", "play", "review", "benchmark", "package", "visit"):
+    if (evaluate or args.action in ("all", "bake", "smoke", "play", "review", "benchmark", "package", "visit")) \
+            and has_scene_materials(pack):
         check_scene_materials(PROJECT)
     if evaluate or args.action in ("all", "smoke", "play", "review", "benchmark", "package", "visit"):
         runtime = PROJECT / "Content/KOOP/Runtime/World.json"

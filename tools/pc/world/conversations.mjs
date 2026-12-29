@@ -278,6 +278,14 @@ export function installConversations({origin,budget,cues}) {
       if (!scenes?.speechAge) return;
       for (const s of scenes.live) {
         if (s.loud || !cues && !s.cast.some(a=>rows.has(a))) continue;
+        // While pointing, the guide's mark faces a spot down the
+        // street. Only the actual person who asked can get a look back.
+        if (cues && s.kind==='ask' && s.held) {
+          const [asker,guide]=s.cast;
+          if (asker?.st?.scene==='ask' && guide?.st?.scene==='ask' &&
+              s.held.get(asker)===asker.st && s.held.get(guide)===guide.st && paired(asker,guide,1.65,rows))
+            rows.get(guide).asker=asker;
+        }
         let speaker,age=Infinity;
         for (const a of s.cast) {
           const elapsed=scenes.speechAge(a);
@@ -603,6 +611,31 @@ export function installConversations({origin,budget,cues}) {
             const glance=Math.atan2(dx,dz)-a.yaw;
             yaw+=((clamp(Math.atan2(Math.sin(glance),Math.cos(glance)),-.92,.92)-face[1])-yaw)*k;
             bend=.152*k;brow=.14*beat(heard,.4,.7);
+          }
+          if (st.scene==='ask') {
+            // The passer notices the raised screen. The owner looks
+            // back up for an answer before putting the phone away.
+            if (row.asker===peer && other?.name==='text' && other.hold && available(peer) && Math.abs(turnTo)<1.25) {
+              const k=beat(heard,.13+seed*.27,1.83);
+              bend+=.126*k;brow=Math.max(brow,.21*k);
+            }
+            if (name==='text' && !free) bend=0;
+            if (name==='text' && act.hold && (other?.name==='think' || other?.name==='nod') && heard<s) {
+              const k=rise((heard-.16-seed*.17)/.56);
+              yaw+=((target-face[1])*.64-yaw)*k;bend*=1-k;
+            }
+            if (name==='point' && row.asker) {
+              const b=row.asker,d=Math.atan2(b.x-a.x,b.z-a.z)-a.yaw;
+              const angle=Math.atan2(Math.sin(d),Math.cos(d));
+              if (Math.abs(angle)<2.65) {
+                const k=beat(s,1.44+seed*.12,1.36);
+                yaw+=(clamp(angle,-.61,.61)-face[1]-yaw)*k;
+                brow=Math.max(brow,.15*k);
+              }
+            }
+            if (name==='shrug') brow=Math.max(brow,.29*beat(s,.16,1.08));
+            if (other?.name==='shrug' || other?.name==='shake_head')
+              bend+=.074*beat(heard,.63+seed*.22,.83);
           }
           if (name==='surprise') brow=.62*beat(s,0,1.7);
           if (talking && !interrupted) speak(s,cues[name][1]);

@@ -46,7 +46,10 @@ export function seatPlan(st,room,run,time,toast){
     if(occupied.size)occupied.forEach(finish);
     const rival=mine&&occupied.get(mine);
     if(!rival)return;
-    if(!earlier(rival.stamp,rival.peer.id,net.z,crew.id)){occupied.delete(mine);return;}
+    // Pilot poses carry no bid time. Match the priority that aircrew.passengers
+    // assigns the pilot remotely so both clients don't switch seats together.
+    const stamp=st.airPilot?.seats===plan?-121:net.z;
+    if(!earlier(rival.stamp,rival.peer.id,stamp,crew.id)){occupied.delete(mine);return;}
     if(ground)release();
     else {
       // Respect the selected class and seat kind. If the class is full,

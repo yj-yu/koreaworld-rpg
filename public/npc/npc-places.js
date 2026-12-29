@@ -567,7 +567,30 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
     for (const grp of globalThis.__game?.streamer?.root?.children || []) for (const o of grp.children || []) for (const g of o.userData?.signInfo || []) if (/주유소/.test(g[3] || '')) { const d = hypot(g[0] - q.x, g[1] - q.z); if (d < bd) { bd = d; b = g[3]; } }
     fNames.set(q.key, { n: b, t }); return b;
   };
-  const around = (g, px, pz, r, cb) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of g.get(floor(px / G + i) + ',' + floor(pz / G + j)) || []) if (hypot(p[0] - px, p[1] - pz) < r) cb(p); };
+  const around = (g, px, pz, r, cb, cell = G) => {
+    const n = Math.ceil(r / cell), x = floor(px / cell), z = floor(pz / cell);
+    for (let i = x - n; i <= x + n; i++) for (let j = z - n; j <= z + n; j++)
+      for (const p of g.get(i + ',' + j) || []) {
+        const d = hypot(p[0] - px, p[1] - pz);
+        if (d < r) cb(p, d);
+      }
+  };
+  // Once per request, use the same places and station entrances the
+  // street already knows. These are bearings, not walking routes.
+  function directions(x, z) {
+    const choices = [];
+    function closest(kind, grid, range, cell) {
+      let best;
+      around(grid, x, z, range, (p, d) => {
+        if (d < range) { range = d; best = p; }
+      }, cell);
+      if (best) choices.push({ kind, x: best[0], z: best[1] });
+    }
+    closest('cv', SG.cv, K.cvR);
+    closest('exit', exG, 150, 50);
+    closest('mk', SG.mk, K.mkR);
+    return choices;
+  }
   // 장면 하나: 자리(가장 가까운 보도) 둘레 후보 오프셋 중 보도이고 남과 0.75m 떨어진 곳에 한 명씩. f(k, u) -> [모습 번호, 로컬 x(옆), 로컬 z(앞, 가게 쪽 +), 바라보는 방향 더하기, 덧붙일 값]
   const grp = (out, id, p, n, f) => {
     const first = out.length;
@@ -707,7 +730,7 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
     return { u, d, kt, ms, sm, rk, sc, br, st, tl, sb };
   };
   return {
-    placeTalk: placeTalk(),
+    placeTalk: placeTalk(), directions,
     // far crowd (ambient-crowd.js): nightlife district weight at x, z (1 inside .7 ntR, 0 past 1.3 ntR) and the umbrella kit
     nightW(x, z) { let w = 0; for (const [a, b] of nts) w = max(w, min(1, max(0, (1.3 * K.ntR - hypot(a - x, b - z)) / (.6 * K.ntR)))); return w; },
     umbKit: () => ({ mesh: K.umbrellaMesh, stride: K.umbrellaStride, colors: K.umb, share: () => umbShare() / 100 }),
