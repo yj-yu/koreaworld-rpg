@@ -89,6 +89,10 @@ export function launchGuidance({
     const p = position(st);
     if (!p) return finish('unavailable');
     const now = performance.now();
+    if (progress.hold(p.x, p.z, now)) {
+      [pin.x, pin.z] = snapshot.next;
+      return;
+    }
     const previous = snapshot;
     snapshot = sample(p, now);
     if (snapshot.offsetM > LEAVE_M) return finish('departure');
