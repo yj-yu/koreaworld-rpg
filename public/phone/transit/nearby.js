@@ -26,6 +26,9 @@ export function boardingIndex(pack, sign, planner, minute) {
   for (let index = 0; index < pack.stops.length; index++) {
     const s = pack.stops[index];
     if (!s.shelter || s.shelter[0] !== sign.x || s.shelter[1] !== sign.z) continue;
+    // Prepared packs fall back to the surveyed position for stale shelters.
+    // Raw packs used by the compiler have no projected coordinates.
+    if ((s.x ?? sign.x) !== sign.x || (s.z ?? sign.z) !== sign.z) return -1;
     if (found !== -1 || signIdentity({ x: sign.x, z: sign.z, name: s.name }) !== identity) return -1;
     found = index;
   }

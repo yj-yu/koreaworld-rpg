@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createPlanner } from '../public/app-ext/regional-transit/planner.js';
-import { localBoards } from '../public/phone/transit/catalog.js';
+import { localBoards, preparePack } from '../public/phone/transit/catalog.js';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { attachBoards, boardingIndex, nearbyDepartures, pageFor, pagePath } from '../public/phone/transit/nearby.js';
@@ -38,6 +38,17 @@ assert.equal(boardingIndex({ ...area, stops: [stop, stop] }, rows[0][0]), -1);
 assert.equal(attachBoards(local, [], bytes), local);
 assert.equal(attachBoards(local, [area], bytes.slice(0, 12)), local);
 assert.deepEqual(attachBoards(local, [area], arrayBuffer(compile([area], [sign, sign]))), local);
+
+// An older tile may still point to a shelter that preparePack rejected.
+{
+  const raw = { ...area, stops: area.stops.map(s => ({ ...s, lat: 36, lon: 128 })) };
+  const at = offset => preparePack(raw, area.id, () => [sign.x + offset, sign.z]);
+  const open = pack => boardingIndex(pack, rows[0][0], createPlanner(pack), 550);
+  assert.equal(open(at(10)), 0);
+  assert.equal(open(at(45)), -1);
+  assert.equal(open(at(100)), -1);
+  assert.equal(boardingIndex(raw, rows[0][0]), 0, 'the compiler uses unprojected stops');
+}
 
 const other = { ...area, id: 'osm-b', routes: [{ stops: [0, 1] }, { stops: [0, 1, 0, 1] }] };
 const both = arrayBuffer(compile([area, other], [sign, far]));
