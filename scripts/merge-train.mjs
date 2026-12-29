@@ -491,6 +491,20 @@ export function settled(jobs) {
   return passed('plan') && passed('build') && others.every(j => j.conclusion === 'success' || j.name === 'checks' && j.conclusion === 'skipped') ? 'success' : 'failure';
 }
 
+// A runner can spend its whole 15-minute budget in checkout (job 161975169422).
+// Only retry a single stranded worker. Never retry a test failure or a cancelled workflow.
+export function stalledCheckout(run, jobs) {
+  if (run.run_attempt !== 1 || !['failure', 'timed_out', null].includes(run.conclusion)) return;
+  if (!jobs.some(j => j.name === 'plan' && j.conclusion === 'success') || !jobs.some(j => j.name === 'verify')) return;
+  const rest = jobs.filter(j => j.name !== 'verify' && j.conclusion !== 'success' && !(j.name === 'checks' && j.conclusion === 'skipped'));
+  if (rest.length !== 1) return;
+  const [j] = rest;
+  if (!/^(build|checks \(.+\))$/.test(j.name) || !['cancelled', 'timed_out'].includes(j.conclusion)) return;
+  if (!(Date.parse(j.completed_at) - Date.parse(j.started_at) >= 15 * 60e3)) return;
+  if (j.steps?.some(s => /^Run actions\/checkout@/.test(s.name) && ['cancelled', 'timed_out'].includes(s.conclusion)) &&
+      j.steps.some(s => s.name === 'Run ./.github/actions/verify' && s.conclusion === 'skipped')) return j.id;
+}
+
 // Start a workflow on one commit and wait for its result. When somebody aboard leaves, nothing can land from it any more,
 // so it is stopped and the others ride again at once.
 async function dispatch(workflow, branch, commit, aboard, lost = () => false) {
@@ -498,16 +512,35 @@ async function dispatch(workflow, branch, commit, aboard, lost = () => false) {
   api(`actions/workflows/${workflow}/dispatches`, '-X', 'POST', '-f', 'ref=' + branch);
   // Only the time in which its jobs run counts. On a busy day they wait an hour for a runner, and giving up then lost the group.
   const end = Date.now() + 3 * 3600e3;
-  let jobs = [], ran = 0;
+  let jobs = [], ran = 0, retry;
   for (let i = 1; ran < 40 * 60e3 && Date.now() < end; i++) {
     await wait(15e3);
     if (jobs.some(j => j.status === 'in_progress')) ran += 15e3;
     publish(false);
-    const run = api(`actions/workflows/${workflow}/runs?event=workflow_dispatch&head_sha=${commit}&per_page=5`).workflow_runs[0];
-    if (run?.status === 'completed') return run;
-    if (run && i % 2 === 0) jobs = api(`actions/runs/${run.id}/jobs?per_page=100`).jobs;
-    const early = run && i % 2 === 0 && settled(jobs);
-    if (early) return { ...run, conclusion: early };
+    const run = retry ? api(`actions/runs/${retry.id}`) :
+      api(`actions/workflows/${workflow}/runs?event=workflow_dispatch&head_sha=${commit}&per_page=5`).workflow_runs[0];
+    // GitHub can still return the old attempt just after accepting the rerun.
+    if (retry && !(run.run_attempt >= 2)) {
+      if (i % 4 === 0 && (lost() || left(aboard, labelled()).length)) return { ...retry, conclusion: 'cancelled' };
+      continue;
+    }
+    const done = run?.status === 'completed';
+    const candidate = workflow === 'checks.yml' && !retry && run?.run_attempt === 1;
+    if (done && (!candidate || !['failure', 'timed_out'].includes(run.conclusion))) return run;
+    if (run && (done || i % 2 === 0)) jobs = api(`actions/runs/${run.id}/jobs?per_page=100`).jobs;
+    const early = !retry && run && i % 2 === 0 && settled(jobs);
+    const worker = candidate && (done || early === 'failure') && stalledCheckout(run, jobs);
+    if (done) {
+      if (!worker || lost() || left(aboard, labelled()).length) return run;
+      try {
+        api(`actions/jobs/${worker}/rerun`, '-X', 'POST');
+      } catch { return run; }
+      say(`Retrying checkout on job ${worker} and its dependent verify job: ${run.html_url}`);
+      retry = run;
+      jobs = [];
+      continue;
+    }
+    if (early && !worker) return { ...run, conclusion: early };
     const gone = run && i % 4 === 0 ? left(aboard, labelled()) : []; // once a minute, the hourly number of requests is limited
     if (gone.length || lost()) {
       say(gone.length ? gone.map(n => '#' + n).join(', ') + ' left during the checks. The others ride again.' : 'The group ahead did not land. Everyone rides again: ' + aboard.map(p => '#' + p.number).join(', '));
