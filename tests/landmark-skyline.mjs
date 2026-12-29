@@ -18,6 +18,17 @@ const { skyline, ...legacy } = data;
 assert.ok(skyline?.lights, 'Missing skyline finishes');
 const { walls } = skyline;
 assert.deepEqual(nightTowers(data), skyline, 'Rebuild the river skyline');
+// Weverpolis shows the far mesh while the detailed model is arriving.
+// Both houses have windows. The lift houses above them stay plain.
+const wever = 'gwanak-weverpolis';
+assert.deepEqual(walls[wever], [2, 2, 2, 2, 2, 2, 2, 0, 0]);
+const finish = skyline.lights.match(/^   float bandShade=[\s\S]*?else diffuseColor\.rgb\*=bandShade;/m)?.[0];
+assert.ok(finish, 'missing daytime window finish');
+// Rebuilding an already updated catalog alone would miss a broken upgrade from horizontal bands.
+const bands = '   diffuseColor.rgb*=mix(.82,.71+.21*pane,detail);';
+const prior = { ...skyline, lights: skyline.lights.replace(finish, bands) };
+assert.deepEqual(nightTowers({ ...data, skyline: prior }), skyline, 'restore daylight windows from plain bands');
+
 const extra = { '63-building': 15, 'namsan-tower': 16, 'ifc-parc1': 17, parc1: 18, 'lg-twin-towers': 18 };
 for (const [id, tag] of Object.entries(extra)) assert.ok(walls[id].flat().some(t => Math.abs(t) === tag), id);
 for (const id of ['parc1', 'ifc-parc1', 'yongsan-station', 'amorepacific-hq', 'lotte-tower']) {
@@ -242,6 +253,11 @@ try {
           assert.ok(Number.isFinite(v));
           const y = b.position.getY(i);
           assert.ok(Math.abs(v * 6 - (wall < 0 ? y : part.top - y)) < .001, id + ' floor seam');
+          if (id === wever && tag === 2) {
+            const { position, uv } = b;
+            const span = Math.hypot(position.getX(i) - position.getX(start), position.getZ(i) - position.getZ(start));
+            assert.ok(Math.abs(Math.abs(u - uv.getX(start)) * 6 - span) < .001, 'Weverpolis horizontal window spacing');
+          }
           actual.add(tag);
         } else {
           assert.equal(u, a.uv.getX(i), id);

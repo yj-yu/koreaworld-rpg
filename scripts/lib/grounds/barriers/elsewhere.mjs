@@ -5,7 +5,7 @@ import { JEJU_TOWNS } from '../../../../public/props/jeju-data.js';
 import { GYEONGJU_HERO_QUARTERS, HERO_QUARTERS, QUARTERS } from '../../../../public/props/hanok-lanes.js';
 import { FORTS } from '../../../../public/props/jinju-fortress.js';
 import { sizeOf } from '../../../../public/countryside/substation/plan.js';
-import { inside } from '../shapes.mjs';
+import { fromSegment, inside } from '../shapes.mjs';
 import { O, xz } from '../../korea-cells.mjs';
 
 const DATA = new URL('../../../../public/data/', import.meta.url);
@@ -15,6 +15,24 @@ const FORT_ROOM = 25;     // metres round Jinju fortress
 const STRETCH = 26;       // metres round a registered wall: they are up to 26 m long, public/heritage-kr/kinds/wall.js
 
 const place = ([lat, lon]) => xz(lon, lat);
+
+// Some forecourts have a mapped edge next to a garden or public art.
+// Give them the same clearance as a round site, measured from that edge.
+// The enclosing circle only selects the squares to search.
+const CLEARANCE = 2;
+function landmark(site) {
+  const [x, z] = place([site.lat, site.lon]);
+  if (!site.groundsByOutline) return [x, z, (site.exclusionRadius || 20) + CLEARANCE, 'landmark'];
+  const ring = site.exclusionPoly?.map(place) || [];
+  const radius = Math.max(...ring.map(([a, b]) => Math.hypot(a - x, b - z)));
+  if (ring.length < 3 || !Number.isFinite(radius)) throw new Error('Invalid landmark outline: ' + site.id);
+  return [x, z, radius + CLEARANCE, 'landmark', ring];
+}
+
+function beside(x, z, ring) {
+  return inside(x, z, ring) ||
+    ring.some((p, i) => fromSegment(x, z, p, ring[(i + 1) % ring.length]) < CLEARANCE);
+}
 
 function registeredWalls() {
   const { kinds, tile } = json('heritage-kr/index.json');
@@ -29,11 +47,11 @@ function registeredWalls() {
 const walks = () => JSON.parse(readFileSync(new URL('../props-ext/wall-walks.json', DATA))).walls
   .flatMap(w => w.lines.flatMap(l => l.flatMap((x, i) => (i % 3 ? [] : [[x, l[i + 1], STRETCH, 'heritage wall']]))));
 
-/** at(x, z, old): why nothing is drawn here, or null. old: the line is an old town or fortress wall */
+/** at(x, z, old, garden): reason for exclusion or null. old marks an old town or fortress wall. */
 export function createElsewhere() {
   const quarters = [...QUARTERS, ...HERO_QUARTERS, ...GYEONGJU_HERO_QUARTERS, ...JEJU_TOWNS];
   const all = [
-    ...json('world-static.json').heroLandmarks.map(h => [...place([h.lat, h.lon]), (h.exclusionRadius || 20) + 2, 'landmark']),
+    ...json('world-static.json').heroLandmarks.map(landmark),
     ...quarters.map(([, lat, lon, r]) => [...place([lat, lon]), r, 'old quarter']),
     ...json('country/substations.json').sites.map(([x, z, , kv, type, bays, sides]) => [x, z, Math.hypot(...sizeOf(kv, type, bays, sides)) / 2 + 2, 'substation']),
     ...json('country/ranches.json').ranches.map(p => [p.x, p.z, p.r, 'ranch']),
@@ -56,10 +74,16 @@ export function createElsewhere() {
     const middle = [0, 1].map(k => ring.reduce((s, p) => s + p[k], 0) / ring.length);
     return ring.map(p => p.map((v, k) => v + (v - middle[k]) * FORT_ROOM / Math.hypot(p[0] - middle[0], p[1] - middle[1])));
   });
-  return (x, z, old = false) => {
+  return (x, z, old = false, garden) => {
     for (const s of squares.get(Math.floor(x / SQUARE) + ',' + Math.floor(z / SQUARE)) || []) {
-      const [a, b, r, why] = s.circle;
-      if ((!s.old || old) && Math.hypot(a - x, b - z) < r) return why;
+      const [a, b, r, why, ring] = s.circle;
+      if (s.old && !old) continue;
+      if (Math.hypot(a - x, b - z) < r) {
+        if (!ring) return why;
+        // A garden can wrap around the plaza. Keep its layout when
+        // part lies outside, then check each seat, path and planting.
+        if (beside(x, z, ring) && (!garden || garden.every(([u, v]) => beside(u, v, ring)))) return why;
+      }
     }
     return forts.some(ring => inside(x, z, ring)) ? 'fortress' : null;
   };

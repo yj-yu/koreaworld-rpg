@@ -66,6 +66,16 @@ for (const [region, slug] of cities) {
     else kinds[row[0]]++;
     unique.set(id, row);
   }
+  if (slug === 'jeongeup') {
+    const terminals = connections(project, data.hubs);
+    for (const [code, name] of [['TSB309001206', '태인터미널'], ['TSB309001205', '신태인공용버스터미널']]) {
+      const stop = data.stops.find(s => s.id === 'jeongeup-' + code);
+      const [x, z] = project(stop.lat, stop.lon);
+      const link = nearbyConnections({ x, z }, terminals).find(c => c.point.kind === 'coach');
+      assert.equal(link.point.name, name);
+      assert.ok(link.meters < 10);
+    }
+  }
   if (slug === 'tongyeong') {
     const terminals = connections(project, data.hubs);
     const port = data.hubs.find(h => h[0] === 'port');

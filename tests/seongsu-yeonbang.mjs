@@ -66,14 +66,26 @@ const ray = landmarkRay(mesh);
     assert.ok(!hit,'obstructed view '+[u,v,h,du,dv,pitch,length,hit?.distance]);
     return length;
   }
-  for(const v of [2.77,3.16])for(const dir of [1,-1]){
+  // Also press against each rail. Use the same radius and sampling
+  // height as the live walk, so the camera follows the corrected feet.
+  let shortest=Infinity;
+  for(const lane of [2.55,2.77,2.98,3.16,3.39])for(const dir of [1,-1]){
     const fit=createWalkCamera(coll);
     for(let i=0;i<25;i++){
       const n=dir>0?24-i:i;
-      const length=sight(8.82+(n+.5)*.288,v,.128+(n+1)*(4.68-.128)/25,dir,0,.28,fit);
+      const u=8.82+(n+.5)*.288,h=.128+(n+1)*(4.68-.128)/25;
+      const feet=aim([u,lane]),before=feet.clone();
+      coll.push(feet,.35,dem+h+.5);
+      const shift=feet.sub(before);
+      const v=lane+shift.z*c-shift.x*s;
+      if (lane===2.77||lane===3.16)assert.equal(v,lane);
+      else assert.ok(v>=2.64&&v<=3.32,'inside the rails '+[n,lane,v]);
+      const length=sight(u+shift.x*c+shift.z*s,v,h,dir,0,.28,fit);
+      shortest=Math.min(shortest,length);
       assert.ok(length>2.5,'keep room behind the walker '+[n,v,dir,length]);
     }
   }
+  console.log('Shortest camera arm on the stairs',shortest);
   // Both bridges, the lower girder and a clear view across the court.
   for(const u of [3.13,21.66,2.33]){
     const point=aim([u,7.4]);
@@ -141,6 +153,27 @@ function colour(coord) {
   return Array.from(pixels.subarray(i, i + 3));
 }
 
+// Fixed light on the floor and first steps. The treads above the
+// pendants must be darker. The anti-slip strip reflects more than the
+// concrete behind it. None of this light is cut into the daytime colour.
+function reflected(x,y,z) {
+  const surface=ray(at(x,y,z),down,.8);
+  assert.ok(surface&&surface.uv1,'night floor at '+[x,z]);
+  const [r,g,b]=colour(surface.uv1);
+  assert.ok(r>=g&&g>=b,'warm lamps');
+  return r;
+}
+const lightLine=reflected(10.47,.62,7.8);
+assert.ok(lightLine>30&&lightLine<160);
+// The cable above the sixth tread used to pass between the walking
+// camera and the player. Keep the fixtures, but outside the flight.
+assert.ok(!ray(at(10.47,2.9,2.98),up,1.8));
+for(const u of [10.47,15.98]){
+  const fixture=ray(at(u,3.7,4.438),up,1);
+  assert.ok(fixture&&colour(fixture.uv1)[0]>191,'pendant by the stair at '+u);
+}
+assert.ok(reflected(8.84,.62,2.94)>reflected(8.96,.62,2.94));
+assert.ok(reflected(8.96,.62,2.94)>reflected(15.93,5.02,2.94));
 const lamp=ray(at(9.41,2,.67),up);
 assert.ok(lamp&&Math.abs(lamp.point.y-4.403)<.005);
 assert.ok(colour(lamp.uv1)[0]>191);

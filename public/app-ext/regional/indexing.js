@@ -59,7 +59,7 @@ export function districtLeaves(table, pages, bounds) {
         box[0] < leaf[0] || box[1] < leaf[1] || box[2] > leaf[2] || box[3] > leaf[3]) {
       throw Error('Invalid district bounds');
     }
-    return [...box, leaf.at(-1)];
+    return [...box, leaf[leaf.length - 1]];
   });
 }
 

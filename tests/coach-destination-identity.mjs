@@ -23,7 +23,7 @@ for (const r of routes.values()) {
     byOrigin.get(id).push(r);
   }
 }
-const separations = new Set(), split = [], edge = { id: 1, stopS: 100, L: 200, pts: [0, 0, 200, 0], cumLen: [0, 200] };
+const separations = new Set(), taein = [], split = [], edge = { id: 1, stopS: 100, L: 200, pts: [0, 0, 200, 0], cumLen: [0, 200] };
 let paired = 0, checks = 0;
 for (const [from, trips] of byOrigin) {
   const seen = new Map(), duplicates = new Map();
@@ -49,6 +49,18 @@ for (const [from, trips] of byOrigin) {
     const options = places.filter(p => p.name === name);
     if (d <= 1110) {
       assert.equal(options.length, 1);
+      if (name === '태인') {
+        assert.equal(d, 0);
+        taein.push(ix.s[from][0]);
+        const [place] = options;
+        service.select(name, place);
+        for (const pass of service.passes) {
+          const downstream = pass.r.calls.slice(pass.r.calls.indexOf(from) + 1);
+          assert.equal(service.goesTo(pass), downstream.some(i => ix.s[i][0] === name));
+          checks++;
+        }
+        service.wish = '';
+      }
       paired++;
       continue;
     }
@@ -78,7 +90,8 @@ for (const [from, trips] of byOrigin) {
     service.wish = '';
   }
 }
-assert.deepEqual(split.sort(), ['장계→안성', '장수→안성', '광주→안성', '대전→안성', '전주→태인', '완산동→태인'].sort());
+assert.deepEqual(split.sort(), ['장계→안성', '장수→안성', '광주→안성', '대전→안성'].sort());
+assert.deepEqual(taein.sort(), ['전주', '완산동'].sort());
 assert.ok(paired > 20 && checks > 100);
 console.log({ split, paired, checks, separations });
 

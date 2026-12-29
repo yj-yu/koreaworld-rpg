@@ -47,7 +47,7 @@ export async function regionalGuide(action, options) {
     return portGuide(port ? query.slice(port[0].length) : '', options);
   }
   if (!query && action.startsWith('scope:')) throw Error('Stale service search');
-  const kind = Object.hasOwn(labels, action) ? action : null;
+  const kind = Object.prototype.hasOwnProperty.call(labels, action) ? action : null;
   const head = action === 'menu' || (!kind && !query) ? controls(kind, query) :
     '<nav class=kr><button data-region=close>뒤로</button><button data-region=menu>종류 선택</button><b>' +
     (kind ? labels[kind] : '이름 앞부분으로 찾기') + '</b></nav>';

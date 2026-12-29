@@ -32,6 +32,50 @@ function lowerDoor(u){
 // The two Busan sites are close enough for a single terrain update.
 // In Suwon the opening between the glazed side bays is a through route.
 await checkCameras({
+  'bupyeong-arts-center': {
+    closeViews:[
+      [[20.184,3.867,1,0,1.324],.55,2.686],
+      [[20.184,2.64,1,0,1.324],.645,3.45],
+      [[34.68,12.52,-1,0,1.324],.776,3.55],
+    ],
+    doors:[-5.528,0,5.528].flatMap(u=>[-1.266,-.422,.422,1.266].map(dx=>{
+      const t=1/Math.hypot(1,.15);
+      return [-.46+(u+dx)*t,39.245-(u+dx)*.15*t,.15*t,t,2.8];
+    })),
+    distance:4.73,
+    otherEntrances:[{
+      doors:[2.121,13.53].flatMap(v=>[-1.266,-.422,.422,1.266].flatMap(dx=>[
+        [20.184,v+dx,1,0,1.324],[34.68,v+dx,-1,0,1.324],
+      ])),
+      distance:3.872,
+    }],
+  },
+  'gunsan-arts-center': {
+    doors:[[-21.972,46.51],[-15.6,46.51],[-9.228,46.51],[41.023,41.706],[46.845,41.706]]
+      .flatMap(([u,v])=>[-1.347,-.449,.449,1.347].map(i=>[u+i,v,0,1,.744])),
+    distance:3.88,
+  },
+  'cheongju-arts-center': {
+    closeViews:[[[.34-1.2585,32.12,0,1,1.638],.55,4.69]],
+    doors:[-14.3,-6.98,.34].flatMap(u=>[-1.2585,-.4195,.4195,1.2585].map(x=>[u+x,32.12,0,1,1.638])),
+    distance:4.69,
+    // Sight along the arcade first. Looking straight in would meet
+    // the glazing behind it before the column footprints load.
+    posts:[[-10.64,35.814,1,0,1.638],
+      ...[-17.96,-10.64,-3.32,4].map(u=>[u,35.814,0,1,1.638])],
+  },
+  'seogwipo-arts-center': {
+    closeViews:[
+      [[-16.2,8.944,-1,0,1.91],.8,2.905],
+      [[-16.2,7.557,-1,0,1.91],.55,4.31],
+    ],
+    doors: Array.from({length:6},(_,i)=>[-29+(i-2.5)*1.154,1.981,0,1,1.91]),
+    distance:4.68,
+    otherEntrances:[{
+      doors:Array.from({length:4},(_,i)=>[-16.2,7.46+(i-1.5)*1.154,-1,0,1.91]),
+      distance:4.31,
+    }],
+  },
   'gwangju-science': {
     doors: [...[2.41,4.49,6.57].map(u=>[u,65.837,0,1,.35]),
       [4.49,65.837,.28,.96,.35]], distance:4.41,

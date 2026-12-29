@@ -215,13 +215,18 @@ try {
       gl.texImage2D(T, 0, t.colorSpace ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.generateMipmap(T);
       up.push([t, w, h, Math.floor(Math.log2(Math.max(w, h))) + 1]); t.size = [w, h]; t.source = { version: ++version };
     };
-    const read = t => { // what a shader sees of level 0
+    const read = t => { // what a shader sees, including the sRGB conversion
       const [w, h] = t.size, r = gl.createTexture(), f = gl.createFramebuffer(), p = gl.createProgram();
-      for (const [k, s] of [[gl.VERTEX_SHADER, '#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}'], [gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;uniform sampler2D s;out vec4 o;void main(){o=texelFetch(s,ivec2(gl_FragCoord),0);}']]) { const x = gl.createShader(k); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); }
+      const array = t.layer != null, fragment = array
+        ? 'uniform highp sampler2DArray s;uniform ivec2 at;out vec4 o;void main(){o=texelFetch(s,ivec3(ivec2(gl_FragCoord),at.x),at.y);}'
+        : 'uniform sampler2D s;out vec4 o;void main(){o=texelFetch(s,ivec2(gl_FragCoord),0);}';
+      for (const [k, s] of [[gl.VERTEX_SHADER, '#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}'], [gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;' + fragment]]) { const x = gl.createShader(k); gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); gl.deleteShader(x); }
       gl.linkProgram(p); gl.useProgram(p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T, r); gl.texStorage2D(T, 1, gl.RGBA8, w, h);
       gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T, r, 0); gl.viewport(0, 0, w, h);
-      gl.bindTexture(T, props.get(t).__webglTexture); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      const d = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return d;
+      if (array) gl.uniform2i(gl.getUniformLocation(p, 'at'), t.layer, t.lod);
+      gl.bindTexture(array ? gl.TEXTURE_2D_ARRAY : T, props.get(t).__webglTexture); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const d = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteTexture(r); gl.deleteFramebuffer(f); gl.deleteProgram(p); return d;
     };
     const off = (a, b) => { let e = 0; for (let i = 0; i < a.length; i++) e += (a[i] - b[i]) ** 2; return Math.sqrt(e / a.length); };
     let version = 0; const smooth = { name: 'smooth', colorSpace: 'srgb' }, holes = { name: 'holes', colorSpace: '' }, packed = { name: 'packed', colorSpace: '' }, noise = { name: 'noise', colorSpace: '' };
@@ -261,7 +266,17 @@ try {
       props.set(t, { __webglTexture: gl.createTexture() }); gl.bindTexture(T, props.get(t).__webglTexture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); t === names ? (gl.texStorage2D(T, 9, gl.SRGB8_ALPHA8, 256, 256), gl.texSubImage2D(T, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, c)) : gl.texImage2D(T, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(T); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(T, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
     };
-    const words = Array.from({ length: 16 }, (_, i) => cell(i * 20, 'Road ' + i)), names = { name: 'names', colorSpace: 'srgb', image: { width: 256, height: 256 } }, want = { name: 'want', colorSpace: 'srgb' };
+    const words = Array.from({ length: 16 }, (_, i) => cell(i * 20, 'Road ' + i)), names = Object.assign(new EventTarget(), { name: 'names', colorSpace: 'srgb', image: { width: 256, height: 256 } }), want = { name: 'want', colorSpace: 'srgb', image: names.image };
+    // Count even objects abandoned before their first bind. Failed packing must keep the original alone.
+    const live = new Set(), fixed = [], storage = gl.texStorage2D.bind(gl);
+    for (const kind of ['Texture', 'Framebuffer']) {
+      const make = gl['create' + kind].bind(gl), drop = gl['delete' + kind].bind(gl);
+      gl['create' + kind] = () => { const h = make(); live.add(h); return h; };
+      gl['delete' + kind] = h => { live.delete(h); drop(h); };
+    }
+    const only = (...kept) => { if (live.size !== kept.length || kept.some(t => !live.has(t))) throw Error('unexpected live textures or framebuffers: ' + live.size); };
+    gl.copyTexImage2D = () => { throw Error('reallocated storage while copying a texture'); };
+    gl.texStorage2D = (t, n, fmt, w, h) => { if (fmt === gl.SRGB8_ALPHA8) fixed.push([n, w, h].join('x')); storage(t, n, fmt, w, h); };
     const prior = reads;
     sheet(names, words); const old = props.get(names).__webglTexture, write = await stats.cells(names, 128, 32);
     noise.image = { width: 128, height: 128 };
@@ -275,14 +290,63 @@ try {
     }
     if (reads !== prior + 1) throw Error('expected one page of quality scores');
     const next = [...words]; next[5] = cell(200, 'New name'); next[14] = cell(90, 'Other'); sheet(want, next);
-    for (const i of [5, 14]) write(next[i], (i & 1) * 128, 224 - (i >> 1) * 32);
+    for (const i of [5, 14]) if (!write(next[i], (i & 1) * 128, 224 - (i >> 1) * 32)) throw Error('lost a live road sign');
     const cells = Array.from({ length: 9 }, (_, l) => off(level(names, l, 256 >> l, 256 >> l), level(want, l, 256 >> l, 256 >> l)));
     gl.bindTexture(T, props.get(names).__webglTexture); cells.push(gl.isTexture(old), gl.getTexParameter(T, gl.TEXTURE_WRAP_S) === gl.MIRRORED_REPEAT);
+    if (fixed.splice(0).sort().join() !== '6x32x32,8x128x32,9x256x256') throw Error('road sign storage was not allocated once per mip chain');
+    names.dispatchEvent(new Event('dispose'));
+    if (write(words[0], 0, 0)) throw Error('wrote to a retired sheet');
+    const reference = props.get(want).__webglTexture;
+    gl.deleteTexture(props.get(names).__webglTexture); only(reference);
     // The layers of an array.
     const A = gl.TEXTURE_2D_ARRAY, walls = { name: 'walls', colorSpace: '', image: { width: 128, height: 128, depth: 2 } }, pix = new Uint8Array(128 * 128 * 8).map((_, i) => 128 + 90 * Math.sin((i >> 2) / (i < 65536 ? 7 : 1000)) * (i % 4 === 3 ? 0 : 1));
     for (let i = 3; i < pix.length; i += 4) pix[i] = 255;
     props.set(walls, { __webglTexture: gl.createTexture() }); gl.bindTexture(A, props.get(walls).__webglTexture); gl.texStorage3D(A, 8, gl.RGBA8, 128, 128, 2); gl.texSubImage3D(A, 0, 0, 0, 0, 128, 128, 2, gl.RGBA, gl.UNSIGNED_BYTE, pix); gl.generateMipmap(A);
     const stacked = await stats.stack(walls); gl.bindTexture(A, props.get(walls).__webglTexture); const format = gl.getTexParameter(A, gl.TEXTURE_IMMUTABLE_LEVELS);
+    gl.deleteTexture(props.get(walls).__webglTexture); only(reference);
+    const repacked = stats.list.length;
+    if (await stats.cells(noise, 64, 32) || props.get(noise).__webglTexture !== originalNoise) throw Error('lost the uncompressed sign fallback');
+    const check = gl.checkFramebufferStatus.bind(gl);
+    gl.checkFramebufferStatus = () => gl.FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
+    try {
+      if (await stats.cells(want, 128, 32) || props.get(want).__webglTexture !== reference || !gl.isTexture(reference)) throw Error('adopted a sheet after setup failed');
+      if (fixed.splice(0).length !== 2) throw Error('expected a failure after allocating both temporary textures');
+    } finally { gl.checkFramebufferStatus = check; }
+    gl.deleteTexture(reference); only();
+    // Each facade has its own colour and gradient. Compare every mip as sampled, including the final 1x1.
+    const colour = { name: 'facades', colorSpace: 'srgb', image: walls.image };
+    for (let i = 0; i < pix.length; i += 4) pix.set([i < 65536 ? 210 : 32, 64 + ((i >> 3) & 63), i < 65536 ? 24 : 220, 255], i);
+    const facades = () => {
+      const tex = gl.createTexture(); props.set(colour, { __webglTexture: tex }); gl.bindTexture(A, tex);
+      gl.texStorage3D(A, 8, gl.SRGB8_ALPHA8, 128, 128, 2); gl.texSubImage3D(A, 0, 0, 0, 0, 128, 128, 2, gl.RGBA, gl.UNSIGNED_BYTE, pix); gl.generateMipmap(A);
+      return tex;
+    };
+    const sample = (layer, lod) => read(Object.assign(colour, { layer, lod, size: [128 >> lod, 128 >> lod] }));
+    const source = facades(), originals = [0, 1].map(layer => Array.from({ length: 8 }, (_, lod) => sample(layer, lod)));
+    if (off(originals[0][7], originals[1][7]) < 60 || !await stats.stack(colour) || gl.isTexture(source)) throw Error('sRGB layers missing');
+    if (fixed.splice(0).join() !== '8x128x128') throw Error('expected one sRGB staging texture for both layers');
+    for (const [layer, levels] of originals.entries()) for (const [lod, pixels] of levels.entries()) {
+      const rms = off(pixels, sample(layer, lod));
+      if (!(rms < 2)) throw Error('sRGB layer ' + layer + ', mip ' + lod + ', RMS ' + rms);
+    }
+    gl.deleteTexture(props.get(colour).__webglTexture); only();
+    const superseded = facades(), compiling = stats.stack(colour);
+    await Promise.resolve(); // first layer submitted, before the asynchronous quality check
+    const replacement = facades(); gl.deleteTexture(superseded);
+    if (await compiling || props.get(colour).__webglTexture !== replacement) throw Error('replaced a newer array');
+    gl.deleteTexture(replacement); only();
+    // Restoring a context creates a new upload queue, even if the renderer has not retired the old handles yet.
+    const retiring = facades(), pendingStack = stats.stack(colour);
+    await Promise.resolve();
+    globalThis.__koopTexUp = [];
+    if (await pendingStack || props.get(colour).__webglTexture !== retiring || !gl.isTexture(retiring)) throw Error('adopted a stack from a retired upload queue');
+    globalThis.__koopTexUp = up;
+    gl.deleteTexture(retiring); only();
+    // If even the last layer fails the quality check, keep the original array intact.
+    for (let i = pix.length / 2; i < pix.length; i += 4) pix.set([rnd(), rnd(), rnd(), 255], i);
+    const rough = facades();
+    if (await stats.stack(colour) || props.get(colour).__webglTexture !== rough || !gl.isTexture(rough)) throw Error('replaced a partly rejected stack');
+    gl.deleteTexture(rough); only();
     // The blocks as bytes: sent level by level they must give the same texture as the packed one.
     const encoder = M.createEncoder(gl, { bc7 }), plain = { name: 'plain', colorSpace: 'srgb' }, twin = { size: [128, 128] };
     while (!encoder.ready()) await new Promise(r => setTimeout(r, 20));
@@ -345,8 +409,14 @@ try {
     if (decisions !== 1) throw Error('unexpected fallback query count ' + decisions);
     gl.getQueryParameter = getQuery;
     const bytes = [encoder.name, e.levels.length, ...[0, 2, 4].map(l => off(level(plain, l, 128 >> l, 128 >> l), level(twin, l, 128 >> l, 128 >> l)))];
+    const existing = [...live];
+    sheet(names, words);
+    const retiredWriter = await stats.cells(names, 128, 32);
+    if (!retiredWriter || stats.list.length !== repacked + 5) throw Error('unexpected packing history');
     stats.stop();
-    return { bytes, cells, stacked, format, skipped, list, after, saved: stats.saved, again, red: [...red.subarray(0, 4)], repacked: stats.list.length, gl: gl.getError() };
+    only(...existing, props.get(names).__webglTexture);
+    if (retiredWriter(words[0], 0, 0)) throw Error('wrote a cell after stopping the packer');
+    return { bytes, cells, stacked, format, skipped, list, after, saved: stats.saved, again, red: [...red.subarray(0, 4)], repacked, gl: gl.getError() };
   }, bc7);
   if (!out) console.log(`[SKIP] texture packer: no ${bc7 ? 'BC7' : 'ASTC'} here`);
   else {

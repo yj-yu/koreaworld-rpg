@@ -51,7 +51,7 @@ function whyNot({ kind, tags, points }, [x, z], elsewhere) {
   if (tags['garden:type'] === 'roof_garden') return 'on a roof';
   if (Math.abs(area(points)) < LEAST[kind]) return 'too small';
   if (parks.near(points).some(P => inside(x, z, P))) return 'in a small park of the game';
-  return elsewhere(x, z);
+  return elsewhere(x, z, false, kind === 'garden' ? points : undefined);
 }
 
 const LAY = {

@@ -35,24 +35,27 @@ export function encodeSpeed(id, samples) {
   return Uint8Array.from(out);
 }
 
-// Returns { n, start: Uint32Array(SIDE * SIDE + 1) (first sample of each cell), data: Uint8Array (x, z, heading << 4 | limit / 10) }
+// Returns { n, start: Uint16Array or Uint32Array(SIDE * SIDE + 1) (first sample of each cell), data: Uint8Array (x, z, heading << 4 | limit / 10) }
 export function decodeSpeed(buffer) {
   const b = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   if (b.length < 4 || (b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24) !== SPEED_MAGIC) throw Error('Not a speed tile');
   let o = 4, n = 0, c = 0;
   const byte = () => { if (o >= b.length) throw Error('Truncated speed tile'); return b[o++]; };
   const u = () => { let v = 0, s = 1, k; do { k = byte(); v += (k & 127) * s; s *= 128; } while (k & 128); return v; };
-  const start = new Uint32Array(SIDE * SIDE + 1), data = new Uint8Array(b.length), runs = [];
+  // Every sample occupies three bytes. Bound the largest possible end
+  // offset before decoding so future denser packs cannot wrap at 65536.
+  const Offset = b.length - 4 < 65536 * 3 ? Uint16Array : Uint32Array;
+  const start = new Offset(SIDE * SIDE + 1), data = new Uint8Array(b.length);
   while (o < b.length) {
+    const first = c;
     c += u();
     const count = u();
     if (c >= SIDE * SIDE || !count || o + count * 3 > b.length) throw Error('Bad speed tile');
-    runs.push(c, n, count);
+    // Empty cells and the next populated cell all begin at n.
+    start.fill(n, first, c + 1);
     data.set(b.subarray(o, o + count * 3), n * 3);
     o += count * 3; n += count; c++;
   }
-  for (let i = 0, k = 0, cell = 0; cell <= SIDE * SIDE; cell++) {
-    if (k < runs.length && runs[k] === cell) { start[cell] = runs[k + 1]; i = runs[k + 1] + runs[k + 2]; k += 3; } else start[cell] = i;
-  }
+  start.fill(n, c);
   return { n, start, data: data.subarray(0, n * 3) };
 }

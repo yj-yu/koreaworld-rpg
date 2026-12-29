@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-arts-center",
+  "kind": "landmark",
+  "name": "Cheongju Arts Center (청주예술의전당)",
+  "files": [
+    "models/heroes/cheongju-arts-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4696964,
+    36.6420926
+  ],
+  "notes": "Original hall, screens and lighting by scripts/gen-cheongju-arts-center.mjs. OpenStreetMap contributors (ODbL), way 445887140. Roof profile, facade details and dimensions estimated. See audit/regional-landmarks/cheongju-arts-center.md."
+}

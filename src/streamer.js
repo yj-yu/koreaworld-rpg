@@ -683,7 +683,43 @@ export function decodeSurfaceTile(buf) {
   tileSources.set(tile, source);
   return tile;
 }
-export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null, cached, compact = false, current) {
+// Neighbours can finish in either order. Remember the rendered posts
+// (decimetres) only while the decoded tile is cached. Never request or
+// retain another DEM to complete a boundary. The second mesh owns it.
+const terrainRims = new WeakMap();
+function sharedRims(tile, pos, grids) {
+  const { tx, tz } = tile, rim = new Int16Array(404);
+  let joins, owned = 0;
+  for (let side = 0; side < 4; side++) {
+    const vertical = side >= 2, sign = side & 1 ? 1 : -1;
+    const other = grids.get(terrainTileKey(tx + (vertical ? sign : 0), tz + (vertical ? 0 : sign)));
+    const match = tileSources.get(other)?.spine === HAN_RIVER_SPINE && terrainRims.get(other);
+    const prev = match?.rim;
+    const a = side * 101, b = (side ^ 1) * 101;
+    let diff = !!(tile.fine || other?.fine);
+    const first = sign < 0 ? 0 : vertical ? 100 : 10100;
+    for (let i = 0; i <= 100; i++) {
+      rim[a+i] = Mr(pos[(first + i*(vertical ? 101 : 1))*3+1]*10);
+      if (prev && rim[a+i] !== prev[b+i]) diff = true;
+    }
+    // A rebuild must not draw a second copy over a neighbour's face.
+    if (prev && diff && !(match.owned & (1 << (side ^ 1)))) {
+      owned |= 1 << side;
+      // Always compare west to east or south to north, including
+      // when revisiting a previously evicted tile in the other order.
+      const x = tx + (side === 3 ? 1 : 0), z = tz + (side === 1 ? 1 : 0);
+      const here = { grid: rim.subarray(a, a+101), fine: tile.fine };
+      const there = { grid: prev.subarray(b, b+101), fine: other.fine };
+      (joins ||= []).push(side === 0 || side === 3
+        ? { x, z, vertical, from: here, to: there }
+        : { x, z, vertical, from: there, to: here });
+    }
+  }
+  terrainRims.set(tile, { rim, owned });
+  return joins;
+}
+export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null, cached, compact = false, grids, current) {
+  if (current && !current()) return null;
   // Regional meshes read the unmodified DEM. A Han bank correction sets wf
   // and can change both cover and height, so never borrow that surface here.
   const source = tileSources.get(buf);
@@ -751,12 +787,13 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
   const cx = (x0 + x1) * .5, cy = (y0 + y1) * .5, cz = (z0 + z1) * .5; let r2 = 0;
   for (k = 0; k < pos.length; k += 3) r2 = Mx(r2, (pos[k] - cx) ** 2 + (pos[k + 1] - cy) ** 2 + (pos[k + 2] - cz) ** 2);
   const base = { tx, tz, empty: false, pos, norm, col, idx, bs: [cx, cy, cz, r2 ** .5], lake };
-  if (!fine?.size) return base;
+  const rims = isSeoul && reuse && grids && stp === 100 && sharedRims(cached, pos, grids);
+  if (!fine?.size && !rims) return base;
   // Only the WebGL pool consumes prepared ranges. Native exports, map
   // tools and non-pooled clients keep the full source order and normals.
   const meter = await import(/* @vite-ignore */ new URL('lib/meter-mesh.js', globalThis.process?.versions?.node ? import.meta.url.replace(/\/src\/.*$/, '/public/') : document.baseURI).href);
-  return current ? meter.drawMeter(base, fine, bX, bZ, stp, compact && 'packed', current) :
-    meter.refineMeter(base, fine, bX, bZ, stp, compact && 'packed');
+  return current ? meter.drawMeter(base, fine, bX, bZ, stp, compact && 'packed', current, rims) :
+    meter.refineMeter(base, fine, bX, bZ, stp, compact && 'packed', rims);
 }
 
 function recipeTex(k) {
@@ -3023,7 +3060,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (!i && !tCur(k, tk)) return;
     stages.dem(k, tk, 'mesh');
     const current = () => i || (tCur(k, tk) && !(hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500)));
-    const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY, tDataC.get(k), SMALL && lodCfg === UI.lods.low, shell?.ready && tSet.has(k) ? current : null);
+    const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY, tDataC.get(k), SMALL && lodCfg === UI.lods.low, tDataC, shell?.ready && tSet.has(k) ? current : null);
     if (!b) return tClr(k, tk);
     if (!tSet.has(k)) await krMod?.dressTile?.(b, COVER_COL);
     if (!current()) return drop(b, preparedFields), tClr(k, tk);

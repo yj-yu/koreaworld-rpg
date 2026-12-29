@@ -99,7 +99,7 @@ function validate(row, sources, kind) {
   if (!Array.isArray(row)) throw Error('Invalid regional destination');
   const name = row[0], x = row[1], z = row[2], type = row[3];
   if (typeof name !== 'string' || !name || name.length > 100 || (!ordinary.test(name) && unsafe.test(name)) ||
-      !Number.isFinite(x) || !Number.isFinite(z) || !Object.hasOwn(sources, type) ||
+      !Number.isFinite(x) || !Number.isFinite(z) || !Object.prototype.hasOwnProperty.call(sources, type) ||
       (kind && type !== kind)) throw Error('Invalid regional destination');
 }
 
@@ -171,7 +171,8 @@ export async function lookup(index, { kind, query, pos, romanize, signal, area, 
       break;
     }
     signal.throwIfAborted();
-    const rows = await get(table[page].at(-1), signal, assetUrl);
+    const leaf = table[page];
+    const rows = await get(leaf[leaf.length - 1], signal, assetUrl);
     signal.throwIfAborted();
     count++;
     const start = kind ? 0 : lowerBound(rows, mixed ? mixed.low : prefix, key, index.sources);
@@ -235,7 +236,7 @@ export async function lookup(index, { kind, query, pos, romanize, signal, area, 
     result.unread = { page: startPage + count, lower: plan[startPage + count].distance };
   }
   if (cursor && available > limit) {
-    const score = best.at(-1).score;
+    const score = best[best.length - 1].score;
     let ties = cursor.score === score ? cursor.ties : 0;
     for (const item of best) if (item.score === score) ties++;
     result.next = { page: startPage, budget, score, ties };

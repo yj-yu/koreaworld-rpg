@@ -7,7 +7,7 @@ export function turn(action, previous, pos) {
   const pager = previous?.pager;
   if (action === 'district:next' || action === 'district:prev') {
     const forward = action === 'district:next';
-    const current = forward ? pager?.next : pager?.history.at(-1);
+    const current = forward ? pager?.next : pager?.history[pager.history.length - 1];
     if (!current) throw Error('Bad district page');
     const history = forward ? [...pager.history, pager.current] : pager.history.slice(0, -1);
     return { action: pager.action, pos: pager.pos, current, history };
@@ -65,7 +65,7 @@ export async function batch(index, table, total, pager, options, io) {
   if (direct) available = total - current.start;
   const start = current.start + result.rows.length;
   if (available > result.rows.length) {
-    const score = distance(result.rows.at(-1));
+    const score = distance(result.rows[result.rows.length - 1]);
     let n = score === current.distance ? current.ties : 0;
     for (const row of result.rows) if (distance(row) === score) n++;
     // Equal distances still need the original source order.
@@ -81,6 +81,13 @@ export async function batch(index, table, total, pager, options, io) {
   return result;
 }
 
+// The picker follows spatial pages only. A full catalog also holds two
+// nationwide name tables, literal matches and landing aliases. Let them
+// go before loading the first province, without pruning the shared input.
+function pickerIndex({ version, areas, districts, nearby, sources }) {
+  return { version, areas, districts, nearby, sources };
+}
+
 // A result page can point back to the district through the action itself.
 // Retain the index and at most one province only while browsing this mode.
 export async function openDirectory(action, options, io = { loadIndex, loadPage, lookup }) {
@@ -91,7 +98,7 @@ export async function openDirectory(action, options, io = { loadIndex, loadPage,
   if (!/^district:(open|\d+(?::\d+(?::[a-z]+)?)?)$/.test(action)) throw Error('Bad district action');
   const [, target, area, kind] = action.split(':');
   const cached = previous?.district;
-  const index = cached?.index ?? await io.loadIndex(signal);
+  const index = cached?.index ?? pickerIndex(await io.loadIndex(signal));
   signal.throwIfAborted();
   const provinces = index.districts;
   if (!Array.isArray(provinces) || !Array.isArray(index.areas)) throw Error('Missing district index');
@@ -131,7 +138,7 @@ export function checkedDistrict(index, labels, district) {
   const kinds = new Set();
   let sum = 0;
   for (const [key, n, pages] of categories) {
-    if (!/^[a-z]+$/.test(key) || !Object.hasOwn(labels, key) || kinds.has(key) ||
+    if (!/^[a-z]+$/.test(key) || !Object.prototype.hasOwnProperty.call(labels, key) || kinds.has(key) ||
         !Number.isSafeInteger(n) || n < 1 || !Array.isArray(pages) || !pages.length ||
         pages.some((p, i) => !Number.isInteger(p) || !index.nearby[key]?.[p] || (i && p <= pages[i - 1]))) {
       throw Error('Invalid district category');

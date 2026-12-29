@@ -149,6 +149,13 @@ assert.equal(count,11139);
 assert.equal(tiles,105);
 assert.throws(()=>decodeTerrainTile(largest.subarray(0,-1)));
 const mesh=await buildTerrainTileMesh(largest,true,true);
-assert.equal(mesh.idx.length,60000+14850*decodeTerrainTile(largest).fine.size);
+// The largest survey has 126 additional vertical faces. The full
+// ground triangulation keeps the original vertex and index ranges.
+const size=decodeTerrainTile(largest).fine.size;
+const first=60000+14850*size,top=101*101+2601*size;
+assert.equal(mesh.idx.length,first+3*126);
+assert.equal(mesh.pos.length,3*(top+144));
+assert(mesh.idx.subarray(0,first).every(i=>i<top));
+assert(mesh.idx.subarray(first).every(i=>i>=top && mesh.norm[3*i+1]===0));
 for(const a of [mesh.pos,mesh.norm,mesh.col])assert(a.every(Number.isFinite));
 console.log({count,tiles,joins,old,max});

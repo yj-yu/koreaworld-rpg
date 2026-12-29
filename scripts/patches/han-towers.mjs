@@ -228,12 +228,31 @@ function lines(shapes){
   return out;
 }
 
+// Recessed twin windows on the hotel/residential finish while the model loads.
+// Use the night bays and existing UV derivatives. Fade to the original bands
+// when either axis has fewer than six pixels, or the evening lights take over.
+const bands='   diffuseColor.rgb*=mix(.82,.71+.21*pane,detail);';
+const daylight=`
+   float bandShade=mix(.82,.71+.21*pane,detail);
+   float footprint=max(aa.x*1.23,aa.y*1.37);
+   if(s==2.&&footprint<.18&&totalEmissiveRadiance.r<.35){
+    float x=abs(fract(bay.x)-.5),w=max(.012,aa.x*.74);
+    float glass=smoothstep(.035-w,.035+w,x)*(1.-smoothstep(.35-w,.35+w,x));
+    float nearBay=(1.-smoothstep(.07,.18,footprint))*(1.-smoothstep(0.,.35,totalEmissiveRadiance.r));
+    vec3 wall=mix(vec3(.98),vec3(.42,.54,.67),glass*pane);
+    diffuseColor.rgb*=mix(vec3(bandShade),wall,nearBay);
+   }else diffuseColor.rgb*=bandShade;`.slice(1);
+
 export function nightTowers(data) {
   const {lights,walls}=data.skyline;
   const old=lights.indexOf('   // Light visible across the Han.');
   const end=lights.indexOf('   totalEmissiveRadiance*=lamp;');
   assert.ok(end>0);
-  const base=lights.slice(0,old<0?end:old).trimEnd();
+  let base=lights.slice(0,old<0?end:old).trimEnd();
+  if(!base.includes(daylight)){
+    assert.equal(base.split(bands).length,2,'Expected one skyline wall finish');
+    base=base.replace(bands,daylight);
+  }
   const finishes={...walls,'63-building':[-15,-15,-15,0,0],'namsan-tower':[-16,-16,-16]};
   for(const id of ['parc1','lg-twin-towers'])finishes[id]=walls[id].map(t=>t===12?18:t);
   finishes['ifc-parc1']=walls['ifc-parc1'].map(face=>Array.isArray(face)?face.map(t=>t===1?17:t):face);

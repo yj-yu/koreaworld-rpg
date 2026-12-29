@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3557,
-  "layer2Assets": 3452,
+  "totalAssets": 3558,
+  "layer2Assets": 3453,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -61689,17 +61689,17 @@
     {
       "path": "models/heroes/seongsu-yeonbang.glb",
       "watermarkId": "models/heroes/seongsu-yeonbang.glb",
-      "sha256": "e0222793422c5839e4b2ac0553c113cb390f66af282a891b8d1e2b44b39b3515",
-      "bytes": 913020,
+      "sha256": "65669bdad73ca5ffecab775d757a1aabe13d30325470961174b40936e8255c8c",
+      "bytes": 883612,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 2157,
-      "matchedBits": 1720,
-      "matchRate": 0.797404,
-      "zScore": 27.625,
-      "tris": 16988,
+      "geomBits": 2129,
+      "matchedBits": 1707,
+      "matchRate": 0.801785,
+      "zScore": 27.8494,
+      "tris": 16984,
       "quantTransforms": [
         {
           "s": [
@@ -62238,6 +62238,35 @@
             -39.7563248,
             4.67999983,
             -25.9744015
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/seoul-maru.glb",
+      "watermarkId": "models/heroes/seoul-maru.glb",
+      "sha256": "615a1f08fff3952601271284184a52385ebdb6f8227ecc98d501f86afdefbdfe",
+      "bytes": 238560,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 935,
+      "matchedBits": 817,
+      "matchRate": 0.873797,
+      "zScore": 22.8597,
+      "tris": 7683,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0008,
+            0.0008,
+            0.0008
+          ],
+          "t": [
+            0,
+            0,
+            0
           ]
         }
       ]

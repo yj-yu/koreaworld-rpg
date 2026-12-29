@@ -25,10 +25,14 @@ for (const [id, [name, x, z]] of s.entries()) {
   covered.add(id);
   districts.add(words);
 }
-assert.equal(linked, 423);
+assert.equal(linked, 424);
+for (const [name, x, z] of s.filter(([name]) => ['태인', '신태인'].includes(name))) {
+  const expected = name === '태인' ? '태인터미널' : '신태인공용버스터미널';
+  assert.equal(terminalOf(all, { name, x, z }).name, expected);
+}
 const [, jx, jz] = s.find(([name]) => name === '진도');
 assert.equal(terminalOf(all, { name: '진도', x: jx, z: jz }).name, '진도공용터미널');
-assert.equal(covered.size, 187);
+assert.equal(covered.size, 186);
 const near = { name: '안성', x: 59642, z: 188549 };
 assert.match(tagPlaces([near], all)[0].words, /무주군/);
 const [name, x, z] = s[[...covered][0]];

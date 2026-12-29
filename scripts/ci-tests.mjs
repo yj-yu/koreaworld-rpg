@@ -230,6 +230,8 @@ const shared = new Map(Object.entries({
   'src/shell-pool.js': ['heap-audit', 'stream-shell-prepare'],
   'public/lib/tile-ready.js': ['stream-shell-prepare', 'flight-streaming', 'meter-mesh'],
   'public/lib/meter-mesh.js': ['meter-mesh', 'terrain-mesh-reuse', 'stream-shell-prepare'],
+  'public/lib/meter-seams.js': ['meter-mesh', 'terrain-mesh-reuse', 'stream-shell-prepare'],
+  'src/meter-seams.js': ['meter-mesh', 'terrain-mesh-reuse'],
   'src/meter-mesh.js': ['meter-mesh'],
   'public/lib/clusters.js': ['stream-shell-prepare', 'webgpu-cull', 'flight-streaming'],
   'public/lib/facade-grid.js': ['skyline-light', 'flight-streaming'],

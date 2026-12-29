@@ -396,6 +396,23 @@ gM*=tFs;\
 // Jeju: the cones and the coast are turf over scoria and tuff. No pale granite there below Hallasan's cliffs, only on what is steeper than some 50 degrees.
 float tJj=mix(1.,1.-S(.5,.66,tN.y+(tMc-.5)*.08),step(430000.,vTrW.z)*(1.-S(1100.,1400.,vTrW.y)));gM*=tJj;
 tRk*=tFs*tJj;\
+// Only cut faces from meter-seams have horizontal normals. On an
+// upright surface the usual ground projection would stretch one
+// texel all the way up. Illustrative stone courses, not survey data.
+if(tN.y==0.&&tRk>.99){
+  vec2 run=vec2(dot(abs(tN.zx),vTrL.xz),vTrW.y);
+  vec2 px=max(fwidth(run),vec2(.001));
+  vec2 cell=run*vec2(1.,2.);
+  cell.x+=.5*mod(floor(cell.y),2.);
+  vec2 edge=(.5-abs(fract(cell)-.5))*vec2(1.,.5);
+  vec2 line=(1.-smoothstep(vec2(.005),vec2(.005)+px,edge))*min(vec2(1.),.012/px);
+  float farEdge=max(px.x,px.y);
+  float block=(trH(floor(cell))-.5)*(1.-S(.06,.36,farEdge));
+  float sand=(trN(run*45.)-.5)*(1.-S(.006,.029,farEdge));
+  float stain=trN(run*vec2(1.,.25));
+  tB=vec3(.435,.421,.392)*(.91+.19*stain+.27*block+.42*sand)*(1.-.6*max(line.x,line.y));
+  tRk=0.;gM=0.;
+}
 // The grain of rock is worked out only where rock shows: flat city ground has none.
 float tSt=.5,tCk=1.,gEx=.5,gBn=.5,gGr=.5,gJw=0.,gJf=0.,gJn=0.,gFr=0.,gCr2=0.,gRn=0.;
 if(tRk>0.){

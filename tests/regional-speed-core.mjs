@@ -24,6 +24,30 @@ assert.throws(() => encodeSpeed('2_-1', [{ x: 0, z: 0, h: 0, kmh: 50 }]), /outsi
 assert.throws(() => encodeSpeed('2_-1', [{ x: X0 + 1, z: Z0 + 1, h: 0, kmh: 55 }]), /Bad sample/);
 assert.throws(() => decodeSpeed(new Uint8Array([1, 2, 3, 4])), /Not a speed tile/);
 assert.throws(() => decodeSpeed(bytes.subarray(0, bytes.length - 2)), /speed tile/);
+// Cell spans must include empty stretches and the sentinel after the last cell.
+const bookends = decodeSpeed(encodeSpeed('0_0', [
+  { x: 250, z: 0, h: 0, kmh: 30 },
+  { x: TILE - 1, z: TILE - 1, h: 8, kmh: 60 },
+]));
+assert.equal(bookends.start.BYTES_PER_ELEMENT, 2);
+assert.equal(bookends.start.length, 4097);
+assert.equal(bookends.start[0], 0);
+assert.equal(bookends.start[1], 0);
+assert.ok(bookends.start.subarray(2, 4096).every(n => n === 1));
+assert.equal(bookends.start[4096], 2);
+assert.ok(decodeSpeed(encodeSpeed('0_0', [])).start.every(n => n === 0));
+// Synthetic dense tile with 65536 samples in cell 0. The end must not wrap.
+const dense = new Uint8Array(8 + 65536 * 3);
+dense.set(bytes.subarray(0, 4));
+dense.set([0, 128, 128, 4], 4);
+for (let i = 0; i < 65536; i++) {
+  const xy = i >> 4;
+  dense.set([xy % 250, Math.floor(xy / 250), (i & 15) << 4 | 5], 8 + i * 3);
+}
+const wide = decodeSpeed(dense);
+assert.equal(wide.start[0], 0);
+assert.ok(wide.start.subarray(1).every(n => n === 65536));
+assert.equal(wide.data.length, 65536 * 3);
 console.log('[PASS] 1. tile codec');
 
 // 2. the limit at a point of a road

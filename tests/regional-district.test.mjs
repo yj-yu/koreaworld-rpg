@@ -93,3 +93,20 @@ test('a cancelled province response cannot trigger spatial requests', async () =
   await assert.rejects(browse('1:2:school'), { name: 'AbortError' });
   assert.equal(visits.length, 2);
 });
+
+test('county paging works without newer WebView built-ins', async () => {
+  const { browse } = fixture();
+  const at = Array.prototype.at, own = Object.hasOwn;
+  try {
+    Array.prototype.at = Object.hasOwn = undefined;
+    const start = await browse('1:3:school');
+    const next = await browse('next');
+    const back = await browse('prev');
+    assert.notDeepEqual(next.rows, start.rows);
+    assert.deepEqual(back.rows, start.rows);
+    assert.match(back.head, /남해군/);
+  } finally {
+    Array.prototype.at = at;
+    Object.hasOwn = own;
+  }
+});

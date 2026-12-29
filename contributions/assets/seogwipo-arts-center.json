@@ -1,0 +1,19 @@
+{
+  "id": "seogwipo-arts-center",
+  "kind": "landmark",
+  "name": "Seogwipo Arts Center (서귀포예술의전당)",
+  "files": [
+    "models/heroes/seogwipo-arts-center.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.5504488,
+    33.246518
+  ],
+  "notes": "Original model and surface maps by scripts/gen-seogwipo-arts-center.mjs. OpenStreetMap contributors (ODbL), ways 375045063 and 375045064. Contours, entrances and site grading estimated. See audit/regional-landmarks/seogwipo-arts-center.md."
+}

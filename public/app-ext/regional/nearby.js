@@ -39,7 +39,7 @@ function walkingPages(boxes, overrides, pos, ids) {
 function candidates(index, kind, pos, radius) {
   const entry = index.groups?.[kind];
   if (index.version !== 1 || index.radius !== radius || !Array.isArray(entry) ||
-      !Object.hasOwn(index.sources ?? {}, kind)) throw Error('Unknown nearby catalog');
+      !Object.prototype.hasOwnProperty.call(index.sources ?? {}, kind)) throw Error('Unknown nearby catalog');
   const [boxes, overrides] = entry;
   if (!Array.isArray(boxes) || boxes.length > (radius === 1000 ? 48 : 12) || !overrides) throw Error('Invalid nearby boxes');
   const ids = radius === 1000 ? [] : null;

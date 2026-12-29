@@ -21,6 +21,25 @@ for (const kind of ['highway', 'intercity', 'airport']) {
 }
 assert.ok(oneWay.size > 0);
 
+// Two timetable identifiers serve Taein. The source previously located
+// the express terminal at Sintaein (TSB309001205), over 6 km away.
+{
+  const directory = read('public/data/intermodal/directory.json');
+  const ids = name => directory.stops.flatMap(([label], i) => label === name ? [i] : []);
+  const taein = ids('태인'), sintaein = ids('신태인');
+  const linked = (a, b) => directory.walks.some(([i, j]) =>
+    (i === a && j === b) || (i === b && j === a));
+  assert.equal(taein.length, 2, 'retain both passenger identifiers');
+  assert.ok(linked(...taein), 'Taein services share a walkable transfer');
+  const bay = sintaein.find(i => i < stops.length);
+  const station = sintaein.find(i => i >= stops.length);
+  assert.ok(linked(bay, station), 'keep the real Sintaein rail connection');
+  for (const i of taein) {
+    assert.equal(linked(i, bay), false);
+    assert.equal(linked(i, station), false);
+  }
+}
+
 // Construct the independently expected departure counts by directed stop
 // pattern. A reverse service needs its own entry or a two-way declaration.
 const expected = new Map(), actual = new Map();

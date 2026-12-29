@@ -221,7 +221,7 @@ function resolveArea(index, words, romanize, kind, cache, allowInitials = !!kind
   }
   let locality = words.join('').replaceAll('-', '');
   const literalLabel = locality;
-  if (locality.includes(',') || /^(city|county|district)$/.test(words.at(-1))) {
+  if (locality.includes(',') || /^(city|county|district)$/.test(words[words.length - 1])) {
     locality = englishLocality(words);
     if (!locality) return;
   }
@@ -312,7 +312,7 @@ async function servicePlan(index, selection, options, io) {
     leaves.forEach((box, i) => {
       const page = pages[i], prior = boxes.get(page);
       boxes.set(page, prior ? [Math.min(prior[0], box[0]), Math.min(prior[1], box[1]),
-        Math.max(prior[2], box[2]), Math.max(prior[3], box[3]), box.at(-1)] : box);
+        Math.max(prior[2], box[2]), Math.max(prior[3], box[3]), box[box.length - 1]] : box);
     });
   }
   return { table: [...boxes.values()], total };
@@ -406,7 +406,9 @@ async function tryAlias(index, options, get, expanded, ranges = index.ko, facili
     });
     if (literal.rows.length || literal.partial || literal.count !== 1) return literal;
     const pages = namePlan(ranges, expanded);
-    if (pages.length !== 1 || ranges[pages[0].page].at(-1) !== hash) return literal;
+    if (pages.length !== 1) return literal;
+    const range = ranges[pages[0].page];
+    if (range[range.length - 1] !== hash) return literal;
   }
   const result = await lookup(index, { ...options, query: expanded, facility }, leaf ? () => leaf : get);
   if (result.next) result.next.alias = true;
@@ -520,7 +522,7 @@ export async function browseNames(index, action, options, get) {
     const pager = previous?.pager;
     if (!pager || pager.query !== query) throw Error('Stale name search');
     const forward = action === 'names:next';
-    current = forward ? pager.next : pager.history.at(-1);
+    current = forward ? pager.next : pager.history[pager.history.length - 1];
     if (!current) throw Error('Invalid name page');
     history = forward ? [...pager.history, pager.current] : pager.history.slice(0, -1);
     pos = pager.pos;

@@ -23,6 +23,8 @@ import { site as sinhung } from '../public/app-ext/north-sinhung-form.js';
 import { createScenery as restaurant } from '../public/app-ext/north-sinhung-street.js';
 import { jangsusan } from '../public/app-ext/north-world.js';
 import { createScenery as hotelCourt } from '../public/app-ext/north-jangsusan-yard.js';
+import { kilju } from '../public/app-ext/north-world.js';
+import { createScenery as streamBridge } from '../public/app-ext/north-kilju.js';
 import { createScenery as riverside } from '../public/app-ext/north-kimchaek-river.js';
 import { createScenery as tiledHomes } from '../public/app-ext/north-kimchaek-lane.js';
 import { createScenery as beach } from '../public/app-ext/north-beach.js';
@@ -33,6 +35,8 @@ import { createScenery as rice } from '../public/app-ext/north-migok.js';
 import { createScenery as apples } from '../public/app-ext/north-kosan.js';
 import { createScenery as picking } from '../public/app-ext/north-apple-picker.js';
 import { createScenery as beds, plots } from '../public/app-ext/north-kitchen-gardens.js';
+import { eojeok } from '../public/app-ext/north-world.js';
+import { createScenery as riverFlats } from '../public/app-ext/north-eojeok.js';
 import { sindo } from '../public/app-ext/north-world.js';
 import { createScenery as marsh } from '../public/app-ext/north-sindo.js';
 import { createScenery as yard } from '../public/app-ext/north-yard.js';
@@ -181,7 +185,9 @@ try{
   }
   points.push([sinhung.x,sinhung.z],[sinhung.x+60,sinhung.z+55]);
   points.push([jangsusan.x,jangsusan.z]);
+  points.push([eojeok.x,eojeok.z],[eojeok.x-142,eojeok.z+157]);
   points.push([sindo.x,sindo.z],[sindo.x-28,sindo.z-71]);
+  points.push([kilju.x,kilju.z],[kilju.x-64,kilju.z+66]);
   points.push([washingStones.x,washingStones.z],[tiledLane.x,tiledLane.z]);
   const stationCourt=world.north.sites.find(p=>p.key==='namphoStation');
   const stationWalk=world.north.sites.find(p=>p.key==='namphoStreet');
@@ -3356,6 +3362,116 @@ try{
     assert.equal(scene.children.length,0);
     console.log('[PASS] Chimchon irrigation',tris,'triangles',bytes,'bytes,',dry,'of',field,'crop corners on farmland');
   }
+  // Eojeok. Test the raised floors, open bays, autumn colour
+  // and pump at the short end of the tallest building.
+  {
+    const {x,z,y,angle}=eojeok,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const at=(u,v)=>[x+u*c-v*s,z+u*s+v*c];
+    const n=world.north,place=n.places.find(p=>p.name==='의주군 어적도 살림집 (위치 추정)');
+    assert.equal(place?.en,'Eojeok Island Apartments, Uiju (approximate location)');
+    const [px,pz,heading]=n.view(place.name,place.x,place.z);
+    const [a,b]=at(-.357,37.42);
+    assert.ok(Math.hypot(a-px,b-pz)<.01);
+    assert.ok(Math.cos(Math.atan2(place.x-px,pz-place.z)+heading)>.999);
+    const previous=globalThis.__game,weather={mode:'clear'},saved=context.fillText;
+    const media=globalThis.matchMedia,pref={matches:false},near={x:px,z:pz};
+    let h=11;
+    try{
+      const numbers=new Set();
+      context.fillText=t=>numbers.add(t);
+      globalThis.__game={clockH:()=>h,weather};
+      globalThis.matchMedia=()=>pref;
+      const flats=riverFlats({T,scene,collider,sites:[eojeok]});
+      await flats.ready;
+      const field=scene.getObjectByName('KP Eojeok apartments');
+      const rider=scene.getObjectByName('KP Eojeok bicycle pump');
+      const floor=flats.surface.floor,fixed=collider.extra.length;
+      assert.ok(field&&rider&&!rider.visible&&fixed>base);
+      assert.deepEqual([...numbers],['1','2','3','4','5','6']);
+      const main=measure(field,true,false,true),actor=measure(rider,false);
+      const {geometry:g,material:m}=field;
+      let lights=0;
+      m.emissiveMap.addEventListener('dispose',()=>lights++);
+      const tris=main.tris+actor.tris,bytes=main.bytes+actor.bytes+m.emissiveMap.image.data.byteLength;
+      assert.ok(tris<=35000&&bytes<=2000000);
+      const step=(ms,k='summer',p=near,hour)=>flats.watch(()=>({k}),hour,p,ms);
+      const hit=(u,v)=>{
+        const [x,z]=at(u,v);
+        return !!collider.push({x,z},.399,y+.699);
+      };
+      const walk=(a,b,c,d)=>{
+        const steps=Math.ceil(Math.hypot(a-c,b-d)/.131);
+        let last;
+        for(let i=0;i<=steps;i++){
+          const [x,z]=at(a+(c-a)*i/steps,b+(d-b)*i/steps);
+          const h=Math.max(surfaceAt(x,z),floor(x,z)??-Infinity);
+          assert.ok(!collider.push({x,z},.399,h+.59));
+          if(i)assert.ok(Math.abs(h-last)<.172);
+          assert.notEqual(coverAt(x,z),3);
+          last=h;
+        }
+      };
+      step(0,'summer',rider.position);
+      assert.ok(!rider.visible&&!hit(10.44,-8.892));
+      step(250);
+      assert.ok(rider.visible&&hit(10.44,-8.892));
+      assert.ok(hit(25.22-2.918,-18.26)&&hit(25.22+18.79*.486,-18.26));
+      assert.equal(floor(...at(114,13)),undefined);
+      for(const span of [[0,52,0,-35],[44,32,-207,32],[1,0,-49,0],
+        [-1,-2.6,48,-2.6],[25.22,-3,25.22,-31],[25.28,-1,25.28,28],
+        [-174.14,39,-174.14,69]])walk(...span);
+      for(const side of [-1,1])for(const dir of [-1,1]){
+        const u=25.22+dir*18.79*.486;
+        walk(u,-18.26+side*12.54,u,-18.26+side*9.28);
+        assert.ok(Math.abs(floor(...at(u,-18.26+side*9.28))-y-.931)<.002);
+      }
+      const bone=id=>rider.skeleton.bones.find(b=>b.name===id);
+      const bar=bone('bar'),p=new T.Vector3();
+      for(let ms=420;ms<6480;ms+=120){
+        step(ms);
+        for(const s of [-1,1]){
+          const a=bone('shoulder'+s),b=bone('elbow'+s),hand=bone('grip'+s);
+          assert.ok(Math.abs(a.position.distanceTo(b.position)-.315)<.0001);
+          assert.ok(Math.abs(b.position.distanceTo(hand.position)-.306)<.0001);
+          assert.ok(hand.position.distanceTo(p.set(s*.108,0,0).add(bar.position))<.0001);
+        }
+        assert.ok(bar.position.y-.492>.03&&bar.position.y-.492<.59);
+      }
+      pref.matches=true;step(6780);
+      const still=bar.position.clone();
+      step(7150);
+      assert.ok(still.equals(bar.position));
+      pref.matches=false;
+      step(7790);
+      assert.ok(!still.equals(bar.position));
+      weather.mode='rain';step(8160);
+      assert.ok(!rider.visible&&!hit(10.44,-8.892)&&collider.extra.length===fixed);
+      const summer=g.attributes.color.array.slice();
+      step(8370,'autumn',near,22);
+      assert.ok(m.emissiveIntensity>0&&!rider.visible);
+      assert.notDeepEqual(g.attributes.color.array,summer);
+      weather.mode='clear';h=21;step(8580,'bare',near,10);
+      const winter=g.drawRange.count;
+      assert.ok(!rider.visible&&winter<g.index.count&&m.emissiveIntensity===0);
+      h=11;step(8790,'bare',{x:x+359,z});
+      assert.ok(!rider.visible&&g.drawRange.count<winter);
+      step(9000);
+      assert.ok(rider.visible&&g.drawRange.count===g.index.count);
+      assert.deepEqual(g.attributes.color.array,summer);
+      flats.dispose();flats.dispose();
+      assert.equal(floor(px,pz),undefined);
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      assert.equal(main.getReleased(),3);
+      assert.equal(actor.getReleased(),2);
+      assert.equal(lights,1);
+      console.log('[PASS] Eojeok, steps, pump, seasons and cleanup',tris,'triangles',bytes,'bytes');
+    }finally{
+      if(saved===undefined)delete context.fillText;else context.fillText=saved;
+      if(previous===undefined)delete globalThis.__game;else globalThis.__game=previous;
+      if(media===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=media;
+    }
+  }
   // Follow the two banks and cross the bridge. The cart, tractor,
   // regulator and harvested sheaves keep their own footprints.
   {
@@ -3877,6 +3993,100 @@ try{
     assert.equal(getReleased(),3);
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
+  }
+  // The existing road, both pavements and the underpass occupy four
+  // worker chunks at Kilju. Select the lower crossing by foot height.
+  {
+    const {x,z,y,angle}=kilju,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const at=(u,v)=>[x+u*c-v*s,z+u*s+v*c];
+    const n=world.north,place=n.places.find(p=>p.name==='길주읍 북쪽 개울다리 (위치 추정)');
+    assert.equal(place?.en,'Stream Bridge North of Kilju (approximate location)');
+    const [px,pz,yaw]=n.view(place.name,place.x,place.z);
+    const [a,b]=at(-20,-32);
+    assert.ok(Math.hypot(a-px,b-pz)<.01&&Math.cos(Math.atan2(x-px,pz-z)+yaw)>.999);
+    const previous=globalThis.__game,media=globalThis.matchMedia,pref={matches:false},weather={mode:'clear'};
+    globalThis.__game={clockH:()=>11,weather};
+    globalThis.matchMedia=()=>pref;
+    try{
+      const bank=streamBridge({T,scene,collider,sites:[kilju],terrain:n.terrain});
+      await bank.ready;
+      const stone=scene.getObjectByName('KP Kilju bridge'),bike=scene.getObjectByName('KP Kilju cyclists');
+      assert.ok(stone&&bike&&!bike.visible);
+      const fixed=collider.extra.length;
+      const solid=measure(stone,true,false,true),moving=measure(bike,false);
+      const tris=solid.tris+moving.tris,bytes=solid.bytes+moving.bytes;
+      assert.ok(tris<=35000&&bytes<=2000000);
+      const tick=(t,h=11,k='summer',pos=kilju)=>{
+        bank.watch(()=>({k}),h,pos);bank.frame(t,pos,h);
+      };
+      tick(0);
+      assert.ok(bike.visible&&fixed>base&&collider.extra.length===fixed+2);
+      const g=stone.geometry,full=g.index.count,green=g.attributes.color.array.slice();
+      assert.equal(g.drawRange.count,full);
+      const hit=(u,v,h)=>{
+        const [x,z]=at(u,v);
+        return !!collider.push({x,z},.399,h+.59);
+      };
+      for(const d of [-1,1]){
+        assert.ok(hit(0,d*7.678,y)&&hit(d*6.86,0,y-5.5));
+        assert.ok(!hit(0,d*7.678,y-5.5)&&!hit(d*6.86,0,y));
+      }
+      const walk=(u,v,a,b,low=false)=>{
+        let last;
+        const steps=Math.ceil(Math.hypot(a-u,b-v)/.147);
+        for(let j=0;j<=steps;j++){
+          const x=u+(a-u)*j/steps,z=v+(b-v)*j/steps,p=at(x,z);
+          const h=low?surfaceAt(...p,heightAt(...p)+.33,1.6):surfaceAt(...p);
+          assert.ok(Number.isFinite(h)&&!hit(x,z,h)&&coverAt(...p)!==3);
+          if(j)assert.ok(Math.abs(h-last)<.19);
+          if(low&&Math.abs(z)<7.7)assert.ok(surfaceAt(...p)-h>4.46);
+          last=h;
+        }
+      };
+      walk(-20,-32,-24.09,-12);walk(-23.4,-6.96,23.1,-6.96);
+      walk(-59,6.834,36,6.834);walk(-53,0,54,0);
+      walk(-3.214,-21.76,-3.214,26,true);walk(2.351,-21,2.351,16,true);
+      walk(-39.94,15,-39.94,27.9);walk(-39.94,27.9,-26.1,28.25);
+      const joints=Object.fromEntries(bike.skeleton.bones.map(b=>[b.name,b]));
+      const p=new T.Vector3(),q=new T.Vector3();
+      const pedal=joints['1/pedals'];
+      for(let i=1;i<=36;i++){
+        bank.frame(i*51,kilju,11);
+        for(const d of [-1,1]){
+          const foot=joints['1/shoe'+d];
+          p.set(.163*d,0,.149*d).applyQuaternion(pedal.quaternion).add(pedal.position);
+          q.set(.094,-.013,0).add(foot.position);
+          assert.ok(p.distanceTo(q)<.001);
+        }
+      }
+      pref.matches=true;
+      tick(2100,11,'autumn');
+      const spin=pedal.rotation.z;
+      assert.notDeepEqual(g.attributes.color.array,green);
+      const wet=stone.material.map.image.data.slice();
+      tick(2600,11,'bare');
+      assert.notDeepEqual(wet,stone.material.map.image.data);
+      assert.equal(spin,pedal.rotation.z);
+      assert.ok(g.drawRange.count<full);
+      weather.mode='rain';tick(2900);
+      assert.ok(!bike.visible&&collider.extra.length===fixed);
+      weather.mode='clear';tick(3100,20);
+      assert.ok(!bike.visible&&g.drawRange.start>0);
+      tick(3300,11,'summer',{x:0,z:0});
+      assert.ok(!bike.visible&&g.drawRange.count<full*.48);
+      tick(3500);
+      assert.deepEqual(wet,stone.material.map.image.data);
+      assert.ok(bike.visible&&g.drawRange.count===full);
+      assert.deepEqual(g.attributes.color.array,green);
+      bank.dispose();bank.dispose();
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      assert.equal(solid.getReleased(),3);assert.equal(moving.getReleased(),2);
+      console.log('[PASS] Kilju, upper and lower crossings, pedals and cleanup',tris,'triangles',bytes,'bytes');
+    }finally{
+      if(previous===undefined)delete globalThis.__game;else globalThis.__game=previous;
+      if(media===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=media;
+    }
   }
   // Kimchaek. Local relief, the two curbs, and the bridge still come
   // from the packed world. Keep both approaches clear at walking height.

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { refineMeter } from '../src/meter-mesh.js';
 import { drawMeter, prepareMeter } from '../public/lib/meter-mesh.js';
+import { rimLines } from '../public/lib/meter-seams.js';
 import { runs, packNormals } from '../public/lib/tile-ready.js';
 
 const base = {
@@ -118,7 +119,7 @@ assert.ok(packed.pos.length<reference.pos.length*.8,'omit unused survey vertices
 assert.equal(packed.idx.length,reference.idx.length);
 // The worker can discard unreferenced coarse samples too. Its local
 // offsets fit 16 bits even when the final vertex indices do not.
-const upload=refineMeter(land,patches,-1000,1000,size,true,true);
+const upload=refineMeter(land,patches,-1000,1000,size,true,undefined,true);
 const seen = new Set(), samples = new Set();
 assert.equal(upload.idx.length,reference.idx.length);
 assert.ok(upload.pos.length<packed.pos.length,'drop only unused coarse samples on upload');
@@ -140,8 +141,6 @@ assert.equal(new Set(upload.idx).size,samples.size);
 assert.ok(seen.size>65535);
 assert.equal(seen.size,packed.pos.length/3-coarse);
 assert.equal(refineMeter(land,null,0,0,size,'packed'),land);
-console.log('[PASS] Mobile survey mesh, unchanged samples, paving, winding and all metre seams');
-
 // Resolve every index back to its original attributes after the same
 // visibility grouping the WebGL pool used to do on the game thread.
 for (const low of [false,true]) {
@@ -183,3 +182,93 @@ try {
   assert.deepEqual(h,before);
 } finally { delete globalThis.document; }
 console.log('[PASS] Same indexed terrain in both profiles, transferred buffers and local fallback');
+
+// A 50 m square inside a 150 m tile, with a lower (or higher)
+// coarse mesh on every side. The step is a vertical face, never a
+// triangle through which a walker can see the underside of the road.
+const field = {
+  pos: new Float32Array(16*16*3), col: new Float32Array(16*16*3),
+  norm: new Float32Array(16*16*3), idx: new Uint16Array(15*15*6)
+};
+for (let k=0;k<256;k++) {
+  field.pos[3*k]=k%16*10;
+  field.pos[3*k+2]=Math.floor(k/16)*10;
+  field.norm[3*k+1]=1;
+}
+function cut(survey,mode) {
+  return refineMeter(field, new Map([[2049,survey]]), 0, 0, 15, mode);
+}
+function walls(m) {
+  const first=m.norm.findIndex((y,k)=>k%3===1 && y===0);
+  assert.ok(first>0);
+  const n=m.idx.findIndex(i=>i*3>=first-1);
+  assert.ok(n>0 && !(n%3));
+  let area=0;
+  const sides=new Set();
+  for (let k=n;k<m.idx.length;k+=3) {
+    const a=3*m.idx[k], b=3*m.idx[k+1], c=3*m.idx[k+2];
+    const {pos:p,norm:v}=m;
+    const ux=p[b]-p[a], uy=p[b+1]-p[a+1], uz=p[b+2]-p[a+2];
+    const vx=p[c]-p[a], vy=p[c+1]-p[a+1], vz=p[c+2]-p[a+2];
+    assert.equal(Math.abs(uz*vx-ux*vz),0);
+    const normal=(uy*vz-uz*vy)*v[a]+(ux*vy-uy*vx)*v[a+2];
+    assert.ok(normal>0,'non-empty face visible from the lower side');
+    area+=normal/2;
+    sides.add([v[a],v[a+2]].join());
+  }
+  return { count:(m.idx.length-n)/3, area, sides:sides.size };
+}
+for (const height of [200,-200]) {
+  const square=new Int16Array(2601).fill(height);
+  for (const mode of [false,true,'packed']) {
+    const m=cut(square,mode);
+    assert.deepEqual(walls(m),{count:400,area:400,sides:4});
+    const k=m.pos.length-408*3;
+    assert.equal(m.norm[k+2],-Math.sign(height),'north face points towards lower ground');
+    assert.equal(m.pos[k+1],height/100);
+  }
+}
+const saddle=new Int16Array(2601);
+saddle[24]=100; saddle[25]=-100;
+for(const mode of [false,'packed']){
+  const m=cut(saddle,mode);
+  assert.deepEqual(walls(m),{count:4,area:1.5,sides:2});
+  assert.ok(m.pos.includes(74.5),'split where the profiles cross');
+}
+// Sub-centimetre rounding between two 10 m posts should not add
+// thousands of almost flat faces or change the measured samples.
+const slope=new Int16Array(2601);
+for(let x=0;x<=50;x++) {
+  const value=Math.max(0,1-Math.abs(x-20)/10)*3;
+  slope[x]=Math.round(value);
+}
+field.pos[3*(5*16+7)+1]=.03;
+const rendered=cut(slope,false);
+assert.equal(rendered.idx.length,field.idx.length+14850);
+assert.ok(Math.abs(rendered.pos[3*(256+11)+1]-.003)<1e-6);
+assert.equal(slope[11],0);
+console.log('[PASS] Mobile survey mesh, paving, winding and all metre seams');
+
+// The worker only needs the measured side, including the very last post.
+// Never clone other patches or borrow a view of their complete buffer.
+for (const vertical of [false,true]) {
+  const x=-1, z=3, key=(x*20+(vertical?0:19))*2048+z*20+(vertical?19:0);
+  const data=Int16Array.from({length:2601+326},(_,i)=>i-100);
+  const link=key=>({grid:new Int16Array(101),fine:new Map([[key,data],[1234,new Int16Array(2601)]])});
+  const rims=[{x,z,vertical,from:link(vertical?key-2048:key),to:link(vertical?key:key-1)}];
+  const job=structuredClone(rimLines(rims));
+  assert.equal(rimLines(job),job);
+  assert.equal(rims[0].from.fine.size,2);
+  for(const side of ['from','to']) {
+    const rim=job[0][side];
+    assert.equal(rim.fine,undefined);
+    assert.equal(rim.lines.filter(Boolean).length,1);
+    const row=rim.lines[19];
+    assert.equal(row.buffer.byteLength,102);
+    for (let j=0;j<=50;j++) {
+      const i=vertical ? 51*j+(side==='from'?50:0) : j+(side==='from'?0:2550);
+      assert.equal(row[j],data[i]);
+    }
+  }
+}
+console.log('[PASS] Send only the 51 touching heights of each neighbouring patch');

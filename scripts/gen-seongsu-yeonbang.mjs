@@ -47,8 +47,47 @@ export function factorySite(){
   return {p,east,south,annex,x,z,dem,origin,fitHeight(){}};
 }
 
-// The brick, handrails and paving do not emit light. Keep a single
-// black sample for them and a separate, smaller row for the lit windows.
+// Fixed warm fixtures. The same positions drive the visible pendants,
+// the luminaires under the galleries and the night light on the paving.
+// Light levels are an artistic estimate, not surveyed photometry.
+const outer=2.22,opposite=12.51,rows=[5.02,10.47,15.98,19.51];
+// The two middle strings hang from the tie spanning the stair opening.
+// A run to the inner gallery cuts through the view down the steps.
+const stairStart=8.82,stairEdge=3.734,run=.288,steps=25,stop=stairStart+steps*run;
+const tie=stairEdge-.03;
+const cord=(x,n)=>mix(x>=stairStart&&x<=stop?tie:outer,opposite,n/12);
+const drop=i=>4.487-.57*sin(PI*i/12);
+const strips=[.593,opposite+1.3];
+const stripStart=i=>3.176+i*2.937;
+const main=[.452,23.17,.061,14.522];
+const lightMap=(u,v)=>[(v-main[2])/(main[3]-main[2]),(u-main[0])/(main[1]-main[0])];
+
+function incident(x,z,y){
+  // Lambertian falloff on a horizontal receiver. Use the broad light of
+  // the fixed overhead fixtures only. No glowing path after a shop closes.
+  const fall=(l,r,h)=>max(0,h-y)/Math.pow((x-l)**2+(z-r)**2+(h-y)**2+.08,1.5);
+  let power=0;
+  for(const l of rows)for(let n=1;n<12;n+=2)
+    power+=fall(l,cord(l,n),drop(n)-.185);
+  for(const r of strips)for(let n=0;n<7;n++)
+    power+=2*fall(stripStart(n)+.4045,r+.078,4.403);
+  return power;
+}
+
+function courtLight(v,u){
+  const x=mix(main[0],main[1],u),z=mix(main[2],main[3],v);
+  const power=incident(x,z,.07);
+  // Planters interrupt the strings. The stair cuts into the light on
+  // one side and the last part of the court is shaded by both galleries.
+  const edge=min(1,min(x-main[0],main[1]-x,z-main[2],main[3]-z)/1.35);
+  const shade=min(1,.38+min(abs(z-4.8),abs(z-10.2))*.397);
+  const stair=1-.81*max(0,min(1,x-8.3,17-x,(z-1.67)*2,(4.13-z)*2));
+  const amount=Math.sqrt(power*shade*stair*(.32+.68*max(0,edge)));
+  return [[round(83*amount),round(68*amount),round(49*amount)]];
+}
+
+// One atlas. The narrow rows hold night windows, the paving below
+// the lights and the samples used by non-emissive and lit fixtures.
 function factoryAtlas(){
   const {cell,uv,png}=displayAtlas(512,256,{paired:false});
   const black=[0,0,0],coord={};
@@ -128,7 +167,19 @@ function factoryAtlas(){
     const lit=[.29,.96,.18,.68,.54,.86,.48,.75][n];
     return [shade(base,.83+.128*g+glint+.241*v),
       shade(sky?[249,200,130]:[242,169,92],lit*dim*(.53+.42*k))];
-  },[352+n%4*40,floor(n/4)*32,40,32]);
+  },[352+n%4*28,floor(n/4)*32,28,32]);
+  const spill=part('spill',464,0,36,64,courtLight);
+  // Bake the lit concrete and the lighter anti-slip strip with the
+  // same fixtures. The stair leaves the light as it reaches the bridge.
+  const ramp=part('stepGlow',500,0,12,64,(_,v)=>[shade([121,94,62],v)]);
+  function step(k,reflectance){
+    const albedo=coord[k];
+    return (u,v,x,z,h)=>{
+      const light=reflectance*Math.sqrt(.042+incident(x,z,h));
+      return [...albedo(u,v).slice(0,2),...ramp(.5,min(1,light))];
+    };
+  }
+  coord.tread=step('soffit',.47);
   // The arch and diamond repeat underfoot is UV mapped *after* the
   // rectangle is split along the landscape triangles.
   tile('terrazzo',352,64,160,48,(u,v,i,j)=>{
@@ -161,16 +212,18 @@ function factoryAtlas(){
   };
   Object.entries(solid).forEach(([key,rgb],i)=>
     tile(key,440+i%8*9,224+floor(i/8)*10,9,10,()=>[rgb]));
-  return {png,coord};
+  coord.stripe=step('lip',.88);
+  coord.gripStripe=step('grip',.84);
+  return {png,coord,spill};
 }
 // u runs southeast along the north range, v across the open yard.
 // Walls run left to right as seen from outside, positive depth is out.
 export async function factoryMesh({p,east,south,annex,x,z,dem}){
-  const {face,detail,finish}=retailMesh(id,x,z,{
+  const {face,smoothFace,detail,finish}=retailMesh(id,x,z,{
     single:true,meshopt:false,receiveShadow:true,unitsPerMetre:400,
     roughness:.69,metallic:.052,detailWithin:110,
   });
-  const {coord,png}=factoryAtlas(),far=[],coll=[],plat=[],viewColl=[],viewWalls=[];
+  const {coord,png,spill}=factoryAtlas(),far=[],coll=[],plat=[],viewColl=[],viewWalls=[];
   const [dx,dz]=p[2].map((v,i)=>v-p[3][i]);
   const c=dx/hypot(dx,dz),s=dz/hypot(dx,dz);
   const ox=p[3][0],oz=p[3][1];
@@ -402,7 +455,6 @@ export async function factoryMesh({p,east,south,annex,x,z,dem}){
     plat.push({pts:rect(l,r,a,b).map(q=>xy(...q)),h:y});
   }
   const [floor2,floor3]=floors;
-  const outer=2.22,opposite=12.51;
   // One gallery on the open brick side, two on the greenhouse side.
   for(const y of floors){
     deck(.27,23.18,-.013,outer,y,.218,'board');
@@ -458,13 +510,14 @@ export async function factoryMesh({p,east,south,annex,x,z,dem}){
     box(u-.142,u+.142,.067,2.196,11.527,11.856,'beam','pier');
     box(u-.14,u+.14,opposite+.11,15.22,11.917,12.273,'beam','pier');
   }
-  for(const v of [.593,opposite+1.3])for(let i=0;i<7;i++){
-    const a=3.176+i*2.937;
-    box(a,a+.809,v,v+.156,4.403,4.438,'metal','lamp');
+  for(const v of strips)for(let i=0;i<7;i++){
+    const a=stripStart(i);
+    box(a,a+.809,v,v+.156,4.403,4.48,'metal','lamp');
   }
 
   // Continuous top and bottom rails. The upright pattern belongs to the
   // near index range, so it cannot shimmer from the end of the street.
+  const handrail=1.039,barHeight=.066;
   function rail(l,a,r,b,y,rise=0,sight=false){
     const L=hypot(r-l,b-a),dx=(r-l)/L,dz=(b-a)/L;
     const w=strip((u,h,d)=>world(l+dx*u-dz*d,h,a+dz*u+dx*d),L);
@@ -473,7 +526,7 @@ export async function factoryMesh({p,east,south,annex,x,z,dem}){
       w.quad(u,r,H,H+D,.013,'rail');
       w.poly([[r,H,-.013],[u,H,-.013],[u,H+D,-.013],[r,H+D,-.013]],'rail');
     }
-    for(const [t,d] of [[.125,.048],[1.039,.066]]){
+    for(const [t,d] of [[.125,.048],[handrail,barHeight]]){
       for(const side of [1,-1]){
         const k=.029*side;
         const q=[[0,y+t,k],[L,y+rise+t,k],[L,y+rise+t+d,k],[0,y+t+d,k]];
@@ -504,32 +557,55 @@ export async function factoryMesh({p,east,south,annex,x,z,dem}){
 
   // One straight flight in the open part of the court reaches both links.
   // Tread surfaces are exact in the simulation, even under a low frame rate.
-  const start=8.82,run=.288,steps=25,stop=start+steps*run,edge=3.734;
+  const start=stairStart,edge=stairEdge;
   const base=.128,rise=(floor2-base)/steps;
   const [tx,tz]=xy(start,outer);
   const stair=rect(start,stop,outer,edge);
   plat.push({pts:stair.map(q=>xy(...q)),slope:[
     base+rise,s*rise/run,-tz,c*rise/run,-tx,rise,
   ]});
+  function tread(l,r,y,key){
+    const q=[[l,edge],[r,edge],[r,outer],[l,outer]];
+    face(q.map(p=>pos(...p,y)),q.map(([x,z],j)=>coord[key](...full[j],x,z,y)));
+  }
   for(let i=0;i<steps;i++){
     const u=start+i*run,h=base+(i+1)*rise;
-    box(u,u+run,outer,edge,h-.226,h,'soffit','cap');
-    cap(u,u+.047,outer,edge,h+.004,i%6===0?'grip':'lip');
+    // Five visible faces. The underside remains solid from the lower path.
+    const q=rect(u,u+run,outer,edge);
+    q.forEach((a,i)=>{
+      const b=q[(i+1)%4];
+      put([pos(...b,h-.226),pos(...a,h-.226),pos(...a,h),pos(...b,h)],i%2?'cap':'soffit',full);
+    });
+    put(q.map(p=>pos(...p,h-.226)),'cap',full);
+    tread(u,u+run,h,'tread');
+    tread(u,u+.047,h+.004,i%6===0?'gripStripe':'stripe');
     // Permit walking beneath the higher part of the stairs.
     // A rounded collider must stay just below the unrounded tread, or
     // a descending runner treats the rounded top as a roof and falls.
     solid(u+.003,u+run-.003,outer,edge,h-.226,h-.003);
   }
+  // Start on the first tread and meet the horizontal landing rail at
+  // exactly the same height, with no extra rise above the last step.
+  const first=base+rise,railRise=(floor2-first)/steps;
   for(const v of [outer+.061,edge-.056]){
-    rail(start,v,stop,v,base+.127,floor2-base);
+    rail(start,v,stop,v,first,floor2-first);
     // The outside rail crosses the view from below. The open inner
     // balustrade would shorten the view along the gallery.
-    for(let i=0;i<5;i++){
-      const u=start+i*5*run,h=base+i*5*rise;
-      solid(u,u+5*run,v-.019,v+.019,h,h+5*rise+1.08,v>edge-.1);
+    // Keep feet inside the steel stringer. Its five-step walking
+    // boundaries would project false corners above the handrail.
+    const halfWidth=.082,span=5;
+    for(let i=0;i<steps;i+=span){
+      const u=start+i*run,h=base+i*rise;
+      solid(u,u+span*run,v-halfWidth,v+halfWidth,h,h+span*rise+1.08,false);
+    }
+    // The camera pads each face by 10 cm. Half a riser fits this
+    // margin on both sides of the midpoint. Use the thin rail itself.
+    if(v>edge-.1)for(let i=0;i<steps;i++){
+      const u=start+i*run,h=first+(i+.5)*railRise;
+      solid(u,u+run,v-.029,v+.029,h,h+handrail+barHeight);
     }
     const w=strip((u,h,d)=>world(start+u,h,v+d),stop-start);
-    w.edge(0,base-.084,stop-start,floor2-.071,-.082,.082,.204,'iron','metal');
+    w.edge(0,base-.084,stop-start,floor2-.071,-halfWidth,halfWidth,.204,'iron','metal');
   }
   deck(stop,17.63,outer,edge,floor2,.213,'grate');
   rail(stop,edge-.056,17.63,edge-.056,floor2);
@@ -579,13 +655,17 @@ export async function factoryMesh({p,east,south,annex,x,z,dem}){
           const tri=[P,Q,R];
           const unique=new Set(tri.map(([X,Z])=>[round((X-x)*400),round((Z-z)*400)].join()));
           if(unique.size<3)continue;
-          put(tri.map(([X,Z])=>[X,heightAt(X,Z)-dem+layer,Z]),color,tri.map(p=>p.slice(2)));
+          const uv=tri.map(([,,s,t])=>{
+            const albedo=coord[color](s,t);
+            if(layer!==lift)return albedo;
+            return [...albedo.slice(0,2),...spill(...lightMap(mix(l,r,s),mix(a,b,t)))];
+          });
+          face(tri.map(([X,Z])=>[X,heightAt(X,Z)-dem+layer,Z]),uv);
         }
       }
     }
   }
   // A half-height sill eases the 33 mm change onto the original road.
-  const main=[.452,23.17,.061,14.522];
   plat.push({pts:rect(.067,main[0],main[2],main[3]).map(q=>xy(...q)),d:.016});
   for(let j=0;j<10;j++)
     stonePanel(.067,main[0],mix(main[2],main[3],j/10),mix(main[2],main[3],(j+1)/10),'gravel',.016);
@@ -602,20 +682,78 @@ export async function factoryMesh({p,east,south,annex,x,z,dem}){
   // Curved drip edges, evergreen planting and individual light strings.
   // Planting ends well short of the stair, the shop thresholds, the
   // central axis and the sight lines from the two ends of the footbridge.
-  const tones=['ivy','leaf','lime','leaf','ivy','ochre'];
-  function crown(u,v,y,w,h,phase,n=6){
-    const ring=(k)=>{
-      const angle=phase+2*PI*(k%n)/n;
-      const rad=w*(.89+.151*cos(angle*3.5+phase));
-      return world(u+rad*cos(angle),y+.093*h*sin(angle*2),v+rad*sin(angle));
-    };
-    const top=world(u+w*.127*sin(phase),y+h,v+.163*w);
-    const bottom=world(u,y-h*.86,v);
-    for(let k=0;k<n;k++){
-      const p=ring(k),q=ring(k+1);
-      put([p,top,q],'canopy',[[0,.36],[.5,1],[1,.36]]);
-      put([p,q,bottom],'canopy',[[0,.36],[1,.36],[.5,0]]);
+  // Staggered rims keep the underside of each bough broad. Every
+  // clump is closed so it also works from a balcony. Use the existing
+  // matte atlas and crop a different patch for each layer of the spray.
+  function pad(u,v,y,ru,rv,h,seed,n=5){
+    const phase=seed*2.4,step=2*PI/n;
+    function ring(top){
+      return Array.from({length:n},(_,i)=>{
+        const a=phase+step*(i+(top?.49:0)+.066*sin(5*i+seed));
+        const r=(top?.723:.89)+.121*cos(5.37*a+seed);
+        const lift=(top?.695:-.595)+.242*sin(a+seed)+.114*cos(a*3);
+        return [r*cos(a)+(top?.142:0)*sin(seed),lift,r*sin(a)+(top?.108:0)*cos(seed)];
+      });
     }
+
+    function skin(points,side){
+      const pos=points.map(([x,b,z])=>world(u+ru*x,y+h*b,v+rv*z));
+      const st=points.map(([x,b,z])=>coord.canopy(
+        .5+.405*(side?cos(side)*x+sin(side)*z:x),.5+.405*(side?b:.63*z+.3*b)));
+      // Continuous normals carry the round of a bough across atlas seams.
+      const normal=points.map(([x,b,z])=>{
+        const a=x/ru,d=z/rv,l=b/h,L=hypot(a,l,d);
+        return [(a*c-d*s)/L,l/L,(a*s+d*c)/L];
+      });
+      smoothFace(pos,st,normal);
+    }
+    function connect(b,t){
+      // Zip adjacent rims by angle. Larger boughs have a middle ring
+      // with one more vertex than either cap, for a rounder outline.
+      let i=0,j=0;
+      while(i<b.length||j<t.length){
+        const l=b[i%b.length],r=t[j%t.length];
+        const next=(i+.5)*t.length<(j+.5)*b.length?
+          b[++i%b.length]:t[++j%t.length];
+        skin([l,r,next],phase+PI/2+PI*(i/b.length+j/t.length));
+      }
+    }
+    if(n===5){
+      function rim(m,y,r,k){
+        return Array.from({length:m},(_,i)=>{
+          const a=phase+2*PI*i/m+k+.069*sin(i+seed);
+          const rad=r+.075*cos(a*3+seed+y);
+          return [rad*cos(a)+.11*y*sin(seed),y+.131*sin(a+seed+y),rad*sin(a)+.073*y*cos(seed)];
+        });
+      }
+      const base=rim(3,-.65,.52,-.11),mid=rim(4,.02,1.024,.04),tip=rim(3,.79,.47,.21);
+      skin(base,0);skin(tip.slice().reverse(),0);
+      connect(base,mid);connect(mid,tip);
+    }else{
+      const lower=ring(false),upper=ring(true);
+      skin(lower,0);skin(upper.slice().reverse(),0);
+      for(let i=0;i<n;i++){
+        const j=(i+1)%n,t=phase+(i+.5)*step+PI/2;
+        skin([lower[i],upper[i],lower[j]],t);
+        skin([upper[i],upper[j],lower[j]],t+.5*step);
+      }
+    }
+  }
+  // The narrow trailing leaves have a single shoulder. The larger
+  // leaves along the path bend twice and show a darker reverse.
+  function blade(u,v,y,a,length,rise,w,seed,small=false){
+    const x=cos(a),z=sin(a),twist=.31*sin(8*seed);
+    const side=(t,s)=>world(u+x*length*t-s*z*w,
+      y+t*rise+w*(s*twist-.38*abs(s)),v+z*length*t+s*x*w);
+    const root=side(0,0),end=side(1,0);
+    const kink=.09*cos(seed);
+    const l=small?[root,side(.4+kink,1),end]:
+      [root,side(.25+kink,.73),side(.66+kink,.98),end];
+    const r=small?[root,end,side(.59-kink,-1)]:
+      [root,end,side(.68-kink,-.81),side(.31-kink,-1)];
+    const lift=sin(seed*7)>.651;
+    put(l,lift?'lime':'leaf'); put(r,'leaf');
+    put(l.reverse(),'ivy'); put(r.reverse(),'ivy');
   }
   function patch(l,r,v,phase,tree){
     const m=(l+r)/2,w=.666,h=elevation(m,v);
@@ -627,15 +765,14 @@ export async function factoryMesh({p,east,south,annex,x,z,dem}){
     for(let j=0;j<n;j++){
       const u=mix(l+.25,r-.25,j/(n-1));
       const K=j+phase;
-      crown(u,v+.27*cos(2.55*K),h+.545+.153*sin(K*4),.521,.457+cos(K*3)*.137,K);
+      const bend=cos(2.55*K),jitter=sin(3.87*K);
+      pad(u,v+.202*bend,h+.440+.093*jitter,.477,.633,.429+.041*sin(K),K,j===0||j===n-1?4:3);
       detail(()=>{
-        crown(u-.124,v-.34*cos(2.55*K),h+.463,.346,.305,3*K);
-        for(let k=0;k<7;k++){
-          const angle=k*2.4+K,x=u+.2*sin(angle*5),z=v+.5*cos(angle*3);
-          const a=world(x-.029,h+.366,z),b=world(x+.029,h+.375,z+.061);
-          const c=world(x+.203*sin(angle),h+.98+.144*sin(angle+1.52),z+.14*cos(angle));
-          put([a,b,c],tones[(k+K)%6]);
-          put([b,a,c],tones[(k+K+1)%6]);
+        pad(u-.039,v-.223*bend,h+.414+.082*bend,.395,.509,.331,3*K,4);
+        for(const t of [-1,1]){
+          const a=K*2.39+t*1.217;
+          blade(u-.039+.09*cos(a),v-.11*bend+.113*sin(a),h+.441+.056*bend,a+.23*sin(K),
+            .453+.079*cos(7*a),.325+.138*sin(4*a),.113+.016*cos(K+a),K*3+t);
         }
       });
     }
@@ -650,11 +787,18 @@ export async function factoryMesh({p,east,south,annex,x,z,dem}){
       const a=j*2.4+phase,dx=.807*cos(a),dz=.807*sin(a),ht=Y+.31*j;
       const b=strip((u,y,d)=>world(m+dx*u-d*dz,y,v+dz*u+d*dx),1);
       b.edge(0,Y-1.265+j*.244,1,ht,-.045,.045,.106,'bark');
-      crown(m+dx,v+dz,ht+.416,.881,.85,j+phase);
+      // Turn successive clusters about their own bough and leave a
+      // clear underside above the crossing and the stair rail.
+      const seed=(a+PI*10/9)/2.4;
+      pad(m+dx,v+dz,ht+.498,.905,.902,.813,seed);
       detail(()=>{
-        crown(m+dx*.64,v+dz*.96,ht+.861,.752,.653,j*11+phase);
-        for(const t of [-1,1])crown(m+dx*1.51+dz*t*.39,v+dz*1.51-dx*t*.39,
-            ht+.535+t*.144,.472,.321,j*11+phase+t,5);
+        pad(m+dx*.683-dz*.183,v+dz*.777+dx*.167,ht+.823,.721,.632,.569,seed+5);
+        pad(m+dx*1.46+dz*.22,v+dz*1.46-dx*.19,ht+.331,.562,.504,.332,seed+8,3);
+        for(const k of [-1,1]){
+          const t=a+k*1.24+.21*sin(seed);
+          blade(m+dx+.26*cos(t),v+dz+.25*sin(t),ht+.381+.082*k,
+            t+.237*sin(seed),.604+.087*cos(2*seed+k),-.214+.129*sin(seed),.123,seed+k,true);
+        }
       });
     }
   }
@@ -665,10 +809,11 @@ export async function factoryMesh({p,east,south,annex,x,z,dem}){
   patch(10.79,13.36,10.18,11,false);
   patch(16.59,19.29,10.171,53,true);
   detail(()=>{
-    for(const u of [5.02,10.47,15.98,19.51]){
-      const drop=(i)=>4.311-.501*sin(PI*i/12);
+    // Ends seated in the first crossing and the top landing.
+    box(3.86,stop+.02,tie-.022,tie+.022,4.464,4.51,'iron');
+    for(const u of rows){
       for(let i=0;i<12;i++){
-        const v=mix(outer,opposite,i/12),V=mix(outer,opposite,(i+1)/12);
+        const v=cord(u,i),V=cord(u,i+1);
         const h=drop(i),H=drop(i+1);
         const line=[[u-.016,h,v],[u+.016,h,v],[u+.016,H,V],[u-.016,H,V]].map(q=>world(...q));
         put(line,'iron');
@@ -680,15 +825,32 @@ export async function factoryMesh({p,east,south,annex,x,z,dem}){
       }
     }
     for(let j=0;j<22;j++){
-      const u=4.36+j*.69,a=4.68+(j%5===0?.569:.165);
-      crown(u,12.438,a,.351,.41,11+j);
+      const u=4.36+j*.69,a=4.68+(j%5===0?.273:.165);
+      // Alternate leaf pairs on a continuous hanging stem. The top
+      // growth overlaps the lip, the last leaves clear the walkway.
+      pad(u,12.528,a-.08,.437,.371,.408,11+j,3);
+      let x=u,y=a-.08,v=12.42;
+      // Attach the leaves at the very same vertices as the stem.
+      const node=(x,v,y,side)=>[x+(side?-.012:.012),v,y+.039*side];
+      const tip=([x,v,y])=>world(x,y,v);
       const m=1+j*7%5;
-      for(let k=0;k<m;k++)crown(u-.112*sin(k*2),12.394,a-.282*(1+k),.233-.018*k,.278,k+13+j,5);
+      for(let k=0;k<m;k++){
+        const seed=7*j+k+1;
+        const X=x+.078*sin(4*seed),Y=y-.233-.034*cos(3*seed),V=12.301+.064*cos(seed);
+        const pair=[node(X,V,Y,0),node(X,V,Y,1)];
+        put([node(x,v,y,1),node(x,v,y,0),...pair].map(tip),'ivy');
+        for(const side of [0,1]){
+          const angle=side*PI+(side?1:-1)*(.35+.26*cos(seed+side));
+          blade(...pair[side],angle,.235+.056*sin(seed+side),
+            -.196+.093*cos(seed*5+side),.117-.009*k,2*seed+side,true);
+        }
+        x=X; y=Y; v=V;
+      }
     }
   });
 
   const asset=await finish(await png());
-  assert.ok(asset.tris<20000&&asset.buffer.length<1200*1024,
+  assert.ok(asset.tris<=17000&&asset.buffer.length<=913148,
     'review court geometry '+asset.tris+' / '+asset.buffer.length);
   return {asset,coll,far,plat,viewColl,viewWalls};
 }

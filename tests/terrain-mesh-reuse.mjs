@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildTerrainTileMesh, decodeSurfaceTile, fillGridIdx, seoulRock } from '../src/streamer.js';
+import { terrainTileKey } from '../src/chunk-format.js';
+import { runs } from '../public/lib/tile-ready.js';
 import { setHanRiverData } from '../src/hanriver.js';
 
 const read = path => readFileSync(new URL('../public/' + path, import.meta.url));
@@ -24,8 +26,10 @@ const dry = decodeSurfaceTile(bank);
 assert.ok(dry.wf, 'exercise the river bank');
 const mesh = await buildTerrainTileMesh(bank, true, true);
 assert(dry.fine?.size>0);
-assert.equal(mesh.idx.length,60000+14850*dry.fine.size);
-assert.equal(mesh.pos.length,3*(101*101+2601*dry.fine.size));
+// One exposed triangle joins the 33 cm step at the north corner.
+assert.equal(mesh.idx.length,60000+14850*dry.fine.size+3);
+assert.equal(mesh.pos.length,3*(101*101+2601*dry.fine.size+3));
+assert.deepEqual(mesh.pos.slice(-9), Float32Array.of(-4000,3.53,3950, -4000,3.2,3950, -3999,3.2,3950));
 // Low mobile detail uses the same survey. Its render buffers only need
 // the fine vertices referenced by the final triangulation.
 const mobile = await buildTerrainTileMesh(bank, true, true, null, dry, true);
@@ -47,13 +51,59 @@ for (const cached of [shared, dry]) {
 // Leave during preparation and return with the same DEM. A retired
 // ticket cannot publish its survey or consume the next visit's heights.
 const survey = structuredClone(dry);
-assert.equal(await buildTerrainTileMesh(bank,false,true,null,dry,true,()=>false),null);
-const card = await buildTerrainTileMesh(bank,false,true,null,dry,false,()=>true);
+assert.equal(await buildTerrainTileMesh(bank,false,true,null,dry,true,undefined,()=>false),null);
+const card = await buildTerrainTileMesh(bank,false,true,null,dry,false,undefined,()=>true);
 assert.ok(card.cut.length && card.packed.length);
 for (const key of ['pos','norm','col','bs','lake']) assert.deepEqual(card[key],mesh[key]);
 assert.equal(card.idx.length,mesh.idx.length);
 assert.deepEqual(dry,survey);
 assert.deepEqual(await buildTerrainTileMesh(bank,true,true,null,dry),mesh);
+
+// Build both ways round. The adjoining ordinary DEM differs by up
+// to 30 cm from the survey tile's own coarse rim. A rebuilt first tile
+// must leave an existing neighbour's join alone.
+async function joins(names, compact) {
+  const grids = new Map(), tiles = [];
+  let tail;
+  for (const name of names) {
+    const raw = read('chunks/height_'+name+'.bin'), tile = decodeSurfaceTile(raw);
+    grids.set(terrainTileKey(tile.tx, tile.tz), tile);
+    const build = () => buildTerrainTileMesh(raw, true, true, null, tile, compact, grids);
+    const alone = await buildTerrainTileMesh(raw, true, true, null, tile, compact);
+    const joined = await build();
+    if (!tiles.length) assert.deepEqual(joined, alone);
+    else {
+      const n = alone.idx.length, first = alone.pos.length/3;
+      assert.deepEqual(joined.idx.slice(0,n), alone.idx);
+      assert.deepEqual(joined.pos.slice(0,first*3), alone.pos);
+      assert.deepEqual(joined.idx, (await build()).idx);
+      const transfer = await buildTerrainTileMesh(raw, false, true, null, tile, compact, grids, ()=>true);
+      const [order, cut] = runs(joined.pos, joined.idx, true, false).next().value;
+      assert.deepEqual(transfer.cut, cut);
+      assert.equal(transfer.idx.length, order.length);
+      // Verify every boundary face after packing and grouping for upload.
+      let edges = 0;
+      for (let j=0; j<order.length; j++) if (order[j] >= first) {
+        edges++;
+        for (const key of ['pos','norm','col']) for (let c=0; c<3; c++)
+          assert.equal(transfer[key][3*transfer.idx[j]+c], joined[key][3*order[j]+c]);
+      }
+      assert.equal(edges, joined.idx.length-n);
+      tail = { vertices: joined.pos.slice(first*3), normals: joined.norm.slice(first*3),
+        indices: Array.from(joined.idx.subarray(n), i => i-first) };
+      assert.ok(tail.indices.every(i => i >= 0 && i < tail.vertices.length/3));
+    }
+    tiles.push({ build, alone });
+  }
+  assert.deepEqual(await tiles[0].build(), tiles[0].alone);
+  return tail;
+}
+for (const [pair,faces] of [[['6_2','6_3'],60], [['12_5','13_5'],7]]) {
+  const a = await joins(pair, false);
+  assert.equal(a.indices.length, faces*3);
+  assert.deepEqual(await joins([...pair].reverse(), true), a);
+}
+
 // A replacement with the same tile coordinates must not reuse a stale surface.
 const before = reads;
 assert.deepEqual(await buildTerrainTileMesh(Uint8Array.from(lake), true, true, null, shared), cold);

@@ -2,7 +2,7 @@
 // between full curtain walls, individual clerestories and small lamps.
 import {PNG} from 'pngjs';
 import {createHeritageBuilder,mulberry32,BUCKET} from './heritage-park-kit.mjs';
-import {outward,wallFrame} from './modern-kit.mjs';
+import {letters,outward,wallFrame} from './modern-kit.mjs';
 
 export function civicGlass({seed,base=[39,92,117],occupancy=.28,rough=.28,metal=.21,
   amber=[[205,190,143],[238,166,64]]}){
@@ -53,6 +53,18 @@ export function civicGlass({seed,base=[39,92,117],occupancy=.28,rough=.28,metal=
     if(i<0)throw Error('Unknown lamp '+name);
     const u=(i+.5)/8;
     pane(points,u,.03125,u,.03125);
+  }
+  // The extruded strokes share the existing lamp atlas. Only the
+  // outward face has constant depth along the normal to the sign.
+  function channelLetters(text,options,lamp='white'){
+    const [dx,dz]=options.dir??[1,0];
+    return letters({
+      pushQuad(k,a,d,c,e,tint){
+        const face=[d,c,e].every(p=>Math.abs(dx*(p[2]-a[2])-dz*(p[0]-a[0]))<1e-7);
+        if(face)lit([a,d,c,e],lamp);
+        else b.pushQuad(k,a,d,c,e,tint);
+      },
+    },text,options);
   }
   function glass(points,bays,rows=1,column=0,floor=0){
     if(![bays,rows,column,floor].every(Number.isFinite)||bays<=0||rows<=0||
@@ -106,5 +118,19 @@ export function civicGlass({seed,base=[39,92,117],occupancy=.28,rough=.28,metal=
       }
     });
   }
-  return {b,uv,day,night,glass,lit,wrap,entrance};
+  // Custom metalwork, stone or screens can share the glazing draw.
+  // Keep the first 32 rows for lamps. Coordinates name the centres
+  // of the outer texels, with the top of the image first.
+  function setPixel(x,y,rgb,light){
+    if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>=width||y<32||y>=height)
+      throw Error('Pixel outside atlas');
+    pixel(x,y,rgb,light);
+  }
+  function paint(points,left,right,top,bottom){
+    if(![left,right,top,bottom].every(Number.isFinite)||
+      !(0<=left&&left<right&&right<=width-1&&32<=top&&top<bottom&&bottom<=height-1))
+      throw Error('Panel outside atlas');
+    pane(points,(left+.5)/width,(bottom+.5)/height,(right+.5)/width,(top+.5)/height);
+  }
+  return {b,uv,day,night,glass,lit,channelLetters,wrap,entrance,setPixel,paint};
 }

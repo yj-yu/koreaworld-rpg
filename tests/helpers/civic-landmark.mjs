@@ -15,7 +15,7 @@ import {createKoreaTiles} from '../../scripts/lib/korea-tiles.mjs';
 import {localLandmarkFiles} from './landmark-meshes.mjs';
 
 // Exercise the same GLB, tile data, yaw and collision code the game loads.
-export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance=clearance,meshClearance,clearWalk=[],lookOut=[],excludeYards=false,check:inspect,entry=[0,0],fallback=dem+14.44}){
+export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance=clearance,meshClearance,clearWalk=[],lookOut=[],excludeYards=false,parkingCells,check:inspect,entry=[0,0],fallback=dem+14.44}){
   const read=file=>JSON.parse(readFileSync('public/'+file+'.json'));
   const world=read('data/world-static'),catalog=read('data/landmarks-meta');
   const {origin}=read('chunks/manifest');
@@ -45,6 +45,20 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
   const exclusion=heroLandmarkExclusion(site,X,Z),roads=K.segsNear(x,z,m.r+radius);
   assert.ok(roads.length);
   if(excludeYards)assert.ok(site.excludeYards&&exclusion.poly,'keep parking and lamps off the model');
+  if(parkingCells){
+    // block-yards.js clips the existing grid after laying out its rows.
+    // A stripe and its neighbouring spaces can touch different 2 m
+    // cells. Check the centre and four 3 m probes of each named cell.
+    assert.ok(site.excludeYards&&site.yardFootprints&&exclusion.poly);
+    const probes=[[0,0],[3,0],[-3,0],[0,3],[0,-3]];
+    const {clip,keep}=parkingCells;
+    for(const [cells,expected]of [[clip,true],[keep,false]]){
+      for(const [x,z]of cells){
+        const hit=probes.some(([a,b])=>K.pip(x+a,z+b,exclusion.poly));
+        assert.equal(hit,expected,id+' parking at '+x+','+z);
+      }
+    }
+  }
   const kept=[],replaced=[],mapped=[];
   for(const item of K.bldsNear(x,z,m.r+50)){
     const {P,x0,z0,x1,z1}=item;
@@ -273,7 +287,7 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
     // Measure the first visible surface in model coordinates. A wall
     // collider alone cannot tell whether a recessed pane has been covered.
     const eye=new Raycaster();
-    function sight(u,v,y,toU,toV,tolerance=.015){
+    function firstHit(u,v,y,toU,toV,tolerance=.015){
       const a=worldPoint(u,v),p=worldPoint(toU,toV);
       eye.ray.origin.set(a.x,e.y+y,a.z);
       eye.ray.direction.set(p.x-a.x,0,p.z-a.z);
@@ -283,7 +297,18 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
       const [hit]=eye.intersectObject(e.nearGroup,true);
       assert.ok(hit&&Math.abs(hit.distance-distance)<tolerance,
         'view from '+[u,v,y]+' to '+[toU,toV]+', first surface '+hit?.distance+' m, expected '+distance+' m');
-      return hit.object.material;
+      return hit;
+    }
+    const sight=(...args)=>firstHit(...args).object.material;
+    // Sample the actual night map through the visible surface. An
+    // emissive material can still point at an unlit office window.
+    function nightAt(...args){
+      const {uv,object}=firstHit(...args);
+      assert.ok(uv&&object.material.emissiveMap,'night texture on the visible pane');
+      const u=Math.floor(uv.x*width),v=Math.floor(uv.y*height);
+      assert.ok(u>=0&&u<width&&v>=0&&v<height,'sample inside the atlas');
+      const i=(v*width+u)*4;
+      return data.subarray(i,i+3);
     }
     assert.ok(e.farMesh);
     check({wall});
@@ -307,20 +332,20 @@ export async function checkCivic({id,x,z,ry,h,dem,hidden,clearance,pathClearance
     e.nearGroup.updateMatrixWorld(true);
     assert.ok(e.nearGroup.visible&&!e.farMesh.visible);
     assert.ok(Math.abs(e.y-dem-.24)<.01);
-    check({wall,roof,floor,sight});
+    check({wall,roof,floor,sight,nightAt});
     // A fast terrain tile can be replaced while the player is on site.
     live=fallback;
     for(let i=0;i<=30;i++)manager.update(e);
     e.nearGroup.updateMatrixWorld(true);
     assert.ok(Math.abs(e.y-live)<.01);
-    check({wall,roof,floor,sight});
+    check({wall,roof,floor,sight,nightAt});
     manager.update(away);
     detached();
     await manager.ensureNear(e);
     manager.update(e);
     e.nearGroup.updateMatrixWorld(true);
     assert.ok(e.nearGroup.visible&&!e.farMesh.visible);
-    check({wall,roof,floor,sight});
+    check({wall,roof,floor,sight,nightAt});
     manager.update(away);
     detached();
   }finally{manager?.dispose();restore()}
