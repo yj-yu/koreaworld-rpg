@@ -232,6 +232,9 @@ jobs:
                   last = [','.join(sorted({n.get('package','') for n in nodes}))]
                   titles = [' '.join((x.get(field) or '').split()).rstrip('→').strip() for x in nodes
                             if x.get('package') == app for field in ('text', 'content-desc', 'resource-id')]
+                  if name == '03-city' and any(t in {'Start the day', '하루 시작', 'Play as myself instead', '내 모습으로 하기'} for t in titles):
+                      print('Acting citizen card now covers the street', flush=True)
+                      return
                   # The second loading screen exposes HUD nodes in the WebView tree.
                   # Its percentage and title must disappear before we count the street.
                   if name == '03-city' and any(t.startswith(('Loading the streets and buildings', 'Putting cars and people on the streets', 'A day as ', '주변 거리와 건물을', '차와 사람을 거리에')) or t.endswith(' 씨의 하루') or t in {'ld-pct','ld-person','ld-go'} for t in titles if t):
@@ -259,6 +262,15 @@ jobs:
                           next_view = time.monotonic() + 40
                       last.extend(['still loading', *[x[:70] for x in titles if x][:16]])
                       continue
+                  if name == '03-street':
+                      skip = next((n for n in nodes if n.get('package') == app and
+                                   any(n.get(key, '').strip() in {'Skip guide','가이드 건너뛰기','uc-skip'} for key in ('text','content-desc','resource-id'))), None)
+                      if skip is not None:
+                          x0,y0,x1,y1 = map(int, re.findall(r'-?\d+', skip.get('bounds')))
+                          if x1 > x0 and y1 > y0:
+                              adb('shell','input','tap',str((x0+x1)//2),str((y0+y1)//2))
+                              print('Dismissed optional controls guide',flush=True)
+                              continue
                   for item in nodes:
                       if item.get('package') != app: continue
                       for field in ('text', 'content-desc', 'resource-id'):
@@ -330,6 +342,10 @@ jobs:
               time.sleep(32)
               shot('02-after-tap')
               wait_for('03-city', {'Search places','Skip guide','Auto life','🤖 Auto life','mb-menu','mb-search','uc-skip','메뉴','가이드 건너뛰기','장소 검색','자동 생활','🤖 자동 생활','Skip','Menu'}, 415)
+              wait_for('03-id', {'Start the day', '하루 시작'}, 125, True)
+              time.sleep(7)
+              wait_for('03-street', {'Open map', 'Country map', '전국 지도', '큰 지도 열기', 'mini'}, 112, True)
+              wait_for('03-map', {'Close map', '지도 닫기'}, 95, True)
               time.sleep(12)
               assert adb('shell', 'pidof', app).strip()
               assert first_pid == adb('shell','pidof',app).strip(), 'App restarted'
