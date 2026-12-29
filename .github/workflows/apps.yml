@@ -195,6 +195,8 @@ jobs:
               end = time.monotonic() + seconds
               last = []
               next_view = time.monotonic() + 25
+              retry_start = time.monotonic() + 25
+              attempts = 0
               while time.monotonic() < end:
                   time.sleep(3)
                   assert adb('shell', 'pidof', app).strip(), 'App exited'
@@ -213,14 +215,15 @@ jobs:
                           adb('shell', 'input', 'tap', str((l+r)//2), str((t+b)//2))
                           print('Android full screen tutorial acknowledged', flush=True)
                           continue
-                  # Only the emulator launcher can be given extra time here. Never dismiss a game ANR.
+                  # The emulator's Pixel Launcher can block every touch with a recurring
+                  # ANR dialog. This is a disposable CI device. Leave KO-OP's own ANRs fatal.
                   if any(n.get('package') == 'android' and n.get('text','').replace(chr(8217), "'").strip() == "Pixel Launcher isn't responding" for n in nodes):
-                      wait = next((n for n in nodes if n.get('package') == 'android' and n.get('text') == 'Wait'), None)
-                      if wait is not None:
-                          l, t, r, b = map(int, re.findall(r'-?\d+', wait.get('bounds')))
+                      close = next((n for n in nodes if n.get('package') == 'android' and n.get('text') == 'Close app'), None)
+                      if close is not None:
+                          l, t, r, b = map(int, re.findall(r'-?\d+', close.get('bounds')))
                           shot('00-pixel-launcher')
                           adb('shell', 'input', 'tap', str((l+r)//2), str((t+b)//2))
-                          print('Waiting for Pixel Launcher', flush=True)
+                          print('Closed only the emulator launcher after its ANR', flush=True)
                           continue
                   last = [','.join(sorted({n.get('package','') for n in nodes}))]
                   titles = [' '.join((x.get(field) or '').split()).rstrip('→').strip() for x in nodes
@@ -228,6 +231,17 @@ jobs:
                   # WebView also exposes map controls behind the loading screen. Wait until it closes.
                   if name == '03-city' and any(t in {'Spend a day as a local', '누군가의 하루 살아보기', 'KO-OP Korea', 'ld-scene', 'ld-lang',
                                                      "Seoul Nat'l Univ. Stn. (default)", '서울대입구역 (기본)', 'An open-world Korea in your browser'} for t in titles):
+                      # Retry a lost touch only when still on the exact original start screen.
+                      if time.monotonic() > retry_start and attempts < 2 and ('Ready' in titles or '준비 완료' in titles) and ('ld-lang' in titles or 'KO-OP Korea' in titles) and ('start' in titles or any(re.fullmatch(r'Live a day as .{1,70}|.{1,70} 씨의 하루 살아보기|Spend a day as a local|누군가의 하루 살아보기', t) for t in titles)):
+                          import struct
+                          shot('02-resume')
+                          dimensions = struct.unpack('>II', (out / '02-resume.png').read_bytes()[16:24])
+                          if dimensions == (2400,1080) and any(app+'/' in line and 'mCurrentFocus' in line for line in adb('shell','dumpsys','window').splitlines()):
+                              adb('shell', 'input', 'tap', '1863', '1001')
+                              print('02-ready repeated on the still visible Pixel start control', flush=True)
+                              attempts += 1
+                              retry_start = time.monotonic() + 45
+                              continue
                       if time.monotonic() > next_view:
                           shot('03-loading')
                           next_view = time.monotonic() + 40
@@ -247,7 +261,16 @@ jobs:
                           if right <= left or top >= bottom or item.get('enabled') != 'true': continue
                           shot(name)
                           print(name, 'visible', 'personal start' if personal else title, flush=True)
-                          if tap: adb('shell', 'input', 'tap', str((left+right)//2), str((top+bottom)//2))
+                          if tap:
+                              x, y = (left+right)//2, (top+bottom)//2
+                              if name == '02-ready':
+                                  import struct
+                                  dimensions = struct.unpack('>II', (out / (name+'.png')).read_bytes()[16:24])
+                                  if dimensions == (2400,1080):
+                                      print('02-ready WebView bounds', left, top, right, bottom, flush=True)
+                                      x, y = 1863, 1001
+                              assert any(app+'/' in line and ('mCurrentFocus' in line or 'mFocusedApp' in line) for line in adb('shell', 'dumpsys', 'window').splitlines()), 'No game focus'
+                              adb('shell', 'input', 'tap', str(x), str(y))
                           return
                   if name == '02-ready' and ('Ready' in titles or '준비 완료' in titles) and ("Seoul Nat'l Univ. Stn. (default)" in titles or 'Citizens to possess' in titles):
                       # Some versions omit the button from the accessibility tree. Only this specific
