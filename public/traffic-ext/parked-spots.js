@@ -42,10 +42,16 @@ export function parkedSpots(C) {
       if (std && !PL) { plP ||= import('./parking-lots.js').then(m => { PL = m; dirty(); }, () => {}); continue; }
       if (std) PL.tile(t, X, Z);
       for (let i = 0, n = t.getUint32(4, true); i < n; i++) {
-        const o = 8 + i * 6, x = X * T + t.getUint16(o, true) * q, z = Z * T + t.getUint16(o + 2, true) * q, d = (x - px) ** 2 + (z - pz) ** 2, kb = t.getUint8(o + 5) & 127;
+        const o = 8 + i * 6, x = X * T + t.getUint16(o, true) * q, dx = x - px;
+        // A 6 km tile can hold thousands of stalls. Only cars inside 170 m
+        // can enter best, so reject the rest before the nine-bucket evening search.
+        if (dx <= -170 || dx >= 170) continue;
+        const z = Z * T + t.getUint16(o + 2, true) * q, d = dx * dx + (z - pz) ** 2;
+        if (!(d < 28900)) continue;
+        const kb = t.getUint8(o + 5) & 127;
         // [BLDG-A] V48 in the evening 30 % of roadside car spots within 150 m of a hagwon hub hold a yellow hagwon van (kind 15) instead
         const kj = eve && D === 'parking-kr' && kb < 6 && hagwonNear(x, z) && hashSeed(Mround(x * 4) + 11, Mround(z * 4)) < 0.3 ? 15 : kb;
-        if (d < 28900 && !((D === 'parking-kr' || std) && nearJn(x, z)) && (!CF || D === 'parking' || CF.parkOk(x, z)) && !((D === 'parking' || D === 'parking-kr' || std) && (pkClr(x, z) || onAirfield(x, z))) && !pkBed(x, z) && !(D === 'parking' && inMarket(x, z)) && (kb === 11 ? !pkN : kb === 10 || kb === 14 ? pkN : true) && (!std || PL.keep(t, X, Z, i, x, z, C))) best[kj]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128, undefined, t.getUint8(o + 5) >> 7, undefined, D === 'parking-kr' || std, D === 'depot-veh-2', std]);
+        if (!((D === 'parking-kr' || std) && nearJn(x, z)) && (!CF || D === 'parking' || CF.parkOk(x, z)) && !((D === 'parking' || D === 'parking-kr' || std) && (pkClr(x, z) || onAirfield(x, z))) && !pkBed(x, z) && !(D === 'parking' && inMarket(x, z)) && (kb === 11 ? !pkN : kb === 10 || kb === 14 ? pkN : true) && (!std || PL.keep(t, X, Z, i, x, z, C))) best[kj]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128, undefined, t.getUint8(o + 5) >> 7, undefined, D === 'parking-kr' || std, D === 'depot-veh-2', std]);
       }
     }
     if (PL) PL.override(best, C);
