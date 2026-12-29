@@ -5,6 +5,7 @@ import { FLAT, NAMES, TREES, boxOf, pack, treesOf, unpack } from '../public/grou
 import { TILE, decodeTile, tileName } from '../public/grounds/format.js';
 import { onBuilding, onRail, onRoad } from '../scripts/lib/grounds/clear.mjs';
 import { createDrawn } from '../scripts/lib/grounds/barriers/drawn.mjs';
+import { checkCampusGates } from './lib/campus-gates.mjs';
 
 const DIR = new URL('../public/data/grounds/', import.meta.url);
 const tiles = JSON.parse(readFileSync(new URL('index.json', DIR))).groups.campuses;
@@ -27,6 +28,7 @@ for (let i = 0; i < tiles.length; i += 2) {
 }
 assert.deepEqual(twice, [], 'no two sites have one key');
 const count = Object.groupBy(all, s => s.kind);
+await checkCampusGates(count.leaves);
 const FEW = new Set(['canopy']); // nearly every hospital with emergencies has its roof from the game
 for (const name of NAMES) assert(count[name]?.length > (FEW.has(name) ? 2 : 10), `${name}: ${count[name]?.length || 0}`);
 assert(all.length > 200000 && all.length < 320000, String(all.length));

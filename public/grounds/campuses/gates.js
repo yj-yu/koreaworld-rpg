@@ -76,7 +76,8 @@ export function* leaves(site, f, out) {
   const colour = small ? pick(GAY, look + 1) : pick(PAINT, look >> 2);
   // a shut pair leaves one leaf ajar: people go in and out there
   for (const e of [-1, 1]) {
-    const turn = open || e > 0 ? e * Math.PI / 2 : 0;
+    // +z faces the street. Swing the free end inward, onto the walking barrier behind the hinge.
+    const turn = open || e > 0 ? -e * Math.PI / 2 : 0;
     const [x, z] = f.world(e * wide / 2, 0);
     const S = [out.far, out.near].map(q => q.at(x, at.high, z, f.yaw + turn));
     leaf({ far: S[0], near: S[1] }, e > 0 ? -long : 0, 0, long, high, colour, .15);
