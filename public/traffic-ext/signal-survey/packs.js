@@ -1,4 +1,5 @@
 // The tiles around the player: loaded when a street graph outside Seoul is about to be built, a few kept.
+import { surveyLoader } from '../survey-loader.js';
 import { decodeSignals, TILE } from './codec.js';
 
 const KEEP = 4;       // tiles in memory. A graph reaches 1.7 km and a tile is 16 km, so four meet at a corner at most
@@ -9,20 +10,8 @@ const PATIENCE = 1;   // a slow line does not hold the cars back longer (s of th
 export function createSignalPacks(get) {
   const RETRY = 15; // traffic seconds before another regional query may retry a failed request
   const tiles = new Map();
-  let asked = null, owed = null;
-  const list = () => asked ||= Promise.resolve().then(() => get('index.json')).then(j => {
-    if (!Array.isArray(j?.tiles)) throw Error('Missing signal index');
-    return new Set(j.tiles);
-  }).catch(error => { asked = null; throw error; });
-  const load = (id, t, retry) => {
-    const e = { t, data: null, settled: false, retry };
-    tiles.set(id, e);
-    list().then(async index => {
-      // An unlisted tile is a valid result. A failed request for a listed tile is temporary.
-      if (index.has(id)) e.data = decodeSignals(id, await get(id + '.bin'));
-    }).catch(() => { e.failed = true; }).then(() => { e.settled = true; });
-    return e;
-  };
+  let owed = null;
+  const load = surveyLoader(tiles, get, decodeSignals);
   const around = (x, z, r) => {
     const out = [], c = v => Math.floor(v / TILE);
     for (let i = c(x - r); i <= c(x + r); i++) for (let j = c(z - r); j <= c(z + r); j++) out.push(i + '_' + j);

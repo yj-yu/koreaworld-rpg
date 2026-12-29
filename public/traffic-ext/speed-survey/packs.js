@@ -1,5 +1,6 @@
 // The speed tiles around the player: asked for when a street graph outside Seoul is about to be built, a few kept,
 // the oldest let go. The same waiting rules as the surveyed signals (signal-survey/packs.js).
+import { surveyLoader } from '../survey-loader.js';
 import { decodeSpeed, TILE } from './codec.js';
 import { applyLimits } from './core.js';
 
@@ -11,20 +12,7 @@ const RETRY = 15;     // s before a failed request is tried again
 // get(file): ArrayBuffer or JSON of public/data/regional-speed, null when it cannot be had
 export function createLimitPacks(get) {
   const tiles = new Map();
-  let asked = null;
-  const list = () => asked ||= Promise.resolve().then(() => get('index.json')).then(j => {
-    if (!Array.isArray(j?.tiles)) throw Error('Missing speed index');
-    return new Set(j.tiles);
-  }).catch(error => { asked = null; throw error; });
-  const load = (id, t, retry) => {
-    const e = { t, data: null, settled: false, failed: false, used: false, retry };
-    tiles.set(id, e);
-    list().then(async index => {
-      // An unlisted tile is a valid result: no posted limit is known there.
-      if (index.has(id)) e.data = decodeSpeed(await get(id + '.bin'));
-    }).catch(() => { e.failed = true; }).then(() => { e.settled = true; });
-    return e;
-  };
+  const load = surveyLoader(tiles, get, (_, buffer) => decodeSpeed(buffer));
   const tileAt = (gx, gz) => tiles.get(gx + '_' + gz)?.data || null;
   return {
     // Asks for the tiles of a place. False while they are on their way, for PATIENCE at most. The graph built after a
