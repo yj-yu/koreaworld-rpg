@@ -74,10 +74,14 @@ export function create(ui) {
     if (page === 'ports' && state.port != null) { actions.port(null); return true; }
     if (page === 'mapResults') {
       if (state.mapSearch.onward) {
-        state.mapSearch.onward = null;
+        if (state.mapSearch.onward.transfer && !state.mapSearch.selected.transfer) state.mapSearch.onward.transfer = null;
+        else state.mapSearch.onward = null;
         show('mapResults');
       } else if (state.mapSearch.selected) {
         state.mapSearch.selected = null;
+        show('mapResults');
+      } else if (state.mapSearch.comparison?.changes) {
+        state.mapSearch.comparison.changes = null;
         show('mapResults');
       } else if (state.mapSearch.comparison) actions.allStops();
       else actions.editGoal();
@@ -118,12 +122,34 @@ export function create(ui) {
         show('mapResults');
       });
     },
+    compareTransfers() {
+      const search = state.mapSearch;
+      request(async signal => {
+        const { compareTransfers } = await import('./onward.js');
+        return compareTransfers(stationList(data, ui), search, state.weekday, { signal, assetUrl: ui.assetUrl });
+      }, result => {
+        search.comparison.changes = result;
+        show('mapResults');
+      });
+    },
     allStops() { state.mapSearch.comparison = null; show('mapResults'); },
+    viaBus() {
+      const { goal, selected, onward } = state.mapSearch;
+      const station = stationList(data, ui)[selected.to];
+      request(async signal => {
+        const { viaBus } = await import('./onward.js');
+        return viaBus(station, goal, onward.day, { signal, assetUrl: ui.assetUrl });
+      }, result => {
+        onward.transfer = result;
+        show('mapResults');
+      });
+    },
     onward() {
       const { goal, selected } = state.mapSearch;
       const station = stationList(data, ui)[selected.to];
       request(async signal => {
         const { onward, localResults } = await import('./onward.js');
+        if (selected.transfer) return { day: selected.day, transfer: selected.transfer, render: localResults };
         const rides = selected.bus ?? await onward(station, goal, state.weekday, selected.journey.arrive,
           { signal, assetUrl: ui.assetUrl });
         return { ...rides, render: localResults };

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { destinations } from '../public/phone/intermodal/map-goal.js';
 import { nearGoal } from '../public/phone/intermodal/goal-search.js';
-import { onward, compareBuses } from '../public/phone/intermodal/onward.js';
+import { onward, compareBuses, viaBus } from '../public/phone/intermodal/onward.js';
 import { directory, calculate } from '../public/phone/intermodal/load.js';
 import { create } from '../public/phone/intermodal/app.js';
 import { REGIONS } from '../public/app-ext/regional/access/local-cells.js';
@@ -56,6 +56,22 @@ assert.deepEqual(linked.map(m => m.bus.rides[0].no), ['line0', 'line1']);
 assert.equal(shared.length, 2);
 await assert.rejects(compareBuses([], pair, 4, { signal: AbortSignal.abort() }), { name: 'AbortError' });
 
+// Both legs have twelve closer weekday-only lines ahead of a Saturday
+// service. A Sunday search must not reuse the Saturday result.
+const hubs = { v: 2, cells: { 0: [[4000, 4000], [[[0], [0]]]] } };
+const hubTile = { s: [...tile.s, [40000, 40000, 0, 0, 'Change']], r: [] };
+for (const [start, end] of [[0, 2], [2, 1]]) {
+  for (let i = 0; i <= 12; i++) {
+    const no = start + '-' + i;
+    hubTile.r.push([no, no, ...saved[i === 12 ? 1 : 0].slice(2, -1), [[0, 0, start, end]]]);
+  }
+}
+globalThis.fetch = async url => new Response(JSON.stringify(String(url).includes('bus-hubs/') ? hubs :
+  String(url).endsWith('bus-cells.json') ? grid : hubTile));
+const saturday = await viaBus(origin, pair.goal, weekend.day, context);
+assert.deepEqual(saturday.pairs.map(p => [p.first.no, p.second.no]), [['0-12', '2-12']]);
+assert.deepEqual((await viaBus(origin, pair.goal, 6, context)).pairs, []);
+
 const files = [];
 globalThis.fetch = async (url, { signal }) => {
   signal?.throwIfAborted();
@@ -63,6 +79,18 @@ globalThis.fetch = async (url, { signal }) => {
   return new Response(readFileSync(url));
 };
 const data = await directory();
+// Bonghwa has no direct Thursday service to the Buseoksa visitor centre.
+const [, bx, bz] = data.stops.find(s => s[0] === '봉화');
+const temple = { x: 150154, z: 63480 };
+const direct = await onward({ x: bx, z: bz }, temple, 3, 720, context);
+assert.equal(direct.rides.length, 0);
+const change = await viaBus({ x: bx, z: bz }, temple, direct.day, context);
+assert.ok(change.pairs.some(p => p.first.no === '33' && p.second.no === '227'));
+for (const { first, second, gap } of change.pairs) {
+  assert.ok(first.counts[0] && second.counts[0]);
+  assert.ok(gap <= 200);
+}
+await assert.rejects(viaBus(origin, temple, 6, { signal: AbortSignal.abort() }), { name: 'AbortError' });
 const from = data.stops.findIndex(s => s[0] === '강릉');
 const [, x, z] = data.stops[from];
 const routes = await calculate(data, { ...query, goal, from, minute: 360, mode: 'any', transfers: 2 });
@@ -102,6 +130,21 @@ tap('지역버스 연결 비교');
 await wait(/지역버스 연결편/);
 assert.match(html, /1-2/);
 files.length = 0;
+tap('한 번 환승하는 노선 비교');
+await wait(/지역버스 환승편/);
+assert.equal(files.filter(f => f === 'bus-cells.json').length, 1);
+assert.ok(files.filter(f => f.startsWith('t_')).length <= 12);
+files.length = 0;
+tap('간성');
+tap('목적지까지 지역버스');
+await wait(/첫 버스 하차/);
+assert.deepEqual(files, []);
+app.back();
+assert.match(html, /data-journey/);
+app.back();
+tap('직행 비교로 돌아가기');
+assert.match(html, /지역버스 연결편/);
+files.length = 0;
 tap('간성');
 tap('목적지까지 지역버스');
 await wait(/마차진리/);
@@ -117,6 +160,14 @@ assert.equal(location, undefined);
 tap('목적지까지 지역버스');
 await wait(/간성버스터미널/);
 assert.match(html, /마차진리/);
+tap('지역버스 한 번 환승');
+await wait(/첫 버스 하차/);
+assert.match(html, /다음 버스 승차까지/);
+assert.match(html, /마차진리/);
+tap('마차진리');
+assert.equal(location.name, '마차진리');
+tap('직행버스 보기');
+assert.match(html, /지역버스 한 번 환승/);
 tap('최종 목적지 길 안내');
 assert.deepEqual(location, { name: goal.label, x: goal.x, z: goal.z });
 app.back();

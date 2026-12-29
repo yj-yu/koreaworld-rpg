@@ -74,22 +74,38 @@ function centres(page, origin, target) {
   return [];
 }
 
-export async function automatic(a, b, context) {
+// All arrival points in one comparison share a single 12-tile budget.
+// Keep pages and the directory local to this request, including cancellation.
+export function sharedLookup(signal) {
+  const pages = new Map();
+  let grid;
+  return {
+    readTile: tileReader(signal),
+    page(url) {
+      const key = String(url);
+      if (!pages.has(key)) pages.set(key, read(url, signal, LIMIT));
+      return pages.get(key);
+    },
+    grid: () => grid ??= read(directory, signal, 24576),
+  };
+}
+
+export async function automatic(a, b, context, shared) {
   const { signal, assetUrl } = context;
   signal.throwIfAborted();
   const start = copyStop(a), end = copyStop(b);
   const origin = cell(start[3], start[4]), target = cell(end[3], end[4]);
   const file = 'korea/bus-hubs/' + pageFor(origin) + '.json';
   const url = assetUrl ? assetUrl(file) : new URL('../../../' + file, import.meta.url);
-  const page = await read(url, signal, LIMIT);
+  const page = await (shared ? shared.page(url) : read(url, signal, LIMIT));
   signal.throwIfAborted();
   const candidates = centres(page, origin, target);
   if (!candidates.length) return { pairs: [], partial: true };
-  if (candidates.length === 1) return findTransfer(start, candidates[0], end, context);
-  const grid = await read(directory, signal, 24576);
+  if (!shared && candidates.length === 1) return findTransfer(start, candidates[0], end, context);
+  const grid = await (shared ? shared.grid() : read(directory, signal, 24576));
   signal.throwIfAborted();
   const plan = transferPlanner(grid, start, end);
-  const search = { ...context, readTile: tileReader(signal) };
+  const search = { ...context, readTile: shared?.readTile ?? tileReader(signal) };
   let incomplete = false;
   for (const centre of candidates) {
     try {

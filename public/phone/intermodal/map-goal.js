@@ -48,22 +48,30 @@ export function mapResults(list, state, ui, actions) {
       'No other station or terminal within 30 km is reachable in 24 hours.') + edit);
   }
   if (comparison) {
-    const { linked, limited } = comparison;
-    const info = tr('가까운 도착지 최대 8곳을 비교했습니다. 거리는 승차 전과 하차 후 직선거리의 합입니다. 환승 시각은 확인되지 않았습니다.',
+    const { changes } = comparison;
+    const { linked, limited } = changes || comparison;
+    const info = changes ? tr('가까운 도착지 최대 8곳의 환승편입니다. 거리 합계는 정류장 사이 직선거리도 포함합니다. 환승 시각은 확인되지 않았습니다.',
+      'Up to 8 nearest arrivals. Totals include the straight-line gap between buses. Transfer times are unverified.') : tr('가까운 도착지 최대 8곳을 비교했습니다. 거리는 승차 전과 하차 후 직선거리의 합입니다. 환승 시각은 확인되지 않았습니다.',
       'Up to 8 nearest arrivals. Distances add the straight lines before and after the bus ride. Transfer times are unverified.');
     const rows = linked.map(match => {
-      const stop = list[match.to], ride = match.bus.rides[0];
-      const estimate = ride.estimate || match.journey.legs.some(l => l.estimated || l.departureEstimated);
-      const label = clock(match.journey.arrive) + ' → 🚌 ' + esc(ui.nm(ride.no)) + (estimate ? tr(' 추정', ' est.') : '');
+      const stop = list[match.to], pair = match.transfer?.pairs[0];
+      const ride = pair ? pair.first : match.bus.rides[0];
+      const estimate = ride.estimate || pair?.second.estimate || match.journey.legs.some(l => l.estimated || l.departureEstimated);
+      const label = clock(match.journey.arrive) + ' → 🚌 ' + esc(ui.nm(ride.no)) +
+        (pair ? ' → ' + esc(ui.nm(pair.second.no)) : '') + (estimate ? tr(' 추정', ' est.') : '');
       return row(stop.icon, stop.label, '<span style="white-space:normal;overflow-wrap:anywhere">' + label + '</span>',
-        distance(ride.access), () => actions.inspectStop(match));
+        distance(match.access ?? ride.access), () => actions.inspectStop(match));
     }).join('');
     return card(heading, m(info) +
       (limited ? '<p>' + tr('일부 후보나 노선은 제외됐습니다.', 'Some stops or lines were omitted.') + '</p>' : '') +
+      (changes ? btn(tr('직행 비교로 돌아가기', 'Back to direct buses'), actions.back, 'k') :
+        btn(tr('한 번 환승하는 노선 비교', 'Compare transfers'), actions.compareTransfers)) +
       btn(tr('전체 도착편 보기', 'All arrivals'), actions.allStops, 'k')) +
-      card(tr('지역버스 연결편', 'Local bus connections'), rows ||
+      card(changes ? tr('지역버스 환승편', 'Bus transfers') : tr('지역버스 연결편', 'Local bus connections'), rows ||
+        (changes ? tr('조회한 범위에서 한 번 갈아타는 경로를 찾지 못했습니다.',
+          'No one-transfer route found in the searched area.') :
         tr('비교한 도착지에서 해당 요일의 직행버스를 찾지 못했습니다.',
-          'No direct bus found for the arrival day at the stops compared.'));
+          'No direct bus found for the arrival day at the stops compared.')));
   }
   const sorted = byTime ? [...matches].sort((a, b) => a.journey.arrive - b.journey.arrive || a.meters - b.meters) : matches;
   const options = sorted.slice(0, count).map(match => {

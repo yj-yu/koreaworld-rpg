@@ -110,6 +110,9 @@ export async function findTransfer(a, b, c, context, planner) {
   // No walkable pair on the second leg means that even shared tiles
   // cannot supply a ride. Save the request budget for later candidates.
   if (!first.files.length || !next.files.length) return { pairs, partial: first.partial || next.partial };
+  // On a dated journey, filter each leg before the twelve-service
+  // shortlist so an inactive line cannot displace a valid transfer.
+  first.serviceDay = next.serviceDay = context.serviceDay;
   next.routes = new Map();
   next.selected = [];
   next.end = end;

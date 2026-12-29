@@ -111,6 +111,13 @@ export function planTiles(data, a, b) {
   return pairTiles(cells(data.grid, a), cells(data.grid, b));
 }
 
+// One comparison shares the destination cells across all arrivals.
+export function arrivalPlanner(data, end) {
+  validate(data);
+  const right = cells(data.grid, end);
+  return start => pairTiles(cells(data.grid, start), right);
+}
+
 // A transfer search owns the directory it fetched. Cache only its two
 // endpoint neighbourhoods, never a route table or a previous search.
 export function transferPlanner(data, start, end) {
