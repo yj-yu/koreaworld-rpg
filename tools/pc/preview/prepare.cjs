@@ -24,7 +24,12 @@ function prepare({ home, kit, build, parse, digest, report = () => {} }) {
   }
   const packs = ['base','seoul'];
   const files = new Map();
-  for (const f of list.files.values()) if (packs.includes(list.packs[f.pack].id)) files.set(f.hash,f);
+  for (const f of list.files.values()) {
+    // Only matching modules supplied by the kit. Optional regional
+    // content is still read on demand and remains unselected here.
+    if (packs.includes(list.packs[f.pack].id) ||
+        /\.m?js$/i.test(f.path) && fs.existsSync(join(kit,'patch',f.hash))) files.set(f.hash,f);
+  }
   // Only immutable, already downloaded game content is shared. Derive
   // every filename from a validated hash, never from a catalog path.
   const installs = ['KO-OP','koop-desktop'].map(n => join(home,n,'game','store')).filter(p => fs.existsSync(p));

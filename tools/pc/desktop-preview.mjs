@@ -28,6 +28,13 @@ export function buildPreview(reference, out, { dist=join(root,'dist'), revision,
     builds.add(older.build);
     for (const hash of installed.keys()) if (!available.has(hash)) installed.delete(hash);
   }
+  // A city can use the regional guide even after the public pack
+  // moves on. Ship its exact modules without the optional maps.
+  if (withCode) for (const f of next.files.values()) {
+    if (!/\.m?js$/i.test(f.path) || wanted.has(f.hash)) continue;
+    wanted.set(f.hash,f);
+    installed.delete(f.hash);
+  }
   const from = [...builds].join(', ');
   const version = JSON.parse(text(join(root,'apps/desktop/package.json'))).version;
   // These substitutions appear in the two launch scripts.

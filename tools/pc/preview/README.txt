@@ -9,7 +9,7 @@ KO-OP @VERSION@   |   서울 오프라인 체험판 @BUILD@
 
 다른 지역도 여행하려면 먼저 평소 앱에서 보기 > 게임 파일을 열고 해당 지역을 받으세요. 예를 들어 여수는 광주, 전라에 있습니다. 지역 탐색 자료도 받으면 지역 검색에 쓸 수 있습니다. 앱을 종료하고 체험판을 열면 방문할 때 필요한 자료만 확인합니다. 이 버전과 크기와 내용이 일치하는 파일을 읽어 쓰며, 다른 지역을 체험판 폴더에 복사하지 않습니다. 자료가 없거나 달라진 곳은 일부 지형이나 건물이 안 보일 수 있습니다.
 
-체험판은 공개판 @BASE@의 기본 파일과 서울 건물을 기준으로 합니다. reserve.gz가 들어 있으면 공개판 업데이트로 사라진 스크립트와 표, 서울 지역 지도 조각을 처음 실행할 때 자동으로 복구합니다. 3D 모델이나 다른 지형 파일도 바뀌어 파일이 부족하면 평소 앱을 사용하고 호환되는 새 체험판을 받으세요. 기존 게임 파일을 지울 필요가 없습니다.
+체험판은 공개판 @BASE@의 기본 파일과 서울 건물을 기준으로 합니다. reserve.gz가 들어 있는 체험판에는 같은 버전의 지역 안내 프로그램도 포함됩니다. 이 파일이 있으면 공개판 업데이트로 사라진 스크립트와 표, 서울 지역 지도 조각을 처음 실행할 때 자동으로 복구합니다. 3D 모델이나 다른 지형 파일도 바뀌어 파일이 부족하면 평소 앱을 사용하고 호환되는 새 체험판을 받으세요. 기존 게임 파일을 지울 필요가 없습니다.
 
 게임 내용만 파일 단위로 연결합니다. 하드 링크를 지원하지 않는 저장 장치에서는 약 0.9 GB를 추가로 복사할 수 있습니다. 저장소 파일을 직접 편집하지 마세요. 체험판을 없애려면 게임을 종료한 뒤 이 압축 해제 폴더와 아래 경로에서 이 버전 폴더만 삭제하세요. 체험판 진행도 함께 삭제됩니다.
 
@@ -28,7 +28,7 @@ The ordinary KO-OP shortcut still opens the public game. This optional test uses
 
 To travel farther, open View > Game files in the normal app and finish downloading the desired region. For Yeosu choose Gwangju and Jeolla. Add Regional explorer for regional search. Quit the app, then reopen the preview. As you travel, it reads matching files from the installed packs after verifying their sizes and content. Other regions take no extra space in the preview folder. Missing or changed files may leave areas or buildings unavailable.
 
-This kit uses the base game and Seoul from public builds @BASE@. A kit with reserve.gz can restore missing scripts, tables and Seoul map tiles at first launch after a public update. If 3D models or other terrain files have also changed, use the regular app and a matching kit. Keep your installation.
+This kit uses the base game and Seoul from public builds @BASE@. A kit with reserve.gz includes matching regional guide code and can restore missing scripts, tables and Seoul map tiles at first launch after a public update. If 3D models or other terrain files have also changed, use the regular app and a matching kit. Keep your installation.
 
 Only immutable game content is linked. On a filesystem without hard links, the preview may copy about 0.9 GB. Please leave the store files untouched. To remove the preview, quit it and delete the extracted folder and only its version folder shown above. On Linux the path follows XDG_CONFIG_HOME if set. This also removes progress in that preview.
 

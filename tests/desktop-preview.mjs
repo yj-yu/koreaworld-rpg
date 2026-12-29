@@ -158,6 +158,28 @@ try {
     assert.equal(fs.readFileSync(store(join(restored.folder,'game'),cache.digest(data)),'utf8'),data);
   assert.deepEqual(fs.readFileSync(store(join(restored.folder,'game'),cache.digest(cell))),cell);
   assert.ok(prepare().ready);
+
+  // A regional module changed while the player still has the public
+  // pack. It must be the preview's module, even before the map is present.
+  const guide = 'export const port = 12', port = 'app-ext/regional/ports.js';
+  const region = join(dir,'guide'), catalog = extended('trial2',html)+file(port,guide,2)+'\n';
+  fs.writeFileSync(join(dist,'app-files.txt'),catalog);
+  fs.mkdirSync(dirname(join(dist,port)),{recursive:true});
+  fs.writeFileSync(join(dist,port),guide);
+  const info = buildPreview(old,region,{dist,revision:'c'.repeat(40),withCode:true});
+  assert.equal(info.changed,built.changed+1);
+  const id = cache.digest(guide), script = join(region,'patch',id);
+  const go = () => setup.prepare({...setupArgs,home,kit:region,build:'trial2'});
+  fs.writeFileSync(script,guide.replace('12','13'));
+  assert.throws(go,/Invalid game file/);
+  fs.writeFileSync(script,guide);
+  const site = join(go().folder,'game');
+  assert.equal(fs.readFileSync(store(site,id),'utf8'),guide);
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(site,'packs.json'))),['base','seoul']);
+  assert.ok(!fs.existsSync(store(site,cache.digest('north'))));
+  assert.ok(!fs.existsSync(store(join(home,'KO-OP','game'),id)));
+  assert.ok(go().ready);
+  console.log('[PASS] Preview guide code travels without the optional map or any change to the installed packs');
   console.log('[PASS] Desktop preview, small delta, offline reuse, separate profiles and recovery');
 } finally {
   fs.rmSync(dir,{recursive:true,force:true});
