@@ -84,5 +84,5 @@ for (const {id: region, ko} of provinces) {
     count++;
   }
 }
-assert.equal(count,31);
+assert.equal(count,39);
 console.log('Neighbouring outings', {count, towns:towns.size, longest, farthest});

@@ -63,7 +63,7 @@ export function unpack(region,rows,only) {
 }
 
 // Fetch JSON on demand. Unlike a module per province, packs can be collected on exit.
-const published = {gw:59,cb:38,cn:54,jb:50,jn:77,gb:68,gn:60,jj:7,gg:79};
+const published = {gw:61,cb:39,cn:55,jb:52,jn:78,gb:68,gn:61,jj:7,gg:79};
 export async function loadProvince(region,signal,only) {
   if (!known(region)) throw Error('Unknown province');
   const url = new URL('./outings/'+region+'.json',import.meta.url);
