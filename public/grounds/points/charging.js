@@ -1,6 +1,7 @@
 // Charging bays for electric cars: painted bays, a post at the head of each, wheel stops, a sign. The cars drive in from +z.
 // MEASURED: place, how many bays where the map has it. ESTIMATED: the rest; bays of 2.5 by 5 m (주차장법 시행규칙, article 3), posts 1.8 m high.
 import { tint } from '../../nature/kit.js';
+import { groundStations } from '../../lib/ev-charge.js';
 import { field } from '../../countryside/town/forms.js';
 import { strip } from '../barriers/lay.js';
 import { line, rectangle } from '../drape.js';
@@ -9,6 +10,41 @@ import { CONCRETE, DARK, GREEN, INK, STEEL, WHITE, pick } from '../standing/colo
 const BAY = 2.6;
 const PAINT = [.33, .47, .43];
 const TARMAC = [.33, .33, .34];
+
+// Listen only while a charging site is streamed. The far part contains
+// both the parking paint and the posts. A site may have finished building
+// but have no room in the shared mesh on a low-memory phone.
+export function registerChargers(site, env, out) {
+  if (!env.shown || env.signal?.aborted || !out.coll.length) return;
+  let stations = env.chargingSites;
+  if (!stations) {
+    stations = env.chargingSites = new Map();
+    let current;
+    function leave() {
+      env.shown.delete(show);
+      env.signal?.removeEventListener('abort', leave);
+      if (groundStations.get(current) === stations) groundStations.delete(current);
+      stations.clear();
+      env.chargingSites = null;
+    }
+    function show(built, drawn) {
+      for (const s of stations.values()) {
+        const model = built.get(s.id);
+        if (model?.coll !== s.coll) stations.delete(s.id);
+        else s.visible = !!model.far.n && drawn.get(s.id) === model.far;
+      }
+      if (!stations.size) return leave();
+      if (!current) {
+        current = built;
+        groundStations.set(current, stations);
+      }
+    }
+    env.shown.add(show);
+    env.signal?.addEventListener('abort', leave, { once: true });
+  }
+  const id = 'points:' + site.k;
+  stations.set(id, { id, coll: out.coll, pads: out.evPads, visible: false });
+}
 
 /** Handset on its hook and the cable that hangs down to it */
 function cable(S, x, z) {
@@ -24,7 +60,13 @@ export function* charger(site, f, out) {
   const v = .5;
   const step = rectangle(out.far, f, { v, long: wide, wide: length }, TARMAC);
   yield;
-  for (let i = 0; i < bays; i++) rectangle(out.far, f, { u: (i + .5) * BAY - wide / 2, v: v + .3, long: BAY - .5, wide: length - 1.4, lift: .09 }, PAINT, step);
+  out.evPads = [];
+  for (let i = 0; i < bays; i++) {
+    const u = (i + .5) * BAY - wide / 2;
+    rectangle(out.far, f, { u, v: v + .3, long: BAY - .5, wide: length - 1.4, lift: .09 }, PAINT, step);
+    const [x, z] = f.world(u, v + .3);
+    out.evPads.push({ x, z, y: f.ground(u, v + .3) });
+  }
   yield;
   for (let i = 0; i <= bays; i++) line(out.far, f, [[i * BAY - wide / 2, v - length / 2], [i * BAY - wide / 2, v + length / 2]], .11, WHITE, { step });
   yield;

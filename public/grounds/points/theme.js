@@ -5,7 +5,7 @@
 import { framed } from '../stand.js';
 import * as art from './art.js';
 import * as boards from './boards.js';
-import { charger } from './charging.js';
+import { charger, registerChargers } from './charging.js';
 import { rack } from './cycles.js';
 import { guide, marker } from './guides.js';
 import { bin, paystation, postbox, vending } from './machines.js';
@@ -39,4 +39,5 @@ export function* build(site, env, out) {
   site.absent = site.kind !== 'strip' && !env.free(site.x, site.z, .2); // something stands there that only the running game knows
   if (site.absent) return;
   yield* BUILD[site.kind](site, framed(site, env), out);
+  if (site.kind === 'charger') registerChargers(site, env, out);
 }
