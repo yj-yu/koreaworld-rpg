@@ -3,6 +3,14 @@ import Foundation
 enum GameSite {
     static let home = URL(string: "https://yj-yu.github.io/koreaworld-rpg/")!
 
+    static let lightAction = "koop.light"
+    static let lightHome = home.appending(queryItems: [URLQueryItem(name: "lite", value: "1")])
+
+    // A Home Screen action applies to this launch only. The game retains the player's preset.
+    static func launchURL(for shortcut: String?) -> URL {
+        shortcut == lightAction ? lightHome : home
+    }
+
     static func isGame(_ url: URL?) -> Bool {
         guard let url, url.scheme?.lowercased() == "https", url.host?.lowercased() == home.host,
               url.user == nil, url.password == nil, url.port == nil || url.port == 443 else { return false }

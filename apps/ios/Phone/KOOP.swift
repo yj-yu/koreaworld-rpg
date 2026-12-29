@@ -2,7 +2,16 @@ import UIKit
 import WebKit
 
 @main
-final class AppDelegate: UIResponder, UIApplicationDelegate {}
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        application.shortcutItems = [UIApplicationShortcutItem(
+            type: GameSite.lightAction, localizedTitle: NSLocalizedString("light", comment: ""),
+            localizedSubtitle: nil, icon: UIApplicationShortcutIcon(type: .play), userInfo: nil
+        )]
+        return true
+    }
+}
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
@@ -10,9 +19,18 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let screen = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: screen)
-        window.rootViewController = GameViewController()
+        window.rootViewController = GameViewController(shortcut: options.shortcutItem?.type)
         self.window = window
         window.makeKeyAndVisible()
+    }
+
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+                     completionHandler: @escaping (Bool) -> Void) {
+        guard shortcutItem.type == GameSite.lightAction,
+              let game = window?.rootViewController as? GameViewController else {
+            return completionHandler(false)
+        }
+        completionHandler(game.offerLightStart())
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
@@ -29,12 +47,14 @@ final class GameViewController: UIViewController {
     let web: WKWebView
     private let loading = UIActivityIndicatorView(style: .large)
     private var recovery: UIAlertController?
+    private var startURL: URL
     var exports: [ObjectIdentifier: URL] = [:]
 
     override var prefersStatusBarHidden: Bool { true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { [.bottom, .left, .right] }
 
-    init() {
+    init(shortcut: String?) {
+        startURL = GameSite.launchURL(for: shortcut)
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.defaultWebpagePreferences.preferredContentMode = .mobile
@@ -65,8 +85,34 @@ final class GameViewController: UIViewController {
         loading.center = view.center
         loading.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
         view.addSubview(loading)
+        openGame(at: startURL)
+    }
+
+    private func openGame(at url: URL) {
+        recovery = nil
+        startURL = url
         loading.startAnimating()
-        web.load(URLRequest(url: GameSite.home))
+        web.load(URLRequest(url: url))
+    }
+
+    private func lightStart() -> UIAlertAction {
+        UIAlertAction(title: NSLocalizedString("light", comment: ""), style: .default) { [weak self] _ in
+            self?.openGame(at: GameSite.lightHome)
+        }
+    }
+
+    // A shortcut on a running game must give the player a chance to keep the current session.
+    func offerLightStart() -> Bool {
+        if recovery != nil { showRecovery(); return true }
+        guard presentedViewController == nil else { return false }
+        let panel = UIAlertController(title: "KO-OP", message: NSLocalizedString("restart", comment: ""), preferredStyle: .alert)
+        panel.addAction(lightStart())
+        panel.addAction(UIAlertAction(title: NSLocalizedString("cancel", comment: ""), style: .cancel) { [weak self] _ in
+            self?.recovery = nil
+        })
+        recovery = panel
+        showRecovery()
+        return true
     }
 
     private func retry(_ key: String) {
@@ -74,13 +120,14 @@ final class GameViewController: UIViewController {
         guard recovery == nil else { return }
         let panel = UIAlertController(title: "KO-OP", message: NSLocalizedString(key, comment: ""), preferredStyle: .alert)
         panel.addAction(UIAlertAction(title: NSLocalizedString("retry", comment: ""), style: .default) { [weak self] _ in
-            self?.recovery = nil
-            self?.loading.startAnimating()
-            self?.web.load(URLRequest(url: GameSite.home))
+            guard let self else { return }
+            self.openGame(at: self.startURL)
         })
+        if startURL != GameSite.lightHome { panel.addAction(lightStart()) }
         panel.addAction(UIAlertAction(title: NSLocalizedString("browser", comment: ""), style: .default) { [weak self] _ in
             // Keep a way back into the game when returning from the browser.
-            UIApplication.shared.open(GameSite.home) { [weak self] _ in self?.showRecovery() }
+            guard let self else { return }
+            UIApplication.shared.open(self.startURL) { [weak self] _ in self?.showRecovery() }
         })
         recovery = panel
         showRecovery()

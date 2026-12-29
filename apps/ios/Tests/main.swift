@@ -19,6 +19,12 @@ for wrong in [
     precondition(!GameSite.isGame(URL(string: wrong)))
 }
 precondition(!GameSite.isGame(nil))
+precondition(GameSite.launchURL(for: nil) == GameSite.home)
+precondition(GameSite.launchURL(for: "unknown") == GameSite.home)
+let light = GameSite.launchURL(for: GameSite.lightAction)
+precondition(GameSite.isGame(light))
+precondition(light.absoluteString == shipped + "/?lite=1")
+precondition(GameSite.home.absoluteString == shipped + "/")
 precondition(GameSite.isExport(URL(string: "blob:https://yj-yu.github.io/uuid")!))
 precondition(!GameSite.isExport(URL(string: "blob:https://example.org/uuid")!))
 precondition(!GameSite.isExport(GameSite.home))

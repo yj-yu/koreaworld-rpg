@@ -2,6 +2,8 @@
 "memory" = "The game view closed. Reopening the game may lose progress since the last save.";
 "file" = "Could not export the file. Check the available storage on your iPhone.";
 "retry" = "Open game again";
+"light" = "Open with minimum graphics";
+"restart" = "Reopen with minimum graphics? You may lose progress since the last save.";
 "browser" = "Open in browser";
 "ok" = "OK";
 "cancel" = "Cancel";

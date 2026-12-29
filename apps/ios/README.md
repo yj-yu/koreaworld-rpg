@@ -9,6 +9,8 @@ Use a Mac with Xcode and an iPhone running iOS 17 or later. This project display
 3. Select the blue KOOP project, the **KOOP target**, then **Signing & Capabilities**. Keep **Automatically manage signing** on. Choose your **Personal Team**. Xcode fills the team suffix of the bundle identifier. If Xcode reports a conflict, set a unique identifier and keep it for updates.
 4. Select your iPhone as the run destination. Press **Command-R**. If iOS asks for trust, open Settings, General, VPN & Device Management and approve your own development identity. Start KO-OP.
 
+If the city stops loading, touch and hold **KO-OP** on the iPhone Home Screen and select **Open with minimum graphics**. A running game asks before restarting. The shortcut applies once. To keep minimum graphics, choose it in the game settings.
+
 A free Personal Team can install builds for personal testing. Its provisioning profile normally expires after seven days. Run from Xcode again with the same team and identifier. Removing the app can delete its local progress. Your Apple account stays in Xcode. Keep signing details and device IDs out of Git.
 
 To try it in the simulator, select an iPhone simulator in Xcode or run `bash Tests/simulator.sh`. The script tests URL routing and export names first. The simulator does not verify a physical device, provisioning or phone memory limits.
@@ -21,6 +23,8 @@ To try it in the simulator, select an iPhone simulator in Xcode or run `bash Tes
 2. 잠금을 해제한 아이폰을 맥에 연결하고 이 컴퓨터를 신뢰하세요. 개발자 모드 요청이 표시되면 아이폰 **설정 → 개인정보 보호 및 보안 → 개발자 모드**를 켜고 재시동 안내를 따르세요.
 3. Xcode 왼쪽의 파란 **KOOP** 프로젝트에서 **TARGETS → KOOP → Signing & Capabilities**를 엽니다. **Automatically manage signing**을 켜고 **Team**에서 본인 **Personal Team**을 고르세요. 식별자 끝에 팀 정보가 붙습니다. 중복 오류가 나면 본인만의 Bundle Identifier를 지정하고 이후에도 유지하세요.
 4. 상단 실행 기기로 실제 아이폰을 선택하고 **⌘R**을 누르세요. 신뢰 요청이 뜨면 아이폰 **설정 → 일반 → VPN 및 기기 관리**에서 본인의 개발자 서명을 확인한 뒤 KO-OP를 여세요.
+
+도시가 열리지 않으면 아이폰 홈 화면에서 **KO-OP** 아이콘을 길게 누르고 **최저 화질로 열기**를 선택하세요. 이미 게임이 실행 중이면 다시 열기 전에 묻습니다. 이번 실행에만 적용되며, 계속 쓰려면 게임 설정에서 최저 화질을 선택하세요.
 
 무료 Personal Team의 개인 테스트용 서명은 보통 7일간 유효합니다. 만료되면 앱을 지우지 않고 같은 팀과 식별자로 다시 실행하세요. 삭제하면 기기에 있던 진행 상황이 사라질 수 있습니다. 계정은 Xcode에서만 사용하고 서명 정보와 기기 식별자는 저장소에 올리지 마세요.
 
