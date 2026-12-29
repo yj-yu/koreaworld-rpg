@@ -57,7 +57,9 @@ export function coachOptions(data, graph, origin, destination) {
   checkGraph(data, graph);
   const { places } = data;
   const a = copyStop(origin), b = copyStop(destination);
-  const results = [], changes = [], starts = [], ends = [], onward = [];
+  const results = [], changes = [], starts = [];
+  const ends = new Array(places.length), onward = new Array(places.length), empty = [];
+  let minEnd = Infinity;
   const chord = (p, q) => Math.hypot(p[1] - q[1], p[2] - q[2]);
   function distance(p, pin) {
     const dx = p[1] - pin[3], dz = p[2] - pin[4];
@@ -68,18 +70,23 @@ export function coachOptions(data, graph, origin, destination) {
   // many incoming services share the same stop. No index outlives a search.
   for (let id = 0; id < places.length; id++) {
     const p = places[id], end = distance(p, b);
-    if (end <= RADIUS) ends[id] = end;
+    if (end <= RADIUS) {
+      ends[id] = end;
+      minEnd = Math.min(minEnd, end);
+    }
     if (!p[3]) continue;
     const start = distance(p, a);
     if (start <= RADIUS) starts.push({ from: id, start });
   }
   if (!starts.length) return { results, changes };
+  const twins = new Map();
+  for (const id of Object.keys(data.twins ?? {})) twins.set(Number(id), data.twins[id]);
   starts.sort((x, y) => x.start - y.start);
   for (const entry of starts) {
     const { from, start } = entry;
     const nearby = onward[from] = [], connections = entry.connections = [];
     visitLinks(graph.links[from], from, places.length, to => {
-      if (places[to][3]) connections.push(to);
+      if (places[to][3] || twins.has(to)) connections.push(to);
       const end = ends[to];
       if (end === undefined) return;
       nearby.push(to);
@@ -90,33 +97,49 @@ export function coachOptions(data, graph, origin, destination) {
     });
   }
   // Validate departures even when no stop is within reach of the destination.
-  if (!ends.length) return { results, changes };
+  if (minEnd === Infinity) return { results, changes };
   const direct = new Uint16Array(places.length);
   const rank = (x, y) => x.total - y.total || x.span - y.span || compare(x, y) || x.via - y.via;
   for (const { from, start, connections } of starts) {
-    if (changes.length === LIMIT && start > changes[LIMIT - 1].total) break;
+    if (changes.length === LIMIT && start + minEnd > changes[LIMIT - 1].total) break;
     // Only calls near the destination can rule out a one-change option.
     for (const to of onward[from]) direct[to] = from + 1;
     for (const via of connections) {
-      let targets = onward[via];
-      if (!targets) {
-        targets = onward[via] = [];
-        visitLinks(graph.links[via], via, places.length, to => {
-          if (ends[to] !== undefined) targets.push(to);
-        });
-      }
-      let first;
-      for (const to of targets) {
-        if (to === from || direct[to] === from + 1) continue;
-        const end = ends[to], total = start + end;
-        if (changes.length === LIMIT && total > changes[LIMIT - 1].total) continue;
-        first ??= chord(places[from], places[via]);
-        const span = first + chord(places[via], places[to]);
-        retain(changes, { from, via, to, start, end, total, span }, rank);
+      const targets = nearEnd(via);
+      if (targets.length) consider(from, start, via, via, targets);
+      // Do not duplicate a transfer when both IDs were on the incoming board.
+      const twin = twins.get(via);
+      if (twin !== undefined && !connections.includes(twin)) {
+        consider(from, start, via, twin, nearEnd(twin));
       }
     }
   }
   return { results, changes };
+
+  function consider(from, start, via, boardAt, calls) {
+    let first;
+    for (const to of calls) {
+      if (to === from || direct[to] === from + 1) continue;
+      if (via !== boardAt && onward[via].includes(to)) continue;
+      const end = ends[to], total = start + end;
+      if (changes.length === LIMIT && total > changes[LIMIT - 1].total) continue;
+      first ??= chord(places[from], places[via]);
+      const span = first + chord(places[via], places[to]);
+      const option = { from, via, to, start, end, total, span };
+      if (via !== boardAt) option.boardAt = boardAt;
+      retain(changes, option, rank);
+    }
+  }
+
+  function nearEnd(id) {
+    if (onward[id]) return onward[id];
+    let targets;
+    visitLinks(graph.links[id], id, places.length, to => {
+      if (ends[to] !== undefined) (targets ??= []).push(to);
+    });
+    onward[id] = targets ?? empty;
+    return onward[id];
+  }
 }
 
 function retain(list, option, order) {

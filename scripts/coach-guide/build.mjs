@@ -45,6 +45,19 @@ for (let id = 0; id < boards.length; id++) {
 }
 flush(boards.length);
 const places = index.s.map((row, id) => [...row, boards[id].length]);
+// The same terminal can have separate timetable IDs. Keep direct calls
+// separate. Only connect boards sharing both the name and the map pin.
+const twins = {};
+const pins = new Map();
+places.forEach(([name, x, z], id) => {
+  const key = JSON.stringify([name, x, z]), other = pins.get(key);
+  if (other !== undefined) {
+    if (twins[other] !== undefined) throw Error('More than two boards at ' + key);
+    twins[id] = other;
+    twins[other] = id;
+  }
+  pins.set(key, id);
+});
 // Disambiguate same-name pins once at build time. Positions describe
 // sides of the map, independently of route direction or platform numbers.
 for (const place of places) {
@@ -77,6 +90,6 @@ const links = boards.map(rows => {
 const graph = encode({ v: 1, pages, links });
 const direct = createHash('sha256').update(graph).digest('hex').slice(0, 20);
 save(direct, graph);
-save('index', encode({ v: 1, places, pages, direct }));
+save('index', encode({ v: 1, places, pages, direct, twins }));
 if (old.size) throw Error('Obsolete coach pages: ' + [...old].join(', '));
 console.log({ directions: runs.length, places: places.length, pages: pages.length, largest });

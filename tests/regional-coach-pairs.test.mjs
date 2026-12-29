@@ -46,6 +46,9 @@ test('a transfer that is also a nearby origin is decoded once and keeps both rol
 test('one-change results match actual directed boards without loops or direct alternatives', t => {
   const edges = boards.map(rows => new Set(rows.flatMap(row => row[4].map(call => call[0]))));
   const distance = (a, b) => Math.hypot(a[1] - b[1], a[2] - b[2]);
+  // Independent reference based on the physical stop, not the generated pairs.
+  const shared = data.places.map(([name, x, z], id) =>
+    data.places.findIndex(([n, u, v], i) => i !== id && name === n && x === u && z === v));
   let recovered = 0;
   for (const [i, a] of data.places.entries()) {
     const b = data.places[(97 * i + 53) % data.places.length];
@@ -53,12 +56,16 @@ test('one-change results match actual directed boards without loops or direct al
     for (const [from, row] of edges.entries()) {
       const x = data.places[from], start = distance(a, x);
       if (start > 30000) continue;
-      for (const via of row) for (const to of edges[via]) {
-        if (from === to || row.has(to)) continue;
-        const y = data.places[to], end = distance(y, b);
-        if (end > 30000) continue;
-        const mid = data.places[via];
-        candidates.push([start + end, distance(x, mid) + distance(mid, y), start, from, to, via]);
+      for (const via of row) {
+        const other = shared[via];
+        const calls = other < 0 || row.has(other) ? edges[via] : new Set([...edges[via], ...edges[other]]);
+        for (const to of calls) {
+          if (from === to || row.has(to)) continue;
+          const y = data.places[to], end = distance(y, b);
+          if (end > 30000) continue;
+          const mid = data.places[via];
+          candidates.push([start + end, distance(x, mid) + distance(mid, y), start, from, to, via]);
+        }
       }
     }
     candidates.sort((x, y) => {
@@ -72,6 +79,41 @@ test('one-change results match actual directed boards without loops or direct al
   }
   t.diagnostic(recovered + ' searches with transfers but no nearby direct service');
   assert.ok(recovered > 0);
+});
+
+test('Taein and Sinbuk use the second timetable only for the onward ride', async t => {
+  const signal = new AbortController().signal;
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    reads++;
+    return new Response(readFileSync(url));
+  });
+  for (const [start, mid, end] of [
+    ['동서울', '태인', '신태인'], ['신태인', '태인', '서울호남'], ['강진', '신북', '목포'],
+  ]) {
+    const from = data.places.findIndex(p => p[0] === start), to = data.places.findIndex(p => p[0] === end);
+    const { results, changes } = coachOptions(data, graph, place(data.places[from]), place(data.places[to]));
+    const match = q => q.from === from && q.to === to;
+    assert.ok(!results.some(match));
+    const options = changes.filter(q => match(q) && data.places[q.via][0] === mid);
+    assert.equal(options.length, 1);
+    const [q] = options;
+    assert.notEqual(q.boardAt, q.via);
+    assert.equal(data.twins[q.via], q.boardAt);
+    reads = 0;
+    const { first, second } = await changeDetails(data, q, { signal });
+    assert.ok(reads > 0 && reads <= 2);
+    assert.equal(first.row[4][first.at][0], q.via);
+    assert.equal(second.row[4][second.at][0], to);
+    assert.ok(boards[q.boardAt].some(r => JSON.stringify(r) === JSON.stringify(second.row)));
+  }
+});
+
+test('same names alone cannot join different terminals', () => {
+  const ids = data.places.flatMap(([name], i) => name === '장평' ? [i] : []);
+  assert.ok(ids.length >= 2);
+  const [x, y] = ids;
+  assert.throws(() => directory({ ...data, twins: { [x]: y, [y]: x } }), /shared terminal/);
 });
 
 test('Pyeongchang to Uljin retries without losing Gangneung, then inserts only the transfer pin', async t => {
