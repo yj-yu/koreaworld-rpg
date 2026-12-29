@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   android:
+    if: github.ref != 'refs/heads/release/android-v1.6.8'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -99,6 +100,7 @@ jobs:
         with: { name: android-check, path: out/android }
 
   desktop:
+    if: github.ref != 'refs/heads/release/android-v1.6.8'
     strategy:
       fail-fast: false
       matrix:
@@ -148,3 +150,114 @@ jobs:
             out/**/*.zip
             out/**/*.exe
             out/**/*.apk
+
+  android-install:
+    if: github.repository == 'yj-yu/koreaworld-rpg' && github.ref == 'refs/heads/release/android-v1.6.8' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    permissions:
+      contents: read
+    steps:
+      - name: Check the signed universal APK and certificate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/yj-yu/koreaworld-rpg/git/blobs/976928ef7cb989f520d2a1b9ac468421e5f4a31c --jq .content | base64 -d > KO-OP-1.6.8-android.apk
+          echo '6eb65e80a2c64ae17a7e13246be47fbfff1d1b309973d995799e83b4fbf076fb  KO-OP-1.6.8-android.apk' | sha256sum -c -
+          tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$tools" verify --verbose --print-certs KO-OP-1.6.8-android.apk | tee sig.txt
+          grep -Fqx 'Signer #1 certificate SHA-256 digest: e67611dd40fe8aae3cab54de7a0c2968cf2c46a493e83034481ab993a498b6ba' sig.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' sig.txt
+          grep -F 'Verified using v3 scheme (APK Signature Scheme v3): true' sig.txt
+      - name: Prepare the same Pixel profile as the Android package check
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          cat > check_install.py <<'PY'
+          import pathlib
+          import re
+          import subprocess
+          import time
+          import xml.etree.ElementTree as xml
+
+          app = 'io.github.yjyu.koop'
+          out = pathlib.Path('observations')
+          out.mkdir(exist_ok=True)
+
+          def adb(*args, timeout=30):
+              return subprocess.check_output(['adb', *args], timeout=timeout).decode('utf8', errors='replace')
+
+          def shot(name):
+              (out / (name + '.png')).write_bytes(subprocess.check_output(['adb', 'exec-out', 'screencap', '-p'], timeout=20))
+
+          def wait_for(name, labels, seconds, tap=False):
+              end = time.monotonic() + seconds
+              last = []
+              next_view = time.monotonic() + 25
+              while time.monotonic() < end:
+                  time.sleep(3)
+                  assert adb('shell', 'pidof', app).strip(), 'App exited'
+                  try:
+                      adb('shell', 'uiautomator', 'dump', '/sdcard/koop.xml', timeout=24)
+                      doc = xml.fromstring(adb('exec-out', 'cat', '/sdcard/koop.xml'))
+                  except (subprocess.SubprocessError, xml.ParseError):
+                      continue
+                  last = []
+                  for item in doc.iter('node'):
+                      if item.get('package') != app: continue
+                      for field in ('text', 'content-desc', 'resource-id'):
+                          title = item.get(field, '').strip()
+                          if not title: continue
+                          last.append(title[:64])
+                          if title.split('/')[-1] not in labels: continue
+                          left, top, right, bottom = map(int, re.findall(r'-?\d+', item.get('bounds', '')))
+                          if right <= left or top >= bottom or item.get('enabled') != 'true': continue
+                          shot(name)
+                          print(name, 'visible', title, flush=True)
+                          if tap: adb('shell', 'input', 'tap', str((left+right)//2), str((top+bottom)//2))
+                          return
+                  if time.monotonic() > next_view:
+                      shot(name + '-waiting')
+                      next_view = time.monotonic() + 40
+              raise AssertionError((name, last[:20]))
+
+          print(adb('install', '--no-streaming', 'KO-OP-1.6.8-android.apk', timeout=75), flush=True)
+          info = adb('shell', 'dumpsys', 'package', app)
+          assert 'versionCode=285 ' in info and 'versionName=1.6.8' in info and 'DEBUGGABLE' not in info
+          try:
+              print(adb('shell', 'am', 'start', '-W', '-n', app+'/.MainActivity', timeout=75), flush=True)
+              time.sleep(9)
+              wait_for('01-files', {'Play now', '바로 시작', 'play'}, 65, True)
+              wait_for('02-ready', {'Spend a day as a local', '누군가의 하루 살아보기', '여기서 하루 시작하기', 'Start the day here', 'start'}, 260, True)
+              time.sleep(9)
+              wait_for('03-city', {'Open map','Location and movement','Search places','Skip guide','Auto life','mb-menu','mb-search','uc-skip','메뉴','가이드 건너뛰기','장소 검색','큰 지도 열기'}, 200)
+              time.sleep(12)
+              assert adb('shell', 'pidof', app).strip()
+              assert any(app in line and ('mCurrentFocus' in line or 'mFocusedApp' in line) for line in adb('shell','dumpsys','window','windows').splitlines()) or app in adb('shell','dumpsys','activity','top').split('ACTIVITY ')[-1].splitlines()[0]
+              assert 'Process: ' + app not in adb('logcat', '-b', 'crash', '-d')
+              shot('04-screen')
+              print('Verified installed release on Android 15')
+          except Exception:
+              shot('failed')
+              raise
+          PY
+      - name: Install the release and enter the public game by touch
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 check_install.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: android-release-screen
+          path: observations/*.png
+          retention-days: 5
+          if-no-files-found: error
