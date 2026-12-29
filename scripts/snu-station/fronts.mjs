@@ -14,15 +14,18 @@ import { areaOf as itaewonArea } from '../itaewon/areas.mjs';
 import { areaOf as seongsuArea } from '../seongsu/areas.mjs';
 import { areaOf as konkukArea } from '../konkuk/areas.mjs';
 import { PLACES as REGIONS, placeOf as regionOf } from '../regional-streets/places.mjs';
+import { AREAS as STREET, streetAt } from '../streets/areas.mjs';
 import { LINE as RED_ROAD } from '../../public/props-ext/red-road.js';
 const regional = a => Object.keys(REGIONS).find(p => a.startsWith(p + '-')); // outside Seoul: scripts/regional-streets/README.md
 const root = new URL('../../', import.meta.url), PLACES = ['hongdae', 'jongno', 'gangnam', 'myeongdong', 'sinchon', 'konkuk', 'seongsu', 'itaewon'], placeOf = a => PLACES.find(p => a.startsWith(p)) || regional(a) || 'snu-station';
-export const src = a => new URL(`data/${placeOf(a)}/fronts/${a}.json`, root);
+export const src = a => new URL(STREET[a] ? `data/streets/${a}/fronts.json` : `data/${placeOf(a)}/fronts/${a}.json`, root); // the other streets: scripts/streets/README.md
+const load = a => STREET[a] && !fs.existsSync(src(a)) ? { walls: [] } : JSON.parse(fs.readFileSync(src(a), 'utf8'));
 const dst = a => new URL(`public/data/storefronts/${a}.json`, root);
 
 const toLine = (L, x, z) => { let b = 1e9; for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], dx = L[i][0] - ax, dz = L[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); b = Math.min(b, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return b; };
 /** Which area a wall belongs to. Every wall has exactly one, so two areas never touch the same shop. */
-export function areaOf(x, z) {
+export const areaOf = (x, z) => first(x, z) || streetAt(x, z);
+function first(x, z) {
   const far = regionOf(x, z); if (far) return far.name + '-' + far.area;
   const d = DISTRICTS.findLastIndex(({ box: b }) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3]);
   if (d < 0) return null;
@@ -78,7 +81,7 @@ const HONGDAE = {
   tint: { shop: ['#f3f2ee', '#e6e4df', '#1f2022', '#f0dfe0', '#d8e2e6', '#efe6cf'], painted: ['#e7a6b4', '#4f9fb5', '#d9b765', '#8f84b0', '#c9826f', '#6fa58a', '#f0ede6'], dark: ['#1c1d20', '#2a2c2f', '#33262a', '#20292e'], clean: ['#c9c7c1', '#e2e0da', '#8f9293'] },
 };
 export function draft(w) {
-  const area = areaOf(...w.at) || '', young = ['hongdae', 'gangnam', 'myeongdong', 'sinchon', 'konkuk', 'seongsu', 'itaewon'].includes(placeOf(area)) || !!regional(area), // the same clothes and cosmetics shops
+  const area = areaOf(...w.at) || '', young = ['hongdae', 'gangnam', 'myeongdong', 'sinchon', 'konkuk', 'seongsu', 'itaewon'].includes(placeOf(area)) || !!regional(area) || !!STREET[area] && !STREET[area].old, // the same clothes and cosmetics shops
     tint = k => young && HONGDAE.tint[k] || TINT[k];
   const base = Math.abs(Math.round(w.at[0] * 7 + w.at[1] * 13)) % 9973, h = (i, k) => rnd(base * .37 + i * 5.1, k), pick = (l, v) => l[Math.floor(v * l.length)], tall = w.top > 32;
   let last = null;
@@ -117,16 +120,16 @@ export const small = j => JSON.stringify({ walls: j.walls.filter(w => w.bays.som
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const [mode, area, file] = process.argv.slice(2);
   if (mode === '--draft' || mode === '--list') {
-    const walls = JSON.parse(fs.readFileSync(file)).filter(w => areaOf(...w.at) === area), j = JSON.parse(fs.readFileSync(src(area)));
+    const walls = JSON.parse(fs.readFileSync(file)).filter(w => areaOf(...w.at) === area), j = load(area);
     const has = w => j.walls.find(q => Math.hypot(q.at[0] - w.at[0], q.at[1] - w.at[1]) < .6 && Math.abs(q.face - w.face) < 20);
     if (mode === '--list') for (const w of walls) console.log(JSON.stringify(w.at), 'face', w.face, 'top', w.top, 'bay', w.w, w.shops.map((s, i) => `[${s.join(', ')}: ${has(w)?.bays[i]?.k || '-'}]`).join(' '));
     else {
       let added = 0; for (const w of walls) if (!has(w)) { const bays = draft(w); if (bays.some(Boolean)) { j.walls.push({ at: w.at, face: w.face, bays, note: 'estimate' }); added++; } }
-      fs.writeFileSync(src(area), print(j)); console.log(area, added, 'walls added,', j.walls.length, 'in all');
+      fs.mkdirSync(new URL('./', src(area)), { recursive: true }); fs.writeFileSync(src(area), print(j)); console.log(area, added, 'walls added,', j.walls.length, 'in all');
     }
   }
   if (mode !== '--list') for (const a of FILES) {
-    const j = JSON.parse(fs.readFileSync(src(a))), bad = check(a, j); if (bad.length) { console.error(bad.slice(0, 20).join('\n')); process.exitCode = 1; continue; }
+    const j = load(a), bad = check(a, j); if (bad.length) { console.error(bad.slice(0, 20).join('\n')); process.exitCode = 1; continue; }
     fs.writeFileSync(dst(a), small(j)); console.log(a, j.walls.length, 'walls', j.walls.flatMap(w => w.bays).filter(Boolean).length, 'fronts', (fs.statSync(dst(a)).size / 1024).toFixed(0) + ' KB');
   }
 }
