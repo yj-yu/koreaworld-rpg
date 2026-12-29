@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto';
 import { actorFile, actorReference, checkArt, decodeActor } from './art.mjs';
 import { Matrix4, Euler, Quaternion, Vector3 } from 'three';
 import { makeSuit, setThrust, disposeSuit } from '../../../src/suit.js';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 assert.ok(targets.length >= 159);
 assert.equal(new Set(targets.map(t => t.province)).size,17);
@@ -270,7 +271,7 @@ try {
   const cpp = fileURLToPath(new URL('../../../apps/unreal/BuildTools/world.cpp',import.meta.url));
   const exe = join(folder,process.platform === 'win32' ? 'world.exe' : 'world');
   const flags = process.env.KOOP_SANITIZE === '1' ? ['-fsanitize=address,undefined','-fno-omit-frame-pointer'] : [];
-  execFileSync(process.env.CXX || 'c++',['-std=c++20','-O1','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe]);
+  compile(['-std=c++20','-O1','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe]);
   const output = execFileSync(exe,[kwf,kwr],{ encoding:'utf8' });
   assert.match(output,/tile -1,0 faces 1 traffic 1 people 1/);
   for (const [offset,bad] of [[212,0],[212,0x7fc00000],[212,0x40000000],

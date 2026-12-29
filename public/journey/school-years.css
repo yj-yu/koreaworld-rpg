@@ -1,0 +1,25 @@
+#school-years .md-filters { margin-top: 9px; }
+#school-years .md-bar span { color: #96e5d7; }
+#school-years .school-line {
+  display: grid;
+  grid-template-columns: 3.5em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+#school-years .school-line + .school-line { border-top: 1px solid #385064; }
+#school-years .school-line strong {
+  color: #ffc683;
+  border-inline-end: 2px solid #558084;
+  font-variant-numeric: tabular-nums;
+}
+#school-years .school-line small { display: block; color: #bdd0df; }
+#school-years .school-choices { display: grid; gap: 8px; }
+#school-years .school-choices button { overflow-wrap: anywhere; }
+#school-years .school-earliest:disabled {
+  opacity: 1;
+  color: #b5ffeb;
+  background: #174846;
+  border-color: #61c8b8;
+}

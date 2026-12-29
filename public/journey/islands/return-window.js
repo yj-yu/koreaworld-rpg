@@ -2,7 +2,7 @@
 // fast travel clock and the physical harbour ships are independent.
 import { piers } from './piers.js';
 import { onShore } from './southern-shores.js';
-import { distance, edges, itineraries, leg, nearest, lastDeparture } from './network.js';
+import { meetingDistance, edges, itineraries, leg, nearest, lastDeparture } from './network.js';
 import { prepare, remaining } from './connections.js';
 
 const DAY = 1440;
@@ -83,13 +83,12 @@ const recoveryBounds = {
 
 // Departure from the nearest local meeting point. Recovery radii can
 // overlap. Prefer the physically nearest eligible pier, as rescue does.
-export function localPier(pos) {
-  const here = nearest(pos);
-  if (here && !piers[here.id].island) return null;
+export function localPier(pos, here = nearest(pos)) {
+  if (here) return piers[here.id].island ? here : null;
   let chosen = null;
   for (const [id, p] of Object.entries(piers)) {
     if (!p.island) continue;
-    const metres = distance(pos, p);
+    const metres = meetingDistance(pos, p);
     if (metres > p.radius || (chosen && chosen.metres <= metres)) continue;
     const bounds = recoveryBounds[id];
     if (!onShore(id, pos)) continue;

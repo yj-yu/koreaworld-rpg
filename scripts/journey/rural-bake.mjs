@@ -42,7 +42,10 @@ export function pack(area,towns) {
 function* split(area,towns) {
   const data = pack(area,towns);
   const text = JSON.stringify(data);
-  if (Buffer.byteLength(text)<=32000 && gzipSync(text).length<=11000) {
+  // Leave room for additional legs without making a phone decode a
+  // larger district on each visit. A single township stays indivisible.
+  const budget = towns.length===1 ? 32000 : 24000;
+  if (Buffer.byteLength(text)<=budget && gzipSync(text).length<=11000) {
     yield data;
     return;
   }

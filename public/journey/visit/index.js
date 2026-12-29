@@ -3,7 +3,7 @@
 import { createKit, byHand, L } from './kit.js';
 import { HANBOK } from './core.js';
 import { visitLookup } from './nearby.js';
-import { WALKS } from './heritage-walks.js';
+import { walkAt } from './heritage-walks.js';
 import { createSurf } from './surf.js';
 import { createSunrise } from './sunrise.js';
 import { createHanbok, localHanbok } from './hanbok.js';
@@ -28,9 +28,14 @@ export function createVisit(o) {
   });
   const offered = () => acts.filter(a => a.available !== false);
   const names = () => offered().map(a => L(a.name));
+  // Keep translated labels and stops on this visit only. The lookup owns
+  // the same circle for the whole session, including after a language change.
+  let circle = null;
   function enter(s) {
+    circle = s;
     if (s.walk != null) {
-      const [area, ...stops] = WALKS[s.walk];
+      const [area, ...stops] = walkAt(s.walk);
+      s = { ...s };
       s.id = 'khs-' + stops[0][0];
       s.name = area;
       s.do = { tour: s.id };
@@ -41,7 +46,7 @@ export function createVisit(o) {
     }
     site = s; kit = createKit(o); acts = Object.keys(MAKE).filter(k => s.do[k]).map(k => { try { return MAKE[k](kit, s, s.do[k]); } catch (e) { console.warn('[visit]', k, e); return null; } }).filter(Boolean); since = 0; seen = false; quiet = false; still = 0;
   }
-  function leave() { for (const a of acts) try { a.dispose?.(); } catch (e) { console.warn('[visit]', e); } kit.dispose(); site = kit = null; acts = []; }
+  function leave() { for (const a of acts) try { a.dispose?.(); } catch (e) { console.warn('[visit]', e); } kit.dispose(); circle = site = kit = null; acts = []; }
   function open() {
     seen = true; const P = G.st.pos; G.interact.show(`${site.name}에서 할 일`, byHand('고르면 지도에 표시해요. 표지판 앞에서 F를 눌러 시작해요', '고르면 지도에 표시해요. 표지판 앞에서 단추를 눌러 시작해요'), offered().map(a => { const d = Math.hypot(a.at.x - P.x, a.at.z - P.z); return [`${a.icon} ${a.name}`, a.id === 'surf' ? a.hint : [L(a.hint), d > 30 && a.id !== 'tour' ? `${Math.round(d / 10) * 10} m` : ''].filter(Boolean).join(', '), () => go(a)]; }));
   }
@@ -61,7 +66,7 @@ export function createVisit(o) {
   return {
     step(x, z) {
       if (!asked && G.interact?.register) { asked = true; G.interact.register({ near }); }
-      const s = lookup(x, z, site ? 120 : 0); if (site && s !== site && (!s || Math.hypot(site.x - x, site.z - z) > site.r + 60)) leave(); if (!site && s) enter(s);
+      const s = lookup(x, z, site ? 120 : 0); if (site && s !== circle && (!s || Math.hypot(site.x - x, site.z - z) > site.r + 60)) leave(); if (!site && s) enter(s);
       // A direct arrival can skip all ground between sights. A site with a rack checks the distance itself.
       if (!site?.do.hanbok) {
         const c = G.st.costume;

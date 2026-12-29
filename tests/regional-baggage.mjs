@@ -7,7 +7,7 @@ import { claimLine } from '../public/airports/checkpoint.js';
 import { seats } from '../public/airports/cabin.js';
 import { passengerTrip, period, closes, schedule, opens } from '../public/airports/service.js';
 import { regionalCheckIn } from '../public/airports/check-in.js';
-import { kioskX, kioskZ } from '../public/airports/kiosk.js';
+import { kioskX, kioskZ, bagDropX } from '../public/airports/kiosk.js';
 
 {
   const desk = regionalCheckIn(), messages = [];
@@ -96,6 +96,39 @@ const tag = 'KO000037';
   a.reprint();
   assert.equal(a.desk.pass, undefined);
   assert.match(a.messages.at(-1), /다시 수속/);
+}
+
+// Unlike a suspended scan, walking back to the kiosk after closure is
+// already a fresh approach. Do not make the passenger leave a second time.
+for (const checked of [false, true]) {
+  let now = (closes - 1) * 1000, reads = 0;
+  const desk = regionalCheckIn({now: () => now}), messages = [];
+  const current = (_, ms = now) => {
+    reads++;
+    return ms < period * 1000
+      ? {slot: 7, number: 'KO101', dest: jeju, start: 0, elapsed: ms / 1000}
+      : {slot: 8, number: 'KO102', dest: gimpo, start: period, elapsed: ms / 1000 - period};
+  };
+  function visit(x, z, frames) {
+    for (let i = 0; i < frames; i++) desk.scan(x, z, .1, current, null, text => messages.push(text));
+  }
+  visit(-kioskX, kioskZ + .8, 8);
+  if (checked) visit(bagDropX, 13.4, 8);
+  assert.equal(desk.pass.to, 'CJU');
+  assert.equal(!!desk.tag, checked);
+  visit(0, 17, 1);
+  now = (closes + 2) * 1000;
+  messages.length = reads = 0;
+  visit(kioskX, kioskZ + .8, 7);
+  assert.equal(desk.pass, undefined);
+  assert.equal(reads, 0, 'wait for the full dwell before looking up the replacement');
+  visit(kioskX, kioskZ + .8, 1);
+  assert.equal(desk.pass?.to, 'GMP');
+  assert.equal(desk.tag, null);
+  assert.match(desk.seat, /C$/);
+  assert.match(messages.at(-1), /KO102/);
+  assert.equal(messages.filter(text => text.includes('돌려받')).length, checked ? 1 : 0);
+  assert.equal(reads, 2);
 }
 
 // A departure can close while the traveller walks back from bag drop.

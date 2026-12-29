@@ -59,7 +59,16 @@ export function regionalCheckIn(time) {
           toast(tr('수하물표 {0}').replace('{0}',pass.tag));
         }
         else toast(tr('가방을 부치려면 잠시 멈춰 주세요.'));
-      }else if(at)toast(tr(at<0?'창가석 수속 / 잠시 멈춰 주세요.':'통로석 수속 / 잠시 멈춰 주세요.'));
+      }else if(at){
+        // A fresh approach after closure starts a new dwell. Settle the
+        // old ticket now so the next frame cannot cancel this scan.
+        const expired=pass&&time&&time.now()>=cutoff;
+        if(expired&&pass.tag)missed(toast);
+        else{
+          if(expired)pass=undefined;
+          toast(tr(at<0?'창가석 수속 / 잠시 멈춰 주세요.':'통로석 수속 / 잠시 멈춰 주세요.'));
+        }
+      }
     }
     if(!at || held>=dwell || drop&&(!pass||pass.tag))return;
     held+=Math.min(.2,dt);

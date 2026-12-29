@@ -26,6 +26,7 @@ import { quicken } from './quick.js';
 import { SunCascades } from './light/sun-cascades.js';
 import { createWeather } from './effects/weather.js';
 import { cityLamps } from './light/city-lights.js';
+import { cloudShade } from './light/cloud-shade.js';
 import { createFarCity } from './far-city.js';
 import { shelveOverview } from './cull/overview.js';
 
@@ -85,7 +86,8 @@ function createChain(renderer, scene, camera, tier) {
   const pipeline = new RenderPipeline(renderer, finish.node);
   pipeline.outputColorTransform = false;
   // The river mirrors this picture in the next one. src/hanriver.js asks for it here, as it does with street-ao.js.
-  const mirror = { ready: false, camera, target: world.renderTarget, get texture() { return upscale.latest.value; }, depth: upscale.lastDepth.depthTexture, linear: true, vp: new Matrix4() };
+  // resolved: its picture is never the one that is being drawn into.
+  const mirror = { ready: false, resolved: true, camera, target: world.renderTarget, get texture() { return upscale.latest.value; }, depth: upscale.lastDepth.depthTexture, linear: true, vp: new Matrix4() };
   scene.userData.mirror = mirror;
 
   // For a view of the street beside the picture, see light/street-glass.js.
@@ -196,7 +198,7 @@ export function createPicture(renderer) {
     return c;
   }
   return {
-    get tier() { return name; }, still, quick, lamps: cityLamps, get scale() { return scale; }, get target() { return pacer.target; }, get cascades() { return cascades; }, get failed() { return failed; },
+    get tier() { return name; }, still, quick, lamps: cityLamps, clouds: cloudShade, get scale() { return scale; }, get target() { return pacer.target; }, get cascades() { return cascades; }, get failed() { return failed; },
     get pixelRatio() { return ratio(); },
     get limit() { return limit; },
     set limit(value) { limit = value; renew = 3; renderer.applyPixelRatio(ratio()); },
@@ -254,7 +256,7 @@ export function createPicture(renderer) {
         if (!sun || sun.parent === scene) weather?.step(scene, camera, name);
         const lit = [scene, ...others].find(s => s === sun?.parent);
         if (lit) { if (lit !== scene) lit.updateMatrixWorld(); cascades.follow(camera, tier); cascades.draw(renderer, lit); }
-        if (sun?.parent === scene) cityLamps.follow(renderer, camera, tier);
+        if (sun?.parent === scene) { cityLamps.follow(renderer, camera, tier); cloudShade.follow(renderer, scene.userData.cloudShade); }
         if (draw) scene.matrixWorldAutoUpdate = auto;
         const chain = chainFor(scene, camera), street = sun?.parent === scene;
         withAirLight(scene, renderer.toneMappingExposure, () => {

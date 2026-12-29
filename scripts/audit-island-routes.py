@@ -88,6 +88,16 @@ def vessel_type(ships, name):
     return 'mixed' if '여객전용여객선' in types else 'car'
 
 
+# Independent municipal data for the added stops, not vessel classifications.
+# tests/regional-pass-ferry.mjs checks the source ids and the order of calls.
+YEOSU = (
+    'nangdo sado chudo sanghwa hahwa',
+    'yeosu jedo gaedo jabong songgo hamgumi',
+    'yeocheon yusong uhak ando seogoji yeokpo',
+    'yeosu sonjuk daedong dongdo seodo geo',
+)
+
+
 def sources(mof, komsa):
     with ZipFile(mof) as archive:
         csv_name, = [s for s in archive.namelist() if s.endswith('WAYPOINT.csv')]
@@ -100,6 +110,10 @@ def sources(mof, komsa):
         if name not in routes:
             raise ValueError(f'No waypoint record for {route} ({name})')
         result[route] = vessel_type(ships, register)
+    for chain in YEOSU:
+        stops = chain.split()
+        for a, b in zip(stops, stops[1:]):
+            result[f'{a}/{b}'] = 'unknown'
     return {**result, **{k: 'restricted' for k in UDO}}
 
 

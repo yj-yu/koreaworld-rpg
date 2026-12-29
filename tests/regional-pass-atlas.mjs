@@ -4,6 +4,7 @@ import {assemble,build,sourceRoutes} from '../scripts/regional-pass/atlas-build.
 import {
   areaProgress,categoryFor,decodeAtlas,loadAtlas,makeDirectory,nearestStarts
 } from '../public/journey/regional-pass/atlas-index.js';
+import {CITY_DATA} from '../public/journey/city-data.js';
 import {toWorld} from '../scripts/heritage-kr/ground.mjs';
 
 const stats = build(true);
@@ -12,12 +13,17 @@ const routes = sourceRoutes();
 const areas = decodeAtlas(pack);
 assert.equal(stats.routes,routes.length);
 assert.equal(stats.areas,areas.length);
-assert.ok(stats.areas>=125);
-assert.ok(stats.routes>=312);
+assert.ok(stats.areas>=131);
+assert.ok(stats.routes>=320);
 assert.ok(stats.gzip<=9000);
 
 const byId = new Map(routes.map(route=>[route.id,route]));
 const byArea = new Map(areas.map(a=>[a.area,a]));
+// Province-level municipalities outside Gyeonggi now all have a departure.
+for (const {id} of CITY_DATA.cities) {
+  if (/^(강원|경남|경북|전남|전북|제주|충남|충북) /.test(id))
+    assert.ok(byArea.has(id), 'missing regional stamps: '+id);
+}
 const references = areas.flatMap(area=>area.routes);
 assert.equal(references.length,routes.length);
 assert.equal(byId.size,routes.length);
@@ -212,6 +218,20 @@ try {
   assert.equal(lookup(rows,'BUsOsANseong')[0].index,3);
   const ordered = lookup(rows,'',{x:0,z:0},(x,z)=>[x,z]);
   assert.ok(ordered.every((r,i)=>!i || ordered[i-1].km<=r.km));
+  // A district can have an unexpanded theme. Keep the other complete
+  // themes usable even when every subsequent request fails.
+  const ready = new Map(rows.map(row=>[row.category,row.routes]));
+  const base = (await sections.get('bus')[2]()).routes;
+  ready.set('bus',base);
+  const requested = [];
+  const offline = await checkpointIndex(areas,sections,signal,async key=>{
+    requested.push(key);
+    throw Error('offline');
+  },ready);
+  assert.deepEqual(requested,['bus']);
+  assert.deepEqual(offline.missing,new Set(['bus']));
+  assert.equal(offline.rows.length,rows.length-rows.filter(r=>r.category==='bus').length+base.length);
+  assert.ok(offline.rows.every(r=>r.category==='bus' ? !r.routes : r.routes===ready.get(r.category)));
   const partial = await checkpointIndex(areas,sections,signal,async()=>{throw Error('offline');});
   assert.deepEqual(partial.missing,categories);
   assert.ok(partial.rows.every(row=>row.routes===undefined));

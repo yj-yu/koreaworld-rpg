@@ -15,6 +15,7 @@ import { locate } from './terrain.mjs';
 import { buildRegion,surfaces } from './region.mjs';
 import { encodeFrame } from './protocol.mjs';
 import { districtCode } from './district-tags.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const data=name=>inflateRawSync(readFileSync(new URL('../../../public/north/'+name+'.bin',import.meta.url)));
 const atlas=JSON.parse(data('atlas'));
@@ -120,7 +121,7 @@ try {
   const bin=join(folder,'reader');
   const flags=process.argv.includes('--sanitize')
     ? ['-O1','-fsanitize=address,undefined','-fno-omit-frame-pointer','-fno-sanitize-recover=all']:['-O3'];
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
+  compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
   execFileSync(bin,[name+'.kwf',name+'.kwr'],{stdio:'inherit'});
   console.log('[PASS] Hamhung district and Unreal coordinates',{model,maxMm:maxCm*10});
   if (process.argv.includes('--visit')) {

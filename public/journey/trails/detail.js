@@ -62,9 +62,38 @@ export function detail(root, ctx, line, back, chain, show, plan, requested = nul
   meter.setAttribute('aria-label', t('걸은 거리'));
   const planner = button(t(goal ? '일정으로 돌아가기' : '하루씩 나눠 보기'), () => plan(anchor));
   planner.hidden = !plan;
+  let busRequest;
+  const buses = element('div');
+  const openLabel = t('구간 양끝 버스 찾기');
+  function closeBuses() {
+    busRequest?.abort();
+    busRequest = null;
+    buses.replaceChildren();
+    busButton.textContent = openLabel;
+    busButton.setAttribute('aria-expanded','false');
+  }
+  const busButton = button(openLabel, async () => {
+    if (!ctx.current() || !root.contains(busButton)) return;
+    if (busRequest) return closeBuses();
+    const request = busRequest = new AbortController();
+    busButton.textContent = t('버스 안내 접기');
+    busButton.setAttribute('aria-expanded','true');
+    buses.replaceChildren(muted(t('불러오는 중')));
+    try {
+      const { display } = await import('../trail-transit/view.js');
+      if (request.signal.aborted || !ctx.current()) return;
+      await display(buses,row,ctx,request.signal);
+    } catch {
+      if (request.signal.aborted || !ctx.current()) return;
+      buses.replaceChildren(muted(t('여행 정보를 불러오지 못했어요.')), button(t('다시 시도'), () => {
+        if (!request.signal.aborted) { closeBuses(); busButton.click(); }
+      }));
+    }
+  });
+  busButton.setAttribute('aria-expanded','false');
   root.replaceChildren(button(t('코스 목록'), back), title(name), muted(summary(row, t)), planner, daily, route, plot.map,
     muted(t('원은 진행 지점, 네모는 도착점이에요.') + (goal?.key === row.key && goal.target ?
-      ' ' + t('깃발은 오늘 목표예요.') : '')), status, meter, terrain, hint, effort.box, actions, spots.box, credits(t));
+      ' ' + t('깃발은 오늘 목표예요.') : '')), status, meter, terrain, hint, effort.box, actions, busButton, buses, spots.box, credits(t));
   if (root.parentElement) root.parentElement.scrollTop = 0;
   const refresh = () => {
     if (trip && !trip.current()) {
@@ -159,5 +188,5 @@ export function detail(root, ctx, line, back, chain, show, plan, requested = nul
   if (trip) { trip.render = refresh; trip.advance = show; }
   controls();
   refresh();
-  return () => { if (trip?.render === refresh) trip.render = trip.advance = null; };
+  return () => { busRequest?.abort(); if (trip?.render === refresh) trip.render = trip.advance = null; };
 }

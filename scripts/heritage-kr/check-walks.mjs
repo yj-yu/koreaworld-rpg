@@ -1,9 +1,11 @@
+import { CENTRES } from '../../public/journey/visit/heritage-centres.js';
 // Optional full terrain audit. Run from the repository root with Node.
 import * as THREE from 'three';
 import { openWorld } from '../regional-services/island-world.mjs';
-import { WALKS } from '../../public/journey/visit/heritage-walks.js';
+import { walkAt } from '../../public/journey/visit/heritage-walks.js';
 import { toWorld } from './ground.mjs';
 
+const WALKS = CENTRES.map((_, i) => walkAt(i));
 const world = await openWorld();
 globalThis.document = { baseURI: 'https://offline.invalid/' };
 const { createKit } = await import('../../public/journey/visit/kit.js');

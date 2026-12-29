@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
 import {areas} from '../public/journey/connection-index.js';
 import {version,filterConnections,targets} from '../public/journey/connection-core.js';
-import {fromExit} from '../public/journey/connection-onward-core.js';
+import {fromExit,railSources} from '../public/journey/connection-onward-core.js';
 import {busAreas} from '../public/journey/rail-transfer-stations.js';
 import {createRailCore} from '../public/journey/rail-core.js';
 import {RAIL_DATA} from '../public/journey/rail-data.js';
@@ -18,8 +18,26 @@ const hubs = {}, destinations = new Map();
 const key = p=>JSON.stringify([p.name,p.x,p.z,p.type]);
 let routes=0, pairs=0, returns=0, adjusted=0, rejected=0, available=0;
 
+const subsets = new Map(railSources.map(([area,,url]) => [area,url]));
+assert.equal(subsets.size, railSources.length);
+let fullBytes = 0, subsetBytes = 0;
 for (const [area,,url] of areas) {
   const data = read(url), original = JSON.stringify(data);
+  const packed = subsets.get(area);
+  assert.equal(!!packed,data.terms.some(t=>t[4]===1),area);
+  const subset = packed && read(packed);
+  if (packed) {
+    subsets.delete(area);
+    const full = gzipSync(readFileSync(url)).length, small = gzipSync(readFileSync(packed)).length;
+    assert.ok(small < full,area);
+    fullBytes += full;
+    subsetBytes += small;
+    // Compare source IDs as well as the visible route. Unreferenced
+    // terminals cannot leak into a station guide through a remapped ID.
+    const expand = p => p.rows.map(([t,s,back,l,a,b,first,last,start,count,next]) =>
+      [p.terms[t],p.sites[s],back,p.lines[l],p.stops[a],p.stops[b],first,last,start,count,p.stops[next]]);
+    assert.deepEqual(expand(subset),expand(data).filter(([term])=>term[4]===1),area);
+  }
   for (const [i,[name,,,,station]] of data.terms.entries()) {
     if (!station) continue;
     const exit = exits.get(name);
@@ -34,6 +52,7 @@ for (const [area,,url] of areas) {
       if (!back) expected.add(JSON.stringify(data.sites[s]));
     }
     const choice = fromExit(data,area,exit);
+    assert.deepEqual(fromExit(subset,area,exit),choice,name);
     if (!expected.size) {
       assert.equal(choice,null);
       continue;
@@ -73,6 +92,9 @@ for (const [area,,url] of areas) {
   }
   assert.equal(JSON.stringify(data),original,'province cache was mutated');
 }
+assert.equal(subsets.size,0);
+assert.ok(subsetBytes < fullBytes/3, 'rail-only guides save at least two thirds of the transfer');
+console.log('Onward guide gzip bytes', {fullBytes,subsetBytes});
 assert.deepEqual(hubs,busAreas);
 const total = Object.keys(hubs).length;
 assert.ok(total>=120 && destinations.size>=500 && pairs>=730 && returns>=650 && routes>=1400);

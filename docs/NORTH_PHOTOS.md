@@ -1204,6 +1204,16 @@ The street photographs show low gables with a smaller roof crossing the main rid
 
 The 79 plots, the west and rear walls, tiles, curtains, jars, furrows, gravel channels and interior lights are reconstructions. The evening windows are for atmosphere and give no information about power supply. No population figures, resident records, source photographs or satellite imagery are added.
 
+<a id="hwado-salt"></a>
+
+### 광량만염전 / Kwangnyang Bay Salt Pans
+
+[한국민족문화대백과사전의 광량만](https://encykorea.aks.ac.kr/Article/E0005091)과 [염전 지명](https://www.geonames.org/1883580)은 넓은 지역을 가리킨다. 그중 [화도역](https://www.openstreetmap.org/node/4617728324) 남쪽에서 [접근로](https://www.openstreetmap.org/way/120273594)가 [다리](https://www.openstreetmap.org/way/120272228)와 만나는 지점 서쪽을 골랐다. [해안선](https://www.openstreetmap.org/way/15474313)과 [Copernicus Sentinel-2 L2A](https://browser.dataspace.copernicus.eu/?zoom=15&lat=38.815&lng=125.215)의 51SXD 구역을 대조했다. 2025년 6월 23일, 9월 21일, 2026년 5월 29일, 10월 28일 영상에서 흙길 방향과 그 양쪽의 흰 지붕 줄을 참고했다. 한 화소가 약 10m라 개별 소금밭 경계와 건물 용도까지는 알 수 없다.
+
+[소금밭 사이 수로](https://www.flickr.com/photos/mytripsmypics/26018185448/), [장화와 짐자전거가 보이는 사진](https://www.flickr.com/photos/mytripsmypics/54644440897/), [멀리서 본 염전](https://www.flickr.com/photos/zaruka/3963767899)을 보고 흰색을 칠한 버팀대와 줄, 엇갈린 소금 더미와 물에 비치는 자전거를 만들었다. [서해안 염전 사진과 소금 보관에 관한 보도](https://www.rfa.org/korean/in_focus/humanitarian-08232022102512.html)는 간수를 빼는 노천 소금 더미의 빛깔과 질감을 참고하는 데 썼다. 사진마다 촬영 지점과 시기가 다르다. 창고 여섯 동과 그 내부, 손수레, 염부의 동작과 작업 시간은 추정했다.
+
+The marker selects one stretch of ponds south of Hwado Station, west of the road bridge. The gazetteer and the encyclopedia cover a larger area. Four 10 m Sentinel-2 views of tile 51SXD guided the alignment of the track and the light strips on either side. The photographs show the white braces, cords, paired banks, staggered heaps and a bicycle in the shallow water. The photograph in the report on the west coast helped with the appearance of outdoor piles as they drain. The exact pond edges, six sheds, equipment inside, hand barrow and working hours are interpretations. The worker belongs to this scene alone. No source images ship with the game.
+
 <a id="huichon"></a>
 
 ### 희천려관 / Huichon Hotel
@@ -1241,6 +1251,18 @@ The [gate as seen from the park](https://www.qsl.net/ah6hy/Rason18.JPG) in the [
 Pale pavers, kerbs, clipped bushes, boulders, two conifers and lamps with slightly rising arms are visible in the entrance photograph. The [linked diamonds](https://www.openstreetmap.org/way/1159666850) and [path](https://www.openstreetmap.org/way/1159666878) guide the fork and the width of the beds. Rock placement, plant species, bloom dates, seasonal colours and lamp spacing are estimates.
 
 Copernicus Sentinel-2 L2A, 10 m, 2026-06-02 `S2C_52TFM_20260602_0_L2A` and 2026-09-12 `S2A_52TFM_20260912_0_L2A`.
+
+<a id="tanchon-station"></a>
+
+### 단천청년역 / Tanchon Chongnyon Station
+
+[2008년 9월 20일 승강장 사진](https://www.flickr.com/photos/33180880%40N06/3335975915)에서 중앙의 긴 창 세 칸, 네모난 시계와 붉은 역명, 푸른 철책과 낮은 화단, 침목을 가로지르는 나무판을 살폈다. [같은 여행기의 연속 사진](https://vienna-pyongyang.blogspot.com/2008/09/kilchu-pyongyang-12.html)으로 측면 창과 철책이 꺾이는 곳도 비교했다. 사진 앞쪽의 짙은 바지와 갈색 웃옷을 참고해 앉아 있는 승객을 만들었다. 상단 인물화는 얼굴을 생략하고 왼쪽 문구는 인명을 빼고 줄였다.
+
+OpenStreetMap의 [역 이름](https://www.openstreetmap.org/node/1907353221), [선로](https://www.openstreetmap.org/way/180303150), [다음 선로](https://www.openstreetmap.org/way/188841296)와 코페르니쿠스 Sentinel-2 L2A 52TDK의 2025년 4월 11일과 8월 24일, 2026년 5월 31일과 10월 8일 영상을 대조했다. 선로를 마주한 [건물 윤곽](https://www.openstreetmap.org/way/1025520335)을 역사로 추정했다. 10 m 영상에서 건물의 용도나 개별 출입구를 판독할 수는 없었다. 높이와 출입구, 승강장 끝, 뒤편 계단과 실내 배치, 승객의 짐과 동작, 문등은 추정이다.
+
+The [platform photograph from 20 September 2008](https://www.flickr.com/photos/33180880%40N06/3335975915) shows three tall window bays, a square clock, the red station name, blue fence, planted beds and timber crossing. [Other frames from the same journey](https://vienna-pyongyang.blogspot.com/2008/09/kilchu-pyongyang-12.html) help trace the side windows and the end of the fence. A seated figure in dark trousers and a brown shirt informed the anonymous passenger. The framed picture omits facial features. The left inscription is shortened to omit a personal name.
+
+OpenStreetMap locates the [station](https://www.openstreetmap.org/node/1907353221) and the [first](https://www.openstreetmap.org/way/180303150) and [second](https://www.openstreetmap.org/way/188841296) tracks. Four Copernicus Sentinel-2 L2A views of 52TDK from 11 April and 24 August 2025 and 31 May and 8 October 2026 show the orientation of the roofs. We infer that [this outline](https://www.openstreetmap.org/way/1025520335) is the hall. The 10 m imagery cannot establish its use or individual entrances. Heights, entrances, platform ends, rear stairs, interior, baggage, gestures and gate lights are estimates.
 
 <a id="rajin-landing"></a>
 
@@ -1304,6 +1326,16 @@ The stones at the marker, bracing, hull height and gangway placement are estimat
 - [삼지연시 화보의 맞은편 풍경](https://kkfonline.com/wp-content/uploads/2023/01/Changed-City-of-Samjiyon.pdf#page=8)에는 잎이 돋은 가로수가 길을 따라 솟아 있다. [봇나무 식재 사진](https://sisaweekly.com/news/articleView.html?idxno=32083)은 이 도시의 다른 거리다. 나무 종류와 높이, 보호틀마다 세 그루씩 심은 배열, 조명 시간과 색, 다리 동쪽 [도로](https://www.openstreetmap.org/way/232417100)에 놓인 개별 가로등과 나무 위치는 추정이다.
 
 The [winter photographs](https://www.kancc.org/bbs/board.php?bo_table=news&page=352&wr_id=43069) show the green paint, white swan necks, two scrolls, bowl lights and square timber guards. The [opposite view with leaves](https://kkfonline.com/wp-content/uploads/2023/01/Changed-City-of-Samjiyon.pdf#page=8) shows slender crowns. The photographs of birch planting are of another street in Samjiyon. Species, heights, three stems per guard, spacing on this stretch and lighting hours are estimates.
+
+<a id="musan-market"></a>
+
+### 무산시장 / Musan Market
+
+[무산시장 부지](https://www.openstreetmap.org/way/1112243829), [시장 앞 도로](https://www.openstreetmap.org/way/256631068), [제방](https://www.openstreetmap.org/way/1329830068)을 기준으로 삼았다. [산업연구원 그림 3-7](https://www.fne.or.kr/wp-content/uploads/kboard_attached/4/201901/5c52a42eb7f0b2749337.pdf#page=121)의 예전 시장과 [2016년 수해 전후 사진](https://www.nkeconwatch.com/2016/12/08/musan-market-damage/), [통일연구원 2022년 조사 117쪽](https://www.kinu.or.kr/data/report/1/digital-files/20230727094127Szth.pdf#page=119)을 비교했다. 수해 뒤 부지가 약 5천 제곱미터로 줄어든 점을 고려했다. 코페르니쿠스 센티널 2호 지표면 반사도 영상(52TEM, 2025년 11월 22일, 2026년 4월 16일, 5월 31일, 10월 8일)에서 도로와 둑 사이에 남은 지붕의 범위와 색을 살폈다.
+
+매대 안쪽은 무산 사진만으로 읽기 어렵다. [다른 도시의 시장 입구와 손수레](https://dprk360.com/inside-north-korea/jangmadang/2265/), [신의주 매대 위 생활용품](https://www.dailynk.com/20250217-6/), [비어 있는 자리와 물건을 덮은 천](https://www.dailynk.com/20250714-1/), [혜산시장의 들보와 천창](https://www.asiapress.org/korean/2017/04/society-human-rights/nk-movie-market-crackdown/)을 참고했다. 출입문, 글씨, 지붕 수와 높이, 품목별 배치, 인물과 영업 시간은 게임에서 걷기 좋도록 구성했다. 매대의 두 사람은 무산에서만 보이며 인구 자료에는 들어가지 않는다.
+
+The Musan site, road, dike and roof extent come from OpenStreetMap, market surveys and a comparison of Sentinel-2 L2A scenes. The pre-flood photographs show a larger market. The smaller rebuilt lot guided the model. A single estimated block in the game gives way to seven roof bays. Pictures of markets in other cities informed the carts, blue railings, wrapped washing soap, scourers and high windows. The lettering, roof count, entrances, stalls and working hours are interpretations. The two figures are local scenery. No photographs or satellite pixels ship with the game.
 
 <a id="sinuiju-musu"></a>
 

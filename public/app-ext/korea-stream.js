@@ -36,6 +36,65 @@ export function underSapgyoDeck(pts) {
   return true;
 }
 
+// A single terrain request can share its mountain with several neighbouring
+// tiles. Own these masks here, not in an imported module that lives forever.
+export function mountainGrids() {
+  const active = new Map();
+  let due = 0;
+  function forget(key, entry) {
+    if (active.get(key) === entry) active.delete(key);
+    entry.stop.abort();
+  }
+  async function read(key, bounds, load, signal) {
+    if (signal?.aborted) return null;
+    let entry = active.get(key);
+    if (!entry) {
+      const stop = new AbortController();
+      entry = { bounds, stop, users: 0, ready: false };
+      active.set(key, entry);
+      entry.result = load(stop.signal).catch(() => null).then(data => {
+        if (!data || stop.signal.aborted) {
+          forget(key, entry);
+          return null;
+        }
+        entry.ready = true;
+        return data;
+      });
+    }
+    entry.left = null;
+    entry.users++;
+    const leave = () => {
+      if (--entry.users === 0 && !entry.ready) forget(key, entry);
+    };
+    signal?.addEventListener('abort', leave, { once: true });
+    const data = await entry.result;
+    if (signal?.aborted) return null;
+    signal?.removeEventListener('abort', leave);
+    leave();
+    return data;
+  }
+
+  function sweep(pos, loaded, now) {
+    if (!active.size || now < due) return;
+    due = now + 3000;
+    for (const [key, entry] of active) {
+      // Keep a margin around the 1 km terrain tiles, and protect pinned destinations.
+      const [a, b, c, d] = entry.bounds;
+      const near = (x, z) => x >= a - 4 && x <= c + 5 && z >= b - 4 && z <= d + 5;
+      if (near(pos.x / 1000, pos.z / 1000)) { entry.left = null; continue; }
+      if (entry.left == null) { entry.left = now; continue; }
+      if (now - entry.left < 10000) continue;
+      let pinned = false;
+      for (const chunk of loaded.values()) {
+        if (near(chunk.tx / 2 + .25, chunk.tz / 2 + .25)) { pinned = true; break; }
+      }
+      if (pinned) entry.left = null;
+      else forget(key, entry);
+    }
+  }
+  return { read, sweep };
+}
+
 // The skyline samples up to 17 km from the camera. Leave 24 km on each
 // side, including whole tiles across the boundary. Only a long move can
 // separate the old and new views enough to justify dropping warm sources.
@@ -1293,8 +1352,11 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
       hills.light(gHex);
     }).catch(() => { hillsAt = Date.now() + 60000; });
   }
+  const mountain = mountainGrids();
   function scenery(pos, loaded, collider, season, tint, THREE, low) {
-    sweep(pos, loaded, performance.now());
+    const now = performance.now();
+    sweep(pos, loaded, now);
+    mountain.sweep(pos, loaded, now);
     farHills(pos, THREE);
     north?.update(pos, loaded, collider, season, tint);
     if (!nearDMZ(pos.x, pos.z)) {
@@ -2557,12 +2619,12 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     terracePads(tx, tz, heights, cover, noDem, atlas?.cfg?.pads || []);
     { const campus = await groundOf(tx, tz); if (campus) coverGround(campus, cover); }
     if (tz > 430) { const g = await import('../nature/jeju-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // rocks of Jeju the 30 m elevation model smooths away
-    if (tz > 463 && tz < 469) { const g = await import('../nature/halla-ground.js').catch(() => null), d = g?.near(tx, tz) && await g.load(); if (d) g.paint(d, x0, z0, n, cell, heights, cover); } // the summit of Hallasan: crater lake, bare walls, no tall wood above the firs
+    if (tz > 463 && tz < 469) { const g = await import('../nature/halla-ground.js').catch(() => null), d = g?.near(tx, tz) && await mountain.read('halla', g.bounds, g.load, sig); if (d) g.paint(d, x0, z0, n, cell, heights, cover); } // the summit of Hallasan: crater lake, bare walls, no tall wood above the firs
     if (tx === 144 || tx === 145) { const g = await import('../nature/museom-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover, fast ? lcW : lcRiv, hPre); } // the sand bed of the Naeseongcheon round Museom village
     if (tx === 141 && (tz === 70 || tz === 71) || tx === 150 && (tz === 62 || tz === 63)) { const g = await import('../nature/sosu-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights); } // the level court of the Sosu Museum the brook of Seonbichon and a court of Buseoksa, Yeongju
     if (tx === 37 || tx === 38) { const g = await import('../nature/maisan-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // the two rock peaks of Jinan, which it smears
-    { const g = await import('./crags.js').catch(() => null), k = g?.place(tx, tz), rock = k && await g.load(k); if (rock) g.paint(rock, x0, z0, n, cell, heights, cover); } // crags of Wolchulsan, Seoraksan and others, seen by satellite
-    if (tx > 129 && tx < 133 && tz > -72 && tz < -69) { const g = await import('../nature/ulsan-ground.js').catch(() => null), d = g?.near(tx, tz) && await g.load(); if (d) g.paint(d, x0, z0, n, cell, heights, cover); } // Ulsanbawi, after the crags: its own surface
+    { const g = await import('./crags.js').catch(() => null), k = g?.place(tx, tz), rock = k && await mountain.read(k, g.PLACES[k], signal => g.load(k, signal), sig); if (rock) g.paint(rock, x0, z0, n, cell, heights, cover); } // crags of Wolchulsan, Seoraksan and others, seen by satellite
+    if (tx > 129 && tx < 133 && tz > -72 && tz < -69) { const g = await import('../nature/ulsan-ground.js').catch(() => null), d = g?.near(tx, tz) && await mountain.read('ulsan', g.bounds, g.load, sig); if (d) g.paint(d, x0, z0, n, cell, heights, cover); } // Ulsanbawi, after the crags: its own surface
     { const g = await import('../mountains/ground.js').catch(() => null), tops = g?.near(tx, tz); if (tops?.length) g.paint(tops, x0, z0, n, cell, (x, z) => elevation(x, z) ?? fallback(x, z), cover); } // open ground, rock and scrub on the summits instead of tall wood
     if (tz === 271 && (tx === 1 || tx === 2)) { const g = await import('../nature/mudeung-ground.js').catch(() => null); if (g?.near(tx, tz)) g.paint(x0, z0, n, cell, heights, cover); } // the stone columns of Mudeungsan, a step it lays down to a slope
     if (tx === 189 && tz === 274) {

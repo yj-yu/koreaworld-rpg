@@ -13,6 +13,7 @@ import { openLandscape,protectedVertices,simplifyTerrain } from './landscape.mjs
 import { aim,distances,landscapePlan,withScenery } from './scenery.mjs';
 import { profile } from './detail.mjs';
 import { locate,validTile } from './terrain.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const folder=mkdtempSync(join(tmpdir(),'ko-op-land-')),args=process.argv.slice(2);
 const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/scenery.cpp',import.meta.url));
@@ -153,7 +154,7 @@ try {
       for(const [dx,dz] of offsets) await compare(source,lat,lon,dx,dz);
   } finally {source.close();}
   const flags=args.includes('--sanitize')?['-fsanitize=address,undefined','-fno-omit-frame-pointer']:[];
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
+  compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
   execFileSync(bin,packetArgs,{stdio:'inherit'});
   await crossing();
 } finally {rmSync(folder,{recursive:true,force:true});}

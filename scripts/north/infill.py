@@ -549,8 +549,27 @@ def check(got, jobs, scale, test=.2):
     return result
 
 
+def clear_tanchon_platform(extra):
+    """Keep the apron of Tanchon Chongnyon clear of estimated houses.
+
+    Between the station wall (w1025520335) and track w180303150.
+    The apron ends are estimates from the platform photograph.
+    """
+    apron = geom.Polygon([(170031.32, -320401.47), (170108.57, -320390.67),
+                          (170106.35, -320374.77), (170029.01, -320384.88)])
+    for (tx, tz), record in extra:
+        if (tx, tz) == (340, -641) and record[3] == 1 and record[0] & 15 == 4:
+            corners = np.frombuffer(record, '<u2', 8, 4).reshape(4, 2)
+            points = corners / 64 + (tx * 500 - 250, tz * 500 - 250)
+            if apron.intersects(geom.Polygon(points)):
+                continue
+        yield (tx, tz), record
+
+
 def merge(tile, extra):
     """Mapped records byte for byte, followed by the current estimates."""
+    if tile == (10, -21):
+        extra = clear_tanchon_platform(extra)
     raw = mapped.get(tile)
     slot = defaultdict(list)
     if raw:

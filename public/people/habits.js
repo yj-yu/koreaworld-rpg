@@ -86,7 +86,14 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
           const [name, colour] = buy ? [buy.id, buy.colour] : sbg === 1 ? ['grocery-bag', '#1b1b1d'] : sbg === 2 ? ['grocery-bag', '#e9e8e2'] : ['shopping-bag', SACKS[(q >>> 9) % 5]];
           if (sitting) { habits.parked.push([name, colour, .34, .3, 0, 0]); habits.drawn |= DRAWN.bag; } else if (keep('shopping', 'bag', 'L', { need: name, colour })) habits.drawn |= DRAWN.bag;
         } else if (sbg && !(sitting && (c.st?.tableYaw != null || c.stall || s || cup || c.snack)) && keep('cup', 'cup', 'L', { need: buy ? buy.id : sbg === 4 ? 'cup-iced' : 'cup', colour: buy?.colour })) {
-          habits.drawn |= DRAWN.bag; sip -= dt; if (sip < 0 && !(c.w && !sitting)) { sip = 16 + (q >>> 3) % 21; if (!buy || buy.sip) acts.start('sip', { side: kept.get('cup').side, need: buy ? buy.id : sbg === 4 ? 'cup-iced' : 'cup', colour: buy?.colour }); }
+          habits.drawn |= DRAWN.bag; sip -= dt;
+          // The cup needs 4.2 seconds to get back down. In a standing
+          // conversation wait for a long enough break with no other cue.
+          if (sip < 0 && !(c.w && !sitting) && (c.circle?.pause == null ||
+              c.circle.pause > 4.4 && c.restIn > 4.4 && (!c.gesture || c.gesture === 'none') && !line)) {
+            sip = 16 + (q >>> 3) % 21;
+            if (!buy || buy.sip) acts.start('sip', { side: kept.get('cup').side, need: buy ? buy.id : sbg === 4 ? 'cup-iced' : 'cup', colour: buy?.colour });
+          }
         }
         if (c.smk && !moving && !sitting) { const a = keep('smoke', 'smoke', 'L', { seconds: Infinity }); if (a) { if (c.smP != null) a.t = 3 + 1.6 * c.smP; else if (a.t > 11) a.t = 0; } }          // npc.js breathes out every 11 seconds
         if (c.snack > 0 && !moving) keep('snack', 'snack', 'R');
@@ -120,17 +127,25 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
         // short ones, once each time npc.js asks
         // A greeting can last longer than the arm swing. Give it one free
         // hand, or acknowledge it with a nod when both hands are occupied.
-        if (c.wv > 0 && !waving) {
-          if (free.L || free.R) wave = once('wave');
+        const greetingWave = c.wv > 0 || !!c.circle?.wave;
+        if (greetingWave && !waving) {
+          if (free.L || free.R) wave = once(c.circle?.wave ? 'wave_small' : 'wave');
           else once('nod', 0);
         }
-        waving = c.wv > 0;
+        waving = greetingWave;
         if (wave && !free[wave.side]) wave.ending = true;
         if (wave?.ending && !wave.k) wave = null;
         if (wave) free[wave.side] = false;
         const greet = c.grT > 0 && !!c.grW; if (greet && !bowed) once('bow', 0, { weight: +c.npc?.age < 13 ? .35 : .6 }); bowed = greet;
         // nodAt may be in the future. Both guests and residents supply the current weight.
-        const nod = c.nodWeight > .05; if (nod && !nodded) once('nod', 0); nodded = nod;
+        const nod = c.nodWeight > .05;
+        if (c.circle?.nod && c.circle.nod === c.nodWeight) {
+          // Use the first peak of the close-up nod (.24 radians) with the
+          // crowd's .156 radian envelope. A second nod can run into the reply.
+          const head = keep('listen', 'nod', null, { seconds: 0, weight: .65 * c.nodWeight });
+          if (head) head.t = .325 - dt;
+        } else if (nod && !nodded) once('nod', 0);
+        nodded = nod;
         const laugh = c.lauW > .05; if (laugh && !laughed) once('laugh', 1); laughed = laugh;
         const speech = kept.get('say');
         if (line && !moving && !wave && !greet && !laugh && (speech ? free[speech.side] : free.L || free.R)) keep('say', 'talk_hand', 'R');

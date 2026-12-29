@@ -1,0 +1,19 @@
+{
+  "id": "jinju-copyright-museum",
+  "kind": "landmark",
+  "name": "National Copyright Museum (국립저작권박물관)",
+  "files": [
+    "models/heroes/jinju-copyright-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.1343467,
+    35.1792625
+  ],
+  "notes": "Original model and window textures by scripts/gen-jinju-copyright-museum.mjs. OpenStreetMap contributors (ODbL), way 1177565289. Dimensions, finishes, glazing and grade estimated. See audit/regional-landmarks/jinju-copyright-museum.md."
+}

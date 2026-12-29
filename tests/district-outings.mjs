@@ -78,7 +78,7 @@ for (const {id:region} of provinces) {
     });
   });
 }
-assert.deepEqual([paired.size,pairedTowns.size],[124,57]);
+assert.deepEqual([paired.size,pairedTowns.size],[156,63]);
 
 // Validate fixed data independently of the runtime parser. A link uses two
 // stops per district, with short local legs and one longer intercity leg.
@@ -228,7 +228,7 @@ try {
       assert(!live.saved.passTrip);
     }
   }
-  assert.deepEqual([seen.size,links.size,districts.size,visits,coordinates.size],[492,144,153,1620,1417]);
+  assert.deepEqual([seen.size,links.size,districts.size,visits,coordinates.size],[500,152,153,1652,1417]);
   assert.ok(seen.size <= 500, 'All outing stamps must fit in passOutings');
   // A cross-district stage alone should never count as a local outing.
   assert.deepEqual(localDistricts, new Set(districts.keys()));

@@ -132,7 +132,7 @@ export async function atlas({ui,ctx,pass,book,sections,detail,reset,home,signal}
     }
   }
 
-  async function checkpoints(query) {
+  async function checkpoints(query,ready=new Map(last ? [[last.key,last.routes]] : [])) {
     cancel();
     reset();
     const controller = new AbortController();
@@ -143,14 +143,15 @@ export async function atlas({ui,ctx,pass,book,sections,detail,reset,home,signal}
     try {
       const {checkpointIndex,showCheckpoints} = await import('./checkpoint-search.js');
       if (!current()) return;
-      const catalog = await checkpointIndex(areas,sections,controller.signal);
+      const catalog = await checkpointIndex(areas,sections,controller.signal,extend,ready);
       if (!current()) return;
       pending = null;
-      showCheckpoints({ui,ctx,pass,book,sections,detail,reset,back:index,retry:checkpoints,field,row},catalog,query);
+      const retry = value=>checkpoints(value,ready);
+      showCheckpoints({ui,ctx,pass,book,sections,detail,reset,back:index,retry,field,row},catalog,query);
     } catch {
       if (!current()) return;
       loading.textContent = t('경유지를 불러오지 못했어요','Could not load checkpoints');
-      action(t('다시 시도','Retry'),()=>checkpoints(query));
+      action(t('다시 시도','Retry'),()=>checkpoints(query,ready));
     }
   }
 

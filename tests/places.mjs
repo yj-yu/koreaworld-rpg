@@ -21,6 +21,14 @@ const dir = new URL('../public/places/', import.meta.url), src = f => readFileSy
 { // a place that waits for the city must wait as long as it takes, or it stays empty on a slow connection
   for (const id of ['bongeunsa-yard', 'garosu-gil', 'haebangchon', 'seongsu-popups']) assert.ok(!/for \(let i = 0; i < \d+ && [^;]*K\.closed[^;]*;/.test(src(id + '.js')), id);
 }
+{ // the mirror of the scent shop: a picture drawn on WebGPU starts with its top row, one drawn on WebGL with its bottom row
+  const { mirror } = await import('../public/places/seongsu-popups-hall.js');
+  const [gl, gpu] = [false, true].map(isWebGPURenderer => mirror(THREE, { g: { renderer: { isWebGPURenderer } } }, { group: new THREE.Group() }, 0, 0, 0, 2, 1, () => true).mesh.geometry.attributes);
+  for (let i = 0; i < 4; i++) {
+    assert.equal(gl.uv.getY(i), gl.position.getY(i) > 0 ? 1 : 0, 'WebGL: the head is up'); assert.equal(gpu.uv.getY(i), 1 - gl.uv.getY(i), 'WebGPU: the head is up');
+    assert.equal(gpu.uv.getX(i), gl.uv.getX(i), 'left and right stay as in a mirror');
+  }
+}
 { // parts, left out triangles and the joined sheets
   const S = shapes(THREE); S.box(0, 0, 0, 1, 1, 1, '#ffffff'); assert.equal(S.triangles, 12);
   S.unseen = underside; S.box(0, 0, 0, 1, 1, 1, '#ffffff'); assert.equal(S.triangles, 22);

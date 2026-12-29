@@ -4,7 +4,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { xz } from '../lib/korea-cells.mjs';
+import { checkAccess } from '../tour-access/index.mjs';
 import { loadAreas } from '../regional-services/areas.mjs';
+import { calendarCity } from '../../public/journey/culture-calendar-core.js';
 import { CITY_DATA } from '../../public/journey/city-data.js';
 
 const source = new URL('../../data/places/culture-dates.json', import.meta.url);
@@ -47,17 +49,33 @@ export function cultureMonths(snapshot, geo, cities = CITY_DATA.cities) {
   });
   // A city can be represented by a summit on a border. Do not offer a
   // travel action unless its reference point is inside this district.
-  const verified = new Set();
-  for (const { id, regions } of cities) {
-    const [lat, lon] = regions[0];
-    const area = geo.names[geo.at(...xz(lon, lat))];
-    if (!area) continue;
-    const name = area.split(' ').slice(0, 2).join(' ');
-    if (name.replace(/^전남광주 /, '전남 ') === id) verified.add(name);
-  }
+  // Ward names in a metropolitan city differ from the shared city id.
+  // Preserve the legacy first-region flag. Older clients can still read
+  // all counts and simply skip the additional directions.
   const rows = [...records.keys()].sort().map(name =>
-    [name, ...records.get(name).map(summarize), Number(verified.has(name))]);
-  return { version: 1, rows };
+    [name, ...records.get(name).map(summarize), 0]);
+  const indices = new Map(rows.map(([name], i) => [name, i]));
+  const anchors = [];
+  const used = new Set();
+  for (const { id, regions } of cities) {
+    for (const [index, [lat, lon]] of regions.entries()) {
+      const [x, z] = xz(lon, lat);
+      const area = geo.names[geo.at(x, z)];
+      if (!area) continue;
+      const name = area.split(' ').slice(0, 2).join(' ');
+      const i = indices.get(name);
+      if (i === undefined || used.has(i) || calendarCity(name) !== id) continue;
+      if (!index && name.replace(/^전남광주 /, '전남 ') === id) rows[i][3] = 1;
+      else {
+        // Airport reference points can be distant from an at-grade road.
+        // Require a dry approach before extending the navigation list.
+        if (!checkAccess(lat, lon).ok) continue;
+        anchors.push([i, index, Math.round(x), Math.round(z)]);
+      }
+      used.add(i);
+    }
+  }
+  return { version: 1, rows, anchors };
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

@@ -32,18 +32,19 @@ export function buildAirport(T,scene,collider,field,time) {
   const root=new T.Group(), standsAt=[], boxes=[], lights=[], colours=[];
   root.name='airport-'+field.code;
   root.position.set(field.strips[0].x,field.y,field.strips[0].z);
+  const surface=material=>batch(T,root,material,true);
   const mat=options=>new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.84,...options});
   // The pavement lies 5 cm above graded ground. From the air the depth buffer
   // cannot tell them apart, so the pavement and then its paint are pulled forward.
   // Pavement writes no depth: later layers (taxiway, runway) cover earlier ones.
   const lift=k=>({polygonOffset:true,polygonOffsetFactor:-k,polygonOffsetUnits:-8*k});
-  const paving=batch(T,root,mat({map:aggregate(T),depthWrite:false,...lift(1)}));
+  const paving=surface(mat({map:aggregate(T),depthWrite:false,...lift(1)}));
   const paintMat=mat(lift(2)), glassMat=mat({metalness:.32,roughness:.19,emissive:0x102437});
-  const paint=batch(T,root,paintMat);
+  const paint=surface(paintMat);
   let trim=paint, glass;
-  const shine=glass=batch(T,root,glassMat);
-  const panes=batch(T,root,mat({transparent:true,opacity:.26,depthWrite:false}));
-  const light=batch(T,root,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
+  const shine=glass=surface(glassMat);
+  const panes=surface(mat({transparent:true,opacity:.26,depthWrite:false}));
+  const light=surface(new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
   const white=0xf3f2e7, yellow=0xfac343;
   function project(p,s,d,k,y) {
     p[0]=s.x-root.position.x+d*s.u-k*s.v;
@@ -179,8 +180,8 @@ export function buildAirport(T,scene,collider,field,time) {
     // The outside of a big terminal is drawn apart, so that it can step aside while somebody walks through the inside.
     const big=t.big&&hubPlan(field.code,t.label);
     if(big) {
-      trim=batch(T,root,paintMat);
-      glass=batch(T,root,glassMat);
+      trim=surface(paintMat);
+      glass=surface(glassMat);
       shells.set(t,[trim,glass]);
     } else {trim=paint;glass=shine;}
     const half=t.w/2, high=t.bent?11:t.w>=300?16:t.w>=150?11:8;
@@ -276,8 +277,8 @@ export function buildAirport(T,scene,collider,field,time) {
         [pt(t,d-w,z,y),pt(t,d+w,z,y),pt(t,d+w,z,y+h),pt(t,d-w,z,y+h)],true);
     }
     const stand={t,d:t.door+jetX};
-    const sleeve=batch(T,root,mat({}));
-    const security=batch(T,root,mat({})),barrier=batch(T,root,mat({}));
+    const sleeve=surface(mat({}));
+    const security=surface(mat({})),barrier=surface(mat({}));
     terminalInterior(stand,{box,pt,label,lightbox,trim,panes,light,sleeve,security,barrier});
     stand.barrier=barrier.finish();
     gateDisplays(T,root,stand,pt,field);

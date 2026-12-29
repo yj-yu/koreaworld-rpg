@@ -800,6 +800,9 @@ function homeward(stats) {
 // A flow handed an empty list is leaving the area. It must release
 // everyone, even when the other flow already has a full roster.
 const noCrowd = new Set();
+// An explicit walking commute is already on its way. A nearby bus or
+// station still needs a different rider. Errands by the same person may ride.
+const walking = a => a.activity === 'commute_transit' && a.npc?.commute === 'walk';
 // _own: somebody street-scenes.js keeps walking, so that not everybody near the player stands in a queue
 const idle = q => !q._own && mobile(q) && !q.ab && !q.ch?.sky && !q.ch?.wy && !q.st && !q._rd && !(q.wt > 0);
 // The caller only takes one walker. Strict comparison retains the first
@@ -808,7 +811,7 @@ function nearestIdle(crowd, x, z, radius) {
   let answer;
   if (crowd) for (const a of crowd) {
     const dx = a.x - x, dz = a.z - z;
-    if (Math.abs(dx) >= radius || Math.abs(dz) >= radius || !idle(a)) continue;
+    if (Math.abs(dx) >= radius || Math.abs(dz) >= radius || !idle(a) || walking(a)) continue;
     const d = Math.hypot(dx, dz);
     if (d < radius) { radius = d; answer = a; }
   }
@@ -844,7 +847,7 @@ function nearestStops(limit, radius, mouth = false, inclusive = true) {
 function backgroundWalker(crowd, ctx) {
   let pick, best = 16 * 16, shopping = 0;
   for (const q of crowd || []) {
-    if (!idle(q)) continue;
+    if (!idle(q) || walking(q)) continue;
     // 적은 정원에서는 시장 보행자 세 명까지 먼 출구로 빌려 보내지 않는다.
     // 정류장과 계단 앞의 실제 승하차, 기존 승객의 복귀는 그대로 둔다.
     if (q.marketWalk && crowd.length<=7 && q.ch?.c===6 && ++shopping<=3) continue;
@@ -1007,10 +1010,10 @@ export function createBusRiders(opt = {}) {
         const door = doorPoint(ag, 0, 1.25 + RIDE_OUT), rear = doorPoint(ag, 1, 1.25 + .3), aisle = doorPoint(ag, 1, .75);
         c = { t0: now, spawn: ag.spawnN, door: ag.doorAt, board: [], alight: [], nb: 0, na: 0, near: 0, q: 0, qd: -1 };
         // boarders: idle citizens near the front door, queue first, then nearest
-        const near = (crowd || []).filter(a => !a.ab && mobile(a) && !a.ch?.sky && !a.ch?.wy && !a.st && !(a.wt > 99 && a.activity !== 'commute_transit') && !a._rd && Math.hypot(a.x - door[0], a.z - door[1]) < RIDE_R)
+        const near = (crowd || []).filter(a => !a.ab && mobile(a) && !a.ch?.sky && !a.ch?.wy && !a.st && !(a.wt > 99 && a.activity !== 'commute_transit') && !a._rd && !walking(a) && Math.hypot(a.x - door[0], a.z - door[1]) < RIDE_R)
           .sort((a, b) => (b.activity === 'commute_transit') - (a.activity === 'commute_transit') || Math.hypot(a.x - door[0], a.z - door[1]) - Math.hypot(b.x - door[0], b.z - door[1]));
         c.near = near.length; c.q = near.filter(a => a.activity === 'commute_transit').length;
-        for (const q of crowd || []) if (q.activity === 'commute_transit' && !q._rd && mobile(q)) { const d = Math.hypot(q.x - door[0], q.z - door[1]); if (c.qd < 0 || d < c.qd) c.qd = Math.round(d); }
+        for (const q of crowd || []) if (q.activity === 'commute_transit' && !q._rd && mobile(q) && !walking(q)) { const d = Math.hypot(q.x - door[0], q.z - door[1]); if (c.qd < 0 || d < c.qd) c.qd = Math.round(d); }
         for (const a of near) {
           if (c.board.length >= RIDE_MAX) break;
           if (((h >>> 3) + Math.imul(a.hs0 | 0, 7)) % 10 >= 7) continue;

@@ -17,6 +17,7 @@ import { encodeFrame } from './protocol.mjs';
 import { encodeMesh } from '../unreal.mjs';
 import { citizens,citizenRigs } from './models.mjs';
 import { withLayers,gaitBlock,frameWriter } from './layers.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 // Feed the same keyboard channel, streamed terrain, roads, traffic and
 // resident updates used by the local player through a negotiated session.
@@ -206,7 +207,7 @@ try {
   const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/crowd.cpp',import.meta.url));
   const sanitize=process.argv.includes('--sanitize');
   const flags=sanitize?['-O1','-fsanitize=address,undefined','-fno-omit-frame-pointer','-fno-sanitize-recover=all']:['-O3'];
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
+  compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
   const replay=process.argv.includes('--city');
   if (replay) await exerciseCity(dir);
   execFileSync(bin,replay?[dir,'--city']:[dir],{stdio:'inherit'});

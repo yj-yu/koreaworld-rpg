@@ -25,7 +25,20 @@ export const FINE = 38;
 export const follows = 'at:';
 export const SHAPES = { ...boards, ...clinic, ...goods, ...monument, ...rental, ...shade, ...square, truck };
 
-export const load = async env => createPlaces((await env.json('country/towns.json')).towns, 32);
+export async function load(env) {
+  const game = globalThis.__game;
+  const data = createPlaces((await env.json('country/towns.json')).towns, 32);
+  // Share just the packed board reader for this scene. away() also runs
+  // on returning to Seoul, while the country survey itself stays loaded.
+  if (game && game === globalThis.__game && env.signal && !env.signal.aborted) {
+    const boards = data.boards;
+    game.townBoards = boards;
+    env.signal.addEventListener('abort', () => {
+      if (game.townBoards === boards) delete game.townBoards;
+    }, { once:true });
+  }
+  return data;
+}
 export function away(data) {
   detachBoard(data);
   data.clear();
@@ -67,12 +80,37 @@ function detachBoard(data) {
   data.board = null;
 }
 
+async function openSorter(reader, place, active, lang) {
+  if (!active() || reader.pending || reader.current) return;
+  reader.pending = true;
+  try {
+    const url = new URL('./postal-guide.js', import.meta.url);
+    const { openParcels } = await import(url.href);
+    if (!active()) return;
+    reader.current = active;
+    const controller = reader.controller = new AbortController();
+    const release = () => {
+      if (reader.controller !== controller) return;
+      reader.current = reader.controller = null;
+    };
+    await openParcels({ place, active, signal:controller.signal, release });
+  } catch {
+    reader.controller?.abort();
+    reader.current = reader.controller = null;
+    if (active()) reader.interact.show(lang ? 'Parcel locker' : '무인택배함',
+      [lang ? 'Could not load the sorting game.' : '분류 게임을 불러오지 못했습니다.'], []);
+  } finally {
+    reader.pending = false;
+  }
+}
+
 function boardReader(game, slot, board, marker, nearby, env) {
   const close = p => Math.abs(p.y - marker.y) < 4 && Math.hypot(p.x - marker.x, p.z - marker.z) <= 5;
   const active = p => game === globalThis.__game && slot.reader === reader && game.interact === reader.interact &&
     game.st.mode === 'walk' && !game.st.metro && !game.st.home?.active &&
     !env.signal?.aborted && close(p) && env.markers.get('town:' + board.k) === marker;
   const yard = marker.kind === 'yard';
+  let lockerOwner;
   const reader = {
     game, slot, marker, nearby, interact:game.interact,
     near(x, z, out) {
@@ -110,6 +148,8 @@ function boardReader(game, slot, board, marker, nearby, env) {
         });
         return;
       }
+      if (marker.lockers && !lockerOwner?.()) lockerOwner = visitor({ G:() => globalThis.__game, signal:env.signal });
+      const owner = lockerOwner;
       out.push({ kind:'visit', x:marker.x, z:marker.z, d:Math.hypot(p.x-marker.x, p.z-marker.z),
         r:5, icon:'🪧', label:lang ? 'Read town board' : '마을 안내판 읽기',
         run() {
@@ -117,7 +157,13 @@ function boardReader(game, slot, board, marker, nearby, env) {
           const lines = boardLines(board, marker, reader.nearby, env.markers, lang);
           const town = board.place.town;
           const title = lang ? (globalThis.__i18n.place?.(town) || town) + ' today' : town + ' 오늘의 풍경';
-          return reader.interact.show(title, lines, []);
+          if (!owner) return reader.interact.show(title, lines, []);
+          if (!owner()) return;
+          const current = () => owner() && active(game.st.pos);
+          return reader.interact.show(title, lines, [[
+            lang ? 'Sort postcodes' : '택배함 우편번호 분류', null,
+            () => { void openSorter(reader, board.place, current, lang); },
+          ]]);
         },
       });
     },
@@ -181,6 +227,9 @@ export function* build(site, env, out) {
     if (h) {
       SHAPES[piece.shape](h, piece);
       out.marker ||= boardMarker(site, piece, h);
+      // A planned locker can be culled by the local terrain or collision test.
+      // The board is drawn first. Offer sorting only when both pieces exist.
+      if (piece.shape === 'lockers' && out.marker?.kind === 'board') out.marker.lockers = true;
     }
     yield;
   }

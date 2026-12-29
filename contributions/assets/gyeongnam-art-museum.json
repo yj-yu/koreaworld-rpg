@@ -1,0 +1,19 @@
+{
+  "id": "gyeongnam-art-museum",
+  "kind": "landmark",
+  "name": "Gyeongnam Art Museum (경남도립미술관)",
+  "files": [
+    "models/heroes/gyeongnam-art-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6908795,
+    35.2394698
+  ],
+  "notes": "Original model and window maps by scripts/gen-gyeongnam-art-museum.mjs. OpenStreetMap contributors (ODbL), way 472051909. Heights, screen details, stone relief and landscaping estimated. See audit/regional-landmarks/gyeongnam-art-museum.md."
+}

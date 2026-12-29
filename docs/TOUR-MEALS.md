@@ -24,3 +24,16 @@
 | 충남 아산시 | 온양온천시장 | 배깍두기 | [배](https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=248dcf34-940a-4fff-a768-965b364c7110) |
 | 충북 옥천군 | 옥천공설시장 | 포도떡 | [포도떡](https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=5c5f334b-c4f7-4c18-bbba-e7f7cc407d35) |
 | 충북 음성군 | 음성시장 | 고추전 | [고추](https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=26d44445-6844-4f84-8bf1-f8facae42e72) |
+
+## 비수도권에서 마지막으로 추가한 네 지역
+
+시식은 게임 내 지역 수집 활동입니다. 항구와 정류장 좌표는 근처 음식 문화를 소개하는 지역 기준점입니다. 해당 지점에 음식점이나 매대가 있다는 의미는 아닙니다.
+
+| 지역 | 기준점과 좌표 출처 | 메뉴와 근거 |
+| --- | --- | --- |
+| 세종 | 세종전통시장, 전국 전통시장 표준데이터 sj | [씨앗호떡](https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=b999314d-9ff1-480d-90df-3b751129bad8) |
+| 충남 서산시 | 서산동부전통시장(동부시장), 전국 전통시장 표준데이터 cn | [우럭포](https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=b2fd7dd5-f35f-4ed4-b8f5-f1ed074af262) |
+| 경북 울릉군 | 도동항, 울릉군 시티 투어 | [홍합밥](https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8fcfeb34-9cc5-4ac1-8e5b-3fdddf206659) |
+| 충남 계룡시 | 금암동, 계룡시청 인근 게임 내 버스 정류장 | [즉석떡볶이, 금암동 장안2길](https://www.gyeryong.go.kr/kr/html/sub05/05030402.html) |
+
+`node scripts/bake-food-discovery.mjs --check`로 좌표를 대조합니다. `node tests/tour-market-tasting.mjs`로 128개 비수도권 도시의 시식 지점과 신규 지점의 도로 접근, 도장 저장 및 중복 보상 방지를 확인합니다.

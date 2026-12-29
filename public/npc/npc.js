@@ -50,7 +50,7 @@ import { breakNow, lunarPhase, suneungNow } from '../lib/kr-holidays.js';
 import { paintedCrossings, crossingIndex, zebraLinks, crossingClear, onCrossing, fitsKerb, cutAtZebras } from './crosswalk.js';
 import { sidewalkQueue } from './sidewalk-queue.js';
 import { createNotice, showOf } from './notice-player.js';
-import { createHomeProbes, passed, trimAlleys, retracePark, pedestrianFlow, pedestrianLink, pedestrianRoute, sidewalkCourtesy, rainWalk, recentRain, walkGreeting, canJoinWalk, canPauseAlone, pauseAtWaypoint, offerRoom, MEET_STREET, FRIEND_STREET, OTHER_STREET, SHARED_STREET, isWalkOffer, kerbEnd, pavementApproach } from './walking.js';
+import { faceCommute, commuteTurn, createHomeProbes, passed, trimAlleys, retracePark, pedestrianFlow, pedestrianLink, pedestrianRoute, sidewalkCourtesy, rainWalk, recentRain, walkGreeting, canJoinWalk, canPauseAlone, pauseAtWaypoint, offerRoom, MEET_STREET, FRIEND_STREET, OTHER_STREET, SHARED_STREET, isWalkOffer, kerbEnd, pavementApproach } from './walking.js';
 import { dialectFor } from './dialect.js';
 import { createRegionalCitizens } from './regional-citizen.js';
 import { NOBODY, lookFor, stepGuest } from './citizen-avatar.js';
@@ -85,6 +85,7 @@ function Citizen() {
   this._gy = undefined; this.hih = undefined; this._tx = undefined; this._tz = undefined; this._red = undefined; this._lrOn = undefined;
   this.psT = undefined; this._clear = undefined; this._pace = undefined; this.restIn = undefined; this.gesture = undefined;
   this.gaitMode = undefined; this.gaitSpeed = undefined; this._syT = undefined; this._syX = undefined; this._syZ = undefined; this.y = undefined;
+  this.circle = undefined; this.murmur = undefined;
   this._idx = undefined; this.chat = undefined; this.gzT = undefined; this.hdY = undefined; this.sq = undefined; this.up = undefined;
   this.spd0 = undefined; this.pq = undefined; this.nodWeight = undefined; this.lauW = undefined; this.lauT = undefined; this.wsT = undefined;
   this.xl = undefined; this.sph = undefined; this.strl = undefined; this.wet = undefined; this.vis = undefined; this.trl = undefined;
@@ -1394,8 +1395,9 @@ export function createNpcManager(
     const outNotHome = (a, c, seed) => a !== 'home_rest' || !/com|sub/.test(c?.zn || '') ? a :
       h >= 11 && h < 14 ? (seed % 3 ? 'lunch_local' : 'errand_shop') : h >= 17 && h < 22 ? ['errand_shop', 'cafe_break', 'lunch_local', 'social_chat'][seed % 4] :
       h >= 22 || h < 5 ? (seed % 3 ? 'commute_transit' : 'social_chat') : (seed % 2 ? 'errand_shop' : 'commute_transit');
-    const streetActivity = (sp,c,seed,n,fallback) => wKey !== NK[26] && outNotHome(pl?.act(sp.x,sp.z,h,seed) ||
-      c?.c === 7 && 'park_leisure' || fallback || planAt(n,h)?.[2], c, seed >>> 0);
+    const streetActivity = (sp,c,seed,n,fallback) => wKey !== NK[26] &&
+      (n?.walkTo && fallback || outNotHome(pl?.act(sp.x,sp.z,h,seed) ||
+        c?.c === 7 && 'park_leisure' || fallback || planAt(n,h)?.[2], c, seed >>> 0));
     const walkFactor = act => act === 'exercise_run' ? 1 : T.ib[act]?.[0] || 1;
     const mkA = (arch, hs0, sp, ex, sm = 1) => {
       const tall = kinds.get(arch)?.h || 1.68, hs = realHs(ex?.npc, ex?.npc?.uuid ? hashString(ex.npc.uuid) : hs0, tall), [lat, lon] = toLL(sp.x, sp.z, 5);
@@ -1711,6 +1713,7 @@ export function createNpcManager(
       used.add(fn.uuid);
       const act = streetActivity(sp,it.c,it.h,fn,Q?.act), ag = mkA(fa, it.h, sp, { _cid: it.i, gu: it.g, npc: fn, spawnTag: Q ? ui.ak[act] || it.g : it.g, isCrowd: true, activity: act }, walkFactor(act));
       if (it.shop) ag.marketWalk = true;
+      else if (fn.walkTo) faceCommute(ag);
       liveCr.set(it.i, ag); keptCr.add(it.i); cr.push(ag);
     }
     // 장소별 서 있는 사람 (public/npc/npc-places.js): 노점 상인, 벤치 앞 어르신 모임
@@ -1751,6 +1754,13 @@ export function createNpcManager(
       if (!en || unavailable?.has(en.uuid) || byId.has(en.uuid)) continue;
       used.add(en.uuid);
       const ag = old || mkA(ea, eh, { pts: e.pts || [e.x, e.z], vi: 0, d: 1, x: e.x, z: e.z, yaw: e.y, _tv: -1 }, { _cid: e.i, npc: en, isCrowd: true, activity: e.ac, wt: e.pts ? 0 : 1e9, ph: e.ph, wv: e.wv });
+      if (e.circle && !ag.circle) {
+        ag.circle = e.circle; ag.restYaw = e.y;
+        if (e.circle.kind === 'guardian') ag.ph = 0; // finish the current idle cue, then look up
+      } else if (!e.circle && ag.circle) {
+        // The adult can be left waiting again when the exit is obstructed.
+        ag.circle = undefined; ag.murmur = ''; ag.restYaw = e.y; ag.ph = e.ph;
+      }
       if (e.stage) {
         if (e.i === e.stage.id) e.stage.host = ag;
         else e.stage.fans.push(ag);
@@ -2105,6 +2115,7 @@ export function createNpcManager(
         if (forward>score) { score=forward; pick=link; }
       }
     }
+    if (!a._g && a.npc?.walkTo) pick = commuteTurn(a, use, pick);
     // 추적 NPC만 갈림길에서 목적지 앵커에 가장 가까워지는 길을 고른다
     if (a._g) for (const l of use) { const p = l[0].p, j = l[1] ? 0 : p.length - 2, q = d2(p[j], p[j + 1], ...a._g); if (q < b) { b = q; pick = l; } }
     availableWays.length = preferredWays.length = 0;
@@ -3023,7 +3034,9 @@ export function createNpcManager(
     // Special cases in the frame scheduler should not deoptimize the
     // per-person loop. Step in order so companions see the same positions
     // and the closest interaction target still wins ties.
-    scenes.step(simT, dt, all, px, pz, h, open && sel ? sel.uuid : null);
+    const selected = open && sel ? sel.uuid : null;
+    scenes.step(simT, dt, all, px, pz, h, selected);
+    pl?.placeTalk(crowd, simT, px, pz, selected, coll);
     for (const a of all) stepActor(a);
 
     function stepActor(a) {
@@ -3462,9 +3475,12 @@ export function createNpcManager(
         } else a.snack = !busy && !a.stallDone && !(a.gm > simT) &&
           simT >= a.snackAt && simT < a.snackAt + 14 ? max(.001,simT-a.snackAt) : 0;
       }
-      a.gesture = idleCue(a, dt, busy || a.snack, isR || wxm === 'snow', h, weather?.liveData?.tempC);
+      if (busy && a.circle?.peer) {
+        a.circle.peer = null; a.circle.speaking = a.circle.wave = false; a.circle.nod = 0; a.murmur = '';
+      }
+      a.gesture = a.circle?.peer || a.circle?.wait && !busy ? 'none' : idleCue(a, dt, busy || a.snack, isR || wxm === 'snow', h, weather?.liveData?.tempC);
       if (a.ntT > simT && !mv && !a.sit) a.gesture = a.ntG;
-      const idleMode = a.wt > 0 && a.sit ? -2 : a.wv > 0 ? -3 : a.gesture === 'phone' ? -1 : 0;
+      const idleMode = a.wt > 0 && a.sit ? -2 : a.wv > 0 || a.circle?.wave ? -3 : a.gesture === 'phone' ? -1 : 0;
       const phase = stepGait(a, mv ? hy(a.x - startX, a.z - startZ) : 0, dt, mv, idleMode);
       if (a.st?.rest && a.st.trail && !kr) pl.slideBench(a);
       // 막혀서 제자리에서 허우적대면(5초에 1.2m도 못 감) 오던 길로 걸어 돌아간다. 신호 대기와 A* 이동 중에는 길을 건너뛰지 않는다.
@@ -3522,7 +3538,7 @@ export function createNpcManager(
       const greeting = a.stall && a._cid === a.stall && a.nodAt > simT - .82;
       // Meet the visitor's eyes, glance toward the forecourt and look back.
       const point = a.plazaLook && simT - a.plazaLook.at > .75 && simT - a.plazaLook.at < 1.7 && a.plazaLook;
-      const partner = tk || arriving || glance || greeting || (onBench && hl) ? playerPos : nc || gr || a.st?.peer || point;
+      const partner = tk || arriving || glance || greeting || (onBench && hl) ? playerPos : nc || gr || a.st?.peer || point || a.circle?.peer;
       turnHead(a, partner, onBench, hl || nc, mv, dp, g);
       writeAppearance(a, kind, phase, mv, gr, nc, hl, tk, g);
       if (a.st && !(a.wt > 0)) { pl?.free(a.st.k); a.st = a.sit = 0; }
@@ -3637,7 +3653,7 @@ export function createNpcManager(
       let ht = 0; a.chat = 0;
       if (a.st?.peer && !mv) a.chat = 1;
       if (partner && (!a.sit || onBench)) {
-        if (onBench) a.chat = 1;
+        if (onBench || a.circle?.peer) a.chat = 1;
         const r = atan2(partner.x - a.x, partner.z - a.z) - a.yaw;
         ht = cl(atan2(sin(r), cos(r)), -1.05, 1.05);
       } else if (walking && dp < 6.5 && !a.sit) {

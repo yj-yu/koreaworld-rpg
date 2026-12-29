@@ -339,13 +339,14 @@ export class Program {
   }
 
   // ---- functions ----
-  // A function that reads a texture, writes a parameter or global, or returns a struct is expanded where it is called.
+  // A function that reads a texture, writes a parameter, global or varying, or returns a struct is expanded where it is called:
+  // what it uses travels as parameters, and WGSL lets none be written.
   inlined(n, busy = new Set()) {
     const all = this.tree.functions.get(n);
     if (!all || busy.has(n)) return false;
     if (this.table && NOISE.has(n)) return true;
     return all.some(f => f.inline ??= f.t === 'void' || this.tree.structs.has(f.t) || f.params.some(p => p.out || isSampler(p.t) || this.tree.structs.has(p.t))
-      || this.uses(f).some(g => g.size || isSampler(g.v.t) || g.v.plain && reassigned(f.body).has(g.n)) || this.calls(f).some(c => TEXTURE.has(RENAME[c] || c) || this.inlined(c, new Set([...busy, n]))));
+      || this.uses(f).some(g => g.size || isSampler(g.v.t) || g.v.plain && reassigned(f.body).has(g.n) || g.v.set && writes(f.body).has(g.n)) || this.calls(f).some(c => TEXTURE.has(RENAME[c] || c) || this.inlined(c, new Set([...busy, n]))));
   }
   calls(f) { const s = new Set(); walk(f.body, x => { if (x.k === 'call') s.add(x.n); }); return [...s]; }
   // Uniforms and varyings a function reads, also through the functions it calls.
@@ -497,6 +498,7 @@ export class Program {
 }
 // GLSL ES has no implicit conversion, but material code written for desktop drivers sometimes relies on it.
 const as2 = (v, t) => v.t === t || v.f ? v : SIZE[v.t] === 1 && SIZE[t] === 1 ? as(v, t) : SIZE[v.t] === 1 ? as(v, baseOf(t)) : v.t === 'one' ? lit(baseOf(t), 1) : v;
+const writes = list => { const s = new Set(); walk(list, x => { if (x.k === 'set') { let l = x.l; while (l.o) l = l.o; s.add(l.n); } }); return s; };
 function reassigned(list) {
   const s = new Set();
   walk(list, x => { if (x.k === 'set') { let l = x.l; while (l.o) l = l.o; s.add(l.n); } if (x.k === 'call' && !SIZE[x.n] && !/^(mat\d|sin$|cos$)/.test(x.n)) for (const a of x.args) if (a.k === 'id') s.add(a.n); });

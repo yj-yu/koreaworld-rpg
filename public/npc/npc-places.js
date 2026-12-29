@@ -1,3 +1,4 @@
+import { seeGuest } from './citizen-ties.js';
 import { bikeKey, dressScooter, scooterPaint, scooterStub, parkingPose, takenBikes } from '../props/parked-scooter.js';
 import { hypot } from '../lib/hyp.js';
 import { uploadTransforms } from './instance-uploads.js';
@@ -346,6 +347,157 @@ function skyStep(a,x,z,project) {
     (p[i]+p[k-i])*.5,(p[i+1]+p[k-i+1])*.5)[3] <= 1;
 }
 
+// A post or a narrow pavement can force just one person to a mirrored
+// mark. Keep the group on the same side and let them face each other.
+// Work only on this site's newly accepted marks, never on live people.
+function regroup(out, first, ok) {
+  for (let i=first,j; i<out.length; i=j) {
+    const a = out[i];
+    j = i+1;
+    while (j < out.length && out[j].circle.key === a.circle.key) j++;
+    if (j === i+1) continue;
+    let close = true;
+    for (let k=i+1; k<j; k++) {
+      const b = out[k];
+      if ((a.x-b.x)**2 + (a.z-b.z)**2 < 2.3**2) continue;
+      // Try the space in front, then either side, then behind.
+      let found = false;
+      for (const turn of [0,1,-1,2,-2,3,-3,4]) {
+        const angle = a.y + turn * PI/4;
+        const x = a.x + sin(angle)*.98, z = a.z + cos(angle)*.98;
+        let clear = true;
+        for (let h=first; h<out.length; h++) if (h!==k && (out[h].x-x)**2 + (out[h].z-z)**2 <= .75**2) { clear = false; break; }
+        if (clear && ok(x,z)) { b.x = x; b.z = z; found = true; break; }
+      }
+      if (!found) close = false;
+    }
+    if (!close) continue;
+    let x = 0, z = 0;
+    for (let k=i; k<j; k++) { x+=out[k].x; z+=out[k].z; }
+    x /= j-i; z /= j-i;
+    for (let k=i; k<j; k++) {
+      const b = out[k], dx = x-b.x, dz = z-b.z;
+      if (dx*dx + dz*dz > .01) b.y = atan2(dx,dz);
+    }
+  }
+}
+
+// Presentation only, in simulation seconds. Index just the existing circles on
+// a new crowd list. No proximity search or partner links in the citizen data.
+function placeTalk() {
+  let last;
+  const groups = [];
+  function clear(g) {
+    if (!g.active) return;
+    g.active = false;
+    for (const a of g.people) if (a?.circle) {
+      const c = a.circle;
+      c.peer = null; c.speaking = c.wave = false; c.nod = 0; c.wait = false;
+      a.murmur = '';
+    }
+  }
+  function ready(a, t, x, z, selected) {
+    return a.wt > 99 && (!a.gaitMode || a.gaitMode === -3 && a.circle.hello != null) &&
+      a.y != null && (a.x-x)**2 + (a.z-z)**2 < 24**2 &&
+      !a.ab && !a.sit && !a.st && !a.act && !a.re && !a.shv && !a.fell && !a.hl &&
+      !a._cp && !a.ph && !a.wsPh && !a.task && !a.snack && !a.chatGaze &&
+      !(a.kdT > 0 || a.dgT > 0 || a.specT > 0 || a.wv > 0 || a.grT > 0 || a.talkT > 0 ||
+        a.gm > t || a.ntT > t || a.snT > t || a.ang > t || a.gesture && a.gesture !== 'none') &&
+      a.npc?.uuid && a.npc.uuid !== selected;
+  }
+  // A blocked pavement can move a guest behind the others, or to a different level.
+  function facing(a,b) {
+    const x = b.x - a.x, z = b.z - a.z, d = x*x + z*z;
+    return d >= .49 && d < 2.3**2 && Math.abs(a.y - b.y) < .55 && a.npc.uuid !== b.npc.uuid &&
+      x*sin(a.yaw) + z*cos(a.yaw) > .45 && x*sin(b.yaw) + z*cos(b.yaw) < -.45;
+  }
+  return (crowd, t, x, z, selected, coll) => {
+    if (last !== crowd) {
+      for (const g of groups) {
+        clear(g);
+        for (const a of g.people) if (a?.circle) a.circle.pause = undefined;
+      }
+      last = crowd; groups.length = 0;
+      let index;
+      for (const a of crowd) if (a.circle) {
+        const { key, slot, size } = a.circle;
+        let g = index?.get(key);
+        if (!g) {
+          g = { seed: hs(key), people: new Array(size), count: 0 };
+          (index ||= new Map()).set(key,g);
+        }
+        if (++g.count === 2) groups.push(g);
+        g.people[slot] = a;
+      }
+    }
+    for (const g of groups) {
+      clear(g);
+      const { seed, people } = g, n = people.length;
+      // One exchange and then a longer break for ordinary idle gestures.
+      // Keep each seat's turn even if somebody is busy. On return nobody
+      // steals a line halfway through a conversation.
+      const span = 2.25 + seed % 13 * .075, tick = (t + seed % 103) / span;
+      const beat = floor(tick), cycle = floor(beat / (n+3)), turn = beat % (n+3);
+      if (turn >= n) {
+        // A new idle cue lasts four seconds. Leave space for the next
+        // reply without cutting short the action already being played.
+        const pause = ((cycle+1)*(n+3) - tick) * span;
+        for (const a of people) if (a) {
+          a.circle.pause = pause;
+          if (pause < 4.1 && !(a.restIn > 0) && ready(a,t,x,z,selected))
+            g.active = a.circle.wait = true;
+        }
+        g.paused = true;
+        continue;
+      }
+      if (g.paused !== false) {
+        for (const a of people) if (a) a.circle.pause = 0;
+        g.paused = false;
+      }
+      const order = Math.imul(seed ^ cycle, 2654435761) >>> 8;
+      const dir = order & 1 ? n-1 : 1, at = ((order >>> 1) + turn * dir) % n, a = people[at];
+      if (!a || a.circle.skip === beat) continue;
+      const c = a.circle;
+      // Finishing a phone call or an idle gesture in the middle of a
+      // turn is not a cue to start speaking half a sentence.
+      if (!ready(a,t,x,z,selected)) { c.skip = beat; continue; }
+      const age = (tick - beat) * span, length = span - .42 - (a.hs0 >>> 4) % 5 * .07;
+      for (let j = 1; j < n; j++) {
+        const b = people[(at + j*dir) % n];
+        if (!b || b.circle.skip === beat) continue;
+        const r = b.circle;
+        if (!ready(b,t,x,z,selected) || !facing(a,b)) { r.skip = beat; continue; }
+        // Check once per turn, even when a barrier streams in or out
+        // between two people who haven't moved.
+        if (r.checked !== beat) {
+          if (!seeGuest(b,a,coll,true)) { r.skip = beat; continue; }
+          r.checked = beat;
+          // If a new listener enters late, allow time to hear the speaker.
+          r.delay = max(age+.12, .28 + (b.hs0 >>> 5) % 4 * .07 + (j-1)*.21);
+        }
+        r.peer = a; r.age = age; r.length = length;
+        const nod = (age - r.delay) / .64;
+        if (nod > 0 && nod < 1 && r.delay + .64 <= span) r.nod = .58 * sin(nod*PI)**2;
+        if (!c.peer) c.peer = b;
+      }
+      if (!c.peer) c.skip = beat;
+      else {
+        // Hold eye contact across a brief gap, without filling it with
+        // another gesture or starting the next line early.
+        g.active = true;
+        c.age = age; c.length = length;
+        if (age >= length) continue;
+        c.speaking = true; c.emphasis = !((order + turn) % 3);
+        // At school pickup some children wave once when their turn starts.
+        // Later replies use the ordinary gestures, even after a crowd refresh.
+        if (c.greet && age < .15) { c.hello = beat; c.greet = false; }
+        if (c.hello === beat && age < 1.44) c.wave = true;
+        a.murmur = '.'; // The existing street model drives hands and jaw, without a bubble.
+      }
+    }
+  };
+}
+
 export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = () => new Date(), pg: pgF = () => null, wx = () => '', bl = () => null }) {
   const [P, HR, SW, CI] = await Promise.all([getJ('data/npc/places.json'), getJ('data/hanriver-parks.json').catch(() => []), getJ('data/subway-stations.json').catch(() => ({})), getJ('data/city-interact.json').catch(() => null)]), K = P.k, G = 300, grid = new Map();
   const han = HR.map(p => [toX(p.c[1]), toZ(p.c[0])]), nts = (P.nt || []).map(([la, lo]) => [toX(lo), toZ(la)]);
@@ -418,15 +570,20 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
   const around = (g, px, pz, r, cb) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of g.get(floor(px / G + i) + ',' + floor(pz / G + j)) || []) if (hypot(p[0] - px, p[1] - pz) < r) cb(p); };
   // 장면 하나: 자리(가장 가까운 보도) 둘레 후보 오프셋 중 보도이고 남과 0.75m 떨어진 곳에 한 명씩. f(k, u) -> [모습 번호, 로컬 x(옆), 로컬 z(앞, 가게 쪽 +), 바라보는 방향 더하기, 덧붙일 값]
   const grp = (out, id, p, n, f) => {
+    const first = out.length;
+    let moved = false;
     const g = gate(p[0], p[1], K.scGate); if (!g) return;
     const fy = atan2(p[0] - g[0], p[1] - g[1]), used = [], c = cos(fy), sn = sin(fy);
     for (let k = 0; k < n; k++) {
       const u = hs(id + k), [ai, lx, lz, dy, o] = f(k, u);
       for (const [mx, mz] of [[1, 1], [1, -1], [-1, 1], [.5, .5], [1.6, 1], [-1.6, 1], [0, 0]]) {
         const ax = lx * mx, az = lz * mz, x = g[0] + c * ax + sn * az, z = g[1] - sn * ax + c * az;
-        if (ok(x, z) && used.every(([a, b]) => hypot(a - x, b - z) > .75)) { used.push([x, z]); out.push({ i: id + ':' + k, a: ar[ai], x, z, y: fy + (mz < 0 ? PI : 0) + (mx * mz < 0 ? -dy : dy), ac: 'social_chat', ...o }); break; }
+        if (ok(x, z) && used.every(([a, b]) => hypot(a - x, b - z) > .75)) {
+          if (o?.circle && (mx !== 1 || mz !== 1)) moved = true;
+          used.push([x, z]); out.push({ i: id + ':' + k, a: ar[ai], x, z, y: fy + (mz < 0 ? PI : 0) + (mx * mz < 0 ? -dy : dy), ac: 'social_chat', ...o }); break; }
       }
     }
+    if (moved) regroup(out,first,ok);
   };
   const seats = new Map(), m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), col = new THREE.Color();
   let pr = null, dry = false;
@@ -550,6 +707,7 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
     return { u, d, kt, ms, sm, rk, sc, br, st, tl, sb };
   };
   return {
+    placeTalk: placeTalk(),
     // far crowd (ambient-crowd.js): nightlife district weight at x, z (1 inside .7 ntR, 0 past 1.3 ntR) and the umbrella kit
     nightW(x, z) { let w = 0; for (const [a, b] of nts) w = max(w, min(1, max(0, (1.3 * K.ntR - hypot(a - x, b - z)) / (.6 * K.ntR)))); return w; },
     umbKit: () => ({ mesh: K.umbrellaMesh, stride: K.umbrellaStride, colors: K.umb, share: () => umbShare() / 100 }),
@@ -668,7 +826,7 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
         const fx = e[o + 8], fz = e[o + 10], n = 2 + (q >>> 3) % 2, cx = e[o + 12] + fx * 2.3, cz = e[o + 14] + fz * 2.3;
         for (let k = 0; k < n; k++) {
           const a = (q % 628) / 100 + k * 2 * PI / n, x = cx + sin(a) * .8, z = cz + cos(a) * .8;
-          out.push({ i: id + ':' + k, a: ar[7 + ((q >> k) & 1)], x, z, y: atan2(cx - x, cz - z), ac: 'social_chat', ph: 0 });
+          out.push({ i: id + ':' + k, a: ar[7 + ((q >> k) & 1)], x, z, y: atan2(cx - x, cz - z), ac: 'social_chat', ph: 0, circle: { key: id, slot: k, size: n, kind: 'park' } });
         }
       });
       // 버스 정류장 대기줄: 쉘터(InstancedMesh 'bus-stops', 도로 쪽 열린 면이 -z) 앞에 출퇴근 시간 3~6명, 낮 1~2명, 밤 0~1명이 도로 쪽을 보고 선다
@@ -694,8 +852,16 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
           let x, z, f = 0;
           for (const [da, rm] of [[0, 1], [PI / 2, 1], [-PI / 2, 1], [0, .5], [PI, .6], [PI / 2, 1.8], [-PI / 2, 1.8]]) { x = g[0] + sin(a0 + da) * r0 * rm; z = g[1] + cos(a0 + da) * r0 * rm; if (free(x, z)) { f = 1; break; } }
           if (!f) continue;
-          out.push({ i: id + ':' + k, a: ar[[1, 3, 0, 8, 7, 1, 4, 3][u % 8]], x, z, y: fy + ((u >>> 4) % 5 - 2) * .2, ac: 'social_chat', ph: u % 3 === 0 });
-          if ((u >>> 9) % 100 < fr * 130 && free(x + sin(fy) * .7 + cos(fy) * .35, z + cos(fy) * .7 - sin(fy) * .35)) { const kx = x + sin(fy) * .7 + cos(fy) * .35, kz = z + cos(fy) * .7 - sin(fy) * .35; out.push({ i: id + ':c' + k, a: ar[5 + ((u >>> 3) & 1)], x: kx, z: kz, y: fy + PI, ac: 'social_chat', wv: (u >>> 12) % 3 ? 0 : 1e9 }); }
+          const key = id + ':' + k;
+          const guardian = { i: key, a: ar[[1, 3, 0, 8, 7, 1, 4, 3][u % 8]], x, z, y: fy + ((u >>> 4) % 5 - 2) * .2, ac: 'social_chat', ph: u % 3 === 0 };
+          out.push(guardian);
+          if ((u >>> 9) % 100 >= fr * 130) continue;
+          const kx = x + sin(fy) * .7 + cos(fy) * .35, kz = z + cos(fy) * .7 - sin(fy) * .35;
+          if (!free(kx,kz)) continue;
+          guardian.ph = false;
+          guardian.circle = { key, slot: 0, size: 2, kind: 'guardian' };
+          out.push({ i: id + ':c' + k, a: ar[5 + ((u >>> 3) & 1)], x: kx, z: kz, y: fy + PI, ac: 'social_chat',
+            circle: { key, slot: 1, size: 2, kind: 'pupil', greet: (u >>> 12) % 3 === 0 } });
         }
       }
       // 점심시간 직장인: 평일 식당 밀집 거리의 식당 세 곳 중 한 곳 앞에 11:40~12:25 2~5명 줄(가게 쪽을 보고 일부는 휴대폰),
@@ -704,7 +870,16 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
         const id = 'lu:' + (p[0] | 0) + ',' + (p[1] | 0), q = hs(id); if (q % 3) return;
         const ar0 = u => [0, 1, 0, 1, 2, 3, 4][u % 7];
         if (h < K.lunch[0] + .75) grp(out, id, p, 2 + q % 4, (k, u) => [ar0(u), (k - .5) * .85, .5 + (u % 3) * .1, ((u >>> 5) % 3 - 1) * .3, { ac: 'lunch_local', ph: u % 3 === 0 }]);
-        else { const n = 2 + q % 3; grp(out, id + 'c', p, n, (k, u) => { const a = k * 2 * PI / n; return [ar0(u), -2 + sin(a) * .75, -1.2 + cos(a) * .75, PI + a, { ac: 'lunch_local', wv: u % 4 ? 0 : 1e9 }]; }); }
+        else {
+          // q % 3 already chose this site. Use different bits for the group size.
+          // Low spec draws only the first pair, in the same places as high.
+          const n = 2 + (q >>> 12) % 3;
+          grp(out, id + 'c', p, low ? 2 : n, (k,u) => {
+            const a = k * 2 * PI / n;
+            return [ar0(u), -2 + sin(a) * .75, -1.2 + cos(a) * .75, PI + a,
+              { ac: 'lunch_local', circle: { key: id + 'c', slot: k, size: n, kind: 'meal' } }];
+          });
+        }
       });
       // 심야 편의점: 22시~새벽 3시 반, 편의점 두 곳 중 한 곳 앞에 1~3명 (청년, 일 끝난 사람). 대부분 휴대폰을 보거나 마주 보고 이야기
       if (inW(h, K.late)) around(SG.cv, px, pz, K.cvR, p => {
@@ -717,7 +892,12 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
       const mkEve = lunarEve(+now()) ? 2 : globalThis.__game?.weather?.kimjang?.()?.on ? 1 : 0;
       if (!lunarOff && inW(h, [K.mkH])) around(SG.mk, px, pz, K.mkR, p => {
         const id = 'mk:' + (p[0] | 0) + ',' + (p[1] | 0), q = hs(id), n = (rain ? 1 : 2 + q % 3) + mkEve;
-        grp(out, id, p, n * 2, (k, u) => { const j = k >> 1, sx = (j - (n - 1) / 2) * 2.6, v = k & 1; return v ? [[1, 8, 7, 3, 1][u % 5], sx, -.75, 0, { ac: 'errand_shop', wv: u % 3 ? 1e9 : 0 }] : [[4, 8, 4, 7][u % 4], sx, .25, PI, { ac: 'work_focus', wv: u % 2 ? 1e9 : 0 }]; });
+        grp(out, id, p, n * 2, (k, u) => {
+          const j = k >> 1, sx = (j - (n - 1) / 2) * 2.6, v = k & 1;
+          const circle = { key: id + ':' + j, slot: v, size: 2, kind: v ? 'customer' : 'vendor' };
+          return v ? [[1, 8, 7, 3, 1][u % 5], sx, -.75, 0, { ac: 'errand_shop', circle }] :
+            [[4, 8, 4, 7][u % 4], sx, .25, PI, { ac: 'work_focus', circle }];
+        });
       });
       // 주말 교회와 성당(10:30~13:30 예배 뒤), 절(9~16시): 세 곳 중 두 곳 앞에 2~3명씩 작은 무리로 서서 인사하고 이야기한다. 어르신이 많다
       // 종교 명절(holyDay)엔 그 종교의 모든 곳 앞에 한 무리 더, 그날 시간대에 (평일이어도, 추정)
@@ -730,7 +910,7 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
         const id = 'ch:' + (p[0] | 0) + ',' + (p[1] | 0), q = hs(id); if (!hk && q % 3 > 1) return;
         const m = 2 + q % 2 + !!hk; grp(out, id, p, m * 3 - (q >>> 4) % 2, (k, u) => {
           const gi = k / 3 | 0, a = (k % 3) * 2 * PI / 3 + gi, cx = (gi - (m - 1) / 2) * 3;
-          return [p[2] ? [7, 8, 8, 7, 1][u % 5] : [8, 7, 0, 1, 8, 5, 6, 1][u % 8], cx + sin(a) * .7, -1.2 + cos(a) * .7, PI + a, { ac: 'social_chat', wv: u % 5 ? 0 : 1e9 }];
+          return [p[2] ? [7, 8, 8, 7, 1][u % 5] : [8, 7, 0, 1, 8, 5, 6, 1][u % 8], cx + sin(a) * .7, -1.2 + cos(a) * .7, PI + a, { ac: 'social_chat', circle: { key: id + ':' + gi, slot: k % 3, size: 3, kind: 'gather' } }];
         });
       });
       // 학교 운동장 축구 (manifest.playgrounds [중심 x, z, 주축 각, 반길이, 조회대 쪽 반폭]): 평일 방과 후, 주말 낮에 비 오지 않으면

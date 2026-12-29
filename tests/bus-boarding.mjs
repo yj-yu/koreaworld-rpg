@@ -219,6 +219,27 @@ function world({ pay = true, service, routes = [], regionalStop, fareAreaAt } = 
 }
 
 {
+  // Boarding an intermediate stop uses the listed leg, even if the coach
+  // odometer has drifted or a parallel service takes a longer route.
+  const p = { name: '매포', from: '청주', x: 3100, z: 1200, kind: 'intercity', km: 119, across: 0 };
+  for (const [change, expected] of [[{}, 12600], [{ across: 1 }, 13500], [{ kind: 'highway' }, 13500]]) {
+    const S = { coach: true, of: () => ({ kind: 'intercity' }), line: () => [{ ...p, km: 130 }],
+      minute: 720, wish: p.name, target: p, goesTo: () => true, due: () => [], places: () => [{ ...p, ...change }],
+      calls: () => true, at: () => null };
+    const w = world({ service: () => S, routes: [{}] }), { bus: b, api } = w;
+    Object.assign(b, { kind: 'coach', edge: E[1], krt: 0, servedStop: true, doorAt: 0 });
+    b.motion[0] = b.motion[4] = 100; b._dw = b.motion[2] = 60;
+    await w.run(1);
+    const [listing] = api.places;
+    if (expected === 12600) assert.equal(listing.fare, expected);
+    assert.ok(api.board(b, true));
+    await w.run(12, () => w.paid);
+    assert.equal(w.coach.n, expected);
+    api.dispose();
+  }
+}
+
+{
   // The same stop object can survive a teleport. A second visit needs a
   // fresh loader, even when the route table and destination are unchanged.
   const place = { name: '태안', x: -59566, z: 90821, kind: 'intercity', km: 140 };

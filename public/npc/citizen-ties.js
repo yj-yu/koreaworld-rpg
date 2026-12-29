@@ -22,11 +22,11 @@ export function clearForChat(a, p, coll) {
 
 // Only the person who agreed to wait scans for a guest. Don't turn toward
 // someone behind a shop or across a lane. Recheck after either moves 25 cm.
-export function seeGuest(a,p,coll) {
+export function seeGuest(a,p,coll,refresh=false) {
   if (!sameLevel(a,p) || !clearForChat(a,p,coll)) return false;
   if (!coll?.hits) return true;
   const v = a.sight ||= {};
-  if (v.point && Math.abs(v.x-p.x)+Math.abs(v.z-p.z)+Math.abs(v.ax-a.x)+Math.abs(v.az-a.z) < .25) return v.ok;
+  if (!refresh && v.point && Math.abs(v.x-p.x)+Math.abs(v.z-p.z)+Math.abs(v.ax-a.x)+Math.abs(v.az-a.z) < .25) return v.ok;
   v.x=p.x; v.z=p.z; v.ax=a.x; v.az=a.z;
   const dx=p.x-a.x, dz=p.z-a.z, steps=Math.ceil(Math.hypot(dx,dz)*2);
   const q = v.point ||= {};

@@ -11,6 +11,7 @@ import { faceBlock } from './faces.mjs';
 import { citizenRigs } from './models.mjs';
 import { tuckWaist,fitWaist } from './waist.mjs';
 import { coverWrists,fitCuffs,measureRoom } from './arm-room.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 // A waistband clips a simplified sweater. The matching sleeve, head, feet
 // and the hem itself must stay exactly where they were in the original.
@@ -191,7 +192,7 @@ try {
   const flagsCpp=process.argv.includes('--sanitize')
     ? ['-O1','-fsanitize=address,undefined','-fno-omit-frame-pointer','-fno-sanitize-recover=all']
     : ['-O3'];
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flagsCpp,cpp,'-o',bin],{stdio:'inherit'});
+  compile(['-std=c++17','-Wall','-Wextra','-Werror',...flagsCpp,cpp,'-o',bin],{stdio:'inherit'});
   execFileSync(bin,[dir],{stdio:'inherit'});
   assert.ok(readFileSync(join(dir,'Vertices.bin')).length>300000);
 } finally {rmSync(dir,{force:true,recursive:true});}

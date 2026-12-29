@@ -11,6 +11,7 @@ import { createWeatherSystem } from '../../../src/weather.js';
 import { worldFrame } from './frame.mjs';
 import { encodeFrame } from './protocol.mjs';
 import { frameWriter,skyBlock,withLayers,capabilities } from './layers.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 globalThis.document={createElement:()=>({getContext:()=>({
   createRadialGradient:()=>({addColorStop(){}}),fillRect(){}
@@ -111,7 +112,7 @@ try {
   const flags=process.argv.includes('--sanitize') ?
     ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer']:['-O3'];
   const tool=join(dir,process.platform==='win32'?'weather.exe':'weather');
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',tool],{stdio:'inherit'});
+  compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',tool],{stdio:'inherit'});
   execFileSync(tool,[dir],{stdio:'inherit'});
 } finally {
   weather.dispose();

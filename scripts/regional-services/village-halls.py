@@ -60,7 +60,7 @@ def select(item, fields):
     return [name, province, round(lat * 1e6), round(lon * 1e6), KINDS.index(kind), year, stamp]
 
 
-def snapshot(read=get):
+def scan(visit, read=get):
     meta = json.loads(read(META))
     if (meta.get("name") != TABLE.title or meta.get("url") != TABLE.terms or
             meta.get("license", {}).get("name") != LICENSE):
@@ -72,22 +72,31 @@ def snapshot(read=get):
         raise ValueError("Review export limit before changing the sample")
     params = {"publicDataPk": TABLE.pk, "colNmList": h["tableVO"]["colNmList"],
               "totalCount": total, "svcTableNm": h["tableVO"]["svcTableNm"], "perPage": 10000}
-    rows, skipped = [], Counter()
     for page in range(1, 6):
         params["page"] = page
         records = json.loads(read(ROOT + "/download/standard.json?" + urlencode(params, doseq=True)))
         if not isinstance(records, list) or len(records) != params["perPage"]:
             raise ValueError("Incomplete village hall export")
         for record in records:
-            row = select(record, fields)
-            if isinstance(row, str):
-                skipped[row] += 1
-            else:
-                rows.append(row)
+            visit(record, fields)
+    return meta["dateModified"], total
+
+
+def snapshot(read=get):
+    rows, skipped = [], Counter()
+
+    def visit(record, fields):
+        row = select(record, fields)
+        if isinstance(row, str):
+            skipped[row] += 1
+        else:
+            rows.append(row)
+
+    modified, total = scan(visit, read)
     if len(rows) < 3000:
         raise ValueError("Review village hall coverage")
     return {"version": 1, "source": TABLE.url, "terms": META, "licence": LICENSE,
-            "modified": meta["dateModified"], "limit": total, "excluded": dict(sorted(skipped.items())),
+            "modified": modified, "limit": total, "excluded": dict(sorted(skipped.items())),
             "rows": sorted(rows)}
 
 

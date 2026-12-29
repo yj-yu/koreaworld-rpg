@@ -183,26 +183,79 @@ function mkBuf(hasUv, hasN, size = 8192) {
   };
   // Keep bounds in world axes and along the bridge. Use every emitted
   // corner, including the approach ramps, lamp heads and curved rails.
+  const divided = [], bins = 32;
+  const span = (ux, uz) => ({ bounds: new THREE.Box3(), along: new THREE.Box3(), ux, uz });
   const n0 = () => count, box = (first, ranges, ux, uz) => {
     if (first === count) return;
-    const bounds = new THREE.Box3(), along = new THREE.Box3();
-    for (let i = first * 3; i < count * 3; i += 3) {
-      const x = p[i], y = p[i + 1], z = p[i + 2];
-      bounds.expandByPoint(_bp.set(x, y, z));
-      along.expandByPoint(_bp.set(x * ux + z * uz, y, z * ux - x * uz));
+    const range = span(ux, uz);
+    // Four vertices per quad become six indices.
+    range.start = first * 1.5; range.end = count * 1.5;
+    ranges.push(range);
+    // Mapo's two carriageways, rails, piers and lamps run the length of
+    // the bridge in separate passes. Only group the index of a large deck.
+    const dense = count - first >= 131072;
+    const band = dense && new Uint8Array((count - first) / 4);
+    const parts = dense && new Array(bins), next = dense && new Uint32Array(bins);
+    let lo = Infinity, hi = -Infinity;
+    if (dense) for (let j = first * 3; j < count * 3; j += 12) {
+      const u = p[j] * ux + p[j + 2] * uz;
+      lo = Math.min(lo, u); hi = Math.max(hi, u);
     }
-    // Quads of four vertices become six indices.
-    ranges.push({ bounds, along, ux, uz, start: first * 1.5, end: count * 1.5 });
+    const scale = dense ? bins / (hi - lo + .01) : 0;
+    for (let i = first * 3, k = 0; i < count * 3; i += 12) {
+      let part = range;
+      if (dense) {
+        // One corner assigns a quad to a station. All four bound its reach.
+        const id = (p[i] * ux + p[i + 2] * uz - lo) * scale | 0;
+        band[k++] = id;
+        part = parts[id] ??= span(ux, uz);
+        next[id] += 6;
+      }
+      for (let j = i; j < i + 12; j += 3) {
+        const x = p[j], y = p[j + 1], z = p[j + 2];
+        part.bounds.expandByPoint(_bp.set(x, y, z));
+        part.along.expandByPoint(_bp.set(x * ux + z * uz, y, z * ux - x * uz));
+      }
+    }
+    if (!dense) return;
+    // Convert the counts into write offsets in the final index.
+    let cursor = range.start;
+    for (let i = 0; i < parts.length; i++) if (parts[i]) {
+      const part = parts[i], n = next[i];
+      range.bounds.union(part.bounds);
+      range.along.union(part.along);
+      next[i] = cursor;
+      part.start = cursor;
+      cursor += n;
+      part.end = cursor;
+    }
+    range.parts = parts.filter(Boolean);
+    divided.push({ first, count, band, next });
   };
   return [q, pr, () => {
     if (!count) return null;
     // Three reserves index 65535 for primitive restart.
     const Index = count >= 65536 ? Uint32Array : Uint16Array;
     const ix = new Index(count / 4 * 6);
-    for (let i = 0, j = 0; i < count; i += 4) {
-      ix[j++] = i; ix[j++] = i + 1; ix[j++] = i + 2;
-      ix[j++] = i; ix[j++] = i + 2; ix[j++] = i + 3;
+    let i = 0;
+    // Keep the construction order inside each station, including quads
+    // with matching depths. Unsplit bridges use their original offsets.
+    const write = (end, band, next) => {
+      for (let k = 0, j = i * 1.5; i < end; i += 4) {
+        if (band) {
+          const id = band[k++];
+          j = next[id]; next[id] = j + 6;
+        }
+        ix[j++] = i; ix[j++] = i + 1; ix[j++] = i + 2;
+        ix[j++] = i; ix[j++] = i + 2; ix[j++] = i + 3;
+      }
+    };
+    for (const part of divided) {
+      write(part.first);
+      write(part.count, part.band, part.next);
     }
+    divided.length = 0;
+    write(count);
     const cut = (a, k) => a && a.subarray(0, count * k);
     const geo = mkGeo(cut(p, 3), ix, cut(n, 3), cut(c, 3), cut(u, 2), hasN < 0);
     count = 0;
@@ -270,7 +323,7 @@ function riverMirror(scene, renderer, water, level) {
     if (off || !camera.isPerspectiveCamera || camera.position.y - level > 420) return;
     u.uMirrorClip.value.set(camera.near, camera.far);
     if (M) {
-      if (!M.ready || !M.target?.samples || M.camera !== camera || r.getRenderTarget() !== M.target) return;
+      if (!M.ready || !(M.resolved || M.target?.samples) || M.camera !== camera || r.getRenderTarget() !== M.target) return;
       u.uMirror.value = M.texture; u.uMirrorDepth.value = M.depth; u.uMirrorVP.value.copy(M.vp);
       if (M.near) u.uMirrorClip.value.x = M.near; // that picture may have had another near plane
       info.set(1, 1, M.linear ? 1 : 0, level);
@@ -890,14 +943,23 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
     }
     return true;
   };
+  // Visit stations only at the two ends of the visible range. Preserve
+  // a single contiguous draw and restore the full index for raycasts.
+  const edge = (list, dir) => {
+    for (let i = dir > 0 ? 0 : list.length - 1; i >= 0 && i < list.length; i += dir) {
+      const r = list[i];
+      if (!visible(r)) continue;
+      if (!r.parts) return r;
+      const part = edge(r.parts, dir);
+      if (part) return part;
+    }
+  };
   const inView = (cam, m, ranges) => {
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(m.matrixWorld);
     view.setFromProjectionMatrix(vp, cam.coordinateSystem, cam.reversedDepth);
-    let lo = 0, hi = ranges.length - 1;
-    while (lo <= hi && !visible(ranges[lo])) lo++;
-    while (lo < hi && !visible(ranges[hi])) hi--;
-    if (lo > hi) m.geometry.setDrawRange(0, 0);
-    else m.geometry.setDrawRange(ranges[lo].start, ranges[hi].end - ranges[lo].start);
+    const lo = edge(ranges, 1);
+    if (!lo) m.geometry.setDrawRange(0, 0);
+    else m.geometry.setDrawRange(lo.start, edge(ranges, -1).end - lo.start);
   };
   const whole = (r, s, c, g) => g.setDrawRange(0, Infinity);
   deckMesh.onBeforeRender = (r, s, cam) => inView(cam, deckMesh, decks);

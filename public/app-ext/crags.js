@@ -28,6 +28,9 @@ export function paint(D, x0, z0, n, cell, heights, cover) {
     const [up, kind] = crag(D, floor(a), floor(b)); heights[q] += up; if (kind) cover[q] = kind;
   }
 }
-const got = {};
-/** Rock of a place, read once; null when it cannot be read (asked again with the next tile) */
-export const load = k => got[k] ||= fetch(new URL(`../data/nature/crags-${k}.json`, import.meta.url)).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(decode).catch(() => { got[k] = null; return null; });
+export async function load(k, signal) {
+  const response = await fetch(new URL(`../data/nature/crags-${k}.json`, import.meta.url), { signal });
+  if (!response.ok || signal?.aborted) return null;
+  const data = await response.json();
+  return signal?.aborted ? null : decode(data);
+}

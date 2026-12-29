@@ -174,6 +174,7 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   한국어 위키백과를 고쳐 쓴 버스 노선(강원 14개 시군, 고속, 시외, 공항버스)은 CC BY-SA 4.0입니다. 고친 자료도 같은 조건으로 공유합니다.
 - Road names: Ministry of the Interior and Safety road name address map (KOGL Type 1)
 - Junction names outside Seoul / 서울 밖 교차로 이름 (`public/data/junction-names/`): (c) OpenStreetMap contributors (ODbL-1.0), with data.go.kr 15063101 충청남도, 15110217 대전광역시, 15084050 부산광역시 (이용허락범위 제한 없음). The English lines are romanised by the game
+- Additional junction names / 지방 교차로 이름: [국토교통부 전국표준노드링크](https://www.data.go.kr/data/15025526/fileData.do), 2026-12-17, 이용허락범위 제한 없음. Name positions derived from MOCT_NODE. Matched to © OpenStreetMap contributors (ODbL-1.0) and 국토지리정보원 정밀도로지도 (공공누리 제1유형). [Method](docs/NATIONAL-JUNCTIONS.md)
 - Road signs outside Seoul / 서울 밖 도로 표지 (`public/data/road-signs/`): junction names, exit numbers, destinations and route numbers (c) OpenStreetMap contributors (ODbL-1.0). Positions are estimates
 - Apartment block numbers and tower names outside Seoul / 서울 밖 아파트 동 번호와 건물 이름 (`public/data/building-names/`): Overture Maps buildings theme, names (c) OpenStreetMap contributors (ODbL-1.0). Size, place and colour of the lettering are estimates
 - Enforcement cameras / 무인교통단속카메라 (`public/data/enforcement/`, `data/enforcement-cameras/`): National Police Agency and local governments, 전국무인교통단속카메라표준데이터 (data.go.kr 15028200, fetched 2026-12-28), no restriction on use (이용허락범위 제한 없음). Places are moved to the nearest road of the game

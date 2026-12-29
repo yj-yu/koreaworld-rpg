@@ -38,10 +38,11 @@ const renderer = { shadowMap: { enabled: true }, domElement: {} };
 let version = 0;
 const far = createFarShadow({ THREE, scene, sun, renderer, version: () => version });
 const dir = new THREE.Vector3(.5, .6, .4).normalize(), { shadow } = far.light;
-// The shade of the clouds is new in every picture, and only the shader text of WebGL reads it.
+// The shade of the clouds is new in every picture. On WebGPU a light with such a map had every object written again.
 assert.ok(far.clouds, 'clouds shade the ground on WebGL');
-const onGpu = createFarShadow({ THREE, scene: new THREE.Scene(), sun, renderer: { ...renderer, isWebGPURenderer: true }, version: () => 0 });
-assert.equal(onGpu.clouds, null, 'nothing is worked out for WebGPU, which does not show it');
+const gpuScene = new THREE.Scene(), onGpu = createFarShadow({ THREE, scene: gpuScene, sun, renderer: { ...renderer, isWebGPURenderer: true }, version: () => 0 });
+assert.ok(onGpu.clouds && gpuScene.userData.cloudShade === onGpu.clouds && !onGpu.clouds.light.isLight, 'clouds shade the ground on WebGPU, and no light carries their map');
+assert.equal(scene.userData.cloudShade, undefined);
 assert.equal(onGpu.update(0, 20, 0, 0, dir, 1e5), true, 'and the wide shadow goes on without it');
 assert.equal(scene.children.find(o => o.isDirectionalLight), sun, 'other modules still find the real sun first');
 assert.equal(far.light.intensity * far.light.color.r, 0, 'the second light adds no light');

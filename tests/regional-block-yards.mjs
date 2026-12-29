@@ -99,6 +99,19 @@ const BY = (await import('../public/props/block-yards.js')).make(L);
   const saved = run({ formerBuildings: [{ tx: 0, tz: 0, pts: old.pts }], clipYards: [poly] });
   assert.deepEqual(saved.stalls, withBuilding.stalls, 'retain the original axes without a collider');
   assert.deepEqual(saved.items, withBuilding.items, 'keep the same lamps, paint and planting');
+  // A school can otherwise claim the lot when its neighbour gets a
+  // landmark model. Its field also reserves space in the parking grid.
+  const school = { k: 4, top: 12, x0: 197, x1: 257, z0: 168, z1: 182,
+    pts: [197, 168, 257, 168, 257, 182, 197, 182] };
+  const museum = { top: 17, x0: 206, x1: 249, z0: 212, z1: 240,
+    pts: [206, 212, 249, 212, 249, 240, 206, 240] };
+  const campus = [...coll.slice(1), school];
+  const original = [...campus, museum];
+  const withMuseum = run({ coll: original, bAt: () => original });
+  const replaced = run({ coll: campus, bAt: () => campus, formerBuildings: [{ tx: 0, tz: 0, pts: museum.pts }] });
+  assert.ok(withMuseum.stalls.length > 100);
+  assert.equal(replaced.stalls.length, withMuseum.stalls.length, 'the school field must not shift the parking rows');
+  assert.deepEqual(replaced, withMuseum);
   // With only three neighbours the grove and the rows disappear
   // together. A replacement on the adjacent tile must not be counted.
   const nearby = coll.slice(1);

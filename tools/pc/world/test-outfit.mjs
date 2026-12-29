@@ -11,6 +11,7 @@ import { dresser } from './dresser.mjs';
 import { features } from './portrait.mjs';
 import { srgb } from './palette.mjs';
 import { parseArgs } from 'node:util';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const {values}=parseArgs({options:{all:{type:'boolean'},sanitize:{type:'boolean'}}});
 const root=mkdtempSync(join(tmpdir(),'KO-OP-outfit-test-'));
@@ -26,7 +27,7 @@ try {
   const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/outfit.cpp',import.meta.url));
   const file=join(root,'Outfit.kwo'),exe=join(root,'reader'+(process.platform==='win32'?'.exe':''));
   const flags=values.sanitize?['-fno-omit-frame-pointer','-fsanitize=address,undefined','-fno-sanitize-recover=all']:[];
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-O1','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe]);
+  compile(['-std=c++17','-O1','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe]);
   const looks=collection.map(({label,...rest})=>rest);
   const frame={player:{mode:'walk'}};
   for (const level of ['shared','mini','full','ultra']) {

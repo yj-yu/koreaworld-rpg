@@ -24,22 +24,48 @@ export function hubOf(field, t) {
 }
 
 export function flight(h, n, now, real) {
-  const at = n * h.period, i = (n * h.step % h.gates.length + h.gates.length) % h.gates.length, gate = h.gates[i], left = at - now;
+  const at = n * h.period, i = (n * h.step % h.gates.length + h.gates.length) % h.gates.length, gate = h.gates[i];
   const row = real?.hub?.(h.key, n, at, h.period) || null;
   const dest = row?.dest || fallback(h, n), no = row?.no || 100 + (n % 180 + 180) % 180;
-  return {
+  return tick({
     hub: true, slot: n, start: at - 102, at, dest, number: 'KO' + no, time: row?.time || new Date((at + KST) * 1000).toISOString().slice(11, 16), real: !!row,
-    gate: gate.gate, frame: gate, letter: letterOf(h.plan, no), left: Math.ceil(left), open: left <= OPEN && left > SHUT, shut: Math.max(0, left - SHUT), next: Math.max(0, Math.ceil(left - OPEN)),
-    // The clock of the ordinary gate hall: 6 the bridge stands ready, 102 departure.
-    elapsed: left > OPEN + 8 ? 1 : Math.max(6.01, 102 - left),
-  };
+    gate: gate.gate, frame: gate, letter: letterOf(h.plan, no),
+  }, now);
+}
+
+function tick(row, now) {
+  const left = row.at - now;
+  row.left = Math.ceil(left);
+  row.open = left <= OPEN && left > SHUT;
+  row.shut = Math.max(0, left - SHUT);
+  row.next = Math.max(0, Math.ceil(left - OPEN));
+  // The clock of the ordinary gate hall: 6 the bridge stands ready, 102 departure.
+  row.elapsed = left > OPEN + 8 ? 1 : Math.max(6.01, 102 - left);
+  return row;
 }
 const fallback = (h, n) => h.home[(n % h.home.length + h.home.length) % h.home.length];
 
-/** The flight a gate is dealing with now: the one that has just left, for a minute, then its next one. */
-export function atGate(h, frame, now, real) {
-  const G = h.gates.length, first = Math.ceil((now - GONE) / h.period), r = h.back[h.gates.indexOf(frame)];
-  return flight(h, first + ((r - first) % G + G) % G, now, real);
+// The apron needs just the departure instant for each parked aircraft.
+// Keep the same one-minute turnaround as the staffed gate.
+export function gateSlot(h, i, now) {
+  const G = h.gates.length, first = Math.ceil((now - GONE) / h.period);
+  return first + ((h.back[i] - first) % G + G) % G;
+}
+
+export function atGate(h, frame, now, real, display) {
+  const n = gateSlot(h, h.gates.indexOf(frame), now);
+  // Only the stand lends its own mutable row. Ticket callers omit it.
+  if (display?.slot === n && display.frame === frame) return tick(display, now);
+  return flight(h, n, now, real);
+}
+
+// Pilots and crew need only the first domestic departure in the window.
+export function nextDomestic(h, now, real) {
+  const first = Math.ceil((now + 190) / h.period);
+  for (let i = 0; i < 60; i++) {
+    const run = flight(h, first + i, now, real);
+    if (!run.dest.abroad) return run;
+  }
 }
 /** Departures from now on, soonest first. */
 export function upcoming(h, now, real, count, from = 0) {

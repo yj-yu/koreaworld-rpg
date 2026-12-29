@@ -47,6 +47,13 @@ assert.equal(draw(board), undefined);
 scan();
 assert.equal(prompt(), undefined);
 delete board.place.grid;
+// The board can render while a planned locker behind it is obstructed.
+env.free = x => x <= 0;
+assert.equal(draw(board).kind, 'board');
+scan();
+prompt().run();
+assert.deepEqual(panel[2], []);
+delete board.place.grid;
 env.free = () => true;
 assert.equal(draw(board).kind, 'board');
 scan();
@@ -55,7 +62,8 @@ assert.match(panel[1][0], /표시할 활동이 없어요/);
 
 for (const s of first) if (s !== board) draw(s);
 prompt().run();
-assert.deepEqual(panel[2], []);
+assert.deepEqual(panel[2].map(([name,price]) => [name,price]), [['택배함 우편번호 분류', null]]);
+assert.equal(typeof panel[2][0][2], 'function');
 assert.match(panel[0], /가음면/);
 assert.match(panel[1].join(' '), /꽃탑  동/);
 assert.match(panel[1].join(' '), /마을 쉼터  북/);

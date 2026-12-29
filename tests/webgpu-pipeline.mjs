@@ -15,7 +15,7 @@ const server = http.createServer((req, res) => {
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return void res.writeHead(404).end();
   res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
   // The same small changes to Three as in the build.
-  if (/build\/three\.tsl\.js$/.test(file)) return void res.end(plugin.transform.call(self, fs.readFileSync(file, 'utf8'), file).code);
+  if (/build[\\/]three\.tsl\.js$/.test(file)) return void res.end(plugin.transform.call(self, fs.readFileSync(file, 'utf8'), file).code);
   fs.createReadStream(file).pipe(res);
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));

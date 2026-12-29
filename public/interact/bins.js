@@ -12,5 +12,14 @@ export function openings(find, x, z, near, out = []) {
       for (const [u, v, w] of BINS[name]) out.push({ x: X + a[o] * u + a[o + 4] * v + a[o + 8] * w, y: a[o + 13] + a[o + 1] * u + a[o + 5] * v + a[o + 9] * w, z: Z + a[o + 2] * u + a[o + 6] * v + a[o + 10] * w, fx: a[o + 8] / l, fz: a[o + 10] / l });
     }
   }
+  // Only the streamed bins with a visible opening. No tile fetch or
+  // scan of other nature sites. Keep the slot reference so a cached
+  // target also notices if the scene drops it during a throw.
+  const bins = globalThis.__game?.scene?.userData?.nature?.bins;
+  if (bins) for (const slots of bins.values()) {
+    for (const b of slots) {
+      if (!b.hidden && Math.abs(b.x - x) < near && Math.abs(b.z - z) < near) out.push(b);
+    }
+  }
   return out;
 }

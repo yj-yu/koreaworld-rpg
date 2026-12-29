@@ -40,4 +40,22 @@ let kept = 0;
 for (let i = 0; i < 6; i++) { const old = m.clone(); camera.position.x += .004; frame(); if (old.equals(m)) kept++; }
 assert.equal(kept, 4, 'drawn anew every third frame');
 o.dispose();
+
+// A picture drawn on WebGPU starts with its top row. The same view must read it from the other end, or the stairs hang from the ceiling.
+{
+  const crops = [false, true].map(isWebGPURenderer => {
+    const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 2, .1, 500);
+    camera.position.set(0, 1.7, 0); camera.lookAt(0, 0, -20);
+    if (isWebGPURenderer) { camera.coordinateSystem = THREE.WebGPUCoordinateSystem; camera.updateProjectionMatrix(); }
+    let eye = null;
+    const renderer = { isWebGPURenderer, getRenderTarget: () => null, setRenderTarget() {}, render: (_, view) => { eye = view; } };
+    const o = createOpening(THREE, () => new THREE.BufferGeometry(), world, renderer, camera, stationPath(), null, null);
+    o.hide(); o.render(exits[1], null, null, true);
+    assert.equal(eye.coordinateSystem, camera.coordinateSystem, 'the renderer keeps the cropped view');
+    const w = world.children.find(c => c.visible), at = new THREE.Vector4(.3, 1.2, 0, 1).applyMatrix4(w.material.uniforms.crop.value);
+    o.dispose(); return [at.x / at.w, at.y / at.w];
+  });
+  assert.ok(Math.abs(crops[0][1]) > .1);
+  assert.ok(Math.abs(crops[0][0] - crops[1][0]) < 1e-6 && Math.abs(crops[0][1] + crops[1][1]) < 1e-6, `upside down on one renderer: ${crops}`);
+}
 console.log('[PASS] entrance views take turns', { walking: sum, kept });

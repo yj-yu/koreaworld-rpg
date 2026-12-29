@@ -79,10 +79,11 @@ function checkBatchNormals() {
 function checkBatchAttributes() {
   const map = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
   for (const material of [new T.MeshStandardMaterial({ map }), new T.MeshStandardMaterial(), new T.MeshBasicMaterial()]) {
-    const surface = batch(T, new T.Group(), material);
+    const surface = batch(T, new T.Group(), material, true);
     surface.quad([0, 0, 0], [0, 0, 1], [1, 0, 1], [1, 0, 0], 0xffffff, 3, 2);
     const { geometry } = surface.finish();
     const { position, color, uv, normal } = geometry.attributes;
+    assert.equal(surface.count, 0, 'a completed terminal batch releases its scratch positions');
     assert.equal(position.count, 4);
     assert.equal(color.count, 4);
     assert.equal(geometry.index.count, 6);
@@ -90,6 +91,14 @@ function checkBatchAttributes() {
     else assert.equal(uv, undefined, 'untextured panels need no UV buffer');
     if (material.isMeshBasicMaterial) assert.equal(normal, undefined, 'unlit signs need no normal buffer');
     else assert.deepEqual([...normal.array], [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]);
+    // Reusing the builder must not prepend colours or UVs from the last surface.
+    surface.quad([1, 0, 0], [1, 0, 1], [2, 0, 1], [2, 0, 0], 0xff0000, 5, 4);
+    const second = surface.finish().geometry;
+    assert.equal(second.attributes.position.count, 4);
+    assert.deepEqual([...second.attributes.color.array.slice(0, 3)], [1, 0, 0]);
+    if (material.map) assert.deepEqual([...second.attributes.uv.array], [0, 0, 5, 0, 5, 4, 0, 4]);
+    assert.deepEqual([...color.array.slice(0, 3)], [1, 1, 1], 'first mesh owns its finished buffers');
+    second.dispose();
     geometry.dispose();
     material.dispose();
   }

@@ -97,7 +97,7 @@ console.log('[PASS] 4. tile loader');
     'after the class 3 junction in each direction, at the 80 to 50 change both ways, on the side road itself; none at the dead ends or for the alley');
   assert.equal(signAtStart(edges[0], edges, nodes), false); assert.equal(signAtStart(edges[4], edges, nodes), true);
   edges[4].vo = false; assert.ok(!got().some(s => s[1] === 50), 'an estimated limit gets no sign'); edges[4].vo = true;
-  edges[4].vl = 20 / 3.6; assert.ok(!got().some(s => s[0] === 'k600,0,750,0'), 'no face for 20 in the atlas'); edges[4].vl = 50 / 3.6;
+  edges[4].vl = 20 / 3.6; assert.ok(got().some(s => s[0] === 'k600,0,750,0' && s[1] === 20), 'posted 20 at the transition'); edges[4].vl = 50 / 3.6;
   for (const [k, v] of [['kr', 0], ['dead', 1], ['ys', [1]], ['c', 0], ['L', MIN_L - 1]]) { const old = edges[2][k]; edges[2][k] = v; assert.ok(!got().some(s => s[0] === 'k300,0,450,0'), k); edges[2][k] = old; }
   assert.equal(regionalSigns({ edges, nodes }, 450, 5000, 300, VALUES, signSpots).length, 0, 'none far from the player');
 }

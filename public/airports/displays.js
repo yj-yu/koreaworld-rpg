@@ -56,6 +56,9 @@ export function gateDisplays(T,root,stand,pt,field) {
     g.setDrawRange(0,state.inCabin?Infinity:hallIndices);
     stand.moveCheckpoint(checking,state.arrival,state.reclaim);
     stand.barrier.visible=!open;
+    // Only the active hub has a visible screen. Keep the last painted
+    // state untouched so revealing a changed gate redraws immediately.
+    if(hub && !screen.visible)return;
     const {t}=stand,step=Math.min(10,Math.floor(checking/scanSeconds*10));
     const english=document.documentElement?.lang==='en';
     // The arrival screens show directions. Keep the flight list current
@@ -90,8 +93,10 @@ export function gateDisplays(T,root,stand,pt,field) {
       ctx.fillStyle=(y===0?screened:open)?green:amber;
       ctx.fillRect(0,y,13,192);
     }
-    label(english?'SECURITY  /  01':'보안검색   SECURITY',36,52,pass?39:53,'white',pass?352:700);
-    label(tr(screened?'통과 ↑':step?'검색 중':'노란 선에서 잠시 정지'),36,132,39,screened?green:amber,pass?352:700);
+    if(!hub){
+      label(english?'SECURITY  /  01':'보안검색   SECURITY',36,52,pass?39:53,'white',pass?352:700);
+      label(tr(screened?'통과 ↑':step?'검색 중':'노란 선에서 잠시 정지'),36,132,39,screened?green:amber,pass?352:700);
+    }
     if(pass){
       ctx.fillStyle='#19354c';ctx.fillRect(410,16,338,143);
       label(valid?run.number+'  '+run.dest.code:seat,426,53,37,valid?'white':amber,304);
@@ -113,6 +118,9 @@ export function gateDisplays(T,root,stand,pt,field) {
     ctx.textAlign='left';
     label(exit?tr('도착했습니다'):headline,36,433,48,'white');
     label(exit?tr('탑승교로 이동하세요'):tr(occupied?'조종사와 함께 출발':manual?'직접 조종':'자동 출발')+'   '+Math.max(0,run.left)+'s',36,520,52,green);
+    // A hub builds its departure board separately. Only rows 1 and 2
+    // have panels in this mesh, with the same UVs as a regional gate.
+    if(hub){texture.needsUpdate=true;return;}
     // Use the gate's timetable even when the slot rolls over before boarding.
     label(english?'DEPARTURES':'출발 안내   DEPARTURES',27,622,38,'white');
     ctx.textAlign='right';

@@ -939,6 +939,8 @@ export function createOpening(T, boxes, world, renderer, camera, path, holes, pa
     return age>0 && age<3 && (turn+index)%3!==0 && w.x===x && w.y===y && w.z===z &&
       camera.position.distanceToSquared(w.eye)<.25 && Math.abs(camera.quaternion.dot(w.turn))>TURN;
   }
+  // A picture drawn on WebGPU starts with its top row, one drawn on WebGL with its bottom row.
+  const topFirst=renderer.isWebGPURenderer ? new T.Matrix4().makeScale(1,-1,1) : null;
   // Map only the visible part of the stair mouth onto the texture.
   // Using the full street frustum leaves a few texels for the steps at zoom.
   function frame(surface,crop) {
@@ -962,6 +964,9 @@ export function createOpening(T, boxes, world, renderer, camera, path, holes, pa
     view.projectionMatrix.multiplyMatrices(crop,camera.projectionMatrix);
     view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
     crop.multiplyMatrices(view.projectionMatrix,camera.matrixWorldInverse).multiply(surface.matrixWorld);
+    if(topFirst) crop.premultiply(topFirst);
+    // Otherwise the renderer works out the projection of a new camera again, and the first picture is not the cropped one.
+    view.coordinateSystem=camera.coordinateSystem;
     return true;
   }
   // Only the active entrance needs a terrain slot.

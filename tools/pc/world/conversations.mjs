@@ -73,7 +73,7 @@ export function installConversations({origin,budget,cues}) {
       const replying=cues && !a.st && a.act && !a.act.need && replies.has(a.act.name);
       const witness=a.re?.ph==='talk' && a.re.mate && !a.re.pose && !a.re.out && !a.re.phone &&
         !a.st && !a.act && !a.hH && !a._cp;
-      if (!(line || witness || joining || a.st?.peer || a._cp || a.drunk || a.grT>0 || a.talkT>0 || replying || past.has(a)) ||
+      if (!(line || witness || joining || a.st?.peer || a.circle?.peer || a._cp || a.drunk || a.grT>0 || a.talkT>0 || replying || past.has(a)) ||
           !a.npc?.uuid || a.npc.uuid===owner || !(distance(a,viewer)<radius*radius) ||
           !(Math.abs(a.y-viewer.y)<2) || blocked(a,joining,witness)) {
         past.delete(a);
@@ -209,6 +209,16 @@ export function installConversations({origin,budget,cues}) {
       return (!name || name==='talk_hand' || name==='talk_both') && !a.act?.hold &&
         Math.abs(angle)<1.45 ? beat(age,.28+seed*.24,.74) : 0;
     }
+    // Use the standing group chosen by npc-places. Both the speaker and the
+    // person being addressed must be visible on this client. A third listener
+    // cannot keep gesturing to a speaker who has just been interrupted.
+    function placeTurn(a) {
+      const c=a.circle,b=c.peer;
+      if (!c.key || b.circle?.key!==c.key || !(c.age>=0 && c.age<c.length) || !paired(a,b,2.3)) return;
+      const speaker=c.speaking?a:b,target=speaker.circle?.peer;
+      if (speaker.circle?.speaking && target?.circle?.peer===speaker && target.circle.key===c.key &&
+          (speaker===a || target===a || paired(speaker,target,2.3))) return c;
+    }
     function project(a,row,seen) {
       const {face,t}=row,id=a.npc.uuid,st=a.st;
       const incident=a.re;
@@ -242,6 +252,7 @@ export function installConversations({origin,budget,cues}) {
       const found=st?.scene==='dropped' && scene?.npc && (picking || last?.found===scene.npc && a.act?.name!=='give');
       const staged=scene && (scene.npc ? paper || found || farewell || steady || paired(a,scene,6) && scene.st?.scene===st.scene :
         Number.isFinite(scene.x+scene.z) && distance(a,scene)<36);
+      if (!row.turn && !row.speaker && a.circle?.peer) row.turn=placeTurn(a);
       const turn=row.turn;
       const peer=incident?incident.mate:direct?a.w:greeting?a.grW:staged?scene:row.reply||turn?.peer;
       if (!peer && (!last || !cast.has(last.peer) || st && last.st!==st || a.talkT>0 || a.grT>0)) {
@@ -534,6 +545,25 @@ export function installConversations({origin,budget,cues}) {
                 name==='v_sign' || name==='big_heart' || name==='thumb_up') joy=.34*envelope(s,cues[name][1],.3);
             if (name==='laugh') joy=.48*envelope(s,cues.laugh[1],.36);
             else if (other?.name==='laugh') joy=Math.max(joy,.4*beat(heard,.18+seed*.17,1.65));
+          }
+        } else if (turn===a.circle) {
+          // The small crowd pose already carries the listener's nod.
+          // Keep a seller's hands below the customer's face and let the
+          // customer consider the answer after looking up.
+          const {age:s,length:len,kind,speaking}=turn;
+          const sale=kind==='vendor'||kind==='customer',quiet=kind==='park'||kind==='gather'||kind==='guardian'||kind==='pupil';
+          const k=beat(s,speaking ? .09 : .34+seed*.21,.83);
+          yaw=(target-face[1])*.48*envelope(s,len,.32);
+          if (friendly) joy=k*(sale ? .11 : quiet ? .16 : .24);
+          if (speaking) {
+            speak(s,len);
+            bend=k*(kind==='guardian' ? .075 : sale ? .046 : .025);
+            const wide=!quiet && kind!=='customer' && turn.emphasis;
+            if (!turn.wave) move(wide?'talk_both':'talk_hand',s-.11,quiet ? .42 : sale ? .56 : .77,len-.19);
+          } else {
+            brow=.25*k;
+            if (kind==='customer' && peer.circle.emphasis && free===2 && len>1.85)
+              move('think',s-.8,.6,len-.9);
           }
         } else {
           const {age:s,length:len,kind,speaking,third}=turn;

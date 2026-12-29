@@ -16,7 +16,7 @@ import { packPictures } from './pack.js';
 import { isHandheld } from './light/tiers.js';
 import { keepPipelines } from './keep-pipelines.js';
 import { forgetBuilders, forgetStrays, releaseUploads, snugInstances } from './memory.js';
-import { portPatch, portShadow } from './ports.js';
+import { portPatch, portShadow, whole } from './ports.js';
 import { displayColour } from './light/display.js';
 import { createPicture } from './pipeline.js';
 import { ownBuffer } from './people/buffers.js';
@@ -144,7 +144,8 @@ export class GameRenderer extends WebGPURenderer {
   read = new WeakSet();
   _getShadowNodes(material) {
     if (!material.isNodeMaterial && !material.castShadowPositionNode && Object.hasOwn(material, 'onBeforeCompile') && !this.read.has(material)) this.library.fromMaterial(material);
-    return super._getShadowNodes(material);
+    const nodes = super._getShadowNodes(material);
+    return whole.has(material) ? { ...nodes, colorNode: null } : nodes;
   }
   // WebGLRenderer tells the material before each draw outside of shadows, Three's node renderer never does: signs that move,
   // lamps that go on at night, grass in the wind. This runs before the quick path (quick.js) compares the values.

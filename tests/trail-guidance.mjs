@@ -55,6 +55,10 @@ try {
   assert.equal(map.dest, pin);
   assert.equal(pin.x, 65);
   assert.equal(first.snapshot.traveledM, 10);
+  const resting = first.snapshot;
+  for (let i = 0; i < 10; i++) tick(10, 0);
+  assert.equal(first.snapshot, resting);
+  assert.equal(map.dest, pin);
 
   let saved = 0;
   const commands = [];

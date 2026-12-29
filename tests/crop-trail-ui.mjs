@@ -107,6 +107,34 @@ try {
     await first.locator('.md-actions button').first().tap();
     assert.equal(await page.evaluate(() => window.destination),null);
     await page.locator('#crop-trail').waitFor({ state:'detached' });
+    // Resume the existing pears trail at a non-primary island board. The
+    // country scene already owns its one town table, including this pin.
+    const before = count;
+    await page.evaluate(async () => {
+      const { load } = await import('/countryside/town/index.js');
+      const visit = new AbortController();
+      window.leave = () => visit.abort();
+      await load({ signal:visit.signal, json:path => fetch('/data/'+path).then(r => r.json()) });
+      window.__game.st.pos = { x:-136802,z:319747 };
+    });
+    await open.tap();
+    await check.waitFor();
+    assert((await status.innerText()).startsWith(english ? 'Pears' : '배'));
+    assert(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await first.locator('.md-actions button').first().tap();
+    assert.deepEqual(await page.evaluate(() => [window.destination.x, window.destination.z]),[-136802,319747]);
+    await open.tap();
+    await check.tap();
+    assert((await status.innerText()).endsWith('1 / 3'));
+    await dialog.locator('.md-header button').tap();
+    // Same district on a different island, no new credit.
+    await page.evaluate(() => { window.__game.st.pos = { x:-99319,z:326974 }; });
+    await open.tap();
+    await first.waitFor();
+    assert.equal(await check.count(),0);
+    assert((await status.innerText()).endsWith('1 / 3'));
+    assert.equal(count,before+3);
+    await page.evaluate(() => window.leave());
     assert.deepEqual(errors,[]);
     console.log('Crop touch, cancel, retry, stale guard, navigation and completion',english ? 'EN' : 'KO');
     await page.close();

@@ -11,13 +11,15 @@ export function airfields(THREE,scene,collider) {
     busesAsked||=import('../traffic-ext/airport-bus.js').then(m=>{buses=m.createAirportBus(()=>globalThis.__game?.traffic?.busService);});
     busesAsked.then(()=>buses.follow(current?.code),()=>{busesAsked=null;});
   };
-  async function populate(model) {
+  // Keep only the visit token across awaits. The shared jet request may
+  // still be pending long after a terminal and its buffers were disposed.
+  async function populate(visit) {
     const s=await import('./stands.js');
-    if(active!==model)return;
+    if(pending!==visit)return;
     const pack=await s.loadParkedJets();
-    if(active===model) {
-      model.fill(THREE,pack,s.parkedJets);
-      aircraft=model;
+    if(pending===visit) {
+      active.fill(THREE,pack,s.parkedJets);
+      aircraft=active;
     }
   }
   // Start well outside the approach. Do not build a stale destination
@@ -48,10 +50,10 @@ export function airfields(THREE,scene,collider) {
       await Promise.all([m.loadTimetable(),hub&&m.loadAbroad()]);
       if(pending===visit)followTimetable(m.realFlight);
     }).catch(e=>console.warn('Airport timetable',e));
-    const load=active?populate(active):Promise.all([import('./render.js'),timetable]).then(([m])=>{
+    const load=active?populate(visit):Promise.all([import('./render.js'),timetable]).then(([m])=>{
       if(pending!==visit)return;
       active=m.buildAirport(THREE,scene,collider,field);
-      return populate(active);
+      return populate(visit);
     });
     load.catch(e=>{
       if(pending!==visit)return;

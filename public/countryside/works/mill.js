@@ -145,8 +145,14 @@ export function* scales(h, _, env) {
 }
 
 /** The lorry of a farmer or a shop. It stands along the wall */
+export function lorryState(env, z, seed) {
+  if (season(env, z)) return 'harvest';
+  return env.hour < 8 || env.hour > 18 || hash(seed, 7) < .45 ? 'away' : 'parked';
+}
+
 export function* lorry(h, _, env) {
-  const many = season(env, h.f.z);
-  if (!many && (env.hour < 8 || env.hour > 18 || hash(h.seed, 7) < .45)) return;
+  const state = lorryState(env, h.f.z, h.seed);
+  if (state === 'away') return;
+  const many = state === 'harvest';
   truck(h.sub(0, 0, PI / 2), { load: many ? 'bags' : hash(h.seed, 8) < .5 ? 'rice' : null });
 }

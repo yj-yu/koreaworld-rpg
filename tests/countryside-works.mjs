@@ -252,8 +252,36 @@ assert(season({ day: Math.ceil(from) + 1 }, z) && season({ day: Math.floor(to) +
 assert(milling({ day: 290, hour: 19 }, z) && !milling({ day: 100, hour: 19 }, z) && !milling({ day: 290, hour: 3 }, z));
 const mill = works.find(w => w.yard?.some(q => q.shape === 'scales'));
 const scales = theme.sites([mill], mill.x, mill.z, 200).find(s => s.piece.shape === 'scales');
+// A parked player crosses opening, closing and harvest boundaries without unloading the yard.
+for (const w of works.filter(w => w.kind === 'mill' || w.kind === 'rpc')) {
+  const scan = (day, hour) => theme.sites([w], w.x, w.z, 200, { day, hour });
+  const [start] = harvestDays(latitude(w.z));
+  const dawn = scan(120, 7.99), open = scan(120, 8), noon = scan(120, 12), shut = scan(120, 18);
+  const peak = scan(start + 3, 18), night = scan(start + 3, 20), back = scan(120, 7);
+  for (const [i, site] of dawn.entries()) {
+    const shape = site.piece.shape;
+    for (const set of [open, noon, shut, peak, night, back]) assert.equal(set[i].k, site.k);
+    assert.equal(site.version, back[i].version);
+    assert.equal(open[i].version, noon[i].version);
+    if (shape === 'hall') {
+      assert.notEqual(site.version, open[i].version);
+      assert.equal(site.version, shut[i].version);
+      assert.notEqual(peak[i].version, night[i].version);
+    } else if (shape === 'lorry') {
+      assert.equal(draw(site).tris[0], 0);
+      assert(draw(night[i]).tris[0] > 0);
+      assert.equal(open[i].version, shut[i].version);
+    } else if (shape === 'scales' || shape === 'husk') {
+      assert.equal(site.version, open[i].version);
+      assert.notEqual(site.version, peak[i].version);
+      assert.equal(peak[i].version, night[i].version);
+    } else assert.equal(site, peak[i]);
+  }
+}
 const busy = draw(scales).tris[0];
+const captured = theme.sites([mill], mill.x, mill.z, 200, env).find(s => s.k === scales.k);
 now.day = 120;
+assert.equal(draw(captured).tris[0], busy, 'a queued build retains the harvest it was keyed for');
 assert(draw(scales).tris[0] < busy, 'more sacks in the harvest');
 
 // ---- the bake gives the same file and leaves no tank to lower ----

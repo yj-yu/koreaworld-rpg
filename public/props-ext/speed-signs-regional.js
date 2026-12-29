@@ -7,7 +7,7 @@
 // of a road piece of MIN_L m or more, on the right, where a driver needs telling:
 //   1. the limit changes there (the piece behind, back along the same road, has another limit), or
 //   2. another road of class 3 or better joins at the start (drivers turn in from it). Alleys and farm tracks do not count.
-// Not on expressways (class 0) and elevated decks, as in Seoul. A limit with no face in the sign atlas (20) gets no sign.
+// Not on expressways (class 0) and elevated decks, as in Seoul.
 export const MIN_L = 60;
 const kmhOf = e => Math.round(e.vl * 3.6);
 
@@ -27,16 +27,21 @@ export function signAtStart(e, edges, nodes) {
 // signSpots(row, oneWay) and values (the atlas faces) are the renderer's own.
 export function regionalSigns(graph, px, pz, r, values, signSpots) {
   const { edges, nodes } = graph, out = [];
+  // Keep existing signs in the same places. Fill only the remaining gaps
+  // between them with newly supported 20 km/h faces.
+  let slow;
   for (let i = graph.vlFrom | 0; i < edges.length; i++) { // past the Seoul edges, which come first
     const e = edges[i];
     if (!e || !e.kr || e.dead || !e.vo || !e.vl || e.ys || !(e.c >= 1) || !(e.L >= MIN_L)) continue;
     if (Math.abs(e.mx - px) > r + e.L || Math.abs(e.mz - pz) > r + e.L) continue;
-    const cell = values.indexOf(kmhOf(e));
+    const kmh = kmhOf(e), cell = values.indexOf(kmh);
     if (cell < 0 || !signAtStart(e, edges, nodes)) continue;
     // an edge runs one way: the other direction of the road is an edge of its own
     const spots = signSpots([e.c, e.w, ...e.pts], true)[0];
     if (!spots || (spots[0][0] - px) ** 2 + (spots[0][1] - pz) ** 2 > r * r) continue;
-    out.push([spots, cell, 'k' + Math.round(e.pts[0]) + ',' + Math.round(e.pts[1]) + ',' + Math.round(e.mx) + ',' + Math.round(e.mz), 0]);
+    const list = kmh === 20 ? (slow ??= []) : out;
+    list.push([spots, cell, 'k' + Math.round(e.pts[0]) + ',' + Math.round(e.pts[1]) + ',' + Math.round(e.mx) + ',' + Math.round(e.mz), 0]);
   }
+  if (slow) for (const sign of slow) out.push(sign);
   return out;
 }

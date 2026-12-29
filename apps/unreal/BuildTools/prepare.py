@@ -464,17 +464,55 @@ def check_scene_materials(project):
                "Rebuild the editor and bake the current scene material " + asset.name)
 
 
-def check_reader(meshes):
+def visual_studio():
+    """cl.exe and its environment. A Windows PC with Visual Studio has no c++, and cl.exe is on no PATH."""
+    home = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft Visual Studio/Installer"
+    if SYSTEM != "Windows" or not (home / "vswhere.exe").is_file():
+        return None
+    try:
+        found = subprocess.run([str(home / "vswhere.exe"), "-latest", "-products", "*", "-requires",
+                                "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath", "-utf8"],
+                               capture_output=True, encoding="utf-8", timeout=30, check=True).stdout.splitlines()
+        setup = Path(found[0]) / "VC/Auxiliary/Build/vcvars64.bat" if found else None
+        if not setup or not setup.is_file():
+            return None
+        # vcvars64.bat looks for vswhere on the PATH.
+        env = {**os.environ, "PATH": f"{home};{os.environ.get('PATH', '')}"}
+        text = subprocess.run(f'cmd.exe /d /s /c "chcp 65001 >nul & call "{setup}" >nul && set"', env=env,
+                              capture_output=True, encoding="utf-8", errors="replace", timeout=60, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    env = dict(line.split("=", 1) for line in text.splitlines() if "=" in line[1:])
+    path = next((value for key, value in env.items() if key.upper() == "PATH"), "")
+    compiler = shutil.which("cl.exe", path=path)
+    return (compiler, env) if compiler else None
+
+
+def cxx():
+    """Returns compile(source, executable), or None without a C++ compiler."""
     compiler = shutil.which("c++")
-    if not compiler:
+    if compiler:
+        return lambda source, exe: subprocess.run([compiler, "-std=c++17", "-O2", str(source), "-o", str(exe)], check=True)
+    studio = visual_studio()
+    if not studio:
+        return None
+    compiler, env = studio
+    # The sources hold Korean, which cl.exe reads in the code page of the PC unless told otherwise.
+    return lambda source, exe: subprocess.run(
+        [compiler, "/nologo", "/utf-8", "/std:c++17", "/EHsc", "/O2", "/D_CRT_SECURE_NO_WARNINGS",
+         f"/Fo{exe.parent}\\", f"/Fe{exe}", str(source)], env=env, check=True, stdout=subprocess.DEVNULL)
+
+
+def check_reader(meshes):
+    build = cxx()
+    if not build:
         print("C++ reader check unavailable. The Unreal build will compile it with the editor.")
         return
     with tempfile.TemporaryDirectory() as work:
         exe = Path(work) / ("check.exe" if SYSTEM == "Windows" else "check")
         root = meshes[0].parents[1]
         for name in ("overlay", "skips", "check"):
-            subprocess.run([compiler, "-std=c++17", "-O2", str(PROJECT / "BuildTools" / (name + ".cpp")),
-                            "-o", str(exe)], check=True)
+            build(PROJECT / "BuildTools" / (name + ".cpp"), exe)
             if name == "overlay":
                 subprocess.run([str(exe)], check=True)
             if name == "skips":
@@ -490,8 +528,7 @@ def check_reader(meshes):
         subprocess.run([str(exe)], cwd=root, input=names, text=True, check=True)
         places = visits.validate(root)
         if places:
-            subprocess.run([compiler, "-std=c++17", "-O2", str(PROJECT / "BuildTools/world.cpp"),
-                            "-o", str(exe)], check=True)
+            build(PROJECT / "BuildTools/world.cpp", exe)
             for entry in places.values():
                 for frame in entry["frames"].values():
                     subprocess.run([str(exe), str(frame.resolve()), str(entry["geometry"].resolve())],

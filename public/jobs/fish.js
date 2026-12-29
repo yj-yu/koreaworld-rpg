@@ -159,43 +159,64 @@ export function create(c, D) {
     const start = { x: C.pos.x, z: C.pos.z };
     return { home: start, buoys, back: returnRoute(start, buoys, sea), roll, catch: [], kg: 0, port: home };
   }
-  // 가까운 어선. 바다로 나갈 길이 없는 물가(운하, 막힌 만)는 가 보고 알게 되면 뺀다: 먼 곳의 물은 아직 받지 않아 미리 알 수 없다
+  // 방파제 건너편은 몇십 m 차이로도 출항할 수 있다. 확인한 계류점만 제외한다.
   let stopped = false;
   const shut = [];
   const available = (x, z) => {
-    for (const q of shut) if ((q.x - x) ** 2 + (q.z - z) ** 2 < 700 ** 2) return false;
+    for (const q of shut) if ((q.x - x) ** 2 + (q.z - z) ** 2 < 1) return false;
     return true;
   };
   const berth = (x, z) => G()?.portBoats?.nearest?.(x, z, 1, available)[0] || null;
-  // 항구로: 배 곁의 뭍에 선다
+
+  // 한 번 불러온 물가에서 출항할 수 있고 걸어 설 자리도 있는 배를 찾는다.
+  async function landing(P, port) {
+    let best = null;
+    for (const b of P.nearest(port.x, port.z, 14, available)) {
+      if (hypot(b.x - port.x, b.z - port.z) > 400) break;
+      if (!sea(b.x, b.z)) { shut.push(b); continue; }
+      let spot = null;
+      for (let r = 3; r <= 12; r += 1.5) for (let i = 0; i < 24; i++) {
+        const x = b.x + sin(i * PI / 12) * r, z = b.z + cos(i * PI / 12) * r;
+        if (sea(x, z) || c.coll?.hits?.({ x, z }, .5)) continue;
+        const k = r + abs(c.surf(x, z, c.ground(x, z)) - c.ground(b.x, b.z)) * .5;
+        if (!spot || k < spot.k) spot = { k, x, z, b };
+      }
+      if (!spot || !seaward(b.x, b.z, sea)) shut.push(b);
+      else if (!best || spot.k < best.k) best = spot;
+      if (best && best.k < 6) break;
+      // 좁은 만에서는 출항 방향을 128개까지 살피므로 다음 배는 다음 프레임에 확인한다.
+      if (typeof requestAnimationFrame === 'function') await new Promise(resolve => requestAnimationFrame(resolve));
+      if (stopped) return null;
+    }
+    return best;
+  }
+
   async function go() {
     const P = G()?.portBoats; if (stopped || going || !P?.nearest) return; going = true;
     try {
-      const p = { x: me().x, z: me().z }; let b0 = null;
+      const p = { x: me().x, z: me().z };
       let moved = false;
-      async function returnToStart() {
-        near = berth(p.x, p.z);
-        if (moved && !stopped) await G().teleport(p.x, p.z);
-      }
       for (let i = 0; i < 6; i++) {
-        b0 = berth(p.x, p.z);
-        if (!b0) break;
-        await G().teleport(b0.x, b0.z);
+        const port = berth(p.x, p.z);
+        if (!port) break;
+        await G().teleport(port.x, port.z);
         moved = true;
         if (stopped) return;
-        await G().streamer?.ensureInitial?.(b0.x, b0.z);
+        await G().streamer?.ensureInitial?.(port.x, port.z);
         if (stopped) return;
-        if (seaward(b0.x, b0.z, sea)) break;
-        shut.push(b0);
-        b0 = null;
+        const best = await landing(P, port);
+        if (stopped) return;
+        if (!best) continue;
+        st.pos.set(best.x, c.surf(best.x, best.z, c.ground(best.x, best.z)), best.z);
+        st.vy = 0;
+        st.yaw = Math.atan2(best.b.x - best.x, best.b.z - best.z);
+        st.camYaw = st.yaw + PI;
+        near = best.b;
+        D.here();
+        return;
       }
-      if (!b0) return await returnToStart();
-      let best = null; for (const b of P.nearest(b0.x, b0.z, 14)) { if (b.d > 400) break; if (b.i !== b0.i && !seaward(b.x, b.z, sea)) continue; for (let r = 3; r <= 12; r += 1.5) for (let i = 0; i < 24; i++) { const x = b.x + sin(i * PI / 12) * r, z = b.z + cos(i * PI / 12) * r; if (sea(x, z) || c.coll?.hits?.({ x, z }, .5)) continue; const k = r + abs(c.surf(x, z, c.ground(x, z)) - c.ground(b.x, b.z)) * .5; if (!best || k < best.k) best = { k, x, z, b }; } if (best && best.k < 6) break; }
-      if (!best) {
-        shut.push(b0);
-        return await returnToStart();
-      }
-      st.pos.set(best.x, c.surf(best.x, best.z, c.ground(best.x, best.z)), best.z); st.vy = 0; st.yaw = Math.atan2(best.b.x - best.x, best.b.z - best.z); st.camYaw = st.yaw + PI; near = best.b; D.here();
+      near = berth(p.x, p.z);
+      if (moved) await G().teleport(p.x, p.z);
     } finally { going = false; }
   }
   function rest() {

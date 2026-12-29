@@ -14,8 +14,10 @@ import { wihwaFarm } from '../../public/app-ext/north-world.js';
 import * as land from '../../public/app-ext/north-land.js';
 import { shallows } from '../../public/dmz/heron.js';
 import { verge } from '../../public/dmz/water-deer.js';
+import { musanMarket } from '../../public/app-ext/north-world.js';
 import { lookouts } from '../../public/app-ext/north-guide.js';
 import { taebong, hotelSteps } from '../../public/app-ext/north-world.js';
+import { tanchonStation } from '../../public/app-ext/north-world.js';
 import { verifyShelters } from './verify-stops.mjs';
 import { paintedCrossings } from '../../public/npc/crosswalk.js';
 import { tactileEnd } from '../../public/props-ext/road-covers.js';
@@ -31,6 +33,7 @@ import { jangsusan } from '../../public/app-ext/north-world.js';
 import { plazaTrips } from '../../public/app-ext/north-plaza.js';
 import { parkedCabs, stationTaxis } from './station-taxis.mjs';
 import { taechong } from '../../public/app-ext/north-world.js';
+import { hwado } from '../../public/app-ext/north-world.js';
 import { hotel as huichon } from '../../public/app-ext/north-huichon-form.js';
 import { namyang } from '../../public/app-ext/north-world.js';
 import { service, streetcars } from '../../public/app-ext/north-transit.js';
@@ -4377,6 +4380,35 @@ for(const p of heritage) {
   assert.equal(disposed,8);
   assert(!named('river spray')&&!named('garden spray'));
 }
+// Tanchon station. Unload while the apron module is in flight, then
+// come back twice. The hall, plank crossing and stairs share one datum.
+{
+  const {x,z,angle,y}=tanchonStation,a=angle*Math.PI/180;
+  const at=(u,v)=>[x+u*Math.cos(a)-v*Math.sin(a),z+u*Math.sin(a)+v*Math.cos(a)];
+  const name='KP Tanchon platform',passenger='KP Tanchon passenger';
+  assert.ok(!scene.getObjectByName(name));
+  const first=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await first;
+  assert.ok(!scene.getObjectByName(name)&&local.deck(x,z)==null);
+  const saved=displayHour;
+  for(const h of [9,14]){
+    displayHour=h;
+    await local.prime(x,z,collider);
+    local.update({x,z},new Map(),collider,()=>({k:'summer'}));
+    const hall=scene.getObjectByName(name),man=scene.getObjectByName(passenger);
+    assert.ok(hall&&man?.visible);
+    assert.ok(Math.abs(local.deck(...at(0,-5))-y-.492)<.001);
+    assert.ok(Math.abs(local.deck(...at(-8.98,20))-y-.429)<.001);
+    displayHour=22;
+    local.update({x,z},new Map(),collider,()=>({k:'bare'}));
+    assert.equal(man.visible,false);
+    await local.prime(0,0,collider);
+    assert.ok(!hall.parent&&!man.parent);
+    assert.ok(local.deck(...at(-8.98,20))==null);
+  }
+  displayHour=saved;
+}
 // Extra angles must be usable as ordinary walking destinations. Check the
 // complete camera arm, including obstructions in neighbouring street tiles.
 for(const [title,name,lat,lon,bearing,pitch]of lookouts) {
@@ -4969,6 +5001,35 @@ assert.ok(!fleet.children.some(m=>m.visible));
   assert.equal(mesh.parent,null);
   assert.ok(local.deck(px,pz)==null);
 }
+// Interrupted and repeated approaches to Musan, then an evening
+// visit. The permanent roofs remain in the building worker.
+{
+  const {x,z,angle,y}=musanMarket,a=angle*Math.PI/180;
+  const at=(u,v)=>[x+u*Math.cos(a)-v*Math.sin(a),z+u*Math.sin(a)+v*Math.cos(a)];
+  const name='KP Musan stalls',pair='KP Musan grain stall';
+  assert.ok(!scene.getObjectByName(name));
+  const first=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await first;
+  assert.ok(!scene.getObjectByName(name)&&local.deck(...at(0,30))==null);
+  const saved=displayHour;
+  for(const h of [10,16]){
+    displayHour=h;
+    await local.prime(x,z,collider);
+    local.update({x,z},new Map(),collider,()=>({k:'summer'}));
+    const rows=scene.getObjectByName(name),people=scene.getObjectByName(pair);
+    assert.ok(rows&&people?.visible);
+    assert.ok(Math.abs(local.deck(...at(0,30))-y-.037)<.001);
+    assert.ok(Math.abs(local.deck(...at(0,39.427))-y-.214)<.001);
+    displayHour=18;
+    local.update({x,z},new Map(),collider,()=>({k:'bare'}));
+    assert.equal(people.visible,false);
+    await local.prime(0,0,collider);
+    assert.ok(!rows.parent&&!people.parent);
+    assert.ok(local.deck(...at(0,30))==null);
+  }
+  displayHour=saved;
+}
 // The two street scenes sit on the Nampho paving, not on the
 // terrain below it. A change of hour closes both without a reload.
 {
@@ -5010,6 +5071,37 @@ assert.ok(!fleet.children.some(m=>m.visible));
   }
   displayHour=save;
 }
+// Turn back while Hwado is still loading. Returning at a different
+// hour must give the pan its own floor and just one working crew.
+{
+  const {x,z,angle,y}=hwado,a=angle*Math.PI/180;
+  const at=(u,v)=>[x+u*Math.cos(a)-v*Math.sin(a),z+u*Math.sin(a)+v*Math.cos(a)];
+  const name='KP Hwado salt pans',worker='KP Hwado raker';
+  assert.ok(!scene.getObjectByName(name));
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;
+  assert.ok(!scene.getObjectByName(name)&&local.deck(...at(0,0))==null);
+  const saved=displayHour;
+  for(const hour of [8,16]){
+    displayHour=hour;
+    await local.prime(x,z,collider);
+    local.update({x,z},new Map(),collider,()=>({k:'summer'}));
+    const field=scene.getObjectByName(name),raker=scene.getObjectByName(worker);
+    assert.ok(field&&raker?.visible);
+    assert.ok(Math.abs(local.deck(...at(0,0))-y-.133)<.001);
+    assert.ok(Math.abs(local.deck(...at(6,-11))-y-.037)<.001);
+    displayHour=20;
+    local.update({x,z},new Map(),collider,()=>({k:'summer'}));
+    assert.equal(raker.visible,false);
+    await local.prime(0,0,collider);
+    assert.ok(!field.parent&&!raker.parent);
+    assert.equal(scene.getObjectByName(name),undefined);
+    assert.ok(local.deck(...at(0,0))==null);
+  }
+  displayHour=saved;
+}
+
 // Cancel a visit to Huichon and make sure the tread index has
 // released the landing when returning to the south.
 {

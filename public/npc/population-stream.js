@@ -34,7 +34,7 @@ export function populationStream(send, load = readPopulation) {
         meta = JSON.parse(new TextDecoder().decode(idx));
         const bytes = meta.clock ? Uint8Array.from(atob(meta.clock), c => c.charCodeAt(0)) : await load('clock');
         meta.tiles = new Set(meta.tiles);
-        sim = clock(new Uint8Array(bytes));
+        sim = clock(new Uint8Array(bytes), meta.walks);
       }
       while (pending) {
         const m = pending;

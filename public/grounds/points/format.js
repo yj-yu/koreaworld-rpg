@@ -22,6 +22,8 @@ export const NOTE = {
   told: 2,  // the map tells which way it faces
   lane: 4,  // a lamp beside a lane: the game may have one there too, which only the running game knows
   high: 8,  // a lamp as high as those of a street, on a square or car park
+  rental: 16, // registered dock in the bike app, distinct from bicycle parking
+  parking: 32, // compact roadside rack from the parking register only
 };
 const HEAD = 10; // numbers of a row before those of its kind
 

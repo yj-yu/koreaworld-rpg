@@ -27,6 +27,18 @@ function prepare(craft) {
   // Clip triangles at the left front door only on the stationary copy.
   // The fleet keeps the closed fuselage for pushback and flight.
   const cut=elbow-jetZ, faces=indices.splice(0);
+  // The low-detail cockpit deck stands 25 cm above the entry mat.
+  // Shorten only its bevel to the middle of the bulkhead, preserving
+  // the other end of the deck. The packed coordinates are quantized.
+  const atLip=(i,d)=>Math.abs(positions[i+2]-cut-d)<.006 &&
+    Math.abs(positions[i+1]-3.62)<.031 && Math.abs(Math.abs(positions[i])-1.295)<.006;
+  for(let i=0;i<positions.length;i+=3) {
+    if(atLip(i,.205))positions[i+2]+=.49;
+    // The exposed bulkhead now needs to reach the carpet.
+    else if(Math.abs(positions[i+2]-cut-.70)<.031 &&
+            Math.abs(positions[i+1]-3.56)<.011 &&
+            Math.abs(Math.abs(positions[i])-1.24)<.011)positions[i+1]-=.18;
+  }
   // Two alternating polygons suffice for all the faces of one jet. Never
   // use the output as input while clipping an edge that crosses the sill.
   const front=[],back=[],outside=[],attributes=[positions,normals,colors];
@@ -49,6 +61,12 @@ function prepare(craft) {
   const planes=[[0,1.15,1],[2,cut-.56,1],[2,cut+.56,-1],[1,3.35,1],[1,5.46,-1]];
   for(let i=0;i<faces.length;i+=3) {
     const a=faces[i],b=faces[i+1],c=faces[i+2];
+    // The shortened platform clears the doorway, including its bevel.
+    if((atLip(a*3,.695)||atLip(b*3,.695)||atLip(c*3,.695)) &&
+       Math.min(positions[a*3+2],positions[b*3+2],positions[c*3+2])>cut+.56) {
+      indices.push(a,b,c);
+      continue;
+    }
     // Until the first crossing, an intact triangle is either kept whole
     // or still a candidate for removal. Respect plane order so the cut
     // retains the same vertices, winding and interpolated attributes.

@@ -76,9 +76,12 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
   try { glow = patchGlow(THREE.ShaderChunk) && createStreetGlow({ THREE, scene, sun, renderer }); } catch (e) { console.warn('Street glow', e); }
   if (!patchChunks(THREE.ShaderChunk)) { console.warn('Far shadow: shader text changed'); return null; }
   // By day the glow's light is free and carries the shade of the clouds (cloud-shade.js).
-  // Only the shader text of WebGL reads it. On WebGPU a light whose map is new in every picture had every object written again.
+  // On WebGPU a light whose map is new in every picture had every object written again. There the map gets a carrier that is no
+  // light, and src/webgpu/light/cloud-shade.js reads it from the scene.
   let clouds;
-  if (!renderer.isWebGPURenderer) try { clouds = glow?.light && patchCloud(THREE.ShaderChunk) && createCloudShade({ THREE, scene, carrier: glow, shadows: () => sun.castShadow && renderer.shadowMap.enabled }); } catch (e) { console.warn('Cloud shade', e); }
+  const gpu = renderer.isWebGPURenderer, carrier = gpu ? { light: { visible: true, decay: -1, distance: 0, map: null, shadow: { matrix: new THREE.Matrix4() } } } : glow;
+  try { clouds = carrier?.light && (gpu || patchCloud(THREE.ShaderChunk)) && createCloudShade({ THREE, scene, carrier, shadows: () => sun.castShadow && renderer.shadowMap.enabled }); } catch (e) { console.warn('Cloud shade', e); }
+  if (gpu && clouds) scene.userData.cloudShade = clouds;
   const light = new THREE.DirectionalLight(0, 0), shadow = light.shadow, cam = shadow.camera;
   light.name = 'far-shadow';
   // Quality changes and touch devices switch the sun's shadow. Follow it, so

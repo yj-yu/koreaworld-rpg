@@ -68,6 +68,13 @@ assert.deepEqual(writeGroup('b', items.slice(0, 2), meta, { dir, check: true }).
 writeGroup('a', items.slice(0, 1), meta, { dir });
 assert.deepEqual(readdirSync(dir).sort(), ['a_0_0.bin', 'b_-1_0.bin', 'b_0_0.bin', 'index.json']);
 
+// A singleton and several rows of one square, straddling the 500 m and 16 km seams.
+// The last tile would alias (1, -16384) if the second axis wrapped.
+const edge = [
+  [5, 0], [-1, 0], [-8, 0], [-501, 0], [-6, 0], [-510, 0], [0, 16384 * TILE],
+].map(([x, z], i) => ({ x, z, row: [i] }));
+writeGroup('edge', edge, meta, { dir });
+
 // the store asks once for what is near, never for what is not there, and lets go of what is far
 const asked = [];
 let now = 0;
@@ -96,6 +103,19 @@ assert(both.every((s, i) => s === store.near(50, 50, 200)[i]), 'the same objects
 assert.equal(store.near(50, 50, 20).length, 0);
 store.near(60000, 50, 200);
 assert.equal(store.tiles.size, 0);
+
+const edges = createStore('edge', (row, x, z) => ({ x, z, r: 10, id: row[2] }), { get });
+for (let i = 0; i < 4 && !edges.ready(0, 0); i++) await settle();
+const view = edges.near(0, 0, 500);
+assert.deepEqual(view.map(s => s.id), [3, 1, 2, 4, 0], 'tile, square, then row order, strict distance');
+assert.equal(edges.near(-1, 0, 0)[0], view[1], 'a promoted row keeps its identity');
+const nAsked = asked.length;
+edges.near(TILE + 10, -16384 * TILE + 10, 10);
+assert.equal(asked.length, nAsked, 'no request from a wrapped tile index');
+edges.near(0, 16384 * TILE, 10);
+await settle();
+assert.deepEqual(edges.near(0, 16384 * TILE, 10).map(s => s.id), [6]);
+edges.clear();
 rmSync(dir, { recursive: true });
 assert.equal(tileName('b', -1, 0), 'b_-1_0.bin');
 assert.equal(TILE, 16000);

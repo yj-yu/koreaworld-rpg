@@ -26,7 +26,7 @@ python3 BuildTools/prepare.py all --profile mini
 python3 BuildTools/prepare.py play --profile mini
 ```
 
-4. `verify`는 입력 파일과 시간 순서, 좌표, 해시를 검사한다. `c++`가 있으면 실제 메시 판독기와 거리별 선택 규칙을 별도로 컴파일한다. `all`은 에디터 모듈 빌드, `KoopBake` 임포트, 에디터 게임 모드 시작과 화면 전환 검사를 순서대로 수행한다. 단계별 명령은 `build`, `bake`, `smoke`다. 첫 실행에서는 셰이더 컴파일과 캐시 생성에 시간이 걸린다. 첫 화면이 자동으로 닫히고 `Saved/Koop-smoke.log`에 `KOOP_VIEW_OK`가 남으면 `play`로 연다.
+4. `verify`는 입력 파일과 시간 순서, 좌표, 해시를 검사한다. `c++`나 윈도우의 Visual Studio가 있으면 실제 메시 판독기와 거리별 선택 규칙을 별도로 컴파일한다. `all`은 에디터 모듈 빌드, `KoopBake` 임포트, 에디터 게임 모드 시작과 화면 전환 검사를 순서대로 수행한다. 단계별 명령은 `build`, `bake`, `smoke`다. 첫 실행에서는 셰이더 컴파일과 캐시 생성에 시간이 걸린다. 첫 화면이 자동으로 닫히고 `Saved/Koop-smoke.log`에 `KOOP_VIEW_OK`가 남으면 `play`로 연다.
 
 ### 윈도우에서 한 번에 시작하기
 
@@ -78,7 +78,7 @@ On Windows double-click [`Windows/start-unreal.cmd`](Windows/start-unreal.cmd), 
 1. Install UE 5.6 or later in the 5.x series. Follow Epic's [macOS](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine), [Linux](https://dev.epicgames.com/documentation/en-us/unreal-engine/linux-development-requirements-for-unreal-engine) or [Windows](https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-and-software-specifications-for-unreal-engine) instructions for the matching Xcode and Metal tools, Linux toolchain or C++ workload.
 2. In a repository checkout, run `npm ci`, `npm run pc:unreal` and `cd apps/unreal`. The standalone archive includes `Inputs/`. Unzip it and start in the directory containing `KOOPWorld.uproject`.
 3. Use Python 3.10 or later, or `py -3` on Windows. Set `UE_ROOT` or pass `--engine` with the directory containing `Engine/` if detection picks the wrong version. The doctor prints local hardware and installation details without transmitting them.
-4. Use the commands below. `verify` checks the input pack and compiles the mesh reader and level selection tests when `c++` is available. `all` combines `build`, `bake` and `smoke`. Wait for shader compilation on first use. The game preview closes after the smoke test. Check `Saved/Koop-smoke.log` for `KOOP_VIEW_OK` before starting `play`.
+4. Use the commands below. `verify` checks the input pack and compiles the mesh reader and level selection tests when `c++`, or Visual Studio on Windows, is available. `all` combines `build`, `bake` and `smoke`. Wait for shader compilation on first use. The game preview closes after the smoke test. Check `Saved/Koop-smoke.log` for `KOOP_VIEW_OK` before starting `play`.
 
 ```sh
 python3 BuildTools/prepare.py doctor

@@ -45,7 +45,16 @@ for (const {region,rows,bytes,gzip,text} of packs) {
   const file = libraryAreas.find(([area])=>area===region)[2];
   assert.equal(readFileSync(file,'utf8').replaceAll('\r\n','\n'),text);
   assert(bytes<=32768 && gzip<=10240);
-  const list = decode(JSON.parse(text),region);
+  const translated = [];
+  const list = libraryRows(JSON.parse(text),region,origin,name=>{
+    translated.push(name);
+    return englishSite(name,win.__i18n);
+  });
+  selectLibraries(list,{query:'도서관',order:'seats'});
+  selectLibraries(list,{query:'ㄷㅅㄱ',books:10000});
+  assert.equal(translated.length,0,region+' Korean browsing');
+  for (const row of list.slice(0,5)) void row.en;
+  assert.equal(translated.length,Math.min(list.length,5),region+' visible titles');
   assert.equal(list.length,rows.length);
   total += rows.length;
   let distance = -1;
@@ -64,6 +73,10 @@ for (const {region,rows,bytes,gzip,text} of packs) {
     const [entry] = entries;
     assert.deepEqual([r.date,r.seats,r.books],[entry.stamp,entry.seats,entry.books]);
   }
+  const labels = list.length + new Set(list.map(r=>r.area.name)).size;
+  assert.equal(translated.length,labels,region+' one translation per branch or district');
+  selectLibraries(list,{query:'library'});
+  assert.equal(translated.length,labels,region+' cached Latin query');
   for (const seats of [0,50,100,200]) for (const books of [0,10000,50000,100000]) {
     for (const order of ['near','seats','books']) {
       const expected = list.filter(r=>Number(r.seats)>=seats && Number(r.books)>=books);

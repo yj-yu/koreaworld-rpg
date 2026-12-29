@@ -2,7 +2,7 @@
 // from outside while they are in it, and moves the walk-in bridge, cabin and aircraft to the gate that is in use.
 import { buildHub } from './hub-build.js';
 import { hubs as hubWalk, ground } from './hub-walk.js';
-import { hubOf, upcoming, atGate } from './hub-flights.js';
+import { hubOf, upcoming, gateSlot } from './hub-flights.js';
 import { hubUi, placeName } from './hub-ui.js';
 import { hubMap } from './hub-map.js';
 import { gateDisplays } from './displays.js';
@@ -74,7 +74,7 @@ export function hubScene(T, root, scene, field, stands, gate, collider, time, sh
     const mine = local(h.t, ...point(s.t, s.d, jetZ)); free.push(mine);
     v.parked = [];
     h.gates.forEach((g, i) => {
-      const p = local(h.t, ...point(g, -10, jetZ)), r = atGate(h, g, now, real()), away = r.at < now, close = free.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 37);
+      const p = local(h.t, ...point(g, -10, jetZ)), away = gateSlot(h, i, now) * h.period < now, close = free.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 37);
       if (g !== s.t && !away && !close) { free.push(p); v.parked.push({ d: p[0], k: p[1], f: h.plan.gates[i].f }); }
       if (g === s.t) v.mine = i;
     });

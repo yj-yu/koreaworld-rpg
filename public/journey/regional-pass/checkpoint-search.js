@@ -4,14 +4,17 @@ import {fromPlayer} from './planner.js';
 
 // Keep route objects in this view only. A missing expansion still leaves the
 // base journeys searchable. Use the atlas for district attribution and order.
-export async function checkpointIndex(areas,sections,signal,more=extend) {
+export async function checkpointIndex(areas,sections,signal,more=extend,ready) {
   const groups = await Promise.all([...sections].map(async ([key,section])=>{
     try {
       const data = await section[2]();
       signal.throwIfAborted();
-      let routes = data.routes;
-      try { routes = routes.concat(await more(key,signal)); }
-      catch { signal.throwIfAborted(); }
+      // A base-only district visit must still request its expansion.
+      let routes = ready?.get(key) ?? data.routes;
+      if (routes===data.routes) {
+        try { routes = routes.concat(await more(key,signal)); }
+        catch { signal.throwIfAborted(); }
+      }
       return [key,{data,routes,byId:new Map(routes.map(r=>[r.id,r]))}];
     } catch {
       signal.throwIfAborted();
@@ -36,6 +39,15 @@ export async function checkpointIndex(areas,sections,signal,more=extend) {
   // A partial theme can open individual details, but onward planning
   // must retry the expansion instead of treating base routes as complete.
   for (const row of rows) if (missing.has(row.category)) row.routes = undefined;
+  // Retain only complete themes for a retry. The old search index can be released.
+  if (ready) {
+    ready.clear();
+    if (missing.size) {
+      for (const [key,group] of groups) {
+        if (group && !missing.has(key)) ready.set(key,group.routes);
+      }
+    }
+  }
   return {rows,missing};
 }
 

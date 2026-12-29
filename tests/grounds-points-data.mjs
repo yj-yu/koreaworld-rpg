@@ -14,6 +14,7 @@ import { placer } from '../scripts/lib/grounds/standing/across.mjs';
 import { cellOf } from '../scripts/lib/korea-cells.mjs';
 import { buildSite, testEnv } from './lib/countryside.mjs';
 import { fileStore, withSolids, written } from './lib/grounds-shapes.mjs';
+import { checkRegionalRacks } from './lib/grounds-regional-racks.mjs';
 
 const { differ, things, lost, mapped } = bake({ check: true });
 assert.deepEqual(differ, [], 'run node scripts/bake-grounds-points.mjs');
@@ -85,6 +86,7 @@ for (const s of all) {
 
 const { store, asked } = fileStore('points', decodeThing);
 const env = await testEnv({ day: 150 });
+checkRegionalRacks(all, env);
 const [first] = all;
 for (let i = 0; i < 2; i++) {
   theme.sites(store, first.x + 60, first.z, theme.R, env);

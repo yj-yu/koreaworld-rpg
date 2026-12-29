@@ -11,6 +11,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { encodeMesh } from '../tools/pc/unreal.mjs';
 import { cookSkips } from '../tools/pc/skip-table.mjs';
 import { stageRules } from '../tools/pc/runtime.mjs';
+import { compile, toMsvc } from '../scripts/lib/cxx.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const tools = join(root, 'apps/unreal/BuildTools');
@@ -50,10 +51,13 @@ try {
   writeFileSync(join(out, 'light.kwm'), mesh);
   node.setScale([-1,1,1]);
   writeFileSync(join(out, 'mirror.kwm'), encodeMesh(node,part));
-  const cxx = process.env.CXX || 'c++';
+  // Visual Studio gets the same checks in its own words, and says no to a flag it does not know.
+  assert.deepEqual(toMsvc(['-std=c++20','-O1','-Wall','-Werror','a.cpp','-o','a.exe'],'C:\\tmp').filter(a=>!/^\/(?:nologo|EHsc|W3|D)/.test(a)),
+    ['/utf-8','/FoC:\\tmp\\','/std:c++20','/O2','a.cpp','/Fea.exe']);
+  assert.throws(()=>toMsvc(['-fsanitize=address'],''),/CXX/);
   const exe = join(dir, process.platform === 'win32' ? 'verify.exe' : 'verify');
   for (const probe of ['check', 'overlay', 'skips']) {
-    run(cxx, ['-std=c++17','-Wall','-Wextra','-Werror',join(tools,probe+'.cpp'),'-o',exe]);
+    compile(['-std=c++17','-Wall','-Wextra','-Werror',join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
   }
   run(process.execPath, [join(tools, 'skips.mjs'), 'shots.bin'], out);

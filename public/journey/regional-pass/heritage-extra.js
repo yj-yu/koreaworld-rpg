@@ -24,7 +24,7 @@ export async function extraRoutes(category, { id, signal } = {}) {
   // HTTP serves a whole category even for a single saved trip. Keep the
   // published v1 minimum here, since offline builds can decode small batches.
   const routes = readPack(pack, category, id);
-  if (pack.rows.length < (category === 'trails' ? 33 : 55)) {
+  if (pack.rows.length < (category === 'trails' ? 33 : 61)) {
     throw new Error('Incomplete regional heritage pack');
   }
   return routes;

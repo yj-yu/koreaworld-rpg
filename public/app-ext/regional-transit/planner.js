@@ -16,14 +16,19 @@ function column(length, max) {
 // boarding occurrence keep loops and branches separate without per-edge
 // objects. The last stop can accept passengers getting off but not boarding.
 function buildIndex(count, routes) {
-  const begin = new Uint32Array(count + 1);
-  let longest = 0;
+  let entries = 0, longest = 0;
   for (const { stops } of routes) {
     // The worker receives shared views into one transferred stop column.
     if ((!Array.isArray(stops) && !(stops instanceof Uint16Array)) || stops.length < 2) {
       throw new RangeError('Invalid regional route');
     }
     longest = Math.max(longest, stops.length);
+    entries += stops.length - 1;
+  }
+  // Every prefix, including the final sentinel, fits the total number
+  // of boardable visits. Repeated calls count and the last stop does not.
+  const begin = column(count + 1, entries);
+  for (const { stops } of routes) {
     for (let j = 0; j < stops.length; j++) {
       if (!validStop(stops[j], count)) throw new RangeError('Missing regional platform');
       if (j + 1 < stops.length) begin[stops[j] + 1]++;

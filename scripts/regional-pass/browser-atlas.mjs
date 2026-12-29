@@ -71,6 +71,34 @@ async function directory(ui) {
   return expectedId;
 }
 
+async function checkpointRecovery(ui) {
+  const {dialog,btn,tr,open,net,close} = ui;
+  await open();
+  await btn(tr('지역별 도장','Regional stamps')).tap();
+  const search = dialog.getByRole('searchbox');
+  await search.fill('Pyeongchang');
+  await dialog.locator('[data-area]').tap();
+  const bus = dialog.locator('[data-choice^="transit-extra-"]').first();
+  const busId = await bus.getAttribute('data-choice');
+  await bus.tap();
+  await btn(/☆|★/).waitFor();
+  await btn(/^‹ /).tap();
+  await btn(/^‹ /).tap();
+  const failed = prefix+'heritage-tourism.json';
+  net.once(failed,()=>({status:503,body:'offline'}));
+  const before = packs(ui).length;
+  await btn(tr('경유지나 여행 이름으로 찾기','Find by checkpoint or journey')).tap();
+  await btn(tr('다시 시도','Retry')).tap();
+  await dialog.locator('[data-choice]').first().waitFor();
+  assert.equal(await search.inputValue(),'Pyeongchang');
+  const requests = packs(ui).slice(before);
+  assert.equal(requests.filter(file=>file===failed).length,2);
+  assert.equal(requests.filter(file=>file.endsWith('transit-bus.json')).length,0);
+  assert.equal(requests.length,5,'three loaded packs, one failed pack and its retry');
+  assert.equal(await dialog.locator('[data-choice="'+busId+'"]').count(),1);
+  await close();
+}
+
 async function follow(ui,id) {
   const {open,btn,tr,layout,dialog,page,saved,close} = ui;
   await open();
@@ -186,6 +214,7 @@ try {
     const ui = await mobile(browser,read,language,width);
     try {
       const id = await directory(ui);
+      await checkpointRecovery(ui);
       await follow(ui,id);
       await linked(ui);
       await chooseWhileLoading(ui);

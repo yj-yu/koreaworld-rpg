@@ -35,13 +35,13 @@ function onwardButton(root,view,options,exit) {
   const launch = button(root,tr('도착역에서 버스 찾기'),async()=>{
     launch.disabled = true;
     try {
-      const [{openBusDirectory},{fromExit}] = await Promise.all([
+      const [{openBusDirectory},{fromExit,railSources}] = await Promise.all([
         import('./connection-directory.js'), import('./connection-onward-core.js'),
       ]);
       if (!launch.isConnected || !view.dialog.open) return;
       const leave = fn=>fn && ((...args)=>{ view.dialog.close(); fn(...args); });
       await openBusDirectory({mark:leave(options.mark),travel:leave(options.travel)}, {
-        area,name:displayStation(exit),signal:view.controller.signal,
+        area,sources:railSources,name:displayStation(exit),signal:view.controller.signal,
         resolve:(data,id,display)=>fromExit(data,id,exit,display),
       });
     } catch {

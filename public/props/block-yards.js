@@ -185,7 +185,7 @@ export function make(L) {
     // apt-lots(둔산,상무 원 안에서만 놓음, 원 밖이면 빈 배열) 소품과 칸도 같은 3 m 둘레. 원 전체를 빼면 상무 상업 블록 마당까지 빠졌음(gpu-a shots-1213-t 광주 2)
     const ag = yield* AG.placeSteps({ coll: own, bAt, rd, H, roads }), al = mk.length ? yield* AL.placeSteps({ tx, tz, coll: own, bAt, rd, H, roads, mk }) : [];
     // school-yards 운동장 판,트랙(잔디 덮개 2라 4. 녹지로 잡힐 수 있음)도 같은 3 m 둘레
-    const sy = yield* SY.placeSteps({ coll: own, bAt, rd, H, taken });
+    const sy = yield* SY.placeSteps({ tx, tz, coll: own, bAt, rd, H, taken, formerBuildings });
     for (const it of [...ag, ...al, ...sy]) { const r = Mmax(Mabs(it.s?.[0] || 0), Mabs(it.s?.[2] || 0)) / 2 + 3; mark(it.x - r, it.z - r, it.x + r, it.z + r); }
     for (const [a0, b0, a1, b1, ring] of parks) if (a1 + 3 > x0 && a0 - 3 < x0 + n * G && b1 + 3 > z0 && b0 - 3 < z0 + n * G) mark(a0 - 3, b0 - 3, a1 + 3, b1 + 3, (x, z) => [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].some(([a, b]) => pip(x + a, z + b, ring)));
     // [BLDG-D 85r] 땅 위 철로(gpu-a shots-1214-u 익산 ik0,ik1: 마당,칸 줄이 선로 침목 판 위): rails(x0, z0, x1, z1) = [[ax, az, bx, bz], ...] 땅 위 선로 마디

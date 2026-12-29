@@ -98,6 +98,22 @@ button('배편으로 돌아가기')();
 assert.ok(has('오늘 안에 돌아오는 배가 없을 수 있어요.'));
 unmodified();
 
+// The nearest pier by straight line at Jongdal is on Udo, across the water.
+// Use the same shore for a new departure, the return planner and navigation.
+pos = { lat: 37.5665 - 451472 / 110950, lon: 126.978 - 5893 / 88237.38064104556 };
+time = 360;
+show();
+const departure = () => root.all().find(c => c.attrs['aria-label'] === '출발 선착장')
+  .children.find(c => c.selected).textContent;
+assert.equal(departure(), piers.seong.name);
+assert.ok(!has('승선 후 빠른 이동'));
+button('육지로 가는 길')();
+assert.ok(has('제주 성산항 → 제주항 → 완도항'));
+assert.ok(!has('우도 하우목동항'));
+button('출발지 길 안내')();
+assert.deepEqual(nav.pop().slice(0, 2), [piers.seong.hall.lat, piers.seong.hall.lon]);
+unmodified();
+
 // In the island interior the panel offers walking navigation rather
 // than granting a boarding or a stamp.
 time = 360;

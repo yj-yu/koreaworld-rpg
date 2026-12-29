@@ -135,8 +135,12 @@ export function actions(state, event, env) {
 }
 
 export function rescue(state, pos) {
-  // Guidance and emergency recovery use the same local pier.
-  const start = localPier(pos);
+  return rescueFrom(state, localPier(pos));
+}
+
+// The planner already resolved the shore for this frame. Actions still
+// recheck the current coordinates with rescue() when clicked.
+export function rescueFrom(state, start) {
   if (!start) return null;
   const queue = [start.id], seen = new Set(queue);
   let closest;

@@ -51,7 +51,7 @@ import { createShellPool, SMALL, planes, RCELL, ROAD_REACH, rcKey, chunkBounds, 
 import { restBuilders } from './builder-rest.js';
 import { createHorizon } from './horizon.js';
 import { skylineBox, skylineView } from './skyline-view.js';
-import { loadWorkerData, shopRows } from './worker-init-data.js';
+import { loadWorkerData, packTreeClear, shopRows } from './worker-init-data.js';
 import { hypot as Mh } from './hyp.js';
 import { carWet } from './fleet/finish-values.js';
 
@@ -118,7 +118,10 @@ export const firstFile = u => { const p = early?.files.get(u); early?.files.dele
 // and derived chunk fields here. Both consumers use the very same worker.
 export function chunkInit(manifest, root, overview, hanBridges, { bldgColors, treeClear, tables, structs, bldgEra }) {
   return { type: 'init', grid: manifest.grid, overview, hanBridges, roofPalette: ROOF_PALETTE,
-    bldgColors, treeClear, tables, haloRoads: haloRoadSegs(manifest.mapRoads), structs, bldgEra,
+    // Without road rules the base worker still consumes the original rows.
+    bldgColors, treeClear: structs ? undefined : treeClear,
+    packedTreeClear: structs ? packTreeClear(treeClear) : undefined,
+    tables, haloRoads: haloRoadSegs(manifest.mapRoads), structs, bldgEra,
     sm: structs && roadRules(root) };
 }
 
@@ -2125,7 +2128,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // Two city builders on phones for the first tiles, then builder-rest.js decides. Four finished no sooner and took 300 MB more while loading.
   const poolSize = SMALL || globalThis.__koopLean ? 2 : Mx(2, Mn(4, navigator.hardwareConcurrency || 2)), workers = [], pendingJobs = new Map(); let nextJobId = 1;
 
-  const initDataP = early?.data || loadWorkerData(assetUrl);
+  const initSource = early?.data || loadWorkerData(assetUrl);
 
   let init; // what every builder is told first
   const builder = () => {
@@ -2162,7 +2165,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const O = SEOUL_ORIGIN, toX = lo => (lo - O.lon) * O.kx, toZ = la => (O.lat - la) * O.kz;
   const lmEx = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zPolys = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
-  initDataP.then(data => {
+  // shopsAt only needs a readiness signal. Do not pin the source rows in
+  // its closure after the packed restart message and main map are ready.
+  const initDataP = initSource.then(data => {
     const { signFaces: faces, treeClear, community, commSigns } = data;
     signFaces = faces;
     communityData = community; if (commSigns) commSignsMap = commSigns;

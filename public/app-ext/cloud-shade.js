@@ -129,7 +129,7 @@ export function createCloudShade({ THREE: T, scene, carrier, sky = null, shadows
     stats.rows += n; map.needsUpdate = true;
   }
   return {
-    map, stats,
+    map, stats, light,
     // Call before the glow's own update, every frame. (x, z): the viewer; dir: towards the sun.
     update(x, z, altitude, dir, now = performance.now(), game = globalThis.__game) {
       if (!sky && now - looked > 2000) { looked = now; find(); }

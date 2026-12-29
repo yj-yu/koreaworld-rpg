@@ -6,6 +6,7 @@
 //   The mixers of a concrete plant are parked vehicles of the game: public/data/works-veh, read by public/traffic-ext/parked-spots.js.
 // ESTIMATED: which yard or building it is, and every size and layout. Only the names and the rough places are data. Nothing moves: the shared mesh has no
 // moving parts, so the scraper bridges of the settling tanks stand still.
+import { milling, season } from './calendar.js';
 import * as concrete from './concrete.js';
 import { stand } from './ground.js';
 import * as mill from './mill.js';
@@ -38,17 +39,37 @@ function sitesOf(work, i) {
   }));
 }
 
-export function sites(works, x, z, r) {
+// Keep one mesh slot per piece. Capture the same clock for the version and the
+// generator, which can finish several frames after this scan.
+function atTime(site, clock) {
+  const { piece: { shape }, z, seed } = site;
+  switch (shape) {
+    case 'hall': return { ...site, clock, version: String(season(clock, z)) + ':' + milling(clock, z) };
+    case 'husk':
+    case 'scales': return { ...site, clock, version: season(clock, z) };
+    case 'lorry': return { ...site, clock, version: mill.lorryState(clock, z, seed) };
+    default: return site;
+  }
+}
+
+export function sites(works, x, z, r, env) {
+  let clock;
   const out = [];
   works.forEach((work, i) => {
     if (Math.abs(work.x - x) > r + 250 || Math.abs(work.z - z) > r + 250) return;
     work.sites ||= sitesOf(work, i);
-    for (const s of work.sites) if (Math.hypot(s.x - x, s.z - z) < r + s.r) out.push(s);
+    for (const s of work.sites) {
+      if (Math.hypot(s.x - x, s.z - z) >= r + s.r) continue;
+      if (env && (work.kind === 'mill' || work.kind === 'rpc')) {
+        clock ||= { day: env.day, hour: env.hour };
+        out.push(atTime(s, clock));
+      } else out.push(s);
+    }
   });
   return out;
 }
 
 export function* build(site, env, out) {
   const h = yield* stand(site, env, out);
-  if (h) yield* SHAPES[site.piece.shape](h, site.piece, env) || [];
+  if (h) yield* SHAPES[site.piece.shape](h, site.piece, site.clock || env) || [];
 }

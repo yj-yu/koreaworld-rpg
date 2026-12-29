@@ -1,7 +1,11 @@
+import { regions } from '../../public/app-ext/regional/district/rural-index.js';
+import { provinces } from '../../public/app-ext/regional/district/rural-view.js';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { fixture,install } from '../../tests/regional/mobile-fixture.mjs';
+const provinceAction = 'province'+provinces.indexOf('전남광주');
+const districtAction = 'area'+regions.findIndex(([name])=>name==='전남광주 함평군');
 
 const server = await fixture();
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined});
@@ -38,9 +42,9 @@ try {
     const data = ()=>files.filter(x=>x.startsWith('/data/'));
     assert.deepEqual(files,[]);
     await list.locator('[data-region="district:rural:open"]').tap();
-    await list.locator('[data-region="district:rural:province9"]').waitFor({timeout:8000});
-    await click('province9');
-    await click('area34');
+    await list.locator('[data-region="district:rural:'+provinceAction+'"]').waitFor({timeout:8000});
+    await click(provinceAction);
+    await click(districtAction);
     assert.deepEqual(data(),[]);
     await click('town0');
     await click('kind2');

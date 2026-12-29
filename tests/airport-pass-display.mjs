@@ -122,6 +122,26 @@ try {
   const hubRun=schedule(gimpo,gate,1800000000000);
   read=big.paint(hubRun,{pass:ticket(hubRun)});
   assert.ok(!read(1).includes('Ticket seat'),'hub departures use their own pass controls');
+
+  // When the other hub terminal is in view, aircraft and barriers must
+  // still move. The hidden canvas can wait until this gate is shown.
+  big.stand.screen.visible=false;
+  const previous=big.texture.version;
+  rows.length=0;
+  const later=schedule(gimpo,gate,(hubRun.at+61)*1000);
+  assert.notEqual(later.slot,hubRun.slot);
+  const parked={open:false,checking:1,inCabin:false};
+  big.stand.status(later,parked);
+  assert.equal(big.texture.version,previous);
+  assert.equal(rows.length,0);
+  assert.ok(big.stand.barrier.visible && !big.stand.cabin.material.visible);
+  assert.equal(big.stand.checking,1);
+  big.stand.screen.visible=true;
+  read=big.paint(later,parked);
+  assert.ok(read(1).includes(later.number) && read(2).includes(later.number));
+  assert.ok(rows.every(r=>r.y>=192 && r.y<576),'only the gate and cabin use this atlas');
+  big.stand.status(later,parked);
+  assert.equal(big.texture.version,previous+1,'showing the new departure paints once');
 } finally {
   if(originalDocument===undefined)delete globalThis.document;
   else globalThis.document=originalDocument;

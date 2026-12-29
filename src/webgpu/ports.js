@@ -36,9 +36,12 @@ export function portPatch(node, material, renderer) {
 }
 
 // Three draws all shadows with one material and passes customDepthMaterial by. Things that take their shape from it alone get
-// their points from its shader here: dogs, the parts of windows, the shrubs of parks and the deer of Seoul Forest. The others
-// have a rule in their own port or need none.
-const SHAPED = new Set(['people-dog-shadow', 'facade-relief-depth1', 'signal-pole-shadow', 'park-planting-1d', 'seoulsup-deer-depth']), asked = new WeakSet();
+// their points from its shader here: dogs, the parts of windows, the wood of street trees, the shrubs of parks and the deer of
+// Seoul Forest. The others have a rule in their own port or need none.
+const SHAPED = new Set(['people-dog-shadow', 'facade-relief-depth1', 'signal-pole-shadow', 'street-tree-shadow', 'park-planting-1d', 'seoulsup-deer-depth']), asked = new WeakSet();
+// Three cuts a shadow with the picture of the material. The wood of a tree stands in the picture of its twigs, mostly on clear
+// spots, so its branches had none. A shadow shader that reads no picture throws a whole shadow (renderer.js).
+export const whole = new WeakSet();
 export function portShadow({ customDepthMaterial: dark }, material, renderer) {
   if (asked.has(material)) return;
   asked.add(material);
@@ -47,6 +50,7 @@ export function portShadow({ customDepthMaterial: dark }, material, renderer) {
   // There is no way out of the picture for a point here, so copies without a shadow (outer layers of fur) fold into one spot.
   shader.vertexShader = shader.vertexShader.replace(/(#include <project_vertex>)\s*(if \(.+?\)) gl_Position = vec4\(2\., 2\., 2\., 1\.\);/, '$2 transformed = vec3(0.);\n$1');
   shader.casts = true;
+  if (!shader.fragmentShader.includes('#include <map_fragment>')) whole.add(material);
   portPatched(new NodeMaterial(), shader, dark);
   material.castShadowPositionNode = dark.castShadowPositionNode;
   material.version++; // Three keeps what it found for the shadow of a material until this changes

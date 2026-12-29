@@ -36,12 +36,16 @@ import { createScenery as yard } from '../public/app-ext/north-yard.js';
 import { createScenery as hut } from '../public/app-ext/north-chimchon.js';
 import { createCrossings } from '../public/props-ext/level-crossings.js';
 import { musuStore, hadanQuay, wihwaFarm } from '../public/app-ext/north-world.js';
+import { musanMarket } from '../public/app-ext/north-world.js';
+import { createScenery as musanStalls } from '../public/app-ext/north-musan-stalls.js';
 import { createScenery as queueAtMusu } from '../public/app-ext/north-musu.js';
 import { createScenery as riverShops } from '../public/app-ext/north-hadan.js';
 import { createScenery as greenhouses } from '../public/app-ext/north-wihwa.js';
 import { createScenery as avenue } from '../public/app-ext/north-chongbong.js';
 import { taechong } from '../public/app-ext/north-world.js';
 import { createScenery as unpha } from '../public/app-ext/north-taechong.js';
+import { hwado } from '../public/app-ext/north-world.js';
+import { createScenery as saltPans } from '../public/app-ext/north-hwado.js';
 import { hotel as huichon } from '../public/app-ext/north-huichon-form.js';
 import { createScenery as hotelWalk } from '../public/app-ext/north-huichon-street.js';
 import { namyang } from '../public/app-ext/north-world.js';
@@ -53,6 +57,8 @@ import { createScenery as majonBeach } from '../public/app-ext/north-majon-beach
 import { createScenery as farmPort } from '../public/app-ext/north-sinpho.js';
 import { createScenery as boatPier } from '../public/app-ext/north-bipa-pier.js';
 import { createScenery as villageYards } from '../public/app-ext/north-rajin-yards.js';
+import { tanchonStation } from '../public/app-ext/north-world.js';
+import { createScenery as atTanchon } from '../public/app-ext/north-tanchon-platform.js';
 import { createScenery as fishing } from '../public/app-ext/north-rajin-landing.js';
 import { taehongdan } from '../public/app-ext/north-world.js';
 import { createScenery as potatoes } from '../public/app-ext/north-taehongdan.js';
@@ -161,15 +167,18 @@ try{
   const stationCourt=world.north.sites.find(p=>p.key==='namphoStation');
   const stationWalk=world.north.sites.find(p=>p.key==='namphoStreet');
   points.push([stationCourt.x,stationCourt.z],[stationWalk.x,stationWalk.z]);
+  points.push([musanMarket.x,musanMarket.z]);
   points.push([249320,-467668],[249450,-467440],[249515,-467497]);
   points.push([-112124,-52713],[-112068,-52696]);
   points.push([-112530,-52789],[-112518,-52849]);
   points.push([293284,-518945],[293288,-518914]);
   for(const u of [-140,111])for(const v of [-84,94])points.push([taechong.x+u,taechong.z+v]);
+  points.push([hwado.x,hwado.z],[hwado.x+210,hwado.z+72]);
   points.push([huichon.x,huichon.z],[huichon.x-19,huichon.z+33]);
   points.push([namyang.x,namyang.z]);
   points.push([posangField.x,posangField.z]);
   points.push([-69108,-393166],[-69131,-393255]);
+  points.push([tanchonStation.x,tanchonStation.z]);
   points.push([294032,-514039],[293998,-514072]);
   points.push([taehongdan.x,taehongdan.z]);
   points.push([majon.x,majon.z]);
@@ -886,6 +895,105 @@ try{
     assert.equal(scene.children.length,0);
     console.log('[PASS] Haean Park,',steps,'steps,',tris,'triangles,',bytes,'bytes');
   }
+  // Tanchon. Approach through the gap in the fence, try the ramps
+  // on both sides of the rails and continue to the street behind.
+  {
+    const {x,z,y,angle}=tanchonStation,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const at=(u,v)=>[x+u*c-v*s,z+u*s+v*c];
+    const n=world.north,place=n.places.find(p=>p.name==='단천청년역');
+    assert.equal(place?.en,'Tanchon Chongnyon Station');
+    const [px,pz,heading]=n.view(place.name,place.x,place.z);
+    const [A,B]=at(-12.538,16.097);
+    assert.ok(Math.hypot(A-px,B-pz)<.01);
+    assert.ok(Math.cos(Math.atan2(place.x-px,pz-place.z)+heading)>.999);
+    assert.ok(n.walls(340,-641).endsWith('/north-tanchon.js'));
+    assert.notEqual(n.walls(339,-641),n.walls(340,-641));
+    for(const [u,v,h] of [[0,0,14.286],[0,-12,10.247],[11,-6,8.241],[0,-16,3.883]])
+      assert.ok(Math.abs(collider.roofAt(...at(u,v),Infinity)-y-h)<.021);
+    const previous=globalThis.__game,stamps=[],savedType=context.fillText;
+    const near={x:px,z:pz},weather={mode:'clear'};
+    let hour=9.5;
+    try{
+      context.fillText=text=>stamps.push(text);
+      globalThis.__game={clockH:()=>hour,weather};
+      const make=()=>atTanchon({T,scene,collider,sites:[tanchonStation]});
+      const view=make(),floor=view.surface.floor;
+      await view.ready;
+      const main=scene.getObjectByName('KP Tanchon platform');
+      const man=scene.getObjectByName('KP Tanchon passenger');
+      assert.ok(main&&man&&!man.visible&&stamps.includes('매표구'));
+      assert.deepEqual(stamps.slice(0,12),['12','1','2','3','4','5','6','7','8','9','10','11']);
+      const platform=measure(main,true,false,true),guest=measure(man,false);
+      const tris=platform.tris+guest.tris,bytes=platform.bytes+guest.bytes;
+      assert.ok(tris<17800&&bytes<1460000);
+      // The gate lights follow the pinned sky. The hands and passenger
+      // continue to follow the train time, even at a fixed sunset.
+      const p=main.geometry.attributes.position,initial=p.array.slice();
+      const fixed=collider.extra.length;
+      view.watch(22,man.position,0);
+      assert.ok(!man.visible&&main.material.emissiveIntensity>1);
+      view.watch(22,near,120);
+      assert.ok(man.visible&&collider.extra.length===fixed+1);
+      const head=man.skeleton.bones.find(b=>b.name==='glance'),pose=head.rotation.x;
+      // In the rest pose the hair should be above the chin. The
+      // frame helper takes yaw in degrees but pitch in radians.
+      const {position:vertex,skinIndex:bone,color}=man.geometry.attributes;
+      let top=-Infinity,chin=Infinity;
+      for(let i=0;i<vertex.count;i++){
+        if(bone.getX(i)!==man.skeleton.bones.indexOf(head))continue;
+        if(color.getX(i)<.13)top=Math.max(top,vertex.getY(i));
+        else chin=Math.min(chin,vertex.getY(i));
+      }
+      assert.ok(top>1.37&&chin<1.12);
+      hour=13.25;
+      view.watch(22,near,5200);
+      assert.notEqual(head.rotation.x,pose);
+      assert.deepEqual(p.array.subarray(0,-24),initial.subarray(0,-24));
+      const i=p.count-2;
+      assert.ok(p.getX(i)*main.scale.x>.78&&Math.abs(p.getY(i)*main.scale.y-6.166)<.031);
+      const version=p.version;
+      view.watch(12,near,7120);
+      assert.equal(p.version,version);
+      assert.equal(main.material.emissiveIntensity,0);
+      const walk=(a,b,c,d)=>{
+        const steps=Math.ceil(Math.hypot(a-c,b-d)/.127);
+        let last;
+        for(let i=0;i<=steps;i++){
+          const [x,z]=at(a+(c-a)*i/steps,b+(d-b)*i/steps);
+          const h=Math.max(surfaceAt(x,z),floor(x,z)??-Infinity);
+          assert.ok(!collider.push({x,z},.399,h+.59));
+          if(i)assert.ok(Math.abs(h-last)<.172);
+          assert.notEqual(coverAt(x,z),3);
+          last=h;
+        }
+      };
+      for(const span of [[-12.538,16.097,0,14.46],[-8.98,25.9,-8.98,1.64],
+        [-8.98,2.36,0,2.36],[0,16.49,0,-20.11],[-39,14,31,14],
+        [-39,24.87,31,24.87],[-36,2.92,31,2.92],[-32,8.75,27,8.75],
+        [-2.67,-14.95,-2.67,-18.23],[-27.14,-14.08,-27.14,-18.11]])walk(...span);
+      assert.ok(Math.abs(floor(...at(-8.98,19.84))-y-.429)<.001);
+      assert.equal(floor(...at(1,19.84)),undefined);
+      // The map pin is on the sloping side of the dropped kerb.
+      assert.ok(Math.abs(floor(...at(-12.538,16.097))-y-.786854)<.001);
+      assert.ok(Math.abs(floor(...at(-13.5,16.097))-y-.891)<.001);
+      for(const [u,v] of [[-26.45,8.49],[-29.61,9.49],[-39.34,9.55]])
+        assert.ok(!collider.push({x:at(u,v)[0],z:at(u,v)[1]},.3,y+1.035));
+      weather.mode='rain';view.watch(12,near);
+      assert.ok(!man.visible&&collider.extra.length===fixed);
+      weather.mode='clear';hour=20;view.watch(12,near);
+      assert.equal(man.visible,false);
+      view.dispose();view.dispose();
+      assert.equal(floor(x,z),undefined);
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      assert.equal(platform.getReleased(),3);
+      assert.equal(guest.getReleased(),2);
+      console.log('[PASS] Tanchon station, both platforms, clock, passenger and cleanup',tris,'triangles',bytes,'bytes');
+    }finally{
+      if(previous===undefined)delete globalThis.__game;else globalThis.__game=previous;
+      if(savedType===undefined)delete context.fillText;else context.fillText=savedType;
+    }
+  }
   // Rajin, from the surveyed dry street over the missing coast cells.
   // The skiff rolls at the mooring but the footway stays still.
   {
@@ -1253,6 +1361,112 @@ try{
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Taechong-ri',tris,'triangles',bytes,'bytes, gates, lanes, seasonal beds and cleanup');
   }
+  // Salt pans at Hwado. Walk from the graded track into the open
+  // store and out along both banks of the supply ditch.
+  {
+    const {x,z,y,angle}=hwado,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const at=(u,v)=>[x+u*c-v*s,z+u*s+v*c];
+    const n=world.north,place=n.places.find(p=>p.name==='광량만염전');
+    assert.equal(place?.en,'Kwangnyang Bay Salt Pans');
+    const [px,pz,heading]=n.view(place.name,place.x,place.z);
+    const [a,b]=at(-.653,2.685);
+    assert.ok(Math.hypot(a-px,b-pz)<.01);
+    assert.ok(Math.cos(Math.atan2(place.x-px,pz-place.z)+heading)>.999);
+    const previous=globalThis.__game,weather={mode:'clear'};
+    const media=globalThis.matchMedia,pref={matches:false},near={x:px,z:pz};
+    try{
+      globalThis.__game={clockH:()=>12,weather};
+      globalThis.matchMedia=()=>pref;
+      const pans=saltPans({T,scene,collider,sites:[hwado]});
+      await pans.ready;
+      const field=scene.getObjectByName('KP Hwado salt pans');
+      const hand=scene.getObjectByName('KP Hwado raker');
+      const floor=pans.surface.floor,fixed=collider.extra.length;
+      assert.ok(field&&hand&&!hand.visible&&fixed>base);
+      const main=measure(field,true,false,true),worker=measure(hand,false);
+      const tris=main.tris+worker.tris,bytes=main.bytes+worker.bytes;
+      assert.ok(tris<=20000&&bytes<=2000000);
+      const step=(ms,k='summer',hour=12,p=near)=>pans.watch({k},hour,p,ms);
+      const hit=(u,v)=>{
+        const [x,z]=at(u,v);
+        return !!collider.push({x,z},.3,y+.544);
+      };
+      assert.ok(!hit(5.773,-10.108)&&!hit(-5.85,-68.31));
+      assert.ok(hit(-10.49,-66.94)&&hit(-2.7,-73.43)&&hit(7.281,-12.773));
+      assert.ok(hit(-.994,-10.78)&&hit(-108,-89));
+      step(0,'summer',11,hand.position);
+      assert.ok(!hand.visible);
+      step(75);
+      assert.ok(hand.visible&&hit(5.773,-10.108));
+      const joint=id=>hand.skeleton.bones.find(b=>b.name===id);
+      const grip=new T.Vector3();
+      for(let ms=100;ms<4860;ms+=170){
+        step(ms);
+        const pole=joint('pole');
+        assert.ok(joint('rake').position.equals(pole.position));
+        for(const n of [-1,1]){
+          const sleeve=joint('sleeve'+n),arm=joint('forearm'+n),p=joint('grip'+n);
+          assert.ok(Math.abs(sleeve.position.distanceTo(arm.position)-.323)<.0001);
+          assert.ok(Math.abs(arm.position.distanceTo(p.position)-.31)<.0001);
+          grip.set(0,n===1?1.56:1.176,0).applyQuaternion(pole.quaternion).add(pole.position);
+          assert.ok(p.position.distanceTo(grip)<.0001);
+        }
+      }
+      const eye=new T.Object3D(),g=field.geometry,dry=g.drawRange.count;
+      function draw(u){
+        const [x,z]=at(u,1);
+        eye.position.set(x,y+1.67,z);eye.updateMatrixWorld(true);
+        field.onBeforeRender(null,scene,eye);
+        return g.drawRange.count;
+      }
+      assert.ok(draw(0)===g.index.count&&dry<g.index.count);
+      assert.ok(draw(94)===dry&&draw(0)>dry);
+      pref.matches=true;
+      step(5010);
+      const still=joint('pole').position.clone();
+      step(6290);
+      assert.ok(still.equals(joint('pole').position));
+      pref.matches=false;
+      step(6470);
+      assert.ok(!still.equals(joint('pole').position));
+      for(const [u,v,h]of [[0,0,.133],[1.49,11,.165],[11,17,.037],[-5.85,-84,.104]])
+        assert.ok(Math.abs(floor(...at(u,v))-y-h)<.001);
+      assert.equal(floor(...at(209,0)),undefined);
+      const walk=(a,b,c,d)=>{
+        const steps=Math.ceil(Math.hypot(a-c,b-d)/.127);
+        let last;
+        for(let i=0;i<=steps;i++){
+          const [x,z]=at(a+(c-a)*i/steps,b+(d-b)*i/steps);
+          const h=Math.max(surfaceAt(x,z),floor(x,z)??-Infinity);
+          assert.ok(!collider.push({x,z},.399,h+.59));
+          if(i)assert.ok(Math.abs(h-last)<.172);
+          assert.notEqual(coverAt(x,z),3);
+          last=h;
+        }
+      };
+      for(const span of [[210,0,-174,0],[1.61,1,1.61,-66.51],[1.61,-66.51,-5.85,-66.51],
+        [-5.85,-66.51,-5.85,-103],[-1.6,0,-1.6,63.17],[-174,-19.79,167,-19.79]])
+        walk(...span);
+      weather.mode='rain';step(7130);
+      assert.ok(!hand.visible&&!hit(5.773,-10.108)&&draw(0)>dry&&draw(0)<g.index.count);
+      weather.mode='clear';step(7420,'bare');
+      assert.ok(!hand.visible&&draw(0)===dry);
+      step(8050,'summer',18.25);
+      assert.ok(!hand.visible&&collider.extra.length===fixed);
+      step(8810,'summer',8);
+      assert.ok(hand.visible);
+      pans.dispose();pans.dispose();
+      assert.equal(floor(px,pz),undefined);
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      assert.equal(main.getReleased(),3);
+      assert.equal(worker.getReleased(),2);
+      console.log('[PASS] Hwado, salt pans, open shed, grips, brine and winter',tris,'triangles',bytes,'bytes');
+    }finally{
+      if(previous===undefined)delete globalThis.__game;else globalThis.__game=previous;
+      if(media===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=media;
+    }
+  }
   // Huichon. The side walks join the landing behind the plants.
   // Check the complete route up the steps and both sloping walks.
   {
@@ -1435,6 +1649,102 @@ try{
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Songhak-ri,',lots.length,'gates,',tris,'triangles,',bytes,'bytes');
+  }
+  // Musan. Come from the paving, pass both people in the grain
+  // aisle, walk the two ends of the market and cross all seven bays.
+  {
+    const {x,z,y,angle}=musanMarket,r=angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const at=(u,v)=>[x+u*c-v*s,z+u*s+v*c];
+    const n=world.north,place=n.places.find(p=>p.name==='무산시장');
+    assert.equal(place?.en,'Musan Market');
+    const [px,pz,heading]=n.view(place.name,place.x,place.z);
+    const [A,B]=at(3.161,38.177);
+    assert.ok(Math.hypot(A-px,B-pz)<.01);
+    assert.ok(Math.cos(Math.atan2(place.x-px,pz-place.z)+heading)>.999);
+    assert.ok(n.walls(396,-1035).endsWith('/north-musan-market.js'));
+    assert.notEqual(n.walls(395,-1035),n.walls(396,-1035));
+    for(let i=0;i<7;i++)
+      assert.ok(Math.abs(collider.roofAt(...at(0,i*8.4-28.5),Infinity)-y-4.81)<.021);
+    const previous=globalThis.__game,stamps=[],savedType=context.fillText;
+    const near={x:px,z:pz},weather={mode:'clear'};
+    let hour=9;
+    try{
+      context.fillText=text=>stamps.push(text);
+      globalThis.__game={clockH:()=>hour,weather};
+      const make=()=>musanStalls({T,scene,collider,sites:[musanMarket]});
+      const view=make(),floor=view.surface.floor;
+      await view.ready;
+      const main=scene.getObjectByName('KP Musan stalls');
+      const pair=scene.getObjectByName('KP Musan grain stall');
+      assert.ok(main&&pair&&!pair.visible);
+      for(const label of ['옷감','신발','일용품','수산물','식료품','남새','알곡'])
+        assert.ok(stamps.includes(label));
+      const yard=measure(main,true,false,true),people=measure(pair,false);
+      const tris=yard.tris+people.tris,bytes=yard.bytes+people.bytes;
+      assert.ok(tris<15000&&bytes<1270000);
+      const fixed=collider.extra.length;
+      assert.ok(fixed>base);
+      const step=(p,t)=>view.watch('summer',1,p,t);
+      step(pair.position,0);
+      assert.ok(!pair.visible);
+      step(near,210);
+      assert.ok(pair.visible&&collider.extra.length>fixed);
+      const joint=name=>pair.skeleton.bones.find(b=>b.name===name);
+      const turn=joint('buyer').rotation.y;
+      assert.equal(joint('scoop').rotation.z,0);
+      step(near,4040);
+      assert.ok(joint('scoop').rotation.z>1.7);
+      assert.notEqual(joint('buyer').rotation.y,turn);
+      const blocked=(u,v)=>{
+        const [x,z]=at(u,v);
+        return !!collider.push({x,z},.3,y+.69);
+      };
+      assert.ok(blocked(-5,21.9)&&blocked(2.494,21.329)&&blocked(-4.51,23.948));
+      assert.ok(blocked(5.882,31.331));
+      assert.ok(Math.abs(floor(...at(0,28))-y-.037)<.001);
+      assert.ok(Math.abs(floor(...at(0,39.427))-y-.214)<.001);
+      assert.equal(floor(...at(0,40)),undefined);
+      assert.equal(floor(...at(0,1)),undefined);
+      const walk=(a,b,c,d)=>{
+        const steps=Math.ceil(Math.hypot(a-c,b-d)/.127);
+        let last;
+        for(let i=0;i<=steps;i++){
+          const [x,z]=at(a+(c-a)*i/steps,b+(d-b)*i/steps);
+          const h=Math.max(surfaceAt(x,z),floor(x,z)??-Infinity);
+          assert.ok(!collider.push({x,z},.399,h+.59));
+          if(i)assert.ok(Math.abs(h-last)<.172);
+          assert.notEqual(coverAt(x,z),3);
+          last=h;
+        }
+      };
+      for(const span of [[3.161,38.177,0,26.83],[0,46,0,-49],
+        [-13.681,25.791,-13.681,-33.89],[13.673,25.84,13.673,-33.741],
+        [-31.91,25.84,-31.91,-33.82],[30.91,-33.994,30.91,26.524],
+        [-46.81,-7.5,47.08,-7.5],[-36.19,34.48,32.79,34.48],
+        [-34.69,-38.06,37.526,-38.06],[-38.79,29.87,-38.79,-37.19],[36.51,29.39,36.51,-38.4]])
+        walk(...span);
+      for(let i=0;i<8;i++)walk(-31.549,i*8.4-32.7,30.686,i*8.4-32.7);
+      hour=17.5;step(near,4110);
+      assert.ok(!pair.visible&&collider.extra.length===fixed);
+      assert.ok(!blocked(2.494,21.329)&&!blocked(-4.51,23.948));
+      hour=13;weather.mode='storm';step(near,4230);
+      assert.ok(!pair.visible);
+      weather.mode='clear';step(near,5310);
+      assert.ok(pair.visible);
+      step({x:x+121,z},5430);
+      assert.ok(!pair.visible&&collider.extra.length===fixed);
+      step(near,5600);
+      view.dispose();view.dispose();
+      assert.equal(floor(...at(0,30)),undefined);
+      assert.equal(scene.children.length,0);
+      assert.equal(collider.extra.length,base);
+      assert.equal(yard.getReleased(),3);
+      assert.equal(people.getReleased(),2);
+      console.log('[PASS] Musan, seven bays, handcart, the grain counter and cleanup',tris,'triangles',bytes,'bytes');
+    }finally{
+      if(previous===undefined)delete globalThis.__game;else globalThis.__game=previous;
+      if(savedType===undefined)delete context.fillText;else context.fillText=savedType;
+    }
   }
   // Ryonpho, from both sides of the lane through each pair of gates.
   {

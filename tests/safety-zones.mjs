@@ -87,7 +87,30 @@ assert.throws(() => decodeZones(encodeZones([one]).subarray(0, 20), 0, 0)); asse
 // the page: a failed pack leaves the road as it is and is asked for again
 const [first] = names, [ta, tb] = first.split('_').map(Number), some = [...decodeZones(file(`public/data/safety-zones/${first}.bin`), ta, tb).keys()][0].split(',').map(Number);
 let calls = 0; const retry = [], zonesOf = createZones({ catalogue: () => async () => index, missing: (defer, load) => defer?.(load), get: async name => { if (!calls++) throw Error('slow'); const b = file('public/data/' + name.replace('../', '').split('?')[0]); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); } });
-assert.equal(await zonesOf({ tx: some[0], tz: some[1] }, f => retry.push(f)), undefined); assert.ok(retry.length); assert.ok(await retry[0]());
+assert.equal(await zonesOf({ tx: some[0], tz: some[1] }, f => retry.push(f)), undefined); assert.equal(retry.length, 1, 'one retry per failed survey pack'); assert.ok(await retry[0]());
 const here = await zonesOf({ tx: some[0], tz: some[1] }); assert.ok(here.some(q => q.own)); const before = calls; await zonesOf({ tx: some[0], tz: some[1] }); assert.equal(calls, before, 'kept');
 assert.equal(await zonesOf({ tx: 9999, tz: 9999 }), undefined);
+// At a four-pack corner, nine neighboring cells share four files. A
+// successful retry for one of them must not suppress the other three.
+const cornerIndex = { '-1_-1': 'a', '-1_0': 'b', '0_-1': 'c', '0_0': 'd' };
+const callbacks = [], attempts = [];
+let offline = true;
+const corner = createZones({
+  catalogue: () => async () => cornerIndex,
+  missing: (defer, load) => defer(load),
+  get: async name => {
+    attempts.push(name);
+    if (offline) throw Error('unavailable');
+    return encodeZones([]);
+  }
+});
+const atCorner = () => corner({ tx: 0, tz: 0 }, load => callbacks.push(load));
+await atCorner();
+assert.equal(attempts.length, 4);
+assert.equal(callbacks.length, 4);
+offline = false;
+await Promise.all(callbacks.map(load => load()));
+assert.deepEqual(attempts.slice(4), attempts.slice(0, 4));
+await atCorner();
+assert.equal(attempts.length, 8, 'all four recovered packs stay cached');
 console.log('safety-zones', { zones: n, corners, kB: Math.round(bytes / 1e3), largestKB: +(largest / 1e3).toFixed(1), mostInAChunk: Math.max(...byChunk) });

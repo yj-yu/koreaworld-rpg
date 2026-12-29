@@ -43,7 +43,8 @@ function connected(x, z) {
   return cells;
 }
 
-for (const id of ['saryang', 'mara', 'heuksan', 'yeocheon', 'soan', 'yokji', 'dumi', 'sadong']) {
+for (const id of ['saryang', 'mara', 'heuksan', 'yeocheon', 'soan', 'yokji', 'dumi', 'sadong',
+  'sado', 'chudo', 'sanghwa', 'hahwa', 'jedo', 'gaedo', 'jabong', 'ando', 'yeokpo', 'sonjuk', 'daedong', 'dongdo', 'seodo']) {
   const p = piers[id];
   const x = Math.floor((p.lon - 126.978) * 88237.38064104556 / 40);
   const z = Math.floor((37.5665 - p.lat) * 110950 / 40);
@@ -58,7 +59,12 @@ for (const id of ['saryang', 'mara', 'heuksan', 'yeocheon', 'soan', 'yokji', 'du
       assert.equal(onShore(id, pos), here, id + ' ' + key(i, j));
       if (!here) continue;
       const pier = localPier(pos)?.id;
-      assert(pier === id || (id === 'sadong' && pier === 'jeo'), id + ' ' + key(i, j));
+      // Another landing on the same connected island can be nearer.
+      const target = piers[pier];
+      assert(target && island.has(key(
+        Math.floor((target.lon - 126.978) * 88237.38064104556 / 40),
+        Math.floor((37.5665 - target.lat) * 110950 / 40)
+      )), id + ' ' + key(i, j) + ' -> ' + pier);
       covered++;
     }
   }

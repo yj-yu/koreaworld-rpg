@@ -32,6 +32,17 @@ function typedPark(text) {
   return parkTypes[englishParks.indexOf(name)];
 }
 
+// These words describe recorded equipment, independent of park type.
+export const playKinds = ['조합놀이대', '그네', '시소', '미끄럼틀', '흔들놀이기구', '놀이터'];
+const englishPlay = ['play structure', 'swing', 'seesaw', 'playground slide', 'rocking play equipment', 'playground'];
+
+function playKind(text) {
+  const local = text.replaceAll(' ', '');
+  if (local === '어린이놀이터') return playKinds[5];
+  if (playKinds.includes(local)) return local;
+  return playKinds[englishPlay.indexOf(text.replace(/s$/, ''))];
+}
+
 export function civicKinds(q) {
   const { text, scoped } = serviceText(q);
   // Keep ordinary name searches intact. Only an explicit nearby request
@@ -40,6 +51,8 @@ export function civicKinds(q) {
     if (/^(?:(?:농어촌 ?)?체험 ?마을|(?:farm|rural) experience villages?)$/.test(text)) return ['village'];
     if (/^(?:(?:공중 ?)?화장실|(?:public )?(?:toilets?|restrooms?|washrooms?))$/.test(text)) return ['restroom'];
     if (/^(?:공원|(?:public )?parks?)$/.test(text)) return ['park'];
+    const play = playKind(text);
+    if (play) return [play];
     const park = typedPark(text);
     if (park) return [park];
     if (/^(?:박물관|museums?)$/.test(text)) return ['museum'];

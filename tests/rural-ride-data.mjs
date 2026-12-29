@@ -4,11 +4,23 @@ import { readFileSync,readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { generate } from '../scripts/journey/rural-bake.mjs';
 import { ruralLinks } from '../scripts/journey/rural-links.mjs';
-import { hamletName } from '../scripts/regional-services/hamlet-names.mjs';
+import { ruralLabel } from '../scripts/journey/registered-ri.mjs';
 import { boundaryTowns } from '../scripts/lib/country/town-boundaries.mjs';
 import { dayOf,departures } from '../public/traffic-ext/bus-net.js';
 import { regions,urls } from '../public/app-ext/regional/district/rural-index.js';
 import { validate,journeys,localities } from '../public/app-ext/regional/district/rural-service.js';
+
+test('Registered ri stops require an exact locality and the complete stop label',()=>{
+  const town = '전남|고흥군|과역면';
+  assert.equal(ruralLabel('노일리',town),'노일리');
+  assert.equal(ruralLabel('노일리','전남|고흥군|고흥읍'),undefined);
+  assert.equal(ruralLabel('노일리','전북|고흥군|과역면'),undefined);
+  assert.equal(ruralLabel('노일리',null),undefined);
+  for (const label of ['노일리입구','노일리(가상)','노일리정류장','노 일리','노일리 ']) {
+    assert.equal(ruralLabel(label,town),undefined);
+  }
+  assert.equal(ruralLabel('장수마을',town),'장수마을');
+});
 
 test('Replay every market and interchange ride against the playable bus network',()=>{
   const rides = ruralLinks();
@@ -23,7 +35,7 @@ test('Replay every market and interchange ride against the playable bus network'
     assert.equal(j-i,count);
     const rural = back?start.stop:end.stop;
     const city = back?end.stop:start.stop;
-    assert.equal(hamletName(rural.name),site.name);
+    assert.equal(ruralLabel(rural.name,site.local),site.name);
     assert.equal(town(rural.x,rural.z),site.local);
     assert.ok(Math.round(Math.hypot(city.x-terminal.x,city.z-terminal.z))<=220);
     const active = [1,6,0].reduce((mask,d,k)=>mask|(departures(dayOf(route,d)).length?1<<k:0),0);
@@ -75,7 +87,7 @@ test('Each two-way choice has its own return for that stop label, day and target
     }
   }
   assert.equal(used.size,urls.length);
-  assert.ok(total>=1800 && outside>=900 && districts.size>=11 && county>=500);
-  assert.ok(both>=1200 && documented>=600);
+  assert.ok(total>=2400 && outside>=1190 && districts.size>=12 && county>=570);
+  assert.ok(both>=1600 && documented>=800);
   console.log({total,outside,county,both,documented});
 });

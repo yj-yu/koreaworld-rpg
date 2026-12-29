@@ -17,6 +17,7 @@ import { checkGangnam } from '../../../tests/helpers/gangnam.mjs';
 import { checkTeheran } from '../../../tests/helpers/teheran.mjs';
 import { BufferAttribute,BufferGeometry,Mesh,Raycaster,Vector3 } from 'three';
 import { checkSamgakji,checkStationEdges,checkStationCrossings } from '../../../tests/helpers/samgakji.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const root=new URL('../../../public/',import.meta.url);
 const read=name=>readFileSync(new URL(name,root));
@@ -196,7 +197,7 @@ if (process.argv.includes('--region')) {
     const bin=join(folder,'streets');
     const flags=process.argv.includes('--sanitize')
       ? ['-O1','-fsanitize=address,undefined','-fno-omit-frame-pointer','-fno-sanitize-recover=all']:['-O3'];
-    execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
+    compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
     const tiles=process.argv.includes('--all')?[[-1,-1],[0,-1],[-1,3],[12,7],[183,267],[-2,4],[4,7]]:[[-1,-1]];
     for(const [x,z] of tiles) {
       const inspect=process.argv.includes('--visit');

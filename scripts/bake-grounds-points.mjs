@@ -15,6 +15,7 @@ import { artwork } from './lib/grounds/points/art.mjs';
 import { information } from './lib/grounds/points/boards.mjs';
 import { lamp } from './lib/grounds/points/lamps.mjs';
 import { createPlaces } from './lib/grounds/points/place.mjs';
+import { regionalRacks } from './lib/grounds/points/regional-racks.mjs';
 import { bench } from './lib/grounds/points/seats.mjs';
 import { bin, charger, machine, postbox, rack, readStations } from './lib/grounds/points/service.mjs';
 import { centroid } from './lib/grounds/shapes.mjs';
@@ -58,7 +59,8 @@ export function plan() {
       things.push({ ...thing, mapped: s.kind, id: s.id });
     }
   }
-  return { things, lost, mapped: items.length, source, release };
+  const extra = regionalRacks(things, room);
+  return { things: things.concat(extra.racks), lost: { ...lost, ...extra.lost }, mapped: items.length + extra.mapped, source, release };
 }
 
 export function bake({ check = false } = {}) {

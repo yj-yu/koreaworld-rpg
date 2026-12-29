@@ -13,6 +13,7 @@ import { REGIONAL_TAIL, romanizeJunction } from './lib/junction-roman.mjs';
 import { GAP, mergeNodes, parseOsm } from './lib/junction-names/parse.mjs';
 import { matchNames } from './lib/junction-names/match.mjs';
 import { decodeText, newJunctions, parseRegister, REGISTERS } from './lib/junction-names/registers.mjs';
+import { restoreNational } from './lib/junction-names/national.mjs';
 import { surveyedJunctions } from './lib/junction-names/survey.mjs';
 import { gameRoads } from './lib/road-signs/game-roads.mjs';
 import { provinceOf } from './lib/road-signs/report.mjs';
@@ -46,6 +47,7 @@ for (const r of kept) {
   r.en = en.length <= LONGEST_EN && /^[\x20-\x7e]*$/.test(en) ? en : ''; // too long for the plate: Korean only, as in Seoul
   (tiles.get(id) || tiles.set(id, []).get(id)).push(r);
 }
+const national = restoreNational(tiles);
 const ids = [...tiles.keys()].sort((a, b) => { const [p, q] = a.split('_'), [r, s] = b.split('_'); return p - r || q - s; }), out = new Map();
 for (const id of ids) {
   const t = encodeTile(id, tiles.get(id)), bad = tileError(t);
@@ -54,7 +56,7 @@ for (const id of ids) {
 }
 out.set('index.json', JSON.stringify({
   size: TILE, source: 'OpenStreetMap contributors, Overpass API', license: 'ODbL-1.0', fetched: boxes.map(b => String(b.osm).slice(0, 10)).sort().pop(),
-  registers: REGISTERS.map(r => ({ source: `data.go.kr ${r.id} ${r.title}`, license: '이용허락범위 제한 없음', version: r.version, names: added[r.id] || 0 })), tiles: ids,
+  registers: REGISTERS.map(r => ({ source: `data.go.kr ${r.id} ${r.title}`, license: '이용허락범위 제한 없음', version: r.version, names: added[r.id] || 0 })), tiles: ids, national,
 }) + '\n');
 
 const sizes = [...out.values()].map(s => Buffer.byteLength(s));

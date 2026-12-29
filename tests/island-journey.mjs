@@ -1,12 +1,44 @@
 import assert from 'node:assert/strict';
+import { routes } from '../public/journey/regional-pass/ferry.js';
 import { piers } from '../public/journey/islands/piers.js';
 import {
-  nearest, edges, leg, sailings, hold, next, itineraries,
+  distance, nearest, edges, leg, sailings, hold, next, itineraries,
 } from '../public/journey/islands/network.js';
 import {
   KEY, activity, completed, openBook, readBook, rescue,
 } from '../public/journey/islands/log.js';
 import { liveBoard } from '../public/journey/islands/view.js';
+
+// Check the municipal calls independently of the ship register. The game
+// uses dry road meeting points, not necessarily the actual dock coordinates.
+const calls = {
+  'ferry-nangdo': 'nangdo sado chudo sanghwa hahwa',
+  'ferry-hamgumi': 'yeosu jedo gaedo jabong songgo hamgumi',
+  'ferry-yeondo': 'yeocheon yusong uhak ando seogoji yeokpo',
+  'ferry-geomundo': 'yeosu sonjuk daedong dongdo seodo geo',
+};
+for (const route of routes) {
+  const ids = calls[route.id].split(' ');
+  assert.equal(ids.length, route.stops.length);
+  for (const [i, id] of ids.entries()) {
+    const [name, , lat, lon] = route.stops[i];
+    const pier = piers[id];
+    if (id !== 'geo' && id !== 'yeocheon') assert.equal(pier.name, name);
+    assert.ok(distance(pier, { lat, lon }) < (id === 'yeosu' ? 500 : id === 'geo' ? 200 : 185), name);
+    if (!i) continue;
+    const line = leg(ids[i - 1], id);
+    assert.equal(line.vessel, 'unknown');
+    assert.equal(line.land, undefined);
+    assert.equal(leg(id, ids[i - 1]).id, line.id);
+  }
+}
+assert.equal(rescue({}, piers.hahwa), 'nangdo');
+assert.equal(rescue({}, piers.yeokpo), 'singi');
+assert.equal(leg('yeosu', 'geo').id, 'yeosu/geo');
+const [yeondo] = itineraries('yeosu', 390, { target: 'yeokpo' });
+assert.ok(yeondo.end < 1440);
+assert.deepEqual(yeondo.legs.filter(e => e.land).map(e => e.id), ['songgo/yeocheon']);
+assert.ok(itineraries('yeokpo', 390, { target: 'yeosu' })[0].end < 1440);
 
 const store = new Map();
 const storage = { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) };

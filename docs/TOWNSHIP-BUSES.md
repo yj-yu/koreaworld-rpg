@@ -37,4 +37,4 @@ node tests/township-buses.mjs
 node scripts/journey/township-smoke.mjs
 ```
 
-The optional index creates entries for the selected province only. A hub selection loads one versioned file. Every hub file is capped at 50,000 bytes before compression and 14,000 bytes with gzip. Changing the selection cancels its predecessor. Closing or leaving the mode cancels pending loads. The directory keeps no pack cache.
+Both bake commands rebuild the shared index from connection terms and published filenames. Bit 1 selects sign packs and bit 2 selects village packs. Switching directories loads no second index. The optional index creates entries for the selected province only. A hub selection loads one versioned file. Every hub file is capped at 50,000 bytes before compression and 14,000 bytes with gzip. Changing the selection cancels its predecessor. Closing or leaving the mode cancels pending loads. The directory keeps no pack cache.

@@ -7,6 +7,13 @@ const AGAIN = 20000; // ms until a failed request is tried again
 const SQUARE = 500;
 const AT_ONCE = 300; // rows read before other work gets its turn: the largest tiles hold over 16,000, too many for one frame of a phone
 
+// Each batch gives the event loop a turn. Chaining timers can add
+// several frames of delay on dense tiles even when decoding is cheap.
+function yieldBatch() {
+  if (globalThis.scheduler?.yield) return globalThis.scheduler.yield();
+  return new Promise(done => (globalThis.setImmediate || setTimeout)(done));
+}
+
 let index;
 const INDEX = 'data/grounds/index.json'; // which tiles there are; the tiles stand beside it
 const root = () => new URL(INDEX, globalThis.document?.baseURI ?? 'http://localhost/');
@@ -17,11 +24,20 @@ export async function fetchFile(name) {
   return name.endsWith('.json') ? r.json() : new Uint8Array(await r.arrayBuffer());
 }
 
-/** Rows by squares of the land, so that a look touches only those near by */
+// Two signed 15-bit indices fit in a small integer even on 32-bit V8.
+// Outside that range keep the pair intact rather than wrapping an axis.
+const key = (i, j) => i >= -16384 && i < 16384 && j >= -16384 && j < 16384
+  ? i * 32768 + j + 16384 : i + ',' + j;
+
+const squareOf = (x, z) => key(Math.floor(x / SQUARE), Math.floor(z / SQUARE));
+
+/** Store a single site directly. Only crowded squares need a list, in source order. */
 function put(tile, s) {
-  const k = Math.floor(s.x / SQUARE) + ',' + Math.floor(s.z / SQUARE);
-  if (!tile.of.has(k)) tile.of.set(k, []);
-  tile.of.get(k).push(s);
+  const k = squareOf(s.x, s.z);
+  const old = tile.of.get(k);
+  if (!old) tile.of.set(k, Array.isArray(s) ? [s] : s);
+  else if (Array.isArray(old)) old.push(s);
+  else tile.of.set(k, [old, s]);
   tile.most = Math.max(tile.most, s.r);
 }
 
@@ -29,7 +45,7 @@ function put(tile, s) {
  * decode(row, x, z, i): a site { x, z, r, ... } from the numbers of a row, whose middle is x, z in metres.
  * near(x, z, r): the sites of the tiles that have come, whose circle reaches within r. Always the same objects while their tile is kept.
  */
-export function createStore(group, decode, { get = fetchFile, clock = Date.now } = {}) {
+export function createStore(group, decode, { get = fetchFile, clock = Date.now, indexTile } = {}) {
   const tiles = new Map();
   let known = null;
   let asked = false;
@@ -41,17 +57,25 @@ export function createStore(group, decode, { get = fetchFile, clock = Date.now }
       throw e;
     });
     const all = (await index).groups[group] || [];
-    known = new Set(Array.from({ length: all.length / 2 }, (_, i) => all[2 * i] + ',' + all[2 * i + 1]));
+    known = new Set();
+    for (let i = 0; i < all.length; i += 2) known.add(key(all[i], all[i + 1]));
   };
 
-  async function load(gx, gz, tile) {
+  async function load(gx, gz, k, tile) {
     try {
       const bytes = await get(tileName(group, gx, gz));
+      const current = () => tiles.get(k) === tile;
+      if (!current()) return;
+      if (indexTile) {
+        const result = await indexTile(bytes, gx * TILE, gz * TILE, squareOf, decode, current);
+        if (current()) Object.assign(tile, result);
+        return;
+      }
       const read = { of: new Map(), most: 0 };
       let i = 0;
       for (const row of tileRows(bytes)) {
-        if (i && i % AT_ONCE === 0) await new Promise(done => { setTimeout(done); });
-        if (tiles.get(gx + ',' + gz) !== tile) return; // dropped while it was on its way
+        if (i && i % AT_ONCE === 0) await yieldBatch();
+        if (!current()) return; // dropped while it was on its way
         const s = decode(row, gx * TILE + row[0] / 10, gz * TILE + row[1] / 10, i++);
         if (s) put(read, s);
       }
@@ -85,13 +109,13 @@ export function createStore(group, decode, { get = fetchFile, clock = Date.now }
       const [gx, gz] = [Math.floor(x / TILE), Math.floor(z / TILE)];
       for (let i = gx - 1; i <= gx + 1; i++) {
         for (let j = gz - 1; j <= gz + 1; j++) {
-          const k = i + ',' + j;
+          const k = key(i, j);
           if (!known.has(k) || Math.hypot(gap(x, i), gap(z, j)) > AHEAD) continue;
           const old = tiles.get(k);
           if (old && !(clock() - old.failed > AGAIN)) continue; // failed is only set after a failure
           const tile = { i, j };
           tiles.set(k, tile);
-          load(i, j, tile);
+          load(i, j, k, tile);
         }
       }
       const out = [];
@@ -104,7 +128,18 @@ export function createStore(group, decode, { get = fetchFile, clock = Date.now }
         const far = r + tile.most;
         for (let i = Math.floor((x - far) / SQUARE); i <= Math.floor((x + far) / SQUARE); i++) {
           for (let j = Math.floor((z - far) / SQUARE); j <= Math.floor((z + far) / SQUARE); j++) {
-            for (const s of tile.of.get(i + ',' + j) || []) if (Math.hypot(s.x - x, s.z - z) < r + s.r) out.push(s);
+            const bucket = tile.of.get(key(i, j));
+            if (!bucket) continue;
+            if (Array.isArray(bucket)) {
+              for (const s of bucket) {
+                // A square often holds hundreds of bucket. Only check the circle inside its bounds.
+                const limit = r + s.r;
+                const dx = s.x - x;
+                if (Math.abs(dx) >= limit) continue;
+                const dz = s.z - z;
+                if (Math.abs(dz) < limit && Math.hypot(dx, dz) < limit) out.push(s);
+              }
+            } else if (Math.hypot(bucket.x - x, bucket.z - z) < r + bucket.r) out.push(bucket);
           }
         }
       }

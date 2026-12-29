@@ -4,12 +4,14 @@ import { hash, tint } from '../../nature/kit.js';
 import { strip } from '../barriers/lay.js';
 import { blockRect } from '../stand.js';
 import { DARK, STEEL, pick } from '../standing/colours.js';
+import { NOTE } from './format.js';
 
 const APART = .75;
 const MOST = 3;
 const WHEEL = .33;
 const FRAMES = [[.6, .2, .17], [.23, .36, .52], [.72, .73, .72], [.25, .27, .28], [.3, .47, .36], [.78, .66, .28]];
 const SIDE = [1, 0, 0];
+const SHARE = [.04, .62, .43];
 
 /** A tyre in the plane of y and z round its axle, seen from both sides */
 function wheel(S, z, colour, sides, half, r) {
@@ -45,7 +47,8 @@ export function* rack(site, f, out) {
   const n = Math.max(2, Math.floor(wide / APART) + 1);
   const high = .78;
   const half = .36;
-  const colour = pick([STEEL, tint(STEEL, .85), [.3, .42, .5]], look);
+  const rental = site.notes & NOTE.rental;
+  const colour = rental ? SHARE : pick([STEEL, tint(STEEL, .85), [.3, .42, .5]], look);
   const at = i => (i / (n - 1) - .5) * (wide - .1);
   for (let i = 0; i < n; i++) {
     const [S, N] = [out.far, out.near].map(q => f.put(q, at(i), 0));
@@ -53,13 +56,20 @@ export function* rack(site, f, out) {
     for (const v of [-half, half]) N.bar([0, -.05, v], [0, high, v], .024, .024, 3, colour);
     if (i % 4 === 3) yield;
   }
+  // Only an in-game rental dock gets a green terminal and guaranteed display bike.
+  if (rental) {
+    const F = f.put(out.far, at(0), 0);
+    F.box(0, -.1, 0, .11, 1.4, .24, SHARE);
+    f.put(out.near, at(0), 0).box(0, 1.04, 0, .12, .17, .25, DARK);
+  }
   let parked = 0;
-  for (let i = 0; i + 1 < n && parked < MOST; i++) {
-    if (hash(look, i, 81) > .38) continue;
+  const limit = rental || (site.notes & NOTE.parking) ? 1 : MOST;
+  for (let i = 0; i + 1 < n && parked < limit; i++) {
+    if (!rental && hash(look, i, 81) > .38) continue;
     const u = (at(i) + at(i + 1)) / 2;
     const turn = hash(look, i, 82) < .5 ? 0 : Math.PI;
     for (const S of [out.far, out.near]) f.put(S, u, (hash(look, i, 83) - .5) * .2, turn);
-    bicycle(out.far, out.near, pick(FRAMES, Math.floor(hash(look, i, 84) * FRAMES.length)));
+    bicycle(out.far, out.near, rental ? SHARE : pick(FRAMES, Math.floor(hash(look, i, 84) * FRAMES.length)));
     parked++;
     yield;
   }

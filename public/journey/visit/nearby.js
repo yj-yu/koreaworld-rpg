@@ -8,9 +8,8 @@ export function visitLookup(toXZ) {
   const cells = new Map();
   const grid = n => Math.floor(n / 2048);
   const key = (x, z) => x * 65536 + z;
-  function add(site) {
-    const [x, z] = toXZ(...site.at);
-    const item = { ...site, x, z }, reach = site.r + 120;
+  function add(item) {
+    const { x, z } = item, reach = item.r + 120;
     for (let i = grid(x - reach); i <= grid(x + reach); i++) {
       for (let j = grid(z - reach); j <= grid(z + reach); j++) {
         const k = key(i, j);
@@ -19,8 +18,14 @@ export function visitLookup(toXZ) {
       }
     }
   }
-  for (const site of SITES) add(site);
-  CENTRES.forEach(([lat, lon, r], walk) => add({ at: [lat, lon], r, walk }));
+  for (const site of SITES) {
+    const [x, z] = toXZ(...site.at);
+    add({ ...site, x, z });
+  }
+  CENTRES.forEach(([lat, lon, r], walk) => {
+    const [x, z] = toXZ(lat, lon);
+    add({ x, z, r, walk });
+  });
   return (x, z, more = 0) => {
     const list = cells.get(key(grid(x), grid(z)));
     if (!list) return null;

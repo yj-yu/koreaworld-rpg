@@ -188,6 +188,7 @@ export function censusCitizen(r) {
   const role = school ? (age<13 ? ROLE.CHILD : ROLE.STUDENT) : r.work ? ROLE.WORKER : job==='대학생' ? ROLE.STUDENT : job==='은퇴' ? ROLE.RETIREE : ROLE.HOMEMAKER;
   const home = anchors.home.label, work = school || r.work ? anchors.work.label : '';
   return {
+    ...(r.commute ? { commute:r.commute, walkTo:r.walkTo } : {}),
     uuid:'census:'+id, npc_id:id, syntheticChildCompanion:age<13, displayName:name, age, sex:female?'여자':'남자', occupation:job,
     districtShort:home.split(' ')[1], family_type:r.members+'인 가구',
     ...(r.spouse ? {marital_status:'배우자있음'} : r.mother||r.father ? {marital_status:'미혼'} : {}),
@@ -220,6 +221,11 @@ export function create(capBuf, o = {}) {
     const row = censusRows[a._cid.split(':')[1]]?.find(r => r.id === a.npc.npc_id);
     if (!row) return false;
     a.npc.plan = row.plan;
+    // A later trip to class or a shop can use another mode.
+    if (row.commute || a.npc.commute) {
+      a.npc.commute = row.commute;
+      a.npc.walkTo = row.walkTo;
+    }
     a.activity = row.act;
     return true;
   }

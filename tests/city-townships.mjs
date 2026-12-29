@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { nationalStops } from '../scripts/bus/lib.mjs';
 import { boundaryTowns } from '../scripts/lib/country/town-boundaries.mjs';
 import { xz, O } from '../scripts/lib/korea-cells.mjs';
-import { officeCentres, townRadius } from '../scripts/lib/discovery-townships.mjs';
+import { officeCentres, officeName, townRadius } from '../scripts/lib/discovery-townships.mjs';
 import { createCityCore } from '../public/journey/city-core.js';
 import { townshipAt } from '../public/journey/city-index.js';
 import { CITY_DATA } from '../public/journey/city-data.js';
@@ -20,11 +20,19 @@ const live = createCityCore(CITY_DATA, world, {}, FOOD_DATA);
 const rows = CITY_DATA.townships;
 assert.ok(rows.length % 2 === 0 && rows.length >= 250 * 2);
 assert.ok(gzipSync(readFileSync('public/journey/city-data.js')).length < 18000);
-const at = boundaryTowns(), owners = new Set(), offices = new Map();
+const at = boundaryTowns(), owners = new Set(), offices = new Map(), alternatives = new Map();
 for (const { name, lat, lon } of nationalStops()) {
-  if (!/[읍면](사무소|행정복지센터)$/.test(name)) continue;
+  if (!/사무소|행정복지센터/.test(name)) continue;
   const [x, z] = world(lat, lon), unit = at(x, z);
-  if (!unit || unit.split('|')[2] !== name.replace(/행정복지센터$|사무소$/, '')) continue;
+  const town = unit?.split('|')[2];
+  if (!town || !/[읍면]$/.test(town)) continue;
+  if (name !== town + '사무소' && name !== town + '행정복지센터') {
+    if (officeName(name, town)) {
+      if (!alternatives.has(unit)) alternatives.set(unit, []);
+      alternatives.get(unit).push([x, z]);
+    }
+    continue;
+  }
   if (!offices.has(unit)) offices.set(unit, []);
   offices.get(unit).push([x, z]);
 }
@@ -32,14 +40,18 @@ function cityId(tag) {
   const [province, district] = tag.split('|');
   return live.cities.some(c => c.id === province) ? province : province + ' ' + district.split(' ')[0];
 }
-let edges = 0;
+let edges = 0, extensions = 0;
 const used = new Set();
 for (let i = 0; i < rows.length; i += 2) {
   const z = rows[i] >> 4, x = rows[i + 1] >> 8, radius = (rows[i] & 15) * 100, owner = rows[i + 1] & 255;
-  const unit = at(x, z), city = live.cities[owner], stops = offices.get(unit);
+  const unit = at(x, z), city = live.cities[owner], stops = offices.get(unit) ?? alternatives.get(unit);
+  if (!offices.has(unit)) extensions++;
   assert.ok(stops && !used.has(unit), unit);
   used.add(unit);
   assert.ok(stops.every(([a, b]) => Math.hypot(a - x, b - z) <= 150));
+  for (const [axis, value] of [[0, x], [1, z]]) {
+    assert.equal(value, Math.round(stops.reduce((sum, p) => sum + p[axis], 0) / stops.length), unit);
+  }
   assert.equal(city.id, cityId(unit));
   owners.add(city.id);
   assert.ok(!i || z >= (rows[i - 2] >> 4));
@@ -56,6 +68,17 @@ for (let i = 0; i < rows.length; i += 2) {
   }
 }
 assert.ok(owners.size >= 95);
+assert.ok(used.size - extensions >= 286);
+assert.ok(extensions >= 60);
+for (const [name, town] of [
+  ['진천읍사무소앞','진천읍'], ['도고면 행정복지센터 건너','도고면'],
+  ['정관읍행정복지센터.기장소방서','정관읍'], ['용잠.동읍행정복지센터','동읍'],
+  ['파평행정복지센터','파평면'], ['신창면사무소(온양방면)','신창면'],
+]) assert.ok(officeName(name, town), name);
+for (const name of ['면사무소', '동면사무소방향', '동면사무소(미정차)', '동면사무소.서면사무소',
+  '서동면사무소', '동면사무소이전', '(구)동면사무소', '동면사무소입구삼거리', '동행정복지센터']) {
+  assert.equal(officeName(name, '동면'), false, name);
+}
 console.log('[PASS] Office coverage', { townships: used.size, cities: owners.size, edges });
 
 // The closing edge of the polygon is the nearest side to this office.
@@ -73,6 +96,11 @@ function ring(left, right) {
 assert.equal(townRadius(0, 0, [[ring(-410, 2000)]]), 400);
 assert.equal(townRadius(0, 0, [[ring(-2500, 2500), ring(270, 400)]]), 0);
 const stop = x => ({ name: '동면사무소', lat: O.lat, lon: O.lon + x / O.kx });
+const unit = () => '강원|춘천시|동면';
+const opposite = x => ({ ...stop(x), name: '동면사무소 건너' });
+assert.equal(officeCentres([opposite(600), stop(0)], unit).get(unit()).x, 0);
+assert.equal(officeCentres([stop(0), stop(400), opposite(0)], unit).size, 0);
+assert.equal(officeCentres([opposite(0), opposite(400)], unit).size, 0);
 assert.equal(officeCentres([stop(0), stop(400)], () => '강원|춘천시|동면').size, 0);
 assert.equal(officeCentres([stop(0)], () => '강원|춘천시|서면').size, 0);
 

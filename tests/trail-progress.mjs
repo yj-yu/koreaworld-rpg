@@ -173,6 +173,43 @@ for (const reverse of [false, true]) {
 const shortcut = walk(createProgress(spur, { cycling: true }),
   Array.from({ length: 41 }, (_, i) => [2 * i, 0]), 250);
 assert.ok(shortcut.every(s => !s.arrived));
+
+// A pause at the exact turnaround must not send us back along the first
+// arm, including when moving in reverse or stopping at a duplicated fix.
+for (const reverse of [false, true]) {
+  for (const cycling of [false, true]) {
+    for (const resting of [false, true]) {
+      const tracker = createProgress([[0, 0], [40, 0], [40, 20], [40, 20], [40, 0], [80, 0]],
+        { reverse, cycling });
+      for (let d = 0; d <= 120; d += 2) {
+        const x = d < 40 ? d : Math.max(40, d - 40);
+        const z = Math.max(0, 20 - Math.abs(60 - d));
+        const time = d * 125 + (d > 60 ? 15000 : 0);
+        const step = tracker.update(reverse ? 80 - x : x, z, time);
+        close(step.alongM, d);
+        close(step.traveledM, d);
+        if (d === 60) {
+          for (let n = 250; n <= 15000; n += 250) {
+            if (resting) assert.ok(tracker.hold(40, 20, time + n));
+            else tracker.update(40, 20, time + n);
+          }
+        }
+        if (d === 120) assert.ok(step.arrived);
+      }
+    }
+  }
+}
+
+const resting = createProgress(line);
+assert.equal(resting.hold(0, 0, 0), false);
+resting.update(0, 0, 0);
+assert.equal(resting.hold(0, 0, 10001), false);
+assert.equal(resting.hold(0, 0, 0), false);
+assert.equal(resting.hold(1, 0, 250), false);
+assert.ok(resting.hold(0, 0, 5000));
+close(resting.update(10, 0, 5250).traveledM, 0);
+resting.update(10, 50, 5500);
+assert.equal(resting.hold(10, 50, 5750), false);
 const speeding = walk(createProgress(line), [[0, 0], [4, 0], [8, 0]], 250);
 close(speeding.at(-1).traveledM, 0);
 

@@ -38,6 +38,28 @@ const links = [
   ['jangja', 'mal', 55, 180, 'car'],
   ['pohang', 'jeo', 180, 300, 'mixed'],
   ['gang', 'jeo', 195, 360, 'foot'],
+  // Selected calls from Yeosu City's guide in ../regional-pass/ferry.js.
+  // Estimated bidirectional game hops, not a real timetable or a vehicle
+  // guarantee. Retain the direct Yeosu to Geomundo option and its saved id.
+  ['nangdo', 'sado', 12, 45, 'unknown'],
+  ['sado', 'chudo', 8, 45, 'unknown'],
+  ['chudo', 'sanghwa', 18, 45, 'unknown'],
+  ['sanghwa', 'hahwa', 10, 45, 'unknown'],
+  ['yeosu', 'jedo', 55, 60, 'unknown'],
+  ['jedo', 'gaedo', 12, 60, 'unknown'],
+  ['gaedo', 'jabong', 10, 60, 'unknown'],
+  ['jabong', 'songgo', 25, 60, 'unknown'],
+  ['songgo', 'hamgumi', 12, 60, 'unknown'],
+  ['yeocheon', 'yusong', 10, 45, 'unknown'],
+  ['yusong', 'uhak', 15, 45, 'unknown'],
+  ['uhak', 'ando', 20, 45, 'unknown'],
+  ['ando', 'seogoji', 10, 45, 'unknown'],
+  ['seogoji', 'yeokpo', 16, 45, 'unknown'],
+  ['yeosu', 'sonjuk', 85, 120, 'unknown'],
+  ['sonjuk', 'daedong', 35, 120, 'unknown'],
+  ['daedong', 'dongdo', 65, 120, 'unknown'],
+  ['dongdo', 'seodo', 10, 120, 'unknown'],
+  ['seodo', 'geo', 15, 120, 'unknown'],
   // Visit Jeju, CNTS_300000000014703: the Udo endpoints vary by sailing.
   ['seong', 'udo', 15, 30, 'restricted'],
   ['seong', 'udo2', 15, 30, 'restricted'],
@@ -58,6 +80,7 @@ export const sailings = links.map(([a, b, minutes, interval, vessel]) => ({
 
 // On-island connections require a real change of pier. They never board a ship.
 const land = [
+  ['songgo', 'yeocheon', 30], // change piers on Geumodo
   ['udo', 'udo2', 30],
   ['jeju', 'seong', 100],
   ['jeo', 'sadong', 25],

@@ -217,6 +217,18 @@ for (const f of walk('public/app-ext')) {
   } else if (f === 'public/app-ext/north-hotel-guide.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-map-letters.js']);
     assert.equal(typeof (await import('../public/app-ext/north-map-letters.js')).caption, 'function');
+  } else if (f === 'public/app-ext/north-tanchon-platform.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-park-kit.js', './north-tanchon-paint.js', './north-tanchon-aprons.js', './north-tanchon-clock.js', './north-tanchon-passenger.js', './north-tanchon-yard.js']);
+  } else if (f === 'public/app-ext/north-tanchon-clock.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-tanchon-paint.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-tanchon-yard.js') {
+    assert.deepEqual(imps, ['./north-moorings.js', './north-tanchon-paint.js']);
+  } else if (f === 'public/app-ext/north-tanchon-aprons.js') {
+    assert.deepEqual(imps, ['./north-tanchon-paint.js']);
+  } else if (f === 'public/app-ext/north-tanchon-passenger.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-kimchaek-kit.js', './north-arm-poses.js', './north-pedestrian.js', './north-moorings.js']);
   } else if (f === 'public/app-ext/north-chongjin-track.js') {
     // Shore levels and sand must both follow the same course.
     assert.deepEqual(imps, ['./north-display-kit.js', './north-chongjin-lakebed.js']);
@@ -231,6 +243,30 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-taechong-paint.js', './north-taechong-house.js', './north-taechong-yard.js', './north-taechong-lights.js']);
   } else if (f === 'public/app-ext/north-taechong-lights.js') {
     assert.deepEqual(imps, ['./north-taechong-paint.js']);
+  } else if (f === 'public/app-ext/north-hwado.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-park-kit.js', './north-hwado-paint.js', './north-hwado-beds.js', './north-hwado-shore.js', './north-hwado-stores.js', './north-hwado-mirror.js', './north-hwado-raker.js', './north-hwado-cycle.js', './north-hwado-flumes.js']);
+  } else if (f === 'public/app-ext/north-hwado-flumes.js') {
+    assert.deepEqual(imps, ['./north-hwado-paint.js']);
+  } else if (f === 'public/app-ext/north-hwado-stores.js') {
+    assert.deepEqual(imps, ['./north-hwado-paint.js', './north-hwado-load.js', './north-hwado-barrow.js']);
+  } else if (f === 'public/app-ext/north-hwado-beds.js') {
+    assert.deepEqual(imps, ['./north-hwado-paint.js']);
+  } else if (f === 'public/app-ext/north-hwado-paint.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-hwado-raker.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-pedestrian.js', './north-hwado-person.js']);
+  } else if (f === 'public/app-ext/north-hwado-person.js') {
+    assert.deepEqual(imps, ['./north-kimchaek-kit.js', './north-arm-poses.js', './north-moorings.js']);
+  } else if (f === 'public/app-ext/north-hwado-cycle.js') {
+    assert.deepEqual(imps, ['./north-moorings.js', './north-hwado-paint.js']);
+  } else if (f === 'public/app-ext/north-hwado-mirror.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-hwado-load.js') {
+    assert.deepEqual(imps, ['./north-hwado-paint.js']);
+  } else if (f === 'public/app-ext/north-hwado-barrow.js') {
+    assert.deepEqual(imps, ['./north-moorings.js', './north-hwado-paint.js']);
+  } else if (f === 'public/app-ext/north-hwado-shore.js') {
+    assert.deepEqual(imps, ['./north-hwado-paint.js']);
   } else if (f === 'public/app-ext/north-huichon-form.js') {
     assert.deepEqual(imps, []);
   } else if (f === 'public/app-ext/north-huichon.js') {
@@ -286,6 +322,20 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, ['./north-moorings.js']);
   } else if (f === 'public/app-ext/north-apple-picker.js' || f === 'public/app-ext/north-posang.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js', './north-arm-poses.js', './north-pedestrian.js']);
+  } else if (f === 'public/app-ext/north-musan-stalls.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-park-kit.js', './north-musan-paint.js', './north-musan-yard.js', './north-musan-barrow.js', './north-musan-goods.js', './north-musan-vendor.js']);
+  } else if (f === 'public/app-ext/north-musan-paint.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-musan-goods.js') {
+    assert.deepEqual(imps, ['./north-musan-paint.js']);
+  } else if (f === 'public/app-ext/north-musan-yard.js') {
+    assert.deepEqual(imps, ['./north-musan-paint.js']);
+  } else if (f === 'public/app-ext/north-musan-vendor.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-kimchaek-kit.js', './north-arm-poses.js', './north-pedestrian.js', './north-musan-buyer.js']);
+  } else if (f === 'public/app-ext/north-musan-buyer.js') {
+    assert.deepEqual(imps, ['./north-kimchaek-kit.js', './north-arm-poses.js', './north-pedestrian.js', './north-moorings.js']);
+  } else if (f === 'public/app-ext/north-musan-barrow.js') {
+    assert.deepEqual(imps, ['./north-moorings.js', './north-musan-paint.js']);
   } else if (f === 'public/app-ext/north-musu.js' || f === 'public/app-ext/north-hadan.js' ||
              f === 'public/app-ext/north-wihwa.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js', './north-arm-poses.js', './north-pedestrian.js', './north-sinuiju-kit.js']);
@@ -345,8 +395,10 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof (await import('../public/app-ext/north-display-kit.js')).footprint, 'function');
   } else if (f === 'public/app-ext/north-pohang.js' || f === 'public/app-ext/north-jangchon.js' ||
              f === 'public/app-ext/north-haeju-hotel.js' ||
+             f === 'public/app-ext/north-musan-market.js' ||
              f === 'public/app-ext/north-majon.js' ||
              f === 'public/app-ext/north-namyang-roofs.js' ||
+             f === 'public/app-ext/north-tanchon.js' ||
              f === 'public/app-ext/north-songhak.js' || f === 'public/app-ext/north-rajin-homes.js' ||
              f === 'public/app-ext/north-ryonpho.js' || f === 'public/app-ext/north-jungphyong.js') {
     assert.deepEqual(imps, ['./north-homes.js']);
@@ -444,6 +496,8 @@ for (const f of walk('public/app-ext')) {
       'nearby-index.json': [],
       'walking-index.json': [],
       'park-index.json': [],
+      'play-index.json': [],
+      'play.js': ['./lookup.js', './place.js'],
       'nearby.js': ['./indexing.js', './lookup.js', './place.js'],
       'indexing.js': [],
       'place.js': [],
@@ -501,7 +555,7 @@ for (const f of walk('public/app-ext')) {
     for (const spec of imps) assert.ok(fs.existsSync(new URL(spec, new URL('../' + f, import.meta.url))));
   } else if (f === 'public/app-ext/search-civic.js') {
     // The on-demand adapter shares the existing coverage and tile cache.
-    assert.deepEqual(imps, ['./search-civic-query.js', './regional/education.js', './regional/nearby.js', '../lib/civic-kr.js', '../lib/civic-kr-core.js']);
+    assert.deepEqual(imps, ['./search-civic-query.js', './regional/education.js', './regional/play.js', './regional/nearby.js', '../lib/civic-kr.js', '../lib/civic-kr-core.js']);
   } else if (f === 'public/app-ext/search-parking.js') {
     assert.deepEqual(imps, ['../traffic-ext/parking-lots-tile.js', './regional/lookup.js', './search-civic-query.js']);
   } else if (f === 'public/app-ext/search.js') {

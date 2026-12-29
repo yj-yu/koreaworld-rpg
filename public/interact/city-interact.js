@@ -24,7 +24,7 @@ import { createPostOffice } from './post-office.js';
 import { createLibraryDesk } from './library-desk.js';
 import { logSpend } from '../lib/spend-log.js';
 import { LOTTO, lottoDrawOf, lottoNet, lottoOnSale, lottoPrize, lottoRank } from '../lib/lotto.js';
-import { restEv, restFront } from '../lib/ev-charge.js';
+import { groundEv, restEv, restFront } from '../lib/ev-charge.js';
 import { selfStation } from '../lib/fuel-self.js';
 import { AIR_COST, services } from './air-service.js';
 import { createShopDoor } from './shop-door.js';
@@ -425,9 +425,19 @@ export async function createCityInteract(g) {
     const c = st.car, E = J.evCharge; if (!E || !c) return;
     // 내연기관 차: 고속도로 휴게소에는 주유소도 있다(휴게소 주유소, 값은 그 시도 평균으로 둠, 추정). 가게 간판 주유소와 같은 메뉴
     if (!c.ev) { const r = restEv(g.scene?.userData?.restLots, x, z); if (r) out.push({ kind: 'shop', sk: 'fuel', x: r.x, z: r.z, d: r.d, r: r.d + 1, name: T.restFuel, cat: 4, icon: '⛽', label: T.restFuel + ' ' + (shopRe.find(([k]) => k === 'fuel')?.[3] ?? '') }); return; }
-    const b = globalThis.__game?.fuelStationsOsm?.evNear?.(x, z, 12) || restEv(g.scene?.userData?.restLots, x, z); if (!b) return;
+    const b = globalThis.__game?.fuelStationsOsm?.evNear?.(x, z, 12) || restEv(g.scene?.userData?.restLots, x, z)
+      || groundEv(g, x, z, 12, c.pos.y);
+    if (!b) return;
     const { kW, p } = b.bays >= 3 ? E.fast : E.std;
-    out.push({ kind: 'ev', x: b.x, z: b.z, d: b.d, r: b.rest ? b.d + 1 : 12, icon: '🔌', name: T.evName, label: fmt(T.evAt, { kw: kW }), run: () => evCharge(kW, p) });
+    const run = b.pad ? () => {
+      const before = c.batt;
+      const active = () => st.mode === 'drive' && st.car === c && c.ev && c.batt === before
+        && groundEv(g, c.pos.x, c.pos.z, 12, c.pos.y)?.pad === b.pad;
+      if (charging || !active()) return Promise.resolve(false);
+      charging = true;
+      return evCharge(kW, p, .8, active).finally(() => { charging = false; });
+    } : () => evCharge(kW, p);
+    out.push({ kind: 'ev', x: b.x, z: b.z, d: b.d, r: b.rest ? b.d + 1 : 12, icon: '🔌', name: T.evName, label: fmt(T.evAt, { kw: kW }), run });
   };
   // 비행기, 헬기: 공항에서 급유와 정비, 다른 곳에서는 급유차(./air-service.js)
   const airNear = out => {
@@ -445,12 +455,13 @@ export async function createCityInteract(g) {
       return true;
     }) });
   };
-  const evCharge = (kW, p, fast = 0.8) => {
+  let charging = false;
+  const evCharge = (kW, p, fast = 0.8, active) => {
     const c = st.car, cap = c?.cap ?? 80, b = Number.isFinite(c?.batt) ? c.batt : cap * fast, need = cap * fast - b, B = Math.round(fast * 100);
     if (!c) return Promise.resolve(false);
     if (need < 1) { g.toast(fmt(T.evFull, { b: B })); return Promise.resolve(false); }
     const w = Math.round(need * p / 10) * 10;
-    return pay(w).then(ok => {
+    return pay(w, undefined, active).then(ok => {
       if (!ok) return false;
       c.batt = b + need; try { const K = 'seoulworld-rpg.batt-by.v1', o = JSON.parse(localStorage.getItem(K) || '{}') || {}; o[c.vid || 'suv_ev'] = +c.batt.toFixed(2); localStorage.setItem(K, JSON.stringify(o)); } catch {}
       const kq = Math.min(kW, c.maxKW || kW); /* 차가 받는 최대 출력(app-ext/fleet.js BATT_BY)이 충전기보다 낮으면 그만큼 느림 */ g.toast(fmt(T.evDone, { k: need.toFixed(1), m: Math.max(1, Math.round(need / kq * 60)), kw: kq, p: p.toLocaleString(), b: B })); pop('🔌'); return true;

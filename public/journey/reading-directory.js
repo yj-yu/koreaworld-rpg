@@ -12,6 +12,31 @@ function filters(root,dialog,rows,options,en) {
   const query = element('input',form,null,'md-search');
   query.type = 'search';
   query.maxLength = 100;
+  // Give a Latin search a head start while the keyboard opens. A quick
+  // paste can still match every row synchronously. Do not keep warming
+  // removed provinces or a dialog that has already been dismissed.
+  let cursor = 0, pending = false;
+  function warm() {
+    pending = false;
+    if (!dialog.open || !query.isConnected || document.activeElement!==query) return;
+    const until = performance.now()+2;
+    while (cursor<rows.length) {
+      const row = rows[cursor++];
+      void row.area.search;
+      void row.search;
+      if (performance.now()>=until) break;
+    }
+    if (cursor<rows.length) schedule();
+  }
+  function schedule() {
+    if (pending) return;
+    pending = true;
+    if (globalThis.scheduler?.postTask) globalThis.scheduler.postTask(warm,{priority:'background'});
+    else setTimeout(warm,0);
+  }
+  query.onfocus = ()=>{
+    if (cursor<rows.length) schedule();
+  };
   query.placeholder = en?'Library or district':'도서관 이름 또는 시군구';
   query.setAttribute('aria-label',query.placeholder);
   const areas = new Map(rows.map(r=>[r.area.name,en?r.area.en:r.area.name]));

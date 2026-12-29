@@ -1,0 +1,19 @@
+{
+  "id": "jeju-art-museum",
+  "kind": "landmark",
+  "name": "Jeju Museum of Art (제주도립미술관)",
+  "files": [
+    "models/heroes/jeju-art-museum.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.4896922,
+    33.4525388
+  ],
+  "notes": "Original model, art panels and painted reflections by scripts/gen-jeju-art-museum.mjs. OpenStreetMap contributors (ODbL), way 169639454. Heights, finishes, roofs and site grading estimated. See audit/regional-landmarks/jeju-art-museum.md."
+}

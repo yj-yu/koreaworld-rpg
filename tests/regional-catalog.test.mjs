@@ -27,6 +27,12 @@ test('all pages are reachable, bounded, and content addressed', () => {
   for (const [, overrides] of Object.values(walking.groups)) {
     for (const value of Object.values(overrides)) if (typeof value === 'string') hashes.add(value);
   }
+  const play = JSON.parse(readFileSync(new URL('../public/app-ext/regional/play-index.json', import.meta.url)));
+  function addPlay(node) {
+    if (typeof node === 'string') hashes.add(node);
+    else { addPlay(node[2]); addPlay(node[3]); }
+  }
+  addPlay(play.tree);
   assert.equal(readdirSync(root).length, hashes.size);
   for (const hash of hashes) {
     assert.match(hash, /^[a-f0-9]{20}$/);

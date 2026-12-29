@@ -45,12 +45,14 @@ export function packBarrier({ kind, notes, high, wide = 0, look, points }, x, z)
 
 /** A site of the store (../store.js) from a row. A tile holds up to some thousand, of which few come near: points and key wait until they are asked for */
 class Barrier {
-  #row;
+  #deltas;
   #points;
   #key;
 
   constructor(row, x, z) {
-    this.#row = row;
+    // The square index reads every piece into the same scratch row.
+    // Keep only this line's deltas until someone asks for the geometry.
+    this.#deltas = row.slice(FIRST);
     this.x = x;
     this.z = z;
     [this.notes, this.look, this.high] = [row[3], row[6], row[4] / 10];
@@ -68,7 +70,11 @@ class Barrier {
 
   /** [[x, z] ...] in metres */
   get points() {
-    return this.#points ||= unpackPoints(this.#row, FIRST, (this.#row.length - FIRST) / 2, this.x, this.z);
+    if (!this.#points) {
+      this.#points = unpackPoints(this.#deltas, 0, this.#deltas.length / 2, this.x, this.z);
+      this.#deltas = null;
+    }
+    return this.#points;
   }
 
   get k() {
@@ -76,4 +82,6 @@ class Barrier {
   }
 }
 
+// At least two complete points after the header.
+export const validBarrier = row => row.length >= FIRST + 4 && (row.length - FIRST) % 2 === 0 && !!KINDS[row[2]];
 export const decodeBarrier = (row, x, z) => new Barrier(row, x, z);

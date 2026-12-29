@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { setImmediate as turn } from 'node:timers/promises';
@@ -34,8 +36,13 @@ assert.equal(gate('ICNT1', first), null);
 useAbroad(international);
 assert.ok(gate('ICNT2', first).dest.abroad);
 assert.ok(!gate('ICNT2', first + 180).dest.abroad);
+const overseas=gate('ICNT2', first + 240);
+assert.ok(overseas.dest.abroad);
 useTimetable(null);
-assert.ok(gate('ICNT2', first + 180).dest.abroad);
+// An unavailable domestic row must not borrow an international flight.
+// The following international departure stays on its original slot.
+assert.equal(gate('ICNT2', first + 180), null);
+assert.deepEqual(gate('ICNT2', first + 240), overseas);
 useAbroad(null);
 
 // Use the real loader, timetable and geographic lookup. Hold only requests
@@ -116,4 +123,7 @@ try {
   delete globalThis.airportFixture;
   Object.assign(globalThis, saved);
 }
+// Keep optimizing compiler jobs from temporarily pinning scene references during GC.
+execFileSync(process.execPath, ['--expose-gc', '--no-concurrent-recompilation',
+  fileURLToPath(new URL('./lib/airport-visit-retention.mjs', import.meta.url))], { stdio: 'inherit' });
 console.log('[PASS] 15 airport visits, independent timetable recovery, 2520 KST hours');

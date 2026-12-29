@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import * as THREE from 'three';
 import { createFlightStep, createAutoFly, FLY_MAX, FLY_TOP } from '../../../src/autofly.js';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const { Vector3 }=THREE;
 const dt=1/60;
@@ -91,7 +92,7 @@ assert.equal(route.step().arrived,false);
   const dir=mkdtempSync(join(tmpdir(),'koop-suit-')),bin=join(dir,'suit');
   const suit=makeSuit(),still=makeSuit();
   try {
-    execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror','-O1',
+    compile(['-std=c++17','-Wall','-Wextra','-Werror','-O1',
       fileURLToPath(new URL('../../../apps/unreal/BuildTools/suit.cpp',import.meta.url)),'-o',bin],{stdio:'inherit'});
     for (const n of limbs) still.userData[n].rotation.set(rest[n][0],0,rest[n][1]);
     still.updateMatrixWorld(true);

@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import {Group,Vector3} from '../src/three-ns.js';
+import {airports} from '../public/airports/layout.js';
+import {hubOf} from '../public/airports/hub-flights.js';
+import {hubs} from '../public/airports/hub-walk.js';
+import {GROUND} from '../public/airports/hubs.js';
+import {passengerTrip} from '../public/airports/service.js';
+import {boarding,jetX,elbow} from '../public/airports/boarding.js';
+
+const noop=()=>{};
+const destinations=airports.filter(a=>a.code==='GMP'||a.code==='ICN');
+
+// Take a real passenger journey from the departure stand, walk the
+// destination bridge and read the route shown by the arrivals guide.
+function arrive(from,terminal,to,slot,checked=true){
+  const tag=checked?'KO000037':null;
+  const pass={bag:checked?'sent':'hand',tag};
+  const pos=new Vector3(),st={pos,mode:'walk',tpFrom:1,airTrip:terminal.hub?pass:null};
+  const run={at:120,slot,number:'KO101',dest:to};
+  let now=run.at;
+  const time={now:()=>now*1000};
+  const ride=st.airRide=passengerTrip(st,from,terminal,run,noop,time,null,null,tag);
+  const t=ride.route.target,h=hubOf(to.abroad?from:to,t.hub);
+  // The stand may already be showing another flight when the rider leaves.
+  const stand={t,hub:h,d:jetX,extend:noop,slot:slot+1};
+  const gate=boarding(h.field,[stand],()=>true,noop,time);
+  const loops=h.plan.belts.map(b=>b.f.at(b.s,b.t));
+  const view={S:{},loops,trail:noop};
+  const hall=hubs(h.field,{gate,show:noop,ui:{hide:noop},view:()=>view,time});
+  now+=ride.route.duration+1;
+  ride.step(.01,new Group(),()=>new Group(),{airport:gate},new Vector3(),()=>0);
+  assert.ok(!st.airRide && gate.inside);
+  function step(dx,dz){
+    const {x,z}=pos;
+    pos.x+=t.u*dx-t.v*dz;
+    pos.z+=t.v*dx+t.u*dz;
+    pos.y=hall.walk(pos,x,z,st,noop,.1);
+  }
+  step(-jetX,0);
+  step(0,-18-elbow);
+  assert.ok(st.airTrip.arrived && !gate.inside);
+  assert.equal(st.airTrip.tag,tag);
+  if(!checked){
+    assert.ok(!view.S.bag);
+    assert.equal(hall.next.key,'exit');
+    return;
+  }
+  const expected=loops[(slot+loops.length)%loops.length];
+  const bag=view.S.bag;
+  assert.equal(bag.f,expected,from.code+' to '+h.key+' flight slot '+slot);
+  // The renderer updates the suitcase position before the guide runs.
+  bag.at=bag.f.to(0,0);
+  assert.equal(hall.next.key,'belt');
+  assert.deepEqual(hall.next.goal,[...expected.to(3.4,0),GROUND]);
+}
+
+let halls=0,terminals=0;
+for(const from of airports)for(const t of from.terminals){
+  const h=hubOf(from,t);
+  if(h){
+    for(const slot of [-1,0,1,2])arrive(from,h.gates[0],{code:'NRT',abroad:true},slot);
+    arrive(from,h.gates[0],destinations.find(a=>a!==from),1);
+    terminals++;
+  }else{
+    for(const to of destinations){
+      for(const slot of [0,1,2])arrive(from,t,to,slot);
+      arrive(from,t,to,1,false);
+    }
+    halls++;
+  }
+}
+assert.equal(halls,14);
+assert.equal(terminals,4);
+console.log('[PASS] Flight-specific baggage belts and guide targets at four hub terminals');

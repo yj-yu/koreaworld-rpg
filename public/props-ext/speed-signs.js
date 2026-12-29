@@ -13,7 +13,7 @@ import { restCanvas } from '../lib/canvas-rest.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
 const R = 300, RLOW = 180, MAX = 160, AT = 22, MIN_L = 60;
 const forceLow = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
-export const VALUES = [30, 40, 50, 60, 70, 80, 90, 100, 110];
+export const VALUES = [30, 40, 50, 60, 70, 80, 90, 100, 110, 20];
 export const roadSig = rs => { let h = 2166136261; for (const r of rs) for (let i = 0; i < r.length; i += 7) h = Math.imul(h ^ Math.round(r[i] * 10), 16777619); return (h >>> 0).toString(36) + ':' + rs.length; };
 // one map road row [class, width, x0, z0, x1, z1, ...] -> per driving direction a list of candidate spots [x, z, ux, uz] (road points
 // AT, AT + 10 and AT + 20 m in while in the first half, travel direction); the first that passes the kerb checks is used
@@ -30,13 +30,16 @@ export function signSpots(row, oneWay) {
   return oneWay ? [fw] : [fw, bw];
 }
 
-// 3 x 3 atlas of sign faces: white disc, red ring, black numerals (Korean regulatory sign 224)
+// Ten 160 px discs in the old 480 x 480 pixel budget. Crop just 8 px of red
+// at top and bottom. ClampToEdge supplies the rest of the rim on the circular
+// mesh. The white centre (radius 62.4) and numerals keep their full resolution.
+const FACE = 160, HEIGHT = 144;
 function faceTexture(THREE) {
-  const S = 160, cv = document.createElement('canvas'); cv.width = cv.height = S * 3;
+  const S = FACE, cv = document.createElement('canvas'); cv.width = S * VALUES.length; cv.height = HEIGHT;
   const x = cv.getContext('2d');
   x.textAlign = 'center'; x.textBaseline = 'middle';
   VALUES.forEach((v, k) => {
-    const cx = (k % 3) * S + S / 2, cy = Math.floor(k / 3) * S + S / 2;
+    const cx = (k + .5) * S, cy = HEIGHT / 2;
     x.fillStyle = '#d4211a'; x.beginPath(); x.arc(cx, cy, S / 2, 0, 7); x.fill();
     x.fillStyle = '#fff'; x.beginPath(); x.arc(cx, cy, S / 2 * .78, 0, 7); x.fill();
     x.fillStyle = '#111'; x.font = 'bold ' + (v >= 100 ? 54 : 68) + 'px "Noto Sans KR","Helvetica Neue",Arial,sans-serif'; x.fillText(String(v), cx, cy + 3, S * .66);
@@ -111,12 +114,12 @@ export function createSpeedSigns({ THREE }, scene) {
       s.uniforms.uSheen = sheen;
       s.vertexShader = s.vertexShader
         .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color.rgb;\n#endif')
-        .replace('#include <uv_vertex>', '#include <uv_vertex>\n#if defined(USE_MAP) && defined(USE_INSTANCING_COLOR)\nfloat cI = floor(instanceColor.r + .5);\nvMapUv = uv.x >= 0. ? vec2((mod(cI, 3.) + uv.x) / 3., 1. - (floor(cI / 3.) + 1. - uv.y) / 3.) : vec2(-1.);\n#endif');
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\n#if defined(USE_MAP) && defined(USE_INSTANCING_COLOR)\nfloat cI = floor(instanceColor.r + .5);\nvMapUv = uv.x >= 0. ? vec2((cI + uv.x) / ' + VALUES.length + '., .5 + (uv.y - .5) * ' + (FACE / HEIGHT) + ') : vec2(-1.);\n#endif');
       s.fragmentShader = 'uniform float uSheen;\n' + s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\nif (vMapUv.x >= 0.) diffuseColor *= texture2D(map, vMapUv);\n#endif')
         // retroreflective sheeting: after dark it sends headlights and street light back, as the big guide signs do (amount by eye)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_MAP\nif (vMapUv.x >= 0.) totalEmissiveRadiance += diffuseColor.rgb * uSheen;\n#endif');
     };
-    mat.customProgramCacheKey = () => 'speed-signs-2';
+    mat.customProgramCacheKey = () => 'speed-signs-3';
     mesh = new THREE.InstancedMesh(roadModel(THREE, 'speed'), mat, MAX); mesh.name = 'speed-signs'; mesh.frustumCulled = false; mesh.castShadow = true;
     mesh.setColorAt(0, col.setRGB(0, 0, 0));
     levels = roadLevels(THREE, scene, mesh, 'speed', true);

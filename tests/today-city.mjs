@@ -58,6 +58,47 @@ const day = 864e5, t0 = Date.UTC(2026, 9, 3, 3);
   assert.deepEqual(tele.pop(), [local.x, local.z, local.name]);
   assert.ok(!cd.todayCard(local.x, local.z, date + day).state.markets.includes(local.name));
 }
+// The arrival radius is not a district boundary. All published market pins
+// must survive a trip from the owning town and lead to its card on arrival.
+{
+  const { loadAreas } = await import('../scripts/regional-services/areas.mjs');
+  const geo = loadAreas(), directory = JSON.parse(rd('public/data/market-directory.json')).rows;
+  const observed = new Map();
+  for (const city of cd.core.cities) {
+    for (let d = 1; d <= 10; d++) {
+      const now = Date.UTC(2026, 9, d, 3), state = cd.todayState(city, now);
+      const radio = cd.radioState(city, ...at(city.id), now);
+      assert.equal(radio.market, state.markets[0] || null, city.id);
+      for (const name of state.markets) {
+        const key = name + '/' + d;
+        assert.ok(!observed.has(key), 'duplicate town listing: ' + key);
+        observed.set(key, city);
+      }
+    }
+  }
+  const before = cd.core.stampCount();
+  for (const m of mk.markets) {
+    const district = geo.names[geo.at(m.x, m.z)].replace(/^전남광주 /, '전남 ');
+    const registered = directory.find(row => row[0] === m.name && (row[6] & 32));
+    if (registered) assert.ok(district.startsWith(registered[1]), m.name);
+    for (const digit of m.ds) {
+      const city = observed.get(m.name + '/' + (digit || 10));
+      assert.ok(city && (district === city.id || district.startsWith(city.id + ' ')), m.name + ' in ' + district);
+      const now = Date.UTC(2026, 9, digit || 10, 3);
+      const card = cd.todayCard(m.x, m.z, now);
+      assert.equal(card.title, '📰 오늘의 ' + city.name);
+      assert.equal(card.state.markets[0], m.name);
+      const closed = cd.todayCard(m.x, m.z, now + day);
+      assert.equal(closed.title, card.title);
+      assert.ok(!closed.state.markets.includes(m.name));
+      assert.ok(closed.state.markets.length || closed.state.nextMarket);
+      card.btns[0][1]();
+      assert.deepEqual(tele.pop(), [m.x, m.z, m.name]);
+    }
+  }
+  assert.equal(observed.size, mk.markets.length * 2);
+  assert.equal(cd.core.stampCount(), before);
+}
 let [x, z] = at('부산'), c = cd.todayCard(x, z, t0), st = c.state;
 assert.equal(c.title, '📰 오늘의 부산');
 const K = kstYMD(t0), bs = CITY_DATA.cities.find(q => q.id === '부산'), sn = sunTimes(bs.lat, bs.lon, K.y, K.m, K.d);

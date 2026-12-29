@@ -771,6 +771,44 @@ try {
   await attach('ultra');
   assert.equal(sample(14).gestures.length,12);
   game.st.pos.x=30;assert.equal(step(.05,false).gestures,undefined,'out of range');
+  game.st.pos.x=0;
+  {
+    const seller=actor(32,0),customer=actor(33,1);
+    const role=(a,kind,peer,speaking)=>a.circle={key:'mk:1,1:2',kind,peer,speaking,age:.54,length:2.25,emphasis:true};
+    role(seller,'vendor',customer,true);
+    role(customer,'customer',seller,false);
+    actors(seller,customer);
+    const sale=sample(10);
+    const arm=(f,i,name)=>assert.equal(byIndex(f,i)?.[1],cues[name][0],name);
+    const speaks=(f,i)=>assert.deepEqual((f.gestures||[]).filter(g=>g[6]>0).map(g=>g[0]),[i]);
+    speaks(sale,0);arm(sale,0,'talk_both');
+    seller.circle.age=customer.circle.age=1.4;
+    const thinking=sample(10);
+    speaks(thinking,0);arm(thinking,1,'think');
+    seller.carry={w:.1};customer.sbg=1;
+    const laden=sample(12);
+    arm(laden,0,'talk_hand');
+    assert.equal(byIndex(laden,0)[2],-1);
+    assert.deepEqual(hands(laden),[0]);
+    seller.circle.speaking=false; customer.circle.speaking=true;
+    const answer=sample(12);
+    speaks(answer,1);arm(answer,1,'talk_hand');
+    assert.equal(byIndex(answer,1)[2],1);
+    const silent=()=>assert.ok(!sample(12).gestures?.some(g=>g[4]||g[6]));
+    customer.gesture='phone';silent();
+    customer.gesture='none';seller.circle.key='mk:1,1:3';silent();
+    seller.circle.key=customer.circle.key;customer.x=4;silent();
+    actors(customer);silent();
+    seller.carry=null;customer.sbg=0;customer.x=1;
+    role(seller,'guardian',customer,false);
+    role(customer,'pupil',seller,true);
+    customer.npc.age=10;customer.circle.wave=true;customer.gaitMode=-3;
+    actors(seller,customer);
+    const hello=sample(13);
+    speaks(hello,1);assert.ok(!byIndex(hello,1)?.[4],'the base wave keeps its hand');
+    customer.circle.wave=false;customer.gaitMode=0;
+    arm(sample(14),1,'talk_hand');
+  }
   console.log('[PASS] PC conversation turns, third speaker, walking companions, interruptions and distance budgets');
 } finally {
   delete globalThis.__koopDetail;delete globalThis.__koopConversations;

@@ -1,6 +1,8 @@
 // Exercise both languages with the shipped modal, styles and monthly data.
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { CITY_DATA } from '../../public/journey/city-data.js';
+import { xz } from '../lib/korea-cells.mjs';
 import { chromium } from 'playwright';
 
 const root = new URL('../../public/', import.meta.url);
@@ -30,16 +32,21 @@ try {
     await page.goto('https://local.test/');
     await page.addScriptTag({url:'/i18n/i18n.js'});
     if (en) await page.evaluate(() => window.__i18n.enable());
-    await page.evaluate(async () => {
+    const busan = CITY_DATA.cities.find(c => c.id === '부산');
+    const regions = busan.regions.map(([lat,lon]) => {
+      const [x,z] = xz(lon,lat);
+      return { x,z };
+    });
+    await page.evaluate(async regions => {
       const { openCultureCalendar } = await import('/journey/culture-calendar.js');
       window.visits = [];
       window.skews = 0;
       window.addEventListener('koop:skew', () => window.skews++);
       window.openArchive = () => openCultureCalendar({
-        position:{x:0,z:0},cities:[{id:'경남 창녕군',regions:[{x:100,z:200}]}],
+        position:{x:0,z:0},cities:[{id:'경남 창녕군',regions:[{x:100,z:200}]},{id:'부산',regions}],
         mark:(...args) => window.visits.push(args), travel:(...args) => window.visits.push(args)
       });
-    });
+    }, regions);
     assert.equal(reads,0);
     await page.evaluate(() => window.openArchive());
     const panel = page.locator('#culture-calendar');
@@ -71,6 +78,15 @@ try {
     release();
     await page.evaluate(() => window.openArchive());
     assert.equal(await months.count(),12);
+    await filters.first().selectOption('부산');
+    await filters.nth(1).selectOption('부산 강서구');
+    assert.equal(await panel.locator('.md-actions button').count(),0);
+    await filters.nth(1).selectOption('부산 수영구');
+    assert.equal(await panel.locator('.md-actions button').count(),2);
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await panel.locator('.md-actions button').last().tap();
+    assert.deepEqual(await page.evaluate(() => window.visits.at(-1)),[regions[1].x,regions[1].z,'부산 수영구']);
+    assert.equal(reads,5);
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('[PASS]', en ? 'en' : 'ko', 'culture calendar, retry, skew, cancellation and marking');

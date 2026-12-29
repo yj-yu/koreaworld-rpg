@@ -13,6 +13,7 @@ import { sceneBlock, sceneFiles, unpackScenes } from './scenes.mjs';
 import { worldFrame } from './frame.mjs';
 import { capabilities, frameWriter } from './layers.mjs';
 import { encodeFrame } from './protocol.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const root=mkdtempSync(join(tmpdir(),'koop-scene-'));
 const read=id=>readFileSync(join(root,'Scene_'+id+'.ksb'));
@@ -331,7 +332,7 @@ try {
     ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer',
       ...(process.platform==='linux'?['-no-pie']:[])] : ['-O3'];
   const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/scenes.cpp',import.meta.url));
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe],{stdio:'inherit'});
+  compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe],{stdio:'inherit'});
   await fixture(exe);
   if (process.argv.includes('--ride')) {
     const { ride }=await import('./check-scene-trip.mjs');

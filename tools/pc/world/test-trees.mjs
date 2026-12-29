@@ -13,6 +13,7 @@ import { manifest,locate,openMap } from './terrain.mjs';
 import { forest,treeAssets } from './trees.mjs';
 import { surfaceAt } from '../surface.mjs';
 import { propIds } from './landmarks.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const dir=mkdtempSync(join(tmpdir(),'koop-trees-'));
 const fixtures=[];
@@ -150,7 +151,7 @@ try {
   const flags=process.argv.includes('--sanitize')?['-O1','-fsanitize=address,undefined',
     '-fno-sanitize-recover=all','-fno-omit-frame-pointer']:['-O3'];
   const bin=join(dir,process.platform==='win32'?'trees.exe':'trees');
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
+  compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
   execFileSync(bin,fixtures,{stdio:'inherit'});
 } finally {
   source.close();

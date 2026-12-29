@@ -30,6 +30,17 @@ export function encode({ kind, x, z, yaw = 0, look = 0, long, rows, ring, kerb =
   return kind === 'tree' ? [...head, look, dm(high)] : [...head, look];
 }
 
+export function validRow(row) {
+  const kind = KINDS[row[2]];
+  if (!kind) return false;
+  if (kind === 'lawn' || kind === 'flowers') {
+    const coords = row.length - (kind === 'lawn' ? 5 : 6);
+    return coords >= 6 && coords % 2 === 0;
+  }
+  if (ROWS.has(kind)) return row.length === 7;
+  return row.length === (kind === 'tree' || LONG.has(kind) ? 6 : 5);
+}
+
 function outline(row, from, x, z, yaw) {
   const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
   const P = unpackPoints(row, from, (row.length - from) / 2, x, z).map(([a, b]) => [c * (a - x) - s * (b - z), s * (a - x) + c * (b - z)]);

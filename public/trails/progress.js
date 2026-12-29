@@ -80,7 +80,11 @@ function makeLine(points, reverse) {
           // to the start afterwards. Break ties only within reach.
           if (Math.abs(distance2 - reachable) <= 1e-10) {
             const expected = previous.alongM + (motion ? previous.pace * elapsed : 0);
-            if (Math.abs(along - expected) >= Math.abs(localAlong - expected)) continue;
+            const gap = Math.abs(along - expected) - Math.abs(localAlong - expected);
+            // At the tip of a retraced spur a pause resets the pace. On
+            // departure both arms are equally close in space and distance
+            // along the route. Continue in the chosen traversal direction.
+            if (gap >= 0 && !(motion && !previous.pace && gap <= 1e-8 && along > localAlong)) continue;
           } else if (distance2 > reachable) continue;
           reachable = distance2;
           localAlong = along;
@@ -199,5 +203,15 @@ export function createProgress(points, { reverse = false, cycling = false } = {}
     };
   }
 
-  return { update, lengthM };
+  // While guidance owns the same pin, an unchanged fix can keep its
+  // snapshot. Advance the clock so resting never banks extra travel speed.
+  function hold(x, z, timeMs) {
+    if (!previous || previous.offRoute || previous.x !== x || previous.z !== z ||
+        !(timeMs > previous.timeMs && timeMs - previous.timeMs <= 10000)) return false;
+    previous.timeMs = timeMs;
+    previous.pace = 0;
+    return true;
+  }
+
+  return { update, hold, lengthM };
 }

@@ -146,7 +146,8 @@ const farJs = readFileSync(new URL('../public/app-ext/far-shadow.js', import.met
 assert.match(farJs, /import \{ patchCloud, createCloudShade \} from '\.\/cloud-shade\.js';/);
 assert.ok(farJs.indexOf('patchCloud(THREE.ShaderChunk)') > farJs.indexOf('if (!patchChunks(THREE.ShaderChunk))'), 'after the far shade is in the text');
 assert.ok(farJs.indexOf('clouds?.update(x, z, altitude, dir, now)') > 0 && farJs.indexOf('clouds?.update(x, z, altitude, dir, now)') < farJs.indexOf('glow?.update?.(x, y, z, now'), 'before the glow');
-assert.match(farJs, /createCloudShade\(\{ THREE, scene, carrier: glow, shadows: \(\) => sun\.castShadow && renderer\.shadowMap\.enabled \}\)/, 'only where the sun draws shadow maps');
+assert.match(farJs, /createCloudShade\(\{ THREE, scene, carrier, shadows: \(\) => sun\.castShadow && renderer\.shadowMap\.enabled \}\)/, 'only where the sun draws shadow maps');
+assert.match(farJs, /carrier = gpu \? \{ light: \{ .* \} \} : glow;/, 'on WebGPU the map does not travel in the light');
 const glowJs = readFileSync(new URL('../public/app-ext/street-glow.js', import.meta.url), 'utf8');
 assert.match(glowJs, /decay: -1, map: target\.texture/); assert.match(glowJs, /return \{\n    light, target,/);
 // by day the glow hands the slot to the shade of buildings only where the sun draws no shadow map, and marks it with a decay of -2

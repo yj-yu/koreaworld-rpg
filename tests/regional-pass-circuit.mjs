@@ -136,11 +136,34 @@ function resume() {
 const stopped = await resume();
 stopped.stop();
 assert.deepEqual(store.ids,[a.id,b.id]);
+const snapshots = [];
+ctx.save = ()=>snapshots.push(structuredClone(saved));
 const again = await resume();
 assert.equal(again.step(again.active.x,again.active.z),true);
+assert.equal(snapshots.length,1);
+assert.deepEqual(snapshots[0].passPlan,{category:'delivery',ids:[b.id]});
+assert.ok(snapshots[0].passStamps.includes(a.id));
+assert.ok(!('passTrip' in snapshots[0]));
 assert.deepEqual(store.ids,[b.id]);
 assert.equal(map.dest.label,'manual');
 assert.equal(again.step(0,0),false);
+// Completing the only planned route clears the list in the same write,
+// including when the stamp has already been collected.
+for (const [category,base] of [['tourism',sites],['trails',walks],['bus',buses],['ferry',ferries],['delivery',deliveries]]) {
+  for (const {id,stops} of base) {
+    const state = {
+      passTrip:{category,id,index:stops.length-1},
+      passPlan:{category,ids:[id]},
+      passStamps:[id]
+    };
+    const commits = [];
+    const trip = await connect({...ctx,saved:state,save:()=>commits.push(structuredClone(state))});
+    assert.ok(trip.active,id);
+    assert.ok(trip.step(trip.active.x,trip.active.z));
+    assert.deepEqual(commits,[{passStamps:[id]}],id);
+    trip.dispose();
+  }
+}
 console.log('Regional plans for',count,'possible starting routes passed');
 
 // All 48 preferred second legs strand the player. A less attractive

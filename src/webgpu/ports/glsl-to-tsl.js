@@ -9,7 +9,7 @@
 import { pixelStep } from '../light/pixel.js';
 import { noise, NOISE, ROOM } from './noise-table.js';
 import * as TSL from 'three/tsl';
-import { Color, DataArrayTexture, DataTexture, Matrix3, Matrix4, Vector2, Vector3, Vector4 } from 'three/webgpu';
+import { Color, DataArrayTexture, DataTexture, DepthTexture, Matrix3, Matrix4, Vector2, Vector3, Vector4 } from 'three/webgpu';
 
 const { Fn, If, Loop, Break, Continue, Discard, select, uniform, buffer, texture } = TSL;
 
@@ -176,12 +176,16 @@ const leaves = s => !!s && (s.k === 'return' || s.k === 'discard' || s.k === 'bl
 const live = new WeakMap(), blank = {};
 const sharedNode = (u, key, make) => { let m = live.get(u); if (!m) live.set(u, m = new Map()); if (!m.has(key)) m.set(key, make()); return m.get(key); };
 export const blankTexture = array => blank[array] ||= Object.assign(array ? new DataArrayTexture(new Uint8Array(4), 1, 1, 1) : new DataTexture(new Uint8Array(4), 1, 1), { needsUpdate: true, name: 'not loaded' });
+// A shader that was built to read a depth picture takes nothing else. WebGPU throws the whole frame away over one such object.
+let blankDepth = null;
+const noDepth = () => blankDepth ||= Object.assign(new DepthTexture(1, 1), { name: 'no depth yet' });
 const ZERO = { float: () => 0, int: () => 0, bool: () => false, vec2: () => new Vector2(), vec3: () => new Vector3(), vec4: () => new Vector4(), mat3: () => new Matrix3(), mat4: () => new Matrix4() };
 export function textureNode(u, array = false) {
   return sharedNode(u, 'texture' + array, () => {
     const node = texture(blankTexture(array));
-    // Textures arrive after the first draw. A getter keeps the node on the current one.
-    Object.defineProperty(node, 'value', { get: () => u.value || blankTexture(array), set() {} });
+    // Textures arrive after the first draw, and some go again. A getter keeps the node on the current one.
+    let deep = false;
+    Object.defineProperty(node, 'value', { get: () => { const t = u.value; if (t) deep = t.isDepthTexture === true; return t || (deep ? noDepth() : blankTexture(array)); }, set() {} });
     return node;
   });
 }

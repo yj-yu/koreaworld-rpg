@@ -130,3 +130,55 @@ assert.equal(draws, 3);
 assert.ok(verifyCourse({ x: 0, z: 0 }, bend, elbow).length);
 assert.equal(seaward(0, 0, (x, z) => Math.hypot(x, z) < 100 || Math.hypot(x, z) > 111), null);
 console.log('[PASS] fishing routes', { routes, turns });
+
+// The first boat has a valid route but a fenced shore. Continue to a
+// second berth without another teleport and never select the fence.
+{
+  const boats = [{ x: 0, z: 0 }, { x: 75, z: 0 }];
+  let landed, count = 0;
+  globalThis.__game = {
+    portBoats: { nearest: (x, z, n, accept) => boats.filter(b => accept(b.x, b.z)).slice(0, n) },
+    teleport: async () => { count++; },
+    coverAt: (x, z) => z > -4 ? 3 : 0,
+  };
+  const c = {
+    st: { mode: 'walk', pos: { set(x, y, z) { landed = { x, z }; } } },
+    coll: { hits: ({ x }) => x < 40 }, ground: () => 0, surf: () => 0,
+  };
+  const work = create(c, { me: () => boats[0], here() {} });
+  await work.go();
+  assert.equal(count, 1);
+  assert.equal(work.rest().x, boats[1].x);
+  assert.ok(landed.z <= -4 && Math.abs(landed.x - boats[1].x) < 12);
+  work.stop();
+}
+
+// A blocked launch must not disqualify the working boats on the other
+// side of the same breakwater. Use the actual 40 m coast for both checks.
+taken.clear();
+let recovered = 0;
+for (const start of fishing) {
+  if (seaward(start.x, start.z, water)) continue;
+  const visits = [];
+  let bank, ready = false;
+  globalThis.__game = {
+    portBoats: { nearest: reference },
+    teleport: async (x, z) => visits.push([x, z]),
+    coverAt: (x, z) => water(x, z) ? 3 : 0,
+  };
+  const c = {
+    st: { mode: 'walk', pos: { set(x, y, z) { bank = { x, z }; } } },
+    ground: () => 0, surf: () => 0,
+  };
+  const work = create(c, { me: () => start, here: () => { ready = true; }, keys: a => a });
+  await work.go();
+  if (ready) {
+    const { x, z } = work.rest();
+    assert.ok(!water(bank.x, bank.z) && Math.hypot(x - bank.x, z - bank.z) <= 12.001);
+    verifyCourse({ x, z }, seaward(x, z, water), water);
+    if (visits.length === 1 && Math.hypot(start.x - x, start.z - z) <= 400) recovered++;
+  } else assert.deepEqual(visits.at(-1), [start.x, start.z]);
+  work.stop();
+}
+assert.ok(recovered >= 20, 'nearby working berths should be kept');
+console.log('[PASS] local alternatives at blocked launches', recovered);

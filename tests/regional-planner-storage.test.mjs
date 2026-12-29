@@ -111,3 +111,17 @@ test('estimated loop trips preserve all earlier visits when widening mid-route',
     assert.deepEqual([...elapsed], Array.from({ length: count }, (_, i) => i));
   }
 });
+
+test('prefix offsets include the last boarding across byte and word boundaries', () => {
+  for (const count of [255, 256, 65535, 65536]) {
+    // Repeated visits to the first platform fill the prefix. The last
+    // platform with service has a single call, followed by empty bays.
+    const loop = route([...Array(count - 1).fill(0), 1], [600], Array(count).fill(0));
+    const feeder = route([3, 4], [615], [0, 4]);
+    const planner = createPlanner({ stops, routes: [loop, feeder] });
+    assert.deepEqual(planner.board(3, 610).map(row => [row.route, row.index, row.depart]), [[1, 0, 615]]);
+    assert.deepEqual(planner.board(2, 610), []);
+    assert.deepEqual(planner.board(5, 610), []);
+    assert.equal(planner.plan(3, 4, 610, { maxTransfers: 0 }).arrive, 619);
+  }
+});

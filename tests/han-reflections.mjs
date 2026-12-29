@@ -89,7 +89,10 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
   reflected();
   target.samples=0; unbound(); // stale ready flag on a reused target
   target.samples=4; reflected();
+  // WebGPU draws the world without samples and hands over the finished picture of the last frame.
+  target.samples=0; mirror.resolved=true; reflected();
   mirror.ready=false; unbound();
+  target.samples=4; delete mirror.resolved;
   mirror.ready=true; reflected();
   cam.position.y=600; unbound();
   // The release build must not strip the copy: phones would get a black river.
@@ -208,20 +211,38 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
   // Looking to either side of Mapo from Yeouido used to submit its entire
   // deck (over 130k triangles) even though the bridge was outside the view.
   const camera=new PerspectiveCamera(65,844/390,.3,24e3), point=new Vector3();
-  camera.position.set(-4659,18.19,4504.57);
-  for(const angle of [30,240,0]) {
-    camera.rotation.set(8*Math.PI/180,angle*Math.PI/180,0,'YXZ');
+  // The station order differs from the construction order. Every quad
+  // must still appear exactly once and keep its original winding.
+  const g=concrete.geometry, indices=g.index.array, seen=new Uint8Array(g.attributes.position.count/4);
+  assert.equal(indices.length,seen.length*6);
+  for(let i=0;i<indices.length;i+=6) {
+    const j=indices[i];
+    if(j%4 || j>=seen.length*4 || seen[j/4]++ || indices[i+1]!==j+1 || indices[i+2]!==j+2 ||
+        indices[i+3]!==j || indices[i+4]!==j+2 || indices[i+5]!==j+3) assert.fail('deck quad '+i);
+  }
+  for(const angle of [30,240,0,'north','south']) {
+    const onDeck=typeof angle==='string';
+    if(onDeck) {
+      // Looking along either carriageway used to submit all of Mapo.
+      const dir=angle==='north'?1:-1;
+      const x=mapo.x1+675*mapo.ux,z=mapo.z1+675*mapo.uz;
+      camera.position.set(x,22,z);
+      camera.lookAt(x+dir*300*mapo.ux,20,z+dir*300*mapo.uz);
+    } else {
+      camera.position.set(-4659,18.19,4504.57);
+      camera.rotation.set(8*Math.PI/180,angle*Math.PI/180,0,'YXZ');
+    }
     camera.updateMatrixWorld();
     const view=new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     for(const mesh of [concrete,steel]) {
       const g=mesh.geometry, attr=g.attributes.position;
       mesh.onBeforeRender(null,scene,camera,g,mesh.material);
       const {start,count}=g.drawRange;
-      if(mesh===concrete && angle) assert.ok(count>0 && count/3<65e3,'culled Mapo at '+angle);
+      if(mesh===concrete && angle) assert.ok(count>0 && count/3<(onDeck?125e3:65e3),'culled Mapo at '+angle);
       // A skipped quad must lie entirely beyond one plane. This also
       // checks the first and last indices when the view turns back.
       for(let i=0;i<g.index.count;i+=6) if(i<start || i>=start+count) {
-        const j=i/6*4;
+        const j=g.index.getX(i);
         let outside=false;
         for(const plane of view.planes) {
           let k=0;

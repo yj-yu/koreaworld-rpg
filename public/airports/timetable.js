@@ -68,7 +68,10 @@ function hourOf(key,start) {
     if(key==='ICNT2') {
       const near=inland();
       if(!list.length)list=near; // The international file may be unavailable independently.
-      else if(near.length)list=list.flatMap((f,i)=>i%3===2?[f,near[Math.floor(i/3)%near.length]]:[f]);
+      // Keep domestic slots even when only the international table loaded.
+      // A null row asks hub-flights for a game flight marked real: false.
+      else if(!near.length && list.length<3)list.push(null);
+      else list=list.flatMap((f,i)=>i%3===2?[f,near.length?near[Math.floor(i/3)%near.length]:null]:[f]);
     }
     hours.set(k,list);
   }

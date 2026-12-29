@@ -1,9 +1,10 @@
 import { piers } from './piers.js';
 import { hold, itineraries, minute, nearest } from './network.js';
 import { islandAtlas } from './atlas.js';
-import { activity, cargo, completed, openBook, rescue } from './log.js';
+import { activity, cargo, completed, openBook, rescue, rescueFrom } from './log.js';
 import { controls, liveBoard } from './view.js';
 import { prepare, remaining, nearby, displayTime, dayReturn, fromHere, follows } from './connections.js';
+import { localPier } from './return-window.js';
 import { returnView } from './return-view.js';
 import { boardView } from './port-board.js';
 
@@ -351,7 +352,8 @@ export function mount(root, ctx) {
       return;
     }
     root.replaceChildren();
-    const pos = ctx.position(), here = nearest(pos)?.id;
+    const pos = ctx.position(), meeting = nearest(pos), here = meeting?.id;
+    const shore = localPier(pos, meeting);
     revision = s.revision;
     if (!launched) {
       launched = true;
@@ -373,7 +375,7 @@ export function mount(root, ctx) {
       freight = !!s.plan.freight;
     }
     origin ||= here || s.trip?.to || (s.parcel?.crossed ? s.parcel.to : s.parcel?.from) ||
-      nearby(pos)[0]?.id || 'wando';
+      shore?.id || nearby(pos)[0]?.id || 'wando';
     const panel = ++ticket;
     if (sheet && !s.trip) return returnView(sheet, ctx, ui, s, {
       name, errors, navigate, draw, active: () => active() && !busy && panel === ticket,
@@ -417,7 +419,7 @@ export function mount(root, ctx) {
     if (!s.trip && here && ctx.openSection) {
       button(t('산지 장터에서 배송 확인'), () => { if (active() && !busy) ctx.openSection('rural'); });
     }
-    const back = rescue(s, pos);
+    const back = rescueFrom(s, shore);
     if (back && !s.trip && !confirming) button(t('육지로 가는 길'), () => {
       openSheet({ kind: 'home' });
     });

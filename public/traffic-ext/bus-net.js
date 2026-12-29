@@ -347,16 +347,24 @@ export function atCoachPoint(point, x, z) {
   return dx * dx + dz * dz <= 2000 ** 2;
 }
 
-export function remainingCoachCalls(run, ix) {
-  const r = run.r, first = nextCoachCall(run, ix), out = new Array(r.calls.length - first);
+// Scale the ordered passenger calls to the route's published game length.
+// The picker reuses one scratch list across all services at this stop.
+// A live bus still measures remaining travel from its current odometer.
+export function coachCallScale(r, ix, out, first) {
   let d = 0, previous;
   for (let i = 0; i < r.calls.length; i++) {
     const s = ix.s[r.calls[i]];
     if (previous) d += Math.hypot(s[1] - previous[1], s[2] - previous[2]);
-    if (i >= first) out[i - first] = { name: s[0], x: s[1], z: s[2], km: d };
+    if (first === undefined) out[i] = d;
+    else if (i >= first) out[i - first] = { name: s[0], x: s[1], z: s[2], km: d };
     previous = s;
   }
-  const factor = r.km * 1000 / Math.max(1, d);
+  return r.km * 1000 / Math.max(1, d);
+}
+
+export function remainingCoachCalls(run, ix) {
+  const first = nextCoachCall(run, ix), out = new Array(run.r.calls.length - first);
+  const factor = coachCallScale(run.r, ix, out, first);
   for (const s of out) s.km = Math.max(0, Math.round((s.km * factor - run.d) / 1000));
   return out;
 }

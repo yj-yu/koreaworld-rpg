@@ -987,6 +987,14 @@ Search for **Taechong-ri Houses, Unpha County** and look across the road at the 
 
 The 79 lots in the game follow the road grid and the grouping of red roofs visible from above. Their individual positions, number, contents and lighting are estimates. The old block on the northwest side keeps its mapped buildings. See the [photographs and placement notes](NORTH_PHOTOS.md#taechong-houses).
 
+### 광량만염전 / Kwangnyang Bay Salt Pans
+
+**광량만염전**을 찾으면 화도역 남쪽 소금밭의 흙길에 선다. 흰 버팀대가 줄지어 선 수로 오른편에는 짐자전거와 밀대를 든 염부가 있다. 비나 눈이 오거나 겨울이면 작업을 쉰다. 수로를 따라가서 왼쪽으로 돌면 손수레가 보인다. 열린 문을 지나 자루와 수문용 널빤지 사이로 들어갈 수 있다.
+
+Search for **Kwangnyang Bay Salt Pans** to reach the dirt track south of Hwado Station. Follow the ditch with the white braces. Look right for a bicycle and a worker drawing salt toward a pile. Work stops in winter, rain and snow. Turn left at the far end to find a barrow. Go through the open doors and walk between the sacks and the stacks of spare sluice boards.
+
+[사진과 추정 범위 / Photos and estimates](NORTH_PHOTOS.md#hwado-salt)
+
 ### 희천려관 / Huichon Hotel
 
 **희천려관**을 고르면 주차장 쪽에서 현관을 바라본다. 분홍색 발코니가 세 줄로 이어지고 오른쪽 푸른 유리벽에 려관 이름이 금빛으로 쓰여 있다. 계단 왼쪽의 깃대에서 벽을 따라가면 아래층 창 너머로 주름진 커튼이 보인다. 양옆의 경사로로 올라 중앙 현관의 바둑판무늬 가리개 앞까지 갈 수 있다.
@@ -1014,6 +1022,14 @@ Search **Haean Park, Rajin** to start on the approach from the square. Walk thro
 The path towards the sea forks around a rock garden. Both branches pass three diamond beds between rows of lamps. Flowers line the edges from spring to autumn. In winter look for the clipped hedges inside the pale kerbs.
 
 [사진과 위치 자료 / Photographs and location](NORTH_PHOTOS.md#haean-gate)
+
+### 단천청년역 / Tanchon Chongnyon Station
+
+**단천청년역**에서 푸른 철책의 문을 찾아보자. 나무판을 밟고 선로를 건너거나 시계 아래로 들어가 매표구를 지나갈 수 있다. 통로 끝은 계단과 경사로가 있는 뒷길이다. 시계는 게임 속 시간을 가리킨다. 낮에 날이 개면 나무 의자에 앉아 표를 들여다보는 승객도 보인다.
+
+Search for **Tanchon Chongnyon Station**. At the gap in the blue fence, follow the planks across the rails or go under the clock. A ticket window faces the passage to the rear steps and ramp. The hands keep game time. In dry daylight a passenger on a wooden bench looks up from his ticket.
+
+[사진과 추정 범위 / Photos and estimates](NORTH_PHOTOS.md#tanchon-station)
 
 ### 라진 바닷가 부두 / Rajin Waterfront Landing
 
@@ -1048,6 +1064,14 @@ The two arms follow the [photographs and satellite views](NORTH_PHOTOS.md#sinpho
 Search **Bipa Sightseeing Pier** to arrive north of the causeway. Follow the green boards past the white seal. Step through the gap in the right rail, turn by the rack of life jackets and climb to the open deck overlooking the water. The boat stays moored and the cabin is closed.
 
 [사진과 위치 자료 / Photographs and location](NORTH_PHOTOS.md#bipa-pier)
+
+### 무산시장 / Musan Market
+
+**무산시장**을 찾아 짐수레 옆의 푸른 글씨 아래로 들어가자. 맨 앞 알곡 매대에는 저울과 열린 자루가 있다. 낮에 쌀을 바가지로 떠 담는 상인과 장바구니를 든 손님을 볼 수 있다. 기둥 사이로 매달린 일곱 표지를 따라가면 옷감 매대 뒤로 둑 쪽 문이 보인다.
+
+Search for **Musan Market**. Go past the handcart and under the blue letters. Look for a scale and open sacks at the grain counter. During the day, a vendor scoops grain into a bag while a shopper looks over the sacks. Follow the seven hanging signs past the bolts of cloth to the gate on the embankment side.
+
+[사진과 추정 범위 / Photos and estimates](NORTH_PHOTOS.md#musan-market)
 
 ### 신의주 / Sinuiju
 

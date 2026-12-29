@@ -101,7 +101,10 @@ for (const category of ['tourism', 'trails']) {
   }
 }
 assert.ok(count >= 80 && visited.size >= 80);
-for (const area of ['전남 신안군', '충북 증평군', '강원 인제군', '제주 서귀포시']) {
+for (const area of [
+  '전남 신안군', '충북 증평군', '강원 인제군', '제주 서귀포시',
+  '강원 태백시', '경남 통영시', '경북 김천시', '전남 목포시', '전북 전주시', '충남 계룡시',
+]) {
   assert.ok(visited.has(area), 'missing region: ' + area);
 }
 console.log('[PASS]', count, 'regional journeys,', positions.length, 'visits and', visited.size, 'municipalities');

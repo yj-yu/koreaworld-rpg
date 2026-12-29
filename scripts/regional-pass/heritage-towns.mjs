@@ -163,4 +163,58 @@ export const selections = [
       ["21-33-0001090000000", "청주 청녕각", "Cheongnyeonggak Hall"],
     ],
   },
+  {
+    id: 'taebaek', area: '강원 태백시', city: 'Taebaek',
+    theme: '석장승에서 장성의 다리와 옛 등기소로', themeEn: 'Stone guardian, bridge and former registry',
+    stops: [
+      ["24-32-0000040000000", "태백산석장승", "Taebaeksan Stone Guardian"],
+      ["79-51-0001110000000", "태백 장성이중교", "Jangseong Double Bridge"],
+      ["79-51-0001660000000", "구 태백등기소", "Former Taebaek Registry Office"],
+    ],
+  },
+  {
+    id: 'tongyeong', area: '경남 통영시', city: 'Tongyeong',
+    theme: '향교에서 세병관과 충렬사로', themeEn: 'From the county school to Sebyeonggwan and Chungnyeolsa',
+    stops: [
+      ["21-38-0002180000000", "통영향교", "Tongyeong Confucian School"],
+      ["11-38-0003050000000", "통영 세병관", "Sebyeonggwan Hall"],
+      ["13-38-0002360000000", "통영 충렬사", "Chungnyeolsa Shrine"],
+    ],
+  },
+  {
+    id: 'gimcheon', area: '경북 김천시', city: 'Gimcheon',
+    theme: '신리 정려비와 봉황대, 김산향교', themeEn: 'Silli monument, Bonghwangdae and Gimsan school',
+    stops: [
+      ["31-37-0003870000000", "김천신리영천이씨정려비", "Silli Monument to the Yeongcheon Yi Clan"],
+      ["31-37-0000150000000", "봉황대", "Bonghwangdae"],
+      ["21-37-0004630000000", "김산향교", "Gimsan Confucian School"],
+    ],
+  },
+  {
+    id: 'mokpo', area: '전남 목포시', city: 'Mokpo',
+    theme: '옛 영사관에서 오포대와 은행까지', themeEn: 'From the former consulate to the noon gun and bank',
+    stops: [
+      ["13-36-0002890000000", "구 목포 일본영사관", "Former Japanese Consulate in Mokpo"],
+      ["31-36-0001380000000", "목포오포대", "Mokpo Noon Gun Platform"],
+      ["79-36-0000290000000", "구 호남은행 목포지점", "Former Mokpo Branch of Honam Bank"],
+    ],
+  },
+  {
+    id: 'jeonju', area: '전북 전주시', city: 'Jeonju',
+    theme: '전동성당과 두 배움터', themeEn: 'Jeondong Cathedral and two Confucian schools',
+    stops: [
+      ["13-35-0002880000000", "전주 전동성당", "Jeondong Cathedral"],
+      ["13-35-0003790000000", "전주향교", "Jeonju Confucian School"],
+      ["31-35-0000110000000", "반곡서원", "Bangok Confucian Academy"],
+    ],
+  },
+  {
+    id: 'gyeryong', area: '충남 계룡시', city: 'Gyeryong',
+    theme: '모원재에서 정려를 지나 염선재로', themeEn: 'From Mowonjae past the plaque to Yeomseonjae',
+    stops: [
+      ["31-34-0003080000000", "모원재", "Mowonjae Hall"],
+      ["31-34-0003380000000", "이심원충신정려현판", "Commemorative Plaque for Yi Sim-won"],
+      ["31-34-0003160000000", "염선재", "Yeomseonjae Hall"],
+    ],
+  },
 ];

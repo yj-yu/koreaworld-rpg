@@ -24,6 +24,22 @@ function readTest(name) {
 }
 const plan = (files, tests, read = readTest, manifests) => buildPlan(files, tests, read, manifests);
 
+for (const path of ['public/data/connection-rail/gyeongbuk.json', 'public/data/connection-local/gyeongbuk.json',
+  'scripts/journey/rail-connection-packs.mjs']) {
+  const selected = plan([path], undefined, () => '').selected;
+  assert.ok(selected.has('connection-onward.mjs') && selected.has('data-contracts.mjs'), path);
+}
+
+for (const path of ['public/bus/gyeonggi-south/t_-1_0.json', 'public/data/connection-local/gangwon.json',
+  'public/journey/connection-index.js']) {
+  const selected = plan([path], undefined, () => '').selected;
+  assert.ok(selected.has('connection-routes.mjs') && selected.has('connection-tours.mjs'), path);
+  assert.ok(selected.has('rural-ride-data.mjs'), path);
+}
+assert.ok(plan(['public/journey/islands/piers.js'], undefined, () => '').selected.has('connection-routes.mjs'));
+const tourPage = plan(['public/data/connection-tours/gyeonggi.json'], undefined, () => '').selected;
+assert.ok(tourPage.has('connection-tours.mjs') && tourPage.has('data-contracts.mjs'));
+
 // The generated school stop catalog uses dynamic URLs. Even one district
 // update needs both the deployment inventory and the ordered stop proof.
 const schoolPage = plan(['public/data/school-buses/209.json'], undefined, () => '').selected;
@@ -35,6 +51,14 @@ for (const path of ['public/journey/regional-pass/market-calendar.js', 'public/j
 }
 assert.ok(!plan(['public/journey/regional-pass/relay/areas.js'], undefined, () => '')
   .selected.has('regional-pass-payload.mjs'));
+
+// The school album loads its district files by content hash, without static imports.
+for (const path of ['public/journey/school-years/10a69ddbce6759a71ca4.json',
+  'public/journey/school-years/index.json', 'public/journey/city-data.js',
+  'scripts/regional-services/school_album.py', 'scripts/regional-services/school_source.py',
+  'scripts/regional-services/portal_source.py']) {
+  assert.ok(plan([path], undefined, () => '').selected.has('school-years.mjs'), path);
+}
 
 for (const path of ['public/journey/rural/index.js', 'public/journey/rural/villages/view.js',
   'public/data/village-programs/gw.json', 'data/places/village-programs.json', 'data/places/portal-regions.json',
@@ -214,6 +238,10 @@ for (const path of ['public/app-ext/kr-dongs.js', 'scripts/lib/power-plants-prov
 for (const [file, checks] of [
   ['public/data/social/korea-social.json', ['nationsim-tiles']],
   ['public/journey/rail-data.js', ['city-discovery', 'rail-atlas', 'rail-forecourts']],
+  ['public/data/small-stations.json', ['small-stations', 'rail-forecourts']],
+  ['public/props-ext/small-stations/mesh.js', ['rail-forecourts']],
+  ['public/props-ext/small-stations/data.js', ['rail-forecourts']],
+  ['public/journey/metro-services/lookup.js', ['metro-services', 'metro-services-ui', 'metro-collector']],
   ['public/journey/rail-points.js', ['rail-atlas', 'rail-journey-exits', 'rail-forecourts']],
   ['data/transit/rail-fronts.json', ['rail-travel', 'rail-atlas', 'rail-forecourts']],
   ['scripts/regional-trains/pack-forecourts.mjs', ['rail-travel', 'rail-forecourts']],

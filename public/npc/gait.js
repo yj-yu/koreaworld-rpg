@@ -22,7 +22,7 @@ export function turnStride(a, x, z, dt) {
 // Add the nod in radians so crossing from upright to stooped stays smooth.
 export function stepPosture(a, now, stoop, lift) {
   const q = a.pq = stoop > lift ? .5 + .49 * stoop : .49 * lift;
-  const nod = a.nodAt == null || a.nodAt <= now - .64 || a.nodAt > now ? 0 : Math.sin((now - a.nodAt) * Math.PI / .64) ** 2;
+  const nod = a.nodAt == null || a.nodAt <= now - .64 || a.nodAt > now ? a.circle?.nod || 0 : Math.sin((now - a.nodAt) * Math.PI / .64) ** 2;
   // 웃음: 1.3초 동안 고개와 어깨를 살짝 뒤로 젖히고 웃음 박자(초당 4.5번쯤, 추정)로 들썩인다
   const lt = a.lauAt == null ? -1 : now - a.lauAt, lau = lt < 0 || lt >= 1.3 ? 0 : Math.sin(lt * Math.PI / 1.3) ** 2;
   a.nodWeight = nod; a.lauW = lau; a.lauT = lt;

@@ -1,6 +1,6 @@
 // Geometry is local to the airfield. This keeps sub-metre paint and window
 // frames stable even at Jeju, over 450 km from the map's origin.
-export function batch(T,root,material) {
+export function batch(T,root,material,resetOnFinish=false) {
   // Only textured pavement samples UVs. Skip the staging array as well
   // as the GPU attribute for paint, terminal panels and bridge frames.
   const positions=[],colours=[],uv=material.map?[]:null,colour=new T.Color();
@@ -32,6 +32,12 @@ export function batch(T,root,material) {
     g.setIndex(new T.BufferAttribute(indices,1));
     // The unlit terminal light batch uses vertex colour alone.
     if(!material.isMeshBasicMaterial)normals(g,T);
+    // Terminal callbacks can outlive construction. The attributes now
+    // own copies, so release the staging arrays for single-use batches.
+    if(resetOnFinish) {
+      positions.length=colours.length=0;
+      if(uv)uv.length=0;
+    }
     const m=new T.Mesh(g,material);
     m.receiveShadow=true;
     root.add(m);

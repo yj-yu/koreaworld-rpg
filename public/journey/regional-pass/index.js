@@ -10,7 +10,8 @@ const sections = new Map([
 ]);
 
 export async function connect(ctx) {
-  const pass = createPass(ctx);
+  let store;
+  const pass = createPass(ctx,(category,id)=>store?.removeFromPlan(category,id));
   const book = bookmarks(ctx);
   let disposed = false, dialog, pending;
   function dispose() {
@@ -29,7 +30,6 @@ export async function connect(ctx) {
   const {category,id,index} = trip ?? {};
   const current = () => !disposed && ctx.saved.passTrip===trip &&
     trip?.category===category && trip?.id===id && trip?.index===index;
-  let store;
   if (!disposed && ctx.saved.passPlan) {
     const {planStore} = await import('./circuit.js');
     store = planStore(ctx);
@@ -42,18 +42,11 @@ export async function connect(ctx) {
 
   async function restoreOuting(trip,valid,signal=ctx.signal) {
     const {category,id,index} = trip;
-    const unchanged = () => valid() && !signal?.aborted && ctx.saved.passTrip===trip &&
-      trip.category===category && trip.id===id && trip.index===index;
     try {
-      const {provinceFor,loadProvince} = await import('./outings-data.js');
-      if (!unchanged()) return;
-      const region = provinceFor(id);
-      const data = region && await loadProvince(region,signal,id);
-      if (!unchanged()) return;
-      const route = data?.routes[0];
-      if (!route || !pass.start('outings',route,index,true)) pass.stop();
+      const {resumeOuting} = await import('./outings-data.js');
+      await resumeOuting(ctx,pass,trip,{category,id,index},valid,signal);
     } catch {
-      // A network failure must leave this save recoverable.
+      // Keep the save for retry.
     }
   }
   function open() {
@@ -360,11 +353,5 @@ export async function connect(ctx) {
     home();
     d.showModal();
   }
-  function step(x,z) {
-    const current = pass.active;
-    if (!current || !pass.step(x,z)) return false;
-    if (!pass.active) store?.finish(current.category,current.route.id);
-    return true;
-  }
-  return {open,step,dispose,stop:()=>pass.stop(),get active(){return pass.active;}};
+  return {open,step:pass.step,dispose,stop:()=>pass.stop(),get active(){return pass.active;}};
 }

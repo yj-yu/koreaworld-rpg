@@ -9,6 +9,37 @@ export const PICK_R = 120, WIDE_W = 7.2, MIN_LEN = 12, MIN_SEGS = 8;
 
 export const kstDay = (now = Date.now()) => { const d = new Date(now + 9 * 36e5); return { d: d.getUTCDate(), h: d.getUTCHours() + d.getUTCMinutes() / 60, key: d.toISOString().slice(0, 10) }; };
 
+// SEMAS directory and countryside stall names. The eight old save keys
+// are unique in the stall catalogue and are not themselves directory keys.
+const oldVisits = new Map([
+  ['간성전통시장', '간성시장'], ['양구중앙시장', '양구 중앙시장'],
+  ['동송전통시장', '동송시장'], ['의령시장', '의령전통시장'],
+  ['강진읍시장', '강진시장'], ['영암5일시장', '영암장'],
+  ['완도남양시장', '완도장'], ['무주시장', '무주반딧불시장'],
+]);
+const sharedStall = new Map([...oldVisits].map(([key, name]) => [name, key]));
+// Two independent directory entries in Eonyang share the same stalls.
+// An old stamp at the public market cannot prove a visit to the other entry.
+sharedStall.set('언양공설시장', '언양시장');
+
+export function marketVisitKey(anchor, stall) {
+  const key = sharedStall.get(stall.name);
+  if (!key || stall.name === anchor?.name) return stall.name;
+  if (key !== anchor?.name || stall.sido !== anchor.sd ||
+      stall.days.length !== anchor.ds.length || !anchor.ds.every(d => stall.days.includes(d)) ||
+      Math.hypot(stall.x - anchor.x, stall.z - anchor.z) >= 300) return null;
+  return key;
+}
+
+export function marketVisited(visits, key) {
+  return !!visits[key] || (oldVisits.has(key) && !!visits[oldVisits.get(key)]);
+}
+
+export function weeklyMarketKey(keys, key) {
+  const old = oldVisits.get(key);
+  return old && keys?.includes(old) ? old : key;
+}
+
 export function createMarketCore(data, toXZ) {
   const markets = data.markets.map(([name, sd, la, lo, ds], i) => { const [x, z] = toXZ(la, lo); return { i, name, sd, x, z, ds }; });
   // Do not build a Date and ISO string for each market on each proximity check.
@@ -35,10 +66,13 @@ export function createMarketCore(data, toXZ) {
   }
   const today = now => byDigit[digitAt(now)].slice();
   // r 안의 오늘 장(가장 가까운 것)
-  function nearToday(x, z, now, r = TOAST_R) {
+  // The city guide also needs the home district at a market between dates.
+  const nearToday = (x, z, now, r = TOAST_R) => nearest(byDigit[digitAt(now)], x, z, r);
+  const nearSite = (x, z, r) => nearest(markets, x, z, r);
+  function nearest(candidates, x, z, r) {
     if (!(r > 0)) return null;
     let b = null, bd = r * r;
-    for (const m of byDigit[digitAt(now)]) {
+    for (const m of candidates) {
       const dx = m.x - x, dz = m.z - z, d = dx * dx + dz * dz;
       if (d < bd) { bd = d; b = m; }
     }
@@ -74,5 +108,5 @@ export function createMarketCore(data, toXZ) {
   const layoutFit = road => (road.w >= WIDE_W ? layout(road) : Array.from({ length: STALLS_PER_SIDE }, (_, k) => {
     const a = (k - (STALLS_PER_SIDE - 1) / 2) * STALL_GAP; return [road.x + road.dx * a, road.z + road.dz * a, Math.atan2(road.dx, road.dz)];
   }));
-  return { markets, isDay, open, today, nearToday, layout, layoutFit, pickRoad, hours: data.hours };
+  return { markets, isDay, open, today, nearToday, nearSite, layout, layoutFit, pickRoad, hours: data.hours };
 }

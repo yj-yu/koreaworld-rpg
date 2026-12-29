@@ -102,6 +102,75 @@ await checkCameras({
       doors:[-25.51,-22.04].map(u=>[u,-27.15,0,1,1.654]), distance:2.18,
     }],
   },
+  'jeju-art-museum': {
+    closeViews:[
+      [[-7.07,26.08,0,1,2.77],.785,4.44],
+      [[-6.895,26.08,0,1,2.77],.78,1.7],
+    ],
+    doors: [-2.196,-.732,0,.732,2.196].map(x=>[-7.09+x,26.08,0,1,2.77]),
+    distance:4.6,
+    // Full extension outside the 1.35 m corner easing zone. Walks
+    // within this zone on both edges are in jeju-art-museum.mjs.
+    open:{passages:[-8.85,-7.09,-5.33].map(x=>[x,47.22,0,1,2.77])},
+    // Use the middle blade for the delayed load check. The shop
+    // already blocks a seven metre view behind the northernmost one.
+    posts:[-10.5,-17.32,-24.14,-3.68,3.14].map(x=>[x,47.98,0,1,2.606]),
+  },
+  'jeonbuk-art-museum': {
+    closeViews: [
+      [[29.4,32.27,0,1,1.16],.68,1.5],
+      [[-45.18,18.64,0,1,3.51],.68,1.5],
+    ],
+    doors: [-2.619,-1.9125,-.6375,0,.6375,1.9125,2.619].map(x=>[29.4+x,32.27,0,1,1.16]),
+    distance:4.6,
+    open:{passages:[[-54,15.55,0,1,3.96],[13.5,15.51,1,0,3.93],[.89,15.51,-1,0,3.93]]},
+    otherEntrances:[{
+      doors: [-2.619,-1.9125,-.6375,0,.6375,1.9125,2.619].map(x=>[-45.18+x,18.64,0,1,3.51]),
+      distance:4.6,
+    }],
+    posts:[[-3.37,18.22,.6,.8,3.51],[16.88,18.22,-.6,.8,3.49]],
+  },
+  'gyeongnam-art-museum': {
+    closeViews:[[[-4.785,7.65,0,1,1.14],.793,1.625]],
+    doors: [-10.04,-6.75,-3.46].flatMap(u=>[-.738,0,.738].map(k=>[u+k,7.65,0,1,1.14])),
+    distance:4.6,
+    open:{roof:[.8], passages:[48.95,55,61.4].map(u=>[u,6,0,1,0])},
+    posts:[[-13.96,11.26,.8,.6,1.14],[.436,11.26,-.8,.6,1.14]],
+  },
+  'gyeongbuk-library': {
+    closeViews:[[[-2.323,-18.45,0,-1,1.18],.639,1.706]],
+    doors: [-5.46,-2.2,1.06].flatMap(u=>[-.73,0,.73].map(k=>[u+k,-18.45,0,-1,1.18])),
+    distance:4.6,
+    otherEntrances:[{
+      doors: [-16.22,-13.82].flatMap(u=>[-.57,0,.57].map(k=>[u+k,-18.45,0,-1,5.86])),
+      distance:3.07,
+    }],
+  },
+  'chuncheon-animation-museum': {
+    closeViews:[
+      [[-1.231,7.287,.28,.96,1.973],.46,2.14],
+      [[0.453,7.29,0,1,1.973],.538,2.214],
+    ],
+    doors:[...[-3.433,-1.971,-.509,.953].map(u=>[u,7.29,0,1,1.973]),
+      [-1.24,7.29,.28,.96,1.973]], distance:4.27,open:{roof:[.8]},
+  },
+  'jinju-copyright-museum': {
+    doors: [-6.86,-5.48,-4.1,-2.72].map(v=>[46.76,v,1,0,1.54]), distance:4.78,
+    otherEntrances:[{
+      doors:[-3.555,-2.425].map(v=>[-38.39,v,-1,0,5.882]), distance:3.14,
+    }],
+  },
+  'paju-folk-archive': {
+    doors: [-1,0,1].flatMap(k=>[-.82,0,.82].map(q=>[2.39+k*4.29+q,20.91,0,1,2.33])),
+    posts:[[-6.73,26.22,0,1,2.33],[11.51,26.22,0,1,2.33]],
+    distance:4.68,
+  },
+  'ulsan-library': {
+    // Stand opposite the frame, handles and centres of all six leaves.
+    doors: [-11.35,-8.09,-4.83].flatMap(u=>
+      [-1.494,-.728,-.208,0,.208,.728,1.494].map(k=>[u+k,17.53,0,1,.342])),
+    distance:4.6,
+  },
   'yeosu-yeulmaru': {
     doors: [-18.34,18.34].map(d=>[19.61+d,35.51,0,1,5.31]),
     // Top landing of the stair between the two lower entrances.

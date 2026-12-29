@@ -3,7 +3,7 @@
 // the ones that nobody takes.
 import { CHANNELS, KEYS } from './body.js';
 import { OUTFITS, TONES, outfitNumbers } from './dress.js';
-import { FIGURE_NAMES, shapeOf } from './figures.js';
+import { FIGURES, FIGURE_NAMES, shapeOf } from './figures.js';
 import { TASK_NAMES, posesOf, solveAll } from './poses.js';
 
 export const CORNERS = 1008; // of an instance: 336 triangles
@@ -12,7 +12,7 @@ export const POSE = CHANNELS.length / 4; // texels of a key pose
 export const LOOP = POSE * KEYS; // texels of a task
 export const PER_LINE = Math.floor(CORNERS / LOOP); // tasks in a line of the texture
 
-const rows = []; // occupied texels only, one pair of arrays for each level of detail
+const rows = []; // occupied texels only, bodies can be shared by workers with different tools
 const all = 2 * FIGURE_NAMES.length;
 const FAR_PAIRS = Math.ceil((1 + FIGURE_NAMES.length) / FAR);
 
@@ -24,10 +24,7 @@ export function shapeAt(figure, near) {
 
 // Pack one figure during its preparation slice. The original positions
 // and normals are ordinary JS arrays and must not stay live between visits.
-function pack(figure, near) {
-  const corners = shapeOf(figure, near);
-  if (corners.length > CORNERS / (near ? 1 : FAR)) throw new Error(`${figure}: ${corners.length / 3} triangles are too many`);
-  const [pair, from] = shapeAt(figure, near);
+function pack(corners) {
   const positions = new Float32Array(corners.length * 4);
   const normals = new Float32Array(positions.length);
   for (let i = 0; i < corners.length; i++) {
@@ -41,13 +38,38 @@ function pack(figure, near) {
     normals[offset + 2] = c.n[2];
     normals[offset + 3] = c.colour;
   }
-  return { start: (pair * 2 * CORNERS + from) * 4, positions, normals };
+  return { positions, normals };
+}
+
+// Standard limbs depend on the cut of the clothes. Custom builders can
+// read the entire description, so keep those figures together.
+function row(figure, near, bodies) {
+  const f = FIGURES[figure];
+  const [pair, from] = shapeAt(figure, near);
+  const start = (pair * 2 * CORNERS + from) * 4;
+  let body, extra;
+  if (f.bare || f.legs || f.arms || typeof f.head !== 'string') {
+    body = pack(shapeOf(f, near));
+  } else {
+    const { head, loose, slim, vest, tool, thing } = f;
+    const key = [head, !!loose, !!slim, !!vest, near].join(',');
+    body = bodies.get(key);
+    if (!body) {
+      body = pack(shapeOf({ head, loose, slim, vest }, near));
+      bodies.set(key, body);
+    }
+    if (tool || thing) extra = pack(shapeOf({ bare: true, tool, thing }, near));
+  }
+  const count = (body.positions.length + (extra?.positions.length || 0)) / 4;
+  if (count > CORNERS / (near ? 1 : FAR)) throw new Error(`${figure}: ${count / 3} triangles are too many`);
+  return { start, body, extra };
 }
 
 /** Makes the shapes and the poses bit by bit, so that the first people do not hold up a frame */
 export function* prepare() {
+  const bodies = new Map();
   while (rows.length < all) {
-    rows.push(pack(FIGURE_NAMES[rows.length >> 1], rows.length % 2 === 0));
+    rows.push(row(FIGURE_NAMES[rows.length >> 1], rows.length % 2 === 0, bodies));
     yield;
   }
   yield* solveAll();
@@ -68,9 +90,14 @@ export const placeOf = task => [task % PER_LINE * LOOP, LINES.tasks + Math.floor
 export function shapeTexels() {
   const data = new Float32Array(CORNERS * LINES.all * 4);
   if (rows.length < all) for (const _ of prepare());
-  for (const { start, positions, normals } of rows) {
-    data.set(positions, start);
-    data.set(normals, start + CORNERS * 4);
+  for (const { start, body, extra } of rows) {
+    data.set(body.positions, start);
+    data.set(body.normals, start + CORNERS * 4);
+    if (extra) {
+      const offset = start + body.positions.length;
+      data.set(extra.positions, offset);
+      data.set(extra.normals, offset + CORNERS * 4);
+    }
   }
   data.set(outfitNumbers(), LINES.outfits * CORNERS * 4);
   TASK_NAMES.forEach((name, k) => {

@@ -2,7 +2,7 @@
 // check, security, passport control on international routes, the gate printed on the pass, then the bridge (boarding.js).
 // Arriving passengers walk back up the bridge, collect the suitcase downstairs and leave through the lobby.
 import { GROUND, UPPER, DEPTH, within, level } from './hubs.js';
-import { hubOf, upcoming, flight as flightOf } from './hub-flights.js';
+import { hubOf, upcoming, nextDomestic, flight as flightOf } from './hub-flights.js';
 import { local } from './layout.js';
 const { abs, max, min, hypot, atan2, sin, cos, round, ceil, floor } = Math;
 const turns = [[.77, .64, .77], [.77, -.64, .77], [.26, .97, .5], [.26, -.97, .5]];
@@ -253,7 +253,15 @@ export function hubs(field, api) {
       const back = api.gate.left; if (!back) return h;
       api.gate.left = null; const H = list.find(l => l.t === back.t.hub), [e, g] = local(H.t, p.x, p.z);
       if (!on) enter(H, who, [e, g, UPPER]); else { [d, k, y] = [e, g, UPPER]; who.hallEye = true; }
-      const J = trip(); if (back.arrived) { J.arrived = true; J.stage = 3; J.flight = null; aimKey = ''; const S = api.view(on).S; if (J.bag === 'sent') { const b = api.view(on).loops; S.bag = { on: 'loop', f: b[(back.slot || 0) % b.length], t: 0 }; } }
+      const J = trip();
+      if (back.arrived) {
+        J.arrived = true; J.stage = 3; J.flight = null; aimKey = '';
+        if (J.bag === 'sent') {
+          const { S, loops } = api.view(on);
+          const i = (back.slot ?? 0) % loops.length;
+          S.bag = { on: 'loop', f: loops.at(i), t: 0 };
+        }
+      }
       if (back.missed) { J.flight = null; J.stage = 3; J.leaving = true; aimKey = ''; say(toast, '비행기를 놓쳤습니다. 나가서 다음 편으로 다시 체크인하세요. 부친 짐은 돌려받습니다.', 'must'); if (J.bag === 'sent') { const b = api.view(on).loops; api.view(on).S.bag = { on: 'loop', f: b[0], t: 0 }; } }
       return field.y + y;
     }
@@ -268,7 +276,7 @@ export function hubs(field, api) {
     }
     const J = trip(), v = api.view(on), [e0, g0] = local(on.t, oldX, oldZ), [e1, g1] = local(on.t, p.x, p.z);
     if (crew() && !J.flight && !J.arrived && J.stage < 3) { // aircrew carry a pass for the next flight they can take
-      const r = upcoming(on, now(), api.real(), 60, 190).find(q => !q.dest.abroad); if (r) { checkIn({ ...r, bag: 'hand', seat: null }); J.stage = 3; say(toast, `${r.number}편 승무원 확인. ${r.gate}번 탑승구로 가세요`, 'must'); }
+      const r = nextDomestic(on, now(), api.real()); if (r) { checkIn({ ...r, bag: 'hand', seat: null }); J.stage = 3; say(toast, `${r.number}편 승무원 확인. ${r.gate}번 탑승구로 가세요`, 'must'); }
     }
     let dx = e1 - e0, dz = g1 - g0; d = e0; k = g0;
     if (busy || api.ui.open) dx = dz = 0;

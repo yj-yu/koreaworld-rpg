@@ -16,6 +16,7 @@ import { cues } from './gesture-cues.mjs';
 import { holdsPhone } from './handset.mjs';
 import { gestureBlock } from './social-motion.mjs';
 import { attachDetail,profile } from './detail.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const person=(arch,seed,x)=>({
   ...lookFor({sex:'남자',age:26},arch,seed,1.71),
@@ -506,7 +507,7 @@ try {
   const bin=join(dir,'closeup');
   const flags=process.argv.includes('--sanitize')
     ? ['-O1','-fsanitize=address,undefined','-fno-omit-frame-pointer','-fno-sanitize-recover=all']:['-O3'];
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
+  compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
   execFileSync(bin,[dir],{stdio:'inherit'});
   // Slot keys follow temporary IDs, never the order of the active array.
   game.npc.active.reverse();

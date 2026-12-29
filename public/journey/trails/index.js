@@ -6,6 +6,7 @@ import { button, credits, element, label, metres, muted, summary, title } from '
 
 const groups = {
   all: '모든 코스', open: '걷던 구간', done: '완주한 구간', new: '새로운 구간',
+  transit: '버스 정류장이 있는 구간',
   short: '2 km 이하', lookout: '전망대가 있는 길', linked: '연결 구간 시작점',
   hill: '산과 숲길', coast: '해안과 마을길', olle: '제주 올레',
   jiri: '지리산둘레길', peace: '평화누리길', island: '금오도 비렁길', cycle: '강변 자전거길', endpoints: '자전거도로 두 지점 찾기'
@@ -16,7 +17,7 @@ const field = 'font:inherit;min-height:44px;min-width:0;box-sizing:border-box;ba
 export function mount(root, ctx) {
   const { t } = ctx;
   let rows, request, release, disposed = false, page = 0, scroll = 0;
-  let planning = false;
+  let planning = false, served;
   const filters = { group: 'all', order: 'near', query: '' };
   function clear() {
     request?.abort();
@@ -168,8 +169,29 @@ export function mount(root, ctx) {
     if (planning) root.append(muted(t('시작할 구간을 고르면 걸을 시간과 오르막에 맞춰 일정을 나눠요.')));
     root.append(button(t('국토종주 자전거길 편의시설'), cycleStops));
     root.append(search, controls, counter, cards, credits(t));
+    let pending = false;
     function draw() {
-      const items = results(index, filters);
+      if (filters.group === 'transit' && !served) {
+        if (pending) return;
+        pending = true;
+        counter.textContent = t('불러오는 중');
+        cards.replaceChildren();
+        import('../trail-transit/packs.js').then(({ servedKeys }) => {
+          pending = false;
+          if (disposed || !ctx.current() || !root.contains(cards)) return;
+          served = servedKeys;
+          if (filters.group === 'transit') draw();
+        }, () => {
+          pending = false;
+          if (disposed || !ctx.current() || !root.contains(cards) || filters.group !== 'transit') return;
+          counter.textContent = t('여행 정보를 불러오지 못했어요.');
+          cards.replaceChildren(button(t('다시 시도'), draw));
+        });
+        return;
+      }
+      const items = filters.group === 'transit'
+        ? results(index.filter(item => served.has(item.row.key)), { ...filters, group:'all' })
+        : results(index, filters);
       const pages = Math.max(1, Math.ceil(items.length / pageSize));
       page = Math.min(page, pages - 1);
       cards.replaceChildren();

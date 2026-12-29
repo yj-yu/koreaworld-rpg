@@ -7,7 +7,7 @@
 import { COACH, createBusTiles, dayOf, countOf, minuteAt, joinCoach, joinTiles } from './bus-net.js';
 import { regionsNear } from './bases.js';
 import { busPath, snapStop } from './regional.js';
-import { atCoachPoint, remainingCoachCalls, replaceRideRoute } from './bus-net.js';
+import { atCoachPoint, coachCallScale, remainingCoachCalls, replaceRideRoute } from './bus-net.js';
 
 const { abs, ceil, floor, hypot, max, min, round } = Math;
 const NEAR = 2600, FAR = 9000;   // 이 안에 걸치는 타일을 받는다(m). FAR: 버스에 타 있을 때
@@ -753,22 +753,31 @@ export function createBusService({ origin, get }) {
     calls: (a, e) => { const p = passes[a.krt]; return !p || p.stop.has(e); },
     /** 정류장 길 e에서 고속버스로 갈 수 있는 곳 [{ name, km, kind, est, stops, across }] 가까운 차례 */
     places(e) {
-      const by = new Map(), ix = lists.get('coach')?.ix; if (!ix || !e) return [];
+      const by = new Map(), marks = [], ix = lists.get('coach')?.ix; if (!ix || !e) return [];
       // 큰 터미널은 길 양쪽에 정류장이 있고 떠나는 차가 한쪽에 몰린다. 건너편에서만 타는 곳도 across로 함께 알려 준다
       const [ex, ez] = point(e, e.stopS), side = new Map([[e, 0]]);
       for (const p of passes) if (p.coach) for (const o of p.stop.keys()) if (!side.has(o)) { const [x, z] = point(o, o.stopS); side.set(o, hypot(x - ex, z - ez) < 130 ? 1 : -1); }
       for (const across of [0, 1]) for (const [o, w] of side) if (w === across) for (const p of passes) {
         const c = p.coach && p.r.calls && p.stop.get(o); if (!takes(p, c)) continue;
-        const names = stopsOf(p.r), at = names.indexOf(p.r.stops.find(s => s.i === c.i)?.name), here = ix.s[p.r.calls[max(0, at)]];
-        names.forEach((name, i) => {
-          if (i <= at) return;
-          const id = p.r.calls[i], s = ix.s[id], n = i - at;
+        const calls = p.r.calls, boarding = p.r.stops.find(s => s.i === c.i)?.name;
+        const at = calls.findIndex(id => ix.s[id][0] === boarding);
+        if (at < 0) continue;
+        const here = ix.s[calls[at]];
+        // Both tariff endpoints use the same scale. Subtracting the live
+        // road odometer from projected calls can make a later stop 0 km.
+        let scale;
+        for (let i = at + 1; i < calls.length; i++) {
+          const id = calls[i], s = ix.s[id], name = s[0], n = i - at;
           let was = by.get(name), key = name;
           if (was && !atCoachPoint(was, s[1], s[2])) { key = id; was = by.get(id); }
-          if (was && (was.across !== across || n >= was.n)) return;
-          const km = i === names.length - 1 && at < 1 ? p.r.km : hypot(s[1] - here[1], s[2] - here[2]) * 1.25 / 1000;
-          by.set(key, { name, from: here[0], origin: p.r.from, across, km: round(km), kind: p.r.kind, est: p.r.est, n, x: s[1], z: s[2], stops: names.slice(at + 1, i) });
-        });
+          if (was && (was.across !== across || n >= was.n)) continue;
+          const whole = i === calls.length - 1 && at === 0;
+          if (!whole && scale === undefined) scale = coachCallScale(p.r, ix, marks);
+          const km = whole ? p.r.km : scale * (marks[i] - marks[at]) / 1000;
+          const stops = new Array(n - 1);
+          for (let j = 0; j < stops.length; j++) stops[j] = ix.s[calls[at + 1 + j]][0];
+          by.set(key, { name, from: here[0], origin: p.r.from, across, km: round(km), kind: p.r.kind, est: p.r.est, n, x: s[1], z: s[2], stops });
+        }
       }
       return [...by.values()].sort((a, b) => a.km - b.km);
     },

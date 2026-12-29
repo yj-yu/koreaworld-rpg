@@ -28,6 +28,9 @@ export const THEMES = [
   () => import('./cemetery/index.js'),
   () => import('./springs/index.js'), // one more draw call near a hot spring: its steam
   () => import('./works/index.js'),
+  () => import('./irrigation/index.js'),
+  () => import('./ponds/index.js'),
+  () => import('./houses/index.js'),
   () => import('./substation/index.js'),
   () => import('./paddy/theme.js'), // the ground of the paddies, and one more draw call among standing crops
   () => import('./animals/theme.js'), // one more draw call near farm animals
@@ -125,10 +128,35 @@ async function getFile(name, signal) {
   return name.endsWith('.json') ? r.json() : new Uint8Array(await r.arrayBuffer());
 }
 
+// Imports and shared data can outlive a visit. Bound only our wait for them.
+// A country file owned by this visit can also stop its fetch and body read.
+const LIMIT = 30000;
+async function bounded(task, signal, label, controller) {
+  let timer, cancel;
+  const expired = new Promise((_, reject) => {
+    cancel = () => {
+      reject(signal.reason);
+      controller?.abort(signal.reason);
+    };
+    if (signal?.aborted) return cancel();
+    signal?.addEventListener('abort', cancel, { once: true });
+    timer = setTimeout(() => {
+      const error = new Error('Timed out loading ' + label);
+      reject(error);
+      controller?.abort(error);
+    }, LIMIT);
+  });
+  try { return await Promise.race([task, expired]); }
+  finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+  }
+}
+
 // Handle errors immediately even if the preceding theme is still loading.
 // A failed lookup is reported in order, or discarded if this visit ends.
-async function prepare(theme) {
-  try { return { module: await theme() }; }
+async function prepare(theme, signal) {
+  try { return { module: await bounded(theme(), signal, 'country module') }; }
   catch (error) { return { error }; }
 }
 
@@ -139,7 +167,12 @@ export async function loadCountry(env, add, failed, signal, fields) {
   const own = countryEnv(env, getFile, farm, fields);
   // Keep scene-owned requests cancellable. Shared tide tables belong to
   // other scenes too, so leave their lifetime with the original provider.
-  own.json = (name, request) => env.json(name, request ?? (name.startsWith('country/') ? signal : undefined));
+  own.json = (name, request) => {
+    if (request || !name.startsWith('country/')) return env.json(name, request);
+    if (signal?.aborted) return Promise.reject(signal.reason);
+    const controller = new AbortController();
+    return bounded(env.json(name, controller.signal), signal, name, controller);
+  };
   let outsideHome = false;
   function leaveVillages() {
     own.villages.away();
@@ -147,7 +180,8 @@ export async function loadCountry(env, add, failed, signal, fields) {
   }
   signal?.addEventListener('abort', leaveVillages, { once: true });
   async function register(m) {
-    const data = await m.load?.(own);
+    const loading = m.load?.(own);
+    const data = loading?.then ? await bounded(loading, signal, m.id) : loading;
     if (signal?.aborted) return;
     if (m.away) signal?.addEventListener('abort', () => m.away(data), { once: true });
     function sites(d, x, z, r) {
@@ -177,13 +211,13 @@ export async function loadCountry(env, add, failed, signal, fields) {
     try {
       if (i < 3) {
         // Leave the network to the village, yards and fields on arrival.
-        m = await importer();
+        m = await bounded(importer(), signal, 'country module');
       } else {
         // Import one dependency tree at a time. Overlap the next import
         // with this theme's data, not its burst of JavaScript requests.
-        const result = await (pending || prepare(THEMES[i]));
+        const result = await (pending || prepare(THEMES[i], signal));
         if (signal?.aborted) return;
-        pending = i + 1 < THEMES.length ? prepare(THEMES[i + 1]) : null;
+        pending = i + 1 < THEMES.length ? prepare(THEMES[i + 1], signal) : null;
         if ('error' in result) throw result.error;
         m = result.module;
       }
@@ -196,7 +230,7 @@ export async function loadCountry(env, add, failed, signal, fields) {
     }
   }
 
-  // Reuse the existing scene tick. No timers, extra initial downloads or
+  // Reuse the existing scene tick. No retry timers, extra initial downloads or
   // repeated error reports. One slow district file must not start a burst
   // of requests or keep an already registered theme from running.
   if (!missed.length) return;
@@ -212,7 +246,7 @@ export async function loadCountry(env, add, failed, signal, fields) {
 
   async function recover(item, now) {
     try {
-      item.m ??= await item.importer();
+      item.m ??= await bounded(item.importer(), signal, 'country module');
       if (!signal?.aborted) await register(item.m);
     } catch {
       if (signal?.aborted) return;

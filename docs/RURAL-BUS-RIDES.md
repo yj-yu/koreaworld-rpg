@@ -4,7 +4,7 @@
 
 Open Browse by district, then Rural bus routes. On weekdays, filter by traditional market and both directions in Nasan-myeon, Hampyeong County. Select the Mojeong village label. Bus 79 goes to Worya stop near the market. The opposite direction uses bus 57, verified independently. Both use estimated frequencies.
 
-The snapshot covers 1,894 distinct township and stop-label combinations across 261 townships in 43 districts. Of these, 962 are outside Gyeonggi, 500 are in eleven counties and 1,275 have service in both directions for the same destination on weekdays. Of 19,082 directional choices, 5,406 at 618 labels have neither estimated hours nor estimated frequency.
+The snapshot covers 2,442 distinct township and stop-label combinations across 276 townships in 46 districts. Of these, 1,194 are outside Gyeonggi, 574 are in twelve counties and 1,621 have service in both directions for the same destination on weekdays. Of 25,556 directional choices, 7,194 at 812 labels have neither estimated hours nor estimated frequency.
 
 ## Sources and limits / 자료와 한계
 
@@ -16,11 +16,19 @@ The snapshot covers 1,894 distinct township and stop-label combinations across 2
 
 정류장의 명칭과 관할 지역, 노선상의 순서, 지도에 실제 놓인 위치를 확인합니다. 마을 중심을 추정하지 않습니다. 정류장 번호가 충돌하거나 이름과 좌표에 해당하는 후보가 여럿이면 제외합니다. 거리는 게임 지도 직선거리이며 출입구나 실제 보행 경로를 확인한 값이 아닙니다. 양방향 표시는 같은 요일에 두 방향의 운행 자료가 있다는 뜻입니다. 당일 귀가나 현재 운행을 보장하지 않습니다.
 
+## 법정리 정류장 / Registered village names
+
+행정안전부 [법정동 코드 전체자료](https://www.code.go.kr/stdcode/regCodeL.do)에서 현재 존재하는 리 이름 15,194개를 읍면별로 대조합니다. 도와 시군구, 읍면이 모두 맞아야 하며 정류장 이름에서 입구나 괄호를 떼어 맞추지 않습니다. 같은 읍면에 이미 같은 이름의 마을회관 정류장이 있으면 기존 승강장을 유지합니다. 이름이 일치해도 정류장이 법정리 경계 안에 있다는 뜻은 아닙니다.
+
+The build uses the Ministry of the Interior and Safety legal district code table. It adds 548 township and stop combinations including new service in Hongcheon, Iksan and Jeju City. The table validates names only. The bus feed supplies every stop coordinate and the game supplies its township. The compressed lookup is offline only.
+
+Download the full ZIP from the link above and run `python scripts/journey/legal_ri.py codes.zip --check`. For a changed release, review status values, province mapping, the digest of the extracted CP949 table and affected journeys before updating the pin. Omit `--check` to write the snapshot and then rebuild the rides.
+
 ## Refresh / 갱신
 
 1. Follow the existing bus source and tile refresh process. When regional sources change, rebuild the regional directory and transport connections first. Reread the input licences before replacing archived extracts.
 2. Run `node scripts/journey/rural-bake.mjs`, review obsolete files if reported, then `node scripts/journey/rural-bake.mjs --check`. Regeneration uses local archives only.
 3. Run `node --test tests/rural-ride-data.mjs tests/rural-ride-guide.mjs` and `node scripts/regional-services/rural-ride-browser.mjs`. The fixture requires Playwright Chromium or `CHROMIUM_PATH`.
-4. Verify the filters and return in both languages. Confirm no rural module before opening the guide, no data until selecting a township, and no fetch on switching directions. The 55 district shards split at township boundaries and peak at 30,857 bytes raw and 9,938 bytes gzip. Bake limits are 32,000 and 11,000 bytes respectively.
+4. Verify the filters and return in both languages. Confirm no rural module before opening the guide, no data until selecting a township, and no fetch on switching directions. The 80 district shards split at township boundaries and peak at 23,886 bytes raw and 7,753 bytes gzip. The bake splits multi-town files above 24,000 bytes. A single township must fit 32,000 bytes raw and all files must fit 11,000 bytes gzip.
 
 기존 버스와 지역 탐색 자료를 갱신한 뒤 위 순서로 다시 생성하고 검사합니다. 읍면 선택 전에는 노선 자료를 내려받지 않으며 방향이나 요일을 바꿀 때 기존 자료를 씁니다.

@@ -27,8 +27,8 @@ export function encodeTile(rows) {
   return Uint8Array.from(out);
 }
 
-/** The rows of a tile one after the other, so that a long one can be read in pieces */
-export function* tileRows(bytes) {
+/** Byte offsets are local to this tile. An index can reuse one scratch row, then read a site again on approach. */
+export function tileReader(bytes) {
   if (MAGIC.some((v, i) => bytes[i] !== v)) throw new Error('not a tile of grounds');
   let at = MAGIC.length;
   const get = () => {
@@ -41,8 +41,29 @@ export function* tileRows(bytes) {
     } while (b > 127);
     return n % 2 ? -(n + 1) / 2 : n / 2;
   };
-  for (let n = get(); n > 0; n--) yield Array.from({ length: get() }, get);
-  if (at !== bytes.length) throw new Error('a tile of grounds is too long');
+  return {
+    count: get(),
+    offset: () => at,
+    row(target = [], offset = at) {
+      at = offset;
+      const size = get();
+      if (size < 0) throw new Error('invalid row size');
+      if (size > bytes.length - at) throw new Error('a tile of grounds ends too early');
+      target.length = size;
+      for (let i = 0; i < size; i++) target[i] = get();
+      return target;
+    },
+    finish() {
+      if (at !== bytes.length) throw new Error('a tile of grounds is too long');
+    },
+  };
+}
+
+/** The rows of a tile one after the other, so that a long one can be read in pieces */
+export function* tileRows(bytes) {
+  const reader = tileReader(bytes);
+  for (let i = 0; i < reader.count; i++) yield reader.row();
+  reader.finish();
 }
 
 export const decodeTile = bytes => [...tileRows(bytes)];

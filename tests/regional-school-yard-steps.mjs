@@ -30,4 +30,25 @@ for (const w of walls) {
   assert.ok(near(p, y.Lx / 2 + 0.15, 1e-6) || near(q, y.D / 2 + 0.15, 1e-6), 'wall just outside the plate edge');
 }
 assert.equal(run(0.1).yards.length, 0, "steep (0.1, even the 28 m deep yard spans 3.1 m): no yard");
+// A replacement across the corner of the tile still blocks the south
+// field. Keep the old north field including its markings and clock.
+{
+  const school = { k: 4, top: 12, x0: 456, x1: 516, z0: 473, z1: 487,
+    pts: pts.map((v, i) => v + (i % 2 ? 480 : 486)) };
+  const old = { top: 17, x0: 501, x1: 540, z0: 502, z1: 539,
+    pts: [501, 502, 540, 502, 540, 539, 501, 539] };
+  const former = { tx: 1, tz: 1, pts: new Float32Array(old.pts) };
+  const field = (nearby, formerBuildings = []) => {
+    const items = SY.place({ tx: 0, tz: 0, coll: [school], bAt: () => nearby, rd: () => false, H: () => 0, formerBuildings });
+    assert.equal(SY.placeSteps.yards.length, 1);
+    return { side: SY.placeSteps.yards[0].sd, items };
+  };
+  const before = field([school, old]), open = field([school]);
+  assert.equal(before.side, -1);
+  assert.equal(open.side, 1);
+  const saved = field([school], [former]);
+  assert.equal(saved.side, before.side, 'a former building across the tile corner still blocks the field');
+  assert.deepEqual(saved.items, before.items);
+  assert.deepEqual(field([school], [{ ...former, tx: 2 }]), open, 'only consult the surrounding nine tiles');
+}
 console.log(`[PASS] regional-school-yard-steps 0.3 m yard without walls | 1.8 m yard ${y.Lx.toFixed(0)}x${y.D} + 4 walls | steep none`);
