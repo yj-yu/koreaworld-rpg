@@ -6,29 +6,35 @@ function terminalKeys(short, name, service = '') {
   return '|' + short + suffix + (short === name ? '' : '|' + name + suffix);
 }
 
-function airportRow(a,label,en,xy,yaw) {
-  const row = [a.name+' '+label,a.code+' '+a.en+(a.name.includes('국제')?' '+a.name.replace('국제',''):''),'l',...xy,null,[yaw,-.07]];
-  row.en = (a.code+a.en+'airport'+en).toLowerCase().replace(/[^a-z0-9]/g,'');
-  row.key = (row[0]+row[1]).toLowerCase().replace(/\s+/g,'');
-  // A bare city name ('gwangju') finds the city, station or airport first.
+function airportLabels(a) {
+  const short = a.name.replace('국제','');
+  const subtitle = a.code+' '+a.en+(short===a.name?'':' '+short);
+  const prefix = (a.code+a.en+'airport').toLowerCase().replace(/[^a-z0-9]/g,'');
+  return {short,subtitle,prefix};
+}
+
+function airportRow(a,label,en,xy,yaw,{subtitle,prefix}) {
+  const row = [a.name+' '+label,subtitle,'l',...xy,null,[yaw,-.07]];
+  row.en = prefix+en.toLowerCase().replace(/[^a-z0-9]/g,'');
+  row.key = (row[0]+subtitle).toLowerCase().replace(/\s+/g,'');
   row.sub = 1;
   return row;
 }
 
-function runwayRow(a,r,id) {
+function runwayRow(a,r,id,labels=airportLabels(a)) {
   const reverse=id===r.high;
   const yaw=reverse?Math.atan2(r.u,r.v):Math.atan2(-r.u,-r.v);
-  return airportRow(a,'활주로 '+id,id+' runway',point(r,reverse?r.length-140:140),yaw);
+  return airportRow(a,'활주로 '+id,id+' runway',point(r,reverse?r.length-140:140),yaw,labels);
 }
 
 export function airportRows() {
   const rows = [];
   for (const a of airports) {
+    const labels = airportLabels(a), {short} = labels;
     for (const r of a.strips)
-      rows.push(runwayRow(a,r,r.low));
-    const short = a.name.replace('국제','');
+      rows.push(runwayRow(a,r,r.low,labels));
     for (const t of a.terminals) {
-      const row = airportRow(a,'여객청사 '+t.label,'terminal '+t.label,t.entry,t.ry);
+      const row = airportRow(a,'여객청사 '+t.label,'terminal '+t.label,t.entry,t.ry,labels);
       rows.push(row);
       if (t.big) continue;
       // Keep the displayed name, approach and bearing. Only the search key
