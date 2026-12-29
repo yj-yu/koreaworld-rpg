@@ -17,24 +17,39 @@ const city = list => new Map([...list.files.values()]
 const recoverable = path => /\.(?:m?js|json|html|css|webmanifest)$/i.test(path)
   || (path.endsWith('.bin') && REGION_TILE.test(path));
 
-export function buildPreview(reference, out, { dist=join(root,'dist'), revision, others=[], withCode=false } = {}) {
+export function buildPreview(reference, out, { dist=join(root,'dist'), revision, others=[], withCode=false, regionBytes=0 } = {}) {
+  if (!Number.isSafeInteger(regionBytes) || regionBytes < 0) throw Error('Invalid regional byte limit');
   const web = cache.parse(text(reference)), catalog = text(join(dist,'app-files.txt'));
   const next = cache.parse(catalog), installed = city(web), wanted = city(next);
+  // Optional data normally stays in the public installation. Find just
+  // the versions absent from at least one supported public catalog.
+  const hashes = list => new Set([...list.files.values()].map(f => f.hash));
+  const shared = regionBytes ? hashes(web) : null;
+  let regional = 0;
   // Two players may have downloaded Seoul on different days. Depend only
   // on content available in the selected packs on *every* supported day.
   const builds = new Set([web.build]);
   for (const file of others) {
     const older = cache.parse(text(file)), available = city(older);
+    if (shared) {
+      const known = hashes(older);
+      for (const hash of shared) if (!known.has(hash)) shared.delete(hash);
+    }
     builds.add(older.build);
     for (const hash of installed.keys()) if (!available.has(hash)) installed.delete(hash);
   }
-  // A city can use the regional guide even after the public pack
-  // moves on. Ship its exact modules without the optional maps.
-  if (withCode) for (const f of next.files.values()) {
-    if (!/\.m?js$/i.test(f.path) || wanted.has(f.hash)) continue;
+  if (withCode || shared) for (const f of next.files.values()) {
+    if (wanted.has(f.hash)) continue;
+    if (/\.m?js$/i.test(f.path)) {
+      if (!withCode) continue;
+    } else {
+      if (!shared || shared.has(f.hash)) continue;
+      regional += f.size;
+    }
     wanted.set(f.hash,f);
     installed.delete(f.hash);
   }
+  if (regional > regionBytes) throw Error('Regional differences need '+regional+' bytes, limit '+regionBytes);
   const from = [...builds].join(', ');
   const version = JSON.parse(text(join(root,'apps/desktop/package.json'))).version;
   // These substitutions appear in the two launch scripts.
@@ -87,7 +102,7 @@ export function buildPreview(reference, out, { dist=join(root,'dist'), revision,
       mkdirSync(dirname(join(out,name)),{recursive:true});
       copyFileSync(join(root,name),join(out,name));
     }
-    return { from, to:next.build, reused:wanted.size-changed, changed, bytes,
+    return { from, to:next.build, reused:wanted.size-changed, changed, bytes, ...(regionBytes && {regional}),
       ...(withCode && { reserved:reserve.length, compressed:offset }) };
   } catch (error) {
     rmSync(out,{recursive:true,force:true});
@@ -96,7 +111,7 @@ export function buildPreview(reference, out, { dist=join(root,'dist'), revision,
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const {values,positionals:[reference,out,...others]} = parseArgs({options:{'with-code':{type:'boolean'}},allowPositionals:true});
-  if (!reference || !out) throw Error('node tools/pc/desktop-preview.mjs [--with-code] <published app-files.txt> <new directory> [other catalogs...]');
-  console.log(buildPreview(reference,out,{others,withCode:values['with-code']}));
+  const {values,positionals:[reference,out,...others]} = parseArgs({options:{'with-code':{type:'boolean'},'region-bytes':{type:'string'}},allowPositionals:true});
+  if (!reference || !out) throw Error('node tools/pc/desktop-preview.mjs [--with-code] [--region-bytes N] <published app-files.txt> <new directory> [other catalogs...]');
+  console.log(buildPreview(reference,out,{others,withCode:values['with-code'],regionBytes:Number(values['region-bytes'] ?? 0)}));
 }

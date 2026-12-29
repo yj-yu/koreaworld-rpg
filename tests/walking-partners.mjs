@@ -43,17 +43,23 @@ delete sim.o.coll;
 peer.y = lead.y;
 const before = news;
 sim.tick([lead,peer],14);
-assert.equal(news, before+1);
+assert.equal(news, before,'asking alone shares nothing');
 assert.equal(sim.so.say.length,2);
+const answer = sim.so.say.find(q => q.reply);
+assert.ok(answer);
+sim.tick([lead,peer],answer.t0 - sim.so.t + .05);
+assert.ok(answer.heard);
+assert.equal(news,before,'the other walker is still answering');
 peer.y += 4;
 sim.tick([lead,peer],.05);
 assert.equal(sim.so.say.length,0,'no reply from another deck');
 sim.tick([lead,peer],30);
-assert.equal(news, before+1,'no shared news across levels');
+assert.equal(news, before,'no shared news across levels');
 sim.tick([],1);
 assert.ok(!lead._cp && !peer._cp && !lead._wt);
 
 for (const hz of [30,60,120]) {
+  const count = news;
   const [a,b] = family();
   a.spd = 1.55; b.spd = 1.02;
   sim.tick([a,b],.6);
@@ -74,6 +80,7 @@ for (const hz of [30,60,120]) {
   }
   assert.ok(largest>.8 && largest<2 && Math.abs(a.z-b.z)<.15);
   assert.equal(a._cp,b);
+  assert.equal(news,count+1,'one completed exchange at '+hz+' Hz');
   b.xg = 1;
   assert.equal(streetPace(a,dt,false,false,0,1),a.spd,'the other person is waiting at a signal');
   b.xg = 0;
@@ -114,6 +121,7 @@ assert.equal(d._cp,other,'a new partner owns that link');
 assert.ok(!c._cp);
 // Reassignment and a changed daily plan must immediately cancel a reply.
 for (const update of [o => { o.npc = {...o.npc,uuid:'next'}; }, o => { o.activity = 'lunch_local'; }]) {
+  const count = news;
   const [p,q] = family();
   sim.tick([p,q],.6);
   q.y = p.y;
@@ -124,6 +132,7 @@ for (const update of [o => { o.npc = {...o.npc,uuid:'next'}; }, o => { o.activit
   assert.equal(sim.so.say.length,0);
   sim.tick([p,q],.6);
   assert.ok(!p._cp && !q._cp);
+  assert.equal(news,count,'a change in speaker or activity cancels the exchange');
 }
 
 // The view check probes terrain. Do it for eligible companions only.

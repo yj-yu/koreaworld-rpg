@@ -180,6 +180,47 @@ try {
   assert.ok(!fs.existsSync(store(join(home,'KO-OP','game'),id)));
   assert.ok(go().ready);
   console.log('[PASS] Preview guide code travels without the optional map or any change to the installed packs');
+
+  // Only one reference still has the table. It must fit the explicit
+  // allowance once, even if two search pages share the same bytes.
+  const table = 'ports in March', page = 'app-ext/regional/ports.json', same = 'trial3';
+  const previous = join(dir,'other list'), delta = join(dir,'routes');
+  const version = extended(same,html)+[file(page,table,2),file('copy.json',table,2),''].join('\n');
+  fs.writeFileSync(previous,version);
+  fs.writeFileSync(join(dist,'app-files.txt'),version);
+  fs.writeFileSync(join(dist,page),table);
+  fs.writeFileSync(join(dist,'another.glb'),same);
+  const build = regionBytes => buildPreview(previous,delta,{
+    dist,revision:'c'.repeat(40),withCode:true,others:[old],regionBytes
+  });
+  const needed = Buffer.byteLength(table)+Buffer.byteLength(same);
+  assert.throws(()=>build(-1),/regional byte limit/);
+  assert.throws(()=>build(needed-1),/Regional differences/);
+  assert.ok(!fs.existsSync(delta),'reject an oversized kit before writing anything');
+  assert.equal(build(needed).regional,needed);
+  assert.ok(!fs.existsSync(join(delta,'patch',cache.digest(large))));
+  const original = join(home,'KO-OP','game');
+  const current = store(original,cache.digest(same)), broken = store(original,cache.digest(table));
+  for (const f of [current,broken]) fs.mkdirSync(dirname(f),{recursive:true});
+  fs.writeFileSync(current,same);
+  fs.writeFileSync(broken,table.replace('March','April'));
+  const startRegion = () => setup.prepare({...setupArgs,home,kit:delta,build:same});
+  const backup = join(delta,'patch',cache.digest(table));
+  fs.writeFileSync(backup,'bad');
+  assert.throws(startRegion,/Invalid game file/);
+  fs.writeFileSync(backup,table);
+  const selected = join(startRegion().folder,'game');
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(selected,'packs.json'))),['base','seoul']);
+  assert.ok(!fs.existsSync(store(selected,cache.digest(same))));
+  assert.equal(fs.readFileSync(store(selected,cache.digest(table)),'utf8'),table);
+  const player=desktopFiles({dir:selected,base,request}), calls=remote;
+  await player.files.ready;
+  assert.equal((await player.answer(base+page)).bytes.toString(),table);
+  assert.equal((await player.answer(base+'another.glb')).bytes.toString(),same);
+  assert.equal(remote,calls);
+  assert.equal(fs.readFileSync(broken,'utf8'),table.replace('March','April'));
+  assert.ok(startRegion().ready);
+  console.log('[PASS] Regional changes fit the byte limit and still use intact public data offline');
   console.log('[PASS] Desktop preview, small delta, offline reuse, separate profiles and recovery');
 } finally {
   fs.rmSync(dir,{recursive:true,force:true});

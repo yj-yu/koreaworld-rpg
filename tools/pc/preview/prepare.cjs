@@ -24,18 +24,30 @@ function prepare({ home, kit, build, parse, digest, report = () => {} }) {
   }
   const packs = ['base','seoul'];
   const files = new Map();
+  const installs = ['KO-OP','koop-desktop'].map(n => join(home,n,'game','store')).filter(p => fs.existsSync(p));
+  const patch = join(kit,'patch');
+  const supplied = new Set(fs.existsSync(patch) ? fs.readdirSync(patch) : []);
+  const valid = (file,hash,size) => {
+    const info = fs.lstatSync(file);
+    return info.isFile() && info.size === size && digest(fs.readFileSync(file)) === hash;
+  };
   for (const f of list.files.values()) {
-    // Only matching modules supplied by the kit. Optional regional
-    // content is still read on demand and remains unselected here.
-    if (packs.includes(list.packs[f.pack].id) ||
-        /\.m?js$/i.test(f.path) && fs.existsSync(join(kit,'patch',f.hash))) files.set(f.hash,f);
+    if (!packs.includes(list.packs[f.pack].id)) {
+      if (!supplied.has(f.hash)) continue;
+      // The PC reader can serve matching optional data on demand.
+      // Stage the patch only when neither public store has this version.
+      if (!/\.m?js$/i.test(f.path) && installs.some(dir => {
+        const file = join(dir,f.hash.slice(0,2),f.hash);
+        try { return fs.existsSync(file) && valid(file,f.hash,f.size); }
+        catch { return false; }
+      })) continue;
+    }
+    files.set(f.hash,f);
   }
   // Only immutable, already downloaded game content is shared. Derive
   // every filename from a validated hash, never from a catalog path.
-  const installs = ['KO-OP','koop-desktop'].map(n => join(home,n,'game','store')).filter(p => fs.existsSync(p));
   const source = (hash) => {
-    const patch = join(kit,'patch',hash);
-    if (fs.existsSync(patch)) return patch;
+    if (supplied.has(hash)) return join(patch,hash);
     for (const dir of installs) {
       const file = join(dir,hash.slice(0,2),hash);
       if (fs.existsSync(file)) return file;
@@ -76,17 +88,14 @@ function prepare({ home, kit, build, parse, digest, report = () => {} }) {
     for (const {hash,size} of files.values()) {
       const src = source(hash);
       const dest = join(temp,'store',hash.slice(0,2),hash);
-      if (src) {
-        const info = fs.lstatSync(src);
-        if (!info.isFile() || info.size !== size || digest(fs.readFileSync(src)) !== hash)
-          throw Error('Invalid game file / 손상된 게임 파일 ' + hash);
-      }
+      if (src && !valid(src,hash,size))
+        throw Error('Invalid game file / 손상된 게임 파일 ' + hash);
       if (!src) {
         const data = restore(hash,size);
         if (!data) throw Error('Finish Base game and Seoul landmarks in KO-OP first. This kit requires matching files.\n먼저 KO-OP에서 기본 파일과 서울 건물을 모두 받으세요. 공개판이 바뀌어도 파일이 없을 수 있습니다.');
         fs.writeFileSync(dest,data,{flag:'wx'});
         result.changed++;
-      } else if (path.dirname(src) === join(kit,'patch')) {
+      } else if (path.dirname(src) === patch) {
         fs.copyFileSync(src,dest,fs.constants.COPYFILE_EXCL);
         result.changed++;
       } else {

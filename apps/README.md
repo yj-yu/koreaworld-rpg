@@ -98,13 +98,17 @@ Use this optional kit to try a shared change before deployment. The regular app 
 
 To support several public builds, append their other catalog paths after the output directory. The preview reuses only content present in the base game and Seoul on every listed build.
 
-팀에 전할 때는 아래 예시처럼 `--with-code`를 권장합니다. 웹 배포가 바뀌어 설치본에서 사라진 스크립트, JSON 표와 서울 지역 지도 조각(`korea/*.bin`)을 ZIP에서 복구할 수 있습니다. 앱과 같은 지역 분류를 쓰며, 빠진 파일만 압축을 풀어 크기와 해시를 대조합니다. 공용 3D 모델이나 다른 지형 파일이 바뀌면 새 목록으로 다시 만드세요. 지금 받을 때만 쓰는 최소 용량 ZIP은 이 옵션을 빼면 됩니다.
+팀에 전할 때는 아래 예시처럼 `--with-code`를 권장합니다. 웹 배포가 바뀌어 설치본에서 사라진 스크립트, JSON 표와 서울 지역 지도 조각(`korea/*.bin`)을 ZIP에서 복구할 수 있습니다. 앱과 같은 지역 분류를 쓰며, 빠진 파일만 압축을 풀어 크기와 해시를 대조합니다. 공용 3D 모델이나 다른 지형 파일이 바뀌면 새 목록으로 다시 만드세요. 지역 안내 코드도 같은 버전으로 함께 제공합니다.
 
-For distribution use `--with-code` as below. If a public update removes scripts, JSON tables or Seoul map tiles (`korea/*.bin`), the launcher recovers missing files from the ZIP. It uses the app’s regional packs and checks the size and hash of each recovered file. Rebuild against the new catalog when a shared 3D model or other terrain file changes. Omit the option for the smallest immediate test.
+For distribution use `--with-code` as below. If a public update removes scripts, JSON tables or Seoul map tiles (`korea/*.bin`), the launcher recovers missing files from the ZIP. It uses the app’s regional packs and checks the size and hash of each recovered file. Rebuild against the new catalog when a shared 3D model or other terrain file changes. It also includes the matching regional guide scripts.
+
+선택 지역의 검색 표나 지도도 바뀌었다면 `--region-bytes`에 추가할 자료의 압축 전 바이트 한도를 지정하세요. 아래 예시는 8 MiB입니다. 지원할 목록 중 하나라도 파일 내용이 다르면 ZIP에 한 번만 담습니다. 설치된 파일과 내용이 같으면 그 파일을 사용합니다. 한도를 넘으면 폴더를 만들기 전에 필요한 용량을 알립니다. 두 옵션을 모두 빼면 기본 파일과 서울의 차이만 담습니다.
+
+Use `--region-bytes` to cap the uncompressed bytes of optional data that differ across the listed catalogs. The example allows 8 MiB. The kit includes each distinct change once and the launcher still uses matching local data. If the changes exceed the limit, the builder reports the required size before creating a directory. Omit both flags to include only base and Seoul differences.
 
 ```sh
 npm run build
-node tools/pc/desktop-preview.mjs --with-code /path/to/published/app-files.txt out/KO-OP-Preview
+node tools/pc/desktop-preview.mjs --with-code --region-bytes 8388608 /path/to/published/app-files.txt out/KO-OP-Preview
 node tests/desktop-preview.mjs
 ```
 
