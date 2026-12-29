@@ -9,7 +9,9 @@ import * as N from '../public/nature/seonyudo.js';
 import * as THREE from 'three';
 import { createHands } from '../public/interact/hands.js';
 import { create, openAt, fresh, turned, crossed, clock, STORY } from '../public/sights/seonyudo.js';
-import { decodeTerrainTile } from '../src/chunk-format.js';
+import { decodeSurfaceTile } from '../src/streamer.js';
+import { setHanRiverData } from '../src/hanriver.js';
+import { surface } from '../scripts/lib/han-meter.mjs';
 
 { // hours, walk, crossing
   assert.ok(!openAt(0) && !openAt(5.99) && openAt(6) && openAt(23.99)); assert.equal(STORY.length, N.WHEELS.length); assert.equal(clock(125.4), '2:05');
@@ -17,9 +19,19 @@ import { decodeTerrainTile } from '../src/chunk-format.js';
   let q = fresh(); for (const i of [2, 0, 1, 4, 3]) q = turned(q, i, 1); assert.ok(q.end && !q.straight);
   let at = 0, yes; for (const s of [240, 200, 100, 7]) { [at, yes] = crossed(at, s, true); assert.ok(at === 1 && !yes); } assert.deepEqual(crossed(at, 3, true), [-1, true]); assert.deepEqual(crossed(1, 100, false), [0, false]); assert.deepEqual(crossed(0, 100, true), [0, false]);
 }
-// the real ground of the game under it
-const tiles = {}, node = (i, j) => { const k = `${Math.floor(i / 100)}_${Math.floor(j / 100)}`, t = tiles[k] ||= decodeTerrainTile(fs.readFileSync(new URL(`../public/chunks/height_${k}.bin`, import.meta.url))), n = Math.round((j * 10 - t.z0) / t.cell) * t.n + Math.round((i * 10 - t.x0) / t.cell); return [t.heights[n], t.cover[n]]; };
-const H = (x, z) => { const i = Math.floor(x / 10), j = Math.floor(z / 10), u = x / 10 - i, v = z / 10 - j; return (node(i, j)[0] * (1 - u) + node(i + 1, j)[0] * u) * (1 - v) + (node(i, j + 1)[0] * (1 - u) + node(i + 1, j + 1)[0] * u) * v; }, cover = (x, z) => node(Math.round(x / 10), Math.round(z / 10))[1];
+// Use the runtime triangles on both banks, including the 1 m survey layer.
+setHanRiverData(JSON.parse(fs.readFileSync(new URL('../public/data/han-river.json', import.meta.url))));
+const tiles = new Map();
+function ground(x, z) {
+  const key = Math.floor(x / 1000) + '_' + Math.floor(z / 1000);
+  if (!tiles.has(key)) tiles.set(key, decodeSurfaceTile(fs.readFileSync(new URL('../public/chunks/height_' + key + '.bin', import.meta.url))));
+  return tiles.get(key);
+}
+const H = (x, z) => surface(ground(x, z), x, z);
+function cover(x, z) {
+  const t = ground(x, z);
+  return t.cover[Math.round((z - t.z0) / t.cell) * t.n + Math.round((x - t.x0) / t.cell)];
+}
 const env = { H, cover, free: () => true, road: () => null, bare: true, winter: true }, L = N.load(), reg = createSolids(), coll = []; let most = 0, sum = 0;
 assert.equal(new Set(L.map(s => s.k)).size, L.length); assert.deepEqual(L.map(s => [s.k, s.x, s.z]), N.load().map(s => [s.k, s.x, s.z]));
 for (const s of L) {
@@ -77,7 +89,10 @@ console.log('[PASS] seonyudo interrupted hand and delayed completion');
   const deck = ([x, , z]) => reg.top(x, z, 20);
   const across = (name, ...pts) => { walk(pts, name); walk(pts.reverse(), name); };
   across('Time Garden stairs and upper deck', time(-6, 15.7), time(86.1, 15.7));
-  assert.equal(deck(time(42.9, 15.7)), 11.6); // previously fell through a 20 cm joint
+  // Every streamed part must meet the same deck, including the former 20 cm opening.
+  const upper = deck(time(42.9, 15.7));
+  assert.ok(upper > 13.8 && upper < 13.85);
+  for (let u = 2.01; u < 2 + 11 * (41 / 6); u += .25) assert.ok(Math.abs(deck(time(u, 15.7)) - upper) < .001, 'Walk joint at ' + u);
   across('under the upper deck', time(4.7, 10.5), time(4.7, 15.7), time(75, 15.7), time(75, 20));
   for (let u = 4; u < 77; u++) {
     const [x, y, z] = time(u, 15.7), clearance = reg.ceil(x, z, y + .5, 20) - y;
@@ -91,7 +106,8 @@ console.log('[PASS] seonyudo interrupted hand and delayed completion');
   across('purification walk', pure(-4.1, 9.7), pure(45.7, 9.7));
   assert.ok(deck(lily(22.3, 28.2)) > 8.5 && deck(pure(36, 9.7)) > deck(pure(1, 9.7)) + .5);
   across('footbridge in the tank', theatre(0, -21.9), theatre(0, 21.9));
-  assert.equal(deck(theatre(0, 0)), 11.1);
+  const stage = deck(theatre(0, 0));
+  assert.ok(Math.abs(stage - theatre(0, 0)[1] - 2.75) < .001);
   across('theatre west entrance', theatre(-1.25, 0), theatre(-1.25, -6.8), theatre(-11.5, -8.3));
   across('theatre east entrance', theatre(11.6, 8.3), theatre(7.6, 6.9), theatre(4, 1.6), theatre(-1.15, 1.6));
   assert.ok(walk([theatre(-1.25, 0), theatre(-9.6, 0)], 'audience stairs') > 9.5);

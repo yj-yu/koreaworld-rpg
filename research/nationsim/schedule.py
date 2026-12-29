@@ -27,7 +27,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from .archetypes import Context
+from .archetypes import C, Context
 
 _FIELDS = ("weather", "event", "event_name")
 
@@ -72,6 +72,7 @@ class DaySchedule:
         self.origin_date = ""  # ISO date of game day 0 when filled from a calendar (calendar_kr), "" otherwise
         self.national: dict[int, DayOverride] = {}
         self.regional: dict[int, dict[int, DayOverride]] = {}
+        self.visit_mix = {}
         self.version = 0
 
     @classmethod
@@ -91,6 +92,42 @@ class DaySchedule:
         if self.region_group is None:
             return np.zeros(len(region), np.uint8)
         return self.region_group[np.asarray(region, np.int64)]
+
+    def set_visit_mix(self, plans):
+        """Replace sealed daily mixes on the simulation thread. Never mutate cached brain rows."""
+        if plans is not self.visit_mix and plans != self.visit_mix:
+            self.visit_mix = plans
+            self.version += 1
+
+    def adjust_visits(self, day, table):
+        """Assumed substitution across discretionary choices, at most 2 percentage points.
+
+        Preserve each row's sum of three propensities. This is not a promise of
+        equal trip counts, since lunch and daytime outings have different eligibility.
+        """
+        mix = self.visit_mix.get(day)
+        if not mix:
+            return table
+        out = table.copy()
+        cols = [C["lunch_out_p"], C["evening_p"], C["outing_p"]]
+        for area, scores in mix.items():
+            group = self.index.get(area)
+            if group is None:
+                continue
+            rows = out[group] if self.n_groups > 1 else out
+            p = rows[:, cols]
+            w = p * (1 - p)
+            score = np.array([scores.get(k, 0) for k in ("meal", "meet", "walk")]) / 100
+            # Model assumption: a stronger local job market makes eating out
+            # at lunch a little more attractive. Percentage change relative
+            # to initial employment, not a fresh weekly growth rate.
+            if "jobsChangePct" in scores:
+                score[0] += max(-0.20, min(0.20, 0.08 * scores["jobsChangePct"]))
+                score /= max(1.0, score.max() - score.min())
+            weight = w.sum(axis=1, keepdims=True)
+            mean = (w * score).sum(axis=1, keepdims=True) / np.where(weight > 0, weight, 1)
+            rows[:, cols] = p + 0.08 * w * (score - mean)
+        return out
 
     def set_day(self, day: int, weather=None, event=None, event_name=None, more=()):
         """National override of a day. more: further national events, pairs (event, event_name)."""

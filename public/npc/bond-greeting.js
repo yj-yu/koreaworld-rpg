@@ -178,7 +178,7 @@ export function inviteOnFoot(hello) {
 }
 
 // Finish the same invitation the player read. Quiet company gets a nod.
-export function finishFriendWalk(b,actor,now) {
+export function finishFriendWalk(b,actor,now,onWalk) {
   if (!actor.bondRead || !b || b.greeted || b.revision !== actor.bondRevision || !walkInvitation(b)) return;
   actor.bondRead = false;
   const kind = purpose(b);
@@ -186,6 +186,7 @@ export function finishFriendWalk(b,actor,now) {
   b.walked = true;
   b.greeted = false;
   actor.bondLeave = true;
+  onWalk?.();
   if (kind === 'askQuiet') {
     actor.nodAt = now;
     return '';

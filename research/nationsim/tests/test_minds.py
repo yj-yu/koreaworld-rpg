@@ -73,6 +73,90 @@ def test_ids_and_profile_in_the_mind_service_format():
     assert mb.age_of("0-9") == 5 and mb.age_of("70+") == 75
 
 
+def test_public_visits_observed_in_absolute_game_hours():
+    R, _, e = _world(t=T0 + 1234.567)
+    i = int(np.flatnonzero(np.isin(e.B.to_numpy(e.s["act"]), (mb.SHOP, mb.LEISURE)))[0])
+    info = talk.agent_info(e, R, i)
+    now = info["now"]
+    p = mb.mind_profile(info, R)
+    assert p["stopStart"] <= p["seenAt"] == (T0 + 1234.567) / 3600 < p["stopEnd"]
+    assert p["stopX"] == int(now["x"] // 20) and p["stopZ"] == int(now["z"] // 20)
+    assert not {"x", "z", "from", "to"}.intersection(p)
+    for act in ("home", "school", "work", "transit"):
+        skipped = mb.to_profile({**info, "now": {**now, "act": act}}, R)
+        assert not any(k.startswith("stop") for k in skipped)
+    moving = mb.to_profile({**info, "now": {**now, "to": [now["x"] + 1, now["z"]]}}, R)
+    assert "stopX" not in moving
+    late = {**now, "day": 2, "t0": DAY - 180, "t1": DAY + 360}
+    p = mb.to_profile({**info, "now": late, "game_s": 3 * DAY + 90})
+    assert p["stopStart"] == 72 - 180 / 3600 and p["stopEnd"] == 72 + 360 / 3600
+
+
+def test_shared_idle_observes_neighbours_without_moving_them(monkeypatch):
+    noon = 3 * DAY + 12.5 * 3600
+    R, _, engine = _world(n=6000, t=noon - 300)
+    hub = mb.MindsTileHub(engine, engine.clock, regions=R)
+    client = FakeMinds()  # a shopping thought that would normally change the itinerary
+    regular = mb.MindsBridge(hub, client, state_path="")
+    br = mb.MindsBridge(hub, client, state_path="", shared=True, every_s=10, nudge=1)
+    try:
+        br.l1_step([], 0)
+        br.l1_step([], 10)
+        assert not br._l1 and br.stats["idle_samples"] == 0  # no elapsed game time
+        engine.advance_to(noon)
+        regular.l1_step([], 20)
+        assert not regular._l1 and not client.calls
+        with monkeypatch.context() as mp:
+            def forbidden(*args, **kw):
+                pytest.fail("idle sampling must not build a tile index or reconstruct daily plans")
+
+            mp.setattr(tiles.TileIndex, "for_tiles", forbidden)
+            mp.setattr(br, "info", forbidden)
+            arrays = []
+            transfer = engine.B.to_numpy
+
+            def bounded(a):
+                arrays.append(a.shape)
+                return transfer(a)
+
+            mp.setattr(engine.B, "to_numpy", bounded)
+            br.l1_step([], 20)
+            br._l1.result(timeout=5)
+            assert len(arrays) == 1 and arrays[0][1] <= mb.IDLE_PROBE < engine.n
+
+        assert client.calls == 1 and len(client.profiles) == 8
+        rows = list(client.profiles.values())
+        for p in rows:
+            real = mb.mind_profile(br.info(p["nsim"]), R)
+            assert all(p[k] == real[k] for k in p)
+            assert p["activity"] == "out" and p["stopStart"] < p["seenAt"] < p["stopEnd"]
+            assert "plan" not in p and "home" not in p
+        for a, b in zip(rows[::2], rows[1::2]):
+            assert abs(a["stopX"] - b["stopX"]) <= 1 and abs(a["stopZ"] - b["stopZ"]) <= 1
+
+        # A player returns while the idle response is pending. Only the
+        # original real-time L1 interval applies to the new subscription.
+        first = rows[0]["nsim"]
+        monkeypatch.setattr(br, "candidates", lambda keys: [first] if keys else [])
+        subscription = [tiles.tile_key(0, 0)]
+        br.l1_step(subscription, 21)
+        assert not br.view.overrides and not br._used
+        assert br.stats["overrides"] == 0 and br.stats["idle_observed"] == 8
+        assert br.snapshot()["minds_idle_candidate_pairs"] == 4
+        br.l1_step([], 30)
+        assert client.calls == 1 and br.stats["idle_samples"] == 1
+        br.l1_step(subscription, 30)
+        br._l1.result(timeout=5)
+        assert client.calls == 2 and "plan" in client.profiles[mb.mind_id(first)]
+        br.l1_max = 3
+        assert len(br._idle_profiles()) == 2
+        monkeypatch.setitem(engine.s, "act", np.full(engine.n, mb.TRANSIT, np.uint8))
+        assert not br._idle_profiles()
+    finally:
+        br.net.shutdown()
+        regular.net.shutdown()
+
+
 def test_override_changes_only_that_agent(B):
     R, pop, e = _world(B)
     v = mb.OverlayEngine(e)

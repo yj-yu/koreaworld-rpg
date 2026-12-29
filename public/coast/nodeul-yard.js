@@ -5,7 +5,7 @@
 // 마당과 개구는 항공사진, 좌석 폭과 단 높이, 외장과 식재 색상은 사진에 맞춘 추정값.
 import { at, hidden, lettering } from './steel.js';
 
-export function addYard({ face, block, solid }, frame, base) {
+export function addYard({ face, block, solid, vertex, triangle, count }, frame, base, paving = {}) {
   const { x, z } = frame;
   // NODEUL_SPEC과 같은 원점. 서가 서편 출구와 중앙 2층 보행교 높이를 각각 사용한다.
   const ground = .24, upper = 6.06;
@@ -23,8 +23,8 @@ export function addYard({ face, block, solid }, frame, base) {
   function flat(l,r,a,b,h,c) {
     face(point(l,a,h),point(l,b,h),point(r,b,h),point(r,a,h),c);
   }
-  function pave(l,r,a,b,h,c=tile) {
-    box(l,r,a,b,h-.32,h,c,hidden.bottom);
+  function pave(l,r,a,b,h,c=tile,omit=0) {
+    box(l,r,a,b,h-.32,h,c,hidden.bottom|omit);
     span(l,r,a,b,h-.32,h,true);
   }
 
@@ -46,7 +46,47 @@ export function addYard({ face, block, solid }, frame, base) {
   pave(-45.4,-38.48,16.5,24,ground);
   pave(-38.48,-37.5,21.8,24,.16);
   pave(-37.5,-36.5,23,24,.16);
-  pave(-35.5,-10.8,25.3,44.5,.16,0x61625f);
+  const benches = [[-27.2,-26.7,29.6,37.4],[-26.7,-20,29.1,29.6],[-20,-19.5,29.6,33]];
+  // 2층 슬래브와 계단 아래에는 하늘빛이 덜 닿는다. 움직이지 않는 구조물만
+  // 반영해 바닥 색에 구워 둔다. 움직이는 나무와 사람은 기존 그림자를 쓴다.
+  {
+    const across = [-35.5,-34.25,-31.2,-27.68,-27.2,-26.7,-20,-19.5,-19.03,-17.1,-14.3,-12,-10.8];
+    const along = [25.3,28.62,29.1,29.6,33,37.4,37.88,41,43.3,44.5];
+    const h = .16, tint = 0x61625f;
+    box(across[0],across.at(-1),along[0],along.at(-1),h-.32,h,tint,hidden.bottom|hidden.top);
+    span(across[0],across.at(-1),along[0],along.at(-1),h-.32,h,true);
+    const first = count();
+    function floorVertex(u,v) {
+      const edge = Math.min(u+31.2,41-v,-14.3-u);
+      const wall = Math.min(u+35.5,-10.8-u,44.5-v);
+      const k = Math.min(1,Math.max(0,(edge+3.4)/6.1));
+      const seat = benches.some(([l,r,a,b])=>u>=l && u<=r && v>=a && v<=b);
+      const light = (seat ? .34 : 1)*(.18+.82*k*k*(3-2*k))*(.5+.5*Math.min(1,wall/1.2));
+      return vertex(point(u,v,h),tint,light);
+    }
+    // 좌판의 양끝 주변만 촘촘히 나눈다. 두 줄의 다음 꼭짓점 중
+    // 앞에 있는 쪽을 먼저 써서 긴 변 한가운데에 이음새를 남기지 않는다.
+    const outer = [25.3,37.88,41,43.3,44.5];
+    let prev, left;
+    for (const u of across) {
+      const row=u>=-27.68 && u<=-19.03 ? along : outer;
+      const right=row.map(v=>floorVertex(u,v));
+      if (prev) {
+        let i=0, j=0;
+        while (i+1<prev.length || j+1<row.length) {
+          if (j+1===row.length || prev[i+1]<row[j+1]) {
+            triangle(left[i],left[i+1],right[j]);
+            i++;
+          } else {
+            triangle(left[i],right[j+1],right[j]);
+            j++;
+          }
+        }
+      }
+      prev=row; left=right;
+    }
+    paving.lower = [first, count()];
+  }
   for (let i=0;i<14;i++) {
     const k=8.5+i*3.5;
     flat(-73,-67.5,k,k+.045,.255,shade);
@@ -60,7 +100,7 @@ export function addYard({ face, block, solid }, frame, base) {
   }
   for (const k of [13.8,15.95,18.11,20.27,22.43]) flat(-67.5,-45.4,k,k+.032,.253,shade);
   // 2층 난간. 바닥과 기둥 사이를 비워 아래층 출입구도 실제로 통과된다.
-  function rail(l,a,r,b,y=upper,h=y) {
+  function rail(l,a,r,b,y=upper,h=y,pickets=false) {
     const dx=r-l, dz=b-a, length=Math.hypot(dx,dz);
     const u=-dz*.049/length, v=dx*.049/length;
     const n=Math.ceil(length/1.94);
@@ -73,6 +113,10 @@ export function addYard({ face, block, solid }, frame, base) {
       const f=i/n, p=l+f*dx, q=a+f*dz, k=y+f*(h-y);
       panel(p-v,q+u,p+v,q-u,k-.13,k+1.06,iron);
       if (!i) panel(p-u,q-v,p+u,q+v,k-.13,k+1.06,iron);
+      if (pickets) {
+        const x=p+.5*dx/n, z=q+.5*dz/n;
+        panel(x-.38*v,z+.38*u,x+.38*v,z-.38*u,k+.22,k+1.04,0x696965);
+      }
     }
     const guard=span(Math.min(l,r)-.05,Math.max(l,r)+.05,Math.min(a,b)-.05,Math.max(a,b)+.05,
       Math.min(y,h)-.14,Math.max(y,h)+1.095);
@@ -160,12 +204,18 @@ export function addYard({ face, block, solid }, frame, base) {
 
   // 상부 포장과 하부 천장을 따로 잇고, 개방된 중앙 선큰과 서편 중정을 비운다.
   const beam = upper-.78;
+  // The worker sends the vertex ranges for the two stone surfaces and the
+  // decking. The renderer needs neither a UV stream nor another mesh.
+  paving.levels = [frame.u, frame.v, upper];
+  const top = paving.top = [count()];
   function terrace(l,r,a,b,c,deck=false) {
     // 건물 옆 목재 띠와 광장의 회색 포장을 한 높이에서 맞댄다.
     if (deck) {
+      top[2] = count();
       for (let i=0;i<8;i++) {
         flat(l,r,a+i*.29,a+(i+1)*.29,upper,i%2 ? 0x7f684f : 0x766047);
       }
+      top[3] = count();
     }
     flat(l,r,deck ? a+2.32 : a,b,upper,c);
     flat(l,r,a,b,beam,0xa9a79e);
@@ -182,9 +232,10 @@ export function addYard({ face, block, solid }, frame, base) {
   terrace(-41.4,-31.2,35.2,56.2,0x4e514e);
   terrace(-31.2,-11.4,41,56.2,pavers);
   terrace(-11.4,34,22,56.2,0x535552);
+  top[1] = count();
   function rim(l,a,r,b,court=false) {
     panel(l,a,r,b,beam,upper,stone);
-    rail(l,a,r,b);
+    rail(l,a,r,b,upper,upper,court);
     if (court) {
       panel(l,a,r,b,upper,upper+.14,0xa0998c);
       panel(l,a,r,b,upper+.56,upper+.596,iron);
@@ -199,24 +250,10 @@ export function addYard({ face, block, solid }, frame, base) {
   rim(34,13.28,34,56.2);
   rim(-51.2,56.2,34,56.2);
   rim(-31.2,22,-11.4,22,true);
-  rim(-31.2,22,-31.2,41,true);
-  rim(-31.2,41,-14.3,41,true);
+  // 각 변은 시작점에 기둥을 세운다. 모서리에 하나씩, 계단 끝에도 하나가 남는다.
+  rim(-31.2,41,-31.2,22,true);
+  rim(-14.3,41,-31.2,41,true);
   rim(-11.4,22,-11.4,41,true);
-  for (let k=-48.3;k<34;k+=3.45) {
-    const start=k<-42 ? 24 : k<-38 ? 8 : 15.6;
-    if (k>-31.2 && k<-11.4) {
-      flat(k,k+.027,start,22,upper+.012,0x40433e);
-      flat(k,k+.027,41,56.2,upper+.012,0x40433e);
-    } else flat(k,k+.027,start,56.2,upper+.012,0x40433e);
-  }
-  for (let k=16;k<56;k+=3.45) {
-    const left=k<24 ? -42 : -51.2;
-    if (k>22 && k<41) {
-      flat(left,-31.2,k,k+.027,upper+.012,0x40433e);
-      flat(-11.4,34,k,k+.027,upper+.012,0x40433e);
-    } else flat(left,34,k,k+.027,upper+.012,0x40433e);
-  }
-
   // 4번 입구의 작은 금속 글자. 잔디마당에서 동쪽을 보며 읽는다.
   const letters = {
     G:[[9,2,8,1,3,1,1,3,1,7,3,9,8,9,9,8,9,5,6,5]],
@@ -280,36 +317,71 @@ export function addYard({ face, block, solid }, frame, base) {
     }
     span(l-.03,r+.03,start,b+.03,h,h+.446,true);
   }
-  pave(-26.7,-20,29.6,37.4,.29,0x47462b);
-  pave(-20,-17.45,33,37.4,.29,0x464e2a);
-  // 좌판보다 낮은 돌과 잎이 화단을 따라 이어진다. 흙 아래에서 시작해 틈을 남기지 않는다.
+  paving.lower[2] = count();
+  // 목재와 맞닿거나 옆 화단에 덮이는 흙벽은 생략한다.
+  pave(-26.7,-20,29.6,37.4,.29,0x302a1b,hidden.left|hidden.start|hidden.end);
+  pave(-20,-17.45,33,37.4,.29,0x352f20,hidden.start);
+  // 돌과 식물의 밑동은 지면 아래에서 시작해 틈을 남기지 않는다.
   for (const [u,v,w] of [[-26,30.5,.51],[-22.5,34,.66],[-19.5,36.1,.49],[-21.2,31.3,.57]]) {
     const foot = [], rim = [];
     for (let i=0;i<4;i++) {
-      const a = u+i*Math.PI/2, x = Math.cos(a)*w, z = Math.sin(a)*w*.71;
-      foot.push(point(u+x,v+z,.27));
-      rim.push(point(u+x*.79+.06,v+z*.72,.39+.11*Math.sin(v+i)));
+      const a = u+i*Math.PI/2, dx = Math.cos(a), dz = Math.sin(a);
+      const x = dx*w, z = dz*w*.71;
+      const nx = dx*frame.u-dz*frame.v, nz = dx*frame.v+dz*frame.u;
+      foot.push(vertex(point(u+x,v+z,.26),0x635c52,.58,nx,.92,nz));
+      rim.push(vertex(point(u+x*.68+.05,v+z*.59,.43+.055*Math.sin(v+i)),
+        0x847e74,.91+.13*Math.cos(a),nx,1.7,nz));
     }
     for (let i=0;i<4;i++) {
       const j = (i+1)%4;
-      face(foot[i],rim[i],rim[j],foot[j],i%2 ? 0x665c50 : 0x726858);
+      triangle(foot[i],rim[i],rim[j]);
+      triangle(foot[i],rim[j],foot[j]);
     }
-    face(rim[0],rim[3],rim[2],rim[1],0x958a77);
+    triangle(rim[0],rim[3],rim[2]);
+    triangle(rim[0],rim[2],rim[1]);
   }
-  for (let i=0;i<16;i++) {
-    const u = -26.16+(i%4)*1.72+.2*Math.sin(i*7);
-    const v = 30.34+Math.floor(i/4)*2+.29*Math.cos(i*5);
+  // 어긋나게 겹친 잎 층이 한 표면을 이룬다. 위쪽은 하늘빛을,
+  // 밑동은 흙과 이웃한 잎의 그늘을 받도록 법선과 밝기를 나눈다.
+  paving.shrub = count();
+  const shrubs=[[-25.65,31.8,.84],[-25.77,33.3,.89],[-24.4,33.8,1.16],
+    [-22.45,30.63,.94],[-21.48,32.9,1.17],[-19.15,34.49,.96],[-23.1,35.86,1.05]];
+  for (const [u,v,w] of shrubs) {
+    const tint = u+v>10 ? 0x24391a : 0x323f1a;
+    function layer(a, r, h, light, up) {
+      return Array.from({ length:5 }, (_,i) => {
+        const angle=u+a+i*2*Math.PI/5, x=Math.cos(angle), z=Math.sin(angle);
+        const q=r*w*(1+.109*Math.sin(v+2*i));
+        const y=h ? .28+w*(h+.08*Math.sin(v+3*i+a)) : .25;
+        return vertex(point(u+q*x,v+q*z*.86,y),tint,light*(1+.17*Math.cos(3*u+i)),
+          x*frame.u-z*frame.v,up,x*frame.v+z*frame.u);
+      });
+    }
+    const foot=layer(0,.91,0,.36,.37), rim=layer(-.56,.88,.26,.74,.72);
+    const crown=layer(-1.18,.50,.49,1,2.5);
+    for (const [a,b] of [[foot,rim],[rim,crown]]) for (let i=0;i<5;i++) {
+      const j=(i+1)%5;
+      triangle(a[i],b[i],b[j]);
+      triangle(a[i],b[j],a[j]);
+    }
+    for (let i=1;i<4;i++) triangle(crown[0],crown[i+1],crown[i]);
+  }
+  // 돌 옆의 가느다란 포기풀.
+  for (const [u,v] of [[-24.9,30.56],[-22,35.32],[-24.5,36.4],[-18.3,35.9]]) {
+    const root = vertex(point(u,v,.277),0x323b19);
     for (let j=0;j<6;j++) {
-      const a = i*2.45+j*Math.PI/3, dx = Math.cos(a), dz = Math.sin(a);
-      const r = .31+.15*Math.sin(6*j+i);
-      const tip = point(u+r*dx,v+r*dz,.54+.095*Math.cos(8*i+j));
-      face(point(u+.094*dz,v-.094*dx,.28),point(u-.094*dz,v+.094*dx,.28),tip,tip,
-        (i+j)%3 ? 0x556331 : 0x777a36);
+      const a = 1.81*u+j*Math.PI/3, dx = Math.cos(a), dz = Math.sin(a);
+      const r = .25+.11*Math.sin(14*j+v);
+      const h = .47+.09*Math.cos(u+2*j);
+      const x = u+r*.39*dx, z = v+r*.39*dz;
+      const side = i => vertex(point(x+i*dz,z-i*dx,h),0x485824);
+      const l=side(.021), b=side(-.021);
+      const tip = vertex(point(u+r*dx,v+r*dz,h+.05+.056*dx),0x737a33);
+      triangle(root,b,l);
+      triangle(l,b,tip);
     }
   }
-  seat(-27.2,-26.7,29.6,37.4,.16);
-  seat(-26.7,-20,29.1,29.6,.16);
-  seat(-20,-19.5,29.6,33,.16);
+  paving.lower[3] = count();
+  for (const [l,r,a,b] of benches) seat(l,r,a,b,.16);
   flat(-8.6,13,22.5,37.5,upper+.024,0x607140);
   flat(-27,11,45.4,51,upper+.024,0x5b6b3d);
   // 화단의 세 느티나무를 가로수와 함께 그린다. 이곳의 높이는 화단의 흙에서 잰 추정값.

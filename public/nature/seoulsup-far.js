@@ -1,5 +1,5 @@
 // Seoul Forest from the air and from across the lawn: the courts, the skate floor, the open air stage, the tent of the family lawn, the fountain square with the entrance walk and the settling
-// tanks as a few plain faces. seoulsup.js draws them in full near the player and leaves off at 210 m; these stand in for it from FROM on. No shadow, nothing solid.
+// tanks as a few plain faces. These stand in only until the matching surface is drawn in full. No shadow, nothing solid.
 // Places and sizes: seoulsup.js. Colours: the same floors, seen as one tone. Lifted off the ground, because far away the depth of the picture is coarse.
 import { hash, mix, tint } from './kit.js';
 import { FOUNTAIN, HORSES, JOKGU, SKATE as PARK, TANKS } from './seoulsup.js';
@@ -10,7 +10,9 @@ const CLAY = [.69, .52, .36], SAND = [.70, .61, .47], TURF = [.2, .43, .16], RED
 const court = mix(CLAY, [.71, .62, .48], .55);
 // floors: [middle x, z, turn, [[u0, u1, v0, v1, colour, step up], ...]]
 const FLOORS = [
-  ['tennis', 5480.2, 2208.9, -.312, [[-41, 41, -15.2, 15.2, tint(CLAY, .93), 0], ...[-32.4, -16.4, -.4, 15.9, 31.9].map(u => [u - 4.9, u + 4.9, -11.5, 11.5, court, .05])]],
+  // The two court groups have separate budgets and can arrive a frame apart.
+  ['tennisA', 5480.2, 2208.9, -.312, [[-41, 7.75, -15.2, 15.2, tint(CLAY, .93), 0], ...[-32.4, -16.4, -.4].map(u => [u - 4.9, u + 4.9, -11.5, 11.5, court, .05])]],
+  ['tennisB', 5480.2, 2208.9, -.312, [[7.75, 41, -15.2, 15.2, tint(CLAY, .93), 0], ...[15.9, 31.9].map(u => [u - 4.9, u + 4.9, -11.5, 11.5, court, .05])]],
   ['gateball', 5460.9, 2236.6, -.32, [[-28.1, -1.1, -11, 11, SAND, 0], [1.1, 28.1, -11, 11, SAND, 0]]],
   ['turf', 5533.1, 2239.1, -.312, [[-15.5, 15.5, -26.9, 26.9, TURF, 0]]],
   ['jokgu', JOKGU.x, JOKGU.z, JOKGU.yaw, [[-JOKGU.a, JOKGU.a, -JOKGU.b, JOKGU.b, RIM, 0], ...[-1, 0, 1].map(i => [i * JOKGU.step - 3.05, i * JOKGU.step + 3.05, -6.7, 6.7, RED, .05])]],
@@ -24,6 +26,10 @@ const FLOORS = [
 // insect house and butterfly garden (insecthouse.js): gables across the length, half length, half width, eave, ridge
 export const GLASS = [['insects', 5401.2, 2780.8, [[0, 13.6]], 25.1, 7.2, 11.6], ['butterflies', 5430.9, 2782.5, [[-6.65, 6.65], [6.65, 6.65]], 13.3, 6.5, 9.2]].map(([k, x, z, G, L, E, T]) => ({ k, x, z, yaw: -2.0170, G, half: L, E, T, r: 25 }));
 const SITES = [...FLOORS.map(([k, x, z, yaw, L]) => ({ k, x, z, yaw, L, r: 20 })), { ...PARK, k: 'grove', r: 40 }, ...GLASS, { k: 'stage', x: 5565.8, z: 2532.5, yaw: -.333, r: 16 }, { ...TENT, k: 'tent', r: 20 }, ...TANKS.map(([x, z, t], i) => ({ k: 'tank' + i, x, z, yaw: 0, t, r: 18 }))];
+// Use the exact painted part as the handoff, including on low settings.
+// The grove has no substitute. It plants the trees once at both distances.
+const detailed = { walk: 'seoulsup:paving', court: 'seoulsup:stage', insects: 'insecthouse:house', butterflies: 'insecthouse:garden' };
+for (const site of SITES) if (!site.trees) site.coveredBy = detailed[site.k] || 'seoulsup:' + site.k;
 export const sites = (d, x, z, r) => SITES.filter(s => hypot(s.x - x, s.z - z) < r + s.r);
 export function* build(s, env, { far, crown }) {
   const P = (u, v, h) => { const x = s.x + cos(s.yaw) * u + sin(s.yaw) * v, z = s.z - sin(s.yaw) * u + cos(s.yaw) * v; return [x, env.H(x, z) + h, z]; };

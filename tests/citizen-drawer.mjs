@@ -887,6 +887,8 @@ try {
     const afterVisits = window.at + 30 * 86400000;
     localStorage.setItem(key, JSON.stringify({ ...saved, nextC: afterVisits, nextF: afterVisits }));
     await window.bonds.messages(true);
+    window.dateTest.signals = [];
+    window.__game.nationsim = { observe: (...args) => window.dateTest.signals.push(args) };
   });
   const offer = (h,d=40,offset=12) => page.evaluate(([h,d,offset]) => window.dateTest.call(h,d,offset),[h,d,offset]);
   const attended = () => page.evaluate(() => window.dateTest.meets());
@@ -971,6 +973,7 @@ try {
   await replies.filter({hasText:'오는 길은 괜찮았어요?'}).waitFor();
   assert.match(await page.locator('#ni-chat .npc-msg.user').last().innerText(),/저 도착했어요/);
   assert.equal(await attended(),0,'neither texting nor opening the drawer counts');
+  assert.deepEqual(await page.evaluate(() => window.dateTest.signals), []);
   assert.deepEqual(await page.evaluate(() => window.dateTest.kept()),[]);
   const hello = page.locator('#ni-st [data-meet]');
   assert.deepEqual(await hello.allTextContents(),['잘 찾아왔어요!', '오래 기다렸어요?']);
@@ -1057,6 +1060,7 @@ try {
   await page.evaluate(() => window.bonds.S.active.pop() && true);
   await page.waitForFunction(() => !window.dateTest.nav());
   assert.equal(await attended(),3,'directions alone do not count, even if the actor despawns');
+  assert.deepEqual(await page.evaluate(() => window.dateTest.signals), [['meet'],['meet'],['meet']]);
   assert.deepEqual(errors,[]);
   console.log('[PASS] Phone rendezvous: public slot, ETA, late recheck, arrival, SMS and face-to-face credit');
 

@@ -20,7 +20,21 @@ for (const s of all) {
   const out = { far: sculpt(), near: sculpt(), coll, solid: (x, z, r, top) => coll.push({ x, z, r, top }), text: t => assert.ok(en[t], t) };
   for (const _ of J.build(s, {}, out));
   heavy.push(out.far.tris + out.near.tris); tris += out.far.tris;
+  // Two 34 by 12 cm fork slots on each face, even on a ramp. Count their
+  // triangles by size and facing so an inward face cannot hide a pair.
+  if (s.k.startsWith('bay')) {
+    const { p, v } = out.near.done(s.x, s.z), sides = [0, 0];
+    for (let j = 0; j < p.length; j += 9) {
+      const w = Math.max(Math.hypot(p[j + 3] - p[j], p[j + 5] - p[j + 2]), Math.hypot(p[j + 6] - p[j], p[j + 8] - p[j + 2]));
+      if (Math.abs(w - .34) > .001 || Math.abs(p[j + 7] - p[j + 1] - .12) > .001) continue;
+      const i = j / 3 * 4, face = -J.AXIS.uz * v[i] + J.AXIS.ux * v[i + 2];
+      if (Math.abs(face) > 125) sides[+(face > 0)]++;
+    }
+    assert.deepEqual(sides, [60, 60], s.k + ' barrier openings on both sides');
+  }
 }
+// All 31 far pieces share the same pool with the Banpo entrance and furniture.
+assert.ok(tris <= 11400, 'bridge far pieces ' + tris);
 assert.ok(Math.max(...heavy) < 1500, 'one site ' + Math.max(...heavy)); assert.ok(tris / 31 * 11 < CAP / 3 * .6, 'far parts in view');
 // nobody meets anything solid on the run, or on the way of the walkers of the map (0.3 m beside the axis)
 const hit = (x, z, m) => coll.some(c => c.pts ? x > c.x0 - m && x < c.x1 + m && z > c.z0 - m && z < c.z1 + m && inside(c.pts, x, z, m) : Math.hypot(x - c.x, z - c.z) < c.r + m);

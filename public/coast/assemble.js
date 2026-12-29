@@ -85,7 +85,7 @@ export async function assemble(kit, site, heights) {
     return h;
   }
   const feature = module.build({ ...context(site), THREE, height });
-  const { mesh, solids, axis, fill, datum, grove } = feature;
+  const { mesh, solids, axis, fill, datum, grove, paving } = feature;
   const { geometry, material, position } = mesh;
   try {
     const finish = feature.url ? await (await import('./placed-model.js')).place(THREE, feature) : undefined;
@@ -98,6 +98,7 @@ export async function assemble(kit, site, heights) {
     const buffers = [data.pos.buffer, data.normals.buffer, data.colors.buffer, data.indices.buffer];
     if (finish) buffers.push(finish.buffer);
     if (feature.rock) buffers.push(feature.rock.bins.buffer);
+    if (paving) data.paving = paving;
     if (grove) {
       data.grove = grove;
       buffers.push(grove.mats.buffer);

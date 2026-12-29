@@ -40,7 +40,8 @@ async function visit(code) {
   const [x, z] = airports.find(a => a.code === code).terminals[0].entry;
   const before = requests;
   world.update({ x, z });
-  for (let i = 0; i < 200 && requests === before; i++) await turn();
+  // The jet and terminal load independently. The request can start before the scene exists.
+  for (let i = 0; i < 200 && (requests === before || !scene.children.length); i++) await turn();
   assert.equal(requests, before + 1);
   assert.equal(scene.children.length, 1);
   assert.equal(scene.children[0].name, 'airport-' + code);

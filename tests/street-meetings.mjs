@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { create } from '../public/npc/npc-sim.js';
+import { censusCitizen, create } from '../public/npc/npc-sim.js';
+import { censusRow, dayRows, HOME, OUT, LEAVE, WORK } from '../public/npc/population-clock.js';
+import { hashString } from '../public/npc/core.js';
+import { canPauseAlone, pauseAtWaypoint } from '../public/npc/walking.js';
+import { addDays, realKey, setGameDay } from '../public/lib/game-day.js';
 
 const raw = fs.readFileSync('public/data/citizens/capacity.bin');
 const sim = create(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), { econ: false });
@@ -249,7 +253,10 @@ for (const mode of ['complete','interrupted','expired','other']) {
     }
     assert.deepEqual(speakers, mode === 'complete' ? [c, p] : [], mode);
     assert.equal(sim.so.log.length, before + Number(mode === 'complete'), mode);
-    assert.deepEqual(news, mode === 'complete' ? [[c.npc.uuid, p.npc.uuid]] : []);
+    // The original two finish before the guest's turn. An interrupted
+    // guest never receives a story from either of them.
+    const pairNews = [p.npc.uuid, q.npc.uuid];
+    assert.deepEqual(news, mode === 'complete' ? [pairNews, [c.npc.uuid, p.npc.uuid]] : [pairNews]);
     assert.ok(!q.npc.met[c.npc.displayName], 'a bystander has not met the guest');
     if (mode === 'complete') {
       assert.deepEqual(c.npc.met, { [p.npc.displayName]: 1 });
@@ -318,4 +325,424 @@ for (const mode of ['complete','interrupted','expired','other']) {
   }
   J.p.fam = pf; J.p.cow = pc;
   console.log('[PASS] Only answered greetings update the two contacts, encounter log and cooldown');
+}
+
+// A completed, not just scheduled, conversation changes the next encounter.
+// Reuse real dialogue and movement targets. Force admission only, so the
+// checks below test decisions, not the random chance of greeting a neighbour.
+{
+  const events = new EventTarget(), key = 'seoulworld-rpg.street-pairs.v1';
+  let rawSave = null, writes = 0, news = 0, hour = 12, denied = false, socket, feed;
+  const fake = {
+    WebSocket:class {
+      constructor() { socket = this; this.readyState = 0; }
+      send() {}
+      close() { this.readyState = 3; this.onclose?.(); }
+    },
+    localStorage:{
+      getItem:k => k === key ? rawSave : null,
+      setItem(k,v) {
+        if (denied) throw Error('quota');
+        assert.equal(k,key); writes++; rawSave = v;
+      }
+    },
+    addEventListener:events.addEventListener.bind(events),
+    removeEventListener:events.removeEventListener.bind(events),
+    __game:{},
+  };
+  const originals = Object.getOwnPropertyDescriptors(globalThis);
+  for (const [name,value] of Object.entries(fake)) Object.defineProperty(globalThis,name,{value,configurable:true});
+  const hide = () => events.dispatchEvent(new Event('pagehide'));
+  const load = (options={}) => {
+    const s = create(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength),
+      {econ:false,count:64,hr:() => hour,shareNews:() => news++,...options});
+    s.so.J = {...J,p:{...J.p,nb:1,cow:1}};
+    return s;
+  };
+  const neighbours = (id=101,x=20,family=false) => {
+    const p = [x-20,20,x+50,20], ch = {p,c:2};
+    return [0,1].map(i => ({
+      isCrowd:true,_sj:1,hs0:id+i,x,y:0,z:20+i*1.1,vi:1,d:1,ln:.5,spd:1.1+i*.1,pts:p,ch,
+      activity:'lunch_local',
+      npc:{uuid:'census:'+(id+i),age:32,displayName:'김'+i,plan:[[11,13,'lunch_local']],
+        sim:{agent:id+i,pop:'census',replica:0,household_id:family ? id : id+i,home_building_id:1}}
+    }));
+  };
+  const meet = (s,both) => {
+    s.tick([],151); s.tick(both,.6);
+    const turn = s.so.say.slice();
+    assert.equal(turn.length,4);
+    for (let i=0;i<84;i++) s.tick(both,.1);
+    assert.ok(both.every(a => !a.st));
+    return turn;
+  };
+  const change = (a,act,end=13) => { a.activity=act; a.npc.plan=[[11,end,act]]; };
+  try {
+    const s = load();
+    for (const raised of [{wy:[0,5]}, {sky:true}]) {
+      const pair = neighbours();
+      pair[1].ch = {...pair[1].ch,...raised};
+      s.tick([],151); s.tick(pair,.6);
+      assert.equal(s.so.say.length,0,'no street conversation with someone on an overpass');
+      assert.ok(pair.every(a => !a.st && !a._cp));
+    }
+    for (const interrupt of ['uuid','person','phone','seat','bus','escort','path','fall','stop','drop','cross','skip']) {
+      const [a,b] = neighbours();
+      s.tick([],151); s.tick([a,b],.6);
+      assert.equal(s.so.say.length,4);
+      if (interrupt === 'uuid') a.npc.uuid = 'census:1001';
+      if (interrupt === 'person') a.npc = {...a.npc};
+      if (interrupt === 'phone') a.wsPh = true;
+      if (interrupt === 'seat') a.sit = true;
+      if (interrupt === 'bus') a._rd = true;
+      if (interrupt === 'escort') a._escort = true;
+      if (interrupt === 'path') a._np = true;
+      if (interrupt === 'fall') a.kdT = 1;
+      if (interrupt === 'stop') a.ab = 1;
+      if (interrupt === 'cross') a._crossWalk = true;
+      s.tick(interrupt === 'drop' ? [b] : [a,b],interrupt === 'skip' ? 10 : .1);
+      assert.ok(!a.st && !b.st && !s.so.say.length && !a._cp && !b._cp,interrupt);
+      assert.equal(Object.keys(b.npc.met).length,0,interrupt);
+      assert.equal(s.so.log.at(-1).pending,true,interrupt);
+    }
+    hide();
+    assert.equal(news,0); assert.equal(writes,0);
+    const strangers = neighbours();
+    const first = meet(s,strangers);
+    assert.ok(!strangers[0]._cp);
+    assert.equal(news,1);
+    assert.equal(s.so.log.at(-1).pending,false);
+    const elsewhere = neighbours(101,550);
+    const second = meet(s,elsewhere);
+    assert.ok(!elsewhere[0]._cp,'one earlier encounter in another district');
+    assert.equal(second[0].a.npc.uuid,first[1].a.npc.uuid,'the previous listener takes the lead');
+    assert.notEqual(second[2].s,first[2].s);
+    const both = neighbours(), [a,b] = both;
+    const route = a.pts, saved = JSON.stringify(both);
+    const talk = meet(s,both);
+    assert.ok(a._cp === b && b._cp === a && a.pts === route && b.pts === route);
+    assert.equal(a._wt.ask,talk[0].a,'continue the speaking order on foot');
+    for (const [i,c] of both.entries()) {
+      const before = JSON.parse(saved)[i];
+      for (const field of ['x','y','z','spd','vi','d','activity']) assert.equal(c[field],before[field],field);
+      assert.deepEqual(c.npc.plan,before.npc.plan);
+    }
+    for (let i=0;i<12;i++) {
+      a.x += .55; b.x += .55;
+      s.tick([b,a],.5);
+    }
+    assert.ok(a._wt.walked);
+    hour = 13;
+    s.tick(both,.5);
+    assert.ok(!a._cp && !b._cp,'release at the end of a break');
+    hour = 12;
+    assert.equal(writes,0,'no write in a simulation tick');
+    denied = true; hide(); denied = false; hide(); hide();
+    assert.equal(writes,1);
+    assert.deepEqual(JSON.parse(rawSave).rows[0][2].map(e => e[2]),['talk','walk']);
+    assert.ok(!rawSave.includes('김'));
+    s.dispose();
+
+    const again = load();
+    const errands = neighbours(101,550).reverse();
+    change(errands[0],'cafe_break');
+    meet(again,errands);
+    assert.equal(errands[0]._cp,errands[1],'a shared walk survives a reload and a change of plans');
+    change(errands[1],'work_focus'); again.tick(errands,.5);
+    assert.ok(!errands[0]._cp && !errands[1]._cp);
+    for (const mode of ['opposite','separate','end','work','due','barrier','child','turn','hurry']) {
+      const [a,b] = neighbours();
+      if (mode === 'opposite') b.d = -1;
+      if (mode === 'separate') b.ch = {...b.ch,p:b.pts=b.pts.slice()};
+      if (mode === 'end') a.pts[2] = a.x+6;
+      if (mode === 'work') change(b,'work_focus');
+      if (mode === 'due') change(a,'lunch_local',12.04);
+      if (mode === 'barrier') again.o.ok = x => x < 22;
+      if (mode === 'child') b.npc.age = 12;
+      if (mode === 'turn') a._arc = true;
+      if (mode === 'hurry') a._rush = true;
+      meet(again,[a,b]);
+      assert.ok(!a._cp && !b._cp,mode);
+      delete again.o.ok;
+    }
+    const family = neighbours(201,20,true);
+    meet(again,family);
+    assert.ok(family[0]._cp);
+    for (let j=0;j<14;j++) {
+      if (j === 8) for (const q of family) q.x += 8;
+      again.tick(family,.5);
+    }
+    assert.ok(!family[0]._cp && !family[1]._cp,'a jump ends the shared leg');
+    hide();
+    assert.deepEqual(JSON.parse(rawSave).rows[1][2].map(e => e[2]),['talk']);
+    const beforeOnline = rawSave;
+    let room = 'one';
+    fake.__game.online = {hour:12,status:()=>({room})};
+    const visitors = neighbours();
+    meet(again,visitors);
+    assert.ok(!visitors[0]._cp,'online does not borrow a local history');
+    const repeated = neighbours();
+    meet(again,repeated);
+    assert.ok(repeated[0]._cp,'online does remember in this session');
+    room = 'two';
+    const other = neighbours();
+    meet(again,other);
+    assert.ok(!other[0]._cp,'another channel cannot borrow these encounters');
+    hide();
+    assert.equal(rawSave,beforeOnline,'online conversations leave private topics unchanged');
+    delete fake.__game.online;
+    const returned = neighbours(101,550);
+    change(returned[1],'cafe_break');
+    const ownTalk = meet(again,returned);
+    assert.equal(returned[0]._cp,returned[1],'the private world still remembers its own shared walk');
+    again.dispose();
+    const expected = JSON.parse(beforeOnline);
+    expected.rows[0][2][0][3] = J.lines.nb.d.indexOf(ownTalk[3].s);
+    const beforeServer = JSON.stringify(expected);
+    assert.equal(rawSave,beforeServer,'the private repeat only updates its topic');
+
+    // A stable feed object can change servers, fall back to a local crowd
+    // and reconnect. The same NSIM numbers can be used in every one.
+    const A = 'a'.repeat(32), B = 'b'.repeat(32);
+    const {start} = await import('../public/nationsim/nationsim-feed.js');
+    let serverMs = 43200*25, duty = 'shop';
+    feed = start({getPlayerXZ:()=>[20,20],nowMs:()=>serverMs,reconnect:false});
+    feed.agent = id=>({id,activity:duty,archetype:0,x:20,z:20});
+    const connect = instance => {
+      feed.setServer('ws://127.0.0.1:5371/'+instance[0]);
+      socket.readyState = 1; socket.onopen();
+      const communityState = {v:1,world:'seoulworld-rpg',instance,rev:0,gameS:43200,msPerS:25,weekday0:1};
+      socket.onmessage({data:JSON.stringify({communityState})});
+      assert.equal(feed.communityId(),instance);
+    };
+    connect(A);
+    const server = load({nationsim:true,feed:()=>feed,toLL:()=>[37.55,126.98]});
+    const replicas = (different=false) => neighbours().map((actor,i) => {
+      const {npc,act} = server.nsAgent(44,i);
+      actor.npc = npc; actor.activity = act;
+      if (different && i) change(actor,'cafe_break');
+      return actor;
+    });
+    const stroll = () => {
+      const pair = replicas();
+      assert.equal(pair[0].activity,'lunch_local');
+      assert.equal(pair[0].npc.plan[0][2],'errand_shop');
+      meet(server,pair);
+      assert.equal(pair[0]._cp,pair[1],'noon is a shared break without changing the underlying errand');
+      for (let i=0;i<12;i++) {
+        for (const a of pair) a.x += .55;
+        server.tick(pair,.5);
+      }
+      assert.ok(pair[0]._wt?.walked);
+    };
+    stroll();
+    const same = replicas(true);
+    meet(server,same);
+    assert.equal(same[0]._cp,same[1],'on this server a walk can continue on different errands');
+    const stale = server.nsTalk(44);
+    const frozen = {npc:{uuid:'me'},st:{s:0},wt:99}, bystander = neighbours(999)[0];
+    bystander.st = {s:0}; bystander.wt = 30;
+    const fixed = JSON.stringify([frozen,bystander]);
+    const ids = same.map(a=>a.npc), coords = same.map(a=>[a.x,a.z,a.vi]);
+    server.minds.set(ids[0].uuid,{thought:'old'});
+    connect(B);
+    server.tick([frozen,bystander,...same],.1);
+    assert.equal(await stale,null,'ignore replies requested on the old server');
+    assert.ok(!server.minds.size && !server.so.say.length && !server.so.log.length);
+    assert.ok(same.every((a,i)=>!a._cp && !a._wt && a.npc===ids[i] && !a.npc.met));
+    assert.deepEqual(same.map(a=>[a.x,a.z,a.vi]),coords);
+    assert.equal(JSON.stringify([frozen,bystander]),fixed);
+    const fresh = replicas(true);
+    meet(server,fresh);
+    assert.ok(!fresh[0]._cp,'new server, same citizen numbers');
+    stroll();
+    const interrupted = replicas();
+    server.tick([],151); server.tick(interrupted,.6);
+    assert.equal(server.so.say.length,4);
+    const known = news;
+    socket.close(); assert.equal(feed.communityId(),null);
+    server.tick(interrupted,.1);
+    assert.ok(!server.so.say.length && interrupted.every(a=>!a.st && !a.wt && !a.npc.met));
+    assert.equal(news,known,'no news from the interrupted exchange');
+    const offline = replicas(true);
+    meet(server,offline);
+    assert.ok(!offline[0]._cp,'offline has a separate temporary ledger');
+    connect(B);
+    const back = replicas(true);
+    meet(server,back);
+    assert.ok(!back[0]._cp,'rejoining starts a fresh session, even at the same server');
+    stroll();
+    serverMs += 8*86400*25;
+    const afterWeek = replicas(true);
+    meet(server,afterWeek);
+    assert.ok(afterWeek.every(a=>!a._cp),'a week on the server expires an old walk even if the personal clock is still');
+    server.tick([],1);
+    socket.close(); server.tick([],.05);
+    connect(B); server.tick([],.05);
+    const fast = replicas(true);
+    meet(server,fast);
+    assert.ok(!fast[0]._cp,'a brief disconnect also expires the previous visit');
+    for (duty of ['work','school','home','transit']) {
+      const busy = replicas(), plans = JSON.stringify(busy.map(a=>a.npc.plan));
+      // Force only the greeting, including the commuter's 0.4 multiplier.
+      if (duty === 'transit') server.so.J.p.fam = 2.5;
+      meet(server,busy);
+      server.so.J.p.fam = J.p.fam;
+      assert.ok(busy.every(a=>!a._cp),duty+' is not a break, even at noon');
+      assert.equal(JSON.stringify(busy.map(a=>a.npc.plan)),plans);
+    }
+    duty = 'shop';
+    hour = 8; serverMs += 3*3600*25;
+    const afternoon = replicas();
+    assert.equal(afternoon[0].activity,'errand_shop');
+    assert.deepEqual(afternoon[0].npc.plan[0].slice(0,2),[15,16]);
+    meet(server,afternoon);
+    assert.equal(afternoon[0]._cp,afternoon[1],'server time decides when the pair can leave together');
+    hour = 9; server.tick(afternoon,.5);
+    assert.equal(afternoon[0]._cp,afternoon[1],'changing the screen clock cannot end the walk');
+    serverMs += 3600*25; server.tick(afternoon,.5);
+    assert.ok(afternoon.every(a=>!a._cp),'a new server hour ends the scheduled errand');
+    const later = replicas();
+    meet(server,later);
+    assert.equal(later[0]._cp,later[1]);
+    serverMs += 86400*25; server.tick(later,.5);
+    assert.ok(later.every(a=>!a._cp),'the same hour on another server day is a different outing');
+    for (const [msPerS,gameS,canWalk] of [[1,15*3600,false],[1000,16*3600-9,true],[1000,16*3600-4,false]]) {
+      const communityState = {v:1,world:'seoulworld-rpg',instance:B,rev:Math.floor(gameS/900),gameS,msPerS,weekday0:1};
+      socket.onmessage({data:JSON.stringify({communityState})});
+      const short = replicas();
+      meet(server,short);
+      assert.equal(!!short[0]._cp,canWalk,'six real seconds of overlap at the actual server speed');
+    }
+    hour = 12;
+    hide(); server.dispose();
+    assert.equal(rawSave,beforeServer,'server, offline fallback and reconnect cannot rewrite private history');
+    for (const bad of ['broken','{"version":2,"rows":[]}',null]) {
+      rawSave = bad;
+      const check = load();
+      meet(check,neighbours());
+      if (bad === null) rawSave = 'another tab';
+      check.dispose();
+      assert.equal(rawSave,bad ?? 'another tab');
+    }
+    // The population worker splits long outings into shorter activities.
+    // A greeter on the street needs the current one, including on a refresh.
+    const zero = [0,0], tile = {
+      id:[501,502], index:[0,1], household:[5,5], sexage:[32,31], chars:[[44608,44608],[49688,48124]],
+      unit:[10,10], home:[9,9], work:[4,4], school:zero, job:zero, dong:zero,
+      spouse:zero, father:zero, mother:zero, x:zero, z:zero, dx:zero, dz:zero
+    };
+    const meta = {origin:{lat:37,lon:127,kx:88000,kz:111000},dong:['서울 성동구'],school:[],job:['사무원'],schoolName:[]};
+    const plan = dayRows([[44,HOME],[62,OUT],[96,HOME]]);
+    const row = (i,slot,act=OUT) => censusRow(tile,meta,{plan:()=>plan,stats:{slot}},i,act);
+    assert.deepEqual([49,50,55,56,61].map(slot=>row(0,slot).act),
+      ['errand_shop','cafe_break','cafe_break','park_leisure','park_leisure']);
+    assert.deepEqual([HOME,WORK,LEAVE].map(act=>row(0,50,act).act),['home_rest','work_focus','commute_transit']);
+    rawSave = null;
+    const local = load(), walkers = neighbours(501,20,true);
+    local.so.J = J;
+    hour = 12.5;
+    for (const [i,a] of walkers.entries()) {
+      const r = row(i,50);
+      a.npc = censusCitizen(r); a.activity = r.act;
+    }
+    meet(local,walkers);
+    assert.equal(walkers[0]._cp,walkers[1],'a cafe break is not a shopping errand');
+    hour = 14;
+    local.tick(walkers,.5);
+    assert.ok(walkers.every(a=>!a._cp),'let go at the next part of the outing');
+    local.dispose();
+
+    // Seongsu: the pair walks 5.50 and 5.41 m before turning. Waiting for
+    // the first poll to start measuring leaves only 4.95 m on this leg.
+    rawSave = null;
+    const outing = load();
+    outing.so.J = J;
+    for (const [i,mode] of ['together','phone','slow','jump','turn','level'].entries()) {
+      const both = neighbours(801+2*i,15,true), [a,b] = both;
+      a.pts[0] = 0; a.pts[2] = 20.771;
+      a._sj = b._sj = 0; a.yaw = Math.PI/2;
+      b.x = -25; b.wsPh = mode === 'phone';
+      outing.tick(both,.5);
+      assert.equal(a._cp,b);
+      const w = a._wt;
+      assert.ok(!w.walked,'placement does not count');
+      for (let j=1;j<=10;j++) {
+        b.wsPh = false;
+        a.x = 15+.55*j;
+        b.x = 15+(mode==='slow' ? .47 : .55)*j-.09;
+        if (mode==='jump' && j===4) b.x += 1.1;
+        if (mode==='turn' && j===10) { a.vi=b.vi=0; a.d=b.d=-1; }
+        b.y = mode==='level' && j===10 ? 3 : 0;
+        outing.tick(both,.5);
+        assert.equal(!!w.walked,mode==='together' && j===10,mode+' at step '+j);
+      }
+      if (mode==='together') {
+        // At the next vertex a 6.5 s solo stop would put the other walker
+        // over seven metres ahead. Keep the same roll for after they part.
+        const shop = JSON.parse(fs.readFileSync('public/data/npc/templates.json')).ib.errand_shop;
+        const draws = [.01,.5];
+        const pause = c => pauseAtWaypoint(c,null,8.9,shop,.6,()=>draws.shift());
+        for (const c of both) {
+          assert.equal(canPauseAlone(c,null,8.9),false);
+          assert.equal(pause(c),undefined);
+        }
+        assert.equal(draws.length,2);
+        b.xg = 1; b.wt = 2;
+        pause(b);
+        assert.equal(b.wt,2,'preserve a signal wait');
+        b.x += 9;
+        outing.tick(both,.5);
+        assert.ok(!a._cp && !b._cp,'separate routes still end the walk');
+        assert.equal(canPauseAlone(a,null,8.9),true);
+        pause(a);
+        assert.equal(a.wt,6.5,'a solo walker can stop again');
+      }
+    }
+    outing.dispose();
+    assert.deepEqual(JSON.parse(rawSave).rows.map(([u,v,e])=>[u,v,e.map(x=>x[2])]),
+      [['census:801','census:802',['walk']]]);
+
+    // Two Seongsu neighbours reappear in different crowd slots on Sunday.
+    // Replay the slot seeds with the shipped chances, greetings and replies.
+    function weekend(sunday,interrupt) {
+      setGameDay(sunday ? addDays(realKey(),1) : null,true);
+      const sim = load(), both = neighbours(701), slots = sunday ? [8,10] : [12,14];
+      sim.so.J = J;
+      for (const [i,a] of both.entries()) {
+        a.hs0 = hashString('cr:13,4:'+slots[i]);
+        a.npc.districtShort = '성동구';
+        change(a,sunday ? 'park_leisure' : 'cafe_break',17);
+      }
+      if (!sunday) sim.tick([],9);
+      sim.tick(both,.6);
+      const words = sim.so.say.map(q=>q.s);
+      const subject = J.lines.nb.d.indexOf(words[3]);
+      assert.ok(subject>=0);
+      assert.equal(words[2],J.lines.nb.c[subject].replace('{g}','성동구'));
+      for (let j=0;j<84;j++) {
+        if (interrupt && j===30) both[1].wsPh = true;
+        sim.tick(both,.1);
+      }
+      sim.dispose();
+      return words;
+    }
+    rawSave = null;
+    const missedSaturday = weekend(false,true);
+    assert.equal(rawSave,null);
+    const withoutMemory = weekend(true,false);
+    assert.equal(withoutMemory[2],missedSaturday[2],'without a completed chat the original topic is available');
+    rawSave = null;
+    const completed = weekend(false,false), againSunday = weekend(true,false);
+    assert.deepEqual(againSunday.slice(0,2),withoutMemory.slice(0,2));
+    assert.notEqual(againSunday[2],completed[2],'remember the last subject after a day and a reload');
+  } finally {
+    setGameDay(null,true);
+    feed?.stop();
+    for (const name of Object.keys(fake)) {
+      if (originals[name]) Object.defineProperty(globalThis,name,originals[name]);
+      else delete globalThis[name];
+    }
+  }
+  console.log('[PASS] Verified encounters change turns and walks, while plans, interruptions and worlds stay separate');
 }

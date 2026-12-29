@@ -27,6 +27,7 @@ class BufferGeometry extends THREE.BufferGeometry {
 const scene = new THREE.Scene();
 const eye = new THREE.Vector3((126.967 - 126.978) * 88237.38, 8, (37.5665 - 37.518) * 110950);
 globalThis.__game = { heightAt: () => WATER + 1, camera: { position: eye }, streamer: { hasTerrainAt: () => true } };
+globalThis.__game.renderer = { isWebGLRenderer: true, extensions: { has: name => name === 'WEBGL_multi_draw' } };
 globalThis.fetch = async url => new Response(readFileSync('public/' + url));
 const banks = createHanBanks({ THREE: { ...THREE, BufferGeometry, BufferAttribute }, scene, assetUrl: u => u });
 await new Promise(resolve => setImmediate(resolve));
@@ -57,6 +58,12 @@ function until(done) {
 until(() => banks.stats.builds === 1);
 const first = banks.strip.geometry, size = bytes(first);
 assert(size > 0);
+let retiredMaps = 0;
+function watchMaps() {
+  for (const tex of [banks.strip._matricesTexture, banks.strip._indirectTexture])
+    tex.addEventListener('dispose', () => retiredMaps++);
+}
+watchMaps();
 const plants = scene.children.filter(m => m.isInstancedMesh);
 assert(plants.length > 0, 'test a populated riverbank');
 const vegetation = plants.map(m => bytes(m.geometry));
@@ -67,6 +74,8 @@ assert.equal(banks.strip.geometry, first);
 assert.equal(bytes(first), size, 'previous geometry is still readable while preparing the next one');
 until(() => banks.stats.builds === 2);
 assert(retired.has(first));
+assert.equal(retiredMaps, 2);
+watchMaps();
 const second = banks.strip.geometry;
 assert(second !== first && bytes(second) > 0);
 eye.x -= MOVE + 10;
@@ -80,4 +89,7 @@ assert.deepEqual(retired, new Set(made), 'release both the displayed and interru
 assert.equal(scene.children.length, 0);
 assert.deepEqual(plants.map(m => bytes(m.geometry)), vegetation, 'disposal only transfers private strip arrays');
 assert(!banks.busy);
+assert.equal(retiredMaps, 4);
+assert.equal(banks.strip.onBeforeRender, THREE.Mesh.prototype.onBeforeRender);
+assert.equal(banks.strip._multiDrawStarts, null);
 console.log(`PASS Han bank lifetime: ${retired.size} strips, ${freed} private bytes retired`);

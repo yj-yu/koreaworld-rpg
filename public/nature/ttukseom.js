@@ -54,18 +54,49 @@ export const korea = (t = Date.now()) => { const d = new Date(t + 324e5); return
 export const within = (md, a, b) => { const p = a[0] * 100 + a[1], q = b[0] * 100 + b[1]; return p <= q ? md >= p && md <= q : md >= p || md <= q; };
 export const hillStands = (D, md) => within(md, D.sled.stands, D.sled.gone);
 
-export async function load(env) { return env.json('nature/ttukseom.json'); }
+// The yard loads before its activities. Share the layout during their
+// overlapping visits, even if one of the two enters while a fetch is pending.
+const visits = new WeakMap();
+export async function load({ scene, signal, json }) {
+  const read = s => json ? json('nature/ttukseom.json', s)
+    : fetch(new URL('data/nature/ttukseom.json', document.baseURI), { signal: s }).then(r => r.json());
+  // A standalone activity has no scenery to share with. Let its signal own the fetch.
+  if (!scene || !signal || (!json && !scene.userData?.nature)) return read(signal);
+  if (signal.aborted) throw signal.reason;
+  let visit = visits.get(scene);
+  if (!visit) {
+    const controller = new AbortController(), data = Promise.resolve(read(controller.signal));
+    visit = { controller, data, users: 0 };
+    visits.set(scene, visit);
+    data.catch(() => { if (visits.get(scene) === visit) visits.delete(scene); });
+  }
+  visit.users++;
+  return new Promise((resolve, reject) => {
+    visit.data.then(resolve, reject);
+    signal.addEventListener('abort', () => {
+      reject(signal.reason);
+      if (--visit.users === 0 && visits.get(scene) === visit) {
+        visits.delete(scene);
+        visit.controller.abort();
+      }
+    }, { once: true });
+  });
+}
 const mid = P => { let x = 0, z = 0; for (const p of P) { x += p[0] / P.length; z += p[1] / P.length; } return [x, z]; };
-let list = null, was = '';
+const layouts = new WeakMap();
 export function sites(D, x, z, r) {
   const md = korea().md, hill = hillStands(D, md), swim = within(md, D.swim.open, D.swim.close), key = hill + ',' + swim;
-  if (!list || was !== key) {
-    was = key; const S = (k, p, rad, o) => ({ k, x: p[0], z: p[1], r: rad, D, swim, ...o });
-    list = [hill ? S('hill', HILL.at(37, 6), 46) : S('pool' + (swim ? '-open' : ''), mid(D.pool), 48), ...(hill ? [S('hill-foot', HILL.at(20, 27), 30)] : []),
+  let layout = layouts.get(D);
+  if (layout?.key !== key) {
+    const S = (k, p, rad, o) => ({ k, x: p[0], z: p[1], r: rad, D, swim, ...o });
+    const list = [hill ? S('hill', HILL.at(37, 6), 46) : S('pool' + (swim ? '-open' : ''), mid(D.pool), 48), ...(hill ? [S('hill-foot', HILL.at(20, 27), 30)] : []),
       S('kids' + (swim ? '-open' : ''), mid([...D.kids, ...D.splash]), 48, { hill }), S('huts', mid(D.huts.flatMap(h => h.p)), 40), S('wall', WALL.at(11, 6), 16),
+      S('music', MUSIC, 29), S('jets', MUSIC, 27),
+      ...STAIRS.map(([x, z], i) => S('terrace' + i, [x, z], 26, { i })), ...AWNINGS.map((A, i) => S('awning' + i, mid(A), 16, { i })),
       S('rose', [8450, 4270], 30), ...PLOTS.map((p, i) => S('roses' + i, GARDEN.at(...p), 19, { i }))];
+    layouts.set(D, layout = { key, list });
   }
-  return list.filter(s => hypot(s.x - x, s.z - z) < r + s.r);
+  return layout.list.filter(s => hypot(s.x - x, s.z - z) < r + s.r);
 }
 
 // triangles of any simple outline (ears cut off one by one)
@@ -243,4 +274,240 @@ function* bed(s, env, out) {
     } yield;
   }
 }
-export function* build(s, env, out) { yield* s.k === 'hill' ? hill(s, env, out) : s.k === 'hill-foot' ? foot(s, env, out) : s.k.startsWith('pool') ? pool(s, env, out) : s.k.startsWith('kids') ? kids(s, env, out) : s.k === 'huts' ? huts(s, env, out) : s.k === 'wall' ? wall(s, env, out) : s.k === 'rose' ? rose(s, env, out) : bed(s, env, out); }
+// ---- Music Fountain at the event square. Centre and five stair runs: OSM 174866928 and
+// 1218550066..62. The five-point star, six curls and two banks of white roofs follow Esri
+// World Imagery. Visit Seoul KOP9vyr4k (84033..36) shows the flush jets, pale railings,
+// dish tops and planters. Sizes, colours, two maintenance openings and roof supports are
+// estimates. The basin is dry and quiet. han-park.js already lays the paving and stage.
+const MUSIC = [8093.72, 4086.65], TAU = PI * 2;
+const TILE = [.73, .68, .60], INLAY = [.44, .29, .24], SILVER = [.68, .71, .72], STEEL = [.34, .39, .41];
+const polar = (r, a, y = 0) => [r * cos(a), y, r * sin(a)];
+// A flush coloured strip with a continuous joint at every bend.
+function trace(S, P, w, y, col) {
+  let prev;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[max(0, i - 1)], b = P[min(P.length - 1, i + 1)], [x, , z] = P[i];
+    const t = atan2(b[2] - a[2], b[0] - a[0]), u = -sin(t) * w / 2, v = cos(t) * w / 2;
+    const q = [[x + u, y, z + v], [x - u, y, z - v]];
+    if (prev) S.quad(prev[0], q[0], q[1], prev[1], col);
+    prev = q;
+  }
+}
+function* fountain(s, env, out) {
+  const { x, z } = s, h = env.H(x, z);
+  // Older terrain tiles have a deep pit across the ring. Do not leave the fence in mid air.
+  for (let i = 0; i < 12; i++) if (abs(env.H(x + 16 * cos(i * TAU / 12), z + 16 * sin(i * TAU / 12)) - h) > .12) return;
+  const F = out.far.at(x, h, z), N = out.near.at(x, h, z), n = 40;
+  const q = (i, r, y) => polar(r, i * TAU / n, y);
+  const barrier = (P, height) => {
+    if (!out.coll) return;
+    const X = P.map(p => x + p[0]), Z = P.map(p => z + p[2]);
+    out.coll.push({ pts: new Float32Array(P.flatMap((_, j) => [X[j], Z[j]])), x0: min(...X), x1: max(...X), z0: min(...Z), z1: max(...Z), top: h + height });
+  };
+  if (s.k === 'jets') {
+    // Outside the rail, raised white troughs flank groups of low cabinets.
+    const footprint = (u, v, a, w, d, top) => barrier([[-w, -d], [w, -d], [w, d], [-w, d]].map(([i, j]) =>
+      [u + i * cos(a) - j * sin(a), 0, v + j * cos(a) + i * sin(a)]), top);
+    for (const k of [2, 8, 18, 22, 30, 33]) {
+      for (let j = 0; j < 3; j++) {
+        const a = (k + j * .46) * TAU / n, [u, , v] = polar(16.18, a);
+        F.box(u, .075, v, .82, .56, 1.12, WHITE, { taper: 1.04, yaw: -a, top: IRON });
+        for (const e of [-1, 1]) {
+          F.rock(u - e * .23 * sin(a), .62, v + e * .23 * cos(a), .42, j === 1 ? .64 : .39, .4, tint(env.bare ? [.29, .38, .23] : [.23, .45, .2], .87 + .23 * hash(k, j, e)), { sides: env.low ? 4 : 5, rows: j === 1 ? 2 : 1, seed: k * 3 + e + j, smooth: !!env.low });
+        }
+        footprint(u, v, a, .425, .58, .64);
+      }
+      const a = (k - .49) * TAU / n, [u, , v] = polar(16.06, a);
+      F.box(u, .09, v, .57, .89, 1.13, SILVER, { yaw: -a, top: WHITE });
+      footprint(u, v, a, .285, .565, .98); yield;
+    }
+    // Stainless flush plates. Leave only the inlaid channels in the distance.
+    const jet = (a, b, r) => {
+      const p = (i, d, y) => [a + d * cos(i * TAU / 6), y, b + d * sin(i * TAU / 6)];
+      const y = a * a + b * b > 169 ? .117 : .136;
+      // Keep the two colours and the dark inset at every nozzle, even on phones.
+      if (env.low && r < .3) {
+        N.tri(p(0, r, y), p(4.5, r, y), p(3, r, y), WHITE);
+        N.tri(p(3, r, y), p(1.5, r, y), p(0, r, y), ZINC);
+      } else {
+        N.quad(p(0, r, y), p(5, r, y), p(4, r, y), p(3, r, y), WHITE);
+        N.quad(p(3, r, y), p(2, r, y), p(1, r, y), p(0, r, y), ZINC);
+      }
+      const hole = i => p(i, r * .59, y + .007);
+      N.quad(hole(0), hole(4.5), hole(3), hole(1.5), INK);
+    };
+    N.mark(1); jet(0, 0, .31);
+    for (let i = 0; i < n; i++) {
+      for (const r of [13.5, 14.66]) { const [a, , b] = q(i, r); jet(a, b, .171); }
+      if (i % 9 === 0) yield;
+    }
+    if (!env.low) for (let i = 0; i < 5; i++) {
+      const u = q(8 * i - 10, 12.55), v = q(8 * i + 6, 12.55);
+      for (let k = 0; k < 15; k++) if (k !== 9) jet(u[0] + (v[0] - u[0]) * k / 15, u[2] + (v[2] - u[2]) * k / 15, .123);
+      yield;
+    }
+    // Fine joints stop at the outside bands. Drain grates lie between the jets.
+    for (let i = -12; i <= 12; i += 1.5) {
+      const end = Math.sqrt(13 * 13 - i * i);
+      trace(N, [[i, 0, -end], [i, 0, end]], .022, .096, PAVE);
+      trace(N, [[-end, 0, i], [end, 0, i]], .022, .099, PAVE);
+    }
+    for (let i = 0; i < n; i += 5) {
+      const a = (i + .5) * TAU / n;
+      N.at(x + 11.95 * cos(a), h, z + 11.95 * sin(a), -a);
+      N.quad([-.27, .105, .3], [.27, .105, .3], [.27, .105, -.3], [-.27, .105, -.3], STEEL);
+      for (let j = -.2; j < .25; j += .1) N.quad([j - .024, .11, .29], [j + .024, .11, .29], [j + .024, .11, -.29], [j - .024, .11, -.29], SILVER);
+    }
+    N.mark(); return;
+  }
+  // Inscribe strips for the walking surface. Keep them inside the rim and clear of the outer way.
+  for (let a = -14; a <= 14; a += 4) {
+    const l = Math.sqrt(17.42 ** 2 - (abs(a) + 2) ** 2);
+    out.path(x + a, z, h, -PI / 2, [[-l, .094], [l, .094]], 2);
+  }
+  F.mark(1);
+  for (let i = 0; i < n; i++) {
+    const band = (a, b, y, col) => F.quad(q(i, a, y), q(i + 1, a, y), q(i + 1, b, y), q(i, b, y), col);
+    F.tri([0, .094, 0], q(i + 1, 13, .094), q(i, 13, .094), tint(TILE, .965 + .04 * hash(i, 73)));
+    band(13, 15.36, .094, tint(TILE, .84 + .04 * (i % 2)));
+    band(13.24, 13.76, .109, INLAY); band(14.4, 14.92, .109, INLAY);
+    band(15.36, 15.7, .094, STEEL); band(15.7, 17.5, .094, tint(PAVE, i % 2 ? 1.12 : 1.17));
+    F.quad(q(i + 1, 17.5, .02), q(i, 17.5, .02), q(i, 17.5, .094), q(i + 1, 17.5, .094), PAVE);
+    if (!(i % 10)) yield;
+  }
+  // The star consists of five crossing channels. Step the inlays a few mm apart at crossings.
+  for (let i = 0; i < 5; i++) trace(F, [q(8 * i - 10, 12.55), q(8 * i + 6, 12.55)], .33, .104 + i * .006, INLAY);
+  for (let i = 0; i <= 5; i++) {
+    const a = (i * 8 - 6) * TAU / n, [u, , v] = polar(i ? 8.4 : 0, a);
+    const spiral = Array.from({ length: 20 }, (_, j) => {
+      const t = j * .515 + .2, d = (i ? 2.3 : 2.75) * (1 - j / 25) * (1 - .08 * cos(4 * t));
+      return [u + d * cos(t + a), 0, v + d * sin(t + a)];
+    });
+    trace(F, spiral, .19, .101, [.51, .365, .29]); if (i % 3 === 0) yield;
+  }
+  F.mark();
+  const m = env.low ? 3 : 5;
+  // Rail panels have thin sections and a matching narrow footprint. Two access bays
+  // stay open in line with the central footpath, including on a return from a teleport.
+  for (let i = 0; i < n; i++) {
+    const a = q(i, 15.54, .08), b = q(i + 1, 15.54, .08);
+    if (i % 10 !== 5) F.bar(a, q(i, 15.54, 1.27), .054, .048, env.low ? 3 : 4, SILVER, 1);
+    if (i !== 11 && i !== 28) {
+      for (const k of [1.22, .26]) {
+        const P = [q(i, 15.54, k), q(i + 1, 15.54, k), q(i + 1, 15.54, k + .052), q(i, 15.54, k + .052)];
+        F.quad(...P, SILVER).quad(...P.reverse(), WHITE);
+      }
+      for (let j = 1; j < m; j++) {
+        const u = a[0] + (b[0] - a[0]) * j / m, v = a[2] + (b[2] - a[2]) * j / m;
+        (j === 1 ? F : N).bar([u, .26, v], [u, 1.26, v], .02, .02, 3, SILVER);
+      }
+      barrier([q(i, 15.47), q(i, 15.61), q(i + 1, 15.61), q(i + 1, 15.47)], 1.27);
+    }
+    if (i % 5 === 0) yield;
+  }
+  for (const i of [5, 15, 25, 35]) {
+    const [a, , b] = q(i, 15.55), y = v => [a, v, b], sides = env.low ? 6 : 10;
+    F.bar(y(.08), y(4.25), .102, .071, env.low ? 4 : 6, SILVER).bar(y(3.98), y(4.35), .25, .7, sides, IRON);
+    F.mark(0, .3).bar(y(4.35), y(4.45), .71, .71, sides, WHITE).mark().bar(y(4.45), y(4.66), .71, .22, sides, SILVER, 1);
+    yield;
+  }
+}
+
+// West to east survey lines on the back edge, split at the actual concrete way.
+// Stop short of the two buildings at the west end of the third row.
+const STAIRS = [
+  [8090.65, 4113.3, 3, [[8050, 4113.2], [8066, 4112.4], [8082, 4112.4]], [[8103, 4115.4], [8120, 4119.2], [8133, 4123.6], [8140, 4126.6]]],
+  [8090.35, 4128.4, 2.8, [[8050, 4133], [8065, 4129.8], [8081, 4128.5]], [[8103, 4129.8], [8119, 4132.7], [8134, 4136.9], [8140, 4139.9]]],
+  [8090, 4141.55, 2.7, [[8050, 4142.2], [8069, 4141.2], [8078, 4141.2]], [[8102, 4143.2], [8119, 4147.2], [8129, 4150.4], [8136, 4153.3]]],
+  [8089.65, 4155.5, 3, [[8050, 4152.6], [8069, 4153.1], [8082, 4154]], [[8101, 4158], [8112, 4161], [8126, 4165.8], [8132, 4168.2]]],
+  [8089.35, 4168.8, 2.4, [[8050, 4168.5], [8068, 4168.1], [8084, 4168.1]], [[8100, 4170.4], [8112, 4172.9], [8122, 4175.3], [8129, 4177.5]]],
+];
+function* terrace(s, env, out) {
+  const F = out.far.at(0, 0, 0).mark(1), N = out.near.at(0, 0, 0).mark(1), H = env.H;
+  const [x, z, d, west, east] = STAIRS[s.i], hw = 1.78, y = H(x, z);
+  const P = [...west, [x - hw, z], [x + hw, z], ...east], stone = [.71, .69, .63];
+  for (let i = 0; i < P.length - 1; i++) {
+    const [a, b] = P[i], [u, v] = P[i + 1], lane = i === west.length;
+    const sections = lane ? 1 : Math.ceil((u - a) / 4.8), h = lane ? .24 : .14, l = lane ? .135 : .085;
+    const px = t => a + (u - a) * t / sections, pz = (t, f) => b + (v - b) * t / sections + f * d;
+    const rows = Array.from({ length: sections + 1 }, (_, t) => [0, .5, 1].map(f => H(px(t), pz(t, f))));
+    // A centimetre change at a survey post should not split a whole riser.
+    // Interpolate the deck and its joints together. Never span a bend or a path.
+    function fits(start, end) {
+      for (let j = start + 1; j < end; j++) for (let k = 0; k < 3; k++) {
+        const h = rows[start][k] + (rows[end][k] - rows[start][k]) * (j - start) / (end - start);
+        if (abs(h - rows[j][k]) > .021) return false;
+      }
+      return true;
+    }
+    const p = (t, f, e) => {
+      const j = min(sections - 1, Math.floor(t)), k = f < .5 ? 0 : 1;
+      const level = r => r[k] + (r[k + 1] - r[k]) * (2 * f - k);
+      return [px(t), level(rows[j]) * (j + 1 - t) + level(rows[j + 1]) * (t - j) + e, pz(t, f)];
+    };
+    const band = (S, j, t, f, e, g, k, col) => S.quad(p(j, g, k), p(t, g, k), p(t, f, e), p(j, f, e), col);
+    for (let start = 0, t = 1; t <= sections; t++) {
+      if (t < sections && fits(start, t + 1)) continue;
+      for (let j = start + 1; j < t; j++) for (let k = 0; k < 3; k++) {
+        rows[j][k] = rows[start][k] + (rows[t][k] - rows[start][k]) * (j - start) / (t - start);
+      }
+      band(F, start, t, 0, -.055, 0, h, PAVE);
+      band(F, start, t, .5, h, .5, l, STEEL);
+      band(F, start, t, 1, l, 1, -.055, STEEL);
+      for (const [f, e] of [[.5, h], [1, l]]) band(N, start, t, f - .034, e + .012, f, e + .012, lane ? ZINC : WHITE);
+      // Phones use longer slabs between the same grade changes.
+      const span = env.low ? t - start : 1;
+      for (let j = start; j < t; j += span) {
+        const tone = tint(stone, lane ? .9 : .956 + .08 * hash(i, j, s.i));
+        band(F, j, j + span, 0, h, .5, h, tone);
+        band(F, j, j + span, .5, l, 1, l, tint(tone, 1.04));
+        if (!env.low || lane) for (const [f, e] of [[.5, h], [1, l]]) band(N, j, j + .011, f - .5, e + .006, f, e + .006, PAVE);
+      }
+      start = t;
+    }
+    // End caps on the two tips and the taller stair at the footpath.
+    const ends = lane ? [0, 1] : i === 0 ? [0] : i === P.length - 2 ? [sections] : [];
+    for (const t of ends) {
+      for (const [f, e] of [[0, h], [.5, l]]) {
+        const side = [p(t, f, -.055), p(t, f, e), p(t, f + .5, e), p(t, f + .5, -.055)];
+        F.quad(...(t ? side : side.reverse()), PAVE);
+      }
+    }
+    if (lane) {
+      const level = (f, h) => [f * d, H(x, z + f * d) - y + h];
+      out.path(x, z, y, -PI / 2, [level(0, h), level(.49, h), level(.51, l), level(1, l)], hw);
+    }
+    yield;
+  }
+}
+const AWNINGS = [
+  [[8043.8, 4083.5], [8044.6, 4089.4], [8044.7, 4093.7], [8045, 4098.6], [8045.4, 4103], [8045.8, 4107.5]],
+  [[8152.9, 4072.2], [8151.7, 4076.7], [8150.8, 4081.4], [8148.6, 4088], [8147.2, 4092.3], [8146.2, 4096.9]],
+];
+function* awnings(s, env, out) {
+  for (const [x, z] of AWNINGS[s.i]) {
+    const y = env.H(x, z), yaw = s.i ? .27 : PI - .08;
+    const u = x + .8 * cos(yaw), v = z - .8 * sin(yaw);
+    if (!env.free(u, v, .22)) continue;
+    const F = out.far.at(x, y, z, yaw), N = out.near.at(x, y, z, yaw);
+    const cap = [.8, 3.33, 0], rim = i => {
+      const a = TAU * i / 10;
+      return [2.85 * cos(a), 2.55 + .31 * cos(a * 2), sin(a) * (1.91 + .44 * cos(a))];
+    };
+    F.bar([.8, -.28, 0], cap, .109, .067, 6, SILVER).bar([.8, -.26, 0], [.8, .42, 0], .16, .14, 6, STEEL, 1);
+    for (let i = 0; i < 10; i++) {
+      const a = rim(i), b = rim(i + 1);
+      F.tri(a, cap, b, tint(WHITE, i % 2 ? 1.04 : .99)).tri(a, b, cap, [.71, .73, .71]);
+      N.bar(a, b, .034, .034, 3, ZINC);
+      if (i % 2 === 0) N.bar([.8, 2.84, 0], a, .036, .022, 3, SILVER);
+    }
+    out.solid(u, v, .16, y + 3.33); yield;
+  }
+}
+
+export function* build(s, env, out) {
+  if (s.k === 'music' || s.k === 'jets') return yield* fountain(s, env, out);
+  if (s.k.startsWith('terrace')) return yield* terrace(s, env, out);
+  if (s.k.startsWith('awning')) return yield* awnings(s, env, out);
+  yield* s.k === 'hill' ? hill(s, env, out) : s.k === 'hill-foot' ? foot(s, env, out) : s.k.startsWith('pool') ? pool(s, env, out) : s.k.startsWith('kids') ? kids(s, env, out) : s.k === 'huts' ? huts(s, env, out) : s.k === 'wall' ? wall(s, env, out) : s.k === 'rose' ? rose(s, env, out) : bed(s, env, out);
+}

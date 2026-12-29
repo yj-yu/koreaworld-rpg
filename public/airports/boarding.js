@@ -12,7 +12,7 @@ import {regionalCheckIn} from './check-in.js';
 export const jetX=-10, jetZ=-76, sill=3.45, elbow=jetZ+21-5.3;
 export const hallHalf=11;
 // Keep the barrier and the overhead progress indicator in the same view.
-const scanLine=13.1, scannerHalf=1.12, gateHalf=1.05;
+const scanLine=13.1, scannerHalf=1.12, gateHalf=1.05, bridgeStart=-19;
 const stairHalf=2.1, landingEnd=6.48;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const sign=text=>globalThis.__i18n?.tr?.(text)??text;
@@ -210,9 +210,9 @@ export function boarding(field,stands,ready,detach,time=clock) {
     const service=screened&&!arrival&&!run&&Math.min(k,nz)<-13.6?standSchedule(field,inside,time.now()):null;
     const open=ready()&&!inside.away&&(arrival||!!run||service?.open);
     if(!screened && k<=scanLine+.22 && k>=scanLine-.01 && Math.abs(d-t.door)<scannerHalf) {
-      leavingHall=false;
       checking+=dt;
       if(checking>=scanSeconds) {
+        leavingHall=false;
         screened=true;
         toast(sign('보안검색 통과. 01번 탑승구로 이동하세요.'));
       }
@@ -227,7 +227,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
       // Use the full stair width only above the first scanner narrowing.
       const half=centre&&k<landingEnd&&nz<landingEnd?stairHalf-1e-6:gateHalf-1e-6;
       if(Math.abs(d-t.door)<half&&Math.abs(nx-t.door)<half&&
-         (centre || open&&(arrival||run)&&k< -19&&nz< -19&&k>elbow+4&&nz>elbow+4)){
+         (centre || open&&(arrival||run)&&k<bridgeStart&&nz<bridgeStart&&k>elbow+4&&nz>elbow+4)){
         st.vy=0;
         return field.y+floorAt(nz,nx-t.door,t.hub);
       }
@@ -303,8 +303,6 @@ export function boarding(field,stands,ready,detach,time=clock) {
     if(z>scanLine+.8 && screened){screened=false;checking=0;}
     if(!t.hub&&!screened&&!arrival)checkIn.scan(x,z,dt,current,t,toast,st.airCrew?.id);
     if(!arrival && z< -16.8 && Math.abs(x)<1.05 && !run && open){
-      leavingHall=false;
-      claimTag=undefined;
       if(!t.hub && !checkIn.validate(service,toast)){
         [p.x,p.z]=point(t,t.door,-11);
         st.vy=0;
@@ -313,6 +311,12 @@ export function boarding(field,stands,ready,detach,time=clock) {
       // The stand ticks its clock in place. Only take a private snapshot
       // when the passenger crosses the barrier, even after a long wait.
       run={...service};
+    }
+    // A passenger can back through the gate and turn around before the
+    // straight bridge. Retire the arrival only once they enter that span.
+    if(leavingHall && run && z<bridgeStart){
+      leavingHall=false;
+      claimTag=undefined;
     }
     if(pilot && !cabin(st))cancelPilot();
     if(z> -16.7){
@@ -483,8 +487,8 @@ export function boarding(field,stands,ready,detach,time=clock) {
       panel.open=loaded&&!away&&(exit||boarded||booking.open);
       panel.boarded=boarded;
       panel.exit=exit;
-      panel.arrival=active&&!s.hub&&(arrival||leavingHall&&!checkIn.pass);
-      panel.reclaim=active&&!!claimTag;
+      panel.arrival=active&&!s.hub&&(arrival||leavingHall&&!boarded&&!checkIn.pass);
+      panel.reclaim=panel.arrival&&!!claimTag;
       panel.manual=active&&!!pilot?.ready;
       panel.occupied=active&&occupied();
       panel.incoming=incoming;

@@ -6,7 +6,7 @@
 // Wall: three routes, hold by hold. Forward, left and right choose the next hold. Every reach costs grip, long reaches and small holds more;
 //   big holds give it back. An empty grip means a fall into the rope. All climbing figures are estimates made for play.
 import { onFoot, takeSeat } from './outdoor.js';
-import { HILL, hillH, stairH, ICE, ICE_L, ICE_W, LOOSE, LOOSE_R, BOOTH, RACK, WALL, FACETS, ROUTES, facePoint, korea, hillStands, yardY, levelYard, tube } from '../nature/ttukseom.js';
+import { HILL, hillH, stairH, ICE, ICE_L, ICE_W, LOOSE, LOOSE_R, BOOTH, RACK, WALL, FACETS, ROUTES, facePoint, korea, hillStands, yardY, levelYard, tube, load } from '../nature/ttukseom.js';
 const { sin, cos, PI, hypot, min, max, atan2, abs, sqrt, exp, round, floor } = Math;
 const clamp = (v, a, b) => min(b, max(a, v));
 
@@ -81,7 +81,7 @@ export function climb(c, route, dt, dx, up) {
 // ---------------------------------------------------------------- in the game
 const pressed = (k, a, b) => k.has(a) || k.has(b);
 export async function create(ctx) {
-  const D = await fetch(new URL('data/nature/ttukseom.json', document.baseURI), { signal: ctx.signal }).then(r => r.json()), { P } = ctx, S = () => ctx.save('ttukseom');
+  const D = await load({ scene: ctx.scene, signal: ctx.signal }), { P } = ctx, S = () => ctx.save('ttukseom');
   const YAW = atan2(HILL.c, HILL.s), MAX = 40, SPRAY = 14; // YAW: looking down the slope
   let Y = null, towing = false, ride = null, onWall = null, mesh = null, rope = null, crew = null, host = null, crewT = 0, M = null, dead = false, waiver = false, lastHour = -1;
   const tow = { x: 0, y: 0, z: 0, yaw: 0 }, spray = Array.from({ length: SPRAY }, () => ({ t: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 })); let sprayI = 0, sprayT = 0;

@@ -27,6 +27,8 @@
 
 ### 시스템 경계와 저장 설계
 
+[공용 월드와 로컬 생활](SHARED-WORLD.md#한국어)에서 기기별 저장, 참여 동의, 서버가 멈춘 동안의 처리, 시민과 거시 모형의 연결을 설명한다.
+
 - `world.json`의 `seoulworld-rpg`, 저장 네임스페이스, 여권 키와 방 접두사를 유지한다. 파일명, 메시 인덱스, 엔진 액터 주소를 시민이나 건물의 영구 ID로 쓰지 않는다. 장소의 ID, 자산의 ID, 배치 인스턴스의 ID를 구분한다.
 - 공통 시뮬레이션은 기존 JS 모듈에서 시작한다. 웹의 로컬 실행을 유지한다. PC에서는 독립 프로세스로 먼저 시험하고 온라인에서는 같은 규칙을 서버에서 실행한다. 클라이언트는 관심 지역의 스냅샷을 받고 이후 순서가 붙은 변경만 구독한다. 매 프레임 전국을 전송하지 않는다. 기존 [NationSim](research/NATION-SIM-GPU.md) 피드의 활동 코드와 시간 축은 별도 변환기로 연결한다.
 - 명령에는 월드, 행위자, 고유 요청 ID, 예상 리비전, 종류와 인자를 둔다. 권한과 거리, 잔액은 공통 실행기가 확인한다. 한 번의 구매를 재전송해도 한 번만 차감한다. 결과에는 확정 틱, 새 리비전, 변경 개체와 이벤트를 담는다. 중간 순번이 비면 마지막 확인 지점부터 다시 받고, 이력이 없으면 전체 관심 구역을 다시 읽는다. 카메라 이동, 렌더링 프레임이나 화질 선택이 난수 소비와 경제 틱을 바꾸지 않는다.
@@ -84,6 +86,8 @@ A citizen crosses the Ui stream for lunch in Beon-dong. Follow them on a phone m
 3. Record source, date, permissions and uncertainty. Mark invented interiors as illustrative. An unavailable mesh cannot remove people, collision, access or money.
 
 ### State and protocol design
+
+[Shared world and local lives](SHARED-WORLD.md#english) describes device saves, consent, service downtime and the connection between individual choices and the macro simulation.
 
 - Keep the world ID `seoulworld-rpg`, save namespace, passport key and room prefix from `world.json`. Distinguish persistent place IDs, asset keys and placement IDs. Mesh indices and actor addresses are transient.
 - Start with the existing JS modules, local execution on web and a separate process prototype on PC. Run the same rules on a server for shared sessions. Subscribe to a regional snapshot followed by ordered changes. Adapt the activity codes and time scale of the [NationSim feed](research/NATION-SIM-GPU.md) explicitly.

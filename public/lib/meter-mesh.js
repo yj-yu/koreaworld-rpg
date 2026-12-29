@@ -1,5 +1,6 @@
 import { aside, give } from './aside.js';
 import { rimLines, surveyEdges } from './meter-seams.js';
+import { patchHalf, meterView, colorsToBytes } from './meter-view.js';
 
 // Linear RGB for paved road, walkway and dedicated cycle route.
 const paving=[null,[.155,.16,.165],[.355,.327,.283],[.32,.117,.085]];
@@ -68,6 +69,8 @@ export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=1
   let n=0,patches=0;
   const row=(size+1)*3, C=base.col;
   const used=packed ? new Uint16Array(2601) : null;
+  // Complete surveys can share their vertices between both view distances.
+  const meter = used && size === 100 ? [] : null;
   for(let j=0;j<size;j++) for(let i=0;i<size;i++){
     const h=fine.get(Math.floor((ox+i*10)/50)*2048+Math.floor((oz+j*10)/50));
     if(!h){
@@ -113,11 +116,14 @@ export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=1
     }
     seams.lineUp(pos, h, start, used);
     if (used) for (let k=first;k<n;k++) idx[k]=start+used[idx[k]-start];
+    meter?.push({ first, end:n, base:start, count:p/3-start, h });
   }
   if (patches!==fine.size || n+seams.indices!==idx.length || p!==length) throw Error("Misaligned terrain patch");
   seams.write(pos, norm, col, idx, p, n);
   if(base.bs) base.bs[3]+=15;
-  return {...base,pos,norm,col,idx};
+  const mesh = {...base,pos,norm,col,idx};
+  if (meter) mesh.meter = meter;
+  return mesh;
 }
 
 // Only one survey at a time in the shared helper. A flight can leave a tile
@@ -148,9 +154,24 @@ export async function prepareMeter(base, fine, ox, oz, size, compact, rims) {
   if (typeof document !== 'undefined') return refineMeter(base,fine,ox,oz,size,compact,rims);
   const {runs,packNormals} = await import('./tile-ready.js');
   const mesh = refineMeter(base,fine,ox,oz,size,compact,rims,true);
-  [mesh.idx,mesh.cut] = runs(mesh.pos,mesh.idx,true,false).next().value;
+  const extra = [];
+  if (mesh.meter?.length) {
+    // Do this before the transfer so no height samples travel back to the page.
+    // The short idx view is safe to use if the shared page cannot admit this tile.
+    const rgb = new Uint8Array(mesh.col.length);
+    if (colorsToBytes(rgb,mesh.col,0,rgb.length)) {
+      mesh.surveyRGB = rgb;
+      extra.push(rgb);
+    }
+    const { cut, bands } = meterView(mesh,false,!!mesh.surveyRGB).next().value;
+    mesh.cut = cut;
+    mesh.bands = bands;
+    extra.push(bands.far,bands.away);
+  } else {
+    [mesh.idx,mesh.cut] = runs(mesh.pos,mesh.idx,true,false).next().value;
+  }
   mesh.packed = packNormals(mesh.norm,false).next().value;
-  return give(mesh,[mesh.pos,mesh.col,mesh.norm,mesh.idx,mesh.cut,mesh.packed].map(a=>a.buffer));
+  return give(mesh,[mesh.pos,mesh.col,mesh.norm,mesh.idx,mesh.cut,mesh.packed,...extra].map(a=>a.buffer));
 }
 
 // Low mobile detail only. Distances on this grid are metres, heights
@@ -269,20 +290,7 @@ function layout(h,cells) {
 
 function patchIndices(idx,n,start,cells) {
   function tri(a,b,c) { idx[n++] = a; idx[n++] = b; idx[n++] = c; }
-  function half(a,b,c,left,right,centre=false) {
-    const m=(a+b)/2, q=(a+c)/2, h=(b+c)/2;
-    if (!centre) {
-      if (left) tri(m,b,c);
-      if (right) tri(q,left?m:b,c);
-      tri(a,left?m:b,right?q:c);
-    } else if (left && right) {
-      tri(a,m,q); tri(q,m,h); tri(m,b,h); tri(q,h,c);
-    } else {
-      if (left) tri(a,m,h);
-      if (right) tri(a,h,q);
-      tri(left?m:a,b,h); tri(right?q:a,h,c);
-    }
-  }
+  const half=patchHalf(tri);
   for (let z=0;z<25;z++) for (let x=0;x<25;x++) {
     const k=z*25+x, a=start+z*102+x*2, t=cells[k];
     if (t===SKIP) continue;

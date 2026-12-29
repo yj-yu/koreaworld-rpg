@@ -21,6 +21,8 @@ const CONC = [.60, .595, .57], OLD = [.43, .415, .385], WOOD = [.49, .405, .32],
 
 // ---- the line of the bridge: s metres from the island (0) to the levee road (246.6), x metres to its left hand side going south (east)
 export const DECK = 16.9, FOOT = 5, RISE = 15, ARCH = [10, 130], END = 249, START = -3.8;
+// The short apron crosses the lip of the levee without extending the arch.
+const APRON = END + 2.5;
 const A = [-7116, 2493.8], DB = [-.5949, .8038], DD = [-.580, .8146], D0 = [-7111.95, 2492.1], LD = 110.7, HD = 6.9;
 export const bp = (s, x = 0) => [A[0] + DB[0] * s + DB[1] * x, A[1] + DB[1] * s - DB[0] * x];
 export const dp = (t, x = 0) => [D0[0] + DD[0] * t + DD[1] * x, D0[1] + DD[1] * t - DD[0] * x];
@@ -34,7 +36,7 @@ const three = (f, a, x, y) => { const [X, Z] = f(a, x); return [X, y, Z]; };
 const ST_X = 3.7 + (DECK - G_ST) * 1.9, IS_X = 8.1 + (DECK - G_IS) * 2.2, RY = 12.2, R1 = 152, R2 = 201;
 // ---- every way to walk on: middle line and half width. Every rail: line, kind (0 brown timber, 1 steel), 1 if it only shows
 export const FLOORS = [
-  ...[[START, S0], [S1, 146], [146, STAIR[1] - 6], [STAIR[1] - 6, END]].map(([a, b]) => ['b', [three(bp, a, 0, DECK), three(bp, b, 0, DECK)], W]),
+  ...[[START, S0], [S1, 146], [146, STAIR[1] - 6], [STAIR[1] - 6, APRON]].map(([a, b]) => ['b', [three(bp, a, 0, DECK), three(bp, b, 0, DECK)], W]),
   ['b', Array.from({ length: 15 }, (_, i) => { const s = S0 + (S1 - S0) * i / 14; return three(bp, s, 0, deckY(s)); }), W],
   ...[0, 1, 2].map(i => ['d', [three(dp, -LD + LD / 3 * i, 0, DECK), three(dp, -LD + LD / 3 * (i + 1), 0, DECK)], HD]),
   ['i', [three(dp, -59.9, HD - .1, DECK), three(dp, -59.9, 8.1, DECK), three(dp, -59.9, IS_X, G_IS), three(dp, -59.9, IS_X + 1, G_IS - .35)], 2],
@@ -46,7 +48,7 @@ const line = (f, L) => L.map(q => three(f, ...q));
 export const RAILS = [
   ...[-RX, RX].flatMap(x => [[line(bp, [[START, x, DECK], [S0, x, DECK]]), 0], [Array.from({ length: 11 }, (_, i) => { const s = S0 + (S1 - S0) * i / 10; return three(bp, s, x, deckY(s)); }), 1],
     ...[[12, S0 - 1], [S1 + 1, 128]].map(([a, b]) => [Array.from({ length: 6 }, (_, i) => { const s = a + (b - a) * i / 5; return three(bp, s, x * .93, archY(s)); }), 1, 1])]),
-  [line(bp, [[S1, RX, DECK], [STAIR[0], RX, DECK]]), 0], [line(bp, [[STAIR[1], RX, DECK], [END - .6, RX, DECK]]), 0], [line(bp, [[S1, -RX, DECK], [RAMP[0], -RX, DECK]]), 0], [line(bp, [[RAMP[1], -RX, DECK], [END - .6, -RX, DECK]]), 0],
+  [line(bp, [[S1, RX, DECK], [STAIR[0], RX, DECK]]), 0], [line(bp, [[STAIR[1], RX, DECK], [APRON - .6, RX, DECK]]), 0], [line(bp, [[S1, -RX, DECK], [RAMP[0], -RX, DECK]]), 0], [line(bp, [[RAMP[1], -RX, DECK], [APRON - .6, -RX, DECK]]), 0],
   [line(dp, [[-LD, -HD, DECK], [0, -HD, DECK]]), 0], [line(dp, [[-LD, HD, DECK], [ISLE[0], HD, DECK]]), 0], [line(dp, [[ISLE[1], HD, DECK], [0, HD, DECK]]), 0], [line(dp, [[-LD, -HD, DECK], [-LD, HD, DECK]]), 0], [line(dp, [[0, -HD, DECK], [0, -4.6, DECK]]), 0], [line(dp, [[0, -.1, DECK], [0, HD, DECK]]), 0],
   ...ISLE.map(t => [line(dp, [[t, HD, DECK], [t, 8.1, DECK], [t, IS_X, G_IS]]), 1]), ...STAIR.map(s => [line(bp, [[s, RX, DECK], [s, 3.7, DECK], [s, ST_X, G_ST]]), 1]),
   [line(bp, [[RAMP[1], -RX, DECK], [RAMP[1], -8, DECK], [RAMP[0], -8, DECK], [RAMP[0], -5.6, DECK], [R1, -5.6, RY]]), 1], [line(bp, [[RAMP[0], -RX, DECK], [RAMP[0], -3.4, DECK], [R1, -3.4, RY]]), 1],
@@ -76,7 +78,7 @@ export function structure(S, ox, oz) {
   }
   S.mark(0, 0); for (const s of [ARCH[0] - 1.2, ARCH[1] + 1.2]) S.box(0, 1, s, 6, FOOT - .1, 5.6, tint(CONC, .92), { taper: .86 });
   // approach spans: planks on a steel box beam with ribs out to the edge
-  for (const [a, b] of [[START, S0], [S1, END]]) {
+  for (const [a, b] of [[START, S0], [S1, APRON]]) {
     const n = ceil((b - a) / 6);
     for (let i = 0; i < n; i++) {
       const s = a + (b - a) * i / n, t = a + (b - a) * (i + 1) / n, p = (x, y, e) => [x, DECK + y, e ? t : s], c = tint(WOOD, .97 + .05 * hash(i, 3)), low = a < 0 ? s < 34 : t > 106;
@@ -154,7 +156,7 @@ export function load() {
 export const sites = (L, x, z, r) => L.filter(s => hypot(s.x - x, s.z - z) < r + s.r);
 export function* build(s, env, out) { yield* KIND[s.t](s, env, out); }
 
-const WALK = 11.6, G0 = () => globalThis.__game; // height of the walk above the garden of time
+const G0 = () => globalThis.__game;
 const pathOf = (out, a, b, hw, rail = 0) => { const l = hypot(b[0] - a[0], b[2] - a[2]); if (l > .05) out.path(a[0], a[2], a[1], atan2(-(b[2] - a[2]), b[0] - a[0]), [[0, 0], [l, b[1] - a[1]]], hw, rail); };
 const wall = (out, a, b, top, r) => { const l = hypot(b[0] - a[0], b[1] - a[1]), n = max(1, ceil(l / (r * 1.8))); for (let i = 0; i <= n; i++) out.solid(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, r, top); };
 const clearAt = (env, x, z, r) => env.cover(x, z) !== 3 && env.free(x, z, r);
@@ -301,6 +303,9 @@ const KIND = {
   // below the deck. No depth is excavated into the game's 10 m terrain.
   * time({ e }, env, out) {
     const { far: S, near: N } = out, F = frame(TIME), at = (x, z) => env.H(...F(x, z)), bay = 41 / 6;
+    // The bays stream separately. Each needs the same level above the lower walk.
+    let WALK = 11.6;
+    for (let j = 0; j < 12; j++) WALK = max(WALK, at(2 + j * bay, 15.7) + 3.32);
     const moss = env.bare ? [.49, .43, .28] : [.28, .41, .15];
     for (let i = e * 3; i < e * 3 + 3; i++) {
       const u = 2 + i * bay, m = u + bay / 2, t = u + bay, slot = (i + (i < 6 ? 0 : 1)) % 3;

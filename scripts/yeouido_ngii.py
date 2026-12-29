@@ -660,12 +660,28 @@ for (i, j), cell in cells.items():
         rings = [np.array(r).reshape(-1, 2) / 100 + [i * 50, j * 50] for r in loops]
         route.append(Polygon(rings[0], rings[1:]))
 route = s.STRtree(route)
+
+
+# Inverse of public/nature/mulbit.js at(). The measured canopy contains a
+# trunk on the outer tread. Keep both flights walkable up to the handrail.
+def on_mulbit_steps(x, z):
+    dx, dz = x + 4391.3, z - 4016
+    v = 0.6157 * dx + 0.788 * dz
+    along = 0.788 * dx - 0.6157 * dz - 0.4 * v
+    if -22 <= along <= -12:
+        return -20.5 <= v <= 19.5
+    side = 12.25 + (-22 - along) / 4
+    return -44 <= along < -22 and (12 <= v <= 20 or side <= v <= side + 5)
+
+
 for (i, j), cell in cells.items():
 
     def clear(m):
         if m[0] not in (1, 2, 23, 28, 29):
             return True
         p = Point(i * 50 + m[1] / 100, j * 50 + m[2] / 100)
+        if on_mulbit_steps(p.x, p.y):
+            return False
         return not nearest(p, route, 0.37) and not nearest(p, entrances, 1.1)
 
     cell[4] = [m for m in cell[4] if clear(m)]

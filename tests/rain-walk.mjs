@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { reunionWalk, tableCompanion, mealRoute, sharedOrder, orderStop, atMealDoor } from '../public/npc/bond-greeting.js';
+import { reunionWalk, tableCompanion, mealRoute, sharedOrder, orderStop, atMealDoor, finishFriendWalk } from '../public/npc/bond-greeting.js';
 import { turnStride } from '../public/npc/gait.js';
 import { pedestrianFlow, rainWalk, recentRain, rainGreetingBit, walkGreeting, OTHER_STREET, SHARED_STREET, FRIEND_STREET, MEET_STREET, offerRoom, canJoinWalk, canPauseAlone, pauseAtWaypoint, isWalkOffer } from '../public/npc/walking.js';
 
@@ -486,6 +486,31 @@ for (const bit of [OTHER_STREET,SHARED_STREET,FRIEND_STREET]) for (const hz of [
   assert.deepEqual(walk(3,1.65),[]);
   pair.reset();
   assert.deepEqual(walk(4,1.65),[]);
+}
+// A friend who asked for quiet company answers with a nod. Both that and
+// a spoken reply count once, only after real steps on the same invitation.
+for (const last of ['askQuiet','askCheer','cancel']) {
+  const {a,pair,walk} = street(30,undefined,()=>true,true);
+  const bond = {friends:true,last:last === 'cancel' ? 'askCheer' : last,revision:3};
+  Object.assign(a,{rainBit:FRIEND_STREET,bondRevision:3,bondRead:true});
+  const signals = [], finish = () => finishFriendWalk(bond,a,4,(...args) => signals.push(args));
+  for (let i=1;i<=16;i++) pair.readOffer(a,i/30,1/30);
+  assert.deepEqual(walk(2,1.65),[]);
+  assert.deepEqual(signals,[]);
+  if (last === 'cancel') bond.revision++;
+  assert.deepEqual(walk(2,1.65),['stroll']);
+  const answer = finish();
+  if (last === 'cancel') {
+    assert.equal(answer,undefined);
+    assert.ok(!bond.walked);
+    assert.deepEqual(signals,[]);
+  } else {
+    assert.equal(typeof answer,'string');
+    assert.equal(answer === '',last === 'askQuiet');
+    assert.ok(bond.walked);
+    assert.equal(finish(),undefined);
+    assert.deepEqual(signals,[[]],'one completion without personal details');
+  }
 }
 for (const reason of ['despawn','switch','timeout']) {
   const {a,pair} = street(30,undefined,()=>true,true);

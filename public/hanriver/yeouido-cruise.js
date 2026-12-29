@@ -1,3 +1,6 @@
+import { aside } from '../lib/aside.js';
+import { block, tube, shapes, surfaceData, paint, pack, packedMesh } from './yeouido-primitives.js';
+import { figure } from './yeouido-figure.js';
 import {createShow} from './cruise-show.js';
 import {createRide,rows,seats} from './cruise-ride.js';
 // Yeouido, OpenStreetMap contributors (ODbL) ways 394095873, 394095887,
@@ -509,20 +512,46 @@ function vessel(g,tools,moored){
   }
 }
 
-export function createCruise(T,scene,tools){
+// Terminal fittings, ships and passengers account for most of the work
+// on a first visit. Send only a part name and get its buffers back.
+export function cruiseMesh(part){
+  const g=surfaceData(paint,false),tools={block,tube,shapes,figure};
+  switch(part){
+    case 'terminal-1':terminal(g,0,tools);break;
+    case 'terminal-2':terminal(g,1,tools);break;
+    case 'moored':vessel(g,tools,true);break;
+    case 'sailing':vessel(g,tools,false);break;
+    case 'seated':passengers(g,tools);break;
+    default:throw new Error('Unknown cruise mesh '+part);
+  }
+  return pack(g);
+}
+
+export function* createCruise(T,scene,tools,background){
   const {batch}=tools;
-  const piers=docks.map((dock,i)=>{
-    const m=batch(T,scene,'cruise-terminal-'+(i+1),g=>terminal(g,i,tools));
+  function* model(part,roughness){
+    const data=background ? yield aside(import.meta.url,'cruiseMesh',[part]) : cruiseMesh(part).value;
+    const mesh=packedMesh(T,scene,'cruise-'+part,data,roughness);
+    mesh.visible=false;
+    return mesh;
+  }
+  const piers=[];
+  for(const [i,dock] of docks.entries()){
+    yield;
+    const m=yield* model('terminal-'+(i+1));
     m.position.set(dock.x,water,dock.z);
     m.rotation.y=dock.a;
-    return m;
-  });
-  const moored=batch(T,scene,'cruise-moored',g=>vessel(g,tools,true),undefined,.38);
+    piers.push(m);
+  }
+  yield;
+  const moored=yield* model('moored',.38);
   const [mx,mz]=mapPoint(docks[0],0,-20.28);
   moored.position.set(mx,water,mz);moored.rotation.y=docks[0].a;
-  const ship=batch(T,scene,'cruise-sailing',g=>vessel(g,tools,false),undefined,.36);
+  yield;
+  const ship=yield* model('sailing',.36);
   // Surface foam is rebuilt along the actual recent path, including on turns.
   const strips=6,steps=46;
+  yield;
   const foam=batch(T,scene,'cruise-wake',g=>{
     for(let i=0;i<steps*strips;i++)g.face([[0,0,0],[0,0,1],[1,0,1],[1,0,0]],i%3?0xc7e7e6:0x88c5c9);
   });
@@ -555,11 +584,14 @@ export function createCruise(T,scene,tools){
     }
     pos.needsUpdate=true;
   }
-  const people=batch(T,scene,'cruise-seated',g=>passengers(g,tools));
+  yield;
+  const people=yield* model('seated');
   people.matrixAutoUpdate=false;
+  yield;
   const walkers=[false,true].map(deck=>strolling(T,scene,tools,ship,deck));
   let time=0,passengerTime=0,storage;
   try{storage=globalThis.localStorage;}catch{}
+  yield;
   const show=createShow(T,scene,tools,ship);
   const ride=createRide(ship,travel,storage,show);
   return {

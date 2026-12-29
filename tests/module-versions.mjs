@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { once } from 'node:events';
+import { Worker } from 'node:worker_threads';
 import { createHash } from 'node:crypto';
 import { parseSync } from 'vite';
 import { publicScriptsIn } from './helpers/public-scripts.mjs';
@@ -46,6 +48,17 @@ for (const file of publicScriptsIn('dist').map(f => f.replaceAll('\\', '/'))) {
 }
 assert.ok(modules > 600 && named > 20);
 assert.ok(sent >= 2, 'rock domes and hero signs use the helper worker');
+
+// The chunk worker fetches this entry when a road touches the surveyed
+// bank. A static import through the renderer once gave it the entire
+// browser streamer. Tile 6,14 then failed on document and never settled.
+const chunks = fs.readdirSync('dist/assets');
+const worker = chunks.find(f => /^chunk-worker-[\w-]+\.js$/.test(f));
+const survey = chunks.find(f => /^survey-surface-[\w-]+\.js$/.test(f));
+assert.ok(worker && survey && fs.readFileSync('dist/assets/' + worker, 'utf8').includes(survey));
+const [code] = await once(new Worker('./dist/assets/' + survey), 'exit');
+assert.equal(code, 0, 'load the packed survey without a page');
+
 for (const f of fs.readdirSync('dist/assets').filter(f => f.endsWith('.js')))
   for (const [ref] of fs.readFileSync('dist/assets/' + f, 'utf8').matchAll(/structs\/road-structs\.js[?\w-]*/g)) assert.equal(ref, keyed.get('structs/road-structs.js'));
 

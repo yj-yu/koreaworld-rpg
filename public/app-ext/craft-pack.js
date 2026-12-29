@@ -2,38 +2,68 @@
 // 파일은 gzip 한 덩이: [머리말 길이 u32][머리말 JSON][바이트를 자리별로 나눠 놓은 값들]. 좌표는 상자 안 16 비트, 법선은 팔면체 두 칸, 색은 색표 번호, 색인은 앞 값과의 차이다.
 /** 푼 파일 내용(Uint8Array)을 { body, glass, parts } 로. 메시마다 { pos, norm, col, idx }.
  * 멀리 버전이 있으면 near(일반 버전의 삼각형 수, 그 뒤가 멀리 버전), swap(멀리로 바꾸는 거리 m), close(디테일로 바꾸는 거리 m)가 붙는다 */
-export function decode(raw) {
+export function decode(raw, distantOnly = false) {
   const n = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n)));
   let o = 4 + n;
   // 앞 값과의 차이(지그재그)를 바이트 자리별로 적어 둔 정수열
   const ints = (count, bytes) => { const a = new Int32Array(count); let p = 0; for (let i = 0; i < count; i++) { let v = 0; for (let b = 0; b < bytes; b++) v |= raw[o + b * count + i] << 8 * b; a[i] = p += v >>> 1 ^ -(v & 1); } o += count * bytes; return a; };
   const out = { body: null, glass: null, parts: [] };
   for (const m of head) {
-    const { v, t, lo, size, pal } = m, pos = new Float32Array(v * 3), norm = new Float32Array(v * 3), col = new Float32Array(v * 3);
-    for (let k = 0; k < 3; k++) { const q = ints(v, 3); for (let i = 0; i < v; i++) pos[i * 3 + k] = lo[k] + size[k] * q[i] / 65535; }
-    const a = ints(v, 2), b = ints(v, 2), c = ints(v, 2);
-    for (let i = 0; i < v; i++) {
-      let x = a[i] / 1023, y = b[i] / 1023; const z = 1 - Math.abs(x) - Math.abs(y);
-      if (z < 0) { const s = x; x = (1 - Math.abs(y)) * (x < 0 ? -1 : 1); y = (1 - Math.abs(s)) * (y < 0 ? -1 : 1); }
-      const l = Math.hypot(x, y, z); norm[i * 3] = x / l; norm[i * 3 + 1] = y / l; norm[i * 3 + 2] = z / l; col.set(pal[c[i]], i * 3);
+    const { v, t, lo, size, pal } = m;
+    // The index stream follows three 3-byte coordinates and three 2-byte
+    // normal/palette channels. Read it first so parked jets can skip all
+    // vertices that only belong to the near mesh, including shared parts.
+    const start = o;
+    o += v * (3 * 3 + 3 * 2);
+    const indices = ints(t * 3, 3), end = o;
+    o = start;
+    let selected, idx, count = v;
+    if (distantOnly && m.near) {
+      const far = indices.subarray(m.near * 3), remap = new Uint32Array(v);
+      selected = new Uint32Array(v);
+      count = 0;
+      for (let i = 0; i < far.length; i++) {
+        const source = far[i];
+        if (!remap[source]) {
+          selected[count] = source;
+          remap[source] = ++count;
+        }
+        far[i] = remap[source] - 1;
+      }
+      idx = count < 65536 ? Uint16Array.from(far) : Uint32Array.from(far);
+    } else idx = v < 65536 ? Uint16Array.from(indices) : Uint32Array.from(indices);
+    const pos = new Float32Array(count * 3), norm = new Float32Array(count * 3), col = new Float32Array(count * 3);
+    for (let k = 0; k < 3; k++) {
+      const q = ints(v, 3);
+      for (let i = 0; i < count; i++) pos[i * 3 + k] = lo[k] + size[k] * q[selected ? selected[i] : i] / 65535;
     }
-    const q = ints(t * 3, 3), mesh = { pos, norm, col, idx: v < 65536 ? Uint16Array.from(q) : Uint32Array.from(q), ...(m.near && { near: m.near, swap: m.swap, close: m.close }) };
+    const a = ints(v, 2), b = ints(v, 2), c = ints(v, 2);
+    for (let i = 0; i < count; i++) {
+      const source = selected ? selected[i] : i;
+      let x = a[source] / 1023, y = b[source] / 1023; const z = 1 - Math.abs(x) - Math.abs(y);
+      if (z < 0) { const s = x; x = (1 - Math.abs(y)) * (x < 0 ? -1 : 1); y = (1 - Math.abs(s)) * (y < 0 ? -1 : 1); }
+      const l = Math.hypot(x, y, z); norm[i * 3] = x / l; norm[i * 3 + 1] = y / l; norm[i * 3 + 2] = z / l; col.set(pal[c[source]], i * 3);
+    }
+    o = end;
+    const mesh = { pos, norm, col, idx, ...(!distantOnly && m.near && { near: m.near, swap: m.swap, close: m.close }) };
     if (m.at) out.parts.push({ name: m.name, at: m.at, mesh }); else out[m.name] = mesh;
   }
   return out;
 }
-async function unpack(name, options) {
+async function unpack(name, options, distantOnly) {
   const r = await fetch(new URL(`../craft/${name}.bin`, import.meta.url), options);
   if (!r.ok) throw Error(name + ' ' + r.status);
-  return decode(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
+  return decode(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), distantOnly);
 }
 /**
  * 이름(plane, heli, heli-police, heli-medic, heli-119, airliner, para, stage1, stage2)으로 받기. 일반과 멀리 버전이 들어 있다.
  * 디테일한 버전(이름-fine.bin)은 메시마다 붙은 fine() 을 처음 부를 때 한 번만 받는다. 저화질 기기는 부르지 않으므로 받지 않는다
  */
-export async function loadCraft(name, options) {
+export async function loadCraft(name, options, { distantOnly = false } = {}) {
   // A caller's initial request deadline must not cancel later detail loads.
-  const d = await unpack(name, options); let more;
+  const d = await unpack(name, options, distantOnly);
+  if (distantOnly) return d;
+  let more;
   const fine = pick => () => (more ||= unpack(name + '-fine')).then(pick);
   if (d.body) d.body.fine = fine(f => f.body); if (d.glass) d.glass.fine = fine(f => f.glass);
   for (const p of d.parts) p.mesh.fine = fine(f => f.parts.find(q => q.name === p.name).mesh);

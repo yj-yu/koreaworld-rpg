@@ -1114,6 +1114,7 @@ export function createNpcManager(
   // Only a completed walk writes to the same body-scoped memory as conversations.
   const sharedRain = (id, now) => recentRain(saved[id]?.m, now);
   const stroll = rainWalk(paved, () => true, true);
+  const observeWalk = () => globalThis.__game?.nationsim?.observe?.('walk');
   function rememberWalk(a) {
     const n = a.npc, now = Date.now(), life = ux?.life;
     if (sharedRain(n.uuid,now) || life?.um?.has(n.uuid)) return;
@@ -3755,9 +3756,10 @@ export function createNpcManager(
           start:afterMeet.start,end:afterMeet.end,revision:afterMeet.revision,request:afterMeet.request};
         addMem(getMem(n), `${afterMeet.place}에서 만나 얘기하다가 나란히 걸었다.`, at, .8,
           ...toLL(companion.x,companion.z), ['p','meetWalk',afterMeet.place]);
-        // This also fulfils an outstanding walk with a new friend.
+        // An appointment can fulfil a friend's invitation in the same walk.
         finishFriendWalk(saved[n.uuid]?.bond,companion,simT);
         saveMem(n);
+        observeWalk();
         if (life) stopAhead(companion,life.lastWalk);
         companion.afterMeet = undefined;
         companion.bondRead = false;
@@ -3781,7 +3783,7 @@ export function createNpcManager(
       const withFriend = action === 'stroll' && companion.rainBit === FRIEND_STREET;
       let reply;
       if (withFriend) {
-        reply = finishFriendWalk(saved[companion.npc.uuid]?.bond,companion,simT);
+        reply = finishFriendWalk(saved[companion.npc.uuid]?.bond,companion,simT,observeWalk);
         if (reply === '' && companion.gm === companion.bondUntil) companion.gm = 0;
         if (reply !== undefined) svJ(memKey,saved);
       }

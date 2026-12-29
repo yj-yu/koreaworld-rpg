@@ -3,6 +3,7 @@ import {airports,local} from '../public/airports/layout.js';
 import {hubOf} from '../public/airports/hub-flights.js';
 import {boarding,jetX,elbow} from '../public/airports/boarding.js';
 import {claimLine} from '../public/airports/checkpoint.js';
+import {schedule} from '../public/airports/service.js';
 
 const noop=()=>{};
 function descend(field,t,lane,stride,checked) {
@@ -53,9 +54,78 @@ function descend(field,t,lane,stride,checked) {
   assert.ok(at()[1]>=13.09 && !gate.screened);
 }
 
+function retrace(field,t,action,checked){
+  const stand={t,d:t.door+jetX,extend:noop,status:noop,sleeve:{}};
+  let now=(schedule(field,t,1800000000000).start+10)*1000;
+  const gate=boarding(field,[stand],()=>true,noop,{now:()=>now});
+  const pos={},st={mode:'walk',pos,airTrip:checked?{bag:'sent',tag:'KO123456'}:null};
+  const notes=[],toast=text=>notes.push(text);
+  const receipts=()=>notes.filter(text=>text.includes('KO123456')).length;
+  const guides=()=>notes.filter(text=>text.includes(field.code+' 여행')).length;
+  function move(dx,dz){
+    const {x,z}=pos;
+    pos.x+=t.u*dx-t.v*dz;
+    pos.z+=t.v*dx+t.u*dz;
+    pos.y=gate.walk(pos,x,z,st,toast,.05);
+    now+=50;
+    gate.update(pos);
+  }
+  const along=z=>move(0,z-local(t,pos.x,pos.z)[1]);
+  assert.ok(gate.reserve(t,0));
+  gate.arrive(t,st,toast);
+  move(-jetX,0);
+  along(-15.3);
+  assert.equal(stand.indicators.reclaim,checked);
+  // Cross the gate in small steps and stop in the vestibule at -17.55.
+  for(let i=0;i<9;i++)move(0,-.25);
+  assert.ok(gate.booking);
+  assert.ok(!stand.indicators.arrival && !stand.indicators.reclaim);
+  if(action==='fly'||action==='bridge'){
+    along(-19.25);
+    if(action==='bridge'){
+      along(20);
+      assert.equal(receipts()+guides(),0);
+      return;
+    }
+    along(elbow);
+    move(jetX,0);
+    assert.ok(gate.cabin(st));
+    now=gate.booking.at*1000;
+    move(0,0);
+    assert.ok(st.airRide);
+    assert.equal(st.airTrip.bag,'hand');
+    assert.equal(st.airTrip.tag,null);
+    assert.equal(receipts()+guides(),0);
+    st.airRide.seats.close();
+    return;
+  }
+  if(action==='miss')now=gate.booking.at*1000;
+  for(let i=0;i<10;i++)move(0,.25);
+  assert.ok(!gate.booking && stand.indicators.arrival);
+  assert.equal(stand.indicators.reclaim,checked);
+  along(claimLine-.1);
+  assert.equal(receipts()+guides(),0);
+  move(0,.2);
+  assert.equal(receipts(),Number(checked));
+  assert.ok(!stand.indicators.reclaim);
+  // A brief return to the scanner is not another security clearance.
+  along(15);
+  along(13.2);
+  for(let i=0;i<(action==='rescan'?30:5);i++)move(0,0);
+  assert.equal(gate.screened,action==='rescan');
+  assert.equal(guides(),0);
+  along(20);
+  along(19);
+  along(20);
+  assert.equal(receipts(),Number(checked));
+  assert.equal(guides(),action==='rescan'?0:1);
+}
+
 let terminals=0;
 for(const field of airports)for(const t of field.terminals) {
   if(hubOf(field,t))continue;
+  for(const action of ['return','miss','bridge','fly','rescan'])for(const checked of [true,false])
+    retrace(field,t,action,checked);
   for(const side of [-1,1]){
     descend(field,t,side*1.17,.1,true);
     descend(field,t,side*2.02,.32,true);
@@ -64,4 +134,4 @@ for(const field of airports)for(const t of field.terminals) {
   terminals++;
 }
 assert.equal(terminals,14);
-console.log('[PASS] Offset stair descents, bag collection and re-entry at',terminals,'regional halls');
+console.log('[PASS] Stair descents, bag collection, bridge returns and onward departures at',terminals,'regional halls');

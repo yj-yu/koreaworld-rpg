@@ -20,6 +20,7 @@ import path from 'node:path';
 import { decodeChunk } from '../../src/chunk-format.js';
 import { decodeBanks } from '../../public/hanriver/banks.js';
 import { hash } from '../../public/nature/kit.js';
+import { inSquare as inMulbit } from '../fit-mulbit.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..'), CH = path.join(ROOT, 'public/chunks'), { hypot, floor, round, min, max, atan2, abs } = Math;
 const buf = p => { const b = fs.readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, J = p => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'));
@@ -65,14 +66,12 @@ const PX = 156543.03392 / 2 ** 18, sq = (at, fn) => { const [ox, oz] = xz(...at)
 const arc = (cx, cy, r, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
 const oval = (x, z, yaw, L, W) => { const r = W / 2, h = L / 2 - r, c = Math.cos(yaw), s = Math.sin(yaw); return [...arc(h, 0, r, -90, 90, 8), ...arc(-h, 0, r, 90, 270, 8)].map(([a, b]) => [x + a * c - b * s, z + a * s + b * c]); };
 const PLAZAS = [
-  ['뚝섬', sq([37.529, 127.0705], (w, m) => { // the event square: fountain circle, five long steps in an arc, a round stage by the river
+  ['뚝섬', sq([37.529, 127.0705], w => { // paving and riverside stage. The fountain, five stepped arcs and shade sails are in public/nature/ttukseom.js
     const ops = [['P', GREY, 0, [[133, 142], [328, 142], [352, 250], [335, 312], [313, 425], [150, 405], [147, 287]].map(w)], ['P', STONE, 0, [[150, 404], [313, 424], [318, 470], [360, 497], [385, 565], [300, 553], [200, 527], [105, 480], [152, 452]].map(w)]];
-    const R = [416, 380, 353, 325, 299], E = [335, 327, 321, 316, 313], at = (r, x) => Math.atan2(-Math.sqrt(r * r - (x - 200) ** 2), x - 200) * 180 / Math.PI, C = w([200, 700]);
-    for (let i = 0; i < 5; i++) { const a0 = at(R[i], 149), a1 = at(R[i], E[i]); if (i < 4) ops.push(['R', DARK, 1, ...C, (R[i + 1]) * m, (R[i] - 3) * m, a0, a1, 10]); ops.push(['R', PALE, 2, ...C, (R[i] - 3) * m, (R[i] + 3) * m, a0, a1, 12]); }
-    const F = w([245, 225]), S = w([238, 527]); ops.push(['R', PALE, 1, ...F, 15.2, 17.6, 0, 360, 24], ['R', STONE, 1, ...F, 6, 7, 0, 360, 14]); for (let i = 0; i < 6; i++) ops.push(['L', PALE, 2, .5, [F, [F[0] + 15.3 * Math.cos(i * Math.PI / 3), F[1] + 15.3 * Math.sin(i * Math.PI / 3)]]]);
+    const S = w([238, 527]);
     ops.push(['P', PALE, 1, [[160, 178], [199, 178], [199, 206], [160, 206]].map(w)], ['P', BEIGE, 2, [[165, 184], [194, 184], [194, 200], [165, 200]].map(w)], ['P', RED, 1, arc(287, 190, 14, 0, 324, 9).map(w)]);
     ops.push(['R', PALE, 1, ...S, 27, 33, 180, 360, 16], ['R', DARK, 1, ...S, 14, 27, 180, 360, 14], ['R', PALE, 2, ...S, 10.5, 13, 170, 370, 14], ['R', PALE, 2, ...S, 6.5, 8.5, 170, 370, 10]);
-    for (const p of [[137, 212], [138, 225], [139, 239], [140, 252], [141, 266], [366, 183], [363, 198], [360, 213], [357, 228], [355, 243]]) ops.push(['T', ...w(p)]); return ops; })],
+    return ops; })],
   ['반포', sq([37.5115, 126.9965], (w, m) => { // Dalbit square west of the bridge: a sand coloured square at the water, seat steps in a double bend behind it, a round stage
     const B = [[245, 520], [285, 522], [318, 505], [333, 470], [338, 430], [352, 402], [385, 382], [440, 372], [476, 345], [492, 300]], ops = [];
     const off = d => B.map((p, i) => { const a = B[max(0, i - 1)], b = B[min(B.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]); return w([p[0] - (b[1] - a[1]) / l * d / m, p[1] + (b[0] - a[0]) / l * d / m]); });
@@ -163,6 +162,14 @@ for (const l of lots) {
     }
   }
   l.rows = l.rows.filter(r => r[3] > 1); console.log('car park', PARKS[l.p][0], l.c.map(round).join(), 'aisles of the map', real, 'bays', l.rows.reduce((n, r) => n + r[3], 0), 'rows', l.rows.length);
+}
+// Mulbit's basins, deck and steps have dedicated fittings. Use the same footprint as fit-mulbit
+// after spacing the estimated spots, so none of the other parks or approaches move.
+for (let i = spots.length - 1; i >= 0; i--) {
+  const [kind, , x, z] = spots[i];
+  if (!inMulbit(x / 10, z / 10)) continue;
+  count[kind]--;
+  spots.splice(i, 1);
 }
 const dm = v => Array.isArray(v) ? v.map(dm) : typeof v === 'number' ? round(v * 10) / 10 : v;
 const out = JSON.stringify({ version: 1, estimated: true, source: 'scripts/nature/han-park.mjs: spots estimated from han-bank.bin and the paths, roads and buildings of the chunks (OpenStreetMap contributors, ODbL)', parks, spots, courts: courts.map(([k, p, x, z, y, L, W, ...r]) => [k, p, round(x * 10), round(z * 10), round(y * 1000), round(L * 10), round(W * 10), ...r]), yard, lots: lots.map(l => [l.p, l.tone, l.P.flat().map(round), l.rows]), plazas: PLAZAS.map(l => [l.p, ...dm([...l.c, l.r]), l.ops.map(o => [...o.slice(0, 3), ...(o[0] === 'P' ? dm(o.slice(3)) : o.slice(3).map((v, i) => typeof v === 'number' ? round(v * 100) / 100 : dm(v)))])]) });

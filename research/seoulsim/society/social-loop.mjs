@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { profile, today, hashStr } from '../../../public/npc/psyche.js';
 import { TOPICS, initialOpinion, deffuant, mediaPull, opinionStats } from './diffusion.mjs';
 import { diffuseCivicNorms } from './cognitive-controller.mjs';
+import { sharedPairs } from './shared-plans.mjs';
 import {
   ensureBehavioralHistory,
   recordBriefBehavioralEvents,
@@ -1182,14 +1183,18 @@ export function runSocialRound(mindsMap, opts = {}) {
   }
 
   const byId = new Map();
+  const citizens = [];
   for (const m of minds) {
     ensureMindSocialState(m, worldBrief);
-    byId.set(m.id, m);
+    // NationSim agents require a current stop. Only the unlocated research
+    // population may use the abstract tie, region and activity model below.
+    if (String(m.id).startsWith('nsim:') || m.p.nsim != null) citizens.push(m);
+    else byId.set(m.id, m);
   }
 
   const roundSalt = `round:${seed}:${Math.floor(t * 10)}`;
   const orderKey = id => hashStr(`${roundSalt}:${id}`);
-  const pairCandidates = [];
+  const pairCandidates = sharedPairs(citizens, t, maxPairs);
   const used = new Set();
 
   // 1. Existing hot social ties first (bounded, deterministic).
@@ -1257,8 +1262,8 @@ export function runSocialRound(mindsMap, opts = {}) {
   let behavioralEventsAdded = 0;
   const gameDay = worldBrief?.gameDay ?? Math.floor(t / 24);
 
-  for (const [a, b] of pairCandidates) {
-    const layer = classifyContactLayer(a, b, seed, t);
+  for (const [a, b, observedLayer] of pairCandidates) {
+    const layer = observedLayer || classifyContactLayer(a, b, seed, t);
     layerCounts[layer] = (layerCounts[layer] || 0) + 1;
     for (const m of [a, b]) {
       if (!m.contactsByLayer || typeof m.contactsByLayer !== 'object') {

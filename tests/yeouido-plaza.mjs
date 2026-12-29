@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { heightAt } from '../scripts/bake-props.mjs';
 import { createYeouido, mulbitOn } from '../public/hanriver/yeouido.js';
 import data from '../public/hanriver/yeouido-data.js';
+import { create as visit } from '../public/sights/mulbit.js';
+import { local, stairY, FL, FALL } from '../public/nature/mulbit.js';
 
 const july = new Date('2026-07-04T00:00:00Z');
 for (const [day,h,expected] of [
@@ -27,6 +29,13 @@ for (const poly of data.floors) {
 }
 assert(maxError<.003);
 assert(area>6800 && area<9000);
+for(const [x,y,z] of [...data.beds,...data.bank,...data.trees,...data.waders,...data.jets]) {
+  assert(Math.abs(y-heightAt(x,z))<.003,'height on the actual bank');
+}
+for (const [x,,z] of data.beds) {
+  const [s,v]=local(x,z);
+  assert(s< -1 || s>125 || v< -31.5 || v>29,'planting crosses the deck');
+}
 const scene=new THREE.Scene(), oldNow=Date.now;
 const api=createYeouido(THREE,scene);
 try {
@@ -54,6 +63,51 @@ try {
   assert.equal(figures.reduce((n,m)=>n+m.instanceMatrix.count,0),
     data.waders.length+data.mats.reduce((n,_,i)=>n+(i%4?2:1),0));
   assert(figures.every(m=>m.instanceMatrix.array.every(Number.isFinite)));
+  // A full pool, partial admission and release must all work at the
+  // same camera position. Check feet on the paving and water stairs.
+  {
+    const drawn=new Set(), P={x:-4318,y:10,z:3957};
+    scene.userData.nature={drawn};
+    const detail=await visit({scene,THREE,P,st:{mode:'fly'},G:()=>({heightAt}),month:7,hour:12});
+    const checkFeet=mask=>{
+      let count=0;
+      for(const mesh of figures.filter(m=>m.name.includes('water-visitors'))) {
+        if(!mesh.visible)continue;
+        const M=mesh.instanceMatrix.array;
+        for(let i=12;i<mesh.count*16;i+=16) {
+          const row=data.waders.find(([x,,z])=>Math.abs(x-M[i])<.002 && Math.abs(z-M[i+2])<.002);
+          assert(row);
+          const [s,v]=local(row[0],row[2]);
+          const key=s<122?1<<Math.floor(s/41):8;
+          const y=s<FALL.s?FL:stairY(s)-(v>FALL.v0 && v<FALL.v1 ? .16 : 0);
+          assert.equal(row[5],key);
+          assert(Math.abs(M[i+1]-((key&mask)?y:row[1]+.038))<.002);
+          count++;
+        }
+      }
+      assert.equal(count,data.waders.length);
+    };
+    checkFeet(0);
+    drawn.add('mulbit:basin0~*');
+    at(P.x,P.z);
+    assert(floor.visible && !steps.visible && jets.visible);
+    checkFeet(1);
+    for(const name of ['basin1','basin2','stairs'])drawn.add('mulbit:'+name+'~*');
+    detail.tick(.016,P);
+    at(P.x,P.z);
+    assert(scene.getObjectByName('sight-mulbit-water')?.visible);
+    assert(!jets.visible && !floor.visible && !steps.visible);
+    checkFeet(15);
+    detail.leave();
+    drawn.clear();
+    at(P.x,P.z);
+    assert(!scene.getObjectByName('sight-mulbit-water'));
+    assert(!('mulbitWater' in scene.userData));
+    assert(jets.visible && floor.visible && steps.visible);
+    checkFeet(0);
+    detail.dispose();
+    delete scene.userData.nature;
+  }
   const alpha=trees.material.map.image.data.filter((_,i)=>i%4===3);
   assert(alpha.some(x=>x===0) && alpha.some(x=>x===255));
   assert(data.trees.length>=25);
@@ -131,6 +185,36 @@ try {
     api.update(.25,{x,z});
     assert(Math.abs(first.distanceTo(pos())-speed*.25)<.25);
     assert.notDeepEqual(matrix,part.instanceMatrix.array.slice(0,12));
+    // The path can surround the eye, even when no one is in front.
+    // Check the moving poses at the edges and after turning right back.
+    const camera=new THREE.PerspectiveCamera(65,390/712,.2,2000),planes=new THREE.Frustum();
+    const matrix4=new THREE.Matrix4(),sphere=new THREE.Sphere();
+    const render=cam=>scene.onBeforeRender({shadowMap:{enabled:false}},scene,cam);
+    camera.position.set(x,heightAt(x,z)+2,z);
+    const poses=scene.children.filter(m=>m.visible && m.name.startsWith('yeouido-'+name+'-'))
+      .map(m=>[m,m.instanceMatrix.array.slice(0,16*m.count)]);
+    let skipped=0,seen=0;
+    for(let j=0;j<=12;j++){
+      camera.rotation.y=j*Math.PI/6;
+      camera.updateMatrixWorld();
+      planes.setFromProjectionMatrix(matrix4.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      render(camera);
+      for(const [m,rows] of poses){
+        if(!m.count)skipped++;
+        const live=m.instanceMatrix.array;
+        for(let offset=0;offset<rows.length;offset+=16){
+          sphere.copy(m.geometry.boundingSphere).applyMatrix4(matrix4.fromArray(rows,offset));
+          if(!planes.intersectsSphere(sphere))continue;
+          seen++;
+          const inside=Array.from({length:m.count},(_,i)=>i).some(i=>
+            rows.subarray(offset,offset+16).every((n,k)=>live[16*i+k]===n));
+          assert(inside,m.name+' clipped a visible pose');
+        }
+      }
+    }
+    assert(skipped>0 && seen>0,name);
+    render({isArrayCamera:true});
+    for(const [m,rows] of poses)assert.deepEqual(m.instanceMatrix.array.slice(0,m.count*16),rows);
     for(const mesh of scene.children.filter(m=>m.isInstancedMesh))
       assert(mesh.instanceMatrix.array.every(Number.isFinite));
     globalThis.__game.weather.mode='snow';

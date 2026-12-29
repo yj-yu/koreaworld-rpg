@@ -329,7 +329,11 @@ export async function createCityInteract(g) {
     if (q.addWon) { const c = inside?.c || cur; logSpend(c?.icon || (okMsg?.startsWith?.('🚌') ? '🚌' : okMsg?.startsWith?.('🚇') ? '🚇' : '💳'), shopName || c?.name || c?.label || (okMsg?.startsWith?.('🚌') || okMsg?.startsWith?.('🚇') ? T.spendTransit : ''), n); } // 최근 결제 내역: 가게 이름(카드 이용 내역처럼)
     sfx(n === J.fare.subway || n === J.fare.bus || n === J.fare.busNight || n === J.fare.early.subway || n === J.fare.early.bus || Object.values(J.transitRegion || {}).some(v => v.bus === n || v.subway === n) || okMsg?.startsWith?.('🚇') || okMsg?.startsWith?.('🚌') ? 'tap' : 'pay');
     if (okMsg) g.toast(okMsg, tell); // tell: 큰돈이라 메시지를 줄여도 보인다 (ui/messages.js)
-    if (q.addWon && n > 0 && receipt) { paid?.('paid'); claim?.(receipt[0],receipt[1],shopName,n); }
+    if (q.addWon && n > 0 && receipt) {
+      paid?.('paid'); claim?.(receipt[0],receipt[1],shopName,n);
+      const feed = globalThis.__game?.nationsim;
+      if (feed && receipt[1].some(name => isMeal(receipt[0],name))) feed.observe?.('meal');
+    }
     return true;
   };
 

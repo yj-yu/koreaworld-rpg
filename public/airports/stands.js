@@ -181,6 +181,6 @@ export function loadParkedJets() {
   // must release it so runtime.js can retry without rebuilding the hall.
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),15000);
-  return pack=loadCraft('airliner',{signal:controller.signal}).then(prepare)
+  return pack=loadCraft('airliner',{signal:controller.signal},{distantOnly:true}).then(prepare)
     .catch(e=>{pack=null;throw e;}).finally(()=>clearTimeout(timer));
 }

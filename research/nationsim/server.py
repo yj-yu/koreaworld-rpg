@@ -79,7 +79,7 @@ class TileHub:
         if gap > self.max_catchup_s:  # far behind (server was paused): restart from the closed form state
             e = self.engine
             self.engine = Engine(e.pop_host, e.B, e.brain, self.clock, t_start=game_s, traffic=e.traffic,
-                                 travel=e.travel)
+                                 travel=e.travel, schedule=e.schedule, weather_seed=e.weather_seed)
             self.reinits += 1
         elif gap > 0:
             self.engine.step(gap)

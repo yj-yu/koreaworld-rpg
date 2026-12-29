@@ -12,6 +12,32 @@ const craft=decode(new Uint8Array(gunzipSync(bytes)));
 const size=m=>m.pos.byteLength+m.col.byteLength+m.norm.byteLength+m.idx.byteLength;
 const full=[craft.body,craft.glass,...craft.parts.map(p=>p.mesh)].filter(Boolean)
   .reduce((n,m)=>n+size(m),0);
+// Compare all referenced attributes in triangle order, including offsets
+// for moving parts. A parked plane never draws the near index range.
+const distant=decode(new Uint8Array(gunzipSync(bytes)),true);
+assert.deepEqual(distant.parts.map(p=>[p.name,p.at]),craft.parts.map(p=>[p.name,p.at]));
+const meshes=model=>[model.body,model.glass,...model.parts.map(p=>p.mesh)].filter(Boolean);
+const compact=meshes(distant), originals=meshes(craft);
+assert.equal(compact.length,originals.length);
+for(const [i,m] of compact.entries()){
+  const original=originals[i], expected=original.idx.subarray((original.near||0)*3);
+  assert.equal(m.near,undefined);
+  assert.equal(m.idx.length,expected.length);
+  const seen=new Set();
+  for(let k=0;k<expected.length;k++){
+    const source=expected[k], target=m.idx[k];
+    assert.ok(target<m.pos.length/3);
+    seen.add(target);
+    for(const key of ['pos','norm','col']){
+      for(let axis=0;axis<3;axis++)
+        assert.equal(m[key][target*3+axis],original[key][source*3+axis]);
+    }
+  }
+  assert.equal(seen.size,m.pos.length/3,'no unreferenced vertices');
+}
+const compactBytes=compact.reduce((total,m)=>total+size(m),0);
+assert.ok(compactBytes<full/2);
+console.log('Decoded parked jet',full,'→',compactBytes,'bytes');
 const saved=globalThis.fetch;
 let requests=0;
 try{

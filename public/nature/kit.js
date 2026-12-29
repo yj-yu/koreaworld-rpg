@@ -208,6 +208,6 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'na
       if (o) { geo.boundingSphere.center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2); geo.boundingSphere.radius = hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2; if (!mesh.parent) scene.add(mesh); }
       return o;
     },
-    dispose() { mesh.removeFromParent(); geo.dispose(); mat.dispose(); },
+    dispose() { drawn.clear(); mesh.removeFromParent(); geo.dispose(); mat.dispose(); },
   };
 }

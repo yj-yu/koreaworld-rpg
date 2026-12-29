@@ -51,6 +51,31 @@ export function build({ THREE, x, z, height }) {
     }
   }
 
+  // 노들갤러리 2관 안의 1층 중정 화장실. 계단참 아래 통로는 비운다.
+  // https://cdn.nodeul.org/wp-content/uploads/2026/09/22221049/floor_map_1_260922.png
+  // 외벽의 위치는 안내도, 두 출입구의 폭과 마감은 추정이다.
+  {
+    const side = wall(-10.8, 0, 0, 1);
+    const { pane, bar, pt } = side;
+    panels(side, 25.55, 44.45, .21, 5.24, 9, .018, 0x8b8d86);
+    pane(25.55, 44.45, .16, .32, .054, steel);
+    for (const k of [1.82,3.5]) pane(25.55,44.45,k,k+.027,.055,shade);
+    bar(37.44,43.98,2.66,2.79,.29,steel);
+    pane(37.54,43.88,2.37,2.66,.057,black);
+    const wc = { W:[[0,0,2.2,10,5,4,7.8,10,10,0]], C:[[10,0,0,0,0,10,10,10]] };
+    lettering('WC', wc, (s,t)=>pt(40.71+s*.02,2.51-t*.019,.071), face, light);
+    for (const [a,robe] of [[38.9,true],[42.5,false]]) {
+      pane(a-.8,a+.8,.16,2.37,.064,black);
+      pane(a-.65,a+.65,.18,2.3,.081,0x3c4848);
+      pane(a+.47,a+.51,.87,1.43,.10,trim);
+      pane(a-.19,a+.19,1.43,1.9,.103,robe ? 0x943c36 : 0x30526f);
+      pane(a-.045,a+.045,1.751,1.84,.12,light);
+      const width = robe ? .128 : .075;
+      face(pt(a-width,1.56,.12),pt(a+width,1.56,.12),pt(a+.07,1.722,.12),pt(a-.07,1.722,.12),light);
+      for (const i of [-.043,.043]) pane(a+i-.019,a+i+.019,1.468,1.561,.12,light);
+    }
+  }
+
   // 잔디마당에서 보이는 서가의 두 층 유리와 시멘트 패널.
   function panels({ pane }, l, r, y, h, count, d, c = concrete) {
     pane(l, r, y, h, d, c);
@@ -241,10 +266,12 @@ export function build({ THREE, x, z, height }) {
     box(u-.027,u+.027,-31.077,-31.023,.24,1.17,0x3f4750);
     guard(u-.06,u+.06,-33.3,-28.8);
   }
-  const grove = addYard(batch, frame, base);
+  const paving = {};
+  const grove = addYard(batch, frame, base, paving);
   const result = finish();
   result.datum = base;
   result.grove = grove;
+  result.paving = paving;
   result.mesh.position.y = base;
   return result;
 }

@@ -345,7 +345,7 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
   const ids=people.length===visible.size?visible:new Set(people.map(r=>r.id));
   for (let i=Math.max(0,log.length-128);i<log.length;i++) {
     const row=log[i];
-    if (!Array.isArray(row)) continue;
+    if (!Array.isArray(row) || row.pending) continue;
     const [stamp,at,a,,b,,kind]=row;
     if ((!ids.has(a) && !ids.has(b)) || a===me || b===me || a===b ||
         typeof stamp!=='string' || typeof a!=='string' || typeof b!=='string' ||

@@ -21,3 +21,21 @@ Run `node tests/sights-seonyudo.mjs` for garden clearance, the bridge approaches
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
 
 The rounded ivy wraps a strip of the street material's existing texture around each column. Texture coordinates move with the geometry when the shared pool changes its origin. Only the leafy version stores them. Winter concrete and lettering retain their own materials and colours.
+
+## 보행교와 정원 바닥
+
+강변 1m 지형에서 제방 끝과 보행교 바닥 사이에 단차가 생겨 접속부를 2.5m 연장했습니다. 시간의 정원은 같은 기준 높이로 네 구간을 연결하고, 하부 길에서 머리 위 여유 높이를 검사합니다. 원형극장과 녹색기둥의 정원 바닥은 각 시설 중심의 지형 높이에 맞췄습니다. 경사로 아래쪽은 기존 진입로 높이로 부드럽게 연결했습니다. 이 수치는 보행을 위한 추정값입니다.
+
+The arch and bridge alignment are unchanged. A short apron reaches the levee. The four sections of the elevated walk use the same level above the lower garden path. The offline fit uses the centre heights of the former tanks, preserves water and surface materials and reconciles the theatre across the 1 km tile boundary.
+
+```sh
+bank=$(mktemp -d)
+for tx in -8 -7
+do
+  tile="height_${tx}_2.bin"
+  git show "b0090f8480:public/chunks/$tile" > "$bank/$tile"
+done
+node scripts/fit-seonyudo-bank.mjs --check "$bank"
+node tests/sights-seonyudo.mjs
+node tests/han-bank-survey.mjs
+```

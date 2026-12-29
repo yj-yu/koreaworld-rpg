@@ -1240,6 +1240,21 @@ The opening report mentions noodles. One dining room has red tablecloths like th
 
 Copernicus Sentinel-2 L2A tile `52TEN`, 10 m, 2025-09-15, 2026-05-15, 2026-08-09 and 2026-09-10. The broad street and blocks are visible at this scale. The individual doorways and signs are too small to identify.
 
+<a id="sepho-tableland"></a>
+### 세포등판 목장 / Sepho Tableland Farm
+
+[지도](https://www.openstreetmap.org/way/956266580)에 나란히 있는 ㄷ자 건물 세 채와 맞은편 작은 건물 세 채를 골랐다. OpenStreetMap의 건물 윤곽은 956266578부터 956266583까지다. 옆으로 [도로](https://www.openstreetmap.org/way/242631647)가 지난다. 세 지붕의 방향과 집 사이의 간격은 위성사진의 밝은 띠와 비교했다. 축사의 뒤쪽 풀밭은 9월에 짙은 녹색이고 5월 초에는 흙빛이 많이 보인다. 도로 건너 어두운 두 구역의 용도는 알 수 없었다.
+
+[38 North의 세포등판 조사](https://www.38north.org/2021/01/the-sepho-tableland-changing-food-production-in-marginal-areas/) 그림 3의 축사와 관리인 집, 건초 저장고의 배치와 그림 11D의 옆이 트인 붉은 지붕을 참고했다. 이 그림과 게임 속 건물이 같은지는 확인되지 않았다. 지붕 높이와 철제 우리, 지붕 아래 먹이통과 바깥 급수통, 장작 선반, 흙길을 따라 걷는 동선은 추정했다.
+
+[2014년 화보](https://www.bannedthought.net/Korea-DPRK/PictorialKorea/2014/PK2014-08-OCR.pdf#page=12)의 12쪽과 13쪽에서 양과 작업복을, [2016년부터 2020년까지의 사진집](https://kkfonline.com/wp-content/uploads/2021/01/For-Peoples-Wellbeing-2016-2020.pdf#page=34) 64쪽과 65쪽에서 흰 말뚝과 가느다란 철선, 목초지의 색을 보았다. [2015년 사진 모음](https://kancc.org/bbs/board.php?bo_table=photo&device=pc&wr_id=414)과 [2022년 기사](https://assets.korearisk.com/uploads/sites/5/2022/11/Pyongyang-times-2022-1112.pdf#page=3)의 방목 장면도 함께 살폈다. 공식 매체가 골라 실은 장면을 참고했다. 동물의 수와 털빛, 작업 시각과 일꾼의 얼굴은 창작했다. [양의 보행 연구](https://pubmed.ncbi.nlm.nih.gov/18214162/)에서 앞발과 뒷발이 한 걸음 동안 땅에 닿아 있는 비율을 참고했다.
+
+The site has three U-shaped outlines and three smaller buildings facing them. See OpenStreetMap ways 956266578 through 956266583 and road 242631647 above. The spacing and direction of the three light patches in the satellite views are consistent with the roofs. Dark patches beyond the road are unresolved. The grass behind the buildings is dark green in September and mostly brown in early May.
+
+Figure 3 of the 38 North survey shows the arrangement of barns, houses and hay stores elsewhere on the tableland. Figure 11D shows the red roof over an open shed. The heights, metal pens, feeding troughs, water basins, wood rack and paths here are estimates. The 2014 pictorial shows work clothes and grazing sheep. The later album shows white posts and wire fences. The 2015 photo set and the 2022 newspaper show livestock on the slopes. These are selected press photographs. The worker, the size and colours of the flock and the working hours are fictional. The fore and hind stance periods follow the sheep gait study linked above.
+
+Copernicus Sentinel-2 L2A, 10 m, tile `52SCH`, 2025-09-10 and 2026-05-01. The visible colours and the red and near infrared bands support the seasonal contrast. They cannot identify the animals at this site.
+
 <a id="rajin-shore-homes"></a>
 
 ### 라진 어촌길 / Rajin Fishing Village Lane

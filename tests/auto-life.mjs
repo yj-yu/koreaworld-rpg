@@ -337,7 +337,8 @@ assert.equal(meeting(12), stranger, 'do not pick a familiar person twice in succ
   const fresh = () => ({ n: person, done: new Set() });
   const body = fresh(), g = { st: { mode: 'walk', pos: { x: 1, z: 2, y: 3 } }, life: { state: { n: { hun: 5 } } }, manifest: { worldId: 'A' } };
   const wallet = { state: { won: 4000 }, addWon(v) { this.state.won += v; return true; } };
-  const events = [];
+  const events = [], signals = [];
+  g.nationsim = { observe: (...args) => signals.push(args) };
   const seller = { open: (_s, h) => h < 12.8, seen: () => events.push('seen') };
   const ctx = { n: person, b: person.plan[0], h: 12, paid: (s, plan) => recordOrder(body, g, person.plan[0], 12.2, s, plan, stamp), fin: () => events.push('done') };
   const order = () => beginOrder(g, wallet, seller, shop, ctx, true, (fx, detail) => {
@@ -359,6 +360,7 @@ assert.equal(meeting(12), stranger, 'do not pick a familiar person twice in succ
   }
   assert.equal(wallet.state.won, 4000);
   assert.deepEqual(events, []);
+  assert.deepEqual(signals, [], 'no sale when the quote expired or the customer left');
   assert.ok(!g.life.state.autoOrders);
   const paid = order();
   assert.ok(paid.finish({ ...ctx, h: 12.2 }));
@@ -393,6 +395,7 @@ assert.equal(meeting(12), stranger, 'do not pick a familiar person twice in succ
   const beforeLoad = { ...fresh(), beforeLifeLoad: JSON.parse(saved).autoOrders };
   resumeOrders(beforeLoad, { manifest: g.manifest }, 12.3, stamp);
   assert.ok(beforeLoad.done.has(key), 'late-loaded life module does not trigger a duplicate arrival reward');
+  assert.deepEqual(signals, [['meal']], 'one charge, without the order, buyer or price');
 
   // A rest-day purchase at the old home anchor still belongs to the same shopping slot.
   const atHome = [12, 13, 'errand_shop', 'home'], atStation = [12, 13, 'errand_shop', 'shelter'];

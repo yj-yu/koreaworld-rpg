@@ -8,23 +8,28 @@ export const hidden = { left: 1, right: 2, start: 4, end: 8, bottom: 16, top: 32
 export function model(THREE, x, z) {
   const positions = [], normals = [], colors = [], indices = [], solids = [];
   const palette = new Map();
+  function linear(color) {
+    let rgb = palette.get(color);
+    if (!rgb) {
+      const tint = new THREE.Color(color);
+      palette.set(color, rgb = [tint.r, tint.g, tint.b].map(v => Math.round(v * 255)));
+    }
+    return rgb;
+  }
   function face(a, b, c, d, color, previous) {
     const i = positions.length / 3;
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const r = 127 / Math.hypot(nx, ny, nz);
-    let rgb = palette.get(color);
-    if (!rgb) {
-      const tint = new THREE.Color(color);
-      palette.set(color, rgb = [tint.r, tint.g, tint.b].map(v => Math.round(v * 255)));
-    }
+    const rgb = linear(color);
     const X = Math.round(nx * r), Y = Math.round(ny * r), Z = Math.round(nz * r);
     // Adjacent panels of one continuous strip already have the same end
     // positions and colour. Share their two vertices only at equal normals.
     const k = previous * 3;
     const reuse = previous !== undefined && normals[k] === X && normals[k + 1] === Y && normals[k + 2] === Z;
-    for (const p of reuse ? [b, c] : [a, b, c, d]) {
+    // A triangle uses c for d as well. Store just the three indexed vertices.
+    for (const p of reuse ? [b, c] : c === d ? [a, b, c] : [a, b, c, d]) {
       positions.push(p[0] - x, p[1], p[2] - z);
       normals.push(X, Y, Z);
       colors.push(rgb[0], rgb[1], rgb[2]);
@@ -36,6 +41,18 @@ export function model(THREE, x, z) {
     indices.push(i, i + 1, i + 2);
     if (c !== d) indices.push(i, i + 2, i + 3);
     return i + 1;
+  }
+  // Continuous surfaces can share all corners, including their colour and normal.
+  function vertex(p, tint, light=1, nx=0, ny=1, nz=0) {
+    const i = positions.length / 3;
+    const [r, g, b] = linear(tint), k = 127 / Math.hypot(nx, ny, nz);
+    positions.push(p[0] - x, p[1], p[2] - z);
+    normals.push(Math.round(k*nx), Math.round(k*ny), Math.round(k*nz));
+    colors.push(Math.round(r*light), Math.round(g*light), Math.round(b*light));
+    return i;
+  }
+  function triangle(a, b, c) {
+    indices.push(a, b, c);
   }
   function finish() {
     const g = new THREE.BufferGeometry();
@@ -69,7 +86,7 @@ export function model(THREE, x, z) {
     if (!open && !(omit & hidden.top)) face(A, D, C, B, color);
     if (collide) solid([at(f, s, l), at(f, t, l), at(f, t, r), at(f, s, r)], low, high);
   }
-  return { face, block, solid, finish, get corners() { return indices.length; } };
+  return { face, block, solid, vertex, triangle, finish, count: () => positions.length / 3, get corners() { return indices.length; } };
 }
 
 // Hand-drawn Hangul, in a 10 by 10 square. A stroke has the same

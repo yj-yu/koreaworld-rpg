@@ -14,9 +14,10 @@ function locationFrame({x,z,yaw,x0,z0,grid}){
   return {height,absolute,ground:(u,y,v)=>absolute(u,height(u,v)+y,v)};
 }
 
-export function buildSites(T,scene,sites,{batch,block,tube,bicycle,wheel,shapes}){
+export function* buildSites(T,scene,sites,{batch,block,tube,bicycle,wheel,shapes}){
   const meshes=[];
   for(const site of sites){
+    yield;
     const {id,x,z,yaw}=site,{height,absolute,ground}=locationFrame(site);
     const bikeRows=[];
     const mesh=batch(T,scene,'site-'+id,g=>{

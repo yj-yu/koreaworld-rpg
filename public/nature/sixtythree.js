@@ -11,16 +11,18 @@ const WHITE = [.86, .86, .84], STEEL = [.66, .68, .69], DARK = [.13, .14, .15], 
 export async function load(env) {
   const D = await env.json('nature/sixtythree.json'), [X, Z] = env.xz(D.lat, D.lon), c = cos(D.yaw), s = sin(D.yaw), at = (u, v) => [X + u * c + v * s, Z - u * s + v * c];
   const S = [['gate', D.gate.u + 3, D.gate.v, 11], ['front', 4, -27, 31], ...D.beds.map(b => [b.k, b.u, b.v, max(b.a, b.b) + 3])].map(([k, u, v, r]) => { const [x, z] = at(u, v); return { k, x, z, r, u, v }; });
-  return { D, X, Z, at, S };
+  const layout = { D, X, Z, at, S };
+  for (const s of S) layouts.set(s, layout);
+  return layout;
 }
-let cur = null;
-export const sites = (d, x, z, r) => { cur = d; return d.S.filter(s => hypot(s.x - x, s.z - z) < r + s.r); };
+const layouts = new WeakMap();
+export const sites = (d, x, z, r) => d.S.filter(s => hypot(s.x - x, s.z - z) < r + s.r);
 
 /** What stands in the garden in a month 1 to 12: straw and seed heads in winter, cut in March, green to June, in flower to October. */
 export const gardenIn = m => (m === 12 || m <= 2 ? 'seed' : m === 3 ? 'cut' : m <= 5 ? 'green' : m <= 10 ? 'bloom' : 'seed');
 
 export function* build(s, env, out) {
-  const { D, X, Z, at } = cur, F = out.far, N = out.near, H = (u, v) => env.H(...at(u, v)), base = env.H(X, Z), yaw = D.yaw;
+  const { D, X, Z, at } = layouts.get(s), F = out.far, N = out.near, H = (u, v) => env.H(...at(u, v)), base = env.H(X, Z), yaw = D.yaw;
   const nu = [cos(yaw), -sin(yaw)], nv = [sin(yaw), cos(yaw)]; // world directions of +u and +v
   const here = () => { F.at(X, 0, Z, yaw); N.at(X, 0, Z, yaw); }, solid = (u, v, r, top) => out.solid(...at(u, v), r, top), free = (u, v, r) => env.free(...at(u, v), r);
   here();

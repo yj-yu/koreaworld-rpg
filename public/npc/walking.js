@@ -380,10 +380,11 @@ function canPair(a,p,now) {
     a.grT > 0 || a.talkT > 0 || a.specT > 0 || a.bkT > now - 7 || a.activity === 'dog_walk');
 }
 
-// A friend can be walking with the player before the four shared metres
-// are complete. A random stop to text or rest would cancel the walk.
+// Keep optional solo stops out of walks with the player or another citizen.
+// A one-sided link left over after parting is not a shared walk.
 function sharingWalk(a, partner, now) {
-  return a.afterMeet || a.strollUntil > now || partner === a;
+  return a.afterMeet || a.strollUntil > now || partner === a ||
+    a._wt && a._cp?._cp === a && a._cp._wt === a._wt;
 }
 
 export function canPauseAlone(a, partner, now) {

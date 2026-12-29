@@ -10,26 +10,154 @@ import { boatGeo, boatMaterial, fineOn, litAt } from '../traffic-ext/boat-geomet
 import { SHAPES, solidsOf } from '../traffic-ext/moving-solids.js';
 import { wear } from '../traffic-ext/vehicle-wear.js';
 import { berth, boatAt, KIND, routes } from './boat-routes.js';
+import { viewRuns } from '../lib/view-runs.js';
 const { hypot, sin, atan2, min, max } = Math;
 
-export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
-  // Only fetch the plaza and its terrain mesh when approaching Yeouido.
-  let plazaPending = false;
-  function approach(P) {
-    if (plazaPending || disposed || !P || Math.abs(P.x+4450)>2200 || Math.abs(P.z-4450)>1750) return;
-    plazaPending = true;
-    import('./yeouido.js').then(m => {
-      if (!disposed) {
-        const park=m.createYeouido(THREE, scene, getMeter);
-        api.ride=park.ride;
-        extra.push(park);
-      }
-    }).catch(e => console.warn('[han-water] Yeouido', e));
+// The diagonal band covers the 77 groups and their 615 m sightline.
+// The ship is visible from 1,170 m and stays within 284 m of its centre.
+// Leave 200 m beyond either boundary to avoid churn at a river crossing.
+export function nearYeouido(x, z, pad = 0) {
+  if (Math.abs(z - 4500) > 1850 + pad || x < -6850 - pad || x > -1960 + pad) return false;
+  if (x <= -2150 + pad && Math.abs(x - z + 9250) <= 2540 + 1.42 * pad) return true;
+  return (x + 3460) ** 2 + (z - 4330) ** 2 <= (1500 + pad) ** 2;
+}
+
+export function createYeouidoVisit({ THREE, scene, getMeter }, load = () => import('./yeouido.js')) {
+  let visit, park, stages, result, waiting = false, closed = false, retry = 0;
+  function leave() {
+    visit = result = null;
+    waiting = false;
+    retry = 0;
+    stages?.return();
+    stages = null;
+    park?.dispose();
+    park = null;
   }
+  function fail(error) {
+    leave();
+    retry = 5;
+    console.warn('[han-water] Yeouido', error);
+  }
+  async function attach() {
+    const token = visit = {};
+    try {
+      const mod = await load();
+      if (visit === token) stages = mod.prepareYeouido(THREE, scene, getMeter, true);
+    } catch (e) {
+      if (visit === token) fail(e);
+    }
+  }
+  async function receive(promise, token) {
+    waiting = true;
+    try {
+      const data = await promise;
+      if (visit === token) {
+        result = data;
+        waiting = false;
+      }
+    } catch (e) {
+      if (visit === token) fail(e);
+    }
+  }
+  function build() {
+    try {
+      const start = performance.now();
+      do {
+        const step = stages.next(result);
+        result = null;
+        if (step.done) {
+          stages = null;
+          park = step.value;
+          return;
+        }
+        if (step.value) {
+          receive(step.value, visit);
+          return;
+        }
+      } while (performance.now() - start < 2);
+    } catch (e) { fail(e); }
+  }
+  return {
+    get ride() { return park?.ride; },
+    update(dt, P) {
+      if (!P || closed) return;
+      const pad = visit ? 200 : 0;
+      if (!nearYeouido(P.x, P.z, pad)) {
+        if (!park?.ride.area) {
+          if (visit || retry) leave();
+          return;
+        }
+      }
+      if (stages && !waiting) build();
+      if (park) park.update(dt, P);
+      else if (retry > 0) retry -= dt;
+      else if (!visit) attach();
+    },
+    dispose() { closed = true; leave(); },
+  };
+}
+
+// North and south limits of han-bank.bin per kilometre of easting, in
+// hundreds of metres. Include the whole strip (760 m) and room to load it.
+// tests/han-banks.mjs checks the approach from each side of every station.
+const waterline = [
+  -22,-3,-50,-17,-50,-29,-54,-32,-46,-22,-34,-15,-31,-10,-22,-3,-14,5,-8,14,
+  1,20,7,28,15,36,24,36,25,41,28,52,35,58,49,64,53,68,56,68,
+  49,66,40,59,27,49,27,38,29,41,33,46,36,53,42,54,41,54,30,53,
+  9,46,-3,30,-9,7,-10,0,-16,-1,-21,-7,-27,-13,-29,-16,-20,-19,
+];
+export function nearWaterline(x, z, pad = 0) {
+  const r = 1060 + pad;
+  const first = max(0, Math.floor((x - r) / 1000) + 19);
+  const last = min(waterline.length / 2 - 1, Math.floor((x + r) / 1000) + 19);
+  for (let i = first * 2; i <= last * 2; i += 2)
+    if (z >= waterline[i] * 100 - r && z <= waterline[i + 1] * 100 + r) return true;
+  return false;
+}
+
+// Share the boat update. A camera jump or subway ride cancels a pending
+// visit before its module or the bank survey can add anything to the scene.
+export function createBankVisit(options, load = () => import('./banks.js')) {
+  let visit, bank, closed = false, retry = 0;
+  function leave() {
+    visit = null;
+    bank?.dispose();
+    bank = null;
+  }
+  function enter() {
+    const token = visit = {};
+    load().then(mod => {
+      if (token === visit) bank = mod.createHanBanks(options);
+    }).catch(error => {
+      if (token !== visit) return;
+      leave(); retry = 8;
+      console.warn('[han-water] banks', error);
+    });
+  }
+  return {
+    update(dt, P) {
+      if (closed) return;
+      const g = globalThis.__game, eye = g?.camera?.position || P;
+      if (g?.st?.metro || !nearWaterline(eye.x, eye.z, visit ? 220 : 0)) {
+        if (visit) leave();
+        return;
+      }
+      if (bank?.failed) { leave(); retry = 8; }
+      if (bank) bank.update(dt, P);
+      else if (retry > 0) retry -= dt;
+      else if (!visit) enter();
+    },
+    below: leave,
+    dispose() { closed = true; leave(); },
+  };
+}
+
+export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
+  const plaza = createYeouidoVisit({ THREE, scene, getMeter });
   const api = {
     piers: [], boats: [],
+    get ride() { return plaza.ride; },
     update(dt, P, tod) {
-      approach(P);
       hanUpdate(dt, P, tod);
       for (const x of extra) x.update(dt, P, tod);
     },
@@ -41,12 +169,18 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
       retries = null;
       if (host?.hanWater === api) delete host.hanWater;
       hanDispose();
+      hanUpdate = hanDispose = () => {};
+      // Pools can arrive before the piers, or without a navigable route.
+      for (const m of fixtures) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
+      fixtures.length = 0;
+      api.pools = null;
+      api.boats = [];
       for (const x of extra) x.dispose();
       extra.length = 0;
     }
   };
   let disposed = false, hanUpdate = () => {}, hanDispose = () => {};
-  const extra = [];
+  const extra = [plaza, createBankVisit({ THREE, scene, assetUrl })];
   let retries;
   // A failed module URL can stay failed in the browser's module map.
   // Retry loading once, never a factory that may already have added meshes.
@@ -68,15 +202,33 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
   // 부산 신항, 광양항 컨테이너 야드 장비와 더미(public/traffic-ext/harbour-yards.js, V33)도 같은 고리
   // 목포, 여수, 통영 차도선(public/traffic-ext/ferries.js: 시간표대로 섬 선착장을 오가는 작은 카페리와 부두 차 줄)도 같은 고리
   // 초대형 크루즈선(public/traffic-ext/cruise-ship.js: 안까지 걸어 다니는 347 m 배 한 척)도 같은 고리
-  // 한강 호안 블록, 계단, 물억새와 버드나무(public/hanriver/banks.js)도 같은 고리
   // 석촌호수 매직아일랜드의 움직이는 놀이기구(public/rides)도 같은 고리
-  for (const [u, f] of [['./han-far.js', 'createHanFar'], ['./port-boats.js', 'createPortBoats'], ['../traffic-ext/farm-vehicles.js', 'createFarmVehicles'], ['../traffic-ext/fuel-stations.js', 'createFuelStations'], ['../traffic-ext/fuel-stations.js', 'createOsmFuelStations'], ['../traffic-ext/harbour-yards.js', 'createHarbourYards'], ['../traffic-ext/ferries.js', 'createFerries'], ['./banks.js', 'createHanBanks'], ['../traffic-ext/cruise-ship.js', 'createCruiseShip'], ['../rides/index.js', 'createRides']])
+  for (const [u, f] of [['./han-far.js', 'createHanFar'], ['./port-boats.js', 'createPortBoats'], ['../traffic-ext/farm-vehicles.js', 'createFarmVehicles'], ['../traffic-ext/fuel-stations.js', 'createFuelStations'], ['../traffic-ext/fuel-stations.js', 'createOsmFuelStations'], ['../traffic-ext/harbour-yards.js', 'createHarbourYards'], ['../traffic-ext/ferries.js', 'createFerries'], ['../traffic-ext/cruise-ship.js', 'createCruiseShip'], ['../rides/index.js', 'createRides']])
     attach(u, f);
   const host = globalThis.__game;
   if (host) host.hanWater = api;
   Promise.all([fetch(assetUrl('data/hangang-water.json')), fetch(assetUrl('data/hangang-lanes.json'))].map(q => q.then(r => r.json()))).then(([d, nav]) => { if (!disposed) build(d, nav); }).catch(e => console.warn('[han-water]', e));
   fetch(assetUrl('data/hangang-pools.json')).then(r => r.json()).then(d => { if (!disposed) buildPools(d.pools); }).catch(e => console.warn('[han-water] pools', e));
-  const poolParts = [];
+  const fixtures = [];
+  // One draw per material for the entire river. The combined sphere
+  // includes land between sites, so bound the real parts independently.
+  function place(mesh, ends) {
+    const renderer = host?.renderer;
+    if (ends.length && renderer?.isWebGLRenderer && renderer.extensions?.has?.('WEBGL_multi_draw')) {
+      const pos = mesh.geometry.attributes.position.array, cuts = [], box = new THREE.Box3();
+      let start = 0, first = 0;
+      for (const [end, last] of ends) {
+        if (last > first) {
+          box.setFromArray(pos.subarray(start, end));
+          cuts.push(box.min.x, box.min.y, box.min.z, first, box.max.x, box.max.y, box.max.z, last - first);
+        }
+        start = end; first = last;
+      }
+      if (cuts.length) viewRuns(THREE, mesh, new Float32Array(cuts), true);
+    }
+    fixtures.push(mesh);
+    scene.add(mesh);
+  }
 
   // 단순 귀 자르기 삼각분할 (볼록,오목 단순 다각형, 꼭짓점 수십 개)
   const earcut = P => {
@@ -101,6 +253,7 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
   function buildPools(pools) {
     if (!pools?.length) return;
     const W = { p: [], i: [] }, R = mk(), rim = lin(0xd9dcd6), rimSide = lin(0xa9aca6), tile = lin(0x5fb7d4);
+    const waters = [], rims = [];
     for (const { p, y } of pools) {
       // 물면: 데크보다 0.06 m 위(지형 위에 얹음), 테두리: 바깥으로 0.8 m, 0.2 m 높이
       const o = W.p.length / 3, P = p.map(([x, z]) => [x, z]);
@@ -116,6 +269,8 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
         quad(R, [A[0], y0 - 0.6, A[1]], [A[0], y1, A[1]], [B[0], y1, B[1]], [B[0], y0 - 0.6, B[1]], tile);
         quad(R, [A[0] + nx, y1, A[1] + nz], [A[0] + nx, y0 - 0.3, A[1] + nz], [B[0] + nx, y0 - 0.3, B[1] + nz], [B[0] + nx, y1, B[1] + nz], rimSide);
       }
+      waters.push([W.p.length, W.i.length]);
+      rims.push([R.p.length, R.i.length]);
     }
     const wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(W.p, 3));
@@ -125,7 +280,8 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
     const rMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
     const wm = new THREE.Mesh(wg, wMat), rm = new THREE.Mesh(geo(R), rMat);
     wm.name = 'hangang-pools-water'; rm.name = 'hangang-pools-rim';
-    for (const m of [wm, rm]) { scene.add(m); poolParts.push(m); }
+    place(wm, waters);
+    place(rm, rims);
     api.pools = { count: pools.length, water: wm, rim: rm };
   }
 
@@ -171,6 +327,7 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
     const WY = d.waterY || 3.55, top = WY + 0.75;
     const DECK = lin(0xb9b4a8), SIDE = lin(0x2d3b4c), RAIL = lin(0xdfe3e6), PILE = lin(0x3c4148), BAND = lin(0xe0b72a), RUB = lin(0x1d2329), GW = lin(0x8c9298);
     const G = mk(), R = routes(d, nav), moor = R.cruise && boatAt(R.cruise, 0, {}), door = SHAPES.riverCruiser.doors[0]; // 유람선은 늘 같은 자리, 같은 방향으로 댄다
+    const piers = [];
     for (const [no, p] of d.piers.entries()) {
       const [cx, cz] = p.c, [ux, uz] = p.u, a = p.hl + 2.5, b = p.hw + 2.5;
       axis = p.u;
@@ -228,10 +385,11 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
         bar(G, [Q[0], top + 2.6, Q[2]], [Q[0], top + 3.25, Q[2]], 0.8, 0.8, BAND);
       }
       { const q = berth(p, KIND[p.kind].half).at; api.piers.push({ name: p.name, kind: p.kind, x: cx, z: cz, dock: [q[0], WY, q[1]], yaw: atan2(-uz, ux), top, hl: a, hw: b, side: riverT, gate: gate && { ...gate, at: P(gate.s, gate.t, top) } }); }
+      piers.push([G.p.length, G.i.length]);
     }
     const pierMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide });
     const pierMesh = new THREE.Mesh(geo(G), pierMat); pierMesh.name = 'hangang-piers';
-    scene.add(pierMesh);
+    place(pierMesh, piers);
 
     // ── 배 (로컬 +x = 앞, y = 0 수면): 모양은 ../traffic-ext/boat-models.js의 한강버스(쌍동선)와 유람선(홀 두 층과 옥상 갑판) ──
     // 뱃길과 시간표는 ./boat-routes.js(부잔교에 나란히 대고, 옆으로 떨어져 나와, 교각 사이로 지난다), 뱃길 자료는 data/hangang-lanes.json
@@ -277,10 +435,13 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
     api.boats = { count: N, mesh: kinds[0].m, meshes: kinds.filter(k => k.n).map(k => k.m), at: i => [states[i].x, states[i].y ?? WY, states[i].z], state: i => states[i], routes: R, get aboard() { return aboard; } };
     hanDispose = () => {
       disposed = true; aboard?.dispose(); for (const b of bodies) solids.remove(b);
-      for (const m of [pierMesh, ...kinds.map(k => k.m), ...poolParts]) { scene.remove(m); m.geometry.dispose(); }
-      poolParts.forEach(m => m.material.dispose());
-      kinds.forEach(k => k.lods.forEach(g => g?.dispose()));
-      [pierMat, boatMat].forEach(m => m.dispose());
+      for (const { m, n, lods } of kinds) {
+        if (n) scene.remove(m);
+        else m.geometry.dispose();
+        m.dispose();
+        for (const g of lods) g?.dispose();
+      }
+      boatMat.dispose();
     };
   }
   return api;

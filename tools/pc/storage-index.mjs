@@ -9,24 +9,36 @@ import { slotKeys } from './world/progress.mjs';
 import { journalPrefixes,travelBooks } from './world/travel-records.mjs';
 
 const settings={
-  interface:['koop.app','koopMessages','koreaJourneyToasts','koreaworld.lighting.v1',
+  interface:['koop.app','koreaJourneyToasts','koopMessages','koreaworld.lighting.v1',
     'seoulworld.lang.v1','seoulworld.ui.v1','seoulworld_recent_tp_v1','seoulworld.lastpos.v1',
     'seoulworld-rpg.dock.v1','seoulworld-rpg.soundtrack.v1','seoulworld-rpg:hi25',
     'seoulworld-rpg:drive-control','seoulworld-rpg:people-start','seoulworld-rpg.population.v1','seoulworld-rpg.ci.aim',
-    'seoulworld-rpg.gl','seoulworld-rpg.renderer.v1','seoulworld-rpg.graphics.v1','seoulworld-rpg.graphics.usual.v1',
-    'seoulworld.trail-plans.v1'],
-  session:['koop:rail-itinerary:1','seoulworld-rpg:day-trip:1'],
-  // How this browser and its graphics chip fared at the last starts. Another device has its own.
-  device:['koop.run','koop.run.last','koop.sw.off','koop.sw.try','koop.lean','koop.resume','koop.ends','seoulworld-rpg.back.v1','seoulworld-rpg.gpu.v1',
+    'seoulworld-rpg.gl','seoulworld-rpg.renderer.v1','seoulworld-rpg.graphics.v1','seoulworld-rpg.graphics.usual.v1'],
+  // Mobile crash recovery includes the in-game position. SW flags store
+  // an opt-out deadline and a retry count for this browser's cache.
+  device:['koop.run','koop.run.last','koop.sw.off','koop.sw.try','koop.lean','koop.resume','koop.ends',
+    'seoulworld-rpg.back.v1','seoulworld-rpg.gpu.v1',
     'seoulworld-rpg.gpu.why','seoulworld-rpg.speed.v1'],
-  connection:['nationsim','minds','univ.passport.v1','seoulsim.nim.key.llm',
+  // The community outbox is an IndexedDB database tied to a local grant.
+  // Classify its source name only. Never open that database for a handoff.
+  connection:['nationsim','minds','seoulworld-rpg.community','seoulworld-rpg.community.allow',
+    'univ.passport.v1','seoulsim.nim.key.llm',
     'seoulworld-rpg.online.v1','seoulworld-rpg.ai-oracle.cfg.v1',
     'seoulworld-rpg.ai-oracle.sec.v1','seoulworld-rpg.twin.v1','seoulworld-rpg.share.v1'],
-  private:['seoulworld-rpg.playlog.v1','seoulworld-rpg.psych.v2','seoulworld-rpg.who.v1','seoulworld-rpg.past.v1','koop:asset-details:v1',
-    'koreaworld.intermodal.visits.v1'],
+  private:['seoulworld-rpg.street-pairs.v1','seoulworld-rpg.playlog.v1','seoulworld-rpg.psych.v2','seoulworld-rpg.who.v1','seoulworld-rpg.past.v1','koop:asset-details:v1'],
   cache:['seoulworld-rpg.feed.v1','seoulworld-rpg.news']
 };
-const local=new Map(Object.entries(settings).flatMap(([reason,names])=>names.map(key=>[key,reason])));
+// Gameplay still waiting for a validated import and restore path. Keep
+// these records at the source, separate from preferences and slotKeys.
+const unported={
+  // Only the route plan and timed stop journal still lack a slot importer.
+  localplay:['seoulworld.trail-plans.v1','koreaworld.intermodal.visits.v1'],
+  // The actor books and four reviewed journey stems now have validators.
+  localactor:[],
+  // Tab-scoped navigation pins. Neither pin proves completion.
+  session:['koop:rail-itinerary:1','seoulworld-rpg:day-trip:1']
+};
+const local=new Map(Object.entries({...settings,...unported}).flatMap(([reason,names])=>names.map(key=>[key,reason])));
 const portable=[...slotKeys,...journalPrefixes];
 export const reviewed=Object.freeze([...new Set([...portable,...local.keys()])].sort());
 // Runs only on a disposable local page. Return numeric positions and a
@@ -186,7 +198,7 @@ export function discover(file,code,npcKey) {
 
 function owner(key) {
   if (local.has(key)) {
-    if (portable.includes(key)) throw Error('Device-only key in portable storage');
+    if (portable.includes(key)) throw Error('Local-only key in portable storage');
     return local.get(key);
   }
   if (!portable.includes(key)) return 'review';
@@ -222,7 +234,8 @@ export function storageIndex(root,files,samples) {
   for (const key of portable) if (!paths.has(key)) paths.set(key,new Set());
   const rows=[...paths.keys()].sort().map(key=>({key,owner:owner(key),sources:[...paths.get(key)].sort()}));
   const total={portable:portable.length,review:rows.filter(row=>row.owner==='review').length,
-    device:rows.filter(row=>local.has(row.key)).length,unresolved:computed.reduce((n,r)=>n+r.unresolved,0)};
+    device:rows.filter(row=>Object.hasOwn(settings,row.owner)).length,unresolved:computed.reduce((n,r)=>n+r.unresolved,0)};
+  for (const group of Object.keys(unported)) total[group]=rows.filter(row=>row.owner===group).length;
   if (samples) {
     for (const row of rows) {
       const index=reviewed.indexOf(row.key);

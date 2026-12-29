@@ -1001,6 +1001,16 @@ Search for **Hoeryong Food Street**. Follow the round windows past the stone ben
 
 On dry days two people chat by the benches. Look for the book and the handled bag. The three blue arrows along the street point to a food plant, a white apricot factory and a traditional medicine factory. Individual doors, interiors, working hours and the people are interpretations based on the [reference photos](NORTH_PHOTOS.md#hoeryong-food).
 
+### 세포등판 목장 / Sepho Tableland Farm
+
+**세포등판 목장**을 검색하면 살림집과 붉은 우리 사이에 선다. 가운데 축사의 열린 통로를 지나면 흙길 양쪽으로 지붕을 씌운 건초 저장고가 보인다. 풀밭 한쪽에서 일꾼이 갈퀴로 풀을 모으고 맞은편에서 양떼가 풀을 뜯는다. 흰 말뚝 사이로 난 틈을 통해 울타리 밖으로도 나갈 수 있다. 봄부터 가을까지 날이 갠 낮에 들러 보자. 양의 앞을 가로막으면 걸음을 멈추고, 길을 비켜 주면 다시 걷는다.
+
+[지도와 사진](NORTH_PHOTOS.md#sepho-tableland)에서 확인한 곳은 ㄷ자 건물 세 채와 맞은편 작은 집 세 채가 있는 터다. 이 건물들의 정확한 용도와 동물 종류는 확인되지 않아 지도에 위치 추정으로 표시했다.
+
+Search for **Sepho Tableland Farm** to stand between the houses and the red pens. Walk down the middle of the open barn and turn at the feeding troughs to look along the stalls. There are covered hay stores on both sides of the track beyond the barn. Visit in fair weather during the day from spring to autumn to see a worker raking grass. Step in front of the sheep near the white fence. They wait, then move on when you step aside.
+
+[The map and photographs](NORTH_PHOTOS.md#sepho-tableland) show the setting for the three U-shaped buildings and the three smaller buildings opposite. The pin says approximate location because the exact use of each building and the animals kept here are uncertain.
+
 ### 라진 어촌길 / Rajin Fishing Village Lane
 
 **라진 어촌길**을 검색하면 바다에서 언덕으로 올라가는 길가에 선다. 양쪽으로 흰 벽에 푸른 창틀을 댄 단층집이 늘어서 있다. 처마 끝에는 암키와와 수키와가 번갈아 보이고, 큰 지붕 끝에 낮은 부엌채가 붙어 있다. 현관 계단은 땅의 기울기에 맞춰 두 단에서 여섯 단까지 이어진다.

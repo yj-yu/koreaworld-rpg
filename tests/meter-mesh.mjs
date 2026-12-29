@@ -1,5 +1,6 @@
 // Mobile render indices must cover the same ground, including detailed patch seams.
 import assert from 'node:assert/strict';
+import { meterView } from '../src/meter-view.js';
 import { refineMeter } from '../src/meter-mesh.js';
 import { drawMeter, prepareMeter } from '../public/lib/meter-mesh.js';
 import { rimLines } from '../public/lib/meter-seams.js';
@@ -88,6 +89,135 @@ const hump=new Int16Array(2601);
 hump[4*51+4]=3;
 assert.ok(check(tile(hump),hump).has(4*51+4),'keep a 3 cm rise inside a 4 m cell');
 
+// A split outer leg also creates a sloping edge. Check halfway between
+// metre samples, where the new edge crosses the metre grid.
+function drawnCm(heights, x, z) {
+  const { pos, idx } = tile(heights);
+  for (let j = 0; j < idx.length; j += 3) {
+    const a = 3*idx[j], b = 3*idx[j+1], c = 3*idx[j+2];
+    const dx = x-pos[a], dz = z-pos[a+2];
+    const u = pos[b]-pos[a], v = pos[b+2]-pos[a+2], p = pos[c]-pos[a], q = pos[c+2]-pos[a+2];
+    const area = v*p-u*q, s = (dz*p-dx*q)/area, t = (dx*v-dz*u)/area;
+    if (s >= 0 && t >= 0 && s+t <= 1)
+      return 100*((1-s-t)*pos[a+1]+s*pos[b+1]+t*pos[c+1]);
+  }
+  assert.fail('missing edge');
+}
+// Each omitted sample is within 2 cm of the original plane, but
+// connecting +2 to zero can pass 3 cm above two samples at -2.
+for (const corner of [0, 2600]) for (const edge of [1,51]) {
+  const slope = new Int16Array(2601);
+  const step = corner ? -1 : 1;
+  slope[corner+step*edge] = 2;
+  slope[corner+step*(52-edge)] = slope[corner+step*52] = -2;
+  const x = corner%51 + step*(edge === 1 ? .5 : 1);
+  const z = Math.floor(corner/51) + step*(edge === 1 ? 1 : .5);
+  assert.ok(Math.abs(drawnCm(slope,x,z)+2) <= 2.0001,'2 cm between adjacent samples');
+}
+// The pool stores two index ranges and only one set of vertices. Check
+// the data actually seen by both ranges, including adjacent rough ground.
+{
+  const survey = new Int16Array(2601 + 326), rough = new Int16Array(2601);
+  for (let i = 0; i < 2601; i++) {
+    const x = i % 51, z = Math.floor(i / 51);
+    survey[i] = x + 2*z;
+    if (x >= 9 && x < 23) survey[2601 + (i >> 3)] |= 1 << ((i & 7) * 2);
+    rough[i] = i % 2 ? 100 : 0;
+  }
+  const step = 11*51 + 11, ridge = 37*51 + 29;
+  survey[step] += 6; survey[ridge] += 70;
+  const patch = survey.slice(), ground = {
+    pos: new Float32Array(101*101*3), col: new Float32Array(101*101*3), idx: new Uint16Array(60000),
+  };
+  const map = new Map([[0, survey], [2048, rough]]);
+  const old = refineMeter(ground, map, 0, 0, 100, true);
+  const pack = refineMeter(ground, map, 0, 0, 100, 'packed');
+  const close = pack.meter.map(({first, end}) => old.idx.slice(first, end));
+  const groundOnly = 60000 - map.size*150;
+  const edges = pack.idx.slice(close.reduce((n, patch) => n + patch.length, groundOnly));
+  assert.ok(edges.length);
+  const bytes = old.idx.byteLength + old.pos.length / 3 * 32;
+  const beforeUpload = pack.idx.byteLength + pack.pos.length / 3 * 32;
+  const arrays = [pack.pos, pack.norm, pack.col];
+  const gen = meterView(pack, true, true);
+  let result, pauses = 0;
+  while (!(result = gen.next()).done) pauses++;
+  const { src, cut, bands } = result.value;
+  assert.ok(pauses >= 2 && !pack.meter);
+  assert.ok(src.byteLength + pack.pos.length / 3 * 32 <= bytes);
+  assert.equal(pack.idx.length, bands.near);
+  assert.equal(pack.idx.length, old.idx.length);
+  // Fixed faces have their own bounds and offsets between the coarse
+  // squares and the two survey patches, even in the distant view.
+  assert.deepEqual(src.subarray(groundOnly,groundOnly+edges.length),edges);
+  const box = new Float32Array(cut.buffer);
+  let checked = 0;
+  for (let o=0; o<cut.length-8*close.length; o+=8) {
+    const first = cut[o+3], end = first+cut[o+7];
+    if (first < groundOnly) continue;
+    assert.equal(first,groundOnly+checked);
+    assert.equal(bands.far[o/4+1],0);
+    for (let i=first; i<end; i++) for (let j=0;j<3;j++) {
+      const coord = pack.pos[3*src[i]+j];
+      assert(coord>=box[o+j] && coord<=box[o+4+j]);
+    }
+    checked += end-first;
+  }
+  assert.equal(checked,edges.length);
+  assert.ok(beforeUpload < bytes);
+  assert.ok(src.byteLength + pack.pos.length / 3 * 23 <= beforeUpload);
+  for (const [i, f] of ['pos','norm','col'].entries()) assert.equal(pack[f], arrays[i]);
+  assert.deepEqual(survey, patch);
+  // The helper drops unused coarse corners. Compare the full transfer
+  // with the identical input grouped on the owning page. The single-
+  // mesh path must see only the close faces, even when both are present.
+  for (const hdr of [false, true]) {
+    const base = {...ground,col:ground.col.slice()};
+    if (hdr) base.col[0]=1.5;
+    const job = await prepareMeter(base,map,0,0,100,'packed');
+    const got = structuredClone(job.value,{transfer:job.move});
+    assert.ok(job.move.every(b=>!b.byteLength));
+    const mesh = refineMeter(base,map,0,0,100,'packed',undefined,true);
+    const expected = meterView(mesh,false,!hdr).next().value;
+    assert.deepEqual(got.idx,mesh.idx);
+    assert.deepEqual(new Uint32Array(got.idx.buffer),expected.src);
+    assert.deepEqual(got.bands,expected.bands);
+    assert.deepEqual(got.cut,expected.cut);
+    assert.equal(got.idx.length,got.bands.near);
+    assert.equal(got.meter,null);
+    assert.equal(got.bands.far.some(Boolean),!hdr);
+    if (hdr) assert.equal(got.surveyRGB,undefined);
+    else assert.deepEqual(got.surveyRGB,Uint8Array.from(mesh.col,c=>c*255+.5));
+    assert.deepEqual(got.packed,packNormals(mesh.norm).next().value);
+  }
+  for (let j = 0; j < close.length; j++) {
+    const o = cut.length - (close.length - j)*8;
+    assert.equal(cut[o+7], close[j].length);
+    for (let i = 0; i < close[j].length; i++) {
+      const a = close[j][i]*3, b = src[cut[o+3] + i]*3;
+      for (const key of ['pos','col','norm'])
+        for (let k = 0; k < 3; k++) assert.equal(old[key][a+k], pack[key][b+k]);
+    }
+  }
+  const [start, count, , skipped] = bands.far.slice(-4);
+  assert.equal(start, bands.near);
+  assert.equal(start + count, src.length);
+  assert.ok(count && count < close[0].length);
+  assert.equal(skipped, 0, 'a rough patch needs no second copy');
+  const far = check({ idx: src.subarray(start).map(i => 36 + pack.pos[i*3] + 51*pack.pos[i*3+2]) }, survey);
+  assert.ok(far.has(step) && far.has(ridge));
+  for (let z = 0; z <= 50; z++) for (const x of [8,9,22,23]) assert.ok(far.has(z*51+x), 'keep the paint boundary');
+  // A 10 cm corrugation needs every near vertex. Even if a distant
+  // version would be much cheaper to draw, it cannot grow this tile.
+  const ripple = Int16Array.from(rough, cm => cm / 10);
+  const tight = refineMeter(ground, new Map([[0, ripple]]), 0, 0, 100, 'packed');
+  const beforeBytes = tight.idx.byteLength + tight.pos.length / 3 * 32;
+  const only = meterView(tight, false, true).next().value;
+  // A triangular face on each metre of two exposed edges.
+  assert.equal(only.bands.near, 60000 - 150 + 15000 + 2*50*3);
+  assert.ok(!only.bands.far.some(Boolean));
+  assert.equal(only.src.byteLength + tight.pos.length / 3 * 32, beforeBytes);
+}
 // The end points can all be within 2 cm while the middle of a new
 // diagonal is 3 cm high. Exercise both turns at each end of the patch.
 for (const [i,high,low] of [[0,51,1], [2,1,51], [48*51+48,53,103], [48*51+2,103,53]]) {

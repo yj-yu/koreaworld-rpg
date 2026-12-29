@@ -21,11 +21,36 @@ export function deckIndex({ decks, anchors }) {
 }
 
 // What travels to the worker with one chunk: its decks and the anchors within reach of them.
-export function handOver(decks, anchors) {
-  if (!decks.length) return null;
+function anchorBounds(decks) {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const d of decks) for (const [x, z] of d.Q) { x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); z1 = max(z1, z); }
-  const near = anchors.filter(([x, z]) => x > x0 - REACH && x < x1 + REACH && z > z0 - REACH && z < z1 + REACH);
+  return [x0 - REACH, z0 - REACH, x1 + REACH, z1 + REACH];
+}
+
+export function handOver(decks, anchors) {
+  if (!decks.length) return null;
+  const [west, north, east, south] = anchorBounds(decks);
+  const near = anchors.filter(([x, z]) => x > west && x < east && z > north && z < south);
+  return near.length ? { decks, anchors: near } : null;
+}
+
+// Preserve the original cell and tile order: equal distance anchors depend
+// on that order. Intersect the survey reach with the old chunk window.
+export function handoffWindow(decks, tiles, tx, tz, radius) {
+  if (!decks.length) return null;
+  const [west, north, east, south] = anchorBounds(decks);
+  const right = min(tx + radius, floor(east / CHUNK));
+  const bottom = min(tz + radius, floor(south / CHUNK));
+  const near = [];
+  for (let x = max(tx - radius, floor(west / CHUNK)); x <= right; x++) {
+    for (let z = max(tz - radius, floor(north / CHUNK)); z <= bottom; z++) {
+      for (const tile of tiles) {
+        for (const p of tile.anchors(x, z)) {
+          if (p[0] > west && p[0] < east && p[1] > north && p[1] < south) near.push(p);
+        }
+      }
+    }
+  }
   return near.length ? { decks, anchors: near } : null;
 }
 

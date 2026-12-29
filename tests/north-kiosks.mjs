@@ -31,6 +31,8 @@ import { jadeRow } from '../public/app-ext/north-world.js';
 import { createScenery as rajinShops } from '../public/app-ext/north-rajin-front.js';
 import { foodStreet } from '../public/app-ext/north-world.js';
 import { createScenery as noodleHouse } from '../public/app-ext/north-hoeryong-row.js';
+import { pasture } from '../public/app-ext/north-world.js';
+import { createScenery as sheepFarm } from '../public/app-ext/north-sepho-pasture.js';
 import { createScenery as riverside } from '../public/app-ext/north-kimchaek-river.js';
 import { createScenery as tiledHomes } from '../public/app-ext/north-kimchaek-lane.js';
 import { createScenery as beach } from '../public/app-ext/north-beach.js';
@@ -197,6 +199,7 @@ try{
   points.push([paddyLane.x,paddyLane.z]);
   points.push([jadeRow.x,jadeRow.z]);
   points.push([foodStreet.x,foodStreet.z],[foodStreet.x-89,foodStreet.z+165]);
+  points.push([pasture.x,pasture.z],[pasture.x-92,pasture.z-159]);
   points.push([washingStones.x,washingStones.z],[tiledLane.x,tiledLane.z]);
   const stationCourt=world.north.sites.find(p=>p.key==='namphoStation');
   const stationWalk=world.north.sites.find(p=>p.key==='namphoStreet');
@@ -234,7 +237,7 @@ try{
   points.push([chimchon.x,chimchon.z+120]);
   const {collider,surfaceAt,heightAt,coverAt,trees,roadsOfChunk}=await streetSampler(world,manifest,points);
   const context={
-    beginPath(){},moveTo(){},lineTo(){},stroke(){},arc(){},fill(){},fillRect(){},
+    beginPath(){},moveTo(){},lineTo(){},stroke(){},arc(){},fill(){},fillRect(){},clearRect(){},
     fillText(){},strokeText(){},
     closePath(){},scale(){},ellipse(){},rect(){},clip(){},
     save(){},restore(){},translate(){},createLinearGradient(){return {addColorStop(){}};},
@@ -4361,6 +4364,88 @@ try{
       assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
       assert.equal(foot(X,Z),undefined);
       console.log('[PASS] Hoeryong, pavers, noodle stall, visitors and release',tris,'triangles',bytes,'bytes');
+    }finally{
+      if(old===undefined)delete globalThis.__game;else globalThis.__game=old;
+      if(media===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=media;
+    }
+  }
+  // Sepho. Step between the fences, approach both folds and the
+  // feed aisle, then leave a walking flock and its grass behind.
+  {
+    const {x,z,angle}=pasture,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const at=(u,v)=>[x+u*c-v*s,z+u*s+v*c];
+    const n=world.north,place=n.places.find(p=>p.name==='세포등판 목장 (위치 추정)');
+    assert.equal(place?.en,'Sepho Tableland Farm (approximate location)');
+    const [px,pz,yaw]=n.view(place.name,place.x,place.z);
+    const [X,Z]=at(1.22,-12.5),[tx,tz]=at(0,.717);
+    assert.ok(Math.hypot(X-px,Z-pz)<.01&&Math.cos(Math.atan2(tx-px,pz-tz)+yaw)>.999);
+    const old=globalThis.__game,media=globalThis.matchMedia,pref={matches:false},weather={mode:'clear'};
+    globalThis.__game={clockH:()=>11,weather};
+    globalThis.matchMedia=()=>pref;
+    try{
+      const row=sheepFarm({T,scene,collider,sites:[pasture],terrain:n.terrain});
+      await row.ready;
+      const still=scene.getObjectByName('KP Sepho pasture'),team=scene.getObjectByName('KP Sepho sheep');
+      assert.ok(still&&team&&!team.visible);
+      const bed=measure(still,true,false,true),move=measure(team,false,false,true);
+      const tris=bed.tris+move.tris,bytes=bed.bytes+move.bytes;
+      assert.ok(tris<=43000&&bytes<1730000);
+      const g=still.geometry,foot=row.surface.floor;
+      const bars=collider.extra.length,open=(u,v)=>{
+        const [x,z]=at(u,v);
+        return !collider.push({x,z},.376,(foot(x,z)??surfaceAt(x,z))+.472);
+      };
+      const update=(ms,k='summer',hour=11,pos=pasture)=>{
+        row.watch(()=>({k}),hour,pos);row.frame(ms,pos,hour);
+      };
+      const [hx,hz]=at(-4.572,-5.171);
+      update(0,'summer',11,{x:hx,z:hz});
+      assert.ok(!team.visible&&open(-4.572,-5.171));
+      update(399);
+      assert.ok(team.visible&&!open(-4.572,-5.171));
+      assert.ok(!open(1.984,-5.5)&&!open(7.168,3.75));
+      assert.equal(foot(...at(0,4.99)),pasture.y+.052);
+      for(const u of [-1.271,0,1.271])for(let i=-142;i<=528;i++)assert.ok(open(u,i*.1));
+      for(const v of [4.58,5.23])for(let i=-110;i<=110;i++)assert.ok(open(i*.1,v));
+      for(const v of [38.98,65.77])for(let i=-330;i<=456;i++)assert.ok(open(i*.1,v));
+      assert.ok(open(1.22,-12.5)&&!open(-26.75,23.901));
+      assert.ok(!open(-7.742,29.332)&&!open(11.103,-2.93));
+      const poses=Object.fromEntries(team.skeleton.bones.map(b=>[b.name,b]));
+      const point=(id,h=0)=>new T.Vector3(0,h,0).applyMatrix4(poses[id].matrixWorld);
+      const group=point('10/body'),toe=point('1/hoof2',-.066);
+      const tips=point('14/comb');
+      const green=g.attributes.color.array.slice(),pos=g.attributes.position.array;
+      const blades=pos.slice();
+      update(2730);
+      assert.ok(group.distanceTo(point('10/body'))>.13);
+      assert.ok(toe.distanceTo(point('1/hoof2',-.066))<.14);
+      assert.ok(tips.distanceTo(point('14/comb'))>.186);
+      assert.ok(point('14/grip1').distanceTo(point('14/shaft',1.166))<.0001);
+      assert.notDeepEqual(blades,pos);
+      pref.matches=true;
+      update(3100);
+      const held=point('10/body'),calm=pos.slice();
+      update(4740);
+      assert.deepEqual(held,point('10/body'));assert.deepEqual(calm,pos);
+      pref.matches=false;
+      update(4930,'spring');
+      assert.notDeepEqual(g.attributes.color.array,green);
+      update(5230,'bare');
+      assert.ok(!team.visible&&g.drawRange.count<g.index.count&&open(-4.572,-5.171));
+      assert.equal(collider.extra.length,bars);
+      update(6120,'autumn');
+      assert.ok(team.visible&&g.drawRange.count===g.index.count);
+      weather.mode='rain';update(6500);
+      assert.ok(!team.visible);assert.deepEqual(g.attributes.color.array,green);
+      weather.mode='clear';update(7310,'summer',11,{x:x+192,z});
+      assert.ok(!team.visible&&g.drawRange.count<g.index.count);
+      update(8000,'summer',19);assert.ok(!team.visible);
+      update(8490);assert.ok(team.visible);
+      row.dispose();row.dispose();
+      assert.equal(bed.getReleased(),3);assert.equal(move.getReleased(),2);
+      assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+      assert.equal(foot(X,Z),undefined);
+      console.log('[PASS] Sepho barn, feed aisle, flock, weather and release',tris,'triangles',bytes,'bytes');
     }finally{
       if(old===undefined)delete globalThis.__game;else globalThis.__game=old;
       if(media===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=media;

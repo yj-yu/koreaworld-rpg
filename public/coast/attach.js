@@ -4,7 +4,7 @@ import { aside } from '../lib/aside.js';
 import { solidsOf } from '../traffic-ext/moving-solids.js';
 import { survey, surfaces, retire } from './assemble.js';
 
-function draw(THREE, scene, { id, x, z }, data, sections) {
+function draw(THREE, scene, { id, x, z }, data, sections, finish) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(data.pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3, true));
@@ -25,6 +25,10 @@ function draw(THREE, scene, { id, x, z }, data, sections) {
     mat.customProgramCacheKey = () => 'survey-roughness';
   }
   const mesh = new THREE.Mesh(geo, mat);
+  if (finish && data.paving) {
+    try { finish(mat, data.paving); }
+    catch (e) { geo.dispose(); mat.dispose(); throw e; }
+  }
   return show(mesh, scene, id, x, data.y, z, sections);
 }
 
@@ -47,11 +51,11 @@ function show(mesh, scene, id, x, y, z, sections) {
   return release;
 }
 
-export function install(THREE, scene, g, site, data, joinLine, bindRock) {
+export function install(THREE, scene, g, site, data, renderSite, bindRock) {
   const detach = mount(g, site, data, scene.userData);
   let clear, off;
   try {
-    clear = joinLine ? joinLine(THREE, scene, site, data, draw)
+    clear = renderSite ? renderSite(THREE, scene, site, data, draw)
       : draw(THREE, scene, site, data, site.id === 'line' ? [site.section] : null);
     if (data.rock) off = bindRock?.(g.streamer.korea, site, data, g.st);
   } catch (error) { clear?.(); detach(); throw error; }
@@ -59,7 +63,7 @@ export function install(THREE, scene, g, site, data, joinLine, bindRock) {
     if (!clear) return;
     off?.();
     detach(leaving);
-    if (joinLine) clear(leaving); else clear();
+    if (renderSite) clear(leaving); else clear();
     clear = null;
   };
 }
@@ -205,7 +209,7 @@ export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin 
     const island = game.landmarks?.get?.('nodeul-island');
     if (island?.nearLoaded && island.nearGroup?.visible) return island.y;
   } : null;
-  let points, ready, joinLine, bindRock, shore, previous, remove, collider, disposed = false, busy = false, retry = 0;
+  let points, ready, renderSite, bindRock, shore, previous, remove, collider, disposed = false, busy = false, retry = 0;
   function valid(g, owner) {
     return !disposed && g.streamer?.collider === owner && current() && (!hall || Number.isFinite(hall()));
   }
@@ -238,15 +242,20 @@ export function visit({ THREE, sceneryKit }, scene, { id, section, x, z, origin 
     if (!valid(g, owner)) return retire(data);
     const read = hall ?? g.streamer.terrainHeightAt ?? g.heightAt;
     if (changed(read, heights) || (id === 'darang' && !ready({x, z, height: read}))) return retire(data);
-    const next = install(THREE, scene, g, site, data, joinLine, bindRock);
+    const next = install(THREE, scene, g, site, data, renderSite, bindRock);
     remove?.();
     remove = next;
     previous = heights;
     collider = owner;
   }
   async function start(g, owner) {
-    if (id === 'silo' || id === 'line') ({joinLine} = await import('./line-view.js'));
-    ({points, ready, bindRock, shore} = await survey(site));
+    // Load the local finish alongside its survey, on the first approach.
+    const view = hall ? import('./nodeul-floor.js') :
+      id === 'silo' || id === 'line' ? import('./line-view.js') : null;
+    const [layout, module] = await Promise.all([survey(site), view]);
+    if (disposed) return;
+    renderSite = module?.joinLine ?? module?.courtyard;
+    ({points, ready, bindRock, shore} = layout);
     return refresh(g, owner);
   }
   function failed(error) {

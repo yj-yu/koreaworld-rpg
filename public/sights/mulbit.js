@@ -101,8 +101,13 @@ export async function create(ctx) {
     const m = new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: .16, metalness: 0, side: T.DoubleSide, envMapIntensity: .45 }); m.customProgramCacheKey = () => 'mulbit-water';
     m.onBeforeCompile = q => { Object.assign(q.uniforms, U); q.vertexShader = VERT + '\n' + q.vertexShader.replace('#include <begin_vertex>', BEGIN).replace('#include <beginnormal_vertex>', 'vec3 objectNormal = aK.x > 4.5 ? turnBall(normal) : normal;'); q.fragmentShader = `uniform float uT, uRun; uniform vec4 uS[${NS}], uN[${NN}]; varying vec4 vK; varying vec3 vQ;\n` + q.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + NORM).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (glow > .5) totalEmissiveRadiance += diffuseColor.rgb * .85; else if (kI == 2 || kI == 3) totalEmissiveRadiance += vec3(.16, .18, .19);'); };
     fx = new T.Mesh(g, m); fx.name = 'sight-mulbit-water'; fx.position.set(O[0], 0, O[1]); fx.rotation.y = YAW; fx.frustumCulled = false; fx.receiveShadow = true; fx.renderOrder = 2; ctx.scene.add(fx);
+    ctx.scene.userData.mulbitWater = fx.id;
   }
-  function undraw() { if (!fx) return; fx.removeFromParent(); fx.geometry.dispose(); fx.material.dispose(); fx = U = null; }
+  function undraw() {
+    if (!fx) return;
+    if (ctx.scene.userData.mulbitWater === fx.id) delete ctx.scene.userData.mulbitWater;
+    fx.removeFromParent(); fx.geometry.dispose(); fx.material.dispose(); fx = U = null;
+  }
   function splash(s, v, power, sound = 'puddle') { if (!U) return; const q = U.uS.value[si = (si + 1) % NS], [x, z] = uv(s, v); q.set(x, z, clock, power); if (sound) { const [wx, wz] = at(s, v); ctx.cue(sound, min(.6, .18 + power * .22), wx, wz, { rate: .95 + .1 * ((si * 3) % 4) / 3 }); } }
 
   function hours() {

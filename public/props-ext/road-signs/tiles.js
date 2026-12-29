@@ -5,7 +5,7 @@ import { decodeTile, TILE } from './codec.js';
 const KEEP = 4, RETRY = 15e3;
 
 // get(file): the parsed JSON of public/data/road-signs/file, or a rejection. now(): milliseconds.
-export function createSignTiles(get, now = Date.now) {
+export function createSignTiles(get, now = Date.now, open = decodeTile) {
   const tiles = new Map();
   let index = null, version = 0, dead = false;
   const list = () => index ||= Promise.resolve().then(() => get('index.json')).then(j => {
@@ -16,7 +16,13 @@ export function createSignTiles(get, now = Date.now) {
     const e = { data: null, failed: null };
     tiles.set(id, e);
     // a tile the index does not list has no signs: that is an answer, not a failure
-    list().then(async has => { if (has.has(id) && !dead) e.data = decodeTile(id, await get(id + '.json')); }).then(() => { if (e.data && tiles.get(id) === e) version++; }, () => { e.failed = now(); });
+    list().then(async has => {
+      if (dead || tiles.get(id) !== e || !has.has(id)) return;
+      const tile = await get(id + '.json');
+      if (dead || tiles.get(id) !== e) return;
+      e.data = open(id, tile);
+      version++;
+    }).catch(() => { e.failed = now(); });
   };
   return {
     // counts up when a tile comes in, so the drawing knows to build again, and differs once a failed tile may be asked for again

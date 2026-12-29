@@ -1876,8 +1876,10 @@ class BackboneFanout(Fanout):
     """Fanout subclass adding async {"chat": ...}, {"oracle": ...}, {"policy": ...}, {"shock": ...}, {"experiment": ...}, {"policy_advise": ...} routing,
     order-independent JSON command dispatch, and client count change notification for active/idle wakeup."""
 
-    def __init__(self, *args, on_chat=None, on_oracle=None, on_policy=None, on_shock=None, on_calibrate=None, on_panel=None, on_experiment=None, on_policy_advise=None, on_client_change=None, **kwargs):
+    def __init__(self, *args, on_chat=None, on_oracle=None, on_policy=None, on_shock=None, on_calibrate=None, on_panel=None, on_experiment=None, on_policy_advise=None, on_client_change=None, on_community=None, community_state=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.on_community = on_community
+        self.community_state = community_state
         self.on_chat = on_chat
         self.on_oracle = on_oracle
         self.on_policy = on_policy
@@ -2026,6 +2028,8 @@ class BackboneFanout(Fanout):
             self.on_client_change(len(self.clients))
         c.writer = asyncio.ensure_future(self._writer(c))
         try:
+            if self.community_state:
+                await self._reply(c, {"communityState": self.community_state()})
             async for msg in ws:
                 if not isinstance(msg, str):
                     continue
@@ -2046,6 +2050,9 @@ class BackboneFanout(Fanout):
                     continue
                 if "oracle" in data:
                     self._start_oracle(c, data)
+                    continue
+                if "community" in data:
+                    self._start_macro_cmd(c, "community", self.on_community, data)
                     continue
                 if "policy" in data:
                     self._start_macro_cmd(c, "policy", self.on_policy, data)
@@ -2204,6 +2211,8 @@ class BackboneServer:
         self.pool = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="nsim-backbone")
         self.http_pool = concurrent.futures.ThreadPoolExecutor(4, thread_name_prefix="nsim-http")
         self.ckpt_pool = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="nsim-ckpt")
+        self.shared = getattr(hub, "shared_world", None)
+        self._community = self.shared.snapshot() if self.shared else None
         self._ckpt_lock = threading.Lock()
         self.fan = BackboneFanout(
             max_sub=max_sub,
@@ -2224,6 +2233,8 @@ class BackboneServer:
             on_experiment=self._experiment_ws,
             on_policy_advise=self._policy_advise_ws,
             on_client_change=self._on_client_change,
+            on_community=self._community_ws if self.shared else None,
+            community_state=self._community_state if self.shared else None,
         )
 
         self.mode = "idle"
@@ -2241,6 +2252,7 @@ class BackboneServer:
             "last_error": "",
         }
         self._activities: dict[str, int] = {name: 0 for name in ACT_NAMES}
+        self._completed = (self.sim["game_s"], self._activities)
         self._stop: asyncio.Event | None = None
         self._wake: asyncio.Event | None = None
         self._http_writers: set[asyncio.StreamWriter] = set()
@@ -2756,6 +2768,33 @@ class BackboneServer:
             "calibration_cycles": int(self.coupler.calibration_cycles),
         }
 
+    def _community_state(self):
+        # Only completed ticks set the clock. Socket reads never wait on disk.
+        return {**self._community, "gameS": round(self.sim["game_s"], 3)}
+
+    async def _community_ws(self, payload):
+        return await asyncio.get_running_loop().run_in_executor(self.ckpt_pool, self.shared.receive, payload)
+
+    async def _advance_community(self):
+        def persist(played, activities):
+            advanced = self.shared.advance(played, activities, sentiment=self.coupler.sentiment,
+                                           macro=self.coupler.macro_state)
+            return self.shared.snapshot() if advanced else None
+
+        state = await asyncio.get_running_loop().run_in_executor(self.ckpt_pool, persist, *self._completed)
+        if state is None:
+            return
+        self._community = state
+        self._publish_community.set()
+
+    async def _community_loop(self):
+        # A slow connection may skip an intermediate snapshot, never a simulation step.
+        while not self._stop.is_set():
+            await self._publish_community.wait()
+            self._publish_community.clear()
+            msg = {"communityState": self._community_state()}
+            await asyncio.gather(*(self.fan._reply(c, msg) for c in list(self.fan.clients.values())))
+
     def _build_world_snapshot(self) -> dict:
         gt = self.hub.clock.from_game_seconds(self.sim["game_s"])
         out = {
@@ -2780,6 +2819,10 @@ class BackboneServer:
             "estimated": True,
             "disclaimer": WORLD_DISCLAIMER,
         }
+        if getattr(self, "shared", None):
+            out["community"] = self._community_state()
+            if self.shared.window:
+                out["activityWindow"] = self.shared.window
         msum = self._macro_summary()
         if msum is not None:
             out["macro_summary"] = msum
@@ -3959,7 +4002,9 @@ class BackboneServer:
             }
 
         loop = asyncio.get_running_loop()
-        profile: dict | None = dict(extra_profile) if extra_profile else None
+        # Conversation hints cannot assert that a server-side citizen was present.
+        reserved = {"nsim", "activity", "stopX", "stopZ", "stopStart", "stopEnd", "seenAt"}
+        profile = {k: v for k, v in (extra_profile or {}).items() if k not in reserved} or None
 
         def _build_prof():
             t_hours = float(self.hub.engine.now) / 3600.0
@@ -4749,15 +4794,23 @@ class BackboneServer:
     # -------------------------------------------------------------------------- simulation loop
     def _work(self, game_s: float, keys: list[str], now_real: float) -> tuple[dict[str, bytes], float]:
         t0 = time.perf_counter()
+        if self.shared:
+            self.hub.engine.schedule.set_visit_mix(self.shared.plans)
         self.hub.advance(game_s)
         eng = self.hub.engine
         B = eng.B
         # Device-side 6-bin activity histogram (48 bytes D2H)
         if int(eng.n) > 0:
             act_counts = B.to_numpy(B.bincount(B.cast(eng.s["act"], "i64"), minlength=6))[:6]
-            self._activities = {name: int(act_counts[idx]) for idx, name in enumerate(ACT_NAMES)}
+            counts = {name: int(act_counts[idx]) for idx, name in enumerate(ACT_NAMES)}
+            # Account for active individual choices without copying the full population.
+            if self.shared and self.bridge is not None and (active := eng.active()):
+                ids = B.asarray(np.fromiter(active, np.int64, len(active)))
+                for old, seg in zip(B.to_numpy(eng.s["act"][ids]), active.values()):
+                    counts[ACT_NAMES[int(old)]] -= 1
+                    counts[ACT_NAMES[int(seg["act"])]] += 1
         else:
-            self._activities = {name: 0 for name in ACT_NAMES}
+            counts = {name: 0 for name in ACT_NAMES}
         if now_real - self._hot_t >= self.hot_every_s:
             occ = tiles.occupied_top(eng, limit=256)
             self.hot = [[tiles.tile_key(tx, tz), n] for tx, tz, n in occ]
@@ -4766,7 +4819,8 @@ class BackboneServer:
         self.hub.forget(set(keys))
         if self.bridge is not None:
             self.bridge.l1_step(keys, now_real)
-        self.sim["game_s"] = float(eng.now)
+        self._completed = (float(eng.now), counts)
+        self.sim["game_s"], self._activities = self._completed
         return out, (time.perf_counter() - t0) * 1000.0
 
     async def _sim_loop(self):
@@ -4780,7 +4834,8 @@ class BackboneServer:
                 game_s = self.hub.clock.now().game_s
                 changed, ms = await loop.run_in_executor(self.pool, self._work, game_s, keys, time.monotonic())
                 self.sim["ticks"] += 1
-                self.sim["game_s"] = game_s
+                if self.shared and self.shared.due(self._completed[0]):
+                    await self._advance_community()
                 self.tick_ms.append(ms)
                 if len(self.tick_ms) > 2400:
                     del self.tick_ms[:1200]
@@ -4845,6 +4900,9 @@ class BackboneServer:
             try:
                 if self.macro_client is not None or self.mind_social_client is not None:
                     snap = self._build_world_snapshot()
+                    if self.shared:
+                        # Private service-to-service recovery data. Never sent to a game client.
+                        snap["_closed_weeks"] = self.shared.weeks
                     await loop.run_in_executor(
                         self.http_pool,
                         lambda: self.coupler.sync_step(snap, schedule=self.hub.engine.schedule),
@@ -5034,6 +5092,9 @@ class BackboneServer:
                 if not self._authorized(headers, query):
                     await self._send_http_json(writer, 401, {"ok": False, "error": "unauthorized"})
                     return
+                if self.shared and "origin" in headers and headers["origin"] not in self.hub.shared_origins:
+                    await self._send_http_json(writer, 403, {"ok": False, "error": "origin"})
+                    return
                 try:
                     accept = ws_accept_key(headers["sec-websocket-key"])
                 except (ValueError, UnicodeEncodeError):
@@ -5060,6 +5121,10 @@ class BackboneServer:
             if path.startswith("/api/"):
                 if not self._authorized(headers, query):
                     await self._send_http_json(writer, 401, {"ok": False, "error": "unauthorized"})
+                    return
+
+                if self.shared and method == "POST" and "origin" in headers and headers["origin"] not in self.hub.shared_origins:
+                    await self._send_http_json(writer, 403, {"ok": False, "error": "origin"})
                     return
 
             if method == "GET" and path == "/api/stats":
@@ -5411,6 +5476,9 @@ class BackboneServer:
 
         srv_kw = {"reuse_address": True} if os.name == "posix" else {}
         srv = await asyncio.start_server(self._handle_conn, host, port, **srv_kw)
+        if self.shared:
+            self._publish_community = asyncio.Event()
+            self.hub.clock = self.hub.engine.clock = self.shared.start_clock()
         bound = srv.sockets[0].getsockname()[1] if srv.sockets else port
         if ready:
             ready(bound)
@@ -5419,6 +5487,8 @@ class BackboneServer:
             asyncio.ensure_future(f())
             for f in (self._sim_loop, self._heartbeat, self._lag_probe, self._minds_probe_loop, self._macro_sync_loop)
         ]
+        if self.shared:
+            tasks.append(asyncio.ensure_future(self._community_loop()))
         try:
             await self._stop.wait()
         finally:
@@ -5443,16 +5513,24 @@ class BackboneServer:
                 await asyncio.wait_for(srv.wait_closed(), timeout=2.0)
             except (asyncio.TimeoutError, TimeoutError):
                 pass
+            # Cancelling an asyncio task cannot interrupt a running worker.
+            # Drain the last population tick and social update before saving.
+            self.pool.shutdown(wait=True, cancel_futures=True)
+            self.http_pool.shutdown(wait=True, cancel_futures=True)
+            self.ckpt_pool.shutdown(wait=True, cancel_futures=True)
             if self.bridge is not None:
                 try:
                     self.bridge.save()
                 except Exception:
                     pass
-            self.ckpt_pool.shutdown(wait=True, cancel_futures=True)
+            if self.shared:
+                try:
+                    self.shared.advance(*self._completed, sentiment=self.coupler.sentiment,
+                                        macro=self.coupler.macro_state)
+                finally:
+                    self.shared.close()
             if self._ckpt_path:
                 self.save_checkpoint()
-            self.pool.shutdown(wait=True, cancel_futures=True)
-            self.http_pool.shutdown(wait=True, cancel_futures=True)
 
 
 # ------------------------------------------------------------------------------ CLI & Hub builder
@@ -5508,6 +5586,9 @@ def build_args(argv=None):
     ap.add_argument("--regional-schedule", action="store_true",
                     help="attach DaySchedule.for_regions(R) so regional shock overrides propagate into Engine")
     ap.add_argument("--state-dir", default="", help="directory for atomic backbone-state.json checkpoints")
+    ap.add_argument("--shared-world", action="store_true", help="resume only served time and accept community observations")
+    ap.add_argument("--shared-origin", action="append", default=[], help="exact allowed browser origin in shared mode (repeatable)")
+    ap.add_argument("--shared-hour-s", type=int, default=3600, help="served seconds per world hour, 3600 for live play")
     ap.add_argument("--checkpoint-every", type=float, default=60.0)
     ap.add_argument(
         "--oracle-provider",
@@ -5554,6 +5635,19 @@ def resolve_config(a) -> dict:
     cfg["anchors"] = a.anchors
     cfg["regional_schedule"] = bool(a.regional_schedule)
     cfg["state_dir"] = a.state_dir
+    cfg["shared_world"] = a.shared_world
+    cfg["shared_origins"] = tuple(a.shared_origin)
+    cfg["shared_hour_s"] = a.shared_hour_s
+    if a.state_dir and not a.shared_world and os.path.exists(os.path.join(a.state_dir, "community.sqlite3")):
+        raise ValueError("this state directory belongs to a shared world")
+    if a.shared_world:
+        if not a.state_dir or a.origin_utc_ms or not 1 <= a.shared_hour_s <= 3600:
+            raise ValueError("--shared-world requires its own --state-dir, 1..3600 second hours and no UTC override")
+        if cfg["host"] not in ("127.0.0.1", "localhost", "::1") and not cfg["token"]:
+            raise ValueError("set NSIM_TOKEN or bind the shared world to loopback")
+        for origin in a.shared_origin:
+            if not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:[0-9]+)?|https?://\[::1\](:[0-9]+)?", origin):
+                raise ValueError("expected an exact browser origin for --shared-origin")
     cfg["checkpoint_every"] = a.checkpoint_every
     cfg["oracle_provider"] = a.oracle_provider
     cfg["oracle_url"] = a.oracle_url or os.environ.get("KOOP_ORACLE_URL", "")
@@ -5598,8 +5692,6 @@ def make_backbone_hub(cfg: dict, pre: dict, log=print) -> tuple[TileHub, object 
     else:
         pop = population.build(R, cfg["agents"], cfg["seed"])
 
-    clock = WorldClock(origin_utc_ms=cfg["origin_utc_ms"])
-
     travel_arg = cfg["travel"]
     if travel_arg == "table":
         from nationsim import travel as travel_mod
@@ -5607,12 +5699,25 @@ def make_backbone_hub(cfg: dict, pre: dict, log=print) -> tuple[TileHub, object 
             log(f"nationsim warning: {travel_mod.DEFAULT_PATH} missing, falling back to travel=line")
             travel_arg = "line"
 
+    shared = None
+    if cfg.get("shared_world"):
+        from nationsim.shared_world import SharedWorld
+        # Never bind a saved social history to a different population at the same indices.
+        roster = hashlib.sha256()
+        for name in pop.STATIC_FIELDS:
+            roster.update(memoryview(getattr(pop, name)).cast("B"))
+        signature = dict(seed=cfg["seed"], people=pop.n, roster=roster.hexdigest(),
+                         regions=R.keys, travel=travel_arg, personas=bool(cfg.get("personas")))
+        shared = SharedWorld(cfg["state_dir"], signature, hour_s=cfg["shared_hour_s"])
+    clock = shared.clock if shared else WorldClock(origin_utc_ms=cfg["origin_utc_ms"])
     sched = None
-    if cfg.get("macro") or cfg.get("regional_schedule"):
+    if cfg.get("macro") or cfg.get("regional_schedule") or shared:
         if cfg["synthetic"]:
             sched = DaySchedule(["national"])
         else:
             sched = DaySchedule.for_regions(R)
+        if shared:
+            sched.set_visit_mix(shared.plans)
 
     eng = Engine(
         pop,
@@ -5658,6 +5763,7 @@ def make_backbone_hub(cfg: dict, pre: dict, log=print) -> tuple[TileHub, object 
             l1_max=cfg["minds_l1"],
             nudge=cfg["minds_nudge"],
             state_path=mstate,
+            shared=shared is not None,
         )
     else:
         hub = TileHub(
@@ -5670,6 +5776,9 @@ def make_backbone_hub(cfg: dict, pre: dict, log=print) -> tuple[TileHub, object 
             regions=R,
             paths=paths,
         )
+    if shared:
+        hub.shared_world = shared
+        hub.shared_origins = cfg["shared_origins"]
     return hub, bridge
 
 

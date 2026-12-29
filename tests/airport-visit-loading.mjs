@@ -54,7 +54,6 @@ let jet = Promise.withResolvers();
 globalThis.document = { baseURI: 'https://airport.invalid/' };
 globalThis.fetch = async url => {
   if (String(url).includes('/airport-bus/')) return { ok: false };
-  if (String(url).includes('/airport-bus/')) return { ok: false };
   const kind = String(url).match(/\/(domestic|international)-flights\.json$/)?.[1];
   assert.ok(kind, String(url));
   calls.push(kind);
@@ -89,16 +88,17 @@ try {
     fields.update({ x, z });
   };
   visit('CJU');
-  await until(() => calls.includes('domestic'));
+  await until(() => calls.includes('domestic') && events.includes('jets'));
+  assert.deepEqual(events, ['jets'], 'model download starts before the timetable resolves');
   assert.deepEqual(calls, ['domestic']);
   visit('GMP');
   await until(() => calls.includes('international'));
   files.domestic.resolve(domestic);
   await turn();
-  assert.deepEqual(events, [], 'the hub must wait for its own dependencies');
+  assert.ok(events.every(s => s === 'jets'), 'the hub must wait for its own dependencies');
   visit('RSU');
-  await until(() => events.includes('jets'));
-  assert.deepEqual(events, ['build:RSU', 'jets'], 'a slow hub must not hold a regional hall');
+  await until(() => events.includes('build:RSU'));
+  assert.deepEqual(events.filter(s => s !== 'jets'), ['build:RSU'], 'a slow hub must not hold a regional hall');
   const stale = jet;
   jet = Promise.withResolvers();
   visit('GMP');
@@ -108,9 +108,45 @@ try {
   await until(() => events.includes('build:KPO'));
   visit(null);
   jet.resolve({});
-  files.international.resolve(international);
   await turn();
   assert.ok(!events.some(s => s.startsWith('fill:') || s === 'build:GMP'));
+
+  // Lose the model while the international timetable is still in flight.
+  // The active hall must open once, then accept a retry without rebuilding.
+  const now = performance.now, warn = console.warn, errors = [];
+  let ms = 100;
+  try {
+    performance.now = () => ms;
+    console.warn = (message, error) => errors.push([message, error]);
+    const firstRequest = events.length;
+    jet = Promise.withResolvers();
+    visit('ICN');
+    await until(() => events.length > firstRequest);
+    const offline = Error('model unavailable');
+    jet.reject(offline);
+    await turn();
+    assert.deepEqual(events.slice(firstRequest), ['jets']);
+    assert.deepEqual(errors, []);
+    files.international.resolve(international);
+    await until(() => errors.length);
+    assert.deepEqual(errors, [['Airport scenery', offline]]);
+    assert.deepEqual(events.slice(firstRequest), ['jets', 'build:ICN']);
+    jet = Promise.withResolvers();
+    ms += 4999;
+    visit('ICN');
+    await turn();
+    assert.deepEqual(events.slice(firstRequest), ['jets', 'build:ICN']);
+    ms++;
+    visit('ICN');
+    jet.resolve({});
+    await until(() => events.includes('fill:ICN'));
+    assert.deepEqual(events.slice(firstRequest), ['jets', 'build:ICN', 'jets', 'fill:ICN']);
+    visit(null);
+    events.length = 0;
+  } finally {
+    performance.now = now;
+    console.warn = warn;
+  }
   for (const { code } of airports) {
     visit(code);
     await until(() => events.includes('fill:' + code));

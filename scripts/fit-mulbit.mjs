@@ -12,6 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { decodeTerrainTile, encodeTerrainTile } from '../src/chunk-format.js';
+import { editBank } from './lib/han-meter.mjs';
+import { setHanRiverData } from '../src/hanriver.js';
 import { decodeChunk } from '../src/chunk-decode.js';
 import { hideBuildings } from './lib/hide-buildings.mjs';
 import { isHiddenFootprint } from './lib/carriageway-buildings.mjs';
@@ -28,6 +30,38 @@ export function wanted(x, z) {
 }
 /** inside the basins, the deck, the steps or the stairs: no trees, no props (the cycle path and the path between the basins keep theirs) */
 export function inSquare(x, z, edge = 0) { const [s, v] = local(x, z); return v > -31 - edge && v < 29 + edge && ((s > -22 - edge && s < -12) || (s > -2.6 - edge && s < 124 + edge) || (s > 128 - edge && s < 186)); }
+// Estimated beds under the stone and the thirteen water stairs. Keep
+// the cycle path uphill. Let the shoulders meet the other paths at 7%
+// and taper out before the approach to the crossing by the river.
+function plazaGrade(tile) {
+  let done = true;
+  const updates = [];
+  for (const [key, h] of tile.fine) {
+    const i = Math.round(key / 2048), x0 = i * 50, z0 = (key - i * 2048) * 50;
+    if (x0 < -4550 || x0 > -4100 || z0 < 3750 || z0 > 4150) continue;
+    for (let k = 0; k < 2601; k++) {
+      const x = x0 + k % 51, z = z0 + Math.floor(k / 51);
+      const [s, v] = local(x, z);
+      const left = -4.45, run = 3.45;
+      if (s < left || s > 187 || h[k] <= 355) continue;
+      const gap = Math.max(0, -31 - v, v - 29);
+      // A single plane below the water stairs. Whole centimetres per
+      // metre keep straight edges planar after the survey is encoded.
+      const cm = Math.min(BASE * 100, Math.max(362, 730 - 5 * (x + 4279) + 9 * (z - 3928)));
+      const edge = Math.max(0, 1 - Math.max(0, s) / 38, (s - 130) / 28);
+      const keep = smooth(Math.max((left + run - s) / run, (s - 185) / 2, (gap - 14) / 26, (gap - 2) / 7 * edge));
+      const fit = Math.min(cm + 7 * gap, Math.max(cm - 7 * gap, h[k]));
+      const y = Math.round(fit + (h[k] - fit) * keep);
+      if (y === h[k]) continue;
+      if (!gap && s >= left + run && s < 185) done = false;
+      updates.push([h, k, y]);
+    }
+  }
+  // Do not ease a previously fitted shoulder a second time.
+  if (done) return 0;
+  for (const [h, k, y] of updates) h[k] = y;
+  return updates.length;
+}
 const STONE = 6;
 function main() {
   const at = process.argv.indexOf('--root'), ROOT = at > 0 ? path.resolve(process.argv[at + 1]) : path.resolve(import.meta.dirname, '..'), CHECK = process.argv.includes('--check'), DIR = path.join(ROOT, 'public/chunks');
@@ -47,12 +81,22 @@ function main() {
   const props = ['-5_3', '-5_4'].map(k => { const f = path.join(DIR, `bake_${k}.json`), was = JSON.parse(fs.readFileSync(f, 'utf8')); return { f, was, rows: was.filter(r => !inSquare(r[1], r[3])) }; }).filter(o => o.rows.length < o.was.length), names = JSON.parse(fs.readFileSync(path.join(DIR, 'bake-meta.json'), 'utf8')).names;
   console.log(`[fit-mulbit] props to take out: ${props.flatMap(o => o.was.filter(r => inSquare(r[1], r[3]))).map(r => names[r[0]]).join(', ') || 'none'}`);
   const HP = path.join(ROOT, 'public/data/nature/han-park.json'), hpTxt = fs.readFileSync(HP, 'utf8'), hp = JSON.parse(hpTxt), spots = hp.spots.filter(r => !inSquare(r[2] / 10, r[3] / 10)), gone = hp.spots.length - spots.length; console.log(`[fit-mulbit] spots of han-park.json to take out: ${gone}`);
+  const refined = tiles.filter(t => t.d.fine?.size);
+  if (refined.length) {
+    setHanRiverData(JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'))));
+    for (const t of refined) {
+      if (t.n) throw Error('Rebuild the original plaza before the Yeouido riverbank survey');
+      const bank = editBank(fs.readFileSync(t.f));
+      t.n = plazaGrade(bank.tile);
+      if (t.n) t.output = bank.encode();
+    }
+  }
   const dirty = tiles.filter(t => t.n);
   console.log(`[fit-mulbit] tiles ${dirty.length} (${dirty.map(t => t.tx + ',' + t.tz + ': ' + t.n).join(' ')}), blocks to hide ${targets.length}`);
   if (CHECK) process.exit(dirty.length || targets.length || props.length || gone ? 1 : 0);
   if (gone) fs.writeFileSync(HP, JSON.stringify({ ...hp, spots }) + (hpTxt.endsWith('\n') ? '\n' : ''));
   for (const o of props) fs.writeFileSync(o.f, JSON.stringify(o.rows));
-  for (const t of dirty) fs.writeFileSync(t.f, Buffer.from(encodeTerrainTile({ tx: t.tx, tz: t.tz, cell: t.d.cell, n: t.d.n, halo: t.d.halo, heights: t.d.heights, cover: t.d.cover })));
+  for (const t of dirty) fs.writeFileSync(t.f, t.output || Buffer.from(encodeTerrainTile({ tx: t.tx, tz: t.tz, cell: t.d.cell, n: t.d.n, halo: t.d.halo, heights: t.d.heights, cover: t.d.cover })));
   if (targets.length) hideBuildings({ ROOT, manifest, manTxt, chunks, targets, tag: 'fit-mulbit' });
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main();

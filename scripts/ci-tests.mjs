@@ -523,7 +523,7 @@ const owners = [
   // Mapped stop signs, height bars, parking entrances and humps outside Seoul, on the shapes of the Seoul signs.
   [/^(?:(?:public\/)?data\/road-furniture\/.+|public\/props-ext\/(?:road-furniture.*|stop-signs|height-bars|parking-entrances|sign-plates|speed-humps)\.js|scripts\/(?:bake-road-furniture|road-furniture\/.+)\.mjs|tests\/helpers\/furniture-world\.mjs)$/, ['road-furniture', 'road-furniture-live', 'road-furniture-seoul']],
   // Surveyed signals outside Seoul: the survey reading, the fit to the street graph, cars at the lights.
-  [/^(?:public\/(?:data\/road-signs\/.+|props-ext\/(?:road-signs\/.+|route-shields|sign-plates)\.js)|scripts\/(?:bake-road-signs|lib\/road-signs\/.+)\.mjs)$/, ['road-signs-bake', 'road-signs-live']],
+  [/^(?:public\/(?:data\/road-signs\/.+|props-ext\/(?:road-signs\/.+|route-shields|sign-plates)\.js)|scripts\/(?:bake-road-signs|lib\/road-signs\/.+)\.mjs)$/, ['road-signs-bake', 'road-signs-live', 'road-signs-packed']],
   // Apartment block numbers and tower names outside Seoul stand on the regional building tiles.
   [/^(?:public\/(?:data\/building-names\/.+|props-ext\/(?:building-names\/.+|sign-extras)\.js|korea\/m_-?\d+_-?\d+\.bin)|src\/(?:apt-numbers|apt-end-walls)\.js|scripts\/(?:bake-regional-names|lib\/building-names\/.+)\.mjs)$/, ['building-names-bake', 'building-names-live']],
   [/^(?:public\/(?:data\/junction-names\/.+|traffic-ext\/junction-names\/.+\.js)|scripts\/(?:bake-junction-names|build-intersections|lib\/(?:junction-names\/.+|junction-roman|bessel-tm|tm5186))\.mjs)$/, ['junction-names-bake', 'junction-names-live']],
@@ -964,6 +964,11 @@ const owners = [
   [/^tests\/helpers\/taxi-queue\.mjs$/, ['regional-taxi-stands', 'regional-ktx-taxi-queue']],
   [/^(?:research\/seoulsim\/data\/(?:economy-kr|korea-targets)|public\/data\/social\/korea-social)\.json$/, ['nationsim-tiles']],
   [/^public\/nationsim\/tiles(?:-busan)?\//, ['nationsim-tiles']],
+  // Loaded on explicit pairing, outside the main import graph.
+  [/^(?:(?:public\/nationsim|research\/nationsim\/client)\/(?:nationsim-feed|community)\.js|research\/nationsim\/(?:(?:shared_world|backbone|server|schedule|engine|macro_bridge|minds_bridge)|tests\/test_(?:shared_world|visit_mix|minds))\.py|research\/seoulsim\/society\/(?:mind-service|shared-plans|social-loop)\.mjs|scripts\/run-rtx5080-server\.sh)$/, ['shared-world']],
+  [/^research\/(?:seoulsim\/(?:society\/(?:mind-service|shared-plans|social-loop)|macro-service)\.mjs|nationsim\/minds_bridge\.py)$/, ['mind-shared-plans']],
+  [/^public\/npc\/(?:citizen-ties|npc-sim|population-clock)\.js$/, ['shared-history', 'street-meetings']],
+  [/^public\/npc\/bond-greeting\.js$/, ['rain-walk']],
   [/^research\/nationsim\/data\/(?:(?:capacity_1km|roadpath_korea|travel_korea)\.npz|kosis_calib\.json)$/, ['nationsim-tiles']],
   [/^research\/nationsim\/(?:bake_io|bake_static|bake_seoul_tiles|build_kosis|capacity|roadgraph|roadpath|tiles|travel)\.py$/, ['nationsim-tiles']],
   [/^research\/(?:cityjudge|dealt)\//, ['research-judges']],

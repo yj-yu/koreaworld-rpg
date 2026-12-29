@@ -49,6 +49,8 @@ function level(x, z) {
   }
 }
 
+export { cn, sn, distance, level, north };
+
 export function fit(tile) {
   const { cover, heights, n, cell, x0, z0 } = tile;
   const next = heights.slice();
@@ -79,5 +81,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const count = heights.reduce((sum,v,k) => sum + (Math.abs(v - tile.heights[k]) > .04), 0);
   console.log('Nodeul Island terrain, differing vertices', count);
   if (count && process.argv.includes('--check')) process.exitCode = 1;
-  else if (count) fs.writeFileSync(file, Buffer.from(encodeTerrainTile({ ...tile, tx:-2, tz:5, heights })));
+  else if (count) {
+    // Editing the coarse DEM must not truncate the metre grid or transition table.
+    const detailBytes = input.subarray(16 + 3 * tile.n * tile.n);
+    fs.writeFileSync(file, Buffer.from(encodeTerrainTile({ ...tile, tx:-2, tz:5, heights, detailBytes })));
+  }
 }

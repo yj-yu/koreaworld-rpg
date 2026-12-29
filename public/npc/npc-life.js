@@ -256,6 +256,8 @@ export function beginOrder(g, wallet, will, shop, c, planned, act, ff) {
       now.paid?.(shop, planned);
       act(fx, { icon: shop.icon, k: shop.k, autoOrder: true });
       if (planned) now.fin?.(shop.name || shop.item[0], price);
+      // will.priceOf only offers 'eat' for a main dish.
+      if (price > 0 && fx === 'eat') g.nationsim?.observe?.('meal');
       return true;
     },
   };

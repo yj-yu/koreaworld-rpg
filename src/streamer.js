@@ -2967,7 +2967,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (trace) performance.mark(trace + '/start');
     const start = trace && performance.now();
     for (const show of batch) show();
-    packTrees(camera);
+    // The tick already packed the trees. A terrain mask alone changes
+    // no stands. Street changes still reach this very draw.
+    if (treeDirty) packTrees(camera);
     if (trace) {
       const end = performance.now();
       performance.mark(trace + '/end');

@@ -5,6 +5,7 @@ import { createZeroHitch } from '../src/zero-hitch.js';
 import assert from 'node:assert/strict';
 import { Group, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene } from 'three';
 import { treeInstances, treePacker } from '../src/tree-shadows.js';
+import { refineMeter } from '../src/meter-mesh.js';
 import { createShellPool } from '../src/shell-pool.js';
 import { wasRead } from '../src/spent.js';
 import { readFileSync } from 'node:fs';
@@ -222,6 +223,172 @@ pool.free(terrStep.value);
   next.forEach(pool.free);
 }
 
+// Low mobile survey. Even during flight each patch has one active range.
+// Camera yaw does not pick the detail, and turning back reuses the upload.
+{
+  const world = new Scene(), group = new Group(), shell = createShellPool(group, world, undefined, () => true);
+  const cam = new PerspectiveCamera(65, 2, .1, 2000), spare = ['pos', 'norm', 'col', 'idx'];
+  const square = new Int16Array(2601);
+  const mesh = () => refineMeter({
+    pos: new Float32Array(30603), col: new Float32Array(30603), idx: new Uint16Array(60000), bs: [500, 0, 500, 720],
+  }, new Map([[0, square], [1, square]]), 0, 0, 100, 'packed');
+  const make = () => shell.prepare('terrain', material, true, false, mesh(), new Object3D(), true, spare);
+  const partial = make(); assert.ok(!partial.next().done); partial.return();
+  assert.equal(shell.pending, 0);
+  const work = make();
+  let step;
+  do step = work.next(); while (!step.done);
+  const r = step.value, page = r.page.m, index = page.geometry.index;
+  assert.ok(r.bands && !r.ok);
+  world.onBeforeRender(renderer, world, cam);
+  for (const attr of [...Object.values(page.geometry.attributes), index]) attr.onUploadCallback();
+  world.onBeforeRender(renderer, world, cam);
+  assert.ok(r.ok && !shell.pending);
+  const draw = (z, yaw = 0) => {
+    cam.position.set(25, 8, z); cam.rotation.set(0, yaw, 0); cam.updateMatrixWorld();
+    page.onBeforeRender(renderer, world, cam);
+    let count = 0;
+    for (let i = 0; i < page._multiDrawCount; i++) {
+      const begin = page._multiDrawStarts[i] / 4, size = page._multiDrawCounts[i];
+      assert.ok(size > 0 && begin >= r.is && begin + size <= r.is + r.ni);
+      count += size;
+    }
+    return count;
+  };
+  const near = r.bands.near, far = r.ni - near, coarse = 60000 - 2*150;
+  assert.ok(far && far < near - coarse);
+  assert.equal(draw(380), near);
+  assert.equal(draw(425), coarse + (far + near - coarse) / 2, 'far first, near second');
+  assert.equal(draw(400), draw(425), 'hold detail in the transition band');
+  assert.equal(draw(400, Math.PI), 0);
+  assert.equal(draw(400, .1), draw(425));
+  assert.equal(draw(550), coarse + far);
+  cam.fov = 30; cam.updateProjectionMatrix();
+  assert.equal(draw(550), near, 'zooming in keeps both squares in detail');
+  cam.fov = 65; cam.updateProjectionMatrix();
+  assert.equal(draw(550), coarse + far);
+  assert.equal(draw(370), near);
+  r.runs = new Float32Array((page._multiDrawStarts.length + 1) * 8);
+  assert.equal(draw(550), near, 'fallback stops before the alternatives');
+  shell.free(r);
+  assert.equal(draw(380), 0);
+  assert.deepEqual(r.page.xf, [[0, r.page.icap]]);
+}
+
+// Detailed mobile terrain pages can exceed 20 MiB each. Walking or
+// teleporting away should not leave a string of empty pages in the scene.
+{
+  const previous = globalThis.__koopLite;
+  let mobile;
+  try {
+    globalThis.__koopLite = true;
+    mobile = await import('../src/shell-pool.js?phone');
+  } finally {
+    if (previous === undefined) delete globalThis.__koopLite;
+    else globalThis.__koopLite = previous;
+  }
+  assert.equal(mobile.SMALL, 1);
+  const world = new Scene(), root = new Group(), slots = new Map(), live = new Set();
+  let now = 0;
+  const shell = mobile.createShellPool(root, world, null, null, null, () => now);
+  const spare = ['pos', 'norm', 'col', 'idx'], square = new Int16Array(2601);
+  const reserve = (count, tint = .5) => {
+    const fine = new Map();
+    for (let i = 0; i < count; i++) fine.set((i % 20) * 2048 + Math.floor(i / 20), square);
+    const tile = refineMeter({
+      pos: new Float32Array(30603), col: new Float32Array(30603), idx: new Uint16Array(60000), bs: [500, 0, 500, 720],
+    }, fine, 0, 0, 100, 'packed');
+    tile.col.set([0, tint, 1]);
+    const job = shell.prepare('terrain', material, true, false, tile, new Object3D(), false, spare);
+    const r = job.next();
+    assert.ok(r.done && r.value.bands);
+    return r.value;
+  };
+  const gl = {
+    ARRAY_BUFFER: 34962, ELEMENT_ARRAY_BUFFER: 34963, COPY_WRITE_BUFFER: 36663,
+    FLOAT: 5126, UNSIGNED_INT: 5125, SHORT: 5122, UNSIGNED_BYTE: 5121, canvas: new EventTarget(), isContextLost: () => false,
+    getParameter: k => slots.get(k - 2), bindBuffer: (target, b) => slots.set(target, b),
+    createBuffer() { const b = { written: 0 }; live.add(b); return b; },
+    deleteBuffer(b) { assert.ok(live.delete(b)); }, bufferData() {},
+    bufferSubData(target, off, data) {
+      const b = slots.get(target);
+      assert.equal(off, b.written);
+      assert.equal(off % data.BYTES_PER_ELEMENT, 0);
+      assert.ok(data.byteLength > 0);
+      b.written += data.byteLength;
+    },
+  };
+  // The RGB stream ends between two 32-bit words. The index upload
+  // crosses the frame cap and must resume at the next complete word.
+  // A flat 4 m grid now fits many more squares under the same cap.
+  const allSquares = 20 * 20, a = reserve(allSquares);
+  const color = a.page.m.geometry.attributes.color;
+  assert.equal(color.itemSize, 3);
+  assert.ok(color.normalized && color.array instanceof Uint8Array);
+  const data = a.q.find(job => job[0] === 'color')[2];
+  assert.deepEqual([...data.subarray(0, 3)], [0, 128, 255]);
+  assert.equal(data.length, a.nv * 3);
+  const size = a.nv * 23 + a.ni * 4;
+  assert.ok(size > 6 << 20 && size <= 12 << 20 && data.length % 4);
+  await shell.prime({ getContext: () => gl }, camera, cb => cb());
+  assert.equal(live.size, 4);
+  assert.equal(color.type, gl.UNSIGNED_BYTE);
+  assert.equal(color.elementSize, 1);
+  assert.equal(color.buffer.written, a.nv * 3);
+  assert.equal(a.page.m.geometry.index.buffer.written, a.ni * 4);
+  assert.equal(a.page.stride, 23);
+  assert.ok(a.ok);
+  if (ArrayBuffer.prototype.transfer) assert.equal(data.byteLength, 0);
+  let disposed = 0;
+  a.page.m.geometry.addEventListener('dispose', () => disposed++);
+  shell.free(a);
+  const b = reserve(allSquares);
+  assert.equal(b.page, a.page, 'reuse in the same batch');
+  await Promise.resolve();
+  assert.equal(disposed, 0, 'the next upload has a reservation');
+  shell.free(b);
+  const c = reserve(1);
+  assert.notEqual(c.page, b.page, 'a small patch cannot hold the large empty buffers');
+  assert.equal(disposed, 0, 'wait for the current render to finish');
+  await Promise.resolve();
+  assert.equal(disposed, 1);
+  assert.equal(live.size, 0);
+  assert.deepEqual(root.children, [c.page.m]);
+  const d = reserve(1);
+  assert.equal(c.page, d.page);
+  const original = d.q.find(job => job[0] === 'color')[2];
+  const repaint = new Float32Array(d.nv * 3).fill(.25);
+  shell.recolor(d, repaint);
+  const updated = d.q.filter(job => job[0] === 'color');
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0][1], c.nv * 3);
+  assert.equal(updated[0][2][0], 64);
+  if (ArrayBuffer.prototype.transfer) assert.equal(original.byteLength, 0);
+  shell.free(c);
+  await Promise.resolve();
+  assert.equal(root.children.length, 1, 'the shared page stays until its last tile leaves');
+  shell.free(d);
+  if (ArrayBuffer.prototype.transfer) assert.equal(updated[0][2].byteLength, 0);
+  assert.equal(repaint.length, d.nv * 3);
+  await Promise.resolve();
+  assert.equal(root.children.length, 1, 'a small empty buffer stays available for local reuse');
+  now += mobile.EMPTY_MS;
+  shell.sweep();
+  assert.equal(root.children.length, 0);
+  assert.equal(shell.pending, 0);
+  const hdr = reserve(1, 1.5);
+  assert.ok(hdr.page !== c.page);
+  assert.equal(hdr.ni, hdr.bands.near, 'no spare RGB bytes for extra indices');
+  assert.ok(!hdr.bands.far.some(Boolean));
+  assert.ok(hdr.page.m.geometry.attributes.color.array instanceof Float32Array);
+  assert.equal(hdr.q.find(job => job[0] === 'color')[2][1], 1.5);
+  shell.free(hdr);
+  now += mobile.EMPTY_MS;
+  shell.sweep();
+  assert.equal(root.children.length, 0);
+  console.log('[PASS] Survey buffers clear between phone frames after their last reservation');
+}
+
 // In flight the caller can cancel a prepared worker pack just after
 // reserving a page. No upload, empty reservation and no spent normals.
 {
@@ -242,6 +409,19 @@ pool.free(terrStep.value);
   assert.equal(h.vs, 0);
   assert.equal(h.is, 0);
   assert.equal(h.vis, flag);
+  const second = { ...pack(6144), norm: ready.norm, packed: new Uint32Array(6), cut: ready.cut };
+  let firstRead = false;
+  second.idx = new Proxy(second.idx, { get(src, k) {
+    if (k === '0') firstRead = true;
+    return src[k];
+  } });
+  const job = sky.prepare('wall', material, true, true, second, new Object3D(), true);
+  assert.equal(job.next().done, false);
+  assert.equal(job.next().done, false);
+  assert.equal(firstRead, false, 'a deadline check before the first rebase');
+  job.return();
+  assert.equal(page.ranges.size, 1);
+  assert.ok(second.packed && second.idx[0] === 0);
   sky.free(h);
 }
 // A tile that comes in a fast flight goes up whole, in slices of 3072 indices only. It is cut once the flight is over.
@@ -543,11 +723,11 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
     return ['pineC', 'pineT', 'farC'].map(treeSlot => ({ p: { im: { treeSlot }, hs: new Set() }, a, lod }));
   };
   const light = stage(1, [add('wall', 3, 3), ...wood(80)]);
-  const row = stage(2, [add('wall', 3, 3), ...wood(128)]);
+  const grove128 = stage(2, [add('wall', 3, 3), ...wood(128)]);
   const hill = stage(3, [add('wall', 3, 3), ...wood(600)]);
   const edge = stage(4, [add('wall', 3, 3)]);
   draw();
-  assert.ok(!light.waiting && !row.waiting && hill.waiting && edge.waiting);
+  assert.ok(!light.waiting && !grove128.waiting && hill.waiting && edge.waiting);
   draw();
   assert.ok(!hill.waiting && edge.waiting);
   const bare = stage(3, [add('wall', 3, 3)], hill);
@@ -555,7 +735,7 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   assert.ok(!bare.waiting && disposed.has(hill.group) && edge.waiting);
   draw();
   assert.ok(!edge.waiting);
-  for (const e of [light, row, bare, edge]) visual.evict(e);
+  for (const e of [light, grove128, bare, edge]) visual.evict(e);
   assert.equal(pool.pending, 0);
   // A tree-only tile never waits for page uploads. It still costs a full
   // reveal when a new generation retires all of its trees.
@@ -592,16 +772,65 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   step(.2, 1);
   // A whole forest is heavier than the reduced quota. It must still
   // get a turn, even with other ready buildings in the same frame.
-  const dense = stage(0, [add('wall', 3, 3), ...wood(600)]);
+  const forestTile = stage(0, [add('wall', 3, 3), ...wood(600)]);
   step(.6, 1);
-  assert.ok(!dense.waiting);
-  visual.evict(dense);
+  assert.ok(!forestTile.waiting);
+  visual.evict(forestTile);
   fast = false;
   draw();
   assert.ok(landing.every(isTilePresented));
   assert.equal(pool.pending, 0);
   for (const e of landing) visual.evict(e);
   swap = 0;
+
+  fast = true;
+  // One larger replacement at a time in flight. No tree is visible
+  // ahead of its road even on a second render in the same frame.
+  const street = [1,2,3].map(tx => stage(tx, [add('wall', 3, 3)]));
+  draw();
+  const dense = street.map(s => stage(s.tx, [add('wall', 3, 3), ...Array.from({ length: 8 }, tree)], s));
+  draw();
+  const visible = () => dense.filter(e => !e.waiting).length;
+  assert.equal(visible(), 1);
+  --r.info.render.frame;
+  draw();
+  assert.equal(visible(), 1);
+  for (const e of dense) {
+    assert.ok(isTilePresented(e));
+    for (const h of e.group.userData.shell.slice(1)) assert.equal(h.p.hs.has(h), !e.waiting);
+  }
+  draw();
+  assert.equal(visible(), 2);
+  fast = false;
+  draw();
+  assert.equal(visible(), 3);
+  for (const e of dense) visual.evict(e);
+  assert.equal(pool.pending, 0);
+
+  // Flying out of a dense street is expensive in the other direction:
+  // each replacement has only one range, but retires a full set of trees.
+  const blocks = [1, 2, 3].map(tx => stage(tx, [add('wall', 3, 3), ...Array.from({ length: 8 }, tree)]));
+  draw();
+  fast = true;
+  const lighter = b => stage(b.tx, [add('wall', 3, 3)], b);
+  const receding = blocks.map(lighter);
+  // Superseding a waiting wall must still count the older visible block.
+  receding[0] = lighter(receding[0]);
+  for (let i = 1; i <= 3; i++) {
+    draw();
+    assert.equal(pool.pending, 3 - i);
+    for (const [j, e] of receding.entries()) {
+      assert.ok(isTilePresented(e));
+      assert.equal(e.group.visible, j < i);
+      assert.ok(e.back === (j < i ? null : blocks[j]));
+      for (const h of blocks[j].group.userData.shell.slice(1)) assert.equal(h.p.hs.has(h), j >= i);
+    }
+    --r.info.render.frame;
+    draw();
+    assert.equal(pool.pending, 3 - i, 'shadow pass uses the same frame allowance');
+  }
+  fast = false;
+  for (const e of receding) visual.evict(e);
 
   // Terrain and its lake transition together. Eviction must free both the
   // waiting generation and the one being drawn, including unuploaded bytes.
@@ -616,6 +845,72 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   visual.evict(next);
   assert.equal(pool.pending, 0);
   assert.ok(disposed.has(next.lakeMesh.geometry) && disposed.has(tile.lakeMesh.geometry));
+  // A lake (1), a new wall replacing four parts (1+4), and a small
+  // street (3) can share a draw. Do not make the lake wait on its own.
+  const row = (tx, n, prior) => stage(tx, [add('wall', 3, 3), ...Array.from({ length: n - 1 }, tree)], prior);
+  const busy = row(1, 4);
+  draw();
+  assert.ok(busy.group.visible);
+  fast = true;
+  const lake = tx => stage(tx, [add('terrain', 3, 3)], null, true);
+  const mixed = [lake(0), row(1, 1, busy), row(2, 3), row(3, 2), row(4, 2), row(5, 4), lake(6)];
+  for (const count of [3, 6, 7]) {
+    draw();
+    assert.equal(pool.pending, mixed.length - count, 'spread street changes across flight frames');
+    --r.info.render.frame;
+    draw();
+    assert.equal(disposed.has(busy.group), count >= 2);
+    for (const [i, e] of mixed.entries()) {
+      const node = e.group || e.mesh;
+      assert.equal(node.visible, i < count);
+      assert.equal(masks.has(i), i < count || i === 1);
+      if (e.lakeMesh) assert.equal(e.lakeMesh.visible, i < count);
+      for (const h of node.userData.shell) if (h.p) assert.equal(h.p.hs.has(h), i < count);
+    }
+  }
+  fast = false;
+  for (const e of mixed) visual.evict(e);
+  // A three-part street replacing three can no longer fit beside a
+  // five-part arrival. The closer street wins in both directions, even
+  // if the farther upload reached the queue first.
+  for (const replaceAt of [0, 1]) {
+    const prior = row(replaceAt, 3);
+    draw();
+    fast = true;
+    const enter = tx => tx === replaceAt ? row(tx, 3, prior) : row(tx, 5);
+    const later = enter(1), first = enter(0);
+    draw();
+    assert.ok(first.group.visible && !later.group.visible);
+    assert.equal(disposed.has(prior.group), replaceAt === 0);
+    assert.equal(isTilePresented(later), replaceAt === 1);
+    --r.info.render.frame;
+    draw();
+    assert.equal(pool.pending, 1, 'same shadow and main pass');
+    draw();
+    assert.ok(later.group.visible && disposed.has(prior.group));
+    fast = false;
+    visual.evict(first);
+    visual.evict(later);
+  }
+  // A terrain mesh has no group. Its outgoing range still counts.
+  for (const replace of [false, true]) {
+    const previous = replace ? lake(0) : null;
+    if (previous) draw();
+    fast = true;
+    const shore = stage(0, [add('terrain', 3, 3)], previous, true);
+    const block = row(1, 8);
+    draw();
+    assert.ok(shore.mesh.visible && shore.lakeMesh.visible);
+    assert.equal(block.waiting === true, replace);
+    if (previous) {
+      assert.ok(disposed.has(previous.lakeMesh.geometry));
+      draw();
+    }
+    assert.ok(block.group.visible);
+    fast = false;
+    visual.evict(shore);
+    visual.evict(block);
+  }
   assert.equal(map.children.length + scene.children.length + masks.size, 0);
   assert.ok(draw().every(n => n === 0));
   assert.equal(bytes, 0);

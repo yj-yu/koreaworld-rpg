@@ -95,7 +95,10 @@ export function createTilePresentation(scene, pool, free, dispose, mask) {
       detachTrees(h);
       if (!e.treeAt && !(h.lod || h).cells) { e.treeAt = ranges.length; staged.push(e); }
     }
-    pool.stage(ranges, e.tx, e.tz, size, reveal, trees + (e.back?.treeCount || 0));
+    // If a pending generation was overtaken, only the one still on screen
+    // will be detached when this upload finishes.
+    const back = e.back && (e.back.group || e.back.mesh);
+    pool.stage(ranges, e.tx, e.tz, size, reveal, trees + (e.back?.treeCount || 0), back?.userData?.shell?.length);
   }
 
   function evict(e) {

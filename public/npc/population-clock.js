@@ -429,10 +429,19 @@ export function censusRow(t,meta,sim,i,a = sim.stateAt(t.index[i], t.walk?.[i]))
   const dong = meta.dong[t.dong[i]], school = meta.school[t.school[i]], job = meta.job[t.job[i]];
   // 표본은 '전직 ..., 현재 구직중'인 사람에게도 직장을 적어 둔다. 다니는 직장이 아니므로 비운다(출근 부호는 clock.bin에서 뺐다)
   const work = SEEKING.test(job) ? 0 : t.work[i], [dx,dz] = !work && !t.school[i] ? [t.x[i],t.z[i]] : [t.dx[i],t.dz[i]];
+  // OUT is one clock code but dayRows can split it into a shop, cafe and
+  // park visit. Give new and returning walkers the same phase as their plan.
+  const plan = sim.plan(t.index[i], t.walk?.[i]);
+  let act = actions[a];
+  if (a === OUT) {
+    const hour = sim.stats?.slot / 4;
+    const phase = plan.find(r => r[0] <= hour && hour < r[1])?.[2];
+    if (LONG_OUT.includes(phase)) act = phase;
+  }
   return { id, age:t.sexage[i]&127, female:t.sexage[i]>127, job, school,
     name:String.fromCharCode(...t.chars.map(c => c[i]).filter(Boolean)), household:t.household[i],
     ...(t.walk?.[i] && (a === LEAVE || a === RETURN) && (school || work) ? { commute: 'walk', walkTo: a === LEAVE ? [dx,dz] : [t.x[i],t.z[i]] } : {}),
     spouse:t.spouse[i], mother:t.mother[i], father:t.father[i], home:t.home[i], work,
-    unit:t.unit[i]>>3, members:t.unit[i]&7, act:actions[a], plan:sim.plan(t.index[i], t.walk?.[i]), day:sim.stats?.day, rest:sim.stats?.weekend,
+    unit:t.unit[i]>>3, members:t.unit[i]&7, act, plan, day:sim.stats?.day, rest:sim.stats?.weekend,
     anchors:{ home:point(t.x[i],t.z[i],dong), work:point(dx,dz,meta.schoolName[t.school[i]] || (work?job:dong)) } };
 }

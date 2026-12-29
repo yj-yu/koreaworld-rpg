@@ -29,10 +29,29 @@ export const lightRows = () => [...SITES.filter(q => q.i !== undefined).flatMap(
 // solid box on the deck, half sizes a along the bridge and b across it
 const block = (out, s, l, a, b, top) => { if (!out.coll) return; const P = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) => at(s + u, l + v)), X = P.map(p => p[0]), Z = P.map(p => p[1]); out.coll.push({ pts: new Float32Array(P.flat()), x0: min(...X), z0: min(...Z), x1: max(...X), z1: max(...Z), low: levelAt(s) - .3, top }); };
 // one water filled barrier, long side along local x (turn: across it)
-function barrier(F, N, x, y, z, i, turn = 0) {
-  const c = tint(i & 1 ? WHITE : ORANGE, .9 + hash(i, z, 3) * .16), o = { yaw: turn }, wob = (hash(i, 5) - .5) * .05; o.yaw += wob;
-  F.box(x, y, z, UNIT - .06, .42, .5, c, o); F.box(x, y + .42, z, UNIT - .06, .6, .3, c, { ...o, taper: .97 });
-  const k = turn ? [0, 1] : [1, 0]; for (const e of [-.45, .45]) N.box(x + k[0] * e, y + .08, z + k[1] * e, turn ? .54 : .34, .12, turn ? .34 : .54, tint(DARK, 1.2)); // holes for the fork lift
+function barrier(F, N, x, y, z, i, turn = 0, first = true, last = true) {
+  const c = tint(i & 1 ? WHITE : ORANGE, .9 + hash(i, z, 3) * .16), yaw = turn + (hash(i, 5) - .5) * .05;
+  // The ends between neighbours show through centimetre-wide seams. Keep them up close.
+  // Both exposed ends of every bay stay closed even when the next bay is out of range.
+  const a = (UNIT - .06) / 2, C = cos(yaw), S = sin(yaw);
+  const rim = (h, b, t = 1) => [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) =>
+    [x + C * (u * t) + S * (v * t), h, z - S * (u * t) + C * (v * t)]);
+  const shell = (lo, hi) => {
+    F.quad(lo[1], lo[0], hi[0], hi[1], c);
+    (last ? F : N).quad(lo[2], lo[1], hi[1], hi[2], c);
+    F.quad(lo[3], lo[2], hi[2], hi[3], c);
+    (first ? F : N).quad(lo[0], lo[3], hi[3], hi[0], c);
+    F.quad(hi[3], hi[2], hi[1], hi[0], c);
+  };
+  shell(rim(y, .25), rim(y + .42, .25));
+  shell(rim(y + .42, .15), rim(y + .42 + .6, .15, .97));
+  // Forklift openings lie in the long faces. Inset marks follow the small turn of each
+  // barrier, with three millimetres of depth bias instead of a block protruding on both sides.
+  const at = (u, h, v) => [x + C * u + S * v, y + h, z - S * u + C * v], dark = tint(DARK, 1.2);
+  for (const e of [-1, 1]) for (const u of [-.45, .45]) {
+    const a = u - e * .17, b = u + e * .17, v = e * .253;
+    N.quad(at(a, .08, v), at(b, .08, v), at(b, .2, v), at(a, .2, v), dark);
+  }
   N.box(x, y + 1.02, z, .16, .04, .16, tint(c, .7));
 }
 const lamp = (N, x, y, z) => { N.box(x, y, z, .16, .07, .1, DARK); N.mark(0, 1); N.bar([x, y + .07, z], [x, y + .24, z], .07, .055, 6, AMBER, 1); N.mark(); };
@@ -54,7 +73,14 @@ const SOLID = { stack: [[-5.8, 9, 2.3, .8], [6, 5.2, 1.1, .8]], sacks: [[-6, 8.4
 
 function* bay(q, out) {
   const [x, z] = at(q.s), y = levelAt(q.s), F = out.far.at(x, y, z, YAW), N = out.near.at(x, y, z, YAW), n = round(BAY / UNIT), step = BAY / n, sloped = slopedAt(q.s);
-  for (let i = 0; i < n; i++) { const u = -BAY / 2 + step * (i + .5), h = levelAt(q.s + u) - y; barrier(F, N, u, h, LINE, i + q.i * n); if (i % 5 === 2) lamp(N, u, h + 1.04, LINE); if (i === 7) yield; }
+  for (let i = 0; i < n; i++) { const u = -BAY / 2 + step * (i + .5), h = levelAt(q.s + u) - y; barrier(F, N, u, h, LINE, i + q.i * n, 0, !i, i === n - 1); if (i % 5 === 2) lamp(N, u, h + 1.04, LINE); if (i === 7) yield; }
+  // At a shallow angle along a ramp the higher neighbour can expose the joint.
+  // Back the two rows of steps just inside their shoulders, following the deck grade.
+  if (sloped) {
+    const p = (e, h, b) => { const u = e * (BAY / 2 - .08); return [u, levelAt(q.s + u) - y + h, LINE + b]; };
+    for (const [h, b] of [[.37, .223], [.97, .119]])
+      F.quad(p(-1, h, b), p(1, h, b), p(1, h, -b), p(-1, h, -b), tint(ORANGE, .72));
+  }
   if (sloped) for (let i = 0; i < 4; i++) { const m = q.s - BAY / 2 + BAY / 4 * (i + .5); block(out, m, LINE, BAY / 8, .25, levelAt(m) + 1.05); } else block(out, q.s, LINE, BAY / 2, .25, y + 1.05);
   // white line between walkers and bicycles, light tubes under the upper deck over their half
   if (q.s > SOUTH + 16 && q.s < NORTH - 16) { const h = [-1, 1].map(e => levelAt(q.s + e * BAY / 2) - y + .02), b = BAY / 2; N.mark(1).quad([-b, h[0], -2.28], [b, h[1], -2.28], [b, h[1], -2.4], [-b, h[0], -2.4], WHITE).mark(); }

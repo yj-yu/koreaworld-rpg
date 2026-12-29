@@ -574,6 +574,12 @@ function defaultMicro() {
   };
 }
 
+// A service restart in the middle of a quarter hour is not an extra opinion round.
+function validServed(s) {
+  return s?.v === 1 && typeof s.instance === 'string' && /^[0-9a-f]{32}$/.test(s.instance)
+    && Number.isSafeInteger(s.rev) && s.rev >= 0 && Math.floor(s.rev / 96) <= 1000000;
+}
+
 function sanitizeMicro(prev, raw) {
   const base = prev
     ? {
@@ -2086,7 +2092,28 @@ export class MacroEngine {
   }
 
   ingestMicro(micro) {
-    this.micro = sanitizeMicro(this.micro, micro);
+    const served = micro?.served;
+    if (served !== undefined || this.served) {
+      if (!validServed(served) || micro.gameDay !== Math.floor(served.rev / 96)
+          || micro.gameDay < this.gameDay || (this.served && (served.instance !== this.served.instance || served.rev < this.served.rev))) {
+        return { ok: false, error: 'world clock mismatch', estimated: true };
+      }
+      // Never model a missed week using a later week's population.
+      const target = Math.floor(micro.gameDay / 7);
+      if (target > this.week && (target !== this.week + 1 || served.rev % (7 * 96) !== 0)) {
+        return { ok: false, error: 'closed week required', estimated: true };
+      }
+      if (served.rev === this.served?.rev) {
+        return { ok: true, served: { ...this.served }, gameDay: this.gameDay, week: this.week,
+          weeksAdvanced: 0, duplicate: true, estimated: true };
+      }
+    }
+    // A sealed week may have no mind observation. Replaying it must not
+    // inherit a different mood from whichever checkpoint happened to load.
+    const prior = served && served.rev === (this.week + 1) * 7 * 96
+      ? { ...this.micro, sentiment: defaultMicro().sentiment }
+      : this.micro;
+    this.micro = sanitizeMicro(prior, micro);
     let weeksAdvanced = 0;
     const gameDayNum = micro && typeof micro === 'object' ? safeNum(micro.gameDay) : Number.NaN;
     if (Number.isFinite(gameDayNum)) {
@@ -2097,8 +2124,10 @@ export class MacroEngine {
       this._reevaluateGovernance();
       this._updateOpinion(1);
     }
+    if (served) this.served = { v: 1, instance: served.instance, rev: served.rev };
     return {
       ok: true,
+      ...(this.served && { served: { ...this.served } }),
       gameDay: this.gameDay,
       week: this.week,
       weeksAdvanced,
@@ -2111,6 +2140,11 @@ export class MacroEngine {
   applyPolicy(patch = {}) {
     if (!patch || typeof patch !== 'object') {
       return { ok: false, error: 'policy patch must be an object' };
+    }
+    // Reject the whole command before applying a policy, publishing news or
+    // changing the calendar, even before the first backbone observation.
+    if (patch.autoStep && (this.backboneClock || this.served)) {
+      return { ok: false, error: 'use the backbone clock' };
     }
     const applied = {};
     const partsKo = [];
@@ -2777,6 +2811,7 @@ export class MacroEngine {
   getState() {
     return {
       version: MACRO_VERSION,
+      ...(this.served && { served: { ...this.served } }),
       seed: this.seed,
       week: this.week,
       gameDay: this.gameDay,
@@ -2818,6 +2853,8 @@ export class MacroEngine {
   exportCheckpoint() {
     return {
       schema: 'koop-macro-checkpoint-v1',
+      ...(this.served && { served: { ...this.served } }),
+      ...(!this.served && this.backboneClock && { awaitingBackbone: true }),
       version: MACRO_VERSION,
       savedUtcMs: Date.now(),
       seed: this.seed,
@@ -2859,17 +2896,24 @@ export class MacroEngine {
     if (!data || typeof data !== 'object') return false;
     const rawSchema = data.schema;
     if (rawSchema !== 'koop-macro-checkpoint-v1') return false;
+    if (data.served !== undefined && !validServed(data.served)) return false;
     const rawWeek = data.week;
     const rawGameDay = data.gameDay;
+    if (data.awaitingBackbone !== undefined &&
+        (data.awaitingBackbone !== true || data.served || rawWeek !== 0 || rawGameDay !== 0)) return false;
     if (
       !Number.isSafeInteger(rawWeek) || rawWeek < 0 || rawWeek > 1_000_000 ||
       !Number.isSafeInteger(rawGameDay) || rawGameDay < 0 || rawGameDay > 7_000_000
     ) return false;
+    // A cursor that claims a week the economy has not consumed would make
+    // the missing closing frame look like a duplicate on every retry.
+    if (data.served && (Math.floor(data.served.rev / 96) !== rawGameDay || rawWeek !== Math.floor(rawGameDay / 7))) return false;
     const rawSeoulEcon = data.seoulEconState;
     const rawNatEcon = data.natEconState;
     const seoulSt = restoreEconState(this.seoulEcon, rawSeoulEcon);
     const natSt = restoreEconState(this.natEcon, rawNatEcon);
     if (!seoulSt || !natSt) return false;
+    if (data.served && (seoulSt.week !== rawWeek || natSt.week !== rawWeek)) return false;
 
     const nextSeed = sanitizeSeed(data.seed, this.seed);
     const cohort = buildOpinionCohort(nextSeed, this.natEcon.gus);
@@ -2916,6 +2960,8 @@ export class MacroEngine {
     const rawTransitLogisticsState = data.transitLogisticsState;
 
     this.seed = nextSeed;
+    this.backboneClock = Boolean(data.served || data.awaitingBackbone);
+    this.served = data.served && { v: 1, instance: data.served.instance, rev: data.served.rev };
     this.week = cleanZero(rawWeek);
     this.gameDay = cleanZero(rawGameDay);
     this.seoulEconState = seoulSt;
@@ -3168,15 +3214,24 @@ export async function serveMacro(engine, options = {}) {
   const startedAt = Date.now();
   let lastPaperProtocolSummary = null;
 
-  if (checkpointPath) {
-    engine.loadCheckpoint(checkpointPath);
+  const servedOnly = Boolean(options.servedOnly);
+  if (servedOnly && autoTickS) throw new Error('A served world uses the backbone clock');
+  if (servedOnly && !token && !['127.0.0.1', '::1', 'localhost'].includes(host)) {
+    throw new Error('Bind a shared macro service to loopback or set NSIM_TOKEN');
   }
+  if (checkpointPath && fs.existsSync(checkpointPath)) {
+    const loaded = engine.loadCheckpoint(checkpointPath);
+    if (servedOnly && (!loaded || !engine.backboneClock)) throw new Error('Cannot resume this shared macro checkpoint');
+  }
+  if (!servedOnly && (engine.served || engine.backboneClock)) throw new Error('Use --served-only for this shared checkpoint');
+  if (servedOnly && !engine.served && (engine.gameDay || engine.week)) throw new Error('Use a fresh shared clock');
+  engine.backboneClock = servedOnly;
 
   const send = (res, status, payload) => {
     const headers = {
       'content-type': 'application/json; charset=utf-8',
       'access-control-allow-origin': '*',
-      'access-control-allow-methods': 'GET, POST, OPTIONS',
+      'access-control-allow-methods': servedOnly ? 'GET, OPTIONS' : 'GET, POST, OPTIONS',
       'access-control-allow-headers': 'content-type, authorization',
     };
     if (status === 413) {
@@ -3252,6 +3307,11 @@ export async function serveMacro(engine, options = {}) {
       }
 
       if (req.method === 'POST') {
+        // The backbone posts from the server. Browser actions go through its
+        // authenticated, origin-checked interface, never this internal API.
+        if (servedOnly && (req.headers.origin != null || req.headers['sec-fetch-site'] != null)) {
+          return send(res, 403, { ok: false, error: 'use the backbone API' });
+        }
         let body;
         try {
           body = await readJsonBody(req);
@@ -3260,6 +3320,7 @@ export async function serveMacro(engine, options = {}) {
         }
 
         if (pathname === '/tick') {
+          if (servedOnly) return send(res, 409, { ok: false, error: 'use the backbone clock' });
           if (body.micro && typeof body.micro === 'object') {
             engine.micro = sanitizeMicro(engine.micro, body.micro);
           }
@@ -3273,12 +3334,14 @@ export async function serveMacro(engine, options = {}) {
         }
 
         if (pathname === '/micro') {
-          return send(res, 200, engine.ingestMicro(body));
+          if (servedOnly !== Boolean(body.served)) return send(res, 409, { ok: false, error: 'world mode mismatch' });
+          const result = engine.ingestMicro(body);
+          return send(res, result.ok ? 200 : 409, result);
         }
 
         if (pathname === '/policy') {
           const out = engine.applyPolicy(body);
-          return send(res, out.ok ? 200 : 400, out);
+          return send(res, out.ok ? 200 : servedOnly && body.autoStep ? 409 : 400, out);
         }
 
         if (pathname === '/shock') {
@@ -3426,6 +3489,7 @@ function parseCliArgs(argv) {
     anchors: get('--anchors', ''),
     checkpointEveryS: Number(get('--checkpoint-every', 60)),
     autoTickS: Number(get('--auto-tick', 0)),
+    servedOnly: argv.includes('--served-only'),
     stopOnStdinClose: argv.includes('--stop-on-stdin-close'),
   };
 }
@@ -3444,6 +3508,7 @@ if (isMain) {
     stateDir: cfg.stateDir,
     checkpointEveryS: cfg.checkpointEveryS,
     autoTickS: cfg.autoTickS,
+    servedOnly: cfg.servedOnly,
   });
 
   console.log(

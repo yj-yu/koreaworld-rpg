@@ -129,3 +129,77 @@ export function settleBump(contact, deed, affinity) {
     ? ['b', 'sorry', deed[2]] : null;
   return { affinity:after, record };
 }
+
+// Completed street encounters between two simulated citizens. The caller
+// verifies presence and completion. No spoken words or player state enter.
+// Model choices: remember three separate days per activity for one week.
+const HOUR = 3600000, WEEK = 168 * HOUR, LIMIT = 128;
+const time = t => Number.isSafeInteger(t) && t >= 0;
+const tile = n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
+// Keep the population namespace and regional roster tag, including signed
+// grid indices. A slot, a display name and a player profile are not IDs.
+const citizen = id => typeof id === 'string' && id.length <= 64 &&
+  /^(?:census:[1-9]\d*|nsim:\d+:\d+|sim:(?:(?:seoul|r-?\d+,-?\d+):)?\d+(?::\d+)?|\d+:\d+)$/.test(id);
+const pair = (a,b) => a < b ? a + '|' + b : b + '|' + a;
+
+export function sharedHistory(saved, now, utcOffset = 9) {
+  const day = t => Math.floor((t / HOUR + utcOffset) / 24);
+  const pairs = new Map();
+  function record(a,b,at,place,kind,topic) {
+    if (kind !== 'talk' && kind !== 'walk' || !time(at) || !tile(place) ||
+        a === b || !citizen(a) || !citizen(b)) return false;
+    const key = pair(a,b), past = pairs.get(key) || [];
+    if (past.length && past.at(-1)[0] > at) return false;
+    const last = past.findLast(e => e[2] === kind);
+    // Keep only the latest neighbour topic index, never the dialogue.
+    // Older v1 saves have three fields and simply omit this hint.
+    const subject = kind === 'talk' && Number.isInteger(topic) && topic >= 0 && topic < 256;
+    // Walking away together after a conversation can count on the same
+    // outing. Repeatedly crossing the same person, even at midnight, cannot.
+    if (last && (day(at) === day(last[0]) || at - last[0] < 6 * HOUR)) {
+      if (subject) last[3] = topic;
+      return false;
+    }
+    const next = past.filter(e => at - e[0] < WEEK);
+    if (next.filter(e => e[2] === kind).length === 3) next.splice(next.findIndex(e => e[2] === kind), 1);
+    if (last?.length === 4) last.pop();
+    next.push(subject ? [at,place,kind,topic] : [at,place,kind]);
+    pairs.delete(key);
+    pairs.set(key,next);
+    if (pairs.size > LIMIT) pairs.delete(pairs.keys().next().value);
+    return true;
+  }
+  function recall(a,b,at,place) {
+    if (!pairs.size || !time(at) || !tile(place) || a === b || !citizen(a) || !citizen(b)) return null;
+    const past = pairs.get(pair(a,b));
+    if (!past) return null;
+    const ageMs = at - past.at(-1)[0];
+    if (ageMs < 0 || ageMs >= WEEK) return null;
+    const result = {talks:0,walks:0,familiar:false,ageMs};
+    for (const [t,p,k,topic] of past) {
+      if (at - t >= WEEK) continue;
+      if (k === 'walk') result.walks++; else result.talks++;
+      if (p === place) result.familiar = true;
+      if (topic !== undefined) result.topic = topic;
+    }
+    return result;
+  }
+  function save(at) {
+    const rows = [];
+    if (time(at)) for (const [key,past] of pairs) {
+      const live = past.filter(e => at >= e[0] && at - e[0] < WEEK);
+      if (live.length) rows.push([...key.split('|'), live.map(e => e.slice())]);
+    }
+    return {version:1,rows};
+  }
+  if (time(now) && saved?.version === 1 && Array.isArray(saved.rows)) {
+    for (const row of saved.rows.slice(-LIMIT)) {
+      if (!Array.isArray(row) || !Array.isArray(row[2])) continue;
+      for (const e of row[2].slice(-6)) {
+        if (Array.isArray(e) && time(e[0]) && now >= e[0] && now - e[0] < WEEK)
+          record(row[0], row[1], e[0], e[1], e[2], e[3]);
+      }
+    }
+  }
+  return {record,recall,save,clear:() => pairs.clear()};
+}

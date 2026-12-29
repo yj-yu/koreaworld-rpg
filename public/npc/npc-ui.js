@@ -413,6 +413,7 @@ export function create(X) {
           }
           addMem(getMem(n), `${p.label}에서 약속을 지켰다.`, now, .8, p.lat, p.lon, ['p','meet',p.label]);
           saveMem(n);
+          G()?.nationsim?.observe?.('meet');
         },
         release() {
           if (waiting !== visit) return;
