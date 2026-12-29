@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   android:
+    if: github.ref != 'refs/heads/release/pc-v1.6.8'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -99,6 +100,7 @@ jobs:
         with: { name: android-check, path: out/android }
 
   desktop:
+    if: github.ref != 'refs/heads/release/pc-v1.6.8'
     strategy:
       fail-fast: false
       matrix:
@@ -148,3 +150,123 @@ jobs:
             out/**/*.zip
             out/**/*.exe
             out/**/*.apk
+
+  desktop-artifacts:
+    # One explicit run on the delivery branch. Upload to the existing draft only.
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'yj-yu/koreaworld-rpg' && github.ref == 'refs/heads/release/pc-v1.6.8'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Read only the sources that built these installers
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: b46983dbb8afb1bda0a842826684e1ff70902229
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /apps/desktop/
+            /apps/README.md
+            /README.md
+            /NOTICE
+            /LICENSE
+            /LICENSE-DATA.md
+            /tools/pc/world/detail.mjs
+            /tools/pc/world/mind-scene.mjs
+            /tools/pc/world/street-memory.mjs
+            /tools/pc/world/conversations.mjs
+            /public/traffic-ext/road-patrol.js
+            /public/llm/npc-llm.js
+            /public/lib/weak-chip.js
+      - name: Prepare the corresponding source and attribution
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZipInfo, ZIP_STORED
+          from hashlib import sha256
+
+
+          out = Path('pc-verified')
+          out.mkdir(exist_ok=False)
+          root = Path('apps/desktop')
+          shared = ['public/traffic-ext/road-patrol.js', 'public/llm/npc-llm.js', 'public/lib/weak-chip.js',
+                    'tools/pc/world/detail.mjs', 'tools/pc/world/mind-scene.mjs', 'tools/pc/world/street-memory.mjs',
+                    'tools/pc/world/conversations.mjs']
+          notices = ['NOTICE', 'LICENSE', 'LICENSE-DATA.md']
+          files = shared + notices + ['apps/README.md', 'README.md']
+          files.extend(p.as_posix() for p in root.rglob('*') if p.is_file())
+          if len(files) != 39:
+              raise SystemExit('Check the desktop source list')
+          target = out / 'KO-OP-1.6.8-desktop-source.zip'
+          with ZipFile(target, 'x', compression=ZIP_STORED) as bundle:
+              for name in sorted(files):
+                  p = Path(name)
+                  if p.is_symlink() or not p.is_file():
+                      raise SystemExit(name)
+                  bundle.writestr(ZipInfo('KO-OP-1.6.8/' + name), p.read_bytes())
+          for name in notices:
+              (out / name).write_bytes(Path(name).read_bytes())
+          print(sha256(target.read_bytes()).hexdigest(), target.name)
+          PY
+      - name: Retrieve only the two desktop packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo='yj-yu/koreaworld-rpg'
+          test "$(gh api repos/$repo/actions/runs/52454403832 --jq '[.conclusion,.head_sha,.head_repository.full_name]|join(" ")')" = "success b46983dbb8afb1bda0a842826684e1ff70902229 $repo"
+          gh api repos/$repo/actions/artifacts/18117217280/zip > windows.zip
+          gh api repos/$repo/actions/artifacts/18116823029/zip > macos.zip
+      - name: Verify the archives and every file inside them
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          from zipfile import ZipFile
+
+          out = Path('pc-verified')
+          archives = {
+              'windows.zip': ('47f8799700a0abd0e9d9b6afa51a18c174b9a29555a6d7c8a26b135daa3e701c', ['KO-OP-1.6.8-win-x64.exe']),
+              'macos.zip': ('604f25264c39fad9561c5e032af1153e075bf15de9f0db1c097ad4eaebfc7a35', ['KO-OP-1.6.8-mac-universal.dmg', 'KO-OP-1.6.8-mac-universal.zip']),
+          }
+          def digest(p):
+              h = sha256()
+              with p.open('rb') as stream:
+                  for block in iter(lambda: stream.read(1024 * 1024), b''):
+                      h.update(block)
+              return h.hexdigest()
+
+          for archive, (reference, files) in archives.items():
+              if digest(Path(archive)) != reference:
+                  raise SystemExit('Wrong build archive ' + archive)
+              with ZipFile(archive) as bundle:
+                  if sorted(bundle.namelist()) != sorted(files):
+                      raise SystemExit('Unexpected installer list')
+                  for name in files:
+                      (out / name).write_bytes(bundle.read(name))
+
+          expected = {
+              'KO-OP-1.6.8-desktop-source.zip': '486b5fa5ac047f93dc725e85ee43b2c7a3067e651b73b34e09baa8a42d6a45c8',
+              'KO-OP-1.6.8-mac-universal.dmg': '940671e143f98f1ee17f225c4e717631dbc5391b112cf49e3355d070eec1837d',
+              'KO-OP-1.6.8-mac-universal.zip': '880f3bdf3a1368bd1c2b3e3606cef2de893619b12fa71bf7f0c94deb8fb0f1c3',
+              'KO-OP-1.6.8-win-x64.exe': '3c10823252139a571d76569abfbee8e4b1e418030446d0516fad6e6134b28225',
+              'LICENSE': '8d56b405468aad11f87ab5763f901e276e08d9646ff5c8481b1762b6b789e9ed',
+              'LICENSE-DATA.md': 'b7abb349cb1c8d7b92cd535a1abe2fd24c789d19908e1b81915054e18aa73cfa',
+              'NOTICE': '28a3aaf6d0d1293cf5f44e619ee4e83bb938583f893f7d5c76cfb3e0b9a21db0',
+          }
+          if {p.name: digest(p) for p in out.iterdir()} != expected:
+              raise SystemExit('Release files do not match the reviewed build')
+          (out / 'SHA256SUMS.txt').write_text(''.join(f'{value}  {name}\n' for name, value in sorted(expected.items())), encoding='ascii')
+          PY
+          cd pc-verified
+          sha256sum -c SHA256SUMS.txt
+      - name: Attach to the reviewed draft without publishing or replacing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo='yj-yu/koreaworld-rpg'
+          test "$(gh api repos/$repo/releases/501950930 --jq '[.tag_name,.target_commitish,.draft,(.assets|length)]|join(" ")')" = "pc-v1.6.8 b46983dbb8afb1bda0a842826684e1ff70902229 true 0"
+          gh release upload pc-v1.6.8 --repo "$repo" pc-verified/*
