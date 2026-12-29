@@ -990,7 +990,7 @@ const owners = [
     ['connection-onward', 'data-contracts']],
   // Bus service days and meeting points are read dynamically by the connection bakers.
   [/^(?:public\/bus\/(?!coach\/|seoul\/)[^/]+\/(?:index|t_[^/]+)\.json$|public\/data\/connection-local\/|public\/journey\/connection-index\.js$|scripts\/journey\/connection-(?:bake|matches)\.mjs$)/,
-    ['connection-routes', 'connection-tours']],
+    ['connection-routes', 'connection-tours', 'rural-ride-data']],
   [/^public\/journey\/islands\/piers\.js$/, ['connection-routes']],
   [/^(?:public\/data\/connection-tours\/|public\/journey\/tour-index\.js$|scripts\/journey\/(?:tour-(?:links|bake)|connection-pack)\.mjs$)/,
     ['connection-tours', 'data-contracts']],
