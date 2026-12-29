@@ -46,13 +46,6 @@ const estimates = p => Number(!!p.first.estimate) + Number(!!p.second.estimate);
 const hops = p => p.first.hops + p.second.hops;
 const compare = (p, q) => walk(p) - walk(q) || estimates(p) - estimates(q) || hops(p) - hops(q);
 
-// Combining weekdays of two variants could suggest a Sunday ride at a
-// stop only served on weekdays. Keep different operating days separate.
-function sameChoice(p, q) {
-  return p.first.no === q.first.no && p.second.no === q.second.no &&
-    p.days.every((day, i) => day === q.days[i]);
-}
-
 // Revisit displayed services with a walk between kerbs. The boarding and
 // final stops stay fixed. Prefer a shorter walk between the lines
 // without increasing the number of stops ridden. No new route or day mask
@@ -159,28 +152,39 @@ export async function findTransfer(a, b, c, context, planner) {
 }
 
 function combine(left, right, direct, pairs, existing) {
-  let partial = false;
+  // Recycle displaced pairs across up to 84 × 84 stop combinations.
+  // Different service days must remain distinct even on the same lines.
+  let partial = false, pair;
+  const sameChoice = p => p.first.no === pair.first.no && p.second.no === pair.second.no &&
+    p.days[0] === pair.days[0] && p.days[1] === pair.days[1] && p.days[2] === pair.days[2];
+  const worse = p => compare(pair, p) < 0;
   for (const first of left) for (const second of right) {
     if (first.no === second.no) continue;
     if (Math.abs(first.to[3] - second.from[3]) > 200 || Math.abs(first.to[4] - second.from[4]) > 200) continue;
     const gap = separation(first.to, second.from);
     if (existing && !gap && first.to[0] !== second.from[0]) continue;
     if (gap > 200 || first.start + gap + second.end >= direct) continue;
-    const days = first.counts.map((count, i) => count > 0 && second.counts[i] > 0);
-    if (!days.some(Boolean)) continue;
-    const pair = { first, second, gap, days };
-    if (existing?.some(p => sameChoice(p, pair))) continue;
-    const index = pairs.findIndex(p => sameChoice(p, pair));
+    pair ??= { first, second, gap, days: [false, false, false] };
+    const days = pair.days;
+    for (let i = 0; i < 3; i++) days[i] = first.counts[i] > 0 && second.counts[i] > 0;
+    if (!days[0] && !days[1] && !days[2]) continue;
+    pair.first = first;
+    pair.second = second;
+    pair.gap = gap;
+    if (existing?.some(sameChoice)) continue;
+    const index = pairs.findIndex(sameChoice);
+    let spare;
     if (index >= 0) {
-      if (compare(pair, pairs[index]) >= 0) continue;
-      pairs.splice(index, 1);
-    }
-    const at = pairs.findIndex(p => compare(pair, p) < 0);
-    pairs.splice(at < 0 ? pairs.length : at, 0, pair);
-    if (pairs.length > LIMIT) {
-      pairs.pop();
+      if (!worse(pairs[index])) continue;
+      spare = pairs.splice(index, 1)[0];
+    } else if (pairs.length === LIMIT) {
       partial = true;
+      if (!worse(pairs[LIMIT - 1])) continue;
+      spare = pairs.pop();
     }
+    const at = pairs.findIndex(worse);
+    pairs.splice(at < 0 ? pairs.length : at, 0, pair);
+    pair = spare;
   }
   return partial;
 }
