@@ -1,7 +1,7 @@
 // Web Worker: 500m 바이너리 청크 오프스레드 지오메트리 빌더 (Zero-copy Transferable, 무의존 경량 코어)
 import earcut from './earcut.js';
 import {
-  decodeChunk, decodeBaseTile, TERRAIN_TILE_SIZE,
+  decodeChunk, decodeBaseTile, TERRAIN_TILE_SIZE, CHUNK_SIZE,
   BFLAG_FILL, RFLAG_BRIDGE,
   RFLAG_CONT0, RFLAG_LAYER_SHIFT, RFLAG_EXPLICIT, REGIONAL_ROUTED,
   FACADE_PILOTI, FACADE_GABLE, FACADE_HIP,
@@ -1035,7 +1035,7 @@ self.onmessage = async ({ data: m }) => {
     activeTiles=buffers.map(b=>survey?survey.tile(b,decodeBaseTile):decodeBaseTile(b,1));
     activeTiles.low = m.low;
     const [res, tr] = buildChunkMesh(m,maskHan);
-    if (I.ready) finish?.(res, tr);
+    if (I.ready) finish?.(res, tr, CHUNK_SIZE);
     self.postMessage({ type: 'built', id, key, ...res }, tr);
   } catch ({ message }) {
     self.postMessage({ type: 'error', id, key, message });

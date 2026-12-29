@@ -9,7 +9,10 @@
 import { spent, whole, onCard } from './spent.js';
 import * as THREE from './three-ns.js';
 import { DataTexture } from 'three';
-import { runs, packNormals, STEP, RUN } from '../public/lib/tile-ready.js';
+import { runs, packNormals, STEP, RUN, RCELL, ROAD_REACH, rcKey, chunkBounds, roadCells } from '../public/lib/tile-ready.js';
+
+// The same tile preparation path serves raw meshes and collision data when the builder did not finish them.
+export { RCELL, ROAD_REACH, rcKey, chunkBounds, roadCells as prepareRoadCells };
 
 const ATTRS = [['position', 'pos', 3], ['surfaceDetail', 'detail', 1], ['normal', 'norm', 3], ['color', 'col', 3], ['uv', 'uv', 2]];
 const MAXD = 4096; // 페이지,패스당 최대 드로우(64² ID 텍스처)

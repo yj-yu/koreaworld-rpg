@@ -46,7 +46,7 @@ import { HAN_RIVER_SPINE, HAN_PAL, tSeoulNight } from './hanriver.js';
 import { inCgcBand, onCgcLane, cgcFloorAt, cgcUnder, dryTrees, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { createTilePresentation, attachTrees, detachTrees, isTilePresented } from './tile-presentation.js';
-import { createShellPool, SMALL, planes } from './shell-pool.js';
+import { createShellPool, SMALL, planes, RCELL, ROAD_REACH, rcKey, chunkBounds, prepareRoadCells } from './shell-pool.js';
 import { restBuilders } from './builder-rest.js';
 import { createHorizon } from './horizon.js';
 import { skylineBox, skylineView } from './skyline-view.js';
@@ -1049,9 +1049,7 @@ const bcSync = (G, list) => {
   G.n = list.length; G.f = list[0]; G.l = list[list.length - 1];
   return true;
 };
-const cKey = (tx, tz) => tx * 65536 + tz, RCELL = 20, rcKey = (x, z) => x * 131072 + z;
-// 경계를 넘는 램프의 바깥 차로까지 두 칸을 온전히 조회한다. 예열과 주행에 같은 범위를 쓴다.
-const ROAD_REACH = 2 * RCELL;
+const cKey = (tx, tz) => tx * 65536 + tz;
 function slopeTop(b, x, z) {
   const r = b.ridge; if (!r) return b.top;
   const dx = r[2] - r[0], dz = r[3] - r[1], L = Mh(dx, dz) || 1, ux = dx / L, uz = dz / L, qx = x - r[0], qz = z - r[1], a = qx * ux + qz * uz;
@@ -1112,43 +1110,7 @@ export const pickY = (b, y, c = Infinity) => {
   return dy <= 1.4 ? (db <= 1.4 ? Mx(b, y) : y) : db <= 1.4 ? b : dy < db + (y > b ? .3001 : -.3) ? y : b;
 };
 
-// Use actual footprints, including those that cross a chunk boundary.
-function* chunkBounds(list, sliced) {
-  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  for (let i = 0; i < list.length; i++) {
-    const b = list[i];
-    x0 = Mn(x0, b.x0); x1 = Mx(x1, b.x1);
-    z0 = Mn(z0, b.z0); z1 = Mx(z1, b.z1);
-    if (sliced && (i & 127) === 127) yield;
-  }
-  return { n: list.length, f: list[0], l: list[list.length - 1], x0, z0, x1, z1 };
-}
-
-// Build the remote 20 m cell index in the same time slices as mesh
-// preparation. Do not publish any part of it until the entire tile is
-// ready. A cancelled job then leaves the old drivable surface intact.
-export function* roadCells(tx,tz,roads,sliced) {
-  const x0 = tx*CHUNK_SIZE-ROAD_REACH, z0 = tz*CHUNK_SIZE-ROAD_REACH;
-  const x1 = x0+CHUNK_SIZE+2*ROAD_REACH, z1 = z0+CHUNK_SIZE+2*ROAD_REACH;
-  let cells=null, work=0;
-  // Ground carriageways also cross ownership boundaries. An A2 link
-  // on Gangbyeonbuk-ro starts 96 m outside its source chunk.
-  for (const r of roads) if (r.c<=4) {
-    const pad = r.w*.5+3;
-    for (let j=1; j<r.pts.length; j++) {
-      if (sliced && ++work===64) { work=0; yield; }
-      const a=r.pts[j-1], b=r.pts[j];
-      const l=Mn(a[0],b[0])-pad, h=Mx(a[0],b[0])+pad, t=Mn(a[1],b[1])-pad, u=Mx(a[1],b[1])+pad;
-      if (l>=x0 && h<x1 && t>=z0 && u<z1) continue;
-      for (let x=Mf(l/RCELL); x<=Mf(h/RCELL); x++) for (let z=Mf(t/RCELL); z<=Mf(u/RCELL); z++) {
-        if (sliced && ++work===64) { work=0; yield; }
-        if (x*RCELL>=x0 && x*RCELL<x1 && z*RCELL>=z0 && z*RCELL<z1) continue;
-        (cells ??= new Set()).add(rcKey(x,z));
-      }
-    }
-  }
-  return cells;
-}
+export const roadCells = (tx, tz, roads, sliced) => prepareRoadCells(tx, tz, roads, sliced, CHUNK_SIZE);
 
 // Lists lent to ChunkCollider._rb while it builds the road grid of a tile, and taken back: a few stay for the next tile.
 const rbFree = [];
@@ -2552,11 +2514,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (sliced && sp) yield;
       yield* add('road', mats.road, 0, sh);
       if (sliced && built.road) yield;
-      if (sliced && near && built.roadSegs?.length) {
+      if (sliced && near && built.roadCells === undefined && built.roadSegs?.length) {
         built.roadCells=yield* roadCells(built.tx,built.tz,built.roadSegs,true);
         yield;
       }
-      if (sliced && near && built.coll?.length >= 48) {
+      if (sliced && near && !built.bounds && built.coll?.length >= 48) {
         built.bounds = yield* chunkBounds(built.coll, true);
         yield;
       }
