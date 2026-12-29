@@ -134,11 +134,17 @@ export function cabinInterior(k=kit(lamps),{airborne=false,screen=()=>{}}={}) {
       // The four corners between the round frame and the square panel.
       for(const v of [1,-1])for(const u of [1,-1]) {
         const corner=[s*1.703,v>0?1.29:.4,u>0?R:L];
-        const near=frame.filter(p=>(p[1]-.98)*v>0&&(p[2]-z)*u>0);
-        const side=near.filter(p=>Math.abs(p[2]-corner[2])<.002).at(0),top=near.filter(p=>Math.abs(p[1]-corner[1])<.002).at(0);
-        const a=side?near.filter(p=>Math.abs(p[2]-corner[2])<.002).reduce((m,p)=>(p[1]-m[1])*v>0?p:m):near[0];
-        const b=top?near.filter(p=>Math.abs(p[1]-corner[1])<.002).reduce((m,p)=>(p[2]-m[2])*u>0?p:m):near.at(-1);
-        k.face(a,corner,corner,b,liner,[-s,0,0]);
+        // Find both edges in one pass. Keep the order of the ring for
+        // corners that fall between the sampled vertices.
+        let first,last,side,top;
+        for(const p of frame) {
+          if((p[1]-.98)*v<=0 || (p[2]-z)*u<=0)continue;
+          first??=p;
+          last=p;
+          if(Math.abs(p[2]-corner[2])<.002 && (!side || (p[1]-side[1])*v>0))side=p;
+          if(Math.abs(p[1]-corner[1])<.002 && (!top || (p[2]-top[2])*u>0))top=p;
+        }
+        k.face(side||first,corner,corner,top||last,liner,[-s,0,0]);
       }
       // Some shades are part way down. At the gate the panes show the apron's daylight instead of a view.
       const shut=[0,0,.35,0,.55,0,0,1,0,.2,0][(i*7+(s>0?0:5))%11];

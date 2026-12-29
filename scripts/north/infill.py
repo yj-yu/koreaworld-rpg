@@ -587,6 +587,9 @@ def merge(tile, extra):
         from rimhan import add_rows
         add_rows(slot)
     body, offsets = bytearray(), [4104]
+    if tile == (-8, -15):
+        from sinanju import clear_station
+        clear_station(slot)
     for i in range(1024):
         if slot.get(i):
             body.extend(struct.pack('<H', len(slot[i])) + b''.join(slot[i]))

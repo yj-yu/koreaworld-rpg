@@ -39,16 +39,25 @@ export function formatDay(day) {
 // Compare stop order on lines in the game. This offers a stamp to visit,
 // without making assumptions about real services, departures or prices.
 export function nextStamp(origin, profiles, stamps) {
-  let next;
+  let nearest, service, limit = Infinity;
   for (const line of origin.lines) {
     const start = line.st.indexOf(origin);
     if (start < 0) continue;
-    for (let i = 0; i < line.st.length; i++) {
-      const hops = Math.abs(i - start);
-      if (!hops || (next && hops >= next.hops)) continue;
-      const station = line.st[i];
-      if (profiles.has(station) && !stamps[station.name]) next = { station, line, hops };
+    // Keep the earlier line on ties, then the lower stop index within a line.
+    const last = Math.max(start, line.st.length - start - 1);
+    for (let hops = 1; hops <= last && hops < limit; hops++) {
+      let station = hops <= start && line.st[start - hops];
+      if (!station || !profiles.has(station) || stamps[station.name]) {
+        if (start + hops >= line.st.length) continue;
+        station = line.st[start + hops];
+        if (!profiles.has(station) || stamps[station.name]) continue;
+      }
+      nearest = station;
+      service = line;
+      limit = hops;
+      break;
     }
+    if (limit === 1) break;
   }
-  return next;
+  if (nearest) return { station: nearest, line: service, hops: limit };
 }

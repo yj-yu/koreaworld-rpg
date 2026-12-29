@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {airports,local,point} from '../public/airports/layout.js';
 import {hubOf} from '../public/airports/hub-flights.js';
 import {boarding,jetX,elbow} from '../public/airports/boarding.js';
+import {kioskX,bagDropX} from '../public/airports/kiosk.js';
 import {opens,schedule} from '../public/airports/service.js';
 
 const noop=()=>{};
@@ -64,8 +65,16 @@ function lowerLanding(field,t,side){
     const [d,k]=local(t,pos.x,pos.z);
     return [d-t.door,k];
   }
-  step(0,-11);
-  for(let i=0;i<45;i++)step(0,0);
+  const wait=()=>{for(let i=0;i<45;i++)step(0,0);};
+  step(0,-6.8);
+  step(side*kioskX,0);wait();
+  step(side*(bagDropX-kioskX),0);
+  step(0,-3.75);wait();
+  const pass={...stand.indicators.pass};
+  assert.ok(pass.tag);
+  step(0,3.75);
+  step(-side*bagDropX,0);
+  step(0,-5);wait();
   assert.ok(gate.screened);
   const [,k]=local(t,pos.x,pos.z);
   step(0,6.04-k);
@@ -73,6 +82,24 @@ function lowerLanding(field,t,side){
   assert.ok(Math.abs(v-6.04)<1e-6);
   assert.ok(side*u>1.8 && side*u<2.1,'clear of the handrail and wall');
   assert.ok(step(0,-13)[1]<-6.3,'continue up the stairs');
+  // Turn back from the lounge to the kiosk without steering. Both
+  // narrowings must let a screened passenger through on the way out.
+  const stride=side<0 ? .1 : .32;
+  let lane=u,along;
+  for(let i=0;i<Math.ceil(26/stride);i++){
+    const [next,z]=step(0,stride);
+    if(z<6)assert.ok(Math.abs(next-u)<1e-6,'maintain lane on the stairs');
+    if(z>=6.48 && z<8.45)assert.ok(Math.abs(next)<1.38,'stay inside the landing');
+    assert.ok(Math.abs(next-lane)<=stride+1e-6,'no sideways snap');
+    lane=next;along=z;
+    if(z>8.45 && z<13.28)assert.ok(Math.abs(lane)<1.12);
+  }
+  assert.ok(along>16.8 && !gate.screened,field.code+' blocked on return at '+along);
+  assert.deepEqual(stand.indicators.pass,pass);
+  assert.ok(step(0,-8)[1]>=13.09 && !gate.screened,'rescan before re-entry');
+  wait();
+  assert.ok(gate.screened);
+  assert.deepEqual(stand.indicators.pass,pass);
   gate.clear();
 }
 

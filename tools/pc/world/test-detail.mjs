@@ -397,6 +397,15 @@ for (const name of ['mini','full','ultra']) {
       if (reason==='reused') b.npc={uuid:'another'};
       for (const t of [1,1.3,1.6]) assert.equal(detail.react(a,t,0,0,0,pos),undefined,reason);
     }
+    if (name!=='mini') {
+      const a=walker(31,0,0,1),b=walker(42,.6,2,-1);
+      const w=a._walk={tick:1,headingX:0,headingZ:1,lean:.3,scale:.6};
+      b._walk=w.by={tick:1,headingX:0,headingZ:-1,lean:.1,scale:1,by:w};
+      for (let i=0;i<12;i++) {
+        detail.frame({active:[a,b]},.05);
+        assert.equal(detail.react(b,2+i*.05,0,0,0,pos),undefined,'no answer to an unseen glance');
+      }
+    }
     if (name!=='mini') for (const next of ['talkT','_cp','st','_rd']) {
       const a=walker(31,0,0,1),b=walker(42,.6,2,-1);
       const w=a._walk={tick:1,headingX:0,headingZ:1,lean:.3,scale:1};
@@ -404,10 +413,98 @@ for (const name of ['mini','full','ultra']) {
       detail.frame({active:[a,b]},.05);
       w.by=q; q.by=w;
       detail.react(a,1,0,0,0,pos);
+      assert.equal(detail.react(a,1.4,0,0,0,pos),undefined,'no simulation step, no new pose');
+      for (let i=0;i<8;i++) detail.frame({active:[a,b]},.05);
       assert.ok(detail.react(a,1.4,0,0,0,pos)?.[0]>.05,'first passing step');
       a[next]=1;
       assert.equal(detail.react(a,1.5,0,0,0,pos),undefined,next+' owns the face immediately');
     }
   } finally { delete globalThis.__seoulsim; delete globalThis.__koopDetail; }
 }
+
+// Run the actual steering choice through the PC reader. A pair headed
+// into a narrow gap should not walk differently because somebody looked.
+function passing(name,reverse,interrupt,cross=false) {
+  installDetail({budget:profile(name)});
+  try {
+    const detail=globalThis.__koopDetail;
+    const flow=pedestrianFlow(()=>true),dt=1/30;
+    const make=(id,side)=>({npc:{uuid:'passer-'+id},x:side*.08,y:1,z:side*2.64,
+      yaw:side<0?0:Math.PI,hs0:id,hs:1,gaitMode:1,gesture:'none'});
+    const a=make(7,-1),b=make(8,1),order=reverse?[b,a]:[a,b],pos={x:0,y:1,z:0};
+    if (cross) Object.assign(b,{x:2.6,z:.08,yaw:-Math.PI/2});
+    const game={worldFrames:0,st:{mode:'walk',pos,yaw:0},
+      camera:{position:pos,quaternion:{x:0,y:0,z:0,w:1},aspect:1.6,fov:60},
+      manifest:{origin:{lat:37,lon:127,kx:88000,kz:111000}},
+      npc:{active:order,crowd:[],visualPose:()=>[0,0,game.worldFrames*dt,0]}};
+    const frames=[],looks=[];
+    for (let i=0;i<99;i++) {
+      flow.frame(order,dt);
+      for (const p of order) {
+        const speed=p===a?1.21:1.28;
+        const west=cross && p===b;
+        const {fx,fz,scale}=flow.steer(p,west?-1:0,west?0:p===a?1:-1,speed,dt);
+        p.x+=fx*dt*speed*scale;
+        p.z+=fz*dt*speed*scale;
+        const yaw=Math.atan2(fx,fz)-p.yaw;
+        p.yaw+=Math.atan2(Math.sin(yaw),Math.cos(yaw))*7*dt;
+      }
+      game.worldFrames++;
+      if (interrupt) interrupt(i,a,b,game);
+      detail?.frame(game.npc,dt);
+      const sample=worldFrame(game);
+      assert.equal(faceBlock(sample).length,88);
+      if (i===39) {
+        const original=structuredClone(order);
+        assert.deepEqual(worldFrame(game),sample,'read twice on the same simulation tick');
+        assert.deepEqual(order,original);
+        assert.ok(!JSON.stringify(sample).includes('passer-'));
+      }
+      frames.push([a.x,a.z,b.x,b.z]);
+      const faces=sample.faces.map(f=>f.slice(1,4));
+      looks.push(reverse?faces.reverse():faces);
+    }
+    return {frames,looks};
+  } finally { delete globalThis.__koopDetail; }
+}
+const quiet=pose=>pose.every(n=>!n);
+const reference=passing('shared',false);
+assert.ok(reference.looks.flat().every(quiet));
+assert.deepEqual(passing('mini',false),reference);
+for (const name of ['full','ultra']) {
+  const {frames,looks}=passing(name,false);
+  assert.deepEqual(frames,reference.frames);
+  assert.deepEqual(passing(name,true),{frames,looks},'neither role depends on who was drawn first');
+  const first=looks.findIndex(([face])=>!quiet(face));
+  const reply=looks.findIndex(([,face])=>!quiet(face));
+  assert.ok(first>0 && reply>=first+4 && reply<=first+9);
+  assert.ok(looks.some(([a,b])=>a[0]>.1 && b[0]>.1 && b[1]>.59));
+  assert.ok(looks.every(([a])=>a[1]===0),'one answering nod');
+  assert.ok(looks.slice(65).flat().every(quiet),'eyes ahead once past');
+  const atCorner=passing(name,false,null,true);
+  assert.deepEqual(atCorner,passing(name,true,null,true));
+  assert.ok(atCorner.looks.some(([a,b])=>a[0]>.1 && b[0]<-.1),'look across a crossing path');
+  assert.ok(atCorner.looks.slice(65).flat().every(quiet));
+}
+// A missing partner, a different level, an interruption, another body
+// or a new occupant of a pooled slot must release both faces.
+for (const change of [
+  b=>{ b.xg=1; },
+  b=>{ b.lrT=1; },
+  b=>{ b._rd=1; },
+  b=>{ b.nodWeight=.3; },
+  b=>{ b.stall={}; },
+  b=>{ b.gesture='phone'; },
+  b=>{ b.act={name:'photo'}; },
+  b=>{ b.npc={uuid:'replacement'}; },
+  b=>{ b.y+=2; },
+  b=>{ b.z+=24; },
+  (b,game)=>{ game.st.pos.x+=23; },
+  (b,game)=>{ game.npc.life={n:{uuid:'another-owner'}}; }
+]) {
+  const {looks}=passing('full',false,(i,a,b,g)=>{ if (i===38) change(b,g); });
+  assert.ok(looks.slice(0,38).flat().some(face=>!quiet(face)));
+  assert.ok(looks.slice(38).flat().every(quiet));
+}
+console.log('[PASS] Passing walkers exchange a glance once, then yield to the original poses');
 await import('./test-conversations.mjs');

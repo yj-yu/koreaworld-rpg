@@ -129,6 +129,7 @@ def main():
                  ['김책시장 북쪽 기와골목', 'Tiled Lane, Kimchaek', 40.674811821, 129.180690249, 'l'],
                  ['청진청년공원 호수', 'Chongjin Youth Park Lake', 41.781728235, 129.803685313, 'l'],
                  ['청진해수욕장', 'Chongjin Beach', 41.779218773, 129.809121327, 'l'],
+                 ['신안주청년역', 'Sinanju Chongnyon Station', 39.601709734, 125.604010494, 'l'],
                  ['라진 해안공원', 'Haean Park, Rajin', 42.243789914, 130.301806734, 'l'],
                  ['대홍단 감자밭', 'Potato Fields, Taehongdan', 42.013001718, 128.851070906, 'l'],
                  ['신도군 비단섬 갈대밭 (위치 추정)', 'Reed beds on Pidan Island, Sindo (approximate location)', 39.822699776, 124.227759186, 'l'],

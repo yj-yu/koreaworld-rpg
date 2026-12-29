@@ -84,7 +84,10 @@ export function loadBoard(data, id, context) {
 }
 
 async function board(data, id, context, pages) {
-  const [first, hash] = data.pages.findLast(([start]) => start <= id);
+  if (!integer(id, 0, data.places.length - 1)) throw Error('Invalid coach stop');
+  let index = data.pages.length - 1;
+  while (index > 0 && data.pages[index][0] > id) index--;
+  const [first, hash] = data.pages[index];
   const request = pages?.get(hash) ?? load(hash, context);
   pages?.set(hash, request);
   const page = await request;

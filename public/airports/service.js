@@ -83,7 +83,10 @@ export function boardRow(field,t,run,i) {
 }
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>x*x*(3-2*x);
-const mix=(p,q,f)=>p.map((v,i)=>v+(q[i]-v)*f);
+const lerp=(a,b,f)=>a+(b-a)*f;
+const mix=(p,q,f)=>[lerp(p[0],q[0],f),lerp(p[1],q[1],f)];
+// A bend needs just its final sample, not two intermediate point arrays.
+const quadratic=(a,b,c,f)=>lerp(lerp(a,b,f),lerp(b,c,f),f);
 const length=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
 
 // Follow the painted apron, parallel taxiway and first runway connector.
@@ -105,21 +108,27 @@ function taxiway(t) {
   const hairpin=(t.door-10)*via>0 && Math.abs(via)>Math.abs(along);
   if(!t.hub && !t.remote && (t.shell || Math.abs(t.door-10)>20 && !hairpin))pts.push(ramp);
   for(const p of [...(t.hub?[]:[attach]),point(link,0),point(r,90),point(r,155)])
-    if(length(pts.at(-1),p)>1)pts.push(p);
+    if(length(pts[pts.length-1],p)>1)pts.push(p);
 
   // Accelerate at a constant rate on straights, braking before a bend
   // and limiting angular speed even on a short spur.
   // The remote stands at Gunsan and Wonju retain a transfer over town.
   const first=t.remote?1:0;
-  const path=[{p:pts[first],v:0,time:0}],accel=24,cap=106;
-  function add(p,v) {
-    const prev=path.at(-1), d=length(prev.p,p);
+  // Store coordinates directly on the timed samples. A flight keeps
+  // both taxiways live all the way to the destination stand.
+  const path=[{x:pts[first][0],z:pts[first][1],v:0,time:0}],accel=24,cap=106;
+  function add([x,z],v) {
+    const prev=path[path.length-1], dx=x-prev.x,dz=z-prev.z,d=Math.hypot(dx,dz);
     if(d<.001)return;
     const top=Math.min(cap,Math.sqrt(accel*d+(prev.v**2+v**2)/2));
     const start=(top*top-prev.v**2)/(2*accel),end=(top*top-v*v)/(2*accel);
-    if(start>.001)path.push({p:mix(prev.p,p,start/d),v:top,time:prev.time+(top-prev.v)/accel});
-    if(d-start-end>.001)path.push({p:mix(prev.p,p,1-end/d),v:top,time:path.at(-1).time+Math.max(0,d-start-end)/top});
-    path.push({p,v,time:path.at(-1).time+2*length(path.at(-1).p,p)/(path.at(-1).v+v||1)});
+    if(start>.001)path.push({x:prev.x+dx*(start/d),z:prev.z+dz*(start/d),v:top,time:prev.time+(top-prev.v)/accel});
+    if(d-start-end>.001) {
+      const f=1-end/d;
+      path.push({x:prev.x+dx*f,z:prev.z+dz*f,v:top,time:path[path.length-1].time+(d-start-end)/top});
+    }
+    const last=path[path.length-1];
+    path.push({x,z,v,time:last.time+2*Math.hypot(last.x-x,last.z-z)/(last.v+v||1)});
   }
   for(let i=first+1;i<pts.length-1;i++) {
     const a=pts[i-1],b=pts[i],c=pts[i+1],u=length(a,b),v=length(b,c);
@@ -128,12 +137,13 @@ function taxiway(t) {
     const speed=Math.min(15,radius*.46);
     add(p,speed);
     for(let j=1;j<=24;j++){
-      const f=j/24, at=mix(mix(p,b,f),mix(b,q,f),f);
-      path.push({p:at,v:speed,time:path.at(-1).time+length(path.at(-1).p,at)/speed});
+      const f=j/24, last=path[path.length-1];
+      const x=quadratic(p[0],b[0],q[0],f),z=quadratic(p[1],b[1],q[1],f);
+      path.push({x,z,v:speed,time:last.time+Math.hypot(last.x-x,last.z-z)/speed});
     }
   }
-  add(pts.at(-1),0);
-  const duration=path.at(-1).time;
+  add(pts[pts.length-1],0);
+  const duration=path[path.length-1].time;
   // The same path is sampled in both directions and after arbitrary
   // time jumps. Keep the lookup independent of the previous frame.
   function segmentAt(time) {
@@ -156,15 +166,15 @@ function taxiway(t) {
     const i=segmentAt(left),j=segmentAt(right);
     const a=path[i-1],b=path[i],c=path[j-1],d=path[j];
     const f=fraction(a,b,left),g=fraction(c,d,right);
-    const x=a.p[0]+(b.p[0]-a.p[0])*f,z=a.p[1]+(b.p[1]-a.p[1])*f;
-    return Math.atan2(c.p[0]+(d.p[0]-c.p[0])*g-x,c.p[1]+(d.p[1]-c.p[1])*g-z);
+    return Math.atan2(lerp(c.x,d.x,g)-lerp(a.x,b.x,f),lerp(c.z,d.z,g)-lerp(a.z,b.z,f));
   }
   const startHeading=bearing(0);
   function pose(sec) {
     const s=sec-6;
     if(s>=0){
       const i=segmentAt(s),a=path[i-1],b=path[i];
-      return {pos:mix(a.p,b.p,fraction(a,b,s)),yaw:bearing(s)};
+      const f=fraction(a,b,s);
+      return {pos:[lerp(a.x,b.x,f),lerp(a.z,b.z,f)],yaw:bearing(s)};
     }
     const turn=startHeading-t.ry;
     return {pos:mix(stand,push,ease(clamp((sec-1.6)/4.4))),

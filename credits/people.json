@@ -275,7 +275,7 @@
       "name": "eetaekim",
       "github": "eetaekim",
       "kind": "human",
-      "match": ["713d53fb28315a38"],
+      "match": ["713d53fb28315a38", "782e0c20dd5cb15a"],
       "notes": [
         {
           "date": "2026-12-12",
@@ -623,6 +623,13 @@
       "github": "YeonwooSung",
       "kind": "human",
       "match": ["11c3a1db8a198b72"]
+    },
+    {
+      "id": "codex",
+      "name": "codex",
+      "github": "codex",
+      "kind": "human",
+      "match": ["36ff0f7ce728f9e5"]
     }
   ]
 }

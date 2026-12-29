@@ -16,7 +16,11 @@ export function planRailTrip(a, b, data) {
       for (const right of b.lines) {
         const end = right.seconds[right.st.indexOf(b)];
         for (let i = 0; i < left.st.length; i++) {
-          const j = right.st.indexOf(left.st[i]);
+          // Most calls are local stops. Only a shared station can offer
+          // a change. Keep the departure line's order for equal times.
+          const stop = left.st[i];
+          if (stop.lines.length < 2 || !stop.lines.includes(right)) continue;
+          const j = right.st.indexOf(stop);
           if (j < 0) continue;
           const time = Math.abs(left.seconds[i] - start) + data.transfer + Math.abs(end - right.seconds[j]);
           if (time < best) {

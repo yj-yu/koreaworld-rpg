@@ -176,5 +176,11 @@ export function parkedJets(T,craft,root,stands) {
 
 let pack;
 export function loadParkedJets() {
-  return pack ||= loadCraft('airliner').then(prepare).catch(e=>{pack=null;throw e;});
+  if(pack)return pack;
+  // All visits share this download. A connection stalled after the headers
+  // must release it so runtime.js can retry without rebuilding the hall.
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),15000);
+  return pack=loadCraft('airliner',{signal:controller.signal}).then(prepare)
+    .catch(e=>{pack=null;throw e;}).finally(()=>clearTimeout(timer));
 }

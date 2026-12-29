@@ -22,8 +22,8 @@ export function decode(raw) {
   }
   return out;
 }
-async function unpack(name) {
-  const r = await fetch(new URL(`../craft/${name}.bin`, import.meta.url));
+async function unpack(name, options) {
+  const r = await fetch(new URL(`../craft/${name}.bin`, import.meta.url), options);
   if (!r.ok) throw Error(name + ' ' + r.status);
   return decode(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
 }
@@ -31,8 +31,9 @@ async function unpack(name) {
  * 이름(plane, heli, heli-police, heli-medic, heli-119, airliner, para, stage1, stage2)으로 받기. 일반과 멀리 버전이 들어 있다.
  * 디테일한 버전(이름-fine.bin)은 메시마다 붙은 fine() 을 처음 부를 때 한 번만 받는다. 저화질 기기는 부르지 않으므로 받지 않는다
  */
-export async function loadCraft(name) {
-  const d = await unpack(name); let more;
+export async function loadCraft(name, options) {
+  // A caller's initial request deadline must not cancel later detail loads.
+  const d = await unpack(name, options); let more;
   const fine = pick => () => (more ||= unpack(name + '-fine')).then(pick);
   if (d.body) d.body.fine = fine(f => f.body); if (d.glass) d.glass.fine = fine(f => f.glass);
   for (const p of d.parts) p.mesh.fine = fine(f => f.parts.find(q => q.name === p.name).mesh);

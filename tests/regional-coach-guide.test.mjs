@@ -89,6 +89,26 @@ test('stop lists reject stale or unsafe content and exclude arrival-only points'
   }
 });
 
+test('coach boards at both edges of every page work without Array.findLast', async t => {
+  const pages = data.pages.slice();
+  pages.findLast = undefined;
+  const legacy = { ...data, pages };
+  const context = { signal: new AbortController().signal, assetUrl: path => path };
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  for (const [first, hash] of pages) {
+    const text = page(hash);
+    const boards = JSON.parse(text);
+    globalThis.fetch = async url => {
+      assert.equal(url, 'korea/coach-links/' + hash + '.json');
+      return new Response(text);
+    };
+    for (const offset of [0, boards.length - 1]) {
+      assert.deepEqual(await loadBoard(legacy, first + offset, context), boards[offset]);
+    }
+  }
+});
+
 test('one bounded board request via the configured asset host, with cancellation', async t => {
   const id = nearbyStops(data, anchor)[0].id;
   assert.equal(data.places[id][0], '평창');

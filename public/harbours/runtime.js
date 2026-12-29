@@ -229,7 +229,7 @@ export function createHarbours({ THREE, scene, boats }) {
       }
       shade(0); jump = null;
       if (J.from) consume(J.from);
-      ride = J.ashore ? null : { P, stage: q.stage, pose: p, n: q.n, at: [J.b, J.y, J.a] };
+      ride = J.ashore ? null : { P, g, owner: S0, stage: q.stage, pose: p, n: q.n, at: [J.b, J.y, J.a] };
       if (J.ashore) say('{to}에 도착했어요.', { to: nm(P) });
     }
   }
@@ -265,7 +265,16 @@ export function createHarbours({ THREE, scene, boats }) {
     say('배 안에서 {to} 승선권을 샀어요. {n}원', { to: nm(other(P)), n: won(n) });
   }
   function passenger(dt) {
-    const g = G(), S0 = g?.st; if (!S0?.pos) return; if (jump) return carryOver(dt);
+    const g = G(), S0 = g?.st;
+    // A saved deck pose belongs to the player who boarded. A new session
+    // or vehicle must not inherit the crossing, even during a local landing.
+    if (ride && (ride.g !== g || ride.owner !== S0 || S0?.mode !== 'walk')) {
+      ride = null;
+      if (jump) { jump = null; shade(0); }
+      return;
+    }
+    if (!S0?.pos) return;
+    if (jump) return carryOver(dt);
     // after a pause (hidden tab, long hitch) the boat has gone on without its passenger: bring them back to their place on it
     if (ride?.pose && S0.mode === 'walk') {
       const R = ride, q = now(R.P.l), b = poseAt(R.P.l, R.P.e, q), a = R.pose;
@@ -305,7 +314,7 @@ export function createHarbours({ THREE, scene, boats }) {
       if (q === ride?.P) break;
     }
     if (!P) { ride = null; return; }
-    if (!ride || ride.P !== P) { ride = { P, stage: st.stage, paid: false }; if (st.stage === 'quay' && has(P)) say('{to}행 배에 탔어요. 곧 출항해요.', { to: nm(other(P)) }); }
+    if (!ride || ride.P !== P) { ride = { P, g, owner: S0, stage: st.stage, paid: false }; if (st.stage === 'quay' && has(P)) say('{to}행 배에 탔어요. 곧 출항해요.', { to: nm(other(P)) }); }
     const to = nm(other(P));
     // A background tab can skip the entire fare check at gangway closure.
     const departing = st.stage === 'out' || st.stage === 'quay' && st.left < IN - 1;
@@ -353,7 +362,7 @@ export function createHarbours({ THREE, scene, boats }) {
   const api = {
     ports, landings, river, skew: 0, now, clock, get ticket() { return ticket; }, get ride() { return ride; }, get jump() { return jump; }, goes: P => goes(P.l, now(P.l)), buy,
     update(dt, Pl, tod) {
-      if (!Pl) return; const g = G(); let any = false; mat.userData.lit.value = litAt(tod);
+      if (disposed || !Pl) return; const g = G(); let any = false; mat.userData.lit.value = litAt(tod);
       if (!asked && g?.interact?.register) { asked = true; g.interact.register({ near }); }
       passenger(dt); // may take the player to the other harbour, so before the distances below
       for (const P of ports) {
@@ -374,7 +383,7 @@ export function createHarbours({ THREE, scene, boats }) {
       landings.update(dt, Pl); river.update(dt, Pl);
       if (any) clock.sync();
     },
-    dispose() { disposed = true; pending = null; ride = null; landings.dispose(); river.dispose(); for (const P of ports) { free(P); if (P.steer) steer(P, null); } mat.dispose(); shade(0); },
+    dispose() { disposed = true; pending = null; ride = jump = null; landings.dispose(); river.dispose(); for (const P of ports) { free(P); if (P.steer) steer(P, null); } mat.dispose(); shade(0); },
   };
   if (G()) G().harbours = api;
   return api;

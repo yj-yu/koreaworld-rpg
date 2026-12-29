@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {mock} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as T from '../src/three-ns.js';
@@ -14,11 +15,31 @@ const full=[craft.body,craft.glass,...craft.parts.map(p=>p.mesh)].filter(Boolean
 const saved=globalThis.fetch;
 let requests=0;
 try{
-  globalThis.fetch=async url=>{
+  mock.timers.enable({apis:['setTimeout']});
+  let stalled, loaded;
+  globalThis.fetch=async (url,{signal}={})=>{
     if(++requests===1)throw Error('offline');
+    if(requests===2){
+      stalled=signal;
+      // Headers and the start of the gzip stream arrive, then no more bytes.
+      return new Response(new ReadableStream({
+        start(controller){
+          controller.enqueue(bytes.subarray(0,16));
+          signal?.addEventListener('abort',()=>controller.error(signal.reason),{once:true});
+        }
+      }));
+    }
+    loaded=signal;
     return new Response(bytes);
   };
   await assert.rejects(loadParkedJets(),/offline/);
+  const waiting=loadParkedJets();
+  assert.equal(waiting,loadParkedJets(),'a second airport shares the incomplete request');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(stalled?.aborted,false);
+  mock.timers.tick(15000);
+  assert.ok(stalled.aborted,'a stalled body must release the shared request');
+  await assert.rejects(waiting,{name:'AbortError'});
   const [pack,again]=await Promise.all([loadParkedJets(),loadParkedJets()]);
   assert.equal(pack,again);
   assert.deepEqual(Object.keys(pack).sort(),['col','idx','norm','pos']);
@@ -39,8 +60,11 @@ try{
     jet.material.dispose();
     jet.dispose();
   }
-  assert.equal(requests,2,'one retry, no requests between airports');
+  mock.timers.tick(15000);
+  assert.equal(loaded.aborted,false,'completed model has no active timeout');
+  assert.equal(requests,3,'retry once each after offline and stalled requests');
   console.log('[PASS] Parked aircraft buffers across visits',full,'→',size(pack),'bytes');
 }finally{
+  mock.timers.reset();
   globalThis.fetch=saved;
 }

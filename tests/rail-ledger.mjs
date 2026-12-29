@@ -45,6 +45,28 @@ for (const s of list) {
   assert.equal(nextStamp(s, entries, complete), undefined);
 }
 assert.equal(JSON.stringify(save), untouched);
+// A nearer line can win, but an equal-distance line must not replace the first.
+{
+  const [far, left, right, transfer, skipped] = list.filter(s => s !== origin);
+  const hub = { lines: [] };
+  const first = { st: [far, left, hub, right] };
+  const second = { st: [hub, skipped, transfer] };
+  hub.lines.push({ st: [far] }, first, second);
+  const probes = [];
+  const profiles = { has(s) { probes.push(s); return s !== skipped && entries.has(s); } };
+  const stamps = {};
+  assert.deepEqual(nextStamp(hub, profiles, stamps), { station: left, line: first, hops: 1 });
+  assert.deepEqual(probes, [left]);
+  stamps[left.name] = 1;
+  assert.deepEqual(nextStamp(hub, profiles, stamps), { station: right, line: first, hops: 1 });
+  stamps[right.name] = 1;
+  assert.deepEqual(nextStamp(hub, profiles, stamps), { station: far, line: first, hops: 2 });
+  stamps[far.name] = 1;
+  assert.deepEqual(nextStamp(hub, profiles, stamps), { station: transfer, line: second, hops: 2 });
+  stamps[transfer.name] = 1;
+  assert.equal(nextStamp(hub, profiles, stamps), undefined);
+}
+
 const target = nextStamp(origin, entries, save.rail).station;
 assert(rail.stamp(target.x, target.z, 1200).stamped.includes(target));
 assert.equal(save.rail[target.name], 1200);

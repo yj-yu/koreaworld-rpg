@@ -1021,6 +1021,14 @@ In dry autumn weather between 6 am and 7 pm, look for the rows of kernels along 
 
 Search for **Namyang Farm, Onsong**. On dry days, geese peck at grain beside a trough and the red double doors of the storehouse. Walk closer and they raise their heads and back away. Give them room and they return. In autumn, look for rice stacks beside the cabbages. The gaps in the brush fence lead to nine white houses with blue trim and ears of maize drying on the roofs.
 
+### 안주 신안주청년역 / Sinanju Chongnyon Station, Anju
+
+**신안주청년역**을 찾으면 광장 건너편에 붉은 글자 여섯 자가 보인다. 맑은 낮에는 계단 왼편 짐수레 옆에 종이꾸러미를 든 사람이 서 있다. 여섯 단을 올라 매표창구 사이를 지나면 승강장이다. 흰 화단을 돌아보면 뒤쪽 벽에는 ‘신안주’ 세 글자만 붙어 있다. 해가 지면 통로 천장과 문설주에 불이 들어온다.
+
+Search for **Sinanju Chongnyon Station**. Look for the six red letters across the square. On a dry day, a passenger with a paper parcel waits beside the cart to the left of the steps. Climb six steps and walk between the ticket windows onto the platform. Turn by the white planters to read the shorter name on the wall facing the tracks. Lamps above the passage and beside the doors come on in the evening.
+
+[역의 앞뒤 사진과 추정한 부분 / Photographs and estimates](NORTH_PHOTOS.md#sinanju-station)
+
 ### 라진 해안공원 북문 / North entrance to Haean Park in Rajin
 
 **라진 해안공원**을 검색하면 라진광장에서 바다로 가는 길에 선다. 푸른 기와지붕 세 채 아래로 걸어 들어가면 두 줄의 기둥 사이로도 지날 수 있다. 공원 쪽에서 돌아보면 양옆 처마 위로 솟은 가운데 용마루가 보인다.

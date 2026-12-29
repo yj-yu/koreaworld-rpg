@@ -1268,6 +1268,18 @@ The shop address is inferred. We matched the road and the spacing of the buildin
 
 The model follows the [building outlines south of the Tumen](https://www.openstreetmap.org/#map=18/42.9463/129.8539). The 10 m Sentinel-2 scenes locate groups of buildings and fields only. Farm boundaries, building use, windows, doors, roof heights, bird count, fences and planting positions are estimates. Crop and threshing dates follow the game seasons.
 
+<a id="sinanju-station"></a>
+
+### 안주 신안주청년역 / Sinanju Chongnyon Station, Anju
+
+[광장 쪽 정면](https://www.flickr.com/photos/kernbeisser/3356186902/)과 [앞마당 사진](https://commons.wikimedia.org/wiki/File:Train_station_of_Sinanju.jpg)을 보고 역 이름을 받치는 철제 틀과 바퀴 달린 짐수레를 만들었다. [선로 쪽 사진](https://commons.wikimedia.org/wiki/File:Sinanju_Chongnyon_Station.jpg)에서는 ‘신안주’ 세 글자의 간격, 둥근 아치 두 개가 있는 문, 지붕의 확성기와 흰 화단을 살폈다. [역을 지나는 사람](https://commons.wikimedia.org/wiki/File:Sinanju_Station_01.JPG)의 가방과 꾸러미를 참고해 익명의 승객을 만들었다. 인물화는 명암과 옷깃을 단순화했고 긴 문구는 인명을 빼고 줄였다.
+
+위치는 [역 건물](https://www.openstreetmap.org/way/378041859), [광장](https://www.openstreetmap.org/way/1415628657), [승강장 덮개](https://www.openstreetmap.org/way/1573653047)를 따랐다. 청천강 쪽으로 뻗은 지붕의 방향과 색은 2025년 9월 21일과 26일, 2026년 5월 14일의 [Sentinel-2 L2A 영상](https://browser.dataspace.copernicus.eu/?zoom=16&lat=39.6015&lng=125.6030)에서 대조했다. 사진과 위성 영상의 시기가 다르다. 옛 사진의 육교는 지금의 덮개와 어떻게 이어지는지 확인하기 어려워 넣지 않았다. 건물 높이, 승강장 가장자리, 덮개의 경사와 철골, 내부 동선과 매표창구, 조명과 짐의 위치는 추정이다.
+
+The square has [a steel sign rack](https://www.flickr.com/photos/kernbeisser/3356186902/) and [a handcart](https://commons.wikimedia.org/wiki/File:Train_station_of_Sinanju.jpg). The [platform view](https://commons.wikimedia.org/wiki/File:Sinanju_Chongnyon_Station.jpg) shows the short name, paired arches, loudspeakers and white planters. A [satchel and a parcel](https://commons.wikimedia.org/wiki/File:Sinanju_Station_01.JPG) inspired the anonymous passenger. The panel above the doors is an anonymous sketch. The long inscription was shortened to omit names.
+
+The station, square and canopy follow the OpenStreetMap ways linked above. Copernicus Sentinel-2 L2A scenes of 21 and 26 September 2025 and 14 May 2026 (tile 51SYD) helped check the colour and direction of the long roof. The photographs predate the satellite views. The connection between the old footbridge and the current canopy is unclear, so the bridge is omitted. Heights, platform edges, roof pitch, steel frames, the walk through the building, ticket windows, lighting and luggage positions are estimates.
+
 <a id="haean-gate"></a>
 
 ### 라진 해안공원 입구 / Haean Park entrance, Rajin

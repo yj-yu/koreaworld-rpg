@@ -30,14 +30,19 @@ export function latest(graph, query) {
   return scan(graph, query).map(journey);
 }
 
-// Nearby endpoints share a scan per destination. The single-origin cutoff
-// is unsafe there: a later departure at one station says nothing about another.
-function scan(graph, { from, to, weekday, minute, mode = 'any', transfers = 2, maxWalk = 750 }, origins) {
-  const { n, paths, offset, entries, rowAt, rail } = graph;
+function validate(n, { from, to, weekday, minute, mode = 'any', transfers = 2, maxWalk = 750 }) {
   for (const [v, max] of [[from, n - 1], [to, n - 1], [weekday, 6], [minute, 1439], [transfers, 3], [maxWalk, 750]]) {
     if (!Number.isInteger(v) || v < 0 || v > max) throw RangeError('Invalid journey');
   }
   if (!['coach', 'rail', 'any'].includes(mode)) throw RangeError('Invalid mode');
+}
+
+// Nearby endpoints share a scan per destination. The single-origin cutoff
+// is unsafe there: a later departure at one station says nothing about another.
+function scan(graph, query, origins) {
+  const { n, paths, offset, entries, rowAt, rail } = graph;
+  validate(n, query);
+  const { from, to, weekday, minute, mode = 'any', transfers = 2, maxWalk = 750 } = query;
   if (!origins && from === to) return [];
   const floor = minute - 1440, results = [];
   // Separate labels prevent consecutive walks. Only a vehicle can begin
@@ -94,9 +99,60 @@ function scan(graph, { from, to, weekday, minute, mode = 'any', transfers = 2, m
   return results.reverse();
 }
 
+// A direct alternative only needs the incoming calls of each destination.
+// Keep the latest occurrence per origin, then build legs for the three
+// winners without allocating station-wide labels or rescanning the route.
+function directOptions({ offset, entries, rowAt, rail }, query, origins, targets) {
+  const { weekday, minute } = query, floor = minute - 1440;
+  const best = new Map(), options = [];
+  for (const [to, toMeters] of targets) {
+    best.clear();
+    for (let k = offset[to] * 2; k < offset[to + 1] * 2; k += 2) {
+      const row = rowAt(entries[k]), j = entries[k + 1], { calls, base } = row;
+      let start;
+      for (let i = j - 3; i >= 0; i -= 3) {
+        const from = base + calls[i];
+        if (!origins.has(from) || from === to || (from === query.from && to === query.to)) continue;
+        // The latest service meeting the deadline is shared by all
+        // earlier calls. Avoid a calendar lookup on unrelated lines.
+        start ??= previousRun(row, weekday, floor - calls[i + 2], minute - calls[j + 1]);
+        const depart = start + calls[i + 2];
+        if (depart < floor) break;
+        const prior = best.get(from);
+        if (prior && prior.depart >= depart) continue;
+        best.set(from, { from, to, fromMeters: origins.get(from), toMeters, depart, row, i, j, start });
+      }
+    }
+    // Match the reverse scan's order for exact departure and distance ties.
+    if (!best.size) continue;
+    options.push(...Array.from(best.values()).reverse());
+    options.sort(rank);
+    if (options.length > 3) options.length = 3;
+  }
+  return options.map(({ from, to, fromMeters, toMeters, depart, row, i, j, start }) => {
+    const leg = ride(row, i, j, start, to >= rail ? 'rail' : 'coach');
+    return { from, to, fromMeters, toMeters,
+      journey: { depart, arrive: leg.arrive, walking: 0, transfers: 0, legs: [leg] } };
+  });
+}
+
+const distance = p => p.fromMeters + p.toMeters;
+const rank = (a, b) => b.depart - a.depart || distance(a) - distance(b);
+
+// An incoming line may be out of service for the entire search window.
+function hasArrival({ offset, entries, rowAt }, to, { weekday, minute }) {
+  for (let k = offset[to] * 2; k < offset[to + 1] * 2; k += 2) {
+    const row = rowAt(entries[k]), j = entries[k + 1];
+    const earliest = minute - 1440 - row.calls[j - 1];
+    if (previousRun(row, weekday, earliest, minute - row.calls[j + 1]) !== -Infinity) return true;
+  }
+  return false;
+}
+
 // As with departure alternatives, the deadline applies at the substitute
 // terminal. Distances to the requested stops are shown separately.
 export function nearbyDeadlines(data, graph, query) {
+  validate(graph.n, query);
   if (query.from === query.to) return [];
   function nearby(id, opposite) {
     const [, x, z] = data.stops[id];
@@ -115,7 +171,12 @@ export function nearbyDeadlines(data, graph, query) {
   if (!origins.size) return options;
   const targets = [...nearby(query.to, query.from)].filter(([id]) => graph.offset[id] < graph.offset[id + 1])
     .sort((a, b) => a[1] - b[1] || Number(b[0] === query.to) - Number(a[0] === query.to));
-  for (const [to, toMeters] of targets.slice(0, 8)) {
+  if (query.transfers === 0) return directOptions(graph, query, origins, targets);
+  let remaining = 8;
+  for (const [to, toMeters] of targets) {
+    if (!remaining) break;
+    if (targets.length > 8 && !hasArrival(graph, to, query)) continue;
+    remaining--;
     const seen = new Set();
     for (const label of scan(graph, { ...query, to }, origins)) {
       const from = label.id;
@@ -124,8 +185,7 @@ export function nearbyDeadlines(data, graph, query) {
       options.push({ from, to, fromMeters: origins.get(from), toMeters, depart: label.time });
     }
   }
-  const distance = p => p.fromMeters + p.toMeters;
-  options.sort((a, b) => b.depart - a.depart || distance(a) - distance(b));
+  options.sort(rank);
   // Reconstruct only the shortlist. A shared scan can include a walk
   // back to the chosen origin or select a different equal-time connection.
   const found = [];

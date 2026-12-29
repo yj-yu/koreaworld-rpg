@@ -226,6 +226,7 @@ export function createFerries({ THREE, scene, assetUrl }) {
   // A map change may replace the active collider before this scene closes.
   let owner = null;
   const registered = [];
+  let awaySeconds = 0;
   function bindSolids(next) {
     if (next === owner) return false;
     for (const body of registered) owner.remove(body);
@@ -367,9 +368,13 @@ export function createFerries({ THREE, scene, assetUrl }) {
         const ang = [1, -1].map(k => { const e = k > 0 ? 'a' : 'b', to = Math.asin(max(-0.3, min(0.35, (RAMP.y + bob - r.tip[e]) / RAMP.len))); return st.at === e ? UP + (to - UP) * down * down * (3 - 2 * down) : UP; });
         if (solids) {
           body = bodies.get(r);
-          if (!body || changed) {
+          if (!body) {
             bodies.set(r, body = solids.add(SHAPES.carFerry.map((p, k) => k > 1 ? p : { ...p }), 'carFerry', id));
             body.cars = Object.assign(solids.add([]), { pool: [] });
+            registered.push(body, body.cars);
+          } else if (changed) {
+            // move() needs the last pose to carry riders through this frame.
+            solids.list.push(body, body.cars);
             registered.push(body, body.cars);
           }
           solids.move(body, fx, bob, fz, sin(yaw), cos(yaw)); body.seen = true;
@@ -483,6 +488,14 @@ export function createFerries({ THREE, scene, assetUrl }) {
       if (b.on && veh && !veh.driving && onDeck(b, veh.p)) recoverParkedCar(r, veh);
       b.on = b.cars.on = false;
       if (changed) bodies.delete(r);
+    }
+    // Keep ramps warm for short detours, then stop inland collision queries
+    // from visiting every landing and inactive hull from the last crossing.
+    awaySeconds = !nearRoute && registered.length ? awaySeconds + dt : 0;
+    if (awaySeconds >= 30) {
+      bindSolids(null);
+      bodies.clear();
+      awaySeconds = 0;
     }
     SM.visible = lastSlip >= 0;
     if (SM.visible) sg.setDrawRange(firstSlip * slipVertices, (lastSlip - firstSlip + 1) * slipVertices);

@@ -107,7 +107,7 @@ export function kit(shade) {
       return Array.from({ length: seg }, (_, j) => { const a = j / seg * 2 * PI, n = [0, 1, 2].map(k => u[k] * cos(a) + v[k] * sin(a)); return vertex(p.map((q, k) => q + n[k] * R), n, hex); });
     });
     for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < seg; j++) { const k = (j + 1) % seg; idx.push(rings[i][j], rings[i][k], rings[i + 1][k], rings[i][j], rings[i + 1][k], rings[i + 1][j]); }
-    if (cap) for (const [ring, a, b] of [[rings[0], 0, 1], [rings.at(-1), points.length - 1, points.length - 2]]) {
+    if (cap) for (const [ring, a, b] of [[rings[0], 0, 1], [rings[rings.length - 1], points.length - 1, points.length - 2]]) {
       const n = unit(sub(points[a], points[b])), ids = ring.map(i => vertex([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], n, hex));
       for (let j = 1; j + 1 < seg; j++) idx.push(...a ? [ids[0], ids[j], ids[j + 1]] : [ids[0], ids[j + 1], ids[j]]);
     }

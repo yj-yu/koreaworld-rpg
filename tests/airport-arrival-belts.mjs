@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {Group,Vector3} from '../src/three-ns.js';
+import * as T from '../src/three-ns.js';
+import {cabinShape} from '../public/airports/cabin.js';
 import {airports,local} from '../public/airports/layout.js';
 import {hubOf} from '../public/airports/hub-flights.js';
 import {hubs} from '../public/airports/hub-walk.js';
@@ -7,6 +8,7 @@ import {GROUND} from '../public/airports/hubs.js';
 import {passengerTrip} from '../public/airports/service.js';
 import {boarding,jetX,elbow} from '../public/airports/boarding.js';
 
+const {Group,Vector3}=T;
 const noop=()=>{};
 const destinations=airports.filter(a=>a.code==='GMP'||a.code==='ICN');
 
@@ -77,6 +79,21 @@ function arrive(from,terminal,to,slot,checked=true){
   assert.equal(st.airTrip,next);
   assert.equal(stand.indicators.reclaim,false);
   assert.ok(Math.abs(local(t,pos.x,pos.z)[1]-elbow)<1e-6);
+}
+
+// Older embedded browsers lack Array.at. An actual departure builds both
+// cabin variants, samples the taxiway, then chooses a belt on arrival.
+// A negative service slot wraps to the last belt, not an unknown one.
+{
+  const at=Array.prototype.at;
+  const from=airports.find(a=>a.code==='RSU');
+  try {
+    Array.prototype.at=undefined;
+    for(const airborne of [false,true])assert.ok(cabinShape(T,airborne).triangles>0);
+    for(const to of destinations)arrive(from,from.terminals[0],to,-1);
+  } finally {
+    Array.prototype.at=at;
+  }
 }
 
 let halls=0,terminals=0;

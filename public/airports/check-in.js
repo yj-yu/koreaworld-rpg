@@ -43,7 +43,9 @@ export function regionalCheckIn(time) {
     const at=drop?2*Math.sign(x):near?Math.sign(x):0;
     // A completed scan can outlive its flight while the tab is suspended.
     // Require a fresh approach before printing a different destination.
-    if(at && at===side && pass && time && time.now()>=cutoff){
+    // A bag counter cannot rebook an expired pass, even on first contact.
+    if(at && (drop || at===side) && pass && time && time.now()>=cutoff){
+      side=at;
       held=dwell;
       if(pass.tag)return missed(toast);
       pass=undefined;

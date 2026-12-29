@@ -139,10 +139,13 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
   const kinds=new Set(['sedan','sedan_l','ev','suv','suv_mid','kcar_box','hatch','moto']);
   const stats={ticks:0,tracks:0,queries:0,candidates:0,slowed:0,stops:0,paths:0,turns:0,risks:0,playerYields:0};
   const history=new WeakMap(), cells=new Map(), bins=[];
-  const walkers=budget.level>=2 ? new WeakMap() : null;
   const span=12, key=(x,z)=>x*1048576+z;
   const extent=span*524288;
   let used=0,epoch=0,west,east,north,south;
+  // Resolve the actual neighbour chosen by pedestrianFlow.steer. A
+  // stroller, street prop or far-crowd proxy has no speaking partner here.
+  const walkers=budget.level>=2 ? new WeakMap() : null;
+  let clock=0;
   // Index where each person can walk during the look-ahead. One runner
   // used to widen every driver's search by as much as 24 m on all sides.
   // A track that crosses several cells is tested just once per vehicle.
@@ -191,10 +194,14 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
     stats.ticks++;
     sampleEdge=sample;
     ownOffset=offset;
+    // An empty district must not retain old tracks (and the walker
+    // chains they point to) in bins we no longer visit.
+    for (let i=0;i<used;i++) bins[i].length=0;
     cells.clear();
     used=0;
     epoch++;
     if (!(dt>0 && dt<=.2)) return;
+    clock+=dt;
     west=north=Infinity;
     east=south=-Infinity;
     stride(globalThis.__game,dt);
@@ -212,15 +219,18 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
       let t=history.get(a);
       if (!t) history.set(a,t={});
       if (t.epoch===epoch) continue;
-      // Steering happens after this traffic pass. Link its record once,
-      // so the first step in which two people make room is not lost.
-      if (walkers && t.walk!==a._walk) {
-        t.walk=a._walk;
-        if (t.walk) walkers.set(t.walk,a);
-      }
       const dx=a.x-t.x,dz=a.z-t.z;
       // Reject a teleport, a changed deck, a gap or a new track.
       const ok=t.epoch===epoch-1 && t.id===a.npc?.uuid && dx*dx+dz*dz<=36*dt*dt && Math.abs(a.y-t.y)<1;
+      if (walkers) {
+        if (!ok || t.walk!==a._walk) {
+          if (t.pass) t.pass.over=true;
+          t.nextPass=t.epoch ? clock+.35 : 0;
+          if (a._walk) walkers.set(a._walk,a);
+          t.walk=a._walk;
+        }
+        if (t.pass && (t.pass.over || clock-t.pass.start>1.3)) t.pass=null;
+      }
       t.id=a.npc?.uuid;
       // Use last tick's closest oncoming vehicle. Turning and relaxing
       // follow simulation time, even if several views read the same face.
@@ -461,23 +471,6 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
   const pulse=(age,start,len)=>smooth(1-Math.abs((age-start)*2/len-1));
   const occupied=a=>a.ab || a.kdT>0 || a.sit || a.wv>0 || a.gaitMode<0 || a.grT>0 ||
     a.gesture && a.gesture!=='none' || a.wsPh || a.re || a._crossWalk || a.act;
-  // Two walkers have picked each other for avoidance. Never look at a
-  // proxy, a prop, a companion or someone on a different level.
-  const onFoot=a=>a.gaitMode===1 && !a.st && !a._cp && !a._rd && !a._rb && !a._escort;
-  function passing(a,owner) {
-    const w=a._walk,q=w.by;
-    if (q.by!==w || q.tick!==w.tick || w.pair || q.pair ||
-        !(w.headingX*q.headingX+w.headingZ*q.headingZ<-.4) ||
-        !(w.scale<.98 || q.scale<.98 || Math.abs(w.lean)>.02 || Math.abs(q.lean)>.02)) return;
-    const b=walkers.get(q);
-    if (!b || b===a || b._walk!==q || !b.npc?.uuid || b.npc.uuid===owner || b.npc.uuid===a.npc?.uuid ||
-        !onFoot(a) || !onFoot(b) || b.xg || b.shv ||
-        b.chat || b.say || b.talkT>0 || occupied(b) || risk(b)) return;
-    const first=history.get(a),second=history.get(b);
-    if (first?.epoch!==epoch || second?.epoch!==epoch || first.id!==a.npc?.uuid || second.id!==b.npc.uuid) return;
-    const dx=b.x-a.x,dz=b.z-a.z;
-    if (dx*dx+dz*dz<3.5**2 && Math.abs(a.y-b.y)<.7 && dx*w.headingX+dz*w.headingZ>.15) return b;
-  }
   function exchange(a,time,head,posture,smile,viewer,owner) {
     const id=a.npc?.uuid;
     const talking=a.talkT>0 && a.w;
@@ -485,15 +478,13 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
     const yielding=free && (a.ntX||0)**2+(a.ntZ||0)**2>.025;
     const witness=free && !yielding && fallen && !fallen.ab && fallen.kdT>0 &&
       fallen.shv===contact && !!fallen.npc?.uuid;
-    const passer=free && !yielding && !witness && a._walk?.by && passing(a,owner);
-    const peer=talking || (yielding && viewer) || (witness && fallen) || passer;
+    const peer=talking || (yielding && viewer) || (witness && fallen);
     const other=talking && peer!==viewer;
     let last=exchanges.get(a);
     if (!peer && !last) return;
     const dx=a.x-viewer.x,dz=a.z-viewer.z;
     if (!id || id===owner || !(dx*dx+dz*dz<reach2) || Math.abs(a.y-viewer.y)>2 ||
         occupied(a) || a.xg || a.gaitMode===2 || a.st?.peer || !Number.isFinite(a.yaw) ||
-        (last?.role==='aside' && (!free || !onFoot(a))) ||
         (other && (peer===a || !peer.npc?.uuid || peer.w!==a || !(peer.talkT>0) || occupied(peer)))) {
       if (last) exchanges.delete(a);
       return;
@@ -523,7 +514,7 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
         return;
       }
       const key=peer===viewer ? null : peer.npc.uuid;
-      const role=witness ? (peer.shv.held ? 'help' : 'fall') : yielding ? 'pass' : passer ? 'aside' : a.say ? 'speak' : 'listen';
+      const role=witness ? (peer.shv.held ? 'help' : 'fall') : yielding ? 'pass' : a.say ? 'speak' : 'listen';
       if (!last || last.peer!==key) {
         last={id,owner,peer:key,start:time,at:time,yaw:0,bend:0,joy:0};
         exchanges.set(a,last);
@@ -546,14 +537,6 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
         const k=pulse(age,.04,1.15);
         yaw=(target-head)*.66*k;
         bend=-.036*k;
-      } else if (passer) {
-        // Follow the sidestep briefly. A larger concession from the
-        // other side can earn a small, delayed nod.
-        const me=a._walk,by=passer._walk;
-        yaw=(target-head)*.44*pulse(age,.02+seed*.1,.88);
-        if (last.reply===-Infinity && (by.scale<me.scale-.12 || Math.abs(by.lean)>Math.abs(me.lean)+.16))
-          last.reply=time;
-        bend=.032*pulse(time-last.reply,.08+seed*.08,.56);
       } else {
         const speaking=role==='speak';
         const beat=pulse(age,speaking ? .08 : .42+seed*.25,speaking ? .54 : .72);
@@ -569,7 +552,7 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
         const friendly=other && (peer.mo>0 || peer.nodWeight>.05);
         if (smile>=0 && !(other && peer.mo<0)) joy=Math.max((friendly ? .18 : .08)*beat,.28*reply);
       }
-    } else if (last.role!=='aside') last.role=null;
+    } else last.role=null;
     const follow=1-Math.exp(-(time-last.at)*(peer?10:6));
     last.at=time;
     last.yaw+=(yaw-last.yaw)*follow;
@@ -587,6 +570,72 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
     const q=last.bend===0?posture:tilt<0?Math.min(.49,-tilt/.14):Math.min(.99,.5+tilt/.44);
     return [head+last.yaw*(1-Math.abs(head)/.95),q,smile+last.joy*(1-Math.abs(smile)/.65)];
   }
+  // Walkers have already chosen a passing side. Let the one making
+  // room look over first and the other acknowledge it a beat later.
+  // Only their local faces change. Durations and angles are estimates.
+  function ready(a,t,viewer,owner) {
+    return t?.epoch===epoch && t.id && t.id===a.npc?.uuid && t.id!==owner &&
+      t.walk && t.walk===a._walk && !t.walk.pair && !exchanges.has(a) &&
+      (a.x-viewer.x)**2+(a.z-viewer.z)**2<reach2 && Math.abs(a.y-viewer.y)<2 &&
+      !occupied(a) && !a.st && !a.stall && !a.xg && !a._cp && !a._rd && !a._rb && !a.shv && !a.hH &&
+      !(a.talkT>0 || a.lauW>0 || a.nodWeight>0) && !a.chat && !a.say && !a.hl &&
+      !a.strl && !a._escort && !a.snack && !a.task && !a.drunk && !a.cmp &&
+      (a.ntX||0)**2+(a.ntZ||0)**2<.01 && a.gaitMode===1 &&
+      Number.isFinite(a.yaw) && !risk(a);
+  }
+  const effort=w=>1-w.scale+Math.abs(w.lean)*.6;
+  function acknowledge(a,viewer,owner,head,posture,smile) {
+    const t=history.get(a),w=a._walk;
+    if (!t || !t.pass && !w?.by) return;
+    let pass=t.pass;
+    if (!pass) {
+      if (w.by.by!==w || w.by.tick!==w.tick || t.nextPass>clock || !ready(a,t,viewer,owner)) return;
+      const b=walkers.get(w.by),u=b && history.get(b),q=b?._walk;
+      if (b===a || !u || u.pass || u.nextPass>clock || !ready(b,u,viewer,owner) ||
+          t.id===u.id || w.by!==q) return;
+      const x=b.x-a.x,z=b.z-a.z,d2=x*x+z*z;
+      const ax=w.intentX??w.headingX,az=w.intentZ??w.headingZ;
+      const bx=q.intentX??q.headingX,bz=q.intentZ??q.headingZ;
+      if (!(d2>.75 && d2<10 && Math.abs(a.y-b.y)<.65 &&
+            ax*x+az*z>.15 && bx*x+bz*z<-.15 && ax*bx+az*bz<.25)) return;
+      // A clear crossing or an oncoming walker, never just a queue.
+      const diff=effort(w)-effort(q);
+      if (!(Math.max(effort(w),effort(q))>.025)) return;
+      const first=diff>.04 || Math.abs(diff)<=.04 && t.id<u.id ? a : b;
+      const seed=(Math.imul(a.hs0^b.hs0,2654435761)>>>0)/4294967296;
+      const closing=(t.vx-u.vx)*x+(t.vz-u.vz)*z;
+      const duration=closing>.2 ? Math.max(.70,Math.min(1.1,d2/closing)) : 1;
+      t.pass=u.pass=pass={first:first._walk,second:first===a?q:w,owner,start:clock,seed,duration,
+        nod:Math.abs(diff)>.15 || seed<.3};
+      t.nextPass=u.nextPass=clock+5+seed*4;
+    }
+    if (pass.over) return;
+    const first=pass.first===w,b=walkers.get(first?pass.second:pass.first),u=history.get(b);
+    if (pass.owner!==owner || u?.pass!==pass || !ready(a,t,viewer,owner) ||
+        !ready(b,u,viewer,owner) || Math.abs(a.y-b.y)>.75) {
+      pass.over=true;
+      return;
+    }
+    const age=clock-pass.start,{duration,seed}=pass;
+    // The first walker's face can be turned away or absent from
+    // the view. Never answer before there was a glance to see.
+    if (!first && pass.seen==null) return;
+    const beat=first ? 0 : Math.max(.14+seed*.13,pass.seen+.11);
+    const x=b.x-a.x,z=b.z-a.z,forward=x*Math.sin(a.yaw)+z*Math.cos(a.yaw);
+    const ahead=smooth((forward+.1)/.8);
+    const look=pulse(age,beat,duration*.87)*ahead;
+    if (!first && age<beat+.06 && effort(pass.first)>effort(w)+.12) pass.nod=true;
+    const nod=pass.nod && !first ? pulse(age,beat+.06,.52)*ahead : 0;
+    if (!(look || nod) || Math.abs(head)>.75 || Math.abs(smile)>.55) return;
+    if (first && look>.025) pass.seen??=age;
+    const delta=Math.atan2(x,z)-a.yaw;
+    const angle=Math.max(-.76,Math.min(.76,Math.atan2(Math.sin(delta),Math.cos(delta))));
+    const yaw=head+(angle-head)*look*(first ? .46 : .42);
+    const lean=posture<.5?-posture*.14:(posture-.5)*.44;
+    const tilt=lean+nod*(.043+.022*seed);
+    const q=!nod?posture:tilt<0?Math.min(.49,-tilt/.14):Math.min(.99,.5+tilt/.44);
+    return [yaw,q,smile+(smile<0?0:(first ? .065 : .13)*Math.max(nod,look))];
+  }
   function risk(actor,holdingHands=false) {
     const t=history.get(actor);
     // A routine left-right check only needs the head. An oncoming
@@ -598,9 +647,14 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
     const id=actor.npc?.uuid,row=minds.get(id);
     const alert=risk(actor);
     if (budget.level>=2 && viewer && Number.isFinite(time) && !alert) {
-      const answer=exchange(actor,time,head,posture,smile,viewer,owner);
+      const answer=exchange(actor,time,head,posture,smile,viewer,owner) ||
+        acknowledge(actor,viewer,owner,head,posture,smile);
       if (answer) { gestures.delete(actor); return answer; }
-    } else exchanges.delete(actor);
+    } else {
+      exchanges.delete(actor);
+      const pass=history.get(actor)?.pass;
+      if (pass) pass.over=true;
+    }
     if (!Number.isFinite(time) || actor.ab || actor.kdT>0 || actor.sit ||
         actor.wv>0 || actor.say || actor.chat || actor.nodWeight>0 || actor.gaitMode<0 ||
         Math.abs(smile)>=.65 || Math.abs(head)>.32) {

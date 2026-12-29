@@ -1,4 +1,4 @@
-// Only loaded within walking distance of one of the two Kimchaek sites.
+// Shared figures and props for the northern street scenes.
 import {footprint,plotHeight,workshop} from './north-display-kit.js';
 import {rod} from './north-moorings.js';
 import {rings} from './north-arm-poses.js';

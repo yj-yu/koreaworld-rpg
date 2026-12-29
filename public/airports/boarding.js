@@ -13,6 +13,7 @@ export const jetX=-10, jetZ=-76, sill=3.45, elbow=jetZ+21-5.3;
 export const hallHalf=11;
 // Keep the barrier and the overhead progress indicator in the same view.
 const scanLine=13.1, scannerHalf=1.12, gateHalf=1.05;
+const stairHalf=2.1, landingEnd=6.48;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const sign=text=>globalThis.__i18n?.tr?.(text)??text;
 const gateHint=()=>sign('여객청사 정문에서 탑승교를 따라 기내로 들어가세요.');
@@ -29,10 +30,10 @@ function allowed(x,z,open) {
   if(z>=16.8)return w<hallHalf-2.88;
   if(z>=13.28)return w<2 || (w>2.7 && w<4.48) || (w>5.18 && w<hallHalf-2.88);
   // The lower landing stops at the stair rails, before the timber panels.
-  if(z>6)return w<1.38 || (z<6.48 && w<2.1);
+  if(z>6)return w<1.38 || (z<landingEnd && w<stairHalf);
   // Follow either side of the stairwell back from the top landing.
   // The upper floor and the stairs overlap in Z but not in X.
-  if(z>-6.3)return w<2.1 || (z<1.95 && w>2.9 && w<9.65);
+  if(z>-6.3)return w<stairHalf || (z<1.95 && w>2.9 && w<9.65);
   if(z>-13.7)return w<6.55;
   // Space beside the gate desks reaches the apron windows. It is on
   // the lounge side of the ticket barrier even when boarding is closed.
@@ -220,11 +221,13 @@ export function boarding(field,stands,ready,detach,time=clock) {
     // The centre lane from security to the gate and the straight bridge
     // are convex. Keep both ends of each step in the same clear stretch
     // so a long frame cannot skip a barrier, a cue or a cabin transition.
-    if(screened&&!pilot&&!st.airCabin&&
-       Math.abs(d-t.door)<1.049999&&Math.abs(nx-t.door)<1.049999){
+    if(screened&&!pilot&&!st.airCabin){
       const centre=!run&&!arrival&&!t.hub&&!leavingHall&&!claimTag&&
         k<=scanLine&&nz<=scanLine&&k> -13.6&&nz> -13.6;
-      if(centre || open&&(arrival||run)&&k< -19&&nz< -19&&k>elbow+4&&nz>elbow+4){
+      // Use the full stair width only above the first scanner narrowing.
+      const half=centre&&k<landingEnd&&nz<landingEnd?stairHalf-1e-6:gateHalf-1e-6;
+      if(Math.abs(d-t.door)<half&&Math.abs(nx-t.door)<half&&
+         (centre || open&&(arrival||run)&&k< -19&&nz< -19&&k>elbow+4&&nz>elbow+4)){
         st.vy=0;
         return field.y+floorAt(nz,nx-t.door,t.hub);
       }
@@ -268,9 +271,9 @@ export function boarding(field,stands,ready,detach,time=clock) {
       // the narrower seat row only when a straight step was blocked.
       else if(dz>0 && z<elbow-.5 && Math.abs(dx)<1e-7 && Math.abs(x-jetX)<.47)
         x+=clamp(jetX-x,-dz,dz);
-      // At the foot of the arrival stairs the path narrows twice.
+      // Arrivals and passengers returning to check-in share two narrowings.
       // Slide a blocked forward step inward, leaving steering untouched.
-      else if(leavingHall && dz>0 && z>6 && z<8.45 && Math.abs(dx)<1e-7 && Math.abs(x)<2.1)
+      else if(screened && !t.hub && dz>0 && z>6 && z<8.45 && Math.abs(dx)<1e-7 && Math.abs(x)<stairHalf)
         x+=clamp(-x,-dz,dz);
     }
     // The gate releases the stand as soon as the passenger reaches the

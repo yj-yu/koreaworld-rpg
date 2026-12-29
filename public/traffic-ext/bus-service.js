@@ -505,11 +505,12 @@ export function createBusService({ origin, get }) {
         const ride = c.d / p.v / 60, next = leaves(p, t - ride), far = !real && dark(p.r) ? 60 : DAY / 2; // 낮에 심야버스를 몇 시간 뒤로 알리고 건너뛰게 하지 않는다
         for (let q, m = 0; m < n && (q = next());) {
           const min = q[0] + ride - t;
-          // A once-daily rural service can be over 12 hours away. Preserve
-          // the normal board and expose only the earliest later local bus
-          // if it would be empty. Never extrapolate past the loaded days.
+          // Keep the normal board first. For a long wait, only include
+          // a coach when the rider chose its destination and TAGO supplied
+          // the departures. Never extrapolate past the loaded days.
           if (min > far) {
-            if (!real || p.coach || out.length || min > DAY || later && later.min <= min) break;
+            if (!real || out.length || min > DAY || later && later.min <= min) break;
+            if (p.coach && (!wish || !p.r.tago)) break;
             if (live.has(q[1])) continue;
             later = { pass: p, k, min, bus: null };
             break;

@@ -79,6 +79,8 @@ import { createScenery as readingWalk } from '../public/app-ext/north-reading-wa
 import { createScenery as pavilion } from '../public/app-ext/north-taebong.js';
 import { rimhanLane } from '../public/app-ext/north-world.js';
 import { posangField, manpoHomes, haeanGate, rajinLanding, shoreYards, majon, bipaPier, phungo, ryonphoGardens, chongbongWalk, jungphyongGreen, chimchon, stockyard, kitchenGardens, kosan, migok, washingStones, tiledLane, chongjinBeach, chongjinLake, kioskSites, posterSites, cycleLots, postBoxes, museumPlan, songhak } from '../public/app-ext/north-world.js';
+import { sinanju } from '../public/app-ext/north-world.js';
+import { createScenery as stationSquare } from '../public/app-ext/north-sinanju-square.js';
 import { createScenery } from '../public/app-ext/north-kiosks.js';
 
 const read=path=>readFileSync(new URL('../public/'+path,import.meta.url));
@@ -199,6 +201,7 @@ try{
   points.push([taehongdan.x,taehongdan.z]);
   points.push([majon.x,majon.z]);
   points.push([phungo.x,phungo.z],[phungo.x-153,phungo.z+145]);
+  points.push([sinanju.x,sinanju.z]);
   points.push([301450,-525369],[301534,-525358]);
   points.push([chongsanStore.x,chongsanStore.z],[chongsanStore.x-48,chongsanStore.z+74]);
   points.push([musuStore.x,musuStore.z],[hadanQuay.x,hadanQuay.z],[hadanQuay.x,hadanQuay.z+110]);
@@ -214,6 +217,7 @@ try{
   const {collider,surfaceAt,heightAt,coverAt,trees,roadsOfChunk}=await streetSampler(world,manifest,points);
   const context={
     beginPath(){},moveTo(){},lineTo(){},stroke(){},arc(){},fill(){},fillRect(){},
+    fillText(){},strokeText(){},
     closePath(){},scale(){},ellipse(){},rect(){},clip(){},
     save(){},restore(){},translate(){},createLinearGradient(){return {addColorStop(){}};},
   };
@@ -1363,6 +1367,82 @@ try{
     assert.equal(scene.children.length,0);
     assert.equal(collider.extra.length,base);
     console.log('[PASS] Sinpho',steps,'steps',tris,'triangles',bytes,'bytes, both arms, 20 hulls and release');
+  }
+  // Follow the pin at Sinanju through the east steps to the platform.
+  // Include the two outer shoulders of the walk beside the ticket ledges.
+  {
+    const n=world.north,pin=n.places.find(p=>p.name==='신안주청년역');
+    assert.equal(pin?.en,'Sinanju Chongnyon Station');
+    const [px,pz,yaw]=n.view(pin.name,pin.x,pin.z);
+    const {x,z,y,angle}=sinanju,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const at=(u,v)=>[x+c*u-s*v,z+s*u+c*v];
+    assert.ok(Math.cos(Math.atan2(pin.x-px,pz-pin.z)+yaw)>.999);
+    assert.ok(Math.hypot(px-at(-13.573,34.4)[0],pz-at(-13.573,34.4)[1])<.05);
+    assert.ok(n.walls(-243,-452).endsWith('/north-sinanju.js'));
+    assert.notEqual(n.walls(-242,-452),n.walls(-243,-452));
+    for(const [u,v,h]of [[0,-11,18.46],[20,-10,12.927],[50,-10,9.527],[-76,-12,8.907],[0,-49,9.409]]){
+      assert.ok(Math.abs(collider.roofAt(...at(u,v),Infinity)-y-h)<.012);
+    }
+    const make=()=>stationSquare({T,scene,collider,sites:[sinanju],terrain:n.terrain});
+    const early=make();early.dispose();await early.ready;
+    assert.equal(scene.children.length,0);
+    const display=make(),floor=display.surface.floor;
+    assert.equal(floor(x,z),undefined);
+    await display.ready;
+    assert.equal(scene.children.length,2);
+    const square=scene.getObjectByName('KP Sinanju square');
+    const passenger=scene.getObjectByName('KP Sinanju traveller');
+    const {tris,bytes,getReleased}=measure(square);
+    const geo=passenger.geometry,uniform=geo.attributes.color,summer=uniform.array.slice();
+    let disposed=0;
+    for(const r of [geo,passenger.material])r.addEventListener('dispose',()=>disposed++);
+    const winter=()=>({k:'bare'}),warm=()=>({k:'summer'});
+    const fixed=collider.extra.length;
+    display.watch(warm,13,passenger.position,100);
+    assert.equal(passenger.visible,false);
+    display.watch(warm,13,pin,300);
+    assert.ok(passenger.visible);
+    assert.equal(collider.extra.length,fixed+1);
+    display.watch(winter,13,pin,500);
+    assert.ok(summer.some((v,i)=>v!==uniform.array[i]));
+    display.watch(warm,13,pin,700);
+    assert.deepEqual(summer,uniform.array);
+    display.watch(warm,13,{x:x+180,z},900);
+    assert.equal(collider.extra.length,fixed);
+    display.watch(warm,13,pin,1100);
+    assert.ok(passenger.visible);
+    const walk=(l,b,r,f)=>{
+      const steps=Math.ceil(Math.hypot(r-l,f-b)/.119);
+      let last;
+      for(let j=0;j<=steps;j++){
+        const u=l+(r-l)*j/steps,v=b+(f-b)*j/steps,[x,z]=at(u,v);
+        const h=Math.max(surfaceAt(x,z),floor(x,z)??-Infinity);
+        assert.notEqual(coverAt(x,z),3);
+        assert.ok(!collider.push({x,z},.382,h+.51),'Sinanju '+u+','+v);
+        if(j)assert.ok(Math.abs(last-h)<.171);
+        last=h;
+      }
+    };
+    walk(-13.573,34.4,0,8.2);
+    for(const u of [-2.75,-1.26,0,.81,1.93,2.75])walk(u,34,u,-39);
+    for(const p of [[-78,-29,74,-29],[-197,-52,56,-43.08],[-22,8,32,8],
+                    [-2.61,-25.77,3.45,-25.77],[-80,-35.492,60,-34.52]])walk(...p);
+    for(let i=0;i<6;i++)assert.ok(Math.abs(floor(...at(0,4.439+i*.396))-y-(6-i)*.17)<.001);
+    for(const side of [-1,1]){
+      for(const v of [-20.6,-15.344,-11.09,-6.836,-1.5]){
+        const [x,z]=at(2.96*side,v);
+        assert.ok(collider.push({x,z},.382,y+1.52));
+      }
+    }
+    assert.ok(tris+geo.index.count/3<13770);
+    assert.ok(bytes<1100000);
+    display.dispose();display.dispose();
+    assert.equal(floor(x,z),undefined);
+    assert.equal(getReleased(),3);
+    assert.equal(disposed,2);
+    assert.equal(collider.extra.length,base);
+    assert.equal(scene.children.length,0);
+    console.log('[PASS] Sinanju station, traveller and handcarts',tris+geo.index.count/3,'triangles');
   }
   // Cross the Bipa jetty, turn at the gangway, go up and back down
   // the companionway. Sample both shoulders as well as the centre.

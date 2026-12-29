@@ -5,16 +5,18 @@ import { lines, poseAt, STAY, OUT, IN } from '../public/harbours/service.js';
 
 // A paid passenger may leave a counter to visit another port before sailing.
 // Check actual purse debits, including opposite trips and neighbouring lines.
-async function roundTrip(line, end) {
+async function roundTrip(line, end, interrupt = '') {
   const pos = new THREE.Vector3(), debits = [];
-  globalThis.__game = {
+  const loads = [], advances = [];
+  const game = globalThis.__game = {
     st: { pos, mode: 'walk', yaw: 0, camYaw: 0 }, hour: 12,
     cruise: { pose() {}, hide() {} },
     ensureQuests: async () => ({
       stats: () => ({ won: 1000000 }),
       addWon(n) { debits.push(n); return true; },
     }),
-    teleport(x,z) { pos.set(x,0,z); },
+    npc: { advClock: minutes => advances.push(minutes) },
+    teleport(x,z) { loads.push([x,z]); pos.set(x,0,z); },
     streamer: { hasTerrainAt: () => true },
   };
   const boats = { find: () => 0, steer() {}, clear: () => [], free() {} };
@@ -43,6 +45,28 @@ async function roundTrip(line, end) {
     seek(line,STAY + line.T + 5);
     tick();
     assert.equal(api.jump?.to,to);
+    if (interrupt) {
+      const ticket = from.ticket;
+      const loading = interrupt === 'loading';
+      if (loading) tick(.7);
+      if (interrupt === 'drive') game.st.mode = 'drive';
+      else if (interrupt === 'session') globalThis.__game = { ...game };
+      else if (interrupt === 'dispose') api.dispose();
+      else game.st = { ...game.st, pos: new THREE.Vector3(100,3,100) };
+      const rider = globalThis.__game.st, before = rider.pos.clone();
+      await Promise.resolve();
+      await Promise.resolve();
+      api.update(.7,rider.pos,12);
+      api.update(21,rider.pos,12);
+      assert.equal(api.jump == null,true,interrupt + ': stale transfer');
+      assert.equal(api.ride == null,true,interrupt + ': inherited passenger');
+      assert.deepEqual(rider.pos,before,interrupt);
+      assert.equal(loads.length,Number(loading));
+      assert.deepEqual(advances,loading ? [line.min] : []);
+      assert.ok(ticket && from.ticket === ticket,'interrupted ticket lost');
+      assert.equal(debits.length,n);
+      return;
+    }
     tick(.7);
     await Promise.resolve();
     await Promise.resolve();
@@ -63,11 +87,13 @@ async function roundTrip(line, end) {
     await buy(from);
     assert.equal(debits.length,n + 1,'only a new outbound trip needs another fare');
     assert.equal(debits[n],debits[api.ports.indexOf(from)]);
-  } finally { api.dispose(); }
+  } finally { if (interrupt !== 'dispose') api.dispose(); }
 }
 
 const previous = globalThis.__game;
 try {
   for (const line of lines) for (const end of [0,1]) await roundTrip(line,end);
+  for (const interrupt of ['replace','drive','session','loading','dispose'])
+    await roundTrip(lines[0],0,interrupt);
   console.log('harbour ticket continuity:',lines.length * 2,'directions');
 } finally { globalThis.__game = previous; }

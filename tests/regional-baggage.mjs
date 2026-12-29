@@ -166,6 +166,33 @@ for (const checked of [false, true]) {
   assert.equal(reads, 2);
 }
 
+// A passenger can reach either bag counter on the exact closing frame,
+// then step away before a second scan. Do not offer a closed bag drop.
+for (const checked of [false, true]) {
+  let now = (closes - 1) * 1000, reads = 0;
+  const desk = regionalCheckIn({now: () => now}), messages = [];
+  const current = () => {
+    reads++;
+    return {slot: 7, number: 'KO101', dest: jeju, start: 0, elapsed: now / 1000};
+  };
+  function scan(x, z) {
+    desk.scan(x, z, .1, current, null, text => messages.push(text));
+  }
+  for (let i = 0; i < 8; i++) scan(-kioskX, kioskZ + .8);
+  if (checked) for (let i = 0; i < 8; i++) scan(-bagDropX, 13.4);
+  assert.equal(!!desk.tag, checked);
+  scan(0, 17);
+  now = closes * 1000;
+  messages.length = reads = 0;
+  scan(bagDropX, 13.4);
+  assert.equal(desk.pass, undefined, 'clear a closed pass on first contact');
+  assert.match(messages[0], checked ? /돌려받/ : /다시 수속/);
+  scan(bagDropX, 13.4);
+  scan(0, 17);
+  assert.equal(messages.length, 1);
+  assert.equal(reads, 0, 'an expired claim requires no timetable lookup');
+}
+
 // A departure can close while the traveller walks back from bag drop.
 // Resolving the printed tag must use the same cutoff as issuing the pass.
 for (const action of ['drop', 'reprint', 'bridge']) {

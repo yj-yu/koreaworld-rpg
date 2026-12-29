@@ -10,7 +10,10 @@ const base = {
 const tile = h => refineMeter(base, new Map([[0,h]]), 0, 0, 5, true);
 const h = new Int16Array(2601+326);
 for (let i = 0; i < 2601; i++) h[i] = i%51 + Math.floor(i/51)*2;
-assert.equal(tile(h).idx.length / 3, 25*25*2 + 4*25, 'flat slope plus the metre perimeter');
+// A 26 by 26 grid plus 100 perimeter midpoints. The 11 by 11 large
+// cells drop their centres and the midpoints they share with each other.
+const corners=26*26+100-11*11-2*10*11;
+assert.equal(tile(h).idx.length / 3, 2*corners-202, 'flat slope plus the metre perimeter');
 h[21*51+11] += 3; // 3 cm ridge
 const paint = 29*51+29;
 h[2601+(paint>>3)] = 2 << ((paint&7)*2);
@@ -22,28 +25,67 @@ assert.deepEqual(h,before);
 for (const part of ['pos','norm','col']) assert.deepEqual(compact[part],full[part]);
 assert.ok(compact.idx.length < full.idx.length * .3);
 assert.equal(compact.idx.byteLength,compact.idx.buffer.byteLength);
-const edges = new Set(), used = new Set();
-let area = 0;
-function edge(a,b) {
-  if (edges.delete(b*2601+a)) return;
-  assert.ok(!edges.has(a*2601+b));
-  edges.add(a*2601+b);
+function check(mesh,h) {
+  const edges = new Set(), used = new Set();
+  let area = 0;
+  function edge(a,b) {
+    if (edges.delete(b*2601+a)) return;
+    assert.ok(!edges.has(a*2601+b));
+    edges.add(a*2601+b);
+  }
+  // Check the original metre samples and every intersection with
+  // the original grid. All crossings in these layouts fall on half
+  // metres. Compare paving weights as well as height.
+  const paint=i=>1<<(4*((h[2601+(i>>3)]>>((i&7)*2))&3));
+  for (let i=0; i<mesh.idx.length; i+=3) {
+    const a=mesh.idx[i]-36, b=mesh.idx[i+1]-36, c=mesh.idx[i+2]-36;
+    for (const n of [a,b,c]) { assert.ok(n>=0 && n<2601); used.add(n); }
+    const ax=a%51, az=a/51|0, bx=b%51, bz=b/51|0, cx=c%51, cz=c/51|0;
+    const twice=(bz-az)*(cx-ax)-(bx-ax)*(cz-az);
+    assert.ok(twice>0,'upward winding');
+    area+=twice;
+    edge(a,b); edge(b,c); edge(c,a);
+    for (let z=Math.min(az,bz,cz);z<=Math.max(az,bz,cz);z+=.5) {
+      for (let x=Math.min(ax,bx,cx);x<=Math.max(ax,bx,cx);x+=.5) {
+        const u=(z-az)*(cx-ax)-(x-ax)*(cz-az), v=(bz-az)*(x-ax)-(bx-ax)*(z-az);
+        const w=twice-u-v;
+        if (u<0 || v<0 || w<0) continue;
+        const j=Math.floor(z)*51+Math.floor(x);
+        const p=j+(x%1?1:0), q=j+(z%1?51:0);
+        const y=(w*h[a]+u*h[b]+v*h[c])/twice;
+        assert.ok(Math.abs(y-(h[p]+h[q])/2)<=2,'within two centimetres of the survey');
+        assert.equal((w*paint(a)+u*paint(b)+v*paint(c))/twice,(paint(p)+paint(q))/2);
+      }
+    }
+  }
+  assert.equal(area,5000);
+  for (let i=0; i<50; i++) {
+    edge(i,i+1); edge(2551+i,2550+i);
+    edge((i+1)*51,i*51); edge(i*51+50,(i+1)*51+50);
+  }
+  assert.equal(edges.size,0,'no holes or T junctions');
+  return used;
 }
-for (let i=0; i<compact.idx.length; i+=3) {
-  const a = compact.idx[i]-36, b = compact.idx[i+1]-36, c = compact.idx[i+2]-36;
-  for (const n of [a,b,c]) { assert.ok(n>=0 && n<2601); used.add(n); }
-  const twice = (b-a - (b%51-a%51))/51 * (c%51-a%51) - (c-a - (c%51-a%51))/51 * (b%51-a%51);
-  assert.ok(twice>0,'upward winding');
-  area += twice;
-  edge(a,b); edge(b,c); edge(c,a);
-}
-assert.equal(area,5000);
-for (let i=0; i<50; i++) {
-  edge(i,i+1); edge(2551+i,2550+i);
-  edge((i+1)*51,i*51); edge(i*51+50,(i+1)*51+50);
-}
-assert.equal(edges.size,0,'no holes or T junctions');
+const used=check(compact,h);
 for (const n of [21*51+11,paint]) assert.ok(used.has(n),'preserve ridges and surface marks');
+
+// Outside heights change the light on an otherwise level square.
+const bank=new Int16Array(2601);
+bank[21*51+19]=120;
+assert.ok(check(tile(bank),bank).has(21*51+21),'keep the centre beside a sharp bank');
+
+// Smooth and painted strips meet on every side of a large cell.
+// The 4 m test must not accumulate two successive 2 cm errors.
+const strip=new Int16Array(2601+326);
+for (let i=0;i<2601;i++) {
+  const x=i%51,z=i/51|0;
+  strip[i]=Math.round(3*Math.sin(x*.84)+2*Math.cos(z*.61));
+  if (x===12 || z===29) strip[2601+(i>>3)]|=(x===12?1:3)<<((i&7)*2);
+}
+check(tile(strip),strip);
+const hump=new Int16Array(2601);
+hump[4*51+4]=3;
+assert.ok(check(tile(hump),hump).has(4*51+4),'keep a 3 cm rise inside a 4 m cell');
 
 // The end points can all be within 2 cm while the middle of a new
 // diagonal is 3 cm high. Exercise both turns at each end of the patch.

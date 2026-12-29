@@ -130,3 +130,63 @@ for (const patch of [{ transfers: 0 }, { minute: 19 }, { maxWalk: 65 }, { mode: 
 area.stops[1][1]++;
 assert.deepEqual(nearbyDeadlines(area, graph, nearby), []);
 console.log('[PASS] alternative arrivals honour distance, deadline, transfer and walk limits');
+
+// Eight closer terminals have incoming routes but no arrival in the window.
+// The ninth is served by a train from the previous service day.
+{
+  const stops = [['Origin', 0, 0], ...Array.from({ length: 9 }, (_, i) => ['', 10000 + i * 50, 0])];
+  const district = { stops, walks: [], modes: [{ base: 0 }, { base: 0 }] };
+  const inactive = Array.from({ length: 8 }, (_, i) => ride(0, 0, i + 1, 30, 1));
+  const overnight = ride(0, 0, 9, 1450, 64);
+  const timetable = prepare(district, [[], [...inactive, overnight]], true);
+  const request = { ...q, to: 1, mode: 'rail', transfers: 0 };
+  const [expected] = latest(timetable, { ...request, to: 9 });
+  assert.equal(expected.arrive, request.minute);
+  assert.deepEqual(nearbyDeadlines(district, timetable, request),
+    [{ from: 0, to: 9, fromMeters: 0, toMeters: 400, journey: expected }]);
+  assert.deepEqual(nearbyDeadlines(district, timetable, { ...request, minute: 19 }), []);
+
+  // Daily trains from a distant station do not use up the direct search
+  // budget. A later intermediate stop must not hide a nearby boarding.
+  stops.push(['Distant', 30000, 0]);
+  const distant = inactive.map((_, i) => ride(0, 10, i + 1, 5));
+  const through = { ...overnight, calls: [0, 0, 0, 10, 4, 5, 9, 10, 10] };
+  const daily = prepare(district, [[], [...distant, through]], true);
+  assert.deepEqual(nearbyDeadlines(district, daily, request),
+    [{ from: 0, to: 9, fromMeters: 0, toMeters: 400, journey: latest(daily, { ...request, to: 9 })[0] }]);
+}
+
+// Compare a single direct search against every endpoint pair. Distinct
+// distances make the ordering independent of iteration order for this grid.
+{
+  const stops = Array.from({ length: 16 }, (_, i) => ['', i < 4 ? i : 15000 + (i - 4) * 100, 0]);
+  const grid = { stops, walks: [], modes: [{ base: 0 }, { base: stops.length }] };
+  const rows = Array.from({ length: 70 }, (_, index) => ({
+    line: String(index), base: 0, days: 1 + roll(127), flags: roll(4),
+    calls: [roll(4), 0, 0, roll(4), 11, 13, 4 + roll(12), 29, 32, 4 + roll(12), 61, 61],
+    runs: [roll(120), 620 + roll(300), 1440 + roll(80), 2800]
+  }));
+  const network = prepare(grid, [rows], true);
+  for (const mode of ['coach', 'any', 'rail']) {
+    for (let weekday = 0; weekday < 7; weekday++) {
+      for (const minute of [0, 46, 720, 1439]) {
+        const request = { from: 0, to: 4, transfers: 0, weekday, minute, mode };
+        const all = [];
+        for (let from = 0; from < 4; from++) {
+          for (let to = 4; to < 16; to++) {
+            if (from === request.from && to === request.to) continue;
+            const [journey] = latest(network, { ...request, from, to });
+            if (journey) all.push({ from, to, fromMeters: from, toMeters: (to - 4) * 100, journey });
+          }
+        }
+        all.sort((a, b) => b.journey.depart - a.journey.depart ||
+          (a.fromMeters + a.toMeters) - (b.fromMeters + b.toMeters));
+        assert.deepEqual(nearbyDeadlines(grid, network, request), all.slice(0, 3));
+      }
+    }
+  }
+  for (const patch of [{ minute: 1440 }, { weekday: -1 }, { mode: 'boat' }, { maxWalk: 751 }]) {
+    assert.throws(() => nearbyDeadlines(grid, network, { ...q, to: 4, transfers: 0, ...patch }), RangeError);
+  }
+}
+console.log('[PASS] direct alternatives match exhaustive endpoint searches across 84 arrival windows');

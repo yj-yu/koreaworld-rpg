@@ -28,6 +28,7 @@ import { verifyTrolley, verifyTrolleySwitch } from './verify-trolley.mjs';
 import { facade, verifyCounters } from './verify-fronts.mjs';
 import { chongsanStore } from '../../public/app-ext/north-world.js';
 import { loadNorth, unpackCars, unpackDetail, vectorSlots, unpackField, majon, chongjinLake, chongbongWalk, ryonphoGardens } from '../../public/app-ext/north-world.js';
+import { sinanju } from '../../public/app-ext/north-world.js';
 import { modelGroups } from './models.mjs';
 import { detailPlanes, Model } from './model-kit.mjs';
 import { site as sinhung } from '../../public/app-ext/north-sinhung-form.js';
@@ -4763,6 +4764,38 @@ assert.ok(!fleet.children.some(m=>m.visible));
   await verifyTrolley(local,scene,collider,hamhung,requests,async (i,j)=>
     decodeChunk((await w.buildChunk(i,j)).raw).roads);
   await verifyTrolleySwitch(local,scene,collider,pyongyang,hamhung);
+}
+// A departure during the initial import and two visits. The ticket
+// hall and canopy are in a worker tile. Steps and the traveller join
+// them only on approach, including their floor and contacts.
+{
+  const {x,y,z,angle}=sinanju,a=angle*Math.PI/180;
+  const step=[x-Math.sin(a)*5.06,z+Math.cos(a)*5.06];
+  const name='KP Sinanju square',passenger='KP Sinanju traveller';
+  assert.ok(!scene.getObjectByName(name));
+  const first=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await first;
+  assert.ok(!scene.getObjectByName(name));
+  assert.ok(local.deck(...step)==null);
+  const saved=displayHour;
+  for(const visit of [1,2]){
+    displayHour=13;
+    await local.prime(x,z,collider);
+    local.update({x,z},new Map(),collider,()=>({k:'summer'}));
+    const square=scene.getObjectByName(name),man=scene.getObjectByName(passenger);
+    assert.ok(square&&man.visible);
+    assert.ok(Math.abs(local.deck(...step)-(y+.68))<.001);
+    assert.equal(square.material.emissiveIntensity,0);
+    displayHour=21;
+    local.update({x,z},new Map(),collider,()=>({k:'bare'}));
+    assert.ok(square.material.emissiveIntensity>1&&!man.visible);
+    await local.prime(0,0,collider);
+    assert.equal(square.parent,null);
+    assert.equal(man.parent,null);
+    assert.ok(local.deck(...step)==null);
+  }
+  displayHour=saved;
 }
 // Seomun stop. Use the rendered sidewalk and a live vehicle route.
 {
