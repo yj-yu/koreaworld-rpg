@@ -28,8 +28,8 @@ function prepare({ home, kit, build, parse, digest, report = () => {} }) {
   const patch = join(kit,'patch');
   const supplied = new Set(fs.existsSync(patch) ? fs.readdirSync(patch) : []);
   const valid = (file,hash,size) => {
-    const info = fs.lstatSync(file);
-    return info.isFile() && info.size === size && digest(fs.readFileSync(file)) === hash;
+    const info = fs.lstatSync(file,{throwIfNoEntry:false});
+    return info?.isFile() && info.size === size && digest(fs.readFileSync(file)) === hash;
   };
   for (const f of list.files.values()) {
     if (!packs.includes(list.packs[f.pack].id)) {
@@ -53,6 +53,32 @@ function prepare({ home, kit, build, parse, digest, report = () => {} }) {
       if (fs.existsSync(file)) return file;
     }
   };
+  // An update can retire a public file before this kit's first launch.
+  // Look in completed local snapshots for missing files and duplicates
+  // of the patch. Never follow links or take paths from another catalog.
+  let snapshots;
+  function previous(hash,size) {
+    if (!snapshots) {
+      snapshots = [];
+      const root = path.dirname(folder);
+      try {
+        for (const d of fs.readdirSync(root,{withFileTypes:true})) {
+          if (!d.isDirectory() || d.name === build || !/^[\w-]{1,32}$/.test(d.name)) continue;
+          const city = join(root,d.name,'game'), store = join(city,'store');
+          try {
+            if (fs.lstatSync(city).isDirectory() && fs.lstatSync(join(city,'list.txt')).isFile() &&
+                fs.lstatSync(store).isDirectory()) snapshots.push(store);
+          } catch { /* incomplete or removed */ }
+        }
+      } catch { /* no readable snapshots */ }
+    }
+    for (const store of snapshots) {
+      const dir = join(store,hash.slice(0,2)), file = join(dir,hash);
+      try {
+        if (fs.lstatSync(dir,{throwIfNoEntry:false})?.isDirectory() && valid(file,hash,size)) return file;
+      } catch { /* retired or absent in this build */ }
+    }
+  }
   // Read the optional index only on a cache miss. The catalog alone
   // supplies output paths, expected sizes and the content digest.
   let index, reserve, lengthOnDisk;
@@ -86,10 +112,11 @@ function prepare({ home, kit, build, parse, digest, report = () => {} }) {
     for (let i=0; i<256; i++) fs.mkdirSync(join(temp,'store',i.toString(16).padStart(2,'0')),{ recursive:true });
     let checked=0;
     for (const {hash,size} of files.values()) {
-      const src = source(hash);
+      let src = source(hash);
       const dest = join(temp,'store',hash.slice(0,2),hash);
       if (src && !valid(src,hash,size))
         throw Error('Invalid game file / 손상된 게임 파일 ' + hash);
+      if (!src || supplied.has(hash)) src = previous(hash,size) || src;
       if (!src) {
         const data = restore(hash,size);
         if (!data) throw Error('Finish Base game and Seoul landmarks in KO-OP first. This kit requires matching files.\n먼저 KO-OP에서 기본 파일과 서울 건물을 모두 받으세요. 공개판이 바뀌어도 파일이 없을 수 있습니다.');

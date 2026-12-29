@@ -11,6 +11,8 @@ KO-OP @VERSION@   |   서울 오프라인 체험판 @BUILD@
 
 체험판은 공개판 @BASE@의 기본 파일과 서울 건물을 기준으로 합니다. reserve.gz가 들어 있는 체험판에는 같은 버전의 지역 안내 프로그램도 포함됩니다. 이 파일이 있으면 공개판 업데이트로 사라진 스크립트, 교통 시간표와 기타 표, 서울 지역 지도 조각을 처음 실행할 때 자동으로 복구합니다. 3D 모델이나 다른 지형 파일도 바뀌어 파일이 부족하면 평소 앱을 사용하고 호환되는 새 체험판을 받으세요. 기존 게임 파일을 지울 필요가 없습니다.
 
+설치할 파일이 체험판에 들어 있거나 공개판에서 사라진 경우, 이 계정에서 미리 준비한 다른 KO-OP 체험판의 게임 자료를 확인합니다. 크기와 해시가 일치하면 다시 연결합니다. 저장과 AI 모델은 체험판마다 분리합니다. 어느 쪽에도 맞는 파일이 없고 체험판에도 포함되지 않았다면 호환되는 설치 자료가 필요합니다.
+
 게임 내용만 파일 단위로 연결합니다. 하드 링크를 지원하지 않는 저장 장치에서는 약 0.9 GB를 추가로 복사할 수 있습니다. 저장소 파일을 직접 편집하지 마세요. 체험판을 없애려면 게임을 종료한 뒤 이 압축 해제 폴더와 아래 경로에서 이 버전 폴더만 삭제하세요. 체험판 진행도 함께 삭제됩니다.
 
 Windows   %APPDATA%\KO-OP Preview\@BUILD@
@@ -29,6 +31,8 @@ The ordinary KO-OP shortcut still opens the public game. This optional test uses
 To travel farther, open View > Game files in the normal app and finish downloading the desired region. For Yeosu choose Gwangju and Jeolla. Add Regional explorer for regional search. Quit the app, then reopen the preview. As you travel, it reads matching files from the installed packs after verifying their sizes and content. Other regions take no extra space in the preview folder. Missing or changed files may leave areas or buildings unavailable. This ZIP may also carry some files that differ between supported releases. The preview uses a matching installed copy when available. Your pack selection stays the same.
 
 This kit uses the base game and Seoul from public builds @BASE@. A kit with reserve.gz includes matching regional guide code and can restore missing scripts, tables, departure boards and Seoul map tiles at first launch after a public update. If 3D models or other terrain files have also changed, use the regular app and a matching kit. Keep your installation.
+
+For files included in the patch or missing from the public game, setup can reuse matching game data from another prepared KO-OP preview on this account. It checks both size and digest. Saves and models stay separate. Missing files still require a compatible installation if the kit has no backup.
 
 Only immutable game content is linked. On a filesystem without hard links, the preview may copy about 0.9 GB. Please leave the store files untouched. To remove the preview, quit it and delete the extracted folder and only its version folder shown above. On Linux the path follows XDG_CONFIG_HOME if set. This also removes progress in that preview.
 

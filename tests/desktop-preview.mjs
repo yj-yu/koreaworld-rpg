@@ -120,6 +120,49 @@ try {
   fs.mkdirSync(dirname(legacy),{recursive:true});
   fs.writeFileSync(legacy,'trial1');
   assert.equal((await preview.answer(base+'another.glb')).bytes.toString(),'trial1');
+
+  // A new public build can retire a required tile after a kit ships.
+  // Only a complete snapshot under this account can fill the gap.
+  {
+    const kit=join(dir,'second kit'), home=join(dir,'second profile');
+    const past=join(home,'KO-OP Preview','past'), city=join(past,'game');
+    fs.writeFileSync(join(dist,'app-files.txt'),list('next',html));
+    buildPreview(old,kit,{dist,revision:'b'.repeat(40)});
+    const install=()=>setup.prepare({...setupArgs,home,kit,build:'next'});
+    const candidate=store(city,key);
+    fs.mkdirSync(dirname(candidate),{recursive:true});
+    fs.writeFileSync(candidate,body);
+    assert.throws(install,/Finish Base/,'a staging directory is not an installation');
+    fs.writeFileSync(join(city,'list.txt'),list('past','older'));
+    fs.writeFileSync(join(past,'my-save'),body);
+    fs.writeFileSync(candidate,'x'.repeat(body.length));
+    assert.throws(install,/Finish Base/,'same name and size do not identify the bytes');
+    fs.unlinkSync(candidate);
+    if (process.platform!=='win32') {
+      fs.symlinkSync(join(past,'my-save'),candidate);
+      assert.throws(install,/Finish Base/,'never follow a link to profile data');
+      fs.unlinkSync(candidate);
+      fs.rmdirSync(dirname(candidate));
+      fs.writeFileSync(join(past,key),body);
+      fs.symlinkSync(past,dirname(candidate),'dir');
+      assert.throws(install,/Finish Base/,'never follow a linked directory');
+      fs.unlinkSync(dirname(candidate));
+      fs.mkdirSync(dirname(candidate));
+    }
+    fs.writeFileSync(candidate,body);
+    const duplicate=store(city,cache.digest(html));
+    fs.mkdirSync(dirname(duplicate),{recursive:true});
+    fs.writeFileSync(duplicate,html);
+    const result=install();
+    assert.equal(result.reused+result.copied,2,'also reuse a matching version of a supplied file');
+    assert.equal(result.changed,0);
+    assert.ok(!fs.existsSync(join(result.folder,'my-save')));
+    fs.unlinkSync(candidate);
+    fs.unlinkSync(duplicate);
+    assert.equal(fs.readFileSync(store(join(result.folder,'game'),cache.digest(html)),'utf8'),html);
+    assert.equal(fs.readFileSync(store(join(result.folder,'game'),key),'utf8'),body);
+    assert.ok(install().ready);
+  }
   assert.ok(!fs.existsSync(store(game,cache.digest('trial1'))));
   console.log('[PASS] PC offline regional reads, version keys, coalescing, integrity and isolation');
   // An update removed old code, a table and a Seoul map cell from the
