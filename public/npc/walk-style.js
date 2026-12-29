@@ -37,6 +37,16 @@ export const strideOf = s => STYLES[s & 15]?.[6] || 1;
 export const paceOf = s => STYLES[s & 15]?.[7] || 1;
 export const STY = Object.fromEntries(STYLES.map((s, i) => [s[0], i]));
 
+// A passer-by can lower a screen. Calls, dedicated phone gestures and
+// another conversation already in progress take precedence over small talk.
+const onPhone = a => a.ws === STY.call || a.gesture === 'phone';
+export const canAnswerPasserby = a => !onPhone(a) && !a._wt?.focus;
+export function streetConversation(a) {
+  if (onPhone(a)) return false;
+  const b = a.w;
+  return !!a._wt?.focus || a.talkT > 0 && b?.w === a && b.talkT > 0 && !onPhone(b);
+}
+
 // 자세 q와 스타일 번호를 한 수에 담는다 (npc.js visualPose, PC판이 읽는다). 자세 q는 64단계로 두고 0.5 경계를 지킨다.
 // 푸는 법: f = .38 * 이 값, u = f / .38 * 64, 자세 = u / 64, 번호 = int(fract(u) * 16).
 // 스타일을 바꿀 때는 직전 스타일 p와 섞는 무게 w(1에서 0으로, 8단계)를 같은 소수부 아래 자리에 담는다: u = Q + (s + (p + (w8 + .5) / 8) / 16) / 16

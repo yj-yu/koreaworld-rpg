@@ -14,7 +14,7 @@ import { onlineHour, advanceLife } from './daily-life.js';
 import { companionTurn, pavementOffset, schedulePace, streetPace, tempWalk, wxWalk, SNOW_UMB } from './pace.js';
 import { idleCue, meetStride, stepGait, stepPosture, turnStride } from './gait.js';
 import { laugh, LAUGH_R } from './laugh-sound.js';
-import { pickStyle, styPose, switchOk, STY, strideOf, paceOf, pushesStroller, seatPhoneOn, pullsTrolley, seatCross, shopBag, smokes, smokeBeat, SLEEVE, sleeveShare, longSleeve, PUFF, puffOf, BEANIE, beanieShare, SCARF, scarfShare, coupleHold, PAD, padOf, MASK, maskShare, masked, grpPace, takeoutCup, crossLook } from './walk-style.js';
+import { pickStyle, canAnswerPasserby, streetConversation, styPose, switchOk, STY, strideOf, paceOf, pushesStroller, seatPhoneOn, pullsTrolley, seatCross, shopBag, smokes, smokeBeat, SLEEVE, sleeveShare, longSleeve, PUFF, puffOf, BEANIE, beanieShare, SCARF, scarfShare, coupleHold, PAD, padOf, MASK, maskShare, masked, grpPace, takeoutCup, crossLook } from './walk-style.js';
 import { hypot as hy } from '../lib/hyp.js';
 import { sunPhase } from '../lib/sun-times.js';
 import { street } from './street-events.js';
@@ -400,13 +400,15 @@ export function createNpcManager(
       if (a.npc?.npc_id && !a.ab && !nearby.includes(a)) nearby.push(a);
       if (nearby.length === 4) break;
     }
-    const actors = nearby.length ? nearby.concat(pair ? active.filter(a => !nearby.includes(a)) : active) : active;
+    const candidates = nearby.length ? nearby.concat(pair ? active.filter(a => !nearby.includes(a)) : active) : active;
+    const actors = candidates.filter(canAnswerPasserby);
     if (actors.length < 2) return [];
     const { encounters } = social.stepSocialTick({ ...mkO(28, [actors, socClk, effH(), effW(), maxDistM, cooldownSec, getMem, 1, 1]), wallNow: at });
     for (const e of encounters) {
       if (topic && !e.diffused) confideOnce(journal,e.sp,e.li,curGu,at);
       if (local) introduceNeighbour(journal,e.sp.npc,e.li.npc,curGu,at);
       e.sp.talkT = e.li.talkT = 5.4; e.sp.w = e.li; e.li.w = e.sp;
+      e.sp.wsT = e.li.wsT = 0; // Reconsider a raised screen at the next safe stride.
       const r = socSay(e, globalThis.__i18n), n = globalThis.__i18n?.on ? 60 : 36; e.sp.say = r.length > n ? r.slice(0, n - 1) + '…' : r; e.li.say = '';
     }
     if (encounters.length) { if (!quietMode) bump(encounters.length); render(); }
@@ -2198,7 +2200,7 @@ export function createNpcManager(
 
   // 일상 동작 (Utility AI): 꼭짓점마다 활동별 확률로 멈춰 가게를 들여다보거나 폰을 보고, 고개를 돌린다. 표: templates.json ib
   const idle = (a, partner) => {
-    if (a.ch?.bridge || a._wt?.focus) return; // no sightseeing on stairs or mid-conversation
+    if (a.ch?.bridge || streetConversation(a)) return; // no sightseeing on stairs or mid-conversation
     const b = !a.xg && !a.wt && !a._np?.via && !a._np?.back && !a._np?.meal && T.ib[a.activity];
     const r = pauseAtWaypoint(a, partner, simT, b, a.zone === NT[4] ? .36 : .6);
     if (r !== undefined) {
@@ -3656,7 +3658,7 @@ export function createNpcManager(
       // 한잔한 사람 (추정): 금토 밤 번화가에서 먼 군중과 같은 몫(ambE.tipsy, 22시 넘어 늘어 새벽 1시 무렵 가장 많음). 20~65세, 사람마다 고정
       a.tps = !!a.drunk || !a.stall && !a.sit && !a.strl && (n?.age ?? 30) >= 20 && (n?.age ?? 30) <= 65 && (Math.imul(a.hs0, 0x27d4eb2d) >>> 0) % 1000 < (ambE.tipsy || 0) * 1000;
       a.wsN = a.sit || a.re?.hot ? 0 : pickStyle({ seed: a.hs0, age: n?.age, male: n?.sex === T.ch.sx[0], b5: a.b5, mood: a.md, activity: a.activity, carry: !!a.carry || a.strl || a.trl || !!a.sbg || a.hih || a.hihT > simT - .5, cane: a.arch === 'kr-senior-m' && !!a.carry || a.strl || a.trl || a.hih || a.hihT > simT - .5, rush: a._rush || a._brisk },
-        { conversation: a._wt?.focus && a.ws !== STY.call, tempC: weather?.liveData?.tempC, hour: h, rain: isR, t: simT, umbrella: !!(a.soloCanopy || a.sharedCanopy || a.passGrip || a.liftGrip), wait: !!(a.xg && a.wt > 0) });
+        { conversation: streetConversation(a), tempC: weather?.liveData?.tempC, hour: h, rain: isR, t: simT, umbrella: !!(a.soloCanopy || a.sharedCanopy || a.passGrip || a.liftGrip), wait: !!(a.xg && a.wt > 0) });
     }
 
     function writeAppearance(a, kind, phase, mv, gr, nc, hl, tk, g) {
