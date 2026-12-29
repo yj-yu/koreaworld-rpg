@@ -24,6 +24,8 @@ They pick up published game changes online. Features built into the app, such as
 
 **1.6.11에서 최근 만남 묻기**　거리에서 인사를 마친 시민의 카드를 열고 F8에서 ‘최근 만남’을 누르세요. 게임 시간으로 두 시간 안에 만난 사람이 있다면 “아까 직장 동료를 만났어요”처럼 답합니다. 이 버튼은 AI 없이도 사용할 수 있습니다. 로컬 AI를 설치했다면 “반가웠어요?”에 이어 “왜요?”까지 물어보세요. 시민의 성향과 지금 컨디션에 따라 답이 달라집니다. 주문, 사고, 동행 중에는 관련 질문이 먼저 나옵니다. 세 번째 사람이 합류한 인사도 기록하려면 해당 변경이 반영된 게임 파일이 필요합니다. 시민, 만남과 기분이 그대로라면 곧바로 되물어도 직전 답을 사용합니다.
 
+**1.6.12에서 함께 걸은 친구 알아보기**　서울에서 두 시민이 나란히 걷는 걸 5 m 이상 지켜본 뒤, 한 사람의 카드에서 F8을 누르고 ‘최근 만남’을 선택하세요. 기존 일과표에 등록된 친구와 같이 걸었다면 친구라고 답해요. “전에도 같이 걸었어요?”는 이번 동행보다 앞선 기록이 있는지 묻습니다. 인사하다 헤어진 경우도 실제로 답례를 마쳤을 때만 기억해요.
+
 시장이나 공원에서 서서 대화하는 시민을 가까이서 보세요. Full 이상에서 여유가 있으면 말하는 사람과 듣는 사람의 눈썹도 차례에 맞춰 움직입니다. 낮음으로 시작했다면 높음을 선택한 뒤 다음 실행부터 가까운 인물에 더 큰 그래픽 예산을 쓸 수 있습니다.
 
 동행 중인 시민에게 ‘동행’을 눌러 누구와 걷는지 확인하세요. 로컬 AI를 설치했다면 “같이 걸으니까 어때요?”라고 이어서 써 보세요. 피곤한 사람은 다리가 무겁다는 얘기를 하고, 조용한 사람은 옆에서 들리는 발소리에 안심할 수 있습니다. 대답하는 사이에 동행이 달라지면 앞사람과 걸을 때의 느낌을 다음 사람에게 옮기지 않습니다. 눈이 쌓인 날에는 가까운 운동화와 부츠, 구두가 남기는 자국도 살펴보세요. 밑창 모양과 물결은 그래픽 효과를 위한 추정입니다.
@@ -63,6 +65,8 @@ They pick up published game changes online. Features built into the app, such as
 
 **Ask about an encounter in 1.6.11**　After a street greeting, open a resident’s card, press F8 and select Encounter. Someone they saw in the last two game hours might have been a coworker or a neighbor. This button works without a model. With local AI installed, try “Was it nice to see them?” followed by “Why?” Their personality and present needs affect the reply. Orders, incidents and current companions get priority. Recording a newcomer’s greeting in a trio requires an updated game pack. Ask again right away and the same resident can repeat the reply if the encounter and feeling still match.
 
+**Remember a walk in 1.6.12**　Watch two Seoul residents walk side by side for at least 5 m. Open one person’s card, press F8 and select Encounter. If they walked with a friend from their original schedule, the answer mentions the friend. “Have you walked together before?” checks for a previous walk. Greetings count only after a reply.
+
 Look at people chatting at a stall or in a park. With headroom at Full or above, the speaker and listener raise their brows at different moments. If you started on Low, choosing High can give nearby people a larger graphics budget the next time you launch.
 
 Press Company while two residents walk together. With a local model installed, try typing “What’s it like walking together?” A tired person might mention heavy legs, while a quiet walker might enjoy the sound of footsteps. If the pair changes before the answer arrives, the old reply cannot refer to the new companion. Look for different tracks from trainers, boots and dress shoes in the snow. Sole shapes and ripples are visual estimates.
@@ -98,9 +102,9 @@ Use this optional kit to try a shared change before deployment. The regular app 
 
 To support several public builds, append their other catalog paths after the output directory. The preview reuses only content present in the base game and Seoul on every listed build.
 
-팀에 전할 때는 아래 예시처럼 `--with-code`를 권장합니다. 웹 배포가 바뀌어 설치본에서 사라진 스크립트, JSON 표와 서울 지역 지도 조각(`korea/*.bin`)을 ZIP에서 복구할 수 있습니다. 앱과 같은 지역 분류를 쓰며, 빠진 파일만 압축을 풀어 크기와 해시를 대조합니다. 공용 3D 모델이나 다른 지형 파일이 바뀌면 새 목록으로 다시 만드세요. 지역 안내 코드도 같은 버전으로 함께 제공합니다.
+팀에 전할 때는 아래 예시처럼 `--with-code`를 권장합니다. 웹 배포가 바뀌어 설치본에서 사라진 스크립트, JSON 표, 교통 시간표와 서울 지역 지도 조각(`korea/*.bin`)을 ZIP에서 복구할 수 있습니다. 앱과 같은 지역 분류를 쓰며, 빠진 파일만 압축을 풀어 크기와 해시를 대조합니다. 공용 3D 모델이나 다른 지형 파일이 바뀌면 새 목록으로 다시 만드세요. 지역 안내 코드도 같은 버전으로 함께 제공합니다.
 
-For distribution use `--with-code` as below. If a public update removes scripts, JSON tables or Seoul map tiles (`korea/*.bin`), the launcher recovers missing files from the ZIP. It uses the app’s regional packs and checks the size and hash of each recovered file. Rebuild against the new catalog when a shared 3D model or other terrain file changes. It also includes the matching regional guide scripts.
+For distribution use `--with-code` as below. If a public update removes scripts, JSON tables, departure boards or Seoul map tiles (`korea/*.bin`), the launcher recovers missing files from the ZIP. It uses the app’s regional packs and checks the size and hash of each recovered file. Rebuild against the new catalog when a shared 3D model or other terrain file changes. It also includes the matching regional guide scripts.
 
 선택 지역의 검색 표나 지도도 바뀌었다면 `--region-bytes`에 추가할 자료의 압축 전 바이트 한도를 지정하세요. 아래 예시는 8 MiB입니다. 지원할 목록 중 하나라도 파일 내용이 다르면 ZIP에 한 번만 담습니다. 설치된 파일과 내용이 같으면 그 파일을 사용합니다. 한도를 넘으면 폴더를 만들기 전에 필요한 용량을 알립니다. 두 옵션을 모두 빼면 기본 파일과 서울의 차이만 담습니다.
 

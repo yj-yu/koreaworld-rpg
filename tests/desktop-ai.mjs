@@ -1085,6 +1085,24 @@ for (const ko of [true,false]) {
       if (code === 'both') assert.match(await ask(met,true),ko ? /얘기.*같이 걸/ : /talked.*walked/);
     }
     assert.equal(requests.length,8);
+    // A scheduled walk belongs to the current meeting. The earlier
+    // answer can only come from the pair's previous, confirmed activity.
+    for (const [kind,label] of [['friend_walk',ko?/친구랑 같이 걸/:/walked with a friend/],
+      ['friend',ko?/친구를 만났/:/ran into a friend/],['cow_walk',ko?/직장 동료랑 같이 걸/:/walked with a coworker/],
+      ['nb_walk',ko?/이웃이랑 같이 걸/:/walked with a neighbour/]]) {
+      meet();
+      const row = npc.encounters.at(-1);
+      row[6] = kind;
+      row.earlier = 'talk';
+      const value = await sample();
+      assert.equal(value.facts.met,kind.split('_')[0]);
+      assert.equal(!!value.facts.strolled,kind.endsWith('_walk'));
+      assert.match(await ask(who,true),label);
+      assert.match(await ask(walked,true),forgot);
+      assert.match(await ask(talked,true),ko?/얘기/:/talked/);
+    }
+    assert.equal(requests.length,8);
+    meet(); await sample();
     if (ko) {
       await ask(who,true);
       person.b5[2] = -.9;

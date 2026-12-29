@@ -406,7 +406,8 @@ async function scene(observe) {
         next:row.next, nextMinute:row.nextMinute, nextIn:row.nextIn, dayEnd:row.dayEnd, need:row.need, hobby:row.hobby,
         mealMinute:row.mealMinute, mealIn:row.mealIn,
         homewardMinute:row.homewardMinute, homewardIn:row.homewardIn, restMinute:row.restMinute, restIn:row.restIn, fromDuty:row.fromDuty,
-        met:f?.met, event:newer ? undefined : f?.event, before:newer ? f?.event : f?.before,
+        met:f?.met, ...(f?.strolled && {strolled:true}),
+        event:newer ? undefined : f?.event, before:newer ? f?.event : f?.before,
         ...(newer || same ? { live } : {}),
         cue:fresh ? 'witness' : f?.met || row.cue || sample.weather };
     }

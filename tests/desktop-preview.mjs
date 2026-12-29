@@ -127,7 +127,9 @@ try {
   const kit=join(dir,'for later'), home=join(dir,'a later player');
   const code='export const food="만두";', art='geometry';
   const cell=Buffer.from([0, 128, 254, 255, 0, 22]), map='korea/sg_-1_0.bin';
+  const board='phone/transit/boards/1a.bin', departures=Buffer.from([2,15,46,233,12]);
   const extended=(v,entry)=>list(v,entry).trimEnd()+'\n'+[
+    file(board,departures),file('phone/transit/boards/f.bin','regional',2),
     file('food.js',code),file('city.glb',art,1),file(map,cell,1),file('korea/sg_0_5.bin','north',2),''
   ].join('\n');
   fs.writeFileSync(old,extended('official','before'));
@@ -135,15 +137,17 @@ try {
   fs.writeFileSync(join(dist,'food.js'),code);
   fs.mkdirSync(join(dist,'korea'));
   fs.writeFileSync(join(dist,map),cell);
+  fs.mkdirSync(dirname(join(dist,board)),{recursive:true});
+  fs.writeFileSync(join(dist,board),departures);
   const built=buildPreview(old,kit,{dist,revision:'c'.repeat(40),withCode:true});
-  assert.equal(built.reserved,3,'one table, one script and one Seoul cell');
+  assert.equal(built.reserved,4,'one table, one script, one Seoul cell and one installed timetable page');
   const prepare=()=>setup.prepare({...setupArgs,home,kit});
   assert.throws(prepare,/Finish Base/,'models are still required');
   const from=store(join(home,'KO-OP','game'),cache.digest(art));
   fs.mkdirSync(dirname(from),{recursive:true});
   fs.writeFileSync(from,art);
   const indexPath=join(kit,'reserve.json'), index=JSON.parse(fs.readFileSync(indexPath,'utf8'));
-  assert.deepEqual(Object.keys(index).sort(),[key,cache.digest(code),cache.digest(cell)].sort());
+  assert.deepEqual(Object.keys(index).sort(),[key,cache.digest(code),cache.digest(cell),cache.digest(departures)].sort());
   const overwrite=range=>fs.writeFileSync(indexPath,JSON.stringify({...index,[cache.digest(code)]:range}));
   overwrite([-1,20]);
   assert.throws(prepare,/Invalid reserve range/);
@@ -152,11 +156,12 @@ try {
   assert.deepEqual(fs.readdirSync(join(home,'KO-OP Preview','trial1')),[]);
   overwrite(index[cache.digest(code)]);
   const restored=prepare();
-  assert.equal(restored.changed,4);
+  assert.equal(restored.changed,5);
   assert.equal(restored.reused+restored.copied,1);
   for (const data of [body,code,html,art])
     assert.equal(fs.readFileSync(store(join(restored.folder,'game'),cache.digest(data)),'utf8'),data);
   assert.deepEqual(fs.readFileSync(store(join(restored.folder,'game'),cache.digest(cell))),cell);
+  assert.deepEqual(fs.readFileSync(store(join(restored.folder,'game'),cache.digest(departures))),departures);
   assert.ok(prepare().ready);
 
   // A regional module changed while the player still has the public

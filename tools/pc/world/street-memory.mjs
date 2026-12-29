@@ -165,13 +165,22 @@ export function residentVoice() {
     talk:['오늘은 누구랑 이야기 좀 나눠 볼까','I could use a little company today.'],
     break:['잠깐이라도 바람을 쐬면 좋겠다','A little change of scenery would be nice.'],
     fam:['가족을 마주쳐서 반가웠지','It was good to see family.'],
+    friend:['아까 만난 친구 생각이 나네','I’m thinking about the friend I saw.'],
     cow:['아까 만난 동료도 바쁜 걸까','I wonder how busy my coworker is.'],
     sch:['아까 마주친 학교 친구 생각이 나네','I’m thinking about the schoolmate I saw.'],
     nb:['이웃을 마주쳐서 반가운 날이네','It was nice to run into a neighbour.']
   };
-  const roles={fam:'가족',cow:'동료',sch:'학교 친구',nb:'이웃'};
+  const roles={fam:'가족',cow:'동료',sch:'학교 친구',nb:'이웃',friend:'친구'};
+  const walksByRole={
+    fam:['아까 가족이랑 같이 걸었어요.','I walked with family earlier.'],
+    friend:['아까 친구랑 같이 걸었어요.','I walked with a friend earlier.'],
+    cow:['아까 직장 동료랑 같이 걸었어요.','I walked with a coworker earlier.'],
+    sch:['아까 학교 친구랑 같이 걸었어요.','I walked with a schoolmate earlier.'],
+    nb:['아까 이웃이랑 같이 걸었어요.','I walked with a neighbour earlier.']
+  };
   const meetingsByRole={
     fam:['아까 가족을 마주쳤어요.','I ran into family earlier.'],
+    friend:['아까 친구를 만났어요.','I ran into a friend earlier.'],
     cow:['아까 직장 동료를 만났어요.','I ran into a coworker earlier.'],
     sch:['아까 학교 친구를 만났어요.','I ran into a schoolmate earlier.'],
     nb:['아까 이웃을 만났어요.','I saw a neighbour earlier.']
@@ -253,7 +262,7 @@ export function residentVoice() {
     const [line,en]=recent?incident.report:notes[cue] || notes.out;
     const current=lookup(present,facts.waiting===true?'wait':facts.doing) || present[facts.activity];
     const previous=lookup(past,facts.last),upcoming=lookup(next,facts.next),condition=lookup(needs,facts.need);
-    const meeting=lookup(meetingsByRole,facts.met);
+    const meeting=facts.strolled===true && lookup(walksByRole,facts.met) || lookup(meetingsByRole,facts.met);
     const hobby=lookup(interests,facts.hobby);
     return {line,en,cue,current,previous,upcoming,condition,...incident,...(before && {before}),
       ...(meeting && {meeting}),...(hobby && {hobby})};
@@ -377,7 +386,8 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
         meetings++;
         if (tick-age>=record.met) {
           const known=!directions && (earlier==='talk' || earlier==='walk' || earlier==='both');
-          Object.assign(record,{role,met:tick-age,meetingSerial:meetings,earlier:known?earlier:undefined,change:true});
+          Object.assign(record,{role,met:tick-age,meetingSerial:meetings,strolled:kind.endsWith('_walk'),
+            earlier:known?earlier:undefined,change:true});
         }
       }
       if (received!==previous) seen.set(key,received);
@@ -408,7 +418,8 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
         ...(r.nextMinute && {nextMinute:r.nextMinute}),
         ...(r.nextIn && {nextIn:r.nextIn}),
         ...(r.dayEnd && {dayEnd:true}),
-        ...(report && {event:report}),...(before && {before:before.facts}),...(met && {met})};
+        ...(report && {event:report}),...(before && {before:before.facts}),...(met && {met}),
+        ...(met && r.strolled && {strolled:true})};
       const row=describe(facts);
       facts.cue=row.cue;
       const thought=row.cue!==r.activity || !m?.thought?row.line:m.thought;

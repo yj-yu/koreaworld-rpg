@@ -13,8 +13,10 @@ const root = fileURLToPath(new URL('../../',import.meta.url));
 const text = file => readFileSync(file,'utf8');
 const city = list => new Map([...list.files.values()]
   .filter(f => ['base','seoul'].includes(list.packs[f.pack].id)).map(f => [f.hash,f]));
-// Only the cells in the two installed packs can enter the reserve.
+// Only the two installed packs enter the reserve. Nearby departures are
+// split into small binary pages. A timetable update can replace many at once.
 const recoverable = path => /\.(?:m?js|json|html|css|webmanifest)$/i.test(path)
+  || /^phone\/transit\/boards\/[a-f0-9]+\.bin$/.test(path)
   || (path.endsWith('.bin') && REGION_TILE.test(path));
 
 export function buildPreview(reference, out, { dist=join(root,'dist'), revision, others=[], withCode=false, regionBytes=0 } = {}) {

@@ -2,7 +2,7 @@
 // 전국 표본의 일과는 워커가 계산한다. 주변 사람만 상세 객체로 만든다.
 // 서버 모드, 동기 시험, 자료 로드 실패와 기존 연구 상황판에는 이전 인구 모형을 유지한다.
 import { createPopulation, decodeCapacity, copySchedule, stateAt, queryLocal, warmLocal, groupOf, ACT, ROLE, NO_CHUNK, ROLE_GROUP, setTerm, setWeekendDow, setLeave, LEAVE_DAY, ROLE_MIX, setShopOff, SHOP_OFF, setKidAcad, KID_ACAD } from './citizen-sim.js';
-import { canPauseForChat, canStop, censusTie, sameLevel, sharedHistory } from './citizen-ties.js';
+import { canPauseForChat, canStop, censusTie, routineTie, sameLevel, sharedHistory } from './citizen-ties.js';
 import { hourSeconds, onlineHour, planOutings, SECONDS_PER_HOUR } from './daily-life.js';
 import { gameNow } from '../lib/game-day.js';
 import { sampleKoPersona } from './ko-personas.js';
@@ -643,7 +643,7 @@ export function create(capBuf, o = {}) {
     if (P.home[a] === P.home[b] && !(mix(Math.min(a * 64 + p.replica, b * 64 + q.replica), Math.max(a * 64 + p.replica, b * 64 + q.replica)) & 3)) return 'nb';
     return 0;
   }
-  const interrupted = (a, peer) => !canStop(a) || a.hl || a.fell || a._rd || a._rb || a.stall || a.sit || a._escort ||
+  const interrupted = (a, peer, leading = false) => !canStop(a) || a.hl || a.fell || a._rd || a._rb || a.stall || a.sit || a._escort && !leading ||
     a.cmp && a.cmp !== peer?.npc?.uuid || a._np?.meal || a.talkT > 0 || a.grT > 0 || a.specT > 0;
   // Companions snap to a sidewalk or approach over flat ground. Never
   // move a walker from the viaduct to somebody on the street below.
@@ -683,9 +683,12 @@ export function create(capBuf, o = {}) {
     }
     return n.met;
   }
-  function changeWorld(before,all,community) {
+  function currentRoom() {
     const online = globalThis.__game?.online;
-    const room = online?.inSession || onlineHour() != null ? online?.status?.()?.room ?? '' : null;
+    return online?.inSession || onlineHour() != null ? online?.status?.()?.room ?? '' : null;
+  }
+  function changeWorld(before,all,community) {
+    const room = currentRoom();
     if (channel === room && instance === community) return false;
     // Disconnecting also ends the visit. A new server may reuse every
     // replica ID, and a return to the same room is a new visit.
@@ -782,6 +785,56 @@ export function create(capBuf, o = {}) {
   // the exchange without creating a tie, sharing news or counting a reunion.
   function guided(a, b, kind) {
     if (kind === 'cv' || kind === 'mk' || kind === 'exit') recordEncounter(a, b, 'ask_' + kind);
+  }
+  // The original Seoul cast follows routines, not the population worker.
+  // Keep the same encounter log and history without claiming a second
+  // path, stopping somebody twice or copying the player's social graph.
+  function routinePair(a,b) {
+    const na = a.npc, nb = b.npc, k = routineTie(na,nb);
+    if (k) return {a,b,na,nb,k,ua:'cast:'+na.uuid,ub:'cast:'+nb.uuid,visit,routine:true};
+  }
+  function noteRoutine(w,kind) {
+    if (!here(w) || w.ua !== 'cast:'+w.na.uuid || w.ub !== 'cast:'+w.nb.uuid ||
+        routineTie(w.na,w.nb) !== w.k) return;
+    w.entry = recordEncounter(w.a,w.b,w.k + (kind === 'walk' ? '_walk' : ''));
+    so.n[w.k] = (so.n[w.k] || 0) + 1;
+    pairHistory(w,kind);
+  }
+  // A greeting finishes before tick() sees a room switch in that frame.
+  const here = w => w.visit === visit && channel === currentRoom() &&
+    instance === (nsOn ? feed()?.communityId?.() ?? null : null);
+  function greet(g,now) {
+    const {a,b,first} = g, reply = a === first ? b : a;
+    if (!visit || a.gm > now || b.gm > now || !so.J?.passing) return;
+    const m = routinePair(a,b);
+    if (!m || !here(m) || !clearPath(a,b,Math.hypot(a.x-b.x,a.z-b.z))) return;
+    const lines = so.J.passing[m.k]?.[pairHistory(m) ? 1 : 0];
+    if (!lines?.[0] || !lines[1]) return;
+    first.gl = g.line = lines[0];
+    first.gm = g.until = now + 2.4;
+    g.partner = m;
+    m.answer = lines[1]; m.reply = reply;
+    g.exchange = finishGreeting;
+    return true;
+  }
+  function finishGreeting(g,live,left,now) {
+    const m = g.partner, {a,b,first} = g, {reply,answer} = m;
+    if (!live || !here(m) || a.npc !== m.na || b.npc !== m.nb ||
+        first.gm !== g.until || first.gl !== g.line ||
+        (m.until ? reply.gm !== m.until || reply.gl !== answer : reply.gm > now)) {
+      if (first.gm === g.until && first.gl === g.line) first.gm = 0;
+      if (m.until && reply.gm === m.until && reply.gl === answer) reply.gm = 0;
+      g.exchange = null;
+      return;
+    }
+    // A skipped interval cannot supply the missing answer.
+    if (!m.until && left >= .35 && g.duration-left >= .62) {
+      reply.gl = answer;
+      reply.gm = m.until = now + 1.9;
+    }
+    if (left > 0) return;
+    g.exchange = null;
+    if (m.until && clearPath(a,b,Math.hypot(a.x-b.x,a.z-b.z))) noteRoutine(m,'talk');
   }
   function exchangeNews(a, b, k, key) {
     so.cd.set(key, so.t + (so.J.cool || 150));
@@ -1007,7 +1060,7 @@ export function create(capBuf, o = {}) {
     if (w.visit !== visit) return false;
     if (!s?.until && w.walked) return true;
     const clear = d2 <= 2.6**2 && samePath(a,b) && !a.st && !b.st && !a._np && !b._np &&
-      !interrupted(a) && !interrupted(b) && !phoneBusy(a) && !phoneBusy(b);
+      !interrupted(a,undefined,w.routine) && !interrupted(b,w.routine ? a : undefined) && !phoneBusy(a) && !phoneBusy(b);
     if (!clear || !s || s.ch !== a.ch || s.d !== a.d || s.vi !== a.vi ||
         (a.x-s.ax)**2+(a.z-s.az)**2 > 2.25 || (b.x-s.bx)**2+(b.z-s.bz)**2 > 2.25) {
       if (s?.until) return false;
@@ -1024,10 +1077,36 @@ export function create(capBuf, o = {}) {
     s.ax = a.x; s.az = a.z; s.bx = b.x; s.bz = b.z;
     if (!w.walked && Math.min(x-s.fromA,y-s.fromB) >= 5) {
       w.walked = true;
+      if (w.routine) {
+        noteRoutine(w,'walk');
+        return true;
+      }
       if (w.entry) w.entry.pending = false;
       pairHistory(w,'walk');
     }
     return true;
+  }
+  // Only a designated follower needs a lookup, every half second. Its
+  // leader may escort this one person while both keep their original route.
+  const outings = new WeakMap();
+  let sample = 0;
+  function follow(b,all) {
+    const a = o.leader?.(b.cmp);
+    if (!a || a === b || !a._escort || a.cmp || a.npc?.uuid !== b.cmp ||
+        !a.activity || b.activity !== a.activity || !all.includes(a)) return;
+    let w = outings.get(b);
+    if (!w || w.seen !== sample-1 || so.t-w.at > 1 || w.visit !== visit || w.a !== a ||
+        w.na !== a.npc || w.nb !== b.npc || w.activity !== b.activity) {
+      w = routinePair(a,b);
+      if (!w) return;
+      w.activity = b.activity;
+      outings.set(b,w);
+    }
+    w.seen = sample; w.at = so.t;
+    if (w.walked) return;
+    const d = Math.hypot(a.x-b.x,a.z-b.z);
+    if (!(d <= 2.6) || !sameLevel(a,b) || !clearPath(a,b,d)) { w.step = null; return; }
+    walkStep(w,d*d);
   }
   const sameWalk = w => w.a.npc === w.na && w.b.npc === w.nb &&
     w.na.uuid === w.ua && w.nb.uuid === w.ub && w.a._cp === w.b && w.b._cp === w.a;
@@ -1107,7 +1186,9 @@ export function create(capBuf, o = {}) {
     if (changed || (so.acc += dt) < 0.5) return; so.acc = 0;
     paired = false;
     const L = [];
+    sample++;
     for (const a of all) {
+      if (a.cmp && !a.isCrowd) follow(a,all);
       if (a._cp || a._wt) checkWalk(a, all);
       if (a.isCrowd && a.npc?.sim && !a.ab) { L.push(a); a.npc.ties = []; }
     }
@@ -1255,7 +1336,7 @@ export function create(capBuf, o = {}) {
       .then(r => r.json()).then(j => j[n.uuid] || null);
     return got.then(m => { if (!m?.thought || !current()) return; n.sim.mind = m; n.persona += ` 지금 속으로 '${m.thought}' 하고 생각합니다.`; minds.set(n.uuid, m); }, () => {}).then(() => current() ? q : null);
   }
-  const api = { retainWalker, guided, get census() { return censusStats; }, get censusOn() { return censusOn; },
+  const api = { retainWalker, guided, greet, get census() { return censusStats; }, get censusOn() { return censusOn; },
     dispose() {
       flushStreet(); globalThis.removeEventListener?.('pagehide',flushStreet);
       local?.clear(); history?.clear(); recent.clear(); visit++;

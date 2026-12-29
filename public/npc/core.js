@@ -406,13 +406,16 @@ const greetingCandidates = [], greetingGroups = [], greetingX = [], greetingZ = 
 // over the current crowd, then advance the pair once in the second pass.
 const canGreet = a => canStop(a) && !(a.hl || a.talkT || a.specT || a.wt || a.afterMeet || a.chatGap > 0 ||
   a.st || a._cp || a._rd || a._rb || a.cmp || a._escort || a.wsPh || a.gesture === 'phone');
-function advanceGreeting(g, dt, range) {
+function advanceGreeting(g, dt, range, now) {
   const { a, b } = g;
   const live = g.seen === 3 && a.grW === b && b.grW === a && a.grT > 0 && b.grT > 0 &&
     a.npc?.uuid === g.aId && b.npc?.uuid === g.bId &&
     canGreet(a) && canGreet(b) && sameLevel(a, b) && distAg(a, b) <= range + .35;
   g.seen = 0;
   const left = live ? mx(0, a.grT - dt) : 0;
+  // A reply belongs to this exact, still visible exchange. Notify the
+  // simulation before clearing the last bow, including interrupted pairs.
+  g.exchange?.(g, live, left, now);
   if (!left) {
     for (const p of [a, b]) if (p._gr === g) {
       p.grT = p.grBow = 0; p.grW = p._gr = null;
@@ -437,7 +440,7 @@ export function stepNeighborGreeting(ag = [], now = 0, dt = 0, o = {}) {
   let count = 0;
   for (let i = 0; i < ag.length; i++) {
     const a = ag[i];
-    if (a?._gr?.seen) advanceGreeting(a._gr, dt, md);
+    if (a?._gr?.seen) advanceGreeting(a._gr, dt, md, now);
     const group = !a?.grT && ok(a);
     if (!group) continue;
     greetingCandidates[count] = i; greetingGroups[count] = group;
