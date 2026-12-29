@@ -79,7 +79,7 @@ function category(name, filter) {
     // A sign can also name a coach terminal. Keep its original coach match.
     // Numbered exits distinguish station signs such as 탄방역1번출구
     // from 방역 and 구역. A bare number can be a village (입석역3리).
-    if (name.includes('출') && /역\s*(?:\d+\()?\d+(?:번?[.,·]\d+)*번?\s*출입?구/.test(name)) return 'rail';
+    if (name.includes('출') && /역\s*(?:\d+\()?\d+(?:번?[.,\u00b7]\d+)*번?\s*출입?구/.test(name)) return 'rail';
   }
   if (/공항.*터미널|화물터미널/.test(name)) return null;
   // 여객터미널 also appears on intercity bus signs. Gimhae and Jangyu
