@@ -4,12 +4,30 @@ enum GameSite {
     static let home = URL(string: "https://yj-yu.github.io/koreaworld-rpg/")!
 
     static let lightAction = "koop.light"
-    static let lightHome = home.appending(queryItems: [URLQueryItem(name: "lite", value: "1")])
+    static let lightHome = home.appending(queryItems: [
+        URLQueryItem(name: "lite", value: "1"), URLQueryItem(name: "gl", value: "1")
+    ])
 
     // A Home Screen action applies to this launch only. The game retains the player's preset.
     static func launchURL(for shortcut: String?) -> URL {
         shortcut == lightAction ? lightHome : home
     }
+
+    // The player confirmed a reload. Keep the normal in-tab handoff entirely inside WebKit.
+    static let preservePlace = """
+    (() => {
+        try {
+            const r = window.__koopRun?.();
+            if (r?.play && Number.isFinite(r.lat) && Number.isFinite(r.lon)) {
+                sessionStorage.setItem('koop.resume', JSON.stringify({
+                    lat: r.lat, lon: r.lon, t: Date.now(), go: 1, fly: r.fly
+                }));
+            }
+        } finally {
+            window.__koopGo?.();
+        }
+    })()
+    """
 
     static func isGame(_ url: URL?) -> Bool {
         guard let url, url.scheme?.lowercased() == "https", url.host?.lowercased() == home.host,

@@ -47,6 +47,9 @@ final class GameViewController: UIViewController {
     let web: WKWebView
     private let loading = UIActivityIndicatorView(style: .large)
     private var recovery: UIAlertController?
+    private var lightPrompt: UIAlertController?
+    private var waitingForSheet = false
+    private var pendingStart: UUID?
     private var startURL: URL
     var exports: [ObjectIdentifier: URL] = [:]
 
@@ -89,6 +92,8 @@ final class GameViewController: UIViewController {
     }
 
     private func openGame(at url: URL) {
+        pendingStart = nil
+        lightPrompt = nil
         recovery = nil
         startURL = url
         loading.startAnimating()
@@ -101,16 +106,37 @@ final class GameViewController: UIViewController {
         }
     }
 
+    private func finishStart(_ id: UUID) {
+        guard pendingStart == id else { return }
+        openGame(at: GameSite.lightHome)
+    }
+
+    private func restartLight() {
+        lightPrompt = nil
+        guard recovery == nil, GameSite.isGame(web.url) else {
+            return openGame(at: GameSite.lightHome)
+        }
+        let id = UUID()
+        pendingStart = id
+        // A stuck web process may not answer. Only the first callback can start the new page.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.finishStart(id) }
+        web.evaluateJavaScript(GameSite.preservePlace) { [weak self] _, _ in self?.finishStart(id) }
+    }
+
     // A shortcut on a running game must give the player a chance to keep the current session.
     func offerLightStart() -> Bool {
-        if recovery != nil { showRecovery(); return true }
+        if pendingStart != nil { return false }
+        if recovery != nil || lightPrompt != nil { showRecovery(); return true }
         guard presentedViewController == nil else { return false }
         let panel = UIAlertController(title: "KO-OP", message: NSLocalizedString("restart", comment: ""), preferredStyle: .alert)
-        panel.addAction(lightStart())
-        panel.addAction(UIAlertAction(title: NSLocalizedString("cancel", comment: ""), style: .cancel) { [weak self] _ in
-            self?.recovery = nil
+        panel.addAction(UIAlertAction(title: NSLocalizedString("light", comment: ""), style: .default) { [weak self] _ in
+            self?.restartLight()
         })
-        recovery = panel
+        panel.addAction(UIAlertAction(title: NSLocalizedString("cancel", comment: ""), style: .cancel) { [weak self] _ in
+            self?.lightPrompt = nil
+            self?.showRecovery()
+        })
+        lightPrompt = panel
         showRecovery()
         return true
     }
@@ -134,8 +160,18 @@ final class GameViewController: UIViewController {
     }
 
     func showRecovery() {
-        guard let panel = recovery, view.window?.windowScene?.activationState == .foregroundActive,
-              presentedViewController == nil else { return }
+        guard pendingStart == nil, let panel = lightPrompt ?? recovery,
+              viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive else { return }
+        // A failure can arrive behind a JavaScript dialog, a share sheet or the restart prompt.
+        if let other = presentedViewController {
+            guard other !== panel || other.isBeingDismissed, !waitingForSheet else { return }
+            waitingForSheet = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                self?.waitingForSheet = false
+                self?.showRecovery()
+            }
+            return
+        }
         present(panel, animated: true)
     }
 
