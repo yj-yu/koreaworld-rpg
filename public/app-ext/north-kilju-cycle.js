@@ -22,8 +22,7 @@ function wheel(k){
   }
   k.box(.234,0,0,.047,.026,.014,0xe4a534);
 }
-export function bicycle(k,part,second){
-  const paint=second?0x394c49:0x4f3632;
+export function bicycle(k,part,second,bag,paint=second?0x394c49:0x4f3632){
   const joint=[hub,crank,0],seat=[-.171,.817,0],neck=[.397,.893,0];
   rod(k,joint,seat,.018,paint);
   rod(k,joint,[.43,.741,0],.017,paint);
@@ -69,8 +68,8 @@ export function bicycle(k,part,second){
       const x=s<0?.475:.714;
       rod(k,[x,.999,-.161],[x,.999,.161],.007,iron);
     }
-    rings(k,[[.579,.886,0,.079,.09],[.585,.944,0,.094,.135,0x918573],
-      [.587,1.049,0,.085,.105,0x7d7763],[.606,1.063,0,.057,.061,0x6d6a5a]],8);
+    rings(k,[[.579,.886,0,.079,.09],[.585,.944,0,.094,.135,bag?.base??0x918573],
+      [.587,1.049,0,.085,.105,bag?.body??0x7d7763],[.606,1.063,0,.057,.061,bag?.knot??0x6d6a5a]],8);
   }
   for(const s of both){part('rim'+s);wheel(k);}
   part('pedals');

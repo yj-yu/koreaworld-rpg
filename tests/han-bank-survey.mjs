@@ -128,7 +128,7 @@ for(const [x,z,h,maxGap] of [[-8424,1950,45,20],[-8396,1950,45,12],[11900,724,90
   assert(Math.abs(level(t,x,z)-h)<maxGap);
 }
 assert.equal(han.packed.length,27);
-assert.equal(old,1241);
+assert.equal(old,1242); // 1,209 park cells and 33 interpolated approach cells.
 // These are calibration residuals, not unseen elevation error.
 // Re-run scripts/han_bank.py with --holdout for the 69 excluded points.
 const anchors=JSON.parse(fs.readFileSync(new URL('./han-bank-anchors.json',import.meta.url)));

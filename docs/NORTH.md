@@ -981,6 +981,16 @@ Search for **Taebong Pavilion, Haeju** on the path from Puyong. Step onto the st
 - [책장 사진 / Lending shelf](NORTH_PHOTOS.md#haeju-books)
 - [정류장 / Shelter](NORTH_PHOTOS.md#haeju-stops)
 
+### 라진 청록색 상가 / Turquoise Shops, Rajin
+
+**라진 청록색 상가**를 검색한 뒤 가로수를 지나 흰 기둥 사이로 들어간다. 둥근 채광창이 세 개 있는 쪽은 직매점이다. 진열대 안의 병과 통조림, 사과 상자와 빨간 바늘이 달린 저울을 살펴볼 수 있다. 옆 문으로 들어가면 의자 네 개가 거울 앞에 놓인 리발소가 있다. 오전 8시 반부터 오후 6시 사이에는 이발사가 빗과 이발기로 머리를 다듬는다. 비가 내려도 가게 안에서는 일을 계속한다.
+
+맑은 낮에는 푸른 가방을 단 자전거가 지나간다. 해가 지면 가게 안 형광등과 가로등에 불이 켜진다. 상가 모퉁이를 돌아가면 복숭아색 살림집의 발코니와 초록 지붕이 보인다. [지도와 사진](NORTH_PHOTOS.md#rajin-jade)에서 건물 두 채의 윤곽과 거리의 생김새를 참고했다. 이 거리에 사진 속 가게가 있던 위치와 간판, 영업시간, 실내 구성은 추정했다.
+
+Search for **Turquoise Shops, Rajin**. Walk past the street trees and through the opening between the white pillars. Three arched fanlights mark the shop. Look for rows of bottles and tins behind glass, crates of apples and a red needle on the dial of the scale. The next doorway leads to four chairs facing the mirrors in the barbershop. Between 8:30 am and 6 pm the barber trims a customer's hair with a comb and clippers, even in the rain.
+
+A cyclist with a blue bag passes in dry weather. The shop lights and street lamps come on at dusk. Turn the corner for a view of the balconies and green roof of the peach apartment block. The [map and photographs](NORTH_PHOTOS.md#rajin-jade) inform the outlines of two buildings and the appearance of the avenue. The match between the street photo and this block, signs, opening hours and interior layout are estimates.
+
 ### 라진 어촌길 / Rajin Fishing Village Lane
 
 **라진 어촌길**을 검색하면 바다에서 언덕으로 올라가는 길가에 선다. 양쪽으로 흰 벽에 푸른 창틀을 댄 단층집이 늘어서 있다. 처마 끝에는 암키와와 수키와가 번갈아 보이고, 큰 지붕 끝에 낮은 부엌채가 붙어 있다. 현관 계단은 땅의 기울기에 맞춰 두 단에서 여섯 단까지 이어진다.
@@ -1154,6 +1164,16 @@ Look near the eaves of low houses in the North for small, silver-edged electrici
 낮은 살림집을 옆으로 돌아가면 일부 집 처마 밑에 쌓은 [땔나무](NORTH_PHOTOS.md#firewood)가 보인다. 문이 없는 쪽의 두 말뚝 사이로 잘린 나무의 밝은 단면이 드러난다. 윗줄에는 아랫단과 방향이 다른 긴 장작도 있다.
 
 Walk round the gable ends of low houses. Some have [firewood](NORTH_PHOTOS.md#firewood) under the eaves. The pale ends of the short logs face out between two stakes. Longer pieces lie across the top.
+
+### 개풍군 논길 / Paddy Lane, Kaepung
+
+**개풍군 논길**을 검색하면 림한리 살림집에서 남동쪽으로 약 1.2km 떨어진 물길 옆에 선다. 돌로 받친 수문과 판자다리를 지나 건너편 자전거 옆에 서면 두 바퀴 자국이 난 흙길이 보인다. 비나 눈이 오지 않는 낮에는 농민이 황소를 이끌고 간다. 둑 너머에서 기다렸다가 달구지가 지나갈 때 바퀴와 멍에, 코뚜레에 매인 줄을 살펴볼 수 있다.
+
+봄에 낮게 돋은 모가 여름에는 무릎 위로 자란다. 가을에는 길 북쪽에 베어 눕힌 벼와 세워 묶은 볏단이 나타난다. 겨울에는 베어 낸 밑동이 남는다. [지도와 사진](NORTH_PHOTOS.md#gaepung-field)에서 확인한 농로와 논을 바탕으로 여러 날의 풍경을 한곳에 구성했다. 개별 수문과 볏단, 달구지의 위치와 작업 시간은 추정이다.
+
+Search for **Paddy Lane, Kaepung**. The lane is about 1.2 km southeast of the houses at Rimhan-ri. Cross the boards by the sluice and stand beside the parked bicycle. Two wheel tracks run through the dirt. On dry days, watch from the bank as the farmer leads the ox past. Follow the line from the farmer's hand to the nose ring and the two shafts from the yoke to the cart.
+
+Short seedlings in spring grow past knee height in summer. In autumn the north field has a strip of cut rice laid out in rows and a line of tied stacks beside the track. In winter only the stubble remains. The [map and photographs](NORTH_PHOTOS.md#gaepung-field) show the fields and track. This scene combines observations from several dates. The individual sluices, stacks, cart position and working hours are estimates.
 
 ### 개성 림한리 살림집 / Rimhan-ri Homes, Kaesong
 

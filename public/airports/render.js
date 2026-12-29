@@ -82,9 +82,16 @@ export function buildAirport(T,scene,collider,field,time) {
       b.quad(bottom[i],bottom[j],top[j],top[i],c);
     }
     if(!solid) return;
-    const xs=bottom.map(p=>p[0]+root.position.x),zs=bottom.map(p=>p[2]+root.position.z);
-    boxes.push({x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs),
-      pts:new Float32Array(xs.flatMap((x,i)=>[x,zs[i]])),top:field.y+base+h});
+    // Fill the collision polygon directly. Keep full precision for its bounds.
+    const pts=new Float32Array(8);
+    let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+    for(let i=0;i<4;i++) {
+      const x=bottom[i][0]+root.position.x,z=bottom[i][2]+root.position.z;
+      pts[2*i]=x;pts[2*i+1]=z;
+      x0=Math.min(x0,x);x1=Math.max(x1,x);
+      z0=Math.min(z0,z);z1=Math.max(z1,z);
+    }
+    boxes.push({x0,x1,z0,z1,pts,top:field.y+base+h});
   }
   const bulb=[],col=new T.Color();
   function lamp(r,d,k,h,c) {

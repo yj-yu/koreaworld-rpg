@@ -2,7 +2,7 @@
 import { kinds, normalize, queryPlan, districtKey } from './nature-query.js';
 
 export function selectNature([regions, groups], plan, { romanizeKo, xz, distance }) {
-  if (!Object.hasOwn(groups, plan.key)) return [];
+  if (!Object.prototype.hasOwnProperty.call(groups, plan.key)) return [];
   const items = JSON.parse(groups[plan.key]);
   const hits = [];
   for (const item of items) {
@@ -13,7 +13,7 @@ export function selectNature([regions, groups], plan, { romanizeKo, xz, distance
     if (plan.province && !label.startsWith(plan.province + ' ')) continue;
     if (plan.region && !label.endsWith(' ' + plan.region)) {
       if (!plan.kind || /[시군구]$/.test(plan.region)) continue;
-      if (districtKey(label.split(' ').at(-1), romanizeKo) !== plan.district) continue;
+      if (districtKey(label.slice(label.lastIndexOf(' ') + 1), romanizeKo) !== plan.district) continue;
     }
     let exact = false;
     if (plan.kind) {
@@ -33,7 +33,7 @@ export function selectNature([regions, groups], plan, { romanizeKo, xz, distance
       row = [name, label + ', 캠핑장', 'p', x, z];
     } else {
       const lat = a, lon = b;
-      if (!Object.hasOwn(kinds, kind) || !Number.isInteger(lat) || !Number.isInteger(lon)
+      if (!Object.prototype.hasOwnProperty.call(kinds, kind) || !Number.isInteger(lat) || !Number.isInteger(lon)
           || lat < 3302000 || lat > 3900000 || lon < 12410000 || lon > 13197000
           || /[<>&]/.test(name + label)) continue;
       row = [name, label + ', ' + kinds[kind], 'p', ...xz(lat / 1e5, lon / 1e5)];

@@ -79,3 +79,29 @@ lane('X', [[1016, 1202], [1500, 1202]], { by: '21YY' }); lane('D', [[1016, 1402]
   assert.ok(all > 12000, all + ' signals');
   console.log(`[PASS] regional-signals-bake: ${all} surveyed signals in ${tiles.length} tiles, ${bytes} bytes`);
 }
+{ // A continuous run crosses a page. Holes and unallocated pages stay clear.
+  const id = '-2_-1';
+  const cell = k => [k % 500 - 1000, Math.floor(k / 500) - 500];
+  const marks = [0, 255, 256, 257, 499, 500, 4095, 249999];
+  const pack = indices => encodeSignals(id, { junctions: [], empty: indices.map(cell) });
+  const first = decodeSignals(id, pack(marks));
+  const second = decodeSignals(id, pack([2, 258]));
+  const test = (tile, k) => tile.empty(...cell(k).map(v => v * 32 + 31.99));
+  for (const k of marks) {
+    assert.ok(test(first, k));
+    assert.equal(test(second, k), false);
+  }
+  for (const k of [1, 2, 254, 258, 498, 501, 1024, 4096, 249998, 250000]) {
+    assert.equal(test(first, k), false);
+  }
+  assert.equal(test(second, 258), true);
+  assert.equal(test(decodeSignals(id, pack([])), 0), false);
+  // A mark on each page forces the dense representation, including its short last page.
+  const dense = decodeSignals(id, pack([...Array.from({ length: 977 }, (_, k) => k * 256), 249999]));
+  for (const k of [0, 256, 249856, 249999]) assert.equal(test(dense, k), true);
+  for (const k of [1, 255, 249857, 249998, 250000]) assert.equal(test(dense, k), false);
+  const raw = (...tail) => decodeSignals(id, Uint8Array.of(...pack([]), ...tail));
+  assert.throws(() => raw(128), /Truncated/);
+  assert.throws(() => raw(0, 128, 128, 128, 0), /out of range/);
+  assert.throws(() => raw(143, 161, 15, 2), /out of range/);
+}

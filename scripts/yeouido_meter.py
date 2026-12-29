@@ -663,7 +663,7 @@ def refine(
         z0,
     )
     result = np.round(result * 100).astype("<i2")
-    from yeouido_inland import calibrate
+    from yeouido_inland import calibrate, west_approach
 
     # Seoul elevations now also constrain the final fit.
     result, transitions = calibrate(result, x0, z0)
@@ -683,6 +683,7 @@ def refine(
         margins.update(transitions)
         for x, z in [*prior, *margins]:
             tiles[x // 20, z // 20].append((x, z))
+        retained = 0
         for (tx, tz), keys in tiles.items():
             p = public / f"chunks/height_{tx}_{tz}.bin"
             buf = p.read_bytes()
@@ -696,11 +697,32 @@ def refine(
                 2,
             )
             end = 33091
+            existing = {}
             if buf[end:end+4] == b"YDM1":
-                end += 6 + struct.unpack_from("<H", buf, end+4)[0] * 5206
-            assert end == len(buf) or buf[end:end+4] == b"HBM1"
-            payload = bytearray(struct.pack("<4sH", b"YDM1", len(keys)))
-            for x, z in sorted(keys):
+                count = struct.unpack_from("<H", buf, end + 4)[0]
+                end += 6
+                for _ in range(count):
+                    key = struct.unpack_from("<hh", buf, end)
+                    existing[key] = end
+                    end += 5206
+            assert end == len(buf) or buf[end:end+4] in (b"HBM1", b"HTM1")
+            if (tx, tz) == (-7, 3):
+                buf = bytearray(buf)
+                edge = result[3550 - z0 : 3611 - z0, -6150 - x0]
+                if (-124, 71) in keys:
+                    raise ValueError("Survey now covers the western approach")
+                margins[-124, 71] = west_approach(buf, end, margins[-124, 70], edge)
+                keys.append((-124, 71))
+            # Other sites use this format too. Preserve their records
+            # byte for byte, including the eight cells south of the park.
+            extra = existing.keys() - set(keys)
+            retained += len(extra)
+            payload = bytearray(struct.pack("<4sH", b"YDM1", len(keys) + len(extra)))
+            for x, z in sorted([*keys, *extra]):
+                if (x, z) in extra:
+                    start = existing[x, z]
+                    payload += buf[start : start + 5206]
+                    continue
                 a, b = x * 50 - x0, z * 50 - z0
                 sub = margins.get((x, z), result[b : b + 51, a : a + 51])
                 assert sub.shape == (51, 51) and sub.min() > 0
@@ -712,7 +734,7 @@ def refine(
                     struct.pack("<hh", x, z) + d.astype("u1").tobytes() + (d >> 8).astype("u1").tobytes()
                 )
             p.write_bytes(buf[:33091] + payload + buf[end:])
-        print(len(tiles), len(prior) + len(margins))
+        print(len(tiles), len(prior) + len(margins), "retained", retained)
         with (out / "Yeouido-1m.csv").open("w", encoding="utf-8-sig", newline="") as f:
             w = csv.writer(f)
             w.writerow(

@@ -1,13 +1,12 @@
 // Short local rides, independent of the population and traffic lists.
 // Two moving figures, both roadsters and their loads share one draw.
 import {workshop} from './north-display-kit.js';
-import {reach,skinned} from './north-pedestrian.js';
-import {bicycle,R,arm,crank,hub,axle} from './north-kilju-cycle.js';
-import {jacket,trousers,hip,inseam,shin} from './north-kilju-coats.js';
+import {skinned} from './north-pedestrian.js';
+import {rider,axle} from './north-street-pedals.js';
 import {path} from './north-kilju-girders.js';
 import {spans} from './north-spans.js';
 
-const {sin,cos,PI,atan,min,max}=Math,both=[-1,1],offset=6.836;
+const {sin,PI,atan,min,max}=Math,both=[-1,1],offset=6.836;
 const {span,apron}=spans.kilju;
 function verge(u,s){
   // Leave the roadside fence on the inside of the west approach.
@@ -16,19 +15,8 @@ function verge(u,s){
 }
 
 export function* commute(T,scene,site,land){
-  const k=workshop(T),groups=[],roots=[];
-  for(const dir of both){
-    const parent=new T.Object3D();
-    roots.push(parent);
-    const part=name=>groups.push([dir+'/'+name,[0,0,0],k.count,parent]);
-    part('frame');
-    jacket(k,dir===1);
-    yield;
-    bicycle(k,part,dir===1);
-    yield;
-    trousers(k,part);
-    yield;
-  }
+  const k=workshop(T),groups=[],cycles=[];
+  for(const dir of both)cycles.push(yield* rider(T,k,groups,dir,dir===1));
   const {mesh,root,joints}=skinned(T,k,groups,null,'KP Kilju cyclists',
     new T.Vector3(0,.883,0),67);
   mesh.position.set(site.x,site.y,site.z);
@@ -36,18 +24,9 @@ export function* commute(T,scene,site,land){
   mesh.updateMatrix();mesh.matrixAutoUpdate=false;
   mesh.visible=false;scene.add(mesh);
 
-  const limb=reach(T),goal=new T.Vector3();
   const quiet=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const trips=both.map((dir,i)=>{
-    const bone=n=>joints[dir+'/'+n];
-    const group=roots[i],pedals=bone('pedals');
-    pedals.position.set(hub,crank,0);
-    const riders=both.map(side=>{
-      const thigh=bone('thigh'+side),leg=bone('shin'+side),foot=bone('shoe'+side),wheel=bone('rim'+side);
-      thigh.position.set(hip[0],hip[1],hip[2]*side);
-      wheel.position.set(axle*side,R,0);
-      return {side,thigh,leg,foot,wheel};
-    });
+    const {group,spin}=cycles[i](joints);
     function lane(u){
       if(u>=-span-apron&&u<=span)return path(u,dir);
       // The east access roads meet the paved walk at either end.
@@ -62,15 +41,7 @@ export function* commute(T,scene,site,land){
       const yaw=atan((verge(u-axle,dir)-verge(u+axle,dir))/(2*axle));
       group.position.set(u,(fore+aft)*.5,v);
       group.rotation.set(0,dir===1?yaw:yaw+PI,pitch,'YXZ');
-      const roll=-d/R,phase=roll*.421;
-      pedals.rotation.z=phase;
-      for(const {wheel,side,thigh,leg,foot} of riders){
-        wheel.rotation.z=roll;
-        const x=hub+side*arm*cos(phase),h=crank+side*arm*sin(phase);
-        foot.position.set(x-.094,h+.013,side*.149);
-        goal.set(x-.094,h+.122,side*.149);
-        limb(thigh,leg,goal,inseam,shin,1,0,side*.082);
-      }
+      spin(d);
     };
   });
   let last=-Infinity,start;

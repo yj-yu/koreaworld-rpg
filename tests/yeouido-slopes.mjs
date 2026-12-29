@@ -115,3 +115,48 @@ for(const [x,z,u,v] of inland){
   peakInland=Math.max(peakInland,grade);
 }
 console.log({peakInland,count:inland.length});
+
+// The western carriageway crosses both fitted cells and leaves them
+// for a 10 m triangle. The survey-only centre samples above skip that
+// last step, and used to miss a drop of almost 6 m at the outer lane.
+const {decodeSurfaceTile,sampleTri}=await import('../src/streamer.js');
+const west=decodeSurfaceTile(binary('height_-7_3'));
+const level=(x,z)=>fineHeight(west,x,z)??sampleTri(west.heights,west.n,west.n,west.x0,west.z0,west.cell,x,z,west.cover);
+const approach=decodeChunk(binary('c_-13_7')).roads.find(({c,pts:p})=>
+  c===0 && Math.hypot(p[2]+6134.2,p[3]-3609.5)<.1 && Math.hypot(p[4]+6196.9,p[5]-3538.5)<.1);
+assert(approach && Math.abs(approach.w-17.4)<.01);
+function quarterSteps(x,z,X,Z,offsets){
+  const length=Math.hypot(X-x,Z-z),u=(X-x)/length,v=(Z-z)/length;
+  let peak=0;
+  for(const d of offsets){
+    const lane=s=>level(x+s*u-d*v,z+s*v+d*u);
+    let y=lane(0);
+    for(let s=.25;s<=length;s+=.25){
+      const next=lane(s);
+      peak=Math.max(peak,Math.abs(next-y));
+      y=next;
+    }
+  }
+  return peak;
+}
+const step=quarterSteps(...approach.pts.slice(2,6),[-8.7,-5.8,-2.9,0,2.9,5.8,8.7]);
+assert(step<=.025,'Olympic-daero step over 25 cm '+step);
+
+// Fixed portions of the lower paths at z=3500 and the bend below the
+// highway. Follow each centre in both chunks and sample either side.
+let pathStep=0,sideStep=0;
+for(const [x,z,X,Z,w] of [
+  [-6165.2,3525.5,-6230.5,3467.2,3.1],
+  [-6230.5,3467.2,-6260.3,3439.4,3.1],
+  [-6260.3,3439.4,-6288,3410.9,3.1],
+  [-6146,3551.1,-6165.2,3525.5,3.1],
+  [-6168.2,3514.2,-6207.9,3475.3,2.6],
+  [-6207.9,3475.3,-6261,3429.8,2.6],
+  [-6261,3429.8,-6271.6,3418.1,2.6],
+  [-6154.8,3532.8,-6168.2,3514.2,2.6],
+]){
+  pathStep=Math.max(pathStep,quarterSteps(x,z,X,Z,[0]));
+  sideStep=Math.max(sideStep,quarterSteps(x,z,X,Z,[-w*.4,w*.4]));
+}
+assert(pathStep<=.03 && sideStep<=.06,'Lower paths step over 25 cm '+[pathStep,sideStep]);
+console.log('West approach, largest rise or drop in 25 cm',{step,pathStep,sideStep});

@@ -1210,6 +1210,21 @@ The approach follows the [site](https://www.openstreetmap.org/node/6813636348), 
 
 Copernicus Sentinel-2 L2A, 10 m, 2025-09-21 `S2C_51SYC_20250921_0_L2A` and 2026-09-16 `S2C_51SYC_20260916_0_L2A`.
 
+<a id="rajin-jade"></a>
+### 라진 청록색 상가 / Turquoise Shops, Rajin
+
+[2015년 10월 라진 거리 사진](https://www.flickr.com/photos/32681890%40N06/31049691422/)에서 낮은 청록색 상가의 둥근 채광창 세 개와 흰 기둥, 뒤쪽 살림집의 초록 지붕과 굴뚝을 살폈다. 자전거 바퀴와 보행자 키를 기준으로 유리문과 진열창의 비례를 맞췄다. [광장](https://www.38north.org/2014/12/rfrank121614/), [시내 큰길](https://www.north-korea-travel.com/rason.html), [라진과 선봉](https://www.north-korea-travel.com/rajin-sonbong.html)의 사진도 참고했다. 작은 현판의 글씨는 확실히 읽기 어려워 직매점으로 추정했다.
+
+[기차 여행 사진](https://rawinfocus.com/magazine/what-its-like-to-ride-the-north-korea-to-russia-train)에 나온 리발소에서 거울과 의자 네 개, 꽃 장식과 이발보의 색을 가져왔다. 같은 건물이라는 근거는 없다. 직매점 옆에 리발소를 놓은 것과 손님의 동작, 진열품과 영업시간은 게임을 위한 재구성이다.
+
+[상가](https://www.openstreetmap.org/way/1159667062)와 [살림집](https://www.openstreetmap.org/way/1159667045)의 윤곽을 유지했다. 상가의 길이와 맞은편 도로, 두 건물이 만나는 각도가 사진과 비슷한 곳이다. 사진을 찍은 지점은 확인되지 않았다. 살림집 층수와 지붕 높이도 추정했다. 위성사진은 길과 건물이 놓인 방향을 비교하는 데 썼다.
+
+The [October 2015 photograph of Rajin](https://www.flickr.com/photos/32681890%40N06/31049691422/) shows three arched fanlights and white pillars, with a green roof and chimneys behind them. Pedestrians and bicycles give a sense of scale. The other street photographs show the square and nearby avenues. The small sign is difficult to read. The direct sales shop is an interpretation.
+
+A photograph in the train journey above shows a barbershop with four seats, mirrors, flowers and a mint cape. Its location beside the shop, the customer's movements, the stock on display and the opening hours are estimates. The buildings follow OpenStreetMap ways `1159667062` and `1159667045`. The angle between them and the length of the frontage suggest a possible match. The camera location, floor count and roof heights are uncertain.
+
+Copernicus Sentinel-2 L2A, tile `52TFM`, 10 m. 2025-09-18, 2026-05-11, 2026-06-02 and 2026-09-12. These images allow a comparison of street and block orientation.
+
 <a id="rajin-shore-homes"></a>
 
 ### 라진 어촌길 / Rajin Fishing Village Lane
@@ -1477,6 +1492,21 @@ The low roofs follow the bridge view above. All eight outlines are mapped, inclu
 [기와지붕과 낮은 담 앞에 쌓은 나무](https://www.flickr.com/photos/roman-harak/5943855577/)에서 서로 다른 길이와 잘린 끝의 색을 보았다. [농촌 길 위의 짐](https://josephferrispics.wordpress.com/2012/05/25/a-load-of-firewood-in-the-north-korean-countryside/)에서도 굵기가 다른 나뭇가지가 한데 섞여 있다. 사진에 나온 집과 더미를 찾아 옮겨 놓을 수는 없어서 문과 계단을 피한 일부 단층집에만 배치했다. 두 말뚝, 쌓은 방향과 높이, 집별 배치는 추정했다.
 
 The reference photographs show short rough ends near a tiled roof and a low wall, and pieces of different sizes on a rural road. The game places small stacks on fairly level ground beside some one-storey homes. Their positions, size, supporting stakes and arrangement are illustrative. The selection says nothing about which households use wood for heating.
+
+<a id="gaepung-field"></a>
+### 개풍군 논길 / Paddy Lane, Kaepung
+
+오두산에서 바라본 개풍군 들판의 계절을 한 농로에 모았다. [뉴스1](https://www.news1.kr/photos/3861338)과 [뉴시스](https://www.newsis.com/view/NISI20191008_0015684085)의 2019년 사진에는 밭과 집 사이로 볏단이 줄지어 서 있다. [봄철 논](https://www.newsis.com/view/NISI20260506_0021273674), [여름 들판과 소달구지](https://news.tf.co.kr/read/photomovie/2035756.htm), [가을걷이](https://www.agrinet.co.kr/news/articleView.html?idxno=321407)를 보고 논두렁 폭과 모의 높이, 볏단 사이의 간격을 잡았다. 이 길과 사진 속 길이 같은지는 확인되지 않았다.
+
+[지도에 기록된 농로](https://www.openstreetmap.org/way/239436384)가 [북쪽 논](https://www.openstreetmap.org/way/127025396)과 [남쪽 논](https://www.openstreetmap.org/way/574602255) 사이를 지난다. 두 필지 모두 관개를 하는 논으로 기록돼 있다. 아래 위성자료에서 큰 논둑의 방향과 물이 찬 때와 벼가 자란 때의 색 차이를 살폈다. 수로와 판자다리, 수문 세 곳의 모양과 위치는 추정했다. 주택은 이 논길 사진만으로 새로 배치하지 않았다.
+
+벼를 눕혀 둔 줄과 자전거는 북한의 [다른 논에서 찍은 사진](https://www.flickr.com/photos/zaruka/15285375286)을, 나무 수레의 양쪽 채와 차축, 멍에, 고삐는 [달구지 사진 모음](https://www.flickr.com/photos/zaruka/albums/72157624980972782/)을 참고했다. 농민의 옷과 짐, 이동 시각, 걸음걸이는 장면을 위해 구성했다. 황소의 속도는 [유엔식량농업기구의 역축 자료](https://www.fao.org/fishery/docs/CDrom/FAO_Training/FAO_Training/General/x6708e/x6708e04.htm)에 나오는 시속 3km를 썼다. 앞발과 뒷발이 한 걸음 동안 땅을 딛는 비율은 [소의 보행 연구](https://pubmed.ncbi.nlm.nih.gov/25626619/)에서 각각 67%와 64%를 빌렸다. 개풍군 현지의 걸음걸이는 더 다를 수 있다.
+
+The two 2019 pictures from [News1](https://www.news1.kr/photos/3861338) and [Newsis](https://www.newsis.com/view/NISI20191008_0015684085) show stacks along a track below the houses. The other views from Odu show young paddies, a summer cart and the autumn harvest. The game uses a straight part of OSM way `239436384` between two irrigated rice parcels, ways `127025396` and `574602255`. The exact viewpoint on the far bank is uncertain. The irrigation channel, boards and three sluice gates are interpretations. The distant houses in the photographs do not locate specific buildings here.
+
+The [rows of cut rice](https://www.flickr.com/photos/zaruka/15285375286) and [wooden carts](https://www.flickr.com/photos/zaruka/albums/72157624980972782/) are references from elsewhere in the country. The clothes, freight, timetable and stride are estimates. The 3 km/h speed follows the FAO table above. The time on the ground per stride, 67% for a fore hoof and 64% for a hind hoof, comes from a study of cattle on a treadmill. The movement of this particular ox is an interpretation.
+
+Copernicus Sentinel-2 L2A, tile `52SBG`, 10 m. 2019-05-03, 2019-05-23, 2020-09-04, 2020-09-19, 2021-05-02, 2021-05-22, 2022-05-02, 2022-05-27, 2022-09-19, 2022-09-24, 2025-09-10, 2026-05-01 and 2026-06-15. The field boundaries and the contrast between wet plots and standing crops are visible on clear dates. Several views have partial cloud. The satellite images do not resolve the cart or individual sheaves.
 
 <a id="rimhan-ri"></a>
 ### 개성 림한리 살림집 / Rimhan-ri Homes, Kaesong

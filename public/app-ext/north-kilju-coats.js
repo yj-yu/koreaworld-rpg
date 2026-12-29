@@ -6,10 +6,10 @@ import {rod} from './north-moorings.js';
 const both=[-1,1],skin=0xc1825e,palm=0xb37358,hair=0x262328;
 const glove=0x393635,cuff=0x3c4140,leg=0x3e454d;
 export const hip=[-.179,1.013,.099],inseam=.401,shin=.403;
-export function jacket(k,second){
-  const coat=second?0x414c47:0x505b72;
-  const fold=second?0x353f39:0x384457;
-  const knit=second?0x945340:0x76684b;
+export function jacket(k,second,palette){
+  const coat=palette?.coat??(second?0x414c47:0x505b72);
+  const fold=palette?.fold??(second?0x353f39:0x384457);
+  const knit=palette?.knit??(second?0x945340:0x76684b);
   rings(k,[[-.171,.933,0,.135,.181],[-.154,.991,0,.15,.198,fold],
     [-.131,1.033,0,.152,.211,coat],[-.107,1.079,0,.143,.19,coat],
     [-.073,1.155,0,.14,.187,coat],[-.016,1.306,0,.141,.22,coat],
