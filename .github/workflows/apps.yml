@@ -154,7 +154,7 @@ jobs:
   personal-iphone:
     if: github.repository == 'yj-yu/koreaworld-rpg' && github.ref == 'refs/heads/check/personal-iphone' && github.event_name == 'workflow_dispatch'
     runs-on: macos-26-intel
-    timeout-minutes: 32
+    timeout-minutes: 36
     permissions:
       contents: read
     steps:
@@ -203,32 +203,54 @@ jobs:
                   screen("korean")
                   korean.tap()
 
-                  // Opening a HUD button requires the loading screen to have gone away.
-                  let hud = web.buttons.matching(NSPredicate(format: "label IN %@", ["장소 검색", "큰 지도 열기", "메뉴", "위치와 이동 정보", "가이드 건너뛰기"])).firstMatch
-                  let visible = NSPredicate(format: "exists == true AND hittable == true")
-                  let arrival = XCTNSPredicateExpectation(predicate: visible, object: hud)
-                  XCTAssertEqual(XCTWaiter.wait(for: [arrival], timeout: 200), .completed)
-                  XCTAssertFalse(languages.exists, "Opening screen still present")
-                  XCTAssertFalse(korean.exists, "The start screen still covers the street")
+                  // The citizen card appears after the first city frame. WebKit hides underlying controls until it closes.
+                  let day = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label == %@", "하루 시작", "Start the day")).firstMatch
+                  let keep = web.buttons.matching(NSPredicate(format: "label IN %@", ["그대로 하기", "Keep as it is"])).firstMatch
+                  let deadline = Date().addingTimeInterval(360)
+                  var nextCapture = Date().addingTimeInterval(90)
+                  var frames = 0
+                  while game.state == .runningForeground && Date() < deadline {
+                      if day.waitForExistence(timeout: 12) { break }
+                      if keep.exists && keep.isHittable { screen("prompt"); keep.tap() }
+                      if Date() >= nextCapture && frames < 2 {
+                          frames += 1
+                          screen("load" + String(frames))
+                          nextCapture = Date().addingTimeInterval(100)
+                      }
+                  }
+                  if !day.exists {
+                      screen("last")
+                      XCTFail("Citizen card missing after selecting a new citizen")
+                      return
+                  }
+                  screen("citizen")
                   XCTAssertEqual(game.state, .runningForeground)
-                  // WebKit exposes HUD controls while the citizen transition is still painting.
-                  // Require the result of a real tap, including the close control specific to the map.
+                  day.tap()
+                  let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: day)
+                  if XCTWaiter.wait(for: [dismissed], timeout: 70) != .completed {
+                      screen("last")
+                      XCTFail("Citizen card still open after tapping Start the day")
+                      return
+                  }
+                  XCTAssertFalse(korean.exists, "The start screen still covers the street")
                   let guide = web.buttons.matching(NSPredicate(format: "label CONTAINS %@", "건너뛰기")).firstMatch
-                  let map = web.buttons.matching(NSPredicate(format: "label IN %@", ["큰 지도 열기", "전국 지도"])).firstMatch
+                  let map = web.buttons.matching(NSPredicate(format: "label IN %@", ["큰 지도 열기", "전국 지도", "Open map", "Country map"])).firstMatch
                   let close = web.buttons.matching(NSPredicate(format: "label IN %@", ["지도 닫기", "Close map"])).firstMatch
-                  let until = Date().addingTimeInterval(300)
+                  let until = Date().addingTimeInterval(150)
                   var attempts = 0
-                  var nextTap = Date().addingTimeInterval(40)
+                  var nextTap = Date().addingTimeInterval(7)
                   var nextReport = Date()
                   while Date() < until && game.state == .runningForeground {
                       if close.exists { break }
                       if Date() >= nextReport {
                           screen("last")
-                          let labels = web.buttons.allElementsBoundByIndex.prefix(16).map { String($0.label.prefix(26)) }
-                          print("KOOP accessibility buttons:", labels)
+                          print("Map available", map.exists, "Guide present", guide.exists)
                           nextReport = Date().addingTimeInterval(50)
                       }
-                      if guide.exists && guide.isHittable {
+                      if keep.exists && keep.isHittable {
+                          screen("prompt")
+                          keep.tap()
+                      } else if guide.exists && guide.isHittable {
                           guide.tap()
                       } else if Date() >= nextTap && attempts < 3 && map.exists && map.isHittable {
                           screen("street")
@@ -336,7 +358,7 @@ jobs:
           for group in json.loads(Path('Shots/manifest.json').read_text()):
               for a in group.get('attachments', []):
                   name = a.get('suggestedHumanReadableName', '')
-                  match = re.search(r"KOOP-(english|korean|street|map|last)", name)
+                  match = re.search(r"KOOP-(english|korean|citizen|street|map|last|prompt|load1|load2)", name)
                   if not match: continue
                   p=Path('Shots')/Path(a['exportedFileName']).name
                   assert p.is_file() and p.stat().st_size < 14000000
