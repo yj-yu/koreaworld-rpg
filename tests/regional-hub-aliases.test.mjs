@@ -71,3 +71,25 @@ test('exact code and name precede aliases, which outrank closer partial signs', 
   assert.equal(found.length, 14);
   assert.deepEqual(found.slice(0, 3), [stops[17], stops[16], stops[15]]);
 });
+
+test('rail filters keep numbered station exits on regional boarding and arrival signs', () => {
+  for (const [id, name, code] of [
+    ['kr-chungcheong-gongju', '현충원역1번출구', 'gongju-GOB186011037'],
+    ['kr-gyeongbuk-daegu', '서부정류장역1(1번출구)', 'daegu-DGB7041026800'],
+    ['kr-jeolla-gwangju', '학동증심사입구역3번출구', 'gwangju-KJB1428']
+  ]) {
+    const pack = load(id);
+    for (const role of ['board', 'exit']) {
+      assert.ok(search(pack, name, 'rail', role).some(s => s.id === code), name + ' ' + role);
+    }
+  }
+});
+
+test('exit numbers preserve other facilities, directions and non-station village signs', () => {
+  const stops = ['상동역1번출구.부천터미널소풍', '입석역3리앞', '자유무역지역2공구',
+    '경서3구역입구', '탄방역1번출구', '모란역6.7번출구'].map((name, i) => point(i, name, i));
+  const pack = { stops, routes: [{ stops: [...stops.keys()] }] };
+  assert.deepEqual(search(pack, '', 'rail'), [stops[0], stops[4]]);
+  assert.deepEqual(search(pack, '', 'rail', 'exit'), [stops[4], stops[5]]);
+  assert.deepEqual(search(pack, '', 'coach'), [stops[0]]);
+});

@@ -25,16 +25,27 @@ function initialize(worker, pack) {
   // one owned buffer, never detach the pack used by the on-device fallback.
   // Keep ordinary arrays if a future network outgrows 16-bit stop IDs.
   const transfer = [positions.buffer, shifts.buffer];
-  let calls, cursor = 0;
+  let calls, shared, cursor = 0;
   if (pack.stops.length <= 65536) {
-    let total = 0;
-    for (const route of pack.routes) total += route.stops.length;
-    calls = new Uint16Array(total);
+    // A short working can share its parent's calls. Only copy a common
+    // column if its views cover a continuous range starting at zero.
+    shared = pack.routes[0]?.stops.buffer;
+    if (!(shared instanceof ArrayBuffer)) shared = null;
+    let total = 0, bytes = 0;
+    for (const { stops } of pack.routes) {
+      total += stops.length;
+      if (!shared) continue;
+      if (!(stops instanceof Uint16Array) || stops.buffer !== shared || stops.byteOffset > bytes) shared = null;
+      else bytes = Math.max(bytes, stops.byteOffset + stops.byteLength);
+    }
+    calls = shared ? new Uint16Array(shared.slice(0, bytes)) : new Uint16Array(total);
     transfer.push(calls.buffer);
   }
   const routes = pack.routes.map(route => {
     let stops = route.stops;
-    if (calls) {
+    if (shared) {
+      stops = new Uint16Array(calls.buffer, stops.byteOffset, stops.length);
+    } else if (calls) {
       calls.set(stops, cursor);
       const start = cursor;
       cursor += stops.length;
