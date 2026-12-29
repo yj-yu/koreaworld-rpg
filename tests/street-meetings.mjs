@@ -218,6 +218,10 @@ for (const mode of ['complete','interrupted','expired','other']) {
     if (mode === 'swap') c.npc.uuid = 'another';
     if (mode === 'after') c.y += 4;
     sim.tick(all, .05);
+    const before = sim.so.log.length;
+    const news = [];
+    sim.o.shareNews = (u, v) => news.push([u.uuid, v.uuid]);
+    assert.ok(!c.npc.met && !p.npc.met[c.npc.displayName], 'a scheduled line is not a contact');
     if (mode === 'complete') {
       const d = (u, v) => Math.hypot(u.x-v.x, u.z-v.z);
       assert.ok(Math.abs(d(c, p) - 1.1) < .25 && Math.abs(d(c, q) - 1.1) < .25 && c.z > 0, 'a triangle on the near side');
@@ -235,10 +239,74 @@ for (const mode of ['complete','interrupted','expired','other']) {
       if (active.length && speakers.at(-1) !== active[0].a) speakers.push(active[0].a);
     }
     assert.deepEqual(speakers, mode === 'complete' ? [c, p] : [], mode);
+    assert.equal(sim.so.log.length, before + Number(mode === 'complete'), mode);
+    assert.deepEqual(news, mode === 'complete' ? [[c.npc.uuid, p.npc.uuid]] : []);
+    assert.ok(!q.npc.met[c.npc.displayName], 'a bystander has not met the guest');
+    if (mode === 'complete') {
+      assert.deepEqual(c.npc.met, { [p.npc.displayName]: 1 });
+      assert.equal(p.npc.met[c.npc.displayName], 1);
+      const [, , u, , v, , role] = sim.so.log.at(-1);
+      assert.deepEqual([u, v, role], [c.npc.uuid, p.npc.uuid, 'fam']);
+      assert.ok(sim.so.cd.get([u, v].sort().join('|')) > sim.so.t);
+    }
+    delete sim.o.shareNews;
     if (mode !== 'complete') assert.ok(sim.so.t < end + .11, mode);
     assert.ok(!p.st && !q.st && (mode === 'seat' ? c.st === seat && c.wt === 15 : !c.st && !c.wt));
     sim.tick([], 1);
   }
   J.p.fam = pf;
   console.log('[PASS] A third person joins on arrival, exchanges a greeting and can leave without holding up the pair');
+}
+
+// Someone new knows the second speaker only. The reserved lines must
+// both play with those same people still available and within earshot.
+{
+  const pf = J.p.fam, pc = J.p.cow;
+  J.p.fam = J.p.cow = 2;
+  for (const mode of ['reply', 'skip', 'call', 'injury', 'reused', 'blocked', 'unheard', 'split', 'recent']) {
+    const [a, b] = pair(1.5);
+    const c = pair(1)[0], all = [a, b, c];
+    c.x = .75; c.z = 3;
+    c.npc.displayName = '김2';
+    for (const [j, u] of all.entries()) u.npc.sim = {
+      pop:'census', agent:2000 + id * 3 + j, household_id:j === 2 ? 2 : 1, workplace_id:j ? 5 : 6
+    };
+    sim.tick([a, b], .6);
+    if (mode === 'recent') sim.so.cd.set([c.npc.uuid,b.npc.uuid].sort().join('|'),sim.so.t + 60);
+    sim.tick(all, .6);
+    if (mode === 'recent') {
+      assert.ok(!c.st && !c.npc.met);
+      sim.tick([], 1);
+      continue;
+    }
+    assert.equal(c.st.peer, b);
+    c.x = c.st.x; c.z = c.st.z;
+    sim.tick(all, .1);
+    const [hello, reply] = sim.so.say.slice(-2);
+    assert.ok(hello.to === b && reply.to === c);
+    const before = sim.so.log.length;
+    if (mode !== 'skip') {
+      if (mode === 'unheard') sim.o.ok = () => false;
+      sim.tick(all, hello.t0 - sim.so.t + .01);
+      assert.equal(sim.so.log.length, before);
+      sim.o.ok = () => true;
+    }
+    if (mode === 'call') b.wsPh = true;
+    if (mode === 'injury') c.re = { hot:true };
+    if (mode === 'reused') b.npc.uuid = 'changed';
+    if (mode === 'split') a.x += 5;
+    if (mode === 'blocked') sim.o.ok = () => false;
+    sim.tick(all, reply.t0 - sim.so.t + .01);
+    sim.tick(all, .1);
+    assert.equal(sim.so.log.length, before + Number(mode === 'reply'), mode);
+    if (mode === 'reply') {
+      assert.deepEqual(c.npc.met, { [b.npc.displayName]: 1 });
+      assert.equal(sim.so.log.at(-1)[6], 'cow');
+      assert.equal(b.npc.met[c.npc.displayName], 1);
+    } else assert.ok(!c.npc.met);
+    sim.o.ok = () => true;
+    sim.tick([], 1);
+  }
+  J.p.fam = pf; J.p.cow = pc;
+  console.log('[PASS] Only answered greetings update the two contacts, encounter log and cooldown');
 }

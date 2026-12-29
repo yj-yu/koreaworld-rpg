@@ -206,6 +206,17 @@ const repeated=await city.sample(sample);
 assert.deepEqual(first,repeated);
 assert.equal(city.stats().updates,2);
 const whole={...sample,time:23.5,weather:'other',encounters:[{stamp:'first',a:'a',b:'b',kind:'nb'}]};
+{
+  const street=neighbours(config,()=>{throw Error('Unexpected request');});
+  const [solo]=await street.sample({...whole,people:whole.people.slice(1,2)});
+  assert.equal(street.stats().meetings,1);
+  const pair=await street.sample({...whole,encounters:[{stamp:'first',a:'b',b:'a',kind:'nb'}]});
+  assert.equal(street.stats().meetings,2,'the second person enters the sample later');
+  assert.equal(pair[1].meetingSerial,solo.meetingSerial);
+  assert.ok(pair[0].meetingSerial>solo.meetingSerial);
+  assert.deepEqual(await street.sample(whole),pair);
+  assert.equal(street.stats().meetings,2,'no duplicate contact after swapping the order again');
+}
 const found=await city.sample(whole);
 assert.equal(found[0].cue,'nb');
 assert.equal(city.stats().meetings,2);

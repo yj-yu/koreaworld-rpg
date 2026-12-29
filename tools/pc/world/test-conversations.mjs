@@ -103,7 +103,11 @@ try {
         assert.ok(Math.abs(eyes[index].brow-brow)<.001,'native and installed faces share an expression');
         matchedBrow=true;
       }
-      if (voice>.04) seen.add(index);
+      if (voice>.04) {
+        assert.ok(Math.abs(eyes[index].jaw-voice)<.001,'the speaking mouth uses the shared line clock');
+        assert.ok(eyes.every((e,j)=>index===j || !e.jaw),'both listeners stay silent');
+        seen.add(index);
+      }
       if (index===2 && voice>.05 && so.t>join.t0+.16) {
         assert.ok(f.faces[0][1]<0 && f.faces[1][1]>0,'both turn towards the arrival');
         assert.ok(poses[0][1]<0 && poses[1][1]>0,'both Electron listeners follow the third speaker');

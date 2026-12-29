@@ -733,6 +733,85 @@ assert.deepEqual(sample.encounters, []);
 assert.ok(!JSON.stringify(sample).includes('private'));
 actor.z = 200;
 assert.deepEqual(sense(1, calendar, local, null).people, []);
+// The second greeting may involve a different coworker. Replaying the
+// street log is not another encounter, but a later greeting ends the topic.
+for (const ko of [true,false]) {
+  const memory = streetMemory({count:4,hot:8,cold:12});
+  const person = {...actor,z:1,activity:'commute_transit',b5:[0,0,0]};
+  const npc = {active:[person],talkingTo:'local',encounters:[]};
+  const g = {...local,npc,renderer:{},desktopView:{street:{session:3}}};
+  const minds = new Map();
+  const read = full => scene(full ? sense : undefined);
+  const sample = async () => {
+    const street = sense(1,calendar,g,null);
+    assert.doesNotMatch(JSON.stringify(street),/PRIVATE_GUEST|"PRIVATE"|private/);
+    const [row] = await memory.sample(street);
+    minds.set('local',row);
+    return row;
+  };
+  const meet = () => npc.encounters.push(['stamp'+npc.encounters.length,g.hour.toFixed(2),
+    'PRIVATE_ID'+npc.encounters.length,'PRIVATE_GUEST','local','PRIVATE', 'cow','',348,201]);
+  globalThis.window = {__game:g,__koopDetail:{calendar,minds}};
+  try {
+    const who = ko ? '아까 누구 만났어요?' : 'Who did you meet earlier?';
+    const how = ko ? '반가웠어요?' : 'Was it nice to see them?';
+    const again = ko ? '만나니까 기분이 어땠어요?' : 'How did that feel?';
+    const why = ko ? '왜요?' : 'Why?';
+    const answer = ko ? '낯익은 얼굴에 미소가 번져요.' : 'A familiar face makes me smile.';
+    const unsure = ko ? /어느 만남/ : /which encounter/;
+    let speak = () => answer;
+    const requests = [], sender = {isDestroyed:()=>false,send(){}};
+    const ai = {close(){},async run(_,id,messages){requests.push(messages);return speak();}};
+    const chat = conversation(ai,read,ko);
+    const {revision} = chat.sync(await read(false));
+    const ask = async (text,directOnly=false) => (await chat.ask(sender,'small',{text,revision,directOnly}))?.text;
+    assert.match(await ask(how),unsure);
+    meet();
+    const first = await sample();
+    assert.equal(first.facts.met,'cow');
+    assert.equal((await read(false)).topic,'meeting');
+    assert.equal(chat.sync(await read(true)).meeting,undefined);
+    assert.match(await ask(who,true),ko?/직장 동료/:/coworker/);
+    assert.equal(await ask(how,true),undefined);
+    assert.equal(requests.length,0);
+    assert.equal((await sample()).meetingSerial,first.meetingSerial);
+    assert.equal(await ask(how),answer);
+    assert.equal(requests[0].length,2);
+    assert.doesNotMatch(JSON.stringify(requests),/private|local|cow|동료|직장|stamp|[0-9]/i);
+    person.b5[2] = -.9;
+    assert.match(await ask(why),ko?/반갑/:/nice/,'explain only the feeling just expressed');
+    assert.equal(requests.length,1);
+    person.b5[2] = 0;
+    await ask(who,true);
+    for (const invented of ko ? ['민수를 보니 기분이 좋아요.','내일 또 만나기로 해서 웃음이 나요.'] :
+      ['I smile when I see Alex.', 'I smile at plans to meet tomorrow.']) {
+      speak = () => invented;
+      assert.match(await ask(again),ko?/생각하니/:/thinking about it/);
+    }
+    speak = () => { person.b5[2] = .9; return answer; };
+    assert.match(await ask(how),ko?/얘기하고 싶은/:/talking a little longer/);
+    person.b5[2] = 0;
+    assert.match(await ask(why),ko?/이런저런/:/brings/);
+    await ask(who,true);
+    speak = async () => {
+      meet();
+      assert.notEqual((await sample()).meetingSerial,first.meetingSerial);
+      return answer;
+    };
+    assert.match(await ask(again),unsure);
+    assert.match(await ask(how),unsure);
+    await ask(who,true);
+    speak = () => {person.re={ph:'talk',mate:{},e:{id:8,kind:'hit'}}; return answer;};
+    assert.match(await ask(how),ko?/겨를/:/right now/);
+    delete person.re;
+    await ask(who,true);
+    g.hour += 2.1;
+    assert.equal((await sample()).meetingSerial,undefined);
+    assert.notEqual((await read(false)).topic,'meeting');
+    assert.match(await ask(how),unsure);
+    assert.equal(requests.length,6);
+  } finally { delete globalThis.window; }
+}
 // A single read for F8 must match the street observer. The page never
 // receives the question and the model never receives the actor's key.
 {
@@ -1056,12 +1135,14 @@ for (const ko of [true,false]) {
   };
   await press('askNow');await press('askNext');await press('askMore');
   assert.match(await press('askHobby'),/카페|caf/i);
-  for (const topic of ['company','event','mood','remember','left','order']) {
+  for (const topic of ['company','meeting','event','mood','remember','left','order']) {
     s={...s,topic,timed:true};
+    if (topic==='meeting') s.facts={...s.facts,met:'nb'};
     if (topic==='order') s.facts={...s.facts,doing:'seated'};
     poll();await flush();
     assert.equal(element('askMore').dataset.topic,topic);
     const answer=await press('askMore');
+    if (topic==='meeting') assert.match(answer,/이웃|neighbou?r/);
     if (topic==='left') assert.match(answer,/8분|8 minutes/);
   }
   assert.match(await press('askNext'),/1시 30분|1:30 pm/);

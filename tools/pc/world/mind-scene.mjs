@@ -320,9 +320,14 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
       }
     }
   }
-  const ids=new Set(people.map(r=>r.id));
   const encounters=[];
-  for (const row of (s?.so?.log??g.npc.encounters)?.slice(-128)??[]) {
+  const log=s?.so?.log??g.npc.encounters;
+  if (!people.length || !Array.isArray(log) || !log.length) return {people,encounters,weather,time,scheduled,sleeping};
+  // A single-person observation and a quiet street already have the
+  // exact roster. Only build another index when we skipped people.
+  const ids=people.length===visible.size?visible:new Set(people.map(r=>r.id));
+  for (let i=Math.max(0,log.length-128);i<log.length;i++) {
+    const row=log[i];
     if (!Array.isArray(row)) continue;
     const [stamp,at,a,,b,,kind]=row;
     if ((!ids.has(a) && !ids.has(b)) || a===me || b===me || a===b ||

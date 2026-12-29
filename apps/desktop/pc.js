@@ -67,6 +67,7 @@ const questions = {
   order:['주문', 'Our order', '우리 주문 나왔어요?', 'Is our order here?'],
   event:['무슨 일?', 'Incident', '무슨 일이 있었어요?', 'What happened here?'],
   company:['동행', 'Company', '지금 누구랑 같이 걸어요?', 'Who are you walking with?'],
+  meeting:['최근 만남', 'Encounter', '아까 누구 만났어요?', 'Who did you meet earlier?'],
   before:['방금 전', 'Earlier', '방금 뭐 하고 계셨어요?', 'What were you doing earlier?'],
   mood:['컨디션', 'Mood', '오늘 컨디션 어때요?', 'How are you feeling?'],
   remember:['기억나요?', 'Met before?', '저 기억하세요?', 'Do you remember me?']
@@ -174,6 +175,8 @@ function render({ enabled, scene:s, ai:a }) {
       text('여행 안내자', 'Travel guide'));
     set('hint', s.paused ? text('지금은 잠시 대화를 쉬고 싶어요.', 'I need a little space right now.') :
       quick && !ready ? text('아래 질문은 AI 설치 없이 바로 물어볼 수 있어요.', 'Ask a question below without installing a model.') :
+      quick && s.topic === 'meeting' ? text('‘최근 만남’을 누른 뒤 “반가웠어요?”라고 물어보세요.',
+        'Ask who they met, then try “Was it nice to see them?”') :
       s.actor ? text('이 시민에게 궁금한 것을 물어보세요.', 'Ask this resident a question.') :
       line?.dataset.resident ? text('이전 시민과의 대화입니다. 다음 질문은 안내자가 받습니다.', 'This was your last conversation. The guide will take the next question.') :
         text('시민 대화 중에 F8을 열면 그 시민과 이야기할 수 있습니다.', 'Open F8 during a conversation to talk to that resident.'));

@@ -245,7 +245,7 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
   const activities=new Set(['home','transit','school','work','out']);
   const conditions=new Set(['rain','snow','fog']);
   const routine=new Set(['meal','shift','class','leave','rest','hungry','tired','talk','break']);
-  const records=new Map(),seen=new Set();
+  const records=new Map(),seen=new Map();
   let tick=0,updates=0,meetings=0,memories=0,plans=0,incidents=0,turn=0,last=-1,dayOffset=0;
   const stats=()=>({...city?.stats(),updates,meetings,memories,plans,incidents,tracked:records.size});
   function incidentFor(record,id,event) {
@@ -331,21 +331,30 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
       active.set(id,record);input[id]={activity};
     }
     while (records.size>config.hot+config.cold) records.delete(records.keys().next().value);
-    for(const {stamp,a,b,kind,age=0} of encounters.slice(-128)) {
+    for(let i=Math.max(0,encounters.length-128);i<encounters.length;i++) {
+      const {stamp,a,b,kind,age=0}=encounters[i];
       if (!Number.isFinite(age) || age<0 || age>=2 || a===b || !isActor(a) || !isActor(b) || typeof stamp!=='string' || typeof kind!=='string') continue;
       const role=kind.replace(/_walk$/,'');
       if (!Object.hasOwn(roles,role)) continue;
-      for(const [id,other] of [[a,b],[b,a]]) {
+      // The observer may see just one person, then both in reverse
+      // order. Keep one key with an independent bit for each recipient.
+      const first=a<b?a:b, second=first===a?b:a;
+      const key=JSON.stringify([first,second,stamp.slice(0,32),kind]);
+      const previous=seen.get(key)||0;
+      if (previous===3) continue;
+      let received=previous;
+      for(let j=0;j<2;j++) {
+        const id=j?b:a, bit=id===first?1:2;
+        if (previous&bit) continue;
         const record=active.get(id);
         if (!record) continue;
-        const key=JSON.stringify([id,other,stamp.slice(0,32),kind]);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        if (seen.size>2048) seen.delete(seen.values().next().value);
+        received|=bit;
         remember(id,roles[role],role,7);
         meetings++;
-        if (tick-age>=record.met) Object.assign(record,{role,met:tick-age,change:true});
+        if (tick-age>=record.met) Object.assign(record,{role,met:tick-age,meetingSerial:meetings,change:true});
       }
+      if (received!==previous) seen.set(key,received);
+      if (seen.size>2048) seen.delete(seen.keys().next().value);
     }
     for (const [id,r] of active) if (r.change) {
       r.when=tick;
@@ -380,7 +389,8 @@ export function streetMemory(config,city,engine,voice=residentVoice()) {
       // A model can suggest inner thoughts. It never writes dialogue,
       // awards, scheduled actions, identity, or a persisted preference.
       // Keep the local ordering key outside the conversation facts.
-      result.push({...m,id,thought,...row,facts,...(report && {eventSerial:r.event.serial})});
+      result.push({...m,id,thought,...row,facts,...(report && {eventSerial:r.event.serial}),
+        ...(met && {meetingSerial:r.meetingSerial})});
     }
     return result;
   }

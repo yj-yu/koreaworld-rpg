@@ -417,18 +417,19 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
   assert.equal(people.get('fourth').onPose,pose);
   limited.release();
   assert.ok([...people.values()].every(p=>p.onPose===pose));
-  // The real walking pair takes turns. There is no copy of the dialogue,
-  // hand animation, mouth animation or timeline in the desktop renderer.
+  // The real walking pair takes turns. Reuse the line envelope and the
+  // existing face upload. No copy of the dialogue or second timeline.
   const b={...actor,x:actor.x+.8,npc:{uuid:'peer'}};
   b._cp=actor; actor._cp=b;
-  const originalTell=p.tell, eyes=[];
+  const originalTell=p.tell, eyes=[], mouths=[];
   face.uLife=[0,.03,.4,1];
   face.uMood2=[0,0,.13,.4];
   p.tell=slot=>{
     assert.equal(slot,0);
     eyes.push([face.uLife[0],face.uMood2[1]]);
+    mouths.push(face.uMood[1]);
     assert.deepEqual(face.uLife.slice(1),[.03,.4,1]);
-    assert.deepEqual(face.uMood2.slice(2),[.13,.4]);
+    assert.equal(face.uMood2[2],.13);
   };
   const second={...p,id:b.npc.uuid};
   people.set(second.id,second);
@@ -448,6 +449,21 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
     assert.ok(eyes.some(([,brow])=>brow>.1 && brow<=.31),'a speaker emphasises the start of a line');
     assert.equal(face.uLife[0],0);
     assert.equal(globalThis.__koopConversations,undefined,'no extra native gesture stream');
+    assert.ok(mouths.length && mouths.every(x=>x===0),'a held expression blocks the jaw');
+    assert.equal(face.uMood2[3],.4);
+    face.uMood2[3]=0;
+    mouths.length=0;
+    for (let i=0;i<7;i++) draw();
+    assert.ok(mouths.length===7 && mouths.every(x=>x>0 && x<=.335) && new Set(mouths).size>1);
+    assert.equal(face.uMood[1],0,'jaw released after each upload');
+    face.uMood[1]=.48;draw();
+    assert.equal(mouths.at(-1),.48);
+    assert.equal(face.uMood[1],.48);
+    face.uMood[1]=0;
+    face.uMood[2]=.4;draw();face.uMood[2]=0;
+    assert.equal(mouths.at(-1),0);
+    actor.murmur='busy';draw();delete actor.murmur;
+    assert.equal(mouths.at(-1),0);
     b.y+=4;draw();
     assert.equal(bones.Head.quaternion.y,0,'separate decks cannot share a turn');
     b.y=actor.y;
@@ -460,10 +476,11 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
     assert.equal(bones.Head.quaternion.y,0,'leave authored gestures in control');
     delete actor.gesture;
     social.say=[{a:b,walkWith:actor,t0:social.t}];
-    eyes.length=0;
+    mouths.length=eyes.length=0;
     for(let i=0;i<20;i++)draw();
     assert.ok(eyes.length<=20 && eyes.some(([,brow])=>brow>.07 && brow<=.22),'one face write at most per listening pose');
-    assert.deepEqual(face.uMood2,[0,0,.13,.4]);
+    assert.ok(mouths.every(x=>x===0),'only the other walker is speaking');
+    assert.deepEqual(face.uMood2,[0,0,.13,0]);
     assert.deepEqual(face.uLife,[0,.03,.4,1]);
     face.uLife[0]=-.3; face.uMood2[1]=.55;
     eyes.length=0;draw();
@@ -580,6 +597,7 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
     };
     face.uLife[0]=face.uMood2[1]=0;
     hear(19);
+    assert.equal(face.uMood2[3],.4);
     const observed=sense(2,null,{...city,npc:{active:[actor,b]}},null);
     assert.deepEqual(observed.people.map(r=>r.incident),[actor,b].map(()=>({event:e.id,kind:e.kind,role:''})));
     assert.doesNotMatch(JSON.stringify(observed),/first|second/,'keep bubble text out of observation');

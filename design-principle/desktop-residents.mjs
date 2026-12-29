@@ -8,6 +8,8 @@ const resident={actor:'2',company:'friend',facts:{activity:'out',doing:'walk',
   next:'shift',nextMinute:810,hobby:'골목 카페,편집숍 나들이'}};
 const replies=[true,false].map(ko=>['지금 누구랑 같이 걸어요?','다음 일정은 몇 시예요?','취미가 뭐예요?']
   .map(question=>turn(resident,question,ko).direct));
+const meeting={...resident,meeting:1,facts:{...resident.facts,met:'cow'}};
+const recent=[true,false].map(ko=>[turn(meeting,'아까 누구 만났어요?',ko).direct]);
 
 export async function run({ page, url, side, device, capture }) {
   const errors=[];
@@ -22,7 +24,8 @@ export async function run({ page, url, side, device, capture }) {
     const ai = { free:23e9, supported:true, task:'', engine:ready,
       list:[{ id:'small', name:'Qwen3-1.7B', size:1107409472, installed:ready }] };
     let publish;
-    const lines=answers[ko ? 0 : 1];
+    if (params.has('meeting')) scene.topic='meeting';
+    const lines=answers[scene.topic][ko ? 0 : 1];
     window.pc = {
       onWords(f) { publish=f; },
       async call(action, id, input) {
@@ -36,11 +39,12 @@ export async function run({ page, url, side, device, capture }) {
         throw Error(action);
       }
     };
-  },replies);
-  for (const lang of ['ko','en']) for (const ready of [false,true]) {
-    const view = (ready ? 'ready-' : 'quick-') + lang;
+  },{company:replies,meeting:recent});
+  for (const lang of ['ko','en']) for (const mode of ['quick','ready','meeting']) {
+    const ready=mode!=='quick', met=mode==='meeting';
+    const view = mode + '-' + lang;
     const answers='answers-'+lang;
-    const response = await page.goto(url + '?lang=' + lang + (ready ? '&ready' : ''));
+    const response = await page.goto(url + '?lang=' + lang + (ready ? '&ready' : '') + (met ? '&meeting' : ''));
     if (side === 'before' && response.status() === 404) {
       await capture(view,'#missing-f8',{allowMissing:true});
       if (!ready) await capture(answers,'#missing-f8',{allowMissing:true});
@@ -62,14 +66,19 @@ export async function run({ page, url, side, device, capture }) {
         return b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight || el.scrollWidth > el.clientWidth + 1;
       }).map(el => el.id));
     assert.deepEqual(clipped,[],device + ' ' + view);
+    if (met && side==='before') continue;
+    if (met) assert.ok(await page.locator('#askMore').evaluate(b=>b.clientHeight<40),'keep the question row on one line');
     await page.locator('#askMore').click();
     const request = await page.evaluate(() => window.pc.lastQuestion);
     assert.ok(request.directOnly && request.revision === 2);
-    assert.equal(request.text,lang === 'ko' ? '지금 누구랑 같이 걸어요?' : 'Who are you walking with?');
-    for (const id of ['askNext','askHobby']) await page.locator('#'+id).click();
+    if (met) assert.equal(request.text,lang==='ko' ? '아까 누구 만났어요?' : 'Who did you meet earlier?');
+    else {
+      assert.equal(request.text,lang === 'ko' ? '지금 누구랑 같이 걸어요?' : 'Who are you walking with?');
+      for (const id of ['askNext','askHobby']) await page.locator('#'+id).click();
+    }
     await page.waitForFunction(() => !document.querySelector('#askHobby').disabled);
     const bubbles=page.locator('#transcript .reply');
-    assert.deepEqual(await bubbles.allTextContents(),replies[lang==='ko' ? 0 : 1]);
+    assert.deepEqual(await bubbles.allTextContents(),(met ? recent : replies)[lang==='ko' ? 0 : 1]);
     if (!ready) await capture(answers,'header, main');
     if (side==='after') {
       const visible=await bubbles.last().evaluate(el=>{

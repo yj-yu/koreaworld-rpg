@@ -394,7 +394,8 @@ export function installConversations({origin,budget,cues}) {
         const friendly=face[3]>=0 && !(peer.mo<0) && st?.scene!=='quarrel' && !st?.loud;
         const speak=(s,len)=>{
           if (row.speaker) return;
-          if (cues) voice=jaw(s,len,seed);
+          if (cues || row.eyes && row.line && turn?.speaking && !incident && !direct && !greeting)
+            voice=jaw(s,len,seed);
           brow=emphasis(s);
         };
         const move=(name,s,scale=1,len=cues?.[name]?.[1])=>{
@@ -729,8 +730,9 @@ export function installConversations({origin,budget,cues}) {
       // In a three-person exchange the next speaker may be on the other
       // side. Let the head turn at a bounded rate, even on a dropped frame.
       last.yaw+=clamp((yaw-last.yaw)*follow,-3.1*dt,3.1*dt);
-      for (const [key,to] of [['bend',bend],['joy',joy],['brow',brow]])
-        last[key]+=(to-last[key])*follow;
+      last.bend+=(bend-last.bend)*follow;
+      last.joy+=(joy-last.joy)*follow;
+      last.brow+=(brow-last.brow)*follow;
       if (!peer && Math.abs(last.yaw)+Math.abs(last.bend)+Math.abs(last.joy)+last.brow+last.weight<.002) {
         past.delete(a);
         return;
@@ -742,9 +744,9 @@ export function installConversations({origin,budget,cues}) {
         if (Math.abs(last.bend)>.0001) face[2]=tilt<0?clamp(-tilt/.14,0,.49):clamp(.5+tilt/.44);
         if (Math.abs(face[3])<.65) face[3]=clamp(face[3]+last.joy*(1-Math.abs(face[3])/.65),-1,1);
         if (incident || st?.loud || st?.scene==='quarrel') face[3]=Math.min(0,face[3]);
-        // The installed renderer already has a brow channel on this face.
-        // Leave the native face array and its separate gesture stream alone.
-        if (row.eyes) row.eyes.brow=last.brow;
+        // Share the same envelope with an unoccupied installed face.
+        // Neither renderer needs to read the words or start a new clock.
+        if (row.eyes) { row.eyes.brow=last.brow; row.eyes.jaw=voice; }
       }
       if (!cues) return;
       // Ease one motion away before switching sides or starting another.

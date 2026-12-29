@@ -22,6 +22,8 @@ They pick up published game changes online. Features built into the app, such as
 
 **1.6.10에서 식사 시간 묻기**　시민 카드를 열고 F8에서 로컬 AI를 선택하세요. “지금 뭐 하고 싶으세요?”에 밥을 먹고 싶다고 답하면 “왜요?”, “언제쯤요?”, “그럼 얼마나 남았어요?”를 이어서 물어보세요. 출근이 먼저라면 “다음 일정은 몇 시예요?”와 “다음 식사는 언제예요?”를 비교해 보세요. 오늘 일과가 식사까지 끊기지 않아야 시간을 답합니다. 일정에 있는 식사만으로 이미 먹었다고 말하지 않습니다.
 
+**1.6.11에서 최근 만남 묻기**　거리에서 인사를 마친 시민의 카드를 열고 F8에서 ‘최근 만남’을 누르세요. 게임 시간으로 두 시간 안에 만난 사람이 있다면 “아까 직장 동료를 만났어요”처럼 답합니다. 이 버튼은 AI 없이도 사용할 수 있습니다. 로컬 AI를 설치했다면 “반가웠어요?”에 이어 “왜요?”까지 물어보세요. 시민의 성향과 지금 컨디션에 따라 답이 달라집니다. 주문, 사고, 동행 중에는 관련 질문이 먼저 나옵니다. 세 번째 사람이 합류한 인사도 기록하려면 해당 변경이 반영된 게임 파일이 필요합니다.
+
 시장이나 공원에서 서서 대화하는 시민을 가까이서 보세요. Full 이상에서 여유가 있으면 말하는 사람과 듣는 사람의 눈썹도 차례에 맞춰 움직입니다. 낮음으로 시작했다면 높음을 선택한 뒤 다음 실행부터 가까운 인물에 더 큰 그래픽 예산을 쓸 수 있습니다.
 
 동행 중인 시민에게 ‘동행’을 눌러 누구와 걷는지 확인하세요. 로컬 AI를 설치했다면 “같이 걸으니까 어때요?”라고 이어서 써 보세요. 피곤한 사람은 다리가 무겁다는 얘기를 하고, 조용한 사람은 옆에서 들리는 발소리에 안심할 수 있습니다. 대답하는 사이에 동행이 달라지면 앞사람과 걸을 때의 느낌을 다음 사람에게 옮기지 않습니다. 눈이 쌓인 날에는 가까운 운동화와 부츠, 구두가 남기는 자국도 살펴보세요. 밑창 모양과 물결은 그래픽 효과를 위한 추정입니다.
@@ -58,6 +60,8 @@ They pick up published game changes online. Features built into the app, such as
 **Continue a plan in 1.6.8**　Choose Next plan in F8. With a local model, try “Are you looking forward to it?” Hunger before a meal or fatigue on the way home can shape the reply. Follow up with “What time?” to check the start. After watching a commuter slow down, try “Why were you in a hurry?” The game needs to have observed that last action.
 
 **Ask about a meal in 1.6.10**　Open a citizen’s card and select a local model in F8. Try “What do you feel like doing right now?” If they want a bite to eat, follow up with “Why?”, “When is that?” and “How long is left?” If work comes first, compare “When is your next activity?” with “When is your next meal?” They can give a time if today’s schedule reaches the meal without gaps. A planned meal does not say whether they have eaten.
+
+**Ask about an encounter in 1.6.11**　After a street greeting, open a resident’s card, press F8 and select Encounter. Someone they saw in the last two game hours might have been a coworker or a neighbor. This button works without a model. With local AI installed, try “Was it nice to see them?” followed by “Why?” Their personality and present needs affect the reply. Orders, incidents and current companions get priority. Recording a newcomer’s greeting in a trio requires an updated game pack.
 
 Look at people chatting at a stall or in a park. With headroom at Full or above, the speaker and listener raise their brows at different moments. If you started on Low, choosing High can give nearby people a larger graphics budget the next time you launch.
 

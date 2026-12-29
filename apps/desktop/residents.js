@@ -50,8 +50,11 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
     for (const ref of bound.values()) {
       const {a,p} = ref;
       const paired = a.re?.ph === 'talk' && a.re.mate;
-      if (!(paired || a.circle?.peer || live && a.st?.scene || group && (a._cp || a.st?.peer)) || !available(a,p) ||
+      if (!(paired || a.circle?.peer || live && a.st?.scene || group && (a._cp || a.st?.peer || !a.st && ref.parted>t)) || !available(a,p) ||
           a.hih || a.snack > 0 || !Number.isFinite(a.yaw)) continue;
+      // Keep the same two participants through the short release of
+      // their gaze. The reader checks identity, level and separation.
+      if (a.st?.peer && !a.st.scene) ref.parted = t + .6;
       cast ||= turns(game.st.pos,owner,game.worldFrames,scenes);
       const pose = ref.poseRow ||= [0,0,.5,0,0];
       pose[1] = ref.head = (a.hdY || 0) + .3 * (a.eyeYaw || 0);
@@ -106,8 +109,11 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
       info.reactions++;
       return;
     }
-    const responding = row && !layer.alert?.(a) &&
-      (row[1] !== ref.head || row[2] !== .5 || row[3] !== ref.smile || ref.brow > .002);
+    const free = row && !layer.alert?.(a);
+    const jaw = free && ref.jaw > .002 && !a.re && !a.say && !a.murmur && !(a.talkT > 0 || a.grT > 0) &&
+      mood[1] === 0 && mood[2] === 0 && extra[3] === 0;
+    const responding = free &&
+      (jaw || row[1] !== ref.head || row[2] !== .5 || row[3] !== ref.smile || ref.brow > .002);
     // The reader requires the same incident, reciprocal partners and a
     // free pose. Never replace a call, first aid or flight with an idle cue.
     if (a.re && (!responding || a.re.ph !== 'talk' || !a.re.mate || a.re.phone || a.re.pose || a.re.out)) return;
@@ -127,7 +133,7 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
       Math.max(-.18,Math.min(.18,target-yaw)) * (1-Math.abs(eye)/.18) : 0;
     const lift = responding && brow >= 0 && ref.brow > brow ? ref.brow-brow : 0;
     const rotate = Math.abs(yaw) + Math.abs(pitch) > .002;
-    const paint = Math.abs(joy) + Math.abs(glance) + lift > .002;
+    const paint = jaw || Math.abs(joy) + Math.abs(glance) + lift > .002;
     if (!rotate && !paint) return;
     if (rotate) {
       turn(bones.Neck,pitch,yaw,.4);
@@ -139,12 +145,14 @@ function residentDetail(layer, allow, tier, makeSteps, makeTurns) {
         // tell copies into this frame's GPU row. Don't leave the expression
         // on a borrowed outfit or accumulate it when an idle pose is held.
         mood[0] = Math.min(1,Math.max(0,smile+joy));
+        if (jaw) mood[1] = ref.jaw;
         extra[0] = Math.min(1,Math.max(sad,-joy*.82));
         if (lift) extra[1] = brow+lift;
         if (glance) life[0] = eye+glance;
         p.tell(0);
       } finally {
         mood[0] = smile; extra[0] = sad;
+        if (jaw) mood[1] = 0;
         if (lift) extra[1] = brow;
         if (glance) life[0] = eye;
       }

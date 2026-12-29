@@ -670,10 +670,26 @@ export function create(capBuf, o = {}) {
     b.st = { x: a.x + ux * gap, z: a.z + uz * gap, yaw: Math.atan2(-ux, -uz), s: 1, peer: a };
     a.wt = b.wt = 6;
     a.ph = b.ph = 0;
-    const m = { a, b, k, key, sa: a.st, sb: b.st, na: a.npc, nb: b.npc, until: so.t + 5 };
+    const m = { a, b, k, key, sa: a.st, sb: b.st, na: a.npc, nb: b.npc,
+      ua: a.npc.uuid, ub: b.npc.uuid, until: so.t + 5 };
     meetings.push(m);
     if (gap === d) converse(m);
     return true;
+  }
+  const pairKey = (u, v) => u < v ? u + '|' + v : v + '|' + u;
+  function recordEncounter(a, b, k) {
+    so.log.push([new Date().toISOString(), (o.hr?.() ?? 12).toFixed(2), a.npc.uuid, a.npc.displayName, b.npc.uuid, b.npc.displayName, k, a.npc.districtShort || '', Math.round(a.x), Math.round(a.z)]);
+    if (so.log.length > 5000) so.log.shift();
+  }
+  function exchangeNews(a, b, k, key) {
+    so.cd.set(key, so.t + (so.J.cool || 150));
+    o.shareNews?.(a.npc, b.npc);
+    so.n[k]++;
+    recordEncounter(a, b, k);
+    for (const [p, q] of [[a, b], [b, a]]) {
+      const met = p.npc.met || (p.npc.met = {});
+      met[q.npc.displayName] = (met[q.npc.displayName] || 0) + 1;
+    }
   }
   function converse(m) {
     const { a, b, k } = m, J = so.J, gp = J.gap || 1.9, L = J.lines[k];
@@ -684,10 +700,9 @@ export function create(capBuf, o = {}) {
     a.wt = b.wt = duration + .25;
     a._mt = b._mt = so.t;
     a.wv = 1.4;
-    so.cd.set(m.key, so.t + (J.cool || 150));
+    exchangeNews(a, b, k, m.key);
     // Select a matched reply for each prompt. A colleague asks about lunch
     // near midday and about leaving work in the evening (estimated windows).
-    o.shareNews?.(a.npc,b.npc);
     const [intro, topic] = exchange(k, L, h, o.hr?.() ?? 12);
     const last = recent.get(m.key);
     const follow = last && last.until > so.t && k === 'fam' && L.again?.[last.topic];
@@ -696,9 +711,6 @@ export function create(capBuf, o = {}) {
     (follow || [L.a[intro], L.b[intro], L.c[topic], L.d[topic]]).forEach((line, j) => {
       so.say.push({ a: j % 2 ? second : first, s: fill(line, j % 2 ? first : second), t0: so.t + .3 + j * gp, meeting: m });
     });
-    so.n[k]++; so.log.push([new Date().toISOString(), (o.hr?.() ?? 12).toFixed(2), a.npc.uuid, a.npc.displayName, b.npc.uuid, b.npc.displayName, k, a.npc.districtShort || '', Math.round(a.x), Math.round(a.z)]);
-    if (so.log.length > 5000) so.log.shift();
-    for (const [p, q] of [[a, b], [b, a]]) { const m = p.npc.met || (p.npc.met = {}); m[q.npc.displayName] = (m[q.npc.displayName] || 0) + 1; }
   }
   function exchange(k, L, h, hour) {
     let intro = h % L.a.length;
@@ -715,19 +727,34 @@ export function create(capBuf, o = {}) {
     const J = so.J, lines = J.lines[g.kind].join, len = J.bubble || 1.9;
     const [hello, reply] = lines[mix(c.hs0 | 0, Math.floor(so.t)) % lines.length];
     const t = g.end + .18, answer = t + Math.max(len, J.gap || 1.9);
+    g.hello = t; g.answer = answer;
     so.say.push({ a: c, to: g.friend, s: hello, t0: t, meeting: m },
       { a: g.friend, to: c, s: reply, t0: answer, meeting: m });
     m.until = answer + len;
     a.wt = b.wt = c.wt = m.until - so.t + .25;
-    c._mt = so.t; so.n[g.kind]++;
+    c._mt = so.t;
   }
   function updateGuest(m, all) {
     const { a, b, c, sc, guest: g } = m;
     if (c.st === sc && c.npc === g.person && c.npc.uuid === g.id && all.includes(c) &&
-        !assigned(c) && !interrupted(c) && !phoneBusy(c) &&
+        !assigned(c) && !interrupted(c) && !phoneBusy(c) && !phoneBusy(g.friend) &&
         Math.abs(c.y - a.y) < 1 && Math.abs(c.y - b.y) < 1) {
       const d = Math.hypot(c.x - sc.x, c.z - sc.z);
-      if (g.joined && d < .45) return;
+      if (g.joined && d < .45) {
+        // Joining a group only queues the greeting. Count the two people
+        // who actually exchanged it, once, even on a long frame. The
+        // other listener need not know the guest. Never replay skipped lines.
+        if (!g.recorded && so.t < m.until && (g.heard === undefined ? so.t >= g.hello : g.heard && so.t >= g.answer)) {
+          const p = g.friend, gap = Math.hypot(c.x - p.x, c.z - p.z);
+          const clear = gap <= 2 && sameLevel(c, p) && clearPath(c, p, gap);
+          if (g.heard === undefined) g.heard = clear && so.t < g.hello + (so.J.bubble || 1.9);
+          else {
+            g.recorded = true;
+            if (clear) exchangeNews(c, p, g.kind, g.key);
+          }
+        }
+        return;
+      }
       if (!g.joined && so.t < g.end) {
         if (d > .15) return;
         if (clearPath(c, a, Math.hypot(a.x - c.x, a.z - c.z)) &&
@@ -747,17 +774,19 @@ export function create(capBuf, o = {}) {
     for (let i = meetings.length - 1; i >= 0; i--) {
       const m = meetings[i], { a, b, sa, sb } = m;
       const present = a.st === sa && b.st === sb && a.npc === m.na && b.npc === m.nb &&
+        a.npc.uuid === m.ua && b.npc.uuid === m.ub &&
         !interrupted(a) && !interrupted(b) && all.includes(a) && all.includes(b);
-      if (present && m.c) updateGuest(m, all);
+      const together = present && m.talking && Math.hypot(a.x-b.x, a.z-b.z) <= 2 && Math.abs(a.y-b.y) < 1;
+      if (together && m.c) updateGuest(m, all);
       if (present && so.t < m.until) {
-        const d = Math.hypot(a.x - b.x, a.z - b.z);
-        if (m.talking && d <= 2 && Math.abs(a.y - b.y) < 1) continue;
+        if (together) continue;
         if (!m.talking) {
           if (Math.hypot(b.x - sb.x, b.z - sb.z) > .15) continue;
+          const d = Math.hypot(a.x - b.x, a.z - b.z);
           if (d >= .65 && d <= 1.8 && clearPath(a, b, d)) { converse(m); continue; }
         }
       }
-      if (present && m.talking && so.t >= m.until && Math.hypot(a.x-b.x,a.z-b.z) <= 2 && Math.abs(a.y-b.y) < 1) {
+      if (together && so.t >= m.until) {
         recent.delete(m.key);
         if (m.topic != null) {
           if (recent.size >= 128) recent.delete(recent.keys().next().value);
@@ -874,7 +903,7 @@ export function create(capBuf, o = {}) {
         b.spd ??= a.spd;
         Object.assign(b, { pts: a.pts, ch: a.ch, pCh: a.pCh, vi: a.vi, d: a.d, ln: a.ln, sw: a.sw, zone: a.zone, x: place.x, z: place.z, y: null, _tv: -1, wt: 0 });
         startWalk(a, b); so.n[k]++;
-        so.log.push([new Date().toISOString(), (o.hr?.() ?? 12).toFixed(2), a.npc.uuid, a.npc.displayName, b.npc.uuid, b.npc.displayName, k + '_walk', a.npc.districtShort || '', Math.round(a.x), Math.round(a.z)]);
+        recordEncounter(a, b, k + '_walk');
         break;
       }
     }
@@ -920,15 +949,17 @@ export function create(capBuf, o = {}) {
         const first = tie(c.npc.sim, a.npc.sim), k = first || tie(c.npc.sim, b.npc.sim);
         if (!k || !J.lines[k]?.join?.length || phoneBusy(c) ||
             (mix(c.hs0 | 0, Math.floor(so.t / 2)) % 1000) / 1000 >= (J.p[k] ?? .5) * .5) continue;
+        const friend = first ? a : b, key = pairKey(c.npc.uuid, friend.npc.uuid);
+        if (so.cd.get(key) > so.t || phoneBusy(friend)) continue;
         const sd = (c.x - mx) * nx + (c.z - mz) * nz < 0 ? -1 : 1, r = Math.sqrt(Math.max(.5, 1.21 - d * d / 4));
         const x = mx + nx * sd * r, z = mz + nz * sd * r, y = (a.y + b.y) / 2;
         const dist = Math.hypot(x - c.x, z - c.z);
         if (dist - .15 > (c.spd ?? 1.2) * (m.until - so.t) || o.ok && !o.ok(x, z) ||
             !clearPath(c, { x, z, y }, Math.max(.4, dist))) continue;
-        c.st = m.sc = { x, z, yaw: Math.atan2(mx - x, mz - z), s: 1, peer: first ? a : b };
+        c.st = m.sc = { x, z, yaw: Math.atan2(mx - x, mz - z), s: 1, peer: friend };
         c.wt = m.until - so.t + .25;
         m.c = c; m.joinT = Infinity;
-        m.guest = { person: c.npc, id: c.npc.uuid, friend: c.st.peer, kind: k,
+        m.guest = { person: c.npc, id: c.npc.uuid, friend, key, kind: k,
           end: m.until, left: m.sa.yaw, right: m.sb.yaw };
         break;
       }
@@ -943,7 +974,7 @@ export function create(capBuf, o = {}) {
       const d = Math.hypot(a.x - b.x, a.z - b.z);
       if (d < .7 || d - 1.1 > 4 * (b.spd ?? 1.2)) continue;
       const u = a.npc.uuid, v = b.npc.uuid;
-      const key = u < v ? u + '|' + v : v + '|' + u;
+      const key = pairKey(u, v);
       if (so.cd.get(key) > so.t) continue;
       if (so.cd.size > 4000) for (const [k2, t2] of so.cd) if (t2 < so.t) so.cd.delete(k2);
 

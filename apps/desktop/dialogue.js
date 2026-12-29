@@ -85,6 +85,37 @@ function walkingThought(s) {
   return walks[mood];
 }
 
+// A passing acquaintance need not be a friend of the player. The model
+// can put a feeling into words, never identify anyone or arrange a visit.
+const afterMeeting = {
+  ease:['아는 얼굴을 보니 마음이 놓여요.', 'Seeing a familiar face puts me at ease.',
+    /편안|편해|놓여|포근|안심|차분|\b(?:calm|relax|ease|comfort|reliev)/i,
+    '낯익은 얼굴만 봐도 긴장이 좀 풀리거든요.', 'It’s easier to relax around a familiar face.'],
+  chat:['좀 더 얘기하고 싶은 마음이 들어요.', 'I feel like talking a little longer.',
+    /얘기|이야기|수다|대화|\b(?:chat|talk|conversation)/i,
+    '아는 사람을 보면 이런저런 얘기가 떠오르거든요.', 'A familiar face brings so many things to mind.'],
+  smile:['생각하니 또 웃음이 나요.', 'Just thinking about it makes me smile.',
+    /웃|미소|반가|반갑|기분이? 좋|\b(?:smil|grin|glad|happ|brighten)/i,
+    '뜻밖에 아는 얼굴을 보면 반갑잖아요.', 'It’s nice to run into someone I know.']
+};
+function meetingThought(s, ko, tag, reason = false) {
+  const at = ko ? 0 : 1, facts = s.facts;
+  const row = voice.describe(facts);
+  if (!tag || tag.serial !== s.meeting || tag.role !== facts?.met || !row?.meeting)
+    return { direct:ko ? '어느 만남 얘기인지 잘 모르겠어요.' : 'I’m not sure which encounter you mean.' };
+  if (row.cue === 'witness' || facts.live)
+    return { direct:ko ? '지금은 그 얘기를 할 겨를이 없어요.' : 'I can’t talk about that right now.' };
+  if (reason) return { direct:afterMeeting[tag.mood]?.[at + 3] ||
+    (ko ? '왜 마주쳤는지는 잘 모르겠어요.' : 'I’m not sure why we crossed paths.') };
+  const mood = facts.need === 'tired' || s.tone === 'quiet' || s.tone === 'careful' ? 'ease' :
+    facts.need === 'talk' || s.tone === 'outgoing' ? 'chat' : 'smile';
+  const thought = afterMeeting[mood];
+  return { meeting:{ ...tag, mood }, system:ko ?
+    '아는 사람을 마주친 지금 내 기분을 한국어 한 문장으로 바꿔 말해요. 이름이나 사건은 더하지 않아요.' :
+    'Rephrase how I feel now in one short English sentence. Do not add names or events.',
+    focus:{ reunion:mood, fallback:thought[at], cue:thought[2] } };
+}
+
 // An immediate wish isn't a booked outing. Only the game can start the
 // next activity. A quiet shift with no pressing need may have a plan.
 const wishes = {
@@ -203,6 +234,7 @@ async function scene(observe) {
     const pair = (nearby?._cp || nearby?.cmp || nearby?._escort) && layer?.company?.(id,g);
     const witness = f?.event || nearby?.re?.ph === 'talk' && nearby.re.e;
     result.topic = seat ? 'order' : witness ? 'event' : pair ? 'company' :
+      f?.met ? 'meeting' :
       f?.last ? 'before' : f?.need ? 'mood' :
       result.timed && Number.isInteger(f.nextIn) && f.nextIn > 0 && f.nextIn <= 15 ? 'left' : 'remember';
     return result;
@@ -266,6 +298,8 @@ async function scene(observe) {
       // board can have different owners and may contain free-form text.
       const memory = window.__koopDetail?.minds?.get(id);
       const f = memory?.facts;
+      if (f?.met && Number.isSafeInteger(memory.meetingSerial) && memory.meetingSerial > 0)
+        result.meeting = memory.meetingSerial;
       const current = row.doing || row.activity;
       const last = f && current !== f.doing ? f.doing : f?.last;
       // Reuse the close-range observation immediately. Never attach a
@@ -320,6 +354,14 @@ function turn(s, question, ko, previous) {
   const plan = row?.upcoming?.[i];
   const samePlan = previous?.plan && previous.plan === plan && previous.minute === s.facts?.nextMinute;
   const short = question.trim().toLowerCase().replace(/[?？!. ]+$/,'').replace(/\s+/g,'');
+  // "Them" belongs to the person just asked about, even when the next
+  // encounter has the same role. Keep this separate from walking together.
+  const askedAbout = previous?.meeting;
+  if (askedAbout && /^(?:왜(?:요|죠|그렇게느끼세요)|why|howcome)$/.test(short))
+    return meetingThought(s, ko, askedAbout, true);
+  if (/^(?:(?:만나서|다시보니|만나니까|보니까)?반가(?:웠어요|우셨어요|웠나요|우셨나요)|wasitnicetoseethem|wereyougladtoseethem)$/.test(short) ||
+      askedAbout && /^(?:(?:그때|만나서|만나(?:보)?니(?:까)?|보고나니)?(?:기분(?:이|은)?)?어(?:때요|땠어요|땠나요|떠세요|떠셨어요)|how(?:did(?:that|it)feel|didyoufeel|does(?:that|it)feel))$/.test(short))
+    return meetingThought(s, ko, askedAbout);
   const looking = /^(다음일정(?:이|은)?)?기대(?:가)?(?:돼요|되세요|되나요|돼)$|^areyoulookingforwardto(it|that|yournextactivity)$/.exec(short);
   const explicit = looking && (looking[1] || looking[2] === 'yournextactivity');
   const motive = previous?.motive;
@@ -372,6 +414,8 @@ function turn(s, question, ko, previous) {
   }
   const direct = residentReply(row ? { ...row,facts:s.facts } : {}, question, !ko, unknown, () => s.company);
   if (direct) {
+    if (direct === row?.meeting?.[i] && Number.isSafeInteger(s.meeting) && s.meeting > 0)
+      return { direct, meeting:{ serial:s.meeting, role:s.facts.met } };
     if (plan && (direct === plan || direct.startsWith(plan + ' ')))
       return { direct, plan, minute:s.facts.nextMinute, motive:clockMotive };
     return { direct };
@@ -459,7 +503,7 @@ function isImpression(line,focus,prior,row,ko) {
   // These short follow-ups describe a feeling. Reject a new plot or
   // an unexplained switch to fear or distress in place of that feeling.
   if (ko && !focus.reason && /마지막|결말|끝나는|불안|화가 나|무서|두려|괴로|슬퍼/.test(line)) return false;
-  if (focus.walking || focus.wish || focus.looking) {
+  if (focus.walking || focus.wish || focus.looking || focus.reunion) {
     // Reject questions with changed punctuation, third-person narration
     // and invented names. Keep ordinary links such as 빗소리와 발소리.
     if (ko) {
@@ -470,9 +514,15 @@ function isImpression(line,focus,prior,row,ko) {
     } else if (/\s[A-Z][a-z]|^[A-Z][a-z]+ (?:and I|walks|makes|is my)\b/.test(line) ||
         /\b(?:they|their|them|two people|how does|what is it like)\b/i.test(line)) return false;
     if (/\d|내일|다음|우리|너랑|당신|친구|연인|가족|동료|이웃|애인|선생|학생|씨랑|님과|\b(?:tomorrow|plan|date|friend|partner|colleague|family|neighbou?r|school|told|together with)\b/i.test(line)) return false;
-    if (focus.wish || focus.looking) {
+    if (focus.wish || focus.looking || focus.reunion) {
       if (/싫|않|없|지\s*마|말고|대신|다른\s*사람이|같이|함께|예약|약속|출발|결제|식당|카페|\b(?:not|never|instead|together|already|book|order|cafe|restaurant)\b|n['’]t\b/i.test(line)) return false;
       if (/["“”]|안\s*(?:먹|쉬|쉴|하)|나중|출근|퇴근|수업|병원|회사|공원|직장|공부|주문|돈|\b(?:company|office|park|college|work|shift|hospital|later|tonight|money|pay|leave)\b/i.test(line)) return false;
+    }
+    if (focus.reunion) {
+      if (/계획|다시\s*만|만나기로|[가-힣]\s*(?:씨|님)|슬[퍼프]|안\s*(?:반|좋|웃)|\b(?:meet|promise|sad|angry|hate|dislike)\b/i.test(line)) return false;
+      if (ko ? /[가-힣]{2,4}(?:이는|은|는|이|가|를|을)\s*(?:만나|만날|보니|보다|보면|보고|볼\s*때)/.test(line.replace(/얼굴|표정|사람|모습|미소/g,'')) :
+        /^[A-Z][a-z]+ (?:makes?|gives?|brings?|and|puts?|feels?)\b/.test(line)) return false;
+      if (focus.reunion === 'chat' && !(ko ? /싶|좋겠/ : /feel like|love to|like to|wish|want to/i).test(line)) return false;
     }
     if (focus.looking) {
       if (/[*#]|생각에 대한 기분|바람이\s*쐴|시간이 기다려요|가게 기대|쉬게 기대/.test(line)) return false;
@@ -564,7 +614,7 @@ function conversation(ai, read, ko) {
     // a previous "we are waiting" into the next turn's model history.
     if (service !== s.service) { service = s.service; forget(); }
     // Do not pass actor IDs to either the panel or the model.
-    const { walk, ...view } = s;
+    const { walk, meeting, ...view } = s;
     return { ...view, actor:actor ? String(revision) : '', revision };
   }
   async function ask(sender, id, input) {
@@ -583,8 +633,8 @@ function conversation(ai, read, ko) {
       const user = { role:'user', content:value.trim() };
       const answer = turn(s, user.content, ko, topic);
       const { direct, system, follow, plan, minute, meal, focus } = answer;
-      let motive = answer.motive;
-      const present = focus?.walking || focus?.wish || focus?.looking;
+      let { motive, meeting } = answer;
+      const present = focus?.walking || focus?.wish || focus?.looking || focus?.reunion;
       let text = direct;
       if (!text) {
         // A shortcut must remain local to the game, including on a PC
@@ -607,6 +657,14 @@ function conversation(ai, read, ko) {
           return;
         }
         text = s.actor ? opinion(text,s,ko,focus,prior,user) : sanitizeLlmReply(text);
+        if (focus?.reunion) {
+          const fresh = meetingThought(now, ko, meeting);
+          if (!fresh.focus) { text = fresh.direct; meeting = undefined; }
+          else if (fresh.focus.reunion !== focus.reunion) {
+            text = fresh.focus.fallback;
+            meeting = fresh.meeting;
+          }
+        }
         if (focus?.looking || focus?.wish) {
           const fresh = focus.looking ? lookingAhead(now,ko,undefined,meal ? 'meal' : undefined) : presentWish(now,ko);
           if (fresh.focus?.looking !== focus.looking || fresh.focus?.wish !== focus.wish)
@@ -636,7 +694,7 @@ function conversation(ai, read, ko) {
       // A clock answer stays local to the panel. The model can discuss
       // the plan itself, without seeing a clock time or a countdown.
       const pair = [user, { role:'assistant', content:plan || text }];
-      topic = meal ? { meal, motive } : direct || plan || motive ? { pair, plan, minute, motive } :
+      topic = meal ? { meal, motive } : direct || plan || motive || meeting ? { pair, plan, minute, motive, meeting } :
         focus?.interest && !topic.interest ? { pair, interest:focus.interest } : undefined;
       // Internal tags expire with their pair. Only the text goes to the
       // model, even when the second follow-up is still in the transcript.
