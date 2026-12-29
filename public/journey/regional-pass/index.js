@@ -10,7 +10,8 @@ const sections = new Map([
 ]);
 
 export async function connect(ctx) {
-  const pass = createPass(ctx);
+  let store;
+  const pass = createPass(ctx,(category,id)=>store?.removeFromPlan(category,id));
   const book = bookmarks(ctx);
   let disposed = false, dialog, pending;
   function dispose() {
@@ -24,12 +25,11 @@ export async function connect(ctx) {
   if (ctx.signal?.aborted) dispose();
   else ctx.signal?.addEventListener('abort',dispose,{once:true});
 
-  // Import may reuse the checkpoint object. Capture its values before any await.
+  // Snapshot before an import can reuse the trip object.
   const trip = ctx.saved.passTrip;
   const {category,id,index} = trip ?? {};
   const current = () => !disposed && ctx.saved.passTrip===trip &&
     trip?.category===category && trip?.id===id && trip?.index===index;
-  let store;
   if (!disposed && ctx.saved.passPlan) {
     const {planStore} = await import('./circuit.js');
     store = planStore(ctx);
@@ -42,18 +42,11 @@ export async function connect(ctx) {
 
   async function restoreOuting(trip,valid,signal=ctx.signal) {
     const {category,id,index} = trip;
-    const unchanged = () => valid() && !signal?.aborted && ctx.saved.passTrip===trip &&
-      trip.category===category && trip.id===id && trip.index===index;
     try {
-      const {provinceFor,loadProvince} = await import('./outings-data.js');
-      if (!unchanged()) return;
-      const region = provinceFor(id);
-      const data = region && await loadProvince(region,signal,id);
-      if (!unchanged()) return;
-      const route = data?.routes[0];
-      if (!route || !pass.start('outings',route,index,true)) pass.stop();
+      const {resumeOuting} = await import('./outings-data.js');
+      await resumeOuting(ctx,pass,trip,{category,id,index},valid,signal);
     } catch {
-      // A network failure must leave this save recoverable.
+      // Keep the save for retry.
     }
   }
   function open() {
@@ -182,8 +175,7 @@ export async function connect(ctx) {
       action(t('‹ 돌아가기','‹ Back'),leave);
       const line = note(t('불러오는 중','Loading'));
       try {
-        // Only on tap, overlap the district request with loading the sheet
-        // and its distance helpers. Both belong to this cancellable visit.
+        // Load facilities and their view together on demand.
         const [mod,rows] = await Promise.all([
           import('./access/sheet.js'),
           import('./access/packs.js').then(m=>m.journeyRows(route,signal)),
@@ -194,7 +186,7 @@ export async function connect(ctx) {
         mod.showAccess({ui,route,index,pass,ctx,reset,signal,leave,byStop:rows});
       } catch {
         if (signal.aborted || !d.open) return;
-        loads.cancel(); // A failed sheet import can leave the pack request in flight.
+        loads.cancel(); // Cancel any pending pack.
         line.textContent = t('시설 정보를 불러오지 못했어요','Could not load local facilities');
         action(t('다시 시도','Retry'),()=>facilities(route,index,back));
       }
@@ -251,8 +243,7 @@ export async function connect(ctx) {
       reset();
       const signal = loads.begin();
       action(t('‹ 여행 목록','‹ Journeys'),home);
-      // Retain only an imported base module, never a promise, dialog or
-      // expanded pack. Reopening it skips the transient loading row.
+      // Retain only the base module between visits.
       const section = sections.get(key);
       const loading = (!section[3] || more) && note(t('불러오는 중','Loading'));
       try {
@@ -290,15 +281,15 @@ export async function connect(ctx) {
         (loading || note('')).textContent = t('여행을 불러오지 못했어요','Could not load journeys');
       }
     }
-    function detail(key,r,data,back,routes,outingId) {
+    function detail(key,r,data,back,routes,outingId,leg) {
       const token = reset();
       action('‹ '+(key==='outings' ? outingsTitle : sections.get(key)[en?1:0]),back);
       el('strong',en?r.en:r.name,'font-size:17px',body);
       if (key==='outings') note(t('순서대로 각 지점에서 '+reach+'m 안에 들어오세요. 실제 통행 경로와 다를 수 있어요.',
         'Reach each stop in order within '+reach+' m. Game checkpoints may differ from real routes.'));
       const cargo = key==='delivery';
-      if (cargo) note(t('게임 배송은 장날과 관계없이 가능해요. 표시된 장날은 한국 시간 기준입니다.',
-        'Game deliveries run every day. Market dates use Korean time.'));
+      const same = pass.active?.route.id===r.id;
+      const delivery = cargo && data.deliveryDetail(r,leg,same && pass.active.index>0,t,note,el);
       const lengths = legs(r);
       const area = en?r.areaEn:r.area;
       const theme = key==='outings' ? null : en?r.themeEn:r.theme;
@@ -329,20 +320,15 @@ export async function connect(ctx) {
       }
       if (key!=='outings') action(t('연결 코스 추천','Plan onward'),()=>plan(key,r,routes));
       r.stops.forEach((s,i)=>{
-        const prefix = cargo ? (i?t('배송','Deliver'):t('수령','Collect')) : (i+1)+'.';
+        const prefix = cargo ? delivery.labels[i] : (i+1)+'.';
         const row = note(prefix+'  '+s[en?1:0]+(i?'  +'+lengths[i].toFixed(1)+' km':''));
-        if (pass.active?.route.id===r.id && i<pass.active.index) row.prepend('✓ ');
-        if (cargo) {
-          const date = data.marketDate(s[4]);
-          const time = el('time',date,'display:block;font-variant-numeric:tabular-nums;color:#a2edc8',row);
-          time.dateTime = date;
-        }
+        if (same && i<pass.active.index) row.prepend('✓ ');
+        if (cargo) delivery.stamp(row,i);
       });
       note(t('구간 직선거리 합계','Straight-line total')+'  '+lengths.reduce((a,b)=>a+b,0).toFixed(1)+' km');
       note(en?r.source.split(' / ').at(-1):r.source);
-      const same = pass.active?.route.id===r.id;
       action(t('코스 주변 시설','Facilities along route'),
-        // Reopen with the exact directory context, including optional route keys.
+        // Preserve the outing key and delivery leg.
         ()=>facilities(r,pass.active?.route.id===r.id?pass.active.index:0,()=>detail(...arguments)));
       const start = same?t('이어가기','Resume'):ctx.saved.passTrip?t('진행 중인 여행을 바꾸고 출발','Replace current journey'):t('지도에 표시하고 출발','Start on map');
       action(start,()=>{
@@ -359,7 +345,7 @@ export async function connect(ctx) {
     d.addEventListener('close',()=>{
       loads.cancel();
       d.remove();
-      // A close event can arrive after open() has installed a new dialog.
+      // Ignore late close events.
       if (dialog === d) dialog = pending = null;
       window.__i18n?.releaseDetached?.();
     },{once:true});
@@ -367,11 +353,5 @@ export async function connect(ctx) {
     home();
     d.showModal();
   }
-  function step(x,z) {
-    const current = pass.active;
-    if (!current || !pass.step(x,z)) return false;
-    if (!pass.active) store?.finish(current.category,current.route.id);
-    return true;
-  }
-  return {open,step,dispose,stop:()=>pass.stop(),get active(){return pass.active;}};
+  return {open,step:pass.step,dispose,stop:()=>pass.stop(),get active(){return pass.active;}};
 }

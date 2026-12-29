@@ -192,6 +192,16 @@ function lineCalls(pack, q, minute) {
   return flags;
 }
 
+// Only expand a named facility. Keep the rest of the sign, including
+// apartment numbers, school gates and the side of the road.
+function alternateSign(q) {
+  const part = /[가-힣0-9](초등학교|초교|아파트|apt)(?=$|앞|건너|맞은편|입구|정문|후문|[0-9(.,])/.exec(q);
+  if (!part) return null;
+  const other = { 초등학교: '초교', 초교: '초등학교', 아파트: 'apt', apt: '아파트' };
+  const start = part.index + 1;
+  return q.slice(0, start) + other[part[1]] + q.slice(start + part[1].length);
+}
+
 // Match platform codes, initials, local scripts and the displayed name.
 // Keep results bounded even for a one-character search on a small screen.
 export function findStops(pack, origin, query, names, match, filter, use, minute = 0, includeLine = false) {
@@ -261,6 +271,22 @@ export function findStops(pack, origin, query, names, match, filter, use, minute
       if (includeLine && role === BOARD) for (const hit of found) hit.push(q);
       return found;
     }
+  }
+  // An exact service, platform code or existing place result takes priority.
+  // Do not search alternate spellings in IDs, routes or transfer links.
+  if (!hits.length && !line && !filter) {
+    const alternate = alternateSign(q);
+    if (alternate) return closest(pack.stops, origin, (stop, position) => {
+      if (role && !(index.flags[position] & role)) return 0;
+      const name = normalize(stop.name);
+      if (name === alternate) return 2;
+      const start = name.indexOf(alternate);
+      if (start < 0) return 0;
+      const tail = name.slice(start + alternate.length);
+      if (alternate.endsWith('초교') && tail.startsWith('육')) return 0;
+      if (alternate.endsWith('apt') && /^[a-z]/.test(tail)) return 0;
+      return 1;
+    }, 14);
   }
   // Carry only a short label to the board. Never keep the per-stop flags
   // alive through an event handler or narrow a platform-name selection.

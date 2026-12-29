@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { rowMarker, floorGuides, bridgeSign } from '../public/airports/cabin-wayfinding.js';
-import { exits, cabinShape, monitors } from '../public/airports/cabin.js';
+import { exits, cabinShape, cabinMesh, monitors } from '../public/airports/cabin.js';
 import * as T from 'three';
 
 // Both mounts flip cabin z. A label read from the nose therefore needs its
@@ -55,7 +55,13 @@ for(const z of [.5,...monitors]) {
 for(const airborne of [false,true]){
   const {geometry,displays}=cabinShape(T,airborne);
   const bytes=Object.values(geometry.attributes).reduce((sum,a)=>sum+a.array.byteLength,geometry.index.array.byteLength);
-  assert.ok(bytes<=(airborne?2201916:2197584),`cabin buffer grew to ${bytes}`);
+  const mesh=cabinMesh(T,airborne);
+  assert.equal(mesh.geometry,geometry);
+  assert.ok(mesh.material.isMeshBasicMaterial && mesh.material.vertexColors && !mesh.material.envMap);
+  assert.equal(geometry.getAttribute('normal'),undefined);
+  assert.equal(geometry.attributes.position.count,geometry.attributes.color.count);
+  mesh.material.dispose();
+  assert.ok(bytes<=(airborne?1578804:1572408),`cabin buffer grew to ${bytes}`);
   const signs=displays.filter(([,name])=>name==='exit').map(([q])=>q);
   assert.equal(signs.length,airborne?6:0);
   if(!airborne)continue;

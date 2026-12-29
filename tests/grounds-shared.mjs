@@ -108,4 +108,18 @@ for (const [group, least] of [['pitches', 19000], ['tracks', 1200], ['playground
   assert(all.every((s, i) => !i || s.id > all[i - 1].id), group + ' is sorted');
   assert(all.every(s => s.points.length > 1 && Math.hypot(...s.points[0]) > 11000), group + ' lies outside Seoul');
 }
+// a long tile is read in pieces: other work gets its turn, and nothing is there before all of it is
+{
+  const long = encodeTile(Array.from({ length: 1000 }, (_, q) => [q * 10, 0, q]));
+  const parts = createStore('b', (row, x, z) => ({ x, z, r: 1, q: row[2] }), { get: async name => (name === 'index.json' ? { groups: { b: [0, 0] } } : long) });
+  let turns = 0;
+  while (!parts.ready(10, 10)) {
+    assert.equal(parts.near(500, 0, 9999).length, 0);
+    assert(++turns < 1000);
+    await new Promise(done => { setTimeout(done); });
+  }
+  assert(turns >= 3, `${turns} turns for 1000 rows`);
+  assert.deepEqual(parts.near(500, 0, 9999).map(s => s.q).sort((a, b) => a - b), Array.from({ length: 1000 }, (_, q) => q));
+}
+
 console.log('[PASS] shared parts of the open grounds outside Seoul');

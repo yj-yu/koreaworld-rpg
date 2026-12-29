@@ -58,11 +58,17 @@ export function choose(i, j, env) {
 
 /** known(x, z): whether the roads round a place are loaded. near(x, z, r, env) as in ../grid.js */
 export function createPlaces(known) {
-  let looks = 0, plannedDay;
+  // A normal view covers about sixteen 160 m cells. Keep room for
+  // a return trip without retaining the whole 900-cell shared-grid limit.
+  const keep = 144;
+  let looks = 0, plannedDay, pending, last;
   const grid = createGrid({
     cell: CELL,
     pick(i, j, env) {
-      if (looks <= 0 || !known((i + .5) * CELL, (j + .5) * CELL, CELL * .75)) return undefined;
+      if (looks <= 0 || !known((i + .5) * CELL, (j + .5) * CELL, CELL * .75)) {
+        pending = true;
+        return undefined;
+      }
       looks--;
       return choose(i, j, env);
     },
@@ -70,7 +76,13 @@ export function createPlaces(known) {
   return {
     known: grid.known,
     near(x, z, r, env, settled = true) {
-      const day = env.day;
+      const day = env.day, open = +openHour(env.hour);
+      // Only reuse a completed view. An unavailable road or a budget
+      // miss must get another chance even when the player is stationary.
+      if (settled && last && x === last.x && z === last.z && r === last.r &&
+          day === plannedDay && open === last.open) return last.out.slice();
+      last = null;
+      pending = false;
       if (day !== plannedDay) {
         // An empty cell can be a seasonal awning, a dormant flower bed
         // or a grit box. Keep the permanent road geometry and signs.
@@ -83,6 +95,17 @@ export function createPlaces(known) {
       // During a village tile change keep emitting known sites so the
       // renderer does not retire them while we wait to survey new roads.
       const out = grid.near(x, z, r, env, settled ? Infinity : 0);
+      // Protect visible sites on the way back, even when they were
+      // among the earliest inserted. Bound the loop for large tool scans.
+      const cells = grid.known;
+      if (cells.size > keep) {
+        let left = cells.size;
+        for (const [key, site] of cells) {
+          cells.delete(key);
+          if (site && Math.hypot(site.x - x, site.z - z) < r + (site.r || 0)) cells.set(key, site);
+          if (cells.size <= keep || !--left) break;
+        }
+      }
       for (let i = 0; i < out.length; i++) {
         const site = out[i];
         const key = follows + site.k;
@@ -91,12 +114,12 @@ export function createPlaces(known) {
           const base = key + ':' + site.crop + ':';
           if (!site.sold) out[i] = { ...site, k: base + 'bare' };
           else {
-            const open = +openHour(env.hour);
             out[i] = { ...site, k: base + open, was: base + (1 - open) };
           }
         } else if (site.kind === 'grit') out[i] = { ...site, k: key };
         else if (site.kind === 'flowers' || site.kind === 'notices') out[i] = { ...site, k: key + ':' + day };
       }
+      if (settled && !pending && cells.size <= keep) last = { x, z, r, open, out: out.slice() };
       return out;
     },
   };

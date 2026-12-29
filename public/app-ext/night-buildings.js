@@ -13,6 +13,7 @@ export function nightBuildings(scene, skyline, buffer, heightAt, { THREE, planes
   }
   const root = new THREE.Group();
   root.name = 'Seoul night buildings';
+  root.visible = false;
   scene.add(root);
   const box = new THREE.BoxGeometry(1,1,1).translate(0,.5,0);
   const matrix = new THREE.Matrix4(), color = new THREE.Color();
@@ -35,8 +36,11 @@ export function nightBuildings(scene, skyline, buffer, heightAt, { THREE, planes
         while (from<mesh.count) {
           const page=Math.floor(n/capacity), offset=n%capacity;
           if (!pages[page]) {
-            const draw=new THREE.InstancedMesh(box,skyline.mat,capacity);
-            draw.setColorAt(0,color);
+            // Every visible instance is copied below. Avoid writing 16K
+            // identity matrices and white tints when rebuilding after travel.
+            const draw=new THREE.InstancedMesh(box,skyline.mat,0);
+            draw.instanceMatrix=new THREE.InstancedBufferAttribute(new Float32Array(capacity*16),16);
+            draw.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(capacity*3),3);
             draw.frustumCulled=false;
             for (const a of [draw.instanceMatrix,draw.instanceColor]) {
               a.setUsage(THREE.DynamicDrawUsage);
@@ -85,9 +89,27 @@ export function nightBuildings(scene, skyline, buffer, heightAt, { THREE, planes
     mesh.computeBoundingSphere();
     live.set(key(tx,tz),{mesh,tile,at:-1});
   }
-  let queue=[], lastX, lastZ, lastRadius;
+  let queue=[], lastX, lastZ, lastRadius, retireAt=0;
+  // A wide view can leave several empty pages behind after the camera
+  // turns. Only drop that unused tail. The packed prefix and its offsets
+  // must survive a return without a single reallocation or extra upload.
+  function trimPages() {
+    while (pages.length && !pages[pages.length-1].count) {
+      const draw=pages.pop();
+      root.remove(draw);
+      draw.dispose();
+    }
+    retireAt=0;
+  }
   function update(pos, visible, budget=2) {
     root.visible=visible;
+    if (!visible && pages.length && !pages[pages.length-1].count && (Math.abs(pos.x)>30000 || Math.abs(pos.z)>30000)) {
+      const now=performance.now();
+      if (!retireAt) retireAt=now+3000;
+      else if (now>=retireAt) trimPages();
+      return;
+    }
+    retireAt=0;
     if (!visible) return;
     const x=Math.floor(pos.x/CHUNK_SIZE), z=Math.floor(pos.z/CHUNK_SIZE);
     const radius=pos.y>600?10:8;

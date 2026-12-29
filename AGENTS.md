@@ -21,7 +21,8 @@ For roads, read [the processed survey](data/ngii/README.md) and [3D sources and 
 KO-OP aims to be a simulator for understanding yourself and the world. So the simulation itself is built as if it were the real Korea.
 
 - Even in a game, everything should be realistic. That covers the look (buildings, streets, light, weather) and the play (traffic, how people move, money, prices, citizens' days and their minds).
-- If the game differs from reality, that is a bug. Find the gap, fix it, measure again, find the next one. Never stop at "good enough for a game".
+- Fix gaps between the game and reality. Start with what players can see, do and experience. Never stop at "good enough for a game".
+- Finish the game first. Play through the changed scene and run focused checks. Avoid rerunning large simulations of commuting or other systems with every update. Reuse valid results and save broad statistical comparisons and model calibration for after the game is complete. Fix gameplay regressions as they arise and keep all required checks in section 6.
 - Hardware limits are a problem to solve, not an excuse. Finding and proposing ways to stay realistic within them (detail only where you look, heavy work moved to a server or a bake step, the same quality in fewer bytes) is part of the project's purpose. Never make it lighter by making it less real; propose the method instead.
 - Where a limit forces a difference, mark it as an estimate or a simplification. Do not hide it.
 
@@ -181,7 +182,8 @@ Who contributed how much is recorded in [CONTRIBUTORS.md](CONTRIBUTORS.md), with
 KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 지향합니다. 그래서 시뮬레이션 자체는 실제 한국을 만든다는 마음으로 짓습니다.
 
 - 게임이어도 모든 것이 사실적이어야 합니다. 겉모습(건물, 거리, 빛, 날씨)도, 플레이(교통, 사람의 움직임, 돈, 물가, 시민의 하루와 마음)도.
-- 게임이 실제와 다르면 버그입니다. 차이를 찾고, 고치고, 다시 재고, 다음 차이를 찾습니다. "게임이니까 이 정도면 됐다"에서 멈추지 않습니다.
+- 게임과 실제가 다른 점은 플레이어가 보고, 조작하고, 겪는 장면부터 고칩니다. "게임이니까 이 정도면 됐다"에서 멈추지 않습니다.
+- 게임 완성이 우선입니다. 바꾼 장면을 직접 플레이하고 관련된 부분을 검사합니다. 업데이트마다 통근 같은 대규모 시뮬레이션 검사를 반복하지 않습니다. 유효한 결과는 재사용하고, 통계와의 종합 비교와 모형 보정은 게임이 완성된 뒤 모아서 합니다. 플레이 중 발견한 오류는 바로 고치고 6장의 필수 검사는 그대로 지킵니다.
 - 하드웨어 한계는 핑계가 아니라 풀 문제입니다. 한계 안에서 사실감을 지키는 방법(보이는 곳만 자세히, 무거운 계산은 서버나 미리 굽기로, 같은 품질을 더 적은 바이트로)을 찾고 제안하는 것도 프로젝트의 목적입니다. 덜 사실적으로 만들어 가볍게 하지 말고, 방법을 제안합니다.
 - 한계 때문에 실제와 다르게 둔 곳은 추정이나 단순화로 표시하고 숨기지 않습니다.
 

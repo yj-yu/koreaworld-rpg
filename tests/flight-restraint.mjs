@@ -24,7 +24,7 @@ function element(){
     remove(){this.removed=true;}
   };
 }
-const saved=globalThis.document;
+const saved=globalThis.document,game=globalThis.__game;
 globalThis.document={createElement:element,body:element(),documentElement:{lang:'ko'}};
 try{
   const field=airports.find(a=>a.code==='RSU'),dest=airports.find(a=>a.code==='CJU');
@@ -82,6 +82,32 @@ try{
   assert.equal(view.at,'up');
   view.step(.016,keys);
   assert.equal(plan.net.x,0);
+  // One thumb is still on the stick when the other chooses a seat.
+  // The new assignment must survive the next movement tick.
+  const virtual=new Set(['KeyW']);
+  let resets=0;
+  globalThis.__game={mobile:{enabled:true,releaseLeftStick(){virtual.clear();resets++;}}};
+  draw();
+  const windowButton=button();
+  assert.ok(windowButton.textContent.startsWith('16A'));
+  windowButton.onclick({stopPropagation:noop});
+  assert.equal(plan.mine.label,'16A');
+  view.step(.016,virtual);
+  assert.equal(view.at,'seat','the held stick must not undo a touch seat choice');
+  assert.equal(resets,1);
+  view.next();
+  draw();
+  assert.equal(view.seat,plan.mine);
+  assert.equal(view.at,'seat');
+  button().onclick({stopPropagation:noop});
+  assert.equal(view.at,'up');
+  assert.equal(resets,1,'standing does not clear independent controls');
+  draw();
+  globalThis.__game.mobile.enabled=false;
+  button().onclick({stopPropagation:noop});
+  view.step(.016,held);
+  assert.equal(view.at,'up','physical movement keys still stand up');
+  assert.equal(resets,1);
   ride.stage='approach';
   document.documentElement.lang='en';
   draw();
@@ -105,6 +131,7 @@ try{
   assert.ok(box.removed);
   assert.equal(model.children.length,0);
 }finally{
+  if(game===undefined)delete globalThis.__game;else globalThis.__game=game;
   if(saved===undefined)delete globalThis.document;
   else globalThis.document=saved;
 }

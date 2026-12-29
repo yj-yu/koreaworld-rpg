@@ -15,7 +15,13 @@ export function journeyLabels(o) {
   for (const c of CITY_DATA.cities) {
     geo(c.name,'city',c.lat,c.lon);
     for (const [name,k,a,b] of c.spots) {
-      if (name.endsWith('역') && rail.some(([n,u,v])=>n===name && Math.hypot((a-u)*o.kz,(b-v)*o.kx)<=25)) continue;
+      if (name.endsWith('역') && rail.some(([n,u,v], i) => {
+        if (n !== name) return false;
+        // A city can list the exact source point inside the station,
+        // even after the walk target has moved to the other side of it.
+        const [, lat, lon] = RAIL_DATA.stations[i];
+        return (k === 'r' && a === lat && b === lon) || Math.hypot((a-u)*o.kz,(b-v)*o.kx) <= 25;
+      })) continue;
       geo(name,k,a,b);
     }
   }

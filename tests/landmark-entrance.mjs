@@ -32,6 +32,16 @@ const sites = [
 const pack = JSON.parse(readFileSync('public/data/landmarks-meta.json'));
 // Exercise every installed office with the actual collision and paving data.
 for (const {id} of pack.meta) if (Object.hasOwn(paving,id) && !sites.includes(id)) sites.push(id);
+// Door approach and a point on its outside path, in each landmark's local metres.
+// The left door in Namak avoids the old column on the centreline.
+const porches = {
+  'civic-busan-city-hall': [35.41, 14.86, 42.26, 18.98],
+  'civic-jeonnam-office': [55.1, 22, 60.6, 55],
+  'civic-chungnam-office': [-60.93, -18.87, -54.45, -37],
+  'lib-cheongju-municipal': [-1.75, 16.75, -1.75, 47.3, 22.5],
+};
+sites.push(...Object.keys(porches));
+const { SEOUL_ORIGIN: { lat, lon, kx, kz } } = await import('../src/districts.js');
 pack.meta = pack.meta.filter(m => sites.includes(m.id));
 globalThis.fetch = async url => {
   assert.equal(url, 'data/landmarks-meta.json');
@@ -52,13 +62,31 @@ for (const id of sites) {
     {approach:[1,2]}, {name:'Other'}, {x:m.x+3}])
     assert.equal(phoneDestination({...pin,...extra},null,landmarks).walkTo,undefined,id);
   const goal = phoneDestination(pin,null,landmarks), door = goal.walkTo;
+  assert.ok(door,id + ' missing walking entrance');
   assert.equal(phoneDestination(goal,goal,landmarks),goal,'taxi within walking range');
   assert.deepEqual(phoneDestination(goal,null,landmarks).walkTo,door,'directions after a taxi ride');
   assert.equal(collider.hits(door,.36,null),false,id);
-  // Jeonju's path runs diagonally towards the gate at (31.01, 64).
-  const heading = m.ry + (id === 'jeonju-nps' ? Math.atan2(31.01-23.54, 64-31) : 0);
-  assert.ok(door && Math.hypot(door.x-goal.x,door.z-goal.z)>25,id);
-  const start = { x:door.x+24*Math.sin(heading), z:door.z+24*Math.cos(heading) };
+  let start;
+  if (Object.hasOwn(porches,id)) {
+    const [u,v,a,b,landingV] = porches[id], c = Math.cos(m.ry), s = Math.sin(m.ry);
+    const point = (x,z) => ({x:m.x+x*c+z*s, z:m.z+z*c-x*s});
+    start = point(a,b);
+    const expected = point(u,v);
+    if (landingV != null) expected.landing = point(u,landingV);
+    assert.deepEqual(door,expected,id);
+    // Reopening a favourite supplies rounded coordinates. Keep that exact pin
+    // for driving and the map. An unlabelled map click gets a nearby name.
+    const x = (Number((lon+m.x/kx).toFixed(5))-lon)*kx;
+    const z = (lat-Number((lat-m.z/kz).toFixed(5)))*kz;
+    const saved = phoneDestination({...pin,x,z},null,landmarks);
+    assert.deepEqual([saved.x,saved.z,saved.walkTo],[x,z,door],id);
+    assert.equal(phoneDestination({...pin,name:m.name+' 근처'},null,landmarks).walkTo,undefined,id);
+  } else {
+    // Jeonju's path runs diagonally towards the gate at (31.01, 64).
+    const heading = m.ry + (id === 'jeonju-nps' ? Math.atan2(31.01-23.54, 64-31) : 0);
+    assert.ok(door && Math.hypot(door.x-goal.x,door.z-goal.z)>25,id);
+    start = { x:door.x+24*Math.sin(heading), z:door.z+24*Math.cos(heading) };
+  }
   const st = { mode:'walk', pos:start }, map = { phoneGoal:goal, mission:()=>null };
   const fly = createAutoFly(collider,heightAt);
   let dest, found, carGoal;
@@ -78,7 +106,7 @@ for (const id of sites) {
     fly, stopFly:()=>fly.stop(), fallback() {}, takeoff() { st.mode = 'fly'; },
   });
   await map.travel(goal);
-  assert.deepEqual(dest,door,id);
+  assert.deepEqual(dest,{x:door.x,z:door.z},id);
   assert.ok(found.ok && !found.part && !fly.on && !map.moving(),id);
   assert.ok(Math.hypot(st.pos.x-door.x,st.pos.z-door.z)<1,id);
   if (Object.hasOwn(paving,id)) {
@@ -111,13 +139,25 @@ for (const id of sites) {
   st.mode = 'walk';
   st.pos = { x:door.x+800, z:door.z };
   await map.travel(goal);
-  assert.deepEqual([fly.dest.x,fly.dest.z],[door.x,door.z],id);
+  const landing = door.landing || door;
+  assert.equal(collider.hits(landing,.36,null),false,id);
+  assert.deepEqual([fly.dest.x,fly.dest.z],[landing.x,landing.z],id);
   // A rotated building's bounding box can cover the plaza. Stop on
   // the paving, never at the height of the roof next to it.
   const out = new Vector3();
-  assert.equal(fly.step(.05,{...door,y:3},out),false,id);
-  assert.equal(fly.step(.05,{...door,y:.5},out),true,id);
-  st.pos = door; st.mode = 'walk'; fly.stop(); trip.landed();
+  assert.equal(fly.step(.05,{...landing,y:3},out),false,id);
+  assert.equal(fly.step(.05,{...landing,y:.5},out),true,id);
+  // At a sheltered door, a landing outside the roof should resume walking.
+  if (door.landing) {
+    dest = null;
+    walker.go = (x,z) => { dest = st.pos = {x,z}; return 'arrived'; };
+  }
+  st.pos = landing; st.mode = 'walk'; fly.stop(); trip.landed();
+  if (door.landing) {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(dest,{x:door.x,z:door.z},id);
+    assert.equal(fly.on,false,id);
+  }
   assert.ok(!map.moving(),id);
 }
 

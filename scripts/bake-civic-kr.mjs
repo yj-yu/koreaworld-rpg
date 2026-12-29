@@ -4,7 +4,7 @@
 //   Overture Maps places (CDLA-Permissive-2.0, OpenStreetMap-derived parts ODbL-1.0). Nothing is fetched here.
 //   Kept: points south of the armistice line that are not in a Seoul chunk (Seoul has its own data), one point per facility
 //   (a second point of the same kind within 30 m is dropped).
-//   Supplement gaps with non-Seoul KOIES school coordinates inside the SGIS districts (docs/REGIONAL-AREAS.md).
+//   Supplement gaps with non-Seoul KOIES schools and classified public libraries inside SGIS districts (docs/REGIONAL-AREAS.md).
 //   Read by public/lib/civic-kr.js, only for the tiles around the player.
 // Use: node scripts/bake-civic-kr.mjs [--check]
 import fs from 'node:fs';
@@ -12,7 +12,8 @@ import path from 'node:path';
 import { KINDS, TILE, GROUPS } from '../public/lib/civic-kr-core.js';
 import { points, tiles, sidoCounts, tileText, DEDUP_M } from './lib/civic-kr-tiles.mjs';
 import { tileProblems, indexProblems, tileCount } from './lib/civic-kr-schema.mjs';
-import { schoolGaps, SCHOOL_GAP_M } from './lib/civic-kr-schools.mjs';
+import { schoolGaps, SCHOOL_GAP_M, SCHOOL_INFILL_M } from './lib/civic-kr-schools.mjs';
+import { libraryGaps, LIBRARY_GAP_M } from './lib/civic-kr-libraries.mjs';
 import { schoolPlaces } from './regional-services/schools.mjs';
 import { loadAreas } from './regional-services/areas.mjs';
 import { korea } from './lib/korea-cells.mjs';
@@ -33,8 +34,17 @@ if (url !== 'https://www.data.go.kr/data/15159184/fileData.do' ||
 // The rough armistice-line filter would discard some western island schools.
 // Require an actual district match for KOIES instead, preserving legacy points.
 const areas = loadAreas();
-const supplement = schoolGaps(pts, schoolPlaces(rows), (x, z) => outsideSeoul(x, z) && areas.at(x, z));
+const keep = (x, z) => outsideSeoul(x, z) && areas.at(x, z);
+const campuses = Array.from(schoolPlaces(rows));
+const supplement = schoolGaps(pts, campuses, keep);
 pts.push(...supplement);
+// Keep the original point order and treat already supplemented campuses
+// like Overture schools when matching the remaining KOIES coordinates.
+const infill = schoolGaps(pts, campuses, keep, SCHOOL_INFILL_M);
+pts.push(...infill);
+const libraries = libraryGaps(pts, areas, outsideSeoul);
+pts.push(...libraries);
+const flags = read('data/places/public-libraries.json');
 const T = tiles(pts);
 // Use canonical key order so JSON reformatting cannot swap tiles.
 function squares(tiles) {
@@ -71,12 +81,15 @@ const index = {
   source: `Overture Maps Foundation places (${SRC}, scripts/fetch-overture-korea-services.py)`,
   license: 'CDLA-Permissive-2.0, OpenStreetMap-derived parts ODbL-1.0',
   release: src.release, fetched: src.fetched,
-  schoolSupplement: { source, url, license, date, gapMetres: SCHOOL_GAP_M, added: supplement.length },
-  note: 'scripts/bake-civic-kr.mjs. Partial coverage outside Seoul chunks. Overture kinds inferred from Korean name endings. KOIES schools added beyond the gap radius of Overture schools.',
+  librarySupplement: { url: flags.url, license: flags.license, minimumDate: flags.minimumDate,
+    classification: flags.classification, gapMetres: LIBRARY_GAP_M, added: libraries.length },
+  schoolSupplement: { source, url, license, date, gapMetres: SCHOOL_GAP_M, added: supplement.length,
+    infill: { gapMetres: SCHOOL_INFILL_M, added: infill.length } },
+  note: 'scripts/bake-civic-kr.mjs. Partial coverage outside Seoul chunks. Overture kinds inferred from Korean name endings. KOIES first fills gaps in Overture, then smaller gaps in the combined set.',
   estimated: [
     'school level is not encoded: a school point may be an elementary, middle or high school',
     `one facility per ${DEDUP_M} m: a second point of the same kind closer than that is treated as the same facility`,
-    'points are Overture place box centres or KOIES school coordinates, not verified entrances',
+    'points are Overture place box centres or school and public library coordinates, not verified entrances',
   ],
   tile: TILE, kinds: KINDS,
   tiles: Object.fromEntries([...T].map(([k, t]) => [k, tileCount(t)])),

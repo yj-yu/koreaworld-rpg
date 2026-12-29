@@ -128,21 +128,43 @@ function taxiway(t) {
   }
   add(pts.at(-1),0);
   const duration=path.at(-1).time;
-  function sample(time) {
-    let i=1;
-    while(i<path.length-1&&path[i].time<=time)i++;
-    const a=path[i-1],b=path[i],f=clamp((time-a.time)/(b.time-a.time));
-    return mix(a.p,b.p,f*(2*a.v+(b.v-a.v)*f)/(a.v+b.v));
+  // The same path is sampled in both directions and after arbitrary
+  // time jumps. Keep the lookup independent of the previous frame.
+  function segmentAt(time) {
+    let lo=1,hi=path.length-1;
+    while(lo<hi){
+      const mid=(lo+hi)>>>1;
+      if(path[mid].time<=time)lo=mid+1;
+      else hi=mid;
+    }
+    return lo;
   }
+  function fraction(a,b,time) {
+    const f=clamp((time-a.time)/(b.time-a.time));
+    return f*(2*a.v+(b.v-a.v)*f)/(a.v+b.v);
+  }
+  // The heading uses two samples straddling the current time. Read
+  // their coordinates directly without allocating two extra point arrays.
+  function bearing(s) {
+    const left=Math.max(0,s-.32),right=Math.max(.32,s+.32);
+    const i=segmentAt(left),j=segmentAt(right);
+    const a=path[i-1],b=path[i],c=path[j-1],d=path[j];
+    const f=fraction(a,b,left),g=fraction(c,d,right);
+    const x=a.p[0]+(b.p[0]-a.p[0])*f,z=a.p[1]+(b.p[1]-a.p[1])*f;
+    return Math.atan2(c.p[0]+(d.p[0]-c.p[0])*g-x,c.p[1]+(d.p[1]-c.p[1])*g-z);
+  }
+  const startHeading=bearing(0);
   function pose(sec) {
-    const s=sec-6, a=sample(Math.max(0,s-.32)),b=sample(Math.max(.32,s+.32));
-    const heading=Math.atan2(b[0]-a[0],b[1]-a[1]);
-    if(s>=0)return {pos:sample(s),yaw:heading};
-    const turn=heading-t.ry;
+    const s=sec-6;
+    if(s>=0){
+      const i=segmentAt(s),a=path[i-1],b=path[i];
+      return {pos:mix(a.p,b.p,fraction(a,b,s)),yaw:bearing(s)};
+    }
+    const turn=startHeading-t.ry;
     return {pos:mix(stand,push,ease(clamp((sec-1.6)/4.4))),
       yaw:t.ry+Math.atan2(Math.sin(turn),Math.cos(turn))*ease(clamp((sec-2)/4))};
   }
-  return {pose,taxi:6+duration};
+  return {pose,taxi:6+duration,startHeading};
 }
 
 // Same trajectory in reverse for arrival. The rotation phase is part of
@@ -166,7 +188,7 @@ function ground(field,t) {
     }
     return {x:pos[0],y:field.y+height,z:pos[1],yaw,pitch,stage,gear:height<32};
   }
-  return {pose,end,taxi};
+  return {pose,end,taxi,startHeading:path.startHeading};
 }
 
 // Ground rotation ends at 80 + 4 * 13 metres per game second. Match
@@ -242,7 +264,7 @@ export function itinerary(field,t,dest,run) {
       s.yaw+=Math.PI;
       // Nose towards the terminal for the final straight into the stand.
       if(duration-sec<6) {
-        const delta=back.pose(6).yaw+Math.PI-target.ry;
+        const delta=back.startHeading+Math.PI-target.ry;
         s.yaw=target.ry+Math.atan2(Math.sin(delta),Math.cos(delta))*ease(clamp((duration-sec-2)/4));
       }
       s.pitch*=-.32;
@@ -258,6 +280,13 @@ export function itinerary(field,t,dest,run) {
 // The server releases the claim on departure, cancellation or disconnect.
 export const terminalSlot=(field,t)=>'car-'+(airports.indexOf(field)*2+place(field,t));
 export const flightRoom=(field,t,run)=>'jet'+field.code.toLowerCase()+place(field,t)+run.slot.toString(36);
+
+// Older tickets may have a checked bag without a printed claim number.
+export function bagReceipt(tag) {
+  const tr=text=>globalThis.__i18n?.tr?.(text)??text;
+  return tag===true ? tr('부친 가방을 받았습니다.') :
+    tr('수하물표 {0} / 부친 가방을 받았습니다.').replace('{0}',tag);
+}
 
 // A passenger borrows only an aircraft mesh, never the player's saved vehicle.
 // This object outlives the origin's streamed geometry.
@@ -371,8 +400,17 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
         this.wait=(this.wait||0)+dt;
         if(this.wait>12) {
           const [ex,ez]=(route.target.hub||route.target).entry;
+          // There is no reachable belt when the destination fails to load.
+          // Settle this trip only, never a newer ticket on the same player.
+          let message=run.dest.code;
+          if(trip===st.airTrip && trip?.bag==='sent'){
+            message+=' / '+bagReceipt(trip.tag||true);
+            trip.bag='';
+            trip.tag=null;
+          }
           end();st.pos.set(ex,(run.dest.abroad?field:run.dest).y,ez);velocity.set(0,0,0);
-          toast(run.dest.code);
+          st.onGround=true;
+          toast(message);
         }
       }
     },

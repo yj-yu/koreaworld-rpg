@@ -1,3 +1,4 @@
+import { tourPhotoRows } from '../public/journey/photo-tour.js';
 import assert from 'node:assert/strict';
 import { regionalPhotoRows } from '../public/journey/photo-data.js';
 import { CITY_DATA } from '../public/journey/city-data.js';
@@ -12,7 +13,7 @@ const expected = scenicSpots(CITY_DATA.cities, project, options);
 // A supplemental heritage row has no projected city-core object. Only
 // these records may require projection. Verify every call in source order.
 const cityIds = new Set(core.cities.map(c => c.id));
-const extra = regionalPhotoRows().filter(([city]) => cityIds.has(city) && !options.skipCities.includes(city));
+const extra = [...regionalPhotoRows(), ...tourPhotoRows()].filter(([city]) => cityIds.has(city) && !options.skipCities.includes(city));
 const heritage = new Map(extra.map(([city,id,name,kind,lat,lon]) => [id,{city,name,kind,lat,lon}]));
 assert.equal(heritage.size, extra.length);
 let projected = 0;

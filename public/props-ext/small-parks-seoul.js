@@ -57,7 +57,7 @@ export function edgeWalk(P, step, d) {
   return out;
 }
 
-export function createSmallParksSeoul({ THREE }, scene) {
+export function createSmallParksSeoul({ THREE }, scene, signal) {
   const G = () => globalThis.__game, per = new Map();
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
   let PK = [], mesh = null, key = '', tkey = '', dead = 0, colls = [], freeT = [];
@@ -66,7 +66,8 @@ export function createSmallParksSeoul({ THREE }, scene) {
   const stats = scene.userData.smallParks = { parks: 0, yards: 0, pergolas: 0, benches: 0, trees: 0, last: [], maxMs: 0 };
   const json = r => r.json(), known = 'nature/play-parks.json';
   // without the list of known playgrounds every yard keeps to exercise machines
-  Promise.all([fetch(new URL('data/seoul-small-parks.json', document.baseURI)).then(json), fetch(new URL('data/' + known, document.baseURI)).then(json).then(q => new Set([...q.skip, ...Object.keys(q.osm).map(Number)]), () => null)]).then(([j, grounds]) => {
+  Promise.all([fetch(new URL('data/seoul-small-parks.json', document.baseURI), { signal }).then(json), fetch(new URL('data/' + known, document.baseURI), { signal }).then(json).then(q => new Set([...q.skip, ...Object.keys(q.osm).map(Number)]), () => null)]).then(([j, grounds]) => {
+    if (dead) return;
     PK = (j.p || []).map(([nm, a, P], i) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let k = 0; k < P.length; k += 2) { x0 = Math.min(x0, P[k]); x1 = Math.max(x1, P[k]); z0 = Math.min(z0, P[k + 1]); z1 = Math.max(z1, P[k + 1]); } return { i, nm, P, play: !!grounds && playable(nm, (x0 + x1) / 2, (z0 + z1) / 2, grounds.has(i)), x0, z0, x1, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 }; });
     key = '';
   }, () => {});
@@ -219,7 +220,7 @@ export function createSmallParksSeoul({ THREE }, scene) {
   return {
     get count() { return mesh ? mesh.count : 0; }, // the shared box pool total
     dispose() {
-      dead = 1; clearInterval(tick); cancelAnimationFrame(raf); jobs.clear(); delete scene.userData.smallParkTaken;
+      dead = 1; clearInterval(tick); cancelAnimationFrame(raf); jobs.clear(); delete scene.userData.smallParkTaken; delete scene.userData.smallParks;
       const ex = G()?.streamer?.collider?.extra;
       if (ex) for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
       for (const f of freeT) f(); freeT = [];

@@ -1,8 +1,8 @@
 import { releasePin, setPin } from '../map-pins.js';
 
 export const reach = 120;
-export function createPass({ saved, save, map, toXZ, toast, english }) {
-  // Large catalogues have independent stamp budgets. Preserve legacy route IDs.
+export function createPass({ saved, save, map, toXZ, toast, english }, onComplete) {
+  // Keep the last 500 stamps per catalogue.
   const read = ids => Array.isArray(ids)
     ? ids.filter(id => typeof id === 'string').slice(-500) : [];
   const done = new Set([...read(saved.passStamps),...read(saved.passOutings)]);
@@ -19,8 +19,7 @@ export function createPass({ saved, save, map, toXZ, toast, english }) {
   const label = stop => stop[english() ? 1 : 0];
   function release() {
     if (savedPin) {
-      // A shallow copy can still display our old marker, but never
-      // transfer a previous destination that belonged to the old map.
+      // Copied maps inherit only the marker.
       const m = map();
       if (m && m !== savedPin.map && m.dest === savedPin.marker) m.dest = null;
       releasePin(savedPin);
@@ -30,13 +29,12 @@ export function createPass({ saved, save, map, toXZ, toast, english }) {
   function syncPin(m,force = false) {
     if (!m) return;
     if (!force) {
-      // A stable map needs no allocation, reprojection or label lookup.
-      // Respect a manual dismissal of a marker we already displayed.
+      // Respect manual dismissal on the same map.
       if (savedPin?.map === m && savedPin.marker === marker) return;
       if (!savedPin && m.dest) return;
     }
     savedPin = setPin(m,savedPin,marker,force);
-    // A covered marker can have been updated in place by setPin.
+    // setPin can update in place.
     if (savedPin) marker = savedPin.marker;
   }
   function point(force = false) {
@@ -51,7 +49,6 @@ export function createPass({ saved, save, map, toXZ, toast, english }) {
     active = { category, route, index, stop, x, z };
     saved.passTrip = { category, id:route.id, index };
   }
-  // A save import retires this instance without ending the newly imported trip.
   let disposed = false;
   function stop({ dispose = false } = {}) {
     if (disposed) return;
@@ -87,6 +84,7 @@ export function createPass({ saved, save, map, toXZ, toast, english }) {
       } else {
         stamp(category,route.id);
       }
+      onComplete?.(category,route.id);
       stop();
       const end = cargo ? (en?'Delivered':'배송 완료') : (en?'Completed':'완주');
       toast?.(end + '  ' + (en?route.en:route.name));
@@ -99,8 +97,6 @@ export function createPass({ saved, save, map, toXZ, toast, english }) {
     }
     return true;
   }
-  // A detour never advances the itinerary or writes a checkpoint. Reuse
-  // marker ownership so stopping a run restores the original destination.
   function detour(lat,lon,label) {
     if (disposed) return false;
     const m = map();

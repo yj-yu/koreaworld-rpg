@@ -9,7 +9,18 @@ import { worth, SEC } from './pay.js';
 
 const { sin, cos, hypot, max, abs } = Math, G = () => globalThis.__game;
 export const RUN = 5, REACH = 17, SLOW = .6, FAR = 1800; // 한 번 운행의 정류장 수, 서야 하는 거리(m), 멈춘 속도(m/s), 다음 정류장까지의 가장 먼 거리(m)
-function following(stops, start, n, turn) {
+// Like the passenger announcement in bus-service.js, require two named
+// platforms in source order, at least 100 m apart and away from a turn.
+// Keep this job independent of the live timetable and its downloads.
+function separatePlatform(a, b, turn) {
+  if (!a.name?.trim() || a.name === '공공시설' || a.name !== b.name || a.via || b.via ||
+      !Number.isInteger(a.i) || a.i < 0 || b.i !== a.i + 1 ||
+      (turn > 0 && (a.i === turn || b.i === turn))) return false;
+  const d = hypot(a.x - b.x, a.z - b.z);
+  return d >= 100 && d <= FAR;
+}
+
+function following(stops, start, n, turn, separate = false) {
   const out = [stops[start]];
   for (let i = start + 1; i < stops.length && out.length < n; i++) {
     const a = out.at(-1), b = stops[i];
@@ -20,7 +31,11 @@ function following(stops, start, n, turn) {
     }
     const distance = hypot(a.x - b.x, a.z - b.z);
     if (!(distance <= FAR)) break;
-    if (b.name !== a.name && distance > 60) out.push(b);
+    if (distance <= 60) continue;
+    // Compare consecutive survey points as well as accepted calls: a
+    // duplicate pin between two stops must not turn into another visit.
+    if (b.name !== a.name || (separate && distance >= 100 &&
+        separatePlatform(stops[i - 1], b, turn))) out.push(b);
   }
   return out;
 }
@@ -55,7 +70,19 @@ function selectRun(S, x, z, n, turn, sorted = false) {
     const list = following(S, i, n, turn);
     if (list.length >= 3) best = { d: distance, list, recovered: true };
   }
-  return best || first;
+  if (best) return best;
+  if (k + 2 >= S.length) return first;
+
+  // Never replace a complete duty or a viable departure on a loop.
+  // Only retry the nearest platform when both usual choices failed.
+  const list = following(S, k, n, turn, true);
+  if (list.length < 3) return first;
+  // A small loop can pass the same bay again. Do not make a new job
+  // by paying twice for a visit to that bay.
+  for (let i = 2; i < list.length; i++) for (let j = 0; j < i - 1; j++) {
+    if (hypot(list[i].x - list[j].x, list[i].z - list[j].z) <= 60) return first;
+  }
+  return { d, list, separate: true };
 }
 
 /** 노선 하나에서 여기부터 이어서 설 정류장들. stops [{ name, x, z, i }] */
@@ -75,7 +102,9 @@ export function create(c, D) {
       const S = r.r?.stops || (r.seq || []).filter(e => e.stopS > 0 && e.sn).map((e, i) => { const o = [0, 0, 0, 0]; c.sample(e, [e.stopS], o); return { name: e.sn, x: o[0], z: o[1], i }; });
       if (S.length < 3) continue;
       const id = r.r?.id ?? r.id;
+      const kind = r.r?.kind ?? r.kind;
       const regional = r.r?.stops && !r.coach && !r.r.coach &&
+        kind !== 'airport' && kind !== 'intercity' && kind !== 'highway' &&
         typeof id === 'string' && id.includes(':') && !id.startsWith('seoul:');
       out.push({ no: r.showNo ?? (r.est ? '' : r.no) ?? '', name: r.showName || r.name || '', key: `${r.id ?? r.no}|${r.name}`, S, turn: regional ? r.r.turn || 0 : undefined });
     }
@@ -85,13 +114,20 @@ export function create(c, D) {
     const p = after || at(), all = [];
     // Use the same Seoul service window as traffic-ext/bus-service.js.
     const outsideSeoul = abs(p.x) >= 26000 || abs(p.z) >= 26000;
+    // The service can expose several passes over the same stop array.
+    // Reuse the last scan within this planning call only. Keep the
+    // individual route labels and ranking for each pass.
+    let previous, q;
     for (const r of routes()) {
-      const q = outsideSeoul && r.turn !== undefined
-        ? regionalRun(r.S, p.x, p.z, RUN, r.turn)
-        : nextStops(r.S, p.x, p.z);
+      if (!outsideSeoul || r.turn === undefined) q = nextStops(r.S, p.x, p.z);
+      else if (r.S !== previous?.S || r.turn !== previous.turn) q = regionalRun(r.S, p.x, p.z, RUN, r.turn);
+      previous = r;
       if (q && q.list.length >= 3 && q.d < 900) all.push({ ...r, ...q, w: q.d + (after?.key === r.key ? -1e4 : 0) + (skip === r.key ? 1e4 : 0) + 40 * ((r.key.length * 7 + serial * 13) % 5) });
     }
-    all.sort((a, b) => a.w - b.w); let r = all[0];
+    // Keep a previously available assignment first. The player may
+    // still select a newly available run via the other-route action.
+    const rank = a => a.separate && !skip ? 1 : 0;
+    all.sort((a, b) => rank(a) - rank(b) || a.w - b.w); let r = all[0];
     if (!r) { const S = (G()?.traffic?.graph?.busStops || []).filter(s => hypot(s.x - p.x, s.z - p.z) < 6000), list = []; let q = p; while (list.length < RUN && S.length) { S.sort((a, b) => hypot(a.x - q.x, a.z - q.z) - hypot(b.x - q.x, b.z - q.z)); q = S.shift(); list.push(q); } if (list.length > 1) r = { no: '', name: '', key: '', list }; }
     if (!r) return null;
     let list = r.list;
@@ -99,7 +135,7 @@ export function create(c, D) {
       // Do not award this stop twice. A separate outbound bay outside
       // boarding reach still needs a visit even at the same terminal.
       const distance = hypot(list[0].x - after.x, list[0].z - after.z);
-      if (r.recovered ? distance < REACH : list.length > 3 && distance < 60) list = list.slice(1);
+      if ((r.recovered || r.separate) ? distance < REACH : list.length > 3 && distance < 60) list = list.slice(1);
     }
     return { key: r.key, no: r.no, name: r.name, list, k: 0, got: 0, sec: 0, miss: 0, on: 0, t: 0, near: Infinity, pass: null, roll: rng(`bus${++serial}|${r.key}`) };
   }

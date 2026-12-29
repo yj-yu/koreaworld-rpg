@@ -68,3 +68,32 @@ test('a larger joined network keeps stop 65536 distinct from stop zero', async (
   const copy = await capture({ stops, routes });
   assert.deepEqual(copy.routes[0].stops, [65536, 0]);
 });
+
+test('worker recycles survey coordinates after estimating times and before walking', async () => {
+  const original = globalThis.self;
+  let journey;
+  globalThis.self = { postMessage: message => { journey = message.journey; } };
+  try {
+    await import('../public/phone/transit/worker.js');
+    const positions = Float64Array.of(36, 127, 36, 127.02, 36, 127.04, 36, 127.06);
+    const shifts = Float64Array.of(1, -180, 0, 2, 0, 0);
+    const stops = Array.from({ length: 4 }, (_, i) => ({
+      lat: positions[2 * i], lon: positions[2 * i + 1]
+    }));
+    Object.assign(stops[1], { x: -180, z: 0 });
+    Object.assign(stops[2], { x: 0, z: 0 });
+    const routes = [
+      { stops: [0, 1], departures: [360] },
+      { stops: [2, 3], departures: [385] }
+    ];
+    const local = createPlanner({ stops, routes });
+    self.onmessage({ data: { positions, shifts, routes } });
+    assert.deepEqual([...positions.slice(2, 6)], [-180, 0, 0, 0]);
+    self.onmessage({ data: { from: 0, to: 3, minute: 360 } });
+    assert.deepEqual(journey, local.plan(0, 3, 360));
+    assert.equal(journey.legs[1].meters, 180);
+  } finally {
+    if (original === undefined) delete globalThis.self;
+    else globalThis.self = original;
+  }
+});

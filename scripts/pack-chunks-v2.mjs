@@ -17,8 +17,11 @@ import { encodeMapRoads } from './lib/map-road-codec.mjs';
 import { splitCodes } from './lib/population-codes.mjs';
 import { parseTransitPoints } from '../src/transit-points.js';
 import { unpackOutline } from '../src/districts.js';
+import { packSchoolGround } from './lib/pack-school-ground.mjs';
 
 const DIST = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..', 'dist')), dir = path.join(DIST, 'chunks');
+const schools = packSchoolGround(DIST);
+if (schools) console.log('[pack-chunks-v2] school ground', schools);
 
 // 'SEO3': 머리 20바이트 뒤에 항목 머리 6바이트를 바이트 자리별 면 6개(각 n바이트)로 모으고(같은 성격의 바이트끼리 붙어 gzip이 잘 줄인다),
 //   꼭짓점은 SEO2처럼 앞 점과의 차이를 지그재그 가변 길이 정수로, 항목 첫 점만 앞 항목 첫 점과의 차이(청크 안 항목은 공간적으로 가까움).
@@ -220,7 +223,10 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
   }
 }
 // 지도 도로선: dist manifest.json의 mapRoads를 map-roads.bin(차이 가변 정수)으로 옮긴다. src/seoul-boot.js가 받아 manifest.mapRoads로 되돌린다
-{
+// In a split deployment Vite deliberately removes the entire chunks
+// directory. Keep failing on an incomplete local (non-split) build.
+const localChunks = process.env.SPLIT_R2_ASSETS !== '1' || fs.existsSync(dir);
+if (localChunks) {
   const p = path.join(dir, 'manifest.json'), m = JSON.parse(fs.readFileSync(p, 'utf8'));
   if (Array.isArray(m.mapRoads)) {
     const bin = encodeMapRoads(m.mapRoads);
@@ -238,7 +244,7 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
 }
 // 청크 표: manifest.chunks(키 "tx,tz" 객체 2624개, 파일 이름은 좌표에서 나옴)를 열 7개 정수 배열 chunksP로 접는다(gzip 54 -> 22 KB).
 //   src/seoul-boot.js가 unpackChunkIndex로 되돌린다. 되돌린 JSON이 원래와 글자 하나까지 같은지 확인
-{
+if (localChunks) {
   const p = path.join(dir, 'manifest.json'), m = JSON.parse(fs.readFileSync(p, 'utf8'));
   if (m.chunks && !m.chunksP) {
     const C = Array.from({ length: 7 }, () => []); let px = 0, pz = 0;

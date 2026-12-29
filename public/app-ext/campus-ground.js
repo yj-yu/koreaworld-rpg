@@ -203,8 +203,34 @@ export function schoolRaster(u8) {
   return raster;
 }
 
+// SKSP is the deployment-only counterpart of SKSG. Each of the 40,000
+// bits marks one non-empty 64-cell run. Count the set bits preceding a
+// run in its word to locate its data without allocating a dense raster.
+function count16(n) {
+  n -= (n >>> 1) & 0x5555;
+  n = (n & 0x3333) + ((n >>> 2) & 0x3333);
+  return (((n + (n >>> 4)) & 0x0f0f) * 257 >>> 8) & 31;
+}
+
+export function packedSchoolRaster(u8) {
+  if (u8.byteLength < 5008 || (u8.byteLength - 5008) % 64) throw Error('Invalid school blocks');
+  const header = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (header.getUint32(0, true) !== 0x50534b53 || header.getUint16(4, true) !== 1600 ||
+      header.getUint16(6, true) !== 10) throw Error('Invalid school header');
+  const masks = new Uint16Array(2500), blocks = new Uint16Array(2500);
+  let base = 0;
+  for (let i = 0; i < masks.length; i++) {
+    const bits = header.getUint16(8 + i * 2, true);
+    masks[i] = bits;
+    blocks[i] = base;
+    base += count16(bits);
+  }
+  if (5008 + base * 64 !== u8.byteLength) throw Error('School block count mismatch');
+  return { bytes: u8.subarray(5008), masks, blocks };
+}
+
 // Both grids are aligned at 10 m. Clip the halo at each macro boundary.
-export function copySchoolGround({ bytes, blocks }, x, z, out, n) {
+export function copySchoolGround({ bytes, blocks, masks }, x, z, out, n) {
   const start = Math.max(0, -x), end = Math.min(n, 1600 - x);
   let any = false;
   for (let j = Math.max(0, -z); j < n && z + j < 1600; j++) {
@@ -213,10 +239,16 @@ export function copySchoolGround({ bytes, blocks }, x, z, out, n) {
       const q = row + i;
       let src = q + 8, stop = end;
       if (blocks) {
-        const b = blocks[q >>> 6];
         stop = Math.min(end, i + 64 - (q & 63));
-        if (!b) { i = stop; continue; }
-        src = b * 64 + (q & 63);
+        if (masks) {
+          const word = q >>> 10, bits = masks[word], flag = 1 << ((q >>> 6) & 15);
+          if (!(bits & flag)) { i = stop; continue; }
+          src = (blocks[word] + count16(bits & (flag - 1))) * 64 + (q & 63);
+        } else {
+          const b = blocks[q >>> 6];
+          if (!b) { i = stop; continue; }
+          src = b * 64 + (q & 63);
+        }
       }
       for (; i < stop; i++) {
         const v = bytes[src++];

@@ -27,9 +27,18 @@ export function planStore({saved,save}) {
     }
     save();
   }
-  function finish(category,id) {
+  // Completion saves the updated plan together with the stamp and checkpoint.
+  function removeFromPlan(category,id) {
     const ids = readPlan(saved,category);
-    if (ids.includes(id)) replace(category,ids.filter(other=>other!==id));
+    const i = ids.indexOf(id);
+    if (i<0) return false;
+    ids.splice(i,1);
+    if (ids.length) saved.passPlan = {category,ids};
+    else delete saved.passPlan;
+    return true;
+  }
+  function finish(category,id) {
+    if (removeFromPlan(category,id)) save();
   }
   function move(category,id,delta) {
     const ids = readPlan(saved,category);
@@ -43,7 +52,7 @@ export function planStore({saved,save}) {
   return {
     get category(){return saved.passPlan?.category;},
     get ids(){return readPlan(saved,saved.passPlan?.category);},
-    replace,finish,move
+    replace,finish,move,removeFromPlan
   };
 }
 

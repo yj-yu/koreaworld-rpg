@@ -22,6 +22,8 @@ import grades from './grades.js';
 import { GIRDER, PANEL as TRUSS, raiseSeaDeck, seaPiers, underSeaDeck } from './sea-decks.js';
 import { fitPavement } from './pavement.js';
 import { trimPaths } from './bank-paths.js';
+import { crossesRoad, fitOverpass } from './overpasses/fit.js';
+import { railSection } from './overpasses/rails.js';
 import * as steelwork from './footbridge-detail.js';
 import { mangwon, mangwonPath, mangwonPortal } from './mangwon.js';
 import {fitRaised} from '../traffic-ext/crossing-paint.js';
@@ -459,7 +461,7 @@ export function mk(I, b, h) {
       };
     }
     const rg = handed?.bores ? regionalBores(ch, handed.bores) : null;
-    build(rg ? items.concat(rg) : items,ch,[B,ways],rg);
+    build(rg ? items.concat(rg) : items,ch,[B,ways],rg,handed?.overpass);
     bored = [];
     if (ch.tx === -13 && ch.tz === 7) yeouiPortal(B,box);
     crossings=ways && CROSSING_FITS[ch.tx]?.[ch.tz];
@@ -1512,7 +1514,7 @@ function boredWays(rg, out) {
   }
 }
 
-function build(items, ch, [B, ways], rg) {
+function build(items, ch, [B, ways], rg, overpass) {
   const near = !!ways, ext = (...a) => extrude(B, ...a);
   if (ch.tx===15 && ch.tz===7 && han[18]) cheongdamJoin(B,han[18]);
   // 땅 위 차도(동네길 이상, 교량 제외) 위에는 육교 기둥을 세우지 않는다
@@ -1521,6 +1523,8 @@ function build(items, ch, [B, ways], rg) {
   const mine = items.filter(it => it.x1>=cx0-110 && it.x0<=cx0+610 &&
     it.z1>=cz0-110 && it.z0<=cz0+610 && polyD(cx0 + 250, cz0 + 250, it.P) < 360); // 긴 터널은 점이 멀어도 경로가 지나가면 포함
   const out = [];
+  const crossing = near && overpass && !mine.some(it => it.t < 2) && crossesRoad(overpass, ways) && fitOverpass(overpass, ht);
+  if (crossing) mine.push(...crossing);
   curIn = inCh;
   openings=near && mine.filter(it=>it.t===3 || it.t===4 || it.t===8);
   if (!openings?.length) openings=null;
@@ -1603,6 +1607,7 @@ function build(items, ch, [B, ways], rg) {
   };
   // Footbridge railings (public/structs/footbridge-detail.js): open bars to see, the same closed walls as ever to walk into
   const K = near && steelwork.kit(B, { along, plen }), wall = near && steelwork.shells(B), web = near && steelwork.shells(B, 1);
+  if (crossing) K.railing = (...a) => railSection(K, ...a);
   const rails = (P, Y, hw, h, paint, opening = 0, gap = 0, tail = 0, stair) => {
     for (const s of [1, -1]) {
       const a = s > 0 ? hw - .08 : -hw, b = s > 0 ? hw : .08 - hw;
@@ -1811,7 +1816,7 @@ function build(items, ch, [B, ways], rg) {
       continue;
     }
     if (!near || !inCh(P[0])) continue;
-    const [Q, H] = dense(P, Y, t ? .5 : 1.2);
+    const [Q, H] = dense(P, Y, it.regionalWalk ? 3 : t ? .5 : 1.2);
     // A flight wears the paint of the deck it leaves
     const over = t ? mine.find(d => !d.t && [d.P[0], d.P.at(-1)].some(p => hypot(p[0] - P[0][0], p[1] - P[0][1]) < .5)) : it, paint = steelwork.paintOf((over || it).P[0]);
     out.push({ c: 7, w, b: true, pts: Q, ys: H });

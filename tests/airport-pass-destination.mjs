@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import {airports,local,point} from '../public/airports/layout.js';
+import {boarding,jetX,elbow} from '../public/airports/boarding.js';
+import {schedule,period,opens,departure,followTimetable,timetable} from '../public/airports/service.js';
+
+// A suspended tab can resume a whole slot later. A different destination
+// must not consume the old pass, even when the airline reused its number.
+const airport=airports.find(a=>a.code==='RSU'), t=airport.terminals[0];
+const noop=()=>{};
+const previous=timetable();
+const {start}=schedule(airport,t,1800000000000);
+function journey(checked,change) {
+  let now=(start+opens+1)*1000;
+  const [x,z]=point(t,t.door,24), pos={x,z,y:airport.y};
+  const st={mode:'walk',pos,onGround:true};
+  const stand={t,d:t.door+jetX,status:noop,extend:noop,sleeve:{}};
+  const gate=boarding(airport,[stand],()=>true,noop,{now:()=>now});
+  const notes=[], toast=msg=>notes.push(msg);
+  const along=()=>local(t,pos.x,pos.z)[1];
+  const step=(dx,dz)=>{
+    const ox=pos.x,oz=pos.z;
+    pos.x+=dx*t.u-dz*t.v;
+    pos.z+=dx*t.v+dz*t.u;
+    pos.y=gate.walk(pos,ox,oz,st,toast,.1);
+    gate.update(pos);
+  };
+  const wait=()=>{for(let i=0;i<16;i++)step(0,0);};
+  const show=to=>followTimetable(()=>({no:'531',to,time:'11:10'}));
+  show('GMP');
+  step(0,-6.8);
+  step(2.35,0);wait();
+  if(checked){
+    step(7.14-2.35,0);step(0,-3.75);wait();
+    step(0,3.75);step(-7.14,0);
+  }else step(-2.35,0);
+  assert.equal(stand.indicators.pass.to,'GMP');
+  assert.equal(!!stand.indicators.pass.tag,checked);
+  step(0,-6);wait();
+  step(0,-11-along());
+  assert.ok(gate.screened&&!gate.booking);
+  notes.length=0;
+  if(change!=='live')now+=period*1000;
+  if(change!=='same')show('CJU');
+  step(0,elbow-along());
+  if(change!=='same'){
+    assert.ok(!gate.booking,'previous GMP pass boarded the CJU flight');
+    assert.ok(!stand.indicators.pass);
+    assert.ok(Math.abs(along()+11)<.001 && gate.screened);
+    assert.equal(notes.filter(msg=>msg.includes('돌려받')).length,checked?1:0);
+    assert.ok(!notes.some(msg=>msg.includes('기내 입구')));
+    // The walk-up route still works on a fresh approach.
+    step(0,elbow-along());
+  }
+  assert.equal(gate.booking.dest.code,change==='same'?'GMP':'CJU');
+  step(jetX,0);
+  assert.ok(gate.cabin(st));
+  now=(gate.booking.start+departure)*1000;
+  step(0,0);
+  assert.ok(st.airRide);
+  assert.equal(st.airTrip.bag,'hand','no bag transfers to a different ticket');
+}
+try{
+  for(const checked of [true,false])for(const change of ['slot','live','same'])journey(checked,change);
+}finally{followTimetable(previous);}
+console.log('[PASS] Regional gate destination checks on slot rollover and timetable updates');

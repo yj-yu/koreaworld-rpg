@@ -17,10 +17,28 @@ export function lightPollution(x, z, sources) {
   return lp;
 }
 // sources: CITY_DATA 도시(광역시는 metro, 나머지 town)와 서울
-export function lightSources(cities, toXZ) {
+export function lightSources(cities, toXZ, projected) {
   const out = [{ kind: 'seoul', name: '서울', ...xz(toXZ, SEOUL_LL[0], SEOUL_LL[1]) }];
-  for (const c of cities || []) if (Number.isFinite(c.lat) && Number.isFinite(c.lon)) out.push({ kind: /광역시$/.test(c.full || '') ? 'metro' : 'town', name: c.name, ...xz(toXZ, c.lat, c.lon) });
+  for (let i = 0; i < (cities?.length ?? 0); i++) {
+    const c = cities[i];
+    if (!Number.isFinite(c.lat) || !Number.isFinite(c.lon)) continue;
+    const [x, z] = toXZ(c.lat, c.lon);
+    const point = { kind: /광역시$/.test(c.full || '') ? 'metro' : 'town', name:c.name, x, z };
+    if (projected) point.city = projected[i];
+    out.push(point);
+  }
   return out;
+}
+// A single projection serves the night sky, meteors and photo captions.
+// Seoul is a light source only. Preserve the city order for equal distances.
+export function nearestCitySource(sources, x, z) {
+  let index = -1, min = Infinity;
+  for (let i = 1; i < sources.length; i++) {
+    const p = sources[i];
+    const d = (p.x - x) ** 2 + (p.z - z) ** 2;
+    if (d < min) { index = i; min = d; }
+  }
+  return sources[index];
 }
 const xz = (toXZ, la, lo) => { const [x, z] = toXZ(la, lo); return { x, z }; };
 export function skyAmount({ tod, weather, ovc = 0, x, z, sources }) {
@@ -69,8 +87,7 @@ void main() {
 // 게임이 주는 THREE 는 src/three-ns.js 의 골라 낸 이름들이라 BackSide 가 없음(shots-1212-o: side 가 FrontSide 로 떨어져 공이 스스로 가려져 별 없음).
 // three 의 BackSide 값은 1. 있으면 그것, 없으면 1
 export const BACK_SIDE = 1;
-export function createNightSky({ THREE, scene, G, cities, toXZ, now = () => performance.now() }) {
-  const sources = lightSources(cities, toXZ);
+export function createNightSky({ THREE, scene, G, cities, toXZ, sources = lightSources(cities, toXZ), now = () => performance.now() }) {
   const uni = { uAmt: { value: 0 }, uTime: { value: 0 }, uPole: { value: new THREE.Vector3(...BAND_POLE) } };
   const mat = new THREE.ShaderMaterial({ name: 'journey-night-sky', uniforms: uni, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide ?? BACK_SIDE, fog: false, toneMapped: false });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(DOME_R, 48, 24), mat);

@@ -16,12 +16,32 @@ export function parkingKind(q) {
   return null;
 }
 
+// Order follows the national urban park register projection. Keep the
+// scope word mandatory so an ordinary named park still goes to name search.
+export const parkTypes = ['어린이공원','근린공원','소공원','문화공원','수변공원','체육공원','역사공원','도시농업공원'];
+const englishParks = ['children','neighborhood','pocket','cultural','waterfront','sports','historical','urban agriculture'];
+function typedPark(text) {
+  if (text.endsWith('공원')) {
+    const name = text.replaceAll(' ', '');
+    return parkTypes.includes(name) ? name : undefined;
+  }
+  const match = /^([a-z '’]+) parks?$/.exec(text);
+  if (!match) return;
+  const name = match[1].replace(/^children['’]s$/, 'children')
+    .replace(/^neighbourhood$/, 'neighborhood').replace(/^historic$/, 'historical');
+  return parkTypes[englishParks.indexOf(name)];
+}
+
 export function civicKinds(q) {
   const { text, scoped } = serviceText(q);
   // Keep ordinary name searches intact. Only an explicit nearby request
   // opts into the named regional pages.
   if (scoped) {
     if (/^(?:(?:농어촌 ?)?체험 ?마을|(?:farm|rural) experience villages?)$/.test(text)) return ['village'];
+    if (/^(?:(?:공중 ?)?화장실|(?:public )?(?:toilets?|restrooms?|washrooms?))$/.test(text)) return ['restroom'];
+    if (/^(?:공원|(?:public )?parks?)$/.test(text)) return ['park'];
+    const park = typedPark(text);
+    if (park) return [park];
     if (/^(?:박물관|museums?)$/.test(text)) return ['museum'];
     if (/^(?:관광 ?안내소|tourist information (?:cent(?:er|re)|office)s?)$/.test(text)) return ['touristinfo'];
     if (/^(?:(?:자연 ?)?휴양림|(?:natural )?recreation(?:al)? forests?)$/.test(text)) return ['forest'];

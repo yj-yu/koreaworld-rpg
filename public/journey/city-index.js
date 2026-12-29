@@ -23,9 +23,9 @@ export function townshipAt(rows, cities, x, z) {
   return null;
 }
 
-export function latitudeIndex(rows, places, owners = rows) {
-  let span = 0;
-  for (let i = 0; i < rows.length; i++) {
+export function latitudeIndex(rows, places, owners = rows, fixedRadius) {
+  let span = fixedRadius ?? 0;
+  if (fixedRadius == null) for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     span = Math.max(span, row.r ?? row.rM);
   }
@@ -47,7 +47,7 @@ export function latitudeIndex(rows, places, owners = rows) {
       if (p.z > z + span) break;
       const dx = p.x - x, dz = p.z - z;
       const d = dx * dx + dz * dz;
-      if (places && d >= p.r * p.r) continue;
+      if (places && fixedRadius == null && d >= p.r * p.r) continue;
       if (!places && p.rM === TOWN_RADIUS_M && d >= TOWN_RADIUS_M ** 2) continue;
       if (d < min || (d === min && j < best)) {
         min = d;
@@ -55,7 +55,7 @@ export function latitudeIndex(rows, places, owners = rows) {
       }
     }
     if (best < 0) return null;
-    const radius = rows[best].r ?? rows[best].rM;
+    const radius = fixedRadius ?? rows[best].r ?? rows[best].rM;
     return min < radius * radius ? owners[best] : null;
   };
 }

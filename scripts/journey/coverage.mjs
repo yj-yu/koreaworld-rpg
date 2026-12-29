@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tourPhotoRows } from '../../public/journey/photo-tour.js';
 import { KINDS, SKIP, AVOID_M } from '../../public/journey/scenic-core.js';
 import { toWorld } from '../heritage-kr/ground.mjs';
 import { townHalls } from './heritage.mjs';
@@ -40,7 +41,14 @@ export function sources(base) {
     if (!line) throw Error('Missing ' + key);
     return JSON.parse(line.slice(line.indexOf(' = ') + 3).replace(/^\(\) => /, '').replace(/;$/, ''));
   };
+  // Read the masks and the corresponding route order from the same revision.
+  const masks = read('public/journey/photo-tour-data.js');
+  const tours = masks ? [...tourPhotoRows(
+    JSON.parse(read('public/journey/tour-data.js').split('export const ROUTES = ')[1].trim().replace(/;$/, '')),
+    literal('photo-tour', 'PHOTO_MASKS')
+  )] : [];
   return {
+    tours,
     cities: literal('city', 'CITY_DATA').cities,
     photos: literal('photo', 'PHOTO_DATA').cities,
     extra: literal('photo', 'regionalPhotoRows'),
@@ -92,7 +100,7 @@ export function coverage(data) {
       if (KINDS.includes(kind) && !SKIP.test(name)) scenic(c.id, name, lat, lon);
     }
   }
-  for (const [id, ref, , , lat, lon] of data.extra) scenic(id, ref, lat, lon);
+  for (const [id, ref, , , lat, lon] of [...data.extra, ...data.tours]) scenic(id, ref, lat, lon);
   for (const [id, ref, lat, lon] of data.heritage) record(id, 'heritage', ref, lat, lon);
   for (const [name, id, , lat, lon] of data.directory) record(id, 'directory', name, lat, lon);
   // Stations and playable markets have no certified municipality field.

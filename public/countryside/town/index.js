@@ -25,7 +25,20 @@ export const FINE = 38;
 export const follows = 'at:';
 export const SHAPES = { ...boards, ...clinic, ...goods, ...monument, ...rental, ...shade, ...square, truck };
 
-export const load = async env => createPlaces((await env.json('country/towns.json')).towns, 32);
+export async function load(env) {
+  const game = globalThis.__game;
+  const data = createPlaces((await env.json('country/towns.json')).towns, 32);
+  // Share just the packed board reader for this scene. away() also runs
+  // on returning to Seoul, while the country survey itself stays loaded.
+  if (game && game === globalThis.__game && env.signal && !env.signal.aborted) {
+    const boards = data.boards;
+    game.townBoards = boards;
+    env.signal.addEventListener('abort', () => {
+      if (game.townBoards === boards) delete game.townBoards;
+    }, { once:true });
+  }
+  return data;
+}
 export function away(data) {
   detachBoard(data);
   data.clear();

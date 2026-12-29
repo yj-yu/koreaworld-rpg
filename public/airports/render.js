@@ -45,16 +45,36 @@ export function buildAirport(T,scene,collider,field,time) {
   const panes=batch(T,root,mat({transparent:true,opacity:.26,depthWrite:false}));
   const light=batch(T,root,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
   const white=0xf3f2e7, yellow=0xfac343;
-  const pt=(s,d,k,y)=>[s.x-root.position.x+d*s.u-k*s.v,y,s.z-root.position.z+d*s.v+k*s.u];
-  const corners=(s,d,k,len,w,y)=>[
-    pt(s,d-len/2,k-w/2,y), pt(s,d-len/2,k+w/2,y),
-    pt(s,d+len/2,k+w/2,y), pt(s,d+len/2,k-w/2,y)];
+  function project(p,s,d,k,y) {
+    p[0]=s.x-root.position.x+d*s.u-k*s.v;
+    p[1]=y;
+    p[2]=s.z-root.position.z+d*s.v+k*s.u;
+    return p;
+  }
+  const pt=(s,d,k,y)=>project([0,0,0],s,d,k,y);
+  // Immediate batches copy the coordinates. Runway labels keep their own
+  // corners until the atlas is painted, so only boxes and paving reuse them.
+  const rectangle=()=>[[],[],[],[]];
+  const bottom=rectangle(),top=rectangle();
+  function corners(s,d,k,len,w,y,out=rectangle()) {
+    project(out[0],s,d-len/2,k-w/2,y);
+    project(out[1],s,d-len/2,k+w/2,y);
+    project(out[2],s,d+len/2,k+w/2,y);
+    project(out[3],s,d+len/2,k-w/2,y);
+    return out;
+  }
   function flat(s,d,k,len,w,y,c,b=paint) {
-    b.quad(...corners(s,d,k,len,w,y),c,len/7,w/7);
+    corners(s,d,k,len,w,y,bottom);
+    b.quad(bottom[0],bottom[1],bottom[2],bottom[3],c,len/7,w/7);
   }
   function box(t,d,k,len,w,base,h,c,b=trim,solid=false) {
-    const bottom=corners(t,d,k,len,w,base),top=corners(t,d,k,len,w,base+h);
-    b.quad(...top,c);
+    corners(t,d,k,len,w,base,bottom);
+    for(let i=0;i<4;i++) {
+      top[i][0]=bottom[i][0];
+      top[i][1]=base+h;
+      top[i][2]=bottom[i][2];
+    }
+    b.quad(top[0],top[1],top[2],top[3],c);
     if(base>0)b.quad(bottom[3],bottom[2],bottom[1],bottom[0],c);
     for(let i=0;i<4;i++) {
       const j=(i+1)%4;
@@ -65,9 +85,11 @@ export function buildAirport(T,scene,collider,field,time) {
     boxes.push({x0:Math.min(...xs),x1:Math.max(...xs),z0:Math.min(...zs),z1:Math.max(...zs),
       pts:new Float32Array(xs.flatMap((x,i)=>[x,zs[i]])),top:field.y+base+h});
   }
+  const bulb=[],col=new T.Color();
   function lamp(r,d,k,h,c) {
-    lights.push(...pt(r,d,k,h));
-    const col=new T.Color(c);
+    project(bulb,r,d,k,h);
+    lights.push(bulb[0],bulb[1],bulb[2]);
+    col.set(c);
     colours.push(col.r,col.g,col.b);
   }
   const {label,lightbox,finishSigns}=signAtlas(field);

@@ -9,7 +9,7 @@
 import { spent, whole, onCard } from './spent.js';
 import * as THREE from './three-ns.js';
 import { DataTexture } from 'three';
-import { regroup, split } from './clusters.js';
+import { groundRuns, regroup, split } from './clusters.js';
 import { packNormals, STEP, RUN, FEW, SPAN } from '../public/lib/tile-ready.js';
 
 const ATTRS = [['position', 'pos', 3], ['surfaceDetail', 'detail', 1], ['normal', 'norm', 3], ['color', 'col', 3], ['uv', 'uv', 2]];
@@ -391,6 +391,9 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
 
   function* runs(pos, idx, flat, sliced) {
     // Terrain comes in long rows. Its heights never overlap, so it may be regrouped into squares.
+    // Use the fixed grid once a survey averages 32 faces per cell.
+    // Smaller tiles keep adaptive cells and the existing span limit.
+    if (flat && idx.length >= 64 * 64 * 32 * 3) return yield* groundRuns(pos, idx, sliced);
     if (flat) idx = yield* regroup(pos, idx, sliced);
     return [idx, (yield* split(pos, idx, null, sliced, RUN, FEW, SPAN)).data];
   }

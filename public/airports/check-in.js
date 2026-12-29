@@ -90,11 +90,16 @@ export function regionalCheckIn(time) {
       .replace('{0}',pass.to).replace('{1}',pass.number).replace('{2}',label));
   }
   function validate(flight,toast){
-    if(!pass)return;
-    if(!matches(flight)){
-      toast(tr(pass.tag?'항공편 변경으로 가방을 돌려받았습니다. 기내에서 빈 좌석을 선택하세요.':'항공편이 변경됐습니다. 기내에서 빈 좌석을 선택하세요.'));
-      pass=undefined;
+    if(!pass || matches(flight))return true;
+    // On a slot rollover or live schedule update, only a flight to the
+    // same destination can accept this passenger without a new approach.
+    if(pass.to!==flight.dest.code){
+      missed(toast);
+      return false;
     }
+    toast(tr(pass.tag?'항공편 변경으로 가방을 돌려받았습니다. 기내에서 빈 좌석을 선택하세요.':'항공편이 변경됐습니다. 기내에서 빈 좌석을 선택하세요.'));
+    pass=undefined;
+    return true;
   }
   return {scan,validate,reset,missed,get pass(){return pass;},get seat(){return pass?.label;},get tag(){return pass?.tag;}};
 }

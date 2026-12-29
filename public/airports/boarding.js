@@ -2,7 +2,7 @@ import {cabinPrompt,seatPlan,targetSeat} from './seats.js';
 import {settleTicket} from './seat-allocation.js';
 import {scanSeconds,beltSeconds,claimLine} from './checkpoint.js';
 import {cabinLength,aisle,seats as cabinSeats} from './cabin.js';
-import {clock,schedule,standSchedule,departure,passengerTrip,itinerary,flightRoom,terminalSlot} from './service.js';
+import {bagReceipt,clock,schedule,standSchedule,departure,passengerTrip,itinerary,flightRoom,terminalSlot} from './service.js';
 import {local, point} from './layout.js';
 import {showArrivalGuide} from './arrival-guide.js';
 import {regionalCheckIn} from './check-in.js';
@@ -148,7 +148,11 @@ export function boarding(field,stands,ready,detach,time=clock) {
     }
     const {t}=inside, hold=globalThis.__game?.npc?.room?.ease(p.x-oldX,p.z-oldZ) ?? 1; // held by somebody: npc/room-help.js
     if(hold<1){p.x=oldX+(p.x-oldX)*hold;p.z=oldZ+(p.z-oldZ)*hold;}
-    const [d,k]=local(t,oldX,oldZ), [nx,nz]=local(t,p.x,p.z);
+    // Project both ends of the step without allocating coordinate pairs
+    // during each frame in the hall, jet bridge and parked cabin.
+    const ox=oldX-t.x,oz=oldZ-t.z,px=p.x-t.x,pz=p.z-t.z;
+    const d=ox*t.u+oz*t.v,k=oz*t.u-ox*t.v;
+    const nx=px*t.u+pz*t.v,nz=pz*t.u-px*t.v;
     if(Math.abs(d-t.door)>17 || k<elbow-cabinLength || k>26) {clear();return;}
     if(!arrival && run && time.now()>=run.at*1000) {
       // This frame's requested step has not passed collision yet. Freeze
@@ -245,6 +249,10 @@ export function boarding(field,stands,ready,detach,time=clock) {
       if(allowed(a,z,open))x=a;
       if(!screened&&b<scanLine)continue;
       if(allowed(x,b,open))z=b;
+      // Passing an exit row toward the nose, slide off the corner of
+      // the narrower seat row only when a straight step was blocked.
+      else if(dz>0 && z<elbow-.5 && Math.abs(dx)<1e-7 && Math.abs(x-jetX)<.47)
+        x+=clamp(jetX-x,-dz,dz);
       // At the foot of the arrival stairs the path narrows twice.
       // Slide a blocked forward step inward, leaving steering untouched.
       else if(leavingHall && dz>0 && z>6 && z<8.45 && Math.abs(dx)<1e-7 && Math.abs(x)<2.1)
@@ -266,11 +274,12 @@ export function boarding(field,stands,ready,detach,time=clock) {
     if(claimTag && z>=claimLine){
       const tag=claimTag;
       claimTag=undefined;
-      toast(tag===true ? sign('부친 가방을 받았습니다.') :
-        sign('수하물표 {0} / 부친 가방을 받았습니다.').replace('{0}',tag),true);
+      toast(bagReceipt(tag),true);
     }
     if(z>24.95||z>19.8&&Math.abs(x)>2.65) {clear();st.hallEye=false;return;}
-    [p.x,p.z]=point(t,t.door+x,z);
+    const along=t.door+x;
+    p.x=t.x+along*t.u-z*t.v;
+    p.z=t.z+along*t.v+z*t.u;
     // Back at the wall of a big terminal: hub-walk.js takes the next step.
     if(t.hub && z>-18.4){left={t,arrived:arrival,slot:inside.slot};clear();st.hallEye=true;return field.y+t.deck;}
     if(z>scanLine+.8 && screened){screened=false;checking=0;}
@@ -278,10 +287,14 @@ export function boarding(field,stands,ready,detach,time=clock) {
     if(!arrival && z< -16.8 && Math.abs(x)<1.05 && !run && open){
       leavingHall=false;
       claimTag=undefined;
+      if(!t.hub && !checkIn.validate(service,toast)){
+        [p.x,p.z]=point(t,t.door,-11);
+        st.vy=0;
+        return field.y+sill;
+      }
       // The stand ticks its clock in place. Only take a private snapshot
       // when the passenger crosses the barrier, even after a long wait.
       run={...service};
-      if(!t.hub)checkIn.validate(run,toast);
     }
     if(pilot && !cabin(st))cancelPilot();
     if(z> -16.7){

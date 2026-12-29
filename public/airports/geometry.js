@@ -31,11 +31,34 @@ export function batch(T,root,material) {
     if(uv)g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     g.setIndex(new T.BufferAttribute(indices,1));
     // The unlit terminal light batch uses vertex colour alone.
-    if(!material.isMeshBasicMaterial)g.computeVertexNormals();
+    if(!material.isMeshBasicMaterial)normals(g,T);
     const m=new T.Mesh(g,material);
     m.receiveShadow=true;
     root.add(m);
     return m;
   }
   return {quad,finish,get count(){return positions.length/3;}};
+}
+
+// Each face owns its four vertices. Accumulate the two indexed triangles
+// at the diagonal endpoints, even for non-planar corners on curved roofs.
+function normals(g,T) {
+  const p=g.attributes.position.array,n=new Float32Array(p.length);
+  function face(a,b,c) {
+    const x=p[c]-p[b],y=p[c+1]-p[b+1],z=p[c+2]-p[b+2];
+    const u=p[a]-p[b],v=p[a+1]-p[b+1],w=p[a+2]-p[b+2];
+    const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u;
+    n[a]+=nx; n[a+1]+=ny; n[a+2]+=nz;
+    n[b]+=nx; n[b+1]+=ny; n[b+2]+=nz;
+    n[c]+=nx; n[c+1]+=ny; n[c+2]+=nz;
+  }
+  for(let i=0;i<p.length;i+=12) {
+    face(i,i+3,i+6);
+    face(i,i+6,i+9);
+  }
+  for(let i=0;i<n.length;i+=3) {
+    const x=n[i],y=n[i+1],z=n[i+2],inv=1/(Math.sqrt(x*x+y*y+z*z)||1);
+    n[i]=x*inv;n[i+1]=y*inv;n[i+2]=z*inv;
+  }
+  g.setAttribute('normal',new T.BufferAttribute(n,3));
 }

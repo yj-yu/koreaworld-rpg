@@ -58,6 +58,23 @@ function canvas() {
   return { getContext: () => context };
 }
 
+// The bent terminal uses nonplanar quads. The diagonal endpoints must
+// retain both triangles' contributions, including in mixed/degenerate faces.
+function checkBatchNormals() {
+  const material = new T.MeshStandardMaterial();
+  const surface = batch(T, new T.Group(), material);
+  const p = [913.125, 4.43, -123.1], q = [914.2, 6, -124], r = [914.1, 4, -125.52];
+  surface.quad(p, q, r, [911.3, 4, -126.31], 0xffffff);
+  surface.quad(r, q, p, p, 0xffffff);
+  surface.quad(q, q, q, q, 0xffffff);
+  const { geometry } = surface.finish();
+  const actual = geometry.attributes.normal.array.slice();
+  geometry.computeVertexNormals();
+  assert.deepEqual(actual, geometry.attributes.normal.array, 'match Three across shared diagonals');
+  geometry.dispose();
+  material.dispose();
+}
+
 // Check the three material paths independently of the terminal layout.
 function checkBatchAttributes() {
   const map = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
@@ -264,6 +281,7 @@ const saved = globalThis.document;
 try {
   globalThis.document = { createElement: canvas };
   checkBatchAttributes();
+  checkBatchNormals();
   checkBatchIndices();
   benchmark(versions);
 } finally {

@@ -8,6 +8,28 @@ import { createPlanner } from '../public/app-ext/regional-transit/planner.js';
 import { projectedX, projectedZ, walkBetween } from '../public/app-ext/regional-transit/planner-walk.js';
 
 const monday = { today: 1, yesterday: 0, tomorrow: 2, date: '2026-12-28' };
+
+test('long joined sequences preserve loops, short branches and the 16-bit boundary', () => {
+  const a = Array.from({ length: 61 }, (_, i) => i % 3);
+  const b = Uint16Array.from(a, i => 2 - i);
+  const right = {
+    id: 'right', stops: [0, 1, 2].map(index => ({ index, id: String(index) })),
+    routes: [a, [2, 1], b].map(stops => ({ stops }))
+  };
+  for (const size of [65533, 65534]) {
+    const left = { id: 'left', stops: Array(size).fill({}), routes: [] };
+    const { routes } = joinAreas(left, right);
+    for (const [i, route] of routes.entries()) {
+      assert.deepEqual([...route.stops], Array.from(right.routes[i].stops, s => size + s));
+    }
+    if (size === 65533) {
+      assert.ok(routes[0].stops instanceof Uint16Array);
+      assert.equal(routes[0].stops.buffer, routes[2].stops.buffer);
+      assert.notEqual(routes[0].stops.buffer, b.buffer);
+      assert.equal(routes[2].stops.byteOffset, a.length * 2);
+    } else assert.equal(routes[2].stops[0], 65536);
+  }
+});
 const project = (lat, lon) => [projectedX({ lon }), projectedZ({ lat })];
 
 function load(city, province = 'jeolla') {

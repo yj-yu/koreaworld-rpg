@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { automatic, cell, pageFor, PAGES, LIMIT, CENTRES } from '../public/app-ext/regional/access/local-hubs.js';
+import { planTiles, transferPlanner } from '../public/app-ext/regional/access/local-cells.js';
 import { localGuide } from '../public/app-ext/regional/access/local-guide.js';
 
 const root = new URL('../public/', import.meta.url);
@@ -177,4 +178,45 @@ test('a wider outage stops after two distinct failed route reads', async t => {
   await assert.rejects(automatic(a, b, { signal: new AbortController().signal }), /offline/);
   assert.equal(failures.length, 2);
   assert.notEqual(failures[0], failures[1]);
+});
+
+test('plan once across candidates without retaining consumed files or sharing state between legs', () => {
+  const data = JSON.parse(readFileSync(new URL('app-ext/regional/bus-cells.json', root)));
+  for (const [x,z,u,v] of trips) {
+    const a = pin(x,z), b = pin(u,v);
+    const plan = transferPlanner(data, a, b);
+    const page = JSON.parse(readFileSync(new URL('korea/bus-hubs/' + pageFor(cell(x,z)) + '.json', root)));
+    const [points, groups] = page.cells[cell(x,z)];
+    const [,ids] = groups.find(([ends]) => ends.includes(cell(u,v)));
+    for (const id of ids) {
+      const centre = pin(points[id*2], points[id*2 + 1]);
+      const expected = { first: planTiles(data,a,centre), next: planTiles(data,centre,b) };
+      const trial = plan(centre);
+      assert.deepEqual(trial, expected);
+      trial.first.files.splice(0);
+      assert.deepEqual(trial.next, expected.next);
+      trial.next.files.splice(0);
+      assert.deepEqual(plan(centre), expected);
+    }
+  }
+});
+
+test('a transfer without a possible onward operator needs no first-leg route download', async t => {
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(url.pathname);
+    return new Response(readFileSync(url));
+  });
+  for (const [x,z,u,v] of [
+    [25280,313203,19809,309329], // Singi Hanok Village to Yedang
+    [26444,327626,16959,311248], // Haengjeong Village to Deungnyang
+    [191697,86228,183560,70309], // Irwol township to Buncheon
+  ]) {
+    requests.length = 0;
+    const result = await automatic(pin(x,z), pin(u,v), { signal: new AbortController().signal });
+    assert.deepEqual(result, { pairs: [], partial: true });
+    assert.equal(requests.length, 2);
+    assert.match(requests[0], /bus-hubs\//);
+    assert.match(requests[1], /bus-cells\.json$/);
+  }
 });

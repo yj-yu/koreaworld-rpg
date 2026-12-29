@@ -12,6 +12,7 @@ import { roadCells, rowsOf, carriageways, walkable } from './lib/regional-footwa
 import { obstacles, buildingRings, railLines } from './lib/regional-footways/obstacles.mjs';
 import { surveyRoad } from './lib/regional-footways/survey-road.mjs';
 import { createTally } from './lib/regional-footways/tally.mjs';
+import { overpassDirectory } from './build-regional-overpasses.mjs';
 import { encodeWalks } from '../public/structs/footways/codec.js';
 
 const root = new URL('../', import.meta.url), OUT = new URL('public/data/regional-footways/', root), DIR = new URL('public/korea', root).pathname;
@@ -48,7 +49,7 @@ for (const [gx, gz] of packs) {
   }
   if (found.length) out.set(name + '.bin', Buffer.from(encodeWalks(found)));
 }
-out.set('index.json', Buffer.from(JSON.stringify({ size: PACK, source: 'NGII HD road map (KOGL Type 1), survey-3d 2026-12-13, A4 subtypes 3 and 4', packs: [...out.keys()].map(f => f.slice(0, -4)).sort() }) + '\n'));
+out.set('index.json', Buffer.from(JSON.stringify({ size: PACK, source: 'NGII HD road map (KOGL Type 1), survey-3d 2026-12-13, A4 subtypes 3 and 4', packs: [...out.keys()].map(f => f.slice(0, -4)).sort(), ...overpassDirectory() }) + '\n'));
 
 const total = { packs: out.size - 1, bytes: [...out.values()].reduce((s, b) => s + b.length, 0), largest: Math.max(...[...out.values()].map(b => b.length)), ...tally.summary() };
 console.log(JSON.stringify(total, null, 1));

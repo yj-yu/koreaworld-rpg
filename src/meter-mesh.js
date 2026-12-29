@@ -1,6 +1,13 @@
 // Linear RGB for paved road, walkway and dedicated cycle route.
 const paving=[null,[.155,.16,.165],[.355,.327,.283],[.32,.117,.085]];
+// Uploads recycle whole buffers. Release the unused tail, including on
+// browsers without ArrayBuffer.transfer.
+function trim(a, n) {
+  if (a.length === n) return a;
+  return a.buffer.transfer ? new a.constructor(a.buffer.transfer(n*a.BYTES_PER_ELEMENT)) : a.slice(0,n);
+}
 // Optional 50 m patches replace the matching 25 coarse quads.
+// true keeps all samples addressable by row. 'packed' is for rendering only.
 export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=100, compact=false) {
   if (!fine?.size) return base;
   const length = base.pos.length + fine.size*2601*3;
@@ -8,8 +15,10 @@ export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=1
   const idx=new Uint32Array(base.idx.length + fine.size*14850);
   pos.set(base.pos); col.set(base.col);
   if(base.norm) norm.set(base.norm);
-  let n=0,p=base.pos.length;
+  let n=0,p=base.pos.length,patches=0;
+  const row=(size+1)*3, C=base.col;
   const cells = compact ? new Uint8Array(25 * 25) : null;
+  const used = compact === 'packed' ? new Uint16Array(2601) : null;
   for(let j=0;j<size;j++) for(let i=0;i<size;i++){
     const h=fine.get(Math.floor((ox+i*10)/50)*2048+Math.floor((oz+j*10)/50));
     if(!h){
@@ -18,34 +27,47 @@ export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=1
       continue;
     }
     if(i%5 || j%5) continue;
-    if (compact) n = patchIndices(idx, n, p / 3, h, cells);
-    for(let z=0;z<=50;z++) for(let x=0;x<=50;x++){
-      const a=p/3,b=a+1,c=a+51,d=c+1,t=z*51+x;
-      if(!compact && x<50 && z<50){
-        idx[n++]=a;idx[n++]=c;idx[n++]=b;idx[n++]=b;idx[n++]=c;idx[n++]=d;
-      }
-      pos[p]=ox+i*10+x;pos[p+1]=h[t]/100;pos[p+2]=oz+j*10+z;
-      const nx=(h[t-(x>0?1:0)]-h[t+(x<50?1:0)])/(x&&x<50?200:100);
-      const nz=(h[t-(z>0?51:0)]-h[t+(z<50?51:0)])/(z&&z<50?200:100);
-      const scale=1/Math.sqrt(1+nx*nx+nz*nz);
-      norm[p]=nx*scale;norm[p+1]=scale;norm[p+2]=nz*scale;
-      const u=Math.min(4,Math.floor(x/10)),v=Math.min(4,Math.floor(z/10)),rx=x/10-u,rz=z/10-v;
-      const row=(size+1)*3,q=(j+v)*row+(i+u)*3,C=base.col;
-      const tint=h.length>2601 && paving[(h[2601+(t>>3)]>>((t&7)*2))&3];
-      for(let k=q;k<q+3;k++){
-        const baseColor=(1-rz)*((1-rx)*C[k]+rx*C[k+3])+rz*((1-rx)*C[k+row]+rx*C[k+row+3]);
-        col[p++]=tint?baseColor*.14+tint[k-q]*.86:baseColor;
+    patches++;
+    const first=n, start=p/3;
+    if (compact) n = patchIndices(idx, n, start, h, cells);
+    // Mark the actual corners, including seams, paint and split edges.
+    // Reuse this map for each patch. Only local offsets fit in 16 bits.
+    if (used) {
+      used.fill(0);
+      for (let k=first;k<n;k++) used[idx[k]-start]=1;
+    }
+    const x0=ox+i*10,z0=oz+j*10;
+    for(let z=0;z<=50;z++){
+      const v=Math.min(4,Math.floor(z/10)),rz=z/10-v,line=(j+v)*row+i*3;
+      for(let x=0;x<=50;x++){
+        const t=z*51+x;
+        if (used) {
+          if (!used[t]) continue;
+          used[t]=p/3-start;
+        }
+        if(!compact && x<50 && z<50){
+          const a=p/3,b=a+1,c=a+51,d=c+1;
+          idx[n++]=a;idx[n++]=c;idx[n++]=b;idx[n++]=b;idx[n++]=c;idx[n++]=d;
+        }
+        pos[p]=x0+x;pos[p+1]=h[t]/100;pos[p+2]=z0+z;
+        const nx=(h[t-(x>0?1:0)]-h[t+(x<50?1:0)])/(x&&x<50?200:100);
+        const nz=(h[t-(z>0?51:0)]-h[t+(z<50?51:0)])/(z&&z<50?200:100);
+        const scale=1/Math.sqrt(1+nx*nx+nz*nz);
+        norm[p]=nx*scale;norm[p+1]=scale;norm[p+2]=nz*scale;
+        const u=Math.min(4,Math.floor(x/10)),rx=x/10-u,q=line+u*3;
+        const tint=h.length>2601 && paving[(h[2601+(t>>3)]>>((t&7)*2))&3];
+        for(let k=q;k<q+3;k++){
+          const baseColor=(1-rz)*((1-rx)*C[k]+rx*C[k+3])+rz*((1-rx)*C[k+row]+rx*C[k+row+3]);
+          col[p++]=tint?baseColor*.14+tint[k-q]*.86:baseColor;
+        }
       }
     }
+    if (used) for (let k=first;k<n;k++) idx[k]=start+used[idx[k]-start];
   }
-  if((!compact && n!==idx.length) || n>idx.length || p!==length) throw Error("Misaligned terrain patch");
+  if (patches!==fine.size || n>idx.length || p>length ||
+      (!compact && n!==idx.length) || (!used && p!==length)) throw Error("Misaligned terrain patch");
   if(base.bs) base.bs[3]+=15;
-  // The upload queue recycles whole buffers only. Shrink our owned allocation
-  // instead of leaving a full-resolution copy behind on every tile in flight.
-  const indices = n === idx.length ? idx : idx.buffer.transfer
-    ? new Uint32Array(idx.buffer.transfer(n * idx.BYTES_PER_ELEMENT))
-    : idx.slice(0,n);
-  return {...base,pos,norm,col,idx:indices};
+  return {...base,pos:trim(pos,p),norm:trim(norm,p),col:trim(col,p),idx:trim(idx,n)};
 }
 
 // Low mobile detail only. Keep the metre samples, normals and collision surface.
@@ -58,9 +80,14 @@ function smooth(h, i) {
       if (((h[2601 + (t >> 3)] >> ((t & 7) * 2)) & 3) !== code) return false;
   }
   const a = h[i], b = h[i + 102], c = h[i + 2], d = h[i + 104];
-  return Math.abs(a + b - 2*h[i + 51]) <= 4 && Math.abs(a + c - 2*h[i + 1]) <= 4 &&
-    Math.abs(b + c - 2*h[i + 52]) <= 4 && Math.abs(b + d - 2*h[i + 103]) <= 4 &&
-    Math.abs(c + d - 2*h[i + 53]) <= 4;
+  const left = h[i + 51], top = h[i + 1], mid = h[i + 52], right = h[i + 53], bottom = h[i + 103];
+  return Math.abs(a + b - 2*left) <= 4 && Math.abs(a + c - 2*top) <= 4 &&
+    Math.abs(b + c - 2*mid) <= 4 && Math.abs(b + d - 2*bottom) <= 4 &&
+    Math.abs(c + d - 2*right) <= 4 &&
+    // At a split edge, a midpoint joins the opposite corner. Check
+    // where that segment crosses the original metre grid as well.
+    Math.abs(left + c - top - mid) <= 4 && Math.abs(top + b - left - mid) <= 4 &&
+    Math.abs(right + b - bottom - mid) <= 4 && Math.abs(bottom + c - right - mid) <= 4;
 }
 
 function patchIndices(idx, n, start, h, cells) {

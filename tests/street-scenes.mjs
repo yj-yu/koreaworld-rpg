@@ -208,4 +208,45 @@ for (const how of ['throws', 'called off', 'flowers']) {
   // the shop goes out of the picture while somebody has its door in hand
   play({}, { minutes: 3, drawn: false, gone: s => { m.count = s.live.some(s => s.kind === 'shopin' && s.cast[0].act) ? 0 : 1; } });
 }
+// With the same shuffled order, a pair in earshot can greet one another.
+// Keep distant pairs available and respect a request for a particular scene.
+for (const how of ['near', 'wall', 'busy', 'incompatible', 'request']) {
+  const near = [walker(-3, 9, 1, 25), walker(3, 9, 1, how === 'incompatible' ? 69 : 25)];
+  const far = [walker(-3, 34, 1, 25), walker(3, 34, 1, 25)];
+  if (how === 'busy') near[0].wt = 4;
+  const all = [near[1], ...far, near[0]];
+  const positions = all.map(a => [a.x, a.z]);
+  let checks = 0;
+  const scenes = createStreetScenes({ ok: pave, wall: () => false, rand: () => .001,
+    hidden: (x, z) => { checks++; return how === 'wall' && z < 12; } });
+  if (how === 'request') { scenes.step(0, 0, all, 0, 0, 14); scenes.start('friend', false); }
+  else scenes.step(7, 7, all, 0, 0, 14);
+  assert.equal(scenes.live[0]?.kind, 'friend', how);
+  const pair = how === 'near' ? near : far;
+  assert.ok(pair.every(a => scenes.live[0].cast.includes(a)), how);
+  assert.ok(checks <= 1, 'at most one extra visibility check');
+  assert.deepEqual(all.map(a => [a.x, a.z]), positions, 'casting does not move anyone');
+}
+
+// Keep speech tied to its original person and bubble. A takeover in the
+// same simulation tick can give someone else's line the very same expiry.
+for (const quiet of [true, false]) for (const change of ['none', 'bubble', 'person', 'time']) {
+  const all = [walker(-3, 7, 1, 26), walker(3, 7, 1, 26)];
+  const scenes = createStreetScenes({ ok: pave, wall: () => false, rand: () => .24, quiet: () => quiet });
+  scenes.step(0, 0, all, 0, 0, 15);
+  const [a] = scenes.start('friend').cast;
+  a.gl = 'old line'; a.gm = -1;
+  for (let i = 1; i <= 12; i++) scenes.step(i / 20, .05, all, 0, 0, 15);
+  if (quiet) assert.deepEqual([a.gl, a.gm], ['old line', -1], 'no bubble when quiet');
+  assert.ok(scenes.speechAge(a) > .1 && scenes.speechAge(a) < .3);
+  if (change === 'bubble') a.gl = 'new line';
+  if (change === 'person') a.npc = { ...a.npc };
+  if (change === 'time') a.gm += 1;
+  const end = a.gm;
+  if (change !== 'none') assert.equal(scenes.speechAge(a), undefined);
+  scenes.cancel();
+  assert.equal(a.gm, !quiet && change === 'none' ? 0 : end);
+  assert.equal(scenes.speechAge(a), undefined);
+}
+
 console.log('street scenes ok:', KINDS.join(', '));

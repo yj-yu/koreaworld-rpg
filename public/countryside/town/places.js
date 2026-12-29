@@ -67,7 +67,16 @@ function packedReader(rows, size) {
     const at = i * 3;
     return decode([names[i], centres[at + 1], centres[at + 2], steps], centres[at], centres[at + 3]);
   };
-  return { get, x: i => centres[i * 3 + 1], z: i => centres[i * 3 + 2] };
+  // A directory lookup must not decode distant towns into the live cache.
+  const boards = visit => {
+    for (let i = 0, at = 0; i < names.length; i++, at += 3) {
+      for (let j = centres[at]; j < centres[at + 3]; j += 3) {
+        if (steps[j + 2] >= STEPS) continue; // notice is role zero
+        visit(names[i], centres[at + 1] + steps[j], centres[at + 2] + steps[j + 1]);
+      }
+    }
+  };
+  return { get, boards, x: i => centres[i * 3 + 1], z: i => centres[i * 3 + 2] };
 }
 
 function directReader(rows) {
@@ -94,7 +103,7 @@ export function createPlaces(rows, limit = Infinity) {
   const reader = Number.isFinite(limit) ? packedReader(rows, count * 3) : directReader(rows);
   const index = pointIndex(rows.length, AREA, reader.x, reader.z, reader.get, limit);
   return {
-    count,
+    count, boards:reader.boards,
     clear: index.clear, retained: index.retained,
     near(x, z, r) {
       const out = [];

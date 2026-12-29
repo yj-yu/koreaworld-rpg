@@ -142,7 +142,15 @@ export function cabinPrompt(act,plan,printed){
     b.type='button';b.className='glass';b.textContent=label;b.disabled=disabled;
     b.style.cssText='min-height:44px;min-width:44px;padding:7px 10px;border-radius:22px;color:#fff;font:600 14px system-ui,sans-serif;margin:0 2px;cursor:pointer';
     if(disabled)b.style.opacity='.55';
-    b.onclick=e=>{e.stopPropagation();b.blur();act(seat);};
+    b.onclick=e=>{
+      e.stopPropagation();b.blur();act(seat);
+      // A second thumb can tap while the first is still steering down
+      // the aisle. End that gesture only once the seat was accepted.
+      if(seat && plan?.mine===seat){
+        const mobile=globalThis.__game?.mobile;
+        if(mobile?.enabled)mobile.releaseLeftStick?.();
+      }
+    };
     b.style.whiteSpace='normal';
     b.style.wordBreak='keep-all';
     if(seat && seat===preferred && !disabled){

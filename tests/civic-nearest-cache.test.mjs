@@ -70,3 +70,22 @@ test('a late success cannot replace a newer tile after eviction', async () => {
   assert.equal((await nearestOf('school', 100, 100, 40)).d, 10);
   assert.equal(held().length, 9);
 });
+
+test('dense tiles share a 26 KiB coordinate budget and keep the latest visits', async () => {
+  const block = { school: Array(1024).fill(50), library: Array(1024).fill(40) };
+  const data = Object.fromEntries([0, 1, 2, 3].map(i => [i + '_0', block]));
+  const calls = setup(data);
+  for (const i of [0, 1, 2, 0, 3]) await around(i * TILE + 50, 50, 0);
+  assert.deepEqual(held(), ['2_0', '0_0', '3_0']);
+  assert.equal(calls.length, 4);
+  assert.equal((await nearestOf('library', TILE + 40, 40, 0)).d, 0);
+  assert.equal(calls.length, 5);
+  assert.deepEqual(held(), ['0_0', '3_0', '1_0']);
+});
+
+test('an oversize response is usable without flushing the previous tile', async () => {
+  setup({ '0_0': { school: [50, 50] }, '1_0': { school: Array(7000).fill(50) } });
+  await around(50, 50, 0);
+  assert.equal((await nearestOf('school', TILE + 50, 50, 0)).d, 0);
+  assert.deepEqual(held(), ['0_0']);
+});

@@ -49,10 +49,17 @@ for (const s of SIDO) {
 assert.equal(Object.values(index.sido).flat().reduce((a, b) => a + b, 0), total);
 const dec = new Map([...all].map(([k, t]) => [k, decodeTile(k, t)]));
 for (const t of dec.values()) for (const k of KINDS) for (let i = 0; i < (t[k]?.length || 0); i += 2) assert.ok(!manifest.chunks[Math.floor(t[k][i] / 500) + ',' + Math.floor(t[k][i + 1] / 500)], 'no point in a Seoul chunk');
-// the source lists part of the real facilities: fewer points than rows, and never more schools than the source has
+// Check Overture separately now that the two KOIES passes together can
+// take the combined total above the original Overture school row count.
 const srcN = k => src.rows.filter(r => r[0] === k).length, outN = k => Object.values(index.sido).reduce((a, r) => a + r[col(k)], 0);
-for (const k of KINDS) assert.ok(outN(k) > 0 && outN(k) <= srcN(k), k);
-assert.ok(outN('school') > 7000 && outN('school') < srcN('school'));
+const { added, infill } = index.schoolSupplement;
+const koies = added + infill.added;
+assert.ok(koies > 0 && koies <= read('data/places/koies-schools.json').rows.length);
+for (const k of KINDS) {
+  const count = outN(k) - (k === 'school' ? koies : k === 'library' ? index.librarySupplement.added : 0);
+  assert.ok(count > 0 && count <= srcN(k), k);
+}
+assert.ok(outN('school') - koies > 7000 && outN('school') - koies < srcN('school'));
 console.log(`[PASS] 16 provinces outside Seoul covered: ${outN('school')} schools, ${outN('dong_office')} community centres, ${outN('hospital')} hospitals`);
 
 // 4. core

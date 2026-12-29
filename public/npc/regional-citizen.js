@@ -57,7 +57,29 @@ export const STOP_KINDS = new Set(['s']), SIGHT_KINDS = new Set(['l', 'p']), STO
 export const placeName = name => String(name).split(',')[0].trim();
 const km = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lon - b.lon) * 111 * Math.cos(a.lat * Math.PI / 180));
 // h: 정수 해시. 지역 중심에서 r0~r1 km 떨어진 점
-const around = (c, h, r0, r1) => { const a = (h % 360) * Math.PI / 180, r = r0 + ((h >>> 9) % 100) / 100 * (r1 - r0); return { lat: +(c.lat + Math.cos(a) * r / 111).toFixed(6), lon: +(c.lon + Math.sin(a) * r / (111 * Math.cos(c.lat * Math.PI / 180))).toFixed(6) }; };
+// Synthetic points only. The 100 distances and the original bearing come
+// from the same seed as before. The offline bake can rotate a water point
+// to dry ground on that exact circle, without loading map tiles here.
+export function around(c, h, r0, r1, bearing = h % 360) {
+  const a = bearing * Math.PI / 180, r = r0 + ((h >>> 9) % 100) / 100 * (r1 - r0);
+  return { lat: +(c.lat + Math.cos(a) * r / 111).toFixed(6), lon: +(c.lon + Math.sin(a) * r / (111 * Math.cos(c.lat * Math.PI / 180))).toFixed(6) };
+}
+
+// Each record in templates.json is four base-36 digits of sorted source
+// key and two of replacement bearing. No per-region unpacked cache.
+export const bearingKey = (kind, h) => (kind * 100 + (h >>> 9) % 100) * 360 + h % 360;
+function bearing(row, kind, h) {
+  if (!row) return;
+  const key = bearingKey(kind, h);
+  let lo = 0, hi = row.length / 6;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1, p = mid * 6;
+    const source = parseInt(row.slice(p, p + 4), 36);
+    if (key === source) return parseInt(row.slice(p + 4, p + 6), 36);
+    if (key < source) hi = mid;
+    else lo = mid + 1;
+  }
+}
 
 // npk: templates.json npk [[정규식, 이름]]. 서울 이름 없는 취미 이름마다 그 정규식의 첫 낱말(그 낱말이 바로 그 이름으로 맞춰짐)
 export function safeHobbies(npk) {
@@ -79,21 +101,27 @@ export function localDay(p) {
   return p?.some(mountain) ? p.map(r => mountain(r) ? [r[0], r[1], r[2], 'leisure', ...r.slice(4)] : r) : p;
 }
 
-export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set(), directoryJob) {
-  const h = hash(`${reg.sido}|${reg.sigungu}|${n.uuid}`) >>> 0, gu = reg.sigungu.split(' ')[0], sx = n.sex === '여자' ? 'f' : 'm';
+export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set(), directoryJob, local) {
+  const { gu, district, region, homes, jobs, stops, sights, safe, row, park, bus, farm } = local || neighbourhood(reg, places, T);
+  const h = hash(`${reg.sido}|${reg.sigungu}|${n.uuid}`) >>> 0, sx = n.sex === '여자' ? 'f' : 'm';
   // 이름: 지역 안에서 겹치지 않게
   let name = '';
   const hf = hash(`fr|${reg.sido}|${n.uuid}`) >>> 0, nat = foreignOf(reg.sido, +n.age, (hf % 997) / 997, ((hf >>> 10) % 991) / 991); /* 외국인 주민(시도 몫, 추정) */
   for (let k = 0; k < 40 && (!name || usedNames.has(name)); k++) name = nat && FN[nat] ? foreignName(nat, sx, h + k * 7) : SUR[(h + k * 7) % SUR.length] + GIVEN[sx][((h >>> 5) + k * 3) % GIVEN[sx].length];
   usedNames.add(name);
-  const near = places.filter(p => km(p, reg) <= 12), stops = near.filter(p => STOP_KINDS.has(p.kind)), sights = near.filter(p => SIGHT_KINDS.has(p.kind));
-  const home = { ...around(reg, h, 0.4, 1.8), label: fill(HOME[h % HOME.length], gu) };
-  const work = { ...around(reg, h >>> 3, 0.2, 1.2), label: fill(WORK[(h >>> 4) % WORK.length], gu) };
+  const home = { ...around(reg, h, 0.4, 1.8), label: homes[h % homes.length] };
+  const work = { ...around(reg, h >>> 3, 0.2, 1.2, bearing(row, 1, h >>> 3)), label: jobs[(h >>> 4) % jobs.length] };
   const lp = sights.length ? sights[(h >>> 6) % sights.length] : null;
-  const leisure = lp ? { lat: lp.lat, lon: lp.lon, label: placeName(lp.name) } : { ...around(reg, h >>> 7, 0.5, 1.5), label: `${gu} 동네 공원` };
+  const leisure = lp ? { lat: lp.lat, lon: lp.lon, label: placeName(lp.name) } : { ...around(reg, h >>> 7, 0.5, 1.5, bearing(row, 3, h >>> 7)), label: park };
   // 비 피할 곳,들르는 곳: 집에서 가장 가까운 역,터미널(STOP_KM 안), 멀면 동네 버스 정류장
   const sp0 = stops.length ? stops.reduce((b, p) => (km(p, home) < km(b, home) ? p : b)) : null, sp = sp0 && km(sp0, home) <= STOP_KM ? sp0 : null;
-  const shelter = sp ? { lat: sp.lat, lon: sp.lon, label: placeName(sp.name) } : { ...around(reg, h >>> 8, 0.2, 0.8), label: `${gu} 버스 정류장` };
+  const shelter = sp ? { lat: sp.lat, lon: sp.lon, label: placeName(sp.name) } : { ...around(reg, h >>> 8, 0.2, 0.8, bearing(row, 4, h >>> 8)), label: bus };
+  // Keep the original real station or terminal, including its distance limit.
+  const turn = bearing(row, 0, h);
+  if (turn !== undefined) {
+    const next = around(reg, h, 0.4, 1.8, turn);
+    if (!sp || km(sp, next) <= STOP_KM) Object.assign(home, next);
+  }
   const out = { ...n };
   for (const key of ['planW','planR','planS']) if (n[key]) out[key] = localDay(n[key]);
   if (n.plan) out.plan = n.plan === n.planW ? out.planW : n.plan === n.planR ? out.planR : localDay(n.plan);
@@ -113,7 +141,7 @@ export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set(
   if (FARM_J.test(out.occupation)) {
     if (Array.isArray(n.planW)) { out.planW = varyDay(out.planW, { ...n, occupation: FARM_OCC }); if (n.plan === n.planW || n.plan === n.planR && restWorks(out)) out.plan = out.planW; delete out.planS; } /* 농번기 쉬는 날도 일함 */
     // 일터는 시내가 아니라 지역 중심에서 FARM_KM km 떨어진 논밭(방향, 거리는 해시, 추정: 시군 중심 둘레 들녘)
-    farmW = { ...around(reg, h >>> 13, FARM_KM[0], FARM_KM[1]), label: fill(FARM_WORK, gu) };
+    farmW = { ...around(reg, h >>> 13, FARM_KM[0], FARM_KM[1], bearing(row, 2, h >>> 13)), label: farm };
   }
   // 출퇴근길은 시도 평균 통근 시간 비로 줄인다(commute-time.js, 2025 센서스 표 28). 지금 일과(plan)가 가리키던 것을 그대로 가리키게
   //   출퇴근 수단(시도 몫, 해시): 걷는 사람은 곧장, 차로 다니는 사람은 정류장에 서지 않음(commute-time.js modeCommute)
@@ -121,11 +149,11 @@ export function regionalize(n, reg, places, T, hash, trait, usedNames = new Set(
     for (const k of ['planW', 'planR', 'planS']) if (Array.isArray(out[k])) { const p = modeCommute(shortCommute(out[k], ck), md); if (out.plan === out[k]) out.plan = p; out[k] = p; } }
   for (const k of SEOUL_TEXT) delete out[k];
   // 취미: 원래 취미 가운데 서울 이름 없는 것, 없으면 흔한 동네 취미 하나(해시)
-  const safe = safeHobbies(T.npk), keep = (trait || []).map(l => safe.find(s => s[1] === l)).filter(Boolean);
+  const keep = (trait || []).map(l => safe.find(s => s[1] === l)).filter(Boolean);
   const hob = keep.length ? keep : safe.length ? [safe[(h >>> 10) % safe.length]] : [];
   out.hobbies_and_interests = hob.map(s => s[0]).join(' ');
   Object.assign(out, {
-    uuid: `kr:${reg.sido}:${reg.sigungu}:${n.uuid}`, base: n.uuid, displayName: name, district: `${reg.sido} ${gu}`, districtShort: gu, province: reg.sido, region: `${reg.sido} ${reg.sigungu}`,
+    uuid: `kr:${reg.sido}:${reg.sigungu}:${n.uuid}`, base: n.uuid, displayName: name, district, districtShort: gu, province: reg.sido, region,
     anchors: { home, work: farmW || work, leisure, shelter }, rel: [], ties: [], met: {}, sim: false,
     persona: nat ? `${name} 씨는 ${nat}에서 와 ${reg.sido} ${gu}에 사는 주민입니다.` : `${name} 씨는 ${reg.sido} ${gu}에 사는 동네 주민입니다.`, ...(nat ? { nationality: nat } : {}),
   });
@@ -212,9 +240,22 @@ export function regionHouse(ht, sido, u, v) {
   return HOUSE_KINDS[ex.findLastIndex(e => e > 0)];
 }
 // 지역 하나의 시민 묶음(이름 겹침 없음)
+// The same local destinations, labels and hobby filters apply to every
+// resident. Resolve once per pool, with no cache beyond this call.
+function neighbourhood(reg, places, T) {
+  const gu = reg.sigungu.split(' ')[0], near = places.filter(p => km(p, reg) <= 12);
+  return {
+    gu, district: `${reg.sido} ${gu}`, region: `${reg.sido} ${reg.sigungu}`,
+    homes: HOME.map(t => fill(t, gu)), jobs: WORK.map(t => fill(t, gu)),
+    park: `${gu} 동네 공원`, bus: `${gu} 버스 정류장`, farm: fill(FARM_WORK, gu),
+    stops: near.filter(p => STOP_KINDS.has(p.kind)), sights: near.filter(p => SIGHT_KINDS.has(p.kind)),
+    safe: safeHobbies(T.npk), row: T.dryBearings?.[reg.lat + ',' + reg.lon],
+  };
+}
+
 export function regionPool(citizens, reg, places, T, hash, traitOf) {
-  const used = new Set();
-  return citizens.map(n => regionalize(n, reg, places, T, hash, traitOf?.(n), used));
+  const used = new Set(), local = neighbourhood(reg, places, T);
+  return citizens.map(n => regionalize(n, reg, places, T, hash, traitOf?.(n), used, undefined, local));
 }
 
 // 지역 장소: korea-atlas places(streamer.korea.places: { name, kind, lat, lon }) + 시외,고속버스 터미널(regional-crowd 가 쓰는 TERMINALS, 들르는 곳)

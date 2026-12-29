@@ -41,6 +41,44 @@ export function countAt(row, crop) {
   return 0;
 }
 
+// A fresh dialog owns these rows. Keep one row per district and reuse its
+// certificates, completion key and saved preference. On an older client,
+// a pending rural scene or an older register, retain the original pins.
+export function localBoards(data, position, boards) {
+  const { rows, corrections } = data;
+  if (typeof boards !== 'function' || !Array.isArray(corrections) || corrections.length > 64 ||
+      !Number.isFinite(position?.x) || !Number.isFinite(position?.z)) return;
+  for (const fix of corrections) {
+    if (!Array.isArray(fix) || fix.length !== 3 || !Number.isSafeInteger(fix[0]) || !Number.isSafeInteger(fix[1]) ||
+        !(fix[2] === null || typeof fix[2] === 'string' && /^[가-힣0-9,]{1,15}[읍면]$/.test(fix[2]))) return;
+  }
+  const areas = new Map();
+  for (const row of rows) areas.set(row[0].replace(' ', '|'), row);
+  const { x, z } = position;
+  // Signs are grouped by district. Only split a new district key when
+  // the prefix changes. A city may include a gu: '경기|용인시 처인구|양지면'.
+  let prefix, row, best;
+  boards((key, u, v) => {
+    if (!prefix || !key.startsWith(prefix)) {
+      const space = key.indexOf(' ');
+      prefix = key.slice(0, (space < 0 ? key.lastIndexOf('|') : space) + 1);
+      row = areas.get(prefix.slice(0,-1));
+      best = row && (row[2] - x) ** 2 + (row[3] - z) ** 2;
+    }
+    const distance = (u - x) ** 2 + (v - z) ** 2;
+    if (!row || !(distance < best)) return;
+    let town = key.slice(key.lastIndexOf('|') + 1);
+    for (const fix of corrections) {
+      if (fix[0] === u && fix[1] === v) town = fix[2];
+    }
+    if (!town) return;
+    best = distance;
+    row[1] = town;
+    row[2] = u;
+    row[3] = v;
+  });
+}
+
 export function ranked(rows, crop, position, visited, preferred) {
   const found = [];
   for (const row of rows) {

@@ -1,6 +1,4 @@
-import { marketCalendar } from './market-calendar.js';
 import { asJourney, indexMarkets } from './market-records.js';
-import { selectRows } from './market-rank.js';
 
 const source = new URL('../../data/regional-pass/market-circuits.json', import.meta.url);
 // Keep saves when an older pack lacks the route.
@@ -35,14 +33,16 @@ export function createMarketLoader(read = readCatalogue) {
     const { signal, id } = context;
     if (id != null && (typeof id !== 'string' || !id.startsWith('cargo-extra-'))) return [];
     if (context.limit === 0 && id == null) return [];
-    let catalogue;
+    let catalogue, rank, dates;
     try {
-      if (signal) {
-        catalogue = await load(read, signal, id);
-      } else {
-        pending ??= load(read).finally(() => { pending = undefined; });
-        catalogue = await pending;
-      }
+      const rows = signal ? load(read, signal, id) :
+        (pending ??= load(read).finally(() => { pending = undefined; }));
+      // Saved deliveries already chose their stops. For a new journey,
+      // fetch the ranking and market dates alongside the catalogue.
+      if (id != null) catalogue = await rows;
+      else [catalogue, rank, dates] = await Promise.all([
+        rows, import('./market-rank.js'), import('./market-calendar.js')
+      ]);
     } catch (error) {
       if (signal?.aborted) return [];
       throw error;
@@ -56,7 +56,7 @@ export function createMarketLoader(read = readCatalogue) {
     }
     const now = typeof context.now === 'function' ? context.now() : context.now;
     const options = { ...context, done: context.done ?? context.saved?.passStamps };
-    return selectRows(catalogue, options, marketCalendar(now)).map(asJourney);
+    return rank.selectRows(catalogue, options, dates.marketCalendar(now)).map(asJourney);
   };
 }
 

@@ -60,6 +60,9 @@ try {
     // After the shadows: the board that comes and goes here moves a few of their edge pixels.
     const fitted = await page.evaluate('api.fitted()'); console.log(mode, 'fitted', JSON.stringify(fitted));
     assert.ok(fitted.seen > 1000 && fitted.off < fitted.seen * .05, mode + ': a shape whose points became floats is drawn with the old shader');
+    const shade = await page.evaluate('api.shade()'); console.log(mode, 'shade', JSON.stringify(shade));
+    assert.ok(shade.shade > 40 && shade.end === shade.shade && shade.sun === 0 && shade.wrong === '' && shade.kept, mode + ': the hooks for shadows are not called as WebGLRenderer calls them');
+    assert.ok(shade.first < .7 && shade.second > .93, mode + ': what the hook leaves out casts a shadow, or the rest casts none');
     const bent = await page.evaluate('api.bent()'); console.log(mode, 'bent', JSON.stringify(bent));
     assert.ok(Math.abs(bent.widths[0] - .4) < .12 && Math.abs(bent.widths[1] - 1) < .15, mode + ': copies do not bend each by its own amount');
     assert.ok(!bent.failed && bent.said === 1 && bent.calls === 3 && bent.good[2] > 1.5 * bent.good[0] && bent.bad[1] < 1.3 * bent.bad[0], mode + ': one thing that cannot be drawn ends the picture, or is tried for ever');

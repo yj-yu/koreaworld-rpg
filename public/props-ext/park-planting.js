@@ -401,7 +401,33 @@ const F = 18; // floats per stored plant: matrix, tint, type
 // Is the plant after i, which is left out further off, the next piece of the same hedge or bed? Then this one is drawn twice as long and stands for
 // both. Without that a hedge fell apart into a row of single dark boxes 24 m away.
 export const joined = (f, i) => i + F < f.length && f[i + 17] < 2.5 && f[i + 17] === f[i + F + 17] && (f[i + 12] - f[i + F + 12]) ** 2 + (f[i + 14] - f[i + F + 14]) ** 2 < 1.4;
-export function createParkPlanting({ THREE }, scene) {
+// Another street layer may wrap our render hook before the player leaves.
+// Keep one forwarding slot per scene and hook, never the old plants behind it.
+const hooks = new WeakMap();
+function renderSlot(before) {
+  const hook = function () {
+    before?.apply(this, arguments);
+    hook.current?.apply(this, arguments);
+  };
+  hook.before = before;
+  return hook;
+}
+function bindRender(scene, name, fn) {
+  if (!hooks.has(scene)) hooks.set(scene, {});
+  const slots = hooks.get(scene);
+  if (!slots[name]) scene[name] = slots[name] = renderSlot(scene[name]);
+  const hook = slots[name];
+  hook.current = fn;
+  return () => {
+    if (hook.current !== fn) return;
+    hook.current = null;
+    if (scene[name] === hook) {
+      scene[name] = hook.before;
+      delete slots[name];
+    }
+  };
+}
+export function createParkPlanting({ THREE }, scene, signal) {
   const G = () => globalThis.__game, done = new Map(), wait = new Map(), jobs = new Map(), far = new Map(), Z = [];
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   let big = [], han = [], hanRaw = null, stand = null, asked = 0, yards = null, small = [], layers = null, lamps = null, pool = null, tex = null, dead = 0, raf = 0, lx = 1e9, lz = 1e9, bx = 1e9, bz = 1e9, ver = 0, seen = -1, told = null, day = '', sea = plantSeason(), glow = null;
@@ -412,14 +438,14 @@ export function createParkPlanting({ THREE }, scene) {
   const applySeason = () => { sea = plantSeason(); U.uBloom.value = sea.bloom; U.uPlume.value = sea.plume; sea.tones.forEach((c, i) => U.uTone.value[i].set(...c)); };
   applySeason();
   const box2 = P => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let k = 0; k < P.length; k += 2) { x0 = Math.min(x0, P[k]); x1 = Math.max(x1, P[k]); z0 = Math.min(z0, P[k + 1]); z1 = Math.max(z1, P[k + 1]); } return { P, x0, z0, x1, z1 }; };
-  const get = f => fetch(new URL('data/' + f, document.baseURI)).then(r => r.json());
-  const get2 = f => fetch(new URL('data/' + f, document.baseURI)).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status));
+  const get = f => fetch(new URL('data/' + f, document.baseURI), { signal }).then(r => r.json());
+  const get2 = f => fetch(new URL('data/' + f, document.baseURI), { signal }).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status));
   let raw = null;
-  get('seoul-park-boundaries.json').then(j => { raw = j.parks; }, () => {});
-  fetch(new URL('data/han-parks.json', document.baseURI)).then(r => r.json()).then(j => { hanRaw = j.parks; }, () => {});
-  get('seoul-small-parks.json').then(j => { small = j.p.map(([nm, , P], i) => ({ i, nm, ...box2(P) })).filter(p => isSmallPark(p) && !/한강|서울함/.test(p.nm)); }, () => {});
+  get('seoul-park-boundaries.json').then(j => { if (!dead) raw = j.parks; }, () => {});
+  fetch(new URL('data/han-parks.json', document.baseURI), { signal }).then(r => r.json()).then(j => { if (!dead) hanRaw = j.parks; }, () => {});
+  get('seoul-small-parks.json').then(j => { if (!dead) small = j.p.map(([nm, , P], i) => ({ i, nm, ...box2(P) })).filter(p => isSmallPark(p) && !/한강|서울함/.test(p.nm)); }, () => {});
 
-  get2('seoul-estate-green.bin').then(b => { yards = readGreen(b); }, () => {});
+  get2('seoul-estate-green.bin').then(b => { if (!dead) yards = readGreen(b); }, () => {});
 
   // The atlas is drawn a tile per frame first. Without the frame allowance (tests) it is drawn at once.
   let atlas = null, staging = null, warmed = false;
@@ -448,7 +474,8 @@ export function createParkPlanting({ THREE }, scene) {
       atlas = work ? { img: undefined } : { img: drawAtlas(cv) };
       if (work) {
         staging ||= plantLayers();
-        work.run(atlasSteps(cv)).then(img => { atlas.img = img; }, () => { atlas.img = null; });
+        atlas.steps = atlasSteps(cv);
+        work.run(atlas.steps).then(img => { if (!dead) atlas.img = img; }, () => { if (!dead) atlas.img = null; });
       }
     }
     const img = atlas.img; if (img === undefined) return false; atlas = null; if (!img) return false;
@@ -547,7 +574,7 @@ export function createParkPlanting({ THREE }, scene) {
   // A stand that is up stays up to 1,550 m also when the picture quality drops, so nothing blinks.
   function standBy(px, pz) {
     const RT = low() ? 700 : 1400, by = (x0, z0, x1, z1, d) => px > x0 - d && px < x1 + d && pz > z0 - d && pz < z1 + d;
-    if (!stand) { if (!asked && han.some(p => by(p.x0, p.z0, p.x1, p.z1, RT + TILE))) { asked = 1; fetch(new URL('data/han-park-trees.bin', document.baseURI)).then(r => r.arrayBuffer()).then(b => { stand = readTrees(b); }, () => { asked = 0; }); } return; }
+    if (!stand) { if (!asked && han.some(p => by(p.x0, p.z0, p.x1, p.z1, RT + TILE))) { asked = 1; fetch(new URL('data/han-park-trees.bin', document.baseURI), { signal }).then(r => r.arrayBuffer()).then(b => { if (!dead) stand = readTrees(b); }, () => { asked = 0; }); } return; }
     for (const [k, L] of stand) {
       const [x0, z0] = k.slice(1).split(',').map(v => v * TILE), d = done.get(k), here = by(x0, z0, x0 + TILE, z0 + TILE, far.has(k) ? 1550 : RT), planned = d && !d.tr.length;
       if (here && !planned && !far.has(k) && !d) far.set(k, growing(L, SPARSE));
@@ -631,9 +658,7 @@ export function createParkPlanting({ THREE }, scene) {
       for (const at of [M1, C1, T1]) { at.clearUpdateRanges(); if (n) { at.addUpdateRange(0, n * at.itemSize); at.needsUpdate = true; } }
     }
   }
-  const before = scene.onBeforeRender;
-  function prepare(renderer, target, camera, ...rest) {
-    before?.call(this, renderer, target, camera, ...rest);
+  function prepare(renderer, target, camera) {
     // The two beds share a shader. Link it while the atlas is drawn, using the
     // world lights and output, before either mesh is attached to the scene.
     if (staging && !dead && !warmed && camera === G()?.camera && renderer?.isWebGLRenderer && renderer.worldPass) {
@@ -651,12 +676,11 @@ export function createParkPlanting({ THREE }, scene) {
   }
   // The WebGPU renderer (it alone has drawsLists) does not ask for the shadow's own count, and draws the shadows before the picture.
   // Between two pictures the lists are therefore whole, and every plant casts.
-  const after = scene.onAfterRender;
-  function restore(renderer, ...rest) {
-    after?.call(this, renderer, ...rest);
+  function restore(renderer) {
     if (layers && renderer?.drawsLists !== undefined) for (const L of layers) L.mesh.count = L.sent;
   }
-  scene.onBeforeRender = prepare; scene.onAfterRender = restore;
+  const unprepare = bindRender(scene, 'onBeforeRender', prepare);
+  const unrestore = bindRender(scene, 'onAfterRender', restore);
   function fillBoxes(px, pz) {
     const lo = low(), cap = lo ? 1500 : MAXB, rs = lo ? [30, 70] : [55, 150]; let n = 0;
     for (let k = 0; k < 2; k++) { const a = k ? rs[0] ** 2 : -1, b = rs[k] ** 2; for (const d of done.values()) for (const L of sea.straw ? [d.b, d.w] : [d.b]) for (let i = 0; i < L.length && n < cap; i += 19) { const q = (L[i + 12] - px) ** 2 + (L[i + 14] - pz) ** 2; if (q <= a || q > b) continue; for (let j = 0; j < 16; j++) BM[n * 16 + j] = L[i + j]; BC[n * 3] = L[i + 16]; BC[n * 3 + 1] = L[i + 17]; BC[n * 3 + 2] = L[i + 18]; n++; } }
@@ -678,7 +702,7 @@ export function createParkPlanting({ THREE }, scene) {
   return {
     get count() { return stats.drawn; }, done, stats,
     dispose() {
-      dead = 1; clearInterval(tick); told?.pathLamps?.([]); if (scene.onBeforeRender === prepare) scene.onBeforeRender = before; if (scene.onAfterRender === restore) scene.onAfterRender = after; cancelAnimationFrame(raf); jobs.clear(); for (const k of [...done.keys()]) drop(k); for (const d of far.values()) { d.tr.length = 0; for (const f of d.free) f(); } far.clear();
+      dead = 1; clearInterval(tick); told?.pathLamps?.([]); unprepare(); unrestore(); atlas?.steps?.return(); cancelAnimationFrame(raf); jobs.clear(); for (const k of [...done.keys()]) drop(k); for (const d of far.values()) { d.tr.length = 0; for (const f of d.free) f(); } far.clear();
       const beds = layers || staging;
       for (const m of [beds?.[0].mesh, beds?.[1].mesh, lamps]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.customDepthMaterial?.dispose(); m.dispose(); }
       tex?.dispose(); if (pool) { pool.clear('park-planting'); pool.release(); } delete scene.userData.parkPlanting; delete scene.userData.riverTree;

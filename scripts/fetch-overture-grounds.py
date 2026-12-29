@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Open grounds outside Seoul from Overture Maps (OpenStreetMap contributors, ODbL 1.0): sports pitches, running tracks, playgrounds, golf courses,
 walls and fences, building sites, allotments and nurseries, quarries and landfills, masts, driving schools, dog parks and small things that stand in the open,
-dams, piers and breakwaters, theme parks with their tracks, benches, boards, lamps and artworks.
+dams, piers and breakwaters, theme parks with their tracks, benches, boards, lamps and artworks,
+orchards and meadows, greenhouses and farmyards, factory yards, and the grounds of schools, hospitals and churches.
 
 Writes data/grounds/<group>.json.gz, one row for each feature, sorted by id:
   [id, class, tags, line]   tags: the few source tags below that are set, line: [x, z, x, z ...] in whole decimetres of the game grid,
@@ -49,12 +50,17 @@ GROUPS = {
     'courses': ('land_use', ['track']),
     'coasters': ('infrastructure', ['roller_coaster', 'bridge']),
     'points': ('infrastructure', ['bench', 'information', 'artwork', 'street_lamp', 'waste_basket', 'post_box', 'vending_machine', 'picnic_table', 'atm', 'bicycle_parking', 'charging_station']),
+    'orchards': ('land_use', ['orchard', 'meadow', 'animal_keeping']),
+    'farms': ('land_use', ['greenhouse_horticulture', 'farmyard', 'aquaculture']),
+    'factories': ('land_use', ['industrial', 'works', 'depot', 'garages']),
+    'campuses': ('land_use', ['school', 'kindergarten', 'hospital', 'religious', 'university', 'college']),
     'barriers': ('infrastructure', ['wall', 'fence', 'hedge', 'retaining_wall', 'guard_rail', 'city_wall']),
 }
 TAGS = ['sport', 'surface', 'height', 'material', 'fence_type', 'wall', 'wall:type', 'lit', 'hoops', 'covered', 'fenced', 'par', 'ref', 'golf', 'barrier',
         'construction', 'opening_date', 'landuse', 'resource', 'produce', 'crop', 'garden:type', 'garden:style', 'content', 'tower:type', 'tower:construction', 'communication:mobile_phone',
         'operator:type', 'access', 'direction', 'fountain', 'recycling_type', 'maxheight', 'building', 'name', 'attraction', 'roller_coaster', 'man_made', 'floating', 'information', 'board_type', 'artwork_type', 'backrest', 'seats', 'vending',
-        'capacity', 'bicycle_parking', 'lamp_mount', 'support', 'waterway', 'historic', 'memorial']
+        'capacity', 'bicycle_parking', 'lamp_mount', 'support', 'waterway', 'historic', 'memorial',
+        'trees', 'orchard', 'plant', 'animal', 'meadow', 'industrial', 'product', 'works', 'religion', 'denomination', 'school', 'isced:level', 'emergency', 'beds']
 AREAS = {'piers', 'marinas'}  # groups with lines and outlines side by side: an outline gets the tag shape=area
 LOOSE = .15  # metres a line may move when needless points go
 

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { tourMeals } from '../public/journey/tour-catalog.js';
 import { FOOD_DATA, regionalMeals } from '../public/journey/food-data.js';
 import { createTasting, TASTE_R as R } from '../public/journey/taste-core.js';
 
 const { origin } = JSON.parse(readFileSync(new URL('../public/chunks/manifest.json', import.meta.url)));
 const project = (lat, lon) => [(lon - origin.lon) * origin.kx, (origin.lat - lat) * origin.kz];
-const real = createTasting({}, FOOD_DATA, project, regionalMeals());
+const real = createTasting({}, FOOD_DATA, project, tourMeals(regionalMeals()));
 const fixture = (...points) => createTasting({}, null, (x, z) => [x, z],
   points.map(([x, z], i) => ['test', String(i), x, z, 'dish', '🍚']));
 

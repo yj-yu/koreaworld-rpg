@@ -1,0 +1,30 @@
+#culture-calendar .culture-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+#culture-calendar .culture-grid button {
+  padding: 4px;
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#culture-calendar .culture-grid [aria-pressed=true] {
+  border-color: #f1f6f9;
+  background: #244960;
+}
+#culture-calendar .culture-series-0 { color: #8ef2db; }
+#culture-calendar .culture-series-1 { color: #ffcf93; }
+#culture-calendar .culture-grid span {
+  display: block;
+  background: linear-gradient(currentColor, currentColor) left bottom / var(--share) 2px no-repeat;
+  padding-bottom: 2px;
+}
+#culture-calendar .culture-detail {
+  margin-block: 8px;
+  font-size: 14px;
+}
+@media (max-width: 340px) {
+  #culture-calendar .culture-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #culture-calendar .md-bar { flex-wrap: wrap; }
+}

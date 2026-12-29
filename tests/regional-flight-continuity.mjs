@@ -42,6 +42,18 @@ for (const field of airports) for (const code of destinations(table, field.code)
   while (right < route.duration && route.pose(right).stage === 'cruise') right++;
   assert.equal(route.pose(right).stage, 'approach', id);
   const end = transition(route, right - 1, right, 'approach');
+  // Jump between distant parts of the path. Camera direction should
+  // follow the two flanking positions on both outbound and reverse taxi.
+  const lastTaxi = transition(route, end, route.duration - 6.01, 'arrive');
+  for (const f of [.75, .01, .99, .25, .5, 0]) {
+    for (const [from, to] of [[6, route.taxi], [lastTaxi, route.duration - 6]]) {
+      const sec = from + f * (to - from);
+      const a = route.pose(Math.max(from, sec - .32));
+      const b = route.pose(Math.min(to, sec + .32));
+      const expected = Math.atan2(b.x - a.x, b.z - a.z);
+      assert.ok(angle(route.pose(sec).yaw - expected) < .001, id + ' ground heading at ' + sec);
+    }
+  }
   checkJoin(route, start, id);
   checkJoin(route, end, id);
   let prev = route.pose(start);

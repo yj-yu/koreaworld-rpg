@@ -615,8 +615,23 @@ const {
     inp.value = 'rsu trip';
     inp.oninput();
     assert.ok(!ls.innerHTML.includes(yeosu[0]));
-    station.dataset.t = 'a';
+    // Reopening alone must not undo a deliberate station filter.
+    mgr.close();
+    mgr.openModal();
+    assert.equal(station.className, 'on');
+    assert.ok(!ls.innerHTML.includes(yeosu[0]));
+    inp.value = 'RSU 여행';
+    inp.oninput();
+    assert.equal(t0.className, 'on');
+    for (const label of yeosu) assert.ok(ls.innerHTML.includes(label));
+    // Switching back to stations explicitly still filters the same trip.
     rt.onclick({ target: station });
+    assert.ok(!ls.innerHTML.includes(yeosu[0]));
+    mgr.close();
+    mgr.openModal();
+    inp.value = 'Yeosu Airport trip';
+    inp.oninput({inputType:'insertFromPaste'});
+    assert.equal(t0.className, 'on');
     for (const label of yeosu) assert.ok(ls.innerHTML.includes(label));
     assert.equal(teleports.length, visits);
     await mgr.teleportByInput('RSU 여행');

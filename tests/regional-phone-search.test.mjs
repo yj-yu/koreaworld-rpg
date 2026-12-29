@@ -43,6 +43,29 @@ test('native labels are matched once per miss, translated names still outrank pa
   assert.deepEqual(hits.map(([s]) => s.id), ['s1', 's0', 's2']);
 });
 
+test('school and apartment sign variants preserve direction, exact results and service days', () => {
+  const stops = ['온양온천초교 건너', '온양온천초교', '삼일APT후문', '청솔아파트', '동신초등학교', '기초교육원']
+    .map((name, i) => ({ name, x: i, z: 0, id: 's' + i }));
+  const routes = [{ name: '10', stops: [0, 1, 2, 3, 4] }, { name: '11', stops: [4, 0], departures: [] }];
+  const pack = { stops, routes };
+  const search = (q, role, filter) =>
+    findStops(pack, stops[0], q, s => s, match, filter, role, 480, true).map(([s]) => s.id);
+  assert.deepEqual(search('온양온천 초등학교'), ['s1', 's0']);
+  assert.deepEqual(search('온양온천초등학교 건너'), ['s0']);
+  assert.deepEqual(search('온양온천초등학교', 'exit'), ['s1']);
+  assert.deepEqual(search('삼일아파트 후문', 'board'), ['s2']);
+  assert.deepEqual(search('청솔 APT'), ['s3']);
+  assert.deepEqual(search('동신초교', 'board'), []);
+  assert.deepEqual(search('동신초교', 'exit'), ['s4']);
+  assert.deepEqual(search('청솔APT', 'board', 'rail'), []);
+  assert.deepEqual(search('기초등학교'), []);
+  assert.deepEqual(search('삼일아파트 정문'), []);
+  assert.deepEqual(search('APT'), ['s2']);
+  const direct = { ...stops[0], name: '청솔APT', id: 'literal' };
+  assert.deepEqual(findStops({ stops: [...stops, direct] }, direct, '청솔apt', s => s, match)
+    .map(([s]) => s.id), ['literal']);
+});
+
 test('equal-distance hub candidates across grid cells preserve the original cell and platform order', () => {
   const stops = [50, -50, 50, -50, -50, -50, -50].map((x, i) => ({ id: 'k' + i, x, z: 0, name: '마을' }));
   const pack = { stops, hubs: [['station', 'Hillside', 37.5665, 126.978]] };

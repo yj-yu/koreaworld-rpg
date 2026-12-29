@@ -4,6 +4,35 @@
 import { TILE, tileKey, tilesAround, decodeTile, nearest, nearestAny, siteRows, coverage, groupOf, mayContain } from './civic-kr-core.js';
 
 const KEEP = 9, tiles = new Map();
+// Keep the previous coordinate budget even on a trip through the densest
+// tiles. Pending requests hold no coordinates and remain shareable.
+const MAX_COORD_BYTES = 26 * 1024;
+let retained = 0;
+function size(tile) {
+  let bytes = 0;
+  for (const kind in tile) bytes += tile[kind].byteLength;
+  return bytes;
+}
+function evict(key) {
+  const row = tiles.get(key);
+  if (!row.then) retained -= size(row);
+  tiles.delete(key);
+}
+function settle(key, decoded) {
+  const bytes = size(decoded);
+  if (bytes > MAX_COORD_BYTES) {
+    tiles.delete(key);
+    return;
+  }
+  tiles.set(key, decoded);
+  retained += bytes;
+  if (retained <= MAX_COORD_BYTES) return;
+  for (const [old, row] of tiles) {
+    if (!row.then) evict(old);
+    if (retained <= MAX_COORD_BYTES) break;
+  }
+}
+
 const json = f => fetch(new URL('../data/civic-kr/' + f, import.meta.url)).then(r => (r.ok ? r.json() : Promise.reject(Error(f + ' ' + r.status))));
 async function readIndex() {
   const r = await fetch(new URL('../data/civic-kr/coverage.bin', import.meta.url));
@@ -14,7 +43,7 @@ async function readIndex() {
 let index = null, fetchJson = json, loadIndex = readIndex;
 
 // tests read the files from disk
-export function setSource(fn) { fetchJson = fn; loadIndex = () => fn('index.json'); index = null; tiles.clear(); }
+export function setSource(fn) { fetchJson = fn; loadIndex = () => fn('index.json'); index = null; tiles.clear(); retained = 0; }
 export const held = () => [...tiles.keys()];
 
 function tile(key) {
@@ -22,7 +51,7 @@ function tile(key) {
   if (p) tiles.delete(key);
   else p = fetchJson(`t_${key}.json`).then(j => {
     const decoded = decodeTile(key, j);
-    if (tiles.get(key) === p) tiles.set(key, decoded);
+    if (tiles.get(key) === p) settle(key, decoded);
     return decoded;
   }).catch(() => {
     // A delayed failure after eviction must not evict a newer visit.
@@ -30,7 +59,7 @@ function tile(key) {
     return null;
   });
   tiles.set(key, p);
-  while (tiles.size > KEEP) tiles.delete(tiles.keys().next().value);
+  while (tiles.size > KEEP) evict(tiles.keys().next().value);
   return p;
 }
 

@@ -76,4 +76,5 @@ export function* ring(env, out, p, trunk) {
     if (i % 3 === 2) yield;
   }
   for (let i = 0; i < 6; i++) out.solid(p.x + cos(i / 6 * TURN) * (r - .3), p.z + sin(i / 6 * TURN) * (r - .3), .32, high + h);
+  return high;
 }

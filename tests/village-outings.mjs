@@ -43,6 +43,12 @@ for (const {id} of provinces) {
   for (const [key,theme,[[town]],stops] of rows) {
     const records = refs.get(key);
     if (!records.some(([code]) => code === '15013113')) continue;
+    // A link can revisit an audited village. Count only its local itinerary
+    // here. The link audit checks both towns against those original records.
+    if (theme === 'link') {
+      assert(key.startsWith(id + '-pair-'));
+      continue;
+    }
     assert(key.startsWith(id + '-village-'));
     const district = id + ':' + town;
     assert(town.endsWith('군') && id !== 'gg');

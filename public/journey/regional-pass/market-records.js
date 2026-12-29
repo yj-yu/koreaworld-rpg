@@ -1,4 +1,10 @@
-import { distanceKm } from './market-rank.js';
+// Both pack validation and pickup ranking use the short straight-line
+// distance in kilometres, independent of the date and street network.
+const RAD = Math.PI / 180;
+export function distanceKm(lat, lon, stop) {
+  const scale = Math.cos((lat + stop[2]) * RAD / 2);
+  return Math.hypot(lat - stop[2], (lon - stop[3]) * scale) * 111.195;
+}
 
 // Merchandise comes from the pickup market. The parcels and deliveries are fictional.
 const freight = [

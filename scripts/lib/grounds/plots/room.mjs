@@ -25,7 +25,7 @@ function squares({ buildings, lines }) {
 const NONE = { buildings: [], lines: [] };
 
 /** inside() of shapes.mjs for one outline that is asked very often: only the sides in the same strip of the land are looked at */
-function insideOf(ring) {
+export function insideOf(ring) {
   const strips = new Map();
   ring.forEach((a, i) => {
     const b = ring.at(i - 1);

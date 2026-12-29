@@ -7,7 +7,7 @@ import {departure,period,opens,schedule} from '../public/airports/service.js';
 
 // Exercise actual pedestrian constraints on each terminal bearing. Only
 // the moving stand and its monitor are replaced by in-memory fixtures.
-function arrival(field,t,label,stride){
+function arrival(field,t,label,stride,offset){
   let now=1800000000000;
   const stand={
     t,d:t.door+jetX,away:true,
@@ -58,10 +58,25 @@ function arrival(field,t,label,stride){
   assert.ok(!stand.away && stand.flags.exit && stand.flags.inCabin);
   assert.equal(stand.extension,1);
   location(jetX,elbow-seat.z);
+  let distance=seat.z;
+  if(offset){
+    // Step aside at the emergency exit, then walk straight toward the nose.
+    // Neither rail of the wider exit should trap us behind the next row.
+    walk(0,seat.z-22.6,60);
+    walk(offset,0,5);
+    walk(0,0,2);
+    location(jetX+offset,elbow-22.6);
+    walk(0,1.6,Math.ceil(1.6/stride));
+    const [d,k]=local(t,p.x,p.z);
+    distance=elbow-k;
+    assert.ok(distance<22,field.code+' blocked leaving exit row '+offset);
+    assert.ok(Math.abs(d-stand.d)<.34);
+    walk(stand.d-d,0,4);
+  }
   if(stride){
     // Continue to the physical end stop before turning, rather than
     // relying on an exact input that stops at the center of the door.
-    const steps=Math.ceil((seat.z+1)/stride);
+    const steps=Math.ceil((distance+1)/stride);
     walk(0,stride*steps,steps);
   }else{
     walk(0,seat.z,Math.ceil(seat.z/.14));
@@ -110,6 +125,8 @@ for(const field of airports)for(const t of field.terminals){
     hubs++;
   }else{
     for(const label of ['1A','4D','14C','24F',null,'0B','25A','__proto__'])arrival(field,t,label);
+    for(const side of [-1,1])for(const stride of [.05,.16,.32])
+      arrival(field,t,'24F',stride,.46*side);
     regional++;
   }
 }

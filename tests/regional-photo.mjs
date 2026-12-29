@@ -1,3 +1,4 @@
+import { tourPhotoRows } from '../public/journey/photo-tour.js';
 // 지방 사진 명소(public/journey/scenic-core.js): 광역시 밖 도시 명소와 국가유산, 언덕에서 사진 모드(F2)를 켜면 명소 쪽으로 구도를 잡고
 // 엽서 앨범에 담음(처음 XP), 엽서(Shift+P)도 그곳에서 되고 앨범에, J 창 앨범 카드, 알림 정도, 여정 안내, 영어. 바깥 그림 없음
 import assert from 'node:assert/strict';
@@ -20,7 +21,7 @@ const avoid = [...PHOTO_DATA.cities.flatMap(c => c.spots.map(s => { const [x, z]
 const L = scenicSpots(CITY_DATA.cities, toXZ, { skipCities: metro, avoid });
 const cities = new Set(L.map(s => s.city));
 assert.ok(L.length >= 30 && cities.size >= 25, `${L.length} spots in ${cities.size} cities`);
-const regional = new Map(regionalPhotoRows().map(row => [row[1], row]));
+const regional = new Map([...regionalPhotoRows(), ...tourPhotoRows()].map(row => [row[1], row]));
 for (const s of L) {
   const c = CITY_DATA.cities.find(x => x.id === s.city);
   const row = regional.get(s.id)?.slice(2) ?? c.spots.find(r => r[0] === s.name);

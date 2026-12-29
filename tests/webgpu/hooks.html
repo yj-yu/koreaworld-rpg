@@ -164,6 +164,22 @@ window.api = {
     scene.remove(first, second);
     return { ...sent, sheet: A.texture.image.data.byteLength, shown: apart(empty, part, 60).n, off: apart(part, whole, 60).n, moves: material.userData.uSgT.value > time };
   },
+  // Two boards in one shape, a metre up. The hooks for shadows leave the second out, as the panes of a bus shelter, and those of the
+  // picture show both. Returns how dark the floor is beside each board, against the floor without them.
+  async shade() {
+    const g = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 1, -1), p = [...g.attributes.position.array], i = [...g.index.array], seen = { shade: 0, end: 0, sun: 0, wrong: '' };
+    g.setAttribute('normal', new T.Float32BufferAttribute(p.concat(p).map((_, k) => +(k % 3 === 1)), 3)); g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(16), 2));
+    g.setAttribute('position', new T.Float32BufferAttribute([...p, ...p.map((v, k) => k % 3 === 2 ? v + 2 : v)], 3)); g.setIndex([...i, ...i.map(v => v + 4)]);
+    const boards = new T.Mesh(g, new T.MeshStandardMaterial({ side: T.DoubleSide })), both = () => g.setDrawRange(0, Infinity); boards.castShadow = true;
+    boards.onBeforeShadow = (r, o, eye, light, own, depth) => {
+      seen.shade++; g.setDrawRange(0, 6);
+      for (const [k, ok] of Object.entries({ renderer: r === R, object: o === boards, eye: eye === camera, light: light.isOrthographicCamera && light.position.length() > 100, shape: own === g, depth: depth.isMeshDepthMaterial })) if (!ok) seen.wrong ||= k;
+    };
+    boards.onAfterShadow = () => { seen.end++; both(); }; boards.onBeforeRender = (r, s, eye) => { if (eye !== camera) seen.sun++; both(); };
+    const bare = await shot(), light = (s, z) => { let sum = 0; for (let x = -1; x < -.8; x += M) for (let d = -.2; d < .2; d += M) sum += s[((H / 2 + Math.round((z + d) / M)) * W + W / 2 + Math.round(x / M)) * 4]; return sum; };
+    scene.add(boards); await draw(40); const there = await shot(), kept = boards.onBeforeRender !== T.Object3D.prototype.onBeforeRender && !Object.hasOwn(boards, 'onAfterRender'); scene.remove(boards); await draw(24);
+    return { ...seen, kept, first: light(there, -1) / light(bare, -1), second: light(there, 1) / light(bare, 1) };
+  },
   // The shadow of a dog of each of two breeds, and of the parts of a window, by the pixels it darkens. The sun comes from +x.
   async dogs() {
     const D = createDogs({ THREE: T, group: scene, camera, url: '/public/avatar-assets/dogs.bin' }), out = {}, who = {};

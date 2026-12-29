@@ -219,7 +219,8 @@ export function createTurns(c = {}) {
     if (Y.p.ly && Y.hold > 12 && !ag.em && !ag.home) ag.respawn = 1;
     let go = v * dt;
     while (go > 0 && Y.i < last) { const l = P[Y.i + 1].s - P[Y.i].s - Y.f; if (go < l) { Y.f += go; go = 0; } else { go -= l; Y.i++; Y.f = 0; if (Y.i < last && P[Y.i + 1].d !== P[Y.i].d) { Y.stop = max(0, PAUSE - go / v); Y.v = 0; break; } } }
-    const a = P[Y.i], b = P[min(last, Y.i + 1)], k = b === a ? 0 : Y.f / (b.s - a.s), h = a.h + (b.h - a.h) * k; pose(ag, m, a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k, h, dt);
+    // Adjacent alley samples may straddle the atan2 cut while reversing.
+    const a = P[Y.i], b = P[min(last, Y.i + 1)], k = b === a ? 0 : Y.f / (b.s - a.s), h = a.h + wrap(b.h - a.h) * k; pose(ag, m, a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k, h, dt);
     m[1] = Y.v; ag.brk = f < Infinity || Y.v < v || v < .05; ag.sig = Y.mute ? 0 : 1;
     const sa = max(-.5, min(.5, -Math.atan(nx.k * ag.len * .58))); ag.sa += max(-dt * 1.6, min(dt * 1.6, sa - ag.sa));
     if (a.e) { if (ag.edge !== a.e) enter(ag, { p: a.e, lane: 0 }); m[0] = a.u + (b.e === a.e ? (b.u - a.u) * k : 0); } // 길과 자리를 적어 둔 경로: 물러나는 차 (alleys.js)

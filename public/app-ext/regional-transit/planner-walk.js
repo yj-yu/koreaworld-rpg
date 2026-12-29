@@ -1,8 +1,12 @@
 // Distances are short, within Korea. A local equirectangular projection avoids
 // allocating point objects while estimating bus segments from feed coordinates.
 export function metersBetween(a, b) {
-  const east = (a.lon - b.lon) * Math.cos((a.lat + b.lat) * Math.PI / 360);
-  const north = a.lat - b.lat;
+  return segmentMeters(a.lat, a.lon, b.lat, b.lon);
+}
+
+export function segmentMeters(lat, lon, endLat, endLon) {
+  const east = (lon - endLon) * Math.cos((lat + endLat) * Math.PI / 360);
+  const north = lat - endLat;
   return 111195 * Math.sqrt(east * east + north * north);
 }
 
@@ -24,8 +28,6 @@ export function validShelter(shelter, x, z) {
 const shifted = s => s.shelter && validShelter(s.shelter, projectedX(s), projectedZ(s));
 export const platformX = s => s.x ?? (shifted(s) ? s.shelter[0] : projectedX(s));
 export const platformZ = s => s.z ?? (shifted(s) ? s.shelter[1] : projectedZ(s));
-const row = stop => Math.floor(platformZ(stop) / WALK_RADIUS);
-const column = stop => Math.floor(platformX(stop) / WALK_RADIUS);
 function walkingMeters(a, b) {
   const dx = platformX(a) - platformX(b), dz = platformZ(a) - platformZ(b);
   return Math.sqrt(dx * dx + dz * dz);
@@ -40,12 +42,19 @@ export function walkBetween(a, b) {
 }
 
 export function createWalkIndex(stops) {
+  if (stops.positions) {
+    const xy = stops.positions;
+    return walkGrid(stops.length, i => xy[2 * i], i => xy[2 * i + 1]);
+  }
+  return walkGrid(stops.length, i => platformX(stops[i]), i => platformZ(stops[i]));
+}
+
+function walkGrid(count, x, z) {
   // Bucket heads and links store stop index + 1. Zero terminates a chain.
   // Active phone packs fit in 16 bits, the national link compiler does not.
   // One cell key per stop keeps hash collisions separate, including for
   // different neighbouring cells in the same bucket. Preserve row-major
   // visits and reverse input order per cell for equal-time transfers.
-  const count = stops.length;
   const Index = count <= 65535 ? Uint16Array : Uint32Array;
   const cells = new Int32Array(count);
   const next = new Index(count);
@@ -53,20 +62,20 @@ export function createWalkIndex(stops) {
   const scale = head.length / 4294967296;
   const slot = cell => Math.floor((Math.imul(cell, 0x9e3779b1) >>> 0) * scale);
   for (let i = 0; i < count; i++) {
-    const cell = row(stops[i]) * ROW_STRIDE + column(stops[i]);
+    const cell = Math.floor(z(i) / WALK_RADIUS) * ROW_STRIDE + Math.floor(x(i) / WALK_RADIUS);
     const bucket = slot(cell);
     cells[i] = cell;
     next[i] = head[bucket];
     head[bucket] = i + 1;
   }
   return function eachLink(from, visit) {
-    const stop = stops[from], px = platformX(stop), pz = platformZ(stop);
+    const px = x(from), pz = z(from);
     const center = cells[from];
     for (let middle = center - ROW_STRIDE; middle <= center + ROW_STRIDE; middle += ROW_STRIDE) {
       for (let cell = middle - 1; cell <= middle + 1; cell++) {
         for (let to = head[slot(cell)] - 1; to >= 0; to = next[to] - 1) {
           if (to === from || cells[to] !== cell) continue;
-          const dx = px - platformX(stops[to]), dz = pz - platformZ(stops[to]);
+          const dx = px - x(to), dz = pz - z(to);
           const meters = Math.sqrt(dx * dx + dz * dz);
           if (meters > WALK_RADIUS) continue;
           visit(to, Math.ceil(meters), duration(meters));

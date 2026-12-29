@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { RUN, FAR, nextStops, regionalRun } from '../../public/jobs/bus.js';
 import { REGIONS, regionsNear } from '../../public/traffic-ext/bases.js';
 import { COACH, TILE, joinTiles } from '../../public/traffic-ext/bus-net.js';
+import { distinctRegionalCalls } from '../../public/traffic-ext/bus-service.js';
 
 const root = new URL('../../public/', import.meta.url);
 const read = file => JSON.parse(readFileSync(new URL(file, root)));
@@ -50,7 +51,8 @@ function localRoute(cells, full, cache, x, z) {
   return route;
 }
 
-function measure(route, stop, counts, places, routes, id) {
+function measure(route, stop, stats, id) {
+  const { counts, places, routes } = stats;
   const { stops, turn } = route;
   const prior = nextStops(stops, stop.x, stop.z);
   const now = regionalRun(stops, stop.x, stop.z, RUN, turn);
@@ -76,12 +78,25 @@ function measure(route, stop, counts, places, routes, id) {
   for (let i = 1; i < now.list.length; i++) {
     assert.ok(distance(now.list[i - 1], now.list[i]) <= FAR);
   }
+  if (now.separate) {
+    const calls = now.list;
+    assert.equal(first, prior.list[0], 'new platform duty starts at the nearest stop');
+    assert(calls.some((call, i) => i && calls[i - 1].name === call.name &&
+      distinctRegionalCalls(route, stops[stops.indexOf(call) - 1], call)));
+    for (let i = 0; i < calls.length; i++) for (let j = 0; j < i; j++) {
+      assert(distance(calls[i], calls[j]) > 60, 'new duty revisits a bay');
+    }
+    counts.separate++;
+    stats.starts.add(point(stop));
+    stats.lines.add(id + '/' + route.id);
+  }
   places.add(point(stop));
   routes.add(id + '/' + route.id);
 }
 
 function windowStats() {
-  return { counts: { checks: 0, before: 0, after: 0 }, places: new Set(), routes: new Set() };
+  return { counts: { checks: 0, before: 0, after: 0, separate: 0 },
+    places: new Set(), routes: new Set(), starts: new Set(), lines: new Set() };
 }
 const scenarios = { loaded: windowStats(), full: windowStats() };
 const summary = [];
@@ -107,8 +122,7 @@ for (const { id } of REGIONS) {
       if (!regionsNear(x, z, origin).some(r => r.id === id)) continue;
       const loaded = localRoute(cells, full, cache, x, z);
       for (const name of ['loaded', 'full']) {
-        const { counts, places, routes } = regional[name];
-        measure(name === 'loaded' ? loaded : full, stop, counts, places, routes, id);
+        measure(name === 'loaded' ? loaded : full, stop, regional[name], id);
       }
     }
   }
@@ -117,6 +131,9 @@ for (const { id } of REGIONS) {
     for (const k of Object.keys(counts)) global.counts[k] += counts[k];
     for (const place of places) global.places.add(place);
     for (const route of routes) global.routes.add(route);
+    for (const start of regional[name].starts) global.starts.add(start);
+    for (const line of regional[name].lines) global.lines.add(line);
+    row[name + 'Separate'] = counts.separate;
     row[name + 'Gains'] = counts.after - counts.before;
     row[name + 'Routes'] = routes.size;
     row[name + 'Places'] = places.size;
@@ -125,8 +142,10 @@ for (const { id } of REGIONS) {
 }
 console.table(summary);
 console.log({ tiles, routes });
-for (const [name, { counts, places, routes }] of Object.entries(scenarios)) {
+for (const [name, { counts, places, routes, starts, lines }] of Object.entries(scenarios)) {
   assert.ok(counts.after > counts.before);
+  assert.ok(counts.separate > 0 && starts.size > 0 && lines.size > 0);
   console.log(name, { ...counts, gained: counts.after - counts.before,
+    separateRoutes: lines.size, separateStarts: starts.size,
     affectedRoutes: routes.size, affectedPlatforms: places.size });
 }

@@ -97,6 +97,31 @@ try {
     await page.evaluate(() => { window.detach(); window.session.reset(); window.openTab(); });
     await tour();
     await page.getByText(/0 \/ 3/).waitFor();
+    // Reuse the handset session after the sports tour. A storage pin must
+    // not count as a sport visit or change the current travel mode.
+    await page.evaluate(() => { window.detach(); window.openTab(); });
+    const packs = () => requests.filter(path => path.startsWith('/data/cycle-storage/'));
+    const storage = button('자전거 보관소 찾기', 'Find bike parking');
+    await storage.waitFor();
+    assert.deepEqual(packs(), []);
+    await storage.tap();
+    const area = page.getByRole('searchbox', { name: en ? 'Search districts' : '시군구 검색' });
+    await area.fill('거창군');
+    assert.deepEqual(packs(), ['/data/cycle-storage/index.json']);
+    await page.locator('main button').filter({ hasText: / \/ \d+$/ }).first().tap();
+    await button('공기 주입기', 'Air pump').tap();
+    await button('버스', 'Bus').tap();
+    assert.equal(await page.locator('article').count(), 5);
+    assert.equal(packs().length, 2);
+    assert(await page.locator('main').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await button('시군구 목록', 'Districts').tap();
+    assert.equal(await area.inputValue(), '거창군');
+    await page.locator('main button').filter({ hasText: / \/ \d+$/ }).first().tap();
+    await button('지도에 표시', 'Mark on the map').tap();
+    assert(await page.evaluate(() => Number.isFinite(window.pin?.x + window.pin?.z) && window.player.mode === 'walk'));
+    await page.evaluate(() => window.openTab());
+    await tour();
+    await page.getByText(/0 \/ 3/).waitFor();
     assert.deepEqual(errors, []);
     await page.close();
   }

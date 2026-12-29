@@ -13,8 +13,10 @@
 // 메시 2개(DC +2): 0 단위 상자(판,선,골대,조회대,게양대,외벽 판,창, Lambert + instanceColor), 1 시계(병합 지오메트리). 충돌체 없음(보행 통과)
 // 지방 국립대 캠퍼스 윤곽(public/props/campus-data.js, scripts/bake-regional-campuses.mjs) 안 동은 건너뜀: 대학 강의동,운동장은 public/props/regional-campuses.js 몫
 // 실측 운동장,트랙(public/grounds/pitches, OSM ODbL) 자리에는 추정 운동장을 놓지 않음: 학교 동 옆에 실제 운동장이 있으면 동 모습만 그림
+// 학교 터에 놓인 것(public/grounds/campuses: 화단, 자전거 거치대, 텃밭) 위에도 추정 운동장을 깔지 않음. 굽는 쪽은 같은 규칙으로 이 운동장 자리를 비워 둠(scripts/lib/grounds/campuses/yard.mjs)
 import { CAMPUSES } from './campus-data.js';
 import { TAKEN } from '../grounds/pitches/taken.js';
+import { campusRings } from '../grounds/campuses/real.js';
 // 캠퍼스 윤곽 상자(바깥 학교 운동장이 윤곽 안으로 들어가는지 빨리 거름)
 const CBOX = CAMPUSES.map(c => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i < c.poly.length; i += 2) { x0 = Math.min(x0, c.poly[i]); x1 = Math.max(x1, c.poly[i]); z0 = Math.min(z0, c.poly[i + 1]); z1 = Math.max(z1, c.poly[i + 1]); } return [x0, z0, x1, z1, c.poly]; });
 export function make(L) {
@@ -178,7 +180,7 @@ export function make(L) {
     };
     const api = createStreetProps({
       ...o, geometry: unit(), maxCount: MAX[0], radius: [600, 380], move: 60, target: 'coll', col: true,
-      compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, taken: yield* TAKEN.round(ctx) }) : []; }, write: () => {}, onRebuild: draw,
+      compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, taken: [...yield* TAKEN.round(ctx), ...yield* campusRings(ctx)] }) : []; }, write: () => {}, onRebuild: draw,
       onDispose: () => { o.scene.remove(clock); clock.dispose(); clock.geometry.dispose(); clock.material.dispose(); },
     });
     api.meshes = all = [api.mesh, clock];

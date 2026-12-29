@@ -1,10 +1,11 @@
 // The tiles of one group of grounds round the player: fetched when the player comes near, dropped when far away. No request is made for a tile that was never written.
-import { TILE, decodeTile, tileName } from './format.js';
+import { TILE, tileName, tileRows } from './format.js';
 
 const AHEAD = 1500;  // metres before the edge of a tile at which it is fetched
 const KEEP = 6000;   // metres behind it at which it is dropped
 const AGAIN = 20000; // ms until a failed request is tried again
 const SQUARE = 500;
+const AT_ONCE = 300; // rows read before other work gets its turn: the largest tiles hold over 16,000, too many for one frame of a phone
 
 let index;
 const INDEX = 'data/grounds/index.json'; // which tiles there are; the tiles stand beside it
@@ -17,16 +18,11 @@ export async function fetchFile(name) {
 }
 
 /** Rows by squares of the land, so that a look touches only those near by */
-function squares(items) {
-  const of = new Map();
-  let most = 0;
-  for (const s of items) {
-    const k = Math.floor(s.x / SQUARE) + ',' + Math.floor(s.z / SQUARE);
-    if (!of.has(k)) of.set(k, []);
-    of.get(k).push(s);
-    most = Math.max(most, s.r);
-  }
-  return { of, most };
+function put(tile, s) {
+  const k = Math.floor(s.x / SQUARE) + ',' + Math.floor(s.z / SQUARE);
+  if (!tile.of.has(k)) tile.of.set(k, []);
+  tile.of.get(k).push(s);
+  tile.most = Math.max(tile.most, s.r);
 }
 
 /**
@@ -50,9 +46,16 @@ export function createStore(group, decode, { get = fetchFile, clock = Date.now }
 
   async function load(gx, gz, tile) {
     try {
-      const rows = decodeTile(await get(tileName(group, gx, gz)));
-      if (tiles.get(gx + ',' + gz) !== tile) return; // dropped while it was on its way
-      Object.assign(tile, squares(rows.map((row, i) => decode(row, gx * TILE + row[0] / 10, gz * TILE + row[1] / 10, i)).filter(Boolean)));
+      const bytes = await get(tileName(group, gx, gz));
+      const read = { of: new Map(), most: 0 };
+      let i = 0;
+      for (const row of tileRows(bytes)) {
+        if (i && i % AT_ONCE === 0) await new Promise(done => { setTimeout(done); });
+        if (tiles.get(gx + ',' + gz) !== tile) return; // dropped while it was on its way
+        const s = decode(row, gx * TILE + row[0] / 10, gz * TILE + row[1] / 10, i++);
+        if (s) put(read, s);
+      }
+      Object.assign(tile, read);
     } catch {
       tile.failed = clock();
     }

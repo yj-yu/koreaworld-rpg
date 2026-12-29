@@ -1,6 +1,6 @@
 import { element, button, openDirectory, tr } from '../directory-controls.js';
 import { visitor } from '../../lib/visitor.js';
-import { validate } from './trail.js';
+import { validate, localBoards } from './trail.js';
 import { session, start } from './progress.js';
 import { picker } from './picker.js';
 import { routeView } from './route-view.js';
@@ -26,6 +26,7 @@ export function openCropTrail(options) {
       const data = await response.json();
       if (!active()) return;
       const totals = validate(data);
+      localBoards(data, options.position, game.townBoards);
       element('small', dialog, tr('국립농산물품질관리원 GAP 인증농가 현황') + ' / ' + data.date);
       element('small', dialog, tr('같은 시군에서 인증번호가 세 개 이상인 품목입니다. 안내판은 게임 속 방문지이며 농장이나 판매처가 아닙니다.'));
       const choose = (id,preferred) => {

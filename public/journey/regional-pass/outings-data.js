@@ -63,7 +63,7 @@ export function unpack(region,rows,only) {
 }
 
 // Fetch JSON on demand. Unlike a module per province, packs can be collected on exit.
-const published = {gw:56,cb:36,cn:49,jb:44,jn:73,gb:62,gn:55,jj:7,gg:79};
+const published = {gw:59,cb:38,cn:54,jb:50,jn:77,gb:68,gn:60,jj:7,gg:79};
 export async function loadProvince(region,signal,only) {
   if (!known(region)) throw Error('Unknown province');
   const url = new URL('./outings/'+region+'.json',import.meta.url);
@@ -74,4 +74,17 @@ export async function loadProvince(region,signal,only) {
   signal?.throwIfAborted();
   if (rows?.length < published[region]) throw Error('Incomplete outing pack');
   return unpack(region,rows,only);
+}
+
+// The dialog can close or another trip can replace the same save object
+// while either this module or the province is loading.
+export async function resumeOuting(ctx,pass,trip,{category,id,index},valid,signal) {
+  const unchanged = () => valid() && !signal?.aborted && ctx.saved.passTrip===trip &&
+    trip.category===category && trip.id===id && trip.index===index;
+  if (!unchanged()) return;
+  const region = provinceFor(id);
+  const data = region && await loadProvince(region,signal,id);
+  if (!unchanged()) return;
+  const route = data?.routes[0];
+  if (!route || !pass.start('outings',route,index,true)) pass.stop();
 }
