@@ -180,6 +180,7 @@ jobs:
           import subprocess
           import time
           import xml.etree.ElementTree as xml
+          import threading
 
           app = 'io.github.yjyu.koop'
           out = pathlib.Path('observations')
@@ -299,6 +300,16 @@ jobs:
               print('Host memory', [row for row in pathlib.Path('/proc/meminfo').read_text().splitlines() if row.startswith(('MemAvailable:', 'MemTotal:'))])
               print('Device memory', [row for row in adb('shell','cat','/proc/meminfo').splitlines() if row.startswith(('MemAvailable:', 'MemTotal:'))], flush=True)
 
+          def host_diagnostics():
+              while True:
+                  time.sleep(20)
+                  mem = {row.split(':')[0]:row.split()[1] for row in pathlib.Path('/proc/meminfo').read_text().splitlines() if row.startswith(('MemAvailable:', 'MemFree:'))}
+                  print('Free host KiB', mem, flush=True)
+                  events=pathlib.Path('/sys/fs/cgroup/memory.events')
+                  if events.exists():
+                      print('Emulator host OOM count', [row for row in events.read_text().splitlines() if row.startswith('oom_kill ')], flush=True)
+
+          threading.Thread(target=host_diagnostics,daemon=True).start()
           memory()
           print(adb('install', '--no-streaming', 'KO-OP-1.6.8-android.apk', timeout=75), flush=True)
           info = adb('shell', 'dumpsys', 'package', app)
@@ -344,7 +355,7 @@ jobs:
           cores: 4
           ram-size: 6144M
           disk-size: 8G
-          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu lavapipe -no-snapshot -noaudio -no-boot-anim
           script: python3 check_install.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
