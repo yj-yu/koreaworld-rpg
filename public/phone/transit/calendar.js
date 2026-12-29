@@ -81,7 +81,7 @@ function overnight(values) {
 function addPublished(result, values, day, shift) {
   if (!day.estimated || !day.departures.length || typeof values[2] !== 'number') return;
   if (values[2] === 1 && minute(values[0]) !== minute(values[1])) return;
-  const first = day.departures[0], last = day.departures.at(-1);
+  const first = day.departures[0], last = day.departures[day.departures.length - 1];
   const cutoff = shift > 0 ? NIGHT_END : Infinity;
   if (first >= cutoff) return;
   const published = result.publishedOrigins ??= [];

@@ -75,7 +75,7 @@ export function screens(ui, state, actions) {
   // The turn belongs to the stop sequence, not to a direction inferred
   // from terminal names. Repeated platforms can serve both legs.
   function headsign(route, index, full = false) {
-    const end = place(stop(route.stops.at(-1)));
+    const end = place(stop(route.stops[route.stops.length - 1]));
     const turn = route.turn;
     if (!Number.isInteger(turn) || turn <= index || turn >= route.stops.length - 1) return end;
     const via = place(stop(route.stops[turn]));
