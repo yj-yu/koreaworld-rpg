@@ -2,6 +2,7 @@
 // rooftop-props.js가 처음 쓸 때 한 번 받아 옵니다. THREE, 공용 글리프 아틀라스, line, legendMesh는 번들에서 넘겨받습니다.
 import { followNearby } from '../lib/nearby.js';
 import { inSeoul } from './road-furniture-core.js';
+import { streetWalls } from './street-areas.js';
 
 // 옥상 광고판(seoul-rooftop-sign, rooftop-props 슬롯 19, 위치 자체가 절차적 추정) 판면 글자: 그 건물 주변 25m 안 실제 상가 간판 상호 하나(입주 상호라는 근거 없음, 추정)
 //   상호가 없는 판은 빈 광고판에 흔한 안내 문구, 노을 그림판은 그림만. 판면(glb): 로컬 z = 0.49, x ±4.58, y 1.79~5.55.
@@ -342,9 +343,10 @@ export function createTowerNames(deps, scene, heightAt) {
 }
 // is the wall behind a tower name solid at the letters' bottom edge (1.2 m in, at the middle and both ends of the line)?
 export const wallSolid = (coll, cx, cz, nx, nz, d, hw, yb) => [0, -.6, .6].every(f => !!coll.push({ x: cx + nx * (d - 1.2) - nz * hw * f, z: cz + nz * (d - 1.2) + nx * hw * f }, .05, yb));
+const paleHex = c => [1, 3, 5].reduce((s, i, k) => s + parseInt(c.slice(i, i + 2), 16) * [.2126, .7152, .0722][k], 0) > 165;
 // Places [x, z, radius] of the registered walls too pale for white letters. The first entry that covers a place decides, as for the walls.
 export function paleWalls({ buildings }) {
-  const at = buildings.map(b => [(b.lon - 126.978) * 88237.38, (37.5665 - b.lat) * 110950, b.r, b.style !== 'glass' && [1, 3, 5].reduce((s, i, k) => s + parseInt(b.wall.slice(i, i + 2), 16) * [.2126, .7152, .0722][k], 0) > 165]);
+  const at = buildings.map(b => [(b.lon - 126.978) * 88237.38, (37.5665 - b.lat) * 110950, b.r, b.style !== 'glass' && paleHex(b.wall)]);
   return (x, z) => !!at.find(a => (a[0] - x) ** 2 + (a[1] - z) ** 2 < a[2] ** 2)?.[3];
 }
 function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
@@ -352,6 +354,8 @@ function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
   const uv = [0, 0, 0, 0];
   fetch(new URL('data/tower-names.json', document.baseURI)).then(r => r.json()).then(a => { D = a.concat(D); key = ''; }, () => {});
   fetch(new URL('data/building-colors.json', document.baseURI)).then(r => r.json()).then(a => { pale = paleWalls(a); key = ''; }, () => {});
+  // walls of the shopping streets near the player come by area (street-areas.js)
+  const own = streetWalls(([x, z, wall, , , code]) => [x, z, code < 400 && paleHex(wall)]), paleAt = (x, z) => { const a = own.rows(x, z, 5).find(a => (a[0] - x) ** 2 + (a[1] - z) ** 2 < 4); return a ? a[2] : pale(x, z); };
   return {
     get busy() { return !!raf; },
     update(px, pz) {
@@ -362,6 +366,7 @@ function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
       const k = D.length + ',' + Math.round(px / 250) + ',' + Math.round(pz / 250) + ',' + ((globalThis.__game?.streamer?.committedCount | 0) >> 3);
       if (k == key) return;
       key = k;
+      const n = own.rows(px, pz, 900).length; own.want(px, pz, 900)?.then(() => { if (own.rows(px, pz, 900).length > n) key = ''; });
       // 글자 만들기는 프레임마다 4 ms씩(rAF), 다 되면 옛 메시와 바꾼다
       const g = build(px, pz); cancelAnimationFrame(raf);
       const run = () => { const t0 = performance.now(); let r; do r = g.next(); while (!r.done && performance.now() - t0 < 4); raf = r.done ? 0 : requestAnimationFrame(run); };
@@ -384,7 +389,7 @@ function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
           if (coll?.push && !wallSolid(coll, cx, cz, nx, nz, d, hw, g + h - th - 1.6)) continue;
           line(atlas, uv, P, U, I, t, cx + nx * (d + .15), cz + nz * (d + .15), nx, nz, hw * .8, g + h - th - 1.6, th);
         }
-        if (P.length > from && pale(cx, cz)) dark.push(from, P.length);
+        if (P.length > from && paleAt(cx, cz)) dark.push(from, P.length);
       }
       mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
       if (!P.length) return;
