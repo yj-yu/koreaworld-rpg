@@ -77,4 +77,25 @@ const road = { L: 100, w: 14, clA: [7, 7], crA: [7, 7] };
 const original = laneOffset(road, 1, 1.9, 50);
 road.crA = [4, 4];
 assert.ok(laneOffset(road, 1, 1.9, 50) < original);
+
+// Three points of the same approach share its fixed road limits. Retain the
+// narrowest kerb in either direction and resample it for the next vehicle.
+{
+  let reads = 0, cap;
+  const e = { L: 20, w: 12, ow: true, fitLanes: 4, crA: [6, 6, 6, 6, 6],
+    get slipLimit() { reads++; return cap; } };
+  const outer = width => laneOffset(e, 3, width, 10);
+  assert.equal(outer(1.9), 4.5);
+  assert.equal(reads, 1, 'one fixed limit per cross section');
+  e.crA[3] = 3;
+  assert.equal(outer(2.5), 1.45, 'bus approaching a narrower kerb');
+  e.crA = [6, 2, 6, 6, 6];
+  assert.equal(outer(1.9), 0, 'keep the rear of the car clear');
+  e.crA = null;
+  cap = 3;
+  assert.equal(outer(1.9), 1.5, 'slip limit changed');
+  cap = undefined;
+  e.taperEnd = .4;
+  assert.equal(outer(1.9), 0, 'the forward sample is still inside the taper');
+}
 console.log('[PASS] Traffic grid collisions, cell reuse, surveyed lanes and updated curbs');

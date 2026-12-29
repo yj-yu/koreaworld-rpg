@@ -2,6 +2,7 @@
 //   sculpt() collects triangles with a colour each. The pool (naturePool) copies the finished sites near the player into ONE mesh, so all the
 //   modules together cost one draw call and one shadow draw. Shapes and sizes are estimates unless a module names a source.
 //   Colours are given as sRGB 0..1 triples and stored linear. Out of the main bundle.
+import { SKIN, SURFACE_COLOUR, SURFACE_HEAD, SURFACE_LIGHT, flat, flowerBins, packed, surfaceUniforms } from './surfaces.js';
 const { hypot, sin, cos, PI, max, min, floor } = Math;
 export const hash = (a, b, c = 0) => { let h = Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663) ^ Math.imul(c | 0, 83492791); h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); h = Math.imul(h ^ h >>> 12, 0x297a2d39); return ((h ^ h >>> 15) >>> 0) / 4294967296; };
 export const tint = (c, k) => c.map(v => max(0, min(1, v * k)));
@@ -13,7 +14,7 @@ const norm = v => { const l = hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2]
 
 // Every shape is placed through the current frame: at(x, y, z, yaw) moves the origin, +z is the way a piece faces, y up, metres.
 export function sculpt() {
-  let uv = null, P = [], N = [], C = [], K = [], ox = 0, oy = 0, oz = 0, s = 0, c = 1, ground = 0, glow = 0, sway = 0;
+  let uv = null, skin = null, marks = null, P = [], N = [], C = [], K = [], ox = 0, oy = 0, oz = 0, s = 0, c = 1, ground = 0, glow = 0, sway = 0;
   const w = p => [ox + c * p[0] + s * p[2], oy + p[1], oz - s * p[0] + c * p[2]], wn = n => [c * n[0] + s * n[2], n[1], -s * n[0] + c * n[2]];
   const S = {
     // Map the triangles added at the current origin. The street grain
@@ -21,6 +22,15 @@ export function sculpt() {
     pattern(project) {
       uv ||= [];
       for (let i = uv.length / 2 * 3; i < P.length; i += 9) project(uv, P, i, ox, oy, oz);
+      return S;
+    },
+    // What the shader draws on the triangles that follow, see surfaces.js: skin('leaf', { at: [x, y, z], colour, radius, open }), at: the middle of the shape,
+    // skin('net', { of: point => [along, up] }), skin('water'); skin() ends it. The wear of street furniture stays off
+    skin(kind = null, o = {}) {
+      if (!kind) { skin = null; return S; }
+      const bins = flowerBins(o);
+      const place = o.of ? t => t.flatMap(o.of).map(v => packed(v, 0, 0)) : t => flat(t, o.at || [0, 0, 0]).map((v, i) => packed(v, bins[i & 1]));
+      skin = { mark: SKIN[kind], place };
       return S;
     },
     get tris() { return P.length / 9; },
@@ -31,6 +41,12 @@ export function sculpt() {
     tri(a, b, d, col, n = null) {
       const f = n || (q => [q, q, q])(norm(cross(sub(b, a), sub(d, a))));
       [a, b, d].forEach((p, i) => { P.push(...w(p)); N.push(...wn(f[i])); for (const v of col) C.push(v ** 2.2); K.push(ground, glow, typeof sway === 'function' ? sway(p) : sway ? max(0, min(1, p[1] / sway)) ** 2 : 0); });
+      if (skin) {
+        marks ||= { uv: [], kind: [] };
+        while (marks.kind.length < P.length / 9 - 1) { marks.kind.push(0); marks.uv.push(0, 0, 0, 0, 0, 0); }
+        marks.kind.push(skin.mark); marks.uv.push(...skin.place([a, b, d]));
+        if (!glow) for (let i = 1; i < 4; i++) K[K.length - i * 3 + 1] = UNWORN;
+      }
       return S;
     },
     quad(a, b, d, e, col, n = null) { S.tri(a, b, d, col, n && [n[0], n[1], n[2]]); return S.tri(a, d, e, col, n && [n[0], n[2], n[3]]); },
@@ -92,7 +108,11 @@ export function sculpt() {
         o.u = new Uint16Array(uv);
         for (let i = 0; i < n; i++) o.k[i * 4 + 2] = 64;
       }
-      P = N = C = K = uv = null; return o;
+      if (marks) {
+        o.u ||= new Uint16Array(n * 2);
+        marks.kind.forEach((kind, t) => { if (!kind) return; o.u.set(marks.uv.slice(t * 6, t * 6 + 6), t * 6); for (let i = 0; i < 3; i++) o.k[(t * 3 + i) * 4 + 2] = kind; });
+      }
+      P = N = C = K = uv = marks = null; return o;
     },
   };
   return S;
@@ -100,7 +120,7 @@ export function sculpt() {
 
 // The street wear map has both fine grain and larger patches. Only the
 // ivy uses them. The grain stays with each stem when the pool moves.
-const LEAVES = `if (vInk.z > .1 && vInk.z < .5 && uWear > .01) {
+const LEAVES = `if (vInk.z > .22 && vInk.z < .28 && uWear > .01) {
   vec2 spot = texture2D(tWear, vInk.xy * 4.).rb;
   diffuseColor.rgb *= clamp(1. + (spot.y - .5) * 3.4 + (spot.x - .33) * .93, .34, 1.85);
 }
@@ -161,12 +181,13 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'na
   geo.setDrawRange(0, 0); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
   const mat = wear(new THREE.MeshLambertMaterial({ vertexColors: true })), prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => {
-    prev?.call(mat, s, r); Object.assign(s.uniforms, U);
-    s.vertexShader = 'attribute vec4 aNat;\nattribute vec2 aNatUv;\nuniform float uNatV;\nuniform float uNatT;\nvarying vec2 vNat;\nvarying vec3 vInk;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNat = aNat.xy;\nvInk = vec3(aNatUv.x, aNatUv.y * (aNat.z > .5 ? uNatV : 1.), aNat.z);\nif (aNat.w > 0.) { float natA = uNatT * 1.3 + (modelMatrix * vec4(position, 1.)).x * .22 + (modelMatrix * vec4(position, 1.)).z * .13; transformed.xz += aNat.w * vec2(.17, .08) * (sin(natA) + .45 * sin(natA * 2.7) + .6); }');
-    s.fragmentShader = 'varying vec2 vNat;\nvarying vec3 vInk;\nuniform sampler2D uNatInk;\nuniform vec3 uNatFill;\nuniform float uNatGlow;\n' + s.fragmentShader
-      .replace('#include <alphatest_fragment>', s.uniforms.tWear && s.uniforms.uWear ? LEAVES + INK : INK).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vNat.x * min(uNatFill / .17, vec3(1.)) + vNat.y * uNatGlow * 2.2);');
+    prev?.call(mat, s, r); Object.assign(s.uniforms, U, surfaceUniforms(THREE));
+    s.vertexShader = 'attribute vec4 aNat;\nattribute vec2 aNatUv;\nuniform float uNatV;\nuniform float uNatT;\nvarying vec2 vNat;\nvarying vec3 vInk;\nvarying vec3 vSuAt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNat = aNat.xy;\nvSuAt = position;\nvInk = vec3(aNatUv.x, aNatUv.y * (aNat.z > .5 ? uNatV : 1.), aNat.z);\nif (aNat.w > 0.) { float natA = uNatT * 1.3 + (modelMatrix * vec4(position, 1.)).x * .22 + (modelMatrix * vec4(position, 1.)).z * .13; transformed.xz += aNat.w * vec2(.17, .08) * (sin(natA) + .45 * sin(natA * 2.7) + .6); }');
+    s.fragmentShader = 'varying vec2 vNat;\nvarying vec3 vInk;\nuniform sampler2D uNatInk;\nuniform vec3 uNatFill;\nuniform float uNatGlow;\n' + SURFACE_HEAD + s.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + SURFACE_COLOUR)
+      .replace('#include <alphatest_fragment>', s.uniforms.tWear && s.uniforms.uWear ? LEAVES + INK : INK).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vNat.x * min(uNatFill / .17, vec3(1.)) + vNat.y * uNatGlow * 2.2);\n' + SURFACE_LIGHT);
   };
-  const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + '|nature-3';
+  const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + '|nature-4';
   const mesh = new THREE.Mesh(geo, mat); mesh.name = name; mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false;
   // letters are quads of the same mesh with the glyph sheet of the signs; their edges are smoothed by the multisampled screen where there is one
   let first = true; mesh.onBeforeRender = r => { U.uNatT.value = performance.now() / 1000 % 1e4; if (first) { first = false; if (atlas && r.getContextAttributes?.()?.antialias) { mat.alphaToCoverage = true; mat.needsUpdate = true; } } if (atlas) { atlas.upload?.(r); U.uNatV.value = atlas.vScale; U.uNatInk.value = atlas.texture; } };

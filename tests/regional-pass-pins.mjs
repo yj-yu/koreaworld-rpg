@@ -97,4 +97,14 @@ for (const dispose of [true,false]) {
   pass.stop();
   assert.equal(ctx.world.dest,manual);
 }
+// A callback from before save import must not replace a newly chosen goal.
+{
+  const {ctx,pass} = game({dest:null});
+  pass.stop({dispose:true});
+  ctx.world = {dest:manual};
+  const reads = ctx.reads;
+  assert.equal(pass.detour(35,127,'old stop'),false);
+  assert.equal(ctx.world.dest,manual);
+  assert.equal(ctx.reads,reads);
+}
 console.log('Regional journey pins survive a late or replaced map');

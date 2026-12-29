@@ -68,7 +68,7 @@ export const districts = [
   ["충북 청주시 흥덕구",124,new URL('../data/library-buses/124.json',import.meta.url),[39770,105188]],
   ["충북 충주시",126,new URL('../data/library-buses/126.json',import.meta.url),[84338,65651]],
   ["경북 고령군",168,new URL('../data/library-buses/168.json',import.meta.url),[130072,193475]],
-  ["경남 밀양시",184,new URL('../data/library-buses/184.json',import.meta.url),[153041,243117]],
+  ["경남 밀양시",184,new URL('../data/library-buses/184.json',import.meta.url),[156785,230744]],
   ["경남 양산시",186,new URL('../data/library-buses/186.json',import.meta.url),[183675,238607]],
   ["경남 창녕군",189,new URL('../data/library-buses/189.json',import.meta.url),[131869,241638]],
   ["제주 서귀포시",198,new URL('../data/library-buses/198.json',import.meta.url),[-64313,481513]],

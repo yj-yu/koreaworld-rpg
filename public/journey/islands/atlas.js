@@ -1,5 +1,5 @@
 import { piers } from './piers.js';
-import { nearest, edges, minute, itineraries } from './network.js';
+import { edges, minute, arrivalSummaries } from './network.js';
 import { activity, completed } from './log.js';
 import { nearby, displayTime } from './connections.js';
 
@@ -10,30 +10,36 @@ const fold = text => text.normalize('NFC').toLowerCase().replace(/\s+/g, '');
 // disconnected groups, suggest the closest reachable road departure. The
 // distance to a road departure is not part of the estimated sailing time.
 export function optionsFor(pos, time, state) {
-  const here = nearest(pos)?.id;
-  const departures = nearby(pos).filter(({ id }) => !piers[id].island);
-  if (here) departures.unshift({ id: here, metres: 0 });
+  // nearby uses the same meeting distance as boarding, including the
+  // separate Seongsan waiting hall. The first match is already the nearest.
+  const departures = nearby(pos);
+  const here = departures[0]?.metres <= 180 ? departures[0].id : undefined;
   const choices = new Map();
   // Every leg is reversible and runs again tomorrow. Once a search
   // reaches a port, departing there cannot reveal any other islands.
   // Keep the first (local or closest) departure for each connected group.
-  const covered = new Set();
   for (const { id, metres } of departures) {
-    if (covered.has(id)) continue;
-    covered.add(id);
-    for (const trip of itineraries(id, time)) {
-      covered.add(trip.to);
-      if (!piers[trip.to].island || choices.has(trip.to) || trip.to === here) continue;
+    if ((id !== here && piers[id].island) || choices.has(id)) continue;
+    for (const trip of arrivalSummaries(id, time)) {
+      // Mark other mainland departures in this group as covered.
+      if (!piers[trip.to].island) {
+        choices.set(trip.to, null);
+        continue;
+      }
       choices.set(trip.to, {
-        origin: id, metres, local: id === here, end: trip.end, legs: trip.legs.length,
+        origin: id, metres: id === here ? 0 : metres, local: id === here, end: trip.end, legs: trip.legs,
       });
     }
   }
   return islands.map(id => {
-    const routes = edges(id).filter(e => !e.land);
-    const done = routes.filter(e => completed(state, id, e.to)).length;
+    let total = 0, done = 0;
+    for (const route of edges(id)) {
+      if (route.land) continue;
+      total++;
+      if (completed(state, id, route.to)) done++;
+    }
     return {
-      id, here: id === here, route: choices.get(id), done, total: routes.length,
+      id, here: id === here, route: choices.get(id), done, total,
       visited: Number.isSafeInteger(state.visits[id]) && state.visits[id] > 0,
     };
   }).sort((a, b) => Number(b.here) - Number(a.here)

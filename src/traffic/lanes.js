@@ -103,7 +103,13 @@ export const laneOffset = (e, lane, wid = 1.9, s = -1) => {
   // Reuse this cross section only within the sample. Curbs can change as tiles load.
   const left = laneLeft(e, s), right = laneRight(e, s);
   const a = laneSpan(e, s, left, right);
-  const b = s < 0 ? right : Mmin(laneRight(e, Mmax(0, s - 5)), right, laneRight(e, s + 5));
+  // The centre sample already includes the one-way and slip limits.
+  // Only the kerb varies over these 10 m unless the approach tapers.
+  let b = right;
+  if (s >= 0) {
+    if (e.taperEnd && !e.forkEnd) b = Mmin(laneRight(e, Mmax(0, s - 5)), right, laneRight(e, s + 5));
+    else if (e.crA) b = Mmin(curbAt(e.crA, e, Mmax(0, s - 5)), right, curbAt(e.crA, e, s + 5));
+  }
   const n0 = laneCount(e);
   // 차도가 좁아지는 곳은 차로 수를 줄여(바깥 차로가 안쪽으로 합류) 나란히 겹치지 않는다.
   const n = s >= 0 && n0 > 1 ? Mmax(1, Mmin(n0, Mfloor((b - a) / 3))) : n0;

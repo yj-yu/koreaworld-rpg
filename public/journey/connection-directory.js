@@ -59,7 +59,7 @@ function routeCard(item,dialog,options,{pair,routes,reverse},filters,kinds) {
 }
 
 function renderArea(root,dialog,options,data,pinned,touring=false,menus={},signKinds) {
-  const kinds = signKinds ?? (touring ? tourCategories : categories);
+  const kinds = data.school ? {school:'학교 인근 정류장'} : signKinds ?? (touring ? tourCategories : categories);
   const form = element('form',root,null,'md-filters');
   form.onsubmit = e=>e.preventDefault();
   const query = element('input',form,null,'md-search');
@@ -73,7 +73,9 @@ function renderArea(root,dialog,options,data,pinned,touring=false,menus={},signK
   if (!terminal.parentNode) form.appendChild(terminal);
   if (pinned) { hub.remove(); terminal.remove(); }
   const category = select(form,[['',tr('모든 목적지')]]);
-  const direction = select(form,[[0,tr('환승 지점에서 출발')],[1,tr('환승 지점으로 복귀')]]);
+  const direction = select(form,data.school
+    ? [[0,tr('학교 방면')],[1,tr('환승지 방면')]]
+    : [[0,tr('환승 지점에서 출발')],[1,tr('환승 지점으로 복귀')]]);
   const day = select(form,[[1,tr('평일')],[2,tr('토요일')],[4,tr('일요일과 공휴일')]]);
   const currentDay = ()=>String(serviceDay(window.__game?.weekday ?? tableWeekday()));
   day.value = currentDay();
@@ -84,7 +86,7 @@ function renderArea(root,dialog,options,data,pinned,touring=false,menus={},signK
   if (touring) exact.checked = exact.defaultChecked = exact.disabled = true;
   button(form,tr('검색 초기화'),()=>{ form.reset(); day.value=currentDay(); reviseHubs(); });
   const nav = element('div',root,null,'md-bar');
-  if (data.library) {
+  if (data.library || data.school) {
     category.remove();
     exact.parentElement.remove();
   }
@@ -164,27 +166,35 @@ export function openBusDirectory(options,onward) {
   if (!view) return;
   const {dialog,status,controller} = view;
   if (!onward) {
-    const open = button(dialog,tr('공공도서관 가는 버스'),async()=>{
-      open.disabled = true;
-      try {
-        const {openLibraries} = await import('./library-bus-directory.js');
-        if (!dialog.open) return;
-        // Let the old view cancel its fetch and release the modal before
-        // mounting a second one, including immediate keyboard navigation.
-        dialog.addEventListener('close',()=>{
-          openLibraries(options,renderArea,openConnectionDirectory,display);
-        },{once:true});
-        dialog.close();
-      } catch {
-        open.disabled = false;
-        open.textContent = tr('도서관 노선 다시 불러오기');
-      }
-    });
-    open.dataset.libraries = '';
+    const choices = element('div',dialog,null,'md-bar');
+    choices.style.flexWrap = 'wrap';
+    choices.style.alignItems = 'stretch';
+    function directory(title,retry,load) {
+      const open = button(choices,tr(title),async()=>{
+        open.disabled = true;
+        try {
+          const show = await load();
+          if (!dialog.open) return;
+          // Let the previous modal release its data and cancel its request.
+          dialog.addEventListener('close',()=>show(options,renderArea,openConnectionDirectory,display),{once:true});
+          dialog.close();
+        } catch {
+          open.disabled = false;
+          open.textContent = tr(retry);
+        }
+      });
+      open.style.flex = '1 1 8rem';
+      open.style.wordBreak = 'keep-all';
+      return open;
+    }
+    directory('공공도서관 가는 버스','도서관 노선 다시 불러오기',
+      async()=>(await import('./library-bus-directory.js')).openLibraries).dataset.libraries = '';
+    directory('학교 인근 정류장','학교 인근 노선 다시 불러오기',
+      async()=>(await import('./school-bus-directory.js')).openSchools).dataset.schools = '';
   }
   dialog.style.overflowWrap = 'anywhere';
   const bar = element('div',dialog,null,'md-bar');
-  let province, touring = false, township = false;
+  let province, touring = false, township = false, villages = false;
   if (onward) {
     onward.signal.addEventListener('abort',()=>dialog.close(),{signal:controller.signal});
     element('strong',bar,onward.name);
@@ -205,6 +215,7 @@ export function openBusDirectory(options,onward) {
     toggle.dataset.tour = '';
     const signs = button(bar,tr('읍면 생활권 버스'),()=>{
       township = !township;
+      villages = false;
       signs.textContent = tr(township ? '기본 노선 보기' : '읍면 생활권 버스');
       toggle.hidden = township;
       refresh();
@@ -253,7 +264,14 @@ export function openBusDirectory(options,onward) {
     if (township) {
       try {
         const { showTownship } = await import('./township-bus.js');
-        if (!signal.aborted) showTownship({root,dialog,status,signal,area,credit,display,options,renderArea});
+        if (!signal.aborted) await showTownship({
+          root, dialog, status, signal, area, credit, display, options, renderArea, villages,
+          switchDirectory() {
+            if (signal.aborted || !dialog.open) return;
+            villages = !villages;
+            refresh();
+          },
+        });
       } catch {
         if (!signal.aborted) unavailable();
       }

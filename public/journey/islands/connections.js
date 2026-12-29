@@ -58,10 +58,12 @@ export function fromHere(id, plan) {
 }
 
 export function nearby(pos) {
-  return Object.entries(piers)
-    .map(([id, p]) => ({ id, metres: meetingDistance(pos, p) }))
-    .filter(p => Number.isFinite(p.metres))
-    .sort((a, b) => a.metres - b.metres);
+  const results = [];
+  for (const id of Object.keys(piers)) {
+    const metres = meetingDistance(pos, piers[id]);
+    if (Number.isFinite(metres)) results.push({ id, metres });
+  }
+  return results.sort((a, b) => a.metres - b.metres);
 }
 
 // Quay geometry belongs to the scene loader. Only use a counter if it is

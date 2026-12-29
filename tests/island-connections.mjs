@@ -206,8 +206,10 @@ const search = panel.all().find(e => e.tag === 'input');
 search.value = '울릉';
 search.oninput();
 const visible = () => panel.all().filter(e => e.tag === 'section' && !e.hidden);
-assert.equal(visible().length, 1);
-assert.ok(visible()[0].all().some(e => e.textContent === piers.jeo.name));
+assert.equal(visible().length, 2);
+for (const id of ['jeo', 'sadong']) {
+  assert.ok(visible().some(card => card.all().some(e => e.textContent === piers[id].name)));
+}
 search.value = 'nonexistent';
 search.oninput();
 assert.equal(visible().length, 0);

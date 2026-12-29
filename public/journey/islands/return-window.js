@@ -1,6 +1,7 @@
 // Travel times are the game's illustrative minutes only. The player's
 // fast travel clock and the physical harbour ships are independent.
 import { piers } from './piers.js';
+import { onShore } from './southern-shores.js';
 import { distance, edges, itineraries, leg, nearest, lastDeparture } from './network.js';
 import { prepare, remaining } from './connections.js';
 
@@ -91,6 +92,7 @@ export function localPier(pos) {
     const metres = distance(pos, p);
     if (metres > p.radius || (chosen && chosen.metres <= metres)) continue;
     const bounds = recoveryBounds[id];
+    if (!onShore(id, pos)) continue;
     if (bounds) {
       const x = (pos.lon - p.lon) * 88237.38;
       const z = (p.lat - pos.lat) * 110950;

@@ -21,6 +21,15 @@ ROOT = Path(__file__).resolve().parents[1]
 # Ministry of Oceans and Fisheries route spelling, KOMSA ship register route.
 # Reviewed manually because names, order, route extent and spellings differ.
 SOURCES = {
+    'gaochi/saryang': ('도산-사량', '가오치/사량'),
+    'unjin/mara': ('모슬포-가파도-마라도', '모슬포/마라'),
+    'sani/mara': ('산이수동-마라살레덕', '산이수동/마라'),
+    'songgong/heuksan': ('송공-흑산', '송공/흑산'),
+    'singi/yeocheon': ('신기-여천2', '신기/여천'),
+    'hwaheung/soan': ('화흥포-동천-소안', '화흥포/소안'),
+    'junghwa/yokji': ('중-욕-연-중(순)', '중화/욕지'),
+    'tong/dumi': ('통영-두미(오전)', '통영/두미'),
+    'mukho/sadong': ('묵호-울릉(사동)', '묵호/울릉'),
     'incheon/deok': ('인천-덕적-소야(익스)', '인천/덕적'),
     'daebu/deok': ('대부-덕적', '대부/덕적'),
     'sammok/jangbong': ('삼목-장봉(신도)', '장봉/삼목'),
@@ -143,12 +152,42 @@ def road_near(roads, tx, tz, x, z):
     return False
 
 
+# Ministry of Oceans and Fisheries 15147764. Compare exact calls separately
+# from the ship register, whose route labels often omit intermediate stops.
+def check_calls(path):
+    expected = {
+        '가오치-사량': ('가오치', '금평'),
+        '모슬포(남)항-가파도/마라도': ('모슬포(남)항', '마라도'),
+        '산이수동-마라도': ('산이수동', '마라도'),
+        '송공-흑산': ('송공항', '흑산항'),
+        '신기-여천': ('신기', '여천'),
+        '화흥포-소안': ('화흥포항', '소안도'),
+        '중화-욕지': ('통영(중화)', '욕지'),
+        '통영-두미': ('통영', '두미북구'),
+        '묵호-울릉': ('묵호', '울릉(사동)'),
+    }
+    calls = {name: set() for name in expected}
+    with path.open(encoding='cp949', newline='') as stream:
+        for row in csv.DictReader(stream):
+            name = row['항로명칭']
+            if name in calls:
+                calls[name].add(row['기항지명'])
+    for name, pair in expected.items():
+        missing = set(pair) - calls[name]
+        if missing:
+            raise ValueError(f'{name}: missing calls {missing}')
+    print(len(expected), 'route endpoint pairs')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mof', type=Path)
     parser.add_argument('komsa', type=Path)
     parser.add_argument('--tiles', type=Path)
+    parser.add_argument('--calls', type=Path)
     args = parser.parse_args()
+    if args.calls:
+        check_calls(args.calls)
     game = runtime()
     expected = sources(args.mof, args.komsa)
     actual = {line['id']: line['vessel'] for line in game['sailings']}

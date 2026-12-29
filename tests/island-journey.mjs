@@ -63,7 +63,7 @@ assert.equal(activity('wando', new Date(2026, 0, 1, 10)), 'sort');
 const cross = itineraries('wando', 0).find(t => t.to === 'udo');
 assert.ok(cross.legs.some(e => e.land));
 assert.equal(cross.legs.at(-1).from, 'seong');
-assert.equal(itineraries('jeo', 0).length, 2);
+assert.deepEqual(itineraries('jeo', 0).map(t => t.to).sort(), ['gang', 'mukho', 'pohang', 'sadong']);
 
 // Pick up a crate, reject a stale origin, then transfer across a reload.
 const collect = { type: 'collect', pier: 'wando', to: 'cheong' };

@@ -377,7 +377,8 @@ for (const r of ranches) {
 {
   const r = ranch('대관령양떼목장');
   const requests = [];
-  const json = (file, signal) => new Promise((resolve, reject) => requests.push({ signal, resolve, reject }));
+  // only the ranches are counted: the zoos ask for a list of their own once
+  const json = (file, signal) => file === 'country/ranches.json' ? new Promise((resolve, reject) => requests.push({ signal, resolve, reject })) : Promise.resolve({ places: [] });
   const w = await world('2027-01-10', 12, { over: { json } });
   const visit = seconds => w.run(r.x, r.z, seconds);
   const herd = () => [...w.animals.herds.values()].find(h => h.plan.key.startsWith('ranch:대관령'));

@@ -13,7 +13,7 @@ export function dockDirectory(data) {
         /[<>\p{Cc}\p{Cf}]/u.test(name)) throw Error('Invalid regional bike station');
   }
 
-  return function nearby({x,z}) {
+  function nearby({x,z}) {
     let lo = 0, hi = rows.length / 3;
     while (lo < hi) {
       const mid = (lo + hi) >>> 1;
@@ -35,12 +35,17 @@ export function dockDirectory(data) {
       best[j] = [distance, { x:rows[i], z:rows[i+1], name:rows[i+2] }];
     }
     return best;
+  }
+  // Reuse the current table. The usual 2 km and rental queries stay unchanged.
+  nearby.openTrips = async options => {
+    const { openTrips } = await import('./dock-trips.js');
+    if (!options.signal.aborted) openTrips(rows, options);
   };
+  return nearby;
 }
 
 // The HTTP length may refer to compressed bytes. Bound the decoded body too.
-export async function readDocks(response) {
-  const limit = 65536;
+export async function readPage(response, limit) {
   if (!response.ok || !response.body || Number(response.headers.get('content-length')) > limit) {
     await response.body?.cancel();
     throw Error('Bike stations unavailable');
@@ -58,7 +63,11 @@ export async function readDocks(response) {
     bytes.set(value,size);
     size += value.length;
   }
-  const data = JSON.parse(new TextDecoder('utf-8',{ fatal:true }).decode(bytes.subarray(0,size)));
+  return JSON.parse(new TextDecoder('utf-8',{ fatal:true }).decode(bytes.subarray(0,size)));
+}
+
+export async function readDocks(response) {
+  const data = await readPage(response, 65536);
   if (data?.version !== 1) globalThis.dispatchEvent?.(new Event('koop:skew'));
   return dockDirectory(data);
 }

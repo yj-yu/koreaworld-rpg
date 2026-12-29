@@ -8,7 +8,7 @@ async function read(url,signal) {
     return JSON.parse(await fs.readFile(url,{encoding:'utf8',signal}));
   }
   const response = await fetch(url,{signal});
-  if (!response.ok) throw new Error('Facility pack unavailable');
+  if (!response.ok || response.status===206) throw new Error('Facility pack unavailable');
   return response.json();
 }
 
@@ -36,6 +36,10 @@ export async function districtRows(region,district,{signal,load=read,stops}={}) 
   signal?.throwIfAborted();
   const data = await load(new URL('./packs/' + district + '.json',import.meta.url),signal);
   signal?.throwIfAborted();
+  return filterRows(data,district,stops);
+}
+
+function filterRows(data,district,stops) {
   if (data?.version!==1 || !Array.isArray(data.rows)) {
     globalThis.dispatchEvent?.(new Event('koop:skew'));
     throw new Error('Unrecognized facility pack');
@@ -56,4 +60,41 @@ export async function districtRows(region,district,{signal,load=read,stops}={}) 
     }
   }
   return filtered ?? rows;
+}
+
+// Mail routes use the original single-district request. Other routes may
+// cross boundaries, so match each stop to its own administrative district.
+export async function journeyRows(route, signal, load = read) {
+  if (route.district) {
+    const rows = await routeRows(route, signal);
+    return route.stops.map(() => rows);
+  }
+  signal?.throwIfAborted();
+  const index = await load(new URL('./journeys/index.json', import.meta.url), signal);
+  signal?.throwIfAborted();
+  const ids = index?.routes?.[route.id];
+  if (index?.version !== 1 || !index.parts || !Array.isArray(ids) ||
+      ids.length !== route.stops.length) throw Error('Unknown journey facilities');
+  const pending = new Map(), areas = new Map();
+  for (const id of ids) {
+    if (id === null || areas.has(id)) continue;
+    const region = REGIONS.find(r => r.districts.some(d => d.id === id));
+    if (!region) throw Error('Unknown journey district');
+    const part = index.parts[id];
+    if (part !== undefined && (!Number.isInteger(part) || part < 0 || part >= 256))
+      throw Error('Unknown facility supplement');
+    areas.set(id, {region, part, stops: route.stops.filter((_, i) => ids[i] === id)});
+  }
+  const results = new Map();
+  await Promise.all([...areas].map(async ([id, {region, part, stops}]) => {
+    if (part !== undefined && !pending.has(part)) {
+      pending.set(part, load(new URL('./journeys/' + part + '.json', import.meta.url), signal));
+    }
+    const [base, extra] = await Promise.all([
+      districtRows(region, id, {load, signal, stops}), pending.get(part)
+    ]);
+    signal?.throwIfAborted();
+    results.set(id, part === undefined ? base : base.concat(filterRows(extra, id, stops)));
+  }));
+  return ids.map(id => results.get(id) ?? []);
 }

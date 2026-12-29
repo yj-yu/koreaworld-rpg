@@ -54,7 +54,7 @@ const normalize = value => value.normalize('NFC').toLowerCase().replace(/[\s'()-
 // current words, without adding another per-site index or holding past queries.
 export function directoryTerms(query, rawNames = false) {
   return query.trim().split(/\s+/).map(normalize).filter(Boolean).map(text => ({
-    text, latin: /[a-z]/.test(text), ranges: letterRanges(text, rawNames),
+    text, rawNames, latin: /[a-z]/.test(text), ranges: letterRanges(text, rawNames),
     qualified: /^[가-힣]{1,6}[시군]./.test(text), numeric: /^\d+$/.test(text),
   }));
 }
@@ -104,10 +104,18 @@ export function districtMatch(term, district, englishDistrict, name) {
   const { text, ranges, qualified, latin } = term;
   if (ranges) {
     if (containsRange(name, ranges) || containsRange(district, ranges)) return true;
-    return text.length > district.length && matchesAt(district, 0, ranges, 0, district.length) &&
-      containsRange(name, ranges, district.length);
+    if (text.length > district.length && matchesAt(district, 0, ranges, 0, district.length) &&
+        containsRange(name, ranges, district.length)) return true;
+  } else if (qualified && text.startsWith(district) && name.includes(text.slice(district.length))) return true;
+  // A province is already selected in the museum and heritage directories.
+  // Allow 안성청룡사 or 고령ㅈㅅㅅ, but only after the literal district
+  // stem and with at least two characters left for the site itself.
+  const stem = district.length - 1;
+  if (term.rawNames && text[0] === district[0] && stem >= 2 && text.length >= stem + 2 && /[시군]$/.test(district) &&
+      text.startsWith(district.slice(0, stem))) {
+    return ranges ? containsRange(name, ranges, stem) : name.includes(text.slice(stem));
   }
-  if (qualified && text.startsWith(district)) return name.includes(text.slice(district.length));
+  if (ranges) return false;
   if (latin && englishDistrict) {
     return text.length > englishDistrict.length && text.startsWith(englishDistrict) &&
       name.includes(text.slice(englishDistrict.length));

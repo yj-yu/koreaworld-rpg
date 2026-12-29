@@ -1,4 +1,4 @@
-// node scripts/journey/township-bake.mjs [--check]
+// node scripts/journey/township-bake.mjs [--villages] [--check]
 import { createHash } from 'node:crypto';
 import { mkdirSync,readdirSync,readFileSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -8,7 +8,8 @@ import { packVisits } from './connection-pack.mjs';
 import { townshipLinks } from './township-links.mjs';
 
 const root = resolve(import.meta.dirname,'../../public');
-const dir = 'data/township-buses';
+const villages = process.argv.includes('--villages');
+const dir = villages ? 'data/village-buses' : 'data/township-buses';
 const check = process.argv.includes('--check');
 const write = (path,text)=>{
   const file = resolve(root,path);
@@ -17,7 +18,7 @@ const write = (path,text)=>{
 };
 if (!check) mkdirSync(resolve(root,dir),{recursive:true});
 const stale = new Set(readdirSync(resolve(root,dir)).filter(f=>f.endsWith('.json')));
-const visits = townshipLinks();
+const visits = townshipLinks(villages);
 const groups = Map.groupBy(visits,v=>v.terminal);
 const fields = new Set();
 const source = [
@@ -49,7 +50,7 @@ for (const [area] of areas) {
 }
 source.push('    default: return [];','  }','}','');
 if (stale.size) throw Error('Unexpected township packs '+[...stale].join(', '));
-write('journey/township-index.js',source.join('\n'));
+write(villages ? 'journey/township-villages.js' : 'journey/township-index.js',source.join('\n'));
 const sites = new Set(visits.map(v=>v.site));
 const back = new Set(visits.filter(v=>v.back && (v.days&1)).map(v=>v.terminal.id+'/'+v.site.id));
 const both = visits.filter(v=>!v.back && (v.days&1) && back.has(v.terminal.id+'/'+v.site.id));

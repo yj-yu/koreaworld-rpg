@@ -83,8 +83,8 @@ try {
   for (let i = 0; i < 3600; i++) farScene.userData.nearby.step(1 / 60, away);
   assert.equal(region.live.size, 0);
   assert.equal(interact.prompts.length, 0);
-  // Only the waterworks registry may load before entering a valley.
-  assert.ok(loaded.delete('waterworks/list.js'), 'missing waterworks registry');
+  // Only the registries of the waterworks, waterfalls and lighthouses may load before entering a valley or a headland.
+  for (const f of ['waterworks/list.js', 'waterfalls/list.js', 'lighthouses/list.js', 'lighthouses/stations.js']) assert.ok(loaded.delete(f), `missing registry ${f}`);
   assert.ok(PLACES.length >= 17);
   // Include nested locations whose entry points have the same basename as the registry.
   assert.deepEqual([...loaded].sort(), ['cableways/list.js', 'grounds/list.js', 'visit/east/list.js', 'visit/index.js', 'visit/places.js', ...['capital', 'gangwon-chungcheong', 'honam-jeju', 'index', 'yeongnam'].map(f => `visit/reserve/regions/${f}.js`), 'visit/reserve/sites.js', 'visit/west/list.js']);
@@ -93,11 +93,11 @@ try {
   for (const [id] of EAST) {
     const { x, z, r } = PLACES.find(p => p.id === id);
     const move = d => farScene.userData.nearby.step(.01, Object.assign(away, { x: x + d, z }));
-    // A visible dam may share the valley. Yongpyong and Alpensia may share the same ski visit.
+    // A visible dam or lighthouse may share the valley or the shore. Yongpyong and Alpensia may share the same ski visit.
     // Verify every extra module stays inside its own exit radius as the player moves.
     const awake = () => [...region.live.keys()].filter(k => {
       const otherSki = k !== id && k.startsWith('ski') && id.startsWith('ski');
-      if (!k.startsWith('work-') && !otherSki) return true;
+      if (!/^(?:work|light)-/.test(k) && !otherSki) return true;
       const p = PLACES.find(q => q.id === k);
       assert(p && Math.hypot(away.x - p.x, away.z - p.z) <= p.r * 1.25, k);
       return false;

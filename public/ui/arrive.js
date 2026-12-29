@@ -86,7 +86,8 @@ export function meter(draw, every = 80) {
 }
 
 // The screen of a jump. go(report) moves the player and resolves false when the trip did not happen.
-export async function travel(G, name, go, { props, off } = {}) {
+export async function travel(G, name, go, { props, off, signal } = {}) {
+  if (signal?.aborted) return false;
   // Another screen already hides the city: only move.
   if (document.querySelector('#room-transition, #crossing')) return go();
   const work = globalThis.__koopWork;
@@ -105,7 +106,7 @@ export async function travel(G, name, go, { props, off } = {}) {
         bar.full();
         return r;
       } finally { bar.stop(); work?.cover(0); }
-    });
+    }, signal);
   } catch (e) {
     if (e.message !== 'called off') throw e;
     off?.();

@@ -276,8 +276,8 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   //   서울 이면도로는 전봇대에 보안등을 다는 경우가 많다(위치는 추정, 실측 아님). 전봇대 목록이 바뀔 때만 다시 쓴다.
   const AL_MAX = 900, { poolGeo: alGeo, pools: alPools } = makePoolMesh(AL_MAX, poolMat, 'alley-light-pools');
   alPools.frustumCulled = true; scene.add(alPools); warmHidden(pools); warmHidden(alPools);
-  let alItems = null, mapped = false, shelter = [], paths = [], lanes = [];
-  const others = () => { near[1] = [...shelter, ...paths, ...lanes]; tlV = NaN; };
+  let alItems = null, mapped = false, shelter = [], paths = [], lanes = [], sites = [];
+  const others = () => { near[1] = [...shelter, ...paths, ...lanes, ...sites]; tlV = NaN; };
   const near = [[], []];
   const alleyRebuild = items => {
     alItems = items; let n = 0;
@@ -380,7 +380,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     get lamps() { return placedLamps; },
     // Alley lights and shelter canopies: [{ hx, hz, y, h, dim }].
     get lowLamps() { return near; }, set level(f) { lampNow = f; },
-    set mapped(on) { if (on !== mapped) { mapped = on; poolMat.uniforms.uPool.value = +!on; tlV = NaN; } },
+    set mapped(on) { if (on !== mapped) { mapped = on; poolMat.uniforms.uPool.value = +!on; poolMat.visible = !on; tlV = NaN; } },
     get version() { return version; },
     // Not a placement change: the version stays, only the lamp list is built again.
     shelterLamps(list) { shelter = list; others(); },
@@ -388,6 +388,8 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     pathLamps(list) { paths = list; others(); },
     // Security lights of lanes without a utility pole (props-ext/lane-lamps.js).
     laneLamps(list) { lanes = list; others(); },
+    // Squares, pedestrian streets, yards and parks (props-ext/site-lamps.js).
+    siteLamps(list) { sites = list; others(); },
     get mapped() { return mapped; },
     dispose() {
       if (disposed) return;

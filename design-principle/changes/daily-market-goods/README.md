@@ -41,42 +41,44 @@ Chrome touch emulation, 360×680, direct DOM clicks over loopback with request i
 
 | Five-day calendar | First results incl. Playwright wait (ms) | Heap increase (B) | Permanent market requests |
 |---|---:|---:|---:|
-| before | 41 | 463,500 | 0 |
-| after | 50 | 330,028 | 0 |
+| before | 42 | 463,376 | 0 |
+| after | 41 | 381,052 | 0 |
 
-Cost: One province per selection, up to 2,929 B gzipped. Opening the new directory and selecting Busan took 20 ms. The net change was 40,472 B of JS heap compared with the calendar, after the previous dialog closed. No new work per frame.
+Cost: One province per selection, up to 2,929 B gzipped. Opening the new directory and selecting Busan took 16 ms. The net change was 117,964 B of JS heap compared with the calendar, after the previous dialog closed. No new work per frame.
 
-The baseline closes and reopens the calendar. The new view opens Busan and returns to the calendar. Both finish each visit on the same list. The additional button stays in the calendar. New code loaded on demand remains available to the browser. Heap may rise while the browser compiles the modules. From visits 36 to 72 the median change was 40,172 B on the new path. Teardown closes the calendar after the last visit. The samples measure retained memory, not peak allocations.
+The baseline closes and reopens the calendar. The new view opens Busan and returns to the calendar. Both finish each visit on the same list. The additional button stays in the calendar. New code loaded on demand remains available to the browser. Heap may rise while the browser compiles the modules. From visits 36 to 72 the median change was 45,376 B on the new path. Teardown closes the calendar after the last visit. The samples measure retained memory, not peak allocations.
 
 | Calendar | Visits | Heap (B) | Nodes | Listeners |
 |---|---|---:|---:|---:|
-| before | start | 1,909,116 | 350 | 34 |
-| before | closed | 1,978,040 | 350 | 34 |
-| before | turn6 | 2,005,060 | 350 | 34 |
+| before | start | 1,908,992 | 350 | 34 |
+| before | closed | 1,978,024 | 350 | 34 |
+| before | turn6 | 2,004,860 | 350 | 34 |
 | before | turn18 | 2,037,328 | 350 | 34 |
-| before | turn36 | 2,319,500 | 350 | 34 |
-| before | turn54 | 2,346,788 | 350 | 34 |
-| before | turn72 | 2,347,752 | 350 | 34 |
+| before | turn36 | 2,319,556 | 350 | 34 |
+| before | turn54 | 2,342,212 | 350 | 34 |
+| before | turn72 | 2,350,200 | 350 | 34 |
 | before | teardown | 2,143,544 | 19 | 13 |
-| after | start | 1,775,644 | 352 | 35 |
-| after | closed | 1,880,656 | 352 | 35 |
-| after | turn6 | 1,972,588 | 352 | 35 |
-| after | turn18 | 2,020,844 | 352 | 35 |
-| after | turn36 | 2,288,208 | 352 | 35 |
-| after | turn54 | 2,320,020 | 352 | 35 |
-| after | turn72 | 2,328,268 | 352 | 35 |
-| after | teardown | 2,247,484 | 19 | 13 |
+| after | start | 1,826,668 | 352 | 35 |
+| after | closed | 1,934,416 | 352 | 35 |
+| after | turn6 | 2,022,764 | 352 | 35 |
+| after | turn18 | 2,062,320 | 352 | 35 |
+| after | turn36 | 2,332,584 | 352 | 35 |
+| after | turn54 | 2,374,168 | 352 | 35 |
+| after | turn72 | 2,379,456 | 352 | 35 |
+| after | teardown | 2,255,688 | 19 | 13 |
 
-첫 장날 목록에서 수집한 힙 증가분은 463,500 B에서 330,028 B로 줄었습니다. 화면을 닫은 뒤에는 두 버전 모두 DOM 노드 19개, 이벤트 리스너 13개가 남았습니다. 상설시장 경로까지 실행한 경우 72회 후 닫았을 때의 힙 중앙값은 기존 달력만 연 경우보다 103,940 B 컸습니다.
+첫 장날 목록에서 수집한 힙 증가분은 463,376 B에서 381,052 B로 줄었습니다. 화면을 닫은 뒤에는 두 버전 모두 DOM 노드 19개, 이벤트 리스너 13개가 남았습니다. 상설시장 경로까지 실행한 경우 72회 후 닫았을 때의 힙 중앙값은 기존 달력만 연 경우보다 112,144 B 컸습니다.
 
-In the three heap trials, Playwright waited for the result selector after the opening promise resolved. The median including this extra wait was 9 ms higher. A separate test with 12 fresh contexts per version in alternating order used performance.now() inside the page, timing from calling the directory through the first rendered result in the DOM. The median changed from 35.45 to 35.60 ms. The first text filter changed from 0.30 to 0.70 ms. The second was 0.10 ms on both. This times JavaScript up to DOM updates, excluding screen paint and phone network conditions.
+In the three heap trials, Playwright waited for the result selector after the opening promise resolved. The median including this extra wait was 1 ms lower. A separate test with 12 fresh contexts per version in alternating order used performance.now() inside the page, timing from calling the directory through the first rendered result in the DOM. The median changed from 32.55 to 32.20 ms. The first text filter took 0.30 ms both times. The second was 0.10 ms on both. This times JavaScript up to DOM updates, excluding screen paint and phone network conditions.
 
 ## 검증 / Verification
 
-소상공인시장진흥공단 자료를 다시 받아 기존 시장 1,190개와 대조하고 16개 시도별 파일을 모두 재생성해 검증했습니다. 오일장과 상설시장 화면 모두 날짜나 품목만 볼 때는 검색 문자열을 만들지 않고, 글자를 입력하면 필터에 맞는 행만 한 번 정규화합니다.
+소상공인시장진흥공단 자료를 다시 받아 기존 시장 1,190개와 대조하고 16개 시도별 파일을 모두 재생성해 검증했습니다. 이름과 지역명을 각각 정규화한 후 합쳐 한 줄로 보관합니다. 첫 검색 입력에서의 문자열 생성을 피하고 한영 검색 키 2,154개가 이전과 일치함을 확인했습니다.
 
 The source and page checks include a fresh SEMAS comparison, shared-pin and event exclusions, district and terrain checks and all province outputs. A 320×640 touch test covers Korean and English, an interrupted province request, retry, combined filters, stale cards, immediate reopening, map marking and travel.
 
-The market directory defers the text index until typing. In a separate Node test with the existing 289 calendar rows, the Korean-mode translator and 28 alternating samples after four warm-ups, median projection plus the first list changed from 6.173 to 5.100 ms. The first search changed from 0.069 to 0.367 ms and the next from 0.018 to 0.019 ms. Median total time for the three operations changed from 6.277 to 5.563 ms.
+The final key builder first normalizes individual display fields and then joins them. In a separate comparison against the initial PR, this restored the first query from 0.70 to 0.30 ms. The initial calendar heap increase was 51,024 B larger than the lazy-key version, still below the original calendar. After 72 visits teardown heap was 8,204 B higher than the lazy version. All 2,154 Korean and English keys matched across 289 five-day and 788 permanent market records.
+
+The screenshots compare 272d602d with 631a0385. The subsequent a42eeed2 change affects matching and its tests only. The new measurements above use a42eeed2. The updated code passed the two market datasets, the directory UI, calendar passport, mobile touch and bilingual key comparison. The broader checks below refer to the original build.
 
 The production build and perf:quick ran from bf50b10f on 272d602d. Only tests/data-contracts.mjs changed before ci:related, which included the shared township and sports checks from fe8ba22d and all 16 new catalog pages. All 15 selected checks passed, including market UI, sports and 3,062 JSON contracts. English coverage, ui:verify for both languages and boot smoke passed. The memory and timing comparison used 272d602d as its baseline. The Before revision above identifies the screen captures.

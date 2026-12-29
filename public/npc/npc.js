@@ -2363,7 +2363,7 @@ export function createNpcManager(
     const h = effH(), key = floor(h * 6) + '/' + isWeekend(); if (campusK.key !== key) { const d = new Date(gameNow() + 324e5); campusK.key = key; campusK.at = { hour: h, weekend: isWeekend(), off: holidays(d.getUTCMonth() + 1, d.getUTCDate()) }; }
     const k = strongest(x, z); return k ? students(k, campusK.at) : 0;
   };
-  const AMB_KID = /child/, AMB_OLD = /senior/; let ambAd = [.45, .05];
+  const AMB_KID = /child/, AMB_OLD = /senior/; let ambAd = [.45, .01];
   // show: how solid people are drawn. air: the player is up in the air, so there are no near citizens and nobody to step round.
   function ambFrame(dt, px, pz, h, wKey, low, show = 1, air = false) {
     if (!ambArs || disposed || globalThis.__koopNoAmbient || !(walkers || peopleOn())) { amb?.hide(); ambGh.length = 0; return; } // 숨긴 먼 군중이 보이지 않는 장애물로 남지 않게
@@ -2500,9 +2500,8 @@ export function createNpcManager(
       }
       for (const n of nets) for (const c of n.chs) { if (c._cn === undefined) c._cn = ambM.counted(c, toX, toZ); if (c._cn) c.cnt = c._cn.n * ambM.hourOf(c._cn.at, h, day) * outF(h) * rain * thin; }
       if (hd) { const all = nets.flatMap(n => n.chs); if (all.some(c => c._hd === undefined)) ambM.markHongdae(all, toX, toZ); for (const c of all) if (c._hd) c.cnt = c._hd * hd * outF(h) * rain * thin; }
-      // adults by the hour's group mix: office, young, field workers; the hi-vis worker look only for field workers at work
-      // (9 to 17 h on a weekday, a few on the way after), estimated
-      { const t = offW + youW + fldW; ambAd = t > 0 ? [offW / t, fldW / t * (!wkEnd && h >= 8.5 && h < 17.5 ? .7 : .12)] : [.45, .05]; }
+      // adults by the hour's group mix: office, young, field workers; few of the last are seen in work clothes (workClothes)
+      { const t = offW + youW + fldW; ambAd = t > 0 ? [offW / t, fldW / t * ambM.workClothes(h, wkEnd)] : [.45, .01]; }
       ambKids = nW ? kidW / nW * .6 : .04; ambE.oldShare = nW ? oldW / nW : .17; ambE.hurry = rain < 1 ? 1.08 : 1;
       // who is out at night: hardly any children after 21:00, fewer older people; in nightlife districts more groups, a slower
       // stroll and more people standing outside bars and shops (estimated)

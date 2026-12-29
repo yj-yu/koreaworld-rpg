@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createPass} from '../public/journey/regional-pass/progress.js';
+import {showAccess} from '../public/journey/regional-pass/access/sheet.js';
 import {districtRows} from '../public/journey/regional-pass/access/packs.js';
 
 const old = {label:'previous marker'};
@@ -41,6 +42,41 @@ assert.ok(pass.detour(36,127.02,'Parking'));
 assert.equal(map.dest.label,'Parking');
 assert.equal(pass.active,null);
 assert.equal(createPass({...ctx,map:()=>null}).detour(36,127,'x'),false);
+
+// Returning to the list invalidates its former detail button, even though
+// the dialog stays open and the facility request is still current.
+{
+  const body = [], d = {open:true,close(){this.open=false;}};
+  const el = (tag,textContent)=> {
+    const node = {tag,textContent,parentNode:body,setAttribute(){}};
+    body.push(node);
+    return node;
+  };
+  const reset = ()=>{ for (const b of body.splice(0)) b.parentNode = null; };
+  const action = (text,click)=>Object.assign(el('button',text),{click});
+  const ui = {body,d,en:true,el,action,note:t=>el('p',t),t:(_,en)=>en};
+  const byStop = [[['q42056','library','Library',36,127.01]],[],[]];
+  const controller = new AbortController();
+  showAccess({route,ui,pass,ctx,index:0,byStop,reset,signal:controller.signal});
+  const open = ()=> {
+    const button = body.find(b=>b.point);
+    button.click({currentTarget:button});
+    return body.find(b=>b.textContent==='Mark facility');
+  };
+  const retired = open(), prior = map.dest;
+  body.find(b=>b.textContent==='‹ Facilities').click();
+  retired.click();
+  assert.equal(map.dest,prior);
+  assert.ok(d.open);
+  const pending = open();
+  controller.abort();
+  pending.click();
+  assert.equal(map.dest,prior);
+  assert.ok(d.open);
+  pass.stop({dispose:true});
+  assert.equal(pass.detour(36,127.01,'old detour'),false);
+  assert.equal(map.dest,prior);
+}
 
 const province = {id:'gw',districts:[{id:'q42056'}]};
 const row = ['q42056','library','Main Library',37,127];

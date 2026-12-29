@@ -34,7 +34,9 @@ export function occupiedGrid() {
   return {add,close};
 }
 
-export function townshipInputs() {
+export const villageTypes = ['hamlet','homestay','garage','machinery','civic','fishery','sport'];
+
+export function townshipInputs(villages = false) {
   const locate = boundaryTowns(), geo = loadAreas();
   const index = read('app-ext/regional-index.json');
   const occupied = occupiedGrid(), hubs = [], sites = [];
@@ -56,7 +58,12 @@ export function townshipInputs() {
   for (const k of ['library','park','village','forest','touristinfo','attraction','museum','rail']) {
     for (const [name,x,z] of pages(k)) occupied.add({name,x,z});
   }
-  for (const type of types) for (const [name,x,z,kind,id] of pages(type)) {
+  // Give existing destinations priority, independent of the order in which
+  // routes happen to visit the new signs. A garage can share a shop front.
+  if (villages) {
+    for (const kind of types) for (const [name,x,z] of pages(kind)) occupied.add({name,x,z});
+  }
+  for (const type of villages ? villageTypes : types) for (const [name,x,z,kind,id] of pages(type)) {
     const district = geo.names[geo.at(x,z)];
     const town = locate(x,z);
     if (kind!==type || !town || !/[읍면]$/.test(town) || !district ||

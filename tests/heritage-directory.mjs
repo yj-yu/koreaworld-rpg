@@ -70,6 +70,8 @@ for (const [province, , address] of provinces) {
     const stem = row.district.slice(0, -1);
     const site = row.name.startsWith(stem + ' ') ? row.name.slice(stem.length + 1) : row.name;
     const query = (row.district + site).replaceAll(' ', '');
+    const short = (stem + site).replaceAll(' ', '');
+    assert.ok(findHeritage(rows, { query: short }).includes(row), short);
     const matches = findHeritage(rows, { query });
     assert.ok(matches.includes(row), query);
     assert.ok(matches.every(m => m.district === row.district), query);
@@ -86,7 +88,7 @@ for (const [province, , address] of provinces) {
     const match = rows.find(r => r.id === '1333700610000');
     assert.ok(match?.stamp);
     const filters = { stamp: true, type: 'fort', district: '고령군' };
-    for (const query of ['고령군주산성', '고령군 고령 주산성', 'ㄱㄹㄱㅈㅅㅅ', '고령군ㅈㅅㅅ', 'ㄱㄹㄱ 주산성 700610000']) {
+    for (const query of ['고령주산성', '고령ㅈㅅㅅ', '고령군주산성', '고령군 고령 주산성', 'ㄱㄹㄱㅈㅅㅅ', '고령군ㅈㅅㅅ', 'ㄱㄹㄱ 주산성 700610000']) {
       assert.deepEqual(findHeritage(rows, { query: query.normalize('NFD'), ...filters }), [match], query);
     }
     assert.deepEqual(findHeritage(rows, { query: '고령군주산성', type: 'temple' }), []);

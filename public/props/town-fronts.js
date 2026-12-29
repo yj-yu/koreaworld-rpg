@@ -223,7 +223,8 @@ export function make(L) {
     }
     // [gpu-a shots-1213-t 광주 5] 띠 칸 아래 전면(mode 'strip','full'): 지방 워커 상가 띠는 칸마다 같은 회색 셔터,유리 무늬라 블록마다 똑같았음.
     //   shop-fronts 칸(셔터 함 = 칸 가운데 벽 위, 폭 w − 0.4, 밑 = 띠 윗끝 − 1.8; 유리문 = 칸 한쪽)을 그대로 다시 세고, 빈 가게(낮 셔터) 칸은 뺌.
-    //   칸 해시 40 %: 통유리 앞(굽도리 0.45 m 타일색 + 유리 + 알루미늄,흰,갈색 틀 세로살 1.3 m 간격), 25 %: 타일 벽 + 창 하나(1.2 × 1.0 m), 35 %: 그대로(워커 무늬).
+    //   칸 해시 40 %: 통유리 앞(굽도리 0.45 m 타일색 + 알루미늄,흰,갈색 틀 세로살 1.3 m 간격), 25 %: 타일 벽 + 창 하나(1.2 × 1.0 m), 35 %: 그대로(워커 무늬).
+    //   유리는 덧대지 않는다: 검은 판이 가게 셰이더의 진짜 유리와 가게 안을 가려 거리의 창이 새까맣게 보였다.
     //   문 자리(문 가운데 ±0.6 m)는 비움. 벽 앞 0.02 ~ 0.08 m(셔터 함 0 ~ 0.26 m 아래, 밤 셔터 0.1 m 뒤). 밤에 셔터 내리는 칸의 유리는 낮만(ph 2)
     let stripCells = 0;
     const stripV = [0, 0];
@@ -232,7 +233,7 @@ export function make(L) {
       const doors = sfi.filter(it => it.t === 0 && it.s[2] < 0), shut = sfi.filter(it => it.t === 1 && it.ph !== 2);
       let k = 0;
       for (const hs of sfi) {
-        if (hs.t !== 0 || hs.s[2] < 0) continue;
+        if (hs.t !== 0 || hs.s[2] < 0 || hs.stair) continue; // a stairway to the floors above has no shop front
         if (++k % 32 === 0) yield;
         const yaw = hs.yaw, ux = Mcos(yaw), uz = -Msin(yaw), nx = Msin(yaw), nz = Mcos(yaw), w = hs.s[0] + 0.4, top = hs.y;
         const sh = shut.find(q => Mhypot(q.x - hs.x, q.z - hs.z) < 1e-3 && Math.abs(q.yaw - yaw) < 1e-6);
@@ -256,15 +257,27 @@ export function make(L) {
             if (l < 0.6) continue;
             const am = (a0 + a1) / 2;
             put(0, am, 0.05, g + 0.225, [l, 0.45, 0.06], tile);
-            put(gph, am, 0.04, g + 0.45 + gh / 2, [l, gh, 0.02], SGLASS);
             const m = Mmax(1, Mround(l / 1.3));
             for (let i = 0; i <= m; i++) put(gph, a0 + l * i / m, 0.06, g + 0.45 + gh / 2, [0.05, gh, 0.05], fr);
           }
         } else {
           stripV[1]++;
           let big = null;
-          for (const [a0, a1] of segs) { const l = a1 - a0; if (l < 0.6) continue; put(0, (a0 + a1) / 2, 0.04, (g + top - 0.05) / 2, [l, top - 0.05 - g, 0.04], tile); if (!big || l > big[1] - big[0]) big = [a0, a1]; }
-          if (big && big[1] - big[0] >= 1.6 && top - g >= 2.2) { const am = (big[0] + big[1]) / 2; put(0, am, 0.065, g + 1.5, [1.3, 1.1, 0.02], fr); put(0, am, 0.075, g + 1.5, [1.2, 1.0, 0.02], SGLASS); }
+          for (const q of segs) if (q[1] - q[0] >= 1.6 && top - g >= 2.2 && (!big || q[1] - q[0] > big[1] - big[0])) big = q;
+          for (const q of segs) {
+            const [a0, a1] = q, am = (a0 + a1) / 2, l = a1 - a0, t1 = top - 0.05;
+            if (l < 0.6) continue;
+            if (q !== big) { put(0, am, 0.04, (g + t1) / 2, [l, t1 - g, 0.04], tile); continue; }
+            // The wall stands round the opening, so the shop's own window and room are seen through it.
+            const y0 = g + 1, y1 = Mmin(g + 2, t1 - 0.1), ym = (y0 + y1) / 2, side = l / 2 - 0.6;
+            put(0, am, 0.04, (g + y0) / 2, [l, y0 - g, 0.04], tile);
+            put(0, am, 0.04, (y1 + t1) / 2, [l, t1 - y1, 0.04], tile);
+            for (const e of [-1, 1]) {
+              put(0, am + e * (0.6 + side / 2), 0.04, ym, [side, y1 - y0, 0.04], tile);
+              put(0, am + e * 0.6, 0.065, ym, [0.05, y1 - y0 + 0.1, 0.03], fr);
+              put(0, am, 0.065, e < 0 ? y0 : y1, [1.2, 0.05, 0.03], fr);
+            }
+          }
         }
       }
     }

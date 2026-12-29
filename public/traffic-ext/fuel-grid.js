@@ -1,6 +1,7 @@
 // The binary stores signed int32 decimetres, so either kilometre
 // coordinate is within ±214749. Pack both into an exact JS integer.
 const cell = (x, z) => x * 524288 + z;
+export const RENDER_RADIUS = 1500;
 
 export function fuelGrid({s, n}, stride) {
   const heads = new Map();
@@ -44,5 +45,33 @@ export function fuelGrid({s, n}, stride) {
     return best < 0 ? null : {x: s[best * stride], z: s[best * stride + 1], d: distance};
   }
 
-  return {nearby, nearest};
+  // Navigation is allowed to suggest an estimated destination beyond
+  // the drawn area. Inside it, trust only sites admitted by the terrain
+  // and capacity checks. Neither the renderer nor a tow uses this lookup.
+  function direction(x, z, ev, visible) {
+    if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > 1e9 || Math.abs(z) > 1e9) return null;
+    let best = -1, distance = 3000, estimated = false;
+    function consider(i, remote = false) {
+      const offset = i * stride;
+      if (!!s[offset + 6] !== ev) return;
+      const dx = s[offset] - x, dz = s[offset + 1] - z;
+      if (Math.abs(dx) > distance || Math.abs(dz) > distance) return;
+      const d = Math.hypot(dx, dz);
+      if (remote && d < RENDER_RADIUS) return;
+      if (d < distance || (d === distance && estimated === remote && i < best)) {
+        best = i;
+        distance = d;
+        estimated = remote;
+      }
+    }
+    // The render selection can lag the player's movement. Compare
+    // current distances, not the previous frame's sorting keys.
+    for (let k = 0; k < visible.length; k++) consider(visible[k][1]);
+    if (distance > RENDER_RADIUS) nearby(x, z, i => consider(i, true), distance);
+    if (best < 0) return null;
+    const offset = best * stride;
+    return { x: s[offset], z: s[offset + 1], d: distance, bays: s[offset + 6], estimated };
+  }
+
+  return {nearby, nearest, direction};
 }

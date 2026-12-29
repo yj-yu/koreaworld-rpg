@@ -8,12 +8,12 @@ Who built KO-OP and how much, as of 2026-12-29. Thank you all. Points come only 
 
 | # | Who | Points | Share | With AI | Commits | Recognition |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4331.0 | 59.4% | 31.0% | 7278 | Pillar |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1356.3 | 18.6% | 17.6% | 2361 | Pillar |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1047.4 | 14.4% | 0.0% | 1095 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 194.6 | 2.7% | 0.0% | 58 | Core contributor |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4367.3 | 59.0% | 30.7% | 7315 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1409.5 | 19.0% | 17.0% | 2515 | Pillar |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1060.2 | 14.3% | 0.0% | 1104 | Pillar |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 200.6 | 2.7% | 0.0% | 61 | Core contributor |
 | 5 | [usingcolor](https://github.com/usingcolor) | 177.2 | 2.4% | 100.0% | 54 | Core contributor |
-| 6 | Codex | 106.4 | 1.5% | 0.0% | 89 | Core contributor |
+| 6 | Codex | 112.6 | 1.5% | 0.0% | 96 | Core contributor |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.3% | 0.0% | 11 | Thanks list |
 | 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.3% | 0.0% | 6 | Thanks list |
 | 9 | [acensia](https://github.com/acensia) | 19.8 | 0.3% | 0.0% | 14 | Thanks list |
@@ -23,12 +23,12 @@ Who built KO-OP and how much, as of 2026-12-29. Thank you all. Points come only 
 
 | # | Who | Points | Share of the week |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1426.3 | 42.7% |
-| 2 | [eetaekim](https://github.com/eetaekim) | 924.0 | 27.7% |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 562.7 | 16.8% |
-| 4 | [usingcolor](https://github.com/usingcolor) | 177.2 | 5.3% |
-| 5 | Codex | 106.4 | 3.2% |
-| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 91.1 | 2.7% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1462.5 | 42.3% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 977.2 | 28.3% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 575.5 | 16.7% |
+| 4 | [usingcolor](https://github.com/usingcolor) | 177.2 | 5.1% |
+| 5 | Codex | 112.6 | 3.3% |
+| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 97.1 | 2.8% |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.7% |
 | 8 | [acensia](https://github.com/acensia) | 19.8 | 0.6% |
 | 9 | yj-yu | 8.3 | 0.2% |
@@ -146,11 +146,11 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 - Main areas: `tests`, `public/traffic-ext`, `design-principle/changes`, `public/metro`
 - Biggest pieces of work:
+  - 2026-12-28 [50c187b](https://github.com/yj-yu/koreaworld-rpg/commit/50c187bb5316aa672098d7fb30eac3dfd9230410) Give shops outside Seoul their real names, letters and windows
   - 2026-12-24 [f3b179c](https://github.com/yj-yu/koreaworld-rpg/commit/f3b179cb5dc97cd9fc69407ac8e8ae92a8b5f12d) Put official bus stops nationwide and a per-region kit for real bus routes
   - 2026-12-24 [3abe39c](https://github.com/yj-yu/koreaworld-rpg/commit/3abe39cee2e65b3cb086403e7289026b55779e74) Stand bus shelters only where a known route calls, test the estimated service on the old OSM stops
   - 2026-12-21 [f8ebab0](https://github.com/yj-yu/koreaworld-rpg/commit/f8ebab04f50f0f5ce0493bddc58f79bb3eae8b85) Build walkable subway stations, timed trains, fare gates and transfers
   - 2026-12-27 [58ae2fe](https://github.com/yj-yu/koreaworld-rpg/commit/58ae2fe7c48e3c65f036715ed8a233119168f85b) Put more real shop names on busy streets outside Seoul
-  - 2026-12-25 [cd12ffd](https://github.com/yj-yu/koreaworld-rpg/commit/cd12ffd0943520f02d89c04827c9c761b143fe9f) River banks of Seoul: level water, ground on the terraces, real cycle paths and walks
 
 ### [Parkprogrammer](https://github.com/Parkprogrammer)
 
@@ -250,12 +250,12 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 비율 | AI와 함께 | 커밋 | 인정 |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4331.0 | 59.4% | 31.0% | 7278 | 기둥 |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1356.3 | 18.6% | 17.6% | 2361 | 기둥 |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1047.4 | 14.4% | 0.0% | 1095 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 194.6 | 2.7% | 0.0% | 58 | 핵심 기여자 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4367.3 | 59.0% | 30.7% | 7315 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1409.5 | 19.0% | 17.0% | 2515 | 기둥 |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1060.2 | 14.3% | 0.0% | 1104 | 기둥 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 200.6 | 2.7% | 0.0% | 61 | 핵심 기여자 |
 | 5 | [usingcolor](https://github.com/usingcolor) | 177.2 | 2.4% | 100.0% | 54 | 핵심 기여자 |
-| 6 | Codex | 106.4 | 1.5% | 0.0% | 89 | 핵심 기여자 |
+| 6 | Codex | 112.6 | 1.5% | 0.0% | 96 | 핵심 기여자 |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.3% | 0.0% | 11 | 감사 명단 |
 | 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.3% | 0.0% | 6 | 감사 명단 |
 | 9 | [acensia](https://github.com/acensia) | 19.8 | 0.3% | 0.0% | 14 | 감사 명단 |
@@ -265,12 +265,12 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 이번 주 비율 |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1426.3 | 42.7% |
-| 2 | [eetaekim](https://github.com/eetaekim) | 924.0 | 27.7% |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 562.7 | 16.8% |
-| 4 | [usingcolor](https://github.com/usingcolor) | 177.2 | 5.3% |
-| 5 | Codex | 106.4 | 3.2% |
-| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 91.1 | 2.7% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1462.5 | 42.3% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 977.2 | 28.3% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 575.5 | 16.7% |
+| 4 | [usingcolor](https://github.com/usingcolor) | 177.2 | 5.1% |
+| 5 | Codex | 112.6 | 3.3% |
+| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 97.1 | 2.8% |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.7% |
 | 8 | [acensia](https://github.com/acensia) | 19.8 | 0.6% |
 | 9 | yj-yu | 8.3 | 0.2% |
@@ -388,11 +388,11 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 
 - 주로 한 곳: `tests`, `public/traffic-ext`, `design-principle/changes`, `public/metro`
 - 가장 큰 작업:
+  - 2026-12-28 [50c187b](https://github.com/yj-yu/koreaworld-rpg/commit/50c187bb5316aa672098d7fb30eac3dfd9230410) Give shops outside Seoul their real names, letters and windows
   - 2026-12-24 [f3b179c](https://github.com/yj-yu/koreaworld-rpg/commit/f3b179cb5dc97cd9fc69407ac8e8ae92a8b5f12d) Put official bus stops nationwide and a per-region kit for real bus routes
   - 2026-12-24 [3abe39c](https://github.com/yj-yu/koreaworld-rpg/commit/3abe39cee2e65b3cb086403e7289026b55779e74) Stand bus shelters only where a known route calls, test the estimated service on the old OSM stops
   - 2026-12-21 [f8ebab0](https://github.com/yj-yu/koreaworld-rpg/commit/f8ebab04f50f0f5ce0493bddc58f79bb3eae8b85) Build walkable subway stations, timed trains, fare gates and transfers
   - 2026-12-27 [58ae2fe](https://github.com/yj-yu/koreaworld-rpg/commit/58ae2fe7c48e3c65f036715ed8a233119168f85b) Put more real shop names on busy streets outside Seoul
-  - 2026-12-25 [cd12ffd](https://github.com/yj-yu/koreaworld-rpg/commit/cd12ffd0943520f02d89c04827c9c761b143fe9f) River banks of Seoul: level water, ground on the terraces, real cycle paths and walks
 
 ### [Parkprogrammer](https://github.com/Parkprogrammer)
 

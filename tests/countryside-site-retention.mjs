@@ -26,14 +26,17 @@ test('signed cells preserve source order and exclude the exact edge', () => {
 const layout = sites => sites.map(s => [s.k, s.x, s.z, s.r, s.kind, s.pieces]);
 
 test('one coastal survey per visit, including crew arrivals and failed requests', async t => {
-  let reads = 0;
+  // The first crew tick also requests the separate garden registry.
+  const coast = 'country/harbours.json', garden = 'country/gardens.json';
+  const reads = [];
   const visit = { ...env, villages: { near: () => [] }, async json(file) {
-    if (++reads === 1) throw new Error('offline');
+    reads.push(file);
+    if (reads.length === 1) throw new Error('offline');
     return load(file);
   } };
   await assert.rejects(harbour.load(visit), /offline/);
   const [a, shore] = await Promise.all([people.load(visit), harbour.load(visit)]);
-  assert.equal(reads, 2);
+  assert.deepEqual(reads, [coast, coast]);
   assert.equal(a.source, shore);
   const crew = onQuays(visit, a.source);
   const raw = load('country/harbours.json');
@@ -68,7 +71,7 @@ test('one coastal survey per visit, including crew arrivals and failed requests'
   assert.ok(b.renderer);
   assert.equal(b.lamps.value, .7);
   people.away(b);
-  assert.equal(reads, 3);
+  assert.deepEqual(reads, [coast, coast, garden, coast, garden]);
 });
 
 for (const [theme, max] of [[harbour, 128], [town, 32]]) {

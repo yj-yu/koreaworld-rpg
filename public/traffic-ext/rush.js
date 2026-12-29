@@ -124,6 +124,12 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
     path.length = 0; const m = ag.motion, cv = ag.cv, n = ag.nf === e ? ag.nx : null, goal = !ag.ru ? ag.lo + (ag.lv || 0) * 1.2 : ag.rh ? ag.rh.lo : ag.lo; let d = 0, s = m[0], x = m[4], z = m[6], tx = m[7], tz = m[8];
     const put = (px, pz, hx, hz) => { const L = hypot(px - x, pz - z); if (L < .3) return; tx = (px - x) / L; tz = (pz - z) / L; d += L; x = px; z = pz; path.push([x, z, hx ?? tx, hz ?? tz, d]); }; // 옆으로 옮길 때 차체는 길 방향을 그대로 본다(hx, hz)
     let edge = e, lat = ag.lo, corner = 0;
+    // After a steering reversal, the car keeps moving toward the old
+    // lane until updateAgentPose bleeds off ag.lv at 5 m/s^2. Follow
+    // that drift until it can sustain the preview slope again.
+    const reversing = !cv && ag.ru && m[1] > 0 && ag.lv * (goal - lat) < 0;
+    const stepTime = reversing ? STEP / max(1, m[1]) : 0;
+    let sideSpeed = reversing ? ag.lv * sign(goal - lat) : 0;
     if (cv) { // 도는 중: 곡선을 따라
       const exit = cv[13] || cv[6], span = cv[6] + exit; let t = (cv[7] ? cv[6] + m[0] : m[0] - e.L + cv[6]) / span;
       for (t += STEP / span; t < 1 && d < look; t += STEP / span) { const k = 1 - t, a = cv[8] ? 2 * t * t * k : 0; put(k * k * cv[0] + 2 * t * k * cv[2] + t * t * cv[4] + a * (cv[9] || 0), k * k * cv[1] + 2 * t * k * cv[3] + t * t * cv[5] + a * (cv[10] || 0)); }
@@ -133,7 +139,15 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
       s += STEP;
       if (s > edge.L) { const f = edge === e ? n : edge === n && ag.n2e === n ? ag.n2 : null; if (!f || f === e) break; s -= edge.L; if (edge.dx1 * f.dx0 + edge.dz1 * f.dz0 < .94) { corner = 1; if (f.v === edge.u) break; } edge = f; }
       if (corner && s < 6) continue;
-      if (edge === e || !corner) lat += sign(goal - lat) * min(abs(goal - lat), STEP * SLOPE);
+      if (edge === e || !corner) {
+        let move = STEP * SLOPE;
+        if (reversing && sideSpeed < m[1] * SLOPE) {
+          const next = min(sideSpeed + 5 * stepTime, m[1] * SLOPE);
+          move = .5 * (sideSpeed + next) * stepTime;
+          sideSpeed = next;
+        }
+        lat += sign(goal - lat) * min(abs(goal - lat), move);
+      }
       if (!corner && ag.ru) { const a = laneMin(edge, ag.wid, s), b = laneRight(edge, s) - ag.wid / 2 - .3; if (b > a) lat = max(a, min(b, lat)); } // 차도 가장자리가 밀어 넣는 자리까지 셈한다
       const q = at(edge, s, q4), l = corner ? min(2.2, edge.w / 4) : lat; corner && s < 12 ? put(q[0] - q[3] * l, q[1] + q[2] * l) : put(q[0] - q[3] * l, q[1] + q[2] * l, q[2], q[3]);
     }
@@ -161,7 +175,9 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
         if (deep) { const c = parallel && front > 0 ? max(0, o.v - 2) : 0; if (c < sp) { sp = c; who = o.kind; ag._wr = o.ref; whoV = o.v; } }
         continue;
       }
-      const other = o.ref?.ru && o.ref.slot != null && !o.ref.yard; if (other && o.v < .5 && v < .5 && ag.order < o.ref.order && near > .02) continue; // 급한 차끼리 서로 기다리지 않는다
+      // 출동 중인 두 차만 순서대로 양보한다. 이미 도착한 차 뒤에는 누구나 멈춘다.
+      if (o.ref?.ru && o.ref.slot != null && !o.ref.yard && o.v < .5 && v < .5 &&
+          ag.order < o.ref.order && near > .02 && o.ref.em?.state !== 'there') continue;
       const same = parallel && o.v > .3 && (front > ag.len * .5 || !ag.cv);
       const olen = o.len + (same || o.v < 1.5 || dot < -.8 ? 0 : o.v * 1.4); // 가로지르거나 도는 안쪽으로 오는 차: 먼저 지나가려면 앞뒤로 0.7초씩은 남아야 한다
       let hit = Infinity;
@@ -209,7 +225,12 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
     for (const w of sirs) {
       const d = lt - ag.lo; if (!(abs(d) > .01) && !drift) return lt;
       const q = w.motion, dx = q[4] - m[4], dz = q[6] - m[6], a = dx * m[7] + dz * m[8], s = dz * m[7] - dx * m[8];
-      if (!w.ru && !w.pursuit || w === ag || s * d <= 0 && s * drift <= 0 || abs(a) > (ag.len + w.len) / 2 + 1 + max(0, a < 0 ? q[1] - m[1] : m[1] - q[1]) * .8 || abs(q[5] - m[5]) > LEVEL || q[7] * m[7] + q[8] * m[8] < .8) continue;
+      if (!w.ru && !w.pursuit || w === ag || s * d <= 0 && s * drift <= 0 || abs(q[5] - m[5]) > LEVEL) continue;
+      const dot = q[7] * m[7] + q[8] * m[8], span = (ag.len + w.len) / 2 + 1;
+      // Don't swing back towards an oncoming cab as its nose clears us.
+      // The tail can still sweep into the gap while the body straightens.
+      if (dot < -.9 && w.ru && !ag.cv && !w.cv && abs(a) < span && abs(s) < (ag.wid + w.wid) / 2 + .25 + .4 * abs(w.lv || 0)) return ag.lo;
+      if (dot < .8 || abs(a) > span + max(0, a < 0 ? q[1] - m[1] : m[1] - q[1]) * .8) continue;
       const room = max(0, abs(s) - (ag.wid + w.wid) / 2 - .25);
       if (s * d > 0) lt = ag.lo + sign(d) * min(abs(d), room);
       // 핸들을 반대로 돌려도 횡속도가 남는다. 옆차에 닿기 전에 멈추고 다음 프레임에 벌린다.
@@ -227,17 +248,58 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
       const gap = abs((q[4] - m[4]) * m[7] + (q[6] - m[6]) * m[8]) - (ag.len + w.len * abs(q[7] * m[7] + q[8] * m[8])) / 2; const far = 5 + 4 * (ag.rh?.n || 0); if (gap > far - .5) return 0; // 거듭 막히면 더 멀리 물러나 다른 틈을 찾는다
       ag.rhG = far - max(0, gap);
     }
-    if (!behind(ag)) return stop();
-    const d = min(m[0] - from - .1, 1.1 * dt, ag.rhG); ag.rhG -= d; if (ag.rhG < 1e-3) ag.rhG = 0; return max(0, d);
+    const d = min(m[0] - from - .1, 1.1 * dt, ag.rhG);
+    if (!behind(ag, d, dt)) return stop();
+    ag.rhG -= d; if (ag.rhG < 1e-3) ag.rhG = 0; return max(0, d);
   }
-  /** 뒤에 선 차가 없으면 참 */
-  const behind = ag => { const m = ag.motion; for (const a of agents) if (a !== ag && a.active) { const p = a.motion, x = p[4] - m[4], z = p[6] - m[6], al = x * m[7] + z * m[8]; if (al < 0 && al > -(ag.len + a.len) / 2 - .9 && abs(x * m[8] - z * m[7]) < (ag.wid + a.wid) / 2 + .2 && abs(p[5] - m[5]) < LEVEL) return false; } return true; };
+  /** 뒤에 선 차와 이번 후진에 닿을 사람을 확인한다. */
+  function behind(ag, d, dt) {
+    const m = ag.motion;
+    // A vehicle crossing the tail occupies part of the lane even if its
+    // centre is on the next lane. Keep the existing queue gap on straights.
+    function blocks(x, z, u, v, len, wid) {
+      const ax = x - m[4], az = z - m[6], al = ax * m[7] + az * m[8];
+      if (al >= 0 || al < -(ag.len + len + wid) / 2 - 1) return false;
+      const side = abs(ax * m[8] - az * m[7]);
+      if (side > (ag.wid + len + wid) / 2 + .2) return false;
+      if (abs(u * m[8] - v * m[7]) < .01) return al > -(ag.len + len) / 2 - .9 && side < (ag.wid + wid) / 2 + .2;
+      const next = clear(m[4] - m[7] * d, m[6] - m[8] * d, m[7], m[8], ag.len, ag.wid, x, z, u, v, len, wid);
+      return next < TIGHT && next < clear(m[4], m[6], m[7], m[8], ag.len, ag.wid, x, z, u, v, len, wid);
+    }
+    for (const a of agents) if (a !== ag && a.active) {
+      const p = a.motion;
+      if (abs(p[5] - m[5]) < LEVEL && blocks(p[4], p[6], p[7], p[8], a.len, a.wid)) return false;
+    }
+    // A bumper can extend over a kerb. Include pavement walkers in its path,
+    // using the same vertical separation as street-contact.js.
+    const tx = m[7], tz = m[8], x = m[4] - tx * ag.len / 2, z = m[6] - tz * ag.len / 2;
+    const ix = floor(x / OB), iz = floor(z / OB);
+    for (let i = ix - 1; i <= ix + 1; i++) for (let j = iz - 1; j <= iz + 1; j++) {
+      const cell = obAt(i, j); if (!cell) continue;
+      for (const o of cell) {
+        if (o.kind === 3 && st.car && abs(o.y - m[5]) < LEVEL) {
+          if (blocks(o.x, o.z, -Math.sin(st.car.yaw), -Math.cos(st.car.yaw), 4.8, 2)) return false;
+        }
+        if (o.ref === ag || o.ref?.rl || abs(o.y - m[5]) > 2.2) continue;
+        if (o.kind !== 1 && o.kind !== 2 && o.kind !== 4) continue;
+        const dx = o.x - x, dz = o.z - z, vx = o.vx || 0, vz = o.vz || 0;
+        const f = dx * tx + dz * tz, end = f + d + (vx * tx + vz * tz) * dt;
+        if (max(f, end) < -o.r || min(f, end) > o.r) continue;
+        const s = dx * tz - dz * tx, next = s + (vx * tz - vz * tx) * dt, side = ag.wid / 2 + o.r + TIGHT;
+        if (max(s, next) >= -side && min(s, next) <= side) return false;
+      }
+    }
+    return true;
+  }
   function give(ag, dt) {
     const m = ag.motion, w = ag.gvW || ag._wr, q = w?.motion, x = q && q[4] - m[4], z = q && q[6] - m[6], a = q && x * m[7] + z * m[8];
     if (!w?.active || !w.ru || ag.cv || m[0] < 2 || a < 0 || q[7] * m[7] + q[8] * m[8] > -.6) { ag.gvW = null; return; }
     if (!ag.gvW) { if (!(w.rhT > 1.5) || w._wr !== ag || m[1] > .3) return; ag.gvW = w; ag.gvT = 0; }
     const gap = a - (ag.len + w.len) / 2; if ((ag.gvT += dt) > 12 || gap > 14) { ag.gvW = null; return; }
-    m[1] = 0; if (gap < 9 && behind(ag)) m[0] -= min(m[0] - 1, 1.6 * dt);
+    // 물러날 수 없으면 이번 프레임에 나아간 만큼 되돌린다: 뒤가 막힌 채로 조금씩 파고들어 겹쳤다
+    const d = gap < 9 ? min(m[0] - 1, 1.6 * dt) : 0;
+    if (d > 0 && behind(ag, d, dt)) m[0] -= d; else m[0] -= m[1] * dt;
+    m[1] = 0;
   }
   const top = (ag, e) => ag.wild ? wildSpeed(e.w || 6, e.c ?? 4) : topSpeed(e.w || 6, e.c ?? 4, ag.len);
   /** 녹색이 아닌 교차로: 내가 지나갈 때 상자 안에 있을 가로지르는 차가 있으면 시속 40 km로 살피며 들어가고, 없으면 줄이지 않는다 */

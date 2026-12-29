@@ -1,5 +1,5 @@
 import { checkPage } from './catalog.js';
-import { matchesMarketText } from '../market-directory-core.js';
+import { marketTokens } from '../market-directory-core.js';
 
 // These are product bits, not fair dates, parking, or stall flags.
 // Keep records small and translate only within the selected province.
@@ -15,12 +15,12 @@ export function project(data, province, { toXZ, position }, english) {
     const enName = english(name), enPlace = place.split(' ').map(local).join(' ');
     const distance = Math.hypot(position.x - x, position.z - z);
     if (!Number.isFinite(distance)) throw Error('Invalid projected market');
-    return { name, town, place, enName, enPlace, goods, x, z, distance, tokens: null };
+    return { name, town, place, enName, enPlace, goods, x, z, distance, tokens: marketTokens(name, place, enName, enPlace) };
   }).sort((a, b) => a.distance - b.distance);
 }
 
 export function matches(rows, { town = '', mask = 0, query = '' }) {
   const terms = query.toLowerCase().normalize('NFKC').split(/\s+/).map(s => s.replace(/[-']/g, '')).filter(Boolean);
   return rows.filter(r => (!town || town === r.town) && (r.goods & mask) === mask &&
-    matchesMarketText(r, terms));
+    terms.every(term => r.tokens.includes(term)));
 }

@@ -38,7 +38,7 @@ try {
   }
   // node tests/webgpu-parity.mjs [name...]
   // A pull request draws one scene of each kind. A direct run draws all of them.
-  const only = process.argv.length > 2 ? process.argv.slice(2) : sampled ? ['roads', 'wall', 'letters', 'car', 'headlamps', 'lampShadows', 'tree', 'props', 'lake', 'riverLights', 'cityLights', 'people', 'crowd'] : [], names = (await withPage(p => p.evaluate('window.names'))).filter(n => !only.length || only.includes(n));
+  const only = process.argv.length > 2 ? process.argv.slice(2) : sampled ? ['roads', 'wall', 'letters', 'car', 'headlamps', 'lampShadows', 'tree', 'props', 'lake', 'riverLights', 'cityLights', 'lighthouse', 'people', 'crowd'] : [], names = (await withPage(p => p.evaluate('window.names'))).filter(n => !only.length || only.includes(n));
   for (const name of names) {
     const [ref, ...ports] = await Promise.all(['glsl', 'webgpu', 'webgl2'].map(m =>
       withPage(p => p.evaluate(([m, n]) => window.draw(m, n), [m, name]))));

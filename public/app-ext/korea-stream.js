@@ -88,8 +88,7 @@ export function regionalSourceSweep(project, dem, vectors, macros, empty) {
       if (outside(maps, i, j, 2 ** (14 - zoom))) dem.delete(key);
     }
     vectors.prune?.((key, tile) => tile !== empty && outside(maps, ...key.split('_').map(Number), 1));
-    const far = key => outside(bounds, ...key.split('_').map(Number), 16000);
-    for (const files of macros) files.prune?.(far);
+    for (const files of macros) files.prune?.(key => outside(bounds, ...key.split('_').map(Number), files.span || 16000));
   };
 }
 
@@ -1310,7 +1309,9 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     const at = await r.json();
     if (!at || ![at.mTiles, at.rTiles, at.xwTiles, at.regions].some(Array.isArray))
       throw Error('Invalid map catalogue');
-    const layers = catalogueLayers([at.mTiles, at.lcTiles, at.sgTiles, at.rTiles, at.xwTiles, at.psTiles]);
+    const layers = catalogueLayers([at.mTiles, at.lcTiles, at.sgTiles, at.rTiles, at.xwTiles]);
+    // Shop names lie in files of 4 km, the other layers in files of 16 km.
+    layers.push(catalogueLayers([at.shopTiles])[0]);
     const regions = (at.regions || []).map(([sido, sigungu, lat, lon, rKm]) => {
       const [x, z] = toXZ(lat, lon);
       return { sido, sigungu, lat, lon, x, z, rM: (rKm || 8) * 1e3 };
@@ -1412,16 +1413,18 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
   });
   const buildingFiles = regionFiles(true), roadFiles = regionFiles(false);
   // More shop names for the middle of cities, where the building tile was full (scripts/build-regional-shops.mjs). Without the file a street keeps its first 80.
-  const shopFiles = tileFiles(12, async (key, signal) => {
-    const r = await fetchR(assetUrl(`korea/ps_${key}.json`), signal, 240);
+  const shopFiles = tileFiles(16, async (key, signal) => {
+    const r = await fetchR(assetUrl(`korea/sn_${key}.json`), signal, 240);
     if (!r.ok) throw Error('Shop names unavailable');
     const tile = await r.json();
     deferShopPacking(shopFiles, key);
     return tile;
   });
+  shopFiles.span = 4000; // metres one file covers, for the sweep of far sources
   const moreShops = async (tx, tz) => {
-    const key = `${tx >> 5}_${tz >> 5}`, rows = hasShops(tx >> 5, tz >> 5) && (await shopFiles(key))?.[((tz & 31) << 5) | (tx & 31)];
-    return rows;
+    if (!hasShops(tx >> 3, tz >> 3)) return [];
+    const file = await shopFiles(`${tx >> 3}_${tz >> 3}`);
+    return file && (file[(tz & 7) << 3 | tx & 7] || []); // null: the file did not arrive, the chunk asks for it again
   };
   const emptyMap = {};
   async function recovered(missing) {
@@ -1573,7 +1576,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     if (!pack) return [];
     const slot = decodeBuildingSlot(pack, tx, tz, false, undefined, false, true, cachedTrade);
     if (!slot) return [];
-    const extra = shopFiles.peek(key)?.[((tz & 31) << 5) | (tx & 31)];
+    const extra = shopFiles.peek(`${tx >> 3}_${tz >> 3}`)?.[(tz & 7) << 3 | tx & 7];
     appendShopSigns(extra, tx, tz, (x, z, code, name) => {
       if (code === cachedTrade.shop || code === cachedTrade.alternate)
         slot.signs.push([x, z, 0, code, name]);

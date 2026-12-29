@@ -38,7 +38,9 @@ export async function checkCameras(cases, { readSingleRange } = {}) {
 
   // Points are [x, z, outwardX, outwardZ, standingY] in the architect's
   // local frame. A rotation baked into a model must not be applied twice.
-  for (const [id, { doors, posts = [], baked, open, distance = 1.5 }] of Object.entries(cases)) {
+  for (const [id, primary] of Object.entries(cases)) {
+    const { posts = [], baked, otherEntrances = [] } = primary;
+    const entrances = [primary, ...otherEntrances];
     const site = lm.get(id), surface = await (readSingleRange ?? readSurfaces)(id);
     // A previous update may have evicted the next pair of buildings.
     // ensureNear can request both, even when only one door is under test.
@@ -74,16 +76,20 @@ export async function checkCameras(cases, { readSingleRange } = {}) {
       assert.equal(site.collF,3);
       if (posts.length) covered(posts[0],.12,2,false,camera);
     }
-    for (const p of doors) {
-      for (const d of new Set([1.5,distance]))
-        for (const pitch of [.12,.28,.55,.80]) covered(p,pitch,d);
-      const outside = arm(p,.08,1.5,true);
-      assert.ok(outside.length > (open?.min || 6.99) && outside.gap > 0, 'obstructed square '+[id,p,outside.length]);
-      for (const angle of open?.roof || []) covered(p,angle,1.5,true);
-    }
-    for (const p of open?.passages || []) {
-      const through = arm(p,.08,1.5,false);
-      assert.ok(through.length > 6.99 && through.gap > 0, 'closed passage '+[id,p,through.length]);
+    // A second door can face an open ramp while the first looks into
+    // a narrow courtyard. Reuse the mesh and the same terrain update.
+    for (const { doors, open, distance = 1.5 } of entrances) {
+      for (const p of doors) {
+        for (const d of new Set([1.5,distance]))
+          for (const pitch of [.12,.28,.55,.80]) covered(p,pitch,d);
+        const outside = arm(p,.08,1.5,true);
+        assert.ok(outside.length > (open?.min || 6.99) && outside.gap > 0, 'obstructed square '+[id,p,outside.length]);
+        for (const angle of open?.roof || []) covered(p,angle,1.5,true);
+      }
+      for (const p of open?.passages || []) {
+        const through = arm(p,.08,1.5,false);
+        assert.ok(through.length > 6.99 && through.gap > 0, 'closed passage '+[id,p,through.length]);
+      }
     }
     for (const [x,z,u,v,y] of posts) {
       const post = world(x,y,z);
@@ -98,7 +104,7 @@ export async function checkCameras(cases, { readSingleRange } = {}) {
     if (y === ground) ground += 10;
     lm.update(site,null,0,true);
     assert.notEqual(site.y,y);
-    covered(doors[0],.28,1.5);
+    for (const { doors } of entrances) covered(doors[0],.28,1.5);
     console.log(id,rays,readSingleRange ? 'camera probes, minimum gap' : 'camera probes at both ranges, minimum gap',nearest.toFixed(3));
   }
   lm.dispose();

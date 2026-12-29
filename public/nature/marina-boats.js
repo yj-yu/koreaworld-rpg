@@ -16,7 +16,7 @@ export const sites = (D, x, z, r) => D.filter(s => hypot(s.x - x, s.z - z) < r +
 // stations of the hull from the stern to the bow: [place, half beam at the deck, half beam at the water, height of the deck], shares of length, beam, freeboard
 const HULL = [[0, .43, .38, .9], [.3, .49, .43, .92], [.55, .49, .38, .98], [.73, .41, .26, 1.08], [.87, .27, .12, 1.19], [.96, .11, .03, 1.29], [1, .015, .01, 1.35]];
 /** One boat in the frame of F and N: stern at 0, bow along +x, water at y 0. L length, B beam, kind m, c, s or o */
-export function boat(F, N, L, B, kind, h) {
+export function boat(F, N, L, B, kind, h, openHelm = false) {
   const c = kind === 'c', fb = min(1.7, max(.55, L * (kind === 'o' ? .09 : .105))), col = h(1) < .75 ? WHITE : CREAM, line = STRIPE[Math.floor(h(2) * 5)], hull = kind === 's' && h(3) < .4 ? BLUE : col;
   const S = HULL.map(([t, a, w, y]) => c && t > .8 ? [t * L, B * (t === 1 ? .3 : .44), B * (t === 1 ? .2 : .36), y * fb * .92] : [t * L, a * B, w * B, y * fb]);
   for (let i = 0; i + 1 < S.length; i++) for (const e of [1, -1]) {
@@ -50,7 +50,12 @@ export function boat(F, N, L, B, kind, h) {
     house(L * .3, L * .74, B * .56, y, .55, L * .1, .5, .3);
     const H = L * 1.25; F.bar([L * .56, y, 0], [L * .56, y + H, 0], .08, .05, 5, STEEL); F.bar([L * .55, y + 1.35, 0], [L * .1, y + 1.3, 0], .13, .1, 5, h(4) < .5 ? CANVAS : [.7, .69, .65], 1);
     N.bar([L * .98, fb * 1.34, 0], [L * .56, y + H * .97, 0], .012, .012, 3, STEEL); N.bar([.05, fb * .9, 0], [L * .56, y + H * .97, 0], .012, .012, 3, STEEL);
-  } else { N.box(L * .42, y, 0, .5, .75, B * .3, col); N.box(L * .52, y + .5, 0, .06, .5, B * .55, GLASS); N.box(L * .36, y, 0, .45, .4, B * .5, SEAT); }
+  } else {
+    // The boardable yacht needs knee room behind the dashboard.
+    const depth = openHelm ? .08 : .5;
+    N.box(L * .42 + (.5 - depth) / 2, y, 0, depth, .75, B * .3, col);
+    N.box(L * .52, y + .5, 0, .06, .5, B * .55, GLASS); N.box(L * .36, y, 0, .45, .4, B * .5, SEAT);
+  }
   if (kind === 'm' || kind === 'o') { const n = L > 10 ? 0 : 1; if (n) { N.box(-.22, .1, 0, .4, fb + .25, .36, [.13, .14, .15]); } } // outboard engine
   if (kind !== 'o' && !c) for (const e of [1, -1]) { // bow rail
     const P = [[L * .73, S[3][3], S[3][1] * .92 * e], [L * .87, S[4][3], S[4][1] * .88 * e], [L * .985, S[6][3], 0]]; for (let i = 0; i < 2; i++) N.bar([P[i][0], P[i][1] + .55, P[i][2]], [P[i + 1][0], P[i + 1][1] + .5, P[i + 1][2]], .02, .02, 3, STEEL); for (const p of P.slice(0, 2)) N.box(p[0], p[1], p[2], .035, .55, .035, STEEL); }

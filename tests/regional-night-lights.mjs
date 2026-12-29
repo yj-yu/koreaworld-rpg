@@ -67,7 +67,7 @@ for (const [k, model, fin, cnt, isBus] of TM.agentSpec) {
   im.material.onBeforeCompile(shader);
   const L = shader.uniforms.uLens.value;
   assert.ok(L?.length === 8 && L.every(Number.isFinite), k);
-  assert.equal(L[3], cnt, k + ' excludes parked and disabled slots');
+  assert.equal(L[3], L[7] ? 2048 : 0, k + ' lights every car that drives; parked ones are told apart by pkd');
   assert.ok(shader.fragmentShader.includes('vNose>0.?uLens[0].xyz:uLens[1].xyz'), k + ' front/rear');
   const lenses = Array.from({ length: 4 }, () => new THREE.Box3());
   let zM = 0, lampZ = [[9, -9], [9, -9]];

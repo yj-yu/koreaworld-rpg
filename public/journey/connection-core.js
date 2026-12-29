@@ -152,6 +152,15 @@ export function connections(data,area,position,translate=identity,hubLabel=trans
 }
 
 export function filterConnections(pairs,{query='',hub='',terminal='',category='',day=1,back=0,both=false,exact=false,timed=false}={}) {
+  // A station and a stop on another route can each match half of a
+  // school name. Prefer the complete campus label when one exists.
+  if (query && pairs[0]?.site.type==='school') {
+    const name = fold(query);
+    if (name.endsWith('학교')) {
+      const exactNames = pairs.filter(pair=>fold(pair.site.name)===name);
+      if (exactNames.length) pairs = exactNames;
+    }
+  }
   // Classify each word once. Only Latin tokens need translated labels.
   const tokens = query.trim().split(/\s+/).map(fold).filter(Boolean)
     .map(q=>({q,digit:/^\d+$/.test(q) ? q[0] : '',latin:/[a-z]/.test(q)}));
@@ -182,6 +191,8 @@ export function filterConnections(pairs,{query='',hub='',terminal='',category=''
 
 // A berth on water or the centre of an airport building is not a boarding point.
 export function targets(pair,leg,back) {
+  // The education register gives a reference point, never a school gate.
+  if (pair.site.type==='school') return [['승차 정류장',leg.board],['하차 정류장',leg.alight]];
   const [from,to] = back ? [pair.site,pair.terminal] : [pair.terminal,pair.site];
   return [['승차 정류장',leg.board],['하차 정류장',leg.alight],['목적지',to],['출발지',from]]
     .filter(([,p])=>p.type!=='ferry' && p.type!=='airport');

@@ -332,6 +332,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
     const dm = ov?.[13] & ~fitted?.replaced;
     const wc = ov ? os(3) : lin(palaceGate ? PALETTE[4] : gw ? PALETTE[15].map(v => v - r * .05) : pal[fl(r * pal.length)].map((v, i) => clamp(v * tv0 + (i - 1) * tw, 0, 1)));
     const ovDet = ov && ov[12] < 4 ? (5 + ov[12]) * 1e3 : 0;
+    const plainDet = ovDet || undefined; // a registered wall keeps its own material on its parapet and bands, where the colour alone would turn it into brick or cladding
     let rc = ov && ov[6] >= 0 ? os(6) : lin(palaceGate ? PALETTE[5] : rp ? rp.map(v => min(1, v * jt(hr(7, 7)))) : TB[3][k == 2 && r > .35 ? 1 + fl(rnd(round(cz), 7) * 2) : r > .7 ? 3 : 0]);
     const W = glass ? glassB : wallB, b0w = PROFILE[12][k];
     const bay = (dm >> 12 & 255) / 10 || (glass || k == 6 && h >= 12 ? 1.6 : b0w < 0 ? -b0w : b0w * (.8 + .35 * hr(13, 13)));
@@ -505,9 +506,9 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
       }
       if (detailFacade) {
         const cc = mul(dm & 1 ? ac0 : glass ? TB[11] : wf, shade);
-        eq(wallB, facadeTop, top, cc);
+        eq(wallB, facadeTop, top, cc, plainDet);
         if (dm) {
-          const ac = mul(ac0, shade), ew = (a, b, o, y0, y1) => edgeQuad(wallB, a, b, o, y0, y1, ac);
+          const ac = mul(ac0, shade), ew = (a, b, o, y0, y1) => edgeQuad(wallB, a, b, o, y0, y1, ac, plainDet);
           // Registered near-only entrance trim, baked in worker-tables. No shop signs or extra colliders.
           if (dm >>> 20) for (const [t, o, y, w, h, d, c] of TB[20]?.[dm >>> 20]?.[i] || []) {
             if (d) {
@@ -525,8 +526,8 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
           return d < 1e-3 || d > .15 || t < 0 || t > L;
         }) && DQ.push([PROFILE[10].map(t => ep(t, -.05)), () => {
           const pts = AR[1].flatMap((t, i) => ep(t, i < 2 ? .01 : -.15)), t1 = top + 1, qP = [xi, zi, xj, zj, ...AR[5].flatMap(t => ep(t, -.15))];
-          wq(detB, ...pts.slice(0, 4), top - .1, t1, nx, nz, cc);
-          wq(detB, ...pts.slice(4), top, t1, -nx, -nz, cc);
+          wq(detB, ...pts.slice(0, 4), top - .1, t1, nx, nz, cc, plainDet);
+          wq(detB, ...pts.slice(4), top, t1, -nx, -nz, cc, plainDet);
           quad(detB, AR[2].map(i => [pts[i], t1, pts[i + 1]]), 0, 1, 0, mul(cc, 1.1 / shade));
           PG ? PG.pts.push(...qP) : coll.push(PG = mkC(qP, x0, z0, x1, z1, t1, { bx: x0, bz: z0, in: 1 }));
         }, top]);

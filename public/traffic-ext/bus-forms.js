@@ -86,7 +86,7 @@ export function createBusForms({ THREE, buses, base, makeIM, material, geo, pack
       for (const [k, tag] of [['near', ''], ['std', '-std'], ['far', '-far']]) {
         await turn();
         const g = p.getGeo(p.models[k]); S.fit ||= hull(g); g.busRows = F.route === false ? [0, 0] : [0, MAX]; g.busAt = F.at; g.cabOf = shapes[0]?.g;
-        shapes.push({ g, tag, mat: material(g, 'traffic-' + F.name) });
+        shapes.push({ g, tag, mat: material(g, 'traffic-' + F.name, tag === '-far') });
       }
       await turn();
       let t = performance.now();

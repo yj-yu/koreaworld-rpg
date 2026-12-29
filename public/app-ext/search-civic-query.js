@@ -1,17 +1,27 @@
 // Match the whole query so typing part of a name never starts a tile read.
 const nearby = /^(?:nearest|closest|nearby|near me|near)\s+|\s+(?:near me|nearby|near here|around here)$|^(?:근처|주변|가까운)\s*|\s*(?:근처|주변|가까운\s*곳)$/;
 
-export function civicKinds(q) {
-  if (typeof q !== 'string' || q.length > 64) return [];
+function serviceText(q) {
+  if (typeof q !== 'string' || q.length > 64) return {};
   let text = q.normalize('NFC').trim().toLowerCase().replace(/\s+/g, ' ');
   const original = text;
   for (let i = 0; i < 2; i++) text = text.replace(nearby, '').trim();
-  const scoped = text !== original;
-  text = text.replace(/^(?:a|an|the) /, '');
+  return { text: text.replace(/^(?:a|an|the) /, ''), scoped: text !== original };
+}
+
+export function parkingKind(q) {
+  const { text } = serviceText(q);
+  if (/^(?:무료 ?(?:공영 ?)?주차장|free (?:public )?(?:parking(?: lot)?|car park))$/.test(text)) return 'free';
+  if (/^(?:(?:공영 ?)?주차장|(?:public )?(?:parking(?: lot)?|car park))$/.test(text)) return 'public';
+  return null;
+}
+
+export function civicKinds(q) {
+  const { text, scoped } = serviceText(q);
   // Keep ordinary name searches intact. Only an explicit nearby request
   // opts into the named regional pages.
   if (scoped) {
-    if (/^(?:도서관|library|libraries)$/.test(text)) return ['library'];
+    if (/^(?:(?:농어촌 ?)?체험 ?마을|(?:farm|rural) experience villages?)$/.test(text)) return ['village'];
     if (/^(?:박물관|museums?)$/.test(text)) return ['museum'];
     if (/^(?:관광 ?안내소|tourist information (?:cent(?:er|re)|office)s?)$/.test(text)) return ['touristinfo'];
     if (/^(?:(?:자연 ?)?휴양림|(?:natural )?recreation(?:al)? forests?)$/.test(text)) return ['forest'];
@@ -26,5 +36,25 @@ export function civicKinds(q) {
   if (/^(?:경찰|경찰관서|police)$/.test(text)) return ['police', 'police_hq'];
   if (/^(?:소방(?:서|기관)?|119 ?(?:안전센터|지역대)|fire station|fire department)$/.test(text)) return ['fire'];
   if (/^(?:보건(?:소|지소|진료소|기관)|(?:public )?health cent(?:er|re)|public health clinic)$/.test(text)) return ['health_center'];
+  // Only explicit categories. Keep place names and campus searches on
+  // their existing paths, including e.g. 학교면 and 대학교.
+  if (/^(?:학교|schools?)$/.test(text)) return ['school'];
+  if (/^(?:초등학교|초교|(?:elementary|primary) schools?)$/.test(text)) return ['초등학교'];
+  if (/^(?:중학교|middle schools?)$/.test(text)) return ['중학교'];
+  if (/^(?:고등학교|고교|high schools?)$/.test(text)) return ['고등학교'];
+  if (/^(?:도서관|library|libraries)$/.test(text)) return ['library'];
   return [];
+}
+
+// Keep the GPS label intact for travel and history. In English, separate a
+// numbered lot from the town and translate its location hint independently.
+export function parkingTitle(name, translate) {
+  const part = text => translate(text, 'place').replace(/ \([^()]*[가-힣][^()]*\)$/, '');
+  const hint = /^(.+?)\s*\(([^()]+)\)$/.exec(name);
+  const main = (hint?.[1] || name).trim();
+  const number = /^(.*?)\s*제\s*(\d+)\s*공영주차장$/.exec(main);
+  const title = number
+    ? [number[1] && part(number[1]), 'Public Parking No. ' + number[2]].filter(Boolean).join(' ')
+    : part(main.replace(/(\S)공영주차장$/, '$1 공영주차장'));
+  return hint ? title + ' (' + part(hint[2]) + ')' : title;
 }

@@ -10,12 +10,40 @@ const shops=new URL('../../public/app-ext/north-fronts.js',import.meta.url).href
 const pohang=new URL('../../public/app-ext/north-pohang.js',import.meta.url).href;
 const jangchon=new URL('../../public/app-ext/north-jangchon.js',import.meta.url).href;
 const samjiyon=new URL('../../public/app-ext/north-samjiyon.js',import.meta.url).href;
+const haeju=new URL('../../public/app-ext/north-haeju-hotel.js',import.meta.url).href;
 const seafront=new Set(['497,-937','497,-936','498,-936']);
 export function facade(atlas,tx,tz) {
   if((tx===236 || tx===237) && tz===-940)return samjiyon;
   if(atlas.fronts.some(([x,z])=>x===tx && z===tz))return shops;
+  if(tx===-225 && tz===-106)return haeju;
   if(tx===-201 && tz===-316)return jangchon;
   return seafront.has(tx+','+tz)?pohang:homes;
+}
+
+// Draw the hotel from its own packed record on the local terrain.
+// Adjacent cells must keep their previous wall selection.
+async function verifyHotel(w,atlas,build,tx,tz,url,x,z,height,windows){
+  assert.equal(w.north.walls(tx,tz),url);
+  for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    const walls=w.north.walls(tx+i,tz+j);
+    assert.equal(walls,facade(atlas,tx+i,tz+j));
+    assert.notEqual(walls,url);
+  }
+  const {buildings}=decodeChunk((await w.buildChunk(tx,tz)).raw);
+  const match=buildings.filter(({pts})=>Math.hypot(pts[0]-x,pts[1]-z)<.17);
+  assert.equal(match.length,1);
+  const [hotel]=match;
+  assert.ok(hotel.hEst && hotel.h===height && hotel.k===3);
+  const dem=await w.buildTerrain(tx>>1,tz>>1);
+  const raw=encodeChunk(tx,tz,match,[]);
+  const near=await build(raw,dem,url,'near');
+  const mid=await build(raw,dem,url,'mid');
+  assert.deepEqual(near.wall,mid.wall);
+  assert.equal(near.coll.length,1);
+  assert.equal(near.coll[0].win,windows);
+  assert.equal(near.wall.detail.filter(n=>n===7020).length,windows*4);
+  assert.ok(!mid.coll&&!mid.det);
+  console.log('Hotel windows',tx,tz,windows);
 }
 
 // Keep the separate seafront finish on its three actual cells. Compare
@@ -149,6 +177,7 @@ export async function verifyCounters(w,atlas,manifest) {
       assert.equal(out?.type,'built',out?.message);
       return out;
     };
+    await verifyHotel(w,atlas,render,-225,-106,haeju,-112141,-52683.4,18,175);
     await verifyPohang(w,render);
     await verifyJangchon(w,atlas,render);
     for(const [tx,tz,rows] of counters) {

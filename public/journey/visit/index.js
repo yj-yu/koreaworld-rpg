@@ -1,11 +1,12 @@
 // What a visitor can do at the sights outside Seoul. city-discovery.js loads this near one of SITES and calls step() twice a second.
 // One word on arrival, then the F prompt opens the list; the stands stand in the world. Nothing stays on the screen.
 import { createKit, byHand, L } from './kit.js';
+import { HANBOK } from './core.js';
 import { visitLookup } from './nearby.js';
 import { WALKS } from './heritage-walks.js';
 import { createSurf } from './surf.js';
 import { createSunrise } from './sunrise.js';
-import { createHanbok } from './hanbok.js';
+import { createHanbok, localHanbok } from './hanbok.js';
 import { createArchery } from './archery.js';
 import { createPhoto } from './photo.js';
 import { createTour } from './tour.js';
@@ -21,7 +22,12 @@ const CSS = `#visit-bow{position:fixed;inset:0;pointer-events:none;z-index:5}#vi
 export function createVisit(o) {
   const { G, toXZ } = o, lookup = o.visitSites || visitLookup(toXZ); let site = null, kit = null, acts = [], since = 0, seen = false, quiet = false, lx = 0, lz = 0, still = 0;
   if (!document.getElementById('visit-css')) { const c = document.createElement('style'); c.id = 'visit-css'; c.textContent = CSS; document.head.append(c); }
-  const names = () => acts.map(a => L(a.name));
+  // One listener for the visit module. The rental can outlive the rack, but cannot pass to another body.
+  globalThis.addEventListener?.('koop:body', () => {
+    if (localHanbok(G.st.costume)) G.st.costume = null;
+  });
+  const offered = () => acts.filter(a => a.available !== false);
+  const names = () => offered().map(a => L(a.name));
   function enter(s) {
     if (s.walk != null) {
       const [area, ...stops] = WALKS[s.walk];
@@ -37,21 +43,34 @@ export function createVisit(o) {
   }
   function leave() { for (const a of acts) try { a.dispose?.(); } catch (e) { console.warn('[visit]', e); } kit.dispose(); site = kit = null; acts = []; }
   function open() {
-    seen = true; const P = G.st.pos; G.interact.show(`${site.name}에서 할 일`, byHand('고르면 지도에 표시해요. 표지판 앞에서 F를 눌러 시작해요', '고르면 지도에 표시해요. 표지판 앞에서 단추를 눌러 시작해요'), acts.map(a => { const d = Math.hypot(a.at.x - P.x, a.at.z - P.z); return [`${a.icon} ${a.name}`, a.id === 'surf' ? a.hint : [L(a.hint), d > 30 && a.id !== 'tour' ? `${Math.round(d / 10) * 10} m` : ''].filter(Boolean).join(', '), () => go(a)]; }));
+    seen = true; const P = G.st.pos; G.interact.show(`${site.name}에서 할 일`, byHand('고르면 지도에 표시해요. 표지판 앞에서 F를 눌러 시작해요', '고르면 지도에 표시해요. 표지판 앞에서 단추를 눌러 시작해요'), offered().map(a => { const d = Math.hypot(a.at.x - P.x, a.at.z - P.z); return [`${a.icon} ${a.name}`, a.id === 'surf' ? a.hint : [L(a.hint), d > 30 && a.id !== 'tour' ? `${Math.round(d / 10) * 10} m` : ''].filter(Boolean).join(', '), () => go(a)]; }));
   }
   function go(a) {
+    if (a.available === false) return;
     const P = G.st.pos; if (a.id === 'tour') return void a.start(); if (a.id === 'surf') return void kit.say('🌊 바다 쪽으로 걸어가면 돼요'); const d = Math.hypot(a.at.x - P.x, a.at.z - P.z);
     if (d < 9 && a.start) { setTimeout(() => a.start(), 60); return; } if (G.map) G.map.dest = { x: a.at.x, z: a.at.z, label: a.name }; kit.say(`🧭 ${a.name}: 지도에 표시했어요`);
   }
   function near(x, z, out) {
-    if (!site || !kit.afoot()) return; for (const a of acts) a.near?.(out); if (G.st.seat || !acts.length) return;
-    if (G.st.sink > .02) return; if (!seen && since > 3 && since < 60 || still > 6) out.push({ kind: 'visit-list', x, z, d: 4, r: 9, low: 1.5, icon: '🧭', label: `여기서 할 일 ${acts.length}가지`, run: open });
+    if (!site || !kit.afoot()) return;
+    let n = 0;
+    for (const a of acts) if (a.available !== false) { ++n; a.near?.(out); }
+    if (G.st.seat || !n) return;
+    if (G.st.sink > .02) return; if (!seen && since > 3 && since < 60 || still > 6) out.push({ kind: 'visit-list', x, z, d: 4, r: 9, low: 1.5, icon: '🧭', label: `여기서 할 일 ${n}가지`, run: open });
   }
   let asked = false;
   return {
     step(x, z) {
       if (!asked && G.interact?.register) { asked = true; G.interact.register({ near }); }
-      const s = lookup(x, z, site ? 120 : 0); if (site && s !== site && (!s || Math.hypot(site.x - x, site.z - z) > site.r + 60)) leave(); if (!site && s) enter(s); if (!site) { const c = G.st.costume; if (c && Math.hypot(x - c.from.x, z - c.from.z) > 3200) { G.st.costume = null; o.toast?.('👘 멀리 나와서 한복을 반납했어요'); } return; }
+      const s = lookup(x, z, site ? 120 : 0); if (site && s !== site && (!s || Math.hypot(site.x - x, site.z - z) > site.r + 60)) leave(); if (!site && s) enter(s);
+      // A direct arrival can skip all ground between sights. A site with a rack checks the distance itself.
+      if (!site?.do.hanbok) {
+        const c = G.st.costume;
+        if (localHanbok(c) && Math.hypot(x - c.from.x, z - c.from.z) > HANBOK.away) {
+          G.st.costume = null;
+          o.toast?.('👘 멀리 나와서 한복을 반납했어요');
+        }
+      }
+      if (!site) return;
       since += .5; still = Math.hypot(x - lx, z - lz) < .4 ? still + .5 : 0; lx = x; lz = z; for (const a of acts) try { a.step?.(); } catch (e) { console.warn('[visit]', a.id, e); } kit.props.step(x, z);
       if (!quiet && since > 5 && kit.afoot()) { quiet = true; o.toast?.(`📍 ${site.name}에서 할 수 있어요: ${names().join(', ')}`); }
     },

@@ -13,7 +13,7 @@ const full = JSON.parse(text('app-ext/regional-index.json'));
 const leaf = hash => text('korea/regional-pages/' + hash + '.json');
 const manifest = { chunkSize: 500, chunks: {} };
 const examples = [
-  ['library', '근처 도서관', 'libraries near me'],
+  ['village', '근처 체험마을', 'rural experience villages near me'],
   ['museum', '주변 박물관', 'nearest museum'],
   ['touristinfo', '가까운 관광 안내소', 'closest tourist information centre'],
   ['forest', '자연휴양림 주변', 'nearby recreation forests'],
@@ -26,8 +26,8 @@ test('named categories require an explicit near phrase and a complete type', () 
     assert.deepEqual(civicKinds(ko.normalize('NFD')), [kind]);
     assert.deepEqual(civicKinds(en.toUpperCase()), [kind]);
   }
-  for (const text of ['도서관', 'museum', 'library', 'tourist information center', '근처 도서관앞', '주변 도서관역',
-    'nearby forest', '근처 휴양림 공원', 'temple library nearby', '가까운사', 'near the museum entrance']) {
+  for (const text of ['체험마을', 'museum', 'village', 'tourist information center', '근처 체험마을앞', '주변 도서관역',
+    'nearby forest', '근처 휴양림 공원', 'temple village nearby', '가까운사', 'near the museum entrance']) {
     assert.deepEqual(civicKinds(text), []);
   }
 });
@@ -58,7 +58,7 @@ test('Korean and English nearby requests reach the same named rural places', asy
   const world = { ...manifest };
   let first = true;
   const anchors = {
-    library: [131465, -90276, '고성군립간성도서관'],
+    village: [131128, -97778, '거진어촌체험휴양마을'],
     museum: [85722, -71267, '양구백자박물관'],
     touristinfo: [143833, -64732, '해맞이 관광안내소'],
     forest: [146749, -54857, '송이밸리자연휴양림'],
@@ -79,20 +79,20 @@ test('Korean and English nearby requests reach the same named rural places', asy
   }
 });
 
-test('real directory keeps all library pages that can contribute near overlapping corners', async t => {
+test('real directory keeps all village pages that can contribute near overlapping corners', async t => {
   const calls = offline(t);
-  const groups = directory.groups.library[0].map(box => JSON.parse(leaf(box[4])));
-  // Include both four-box intersections and a boundary where three leaves
-  // really are needed. The reference scans every source point.
-  const targets = [[98500, 188200], [99800, 263400], [97000, 263380], [99400, 263294]];
+  const groups = directory.groups.village[0].map(box => JSON.parse(leaf(box[4])));
+  // The three boxes overlap here, but only the first and third contain
+  // reachable destinations. Compare with a scan of every source point.
+  const targets = [[36000, 147250], [36000, 146189], [36000, 152977], [28740, 148000]];
   for (const [x, z] of targets) {
     calls.length = 0;
     const dist = ([, a, b]) => (a - x) ** 2 + (b - z) ** 2;
     const ranked = groups.flat().filter(row => dist(row) <= 5000 ** 2)
       .sort((a, b) => dist(a) - dist(b)).slice(0, 14);
-    const rows = await civicSearch('근처 도서관', { x, z }, manifest);
+    const rows = await civicSearch('근처 체험마을', { x, z }, manifest);
     assert.deepEqual(rows, ranked.map(row => toRow(row, directory.sources)));
-    assert.ok(calls.length <= 4);
+    assert.ok(calls.length <= 3);
     assert.ok(calls.reduce((sum, row) => sum + row.bytes, 0) <= 65536);
   }
 });
@@ -140,7 +140,7 @@ test('a superseded directory read cannot start a page request', async t => {
     ctl.abort();
     return new Response(directoryText);
   });
-  const rows = await civicSearch('근처 도서관', { x: 98000, z: 263380 }, { ...manifest }, ctl.signal);
+  const rows = await civicSearch('근처 체험마을', { x: 36000, z: 147250 }, { ...manifest }, ctl.signal);
   assert.deepEqual(rows, []);
   assert.equal(calls, 1);
 });
@@ -161,7 +161,7 @@ test('oversized combined page responses fail even with no Content-Length', async
 
 test('new layouts must prove a three-page bound without dropping exact ties', () => {
   const hash = 'e'.repeat(20);
-  const nearby = { ...full.nearby, library: Array(4).fill([0, 0, 0, 0, hash]) };
+  const nearby = { ...full.nearby, village: Array(4).fill([0, 0, 0, 0, hash]) };
   assert.throws(() => nearbyDirectory(nearby, full.sources, h => h === hash
-    ? JSON.stringify([['경계도서관', 0, 0, 'library']]) : leaf(h)), /budget/);
+    ? JSON.stringify([['경계체험마을', 0, 0, 'village']]) : leaf(h)), /budget/);
 });

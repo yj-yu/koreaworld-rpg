@@ -214,13 +214,14 @@ export function createPursuit(ctx) {
   // 차단선은 플레이어가 30 m 넘게 지나쳤거나 40초가 지났을 때, 앞질러 간 순찰차는 플레이어가 25 m 넘게 뒤에 있을 때 보이지 않으면
   //   제자리에서 돌아선다(양방향 길만, 일방통행은 다음 갈림길에서 돈다)
   // 골목에서는 건물 너머에 있는 플레이어 쪽으로 곧장 몰지 않고 길을 따라간다
-  const walled = m => !clearLine(m[4], m[6], plX, plZ, Mmax(m[5], plY) + 1);
+  // 멀리서 잠깐 트인 틈으로 길을 벗어나면 담과 단차에 걸려 다시 못 나왔다: LANE_FREE m 안에서만 곧장 몬다
+  const LANE_FREE = 40, walled = m => !clearLine(m[4], m[6], plX, plZ, Mmax(m[5], plY) + 1);
   function policeTurn(ag, m, px, pz, d2) {
     if (ag.rb) {
       if ((!ag.pursuit || T() > ag.rb || (px - m[4]) * ag.edge.dx1 + (pz - m[6]) * ag.edge.dz1 > 30) && unseen(m[4], m[6], px, pz) && !inShot(ag)) { ag.rb = 0; m[2] = 0; }
       return;
     }
-    if (!ag.fr && freeOk && ag.pursuit && m[2] <= 0 && !ag.skid && ag !== R() && d2 < FREE_IN * FREE_IN && Mabs(m[5] - plY) < 2 && ag.edge?.tun?.(m[4], m[6]) == null && !(lane && walled(m))) {
+    if (!ag.fr && freeOk && ag.pursuit && m[2] <= 0 && !ag.skid && ag !== R() && d2 < FREE_IN * FREE_IN && Mabs(m[5] - plY) < 2 && ag.edge?.tun?.(m[4], m[6]) == null && !(lane && (d2 > LANE_FREE * LANE_FREE || walled(m)))) {
       ag.fr = 1; ag.frA = 0; ag.frT = 0; return;
     }
     if (ag.fr || m[2] > 0 || ag.uT > T() || d2 > 250000 || ag.cv || ag === R() || (px - m[4]) * m[7] + (pz - m[6]) * m[8] > -25 || !unseen(m[4], m[6], px, pz) || inShot(ag)) return;

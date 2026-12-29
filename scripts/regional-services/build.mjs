@@ -138,6 +138,20 @@ const districts = directoryRows.map(([province]) => [province]);
 const alternate = encode({ version: 1, initials, sources, areas: areas.names, districts });
 if (Buffer.byteLength(alternate) > 32768) throw Error('Initial index exceeds 32 KiB');
 save(new URL('app-ext/regional-initials.json', root), alternate);
+// Direct school/library searches reuse these exact pages. Avoid loading
+// the national name ranges or directories for unrelated kinds.
+const education = encode({ school: nearby.school, library: nearby.library, areas: areas.names });
+if (Buffer.byteLength(education) > 8192) throw Error('Education index exceeds 8 KiB');
+// An overlap of expanded boxes contains the largest left and top
+// coordinates of its members. Check these corners, not sampled towns.
+for (const boxes of [nearby.school, nearby.library]) {
+  for (const [x] of boxes) for (const [, z] of boxes) {
+    const count = boxes.filter(([l, t, r, b]) =>
+      l <= x && x <= r + 10000 && t <= z && z <= b + 10000).length;
+    if (count > 4) throw Error('Education query exceeds four pages');
+  }
+}
+save(new URL('app-ext/regional/education.json', root), education);
 const facilities = nearbyDirectory(nearby, sources, hash =>
   readFileSync(new URL(hash + '.json', pages), 'utf8').replaceAll('\r\n', '\n'));
 save(new URL('app-ext/regional/nearby-index.json', root), facilities);

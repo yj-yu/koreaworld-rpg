@@ -1,0 +1,7 @@
+{ "buildings": [
+  {"id":"-8_2/41","at":[-3605.8,1198.6],"n":"엘리트빌딩","wall":"#4a6a7c","roof":"#8f908d","accent":"#2b3a44","style":"glass","detail":[],"floors":15,"bayWidth":1.4,"estimated":["bayWidth","roof","floors"],"source":"photographs of the 2020s found by a picture search on Naver, looked at 2026-12-28; road view of June 2026 (Kakao Map), looked at 2026-12-28"},
+  {"id":"-8_2/49","at":[-3594.1,1153.5],"n":"신촌로터리 뒤 호텔 건물","wall":"#b1a598","roof":"#8f908d","accent":"#5a2f2a","style":"panel","detail":["crown"],"floors":13,"bayWidth":2.4,"windows":"grid","estimated":["bayWidth","roof","floors"],"source":"road view of June 2026 (Kakao Map), looked at 2026-12-28"},
+  {"id":"-8_2/95","at":[-3671.8,1209.1],"n":"신촌로터리 약국 건물","wall":"#dfddd6","roof":"#8f908d","accent":"#3c64a0","style":"panel","detail":[],"floors":3,"bayWidth":3.2,"windows":"punched","estimated":["bayWidth","roof"],"source":"road view of June 2026 (Kakao Map), looked at 2026-12-28"},
+  {"id":"-8_2/100","at":[-3687.8,1209.4],"n":"신촌로터리 크림색 낮은 건물","wall":"#d9d2c2","roof":"#8f908d","accent":"#3a4f86","style":"panel","detail":[],"floors":2,"bayWidth":3.4,"windows":"ribbon","estimated":["bayWidth","roof"],"source":"road view of June 2026 (Kakao Map), looked at 2026-12-28"},
+  {"id":"-8_2/485","at":[-3707.5,1272.2],"n":"그랜드플라자","wall":"#dededa","roof":"#8f908d","accent":"#8c2f2c","style":"panel","detail":[],"floors":10,"bayWidth":3.4,"windows":"punched","estimated":["bayWidth","roof","floors"],"source":"road view of June 2026 (Kakao Map), looked at 2026-12-28"}
+] }

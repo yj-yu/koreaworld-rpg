@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { appendShopSigns, deferShopPacking } from '../public/app-ext/region-shops.js';
+import { SHOPS, appendShopSigns, deferShopPacking } from '../public/app-ext/region-shops.js';
 import { tileFiles } from '../src/tile-files.js';
 
 const pending = [], original = globalThis.requestIdleCallback;
@@ -15,7 +15,7 @@ try {
   const dir = new URL('../public/korea/', import.meta.url);
   let slots = 0, names = 0;
   for (const file of readdirSync(dir)) {
-    const m = /^ps_(-?\d+)_(-?\d+)\.json$/.exec(file);
+    const m = /^sn_(-?\d+)_(-?\d+)\.json$/.exec(file);
     if (!m) continue;
     const tile = JSON.parse(readFileSync(new URL(file, dir)));
     const source = Object.entries(tile);
@@ -24,8 +24,8 @@ try {
     for (const [slot, rows] of source) assert.equal(tile[slot], rows, 'first frame keeps original rows');
     pending.shift()();
     for (const [slot, rows] of source) {
-      const tx = +m[1] * 32 + (slot & 31), tz = +m[2] * 32 + (slot >> 5);
-      const expected = rows.map(([x, z, cat, name]) => [tx * 500 + x / 4, tz * 500 + z / 4, cat, name, 176]);
+      const tx = +m[1] * 8 + (slot & 7), tz = +m[2] * 8 + (slot >> 3);
+      const expected = rows.map(([x, z, cat, name]) => [tx * 500 + x / 4, tz * 500 + z / 4, cat, name, SHOPS]);
       const pairs = tile[slot];
       assert.equal(pairs.length, rows.length * 2);
       assert.ok(pairs.every(v => !Array.isArray(v)));
@@ -35,7 +35,7 @@ try {
       slots++;
     }
   }
-  assert.ok(names > 40000);
+  assert.ok(names > 600000);
   console.log({ names, slots });
 
   // Simulate departing before idle. A deferred callback must neither
@@ -54,7 +54,7 @@ try {
   assert.equal(files.peek('a'), undefined);
   assert.ok(Array.isArray(a[0][0]), 'departed data left alone');
   assert.equal(b[0][0], 0, 'a packed word of zero is a valid shop');
-  assert.deepEqual(signs(b[0], -1, -1), [[-500, -500, 0, 'b', 176], [0, 0, 5, '서점', 176]]);
+  assert.deepEqual(signs(b[0], -1, -1), [[-500, -500, 0, 'b', SHOPS], [0, 0, 5, '서점', SHOPS]]);
   await files('d');
   assert.equal(files.peek('b'), undefined);
   pending.shift()();
@@ -66,7 +66,7 @@ try {
   deferShopPacking({ peek: () => tile }, 'future');
   pending.shift()();
   assert.deepEqual(tile, before);
-  assert.deepEqual(signs(tile[11], 0, 0), [[3, 7.625, 4, 'B', 176]]);
+  assert.deepEqual(signs(tile[11], 0, 0), [[3, 7.625, 4, 'B', SHOPS]]);
 } finally {
   if (original === undefined) delete globalThis.requestIdleCallback;
   else globalThis.requestIdleCallback = original;

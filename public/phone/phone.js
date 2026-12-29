@@ -112,6 +112,10 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     // The travel journal belongs to the player, but a ride in progress
     // cannot move the newly selected citizen or retain the old traffic graph.
     dropTransit();
+    // A request can still be waiting for traffic, with no dispatch job to cancel yet.
+    const old = trip; trip = null;
+    old?.move?.abort(); old?.job?.cancel(); old?.live?.(true);
+    if (old?.fading) fl.style.opacity = 0;
     // 다음 확인 전에 몸을 다시 바꿔도 정산이 끝난 시각 이후의 자정만 센다.
     const { id, at } = event.detail || {};
     lastPay = id && id !== 'me' ? { u: id, day: payDate(at) } : null;
@@ -132,7 +136,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (cur === 'msg' || cur === 'regional' || hadCall) render();
     else refresh();
   });
-  const dd = p => H(p.x - P.x, p.z - P.z), dir = p => J.dir[(R(atan2(p.x - P.x, P.z - P.z) / (PI / 4)) + 8) % 8]; // 18차 비평: +12로 방향이 거꾸로였다 (강남역에서 잠실이 '서'). 북이 -z, atan2 0이 북
+  const dd = p => H(p.x - P.x, p.z - P.z), dir = p => J.dir[(R(atan2(p.x - P.x, P.z - p.z) / (PI / 4)) + 8) % 8]; // 18차 비평: +12로 방향이 거꾸로였다 (강남역에서 잠실이 '서'). 북이 -z, atan2 0이 북
   const near = (arr, n, r = Infinity) => arr.map(p => [dd(p), p]).filter(a => a[0] < r).sort((a, b) => a[0] - b[0]).slice(0, n);
   // 19차 비평: 깃든 동안 받은 문자에 실제 시각(12. 19. 19:45)이 찍혀 게임 시계(15:10)와 달랐다. 깃든 동안은 게임 시각 (gh)
   const stampOf = x => x.gh != null ? `${String(Math.floor(x.gh) % 24).padStart(2, '0')}:${String(Math.floor(x.gh % 1 * 60)).padStart(2, '0')}` : new Date(x.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -303,6 +307,23 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     dockLoad?.controller.abort();
     dockLoad = dockPins = null;
   }
+  async function bikeTrips() {
+    const task = dockLoad;
+    if (!task?.lookup || task.opening) return;
+    task.opening = true;
+    refresh();
+    try {
+      await task.lookup.openTrips({
+        position: P, goal: nav && navPoint(), signal: task.controller.signal,
+        mark: p => { if (task === dockLoad && cur === 'bike' && open) setNav(p); },
+      });
+    } catch {
+      if (task === dockLoad) toast(T.noData);
+    } finally {
+      task.opening = false;
+      if (task === dockLoad) refresh();
+    }
+  }
   function regionalStations() {
     if (dockLoad) return dockLoad.lookup;
     const controller = new AbortController();
@@ -428,28 +449,52 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   };
   const fl = mkEl('div', { id: 'ph-fl' }, D.body);
   // The screen is black meanwhile: a file that never answers must not keep it so
-  const arrive = p => Promise.race([safeTeleport(p.x, p.z, p.name), new Promise(r => setTimeout(r, 20000))]);
+  // Cancelling only the wait lets a late terrain tile move the next citizen.
+  const arrive = async (tp, onMove) => {
+    const { p } = tp, move = tp.move = new AbortController();
+    const cancelled = new Promise(r => move.signal.addEventListener('abort', () => r(false), { once: true }));
+    const timer = setTimeout(() => move.abort(), 20000);
+    try {
+      return await Promise.race([safeTeleport(p.x, p.z, p.name, undefined, undefined, { signal: move.signal, onMove }), cancelled]);
+    } finally { clearTimeout(timer); tp.move = null; }
+  };
   const finishTaxi = async (tp, result, share) => {
-    const { p, plate, min } = tp, left = dd(p), paid = payTaxi(tp, share);
+    if (trip !== tp) return;
+    const { p, plate, min } = tp, left = dd(p);
     tp.live = tp.job = null;
     const hop = result === 'hop';
-    if (hop) { fl.style.background = '#000'; fl.style.opacity = 1; close(); }
+    if (hop) { tp.fading = true; fl.style.background = '#000'; fl.style.opacity = 1; close(); }
     try {
       if (hop) await new Promise(r => setTimeout(r, 450));
-      if (hop || (result === 'arrived' && left > 150)) await arrive(p);
-      if (hop && min && G.online?.hour == null) (typeof G.npc === 'function' ? G.npc() : G.npc)?.advClock?.(min);
+      if (trip !== tp) return;
+      // The rider can already be at the destination while its buildings are loading.
+      // Ending that wait must neither undo the trip nor bill the next citizen.
+      let paid;
+      const settleFare = () => {
+        if (trip !== tp || paid !== undefined) return;
+        paid = payTaxi(tp, share);
+        cnt('taxi');
+        if (hop && min && G.online?.hour == null) (typeof G.npc === 'function' ? G.npc() : G.npc)?.advClock?.(min);
+      };
+      if (hop || (result === 'arrived' && left > 150)) {
+        const ok = await arrive(tp, settleFare);
+        if (ok === false && paid === undefined) {
+          if (trip === tp) toast(T.taxiCancelled);
+          return;
+        }
+      }
+      if (trip !== tp) return;
+      settleFare();
       if (result !== 'exit' && nav && H(nav.x - p.x, nav.z - p.z) < 60) setNav(null);
       msg('🚕 ' + T.taxi, result === 'exit' ? f('taxiOff', { p: plate, n: p.name, d: dist(left), f: won(paid) }) : f('taxiDone', { p: plate, n: p.name, f: won(paid) }));
       if (result !== 'exit') toast(f('taxiPaid', { n: p.name, f: won(paid) }));
       if (result === 'walk' && left > 40 && !nav) setNav(p); // 내린 길가에서 문 앞까지는 걷는다
-      cnt('taxi');
     } finally {
-      if (hop) fl.style.opacity = 0;
-      if (trip === tp) trip = null;
+      if (trip === tp) { if (hop) fl.style.opacity = 0; trip = null; }
     }
   };
   const ride = async tp => {
-    const T0 = await G.ensureTraffic?.().catch(() => null); let left = 100; while (T0 && !T0.dispatch?.taxi && left--) await new Promise(r => setTimeout(r, 100)); // 출동 모듈을 받는 동안
+    const T0 = await G.ensureTraffic?.().catch(() => null); let left = 100; while (trip === tp && T0 && !T0.dispatch?.taxi && left--) await new Promise(r => setTimeout(r, 100)); // 출동 모듈을 받는 동안
     if (trip !== tp) return;
     tp.job = T0?.dispatch?.taxi?.call({ to: p2(tp.p), plate: tp.plate, onEnd: (why, share) => {
       if (trip !== tp) return;
@@ -464,7 +509,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     tp.job = null; close();
     if (G.online?.hour != null) {
       const taxi = await import(/* @vite-ignore */ U('phone/taxi.js')).catch(() => null);
-      tp.live = await taxi?.boardPhoneTaxi(G, tp.p, toggleCar);
+      if (trip !== tp) return;
+      tp.live = await taxi?.boardPhoneTaxi(G, tp.p, toggleCar, () => trip === tp);
+      if (trip !== tp) { tp.live?.(true); return; }
     }
     if (!tp.live) await finishTaxi(tp, 'hop');
   };
@@ -733,13 +780,18 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     render();
   };
   const roadView = () => '<canvas class=ph-roads width=720 height=480></canvas>';
-  // 전기차를 몰 때: 배터리와 가까운 충전 자리(지방 충전소, 고속도로 휴게소, 3 km 안 보이는 것만). 누르면 큰 지도에 표시
+  // 아직 지형을 확인할 수 없는 먼 곳은 지도상의 추정 위치로만 안내한다.
+  const pinEstimate = () => window.__i18n?.tr?.('지도상 추정 위치') ?? '지도상 추정 위치';
   const evCard = () => {
     const c = st.car; if (!c?.ev || !EVC) return '';
-    const b = EVC.evNearest(G, P.x, P.z, 3000), pct = Math.round(Math.max(0, c.batt ?? 0) / (c.cap || 80) * 100);
-    return card('🔋 ' + f('evBatt', { p: pct }), b ? row('🔌', b.rest ? T.evRest : T.evSpot, `<span>${dir(b)}${T.dirSfx}</span> ${b.bays >= 3 ? '100 kW' : '50 kW'}`, dist(dd(b)), () => G.map.preview({ label: b.rest ? T.evRest : T.evSpot, x: b.x, z: b.z, detail: T.evBattShort }, close)) : note(T.evNone));
+    const b = EVC.evDirection ? EVC.evDirection(G, P.x, P.z) : EVC.evNearest(G, P.x, P.z, 3000);
+    const pct = Math.round(Math.max(0, c.batt ?? 0) / (c.cap || 80) * 100);
+    const info = b?.estimated ? pinEstimate() : b?.bays >= 3 ? '100 kW' : '50 kW';
+    const label = b?.rest ? T.evRest : T.evSpot;
+    return card('🔋 ' + f('evBatt', { p: pct }), b ? row('🔌', label, `<span>${dir(b)}${T.dirSfx}</span> ${info}`, dist(b.d),
+      () => G.map.preview({ label, x: b.x, z: b.z, detail: b.estimated ? info : T.evBattShort }, close)) : note(T.evNone));
   };
-  // 연료 차를 몰 때: 남은 연료 %와 3 km 안 가장 가까운 주유소(지방 주유소 앞마당 traffic-ext/fuel-stations.js 그려진 것, 고속도로 휴게소 주유소)
+  // 휘발유, 경유, LPG 차량은 같은 게임 주유소를 쓰고 결제할 때 차종별 가격을 적용한다.
   const fuelCard = () => {
     const c = st.car; if (st.mode !== 'drive' || G.fleet?.phoneTaxi || !c || c.ev || !(c.tank > 0) || !Number.isFinite(c.fuel)) return '';
     if (G.fleet?.isBoat) return card('⛽ ' + f('fuelLeft', { p: Math.round(Math.max(0, c.fuel) / c.tank * 100) }), note(T.fuelPort));
@@ -748,12 +800,24 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       return card('⛽ ' + f('fuelLeft', { p: Math.round(Math.max(0, c.fuel) / c.tank * 100) }), a ? row('🛬', esc(a.name), `<span>${dir(t)}${T.dirSfx}</span>`, dist(far(a)), () => G.map.preview({ label: a.name, x: t.x, z: t.z, detail: T.fuelAirport }, close)) + note(T.fuelAir) : note(T.fuelAir));
     }
     let b = null;
-    for (const k of ['fuelStations', 'fuelStationsOsm']) for (const q of G[k]?.drawn?.() || []) { const d = dd(q); if (d < 3000 && (!b || d < b.d)) b = { x: q.x, z: q.z, d }; }
+    for (const sites of [G.fuelStations, G.fuelStationsOsm]) {
+      if (sites?.direction) {
+        const hit = sites.direction(P.x, P.z);
+        if (hit && (!b || hit.d < b.d || (hit.d === b.d && b.estimated && !hit.estimated))) b = hit;
+      } else {
+        for (const q of sites?.drawn?.() || []) {
+          const d = dd(q);
+          if (d < 3000 && (!b || d < b.d)) b = { x: q.x, z: q.z, d };
+        }
+      }
+    }
     // 받아 둔 청크의 간판(streamer signInfo [x, z, y, 이름, ...])에서 이름에 주유소가 든 곳: 서울과 지방 시내 모두
     for (const grp of G.streamer?.root?.children || []) for (const o of grp.children || []) for (const q of o.userData?.signInfo || []) if (/주유소/.test(q[3] || '')) { const d = H(q[0] - P.x, q[1] - P.z); if (d < 3000 && (!b || d < b.d)) b = { x: q[0], z: q[1], d, name: q[3] }; }
     const r = EVC?.restEv?.(G.scene?.userData?.restLots, P.x, P.z, 3000); if (r && (!b || r.d < b.d)) b = { x: r.x, z: r.z, d: r.d, rest: 1 };
     const pct = Math.round(Math.max(0, c.fuel) / c.tank * 100), nm = b?.rest ? T.restFuelPh : b?.name ? esc(b.name) : T.fuelSpot;
-    return card('⛽ ' + f('fuelLeft', { p: pct }), b ? row('⛽', nm, `<span>${dir(b)}${T.dirSfx}</span>`, dist(dd(b)), () => G.map.preview({ label: nm, x: b.x, z: b.z, detail: T.fuelSpot }, close)) : note(T.fuelNone));
+    const info = b?.estimated ? pinEstimate() : '';
+    return card('⛽ ' + f('fuelLeft', { p: pct }), b ? row('⛽', nm, `<span>${dir(b)}${T.dirSfx}</span> ${info}`, dist(b.d),
+      () => G.map.preview({ label: nm, x: b.x, z: b.z, detail: info || T.fuelSpot }, close)) : note(T.fuelNone));
   };
   // 운전 중: 30 km 안 가장 가까운 고속도로 휴게소(전국, lib/ev-charge.js restSites). 누르면 지도에서 보기
   const restCard = () => {
@@ -955,6 +1019,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         sv.bike = Date.now(); save(); bikeOn(true); toast(local ? (en ? '🚲 Bike rented' : '🚲 자전거를 빌렸어요') : T.bikeGo); refresh();
       }, 'g') : m(T.rentFar));
       if (local && !ns.length) top += note(en ? 'No registered docks within 2 km.' : '2km 안에 등록된 대여소가 없어요.');
+      if (local) top += btn(dockLoad.opening ? (en ? 'Loading' : '불러오는 중') :
+        (en ? 'Bike trips and bus stops' : '자전거 나들이와 버스 정류장'), bikeTrips, '', dockLoad.opening);
       return roadView() + top + ns.slice(0, 5).map(([d, s]) => row('🚲', s.name, f('bikes', { r: dir(s), n: 3 + hash(s.name + new Date().getHours()) % 12 }), dist(d), () => setNav(s), 'data-pl data-ko')).join('') + note(info);
     }],
     suit: [() => ''], // no page of its own: go() puts the suit on

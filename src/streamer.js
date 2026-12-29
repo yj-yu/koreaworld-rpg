@@ -2770,7 +2770,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const [tx, tz] = k.split(',').map(v => v * 500), near = lmEx.filter(l => l && l.x > tx - 200 && l.x < tx + 700 && l.z > tz - 200 && l.z < tz + 700);
     for (let i = 0; i < models?.length; i += 3) if (Math.abs(models[i] - tx - 250) < 400 && Math.abs(models[i + 1] - tz - 250) < 400) near.push({ x: models[i], z: models[i + 1], r: models[i + 2] });
     return { plain: q => !near.some(l => inHeroLandmarkExclusion(l, (q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2)), shop, blds: b, pip: pointInPoly, signFaces: signFaces?.get(k),
-      signMountCm: manifest.signMountCm?.[k], maxSigns: shEn ? 1200 : 400, rooms(colors, open) {
+      signMountCm: manifest.signMountCm?.[k], maxSigns: shEn ? 1200 : 400, wide: manifest.chunks[k] ? null : [], rooms(colors, open) {
       shop.userData.open = open; // bays that never close, see putRoom in signs.js
       const range = g.userData.shell?.find(h => h.vis?.geometry === shop);
       if (range) return shell.recolor(range, colors);

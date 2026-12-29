@@ -4,7 +4,7 @@ import { toRow } from './place.js';
 
 const radius = 5000;
 
-// An overlap can touch four library boxes while only two contain
+// An overlap can touch three village boxes while only two contain
 // reachable points. The builder proves exclusions for the whole overlap.
 function candidates(index, kind, pos) {
   const entry = index.groups?.[kind];

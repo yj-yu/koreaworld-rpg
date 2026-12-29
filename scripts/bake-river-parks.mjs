@@ -16,6 +16,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { xz, segD, cellOf } from './lib/korea-cells.mjs';
+import { places } from './paint-pitch-ground.mjs';
+import { inside } from './lib/grounds/shapes.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/osm/river-parks-korea.json'), OUT = path.join(ROOT, 'public/props/river-parks.json');
 const BIKE = path.join(ROOT, 'public/traffic-ext/bike-paths.json'), CHECK = process.argv.includes('--check');
@@ -38,11 +40,15 @@ const WATER = 13, isW = (x, z) => cls(x, z) === WATER;
 // Sentinel-2 운동장 흙바닥은 게임 지형에서 둔치보다 우선한다 (korea-stream.js의 SG_COV).
 // 추정 경로만 검사한다. OSM에 기록된 길과 편의 시설은 그대로 둔다.
 const grounds = new Map();
+// 지도에 있는 운동장, 놀이터 윤곽도 지나지 않는다 (금호강 35.8917, 128.5127 야구장 외야를 가로지르던 추정 길)
+const pitches = places().map(({ ring }) => ({ ring, x0: Math.min(...ring.map(p => p[0])), x1: Math.max(...ring.map(p => p[0])), z0: Math.min(...ring.map(p => p[1])), z1: Math.max(...ring.map(p => p[1])) }));
+const onPitch = (x, z) => pitches.some(p => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && inside(x, z, p.ring));
 function crossesField(pts) {
   for (let i = 2; i < pts.length; i += 2) {
     const x = pts[i - 2], z = pts[i - 1], dx = pts[i] - x, dz = pts[i + 1] - z;
     const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 5));
     for (let j = 0; j <= n; j++) {
+      if (onPitch(x + dx * j / n, z + dz * j / n)) return true;
       const u = Math.round((x + dx * j / n) / 10), v = Math.round((z + dz * j / n) / 10);
       const gx = Math.floor(u / 1600), gz = Math.floor(v / 1600), key = gx + '_' + gz;
       if (!grounds.has(key)) {

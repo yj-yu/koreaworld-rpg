@@ -27,7 +27,7 @@ function daily(first, last, peak, off, pm = false) {
   let a = clock(first), b = clock(last); if (!a) return null; b ||= a;
   let x = minutes(a), y = minutes(b);
   if (pm && y < 720) y += 720; // 안양 파일은 막차를 오후 12시간제로 적었다
-  if (y < x) { if (y < 240) y += 1440; else [x, y] = [y, x]; }
+  if (y < x) { if (y < 240 || x >= 1260 && y <= 420) y += 1440; /* 23:20 ~ 04:00은 밤새 다니는 심야버스다 */ else [x, y] = [y, x]; }
   if (y === x) return [[text(x), text(x), 1], []];
   peak = +peak || 0; off = +off || 0; if (!peak && !off) return [[text(x), text(y), 2], ['runs']];
   peak ||= off; off ||= peak;
@@ -179,6 +179,9 @@ const tally = {}; for (const r of R) {
   }
   for (const k of ['runs', 'hours', 'stops']) if (r.est.has(k)) c[k]++;
 }
+// 안산 N60, N70, N80(심야 부엉이버스): 공식 파일에 시간이 없어 낮 노선의 시간이 붙었다. 시가 2022-10-21에 연 대로 금, 토요일 23시 ~ 2시, 50 ~ 60분 간격으로 둔다
+// (https://www.ajunews.com/view/20220926101520277, 지금도 같은지는 몰라 추정). 형식에 금요일이 따로 없어 토요일만 적는다(단순화)
+for (const r of R) if (r.town === '안산시' && /^N\d/.test(r.no)) { Object.assign(r, { kind: 'night', wd: NONE, sat: ['23:00', '26:00', 4], sun: NONE }); r.est.add('hours').add('runs'); }
 const F = (n, name, use, date, s = 'https://www.data.go.kr/data/' + n + '/fileData.do') => ({ n: String(n), name, license: '이용허락범위 제한 없음', url: s, date, for: use });
 const SRC = [F(15138309, '경기도 성남시_버스노선_현황', '첫차, 막차, 배차간격', '2026-11-12'), F(15041828, '경기도 화성시_시내버스노선현황', '첫차, 막차, 배차간격', '2026-02-01'), F(15052048, '경기도 화성시_마을버스노선현황', '첫차, 막차, 배차간격', '2026-02-01'), F(3045165, '경기도 안양시_버스노선 정보', '첫차, 막차, 배차간격', '2026-06-30'), F(3074141, '경기도 시흥시_버스현황', '첫차, 막차, 배차간격', '2026-08-19'), F(3035822, '경기도 안산시_시내버스노선 정보', '첫차, 막차, 배차간격', '2026-02-05'), F(3079770, '경기도 광주시_버스노선정보', '첫차, 막차, 배차간격', '2026-08-07'), F(3066397, '경기도 양평군_버스정보', '출발 시각', '2026-10-29'), F(15040660, '경기도 수원시_시내버스노선현황', '하루 횟수', '2026-09-15')];
 for (const [town, slug] of Object.entries(SLUG)) {

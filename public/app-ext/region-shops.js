@@ -123,17 +123,20 @@ export function deferShopPacking(files, key) {
   else setTimeout(pack, 0);
 }
 
+// Names in one tile of 500 m: the 80 of the building tile and up to 480 of scripts/build-regional-shops.mjs. A tile in Seoul holds up to 1,220.
+export const SHOPS = 600;
+
 // The first chunk may still be reading the original rows. Both paths
 // keep source order, the per-cell cap and addSign's duplicate checks.
 export function appendShopSigns(rows, tx, tz, add) {
   if (!rows?.length) return;
   const x = tx * 500, z = tz * 500;
   if (Array.isArray(rows[0])) {
-    for (const row of rows) add(x + row[0] / 4, z + row[1] / 4, row[2], row[3], 176);
+    for (const row of rows) add(x + row[0] / 4, z + row[1] / 4, row[2], row[3], SHOPS);
     return;
   }
   for (let i = 0; i < rows.length; i += 2) {
     const p = rows[i];
-    add(x + (p & 2047) / 4, z + (p >> 11 & 2047) / 4, p >> 22, rows[i + 1], 176);
+    add(x + (p & 2047) / 4, z + (p >> 11 & 2047) / 4, p >> 22, rows[i + 1], SHOPS);
   }
 }

@@ -1,6 +1,7 @@
 // 긴급차는 길가에 붙어 선다 (public/traffic-ext/kerb.js). node tests/emergency-kerb.mjs
 //  1. 길 찾기: 앞이 비면 앞으로, 앞이 막히고 뒤가 비면 뒤로 붙고, 자리가 없으면 그대로 두고, 지나는 길에 차나 사람을 스치지 않는다
 //  2. 실제 서울 길과 교통에서 구급차, 순찰차, 소방차를 부르면 대부분 길가에 붙어 서고 길 가운데 남지 않는다
+//  3. 편도 4차로 안쪽에서 출동한 순찰차가 구급차 뒤로 붙어 선다
 import assert from 'node:assert/strict';
 import { createKerb, tuckPath } from '../public/traffic-ext/kerb.js';
 import { gap } from '../public/traffic-ext/bypass.js';
@@ -65,7 +66,7 @@ import { realTraffic } from './helpers/real-traffic.mjs';
 }
 
 let clock = 0; performance.now = () => clock += .01; let q = 7932; Math.random = () => (q = (q * 16807) % 2147483647) / 2147483647;
-const SPOTS = [[1195, -782], [3970, -1722]], { traffic: T, st, run, tick } = await realTraffic(SPOTS, 3, true), { laneRight } = await import('../src/traffic/lanes.js');
+const SPOTS = [[1195, -782], [3970, -1722]], { traffic: T, st, run, tick, overlap } = await realTraffic(SPOTS, 3, true), { laneRight, laneCount } = await import('../src/traffic/lanes.js');
 // Start the clock with the same streets, routes and emergency services on
 // every machine. Otherwise loading them during the first drive changes
 // which lanes are occupied, even with the same random seed.
@@ -126,5 +127,40 @@ assert.ok(kerb.stats.tried > initial, 'at least one arriving driver had to move 
   van.release({ home: false });
   assert.equal(van.state, 'end');
   console.log('[PASS] 3. ambulance from the inner lane to the kerb');
+}
+
+{ // 4. 두 번째 현장 남쪽 편도 4차로. 교통 통제 중이던 순찰차가 앞의 구급차 뒤로 붙는다.
+  // 3m 앞 신고라 멀리서부터 바깥 차로로 옮길 수 없다. 길 번호 대신 실제 구간의 시작점과 진행 방향으로 찾는다.
+  const D = T.dispatch, e = T.graph.edges.find(e => !e.dead && !e.ys && e.L > 150 &&
+    Math.hypot(e.pts[0] - 3997, e.pts[1] + 1050) < 6 && e.dz0 < -.95 && laneCount(e) >= 4);
+  assert.ok(e, 'a multilane street south of the second call');
+  const s = e.L / 2, lane = laneCount(e) - 1;
+  const lead = D.post({ kind: 'ambulance', e, s: s + 17, lane });
+  const patrol = D.post({ kind: 'police', e, s, lane: lane - 1 });
+  assert.ok(lead && patrol, 'both posts fit on the road');
+  const a = patrol.ag, m = a.motion, [x, z] = patrol.place(0, 3), { tried, tucked } = D.kerb.stats;
+  assert.ok(off(a) > 2 && Math.abs(off(lead.ag)) < .75, 'the patrol starts one lane in from a parked ambulance');
+  let pullingOver = false, stops = 0, closest = Infinity, step = 0, frames = 0;
+  assert.ok(patrol.goTo({ x, z }, { onStop: () => stops++ }));
+  for (; frames < 30 * 20 && patrol.state === 'drive'; frames++) {
+    const x0 = m[4], z0 = m[6];
+    run(1);
+    pullingOver ||= !!patrol.tuck;
+    step = Math.max(step, Math.hypot(m[4] - x0, m[6] - z0));
+    for (const b of T.agents) if (b !== a && b.active && Math.abs(b.motion[5] - m[5]) < 2.5)
+      closest = Math.min(closest, -overlap(a, b));
+  }
+  assert.equal(patrol.state, 'there');
+  const parkedX = m[4], parkedZ = m[6];
+  run(60);
+  assert.equal(stops, 1);
+  assert.ok(Math.hypot(m[4] - parkedX, m[6] - parkedZ) < .1, 'stays parked while the crew gets out');
+  assert.ok(pullingOver && D.kerb.stats.tried > tried && D.kerb.stats.tucked > tucked, 'dispatch moves the patrol over');
+  assert.ok(a.edge === e && lead.ag.active && lead.ag.edge === e &&
+    m[0] < lead.ag.motion[0] && Math.abs(off(a)) < .75, 'the patrol parks behind the ambulance');
+  assert.ok(Number.isFinite(closest) && closest > 0 && step < .35, 'no contact or jump on the way to the kerb');
+  console.log(`[PASS] 4. patrol moved over in ${(frames / 30).toFixed(1)} s, closest gap ${closest.toFixed(2)} m, kerb ${off(a).toFixed(2)} m`, JSON.stringify(D.kerb.stats));
+  patrol.release({ home: false });
+  lead.release({ home: false });
 }
 process.exit(0);

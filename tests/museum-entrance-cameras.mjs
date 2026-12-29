@@ -1,11 +1,32 @@
 // These GLBs use the same triangle range at all detail levels.
 import {Vector3} from 'three';
+import {toLocal} from '../scripts/lib/modern-kit.mjs';
 import {landmarkSight} from './helpers/landmark-sight.mjs';
 import {checkCameras} from './lib/door-camera.mjs';
 
 async function readSingleRange(id){
   const {intersections}=await landmarkSight(id);
   return (x,y,z,a,b,c)=>intersections(new Vector3(x,y,z),new Vector3(x+a,y+b,z+c))[0]??Infinity;
+}
+
+// In Sokcho the main lobby and side door follow different walls.
+function mountainWall(a,b,d){
+  const [x,z]=toLocal(...a,2.0944),[X,Z]=toLocal(...b,2.0944);
+  const h=Math.hypot(X-x,Z-z),c=(X-x)/h,s=(Z-z)/h;
+  return u=>[x+u*c-d*s,z+u*s+d*c,-s,c,.564];
+}
+const lobbyDoor=mountainWall([30.24,3.87],[23.9,-10.25],.31);
+const sideDoor=mountainWall([22.79,11.01],[21.64,4.21],.075);
+
+// Outward normal of the glazed return on the Gyeongju north wing.
+function northDoor(u){
+  const L=Math.hypot(3.73,1.76),dx=-1.76/L,dz=3.73/L;
+  return [-54.035+dz*u,-105.7-dx*u,dx,dz,2.32];
+}
+
+function lowerDoor(u){
+  const r=Math.SQRT1_2;
+  return [13.22-u*r,-10.53-u*r,r,-r,-.768];
 }
 
 // The two Busan sites are close enough for a single terrain update.
@@ -48,5 +69,63 @@ await checkCameras({
   'wonju-hira': {
     doors: [10.44,12.81,15.18].map(u=>[u,17.03,0,1,.76]), distance:4.54, open:{roof:[.8]},
     posts:[[7.65,21.21,0,1,.76],[19.8,24.59,0,1,.76]]
+  },
+  'gyeongju-khnp': {
+    doors: [35.57,40.13,44.69].map(u=>[u,16.31,0,1,.43]), distance:4.05,
+    posts: [31.27,48.94].map(u=>[u,22.42,0,1,.43]), open:{roof:[.8]},
+    otherEntrances:[{doors:[-.88,0,.88].map(northDoor),distance:3.3}],
+    // The lintel projects beyond the transoms below the canopy lights.
+    closeViews: [[northDoor(0),.68,1.5],[[35.57,16.31,0,1,.43],.669,2.88]],
+  },
+  'eumseong-kgs': {
+    doors: [-22.4085,-17.8085,-13.2085].map(u=>[u,18.46,0,1,.7]),
+    distance:4.3, open:{roof:[.8]},
+    otherEntrances:[{
+      // The northern loading doors open directly onto sloping terrain.
+      // Sample the ground at 1.5 m on detailed, fast and offline terrain.
+      doors:[[-75.67,-.109,-.593,-.016],[-71.93,.055,-.372,.173]]
+        .flatMap(([u,...levels])=>levels.map(y=>[u,-77.51,0,-1,y])),
+      distance:2.88,
+    }],
+  },
+  'daejeon-hanbat-library': {
+    doors: [-3.864,-2.12,-.376].map(u=>[u,4.16,0,1,1.944]), distance:2.9,
+    // The auditorium opens under the barrel roof on the far side of the court.
+    otherEntrances:[{
+      doors:[24.824,26.7,28.576].map(v=>[16.56,v,-1,0,.774]),
+      distance:5.1, open:{roof:[.8]},
+    }],
+  },
+  'hongseong-library': {
+    doors: [-2.68,1.2,5.08].map(u=>[u,-22.6,0,-1,.869]), distance:4.6,
+    otherEntrances:[{
+      doors:[-25.51,-22.04].map(u=>[u,-27.15,0,1,1.654]), distance:2.18,
+    }],
+  },
+  'yeosu-yeulmaru': {
+    doors: [-18.34,18.34].map(d=>[19.61+d,35.51,0,1,5.31]),
+    // Top landing of the stair between the two lower entrances.
+    otherEntrances:[{
+      doors:[3,7,11].map(i=>[19.61-9.11+18.22*i/14,-118.34,0,1,33.56]), distance:3.1,
+    }],
+  },
+  'jeju-nexon-museum': {
+    // From this position the opposite courtyard wall is just 2.86 m away.
+    doors: [-6.96,-6.19,-5.42].map(u=>[u,16.1,0,1,.524]), open:{min:2.6,roof:[.8]},
+    otherEntrances:[{doors:[-.73,0,.73].map(lowerDoor),distance:3.8,open:{roof:[.8]}}],
+    closeViews: [
+      ...[-1.42,1.42].map(u=>[lowerDoor(u),.4,1.5]),
+      [lowerDoor(-.08),.68,2.25],[lowerDoor(-1.29),.77,2.18],
+    ],
+  },
+  'sokcho-mountain-museum': {
+    doors: [9.68,10.99,12.27].map(lobbyDoor), distance:4.1,
+    otherEntrances:[{
+      doors:[.58,1.76,2.88].map(sideDoor), distance:4.1,
+    }],
+    closeViews: [
+      [sideDoor(-.11),.55,4.1],[sideDoor(2.88),.8,2.8],
+      [sideDoor(.009),.67,3.725],
+    ],
   },
 }, {readSingleRange});

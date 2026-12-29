@@ -5,7 +5,7 @@
 // 지형 타일이 받아진 곳(streamer.hasTerrainAt)만, 1.5 km 안 가까운 40곳, 땅 높낮이(앞마당 네 귀와 가운데) 1.6 m 넘으면 뺌. 차는 낮에만 600 m 안.
 // 모델 좌표: +z = 차 앞(길 방향, 우측 통행), +x = 길 쪽. 20 x 14 m 앞마당 기준, 인스턴스 축척으로 길이 16 m, 깊이 12, 10 m.
 // 차 자리 x는 깊이 축척을 따르고 z(±2.6 m)는 그대로(16 m 앞마당에서도 가운데 두 대가 겹치지 않게).
-import { fuelGrid } from './fuel-grid.js';
+import { fuelGrid, RENDER_RADIUS } from './fuel-grid.js';
 import { iba, box, makeWheel } from './vehicle-geometry.js';
 const { hypot, sin, cos, min, max, PI } = Math;
 // [BLDG-A] V61 ground difference over the forecourt corners and middle: a new forecourt drawn up to NEW_SLOPE m, a drawn one kept up to KEEP_SLOPE m
@@ -116,7 +116,7 @@ export function createFuelStations({ THREE, scene, assetUrl, url = 'data/fuel-st
       tSel = 1; lx = P.x; lz = P.z; const cand = [];
       grid.nearby(P.x, P.z, i => {
         const d = hypot(data.s[i * D] - P.x, data.s[i * D + 1] - P.z);
-        if (d < 1500) cand.push([d, i]);
+        if (d < RENDER_RADIUS) cand.push([d, i]);
       });
       // [BLDG-A] V61 keep what is drawn (gpu-a shots-1213-q 1: the Dongdaegu canopy and pumps came and went between shots while its
       //   moving cars stayed): a forecourt drawn now stays while a ground sample is missing for a moment (terrain tile reloading: its last
@@ -183,6 +183,7 @@ export function createFuelStations({ THREE, scene, assetUrl, url = 'data/fuel-st
   // 가장 가까운 전기차 충전소(r m 안, 그려진 것만): { x, z, d, bays } (bays 2 = 2칸, 3 = 4칸 지붕형). interact/city-interact.js 충전
   /** 가장 가까운 주유소(그려지지 않은 먼 곳도) { x, z, d } | null */
   api.nearest = (x, z, inner, outer) => grid?.nearest(x, z, inner, outer) ?? null;
+  api.direction = (x, z, ev = false) => grid?.direction(x, z, ev, near) ?? null;
   api.evNear = (x, z, r) => { let b = null; if (data) for (const [, i] of near) { if (!data.s[i * D + 6]) continue; const d = hypot(data.s[i * D] - x, data.s[i * D + 1] - z); if (d < (b ? b.d : r)) b = { x: data.s[i * D], z: data.s[i * D + 1], d, bays: data.s[i * D + 6] }; } return b; };
   if (globalThis.__game) globalThis.__game[key] = api;
   return api;

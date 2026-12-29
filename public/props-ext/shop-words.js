@@ -59,8 +59,9 @@ export function storeFronts(mesh, px, pz) {
 }
 
 // write(x, z, nx, nz, distance, word, width, y, letter height, dark board)
+// wide: x, z, name of windows that belong to a named shop beside them (planSignsGen in src/signs.js).
 // porches: [x, z, radius] of main entrances. The bays there are the building's own doors, not shops.
-export function* shopWords(geometry, rects, px, pz, write, porches = []) {
+export function* shopWords(geometry, rects, px, pz, write, porches = [], wide = []) {
   const { position, normal, uv } = geometry?.attributes || {};
   if (!position?.array?.length || !normal?.array?.length || !uv?.array?.length) return 0;
   let count = 0;
@@ -76,16 +77,19 @@ export function* shopWords(geometry, rects, px, pz, write, porches = []) {
     }
     let door = null; // the bay nearest to a main entrance, with its distance
     for (let i = 0; i < bays; i++) {
-      const bay = first + i * dir, words = WORDS[roomOf(seed, bay)];
+      const bay = first + i * dir, mx = x + rx * (i + .5) * width, mz = z + rz * (i + .5) * width;
+      let name;
+      for (let k = 0; k < wide.length && !name; k += 3) if (Math.abs(wide[k] - mx) < 1 && Math.abs(wide[k + 1] - mz) < 1) name = wide[k + 2];
+      const words = name ? [name] : WORDS[roomOf(seed, bay)];
       if (!words) continue;
       const [t, free] = gap(i * width + .35, (i + 1) * width - .35, taken);
       if (free < 1.5 || free < (width - .7) * .8) continue; // a real sign already names this shop
       const near = Math.min(...porches.map(([a, b, r]) => Math.hypot(x + rx * t - a, z + rz * t - b) - r));
       if (near < .5) { if (!door || near < door[0]) door = [near, t, free, bay]; continue; }
       const pick = Math.floor(sample(seed, bay, 43) * words.length);
-      const word = words.map((_, j) => words[(pick + j) % words.length]).find(w => !last.includes(w));
+      const word = name || words.map((_, j) => words[(pick + j) % words.length]).find(w => !last.includes(w));
       if (!word) continue;
-      last.push(word); if (last.length > 5) last.shift();
+      if (!name) { last.push(word); if (last.length > 5) last.shift(); }
       const look = geometry.userData?.cafe?.get(bayKey(f, i));
       if (look) { // converted house: small letters on the wall, or on both sides of a plate
         const n = [...word].length, out = .044 + PLATE.gap + PLATE.w / 2, at = i * width + PLATE.at(width, bay), px2 = x + rx * at + nx * out, pz2 = z + rz * at + nz * out;

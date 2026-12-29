@@ -826,7 +826,8 @@ export function dress(THREE, scene, mesh, name, split) {
   if (mesh.count) mesh.computeBoundingSphere();
   const levels = roadLevels(THREE, scene, mesh, name, split);
   if (name === 'signal') mesh.userData.arm?.(armScale); // the shapes that can take a longer arm are in
-  let lanes, gone; // lights for the lanes without such a pole
+  let lanes, sites, gone; // lights for the lanes without such a pole, and the lamps of squares and pedestrian streets
   if (name === 'pole') import('../props-ext/lane-lamps.js').then(m => { if (!gone) lanes = m.createLaneLamps({ THREE }, scene); }, () => {});
-  mesh.addEventListener('dispose', () => { gone = true; mesh.customDepthMaterial?.dispose(); lanes?.dispose(); levels.dispose(); mesh.geometry.dispose(); });
+  if (name === 'pole') import('../props-ext/site-lamps.js').then(m => { if (!gone) sites = m.createSiteLamps(scene); }, () => {});
+  mesh.addEventListener('dispose', () => { gone = true; mesh.customDepthMaterial?.dispose(); lanes?.dispose(); sites?.dispose(); levels.dispose(); mesh.geometry.dispose(); });
 }

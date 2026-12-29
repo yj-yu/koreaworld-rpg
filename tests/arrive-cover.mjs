@@ -163,4 +163,35 @@ const city = left => {
   globalThis.document = { querySelector: () => ({}) };
   assert.equal(await travel({}, '서면', async on => { assert.equal(on, undefined); return 7; }), 7);
 }
+{ // Changing citizen must lift an open travel cover even when the map request hangs.
+  const noop = () => {}, keys = new EventTarget(), root = globalThis;
+  let open = false, calls = 0, releases = 0, finish;
+  root.window = keys;
+  root.HTMLDialogElement = class {};
+  root.document = {
+    hidden: true, querySelector: () => null, body: { append: noop },
+    createElement: () => ({
+      setAttribute: noop, addEventListener: noop,
+      querySelector: () => ({ style: { setProperty: noop }, dataset: {}, focus: noop }),
+      showModal() { open = true; }, close() { open = false; }, remove: noop
+    })
+  };
+  const move = new AbortController(), ride = () => travel({}, '부산역', () => {
+    calls++;
+    return new Promise(r => { finish = r; });
+  }, { signal: move.signal, off() { releases++; } });
+  const waiting = ride();
+  assert.ok(open);
+  move.abort();
+  await new Promise(r => setImmediate(r));
+  const blocked = open;
+  finish(false);
+  assert.equal(await waiting, false);
+  assert.equal(blocked, false, 'left a loading screen behind');
+  assert.deepEqual([calls, releases], [1, 1]);
+  assert.equal(await ride(), false);
+  assert.deepEqual([calls, releases], [1, 1], 'an already cancelled ride never starts');
+  assert.equal(await travel({}, '전주역', async () => false), false);
+  assert.equal(open, false);
+}
 console.log('[PASS] loading screens wait for the place, move forward and always let go');

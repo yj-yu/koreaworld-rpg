@@ -177,6 +177,30 @@ async function interrupted(page) {
 const browser = await chromium.launch(process.env.RURAL_CHROME ? { executablePath:process.env.RURAL_CHROME } :
   process.env.GITHUB_ACTIONS === 'true' && process.platform === 'linux' ? { channel:'chrome' } : {});
 try {
+  await withPhone(browser, gangjin, async (page, hits) => {
+    await launch(page);
+    const trips = page.getByRole('button', { name:'자전거 나들이와 버스 정류장' });
+    await trips.waitFor();
+    assert.ok(!hits.some(p => p.includes('dock-trip')));
+    await trips.tap();
+    const dialog = page.locator('#dock-trips');
+    const search = dialog.locator('input');
+    await search.fill('거창군청');
+    assert.ok(!hits.some(p => p.includes('data/dock-trips/')));
+    await dialog.getByRole('button', { name:/거창군청/ }).first().tap();
+    await dialog.locator('article').first().waitFor();
+    assert.equal(hits.filter(p => p.includes('data/dock-trips/')).length, 1);
+    assert.ok(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth + 1));
+    await dialog.getByRole('button', { name:'대여소 목록' }).tap();
+    assert.equal(await search.inputValue(), '거창군청');
+    await search.fill('자라섬');
+    await dialog.getByRole('button', { name:/자라섬/ }).first().tap();
+    await dialog.getByRole('button', { name:/60-19/ }).first().tap();
+    await dialog.waitFor({ state:'detached' });
+    assert.equal(await page.evaluate(() => __game.map.phoneGoal.name), '자라섬');
+    assert.deepEqual(await state(page), idle);
+    assert.equal(await rent(page).count(), 0);
+  });
   await withPhone(browser, townHall, roundTrip);
   await withPhone(browser, townHall, interrupted);
   await withPhone(browser, gangjin, async (page, hits) => {

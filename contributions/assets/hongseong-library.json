@@ -1,0 +1,19 @@
+{
+  "id": "hongseong-library",
+  "kind": "landmark",
+  "name": "Chungnam Library, Hongseong (충남도서관)",
+  "files": [
+    "models/heroes/hongseong-library.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.6696046,
+    36.6559187
+  ],
+  "notes": "Original model and window maps by scripts/gen-hongseong-library.mjs. OpenStreetMap contributors (ODbL), ways 890918470 and 890918471. Architectural details, heights and landscaping estimated. See audit/regional-landmarks/hongseong-library.md."
+}

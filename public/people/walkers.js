@@ -12,7 +12,7 @@ import { AWAY as APART, HIDE } from './levels.js';
 import { createActor } from './gestures.js';
 import { createPoser } from './poser.js';
 import { getStage, air } from './stage.js';
-import { inColour, keepsColour, lookFrom, piece } from './wardrobe.js';
+import { inColour, keepsColour, lookFrom, piece, VEST } from './wardrobe.js';
 import { around, pull, schoolAt, wearing, wearJacket } from './campus.js';
 
 // How many different people stand for each body type, and how old they are. An estimate: enough that twins are rarely in one view.
@@ -61,9 +61,9 @@ export function castLooks(archs, share = 1, when = { season: 'm' }, dress) {
   for (const { id } of archs) {
     const [many, from, to] = CAST[id] || [4, 25, 60], n = Math.max(2, Math.round(many * share)), coats = new Set(), first = out.length, kinds = [];          // kinds: the outer layer each member came out in, before a place dresses them its own way
     for (let k = 0, redo = false; k < n; k++) {
-      const age = Math.round(from + (to - from) * (k + .5) / n), job = id.split('-')[1], wool = coats.has(k); let uuid, raw, look, again = 0;
+      const age = Math.round(from + (to - from) * (k + .5) / n), job = id.split('-')[1], wool = coats.has(k), vest = k < Math.round(n * VEST); let uuid, raw, look, again = 0;
       do { // a painted jacket cannot be dyed, and lent to many the same one would be seen everywhere
-        uuid = `walker-${id}-${k}${again ? '-' + again : ''}`; raw = structuredClone(citizenAvatar({ uuid, age }, id)); raw.colors.top = PLAIN; raw.colors.bottom = PLAIN; if (wool) { raw.outer = 'coat'; if (raw.trim === 'puffer') delete raw.trim; } look = lookFrom(raw, { id: uuid, age, ...when, job });
+        uuid = `walker-${id}-${k}${again ? '-' + again : ''}`; raw = structuredClone(citizenAvatar({ uuid, age }, id)); raw.colors.top = PLAIN; raw.colors.bottom = PLAIN; if (wool) { raw.outer = 'coat'; if (raw.trim === 'puffer') delete raw.trim; } look = lookFrom(raw, { id: uuid, age, ...when, job, vest }); // few of the cast are workers, so the share in a vest is counted out, not drawn
       } while ((look.wear.some(w => keepsColour(w.name)) || wool && !/^coat/.test(look.wear.at(-1).name)) && ++again < (wool ? 30 : 9));
       kinds[k] = outerKind(look.wear.at(-1).name);
       let low = look.wear.find(w => w.name !== 'leggings'); // legs come first

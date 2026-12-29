@@ -1,7 +1,7 @@
 // 실제 노선으로 다니는 시내버스 (번들 밖, src/traffic/index.js가 부른다). 자료는 bus-net.js의 타일(public/bus/<지역>/).
 // 1) 플레이어 둘레의 노선을 실제 정류장 차례대로 게임 길 위에 잇는다(plan). 노선이 둘레를 한 번 지나가는 몫이 '지나감'(pass) 하나다.
 // 2) 첫차, 막차, 하루 횟수로 정한 출발마다 버스가 지금 노선 어디쯤인지 셈해(표정 속도는 추정), 둘레에 들어온 버스만 실제 차로 내보낸다(start).
-//    그래서 정류장에서 기다리는 시간이 배차간격과 같다. 실제 시간표는 설정에서 켜고, 기본은 노선마다 1분에 한 대인 촘촘한 배차다(leaves). 다음 버스까지 건너뛰기(skip)는 버스 시계만 앞으로 돌리는 편의 기능이다.
+//    그래서 정류장에서 기다리는 시간이 배차간격과 같다. 실제 시간표는 설정에서 켜고, 기본은 노선마다 1분에 한 대인 촘촘한 배차다(leaves. 심야버스와 새벽버스는 그때도 운행 시간에만 다닌다). 다음 버스까지 건너뛰기(skip)는 버스 시계만 앞으로 돌리는 편의 기능이다.
 // Real city buses: routes are laid over the road graph in their real stop order, and every departure of the day has a place on its route at
 // this minute, so buses appear where and when the timetable says. Waiting at a stop takes the real interval; skip() moves the bus clock on.
 import { COACH, createBusTiles, dayOf, countOf, minuteAt, joinCoach, joinTiles } from './bus-net.js';
@@ -51,6 +51,23 @@ export function trips(r, days) { // days: 어제, 오늘, 내일의 요일. 공�
 }
 /** 차례로 놓인 A에서 v 이상인 첫 자리 */
 const from = (A, v, b = A.length) => { let a = 0; while (a < b) { const m = a + b >> 1; A[m] < v ? a = m + 1 : b = m; } return a; };
+// 심야버스와 새벽버스: 어느 요일에도 낮(05:30 ~ 21:30)에 떠나는 차가 없는 노선. 이름이 아니라 시간표로 가른다(새벽A160, N6701, 막차만 다니는 갈래도 있다)
+// Night and dawn lines: no departure between 05:30 and 21:30 on any day. Read from the timetable, not from the name
+const darkness = new WeakMap(), DAWN = 330, DUSK = 1290, SHIFT = 120; // SHIFT: 이 안에(분) 이어지는 출발은 한 운행 시간대로 본다
+export function dark(r) {
+  let v = darkness.get(r);
+  if (v !== undefined) return v;
+  v = false;
+  for (const d of [r.wd, r.sat, r.sun]) for (let i = 0, n = countOf(d); i < n; i++) {
+    const m = minuteAt(d, i) % DAY;
+    if (m >= DAWN && m < DUSK) { darkness.set(r, false); return false; }
+    v = true;
+  }
+  darkness.set(r, v);
+  return v;
+}
+/** 시각 v에 떠나는 차가 운행 시간대 안에 있나: 첫차부터 막차까지. 한 번만 떠나는 노선도 간격 H 안에 한 대는 떠난다 */
+const within = (A, v, H) => { const i = from(A, v + 1e-6); return i > 0 && (v - A[i - 1] < H || i < A.length && A[i] - A[i - 1] <= SHIFT); };
 
 function interval(d, n, minute) {
   if (n < 2) return n ? DAY : 0;
@@ -324,7 +341,8 @@ export function createBusService({ origin, get }) {
 
   // ---- 시간표 ----
   const now = () => T + ahead;
-  // 촘촘한 배차(기본): 게임에서 오래 기다리지 않도록 모든 노선이 밤낮없이 1분에 한 대씩 다닌다. 실제 배차가 아니다.
+  // 촘촘한 배차(기본): 게임에서 오래 기다리지 않도록 노선마다 밤낮없이 1분에 한 대씩 다닌다. 실제 배차가 아니다.
+  // 심야버스와 새벽버스(dark)만은 첫차부터 막차까지만 다닌다. 낮에 N버스가 보이면 이상하다
   // 실제 시간표는 설정의 '실제 버스 시간표'(st.busReal)를 켜면 쓴다. 노선이 LINE개보다 많은 정류장에서는 합쳐서 1분에 LINE대가 되게 노선마다 간격을 늘린다.
   // 기다리는 정류장(want)에는 고른 간격으로 온다
   // 작은 읍내 터미널에 열두 대가 몰리면 서로 막혀 아무도 못 온다: 정류장으로 오는 버스와 그 밖의 버스를 room대까지만 내보낸다
@@ -333,12 +351,22 @@ export function createBusService({ origin, get }) {
   // mode balances inbound traffic against through traffic instead, including
   // the final drop-offs, so its existing approach quotas must stay intact.
   const takes = (p, c) => !!c && !(p.end && c === p.calls.at(-1));
-  let boardingAt = null;
+  let boardingAt = null, resting = '', jumped = false;
+  /** 심야, 새벽 노선이 쉬는 때인가: 지금 이 둘레를 지나는 차도, 몇 분 안에 들어올 차도 없다 */
+  function idle(p) {
+    if (!dark(p.r)) return false;
+    const A = trips(p.r, days), u = 60 * p.v, t = now(), lo = t - (p.calls.at(-1).d + LEAD) / u, hi = t - (p.calls[0].d - LEAD) / u + 2, i = from(A, lo);
+    return !(A[i] <= hi || i > 0 && A[i] - A[i - 1] <= SHIFT);
+  }
   function pace(want) {
-    if (beatOf === passes && beatFor === wish && (!want || want === beatAt)) return;
-    beatOf = passes; beatAt = want; beatFor = wish; beat = new Map();
+    // Lines at rest take no share of a stop, so the spacing changes when one starts or ends its service
+    let rest = '';
+    const off = new Set();
+    passes.forEach((p, k) => { if (idle(p)) { off.add(p); rest += k + ','; } });
+    if (beatOf === passes && beatFor === wish && rest === resting && (!want || want === beatAt)) return;
+    beatOf = passes; beatAt = want; beatFor = wish; resting = rest; beat = new Map();
     const at = new Map(), here = new Map(); // 정류장 길마다 태우는 노선들
-    for (const p of passes) for (const c of p.calls) {
+    for (const p of passes) if (!off.has(p)) for (const c of p.calls) {
       if (!takes(p, c)) continue;
       const k = c.e.id * 2 + p.coach; // 시내버스와 고속버스는 따로 센다
       if (!at.has(k)) at.set(k, new Set()); at.get(k).add(p.id);
@@ -351,6 +379,7 @@ export function createBusService({ origin, get }) {
     const most = new Map();
     for (const S of at.values()) for (const id of S) most.set(id, max(most.get(id) || 1, S.size));
     for (const [id, n] of most) if (!beat.has(id)) { const H = max(1, n / LINE); set(id, H, H * hash(id)); }
+    for (const p of off) if (!beat.has(p.id)) set(p.id, 1, hash(p.id));
   }
   /** 탄 고속버스가 앞으로 서는 곳 [{ name, x, z, km }] (먼 곳까지) */
   function line(a) {
@@ -405,7 +434,17 @@ export function createBusService({ origin, get }) {
     if (real) { const A = trips(p.r, days); let i = from(A, v); return () => (i < A.length ? [A[i], name(p, A, i++)] : null); }
     const q = beat.get(p.id), z = day * DAY; if (!q) return () => null;
     let m = ceil((v + z - q.o) / q.H);
-    return () => [m * q.H + q.o - z, q.tag + m++];
+    if (!dark(p.r)) return () => [m * q.H + q.o - z, q.tag + m++];
+    const A = trips(p.r, days); // 심야, 새벽 노선은 첫차와 막차 사이에만 촘촘하다
+    return () => {
+      for (;;) {
+        const t = m * q.H + q.o - z;
+        if (within(A, t, q.H)) return [t, q.tag + m++];
+        const i = from(A, t);
+        if (i === A.length) return null;
+        m = max(m + 1, ceil((A[i] + z - q.o) / q.H));
+      }
+    };
   }
   function headway(r) {
     if (!real) return round(beat.get(r.id)?.H || 1);
@@ -463,13 +502,13 @@ export function createBusService({ origin, get }) {
       const first = p.stop.get(e);
       if (!first || wish && !goesTo(p.id, e)) return;
       for (let c = first; c && takes(p, c); c = c.nextVisit) {
-        const ride = c.d / p.v / 60, next = leaves(p, t - ride);
+        const ride = c.d / p.v / 60, next = leaves(p, t - ride), far = !real && dark(p.r) ? 60 : DAY / 2; // 낮에 심야버스를 몇 시간 뒤로 알리고 건너뛰게 하지 않는다
         for (let q, m = 0; m < n && (q = next());) {
           const min = q[0] + ride - t;
           // A once-daily rural service can be over 12 hours away. Preserve
           // the normal board and expose only the earliest later local bus
           // if it would be empty. Never extrapolate past the loaded days.
-          if (min > DAY / 2) {
+          if (min > far) {
             if (!real || p.coach || out.length || min > DAY || later && later.min <= min) break;
             if (live.has(q[1])) continue;
             later = { pass: p, k, min, bus: null };
@@ -525,7 +564,7 @@ export function createBusService({ origin, get }) {
     const { hour, dt, fleet, rider, want, spare } = o;
     px = o.x; pz = o.z;
     const h = hour * 60, jump = Number.isNaN(T) || abs(((h - hour0 + DAY * 1.5) % DAY) - DAY / 2) > 5 || h !== hour0 && abs(((h - T + DAY * 1.5) % DAY) - DAY / 2) > 45; // 시각을 멈춰 둔 하늘에서는 버스 시계만 간다
-    if (jump) { T = h; ahead = 0; done.clear(); } else { T += dt / 60; if (T >= DAY) { T -= DAY; day++; days = [days[1], days[2], (days[2] + 1) % 7]; } }
+    if (jump) { T = h; ahead = 0; done.clear(); jumped = true; } else { T += dt / 60; if (T >= DAY) { T -= DAY; day++; days = [days[1], days[2], (days[2] + 1) % 7]; } }
     hour0 = h; if (o.days?.some((d, i) => d !== days[i])) days = o.days;
     if (real !== !!o.real) {
       real = !real;
@@ -549,10 +588,11 @@ export function createBusService({ origin, get }) {
     for (const a of fleet) {
       const q = runs.get(a); if (!a.active || !a.edge) continue;
       const p = passes[a.krt], mine = q && a.spawnN === q.n;
-      if (mine && p) { const i = p.seq.indexOf(a.edge, max(0, a.kri ?? 0)); if (i >= 0) { if (a !== ride || i <= p.calls.at(-1).k) q.d = routeAt(p, p.arc[i] + a.motion[0]); done.set(q.key, q.d + 60); continue; } }
+      if (mine && p) { const i = p.seq.indexOf(a.edge, max(0, a.kri ?? 0)); if (i >= 0) { if (a !== ride || i <= p.calls.at(-1).k) q.d = routeAt(p, p.arc[i] + a.motion[0]); done.set(q.key, q.d + 60); if (jumped && !real && a !== rider && idle(p)) a.respawn ||= 1; continue; } } // 시각을 건너뛰었으면 쉬는 심야버스는 안 보일 때 거둔다
       if (mine && (a.edge.dead || q.way?.includes(a.edge)) || a === rider || a.way) continue;
       a.respawn ||= 1; // 노선을 다 지나갔거나 시간표에 없는 버스: 안 보일 때 거둔다
     }
+    jumped = false;
     room = { 0: [99, 99], 1: [99, 99] }; bay = false;
     if (!real) { // [이 정류장으로 오는 버스, 그 밖의 버스]를 더 내보낼 수 있는 수
       for (const [k, R] of [[0, ROOM], [1, ROOM_COACH]]) room[k] = want ? R.slice(0, 2) : [R[2], R[2]];

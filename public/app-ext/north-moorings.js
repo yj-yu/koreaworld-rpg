@@ -1,4 +1,4 @@
-// Shared only by northern harbour views. Coordinates are local to the vessel or wharf.
+// Shared by the northern harbour views and parked bikes. Use local coordinates.
 const {sin,cos,hypot,PI}=Math;
 const chalk=0xfffdf1,orange=0xe45a28,black=0x182332,tar=0x2b3033;
 

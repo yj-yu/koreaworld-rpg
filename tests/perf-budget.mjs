@@ -1106,9 +1106,16 @@ with sync_playwright() as p:
           return memSnap();
         };
         const warmChunk = await chunkRoundTrip();
-        const memChunk1 = await chunkRoundTrip();
-        const memChunk2 = await chunkRoundTrip();
-        console.log('[perf] GPU memory after warm-up, first and second round trips', JSON.stringify([warmChunk, memChunk1, memChunk2]));
+        let memChunk1 = await chunkRoundTrip();
+        let memChunk2 = await chunkRoundTrip();
+        const trips = [warmChunk, memChunk1, memChunk2];
+        // A leak grows on every trip. Something that comes into view for the first time (a passing vehicle, a street prop) grows one trip only.
+        while (trips.length < 5 && (memChunk2.geometries > memChunk1.geometries || memChunk2.textures > memChunk1.textures)) {
+          memChunk1 = memChunk2;
+          memChunk2 = await chunkRoundTrip();
+          trips.push(memChunk2);
+        }
+        console.log('[perf] GPU memory after warm-up and each round trip', JSON.stringify(trips));
 
         // 서울 핵심 랜드마크 Top 15, Draw Calls, 광화문 홍예문 보행 통과 검증
         window.__perfMark?.("T16 서울 핵심 랜드마크 Top 15 Draw Calls 광화문 홍예문 보행 통과 검증");

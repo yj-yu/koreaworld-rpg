@@ -1,6 +1,6 @@
 // A new area search reuses the existing named place pages. Publish only
 // the six kinds needed by an explicit nearby request, never the name index.
-const kinds = ['library', 'museum', 'touristinfo', 'forest', 'attraction', 'temple'];
+const kinds = ['village', 'museum', 'touristinfo', 'forest', 'attraction', 'temple'];
 const radius = 5000;
 
 export function nearbyDirectory(nearby, sources, readPage) {

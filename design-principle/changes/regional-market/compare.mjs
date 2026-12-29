@@ -47,6 +47,7 @@ export function fixture(read, mobile, album = false) {
   const script = [
     "import { createCityDiscovery } from '../journey/city-discovery.js';",
     "import { screens } from '../ui/screens.js';",
+    js.includes('lineIcons(c, D)') ? "import { lineIcons } from '../ui/line-icons.js';" : '',
     section(read('public/ui/exploration.js'), 'const draw =', 'const $ ='),
     'const O = ' + JSON.stringify(origin) + ', Q = ' + JSON.stringify({ cardTpl: Q.cardTpl, btn: Q.btn }) + ';',
     "const toXZ=(la,lo)=>[(lo-O.lon)*O.kx,(O.lat-la)*O.kz], [x,z]=toXZ(33.32272,126.83038), P={x,z};",

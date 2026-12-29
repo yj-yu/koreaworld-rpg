@@ -24,16 +24,47 @@ function readTest(name) {
 }
 const plan = (files, tests, read = readTest, manifests) => buildPlan(files, tests, read, manifests);
 
+// The generated school stop catalog uses dynamic URLs. Even one district
+// update needs both the deployment inventory and the ordered stop proof.
+const schoolPage = plan(['public/data/school-buses/209.json'], undefined, () => '').selected;
+assert.ok(schoolPage.has('data-contracts.mjs'));
+assert.ok(schoolPage.has('connection-school-stops.test.mjs'));
+
+for (const path of ['public/journey/rural/index.js', 'public/journey/rural/villages/view.js',
+  'public/data/village-programs/gw.json', 'data/places/village-programs.json', 'data/places/portal-regions.json',
+  'scripts/regional-services/village-programs.py', 'scripts/regional-services/village-pages.mjs']) {
+  const { selected } = plan([path], undefined, () => '');
+  assert.ok(selected.has('village-programs.mjs') && selected.has('village-guide.mjs'), path);
+}
+
 for (const path of ['data/sea/fishing-shores.json', 'public/countryside/compact.js', 'scripts/import_fishing_shores.py',
   'scripts/lib/country/fishing-shores.mjs', 'tests/fishing-shores.py']) {
   assert.ok(plan([path], undefined, () => '').selected.has('countryside-harbour.mjs'), path);
 }
 assert.ok(plan(['public/coast/sihwa.js'], ['coast-live.mjs'], () => '').selected.has('coast-live.mjs'));
 
+// The page URLs live in generated catalogs. A data-only change has no direct importer.
+for (const path of ['public/data/township-buses/busan-0123456789ab.json', 'public/data/regional-sports/gw.json', 'public/data/daily-markets/gw.json']) {
+  assert.ok(plan([path], undefined, () => '').selected.has('data-contracts.mjs'), path);
+}
+
 for (const path of ['public/journey/metro-data.js', 'public/props-ext/regional-metro.json']) {
   const name = 'metro-exit-doors.mjs';
   // Keep the real suite, including the scene cost check for props-ext. Hide direct imports only.
   assert.ok(plan([path], undefined, () => '').selected.has(name), path);
+}
+
+// District files are resolved at runtime. A single data page or a change
+// to the library classification join must still replay the transit proof.
+const readingPage = plan(['public/data/library-local/cb.json'], undefined, () => '').selected;
+assert.ok(readingPage.has('reading-catalog.mjs'));
+assert.ok(readingPage.has('data-contracts.mjs'));
+const libraryPage = 'public/data/library-buses/119.json';
+for (const path of [libraryPage, 'data/places/public-libraries.json',
+  'scripts/regional-services/import-public-libraries.py', 'scripts/journey/library-bake.mjs']) {
+  const selected = plan([path], undefined, () => '').selected;
+  assert.ok(selected.has('connection-libraries.mjs'), path);
+  if (path===libraryPage) assert.ok(selected.has('data-contracts.mjs'), path);
 }
 
 for (const path of ['src/environment.js', 'src/tree-distance.js', 'src/camera.js', 'src/renderer.js', 'scripts/vite-glsl-minify.mjs', 'src/shaders/fog.frag', 'public/app-ext/street-ao.js', 'public/app-ext/skyline-light.js']) {

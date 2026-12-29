@@ -95,6 +95,65 @@ vec3 cabWear(vec2 v){
 float h=cabH(v),g=cabH(v+3.7);
 return h<.5?mix(vec3(.03,.032,.036),vec3(.07,.09,.15),g):h<.8?mix(vec3(.34,.27,.19),vec3(.62,.61,.58),g):.07+.17*pow(.5+.5*cos(6.283*(g+vec3(0.,.33,.67))),vec3(1.4));
 }
+#ifdef CAR_SEATS
+float carC(vec3 q,vec3 a,vec3 b,float r){vec3 d=b-a,e=q-a;return length(e-d*clamp(dot(e,d)/dot(d,d),0.,1.))-r;}
+float carE(vec3 q,vec3 r){float k=length(q/r);return k*(k-1.)/max(length(q/(r*r)),1e-4);}
+float carB(vec3 q,vec3 h,float r){vec3 a=abs(q)-h;return length(max(a,vec3(0.)))+min(max(a.x,max(a.y,a.z)),0.)-r;}
+float carU(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
+vec3 carHead(vec3 q,vec4 turn){
+q-=vec3(0.,.24,0.);
+q=vec3(turn.x*q.x-turn.y*q.z,q.y,turn.y*q.x+turn.x*q.z);
+return vec3(q.x,turn.z*q.y+turn.w*q.z,turn.z*q.z-turn.w*q.y)-vec3(0.,.1,.022);
+}
+vec2 carMan(vec3 q,vec3 who,vec4 turn){
+vec3 b=vec3(q.x,q.y+.12,q.z+.135+.25*q.y),c=vec3(abs(q.x),q.y,q.z);
+vec2 r=vec2(.94*min(carB(b,vec3(who.y,.3,.012),.04),carB(vec3(c.x-(who.y>.25?.03:0.),q.y-.31,q.z+.185),vec3(.095,.05,.008),.03)),1.);
+if(who.x<.5)return r;
+bool drives=who.x>1.5;
+vec3 el=drives?vec3(.245,-.11,.15):vec3(.225,-.15,.06),ha=drives?vec3(.168,.035,.375):vec3(.075,-.185,.255);
+if(drives){
+vec3 w=q-vec3(0.,.0,.415);w=vec3(w.x,.93*w.y+.37*w.z,.93*w.z-.37*w.y);
+float ring=length(vec2(length(w.xy)-.178,w.z))-.0135;
+ring=min(ring,carB(w+vec3(0.,.0,-.02),vec3(.05,.035,.004),.02));
+ring=min(ring,carB(vec3(abs(w.x)-.1,w.y+.01,w.z-.008),vec3(.07,.012,.002),.006));
+if(ring<r.x)r=vec2(ring,6.);
+}
+float body=carC(vec3(q.x*.66,q.y,q.z),vec3(0.,-.29,.045),vec3(0.,.0,-.008),.108);
+body=carU(body,carC(c,vec3(0.,.098,-.02),vec3(.142,.078,-.022),.052),.09);
+body=carU(body,min(carC(c,vec3(.176,.066,-.018),el,.047),carC(c,el,ha,.036)),.035);
+body=carU(body,carC(q,vec3(0.,.1,-.012),vec3(0.,.155,.0),.056),.04);
+if(body<r.x)r=vec2(body,2.);
+float legs=carC(c,vec3(.085,-.3,.08),vec3(.13,-.26,.5),.074);
+if(legs<r.x)r=vec2(legs,5.);
+float skin=min(carC(q,vec3(0.,.12,-.004),vec3(0.,.27,.02),.047),carE(c-ha-(drives?vec3(-.008,.0,.03):vec3(-.02,.0,.035)),vec3(.03,.036,.046)));
+vec3 h=carHead(q,turn);
+float ball=length(h)-.19;
+if(ball<.05){
+vec3 s=vec3(abs(h.x),h.yz);
+float face=carU(carE(h-vec3(0.,.022,0.),vec3(.075,.095,.094)),carE(h-vec3(0.,-.05,.026),vec3(.054,.066,.064)),.045);
+face=carU(face,carC(h,vec3(0.,.008,.09),vec3(0.,-.022,.103),.0095),.014);
+face=min(face,carE(s-vec3(.077,-.008,.002),vec3(.011,.03,.018)));
+skin=carU(skin,face,.02);
+float cap=max(carE(h-vec3(0.,.03,-.006),vec3(.087,.113,.108)),.62*(h.z-.082)-.8*(h.y-.047)-.1*s.x+.0045*sin(h.x*210.+3.*sin(h.x*47.)))+.0012*sin(h.x*150.+40.*h.z);
+if(who.z>.5)cap=carU(cap,max(carE(h-vec3(0.,-.06,-.045),vec3(.094,.15,.062)),h.z-.012),.03);
+if(cap<min(skin,r.x))r=vec2(cap,4.);
+}else skin=min(skin,ball);
+if(skin<r.x)r=vec2(skin,3.);
+return r;
+}
+vec3 carFace(vec3 h,vec3 skin,vec3 hair,float w,float woman){
+float x=abs(h.x),on=smoothstep(.055,.075,h.z);w+=.0012;
+vec2 e=vec2(x-.031,h.y-.004-.07*(x-.031));
+float eye=1.-smoothstep(-w,w,(length(e/vec2(.0145,.0062))-1.)*.0062),iris=1.-smoothstep(-w,w,length(e)-.0056);
+float brow=1.-smoothstep(-w,w,abs(h.y-.0285+.16*max(x-.036,0.)+.05*max(.036-x,0.))-.0028),lips=1.-smoothstep(-w,w,(length(vec2(h.x,h.y+.063)/vec2(.021,.0068))-1.)*.0068);
+brow*=smoothstep(.012,.018,x)*(1.-smoothstep(.046,.054,x));
+vec3 c=mix(skin,skin*vec3(.8,.62,.58),.5*(1.-smoothstep(.006,.03,length(e/vec2(1.5,1.)))));
+c=mix(c,vec3(.55,.52,.48),eye*on);c=mix(c,vec3(.02,.014,.01),iris*on);
+c=mix(c,vec3(.03,.02,.016),on*eye*smoothstep(.0,.003,e.y));
+c=mix(c,hair*1.3+.01,.8*brow*on);
+return mix(c,skin*mix(vec3(.82,.55,.52),vec3(.95,.38,.36),woman),.8*lips*on);
+}
+#else
 float cabBar(vec2 q,vec2 a,vec2 b,float r){vec2 d=b-a;return length(q-a-d*clamp(dot(q-a,d)/dot(d,d),0.,1.))-r;}
 float cabSide(vec2 q,float occ,float drive){
 float r=0.;
@@ -132,6 +191,7 @@ if(length((h-vec2(0.,-.52))/vec2(.24,.04))<1.)r=2.85;
 }
 return r;
 }
+#endif
 #ifdef CAR_BUS
 float busK=0.;
 void busEll(vec3 o,vec3 d,vec3 at,vec3 r,vec3 a,inout float t,inout vec3 m,inout vec3 c){

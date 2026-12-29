@@ -13,7 +13,7 @@ const manifest = JSON.parse(read('chunks/manifest.json'));
 const { chunks, chunkSize } = manifest;
 const city = (x, z) => chunks[Math.floor(x / chunkSize) + ',' + Math.floor(z / chunkSize)];
 const queries = {
-  library: '근처 도서관', museum: 'nearby museum', touristinfo: '근처 관광안내소',
+  village: '근처 체험마을', museum: 'nearby museum', touristinfo: '근처 관광안내소',
   forest: '가까운 휴양림', attraction: 'tourist attractions nearby', temple: '사찰 주변'
 };
 

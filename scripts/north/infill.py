@@ -242,6 +242,21 @@ def obstacles(tile, shapes):
             line = geom.LineString(q) if len(q) > 1 else None
             if line is not None and line.intersects(frame):
                 lines.append(line.buffer(8, quad_segs=1))
+    # Open apron on the square side of the Haeju Hotel (w1024098227).
+    # See the photographs and the estimate boundary in NORTH_PHOTOS.md.
+    if tile == (-8, -4):
+        lines.append(geom.Polygon([
+            (-112106.20, -52743.48), (-112048.49, -52725.66),
+            (-112069.12, -52658.87), (-112126.83, -52676.70)
+        ]))
+    # OSM park w1024098223 around Taebong Pavilion in Haeju.
+    # Keep the path from the stele towards Puyong clear of inferred
+    # houses. The mapped building layer stays intact.
+    if tile == (-8, -4):
+        lines.append(geom.Polygon([
+            (-112581.84, -52731.28), (-112492.85, -52693.41),
+            (-112450.06, -52850.91), (-112546.62, -52879.78)
+        ]))
     # Shore of Chongjin Youth Park and the riding circuit. Keep the
     # surveyed buildings. A roof fit in the tree canopy here puts
     # inferred homes across the 8 m loop (NORTH_PHOTOS.md).

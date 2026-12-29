@@ -381,7 +381,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     trim() { this.a = this.a.slice(0, this.length); } // finished parts are kept for a while: without the spare room
     get view() { return this.a.subarray(0, this.length); }
   }
-  const empty = () => ({ pos: new Grow(Float32Array), nor: new Grow(Int8Array), uv: new Grow(Uint16Array), col: new Grow(Float32Array), em: new Grow(Float32Array), idx: new Grow(Uint32Array), rects: [] });
+  const empty = () => ({ pos: new Grow(Float64Array), nor: new Grow(Int8Array), uv: new Grow(Uint16Array), col: new Grow(Float32Array), em: new Grow(Float32Array), idx: new Grow(Uint32Array), rects: [] });
   const around = (models, wall) => wall ? models.filter(m => Math.hypot(m.x - wall.ax, m.z - wall.az) < m.r) : [];
   const idsOf = list => list.map(m => m.id).join();
   function* house(B, b, wall, close, names, data, tiles, faces, glass, share, seed) {
@@ -484,7 +484,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       else text(street, x, z, nx, nz, d, word, w, y, h, dark ? LIGHT : DARK);
       street.rects.push(x, z, y - h * .8, y + h * .8, w / 2, nx, nz);
       const row = shopRow(x, z, nx, nz, word, y - h * .8); if (row) open.push(row);
-    }, porches);
+    }, porches, data.wide || []);
     for (const { front, data } of tiles) glass += yield* glassWords(front, data.signInfo || [], px, pz, (x, z, nx, nz, d, word, w, y, h, ink) => text(street, x, z, nx, nz, d, word, w, y, h, rgb(ink), null, .04), { ...late(), open: front?.userData?.open, wallAt: globalThis.__storefronts?.wallAt });
     const named = new Set(tiles.flatMap(t => (t.data.signInfo || []).map(s => s[3])));
     // Guessed shop fronts outside Seoul
@@ -548,11 +548,14 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       }
     }
     // One array of the final size each: growing them number by number left tens of megabytes of garbage per street.
+    // Counted from a point near the street: far from Seoul a float32 is too coarse to keep letters in front of their board (src/signs.js).
     let points = 0, corners = 0, at = 0, c = 0;
+    const ox = globalThis.__signOrigin?.(px) || 0, oz = globalThis.__signOrigin?.(pz) || 0;
     for (const part of parts) { points += part.em.length; corners += part.idx.length; }
-    const B = { pos: new Float32Array(points * 3), nor: new Int8Array(points * 4), uv: new Uint16Array(points * 2), col: new Float32Array(points * 3), em: new Float32Array(points), idx: new (points > 65535 ? Uint32Array : Uint16Array)(corners), rects: parts.flatMap(part => part.rects) };
+    const B = { pos: new Float32Array(points * 3), nor: new Int8Array(points * 4), uv: new Uint16Array(points * 2), col: new Float32Array(points * 3), em: new Float32Array(points), idx: new (points > 65535 ? Uint32Array : Uint16Array)(corners), rects: parts.flatMap(part => part.rects), ox, oz };
     for (const part of parts) {
-      B.pos.set(part.pos.view, at * 3); B.nor.set(part.nor.view, at * 4); B.uv.set(part.uv.view, at * 2); B.col.set(part.col.view, at * 3); B.em.set(part.em.view, at);
+      for (let k = 0, p = at * 3, P = part.pos.a, n = part.pos.length; k < n; k += 3) { B.pos[p++] = P[k] - ox; B.pos[p++] = P[k + 1]; B.pos[p++] = P[k + 2] - oz; }
+      B.nor.set(part.nor.view, at * 4); B.uv.set(part.uv.view, at * 2); B.col.set(part.col.view, at * 3); B.em.set(part.em.view, at);
       for (let k = 0, I = part.idx.a, n = part.idx.length; k < n; k++) B.idx[c++] = I[k] + at;
       at += part.em.length;
       yield;
@@ -572,7 +575,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     if (globalThis.__signTurn) globalThis.__signTurn(g, B.nor); else put('normal', B.nor, 4, true);
     g.setIndex(new THREE.BufferAttribute(B.idx, 1)); g.computeBoundingSphere();
     mesh = new THREE.Mesh(g, material);
-    mesh.name = 'floor-signs';
+    mesh.name = 'floor-signs'; mesh.position.set(B.ox, 0, B.oz);
     scene.add(mesh);
     // One part is one triangle. Those near the view keep their order.
     const { pos, idx } = B;
@@ -590,7 +593,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       const e = st.relief?.tiles.get(tx + ',' + tz);
       if (e?.signMesh) near.push([tx, tz, e]);
     }
-    const heroes = (scene.getObjectByName('seoul-hero-landmarks')?.children || []).filter(o => o.visible && /^lm-near-/.test(o.name) && !/street$/.test(o.name));
+    // Street furniture, and a set of a few buildings along Yonsei-ro with plain ones between, say nothing about the walls beside them.
+    const heroes = (scene.getObjectByName('seoul-hero-landmarks')?.children || []).filter(o => o.visible && /^lm-near-/.test(o.name) && !/(street|yonsei-ro)$/.test(o.name));
     const { night, rate } = late(), next = [px, pz, stamp(places.near(px, pz)), night > .85 ? rate : 'day', globalThis.__motels?.rects.length || 0, globalThis.__storefronts?.ready ? 1 : 0, ...near.map(n => n[2].signMesh.id + (globalThis.__reliefStats?.of?.(n[0] + ',' + n[1]) ? 'w' : '') + (globalThis.__towerFins?.of?.(n[0] + ',' + n[1]) ? 't' : '') + (shownFront(n[2]) ? 's' : '')), ...heroes.map(o => o.id), storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz).length, ...near.map(n => n[2].group?.userData.shopGeo?.userData.cafe?.size || 0), ...near.map(n => n[2].group?.userData.shopGeo?.userData.garage?.size || 0)].join();
     if (next === key) return;
     job = {}; stats.busy = true; stats.longest = stats.total = 0;

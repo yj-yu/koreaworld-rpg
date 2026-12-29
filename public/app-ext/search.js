@@ -1,6 +1,6 @@
 // 검색 창(/ 키, 🔎) 본체: 번들 밖 모듈 (번들 줄이기 2026-12-18). src/search/index.js(번들 안, 작음)가 의존성을 넘겨 make 를 부른다
 import { airportRows, arrivalRows } from '../airports/search.js';
-import { civicKinds } from './search-civic-query.js';
+import { civicKinds, parkingKind, parkingTitle } from './search-civic-query.js';
 import { categoryMatch, queryCategory, namesNorth, isNorthKorea, nearScore, createNear } from './search-near.js';
 import { firstPlaces, searchRows } from './search-rows.js';
 export default function make(__lib) {
@@ -190,18 +190,44 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   // Facility tiles contain approximate points, not storefront names.
   // Keep these hits out of the persistent name index and limit them
   // to an explicit request in the current neighbourhood.
-  function civicQuery(q) {
+  function outsideCity() {
     const size = manifest.chunkSize || 500;
-    return !manifest.chunks?.[Math.floor(pos.x / size) + ',' + Math.floor(pos.z / size)] && civicKinds(q).length > 0;
+    return !manifest.chunks?.[Math.floor(pos.x / size) + ',' + Math.floor(pos.z / size)];
   }
-  async function civicFor(q, signal) {
+  function facilityType(q) {
+    // Listed summits are explicit destinations even for a player in Seoul.
+    if (typeof q === 'string' && q.length <= 64 &&
+        /^(?:명산|100대 명산|summit)\s+[가-힣a-z]/i.test(q.trim().normalize('NFC'))) return 'summit';
+    if (!q || !outsideCity()) return '';
+    if (parkingKind(q)) return 'parking';
+    const kind = civicKinds(q)[0];
+    if (!kind) return '';
+    return kind === 'school' || kind === 'library' || kind.endsWith('학교') ? 'education' : 'civic';
+  }
+  const direct = type => type === 'summit' || type === 'parking' || type === 'education';
+  async function facilityRows(type, q, signal) {
     const origin = { x: pos.x, z: pos.z };
     try {
-      const { civicSearch } = await import('./search-civic.js');
+      if (type === 'summit') {
+        const { summitResults } = await import('../mountains/search.js');
+        return signal?.aborted ? [] : summitResults(q, romanizeKo, dist).map(hit => hit.row);
+      }
+      const search = type === 'parking' ? (await import('./search-parking.js')).parkingSearch
+        : (await import('./search-civic.js')).civicSearch;
       if (signal?.aborted) return [];
-      const rows = await civicSearch(q, origin, manifest, signal, assetUrl);
-      return rows.map(row => ({ row, score: 1e6 + dist(row) }));
+      const rows = await search(q, origin, manifest, signal, assetUrl);
+      if (signal?.aborted) return [];
+      if (!direct(type) || (origin.x === pos.x && origin.z === pos.z)) return rows;
+      // A GPS request can finish after a teleport, or while driving.
+      // Discard stale neighbourhoods and re-rank remaining local pins.
+      const range = type === 'parking' ? 3 : 5;
+      if (!outsideCity() || Math.hypot(pos.x - origin.x, pos.z - origin.z) > range * 1000) return [];
+      return rows.filter(r => dist(r) <= range).sort((a, b) => dist(a) - dist(b));
     } catch { return []; }
+  }
+  async function civicFor(q, signal) {
+    const rows = await facilityRows('civic', q, signal);
+    return rows.map(row => ({ row, score: 1e6 + dist(row) }));
   }
   function natureFor(q, signal) {
     if (!/^(?:[가-힣0-9(]|[a-zÀ-ž]{4})/i.test(q.normalize('NFC')) || parseExternalMapInput(q)) return [];
@@ -223,6 +249,9 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     nom = [];
   }
   const find = (q, c = tab, extra = nature) => {
+    const type = facilityType(q);
+    if (direct(type) && (c === 'a' || c === 'p')) return extra.map(hit => hit.row);
+    if (type === 'parking' || type === 'summit') return [];
     q = fold(q);
     const trail = arrivalRows(q, c);
     if (trail) return trail;
@@ -263,17 +292,18 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   // Explicitly pinned regional stops live only in this search manager.
   let guide, keptTrip;
   // 17차: 영어 화면의 이름은 사전이나 로마자로, 로마자로만 읽은 이름은 '(한국어)'를 함께 (사용자 규칙). 이미 옮긴 글은 다시 옮기지 않게 translate=no
-  const enN = (s, sub) => {
+  const enN = (s, sub, detail) => {
     const x = I();
     if (!x?.on || !x.name || !/[가-힣]/.test(s || '')) return esc(s);
     // A distance is a translated message. Place transliteration loses the
     // template slot, and translate=no keeps the DOM observer from fixing it.
-    const part = text => /^도보 도착점 약 [0-9]+ m 이동$/.test(text) && x.tr
+    const part = text => /^(?:도보 도착점 약 [0-9]+ m 이동|등록 주차면 [0-9]+면|공영주차장|무료 주차|유료 주차|혼합 요금|지도상 위치)$/.test(text) && x.tr
       ? x.tr(text) : x.name(text, 'place');
-    const label = sub ? String(s).split(/\s*,\s*/).filter(Boolean).map(part).join(', ') : x.name(s, 'place');
+    const label = sub ? String(s).split(/\s*,\s*/).filter(Boolean).map(part).join(', ')
+      : typeof detail === 'string' && detail.startsWith('공영주차장, ') ? parkingTitle(s, x.name) : x.name(s, 'place');
     return `<span translate="no">${esc(label)}</span>`;
   };
-  const row = (i,k) => fmt(SR.row, { a: k === ai ? ' class=a' : '', c: i[2], i: k, n: enN(i[0]), s: enN(i[1], 1), t: i[5] || '', d: distanceFrom(i, guide?.pager?.current?.origin ?? pos).toFixed(1) });
+  const row = (i,k) => fmt(SR.row, { a: k === ai ? ' class=a' : '', c: i[2], i: k, n: enN(i[0], false, i[1]), s: enN(i[1], 1), t: i[5] || '', d: distanceFrom(i, guide?.pager?.current?.origin ?? pos).toFixed(1) });
   let pendingTrails, disposeTrails;
   const trailText = (ko, en) => doc.documentElement?.lang === 'en' ? en : ko;
   const trailLabel = () => trailText('걷기와 자전거 코스', 'Walking and cycling routes');
@@ -453,18 +483,22 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
       near.cancel();
       return draw(q, trail);
     }
-    map.destinations?.(q);
-    nearbyInput(q, id);
-    const civic = civicQuery(q);
+    const type = facilityType(q);
+    if (direct(type)) near.cancel();
+    else {
+      map.destinations?.(q);
+      nearbyInput(q, id);
+    }
     if (q.length >= 2 && !parseExternalMapInput(q)) timer = setTimeout(async () => {
       pending = new AbortController();
-      const hits = await (civic ? civicFor : natureFor)(q, pending.signal);
+      const hits = direct(type) ? (await facilityRows(type, q, pending.signal)).map(row => ({ row }))
+        : await (type ? civicFor : natureFor)(q, pending.signal);
       if (op && id === rid && hits.length && !guide) {
         nature = hits;
         draw();
       }
     }, 150);
-    !draw(q) && !civic && q[1] && (q[0] < 'ㄱ' || q[0] > 'ㅎ') && (nt = setTimeout(() => fj(ds.nom + encodeURIComponent(q)).then(d => d && id === rid && (
+    !draw(q) && !type && q[1] && (q[0] < 'ㄱ' || q[0] > 'ㅎ') && (nt = setTimeout(() => fj(ds.nom + encodeURIComponent(q)).then(d => d && id === rid && (
       nom = d.filter(x => inKorea(+x.lat, +x.lon)).map(x => [x.display_name.split(',')[0], x.display_name.split(',')[1] || '', 'o', ...xz(+x.lat, +x.lon), 'OSM']),
       op && draw()
     )), 320));
@@ -483,17 +517,24 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     leaveRegion();
     guide=null;
     op = !!on; rt.className = op ? (pick ? 'open picking' : 'open') : ''; if (!op) return;
-    init(); doc.exitPointerLock();
+    if (!direct(facilityType(q))) init();
+    doc.exitPointerLock();
     const [a, o] = ll(pos.x, pos.z), w = wh.textContent;
     ce.innerHTML = `${esc(ct = `${w} (${fx(a, o)})`)}<button data-q=c>링크 복사</button>`;
     [nv.href, kk.href] = map.ext(a, o, w); if (q != null) inp.value = q; upd(); inp.focus();
+  };
+  const goFacility = async (type, txt) => {
+    const [place] = await facilityRows(type, txt);
+    return place ? go(place, 'offline') : { ok: false };
   };
   const teleportByInput = async txt => {
     if (!txt?.trim()) return { ok: false };
     const trail = arrivalRows(txt, 'a');
     if (trail) return go(trail[0], 'offline');
+    const type = facilityType(txt);
+    if (direct(type)) return goFacility(type, txt);
     if (streamer?.enableKorea && !streamer.korea) { map.extendKorea?.(await streamer.enableKorea()); syncPool(); }
-    const points = civicQuery(txt) ? civicFor(txt) : null;
+    const points = type ? civicFor(txt) : null;
     init(); await Promise.all([jp, map.destinations?.(txt), nearReady(txt)]);
     const facilities = points && await points;
     const e = parseExternalMapInput(txt), i = e ? e.ok && [e.label, e.source, 'a', ...xz(e.lat, e.lon)] : facilities ? find(txt, 'a', facilities)[0]
@@ -575,8 +616,10 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     if (!q.trim()) return [];
     const trail = arrivalRows(q, 'a');
     if (trail) return trail;
+    const type = facilityType(q);
+    if (direct(type)) return facilityRows(type, q);
     init();
-    const [facilities] = await Promise.all([civicQuery(q) ? civicFor(q) : null, jp, nearReady(q)]);
+    const [facilities] = await Promise.all([type ? civicFor(q) : null, jp, nearReady(q)]);
     const e = parseExternalMapInput(q);
     if (e) return e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon)]] : [];
     if (facilities) return find(q, 'a', facilities);

@@ -5,6 +5,8 @@ import { WEST } from './west/list.js';
 import { RESERVE } from './reserve/sites.js';
 import { WATERWORKS } from '../waterworks/list.js';
 import { GROUNDS } from '../grounds/list.js';
+import { WATERFALLS } from '../waterfalls/list.js';
+import { LIGHTHOUSES } from '../lighthouses/list.js';
 export const xz = (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950];
 const at = (id, lat, lon, r, load) => { const [x, z] = xz(lat, lon); return { id, lat, lon, x, z, r, load }; };
 export const PLACES = [
@@ -22,6 +24,8 @@ export const PLACES = [
   ...WEST.map(place => at(...place)),          // Jeolla and Chungcheong
   ...EAST.map(p => at(...p)),          // Gyeongsang and Gangwon
   ...RESERVE.map(p => at(...p)),       // reserve training centres
+  ...WATERFALLS.map(p => at(...p)),          // running water and ice at the falls of the valleys
+  ...LIGHTHOUSES.map(p => at(...p)),          // lighthouses of the headlands
   ...WATERWORKS.map(p => at(...p)),          // dams, weirs and estuary barrages, stamp booths of the cycle routes
   ...GROUNDS.map(p => at(...p)),       // matches and training at the stadiums, ballparks and velodromes outside Seoul
 ];

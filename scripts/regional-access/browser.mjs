@@ -18,6 +18,44 @@ const browser = await chromium.launch({args:['--enable-precise-memory-info']});
 const read = publicAssets(resolve(values.public));
 const prefix = '/journey/regional-pass/access/';
 
+
+// A four-stop heritage trip uses the district map only on demand.
+async function heritage(ui) {
+  const {open, section, saved, dialog, access, net, select, cards, layout, back, btn, tr} = ui;
+  const index = prefix + 'journeys/index.json';
+  const before = await saved();
+  await open();
+  await section('tourism');
+  await dialog.locator('[data-route="tourism-buyeo"]').tap();
+  await access.waitFor();
+  assert.equal(net.count(index),0);
+  net.once(index,()=>({status:503,body:'offline'}));
+  await access.tap();
+  await btn(tr('다시 시도','Retry')).tap();
+  await select.waitFor();
+  assert.equal(await select.locator('option').count(),5);
+  await select.selectOption('3');
+  await cards.first().waitFor();
+  await layout();
+  await back.tap();
+  await access.waitFor();
+  assert.deepEqual(await saved(),before);
+  await btn(tr('지도에 표시하고 출발','Start on map')).tap();
+  await ui.closed();
+  await ui.page.evaluate(()=>passTest.visit());
+  const checkpoint = await saved();
+  assert.equal(checkpoint.passTrip.index,1);
+  await open();
+  await access.tap();
+  await select.waitFor();
+  assert.equal(await select.inputValue(),'1');
+  await select.selectOption('-1');
+  await cards.first().tap();
+  await btn(tr('시설 위치 표시','Mark facility')).tap();
+  await ui.closed();
+  assert.deepEqual(await saved(),checkpoint);
+}
+
 async function test(language,width) {
   const ui = await mobile(browser,read,language,width);
   const {net,heap,dialog,tr,btn,page} = ui;
@@ -86,6 +124,7 @@ async function test(language,width) {
     await active(helpers);
     await empty(helpers);
     assert.deepEqual([...new Set(requests().filter(p=>p.endsWith('.json')))], [gangwon]);
+    await heritage(helpers);
     net.verify();
     console.log(JSON.stringify({language,width,idleRequests,loadedBytes,firstResultsMs,openHeapDelta}));
   } catch (error) {

@@ -7,7 +7,9 @@ import '../../scripts/lib/world-static.mjs';
 import { createKoreaStreamer } from '../../src/korea-stream.js';
 import { decodeTerrainTile } from '../../src/chunk-decode.js';
 
-export async function offlineGround(x0,z0,nx,nz) {
+// A sequential multi-site audit can pass its own session to reuse the
+// decoded overview. Independent checks still start with an isolated stream.
+export async function offlineGround(x0,z0,nx,nz,session={}) {
   const previous=globalThis.fetch;
   globalThis.fetch=async url=>{
     const path=String(url).replace(/^\.?\//,'').split('?')[0];
@@ -16,8 +18,11 @@ export async function offlineGround(x0,z0,nx,nz) {
     return new Response(readFileSync('public/'+path));
   };
   try {
-    const manifest=JSON.parse(readFileSync('public/chunks/manifest.json'));
-    const kr=createKoreaStreamer({scene:null,manifest,assetUrl:p=>p,seoulOv:null,seoulTilesByNum:new Map()});
+    if (!session.stream) {
+      const manifest=JSON.parse(readFileSync('public/chunks/manifest.json'));
+      session.stream=createKoreaStreamer({scene:null,manifest,assetUrl:p=>p,seoulOv:null,seoulTilesByNum:new Map()});
+    }
+    const kr=session.stream;
     await kr.readyP;
     assert.ok(kr.kov && kr.atlas);
     const values=Array(nx*nz).fill(null);

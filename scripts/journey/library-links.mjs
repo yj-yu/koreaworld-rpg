@@ -25,7 +25,7 @@ export function sameDistrict(area,province,district) {
     parts.join('')===district || (area==='세종시' && district===area));
 }
 
-function publicSites() {
+export function publicSites() {
   const source = read('../data/places/portal-regions.json').groups.library;
   const pins = source.rows.map(([n,lat,lon])=>[n,Math.round(lat*1e6),Math.round(lon*1e6)]);
   const flags = read('../data/places/public-libraries.json');
@@ -35,14 +35,21 @@ function publicSites() {
     throw Error('Refresh public library classification against the current portal snapshot');
   }
   const names = new Map();
-  for (const [i,province,district,date] of flags.rows) {
+  for (const [i,province,district,date,seats,books] of flags.rows) {
     if (date<flags.minimumDate) throw Error('Outdated library');
     const [name,lat,lon] = source.rows[i];
     const [x,z] = xz(lon,lat);
     if (!names.has(name)) names.set(name,[]);
-    names.get(name).push({x,z,province,district});
+    names.get(name).push({x,z,province,district,date,seats,books});
   }
   return names;
+}
+
+export function libraryRecord(names,{name,x,z,area}) {
+  if (/폐관|휴관|사립|군부대|병영|교도소|교회|성당|아파트|출입제한/.test(name)) return;
+  const records = names.get(name)?.filter(v=>
+    Math.hypot(x-v.x,z-v.z)<=1 && sameDistrict(area,v.province,v.district));
+  if (records?.length===1) return records[0];
 }
 
 export function inputs(geo) {
@@ -72,8 +79,7 @@ export function inputs(geo) {
     const area = geo.names[geo.at(x,z)];
     const p = {name,x,z,type,area,district,id:hubs.length+sites.length};
     if (type!=='library' || !area || area!==index.areas[district] || !dry(p)) continue;
-    if (!names.get(name)?.some(v=>Math.hypot(x-v.x,z-v.z)<=1 && sameDistrict(area,v.province,v.district))) continue;
-    if (/폐관|휴관|사립|군부대|병영|교도소|교회|성당|아파트|출입제한/.test(name)) continue;
+    if (!libraryRecord(names,p)) continue;
     if (occupied.some(([n,a,b])=>Math.hypot(a-x,b-z)<(key(n)===key(name)?500:75))) continue;
     sites.push(p);
     occupied.push([name,x,z]);

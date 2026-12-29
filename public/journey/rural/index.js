@@ -310,8 +310,29 @@ export function mount(root, ctx) {
 
   function refresh() { notice = ''; confirming = false; render(); }
 
+  let guide, opening = false;
+  async function browseVillages() {
+    if (!alive || opening || guide || busy || ctx.current?.() === false) return;
+    const owner = ctx.active();
+    opening = true;
+    try {
+      const module = await import('./villages/view.js');
+      if (!alive || ctx.current?.() === false || owner !== ctx.active() || busy) return;
+      guide = module.mount(root, ui, ctx, () => {
+        guide?.();
+        guide = null;
+        refresh();
+      });
+    } catch {
+      if (alive && ctx.current?.() !== false && owner === ctx.active()) {
+        notice = t('체험마을 목록을 불러오지 못했어요.');
+        render();
+      }
+    } finally { opening = false; }
+  }
+
   function render() {
-    if (!alive) return;
+    if (!alive || guide) return;
     const env = sample();
     if (!env) return;
     const state = load(env.actor);
@@ -332,6 +353,7 @@ export function mount(root, ctx) {
     });
     else receipts = false;
     button(controls, t('새로고침'), refresh);
+    button(controls, t('체험마을 찾기'), browseVillages);
     line(root, iso(env.day) + ' ' + env.hour + ':' + String(env.minute).padStart(2, '0') + ' KST / ' + state.points + ' P');
     line(root, t('모의 거래입니다. 생산량, 시세, 일정과 거점은 추정치입니다.'));
     if (notice) line(root, notice, true).setAttribute('role', 'status');
@@ -372,6 +394,8 @@ export function mount(root, ctx) {
   globalThis.addEventListener?.('koop:gameday', refresh);
   return () => {
     alive = false;
+    guide?.();
+    guide = null;
     globalThis.removeEventListener?.('storage', storage);
     globalThis.removeEventListener?.('koop:gameday', refresh);
     root.replaceChildren();

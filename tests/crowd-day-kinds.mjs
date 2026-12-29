@@ -28,3 +28,23 @@ console.log(`[PASS] kids in class, office workers on rest days ${reO} vs ${wdO}:
   assert.ok(k1 > k0 * 1.4, `Children's Day kids ${k1} vs ${k0}`); assert.equal(n1, n0, 'night unchanged');
   assert.match(src, /setKidsDay\(\(\) => !Number\.isInteger\(globalThis\.__game\?\.weekday\) && new Date\(Date\.now\(\) \+ 9 \* 36e5\)\.toISOString\(\)\.slice\(5, 10\) === '05-05'\)/);
   assert.match(src, /\$\{kidsDay\(\) \? ':k' : ''\}`;/); console.log('[PASS] Children\'s Day kids', k0, k1); }
+
+// 현장 작업복: 낮 번화가 어른 100명에 2명쯤, 저녁과 쉬는 날에는 1명 아래 (추정, 근거는 ambient-crowd.js workClothes). 예전에는 11 ~ 18명이었다
+{
+  const { createCitizenDensity } = await import('../public/npc/citizen-density.js'), { workClothes } = await import('../public/npc/ambient-crowd.js'), { castLooks } = await import('../public/people/walkers.js');
+  const file = p => fs.readFileSync(new URL('../public/data/citizens/' + p, import.meta.url)), cap = file('capacity.bin');
+  const dens = createCitizenDensity(cap.buffer.slice(cap.byteOffset, cap.byteOffset + cap.length), JSON.parse(file('curves.json')));
+  for (const [name, lat, lon] of [['강남역', 37.5, 127.0265], ['명동', 37.5637, 126.9838], ['성수', 37.5432, 127.056]]) {
+    const tx = Math.floor((lon - 126.978) * 88237.38 / 500), tz = Math.floor((37.5665 - lat) * 110950 / 500);
+    const share = (h, rest) => { const m = dens.groupMixAt(tx, tz, h, rest); return m[2] / (m[0] + m[1] + m[2]) * workClothes(h, rest); };
+    for (const h of [9, 12.6, 15]) assert.ok(share(h, false) > .01 && share(h, false) < .03, `${name} ${h}시 작업복 ${share(h, false)}`);
+    assert.ok(share(20, false) < .01 && share(14, true) < .01, `${name} 저녁과 주말`);
+  }
+  const w = C.getDistrictCrowdWeights('중구', 12.6, 'clear', ''), all = Object.values(w).reduce((a, b) => a + b, 0);
+  assert.ok(w['kr-worker'] / all < .03, '가까운 군중도 같은 만큼');
+  for (const season of ['w', 'm', 's']) for (const share of [1, .5]) {          // 형광 조끼는 작업복 입은 사람 가운데도 일부만
+    const cast = castLooks([{ id: 'kr-worker' }], share, { season }), vests = cast.filter(m => m.look.wear.some(x => /^work-vest/.test(x.name))).length;
+    assert.ok(vests >= 1 && vests <= cast.length / 2, `${season} ${vests}/${cast.length}`);
+  }
+}
+console.log('[PASS] work clothes');

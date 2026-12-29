@@ -25,13 +25,20 @@ export function encodeTile(stalls, lots) {
 }
 
 /** the lots of a tile as objects in world metres, plus lotOf[stall index] = lot index. X, Z: tile numbers. Null when the trailer is missing */
-export function decodeLots(view, X, Z) {
+export function lotTrailer(view) {
   if (!view || view.byteLength < 16 || view.getUint32(0, true) !== STALL_MAGIC) return null;
   const n = view.getUint32(4, true), o = 8 + n * 6;
   if (view.byteLength < o + 8 || view.getUint32(o, true) !== LOT_MAGIC) return null;
   const len = view.getUint32(o + 4, true); if (view.byteLength < o + 8 + len) return null;
   const j = JSON.parse(new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset + o + 8, len)));
-  if (j.v !== VERSION) return null;
+  return j.v === VERSION && Array.isArray(j.lots) ? j : null;
+}
+
+// Only the traffic simulation needs a stall assignment for every bay.
+export function decodeLots(view, X, Z) {
+  const j = lotTrailer(view);
+  if (!j) return null;
+  const n = view.getUint32(4, true);
   const lotOf = new Uint16Array(n); let s0 = 0;
   const lots = j.lots.map(([x, z, name, f, spots, k, hours, rate], i) => {
     lotOf.fill(i, s0, s0 + k);

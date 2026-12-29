@@ -82,7 +82,9 @@ export function journeySession({ G, setNav, toast, close, safeTeleport, actor, t
         return result === 'advanced' || result === 'complete';
       },
       now: () => handsetDate(G.clockH?.()),
-      mode: () => moving ? 'other' : travelMode(G.st),
+      // A bus passenger keeps walk mode and onGround. busTrip is the
+      // live boarding state and avoids building a route preview via riding.
+      mode: () => moving || G.traffic?.busTrip ? 'other' : travelMode(G.st),
       notify: text => { if (valid()) toast(text); },
       close: () => { if (valid() && visible()) close(); },
       stamp: (kind, name, key) => valid() && record(actor(), kind, name, position(), key),

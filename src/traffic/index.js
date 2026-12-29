@@ -308,7 +308,7 @@ export function* trafficSteps({ scene, manifest, heightAt, surfaceAt, sampleTerr
     streamer?.lampBody?.(s);
   };
   // 바퀴 굴림, 등, 실내를 차종마다 넣은 재질: traffic-ext/sign-wheel.js
-  const wheelMat = (base, g, name) => Object.assign(finishCar(sw().wheelMat(base, g, name, TM, lowSpec), g, name), { plain: plainMat });
+  const wheelMat = (base, g, name, far) => Object.assign(finishCar(sw().wheelMat(base, g, name, TM, lowSpec, far), g, name), { plain: plainMat });
   // 위 셰이더가 컴파일 중이거나 기기에서 실패하면 zero-hitch.js가 대신 그리는 단순한 재질. 차가 그림자만 남기고 사라지지 않게 한다.
   const plainMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   plainMat.onBeforeCompile = s => { busLeaf(s); s.vertexShader = s.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
@@ -408,7 +408,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     const rg = new THREE.BufferGeometry(), lo = (g, tag) => {
       const sigA = new Float32Array(tot);
       g.setAttribute('aPool', new InstancedBufferAttribute(new Int16Array(tot * 4), 4)).setAttribute('aSig', new InstancedBufferAttribute(sigA, 1));
-      return Object.assign(makeIM(g, wheelMat(trafficMat, g, im.name), tot, im.name + tag, 1), { sigA, count: 0 });
+      return Object.assign(makeIM(g, wheelMat(trafficMat, g, im.name, tag === '-far'), tot, im.name + tag, 1), { sigA, count: 0 });
     };
     for (const n in im.geometry.attributes) if (n !== 'aSig' && n !== 'aHid') rg.setAttribute(n, im.geometry.attributes[n]);
     rg.setIndex(im.geometry.index);
@@ -4196,7 +4196,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   if (st?.pos) yield* initSteps(st.pos.x, st.pos.z);
   // Most kinds and levels are not drawn at any one time: every finished shape waits as the small numbers of its file (fleet/packed-shape.js)
   for (const m of [...meshList.flatMap(im => [im.rIM, im.rIM.far, im.rIM.std]), riders, riders?.far]) if (m) { packTraffic(m.geometry); yield; }
-  trafficExt('bus-forms.js').then(m => { if (!disposed) BF = m.createBusForms({ THREE, buses: cityBuses, base: 11, makeIM, material: (g, name) => wheelMat(trafficMat, g, name), geo: f => readPack(assetUrl(`models/bus-forms/${f}.fmb`), false), pack: packTraffic, warm: warmHidden, hull: hullFit, packLiv, route: a => BS?.of(a), livery: () => krBL, spare: a => a !== ridingAgent && !(a.motion[2] > 0) && canRetire(a, syX, syZ) }); }, () => {});
+  trafficExt('bus-forms.js').then(m => { if (!disposed) BF = m.createBusForms({ THREE, buses: cityBuses, base: 11, makeIM, material: (g, name, far) => wheelMat(trafficMat, g, name, far), geo: f => readPack(assetUrl(`models/bus-forms/${f}.fmb`), false), pack: packTraffic, warm: warmHidden, hull: hullFit, packLiv, route: a => BS?.of(a), livery: () => krBL, spare: a => a !== ridingAgent && !(a.motion[2] > 0) && canRetire(a, syX, syZ) }); }, () => {});
   if (nearFiles()) trafficExt('near-cars.js').then(m => m.nearCars({ files: nearFiles(), read: f => readPack(assetUrl(`models/traffic-near/${f}.fmb`), false), specs: TM.agentSpec, meshList, makeIM, wheelMat: (g, name) => wheelMat(trafficMat, g, name), pack: packTraffic, warm: warmHidden, sun, gone: () => disposed }), () => {});
 
   // [BLDG-A] V41 shot helper (gpu-a): the nearest active ambulance or fire engine (or police car) to the player runs with its light bar on
@@ -4217,6 +4217,12 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   }
   return {
     siren, prepareAutopilot: apLoad,
+    // A local map search may borrow an active tile. Search-only reads
+    // never enter the simulation's cache or start a parking renderer.
+    parkingTile(x, z) {
+      const view = pkT.get('parking-std' + x + ',' + z);
+      return view || pkL?.['parking-std']?.has(x + '_' + z);
+    },
     root, graph, agents, parked, get alleys() { return LY; }, wanted, wantedSpec: WS, get chase() { return PU?.chase; }, update: updTimed, readyImpacts, pedLight, pedGo, pedLamp, get ahead() { return AH; }, get restStops() { return RST; }, get lotGates() { return LG; }, autopilot, get autopiloting() { return !!apPending || !!APM?.on; }, get apm() { return APM; }, get breakables() { return breakables; }, setBreakableLayers, nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames, readyIntersections,
     onTeleport(pos, sliced) { wanted.interrupt(); ridingAgent = null; lastLightPx = NaN; pkSX = pos.x; pkSZ = pos.z; pkX = NaN; spQ = null; if (sliced) { tpQ = { x: pos.x, z: pos.z, f: 2 }; slicedGame = graph.sliced = 1; krArr = simTime; return; } refreshRegional(pos.x, pos.z); initSpawn(pos.x, pos.z); },
     // 간선 끝 신호의 차량 신호값(SIGNAL_VEH), 신호 없으면 -1, 화살표가 있으면 음수 아닌 값에 +2

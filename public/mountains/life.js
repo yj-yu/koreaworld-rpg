@@ -1,7 +1,9 @@
 // What happens on the summits while a player is there: noting the climb, the prompts of the E key (name stone, a hiker's greeting, the board at a park gate),
 //   the hiker who rests there, the sea of clouds. Made by index.js when a summit or a gate is near and thrown away afterwards. No panel: toasts only.
 import { makeKit } from '../visit/kit.js';
+import { visitor } from '../lib/visitor.js';
 import { peaksNear } from './nearby.js';
+import { guideAction, guideRange } from './summit-guide.js';
 import { metres, xz } from './peaks.js';
 import { gentle } from '../nature/hill-tops.js';
 import { summit, loaded } from './tops.js';
@@ -27,7 +29,7 @@ function courseText(site) {
 }
 
 export function createLife({ THREE, env, scene }) {
-  const K = makeKit({ THREE, scene, place: { id: 'peaks' } }), G = K.G, clouds = createClouds(THREE, scene); let here = null, hiker = null, valley = 0, fog = 0, stood = 0;
+  const K = makeKit({ THREE, scene, place: { id: 'peaks' } }), G = K.G, clouds = createClouds(THREE, scene); let here = null, reached = null, hiker = null, valley = 0, fog = 0, stood = 0;
   /** the summit within r of the player, on its ground of now */
   const top = (P, r) => { let b = null, bd = r; for (const p of peaksNear(P.x, P.z, r + 260)) { const d = hypot(p.x - P.x, p.z - P.z); if (d < bd + 260 && loaded(p.x, p.z, 60)) { const t = summit(p, env.H), e = hypot(t.x - P.x, t.z - P.z); if (e < bd) { bd = e; b = { p, id: p.id, i: p.i, x: t.x, y: t.y, z: t.z }; } } } return b; };
   // Course stones follow mapped routes. The terrain maximum can be over
@@ -39,16 +41,17 @@ export function createLife({ THREE, env, scene }) {
     }
     return t;
   }
-  const leave = () => { stood = 0; hiker?.dispose(); hiker = here = null; };
+  const leave = () => { reached = null; stood = 0; hiker?.dispose(); hiker = here = null; };
   const name = p => p.mountain === p.top ? p.top : `${p.mountain} ${p.top}`;
   async function reach(p) {
+    reached = visitor(K);
     const r = climb(K.kept, p.id, today().no); if (!r) return; K.save(); if (!r.first) { K.say('{name}에 다시 올랐어요. {n}번째예요.', { name: name(p), n: r.times }); return; }
     K.say(p.listed ? '{name} {m} 정상! 100대 명산 가운데 {k}곳째예요. ({k}/{all})' : '{name} {m} 정상!', { name: name(p), m: metres(p), k: r.got, all: LISTED }); K.reward(p.ele > 1000 ? 60 : 40);
     if (r.all) { K.say('섬과 서울 밖의 100대 명산을 모두 올랐어요!'); K.reward(500); }
   }
   function read(p) {
     const f = told(p), q = next(K.kept, p.x, p.z), first = `${name(p)} ${metres(p)}`; K.say(first);
-    if (f) K.say(f); else if (q) K.say('가장 가까운 다음 산은 {name}이에요. 직선으로 {d}km예요.', { name: name(q), d: (hypot(q.x - p.x, q.z - p.z) / 1000).toFixed(1) });
+    if (f) K.say(f); else if (q) K.say('다음 산은 직선으로 {d}km예요. 지도에서 “명산 {name}”을 검색해 보세요.', { name: name(q), d: (hypot(q.x - p.x, q.z - p.z) / 1000).toFixed(1) });
   }
   return {
     get here() { return here; }, clouds, get hiker() { return hiker; }, get fog() { return fog; },
@@ -72,6 +75,12 @@ export function createLife({ THREE, env, scene }) {
         const t = here, at = stoneAt(t), d = hypot(at.x - x, at.z - z);
         if (d < 9 && Math.abs(at.y - G().st.pos.y) < 6)
           return put(at, d, 9, '⛰️', '정상석 읽기', () => read(t.p));
+        // Once this visit has counted, leave the reference pin quiet.
+        if (guideRange(t.p, at, x, z) && !reached?.()) {
+          const ref = d < 30 ? at : t.p;
+          put(ref, hypot(ref.x - x, ref.z - z), 30, '🧭', '등정 지점 안내',
+            guideAction(K, t.p, () => !reached?.() && here?.p === t.p && stoneAt(here)));
+        }
       }
       if (env.markers) for (const m of env.markers.values()) {
         if (Math.abs(m.y - G().st.pos.y) >= 6) continue;

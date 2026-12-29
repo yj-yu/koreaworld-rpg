@@ -48,4 +48,42 @@ const wonju = await checkRegional({
   id: 'wonju-sogeumsan-bridge', name: '원주 소금산 출렁다리', enName: 'Wonju Sogeumsan Suspension Bridge',
   gu: '강원 원주시', h: 10.75, maxTris: 10000, maxBytes: 420 * 1024, yOff: 0, colls: 4
 });
+
+// The wooden rails at each landing used yaw zero. They stopped walkers on
+// bare deck but let them cross the modelled fence, even 200 m from the origin.
+async function checkLandings() {
+  const { Scene } = await import('three');
+  await import('../scripts/lib/world-static.mjs');
+  const { ChunkCollider } = await import('../src/streamer.js');
+  const pack = JSON.parse(bytes('data/landmarks-meta.json'));
+  pack.meta = pack.meta.filter(m => m.id === wonju.id);
+  globalThis.fetch = async url => {
+    assert.equal(url, 'data/landmarks-meta.json');
+    return Response.json(pack);
+  };
+  globalThis.document = { createElement: () => ({ getContext: () => ({
+    fillRect() {}, createLinearGradient: () => ({ addColorStop() {} })
+  }) }) };
+  const { createLandmarkManager } = await import('../src/landmarks/index.js');
+  const coll = new ChunkCollider(), heightAt = () => worldStatic.landmarkDemY[wonju.id];
+  const lm = createLandmarkManager({ scene: new Scene(), coll, heightAt, hasTerrainAt: () => true, nearScale: () => .6 });
+  const e = lm.get(wonju.id), c = Math.cos(e.ry), s = Math.sin(e.ry);
+  const point = (x, z) => ({ x: e.x + c * x + s * z, z: e.z + c * z - s * x });
+  // Local metres on the generated timber landings, independent of coll.
+  const rails = [[3, 2.4], [3, -2.4], [6, 3], [6, -6], [13.5, 3.5], [13.5, -10],
+    [21, -5], [21, 2], [-204, 3.2], [-204, -3.2], [-200, 2], [-200, -2]];
+  for (const [x, z] of rails) {
+    const deck = e.y + (x < 0 ? 9.2 : 4.4);
+    assert.ok(coll.push(point(x, z), .27, deck + .5), 'missing landing rail at ' + [x, z]);
+    assert.ok(!coll.push(point(x, z), .27, deck - 1), 'rail below deck at ' + [x, z]);
+  }
+  for (const [start, end, rise] of [[.2, 20.9, 4.4], [-207.8, -200.1, 9.2]]) {
+    for (let x = start; x < end; x += .1) for (const z of [-.29, 0, .29]) {
+      const p = point(x, z);
+      assert.ok(Math.abs(lm.platformAt(p.x, p.z) - e.y - rise) < .01, 'break at ' + [x, z]);
+      assert.ok(!coll.push(p, .35, e.y + rise + .5), 'invisible rail at ' + [x, z]);
+    }
+  }
+}
+await checkLandings();
 console.log('[PASS] Nationwide regional landmarks (Suncheon Dream Bridge, Wonju Sogeumsan Suspension Bridge)', suncheon, wonju);

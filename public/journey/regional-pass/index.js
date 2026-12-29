@@ -152,7 +152,7 @@ export async function connect(ctx) {
             if (!signal.aborted && d.open) note(t('여행을 불러오지 못했어요','Could not load journeys'));
           }
         });
-        if (a.category==='relay') action(t('코스 주변 시설','Facilities along route'),
+        action(t('코스 주변 시설','Facilities along route'),
           ()=>facilities(a.route,a.index,home));
         action(t('여행 그만두기','End journey'),()=>{pass.stop();home();});
       }
@@ -186,12 +186,12 @@ export async function connect(ctx) {
         // and its distance helpers. Both belong to this cancellable visit.
         const [mod,rows] = await Promise.all([
           import('./access/sheet.js'),
-          import('./access/packs.js').then(m=>m.routeRows(route,signal)),
+          import('./access/packs.js').then(m=>m.journeyRows(route,signal)),
             import('./access/ranking.js')
         ]);
         if (signal.aborted || !d.open) return;
         const ui = {t,en,button,body,action,el,d,note};
-        mod.showAccess({ui,route,index,pass,ctx,reset,signal,leave,rows});
+        mod.showAccess({ui,route,index,pass,ctx,reset,signal,leave,byStop:rows});
       } catch {
         if (signal.aborted || !d.open) return;
         loads.cancel(); // A failed sheet import can leave the pack request in flight.
@@ -333,6 +333,9 @@ export async function connect(ctx) {
       note(t('구간 직선거리 합계','Straight-line total')+'  '+lengths.reduce((a,b)=>a+b,0).toFixed(1)+' km');
       note(en?r.source.split(' / ').at(-1):r.source);
       const same = pass.active?.route.id===r.id;
+      action(t('코스 주변 시설','Facilities along route'),
+        // Reopen with the exact directory context, including optional route keys.
+        ()=>facilities(r,pass.active?.route.id===r.id?pass.active.index:0,()=>detail(...arguments)));
       const start = same?t('이어가기','Resume'):ctx.saved.passTrip?t('진행 중인 여행을 바꾸고 출발','Replace current journey'):t('지도에 표시하고 출발','Start on map');
       action(start,()=>{
         if (pass.active?.route.id===r.id) pass.point(true);

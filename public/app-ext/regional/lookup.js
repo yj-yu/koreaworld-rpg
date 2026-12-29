@@ -1,6 +1,6 @@
 import { initialKey, compact, mixedRange, matchesSuffix, MAX_PAGES, MAX_ROWS, PAGE_BYTES, namePlan, spatialPlan } from './indexing.js';
 
-export { read };
+export { read, readBytes };
 
 const catalogUrl = new URL('../regional-index.json', import.meta.url);
 const initialUrl = new URL('../regional-initials.json', import.meta.url);

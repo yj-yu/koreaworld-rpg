@@ -30,8 +30,9 @@ assert.equal((cabinChunks[2].match(/varying/g) || []).length, 2);
 for (const s of cabinChunks) assert.doesNotMatch(s, /\b(sampler\w*|discard)\b/);
 assert.doesNotMatch(cabinChunks[0] + cabinChunks[1], /texture/);
 const src = readFileSync(new URL('../src/traffic/index.js', import.meta.url), 'utf8');
-assert.match(readFileSync(new URL('../public/traffic-ext/sign-wheel.js', import.meta.url), 'utf8'), /if \(!lowSpec\) \{ m\.defines\.CAR_CABIN = 1; if \(\/Bus\/\.test\(name\)\) m\.defines\.CAR_BUS = 1; \}/);
-assert.match(src, /sw\(\)\.wheelMat\(base, g, name, TM, lowSpec\)/, 'the wheel material is told about low-spec devices');
+assert.match(readFileSync(new URL('../public/traffic-ext/sign-wheel.js', import.meta.url), 'utf8'), /if \(!lowSpec\) \{ m\.defines\.CAR_CABIN = 1; if \(\/Bus\/\.test\(name\)\) m\.defines\.CAR_BUS = 1; else if \(far \|\| !name\.endsWith\('coach'\)\) m\.defines\.CAR_SEATS = 1; \}/);
+assert.match(src, /wheelMat\(trafficMat, g, im\.name, tag === '-far'\)/, 'far cars share one shader');
+assert.match(src, /sw\(\)\.wheelMat\(base, g, name, TM, lowSpec, far\)/, 'the wheel material is told about low-spec devices');
 assert.match(src, /const street = !lowSpec && coll\?\.roofAt \? sw\(\)\.street\(coll, \(\) => streamer\?\.committedCount\) : null;/, 'no roof lines on low-spec devices, and null rather than false for the optional call');
 
 // 2. The vertex shader packs the rotation from the car's axes to view space into a quaternion, and the fragment shader turns
@@ -152,7 +153,12 @@ assert.ok(up.x > 0, 'top of the bike moves to the model left (+x) in a left bend
 // 6. The estimates the patch states are the ones in the shader.
 const f = cabinChunks[3];
 assert.ok(f.includes('(pane>1.5?.6:No.z>.35?.62:coach?.5:.32)'), 'light let through: bus glass, windscreen, coach side glass, side and rear glass');
-assert.ok(f.includes('crewed=pkd*step(slot,2047.5)') && f.includes('oL=crewed*step(-.5,vStreet.z),oR=crewed*step(seed,.3)') && f.includes('if(oL>.5&&'), 'a driver in every moving car, nobody in a parked one or in an ambulance whose crew is out, none once the driver stands in the street');
+assert.ok(f.includes('crewed=pkd*step(slot,2047.5)') && f.includes('taken=crewed*(i==0?step(-.5,vStreet.z)*2.:i==1?step(seed,.3):i==2?step(fract(seed*7.3),.18):step(fract(seed*13.7),.22))'), 'a driver in every moving car, nobody in a parked one or in an ambulance whose crew is out, none once the driver stands in the street');
+// People of cars are solids met by a bounded march, seat by seat; only coaches and buses still compile the flat cut-outs.
+const seats = s => s.slice(s.indexOf('#ifdef CAR_SEATS'), s.indexOf('#else', s.indexOf('#ifdef CAR_SEATS'))), helpers = seats(cabinChunks[2]), cars = seats(f);
+assert.ok(helpers.includes('vec2 carMan(') && !helpers.includes('cabSide(') && cars.includes('carMan(') && !/cabSide|cabFront/.test(cars));
+assert.match(cars, /for\(int j=0;j<30;j\+\+\)/, 'at most 30 steps a seat'); assert.match(cars, /if\(t0>=t1\)continue;/, 'and none where the ray misses the box round it');
+assert.ok(cars.includes('if(lod>0.)'), 'no march beyond 60 m');
 assert.ok(f.includes('step(cabH(vec2(floor(h.z/.86),float(i)+slot)),.42)'), 'bus seats taken');
 assert.ok(f.includes('1.-smoothstep(30.,60.,length(vViewPosition))'), 'the cabin fades out between 30 and 60 m');
 assert.ok(f.includes('float rough=.105,day=1.-n;') && f.includes('if(pane>1.5&&st.a>0.&&day>.05)'), 'bus glass mirrors the fronts by day; car glass and paint do it in car-coat.mjs');

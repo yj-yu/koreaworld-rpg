@@ -613,7 +613,7 @@ diffuseColor.rgb*=rC/max(pC,vec3(.02));\
 pC=rA==1?vec3(.5):rC;\
 }\
 }\
-if(uR01Fac>.5&&(pC.r-pC.b)/max(pC.r+pC.g+pC.b,1e-4)>=.125){\
+if(uR01Fac>.5&&(pC.r-pC.b)/max(pC.r+pC.g+pC.b,1e-4)>=.125&&!(vR01D>5500.&&vR01D<7500.)){\
 wBk=brickTone(pC);\
 diffuseColor.rgb*=wBk/max(pC,vec3(.02));\
 diffuseColor.rgb=r02Brk(diffuseColor.rgb,wqM,wqX,wqY);\

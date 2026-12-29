@@ -1,4 +1,4 @@
-# 무안과 영월을 단축명·정식명으로 검색하고 영월을 선택합니다.
+# 무안과 영월을 단축명,정식명으로 검색하고 영월을 선택합니다.
 
 Compare short and official terminal names and select Yeongwol in the intercity picker.
 

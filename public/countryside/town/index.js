@@ -3,6 +3,7 @@
 //   Where: places.js and scripts/bake-country-towns.mjs. When: calendar.js, regions.js. What and how it is set out: plan.js. The ground: ground.js.
 //   Shop fronts, flag poles and name plates of the offices, market days and bus shelters belong to public/props/town-fronts.js, civic-sites.js, public/journey and
 //   public/props-ext/korea-stops.js.
+import { visitor } from '../../lib/visitor.js';
 import * as boards from './boards.js';
 import { dateOf } from './calendar.js';
 import * as clinic from './clinic.js';
@@ -35,6 +36,7 @@ export function away(data) {
 function boardMarker(site, piece, h) {
   const { role } = site.place;
   const kind = role === 'notice' && piece.shape === 'mapBoard' ? 'board'
+    : role === 'rental' && piece.shape === 'rentalSign' ? 'yard'
     : role === 'rest' && piece.shape === 'shelter' ? 'rest'
     : role === 'square' && piece.shape === 'flowerTower' ? 'flowers'
     : role === 'square' && ['lightTree', 'lightArch'].includes(piece.shape) ? 'lights'
@@ -60,6 +62,7 @@ function detachBoard(data) {
   const active = data.board;
   if (!active) return;
   if (active.slot.reader === active) active.slot.reader = null;
+  active.controller?.abort();
   active.nearby = null;
   data.board = null;
 }
@@ -69,12 +72,44 @@ function boardReader(game, slot, board, marker, nearby, env) {
   const active = p => game === globalThis.__game && slot.reader === reader && game.interact === reader.interact &&
     game.st.mode === 'walk' && !game.st.metro && !game.st.home?.active &&
     !env.signal?.aborted && close(p) && env.markers.get('town:' + board.k) === marker;
+  const yard = marker.kind === 'yard';
   const reader = {
     game, slot, marker, nearby, interact:game.interact,
     near(x, z, out) {
       const p = game.st.pos;
       if (x !== p.x || z !== p.z || !active(p)) return;
       const lang = globalThis.__i18n?.on ? 1 : 0;
+      if (yard) {
+        const owns = visitor({ G:() => globalThis.__game, signal:env.signal });
+        out.push({ kind:'visit', x:marker.x, z:marker.z, d:Math.hypot(p.x-marker.x, p.z-marker.z),
+          r:5, icon:'🚜', label:lang ? 'Check farm equipment' : '농기계 기록 보기',
+          async run() {
+            if (!owns() || !active(game.st.pos) || reader.pending || reader.current) return;
+            reader.pending = true;
+            const current = () => owns() && active(game.st.pos);
+            try {
+              const url = new URL('./yard-guide.js', import.meta.url);
+              const { openYard } = await import(url.href);
+              if (!current()) return;
+              const controller = reader.controller = new AbortController();
+              reader.current = current;
+              const release = () => {
+                reader.current = null;
+                reader.controller = null;
+              };
+              return await openYard({ place:board.place, active:current, signal:controller.signal, map:game.map, release });
+            } catch {
+              reader.controller?.abort();
+              reader.current = reader.controller = null;
+              if (current()) reader.interact.show(lang ? 'Farm equipment' : '농기계 보유 기록',
+                [lang ? 'Could not load the records.' : '농기계 자료를 불러오지 못했습니다.'], []);
+            } finally {
+              reader.pending = false;
+            }
+          },
+        });
+        return;
+      }
       out.push({ kind:'visit', x:marker.x, z:marker.z, d:Math.hypot(p.x-marker.x, p.z-marker.z),
         r:5, icon:'🪧', label:lang ? 'Read town board' : '마을 안내판 읽기',
         run() {
@@ -121,17 +156,19 @@ export function sites(places, x, z, r, env) {
       }
     }
     out.push(...place.sites);
-    if (place.role !== 'notice' || !env.markers || Math.abs(place.x-x) > 12 || Math.abs(place.z-z) > 12) continue;
+    if ((place.role !== 'notice' && place.role !== 'rental') || !env.markers ||
+        Math.abs(place.x-x) > 16 || Math.abs(place.z-z) > 16) continue;
     const site = place.sites[0], at = env.markers.get('town:' + site.k);
-    if (at?.kind !== 'board') continue;
+    if (at?.kind !== (place.role === 'rental' ? 'yard' : 'board')) continue;
     const d = Math.hypot(at.x-x, at.z-z);
     if (d < closest) { closest = d; marker = at; board = site; }
   }
   const game = globalThis.__game;
-  if (places.board && (places.board.game !== game || places.board.interact !== game?.interact || places.board.marker !== marker || env.signal?.aborted)) detachBoard(places);
+  if (places.board && (places.board.game !== game || places.board.interact !== game?.interact || places.board.marker !== marker ||
+      (places.board.current && !places.board.current()) || env.signal?.aborted)) detachBoard(places);
   if (board && game?.st && game.interact?.register && !env.signal?.aborted) {
     const reader = places.board ||= boardReader(game, boardSlot(game.interact), board, marker, out, env);
-    reader.nearby = out;
+    reader.nearby = marker.kind === 'yard' ? null : out;
     reader.slot.reader = reader;
   }
   return out;

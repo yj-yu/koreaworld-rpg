@@ -5,7 +5,7 @@ import * as T from '../src/three-ns.js';
 import { restoreFigure } from '../public/app-ext/north-world.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { bakePassengers } from '../scripts/north/stop-passengers.mjs';
-import { shelters } from '../public/app-ext/north-stops.js';
+import {shelters,shelterType} from '../public/app-ext/north-stops.js';
 import * as crowd from '../public/app-ext/north-waiting.js';
 
 const unpack=key=>inflateRawSync(readFileSync(new URL('../public/north/'+key+'.bin',import.meta.url)));
@@ -165,7 +165,8 @@ for(const row of rows){
   const renderer=shelters({T,scene,collider,rows:[row]});
   const pos={x:x+6,z:z+2};
   renderer.rebuild(x,z);passenger.update(pos,[row],8,game,1);
-  mural(scene.getObjectByName('KP street shelter'),flags);
+  const slab=shelterType(row)===3;
+  if(!slab)mural(scene.getObjectByName('KP street shelter'),flags);
   const candidates=crowd.positions(row,true);
   assert.equal(scene.children.length,1+candidates.length);
   for(const a of candidates){
@@ -181,13 +182,15 @@ for(const row of rows){
       const du=Math.abs(u+C*mm[i]+S*mm[i+2]),dv=v+C*mm[i+2]-S*mm[i];
       assert(du<2.1 && dv>-.75 && dv<.45,'Outside surveyed pad or through mural');
       if(!(flags&3))assert(du>.6,'Narrowed centre opening');
+      if(slab)assert(du<1.701&&dv<.397,'Clipped concrete support or seat');
       if((flags&2) && a.type!==4 && mm[i+1]<475)assert(du>1.49||dv<-.01,'Standing on a seat');
     }
   }
   for(let j=-24;j<=24;j++){
     const hit=(u,v)=>!!collider.push({x:x+u*c-v*s,z:z+u*s+v*c},.35,H/100+.44);
     assert(!hit(j*.1,-1.02)&&!hit(j*.1,1.2));
-    if(!(flags&3))assert(!hit(0,j*.054));
+    if(slab)assert.equal(hit(0,j*.054),j*.054>-.207&&j*.054<1.095);
+    else if(!(flags&3))assert(!hit(0,j*.054));
   }
   passenger.dispose();renderer.dispose();
   assert(!scene.children.length&&!collider.extra.length);

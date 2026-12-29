@@ -1,7 +1,7 @@
 // Individual shop fronts (public/props-ext/storefronts.js, storefront-kit.js) and their data. Run: node tests/storefronts.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISTRICTS, FILES, LIMIT, wallIndex } from '../public/props-ext/storefronts.js';
+import { DISTRICTS, FILES, LIMIT, RANGE, wallIndex } from '../public/props-ext/storefronts.js';
 import { doorOf, front, KINDS, OUT, writer } from '../public/props-ext/storefront-kit.js';
 import { areaOf, check, small, src } from '../scripts/snu-station/fronts.mjs';
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -10,10 +10,15 @@ const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const files = FILES.map(a => { const j = JSON.parse(readFileSync(src(a), 'utf8')); assert.deepEqual(check(a, j), [], a); assert.equal(read(`public/data/storefronts/${a}.json`), small(j), `run node scripts/snu-station/fronts.mjs (${a})`); return j; });
 assert.equal(areaOf(-2039, 9735), 'sharosu'); assert.equal(areaOf(0, 0), null);
 assert.equal(areaOf(-4622, 1112), 'hongdae-red-road'); assert.equal(areaOf(-4450, 2200), null);
+assert.equal(areaOf(590, 420), 'myeongdong'); assert.equal(areaOf(1000, 200), 'jongno-euljiro');
 // two districts are never near enough to need the files of both, and each one's tiles cover its box
 DISTRICTS.forEach(({ box: b, tiles: t }, i) => {
   assert.ok(Math.floor(b[0] / 500) >= t[0] && Math.floor(b[1] / 500) <= t[1] && Math.floor(b[2] / 500) >= t[2] && Math.floor(b[3] / 500) <= t[3], 'tiles ' + i);
-  for (const { box: c } of DISTRICTS.slice(i + 1)) assert.ok(Math.max(c[0] - b[1], b[0] - c[1], c[2] - b[3], b[2] - c[3]) > 400, 'districts too close');
+  for (const { box: c, pad, files: [name] } of DISTRICTS.slice(i + 1)) {
+    if (name !== 'myeongdong' || i !== 2) assert.ok(Math.max(c[0] - b[1], b[0] - c[1], c[2] - b[3], b[2] - c[3]) > 400, 'districts too close');
+    // Myeongdong lies in the corner of the Jongno box: no Jongno front may be near enough to be missed there
+    else for (const f of DISTRICTS[2].files) for (const { at: [x, z] } of files[FILES.indexOf(f)].walls) assert.ok(Math.max(c[0] - x, x - c[1], c[2] - z, z - c[3]) > pad + RANGE, `${f} ${x}, ${z}: too near to Myeongdong`);
+  }
 });
 assert.ok(check('sharosu', { walls: [{ at: [-2039, 9735], face: 10, bays: [{ k: 'cafe', c: 'red' }], note: 'x' }] }).length === 1, 'a colour that is not one');
 

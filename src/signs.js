@@ -763,6 +763,29 @@ export function* planSignsGen(shops, ctx) {
       if (!taken) packed = putRoom(packed, posA.length, uv, f, next, cat, name, open);
     }
   }
+  // Outside Seoul the free windows near a shop, on its own building, are the same shop's: round the corner, or a front of up to three windows
+  // (estimate). Clinics and schools are mostly upstairs and take none. They show its room, and shop-words.js puts its name there again instead of a trade word.
+  if (ctx.wide && uv) {
+    const hosts = new Map();
+    for (const [f, t, , , , , fl, cat, name] of placed) if (fl === 1 && f[12] && !f[11].glassLobby && ((cat !== 2 && cat !== 3) || pharmacy(cat, name))) putG(hosts, f[11], [f[0] + f[8] * t, f[1] + f[9] * t, cat, name, 0, f]);
+    let nb = 0;
+    for (const [b, mine] of hosts) {
+      if (!(++nb & 15)) yield;
+      const spare = [], used = new Set();
+      for (const f of shopByB.get(b)) for (let n = bays(f), w = f[10] / n, k = 0; k < n; k++) {
+        const t = (k + .5) * w, x = f[0] + f[8] * t, z = f[1] + f[9] * t;
+        if (f[13]?.some(o => o[0] < t + w * .3 && o[1] > t - w * .3)) continue;
+        for (const s of mine) { const d = Mhy(s[0] - x, s[1] - z) + (s[5] === f ? 0 : 3); if (d < 18) spare.push([d, f, t, x, z, s]); }
+      }
+      for (const [, f, t, x, z, s] of spare.sort((p, q) => p[0] - q[0])) {
+        const key = Mrd(x * 4) + ',' + Mrd(z * 4);
+        if (s[4] > 1 || used.has(key)) continue;
+        used.add(key); s[4]++;
+        packed = putRoom(packed, posA.length, uv, f, t, s[2], s[3], open);
+        ctx.wide.push(x, z, s[3]);
+      }
+    }
+  }
   if (packed) ctx.rooms(packed, open);
   return yield* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed, officeGlass, ctx.plain);
 }
@@ -1584,7 +1607,7 @@ function makeBuf(nv, ni, floats) {
   const B = {
     v: 0, i: 0,
     // Directions fit a byte and places in the atlas (0 to 1) 16 bits: 12 bytes less a corner on the graphics card
-    pos: new Float32Array(nv * 3), norm: new Int8Array(nv * 4), uv: new Uint16Array(nv * 2), ...(floats ? { col: new Float32Array(nv * 3), em: new Float32Array(nv) } : { half: new Uint16Array(nv * 4) }),
+    pos: new (floats ? Float64Array : Float32Array)(nv * 3), norm: new Int8Array(nv * 4), uv: new Uint16Array(nv * 2), ...(floats ? { col: new Float32Array(nv * 3), em: new Float32Array(nv) } : { half: new Uint16Array(nv * 4) }),
     idx: nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni),
   };
   return B;
@@ -1621,6 +1644,10 @@ class Half extends InterleavedBufferAttribute {
   getY(i) { return fromHalf(super.getY(i)); }
   getZ(i) { return fromHalf(super.getZ(i)); }
 }
+
+// Far from Seoul a float32 holds places to 3 cm, more than the 4 mm from a board to its letters, so whole letters sank into the board.
+// There a mesh of signs counts from a point near it: 0 within 32 km, else a multiple of 512 m. floor-signs.js does the same.
+const nearby = globalThis.__signOrigin = v => Math.abs(v) < 32768 ? 0 : Math.round(v / 512) * 512;
 
 function finishGeo(B, sphere) {
   const geo = new THREE.BufferGeometry();
@@ -1665,6 +1692,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         // district may introduce hundreds of letters in this one task.
         const [nv, ni] = countSignVerts(items);
         B = makeBuf(nv, ni);
+        if (nearby(ctx.blds[0].x0) || nearby(ctx.blds[0].z0)) B.pos = new Float64Array(nv * 3);
         if (performance.now() >= deadlineMs) return null;
       }
       const begin = B.v * 3;
@@ -1703,8 +1731,15 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         sphere.radius = Math.sqrt(radius2);
         atlas.flush();
         const mat = getSignMaterial(typeof getEm === 'function' ? getEm() : em);
+        const ox = nearby(sphere.center.x), oz = nearby(sphere.center.z);
+        if (ox || oz) {
+          const at = new Float32Array(B.v * 3);
+          for (let i = 0; i < at.length; i += 3) { at[i] = B.pos[i] - ox; at[i + 1] = B.pos[i + 1]; at[i + 2] = B.pos[i + 2] - oz; }
+          B.pos = at; sphere.center.x -= ox; sphere.center.z -= oz;
+        }
         mesh = new THREE.Mesh(finishGeo(B, sphere), mat);
-        Object.assign(mesh.userData, { isSign: true, signCount: n, signNames, signInfo, rects, spots, blades });
+        mesh.position.set(ox, 0, oz);
+        Object.assign(mesh.userData, { isSign: true, wide: ctx.wide, signCount: n, signNames, signInfo, rects, spots, blades });
         mesh.castShadow = mesh.receiveShadow = false;
         B = null;
         return mesh;

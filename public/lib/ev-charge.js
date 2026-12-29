@@ -18,6 +18,16 @@ export function evNearest(G, x, z, r) {
   const c = b && b.d <= Math.max(r, 25) ? b : null;
   return a && c ? (a.d <= c.d ? a : c) : a || c;
 }
+
+// Only for the phone's map. The interaction check must still require a
+// rendered charger. A nearer rest-area charger wins over a remote pin.
+export function evDirection(G, x, z) {
+  const stations = G?.fuelStationsOsm;
+  if (!stations?.direction) return evNearest(G, x, z, 3000);
+  const site = stations.direction(x, z, true);
+  const rest = restEv(G?.scene?.userData?.restLots, x, z, 3000);
+  return rest && rest.d < 3000 && (!site || rest.d < site.d) ? rest : site;
+}
 /** 휴게소 건물 앞 차양 아래(lot.fu, fn, fw: props/rest-areas.js)에 걸어서 서 있으면 { x, z, d } 또는 null. 먹거리 매장(interact/city-interact.js) */
 export const restFront = (lots, x, z) => {
   let b = null;

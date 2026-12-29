@@ -212,6 +212,10 @@ def height_of(t, area, estimated, prior, fid=None):
         return SONGDOWON_HEIGHT[fid], 'photoEstimate'
     if fid in POHANG_ROWS:
         return POHANG_ROWS[fid], 'photoEstimate'
+    # Haeju Hotel has four full storeys and a partial top storey
+    # over the staircase. Keep mapped dimensions when they exist.
+    if fid == 'w1024098227' and t.get('building') == 'hotel':
+        return 18.0, 'photoEstimate'
     if fid in RAJIN_SHORE_HOMES and t.get('building') == 'yes':
         return RAJIN_SHORE_HOMES[fid][0], 'photoEstimate'
     if fid in RYONPHO_HOMES and t.get('building') == 'yes':
@@ -404,6 +408,8 @@ def build(tile):
             stats['smallOrOpen'] += 1
             continue
         t = glasshouse_tags(t, fid)
+        if fid == 'w1024098227' and t.get('building') == 'yes' and t.get('tourism') == 'hotel':
+            t = dict(t, building='hotel')
         height, method = height_of(t, size[i], local.get(fid), matched[i], fid)
         color = ROOFS.get(t.get('roof:colour'))
         if method == 'photoEstimate' and fid in RYONGTONG_EAST and not t.get('roof:colour'):

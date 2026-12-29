@@ -9,7 +9,7 @@
 // road is wide enough, otherwise forward, back, forward. createTurns drives cars along it.
 const { min, max, abs, hypot, sqrt, sin, cos, atan2, floor, ceil, PI } = Math, TAU = PI * 2;
 const wrap = a => a - Math.round(a / TAU) * TAU, mod = a => a - floor(a / TAU) * TAU;
-const STEP = .25, LAT = 3.3, REV = 1.8, PAUSE = .3;
+const STEP = .25, LAT = 3.3, REV = 1.8, PAUSE = .3, STOP_GAP = .15;
 export const radiusOf = ag => ag.len < 7 ? max(3.4, ag.len * 1.05) : ag.len * .85;
 
 /** 방향각은 atan2(tz, tx), 오른쪽으로 돌면 커진다. 토막은 [곡률 부호(+ 오른쪽), 길이(- 뒤로)] */
@@ -46,13 +46,25 @@ function shuffle(F, R, hl, hw, yL, yR, xF) {
 /** 지금 자세(x, z, h)에서 lines의 한 차로로 들어서는 길. line: { lane, at(s) -> [x, z, tx, tz], s0, s1 }
  *  room: { len, wid, left, right, ahead } 왕복 도로에서 차 중심부터 왼쪽 끝, 오른쪽 끝, 앞까지(m). 한 번에 돌 폭이 없으면 나누어 돈다
  *  off(P): 길 P로 가면 차도 밖을 얼마나 밟나 (0..1) */
-export function planTurn({ x, z, h, R, lines, room = null, off = () => 0, wide = [1.3, 1.12, 1], most = 1 }) {
+export function planTurn({ x, z, h, R, lines, room = null, off = () => 0, wide = [1.3, 1.12, 1], most = 1, perLane = false }) {
   const inside = P => !room || P.every(p => { const c = cos(p.h - h), s = sin(p.h - h), Y = (p.z - z) * cos(h) - (p.x - x) * sin(h), w = abs(s) * room.len / 2 + abs(c) * room.wid / 2; return Y + w < room.right + .4 && Y - w > -room.left - .4; });
   let best = null, bc = Infinity;
   for (const w of wide) {
     const C = []; for (const l of lines) for (let s = l.s0; s <= l.s1; s += 1) { const [X, Z, tx, tz] = l.at(s), g = sweep(x, z, h, X, Z, atan2(tz, tx), R * w); if (g) C.push([g.L + (l.cost || 0), g, l, s]); }
     C.sort((a, b) => a[0] - b[0]); let n = 0;
-    for (const [L, g, l, s] of C) { if (L > bc || n > 5) break; const P = trace(x, z, h, R * w, g); if (!inside(P)) continue; n++; const o = off(P), q = L + o * 60; if (o <= most && q < bc) { bc = q; best = Object.assign(P, { line: l, s, off: o }); } if (!o) break; }
+    // When retrying a blocked turn, the six shortest sweeps can all
+    // lead into the same queue. Give each exit lane a chance.
+    const checked = perLane && new Uint8Array(lines.length);
+    for (const [L, g, l, s] of C) {
+      if (L > bc || !checked && n > 5) break;
+      if (checked && checked[l.lane] > 5) continue;
+      const P = trace(x, z, h, R * w, g);
+      if (!inside(P)) continue;
+      if (checked) checked[l.lane]++; else n++;
+      const o = off(P), q = L + o * 60;
+      if (o <= most && q < bc) { bc = q; best = Object.assign(P, { line: l, s, off: o }); }
+      if (!o) break;
+    }
     if (best && !best.off) return best;
   }
   if (!room || best && best.off < .12) return best;
@@ -60,7 +72,23 @@ export function planTurn({ x, z, h, R, lines, room = null, off = () => 0, wide =
   const segs = shuffle(F, R, room.len / 2, room.wid / 2, room.left, -room.right, room.ahead); if (!segs) return best;
   // 끝에서 가장 가까운 차로 위의 자리
   const P = trace(x, z, h, R, segs.map(([k, q]) => [-k, q])), e = P.at(-1); let bs = l.s0, bd = Infinity; for (let s = max(0, l.s0 - 12); s <= l.s1; s += .25) { const q = l.at(s), g = hypot(q[0] - e.x, q[1] - e.z); if (g < bd) { bd = g; bs = s; } }
-  return bd < 3.5 ? Object.assign(P, { line: l, s: bs, parts: segs.length }) : best;
+  if (bd >= 3.5) return best;
+  // The closest lane sample may be its start while the car is still
+  // behind it. Only the lateral offset survives the handover. Finish the
+  // approach on the wheels, including a gear change if backing up.
+  let parts = segs.length;
+  if (!bs || e.d < 0) {
+    const target = e.d < 0 ? min(l.s1, bs + STEP) : bs;
+    const [u, v, a, b] = l.at(target), along = cos(e.h) * a + sin(e.h) * b;
+    const forward = (u - e.x) * a + (v - e.z) * b;
+    if (along > .98 && forward > .001 && forward <= 3.5 + STEP) {
+      const last = trace(e.x, e.z, e.h, R, [[0, forward / along]]);
+      for (let i = 1; i < last.length; i++) { last[i].s += e.s; P.push(last[i]); }
+      if (e.d < 0) parts++;
+      bs = target;
+    }
+  }
+  return Object.assign(P, { line: l, s: bs, parts });
 }
 /** 자리마다 낼 수 있는 빠르기: 굽은 만큼, 뒤로 갈 때, 앞뒤를 바꾸기 전에 */
 function speeds(P, k) {
@@ -92,7 +120,7 @@ export function createTurns(c = {}) {
     return k ? n / k : 0;
   }
   /** 도로 e의 끝에서 도로 p로 돌아서는 길 */
-  function plan(ag, e, p, { split = false, s0 = 0, s1 = 16, most = 1, wide, same = false } = {}) {
+  function plan(ag, e, p, { split = false, s0 = 0, s1 = 16, most = 1, wide, same = false, clear = false } = {}) {
     const m = ag.motion, n = laneCount(p), R = radiusOf(ag), lines = []; if (p.L < 6) return null;
     for (let i = 0; i < n; i++) lines.push({ lane: i, at: at(p, s => offset(p, i, ag.wid, s)), s0: min(s0, p.L * .4), s1: min(s1, p.L * .7), cost: same ? abs(min(ag.lane, n - 1) - i) * 5 : 0 });
     let room = null;
@@ -100,44 +128,78 @@ export function createTurns(c = {}) {
       const A = on(e, m[0]), lo = (m[4] - A[0]) * -A[3] + (m[6] - A[1]) * A[2], r = right(e, m[0]) - lo, s = max(0, p.L - m[0]), l = right(p, min(p.L, s)) + lo;
       room = { len: ag.len, wid: ag.wid, right: r, left: l, ahead: ag.len < 7.2 ? e.L - m[0] + 2.5 : 0 }; lines.forEach(q => { q.s1 = min(p.L, 30); });
     }
-    return planTurn({ x: m[4], z: m[6], h: atan2(m[8], m[7]), R, lines, room, most, wide, off: P => off(ag, P) });
+    return planTurn({ x: m[4], z: m[6], h: atan2(m[8], m[7]), R, lines, room, most, wide, perLane: clear, off: P => clear && taken(ag, P) ? Infinity : off(ag, P) });
+  }
+  function setPath(Y, ag, P) {
+    speeds(P, ag.sr ? 1.25 : 1);
+    Y.P = P; Y.i = Y.f = 0; Y.s = P.s ?? 4; Y.lane = P.line?.lane ?? 0;
+    Y.end = P.at(-1); Y.t0 = abs(wrap(P[0].h - Y.end.h));
   }
   /** 길 P를 따라 몬다. 끝나면 p의 차로로 이어 달린다 */
   function follow(ag, P, p, done = null) {
-    speeds(P, ag.sr ? 1.25 : 1); const s = P.s ?? 4, lane = P.line?.lane ?? 0;
-    const Y = ag.yard = { by: 'turn', P, i: 0, f: 0, v: ag.motion[1], hold: 0, stop: 0, p, s, lane, done, n: ag.spawnN, end: P.at(-1), t0: abs(wrap(P[0].h - P.at(-1).h)), drive: (a, m, dt) => drive(Y, a, m, dt) };
+    const Y = ag.yard = { by: 'turn', v: ag.motion[1], hold: 0, stop: 0, p, done, n: ag.spawnN, drive: (a, m, dt) => drive(Y, a, m, dt) };
+    setPath(Y, ag, P);
     ag.cv = ag.hl = null; ag.motion[2] = 0; ag.sig = 1; P.some(q => q.d < 0) ? stats.parted++ : stats.swept++; return Y;
   }
+  // A streamed position without height is still an obstacle.
+  const sameLevel = (m, p) => !Number.isFinite(p.y) || abs(p.y - m[5]) <= 3;
   /** 앞으로 갈 자리에 다른 차나 사람이 있나: 거기까지의 거리(m) */
   function free(Y, ag, m, look) {
     const P = Y.P, near = [], W = []; for (const a of agents()) if (a !== ag && a.active && a.edge) { const q = a.motion; if (abs(q[4] - m[4]) < 24 && abs(q[6] - m[6]) < 24 && !(abs(q[5] - m[5]) > 3)) near.push([q[4], q[6], q[7], q[8], a.len, a.wid, q[2] > 0 ? 0 : q[1], a]); }
-    const g = G(), st = c.st || g.st, y = st?.mode === 'drive' && st.car; if (y?.pos) near.push([y.pos.x, y.pos.z, -sin(y.yaw), -cos(y.yaw), 4.8, 2, y.speed || 0, null]); else if (st?.mode === 'walk' && st.pos && gap(m[4], m[6], m[7], m[8], ag.len, ag.wid, st.pos.x, st.pos.z, 1, 0, 0, 0) > 0) W.push(st.pos); // 이 차에 탄 플레이어는 앞을 막는 사람이 아니다. 막는 것으로 보면 차가 돌다가 영영 섰다
-    for (const L of [g.npc?.active, g.npc?.crowd]) if (L) for (const a of L) if (a && !a.ab && abs(a.x - m[4]) < 12 && abs(a.z - m[6]) < 12) W.push(a);
+    const g = G(), st = c.st || g.st, y = st?.mode === 'drive' && st.car; if (y?.pos && sameLevel(m, y.pos)) near.push([y.pos.x, y.pos.z, -sin(y.yaw), -cos(y.yaw), 4.8, 2, y.speed || 0, null]); else if (st?.mode === 'walk' && st.pos && sameLevel(m, st.pos) && gap(m[4], m[6], m[7], m[8], ag.len, ag.wid, st.pos.x, st.pos.z, 1, 0, 0, 0) > 0) W.push(st.pos); // 이 차에 탄 플레이어는 앞을 막는 사람이 아니다. 막는 것으로 보면 차가 돌다가 영영 섰다
+    for (const L of [g.npc?.active, g.npc?.crowd]) if (L) for (const a of L) if (a && !a.ab && sameLevel(m, a) && abs(a.x - m[4]) < 12 && abs(a.z - m[6]) < 12) W.push(a);
     if (!near.length && !W.length) return Infinity;
     const hit = (q, X, Z, tx, tz, l, w, lim) => { const u = cos(q.h), v = sin(q.h), d = gap(q.x, q.z, u, v, ag.len, ag.wid, X, Z, tx, tz, l, w); return d < lim && d < gap(m[4], m[6], m[7], m[8], ag.len, ag.wid, X, Z, tx, tz, l, w) - .02; }; // 멀어지는 것은 막지 않는다
     for (let i = Y.i + 1, d0 = P[Y.i].s + Y.f; i < P.length; i += 2) {
       const q = P[i], d = q.s - d0; if (d > look || q.d !== P[Y.i + 1]?.d && d > 0) break; const t = min(1.6, d / max(1.5, m[1]));
-      for (const a of near) { if (a[7] && (a[6] < .3 && Y.hold > (Y.p.ly ? 30 : a[7]._wr === ag ? 6 : 15) || a[7].yard?.by === 'turn' && a[6] >= .3 && ag.order < a[7].order && d > 1.5)) continue; /* 나 때문에 선 차 옆은 6초 뒤에, 그 밖에는 15초 뒤에 천천히 지나간다. 골목에서는 뚫고 지나가지 않고, 오래 막히면 보이지 않을 때 다른 데로 간다 */ if (hit(q, a[0] + a[2] * a[6] * t, a[1] + a[3] * a[6] * t, a[2], a[3], a[4], a[5], a[6] > .4 ? .35 : Y.hold > 5 ? .02 : .15)) { ag._who = a[7] ? 0 : 3; ag._wr = a[7]; return d; } }
+      for (const a of near) {
+        // Right of way between moving turns never erases a stopped body.
+        if (a[7]?.yard?.by === 'turn' && a[6] >= .3 && ag.order < a[7].order && d > 1.5) continue;
+        if (hit(q, a[0] + a[2] * a[6] * t, a[1] + a[3] * a[6] * t, a[2], a[3], a[4], a[5], a[6] > .4 ? .35 : STOP_GAP)) {
+          ag._who = a[7] ? 0 : 3; ag._wr = a[7]; return d;
+        }
+      }
       for (const a of W) if (hit(q, a.x, a.z, 1, 0, .7, .7, .35)) { ag._who = 1; ag._wr = null; return d; }
     }
     return Infinity;
   }
   /** 길 P 위에 다른 차가 서 있거나 돌고 있나 */
-  function taken(ag, P) {
+  function taken(ag, P, start = 1) {
     const m = ag.motion;
     for (const a of agents()) {
       if (a === ag || !a.active || !a.edge) continue; const q = a.motion; if (abs(q[4] - m[4]) > 20 || abs(q[6] - m[6]) > 20 || abs(q[5] - m[5]) > 3) continue;
       const turning = a.yard?.by === 'turn'; if (!turning && q[1] > .3) continue;
       if (turning && !a.yard.mute && hypot(q[4] - m[4], q[6] - m[6]) < 9) return true;
       const g0 = gap(m[4], m[6], m[7], m[8], ag.len, ag.wid, q[4], q[6], q[7], q[8], a.len, a.wid);
-      for (let i = 2; i < P.length; i += 3) { const p = P[i], g = gap(p.x, p.z, cos(p.h), sin(p.h), ag.len, ag.wid, q[4], q[6], q[7], q[8], a.len, a.wid); if (g < .1 && g < g0 - .02) return true; }
+      // A sweep is only useful if drive() can finish it. Test the same
+      // margin all the way to the endpoint, skipping distant poses cheaply.
+      const reach = (ag.len + ag.wid + a.len + a.wid) * .5 + 2 * STOP_GAP;
+      for (let i = start; i < P.length; i++) {
+        const p = P[i], x = p.x - q[4], z = p.z - q[6];
+        if (x * x + z * z > reach * reach) continue;
+        const g = gap(p.x, p.z, cos(p.h), sin(p.h), ag.len, ag.wid, q[4], q[6], q[7], q[8], a.len, a.wid);
+        if (g < STOP_GAP && g < g0 - .02) return true;
+      }
     }
     return false;
   }
   function drive(Y, ag, m, dt) {
+    if (Y.n !== ag.spawnN) { ag.yard = null; Y.done?.(false); return; }
+    // A car can stop on the exit after a passenger's taxi has committed.
+    // Check for a clear forward sweep from the current pose, once, before
+    // the taxi is lined up with the exit. Leave split turns on their path.
+    if (ag.wild && !Y.mute && !Y.redirect && !Y.P.parts && !Y.P.stop && ag.edge !== Y.p &&
+        Y.i >= (Y.check || 1) && !Y.p.ly && laneCount(Y.p) > 1) {
+      Y.check = Y.i + 6;
+      if (taken(ag, Y.P, Y.i + 1)) {
+        const alt = plan(ag, ag.edge, Y.p, { clear: true, most: Y.P.off || 0 });
+        if (alt) { setPath(Y, ag, alt); Y.redirect = true; }
+        else Y.check = Y.i + 16;
+      }
+    }
     const P = Y.P;
     if (P.stop && Y.hold > 4) { P[Y.i] = { ...P[Y.i], x: m[4], z: m[6], h: atan2(m[8], m[7]) }; P.length = Y.i + 1; Y.f = 0; Y.end = P[Y.i]; Y.p = ag.edge; const o = on(Y.p, m[0]); Y.s = max(0, min(Y.p.L, m[0] + (m[4] - o[0]) * o[2] + (m[6] - o[1]) * o[3])); } // 물러나다 뒤가 막히면 거기까지만 간다
-    const last = P.length - 1; if (Y.n !== ag.spawnN) { ag.yard = null; Y.done?.(false); return; }
+    const last = P.length - 1;
     const nx = P[min(last, Y.i + 1)], f = free(Y, ag, m, 2.5 + m[1] * 1.6);
     // At a direction change the zero speed belongs to the incoming segment.
     // After the gear pause, accelerate from rest under the outgoing limit.
@@ -153,7 +215,7 @@ export function createTurns(c = {}) {
       if (waiting === dt) cap = 0;
       else dt -= waiting;
     }
-    const v = max(0, min(cap, Y.v + (ag.sr ? 3.4 : ag.len > 7 ? 1.3 : 2.4) * dt), Y.v - 5 * dt); Y.v = v; Y.hold = cap > 0 ? Y.hold > 6 ? Y.hold : 0 : Y.stop > 0 ? 0 : Y.hold + dt; if (!v) stats.wait += dt;
+    const v = max(0, min(cap, Y.v + (ag.sr ? 3.4 : ag.len > 7 ? 1.3 : 2.4) * dt), Y.v - 5 * dt); Y.v = v; Y.hold = cap > 0 || Y.stop > 0 ? 0 : Y.hold + dt; if (!v) stats.wait += dt;
     if (Y.p.ly && Y.hold > 12 && !ag.em && !ag.home) ag.respawn = 1;
     let go = v * dt;
     while (go > 0 && Y.i < last) { const l = P[Y.i + 1].s - P[Y.i].s - Y.f; if (go < l) { Y.f += go; go = 0; } else { go -= l; Y.i++; Y.f = 0; if (Y.i < last && P[Y.i + 1].d !== P[Y.i].d) { Y.stop = max(0, PAUSE - go / v); Y.v = 0; break; } } }
@@ -202,9 +264,20 @@ export function createTurns(c = {}) {
       const near = min(radiusOf(ag) + 1.8, e.L * .5), slow = sqrt(16 + 5 * max(0, rem - near)); if (m[1] > slow) m[1] = max(slow, m[1] - 6 * dt); // 돌기 전에 시속 15 km로 줄인다. 앞을 보고 다시 내려는 속도까지 이긴다
       if (t.b || rem > near) continue;
       // 돌 자리에 다른 차가 있으면(먼저 돌고 있거나 서 있거나) 비켜날 때까지 서서 기다린다. 함께 돌면 막다른 골목에서 차체가 겹쳤다
-      if ((t.w = (t.w || 0) + dt) < 12 && t.n > t.w) { m[1] = 0; continue; }
-      const P = plan(ag, e, n, { split: twin && !ag.isBus, same: !twin, wide: ag.len > 7 ? [1.12, 1, .8, .62] : undefined });
-      if (P && t.w < 12 && taken(ag, P)) { t.n = t.w + .4; m[1] = 0; continue; }
+      t.w = (t.w || 0) + dt;
+      if (t.n > t.w) { m[1] = 0; continue; }
+      const opts = { split: twin && !ag.isBus, same: !twin, wide: ag.len > 7 ? [1.12, 1, .8, .62] : undefined };
+      let P = plan(ag, e, n, opts);
+      if (P && taken(ag, P)) {
+        // A queue doesn't disappear after a timeout. Try a
+        // different sweep to the same road without spending more time
+        // outside the carriageway. Never take a blocked shuffle.
+        if (t.w >= 1.2 && !e.ly && !n.ly && (!t.retry || t.w >= t.retry)) {
+          t.retry = t.w + 2;
+          P = plan(ag, e, n, { ...opts, clear: true, most: P.off || 0 });
+        } else P = null;
+        if (!P || taken(ag, P)) { t.n = t.w + .4; m[1] = 0; continue; }
+      }
       t.b = 1; if (P) follow(ag, P, n); else stats.none++;
     }
   }

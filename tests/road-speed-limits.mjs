@@ -46,7 +46,14 @@ const town = [{ c: 1, w: 8, L: 500, mx: 0, mz: 0 }]; for (let i = 0; i < 40; i++
 edgeLimits(town); assert.equal(Math.round(town[0].vl * 3.6), 50, 'a road in town: 50');
 console.log('[PASS] 1. legal limits by road class and place');
 // 게임처럼 거리 교통(carjack/street-traffic.js flow)이 차 속도를 길 제한속도에 맞춘다
-globalThis.window = globalThis; globalThis.document = { baseURI: new URL('../public/', import.meta.url).href };
+// Slow test machines can trigger the runtime traffic-load notice during
+// this drive. Allow that path to run and update its normal status element.
+const notice = { hidden: true, textContent: '' };
+globalThis.window = globalThis;
+globalThis.document = {
+  baseURI: new URL('../public/', import.meta.url).href,
+  getElementById: id => id === 'pref-traffic' ? notice : null
+};
 const { createStreetTraffic } = await import('../public/carjack/street-traffic.js');
 const ST = createStreetTraffic(); globalThis.__game.traffic = T; globalThis.__game.st = st;
 const [la, lo] = [36.80, 127.17], X = (lo - O.lon) * O.kx, Z = (O.lat - la) * O.kz, ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE);

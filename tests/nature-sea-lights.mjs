@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createSeaLights, LIGHTS, beams, heading, MOST as BEAMS, SEEN as LIT } from '../public/nature/sea-lights.js';
+import { createSeaLights, LIGHTS, MORE, beams, heading, MOST as BEAMS, SEEN as LIT } from '../public/nature/sea-lights.js';
 
 const K = 111320 * Math.cos(37.5665 * Math.PI / 180), xz = (lat, lon) => [(lon - 126.978) * K, (37.5665 - lat) * 110950];
 // lights: the landmark of each, its rhythm seen from a fixed place, and no more beams together than the mesh holds
@@ -14,11 +14,12 @@ for (const a of LIGHTS) { const [x, z] = xz(a[1], a[2]), n = LIGHTS.filter(b => 
 
 // Jump straight to the next island without a dark frame in between.
 const scene = new THREE.Scene(), layer = createSeaLights({ THREE, xz, H: () => 0 }, scene);
-for (const [, lat, lon] of LIGHTS) {
+const ALL = [...LIGHTS, ...MORE]; // with the lighthouses of the headlands and the lamps of the harbours
+for (const [, lat, lon] of ALL) {
   const [x, z] = xz(lat, lon);
   layer.tick(x, z, 1);
   const m = layer.mesh, a = m.instanceMatrix.array;
-  const expected = LIGHTS.filter(l => {
+  const expected = ALL.filter(l => {
     const [u, v] = xz(l[1], l[2]);
     return Math.hypot(u - x, v - z) < LIT;
   }).flatMap(l => beams(l).map(() => xz(l[1], l[2])));

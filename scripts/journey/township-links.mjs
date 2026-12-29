@@ -1,7 +1,7 @@
 import { readdirSync,readFileSync } from 'node:fs';
 import { joinTiles,EST } from '../../public/traffic-ext/bus-net.js';
 import { pointLookup,links,addChoice,radii } from './connection-matches.mjs';
-import { townshipInputs,dry,types } from './township-sites.mjs';
+import { townshipInputs,dry,types,villageTypes } from './township-sites.mjs';
 
 export function* townshipRoutes() {
   const root = new URL('../../public/bus/',import.meta.url);
@@ -18,10 +18,10 @@ export function* townshipRoutes() {
   }
 }
 
-export function townshipLinks() {
-  const {hubs,sites,locate,geo,occupied} = townshipInputs();
+export function townshipLinks(villages = false) {
+  const {hubs,sites,locate,geo,occupied} = townshipInputs(villages);
   const limits = {...radii};
-  for (const type of types) limits[type] = 250;
+  for (const type of villages ? villageTypes : types) limits[type] = 250;
   const nearby = pointLookup([...hubs,...sites],limits);
   const choices = new Map();
   for (const route of townshipRoutes()) for (const link of links(route,nearby)) {

@@ -47,6 +47,14 @@ import '../scripts/lib/han-river.mjs';
       assert.equal(R.steer(vanA, e, .05, away, true), away, 'no lateral hold for a responder on a bridge');
     }
   }
+  { // 도착한 차는 뒤차보다 출동 순서가 늦어도 더는 비켜 줄 수 없다.
+    const parked = Object.assign(car(55.8, 0), { ru: true, em: { state: 'there' } });
+    const behind = Object.assign(van(0, 0), { ru: true, em: { left: 20 } });
+    set(parked);
+    assert.equal(R.ahead(behind, 10), 0, 'a parked emergency vehicle is an obstacle');
+    parked.em.state = 'drive';
+    assert.ok(R.ahead(behind, 10) > 0, 'two responding vehicles can still yield in order');
+  }
   { // 빨간불: 지나갈 때 상자에 있을 차가 없으면 줄이지 않는다
     const side = car(150, -30, 10), Q = createRush({ sample() {}, laneMin: () => 0, laneRight: () => 7, obAt: () => null, OB, st: {}, agents: [side] }), L = [150, 0, 0, 0, 0, 0, 0, 12]; side.motion[7] = 0; side.motion[8] = 1;
     a = van(0, 30); assert.ok(Q.red(a, L, 88) < 40, 'slows for a car that would meet it in the box'); side.motion[6] = 40; assert.ok(Q.red(a, L, 88) > 40, 'not for one that has left it'); side.motion[6] = -30; side.motion[1] = 0; assert.ok(Q.red(a, L, 88) > 40, 'nor for one that waits');

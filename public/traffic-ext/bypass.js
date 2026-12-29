@@ -206,7 +206,7 @@ export function createBypass(c, turnBack = null) {
     const m = ag.motion, P = Y.path, near = [], walk = around(ag, look + 6, true);
     for (const a of agents) if (a !== ag && a.active && !a.towed) { const q = a.motion; if (abs(q[4] - m[4]) < look + 14 && abs(q[6] - m[6]) < look + 14 && abs(q[5] - m[5]) < LEVEL) near.push(a); }
     const y = st.mode === 'drive' && st.car;
-    // Y.i는 차가 이미 지난 점이다. 그 지점까지 검사하면 뒤차와 멀어지는 중에도 막힌다.
+    // drive가 Y.i + 1에서 정한 기어로 현재 위치부터 남은 거리만 잰다. 이미 지난 점은 뒤차와 멀어지는 중에도 막힌다.
     for (let i = Y.i + 1, d = 0, px = m[4], pz = m[6]; i < P.length && d < look; i++) {
       const p = P[i];
       if (p.d !== dir) break; // 각 점의 d는 그 점까지 갈 때 쓰는 기어다.

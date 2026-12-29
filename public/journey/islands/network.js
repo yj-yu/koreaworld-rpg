@@ -41,6 +41,15 @@ const links = [
   // Visit Jeju, CNTS_300000000014703: the Udo endpoints vary by sailing.
   ['seong', 'udo', 15, 30, 'restricted'],
   ['seong', 'udo2', 15, 30, 'restricted'],
+  ['gaochi', 'saryang', 45, 120, 'car'],
+  ['unjin', 'mara', 35, 90, 'foot'],
+  ['sani', 'mara', 30, 80, 'foot'],
+  ['songgong', 'heuksan', 155, 240, 'car'],
+  ['singi', 'yeocheon', 30, 90, 'car'],
+  ['hwaheung', 'soan', 60, 120, 'car'],
+  ['junghwa', 'yokji', 65, 150, 'car'],
+  ['tong', 'dumi', 95, 240, 'car'],
+  ['mukho', 'sadong', 190, 360, 'foot'],
 ];
 
 export const sailings = links.map(([a, b, minutes, interval, vessel]) => ({
@@ -51,6 +60,9 @@ export const sailings = links.map(([a, b, minutes, interval, vessel]) => ({
 const land = [
   ['udo', 'udo2', 30],
   ['jeju', 'seong', 100],
+  ['jeo', 'sadong', 25],
+  ['jeju', 'unjin', 100],
+  ['unjin', 'sani', 20],
 ].map(([a, b, minutes]) => ({ a, b, minutes, id: a + '/' + b, land: true }));
 
 const graph = new Map(Object.keys(piers).map(id => [id, []]));
@@ -64,7 +76,8 @@ export const edges = id => graph.get(id) || [];
 export const leg = (from, to) => edges(from).find(e => e.to === to);
 
 export function distance(p, q) {
-  if (!p || !q || ![p.lat, p.lon, q.lat, q.lon].every(Number.isFinite)) return Infinity;
+  if (!Number.isFinite(p?.lat) || !Number.isFinite(p?.lon) ||
+      !Number.isFinite(q?.lat) || !Number.isFinite(q?.lon)) return Infinity;
   return Math.hypot((p.lat - q.lat) * 110950, (p.lon - q.lon) * 88237.38);
 }
 
@@ -76,8 +89,8 @@ export function meetingDistance(pos, pier) {
 
 export function nearest(pos) {
   let best = null;
-  for (const [id, p] of Object.entries(piers)) {
-    const metres = meetingDistance(pos, p);
+  for (const id of graph.keys()) {
+    const metres = meetingDistance(pos, piers[id]);
     if (metres <= 180 && (!best || metres < best.metres)) best = { id, metres };
   }
   return best;
@@ -121,10 +134,10 @@ export function next(leg, time) {
 
 // Earliest arrival through a time-dependent network. Service is FIFO and
 // one interval between arrivals and transfers is sufficient at every pier.
-export function itineraries(origin, time, { target, exitOnly } = {}) {
+function search(origin, time, target, exitOnly, summary) {
   if (!graph.has(origin) || !Number.isFinite(time)) return [];
   const seen = new Set();
-  const trips = new Map([[origin, { to: origin, end: time, legs: [] }]]);
+  const trips = new Map([[origin, { to: origin, end: time, legs: summary ? 0 : [] }]]);
   while (true) {
     let current;
     for (const p of trips.values()) {
@@ -139,13 +152,24 @@ export function itineraries(origin, time, { target, exitOnly } = {}) {
     if (exitOnly && !piers[current.to].island) continue;
     for (const e of edges(current.to)) {
       if (seen.has(e.to)) continue;
-      const slot = next(e, current.end + (current.legs.length ? 15 : 0));
+      const slot = next(e, current.end + (current.to !== origin ? 15 : 0));
       if (trips.has(e.to) && trips.get(e.to).end <= slot.end) continue;
-      const legs = [...current.legs, { ...e, ...slot }];
+      const legs = summary ? current.legs + 1 : [...current.legs, { ...e, ...slot }];
       trips.set(e.to, { to: e.to, end: slot.end, legs });
     }
   }
   if (target !== undefined) return [];
   trips.delete(origin);
+  if (summary) return trips.values();
   return [...trips.values()].sort((a, b) => a.end - b.end);
+}
+
+export function itineraries(origin, time, { target, exitOnly } = {}) {
+  return search(origin, time, target, exitOnly, false);
+}
+
+// The journal only needs arrival times and leg counts. Avoid allocating
+// full paths or sorting them before rendering the visible cards.
+export function arrivalSummaries(origin, time) {
+  return search(origin, time, undefined, false, true);
 }

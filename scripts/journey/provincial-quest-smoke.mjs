@@ -44,7 +44,9 @@ async function check(en) {
   const label = k=>en?labels[k]:k;
   const body = page.locator('#q-body');
   const section = body.locator('#q-city-section');
-  const button = text=>body.getByRole('button',{name:label(text),exact:true}).first();
+  // The translation key includes the glyph. The production card renders
+  // that glyph as a decorative line icon outside the accessible name.
+  const button = text=>body.getByRole('button',{name:label(text).replace(/^(?:🧭|⏸) /u,''),exact:true}).first();
   const rail = page.locator('#rail-transfer-directory');
   const counts = ()=>page.evaluate(()=>({...window.calls}));
   const mount = ()=>page.evaluate(()=>window.mount());
@@ -100,8 +102,9 @@ async function check(en) {
     await page.evaluate(()=>{ window.__game.map.dest=null; });
     await button('🧭 다음 정류장 표시').click();
     assert.deepEqual(await destination(),next);
-    await button('🛑 투어 그만두기').click();
+    await button('⏸ 저장하고 멈추기').click();
     assert.equal(await page.evaluate(()=>window.cd.tour.saved.active),null);
+    assert.deepEqual(await page.evaluate(id=>window.cd.tour.saved.paused[id],id),[first]);
     await mount();
     await button('시군 순환 코스').waitFor();
     assert.deepEqual(modules().sort(),['/journey/district-tour-core.js','/journey/district-tour-data.js']);

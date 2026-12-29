@@ -48,7 +48,7 @@ for (const [source, code] of samples) {
   assert.deepEqual(row.slice(5), ['', '']);
   const tile = Math.floor(p.x / 8000) + '_' + Math.floor(p.z / 8000);
   const { s, r } = read('public/bus/' + source.split('/')[0] + '/t_' + tile + '.json');
-  const j = s.findIndex(stop => stop.every((v, k) => v === row[k]));
+  const j = s.findIndex(stop => stop.slice(0, 5).every((v, k) => v === row[k])); // a sixth value is the district for fares
   assert(j >= 0 && r.some(route => route[10].some(part => part.slice(2).includes(j))), name);
   expected.push({ source, x, z, row });
 }

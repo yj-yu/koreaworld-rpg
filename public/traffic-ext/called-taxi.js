@@ -60,8 +60,8 @@ export function placesToStop(edges, sample, at = null, reach = 300, loose = fals
   }
   return (e, s, x, z, tx, tz) => {
     if (!e.c || e.jr || !awayFromCrossings(e, s, signals)) return false;
-    if (loose) return true;
     if (e.stopS > 0 && abs(s - e.stopS) < 14) return false;
+    if (loose) return true; // Relax only the estimated setback from unsignalled side streets.
     const a = Math.floor(x / CELL), b = Math.floor(z / CELL);
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
       const q = grid.get(cell(a + i, b + j));
@@ -127,7 +127,6 @@ export function createService(c) {
   /** 둘레에 설 만한 자리. 아무 데도 없는 곳이면(좁은 섬 길 등) 큰길과 신호 횡단보도는 피한다 */
   function spots(x, z, loose) {
     const L = new Set(); c.eachNear(x, z, e => L.add(e), 2); const legal = placesToStop(L, c.sample, [x, z], 300, loose);
-    if (loose) return legal;
     // 문을 열고 내려설 데가 난간이나 울타리로 막힌 자리도 뺀다 (둘레의 물건을 받은 곳에서만 안다)
     const open = (x, z, tx, tz) => { const y = c.surf(x, z, c.ground?.(x, z) ?? 0), hit = env.test(y, .25, []); return !hit(x - tz * 1.7, z + tx * 1.7) && !hit(x - tz * 2.7, z + tx * 2.7); };
     return (e, s, x, z, tx, tz) => legal(e, s, x, z, tx, tz) && open(x, z, tx, tz);
@@ -232,6 +231,9 @@ export function createService(c) {
     try { j.o.onEnd?.(why, j.share); } catch (e) { console.warn('[taxi]', e); }
   }
 
+  // A change of body can also interrupt opening the door or riding, after ordinary cancellation closes.
+  const changed = () => { if (job) over(job, 'left'); };
+  globalThis.addEventListener?.('koop:body', changed);
   const api = {
     get busy() { return !!job; }, get job() { return job; },
     call(o) {
@@ -249,7 +251,7 @@ export function createService(c) {
       const m = j.ag?.active && j.run && !j.run.away && j.ag.motion;
       if (m && (j.state === 'coming' || j.state === 'waiting' && !j.asked) && st.mode === 'walk' && !st.metro) { const d = hypot(m[4] - P.x, m[6] - P.z); pin.show(g()?.camera, m[4], m[5] + 2.1, m[6], `🚕 ${round(d)}m`); } else pin.hide();
     },
-    dispose() { if (job) over(job, 'left'); pin.dispose(); },
+    dispose() { globalThis.removeEventListener?.('koop:body', changed); changed(); pin.dispose(); },
   };
   dispatch.taxi = api;
   return api;

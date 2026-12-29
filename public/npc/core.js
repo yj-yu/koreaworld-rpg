@@ -384,11 +384,13 @@ export const realSpd = n => {
 export const getArchetypeCadence = a => ARCHETYPE_CADENCE[!import.meta.env?.PROD && a === 'kr-kid-m' ? T.ar[5] : !import.meta.env?.PROD && a === 'kr-kid-f' ? T.ar[6] : a] || ARCHETYPE_CADENCE[T.ar[2]];
 export const stepWalkPhase = (p, d, a, s = 1) => ((p || 0) + (d > 0 ? d / (getArchetypeCadence(a).strideLen * mx(0.4, s)) : 0)) % 1;
 
+// Few of a street's walkers are in work clothes (ambient-crowd.js workClothes has the numbers), estimated
+const WORK_WEAR = .15;
 const cwRow = (d = '', h0 = 12.5, w = 'clear', z = '') => {
   const h = normH(h0), dy = isDay(h, w);
   const o = (h >= 17.5 && npcRe('ts', d) ? 1 : h >= 7.5 && h <= 19 && (z === 'park' || npcRe('z2', d) || /송파|여의도|반포/.test(d)) ? 2 : h >= 7.5 && h < 18 && (npcRe('z3', d) || npcRe('nf', d) || /종로|중구/.test(d)) ? 3 : h >= 18 ? 4 : 0) * 5;
   const cls = inClass(h), rest = !!restDayFn(), kd = dy && kidsDay();
-  return i => { const g = arGrp(i), v = CW.charCodeAt(o + g) - 97; return g === 0 && rest ? rn(v * OFFICE_REST) : g === 3 && cls ? rn(v * KIDS_AT_SCHOOL) : g === 3 && kd ? rn(v * KIDS_DAY) : dy || g < 3 ? v : g === 3 ? 0 : mn(v, 7); };
+  return i => { const g = arGrp(i), v = CW.charCodeAt(o + g) - 97; return g === 0 && rest ? rn(v * OFFICE_REST) : g === 2 ? rn(v * WORK_WEAR) : g === 3 && cls ? rn(v * KIDS_AT_SCHOOL) : g === 3 && kd ? rn(v * KIDS_DAY) : dy || g < 3 ? v : g === 3 ? 0 : mn(v, 7); };
 };
 export const getDistrictCrowdWeights = (d, h, w, z) => { const g = cwRow(d, h, w, z); return Object.fromEntries(T.ar.map((k, i) => [k, g(i) / 10])); };
 

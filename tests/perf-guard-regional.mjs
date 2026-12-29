@@ -76,6 +76,9 @@ const streamer = {
   roadSegsAround: () => [],
 };
 
+// All extra cars from the start. Left alone they come on a tenth a second as far as this machine keeps up, and those without a free
+// road try again: 153 to 571 tries in the same 30 s on 2026-12-28, depending on the machine.
+globalThis.__koopTrafficX = 1;
 globalThis.__game = { hour: 8.2, weekday: 5, env: { tod: 'day' } };
 const st = { pos: new THREE.Vector3(X, 0, Z), mode: 'walk', yaw: 0, vy: 0, onGround: true, camYaw: 0 };
 const scene = new THREE.Scene(), env = { tod: 'day' };
@@ -110,8 +113,8 @@ const frames = async (n, walk = 0) => {
 };
 const snap = () => ({ r: npc.refreshCount, ...T.stats().perf });
 const diff = (a, b) => Object.fromEntries(Object.keys(a).map(k => [k, b[k] - a[k]]));
-// warm: data loads (regional crowd, density, capacity tiles) each reset the key once
-for (let i = 0; i < 20; i++) { await frames(30); await new Promise(r => setTimeout(r, 20)); }
+// warm: data loads (regional crowd, density, capacity tiles) each reset the key once. Cars that find no free road wait 1, 2, 4, 8, then 16 s
+for (let i = 0; i < 60; i++) { await frames(30); await new Promise(r => setTimeout(r, 20)); }
 
 // 1) standing
 {

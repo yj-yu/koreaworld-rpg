@@ -55,7 +55,8 @@ export function civicGlass({seed,base=[39,92,117],occupancy=.28,rough=.28,metal=
     pane(points,u,.03125,u,.03125);
   }
   function glass(points,bays,rows=1,column=0,floor=0){
-    if(column<0||column+bays>64||floor<0||floor+rows>40)throw Error('Glass outside atlas');
+    if(![bays,rows,column,floor].every(Number.isFinite)||bays<=0||rows<=0||
+      column<0||column+bays>64||floor<0||floor+rows>40)throw Error('Glass outside atlas');
     pane(points,(column*8+.5)/width,(height-floor*12-.5)/height,
       ((column+bays)*8-.5)/width,(height-(floor+rows)*12+.5)/height);
   }
@@ -86,11 +87,23 @@ export function civicGlass({seed,base=[39,92,117],occupancy=.28,rough=.28,metal=
     };
   }
   function wrap(P,y0,y1,rows,{pitch=1.55,floor=0}={}){
+    if(!Number.isFinite(pitch)||pitch<=0)throw Error('Invalid window pitch');
     const Q=outward(P);
     Q.forEach((p,i)=>{
       const {at,L}=wallFrame(p,Q[(i+1)%Q.length]);
-      const n=Math.max(1,Math.round(L/pitch));
-      glass([at(L,y0),at(0,y0),at(0,y1),at(L,y1)],n,rows,(i*13)%(65-n),floor);
+      // A single office wing can exceed the 64 bays in the atlas. Keep
+      // every bay the same width and put seams only at mullions. In
+      // particular, 65 bays used to give a non-finite column offset.
+      const bays=Math.max(1,Math.round(L/pitch));
+      if(!Number.isSafeInteger(bays))throw Error('Invalid window count');
+      const spans=Math.ceil(bays/64);
+      let first=0;
+      for(let span=0;span<spans;span++){
+        const last=Math.round((span+1)*bays/spans),n=last-first;
+        const a=L*(first/bays),c=L*(last/bays);
+        glass([at(c,y0),at(a,y0),at(a,y1),at(c,y1)],n,rows,(i*13+span*7)%(65-n),floor);
+        first=last;
+      }
     });
   }
   return {b,uv,day,night,glass,lit,wrap,entrance};

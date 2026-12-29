@@ -1,4 +1,4 @@
-// Every shop wall of the running game round Seoul Nat'l Univ. station (Hongdae: DISTRICT=1, Jongno: DISTRICT=2, Gangnam: DISTRICT=3), so that fronts can be chosen for it.
+// Every shop wall of the running game round Seoul Nat'l Univ. station (DISTRICT=1 Hongdae, 2 Jongno, 3 Gangnam, 4 Myeongdong, 5 Sinchon), so that fronts can be chosen for it.
 //   npx vite --port 5199 --host 127.0.0.1 &   then:   node scripts/snu-station/walls.mjs [OUT.json]
 // Writes one line a wall: at = its middle (the key used in data/*/fronts/*.json), face = heading it looks to,
 //   building, bays, bay width, height of the band, foot, and the real shops whose sign hangs on each bay of the ground floor (SHOPS=1: [name, x, z, trade] of each).
@@ -13,6 +13,8 @@ const STOPS = [
   [[480, -960], [540, -750], [640, -850], [600, -560], [760, -950], [740, -700], [880, -850], [860, -600], [960, -620], [1000, -1000], [1060, -760], [1150, -900], [1210, -620], [1120, -480], [1290, -520], [560, -420], [700, -330], [880, -300], [1060, -330], [1240, -300],
     [1000, -60], [1000, 120], [1180, -60], [1180, 120], [1100, 260], [1340, -80], [1340, 60], [1300, 240], [1500, -80], [1500, 60], [1480, 230], [1520, -220], [1660, -150], [1660, 0], [1640, 160], [1820, -180], [1820, 0], [1820, 180], [1970, -100], [1970, 60], [1970, 240], [1980, -240]],
   [[4130, 7000], [4130, 7150], [4130, 7300], [4130, 7450], [4130, 7600], [4130, 7750], [4130, 7900], [4280, 7050], [4280, 7200], [4330, 7350], [4280, 7650], [4350, 7820], [4430, 7050], [4430, 7200], [4430, 7330], [4470, 7450], [4500, 7600], [4480, 7750], [4500, 7920], [4580, 7050], [4580, 7200], [4580, 7350], [4620, 7500], [4640, 7650], [4640, 7800], [4640, 7950], [4740, 7050], [4740, 7200], [4740, 7350], [4760, 7500], [4760, 7650], [4760, 7800], [4760, 7950]],
+  [[560, 330], [540, 560]],
+  [[-3900, 900], [-3760, 900], [-3640, 850], [-3560, 900], [-3420, 900], [-3300, 900], [-3200, 1000], [-3900, 1060], [-3760, 1040], [-3640, 1030], [-3560, 1080], [-3450, 1060], [-3320, 1120], [-3850, 1200], [-3760, 1220], [-3640, 1200], [-3500, 1200], [-3380, 1230], [-3820, 1350], [-3700, 1360], [-3600, 1360], [-3500, 1370], [-3380, 1390]],
 ][which];
 const browser = await chromium.launch({ executablePath: [process.env.CHROMIUM_PATH, '/opt/pw-browsers/chromium'].find(p => p && fs.existsSync(p)), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const page = await browser.newPage({ viewport: { width: 320, height: 180 } });

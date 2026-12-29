@@ -427,7 +427,7 @@ export class Shader {
       case 'any': case 'all': return val(TSL[f](n[0]), 'bool');
       case 'not': return val(n[0].not(), args[0].t);
       case 'saturate': return val(TSL.clamp(n[0], 0, 1), args[0].t);
-      case 'transpose': return val(TSL.transpose(n[0]), args[0].t);
+      case 'transpose': case 'inverse': return val(TSL[f](n[0]), args[0].t);
       case 'BRDF_Lambert': return val(n[0].mul(1 / Math.PI), args[0].t);
       case 'inverseTransformDirection': return val(TSL.normalize(TSL.vec4(n[0], 0).mul(n[1]).xyz), 'vec3');
       case 'texture2D': case 'texture': case 'textureLod': case 'textureGrad': {

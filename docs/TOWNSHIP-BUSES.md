@@ -4,6 +4,8 @@
 
 예를 들어 함평 터미널에서 학교면을 검색하면 지도 속 안내판과 방앗간 간판을 구분할 수 있습니다. 휴대폰에는 한 페이지에 최대 네 곳이 표시됩니다. 운행 횟수나 시각이 추정인 노선을 숨길 수 있습니다. 표지 주변의 거리는 직선 기준입니다. 가게의 실제 위치, 영업 또는 보행 경로는 확인되지 않았습니다.
 
+마을 어귀, 민박과 생활시설 보기를 고르면 기존 안내판 목록과 별도로 역과 터미널을 선택할 수 있습니다. 함평 터미널에서 월야면의 민박 간판을 찾거나 함평역에서 함평읍의 체육시설을 찾아보세요. 낚시터는 2017~2020년 자료입니다. 시설 이용이나 출입 가능 여부는 확인되지 않았습니다.
+
 ## Sources and selection
 
 - Township boards use the rendered placements in `public/data/country/towns.json`, decoded by `scripts/regional-services/town-services.mjs`. They mark in-game boards. They do not identify municipal buildings.
@@ -13,6 +15,14 @@
 - Use a maximum of 280 game metres from the hub and 250 from the sign. Existing visitor destinations, parks and libraries exclude nearby pins. Only one board position can represent a repeated township label. Its outbound and return legs must come from that same point. Competing signs with the same name in one township are excluded.
 - Select at most three representative route numbers per day and direction with the shared connection matcher. Holiday fallback is the existing game timetable. The links only describe the game map and its schedules.
 
+## Village entrances and facilities
+
+The second catalog loads when the player changes directories. Each hub request returns only the selected collection. Changing directories cancels the prior request and clears its actions.
+
+- Village entrances are game placements named from nearby MOLIT stops by scripts/regional-services/hamlets.mjs. Guesthouses and auto repair shops are SEMAS sign estimates from travel-signs.mjs.
+- Farm equipment rental yards, public sports and community facilities, and historical fishing sites use the district search records. See official-machinery.json, portal-venues.json and regional-fishing.json in data/places for provenance.
+- The original board and shop pins keep priority. The second directory rejects candidates within 65 game metres of those pins, or within 250 metres for the same normalized name. The same district, township, dry ground and documented stop sequence checks apply.
+
 ## Refresh
 
 Run from the repository root after rebuilding regional pages, hub references or bus tiles. Review changed counts and removed hub files before committing.
@@ -20,6 +30,8 @@ Run from the repository root after rebuilding regional pages, hub references or 
 ```sh
 node scripts/journey/township-bake.mjs
 node scripts/journey/township-bake.mjs --check
+node scripts/journey/township-bake.mjs --villages
+node scripts/journey/township-bake.mjs --villages --check
 node scripts/journey/tour-bake.mjs --check
 node tests/township-buses.mjs
 node scripts/journey/township-smoke.mjs

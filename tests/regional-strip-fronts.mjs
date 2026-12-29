@@ -1,5 +1,5 @@
 // [BLDG-D] gpu-a shots-1213-t 광주 5(상무 35.1530,126.8500 / 35.1500,126.8510): 지방 워커 상가 띠 1층이 칸마다 같은 회색 셔터,유리 무늬
-//   public/props/town-fronts.js 'strip' 모드(런타임 'full'에 들어감; 'town','dt','all'엔 없음): shop-fronts 칸마다 해시로 통유리 앞 40 %, 타일 벽 + 창 25 %, 그대로 35 %
+//   public/props/town-fronts.js 'strip' 모드(런타임 'full'에 들어감; 'town','dt','all'엔 없음): shop-fronts 칸마다 해시로 통유리 앞(굽도리와 틀) 40 %, 타일 벽 + 뚫린 창 25 %, 그대로 35 %
 //   검사: 칸 수,비율, 부품이 제 칸 안,셔터 함 밑,벽 앞 0.02 ~ 0.09 m, 문 자리 안 덮음, 빈 가게(낮 셔터) 칸엔 없음, 낮만(ph 2) 유리 = 밤 셔터 칸,
 //   색 조합 다양, 같은 입력 같은 결과, 'town','dt','all' 항목은 그대로(L에 shop-fronts 공용부가 없으면 strip 없음), 런타임 층이 그림
 import { regionalRoadQueries } from './lib/regional-road-queries.mjs';
@@ -72,7 +72,9 @@ for (const [id, x, z, TX, TZ] of SPOTS) {
     const vac = sh.find(q => Math.hypot(q.x - h.x, q.z - h.z) < 1e-3 && q.ph === 0), night = sh.find(q => Math.hypot(q.x - h.x, q.z - h.z) < 1e-3 && q.ph === 1);
     if (vac) { assert.equal(mine.length, 0, `${id}: nothing in front of a vacant shutter`); continue; }
     if (!mine.length) { none++; continue; }
-    const glass = mine.some(it => it.s[1] > 1.2 && it.s[2] === 0.02);
+    // 유리는 덧대지 않는다: 벽보다 어두운 넓은 판이 가게 셰이더의 유리와 가게 안을 가리면 안 된다
+    assert.ok(!mine.some(it => it.s[2] === 0.02 || it.s[0] > .5 && it.s[1] > .9 && it.col.every(c => c < .05)), `${id}: no dark pane over the shop's own window`);
+    const glass = mine.some(it => it.s[0] === 0.05 && it.s[2] === 0.05);
     glass ? gl++ : tl++;
     combos.add(mine.map(it => it.col.map(v => v.toFixed(3)).join(',')).sort().join('|'));
     const dr = doors.find(q => Math.hypot(q.x - h.x, q.z - h.z) < w / 2 && Math.abs(q.yaw - h.yaw) < 1e-6), ad = dr ? (dr.x - h.x) * ux + (dr.z - h.z) * uz : null;

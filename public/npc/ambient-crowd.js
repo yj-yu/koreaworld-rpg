@@ -90,6 +90,13 @@ export const NIGHT = {
   cm: [.6, .4, .24, .12, .06, .035, .02, .02, .04],
   res: [.35, .2, .1, .05, .025, .015, .01, .01, .03],
 };
+// How many walkers of the simulated day's field group (citizen-sim.js: a quarter of all employees, half of the shopkeepers and the
+// night shift, about a quarter of the adults in a street at noon) are seen in work clothes. Most of them drive, cook, sell or work
+// indoors. In Seoul 282,000 of 5,150,000 employed people work in construction (Statistics Korea, December 2025,
+// https://mods.go.kr/boardDownload.es?bid=5106&list_no=443009&seq=2), 1 in 18, office staff of the builders among them, and those on a
+// site are out in the street only for lunch and on the way. With street cleaners and repairers that makes about 2 in 100 adults by day
+// and under 1 in the evening and on days off. The step from the jobs to the street is an estimate (추정), nobody has counted it.
+export const workClothes = (h, rest) => (!rest && h >= 7 && h < 17.5 ? .08 : .03);
 export function nightKeep(h, kind, late) {
   const t = h < 6 ? h + 24 : h; if (t < 20.5 || t > 30) return 0;
   const R = kind === 'nl' ? late ? NIGHT.nlLate : NIGHT.nl : kind === 'cm' ? NIGHT.cm : NIGHT.res;

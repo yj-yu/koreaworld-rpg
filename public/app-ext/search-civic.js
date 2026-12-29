@@ -20,11 +20,18 @@ export async function civicSearch(q, pos, manifest, signal, assetUrl) {
   const size = manifest?.chunkSize || 500;
   const seoul = (a, b) => manifest?.chunks?.[Math.floor(a / size) + ',' + Math.floor(b / size)];
   if (seoul(x, z)) return [];
-  if (!Object.hasOwn(labels, kinds[0])) {
+  const kind = kinds[0];
+  if (kind === 'school' || kind === 'library' || kind.endsWith('학교')) {
+    // Anonymous civic points cannot distinguish grade levels. Use the
+    // named regional directory only, never a second pin for one school.
+    const { educationRows } = await import('./regional/education.js');
+    return educationRows(kind, { x, z }, seoul, signal, assetUrl);
+  }
+  if (!Object.hasOwn(labels, kind)) {
     const { nearbyPlaces } = await import('./regional/nearby.js');
     if (signal?.aborted) return [];
     try {
-      return await nearbyPlaces(kinds[0], { x, z }, seoul, signal, assetUrl, manifest);
+      return await nearbyPlaces(kind, { x, z }, seoul, signal, assetUrl, manifest);
     } catch (error) {
       if (signal?.aborted) return [];
       throw error;

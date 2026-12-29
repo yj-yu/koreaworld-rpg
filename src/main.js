@@ -583,13 +583,14 @@ const border = regionTravel(streamer, () => {
 }, toast);
 // Terrain for an earlier choice can arrive after the player picked another place.
 let changingWorld = false, travelId = 0;
+// A phone ride may end while waiting for tiles, even without another teleport.
+const tripEnded = (id, options) => id !== travelId || options?.signal?.aborted;
 async function teleport(x, z, prepared = false, options) {
-  if (prepared !== true) {
-    if (border.busy || changingWorld) return false;
-    travelId++;
-    if (border.needed(x,z) && !await border.travel(x,z)) return false;
+  if (options?.signal?.aborted || prepared !== true && (border.busy || changingWorld)) return false;
+  const id = prepared === true ? travelId : ++travelId;
+  if (prepared !== true && border.needed(x,z)) {
+    if (!await border.travel(x,z) || tripEnded(id, options)) return false;
   }
-  const id = travelId;
   st.metro?.cancel();
   R.hw?.ride?.release(st);
   trip.stop();
@@ -598,12 +599,12 @@ async function teleport(x, z, prepared = false, options) {
   if (st.mode !== 'fly' && !inCore(x, z)) {
     if (prepared !== true && !streamer.groundReady(x, z)) {
       await streamer.ensureArrivalGround(x, z).catch(e => console.warn('[arrival ground]', e));
-      if (id !== travelId) return false;
+      if (tripEnded(id, options)) return false;
     }
-    const floor = scene.userData.prepareCoast?.(x, z, () => id === travelId);
+    const floor = scene.userData.prepareCoast?.(x, z, () => !tripEnded(id, options));
     if (floor) {
       await floor;
-      if (id !== travelId) return false;
+      if (tripEnded(id, options)) return false;
     }
   }
   // A walking surface may stream in after snapY. Keep the exact requested
@@ -614,18 +615,21 @@ async function teleport(x, z, prepared = false, options) {
   if (Mh(x - P.x, z - P.z) > 1800) { warmFrames.rearm(6); streamer.preempt(x, z); window.__game?.frameGuard?.rest(12); }
   const snapY = () => { settleArrival(coll, P, surfaceAt); if (st.mode === 'fly') P.y += 40; };
   P.set(x, 0, z); snapY(); st.vy = 0; velVec.set(0, 0, 0); syncP();
+  options?.onMove?.(); // The position has changed. Arrival scenery can still be cancelled.
   R.npc?.onTeleport?.(P);
   streamer.update(P, null, true, camera); zones.update(P); traffic.onTeleport(P, 1); quests?.onTeleport?.(P); subway.refreshHeights?.(P);
   snapY(); syncP(); updateHud(1);
   await ensureZones();
-  if (id !== travelId) return false;
+  if (tripEnded(id, options)) return false;
   if (zones?.ensureAt && zones?.activeAt?.(x, z)) {
     await zones.ensureAt(x, z);
-    if (id !== travelId) return false;
+    if (tripEnded(id, options)) return false;
     P.y = surfaceAt(P.x, P.z) + (st.mode === 'fly' ? 40 : 0); syncP();
   }
-  await ensureLandmarks(); await R.landmarks?.ensureNear?.(P, true);
-  if (id !== travelId) return false;
+  await ensureLandmarks();
+  if (tripEnded(id, options)) return false;
+  await R.landmarks?.ensureNear?.(P, true);
+  if (tripEnded(id, options)) return false;
   landmarks.update(P, camera, clock.elapsedTime, true);
   if (prepared && st.mode === 'walk') snapY();
   updateHud(1); map.drawMini(st, camera, true);
@@ -636,15 +640,15 @@ let arrive;
 const arriving = import(/* @vite-ignore */ new URL('ui/arrive.js', D.baseURI).href).then(m => { arrive = m; }).catch(e => console.warn('[arrive]', e));
 const stage = () => [...streetProps, R.busStops, R.rooftops];
 async function safeTeleport(x, z, label, lat, lon, options) {
-  if (border.busy || changingWorld) return false;
+  if (border.busy || changingWorld || options?.signal?.aborted) return false;
   const go = onP => land(x, z, label, options, onP);
   const covered = arrive && !options?.spawn && ldEl.style.display === 'none' && !D.hidden && !window.__loopHook && !st.metro && !photo
     && !streamer.signState(Math.floor(x / 500), Math.floor(z / 500)) && !border.needed(x, z);
-  if (await (covered ? arrive.travel(G, label, go, { props: stage, off() { if (!border.busy) { travelId++; changingWorld = false; } } }) : go()) === false) return false;
+  if (await (covered ? arrive.travel(G, label, go, { props: stage, signal: options?.signal, off() { if (!border.busy) { travelId++; changingWorld = false; } } }) : go()) === false || options?.signal?.aborted) return false;
   toast(HP[3] + (label?.replace(/,(?=\S)/g, ', ') || $(HP[12])?.textContent || T[27])); // 📍로 시작해 줄 맨 앞에 선다. 좌표 숫자는 알림에 쓰지 않는다. 두 곳을 묶은 이름('A,B')은 쉼표 뒤를 띄운다 (23차)
 }
 async function land(x, z, label, options, onP) {
-  if (border.busy || changingWorld) return false;
+  if (border.busy || changingWorld || options?.signal?.aborted) return false;
   const id = ++travelId;
   tmp.set(x, 0, z); clampW(tmp);
   streetProps.preload?.(tmp); // Fetch regional layers alongside destination terrain.
@@ -655,6 +659,7 @@ async function land(x, z, label, options, onP) {
   changingWorld = transition || !!streamer.korea?.north;
   try {
     if (transition && !await border.travel(tx,tz,options?.spawn)) return false;
+    if (tripEnded(id, options)) return false;
     if (options?.approach && st.mode !== 'fly') {
       const view = streamer.korea?.north?.view(label,tx,tz);
       if (view) {
@@ -666,9 +671,9 @@ async function land(x, z, label, options, onP) {
     // still have moved the landing point to a different street.
     if (!inCore(tx, tz) && !(transition && streamer.korea?.north && tx === x && tz === z))
       await streamer.ensureInitial(tx, tz, onP);
-    if (id !== travelId) return false;
+    if (tripEnded(id, options)) return false;
     await teleport(tx, tz, true, options);
-    if (id !== travelId) return false;
+    if (tripEnded(id, options)) return false;
   } finally {
     if (id === travelId) changingWorld = false;
   }
@@ -677,7 +682,7 @@ async function land(x, z, label, options, onP) {
     let [g, roof] = arrivalLevels(coll, P, surfaceAt);
     if (roof > g + .5 && !streamer.nearestRoad(P.x, P.z, 55)) {
       await streamer.ensureInitial(P.x, P.z);
-      if (id !== travelId) return false;
+      if (tripEnded(id, options)) return false;
       [g, roof] = arrivalLevels(coll, P, surfaceAt);
     }
     if (roof > g + .5) { const r = streamer.nearestRoad(P.x, P.z, 55); if (r) P.set(r.x, surfaceAt(r.x, r.z), r.z); else P.y = roof; }

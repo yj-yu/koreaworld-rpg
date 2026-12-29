@@ -25,39 +25,44 @@ export const ROLES = [
   { id: 'vent', r: .5 },     // roof of a bath house
   { id: 'mark', r: 1 },      // sign of a hot spring on a pole
 ];
-export const roleOf = id => ROLES.findIndex(r => r.id === id);
+/** The file format for a list of roles like the one above: { roleOf, encode, createPlaces }. public/gardens uses it with roles of its own */
+export function pieceFormat(ROLES) {
+  const roleOf = id => ROLES.findIndex(r => r.id === id);
 
-/** pieces: [{ role, x, z, yaw, high }] round the whole metres (x, z) */
-export const encode = (pieces, x, z) => pieces.flatMap(p => {
-  const turn = p.role === 'vent' ? Math.min(STEPS - 1, Math.round(p.high)) : Math.round((p.yaw % TURN + TURN) % TURN / TURN * STEPS) % STEPS;
-  return [Math.round(p.x) - x, Math.round(p.z) - z, roleOf(p.role) * STEPS + turn];
-});
+  /** pieces: [{ role, x, z, yaw, high }] round the whole metres (x, z) */
+  const encode = (pieces, x, z) => pieces.flatMap(p => {
+    const turn = p.role === 'vent' ? Math.min(STEPS - 1, Math.round(p.high)) : Math.round((p.yaw % TURN + TURN) % TURN / TURN * STEPS) % STEPS;
+    return [Math.round(p.x) - x, Math.round(p.z) - z, roleOf(p.role) * STEPS + turn];
+  });
 
-function decode(place) {
-  const { x, z, at } = place;
-  const out = [];
-  const count = {};
-  for (let i = 0; i < at.length; i += 3) {
-    const { id: role, r } = ROLES[Math.floor(at[i + 2] / STEPS)];
-    count[role] = (count[role] || 0) + 1;
-    const [px, pz] = [x + at[i], z + at[i + 1]];
-    out.push({ role, r, n: count[role] - 1, x: px, z: pz, yaw: at[i + 2] % STEPS / STEPS * TURN, high: at[i + 2] % STEPS, seed: Math.abs(px * 31 + pz), place });
+  function decode(place) {
+    const { x, z, at } = place;
+    const out = [];
+    const count = {};
+    for (let i = 0; i < at.length; i += 3) {
+      const { id: role, r } = ROLES[Math.floor(at[i + 2] / STEPS)];
+      count[role] = (count[role] || 0) + 1;
+      const [px, pz] = [x + at[i], z + at[i + 1]];
+      out.push({ role, r, n: count[role] - 1, x: px, z: pz, yaw: at[i + 2] % STEPS / STEPS * TURN, high: at[i + 2] % STEPS, seed: Math.abs(px * 31 + pz), place });
+    }
+    return out;
   }
-  return out;
-}
 
-/** near(x, z, r) answers the places whose middle comes within r metres, always the same objects, each with its pieces */
-export function createPlaces({ places }) {
-  return {
-    all: places,
-    near(x, z, r) {
-      const out = [];
-      for (const p of places) {
-        if (Math.abs(p.x - x) > r + p.wide || Math.abs(p.z - z) > r + p.wide || Math.hypot(p.x - x, p.z - z) > r + p.wide) continue;
-        p.pieces ||= decode(p);
-        out.push(p);
-      }
-      return out;
-    },
-  };
+  /** near(x, z, r) answers the places whose middle comes within r metres, always the same objects, each with its pieces */
+  function createPlaces({ places }) {
+    return {
+      all: places,
+      near(x, z, r) {
+        const out = [];
+        for (const p of places) {
+          if (Math.abs(p.x - x) > r + p.wide || Math.abs(p.z - z) > r + p.wide || Math.hypot(p.x - x, p.z - z) > r + p.wide) continue;
+          p.pieces ||= decode(p);
+          out.push(p);
+        }
+        return out;
+      },
+    };
+  }
+  return { roleOf, encode, createPlaces };
 }
+export const { roleOf, encode, createPlaces } = pieceFormat(ROLES);

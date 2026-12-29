@@ -3,7 +3,9 @@
 // Both stay in the existing draw: no pass, no texture, two flat varyings. Data: public/traffic-ext/car-cabin.js
 // (cabin box per model as uCab, roof line beside each car as the instanced attribute aStreet).
 //
-// Simplifications, all estimates: seats and sitters are flat rounded cut-outs on two crossed planes per row; one driver in every moving
+// Cars, vans and trucks (CAR_SEATS): seats, wheel and sitters are solids, marched inside the cabin box (carMan below: head, hair, face, arms,
+// belt), and seen this way up to 60 m. Coaches keep flat rounded cut-outs on two crossed planes per row.
+// Simplifications, all estimates: build, clothes, hair and pose of the sitters; one driver in every moving
 // car (until they get out), a front passenger in 30%, rear passengers in about 20%, 42% of bus seats taken; side and rear glass lets 32% of the light
 // through, a windscreen 62%, bus glass 60%, the pane on the far side 28%; building fronts stand 14 m from the car, 16 m wide, with a floor every 3.3 m; their
 // height is the measured roof line, their colour is not. Parked vehicles are empty. Low-spec devices skip all of it (no CAR_CABIN).
@@ -65,6 +67,74 @@ vec3 cabWear(vec2 v){
   float h=cabH(v),g=cabH(v+3.7);
   return h<.5?mix(vec3(.03,.032,.036),vec3(.07,.09,.15),g):h<.8?mix(vec3(.34,.27,.19),vec3(.62,.61,.58),g):.07+.17*pow(.5+.5*cos(6.283*(g+vec3(0.,.33,.67))),vec3(1.4)); // dark street clothes, beige and white, and a muted colour on one in five
 }
+#ifdef CAR_SEATS
+// People and seats of a car, met as solids along the view ray. The parts of a body run into each other (carU), so there are no doll joints.
+float carC(vec3 q,vec3 a,vec3 b,float r){vec3 d=b-a,e=q-a;return length(e-d*clamp(dot(e,d)/dot(d,d),0.,1.))-r;}
+float carE(vec3 q,vec3 r){float k=length(q/r);return k*(k-1.)/max(length(q/(r*r)),1e-4);}
+float carB(vec3 q,vec3 h,float r){vec3 a=abs(q)-h;return length(max(a,vec3(0.)))+min(max(a.x,max(a.y,a.z)),0.)-r;}
+float carU(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
+// Into the space of the head: it turns and nods about the top of the neck. turn = cosine and sine of the turn, then of the nod.
+vec3 carHead(vec3 q,vec4 turn){
+  q-=vec3(0.,.24,0.);
+  q=vec3(turn.x*q.x-turn.y*q.z,q.y,turn.y*q.x+turn.x*q.z);
+  return vec3(q.x,turn.z*q.y+turn.w*q.z,turn.z*q.z-turn.w*q.y)-vec3(0.,.1,.022);
+}
+// q: metres from the middle of the seat (x left, z forward) and above the belt line. who.x: 0 an empty seat, 1 a passenger, 2 the driver;
+// who.y: half width of the seat; who.z: long hair from .5 on.
+// Distance and material: 1 seat, 2 clothes, 3 skin, 4 hair, 5 trousers, 6 steering wheel
+vec2 carMan(vec3 q,vec3 who,vec4 turn){
+  vec3 b=vec3(q.x,q.y+.12,q.z+.135+.25*q.y),c=vec3(abs(q.x),q.y,q.z);
+  vec2 r=vec2(.94*min(carB(b,vec3(who.y,.3,.012),.04),carB(vec3(c.x-(who.y>.25?.03:0.),q.y-.31,q.z+.185),vec3(.095,.05,.008),.03)),1.);
+  if(who.x<.5)return r;
+  bool drives=who.x>1.5;
+  // arms: the driver holds the wheel at a quarter to three, the others rest their hands in the lap
+  vec3 el=drives?vec3(.245,-.11,.15):vec3(.225,-.15,.06),ha=drives?vec3(.168,.035,.375):vec3(.075,-.185,.255);
+  if(drives){
+    vec3 w=q-vec3(0.,.0,.415);w=vec3(w.x,.93*w.y+.37*w.z,.93*w.z-.37*w.y);
+    float ring=length(vec2(length(w.xy)-.178,w.z))-.0135;
+    ring=min(ring,carB(w+vec3(0.,.0,-.02),vec3(.05,.035,.004),.02));
+    ring=min(ring,carB(vec3(abs(w.x)-.1,w.y+.01,w.z-.008),vec3(.07,.012,.002),.006));
+    if(ring<r.x)r=vec2(ring,6.);
+  }
+  float body=carC(vec3(q.x*.66,q.y,q.z),vec3(0.,-.29,.045),vec3(0.,.0,-.008),.108);
+  body=carU(body,carC(c,vec3(0.,.098,-.02),vec3(.142,.078,-.022),.052),.09);
+  body=carU(body,min(carC(c,vec3(.176,.066,-.018),el,.047),carC(c,el,ha,.036)),.035);
+  body=carU(body,carC(q,vec3(0.,.1,-.012),vec3(0.,.155,.0),.056),.04); // the collar
+  if(body<r.x)r=vec2(body,2.);
+  float legs=carC(c,vec3(.085,-.3,.08),vec3(.13,-.26,.5),.074);
+  if(legs<r.x)r=vec2(legs,5.);
+  float skin=min(carC(q,vec3(0.,.12,-.004),vec3(0.,.27,.02),.047),carE(c-ha-(drives?vec3(-.008,.0,.03):vec3(-.02,.0,.035)),vec3(.03,.036,.046)));
+  vec3 h=carHead(q,turn);
+  float ball=length(h)-.19;
+  if(ball<.05){
+    vec3 s=vec3(abs(h.x),h.yz);
+    float face=carU(carE(h-vec3(0.,.022,0.),vec3(.075,.095,.094)),carE(h-vec3(0.,-.05,.026),vec3(.054,.066,.064)),.045);
+    face=carU(face,carC(h,vec3(0.,.008,.09),vec3(0.,-.022,.103),.0095),.014);
+    face=min(face,carE(s-vec3(.077,-.008,.002),vec3(.011,.03,.018)));
+    skin=carU(skin,face,.02);
+    // hair: a cap a finger thick, cut along the line from the forehead over the ear to the nape; long hair falls behind the ears
+    float cap=max(carE(h-vec3(0.,.03,-.006),vec3(.087,.113,.108)),.62*(h.z-.082)-.8*(h.y-.047)-.1*s.x+.0045*sin(h.x*210.+3.*sin(h.x*47.)))+.0012*sin(h.x*150.+40.*h.z);
+    if(who.z>.5)cap=carU(cap,max(carE(h-vec3(0.,-.06,-.045),vec3(.094,.15,.062)),h.z-.012),.03);
+    if(cap<min(skin,r.x))r=vec2(cap,4.);
+  }else skin=min(skin,ball);
+  if(skin<r.x)r=vec2(skin,3.);
+  return r;
+}
+// Paint of the face at h in the space of the head, w = size of a pixel there: eyes, brows and lips
+vec3 carFace(vec3 h,vec3 skin,vec3 hair,float w,float woman){
+  float x=abs(h.x),on=smoothstep(.055,.075,h.z);w+=.0012;
+  vec2 e=vec2(x-.031,h.y-.004-.07*(x-.031));
+  float eye=1.-smoothstep(-w,w,(length(e/vec2(.0145,.0062))-1.)*.0062),iris=1.-smoothstep(-w,w,length(e)-.0056);
+  float brow=1.-smoothstep(-w,w,abs(h.y-.0285+.16*max(x-.036,0.)+.05*max(.036-x,0.))-.0028),lips=1.-smoothstep(-w,w,(length(vec2(h.x,h.y+.063)/vec2(.021,.0068))-1.)*.0068);
+  brow*=smoothstep(.012,.018,x)*(1.-smoothstep(.046,.054,x));
+  vec3 c=mix(skin,skin*vec3(.8,.62,.58),.5*(1.-smoothstep(.006,.03,length(e/vec2(1.5,1.)))));
+  c=mix(c,vec3(.55,.52,.48),eye*on);c=mix(c,vec3(.02,.014,.01),iris*on);
+  c=mix(c,vec3(.03,.02,.016),on*eye*smoothstep(.0,.003,e.y)); // the lash line
+  c=mix(c,hair*1.3+.01,.8*brow*on);
+  return mix(c,skin*mix(vec3(.82,.55,.52),vec3(.95,.38,.36),woman),.8*lips*on);
+}
+#else
+// Coaches: rows deep behind dark glass and curtains, where flat cut-outs are enough.
 // A seat and its sitter from the side: q = (metres ahead of the seat back, metres above the belt line).
 // 0 nothing, 1 seat, 2 clothes, 3 skin, 4 hair; up to .3 more or less says how much light the rounded shape catches there
 float cabBar(vec2 q,vec2 a,vec2 b,float r){vec2 d=b-a;return length(q-a-d*clamp(dot(q-a,d)/dot(d,d),0.,1.))-r;}
@@ -108,6 +178,7 @@ float cabFront(vec2 q,float occ){
   }
   return r;
 }
+#endif
 // Only the city bus materials carry this (sign-wheel.js CAR_BUS). It is long, and the program that every other vehicle shares must stay
 // short enough for any graphics driver.
 #ifdef CAR_BUS
@@ -355,45 +426,75 @@ if(pane>0.){
     vec3 d=-Vo,o=p;
     if(uCab[3]>3.5)o.y+=p.y>2.35?-.85:.75; // each deck of a double-decker, moved to the window band of the coach
     float hw=uCab[0],yb=uCab[1],yr=uCab[2],zr=uCab[4],zf=uCab[5];
-    float seed=cabH(vec2(slot,hw*9.)),tb=1e3,kind=0.,who=0.;
+    float seed=cabH(vec2(slot,hw*9.)),tb=1e3;
     float lod=1.-smoothstep(30.,60.,length(vViewPosition));
-    if(lod>0.&&uCab[3]<1.5){
-      // car: front seats half way along the glass, a rear bench near its end
-      float xs=clamp(.5*hw,.34,.41),zs=mix(zr,zf,.54),zb=mix(zr,zf,.14),rear=step(2.,zf-zr);
+#ifdef CAR_SEATS
+    // a car: two front seats half way along the glass and a rear bench near its end
+    vec3 inside=vec3(0.);
+    float hit=-1.,room=yr-yb;
+    if(lod>0.){
+      float xs=clamp(.5*hw,.34,.41),zs=min(mix(zr,zf,.54),zf-.5),zb=max(mix(zr,zf,.14),zr+.2),rear=step(2.,zf-zr),drop=min(room-.5,.12);
       float crewed=pkd*step(slot,2047.5); // slot 2048 and up: everybody has got out (traffic-ext/ambulance-kit.js)
-      float oL=crewed*step(-.5,vStreet.z),oR=crewed*step(seed,.3),bL=crewed*rear*step(fract(seed*7.3),.18),bR=crewed*rear*step(fract(seed*13.7),.22);
-      for(int i=0;i<2;i++){
-        float t=abs(d.x)>abs(d.z)?((i==0?xs:-xs)-o.x)/d.x:-1.; // one card at a time: the side card edge on cut a dark slit through the face
-        if(t>0.&&t<tb){
-          vec3 h=o+t*d;float y=h.y-yb;
-          if(y>-.36&&h.y<yr&&h.z>zr&&h.z<zf){
-            float a=cabSide(vec2(h.z-zs,y),i==0?oL:oR,i==0?1.:0.);
-            if(a<.5&&rear>.5)a=cabSide(vec2(h.z-zb,y+.04),i==0?bL:bR,0.);
-            if(a>.5){tb=t;kind=a;who=float(i)+(h.z<zs-.3?2.:0.);}
-          }
+      float far=length(vViewPosition),px=far*.0011,way=max(vStreet.z,-1.-vStreet.z)*.02454369; // whole turns in 256 m
+      float person=0.,mat=0.;vec3 at=vec3(0.);vec3 who=vec3(0.);vec4 turn=vec4(1.,0.,1.,0.);
+      for(int i=0;i<4;i++){
+        float fi=float(i),back=step(1.5,fi),side=mod(fi,2.)<.5?1.:-1.;
+        if(back>.5&&rear<.5)continue;
+        float e=cabH(vec2(seed*17.,fi+2.)),taken=crewed*(i==0?step(-.5,vStreet.z)*2.:i==1?step(seed,.3):i==2?step(fract(seed*7.3),.18):step(fract(seed*13.7),.22));
+        float tall=.95+.07*fract(e*5.3);
+        vec3 seat=vec3(side*xs,yb+drop+back*.02,back>.5?zb:zs),q=(o-seat)/tall;
+        // where the ray passes the box round this seat
+        vec3 inv=1./(d+vec3(1e-5)),half3=vec3(back>.5?.4:.29,.5,.42),mid=vec3(0.,-.01,.13),k0=(mid-q)*inv,k1=abs(inv)*half3;
+        float t0=max(max(k0.x-k1.x,max(k0.y-k1.y,k0.z-k1.z)),0.),t1=min(min(k0.x+k1.x,min(k0.y+k1.y,k0.z+k1.z)),tb/tall);
+        if(t0>=t1)continue;
+        // Everybody looks about a little as the car rolls on: the driver mostly ahead, passengers out of their window or down at a phone.
+        float a=.34*sin(way*floor(1.+4.*e)+e*40.)*(i==0?.7:1.)+(i==0?0.:side*(e-.35)*.9),nod=i==0?.03:fract(e*11.)<.35?.42:.05;
+        vec3 w=vec3(taken,back>.5?.33:.17,fract(e*7.7));vec4 tn=vec4(cos(a),-sin(a),cos(nod),sin(nod));
+        vec2 r=vec2(1.,0.);float t=t0;
+        for(int j=0;j<30;j++){
+          r=carMan(q+t*d,w,tn);
+          if(r.x<.0012+px*.4||t>t1)break;
+          t+=r.x;
         }
+        if(t<t1&&r.x<.012+px){tb=t*tall;mat=r.y;at=q+t*d;who=w;turn=tn;person=fi+e;}
       }
-      for(int i=0;i<2;i++){
-        float t=abs(d.z)>=abs(d.x)&&(i==0||rear>.5)?((i==0?zs:zb)-o.z)/d.z:-1.;
-        if(t>0.&&t<tb){
-          vec3 h=o+t*d;float y=h.y-yb+(i==0?0.:.04);
-          if(y>-.3&&h.y<yr&&abs(h.x)<hw){
-            float a=cabFront(vec2(abs(h.x)-xs,y),h.x>0.?(i==0?oL:bL):(i==0?oR:bR));
-            if(i==1&&a<.5&&y<.14)a=1.;
-            if(a>.5){tb=t;kind=a>2.5&&a<3.5&&d.z>0.?4.:a;who=(h.x>0.?0.:1.)+2.*float(i);}
-          }
-        }
+      if(mat>.5){
+        vec2 u=vec2(1.,-1.);float s=.0015+px*.5;
+        vec3 m=normalize(u.xyy*carMan(at+u.xyy*s,who,turn).x+u.yyx*carMan(at+u.yyx*s,who,turn).x+u.yxy*carMan(at+u.yxy*s,who,turn).x+u.xxx*carMan(at+u.xxx*s,who,turn).x);
+        float g=fract(person*3.7+seed),woman=step(.5,who.z);
+        vec3 skin=mix(vec3(.6,.405,.3),vec3(.44,.275,.19),fract(person*5.3+seed)),hair=mix(vec3(.013,.011,.01),vec3(.05,.027,.015),step(.7,g));
+        if(g>.55&&g<.66)hair=vec3(.23,.225,.215);
+        vec3 wear=cabWear(vec2(seed,floor(person))),c=wear;
+        if(mat<1.5)c=fract(seed*3.1)<.7?vec3(.03):vec3(.17,.15,.125);
+        else if(mat<2.5){
+          // an open coat over a shirt on half of them, and the belt from the shoulder by the window to the other hip
+          float gap=.018+.42*max(at.y+.05,0.)-abs(at.x);
+          if(g<.5&&m.z>.1)c=mix(c,mix(vec3(.55,.55,.53),vec3(.05,.052,.06),step(.25,g)),smoothstep(0.,.006+px,gap));
+          c*=1.-.35*(1.-smoothstep(.002,.006+px,abs(gap)))*step(g,.5)*step(.1,m.z);
+          float out1=person<1.||person>=2.&&person<3.?1.:-1.,belt=abs(.8*at.x*out1-.6*at.y-.046);
+          if(m.z>.0&&abs(at.x)<.17)c=mix(c,vec3(.022),1.-smoothstep(.02,.022+px,belt));
+        }else if(mat<3.5){vec3 h=carHead(at,turn);c=length(h)<.15?carFace(h,skin,hair,px,woman):skin;}
+        else if(mat<4.5){vec3 h=carHead(at,turn);c=hair*(1.+.45*sin(h.x*330.+25.*h.z+4.*sin(h.y*30.))*(1.-smoothstep(.002,.006,px)));} // locks
+        else if(mat<5.5)c=mix(vec3(.022,.024,.03),vec3(.05,.07,.13),step(.5,fract(person*9.1)));
+        else c=vec3(.016);
+        // Light: the sky through the windscreen and the side windows, less of it below the belt line and where parts meet; the sun where
+        // it really shines in, past the edge of the roof; at night the glow of the instruments from below.
+        vec3 h=o+tb*d,grey=mix(amb,vec3(dot(amb,vec3(.3,.5,.2))),.7);
+        float shut=clamp(.35+.65*carMan(at+.05*m,who,turn).x/.05,.3,1.);
+        float sky=(.42+.5*abs(m.x)+.55*max(m.z,0.)+.25*m.y)*mix(.16,1.,smoothstep(-.3,.12,h.y-yb))*shut;
+        vec3 si=1./(sunO+vec3(1e-4));
+        float up=h.y+sunO.y*min(((sunO.x>0.?hw:-hw)-h.x)*si.x,((sunO.z>0.?zf:zr)-h.z)*si.z),sun=max(dot(m,sunO),0.)*step(0.,sunO.y)*(1.-smoothstep(yr-.12,yr-.02,up))*shut;
+        float gloss=mat>3.5&&mat<4.5?.25*pow(max(dot(normalize(sunO+Vo),m),0.),24.):0.;
+        inside=c*(grey*1.55*sky+sunC*1.5*sun)+gloss*sunC*sun*.3;
+        inside+=c*pkd*n*vec3(.05,.052,.06)*max(.6*m.z-.4*m.y,0.)*step(h.z,zs+.5)*step(zs-.4,h.z);
+        hit=mat;
       }
-      // the driver's hands on the wheel, in front of the left seat
-      if(oL>.5&&abs(d.z)>=abs(d.x)){ // from the side cabSide draws them
-        float t=(zs+.43-o.z)/d.z;
-        if(t>0.&&t<tb){
-          vec3 h=o+t*d;vec2 q=vec2(abs(h.x-xs),h.y-yb+.06);
-          float a=length((q-vec2(.14,.1))/vec2(.8,1.))-.034,arm=cabBar(q,vec2(.15,.07),vec2(.21,-.12),.036); // a hand, and the sleeve below it
-          if(h.y<yr&&(a<0.||arm<0.||abs(length(q)-.175)<.014)){tb=t;kind=a<0.?2.92+3.*a:arm<0.?2.-.25*smoothstep(-.036,0.,arm):1.;who=0.;}
-        }
-      }
-    }else if(lod>0.){
+    }
+    float glow=1.;
+    bool coach=false;
+#else
+    float kind=0.,who=0.;
+    if(lod>0.){
       // city bus and coach: seats every 0.86 m on both sides of the aisle, people standing in it
       for(int i=0;i<3;i++){
         float t=abs(d.x)>1e-4?((i==0?.82:i==1?-.82:0.)-o.x)/d.x:-1.;
@@ -412,7 +513,7 @@ if(pane>0.){
         }
       }
     }
-    vec3 inside;float glow=1.,led=0.;
+    vec3 inside;float glow=1.,led=0.,hit=-1.;
     bool coach=uCab[3]>2.5;float far=1.;
     if(coach&&lod>0.){
       if(No.z>.45){
@@ -457,7 +558,10 @@ if(pane>0.){
       }
       if(pane<1.5&&!coach)lit*=mix(.12,1.,smoothstep(-.3,.1,o.y+tb*d.y-yb)); // it gets dark below the windows
       inside=a*(lit*(.5+.7*clamp((o.y+tb*d.y-yb)/(yr-yb),0.,1.))*(kind>1.5?1.9:1.)+(kind>1.5?.4:.12)*sunC*clamp(sunO.y,0.,1.))*shape;glow=.3;
-    }else{
+    }
+    if(kind>.5)hit=kind;
+#endif
+    if(hit<0.){
       float tx=abs(d.x)>1e-4?((d.x>0.?hw:-hw)-o.x)/d.x:1e3,ty=abs(d.y)>1e-4?((d.y>0.?yr+.04:yb-.04)-o.y)/d.y:1e3,tz=abs(d.z)>1e-4?((d.z>0.?zf:zr)-o.z)/d.z:1e3;
       vec3 h=o+min(tx,tz)*d;
       bool wall=pane>1.5&&tx<tz&&!(abs(h.y-2.04)<.38&&abs(h.z)<4.55&&fract(h.z*.58)>.15)||tz<tx&&d.z<0.&&pane<1.5&&(uCab[3]>2.5||zf-zr<1.9); // a truck cab or a coach ends in a wall
@@ -475,8 +579,10 @@ if(pane>0.){
     inside=mix(amb*.03,inside,lod);
     diffuseColor.rgb*=.2;
     if(pane>1.5){roughnessFactor=.14;metalnessFactor=0.;totalEmissiveRadiance*=mix(1.,glow,lod);}
-    totalEmissiveRadiance+=inside*(kind>1.5&&kind<4.4?vec3(1.12,1.02,.95):vec3(.86,.95,1.))*(pane>1.5?.6:No.z>.35?.62:coach?.5:.32)*(1.-max(spec.r,max(spec.g,spec.b)));
+    totalEmissiveRadiance+=inside*(hit>1.5&&hit<4.4?vec3(1.12,1.02,.95):vec3(.86,.95,1.))*(pane>1.5?.6:No.z>.35?.62:coach?.5:.32)*(1.-max(spec.r,max(spec.g,spec.b)));
+#ifndef CAR_SEATS
     totalEmissiveRadiance+=vec3(1.,.42,.06)*led*(.9+1.4*n);
+#endif
   }
   totalEmissiveRadiance+=mirror;
 }

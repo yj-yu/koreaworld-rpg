@@ -42,6 +42,16 @@ try {
     const matching = [...env.markers.values()].filter(m => m.stone === p.top && Math.hypot(p.x - m.x, p.z - m.z) < 400);
     assert.equal(matching.length, 1, p.id);
     const [{ x, z }] = matching;
+    if (p.id === 'wolchul') {
+      const goals = [];
+      globalThis.__game.phone = async () => ({ setNav: point => goals.push(point) });
+      const guide = check(p.x, p.z).find(prompt => prompt.label === '등정 지점 안내');
+      assert(guide, 'the reference location offers directions, not a summit stamp');
+      await guide.run();
+      assert.deepEqual(goals.map(goal => [goal.x, goal.z]), [[x, z]]);
+      assert.equal(globalThis.__god.s.visit?.peaks?.done?.[p.id], undefined);
+      delete globalThis.__game.phone;
+    }
     assert.equal(check(x, z, 910).length, 0, 'different level');
     assert.equal(check(x + 9, z).length, 0);
     check(x + 20, z);

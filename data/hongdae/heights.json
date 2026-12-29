@@ -1,0 +1,16 @@
+{
+ "_note": "Hongdae buildings that the city tiles made too low. id, the old height, the new height (storeys counted in road view at 3.5 m plus a parapet of 0.3 m, an estimate). Read by scripts/hongdae/heights.mjs.",
+ "rows": [
+  {"id": "-10_2/38", "n": "홍대 레드로드 광장 -10_2/38", "was": 3.5, "to": 10.8, "est": 1, "source": "Kakao road view of June 2026, looked at 2026-12-28: 3 storeys above the street"},
+  {"id": "-10_2/34", "n": "홍대 레드로드 광장 -10_2/34", "was": 4, "to": 10.8, "est": 1, "source": "Kakao road view of June 2026, looked at 2026-12-28: 3 storeys above the street"},
+  {"id": "-10_2/549", "n": "홍대 어울마당로 136", "was": 4, "to": 10.8, "est": 1, "source": "Kakao road view of June 2026, looked at 2026-12-28: 3 storeys above the street"},
+  {"id": "-10_2/421", "n": "홍대 어울마당로 131", "was": 6.5, "to": 10.8, "est": 1, "source": "Kakao road view of June 2026, looked at 2026-12-28: 3 storeys above the street"},
+  {"id": "-10_2/422", "n": "홍대 어울마당로 129-1", "was": 7, "to": 10.8, "est": 1, "source": "Kakao road view of June 2026, looked at 2026-12-28: 3 storeys above the street"},
+  {"id": "-10_2/400", "n": "홍대 어울마당로 111-1", "was": 7, "to": 10.8, "est": 1, "source": "Kakao road view of June 2026, looked at 2026-12-28: 3 storeys above the street"},
+  {"id": "-10_2/350", "n": "홍대 홍익로3길 29", "was": 3.5, "to": 7.3, "est": 1, "source": "Kakao road view of June 2026, looked at 2026-12-28: 2 storeys above the street"},
+  {"id": "-11_3/48", "n": "홍대 어울마당로 69", "was": 4.3, "to": 10.8, "est": 1, "source": "Kakao road view of June 2026, looked at 2026-12-28: 3 storeys above the street"},
+  {"id": "-11_3/49", "n": "홍대 잔다리로 20-10", "was": 7.9, "to": 10.8, "est": 1, "source": "Kakao road view of June 2026, looked at 2026-12-28: 3 storeys above the street"},
+  {"id": "-10_3/421", "n": "홍대 와우산로17길 23", "was": 3.5, "to": 10.8, "est": 1, "source": "Kakao road view of June 2026, looked at 2026-12-28: 3 storeys above the street"},
+  {"id": "-11_3/4", "n": "레드로드 R6 가운데 단층", "was": 3.5, "gone": 1, "source": "Kakao road view of June 2026, looked at 2026-12-28 from three spots: open plaza with red steel arches, no building"}
+ ]
+}

@@ -48,7 +48,7 @@ SOURCES = """async () => {
     get('chunks/manifest.json'), get('data/korea-atlas.json'), get('data/road-links.json')
   ]);
   window.roads = [manifest.mapRoads, atlas.roads, links.roads];
-  window.catalogue = ['mTiles','lcTiles','sgTiles','rTiles','xwTiles','psTiles'].map(k => atlas[k]);
+  window.catalogue = ['mTiles','lcTiles','sgTiles','rTiles','xwTiles'].map(k => atlas[k]);
   const {lat,lon,kx,kz} = manifest.origin;
   window.project = (a,b) => [(b-lon)*kx,(lat-a)*kz];
 }"""

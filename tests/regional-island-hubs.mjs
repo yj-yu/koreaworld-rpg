@@ -41,7 +41,8 @@ for (const { id } of load('index').regions) {
     found.add(name);
   }
 }
-for (const key of ['jeo', 'pohang', 'chuja', 'seong', 'paeng', 'yeosu', 'daebu', 'sammok', 'sinjin', 'hyang']) assert(found.has(piers[key].name));
+for (const key of ['jeo', 'pohang', 'chuja', 'seong', 'paeng', 'yeosu', 'daebu', 'sammok', 'sinjin', 'hyang',
+  'gaochi', 'junghwa', 'unjin', 'sani', 'singi']) assert(found.has(piers[key].name));
 
 // Within an island recovery circle is insufficient. Reject a one-way
 // terminal if that is the only nearby platform in the region.
