@@ -1,7 +1,8 @@
 import { findLocal } from './local-search.js';
 import { insertRide } from './link-pairs.js';
 import { button, itinerary } from './view.js';
-import { MAX_STOPS, units, separation } from './plan.js';
+import { MAX_STOPS, units } from './plan.js';
+import { SNAP, endpoint } from './local-rides.js';
 
 const back = button('back', '뒤로');
 const notice = '<b>게임 노선 자료이며 실시간 운행 정보가 아닙니다.</b>';
@@ -11,12 +12,6 @@ function pick(key, length) {
   if (!/^(0|[1-9]\d*)$/.test(key) || +key >= length) throw Error('Unknown local bus selection');
   return +key;
 }
-
-// Search pins and road-snapped boarding points can differ by a few metres.
-// Preserve an existing bus stop only when the name agrees as well.
-const SNAP = 15;
-const endpoint = (stop, pin) => pin[0] === stop[0] &&
-  pin[1].split(',')[0] === '버스 정류장' && separation(pin, stop) <= SNAP ? pin : stop;
 
 function insert(stops, leg, ride) {
   return insertRide(stops, leg, [
@@ -40,7 +35,8 @@ function lastSlot(stops, leg) {
 }
 
 export async function localGuide(command, value, state, context) {
-  if (command === 'localvia' || command === 'localpairs' || command === 'localpair') {
+  if (command === 'localvia' || command === 'localpairs' || command === 'localpair' ||
+      command === 'localauto' || command === 'localchange' || command === 'localroute') {
     const { transferGuide } = await import('./local-change.js');
     context.signal.throwIfAborted();
     return transferGuide(command, value, state, context);
@@ -78,6 +74,7 @@ export async function localGuide(command, value, state, context) {
     let html = back + legs + '<b>' + title(leg) + '</b>' + notice;
     html += '<b>양쪽 1.2 km 안에서 정류장까지의 직선거리 합이 짧은 순서입니다.</b>';
     if (partial) html += '<b>일부 지역이나 노선만 표시했습니다.</b>';
+    html += button('localauto:' + leg, '환승 지점 자동으로 찾기');
     if (!rides.length) html += '<b>조회한 범위에 환승 없이 가는 시내버스나 농어촌버스가 없습니다.</b>';
     rides.forEach((ride, i) => {
       html += button('localride:' + i, '<span>' + enN(ride.no) + (ride.estimate ? ' *' : '') +

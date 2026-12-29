@@ -79,6 +79,16 @@ export function progressFor(actor, storage) {
   reload();
   return {
     get current() { return value; },
+    // Another tab can start the same itinerary without changing its IDs.
+    // Refresh the checklist before permitting any change to those IDs.
+    canEdit() {
+      if (value) return false;
+      try {
+        if (raw !== undefined && get().getItem(key) === raw) return true;
+      } catch { return false; }
+      reload();
+      return false;
+    },
     reload,
     subscribe(fn) {
       listeners.add(fn);

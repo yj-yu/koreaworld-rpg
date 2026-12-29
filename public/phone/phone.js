@@ -1252,6 +1252,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     });
     openingIntercity ||= import(U('phone/intermodal/app.js')).then(mod => {
       intercity = mod.create({ ...ui, view, active: inIntercity, P, nm, norm, match, gameHour,
+        assetUrl, destinations: () => [G.map?.dest, nav],
         date: () => GD?.gameNow?.() ?? Date.now() });
     }).catch(() => { intercityFailed = true; }).finally(() => {
       openingIntercity = null;

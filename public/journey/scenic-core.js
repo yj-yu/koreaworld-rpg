@@ -3,6 +3,7 @@
 // 이미 사진 명소나 정상 전망 지점과 300 m 안이면 그쪽이 맡으므로 뺌. 바깥 그림 없음: 장면은 게임 화면 그대로.
 // 구도: 사진 모드를 켜는 순간 명소 쪽을 바라보게 카메라 방향(camYaw)과 기울기(camPitch)를 맞춤. src/main.js 카메라 앞 방향 = (-sin yaw, -cos yaw), 기울기 + 는 내려다봄.
 // 앨범: 저장 객체 .album = { 장소 id: { p: 장소 이름, k: 아이콘, t: 처음 시각, l: 마지막 시각, n: 횟수 } }
+import { tourPhotoRows } from './photo-tour.js';
 import { regionalPhotoRows } from './photo-data.js';
 
 export const SCENE_R = 350, AVOID_M = 300, SCENE_REWARD = [25, 250], SUBJECT_H = 18, EYE_H = 1.7;
@@ -25,7 +26,7 @@ export function nearestScenic(spots, x, z, radius = SCENE_R, accept = null) {
   return best;
 }
 
-export function scenicSpots(cities, toXZ, { skipCities = [], avoid = [], projected = null } = {}) {
+export function scenicSpots(cities, toXZ, { skipCities = [], avoid = [], projected = null, includeTours = true } = {}) {
   const out = [];
   for (let i = 0; i < cities.length; i++) {
     const c = cities[i];
@@ -49,12 +50,16 @@ export function scenicSpots(cities, toXZ, { skipCities = [], avoid = [], project
   // Supplemental records have immutable source keys. Label corrections
   // must not reset the first-photo reward or invalidate a saved postcard.
   const byId = new Map(cities.map(c => [c.id, c]));
-  for (const [city, id, name, kind, la, lo] of regionalPhotoRows()) {
-    const c = byId.get(city);
-    if (!c || skipCities.includes(city)) continue;
-    const [x, z] = toXZ(la, lo);
-    if (!nearestScenic(avoid, x, z, AVOID_M)) out.push({ id, city, cityName: c.name, name, kind, x, z });
+  function append(rows) {
+    for (const [city, id, name, kind, la, lo] of rows) {
+      const c = byId.get(city);
+      if (!c || skipCities.includes(city)) continue;
+      const [x, z] = toXZ(la, lo);
+      if (!nearestScenic(avoid, x, z, AVOID_M)) out.push({ id, city, cityName: c.name, name, kind, x, z });
+    }
   }
+  append(regionalPhotoRows());
+  if (includeTours) append(tourPhotoRows());
   return out;
 }
 

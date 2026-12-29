@@ -1,4 +1,4 @@
-// Every shop wall of the running game round Seoul Nat'l Univ. station (DISTRICT=1 Hongdae, 2 Jongno, 3 Gangnam, 4 Myeongdong, 5 Sinchon), so that fronts can be chosen for it.
+// Every shop wall of the running game round Seoul Nat'l Univ. station (DISTRICT=1 Hongdae, 2 Jongno, 3 Gangnam, 4 Myeongdong, 5 Sinchon, 6 Konkuk Univ., 7 Seongsu, itaewon Itaewon), so that fronts can be chosen for it.
 //   npx vite --port 5199 --host 127.0.0.1 &   then:   node scripts/snu-station/walls.mjs [OUT.json]
 // Writes one line a wall: at = its middle (the key used in data/*/fronts/*.json), face = heading it looks to,
 //   building, bays, bay width, height of the band, foot, and the real shops whose sign hangs on each bay of the ground floor (SHOPS=1: [name, x, z, trade] of each).
@@ -6,7 +6,9 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { DISTRICTS } from '../../public/props-ext/storefronts.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const out = process.argv[2] || 'walls.json', which = +(process.env.DISTRICT || 0), BOX = DISTRICTS[which].box;
+const out = process.argv[2] || 'walls.json', asked = process.env.DISTRICT || 0, which = isNaN(asked) ? DISTRICTS.findIndex(d => d.files[0].startsWith(asked)) : +asked, BOX = DISTRICTS[which].box;
+// a district without stops of its own is walked in steps of 130 m
+const grid = ([x0, x1, z0, z1]) => { const L = []; for (let x = x0 + 60; x < x1 + 60; x += 130) for (let z = z0 + 60; z < z1 + 60; z += 130) L.push([Math.min(x, x1), Math.min(z, z1)]); return L; };
 const STOPS = [
   [[-2600, 9560], [-2300, 9420], [-2235, 9720], [-1960, 9760], [-1750, 9820], [-1950, 9500], [-1600, 9600]],
   [[-4640, 1130], [-4760, 1190], [-4870, 1330], [-4940, 1450], [-4990, 1600], [-5030, 1780], [-5080, 1960], [-4700, 1300], [-4800, 1500], [-4850, 1700], [-5120, 1450], [-5150, 1700]],
@@ -15,7 +17,9 @@ const STOPS = [
   [[4130, 7000], [4130, 7150], [4130, 7300], [4130, 7450], [4130, 7600], [4130, 7750], [4130, 7900], [4280, 7050], [4280, 7200], [4330, 7350], [4280, 7650], [4350, 7820], [4430, 7050], [4430, 7200], [4430, 7330], [4470, 7450], [4500, 7600], [4480, 7750], [4500, 7920], [4580, 7050], [4580, 7200], [4580, 7350], [4620, 7500], [4640, 7650], [4640, 7800], [4640, 7950], [4740, 7050], [4740, 7200], [4740, 7350], [4760, 7500], [4760, 7650], [4760, 7800], [4760, 7950]],
   [[560, 330], [540, 560]],
   [[-3900, 900], [-3760, 900], [-3640, 850], [-3560, 900], [-3420, 900], [-3300, 900], [-3200, 1000], [-3900, 1060], [-3760, 1040], [-3640, 1030], [-3560, 1080], [-3450, 1060], [-3320, 1120], [-3850, 1200], [-3760, 1220], [-3640, 1200], [-3500, 1200], [-3380, 1230], [-3820, 1350], [-3700, 1360], [-3600, 1360], [-3500, 1370], [-3380, 1390]],
-][which];
+  [[7760, 2510], [7760, 3030], [8180, 2640], [8180, 3030]],
+  [[6680, 2430], [6820, 2430], [6960, 2430], [7100, 2430], [7240, 2430], [7360, 2430], [6680, 2560], [6820, 2560], [6960, 2560], [7100, 2560], [7240, 2560], [7360, 2560], [6680, 2690], [6820, 2690], [6960, 2690], [7100, 2690], [7240, 2690], [7360, 2690], [6680, 2810], [6820, 2810], [6960, 2810], [7100, 2810], [7240, 2810], [7360, 2810]],
+][which] || grid(BOX);
 const browser = await chromium.launch({ executablePath: [process.env.CHROMIUM_PATH, '/opt/pw-browsers/chromium'].find(p => p && fs.existsSync(p)), args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] });
 const page = await browser.newPage({ viewport: { width: 320, height: 180 } });
 await page.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ status: 200, body: '', contentType: 'text/css' }));

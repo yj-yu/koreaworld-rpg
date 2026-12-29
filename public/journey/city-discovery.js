@@ -75,15 +75,16 @@ import { compose as radioCompose, createRadioGate, TRAFFIC_R as RADIO_R, DELAY a
 import { createTrivia, card as triviaCard, TRIVIA_CITIES, SHOW_MS as TRIVIA_MS } from './trivia-core.js';
 import { createMetroCollector, REACH_M as METRO_R } from './metro-core.js';
 import { tourPicker } from './tour-picker.js';
-import { tourCatalog, nearestUnfinished, label as tourLabel } from './tour-catalog.js';
+import { tourCatalog, tourMeals, nearestUnfinished, label as tourLabel } from './tour-catalog.js';
 import { createTourCore, REACH_M as TOUR_REACH_M } from './tour-core.js';
 import { createTasting, TASTE_R, TASTE_REWARD } from './taste-core.js';
 import { createHaggle, nearStall, HAGGLE_XP } from './haggle-core.js';
+import { latitudeIndex } from './city-index.js';
 import { scenicSpots, nearestScenic, frame as sceneFrame, clearShot, createAlbum, SCENE_R, SCENE_REWARD } from './scenic-core.js';
 import { createQuizCore, createQuizLog, N_OPT as QUIZ_N } from './quiz-core.js';
 import { MAP_DATA } from './map-data.js';
 import { createCinema, isMetro as cineMetro } from './cine-core.js';
-import { createNightSky, lightSources, lightPollution, skyAmount } from './night-sky.js';
+import { nearestCitySource, createNightSky, lightSources, lightPollution, skyAmount } from './night-sky.js';
 import { createStargaze, llOf } from './stargaze-core.js';
 import { createMeteors, hourlyRate, limitMag, skyVec, WISH_S, FIRST_XP as MT_FIRST_XP, SHOWER_XP as MT_SHOWER_XP, SHOWERS as MT_SHOWERS, STILL_M as MT_STILL_M } from './meteor-core.js';
 import { createBells, templeTable, templeAt, serviceAt, hum, BELL_XP, BELL_R, MODES as BL_MODES, TAU as BL_TAU } from './bell-core.js';
@@ -2378,7 +2379,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   // 보이는 쪽에 둠, 실제는 온 하늘)에서 복사점 반대쪽으로 날아가는 가는 띠(메시 1개, 그리기 1번, 지나가는 1초 남짓만 메시와 프레임).
   // 걷거나 차를 타거나 하늘이 안 보이면 그만 봄
   const MT_SIDE = [['skip', 220], ['errand', 300], ['pinwheel', 300], ['tuho', 300], ['jegi', 380], ['picnic', 500], ['fire', 500], ['bubble', 620], ['echo', 740], ['boat', 860]];
-  const meteors = createMeteors(core.saved), mtBox = D.createElement('div'), mtSrc = lightSources(CITY_DATA.cities, toXZ), mtLL = llOf(toXZ);
+  const meteors = createMeteors(core.saved), mtBox = D.createElement('div'), mtSrc = lightSources(CITY_DATA.cities, toXZ, core.cities), mtLL = llOf(toXZ);
   mtBox.id = 'journey-meteor';
   const mtcss = D.createElement('style');
   mtcss.textContent = '#journey-meteor{position:fixed;right:16px;bottom:300px;z-index:39;max-width:min(250px,72vw);padding:8px 12px;border-radius:10px;background:rgba(14,18,40,.88);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s;pointer-events:none}'
@@ -3402,7 +3403,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   let nightSky = null;
   if (G?.scene?.add && G?.THREE?.ShaderMaterial && G?.camera) {
     try {
-      nightSky = createNightSky({ THREE: G.THREE, scene: G.scene, G, cities: CITY_DATA.cities, toXZ });
+      nightSky = createNightSky({ THREE: G.THREE, scene: G.scene, G, sources: mtSrc });
       const loop = () => { try { nightSky.update(G.camera); } catch {} raf(loop); };
       raf(loop);
       G.nightSky = nightSky;
@@ -3693,6 +3694,7 @@ body.mb-touch.mb-land:has(#city-quiz.on) #journey-radio{box-sizing:border-box;le
     return ok;
   }
   function openQuiz(c, rnd) {
+    if (quiz || !qlog.due(typeof c === 'string' ? c : c?.id)) return null;
     const q = qz.make(c, rnd);
     if (!q) return null;
     quiz = q;
@@ -3731,7 +3733,7 @@ body.mb-touch.mb-land:has(#city-quiz.on) #journey-radio{box-sizing:border-box;le
     const { asked, right } = qlog.stats(), off = !!core.saved.quizOff;
     return {
       got: right > 0, title: `🧠 도시 퀴즈 (맞힘 ${right}/${asked})`,
-      desc: (off ? '꺼 둠. ' : '') + '도시에 처음 닿으면 그 도시 문제 하나 (도, 인구 순위, 시장, 열차 노선: 게임 속 데이터의 사실만)',
+      desc: (off ? '꺼 둠. ' : '') + '도시에 처음 닿으면 그 도시 문제 하나 (투어 방문지, 도, 인구 순위, 시장, 열차 노선)',
       btns: [
         ...(off ? [['🧠 퀴즈 다시 켜기', () => { delete core.saved.quizOff; save(); toast?.('🧠 도시 퀴즈를 다시 켰어요'); }]] : []),
         [englishPass() ? 'Local quiz practice' : '우리 고장 퀴즈 연습',async()=>{
@@ -3761,18 +3763,7 @@ body.photo-mode #view-hint{display:none}`;
   // 전망 안내(#view-hint)는 둘러보기 %가 0.5 s 마다 바뀌어 읽기 알림을 일부러 안 붙임(처음 알림이 같은 말을 알려 줌)
   const vel = Object.assign(D.createElement('div'), { id: 'view-hint' });
   D.body.appendChild(vel);
-  const CITY_XZ = CITY_DATA.cities.map((c, i) => {
-    const [x, z] = toXZ(c.lat, c.lon);
-    return { city: core.cities[i], name: c.name, x, z };
-  });
-  function nearCity(x, z) {
-    let best, min = Infinity;
-    for (const point of CITY_XZ) {
-      const d = (point.x - x) ** 2 + (point.z - z) ** 2;
-      if (d < min) { best = point; min = d; }
-    }
-    return best;
-  }
+  const nearCity = (x, z) => nearestCitySource(mtSrc, x, z);
   let vAt = null;
   function checkView(x, z, now = Date.now()) {
     const st = G?.st, walk = !!st && st.mode === 'walk' && st.onGround !== false && !trafficNow()?.riding;
@@ -3844,6 +3835,10 @@ body.photo-mode #view-hint{display:none}`;
   // Load only on explicit request or a saved journey.
   let regionalPass, opening, passController;
   const englishPass = () => document.documentElement?.lang === 'en';
+  function disposePass() {
+    passController?.abort();
+    passController = opening = regionalPass = null;
+  }
   function loadPass() {
     if (opening) return opening;
     passController = new AbortController();
@@ -3872,6 +3867,12 @@ body.photo-mode #view-hint{display:none}`;
       return null;
     }
     if (regionalPass?.active) regionalPass.stop();
+    else if (core.saved.passTrip || (opening && !regionalPass)) {
+      // A pending or offline restore has no active API to stop. Retire it
+      // before saving, even if this tour ends before the pack arrives.
+      disposePass();
+      delete core.saved.passTrip;
+    }
     hookMini(); tourDest(); save();
     const nx = tour.next();
     if (tour.got.length) toast?.(`🚌 ${tourLabel(t)} 투어 이어가기 ${tour.got.length}/${t.stops.length}, 다음 ${nx.stop.name}`);
@@ -3939,7 +3940,7 @@ body.photo-mode #view-hint{display:none}`;
   // 가림막 확인(clearShot): 청크 충돌체(streamer.collider) 건물 지붕 아래(roofAt)와 담,벽(push, 랜드마크 제외). src/lazy-entry.js shotBlocked 와 같은 판정
   const sceneTmp = { x: 0, y: 0, z: 0 };
   const sceneBlocked = () => { const c = G?.streamer?.collider; if (!c?.roofAt) return null; return (x, y, z) => { if (c.roofAt(x, z, Infinity, .6, y) > y) return true; if (!c.push) return false; sceneTmp.x = x; sceneTmp.y = y; sceneTmp.z = z; const w = c.push(sceneTmp, 0.3, y); return !!(w && !w.b?._landmark); }; };
-  const sceneNear = (x, z) => nearestScenic(scenic, x, z, SCENE_R);
+  const sceneNear = latitudeIndex(scenic, true, scenic, SCENE_R);
   const sceneId = s => 's:' + s.id;
   const sceneGot = () => scenic.filter(s => album.has(sceneId(s))).length;
   function checkScene(x, z) {
@@ -3984,7 +3985,7 @@ body.photo-mode #view-hint{display:none}`;
     const s = photo.near(x, z); if (s) return { id: 'p:' + s.id, place: s.name, kind: '📸' };
     const v = view.near(x, z);
     try { if (v && view.isTop(x, z, G?.heightAt)) return { id: 'v:' + v.id, place: v.name, kind: '🏔️' }; } catch {}
-    const sc = sceneNear(x, z); if (sc) return { id: sceneId(sc), place: sc.name, kind: '🖼️' };
+    const sc = sceneNear(x, z); if (sc) return { id: sceneId(sc), place: sc.name, city: sc.cityName, kind: '🖼️' };
     return null;
   }
   function checkPost(x, z) {
@@ -4013,7 +4014,7 @@ body.photo-mode #view-hint{display:none}`;
     const L = postLayout(c.width, c.height), cv = D.createElement('canvas'); cv.width = L.W; cv.height = L.H;
     const g = cv.getContext?.('2d'); if (!g) return null;
     const tr = s => { try { return globalThis.__i18n?.tr?.(s) ?? s; } catch { return s; } };
-    drawPostcard(g, c, c.width, c.height, { place: pl.place, city: core.cityAt(x, z)?.name || '', kind: pl.kind, now, tr });
+    drawPostcard(g, c, c.width, c.height, { place: pl.place, city: pl.city || core.cityAt(x, z)?.name || '', kind: pl.kind, now, tr });
     let url = ''; try { url = cv.toDataURL('image/jpeg', .92); } catch {}
     if (!url) { toast?.('📮 엽서를 만들지 못했어요'); return null; }
     const name = `postcard-${safeName(pl.place)}-${kstStamp(now).file}.jpg`, a = D.createElement('a');
@@ -4034,7 +4035,7 @@ body.photo-mode #view-hint{display:none}`;
   };
   // 맛보기(taste-core.js): 맛 지도 장소 TASTE_R 안에서 걸을 때(운전 중 아님) Shift+T 로 그 고장 요리 한 그릇. 처음 한 번 XP, 도시 요리 모두면 보너스.
   // 키는 여정 안내 GUIDE_KEYS.taste. 가까이 있을 때만 잡는 키라 평소 T(시간대 바꾸기)는 그대로
-  const tasting = createTasting(core.saved, FOOD_DATA, toXZ, regionalMeals()), tasteSeen = new Set();
+  const tasting = createTasting(core.saved, FOOD_DATA, toXZ, tourMeals(regionalMeals())), tasteSeen = new Set();
   const touchMeal = () => D.body?.classList?.contains?.('mb-touch');
   let tasteAt = null, tasteOn = false;
   function onFootForMeal() {
@@ -4107,7 +4108,7 @@ body.photo-mode #view-hint{display:none}`;
     if (!e.repeat) tasteNow();
   };
   function tasteCard(x, z) {
-    const { got, n } = tasting.progress(), lg = tasting.log(), nx = tasting.next(x, z);
+    const { entries: lg, next: nx } = tasting.journal(x, z), got = lg.length, n = tasting.spots.length;
     const here = tasting.near(x, z), btns = [];
     const regional = here?.regional;
     // A township may be far outside its city's arrival circle. Always expose
@@ -4234,16 +4235,34 @@ body.photo-mode #view-hint{display:none}`;
     save();
     return ev;
   }
+  let stationDirectory;
+  async function openStations(x, z) {
+    if (stationDirectory) return;
+    const request = stationDirectory = new AbortController();
+    const done = () => { if (stationDirectory === request) stationDirectory = null; };
+    try {
+      const { openDirectory } = await import('./metro-services/view.js');
+      if (!request.signal.aborted) openDirectory({
+        metro, x, z, map, en:englishPass(), signal:request.signal, done,
+      });
+    } catch {
+      done();
+      if (!request.signal.aborted) toast?.(englishPass() ?
+        'Could not open station facilities' : '역 편의시설을 불러오지 못했어요.');
+    }
+  }
   function metroCard(x, z) {
     const p = metro.progress(), nx = metro.next(x, z);
     const rows = [...new Set(metro.lines.map(l => l.city))].map(city => `<div class="ach-next"><b><span>${city}</span></b></div>` + metro.cityLines(city).map(l => {
       const lp = metro.lineProgress(l), t = tier(lp.got, lp.n);
       return barHtml({ badge: TIERS[t], icon: '🚇', name: l.name, got: lp.got, goal: lp.n, frac: lp.got / lp.n });
     }).join('')).join('');
+    const btns = nx ? [['🧭 가까운 역 지도에 표시', () => { const m = map(); if (m) m.dest = { x: nx.x, z: nx.z, label: nx.station.name }; toast?.(`🧭 ${nx.station.name} ${fmtD(nx.d)}, 지도에 표시`); }]] : [];
+    btns.push([englishPass() ? 'Metro station facilities' : '도시철도역 편의시설', () => openStations(x, z)]);
     return {
       got: p.lines === p.nLines, title: `🚇 역 수집가 (${p.got}/${p.n}역, 노선 ${p.lines}/${p.nLines})`,
       desc: rows + `<div class="ach-next">지방 도시철도는 탈 수 없어요. 걸어서 역 출입구 ${METRO_R} m 안에 들면 그 역 수집${nx ? `<br>💡 가장 가까운 안 간 역: <span>${nx.station.name}</span> ${fmtD(nx.d)}` : ''}</div>`,
-      btns: nx ? [['🧭 가까운 역 지도에 표시', () => { const m = map(); if (m) m.dest = { x: nx.x, z: nx.z, label: nx.station.name }; toast?.(`🧭 ${nx.station.name} ${fmtD(nx.d)}, 지도에 표시`); }]] : [],
+      btns,
       next: nx,
     };
   }
@@ -4726,8 +4745,9 @@ body.photo-mode #view-hint{display:none}`;
     }
     // Invalidate pending catalogue reads only after storage has committed.
     // The old pass also holds cached sets for stamps and bookmarks.
-    passController?.abort();
-    passController = opening = regionalPass = null;
+    stationDirectory?.abort();
+    stationDirectory = null;
+    disposePass();
     const hadTourDestination = tourD && map()?.dest === tourD;
     // Applying only the imported fields keeps omitted legacy activity maps
     // and their nested references alive. Shelf stamps are local and additive.

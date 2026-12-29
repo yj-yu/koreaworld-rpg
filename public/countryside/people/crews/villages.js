@@ -18,7 +18,6 @@ const SWEEP = .22; // of the villages on a morning
 const STROLL = .3;
 const PUPILS = .125;
 const LANE = 6; // metres: a wider road is no place for a walker
-const KEPT = 300;
 
 /** Height of the floor of a pavilion over the highest ground under it, as pavilions.js builds it */
 export function floorOf(p) {
@@ -134,26 +133,31 @@ const stroll = (v, lane) => ({
 });
 
 export function inVillages(env) {
-  const gates = new Map(); // village -> its plans at the entrance
-  const lanes = new Map(); // village -> its lane, once the roads are loaded
+  // The tile already owns the decoded village. A coordinate-keyed cache
+  // here would keep the lane's village, including its yards and shared
+  // place, alive even after the last seat and the tile had disappeared.
+  const plans = new WeakMap();
   const seats = new WeakMap(); // site -> plans
   return (x, z, r) => {
     const out = [];
     for (const v of env.villages.near(x, z, r)) {
-      if (!gates.has(v.key)) gates.set(v.key, atGate(v));
-      out.push(...gates.get(v.key));
-      if (!lanes.has(v.key)) {
-        const lane = laneOf(env, v);
-        if (lane) lanes.set(v.key, stroll(v, lane));
+      let plan = plans.get(v);
+      if (!plan) {
+        plan = { gate: atGate(v), walk: null };
+        plans.set(v, plan);
       }
-      if (lanes.has(v.key)) out.push(lanes.get(v.key));
+      out.push(...plan.gate);
+      if (!plan.walk) {
+        const lane = laneOf(env, v);
+        if (lane) plan.walk = stroll(v, lane);
+      }
+      if (plan.walk) out.push(plan.walk);
     }
     for (const s of village.sites(null, x, z, r, env)) {
       if (!s.place) continue;
       if (!seats.has(s)) seats.set(s, common(s));
       out.push(...seats.get(s));
     }
-    for (const m of [gates, lanes]) while (m.size > KEPT) m.delete(m.keys().next().value);
     return out;
   };
 }

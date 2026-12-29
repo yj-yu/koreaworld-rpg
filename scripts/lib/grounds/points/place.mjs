@@ -28,7 +28,7 @@ export function abroad(x, z) {
 }
 
 /** Outlines on which another group has laid its ground */
-function outlines() {
+export function outlines() {
   return [
     ...rows('plots', decodePlot).map(ringOf),
     ...rows('construction', construction.decode).filter(s => !construction.LINES.has(s.kind)).map(s => rect(s, construction.footprint(s))),

@@ -403,6 +403,21 @@ for(const a of airports) {
   assert.ok(count>=0 && count<=2*big,'batched geometry and detachable sleeves');
   for(const labels of model.root.children.filter(o=>o.material.map?.isCanvasTexture))
     assert.ok(labels.geometry.attributes.uv.array.every(v=>v>=0 && v<=1),'all airport signs fit the atlas');
+  // The atlas consumes its corners only after terminal construction. Each
+  // runway marking must still own the coordinates of its own threshold.
+  const marks=model.root.children.find(o=>o.material.alphaTest===.32).geometry.attributes.position;
+  let vertex=0;
+  for(const strip of a.strips)for(const end of [false,true]) {
+    const id=end?strip.high:strip.low;
+    for(const offset of id[2]?[70,100]:[70]) {
+      const x=model.root.position.x+(marks.getX(vertex)+marks.getX(vertex+2))/2;
+      const z=model.root.position.z+(marks.getZ(vertex)+marks.getZ(vertex+2))/2;
+      const [along,across]=local(strip,x,z);
+      assert.ok(Math.abs(across)<.01 && Math.abs((end?strip.length-along:along)-offset)<.01,
+        a.code+' runway '+id+' marking at '+offset+' m');
+      vertex+=4;
+    }
+  }
   assert.equal(model.standsAt.length,a.terminals.length);
   if(model.standsAt.length) {
     model.fill(T,craft,parkedJets);

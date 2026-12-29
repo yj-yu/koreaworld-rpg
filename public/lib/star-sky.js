@@ -63,14 +63,14 @@ function helio(el, T) {
   const x = a * (Math.cos(E) - e), y = a * Math.sqrt(1 - e * e) * Math.sin(E), cw = Math.cos(w * R), sw = Math.sin(w * R), cO = Math.cos(O * R), sO = Math.sin(O * R), cI = Math.cos(I * R), sI = Math.sin(I * R);
   return [(cw * cO - sw * sO * cI) * x + (-sw * cO - cw * sO * cI) * y, (cw * sO + sw * cO * cI) * x + (-sw * sO + cw * cO * cI) * y, sw * sI * x + cw * sI * y];
 }
-// 행성 위치(J2000 적도 단위 벡터), 등급, 해와 떨어진 각(도). at: ms
+// 행성 위치(J2000 적도 단위 벡터), 지구에서 거리(AU), 위상각(도), 등급, 해와 떨어진 각(도). at: ms
 export function planetsAt(at) {
   const T = (at / 864e5 + 2440587.5 - 2451545) / 36525, eh = helio(PLANETS[2], T);
   return PLANETS.filter(p => p[3]).map(p => {
     const h = helio(p, T), g = [h[0] - eh[0], h[1] - eh[1], h[2] - eh[2]], r = Math.hypot(...h), d = Math.hypot(...g), re = Math.hypot(...eh);
     const ph = Math.acos(Math.max(-1, Math.min(1, (r * r + d * d - re * re) / (2 * r * d)))) / R, el = Math.acos(Math.max(-1, Math.min(1, -(g[0] * eh[0] + g[1] * eh[1] + g[2] * eh[2]) / (d * re)))) / R;
     const q = [g[0] / d, (g[1] * Math.cos(EPS) - g[2] * Math.sin(EPS)) / d, (g[1] * Math.sin(EPS) + g[2] * Math.cos(EPS)) / d];
-    return { name: p[0], v: q, mag: +(5 * l10(r * d) + p[3].reduce((a, c, k) => a + c * ph ** k, 0)).toFixed(2), elong: +el.toFixed(1), color: p[4] };
+    return { name: p[0], v: q, dist: d, phase: ph, mag: +(5 * l10(r * d) + p[3].reduce((a, c, k) => a + c * ph ** k, 0)).toFixed(2), elong: +el.toFixed(1), color: p[4] };
   });
 }
 export const STAR_R = 14000;

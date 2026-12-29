@@ -33,7 +33,7 @@ let calls = 0;
 const spots = scenicSpots(CITY_DATA.cities, (...args) => {
   calls++;
   return toXZ(...args);
-}, { projected, skipCities, avoid });
+}, { projected, skipCities, avoid, includeTours:false });
 assert.equal(calls, rows.length, 'project only supplemental points');
 assert.deepEqual(new Set(spots.map(s => s.city)), new Set(projected.map(c => c.id).filter(id => !skipCities.includes(id))));
 const original = projected.filter(c => !skipCities.includes(c.id)).flatMap(c => c.spots).filter(s =>

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { findShelter, indexShelters, matchPacks } from '../tools/regional-transit/shelters.mjs';
+import { findShelter, indexShelters, matchPacks, registeredShelter } from '../tools/regional-transit/shelters.mjs';
 
 const stop = (id, x, z) => ({ id, name: '중앙 역', lon: 126.978 + x / 88237.38064104556, lat: 37.5665 - z / 110950 });
 const row = [40, 50, 1000, 0, '중앙역'];
@@ -24,4 +24,42 @@ assert.deepEqual(copy.stops[1].shelter, [4, 5]);
 copy.stops[1].id = 'duplicate';
 assert.deepEqual(matchPacks([pack, copy], index), { matched: 0, stops: 4 });
 assert.equal(a.shelter, undefined);
+
+// A wide shoulder may put the official point beyond the 12 m search.
+// Its own baked road position is stronger evidence than a larger radius.
+const wide = stop('town-A', 4, 18);
+const registry = new Map([['A', { ...wide, id: 'A' }]]);
+const project = () => ({ x: 4, z: 5, tx: 1, tz: 0 });
+const registered = (s, dirs = east, place = project) =>
+  registeredShelter(s, index, dirs, registry, place);
+assert.equal(findShelter(wide, index, east), undefined);
+assert.deepEqual(registered(wide), [4, 5]);
+assert.equal(registered(wide, west), undefined);
+assert.equal(registered(wide, [...east, ...west]), undefined);
+assert.equal(registered(wide, []), undefined);
+assert.equal(registered({ ...wide, id: 'town-B' }), undefined);
+assert.equal(registered({ ...wide, lat: wide.lat + 0.000001 }), undefined);
+assert.equal(registered({ ...wide, name: '다른 역' }), undefined);
+assert.equal(registered(wide, east, () => 'noRoad'), undefined);
+assert.equal(registered(wide, east, () => ({ ...project(), x: 4.1 })), undefined);
+assert.equal(registered(wide, east, () => ({ ...project(), tx: -1 })), undefined);
+const repeated = indexShelters([row, row]);
+assert.equal(registeredShelter(wide, repeated, east, registry, project), undefined);
+
+const run = s => ({ id: 'kr-a', stops: [s, stop('east', 200, 18)], routes: [{ stops: [0, 1] }] });
+const single = run(wide);
+matchPacks([single], index, registry, project);
+assert.deepEqual(wide.shelter, [4, 5]);
+const competing = run({ ...wide, id: 'town-B' });
+registry.set('B', { ...wide, id: 'B' });
+matchPacks([single, competing], index, registry, project);
+assert.equal(wide.shelter, undefined);
+assert.equal(competing.stops[0].shelter, undefined);
+const prior = run(stop('town-early', 4, 4));
+matchPacks([prior, single], index, registry, project);
+assert.deepEqual(prior.stops[0].shelter, [4, 5]);
+assert.equal(wide.shelter, undefined);
+single.routes[0].departures = [];
+matchPacks([single], index, registry, project);
+assert.equal(wide.shelter, undefined);
 console.log('Regional shelter matching passed');

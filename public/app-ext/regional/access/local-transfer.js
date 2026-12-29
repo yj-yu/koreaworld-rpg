@@ -1,7 +1,7 @@
 import { directory, findLocal } from './local-search.js';
 import { read } from '../lookup.js';
 import { visitChanges } from './local-rides.js';
-import { planTiles } from './local-cells.js';
+import { transferPlanner } from './local-cells.js';
 import { copyStop, separation } from './plan.js';
 
 // One flat list with at most six additional stops per selected service.
@@ -96,15 +96,25 @@ function shortenWalk(pair, incoming, outgoing) {
 
 // The middle pin scopes both searches. A traveller walks between the two
 // stops, not via the pin. Common service days do not imply a timed connection.
-export async function findTransfer(a, b, c, context) {
+export async function findTransfer(a, b, c, context, planner) {
   context.signal.throwIfAborted();
   const start = copyStop(a), via = copyStop(b), end = copyStop(c);
   const direct = separation(start, end), pairs = [];
   const { signal } = context;
-  const grid = await read(directory, signal, 24576);
-  signal.throwIfAborted();
-  const next = { ...planTiles(grid, via, end), routes: new Map(), selected: [], end };
-  const first = { ...planTiles(grid, start, via), selected: [], next };
+  if (!planner) {
+    const data = await read(directory, signal, 24576);
+    signal.throwIfAborted();
+    planner = transferPlanner(data, start, end);
+  }
+  const { first, next } = planner(via);
+  // No walkable pair on the second leg means that even shared tiles
+  // cannot supply a ride. Save the request budget for later candidates.
+  if (!first.files.length || !next.files.length) return { pairs, partial: first.partial || next.partial };
+  next.routes = new Map();
+  next.selected = [];
+  next.end = end;
+  first.selected = [];
+  first.next = next;
   const left = await findLocal(start, via, context, first);
   signal.throwIfAborted();
   if (!left.rides.length) return { pairs, partial: left.partial };

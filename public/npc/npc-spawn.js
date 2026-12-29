@@ -209,16 +209,21 @@ export async function run(G, bs, toast, onReady) {
   if (arrival.appearance?.then) arrival.appearance.then(ready, e => { console.warn('[avatar]', e); ready(); });
   else ready();
   if (bs.cont) { const tr = globalThis.__i18n?.tr?.('▶ {0} 씨의 하루를 이어서 살아요') ?? '▶ {0} 씨의 하루를 이어서 살아요'; toast?.(tr.replace('{0}', globalThis.__i18n?.person?.(n.displayName) ?? n.displayName)); return; }
-  const left = () => Math.hypot(st.pos.x - x, st.pos.z - z) > 30 ||
-    D.body.classList.contains('hm-in') || D.body.classList.contains('ci-inside');
   const busy = () => st.mode && st.mode !== 'walk' || D.body.classList.contains('ui-modal') ||
     D.body.classList.contains('photo-mode') || G.map?.bigOpen || G.ui?.isOpen ||
     npc.open || G.avatar?.wardrobeOpen || D.getElementById?.('ph')?.classList.contains('on');
-  const x = st.pos.x, z = st.pos.z; // 옮긴 뒤의 자리 (여기서 30 m 넘게 움직이면 카드를 닫는다)
+  const x = st.pos.x, z = st.pos.z;
   // 로딩 화면 뒤에서 몸이 저절로 밀린 거리(좁은 틈에서 빠져나오기, 강물)는 플레이어가 걸은 것이 아니다. 화면이 열릴 때의 자리부터 잰다
   const loading = D.getElementById?.('loading'), covered = () => loading?.isConnected && loading.style.display !== 'none', from = { x, z };
-  const settle = () => { from.x = st.pos.x; from.z = st.pos.z; if (current() && covered()) requestAnimationFrame(settle); };
+  const settle = () => {
+    // Never absorb an input or teleport on the first uncovered frame.
+    if (!current() || !covered()) return;
+    from.x = st.pos.x; from.z = st.pos.z;
+    requestAnimationFrame(settle);
+  };
   settle();
+  const left = () => (!covered() && Math.hypot(st.pos.x - from.x, st.pos.z - from.z) > 30) ||
+    D.body.classList.contains('hm-in') || D.body.classList.contains('ci-inside');
   const b = n.plan.find(r => bs.h >= r[0] && bs.h < r[1]) || n.plan[0], an0 = n.anchors[b[3]] || n.anchors.home;
   // 카드의 거리는 HUD(npc-ui lifeStep)와 같은 목표(여가면 nearLeisure 대체 자리)에서, 옮긴 뒤의 자리로 잰다
   const O = G.manifest.origin, here = { lat: O.lat - z / O.kz, lon: O.lon + x / O.kx };

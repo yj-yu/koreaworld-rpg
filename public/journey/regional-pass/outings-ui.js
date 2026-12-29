@@ -1,6 +1,13 @@
 import { districtStamps, stampBook } from './outings-stamps.js';
-import { provinces, loadProvince } from './outings-data.js';
+import { provinces, loadProvince, provinceFor } from './outings-data.js';
 import { matcher } from './planner.js';
+
+// Keep outing keys distinct from legacy IDs in the shared bookmark store.
+// A key can only originate in the province currently open in the dialog.
+export function outingKey(region,id) {
+  if (!region || provinceFor(id)!==region) return null;
+  return 'outing-'+id;
+}
 
 const themes = [
   ['', '모든 주제', 'All themes'],
@@ -29,7 +36,7 @@ function routeMatcher(value) {
   return key => joined(key) || tests.every(test => test(key));
 }
 
-export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid,loads,scrollTop}, load = loadProvince) {
+export function showOutings({book,en,body,el,action,note,reset,home,pass,detail,valid,loads,scrollTop}, load = loadProvince) {
   const text = (ko,english) => en ? english : ko;
   const label = p => en ? p.en : p.ko;
   function button(parent,title,click) {
@@ -67,7 +74,11 @@ export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid
 
     // Keep only this region's index while its list or detail is open.
     const entries = data.routes, index = [];
+    // A detail change returns through list(), so the current view only
+    // needs references to bookmarked routes, never a second search index.
+    let marked;
     function eligible(r) {
+      if (state.saved && !marked?.has(r)) return false;
       if (state.district && !r.towns.includes(state.district)) return false;
       if (state.unfinished && pass.done.has(r.id)) return false;
       if (state.theme && state.theme !== r.theme) return false;
@@ -103,9 +114,9 @@ export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid
         }
       });
     }
-    const state = {district:'', query:'', theme:'', unfinished:false, page:0};
+    const state = {district:'', query:'', theme:'', unfinished:false, saved:false, page:0};
     function list() {
-      reset();
+      const revision = reset();
       action(text('‹ 권역 선택','‹ Regions'),choose);
       const completed = entries.reduce((count,r)=>count+Number(pass.done.has(r.id)),0);
       el('strong',label(p)+'  '+text('완주 도장','Stamps')+' '+completed+'/'+entries.length,
@@ -154,7 +165,25 @@ export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid
         state.page = 0;
         list();
       }
-      const summary = note('');
+      // Count only IDs from this loaded pack. A stale key or another
+      // province's favorite must never create a phantom filter result.
+      marked = null;
+      if (book?.favorites.size) for (const r of entries) {
+        const key = outingKey(p.id,r.id);
+        if (key && book.favorites.has(key)) (marked ??= new Set()).add(r);
+      }
+      const count = marked?.size || 0;
+      let summary, saved;
+      if (count || state.saved) {
+        const bar = el('div','',row+';justify-content:space-between;flex-wrap:wrap',body);
+        summary = el('span','','color:#b8d8d5;overflow-wrap:anywhere',bar);
+        const label = el('label','','display:flex;align-items:center;min-height:44px;cursor:pointer',bar);
+        saved = el('input','','width:18px;height:18px;margin-right:5px',label);
+        saved.type = 'checkbox';
+        saved.checked = state.saved;
+        saved.onchange = filter;
+        el('span',text('즐겨찾기만','Favorites only')+' '+count,'',label);
+      } else summary = note('');
       summary.setAttribute('role','status');
       const rows = el('div','','display:grid;gap:6px;grid-template-columns:minmax(0,1fr)',body);
       // Hangul composition often changes the query without changing the five
@@ -163,7 +192,7 @@ export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid
       let shown, announcedCount;
       function draw() {
         const matches = routeMatcher(state.query);
-        const hits = !matches && !state.theme && !state.district && !state.unfinished ? entries
+        const hits = !matches && !state.theme && !state.district && !state.unfinished && !state.saved ? entries
           : entries.filter((r,i)=>eligible(r) && (!matches || matches(searchText(r,i))));
         const pages = Math.ceil(hits.length/pageSize);
         state.page = Math.max(0,Math.min(state.page,pages-1));
@@ -173,13 +202,14 @@ export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid
           rows.replaceChildren();
           summary.textContent = text('조건에 맞는 코스가 없어요.','No matching routes.');
           button(rows,text('필터 초기화','Clear filters'),()=>{
-            if (state.district) {
-              Object.assign(state,{query:'',theme:'',unfinished:false});
+            if (state.district || (saved && !count)) {
+              Object.assign(state,{query:'',theme:'',unfinished:false,saved:false});
               selectDistrict('');
               return;
             }
             search.value = theme.value = '';
             box.checked = false;
+            if (saved) saved.checked = false;
             filter();
             search.focus();
           });
@@ -202,8 +232,11 @@ export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid
         rows.replaceChildren();
         for (const r of visible) {
           const active = pass.active?.route.id === r.id;
-          const name = (pass.done.has(r.id)?'✓ ':'')+(en?r.en:r.name);
-          const b = button(rows,name,()=>detail('outings',r,data,list));
+          const name = (pass.done.has(r.id)?'✓ ':'')+(marked?.has(r)?'★ ':'')+(en?r.en:r.name);
+          const b = button(rows,name,()=>{
+            if (valid(revision) && shown?.visible.includes(r))
+              detail('outings',r,data,list,undefined,outingKey(p.id,r.id));
+          });
           b.style.textAlign = 'left';
           const districtNames = (en?r.townsEn:r.towns).join(' → ');
           const info = name.includes(districtNames) ? [] : [districtNames];
@@ -232,6 +265,7 @@ export function showOutings({en,body,el,action,note,reset,home,pass,detail,valid
         state.query = search.value.slice(0,queryLimit);
         state.theme = theme.value;
         state.unfinished = box.checked;
+        state.saved = !!saved?.checked;
         state.page = 0;
         draw();
       }

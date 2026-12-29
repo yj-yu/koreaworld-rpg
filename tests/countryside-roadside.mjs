@@ -391,6 +391,22 @@ for (const [kind, { site, env }] of seen) {
     }
     return out;
   }
+  const cache = createPlaces(() => true);
+  for (let x = 0; x < 60000; x += 160) {
+    for (let n = 0; n < 6; n++) cache.near(x, 80, roadside.R, env);
+    assert(cache.known.size <= 144);
+  }
+  let loaded = false;
+  const late = createPlaces(() => loaded);
+  for (let n = 0; n < 12; n++) late.near(0, 80, roadside.R, env);
+  assert.equal(late.known.size, 0);
+  loaded = true;
+  const fill = () => late.near(0, 80, roadside.R, env);
+  for (let n = 0; n < 14; n++) fill();
+  assert(late.known.size > 3);
+  const expected = fill();
+  fill().push({ k: 'external' });
+  assert.deepEqual(fill(), expected);
   const scan = roadside.load(), reference = roadside.load();
   const shop = plots.find(s => s.kind === 'stand' && !s.hut);
   const shopAt = data => view(data, shop.x).find(s => s.x === shop.x && s.kind === 'stand');

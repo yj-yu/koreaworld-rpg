@@ -62,7 +62,8 @@ export function createSpeedHumps({ THREE }, scene) {
   // Seoul first, the rest of the country once the player is there (lib/school-zones.js)
   const unwatch = watchZones(a => { Z = a; per.clear(); key = ''; });
   // the zones that can reach one chunk: the national list is ten times the Seoul one
-  const zonesBy = (tx, tz) => { const L = zonesNear(Z, tx * 500 + 250, tz * 500 + 250, 650); return (x, z) => L.some(q => Math.abs(q[0] - x) < 400 && Math.abs(q[1] - z) < 400 && inZone(q, x, z)); };
+  // Designated road points have no surveyed humps. Keep the original school grounds here.
+  const zonesBy = (tx, tz) => { const L = zonesNear(Z, tx * 500 + 250, tz * 500 + 250, 650, true); return (x, z) => L.some(q => Math.abs(q[0] - x) < 400 && Math.abs(q[1] - z) < 400 && inZone(q, x, z)); };
   // humps of one chunk: [[x, y, z, yaw, width]] or null while not known. School zone markings keep off them
   function chunkHumps(tx, tz) {
     if (G().streamer.korea?.north?.owns(tx, tz)) return [];

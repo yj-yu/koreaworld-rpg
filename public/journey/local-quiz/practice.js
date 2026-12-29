@@ -32,9 +32,11 @@ export function openPractice({en,current}) {
   el('strong',title,'font-size:19px',head);
   button(t('닫기','Close'),()=>d.close(),head);
   const note = text=>el('p',text,'margin:10px 0;color:#c6e1df;word-break:keep-all');
-  let revision = 0, request;
+  let revision = 0, request, placeRequest;
   const valid = n => n===revision && d.open;
   function reset() {
+    placeRequest?.abort();
+    placeRequest = null;
     body.replaceChildren();
     d.scrollTop = 0;
     return ++revision;
@@ -118,6 +120,28 @@ export function openPractice({en,current}) {
         next.focus({preventScroll:true});
         if (last && !globalThis.navigator?.connection?.saveData) prepare();
       }
+      async function review(token) {
+        if (!valid(token)) return;
+        const current = reset();
+        const active = ()=>valid(current);
+        const back = button(t('‹ 결과 보기','‹ Results'),()=>{ if (active()) results(); });
+        back.focus({preventScroll:true});
+        const status = note(t('지도 위치를 확인하고 있어요.','Checking map locations.'));
+        status.setAttribute('role','status');
+        const controller = placeRequest = new AbortController();
+        try {
+          const {showPlaces} = await import('./places.js');
+          if (active()) await showPlaces({
+            id:province.id,round,en,signal:controller.signal,active,status,button,
+          });
+        } catch {
+          if (!active()) return;
+          status.textContent = t('지도 위치를 불러오지 못했어요.','Could not load map locations.');
+          button(t('다시 시도','Retry'),()=>review(current));
+        } finally {
+          if (placeRequest===controller) placeRequest = null;
+        }
+      }
       function results() {
         const token = reset();
         const score = round.length-missed.length;
@@ -126,6 +150,7 @@ export function openPractice({en,current}) {
           :t('모두 맞혔어요!','All correct!'));
         if (missed.length) button(t('오답 다시 풀기','Review missed questions'),()=>{ if (valid(token)) play(missed); },body,true);
         button(t('새 문제로 연습','Another round'),()=>replay(token));
+        button(t('이번 퀴즈 장소','Places in this round'),()=>review(token));
         menu();
       }
       ask();
@@ -137,6 +162,7 @@ export function openPractice({en,current}) {
     d.addEventListener(event,e=>e.stopPropagation());
   d.addEventListener('close',()=>{
     request?.abort();
+    placeRequest?.abort();
     revision++;
     d.remove();
     if (dialog===d) dialog=null;

@@ -1,3 +1,4 @@
+import { firstAtlas } from './first-atlas.js';
 import { restCanvas } from '../public/lib/canvas-rest.js';
 import { tileFiles, retrySources, waitForMap, trimLandHints } from './tile-files.js';
 import { steadyBuffer } from './steady-fetch.js';
@@ -109,7 +110,7 @@ export function firstFiles(manifest, { x, z }) {
   if (!manifest.chunks[chunkKey(sx, sz)]) import('./lazy-entry.js').catch(() => {});
   const start = early;
   start?.filesModule?.then(m => start === early && m?.streetTiles(manifest, sx, sz, {
-    prefix: names[4], suffix: names[6], hd: start.hd, ahead, n3, chunkKey, chunkTerrainOffsets, terrainTileKey,
+    prefix: names[4], suffix: names[6], hd: start.hd, ahead, firstAtlas, n3, chunkKey, chunkTerrainOffsets, terrainTileKey,
   })).catch(() => {});
 }
 export const firstFile = u => { const p = early?.files.get(u); early?.files.delete(u); return p; };
@@ -132,7 +133,8 @@ export function chunkTask(manifest, region, tx, tz, job, source=job.buffer) {
   // One field for the structures handed over with a chunk: a rail truss in the north, else the tunnels under this
   // chunk (public/structs/korea-tunnels.js). The two never share one.
   const bores = region?.boresOf?.(tx,tz), decks = region?.decksOf?.(tx,tz), walks = region?.walksOf?.(tx,tz); // public/structs/deck-survey, footways
-  job.crossing = region?.north?.crossing?.(tx,tz) ?? (bores?.length || decks || walks ? {bores, decks, walks} : undefined);
+  const overpass = region?.overpassOf?.(tx, tz);
+  job.crossing = region?.north?.crossing?.(tx,tz) ?? (bores?.length || decks || walks || overpass ? {bores, decks, walks, overpass} : undefined);
   return job;
 }
 
@@ -750,8 +752,8 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
   // Only the WebGL pool consumes prepared ranges. Native exports, map
   // tools and non-pooled clients keep the full source order and normals.
   const meter = await import(/* @vite-ignore */ new URL('lib/meter-mesh.js', globalThis.process?.versions?.node ? import.meta.url.replace(/\/src\/.*$/, '/public/') : document.baseURI).href);
-  return current ? meter.drawMeter(base, fine, bX, bZ, stp, compact, current) :
-    meter.refineMeter(base, fine, bX, bZ, stp, compact);
+  return current ? meter.drawMeter(base, fine, bX, bZ, stp, compact && 'packed', current) :
+    meter.refineMeter(base, fine, bX, bZ, stp, compact && 'packed');
 }
 
 function recipeTex(k) {
@@ -2472,9 +2474,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   const bare = () => SMALL && lodCfg === UI.lods.low && !/[?&]relief=[1-9]/.test(QS);
   function* assemble(built, skipDet, sliced) {
-    const g = new THREE.Group(), near = built.lod === 'near', sh = shEn;
+    const g = new THREE.Group(), near = built.lod === 'near';
     built.parts = near && !ARCH_ON && !bare(); // decided once: the preset may change before the tile is in
-    function* add(k, mat, cs, rs) {
+    // Low turns off the shadow pass on the renderer. Keep the surface
+    // roles on resident meshes and ranges so a later quality change
+    // lights the whole street without having to rebuild its buffers.
+    function* add(k, mat, cs) {
       if (!built[k]) return null;
       if (shell) {
         // Only roads and shop fronts have CPU geometry clients. A pooled
@@ -2484,7 +2489,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         // queries and pedestrians still need roads after the upload.
         const spare = k === 'road' ? ['col'] : ro || built.parts ? null : TILE;
         if (k === 'road' && !built.road.bars && crossings) yield* crossings.keepCrossings(built.road);
-        const h = yield* shell.prepare(k === 'det' ? 'wall' : k, mat, !!rs, cs, built[k], flag, sliced, spare, !ro && !spare);
+        const h = yield* shell.prepare(k === 'det' ? 'wall' : k, mat, true, cs, built[k], flag, sliced, spare, !ro && !spare);
         if (h) {
           (g.userData.shell ||= []).push(h);
           if (!ro) return flag;
@@ -2496,7 +2501,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           return h.vis = px;
         }
       }
-      const m = new THREE.Mesh(makeGeo(built[k]), mat); m.castShadow = !!cs; m.receiveShadow = !!rs; g.add(m); return m;
+      const m = new THREE.Mesh(makeGeo(built[k]), mat); m.castShadow = cs; m.receiveShadow = true; g.add(m); return m;
     }
     let complete = false;
     try {
@@ -2505,14 +2510,14 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         if (sliced && built.facadeGrid) yield;
       }
       // Distant tiles take part too, or the shade of the streets would stop at a tile edge.
-      yield* add('wall', mats.wall, sh, sh);
+      yield* add('wall', mats.wall, true);
       if (sliced && built.wall) yield;
-      if (!skipDet && built.det) { g.userData.det = yield* add('det', mats.wall, sh, sh); if (sliced) yield; }
-      yield* add('glass', mats.glass, sh, sh);
+      if (!skipDet && built.det) { g.userData.det = yield* add('det', mats.wall, true); if (sliced) yield; }
+      yield* add('glass', mats.glass, true);
       if (sliced && built.glass) yield;
-      const sp = yield* add('shop', mats.shop, 0, sh); if (sp) g.userData.shopGeo = sp.geometry;
+      const sp = yield* add('shop', mats.shop, false); if (sp) g.userData.shopGeo = sp.geometry;
       if (sliced && sp) yield;
-      yield* add('road', mats.road, 0, sh);
+      yield* add('road', mats.road, false);
       if (sliced && built.road) yield;
       if (sliced && near && built.roadCells === undefined && built.roadSegs?.length) {
         built.roadCells=yield* roadCells(built.tx,built.tz,built.roadSegs,true);
@@ -2536,7 +2541,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         if (rail && pines) pines = rail.trim(pines);
         if (rail && leaves) leaves = rail.trim(leaves);
         let lodOf;
-        for (let [sl, m, arr, rs] of [['pineC', mats.tree0, pines, sh], ['pineT', mats.trunk, pines, false], [tk + 'C', mats.tree1, leaves, sh], [tk + 'T', mats.trunk, leaves, false]]) {
+        for (let [sl, m, arr, rs] of [['pineC', mats.tree0, pines, true], ['pineT', mats.trunk, pines, false], [tk + 'C', mats.tree1, leaves, true], [tk + 'T', mats.trunk, leaves, false]]) {
           if (!near) {
             if (sl.endsWith('T')) continue;
             if (sl === 'pineC') { sl = 'farC'; m = mats.far; }
@@ -2947,7 +2952,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const idleOk = budget <= 0 || (!cmt && !cmtQ.length && performance.now() - t0 < budget * .4);
     if (canD && idleOk) {
       for (const r of loaded.values()) if (r.pd) {
-        const m = new THREE.Mesh(makeGeo(r.pd), mats.wall); m.castShadow = m.receiveShadow = shEn;
+        const m = new THREE.Mesh(makeGeo(r.pd), mats.wall); m.castShadow = m.receiveShadow = true;
         r.group.add(m); r.group.userData.det = m; r.pd = null; pDets = Mx(0, pDets - 1); sa = true; if (budget > 0) break;
       }
     }

@@ -29,19 +29,26 @@ Village keys match name:latitude:longitude in `data/places/portal-regions.json` 
 
 The second routes in Yeoncheon, Wando and Sinan use nine public records from `data/places/portal-leisure.json` (museum and park) and `data/places/portal-regions.json` (traditional). Match each source by name:latitude:longitude. Both Sinan outings stay on Heuksando.
 
+## 이웃 시군 연계 코스 / Neighbouring districts
+
+7개 도 57개 시군에서 단독 코스의 방문지 124곳을 골라 이웃 코스 31개를 추가했습니다. 예를 들어 부안상설시장에서 부안군립도서관을 거쳐 고창의 새마을공원과 고창전통시장까지 이어집니다. 같은 장소가 이웃 코스 두 개에 들어가지 않도록 했습니다. 기존 코스의 저장 ID와 방문 순서는 유지됩니다.
+
+IDs containing `-pair-` identify these links. Each stop reuses the original local row's bilingual label, coordinates and evidence key. The offline audit checks shared boundary edges and district membership against the [SGIS snapshot](../../places/regional-areas.json.gz), derived by [vuski/admdongkor](https://github.com/vuski/admdongkor) under CC BY 4.0. It checks each stop against the game's road and terrain data and rejects six consecutive wet or unknown samples spaced at most 40 m apart along a leg. This screen does not establish a continuous road or crossing.
+
 ## 검수 / Checks
 
-9개 도의 153개 시군마다 다른 시군으로 넘어가지 않고 완주할 수 있는 코스가 있습니다. 단일 시군 348개와 이웃 시군 113개를 합쳐 461개입니다. 시군 안에서는 세 곳을 잇고 구간별 직선거리 10km 이하와 총 15km 이하로 골랐습니다. 이웃 코스는 각 시군 두 곳씩, 시군 안에서 5km 이내, 시군 간 32km 이내입니다.
+9개 도의 153개 시군마다 다른 시군으로 넘어가지 않고 완주할 수 있는 코스가 있습니다. 단일 시군 348개와 이웃 시군 144개를 합쳐 492개입니다. 시군 안에서는 세 곳을 잇고 구간별 직선거리 10km 이하와 총 15km 이하로 골랐습니다. 이웃 코스는 각 시군 두 곳씩, 시군 안에서 5km 이내, 시군 간 32km 이내입니다.
 
 신안군 역사 코스는 흑산도 안에서 예리항 관광안내소, 진리 지석묘군, 흑산성당을 잇습니다. 영덕군은 해맞이길의 관광안내소에서 출발합니다. 동명 안내소와 구분하기 위해 출처에 도로명 주소를 함께 기록했습니다.
 
-All 153 districts across the nine provinces have at least one self-contained outing. The 348 local routes and 113 links share some stops. The Sinan history course stays on Heuksando. The Yeongdeok information centre is identified by street address because the source includes another centre with the same name.
+All 153 districts across the nine provinces have at least one self-contained outing. The 348 local routes and 144 links share some stops. The Sinan history course stays on Heuksando. The Yeongdeok information centre is identified by street address because the source includes another centre with the same name.
 
 The initial screen compared six-decimal coordinates and district addresses against source extracts and checked for an ordinary game road within 120 m with dry terrain samples. This cannot guarantee admission, opening hours or road connectivity. Distances sum straight segments. Recheck the source and map before replacing a stop.
 
 ```sh
 node tests/regional-pass.mjs
 node tests/outings-ui.mjs
+node scripts/journey/outing-links.mjs
 node tests/district-outings.mjs
 node tests/village-outings.mjs
 ```

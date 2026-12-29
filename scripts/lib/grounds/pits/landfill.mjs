@@ -78,12 +78,12 @@ export function landfill({ plot, gate, seed }) {
   return out;
 }
 
-/** Fence pieces along an outline, inwards by `back` metres. wanted(p): whether this piece is there */
-export function edgePieces(plot, kind, { piece = PIECE, back = 1.2, level = 3, wanted = () => true } = {}) {
+/** Fence pieces along an outline, inwards by `back` metres. wanted(p): whether this piece is there. make: thing() of another format */
+export function edgePieces(plot, kind, { piece = PIECE, back = 1.2, level = 3, wanted = () => true, make = thing } = {}) {
   const out = [];
   for (const p of alongRing(plot.ring, piece)) {
     if (p.long < 4 || !wanted(p)) continue;
-    const t = thing(kind, p.x + p.nx * back, p.z + p.nz * back, p.yaw, { long: p.long - .4, look: Math.floor(hash(Math.round(plot.ring[0][0]), 5, 75) * 16) });
+    const t = make(kind, p.x + p.nx * back, p.z + p.nz * back, p.yaw, { long: p.long - .4, look: Math.floor(hash(Math.round(plot.ring[0][0]), 5, 75) * 16) });
     if (plot.fits([t], { level })) out.push(t);
   }
   plot.take(...out); // together: neighbours stand close to each other

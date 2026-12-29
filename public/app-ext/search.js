@@ -469,7 +469,8 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     draw();
     ls.querySelector?.('[aria-pressed=true],[data-tour=open]')?.focus({preventScroll:true});
   }
-  const upd = event => {
+  let inheritedTab = false;
+  const upd = (event, typed = false) => {
     if (regionRequest) return region('names', true, event);
     guide=null;
     pendingTrails = null;
@@ -478,8 +479,12 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     resetNature();
     // A complete airport itinerary lives locally. Cancel any pending
     // previous lookup and avoid sending the itinerary to a geocoder.
-    const trail = arrivalRows(q, tab);
+    // An airport exit suggests a trip by name. A filter carried over from
+    // a previous visit must not hide it. Keep tabs chosen during this visit.
+    const restore = typed && inheritedTab && tab !== 'a' && tab !== 'l';
+    const trail = arrivalRows(q, restore ? 'a' : tab);
     if (trail) {
+      if (restore) selectTab(t0);
       near.cancel();
       return draw(q, trail);
     }
@@ -506,7 +511,10 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   let opener;
   const set = (on, q, select) => {
     if (!on) cancelSearch();
-    if (on && !op) opener = doc.activeElement;
+    if (on && !op) {
+      opener = doc.activeElement;
+      inheritedTab = true;
+    }
     pendingTrails = null;
     disposeTrails?.();
     disposeTrails = null;
@@ -557,6 +565,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     }, e => say(e?.code === 1 ? 2 : e?.code === 3 ? 4 : 3, 1), { enableHighAccuracy: false, timeout: 1e4, maximumAge: 6e4 });
   };
   const selectTab = b => {
+    inheritedTab = false;
     pendingTrails = null;
     tab = b.dataset.t || 'a';
     tb.className = ''; tb.setAttribute?.('aria-pressed', 'false');
@@ -584,7 +593,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
       onToast(SR.copy);
     } else if (e.target === rt || b) set(0);
   };
-  inp.oninput = upd;
+  inp.oninput = event => upd(event, true);
   inp.oncompositionend = () => {
     if (composing) region('names', true);
   };

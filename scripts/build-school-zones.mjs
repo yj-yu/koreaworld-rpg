@@ -11,7 +11,8 @@
  *   Input: raw/overture/schools-korea.json (python3 scripts/fetch-overture-schools.py --korea). Schools whose centre lies in a Seoul
  *   chunk stay in school-zones.json; places north of the southern edge of the DMZ strip (src/dmz-range.js) are left out.
  *   File: u32 'KSZ1', u32 count, then 14 bytes a zone: i32 cx, i32 cz (0.1 m), i16 direction of the long axis (0.01 degree),
- *   u16 hx, u16 hz (0.1 m). public/lib/school-zones.js reads it once the player is outside Seoul. Estimates, like the Seoul file.
+ *   u16 hx, u16 hz (0.1 m). A KSA1 trailer in the same layout holds estimated approach roads. Regenerate only
+ *   the supplement with node scripts/build-school-approaches.mjs [--check]. Both sets are read together outside Seoul.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -51,9 +52,11 @@ if (KOREA) {
     buf.writeInt16LE(Math.round(Math.atan2(uz, ux) * 18000 / Math.PI), o + 8);
     buf.writeUInt16LE(Math.min(65535, Math.round(hx * 10)), o + 10); buf.writeUInt16LE(Math.min(65535, Math.round(hz * 10)), o + 12);
   });
-  if (process.argv.includes('--check')) { const same = fs.existsSync(OUT) && fs.readFileSync(OUT).equals(buf); console.log(`[school-zones] korea ${out.length} ${same ? '같음' : '다름'}`); process.exit(same ? 0 : 1); }
-  fs.writeFileSync(OUT, buf);
-  console.log(`[school-zones] korea ${out.length} zones → ${path.relative(ROOT, OUT)} ${buf.length} B`);
+  const { supplement } = await import('./build-school-approaches.mjs');
+  const pack = supplement(buf);
+  if (process.argv.includes('--check')) { const same = fs.existsSync(OUT) && fs.readFileSync(OUT).equals(pack); console.log(`[school-zones] korea ${out.length} ${same ? '같음' : '다름'}`); process.exit(same ? 0 : 1); }
+  fs.writeFileSync(OUT, pack);
+  console.log(`[school-zones] korea ${out.length} zones → ${path.relative(ROOT, OUT)} ${pack.length} B`);
   process.exit(0);
 }
 const txt = JSON.stringify(out) + '\n';

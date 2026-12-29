@@ -37,6 +37,9 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
   (c) OpenStreetMap contributors (ODbL-1.0) and Overture Maps Foundation (ODbL-1.0)
 - Turn restrictions outside Seoul / 서울 밖 회전 금지 (`public/data/regional-turns/`, `data/roads/osm-turns-kr.json.gz`), © OpenStreetMap contributors (ODbL-1.0)
 - Stop signs, height bars, parking entrances and speed humps outside Seoul / 서울 밖 정지 표지, 높이 제한 막대, 주차장 입구, 과속방지턱 (`data/road-furniture/`, `public/data/road-furniture/`): © OpenStreetMap contributors (ODbL-1.0), facing and shapes estimated / 방향과 모양은 추정
+- Pedestrian protection reminders / 지방 보행자 보호 안내판 (`data/road-furniture/care.json`, KRF2 in `public/data/road-furniture/`): 지방자치단체 [전국노인장애인보호구역표준데이터](https://www.data.go.kr/data/15034532/standard.do), 이용허락범위 제한 없음. Coordinates matched to OpenStreetMap roads (ODbL-1.0). The signs are estimates / 안내판 위치와 외형은 추정. [Method and dates / 기준과 날짜](docs/REGIONAL-CARE.md)
+- Municipal mid-block crossings / 지방 일반형 횡단보도 (`data/roads/survey-crosswalks.json.gz`, `public/korea/xw_*.bin`): 지방자치단체 [전국횡단보도표준데이터](https://www.data.go.kr/data/15028201/standard.do), 이용허락범위 제한 없음. Existing road and crossing geometry © OpenStreetMap contributors, ODbL-1.0. [Coverage and fit](docs/MUNICIPAL-CROSSINGS.md)
+- Pedestrian overpasses / 지방 보행 육교 (`data/roads/pedestrian-overpasses.json`, `public/data/regional-footways/index.json`): 지방자치단체 [전국육교정보표준데이터](https://www.data.go.kr/data/15025444/standard.do), 이용허락범위 제한 없음. Road fits based on © OpenStreetMap contributors (ODbL-1.0) and ESA WorldCover 2021 (CC BY 4.0). [Assumptions and dates / 추정 범위와 기준일](docs/REGIONAL-OVERPASSES.md)
 - Regional trail atlas / 지역 탐방로 자료 (`public/data/trails/`), © OpenStreetMap contributors (ODbL-1.0), Mapzen Terrain Tiles (USGS, NOAA). [Sources and limits / 출처와 범위](docs/TRAIL-ATLAS.md)
 - Elevation / DEM (`public/chunks/terrain_*.bin`, `public/data/korea-overview.bin`):
   AWS Terrain Tiles (SRTM / ETOPO1 / GMTED2010 public domain sources)
@@ -58,6 +61,7 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Heritage sites and protected old trees outside Seoul (`data/heritage/`, `public/data/heritage-kr/`): register of the Korea Heritage Service (open API of www.khs.go.kr: names, classes and positions only)
   and protected trees of the Korea Forest Service (end of 2025) with the positions of the national protected tree data set (data.go.kr, no restriction on use), joined by github.com/cirmax82-beep/boho-finder.
   국가유산 위치: 국가유산청 국가유산 목록 Open API. 보호수: 산림청 보호수 지정현황, 공공데이터포털 전국보호수표준데이터(이용허락범위 제한 없음). 설명글과 사진은 쓰지 않았습니다.
+- Regional rail crossings / 지방 철도 건널목 (`data/roads/korail-*.json`, `public/korea/rw_*.json`): 한국철도공사 [철도 건널목 위치정보](https://www.data.go.kr/data/15167060/fileData.do), 2026-01-01, 이용허락범위 제한 없음. Rail and road geometry © OpenStreetMap contributors, ODbL-1.0, via Overture Maps. [Fitting and limitations](docs/REGIONAL-RAIL-GATES.md)
 - Regional passenger train times and station list (`data/transit/regional-trains.json`, `public/data/regional-trains.json`, `public/data/small-stations.json`, `public/korea/tt_*.json`, regional connections in `public/korea/rail-links/*.json` and `public/korea/rail-inbound/*.json`): Korail timetable via Mikołaj Kuranowski's GTFS feed
 - Estimated platforms and station buildings of regional stations (rows marked 1 in `public/korea/rw_*.json`, `data/transit/station-buildings.json`): laid beside tracks of OpenStreetMap contributors via Overture Maps, ODbL-1.0
   (https://github.com/MKuranowski/KorailGTFS) and korean-train-stats (https://github.com/Bttlbmb/korean-train-stats), CC BY 4.0, reduced and re-cut into tiles. The routes follow
@@ -152,6 +156,9 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Public service points outside Seoul (`public/data/civic-kr/`, `data/gov/overture-korea-services.json`, `scripts/bake-civic-kr.mjs`):
   Overture Maps Foundation places 2026-11-18.0 (CDLA-Permissive-2.0, OpenStreetMap-derived parts ODbL-1.0). Points only, no names.
   서울 밖 공공시설 점(학교, 행정복지센터, 병원, 도서관, 보건소, 경찰, 소방): Overture Maps places. 이름과 학교급은 없습니다.
+- 지방 어린이보호구역 접근로 / Estimated regional school approaches (`data/places/school-approaches.json`, KSA1 section of `public/data/school-zones-korea.bin`):
+  local governments, [전국어린이보호구역표준데이터](https://www.data.go.kr/data/15012891/standard.do),
+  2026 reference dates, 이용허락범위 제한 없음. [Selection, estimates and limits](docs/REGIONAL-SCHOOL-APPROACHES.md).
 - Nationwide governance school and library estimates outside Seoul (`public/data/gov/korea-gov.json`):
   Korea Institute of Educational Facility Safety, [초중등학교위치](https://www.data.go.kr/data/15159184/fileData.do) (2026-09-20)
   and the [national library directory](https://www.data.go.kr/data/15013109/standard.do) (2019 to 2026). Both directories permit unrestricted use.
@@ -170,6 +177,9 @@ Geodata, elevation tiles, textures and 3D assets follow their respective open da
 - Road signs outside Seoul / 서울 밖 도로 표지 (`public/data/road-signs/`): junction names, exit numbers, destinations and route numbers (c) OpenStreetMap contributors (ODbL-1.0). Positions are estimates
 - Apartment block numbers and tower names outside Seoul / 서울 밖 아파트 동 번호와 건물 이름 (`public/data/building-names/`): Overture Maps buildings theme, names (c) OpenStreetMap contributors (ODbL-1.0). Size, place and colour of the lettering are estimates
 - Enforcement cameras / 무인교통단속카메라 (`public/data/enforcement/`, `data/enforcement-cameras/`): National Police Agency and local governments, 전국무인교통단속카메라표준데이터 (data.go.kr 15028200, fetched 2026-12-28), no restriction on use (이용허락범위 제한 없음). Places are moved to the nearest road of the game
+- 지방 전기차 충전 칸 / Estimated EV bays outside Seoul (`public/data/fuel-osm.bin`, `data/places/ev-standard.json`):
+  한국환경공단 Korea Environment Corporation, [전국전기차충전소표준데이터](https://www.data.go.kr/data/15013115/standard.do),
+  2015 to 2020 reference dates, 공공누리 제1유형 (KOGL Type 1). [Filtered points and estimated layouts](docs/REGIONAL-EV-BAYS.md).
 - Parking lots outside Seoul (`public/data/parking-std/`): Ministry of the Interior and Safety national parking lot standard data
   (전국주차장정보표준데이터, data.go.kr 15012896, data of 2026-11-20), KOGL Type 1 (공공누리 제1유형), read from the per-province files of
   `iseohyun/transit` at commit `7e18f771` (`scripts/fetch-parking-standard.mjs`). Place, name, bay count, hours and tariff are the

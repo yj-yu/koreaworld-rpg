@@ -14,6 +14,7 @@
  *         x,z 0.1 m 정수 차이값, s = c(0.1 m) * 4 + 상태(0 지상, 1 고가, 2 차도 안 건널목).
  * 사용: node scripts/build-korea-railways.mjs [--check], 그다음 node scripts/bake-regional-platforms.mjs(승강장 자료가 없는 역의 추정 승강장을 다시 넣는다)
  */
+import { restoreGates } from './rail-gates/replay.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -188,6 +189,8 @@ for (const pl of J.platforms || []) {
   ent(tile(cx / P.length, cz / P.length)).p.push([P.flat().map(v => Math.round(v * 10)), tri, edges.join(''), pl.covered ? 1 : 0]);
   inc('platform');
 }
+// Replay only reviewed matches after all original geometry has been generated.
+restoreGates(T);
 // 쓰기
 const keys = [...T.keys()].sort(), want = new Map(keys.map(k => [`rw_${k}.json`, JSON.stringify(T.get(k))]));
 let diff = 0, bytes = 0;

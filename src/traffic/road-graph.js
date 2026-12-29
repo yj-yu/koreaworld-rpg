@@ -583,7 +583,9 @@ export function sampleEdgeAt(e, motion, out) {
     out[3] = -x * r;
     return;
   }
-  const sb = C.length > 2 && sharpBends(e) === 1, h = sb ? Mmin(ROUND, clamped, e.L - clamped) : 0;
+  // End the mean at the last stored sample. A Float32 length can round just below e.L,
+  // leaving a sliver missing from the numerator that shifts distant roads by metres.
+  const sb = C.length > 2 && sharpBends(e) === 1, h = sb ? Mmin(ROUND, clamped, C[C.length - 1] - clamped) : 0;
   if (h > .25) {
     // the mean of the line from h behind to h ahead, and the direction between those two ends
     const a = clamped - h, b = clamped + h; let k = idx, x = 0, z = 0; while (k > 0 && C[k] > a) k--;

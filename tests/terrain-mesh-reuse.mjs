@@ -26,6 +26,14 @@ const mesh = await buildTerrainTileMesh(bank, true, true);
 assert(dry.fine?.size>0);
 assert.equal(mesh.idx.length,60000+14850*dry.fine.size);
 assert.equal(mesh.pos.length,3*(101*101+2601*dry.fine.size));
+// Low mobile detail uses the same survey. Its render buffers only need
+// the fine vertices referenced by the final triangulation.
+const mobile = await buildTerrainTileMesh(bank, true, true, null, dry, true);
+const grid = 101*101, marked = new Set();
+for (const i of mobile.idx) if (i>=grid) marked.add(i);
+assert.ok(marked.size>0 && marked.size<2601*dry.fine.size);
+assert.equal(mobile.pos.length,3*(grid+marked.size));
+assert.deepEqual(mobile,await buildTerrainTileMesh(bank, true, true, null, null, true));
 for(let i=101*101*3;i<mesh.pos.length;i+=3){
   const x=mesh.pos[i],z=mesh.pos[i+2];
   if(x%50===0 || z%50===0)continue;

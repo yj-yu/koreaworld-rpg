@@ -1,7 +1,7 @@
 // Loaded by URL from src/main.js. The bundle passes its own modules in.
 // Estimated lamps and traffic, sampled along the projected Seoul road network.
 // Keep one draw and build in slices on the first night ascent.
-export async function flightLights(roads, height, cover, night, time, { THREE, bridgeSurfaceAt }) {
+export async function flightLights(roads, height, cover, night, time, { THREE, bridgeSurfaceAt, cancelled }) {
   const xyz = [], flow = [];
   let deadline = performance.now() + 3;
   for (const road of roads) {
@@ -9,6 +9,7 @@ export async function flightLights(roads, height, cover, night, time, { THREE, b
     if (kind > 2) continue;
     if (performance.now() > deadline) {
       await new Promise(resolve => requestAnimationFrame(resolve));
+      if (cancelled?.()) return null;
       deadline = performance.now() + 3;
     }
     const pitch = [30, 44, 64][kind];

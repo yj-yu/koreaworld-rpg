@@ -31,11 +31,21 @@ export function bookmarks({saved,save}) {
     save();
     return true;
   }
-  return {favorites,toggle};
+  // Never overwrite a partial or stale list.
+  function current() {
+    const list = saved.passFavorites;
+    if (list===undefined) return !favorites.size;
+    if (!Array.isArray(list) || list.length!==favorites.size) return false;
+    let i = 0;
+    for (const id of favorites) {
+      if (list[i++]!==id || id==='prototype' || Object.hasOwn(Object.prototype,id)) return false;
+    }
+    return true;
+  }
+  return {favorites,toggle,current};
 }
 
 const initials = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
-// Only initials expand to Hangul ranges. Escape all other regex syntax.
 export function matcher(token, prefix = false) {
   if (!/[ㄱ-ㅎ]/u.test(token)) return key => prefix ? key.startsWith(token) : key.includes(token);
   let pattern = prefix ? '^' : '';

@@ -1,4 +1,4 @@
-// Shop fronts of the streets round Seoul Nat'l Univ. station, of Hongdae, Jongno, Gangnam, Myeongdong and Sinchon: data/<place>/fronts/<area>.json -> public/data/storefronts/<area>.json
+// Shop fronts of the streets round Seoul Nat'l Univ. station, of Hongdae, Jongno, Gangnam, Myeongdong, Sinchon, Konkuk Univ., Seongsu and Itaewon: data/<place>/fronts/<area>.json -> public/data/storefronts/<area>.json
 //   node scripts/snu-station/fronts.mjs                         checks every area and writes the small files the game reads
 //   node scripts/snu-station/fronts.mjs --draft AREA WALLS.json  first draft of an area from the names of its shops (WALLS.json: walls.mjs).
 //                                                                Walls that are in the file already are kept.
@@ -10,16 +10,25 @@ import { DISTRICTS, FILES } from '../../public/props-ext/storefronts.js';
 import { LINE } from '../../public/props-ext/sharosu-gil.js';
 import { areaOf as jongnoArea } from '../jongno/areas.mjs';
 import { areaOf as gangnamArea } from '../gangnam/areas.mjs';
+import { areaOf as itaewonArea } from '../itaewon/areas.mjs';
+import { areaOf as seongsuArea } from '../seongsu/areas.mjs';
+import { areaOf as konkukArea } from '../konkuk/areas.mjs';
+import { PLACES as REGIONS, placeOf as regionOf } from '../regional-streets/places.mjs';
 import { LINE as RED_ROAD } from '../../public/props-ext/red-road.js';
-const root = new URL('../../', import.meta.url), PLACES = ['hongdae', 'jongno', 'gangnam', 'myeongdong', 'sinchon'], placeOf = a => PLACES.find(p => a.startsWith(p)) || 'snu-station';
+const regional = a => Object.keys(REGIONS).find(p => a.startsWith(p + '-')); // outside Seoul: scripts/regional-streets/README.md
+const root = new URL('../../', import.meta.url), PLACES = ['hongdae', 'jongno', 'gangnam', 'myeongdong', 'sinchon', 'konkuk', 'seongsu', 'itaewon'], placeOf = a => PLACES.find(p => a.startsWith(p)) || regional(a) || 'snu-station';
 export const src = a => new URL(`data/${placeOf(a)}/fronts/${a}.json`, root);
 const dst = a => new URL(`public/data/storefronts/${a}.json`, root);
 
 const toLine = (L, x, z) => { let b = 1e9; for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], dx = L[i][0] - ax, dz = L[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); b = Math.min(b, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return b; };
 /** Which area a wall belongs to. Every wall has exactly one, so two areas never touch the same shop. */
 export function areaOf(x, z) {
+  const far = regionOf(x, z); if (far) return far.name + '-' + far.area;
   const d = DISTRICTS.findLastIndex(({ box: b }) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3]);
   if (d < 0) return null;
+  if (placeOf(DISTRICTS[d].files[0]) === 'konkuk') return 'konkuk-' + konkukArea(x, z); // round Konkuk Univ. Station: scripts/konkuk/README.md
+  if (DISTRICTS[d].files[0] === 'seongsu-station') return 'seongsu-' + seongsuArea(x, z); // round Seongsu Station: scripts/seongsu/README.md
+  if (placeOf(DISTRICTS[d].files[0]) === 'itaewon') return 'itaewon-' + itaewonArea(x, z); // round Itaewon Station: scripts/itaewon/README.md
   if (d === 3) return 'gangnam-' + gangnamArea(x, z); // round Gangnam Station: scripts/gangnam/README.md
   if (DISTRICTS[d].files[0] === 'myeongdong') return 'myeongdong'; // one area, inside the corner of the Jongno box that has no fronts
   if (d === 5) return z > 1240 + (x < -3625 ? .42 : -.3) * (x + 3625) ? 'sinchon-south' : Math.abs(x + 3627) < 40 ? 'sinchon-yonsei' : 'sinchon-myeongmul'; // Sinchon: south of Sinchon-ro, both sides of Yonsei-ro, the alleys
@@ -69,7 +78,7 @@ const HONGDAE = {
   tint: { shop: ['#f3f2ee', '#e6e4df', '#1f2022', '#f0dfe0', '#d8e2e6', '#efe6cf'], painted: ['#e7a6b4', '#4f9fb5', '#d9b765', '#8f84b0', '#c9826f', '#6fa58a', '#f0ede6'], dark: ['#1c1d20', '#2a2c2f', '#33262a', '#20292e'], clean: ['#c9c7c1', '#e2e0da', '#8f9293'] },
 };
 export function draft(w) {
-  const area = areaOf(...w.at) || '', young = ['hongdae', 'gangnam', 'myeongdong', 'sinchon'].includes(placeOf(area)), // the same clothes and cosmetics shops
+  const area = areaOf(...w.at) || '', young = ['hongdae', 'gangnam', 'myeongdong', 'sinchon', 'konkuk', 'seongsu', 'itaewon'].includes(placeOf(area)) || !!regional(area), // the same clothes and cosmetics shops
     tint = k => young && HONGDAE.tint[k] || TINT[k];
   const base = Math.abs(Math.round(w.at[0] * 7 + w.at[1] * 13)) % 9973, h = (i, k) => rnd(base * .37 + i * 5.1, k), pick = (l, v) => l[Math.floor(v * l.length)], tall = w.top > 32;
   let last = null;

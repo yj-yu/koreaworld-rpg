@@ -166,6 +166,69 @@ for (const valid of [false, true]) {
   assert.equal(cards.length, 0);
 }
 
+// Let the real spawn wait on a visible loading layer without a 3D renderer.
+// A frame runs all currently queued callbacks, then the promise continuations.
+{
+  const raf = globalThis.requestAnimationFrame, get = document.getElementById;
+  const contains = document.body.classList.contains, tip = globalThis.__tipOnce;
+  const frames = [], loading = { isConnected: true, style: {} };
+  document.getElementById = id => id === 'loading' ? loading : null;
+  globalThis.requestAnimationFrame = fn => frames.push(fn);
+  const frame = async () => {
+    for (const fn of frames.splice(0)) fn();
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  try {
+    for (const action of ['drift', 'teleport', 'walk', 'stick', 'exit', 'inside', 'menu']) {
+      const f = setup(selected), pos = f.game.st.pos;
+      document.body.classList.contains = name => action === 'inside' && name === 'hm-in' && loading.style.display === 'none';
+      loading.style.display = 'block';
+      const pending = f.start();
+      await frame();
+      assert.ok(listeners.has('pointerdown'), 'spawn waiting for loading');
+      pos.x = 40; pos.z = -16;
+      await frame();
+      assert.equal(cards.length, 0);
+      loading.style.display = 'none';
+      if (action === 'menu') {
+        f.game.ui = { isOpen: true };
+        await frame();
+        assert.equal(cards.length, 0, 'do not cover an open menu');
+        f.game.ui.isOpen = false;
+      }
+      if (action === 'exit') f.npc.liveAs(null);
+      if (action === 'teleport') pos.z += 45;
+      if (action === 'walk') listeners.get('keydown')({ code: 'KeyW' });
+      if (action === 'stick') listeners.get('pointerdown')({ target: { closest: () => true } });
+      await frame();
+      await pending;
+      const shown = action === 'drift' || action === 'menu';
+      assert.equal(cards.length, shown ? 1 : 0, action);
+      if (shown) {
+        await frame();
+        const card = cards.pop();
+        for (const tick of intervals) tick();
+        assert.equal(intervals.size, 1, 'card stays open at the settled position');
+        if (action === 'menu') f.game.ui.isOpen = true;
+        else pos.x += 31;
+        for (const tick of intervals) tick();
+        assert.equal(intervals.size, 0, 'leaving or opening the menu closes the card');
+        assert.ok(card.innerHTML.includes(selected.displayName));
+      }
+      assert.equal(listeners.size, 0);
+      assert.equal(frames.length, 0);
+      f.npc.liveAs(null);
+    }
+  } finally {
+    globalThis.requestAnimationFrame = raf;
+    document.body.classList.contains = contains;
+    if (tip === undefined) delete globalThis.__tipOnce;
+    else globalThis.__tipOnce = tip;
+    if (get) document.getElementById = get;
+    else delete document.getElementById;
+  }
+}
+
 // A returning player must still be able to click the minimap after the card.
 {
   const f = setup(selected), media = globalThis.matchMedia;

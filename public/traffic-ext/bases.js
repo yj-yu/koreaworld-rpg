@@ -40,3 +40,42 @@ export function createBases({ origin, get, onLoad }) {
     },
   };
 }
+
+// Bound the scan by the last qualifying distance. For dispatches needing
+// every option, defer sorting until after the radius and island filters.
+// A stable tie follows request kind order, then source order within a kind.
+export function nearbyBases(db, kind, x, z, max, islandAt, limit = Infinity, available) {
+  const here = islandAt(x, z), hits = [];
+  const kinds = Array.isArray(kind) ? kind : [kind];
+  if (limit <= 0) return hits;
+  let radius = max === undefined ? Infinity : max;
+  for (const k of kinds) {
+    const rows = db?.[k];
+    if (!rows) continue;
+    for (const base of rows) {
+      const dx = base.x - x;
+      if (Math.abs(dx) > radius) continue;
+      const dz = base.z - z;
+      if (Math.abs(dz) > radius) continue;
+      const distance = Math.hypot(dx, dz);
+      if (!(distance <= radius) || (hits.length === limit && distance === radius)) continue;
+      if (islandAt(base.x, base.z) !== here || (available && !available(base))) continue;
+      if (limit === Infinity) {
+        hits.push([distance, base]);
+        continue;
+      }
+      let at = hits.length;
+      const pair = at === limit ? hits[--at] : [];
+      pair[0] = distance;
+      pair[1] = base;
+      while (at && hits[at - 1][0] > distance) {
+        hits[at] = hits[at - 1];
+        at--;
+      }
+      hits[at] = pair;
+      if (hits.length === limit) radius = hits[limit - 1][0];
+    }
+  }
+  if (limit === Infinity) hits.sort((a, b) => a[0] - b[0]);
+  return hits;
+}

@@ -58,8 +58,16 @@ export const THEMES = [
   () => import('../grounds/dams/theme.js'), // and their rails, intakes, gauges and boards
   () => import('../grounds/rides/skyline.js'), // coasters, wheels and slides, seen from far
   () => import('../grounds/rides/theme.js'), // rides, pools, luge tracks, sledge slopes
+  () => import('../grounds/farms/skyline.js'), // greenhouse parks, sheds and ponds of mapped farms, seen from far
+  () => import('../grounds/farms/theme.js'), // tanks, bales, machines and stores round them
+  () => import('../grounds/farms/bays.js'), // and what grows in a greenhouse, from beside it
   () => import('../grounds/points/theme.js'), // benches, guideposts, boards, artworks, bins, racks, charging bays
   () => import('../grounds/points/lamps.js'), // lamps of parks, squares, paths and lanes
+  () => import('../grounds/orchards/theme.js'), // orchards and meadows
+  () => import('../grounds/factories/skyline.js'), // factory yards: gantry cranes, silos, columns, filters, seen from far
+  () => import('../grounds/factories/theme.js'), // and gates, docks, lorries, goods, steel, containers
+  () => import('../grounds/campuses/skyline.js'), // trees of schools, hospitals and temples, bell towers of churches
+  () => import('../grounds/campuses/theme.js'), // and their gates, flags, yards, gardens and things of the season
   () => import('../grounds/motion/theme.js'), // what moves on the grounds: one more draw call near it
   () => import('../uses/theme.js'), // what one can do at all of these: one more draw call while something is done
 ];
@@ -133,7 +141,11 @@ export async function loadCountry(env, add, failed, signal, fields) {
   // other scenes too, so leave their lifetime with the original provider.
   own.json = (name, request) => env.json(name, request ?? (name.startsWith('country/') ? signal : undefined));
   let outsideHome = false;
-  signal?.addEventListener('abort', () => own.villages.away(), { once: true });
+  function leaveVillages() {
+    own.villages.away();
+    own.exerciseStations?.leave();
+  }
+  signal?.addEventListener('abort', leaveVillages, { once: true });
   async function register(m) {
     const data = await m.load?.(own);
     if (signal?.aborted) return;
@@ -142,11 +154,13 @@ export async function loadCountry(env, add, failed, signal, fields) {
       if (signal?.aborted) return [];
       if (outside(x, z)) {
         outsideHome = true;
-        return m.sites(d, x, z, r, own);
+        const local = m.sites(d, x, z, r, own);
+        if (m.id === 'village') own.exerciseStations?.look(local, x, z);
+        return local;
       }
       if (outsideHome) {
         outsideHome = false;
-        own.villages.away();
+        leaveVillages();
       }
       return m.away?.(d) || [];
     }

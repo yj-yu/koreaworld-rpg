@@ -36,23 +36,27 @@ function preference(node, priority) {
 
 // Minimise unavoidable overruns first, then days. Among schedules of equal
 // length, avoid a very short final day and favour the requested stop type.
-// The backwards scan ends once either monotone budget is exhausted.
+// As the endpoint advances, an over-budget start can never fit again.
+// Shortening a prefix cannot add an overrun or a day, so only starts
+// tied with the earliest feasible prefix can win on cost.
 export function divide(route, settings) {
   if (!validSettings(settings, route.cycling)) throw new RangeError('Invalid settings');
   const { nodes } = route;
   const best = [{ excess: 0, days: 0, cost: 0 }];
+  let first = 0;
   for (let b = 1; b < nodes.length; b++) {
     let pick;
-    for (let a = b - 1; a >= 0; a--) {
+    const penalty = preference(nodes[b], settings.priority);
+    for (let a = first; a < b; a++) {
+      if (pick && (best[a].excess !== best[first].excess || best[a].days !== best[first].days)) break;
       const part = journey(nodes[a], nodes[b], settings);
       const over = part.duration > settings.budget || !!settings.climb && part.up > settings.climb;
-      if (over && a < b - 1) break;
-      const excess = best[a].excess + Number(over), days = best[a].days + 1;
-      if (pick && (excess > pick.excess || excess === pick.excess && days > pick.days)) continue;
+      if (over && a < b - 1) { first = a + 1; continue; }
       const slack = (settings.budget - part.duration) / settings.budget;
-      const cost = best[a].cost + slack * slack + preference(nodes[b], settings.priority);
-      if (!pick || excess < pick.excess || days < pick.days || cost < pick.cost) {
-        pick = { excess, days, cost, a, over, part };
+      const cost = best[a].cost + slack * slack + penalty;
+      // On an exact tie keep the later start, as in the former reverse scan.
+      if (!pick || cost <= pick.cost) {
+        pick = { excess: best[a].excess + Number(over), days: best[a].days + 1, cost, a, over, part };
       }
     }
     best.push(pick);

@@ -373,7 +373,9 @@ export function cabinShape(T,airborne) {
   const key=airborne?'air':'gate';
   if(!built[key]) {
     const displays=[], k=cabinInterior(undefined,{airborne,screen:(q,name)=>displays.push([q,name])});
-    built[key]={geometry:k.geometry(T),displays,triangles:k.triangles};
+    // Normals drive lamp shading and triangle winding during construction.
+    // This unlit mesh needs only the baked colours after construction.
+    built[key]={geometry:k.geometry(T,{normals:false}),displays,triangles:k.triangles};
   }
   return built[key];
 }

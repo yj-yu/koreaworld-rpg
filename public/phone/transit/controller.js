@@ -46,7 +46,7 @@ export function createRegional(ui) {
     state.search = null;
     request = null;
     Object.assign(state, { pack: null, planner: null, ride: null, journey: null,
-      selected: null, extended: false, transfer: false, origin: null, dest: null, leg: null,
+      selected: null, boardLine: null, extended: false, transfer: false, origin: null, dest: null, leg: null,
       originArea: null, targetArea: null, links: null, neighbors: null, footpath: null });
   }
   function home() {
@@ -206,6 +206,7 @@ export function createRegional(ui) {
   }
 
   function search(destination) {
+    state.boardLine = null;
     if (state.transfer) forgetTransfer();
     singleArea();
     state.targetArea = state.originArea;
@@ -226,13 +227,14 @@ export function createRegional(ui) {
       if (state.pack?.stops[state.origin] === stop) show('error');
     }
   }
-  function choose(index) {
+  function choose(index, boardLine) {
     if (state.screen === 'destination') {
       state.extended = false;
       state.dest = index;
       replan();
     } else {
       state.origin = index;
+      state.boardLine = boardLine;
       show('board');
     }
   }
@@ -259,9 +261,9 @@ export function createRegional(ui) {
     state.extended = false;
     const entry = state.selected;
     const now = minute();
-    const latest = state.planner.board(state.origin, now).find(e => e.route === entry.route && e.index === entry.index);
-    const leg = directLeg(state.pack, state.planner, latest, end);
     const route = state.pack.routes[entry.route];
+    const [latest] = state.planner.board(state.origin, now, (r, i) => r === route && i === entry.index);
+    const leg = latest && directLeg(state.pack, state.planner, latest, end);
     state.dest = route.stops[end];
     state.targetArea = route.areaId || state.pack.id;
     state.journey = leg ? { status: 'ok', legs: [leg], arrive: leg.arrive } : { status: 'ended', legs: [] };
@@ -320,6 +322,7 @@ export function createRegional(ui) {
     const time = Date.now();
     sv.regional = record(sv.regional, state.pack, { ...finished, transfer: state.transfer }, time);
     state.origin = finished.to;
+    state.boardLine = null;
     state.originArea = state.pack.routes[finished.route].areaId || state.pack.id;
     state.ride = null;
     const legs = state.journey.legs;

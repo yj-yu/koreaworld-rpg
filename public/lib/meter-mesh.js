@@ -3,12 +3,18 @@ import { aside, give } from './aside.js';
 // Linear RGB for paved road, walkway and dedicated cycle route.
 const paving=[null,[.155,.16,.165],[.355,.327,.283],[.32,.117,.085]];
 // Optional 50 m patches replace the matching 25 coarse quads.
+// true keeps the survey addressable by row. 'packed' retains the base
+// grid and drops unused fine points. Uploads can omit unused base points too.
 export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=100, compact=false, upload=false) {
   if (!fine?.size) return base;
   const idx=new Uint32Array(base.idx.length + fine.size*14850);
-  const cells = compact ? new Uint8Array(25 * 25) : null;
-  const coarse = base.pos.length/3, patches = [];
-  let n=0;
+  const cells=compact ? new Uint8Array(25*25) : null;
+  const coarse=base.pos.length/3, patches=[];
+  const used=compact && (upload || compact==='packed') ? new Uint16Array(2601) : null;
+  // Keep one bit per sample until we know the exact lengths of the
+  // position, colour and normal arrays. Reuse the local offsets on each patch.
+  const marks=used && new Uint8Array(fine.size*326);
+  let n=0, count=coarse;
   for(let j=0;j<size;j++) for(let i=0;i<size;i++){
     const h=fine.get(Math.floor((ox+i*10)/50)*2048+Math.floor((oz+j*10)/50));
     if(!h){
@@ -17,25 +23,32 @@ export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=1
       continue;
     }
     if(i%5 || j%5) continue;
-    const start = coarse + patches.length*2601;
-    patches.push({h,i,j,start});
-    if (compact) n = patchIndices(idx, n, start, h, cells);
+    const first=n, start=count, off=patches.length*326;
+    patches.push({h,i,j,off});
+    if (compact) n=patchIndices(idx,n,start,h,cells);
     else for (let z=0;z<50;z++) for (let a=start+z*51,end=a+50;a<end;a++) {
       idx[n++]=a;idx[n++]=a+51;idx[n++]=a+1;idx[n++]=a+1;idx[n++]=a+51;idx[n++]=a+52;
     }
+    if (!used) { count+=2601; continue; }
+    for (let k=first;k<n;k++) {
+      const t=idx[k]-start;
+      marks[off+(t>>3)]|=1<<(t&7);
+    }
+    for (let t=0;t<2601;t++) if (marks[off+(t>>3)] & (1<<(t&7))) used[t]=count++-start;
+    for (let k=first;k<n;k++) idx[k]=start+used[idx[k]-start];
   }
   if (patches.length!==fine.size || (!compact && n!==idx.length) || n>idx.length) throw Error("Misaligned terrain patch");
-  // The compact WebGL upload only needs vertices referenced by a triangle.
-  // Build the index first so unused colours and normals are never calculated
-  // or allocated. A one-based map leaves 0 for unused samples. The original
-  // height grid (including samples for neighbouring normals) stays intact.
-  let count = coarse+fine.size*2601, to;
+  let to;
   if (compact && upload) {
-    to = new Uint32Array(count);
-    for (let k=0;k<n;k++) to[idx[k]]=1;
-    count=0;
-    for (let v=0;v<to.length;v++) if (to[v]) to[v]=++count;
-    for (let k=0;k<n;k++) idx[k]=to[idx[k]]-1;
+    // Only coarse references need a global map. Moving their end shifts
+    // the whole fine span by one constant, regardless of its vertex count.
+    to=new Uint32Array(coarse);
+    for (let k=0;k<n;k++) if (idx[k]<coarse) to[idx[k]]=1;
+    let kept=0;
+    for (let v=0;v<coarse;v++) if (to[v]) to[v]=++kept;
+    const skip=coarse-kept;
+    count-=skip;
+    for (let k=0;k<n;k++) idx[k]=idx[k]<coarse ? to[idx[k]]-1 : idx[k]-skip;
   }
   const length=count*3, pos=new Float32Array(length), norm=new Float32Array(length), col=new Float32Array(length);
   let p=0;
@@ -48,21 +61,25 @@ export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=1
       pos[p]=base.pos[k]; col[p]=base.col[k]; if (base.norm) norm[p]=base.norm[k];
     }
   }
-  for(const {h,i,j,start} of patches) {
-    for(let z=0;z<=50;z++) for(let x=0;x<=50;x++){
-      const t=z*51+x;
-      if(to && !to[start+t]) continue;
-      pos[p]=ox+i*10+x;pos[p+1]=h[t]/100;pos[p+2]=oz+j*10+z;
-      const nx=(h[t-(x>0?1:0)]-h[t+(x<50?1:0)])/(x&&x<50?200:100);
-      const nz=(h[t-(z>0?51:0)]-h[t+(z<50?51:0)])/(z&&z<50?200:100);
-      const scale=1/Math.sqrt(1+nx*nx+nz*nz);
-      norm[p]=nx*scale;norm[p+1]=scale;norm[p+2]=nz*scale;
-      const u=Math.min(4,Math.floor(x/10)),v=Math.min(4,Math.floor(z/10)),rx=x/10-u,rz=z/10-v;
-      const row=(size+1)*3,q=(j+v)*row+(i+u)*3,C=base.col;
-      const tint=h.length>2601 && paving[(h[2601+(t>>3)]>>((t&7)*2))&3];
-      for(let k=q;k<q+3;k++){
-        const baseColor=(1-rz)*((1-rx)*C[k]+rx*C[k+3])+rz*((1-rx)*C[k+row]+rx*C[k+row+3]);
-        col[p++]=tint?baseColor*.14+tint[k-q]*.86:baseColor;
+  const row=(size+1)*3,C=base.col;
+  for(const {h,i,j,off} of patches) {
+    const x0=ox+i*10,z0=oz+j*10;
+    for(let z=0;z<=50;z++){
+      const v=Math.min(4,Math.floor(z/10)),rz=z/10-v,line=(j+v)*row+i*3;
+      for(let x=0;x<=50;x++){
+        const t=z*51+x;
+        if (marks && !(marks[off+(t>>3)] & (1<<(t&7)))) continue;
+        pos[p]=x0+x;pos[p+1]=h[t]/100;pos[p+2]=z0+z;
+        const nx=(h[t-(x>0?1:0)]-h[t+(x<50?1:0)])/(x&&x<50?200:100);
+        const nz=(h[t-(z>0?51:0)]-h[t+(z<50?51:0)])/(z&&z<50?200:100);
+        const scale=1/Math.sqrt(1+nx*nx+nz*nz);
+        norm[p]=nx*scale;norm[p+1]=scale;norm[p+2]=nz*scale;
+        const u=Math.min(4,Math.floor(x/10)),rx=x/10-u,q=line+u*3;
+        const tint=h.length>2601 && paving[(h[2601+(t>>3)]>>((t&7)*2))&3];
+        for(let k=q;k<q+3;k++){
+          const baseColor=(1-rz)*((1-rx)*C[k]+rx*C[k+3])+rz*((1-rx)*C[k+row]+rx*C[k+row+3]);
+          col[p++]=tint?baseColor*.14+tint[k-q]*.86:baseColor;
+        }
       }
     }
   }
@@ -121,9 +138,14 @@ function smooth(h, i) {
       if (((h[2601 + (t >> 3)] >> ((t & 7) * 2)) & 3) !== code) return false;
   }
   const a = h[i], b = h[i + 102], c = h[i + 2], d = h[i + 104];
-  return Math.abs(a + b - 2*h[i + 51]) <= 4 && Math.abs(a + c - 2*h[i + 1]) <= 4 &&
-    Math.abs(b + c - 2*h[i + 52]) <= 4 && Math.abs(b + d - 2*h[i + 103]) <= 4 &&
-    Math.abs(c + d - 2*h[i + 53]) <= 4;
+  const left = h[i + 51], top = h[i + 1], mid = h[i + 52], right = h[i + 53], bottom = h[i + 103];
+  return Math.abs(a + b - 2*left) <= 4 && Math.abs(a + c - 2*top) <= 4 &&
+    Math.abs(b + c - 2*mid) <= 4 && Math.abs(b + d - 2*bottom) <= 4 &&
+    Math.abs(c + d - 2*right) <= 4 &&
+    // At a split edge, a midpoint joins the opposite corner. Check
+    // where that segment crosses the original metre grid as well.
+    Math.abs(left + c - top - mid) <= 4 && Math.abs(top + b - left - mid) <= 4 &&
+    Math.abs(right + b - bottom - mid) <= 4 && Math.abs(bottom + c - right - mid) <= 4;
 }
 
 function patchIndices(idx, n, start, h, cells) {

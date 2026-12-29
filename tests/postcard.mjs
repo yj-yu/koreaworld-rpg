@@ -133,4 +133,18 @@ const en = pcalls.filter(c => c[0] === 'fillText').map(c => c[1]);
 for (const t of en) assert.ok(!/[가-힣]/.test(t), 'English canvas text: ' + t);
 assert.equal(en[1], 'Daegu  |  2026.12.12');
 for (const t of toasts) assert.ok(!/[가-힣]/.test(win.__i18n.tr(t)), 'English toast: ' + win.__i18n.tr(t));
+// Album sites may be outside the arrival radius or inside another district.
+// Verify the actual JPEG caption against the catalogue, including weekly picks.
+const cityLabels = new Map(cd.core.cities.map(c => [c.id, c.name]));
+assert.ok(cd.scenic.length >= 639);
+for (const scene of cd.scenic) {
+  const city = cityLabels.get(scene.city);
+  assert.ok(city, scene.id);
+  pcalls.length = 0;
+  const card = cd.makePostcard(scene.x, scene.z, Date.UTC(2026, 11, 11, 15, 30));
+  assert.equal(card?.place, scene.name, scene.id);
+  const caption = pcalls.filter(call => call[0] === 'fillText')[1][1];
+  assert.equal(caption, city + '  |  2026.12.12', scene.id);
+}
+assert.equal(fetched, 0, 'album captions use existing local data');
 console.log(`[PASS] postcard: Shift+P at a photo spot or summit, framed JPEG download (${L.W}x${L.H} from 1920x1080) with place, city, KST date and postmark, no network, other keys untouched, hint once, English canvas text ("${en[0]}")`);

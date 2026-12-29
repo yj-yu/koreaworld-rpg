@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { KINDS, encodeTile, tileOf } from '../public/props-ext/road-furniture-core.js';
+import { releaseCare } from './road-furniture/care.mjs';
 import { pointProblems } from './road-furniture/schema.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, 'public/data/road-furniture');
@@ -16,8 +17,14 @@ if (bad.length) { console.error(bad.slice(0, 20).join('\n')); process.exit(1); }
 
 const tiles = new Map();
 for (const k of KINDS) for (const row of src.points[k]) { const id = tileOf(row[0], row[1]); (tiles.get(id) || tiles.set(id, {}).get(id))[k] ||= []; tiles.get(id)[k].push(row); }
+const care = releaseCare(src.points);
+for (const row of care) {
+  const id = tileOf(row[0], row[1]);
+  if (!tiles.has(id)) tiles.set(id, {});
+  (tiles.get(id).care ||= []).push(row);
+}
 const ids = [...tiles.keys()].sort();
-const index = { source: `${src.source}. Points: data/road-furniture/points.json`, license: src.license, osmBase: src.osmBase, kinds: KINDS, count: src.kept, estimated: 'the side a stop or parking sign faces, and all shapes and sizes', tiles: ids };
+const index = { source: `${src.source}. Points: data/road-furniture/points.json`, license: src.license, osmBase: src.osmBase, kinds: KINDS, count: src.kept, estimated: 'the side a stop or parking sign faces, and all shapes and sizes', care: { source: 15034532, count: care.length }, tiles: ids };
 const want = new Map([['index.json', Buffer.from(JSON.stringify(index) + '\n')], ...ids.map(id => [id + '.bin', Buffer.from(encodeTile(id, tiles.get(id)))])]);
 const have = fs.existsSync(OUT) ? fs.readdirSync(OUT) : [], extra = have.filter(f => !want.has(f));
 

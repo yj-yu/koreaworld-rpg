@@ -2,6 +2,7 @@
 // 틀린 보기가 정답일 수 없음, 굽기 확인, 화면(배너 뒤 열림, 키 1/2/3 와 Esc, 20 s 넘김, 도시마다 한 번, 그만 보기와 다시 켜기, 보상), 영어 화면
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { loadAreas } from '../scripts/regional-services/areas.mjs';
 import { townHalls } from '../scripts/journey/heritage.mjs';
 import { nationalStops } from '../scripts/bus/lib.mjs';
 import { readFileSync } from 'node:fs';
@@ -30,6 +31,8 @@ assert.deepEqual(QUIZ_DATA.metroPop.map(x => x[0]), ['부산', '인천', '대구
 // 2. 문제: 모든 도시, 모든 종류를 많이 만들어 사실과 대조
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const qz = createQuizCore({ cities: CITY_DATA.cities, rail: RAIL_DATA, food: FOOD_DATA, quiz: QUIZ_DATA, toXZ });
+const { ROUTES } = await import('../public/journey/tour-data.js');
+const stopsByCity = new Map(ROUTES.map(row => [row[0], row.filter((_, i) => i && i % 4 === 0)]));
 const counts = {}, noQuiz = [];
 const sidoFull = new Map(CITY_DATA.cities.filter(c => c.id.includes(' ')).map(c => [c.id, c.full.split(' ')[0]]));
 for (const c of CITY_DATA.cities) {
@@ -41,7 +44,11 @@ for (const c of CITY_DATA.cities) {
     assert.equal(q.opts.length, N_OPT); assert.equal(new Set(q.opts).size, N_OPT, 'distinct options');
     assert.ok(q.ans >= 0 && q.ans < N_OPT);
     const a = q.opts[q.ans], wrong = q.opts.filter((_, i) => i !== q.ans);
-    if (q.kind === 'prov') {
+    if (q.kind === 'tour') {
+      const local = stopsByCity.get(c.id);
+      assert.ok(local.includes(a));
+      for (const other of wrong) assert.ok(!local.includes(other), other);
+    } else if (q.kind === 'prov') {
       assert.equal(a, sidoFull.get(c.id));
       // 원본 korea-atlas regions 의 시도와 같음(도시 id 앞부분)
       const inAtlas = ATLAS.regions.some(r => r[0] === c.id.split(' ')[0] && c.id.endsWith(' ' + r[1].split(/[\s,]/)[0]));
@@ -76,10 +83,39 @@ for (const c of CITY_DATA.cities) {
     }
   }
 }
-assert.deepEqual(noQuiz, ['세종']);
-for (const k of ['prov', 'pop', 'food', 'rail']) assert.ok(counts[k] > 0, k);
+assert.deepEqual(noQuiz, []);
+for (const k of ['prov', 'pop', 'food', 'rail', 'tour']) assert.ok(counts[k] > 0, k);
 // 위치만으로는 틀리는 역(광명 > 안양, 진영 > 창원)은 쓰지 않음
 assert.deepEqual(qz.railOf('경기 안양시'), []); assert.ok(!qz.railOf('경남 창원시').some(i => RAIL_DATA.stations[i][0] === '진영'));
+// Check every eligible station, including those missed by random question draws.
+// The SGIS snapshot uses one province label for Jeonnam and Gwangju.
+{
+  const geo = loadAreas(), owners = new Map();
+  for (const city of CITY_DATA.cities) {
+    for (const i of qz.railOf(city)) {
+      const [name, lat, lon] = RAIL_DATA.stations[i];
+      assert.ok(!owners.has(i), name + ' also assigned to ' + owners.get(i));
+      owners.set(i, city.id);
+      const district = geo.names[geo.at(...toXZ(lat, lon))];
+      if (!district) {
+        // The SGIS snapshot gives no unique district for Seohwaseong.
+        assert.equal(name, '서화성');
+        continue;
+      }
+      const expected = city.id.replace(/^전남 /, '전남광주 ');
+      if (city.id.includes(' ')) assert.ok(district === expected || district.startsWith(expected + ' '), name + ': ' + district);
+      else assert.ok(district.includes(city.name), name + ': ' + district);
+    }
+  }
+  const stationCity = name => owners.get(RAIL_DATA.stations.findIndex(s => s[0] === name));
+  assert.equal(stationCity('천안아산'), '충남 아산시');
+  assert.equal(stationCity('천안'), '충남 천안시');
+  for (const [id, station] of [['충남 천안시', '천안역'], ['충남 아산시', '천안아산역']]) {
+    const draws = [0.999, 0];
+    const question = qz.make(id, () => draws.shift() ?? 0);
+    assert.equal(question.q, '이 도시 ' + station + '에 서는 열차 노선은?');
+  }
+}
 const L = {}, lg = createQuizLog(L);
 assert.ok(lg.due('부산')); lg.mark('부산', 1); assert.ok(!lg.due('부산')); lg.mark('대구', -1);
 assert.deepEqual(lg.stats(), { asked: 1, right: 1 }); lg.off(); assert.ok(!lg.due('인천'));
@@ -139,17 +175,74 @@ assert.equal(typeof card.btns[1][1],'function');
 at('경남 진주시'); run(5600); const q3 = cd.quiz; box.onclick({ target: { closest: () => ({ dataset: { i: String(q3.ans) } }) } }); assert.equal(qr(), 2);
 assert.ok(readFileSync(new URL('public/quests/quests.js', root), 'utf8').includes('if (cd.quizCard) { const v = cd.quizCard(); addCard(v.got, v.title, v.desc, v.btns); }'));
 
+// Sejong previously had no question. A repeated key and a return visit
+// must not yield a second reward, even though there are multiple tour stops.
+run(3200);
+at('세종'); run(5600);
+assert.equal(cd.quiz?.kind, 'tour');
+const sejong = cd.core.cities.find(c => c.id === '세종');
+assert.equal(cd.openQuiz(sejong), null, 'do not replace a pending question');
+const correct = 'Digit' + (cd.quiz.ans + 1);
+key(correct); key(correct);
+assert.equal(qr(), 3);
+run(3200);
+at('세종'); run(5600);
+assert.equal(cd.quiz, null);
+assert.equal(JSON.parse(mem.get(STORE_KEY)).quiz['세종'], 1);
+assert.equal(cd.openQuiz(sejong), null, 'manual invocation respects the same city reward record');
+assert.equal(qr(), 3);
+
 // 4. 영어 화면: 모든 도시의 문제, 보기, 근거, 카드
 const dict = JSON.parse(readFileSync(new URL('public/i18n/en.json', root), 'utf8'));
 const win = { __i18nStrict: false, __i18nDict: Promise.resolve({ ok: true, json: async () => dict }) };
 const ctx = vm.createContext({ window: win, document: { documentElement: { lang: 'en', nodeType: 0 }, baseURI: 'http://x/' }, MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } }, URL, fetch: () => win.__i18nDict });
 vm.runInContext(readFileSync(new URL('public/i18n/i18n.js', root), 'utf8'), ctx);
 await win.__i18n.enable();
+// Validate every possible correct answer against the full bilingual
+// catalogue, independently of the runtime shared-name exclusion list.
+{
+  const normalize = text => text.normalize('NFKC').toLowerCase().replace(/[^가-힣a-z0-9]/g, '');
+  const aliases = name => [normalize(name), normalize(win.__i18n.tr(name))];
+  const owners = new Map();
+  for (const [id, stops] of stopsByCity) for (const name of stops) {
+    for (const alias of aliases(name)) {
+      if (!owners.has(alias)) owners.set(alias, new Set());
+      owners.get(alias).add(id);
+    }
+  }
+  let total = 0;
+  for (const city of CITY_DATA.cities) {
+    const stops = stopsByCity.get(city.id);
+    const eligible = stops.filter(name => aliases(name).every(alias => owners.get(alias).size === 1));
+    assert.ok(eligible.length >= 3, city.id);
+    const kinds = qz.kinds(city);
+    const answers = new Set();
+    for (let i = 0; i < eligible.length; i++) {
+      const draws = [(kinds.indexOf('tour') + 0.5) / kinds.length, (i + 0.5) / eligible.length];
+      const q = qz.make(city, () => draws.shift() ?? rnd());
+      assert.equal(q.kind, 'tour');
+      answers.add(q.opts[q.ans]);
+      const origins = new Set();
+      for (const name of q.opts) {
+        assert.doesNotMatch(win.__i18n.tr(name), /[가-힣]/);
+        for (const alias of aliases(name)) {
+          const ids = owners.get(alias);
+          assert.equal(ids.size, 1, name);
+          origins.add([...ids][0]);
+        }
+      }
+      assert.equal(origins.size, N_OPT);
+    }
+    assert.deepEqual(answers, new Set(eligible), city.id);
+    total += answers.size;
+  }
+  console.log('Bilingual tour answers:', total);
+}
 const left = new Set();
 const chk = s => { for (const p of String(s).split(/<[^>]+>/)) if (/[가-힣]/.test(p) && /[가-힣]/.test(win.__i18n.tr(p))) left.add(p.trim()); };
 for (const c of CITY_DATA.cities) for (let t = 0; t < 12; t++) { const q = qz.make(c, rnd); if (!q) break; chk(`<span>${c.name}</span> 퀴즈`); chk(q.q); q.opts.forEach(chk); chk('근거: ' + q.src); chk('❌ 아쉬워요. 정답:'); }
 chk(card.title); chk(cd.quizCard().desc); chk('꺼 둠. ' + cd.quizCard().desc); chk('1, 2, 3 키로 답, Esc 넘기기'); chk('퀴즈 그만 보기'); toasts.forEach(chk); chk('🧠 퀴즈 다시 켜기');
 assert.deepEqual([...left], [], 'Korean left: ' + [...left].slice(0, 10).join(' | '));
 assert.equal(win.__i18n.tr('어느 도에 있을까요?'), 'Which province is it in?');
-for (const k of ['prov', 'pop', 'food', 'rail']) { const c = CITY_DATA.cities.find(x => qz.kinds(x).includes(k)); let q; do q = qz.make(c, rnd); while (q.kind !== k); assert.ok(!/[가-힣]/.test(win.__i18n.tr('근거: ' + q.src)) && win.__i18n.tr('근거: ' + q.src).startsWith('Source: ') && !/Tonggye|Jido|Jeongnyu|Cheoldo|Haengjeong/.test(win.__i18n.tr('근거: ' + q.src)), 'source reads in English, not romanized: ' + q.src); }
-console.log(`[PASS] city quiz: ${Object.keys(counts).length} question kinds (province, 2022 metro population rank, food markets, train lines) checked against repo data for ${CITY_DATA.cities.length - noQuiz.length} cities, once per city, keys and skip, off and on, English`);
+for (const k of ['prov', 'pop', 'food', 'rail', 'tour']) { const c = CITY_DATA.cities.find(x => qz.kinds(x).includes(k)); let q; do q = qz.make(c, rnd); while (q.kind !== k); assert.ok(!/[가-힣]/.test(win.__i18n.tr('근거: ' + q.src)) && win.__i18n.tr('근거: ' + q.src).startsWith('Source: ') && !/Tonggye|Jido|Jeongnyu|Cheoldo|Haengjeong/.test(win.__i18n.tr('근거: ' + q.src)), 'source reads in English, not romanized: ' + q.src); }
+console.log(`[PASS] city quiz: ${Object.keys(counts).length} question kinds (province, 2022 metro population rank, food markets, train lines, tour stops) checked against repo data for ${CITY_DATA.cities.length - noQuiz.length} cities, once per city, keys and skip, off and on, English`);

@@ -323,7 +323,7 @@ const HILLS = {
     [[-0.7, 0], 'tip', [[-255.2,-27.0],[-252.9,-25.8],[-266.0,-18.0],[-284.6,-8.5],[-287.7,-4.9]]],
   ],
 };
-function hillBlock(b, rows, { fh = 4.3, yb = -10, glass = '#6f8790', white = '#e9e7e1' } = {}) {
+function hillBlock(b, d, rows, { fh = 4.3, yb = -16, glass = '#4f707e', white = '#e9e7e1' } = {}) {
   const col = { white: '#dfddd6', metal: '#aeb0b2', teal: '#7f9a9b', green: '#7f8558' }, Y = (r, j) => (Array.isArray(r[0]) ? r[0][0] + (r[0][1] - r[0][0]) * j / 4 : r[0]);
   const P = (r, j, d = 0) => [r[2][j][0], Y(r, j) + d, r[2][j][1]], n = rows.length, mid = rows[floor(n / 2)][2][2];
   const up = (q, hex, B = WALL) => { const [p, r, s] = q; b.pushQuad(B, ...((r[2] - p[2]) * (s[0] - p[0]) - (r[0] - p[0]) * (s[2] - p[2]) > 0 ? q : [...q].reverse()), hex); };
@@ -334,59 +334,70 @@ function hillBlock(b, rows, { fh = 4.3, yb = -10, glass = '#6f8790', white = '#e
     const v = (u0, u1, y0, d, hex, B, k = 0) => b.pushQuad(B, f.at(u1, y0(u1), d), f.at(u0, y0(u0), d), f.at(u0, T(u0) - k, d), f.at(u1, T(u1) - k, d), hex);
     v(0, f.L, () => base, 0, glass, GLASS);
     if (edge) { v(0, f.L, u => T(u) - edge, .35, white, WALL); b.pushQuad(WALL, f.at(0, T(0) - edge, 0), f.at(f.L, T(f.L) - edge, 0), f.at(f.L, T(f.L) - edge, .35), f.at(0, T(0) - edge, .35), '#a5a49e'); }
-    for (let k = 0; k < m; k++) for (let y = floor0; y + fh < min(T(k * w), T(k * w + w)) - edge + .6; y += fh) if (b.rng() < lit) pane(b, f, k * w + .15, k * w + w - .15, y + .7, min(y + fh - .5, T(k * w) - edge, T(k * w + w) - edge), .05, glass, LIT);
-    if (band) for (let y = floor0 + fh; y < max(T(0), T(f.L)) - edge; y += fh) { const g = u => T(u) - edge > y + .25; let u0 = 0, u1 = f.L; while (u0 < u1 && !g(u0)) u0 += w; while (u1 > u0 && !g(u1)) u1 -= w; if (u1 - u0 > 1) rib(b, f, u0, u1, y - .45, y + .25, 0, .2, '#cbc9c2', { ends: false }); }
-    if (fins) for (let k = 1; k < m; k++) { const y = T(k * w) - edge; if (y > floor0 + 2) rib(b, f, k * w - .06, k * w + .06, floor0, y, 0, .3, '#d6d4cd', { under: false }); }
+    for (let k = 0; k < m; k++) for (let y = floor0; y + fh < min(T(k * w), T(k * w + w)) - edge + .6; y += fh) if (b.rng() < lit) pane(d, f, k * w + .15, k * w + w - .15, y + .7, min(y + fh - .5, T(k * w) - edge, T(k * w + w) - edge), .05, glass, LIT);
+    if (band) for (let y = floor0 + fh; y < max(T(0), T(f.L)) - edge; y += fh) { const g = u => T(u) - edge > y + .25; let u0 = 0, u1 = f.L; while (u0 < u1 && !g(u0)) u0 += w; while (u1 > u0 && !g(u1)) u1 -= w; if (u1 - u0 > 1) rib(b, f, u0, u1, y - .28, y + .04, 0, .2, '#667c84', { ends: false }); }
+    if (fins) for (let k = 1; k < m; k++) { const y = T(k * w) - edge; if (y > floor0 + 2) rib(d, f, k * w - .06, k * w + .06, floor0, y, 0, .3, '#53646d', { under: false }); }
   };
   for (let i = 0; i + 1 < n; i++) {
     const r = rows[i], s = rows[i + 1], k = r[1], last = k === 'cliff', lawn = 5, lid = i ? 1 : .0;
     for (const [o, e] of [[0, 1], [4, 3]]) { // frames that run down both long sides, standing a little above the roof
       const h1 = i ? 1 : 0, A = P(r, o, h1), B = P(r, e, h1), C = P(s, e, s[1] === 'tip' ? .4 : 1), D = P(s, o, s[1] === 'tip' ? .4 : 1); up([A, B, C, D], white);
-      face(A, D, mid, { fins: !last }); // outside
+      // The narrow cheeks of the shells are opaque folded cladding.
+      if (i < 3) {
+        const f = wallFrame(r[2][o], s[2][o]), inside = (mid[0] - A[0]) * (D[2] - A[2]) - (mid[1] - A[2]) * (D[0] - A[0]);
+        const side = inside > 0 ? -1 : 1;
+        b.pushQuad(WALL, [A[0], yb, A[2]], [D[0], yb, D[2]], D, A, '#c1c4c5');
+        const count = max(1, round(f.L/3.8));
+        for (let j = 0; j < count; j++) {
+          const u = (j+.5)*f.L/count, t = min(A[1],D[1]);
+          if (!i && j === 0) pane(b, f, .75, min(f.L-.25,4.1), 5.16, 11.3, .06*side, '#34484e', GLASS);
+          else if (i < 2) pane(b, f, u-.29, u+.29, .37*t+j%3, .62*t+j%3, .06*side, '#415458', GLASS);
+          const y = A[1] + (D[1]-A[1])*u/f.L;
+          pane(d, f, u-.033,u+.033,.15,y-.14,.026*side,'#a2a8a8',WALL);
+        }
+      } else face(A, D, mid, { fins: !last });
       const low = last ? P(s, e, 0)[1] : Y(s, e), t = last ? lawn : k === 'slot' ? .2 : Y(r, e); // inside lip, or the full wall over a court or the lawn
       const q = [[B[0], t - .3, B[2]], [C[0], (k === 'slot' ? .2 : low) - .3, C[2]], C, B], c = [r[2][2], s[2][2]], nx = (C[2] - B[2]), nz = -(C[0] - B[0]), into = nx * ((c[0][0] + c[1][0]) / 2 - B[0]) + nz * ((c[0][1] + c[1][1]) / 2 - B[2]) > 0;
       b.pushQuad(WALL, ...(into ? [q[1], q[0], q[3], q[2]] : q), '#d2d0c9');
-      if (last) { const g = [[D[0], yb, D[2]], [C[0], yb, C[2]], C, D]; b.pushQuad(WALL, ...g, white); b.pushQuad(WALL, ...[g[1], g[0], g[3], g[2]], white); }
+      if (last) { const g = [[D[0], yb, D[2]], [C[0], yb, C[2]], C, D]; b.pushQuad(WALL, ...g, white); }
     }
     for (const [e, c] of [[1, 2], [2, 3]]) {
       if (k === 'slot') { up([P(r, e), P(r, c), P(s, c), P(s, e)].map(p => [p[0], .2, p[2]]), '#6f6e68');
         const m = [(P(r, e)[0] + P(s, c)[0]) / 2, (P(r, e)[2] + P(s, c)[2]) / 2], far = [2 * (P(r, e)[0] + P(r, c)[0]) / 2 - m[0], (P(r, e)[2] + P(r, c)[2]) - m[1]], far2 = [(P(s, e)[0] + P(s, c)[0]) - m[0], (P(s, e)[2] + P(s, c)[2]) - m[1]];
         face(P(r, e), P(r, c), far, { base: .2, edge: .8, fins: 0 }); face(P(s, e), P(s, c), far2, { base: .2, edge: .8, fins: 0 }); }
-      else if (last) { const m = r[2][2], g = [P(r, e), P(r, c)].map(p => [p[0], lawn, p[2]]); face(P(r, e), P(r, c), rows[i - 1][2][2], { base: lawn - 2, edge: .9, fins: 0, floor0: lawn - fh }); up([g[0], g[1], P(s, c), P(s, e)], '#9a8f5f'); const [x, z] = [P(s, e), P(s, c)]; for (const q of [[x, z], [z, x]]) b.pushQuad(WALL, [q[0][0], yb, q[0][2]], [q[1][0], yb, q[1][2]], q[1], q[0], '#8d8468'); }
+      else if (last) { const m = r[2][2], g = [P(r, e), P(r, c)].map(p => [p[0], lawn, p[2]]); face(P(r, e), P(r, c), rows[i - 1][2][2], { base: lawn - 2, edge: .9, fins: 0, floor0: lawn - fh }); up([g[0], g[1], P(s, c), P(s, e)], '#9a8f5f'); const [x, z] = [P(s, e), P(s, c)]; b.pushQuad(WALL, [x[0], yb, x[2]], [z[0], yb, z[2]], z, x, '#8d8468'); }
       else { up([P(r, e), P(r, c), P(s, c), P(s, e)], col[k], k === 'teal' ? GLASS : WALL);
         if (k === 'green') { const f = [P(r, e), P(r, c)], g = [P(s, e), P(s, c)]; for (const [[p, q], t] of [[f, .07], [g, .93]]) { const o = t < .5 ? g : f, l = (u, v, w) => [u[0] + (v[0] - u[0]) * w, u[1] + (v[1] - u[1]) * w + .06, u[2] + (v[2] - u[2]) * w], a = t < .5 ? .1 : .1; up([l(p, o[0], 0), l(q, o[1], 0), l(q, o[1], a), l(p, o[0], a)], '#dcdad3'); } } }
     }
     // the joint line of the metal roof
     if (k === 'metal') for (const [e, c] of [[1, 2], [2, 3]]) { const l = (j, w) => { const a = P(r, j), z = P(s, j); return [a[0] + (z[0] - a[0]) * w, a[1] + (z[1] - a[1]) * w + .05, a[2] + (z[2] - a[2]) * w]; }; up([l(e, .42), l(c, .42), l(c, .46), l(e, .46)], '#6d6f71'); }
   }
-  // high end
+  // Both elevations of the main foyer are in the Blender script.
+  if (rows === HILLS.main) return;
   const t = rows[0]; face(P(t, 0), P(t, 2), rows[1][2][2], { edge: 1.6 }); face(P(t, 2), P(t, 4), rows[1][2][2], { edge: 1.6 });
 }
 const hillColl = rows => rows.slice(0, -2).map((r, i) => { const s = rows[i + 1]; return { pts: [r[2][0], r[2][2], r[2][4], s[2][4], s[2][2], s[2][0]].flat(), h: min(r[0], s[0]) }; });
 
 // ---- South Chungcheong provincial office ----------------------------------------------------------------------------
 sites['civic-chungnam-office'] = async () => {
+  const { finishNaepo } = await import('./naepo-porch.mjs');
+  const d = createHeritageBuilder({ seed: 2013 });
   const b = createHeritageBuilder({ seed: 21, emissive: [.7, .6, .4], waterOpts: { rough: .14, metal: .4 } });
-  for (const k in HILLS) hillBlock(b, HILLS[k]);
+  for (const k in HILLS) hillBlock(b, d, HILLS[k]);
   // bridges between the cores inside the courts
   for (const [x, z, a, w, l, y] of [[-65.8, 20.5, 1.22, 4, 16, 28], [-79, 53.5, 1.22, 3.5, 13, 22], [7.6, -76, -1.1, 5, 13, 16.5], [90, -30.5, .95, 6, 15, 16]]) { const [c, s] = [cos(a), sin(a)], Q = [[-l / 2, -w / 2], [l / 2, -w / 2], [l / 2, w / 2], [-l / 2, w / 2]].map(([u, v]) => [x + u * c - v * s, z + u * s + v * c]); prism(b, Q, .2, y, '#9fb0b5', { bucket: GLASS, roofHex: '#e4e2dc' }); }
   // long roof hall on the lawn of the eastern block
   { const Q = [[148.5, -27.4], [154.5, -23.2], [125.7, 7], [119, 1.2]]; prism(b, Q, -8, 9.4, '#cfc9bb', { roofHex: '#ddd3c2' }); parapet(b, Q, 9.4, .5, '#e4e2dc'); windowsAll(b, Q, { y0: 5.2, floors: 1, fh: 3.8, bay: 3, style: 'ribbon', sill: .6, head: .7, glass: '#5d7078' }); }
-  // footbridges over the mall
-  for (const [p, q, w, y] of [[[14, 38], [51, 11], 3.4, 5], [[-133.5, -47], [-108, -31], 4, 6], [[52, -56], [66, -34], 3.4, 5]]) { const L = hypot(q[0] - p[0], q[1] - p[1]), nx = -(q[1] - p[1]) / L * w / 2, nz = (q[0] - p[0]) / L * w / 2, Q = [[p[0] + nx, p[1] + nz], [q[0] + nx, q[1] + nz], [q[0] - nx, q[1] - nz], [p[0] - nx, p[1] - nz]]; prism(b, Q, y - .7, y, '#dcdad3', { bottom: true, roofHex: '#b9b4a8' });
-    const O = outward(Q); O.forEach((u, i) => { const v = O[(i + 1) % 4], f = wallFrame(u, v); if (f.L > 6) { pane(b, f, 0, f.L, y, y + 1.1, -.05, '#8fa6ae', GLASS); const g = wallFrame(v, u); pane(b, g, 0, g.L, y, y + 1.1, .05, '#8fa6ae', GLASS); } }); for (const s of [.25, .75]) lathe(b, p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s, [[.4, -6], [.4, y - .6]], '#cbc9c2', { sides: 8 }); }
-  // main entrance in the bend of the north front of the main block, with the name on the roof edge
-  { const [A, B, C] = [HILLS.main[0][2][0], HILLS.main[0][2][2], HILLS.main[0][2][4]], f = wallFrame(A, B), g = wallFrame(B, C), W = f.L;
-    rib(b, f, W - 33, W - 3, 5, 5.7, 0, 6.5, '#e9e7e1'); for (const u of [W - 5, W - 14, W - 23, W - 31]) { const p = f.at(u, 0, 5.8); lathe(b, p[0], p[2], [[.35, -4], [.35, 5]], '#d6d4cd', { sides: 10 }); }
-    for (let i = 0; i < 9; i++) pane(b, f, W - 7 - i * 3.1, W - 4.2 - i * 3.1, .1, 4.4, .12, '#7d96a0', LIT); rib(b, f, W - 34, W - 2, -5, .05, 0, 9, '#bdb8ad');
-    const p = f.at(f.L * .5, 0, .4), d = [(A[0] - B[0]) / f.L, (A[1] - B[1]) / f.L]; letters(b, '충청남도', { x: p[0], y: 24.4, z: p[2], h: 2.6, dir: d, bucket: LIT, hex: '#f3f1ea', depth: .3 });
-    rib(b, g, 4, 24, 5, 5.6, 0, 3.5, '#e9e7e1'); }
-  for (let i = 0; i < 5; i++) { const x = -4 + i * 3, z = 2 - i * 1.2; flagpole(b, x, z, 13, ['#f4f4f2', '#dfe6ee', '#e4ece0', '#f0eadb', '#e6e6ea'][i]); prism(b, rect(x - .4, x + .4, z - .4, z + .4), -4, .4, '#b8b4aa'); }
+  const coll = Object.values(HILLS).flatMap(hillColl);
+  // Retain the original Hangul over the west entrance, inside the opening in the louvres.
+  const [A,,B] = HILLS.main[0][2], f = wallFrame(A, B), p = f.at(f.L * .5, 0, .41);
+  letters(b, '충청남도', { x: p[0], y: 15.65, z: p[2], h: 2.6, dir: [(A[0]-B[0])/f.L, (A[1]-B[1])/f.L], bucket: LIT, hex: '#f3f1ea', depth: .3 });
+  for (let i = 0; i < 5; i++) { const x = -4 + i * 3, z = 2 - i * 1.2; coll.push([x-.4, x+.4, z-.4, z+.4, 13]); flagpole(b, x, z, 13, ['#f4f4f2', '#dfe6ee', '#e4ece0', '#f0eadb', '#e6e6ea'][i]); prism(b, rect(x - .4, x + .4, z - .4, z + .4), -4, .4, '#b8b4aa'); }
   const o = (k, i, j) => HILLS[k][i][2][j];
-  await finishSite(b, { id: 'civic-chungnam-office', name: '충청남도청 내포청사', en: 'Chungnam Provincial Government Naepo', gu: '충남 홍성군', enGu: 'Hongseong, Chungnam',
+  await finishNaepo(b, d, { id: 'civic-chungnam-office', name: '충청남도청 내포청사', en: 'Chungnam Provincial Government Naepo', gu: '충남 홍성군', enGu: 'Hongseong, Chungnam',
     lat: 36.6596, lon: 126.6737, ry: 0, footprint: [o('west', 8, 4), o('west', 8, 0), o('west', 4, 0), o('west', 0, 0), [-60, -76], o('north', 6, 0), o('north', 6, 4), o('north', 0, 4), o('east', 0, 0), o('east', 6, 0), o('east', 6, 4), [22, 52], o('main', 10, 4), [-90, 138], o('main', 10, 0), [-140, 40], o('west', 0, 4)],
-    coll: Object.values(HILLS).flatMap(hillColl),
-    notes: 'Position and outline compared with satellite imagery: four separate hill-shaped blocks round an open mall, each climbing from a lawn at its outer end to a high front at the mall, with long roof courts, planted roof strips and pale frames on both sides; the outlines of the mapped buildings agree with the feet of the walls. Documented: called The Great Hill, up to seven storeys and two basements, 22,365 m2 footprint, 104,933 m2 floor area, four buildings (main office, council, annex, culture hall) joined by the Baekje Mall, clustered low hills forming one peak (https://www.chungnam.go.kr/cnportal/main/contents.do?menuNo=500993). Heights of every step, facade grid, glass, court facades, canopy, footbridges, flags and lettering are estimates; which block holds which office is not stated.' });
+    coll, excludeYards: true,
+    notes: 'At Naepo, Hongseong. Existing mapped outline and four roof sequences retained and checked against Esri World Imagery. The Great Hill (https://www.chungnam.go.kr/cnportal/main/contents.do?menuNo=500993). Architect account, site plan, views and sections by Choi Chang-seop, pp. 26 to 34 (https://www.auri.re.kr/upload/archive2/4_장소탐방_1_최창섭.pdf), including the planned 22,364.90 m2 footprint on p. 31. The seven-storey main building south of Baekje Mall faces the council to the north, between the culture hall to the west and annex to the east. Original Blender modelling of the rounded silver returns, two different screens over dark glazing, continuous second-floor terrace on round piers, shaded door bays, stone paving and yellow guide strips. See also https://www.aurum.re.kr/Bits/BuildingDoc.aspx?num=2692 and courtyard photos (https://www.newscj.com/news/articleView.html?idxno=178541). Dimensions, mullion and blade spacing, paths, door positions, bridges, lighting and grade transitions are estimates. The name and flagpoles are retained from the previous model. No photographs, logos, signs or fonts added.' });
 };
 
 // ---- Yedang lake suspension bridge ----------------------------------------------------------------------------------

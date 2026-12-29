@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import { encode, decode } from '../public/journey/save-code.js';
 import { createPass, reach } from '../public/journey/regional-pass/progress.js';
 import { provinces, provinceFor, loadProvince, unpack } from '../public/journey/regional-pass/outings-data.js';
 
@@ -47,6 +48,37 @@ for (const {id,ko,en} of provinces) {
 }
 assert.equal(packs.size,9);
 assert(totalBytes < 50*1024);
+
+// The new links reuse existing local visits and their source keys. A place
+// cannot already be part of another link, including the original 113.
+const paired = new Set(), pairedTowns = new Set();
+for (const {id:region} of provinces) {
+  const rows = packs.get(new URL(path+'outings/'+region+'.json',import.meta.url).href);
+  const records = provenance.get(region);
+  const local = new Set(), used = new Set();
+  const key = (town,stop,source) => JSON.stringify([town,stop,source]);
+  const point = stop => stop.slice(2).join(',');
+  const prefix = region+'-pair-';
+  rows.forEach(([id,theme,[town],stops],i) => {
+    if (id.startsWith(prefix)) return;
+    stops.forEach((stop,j) => {
+      if (theme === 'link') used.add(point(stop));
+      else local.add(key(town,stop,records[i][j+1]));
+    });
+  });
+  rows.forEach(([id,theme,towns,stops],i) => {
+    if (!id.startsWith(prefix)) return;
+    assert.equal(theme,'link');
+    stops.forEach((stop,j) => {
+      const town = towns[Math.floor(j/2)];
+      assert(local.has(key(town,stop,records[i][j+1])), id+' source mismatch '+stop[0]);
+      assert(!used.has(point(stop)) && !paired.has(point(stop)), id+' repeated link stop '+stop[0]);
+      paired.add(point(stop));
+      pairedTowns.add(region+':'+town[0]);
+    });
+  });
+}
+assert.deepEqual([paired.size,pairedTowns.size],[124,57]);
 
 // Validate fixed data independently of the runtime parser. A link uses two
 // stops per district, with short local legs and one longer intercity leg.
@@ -196,7 +228,8 @@ try {
       assert(!live.saved.passTrip);
     }
   }
-  assert.deepEqual([seen.size,links.size,districts.size,visits,coordinates.size],[461,113,153,1496,1417]);
+  assert.deepEqual([seen.size,links.size,districts.size,visits,coordinates.size],[492,144,153,1620,1417]);
+  assert.ok(seen.size <= 500, 'All outing stamps must fit in passOutings');
   // A cross-district stage alone should never count as a local outing.
   assert.deepEqual(localDistricts, new Set(districts.keys()));
   const standalone = new Map();
@@ -213,6 +246,16 @@ try {
   assert.equal(pass.done.size,base.length+seen.size);
   assert.deepEqual(live.saved.passStamps,base);
   assert.deepEqual(live.saved.passOutings,[...seen]);
+  // A player with the original album can transfer an in-progress link to
+  // another device and still retain every stamp after finishing all routes.
+  const previous = [...seen].filter(id => !id.includes('-pair-'));
+  const activeLink = [...seen].find(id => id.includes('-pair-'));
+  assert.equal(previous.length,461);
+  const checkpoint = {category,id:activeLink,index:3};
+  const transfer = await decode(await encode({passOutings:previous,passTrip:checkpoint}));
+  assert.deepEqual(transfer.data.passTrip,checkpoint);
+  assert.deepEqual(transfer.data.passOutings,previous);
+  assert.deepEqual((await decode(await encode(live.saved))).data.passOutings,[...seen]);
   const full = Array.from({length:500},(_,i)=>'legacy-'+i);
   const joined = context({passStamps:full,passOutings:[...seen]});
   assert.deepEqual([...createPass(joined).done],[...full,...seen]);

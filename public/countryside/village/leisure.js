@@ -59,11 +59,69 @@ export function* exercise(env, out, p) {
     const x = p.x + c * u;
     const z = p.z - s * u;
     const y = env.H(x, z);
-    MACHINES[(first + i) % 3](out.near.at(x, y, z, p.yaw), a, b);
+    const kind = (first + i) % 3;
+    MACHINES[kind](out.near.at(x, y, z, p.yaw), a, b);
     out.far.at(x, y, z, p.yaw).box(0, -.2, 0, 1.3, .24, .9, [.62, .61, .58]);
     out.solid(x, z, .5, y + 1.3);
+    if (out.coll) {
+      const stations = env.exerciseStations ||= stationReader(env);
+      stations.add(out.coll, { x, y, z, yaw: p.yaw, c, s, kind });
+    }
     yield;
   }
+}
+
+// The two machines share the site's collision array. Nature publishes
+// that exact array only after a complete build. A dropped or superseded
+// mesh releases its stations without keeping the village tile alive.
+function stationReader(env) {
+  const groups = new WeakMap();
+  const nearby = [];
+  let active, pending, start;
+  function leave() {
+    nearby.length = 0;
+    active?.close();
+    active = null;
+  }
+  function look(sites, x, z) {
+    nearby.length = 0;
+    const built = globalThis.__game?.scene?.userData?.nature?.built;
+    if (!built || env.signal?.aborted) return leave();
+    for (const site of sites) {
+      if (!site.place || Math.abs(site.x - x) > 18 || Math.abs(site.z - z) > 18) continue;
+      const key = 'village:' + site.k;
+      const coll = built.get(key)?.coll;
+      const pair = groups.get(coll);
+      if (!pair) continue;
+      for (const machine of pair) {
+        if (Math.hypot(machine.x - x, machine.z - z) > 12) continue;
+        machine.key = key;
+        nearby.push(machine);
+      }
+    }
+    if (!nearby.length) return leave();
+    if (active) return active.update();
+    if (start) return activate();
+    if (pending) return;
+    pending = import('./workout.js').then(m => {
+      start = m.createWorkout;
+      activate();
+    }, () => {}).finally(() => { pending = null; });
+  }
+  function activate() {
+    if (!nearby.length || env.signal?.aborted) return;
+    active = start(env, nearby);
+    active.update();
+  }
+  return {
+    look, leave,
+    add(coll, machine) {
+      let pair = groups.get(coll);
+      if (!pair) groups.set(coll, pair = []);
+      machine.coll = coll;
+      pair.push(machine);
+    },
+  };
 }
 
 const PAINT = [[.18, .28, .42], [.5, .16, .14], [.22, .22, .24], [.6, .62, .62]];

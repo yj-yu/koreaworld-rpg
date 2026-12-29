@@ -51,7 +51,6 @@ export function createPass({ saved, save, map, toXZ, toast, english }) {
     active = { category, route, index, stop, x, z };
     saved.passTrip = { category, id:route.id, index };
   }
-  // A save import retires this instance without ending the newly imported trip.
   let disposed = false;
   function stop({ dispose = false } = {}) {
     if (disposed) return;
@@ -99,8 +98,6 @@ export function createPass({ saved, save, map, toXZ, toast, english }) {
     }
     return true;
   }
-  // A detour never advances the itinerary or writes a checkpoint. Reuse
-  // marker ownership so stopping a run restores the original destination.
   function detour(lat,lon,label) {
     if (disposed) return false;
     const m = map();

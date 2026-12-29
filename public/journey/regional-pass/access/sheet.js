@@ -71,11 +71,42 @@ export function showAccess({ui,route,index,pass,ctx,reset,signal,leave,rows,bySt
     }
   }
 
+  async function desks(item, at, leaveDesk) {
+    reset();
+    const request = new AbortController();
+    const cancel = () => request.abort();
+    signal.addEventListener('abort', cancel, { once:true });
+    const back = () => {
+      cancel();
+      signal.removeEventListener('abort', cancel);
+      if (!signal.aborted && d.open) leaveDesk();
+    };
+    const pending = action(t('‹ 돌아가기','‹ Back'), back);
+    note(t('불러오는 중','Loading'));
+    try {
+      const { showDesks } = await import('../desks/view.js');
+      if (request.signal.aborted || !d.open || pending.parentNode !== body) return;
+      await showDesks({ ui, route, selected:at, pass, ctx, reset, signal:request.signal, back, item });
+    } catch {
+      if (request.signal.aborted || !d.open || signal.aborted) return;
+      reset();
+      action(t('‹ 돌아가기','‹ Back'), back);
+      note(t('관광안내소 자료를 불러오지 못했어요.','Could not load the information centre register.'));
+      action(t('다시 시도','Retry'), () => {
+        cancel();
+        signal.removeEventListener('abort', cancel);
+        desks(item, at, leaveDesk);
+      });
+    }
+  }
+
   function choices() {
     reset();
     action(culture ? t('‹ 주변 시설','‹ Facilities') : t('‹ 돌아가기','‹ Back'),leave);
     title(culture ? t('코스 주변 문화 명소','Culture along route') : t('코스 주변 시설','Facilities along route'));
     if (!culture) action(t('박물관, 전통시장, 국가유산 찾기','Find museums, markets and heritage'),explore);
+    if (!culture) action(t('관광안내소 언어와 운영 시간 찾기','Find tourist information by language and hours'),
+      () => desks(null,selected,choices));
     const select = el('select','',selectStyle,body);
     select.setAttribute('aria-label',t('경유지 선택','Choose stop'));
     el('option',t('코스 전체 - 종류별 최단거리','Closest per type on route'),'',select).value = '-1';
@@ -144,6 +175,8 @@ export function showAccess({ui,route,index,pass,ctx,reset,signal,leave,rows,bySt
       'Game map reference only. Opening status and access paths are unverified.'));
     if (pass.active) note(t('여행 수첩에서 원래 목적지를 다시 표시할 수 있습니다.',
       'Return to your route using Show next stop in Journeys.'));
+    if (!culture && kind === 'info') action(t('등록 언어와 운영 시간','Listed languages and hours'),
+      () => desks(item,at,() => details(item,at)));
     const mark = action(culture ? t('명소 위치 표시','Mark place') : t('시설 위치 표시','Mark facility'),()=>{
       if (signal.aborted || !d.open || mark.parentNode!==body) return;
       if (!pass.detour(lat,lon,label)) {

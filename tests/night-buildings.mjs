@@ -72,8 +72,75 @@ cam.lookAt(-2200,0,4500);
 cam.updateMatrixWorld();
 render();
 checkPacking();
+// Turn back to a narrower view. The additional page stays allocated
+// until the player actually travels well beyond the visible skyline.
+cam.lookAt(1800,0,6300);
+cam.updateMatrixWorld();
+render();
+render();
+checkPacking();
 city.update(pos,false);
 assert.equal(city.root.visible,false);
+
+// A short visit reuses the completed pages, but a longer trip releases
+// only empty draw pages. A return reuses all transforms and masks.
+const away={x:189639,z:274528};
+const previous=sources(), draws=city.root.children.slice();
+const bytes=meshes=>meshes.reduce((n,m)=>n+m.instanceMatrix.array.byteLength+m.instanceColor.array.byteLength,0);
+assert.equal(bytes(previous),total*76);
+const used=draws.filter(draw=>draw.count), spare=draws.filter(draw=>!draw.count);
+assert.ok(spare.length && used.length);
+assert.ok(bytes(spare)>=16384*76);
+const versions=used.map(m=>[m.instanceMatrix.version,m.instanceColor.version]);
+for (const draw of draws) {
+  assert.equal(draw.instanceMatrix.count,16384);
+  assert.equal(draw.instanceColor.count,16384);
+  assert.equal(draw.instanceMatrix.usage,THREE.DynamicDrawUsage);
+  assert.equal(draw.instanceColor.usage,THREE.DynamicDrawUsage);
+  assert.ok(draw.count<=draw.instanceMatrix.count);
+}
+let releases=0;
+for (const mesh of [...previous,...draws]) mesh.addEventListener('dispose',()=>releases++);
+for (const part of [draws[0].geometry,skyline.mat]) part.addEventListener('dispose',()=>assert.fail('shared resource disposed'));
+const clock=performance.now;
+let now=0;
+performance.now=()=>now;
+city.update(away,false);
+now+=2999;
+city.update(away,false);
+city.update(pos,true);
+assert.equal(releases,0);
+assert.equal(city.root.children[0],draws[0]);
+city.update({x:28000,z:4000},false);
+now+=10000;
+city.update({x:28000,z:4000},false);
+assert.equal(releases,0,'crossing the visibility boundary does not discard pages');
+city.update(away,false);
+now+=3000;
+city.update(away,false);
+city.update(away,false);
+assert.equal(releases,spare.length);
+assert.equal(city.live.size,previous.length);
+assert.equal(city.root.children.length,used.length);
+assert.ok(spare.every(mesh=>mesh.parent===null));
+performance.now=clock;
+city.update(pos,true,0);
+render();
+checkPacking();
+for (const [i,mesh] of sources().entries()) assert.equal(mesh,previous[i]);
+for (const [i,m] of used.entries()) {
+  assert.equal(city.root.children[i],m);
+  assert.deepEqual([m.instanceMatrix.version,m.instanceColor.version],versions[i]);
+}
+skyline.setChunkMasked(-5,7,true);
+assert.equal(hidden[0].visible,false);
+cam.lookAt(-2200,0,4500);
+cam.updateMatrixWorld();
+render();
+checkPacking();
+assert.ok(city.root.children.length>used.length);
+assert.ok(city.root.children.every(m=>!spare.includes(m)));
+console.log('Released spare night draw buffers',bytes(spare),'kept active buffers',bytes(used));
 city.update({x:22000,z:22000},true,Infinity);
 assert.ok(!sources().includes(hidden[0]));
 console.log('Night buildings, local instances, masking and eviction passed',total);

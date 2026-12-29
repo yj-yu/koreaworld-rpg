@@ -134,7 +134,32 @@ export function englishSite(value, lang) {
   });
 }
 
-// The search index belongs to a single open province. Keep distance order when filtering.
+// Share accessors across all sites. The translator and cached strings only
+// live as long as the open province. Paging in English needs labels but
+// never needs folded keys until the first search that can match them.
+class HeritageSite {
+  #area;
+  #label;
+  #search;
+
+  constructor(id, district, name, type, stamp, x, z, distance, area) {
+    this.id = id;
+    this.district = district;
+    this.name = name;
+    this.type = type;
+    this.stamp = stamp;
+    this.x = x;
+    this.z = z;
+    this.distance = distance;
+    this.#area = area;
+  }
+
+  get enName() { return this.#label ??= this.#area.en(this.name); }
+  get enDistrict() { return this.#area.label ??= this.#area.en(this.district); }
+  get enSearch() { return this.#search ??= normalize(this.enName); }
+  get districtSearch() { return this.#area.search ??= normalize(this.enDistrict); }
+}
+
 export function heritageRows(data, province, { x, z }, toXZ, en = s => s) {
   if (data?.v !== 1 || data.province !== province || !Array.isArray(data.rows) ||
       !data.rows.length || data.rows.length > 2000) throw Error('Unexpected heritage schema');
@@ -147,15 +172,8 @@ export function heritageRows(data, province, { x, z }, toXZ, en = s => s) {
         lat < 33 || lat > 39 || lon < 124 || lon > 132) throw Error('Invalid heritage record');
     const [mx, mz] = toXZ(lat, lon);
     let area = districts.get(district);
-    if (!area) {
-      const label = en(district);
-      area = { label, search: normalize(label) };
-      districts.set(district, area);
-    }
-    const enName = en(name), enDistrict = area.label;
-    return { id, district, name, type, enName, enDistrict, stamp, x: mx, z: mz,
-      distance: Math.hypot(mx - x, mz - z),
-      enSearch: normalize(enName), districtSearch: area.search };
+    if (!area) districts.set(district, area = { en });
+    return new HeritageSite(id, district, name, type, stamp, mx, mz, Math.hypot(mx - x, mz - z), area);
   });
   return rows.sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id));
 }
@@ -169,7 +187,7 @@ export function findHeritage(rows, { query = '', district, type, stamp } = {}) {
     for (const term of terms) {
       if (term.numeric && row.id.includes(term.text)) continue;
       if (term.ranges) {
-        if (!districtMatch(term, row.district, row.districtSearch, row.name)) return false;
+        if (!districtMatch(term, row.district, null, row.name)) return false;
         continue;
       }
       if (row.enSearch.includes(term.text) || row.districtSearch.includes(term.text)) continue;

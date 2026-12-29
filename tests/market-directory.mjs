@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { MARKET_DATA } from '../public/journey/market-data.js';
-import { findMarkets, marketCalendar, projectMarkets, PARKING, RESTROOM, SEAFOOD, STALLS } from '../public/journey/market-directory-core.js';
+import { prepareMarketSearch, findMarkets, marketCalendar, projectMarkets, PARKING, RESTROOM, SEAFOOD, STALLS } from '../public/journey/market-directory-core.js';
 
 const read = file => readFileSync(new URL('../public/' + file, import.meta.url), 'utf8');
 const source = read('data/market-directory.json');
@@ -21,7 +21,7 @@ const rows = projectMarkets(data, project, ...project(33.322717, 126.830383), s 
 });
 const places = new Set(data.rows.flatMap(([, district, locality]) =>
   [district, locality].filter(Boolean).join(' ').split(' ')));
-assert.equal(translations, rows.length + places.size);
+assert.equal(translations, 0, 'opening the directory does not translate labels');
 for (const [name, district, locality, lat, lon, digit, flags] of data.rows) {
   assert.ok(!district.startsWith('서울'));
   assert.ok(district.endsWith('군') || district.startsWith('제주') || /[읍면]$/.test(locality));
@@ -47,8 +47,24 @@ for (const year of [2027, 2028]) {
 const c = marketCalendar(Date.parse('2027-01-01T15:00:00Z'));
 assert.equal(c.dates[0].label, '01-02');
 assert.equal(findMarkets(rows, c)[0].name, '표선오일시장');
-// The first query can use the same compact fields in either language.
+findMarkets(rows, c, { day: 0, mask: RESTROOM, soonest: true });
+for (const query of ['표선5일장', '표선５일시장', '표선오일장'.normalize('NFD'), '표선 오일장']) {
+  assert.equal(findMarkets(rows, c, { query })[0].name, '표선오일시장');
+}
+assert.equal(translations, 0, 'date filters and Korean queries need no romanization');
+const page = findMarkets(rows, c).slice(0, 6);
+for (const row of page) {
+  assert.equal(row.enName, row.name);
+  assert.ok(row.enPlace);
+}
+assert.equal(translations, page.length + new Set(page.flatMap(r => r.place.split(' '))).size);
+const before = translations;
+assert.equal(findMarkets(rows, c, { query: 'Pyoseon 제주', day: 0 })[0].distance, 0);
+assert.equal(translations, before, 'filter by date and Korean terms before translating');
+assert.equal(findMarkets(rows, c, { query: '표선PY' }).length, 0);
+// Switching from a Korean query to English retains all alias matches.
 const keys = rows.map(r => r.tokens);
+assert.equal(translations, rows.length + places.size);
 assert(keys.every(key => typeof key === 'string' && !/[\s'-]/.test(key)));
 assert.equal(findMarkets(rows, c, { query: '표선PY' }).length, 0);
 assert.equal(findMarkets(rows, c, { query: 'Ｐｙｏｓｅｏｎ' })[0].distance, 0);
@@ -73,6 +89,34 @@ for (const [i, row] of filtered.entries()) {
 }
 assert.equal(findMarkets(rows, c, { query: 'no results' }).length, 0);
 assert.equal(translations, rows.length + places.size, 'typing must not trigger translation');
+// Background tasks may run after close. They must leave all labels untouched.
+{
+  const jobs = [], original = globalThis.scheduler;
+  const controller = new AbortController();
+  try {
+    globalThis.scheduler = { postTask(fn, options) {
+      assert.equal(options.priority, 'background');
+      jobs.push(fn);
+    } };
+    const cold = projectMarkets(data, project, 0, 0, () => assert.fail('closed directory'));
+    prepareMarketSearch(cold, controller.signal);
+    controller.abort();
+    assert.equal(jobs.length, 1);
+    jobs.shift()();
+    assert.equal(jobs.length, 0);
+    const live = new AbortController();
+    let count = 0;
+    const warm = projectMarkets(data, project, 0, 0, key => { count++; return 'new-' + key; });
+    prepareMarketSearch(warm, live.signal);
+    while (jobs.length) jobs.shift()();
+    assert.equal(count, warm.length + places.size);
+    assert.equal(findMarkets(warm, c, { query: 'new' }).length, warm.length);
+    assert.equal(count, warm.length + places.size);
+  } finally {
+    if (original === undefined) delete globalThis.scheduler;
+    else globalThis.scheduler = original;
+  }
+}
 const fresh = projectMarkets(data, project, 0, 0, key => 'new-' + key);
 assert.ok(fresh.every(r => r.enPlace.split(' ').every(word => word.startsWith('new-'))));
 console.log('[PASS] rural market dates, data, filters, travel coordinates and transfer budget');

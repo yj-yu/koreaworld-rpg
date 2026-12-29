@@ -1,11 +1,13 @@
 // Which machines there are near a place. Most belong to one site of a still ground: its moving parts are left out there and drawn here. The others are made of several sites,
 // or have nothing still of their own (trains, carts, cars of a school).
 import { store as building } from '../construction/real.js';
+import { store as farms } from '../farms/real.js';
 import { store as pits } from '../pits/real.js';
 import { store as rides } from '../rides/real.js';
 import { store as shore } from '../shore/real.js';
 import { store as standing } from '../standing/real.js';
 import { store as training } from '../training/real.js';
+import { aerator } from './machines/aerators.js';
 import { arm } from './machines/arm.js';
 import { coastersNear } from './machines/coaster.js';
 import { crane } from './machines/crane.js';
@@ -32,6 +34,7 @@ const GROUPS = [
   [standing, { arm: ['standing', arm], basin: ['standing', fountain], pavement: ['standing', fountain] }],
   [shore, { boat: ['shore', boat], float: ['shore-skyline', pontoon] }],
   [training, { signal: ['training', signal] }],
+  [farms, { pond: ['farms-skyline', aerator] }],
 ];
 const FAR = 480;
 const WHEEL = { frame: wheel, cabins };

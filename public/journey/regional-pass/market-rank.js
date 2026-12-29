@@ -1,10 +1,5 @@
-// Compare short Korean routes in kilometres using the local equirectangular approximation.
-// No road, travel time or navigation promise is inferred.
-const RAD = Math.PI / 180;
-export function distanceKm(lat, lon, stop) {
-  const scale = Math.cos((lat + stop[2]) * RAD / 2);
-  return Math.hypot(lat - stop[2], (lon - stop[3]) * scale) * 111.195;
-}
+import { distanceKm } from './market-records.js';
+export { distanceKm };
 
 function hasLocation({ lat, lon }) {
   return Number.isFinite(lat) && Number.isFinite(lon) &&

@@ -62,6 +62,18 @@ export function openHeritageDirectory(options, cd) {
   province.value = nearestProvince(options.cities, options.position, cd?.core?.cityAt);
   element('small', toolbar, tr('국가유산청 등록 자료') + ' / ' + tr('가까운 순'));
   element('small', dialog, tr('게임 속 위치입니다. 실제 출입 가능 여부는 확인되지 않았습니다.'));
+  const local = button(dialog, tr('시군구 향토유산 수첩'), async () => {
+    local.disabled = true;
+    try {
+      const { openJournal } = await import('./local-heritage/journal.js');
+      if (dialog.open) openJournal(province.value);
+    } catch {
+      local.textContent = tr('향토유산 수첩 다시 시도');
+    } finally {
+      local.disabled = false;
+    }
+  });
+  local.className = 'md-switch';
   const content = element('div', dialog);
   const load = provinceLoader(controller.signal);
 

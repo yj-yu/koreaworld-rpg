@@ -1,5 +1,6 @@
 // Machines of every kind for the tests: some of each from the baked rows, with the place that the build of their still site hands over
 import { register } from './grounds-motion-sites.mjs';
+import { aerator } from '../../public/grounds/motion/machines/aerators.js';
 import { arm } from '../../public/grounds/motion/machines/arm.js';
 import { crane } from '../../public/grounds/motion/machines/crane.js';
 import { dump, excavator, rig } from '../../public/grounds/motion/machines/diggers.js';
@@ -37,6 +38,7 @@ const LIST = {
   boat: ['shore', 'boat', 'shore', boat],
   pontoon: ['shore', 'float', 'shore-skyline', pontoon],
   signal: ['training', 'signal', 'training', signal],
+  aerator: ['farms', 'pond', 'farms-skyline', aerator],
 };
 export const kinds = Object.keys(LIST);
 

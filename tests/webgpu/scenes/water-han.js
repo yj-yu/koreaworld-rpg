@@ -17,7 +17,7 @@ const port = (T, gl, mesh, run) => {
   Object.assign(m, { uniforms: from.uniforms, defines: from.defines, vertexShader: from.vertexShader, fragmentShader: from.fragmentShader, lights: false, fog: from.fog, vertexColors: false });
   for (const k of ['transparent', 'depthWrite', 'side', 'blending', 'forceSinglePass', 'premultipliedAlpha']) m[k] = from[k];
   run(m);
-  const g = new T.BufferGeometry(); for (const [k, a] of Object.entries(mesh.geometry.attributes)) g.setAttribute(k, new T.BufferAttribute(a.array, a.itemSize)); g.setIndex(new T.BufferAttribute(mesh.geometry.index.array, 1));
+  const g = new T.BufferGeometry(); for (const [k, a] of Object.entries(mesh.geometry.attributes)) g.setAttribute(k, new T.BufferAttribute(a.array, a.itemSize, a.normalized)); g.setIndex(new T.BufferAttribute(mesh.geometry.index.array, 1));
   const out = new T.Mesh(g, m); out.frustumCulled = false; out.renderOrder = mesh.renderOrder; return out;
 };
 const camera = (T, x, y, z, dx, dy, dz, fov = 60) => { const c = new T.PerspectiveCamera(fov, W / H, .5, 3e4); c.position.set(x, y, z); c.lookAt(x + dx, y + dy, z + dz); c.updateMatrixWorld(); return c; };
@@ -58,7 +58,7 @@ async function riverLights(T, gl) {
 async function riverDecks(T, gl) {
   const { made } = await system(), from = made.group.getObjectByName('han-bridge-decks'), scene = new T.Scene(); scene.background = new T.Color(.5, .6, .7);
   made.update(5.5, null, 'noon');
-  const g = new T.BufferGeometry(); for (const [k, a] of Object.entries(from.geometry.attributes)) g.setAttribute(k, new T.BufferAttribute(a.array, a.itemSize)); g.setIndex(new T.BufferAttribute(from.geometry.index.array, 1));
+  const g = new T.BufferGeometry(); for (const [k, a] of Object.entries(from.geometry.attributes)) g.setAttribute(k, new T.BufferAttribute(a.array, a.itemSize, a.normalized)); g.setIndex(new T.BufferAttribute(from.geometry.index.array, 1));
   const m = Object.assign(new T.MeshStandardMaterial({ vertexColors: true, roughness: .94, metalness: .02 }), { onBeforeCompile: s => { from.material.onBeforeCompile(s); steadySlopes(s); }, customProgramCacheKey: from.material.customProgramCacheKey });
   const mesh = new T.Mesh(g, converted(T, m)), sun = new T.DirectionalLight(0xffffff, 2.5); mesh.frustumCulled = false; sun.position.set(.4, 1, .3); scene.add(mesh, sun, new T.HemisphereLight(0xbfd4ff, 0x807868, 1.2));
   // Hangang Bridge at station 600, 6 m right of the axis, and Hannam Bridge at station 500

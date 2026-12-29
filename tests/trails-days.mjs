@@ -146,5 +146,13 @@ for (const [priority, kind] of [['rest','bench'],['view','viewpoint']]) {
   assert.equal(days[0].end.stop?.kind, kind);
 }
 assert.throws(() => divide(one, { ...config, budget: -1 }), RangeError);
+// Equal-cost splits keep the later break. A single unavoidable steep
+// interval must not push either neighbouring day over its budget.
+const ridge = {
+  cycling: false, spots: [], stages: [{ row: fake, start: 0, end: 5000 }],
+  nodes: [0, 1000, 2000, 3000, 4000, 5000].map(at => ({ at, up: at >= 4000 ? 150 : 0, down: 0 })),
+};
+assert.deepEqual(divide(ridge, { ...config, pause: 0, climb: 100 }).map(d => [d.to, d.over]),
+  [[2000, false], [3000, false], [4000, true], [5000, false]]);
 globalThis.fetch = previous;
 console.log('Trail day plans passed', { stages: all.size, runs: runs.length, total, split, crossings, facilities });

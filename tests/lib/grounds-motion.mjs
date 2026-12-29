@@ -7,6 +7,7 @@ import { TILE, decodeTile, tileName } from '../../public/grounds/format.js';
 import { createStore } from '../../public/grounds/store.js';
 import * as buildingSky from '../../public/grounds/construction/skyline.js';
 import * as building from '../../public/grounds/construction/theme.js';
+import * as farmsSky from '../../public/grounds/farms/skyline.js';
 import * as pits from '../../public/grounds/pits/theme.js';
 import * as ridesSky from '../../public/grounds/rides/skyline.js';
 import * as rides from '../../public/grounds/rides/theme.js';
@@ -15,12 +16,14 @@ import * as shore from '../../public/grounds/shore/theme.js';
 import * as standing from '../../public/grounds/standing/theme.js';
 import * as training from '../../public/grounds/training/theme.js';
 import { store as buildingStore } from '../../public/grounds/construction/real.js';
+import { store as farmsStore } from '../../public/grounds/farms/real.js';
 import { store as pitsStore } from '../../public/grounds/pits/real.js';
 import { store as ridesStore } from '../../public/grounds/rides/real.js';
 import { store as shoreStore } from '../../public/grounds/shore/real.js';
 import { store as standingStore } from '../../public/grounds/standing/real.js';
 import { store as trainingStore } from '../../public/grounds/training/real.js';
 import { decode as buildingRow } from '../../public/grounds/construction/format.js';
+import { unpack as farmsRow } from '../../public/grounds/farms/format.js';
 import { unpack as pitsRow } from '../../public/grounds/pits/format.js';
 import { unpack as ridesRow } from '../../public/grounds/rides/format.js';
 import { decode as shoreRow } from '../../public/grounds/shore/format.js';
@@ -35,11 +38,11 @@ import { CAP, appendSite, naturePool } from '../../public/nature/kit.js';
 import { beginSite, needsBuild, siteJob, siteReadiness } from '../../public/nature/index.js';
 import { testEnv } from './countryside.mjs';
 
-export const MODULES = [buildingSky, building, pits, ridesSky, rides, shoreSky, shore, standing, training];
+export const MODULES = [buildingSky, building, pits, ridesSky, rides, shoreSky, shore, standing, training, farmsSky];
 const DATA = new URL('../../public/data/grounds/', import.meta.url);
 const GROUPS = {
   construction: [buildingStore, buildingRow], pits: [pitsStore, pitsRow], rides: [ridesStore, ridesRow],
-  shore: [shoreStore, shoreRow], standing: [standingStore, standingRow], training: [trainingStore, trainingRow],
+  shore: [shoreStore, shoreRow], standing: [standingStore, standingRow], training: [trainingStore, trainingRow], farms: [farmsStore, farmsRow],
 };
 const file = name => readFileSync(new URL(name, DATA));
 const index = JSON.parse(file('index.json')).groups;

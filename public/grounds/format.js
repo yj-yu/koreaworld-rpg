@@ -27,7 +27,8 @@ export function encodeTile(rows) {
   return Uint8Array.from(out);
 }
 
-export function decodeTile(bytes) {
+/** The rows of a tile one after the other, so that a long one can be read in pieces */
+export function* tileRows(bytes) {
   if (MAGIC.some((v, i) => bytes[i] !== v)) throw new Error('not a tile of grounds');
   let at = MAGIC.length;
   const get = () => {
@@ -40,10 +41,11 @@ export function decodeTile(bytes) {
     } while (b > 127);
     return n % 2 ? -(n + 1) / 2 : n / 2;
   };
-  const rows = Array.from({ length: get() }, () => Array.from({ length: get() }, get));
+  for (let n = get(); n > 0; n--) yield Array.from({ length: get() }, get);
   if (at !== bytes.length) throw new Error('a tile of grounds is too long');
-  return rows;
 }
+
+export const decodeTile = bytes => [...tileRows(bytes)];
 
 /** A line as differences: numbers for a row, from points in metres */
 export function packPoints(points, x, z) {

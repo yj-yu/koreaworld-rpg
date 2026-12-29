@@ -98,15 +98,34 @@ function valid(region, v) {
   return count * 4 === masks.length;
 }
 
-// Only a common operating region can give a through ride. Reserve both
-// files of a useful pair before trying the next pair at a boundary.
-export function planTiles({ v, grid }, a, b) {
+function validate({ v, grid }) {
   if (v !== 2 && v !== 3) {
     globalThis.dispatchEvent?.(new Event('koop:skew'));
     throw Error('Invalid bus grid');
   }
   if (!Array.isArray(grid) || grid.length !== REGIONS.length || !grid.every(row => valid(row, v))) throw Error('Invalid bus grid');
-  const left = cells(grid, a), right = cells(grid, b);
+}
+
+export function planTiles(data, a, b) {
+  validate(data);
+  return pairTiles(cells(data.grid, a), cells(data.grid, b));
+}
+
+// A transfer search owns the directory it fetched. Cache only its two
+// endpoint neighbourhoods, never a route table or a previous search.
+export function transferPlanner(data, start, end) {
+  validate(data);
+  const left = cells(data.grid, start), right = cells(data.grid, end);
+  return via => {
+    const middle = cells(data.grid, via);
+    // Fully independent plans: consuming shared files mutates next.files.
+    return { first: pairTiles(left, middle), next: pairTiles(middle, right) };
+  };
+}
+
+// Only a common operating region can give a through ride. Reserve both
+// files of a useful pair before trying the next pair at a boundary.
+function pairTiles(left, right) {
   const pairs = [];
   for (const x of left) for (const y of right) {
     const shared = x.occupied & y.occupied;

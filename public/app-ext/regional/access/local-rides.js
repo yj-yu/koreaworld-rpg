@@ -151,7 +151,7 @@ function offer(result, ride) {
 
 // Within a single direction the best origin seen so far suffices. Reset
 // before boarding at the turn, but allow alighting there from either end.
-export function bestRides(routes, a, b, selected, fits) {
+export function bestRides(routes, a, b, selected, fits, serviceDay) {
   const direct = separation(a, b), result = [];
   let usable;
   for (const route of routes.values()) {
@@ -198,7 +198,7 @@ export function bestRides(routes, a, b, selected, fits) {
         boarding = index;
       }
     }
-    if (!from) continue;
+    if (!from || (serviceDay != null && !counts[serviceDay])) continue;
     const ride = { no, estimate, counts, access, hops,
       from: from.stop, to: to.stop, start: from.start, end: to.end };
     const rank = offer(result, ride);
@@ -242,3 +242,9 @@ export function visitChanges(selected, ride, incoming, add) {
     }
   }
 }
+
+// Search pins and road-snapped boarding points can differ by a few metres.
+// Preserve an existing bus stop only when the name agrees as well.
+export const SNAP = 15;
+export const endpoint = (stop, pin) => pin[1].split(',')[0] === '버스 정류장' &&
+  pin[0] === stop[0] && separation(pin, stop) <= SNAP ? pin : stop;

@@ -16,7 +16,9 @@ import path from 'node:path';
 import { hash, inPoly, segD, near, nearRail, seoulChunk, korea, O, xz, cellOf } from './lib/korea-cells.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/osm/fuel-charging-korea.json'), OUT = path.join(ROOT, 'public/data/fuel-osm.bin'), CHECK = process.argv.includes('--check');
-if (!process.argv.includes('--refit') && !process.argv.includes('--prune') && !fs.existsSync(RAW)) {
+// --standard-ev rebuilds only the public charging supplement without an OSM download.
+const surveyOnly = process.argv.includes('--standard-ev');
+if (!surveyOnly && !process.argv.includes('--refit') && !process.argv.includes('--prune') && !fs.existsSync(RAW)) {
   console.log('[osm-fuel] No source extract. Use --refit to check existing estimates.');
   process.exit(0);
 }
@@ -107,9 +109,10 @@ if (refit || process.argv.includes('--prune')) {
   console.log(`[osm-fuel] ${refit ? "--refit" : "--prune"}: ${n} sites, ${n - keep.length} removed ${JSON.stringify(why)}`);
   process.exit(process.exitCode || 0);
 }
-const raw = JSON.parse(fs.readFileSync(RAW, 'utf8')).elements;
+const { addSurvey, preservedRows } = await import('./lib/standard-ev.mjs');
+const raw = surveyOnly ? [] : JSON.parse(fs.readFileSync(RAW, 'utf8')).elements;
 const pts = raw.map(([k, la, lo, cap, h2, inside]) => ({ k, la, lo, cap, inside, x: xz(lo, la)[0], z: xz(lo, la)[1] })).sort((a, b) => a.x - b.x || a.z - b.z);
-const rows = [], fuelG = mkGrid(100), evG = mkGrid(100);
+const rows = surveyOnly ? preservedRows(fs.readFileSync(OUT)) : [], fuelG = mkGrid(100), evG = mkGrid(100);
 for (const [x, z] of old) fuelG.add(x, z);
 // 1) 주유소
 for (const p of pts) {
@@ -151,9 +154,12 @@ for (const p of pts) {
   rows.push([Math.round(s.cx * 10), Math.round(s.cz * 10), s.yaw, nCar | b1 << 2 | b2 << 4 | cv << 6, s.v]);
   taken.push([s.cx, s.cz]); evG.add(p.x, p.z); evG.add(s.cx, s.cz); st.ev++; st.ev4 += s.v & 1; st.cars += nCar; if (best[4] <= 2) st.evArterial++;
 }
+const { withEvSurface } = await import('./lib/ev-surface.mjs');
+const survey = await withEvSurface(fits => addSurvey(rows, { old, nearestRoad, site, mkGrid, fits }));
+console.log('[standard-ev]', JSON.stringify(survey));
 const n = rows.length, buf = Buffer.alloc(12 + n * 11);
 buf.writeUInt32LE(0x4c455546, 0); buf.writeUInt16LE(1, 4); buf[6] = 1; buf.writeUInt32LE(n, 8);
 rows.forEach((r, k) => { const o = 12 + k * 11; buf.writeInt32LE(r[0], o); buf.writeInt32LE(r[1], o + 4); buf[o + 8] = r[2]; buf[o + 9] = r[3]; buf[o + 10] = r[4]; });
 if (CHECK) { const same = fs.existsSync(OUT) && fs.readFileSync(OUT).equals(buf); console.log(`[osm-fuel] --check: ${n} sites, ${same ? 'same' : 'MISMATCH'}`); process.exit(same ? 0 : 1); }
 fs.writeFileSync(OUT, buf);
-console.log(`[osm-fuel] ${st.fuel} fuel + ${st.ev} EV (${st.ev4} with canopy) = ${n} sites, ${buf.length} B`, JSON.stringify(st));
+console.log(`[osm-fuel] ${rows.length - survey.total} base + ${survey.total} survey EV (${survey.large} survey with canopy) = ${n} sites, ${buf.length} B`, JSON.stringify(st));

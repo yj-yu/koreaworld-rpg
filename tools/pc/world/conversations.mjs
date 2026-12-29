@@ -12,6 +12,9 @@ export function installConversations({origin,budget,cues}) {
   const rise=x=>(x=clamp(x),x*x*(3-2*x));
   const beat=(age,at,length)=>rise(1-Math.abs((age-at)*2/length-1));
   const envelope=(age,length,fade)=>rise(age/fade)*rise((length-age)/fade);
+  const variation=a=>((Math.imul(a.hs0|0,2654435761)>>>8)+.5)/16777216;
+  // Estimated jaw rhythm, no speech analysis or sound on this link.
+  const jaw=(s,len,seed)=>envelope(s,len,.22)*(.18+.09*Math.sin(s*22+seed*4)+.065*Math.sin(s*14.1));
   const atWindow=a=>a.st?.scene==='window' && a.st.peer?.st?.scene==='window' &&
     a.st.peer.npc?.guardianUuid===a.npc.uuid;
   const blocked=(a,joining,witness)=>a.ab || a.sit || a.kdT>0 || a.shv || a.re && !witness ||
@@ -42,7 +45,7 @@ export function installConversations({origin,budget,cues}) {
     return r.told && r.line && a.gl===r.line && r.t>=r.at?r.t-r.at:Infinity;
   };
   let past=new WeakMap(),requests=new WeakMap(),grips=new WeakMap(),previous,previousFrame;
-  const projectFrame=(viewer,owner,frame)=>{
+  const projectFrame=(viewer,owner,frame,scenes)=>{
     if (!viewer || owner!==previous || frame<previousFrame) {
       past=new WeakMap();requests=new WeakMap();grips=new WeakMap();
     }
@@ -160,6 +163,26 @@ export function installConversations({origin,budget,cues}) {
         }
       }
     }
+    // Bubbles can overlap. The latest authored line in each live scene
+    // takes the floor, even during a bow or a handoff. Do not restart it
+    // when the mark, the pose or the list of nearby actors changes.
+    function streetLines() {
+      if (!scenes?.speechAge) return;
+      for (const s of scenes.live) {
+        if (s.loud) continue;
+        let speaker,age=Infinity;
+        for (const a of s.cast) {
+          const elapsed=scenes.speechAge(a);
+          if (elapsed<age) { age=elapsed;speaker=a; }
+        }
+        if (!speaker) continue;
+        for (const a of s.cast) {
+          const row=cast.get(a);
+          if (!row || a.st?.scene!==s.kind || a.talkT>0 || a.grT>0 || a.re) continue;
+          row.speaker=speaker;row.since=age;
+        }
+      }
+    }
     function project(a,row,seen) {
       const {face,t}=row,id=a.npc.uuid,st=a.st;
       const incident=a.re;
@@ -211,7 +234,7 @@ export function installConversations({origin,budget,cues}) {
         (st.scene==='photo' || st.scene==='selfie' || st.scene==='dropped');
       if (!shoot || last.st!==st && !found) last.holding=0;
       if (!shoot || !found) last.found=null;
-      const seed=((Math.imul(a.hs0|0,2654435761)>>>8)+.5)/16777216;
+      const seed=variation(a);
       let yaw=0,bend=0,joy=0,brow=0,voice=0,hand,side=seed<.23?-1:1,elapsed=0,strength=0,exchange,support,leaflet;
       if (peer) {
         const mode=incident?'incident':direct?'direct':greeting?'greet':staged?'scene':'turn';
@@ -224,11 +247,9 @@ export function installConversations({origin,budget,cues}) {
         const target=clamp(turnTo,-.85,.85),age=t-last.start;
         const friendly=face[3]>=0 && !(peer.mo<0) && st?.scene!=='quarrel' && !st?.loud;
         const speak=(s,len)=>{
+          if (row.speaker) return;
+          if (cues) voice=jaw(s,len,seed);
           brow=.31*beat(s,.08,.75);
-          if (!cues) return;
-          const k=envelope(s,len,.22);
-          // Estimated jaw rhythm, no speech analysis or sound on this link.
-          voice=k*(.18+.09*Math.sin(s*22+seed*4)+.065*Math.sin(s*14.1));
         };
         const move=(name,s,scale=1,len=cues?.[name]?.[1])=>{
           if (!cues || !Object.hasOwn(cues,name) || !(s>=0 && s<len)) return;
@@ -464,6 +485,14 @@ export function installConversations({origin,budget,cues}) {
               bend=-.05*k;
             }
           }
+          // A listener acknowledges the line a little later. The source
+          // still owns any pointing, contact, bow or turn towards a prop.
+          if (row.speaker===peer && (!name || talking) && !act?.hold &&
+              paired(a,peer,5) && Math.abs(turnTo)<1.45) {
+            const k=beat(row.since,.28+seed*.24,.74);
+            brow=Math.max(brow,.22*k);
+            bend+=(st.scene==='quarrel' ? .018 : .055)*k;
+          }
           if (st.scene==='quarrel' && name!=='hug' && name!=='laugh') joy=-.18;
           // Only the source can start a search or assign a helper. Keep
           // these exchanges separate from cheerful street conversations.
@@ -609,7 +638,7 @@ export function installConversations({origin,budget,cues}) {
     }
     return {observe,finish(seen,point) {
       if (!cast.size && !walkers) return;
-      if (cast.size) turns();
+      if (cast.size) { turns(); if (cues) streetLines(); }
       if (!cues) {
         for (const [a,row] of cast) project(a,row,seen);
         return;
@@ -647,7 +676,14 @@ export function installConversations({origin,budget,cues}) {
       const out=[];
       if (walkers) holdHands(out,point);
       for (const [a,row] of cast) {
-        const action=project(a,row,seen);
+        let action=project(a,row,seen);
+        if (row.speaker===a) {
+          // A greeting can start before a friend turns or comes within
+          // reach. Animate only the face until the normal pose is ready.
+          const seed=variation(a),voice=jaw(row.since,1.45+seed*.36,seed),brow=.31*beat(row.since,.08,.75);
+          if (action) { action[5]=Math.max(action[5],brow);action[6]=voice; }
+          else if (brow>.01 || voice>.01) action=[row.face[0],0,1,0,0,brow,voice];
+        }
         if (!action) continue;
         if (!row.grip) out.push({action,greeting:row.greeting,leaflet:row.leaflet,range:distance(a,viewer)});
         else {

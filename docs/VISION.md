@@ -10,6 +10,12 @@
 
 공공데이터로 다시 지은 한국 안에서 사람들이 일하고, 장을 보고, 외로워하고, 다시 친구를 만납니다. 당신은 그 세계에 잠깐 깃들어 누군가의 하루를 살아 보고, 그러다 보면 두 가지를 알게 됩니다. 이 나라가 실제로 어떻게 돌아가는지, 그리고 그 안에서 내가 어떤 선택을 하는 사람인지.
 
+### 게임을 먼저 완성합니다
+
+한 동네를 걸을 때 어느 가게에 들어가고 싶은지, 안에서 누구를 만나 무엇을 할 수 있는지, 내 선택으로 다음 방문이 어떻게 달라지는지부터 살핍니다. 길을 찾기 어렵거나 문 앞에서 조작이 막히면 그 장면부터 고칩니다.
+
+개발 중에는 거리와 기능이 자주 바뀝니다. 업데이트마다 통근 같은 시뮬레이션을 대규모로 다시 검사하지 않습니다. 지금은 바꾼 장면을 직접 플레이하고, 실제 통계와의 종합 비교와 모형 보정은 게임이 완성된 뒤 모아서 합니다.
+
 ### 기준: 게임이어도 모든 것이 사실적으로
 
 이 프로젝트의 모든 작업은 이 기준으로 판단합니다. 게임이라는 이유로 현실과 다르게 두지 않습니다. 건물과 거리의 모습, 빛과 날씨, 차와 사람이 움직이는 방식, 가게와 돈의 흐름, 시민의 하루와 마음까지 실제에 맞추려 합니다.
@@ -54,7 +60,7 @@ KO-OP는 처음부터 사람과 AI가 같이 만들고 있습니다.
 
 ### 실제와 다르면 AI가 고친다
 
-게임이 실제와 다르면 고칩니다. 겉모습만이 아닙니다. 건물 색, 도로 모양, 간판이 틀린 것도, 버스가 실제 노선과 다르게 다니는 것, 시민의 하루가 실제 생활 인구와 어긋나는 것, 가게 매출이나 집값의 흐름이 통계와 맞지 않는 것도 똑같이 고칠 대상입니다. 차이를 찾고, 고치고, 다시 재 보고, 남은 차이를 또 찾는 일을 끝없이 되풀이합니다.
+게임이 실제와 다르면 고칩니다. 겉모습만이 아닙니다. 건물 색, 도로 모양, 간판이 틀린 것도, 버스가 실제 노선과 다르게 다니는 것, 시민의 하루가 실제 생활 인구와 어긋나는 것, 가게 매출이나 집값의 흐름이 통계와 맞지 않는 것도 똑같이 고칠 대상입니다. 개발 중에는 직접 플레이하며 발견한 문제부터 고치고, 모형을 보정할 때는 고친 결과가 다른 지역과 시간대에서도 맞는지 확인합니다.
 
 지금은 이 일을 사람과 AI 에이전트가 함께 합니다. 겹침과 도로 점검 스크립트, 실제 사진과 같은 시점으로 찍어 비교하는 방법, 시뮬레이션 결과를 공공 통계와 맞대는 검증, 화면과 놀이를 고쳐 나가는 점검 반복이 그 도구입니다. 길게 보면 AI가 이 고리를 스스로 돌리고, 사람은 그 고침이 맞는지 확인하는 쪽으로 가려 합니다.
 
@@ -84,6 +90,12 @@ KO-OP는 처음부터 사람과 AI가 같이 만들고 있습니다.
 We want to build a simulator pushed as far as it will go, one that helps you understand yourself and understand the world.
 
 In a Korea rebuilt from public data, people go to work, shop, get lonely and find friends again. You slip into that world for a while and live someone's day, and along the way you learn two things: how this country actually runs, and what kind of choices you make inside it.
+
+### Finish the game first
+
+Walk through a neighborhood. Which shop draws you in? Who can you meet inside, what can you do together, and how will your choices change your next visit? If you lose your way or the controls fail at the door, fix that scene first.
+
+Streets and features change often during development. We play through the scenes we change and avoid running large simulations of commuting and other systems after every update. Once the game is complete, we will compare the models with real statistics and calibrate them together.
 
 ### The standard: realistic in everything, even in a game
 
@@ -129,7 +141,7 @@ So this world is less a finished product and more a creative work that keeps bei
 
 ### If it differs from reality, AI fixes it
 
-When the game differs from the real thing, it gets fixed. Not only the look. A wrong building color, road shape or shop sign is a bug, and so is a bus that runs off its real route, a citizen's day that does not match the real living population, or shop revenue and rents that drift from the statistics. Find the gap, fix it, measure again, find the next gap, and keep going without end.
+When the game differs from the real thing, it gets fixed. Not only the look. A wrong building color, road shape or shop sign is a bug, and so is a bus that runs off its real route, a citizen's day that does not match the real living population, or shop revenue and rents that drift from the statistics. During development we fix problems we encounter in play first. When we calibrate a model, we check whether the results hold in other places and at other times of day.
 
 Today people and AI agents do this together. The tools are overlap and road audits, same-viewpoint captures compared against real photos, validation of simulation output against public statistics, and a review loop that keeps polishing the screen and the play. In the long run we want AI to run this loop on its own, with people checking that each fix is right.
 

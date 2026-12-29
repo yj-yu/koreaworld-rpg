@@ -1,6 +1,6 @@
 // WebGPURenderer behind the calls the game makes on WebGLRenderer.
 // Three falls back to its own WebGL 2 backend when the browser has no WebGPU.
-import { Material, PMREMGenerator, RenderTarget, WebGPURenderer } from 'three/webgpu';
+import { Material, Object3D, PMREMGenerator, RenderTarget, WebGPURenderer } from 'three/webgpu';
 import { weakChip } from '../../public/lib/weak-chip.js';
 import './draw-lists.js';
 import { installVaryings } from './varyings.js';
@@ -31,7 +31,7 @@ const idleGL = canvas => new Proxy({ canvas, isContextLost: () => false, getPara
   get: (o, k) => k in o ? o[k] : typeof k === 'string' && k === k.toUpperCase() ? 0 : () => null,
 });
 
-const NO_HOOK = Material.prototype.onBeforeRender;
+const NO_HOOK = Material.prototype.onBeforeRender, { onBeforeShadow: NO_SHADE } = Object3D.prototype;
 let ready = null;
 // main.js draws with the renderer as soon as its module body runs.
 export const rendererReady = () => ready;
@@ -154,10 +154,21 @@ export class GameRenderer extends WebGPURenderer {
     try { this.drawObject(object, ...rest); } catch (e) { this.leaveOut(object, rest[3], e); }
   }
   drawObject(object, scene, camera, geometry, material, group, ...rest) {
-    if (scene.overrideMaterial?.isShadowPassMaterial) { if (object.customDepthMaterial) portShadow(object, material, this); }
+    if (scene.overrideMaterial?.isShadowPassMaterial) {
+      if (object.customDepthMaterial) portShadow(object, material, this);
+      // Lists of draws are chosen later, by themselves (draw-lists.js).
+      if (object.onBeforeShadow !== NO_SHADE && !object._multiDrawStarts) return this.drawShade(object, scene, camera, geometry, material, group, ...rest);
+    }
     // The port of thin lines asks for its value by itself (ports.js).
     else if (material.onBeforeRender !== NO_HOOK && !material.userData.thinLine) material.onBeforeRender(this, scene, camera, geometry, object, group);
     super.renderObject(object, scene, camera, geometry, material, group, ...rest);
+  }
+  // Three runs the hooks of the picture for shadows too, after onBeforeShadow, and so undoes what that chose: a plainer shape,
+  // or only what is near. WebGLRenderer does not, so they are out of the way here.
+  drawShade(object, ...rest) {
+    const names = ['onBeforeRender', 'onAfterRender'], had = names.map(k => Object.getOwnPropertyDescriptor(object, k));
+    for (const k of names) object[k] = Object3D.prototype[k];
+    try { super.renderObject(object, ...rest); } finally { names.forEach((k, i) => { if (had[i]) Object.defineProperty(object, k, had[i]); else delete object[k]; }); }
   }
   // One thing that cannot be drawn is left out. It used to end the whole picture for the visit: plain drawing at the lowest
   // look, and every shader built a second time. Many such things mean that something else is wrong, which the picture handles.

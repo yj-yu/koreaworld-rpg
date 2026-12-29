@@ -24,6 +24,7 @@ import { yardCircles } from './yard-circles.js';
 import { make as makeSchools } from './school-yards.js';
 import { TAKEN } from '../grounds/pitches/taken.js';
 import { plotRings } from '../grounds/plots/real.js';
+import { factoryRings } from '../grounds/factories/real.js';
 import { mappedPoints } from '../grounds/points/real.js';
 import { TERMINALS } from '../traffic-ext/terminals.js';
 // 역 광장 줄(ex 반경, station-plazas.js는 import 없음)
@@ -198,7 +199,7 @@ export function make(L) {
         mark(Mmin(ax, bx) - rr, Mmin(az, bz) - rr, Mmax(ax, bx) + rr, Mmax(az, bz) + rr, (x, z) => { const t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / L2)), ex1 = x - ax - t * dx, ez1 = z - az - t * dz; return ex1 * ex1 + ez1 * ez1 < rr * rr; });
       }
     }
-    // taken: 실측 운동장,코트,트랙 고리(public/grounds/pitches/taken.js, OSM ODbL)과 텃밭, 정원 고리(public/grounds/plots/real.js)도 같은 칸만 뺌(녹지 덩어리를 통째로 빼지는 않음)
+    // taken: 실측 운동장,코트,트랙 고리(public/grounds/pitches/taken.js, OSM ODbL)과 텃밭, 정원 고리(public/grounds/plots/real.js), 공장 마당 물건과 그 앞 화물차 길(public/grounds/factories/real.js)도 같은 칸만 뺌(녹지 덩어리를 통째로 빼지는 않음)
     // [BLDG-D 87] 뺄 다각형(exP: [[x, z, ...] 평면 배열]): 안이거나 변에서 EXP_D m 안인 칸(능역,사적 둘레, 아래 EX_POLYS)
     for (const Q of exP) markPolygon(Q, false);
     for (const Q of taken) markPolygon(Q, false, false);
@@ -864,7 +865,7 @@ export function make(L) {
           for (let i = 0; i < c.count; i++) { const x = A[i * 16 + 12], z = A[i * 16 + 14]; if (x >= X0 && x < X0 + 580 && z >= Z0 && z < Z0 + 580) trunks.push(x, z); }
         }
         const OG = o.manifest?.origin, terms = OG ? TERMINALS.map(t => [(t.lon - OG.lon) * OG.kx, (OG.lat - t.lat) * OG.kz]) : [];
-        const out = yield* placeSteps({ ...ctx, taken: yield* TAKEN.round(ctx), plots: yield* plotRings(ctx), cover: o.coverAt, ex: ex(ctx.tx, ctx.tz), parks: parks.concat(...[boxesRound, boxesOfStanding].map(f => f((ctx.tx + 0.5) * C0, (ctx.tz + 0.5) * C0, 450))), mk, trunks, lots: true, plazas: true, parkLights: true, terms, bare: true, rails: railQ(), exP, clipYards, formerBuildings, mapped: yield* mappedPoints(ctx) }), ud = scene?.userData;
+        const out = yield* placeSteps({ ...ctx, taken: yield* TAKEN.round(ctx), plots: [...yield* plotRings(ctx), ...yield* factoryRings(ctx)], cover: o.coverAt, ex: ex(ctx.tx, ctx.tz), parks: parks.concat(...[boxesRound, boxesOfStanding].map(f => f((ctx.tx + 0.5) * C0, (ctx.tz + 0.5) * C0, 450))), mk, trunks, lots: true, plazas: true, parkLights: true, terms, bare: true, rails: railQ(), exP, clipYards, formerBuildings, mapped: yield* mappedPoints(ctx) }), ud = scene?.userData;
         if (ud) {
           const A = ud.aptStalls ||= new Map();
           // [BLDG-A] V70 terminal coach bays as '#bays' (each { x, z, y, yaw, k: 11 }: traffic stands a coach there by the hour)

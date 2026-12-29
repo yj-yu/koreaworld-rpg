@@ -8,14 +8,15 @@
 //      in two lines, 2.3 m wide (sizes and colours from the same report of the 2022 rule; which of the two comes first is an estimate).
 //      It lies in the plane of the road, on bare road only: never in a junction, across a crossing, a stop bar, a speed hump or another marking.
 //      Signs keep 3 m from a crossing, so none stands in the tactile paving.
-//   Zone rectangles: public/data/school-zones.json (school ground from OSM plus 18 m, the same estimate the road shader uses).
+//   The road shader and these props share estimates from OSM school grounds and designated approach points.
+//   A designated point gives no fence line, parcel or exact limits of the protected road.
 //   Fences: classes 2 to 4, only along the school frontage (kerb point within 9 m of the school ground itself), pavements at least
 //   1.2 m wide, gaps of 4 m either side of any painted crossing or stop bar at shop doors (6 m around each real shop point) and a 2 m opening every 16 m, runs of 3 panels or more. Signs and markings: the
 //   points where classes 2 to 4 cross the zone edge. The real designated zone edges, fence runs and sign spots are not public
 //   data, so all positions are estimates.
 //   Drawing: fences one instanced mesh, signs one, markings one (+3 draw calls only near a school). Fence panels and sign posts are
 //   solid (rotated boxes in the collider extra list). Out of the main bundle (public/props-ext, loaded by sign-extras.js).
-import { watchZones } from '../lib/school-zones.js';
+import { watchZones, zoneIds } from '../lib/school-zones.js';
 import { restCanvas } from '../lib/canvas-rest.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
 import { groundFill, groundSnow, GROUND_NIGHT } from './road-covers.js';
@@ -168,7 +169,7 @@ export function createSchoolZone({ THREE }, scene) {
   // one zone's fences, signs and markings, computed once its chunks are in
   function zoneItems(i) {
     if (per.has(i)) return per.get(i);
-    const g = G(), st = g.streamer, coll = st.collider, z = Z[i], ext = Math.hypot(z[4], z[5]) + 10;
+    const g = G(), st = g.streamer, coll = st.collider, z = Z.at(i), ext = Math.hypot(z[4], z[5]) + 10;
     const ways = new Set();
     for (let tx = Math.floor((z[0] - ext) / 500); tx <= Math.floor((z[0] + ext) / 500); tx++) for (let tz = Math.floor((z[1] - ext) / 500); tz <= Math.floor((z[1] + ext) / 500); tz++) {
       if (!st.isChunkLoaded?.(tx, tz)) return null;
@@ -194,7 +195,8 @@ export function createSchoolZone({ THREE }, scene) {
     const t0 = performance.now(), had = runs.get(i) || new Map(); runs.set(i, had);
     for (const w of ways) {
       if (w.pts.some(p => inZone(z, p[0], p[1], -20)) || w.pts.some((p, k) => k && segD(z[0], z[1], w.pts[k - 1][0], w.pts[k - 1][1], p[0], p[1]) < ext)) {
-        let lines = had.get(w);
+        // A listed road is no evidence of a school frontage. Do not block the kerb.
+        let lines = i >= Z.approachStart ? [] : had.get(w);
         if (!lines) { if (had.size && performance.now() - t0 > 4) return null; had.set(w, lines = [-1, 1].flatMap(side => fenceRuns(w, side, q, paint, front))); }
         for (const run of lines) for (let k = 0; k + 1 < run.length; k++) {
           // a 2 m opening every 16 m so people can step off at cars and doors
@@ -294,8 +296,8 @@ totalEmissiveRadiance += ${GROUND_NIGHT('diffuseColor.rgb')};`);
       mark.name = 'school-markings'; mark.frustumCulled = false; mark.renderOrder = 1;
     }
     let nf = 0, ns = 0, nd = 0, cold = false;
-    for (let i = 0; i < Z.length; i++) {
-      const z = Z[i];
+    for (const i of zoneIds(Z, px, pz, R)) {
+      const z = Z.at(i);
       if ((z[0] - px) ** 2 + (z[1] - pz) ** 2 > R * R) continue;
       // a new zone's fences take several ms: past 4 ms in this call the rest wait for the quick retry (a moment later, same result)
       if (!per.has(i) && performance.now() - t0 > 4) { cold = true; more = 1; continue; }
@@ -334,8 +336,8 @@ totalEmissiveRadiance += ${GROUND_NIGHT('diffuseColor.rgb')};`);
     const g = G(), P = g?.st?.pos, st = g?.streamer;
     if (!P || !st?.roadsOfChunk || !st.collider?.kindAt) return;
     // a zone whose chunks were unloaded is computed again next time
-    for (const i of per.keys()) { const z = Z[i]; if (!st.isChunkLoaded?.(Math.floor(z[0] / 500), Math.floor(z[1] / 500))) per.delete(i); }
-    for (const i of runs.keys()) { const z = Z[i]; if (!st.isChunkLoaded?.(Math.floor(z[0] / 500), Math.floor(z[1] / 500))) runs.delete(i); }
+    for (const i of per.keys()) { const z = Z.at(i); if (!st.isChunkLoaded?.(Math.floor(z[0] / 500), Math.floor(z[1] / 500))) per.delete(i); }
+    for (const i of runs.keys()) { const z = Z.at(i); if (!st.isChunkLoaded?.(Math.floor(z[0] / 500), Math.floor(z[1] / 500))) runs.delete(i); }
     const k = Math.round(P.x / 60) + ',' + Math.round(P.z / 60) + ',' + (st.committedCount >> 3);
     if (k === key) return;
     key = k; more = 0;

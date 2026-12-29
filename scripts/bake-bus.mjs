@@ -9,12 +9,12 @@ import path from 'node:path';
 import { NO_BOARDING, PASS, placeStop } from './lib/bus-place.mjs';
 import { holidayServices } from '../tools/regional-transit/holiday-services.mjs';
 import { xz } from './lib/korea-cells.mjs';
-import { clean, minutes } from './bus/lib.mjs';
+import { clean } from './bus/lib.mjs';
+import { packedDays } from './bus/packed-days.mjs';
 import { EST, KINDS, TILE } from '../public/traffic-ext/bus-net.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), SRC = path.join(ROOT, 'data/bus/routes'), OUT = path.join(ROOT, 'public/bus');
 const args = process.argv.slice(2), CHECK = args.includes('--check'), ids = args.filter(a => !a.startsWith('--'));
-const day = d => !d ? 0 : typeof d[2] === 'number' ? [minutes(d[0]), minutes(d[1]), d[2]] : d.length > 3 ? d.map(minutes) : d.length === 3 ? [...d.map(minutes), -1] : [minutes(d[0]), minutes(d.at(-1)), d.length];
 // PASS: 거리만 재고 정류장으로는 싣지 않는다
 let bad = 0;
 export function bakeRegion(region) {
@@ -51,7 +51,8 @@ export function bakeRegion(region) {
       // The national archive summarizes both termini. As on the phone,
       // flag the time window as estimated even when the count is known.
       const est = (r.est || []).reduce((a, k) => a | EST[k], holiday ? EST.hours : 0);
-      for (const [t, p] of parts) t.r.push([slug + ':' + r.id, clean(r.no), KINDS.indexOf(r.kind), from, to, turn, est, day(r.wd), day(r.sat), day(r.sun ?? holiday), p]);
+      const [wd, sat, sun] = packedDays(holiday ? { ...r, sun: r.sun ?? holiday } : r, region);
+      for (const [t, p] of parts) t.r.push([slug + ':' + r.id, clean(r.no), KINDS.indexOf(r.kind), from, to, turn, est, wd, sat, sun, p]);
     }
   }
   return new Map([...[...T].map(([k, t]) => [`t_${k}.json`, JSON.stringify(tagStopAreas(region, { s: t.s, r: t.r }))]), ['index.json', JSON.stringify([...T.keys()].sort())]]);

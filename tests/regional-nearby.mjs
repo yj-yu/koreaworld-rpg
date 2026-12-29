@@ -20,7 +20,7 @@ const area = {
 };
 const bytes = arrayBuffer(compile([area], [sign, far]));
 const oldPage = bytes.slice(0);
-for (const format of [0x3142534b, 0x3242534b]) {
+for (const format of [0x3142534b, 0x3242534b, 0x3342534b]) {
   new DataView(oldPage).setUint32(0, format, true);
   assert.equal(attachBoards(local, [area], oldPage), local, 'Ignore cached pages from earlier grids');
 }

@@ -102,7 +102,10 @@ export function payload(root=publicRoot) {
   for (const [category,entry,file] of themes) {
     const base = view(category,[category+'.js'],[],home);
     const warm = home.concat(base);
-    const extra = view(category+'-more',['browse.js',entry],[file],warm);
+    // A delivery listing fetches its two optional imports with the pack.
+    // Include them in that view and in the cache inherited by the planner.
+    const listing = category === 'delivery' ? modules.get(entry).deferred : [];
+    const extra = view(category+'-more',['browse.js',entry,...listing],[file],warm);
     const planning = ['plan-sheet.js'];
     if (category==='delivery') planning.push('market-itinerary.js');
     view(category+'-plan',planning,[],warm.concat(extra));

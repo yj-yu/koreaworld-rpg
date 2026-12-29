@@ -19,8 +19,6 @@ export async function extend(key,signal,id) {
   return mod.extraRoutes(key,{id,signal});
 }
 
-// No promise cache. A closed sheet must release all parsed route packs.
-// A failed network request keeps the player's last checkpoint for a retry.
 export async function restore(pass,trip,sections,load=extend,{signal,valid}={}) {
   if (!trip) return true;
   const stale = () => signal?.aborted || (valid && !valid());

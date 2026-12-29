@@ -332,11 +332,14 @@ export function createPlanner(pack) {
   const services = routes.map(route => serviceFor(route, stops));
   let walk;
 
-  function board(stop, minute) {
+  function board(stop, minute, accept) {
     if (!validStop(stop, count) || !validTime(minute)) return [];
     const rows = [];
     for (let k = index.begin[stop]; k < index.begin[stop + 1]; k++) {
       const route = index.line[k];
+      // Check only this platform's indexed calls before computing times
+      // and sorting. A busy county terminal can have hundreds of calls.
+      if (accept && !accept(routes[route], index.position[k])) continue;
       rows.push(boardEntry(route, index.position[k], services[route], Math.ceil(minute)));
     }
     return rows.sort((a, b) => (a.depart ?? Infinity) - (b.depart ?? Infinity)

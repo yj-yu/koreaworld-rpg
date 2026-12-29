@@ -26,6 +26,7 @@ import { OUTFITS, TONES } from '../public/countryside/people/dress.js';
 import { FIGURES, FIGURE_NAMES, shapeOf } from '../public/countryside/people/figures.js';
 import { TASKS, TASK_NAMES, posesOf } from '../public/countryside/people/poses.js';
 import { CORNERS, FAR, LINES, PER_ROW, placeOf, shapeAt, shapeTexels, shapes } from '../public/countryside/people/shapes.js';
+import { handAt, reachFor } from '../public/countryside/people/skeleton.js';
 import { FINE, MOST, SEEN, choose, fill } from '../public/countryside/people/slots.js';
 import { ROLES, person } from '../public/countryside/people/tasks.js';
 import { FARAWAY, byKey, checkBodies, checkLooks, checkPoses, checkTools, checkWalks, farmsOf, feetOn, landOn, local, middle, pass, posed, visit, world } from './lib/country-people.mjs';
@@ -486,4 +487,28 @@ for (const [when, hour] of [['2027-05-25', 1], ['2027-09-15', 10], ['2027-02-07'
   const [a, b] = [{ ...await full.run(...middle, 12) }, { ...await weak.run(...middle, 12) }];
   assert(a.triangles <= 9000 && b.triangles <= 4500 && b.triangles > 0, JSON.stringify([a, b]));
 }
+
+// Two searches can yield between starts. Neither can borrow the caller's
+// joint array or replace the first result when the other hand is solved.
+{
+  const pose = posesOf(TASK_NAMES[0])[0];
+  const from = Object.freeze([.5, .15, .5]);
+  const goal = Object.freeze([.28, 1.2, .35]);
+  const finish = search => {
+    let step;
+    do step = search.next(); while (!step.done);
+    return step.value;
+  };
+  const left = reachFor(pose, 1, goal, from);
+  left.next();
+  const right = finish(reachFor(pose, -1, goal, from));
+  const first = finish(left);
+  assert.deepEqual(first, finish(reachFor(pose, 1, goal, from)));
+  for (const [side, result] of [[1, first], [-1, right]]) {
+    const palm = handAt(pose, side, result.arm);
+    assert.equal(result.off, Math.hypot(...palm.map((v, i) => v - goal[i])));
+    assert.notEqual(result.arm, from);
+  }
+}
+
 console.log(`[OK] countryside people: ${Object.keys(ROLES).length} roles, ${FIGURE_NAMES.length} figures, ${Object.keys(TASKS).length} tasks`);

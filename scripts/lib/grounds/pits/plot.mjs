@@ -71,8 +71,8 @@ export function meet(a, b, m = APART) {
   return true;
 }
 
-/** taken(x, z): something else of the game stands there. relief: see relief.mjs, or null for ground taken as level */
-export function createPlot({ ring, relief = null, taken = () => null }) {
+/** taken(x, z): something else of the game stands there. within(x, z): inside the outline, for a quicker answer about a large one. relief: see relief.mjs, or null for ground taken as level */
+export function createPlot({ ring, relief = null, taken = () => null, within = (x, z) => inside(x, z, ring) }) {
   const boxes = [];
   const known = new Map();
   const near = new Map();
@@ -86,7 +86,7 @@ export function createPlot({ ring, relief = null, taken = () => null }) {
   /** Inside the outline and nothing of the game there */
   const open = (x, z) => {
     const k = Math.round(x) + ',' + Math.round(z);
-    if (!known.has(k)) known.set(k, inside(x, z, ring) && !taken(x, z) && isFree(x, z, GAP + .7)); // .7: the place asked for lies up to that far away
+    if (!known.has(k)) known.set(k, within(x, z) && !taken(x, z) && isFree(x, z, GAP + .7)); // .7: the place asked for lies up to that far away
     return known.get(k);
   };
   /** Metres between the highest and the lowest ground under a box */

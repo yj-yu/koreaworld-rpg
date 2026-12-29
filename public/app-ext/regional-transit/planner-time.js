@@ -1,4 +1,4 @@
-import { metersBetween } from './planner-walk.js';
+import { metersBetween, segmentMeters } from './planner-walk.js';
 
 const DAY = 1440;
 
@@ -46,19 +46,28 @@ function offsets(route, stops) {
         !times.every((t, i) => validMinute(t) && (!i || t >= times[i - 1]))) {
       throw new RangeError('Invalid regional stop offsets');
     }
-    return Uint16Array.from(times);
+    // The validated offsets never decrease. Only the final minute determines width.
+    return times[times.length - 1] <= 255 ? Uint8Array.from(times) : Uint16Array.from(times);
   }
   // Estimate from consecutive stops at 24 km/h (32 outside towns), with a
   // short dwell time and a detour factor. Round cumulative travel time to
   // avoid charging a full minute of rounding at every stop.
   const speed = route.kind === 'rural' || route.kind === '농어촌' ? 32 : 24;
-  const values = new Uint16Array(sequence.length);
+  let values = new Uint8Array(sequence.length);
   let elapsed = 0;
   for (let i = 1; i < sequence.length; i++) {
-    const meters = metersBetween(stops[sequence[i - 1]], stops[sequence[i]]);
+    const a = sequence[i - 1], b = sequence[i], p = stops.positions;
+    const meters = p ? segmentMeters(p[2 * a], p[2 * a + 1], p[2 * b], p[2 * b + 1])
+      : metersBetween(stops[a], stops[b]);
     elapsed += Math.max(1, 0.33 + meters * 1.2 * 0.06 / speed);
     if (!Number.isFinite(elapsed) || Math.ceil(elapsed) >= DAY) {
       throw new RangeError('Regional trip exceeds one day');
+    }
+    // Widen once, before rounding a long trip past the byte boundary.
+    if (elapsed > 255 && values instanceof Uint8Array) {
+      const wide = new Uint16Array(sequence.length);
+      wide.set(values);
+      values = wide;
     }
     values[i] = Math.ceil(elapsed);
   }

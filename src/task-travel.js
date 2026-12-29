@@ -25,7 +25,7 @@ export function taskTravel(map, st, io) {
   function fly(t) {
     io.takeoff();
     const g = t.goal;
-    const end = t.door || t;
+    const end = t.door?.landing || t.door || t;
     io.fly.start({ x:end.x, z:end.z, label:g.targetName || g.name || g.label, task:true, apron:!!t.door });
     t.flight = io.fly.dest;
   }

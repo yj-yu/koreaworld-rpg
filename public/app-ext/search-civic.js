@@ -1,6 +1,6 @@
 // Loaded on demand. Reuse the coverage mask, in-flight downloads and
 // nine-tile LRU used by the regional civic simulation.
-import { civicKinds } from './search-civic-query.js';
+import { civicKinds, parkTypes } from './search-civic-query.js';
 
 export { civicKinds };
 
@@ -31,6 +31,12 @@ export async function civicSearch(q, pos, manifest, signal, assetUrl) {
     const { nearbyPlaces } = await import('./regional/nearby.js');
     if (signal?.aborted) return [];
     try {
+      if (kind.endsWith('공원')) {
+        const type = parkTypes.indexOf(kind) + 1;
+        const rows = await nearbyPlaces('park', { x, z }, seoul, signal, assetUrl, manifest, type);
+        for (const row of rows) row[1] = kind;
+        return rows;
+      }
       return await nearbyPlaces(kind, { x, z }, seoul, signal, assetUrl, manifest);
     } catch (error) {
       if (signal?.aborted) return [];

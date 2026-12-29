@@ -1,3 +1,4 @@
+import { mapCard, mapResults, PAGE } from './map-goal.js';
 import { directory, plan } from './load.js';
 import { form, picker, results, stationList, tr } from './views.js';
 import { departureView, otherStops } from './departures.js';
@@ -21,7 +22,8 @@ export function create(ui) {
     const time = gameTime(ui.date(), ui.gameHour());
     if (state.minute === time.minute && state.weekday === time.weekday) return;
     Object.assign(state, time, { results: null, options: null, index: 0, board: null, trip: null });
-    if (page === 'board' || page === 'results' || page === 'local') {
+    state.mapSearch = null;
+    if (page === 'board' || page === 'results' || page === 'local' || page === 'mapResults') {
       state.signs = null;
       page = 'home';
     }
@@ -34,7 +36,7 @@ export function create(ui) {
     clearTimeout(timeout);
     task?.abort();
     task = null;
-    if (page === 'loading' || page === 'error') page = state.results ? 'results' : 'home';
+    if (page === 'loading' || page === 'error') page = state.mapSearch ? 'mapResults' : state.results ? 'results' : 'home';
     retry = null;
   }
   function show(key) {
@@ -70,19 +72,71 @@ export function create(ui) {
     }
     if (page === 'portStops') { state.signs = null; show('ports'); return true; }
     if (page === 'ports' && state.port != null) { actions.port(null); return true; }
+    if (page === 'mapResults') {
+      if (state.mapSearch.onward) {
+        state.mapSearch.onward = null;
+        show('mapResults');
+      } else if (state.mapSearch.selected) {
+        state.mapSearch.selected = null;
+        show('mapResults');
+      } else if (state.mapSearch.comparison) actions.allStops();
+      else actions.editGoal();
+      return true;
+    }
     const prev = page;
     cancel();
     if (!data) return false;
     if (prev === 'results') state.results = null;
     state.signs = null;
     state.board = null;
-    show(state.results ? 'results' : 'home');
+    show(state.mapSearch ? 'mapResults' : state.results ? 'results' : 'home');
     return true;
   }
   const actions = {
     back, nearest() { nearest(); show('home'); },
     now() { now(); show('home'); },
     sources() { show('sources'); },
+    around(goal) {
+      const { from, minute, weekday, transfers, maxWalk } = state;
+      const single = !transfers || !maxWalk;
+      const mode = single ? (from >= data.modes[1].base ? 'rail' : 'coach') : 'any';
+      const query = { from, minute, weekday, transfers, maxWalk, mode, goal: { x: goal.x, z: goal.z } };
+      const inRange = data.stops.some(([, x, z], id) => id !== from &&
+        (!single || (id >= data.modes[1].base) === (mode === 'rail')) && Math.hypot(x - goal.x, z - goal.z) <= 30000);
+      request(signal => inRange ? plan(data, query, signal) : Promise.resolve([]), matches => {
+        state.mapSearch = { goal, matches, count: PAGE, byTime: false };
+        show('mapResults');
+      });
+    },
+    compareBuses() {
+      const search = state.mapSearch;
+      request(async signal => {
+        const { compareBuses } = await import('./onward.js');
+        return compareBuses(stationList(data, ui), search, state.weekday, { signal, assetUrl: ui.assetUrl });
+      }, result => {
+        search.comparison = result;
+        show('mapResults');
+      });
+    },
+    allStops() { state.mapSearch.comparison = null; show('mapResults'); },
+    onward() {
+      const { goal, selected } = state.mapSearch;
+      const station = stationList(data, ui)[selected.to];
+      request(async signal => {
+        const { onward, localResults } = await import('./onward.js');
+        const rides = selected.bus ?? await onward(station, goal, state.weekday, selected.journey.arrive,
+          { signal, assetUrl: ui.assetUrl });
+        return { ...rides, render: localResults };
+      }, result => {
+        state.mapSearch.onward = result;
+        show('mapResults');
+      });
+    },
+    inspectStop(match) { state.mapSearch.selected = match; show('mapResults'); },
+    sortStops() { state.mapSearch.byTime = !state.mapSearch.byTime; show('mapResults'); },
+    moreStops() { state.mapSearch.count += PAGE; show('mapResults'); },
+    editGoal() { state.mapSearch = null; show('home'); },
+    useStop() { state.to = state.mapSearch.selected.to; actions.editGoal(); },
     swap() { [state.from, state.to] = [state.to, state.from]; show('home'); },
     pick(key) { state.pick = key; state.count = 12; state.text = ''; show('pick'); },
     navigate({ name, x, z }) { ui.setNav({ name, x, z }); ui.close(); },
@@ -262,6 +316,7 @@ export function create(ui) {
         btn(page === 'portStops' ? tr('항구로 돌아가기', 'Back to port') : tr('경로로 돌아가기', 'Back to trip'), back));
     }
     const list = stationList(data, ui);
+    if (page === 'mapResults') return mapResults(list, state, ui, actions);
     if (page === 'journal') return journalScreen(state.log, list, state, ui, actions);
     if (page === 'ports') return harbourScreen(state.ports, list, state, ui, actions);
     if (page === 'board') return departureView(list, state, ui, actions);
@@ -270,7 +325,7 @@ export function create(ui) {
     if (page === 'pick') return card(tr('역과 터미널', 'Stations and terminals'),
       '<label class=ph-filter data-station-search><input type=search maxlength=60 placeholder="' +
       tr('이름 또는 초성', 'Station name') + '" value="' + esc(state.text) + '"></label><div data-choices></div>');
-    return form(list, state, ui, actions);
+    return form(list, state, ui, actions) + mapCard(ui, actions);
   }
   return {
     render: () => '<div data-intercity>' + body() + '</div>', back,

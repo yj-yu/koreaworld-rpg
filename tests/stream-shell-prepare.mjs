@@ -149,6 +149,47 @@ assert.deepEqual(values.get(0), new Uint32Array([0, 1, 2]));
 pool.free(terr1);
 pool.free(terrStep.value);
 
+// Mix tightly sampled patches with a sparse outer grid. A long row used
+// to cross the view edge. Keep every face and its winding, even where
+// the last row takes the tile past 65,535 vertices.
+{
+  const n = 256, w = n + 1, pos = new Float32Array(w*w*3), idx = new Uint32Array(n*n*6);
+  for (let z = 0, k = 0; z <= n; z++) for (let x = 0; x <= n; x++) {
+    const p = z*w+x;
+    pos[p*3] = (x-n/2) * (x < n/2 ? .25 : 1.75);
+    pos[p*3+1] = (x+z)%5;
+    pos[p*3+2] = z <= n/2 ? z/8 : 16 + (z-n/2)*1.875;
+    if (x === n || z === n) continue;
+    idx[k++] = p; idx[k++] = p+w; idx[k++] = p+1;
+    idx[k++] = p+1; idx[k++] = p+w; idx[k++] = p+w+1;
+  }
+  const task = pool.prepare('terrain', material, true, false, { pos, idx, bs: [96,2,128,200] }, new Object3D(), true);
+  let step, slices = 0;
+  while (!(step = task.next()).done) slices++;
+  const tile = step.value, { runs: F, firsts: U, vs } = tile, order = tile.q.at(-1)[2];
+  assert.ok(slices > 100);
+  const seen = new Uint8Array(n*n*2);
+  let end = 0, drawn = 0;
+  for (let o = 0; o < F.length; o += 8) {
+    assert.equal(U[o+3], end);
+    if (F[o] < 0) drawn += U[o+7];
+    end += U[o+7];
+    for (let i = U[o+3]; i < end; i += 3) {
+      const half = +(order[i+1]-order[i] === n), p = order[i]-vs-half;
+      const face = (p-Math.floor(p/w))*2 + half;
+      assert.equal(seen[face]++, 0);
+      for (let j = 0; j < 3; j++) {
+        const v = order[i+j]-vs;
+        assert.equal(v, idx[face*3+j]);
+        for (let k = 0; k < 3; k++) assert.ok(F[o+k] <= pos[3*v+k] && pos[3*v+k] <= F[o+k+4]);
+      }
+    }
+  }
+  assert.equal(end, idx.length);
+  assert.equal(drawn, idx.length/2, 'the remaining half of the faces is outside the view');
+  pool.free(tile);
+}
+
 // Two tiles often need the same index size before the next draw.
 {
   const add = (n = 3) => {

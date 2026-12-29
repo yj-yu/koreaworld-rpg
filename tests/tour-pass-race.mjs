@@ -27,13 +27,14 @@ globalThis.setInterval = () => ({ unref() {} });
 const entry = { id: 'district:' + districtRows()[0][0], got: [0] };
 const { createCityDiscovery, STORE_KEY } = await import('../public/journey/city-discovery.js');
 let persisted;
-function game(save) {
+const toXZ = (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950];
+function game(save, map = {}) {
+  persisted = undefined;
   globalThis.localStorage = {
     getItem: k => k === STORE_KEY ? JSON.stringify(save) : null,
     setItem(k, value) { if (k === STORE_KEY) persisted = JSON.parse(value); },
   };
-  const toXZ = (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950];
-  return createCityDiscovery({ toXZ, G: { map: {} } });
+  return createCityDiscovery({ toXZ, G: { map } });
 }
 
 const resumed = game({ tour: { active: entry }, passTrip: { id: 'prior' } });
@@ -111,4 +112,54 @@ assert.ok((await replace.importCode(incoming, 'replace')).ok);
 assert.equal(persisted.tour.active.id, city.id);
 assert.equal(persisted.passTrip, undefined);
 hooks.deregister();
+
+// Reverse the race: an outing is still restoring when a city tour starts.
+// Use the actual pass and pack. Even a fetch that ignores cancellation
+// must not republish the old pin after the new tour has already stopped.
+const gw = JSON.parse(readFileSync(new URL('../public/journey/regional-pass/outings/gw.json', import.meta.url)));
+const [id,,, stops] = gw.find(row => row[0] === 'gw-cheorwon-market');
+const checkpoint = toXZ(...stops[1].slice(2));
+try {
+  for (const timing of ['before', 'pending', 'offline', 'invalid']) {
+    const requested = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    globalThis.fetch = async (url, {signal}) => {
+      requested.resolve(signal);
+      await response.promise;
+      return {ok:timing !== 'offline', json:async () => gw};
+    };
+    const map = {};
+    const session = game({passTrip:{category:'outings', id, index:1}}, map);
+    const signal = await requested.promise;
+    const finish = async () => {
+      response.resolve();
+      await new Promise(resolve => setImmediate(resolve));
+    };
+    if (timing === 'before' || timing === 'offline') await finish();
+    if (timing === 'invalid') {
+      assert.equal(session.startTour('invalid'), null);
+      assert.equal(signal.aborted, false);
+      await finish();
+      assert.equal(map.dest.label, stops[1][0]);
+      session.checkTour(...checkpoint);
+      assert.equal(persisted.passTrip.index, 2);
+      continue;
+    }
+    const target = '강원 강릉시';
+    assert.ok(session.startTour(target));
+    assert.equal(persisted.tour.active.id, target);
+    assert.equal(persisted.passTrip, undefined, timing);
+    session.stopTour();
+    if (timing === 'pending') {
+      assert.ok(signal.aborted);
+      await finish();
+    }
+    assert.equal(map.dest, null, timing);
+    session.checkTour(...checkpoint);
+    assert.equal(persisted.passTrip, undefined, timing);
+    assert.equal(map.dest, null, timing);
+  }
+} finally {
+  globalThis.fetch = fetchBefore;
+}
 console.log('[PASS] pending district restore, pass exclusion and imported tour progress');

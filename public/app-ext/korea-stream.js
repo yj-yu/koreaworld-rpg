@@ -5,10 +5,10 @@
 // [BLDG-A] V90 mountain sites (public/props/mountain-sites-drop.js, scripts/bake-mountain-sites.mjs: OSM points, 0.6 KB): pavilion boxes left out
 //   (public/props/mountain-sites.js draws the pavilions), tall boxes by summit transmitter masts made low equipment houses
 //   (MOUNTAIN_DROP, MOUNTAIN_LOWER come in the deps: app-ext modules import nothing from the bundle)
-import { catalogueLayers } from './catalogue-layers.js';
+import { catalogueLayers, packTerraces } from './catalogue-layers.js';
 import earcut from './earcut.js';
 import { hillHome, hillTile, hillView } from '../structs/hill-paint.js';
-import { groundOf, coverGround, dressTile, lotOf, schoolRaster, copySchoolGround } from './campus-ground.js';
+import { groundOf, coverGround, dressTile, lotOf, schoolRaster, packedSchoolRaster, copySchoolGround } from './campus-ground.js';
 import { beachGround, MARGIN as BEACH_M } from './beach-ground.js';
 import { BEACHES as SHORE_BEACHES, OVER_SEA, overSea, coastPines, jangsa } from './shore-edits.js';
 import { tablesFor, indexRows, freshIn, fitBases } from '../traffic-ext/base-rows.js';
@@ -265,7 +265,7 @@ export const YEONGJU_DEM = [
 ];
 
 export default function make(__lib) {
-const { MOUNTAIN_DROP, MOUNTAIN_LOWER, DataTexture, CHUNK_SIZE, TERRAIN_TILE_SIZE, chunkOrigin, chunkCoord, rnd, COVER_COL, encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE, REGIONAL_ROUTED, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex, regionPack, crossedRoof, tileFiles, waitForMap, firstFile, crossingIndex, crossingSlot, nearDMZ, pip, segProj, sampleTri, heightAt, coverAt, getCachedT, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS, Dist, decodeDemPatches, patchHeight } = __lib;
+const { MOUNTAIN_DROP, MOUNTAIN_LOWER, DataTexture, CHUNK_SIZE, TERRAIN_TILE_SIZE, chunkOrigin, chunkCoord, rnd, COVER_COL, encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE, REGIONAL_ROUTED, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex, regionPack, crossedRoof, tileFiles, waitForMap, firstFile, firstAtlas, crossingIndex, crossingSlot, nearDMZ, pip, segProj, sampleTri, heightAt, coverAt, getCachedT, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS, Dist, decodeDemPatches, patchHeight } = __lib;
 const { detectSeoulDistrictStrict, heroLandmarkExclusion, overlapsHeroLandmark } = Dist;
 // The page may have asked for a file of the first tiles already (src/streamer.js firstRegion).
 const first = async u => { const b = await firstFile?.(u); return b ? new Response(b) : null; };
@@ -745,8 +745,18 @@ function flatLowHan(n, cell, x0, z0, cover, heights) {
 const RIM_KEEP = 30, RIM_FADE = 100;
 function keepRims(tx, tz, n, pads, cut) {
   const S = new Set(), r = (RIM_KEEP + RIM_FADE) / 10, T = TERRAIN_TILE_SIZE / 10;
-  for (const [x, z, q, cells, , wet = [], sand = [], level, paint = [], cutOnly] of pads) if (level != null && !cutOnly && Math.abs(x - tx) < 2 && Math.abs(z - tz) < 2)
-    for (const L of [cells, wet, sand, paint]) for (const [o] of L) { const i = (q + o) % n + (x - tx) * T, j = Math.floor((q + o) / n) + (z - tz) * T; if (i > -r && j > -r && i < n + r && j < n + r) S.add(i * 1e4 + j); }
+  for (const row of pads) {
+    if (row[7] == null || row[9] || Math.abs(row[0] - tx) >= 2 || Math.abs(row[1] - tz) >= 2) continue;
+    const [x, z, q, cells, , wet = [], sand = [], , paint = []] = row;
+    for (const list of [cells, wet, sand, paint]) {
+      const packed = list instanceof Int16Array;
+      for (let k = 0; k < list.length; k += packed ? 2 : 1) {
+        const key = q + (packed ? list[k] : list[k][0]);
+        const i = key % n + (x - tx) * T, j = Math.floor(key / n) + (z - tz) * T;
+        if (i > -r && j > -r && i < n + r && j < n + r) S.add(i * 1e4 + j);
+      }
+    }
+  }
   if (!S.size) return;
   const P = [...S].map(k => { const i = Math.round(k / 1e4); return [i, k - i * 1e4]; }).filter(([i, j]) => !(S.has((i + 1) * 1e4 + j) && S.has((i - 1) * 1e4 + j) && S.has(i * 1e4 + j + 1) && S.has(i * 1e4 + j - 1)));
   for (let q = 0; q < n * n; q++) if (cut[q]) {
@@ -755,11 +765,15 @@ function keepRims(tx, tz, n, pads, cut) {
   }
 }
 function terracePads(tx, tz, heights, cover, noDem, pads) {
-  for (const [x, z, q, cells, needsDem, wet = [], sand = [], level, paint = [], cutOnly] of pads) {
-    if (tx !== x || tz !== z || cover[q] === 3 || (needsDem && noDem[q])) continue;
+  for (const row of pads) {
+    if (tx !== row[0] || tz !== row[1]) continue;
+    const [, , q, cells, needsDem, wet = [], sand = [], level, paint = [], cutOnly] = row;
+    if (cover[q] === 3 || (needsDem && noDem[q])) continue;
     // A site across several tiles brings one level for all: measured from a cell in each tile, their shared edge would tear open.
     const y = level ?? heights[q];
-    for (const [offset, rise] of cells) {
+    const packed = cells instanceof Int16Array;
+    for (let i = 0; i < cells.length; i += packed ? 2 : 1) {
+      const offset = packed ? cells[i] : cells[i][0], rise = packed ? cells[i + 1] : cells[i][1];
       const k = q + offset, target = y + rise * .1;
       if (cover[k] !== 3 && (!cutOnly || !noDem[k] && heights[k] > target)) heights[k] = target;
     }
@@ -1304,9 +1318,14 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
   // Build a complete catalogue before publishing it. A bad pattern or
   // truncated list must leave the old region and place arrays untouched.
   const loadAtlas = tileFiles(1, async (_, signal) => {
-    const r = await first(KOREA_ATLAS_URL) || await fetch(assetUrl(KOREA_ATLAS_URL), { signal });
-    if (!r.ok) throw Error('Missing map catalogue');
-    const at = await r.json();
+    const bytes = await firstFile?.(KOREA_ATLAS_URL);
+    let at;
+    if (bytes) at = firstAtlas ? firstAtlas(bytes) : JSON.parse(new TextDecoder().decode(bytes));
+    else {
+      const r = await fetch(assetUrl(KOREA_ATLAS_URL), { signal });
+      if (!r.ok) throw Error('Missing map catalogue');
+      at = await r.json();
+    }
     if (!at || ![at.mTiles, at.rTiles, at.xwTiles, at.regions].some(Array.isArray))
       throw Error('Invalid map catalogue');
     const layers = catalogueLayers([at.mTiles, at.lcTiles, at.sgTiles, at.rTiles, at.xwTiles]);
@@ -1321,6 +1340,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
       return { name, sub, kind, lat, lon, x, z };
     });
     const C = at.cfg;
+    packTerraces(C?.pads);
     if (C) {
       const hanok = C.hanok.filter(c => !c[3]).map(([la, lo, r]) => [...toXZ(la, lo), r * r]);
       const precinct = C.hanok.filter(c => c[3]).map(([la, lo, r, kind, paved]) => [...toXZ(la, lo), r, kind, paved]);
@@ -1443,17 +1463,33 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
   // ESA WorldCover 2021 (CC BY 4.0) has 40 m cells and an optional sea
   // bitmap (build-korea-landcover.py, build-korea-sea.mjs). Sentinel-2
   // school and pitch classes use 10 m cells (build-korea-school-grounds.py).
-  const groundFiles = school => tileFiles(school ? 6 : 12, async (mk, signal) => {
-    const file = school ? `korea/sg_${mk}.bin` : `korea/lc_${mk}.bin`;
-    const r = await first(file) || await fetchR(assetUrl(file), signal, 240);
+  const inflateGround = async r => {
     if (!r.ok) throw Error('Missing ground map');
     const stream = new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    const u8 = new Uint8Array(await new Response(stream).arrayBuffer()), dv = new DataView(u8.buffer);
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  };
+  const groundFiles = school => tileFiles(school ? 6 : 12, async (mk, signal) => {
+    const [gx, gz] = mk.split('_').map(Number);
+    const version = school && globalThis.document?.documentElement?.dataset?.sg;
+    if (version && /^[a-f0-9]{12}$/.test(version)) {
+      // The build publishes these beside the page, even with split assets.
+      // A tab kept across a deployment may refer to an expired generation.
+      const url = new URL(`korea/sp${version}_${mk}.bin`, document.baseURI).href;
+      try {
+        const r = await first(url) || await fetch(url, { signal });
+        const raster = packedSchoolRaster(await inflateGround(r));
+        return { gx, gz, n: 1600, cell: 10, raster };
+      } catch (error) {
+        if (signal?.aborted) throw error;
+      }
+    }
+    const file = school ? `korea/sg_${mk}.bin` : `korea/lc_${mk}.bin`;
+    const r = await first(file) || await fetchR(assetUrl(file), signal, 240);
+    const u8 = await inflateGround(r), dv = new DataView(u8.buffer);
     const n = school ? 1600 : 400, cell = school ? 10 : 40, size = 8 + n * n;
     if ((u8.length !== size && (school || u8.length !== size + n * n / 8)) ||
         dv.getUint32(0, true) !== (school ? 0x47534b53 : 0x434c4b53) ||
         dv.getUint16(4, true) !== n || dv.getUint16(6, true) !== cell) throw Error('Invalid ground map');
-    const [gx, gz] = mk.split('_').map(Number);
     return school ? { gx, gz, n, cell, raster: schoolRaster(u8) } : { gx, gz, n, cell, u8 };
   });
   const coverFiles = groundFiles(false), schoolFiles = groundFiles(true);
@@ -2839,10 +2875,10 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
     setGroundFill: hex => { gHex = hex; horizon?.mat?.emissive.setHex(hex); hills?.light(hex); north?.relief?.light(hex); },
     buildTerrain, dressTile, lotOf, buildChunk, roofCaps, shopFronts, recovered, crossings: getCrossings, krSigns, krPublic, patchChunk, detectRegion,
     getLakeData: (tx, tz) => lruG(lakeC, `${tx},${tz}`) || null,
-    roadNamesAt, boresOf, decksOf: deckSurvey.of, clearTrack: trackside.clear, groundAt: (x, z) => mouthGround([x, z]), clearPlazas: b => { plazas.clearTrees(b); coastPines(b); }, onPlazas: plazas.at, walksOf: walkSurvey.of, tunnelsNear, get nameRev() { return vectorMap.nameRev; },
+    roadNamesAt, boresOf, decksOf: deckSurvey.of, clearTrack: trackside.clear, groundAt: (x, z) => mouthGround([x, z]), clearPlazas: b => { plazas.clearTrees(b); coastPines(b); }, onPlazas: plazas.at, walksOf: walkSurvey.of, overpassOf: walkSurvey.overpass, tunnelsNear, get nameRev() { return vectorMap.nameRev; },
     hasLakeEntry: (tx, tz) => lakeC.has(`${tx},${tz}`),
     demMissed: (tx, tz) => demMiss.has(`${tx},${tz}`), demWait,
   };
 }
-return { fitRoadGround, decodeBuildingSlot, terrainBounds, KOREA_ATLAS_URL, KOREA_OVERVIEW_URL, BUMP_FLAT, BUMP_R, DEM_RETRY_MS, NO_SEOUL_SIGN, JEJU_BOX, krSigns, NO_GLASS, krPublic, missingBuildings, ringRow, scanInside, PED_WAYS, PED_NEAR, pedWay, REGIONAL_BLDG_CAP, computeLakeLevel, clipTriRect, triangulateLakePoly, decodeMVT, lcWarp, SMOOTH_FLOOD, FOLK_GROUND, folkGround, folkLanes, folkYards, yardGround, terracePads, smoothRiver, STREAM_DEPTH, carveStreams, fillPits, shoreSand, minorRoadsFill, clearLaneStalls, nodeRoads, roadReach, createKoreaStreamer, BUMP_OFF, BUMP_S, BUMP_H, BUMP_REL, BUMP_M, BUMP_MAX, BUMP_COV, massCut, DEM_RETRY_MAX, DEM_PATCHES_URL, DEM_TIMEOUT_MS, JEJU_OLD, JEJU_LOW_H, JEJU_ROOF, PED_W, PED_STEP, PED_MIN, PED_COS, SMOOTH_EDGE, STREAM_SLACK, STREAM_BANK_R, STREAM_ROAD_M, KOREA_WORLD_BOUNDS };
+return { fitRoadGround, decodeBuildingSlot, terrainBounds, KOREA_ATLAS_URL, KOREA_OVERVIEW_URL, BUMP_FLAT, BUMP_R, DEM_RETRY_MS, NO_SEOUL_SIGN, JEJU_BOX, krSigns, NO_GLASS, krPublic, missingBuildings, ringRow, scanInside, PED_WAYS, PED_NEAR, pedWay, REGIONAL_BLDG_CAP, computeLakeLevel, clipTriRect, triangulateLakePoly, decodeMVT, lcWarp, SMOOTH_FLOOD, FOLK_GROUND, folkGround, folkLanes, folkYards, yardGround, keepRims, terracePads, smoothRiver, STREAM_DEPTH, carveStreams, fillPits, shoreSand, minorRoadsFill, clearLaneStalls, nodeRoads, roadReach, createKoreaStreamer, BUMP_OFF, BUMP_S, BUMP_H, BUMP_REL, BUMP_M, BUMP_MAX, BUMP_COV, massCut, DEM_RETRY_MAX, DEM_PATCHES_URL, DEM_TIMEOUT_MS, JEJU_OLD, JEJU_LOW_H, JEJU_ROOF, PED_W, PED_STEP, PED_MIN, PED_COS, SMOOTH_EDGE, STREAM_SLACK, STREAM_BANK_R, STREAM_ROAD_M, KOREA_WORLD_BOUNDS };
 }

@@ -43,7 +43,7 @@
 // dispatch.front(base) -> [[e, s, d], ...]   the road spots nearest to a station (d m away), both directions
 // dispatch.startAt(kind, x, z, { max, len }) -> { e, s, x, z, base } | null   a free road spot out of sight at the nearest station, for spawnAgent's at = [e, s]
 // dispatch.why after a null: 'busy' (all vehicles out), 'road' (no road near the place, or none leads there), 'wait' (try again in a few seconds)
-import { createBases } from './bases.js';
+import { createBases, nearbyBases } from './bases.js';
 import { createStrength } from './strength.js';
 import { createBypass } from './bypass.js';
 import { createKerb } from './kerb.js';
@@ -215,11 +215,12 @@ export function createDispatch(c) {
   }
   /** 길로 이어지지 않은 섬(자료의 islands 상자). 뭍은 undefined: 섬과 뭍 사이로는 차를 보내지 않는다 */
   const isle = (x, z) => isles.find(({ box: [a, b, d, e] }) => x > a && x < d && z > b && z < e);
-  const basesNear = (kind, x, z, max = Infinity, here = isle(x, z)) => [kind].flat().flatMap(k => DB?.[k] || []).filter(b => !isles.length || isle(b.x, b.z) === here).map(b => [hypot(b.x - x, b.z - z), b]).filter(b => b[0] <= max).sort((a, b) => a[0] - b[0]);
+  const basesNear = (kind, x, z, max = Infinity, limit, available) =>
+    nearbyBases(DB, kind, x, z, max, isle, limit, available);
   const force = createStrength({ near: basesNear, now: () => clock });
   /** 신고 자리에서 가까운 거점들 가운데 이 차를 보낼 수 있는 곳들. 모두 나갔으면 그래도 가까운 곳(관할 밖 지원 차, 추정) */
   function able(kind, L, n = 5) { const has = L.filter(([, b]) => force.free(b, kind) > 0).slice(0, n); return (has.length ? has : L.filter(([, b]) => force.total(b, kind) > 0).slice(0, n)).map(b => b[1]); }
-  const nearest = (kind, x, z, max) => { const n = basesNear(kind, x, z, max)[0]; return n ? { ...n[1], d: n[0] } : null; };
+  const nearest = (kind, x, z, max) => { const n = basesNear(kind, x, z, max, 1)[0]; return n ? { ...n[1], d: n[0] } : null; };
   // 거점 앞 길: 가장 가까운 차도(양쪽 방향)의 [길, s, 거리]. 건물이 길에서 떨어져 있으면 가장 가까운 큰길이다
   function front(b, len = 6, kr = null) { // kr: 서울 길(false)이나 지방 길(true)만
     const k = b.x + ',' + b.z + ',' + (len > 7) + ',' + kr, was = fronts.get(k); if (was && was.every(f => !f[0].dead)) return was;
@@ -254,7 +255,7 @@ export function createDispatch(c) {
   const calm = (x, z) => hypot(x - P.x, z - P.z) > 90 && c.unseen(x, z, P.x, P.z);
   const vacant = (x, z, r = 11) => !agents.some(a => a.active && abs(a.motion[4] - x) < r && abs(a.motion[6] - z) < r);
   function startAt(kind, x, z, { max: far = 900, len = 5 } = {}) {
-    for (const [, b] of basesNear(kind, x, z, far).slice(0, 3)) for (const [e, s] of front(b)) for (const k of [0, 12, -12, 24, -24, 40, -40]) {
+    for (const [, b] of basesNear(kind, x, z, far, 3)) for (const [e, s] of front(b)) for (const k of [0, 12, -12, 24, -24, 40, -40]) {
       const q = s + k; if (q < len || q > e.L - len - 2) continue;
       const [ax, az] = at(e, q); if (calm(ax, az) && vacant(ax, az)) return { e, s: q, x: ax, z: az, base: b };
     }
@@ -862,7 +863,7 @@ export function createDispatch(c) {
     get why() { return why; }, get doors() { return F; }, signals, get now() { return clock; },
     /** 플레이어 둘레에 이 종류의 차가 지금 비어 있나 */
     free: kind => runs.length < LIMIT && has(kind),
-    eta(kind, x, z) { const from = KINDS[kind]?.base; if (!from || ![from].flat().some(k => DB?.[k]?.length)) return null; const n = basesNear(from, x, z, REACH[1]).find(([, b]) => force.free(b, kind) > 0); return n ? arrival(n[0]) : Infinity; },
+    eta(kind, x, z) { const from = KINDS[kind]?.base; if (!from || ![from].flat().some(k => DB?.[k]?.length)) return null; const n = basesNear(from, x, z, REACH[1], 1, b => force.free(b, kind) > 0)[0]; return n ? arrival(n[0]) : Infinity; },
     add(s) { services.push(s); return () => { const i = services.indexOf(s); if (i >= 0) services.splice(i, 1); }; },
     services,
     /** 거리의 차를 빌려 쓰는 것(상금 레이스 racing/rivals.js)에 넘기는 교통의 도구 */

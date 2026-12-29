@@ -23,6 +23,31 @@ const remote = firstStreet(origin, north, true, local);
 assert.ok(remote.defer && Math.abs(remote.x - (north.lon - origin.lon) * origin.kx) < 1e-6);
 
 const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+// Even an already cached height grid yields once in runTJ. Check the
+// quality at that point, before the rest of the first street arrives.
+const a = src.indexOf('const tiles = !firstPin');
+const boot = src.slice(a, src.indexOf("} catch (e) { $('ld-status')", a));
+async function firstMesh({ forceLow, lite, touch, saved, weak } = {}) {
+  let quality = 'high', built;
+  await runInNewContext('(async () => {' + boot + '})()', {
+    P: {}, firstPin: null, renderer: {}, scene: {}, camera: {}, sky: {}, sun: {}, sunDir: {}, hemi: {}, terrainOverview: null,
+    toast() {}, createEnvironment: () => ({ setQuality(q, auto, now) { assert.ok(now); quality = q; } }),
+    streamer: { async ensureInitial() { await 0; built = quality; } },
+    forceLow, lite, localStorage: { getItem: () => JSON.stringify({ q: saved }) },
+    qP: new URLSearchParams({ touch: touch ? '1' : '0' }), weakChip: () => weak, D: {},
+    step() {}, UI: { st: [] }, makeMap() {}, manifest: {},
+  });
+  return built;
+}
+assert.equal(await firstMesh({ forceLow: true, saved: 'high' }), 'low');
+assert.equal(await firstMesh({ lite: true }), 'low');
+assert.equal(await firstMesh({ touch: true }), 'low');
+assert.equal(await firstMesh({ weak: true }), 'low');
+assert.equal(await firstMesh({ saved: 'low' }), 'low');
+assert.equal(await firstMesh({ saved: 'med' }), 'med');
+assert.equal(await firstMesh({ touch: true, saved: 'high' }), 'high');
+assert.equal(await firstMesh(), 'high');
+
 const body = src.slice(src.indexOf('const prepare = async ready =>', src.indexOf('function enterCity(')),
   src.indexOf('  const bar = arriving', src.indexOf('function enterCity(')));
 assert.ok(body.includes('safeTeleport(') && body.includes('m.run('));

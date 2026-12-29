@@ -1415,6 +1415,7 @@ export async function createCityInteract(g) {
       const target = seatAt?.seatHeight != null ? seatAt.seatHeight + .54 : 1.6;
       control.focusY = target + ((control.focusY ?? 1.6) - target) * Math.exp(-10 * (dt || 1 / 60));
     }
+    if (seatAt?.seatReady && !seatAt.seatReady(true)) stand();
     if (seatAt?.path) return lower(dt || 1 / 60);
     if (seatAt) {
       g.velVec?.set(0, 0, 0);
@@ -1515,6 +1516,7 @@ export async function createCityInteract(g) {
     } catch (e) { console.warn('salon', e); hairDue = null; g.avatar()?.toggleWardrobe?.(true); } finally { salonP = null; }
   }
   function sit(c, msg, lean) {
+    if (c.seatReady && (inside || st.seat || !c.seatReady(false))) { scanT = 0; return; }
     // A prompt from the previous street can survive until the next scan.
     if (!inside && c.r != null && hypot(c.x - st.pos.x, c.z - st.pos.z) > c.r + .1) { scanT = 0; return; }
     if (inside && !lean && seatedAt(c.x - inside.room.group.position.x, c.z - inside.room.group.position.z)) { scanT = 0; g.toast(globalThis.__i18n?.tr?.(T.seatBusy) ?? T.seatBusy); return; }
@@ -1523,6 +1525,7 @@ export async function createCityInteract(g) {
       if (!inside.people.sit(c.x - o.x, c.z - o.z)) { scanT = 0; if (T.seatBusy) g.toast(globalThis.__i18n?.tr?.(T.seatBusy) ?? T.seatBusy); return; }
     }
     seatAt = { x: c.x, z: c.z, y: c.y, seatHeight: c.seatHeight, yaw: c.yaw + (J.seatYaw ?? 0), lean, arrival: st.tpFrom };
+    if (c.seatReady) seatAt.seatReady = c.seatReady;
     if (!inside) hands.stop(); // 멀리서 부른 자리(여행 등)는 예전처럼 바로 앉는다
     if (!inside && hypot(c.x - st.pos.x, c.z - st.pos.z) < 3.5) { Object.assign(seatAt, { path: 'walk', t: 0, age: 0, leave: 0 }); }
     st.seat = control;

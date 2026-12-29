@@ -39,6 +39,18 @@ const guideFiles = ['korea/camp-search/0.json', 'korea/coach-links/index.json', 
 const first = { ...Object.fromEntries(guideFiles.map(name => [name, '[]'])), 'korea/regional-pages/abc.json': '[]', 'app-ext/regional-index.json': '{}',
   'app-ext/regional/lookup.js': 'export{}', build: 'aaaaa1', 'data/a.json': '{"a":1}', 'data/한글 b.json': 'b', 'lib/x.js': 'export{};\n//Key_-1', 'models/heroes/busan-tower-far.glb': 'far', 'models/heroes/busan-gate.glb': 'gate',
   'models/heroes/n-tower.glb': 'seoul', 'models/khs/hall.glb': 'hall', 'north/a.bin': 'north', 'korea/m_0_1.bin': 'suwon', 'korea/lc_0_28.bin': 'jeju', 'korea/x.json': 'x', 'assets/index-12345678.js': 'main' };
+{
+  const raw = 'korea/sg_0_28.bin', packed = 'korea/sp123456789abc_0_28.bin';
+  const files = { build: 'aaaaa1', [raw]: 'old', [packed]: 'new',
+    'korea/spffffffffffff_0_28.bin': 'stale', 'korea/sg_-1_5.bin': 'raw only' };
+  const old = parse(build(files));
+  assert.ok(old.files.has(raw) && !old.files.has(packed));
+  const next = parse(build({ ...files, 'index.html': '<html data-sg="123456789abc">' }));
+  assert.ok(!next.files.has(raw) && next.files.has(packed));
+  assert.equal(next.files.get(packed).pack, old.files.get(raw).pack);
+  assert.ok(next.files.has('korea/sg_-1_5.bin'));
+  assert.ok(!next.files.has('korea/spffffffffffff_0_28.bin'));
+}
 const list = parse(build(first)), packOf = f => list.packs[list.files.get(f).pack].id;
 assert.equal(list.build, 'aaaaa1');
 for (const name of [...guideFiles, 'app-ext/regional-index.json', 'app-ext/regional/lookup.js', 'korea/regional-pages/abc.json']) {

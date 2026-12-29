@@ -4,6 +4,7 @@ import { decodeVillages } from '../public/countryside/village-format.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { points, tiles, project } from '../scripts/lib/civic-kr-tiles.mjs';
+import { libraryGaps } from '../scripts/lib/civic-kr-libraries.mjs';
 import { schoolGaps } from '../scripts/lib/civic-kr-schools.mjs';
 import { korea } from '../scripts/lib/korea-cells.mjs';
 import { loadAreas } from '../scripts/regional-services/areas.mjs';
@@ -26,6 +27,10 @@ assert.throws(() => schoolGaps(base, [{ x: NaN, z: 0 }]), /Invalid school positi
 // No same-tile shortcut: the diagonal distance is exactly 1500 m.
 assert.deepEqual(schoolGaps([{ kind: 'school', x: -900, z: -1200 }],
   [{ x: 0, z: 0 }], allowed), []);
+const prior = [{ kind: 'school', x: -300, z: -400 }];
+const boundary = [31, 30, 1, 0].map(x => ({ x, z: 0 }));
+assert.deepEqual(schoolGaps(prior, boundary, allowed, 500), want);
+assert.deepEqual(schoolGaps(prior, boundary.reverse(), allowed, 500), want);
 
 const read = f => JSON.parse(readFileSync(f, 'utf8'));
 const dir = 'public/data/civic-kr/';
@@ -40,8 +45,8 @@ const areas = loadAreas();
 
 // Use the game's actual radius lookup across tile edges, independently of
 // the offline spatial index. The radius applies to old coverage only.
-function near(map, x, z) {
-  return nearest(tilesAround(x, z, 1500).map(key => map.get(key)), 'school', x, z, 1500);
+function near(map, x, z, radius = 1500) {
+  return nearest(tilesAround(x, z, radius).map(key => map.get(key)), 'school', x, z, radius);
 }
 const campuses = schools.rows.map(([, lat, lon]) => project(origin, lat, lon))
   .sort(([x, z], [a, b]) => x - a || z - b);
@@ -63,7 +68,18 @@ const cell = TILE / 4;
 const square = (x, z) => Math.floor(x / cell) + ',' + Math.floor(z / cell);
 const occupied = (rows, group) =>
   new Set(rows.filter(p => group.includes(p.kind)).map(p => square(p.x, p.z)));
-const merged = old.concat(added);
+const previousPoints = old.concat(added);
+const priorTiles = new Map([...tiles(previousPoints)].map(([key, tile]) => [key, decodeTile(key, tile)]));
+const infill = [], served = new Set();
+for (const [x, z] of campuses) {
+  const id = areas.at(x, z);
+  if (!id || !outside(x, z) || near(priorTiles, x, z, 500)) continue;
+  if (infill.some(p => Math.hypot(p.x - x, p.z - z) < 30)) continue;
+  infill.push({ kind: 'school', x, z });
+  served.add(id);
+}
+assert.ok(infill.length >= 750 && served.size >= 180);
+const merged = previousPoints.concat(infill, libraryGaps(old, areas, outside));
 const sets = GROUPS.map(group => occupied(merged, group));
 const schoolGroup = GROUPS.findIndex(g => g.includes('school'));
 const gained = sets[schoolGroup].size - occupied(old, GROUPS[schoolGroup]).size;
@@ -79,6 +95,7 @@ assert.ok(supplement, 'missing KOIES attribution in civic index');
 for (const field of ['source', 'url', 'date', 'license']) assert.equal(supplement[field], schools[field]);
 assert.equal(supplement.added, added.length);
 assert.equal(supplement.gapMetres, 1500);
+assert.deepEqual(supplement.infill, { gapMetres: 500, added: infill.length });
 const expected = tiles(merged);
 assert.deepEqual(Object.keys(index.tiles).sort(), [...expected.keys()].sort());
 const binary = readFileSync(dir + 'coverage.bin');
@@ -105,7 +122,7 @@ for (const [key, tile] of expected) {
   }
 }
 for (const [x, z] of campuses) {
-  if (outside(x, z) && areas.at(x, z)) assert.ok(near(after, x, z), 'unserved campus at ' + [x, z]);
+  if (outside(x, z) && areas.at(x, z)) assert.ok(near(after, x, z, 500), 'unserved campus at ' + [x, z]);
 }
 
 // The production loader must find every added point through the binary
@@ -120,14 +137,14 @@ globalThis.fetch = async url => {
   return new Response(readFileSync(dir + file));
 };
 try {
-  for (const { x, z } of added) {
+  for (const { x, z } of added.concat(infill)) {
     assert.deepEqual(await nearestOf('school', x, z, 0), { x, z, d: 0 });
     const first = reads;
     assert.deepEqual(await nearestOf('school', x, z, 0), { x, z, d: 0 });
     assert.equal(reads, first);
     assert.ok(held().length <= 9);
   }
-  assert.ok(reads <= added.length);
+  assert.ok(reads <= added.length + infill.length);
   // Probe the same radii as famout and civic-work at the added sites.
   // These are coverage samples, not counts of residents or enrolments.
   const { kinds, max } = RULES.find(r => r.id === 'senior');
@@ -146,6 +163,7 @@ try {
 }
 console.log('[PASS] KOIES', {
   gaps, additions: added.length, districts: districts.size, provinceGroups: provinces.size,
+  infill: infill.length, infillDistricts: served.size,
   newSchoolSquares: schoolOnly, newGroupSquares: gained, newTiles: expected.size - legacy.size,
   familyGaps, seniorGaps, coverageBytes: binary.length
 });
@@ -166,6 +184,7 @@ function closestSchool(keys, table, x, z) {
 }
 
 let gates = 0, connected = 0, closer = 0;
+let newAccess = 0, shorter = 0, saved = 0;
 const country = 'public/data/country/';
 for (const key of read(country + 'index.json').tiles) {
   const [gx, gz] = key.split('_').map(Number);
@@ -174,6 +193,14 @@ for (const key of read(country + 'index.json').tiles) {
     const keys = tilesAround(x, z, 5000);
     const previous = closestSchool(keys, before, x, z);
     const current = closestSchool(keys, after, x, z);
+    const priorSchool = closestSchool(keys, priorTiles, x, z);
+    if (priorSchool) {
+      assert.ok(current && current.d <= priorSchool.d);
+      if (current.d < priorSchool.d) {
+        shorter++;
+        saved += priorSchool.d - current.d;
+      }
+    } else if (current) newAccess++;
     const relevant = keys.filter(k => mayContain(masks, k, schoolGroup, x, z, 5000));
     assert.deepEqual(nearest(relevant.map(k => after.get(k)), 'school', x, z, 5000), current);
     if (previous) {
@@ -184,4 +211,6 @@ for (const key of read(country + 'index.json').tiles) {
   }
 }
 assert.ok(connected > 0 && closer > 0);
-console.log('[PASS] Village school access', { gates, connected, closer });
+assert.ok(shorter > 0);
+console.log('[PASS] Village school access', { gates, connected, closer, newAccess, shorter,
+  meanMetresSaved: Math.round(saved / shorter) });

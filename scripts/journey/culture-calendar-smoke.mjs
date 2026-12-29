@@ -1,0 +1,80 @@
+// Exercise both languages with the shipped modal, styles and monthly data.
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const root = new URL('../../public/', import.meta.url);
+const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined});
+try {
+  for (const en of [false,true]) {
+    const page = await browser.newPage({viewport:{width:320,height:650},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(5000);
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    let reads = 0, release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route('**/*', async route => {
+      const { origin, pathname } = new URL(route.request().url());
+      if (origin !== 'https://local.test') return route.abort();
+      if (pathname === '/') return route.fulfill({contentType:'text/html',body:
+        '<meta charset="utf-8"><meta name="viewport" content="width=device-width"><body></body>'});
+      if (!/^\/(?:journey|app-ext\/regional|i18n|lib)\/[a-z0-9./-]+$/.test(pathname)) return route.abort();
+      if (pathname === '/journey/culture-months.json') {
+        reads++;
+        if (reads === 1) return route.fulfill({status:503,body:'offline'});
+        if (reads === 3) return route.fulfill({json:{version:2,rows:[]}});
+        if (reads === 4) await held;
+      }
+      return route.fulfill({path:fileURLToPath(new URL('.' + pathname,root))});
+    });
+    await page.goto('https://local.test/');
+    await page.addScriptTag({url:'/i18n/i18n.js'});
+    if (en) await page.evaluate(() => window.__i18n.enable());
+    await page.evaluate(async () => {
+      const { openCultureCalendar } = await import('/journey/culture-calendar.js');
+      window.visits = [];
+      window.skews = 0;
+      window.addEventListener('koop:skew', () => window.skews++);
+      window.openArchive = () => openCultureCalendar({
+        position:{x:0,z:0},cities:[{id:'경남 창녕군',regions:[{x:100,z:200}]}],
+        mark:(...args) => window.visits.push(args), travel:(...args) => window.visits.push(args)
+      });
+    });
+    assert.equal(reads,0);
+    await page.evaluate(() => window.openArchive());
+    const panel = page.locator('#culture-calendar');
+    await panel.getByRole('button',{name:en?'Retry':'다시 시도'}).click();
+    const filters = panel.locator('select');
+    const months = panel.locator('.culture-grid button');
+    await months.first().waitFor();
+    assert.equal(await filters.nth(1).inputValue(),'경남 창녕군');
+    assert.equal(await months.count(),12);
+    assert.match(await panel.innerText(), /382/);
+    if (en) assert.doesNotMatch(await panel.innerText(),/[가-힣]/);
+    await filters.last().selectOption('2026');
+    assert.ok(await months.last().isDisabled());
+    await filters.first().selectOption('강원');
+    await filters.nth(1).selectOption('강원 인제군');
+    assert.equal(await panel.locator('.md-actions button').count(),0);
+    await panel.getByRole('button',{name:en?'Nearby area':'가까운 지역'}).click();
+    await panel.locator('.culture-grid button:enabled').first().tap();
+    assert.equal(await panel.locator('[aria-pressed=true]').count(),1);
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    assert.equal(reads,2);
+    await panel.locator('.md-actions button').first().tap();
+    assert.deepEqual(await page.evaluate(() => window.visits),[[100,200,'경남 창녕군']]);
+    await page.evaluate(() => window.openArchive());
+    assert.equal(await page.evaluate(() => window.skews),1);
+    await panel.getByRole('button',{name:en?'Retry':'다시 시도'}).click();
+    await panel.locator('.md-header button').click();
+    await panel.waitFor({state:'detached'});
+    release();
+    await page.evaluate(() => window.openArchive());
+    assert.equal(await months.count(),12);
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log('[PASS]', en ? 'en' : 'ko', 'culture calendar, retry, skew, cancellation and marking');
+  }
+} finally {
+  await browser.close();
+}

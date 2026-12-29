@@ -23,6 +23,10 @@ test('all pages are reachable, bounded, and content addressed', () => {
     for (const leaf of table) hashes.add(leaf.at(-1));
   }
   for (const [, , hash] of catalog.districts) hashes.add(hash);
+  const walking = JSON.parse(readFileSync(new URL('../public/app-ext/regional/walking-index.json', import.meta.url)));
+  for (const [, overrides] of Object.values(walking.groups)) {
+    for (const value of Object.values(overrides)) if (typeof value === 'string') hashes.add(value);
+  }
   assert.equal(readdirSync(root).length, hashes.size);
   for (const hash of hashes) {
     assert.match(hash, /^[a-f0-9]{20}$/);

@@ -25,6 +25,12 @@ export function planStore(actor, storage) {
     const list = read();
     if (!list) return 'unavailable';
     if (snapshot !== expected) return 'conflict';
+    if (action === 'reorder') {
+      if (!Array.isArray(id) || id.length !== list.length ||
+          !list.every(key => id.includes(key)) || id[0] !== list[0] ||
+          id.at(-1) !== list.at(-1)) return 'invalid';
+      return persist(id);
+    }
     if (action === 'append') {
       // One write, including both banks of a crossing. A full itinerary or
       // stale tab must never leave half of a suggested trip in storage.

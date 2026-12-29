@@ -1,7 +1,7 @@
 // What a finished tile needs before it can go to the graphics card. The builder does it beside the game (finish), and the page
 // itself for tiles made elsewhere, in slices of a frame (src/shell-pool.js).
 import { keepCrossings } from '../npc/crosswalk.js';
-import { regroup, split } from './clusters.js';
+import { groundRuns, regroup, split } from './clusters.js';
 import { facadeGrid } from './facade-grid.js';
 
 // Large packs are cut into runs of neighbouring triangles, so a tile you stand in does not also draw what is behind you.
@@ -11,6 +11,9 @@ export const RUN = 512, FEW = 96, SPAN = 60;
 // Terrain comes in long rows. Its heights never overlap, so the same
 // triangles can be grouped into squares on either side of the worker.
 export function* runs(pos, idx, flat, sliced) {
+  // The helper and sliced fallback choose identical cells, even for
+  // surveys dense enough for the 64 by 64 ground grid.
+  if (flat && idx.length >= 64 * 64 * 32 * 3) return yield* groundRuns(pos, idx, sliced);
   if (flat) idx = yield* regroup(pos, idx, sliced);
   return [idx, (yield* split(pos, idx, null, sliced, RUN, FEW, SPAN)).data];
 }

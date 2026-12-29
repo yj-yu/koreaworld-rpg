@@ -81,7 +81,7 @@ export function mount(root, ctx) {
 
   function edit(action, id) {
     if (!live() || ctx.progress.current) return;
-    const response = store.edit(action, id);
+    const response = ctx.progress.canEdit() ? store.edit(action, id) : 'conflict';
     notice.textContent = response === 'saved' ? t('저장 완료') : t(errors[response] || '다시 시도');
     ids = store.read();
     if (!ids) {
@@ -94,7 +94,10 @@ export function mount(root, ctx) {
     if (scroll) scroll.scrollTop = 0;
   }
 
+  let comparing;
   function drawPlan() {
+    comparing?.abort();
+    comparing = null;
     ranked = null;
     const stops = ids.map(id => index.get(id));
     const run = ctx.progress.current;
@@ -125,6 +128,49 @@ export function mount(root, ctx) {
       }
       plan.append(commands);
       if (run && next) plan.append(el('div', t('산지는 화물 접수, 항구는 방문 확인, 코스는 완주할 때 차례로 기록돼요.'), dim));
+    }
+    if (!run && stops.length >= 4 && stops.every(Boolean)) {
+      const preview = el('div');
+      const compare = button(t('이동이 짧은 순서 찾기'), async () => {
+        if (!live() || ctx.progress.current || compare.disabled) return;
+        const check = comparing = new AbortController();
+        const current = () => live() && comparing === check && !ctx.progress.current;
+        compare.disabled = true;
+        preview.replaceChildren(el('p', t('불러오는 중'), dim));
+        try {
+          const { shorter } = await import('./shorter.js');
+          if (!current()) return;
+          const option = await shorter(stops, rows, check.signal);
+          if (!current()) return;
+          if (!option) {
+            preview.replaceChildren(el('p', t('두 끝점을 유지하면서 이동을 100m 이상 줄일 순서가 없어요.'), dim));
+            return;
+          }
+          const heading = t('경유지 사이 직선거리') + '   ' + distanceText(option.before) +
+            ' → ' + distanceText(option.after);
+          const names = option.stops.map(s => t(s.name) + s.suffix).join(' → ');
+          const accept = button(t('이 순서로 저장'), () => {
+            if (current()) edit('reorder', option.stops.map(s => s.id));
+          }, true);
+          const cancel = button(t('취소'), () => {
+            if (!current()) return;
+            comparing = null;
+            preview.replaceChildren();
+            compare.disabled = false;
+          });
+          const actions = el('div', '', flex);
+          actions.append(accept, cancel);
+          preview.replaceChildren(el('strong', heading),
+            el('p', names, dim + ';overflow-wrap:anywhere'),
+            el('p', t('첫 장소와 마지막 장소는 그대로예요. 코스는 끝에서 다음 장소까지 재며 실제 통행 거리와 달라요.'), dim), actions);
+        } catch {
+          if (current()) preview.replaceChildren(el('p', t('여행 정보를 불러오지 못했어요.'), dim));
+        } finally {
+          if (current()) compare.disabled = false;
+        }
+      });
+      preview.setAttribute('role', 'status');
+      plan.append(compare, preview);
     }
     if (!ids.length) plan.append(el('p', t('가고 싶은 산지, 항구, 코스를 순서대로 담아 보세요.'), dim));
     ids.forEach((id, i) => {
@@ -252,5 +298,5 @@ export function mount(root, ctx) {
     }
   }
   start();
-  return () => { unsubscribe?.(); request.abort(); };
+  return () => { unsubscribe?.(); comparing?.abort(); request.abort(); };
 }

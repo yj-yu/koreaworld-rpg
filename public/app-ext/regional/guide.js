@@ -11,6 +11,7 @@ const button = (key, label, active) =>
 function controls(kind, query) {
   let html = '<nav class=kr><button data-region=close>뒤로</button><button data-region="district:open">시군구별 찾기</button><button data-region="access:current">현재 위치에서 반경 검색</button>';
   if (query) html += button('names', '이름 앞부분으로 찾기', !kind);
+  else html += '<button data-region=ports>어항 찾기</button>';
   html += '<b>게임 위치 주변</b>';
   for (const [key, label] of Object.entries(labels)) html += button(key, label, key === kind);
   return html + '</nav>';
@@ -38,6 +39,13 @@ export async function regionalGuide(action, options) {
     return accessGuide(action, { ...options, labels });
   }
   const { query, signal } = options;
+  // Do not load the coastal survey for an ordinary name or district query.
+  const port = action === 'names' && query?.length <= 100 &&
+    /^(?:어항|fishing +port)(?:\s+|$)/i.exec(query);
+  if (action === 'ports' || port) {
+    const { portGuide } = await import('./ports.js');
+    return portGuide(port ? query.slice(port[0].length) : '', options);
+  }
   if (!query && action.startsWith('scope:')) throw Error('Stale service search');
   const kind = Object.hasOwn(labels, action) ? action : null;
   const head = action === 'menu' || (!kind && !query) ? controls(kind, query) :

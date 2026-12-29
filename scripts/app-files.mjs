@@ -95,9 +95,20 @@ export function sorter(dist) {
 export function listFiles(dist) {
   const names = fs.readdirSync(dist, { recursive: true, withFileTypes: true }).filter(e => e.isFile())
     .map(e => path.relative(dist, path.join(e.parentPath, e.name)).split(path.sep).join('/')).filter(f => !OUT.test(f)).sort();
+  // Keep the legacy URL online for old tabs, but install just one copy
+  // per tile. Only replace a raw file if this page's exact version exists.
+  const version = /<html\b[^>]* data-sg="([a-f0-9]{12})"/.exec(fs.readFileSync(path.join(dist, 'index.html'), 'utf8'))?.[1];
+  const packed = new Set();
+  if (version) {
+    for (const name of names) {
+      if (name.startsWith('korea/sp' + version + '_')) packed.add(name.replace('sp' + version, 'sg'));
+    }
+  }
   const pack = sorter(dist), number = new Map(PACKS.map(([id], i) => [id, i]));
   const lines = ['build\t' + fs.readFileSync(path.join(dist, 'index.html.id'), 'utf8').trim(), ...PACKS.map(p => ['pack', ...p].join('\t'))];
   for (const f of names) {
+    if (packed.has(f)) continue;
+    if (/^korea\/sp[a-f0-9]{12}_/.test(f) && !f.startsWith('korea/sp' + version + '_')) continue;
     if (/[\t\n]/.test(f)) throw new Error('app files: a name with a tab ' + f);
     const bytes = fs.readFileSync(path.join(dist, f)), line = ['file', f, createHash('sha256').update(bytes).digest('hex').slice(0, 20), bytes.length, number.get(pack(f))];
     const own = f.endsWith('.js') && !HASHED.test(f) && /\n\/\/([\w-]{6})$/.exec(bytes.subarray(-9).toString());

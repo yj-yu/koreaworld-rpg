@@ -4,6 +4,7 @@
 //   are estimates like there, as is the side a sign faces.
 //   All three kinds share one mesh here, frames, signs and lettering together, so a town pays one draw, not five.
 //   Humps are not drawn here: speed-humps.js asks scene.userData.mappedHumpRows for the mapped ones of a chunk.
+import { careShapes } from './care-signs.js';
 import { signPlates } from './sign-plates.js';
 import { stopShapes } from './stop-signs.js';
 import { barShapes } from './height-bars.js';
@@ -22,9 +23,9 @@ export function createRoadFurniture(deps, scene, heightAt, get = read) {
 
   function build(px, pz) {
     const G = globalThis.__game, near = kind => tiles.rows(kind, px - R, pz - R, px + R, pz + R) || [];
-    const stops = near('stop'), bars = near('bar'), doors = near('entrance');
+    const stops = near('stop'), bars = near('bar'), doors = near('entrance'), care = near('care');
     clear();
-    if (!stops.length && !bars.length && !doors.length) return;
+    if (!stops.length && !bars.length && !doors.length && !care.length) return;
     const B = signPlates(deps), F = { SP: [], SC: [], SI: [], P: [], U: [], I: [], words: [] };
     // the lettering of bars and entrances goes into the mesh of the stop signs
     const write = (ink, light) => ({ atlas, line: (a, uv, P, U, I, s, x, z, nx, nz, half, y, h) => B.text({ x, z, nx, nz }, y, 0, s, half, h, ink, light) });
@@ -33,6 +34,7 @@ export function createRoadFurniture(deps, scene, heightAt, get = read) {
     entranceShapes(write(PALE, .25), G, heightAt, doors.flat(), px, pz, F);
     const blue = write(WAY, 0);
     for (const w of F.words) blue.line(null, null, null, null, null, ...w);
+    if (care.length) careShapes(B, G, heightAt, care, px, pz);
     B.solid(F.SP, F.SC, F.SI);
     if (mesh = B.mesh('road-furniture')) { mesh.visible = shown; scene.add(mesh); }
   }

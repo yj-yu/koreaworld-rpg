@@ -5,6 +5,9 @@
 // [u16 x, u16 z (TILE / 65536 m from the corner), u8 value], kind after kind.
 // Value: stop 0 stop, 1 give way; bar height limit in 0.1 m; entrance 0 both or unknown, 1 way in, 2 way out; hump 0.
 export const MAGIC = 0x3146524b, TILE = 16000, KINDS = ['stop', 'bar', 'entrance', 'hump'];
+// KRF2 tiles have one additional count and lane heading rows after the
+// original kinds. Tiles without a reminder remain byte-identical KRF1.
+const CARE = 0x3246524b, WITH_CARE = [...KINDS, 'care'];
 const STEP = TILE / 65536, HEAD = 4 + KINDS.length * 2, ROW = 5;
 
 // The Seoul tables (stop-signs.json, height-bars.json, parking-entrances.json) were cut to 126.76 to 127.19 E, 37.42 to 37.71 N.
@@ -20,26 +23,49 @@ export function tilesAround(x, z, r) {
 
 // rows: { kind: [[x, z, value], ...] } in world metres
 export function encodeTile(id, rows) {
-  const [gx, gz] = id.split('_').map(Number), n = KINDS.reduce((s, k) => s + (rows[k]?.length || 0), 0);
-  const v = new DataView(new ArrayBuffer(HEAD + n * ROW)), q = (a, g) => Math.min(65535, Math.max(0, Math.round((a - g * TILE) / STEP)));
-  v.setUint32(0, MAGIC, true);
-  let o = HEAD;
-  KINDS.forEach((k, i) => {
+  const kinds = rows.care?.length ? WITH_CARE : KINDS;
+  const [gx, gz] = id.split('_').map(Number), n = kinds.reduce((s, k) => s + (rows[k]?.length || 0), 0);
+  const v = new DataView(new ArrayBuffer(4 + kinds.length * 2 + n * ROW)), q = (a, g) => Math.min(65535, Math.max(0, Math.round((a - g * TILE) / STEP)));
+  v.setUint32(0, kinds === WITH_CARE ? CARE : MAGIC, true);
+  let o = 4 + kinds.length * 2;
+  kinds.forEach((k, i) => {
     v.setUint16(4 + i * 2, rows[k]?.length || 0, true);
     for (const [x, z, value] of rows[k] || []) { v.setUint16(o, q(x, gx), true); v.setUint16(o + 2, q(z, gz), true); v.setUint8(o + 4, value); o += ROW; }
   });
   return new Uint8Array(v.buffer);
 }
 
+// The browser keeps the original bytes until tile eviction. Decode just
+// the rows in the requested box, without objects for the rest of the region.
+export function openTile(id, buffer) {
+  const [gx, gz] = id.split('_').map(Number);
+  const v = ArrayBuffer.isView(buffer) ? new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength) : new DataView(buffer);
+  const tag = v.byteLength >= HEAD && v.getUint32(0, true);
+  if (tag !== MAGIC && tag !== CARE) throw Error('Not a road furniture tile');
+  const kinds = tag === CARE ? WITH_CARE : KINDS;
+  const offsets = new Uint32Array(kinds.length + 1);
+  offsets[0] = 4 + kinds.length * 2;
+  for (let i = 0; i < kinds.length; i++) offsets[i + 1] = offsets[i] + ROW * v.getUint16(4 + i * 2, true);
+  if (offsets[kinds.length] !== v.byteLength) throw Error('Road furniture tile of a wrong length');
+  return {
+    kinds,
+    collect(kind, x0, z0, x1, z1, out) {
+      const i = kinds.indexOf(kind);
+      if (i < 0) return;
+      for (let o = offsets[i]; o < offsets[i + 1]; o += ROW) {
+        const x = gx * TILE + v.getUint16(o, true) * STEP;
+        if (x < x0 || x >= x1) continue;
+        const z = gz * TILE + v.getUint16(o + 2, true) * STEP;
+        if (z >= z0 && z < z1) out.push([x, z, v.getUint8(o + 4)]);
+      }
+    },
+  };
+}
+
+// Eager form for conversion tools and data checks.
 export function decodeTile(id, buffer) {
-  const [gx, gz] = id.split('_').map(Number), v = ArrayBuffer.isView(buffer) ? new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength) : new DataView(buffer), out = {};
-  if (v.byteLength < HEAD || v.getUint32(0, true) !== MAGIC) throw Error('Not a road furniture tile');
-  let o = HEAD;
-  KINDS.forEach((k, i) => {
-    out[k] = [];
-    for (let n = v.getUint16(4 + i * 2, true); n > 0; n--, o += ROW) out[k].push([gx * TILE + v.getUint16(o, true) * STEP, gz * TILE + v.getUint16(o + 2, true) * STEP, v.getUint8(o + 4)]);
-  });
-  if (o !== v.byteLength) throw Error('Road furniture tile of a wrong length');
+  const tile = openTile(id, buffer), out = {};
+  for (const k of tile.kinds) tile.collect(k, -Infinity, -Infinity, Infinity, Infinity, out[k] = []);
   return out;
 }
 

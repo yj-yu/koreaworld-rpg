@@ -49,39 +49,66 @@ export function createTasting(saved, food, toXZ, regional = []) {
     return b;
   };
   const ofCity = c => spots.filter(s => s.city === c);
-  const progress = () => ({ got: spots.filter(s => S[s.id]).length, n: spots.length });
-  // 한 그릇: { spot, first, got, n, cityDone }
+  // Count stamps in place. A repeat tasting and an album refresh do not
+  // need temporary lists of every known dish.
+  function progress() {
+    let got = 0;
+    for (const s of spots) if (S[s.id]) got++;
+    return { got, n: spots.length };
+  }
   function taste(s, now = Date.now()) {
     if (!s) return null;
     const first = !S[s.id];
     if (first) S[s.id] = now;
-    const cs = ofCity(s.city), cityDone = first && cs.every(t => S[t.id]);
-    return { spot: s, first, ...progress(), cityDone };
+    let cityDone = first, got = 0;
+    for (const spot of spots) {
+      if (S[spot.id]) got++;
+      else if (spot.city === s.city) cityDone = false;
+    }
+    return { spot: s, first, got, n: spots.length, cityDone };
   }
-  // 기록: 맛본 차례(오래된 것부터)
-  const log = () => spots.filter(s => S[s.id]).sort((a, b) => S[a.id] - S[b.id]);
+  // A card needs both the dated log and the nearest untried stop.
+  // Keep the source order for equal times and equal distances.
+  function journal(x, z, entries = []) {
+    let best = null, limit = Infinity, last = -Infinity, ordered = true;
+    for (const spot of spots) {
+      const time = S[spot.id];
+      if (time) {
+        if (entries) {
+          if (time < last) ordered = false;
+          last = time;
+          entries.push(spot);
+        }
+      } else if (x != null && Math.abs(spot.x - x) < limit) {
+        const d = Math.hypot(spot.x - x, spot.z - z);
+        if (d < limit) { best = spot; limit = d; }
+      }
+    }
+    if (!ordered) entries.sort((a,b) => S[a.id] - S[b.id]);
+    return { entries, next: best };
+  }
+  const log = () => journal().entries;
   // Called only when a card opens. A stamp from passing the market at
   // 300 m is not a tasting. Prefer a different local dish when possible.
   function local(city, x, z) {
     const list = ofCity(city);
     const here = list.find(s => Math.hypot(s.x - x, s.z - z) < TASTE_R);
-    const last = list.filter(s => S[s.id]).sort((a, b) => S[b.id] - S[a.id])[0];
-    const from = here || last;
-    const distance = s => Math.hypot(s.x - x, s.z - z);
-    const next = list.filter(s => s !== here && !S[s.id]).sort((a, b) =>
-      Number(a.dish === from?.dish) - Number(b.dish === from?.dish) || distance(a) - distance(b))[0];
+    let last, next, best = Infinity;
+    for (const s of list) {
+      if (S[s.id] && (!last || S[s.id] > S[last.id])) last = s;
+    }
+    const dish = (here || last)?.dish;
+    for (const s of list) {
+      if (s === here || S[s.id]) continue;
+      if (next && next.dish !== dish && s.dish === dish) continue;
+      const distance = Math.hypot(s.x - x, s.z - z);
+      if (!next || (next.dish === dish && s.dish !== dish) || distance < best) {
+        best = distance;
+        next = s;
+      }
+    }
     return { here, last, next };
   }
-  function next(x, z) {
-    let best = null, limit = Infinity;
-    for (const spot of spots) {
-      if (S[spot.id]) continue;
-      const dx = spot.x - x;
-      if (Math.abs(dx) >= limit) continue;
-      const d = Math.hypot(dx, spot.z - z);
-      if (d < limit) { best = spot; limit = d; }
-    }
-    return best;
-  }
-  return { spots, near, ofCity, progress, taste, log, next, local, get saved() { return S; } };
+  const next = (x,z) => journal(x,z,null).next;
+  return { spots, near, ofCity, progress, taste, log, next, journal, local, get saved() { return S; } };
 }

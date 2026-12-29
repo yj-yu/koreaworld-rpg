@@ -44,3 +44,23 @@ function sparse(columns) {
     return (x, z) => (rows.get(z)?.get(x) & mask) !== 0;
   });
 }
+
+// The JSON keeps [cell offset, decimetres] pairs for map tools. A running
+// client needs their order and exact values, not thousands of tiny arrays.
+// Leave any extended or fractional row intact for the ordinary pair reader.
+export function packTerraces(pads) {
+  if (!Array.isArray(pads)) return;
+  rows: for (const row of pads) {
+    const cells = row[3];
+    if (!Array.isArray(cells) || !cells.length) continue;
+    const pairs = new Int16Array(cells.length * 2);
+    for (let i = 0; i < cells.length; i++) {
+      const pair = cells[i];
+      if (!Array.isArray(pair) || pair.length !== 2 ||
+          pair[0] !== (pair[0] << 16 >> 16) || pair[1] !== (pair[1] << 16 >> 16)) continue rows;
+      pairs[2 * i] = pair[0];
+      pairs[2 * i + 1] = pair[1];
+    }
+    row[3] = pairs;
+  }
+}

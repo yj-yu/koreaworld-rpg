@@ -44,6 +44,60 @@ for (let i=0; i<50; i++) {
 }
 assert.equal(edges.size,0,'no holes or T junctions');
 for (const n of [21*51+11,paint]) assert.ok(used.has(n),'preserve ridges and surface marks');
+
+// The end points can all be within 2 cm while the middle of a new
+// diagonal is 3 cm high. Exercise both turns at each end of the patch.
+for (const [i,high,low] of [[0,51,1], [2,1,51], [48*51+48,53,103], [48*51+2,103,53]]) {
+  const bend = new Int16Array(2601);
+  bend[i+high] = 2;
+  bend[i+low] = bend[i+52] = -2;
+  assert.ok(tile(bend).idx.includes(36+i+52), 'keep the centre near a split edge');
+}
+
+// The renderer may drop unused samples. Compare the attributes of every
+// indexed corner in order, including partial tiles and large index offsets.
+const size = 40, coarse = (size+1)**2;
+const land = {
+  pos: new Float32Array(3*coarse), norm: new Float32Array(3*coarse),
+  col: new Float32Array(3*coarse), idx: new Uint16Array(size*size*6),
+};
+for (let i=0; i<land.col.length; i++) land.col[i]=(i%37)/36;
+for (let i=0; i<land.idx.length; i++) land.idx[i]=i%coarse;
+const patches=new Map();
+for (let z=0; z<8; z++) for (let x=0; x<8; x++) {
+  if ((x+z)%7===0) continue;
+  const patch=h.slice();
+  if (x%2) for (let k=0; k<2601; k++) patch[k]+=k%3*7;
+  patches.set((x-20)*2048+z+20,patch);
+}
+const build=mode=>refineMeter(land,patches,-1000,1000,size,mode);
+const reference=build(true), packed=build('packed');
+assert.ok(packed.pos.length<reference.pos.length*.8,'omit unused survey vertices on mobile');
+assert.equal(packed.idx.length,reference.idx.length);
+// The worker can discard unreferenced coarse samples too. Its local
+// offsets fit 16 bits even when the final vertex indices do not.
+const upload=refineMeter(land,patches,-1000,1000,size,true,true);
+const seen = new Set(), samples = new Set();
+assert.equal(upload.idx.length,reference.idx.length);
+assert.ok(upload.pos.length<packed.pos.length,'drop only unused coarse samples on upload');
+for (const mesh of [packed,upload]) for (const part of ['pos','col','norm','idx'])
+  assert.equal(mesh[part].byteLength,mesh[part].buffer.byteLength,'no unused allocation');
+for (let i=0; i<packed.idx.length; i++) {
+  const a=packed.idx[i], b=reference.idx[i];
+  assert.ok(a>=0 && a<packed.pos.length/3);
+  if (a>=coarse) seen.add(a);
+  samples.add(b);
+  const c=upload.idx[i];
+  for (const part of ['pos','norm','col']) for (let k=0; k<3; k++) {
+    assert.equal(packed[part][a*3+k],reference[part][b*3+k]);
+    assert.equal(upload[part][c*3+k],reference[part][b*3+k]);
+  }
+}
+assert.equal(upload.pos.length/3,samples.size);
+assert.equal(new Set(upload.idx).size,samples.size);
+assert.ok(seen.size>65535);
+assert.equal(seen.size,packed.pos.length/3-coarse);
+assert.equal(refineMeter(land,null,0,0,size,'packed'),land);
 console.log('[PASS] Mobile survey mesh, unchanged samples, paving, winding and all metre seams');
 
 // Resolve every index back to its original attributes after the same

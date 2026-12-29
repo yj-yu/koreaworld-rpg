@@ -2,7 +2,7 @@
 // records lets it find their service areas without loading route packs.
 // The compiler rejects colliding keys. Recheck the exact platform after
 // opening the selected area, since tiles and packs can update separately.
-export const FORMAT = 0x3342534b; // KSB3, balanced four-row bands
+export const FORMAT = 0x3442534b; // KSB4, 32 pages
 export const HEADER = 12, STRIDE = 5;
 
 export function lookupKey(text) {
@@ -75,15 +75,14 @@ export function attachBoards(local, regions, bytes) {
 // One page covers the nearest sign and others in walking range.
 // Adjacent cells share their boundary signs.
 export const LOCAL_RADIUS = 1000;
-export const PAGE_COUNT = 16;
-// Balance the busiest 32 km cells over the same 16 downloads. Within
-// each four-row band, consecutive shifts differ by at least two modulo
-// 16, including the transition to the next band (13 to 4). This keeps
-// the four cells at every corner on four distinct pages.
+export const PAGE_COUNT = 32;
+// Spread the busiest rows over 32 pages. Consecutive shifts differ by
+// at least two, including 13 to 9 across bands. Four adjacent cells
+// always use distinct pages, even for negative coordinates.
 const rowShift = [0, 2, 4, 13];
 export function pageFor({ x, z }) {
   const column = Math.floor(x / 32000), row = Math.floor(z / 32000);
-  return (column + 4 * Math.floor(row / 4) + rowShift[row & 3]) & (PAGE_COUNT - 1);
+  return (column + 9 * Math.floor(row / 4) + rowShift[row & 3]) & (PAGE_COUNT - 1);
 }
 
 export function pagePath(page) {

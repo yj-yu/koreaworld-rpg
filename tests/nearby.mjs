@@ -83,8 +83,8 @@ try {
   for (let i = 0; i < 3600; i++) farScene.userData.nearby.step(1 / 60, away);
   assert.equal(region.live.size, 0);
   assert.equal(interact.prompts.length, 0);
-  // Only the registries of the waterworks, waterfalls and lighthouses may load before entering a valley or a headland.
-  for (const f of ['waterworks/list.js', 'waterfalls/list.js', 'lighthouses/list.js', 'lighthouses/stations.js']) assert.ok(loaded.delete(f), `missing registry ${f}`);
+  // Distant sites may load their registries only. Keep the dome, telescope and scene out of startup.
+  for (const f of ['skywatch/list.js', 'waterworks/list.js', 'waterfalls/list.js', 'lighthouses/list.js', 'lighthouses/stations.js']) assert.ok(loaded.delete(f), `missing registry ${f}`);
   assert.ok(PLACES.length >= 17);
   // Include nested locations whose entry points have the same basename as the registry.
   assert.deepEqual([...loaded].sort(), ['cableways/list.js', 'grounds/list.js', 'visit/east/list.js', 'visit/index.js', 'visit/places.js', ...['capital', 'gangwon-chungcheong', 'honam-jeju', 'index', 'yeongnam'].map(f => `visit/reserve/regions/${f}.js`), 'visit/reserve/sites.js', 'visit/west/list.js']);

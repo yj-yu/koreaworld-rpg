@@ -119,6 +119,38 @@ async function verify(browser, english) {
   // Empty the list, then verify manual search also works after switching modes.
   const remove = journal.locator('button[aria-label^="' + (english ? 'Remove ' : '빼기 ') + '"]');
   for (let i = 0; i < 3; i++) await remove.first().click();
+  // Compare a north-south detour without starting the checklist.
+  assert.ok(!hits.includes('/journey/regional/shorter.js'));
+  const original = ['rural:wando','rural:yanggu','rural:haenam','rural:hongcheon'];
+  const storageKey = await page.evaluate(ids => {
+    const key = Object.keys(localStorage).find(k => k.startsWith('seoulworld-rpg.journey.plan.v1.'));
+    localStorage.setItem(key, JSON.stringify(ids));
+    return key;
+  }, original);
+  const stored = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)), storageKey);
+  await plan();
+  await plan();
+  await byLabel('이동이 짧은 순서 찾기').click();
+  await byLabel('이 순서로 저장').waitFor();
+  assert.deepEqual(await stored(), original);
+  assert.ok(await journal.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await byLabel('취소').click();
+  assert.deepEqual(await stored(), original);
+  await byLabel('이동이 짧은 순서 찾기').click();
+  // A second tab starts this exact plan, so the plan key itself has
+  // not changed. Saving the stale preview must not retire its progress.
+  await byLabel('이 순서로 저장').waitFor();
+  const activeKey = storageKey.replace('.plan.', '.active.');
+  const checkpoint = {version:1, index:1, stops:original.map(id=>({id,name:id,suffix:''}))};
+  await page.evaluate(([key,run])=>localStorage.setItem(key,JSON.stringify(run)),[activeKey,checkpoint]);
+  await byLabel('이 순서로 저장').click();
+  assert.deepEqual(await stored(), original);
+  assert.deepEqual(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),activeKey),checkpoint);
+  await byLabel('진행 종료').click();
+  await byLabel('이동이 짧은 순서 찾기').click();
+  await byLabel('이 순서로 저장').click();
+  assert.deepEqual(await stored(), [original[0], original[2], original[1], original[3]]);
+  for (let i = 0; i < 4; i++) await remove.first().click();
   await search.fill(english ? 'Wando' : '완도');
   const add = journal.locator('button[aria-label^="' + (english ? 'Add ' : '담기 ') + '"]');
   await add.first().click();

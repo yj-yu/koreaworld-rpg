@@ -117,9 +117,12 @@ export function kit(shade) {
   return {
     vertex, face, patch, box, soft, prism, tube, knob, pos, norm, col, idx,
     get triangles() { return idx.length / 3; },
-    geometry(T) {
+    geometry(T, { normals = true } = {}) {
       const g = new T.BufferGeometry();
-      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(norm, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      if (normals) g.setAttribute('normal', new T.Float32BufferAttribute(norm, 3));
+      g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+      g.setIndex(idx);
       return g;
     },
   };

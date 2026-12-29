@@ -34,8 +34,20 @@ export function joinAreas(left, right) {
     return added;
   });
   const routes = left.routes.map(r => ({ ...r, areaId: left.id, areaName: left.name }));
+  // A view costs more than a short list. Pack only long sequences into
+  // one owned column, and never narrow an index beyond the 16-bit range.
+  const minimum = 48;
+  let total = 0, cursor = 0;
+  if (stops.length <= 65536) {
+    for (const r of right.routes) if (r.stops.length >= minimum) total += r.stops.length;
+  }
+  const calls = total ? new Uint16Array(total) : null;
   for (const r of right.routes) {
-    routes.push({ ...r, areaId: right.id, areaName: right.name, stops: Array.from(r.stops, i => mapped[i].index) });
+    const n = r.stops.length;
+    const sequence = calls && n >= minimum ? calls.subarray(cursor, cursor + n) : new Array(n);
+    if (calls && n >= minimum) cursor += n;
+    for (let i = 0; i < n; i++) sequence[i] = mapped[r.stops[i]].index;
+    routes.push({ ...r, areaId: right.id, areaName: right.name, stops: sequence });
   }
   return {
     id: left.id, name: left.name, areaNames: [left.name, right.name],

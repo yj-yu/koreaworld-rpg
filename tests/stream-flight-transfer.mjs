@@ -86,6 +86,17 @@ try {
   assert.ok(sent.includes('0,0') && stream.isChunkLoaded(0, 0, true));
   assert.ok([...original].every(a => a.byteLength));
   assert.equal(copies.size, 0);
+  // Quality can change without another trip. Check the actual meshes
+  // loaded on Low, including the walls and glass at the starting point.
+  stream.setQuality('high');
+  const walls = [], roads = [];
+  stream.root.traverse(m => {
+    if (m.isMesh && (m.material === stream.mats.wall || m.material === stream.mats.glass)) walls.push(m);
+    if (m.isMesh && m.material === stream.mats.road) roads.push(m);
+  });
+  assert.ok(walls.length && roads.length);
+  assert.ok(walls.every(m => m.castShadow && m.receiveShadow), 'walls loaded on Low must cast shadows on High');
+  assert.ok(roads.every(m => !m.castShadow && m.receiveShadow), 'roads receive the same shadows');
 } finally {
   wait.resolve();
   patience();

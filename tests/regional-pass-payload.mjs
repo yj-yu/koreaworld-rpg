@@ -62,6 +62,13 @@ for (const [category,file] of themes) {
   assert.ok(!resume.js.includes('atlas-sheet.js'));
   assert.ok(!resume.js.includes('plan-sheet.js'));
   assert.ok(!resume.js.includes(category+'.js'));
+  if (category === 'delivery') {
+    for (const name of ['market-calendar.js', 'market-rank.js']) {
+      assert.ok(!resume.js.includes(name), 'an existing route has no need for ' + name);
+      assert.ok(extra.js.includes(name), 'charge the listing for ' + name);
+    }
+    assert.ok(resume.js.includes('market-records.js'), 'validate the saved route against the full pack');
+  }
   assert.deepEqual(plan.files,[]);
   assert.ok(plan.js.includes('plan-sheet.js'));
   assert.equal(plan.js.includes('market-itinerary.js'),category==='delivery');
