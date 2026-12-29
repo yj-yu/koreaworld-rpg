@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setImmediate as flush } from 'node:timers/promises';
-import { surveyLoader } from '../public/traffic-ext/survey-loader.js';
-import { createSignalPacks } from '../public/traffic-ext/signal-survey/packs.js';
+import { surveyLoader, createSignalPacks } from '../public/traffic-ext/signal-survey/packs.js';
 import { createLimitPacks } from '../public/traffic-ext/speed-survey/packs.js';
 
 for (const [region, create] of [['signals', createSignalPacks], ['speed', createLimitPacks]]) {
@@ -45,22 +44,53 @@ for (const [region, create] of [['signals', createSignalPacks], ['speed', create
   assert.equal(packs.late(), true);
   for (const id of ids.slice(-4)) assert.equal(visit(packs, id, 3), true);
   assert.equal(packs.late(), false);
+
+  // Both a hung list and a hung tile get another chance on a later graph
+  // query, without timers, duplicate requests or blocking the estimate.
+  for (const stalled of ['index.json', ids[0] + '.bin']) {
+    let attempts = 0, stale, finish;
+    const retry = create((file, signal) => {
+      if (file === stalled && ++attempts === 1) {
+        stale = signal;
+        return new Promise(resolve => { finish = resolve; });
+      }
+      return file === 'index.json' ? index : read(file);
+    });
+    visit(retry, ids[0], 0);
+    await flush();
+    for (let t = 1; t < 15; t++) assert.equal(visit(retry, ids[0], t), true);
+    assert.equal(attempts, 1);
+    assert.equal(stale.aborted, false);
+    assert.equal(visit(retry, ids[0], 15), true);
+    assert.equal(stale.aborted, true);
+    await flush();
+    assert.equal(attempts, 2);
+    assert.equal(retry.late(), true);
+    finish(null);
+    await flush();
+    assert.equal(visit(retry, ids[0], 45), true);
+    await flush();
+    assert.equal(attempts, 2);
+    assert.equal(retry.late(), false);
+  }
 }
 
 // Evict a tile while its response is in flight.
 // The old payload must never reach the decoder.
 {
   const tiles = new Map(), responses = [], decoded = [];
-  const load = surveyLoader(tiles, file => file === 'index.json'
-    ? { tiles: ['1_2', '2_2'] } : new Promise(resolve => responses.push(resolve)),
+  const load = surveyLoader(tiles, (file, signal) => file === 'index.json'
+    ? { tiles: ['1_2', '2_2'] } : new Promise(resolve => responses.push({ resolve, signal })),
     (id, data) => { decoded.push(id); return data; });
   load('1_2', 0);
   await flush();
-  tiles.clear();
+  for (const id of ['3_2', '4_2', '5_2']) load(id, 1);
   const current = load('2_2', 1);
+  load.prune();
+  assert.equal(responses[0].signal.aborted, true);
   await flush();
-  responses[1]('new');
-  responses[0]('old');
+  responses[1].resolve('new');
+  responses[0].resolve('old');
   await flush();
   assert.deepEqual(decoded, ['2_2']);
   assert.equal(current.data, 'new');

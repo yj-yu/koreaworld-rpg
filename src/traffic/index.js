@@ -879,7 +879,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       return n;
     })
     .catch(() => 0), rxM.then(m => {
-      rush = m.createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, agents, laneCount, laneOffset, stopRem, turnOf, usesKerbLane, laneFits, chooseNextEdge, signalPhaseState, throughEnd, unseen, corridorOffset, getData: f => fetch(assetUrl(f)).then(r => !r.ok ? null : f.endsWith('.json') ? r.json() : r.arrayBuffer()) });
+      rush = m.createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, agents, laneCount, laneOffset, stopRem, turnOf, usesKerbLane, laneFits, chooseNextEdge, signalPhaseState, throughEnd, unseen, corridorOffset, getData: (f, signal) => fetch(assetUrl(f), { signal }).then(r => !r.ok ? null : f.endsWith('.json') ? r.json() : r.arrayBuffer()) });
       RX = m;
     }, () => {}),
     drP, jmP, trafficExt('car-free.js').then(m => m.loadCarFree()).then(c => { CF = c; }, () => {})]).then(([v]) => v);
