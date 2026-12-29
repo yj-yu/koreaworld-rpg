@@ -21,7 +21,7 @@ for (const a of AREAS) for (const e of json(`data/sinchon/${a}.json`).buildings)
   // the game takes the first entry that fits, so no older one may lie over it
   assert.equal(ours.find(q => q.lat && Math.hypot((q.lon - O.lon) * O.kx - x, (O.lat - q.lat) * O.kz - z) < q.r).n, e.n, `${e.n}: covered by another entry`);
 }
-assert.equal(areaOf(-3617, 1100), 'sinchon-yonsei'); assert.equal(areaOf(-3750, 980), 'sinchon-myeongmul'); assert.equal(areaOf(-3640, 1360), 'sinchon-south'); assert.equal(areaOf(-3995, 1000), null);
+assert.equal(areaOf(-3617, 1100), 'sinchon-yonsei'); assert.equal(areaOf(-3750, 980), 'sinchon-myeongmul'); assert.equal(areaOf(-3640, 1360), 'sinchon-south'); assert.equal(areaOf(-3995, 1000), 'seogang');
 assert.equal(FILES.filter(f => f.startsWith('sinchon-')).length, 3);
 
 execFileSync(process.execPath, ['scripts/sinchon/gen-yonsei-ro.mjs', '--check'], { stdio: 'pipe' });

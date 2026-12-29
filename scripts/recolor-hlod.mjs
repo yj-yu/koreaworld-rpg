@@ -36,6 +36,8 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { channels, hlodByte } from './lib/hlod-colour.mjs';
 import { decodeChunk, decodeHLOD, encodeHLOD, BFLAG_FILL, CHUNK_SIZE, rnd, procGlass } from '../src/chunk-format.js';
+import { BUILT } from './streets/areas.mjs';
+import { wallsOf } from './streets/build.mjs';
 import { GLASS, WALL, ERA_WALL } from '../src/worker-tables.js'; // 워커 팔레트 단일 출처(워커는 init 메시지로 받음)
 import { decodeEraTable, eraRows, eraPalette, eraNoCurtain } from '../src/building-era.js';
 
@@ -59,6 +61,8 @@ const toByte = v => hlodByte(v, HLOD_DIM);
 const bcPath = path.join(ROOT, 'public/data/building-colors.json');
 const BC = fs.existsSync(bcPath) ? JSON.parse(fs.readFileSync(bcPath, 'utf8')) : {};
 const BLDG_COL = [
+  // The shopping streets of data/streets/, area = their key. First, as in the worker (public/structs/road-structs.js)
+  ...BUILT.flatMap(k => wallsOf(k).map(e => [e.at[0], e.at[1], 4, channels(e.wall), k])),
   ...(BC.buildings || []).map(b => {
     const rad = b.r || 18;
     return [
