@@ -1,3 +1,4 @@
+import { checkAbort } from '../fetch.js';
 // The two releases overlap in fourteen regions outside Seoul.
 export const regions = [
   ['강원', 'Gangwon', new URL('../../../data/camp-fields/gw.json', import.meta.url)],
@@ -43,6 +44,6 @@ export async function load([region, , url], signal) {
   const response = await fetch(url, { signal });
   if (!response.ok) throw Error('Camp page unavailable');
   const data = await response.json();
-  signal.throwIfAborted();
+  checkAbort(signal);
   return validate(data, region);
 }

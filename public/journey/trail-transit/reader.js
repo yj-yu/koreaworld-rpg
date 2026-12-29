@@ -1,4 +1,5 @@
 import { packs, servedKeys } from './packs.js';
+import { checkAbort } from '../trails/fetch.js';
 
 export function location([name,x,z]) {
   return { name, lat:37.5665 - z / 1109500, lon:126.978 + x / 882373.8064104556 };
@@ -37,7 +38,7 @@ export function readStage(data,row) {
 
 export async function readConnections(row,signal) {
   const url = packs[Math.floor(row.pack / 8)];
-  signal.throwIfAborted();
+  checkAbort(signal);
   if (!url || !servedKeys.has(row.key)) return [];
   const response = await fetch(url,{ signal });
   if (!response.ok || !response.body) throw Error('Missing trail bus data');
@@ -47,7 +48,7 @@ export async function readConnections(row,signal) {
   try {
     for (;;) {
       const {value,done} = await reader.read();
-      signal.throwIfAborted();
+      checkAbort(signal);
       if (done) break;
       bytes += value.byteLength;
       if (bytes > 32768) throw Error('Oversized trail bus data');

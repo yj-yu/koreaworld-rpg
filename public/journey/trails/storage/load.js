@@ -1,3 +1,4 @@
+import { checkAbort } from '../fetch.js';
 import { pages } from './pages.js';
 import { readAreas, readSites } from './catalog.js';
 
@@ -21,7 +22,7 @@ export async function readBounded(url, signal) {
     bytes.set(part.value, length);
     length += part.value.length;
   }
-  signal.throwIfAborted();
+  checkAbort(signal);
   const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length)));
   if (data?.v !== 1) {
     globalThis.dispatchEvent?.(new Event('koop:skew'));

@@ -91,6 +91,26 @@ test('reader validates geometry, versioned stage identity and estimate flags', (
   }
 });
 
+test('Seogwipo connections on WebViews without AbortSignal.throwIfAborted', async t => {
+  const source = readFileSync(packs[0]);
+  const key = '3793206-1-1';
+  const [revision, links] = JSON.parse(source).stages[key];
+  const row = { key, revision, pack:0 };
+  const control = new AbortController();
+  const { signal } = control;
+  Object.defineProperty(signal, 'throwIfAborted', { value:undefined });
+  const mock = t.mock.method(globalThis, 'fetch', async () => new Response(source));
+  assert.deepEqual(await readConnections(row, signal), links);
+  const reason = new Error('Left trail');
+  mock.mock.mockImplementation(async () => {
+    control.abort(reason);
+    return new Response(source);
+  });
+  await assert.rejects(readConnections(row, signal), error => error === reason);
+  await assert.rejects(readConnections(row, signal), error => error === reason);
+  assert.equal(mock.mock.callCount(), 2);
+});
+
 test('no spillover request for an absent trail and no oversized or stale response', async t => {
   const signal = new AbortController().signal;
   const data = JSON.parse(readFileSync(packs[0]));
