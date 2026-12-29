@@ -30,7 +30,7 @@ export function taskTravel(map, st, io) {
     t.flight = io.fly.dest;
   }
   const walkInterrupted = () => st.mode !== 'walk' || st.seat || st.metro || st.airRide ||
-    io.traffic()?.riding || io.interrupted();
+    io.traffic()?.riding || io.interrupted?.();
   // Imports and route searches can settle after boarding, before the next
   // frame can cancel this trip. A failed path must not launch the suit then.
   function resumeWalk(t) {
