@@ -35,7 +35,15 @@ export function createJunctionNames(get, changed, now = Date.now) {
         let e = tiles.get(id);
         tiles.delete(id);
         if (!e || e.failed !== null && now() - e.failed >= RETRY) e = load(id); else tiles.set(id, e); // last used
-        for (const r of e.rows) { const d = Math.hypot(r[2] - x, r[3] - z); if (d < bd) { bd = d; best = r; } }
+        // Reject distant rows before computing exact distances. Strict ties keep the first plate.
+        for (const r of e.rows) {
+          const dx = r[2] - x;
+          if (Math.abs(dx) >= bd) continue;
+          const dz = r[3] - z;
+          if (Math.abs(dz) >= bd) continue;
+          const d = Math.hypot(dx, dz);
+          if (d < bd) { bd = d; best = r; }
+        }
       }
       while (tiles.size > KEEP) tiles.delete(tiles.keys().next().value);
       return best;
