@@ -22,18 +22,19 @@ const PAST = 62;  // metres an entrance can lie beyond the circle of its village
 // would also keep the yard and herd plans for tiles already left behind.
 let known;
 
-// Only a built seat in walking range needs the interaction module.
+// Only a built seat or board in walking range needs the interaction module.
 // Store its shape against the collision array owned by this exact build.
 // An abandoned generator, replacement or dropped village has no lasting entry.
 const restPlaces = new WeakMap();
-let reader, opening;
+let reader, opening, notice, loadingNotice;
 export function load() {
-  return { nearby: [] };
+  return { nearby: [], boards: [], boardVisit:0 };
 }
 
 export function away(data) {
   if (data) {
     data.nearby.length = 0;
+    if (data.boards) { data.boards.length = 0; data.boardVisit++; }
     reader?.detach(data);
   }
   known = null;
@@ -62,6 +63,8 @@ export function sites(data, x, z, r, env) {
   const out = [];
   let day, cold, drying, clock;
   if (data?.nearby?.length) data.nearby.length = 0;
+  const hadBoards = data?.boards?.length;
+  if (hadBoards) data.boards.length = 0;
   for (const v of env.villages.near(x, z, r + PAST)) {
     for (const s of sitesOf(v, env)) {
       const dx = s.x - x, dz = s.z - z, range = r + s.r;
@@ -81,22 +84,35 @@ export function sites(data, x, z, r, env) {
           if (next !== s.phase) { s.phase = next; s.version = (s.version || 0) + 1; }
         }
       }
-      if (distance2 < 19 * 19 && data?.nearby &&
-          (s.canDry != null || s.place && s.customs.tree?.seat === 'ring')) {
+      if (distance2 < 19 * 19 && data?.nearby && s.place) {
         const key = 'village:' + s.k;
         const drawn = globalThis.__game?.scene?.userData?.nature?.built?.get(key);
-        const seats = restPlaces.get(drawn?.coll);
-        if (seats && drawn.version === s.version) data.nearby.push(seats);
+        if (drawn?.coll && drawn.version === s.version) {
+          const seats = restPlaces.get(drawn.coll);
+          if (seats) data.nearby.push(seats);
+          if (data.boards && s.customs.hall.includes('board')) {
+            if (!notice && !loadingNotice) {
+              loadingNotice = import('./notice.js').then(m => { notice = m; }, () => {})
+                .finally(() => { loadingNotice = null; });
+            }
+            const board = notice?.locate(s, drawn.coll, env);
+            if (board) data.boards.push(board);
+          }
+        }
       }
       out.push(s);
     }
   }
-  if (data?.nearby?.length && !reader && !opening) {
+  if (hadBoards && !data.boards.length) data.boardVisit++;
+  const active = data?.nearby?.length || data?.boards?.length;
+  if ((active || loadingNotice) && !reader && !opening) {
     opening = import('./rest.js').then(m => { reader = m; }, () => {}).finally(() => { opening = null; });
   }
   if (reader && data?.nearby) {
-    if (data.nearby.length) reader.attach(data, env);
-    else if (data.provider) reader.detach(data);
+    if (active) {
+      data.offerBoard = notice?.offer;
+      reader.attach(data, env);
+    } else if (data.provider) reader.detach(data);
   }
   return out;
 }

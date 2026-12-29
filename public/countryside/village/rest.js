@@ -84,7 +84,10 @@ function near(x, z, out) {
     const delta = distance(st.pos, b, false, side);
     if (delta <= d && open(env, b, side, false)) { best = b; d = delta; facing = side; }
   }
-  if (!best) return;
+  if (!best) {
+    if (data.boards?.length) data.offerBoard?.(this, x, z, out);
+    return;
+  }
   const current = visitor({ G, st, signal: env.signal });
   const { y, mat, radius } = best;
   const yaw = radius ? (facing > 0 ? 0 : Math.PI) : best.yaw;
