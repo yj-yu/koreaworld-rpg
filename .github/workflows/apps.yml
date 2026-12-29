@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   android:
+    if: github.ref != 'refs/heads/check/personal-iphone'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -99,6 +100,7 @@ jobs:
         with: { name: android-check, path: out/android }
 
   desktop:
+    if: github.ref != 'refs/heads/check/personal-iphone'
     strategy:
       fail-fast: false
       matrix:
@@ -148,3 +150,29 @@ jobs:
             out/**/*.zip
             out/**/*.exe
             out/**/*.apk
+
+  personal-iphone:
+    if: github.repository == 'yj-yu/koreaworld-rpg' && github.ref == 'refs/heads/check/personal-iphone' && github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 19
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /apps/ios/
+      - name: Verify links, compile and open the simulator without a developer account
+        run: |
+          set -euo pipefail
+          bash apps/ios/Tests/simulator.sh
+      - name: Keep simulator screens only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: iphone-simulator
+          retention-days: 3
+          path: ${{ runner.temp }}/koop-screen/*.png
+          if-no-files-found: error
