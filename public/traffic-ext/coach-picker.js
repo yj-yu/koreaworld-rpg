@@ -65,6 +65,29 @@ function districtTerm(token) {
   return shortNames.has(prefix) ? ' ' + prefix + ' ' + token.slice(2) : null;
 }
 
+// A pasted address may omit spaces between city, ward and township.
+// Keep names like 양구군 intact. Only a real boundary in the row can
+// consume a space, and punctuation in a name (칠금.금릉동) is literal.
+function addressTerm(token, district) {
+  if (token.length < 4 || token.length > 32 || !'읍면동구'.includes(token.at(-1))) return null;
+  // Walk the supplied address literally, without compiling a regex per keystroke.
+  function matches(text, value) {
+    const start = ' ' + value.slice(0, 2);
+    for (let at = text.indexOf(start); at >= 0; at = text.indexOf(start, at + 1)) {
+      let j = at + start.length, i = 2;
+      for (; i < value.length; i++) {
+        if (text[j] === ' ' && value[i] !== ' ' && '시군구'.includes(value[i - 1])) j++;
+        if (text[j++] !== value[i]) break;
+      }
+      if (i === value.length && (j === text.length || text[j] === ' ')) return true;
+    }
+    return false;
+  }
+  // 광주시경안동 starts with 광주 but refers to the city in Gyeonggi.
+  const expanded = district?.slice(1);
+  return { test: text => (expanded && matches(text, expanded)) || matches(text, token) };
+}
+
 // Search only this stop's offered destinations. A passenger can type
 // the county before the terminal even when its alias lists them in
 // reverse order. Each word must be present on the same destination.
@@ -75,12 +98,13 @@ export function coachMatcher(input) {
     const word = terms[0], initials = shorthand(word);
     if (initials) return text => initials.test(text) || text.includes(word);
     const district = districtTerm(word);
-    const terminal = terminalTerm(word);
-    if (terminal) return text => text.includes(word) || terminal.test(text) || !!district && text.includes(district);
+    const alias = terminalTerm(word) || addressTerm(word, district);
+    if (alias) return text => text.includes(word) || alias.test(text) || !!district && text.includes(district);
     if (district) return text => text.includes(district) || text.includes(word);
     return text => text.includes(word);
   }
-  const tests = terms.map(term => shorthand(term) || terminalTerm(term)), districts = terms.map(districtTerm);
+  const districts = terms.map(districtTerm);
+  const tests = terms.map((term, i) => shorthand(term) || terminalTerm(term) || addressTerm(term, districts[i]));
   return text => {
     for (let i = 0; i < terms.length; i++) {
       if (text.includes(terms[i]) || tests[i]?.test(text)) continue;

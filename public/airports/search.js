@@ -1,31 +1,33 @@
 import { arrivalTrail } from './arrival-trails.js';
 import { airports, point } from './layout.js';
 
+function airportRow(a,label,en,xy,yaw) {
+  const row = [a.name+' '+label,a.code+' '+a.en+(a.name.includes('국제')?' '+a.name.replace('국제',''):''),'l',...xy,null,[yaw,-.07]];
+  row.en = (a.code+a.en+'airport'+en).toLowerCase().replace(/[^a-z0-9]/g,'');
+  // A bare city name ('gwangju') finds the city, station or airport first.
+  row.sub = 1;
+  return row;
+}
+
+function runwayRow(a,r,id) {
+  const reverse=id===r.high;
+  const yaw=reverse?Math.atan2(r.u,r.v):Math.atan2(-r.u,-r.v);
+  return airportRow(a,'활주로 '+id,id+' runway',point(r,reverse?r.length-140:140),yaw);
+}
+
 export function airportRows() {
   const rows = [];
   for (const a of airports) {
-    const add = (label,en,xy,yaw) => {
-      const row = [a.name+' '+label,a.code+' '+a.en+(a.name.includes('국제')?' '+a.name.replace('국제',''):''),'l',...xy,null,[yaw,-.07]];
-      row.en = (a.code+a.en+'airport'+en).toLowerCase().replace(/[^a-z0-9]/g,'');
-      // A runway or terminal is part of an airport: a bare city name ('gwangju') finds the city, station or airport first.
-      row.sub = 1;
-      rows.push(row);
-    };
     for (const r of a.strips)
-      add('활주로 '+r.low,r.low+' runway',point(r,140),Math.atan2(-r.u,-r.v));
+      rows.push(runwayRow(a,r,r.low));
     for (const t of a.terminals)
-      add('여객청사 '+t.label,'terminal '+t.label,t.entry,t.ry);
+      rows.push(airportRow(a,'여객청사 '+t.label,'terminal '+t.label,t.entry,t.ry));
   }
   return rows;
 }
 
-// Only explicit airport itineraries should bypass normal place searches.
 // Derive aliases from the 15 fields already in memory, with no startup index.
-function tripAirport(query) {
-  const text=query.trim();
-  const suffix=/(?:여행|trip)$/i.exec(text);
-  if(!suffix)return;
-  const key=text.slice(0,suffix.index).trim();
+function airportCode(key) {
   if(/^[a-z]{3}$/i.test(key))return key.toUpperCase();
   if(!/(?:공항|airport)$/i.test(key))return;
   const name=key.toLowerCase().replace(/[\s-]+/g,'');
@@ -36,8 +38,25 @@ function tripAirport(query) {
   }
 }
 
+// Keep one pin per strip in broad searches so reciprocal ends don't crowd
+// out terminals. Only resolve an exact end for an airport name or IATA code.
+function runwayRows(text,category) {
+  const end=/(?:(?:활주로|runway)\s*|\s)(\d{1,2})([lr]?)(?:\s*(?:활주로|runway))?$/i.exec(text);
+  if(!end)return;
+  const code=airportCode(text.slice(0,end.index).trim());
+  if(!code)return;
+  const a=airports.find(field=>field.code===code);
+  const id=end[1].padStart(2,'0')+end[2].toUpperCase();
+  const strip=a?.strips.find(r=>id===r.low || id===r.high);
+  if(!strip)return;
+  return category==='a' || category==='l' ? [runwayRow(a,strip,id)] : [];
+}
+
 export function arrivalRows(query, category) {
-  const code=tripAirport(query);
+  const text=query.trim();
+  const suffix=/(?:여행|trip)$/i.exec(text);
+  if(!suffix)return runwayRows(text,category);
+  const code=airportCode(text.slice(0,suffix.index).trim());
   if(!code)return;
   const stops = arrivalTrail(code);
   if (!stops.length) return;

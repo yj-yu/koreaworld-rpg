@@ -8,7 +8,7 @@ import { seatPlan, targetSeat } from '../public/airports/seats.js';
 import { parkedJets } from '../public/airports/stands.js';
 import { airports, local, distance, grade, lineup, pavementLevel, point } from '../public/airports/layout.js';
 import { airTree, clearBuildings, outsidePavement } from '../public/airports/clearance.js';
-import { airportRows } from '../public/airports/search.js';
+import { airportRows, arrivalRows } from '../public/airports/search.js';
 import { arrivalTrail } from '../public/airports/arrival-trails.js';
 import { elbow, jetX, jetZ, sill } from '../public/airports/boarding.js';
 import { aircrew } from '../public/online/aircrew.js';
@@ -60,6 +60,11 @@ assert.equal(airports.flatMap(a=>a.strips).length,25);
 assert.equal(airports.flatMap(a=>a.terminals).length,18);
 assert.equal(new Set(airports.flatMap(a=>a.terminals.map(t=>terminalSlot(a,t)))).size,18);
 assert.equal(new Set(searchRows.map(r=>r[0])).size,43);
+assert.equal(searchRows.length,43,'a general airport search retains one result per runway and terminal');
+for(const query of ['CJU','CJU 36','CJU 025','제주 25','제주공항 25번 버스','PUS 36','ZZZ runway 25'])
+  assert.equal(arrivalRows(query,'a'),undefined,query+' falls through to place search');
+assert.deepEqual(arrivalRows('제주공항 활주로7','l'),arrivalRows('CJU 07','a'));
+assert.deepEqual(arrivalRows('김해공항 활주로 36r','a'),arrivalRows('pus 36R runway','a'));
 
 const displays=[];
 const saved = globalThis.document;
@@ -451,9 +456,24 @@ for(const a of airports) {
       assert.ok(airTree(x,z));
     }
     for(const sign of [1,-1]) {
+      const id=sign>0?r.low:r.high, query=a.code+' '+id;
+      const hits=arrivalRows(query,'a');
+      assert.equal(hits?.length,1,query);
+      const [pin]=hits;
+      assert.equal(pin[0],a.name+' 활주로 '+id);
+      assert.equal(pin[2],'l');
+      assert.deepEqual(arrivalRows(pin[0],'l'),hits);
+      assert.deepEqual(arrivalRows(a.en+' Airport runway '+id.toLowerCase(),'a'),hits);
+      assert.deepEqual(arrivalRows(query,'s'),[],'keep the station filter');
+      if(sign>0)assert.deepEqual(pin,searchRows.find(row=>row[0]===pin[0]));
+      const [along,across]=local(r,pin[3],pin[4]);
+      assert.ok(Math.abs(across)<.01 && Math.abs((sign>0?along:r.length-along)-140)<.01,query);
+      const takeoff=lineup(pin[3],pin[4]);
+      assert.ok(takeoff && (takeoff.dx*r.u+takeoff.dz*r.v)*sign>.99999,query);
       const [x,z]=point(r,sign>0?140:r.length-140,4);
       const car={pos:new T.Vector3()},state={car,pos:new T.Vector3(x,a.y,z)};
       placeVehicle(state,()=>normal,ground,coll,true);
+      assert.ok(Math.cos(pin[6][0]-car.yaw)>.99999,query+' faces the direction of takeoff');
       assert.ok(Math.abs(Math.sin(car.yaw)+r.u*sign)<1e-6);
       assert.ok(Math.abs(Math.cos(car.yaw)+r.v*sign)<1e-6);
       assert.ok(Math.abs(car.pos.y-a.y)<1e-5);
