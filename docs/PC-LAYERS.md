@@ -152,6 +152,9 @@
 - 길에서 자발적으로 쉴 때 진행 방향에 상관없이 바다 쪽으로 몸을 돌린다. 근처 PC 시민은 기존 동작 시간 안에서 경치를 둘러본다. 통화, 횡단, 착석과 대화가 우선이다. F8의 현재 행동과 직전 기억은 실제 경로와 정지 상태로 구분한다. 실제 개인의 일상이나 관측 통계가 아닌 게임 내 추정 행동이다.
 - 서울 미리보기에서 다른 지역을 보려면 일반 앱의 보기 > 게임 파일에서 먼저 해당 지역을 받고 종료한다. 여수는 ‘광주, 전라’를 선택하고 검색이 필요하면 지역 탐색도 받는다. 미리보기는 방문할 때 필요한 선택 지역 파일만 크기와 SHA-256 앞 20자리가 일치하면 읽는다. 이 파일은 한 곳에만 두고 저장, 계정, 설정은 서로 분리한다. 일치하지 않는 파일은 보이지 않을 수 있다.
 - `node tests/regional-plates-day-walks.mjs`로 오동도 낮과 밤을, `node tests/desktop-ai.mjs`와 `node tests/desktop-street.mjs`로 대화와 시선을 확인한다. `node tests/desktop-preview.mjs`는 오프라인 판의 파일 접근 경계를 확인한다.
+- 시민에게 F8에서 “지금 뭐 하세요?”, “기분은 어때요?”, “왜요?”를 이어서 묻는다. 산책, 해안 보행과 휴식, 벤치, 반려견 산책, 운동, 등산, 비 피하기, 간식은 관찰된 동작으로 구분한다. 피곤한 보행자와 호기심이 강한 시민은 같은 길에서도 다르게 답한다. 기본 대화도 지원한다. 로컬 모델을 쓰면 감정 한 문장만 다듬고, 행동과 이유는 게임이 답한다. 같은 상태에 대한 감정을 되물으면 검토한 답을 재사용한다. 상대, 행동, 컨디션이나 사건이 바뀌면 다시 확인한다.
+- PC판은 해안길을 걸을 때 진행 방향에 맞춰 짧게 고개를 돌린다. 시민마다 기존 동작 구간 안에서 시작 시점을 분산한다. 몸의 이동과 회전은 공용 시뮬레이션에서 정한다. 양방향 시선과 애니메이션 복원은 `node tests/desktop-street.mjs`로 확인한다.
+- 가로등 그림자는 길 비키기용으로 방금 모은 가까운 보행자 목록을 재사용한다. 전체 조명 범위를 포함하고 목록이 가득 차지 않았을 때만 쓴다. 그 밖에는 마지막 사용 칸까지 확인한다. 구버전에서도 기존 배열이 유효해야 한다. `node tests/lamp-shade.mjs`에서 한 사람당 그림자가 하나만 생기는지, 위치를 옮기거나 목록이 가득 차도 정점 버퍼가 원래와 같은지, 빈칸이 있는 목록도 처리하는지 확인한다.
 
 **1.5 교통사고와 출동**
 
@@ -393,6 +396,9 @@ Keep ordinary source checks short. Run the following manually for delayed locati
 - At a spontaneous pause, face the water on either leg of the walk. A nearby PC resident looks around during the existing gesture window. Prioritize calls, crossings, seats and conversation. F8 uses the actual path and pause to distinguish the current action from the last one. These are simulated habits.
 - To travel farther in the Seoul preview, finish downloading the region in View > Game files in the regular app and quit. For Yeosu choose Gwangju and Jeolla. Add Regional explorer for search. The preview reads optional files on demand only if their sizes and first 20 SHA-256 digits match. It makes no second copy. Profiles, settings and saves stay separate. Changed files may be missing from the preview.
 - Run `node tests/regional-plates-day-walks.mjs` for Odongdo by day and night, `node tests/desktop-ai.mjs` and `node tests/desktop-street.mjs` for dialogue and gaze, and `node tests/desktop-preview.mjs` for file access in the offline build.
+- In F8 ask “What are you doing right now?”, “How do you feel?” and “Why?”. Observe walks, walking and resting by the sea, sitting on a bench, walking a dog, exercising, hiking, sheltering from rain and having a snack. Curiosity and fatigue can give two walkers different answers. Basic dialogue covers these exchanges. An optional local model rephrases only the feeling. The game supplies the activity and reason. Reuse the reviewed feeling on a repeat and recheck the speaker, action, needs and incident before answering.
+- On PC a passing walker glances toward the sea on either leg. Stagger the start within the existing gesture window. Movement and body rotation stay in the shared simulation. Run `node tests/desktop-street.mjs` to check direction and restoration.
+- Street lamps reuse the nearby walkers just gathered for avoidance while the full lamp range is covered and the list has room. Otherwise scan up to the last occupied slot. Keep older pools usable. Run `node tests/lamp-shade.mjs` for duplicate shadows, identical vertex data after moving or filling the list, and sparse slots.
 
 **Road response in 1.5**
 

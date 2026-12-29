@@ -117,6 +117,83 @@ const exists = name => fs.stat(name).then(() => true, () => false);
   p.ch.seaSide=-1;p.activity='commute_transit';assert.notEqual(read().people[0].doing,'seaside');
   console.log('[PASS] Seafront walk, actual pause, earlier stop and higher priority actions');
 }
+{
+  // Follow an observed street action without putting it or the player's
+  // original question, location, identity or schedule into a new prompt.
+  for (const ko of [true,false]) {
+    let state={actor:'coast-id',session:'a',region:'여수',hour:14,name:'private-name',
+      facts:{activity:'out',doing:'seaside',hobby:'동네 산책과 휴식'}};
+    const sender={isDestroyed:()=>false,send(){}};
+    let n=0,change,answer=ko?'마음이 아주 차분해져요.':'I feel very peaceful.';
+    const ai={close(){},async run(kind,id,messages) {
+      n++;
+      assert.equal(messages.length,2);
+      assert.doesNotMatch(JSON.stringify(messages),/private-name|coast-id|여수|바다|바닷가|퇴근|기분은|how do you|seafront|14/i);
+      change?.();
+      return answer;
+    }};
+    const c=conversation(ai,async()=>state,ko);
+    const ask=async(text,basic=false)=>(await c.ask(sender,'model',{revision:c.sync(state).revision,text,basic}))?.text;
+    const now=ko?'지금 뭐 하세요?':'What are you doing right now?';
+    const mood=ko?'기분은 어때요?':'How do you feel now?', why=ko?'왜요?':'Why?';
+    assert.match(await ask(now),/바닷가|seafront/);
+    assert.equal(await ask(mood),answer);
+    assert.match(await ask(why),/바다|sea/);
+    assert.equal(await ask(mood),answer);
+    assert.equal(n,1);
+    state.facts.doing='seaRest';
+    assert.match(await ask(why),/잠깐 쉬|break/);
+    assert.match(await ask(now),/잠깐 쉬|break/);
+    answer=ko?'친구랑 바닷가에 와서 편안해요.':'I feel calm with my friend.';
+    const resting=await ask(mood);
+    assert.match(resting,/편해|at ease/);
+    assert.doesNotMatch(resting,/친구|friend/);
+    assert.match(await ask(why),/멈추면|stop/);
+    assert.equal(n,2);
+    // The answer is still being generated when the resident takes a call.
+    state.facts.doing='seaside';
+    await ask(now);
+    change=()=>{state.facts.doing='phone'};
+    assert.match(await ask(mood),/휴대폰|phone/);
+    state.facts.doing='walk';
+    await ask(now);
+    change=()=>{state.facts.live={kind:'crash'}};
+    assert.match(await ask(mood),/겨를|right now/);
+    assert.equal(n,4);
+    delete state.facts.live;change=undefined;
+    for(const doing of ['seaside','seaRest','dog','hike','run','shelter','bench','walk','snack']) {
+      state.facts.doing=doing;
+      const current=await ask(now,true), feeling=await ask(mood,true), reason=await ask(why,true);
+      assert.ok(current && feeling && reason,doing);
+      assert.equal(new Set([current,feeling,reason]).size,3);
+      assert.equal(await ask(mood,true),feeling);
+      assert.equal(n,4);
+    }
+    state.facts.doing='seaside';
+    state.tone='curious';
+    await ask(now,true);
+    assert.match(await ask(mood,true),/호기심|curious/);
+    state.facts.need='tired';
+    // Same path, different need. Expire the reason and re-observe.
+    assert.match(await ask(why,true),/바닷가|seafront/);
+    await ask(now,true);
+    assert.match(await ask(mood,true),/지친|worn out/);
+    assert.match(await ask(why,true),/다리|legs/);
+    assert.equal(n,4);
+    state.facts={activity:'out',doing:'seaRest'};
+    // Qwen can insert a few Thai characters in an otherwise plausible sentence.
+    await ask(now);
+    answer=ko?'심ใจ가 편안해요.':'I feel ใจ at ease.';
+    assert.equal(await ask(mood),ko?'마음이 한결 편해요.':'I feel more at ease.');
+    assert.equal(n,5);
+    state.facts.waiting=true;
+    assert.equal(turn(state,now,ko).outing,undefined);
+    state.facts.waiting=false;state.facts.doing='work';
+    assert.equal(turn(state,now,ko).outing,undefined);
+    assert.equal(turn(state,why,ko,undefined,true).direct,undefined);
+  }
+  console.log('[PASS] Feelings after current actions, one inference, changed activity, danger and model-free answers');
+}
 // A tiny model can repeat the previous line, change subject to lunch or
 // swap speakers. Test the same public question path with no model download.
 for (const ko of [true,false]) {

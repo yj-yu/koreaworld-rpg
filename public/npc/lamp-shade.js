@@ -334,10 +334,18 @@ export function lampShade(T, scene) {
       if (d < RANGE * RANGE) { taken.set(q.x, q.z); walker(q.x, q.y, q.z, 1.7 * (p.size || 1), 1, d, p); }
     }
     const S = crowd?.length ? crowd.sim : null;
-    if (people && !origin) { /* nobody is in the street */ } else if (S?.x && S.fade) {
+    // A full list may omit a nearby walker. Only reuse a complete
+    // square when the entire lamp range is still inside it.
+    const margin = crowd?.reach - RANGE;
+    const near = S && margin >= 0 && abs(crowd.x - px) <= margin && abs(crowd.z - pz) <= margin;
+    if (people && !origin) { /* nobody is in the street */ } else if (!near && S?.x && S.fade) {
       // a walker who is one of the people above stands exactly where the simulation put them
-      for (let i = 0; i < S.N; i++) if (S.ch[i] && S.fade[i] > 0 && taken.get(S.x[i]) !== S.z[i]) walker(S.x[i], S.y[i], S.z[i], 1.7, S.fade[i], (S.x[i] - px) ** 2 + (S.z[i] - pz) ** 2);
-    } else if (crowd) for (const a of crowd) if (a.shade > 0) walker(a.x, a.y, a.z, 1.7, a.shade, (a.x - px) ** 2 + (a.z - pz) ** 2);
+      for (let i = 0, end = S.slotEnd ?? S.N; i < end; i++) {
+        if (!S.ch[i] || !(S.fade[i] > 0)) continue;
+        const x = S.x[i], z = S.z[i], d = (x - px) ** 2 + (z - pz) ** 2;
+        if (d < RANGE * RANGE && (!taken.size || taken.get(x) !== z)) walker(x, S.y[i], z, 1.7, S.fade[i], d);
+      }
+    } else if (crowd) for (const a of crowd) if (a.shade > 0 && (!near || !taken.size || taken.get(a.x) !== a.z)) walker(a.x, a.y, a.z, 1.7, a.shade, (a.x - px) ** 2 + (a.z - pz) ** 2);
     taken.clear();
     if (showPlayer) {
       const size = playerBody(player);

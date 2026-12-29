@@ -692,13 +692,27 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
         expression=.14;
         yaw=.09*Math.sin(1.65*age);
         break;
-      case 'seaRest':
-        // The street turns the body. Scan the view once with the head.
-        if (!(actor.wt>0) || !actor.ch?.seaSide || actor.ph || actor.xg || actor.st ||
-            actor.activity!=='park_leisure' || actor.pts!==actor.ch.p || !Number.isFinite(actor.restYaw)) return;
-        yaw=.13*Math.sin(1.8*age);
-        expression=.10;
+      case 'seaside': case 'seaRest': {
+        if (actor.ph || actor.xg || actor.st || actor._np || actor.activity!=='park_leisure' ||
+            !actor.ch?.seaSide || actor.pts!==actor.ch.p) return;
+        if (row.cue==='seaRest') {
+          // The street turns the body. Scan the view once with the head.
+          if (!(actor.wt>0) || !Number.isFinite(actor.restYaw)) return;
+          yaw=.13*Math.sin(1.8*age);
+          expression=.10;
+          break;
+        }
+        // The sign belongs to the path. Look the other way on the
+        // return leg and stagger the glance within the same window.
+        if (actor.gaitMode!==1 || actor.wt>0) return;
+        const side=actor.ch.seaSide*actor.d;
+        if (Math.abs(side)!==1 || ref.side && ref.side!==side) return;
+        ref.side=side;
+        const t=age-(actor.hs0>>>5 & 7)*.12;
+        yaw=-.18*side*smooth(t/.6)*smooth((2.5-t)/1.35);
+        expression=.12;
         break;
+      }
       case 'toward': case 'errand': case 'door':
         yaw=.1*Math.sin(2.3*age);break;
       case 'snow': case 'rain': case 'shelter':

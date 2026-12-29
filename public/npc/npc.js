@@ -2607,16 +2607,19 @@ export function createNpcManager(
     amb.frame(dt, ambE, camera);
     ambE.netsChanged = false;
     // and the near citizens step around the far walkers (walking.js flow grid): proxies within 60 m, heading from yaw while walking
-    const S = amb.sim, WK = S.STATES.WALK, CR = S.STATES.CROSS; ambGh.length = 0; ambGh.sim = S; // lamp-shade.js reads every walker, not only these proxies
+    const S = amb.sim, WK = S.STATES.WALK, CR = S.STATES.CROSS; ambGh.length = 0; ambGh.sim = S;
     if (air) return;
-    for (let i = 0; i < S.N && ambGh.length < 96; i++) {
+    // Share this square with the lamp pass only when the 96 places cover it.
+    const reach = 60, maxNearby = 96;
+    for (let i = 0, end = S.slotEnd ?? S.N; i < end && ambGh.length < maxNearby; i++) {
       if (!S.ch[i] || S.fade[i] <= 0) continue;
-      const gx = S.x[i], gz = S.z[i]; if (abs(gx - px) > 60 || abs(gz - pz) > 60) continue;
+      const gx = S.x[i], gz = S.z[i]; if (abs(gx - px) > reach || abs(gz - pz) > reach) continue;
       const g = ambGhP[i] ||= { x: 0, y: 0, z: 0 }; g.x = gx; g.y = S.y[i]; g.z = gz;
       const w = g._walk, mv = S.st[i] === WK || S.st[i] === CR; if (w) { w.intentX = mv ? sin(S.yaw[i]) : 0; w.intentZ = mv ? cos(S.yaw[i]) : 0; }
       g.shade = S.fade[i];
       ambGh.push(g);
     }
+    ambGh.x = px; ambGh.z = pz; ambGh.reach = ambGh.length < maxNearby ? reach : 0;
   }
   let ambKids = .04, ambM = null, ambWait = 0, ambPzL = null, ambPzMs = 0, cgcD, cgcY = null;
   // ground on a walkway below street level (stream-walks.js): the channel's own walkway height (also under its bridges), else the terrain
@@ -4037,7 +4040,16 @@ export function createNpcManager(
       if (m.promChains) Promise.all(['props/promenades.json', 'props/seafronts.json', 'props/hill-walks.json', 'props/village-walks.json', 'props/river-walks.json', 'traffic-ext/car-free.json', 'traffic-ext/car-free-more.json', 'props/park-walks.json', 'props/garden-walks.json', 'props-ext/wall-walks.json'].map(p => getJ(p).catch(() => null))).then(([pr, sf, hw, vw, rw, cf, cfm, pkw, gdw, wwj]) => {
         if (disposed) return;
         const pairs = a => { const o = []; for (let i = 0; i + 1 < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
-        promL = [...(pr?.beaches || []).map(b => ({ ...b, beach: 1 })), ...(sf?.fronts || []).map(b => ({ ...b, seafront: 1 })), ...(hw?.walks || []).map(b => ({ ...b, hill: 1 })), ...(vw?.walks || []), ...(rw?.walks || [])].flatMap(b => b.paths.map((q, i) => ({ P: pairs(q), water: b.water[i], ...(b.hill ? { hill: 1 } : {}), ...(b.plain ? { plain: 1 } : {}), ...(b.beach ? { beach: 1 } : b.seafront ? { seafront: 1 } : {}) })));
+        promL = [
+          ...(pr?.beaches || []).map(b => ({ ...b, beach: 1 })),
+          ...(sf?.fronts || []).map(b => ({ ...b, seafront: 1 })),
+          ...(hw?.walks || []).map(b => ({ ...b, hill: 1 })),
+          ...(vw?.walks || []), ...(rw?.walks || [])
+        ].flatMap(b => b.paths.map((q, i) => ({
+          P: pairs(q), water: b.water[i],
+          ...(b.hill ? { hill: 1 } : {}), ...(b.plain ? { plain: 1 } : {}),
+          ...(b.beach ? { beach: 1 } : {}), ...(b.seafront ? { seafront: 1 } : {})
+        })));
         // (the garden walks go with the street lines: they cross and follow the garden's own lanes, class 3 and 4 tile roads that
         //   traffic-ext/car-free.js closes inside the outline, which the promenade rule okW refuses)
         const gWalks = [...(pkw?.walks || []).filter(w => !gdw?.sites?.[w.id.replace(/^park-/, '')]).flatMap(w => w.paths), ...Object.values(gdw?.sites || {}).flatMap(g => (g.w || []).map(r => r.slice(1)))].map(q => ({ P: pairs(q), water: 1, ped: 1 }));

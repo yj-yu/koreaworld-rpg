@@ -367,6 +367,24 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
   assert.equal(actor.restYaw,0,'the shared walker owns the body turn');
   actor.wt=0;advance();assert.equal(bones.Head.quaternion.y,0,'leave the view on the first moving frame');
   actor.wt=1;actor.ph=1;advance();assert.equal(bones.Head.quaternion.y,0);
+  actor.ph=actor.wt=0;
+  actor.gaitMode=1;
+  for (const sea of [-1,1]) for (const d of [-1,1]) {
+    actor.ch.seaSide=sea;
+    actor.d=d;actor.yaw=d*Math.PI/2;
+    detail.minds.set(id,{cue:'walk'});advance();
+    detail.minds.set(id,{cue:'seaside'});
+    advance();advance(.8);
+    const forward=new T.Vector3(0,0,1).applyQuaternion(bones.Head.quaternion)
+      .applyQuaternion(bones.Neck.quaternion).applyAxisAngle(new T.Vector3(0,1,0),actor.yaw);
+    assert.ok(forward.z*sea>.14 && forward.x*d>.96,'brief glance towards the water on both legs');
+    assert.equal(actor.yaw,d*Math.PI/2);
+    assert.deepEqual(face.uMood,[0,0,0,0]);
+    actor.d=-d;advance();assert.equal(bones.Head.quaternion.y,0,'no snap to the other side');actor.d=d;
+    actor.ph=1;advance();assert.equal(bones.Head.quaternion.y,0);
+    actor.ph=0;advance(3);assert.equal(bones.Head.quaternion.y,0);
+  }
+  actor.yaw=0;delete actor.d;delete actor.gaitMode;
   for (const k of ['wt','activity','ch','pts','restYaw','ph']) delete actor[k];
   assert.deepEqual(actor,before);
   detail.minds.set(id,{cue:'hurry'});

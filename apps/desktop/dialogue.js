@@ -137,6 +137,66 @@ function meetingThought(s, ko, tag, reason = false) {
     focus:{ reunion:mood, hint, fallback:thought[at], cue:thought[2] } };
 }
 
+// A walker can briefly stop, move on, or pick up the phone while the
+// model is speaking. Keep just the entry for the action we answered
+// about. Only its feeling can be rephrased. Reasons stay in the game.
+const outings = {
+  walk:['머리가 좀 맑아져요.', 'My head feels clearer.',
+    /맑아|맑고|개운|상쾌|\b(?:clear|refresh|fresh|focused)/i,
+    '발걸음에 맞춰 생각도 하나씩 정리되거든요.', 'I can sort through my thoughts one step at a time.'],
+  seaside:['마음이 차분해져요.', 'I feel peaceful.',
+    /차분|편안|안정|고요|편해|\b(?:peace|calm|ease|relax)/i,
+    '바다를 끼고 걸으면 서두를 마음이 사라져요.', 'Walking by the sea takes away that feeling of being in a hurry.'],
+  seaRest:['마음이 한결 편해요.', 'I feel more at ease.',
+    /편해|편안|차분|놓여|\b(?:ease|calm|peace|relax)/i,
+    '걸음을 멈추면 바다를 좀 더 오래 볼 수 있잖아요.', 'When I stop, I get to spend a little longer looking at the sea.'],
+  bench:['한결 홀가분해요.', 'I feel a little lighter.',
+    /홀가분|가벼|편안|편해|\b(?:light|ease|reliev|relax)/i,
+    '이렇게 잠깐 앉아 있는 것만으로도 다리가 좀 편해지거든요.', 'Even a short sit takes the weight off my feet.'],
+  dog:['저까지 덩달아 신이 나요.', 'I feel cheerful too.',
+    /신이?\s*나|기분이?\s*좋|즐거|웃|미소|\b(?:cheer|smil|happy|joy|light[- ]?hearted)/i,
+    '강아지랑 나란히 걷다 보면 저절로 웃음이 나거든요.', 'Walking with the dog always makes me smile.'],
+  run:['기분이 상쾌해요.', 'I feel refreshed.',
+    /상쾌|개운|활력|맑아|\b(?:refresh|energ|invigor|fresh|rejuvenat)/i,
+    '숨을 고르고 제 속도에 맞춰 몸을 움직이는 게 좋아요.', 'I like finding a breathing rhythm and moving at my own pace.'],
+  hike:['살짝 설레요.', 'I feel a little excited.',
+    /설레|설렘|기대|두근|\b(?:excite|eager|thrill|anticipation)/i,
+    '산길을 걷다 보면 어떤 풍경이 나올지 궁금하거든요.', 'I wonder what view I’ll find along the trail.'],
+  shelter:['조금 안심이 돼요.', 'I feel a bit of relief.',
+    /안심|놓여|편안|안도|\b(?:relief|reliev|ease|reassur|calm)/i,
+    '여기서 비가 약해질 때까지 기다릴 수 있잖아요.', 'I can wait here for the rain to ease.'],
+  snack:['소소한 즐거움이 있어요.', 'I feel a little happier.',
+    /즐거|기쁘|행복|좋아|좋은|\b(?:joy|happy|happier|cheer|pleas)/i,
+    '간식을 천천히 먹는 이 시간이 좋거든요.', 'I like taking a few moments to enjoy a snack.']
+};
+const slowDown = ['조금 지친 기분이에요.', 'I feel a little worn out.',
+  /지쳐|지친|피곤|고단|무거|\b(?:worn out|tired|drained|weary|fatigued)\b/i,
+  '다리가 좀 무거워서 잠깐 쉬고 싶거든요.', 'My legs feel heavy and I could use a rest.'];
+const explore = ['호기심이 생겨요.', 'I feel curious.',
+  /궁금|호기심|두근|\b(?:curious|curiosity|wonder|intrigued)/i,
+  '걸으면서 어떤 게 눈에 들어올지 궁금하거든요.', 'I wonder what will catch my eye along the way.'];
+function outingAt(s,row) {
+  const f = s.facts;
+  if (!row || row.cue === 'witness' || f.live || f.waiting || !Object.hasOwn(outings,f.doing)) return;
+  const moving = ['walk','seaside','hike','dog','run'].includes(f.doing);
+  const thought = moving && f.need === 'tired' ? slowDown :
+    moving && s.tone === 'curious' && f.doing !== 'run' ? explore : outings[f.doing];
+  return { doing:f.doing, thought };
+}
+const sameOuting = (a,b) => a && b && a.doing === b.doing && a.thought === b.thought;
+function outingThought(s,ko,row,outing,why) {
+  const i = ko ? 0 : 1;
+  if (row?.cue === 'witness' || s.facts?.live)
+    return { direct:ko ? '지금은 그 얘기를 할 겨를이 없어요.' : 'I can’t talk about that right now.' };
+  if (!sameOuting(outing,outingAt(s,row)))
+    return { direct:row?.current?.[i] || (ko ? '지금은 상황이 좀 달라요.' : 'Things have changed now.') };
+  const { thought } = outing;
+  if (why) return { direct:thought[3+i], outing };
+  return { outing, system:ko ? '지금 내 감정만 자연스러운 한국어 해요체 한 문장으로 바꿔 말해요. 이유나 상황은 쓰지 않아요.' :
+    'Say how I feel right now in my own words. Use a different expression. One short sentence in English, no setting or explanation.',
+    focus:{ outing:true, fallback:thought[i], cue:thought[2] } };
+}
+
 // An immediate wish isn't a booked outing. Only the game can start the
 // next activity. A quiet shift with no pressing need may have a plan.
 const wishes = {
@@ -436,6 +496,11 @@ function turn(s, question, ko, previous, localOnly = false) {
   if (/^(?:(?:만나서|다시보니|만나니까|보니까)?반가(?:웠어요|우셨어요|웠나요|우셨나요)|wasitnicetoseethem|wereyougladtoseethem)$/.test(short) ||
       askedAbout && /^(?:(?:그때|만나서|만나(?:보)?니(?:까)?|보고나니)?(?:기분(?:이|은)?)?어(?:때요|땠어요|땠나요|떠세요|떠셨어요)|how(?:did(?:that|it)feel|didyoufeel|does(?:that|it)feel))$/.test(short))
     return meetingThought(s, ko, askedAbout);
+  if (previous?.outing) {
+    const why = /^(?:왜(?:요|죠|그래요|그러세요|그렇게느끼세요)?|이유가뭐예요|why(?:(?:is|['’]s)that)?|howcome)$/.test(short);
+    if (why || /^(?:(?:그럼|지금|그렇게하니(?:까)?)?(?:기분(?:이|은)?)?어(?:때요|떠세요|떤가요)|어떤기분이(?:들어요|드세요)|how(?:doyoufeel|does(?:that|it)feel|does(?:that|it)makeyoufeel)(?:now)?)$/.test(short))
+      return outingThought(s,ko,row,previous.outing,why);
+  }
   const looking = /^(다음일정(?:이|은)?)?기대(?:가)?(?:돼요|되세요|되나요|돼)$|^areyoulookingforwardto(it|that|yournextactivity)$/.exec(short);
   const explicit = looking && (looking[1] || looking[2] === 'yournextactivity');
   const motive = previous?.motive;
@@ -486,6 +551,7 @@ function turn(s, question, ko, previous, localOnly = false) {
   }
   const direct = residentReply(row ? { ...row,facts:s.facts } : {}, question, !ko, unknown, () => s.company);
   if (direct) {
+    if (direct === row?.current?.[i]) return { direct, outing:outingAt(s,row) };
     if (direct === row?.meeting?.[i] && Number.isSafeInteger(s.meeting) && s.meeting > 0)
       return { direct, meeting:{ serial:s.meeting, role:s.facts.met } };
     if (plan && (direct === plan || direct.startsWith(plan + ' ')))
@@ -578,7 +644,7 @@ function isImpression(line,focus,prior,row,ko) {
   // These short follow-ups describe a feeling. Reject a new plot or
   // an unexplained switch to fear or distress in place of that feeling.
   if (ko && !focus.reason && /마지막|결말|끝나는|불안|화가 나|무서|두려|괴로|슬퍼/.test(line)) return false;
-  if (focus.walking || focus.wish || focus.looking || focus.reunion) {
+  if (focus.walking || focus.wish || focus.looking || focus.reunion || focus.outing) {
     // Reject questions with changed punctuation, third-person narration
     // and invented names. Keep ordinary links such as 빗소리와 발소리.
     if (ko) {
@@ -589,10 +655,11 @@ function isImpression(line,focus,prior,row,ko) {
     } else if (/\s[A-Z][a-z]|^[A-Z][a-z]+ (?:and I|walks|makes|is my)\b/.test(line) ||
         /\b(?:they|their|them|two people|how does|what is it like)\b/i.test(line)) return false;
     if (/\d|내일|다음|우리|너랑|당신|친구|연인|가족|동료|이웃|애인|선생|학생|씨랑|님과|\b(?:tomorrow|plan|date|friend|partner|colleague|family|neighbou?r|school|told|together with)\b/i.test(line)) return false;
-    if (focus.wish || focus.looking || focus.reunion) {
+    if (focus.wish || focus.looking || focus.reunion || focus.outing) {
       if (/싫|않|없|지\s*마|말고|대신|다른\s*사람이|같이|함께|예약|약속|출발|결제|식당|카페|\b(?:not|never|instead|together|already|book|order|cafe|restaurant)\b|n['’]t\b/i.test(line)) return false;
       if (/["“”]|안\s*(?:먹|쉬|쉴|하)|나중|출근|퇴근|수업|병원|회사|공원|직장|공부|주문|돈|\b(?:company|office|park|college|work|shift|hospital|later|tonight|money|pay|leave)\b/i.test(line)) return false;
     }
+    if (focus.outing && /싶어|겠어|약속|만나|다시|비가|파도|주문|기다리|강아지|산책|간식|풍경|바다|거리|[가-힣]+(?:씨|님|에서|한테)|\b(?:hope|wish|because|when|with|after|before|tomorrow|see|view|dog|snack|rain|sea|walk|going|will|would|could)\b/i.test(line)) return false;
     if (focus.reunion) {
       if (focus.reunion === 'relief' && /싶|바라|좋겠|면 좋|\b(?:want|wish|hope|would|if only)\b/i.test(line)) return false;
       if (focus.reunion === 'relief' || focus.reunion === 'helpful') {
@@ -651,8 +718,8 @@ function opinion(text,s,ko,focus,prior,user) {
   if (focus && !isImpression(line,focus,[...prior,user],row,ko)) return fallback;
   // A tiny model can switch scripts or expose a prompt fragment mid-line.
   // Fall back to this person's own observations, never that fragment.
-  if ((ko ? !/[가-힣]/.test(line) || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(line) :
-    !/[a-z]/i.test(line) || /[가-힣\p{Script=Han}]/u.test(line)) ||
+  if ((ko ? !/[가-힣]/.test(line) : !/[a-z]/i.test(line) || /[가-힣]/.test(line)) ||
+      /[^\p{Script=Hangul}\p{Script=Latin}\p{Script=Common}]/u.test(line) ||
     /<\||https?:\/\/|(?:^|\s)(?:system|assistant|user|내 일상|My day)\s*[:：]|(?:언어|인공지능)\s*모델|\bas an ai\b/i.test(line))
     return fallback;
   if (/(?:우리|저희)(?:는|가|랑|하고)?\s*(?:정말|오랜|좋은|가까운|친한)?\s*(?:절친|친구|연인|가족)|\bwe(?:'re|’re| are) (?:close |best |old )?(?:friends|a couple|family)\b/i.test(line))
@@ -721,20 +788,21 @@ function conversation(ai, read, ko) {
       const user = { role:'user', content:value.trim() };
       const answer = turn(s, user.content, ko, topic, basic || input.directOnly === true);
       const { direct, system, follow, plan, minute, slot, focus } = answer;
-      let { motive, meeting } = answer;
-      const present = focus?.walking || focus?.wish || focus?.looking || focus?.reunion;
+      let { motive, meeting, outing } = answer;
+      const present = focus?.walking || focus?.wish || focus?.looking || focus?.reunion || focus?.outing;
       // Shortcuts always use exact facts. In a model-free conversation
       // we can also say the game's own grounded reaction. An open question
       // gets a panel hint. It is never stored or sent for later inference.
       if (!direct && input.directOnly === true && !basic) return;
       if (basic && !direct && !focus?.fallback) return { limited:true, actor:String(revision) };
       const repeat = focus?.reunion && topic?.reviewed && focus.reunion === topic.meeting?.mood;
+      const repeatOuting = sameOuting(outing,topic?.outing);
       const sameDay = slot && topic?.reviewed &&
         sameSlot(slot,topic.slot) &&
         topic.tone === s.tone && topic.motive?.need === s.facts?.need;
       const repeatPlan = focus?.looking && sameDay;
       if (repeatPlan) motive = topic.motive;
-      let text = repeat || repeatPlan ? topic.reviewed : direct;
+      let text = repeat || repeatPlan || focus?.outing && repeatOuting && topic.reviewed ? topic.reviewed : direct;
       if (!text) {
         const previous = topic;
         const aboutPlan = !slot && (focus?.looking || follow && topic.plan);
@@ -756,6 +824,10 @@ function conversation(ai, read, ko) {
           return;
         }
         if (!basic) text = s.actor ? opinion(text,s,ko,focus,prior,user) : sanitizeLlmReply(text);
+        if (focus?.outing) {
+          const fresh = outingThought(now,ko,voice.describe(now.facts),outing,false);
+          if (!fresh.outing) { text = fresh.direct; outing = undefined; }
+        }
         if (focus?.reunion) {
           const fresh = meetingThought(now, ko, meeting);
           if (!fresh.focus) { text = fresh.direct; meeting = undefined; }
@@ -799,10 +871,10 @@ function conversation(ai, read, ko) {
       // A reason, countdown or arrival question can continue the same
       // exchange. Retain one reviewed feeling, separate from the last
       // answer. A new meeting or a changed plan releases it.
-      const keep = sameDay && motive || meeting && meeting === topic?.meeting;
-      const reviewed = basic ? undefined : focus?.reunion || focus?.looking && motive ? text :
+      const keep = repeatOuting || sameDay && motive || meeting && meeting === topic?.meeting;
+      const reviewed = basic ? undefined : focus?.outing && outing || focus?.reunion || focus?.looking && motive ? text :
         keep ? topic.reviewed : undefined;
-      topic = slot ? { slot, motive, tone:s.tone, reviewed } :
+      topic = outing ? { pair, outing, reviewed } : slot ? { slot, motive, tone:s.tone, reviewed } :
         direct || plan || motive || meeting ? { pair, plan, minute, motive, meeting, reviewed } :
         focus?.interest && !topic.interest ? { pair, interest:focus.interest } : undefined;
       // Internal tags expire with their pair. Only the text goes to the
