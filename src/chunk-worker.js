@@ -112,10 +112,13 @@ const wq = (B, xa, za, xb, zb, y0, y1, nx, nz, c, d, u1, u0, v0, v1 = v0, ny = 0
       B.v(xb, y1, zb, nx, ny, nz, c, d, u1, v1), B.v(xa, y1, za, nx, ny, nz, c, d, u0, v1));
 
 function box(B, cx, y, cz, w, h, d, c, ux = 1, uz = 0, det, closed = det < 0) {
-  const C = rect4(cx, cz, w / 2, d / 2, ux, uz), N = [-uz, ux, ux, uz, uz, -ux, -ux, -uz], y1 = y + h;
+  const C = rect4(cx, cz, w / 2, d / 2, ux, uz), y1 = y + h;
+  // Rotate the local axes a quarter turn between faces instead of
+  // allocating eight normal components for every piece of facade trim.
   for (let k = 0; k < 4; k++) {
     const a = ((5 - k) & 3) * 2, b = ((4 - k) & 3) * 2;
-    wq(B, C[a], C[a + 1], C[b], C[b + 1], y, y1, N[k * 2], N[k * 2 + 1], c, det);
+    wq(B, C[a], C[a + 1], C[b], C[b + 1], y, y1, -uz, ux, c, det);
+    const old = ux; ux = uz; uz = -old;
   }
   const cp = (cy, ny, f) => quad(B, AR[0].map(i => [C[i * 2], cy, C[i * 2 + 1]]), 0, ny, 0, mul(c, f), det);
   cp(y1, 1, .8);
