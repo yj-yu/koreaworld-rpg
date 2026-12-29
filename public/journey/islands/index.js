@@ -52,12 +52,17 @@ export function mount(root, ctx) {
     mode: onShip() ? 'other' : ctx.mode(), weather: ctx.game?.weather, at: ctx.now().getTime(), position: ctx.position(),
   });
   const lost = () => {
+    // The fallback offers transport only. Even if storage becomes writable
+    // during the jump, the player never confirmed cancelling a contract.
+    book = null;
+    confirming = false;
+    const panel = ++ticket;
     root.replaceChildren();
     note(t('섬 기록을 열거나 저장할 수 없어요. 기존 기록은 그대로 두었습니다.'));
     button(t('다시 읽기'), draw);
     const back = rescue({}, ctx.position());
     if (back) button(t('육지로 긴급 복귀') + ' → ' + name(back), () => {
-      if (rescue({}, ctx.position()) === back) travel(back, false, true);
+      if (panel === ticket && rescue({}, ctx.position()) === back) return travel(back, false, true);
     });
   };
 
@@ -124,6 +129,20 @@ export function mount(root, ctx) {
       return;
     }
     const p = piers[id].hall ?? piers[id];
+    if (emergency && book) {
+      // A different panel may have accepted a parcel since the warning.
+      // Recheck before moving as well as at the landing write.
+      let saved;
+      try { saved = book.current(); }
+      catch { lost(); return; }
+      if (saved.revision !== revision) {
+        ctx.notify(t(errors.stale));
+        origin = dest = null;
+        direct = freight = false;
+        draw();
+        return;
+      }
+    }
     if (boarding && !apply({ type: 'board', pier: origin, to: id, plan: itinerary })) return;
     if (!boarding && !emergency && !rememberDeparture()) return;
     const request = revision;
@@ -426,6 +445,7 @@ export function mount(root, ctx) {
     if (confirming && back) {
       note(t('복귀하면 배편과 섬 배송 의뢰가 취소됩니다. 방문 도장은 유지됩니다.'));
       button(t('복귀 확정') + ' → ' + name(back), () => {
+        if (panel !== ticket) return;
         confirming = false;
         if (rescue(s, ctx.position()) !== back) return draw();
         return travel(back, false, true);
@@ -434,6 +454,7 @@ export function mount(root, ctx) {
       return;
     }
     if (back) button(t('육지로 긴급 복귀') + ' → ' + name(back), () => {
+      if (panel !== ticket) return;
       if (rescue(s, ctx.position()) !== back) return draw();
       if (s.plan || s.parcel || s.trip) { confirming = true; return draw(); }
       return travel(back, false, true);
