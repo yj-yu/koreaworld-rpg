@@ -58,7 +58,7 @@ export function worldFrame(g = globalThis.__game) {
   body?.street?.begin();
   const street=st.mode==='walk' && !inside ? body?.street : null,candidates=[];
   const viewer=st.mode==='walk' && !inside && !secondary ? pos : null;
-  const social=globalThis.__koopConversations?.(viewer,person?.uuid,g.worldFrames,g.npc?.scenes);
+  const social=globalThis.__koopConversations?.(viewer,person?.uuid,g.worldFrames,g.npc?.scenes,g.weather?.mode,g.npc?.simTime);
   const people=isolated?[]:[g.npc?.active,g.npc?.crowd];
   const guests=secondary && globalThis.__koopScenes.guests;
   if (guests) people.push(guests);

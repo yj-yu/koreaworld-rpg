@@ -145,6 +145,7 @@ export function recordText(out, line) {
 export function appendSite(parts, big, id, b, d, low) {
   const k = low && !b.own ? .55 : 1, to = b.own ? big : parts;
   const parent = b.far.n ? id : b.requires;
+  if (d < b.from) return; // stands in for another module's site, which is drawn in full up to here
   if (d < b.R * k && b.far.n) to.push({ id, d, g: b.far, requires: b.requires });
   if (d < b.F * k && b.near.n) {
     const detail = id + '+';
@@ -173,11 +174,11 @@ export function selectParts(parts, cap, use) {
   return n;
 }
 
-export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'nature-details') {
+export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'nature-details', size = name === 'nature-large' ? 3000 : CAP) { // size: corners there is room for at first, it grows up to CAP when more are shown
   const BA = THREE.BufferAttribute, geo = new THREE.BufferGeometry(), U = { uNatFill: { value: new THREE.Color(0) }, uNatGlow: { value: 0 }, uNatInk: { value: atlas?.texture || null }, uNatV: { value: 1 }, uNatT: { value: 0 } };
   if (atlas) U.uNatV.value = atlas.vScale;
-  const at = { position: new BA(new Float32Array(CAP * 3), 3), normal: new BA(new Int8Array(CAP * 4), 4, true), color: new BA(new Uint8Array(CAP * 4), 4, true), aNat: new BA(new Uint8Array(CAP * 4), 4, true), aNatUv: new BA(new Uint16Array(CAP * 2), 2, true) };
-  for (const k in at) { at[k].usage = THREE.DynamicDrawUsage; geo.setAttribute(k, at[k]); }
+  let at; const room = v => { size = v; geo.dispose(); at = { position: new BA(new Float32Array(v * 3), 3), normal: new BA(new Int8Array(v * 4), 4, true), color: new BA(new Uint8Array(v * 4), 4, true), aNat: new BA(new Uint8Array(v * 4), 4, true), aNatUv: new BA(new Uint16Array(v * 2), 2, true) }; for (const k in at) { at[k].usage = THREE.DynamicDrawUsage; geo.setAttribute(k, at[k]); } };
+  room(size);
   geo.setDrawRange(0, 0); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
   const mat = wear(new THREE.MeshLambertMaterial({ vertexColors: true })), prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => {
@@ -198,6 +199,7 @@ export function naturePool(THREE, scene, wear = m => m, atlas = null, name = 'na
     show(parts, cap = CAP) {
       const use = [], n = selectParts(parts, cap, use);
       if (use.length === drawn.size && use.every(p => drawn.get(p.id) === p.g)) return n; drawn = new Map(use.map(p => [p.id, p.g])); // a site that was built anew has its old name and a new shape
+      if (n > size) room(min(CAP, Math.ceil(n * 1.25 / 3000) * 3000)); // the new arrays are filled below
       let o = 0, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; const mx = use[0]?.g.ax || 0, mz = use[0]?.g.az || 0, A = at.position.array;
       for (const { g } of use) { const dx = (g.ax || 0) - mx, dz = (g.az || 0) - mz; for (let i = 0; i < g.p.length; i += 3) { A[o * 3 + i] = g.p[i] + dx; A[o * 3 + i + 1] = g.p[i + 1]; A[o * 3 + i + 2] = g.p[i + 2] + dz; } at.normal.array.set(g.v, o * 4); at.color.array.set(g.c, o * 4); at.aNat.array.set(g.k, o * 4); if (g.u) at.aNatUv.array.set(g.u, o * 2); o += g.n; for (let i = 0; i < g.p.length; i++) { const j = i % 3, v = g.p[i] + (j === 0 ? dx : j === 2 ? dz : 0); if (v < lo[j]) lo[j] = v; if (v > hi[j]) hi[j] = v; } }
       for (const k in at) { at[k].clearUpdateRanges(); at[k].addUpdateRange(0, o * at[k].itemSize); at[k].needsUpdate = true; }

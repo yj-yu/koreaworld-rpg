@@ -52,26 +52,58 @@ function crowdHurry(a, dt, age) {
   return left > (a._clear ? 0 : 3) && left <= 6 + (a.hs0 & 1);
 }
 
-// People walking the same way ease off for the slower walker, retaining
-// their own pace on a crossing. Use the gap along the path, so sharing the
-// pavement side by side does not slow both of them. The gain is estimated.
-function together(a,b,fx,fz) {
-  if (b._cp !== a || !a.isCrowd || a.pts !== b.pts || a.d !== b.d || !(b.spd > 0) ||
-      a.xg || a._crossWalk || b.xg || b._crossWalk || a.re?.hot || b.re?.hot || b.fell ||
-      b.ab || b.kdT || !sameLevel(a,b)) return a.spd;
-  const x = a.x-b.x, z = a.z-b.z;
-  if (x*x+z*z > 16) return a.spd;
-  const slower = Math.min(a.spd,b.spd);
-  return Math.min(a.spd, Math.max(slower*.55, slower-(x*fx+z*fz)*.65));
+// Keep the original speed on a crossing or when the other walker is
+// unavailable. The same check applies before either gait has started.
+function inStep(a, b) {
+  return b._cp === a && a.pts && a.pts === b.pts && a.d === b.d && b.spd > 0 &&
+    !a.re?.hot && !b.re?.hot &&
+    !a.ab && !b.ab && !a.fell && !b.fell && !a.kdT && !b.kdT && !a.st && !b.st &&
+    !(b.wt > 0) && sameLevel(a, b);
+}
+
+// Place both walkers within the clear margins already measured for this
+// pavement. Keep their left and right order around bends. A metre between
+// centres is an estimate. On narrower stretches they share the usual line.
+export function pavementOffset(right, left, share, a, ux, uz) {
+  const width = right + left;
+  if (width < .5) return 0;
+  const w = a?._wt, b = a?._cp;
+  if (width < 1 || !w || !b || b._wt !== w || b._cp !== a || a.pts !== b.pts || a.d !== b.d ||
+      a.xg || b.xg || a._crossWalk || b._crossWalk)
+    return right - width * share ** 1.3;
+  w.side ??= (w.a.z - w.b.z) * ux > (w.a.x - w.b.x) * uz ? 1 : -1;
+  const centre = right - width * (w.a.ln ?? share) ** 1.3;
+  return Math.max(.5 - left, Math.min(right - .5, centre)) + (a === w.a ? w.side : -w.side) * .5;
+}
+
+// A companion has just left this junction. Reuse only an exit that
+// the current walker can also take, not the other person's signal state.
+export function companionTurn(a, exits) {
+  const b = a._cp;
+  if (!b || b._cp !== a || !a.ch || b.pCh !== a.ch || a._g || b._g || b.ab || b.st ||
+      a._rd || b._rd || !(Math.abs(a.y - b.y) < 1.05) ||
+      !((a.x - b.x) ** 2 + (a.z - b.z) ** 2 < 3.5 ** 2)) return;
+  if (b._np) {
+    const { via, from } = b._np;
+    if (from === (a.d > 0) && exits.includes(via)) return via;
+    return;
+  }
+  for (const link of exits) if (link[0] === b.ch && (link[1] ? -1 : 1) === b.d) return link;
 }
 
 // 속도는 m/s, 시간은 초. 회피, 코너, 횡단보도에서는 걷고 앞이 트인 뒤에 다시 가속한다.
 // 보행 회피기가 직전 프레임에 계산한 감속률을 재사용한다. 현재 프레임의 회피와 제동은 별도 적용.
 export function streetPace(a, dt, slippery, nearPlayer, fx, fz) {
-  const walk = a._cp ? together(a,a._cp,fx,fz) : a.spd, age = +a.npc?.age;
+  const walk = a.spd, age = +a.npc?.age, b = a._cp;
+  // Stop matching at the kerb. A slower companion who is still waiting
+  // must not hold somebody in the road after a change of signal.
+  if (b && (a.xg || a._crossWalk || b.xg || b._crossWalk)) {
+    a._clear = 0;
+    return a._pace = walk;
+  }
   const jog = a._jog ?? (a.activity === 'exercise_run');
   const hurry = a._rush || (a.isCrowd && a._jog == null && !jog && crowdHurry(a, dt, age));
-  if (!jog && !hurry && !a._brisk && !(a._pace > walk)) {
+  if (!a._cp && !jog && !hurry && !a._brisk && (!a._pace || a._pace === walk)) {
     a._clear = 0;
     return a._pace = walk;
   }
@@ -83,6 +115,34 @@ export function streetPace(a, dt, slippery, nearPlayer, fx, fz) {
   const short = hurry && a._tx != null && (a._tx - a.x) ** 2 + (a._tz - a.z) ** 2 < (a._clear ? 9 : 100);
   const slow = short || !alone || slippery || a._crossWalk || a.xg || nearPlayer || a._walk?.scale < .94 || turn;
   let target = walk;
+  // Match a companion along the path, never by pulling either walker
+  // sideways. In single file leave room for a stride. These are estimates.
+  if (b && !turn && inStep(a, b)) {
+    if (a.isCrowd && a.gaitMode == null && b.gaitMode == null) {
+      // A replay can start on the pavement without a gait sample.
+      const x = a.x - b.x, z = a.z - b.z;
+      if (x * x + z * z <= 16) {
+        const slower = Math.min(walk, b.spd);
+        target = Math.min(walk, Math.max(slower * .55, slower - (x * fx + z * fz) * .65));
+      }
+    } else if (a.gaitMode === 1 && b.gaitMode === 1) {
+      // Read both positions before either walker takes this frame's step.
+      const p = a._walk, q = b._walk;
+      const dx = (q?.x ?? b.x) - (p?.x ?? a.x), dz = (q?.z ?? b.z) - (p?.z ?? a.z);
+      if (dx * dx + dz * dz < 3.5 ** 2) {
+        const lead = dx * fx + dz * fz;
+        const side = Math.abs(dx * fz - dz * fx);
+        // Start falling in behind before a shared target squeezes the pair
+        // together. If level, the first walker goes ahead.
+        const merge = a.vi === b.vi && a._tx != null && a._tx === b._tx && a._tz === b._tz;
+        const order = Math.abs(lead) > .12 ? Math.sign(lead) : a._wt?.a === a ? -1 : 1;
+        const file = side < .65 || merge && side < 1.3;
+        const gap = file ? order * (merge ? 1 : .85) : Math.min(.16, Math.max(-.16, lead));
+        const extra = slippery || nearPlayer || a._walk?.scale < .94 ? 0 : .16;
+        target = Math.max(.7 * walk, Math.min(walk + extra, Math.min(walk, b.spd) + (lead - gap) * .4));
+      }
+    }
+  }
   if (slow) a._clear = 0;
   else if (jog || hurry) {
     a._clear = (a._clear || 0) + dt;

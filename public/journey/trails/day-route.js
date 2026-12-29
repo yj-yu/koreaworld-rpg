@@ -1,4 +1,4 @@
-import { surveyReader } from './fetch.js';
+import { checkAbort, surveyReader } from './fetch.js';
 import { nextLeg } from './itinerary.js';
 import { elevationLedger } from './effort.js';
 import { rest } from './guidance.js';
@@ -20,9 +20,9 @@ export async function readRoute(rows, signal, read = surveyReader(signal)) {
   let up = 0, down = 0, length = 0, endpoint;
   const first = rows[0];
   for (const [index, row] of rows.entries()) {
-    signal?.throwIfAborted();
+    checkAbort(signal);
     const line = await read(row);
-    signal?.throwIfAborted();
+    checkAbort(signal);
     if (line.row.key !== row.key || line.row.revision !== row.revision ||
         row.group !== first.group || row.parts !== first.parts ||
         endpoint && distance(endpoint, line.points[0]) > 1.5 ||

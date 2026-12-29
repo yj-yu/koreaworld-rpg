@@ -119,7 +119,23 @@ const LIST = {
   book: [0, (o, t) => { const page = pulse(t % 9, 6, 1.4); both(o, (s, k) => o.hand(s, { off: [-.20 - (s === o.side ? .16 * page : 0), -.38 + .05 * (s === o.side ? page : 0), .52], palm: [-.45, .72, -.5], fingers: [-.25, .35, .85], pole: [.45, -1, -.3], hand: 'cup' })); o.head(.38, .05 * sin(t * .9)); }, { need: 'book' }],
   eat: [4.4, (o, t) => { const k = hold(t, 1.0, 2.7, .7); const y = o.seat?.table ? o.seat.table + .05 : null, S = o.spot('mouth'); if (y != null) { o.hand(o.side, { point: [(o.side === 'L' ? 1 : -1) * .10 * o.scale, y, S[2] + .22 * o.scale], palm: [-.6, -.5, -.4], fingers: [-.4, -.45, .8], pole: [.9, -.7, -.2], hand: 'pinch', via: 'index' }); o.hand(o.other, { point: [(o.side === 'L' ? -1 : 1) * .17 * o.scale, y - .025, S[2] + .16 * o.scale], palm: [-.4, -.9, 0], fingers: [-.5, 0, .9], pole: [.9, -.7, -.3], hand: 'loose' }); } else o.hand(o.side, { off: [-.22, -.42, .50], palm: [-.6, .2, -.6], fingers: [-.4, .2, .9], pole: [.5, -1, -.2], hand: 'pinch', via: 'index' });
     o.spine(.10 + .05 * k); o.head(.20 - .12 * k); o.hand(o.side, { at: 'mouth', off: [.055, -.030, .075], palm: [-.55, .15, -.75], fingers: [-.80, .35, -.35], pole: [.9, -.8, .1], hand: 'pinch', via: 'index', k }); o.mood({ open: .55 * hold(t, 1.5, 2.2, .25), round: .12 * hold(t, 2.4, 4.2, .3) * (1 + sin(t * 11)) }); }, { need: 'spoon' }],
-  snack: [4.6, (o, t) => { const k = hold(t, .8, 2.3, .7); o.hand(o.side, { off: [-.12, -.34, .48], palm: [-.8, 0, -.4], fingers: [-.3, .35, .85], pole: [.5, -1, -.25], hand: 'pinch', via: 'index' }); o.hand(o.side, { at: 'mouth', off: [.10, -.045, .085], palm: [-.6, .1, -.7], fingers: [-.70, .55, -.25], pole: [.8, -1, .1], hand: 'pinch', via: 'index', k }); o.mood({ open: .5 * hold(t, 1.4, 1.95, .2), round: .12 * hold(t, 2.3, 4.4, .3) * (1 + sin(t * 11)) }); }, { need: 'skewer' }],
+  snack: [4.6, (o, t) => {
+    // Solve a single path for the grip. Blending two bent elbows instead
+    // can take the tip past the lips as the wrist comes back down.
+    const k = hold(t, .8, 2.6, .64), side = o.side, sign = side === 'L' ? 1 : -1;
+    const shoulder = o.joint(`UpperArm.${side}`), mouth = o.spot('mouth');
+    const low = o.along('Chest', [-sign*.12*o.arm, -.34*o.arm, .48*o.arm]);
+    // The last piece ends 16 cm from the grip. Allow for the scale of
+    // the held mesh, including outfits that scale the body separately.
+    const d = o.arg?.span ?? (1 + o.scale) * .5;
+    const high = o.along('Head', [sign*.074*d, -.066*d, .128*d]);
+    if (o.arg?.width) { high[0] /= o.arg.width; high[2] /= o.arg.width; }
+    const point = low.map((v, i) => (shoulder[i] + v) * (1-k) + (mouth[i] + high[i]) * k);
+    point[2] += .21 * d * k * (1-k);
+    o.hand(side, { point, palm: [-.8+.2*k, .1*k, -.4-.3*k], fingers: [-.3-.4*k, .35+.2*k, .85-1.1*k],
+      pole: [.5+.3*k, -1, -.25+.35*k], hand: 'pinch', via: 'pinch' });
+    o.mood({ open: .5 * hold(t, 1.4, 1.95, .2), round: .12 * hold(t, 2.3, 4.4, .3) * (1 + sin(t * 11)) });
+  }, { need: 'skewer' }],
 
   // ---- at work
   baton: [0, (o, t) => { const k = sin(t * 3.4); o.hand(o.side, { off: [.02 + .36 * k, -.04 + .10 * abs(k), .74], palm: [-.9, -.2, 0], fingers: [.35 * k, .25, 1], pole: [.6, -1, -.2], hand: 'shaft', via: 'grip' }); o.hand(o.other, { off: [.12, -.62, .32], palm: [-1, 0, 0], fingers: [0, -.5, .8], pole: [.4, -.5, -1], hand: 'loose', k: .6 }); }, { need: 'baton' }],

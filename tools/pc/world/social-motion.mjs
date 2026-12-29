@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { createBody } from '../../../public/people/pose.js';
 import { createPoser } from '../../../public/people/poser.js';
 import { at } from '../../../public/people/gestures.js';
-import { actions } from './gesture-cues.mjs';
+import { actions,cues } from './gesture-cues.mjs';
 import { armRoom } from './arm-room.mjs';
 import { exchangeTarget,grip,holdsPhone } from './handset.mjs';
 
@@ -93,7 +93,7 @@ function solver(bank,rig,fitted) {
   const start=new THREE.Vector3();
   const stance=(fitted?fittedStance:stanceJoints).map(name=>body.names.indexOf(name)*12);
   const canBend=stance.every(j=>j>=0);
-  let blend,phone,leaflet;
+  let blend,phone,leaflet,skewer;
   return (row,gait,name,side,t,w,contact,prior,phones)=>{
     if (contact?.stance && !canBend) return;
     const [,frac,from,before,fade]=gait;
@@ -111,9 +111,11 @@ function solver(bank,rig,fitted) {
     body.world(0,0,0,0,scale);
     body.write(rest,0);
     let device;
-    const paper=name==='flyer';
+    const paper=name==='flyer',snack=name==='snack';
     if (phones) {
-      device=paper ? (leaflet??=grip(body,bones,scale,'flyer')) : (phone??=grip(body,bones,scale));
+      if (snack) device=skewer??=grip(body,bones,scale,'skewer');
+      else if (paper) device=leaflet??=grip(body,bones,scale,'flyer');
+      else device=phone??=grip(body,bones,scale);
       if (contact?.transfer || contact?.ground) device.startPass(side);
     }
     for (const [bone,q] of spine) q.copy(bone.quaternion);
@@ -129,10 +131,16 @@ function solver(bank,rig,fitted) {
       for (const joint of blend) joint.from.copy(joint.q);
       play();
     }
-    const holding=phones && !paper && !contact?.transfer && !contact?.ground && !holdsPhone(name);
+    const holding=phones && !paper && !snack && !contact?.transfer && !contact?.ground && !holdsPhone(name);
     const gripSide=holding && name==='thumb_up'?1:side;
     const pose=holding?[{...carry,side:gripSide<0?'L':'R'}]:[];
-    if (paper) {
+    if (snack) {
+      // The immutable prop keeps its physical size even for a taller
+      // street model. Fitted skeletons already include the body scale.
+      const span=1/(scale*(fitted?1:contact.height));
+      const width=fitted?1:contact.width/contact.height;
+      pose.push(at(name,t,{...opts,arg:{span,width}}));
+    } else if (paper) {
       // street-scenes.js holds the leaflet in a low cup pose. Extend
       // from it without opening the thumb and index finger in between.
       pose.push(at('cup',0,opts));
@@ -361,7 +369,7 @@ function leafletTarget(a,width,side,w,b,[u,h,v]) {
 
 // GST1: records sorted by the base actor index. Each carries just two facial
 // weights, optionally eight crowd matrices and another 46 for a pinned fit.
-export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers) {
+export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewers) {
   if (!frame.gestures?.length || frame.player.mode!=='walk' || frame.player.inside || frame.secondary) return;
   if (frame.gestures.length>12) throw Error('Too many gestures');
   const chunks=[];
@@ -370,7 +378,7 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers) {
   for (const values of frame.gestures) {
     const [index,code,side,t,w,brow,voice]=values;
     const action=actions[code-1];
-    const ground=action==='pick_up',paper=action==='flyer';
+    const ground=action==='pick_up',paper=action==='flyer',snack=action==='snack';
     const bow=action==='bow' || action==='bow_deep';
     const bend=ground || bow || action==='lean_knees';
     const joined=values.length===11 && action==='reach';
@@ -378,7 +386,8 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers) {
     const prior=!local && values.length===10 && {name:action==='text'?'selfie':'wave',t:values[8],w:values[9]};
     const held=values.length===9 && values[7]===-1 &&
       (!code || bow?values[8]===side:action==='thumb_up' && side===-1 && values[8]===1);
-    if ((paper ? values.length!==7 || t>1 :
+    if ((snack ? values.length!==7 || t>=cues.snack[1] :
+        paper ? values.length!==7 || t>1 :
         ground ? values.length!==11 || Math.abs(values[7])>.6 || Math.abs(values[8])>.15 ||
           values[9]<.1 || values[9]>.8 || ![0,1].includes(values[10]) :
         local ? values.length!==10 || values.slice(7).some(n=>Math.abs(n)>2) :
@@ -403,7 +412,11 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers) {
     const width=frame.faces[cursor][5];
     let contact;
     if (bend && !stance && !held || ground && !devices || paper && !flyers) continue;
-    if (paper) {
+    // The guest only eats while standing still. A partial stride or a
+    // client without the prop must not turn it into an empty-handed bite.
+    if (snack && (!skewers || row<16 || row>=20 || gait[4] || !w)) continue;
+    if (snack) contact={height:actor[8],width:actor[8]*width};
+    else if (paper) {
       let accepted;
       for (const g of frame.gestures) {
         if (g.length!==8 || g[7]!==index || actions[g[1]-1]!=='take') continue;
@@ -439,7 +452,7 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers) {
     } else if (paired) contact=palms(frame,rigs,values,width,other,readFit);
     const name=bend && !stance?undefined:paired && !contact && !receipt?'wave_small':action;
     if (!devices && (held || holdsPhone(name))) continue;
-    const phones=paper || ground || held || holdsPhone(name) || contact?.transfer?.show ? [] : undefined;
+    const phones=snack || paper || ground || held || holdsPhone(name) || contact?.transfer?.show ? [] : undefined;
     const fitting=frame.near?.find(r=>r[0]===index);
     // A finder can jog after the owner. Keep only the finger grip in
     // that stride and its crossfade, never a greeting or a paired reach.
@@ -456,14 +469,14 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers) {
       const h=Buffer.alloc(24);
       h.writeUInt32LE(index);h.writeUInt32LE(actor[0],4);
       h.writeUInt32LE(fit?fitting[2]:0,8);
-      const propFlag=phones?.length ? (paper?8:2) : 0;
+      const propFlag=phones?.length ? (snack?16:paper?8:2) : 0;
       h.writeUInt32LE(crowd?1+propFlag+(contact?.stance?4:0):0,12);
       h.writeFloatLE(brow,16);h.writeFloatLE(voice,20);
       parts.push(h);
       if (crowd) parts.push(crowd);
       if (fit) parts.push(fit);
       if (crowd && contact?.stance) { parts.push(...contact.stance);stance.used=true; }
-      if (phones?.length) { parts.push(...phones);(paper?flyers:devices).used=true; }
+      if (phones?.length) { parts.push(...phones);(snack?skewers:paper?flyers:devices).used=true; }
     }
     if (receipt) {
       // The passer can precede the seller in the frame. Keep the record

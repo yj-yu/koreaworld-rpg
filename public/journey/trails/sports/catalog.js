@@ -1,3 +1,4 @@
+import { checkAbort } from '../fetch.js';
 export const regions = [
   ['강원', 'Gangwon', new URL('../../../data/regional-sports/gw.json', import.meta.url)],
   ['경기', 'Gyeonggi', new URL('../../../data/regional-sports/gg.json', import.meta.url)],
@@ -52,6 +53,6 @@ export async function load(region, signal) {
   const response = await fetch(file, { signal });
   if (!response.ok) throw Error('Missing sports page');
   const data = await response.json();
-  signal.throwIfAborted();
+  checkAbort(signal);
   return validate(data, province);
 }

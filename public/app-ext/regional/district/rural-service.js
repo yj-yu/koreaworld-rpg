@@ -36,51 +36,79 @@ export function validate(data,area,town) {
 
 // Bit 1 is towards the locality. Bit 2 is away. Never infer a reverse
 // journey by reversing a list of stops or matching a route number.
-function directions({pack,day,strict,kind},index) {
-  const [,start,n] = pack.names[index], mask = new Map();
-  for (let i=start;i<start+n;i++) {
-    const [target,out,line] = pack.legs[i];
-    if (kind!==null && pack.targets[target][3]!==kind) continue;
-    const [,days,est] = pack.lines[line];
-    if (!(days&day) || (strict && est)) continue;
-    mask.set(target,(mask.get(target)??0) | (1<<out));
+function serves(state,leg) {
+  const line = state.pack.lines[leg[2]];
+  return (line[1]&state.day) && (!state.strict || !line[2]) &&
+    (state.kind===null || state.pack.targets[leg[0]][3]===state.kind);
+}
+
+// When listing villages we only need to know if *any* hub has both
+// directions. Reuse one byte per hub across the town and stop at the first pair.
+export function localities(state) {
+  const {pack} = state;
+  const [,first,n] = pack.towns.find(t=>t[0]===state.town);
+  const mask = new Uint8Array(pack.targets.length);
+  const paired = [], single = [];
+  for (let id=first;id<first+n;id++) {
+    const [,start,count] = pack.names[id];
+    mask.fill(0);
+    let any = false, both = false;
+    for (let i=start;i<start+count;i++) {
+      const leg = pack.legs[i];
+      if (!serves(state,leg)) continue;
+      any = true;
+      if ((mask[leg[0]] |= 1<<leg[1])===3) {
+        both = true;
+        break;
+      }
+    }
+    if (both) paired.push({id,both});
+    else if (any && !state.pairs) single.push({id,both});
+  }
+  return single.length ? paired.concat(single) : paired;
+}
+
+function directions(state) {
+  const {pack,index} = state;
+  const [,start,count] = pack.names[index];
+  const mask = new Uint8Array(pack.targets.length);
+  for (let i=start;i<start+count;i++) {
+    const leg = pack.legs[i];
+    if (serves(state,leg)) mask[leg[0]] |= 1<<leg[1];
   }
   return mask;
 }
 
-export function localities(state) {
-  const [,first,n] = state.pack.towns.find(t=>t[0]===state.town);
-  const choices = [];
-  for (let i=first;i<first+n;i++) {
-    const mask = directions(state,i);
-    let both = false;
-    for (const bits of mask.values()) if (bits===3) both = true;
-    if (both || (!state.pairs && mask.size)) choices.push({id:i,both});
-  }
-  return choices.sort((a,b)=>Number(b.both)-Number(a.both));
-}
-
 export function journeys(state) {
-  const {pack,index,day,strict,pairs} = state;
-  const masks = directions(state,index), list = [];
+  const {pack,index,pairs,target} = state;
+  const masks = directions(state), list = [];
   const [,first,n] = pack.names[index];
   for (let i=first;i<first+n;i++) {
     const leg = pack.legs[i];
-    const [h,out,l] = leg, bits = masks.get(h);
-    if (state.target!==undefined && h!==state.target) continue;
-    const [,days,est] = pack.lines[l];
-    if (!bits || (pairs && bits!==3) || !(days&day) || (strict && est)) continue;
-    list.push({leg,both:bits===3,out});
+    const h = leg[0], bits = masks[h];
+    if (target!==undefined && h!==target) continue;
+    if (!bits || (pairs && bits!==3) || !serves(state,leg)) continue;
+    list.push({leg,both:bits===3,out:leg[1]});
   }
   return list.sort((a,b)=>Number(b.both)-Number(a.both) || b.out-a.out);
 }
 
-// The busiest village has dozens of trips. Give each reachable destination
-// a single entry, ordered by the first usable service in the normal list.
+// Paired hubs always have an outbound ride. Visit that ride first so the
+// picker follows journey order without constructing and sorting every trip.
 export function destinations(state) {
-  const targets = new Map();
-  for (const {leg,both} of journeys({...state,target:undefined})) {
-    if (!targets.has(leg[0])) targets.set(leg[0],{id:leg[0],both});
+  const {pack,index} = state;
+  const [,first,n] = pack.names[index];
+  const masks = directions(state), paired = [], single = [];
+  for (let out=1;out>=0;out--) {
+    for (let i=first;i<first+n;i++) {
+      const leg = pack.legs[i], id = leg[0];
+      if (leg[1]!==out || !masks[id] || !serves(state,leg)) continue;
+      const both = masks[id]===3;
+      if (both) paired.push({id,both});
+      else if (!state.pairs) single.push({id,both});
+      masks[id] = 0;
+    }
+    if (state.pairs) break;
   }
-  return [...targets.values()];
+  return single.length ? paired.concat(single) : paired;
 }

@@ -10,6 +10,7 @@ const PATIENCE = 1;   // s of the traffic's own clock a graph waits for a tile. 
 // get(file, signal): ArrayBuffer or JSON of public/data/regional-speed, null when it cannot be had
 export function createLimitPacks(get) {
   const tiles = new Map();
+  let owed = null;
   const load = surveyLoader(tiles, get, (_, buffer) => decodeSpeed(buffer));
   const tileAt = (gx, gz) => tiles.get(gx + '_' + gz)?.data || null;
   return {
@@ -17,17 +18,19 @@ export function createLimitPacks(get) {
     // true answer has every tile that is in.
     ready(x, z, now) {
       let ok = true;
+      owed = null;
       const c = v => Math.floor(v / TILE);
       for (let i = c(x - REACH); i <= c(x + REACH); i++) for (let j = c(z - REACH); j <= c(z + REACH); j++) {
         const id = i + '_' + j;
         const e = load(id, now);
-        if (e.settled) e.used = true; else if (!e.retry && now - e.t < PATIENCE) ok = false;
+        if (e.settled) continue;
+        if (!e.retry && now - e.t < PATIENCE) ok = false; else (owed ||= []).push(e);
       }
       load.prune();
       return ok;
     },
-    // A tile has come in that no graph has been built with.
-    late: () => { for (const e of tiles.values()) if (e.settled && e.data && !e.used) return true; return false; },
+    // Only the current area can invalidate this graph. Older requests still populate the cache.
+    late: () => !!owed && owed.some(e => e.settled && e.data),
     // Posted limits onto the regional edges of a new graph. graph.vlRev tells the sign renderer to look again,
     // vlFrom where those edges begin.
     apply(graph, from, curve) {

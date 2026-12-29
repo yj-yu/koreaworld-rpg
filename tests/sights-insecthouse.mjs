@@ -9,16 +9,24 @@ const N = await import('../public/nature/insecthouse.js'), R = await import('../
 const { hypot, abs } = Math, pass = s => console.log('[PASS] ' + s);
 
 { // outside: two stable sites, finite, in budget, the way in is free, the garden shut in the cold months
-  const L = N.sites(null, N.HOUSE.x, N.HOUSE.z, 300); assert.deepEqual(L, N.sites(null, N.HOUSE.x, N.HOUSE.z, 300)); assert.equal(L.length, 2); assert.equal(N.sites(null, 0, 0, 200).length, 0);
+  const L = N.sites(null, N.HOUSE.x, N.HOUSE.z, 320); assert.deepEqual(L, N.sites(null, N.HOUSE.x, N.HOUSE.z, 300)); assert.equal(L.length, 5); assert.equal(N.sites(null, 0, 0, 200).length, 0);
   const line = (coll, a, b, r = .3) => { const n = 60; for (let i = 0; i <= n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, z = a[1] + (b[1] - a[1]) * i / n; if (coll.some(([X, Z, R]) => abs(X - x) < R + r && abs(Z - z) < R + r)) return false; } return true; };
   for (const [when, bare] of [[Real.UTC(2026, 11, 24, 3), true], [Real.UTC(2026, 5, 17, 3), false]]) {
     now = when; const say = []; for (const s of L) {
       const coll = [], out = { far: sculpt(), near: sculpt(), coll: [], ways: [], text() {}, solid(x, z, r, top) { assert.ok([x, z, r, top].every(Number.isFinite)); coll.push([x, z, r]); }, path() {} }, env = { H: (x, z) => 14 + .004 * (x - 5400), cover: () => 1, free: () => true, road: () => null, winter: bare, bare };
       for (const _ of N.build(s, env, out)); const f = out.far.tris, n = out.near.tris; say.push(`${s.k} ${f} + ${n}`); assert.ok(f < 2600 && n < 2500, `${s.k}: ${f} + ${n}`); for (const o of [out.far.done(), out.near.done()]) assert.ok(o.p.every(Number.isFinite));
-      if (s.k === 'house') assert.ok(line(coll, N.world(s, N.DOOR[0], N.DOOR[1] + 9), N.world(s, N.DOOR[0], N.DOOR[1] + 3.2)), 'way to the door');
-      else { assert.equal(line(coll, N.world(s, -N.GARDEN.h - 4, 0), N.world(s, -N.GARDEN.h + 3, 0)), !bare, `gate, ${bare ? 'winter' : 'summer'}`); if (!bare) assert.ok(line(coll, N.world(s, -N.GARDEN.h, .8), N.world(s, -1.5, .8)), 'way beside the middle posts'); }
+      if (s.k === 'house') assert.ok(line(coll, N.world(s, N.PORCH[0] - 9, N.PORCH[1]), N.world(s, N.PORCH[0] - 3.4, N.PORCH[1])), 'way to the door');
+      else if (s.k === 'walk') assert.ok(!coll.length);
+      else if (s.k === 'frame' || s.k === 'rest') assert.ok(coll.length > 10);
+      else { assert.equal(line(coll, N.world(s, -N.GARDEN.h - 4, N.GATE[1]), N.world(s, -N.GARDEN.h + 1, N.GATE[1])), !bare, `gate, ${bare ? 'winter' : 'summer'}`); if (!bare) { const E = -N.GARDEN.h + 1; assert.ok(line(coll, N.world(s, E, N.GATE[1]), N.world(s, E, .8), .25) && line(coll, N.world(s, E, .8), N.world(s, -1.5, .8)), 'way from the door to the middle'); } }
     } pass(`outside in ${bare ? 'December' : 'June'}: ${say.join(', ')} triangles, ways free`);
   }
+}
+{ // both fronts stand on one line and look at the same walk (photographs), and the plain ones for the distance have the same size
+  const F = await import('../public/nature/seoulsup-far.js'), n = [-Math.cos(N.YAW), Math.sin(N.YAW)], d = (s, u) => { const p = N.world(s, u, 0); return p[0] * n[0] + p[1] * n[1]; }; assert.ok(abs(d(N.HOUSE, N.PORCH[0]) - d(N.GARDEN, N.GATE[0])) < 1.5); assert.ok(n[1] < -.8, 'north');
+  const [a, b] = F.GLASS; assert.deepEqual([a.x, a.z, a.half, a.E, a.T], [N.HOUSE.x, N.HOUSE.z, N.HOUSE.hx, N.SHELL.eave, N.SHELL.ridge]); assert.deepEqual([b.x, b.z, b.half, b.E, b.T], [N.GARDEN.x, N.GARDEN.z, N.GARDEN.h, N.SHELL.low, N.SHELL.high]); assert.ok(Math.abs(Math.sin(a.yaw - N.YAW)) < .002 && Math.cos(a.yaw - N.YAW) > 0); pass('fronts on the walk of bricks');
+  { // the made-up three storeys on the outline of the toilets are gone
+    const { decodeChunk } = await import('../src/chunk-format.js'), { isHiddenFootprint } = await import('../scripts/lib/carriageway-buildings.mjs'), b = readFileSync(new URL('../public/chunks/c_10_5.bin', import.meta.url)); for (const q of decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)).buildings) { const p = q.pts, k = p.length / 2; let x = 0, z = 0; for (let i = 0; i < k; i++) { x += p[i * 2] / k; z += p[i * 2 + 1] / k; } if (Math.hypot(x - N.REST.x, z - N.REST.z) < 6) assert.ok(isHiddenFootprint(p), 'house on the toilets'); } pass('toilets instead of a house'); }
 }
 { // hours: Mondays shut, an hour less in winter; butterflies May to October
   for (let m = 1; m <= 12; m++) assert.equal(S.hours(m, 1), null); assert.deepEqual(S.hours(12, 4), [10, 16]); assert.deepEqual(S.hours(6, 0), [10, 17]);

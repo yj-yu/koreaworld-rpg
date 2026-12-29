@@ -578,19 +578,13 @@ centre=c;\
 }\
 }
       if(abs(o.x-(-4152.50))<1.){\
-c=36.70+62.70*clamp(floor((station-(36.70))/62.70+.5),0.,5.);\
+c=55.00+52.50*clamp(floor((station-(55.00))/52.50+.5),0.,20.);\
 q=abs(station-c);\
 if(q<across){\
 across=q;\
 centre=c;\
 }\
- c=414.00+69.80*clamp(floor((station-(414.00))/69.80+.5),0.,9.);\
-q=abs(station-c);\
-if(q<across){\
-across=q;\
-centre=c;\
-}\
- c=1110.00+88.00*clamp(floor((station-(1110.00))/88.00+.5),0.,0.);\
+ c=1156.00+88.00*clamp(floor((station-(1156.00))/88.00+.5),0.,0.);\
 q=abs(station-c);\
 if(q<across){\
 across=q;\

@@ -225,6 +225,34 @@ close(landed.alongM, 2050);
 close(landed.traveledM, 2);
 assert.ok(!landed.arrived);
 
+// Joining from outside the corridor must agree with an exhaustive scan,
+// including a crossing in a later block and ties on the way back.
+const ridge = Array.from({ length: 113 }, (_, i) => [i * 11, (i * 31) % 97]);
+ridge.push([0, 0], ...ridge.slice(1, 42));
+for (const reverse of [false, true]) {
+  const track = createProgress(ridge, { reverse });
+  const path = reverse ? ridge.slice().reverse() : ridge;
+  for (let i = 0; i < 200; i++) {
+    const x = i ? (i * 137) % 1500 - 100 : 5.5;
+    const z = i ? (i * 79) % 400 - 150 : 15.5;
+    let best = Infinity, index;
+    for (let j = 1; j < path.length; j++) {
+      const [u, v] = path[j - 1];
+      const dx = path[j][0] - u, dz = path[j][1] - v;
+      const t = Math.max(0, Math.min(1, ((x - u) * dx + (z - v) * dz) / (dx * dx + dz * dz)));
+      const gap = Math.hypot(x - u - dx * t, z - v - dz * t);
+      if (gap < best) {
+        best = gap;
+        index = reverse ? ridge.length - j - 1 : j - 1;
+      }
+    }
+    const fix = track.update(x, z, i * 250, true);
+    close(fix.offsetM, best);
+    if (best < 1e-8) assert.equal(fix.index, index);
+    assert.equal(fix.traveledM, 0);
+  }
+}
+
 // Exercise the mobile section budget without imposing host-specific timings.
 const long = createProgress(Array.from({ length: 2000 }, (_, i) => [i, 0]));
 for (let i = 0; i <= 1990; i += 10) close(long.update(i, 0, i * 150).alongM, i);

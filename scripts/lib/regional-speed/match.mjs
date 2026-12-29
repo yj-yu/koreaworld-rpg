@@ -1,3 +1,5 @@
+import { indexSegments } from './segment-index.mjs';
+
 // The geometric rule that gives a game road the posted limit of an OpenStreetMap way. Pure: no files.
 //
 // A point on a game road with direction (ux, uz), class c and width w takes the limit of the nearest OSM segment that
@@ -22,24 +24,18 @@ export function within(c, w, kind, kmh) {
   return c === 3 && w >= OWN_W ? OWN : 0;
 }
 
-const key = (i, j) => (i + 32768) * 65536 + j + 32768;
-
 // ways: [{ kmh, kind, pts: [x, z, ...] }]. Segments shorter than half a metre carry no direction and are skipped.
 export function segmentGrid(ways) {
-  const grid = new Map(), segs = [];
+  const segs = [];
   ways.forEach((way, wi) => {
     const P = way.pts;
     for (let i = 2; i + 1 < P.length; i += 2) {
       const ax = P[i - 2], az = P[i - 1], bx = P[i], bz = P[i + 1], l = Math.hypot(bx - ax, bz - az);
       if (l < .5) continue;
-      const k = segs.push([ax, az, bx, bz, (bx - ax) / l, (bz - az) / l, way.kmh, way.kind, wi]) - 1;
-      for (let gx = Math.floor((Math.min(ax, bx) - REACH_MAX) / CELL); gx <= Math.floor((Math.max(ax, bx) + REACH_MAX) / CELL); gx++)
-        for (let gz = Math.floor((Math.min(az, bz) - REACH_MAX) / CELL); gz <= Math.floor((Math.max(az, bz) + REACH_MAX) / CELL); gz++) {
-          const kk = key(gx, gz); let a = grid.get(kk); if (!a) grid.set(kk, a = []); a.push(k);
-        }
+      segs.push([ax, az, bx, bz, (bx - ax) / l, (bz - az) / l, way.kmh, way.kind, wi]);
     }
   });
-  return { segs, at: (x, z) => grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) };
+  return indexSegments(segs, REACH_MAX, CELL);
 }
 
 const parallelTo = (grid, x, z, ux, uz, visit) => {

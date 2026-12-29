@@ -43,7 +43,7 @@ export function createQueue() {
     next(dt, list, { min, rate, fast, jumped, lead, rnd = 0.5, free = () => true }) {
       wait = Math.max(0, wait - dt);
       const from = last, go = p => p.t + (p.late || 0) - lead(p) * rate / 60; last = min;
-      if (jumped || !(min >= from) || min - from > 30) { held = []; sent.clear(); return null; }
+      if (jumped || !(min >= from) || min - from > 30) { held = []; wait = 0; sent.clear(); return null; }
       for (const p of list) {
         if (p.t + (p.late || 0) <= from) continue; // lead and rate are nonnegative
         const g = go(p);

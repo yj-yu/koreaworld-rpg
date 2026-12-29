@@ -23,6 +23,33 @@ const trees = n => {
   }
   return a;
 };
+// A wood starts at eight rows, even if no single child reaches eight.
+// The same patch west of the origin must retain the same parent, child,
+// thinning and row order. A second patch must not inherit its counts.
+for (const shift of [0, -500, 1000]) {
+  const quarter = 500 / 32;
+  const coords = [[1, 1], [quarter, 1], [1, quarter], [quarter, quarter]];
+  const patch = n => {
+    const a = new Float32Array(n * 16);
+    for (let i = 0; i < n; i++) {
+      const [x, z] = coords[i % 4];
+      a[16 * i + 5] = 10;
+      a.set([shift + x, i, shift + z, 1], 16 * i + 12);
+    }
+    const h = { a, lod: { pine: true } };
+    prepareStands(h);
+    return h.lod.cells;
+  };
+  const cells = patch(8);
+  assert.deepEqual(cells.map(c => c.rows.map(r => r.i / 16)), [[0, 4], [1, 5], [2, 6], [3, 7]]);
+  assert.deepEqual(cells.map(c => !!c.thin), [false, true, true, true]);
+  assert.ok(cells.every(c => c.dense));
+  assert.deepEqual(cells[1].bounds, [shift + quarter - 4, -.5, shift - 3, shift + quarter + 4, 17, shift + 5]);
+  const sparse = patch(7);
+  assert.equal(sparse.length, 1);
+  assert.ok(!sparse[0].dense && !sparse[0].thin && sparse[0].rows.length === 7);
+}
+
 const material = new MeshBasicMaterial();
 const world = prepared => {
   const pools = new Map();

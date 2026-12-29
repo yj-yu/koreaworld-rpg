@@ -3,7 +3,7 @@
 // 가장자리에 붙인 e.sn)를 placeName 으로 줄인 일반 지명(앞,건너편 같은 위치 말과 상호 같은 말은 뺌), 못 줄이면 그 이름이 가리키는 종류(STOP_KIND),
 // 그래도 없으면 '정류장'(실제 정류장 이름 약 9만 개 가운데 약 35%: 신촌,새터 같은 맨 마을 이름은 두 글자 상호와 가르기 어려워 그대로 둠).
 // 요금은 게임 요금(phone.json fare.bus 와 같은 값), 돈은 빼지 않음(버스 타기는 지금처럼 공짜, 도장만). 노선은 추정 노선(실제 노선 아님)
-import { placeName } from '../traffic-ext/regional.js';
+import { placeName } from '../traffic-ext/bus-stop-name.js';
 export const NEXT_N = 3, BUS_FARE = 1500, BUS_CITIES = ['부산', '대구', '인천', '광주', '대전', '울산'];
 
 // 지명으로 못 줄이는 이름(아파트, 마트, 회사 이름 등)은 상호를 보이지 않고 그 이름이 가리키는 종류로: '아파트 단지', '쇼핑센터' 같은 일반 말
@@ -26,7 +26,7 @@ export const stopName = raw => placeName(raw) || STOP_KIND.find(([re]) => re.tes
 // roads, in the same source order and at the announced distances. A name
 // alone cannot identify a kerb or make an unmapped stop selectable.
 function announcedPair(r, out, edge, index, distance) {
-  const prev = out.at(-1), name = edge.sn;
+  const prev = out[out.length - 1], name = edge.sn;
   if (!prev || prev.name !== name || !r.ahead || !r.calls?.get || r.coach || edge.dead || prev.edge.dead) return false;
   const before = r.ahead[out.length - 1], now = r.ahead[out.length];
   if (before?.name !== name || before.d !== prev.d || now?.name !== name ||
@@ -142,7 +142,7 @@ export function createBusRide(saved, cityNames = {}) {
     // The traffic snapshot is new on every poll. Only busTrip persists
     // through boundary crossings, route rebuilds and gaps in city coverage.
     const sameTrip = trip && trip === boardedTrip;
-    const provincial = cityId && Object.hasOwn(cityNames, cityId) && (riding?.e?.kr || riding?.seq);
+    const provincial = cityId && Object.prototype.hasOwnProperty.call(cityNames, cityId) && (riding?.e?.kr || riding?.seq);
     if (!riding || riding.coach || (!sameTrip && !provincial && !BUS_CITIES.includes(cityId))) {
       ride = boardedTrip = null;
       return { boarded: false, ride: null };

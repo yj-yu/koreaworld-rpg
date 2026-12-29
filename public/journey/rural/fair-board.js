@@ -39,9 +39,6 @@ export function fairBoard(state, env, choice = {}) {
   const markets = [batch];
   const rows = [];
   for (const { channel, stop } of fairOptions(region)) {
-    // The stop is a picker snapshot, but its date digits belong to the
-    // catalogue. Keep edits to a preview out of future orders.
-    stop.digits = stop.digits.slice();
     const lot = { region, crop, centre, channel, quantity, day: env.day, harvest: duty.harvest };
     if (pack !== 'plain') lot.pack = pack;
     const bill = preview(lot, env, state, fairStops(region, stop), batch, markets);

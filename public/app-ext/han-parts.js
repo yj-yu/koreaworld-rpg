@@ -2,6 +2,24 @@
 // Everything goes into the existing concrete batch. The surface is marked in uv for the shader (scripts/patches/han-water.mjs):
 //   u = -(1 + metres along the face), v = kind + t, kind 0 pier concrete, 1 deck concrete, 2 painted steel, t .05 at the top to .85 at the foot.
 // 상부 형식, 거더 수, 도장색, 교각 단면은 공개 제원이 확인되지 않아 모두 추정이다 (교량 이름에 맞춘 일반형).
+// Structural dimensions shared with the inspection fittings and pier reflections.
+// The two caps at a station are centred on their own surveyed inner edge.
+function stations() {
+  const list=[-26,12,55];
+  for(let i=1;i<=20;i++)list.push(55+52.5*i);
+  return list.concat(1156,1208,1320,1390);
+}
+const girderAt=(edge,s,side,k)=>side*edge(s,side)+side*(2.38+k*5.26);
+export const mapoPiers = {
+  stations: /* @__PURE__ */ stations(), wet: s => s>=61 && s<=1120,
+  joints: [-75,0,106,211,316,421,526,631,736,841,946,1051,1156,1261], jointLength: .16,
+  girderAt,
+  centre: (edge,s,side) => girderAt(edge,s,side,1.5),
+  columns: [-6.65,0,6.65], radius: 1.17, flare: 2.03,
+  capWidth: 20.5, capDepth: 1.52, capDrop: 3.15, capHeight: 1.41,
+  footWidth: 17.5, footDepth: 2, footY: 3.47, footHeight: .91,
+};
+
 const seq = (a, d, n) => Array.from({ length: n }, (_, i) => Math.round((a + d * i) * 10) / 10);
 // River piers by bridge, metres along its axis, read off satellite pictures (about 2 m). The reflections in the water
 // (scripts/patches/han-water.mjs: run it again after a change here) and the fittings of public/nature/han-bridge.js use the same list.
@@ -12,7 +30,7 @@ export const SPANS = {
   4: [82, ...seq(124, 120, 8)], // Seongsan, 120 m spans
   5: [64, 152, 240, 328, 416, 504, 587, 699], // Yanghwa: 112 m arch opening, the others estimated
   7: seq(45, 60.3, 11), // Seogang, 60 m spans, the arch is further north
-  8: [...seq(-26, 62.7, 7), ...seq(414, 69.8, 10), 1110, 1208, 1320, 1390], // Mapo: seen in the gap between its two decks. Both lower expressway carriageways stay open
+  8: mapoPiers.stations, // Mapo has its own paired caps on six shafts
   9: [-26, 62, ...seq(168, 100.3, 11), 1324], // Wonhyo, 100 m spans
   11: [80, 144, 208, 272, 336, 400, 568, 640, 712, 784, 856, 928],
   12: seq(117, 80, 12), // Dongjak, twelve 80 m arches

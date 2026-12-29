@@ -186,11 +186,33 @@ static void CheckHandset(const std::string& Root,const Collection& Table)
     assert(2*(Lens.Y*Lens.Y+Lens.Z*Lens.Z)-1.f>.8f);
     assert(!(KoopLayers::Supported(true,true,true)&KoopLayers::FlyerData));
     assert(KoopLayers::Supported(true,true,false,true)&KoopLayers::FlyerData);
+    using KoopSocial::PropKind;
+    assert(!(KoopLayers::Supported(true,true,true,true)&KoopLayers::SkewerData));
+    assert(KoopLayers::Supported(true,true,false,false,true)&KoopLayers::SkewerData);
+    const auto Stick=Read(Root+"Skewer.khp");
+    KoopSocial::Handset Food;
+    assert(!Food.Open(Stick.data(),Stick.size(),Table.Session));
+    assert(!Food.Open(Stick.data(),Stick.size(),Table.Session,PropKind::Flyer));
+    assert(!Food.Open(Mesh.data(),Mesh.size(),Table.Session,PropKind::Skewer));
+    assert(!Food.Open(Stick.data(),Stick.size(),Table.Session+1,PropKind::Skewer));
+    assert(!Food.Open(Stick.data(),Stick.size()-1,Table.Session,PropKind::Skewer));
+    assert(Food.Open(Stick.data(),Stick.size(),Table.Session,PropKind::Skewer));
+    const auto Hold=Read(Root+"Hold.kxl"),Bite=Read(Root+"Bite.kxl"),Street=Read(Root+"Street.kxl");
+    assert(Frame.Open(Hold.data(),Hold.size()));
+    const auto* Snack=Frame.Gestures.Find(0);
+    assert(Snack && Snack->IsSkewer() && !Snack->IsFlyer());
+    const auto LowGrip=Snack->Prop(true).Centre,LowBase=Snack->Prop(false).Centre;
+    assert(Frame.Open(Bite.data(),Bite.size()));
+    Snack=Frame.Gestures.Find(0);
+    assert(Snack && Snack->IsSkewer() && Snack->Prop(true).Valid() && Snack->Prop(false).Valid());
+    assert(Snack->Prop(true).Centre.Z>LowGrip.Z+15 && Snack->Prop(false).Centre.Z>LowBase.Z+15);
+    assert(Frame.Open(Street.data(),Street.size()) && Frame.Gestures.Count==2);
+    assert(Frame.Gestures.List[0].IsFlyer() && Frame.Gestures.List[1].IsSkewer());
     const auto Paper=Read(Root+"Flyer.khp");
     KoopSocial::Handset Sheet;
     assert(!Sheet.Open(Paper.data(),Paper.size(),Table.Session));
-    assert(!Sheet.Open(Mesh.data(),Mesh.size(),Table.Session,true));
-    assert(Sheet.Open(Paper.data(),Paper.size(),Table.Session,true));
+    assert(!Sheet.Open(Mesh.data(),Mesh.size(),Table.Session,KoopSocial::PropKind::Flyer));
+    assert(Sheet.Open(Paper.data(),Paper.size(),Table.Session,KoopSocial::PropKind::Flyer));
     const auto Wait=Read(Root+"Wait.kxl"),Offer=Read(Root+"Flyer.kxl"),Mixed=Read(Root+"Mixed.kxl");
     assert(Frame.Open(Wait.data(),Wait.size()));
     const auto* Rest=Frame.Gestures.Find(0);
@@ -535,7 +557,7 @@ int main(int Argc,char** Argv)
         std::cout<<"slot "<<Ticket.Slot<<" revision "<<Ticket.Revision<<" body "<<V.Vertices(false)
             <<" head "<<V.Vertices(true)<<" moving "<<Curves.Vertices()<<"\n";
     }
-    for (unsigned I=0;I<48;++I)
+    for (unsigned I=0;I<61;++I)
     {
         auto Bad=Read(Root+"Bad"+std::to_string(I)+".kxl");
         assert(!Packet.Open(Bad.data(),Bad.size()));
@@ -568,5 +590,5 @@ int main(int Argc,char** Argv)
             ++Phases;
         }
     }
-    std::cout<<"[PASS] "<<Phases<<" walk, idle, run and gaze samples. Rejected 48 mismatched closeups and gestures.\n";
+    std::cout<<"[PASS] "<<Phases<<" walk, idle, run and gaze samples. Rejected 61 mismatched closeups and gestures.\n";
 }

@@ -481,6 +481,30 @@ for (const [from, to, via, departure] of [
   assert.equal(book().current().parcel, null);
 }
 
+// Reopen the saved journey after landing at Deokjeok. A return to
+// Deokjeok is still possible, but it misses the boat
+// to the starting pier at Daebu unless the visit is shortened.
+actor = 'day-return-transfer';
+pos = piers.daebu;
+time = 390;
+show({ from: 'daebu', to: 'incheon' });
+button('이 여정 저장')();
+await cross('deok');
+time = 515;
+show();
+const atTransfer = book().current();
+button('당일치기 계산')();
+assert.ok(has('다음 날 이후 도착'));
+assert.ok(has('오늘 복귀할 수 있는 마지막 출발 11:30'));
+assert.ok(has('부족한 시간 15 분'));
+assert.ok(has([piers.incheon.name, piers.deok.name, piers.daebu.name].join(' → ')));
+const shorter = root.all().find(c => c.attrs['aria-label'] === '머무는 시간');
+shorter.value = '30';
+shorter.onchange();
+assert.ok(has('오늘 안에 복귀 가능'));
+assert.ok(!has('부족한 시간'));
+assert.deepEqual(book().current(), atTransfer);
+
 // Board each new western crossing from the island and the road side.
 // No physical gate has to be loaded for the phone itinerary to work.
 for (const [a, b] of [
@@ -517,6 +541,43 @@ await button('승선 후 빠른 이동 → 제주항')();
 show();
 button('하선하고 방문 기록')();
 assert.deepEqual(book().current().plan, { ...onward, index: 1 });
+
+// A failed save replaces the panel with a way out, not permission to
+// cancel the delivery if the storage quota recovers during the crossing.
+const beforeRescue = book().current();
+assert.ok(beforeRescue.parcel?.crossed);
+localStorage.setItem = () => { throw new Error('full'); };
+try { button('짐 전달하기')(); }
+finally { localStorage.setItem = write; }
+assert.ok(has('섬 기록을 열거나 저장할 수 없어요.'));
+const fallback = button('육지로 긴급 복귀');
+await fallback();
+assert.deepEqual(pos, { lat: piers.mokpo.lat, lon: piers.mokpo.lon });
+assert.deepEqual(book().current(), beforeRescue);
+
+// A different panel can change the contract between opening the warning
+// and confirming it. Stay ashore until the player sees the current state.
+pos = piers.jeju;
+button('다시 읽기')();
+await fallback();
+assert.equal(pos, piers.jeju, 'the old storage fallback expired after retry');
+button('육지로 긴급 복귀')();
+const confirmReturn = button('복귀 확정');
+book().apply({ type: 'returnParcel', revision: beforeRescue.revision },
+  { at: ctx.now().getTime(), position: pos, mode: 'foot' });
+const revised = book().current();
+assert.equal(revised.parcel, null);
+await confirmReturn();
+assert.equal(pos, piers.jeju);
+assert.deepEqual(book().current(), revised);
+assert.ok(notices.at(-1).startsWith('배편 기록이 바뀌어'));
+await confirmReturn();
+assert.equal(pos, piers.jeju, 'the previous confirmation cannot approve a new contract');
+button('육지로 긴급 복귀')();
+await button('복귀 확정')();
+assert.equal(book().current().plan, null);
+assert.equal(book().current().home, 'wando');
+assert.deepEqual(book().current().visits, revised.visits);
 
 dispose();
 assert.deepEqual(root.children, []);

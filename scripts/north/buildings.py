@@ -72,6 +72,16 @@ POHANG_ROWS = {
     # A 125 m match behind the west row. Keep it below the front drum.
     'w134112908': 34.5,
 }
+# The four outlines north of the junction in Chongsan-ri. The row of
+# buildings past the store follows the slope leading away from the tower.
+# Estimates from the street and the lane, see docs/NORTH_PHOTOS.md.
+# Keep mapped heights, colours and roof shapes where they are given.
+CHONGSAN_LANE = {
+    'w1075612412': (9.5, 7, 2),
+    'w1075612413': (3.5, 6, 1),
+    'w1075612561': (8.5, 7, 2),
+    'w1075612416': (9, 6, 1),
+}
 # Three lanes of one-storey houses and their adjoining sheds. The
 # end pair has the reverse order in OSM. Allow two storeys on the sides and
 # three beyond the southern road. Ridge heights and finish by type
@@ -220,6 +230,8 @@ def height_of(t, area, estimated, prior, fid=None):
         return RAJIN_SHORE_HOMES[fid][0], 'photoEstimate'
     if fid in RYONPHO_HOMES and t.get('building') == 'yes':
         return RYONPHO_HOMES[fid][0], 'photoEstimate'
+    if fid in CHONGSAN_LANE and t.get('building') == 'yes':
+        return CHONGSAN_LANE[fid][0], 'photoEstimate'
     if fid in JUNGPHYONG_LANE and t.get('building') == 'yes':
         return JUNGPHYONG_LANE[fid][0], 'photoEstimate'
     if fid in JANGCHON_HOMES and t.get('building') == 'yes':
@@ -414,8 +426,8 @@ def build(tile):
         color = ROOFS.get(t.get('roof:colour'))
         if method == 'photoEstimate' and fid in RYONGTONG_EAST and not t.get('roof:colour'):
             color = 8
-        farm_home = (JUNGPHYONG_LANE.get(fid) or RYONPHO_HOMES.get(fid) or
-                     RAJIN_SHORE_HOMES.get(fid)) if method == 'photoEstimate' else None
+        farm_home = (CHONGSAN_LANE.get(fid) or JUNGPHYONG_LANE.get(fid) or
+                     RYONPHO_HOMES.get(fid) or RAJIN_SHORE_HOMES.get(fid)) if method == 'photoEstimate' else None
         if farm_home and not t.get('roof:colour'):
             color = farm_home[1]
         lane = method == 'photoEstimate' and fid in JANGCHON_HOMES

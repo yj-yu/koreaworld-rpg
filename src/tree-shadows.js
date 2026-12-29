@@ -35,43 +35,44 @@ function copyTree(A, o, a, i, w) {
 // Near tiles use finer squares, shared by the full and the distant pools. Whether a wood stands there is read
 // off squares of 31 m; a wood is then sorted in quarters of those, or a tree 60 m away would still be whole
 // because its square begins 24 m away.
-function squares(a, rows, pine, size) {
-  // A subdivision receives just one parent square. The low bit of each
-  // axis selects its four children in the same order, also west of zero.
-  const cells = [], n = rows ? 2 : 500 / size, count = rows ? rows.length : a.length >> 4;
-  // During a tile swap walk the matrices directly. On subdivision each
-  // row goes into exactly one child, so keep its original upload slot.
-  for (let j = 0; j < count; j++) {
-    const i = rows ? rows[j].i : j * 16;
+// Count each parent before assigning rows. A dense square keeps only the
+// bounds of its children. The count table holds no references to the patch.
+const density = new Uint32Array((500 / FINE) ** 2);
+function stands(a, pine, size = 125) {
+  const cells = [], n = 500 / size, near = size === FINE;
+  if (near) {
+    density.fill(0);
+    for (let i = 0; i < a.length; i += 16) {
+      const x = Math.floor(a[i + 12] / size), z = Math.floor(a[i + 14] / size);
+      density[(x & n - 1) + n * (z & n - 1)]++;
+    }
+  }
+  for (let i = 0; i < a.length; i += 16) {
     const x = a[i + 12], y = a[i + 13], z = a[i + 14], h = a[i + 5];
-    const k = (Math.floor(x / size) & n - 1) + n * (Math.floor(z / size) & n - 1);
-    const cell = cells[k] ||= { bounds: [x, y, z, x, y, z], rows: [] };
+    const parent = (Math.floor(x / size) & n - 1) + n * (Math.floor(z / size) & n - 1);
+    const dense = near && density[parent] >= CROWD;
+    // Keep parent, then child, then row order, including west of zero.
+    const child = dense ? (Math.floor(x * 2 / size) & 1) + 2 * (Math.floor(z * 2 / size) & 1) : 0;
+    const k = near ? 4 * parent + child : parent;
+    const cell = cells[k] ||= { bounds: [x, y, z, x, y, z], rows: [], extra: dense ? [] : null };
     const b = cell.bounds;
     // Crown radius plus a tip displacement of at most .0784h in wind.
     const r = (pine ? .4 : .48) * h;
     b[0] = Math.min(b[0], x - r); b[3] = Math.max(b[3], x + r);
     b[1] = Math.min(b[1], y - .15 * h); b[4] = Math.max(b[4], y + h + 2);
     b[2] = Math.min(b[2], z - r); b[5] = Math.max(b[5], z + r);
-    cell.rows.push(rows ? rows[j] : { i, slot: -1 });
-  }
-  return cells.filter(Boolean);
-}
-function stands(a, pine, size = 125) {
-  const cells = squares(a, null, pine, size);
-  if (size === 125) {
-    for (const c of cells) c.dense = c.rows.length > 5 * CROWD;
-    return cells;
+    // One quarter of a wood remains beyond THIN.
+    (dense && (i >> 4 & 3) ? cell.extra : cell.rows).push({ i, slot: -1 });
   }
   const groups = [];
-  for (const c of cells) {
-    if (c.rows.length < CROWD) { groups.push(c); continue; }
-    for (const sub of squares(a, c.rows, pine, size / 2)) {
-      // One quarter remains beyond THIN. Split each stand in a single walk.
-      const keep = [], thin = [];
-      for (const row of sub.rows) (row.i >> 4 & 3 ? thin : keep).push(row);
-      const bounds = sub.bounds;
-      if (keep.length) groups.push({ bounds, rows: keep, dense: true });
-      if (thin.length) groups.push({ bounds, rows: thin, dense: true, thin: true });
+  for (const c of cells) if (c) {
+    if (!c.extra) {
+      if (!near) c.dense = c.rows.length > 5 * CROWD;
+      groups.push(c);
+    } else {
+      const { bounds, rows, extra } = c;
+      if (rows.length) groups.push({ bounds, rows, dense: true });
+      if (extra.length) groups.push({ bounds, rows: extra, dense: true, thin: true });
     }
   }
   return groups;

@@ -28,15 +28,16 @@ struct FHandsets
         }
     }
     void Clear() { Begin(); End(); Shape=FProcMeshSection{}; }
-    void Attach(const FString& Folder,uint32 Session,bool Flyer=false)
+    void Attach(const FString& Folder,uint32 Session,KoopSocial::PropKind Kind=KoopSocial::PropKind::Phone)
     {
         Clear();
-        const FString File=FPaths::Combine(Folder,Flyer ? TEXT("Flyer.khp") : TEXT("Handset.khp"));
+        const FString File=FPaths::Combine(Folder,Kind==KoopSocial::PropKind::Skewer ? TEXT("Skewer.khp") :
+            Kind==KoopSocial::PropKind::Flyer ? TEXT("Flyer.khp") : TEXT("Handset.khp"));
         const int64 Size=IFileManager::Get().FileSize(*File);
         TArray<uint8> Bytes;
         KoopSocial::Handset Source;
         if (Size<16 || Size>KoopSocial::Handset::Budget || !FFileHelper::LoadFileToArray(Bytes,*File) ||
-            !Source.Open(Bytes.GetData(),Bytes.Num(),Session,Flyer)) return;
+            !Source.Open(Bytes.GetData(),Bytes.Num(),Session,Kind)) return;
         Shape.bEnableCollision=false;
         Shape.bSectionVisible=true;
         Shape.ProcVertexBuffer.Reserve(int32(Source.Points.size()));

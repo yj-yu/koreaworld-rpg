@@ -889,10 +889,23 @@ function fillPits(h, n = 256) {
 // Two 3 x 3 minimum passes over river cells level the surface across the channel. roads: [[ax, az, bx, bz, halfWidth]]
 const STREAM_DEPTH = 3, STREAM_SLACK = .3, STREAM_BANK_R = 30, STREAM_ROAD_M = 8, STREAM_FALL = 1;
 function carveStreams(n, cell, x0, z0, cover, heights, h0, inlandW, lakeYG, roads = []) {
-  const N = n * n, R = new Uint8Array(N);
-  for (let q = 0; q < N; q++) R[q] = cover[q] === 3 && inlandW[q] && lakeYG[q] < -1e8 ? 1 : 0;
-  let any = false; for (let q = 0; q < N && !any; q++) any = !!R[q];
-  if (!any) return 0;
+  const N = n * n;
+  let first = 0;
+  while (first < N && !(cover[first] === 3 && inlandW[first] && lakeYG[first] < -1e8)) first++;
+  if (first === N) return 0;
+  // Bound the repeated passes to stream cells. Bank samples can still
+  // reach past these bounds, including into adjoining dry terrain.
+  const R = new Uint8Array(N);
+  let left = n, right = 0, last = first;
+  for (let q = first; q < N; q++) {
+    if (cover[q] !== 3 || !inlandW[q] || !(lakeYG[q] < -1e8)) continue;
+    R[q] = 1;
+    const col = q % n;
+    left = Math.min(left, col);
+    right = Math.max(right, col);
+    last = q;
+  }
+  const top = Math.floor(first / n), bottom = Math.floor(last / n);
   for (const [ax, az, bx, bz, hw] of roads) {
     const m = hw + STREAM_ROAD_M, i0 = Math.max(0, Math.floor((Math.min(ax, bx) - m - x0) / cell)), i1 = Math.min(n - 1, Math.ceil((Math.max(ax, bx) + m - x0) / cell));
     const j0 = Math.max(0, Math.floor((Math.min(az, bz) - m - z0) / cell)), j1 = Math.min(n - 1, Math.ceil((Math.max(az, bz) + m - z0) / cell));
@@ -901,49 +914,96 @@ function carveStreams(n, cell, x0, z0, cover, heights, h0, inlandW, lakeYG, road
       R[q] = 0; cover[q] = 0; inlandW[q] = 0; heights[q] = Math.max(heights[q], h0[q]);
     }
   }
-  const B = new Float32Array(N).fill(1e9), loc = new Uint8Array(N), W = q => cover[q] === 3, r = Math.round(STREAM_BANK_R / cell), r2 = r * r + r;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+  const B = new Float32Array(N).fill(1e9), W = q => cover[q] === 3, r = Math.round(STREAM_BANK_R / cell), r2 = r * r + r;
+  for (let j = top; j <= bottom; j++) for (let i = left; i <= right; i++) {
     const q = j * n + i; if (!R[q]) continue;
     for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { if (a * a + b * b > r2) continue; const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue; const p = jj * n + ii; if (!W(p)) B[q] = Math.min(B[q], heights[p]); }
-    if (B[q] < 1e8) loc[q] = 1;
+    if (B[q] < 1e8) R[q] = 2; // a river cell with a bank in range
   }
   // The lowest level nearby plus a rise per cell: STREAM_SLACK where no bank is near, STREAM_FALL beside a bank. Without it the only
   // bank within reach of the outer cells under a gorge wall is the wall itself, and the river climbed the cliff (Gossi cave, Yeongwol).
   for (let it = 0; it < 2; it++) {
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = j * n + i; if (!R[q]) continue; let v = B[q]; const s = loc[q] ? STREAM_FALL : STREAM_SLACK, dg = s * Math.SQRT2;
+    for (let j = top; j <= bottom; j++) for (let i = left; i <= right; i++) { const q = j * n + i; if (!R[q]) continue; let v = B[q]; const s = R[q] === 2 ? STREAM_FALL : STREAM_SLACK, dg = s * Math.SQRT2;
       if (i && R[q - 1]) v = Math.min(v, B[q - 1] + s); if (j && R[q - n]) v = Math.min(v, B[q - n] + s);
       if (i && j && R[q - n - 1]) v = Math.min(v, B[q - n - 1] + dg); if (j && i < n - 1 && R[q - n + 1]) v = Math.min(v, B[q - n + 1] + dg); B[q] = v; }
-    for (let j = n - 1; j >= 0; j--) for (let i = n - 1; i >= 0; i--) { const q = j * n + i; if (!R[q]) continue; let v = B[q]; const s = loc[q] ? STREAM_FALL : STREAM_SLACK, dg = s * Math.SQRT2;
+    for (let j = bottom; j >= top; j--) for (let i = right; i >= left; i--) { const q = j * n + i; if (!R[q]) continue; let v = B[q]; const s = R[q] === 2 ? STREAM_FALL : STREAM_SLACK, dg = s * Math.SQRT2;
       if (i < n - 1 && R[q + 1]) v = Math.min(v, B[q + 1] + s); if (j < n - 1 && R[q + n]) v = Math.min(v, B[q + n] + s);
       if (i < n - 1 && j < n - 1 && R[q + n + 1]) v = Math.min(v, B[q + n + 1] + dg); if (i && j < n - 1 && R[q + n - 1]) v = Math.min(v, B[q + n - 1] + dg); B[q] = v; }
   }
   let carved = 0;
-  for (let q = 0; q < N; q++) if (R[q] && B[q] < 1e8) { const t = B[q] - STREAM_DEPTH; if (heights[q] > t) { heights[q] = t; carved++; } }
+  for (let q = first; q <= last; q++) if (R[q] && B[q] < 1e8) { const t = B[q] - STREAM_DEPTH; if (heights[q] > t) { heights[q] = t; carved++; } }
+  // Reuse the bank grid between passes. Keep full precision for callers
+  // with wider height samples than the production Float32 terrain.
+  const H = heights instanceof Float32Array ? B : new Float64Array(N);
   for (let it = 0; it < 2; it++) {
-    const H = heights.slice();
-    for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const q = j * n + i; if (!R[q]) continue; let v = H[q];
+    H.set(heights);
+    for (let j = Math.max(1, top); j <= bottom && j < n - 1; j++) for (let i = Math.max(1, left); i <= right && i < n - 1; i++) { const q = j * n + i; if (!R[q]) continue; let v = H[q];
       for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const p = q + b * n + a; if (R[p] && H[p] < v) v = H[p]; } heights[q] = v; }
   }
   return carved;
 }
 function shoreSand(n, cover, heights, inlandW, lakeYG, bltM, lcW = null, R = 3) {
-  const N = n * n, dS = new Uint8Array(N).fill(255), dR = new Uint8Array(N).fill(255), dW = new Uint8Array(N).fill(255), qu = new Int32Array(N);
-  const bfs = (d, seed, lim) => {
-    let h = 0, t = 0;
-    for (let q = 0; q < N; q++) if (seed(q)) { d[q] = 0; qu[t++] = q; }
-    while (h < t) {
-      const q = qu[h++], i = q % n, nd = d[q] + 1; if (nd > lim) continue;
-      for (const p of [i > 0 ? q - 1 : -1, i < n - 1 ? q + 1 : -1, q - n, q + n]) if (p >= 0 && p < N && d[p] > nd && cover[p] !== 3) { d[p] = nd; qu[t++] = p; }
-    }
-  };
-  bfs(dS, q => cover[q] === 3 && !inlandW[q], 8);
-  bfs(dR, q => cover[q] === 3 && inlandW[q] && lakeYG[q] < -1e8, 1);
-  if (lcW) bfs(dW, q => lcW[q] || cover[q] === 3, 8);
-  for (let q = 0; q < N; q++) {
-    if (bltM[q]) continue;
-    const c = cover[q];
-    if ((dS[q] <= R && heights[q] < 7 && (c === 0 || c === 2 || c === 12)) || (c === 12 && Mn(dS[q], dW[q]) <= 8 && heights[q] < 12) || (dR[q] <= 1 && (c === 2 || c === 12))) cover[q] = 8;
+  const N = n * n;
+  // All three rules only replace land with sand. Water seeds and barriers
+  // therefore stay fixed even as we paint, and the distance grid can be reused.
+  function riverBank(p) {
+    if (!bltM[p] && (cover[p] === 2 || cover[p] === 12)) cover[p] = 8;
   }
+  let sea = false, water = false, mud = false, low = false;
+  for (let q = 0; q < N; q++) {
+    const c = cover[q];
+    if (c === 3) {
+      water = true;
+      if (!inlandW[q]) sea = true;
+      else if (lakeYG[q] < -1e8) {
+        // Stream sand extends exactly one grid step, with no diagonal.
+        if (q % n) riverBank(q - 1);
+        if (q % n < n - 1) riverBank(q + 1);
+        if (q >= n) riverBank(q - n);
+        if (q < N - n) riverBank(q + n);
+      }
+    } else {
+      if (lcW && lcW[q]) water = true;
+      if (c === 12 && heights[q] < 12) mud = true;
+      if ((c === 0 || c === 2) && heights[q] < 7) low = true;
+    }
+  }
+  const coast = sea && (low || (!lcW && mud));
+  const flats = lcW && water && mud;
+  if (!coast && !flats) return cover;
+
+  // A 105 x 105 tile fits in 16 bits. Each cell enters the queue at most once.
+  const queue = N <= 65536 ? new Uint16Array(N) : new Uint32Array(N);
+  const distance = new Uint8Array(N);
+  function spread(allWater, limit) {
+    distance.fill(255);
+    let end = 0;
+    for (let q = 0; q < N; q++) {
+      if (allWater ? lcW[q] || cover[q] === 3 : cover[q] === 3 && !inlandW[q]) {
+        distance[q] = 0;
+        queue[end++] = q;
+      }
+    }
+    function visit(p, d) {
+      if (distance[p] !== 255 || cover[p] === 3) return;
+      distance[p] = d;
+      queue[end++] = p;
+    }
+    for (let head = 0; head < end; head++) {
+      const q = queue[head], d = distance[q], c = cover[q];
+      if (!bltM[q] && c !== 3) {
+        if (c === 12 && heights[q] < 12 || !allWater && d <= R && heights[q] < 7 && (c === 0 || c === 2)) cover[q] = 8;
+      }
+      if (d >= limit) continue;
+      if (q % n) visit(q - 1, d + 1);
+      if (q % n < n - 1) visit(q + 1, d + 1);
+      if (q >= n) visit(q - n, d + 1);
+      if (q < N - n) visit(q + n, d + 1);
+    }
+  }
+  // When land cover is available the all-water pass includes every sea seed.
+  if (coast) spread(false, !lcW && mud ? 8 : Math.min(8, R));
+  if (flats) spread(true, 8);
   return cover;
 }
 

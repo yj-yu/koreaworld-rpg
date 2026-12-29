@@ -11,7 +11,7 @@
 import { open as openPlace, roomId } from '../online/place.js';
 import { visitor } from '../lib/visitor.js';
 import { model, step, open, SOLIDS, CELL, SIGNS, signCell, X0, X1, D, PART, UP, DECK, DOOR, POND, BRIDGE, PEN, LOG, CHAIRS, STAIR } from './insecthouse-room.js';
-import { HOUSE, GARDEN, GATE, DOOR as PORCH, BEDS, world, butterflies } from '../nature/insecthouse.js';
+import { HOUSE, GARDEN, GATE, PORCH, BEDS, world, butterflies } from '../nature/insecthouse.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs, floor, round, exp, sqrt } = Math;
 const wrap = a => atan2(sin(a), cos(a)), clamp = (v, a, b) => max(a, min(b, v));
 
@@ -73,7 +73,7 @@ const LOBBY = [[-15.6, 4.4], [-16.6, 8], [-17.4, 1], [-17, -6], [-17.6, -10.6], 
 export const KINDS = [['배추흰나비', [.95, .95, .90], [.40, .40, .38], .028], ['호랑나비', [.93, .82, .40], [.12, .11, .10], .045], ['노랑나비', [.94, .86, .32], [.32, .25, .14], .026], ['암끝검은표범나비', [.90, .52, .18], [.20, .16, .22], .036]];
 
 export async function create(ctx) {
-  const { G, tr, say } = ctx, P0 = world(HOUSE, PORCH[0], PORCH[1] + 3.2), P1 = world(GARDEN, GATE[0] - 1, GATE[1]), out = atan2(P0[0] - HOUSE.x - (world(HOUSE, PORCH[0], 0)[0] - HOUSE.x), P0[1] - world(HOUSE, PORCH[0], 0)[1]);
+  const { G, tr, say } = ctx, P0 = world(HOUSE, PORCH[0] - 3.4, PORCH[1]), P1 = world(GARDEN, GATE[0] - 1, GATE[1]), out = atan2(P0[0] - HOUSE.x, P0[1] - HOUSE.z);
   const ui = await import('../interact/indoor-ui.js');
   if (ctx.signal?.aborted) return { dispose() {} };
   let cur = null, busy = null, panel = null, css = null, dead = false, closeTimer;

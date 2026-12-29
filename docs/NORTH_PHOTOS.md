@@ -1054,6 +1054,18 @@ The serving hatch photograph shows a white short-sleeved shirt, a black apron wi
 
 The photographs show different places and dates. The arrangement of the hatch and table on one porch, dimensions, position and sequence of play, hours and gestures are estimates. The three people appear only in this scene.
 
+<a id="samjigang"></a>
+
+### 재령 삼지강농장 논판양어 / Rice and fish at Samjigang Farm, Jaeryong
+
+[삼지강농장의 메기 수확 사진](https://lzchongsong.com/bbs/board.php?bo_table=motherland_news&wr_id=922)에 파란 수조의 접힌 가장자리, 붉은 적재함과 주황색 상자, 어깨 부분이 밝은 작업복이 보인다. 다른 농장의 [논둑과 물길](https://www.spnews.co.kr/news/articleView.html?idxno=112372)과 [그물로 걷어 올리는 모습](https://regimewatch.com/nk/article/proud-fruition-of-party-s-policy-on-encouraging-paddy-field-fish-farming-5e73f1b6)도 참고했다.
+
+[삼지강리](https://www.openstreetmap.org/node/11563379499) 서쪽 [도로](https://www.openstreetmap.org/way/1443356203)를 기준으로 삼았다. 코페르니쿠스 Sentinel-2 L2A 52SBH의 2025년 9월 21일, 11월 5일, 2026년 5월 31일, 10월 8일 영상을 비교했다. 10 m 영상으로 사진의 논을 특정할 수 없어 위치는 추정으로 표시했다. 수조 크기, 수레 하부, 수로와 물고기 움직임, 뜰채 작업과 계절 변화는 게임에서 구성했다.
+
+The [catfish harvest at Samjigang](https://lzchongsong.com/bbs/board.php?bo_table=motherland_news&wr_id=922) shows a folded blue rim, a red load bed, orange bins and light shoulders on work jackets. The [bank and inlet](https://www.spnews.co.kr/news/articleView.html?idxno=112372) and [nets at the harvest](https://regimewatch.com/nk/article/proud-fruition-of-party-s-policy-on-encouraging-paddy-field-fish-farming-5e73f1b6) are references from other farms.
+
+The scene follows the [road](https://www.openstreetmap.org/way/1443356203) west of [Samjigang-ri](https://www.openstreetmap.org/node/11563379499). We compared Copernicus Sentinel-2 L2A tile 52SBH on 21 September and 5 November 2025, 31 May and 8 October 2026. Ten metre imagery cannot identify the photographed plot. The location, tank dimensions, trailer undercarriage and channel are estimates. The fish motion, scoop and seasonal sequence are staged.
+
 <a id="migok"></a>
 
 ### 사리원 미곡농장 / Migok Farm in Sariwon
@@ -1226,6 +1238,24 @@ The hotel guide describes four floors and private balconies. The front view show
 
 The wall outline fixes the kink, the return hall and the rear wing. Four satellite views help locate the open ground by the road. Individual windows, the exact rise of the steps, the slope of the side paths and the far side of the hotel cannot be measured from them. The small relief patterns stand in for indistinct lettering. The cloth folds, blooms and reflected trees are illustrative. The game includes neither source photographs nor satellite pixels.
 
+<a id="chongsan-store"></a>
+
+### 청산상점과 말리는 옥수수 / Chongsan Store and corn drying
+
+[상점 앞 사진](https://www.flickr.com/photos/zaruka/6178994192/)에는 희고 푸른 판 넷에 붉은 글자가 한 자씩 붙어 있다. 가운데 출입문의 양옆은 유리로 막았고, 바로 위에만 좁은 창이 세 개 나란히 있다. [낮은 담 옆](https://www.flickr.com/photos/zaruka/6178995962/)에 알곡을 길게 폈다. [집 앞](https://www.flickr.com/photos/zaruka/6178484135/)은 천을 깔고 옥수수도 통째로 놓았다.
+
+Four pale signs carry a single raised red character each [above the shop](https://www.flickr.com/photos/zaruka/6178994192/). A group of three narrow windows sits over the glass doors. Shelled kernels dry in long strips by a [low wall](https://www.flickr.com/photos/zaruka/6178995962/). A smaller [patch beside a home](https://www.flickr.com/photos/zaruka/6178484135/) has cobs around the edges of a cloth.
+
+[골목 입구](https://www.flickr.com/photos/zaruka/6178996964/)에서 줄지은 [파란 문과 발판](https://www.flickr.com/photos/zaruka/6178485083/)까지, 회벽 아래로 번진 물자국과 낮은 처마를 덮은 [덩굴](https://www.flickr.com/photos/zaruka/6178486027/)과 잎 그림자를 살폈다. Look for the damp plaster at the foot of the wall. The [lane](https://www.flickr.com/photos/zaruka/6178996964/) shows short runs of paving, [blue doors and individual steps](https://www.flickr.com/photos/zaruka/6178485083/) below the roof and the shadow of a [gourd vine](https://www.flickr.com/photos/zaruka/6178486027/) across the plaster.
+
+[언덕 위 탑이 보이는 방향](https://commons.wikimedia.org/wiki/File:The_Chongsan_Farm_(11360584404).jpg)과 [다른 지역의 탑](https://commons.wikimedia.org/wiki/File:Tower_of_immortality_in_North_Korea_01.jpg)을 함께 봤다. 받침과 모서리는 추정했다. 글자는 읽을 수 없어 비웠다. The monument at [OSM node 9864703150](https://www.openstreetmap.org/node/9864703150) stands at the bend. Its stepped base and corner cuts are estimates from the uphill approach and a similar monument elsewhere. The distant lettering was unreadable.
+
+[평양의 옥수수](https://commons.wikimedia.org/wiki/File:Corn_Harvest,_Pyongyang,_North_Korea_(2914921712).jpg)에서 갈퀴가 지나간 줄무늬를, [삭주군의 수확철](https://www.asiapress.org/korean/2023/10/nk-economys/poor-harvest4/)에서 넓은 모자챙과 흰 선이 있는 붉은 옷을 참고했다. 사진 속 인물을 옮기지 않았다. The spacing between the kernels draws on a drying ground in Pyongyang. The sun hat and jacket draw on the Sakju harvest. The worker, tool, gestures and hours are invented.
+
+상점의 위치는 사진에서 본 길의 방향과 담, 뒤쪽 건물 사이의 간격을 비교한 추정이다. 지도에서 건물의 바닥 윤곽을 가져왔다. 높이, 보이지 않는 뒷벽과 마당, 문지방, 전주 위치, 가로수 간격은 추정했다. 다른 계절의 위성영상으로 길과 밭의 큰 경계만 비교했다.
+
+The shop address is inferred. We matched the road and the spacing of the buildings in the photographs to OpenStreetMap ways [1075612412](https://www.openstreetmap.org/way/1075612412), [1075612413](https://www.openstreetmap.org/way/1075612413), [1075612561](https://www.openstreetmap.org/way/1075612561) and [1075612416](https://www.openstreetmap.org/way/1075612416). Height, hidden elevations, thresholds, pole positions and tree spacing are estimates. Copernicus Sentinel-2 L2A, tile 51SYD on 21 September 2025, 14 May and 23 June 2026, helped compare the larger field and street boundaries. Its 10 m pixels do not resolve individual doors, trees or drying strips. All the surfaces in the game are drawn procedurally. No photos or satellite tiles ship with the game.
+
 <a id="namyang-farm"></a>
 
 ### 온성군 남양농장 / Namyang Farm in Onsong County
@@ -1397,6 +1427,17 @@ The low roofs follow the bridge view above. All eight outlines are mapped, inclu
 [기와지붕과 낮은 담 앞에 쌓은 나무](https://www.flickr.com/photos/roman-harak/5943855577/)에서 서로 다른 길이와 잘린 끝의 색을 보았다. [농촌 길 위의 짐](https://josephferrispics.wordpress.com/2012/05/25/a-load-of-firewood-in-the-north-korean-countryside/)에서도 굵기가 다른 나뭇가지가 한데 섞여 있다. 사진에 나온 집과 더미를 찾아 옮겨 놓을 수는 없어서 문과 계단을 피한 일부 단층집에만 배치했다. 두 말뚝, 쌓은 방향과 높이, 집별 배치는 추정했다.
 
 The reference photographs show short rough ends near a tiled roof and a low wall, and pieces of different sizes on a rural road. The game places small stacks on fairly level ground beside some one-storey homes. Their positions, size, supporting stakes and arrangement are illustrative. The selection says nothing about which households use wood for heating.
+
+<a id="rimhan-ri"></a>
+### 개성 림한리 살림집 / Rimhan-ri Homes, Kaesong
+
+2020년 12월에 나온 [가까운 사진 네 장](https://www.sisaweekly.com/news/articleView.html?idxno=33442)에서 두 층 집의 한 쌍 아치, 낮은 집 벽 아래의 옥색 띠, 평지붕 위로 올라온 붉은 부분과 구멍을 낸 벽돌담을 확인했다. [겨울 사진](https://www.newsis.com/view/NISI20210119_0017074785)과 [여름 사진](https://www.newsis.com/view/NISI20210727_0017726893)을 비교해 밭에서 산 쪽으로 높아지는 집의 줄을 맞췄다.
+
+[림한리 지명](https://www.openstreetmap.org/node/8420262597) 남쪽 밭 가장자리에서 위성사진의 밝기가 달라진 부분을 찾았다. 집의 줄과 밭 경계가 위치 추정의 근거다. 한 화소가 10 m라서 건물 수와 모서리, 뒷벽, 골목, 마당 높이와 나무의 위치는 추정이다. 지도에 추가한 26동에는 모두 추정 표시가 있다. 게임에서는 한 동에 현관을 둘씩 두고 52곳에 길과 문턱 사이 높이에 맞춰 계단을 한 단에서 네 단까지 놓았다.
+
+The four close views show two arches, mint paint at the foot of a wall, raised brick panels on the flat roofs and gaps between the bricks in the fences. The two hillside views show the houses in rising rows above the fields. South of the OpenStreetMap place label, changes on the edge of the fields helped locate the rows. Individual footprints, heights of the terraces, rear elevations, lane and gate positions and garden details are estimates. All 26 added buildings carry the estimate flag. Each has two modelled entrances. The 52 flights have between one and four risers, depending on the height of each threshold above the yard.
+
+Copernicus Sentinel-2 L2A, tile 52SBG. The comparisons use 3 and 23 May 2019, 4 and 19 September 2020, 2 and 22 May 2021, 2 and 27 May and 19 and 24 September 2022, 10 September 2025, 1 May and 15 June 2026. All textures and geometry are original. No source images ship with the game.
 
 <a id="ryonpho-village"></a>
 

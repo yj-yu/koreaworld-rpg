@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import * as T from 'three';
+// The river receives the browser namespace, including in a production build.
+import * as T from '../src/three-ns.js';
 import {heightAt} from '../scripts/bake-props.mjs';
 import cells from '../public/hanriver/yeouido-grid-data.js';
 import {tileHeight} from '../public/hanriver/yeouido-grid.js';
@@ -101,6 +102,40 @@ assert(parked.every(m=>m.instanceMatrix.array.every(Number.isFinite)));
 for(const m of terrain){
   assert(m.geometry.attributes.position.array.every(Number.isFinite));
   assert(m.geometry.attributes.normal.array.every(Number.isFinite));
+}
+// The sphere of a 250 m mesh can clip the view while most or all cells are offscreen.
+const camera=new T.PerspectiveCamera(65,844/390,.1,5000);
+camera.position.set(-4659,18.2,4505);
+function draw(id,yaw){
+  const m=terrain.find(o=>o.name==='yeouido-grid-'+id),g=m.geometry;
+  camera.rotation.set(8*Math.PI/180,yaw*Math.PI/180,0,'YXZ');
+  camera.updateMatrixWorld();
+  const version=g.index.version;
+  m.onBeforeRender(null,scene,camera,g);
+  const {start,count}=g.drawRange;
+  m.onAfterRender(null,scene,camera,g);
+  assert.deepEqual(g.drawRange,{start:0,count:Infinity},'picking and subsequent passes use the full mesh');
+  assert.equal(g.index.version,version);
+  assert.equal(start%3,0);assert.equal(count%3,0);
+  // Both ends contain visible pavement in the forward view. A turn clips one end at a time.
+  for(const i of [0,g.index.count-1]){
+    const v=new T.Vector3().fromBufferAttribute(g.attributes.position,g.index.getX(i)).project(camera);
+    if(Math.max(Math.abs(v.x),Math.abs(v.y),Math.abs(v.z))<1)assert(i>=start&&i<start+count,'visible pavement missing');
+  }
+  return {start,count,total:g.index.count};
+}
+const west=draw('-18,16',30),east=draw('-18,16',270),front=draw('-18,16',0);
+assert(west.count>0&&west.count<west.total/2&&west.start===0);
+assert(east.start>0&&east.start+east.count===east.total);
+assert.equal(front.count,front.total);
+assert.equal(draw('-19,16',60).count,0);
+// A clip through a survey corner used to emit triangles with two identical positions.
+const pavement=terrain.find(o=>o.name==='yeouido-grid--18,16').geometry;
+const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+const at=(v,j)=>v.fromBufferAttribute(pavement.attributes.position,pavement.index.getX(j));
+for(let i=0;i<pavement.index.count;i+=3){
+  at(a,i);at(b,i+1);at(c,i+2);
+  if(a.equals(b)||a.equals(c)||b.equals(c))assert.fail('coincident corners in the pavement index');
 }
 park.update(.016,{x:0,z:0});
 assert([...terrain,...parked].every(m=>!m.visible));

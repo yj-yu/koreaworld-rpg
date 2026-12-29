@@ -3,9 +3,9 @@
  "license": "ODbL-1.0",
  "osmBase": "2026-12-20T22:30:17Z",
  "osmWays": 64463,
- "samples": 502722,
+ "samples": 502727,
  "tiles": 412,
- "bytes": 1661899,
+ "bytes": 1661914,
  "largest": 30009,
  "provinces": {
   "서울": {
@@ -69,14 +69,14 @@
    "matchRate": 0.932
   },
   "울산": {
-   "mainKm": 827.7,
-   "mainPostedKm": 393.9,
+   "mainKm": 827.9,
+   "mainPostedKm": 394,
    "mainShare": 0.476,
    "backKm": 3275.1,
    "backPostedKm": 20.5,
    "osmKm": 545.2,
-   "osmUsedKm": 523.4,
-   "matchRate": 0.96
+   "osmUsedKm": 523.7,
+   "matchRate": 0.961
   },
   "세종": {
    "mainKm": 313.8,
@@ -119,7 +119,7 @@
    "matchRate": 0.904
   },
   "충남": {
-   "mainKm": 3070.2,
+   "mainKm": 3071.2,
    "mainPostedKm": 2004.3,
    "mainShare": 0.653,
    "backKm": 30052.4,
@@ -129,7 +129,7 @@
    "matchRate": 0.875
   },
   "전북": {
-   "mainKm": 2848.6,
+   "mainKm": 2849.1,
    "mainPostedKm": 1299.4,
    "mainShare": 0.456,
    "backKm": 22812.4,
@@ -139,13 +139,13 @@
    "matchRate": 0.935
   },
   "전남": {
-   "mainKm": 3194.6,
-   "mainPostedKm": 1179.1,
+   "mainKm": 3196.8,
+   "mainPostedKm": 1179.3,
    "mainShare": 0.369,
-   "backKm": 30042.1,
-   "backPostedKm": 268.2,
+   "backKm": 30041.8,
+   "backPostedKm": 268.1,
    "osmKm": 1899.8,
-   "osmUsedKm": 1710.2,
+   "osmUsedKm": 1710.4,
    "matchRate": 0.9
   },
   "경북": {
@@ -162,7 +162,7 @@
    "mainKm": 4022.7,
    "mainPostedKm": 1414.8,
    "mainShare": 0.352,
-   "backKm": 26712.8,
+   "backKm": 26713,
    "backPostedKm": 136.4,
    "osmKm": 1825.1,
    "osmUsedKm": 1681.2,
@@ -180,13 +180,13 @@
   }
  },
  "total": {
-  "mainKm": 39037.7,
-  "mainPostedKm": 17286.4,
+  "mainKm": 39041.5,
+  "mainPostedKm": 17286.9,
   "mainShare": 0.443,
-  "backKm": 251903.9,
-  "backPostedKm": 4983.5,
+  "backKm": 251903.7,
+  "backPostedKm": 4983.3,
   "osmKm": 28594.7,
-  "osmUsedKm": 25929.2,
+  "osmUsedKm": 25929.6,
   "matchRate": 0.907
  }
 }

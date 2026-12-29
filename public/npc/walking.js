@@ -16,11 +16,14 @@ export const kerbEnd = a => min(a.vi + (a.d < 0 ? 1 : 0), (a.pts.length >> 1) - 
 // place, only if both legs are open. Distances are estimates in metres.
 export function pavementApproach(a, ux, uz, length, tx, tz, coll, openWay) {
   const c = a.ch, i = a.vi * 2;
-  if (!c || !(c.c <= 3) || c.p !== a.pts || c.trail || c.deck || c.bridge || c.sky || c.wy ||
-      a._np || a._crossWalk || a.xg || a._rd || a._cp || a.st || i < 2 || i >= c.p.length - 2 || !coll.kindAt) return;
+  if (!c || !(c.c <= 4) || c.p !== a.pts || c.trail || c.deck || c.bridge || c.sky || c.wy ||
+      a._np || a._crossWalk || a.xg || a._rd || a.st || !coll.kindAt || i < 0 || i >= c.p.length) return;
+  // Only a known dead end has room here. At a junction the exit and
+  // the traffic light own the approach, even for a pair walking abreast.
+  if (i === 0 && c.n0?.length !== 0 || i === c.p.length - 2 && c.n1?.length !== 0) return;
   const dx = tx - a.x, dz = tz - a.z, side = abs(dz * ux - dx * uz);
   if (side <= .45) return;
-  const ahead = dx * ux + dz * uz, reach = max(5, side / .33);
+  const ahead = dx * ux + dz * uz, reach = a._cp ? max(6, side * 4) : max(5, side / .33);
   if (ahead <= reach + 3 || ahead > length + 1 || coll.kindAt(c.p[i], c.p[i + 1]) !== 2) return;
   const x = tx - ux * (ahead - reach), z = tz - uz * (ahead - reach);
   if (coll.kindAt(x, z) === 2 && openWay(a.x, a.z, x, z) && openWay(x, z, tx, tz))

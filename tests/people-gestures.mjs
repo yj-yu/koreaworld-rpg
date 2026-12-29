@@ -96,6 +96,28 @@ for (const [i, p] of people.entries()) for (const name in HELD) {
   h.dispose();
 }
 
+// Follow the end of the same skewer as it goes up and comes down.
+// A wrist near the head alone does not ensure that the food reaches it.
+for (const [i, p] of people.entries()) for (const side of ['L', 'R']) {
+  const held = props.hold(p, 'skewer', { side }), m = p.marks.mouth;
+  let last;
+  for (let f = 0; f <= 90; f++) {
+    const t = f / 30;
+    actors[i].apply({ clip: 'stand', phase: .3 }, [at('snack', t, { side })]);
+    held.update(1 / 30);
+    p.group.updateMatrixWorld(true);
+    const end = new THREE.Vector3(0, .165, 0).applyMatrix4(held.object.matrixWorld);
+    const mouth = new THREE.Vector3(...m.p).applyMatrix4(p.bones[m.bone].matrixWorld);
+    const length = held.object.position.distanceTo(mouth);
+    const size = held.object.scale.y;
+    assert.ok(length > .152 * size, 'skewer crosses the lips on '+p.name);
+    if (t >= 1.45 && t <= 1.95) assert.ok(end.distanceTo(mouth) < .01, 'missed bite on '+p.name);
+    if (last) assert.ok(last.distanceTo(end) < .052, 'jumped while eating on '+p.name);
+    last = end;
+  }
+  held.dispose();
+}
+
 // 7. worn things: fitted to a plain stand-in body, tied to its joints, and gone without a trace
 for (const p of people) {
   const pos = [], idx = [], joint = [], names = p.skeleton.bones.map(b => b.name), S = p.marks.size, wide = { Hips: .15, Chest: .15, Neck: .06, Head: .085, Body: .15 };

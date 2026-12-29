@@ -241,6 +241,40 @@ assert.ok(isSharedList('public/data/landmarks-meta.json') && !isSharedList('publ
       reject(encode(left), encode(old, { country: 'KR' }));
       reject(encode(left), deflateRawSync(Buffer.alloc((4 << 20) + 1, 32)));
       reject(encode(left, { pages: next }), encode(right, { pages: other }));
+      // Each page has its own file. An offset may change the size of the
+      // first record without changing the order or the keys of later ones.
+      const p = pages[0], r = next[0], q = ['deadbeef12345678', 3, -3, -2, 120, 1, -1, -6, 248];
+      const s = ['d0dec0de12345678', 3, -3, -2, 116, 1, -1, -6, 244];
+      const encodePages = (places, pages) => encode(places, { pages });
+      const join = (l, r, original = [p, q]) =>
+        mergeShared(file, encodePages(old, original), encodePages(left, l), encodePages(right, r));
+      for (const [one, two] of [[[r, q], [p, s]], [[p, s], [r, q]]]) {
+        const result = join(one, two);
+        assert.deepEqual(result.conflicts, []);
+        assert.equal(decode(result.data), decode(encodePages([b, start, a, c, end], [r, s])));
+      }
+      const refuse = (...sides) => {
+        const result = join(...sides);
+        assert.deepEqual(result.conflicts, ['/pages']);
+        assert.equal(result.data, undefined);
+      };
+      refuse([r, q], [other[0], s]);
+      refuse([r, q], [s, p]);
+      refuse([r, q], [p]);
+      refuse([r, q], [p, s, other[0]]);
+      refuse([r, q], [p, [r[0], ...s.slice(1)]]);
+      refuse([r, q], [p, [q[0], ...s.slice(1)]]);
+      refuse([r, q], [p, [p[0], ...s.slice(1)]]);
+      refuse([r, q], [p, [s[0], ...s.slice(5), ...s.slice(1, 5)]]);
+      refuse([r, q], [p, [s[0], ...s.slice(1, 5)]]);
+      for (const [index, value] of [[0, 'bad'], [0, 9], [1, 2], [2, 7], [3, -1], [4, 0],
+        [4, 246], [4, 244], [4, 1.2], [6, '-1'], [7, null], [8, 2 ** 54]]) {
+        const broken = s.slice();
+        broken[index] = value;
+        refuse([r, q], [p, broken]);
+      }
+      const duplicate = [q[0], ...p.slice(1)];
+      refuse([r, duplicate], [p, [s[0], ...p.slice(1)]], [p, duplicate]);
     } else {
       reject(encode(left), encode(old, { places: [...old, site, b] }));
     }

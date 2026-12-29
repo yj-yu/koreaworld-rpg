@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Scene} from 'three';
 import {buildHanRiverSystem} from '../src/han-river-build.js';
-import {setHanRiverData} from '../src/hanriver.js';
+import {setHanRiverData,deckHeightAt} from '../src/hanriver.js';
 import {bridgeSurfaceAt,bridgeCeilAt,deckYAt,HAN_BRIDGE_PROFILES,offsetAt,pushBridgeWalls} from '../src/han-geo.js';
 import {mapoEdge} from '../src/mapo-section.js';
 import {lamps,sections} from '../src/mapo-survey.js';
@@ -28,6 +28,35 @@ for(const [s] of sections){
     assert.equal(bridgeSurfaceAt(...at((outer+.7)*side),0),null);
     const [x,z]=at((inner+.1)*side);
     assert(pushBridgeWalls({x,z},.35,y,{}));
+  }
+}
+// Feet, unlike the structural clearance probe above, meet the raised
+// footway and the red cycle strip. Approach lanes still branch at grade.
+for (const s of [-60, -40, 305, 536, 770.3, 1030]) for (const e of [-1, 1]) {
+  const kerb = 19.78 + Math.min(4.5, Math.max(0, 10 - s) * .068);
+  const lane = kerb + 2.23, path = s >= -45, y = deckYAt(deck, s);
+  for (const [l, rise] of [[kerb - .4, 0], [kerb + .4, .14], [lane - 1, .152], [lane + 1, .152], [lane + 1.1, .14]]) {
+    const t = offsetAt(bridge.curve, s) + l * e;
+    const x = bridge.x1 + bridge.ux * s - bridge.uz * t, z = bridge.z1 + bridge.uz * s + bridge.ux * t;
+    // The packed axis is rounded. Compare the rise at the same world point.
+    const base = bridgeSurfaceAt(x, z, 0);
+    assert.ok(Math.abs(base - y) < .001);
+    const floor = base + (path ? rise : 0);
+    assert.ok(Math.abs(deckHeightAt(x, z) - floor) < 1e-5, 'Mapo footway at ' + s + ', ' + l * e);
+    assert.equal(deckHeightAt(x, z, floor - 1, .99), -Infinity);
+  }
+}
+// The path tapers to clear the parapet. Compare foot contact between
+// cross-sections too. The transition cuts across a five metre quad.
+for(const s of [1310,1315,1317.5,1320,1325,1330,1400,1447]) for(const side of [-1,1]){
+  const edge=t=>Math.min(23.05,mapoEdge(t,side,true)-.27);
+  const a=5*Math.floor(s/5),end=edge(a)+(edge(a+5)-edge(a))*(s-a)/5;
+  const r=bridge.ux**2+bridge.uz**2;
+  for(const d of [-.003,.003]){
+    const t=offsetAt(bridge.curve,s)+(end+d)*side;
+    const x=bridge.x1+(bridge.ux*s-bridge.uz*t)/r,z=bridge.z1+(bridge.uz*s+bridge.ux*t)/r;
+    const grade=bridgeSurfaceAt(x,z,0);
+    assert.ok(Math.abs(deckHeightAt(x,z)-grade-(d<0?.152:.14))<1e-5,'finish by parapet '+[s,side,d]);
   }
 }
 let area=0;

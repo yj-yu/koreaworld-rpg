@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { idleCue, stepGait, stepPosture, writeFade } from '../public/npc/gait.js';
-import { getArchetypeCadence } from '../public/npc/core.js';
+import { getArchetypeCadence, stepNeighborGreeting } from '../public/npc/core.js';
 import { faceGuest, seeGuest } from '../public/npc/citizen-ties.js';
 import { create as places } from '../public/npc/npc-places.js';
 import { rainWalk } from '../public/npc/walking.js';
@@ -117,6 +117,24 @@ for (const [stoop, lift] of [[0,0], [.95,0], [0,.6], [0,.98]]) {
     crowd = lean(q); peak = Math.max(peak, a.nodWeight);
   }
   assert.ok(peak > .5 && a.nodWeight === 0, 'the nod shows and settles ' + peak);
+}
+// The shortest greeting used to begin with a sudden lean. Both people
+// return to their own posture before the pause is over, .2 s apart.
+for (const hz of [15, 30, 60, 120]) for (const id of [1, 61]) {
+  const dt = 1 / hz, group = [0, 1].map(x => ({ hs0: x ? id : 1, x, z: 0, gu: 'centre', pts: [0, 0, 2, 0] }));
+  assert.equal(stepNeighborGreeting(group, 21, dt), 1);
+  const prev = group.map(a => lean(stepPosture(a, 21, 0, .7))), start = prev.slice(), peaks = [-1, -1];
+  for (let i = 1; i <= 2 * hz; i++) {
+    stepNeighborGreeting(group, 21 + i * dt, dt);
+    for (const p of group) {
+      const q = lean(stepPosture(p, 21 + i * dt, 0, .7));
+      assert.ok(Math.abs(q - prev[p.x]) < dt, 'ease across the forward and backward lean encodings');
+      if (q > .18 && peaks[p.x] < 0) peaks[p.x] = i;
+      if (!p.grT) assert.equal(q, start[p.x]);
+      prev[p.x] = q;
+    }
+  }
+  assert.ok(peaks[0] > 0 && Math.abs((peaks[1] - peaks[0]) * dt - .2) < dt);
 }
 console.log('npc-gait ok: 9 crowd rigs at 30/60/120 Hz, umbrella pass, nod');
 

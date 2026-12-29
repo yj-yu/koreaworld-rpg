@@ -54,7 +54,8 @@ function surface(T, scene, name, material) {
     scene.add(mesh);
     return mesh;
   }
-  return {face,rings,build};
+  // Cell boundaries in the position and index arrays, before conversion to attributes.
+  return {face,rings,build,mark:()=>[positions.length,indices.length]};
 }
 
 function plaza(T,scene,time,water) {

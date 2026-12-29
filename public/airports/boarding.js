@@ -1,7 +1,7 @@
 import {cabinPrompt,seatPlan,targetSeat} from './seats.js';
-import {settleTicket} from './seat-allocation.js';
+import {settleTicket,seatByLabel} from './seat-allocation.js';
 import {scanSeconds,beltSeconds,claimLine} from './checkpoint.js';
-import {cabinLength,aisle,seats as cabinSeats} from './cabin.js';
+import {cabinLength,aisle} from './cabin.js';
 import {bagReceipt,clock,schedule,standSchedule,departure,passengerTrip,itinerary,flightRoom,terminalSlot} from './service.js';
 import {local, point} from './layout.js';
 import {showArrivalGuide} from './arrival-guide.js';
@@ -419,7 +419,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
     reservation={stand,remaining};
     return true;
   }
-  function arrive(t,st,toast,slot) {
+  function arrive(t,st,toast,slot,trip=st.airTrip) {
     clear();
     // Keep the incoming flight through the bridge walk. The stand itself
     // is already following the next departure, not the arriving aircraft.
@@ -431,8 +431,11 @@ export function boarding(field,stands,ready,detach,time=clock) {
     passenger=st;ticket=st.tpFrom;
     screened=arrival=st.hallEye=st.onGround=true;
     checking=beltSeconds;
-    const label=!t.hub&&st.airTrip?.seat;
-    const row=label&&cabinSeats.find(s=>s.label===label);
+    // Loading the stand can outlast a local ticket. Only consume the pass
+    // the arriving flight still owns, as on a fallback at the public door.
+    const regional=!t.hub&&trip===st.airTrip;
+    const label=regional&&trip?.seat;
+    const row=label&&seatByLabel(label);
     [st.pos.x,st.pos.z]=point(t,inside.d,elbow-(row?.z||0));
     st.pos.y=field.y+sill;
     st.camPitch=row ? .08 : .02;
@@ -440,8 +443,8 @@ export function boarding(field,stands,ready,detach,time=clock) {
     if(row){st.yaw=t.ry;st.walkPhase=0;st.vy=0;}
     // Hub belts use the original ticket. A regional walk retains just
     // the claim number, or true for older tickets without a number.
-    if(!t.hub&&st.airTrip?.bag==='sent')claimTag=st.airTrip.tag||true;
-    if(!t.hub)st.airTrip=null;
+    if(regional&&trip?.bag==='sent')claimTag=trip.tag||true;
+    if(regional)st.airTrip=null;
     if(row){
       toast(sign(claimTag?'통로를 따라 앞으로 이동하세요. 부친 가방은 1층 중앙 벨트에서 찾으세요.':'도착했습니다. 통로를 따라 기내 앞쪽으로 이동하세요.'));
       return;

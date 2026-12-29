@@ -85,7 +85,7 @@ try {
   await link.prepare();
   const ack=Buffer.alloc(12);
   ack.write('KXA1');ack.writeUInt32LE(session,4);
-  ack.writeUInt32LE(25|capabilities.social|capabilities.handsets|capabilities.stance|capabilities.flyers,8);
+  ack.writeUInt32LE(25|capabilities.social|capabilities.handsets|capabilities.stance|capabilities.flyers|capabilities.skewers,8);
   save('Features.kxl',ack);
   assert.equal(link.canFit,false);
   assert.ok(!link.write(get(),1).includes('NAR1'));
@@ -144,6 +144,10 @@ try {
   // Starting another action must not accumulate elbow or finger rotation.
   for (const [name,[code,seconds]] of Object.entries(cues)) for (const side of [-1,1]) {
     const f={...both,gestures:[[0,code,side,seconds*.48,.97,.18,.12]]};
+    if (name==='snack') {
+      assert.deepEqual(link.write(f,3,channel.motion),good,'no skewer while walking');
+      continue;
+    }
     if (name==='touch') {
       assert.throws(()=>gestureBlock(f),/Invalid gesture/);
       const hand=f.gestures[0];
@@ -311,6 +315,18 @@ try {
     return link.write({...stationary,gestures:[hand]},3,channel.motion);
   };
   const kneel=bend('pick_up',1,.7);
+  const snack=(t,w=1,side=1)=>({...stationary,gestures:[[0,cues.snack[0],side,t,w,0,.4]]});
+  const eating=link.write(snack(1.65),3,channel.motion),waiting=link.write(snack(.3),3,channel.motion);
+  assert.equal(gestureBlock(snack(1.65)),undefined,'no bite if the mesh is missing');
+  assert.throws(()=>gestureBlock(snack(cues.snack[1])),/Invalid gesture/);
+  assert.deepEqual(link.write(snack(1.65,0),3,channel.motion),atRest,'no grip with no gesture');
+  assert.ok(eating.includes('GST5') && !eating.includes('private-'));
+  const GST5=eating.subarray(eating.indexOf('GST5')+8);
+  assert.equal(GST5.readUInt32LE(12),17);
+  assert.equal(GST5.length,1320+56);
+  assert.equal(link.write(snack(1.65),3).length,atRest.length+8+216+28);
+  save('Bite.kxl',eating);save('Hold.kxl',waiting);
+  assert.deepEqual(link.write(snack(4.55),3,channel.motion),waiting,'lower it before the next bite');
   const paper=bend('flyer'),rest=bend('flyer',1,0);
   const GST4=paper.subarray(paper.indexOf('GST4')+8);
   assert.equal(GST4.readUInt32LE(12),9);
@@ -355,19 +371,28 @@ try {
   }
   // One offer takes .48 seconds. Sample the sheet at about 30 Hz.
   // The fingertip anchor must follow both arms without a spin or a jump.
-  for (const side of [-1,1]) {
-    let previous=bend('flyer',side,0);
-    for (let i=1;i<=15;i++) {
-      const x=i/15,next=bend('flyer',side,x*x*(3-2*x));
+  // The last two transforms are the fitted and ordinary hands. Check
+  // both at 30 Hz, including the return to rest between bites.
+  function continuous(label,count,sample) {
+    let previous=sample(0);
+    for (let i=1;i<=count;i++) {
+      const next=sample(i);
       for (const offset of [28,56]) {
         const data=b=>Array.from({length:7},(_,n)=>b.readFloatLE(b.length-offset+4*n));
         const a=data(previous),b=data(next);
         const distance=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
         const alignment=Math.abs(a.slice(3).reduce((sum,v,j)=>sum+v*b[j+3],0));
-        assert.ok(distance<3.4 && alignment>Math.cos(4*Math.PI/180),'continuous flyer grip');
+        assert.ok(distance<3.4 && alignment>Math.cos(4*Math.PI/180),'continuous '+label+' grip');
       }
       previous=next;
     }
+  }
+  for (const side of [-1,1]) {
+    continuous('flyer',15,i=>{
+      const x=i/15;
+      return bend('flyer',side,x*x*(3-2*x));
+    });
+    continuous('skewer',138,i=>link.write(snack(i%138/30,1,side),3,channel.motion));
   }
   const desk=structuredClone(stationary);
   desk.actors[1][2]=second.arch+'_16';
@@ -376,6 +401,10 @@ try {
   const mixed=link.write(desk,3,channel.motion);
   assert.ok(mixed.includes('GST4'));
   save('Mixed.kxl',mixed);
+  const street=structuredClone(desk);
+  street.gestures[1]=[1,cues.snack[0],1,1.4,1,0,.2];
+  save('Street.kxl',link.write(street,3,channel.motion));
+  assert.deepEqual(link.write(desk,3,channel.motion),mixed,'no grip left over from eating');
   const GST3=kneel.subarray(kneel.indexOf('GST3')+8);
   assert.equal(GST3.length,1320+26*24+48+56);
   assert.equal(GST3.readUInt32LE(12),7);
@@ -500,6 +529,22 @@ try {
     bad({GAI1,FAC1,NAR1,GST4:b});
   }
   assert.equal(n,48);
+  bad({GAI1,FAC1,NAR1,GST5}); // valid attachment, but still walking
+  const stillFrame=encodeFrame(stationary,session,3),idleGait=gaitBlock(stationary);
+  const badSnack=layers=>save('Bad'+(n++)+'.kxl',withLayers(stillFrame,{GAI1:idleGait,FAC1,NAR1,...layers}));
+  badSnack({GST4:GST5});
+  badSnack({GST5:GST4});
+  badSnack({GST5:GST5.subarray(0,-1)});
+  badSnack({GST4,GST5});
+  for (const flag of [16,19,21,25]) {
+    const b=Buffer.from(GST5);b.writeUInt32LE(flag,12);
+    badSnack({GST5:b});
+  }
+  for (const offset of [1320,1332,1348,1360]) {
+    const b=Buffer.from(GST5);b.writeFloatLE(NaN,offset);
+    badSnack({GST5:b});
+  }
+  assert.equal(n,61);
   assert.throws(()=>nearBlock({...both,near:[both.near[0],both.near[0]]}));
   assert.throws(()=>nearBlock({...both,near:[[0,0,1,99]]}));
   assert.throws(()=>nearBlock({...both,player:{...both.player,inside:true}}));

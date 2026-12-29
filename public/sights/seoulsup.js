@@ -7,7 +7,7 @@
 //   ESTIMATES and play: how fast deer trust somebody, their names, the season and hours of the fountain (May to September, 10 to 20 h) and its
 //   rhythm, posts with O and X, speed on the slide.
 import { HERD, herdMesh, newHerd, herdStep, fenceAt, inside, winterCoat } from './seoulsup-deer.js';
-import { YARD, SAND_Y, RACKS, POSTS, GIANT, SLIDE_X, JETS, FOUNTAIN, giantForm } from '../nature/seoulsup.js';
+import { YARD, SAND_Y, RACKS, POSTS, GIANT, SLIDE_X, JETS, FOUNTAIN, POND, giantForm } from '../nature/seoulsup.js';
 const { hypot, sin, cos, atan2, min, max, floor, round, PI, abs, sqrt } = Math;
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'], AHEAD = ['KeyW', 'ArrowUp'], BACK = ['KeyS', 'ArrowDown'];
 const MID = [5019, 2536], FEED = [4990.9, 2562.9];
@@ -120,6 +120,17 @@ export function create(ctx) {
     const m = new T.MeshLambertMaterial({ color: 0xe6f0f4, emissive: 0x2a3338 }); m.onBeforeCompile = q => { q.uniforms.uJet = { value: hOf }; q.vertexShader = 'attribute vec2 aJet;uniform float uJet[25];\n' + q.vertexShader.replace('#include <begin_vertex>', 'float jh=uJet[int(aJet.x+.5)];vec3 transformed=vec3(position.x,aJet.y+position.y*jh,position.z);if(jh<.03)transformed.y-=1.;'); }; m.customProgramCacheKey = () => 'seoulsup-jets';
     jets = new T.Mesh(g, m); jets.name = 'sight-seoulsup-jets'; jets.position.set(FOUNTAIN.x, 0, FOUNTAIN.z); g.boundingSphere = new T.Sphere(new T.Vector3(0, H(FOUNTAIN.x, FOUNTAIN.z), 0), 22);
   }
+  // ---- mirror pond: a hand of still water over dark stone, which shows the sky and the trees beside it. One flat sheet, one draw call near by
+  let pond = null;
+  function mirror(on) {
+    if (!on) { pond?.removeFromParent(); return; } if (pond?.parent) return;
+    if (!pond) {
+      const T = ctx.THREE, g = new T.PlaneGeometry(POND.a * 2, POND.b * 2); g.rotateX(-PI / 2);
+      pond = new T.Mesh(g, new T.MeshStandardMaterial({ color: 0x141b1e, roughness: .07, metalness: 0, envMapIntensity: 1.15 })); pond.name = 'sight-seoulsup-pond'; pond.receiveShadow = true;
+      pond.position.set(POND.x, H(POND.x, POND.z) + .1, POND.z); pond.rotation.y = POND.yaw;
+    }
+    ctx.scene.add(pond);
+  }
   function fountain(dt, P, on) {
     if (on !== wasOn) { wasOn = on; if (on) { if (!jets) makeJets(); ctx.scene.add(jets); } else jets?.removeFromParent(); dry = null; } if (!on) return;
     const t = Date.now() / 1000 % 86400; for (let i = 0; i < hOf.length; i++) hOf[i] = jetHeight(i, t); wet = max(0, wet - dt);
@@ -157,9 +168,10 @@ export function create(ctx) {
       if (!(dt > 0)) return; if (Number.isFinite(lx)) speed += (min(20, hypot(P.x - lx, P.z - lz) / dt) - speed) * min(1, dt * 8); lx = P.x; lz = P.z;
       if (holding && fenceAt(P.x, P.z, YARD, F).d > 5) stopHold(); // carried off (map travel) with the hand still out
       const d = hypot(P.x - MID[0], P.z - MID[1]); if (d < (shown ? 170 : 150)) { showDeer(true); deer(dt, P); } else if (shown) showDeer(false);
+      mirror(near2(P.x, P.z, POND.x, POND.z, pond?.parent ? 230 : 210));
       fountain(dt, P, !shown && near2(P.x, P.z, FOUNTAIN.x, FOUNTAIN.z, 110) && fountainOn(ctx.month, ctx.hour));
     },
-    leave: reset, dispose() { reset(); herd?.dispose(); if (jets) { jets.geometry.dispose(); jets.material.dispose(); } },
+    leave: reset, dispose() { reset(); herd?.dispose(); for (const m of [jets, pond]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); } },
     // for tests and pictures
     get herd() { return brain; }, get riding() { return ride?.part || ''; }, get holding() { return holding; },
   };

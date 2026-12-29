@@ -10,7 +10,7 @@ const ns = fs.readFileSync('src/three-ns.js', 'utf8');
 const exported = new Set([...ns.matchAll(/^\s*([A-Za-z0-9_]+),?\s*$/gm)].map(m => m[1]));
 assert.ok(exported.has('InstancedMesh') && exported.has('BufferAttribute'), 'three-ns export list parsed');
 
-const dirs = ['public/hanriver', 'public/traffic-ext', 'public/props', 'public/journey', 'public/app-ext', 'public/props-ext', 'public/structs', 'src/traffic'];
+const dirs = ['public/hanriver', 'public/nature', 'public/traffic-ext', 'public/props', 'public/journey', 'public/app-ext', 'public/props-ext', 'public/structs', 'src/traffic'];
 const bad = [];
 for (const d of dirs) {
   if (!fs.existsSync(d)) continue;
@@ -19,11 +19,14 @@ for (const d of dirs) {
     // Named imports (e.g. InstancedBufferAttribute) do not supply THREE.*
     // to the road sign texture. Skip only a direct namespace import.
     if (/import\s+\*\s+as\s+THREE\s+from\s+['"]three['"]/.test(src)) continue;
-    for (const m of src.matchAll(/\bTHREE\.([A-Z][A-Za-z0-9_]*)/g)) {
-      const sym = m[1];
+    // Several lazy builders take the same namespace as T. Local transforms
+    // also have one-letter fields such as T.W, which are not Three exports.
+    for (const [, alias, sym] of src.matchAll(/\b(THREE|T)\.([A-Z][A-Za-z0-9_]*)/g)) {
+      if (alias === 'T' && sym.length === 1) continue;
       if (exported.has(sym)) continue;
-      const guarded = new RegExp(`THREE\\.${sym}\\s*(\\?|&&|\\|\\|)|if\\s*\\(\\s*!?\\s*THREE\\.${sym}\\s*\\)|T\\.${sym}`).test(src);
-      if (!guarded) bad.push(`${d}/${f}: THREE.${sym}`);
+      const ref = alias + '\\.' + sym + '\\b';
+      const guarded = new RegExp(ref + '\\s*(\\?|&&|\\|\\|)|if\\s*\\(\\s*!?\\s*' + ref + '\\s*\\)').test(src);
+      if (!guarded) bad.push(d + '/' + f + ': ' + alias + '.' + sym);
     }
   }
 }

@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import * as NS from '../src/three-ns.js';
 import { sculpt, naturePool, CAP } from '../public/nature/kit.js';
+import '../scripts/lib/han-river.mjs';
+import { hanDecks } from '../src/han-geo.js';
 import { strip } from '../public/nature/index.js';
 import { createSolids } from '../public/traffic-ext/moving-solids.js';
 
@@ -29,23 +31,74 @@ const { origin: O } = JSON.parse(fs.readFileSync(new URL('../public/chunks/manif
 {
   const scene = new THREE.Scene(), pool = naturePool(NS, scene), g = sculpt().box(0, 0, 0, 1, 1, 1, [1, 0, 0]).done();
   assert.equal(pool.show([{ id: 'a', g }, { id: 'b', g }]), g.n * 2); assert.equal(scene.children.length, 1); assert.ok(pool.show([]) === 0 && !pool.mesh.visible); assert.ok(g.n * 2 < CAP);
+  // a pool that starts small makes room when more is shown, and keeps what it holds
+  const tight = naturePool(NS, new THREE.Scene(), undefined, null, 'tight', g.n), room = () => tight.mesh.geometry.attributes.position.count; assert.equal(room(), g.n); tight.show([{ id: 'a', g }]); assert.equal(room(), g.n);
+  assert.equal(tight.show([{ id: 'a', g }, { id: 'b', g }]), g.n * 2); assert.equal(room(), 3000); const Q = tight.mesh.geometry.attributes; for (const k in Q) assert.equal(Q[k].count, 3000, k); assert.deepEqual([...Q.position.array.slice(g.n * 3, g.n * 6)], [...Q.position.array.slice(0, g.n * 3)]); assert.ok(Q.color.array[g.n * 4]);
 }
 { // the silvergrass of Haneul Park: its size, and the straw stands all winter, is cut in spring and flowers in autumn
   const { cells, silverSeason } = await import('../public/nature/silver-field.js'), n = cells(J('nature/silver-field.json')).length * 4, S = silverSeason;
   assert.ok(n > 50000 && n < 110000, `field of ${n} m2`); assert.ok(S(10).h > .8 && S(355).h > .8 && !S(355).green); assert.ok(S(85).h < .2); assert.ok(S(210).green === 1 && !S(210).plume && S(290).plume === 1);
 }
 if (!only || only === 'han-bridge') { // the footways of the bridges: posts, phones and shelters are solid from the deck up, and a person 0.7 m wide still gets past all of them
-  const m = await import('../public/nature/han-bridge.js'), grid = await m.load({ json: async p => J(p) }), all = [...grid.values()].flat(), B = m.bridges(J('han-river.json')), solid = B.map(() => []); let n = 0;
+  const m = await import('../public/nature/han-bridge.js');
+  const grid = await m.load({ hanDecks, json: async p => J(p) }), all = [...grid.values()].flat();
+  const geo = hanDecks(), B = m.bridges(geo), solid = B.map(() => []); let n = 0;
+  assert.equal(B.length, J('han-river.json').packed.length);
+  { // Mapo fittings must sit on the two real caps, including the last wet station.
+    const { mapoPiers: p } = await import('../public/app-ext/han-parts.js');
+    const b = B[8], rows = all.filter(q => q.k.startsWith('p8-'));
+    const river = p.stations.filter(p.wet);
+    assert.equal(rows.length, 40);
+    for (const e of [-1, 1])
+      assert.deepEqual(rows.filter(q => q.side === e).map(q => q.s).sort((a, c) => a - c), river);
+    assert.deepEqual(b.joints.map(s => s - p.jointLength / 2), p.joints);
+    const channel = all.find(q => q.k === 'n8');
+    assert.deepEqual([channel.s - channel.half, channel.s + channel.half], river.slice(b.ship, b.ship + 2));
+    for (const row of rows) {
+      const { s, i } = row, labels = [], out = { far: sculpt(), near: sculpt(), text(...a) { labels.push(a); } };
+      for (const _ of m.build(row, {}, out));
+      assert.ok(out.far.tris + out.near.tris <= 6000, row.k);
+      assert.equal(labels.length, 1);
+      const mid = p.centre(geo.mapoEdge, s, row.side);
+      assert.deepEqual([row.x, row.z], b.pt(s, mid));
+      const [name, a, c] = labels[0], [x, z] = b.pt(s, mid + row.side * (p.columns.at(-1) + p.radius));
+      assert.equal(name, 'P' + (i + 1));
+      assert.ok(Math.hypot(a - x, c - z) < .05, row.k + ': number plate on outside shaft');
+    }
+  }
+  for (const b of B) {
+    const { curve, decks: [d] } = geo.profiles[b.bi];
+    // Include both sets of knots. A walk can be clear in its own local
+    // coordinates while its railing runs through the real cycle strip.
+    for (const s of [...b.brk, ...(curve || []).map(p => p[0]), ...(d.grade || []).map(p => p[0])]) {
+      assert.equal(b.off(s), geo.offsetAt(curve, s));
+      assert.equal(b.y(s), geo.deckYAt(d, s));
+    }
+  }
   for (const s of all) {
     if (s.k[0] === 'p' || s.k[0] === 'n') continue; const out = { far: sculpt(), near: sculpt(), coll: [], text() {}, solid(x, z, r, top) { out.coll.push({ x, z, r, top }); } }; for (const _ of m.build(s, {}, out));
     for (const c of out.coll) { assert.ok(c.low < c.top && Math.abs(c.low + .6 - s.b.y(s.s)) < 3, `${s.k}: height of a solid`); solid[s.b.bi].push(c); n++; }
-    if (s.tel) for (const p of s.tel) { const [x, z] = s.b.pt(p, s.e * (s.b.hw - .72)); assert.ok(out.coll.some(c => Math.abs(c.x - x) < c.r && Math.abs(c.z - z) < c.r), `${s.k}: walk through telephone`); }
+    if (s.tel) for (const p of s.tel) {
+      const hw = s.b.bi === 8 ? geo.mapoEdge(p, s.e, true) : s.b.hw;
+      const [x, z] = s.b.pt(p, s.e * (hw - .72));
+      assert.ok(out.coll.some(c => Math.abs(c.x - x) < c.r && Math.abs(c.z - z) < c.r), `${s.k}: walk through telephone`);
+    }
+    if (s.b.bi === 8 && s.tel) {
+      const b = geo.profiles[8];
+      for (const c of out.coll) {
+        const x = c.x - b.x1, z = c.z - b.z1, p = x * b.ux + z * b.uz;
+        const l = Math.abs(z * b.ux - x * b.uz - geo.offsetAt(b.curve, p));
+        assert.ok(l - c.r * Math.SQRT2 > 22.01 + 1.04, `${s.k}: solid on cycle lane`);
+        assert.ok(l + c.r * Math.SQRT2 < geo.mapoEdge(p, s.e, true), `${s.k}: solid outside parapet`);
+        assert.ok(Math.abs(c.low + .6 - geo.deckYAt(b.decks[0], p) - .14) < .001, `${s.k}: solid off pavement`);
+      }
+    }
   }
-  const R = .35, hit = (b, L, s, v, e) => { const [x, z] = b.pt(s, e * (b.hw - v)); return L.some(c => Math.hypot(Math.max(0, Math.abs(x - c.x) - c.r), Math.max(0, Math.abs(z - c.z) - c.r)) < R); };
+  const R = .35, hit = (b, L, s, v, e) => { const [x, z] = b.pt(s, e * (b.edge(s, e) - v)); return L.some(c => Math.hypot(Math.max(0, Math.abs(x - c.x) - c.r), Math.max(0, Math.abs(z - c.z) - c.r)) < R); };
   for (const b of B) if (solid[b.bi].length) for (const e of [1, -1]) {
     const V = []; for (let v = .5 + R; v <= b.hw - b.road + .001; v += .05) V.push(v); let open = V.map(() => true), L = [], at = -1e9;
     for (let s = b.sA + 2; s < b.sB - 2; s += .1) {
-      if (s > at + 10) { at = s; const [x, z] = b.pt(s, e * b.hw); L = solid[b.bi].filter(c => Math.hypot(c.x - x, c.z - z) < 20); }
+      if (s > at + 10) { at = s; const [x, z] = b.pt(s, e * b.edge(s, e)); L = solid[b.bi].filter(c => Math.hypot(c.x - x, c.z - z) < 20); }
       const free = V.map(v => !hit(b, L, s, v, e)), next = free.map((f, i) => f && (open[i] || open[i - 1] || open[i + 1])); for (let i = 1; i < V.length; i++) next[i] ||= free[i] && next[i - 1]; for (let i = V.length - 2; i >= 0; i--) next[i] ||= free[i] && next[i + 1]; assert.ok(next.some(Boolean), `bridge ${b.bi} side ${e}: footway closed at ${s.toFixed(1)}`); open = next; }
   }
   assert.ok(n > 600, `${n} solids`); console.log(`[PASS] han-bridge.js: ${n} solids, every footway stays open`);
@@ -158,14 +211,14 @@ globalThis.location ??= { search: '' };
   const S = solids(), m = [(GA[0] + GB[0]) / 2, (GA[1] + GB[1]) / 2]; assert.ok(S.some(s => m[0] > s.x0 && m[0] < s.x1 && m[1] > s.z0 && m[1] < s.z1 && s.top > WY + 4), 'the gates stop a boat');
   console.log(`[PASS] singok-weir.js: ${g.i.length / 3} triangles`);
 }
-for (const f of fs.readdirSync(dir).filter(f => !/^(kit|surfaces|index|jamsil-weir|singok-weir|lake-woods|park-woods|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|maisan-ground|sanbang-ground|mudeung-ground|halla-ground|ulsan-ground|museom-ground|sosu-ground|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field|wind-farms|sea-lights|solar-parks|farmland|farmland-plan|farmland-shapes|tides|tidal-flats|sea-farms|sea-farms-plan|sea-farms-shapes|salt-pans|drying-racks|squid-fleet|squid-boats|flat-ground|flat-walk|mud-prints|mud-life|mud-life-plan|mud-life-shapes|near|ice-fishing|ice-fishing-plan|drying-sheds|drying-paint|hanging|hanging-plan|hanging-shapes|mainland-falls|falls-list|falls-flow|falls-site|falls-rock|falls-water|falls-climbers|yard-crew|yard-crew-plan|yard-crew-shapes|ice-fishing-shapes|work-boats|work-boats-plan|work-boats-shapes|lake-ice|ice-map|ice-plan|dig-pits|winter-birds|winter-birds-plan|bird-flocks|bird-flock-shader|field-birds|field-bird-shape)\.js$/.test(f) && (!only || f === only + '.js'))) {
+for (const f of fs.readdirSync(dir).filter(f => !/^(kit|surfaces|index|seoulsup-tent|jamsil-weir|singok-weir|lake-woods|park-woods|silver-field|bird-motion|rock-domes|hongje-falls|sea|hwaseong-balloon|maisan-ground|sanbang-ground|mudeung-ground|halla-ground|ulsan-ground|museom-ground|sosu-ground|jeju|jeju-(?:ground|rocks|falls|palms|places|fields)|canola-field|wind-farms|sea-lights|solar-parks|farmland|farmland-plan|farmland-shapes|tides|tidal-flats|sea-farms|sea-farms-plan|sea-farms-shapes|salt-pans|drying-racks|squid-fleet|squid-boats|flat-ground|flat-walk|mud-prints|mud-life|mud-life-plan|mud-life-shapes|near|ice-fishing|ice-fishing-plan|drying-sheds|drying-paint|hanging|hanging-plan|hanging-shapes|mainland-falls|falls-list|falls-flow|falls-site|falls-rock|falls-water|falls-climbers|yard-crew|yard-crew-plan|yard-crew-shapes|ice-fishing-shapes|work-boats|work-boats-plan|work-boats-shapes|lake-ice|ice-map|ice-plan|dig-pits|winter-birds|winter-birds-plan|bird-flocks|bird-flock-shader|field-birds|field-bird-shape)\.js$/.test(f) && (!only || f === only + '.js'))) {
   // The district decoder supplies farmland, it has no geometry of its own.
   // Exercise the shipped rows and boundary lookups instead of a mesh contract.
   if (f === 'farm-districts.js') {
     await import('./farm-districts.mjs');
     continue;
   }
-  const m = await import(new URL(f, dir)), env = { THREE: NS, H, cover: () => 1, free: () => true, road: () => null, bare: true, winter: true, low: false, xz: (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], json: async p => J(p) };
+  const m = await import(new URL(f, dir)), env = { THREE: NS, hanDecks, H, cover: () => 1, free: () => true, road: () => null, bare: true, winter: true, low: false, xz: (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], json: async p => J(p) };
   if (f === 'uiam-lake.js') {
     // The regional streamer draws these pieces. A clip can include an
     // island as a hole or a notch at the tile edge.
@@ -211,7 +264,7 @@ for (const f of fs.readdirSync(dir).filter(f => !/^(kit|surfaces|index|jamsil-we
   for (let x = -14000; x <= 14000; x += 700) for (let z = -15500; z <= (m.id === 'hwaseong-fort' ? 33000 : 15500); z += 700) for (const s of m.sites(data, x, z, 500, env)) { const o = seen.get(s.k); if (o) assert.ok(o.x === s.x && o.z === s.z, `${f} ${s.k} moved`); seen.set(s.k, s); }
   let max = 0, n = 0, step = Math.max(1, Math.floor(seen.size / 150));
   for (const s of [...seen.values()].filter((_, i) => i % step === 0)) {
-    const out = { far: sculpt(), near: sculpt(), text(t, ...a) { assert.ok(typeof t === 'string' && a.slice(0, 7).every(Number.isFinite)); }, solid(...a) { assert.ok(a.every(Number.isFinite)); }, path(...a) { ways.push(a); } }, ways = [];
+    const out = { far: sculpt(), near: sculpt(), text(t, ...a) { assert.ok(typeof t === 'string' && a.slice(0, 7).every(Number.isFinite)); }, solid(...a) { assert.ok(a.every(Number.isFinite)); }, path(...a) { ways.push(a); }, crown(pool, ...a) { assert.ok(['pine', 'zelk', 'gink'].includes(pool) && a.every(Number.isFinite) && a[3] > 1 && a[3] < 40, 'crown of ' + s.k); } }, ways = [];
     for (const _ of m.build(s, env, out) || []);
     const t = out.far.tris + out.near.tris, a = out.far.done(), b = out.near.done(); for (const g of [a, b]) assert.ok(g.p.every(Number.isFinite), `${f} ${s.k}: not a number`);
     max = Math.max(max, t); n++; if (m.id === 'stream-stones' && s.kind < 2) crossing(s, ways);

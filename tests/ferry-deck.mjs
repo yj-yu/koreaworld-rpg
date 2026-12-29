@@ -63,10 +63,53 @@ near(walk(3.9, 0), 3.9, 3.89, 0, 'into the saloon'); { const p = walk(1, 0, 200)
 walk(3.9, 0); near(walk(3.9, -5.8), 3.9, 3.89, -5.8, 'out at the other end'); walk(2.75, -9); near(walk(2.75, -5.2), 2.75, 6.2, -5.2, 'up to the sun deck'); walk(4, -5.2); { const p = walk(4, -12, 300); assert.ok(p[2] > -6 && p[1] > 6, 'the rail holds ' + p); }
 walk(2.75, -5.2); walk(2.75, -8.9); walk(4.72, -9); near(walk(4.72, -13.4), 4.72, F.DECK_Y, -13.4, 'down to the car deck'); { const p = walk(9, -13.4, 200); assert.ok(p[0] < 5.3, 'the bulwark holds ' + p); }
 // 갑판에 두고 멀리 가면 차는 부두에 남는다
+// The deck borrows street buffers. Replacing traffic or leaving the coast
+// releases its own instances and geometry, without releasing shared buffers.
+const street = new THREE.Group();
+street.name = 'seoul-ai-traffic';
+const model = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), 1);
+model.name = 'traffic-sedan-lo';
+street.add(model);
+scene.add(street);
+const { index, attributes: { position } } = model.geometry;
+let sharedDisposals = 0;
+for (const shared of [model, model.geometry, model.material]) shared.addEventListener('dispose', () => sharedDisposals++);
+function watchDeck() {
+  go(.1);
+  const [batch] = fe.cars.meshes;
+  assert.ok(batch && fe.cars.drawn > 0);
+  assert.equal(batch.geometry.index, index);
+  assert.equal(batch.geometry.attributes.position, position);
+  let instances = 0, geometries = 0;
+  batch.addEventListener('dispose', () => instances++);
+  batch.geometry.addEventListener('dispose', ({ target }) => {
+    assert.equal(target.index, null);
+    assert.deepEqual(Object.keys(target.attributes).sort(), ['aPool', 'aSig']);
+    geometries++;
+  });
+  return () => {
+    assert.equal(batch.parent, null);
+    assert.deepEqual([instances, geometries, sharedDisposals], [1, 1, 0]);
+    assert.equal(model.geometry.index, index);
+    assert.equal(model.geometry.attributes.position, position);
+  };
+}
+const replaced = watchDeck();
+scene.remove(street);
+const newStreet = new THREE.Group();
+newStreet.name = street.name;
+newStreet.add(model);
+scene.add(newStreet);
+const unloaded = watchDeck();
+replaced();
 put(st.car.pos, -3.1, F.DECK_Y, 14); go(.2); assert.equal(st.deckCar, true); P.set(KM, 0, KM); go(.2); { const c = st.car.pos; assert.ok(Math.hypot(c.x - R.a.land[0], c.z - R.a.land[1]) < 90, 'left ashore'); assert.equal(st.deckCar, false); }
+unloaded();
+assert.equal(fe.cars.meshes.length, 0);
+assert.equal(fe.cars.drawn, 0);
 // 5) 운항이 끝나도 가던 길은 간다
 st.mode = 'drive'; st.car.pos.set(KM, 0, KM); P.set(R.a.land[0], GY, R.a.land[1]); go(.2); { let n = 0; while (fe.state(0).at && n++ < 700) { R.off += 2; go(.1); } }
 G.hour = 23; go(5); assert.equal(fe.state(0).at, null, 'still under way'); { let n = 0; while (fe.state(0).on && n++ < 4000) { R.off += 2; go(.1); } } assert.equal(fe.state(0).at, 'a'); assert.equal(fe.stats.cars, 0);
+assert.ok(fe.cars.meshes.length, 'the next visit rebuilds the deck and retains it through empty intervals');
 // A new map may be live by the time the old scene is torn down.
 const instances = fe.meshes.filter(mesh => mesh.isInstancedMesh);
 assert.equal(instances.length, 3);

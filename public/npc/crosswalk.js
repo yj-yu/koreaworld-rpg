@@ -8,13 +8,29 @@ const {abs, ceil, floor, max, min, round} = Math;
 // A list made before (keepCrossings) is handed out as copies: callers add to their crossings.
 export function* paintedCrossings(pk) {
   if (pk.bars) return pk.bars.map(p => ({...p}));
-  const {idx, pos, uv, detail, col} = pk, out = [];
-  if (!idx || !pos || !uv || !col || !detail || detail.indexOf(2) < 0) return out;
-  const seen = new Map();
+  const bars = [];
+  yield* roadPaint(pk, bars, null);
+  return bars;
+}
+
+// Read the live triangles once, in index order. The smallest half width that can
+// have a centre line is 5 m. The worker packs tenths of a metre above four flags
+// and the shader rounds to the nearest code before subtracting any narrowing.
+function* roadPaint(pk, bars, lines) {
+  const {idx, pos, uv, detail, col} = pk;
+  if (!idx || !pos || !uv || !col || !detail) return [];
+  if (!lines && detail.indexOf(2) < 0) return;
+  const seen = bars && new Map();
+  // Split the combined work across the two scans' old pause points.
+  // Standalone queries still yield every 2048 triangles.
+  const mask = bars && lines ? 1023 : 2047;
   for (let i=0; i<idx.length; i+=3) {
-    if (!(i & 2047)) yield;
-    const a=idx[i];
-    if (detail[a] !== 2) continue;
+    if (!(i & mask)) yield;
+    const a=idx[i], d=detail[a];
+    if (d!==2 || !bars) {
+      if (lines && d>=5*10*16-.5) addLine(pk, i, a, d, lines);
+      continue;
+    }
     const b=idx[i+1], c=idx[i+2], u=uv[2*a], v=uv[2*a+1]-1.8;
     const bu=uv[2*b]-u, bv=uv[2*b+1]-1.8-v, cu=uv[2*c]-u, cv=uv[2*c+1]-1.8-v;
     const det=bu*cv-cu*bv;
@@ -40,48 +56,52 @@ export function* paintedCrossings(pk) {
     }
     const band={x,z,ux:nx/scale,uz:nz/scale,w,depth};
     seen.set(id,band);
-    out.push(band);
+    bars.push(band);
   }
-  return out;
+  if (lines) return Float32Array.from(lines);
 }
 
 // The width of a zebra is written in the colours of the road, and the city gives those back once the graphics card has them
 // (src/streamer.js). So the crossings of a road are looked up while it is built, once for the walkers, tactile paving, fences and trees.
 export function* keepCrossings(pk) {
-  if (pk && !pk.bars) { pk.bars = yield* paintedCrossings(pk); pk.mid = yield* middleLines(pk); }
+  if (pk && !pk.bars) {
+    // bars also signals that the job is complete. Never publish it halfway through.
+    const bars = [], mid = yield* roadPaint(pk, bars, []);
+    pk.bars = bars;
+    pk.mid = mid;
+  }
 }
 
 // Where the yellow centre lines of the wide streets are drawn: pieces [x, z, X, Z, ...] half way between the two stripes. A two way street
 // has them in its middle, one half of a divided street at its left edge or as far in as its median says. The numbers are those that the
 // road shader reads (ownLanes in traffic-ext/hd-paint.js): kind and half width in the detail, the median in the first colour.
-export function* middleLines({idx, pos, uv, detail, col}) {
-  const out = [];
-  if (!idx || !pos || !uv || !col || !detail) return out;
-  for (let i=0; i<idx.length; i+=3) {
-    if (!(i & 2047)) yield;
-    const a=idx[i], code=floor(detail[a]+.5), full=floor(code/16)*.1, half=full-32*max(0,detail[a]-code-.375), one=code&1;
-    if (!(half>=(one ? 5 : 6)) || code&14 && (code&6)!==2) continue; // no expressway, no roundabout, no bus lane by the kerb
-    let bits=floor(max(0,-4*col[3*a])), at=0;
-    if (one) {
-      const bus=bits>=131072;
-      if (bus) bits-=131072;
-      const m=floor(bits/512), band=floor((m-1)/9);
-      let gap=3+(m-1)%9;
-      gap+=max(0,gap-7)+max(0,gap-8);
-      if (gap>=11) gap++;
-      const med=max(0,-.05*(floor(bits/256)%2-(bus ? 11+gap : m)+1));
-      at=(med>=.49 ? med-(bus ? .5*(band-13+max(0,band-20)) : 0) : .02)-half;
-    }
-    at*=full/(5*half); // the strip counts its width in fives of metres
-    let n=0, x, z;
-    for (let j=0; j<3; j++) {
-      const p=idx[i+j], q=idx[i+(j+1)%3], u=uv[2*p]-at, v=uv[2*q]-at;
-      if (u<0===v<0) continue;
-      const t=u/(u-v), X=pos[3*p]+(pos[3*q]-pos[3*p])*t, Z=pos[3*p+2]+(pos[3*q+2]-pos[3*p+2])*t;
-      if (n++) { if (hypot(X-x,Z-z)>.05) out.push(x,z,X,Z); } else { x=X; z=Z; }
-    }
+export function* middleLines(pk) {
+  return yield* roadPaint(pk, null, []);
+}
+
+function addLine({idx, pos, uv, col}, i, a, d, out) {
+  const code=floor(d+.5), full=floor(code/16)*.1, half=full-32*max(0,d-code-.375), one=code&1;
+  if (!(half>=(one ? 5 : 6)) || code&14 && (code&6)!==2) return; // no expressway, no roundabout, no bus lane by the kerb
+  let at=0;
+  if (one) {
+    let bits=floor(max(0,-4*col[3*a]));
+    const bus=bits>=131072;
+    if (bus) bits-=131072;
+    const m=floor(bits/512), band=floor((m-1)/9);
+    let gap=3+(m-1)%9;
+    gap+=max(0,gap-7)+max(0,gap-8);
+    if (gap>=11) gap++;
+    const med=max(0,-.05*(floor(bits/256)%2-(bus ? 11+gap : m)+1));
+    at=(med>=.49 ? med-(bus ? .5*(band-13+max(0,band-20)) : 0) : .02)-half;
   }
-  return Float32Array.from(out);
+  at*=full/(5*half); // the strip counts its width in fives of metres
+  let n=0, x, z;
+  for (let j=0; j<3; j++) {
+    const p=idx[i+j], q=idx[i+(j+1)%3], u=uv[2*p]-at, v=uv[2*q]-at;
+    if (u<0===v<0) continue;
+    const t=u/(u-v), X=pos[3*p]+(pos[3*q]-pos[3*p])*t, Z=pos[3*p+2]+(pos[3*q+2]-pos[3*p+2])*t;
+    if (n++) { if (hypot(X-x,Z-z)>.05) out.push(x,z,X,Z); } else { x=X; z=Z; }
+  }
 }
 
 // Would a thing at (x, z) stand in the way of those who step on or off one of these crossings?

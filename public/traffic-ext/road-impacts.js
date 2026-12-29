@@ -32,7 +32,9 @@ export function createRoadImpacts(ctx, surface, blocked) {
 
   // The renderer repacks slots on tile and LOD changes. Keep state by world
   // anchor, and rebind the pole, its lights and plates, or both tree halves.
-  function parts(mesh,i,kind) {
+  const crownOf = mesh => mesh.parent.children.find(o => o.treeSlot === mesh.treeSlot.slice(0,-1)+'C');
+  function bind(p) {
+    const {mesh,slot:i,kind} = p;
     const list = [];
     function add(o,j,hide = false) {
       if (!o || !(j >= 0 && j < o.count)) return;
@@ -55,22 +57,27 @@ export function createRoadImpacts(ctx, surface, blocked) {
       add(signMesh,i); add(signMesh,extraSigns[i]);
     } else if (kind === 'lamp') add(mesh.poolMesh,mesh.poolSlots?.[i],true);
     else if (kind === 'tree') {
-      const crown = mesh.parent.children.find(o => o.treeSlot === mesh.treeSlot.slice(0,-1)+'C');
-      if (crown && i < crown.count) {
-        // Crowns can have different packing when a tile is culled.
-        const a = mesh.instanceMatrix.array, b = crown.instanceMatrix.array;
-        const same = j => b[16*j+12] === a[16*i+12] && b[16*j+14] === a[16*i+14];
-        if (same(i)) add(crown,i);
-        else for (let j = 0; j < crown.count; j++) if (same(j)) { add(crown,j); break; }
+      const crown = crownOf(mesh);
+      p.crown = crown;
+      p.crownVersion = crown?.instanceMatrix.version;
+      p.crownCount = crown?.count;
+      if (crown) add(crown,treeSlot(p,crown,i));
+      else p.findCrown = time + .4;
+      // Keep the original pose across a brief absence. The returning
+      // matrix may already be half tilted, so never use it as the upright.
+      const leaf = p.parts?.[1];
+      if (!list[1] && leaf && (!crown || leaf.o === crown)) {
+        leaf.j = -1;
+        list.push(leaf);
       }
     }
-    return list;
+    if (p.parts) for (const {o,key} of p.parts) if (key && !list.some(q=>q.o===o && q.key===key)) o.treeFalls.delete(key);
+    p.parts = list; p.done = false;
   }
 
   function discover(x,z) {
     nextScan = time + .4;
     cycles.clear();
-    for (const [mesh] of layers) if (!mesh.parent) layers.delete(mesh);
     function register(mesh) {
       if (mesh.cyclists) cycles.add(mesh);
       if (!mesh.isInstancedMesh || layers.has(mesh)) return;
@@ -96,16 +103,41 @@ export function createRoadImpacts(ctx, surface, blocked) {
       if (p.kind === 'hydrant') hydrants.delete(address(p.x,p.z));
     }
   }
-  function atAnchor(p) {
-    const a = p.mesh.instanceMatrix.array, i = p.slot*16;
-    return p.slot < p.mesh.count && a[i+12] === p.x && a[i+14] === p.z;
+  function atAnchor(p,o = p.mesh,j = p.slot) {
+    const a = o.instanceMatrix.array, i = j*16;
+    return j >= 0 && j < o.count && a[i+12] === p.x && a[i+14] === p.z;
+  }
+  // A crown can occupy a different slot, even in a shorter draw list.
+  // Only search the pool again when a repack could have moved this tree.
+  function treeSlot(p,o,j) {
+    if (atAnchor(p,o,j)) return j;
+    for (let i = 0; i < o.count; i++) if (atAnchor(p,o,i)) return i;
+    return -1;
+  }
+  function crownChanged(p) {
+    const o = p.crown, leaf = p.parts[1];
+    if (!o) {
+      if (time < p.findCrown) return false;
+      p.findCrown = time + .4;
+      return !!crownOf(p.mesh);
+    }
+    if (o.parent !== p.mesh.parent) return true;
+    if (!leaf || leaf.j < 0) {
+      if (p.crownVersion === o.instanceMatrix.version && p.crownCount === o.count) return false;
+      p.crownVersion = o.instanceMatrix.version;
+      p.crownCount = o.count;
+      return treeSlot(p,o,p.slot) >= 0;
+    }
+    return !atAnchor(p,o,leaf.j) || p.done && o.instanceMatrix.array[16*leaf.j+5] !== Math.fround(leaf.pose.current.elements[5]);
   }
   function restore(p) {
     if (!p.parts) return;
-    for (const {o,key} of p.parts) if (key) o.treeFalls.delete(key);
-    if (!atAnchor(p)) return;
-    for (const {o,j,original} of p.parts) {
-      o.setMatrixAt(j,original); o.instanceMatrix.needsUpdate = true;
+    if (p.kind !== 'tree' && !atAnchor(p)) return;
+    for (const {o,j,original,key} of p.parts) {
+      if (key) o.treeFalls.delete(key);
+      const slot = key ? treeSlot(p,o,j) : j;
+      if (slot < 0) continue;
+      o.setMatrixAt(slot,original); o.instanceMatrix.needsUpdate = true;
     }
   }
   function index(mesh,L,x,z) {
@@ -121,9 +153,7 @@ export function createRoadImpacts(ctx, surface, blocked) {
         // A rebuild just replaced the transformed instance with the upright one.
         if (a[n+5] > 0 && (down.slot !== i || down.mesh !== mesh || L.version !== mesh.instanceMatrix.version)) {
           down.mesh = mesh; down.slot = i;
-          const next = parts(mesh,i,kind);
-          for (const {o,key} of down.parts) if (key && !next.some(q=>q.o===o && q.key===key)) o.treeFalls.delete(key);
-          down.parts = next; down.done = false;
+          bind(down);
         }
         continue;
       }
@@ -143,7 +173,11 @@ export function createRoadImpacts(ctx, surface, blocked) {
   }
 
   function animate(p) {
-    if (p.done || !atAnchor(p)) return;
+    if (p.done && p.kind !== 'tree') return;
+    const layer = layers.get(p.mesh);
+    if (!layer || !atAnchor(p)) return;
+    if (p.kind === 'tree' && crownChanged(p)) bind(p);
+    if (p.done) return;
     const t = min(1,(time-p.start)/p.duration);
     const angle = 1.55*t*(.42+.58*t);
     rot.makeRotationAxis(axis.set(p.nz,0,-p.nx),angle);
@@ -157,10 +191,11 @@ export function createRoadImpacts(ctx, surface, blocked) {
         e[12] += p.x; e[13] += p.y; e[14] += p.z;
       }
       pose?.current.copy(m);
+      if (j < 0) continue;
       o.setMatrixAt(j,m);
       o.instanceMatrix.needsUpdate = true;
     }
-    layers.get(p.mesh).version = p.mesh.instanceMatrix.version;
+    layer.version = p.mesh.instanceMatrix.version;
     p.done = t >= 1;
   }
 
@@ -182,7 +217,9 @@ export function createRoadImpacts(ctx, surface, blocked) {
       return;
     }
     const duration = p.kind === 'hydrant' ? .01 : max(.34,1.1-speed*.017);
-    fallen.set(p.key,{...p, nx,nz,duration,start:time,parts:parts(p.mesh,p.slot,p.kind)});
+    const down = {...p,nx,nz,duration,start:time};
+    bind(down);
+    fallen.set(p.key,down);
     if (p.kind === 'hydrant') {
       hydrants.add(address(p.x,p.z)); effects.hydrant(p,h);
     } else if (p.kind !== 'tree') effects.spray(p);
@@ -229,6 +266,7 @@ export function createRoadImpacts(ctx, surface, blocked) {
     if (moved) { ox = pos.x; oz = pos.z; }
     const b = car && drivingBody(car,spec);
     for (const [mesh,L] of layers) {
+      if (!mesh.parent) { layers.delete(mesh); continue; }
       if (moved || L.version !== mesh.instanceMatrix.version) index(mesh,L,pos.x,pos.z);
       if (b) for (const p of L.near) fixed(car,b,p,dt);
     }

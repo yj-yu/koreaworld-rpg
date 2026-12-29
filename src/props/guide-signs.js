@@ -2,6 +2,7 @@
 // - 행선지: public/data/guide-sign-dests.json (scripts/build-guide-sign-dests.mjs, 자치구 중심, 수도권 시청, 한강 교량, 지하철역 실제 좌표)
 // 본체는 번들 밖 public/app-ext/guide-signs.js (번들 줄이기 2회차 2026-12-13). 이 파일(번들 안, 작음)은 자료 받기(J)와 의존성을 넘겨 본체를 한 번 불러
 // make 를 부르고 같은 이름을 내보낸다. 게임은 loadGuideSigns() 를 기다린 뒤 씀(옥상 소품 loadRooftopProps 가 먼저 부름), node 는 불러올 때 받아 둠.
+import { hanDecks } from '../han-geo.js';
 import * as THREE from '../three-ns.js';
 import { SEOUL_HERO_LANDMARKS } from '../districts.js';
 import { getSignAtlas, getSignMaterial } from '../sign-glyphs.js';
@@ -16,7 +17,7 @@ const getMasts = () => Promise.resolve().then(() => fetch('data/guide-masts.json
 export const loadGuideSigns = () => (gP ||= Promise.all([
   import(/* @vite-ignore */ appExtUrl('guide-signs.js')), getMasts(),
   import(/* @vite-ignore */ appExtUrl('street-draw.js')).catch(() => ({}))
-]).then(([m, masts, { groupStreet }]) => (G = m.default({ masts, groupStreet, THREE, sceneryKit: new URL('./scenery-kit.js', import.meta.url), getSignAtlas, getSignMaterial, J, getHeroLandmarks: () => SEOUL_HERO_LANDMARKS }))));
+]).then(([m, masts, { groupStreet }]) => (G = m.default({ masts, groupStreet, THREE, hanDecks, sceneryKit: new URL('./scenery-kit.js', import.meta.url), getSignAtlas, getSignMaterial, J, getHeroLandmarks: () => SEOUL_HERO_LANDMARKS }))));
 if (!import.meta.env?.PROD) await loadGuideSigns();
 export const createRoofBillboards = host => G.createRoofBillboards(host);
 export const createAptNumbers = (scene, heightAt) => G.createAptNumbers(scene, heightAt);

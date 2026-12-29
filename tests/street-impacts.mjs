@@ -119,6 +119,50 @@ for (const hz of [20,30,60,120]) {
     }
   }
 }
+// The crown can change slots independently from the trunk. A tree in
+// the previous slot must never inherit a bend or a restore.
+for (const change of ['short', 'swap', 'hidden', 'arrives', 'pause', 'rebuild', 'retired', 'reset']) {
+  const {layer,tick,road,scene} = setup(16);
+  const tree = matrix(0,0,2.4,5), other = matrix(30,0,13,4);
+  const trunk = layer('trunk',tree), crown = layer('leaves',tree);
+  trunk.treeSlot = 'pineT'; crown.treeSlot = 'pineC';
+  function move(o) {
+    const was = new THREE.Matrix4();
+    o.getMatrixAt(0,was);
+    o.count = 2; o.setMatrixAt(1,was); o.setMatrixAt(0,other);
+    o.instanceMatrix.needsUpdate = true;
+  }
+  if (change === 'short') move(trunk);
+  if (change === 'arrives') crown.count = 0;
+  tick(5);
+  assert.equal(road.fallen.size,1);
+  if (change === 'swap') move(crown);
+  if (change === 'hidden') crown.setMatrixAt(0,other);
+  if (change === 'arrives') crown.count = 1;
+  if (change === 'pause') { crown.count = 0; tick(3); crown.count = 1; }
+  if (change === 'retired') { scene.remove(trunk,crown); trunk.instanceMatrix.needsUpdate = true; }
+  crown.instanceMatrix.needsUpdate = true;
+  tick(80);
+  if (change === 'rebuild') { crown.setMatrixAt(0,tree); crown.instanceMatrix.needsUpdate = true; tick(); }
+  if (change === 'reset') { move(crown); move(trunk); }
+  function check(o, i, expected) {
+    const m = new THREE.Matrix4();
+    o.getMatrixAt(i,m);
+    assert.deepEqual(m.elements,expected.elements.map(Math.fround),change);
+  }
+  if (change !== 'retired') {
+    const down = new THREE.Matrix4();
+    trunk.getMatrixAt(trunk.count-1,down);
+    assert.ok(Math.abs(down.elements[5]-5*Math.cos(1.55)) < 1e-5);
+    check(crown,crown.count-1,change === 'hidden' ? other : down);
+  }
+  road.dispose();
+  for (const o of [trunk,crown]) {
+    if (o.count === 2) check(o,0,other);
+    check(o,o.count-1,o === crown && change === 'hidden' ? other : tree);
+    assert.ok(!o.treeFalls?.size);
+  }
+}
 {
   const {scene,coll,layer,tick,road,car} = setup();
   const h = layer('seoul-hydrant',matrix(0,0,2.4));

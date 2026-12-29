@@ -536,6 +536,42 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
     assert.ok(e.group.visible && !e.back);
     visual.evict(e);
   }
+  // Count a crown, trunk and far draw of the same rows only once.
+  // A forest uses the entire fast reveal allowance on entry and exit.
+  const wood = n => {
+    const a = new Float32Array(n * 16), lod = {};
+    return ['pineC', 'pineT', 'farC'].map(treeSlot => ({ p: { im: { treeSlot }, hs: new Set() }, a, lod }));
+  };
+  const light = stage(1, [add('wall', 3, 3), ...wood(80)]);
+  const row = stage(2, [add('wall', 3, 3), ...wood(128)]);
+  const hill = stage(3, [add('wall', 3, 3), ...wood(600)]);
+  const edge = stage(4, [add('wall', 3, 3)]);
+  draw();
+  assert.ok(!light.waiting && !row.waiting && hill.waiting && edge.waiting);
+  draw();
+  assert.ok(!hill.waiting && edge.waiting);
+  const bare = stage(3, [add('wall', 3, 3)], hill);
+  draw();
+  assert.ok(!bare.waiting && disposed.has(hill.group) && edge.waiting);
+  draw();
+  assert.ok(!edge.waiting);
+  for (const e of [light, row, bare, edge]) visual.evict(e);
+  assert.equal(pool.pending, 0);
+  // A tree-only tile never waits for page uploads. It still costs a full
+  // reveal when a new generation retires all of its trees.
+  const forest = stage(1, wood(256));
+  assert.ok(forest.group.visible && !forest.waiting);
+  const clearing = stage(1, [add('wall', 3, 3)], forest);
+  const nextEdge = stage(2, [add('wall', 3, 3)]);
+  draw();
+  assert.ok(!clearing.waiting && disposed.has(forest.group));
+  assert.ok(nextEdge.waiting, 'retiring an immediately visible forest consumes the fast reveal budget');
+  draw();
+  assert.ok(!nextEdge.waiting);
+  visual.evict(clearing);
+  visual.evict(nextEdge);
+  assert.equal(pool.pending, 0);
+
   // A slow skyline swap reduces the following frame's batch. While
   // recovering, even the frame that grants an increase keeps its old cap.
   const landing = Array.from({ length: 28 }, (_, i) => stage(i, [add('wall', 3, 3)]));
@@ -554,6 +590,12 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   for (const n of [1, 2]) for (let i = 0; i < 4; i++) step(.2, n);
   step(2.5, 3);
   step(.2, 1);
+  // A whole forest is heavier than the reduced quota. It must still
+  // get a turn, even with other ready buildings in the same frame.
+  const dense = stage(0, [add('wall', 3, 3), ...wood(600)]);
+  step(.6, 1);
+  assert.ok(!dense.waiting);
+  visual.evict(dense);
   fast = false;
   draw();
   assert.ok(landing.every(isTilePresented));

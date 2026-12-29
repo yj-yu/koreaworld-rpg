@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import * as THREE from 'three';
+// Pass the same namespace as window.__game to the lazy city module.
+import * as THREE from '../src/three-ns.js';
 
 const rd = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const { createStones, swayAt, swingOf, radiusOf, heightCm, R0, SHRINK, TOL, MAX_STONES, MIN_STONES, NEAR_M, MAX_TOWERS, STONE_XP, FALL_S, FLAT, STONE_COVER } = await import('../public/journey/stone-core.js');
@@ -79,6 +80,12 @@ cover = 2; assert.equal(walk(0, 1), true);
 box.on.click({ target: { dataset: { stone: 'start' } } });
 const b = cd.stones.build; assert.ok(b); assert.ok(Math.abs(b.x - G.st.pos.x) < 1e-6 && Math.abs(b.z - (G.st.pos.z + 1.2)) < 1e-6);
 assert.equal(rafQ.length, 1, 'frames while stacking'); const m = mesh(); assert.ok(m?.isInstancedMesh); assert.equal(m.count, 2, 'base + swaying stone');
+// Preserve the faceted unit stone and both contacts used by the stack.
+assert.ok(m.geometry instanceof THREE.IcosahedronGeometry && m.material.flatShading);
+assert.equal(m.geometry.getAttribute('position').count, 80 * 3);
+m.geometry.computeBoundingBox();
+assert.deepEqual(m.geometry.boundingBox.min.toArray(), [-1, -1, -1]);
+assert.deepEqual(m.geometry.boundingBox.max.toArray(), [1, 1, 1]);
 assert.ok(box.innerHTML.includes('🪨 돌탑 쌓는 중: 돌 1개') && box.innerHTML.includes('data-stone="finish" disabled'));
 // 프레임마다 흔들리는 돌이 움직임
 const pos = i => { const M = new THREE.Matrix4(); m.getMatrixAt(i, M); return new THREE.Vector3().setFromMatrixPosition(M); };

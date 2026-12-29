@@ -36,16 +36,19 @@ struct HandsetVertex
     Byte R,G,B,Roughness;
 };
 static_assert(sizeof(HandsetVertex)==28 && sizeof(HandsetPose)==28,"Invalid handset packing");
+enum class PropKind { Phone, Flyer, Skewer };
 struct Handset
 {
     static constexpr U32 Budget=16+2048*sizeof(HandsetVertex)+8192*2;
     std::vector<HandsetVertex> Points;
     std::vector<std::uint16_t> Indices;
 
-    bool Open(const Byte* Data,std::size_t Size,U32 Session,bool Flyer=false)
+    bool Open(const Byte* Data,std::size_t Size,U32 Session,PropKind Kind=PropKind::Phone)
     {
         *this=Handset{};
-        if (!Data || !Session || Size<16 || Size>Budget || !KoopLive::Setup(Data,Size,Flyer?"KFL1":"KHP1") ||
+        const char* Code=Kind==PropKind::Skewer?"KSK1":Kind==PropKind::Flyer?"KFL1":"KHP1";
+        const float Limit=Kind==PropKind::Skewer?17.f:Kind==PropKind::Flyer?14.f:12.f;
+        if (!Data || !Session || Size<16 || Size>Budget || !KoopLive::Setup(Data,Size,Code) ||
             Read<U32>(Data+4)!=Session) return false;
         const U32 N=Read<U32>(Data+8),M=Read<U32>(Data+12);
         if (N<3 || N>2048 || !M || M>8192 || M%3 || Size!=16+N*sizeof(HandsetVertex)+2*M) return false;
@@ -56,7 +59,7 @@ struct Handset
         for (U32 I=0;I<N;++I,Data+=sizeof(HandsetVertex))
         {
             const auto V=Read<HandsetVertex>(Data);
-            if (!KoopOutfit::Within(V.Point,Flyer?14.f:12.f) || !KoopOutfit::Within(V.Normal,1.001f) ||
+            if (!KoopOutfit::Within(V.Point,Limit) || !KoopOutfit::Within(V.Normal,1.001f) ||
                 KoopLive::Dot(V.Normal,V.Normal)>1.01f) return false;
             Out.Points.push_back(V);
         }

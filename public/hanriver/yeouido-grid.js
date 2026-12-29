@@ -306,6 +306,45 @@ function streetscape(g,{block,tube,shapes},k,x,y,z,a){
     }
   }
 }
+// One mesh covers up to 25 survey cells. Keep a single contiguous draw in the original
+// order. Fixtures can cross cell boundaries, so bound every stored float32 position.
+function cellRange(T,m,ends){
+  const g=m.geometry,a=g.attributes.position.array,index=g.index.array,spans=[];
+  const same=(i,j)=>a[i]===a[j]&&a[i+1]===a[j+1]&&a[i+2]===a[j+2];
+  let pos=0,read=0,write=0;
+  for(const [end,stop] of ends){
+    const box=new T.Box3(),{min,max}=box;
+    for(;pos<end;pos+=3){
+      const x=a[pos],y=a[pos+1],z=a[pos+2];
+      min.x=Math.min(min.x,x);min.y=Math.min(min.y,y);min.z=Math.min(min.z,z);
+      max.x=Math.max(max.x,x);max.y=Math.max(max.y,y);max.z=Math.max(max.z,z);
+    }
+    // Clipping at a DEM edge can repeat a corner. After normal generation and before
+    // upload, omit only triangles whose stored positions coincide exactly. Keep all
+    // vertex attributes and the order of every remaining triangle.
+    const start=write;
+    for(;read<stop;read+=3){
+      const i=index[read],j=index[read+1],k=index[read+2];
+      if(same(i*3,j*3)||same(i*3,k*3)||same(j*3,k*3))continue;
+      index[write++]=i;index[write++]=j;index[write++]=k;
+    }
+    if(write>start)spans.push({start,stop:write,box:box.expandByScalar(.1)});
+  }
+  if(write<index.length)g.setIndex(new T.BufferAttribute(index.subarray(0,write),1));
+  if(spans.length<2)return;
+  const view=new T.Frustum(),vp=new T.Matrix4();
+  m.onBeforeRender=(renderer,scene,camera,g)=>{
+    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(m.matrixWorld);
+    view.setFromProjectionMatrix(vp,camera.coordinateSystem,camera.reversedDepth);
+    let lo=0,hi=spans.length-1;
+    while(lo<=hi&&!view.intersectsBox(spans[lo].box))lo++;
+    if(lo>hi){g.setDrawRange(0,0);return;}
+    while(hi>lo&&!view.intersectsBox(spans[hi].box))hi--;
+    g.setDrawRange(spans[lo].start,spans[hi].stop-spans[lo].start);
+  };
+  // Picking, shadows and subsequent views start with the full mesh.
+  m.onAfterRender=(renderer,scene,camera,g)=>g.setDrawRange(0,Infinity);
+}
 export function buildGrid(T,scene,tools,grove,existing,getMeter){
   const meshes=[],groups=new Map(),plants=[];
   const samples=new Map(cells.map(([x,z,h])=>[x+','+z,h]));
@@ -330,6 +369,7 @@ export function buildGrid(T,scene,tools,grove,existing,getMeter){
   meshes.push(crown,trunk);
   for(const m of meshes)m.frustumCulled=false;
   function build(group){
+    const ends=[];
     const m=tools.batch(T,scene,'grid-'+group.id,g=>{
       for(const cell of group.cells){
         paving(T,g,cell);
@@ -405,8 +445,10 @@ export function buildGrid(T,scene,tools,grove,existing,getMeter){
             tools.tube(g,[a[0],a[1]+y,a[2]],[b[0],b[1]+y,b[2]],radius,radius,0xa7b0ac);
           }
         }
+        ends.push(g.mark());
       }
     });
+    cellRange(T,m,ends);
     m.receiveShadow=true;
     m.material.onBeforeCompile=shader=>{
       shader.vertexShader='varying vec2 gridXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',

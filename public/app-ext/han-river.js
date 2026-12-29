@@ -1,8 +1,8 @@
-import {buildMapo} from './mapo-bridge.js';
+import {buildMapo, mapoPath, mapoLanes, ROAD_UV as ROAD} from './mapo-bridge.js';
 // Han River water and bridges, built once at the start. Moved out of the Vite bundle (2026-12-23, JS total guard):
 // src/main.js loads it by URL while the start screen loads and calls make(dependencies). Node tests and the WebGPU
 // scene get the same buildHanRiverSystem from src/han-river-build.js. River data stays in src/hanriver.js (H reads it live).
-import { bridgeParts, pierStations, JET } from './han-parts.js';
+import { bridgeParts, pierStations, mapoPiers, JET } from './han-parts.js';
 // The rainbow fountain of Banpo: 380 swinging nozzles (30 degrees up, 15 down) on both edges of the bridge.
 // ESTIMATE: 16 m/s at the nozzle and the dance patterns. About 9,100 triangles, one draw, only during a show.
 function jets(THREE, pt, f0, f1, half, y0) {
@@ -38,12 +38,11 @@ vec3 day=mix(vec3(.62,.68,.72),vec3(.95,.97,1.),j*br+.25),c=mix(day,rb*(1.5*exp(
 // Kinds: 0 bare asphalt, 1 the usual deck, 2 Hangang, 3 Mapo, 4 Wonhyo Bridge. The last two follow the A2 lane centres of the road survey
 // (about 3.25 m apart, a little less here so that the edge line stays off the kerb). Lane counts of the others are estimates: as many
 // lanes of about 3.5 m as fit. The carriageway takes 5/6 of the width, as the kerbs of public/nature/han-bridge.js do. Dashes, line widths and paint colours are those of the streets (road.1.1.glsl).
-const ROAD = 256;
 const paved = (kind, w) => kind << 16 | Math.round(w * 100);
 const lanes = (s0, s1, h) => [ROAD + h, s0, ROAD + h, s1, ROAD - h, s1, ROAD - h, s0];
 const ROADWAY = `
 if(vCast.z<-.5){
-  float kind=floor(vColor.r*255.+.5), wide=floor(vColor.g*255.+.5)*2.56+floor(vColor.b*255.+.5)*.01;
+  float kind=vCast.z< -1.5 ? 0. : floor(vColor.r*255.+.5), wide=floor(vColor.g*255.+.5)*2.56+floor(vColor.b*255.+.5)*.01;
   vec2 px=max(vec2(.001),fwidth(vCast.xy));
   float x=abs(vCast.x), far=max(px.x,px.y);
   // First line beside the median, lane width, lanes per direction, kerb, paved median up to here
@@ -60,7 +59,24 @@ if(vCast.z<-.5){
   // Asphalt: patches, wheel tracks a little paler, stones up close.
   float at=(x-first)/lane, wheel=1.-smoothstep(.05,.2,abs(abs(fract(at)-.5)-.24));
   vec3 base=vec3(.0405,.0410,.0430)*(.92+.2*(patchy-.5)+mid*.12*(worn-.5)+near*.3*(grain-.5)+.5*(grit-.5));
-  if(kind>.5){
+  if(vCast.z< -1.5){
+    // Surveyed cross sections. The stripes on the road are already meshes.
+    // Joint spacing and wear are visual estimates. Fade grit before it aliases.
+    base=vColor.rgb*(.96+.14*(patchy-.5)+.13*mid*(worn-.5)+.22*near*(grain-.5)+.42*(grit-.5));
+    if(vCast.z> -2.5){
+      float slot=(x-${mapoLanes.first})/${mapoLanes.step};
+      float tracks=slot>0. && slot<${mapoLanes.count}. ? 1.-smoothstep(.055,.22,abs(abs(fract(slot)-.5)-.24)) : 0.;
+      base*=.83+.07*mid*tracks;
+    }else if(vCast.z> -3.5){
+      vec2 cell=abs(fract(vCast.xy/vec2(.5,1.))-.5)*vec2(.5,1.);
+      float joint=max(castLine(.25-cell.x,.005,px.x),castLine(.5-cell.y,.005,px.y));
+      base*=1.-.36*joint*mid-.28*(1.-smoothstep(.18,.44,x));
+    }else{
+      float shoulder=smoothstep(${mapoPath.half}-.18,${mapoPath.half},x);
+      base*=.91+.12*mid*worn-.19*shoulder*mid;
+      castRough=.83+.08*grain*near;
+    }
+  }else if(kind>.5){
     base*=1.+.06*wheel*mid;
     // Footway and the paved strip of a wide median: concrete slabs.
     float path=smoothstep(-.5*px.x,.5*px.x,x-edge);
@@ -431,7 +447,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
       const posts=new Map(), station=(x,z)=>Math.floor(((x-b.x1)*b.ux+(z-b.z1)*b.uz)/100);
       let strip;
       const flush=()=>{ if(strip) Gp(strip.a,strip.b,strip.w,strip.w,strip.color); strip=null; };
-      buildMapo(lib.lamps,lib.mapoEdge,pt,s=>deckYAt(U,s),s=>offsetAt(b.curve,s),(a,b,c,d,color)=>{
+      buildMapo(lib.lamps,lib.mapoEdge,mapoPiers,pt,s=>deckYAt(U,s),s=>offsetAt(b.curve,s),(a,b,c,d,color,uv)=>{
         if(!colors.has(color)){
           tone.setHex(color);
           colors.set(color,(Math.round(tone.r*255)<<16)|(Math.round(tone.g*255)<<8)|Math.round(tone.b*255));
@@ -440,7 +456,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
           const key=station(a[0],a[2]);
           if(!posts.has(key))posts.set(key,[]);
           posts.get(key).push(...a,...b,...c,...d,colors.get(color));
-        } else Dq(a,b,c,d,colors.get(color));
+        } else Dq(a,b,c,d,colors.get(color),null,uv);
       },(a,b,w,color)=>{
         // Join contiguous edge lights. Lamp heads and disconnected strips stay independent.
         if(strip && strip.color===color && strip.w===w && strip.n<6 &&
@@ -875,7 +891,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
       shader.uniforms.riverClock = waterMat.uniforms.uF;
       // uv.x above ROAD / 2 is a roadway (paved, lanes), a small positive one plain colour. Everything else is a wall, a soffit or a cap, see han-parts.js.
       shader.vertexShader = 'varying vec3 vCast;\n' + shader.vertexShader.replace('#include <begin_vertex>',
-        `#include <begin_vertex>\nbool plan=abs(normal.y)>.7;\nvCast=vec3(uv.x<0. ? -uv.x : plan ? position.x : dot(position.xz,vec2(-normal.z,normal.x)),plan ? position.z : position.y,uv.x>0. ? 0. : 1.+uv.y+(plan ? 8. : 0.));\nif(uv.x>${ROAD / 2}.)vCast=vec3(uv.x-${ROAD}.,uv.y,-1.);`);
+        `#include <begin_vertex>\nbool plan=abs(normal.y)>.7;\nvCast=vec3(uv.x<0. ? -uv.x : plan ? position.x : dot(position.xz,vec2(-normal.z,normal.x)),plan ? position.z : position.y,uv.x>0. ? 0. : 1.+uv.y+(plan ? 8. : 0.));\nif(uv.x>${ROAD / 2}.){float channel=floor(uv.x/${ROAD}.+.5);vCast=vec3(uv.x-channel*${ROAD}.,uv.y,-channel);} else if(uv.x<0. && uv.y<0.)vCast=vec3(-uv.x,position.y,-uv.y);`);
       shader.fragmentShader = concrete[0] + shader.fragmentShader.replace('#include <color_fragment>',
         '#include <color_fragment>\n' + concrete[1] + ROADWAY).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + concrete[2]);
     };

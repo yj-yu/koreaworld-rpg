@@ -139,6 +139,7 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
   const kinds=new Set(['sedan','sedan_l','ev','suv','suv_mid','kcar_box','hatch','moto']);
   const stats={ticks:0,tracks:0,queries:0,candidates:0,slowed:0,stops:0,paths:0,turns:0,risks:0,playerYields:0};
   const history=new WeakMap(), cells=new Map(), bins=[];
+  const walkers=budget.level>=2 ? new WeakMap() : null;
   const span=12, key=(x,z)=>x*1048576+z;
   const extent=span*524288;
   let used=0,epoch=0,west,east,north,south;
@@ -211,6 +212,12 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
       let t=history.get(a);
       if (!t) history.set(a,t={});
       if (t.epoch===epoch) continue;
+      // Steering happens after this traffic pass. Link its record once,
+      // so the first step in which two people make room is not lost.
+      if (walkers && t.walk!==a._walk) {
+        t.walk=a._walk;
+        if (t.walk) walkers.set(t.walk,a);
+      }
       const dx=a.x-t.x,dz=a.z-t.z;
       // Reject a teleport, a changed deck, a gap or a new track.
       const ok=t.epoch===epoch-1 && t.id===a.npc?.uuid && dx*dx+dz*dz<=36*dt*dt && Math.abs(a.y-t.y)<1;
@@ -454,6 +461,23 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
   const pulse=(age,start,len)=>smooth(1-Math.abs((age-start)*2/len-1));
   const occupied=a=>a.ab || a.kdT>0 || a.sit || a.wv>0 || a.gaitMode<0 || a.grT>0 ||
     a.gesture && a.gesture!=='none' || a.wsPh || a.re || a._crossWalk || a.act;
+  // Two walkers have picked each other for avoidance. Never look at a
+  // proxy, a prop, a companion or someone on a different level.
+  const onFoot=a=>a.gaitMode===1 && !a.st && !a._cp && !a._rd && !a._rb && !a._escort;
+  function passing(a,owner) {
+    const w=a._walk,q=w.by;
+    if (q.by!==w || q.tick!==w.tick || w.pair || q.pair ||
+        !(w.headingX*q.headingX+w.headingZ*q.headingZ<-.4) ||
+        !(w.scale<.98 || q.scale<.98 || Math.abs(w.lean)>.02 || Math.abs(q.lean)>.02)) return;
+    const b=walkers.get(q);
+    if (!b || b===a || b._walk!==q || !b.npc?.uuid || b.npc.uuid===owner || b.npc.uuid===a.npc?.uuid ||
+        !onFoot(a) || !onFoot(b) || b.xg || b.shv ||
+        b.chat || b.say || b.talkT>0 || occupied(b) || risk(b)) return;
+    const first=history.get(a),second=history.get(b);
+    if (first?.epoch!==epoch || second?.epoch!==epoch || first.id!==a.npc?.uuid || second.id!==b.npc.uuid) return;
+    const dx=b.x-a.x,dz=b.z-a.z;
+    if (dx*dx+dz*dz<3.5**2 && Math.abs(a.y-b.y)<.7 && dx*w.headingX+dz*w.headingZ>.15) return b;
+  }
   function exchange(a,time,head,posture,smile,viewer,owner) {
     const id=a.npc?.uuid;
     const talking=a.talkT>0 && a.w;
@@ -461,17 +485,23 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
     const yielding=free && (a.ntX||0)**2+(a.ntZ||0)**2>.025;
     const witness=free && !yielding && fallen && !fallen.ab && fallen.kdT>0 &&
       fallen.shv===contact && !!fallen.npc?.uuid;
-    const peer=talking || (yielding && viewer) || (witness && fallen);
+    const passer=free && !yielding && !witness && a._walk?.by && passing(a,owner);
+    const peer=talking || (yielding && viewer) || (witness && fallen) || passer;
     const other=talking && peer!==viewer;
     let last=exchanges.get(a);
     if (!peer && !last) return;
     const dx=a.x-viewer.x,dz=a.z-viewer.z;
     if (!id || id===owner || !(dx*dx+dz*dz<reach2) || Math.abs(a.y-viewer.y)>2 ||
         occupied(a) || a.xg || a.gaitMode===2 || a.st?.peer || !Number.isFinite(a.yaw) ||
+        (last?.role==='aside' && (!free || !onFoot(a))) ||
         (other && (peer===a || !peer.npc?.uuid || peer.w!==a || !(peer.talkT>0) || occupied(peer)))) {
       if (last) exchanges.delete(a);
       return;
     }
+    // The shader clock is wall time. Local playback and the walkers
+    // can advance several steps between renders, or pause together.
+    const now=globalThis.__seoulsim?.so?.t;
+    if (Number.isFinite(now)) time=now;
     // Identities may change in place during a body switch. A new session,
     // a time wrap or a gap in sampling must not replay a stranger's reply.
     if (last && (last.id!==id || last.owner!==owner || time<last.at || time-last.at>1)) {
@@ -493,7 +523,7 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
         return;
       }
       const key=peer===viewer ? null : peer.npc.uuid;
-      const role=witness ? (peer.shv.held ? 'help' : 'fall') : yielding ? 'pass' : a.say ? 'speak' : 'listen';
+      const role=witness ? (peer.shv.held ? 'help' : 'fall') : yielding ? 'pass' : passer ? 'aside' : a.say ? 'speak' : 'listen';
       if (!last || last.peer!==key) {
         last={id,owner,peer:key,start:time,at:time,yaw:0,bend:0,joy:0};
         exchanges.set(a,last);
@@ -516,6 +546,14 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
         const k=pulse(age,.04,1.15);
         yaw=(target-head)*.66*k;
         bend=-.036*k;
+      } else if (passer) {
+        // Follow the sidestep briefly. A larger concession from the
+        // other side can earn a small, delayed nod.
+        const me=a._walk,by=passer._walk;
+        yaw=(target-head)*.44*pulse(age,.02+seed*.1,.88);
+        if (last.reply===-Infinity && (by.scale<me.scale-.12 || Math.abs(by.lean)>Math.abs(me.lean)+.16))
+          last.reply=time;
+        bend=.032*pulse(time-last.reply,.08+seed*.08,.56);
       } else {
         const speaking=role==='speak';
         const beat=pulse(age,speaking ? .08 : .42+seed*.25,speaking ? .54 : .72);
@@ -531,7 +569,7 @@ export function installDetail({budget,origin,early,session},reply=residentReply)
         const friendly=other && (peer.mo>0 || peer.nodWeight>.05);
         if (smile>=0 && !(other && peer.mo<0)) joy=Math.max((friendly ? .18 : .08)*beat,.28*reply);
       }
-    } else last.role=null;
+    } else if (last.role!=='aside') last.role=null;
     const follow=1-Math.exp(-(time-last.at)*(peer?10:6));
     last.at=time;
     last.yaw+=(yaw-last.yaw)*follow;

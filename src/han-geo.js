@@ -6,6 +6,12 @@ import {mapoGrade} from './mapo-grade.js';
 import { openRails } from './han-exits.js';
 
 import {mapoEdge} from './mapo-section.js';
+import {mapoPath,mapoCycleEdge} from '../public/app-ext/mapo-bridge.js';
+
+// Fittings read the same live profiles as the deck, after the map loads.
+export function hanDecks() {
+  return { profiles: HAN_BRIDGE_PROFILES, offsetAt, deckYAt, mapoEdge };
+}
 export const HAN_RIVER_URL = 'data/han-river.json';
 const STYLES = ['beam', 'arch', 'cable', 'truss', 'double'];
 export let HAN_BRIDGE_PACKED = [];
@@ -249,13 +255,29 @@ function forDecks(x, z, pad, fn) {
 }
 
 // 교량 상판 위(반폭 + latTol 이내, 램프 포함 구간)이면 maxY 이하 가장 높은 상판 상면 y, 아니면 null. 2층이면 상층 우선.
+// Keep the structural surface for traffic, road masking and clearance checks.
 export function bridgeSurfaceAt(x, z, latTol = 1.5, maxY = Infinity, routing = false) {
+  return surface(x, z, latTol, maxY, routing, false);
+}
+
+// The player stands on the paving or cycle lane. Test the finished level
+// against maxY before picking a deck, including when passing below it.
+export function deckHeightAt(x, z, curY = Infinity, maxStep = 2.8) {
+  return surface(x, z, 1, curY + maxStep, false, true) ?? -Infinity;
+}
+
+function surface(x, z, latTol, maxY, routing, paving) {
   let best = null;
   forDecks(x, z, 0, (_, d, s, sl, lat) => {
     // 잠실 측도는 북단 램프만 자동 경로에 들어오면 남쪽으로 연결되지 않는다.
     if (routing && d.manual) return;
     if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && (d.mapo ? lat <= mapoEdge(s,sl,true)+latTol && lat+latTol>=mapoEdge(s,sl) : lat <= d.w * 0.5 + latTol)) {
-      const y = deckYAt(d, s, sl);
+      let y = deckYAt(d, s, sl);
+      if (paving && d.mapo && s >= mapoPath.start) {
+        const v = lat - mapoPath.road(s);
+        if (v >= 0) y += v >= mapoPath.centre - mapoPath.half && lat <= mapoCycleEdge(s,sl,mapoEdge)
+          ? mapoPath.cycle : mapoPath.walk;
+      }
       if (y <= maxY && (best === null || y > best)) best = y;
     }
   });

@@ -32,13 +32,13 @@ function createBoard(hub, site = field, terminal = t) {
   gateDisplays(T,group,stand,(_,x,z,y)=>[x,y,z],site);
   assert.equal(group.children.length,1);
   const texture = stand.screen.material.map;
-  assert.deepEqual([texture.image.width,texture.image.height],[768,960]);
+  assert.deepEqual([texture.image.width,texture.image.height],[768,hub?384:960]);
   const render = (run, changes={}) => {
     const before = texture.version;
     stand.status(run,{open:run.open,checking:0,...changes});
     assert.equal(stand.screen.material.map,texture);
     assert.equal(texture.version,before+1);
-    return band => rows.filter(r=>Math.floor(r.y/192)===band).map(r=>r.value).join(' ');
+    return band => rows.filter(r=>Math.floor(r.y/192)+(hub?1:0)===band).map(r=>r.value).join(' ');
   };
   const paint = (run,state) => {
     rows.length=0;
@@ -65,6 +65,10 @@ try {
   pass.tag = 'KO765432';
   read = paint(run,state);
   assert.ok(read(0).includes('수하물 접수'));
+  assert.ok(rows.every(r=>r.y<576),'tag changes leave the departure list in place');
+  read = paint(flight(31),state);
+  assert.ok(read(2).includes('71s'));
+  assert.ok(rows.every(r=>r.y<576),'countdown does not repaint three departure rows');
   assert.ok(!rows.some(r=>r.value.includes(pass.tag)),'claim number stays private');
   read = paint(run,{...state,pass:{...pass,label:'18C'}});
   assert.ok(read(1).includes('18C') && !read(1).includes(pass.label));
@@ -77,6 +81,7 @@ try {
   const closed = flight(closes);
   const next = flight(period);
   read = paint(closed,{pass});
+  assert.ok(read(3).includes(next.number),'closing switches the departure list');
   assert.ok(read(1).includes(next.number) && read(1).includes('수속 만료'));
   assert.ok(!read(1).includes(pass.label));
   const nextPass = ticket(next);
@@ -119,6 +124,13 @@ try {
   const gimpo=airports.find(a=>a.code==='GMP');
   const gate=hubOf(gimpo,gimpo.terminals[0]).gates[0];
   const big=createBoard({deck:gate.deck},gimpo,gate);
+  const uv=big.stand.screen.geometry.getAttribute('uv');
+  assert.ok(uv.count>=8);
+  for(let i=0;i<uv.count;i+=4){
+    // The gate fills the top half and each cabin monitor the bottom half.
+    const low=i===0?.5:0;
+    assert.deepEqual([0,1,2,3].map(j=>uv.getY(i+j)),[low,low,low+.5,low+.5]);
+  }
   const hubRun=schedule(gimpo,gate,1800000000000);
   read=big.paint(hubRun,{pass:ticket(hubRun)});
   assert.ok(!read(1).includes('Ticket seat'),'hub departures use their own pass controls');
@@ -139,7 +151,7 @@ try {
   big.stand.screen.visible=true;
   read=big.paint(later,parked);
   assert.ok(read(1).includes(later.number) && read(2).includes(later.number));
-  assert.ok(rows.every(r=>r.y>=192 && r.y<576),'only the gate and cabin use this atlas');
+  assert.ok(rows.every(r=>r.y>=0 && r.y<384),'only the gate and cabin use this atlas');
   big.stand.status(later,parked);
   assert.equal(big.texture.version,previous+1,'showing the new departure paints once');
 } finally {

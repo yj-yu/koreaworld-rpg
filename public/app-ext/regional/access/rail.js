@@ -1,5 +1,5 @@
 import { clock, departures, destinations, timetable, trainStop, types } from './rail-data.js';
-import { appendStop, MAX_STOPS } from './plan.js';
+import { appendStop, MAX_STOPS, sameStation } from './plan.js';
 import { button, itinerary } from './view.js';
 
 const SIZE = 8;
@@ -70,7 +70,7 @@ export async function railGuide(command, value, state, context) {
     html += '<b>환승 없이 가는 역과 열차 편수</b>';
   } else if (options.length) {
     const [, x, z] = rail.places[to];
-    if (stops.length < MAX_STOPS && !stops.some(row => row[3] === x && row[4] === z)) html += button('railadd', '도착역을 일정에 추가');
+    if (stops.length < MAX_STOPS && !stops.some(row => (row[3] === x && row[4] === z) || sameStation(rail.places[to], row))) html += button('railadd', '도착역을 일정에 추가');
     html += '<b>출발 → 도착, (+1)은 다음 날</b>';
   }
   html += pageNav(page, options.length);

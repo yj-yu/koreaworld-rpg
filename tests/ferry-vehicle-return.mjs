@@ -41,10 +41,36 @@ async function recover(end, scenario) {
       car.pos.set(hull.x, hull.y + DECK_Y, hull.z);
       tick();
       assert.equal(st.deckCar, true);
+      if (scenario === 'replace') {
+        const next = new ChunkCollider();
+        const active = solidsOf(next);
+        globalThis.__game.streamer.collider = next;
+        tick();
+        assert.equal(solids.list.length, 0, 'old map kept its ferry');
+        const ship = active.list.find(b => b.on && b.cars);
+        assert.ok(ship && active.list.includes(ship.cars));
+        assert.equal(active.list.length, 4, 'two slipway legs, hull and cars');
+        assert.equal(st.deckCar, true);
+        tick();
+        assert.equal(active.list.length, 4);
+        globalThis.__game.streamer.collider = collider;
+        tick();
+        assert.equal(active.list.length, 0);
+        assert.equal(solids.list.length, 4);
+        continue;
+      }
+      if (scenario === 'dispose') {
+        ferry.dispose();
+        assert.equal(st.deckCar, false, 'vehicle was still attached to the closed ferry');
+        assert.equal(solids.list.length, 0);
+        assert.equal(globalThis.__game.ferries, undefined);
+        return;
+      }
       if (scenario === 'drive') st.mode = 'drive';
       if (scenario === 'loaded') height += .5;
       else shore = null;
       const before = car.pos.clone(), reads = samples;
+      if (scenario === 'teleport') globalThis.__game.streamer.collider = new ChunkCollider();
       st.pos.copy(far);
       tick();
       assert.equal(st.deckCar, false);
@@ -59,6 +85,10 @@ async function recover(end, scenario) {
       const after = car.pos.clone();
       tick();
       assert.deepEqual(car.pos, after);
+      if (scenario === 'teleport') {
+        assert.equal(solids.list.length, 0);
+        globalThis.__game.streamer.collider = collider;
+      }
     }
   } finally { ferry.dispose(); }
   assert.equal(solids.list.length, 0);
@@ -66,7 +96,7 @@ async function recover(end, scenario) {
 
 const original = globalThis.__game;
 try {
-  for (const end of ['a', 'b']) for (const scenario of ['unloaded', 'loaded', 'drive'])
+  for (const end of ['a', 'b']) for (const scenario of ['unloaded', 'loaded', 'drive', 'teleport', 'replace', 'dispose'])
     await recover(end, scenario);
   console.log('PASS vehicle recovery at six ferry ends after terrain eviction');
 } finally { globalThis.__game = original; }

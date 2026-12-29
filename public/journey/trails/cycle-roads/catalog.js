@@ -1,3 +1,4 @@
+import { checkAbort } from '../fetch.js';
 const coordinate = (value, lo, hi) => Number.isSafeInteger(value) && value >= lo && value <= hi;
 const point = (x, z) => coordinate(x, -230000, 450000) && coordinate(z, -130000, 510000);
 const date = s => typeof s === 'string' && /^20\d\d-\d\d-\d\d$/.test(s) &&
@@ -51,7 +52,7 @@ export async function fetchRoads(district, signal) {
     bytes.set(part.value, size);
     size += part.value.length;
   }
-  signal.throwIfAborted();
+  checkAbort(signal);
   const page = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size)));
   if (page?.v !== 1) globalThis.dispatchEvent?.(new Event('koop:skew'));
   return decode(page, district);

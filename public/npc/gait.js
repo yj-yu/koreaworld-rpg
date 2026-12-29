@@ -18,6 +18,13 @@ export function turnStride(a, x, z, dt) {
   return t * t * (3 - 2 * t);
 }
 
+// Unscripted meetings use the walk cycle all the way to the mark. The
+// remaining distance caps speed at an estimated 2.5 m/s² of braking.
+export function meetStride(a, x, z, remaining, speed, dt) {
+  const step = Math.min(speed, Math.sqrt(5 * remaining)) * dt * turnStride(a, x, z, dt);
+  return Math.min(remaining, step);
+}
+
 // One signed number for the lean, with 1.25 times that angle at the head.
 // Add the nod in radians so crossing from upright to stooped stays smooth.
 export function stepPosture(a, now, stoop, lift) {
@@ -26,8 +33,10 @@ export function stepPosture(a, now, stoop, lift) {
   // 웃음: 1.3초 동안 고개와 어깨를 살짝 뒤로 젖히고 웃음 박자(초당 4.5번쯤, 추정)로 들썩인다
   const lt = a.lauAt == null ? -1 : now - a.lauAt, lau = lt < 0 || lt >= 1.3 ? 0 : Math.sin(lt * Math.PI / 1.3) ** 2;
   a.nodWeight = nod; a.lauW = lau; a.lauT = lt;
-  if (!nod && !lau) return q;
-  const lean = (q < .5 ? -q * .14 : (q - .5) * .44) + .156 * nod - lau * (.045 + .02 * Math.sin(lt * 28));
+  const bow = a.grBow > 0 && a.grBow < 1 ? Math.sin(a.grBow * Math.PI) ** 2 : 0;
+  if (!nod && !lau && !bow) return q;
+  const base = q < .5 ? -q * .14 : (q - .5) * .44;
+  const lean = base + Math.max(0, .194 - base) * bow + .156 * nod - lau * (.045 + .02 * Math.sin(lt * 28));
   return lean < 0 ? Math.min(.49, -lean / .14) : Math.min(.99, .5 + lean / .44);
 }
 

@@ -3,6 +3,7 @@ import { clock, daily, invoice } from '../public/journey/rural/daily.js';
 import { blank, execute, valid } from '../public/journey/rural/ledger.js';
 import { crossings, fairOptions, isFair, regions, route, source } from '../public/journey/rural/places.js';
 import { paidPoints } from '../public/journey/rural/receipts.js';
+import { directory } from '../public/journey/rural/fair-directory.js';
 import { weekPlan } from '../public/journey/rural/week-plan.js';
 
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -48,6 +49,25 @@ function deliver(state, env) {
   assert.equal(issue(state, { ...env, position: stops.at(-1) }, 'handoff').error, 'empty');
   return state;
 }
+
+// Saved alternate channels use names as keys. A second row with the same
+// key would make the destination of an existing order ambiguous.
+assert.equal(new Set(directory.map(row => row[0])).size, directory.length);
+
+// Preview and route consumers can edit a snapshot without changing the
+// next buyer's calendar, including after switching to a mainland depot.
+const islandOptions = fairOptions('jeju');
+const original = copy(islandOptions);
+for (const { channel, stop } of islandOptions) {
+  stop.digits.length = 0;
+  stop.lon = 0;
+  const destination = route('jeju', channel).at(-1);
+  assert(destination.digits.length);
+  destination.digits.fill(-1);
+}
+assert.deepEqual(fairOptions('jeju'), original);
+assert(fairOptions('pyeongchang').every(({ stop }) => stop.sido !== '제주'));
+assert.deepEqual(fairOptions('jeju'), original);
 
 let routes = 0, localJeju = 0;
 for (const [region, depot] of Object.entries(regions)) {

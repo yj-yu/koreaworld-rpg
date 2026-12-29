@@ -726,9 +726,9 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
   const paint=finishes[seed%finishes.length], band=bands[(seed>>>8)%bands.length];
   const choices=surfaces[k] || surfaces[0];
   const joinery=room ? (farm===jung ? sprout : peacock) : gyenam ? peacock : paint;
-  const wc=gate ? linear([.941,.81,.78]) : shed ? tint(wash,.93+.09*g) : barrel ? tint(sheet,.86) : tiled ? tint(trim,.93+.08*f) :
-    tint(choices[floor(choices.length*f)],.92+.12*g);
-  const rc=tunnel ? tint(veil,.86+.11*f) : barrel ? sheet : tint(linear(palette[idx] || palette[5]),.91+.17*g);
+  const wc=counter?.wash || (gate ? linear([.941,.81,.78]) : shed ? tint(wash,.93+.09*g) : barrel ? tint(sheet,.86) : tiled ? tint(trim,.93+.08*f) :
+    tint(choices[floor(choices.length*f)],.92+.12*g));
+  const rc=counter?.tiles || (tunnel ? tint(veil,.86+.11*f) : barrel ? sheet : tint(linear(palette[idx] || palette[5]),.91+.17*g));
   const ridgeColor=tint(rc,home&&!tiled?1.29:.78), dark=tint(wc,.50), rim=shed ? joinery : tiled ? timber : tint(rc,.71);
   const feet=height(cx,cz), minWall=barrel ? .9 : 2.48;
   const rise=shape ? min(max(.12,top-high-minWall), barrel ? min(3.8,run*.8) :
@@ -749,7 +749,7 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
   const planes=slopes(shape,half,run,inset,tunnel);
   const roofY=(u,v)=>top-rise*max(...planes.map(([a,b,c])=>a*u+b*v+c));
   const ridge=shape ? [cx-span*ax,cz-span*az,cx+span*ax,cz+span*az,rise,run,inset,barrel] : undefined;
-  const onRoof=tunnel ? 7000 : tiled ? -10000 : undefined;
+  const onRoof=tunnel ? 7000 : tiled || counter?.tiles ? -10000 : undefined;
 
   // Give rectangular houses a projecting fascia, including the open underside.
   // For L-shaped rows and courtyards preserve each re-entrant corner exactly.
@@ -919,7 +919,12 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
       (k===1 && !front && len<run*2.2 && half>1.55*run);
     const bays=max(1,round(len/(industrial ? 4.25 : home ? 2.92+.65*g : 3.07)));
     const tone=tint(wc,plain && k===1 ? .79 : shadow);
-    if(room){
+    // A surveyed face can have openings cut through the limewash. Keep
+    // the footprint, roof and gable above it on the usual building path.
+    const elevation=counter?.faces?.[i];
+    if(elevation){
+      windows+=elevation({wall,detail,face,side,len,base,top,eave,quad,tx,tz,nx,nz,height});
+    }else if(room){
       // Short wall panels keep the close view under the rain hood clear.
       // On the east coast a single long triangle across the entire front
       // can clip over the doors when viewed almost edge-on.
@@ -951,7 +956,7 @@ function draw({pts, h, k, flags}, wall, detail, coll, base, top, height, box, qu
           side(R,Y(hi)),side(L,Y(lo))],nx,0,nz,barrel ? sheet : tone);
       }
     }
-    if (!detail || barrel || len<1.1) continue;
+    if (elevation || !detail || barrel || len<1.1) continue;
     if (shed) {
       const corner=(i,j)=>{
         const dx=pts[j*2]-pts[i*2],dz=pts[j*2+1]-pts[i*2+1];

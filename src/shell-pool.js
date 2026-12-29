@@ -83,8 +83,8 @@ export const EMPTY_MS = 30e3;
 export function createShellPool(root, scene, present, fast, horizon, now = () => performance.now()) {
   const pools = new Map(), I4 = new THREE.Matrix4();
   let MT, IT, gl, upF = -1, upB = 0, revealed = 0;
-  let quota = 3, nextQuota = 3, light = 0;
-  const UPB = 6 << 20;
+  const UPB = 6 << 20, FAST_REVEALS = 3;
+  let quota = FAST_REVEALS, nextQuota = FAST_REVEALS, light = 0;
   // Several tiles can return the same size in one draw. Keep exact fits,
   // dropping the oldest first to stay below 2 MiB even after a long flight.
   const indexBuffers = [];
@@ -126,8 +126,12 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
   // could go up before the pavement under the camera. Build the draw lists
   // only after the GL writes, so shadows and the main pass see the same city.
   const pending = new Set(), order = [], ready = [];
-  function stage(handles, tx, tz, size, ready) {
-    const batch = { x: (tx + .5) * size, z: (tz + .5) * size, half: size / 2, ready, left: 0 };
+  function stage(handles, tx, tz, size, ready, trees = 0) {
+    // A hillside can cost more to repack than to upload. Budget another
+    // small tile per 8 KiB of incoming or retiring tree matrices. A single
+    // tile always fits a fresh frame, even at the densest site.
+    const weight = Math.min(FAST_REVEALS, 1 + Math.floor(trees / 128));
+    const batch = { weight, x: (tx + .5) * size, z: (tz + .5) * size, half: size / 2, ready, left: 0 };
     for (const r of handles) if (!r.p) {
       r.ok = 0;
       if (r.q) { r.batch = batch; batch.left++; }
@@ -148,7 +152,7 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
 
   function upload(renderer, camera) {
     const f = renderer.info?.render?.frame ?? NaN, flying = fast?.();
-    if (!flying) { nextQuota = 3; light = 0; }
+    if (!flying) { nextQuota = FAST_REVEALS; light = 0; }
     if (upF !== f) { upF = f; upB = revealed = 0; quota = nextQuota; }
     // Many tiny tiles fit in 6 MiB after a turn. Each visibility change also
     // retires a scene node, masks the skyline and repacks visible trees.
@@ -168,6 +172,11 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
     }
     order.sort((a, b) => a.priority - b.priority);
     for (const r of order) {
+      // Defer only the final range. It still belongs to the batch and can
+      // be cancelled if the next frame takes us elsewhere.
+      // A dense tile can outweigh the reduced quota. Let it finish on
+      // its own or it could keep every tile behind it in the queue.
+      if (revealed && r.batch?.left === 1 && revealed + r.batch.weight > limit) break;
       const q = r.q, g = r.page.m.geometry;
       while (q.length && upB < UPB) {
         // A page may have grown since this upload started.
@@ -190,7 +199,7 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
         pending.delete(r); r.q = null;
         if (r.pack) { onCard(r.pack); r.pack = null; }
         const b = r.batch; r.batch = null;
-        if (b) { if (!--b.left) { ready.push(b.ready); revealed++; } }
+        if (b) { if (!--b.left) { ready.push(b.ready); revealed += b.weight; } }
         else if (r.ok !== 0) r.ok = 1; // colour-only update can finish before a held batch
       }
       if (upB === UPB || revealed >= limit) break;
@@ -207,7 +216,7 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
         const cost = now() - start;
         if (cost >= .9) nextQuota = cost >= 1.35 ? 1 : Math.max(1, ready.length - 1);
         if (cost >= .45) light = 0;
-        else if (quota < 3 && revealed === quota && ++light === 4) { nextQuota = quota + 1; light = 0; }
+        else if (quota < FAST_REVEALS && revealed >= quota && ++light === 4) { nextQuota = quota + 1; light = 0; }
       } else if (present) present(ready, camera);
       else for (const fn of ready) fn();
       ready.length = 0;

@@ -35,10 +35,10 @@ assert.deepEqual(by('청주고속버스터미널').tago, ['청주(고속)', '청
 assert.deepEqual(by('경주시외버스터미널').rules, ['place']); assert.ok(by('경주시외버스터미널').names.includes('경주'));
 assert.deepEqual(by('영광종합버스터미널').rules, ['name']); assert.deepEqual(by('마산남부시외버스터미널').names, ['마산남부']);
 assert.equal(by('남원고속버스터미널').near, true); assert.equal(by('남원고속버스터미널').added, true); assert.deepEqual(by('남원고속버스터미널').names, ['남원']);
-assert.deepEqual(by('진도공용터미널').names, []);
+assert.deepEqual(by('진도공용터미널').names, ['진도']);
 // 고속 창구와 시외 창구는 한 터미널이고, 서울의 두 터미널은 따로다
 assert.deepEqual(by('창원종합버스터미널').tago, ['창원']); assert.deepEqual(by('세종고속시외버스터미널').tago.sort(), ['세종시', '세종터미널']);
 assert.deepEqual(by('서울고속버스터미널').names, ['서울경부']); assert.deepEqual(by('센트럴시티터미널').names, ['서울호남']);
-assert.equal(nodes.length, 66); assert.equal(nodes.filter(n => !n.names.length).length, 1); assert.equal(nodes.filter(n => n.near).length, 1);
-assert.equal(routes.filter(r => !r.a.names.length || !r.b.names.length).length, 4, 'only the four Jindo pairs cannot be boarded');
-console.log('[PASS] 82 TAGO ids become 66 terminals: 65 boardable, Namwon express boards at the public terminal, Jindo has no coach stop');
+assert.equal(nodes.length, 66); assert.equal(nodes.filter(n => !n.names.length).length, 0); assert.equal(nodes.filter(n => n.near).length, 1);
+assert.equal(routes.filter(r => !r.a.names.length || !r.b.names.length).length, 0, 'all pairs have named coach stops at both ends');
+console.log('[PASS] 82 TAGO ids become 66 terminals: all boardable, Namwon express boards at the public terminal');

@@ -364,6 +364,42 @@ function readNorth(data, packed) {
   return doc;
 }
 
+// A northern page is one immutable p_<hash>.bin. Keep its complete row
+// (hash and cumulative end offsets) together. Two independent replacements
+// are safe only if every tile is still in its original slot on all sides.
+function disjointPages(base, main, branch) {
+  if (base.length !== main.length || base.length !== branch.length) return;
+  const seen = new Set(), owners = new Map(), pages = [];
+  const integer = n => {
+    const raw = text(n), value = Number(raw);
+    return Number.isSafeInteger(value) && String(value) === raw;
+  };
+  for (const [i, page] of base.entries()) {
+    if (page.length < 5 || page.length % 4 !== 1) return;
+    const rows = [page, main[i], branch[i]];
+    for (const row of rows) {
+      const hash = row[0];
+      if (row.length !== page.length || typeof hash !== 'string' || !/^[0-9a-f]{16}$/.test(hash)) return;
+      if (owners.has(hash) && (owners.get(hash) !== i || text(row) !== text(page))) return;
+      owners.set(hash, i);
+      let from = 0;
+      for (let j = 1; j < row.length; j += 4) {
+        const key = row.slice(j, j + 3), end = row[j + 3];
+        const offset = Number(text(end)), tile = text(key);
+        if (!key.every(integer) || !integer(end) || offset <= from) return;
+        from = offset;
+        if (row === page) {
+          if (seen.has(tile)) return;
+          seen.add(tile);
+        } else if (tile !== text(page.slice(j, j + 3))) return;
+      }
+    }
+    if (main[i][0] !== page[0] && branch[i][0] !== page[0]) return;
+    pages.push(main[i][0] === page[0] ? branch[i] : main[i]);
+  }
+  return pages;
+}
+
 function mergeNorth(file, ...sides) {
   const packed = file === NORTH, reject = path => ({ conflicts: [path] });
   let docs;
@@ -378,11 +414,10 @@ function mergeNorth(file, ...sides) {
   if (!places) return reject('/places');
   if (!packed) return { conflicts: [], data: Buffer.from(text({ ...base, places }) + '\n') };
 
-  // Pages are a single directory of content hashes, tile keys and end
-  // offsets. Carry a directory through intact or leave it for a rebuild.
   const [old, a, b] = docs.map(doc => text(doc.pages));
-  if (a !== old && b !== old && a !== b) return reject('/pages');
-  const pages = a === old ? branch.pages : main.pages;
+  const pages = a === old ? branch.pages : b === old || a === b ? main.pages :
+    disjointPages(base.pages, main.pages, branch.pages);
+  if (!pages) return reject('/pages');
   return { conflicts: [], data: deflateRawSync(text({ ...base, places, pages }), { level: 9 }) };
 }
 

@@ -641,14 +641,16 @@ export function create(capBuf, o = {}) {
     if (P.home[a] === P.home[b] && !(mix(Math.min(a * 64 + p.replica, b * 64 + q.replica), Math.max(a * 64 + p.replica, b * 64 + q.replica)) & 3)) return 'nb';
     return 0;
   }
-  const interrupted = a => !canStop(a) || a.hl || a.fell || a._rd || a._rb || a.stall || a.sit || a._escort || a.cmp ||
-    a._np?.meal || a.talkT > 0 || a.grT > 0 || a.specT > 0;
+  const interrupted = (a, peer) => !canStop(a) || a.hl || a.fell || a._rd || a._rb || a.stall || a.sit || a._escort ||
+    a.cmp && a.cmp !== peer?.npc?.uuid || a._np?.meal || a.talkT > 0 || a.grT > 0 || a.specT > 0;
   // Companions snap to a sidewalk or approach over flat ground. Never
   // move a walker from the viaduct to somebody on the street below.
-  const free = (a, t) => !a.ch?.sky && !a.ch?.wy && !a._cp && !a.st && !(a.wt > 0) && !(a.wv > 0) && !interrupted(a) && a.activity !== 'exercise_run' && !((a._mt || -1e9) > t - 60);
+  const assigned = (a, peer) => a.ab || a.sit || a.stall || a._rd || a._rb || a._escort ||
+    a.cmp && a.cmp !== peer?.npc?.uuid;
+  const free = (a, t) => !assigned(a) && !a._np && !a.ch?.sky && !a.ch?.wy && !a._cp && !a.st && !(a.wt > 0) && !(a.wv > 0) && !interrupted(a) && a.activity !== 'exercise_run' && !((a._mt || -1e9) > t - 60);
   // The approach uses a short straight walk. Only reserve it on continuous,
   // unobstructed pavement. Actors further apart can meet as their paths converge.
-  const meetings = [], walks = [];
+  const meetings = [];
   // A short-lived follow-up belongs to this pair, never their display names or actor objects.
   const recent = new Map();
   function clearPath(a, b, d) {
@@ -703,12 +705,50 @@ export function create(capBuf, o = {}) {
     if (k === 'cow') intro = hour >= 11 && hour < 14 ? 0 : hour >= 17 && hour < 21 ? 1 : 2;
     return [intro, (h >>> 8) % L.c.length];
   }
+  // Reserve the third mark without turning either listener or changing
+  // their clocks. Only an arrival can extend the original exchange.
+  function welcome(m) {
+    const { a, b, c, sc, guest: g } = m;
+    g.joined = true;
+    const x = (a.x + b.x + sc.x) / 3, z = (a.z + b.z + sc.z) / 3;
+    m.sa.yaw = Math.atan2(x - a.x, z - a.z); m.sb.yaw = Math.atan2(x - b.x, z - b.z);
+    const J = so.J, lines = J.lines[g.kind].join, len = J.bubble || 1.9;
+    const [hello, reply] = lines[mix(c.hs0 | 0, Math.floor(so.t)) % lines.length];
+    const t = g.end + .18, answer = t + Math.max(len, J.gap || 1.9);
+    so.say.push({ a: c, to: g.friend, s: hello, t0: t, meeting: m },
+      { a: g.friend, to: c, s: reply, t0: answer, meeting: m });
+    m.until = answer + len;
+    a.wt = b.wt = c.wt = m.until - so.t + .25;
+    c._mt = so.t; so.n[g.kind]++;
+  }
+  function updateGuest(m, all) {
+    const { a, b, c, sc, guest: g } = m;
+    if (c.st === sc && c.npc === g.person && c.npc.uuid === g.id && all.includes(c) &&
+        !assigned(c) && !interrupted(c) && !phoneBusy(c) &&
+        Math.abs(c.y - a.y) < 1 && Math.abs(c.y - b.y) < 1) {
+      const d = Math.hypot(c.x - sc.x, c.z - sc.z);
+      if (g.joined && d < .45) return;
+      if (!g.joined && so.t < g.end) {
+        if (d > .15) return;
+        if (clearPath(c, a, Math.hypot(a.x - c.x, a.z - c.z)) &&
+            clearPath(c, b, Math.hypot(b.x - c.x, b.z - c.z))) return welcome(m);
+      }
+    }
+    // The guest may now have another task. Release only our reservation.
+    if (c.st === sc) { c.st = 0; c.wt = 0; }
+    if (g.joined) {
+      m.sa.yaw = g.left; m.sb.yaw = g.right;
+      m.until = g.end;
+      a.wt = b.wt = Math.max(0, g.end - so.t + .25);
+    }
+    m.c = m.guest = null;
+  }
   function updateMeetings(all) {
     for (let i = meetings.length - 1; i >= 0; i--) {
       const m = meetings[i], { a, b, sa, sb } = m;
-      if (m.c && (m.c.st !== m.sc || interrupted(m.c) || !all.includes(m.c))) { if (m.c.st === m.sc) { m.c.st = 0; m.c.wt = 0; } m.c = null; }
       const present = a.st === sa && b.st === sb && a.npc === m.na && b.npc === m.nb &&
         !interrupted(a) && !interrupted(b) && all.includes(a) && all.includes(b);
+      if (present && m.c) updateGuest(m, all);
       if (present && so.t < m.until) {
         const d = Math.hypot(a.x - b.x, a.z - b.z);
         if (m.talking && d <= 2 && Math.abs(a.y - b.y) < 1) continue;
@@ -750,44 +790,54 @@ export function create(capBuf, o = {}) {
     if (o.coll?.push({x,z,y}, .22, y) || !clearPath(a,place,.75)) return;
     return place;
   }
-  function together({a,b,na,nb}, all) {
-    return a._cp === b && b._cp === a && a.npc === na && b.npc === nb && a.activity === b.activity &&
-      !interrupted(a) && !interrupted(b) && sameLevel(a,b) && Math.hypot(a.x-b.x,a.z-b.z) <= 2.6 &&
-      all.includes(a) && all.includes(b);
+  // A route can outlive either walker. Keep one clock per pair and bind
+  // it to the two people, even if a crowd slot gets a new occupant.
+  function startWalk(a, b) {
+    a._cp = b; b._cp = a;
+    // Both cached walking targets may still point to the same spot.
+    if (!a._arc && !b._arc && !a.xg && !b.xg && !a._crossWalk && !b._crossWalk) a._tv = b._tv = -1;
+    a._wt = b._wt = { a, b, na: a.npc, nb: b.npc, ua: a.npc.uuid, ub: b.npc.uuid,
+      checked: so.t, next: so.t + 4 + (a.hs0 % 9) };
   }
-  // Keep the pair through a brief detour. Release a broken link even if
-  // its other end has left the active list or been given to a new person.
-  function walkTalk(all, cp, J) {
-    for (let i = walks.length-1; i >= 0; i--) {
-      const w = walks[i], { a, b, k } = w;
-      const near = sameLevel(a,b) && (a.x-b.x)**2 + (a.z-b.z)**2 <= 16;
-      if (near) w.apart = 0;
-      else if (!w.apart) w.apart = so.t;
-      // Four metres and five seconds are estimates for losing one another.
-      if (a._cp !== b || b._cp !== a || a.npc !== w.na || b.npc !== w.nb || a.activity !== b.activity ||
-          a.ab || b.ab || !all.includes(a) || !all.includes(b) || w.apart && so.t-w.apart >= 5) {
-        if (a._cp === b) { a._cp = undefined; a._wt = undefined; }
-        if (b._cp === a) b._cp = undefined;
-        walks.splice(i,1);
-        continue;
-      }
-      if (!(a._wt < so.t)) continue;
-      a._wt = so.t + (J.walkTalk || 20) + (a.hs0 % 7);
-      if (cp && (a.x-cp.x)**2 + (a.z-cp.z)**2 > 1600 || !together(w,all)) continue;
-      if (a.y != null && b.y != null && !clearPath(a,b,Math.hypot(a.x-b.x,a.z-b.z))) continue;
-      const Lk = J.lines[k], h = mix(a.hs0 | 0, Math.floor(so.t));
-      o.shareNews?.(a.npc,b.npc);
-      const topic = h % Lk.c.length;
-      so.say.push({ a, walk:w, walkWith:b, s:Lk.c[topic].replace('{g}', a.npc.districtShort || '동네'), t0:so.t },
-        { a:b, walk:w, walkWith:a, s:Lk.d[topic], t0:so.t + (J.gap || 1.9) });
+  const sameWalk = w => w.a.npc === w.na && w.b.npc === w.nb &&
+    w.a.activity === w.b.activity && w.na.uuid === w.ua && w.nb.uuid === w.ub && w.a._cp === w.b && w.b._cp === w.a;
+  function checkWalk(a, all) {
+    const b = a._cp, w = a._wt;
+    if (w?.checked === so.t) return;
+    // A replacement link may have arrived before its own clock. Retire
+    // only the preceding conversation, leaving the new partner intact.
+    if (w && b && (w.a === a ? w.b : w.a) !== b) {
+      a._wt = undefined;
+      return;
     }
+    if (b?._cp === a && a.npc && b.npc && a.activity === b.activity && !assigned(a, b) && !assigned(b, a) && sameLevel(a, b) && all.includes(b) &&
+        w === b._wt && (!w || sameWalk(w))) {
+      const d = (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+      if (d < 64) {
+        // A street scene can also leave two walkers on the same route.
+        if (!w) return startWalk(a, b);
+        w.checked = so.t;
+        // Allow a short wait at a crossing or behind other pedestrians.
+        if (d <= 3.5 ** 2 || a.xg || b.xg || a._crossWalk || b._crossWalk) w.apart = null;
+        else if (w.apart == null) w.apart = so.t;
+        if (w.apart == null || so.t - w.apart < 6) return;
+      }
+    }
+    a._cp = a._wt = undefined;
+    if (b?._cp === a) b._cp = b._wt = undefined;
+  }
+  const phoneBusy = a => a.wsPh || a.gesture === 'phone';
+  function together(a, b, all) {
+    return a._wt && a._wt === b._wt && sameWalk(a._wt) && sameLevel(a, b) &&
+      !a.st && !b.st && !assigned(a, b) && !assigned(b, a) && !interrupted(a, b) && !interrupted(b, a) &&
+      Math.hypot(a.x - b.x, a.z - b.z) <= 2.6 && all.includes(a) && all.includes(b);
   }
   function tick(all, dt) {
     so.t += dt; so.all = all; mindPoll(dt); const J = so.J; if (!J) return;
     if (meetings.length) updateMeetings(all);
     // 말풍선: J.bubble 초 동안만 머리 위에 띄운다
-    so.say = so.say.filter(q => !q.meeting?.closed && so.t < q.t0 + (J.bubble || 1.9) &&
-      (!q.walk || together(q.walk, all)));
+    if (so.say.length) so.say = so.say.filter(q => !q.meeting?.closed && (!q.to || q.meeting.c) && so.t < q.t0 + (J.bubble || 1.9) &&
+      (!q.walkWith || !phoneBusy(q.a) && !phoneBusy(q.walkWith) && together(q.a, q.walkWith, all)));
     let bi = 0;
     for (const q of so.say) {
       if (so.t < q.t0 || !V) continue;
@@ -800,7 +850,10 @@ export function create(capBuf, o = {}) {
     for (let i = bi; i < bubs.length; i++) bubs[i].style.display = 'none';
     if ((so.acc += dt) < 0.5) return; so.acc = 0;
     const L = [];
-    for (const a of all) if (a.isCrowd && a.npc?.sim && !a.ab) { L.push(a); a.npc.ties = []; }
+    for (const a of all) {
+      if (a._cp || a._wt) checkWalk(a, all);
+      if (a.isCrowd && a.npc?.sim && !a.ab) { L.push(a); a.npc.ties = []; }
+    }
     // 함께 걷기: 새로 나타난 시민이 가족(또는 같은 팀, 같은 반)과 같이 나왔으면, 플레이어 눈에 띄지 않는 거리(J.hideR m 밖)에서
     // 한 사람을 다른 사람 옆으로 옮겨 같은 길을 나란히 걷게 한다. 나란히 걷는 짝은 가끔 짧게 이야기한다.
     // 거리만 보면 카메라 35 m 앞, 눈에 보이는 사람도 가족 옆으로 순간이동했다: 시야 확인(o.unseen, npc.js ridersUnseen)도 함께 본다
@@ -808,9 +861,9 @@ export function create(capBuf, o = {}) {
       (!o.unseen || o.unseen(a.x, a.z, Number.isFinite(a.y) ? a.y : undefined));
     for (const a of L) {
       if (a._sj) continue; a._sj = 1;
-      if (a.marketWalk || a._np || !free(a, so.t) || !far(a)) continue;
+      if (a.marketWalk || a._g || a._nq || !free(a, so.t) || !far(a)) continue;
       for (const b of L) {
-        if (b === a || b.marketWalk || b._np || a.activity !== b.activity || !free(b, so.t)) continue;
+        if (b === a || b.marketWalk || b._g || b._nq || a.activity !== b.activity || !free(b, so.t)) continue;
         const k = tie(a.npc.sim, b.npc.sim); if (!k || k === 'nb' || (mix(a.hs0 | 0, b.hs0 | 0) % 100) / 100 >= (J.walk?.[k] ?? 0)) continue;
         const sd = (b.hs0 & 1 ? 1 : -1) * 0.75;
         if (!far(b) || !sameLevel(a,b)) continue;
@@ -819,14 +872,42 @@ export function create(capBuf, o = {}) {
         // Research replays can supply a pace for just one of the pair.
         a.spd ??= b.spd;
         b.spd ??= a.spd;
-        Object.assign(b, { pts: a.pts, ch: a.ch, vi: a.vi, d: a.d, ln: a.ln, sw: a.sw, zone: a.zone, x:place.x, z:place.z, y:null, _tv:-1, wt:0 });
-        walks.push({ a, b, k, na:a.npc, nb:b.npc, apart:0 });
-        a._cp = b; b._cp = a; a._wt = so.t + 4 + (a.hs0 % 9); so.n[k]++;
+        Object.assign(b, { pts: a.pts, ch: a.ch, pCh: a.pCh, vi: a.vi, d: a.d, ln: a.ln, sw: a.sw, zone: a.zone, x: place.x, z: place.z, y: null, _tv: -1, wt: 0 });
+        startWalk(a, b); so.n[k]++;
         so.log.push([new Date().toISOString(), (o.hr?.() ?? 12).toFixed(2), a.npc.uuid, a.npc.displayName, b.npc.uuid, b.npc.displayName, k + '_walk', a.npc.districtShort || '', Math.round(a.x), Math.round(a.z)]);
         break;
       }
     }
-    if (walks.length) walkTalk(all,cp,J);
+    for (const a of L) {
+      const w = a._wt; if (w?.a !== a || !w.b.npc?.sim) continue;
+      const b = w.b;
+      // Let the reader lower the phone on a natural step before talking.
+      // An ongoing call or a crossing can postpone the turn.
+      w.focus = w.until > so.t;
+      if (w.next > so.t + 2 || cp && (a.x - cp.x) ** 2 + (a.z - cp.z) ** 2 > 1600 || !together(a, b, all)) continue;
+      if (a.y != null && b.y != null && !clearPath(a, b, Math.hypot(a.x - b.x, a.z - b.z))) continue;
+      w.focus = true;
+      if (w.next >= so.t || phoneBusy(a) || phoneBusy(b) || a.wsB > 0 || b.wsB > 0) continue;
+      // The pair keeps one topic list, even when the crowd order changes.
+      // Draw without replacement and let the last listener speak first.
+      const ask = w.ask === a ? b : a, reply = ask === a ? b : a;
+      const lines = J.lines[tie(a.npc.sim, b.npc.sim) || 'nb'];
+      if (w.lines !== lines || !w.topics.length) {
+        w.lines = lines;
+        w.topics = lines.c.map((_, i) => i);
+      }
+      const n = w.topics.length;
+      let i = mix(ask.hs0 | 0, Math.floor(so.t)) % n;
+      if (w.topics[i] === w.topic) i = (i + 1) % n;
+      const topic = w.topic = w.topics[i];
+      w.topics[i] = w.topics[n - 1]; w.topics.pop();
+      w.ask = ask;
+      w.next = so.t + (J.walkTalk || 20) + (ask.hs0 % 7);
+      w.until = so.t + (J.gap || 1.9) + (J.bubble || 1.9);
+      o.shareNews?.(ask.npc,reply.npc);
+      so.say.push({ a: ask, walkWith: reply, s: lines.c[topic].replace('{g}', ask.npc.districtShort || '동네'), t0: so.t },
+        { a: reply, walkWith: ask, s: lines.d[topic], t0: so.t + (J.gap || 1.9) });
+    }
     // 셋이 되는 대화: 이야기 중인 두 사람 곁(6 m 안)을 지나던 아는 사람이 다가와 삼각형으로 선다 (F-formation, Kendon 1990).
     // 두 사람도 셋의 가운데를 보도록 돌아선다. 끼어드는 확률은 관계별 만남 확률의 절반 (추정)
     for (const m of meetings) {
@@ -835,18 +916,20 @@ export function create(capBuf, o = {}) {
       const { a, b } = m, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, d = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / d, nz = (b.x - a.x) / d;
       for (const c of L) {
         if (c === a || c === b || !free(c, so.t) || (c.x - mx) ** 2 + (c.z - mz) ** 2 > 36) continue;
-        const k = tie(c.npc.sim, a.npc.sim) || tie(c.npc.sim, b.npc.sim);
-        if (!k || (mix(c.hs0 | 0, Math.floor(so.t / 2)) % 1000) / 1000 >= (J.p[k] ?? .5) * .5) continue;
+        if (c.npc.uuid === a.npc.uuid || c.npc.uuid === b.npc.uuid) continue;
+        const first = tie(c.npc.sim, a.npc.sim), k = first || tie(c.npc.sim, b.npc.sim);
+        if (!k || !J.lines[k]?.join?.length || phoneBusy(c) ||
+            (mix(c.hs0 | 0, Math.floor(so.t / 2)) % 1000) / 1000 >= (J.p[k] ?? .5) * .5) continue;
         const sd = (c.x - mx) * nx + (c.z - mz) * nz < 0 ? -1 : 1, r = Math.sqrt(Math.max(.5, 1.21 - d * d / 4));
-        const x = mx + nx * sd * r, z = mz + nz * sd * r;
-        if (o.ok && !o.ok(x, z) || !clearPath(c, { x, z, y: c.y }, Math.max(.4, Math.hypot(x - c.x, z - c.z)))) continue;
-        const cx = (a.x + b.x + x) / 3, cz = (a.z + b.z + z) / 3;
-        c.st = m.sc = { x, z, yaw: Math.atan2(cx - x, cz - z), s: 1, peer: a };
-        m.sa.yaw = Math.atan2(cx - a.x, cz - a.z); m.sb.yaw = Math.atan2(cx - b.x, cz - b.z);
-        m.until += 2.5; a.wt += 2.5; b.wt += 2.5; c.wt = m.until - so.t + .25; c._mt = so.t; m.c = c; so.n[k]++;
-        // 끼어든 사람도 한마디 거든다 (그 관계의 맞장구 대사 하나)
-        const Lk = J.lines[k], h = mix(c.hs0 | 0, Math.floor(so.t));
-        if (Lk?.d?.length) so.say.push({ a: c, s: Lk.d[h % Lk.d.length].replace('{n}', a.npc.displayName.slice(1)).replace('{g}', c.npc.districtShort || '동네'), t0: so.t + 1.4, meeting: m });
+        const x = mx + nx * sd * r, z = mz + nz * sd * r, y = (a.y + b.y) / 2;
+        const dist = Math.hypot(x - c.x, z - c.z);
+        if (dist - .15 > (c.spd ?? 1.2) * (m.until - so.t) || o.ok && !o.ok(x, z) ||
+            !clearPath(c, { x, z, y }, Math.max(.4, dist))) continue;
+        c.st = m.sc = { x, z, yaw: Math.atan2(mx - x, mz - z), s: 1, peer: first ? a : b };
+        c.wt = m.until - so.t + .25;
+        m.c = c; m.joinT = Infinity;
+        m.guest = { person: c.npc, id: c.npc.uuid, friend: c.st.peer, kind: k,
+          end: m.until, left: m.sa.yaw, right: m.sb.yaw };
         break;
       }
     }

@@ -78,4 +78,17 @@ for (const [code, name, en, , lat, lon] of sites) {
 for (const code of ['ZZZ', 'constructor', '__proto__', undefined, null, ['CJU']]) {
   assert.deepEqual(arrivalTrail(code), []);
 }
+// A WebView without Object.hasOwn must still let passengers leave the hall.
+const hasOwn = Object.hasOwn;
+try {
+  Object.hasOwn = undefined;
+  const messages = [];
+  showArrivalGuide('MWX', text => messages.push(text));
+  assert.match(messages[0], /MWX 여행/);
+  assert.equal(arrivalRows('MWX trip', 'a').length, 3);
+  assert.deepEqual(arrivalTrail('constructor'), []);
+} finally {
+  Object.hasOwn = hasOwn;
+}
+
 console.log('Airport arrivals verified:', visited.size, 'regional landmarks');

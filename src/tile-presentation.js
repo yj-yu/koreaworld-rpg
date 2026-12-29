@@ -79,15 +79,23 @@ export function createTilePresentation(scene, pool, free, dispose, mask) {
       }
       mask(e, true);
     };
-    if (!ranges?.some(h => h.q)) return reveal();
+    // A patch can be shown without an upload. Its replacement still
+    // retires those rows. Only the far pool has one entry per tree in both LODs.
+    let pending = false, trees = 0;
+    if (ranges) for (const h of ranges) {
+      if (h.q) pending = true;
+      if (h.p?.im?.treeSlot?.startsWith('far')) trees += h.a.length / 16;
+    }
+    e.treeCount = trees;
+    if (!pending) return reveal();
     e.waiting = true;
     node.visible = false;
     if (e.lakeMesh) e.lakeMesh.visible = false;
     for (const h of ranges) if (h.p) {
       detachTrees(h);
-      if (!e.treeAt) { e.treeAt = ranges.length; staged.push(e); }
+      if (!e.treeAt && !(h.lod || h).cells) { e.treeAt = ranges.length; staged.push(e); }
     }
-    pool.stage(ranges, e.tx, e.tz, size, reveal);
+    pool.stage(ranges, e.tx, e.tz, size, reveal, trees + (e.back?.treeCount || 0));
   }
 
   function evict(e) {
@@ -102,7 +110,7 @@ export function createTilePresentation(scene, pool, free, dispose, mask) {
       const e = staged[staged.length - 1];
       const h = (e.group || e.mesh).userData.shell[--e.treeAt];
       if (!e.treeAt) staged.pop();
-      if (!h.p) continue;
+      if (!h.p || (h.lod || h).cells) continue;
       prepareStands(h);
       if (now() >= end) break;
     }

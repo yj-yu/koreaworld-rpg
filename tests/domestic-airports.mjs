@@ -8,7 +8,7 @@ import { seatPlan, targetSeat } from '../public/airports/seats.js';
 import { parkedJets } from '../public/airports/stands.js';
 import { airports, local, distance, grade, lineup, pavementLevel, point } from '../public/airports/layout.js';
 import { airTree, clearBuildings, outsidePavement } from '../public/airports/clearance.js';
-import { airportRows } from '../public/airports/search.js';
+import { airportRows, arrivalRows } from '../public/airports/search.js';
 import { arrivalTrail } from '../public/airports/arrival-trails.js';
 import { elbow, jetX, jetZ, sill } from '../public/airports/boarding.js';
 import { aircrew } from '../public/online/aircrew.js';
@@ -16,6 +16,39 @@ import { terminalSlot, schedule,departure,opens,closes,period,itinerary } from '
 import { buildAirport } from '../public/airports/render.js';
 import { placeVehicle } from '../src/fleet/boarding.js';
 import { encodeTerrainTile, decodeTerrainTile } from '../src/chunk-format.js';
+
+// A passenger can leave the cockpit and ask again before the room replies.
+// The first claim may lose to a pilot who departs before the second claim.
+{
+  const sent=[], decisions=[];
+  const crew=aircrew(m=>sent.push(m),new Map());
+  const ask=vehicleId=>crew.reserve(vehicleId,ok=>decisions.push([vehicleId,ok]));
+  const answer=(vehicleId,ok)=>crew.reply({t:'claim',vehicleId,ok});
+  const gate='car-6', other='car-8';
+  ask(gate);
+  crew.cancel();
+  ask(gate);
+  answer(gate,false);
+  assert.deepEqual(decisions,[],'late refusal must not reject a new reservation');
+  answer(gate,true);
+  assert.deepEqual(decisions,[[gate,true]]);
+  crew.cancel();
+  assert.deepEqual(sent.map(m=>m.t),['claim','release','claim','release']);
+
+  // A settled reservation leaves no reply behind. Count only the two
+  // unanswered claims and do not mix them with another terminal's pilot.
+  ask(gate);
+  ask(gate);
+  ask(other);
+  answer(gate,true);
+  answer(other,false);
+  ask(gate);
+  answer(gate,true);
+  assert.deepEqual(decisions,[[gate,true],[other,false]],'stale approvals cannot start pushback');
+  answer(gate,false);
+  assert.deepEqual(decisions.at(-1),[gate,false]);
+  crew.close();
+}
 
 // Cabin coordinates and seats are shared by the boarding and flight views.
 {
@@ -60,6 +93,11 @@ assert.equal(airports.flatMap(a=>a.strips).length,25);
 assert.equal(airports.flatMap(a=>a.terminals).length,18);
 assert.equal(new Set(airports.flatMap(a=>a.terminals.map(t=>terminalSlot(a,t)))).size,18);
 assert.equal(new Set(searchRows.map(r=>r[0])).size,43);
+assert.equal(searchRows.length,43,'a general airport search retains one result per runway and terminal');
+for(const query of ['CJU','CJU 36','CJU 025','제주 25','제주공항 25번 버스','PUS 36','ZZZ runway 25'])
+  assert.equal(arrivalRows(query,'a'),undefined,query+' falls through to place search');
+assert.deepEqual(arrivalRows('제주공항 활주로7','l'),arrivalRows('CJU 07','a'));
+assert.deepEqual(arrivalRows('김해공항 활주로 36r','a'),arrivalRows('pus 36R runway','a'));
 
 const displays=[];
 const saved = globalThis.document;
@@ -71,6 +109,41 @@ globalThis.document = { createElement:()=>({getContext(){
 }}) };
 const scene = new T.Scene();
 const craft=decode(Uint8Array.from(gunzipSync(readFileSync('public/craft/airliner.bin'))));
+
+// If the first frame showed no aircraft, the cached instance bounds may
+// still be at the runway origin when the next flight appears at its gate.
+{
+  const field=airports.find(a=>a.code==='RSU'), t=field.terminals[0];
+  const root=new T.Group(), stand={t,d:t.door+jetX};
+  root.position.set(field.strips[0].x,field.y,field.strips[0].z);
+  parkedJets(T,craft,root,[stand]);
+  const jets=root.getObjectByName('parked-airliners');
+  root.updateMatrixWorld();
+  const camera=new T.OrthographicCamera(-8,8,8,-8,1,160);
+  const inView=(back=0)=>{
+    const m=new T.Matrix4();
+    jets.getMatrixAt(0,m);
+    const p=new T.Vector3().setFromMatrixPosition(m).applyMatrix4(jets.matrixWorld);
+    const [x,z]=point(t,stand.d,jetZ-back);
+    assert.ok(Math.hypot(x-p.x,z-p.z)<.01,'the jet follows the stand heading');
+    camera.position.copy(p);
+    camera.position.y+=80;
+    camera.lookAt(p);
+    camera.updateMatrixWorld();
+    return new T.Frustum().setFromProjectionMatrix(
+      m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    ).intersectsObject(jets);
+  };
+  stand.show(false);
+  jets.computeBoundingSphere();
+  stand.show(true);
+  assert.ok(inView(),'a newly parked jet is visible at the gate');
+  stand.idle(7);
+  assert.ok(inView(52*.9*.9*1.2),'keep the jet visible as it moves away from the bridge');
+  stand.show(true);
+  assert.ok(inView(),'restore visibility at the next boarding');
+}
+
 const coll = { lineup, extra:[], push(){}, addExtra(b){this.extra.push(...b);},
   removeExtra(b){this.extra=this.extra.filter(item=>!b.includes(item));} };
 assert.equal(rows,24);
@@ -451,9 +524,24 @@ for(const a of airports) {
       assert.ok(airTree(x,z));
     }
     for(const sign of [1,-1]) {
+      const id=sign>0?r.low:r.high, query=a.code+' '+id;
+      const hits=arrivalRows(query,'a');
+      assert.equal(hits?.length,1,query);
+      const [pin]=hits;
+      assert.equal(pin[0],a.name+' 활주로 '+id);
+      assert.equal(pin[2],'l');
+      assert.deepEqual(arrivalRows(pin[0],'l'),hits);
+      assert.deepEqual(arrivalRows(a.en+' Airport runway '+id.toLowerCase(),'a'),hits);
+      assert.deepEqual(arrivalRows(query,'s'),[],'keep the station filter');
+      if(sign>0)assert.deepEqual(pin,searchRows.find(row=>row[0]===pin[0]));
+      const [along,across]=local(r,pin[3],pin[4]);
+      assert.ok(Math.abs(across)<.01 && Math.abs((sign>0?along:r.length-along)-140)<.01,query);
+      const takeoff=lineup(pin[3],pin[4]);
+      assert.ok(takeoff && (takeoff.dx*r.u+takeoff.dz*r.v)*sign>.99999,query);
       const [x,z]=point(r,sign>0?140:r.length-140,4);
       const car={pos:new T.Vector3()},state={car,pos:new T.Vector3(x,a.y,z)};
       placeVehicle(state,()=>normal,ground,coll,true);
+      assert.ok(Math.cos(pin[6][0]-car.yaw)>.99999,query+' faces the direction of takeoff');
       assert.ok(Math.abs(Math.sin(car.yaw)+r.u*sign)<1e-6);
       assert.ok(Math.abs(Math.cos(car.yaw)+r.v*sign)<1e-6);
       assert.ok(Math.abs(car.pos.y-a.y)<1e-5);

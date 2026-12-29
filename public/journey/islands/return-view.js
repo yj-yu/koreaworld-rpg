@@ -36,7 +36,8 @@ export function returnView(sheet, ctx, ui, state, handlers) {
   if (sheet.kind === 'stay') {
     const trip = remaining(sheet.plan, time);
     if (!trip) return note(t(errors.route));
-    const visit = visitWindow(trip, sheet.stay);
+    // The remaining crossings start at the transfer pier. Return to the original departure.
+    const visit = visitWindow(trip, sheet.stay, sheet.plan.stops[0]);
     if (!visit) return note(t(errors.route));
     title(t('가는 길'));
     describe(trip, group());

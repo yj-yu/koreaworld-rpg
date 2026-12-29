@@ -1,13 +1,16 @@
 import {scanSeconds} from './checkpoint.js';
 import {monitors,cabinLength} from './cabin.js';
 import {sill,jetX,elbow} from './boarding.js';
-import {closes,period,schedule,boardRow} from './service.js';
+import {closes,period,schedule,boardRow,timetable} from './service.js';
 
 // One changing texture for the scanner, departure board and cabin clock.
 // Leave the fixed airport/runway atlas alone during the countdown.
 export function gateDisplays(T,root,stand,pt,field) {
   const hub=stand.hub, t=hub?{door:0}:stand.t, canvas=document.createElement('canvas');
-  canvas.width=768; canvas.height=960;
+  // The hub has its own security and departures displays. Keep only the
+  // gate and cabin bands in its canvas and use the same logical row IDs.
+  const first=hub?1:0, bands=hub?2:5;
+  canvas.width=768; canvas.height=192*bands;
   const ctx=canvas.getContext('2d'),texture=new T.CanvasTexture(canvas);
   texture.colorSpace=T.SRGBColorSpace;
   const g=new T.BufferGeometry(),pos=[],uv=[],index=[];
@@ -15,7 +18,7 @@ export function gateDisplays(T,root,stand,pt,field) {
     const i=pos.length/3;
     for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]) {
       pos.push(...pt(t,t.door+x+(u-.5)*w,z,y+v*w*span/4));
-      uv.push(u,1-(row+span*(1-v))/5);
+      uv.push(u,1-(row-first+span*(1-v))/bands);
     }
     index.push(i,i+1,i+2,i,i+2,i+3);
   }
@@ -43,7 +46,7 @@ export function gateDisplays(T,root,stand,pt,field) {
   const green='#65f3c1',amber='#ffd267';
   const label=(text,x,y,size,color,width=700)=>{
     ctx.fillStyle=color;ctx.font='bold '+size+'px sans-serif';
-    ctx.fillText(text,x,y,width);
+    ctx.fillText(text,x,y-first*192,width);
   };
   stand.status=(run,state)=>{
     const {screened,checking,open,boarded,exit,manual,occupied,incoming}=state;
@@ -61,17 +64,20 @@ export function gateDisplays(T,root,stand,pt,field) {
     if(hub && !screen.visible)return;
     const {t}=stand,step=Math.min(10,Math.floor(checking/scanSeconds*10));
     const english=document.documentElement?.lang==='en';
-    // The arrival screens show directions. Keep the flight list current
-    // without redrawing the canvas for two invisible countdowns.
-    if(last.english===english && last.slot===run.slot &&
-       (exit || last.left===run.left && last.next===run.next) &&
-       last.screened===screened && last.step===step && last.open===open &&
-       last.gate===run.gate && last.boarded===boarded &&
-       last.exit===exit && last.manual===manual && last.occupied===occupied &&
-       last.incoming===incoming && last.number===run.number && last.to===run.dest?.code &&
-       last.time===run.time && last.passSlot===pass?.slot &&
-       last.passNumber===pass?.number && last.passTo===pass?.to &&
-       last.seat===pass?.label && last.checked===checked)return;
+    const source=timetable();
+    // The lower two bands carry the departure list. Keep them intact
+    // during scanner progress, seat changes and countdowns.
+    const refresh=last.english!==english || last.source!==source || last.real!==run.real ||
+      last.slot!==run.slot || last.number!==run.number || last.to!==run.dest?.code ||
+      last.time!==run.time || last.open!==open || last.exit!==exit || last.boarded!==boarded ||
+      (!exit && last.closed!==(run.elapsed>=closes));
+    if(!refresh && (exit || last.left===run.left && last.next===run.next) &&
+       last.screened===screened && last.step===step && last.gate===run.gate &&
+       last.manual===manual && last.occupied===occupied && last.incoming===incoming &&
+       last.passSlot===pass?.slot && last.passNumber===pass?.number &&
+       last.passTo===pass?.to && last.seat===pass?.label && last.checked===checked)return;
+    last.closed=run.elapsed>=closes;
+    last.source=source;last.real=run.real;
     last.english=english;last.slot=run.slot;last.left=run.left;
     last.screened=screened;last.step=step;last.open=open;
     last.gate=run.gate;last.next=run.next;last.boarded=boarded;
@@ -87,11 +93,11 @@ export function gateDisplays(T,root,stand,pt,field) {
     }
     const valid=pass && pass.slot===run.slot && pass.number===run.number && pass.to===run.dest.code;
     const seat=valid?tr('탑승권 좌석')+'  '+pass.label:pass?tr('수속 만료'):'';
-    ctx.fillStyle='#0a1b31';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#0a1b31';ctx.fillRect(0,0,canvas.width,hub||refresh?canvas.height:576);
     ctx.textBaseline='middle';ctx.textAlign='left';
-    for(const y of [0,192,384]){
-      ctx.fillStyle=(y===0?screened:open)?green:amber;
-      ctx.fillRect(0,y,13,192);
+    for(let row=first;row<3;row++){
+      ctx.fillStyle=(row===0?screened:open)?green:amber;
+      ctx.fillRect(0,(row-first)*192,13,192);
     }
     if(!hub){
       label(english?'SECURITY  /  01':'보안검색   SECURITY',36,52,pass?39:53,'white',pass?352:700);
@@ -103,7 +109,7 @@ export function gateDisplays(T,root,stand,pt,field) {
       label(valid?pass.label+(checked?'   ✓ '+tr('수하물 접수'):''):run.number+'  '+run.dest.code,
         426,122,36,valid?green:'white',304);
     }
-    ctx.fillStyle=green;ctx.fillRect(16,174,749*(screened?1:step/10),10);
+    if(!hub){ctx.fillStyle=green;ctx.fillRect(16,174,749*(screened?1:step/10),10);}
     const no=String(run.gate||1).padStart(2,'0'), name=a=>english?a.en:a.name.replace('국제','').replace('공항','');
     const dest=name(run.dest);
     const headline=run.number+'   '+dest+'   '+run.dest.code;
@@ -119,8 +125,8 @@ export function gateDisplays(T,root,stand,pt,field) {
     label(exit?tr('도착했습니다'):headline,36,433,48,'white');
     label(exit?tr('탑승교로 이동하세요'):tr(occupied?'조종사와 함께 출발':manual?'직접 조종':'자동 출발')+'   '+Math.max(0,run.left)+'s',36,520,52,green);
     // A hub builds its departure board separately. Only rows 1 and 2
-    // have panels in this mesh, with the same UVs as a regional gate.
-    if(hub){texture.needsUpdate=true;return;}
+    // have panels in this mesh.
+    if(hub||!refresh){texture.needsUpdate=true;return;}
     // Use the gate's timetable even when the slot rolls over before boarding.
     label(english?'DEPARTURES':'출발 안내   DEPARTURES',27,622,38,'white');
     ctx.textAlign='right';

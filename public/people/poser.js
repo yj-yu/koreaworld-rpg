@@ -133,9 +133,24 @@ export function createPoser(bank, person) {
   function contact(via, hand, s) {
     const P = palms[s], w = J[`Wrist.${s}`], loc = v => turn(conj(w.q), v);
     if (via === 'wrist') return [0, 0, 0]; if (via === 'palm') return loc(plus(P.f.map(x => x * P.long * .72), P.n, .020 * scale)); if (via === 'grip') return loc(plus(P.f.map(x => x * P.long * .98), P.n, .030 * scale)); if (via === 'back') return loc(plus(P.f.map(x => x * P.long * .7), P.n, -.018 * scale));
-    const key = via + hand + s; if (tips[key]) return tips[key]; const h = handOf(hand, s), g = via === 'thumb' ? 'Thumb' : via === 'middle' ? 'Middle' : 'Index'; let q = [0, 0, 0, 1], p = [0, 0, 0];
-    for (let i = 1; i <= 4; i++) { const n = `${g}${i}.${s}`; if (!J[n]) break; const o = off[at[n]]; p = plus(p, turn(q, o)); q = mulQ(q, h[n] || curls[s].straight[n]); if (!J[`${g}${i + 1}.${s}`]) p = plus(p, turn(q, unit(o)), .020 * scale); }
-    return (tips[key] = p);
+    const key = via + hand + s; if (tips[key]) return tips[key];
+    const h = handOf(hand, s);
+    function tip(g, extend) {
+      let q = [0, 0, 0, 1], p = [0, 0, 0];
+      for (let i = 1; i <= 4; i++) {
+        const n = `${g}${i}.${s}`; if (!J[n]) break;
+        const o = off[at[n]]; p = plus(p, turn(q, o)); q = mulQ(q, h[n] || curls[s].straight[n]);
+        if (extend && !J[`${g}${i + 1}.${s}`]) p = plus(p, turn(q, unit(o)), .020 * scale);
+      }
+      return p;
+    }
+    // props.js places a skewer between Index4 and Thumb3. Neither
+    // fingertip alone is the pivot of the stick.
+    if (via === 'pinch') {
+      const index = tip('Index', false);
+      return tips[key] = plus(index, sub(tip('Thumb', false), index), .35);
+    }
+    return tips[key] = tip(via === 'thumb' ? 'Thumb' : via === 'middle' ? 'Middle' : 'Index', true);
   }
   const spot = name => { const m = marks[name]; if (!m) throw new Error('no spot ' + name); const i = known(m.bone); return { i, p: plus(wp[i], turn(wq[i], m.p)) }; };
   const since = i => mulQ(wq[i], conj(J[names[i]].q));          // how a bone has turned since the modelled pose

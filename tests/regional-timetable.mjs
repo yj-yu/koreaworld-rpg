@@ -1,6 +1,7 @@
 // 지방 열차 시각표의 작은 부품들(public/props-ext/timetable/): 시계, 요일, 내보낼 때, 지연, 정차, 안내판 줄. 자료 없이 계산만 본다.
 import assert from 'node:assert/strict';
 import { createClock, AHEAD } from '../public/props-ext/timetable/clock.js';
+import { createService } from '../public/props-ext/timetable/service.js';
 import { runsOn, serviceTime, serviceWeekday } from '../public/props-ext/timetable/calendar.js';
 import { createQueue, HOLD, SHORTEST } from '../public/props-ext/timetable/queue.js';
 import { delayAt, delayOf } from '../public/props-ext/timetable/delay.js';
@@ -35,6 +36,43 @@ assert.ok(runsOn(0b0000010, 1) && !runsOn(0b0000010, 0));
   const many = Array.from({ length: 600 }, (_, i) => ({ train: i, t: 400 + i })), f = createQueue(), sent = [];
   for (let s = 0; s < 600; s += .25) if (f.next(.25, many, { min: 410 + s * 40 / 60, rate: 40, fast: true, jumped: s === 0, lead })) sent.push(s);
   assert.ok(sent.length > 5 && sent.length <= 600 / SHORTEST + 1, `${sent.length} trains in ten minutes of a fast clock`); for (let i = 1; i < sent.length; i++) assert.ok(sent[i] - sent[i - 1] >= SHORTEST);
+}
+// A timetable poll spans several rendered frames. Seeking on the first
+// frame must not dispatch a train from the skipped part of the morning.
+function morning() {
+  const index = { trains: [[1, 101, 127, 0, 0, 0, 0, 1], [1, 102, 127, 0, 0, 0, 0, 1]],
+    stations: [['가', 0, 0], ['나', 1000, 0]] };
+  const tile = decodeTile({ w: [[0, 0, 1000, 0]], p: [[0, 0, 503, 504], [0, 1, 506, 507]] });
+  const service = createService({ store: { index, near: () => [tile] }, day: () => 20790 });
+  const tick = (min, dt = .25) => service.step(dt, { px: 0, pz: 0, h: min / 60 });
+  service.setRuns([{ pts: [[0, 0], [1000, 0]], L: 1000, D: [0, 1000] }]);
+  for (let i = 0; i < 100 && !service.list.length; i++) tick(480);
+  assert.equal(service.list.length, 2);
+  return tick;
+}
+for (const first of [.05, .25]) {
+  const tick = morning();
+  assert.equal(tick(505, first), null);
+  if (first < .25) assert.equal(tick(505, .25 - first), null, 'skip 08:23 after jumping to 08:25');
+  assert.equal(tick(506, 60)?.no, 102, 'the first regular service after the jump still runs');
+}
+{
+  const tick = morning();
+  tick(undefined);
+  tick(505, .05);
+  assert.equal(tick(505, .2), null, 'resuming a missing clock does not catch up old trains');
+}
+// A long fast-forward interval must not suppress the first train after a seek.
+{
+  const q = createQueue();
+  const list = [{ train: 1, t: 500 }, { train: 2, t: 526 }];
+  const tick = (min, jumped = false) => q.next(.25, list, {
+    min, rate: 40, fast: true, jumped, lead: () => 0,
+  });
+  tick(499);
+  assert.equal(tick(500), list[0]);
+  assert.equal(tick(525, true), null);
+  assert.equal(tick(526), list[1]);
 }
 // 지연: 분위수를 지나고 줄지 않으며, 같은 날 같은 열차는 같다
 assert.deepEqual([0, .25, .5, .9, 1].map(u => delayAt(u, 0, 2, 10)), [0, 0, 2, 10, 15]);

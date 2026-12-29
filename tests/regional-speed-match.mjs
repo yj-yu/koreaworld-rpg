@@ -47,6 +47,20 @@ assert.equal(at(100, 302, 1, 0, 4, 5), 0, 'a back street beside the bypass does 
 assert.equal(at(100, 302, 1, 0, 3, 7), 0, 'nor a narrow class 3 road');
 assert.equal(at(100, 304, 1, 0, 3, 12), 80, 'a wide class 3 road that lies on the trunk road is that road');
 assert.equal(at(100, 307, 1, 0, 3, 12), 0, 'but not one 7 m beside it');
+// The last cell of a negative block and the first of the next block
+// must retain both equidistant ways in source order across a block seam.
+const seam = segmentGrid([
+  { kmh: 30, kind: 2, pts: [-500, -244, 500, -244] },
+  { kmh: 60, kind: 2, pts: [500, -236, -500, -236] },
+  { kmh: 40, kind: 2, pts: [-240, -240, -240, -239.9] }
+]);
+for (const x of [-241, -240, -1, 0, 239, 240]) {
+  for (const z of [-241, -240]) assert.deepEqual([...seam.at(x, z)], [0, 1]);
+  assert.equal(postedAt(seam, x, -240, 1, 0, 2, 12), 30);
+}
+assert.equal(seam.at(0, -120), undefined, 'empty cell inside an occupied block');
+assert.equal(segmentGrid([]).at(0, 0), undefined);
+
 const ramp = segmentGrid([{ kmh: 40, kind: 3, pts: [0, 0, 200, 0] }]);
 assert.equal(postedAt(ramp, 100, 2, 1, 0, 1, 6), 40, 'a narrow class 1 road on a ramp is the ramp');
 assert.equal(postedAt(ramp, 100, 5, 1, 0, 1, 6), 0, 'a road 5 m beside the ramp is not');

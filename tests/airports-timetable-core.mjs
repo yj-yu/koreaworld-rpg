@@ -42,6 +42,22 @@ assert.deepEqual([0, 120, 240, 3480].map(s => turn(ten + s)), [12, 13, 12, 13]);
 assert.deepEqual([turn(ten, 0, 2), turn(ten, 1, 2), turn(ten + 120, 0, 2)], [12, 13, 12], 'two terminals take alternate flights');
 assert.equal(gateFlight(toy, 'BBB', ten, 120), null);
 
+// Select by position rather than re-finding a flight in a fixed-size sample.
+// Several flights can share one minute, even across two gate rotations.
+const busy = { airports: ['AAA','BBB','CCC'], dep: { AAA: [
+  ...Array.from({length: 14}, (_, i) => [600, 1, 200+i, 1]).flat(),
+  450, 2, 301, 2, 510, 1, 302, 2,
+] } };
+useTimetable(busy);
+const friday = kst('2026-12-25T10:00:00');
+const board = i => realFlight('AAA', i, friday + i*120, 120, 0, 1);
+assert.equal(board(12).no, 212);
+assert.deepEqual(board(12).after, [
+  {time:'10:00', no:213, to:'BBB'}, {time:'07:30', no:301, to:'CCC'},
+]);
+assert.deepEqual(board(13).after.map(f => f.no), [301, 302], 'both rows come from Saturday');
+useTimetable(null);
+
 // The baked table in the existing flight service.
 const table = JSON.parse(readFileSync(new URL('../public/data/airports/domestic-flights.json', import.meta.url), 'utf8'));
 const field = code => airports.find(a => a.code === code);
@@ -55,8 +71,40 @@ await loadTimetable(() => Promise.reject(Error('offline')));
 console.warn = quiet;
 followTimetable(realFlight);
 assert.deepEqual(legacy('HIN'), before.HIN, 'a failed download leaves the game timetable');
-let asked;
-await loadTimetable(url => { asked = String(url); return Promise.resolve(table); });
+// Some webviews have AbortController but no AbortSignal.timeout. Delay the
+// body after headers and run the deadline without waiting four real seconds.
+const saved = {fetch, setTimeout, clearTimeout, AbortSignal};
+let asked, deadline, reading, cleared = 0;
+try {
+  globalThis.AbortSignal = {};
+  globalThis.setTimeout = (fn, ms) => { deadline = {fn, ms}; return deadline; };
+  globalThis.clearTimeout = id => { assert.equal(id, deadline); cleared++; };
+  globalThis.fetch = async (url, {signal}) => ({
+    ok: true,
+    json: () => new Promise((_, reject) => {
+      reading = signal;
+      signal.addEventListener('abort', () => reject(signal.reason), {once: true});
+    })
+  });
+  const pending = loadTimetable();
+  assert.equal(loadTimetable(), pending);
+  await Promise.resolve();
+  assert.equal(deadline.ms, 4000);
+  assert.equal(cleared, 0);
+  assert.equal(reading.aborted, false);
+  console.warn = () => {};
+  deadline.fn();
+  assert.equal(reading.aborted, true);
+  await pending;
+  assert.equal(cleared, 1);
+  assert.deepEqual(legacy('HIN'), before.HIN);
+  globalThis.fetch = async url => { asked = String(url); return {ok: true, json: async () => table}; };
+  await loadTimetable();
+  assert.equal(cleared, 2);
+} finally {
+  Object.assign(globalThis, saved);
+  console.warn = quiet;
+}
 assert.equal(asked, 'http://localhost/data/airports/domestic-flights.json', 'a failed download is asked again');
 
 const hin = field('HIN'), gate = hin.terminals[0], wed = kst('2026-12-23T13:10:00') * 1000;

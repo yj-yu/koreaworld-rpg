@@ -58,6 +58,20 @@ for (const [tx, tz] of [[west, north], [0, 0], [east - 1, south - 1]]) {
     outside([[west - 1, tz], [west - 2, tz]]);
   }
 }
+// Two adjacent tiles can arrive in the same frame. Releasing the first
+// restores its own rows, without exposing any part of the second.
+{
+  index.clearUpdateRanges();
+  setOvMask(0, 0, true);
+  setOvMask(0, -1, true);
+  const rows = index.updateRanges.slice();
+  assert.equal(rows.length, 2 * side);
+  setOvMask(0, 0, false);
+  for (const [j, { start, count }] of rows.entries())
+    for (let i = start; i < start + count; i++) assert.equal(index.array[i], j < side ? original[i] : 0);
+  setOvMask(0, -1, false);
+  assert.deepEqual(index.array, original);
+}
 // Recycle from A to C while B is still hidden. A reused backup must never
 // belong to two live tiles, including cells with a flipped bank diagonal.
 for (const [x,z,on] of [[0,0,true],[1,0,true],[0,0,false],[0,1,true],[1,0,false],[0,1,false]]) {

@@ -52,12 +52,17 @@ export function mount(root, ctx) {
     mode: onShip() ? 'other' : ctx.mode(), weather: ctx.game?.weather, at: ctx.now().getTime(), position: ctx.position(),
   });
   const lost = () => {
+    // The fallback offers transport only. Even if storage becomes writable
+    // during the jump, the player never confirmed cancelling a contract.
+    book = null;
+    confirming = false;
+    const panel = ++ticket;
     root.replaceChildren();
     note(t('섬 기록을 열거나 저장할 수 없어요. 기존 기록은 그대로 두었습니다.'));
     button(t('다시 읽기'), draw);
     const back = rescue({}, ctx.position());
     if (back) button(t('육지로 긴급 복귀') + ' → ' + name(back), () => {
-      if (rescue({}, ctx.position()) === back) travel(back, false, true);
+      if (panel === ticket && rescue({}, ctx.position()) === back) return travel(back, false, true);
     });
   };
 
@@ -124,6 +129,20 @@ export function mount(root, ctx) {
       return;
     }
     const p = piers[id].hall ?? piers[id];
+    if (emergency && book) {
+      // A different panel may have accepted a parcel since the warning.
+      // Recheck before moving as well as at the landing write.
+      let saved;
+      try { saved = book.current(); }
+      catch { lost(); return; }
+      if (saved.revision !== revision) {
+        ctx.notify(t(errors.stale));
+        origin = dest = null;
+        direct = freight = false;
+        draw();
+        return;
+      }
+    }
     if (boarding && !apply({ type: 'board', pier: origin, to: id, plan: itinerary })) return;
     if (!boarding && !emergency && !rememberDeparture()) return;
     const request = revision;
@@ -138,13 +157,16 @@ export function mount(root, ctx) {
       if (active()) ctx.notify(t('이동하지 못했어요. 잠시 후 다시 시도해 주세요.'));
     } finally {
       busy = false;
-      if (active()) root.removeAttribute('aria-busy');
+      if (!disposed) root.removeAttribute('aria-busy');
       // The operation may finish after the phone closed or an actor changed.
       // Revert only our own unlanded request. Keep the route for retry.
-      if (book && ((!ok && boarding) || (ok && emergency))) {
+      // The current position belongs to the active body. It can confirm
+      // a rescue after closing the phone, but never for another traveller.
+      // Failed boarding only rolls back our revision and needs no position.
+      if (book && ((!ok && boarding) || (ok && emergency && ctx.active() === actor))) {
         try {
           book.apply({ type: emergency ? 'rescued' : 'interrupted', revision: request, pier: id },
-            { at: Date.now(), position: ctx.position() });
+            { at: Date.now(), position: emergency ? ctx.position() : null });
           if (active()) { origin = dest = null; draw(); }
         } catch {
           if (active()) lost();
@@ -238,9 +260,11 @@ export function mount(root, ctx) {
 
   function planner(s, here) {
     const now = ctx.now();
-    const list = itineraries(origin, minute(now));
-    const saved = remaining(s.plan, minute(now));
-    const picked = direct && remaining({ stops: [origin, dest], index: 0 }, minute(now));
+    const time = minute(now);
+    if (!Number.isFinite(time)) return note(t(errors.clock));
+    const list = itineraries(origin, time);
+    const saved = remaining(s.plan, time);
+    const picked = direct && remaining({ stops: [origin, dest], index: 0 }, time);
     // The board may reselect the final leg, or skip an island with a direct sailing.
     const continuing = saved && origin === saved.from && dest === saved.to &&
       (!picked || saved.legs.length === 1);
@@ -426,6 +450,7 @@ export function mount(root, ctx) {
     if (confirming && back) {
       note(t('복귀하면 배편과 섬 배송 의뢰가 취소됩니다. 방문 도장은 유지됩니다.'));
       button(t('복귀 확정') + ' → ' + name(back), () => {
+        if (panel !== ticket) return;
         confirming = false;
         if (rescue(s, ctx.position()) !== back) return draw();
         return travel(back, false, true);
@@ -434,6 +459,7 @@ export function mount(root, ctx) {
       return;
     }
     if (back) button(t('육지로 긴급 복귀') + ' → ' + name(back), () => {
+      if (panel !== ticket) return;
       if (rescue(s, ctx.position()) !== back) return draw();
       if (s.plan || s.parcel || s.trip) { confirming = true; return draw(); }
       return travel(back, false, true);
@@ -443,5 +469,9 @@ export function mount(root, ctx) {
   }
 
   draw();
-  return () => { disposed = true; root.replaceChildren(); };
+  return () => {
+    disposed = true;
+    if (busy) root.removeAttribute('aria-busy');
+    root.replaceChildren();
+  };
 }

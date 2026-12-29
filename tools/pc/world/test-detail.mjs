@@ -1,6 +1,7 @@
 import { sampleEdgeAt } from '../../../src/traffic/road-graph.js';
 import { ownOff } from '../../../src/traffic/lanes.js';
 import assert from 'node:assert/strict';
+import { pedestrianFlow } from '../../../public/npc/walking.js';
 import { profile,installDetail,attachDetail } from './detail.mjs';
 
 assert.equal(profile('auto',8,16*2**30).name,'mini');
@@ -322,5 +323,91 @@ for (const name of ['shared','mini','full','ultra']) {
     }
     console.log('[PASS] Speaker, listener, shared laughter, passing and body switch',name);
   } finally { delete globalThis.__koopDetail; }
+}
+// Use real reciprocal steering. A passer can acknowledge the person
+// giving more room, without speaking, changing lanes or getting a new pose.
+for (const name of ['mini','full','ultra']) {
+  installDetail({budget:profile(name)});
+  try {
+    const detail=globalThis.__koopDetail;
+    const walker=(id,x,z,d)=>({npc:{uuid:'local-'+id},x,y:0,z,d,hs0:id,hs:1,
+      spd:d>0?1.3:1.1,gaitMode:1,yaw:d>0?0:Math.PI,gesture:'none'});
+    const pos={x:2,y:0,z:1};
+    for (const hz of [15,30,60]) {
+      const dt=1/hz;
+      let acknowledged=false;
+      for (const offset of [-.4,.12,.6,1.2]) {
+        const flow=pedestrianFlow(()=>true);
+        const a=walker(23,0,0,1),b=walker(77,offset,5,-1),people=[a,b];
+        let now=0,mutual=false,peak=[0,0],last,rate=0;
+        const game={worldFrames:0,st:{mode:'walk',pos,yaw:0},
+          camera:{position:pos,quaternion:{x:0,y:0,z:0,w:1},aspect:1.6,fov:65},
+          manifest:{origin:{lat:37,lon:127,kx:88000,kz:111000}},
+          npc:{active:people,crowd:[],visualPose:()=>[1,0,hz===30?12:now,0]}};
+        // A local replay may step the simulation without drawing the next
+        // browser frame. Otherwise, fall back to the source pose clock.
+        if (hz===30) globalThis.__seoulsim={so:{t:0}};
+        for (let i=0;i<hz*5;i++) {
+          now+=dt;
+          if (hz===30) globalThis.__seoulsim.so.t=now;
+          // Traffic examines the walkers before this step's steering.
+          detail.frame(game.npc,dt);
+          flow.frame(people,dt);
+          for (const p of people) {
+            const w=flow.steer(p,0,p.d,p.spd,dt);
+            p.x+=w.fx*p.spd*w.scale*dt;
+            p.z+=w.fz*p.spd*w.scale*dt;
+            p.yaw=Math.atan2(w.fx,w.fz);
+          }
+          if (a._walk.by===b._walk && b._walk.by===a._walk) mutual=true;
+          game.worldFrames++;
+          const f=worldFrame(game);
+          assert.equal(f.gestures,undefined);
+          if (i===hz) {
+            assert.deepEqual(worldFrame(game),f,'a second view cannot advance the glance');
+            assert.ok(!JSON.stringify(f).includes('local-'));
+          }
+          for (const [j,angle,q] of f.faces) {
+            peak[j]=Math.max(peak[j],Math.abs(angle));
+            if (q>.51) acknowledged=true;
+            if (last) rate=Math.max(rate,Math.abs(angle-last[j][1])/dt);
+          }
+          last=f.faces;
+        }
+        if (name==='mini' || !mutual) assert.deepEqual(peak,[0,0]);
+        else assert.ok(Math.min(...peak)>.01 && Math.max(...peak)<.4,'small two-way look');
+        assert.equal(mutual,offset!==1.2);
+        assert.ok(rate<2 && last.every(row=>Math.abs(row[1])<.003),'return to walking smoothly');
+      }
+      delete globalThis.__seoulsim;
+      assert.equal(acknowledged,name!=='mini');
+    }
+    // An obstacle proxy can share a steering record's shape, but only
+    // two current pedestrians can exchange a glance.
+    for (const reason of ['missing','level','talking','companion','crossing','reused','prop','same direction']) {
+      const a=walker(31,0,0,1),b=walker(42,.6,2,-1);
+      const w=a._walk={tick:1,headingX:0,headingZ:1,lean:.3,scale:1};
+      b._walk=w.by={tick:1,headingX:0,headingZ:reason==='same direction'?1:-1,lean:.3,scale:1,by:w};
+      if (reason==='level') b.y=1;
+      if (reason==='talking') b.talkT=1;
+      if (reason==='companion') a._cp=b;
+      if (reason==='crossing') b.xg=1;
+      if (reason==='prop') delete b.npc;
+      detail.frame({active:reason==='missing'?[a]:[a,b]},.05);
+      if (reason==='reused') b.npc={uuid:'another'};
+      for (const t of [1,1.3,1.6]) assert.equal(detail.react(a,t,0,0,0,pos),undefined,reason);
+    }
+    if (name!=='mini') for (const next of ['talkT','_cp','st','_rd']) {
+      const a=walker(31,0,0,1),b=walker(42,.6,2,-1);
+      const w=a._walk={tick:1,headingX:0,headingZ:1,lean:.3,scale:1};
+      const q=b._walk={tick:1,headingX:0,headingZ:-1,lean:.3,scale:1};
+      detail.frame({active:[a,b]},.05);
+      w.by=q; q.by=w;
+      detail.react(a,1,0,0,0,pos);
+      assert.ok(detail.react(a,1.4,0,0,0,pos)?.[0]>.05,'first passing step');
+      a[next]=1;
+      assert.equal(detail.react(a,1.5,0,0,0,pos),undefined,next+' owns the face immediately');
+    }
+  } finally { delete globalThis.__seoulsim; delete globalThis.__koopDetail; }
 }
 await import('./test-conversations.mjs');

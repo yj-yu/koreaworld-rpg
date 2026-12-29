@@ -63,6 +63,9 @@ export function createService({ store = createStore(), sitesOf, platforms = () =
     /** 이번에 떠날 열차 { r, dir, kind, v, n, accent, plan, train, no, type, from, to, late } 또는 null */
     step(dt, { px, pz, h, top = 83, rnd = .5, free }) {
       const ok = clock.step(dt, h); if (!ok) { min = NaN; return null; }
+      // The jump flag lasts just one frame. Drop the old dispatch window
+      // before the poll interval or a pending rebuild can hide the seek.
+      if (clock.jumped) queue.reset();
       t += dt; if (t < CHECK) return null; const span = t; t = 0;
       // 정지한 게임 시계보다 열차 시계가 조금 먼저 자정을 넘기도 한다.
       const date = day() + (h % 24 * 60 - clock.min > 720 ? 1 : 0);
@@ -79,7 +82,7 @@ export function createService({ store = createStore(), sitesOf, platforms = () =
       if (got && !job && (dirty || !tiles || got.length !== tiles.length || Math.hypot(px - at[0], pz - at[1]) > MOVE)) job = rebuild(px, pz, got);
       if (job) { const t0 = performance.now(); do if (job.next().done) job = null; while (job && performance.now() - t0 < SLICE); }
       if (!tiles || dirty) { waited += span; return null; }
-      const p = queue.next(span, list, { min, rate: clock.rate, fast: clock.fast, jumped: clock.jumped, lead: q => lead(q, top), rnd, free });
+      const p = queue.next(span, list, { min, rate: clock.rate, fast: clock.fast, lead: q => lead(q, top), rnd, free });
       if (!p) return null;
       const R = row(p.train), S = stockOf(R[0]);
       return { r: p.r, dir: p.dir, kind: S.kind, v: S.v, n: S.n, accent: S.accent, plan: planOf(p.r.calls || [], calls.get(p.train), R), train: p.train, no: R[1], type: TYPES[R[0]], from: R[6], to: R[7], late: p.late };

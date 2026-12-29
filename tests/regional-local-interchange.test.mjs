@@ -299,3 +299,30 @@ test('a weekday connection does not mask a weekend transfer beyond the nearest b
   middle.r[0][5] = left.r[0][5] = 1;
   assert.equal((await findTransfer(a, b, c, context())).pairs.length, 1);
 });
+
+test('dense interchange preserves tied pairs, independent calendars and the last slot', async t => {
+  // The nearest bays are 400 m apart. Each service also visits six bays
+  // near the eastern end, with five shared stops and equal total hops.
+  const tile = { s: [1500, 3800, 4200, 6500, 4500, 4510, 4520, 4530, 4540, 4550, 4560].map(stop), r: [] };
+  for (let i = 0; i < 12; i++) {
+    tile.r.push(route('A' + i, 0, [[0, 0, 0, 1, 4, 5, 6, 7, 8, 9]], i % 2));
+    tile.r.push(route('B' + i, 0, [[0, 0, 5, 6, 7, 8, 9, 10, 2, 3]], i % 2));
+  }
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    reads++;
+    return Response.json(String(url).endsWith('/bus-cells.json') ? grid : tile);
+  });
+  const { pairs, partial } = await findTransfer(pin('A', 1500), pin('B', 4000), pin('C', 6500), context());
+  assert.equal(reads, 2);
+  assert.equal(partial, true);
+  assert.equal(pairs.length, 12);
+  assert.equal(new Set(pairs.map(p => p.days)).size, 12);
+  for (const [i, { first, second, days, gap }] of pairs.entries()) {
+    const weekend = i >= 6;
+    assert.deepEqual([first.no, second.no], [weekend ? 'A1' : 'A0', 'B' + (2 * (i % 6) + Number(weekend))]);
+    assert.deepEqual(days, [!weekend, weekend, weekend]);
+    assert.deepEqual([first.to[3], second.from[3], gap], [4510, 4510, 0]);
+    assert.equal(first.hops + second.hops, 10);
+  }
+});

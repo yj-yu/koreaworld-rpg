@@ -32,8 +32,8 @@ int main(int Argc,char** Argv)
     assert(Argc==2);
     const std::string Home=Argv[1];
     const auto Support=Read(Home+"/Support.bin");
-    assert(Support.size()==16*sizeof(KoopLive::U32));
-    for (int I=0;I<16;++I)
+    assert(Support.size()==32*sizeof(KoopLive::U32));
+    for (int I=0;I<32;++I)
     {
         KoopLive::U32 Expected;
         std::memcpy(&Expected,Support.data()+I*sizeof(Expected),sizeof(Expected));
@@ -42,7 +42,8 @@ int main(int Argc,char** Argv)
         const bool Rig=(I&2)!=0,Faces=(I&1)!=0;
         if (I<4) assert(KoopLayers::Supported(Rig,Faces)==Expected);
         if (I<8) assert(KoopLayers::Supported(Rig,Faces,(I&4)!=0)==Expected);
-        assert(KoopLayers::Supported(Rig,Faces,(I&4)!=0,(I&8)!=0)==Expected);
+        if (I<16) assert(KoopLayers::Supported(Rig,Faces,(I&4)!=0,(I&8)!=0)==Expected);
+        assert(KoopLayers::Supported(Rig,Faces,(I&4)!=0,(I&8)!=0,(I&16)!=0)==Expected);
     }
     KoopLayers::Frame Layers;
     auto Parse=[&](const Bytes& Data){return Layers.Open(Data.data(),Data.size());};

@@ -318,6 +318,22 @@ assert.equal(bars.length,2);
   const p=bars[0], at=(t,s)=>inMouth(bars.slice(0,1),p.x+t*p.ux-s*p.uz,p.z+t*p.uz+s*p.ux);
   assert.deepEqual([at(p.w+1.5,0),at(-p.w-1.5,0),at(p.w+4,0),at(p.w+1.5,p.depth/2+1)],[true,true,false,false]);
 }
+// A road has live pads, a discarded pad and a two-way street right at the
+// minimum width. A pause cannot expose one cache without the other.
+{
+  const road = structuredClone(mesh), a = road.detail.length;
+  road.pos.push(-6, 0, 0, 6, 0, 0, 6, 0, 4);
+  road.uv.push(-1, 0, 1, 0, 1, 4);
+  road.col.push(0, 0, 0, 0, 0, 0, 0, 0, 0);
+  road.detail.push(960, 960, 960);
+  road.idx.unshift(a, a+1, a+2);
+  for (const _ of keepCrossings(road)) {
+    assert.equal(road.bars, undefined);
+    assert.equal(road.mid, undefined);
+  }
+  assert.deepEqual(road.bars, bars);
+  assert.deepEqual(road.mid, new Float32Array([0, 0, 0, 2]));
+}
 // The worker and the sliced fallback must agree on both kinds of paint.
 // Include a two way street in the same pack as a retired crossing pad.
 {

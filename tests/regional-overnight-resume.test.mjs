@@ -79,15 +79,12 @@ test('an unrelated day, expired night or changed platform cannot revive a checkp
     { ...saved, serviceDate: '2027-02-29' }, 6), null);
 });
 
-test('an open phone and a restarted phone both replan after midnight', async () => {
-  const original = Date.now;
-  const sv = saveAtExit();
-  const { x, z } = base.stops[exit];
+function transferPhone(sv, { x, z }, minute, toast = assert.fail, save = assert.fail) {
   const buttons = new Map();
-  let day = '2026-12-18', minute = 1349, loads = 0;
+  let loads = 0;
   const join = (...parts) => parts.join(' ');
   const ui = {
-    sv, toXZ: project, P: { x, z }, G: { clockH: () => minute / 60, st: { mode: 'walk' },
+    sv, toXZ: project, P: { x, z }, G: { clockH: () => minute() / 60, st: { mode: 'walk' },
       manifest: { origin: { lat: 37.5665, lon: 126.978, kx: 88237.38064104556, kz: 110950 } } },
     async json(path) {
       if (path === 'data/korea-bus-stops.json') return { k: [] };
@@ -98,8 +95,17 @@ test('an open phone and a restarted phone both replan after midnight', async () 
     },
     btn(label, action) { buttons.set(label, action); return label; },
     note: String, card: join, row: () => '', arr: join, esc: String, m: String, nm: String,
-    dist: String, dir: () => '', redraw() {}, busy: () => false, toast: assert.fail, save: assert.fail
+    dist: String, dir: () => '', redraw() {}, busy: () => false, toast, save
   };
+  return { ui, buttons, loads: () => loads };
+}
+
+test('an open phone and a restarted phone both replan after midnight', async () => {
+  const original = Date.now;
+  const sv = saveAtExit();
+  const { x, z } = base.stops[exit];
+  let day = '2026-12-18', minute = 1349;
+  const { ui, buttons, loads } = transferPhone(sv, { x, z }, () => minute);
   let phone;
   async function open() {
     phone = createRegional(ui);
@@ -119,13 +125,65 @@ test('an open phone and a restarted phone both replan after midnight', async () 
     const live = phone.render();
     assert.match(live, /00:08/);
     assert.doesNotMatch(live, /\+1 00:08/);
-    assert.equal(loads, 2);
+    assert.equal(loads(), 2);
     phone.dispose();
     assert.equal(await open(), live);
-    assert.equal(loads, 3);
+    assert.equal(loads(), 3);
     assert.ok(sv.pendingRegional);
   } finally {
     phone?.dispose();
     Date.now = original;
+  }
+});
+
+test('a pre-midnight exit cannot board on a different day through a still-open phone', async () => {
+  const plannedAt = 1329;
+  const journey = createPlanner(friday).plan(start, dest, plannedAt);
+  assert.deepEqual(journey.legs.map(l => [friday.routes[l.route].name, l.depart, l.arrive]),
+    [['30-1', 1333, 1354], ['712', 1366, 1423]]);
+  const first = journey.legs.shift();
+  const state = { pack: friday, origin: first.to, originArea: id, dest, plannedAt, journey };
+  beginTransfer(state, first.arrive);
+  const time = Date.parse('2026-12-18T22:34:00+09:00');
+  const snapshot = { pendingRegional: checkpoint(state, time), regional: record(null, friday, first, time) };
+  assert.equal(restoreTransfer(saturday, snapshot.pendingRegional, first.arrive), null);
+  const original = Date.now;
+  const { x, z } = base.stops[first.to];
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  for (const trigger of ['render', 'board', 'recalculate']) {
+    const sv = structuredClone(snapshot);
+    const notices = [];
+    let saves = 0;
+    const { ui, buttons: actions, loads } = transferPhone(sv, { x, z }, () => first.arrive,
+      message => notices.push(message), () => saves++);
+    const phone = createRegional(ui);
+    try {
+      Date.now = () => time;
+      await phone.reload();
+      phone.render();
+      await actions.get(t('resume'))();
+      await settle();
+      assert.match(phone.render(), /22:46/);
+      assert.ok(actions.has(t('board')));
+      // The minute is identical, so checking the clock alone cannot detect the stale ticket.
+      Date.now = () => time + 86400000;
+      if (trigger === 'render') {
+        assert.ok(phone.render().includes(t('loading')));
+        phone.render();
+      } else await actions.get(t(trigger))();
+      await settle();
+      actions.clear();
+      phone.render();
+      assert.equal(actions.has(t('board')), false, trigger);
+      assert.equal(actions.has(t('resume')), false, trigger);
+      assert.equal(sv.pendingRegional, undefined, trigger);
+      assert.deepEqual(sv.regional, snapshot.regional);
+      assert.deepEqual(notices, [t('expired')]);
+      assert.equal(saves, 1);
+      assert.equal(loads(), 1);
+    } finally {
+      phone.dispose();
+      Date.now = original;
+    }
   }
 });

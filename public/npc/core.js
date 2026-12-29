@@ -402,15 +402,43 @@ export function pickCrowdArchetype(d, h, w, seed, av = T.ar, z = '') {
 }
 
 const greetingCandidates = [], greetingGroups = [], greetingX = [], greetingZ = [];
+// Only existing pairs need checking. Mark each member in the first pass
+// over the current crowd, then advance the pair once in the second pass.
+const canGreet = a => canStop(a) && !(a.hl || a.talkT || a.specT || a.wt || a.afterMeet || a.chatGap > 0 ||
+  a.st || a._cp || a._rd || a._rb || a.cmp || a._escort || a.wsPh || a.gesture === 'phone');
+function advanceGreeting(g, dt, range) {
+  const { a, b } = g;
+  const live = g.seen === 3 && a.grW === b && b.grW === a && a.grT > 0 && b.grT > 0 &&
+    a.npc?.uuid === g.aId && b.npc?.uuid === g.bId &&
+    canGreet(a) && canGreet(b) && sameLevel(a, b) && distAg(a, b) <= range + .35;
+  g.seen = 0;
+  const left = live ? mx(0, a.grT - dt) : 0;
+  if (!left) {
+    for (const p of [a, b]) if (p._gr === g) {
+      p.grT = p.grBow = 0; p.grW = p._gr = null;
+      if (!live && g.line && p === g.first && p.gm === g.until && p.gl === g.line) p.gm = 0;
+    }
+    return;
+  }
+  a.grT = b.grT = left;
+  // Estimates in seconds. Finish both bows before the first walking step.
+  const elapsed = g.duration - left, span = Math.min(1.1, g.duration - .34);
+  const reply = g.first === a ? b : a;
+  g.first.grBow = Math.min(1, mx(0, (elapsed - .06) / span));
+  reply.grBow = Math.min(1, mx(0, (elapsed - .26) / span));
+}
+
 export function stepNeighborGreeting(ag = [], now = 0, dt = 0, o = {}) {
   const md = !import.meta.env?.PROD ? (o.maxDistM ?? 2.3) : 2.3, cd = !import.meta.env?.PROD ? (o.cooldownSec ?? 18) : 18, mp = !import.meta.env?.PROD ? (o.maxPairs ?? 2) : 2;
   let n = 0;
-  const ok = a => a && canStop(a) && !(a.hl || a.grT || a.talkT || a.specT || a.wt || a.afterMeet || a.chatGap > 0) && ((!import.meta.env?.PROD && !a.pts) || a.pts.length > 2) && now - (a.grCd ?? -1e9) >= cd && (a.gu || (!import.meta.env?.PROD && a.npc?.districtShort));
-  for (const a of ag) if (a?.grT > 0 && !(a.grT = mx(0, a.grT - dt))) a.grW = null;
+  const ok = a => a && now - (a.grCd ?? -1e9) >= cd && canGreet(a) && ((!import.meta.env?.PROD && !a.pts) || a.pts.length > 2) && (a.gu || (!import.meta.env?.PROD && a.npc?.districtShort));
+  for (const a of ag) if (a?._gr) a._gr.seen |= a._gr.a === a ? 1 : 2;
   // Snapshot only positions. A greeting can claim a later candidate in this same pass.
   let count = 0;
   for (let i = 0; i < ag.length; i++) {
-    const a = ag[i], group = ok(a);
+    const a = ag[i];
+    if (a?._gr?.seen) advanceGreeting(a._gr, dt, md);
+    const group = !a?.grT && ok(a);
     if (!group) continue;
     greetingCandidates[count] = i; greetingGroups[count] = group;
     greetingX[count] = a.x; greetingZ[count++] = a.z;
@@ -425,6 +453,8 @@ export function stepNeighborGreeting(ag = [], now = 0, dt = 0, o = {}) {
       const j = greetingCandidates[l], b = ag[j];
       if (b.grT || !(distAg(a, b) <= md) || !sameLevel(a,b)) continue;
       a.grT = b.grT = (120 + (((a.hs0 ^ b.hs0 ^ i ^ j ^ ~~(now / cd)) >>> 0) % 61)) / 100;
+      a._gr = b._gr = { a, b, first: a, aId: a.npc?.uuid, bId: b.npc?.uuid, duration: a.grT, seen: 0 };
+      a.grBow = b.grBow = 0;
       a.grW = b; b.grW = a; a.grCd = b.grCd = now; n++; break;
     }
   }

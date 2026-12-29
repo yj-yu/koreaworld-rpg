@@ -519,7 +519,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
 
   // 신호등 기둥(약 1,300 삼각형)도 차처럼 poleMesh는 자료(충돌용 행렬), 그리는 것은 시야 안 기둥만 채우는 poleR('-lo', 같은 정점 버퍼).
   const MAX_HEADS = 120, poleMesh = makeIM(buildTrafficPoleGeometry(), signalPoleMat, MAX_HEADS, 'traffic-light-poles'), lampMesh = makeIM(new THREE.BoxGeometry(0.28, 0.26, 0.3), lampMat, MAX_HEADS * 3, 'traffic-light-lamps');
-  let polesSent = 0, armScale; // armScale: length of a mast arm (app-ext/road-models.js), in the x scale of the instance
+  let lampR, polesSent = 0, armScale; // armScale: length of a mast arm (app-ext/road-models.js), in the x scale of the instance
   const poleR = makeIM(poleMesh.geometry, signalPoleMat, MAX_HEADS, 'traffic-light-poles-lo'); poleR.count = 0; poleR.castShadow = true; poleMesh.visible = false;
   const signTex = buildRoadSignAtlas();
   const signGeo = new THREE.BoxGeometry(1.96, 0.57, 0.04).translate(1.62, 5.26, 0);
@@ -673,10 +673,16 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (disposed || !glb?.Structure || !glb?.Lenses) return glb && Object.values(glb).forEach(g => g.dispose()), false;
     poleMesh.geometry.dispose(); lampMesh.geometry.dispose();
     stripSignBlade(glb.Structure);
-    poleR.geometry = poleMesh.geometry = glb.Structure; lampMesh.geometry = glb.Lenses;
+    poleR.geometry = poleMesh.geometry = glb.Structure;
+    // The GLB stores a whole head in the post's local space. Keep the source
+    // slots for impacts and share the visible matrices, including fallen posts.
+    lampR = makeIM(glb.Lenses, glbLensMat, 0, 'traffic-light-lamps-lo');
+    lampR.instanceMatrix = poleR.instanceMatrix;
+    lampR.setColorAt(0, _bulbs[0]);
+    lampMesh.visible = false;
     poleR.userData.arm = f => { armScale = f; treeHeads = []; lastLightCommit = -3; };
-    dressRoad(scene, poleR, 'signal'); dressRoad(scene, lampMesh, 'count');
-    lampMesh.material = glbLensMat; glbSignalReady = true;
+    dressRoad(scene, poleR, 'signal'); dressRoad(scene, lampR, 'count');
+    glbSignalReady = true;
     if (Number.isFinite(lastLightPx)) { refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
     return true;
   }).catch(() => false);
@@ -812,12 +818,25 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     for (const b of [riders, riders?.far]) if (b) { uploadPrefix(b.instanceMatrix, b.count); if (b.instanceColor) uploadPrefix(b.instanceColor, b.count); }
     uploadPrefix(hulls.mesh.instanceMatrix, hulls.end());
     const PM = poleMesh.instanceMatrix.array, QM = poleR.instanceMatrix.array;
-    let n = 0, fresh = false; // the same poles in the same order are not sent again
+    const phases = lampMesh.instanceColor.array, drawn = lampR?.instanceColor.array;
+    let n = 0, fresh = false, changed = false; // phases can change even for the same posts
     for (let i = 0; i < poleMesh.count; i++) {
       const o = i * 16;
-      if (cam && !_fr.intersectsSphere(_sp.set(_pos.set(PM[o + 12], PM[o + 13] + 3, PM[o + 14]), 9 + 6 * (headArm[i] - 1) + 0.15 * Mhypot(PM[o + 12] - vx, PM[o + 14] - vz)))) continue;
+      if (cam) {
+        // Three metres up the shaft, also when a collision has tipped it over.
+        const x = PM[o + 12], z = PM[o + 14];
+        _pos.set(x + 3 * PM[o + 4], PM[o + 13] + 3 * PM[o + 5], z + 3 * PM[o + 6]);
+        if (!_fr.intersectsSphere(_sp.set(_pos, 9 + 6 * (headArm[i] - 1) + 0.15 * Mhypot(x - vx, z - vz)))) continue;
+      }
       for (let k = 0; k < 16; k++) if (QM[n * 16 + k] !== PM[o + k]) { QM[n * 16 + k] = PM[o + k]; fresh = true; }
+      if (drawn) for (let k = 0; k < 3; k++) if (drawn[n * 3 + k] !== phases[i * 3 + k]) {
+        drawn[n * 3 + k] = phases[i * 3 + k]; changed = true;
+      }
       n++;
+    }
+    if (lampR) {
+      if (changed || n > lampR.count) uploadPrefix(lampR.instanceColor, n);
+      lampR.count = n;
     }
     poleR.count = n; if (fresh || n > polesSent) { uploadPrefix(poleR.instanceMatrix, n); polesSent = n; }
   }
@@ -4259,6 +4278,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       HD?.dispose();
       disposed = true; BS?.dispose?.(); BB?.dispose(); DP?.dispose(); beams?.dispose(); PU?.dispose(); ridingAgent = null; scene.remove(root); scene.onBeforeRender = sceneBR; siren(); breakables?.dispose(); impacts?.dispose(); cyc?.dispose(); cycS?.dispose(); xh?.dispose(); sp?.dispose(); RW?.dispose(); LG?.dispose?.(); SR?.dispose(); NS?.dispose(); TB?.dispose(scene);
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
+      if (lampR) ms.push(lampR);
       if (riders) { riders.far?.dispose(); riders.far?.geometry.dispose(); riders.dispose(); riders.geometry.dispose(); riders.material.dispose(); }
       hulls.dispose();
       for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hi?.[1], m.hiIM, m.fi?.hiIM, ...m.fi?.hi || [], m.rIM, m.rIM?.geometry, m.rIM?.material, ...[m.rIM?.far, m.rIM?.std].flatMap(q => [q, q?.geometry, q?.material])]).filter(Boolean)]), poleR, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();

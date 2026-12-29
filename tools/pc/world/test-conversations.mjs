@@ -79,15 +79,17 @@ try {
   actors(a,b,c);step(.6);
   observeFaces();
   assert.equal(c.st.peer,a);
+  assert.ok(!so.say.some(q=>q.a===c),'the newcomer is still walking');
+  c.x=c.st.x;c.z=c.st.z;step();
+  observeFaces(); // Keep both expression filters on the same simulation steps.
   const join=so.say.find(q=>q.a===c);
-  assert.ok(join);
+  assert.ok(join && join.to===a && so.say.at(-1).to===c);
   for (const q of so.say) Object.defineProperty(q,'s',{get(){throw Error('read speech');}});
-  c.x=c.st.x;c.z=c.st.z;
   for (const p of [a,b,c]) p.yaw=p.st.yaw;
   a.wv=0;
   const seen=new Set();
-  let third=false, matchedBrow=false;
-  for (let i=0;i<220;i++) {
+  let third=false,wave=false,returned=false,matchedBrow=false;
+  for (let i=0;i<270;i++) {
     sim.tick([a,b,c],.05);game.worldFrames++;
     const before=structuredClone([a,b,c]),f=view();
     const {poses,eyes}=observeFaces();
@@ -106,14 +108,56 @@ try {
         assert.ok(f.faces[0][1]<0 && f.faces[1][1]>0,'both turn towards the arrival');
         assert.ok(poses[0][1]<0 && poses[1][1]>0,'both Electron listeners follow the third speaker');
         third=true;
+        if (mode===cues.wave_small[0] && w>.3) wave=true;
+      }
+      if (index===0 && voice>.05 && so.t>join.t0+so.J.bubble+.2) {
+        if (f.faces[0][1]<-.12 && f.faces[2][1]>.12) returned=true;
       }
     }
   }
   assert.deepEqual(seen,new Set([0,1,2]));
   assert.ok(matchedBrow);
-  assert.ok(third);
+  assert.ok(third && wave,'the guest gives a small wave');
+  assert.ok(returned,'the host looks back at the guest to answer');
   assert.equal(view().gestures,undefined);
   sim.tick([],1);
+  // Only the second listener knows the colleague. Address that person,
+  // then follow the reply. Keep a parcel in its original hand.
+  {
+    const withGuest=[actor(75,0),actor(76,1.5),actor(77,.75)];
+    const [left,right,guest]=withGuest;
+    for (const [i,p] of withGuest.entries()) p.npc.sim={pop:'census',agent:800+i,
+      household_id:i===2 ? 2 : 1,workplace_id:i===0 ? 6 : 5};
+    const prev=so.J.p.cow;
+    so.J.p.cow=2;
+    guest.z=2;right.sbg=1;
+    actors(left,right);step(.6);
+    actors(...withGuest);step(.6);
+    assert.equal(guest.st.peer,right);
+    guest.x=guest.st.x;guest.z=guest.st.z;
+    step();
+    const [hello,reply]=so.say.slice(-2);
+    assert.ok(hello.a===guest && hello.to===right && reply.a===right && reply.to===guest);
+    assert.ok(so.J.lines.cow.join.some(([x,y])=>x===hello.s && y===reply.s));
+    for (const p of withGuest) p.yaw=p.st.yaw;
+    left.wv=0;
+    let bow=false,nod=false;
+    for (let i=0;i<260 && guest.st;i++) {
+      const f=step();
+      const g=byIndex(f,2),r=byIndex(f,1);
+      if (so.t>hello.t0 && g?.[6]>.05 && g[1]===cues.bow[0] && g[4]>.25) {
+        assert.ok(f.faces[2][1]<0 && f.faces[1][1]>0);
+        bow=true;
+      }
+      if (so.t>reply.t0 && r?.[6]>.05) {
+        assert.equal(r[4],0);
+        if (f.faces[1][2]>.6) nod=true;
+      }
+    }
+    assert.ok(bow && nod);
+    so.J.p.cow=prev;
+    sim.tick([],1);
+  }
   const w=actor(14,0,88),v=actor(15,30,88);
   w._sj=v._sj=0;w.gaitMode=v.gaitMode=1;w.yaw=v.yaw=0;
   actors(w,v);step(.6);
@@ -151,6 +195,19 @@ try {
   actors(v);
   assert.equal(step().gestures,undefined,'the companion left');
   sim.tick([],.5);
+
+  // When the path narrows, the person in front can still speak
+  // without twisting around or switching arms behind their back.
+  const front=actor(16,0,89),back=actor(17,30,89);
+  front._sj=back._sj=0;front.gaitMode=back.gaitMode=1;front.yaw=back.yaw=0;
+  actors(front,back);step(.6);
+  back.y=0;back.x=0;back.z=-1;
+  step(14);
+  const file=sample(13,true);
+  assert.ok(byIndex(file,0)?.[6]>.05,'the leading walker is still talking');
+  assert.ok(!byIndex(file,1)?.[6] && Math.abs(file.faces[0][1])<.01);
+  assert.deepEqual(hands(file),[]);
+  sim.tick([],1);
 
   const p=actor(24,0,99),q=actor(25,1,99);
   p.talkT=q.talkT=5;p.w=q;q.w=p;p.say=true;
@@ -239,6 +296,24 @@ try {
     assert.equal(step(.05,false).gestures,undefined,'another floor');
     b.y=0;
     assert.ok(!exchange(5.56).gestures,'no extra line after the reply');
+  }
+
+  // The bubble can belong to either neighbour. The face follows the
+  // current speaker even when the first sample is halfway through.
+  {
+    const one=actor(42,0),two=actor(43,1);
+    one.gu=two.gu='district';actors(one,two);
+    assert.equal(stepNeighborGreeting([one,two],22,.05),1);
+    const hello=two._gr;
+    hello.first=two;two.gl=hello.line='hello';two.gm=hello.until=24.4;
+    stepNeighborGreeting([two,one],22.4,.4);
+    const greeted=sample(2);
+    assert.ok(byIndex(greeted,1)[6]>.025 && !(byIndex(greeted,0)?.[6]>0));
+    assert.deepEqual(hands(greeted),[]);
+    two.gl='other';
+    assert.ok(!byIndex(sample(2),1)?.[6],'a different bubble cancels the greeting voice');
+    stepNeighborGreeting([two],22.6,.2);
+    assert.equal(sample(24).gestures,undefined);
   }
 
   const one=actor(44,0),two=actor(45,1);
@@ -746,6 +821,87 @@ try {
     walker.hH=grip;walker.npc={...walker.npc,guardianUuid:stranger.npc.uuid};walker.cmp=undefined;
     assert.equal(sample(10).gestures,undefined,'ignore a stale link after reuse');
   }
+  {
+    game.st.pos.x=0;
+    const stall='vd:myeongdong-central:12:34',at=2.4;
+    game.npc.simTime=0;
+    const seller=Object.assign(actor(361,0),{wt:1e9,stall,_cid:stall});
+    const guest=Object.assign(actor(748,2.4),{wt:1e9,stall,_cid:'guest:'+stall,snackAt:at,z:.78});
+    const quiet=()=>assert.equal(view().gestures,undefined);
+    actors(guest,seller);
+    quiet();
+    game.npc.simTime=at-1.5;
+    const order=view();
+    assert.ok(byIndex(order,0)[6]>0 && byIndex(order,0)[1]===cues.talk_hand[0]);
+    assert.ok(order.faces[1][1]<-.1 && !byIndex(order,1)?.[6]);
+    for (const [person,key,value] of [[seller,'stallDone',true],[seller,'y',1],
+      [seller,'yaw',-Math.PI/2],[seller,'gm',at+2],[guest,'gesture','phone'],
+      [guest,'x',3.8],[guest,'ph',1],[guest,'wsPh',true],[guest,'gaitMode',1],[guest,'_cid','guest:elsewhere']]) {
+      const old=person[key];person[key]=value;quiet();person[key]=old;
+    }
+    game.weather={mode:'rain'};quiet();delete game.weather;
+    actors(seller,guest);
+    game.npc.simTime=at-.48;
+    const reply=view(),action=byIndex(reply,0);
+    assert.ok(action[6]>0 && [cues.talk_hand[0],cues.give[0]].includes(action[1]));
+    assert.ok(!byIndex(reply,1)?.[6]);
+    game.npc.simTime=at+1.63;
+    quiet(); // reaching the expected time alone cannot create a snack
+    guest.hdY=-.23;
+    guest.snack=1.63;
+    const served=view(),bite=byIndex(served,1);
+    assert.ok(Math.abs(served.faces[1][1])<1e-6,'look at the skewer as it reaches the mouth');
+    assert.deepEqual(bite.slice(1,5),[cues.snack[0],1,1.63,1]);
+    assert.ok(bite[6]>.4 && !byIndex(view(),0));
+    actors(guest);
+    assert.deepEqual(byIndex(view(),0).slice(1),bite.slice(1),'a guest keeps eating when the seller goes out of view');
+    const visual=game.npc.visualPose;
+    game.npc.visualPose=()=>[.38*.81,0,so.t,0];
+    assert.ok(Math.abs(view().faces[0][2])<1e-6,'the bite uses the neutral pitch');
+    game.npc.visualPose=()=>[0,0,so.t,1];
+    const mask=byIndex(view(),0);
+    assert.ok(mask[1]===cues.snack[0] && !mask[3] && !mask[6],'keep it low with a mask');
+    assert.equal(view().faces[0][1],guest.hdY);
+    game.npc.visualPose=visual;
+    guest.snack+=cues.snack[1];
+    assert.ok(Math.abs(byIndex(view(),0)[3]-bite[3])<1e-8);
+    guest.carry={};
+    assert.equal(byIndex(view(),0)[2],-1,'the cane stays in the right hand');
+    guest.sbg=1;quiet();guest.sbg=0;guest.carry=null;
+    game.weather={mode:'snow'};quiet();delete game.weather;
+    guest.snack=0;quiet();
+    // Two neighbouring counters can have different turns at the same
+    // instant. Reordering the crowd must not swap the two conversations.
+    const stall2=stall+'-2';
+    const vendor2={...actor(362,0),wt:1e9,stall:stall2,_cid:stall2,z:1.5};
+    const guest2={...actor(749,2.4),wt:1e9,stall:stall2,_cid:'guest:'+stall2,z:1.5,snackAt:at-1};
+    game.npc.simTime=at-1.5;
+    for (const group of [[guest,vendor2,seller,guest2],[guest2,guest,seller,vendor2]]) {
+      actors(...group);
+      const frame=view();
+      for (const [i,a] of group.entries())
+        assert.equal(byIndex(frame,i)?.[6]>0,a===guest || a===vendor2,'speak only to the correct partner');
+    }
+    // At the full profile's six-actor limit only the closest orders
+    // survive. Neither a reused slot nor a rewind keeps its old partner.
+    const queue=[];
+    for (let i=0;i<8;i++) {
+      const id=stall+'-'+i,z=i;
+      queue.unshift({...actor(800+i,0),z,wt:1e9,stall:id,_cid:id},
+        {...actor(900+i,2.4),z,wt:1e9,stall:id,_cid:'guest:'+id,snackAt:at});
+    }
+    actors(...queue);
+    for (const frame of [view(),view()]) {
+      assert.equal(frame.gestures.length,6);
+      for (const g of frame.gestures) assert.ok(g[6]>0 && queue[g[0]].snackAt===at);
+    }
+    actors(seller,guest);
+    guest.npc=actor(380,1).npc;
+    guest.stall=stall2;guest._cid='guest:'+stall2;
+    game.npc.simTime=at-1.7;
+    quiet();
+    delete game.npc.simTime;
+  }
   // Only five of the six nearby slots remain. Keep both hands of the
   // first two pairs, even if the third pair would straddle the limit.
   const near=actor(80,0),far=actor(81,4.5);
@@ -760,6 +916,31 @@ try {
   actors(near,far,...walkers);
   const limited=sample(10).gestures;
   assert.deepEqual(limited.map(g=>g[0]),[0,2,3,4,5]);
+  // Two pairs are at the edge of the six gestures. Small sideways steps
+  // should not repeatedly release the hands of the pair in the picture.
+  for (let i=0;i<4;i++) {
+    const [a,b]=walkers.slice(i*2,i*2+2);
+    const x=[-1,1,-2.6,2.6][i];
+    a.x=x-.21;b.x=x+.21;
+    a.z=b.z=i<2?4:8;
+    a.hH=b.hH={x,y:.72,z:a.z};
+  }
+  actors(...walkers);
+  game.st.pos.x=-.09;
+  const firstPair=hands(sample(10));
+  assert.deepEqual(firstPair,[0,1,2,3,4,5]);
+  for (const x of [.09,-.09,.09]) {
+    game.st.pos.x=x;
+    assert.deepEqual(hands(step(.05,false)),firstPair);
+    assert.deepEqual(hands(view()),firstPair,'the same frame can be sampled twice');
+  }
+  game.st.pos.x=.65;
+  const nearer=step(.05,false);
+  assert.deepEqual(hands(nearer),[0,1,2,3,6,7]);
+  assert.ok(byIndex(nearer,6)[4]<.15,'join gently after regaining both slots');
+  assert.equal(byIndex(nearer,6)[4],byIndex(nearer,7)[4]);
+  assert.ok(byIndex(sample(8),6)[4]>.99);
+  game.st.pos.x=0;
   const guests=Array.from({length:30},(_,i)=>actor(100+i,i%2));
   for (let i=0;i<guests.length;i+=2) {
     const [x,y]=guests.slice(i,i+2);

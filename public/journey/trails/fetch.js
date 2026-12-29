@@ -1,11 +1,19 @@
 import { decode } from './line.js';
 
+// Older WebViews can cancel fetch but lack throwIfAborted and reason.
+export function checkAbort(signal) {
+  if (!signal?.aborted) return;
+  if ('reason' in signal) throw signal.reason;
+  throw new DOMException('Aborted', 'AbortError');
+}
+
 async function load(file, signal) {
+  checkAbort(signal);
   const response = await fetch(new URL('../../data/trails/' + file + '.json', import.meta.url), { signal });
-  signal?.throwIfAborted();
+  checkAbort(signal);
   if (!response.ok) throw new Error('Missing survey');
   const data = await response.json();
-  signal?.throwIfAborted();
+  checkAbort(signal);
   if (data.version !== 1) {
     globalThis.dispatchEvent?.(new Event('koop:skew'));
     throw new Error('Incompatible survey');
@@ -38,12 +46,12 @@ export async function survey(row, signal) {
 export function surveyReader(signal) {
   let pack, id;
   return async row => {
-    signal?.throwIfAborted();
+    checkAbort(signal);
     if (!pack || id !== row.pack) {
       pack = await load('pack-' + row.pack, signal);
       id = row.pack;
     }
-    signal?.throwIfAborted();
+    checkAbort(signal);
     const raw = pack.paths?.[row.key];
     if (row.revision !== raw?.revision) {
       globalThis.dispatchEvent?.(new Event('koop:skew'));

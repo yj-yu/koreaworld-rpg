@@ -162,22 +162,62 @@ export function ferryCabin(make) {
 }
 /** a kit as small typed arrays for the graphics card */
 export function pack(G) {
-  const p = [], n = [], c = [], s = [], seen = new Map(), map = new Uint32Array(G.p.length / 3), r = (v, k) => Math.round(Math.max(-1, Math.min(1, v)) * k);
-  // one vertex for each different corner, in small whole numbers: about 2 MB instead of 3.5. Glow beyond 1 is cut to 1
-  for (let i = 0; i < map.length; i++) {
-    const N = [0, 1, 2].map(k => r(G.n[3 * i + k], 127)), C = [0, 1, 2].map(k => r(G.c[3 * i + k], 255)), U = [r(G.s[2 * i], 32767), r(G.s[2 * i + 1], 32767)], P = G.p.slice(3 * i, 3 * i + 3), key = P.map(v => Math.round(v * 2000)).join() + ',' + N + ',' + C + ',' + U;
-    let k = seen.get(key); if (k === undefined) { seen.set(key, k = seen.size); p.push(...P); n.push(...N, 0); c.push(...C); s.push(...U); }
-    map[i] = k;
+  const count = G.p.length / 3;
+  const map = new Uint32Array(count);
+  // A bucket holds the first matching corner plus one. Compare every rounded
+  // attribute on collision so seams in paint, shading and normals stay split.
+  let capacity = 1;
+  while (capacity < count * 2) capacity *= 2;
+  const slots = new Uint32Array(capacity), mask = capacity - 1;
+  const p = [], n = [], c = [], s = [];
+  const quantize = (v, scale) => Math.round(Math.max(-1, Math.min(1, v)) * scale);
+  const pos = v => Math.round(v * 2000);
+  for (let i = 0; i < count; i++) {
+    const j = 3 * i, t = 2 * i;
+    const x = pos(G.p[j]), y = pos(G.p[j + 1]), z = pos(G.p[j + 2]);
+    const nx = quantize(G.n[j], 127), ny = quantize(G.n[j + 1], 127), nz = quantize(G.n[j + 2], 127);
+    const r = quantize(G.c[j], 255), g = quantize(G.c[j + 1], 255), b = quantize(G.c[j + 2], 255);
+    const u = quantize(G.s[t], 32767), v = quantize(G.s[t + 1], 32767);
+    let slot = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & mask;
+    while (slots[slot]) {
+      const k = slots[slot] - 1, a = 3 * k;
+      if (pos(p[a]) === x && pos(p[a + 1]) === y && pos(p[a + 2]) === z &&
+          n[4 * k] === nx && n[4 * k + 1] === ny && n[4 * k + 2] === nz &&
+          c[a] === r && c[a + 1] === g && c[a + 2] === b &&
+          s[2 * k] === u && s[2 * k + 1] === v) break;
+      slot = (slot + 1) & mask;
+    }
+    if (!slots[slot]) {
+      slots[slot] = p.length / 3 + 1;
+      p.push(G.p[j], G.p[j + 1], G.p[j + 2]);
+      n.push(nx, ny, nz, 0);
+      c.push(r, g, b);
+      s.push(u, v);
+    }
+    map[i] = slots[slot] - 1;
   }
-  const I = G.i.map(i => map[i]);
-  return { p: new Float32Array(p), n: new Int8Array(n), c: new Uint8Array(c), s: new Int16Array(s), i: seen.size < 65536 ? new Uint16Array(I) : new Uint32Array(I) };
+  const indices = p.length / 3 < 65536 ? new Uint16Array(G.i.length) : new Uint32Array(G.i.length);
+  for (let i = 0; i < G.i.length; i++) indices[i] = map[G.i[i]];
+  return { p: new Float32Array(p), n: new Int8Array(n), c: new Uint8Array(c), s: new Int16Array(s), i: indices };
 }
 /** the model as plain arrays, built off the main thread (./coastal-ferry-worker.js) so that walking up to the ship does not stall a frame */
 export function packed(make) { const { G, glass, parts } = ferryCabin(make); return { ...pack(G), glass: new Float32Array(glass), parts }; }
-export function loadCabin(fine) {
-  return new Promise((ok, no) => {
-    const w = new Worker(new URL('./coastal-ferry-worker.js', import.meta.url), { type: 'module' });
-    w.onmessage = e => { w.terminate(); ok(e.data); }; w.onerror = e => { w.terminate(); no(e); }; w.postMessage(!!fine);
+export function loadCabin(fine, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const worker = new Worker(new URL('./coastal-ferry-worker.js', import.meta.url), { type: 'module' });
+    function finish(settle, value) {
+      signal?.removeEventListener('abort', abort);
+      worker.onmessage = worker.onerror = worker.onmessageerror = null;
+      worker.terminate();
+      settle(value);
+    }
+    const abort = () => finish(reject, signal.reason);
+    signal?.addEventListener('abort', abort, { once: true });
+    worker.onmessage = event => finish(resolve, event.data);
+    worker.onerror = worker.onmessageerror = error => finish(reject, error);
+    try { worker.postMessage(!!fine); }
+    catch (error) { finish(reject, error); }
   });
 }
 export function cabinGeo(THREE, D) {

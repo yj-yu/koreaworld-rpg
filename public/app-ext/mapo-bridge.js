@@ -1,14 +1,40 @@
+// Metres from the curved axis and above the deck. Physics and the near
+// fittings use this same raised strip, including its south taper.
+export const mapoPath = {
+  start: -45, walk: .14, cycle: .152, centre: 2.23, half: 1.04,
+  road: s => 19.78 + Math.min(4.5, Math.max(0, 10 - s) * .068),
+};
+
+// The north approach narrows. The parapet centre is .15 m from the edge
+// and its base is .21 m wide. Keep the red finish inside the base. Between
+// stations the contact surface follows the straight edges of the real mesh.
+const cycleEdgeAt=(s,e,edge)=>Math.min(edge(s,e,true)-.27,mapoPath.road(s)+mapoPath.centre+mapoPath.half);
+export function mapoCycleEdge(s,e,edge){
+  const a=Math.floor(s/5)*5, v=cycleEdgeAt(a,e,edge);
+  return s===a?v:v+(cycleEdgeAt(a+5,e,edge)-v)*(s-a)/5;
+}
+
+// The main deck shader uses channel 1 for automatic lane markings.
+// Channel centres are farther apart than twice the widest bridge.
+// Use metres along the deck and across each independently raised surface.
+export const ROAD_UV = 256;
+export const mapoLanes = { first: 3.52, step: 3.25, count: 5 };
+const surface = (channel,a,b,l,r,x,z) => {
+  const u=ROAD_UV*channel;
+  return [u+l,a,u+r,a,u+z,b,u+x,b];
+};
+
 // Both the game and the standalone viewer use the same station / crossfall
 // coordinates. Beam sections, bearings and pier stations are visual estimates.
-export function buildMapo(lamps,mapoEdge,point,grade,offset,quad,light) {
+export function buildMapo(lamps,mapoEdge,mapoPiers,point,grade,offset,quad,light) {
   const concrete=0xb5b1a7, steel=0x466884, zinc=0xc0c7ca, post=0x69757d;
   const P=(s,l,h)=>point(s,l,grade(s)+h);
-  function face(a,b,c,d,tone){quad(a,b,c,d,tone);}
+  function face(a,b,c,d,tone,uv){quad(a,b,c,d,tone,uv);}
   // Section corners run from left to right across the top, then back underneath.
-  function loft(a,b,color,caps=false){
+  function loft(a,b,color,caps=false,top){
     for(let i=0;i<a.length;i++){
       const j=(i+1)%a.length;
-      face(a[i],a[j],b[j],b[i],Array.isArray(color)?color[i]:color);
+      face(a[i],a[j],b[j],b[i],Array.isArray(color)?color[i]:color,i===0?top:null);
     }
     if(caps){
       face(a[3],a[2],a[1],a[0],color);
@@ -27,29 +53,39 @@ export function buildMapo(lamps,mapoEdge,point,grade,offset,quad,light) {
   for(const side of sides){
     const outside=s=>side*mapoEdge(s,side,true);
     const inside=s=>side*mapoEdge(s,side);
-    const road=s=>side*(19.78+Math.min(4.5,Math.max(0,10-s)*.068));
-    const lane=(s,k)=>side*(3.52+3.25*k);
+    const road=s=>side*mapoPath.road(s);
+    const lane=(s,k)=>side*(mapoLanes.first+mapoLanes.step*k);
+    const low=side<0?outside:inside, high=side<0?inside:outside;
+    const width=s=>Math.abs(outside(s)-road(s));
     for(let i=1;i<chain.length;i++){
       const a=chain[i-1],b=chain[i];
       const section=s=>{
         const inner=inside(s),outer=outside(s);
         return rect(s,(inner+outer)/2,-.21,Math.abs(outer-inner),.42);
       };
-      loft(section(a),section(b),[0x5b5a58,concrete,0x777974,concrete]);
-      const strip=(l,r,x,z,y,c)=>face(P(a,l,y),P(a,r,y),P(b,z,y),P(b,x,y),c);
+      loft(section(a),section(b),[0x5b5a58,concrete,0x777974,concrete],false,
+        surface(2,a,b,low(a),high(a),low(b),high(b)));
+      const strip=(l,r,x,z,y,c,uv)=>face(P(a,l,y),P(a,r,y),P(b,z,y),P(b,x,y),c,uv);
       const curb=(s,l,w,h)=>rect(s,l,h/2,w,h);
-      const walk=s=>curb(s,(outside(s)+road(s))/2,Math.abs(outside(s)-road(s)),.14);
+      const walk=s=>curb(s,(outside(s)+road(s))/2,Math.abs(outside(s)-road(s)),mapoPath.walk);
       // Side roads diverge across the outer lanes before the riverside footway begins.
-      const open=a< -45;
-      if(!open)loft(walk(a),walk(b),[0xb5aba0,concrete,0x777a79,concrete]);
-      const path=s=>road(s)+side*2.23;
-      if(!open)strip(path(a)-1.04,path(a)+1.04,path(b)-1.04,path(b)+1.04,.152,0xad5d55);
-      for(const k of [0,5]){
-        if(open&&k===5)continue;
+      const open=a<mapoPath.start;
+      if(!open)loft(walk(a),walk(b),[0xb5aba0,concrete,0x777a79,concrete],false,
+        surface(3,a,b,side<0?width(a):0,side<0?0:width(a),side<0?width(b):0,side<0?0:width(b)));
+      const path=s=>road(s)+side*mapoPath.centre, half=mapoPath.half;
+      if(!open){
+        const x=path(a),z=path(b);
+        const ea=mapoCycleEdge(a,side,mapoEdge)-Math.abs(x);
+        const eb=mapoCycleEdge(b,side,mapoEdge)-Math.abs(z);
+        const l=side<0?-ea:-half, r=side<0?half:ea, u=side<0?-eb:-half, v=side<0?half:eb;
+        strip(x+l,x+r,z+u,z+v,mapoPath.cycle,0xad5d55,surface(4,a,b,l,r,u,v));
+      }
+      for(const k of [0,mapoLanes.count]){
+        if(open&&k===mapoLanes.count)continue;
         const u=lane(a,k),v=lane(b,k);
         strip(u-.078,u+.078,v-.078,v+.078,.024,k?0xfaf5dc:0xe3aa40);
       }
-      for(let k=1;k<5;k++){
+      for(let k=1;k<mapoLanes.count;k++){
         const u=lane(a,k),v=lane(b,k),start=Math.floor(a/15)*15;
         if(a-start<5)strip(u-.078,u+.078,v-.078,v+.078,.025,0xeeeae1);
       }
@@ -95,7 +131,7 @@ export function buildMapo(lamps,mapoEdge,point,grade,offset,quad,light) {
       }
     }
     // Four longitudinal steel girders per deck. Keep the centre slot open.
-    const girder=(s,k)=>inside(s)+side*(2.38+k*5.26);
+    const girder=(s,k)=>mapoPiers.girderAt(mapoEdge,s,side,k);
     for(let a=-120;a<1448;a+=15){
       const b=Math.min(a+15,1448);
       for(let k=0;k<4;k++){
@@ -108,30 +144,31 @@ export function buildMapo(lamps,mapoEdge,point,grade,offset,quad,light) {
       box(a,a+.24,girder(a,1.5),-1.26,16.3,1.24,0x445c6e);
     }
     // Shallow flares above the three shafts and dark bearing pads.
-    function shaft(s,l,bottom,top,r,R){
+    function shaft(s,l,bottom,top,r,R,lo=1.999,hi=1){
       const ring=(y,w)=>Array.from({length:12},(_,i)=>{
         const t=i*Math.PI/6;
         return point(s+w*Math.sin(t),l+w*Math.cos(t),y);
       });
-      const A=ring(bottom,r),B=ring(top,R);
+      // Unroll the twelve faces. Negative UV pairs mark side walls
+      // even where a flare is shallow enough to look like a cap to the shader.
+      const A=ring(bottom,r),B=ring(top,R),step=2*r*Math.sin(Math.PI/12);
       for(let i=0;i<12;i++){
         const j=(i+1)%12;
-        face(A[i],A[j],B[j],B[i],i%3?0xb1ada4:0xa9a69e);
+        const u=-1-i*step,v=u-step;
+        face(A[i],A[j],B[j],B[i],i%3?0xb1ada4:0xa9a69e,[u,-lo,v,-lo,v,-hi,u,-hi]);
       }
     }
-    const stations=[-26,12,55];
-    for(let i=1;i<=20;i++)stations.push(55+52.5*i);
-    stations.push(1156,1208,1320,1390);
-    for(const s of stations){
-      const mid=girder(s,1.5),y=grade(s);
-      const dry=s<61||s>1120;
-      box(s-1.52,s+1.52,mid,-3.15,20.5,1.41,concrete);
+    const m=mapoPiers;
+    for(const s of m.stations){
+      const mid=m.centre(mapoEdge,s,side),y=grade(s);
+      const dry=!m.wet(s);
+      box(s-m.capDepth,s+m.capDepth,mid,-m.capDrop,m.capWidth,m.capHeight,concrete);
       box(s-1.65,s+1.65,mid,-2.54,20.94,.21,0xd0cec6);
       for(let k=0;k<4;k++)box(s-.57,s+.57,girder(s,k),-2.324,1.32,.25,0x3c4446);
-      for(const delta of [-6.65,0,6.65]){
+      for(const delta of m.columns){
         const l=mid+delta;
-        shaft(s,l,dry?2:2.9,y-4.6,1.17,1.17);
-        shaft(s,l,y-4.6,y-3.8,1.17,2.03);
+        shaft(s,l,dry?2:2.9,y-4.6,m.radius,m.radius,1.999,1.06);
+        shaft(s,l,y-4.6,y-3.8,m.radius,m.flare,1.06,1);
         if(!dry)shaft(s,l,2.6,4.1,1.68,1.5);
       }
       if(dry && s>=0 && s<61){
@@ -140,19 +177,19 @@ export function buildMapo(lamps,mapoEdge,point,grade,offset,quad,light) {
           for(const off of [-1.54,1.54])
             box(s+off-.04,s+off+.04,l,-3.08,.115,.94,0x86877e);
         }
-        for(const delta of [-6.65,0,6.65]){
+        for(const delta of m.columns){
           const l=mid+delta;
           for(const sign of [-1,1]){
-            const t=s+sign*1.17;
+            const t=s+sign*m.radius;
             for(let j=-2;j<=2;j++)
               box(t-.045,t+.045,l+j*.18,-6.25,.105,2.55,0x797b73);
           }
         }
       }
-      if(!dry)box(s-2,s+2,mid,3.47-y,17.5,.91,0x716e63);
+      if(!dry)box(s-m.footDepth,s+m.footDepth,mid,m.footY-y,m.footWidth,m.footHeight,0x716e63);
     }
-    for(const s of [-75,0,106,211,316,421,526,631,736,841,946,1051,1156,1261]){
-      box(s,s+.16,(inside(s)+road(s))/2,.019,Math.abs(road(s)-inside(s)),.026,0x424449);
+    for(const s of m.joints){
+      box(s,s+m.jointLength,(inside(s)+road(s))/2,.019,Math.abs(road(s)-inside(s)),.026,0x424449);
     }
   }
   // Measured stations on both sides of the median and at the kerbs.

@@ -1,4 +1,4 @@
-// A handset or flyer is a street prop. Read the shared shape and grip
+// For handheld props read the shared shape and grip
 // definitions, never the player's screen, photographs, contacts or messages.
 import * as THREE from 'three';
 import { createProps,shapeOf } from '../../../public/people/props.js';
@@ -9,21 +9,23 @@ export const holdsPhone=name=>name==='phone' || name==='photo' || name==='selfie
 
 // One immutable, session-local mesh for all wearers, in UE centimetres.
 export function handsetTable(session,kind='phone') {
-  if (kind!=='phone' && kind!=='flyer') throw Error('Invalid hand prop');
+  if (kind!=='phone' && kind!=='flyer' && kind!=='skewer') throw Error('Invalid hand prop');
   const {position:p,normal:n,color:c,index:tri}=shapeOf(kind);
   const count=p.length/3,end=16+count*28;
   if (!session || count>2048 || count<3 || n.length!==p.length || p.length!==c.length ||
       !tri.length || tri.length>8192 || tri.length%3) throw Error('Invalid handset');
   const bytes=Buffer.alloc(end+tri.length*2);
-  bytes.write(kind==='phone'?'KHP1':'KFL1');
+  bytes.write(kind==='phone'?'KHP1':kind==='flyer'?'KFL1':'KSK1');
   bytes.writeUInt32LE(session,4);
   bytes.writeUInt32LE(count,8);
   bytes.writeUInt32LE(tri.length,12);
+  // Paper or the food surface on the skewer, matching people/props.js.
+  const roughness=kind==='phone'?96:Math.round(255*(kind==='flyer'?.85:.35));
   for (let j=0,i=16;j<p.length;j+=3,i+=28) {
     const v=[-p[j+2]*100,p[j]*100,p[j+1]*100,-n[j+2],n[j],n[j+1]];
     for (let k=0;k<6;k++) bytes.writeFloatLE(v[k],i+k*4);
     for (let k=0;k<3;k++) bytes[i+24+k]=Math.round(Math.min(1,Math.max(0,c[j+k]))*255);
-    bytes[i+27]=kind==='phone'?96:Math.round(.85*255); // PAPER in people/props.js
+    bytes[i+27]=roughness;
   }
   // Preserve the authored winding through the same conversion as unreal.mjs.
   for (let j=0;j<tri.length;j++) bytes.writeUInt16LE(tri[j],end+2*j);
@@ -113,6 +115,13 @@ export function grip(body,bones,scale,kind='phone') {
       // Interpolate the whole turn from the relaxed grip. A second
       // interpolation from the turning wrist can reverse mid-reach.
       q.copy(relaxed).slerp(turn.setFromRotationMatrix(basis),w);
+    }
+    if (kind==='skewer' && contact.width!==contact.height) {
+      // OnCrowd widens the hand and mouth but keeps the stick rigid.
+      // Align its axis with their separation after that scaling.
+      f.copy(up).applyQuaternion(q);
+      target.set(f.x*contact.width,f.y*contact.height,f.z*contact.width).normalize();
+      q.premultiply(turn.setFromUnitVectors(f,target));
     }
     if (contact?.tips) {
       // The attachment follows the person's scale. The free end of
