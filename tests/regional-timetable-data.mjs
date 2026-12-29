@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { bake, present } from '../scripts/bake-regional-trains.mjs';
 import { compact, dayMask, delayQuantiles, weekdayOf } from '../scripts/regional-trains/read-timetable.mjs';
 import { anchors, bridgeGaps, buildGraph, Heap, route, toXZ } from '../scripts/regional-trains/rail-graph.mjs';
+import { createRouter } from '../scripts/regional-trains/pick-route.mjs';
 import { cutTrain, simplify, TILE } from '../scripts/regional-trains/cut-tiles.mjs';
 import { decodeTile } from '../public/props-ext/timetable/store.js';
 
@@ -44,6 +45,21 @@ assert.equal(compact({ type: 'KTX', number: '1', runs: [], timetables: [{ id: 't
   const A = anchors(g, ...toXZ(127, 37)), B = anchors(g, ...toXZ(127.1, 36.8)), fast = route(g, A, B), slow = route(g, A, B, t => (t === 'hsOnly' ? 0 : 1));
   assert.ok(fast.L < slow.L && fast.sec < slow.sec, 'only the high speed line is short'); const C = anchors(g, ...toXZ(127.1, 36.7));
   assert.equal(route(g, A, C), null); assert.ok(bridgeGaps(g) > 0); assert.ok(route(g, A, C), 'the 2 km gap is bridged');
+}
+// A short, connected track near one station is not a 20 km route to the next.
+// A modest offset at the end of the mapped track must still work.
+{
+  const graph = buildGraph([{ tier: 'main', coords: [[127, 37], [127, 36.98]] }]);
+  const router = createRouter(graph, [['A', 37, 127], ['B', 36.97, 127], ['C', 36.8, 127]]);
+  const local = router.leg(1, 0, 1, 5);
+  assert.ok(!local.straight && local.L > 0);
+  for (const [a, b] of [[0, 2], [2, 0]]) {
+    const leg = router.leg(1, a, b, 17);
+    assert.ok(leg.straight, 'do not attach a distant station to the last nearby track');
+    const { parts, gaps } = cutTrain([{ ...leg, dep: 574, arr: 591 }]);
+    assert.equal(parts.length, 0);
+    assert.ok(gaps.size > 0);
+  }
 }
 assert.deepEqual(simplify([[0, 0], [50, 3], [100, 0], [100, 80]]), [[0, 0], [100, 0], [100, 80]]);
 { const { parts, gaps } = cutTrain([{ pts: [[100, 100], [TILE * 2 + 100, 100]], dep: 0, arr: 20 }, { pts: [[TILE * 2 + 100, 100], [TILE * 3 + 100, 100]], dep: 21, arr: 31, straight: true }]); assert.deepEqual(parts.map(p => p.key), ['0_0', '1_0', '2_0']); assert.ok(gaps.has('2_0') && gaps.has('3_0')); for (let i = 1; i < 3; i++) assert.ok(Math.abs(parts[i].t0 - parts[i - 1].t1) < 1e-6); }
