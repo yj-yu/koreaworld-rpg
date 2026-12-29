@@ -80,10 +80,13 @@ const start = lines.findIndex(l => l.includes("const L = ui.rc?.[g1 < 13 && g2 <
 assert.ok(start > 0, 'missing pair greeting');
 const end = lines.indexOf('    }', start);
 assert.ok(end > start);
-const pair = new Function('ui', 'curDia', 'g1', 'g2', 'ph', 'a', 'b', 'simT', 'g', lines.slice(start, end).join('\n'));
+// A matched cast greeting continues the outer loop. Execute one iteration,
+// including the speaker selection and the original dialect fallback.
+const pair = new Function('ui', 'curDia', 'g1', 'g2', 'ph', 'a', 'b', 'simT', 'g', 'kn', 'sim',
+  'do {\n' + lines.slice(start, end).join('\n') + '\n} while (false)');
 const pg = (dia, g1, g2) => Array.from({ length: 100 }, (_, ph) => {
   const a = { hs0: ph }, b = { hs0: 2 }, g = {};
-  pair({ rc }, dia, g1, g2, ph, a, b, 10, g);
+  pair({ rc }, dia, g1, g2, ph, a, b, 10, g, false, { greet: () => assert.fail('unrelated pair') });
   assert.equal(g.first, ph & 1 ? a : b);
   assert.equal(g.until, 12.4);
   assert.equal(g.first.gm, g.until);
@@ -94,6 +97,24 @@ const pg = (dia, g1, g2) => Array.from({ length: 100 }, (_, ph) => {
 assert.equal(pg(busan, 40, 70).filter(l => gs.has(l)).length, 50);
 assert.ok(!pg(busan, 9, 10).some(l => allD.has(l)) && pg(busan, 9, 10).every(l => rc.pk.includes(l)));
 assert.ok(pg(null, 40, 70).every(l => rc.p.includes(l)), 'Seoul pairs unchanged');
+for (const accepted of [false, true]) {
+  const a = { hs0: 3 }, b = { hs0: 2 }, g = { a, b };
+  let calls = 0;
+  pair({ rc }, busan, 40, 70, 3, a, b, 10, g, true, {
+    greet(current, now) {
+      calls++;
+      assert.equal(current, g);
+      assert.equal(current.first, a);
+      assert.equal(now, 10);
+      if (accepted) a.gl = current.line = 'cast';
+      return accepted;
+    }
+  });
+  assert.equal(calls, 1);
+  assert.equal(g.line, accepted ? 'cast' : busan.lines[3 % busan.lines.length][0]);
+  assert.equal(a.gl, g.line);
+  assert.equal(b.gl, undefined);
+}
 
 // 4. 영어 화면: 말씨 줄은 이미 풀이가 있음
 const en = JSON.parse(rd('public/i18n/en.json'));
