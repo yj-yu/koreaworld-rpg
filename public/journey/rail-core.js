@@ -1,6 +1,6 @@
 // 지방 철도 여행 카드,철도 여행자 도장 판정 (DOM 없음, node 테스트 가능)
 // data: rail-data.js 의 RAIL_DATA(역, 노선, 초 단위 누적 추정 시간), toXZ(lat, lon) → [x, z], saved: 도장 저장 객체(.rail 을 씀)
-// trip: 역에서 출발하면 직행 또는 환승 한 번. 역 밖에서는 기존 직행 노선 추정만 적용.
+// trip: 직행 또는 환승 한 번. 역 밖에서는 40 km 안의 직행 출발역을 우선한다.
 // stamp(x, z): 역 250 m 안에 처음 오면 그 역 도장, 노선 완성, 전체 완성
 import { planRailTrip } from './rail-route.js';
 import { eachRailPoint } from './rail-points.js';
@@ -78,8 +78,32 @@ export function createRailCore(data, toXZ, saved) {
     if (origin) return planRailTrip(origin, b, data);
     let best = null, bd = Infinity;
     for (const l of b.lines) for (const a of l.st) if (a !== b) { const d = d2(a, fx, fz); if (d < bd) { bd = d; best = a; } }
-    if (!best || bd > FROM_MAX ** 2) return null;
-    return planRailTrip(best, b, data);
+    if (best && bd <= FROM_MAX ** 2) return planRailTrip(best, b, data);
+
+    // No nearby direct departure. Search only nearby exits for a feeder
+    // sharing a station with a destination line. Keep the same access limit
+    // even when the nearest station has no usable connection.
+    let boarding = null, distance = FROM_MAX ** 2;
+    for (let i = lowerBound(fx - FROM_MAX); i < byX.length && byX[i].x <= fx + FROM_MAX; i++) {
+      const candidate = byX[i];
+      if (candidate.station || candidate === b) continue;
+      const d = d2(candidate, fx, fz);
+      if (d > distance || (d === distance && boarding && candidate.i > boarding.i)) continue;
+      if (!connects(candidate, b)) continue;
+      boarding = candidate;
+      distance = d;
+    }
+    return boarding && planRailTrip(boarding, b, data);
+  }
+
+  // Check reachability without building cards or a persistent reverse index.
+  // Only the winning origin needs timing and interchange selection.
+  function connects(a, b) {
+    for (const left of a.lines) for (const stop of left.st) {
+      if (stop.lines.length < 2) continue;
+      for (const right of b.lines) if (stop.lines.includes(right)) return true;
+    }
+    return false;
   }
 
   function tally(list) {
