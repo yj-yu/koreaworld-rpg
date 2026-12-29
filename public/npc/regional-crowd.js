@@ -252,6 +252,9 @@ export function promChains(lines, tx, tz, cs, ok, y) {
             const u = [0]; for (let i = 2; i < cur.length; i += 2) u.push(u.at(-1) + Math.hypot(cur[i] - cur[i - 2], cur[i + 1] - cur[i - 1]));
             // [BLDG-B] hill: a trail of public/props/hill-walks.json (HILL_K); plain: a village lane of village-walks.json (no promenade weight)
             out.push({ p: cur, u, l: u.at(-1), y0: ln.Y ? cy[0] : y(cur[0], cur[1]), y1: ln.Y ? cy.at(-1) : y(cur.at(-2), cur.at(-1)), x: mx, z: mz, ...(ln.hill ? { hill: 1 } : {}), ...(ln.plain ? { plain: 1 } : {}), ...(ln.beach ? { beach: 1 } : {}), ...(ln.beach && d > 1 ? { sand: 1 } : {}), ...(ln.Y ? { wall: 1, wy: cy } : {}) });
+            // Only the beach and seafront surveys specify a sea-facing
+            // side. Other lines also use water to space their lanes.
+            if ((ln.beach || ln.seafront) && Math.abs(ln.water) === 1) out.at(-1).seaSide = ln.water;
           }
         }
         cur = []; cl = 0; cy = [];

@@ -58,7 +58,13 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
       case 'errand_shop': return 'errand';
       case 'cafe_break': return 'cafe';
       case 'social_chat': return 'visit';
-      case 'night_fountain': case 'park_leisure': return 'walk';
+      case 'night_fountain': return 'walk';
+      case 'park_leisure':
+        if (street && a.ch?.seaSide && a.pts===a.ch.p && !a._np && !a.st && !a.ph) {
+          if (!(a.wt>0)) return 'seaside';
+          if (Number.isFinite(a.restYaw)) return 'seaRest';
+        }
+        return 'walk';
       case 'rain_shelter': return 'shelter';
       case 'exercise_run': return 'run';
       case 'dog_walk': return 'dog';
@@ -223,7 +229,7 @@ export function sense(limit,calendar=globalThis.__koopDetail?.calendar,
         }
       }
       const need=calendar.dailyNeeds && condition(n,person,now);
-      if (need && !(need==='hungry' && row.doing==='snack') && !(need==='tired' && row.doing==='bench')) {
+      if (need && !(need==='hungry' && row.doing==='snack') && !(need==='tired' && (row.doing==='bench' || row.doing==='seaRest'))) {
         row.need=need;
         row.cue??=need;
       }

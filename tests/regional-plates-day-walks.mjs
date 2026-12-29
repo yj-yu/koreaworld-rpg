@@ -43,6 +43,18 @@ import * as M from '../public/npc/regional-crowd.js';
   console.log('[PASS] 1. pickRoadAhead: the road ahead when none crosses the arm, crossing roads first, 30 m, skip list, no tile');
 }
 
+// Lane spacing also uses water on inland lines. Only a beach or
+// seafront marks a side that residents may look towards at a stop.
+for (const water of [-1, 1]) {
+  for (const tag of ['seafront','beach','hill','plain','']) {
+    const line = { P:[[60,60],[120,60]], water, ...(tag ? { [tag]:1 } : {}) };
+    const lanes = M.promChains([line], 0, 0, 500, () => true, () => 0);
+    assert.ok(lanes.length);
+    for (const lane of lanes) assert.equal(lane.seaSide,
+      tag === 'seafront' || tag === 'beach' ? water : undefined);
+  }
+}
+
 // 2) Odongdo by day
 {
   const O = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8')).origin, toXZ = (la, lo) => [(lo - O.lon) * O.kx, (O.lat - la) * O.kz];
@@ -61,6 +73,8 @@ import * as M from '../public/npc/regional-crowd.js';
   let day = 0;
   for (const [name, R] of Object.entries(out)) {
     assert.ok(R['3 14'].in80 >= 2, `${name}: ${R['3 14'].in80} within 80 m at 14:00`);
+    assert.ok(R['3 14'].shore && R['3 14'].leisure, `${name}: off-duty walkers on the seafront`);
+    assert.equal(R['3 14'].idleHome, 0, `${name}: no resting at home while strolling on the coast`);
     assert.ok(R['3 20'].in80 >= 3, `${name}: ${R['3 20'].in80} within 80 m at 20:00`);
     assert.ok(R['3 23'].in80 <= 3, `${name}: quiet at 23:00`);
     day += R['3 14'].people;

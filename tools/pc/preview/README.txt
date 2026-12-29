@@ -5,7 +5,9 @@ KO-OP @VERSION@   |   서울 오프라인 체험판 @BUILD@
 1. KO-OP 앱에서 기본 파일과 서울 건물을 끝까지 받으세요. 게임을 닫고 이 압축 파일을 새 폴더에 모두 푸세요. 앱과 체험판은 같은 운영체제 계정에서 실행하세요.
 2. Windows는 Start.cmd를 여세요. Mac은 응용 프로그램에 KO-OP를 복사한 뒤 Start.command를 여세요. Linux는 풀어 놓은 폴더 옆에 실행 권한이 있는 AppImage를 두고 폴더에서 sh Start.command를 실행하세요. AppImage 경로를 첫 번째 인수로 줄 수도 있습니다.
 3. 처음에는 파일을 확인하느라 기다릴 수 있습니다. 창을 닫지 마세요. 기본 설치 위치에서 KO-OP를 찾고 앱에 포함된 Node로 prepare.cjs를 실행한 뒤 별도 프로필에서 게임을 시작합니다. 관리 권한이나 웹 서버는 필요하지 않습니다.
-4. 평소 아이콘은 공개판으로 연결됩니다. 체험판을 다시 열려면 같은 시작 파일을 사용하세요. 공개판과 달리 이 버전은 자동으로 업데이트되지 않습니다. 다른 지역, 멀티플레이와 추가 다운로드는 체험 범위에 포함되지 않습니다.
+4. 기존 아이콘은 공개판을 엽니다. 이 체험판은 위 시작 파일로 다시 여세요. 업데이트와 멀티플레이, 추가 다운로드는 공개판에서 이용하세요.
+
+다른 지역도 여행하려면 먼저 평소 앱에서 보기 > 게임 파일을 열고 해당 지역을 받으세요. 예를 들어 여수는 광주, 전라에 있습니다. 지역 탐색 자료도 받으면 지역 검색에 쓸 수 있습니다. 앱을 종료하고 체험판을 열면 방문할 때 필요한 자료만 확인합니다. 이 버전과 크기와 내용이 일치하는 파일을 읽어 쓰며, 다른 지역을 체험판 폴더에 복사하지 않습니다. 자료가 없거나 달라진 곳은 일부 지형이나 건물이 안 보일 수 있습니다.
 
 체험판은 공개판 @BASE@의 기본 파일과 서울 건물을 기준으로 합니다. reserve.gz가 들어 있으면 공개판 업데이트로 사라진 스크립트와 표, 서울 지역 지도 조각을 처음 실행할 때 자동으로 복구합니다. 3D 모델이나 다른 지형 파일도 바뀌어 파일이 부족하면 평소 앱을 사용하고 호환되는 새 체험판을 받으세요. 기존 게임 파일을 지울 필요가 없습니다.
 
@@ -22,7 +24,9 @@ The ordinary KO-OP shortcut still opens the public game. This optional test uses
 1. In KO-OP, finish downloading Base game and Seoul landmarks. Quit the game. Extract the entire archive into a new folder. Use the same OS account for both.
 2. On Windows open Start.cmd. On Mac put KO-OP in Applications and open Start.command. On Linux put the executable AppImage beside the extracted folder and run sh Start.command in the folder. You may also pass the AppImage path as the first argument.
 3. Leave the window open for the first file check. The launcher looks for the default installation, uses the app's Node runtime to run prepare.cjs and starts KO-OP with a separate profile. No administrator access or web server is required.
-4. Use the same launcher to play this snapshot again. It stays on one version. Use the normal app for updates, other regions, multiplayer and additional downloads.
+4. Reopen this snapshot with the same launcher. Use the normal game for updates, multiplayer and additional downloads.
+
+To travel farther, open View > Game files in the normal app and finish downloading the desired region. For Yeosu choose Gwangju and Jeolla. Add Regional explorer for regional search. Quit the app, then reopen the preview. As you travel, it reads matching files from the installed packs after verifying their sizes and content. Other regions take no extra space in the preview folder. Missing or changed files may leave areas or buildings unavailable.
 
 This kit uses the base game and Seoul from public builds @BASE@. A kit with reserve.gz can restore missing scripts, tables and Seoul map tiles at first launch after a public update. If 3D models or other terrain files have also changed, use the regular app and a matching kit. Keep your installation.
 

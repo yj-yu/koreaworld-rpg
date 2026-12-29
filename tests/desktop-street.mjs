@@ -359,6 +359,16 @@ console.log('[PASS] Installed street worker, bilingual witnesses, native parity,
   advance(2.5);assert.ok(lids.at(-1)>0 && lids.at(-1)<lids[0]);
   assert.deepEqual(face.uMood2,[0,0,0,0]);
   p.tell=tellBefore;
+  const coast=[0,0,6,0,12,0];
+  Object.assign(actor,{wt:4,activity:'park_leisure',ch:{p:coast,seaSide:-1},pts:coast,restYaw:0});
+  detail.minds.set(id,{cue:'seaRest'});
+  advance();advance(.74);
+  assert.ok(Math.abs(bones.Head.quaternion.y)>.015);
+  assert.equal(actor.restYaw,0,'the shared walker owns the body turn');
+  actor.wt=0;advance();assert.equal(bones.Head.quaternion.y,0,'leave the view on the first moving frame');
+  actor.wt=1;actor.ph=1;advance();assert.equal(bones.Head.quaternion.y,0);
+  for (const k of ['wt','activity','ch','pts','restYaw','ph']) delete actor[k];
+  assert.deepEqual(actor,before);
   detail.minds.set(id,{cue:'hurry'});
   Object.assign(actor,{_rush:true,gaitMode:2,_clear:1.4});
   advance();advance(.65);

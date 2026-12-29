@@ -90,6 +90,33 @@ const exists = name => fs.stat(name).then(() => true, () => false);
   assert.equal(read().hobby,undefined);
   console.log('[PASS] Conversation card hobby selector, bilingual interests, changing partners and older packs');
 }
+{
+  const path=[0,0,4,0,9,0];
+  const p={npc:{uuid:'shore'},x:0,y:0,z:0,activity:'park_leisure',pts:path,ch:{p:path,seaSide:1}};
+  const g={hour:13,st:{pos:p},npc:{active:[],crowd:[p],talkingTo:'shore'}};
+  const memory=streetMemory({count:1,hot:2,cold:2});
+  const read=()=>sense(1,{},g,null);
+  const sample=async()=>(await memory.sample(read()))[0];
+  const now=await sample();
+  assert.equal(now.facts.doing,'seaside');
+  assert.match(residentReply(now,'What are you doing right now?',true),/seafront/);
+  assert.match(turn({actor:'1',facts:now.facts},'지금 뭐 하세요?',true).direct,/바닷가를 따라/);
+  Object.assign(p,{wt:4,restYaw:0});
+  const pause=await sample();
+  assert.equal(pause.cue,'seaRest');
+  assert.match(pause.current[0],/잠깐 쉬/);
+  assert.match(pause.previous[1],/seafront/);
+  p.wt=0;
+  assert.match((await sample()).previous[0],/잠깐 쉬었/);
+  p.wt=2;
+  for (const [key,value] of [['xg',1],['_np',{}],['ph',1],['st',{rest:1}],['gesture','phone']]) {
+    p[key]=value;assert.notEqual(read().people[0].doing,'seaRest');delete p[key];
+  }
+  p.wt=0;p.pts=path.slice();assert.equal(read().people[0].doing,'walk');
+  p.pts=path;delete p.ch.seaSide;assert.equal(read().people[0].doing,'walk');
+  p.ch.seaSide=-1;p.activity='commute_transit';assert.notEqual(read().people[0].doing,'seaside');
+  console.log('[PASS] Seafront walk, actual pause, earlier stop and higher priority actions');
+}
 // A tiny model can repeat the previous line, change subject to lunch or
 // swap speakers. Test the same public question path with no model download.
 for (const ko of [true,false]) {

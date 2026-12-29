@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import cache from '../apps/desktop/files.js';
+import { desktopFiles } from '../apps/desktop/play.js';
 import { buildPreview } from '../tools/pc/desktop-preview.mjs';
 import setup from '../tools/pc/preview/prepare.cjs';
 
@@ -17,9 +18,11 @@ try {
   const body = 'already on disk', html = 'first view', key = cache.digest(body);
   const store = (g,h) => join(g,'store',h.slice(0,2),h);
   const file = (name,s,pack=0) => ['file',name,cache.digest(s),Buffer.byteLength(s),pack].join('\t');
+  const large=Buffer.alloc(1024*1024+37,23);
   const list = (version,entry) => [
     'build\t'+version,'pack\tbase\t1\t기본\tBase','pack\tseoul\t1\t서울\tSeoul','pack\tnorth\t0\t북부\tNorth',
-    file('index.html',entry),file('world.json',body),file('twice.json',body,1),file('another.glb',version,2),''
+    file('index.html',entry),file('world.json',body),file('twice.json',body,1),file('another.glb',version,2),
+    file('korea/demo.bin',large,2),file('other.bin',large,2),''
   ].join('\n');
   fs.mkdirSync(dist);
   fs.mkdirSync(join(live,'store',key.slice(0,2)),{recursive:true});
@@ -77,6 +80,48 @@ try {
   assert.equal((await play.home()).build,'trial1');
   for (const name of ['world.json','twice.json'])
     assert.equal((await play.answer(base+name)).bytes.toString(),body);
+  // A fixed preview may read additional places as they are visited.
+  // Do not select a pack, copy a region, or trust bytes just by length.
+  const ext=cache.digest(large), cachePath=store(live,ext);
+  let remote=0;
+  const request=async()=>{ remote++; return {status:404,bytes:Buffer.alloc(0)}; };
+  const preview=desktopFiles({dir:game,base,request});
+  preview.prime();
+  assert.equal((await preview.answer(base+'?server=off',true)).bytes.toString(),html);
+  await preview.files.ready;
+  const tile=()=>preview.answer(base+'korea/demo.bin?v='+ext.slice(0,10));
+  assert.equal((await tile()).status,404);
+  fs.mkdirSync(dirname(cachePath),{recursive:true});
+  fs.writeFileSync(cachePath,Buffer.alloc(large.length));
+  assert.equal((await tile()).status,404);
+  fs.writeFileSync(cachePath,large);
+  const [a,b]=await Promise.all([tile(),preview.answer(base+'other.bin')]);
+  assert.deepEqual(a.bytes,large);
+  assert.equal(a.bytes,b.bytes,'one read per content key');
+  assert.equal(b.name,'other.bin');
+  assert.equal(await preview.answer(base+'other.bin?v=ffffffffff'),null);
+  assert.equal(await preview.answer(base+'my-save'),null);
+  assert.equal(remote,0,'no network check, including navigation');
+  assert.ok(!fs.existsSync(store(game,ext)));
+  assert.equal(preview.files.state().packs[2].want,false);
+  assert.equal(preview.files.state().packs[2].haveFiles,0);
+  // The ordinary game still checks the live version. Neither its
+  // catalog nor its local selection is changed by the test window.
+  const publicBase='https://example.org/';
+  const regular=desktopFiles({dir:game,base:publicBase,request});
+  await regular.files.ready;
+  assert.equal((await regular.answer(publicBase+'other.bin')).status,404);
+  assert.equal(remote,1);
+  fs.unlinkSync(cachePath);
+  assert.equal((await tile()).bytes,a.bytes,'re-use the bounded memory entry');
+  assert.equal(fs.readFileSync(join(live,'my-save'),'utf8'),'unchanged');
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(game,'packs.json'))),['base','seoul']);
+  const legacy=store(join(data,'koop-desktop','game'),cache.digest('trial1'));
+  fs.mkdirSync(dirname(legacy),{recursive:true});
+  fs.writeFileSync(legacy,'trial1');
+  assert.equal((await preview.answer(base+'another.glb')).bytes.toString(),'trial1');
+  assert.ok(!fs.existsSync(store(game,cache.digest('trial1'))));
+  console.log('[PASS] PC offline regional reads, version keys, coalescing, integrity and isolation');
   // An update removed old code, a table and a Seoul map cell from the
   // installed game. Recover only those files and reuse the installed model.
   const kit=join(dir,'for later'), home=join(dir,'a later player');

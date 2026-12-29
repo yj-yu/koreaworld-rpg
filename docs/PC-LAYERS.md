@@ -146,6 +146,13 @@
 - 가까운 시민이 피곤해 고개를 숙일 때 Full과 Ultra에서는 눈꺼풀도 조금 내려간다. 공용 일과에 따른 피로 신호와 기존 자세 보간을 그대로 사용한다. 눈을 감은 동작, 대화와 횡단 상황이 우선이다. `residents.js`가 얼굴을 전송한 직후 원래 값을 복원한다. 별도 타이머나 두 번째 전송을 추가하지 않는다.
 - 모델 설치 후 F8에서 플레이어가 직접 첫 글자를 입력하면 모델의 종류만 `prepare`로 보낸다. 가용 메모리가 모델 크기 두 배와 512 MiB의 합 이상이면 파일을 검증하고 CPU 엔진을 준비한다. 준비 중 전송하면 같은 검증과 엔진을 쓴다. 질문을 제출할 때까지 추론 요청을 보내지 않는다. 질문 없이 30초가 지나거나 대화를 지우거나 창을 닫으면 해제한다. 바로 묻기와 패널 열기는 이 준비를 시작하지 않는다.
 
+**바닷가 산책과 지역 미리보기**
+
+- 공용 `promChains`는 해변과 해안 산책로 자료의 방향 부호만 `seaSide`로 보존한다. 다른 길의 `water`는 차선 간격에도 쓰인다. 이동할 목적지가 없는 시민이 이 길에서 집에 쉬는 일정으로 잡힐 때만 기존 `park_leisure` 걸음과 휴식을 쓴다. 일과표, 인원 상한과 목적지는 유지한다.
+- 길에서 자발적으로 쉴 때 진행 방향에 상관없이 바다 쪽으로 몸을 돌린다. 근처 PC 시민은 기존 동작 시간 안에서 경치를 둘러본다. 통화, 횡단, 착석과 대화가 우선이다. F8의 현재 행동과 직전 기억은 실제 경로와 정지 상태로 구분한다. 실제 개인의 일상이나 관측 통계가 아닌 게임 내 추정 행동이다.
+- 서울 미리보기에서 다른 지역을 보려면 일반 앱의 보기 > 게임 파일에서 먼저 해당 지역을 받고 종료한다. 여수는 ‘광주, 전라’를 선택하고 검색이 필요하면 지역 탐색도 받는다. 미리보기는 방문할 때 필요한 선택 지역 파일만 크기와 SHA-256 앞 20자리가 일치하면 읽는다. 이 파일은 한 곳에만 두고 저장, 계정, 설정은 서로 분리한다. 일치하지 않는 파일은 보이지 않을 수 있다.
+- `node tests/regional-plates-day-walks.mjs`로 오동도 낮과 밤을, `node tests/desktop-ai.mjs`와 `node tests/desktop-street.mjs`로 대화와 시선을 확인한다. `node tests/desktop-preview.mjs`는 오프라인 판의 파일 접근 경계를 확인한다.
+
 **1.5 교통사고와 출동**
 
 - 충돌은 원래의 `street-events.js`, 신고자는 `life/callers.js`, 통화 완료는 `life/witness.js`에서 읽는다. `traffic-ext/road-patrol.js`는 실제 신고자가 있는 112 통화나 교통 부상자의 기존 119 통화를 한 번만 받아 `incidents.js`의 순찰차와 경찰관을 쓴다. 신고자가 없는 119 구조, 화재, 견인과 뺑소니는 각각 원래 담당에 맡긴다. 환자와 이송의 주인은 계속 `ambulance.js`다.
@@ -379,6 +386,13 @@ Keep ordinary source checks short. Run the following manually for delayed locati
 - Test typing, a partial download, insufficient space and switching residents at 740×500 and 870×630 in both languages. Keep the last line in view when the download controls grow. If the player scrolled back, respect the reading position.
 - On Full and Ultra the same fatigue cue that lowers the head eases the eyelids down. Respect an existing eye pose, a conversation or a crossing. In `residents.js` restore the original values immediately after the usual face upload. Keep one clock and one upload.
 - With a model installed, at the first nonblank keystroke in F8, send only the installed model choice to `prepare`. Require twice the model size plus 512 MiB free RAM to verify the files and start the CPU server early. Reuse the check and server on submission. Inference waits for a question. Release after 30 seconds without a request, on reset or when the panel closes. Opening the panel or using a shortcut never triggers this preparation.
+
+**Seafront walks and regional files in the preview**
+
+- Shared `promChains` carries the sign of `seaSide` only for beaches and seafronts. Other paths use `water` for lane spacing too. On these coastal walks, use the existing `park_leisure` pace and pauses when someone is due to rest at home and has no trip in progress. Keep the original plan, crowd limit and destination.
+- At a spontaneous pause, face the water on either leg of the walk. A nearby PC resident looks around during the existing gesture window. Prioritize calls, crossings, seats and conversation. F8 uses the actual path and pause to distinguish the current action from the last one. These are simulated habits.
+- To travel farther in the Seoul preview, finish downloading the region in View > Game files in the regular app and quit. For Yeosu choose Gwangju and Jeolla. Add Regional explorer for search. The preview reads optional files on demand only if their sizes and first 20 SHA-256 digits match. It makes no second copy. Profiles, settings and saves stay separate. Changed files may be missing from the preview.
+- Run `node tests/regional-plates-day-walks.mjs` for Odongdo by day and night, `node tests/desktop-ai.mjs` and `node tests/desktop-street.mjs` for dialogue and gaze, and `node tests/desktop-preview.mjs` for file access in the offline build.
 
 **Road response in 1.5**
 

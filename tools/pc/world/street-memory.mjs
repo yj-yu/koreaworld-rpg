@@ -57,6 +57,8 @@ export function residentVoice() {
     cafe:['카페에서 잠깐 쉬려고요.','I’m taking a coffee break.'],
     visit:['사람 좀 만나려고 나왔어요.','I’m out to meet someone.'],
     walk:['동네 한 바퀴 걷고 있어요.','I’m taking a walk around the neighbourhood.'],
+    seaside:['바닷가를 따라 걷고 있어요.','I’m walking along the seafront.'],
+    seaRest:['바닷가에서 잠깐 쉬고 있어요.','I’m taking a little break by the sea.'],
     shelter:['비가 좀 잦아들 때까지 여기 있으려고요.','I’m taking shelter from the rain.'],
     run:['운동하러 나왔어요.','I’m out to exercise.'],
     dog:['강아지랑 산책 나왔어요.','I’m walking the dog.'],
@@ -88,6 +90,8 @@ export function residentVoice() {
     hike:['아까는 등산 가는 길이었어요.','I was on my way to go hiking.'],
     errand:['아까는 볼일을 보고 있었어요.','I was out on an errand earlier.'],
     walk:['아까 동네를 좀 걸었어요.','I was out for a walk.'],
+    seaside:['아까 바닷가를 따라 걸었어요.','I was walking along the seafront.'],
+    seaRest:['아까 바닷가에서 잠깐 쉬었어요.','I stopped for a little break by the sea.'],
     shelter:['아까는 비를 피하고 있었어요.','I was sheltering from the rain.'],
     run:['아까는 운동하러 나왔어요.','I was out to exercise.'],
     dog:['아까 강아지랑 산책하고 있었어요.','I was walking the dog.'],
@@ -145,6 +149,8 @@ export function residentVoice() {
     run:['숨이 차지 않게 속도를 맞추자','I’ll keep a comfortable pace.'],
     hike:['오르막에서는 천천히 가자','I’ll take my time on the uphill stretches.'],
     walk:['걷다 보면 머리가 좀 맑아지겠지','A walk might clear my head.'],
+    seaside:['바닷가를 좀 더 걸어 볼까?','Maybe I’ll walk a little farther along the seafront.'],
+    seaRest:['여기서 잠깐 쉬어 가자','A little breather by the sea.'],
     cafe:['잠깐 쉬었다 가면 좋겠네','A quiet coffee break sounds nice.'],
     visit:['만나면 무슨 얘기부터 할까?','What should we talk about first?'],
     errand:['잊은 게 없나 한번 짚어 봐야겠다','Let me check if I’ve forgotten anything.'],
@@ -241,7 +247,7 @@ export function residentVoice() {
     const incident=account(facts.live?witnessFacts(facts.live,facts.event):facts.event), before=incident && account(facts.before);
     const recent=incident && facts.cue==='witness';
     // Keep immediate physical actions ahead of an outing or conversation.
-    const immediate=['door','snack','bench','shelter','seated','served','hurry'].includes(facts.doing);
+    const immediate=['door','snack','bench','seaRest','shelter','seated','served','hurry'].includes(facts.doing);
     const cue=recent?'witness':facts.waiting===true?'wait':immediate?facts.doing:lookup(notes,facts.cue)?facts.cue:
       lookup(notes,facts.doing)?facts.doing:facts.activity;
     const [line,en]=recent?incident.report:notes[cue] || notes.out;

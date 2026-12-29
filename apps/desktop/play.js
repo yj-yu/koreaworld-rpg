@@ -70,8 +70,60 @@ function priority(now = () => performance.now()) {
   };
 }
 
+// Only the local offline launcher uses this origin and profile layout.
+// The selected packs, save files and active catalog of the regular game
+// stay untouched. A visit can reuse a matching file even after an update.
+function previewRegions(dir, base, memory) {
+  if (base !== 'https://koop-preview.invalid/') return;
+  const path = require('node:path'), fs = require('node:fs/promises');
+  const profile = path.dirname(dir), build = path.basename(profile);
+  const previews = path.dirname(profile);
+  if (!path.isAbsolute(dir) || path.basename(dir) !== 'game' || path.basename(previews) !== 'KO-OP Preview' ||
+      !/^[\w-]{1,32}$/.test(build)) return;
+  const roots = ['KO-OP','koop-desktop'].map(name => path.join(path.dirname(previews),name,'game','store'));
+  const pending = new Map();
+  async function read({hash,size}) {
+    for (const root of roots) {
+      try {
+        const file = path.join(root,hash.slice(0,2),hash);
+        const entry = await fs.lstat(file);
+        if (!entry.isFile() || entry.size !== size) continue;
+        const bytes = await fs.readFile(file);
+        if (bytes.length !== size) continue;
+        // Large palace meshes can span tens of megabytes. Yield between
+        // blocks so the main process can keep serving the running game.
+        const sum = require('node:crypto').createHash('sha256');
+        for (let i=0; i<size; i+=MiB) {
+          if (i) await new Promise(resolve => setImmediate(resolve));
+          sum.update(bytes.subarray(i,i+MiB));
+        }
+        if (sum.digest('hex').slice(0,20) !== hash) continue;
+        memory.put(hash,bytes);
+        return bytes;
+      } catch { /* This pack may be absent, on another install or being updated. */ }
+    }
+  }
+  return async (reply, list) => {
+    // files.answer already checked the address and version key. Never
+    // borrow startup code or fill a gap in the two required packs.
+    if (reply?.status !== 404 || list?.build !== build) return reply;
+    const file = list.files.get(reply.name);
+    if (!file || ['base','seoul'].includes(list.packs[file.pack].id)) return reply;
+    const {hash} = file;
+    let bytes = memory.get(hash);
+    if (!bytes) {
+      if (!pending.has(hash)) pending.set(hash,read(file).finally(() => pending.delete(hash)));
+      bytes = await pending.get(hash);
+    }
+    return bytes ? {status:200, name:reply.name, bytes} : reply;
+  };
+}
+
 function desktopFiles({ dir, base, request, log, budget = memoryBudget(), grace = 180 }) {
   const gate = priority(), id = base + 'index.html.id';
+  const memory = recent(budget), region = previewRegions(dir,base,memory);
+  // No DNS probe or remote download for a fixed offline snapshot.
+  if (region) request = async () => ({ status:404, bytes:Buffer.alloc(0) });
   // Idle machines can fill packs faster. The two foreground lanes still
   // yield to a burst of three or more real game requests.
   const lanes = Math.max(4, Math.min(10, availableParallelism()));
@@ -85,8 +137,9 @@ function desktopFiles({ dir, base, request, log, budget = memoryBudget(), grace 
     }
     return probe;
   }
-  const files = createFiles({ dir, base, log, memory:recent(budget), waitForPlay:gate.wait,
+  const files = createFiles({ dir, base, log, memory, waitForPlay:gate.wait,
     get: address => address.startsWith(id + '?') ? version() : request(address) });
+  const serve = region ? address => files.answer(address).then(r => region(r,files.list)) : files.answer;
 
   // Start the real deployment check in parallel with BrowserWindow creation.
   function prime() {
@@ -133,12 +186,12 @@ function desktopFiles({ dir, base, request, log, budget = memoryBudget(), grace 
     // mode to cors even on the top-level document. The main frame also
     // announces the navigation before the first request.
     if ((pending || navigation) && (path === base || path === base + 'index.html')) return navigate(address);
-    return gate.request(() => files.answer(address));
+    return gate.request(() => serve(address));
   }
   async function background() {
     gate.loaded();
     const revision = current;
-    if (files.chosen && await revision && revision === current) return files.sync(lanes);
+    if (!region && files.chosen && await revision && revision === current) return files.sync(lanes);
   }
   return { files, prime, answer, background, lanes, street:gate.street, shown:gate.shown, busy:gate.busy, stall:gate.stall, recording:gate.recording };
 }

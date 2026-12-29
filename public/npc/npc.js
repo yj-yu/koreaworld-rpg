@@ -1410,12 +1410,15 @@ export function createNpcManager(
     // 운동은 도로 상태를 보고 가속하므로 다른 활동처럼 보행 배수를 미리 곱하지 않는다.
     // someone whose plan says home but who is out on a shopping or station street is on the way, or out for the evening:
     // shopping, a cafe, a meal, friends, or heading home late (by the hour, estimated), not resting at home
-    const outNotHome = (a, c, seed) => a !== 'home_rest' || !/com|sub/.test(c?.zn || '') ? a :
+    // A resident out on a coastal walk is spending free time outdoors.
+    // Use the usual stroll and its stops, leaving journeys and plans alone.
+    const outNotHome = (a, c, seed, n) => a !== 'home_rest' ? a :
+      c?.seaSide && !n?.walkTo ? 'park_leisure' : !/com|sub/.test(c?.zn || '') ? a :
       h >= 11 && h < 14 ? (seed % 3 ? 'lunch_local' : 'errand_shop') : h >= 17 && h < 22 ? ['errand_shop', 'cafe_break', 'lunch_local', 'social_chat'][seed % 4] :
       h >= 22 || h < 5 ? (seed % 3 ? 'commute_transit' : 'social_chat') : (seed % 2 ? 'errand_shop' : 'commute_transit');
     const streetActivity = (sp,c,seed,n,fallback) => wKey !== NK[26] &&
       (n?.walkTo && fallback || outNotHome(pl?.act(sp.x,sp.z,h,seed) ||
-        c?.c === 7 && 'park_leisure' || fallback || planAt(n,h)?.[2], c, seed >>> 0));
+        c?.c === 7 && 'park_leisure' || fallback || planAt(n,h)?.[2], c, seed >>> 0, n));
     const walkFactor = act => act === 'exercise_run' ? 1 : T.ib[act]?.[0] || 1;
     const mkA = (arch, hs0, sp, ex, sm = 1) => {
       const tall = kinds.get(arch)?.h || 1.68, hs = realHs(ex?.npc, ex?.npc?.uuid ? hashString(ex.npc.uuid) : hs0, tall), [lat, lon] = toLL(sp.x, sp.z, 5);
@@ -2192,7 +2195,10 @@ export function createNpcManager(
       if (br) {
         const P = a.pts, i = kerbEnd(a), dx = P[i] - P[i - 2], dz = P[i + 1] - P[i - 1], L = hy(dx, dz);
         if (L > .3) {
-          let ks = kerbSide(a.ch);
+          // The shop look faces away from the road. At a spontaneous
+          // seaside rest turn towards the water, on either walking leg.
+          const sea = !a.ph && a.activity === 'park_leisure' && a.ch.seaSide;
+          let ks = sea ? -sea : kerbSide(a.ch);
           const nx = -dz / L, nz = dx / L;
           for (let q = 1.5; q <= 7 && !ks; q += 1.4) ks = rfA(a.x + nx * q, a.z + nz * q) > -1e8 ? -1 : rfA(a.x - nx * q, a.z - nz * q) > -1e8 ? 1 : 0;
           if (ks) a.restYaw = atan2(-nx * ks, -nz * ks) + (((a.hs0 >>> 3) + (simT | 0)) % 7 - 3) * .12;
@@ -4031,7 +4037,7 @@ export function createNpcManager(
       if (m.promChains) Promise.all(['props/promenades.json', 'props/seafronts.json', 'props/hill-walks.json', 'props/village-walks.json', 'props/river-walks.json', 'traffic-ext/car-free.json', 'traffic-ext/car-free-more.json', 'props/park-walks.json', 'props/garden-walks.json', 'props-ext/wall-walks.json'].map(p => getJ(p).catch(() => null))).then(([pr, sf, hw, vw, rw, cf, cfm, pkw, gdw, wwj]) => {
         if (disposed) return;
         const pairs = a => { const o = []; for (let i = 0; i + 1 < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
-        promL = [...(pr?.beaches || []).map(b => ({ ...b, beach: 1 })), ...(sf?.fronts || []), ...(hw?.walks || []).map(b => ({ ...b, hill: 1 })), ...(vw?.walks || []), ...(rw?.walks || [])].flatMap(b => b.paths.map((q, i) => ({ P: pairs(q), water: b.water[i], ...(b.hill ? { hill: 1 } : {}), ...(b.plain ? { plain: 1 } : {}), ...(b.beach ? { beach: 1 } : {}) })));
+        promL = [...(pr?.beaches || []).map(b => ({ ...b, beach: 1 })), ...(sf?.fronts || []).map(b => ({ ...b, seafront: 1 })), ...(hw?.walks || []).map(b => ({ ...b, hill: 1 })), ...(vw?.walks || []), ...(rw?.walks || [])].flatMap(b => b.paths.map((q, i) => ({ P: pairs(q), water: b.water[i], ...(b.hill ? { hill: 1 } : {}), ...(b.plain ? { plain: 1 } : {}), ...(b.beach ? { beach: 1 } : b.seafront ? { seafront: 1 } : {}) })));
         // (the garden walks go with the street lines: they cross and follow the garden's own lanes, class 3 and 4 tile roads that
         //   traffic-ext/car-free.js closes inside the outline, which the promenade rule okW refuses)
         const gWalks = [...(pkw?.walks || []).filter(w => !gdw?.sites?.[w.id.replace(/^park-/, '')]).flatMap(w => w.paths), ...Object.values(gdw?.sites || {}).flatMap(g => (g.w || []).map(r => r.slice(1)))].map(q => ({ P: pairs(q), water: 1, ped: 1 }));
