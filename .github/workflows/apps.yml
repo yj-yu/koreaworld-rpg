@@ -352,7 +352,26 @@ jobs:
                   print('Failed to query the emulator after an error', flush=True)
               raise
           PY
+      - name: Prepare a software GLES host for the Pixel display
+        env:
+          DISPLAY: ':88'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          LP_NUM_THREADS: '2'
+        run: |
+          set -euo pipefail
+          if ! command -v Xvfb || ! command -v glxinfo; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y xvfb mesa-utils libgl1-mesa-dri
+          fi
+          Xvfb "$DISPLAY" -screen 0 2560x1280x24 -nolisten tcp +extension GLX > "$RUNNER_TEMP/mesa-xvfb.txt" 2>&1 &
+          for i in {1..12}; do if glxinfo -B >/dev/null 2>&1; then break; fi; sleep 1; done
+          glxinfo -B
       - name: Install the release and enter the public game by touch
+        env:
+          DISPLAY: ':88'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          LP_NUM_THREADS: '2'
+          ANDROID_EMULATOR_USE_SYSTEM_LIBS: '1'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
@@ -362,7 +381,7 @@ jobs:
           cores: 4
           ram-size: 6144M
           disk-size: 8G
-          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu host -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           script: python3 check_install.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
