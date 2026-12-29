@@ -234,10 +234,22 @@ export function createBusBoarding(c) {
   const mins = d => max(1, ceil(d.min));
   const coming = d => { const m = mins(d), h = floor(m / 60); return tr(T[h ? 'nextH' : 'next'][d.pass.showNo && !d.pass.coach ? 1 : 0]).replace('{no}', label(d.pass.no)).replace('{h}', h).replace('{m}', h ? m % 60 : m); };
   /** 다음 버스가 1분 남을 때까지 버스 시계를 앞으로 돌린다 */
+  const canSkip = d => !call && !d?.bus && d?.min >= 2;
   function skip() {
-    if (disposed || !stop || c.rider()) return false;
-    const d = soon[0], S = c.service?.(); if (!S || !d || d.bus || d.min < 2) return false;
-    S.skip(d.min - 1.5); c.toast?.(tr(T.skipped[d.pass.showNo && !d.pass.coach ? 1 : 0]).replace('{no}', label(d.pass.no))); soon = S.due(stop, fleet()); view();
+    if (disposed || !stop || step || c.rider() || st.mode !== 'walk' || st.seat || st.bike || busy()) return false;
+    const shown = soon[0], S = c.service?.();
+    if (!S || jump?.hidden || !canSkip(shown) || findStop() !== stop) return false;
+    // A touch can arrive after a clock change, before the next board refresh.
+    // Only advance to the displayed service if it still leads this queue.
+    const d = S.due(stop, fleet(), 1)[0];
+    if (!canSkip(d) || d.k !== shown.k || d.pass.id !== shown.pass.id ||
+        d.pass.no !== shown.pass.no || d.min > shown.min) {
+      view();
+      return false;
+    }
+    S.skip(d.min - 1.5);
+    c.toast?.(tr(T.skipped[d.pass.showNo && !d.pass.coach ? 1 : 0]).replace('{no}', label(d.pass.no)));
+    view();
     return true;
   }
   const eta = () => call && !call.came ? call.d / PACE : 0;
@@ -515,7 +527,7 @@ export function createBusBoarding(c) {
   let spot = [0, 0];
 
   // ---- 안내 막대 ----
-  let bar, text, row, btn, jump, dest, shown = '';
+  let bar, style, text, row, btn, jump, dest, shown = '';
   function build() {
     const D = document, css = D.createElement('style');
     css.textContent = `#bus-bar{position:fixed;left:50%;bottom:max(52px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:34;display:grid;gap:8px;width:max-content;min-width:min(260px,calc(100vw - 24px));max-width:min(420px,calc(100vw - 24px));box-sizing:border-box;padding:9px 10px 10px;border:1px solid #b2def64d;border-radius:14px;font:600 14px/1.4 system-ui,sans-serif;color:#f5fbff;background:#0b1d30ed;box-shadow:0 4px 16px #0003}
@@ -524,7 +536,7 @@ export function createBusBoarding(c) {
 #bus-bar kbd{font:600 11px system-ui;margin-left:6px;padding:2px 5px;border-radius:4px;background:#fff3}body.mb-touch #bus-bar kbd{display:none}
 body.mb-touch #bus-bar{bottom:auto;top:max(76px,calc(env(safe-area-inset-top) + 52px));font-size:12px}body.mb-port #bus-bar{top:auto;bottom:calc(172px + env(safe-area-inset-bottom))}
 body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
-    D.head.append(css);
+    D.head.append(css); style = css;
     bar = D.createElement('div'); bar.id = 'bus-bar'; bar.hidden = true; bar.setAttribute('role', 'status');
     text = D.createElement('span'); btn = D.createElement('button'); btn.type = 'button';
     btn.addEventListener('click', e => { e.stopPropagation(); btn.blur(); press(); });
@@ -561,7 +573,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
           soon = c.service().due(stop, fleet());
           const later = soon.filter(d => !call || d.bus !== call.bus && (call.came || d.min * 60 > s)) // 불러 둔 버스보다 먼저 온다는 말은 하지 않는다
            .slice(0, call && !call.came ? 2 : 3);
-          skippable = !call && soon[0]?.min >= 2; none = !soon.length && !call;
+          skippable = canSkip(soon[0]); none = !soon.length && !call;
           line = [call && !call.came ? line : '', ...later.map(coming)].filter(Boolean).join(', ') || tr(T[none ? 'off' : 'look']);
         }
         act = none ? '' : armed ? 'waiting' : 'wait'; on = armed;
@@ -661,7 +673,10 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       soon = [];
       stop = null;
       clearPlaces();
+      btn?.remove?.();
+      dest?.remove?.();
       bar?.remove();
+      style?.remove?.();
       picker.close();
     },
   };
