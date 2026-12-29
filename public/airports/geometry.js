@@ -4,9 +4,9 @@ export function batch(T,root,material,resetOnFinish=false) {
   // Only textured pavement samples UVs. Skip the staging array as well
   // as the GPU attribute for paint, terminal panels and bridge frames.
   const pages=[],uv=material.map?[]:null,colour=new T.Color();
-  // Stage 128 quads per page at the final vertex precision. Large halls
+  // Stage 512 quads per page at the final vertex precision. Large halls
   // don't need a growing array of doubles alongside the GPU attributes.
-  const pageSize=128*12;
+  const pageSize=512*12;
   let size=0,lastHex;
   function quad(p,q,r,s,c,u=1,v=1) {
     const i=size%pageSize;
