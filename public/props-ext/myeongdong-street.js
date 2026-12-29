@@ -396,7 +396,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
     if (next === key) return;
     job = stats.busy = true; stats.longest = 0;
     try {
-      if (!material) { makeMaterial(near[0][2].signMesh.material); W = signWriter(THREE, atlas); }
+      if (!material) { const shop = near[0][2].signMesh.material; makeMaterial(shop.userData?.plain || shop); W = signWriter(THREE, atlas); }
       const tiles = [];
       for (const [tx, tz, e] of near) tiles.push({ id: e.signMesh.id, shops: await st.shopsAt(tx, tz) || [], blds: st.collider.byChunk.get(tx + ',' + tz) || [], info: e.signMesh.userData, ways: st.roadsOfChunk(tx, tz) || [], faces: globalThis.__reliefStats?.of?.(tx + ',' + tz) });
       const run = build(tiles, tiles.flatMap(t => t.blds), models, floor, g.wallUnits?.items || [], tag);

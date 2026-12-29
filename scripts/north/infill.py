@@ -582,6 +582,26 @@ def clear_eojeok(extra):
         yield (tx, tz), item
 
 
+def clear_hoeryong(extra):
+    """The row of eateries on the north side of w199577919.
+
+    Keep mapped buildings, including w132158491 at the eastern end.
+    See docs/NORTH_PHOTOS.md#hoeryong-food.
+    """
+    strip = geom.box(-132, -27, 118, -14)
+    heading = np.deg2rad(51.83634)
+    c, s = np.cos(heading), np.sin(heading)
+    axes = np.array([[c, -s], [s, c]])
+    for (tx, tz), item in extra:
+        if (tx, tz) == (491, -1080) and item[3] == 1 and item[0] & 15 == 4:
+            corners = np.frombuffer(item, '<u2', 8, 4).reshape(4, 2)
+            points = corners / 64 + (tx * 500 - 250, tz * 500 - 250)
+            local = (points - (245516.23, -539600.61)) @ axes
+            if strip.intersects(geom.Polygon(local)):
+                continue
+        yield (tx, tz), item
+
+
 def clear_tanchon_platform(extra):
     """Keep the apron of Tanchon Chongnyon clear of estimated houses.
 
@@ -620,6 +640,8 @@ def merge(tile, extra):
     """Mapped records byte for byte, followed by the current estimates."""
     if tile == (12, -24):
         extra = clear_kilju(extra)
+    if tile == (15, -34):
+        extra = clear_hoeryong(extra)
     if tile == (10, -21):
         extra = clear_tanchon_platform(extra)
     if tile == (-14, -19):

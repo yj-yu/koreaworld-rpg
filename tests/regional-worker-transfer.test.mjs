@@ -97,3 +97,42 @@ test('worker recycles survey coordinates after estimating times and before walki
     else globalThis.self = original;
   }
 });
+
+test('short turns retain shared stop ranges in the worker without detaching the board', async () => {
+  const { expandShortTurns } = await import('../public/phone/transit/short-turns.js');
+  const stops = Array(5).fill(point);
+  const routes = expandShortTurns({
+    stops,
+    routes: [
+      { id: 'a', stops: [1, 3], departures: [360] },
+      { id: 'b', stops: [4, 3, 2, 0], departures: [360] }
+    ],
+    shortTurns: [['c', 1, 1, 3, {}], ['d', 1, 0, 2, {}]]
+  });
+  const { routes: copy } = await capture({ stops, routes });
+  assert.equal(copy[0].stops.buffer.byteLength, 12);
+  for (let i = 0; i < routes.length; i++) {
+    assert.deepEqual([...copy[i].stops], [...routes[i].stops]);
+    assert.equal(copy[i].stops.buffer, copy[0].stops.buffer);
+  }
+  assert.equal(copy[2].stops.byteOffset, copy[1].stops.byteOffset + 2);
+  assert.equal(copy[3].stops.byteOffset, copy[1].stops.byteOffset);
+  assert.deepEqual([...routes[1].stops], [4, 3, 2, 0]);
+});
+
+test('unrelated gaps in a stop buffer do not cross into a worker', async () => {
+  const shared = Uint16Array.of(3, 0, 65535, 1, 2);
+  const routes = [
+    { stops: shared.subarray(0, 2), departures: [360] },
+    { stops: shared.subarray(3), departures: [420] }
+  ];
+  const copy = await capture({ stops: Array(4).fill(point), routes });
+  assert.deepEqual([...new Uint16Array(copy.routes[0].stops.buffer)], [3, 0, 1, 2]);
+  assert.deepEqual([...copy.routes[1].stops], [1, 2]);
+});
+
+test('invalid column widths are rejected before worker initialization', async () => {
+  const stops = Array(5).fill(point);
+  const routes = [{ stops: Uint32Array.of(2, 4, 0), departures: [360] }];
+  await assert.rejects(capture({ stops, routes }), /Invalid regional route/);
+});

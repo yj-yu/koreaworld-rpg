@@ -81,16 +81,18 @@ assert.ok(ahead.children.every(o => o.layers.mask === 1), 'a model still too far
 
 const camera = new THREE.PerspectiveCamera(60, 1, .5, 5000); camera.position.set(4000, 30, 7060); camera.lookAt(4000, 30, 7000); camera.updateMatrixWorld();
 const show = (occluded, page = 'glass') => { const p = draw.pages.find(p => p.kind === page); p.mesh.onBeforeRender({ occluded }, scene, camera); return p; };
+// A block goes out in parts (block-parts.js). How many blocks have at least one part in the picture?
+const drawn = p => new Set(p.order.image.data.subarray(0, p.mesh._multiDrawCount)).size;
 let page = show();
-assert.equal(page.mesh._multiDrawCount, 2, 'the block outside the view is left out');
+assert.equal(drawn(page), 2, 'the block outside the view is left out');
 assert.equal(page.order.image.data[0], 0, 'nearest first');
-assert.equal(show(o => o.parent === blocks[0]).mesh._multiDrawCount, 1, 'a block behind others is left out');
+assert.equal(drawn(show(o => o.parent === blocks[0])), 1, 'a block behind others is left out');
 const at = new THREE.Vector3(5, 10, 5).applyMatrix4(new THREE.Matrix4().fromArray(page.places.image.data, 16)).applyMatrix4(page.mesh.matrixWorld);
 assert.ok(at.distanceTo(new THREE.Vector3(4045, 30, 7005)) < .001, 'each part keeps its place');
 assert.equal(page.parts[1], .5, 'night light follows the model');
 blocks[0].children[3].material.emissiveIntensity = 1.2; show(); assert.ok(Math.abs(page.parts[1] - 1.2) < 1e-6);
 assert.deepEqual([...draw.pages.find(p => p.kind === 'frames').suns.subarray(0, 4)], [1, 0, 1, 0], 'lights take no shadow, frames do');
-blocks[0].visible = false; assert.equal(show().mesh._multiDrawCount, 1); blocks[0].visible = true;
+blocks[0].visible = false; assert.equal(drawn(show()), 1); blocks[0].visible = true;
 
 // Uploading the batch must release only its private copies, even before
 // the next collection. The original geometry is still used for picking.
@@ -130,7 +132,7 @@ tick(); assert.equal(dirt.array[stones.items[0].base], 68, 'replacement with the
 revised.array.fill(83); revised.needsUpdate = true;
 tick(); assert.equal(dirt.array[stones.items[0].base], 83, 'later measurement');
 assert.equal(dirt.version, 3);
-assert.equal(stone.layers.mask, 1); assert.equal(show(null, 'stone').mesh._multiDrawCount, 1);
+assert.equal(stone.layers.mask, 1); assert.equal(drawn(show(null, 'stone')), 1);
 stone.material.transparent = false; tick(); assert.equal(stone.layers.mask, 1 << HIDDEN);
 
 // Snow changes the materials one by one. The page follows once all of a kind have changed.

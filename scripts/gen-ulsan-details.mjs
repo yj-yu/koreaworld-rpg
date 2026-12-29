@@ -66,7 +66,7 @@ for (const id of pick.length ? pick : Object.keys(MODELS)) {
     console.log(JSON.stringify(result));
     continue;
   }
-  console.log(JSON.stringify(await exportLeveled(L, id, { finish: id === 'civic-ulsan-ueco' ? lightUeco : id === 'terminal-ulsan' ? lightTerminal : undefined })));
+  console.log(JSON.stringify(await exportLeveled(L, id, { finish: id === 'civic-ulsan-ueco' ? lightUeco : id === 'terminal-ulsan' ? lightTerminal : L.finish })));
   if (id === 'terminal-ulsan') registerTerminal();
   if (id === 'civic-ulsan-ueco' || id === 'terminal-ulsan') {
     if (id === 'civic-ulsan-ueco') writeUecoWalk();

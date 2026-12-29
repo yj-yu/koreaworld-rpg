@@ -73,7 +73,14 @@ function indexFor(pack, minute, role) {
   return index;
 }
 
-function category(name) {
+function category(name, filter) {
+  if (filter === 'rail') {
+    if (!name.includes('역')) return null;
+    // A sign can also name a coach terminal. Keep its original coach match.
+    // Numbered exits distinguish station signs such as 탄방역1번출구
+    // from 방역 and 구역. A bare number can be a village (입석역3리).
+    if (name.includes('출') && /역\s*(?:\d+\()?\d+(?:번?[.,\u00b7]\d+)*번?\s*출입?구/.test(name)) return 'rail';
+  }
   if (/공항.*터미널|화물터미널/.test(name)) return null;
   // 여객터미널 also appears on intercity bus signs. Gimhae and Jangyu
   // omit the vehicle type, and some kerbs fall outside the linked hub.
@@ -231,7 +238,7 @@ export function findStops(pack, origin, query, names, match, filter, use, minute
   const hits = closest(pack.stops, origin, (stop, position) => {
     if (role && index && !(index.flags[position] & role)) return false;
     const links = hubs?.get(stop);
-    if (filter && category(stop.name) !== filter && !links?.some(h => h.kind === filter)) return false;
+    if (filter && category(stop.name, filter) !== filter && !links?.some(h => h.kind === filter)) return false;
     if (!q) return 1;
     // A syllable cannot match an ASCII platform code even after the
     // phone's initials conversion. Keep codes written in native script.
@@ -265,7 +272,7 @@ export function findStops(pack, origin, query, names, match, filter, use, minute
     if (fallback) {
       const found = closest(pack.stops, origin, (stop, position) => {
         if (!(fallback[position] & (role || BOARD | EXIT))) return 0;
-        if (filter && category(stop.name) !== filter && !hubs.get(stop)?.some(h => h.kind === filter)) return 0;
+        if (filter && category(stop.name, filter) !== filter && !hubs.get(stop)?.some(h => h.kind === filter)) return 0;
         return 1;
       }, 14);
       if (includeLine && role === BOARD) for (const hit of found) hit.push(q);

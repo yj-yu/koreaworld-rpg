@@ -76,6 +76,16 @@ for (const trip of trips) {
 assert.deepEqual(actual, expected);
 
 const times = path => sample.get(path).map(t => t.calls[0][2]);
+// The former Cheongju North stop is at the university, not at either
+// of the namesake Mungyeong platforms within walking range of Jeomchon.
+for (const [destination, minutes] of [
+  ['단양', [465, 757, 1059]], ['매포>단양', [550, 790]], ['점촌', [712]]
+]) {
+  const path = '청주>청주대>' + destination;
+  assert.deepEqual(times(path), minutes);
+  assert.deepEqual(times(path.split('>').reverse().join('>')), minutes);
+  assert.ok(!sample.has('청주>북부정류장>' + destination));
+}
 assert.deepEqual(times('안양>강릉'), [520, 610, 710, 810, 910, 1010, 1120]);
 assert.ok(!sample.has('강릉>안양'));
 assert.deepEqual(times('개양>동서울'), [600, 790, 960], 'ignore the three-run sentinel');

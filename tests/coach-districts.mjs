@@ -25,7 +25,13 @@ for (const [id, [name, x, z]] of s.entries()) {
   covered.add(id);
   districts.add(words);
 }
-assert.equal(linked, 424);
+// The two wrongly routed Mungyeong kerbs no longer contribute separate
+// links. Keep the existing university and Jeomchon terminal matches.
+assert.equal(linked, 422);
+for (const [name, expected] of [['청주대', '청주대정류'], ['점촌', '점촌시외버스터미널']]) {
+  const [[, x, z]] = s.filter(([label]) => label === name);
+  assert.equal(terminalOf(all, { name, x, z }).name, expected);
+}
 for (const [name, x, z] of s.filter(([name]) => ['태인', '신태인'].includes(name))) {
   const expected = name === '태인' ? '태인터미널' : '신태인공용버스터미널';
   assert.equal(terminalOf(all, { name, x, z }).name, expected);

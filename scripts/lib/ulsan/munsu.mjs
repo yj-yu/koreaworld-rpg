@@ -1,10 +1,11 @@
 // Munsu Football Stadium: closed two tier bowl, all round roof hung from raking masts. Read off an
 // aerial view (viewed only): size of the roof opening, one mast per bay, grey metal skin with paired
 // seams, see-through lattice panels at the four inner corners and along the south stand.
+import { stands } from '../stand-seats.mjs';
+import { footballGround } from '../football-ground.mjs';
 import { slab, tube, addBox, addStrut, edge, ribbon, GLASS, GLOW } from '../leveled-kit.mjs';
-import { circle } from './shared.mjs';
 
-const WHITE = 0xd8d7d2, STEEL = 0xc6cacb, CONC = 0xb0aea6, CONC2 = 0x98968f, DARK = 0x474d52, BLUE = 0x3a628f, BLUE2 = 0x4b7ba6, PALE = 0xb7c3cb, GL = 0x587485;
+const WHITE = 0xd8d7d2, STEEL = 0xc6cacb, CONC = 0xb0aea6, CONC2 = 0x98968f, DARK = 0x474d52, BLUE = 0x2356a1, BLUE2 = 0x3375b6, PALE = 0xb7c3cb, GL = 0x587485;
 const NX = 6, NZ = 8, NC = 7, N = 2 * (NX + NZ) + 4 * NC;
 
 /** Rounded rectangle with the same point count for every size, so rings pair up. */
@@ -31,34 +32,52 @@ export function munsu(L) {
   const { b, d } = L, P = -2.3;
   // Pitch, 105 by 68 m, mown in strips, with a dark track round it.
   const pit = ring(43, 61.5, 12);
-  slab(b, pit, P - .04, 0x5f7a4a);
+  slab(b, pit, P - .04, 0x378983);
   for (let i = 0; i < 20; i++) b.pushQuad(0, [-34, P, -52.5 + i * 5.25], [-34, P, -47.25 + i * 5.25], [34, P, -47.25 + i * 5.25], [34, P, -52.5 + i * 5.25], i % 2 ? 0x4d7540 : 0x5a844a);
-  const ln = (x0, x1, z0, z1) => b.pushQuad(0, [x0, P + .04, z0], [x0, P + .04, z1], [x1, P + .04, z1], [x1, P + .04, z0], 0xe4e6e0), w = .12;
+  footballGround(L, (x, y, z) => [x, y, z], P);
+  // Turquoise field perimeter, two dugouts facing east, separated by
+  // the midfield passage. Open fronts show the individual bucket seats.
   for (const s of [-1, 1]) {
-    ln(s * 34 - w, s * 34 + w, -52.6, 52.6); ln(-34, 34, s * 52.5 - w, s * 52.5 + w);
-    ln(-20.15, 20.15, s * 36 - w, s * 36 + w); ln(-9.15, 9.15, s * 47 - w, s * 47 + w);
-    for (const t of [-1, 1]) { ln(t * 20.15 - w, t * 20.15 + w, Math.min(s * 36, s * 52.5), Math.max(s * 36, s * 52.5)); ln(t * 9.15 - w, t * 9.15 + w, Math.min(s * 47, s * 52.5), Math.max(s * 47, s * 52.5)); }
-    // Goal frame and net edge.
-    tube(d, [[-3.66, P, s * 52.5], [-3.66, P + 2.44, s * 52.5], [3.66, P + 2.44, s * 52.5], [3.66, P, s * 52.5]], .07, WHITE, { sides: 5 });
-    for (const x of [-3.66, 3.66]) tube(d, [[x, P + 2.44, s * 52.5], [x, P, s * 54.6]], .04, PALE, { sides: 4 });
-    // Team benches on the west touchline.
-    addBox(b, -39, -37.4, P, P + 2, s * 14 - 4, s * 14 + 4, 0x7f8f99);
+    const z = 14 * s;
+    addBox(b, -40, -36.8, P, P + .18, z - 5, z + 5, DARK);
+    const profile = [[-40, .18], [-40, 1.5], [-39.6, 2.06], [-38.9, 2.37], [-36.9, 2.37]];
+    const at = ([x, h], offset) => [x, P + h, z + offset];
+    for (let k = 1; k < profile.length; k++) {
+      const p = profile[k - 1], q = profile[k];
+      b.pushQuad(GLASS, at(p, -5), at(p, 5), at(q, 5), at(q, -5), 0x526e79);
+      for (const u of [-2.5, 0, 2.5]) {
+        addStrut(d, at(p, u), at(q, u), .045, WHITE);
+      }
+    }
+    for (const u of [-5, 5]) {
+      tube(d, profile.map(p => at(p, u)), .06, STEEL, { sides: 4 });
+      addStrut(d, at(profile[4], u), at([-36.9, .18], u), .09, WHITE);
+    }
+    for (let k = 0; k < 14; k++) {
+      const l = z - 4.83 + k * .69, r = l + .6;
+      addBox(d, -39.1, -38.46, P + .18, P + .62, l, r, 0x24466d);
+      d.pushQuad(0, [-39, P + .62, l], [-39.15, P + 1.39, l],
+        [-39.15, P + 1.39, r], [-39, P + .62, r], 0x2866ac, [1, .2, 0]);
+    }
+    // The light is tucked beneath the leading edge, facing the seats.
+    addBox(d, -37.18, -36.88, P + 2.21, P + 2.38, z - 5, z + 5, STEEL);
+    for (const h of [-3.5, 0, 3.5]) {
+      addBox(d, -37.14, -36.95, P + 2.18, P + 2.22, z + h - .78, z + h + .78, 0xffebce, GLOW, { bottom: true });
+    }
   }
-  ln(-34, 34, -w, w);
-  tube(d, circle(0, 0, 9.15, 32).map(([x, z]) => [x, P + .03, z]), .12, 0xe4e6e0, { sides: 4, closed: true });
-
-  // Stands. Real steps, coloured seats, concrete aisles in the close-up version.
+  for (let k = -5; k <= 5; k++) {
+    const a = k * 7.5;
+    d.pushQuad(0, [-35.5, P, a - 2.9], [-35.5, P, a + 2.9],
+      [-35.36, P, a + 2.9], [-35.36, P, a - 2.9], WHITE);
+  }
+  // Stands. Coloured seating blocks, concrete aisles in the close-up version.
   const A0 = ring(43, 61.5, 12), A1 = ring(63, 81.5, 27), B0 = ring(61, 79.5, 26), B1 = ring(81, 99.5, 41);
-  const aisle = (A, B, t0, t1, y0, y1, i) => {
-    const p = mix(A[i], B[i], t0), q = mix(A[i], B[i], t1), j = (i + 1) % N, u = [A[j][0] - A[i][0], A[j][1] - A[i][1]], l = Math.hypot(...u), k = u.map(v => v / l * .6);
-    const g = (c, y, s) => [c[0] + k[0] * s, y + .03, c[1] + k[1] * s];
-    d.pushQuad(0, g(p, y0, -1), g(p, y1, -1), g(p, y1, 1), g(p, y0, 1), CONC); d.pushQuad(0, g(p, y1, -1), g(q, y1, -1), g(q, y1, 1), g(p, y1, 1), CONC);
-  };
-  const tier = (A, B, y0, y1, n, col) => {
+  const block = stands(L);
+  const tier = (A, B, y0, y1, n, color) => {
+    const row = t => mixR(A, B, t).map(([x, z]) => [x, y0 + (y1 - y0) * t, z]);
     for (let k = 0; k < n; k++) {
-      const t0 = k / n, t1 = (k + 1) / n, ya = y0 + (y1 - y0) * t0, yb = y0 + (y1 - y0) * t1, R = mixR(A, B, t0), S = mixR(A, B, t1);
-      band(b, R, ya, R, yb, i => col(i, k, .86)); band(b, R, yb, S, yb, i => col(i, k, 1));
-      for (let i = 0; i < N; i += 2) aisle(A, B, t0, t1 - .012, ya, yb, i);
+      const low = row(k / n), high = row((k + 1) / n);
+      block(low, high, 5, i => color(i, k, 1), CONC);
     }
   };
   const west = i => i >= NZ + 2 * NC + NX && i < 2 * NZ + 2 * NC + NX;
@@ -70,6 +89,30 @@ export function munsu(L) {
   band(b, B0, 10.2, B0, 11.95, CONC); band(b, B0, 10.2, A1, 10.2, CONC2);
   band(b, B0, 11.95, mixR(B0, B1, .012), 11.95, CONC);
   for (let i = 1; i < N; i += 2) { const p = A1[i]; addStrut(d, [p[0], 7.4, p[1]], [p[0], 10.2, p[1]], .22, CONC); }
+
+  // Recessed passages below the boxes. The profile follows the slope
+  // of the rows so the concrete cheeks vanish into the seating bank.
+  for (let i = 1; i < N; i += 2) {
+    const next = (i + 1) % N;
+    const point = (t, side, h) => {
+      const p = mix(A0[i], A1[i], t), q = mix(A0[next], A1[next], t);
+      const [x, z] = mix(p, q, .5 + side / Math.hypot(q[0] - p[0], q[1] - p[1]));
+      return [x, h, z];
+    };
+    const face = (left, right, bottom, top, t, color, bucket = 0) =>
+      d.pushQuad(bucket, point(t, left, bottom), point(t, right, bottom),
+        point(t, right, top), point(t, left, top), color);
+    face(-1.45, 1.45, 2.17, 4.73, .4, 0x1e2832);
+    face(-1.25, 1.25, 2.28, 4.41, .397, 0x131922);
+    face(-.35, .35, 4.47, 4.62, .395, 0x8bd6b6, GLOW);
+    for (const side of [-1.45, 1.45]) {
+      d.pushTri(0, point(.4, side, 2.17), point(.4, side, 4.73), point(.69, side, 4.73), CONC);
+      ribbon(d, [point(.4, side, 5.45), point(.69, side, 5.45)], .08, STEEL);
+      for (const t of [.4, .69]) addStrut(d, point(t, side, 4.73), point(t, side, 5.48), .037, STEEL);
+    }
+    d.pushQuad(0, point(.4, -1.45, 4.73), point(.4, 1.45, 4.73),
+      point(.69, 1.45, 4.73), point(.69, -1.45, 4.73), CONC, [0, 1, 0]);
+  }
 
   // Outer building: glazed ground floor, deck, open gallery, louvred top band.
   const G = ring(80, 97, 40), O = ring(86, 103, 45), T = ring(83.5, 101, 43);

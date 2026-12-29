@@ -223,7 +223,7 @@ export function getSignAtlas() {
 
 export function disposeSignAtlas() {
   if (atlas) { atlas.dispose(); atlas = null; }
-  if (sharedMat) { sharedMat.dispose(); sharedMat = null; }
+  if (sharedMat) { partsMat?.dispose(); sharedMat.dispose(); sharedMat = partsMat = null; }
 }
 
 let finish;
@@ -231,11 +231,21 @@ export const setSignFinish = data => { finish = data; };
 const SG_VERT = ['#include <common>\nattribute float aSgEm,aSgAge;\nvarying float vSgEm,vSgPh,vSgAge;varying vec2 vSgAt;\nuniform float uSgVScale;', '#include <begin_vertex>\nvSgAt=vec2(dot(position.xz,vec2(normal.z,-normal.x)),position.y);vSgEm=aSgEm;vSgAge=max(aSgAge,0.);vSgPh=fract(sin(dot(floor(position.xz*.25),vec2(12.9898,78.233)))*43758.5453);', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv.y*=uSgVScale;\n#endif'];
 const SG_FRAG = '#include <common>\nvarying float vSgEm,vSgPh,vSgAge;varying vec2 vSgAt;\nuniform float uSgT;';
 
-let sharedMat = null;
+let sharedMat = null, partsMat = null;
 // 서울 전체 간판 공용 재질 (setSignGlow 로 emissiveIntensity만 바꿉니다)
 let glow; // the last value set, also when no sign was there yet
-export const setSignGlow = v => { glow = v; if (sharedMat) sharedMat.emissiveIntensity = v; };
-export function getSignMaterial(em = .08) {
+export const setSignGlow = v => { glow = v; for (const m of [sharedMat, partsMat]) if (m) m.emissiveIntensity = v; };
+// parts: the same material for meshes drawn in parts (sign-view.js). Their shader reads the place of each part, and one material that
+// went back and forth between both kinds would have its shader looked up again at every turn.
+export function getSignMaterial(em = .08, parts = false) {
+  if (parts) {
+    if (partsMat) return partsMat;
+    const plain = getSignMaterial(em), m = partsMat = plain.clone();
+    m.userData = Object.defineProperty({ shared: true }, 'plain', { value: plain }); // not listed: clone() would write it out as text
+    m.alphaToCoverage = plain.alphaToCoverage;
+    for (const k of ['onBeforeCompile', 'customProgramCacheKey', 'onBeforeRender']) m[k] = plain[k];
+    return m;
+  }
   if (sharedMat) return sharedMat;
   const mat = new THREE.MeshStandardMaterial({
     map: getSignAtlas().texture,
@@ -272,7 +282,7 @@ export const tickSignTime = r => {
   if (!sharedMat) return;
   const u = sharedMat.userData;
   if (!u.started) {
-    sharedMat.alphaToCoverage = !!r.getContextAttributes()?.antialias;
+    for (const m of [sharedMat, partsMat]) if (m) m.alphaToCoverage = !!r.getContextAttributes()?.antialias;
     u.started = true;
   }
   atlas.upload(r);

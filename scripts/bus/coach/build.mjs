@@ -40,6 +40,13 @@ for (const p of pages) for (const r of p.rows) {
   const V = [...r.via]; if (a && !b) while (V.length && !b) { const q = V.pop(); b = q.link && link(q.link) || named(q.name, a); }
   if (!a || !b || a === b || km(a, b) < 9) { if (!a || !b) { const n = (a ? r.b : r.a); miss.set(n.name, (miss.get(n.name) || 0) + 1); } else same++; continue; }
   const S = [a]; for (const q of V) { const s = between(q, S.at(-1), b); if (s && !S.includes(s) && km(S.at(-1), s) > 1.5) S.push(s); } S.push(b);
+  // 청주여객터미널 (41941497) uses the former name 북부정류장 for
+  // 청주대정류소 (42291540). The two namesakes near 점촌역 are in 문경.
+  // Correct only the first via after matching the rest of the stop list.
+  if (a.id === '청주여객터미널' && ['단양시외버스터미널', '점촌시외버스터미널'].includes(b.id) &&
+      ['STSB359000010', 'STSB359000009'].includes(S[1].id)) {
+    S[1] = byId.get('청주대정류소');
+  }
   const k = pk(a, b); if (!pairs.has(k)) pairs.set(k, []); pairs.get(k).push({ page: p.title, S, r, kind: kindOf(a, b, r.kind, /고속버스터미널|센트럴/.test(p.title) ? 'highway' : 'intercity'), named: V.length, full: p.own === a || p.own === b });
 }
 const routes = [];

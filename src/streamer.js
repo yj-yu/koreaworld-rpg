@@ -50,6 +50,7 @@ import { createTilePresentation, attachTrees, detachTrees, isTilePresented } fro
 import { createShellPool, SMALL, planes, RCELL, ROAD_REACH, rcKey, chunkBounds, prepareRoadCells } from './shell-pool.js';
 import { restBuilders } from './builder-rest.js';
 import { createHorizon } from './horizon.js';
+import { signView } from './sign-view.js';
 import { skylineBox, skylineView } from './skyline-view.js';
 import { loadWorkerData, packTreeClear, shopRows } from './worker-init-data.js';
 import { hypot as Mh } from './hyp.js';
@@ -2001,7 +2002,7 @@ export function jobStages(inFl, tInFl, now = () => performance.now()) {
   };
 }
 
-export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null, msaa = false) {
+export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null, msaa = false, multi = false) {
   const UI = SH.ui, SS = UI.stS, NM = SS.nm;
   const root = Object.assign(new THREE.Group(), { name: NM[1] }), tGrp = Object.assign(new THREE.Group(), { name: NM[2] });
   scene.add(root, tGrp);
@@ -2846,7 +2847,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // 시작과 순간이동 때 한꺼번에 읽는 청크들은 같은 글자 아틀라스를 쓴다.
   // 글자를 모두 채운 뒤 한 번만 전송하고 밉맵을 만든다.
   let initialAtlas;
-  const attSign = (e, sm, batch = false) => { sgRev++; if (batch) initialAtlas = sm.material.map; else zeroHitch?.initTexture?.(sm.material?.map); e.group.add(sm); e.signMesh = sm; e.ps = null; };
+  const attSign = (e, sm, batch = false) => { sgRev++; if (multi) signView(sm, horizon); if (batch) initialAtlas = sm.material.map; else zeroHitch?.initTexture?.(sm.material?.map); e.group.add(sm); e.signMesh = sm; e.ps = null; };
   const reqDefSigns = (k, e) => {
     if (e.sf || !(e.m?.sFile || commSignsMap.has(k)) || (!e.m.kr && seoulShops.waiting(k))) return;
     e.sf = true;
@@ -2893,7 +2894,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (lod === 'near') {
       if ((m.sFile || commSignsMap.has(k)) && sg === null) ps = undefined;
       else if (sg?.length || group.userData.shopGeo) {
-        if (i && signWidthsReady) { signMesh = buildSignChunkMesh(sg, heightAt, sgI, sCtx(group, b.coll, k)); if (signMesh) { initialAtlas = signMesh.material.map; group.add(signMesh); } }
+        if (i && signWidthsReady) { signMesh = buildSignChunkMesh(sg, heightAt, sgI, sCtx(group, b.coll, k)); if (signMesh) { if (multi) signView(signMesh, horizon); initialAtlas = signMesh.material.map; group.add(signMesh); } }
         else ps = sg || [];
       }
     }

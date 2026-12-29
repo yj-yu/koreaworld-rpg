@@ -1225,6 +1225,21 @@ A photograph in the train journey above shows a barbershop with four seats, mirr
 
 Copernicus Sentinel-2 L2A, tile `52TFM`, 10 m. 2025-09-18, 2026-05-11, 2026-06-02 and 2026-09-12. These images allow a comparison of street and block orientation.
 
+<a id="hoeryong-food"></a>
+### 회령 음식점거리 / Hoeryong Food Street
+
+[2017년 7월 회령 거리](https://travelingtheunknown.com/north-hamgyong/) 사진에 보이는 푸른 기와와 회색 벽 아래 띠, 작은 격자 무늬 보도, 돌 벤치를 참고했다. 흰색을 칠한 나무 밑동과 좁은 잔디 띠, 자전거가 같이 보인다. 같은 글의 파란 표지판 사진에서 기초식품, 백살구공장, 고려약공장이라는 글자를 읽었다. 두 표지판의 위치와 화살표가 가리키는 방향은 추정이다.
+
+[2010년 개장 보도와 위성자료](https://www.nkeconwatch.com/2010/10/20/hoeryong-food-avenue-completed/), [2013년 거리 사진](https://www.nkeconwatch.com/2013/08/16/hoeryong-food-street-reopens/)과 [2013년 5월 8일 지붕과 도로 배치](https://www.nkeconwatch.com/nk-uploads/Hoeryong-food-avenue-2014-6-4.jpg)를 함께 봤다. [큰길](https://www.openstreetmap.org/way/199577919)과 [보행로](https://www.openstreetmap.org/way/410196557)가 나란한 곳이다. 두 교차로 사이에 지붕을 나눠 올렸다. 지도에 있는 [동쪽 끝 건물](https://www.openstreetmap.org/way/132158491)을 남기고 이 거리와 겹치는 추정 건물 다섯 채를 뺐다. 음식점 수, 층고와 창문, 건너편 살림집의 층수와 외장은 추정이다.
+
+개장 보도에는 국수와 랭면이 나온다. 국수집의 위치와 간판, 차림표는 게임을 위해 구성했다. [회령려관 식당 사진](https://www.flickr.com/photos/zaruka/9214500483/)에서 붉은 상보와 둥근 식탁, 의자 등받이의 형태를 가져왔다. [KBS의 랭면 자료](https://world.kbs.co.kr/service/contents_view.htm?board_seq=425973)와 [국립민속박물관의 국수틀](https://webzine.nfm.go.kr/2021/06/02/국수틀-정감-가는-부엌살림/), [한국민족문화대백과사전의 국수틀 설명](https://encykorea.aks.ac.kr/Article/E0006371)을 참고했다. 이 가게에서 사진과 같은 국수틀을 썼는지는 알 수 없다.
+
+The street photographs from July 2017 show the tiled roofline, a long tiled pavement with benches, bicycles and a strip of grass with whitewashed trees. The lettering on the three arrows comes from the same travel diary. Their exact sites and bearings are estimates. The overhead view and the two crossings on [OpenStreetMap](https://www.openstreetmap.org/way/125410084) and [the eastern cross street](https://www.openstreetmap.org/way/132158460) guided the length of the row. Five estimated buildings were removed. All mapped outlines were retained.
+
+The opening report mentions noodles. One dining room has red tablecloths like the ones in a [separate hotel in Hoeryong](https://www.flickr.com/photos/zaruka/albums/72157634299474085/). The bowl and lever press follow the food and museum references above. Storefronts, apartments, furniture, cooking method, clothing, figures and opening hours are interpretations.
+
+Copernicus Sentinel-2 L2A tile `52TEN`, 10 m, 2025-09-15, 2026-05-15, 2026-08-09 and 2026-09-10. The broad street and blocks are visible at this scale. The individual doorways and signs are too small to identify.
+
 <a id="rajin-shore-homes"></a>
 
 ### 라진 어촌길 / Rajin Fishing Village Lane

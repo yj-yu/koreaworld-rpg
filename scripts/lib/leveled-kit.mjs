@@ -196,7 +196,6 @@ export async function exportLeveled({ b, d, everyDevice, fineMargin = 160 }, id,
   // A power of two step keeps the same rounding for every part of a model.
   const step = 2 ** Math.ceil(Math.log2(extent / 32767));
   const attr = (array, type, norm = false) => doc.createAccessor().setBuffer(buffer).setType(type).setArray(array).setNormalized(norm);
-  let standard = 0, full = 0, drawCalls = 0;
   // flat 'all' also draws the lamps with the walls: one draw call, no night light.
   const join = (k, i) => i || !b.flat ? k.buckets[i] : [1, ...(b.flat === 'all' ? [2] : [])].reduce((a, n) => append(a, k.buckets[n]), k.buckets[0]);
   for (const [i, name] of ['panel', 'water', 'glow'].entries()) {
@@ -226,10 +225,19 @@ export async function exportLeveled({ b, d, everyDevice, fineMargin = 160 }, id,
       node.setExtras(extras);
     }
     scene.addChild(node);
-    standard += (s.idx.length || idx.length) / 3; full += total / 3; drawCalls++;
   }
   // Optional offline surface bake, after the model has its final coordinate frame.
   finish?.(doc, id);
+  // Count the final scene, including meshes supplied by the surface bake.
+  let standard = 0, full = 0, drawCalls = 0;
+  for (const node of doc.getRoot().listNodes()) {
+    for (const primitive of node.getMesh()?.listPrimitives() || []) {
+      const count = primitive.getIndices()?.getCount() ?? primitive.getAttribute('POSITION').getCount();
+      standard += (node.getExtras().standardCount ?? count) / 3;
+      full += count / 3;
+      drawCalls++;
+    }
+  }
   // The asset rules want plain buffers here; the build packs them with meshopt.
   const io = new NodeIO().setVertexLayout(VertexLayout.SEPARATE).registerExtensions([KHRMeshQuantization]);
   const out = await watermarkGlbBuffer(await io.writeBinary(doc), file);

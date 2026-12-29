@@ -7,8 +7,17 @@ export function expandShortTurns(pack) {
   const ids = new Set(routes.map(route => route.id));
   // The catalog validates all native indices before this conversion.
   const small = pack.stops.length <= 65536;
-  const result = routes.map(route => small
-    ? { ...route, stops: Uint16Array.from(route.stops) } : route);
+  // Keep all parent sequences in one column. Short turns can share their
+  // ranges both here and in the route worker's private copy.
+  const calls = small ? new Uint16Array(routes.reduce((n, r) => n + r.stops.length, 0)) : null;
+  let cursor = 0;
+  const result = routes.map(route => {
+    if (!calls) return route;
+    const start = cursor;
+    calls.set(route.stops, start);
+    cursor += route.stops.length;
+    return { ...route, stops: calls.subarray(start, cursor) };
+  });
   for (const [id, parent, start, count, service] of shortTurns) {
     if (!Number.isInteger(parent) || parent < 0 || parent >= routes.length ||
         !Number.isInteger(start) || start < 0 || !Number.isInteger(count) || count < 2 ||

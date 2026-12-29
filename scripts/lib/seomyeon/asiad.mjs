@@ -5,6 +5,8 @@
 // Plan: field axis from OpenStreetMap; roof 286 m across its 48 tips with a 180 x 152 m opening, scalloped edge,
 // ring of cable peaks and the 312 m wide deck compared by eye with public aerial views.
 // Estimated: all heights, seat colours, stairs.
+import { stands } from '../stand-seats.mjs';
+import { footballGround } from '../football-ground.mjs';
 import { createLeveled, GLASS, GLOW, MATTE, addBox, addStrut, ribbon, slab, surface, tube } from '../leveled-kit.mjs';
 import { blend, hash, mix, turn } from './common.mjs';
 
@@ -23,36 +25,88 @@ export function build() {
   };
   const circle = r => a => [Math.cos(a) * r, Math.sin(a) * r];
   // Field: grass, eight lane track, apron.
-  const track = (hx, hz, y, hex, B = b, n = 40) => { const r = [], s = hz - hx; for (let k = 0; k < n; k++) { const a = k / n * TAU, z = Math.sin(a); const p = P(Math.cos(a) * hx, 0, z * hx + Math.sign(z || 1) * s); r.push([p[0], p[2]]); } slab(B, r, y, hex); return r; };
-  const ap = []; for (let k = 0; k < N; k++) { const q = IN(k / N * TAU), p = P(q[0], 0, q[1]); ap.push([p[0], p[2]]); }
-  slab(b, ap, 0, 0x7f9a86);
-  track(46.5, 89, .2, 0x53669a); track(36.6, 79, .4, 0x5f8a45);
-  for (let k = 0; k < 7; k++) { // mown bands of the pitch
-    const z0 = -52.5 + k * 15, q = [P(-34, .6, z0), P(34, .6, z0), P(34, .6, z0 + 15), P(-34, .6, z0 + 15)];
-    b.pushQuad(0, ...q, k % 2 ? 0x55833c : 0x679549, [0, 1, 0]);
+  // The lane lines share the exact tangency points of both semicircles.
+  const apron = Array.from({ length: N }, (_, i) => {
+    const [x, z] = IN(i / N * TAU), p = P(x, 0, z);
+    return [p[0], p[2]];
+  });
+  slab(b, apron, 0, 0xb5b4ad);
+  const course = r => {
+    const points = [];
+    for (const s of [1, -1]) for (let j = 0; j <= 32; j++) {
+      const a = j * Math.PI / 32;
+      const [x, , z] = P(s * r * Math.cos(a), 0, s * (42.195 + r * Math.sin(a)));
+      points.push([x, z]);
+    }
+    return points;
+  };
+  const lane = (B, r, width, y, color) => {
+    const inner = course(r), outer = course(r + width);
+    const lift = p => [p[0], y, p[1]];
+    for (let k = 0; k < inner.length; k++) {
+      const j = (k + 1) % inner.length;
+      B.pushQuad(0, lift(inner[k]), lift(inner[j]), lift(outer[j]), lift(outer[k]), color, [0, 1, 0]);
+    }
+  };
+  // Jogging and mowing share the pitch datum. Separate rings keep
+  // runners grounded without laying coplanar triangles under the grass.
+  const turf = [[-34,-52.5], [34,-52.5], [34,52.5], [-34,52.5]].map(([x,z]) => T(x,z));
+  slab(b, course(46.5), .6, 0x2276ae, { holes: [course(36.5)] });
+  slab(b, course(36.5), .6, 0xbfbcb3, { holes: [turf] });
+  for (let k = 0; k <= 8; k++) lane(d, 36.46 + k * 1.22, .085, .637, 0xe1e8ea);
+  for (let k = 0; k < 16; k++) {
+    const left = -34 + k * 4.25, right = left + 4.25;
+    b.pushQuad(0, P(left, .6, -52.5), P(right, .6, -52.5), P(right, .6, 52.5),
+      P(left, .6, 52.5), k % 2 ? 0x528239 : 0x659544, [0, 1, 0]);
   }
-  const line = (x0, z0, x1, z1) => { const l = Math.hypot(x1 - x0, z1 - z0), u = (x1 - x0) / l * .09, v = (z1 - z0) / l * .09; d.pushQuad(0, P(x0 - v, .7, z0 + u), P(x1 - v, .7, z1 + u), P(x1 + v, .7, z1 - u), P(x0 + v, .7, z0 - u), 0xd6d6d0, [0, 1, 0]); };
-  for (const s of [-1, 1]) { line(-34, s * 52.5, 34, s * 52.5); line(s * 34, -52.5, s * 34, 52.5); line(-20, s * 36, 20, s * 36); for (const q of [-20, 20]) line(q, s * 36, q, s * 52.5); }
-  line(-34, 0, 34, 0); for (let k = 0; k < 16; k++) { const a = k / 16 * TAU, c = (k + 1) / 16 * TAU; line(Math.cos(a) * 9.15, Math.sin(a) * 9.15, Math.cos(c) * 9.15, Math.sin(c) * 9.15); }
-  for (let l = 1; l < 8; l++) for (const s of [-1, 1]) line(s * (36.6 + l * 1.22), -42, s * (36.6 + l * 1.22), 42);
-  for (const s of [-1, 1]) for (const x of [-3.66, 3.66]) { addStrut(d, P(x, 0, s * 52.6), P(x, 2.44, s * 52.6), .08, 0xe0e0dc); if (x > 0) addStrut(d, P(-3.66, 2.44, s * 52.6), P(x, 2.44, s * 52.6), .08, 0xe0e0dc); }
-  // Seating bowl, two tiers of stepped rows, seats in mixed blues with light flecks.
-  const seat = (t, r) => k => k % 12 === 0 ? 0xb9b6ae : blend(blend(0x3f6f9e, 0x5b93b8, hash(k, r, t)), 0xd0d3cf, hash(r, k, t, 3) > .82 ? .55 : .08);
-  const row = (t0, t1, y0, y1, n, id) => { for (let r = 0; r < n; r++) { const a = mix(t0, t1, r / n), c = mix(t0, t1, (r + 1) / n), y = mix(y0, y1, (r + 1) / n), yb = mix(y0, y1, r / n);
-    ring(b, q => at(q, a), yb, q => at(q, a), y, 0x7c8f9c, { n: N }); ring(b, q => at(q, a), y, q => at(q, c), y, seat(id, r), { n: N }); } };
+  footballGround(L, P, .6);
+  // Yellow and navy blocks in the lower bowl and the multicoloured upper tier.
+  const upper = [0xc69236, 0x266759, 0xa7574b, 0x496f9a, 0x283e71, 0xe3ae3c];
+  const seat = (t, r) => k => {
+    const color = t === 2 && r >= 2 ? upper[k % upper.length]
+      : (k + Math.floor(r / 2)) % 5 < 3 ? 0xeab73f : 0x284d83;
+    return blend(color, 0xf5ead2, hash(k, r, t) * .16);
+  };
+  const block = stands(L);
+  const row = (t0, t1, y0, y1, n, id) => {
+    const edge = f => Array.from({ length: N }, (_, i) => {
+      const [x, z] = at(i / N * TAU, mix(t0, t1, f));
+      return P(x, mix(y0, y1, f), z);
+    });
+    for (let k = 0; k < n; k++) block(edge(k / n), edge((k + 1) / n), 7, seat(id, k), CONC);
+  };
   ring(b, q => at(q, 0), 0, q => at(q, 0), 2, 0x4f7f9f); row(0, .5, 2, 11, 4, 1);
-  ring(b, q => at(q, .5), 11, q => at(q, .57), 11, CONC2); 
+  ring(b, q => at(q, .5), 11, q => at(q, .57), 11, CONC2);
   ring(b, q => at(q, .57), 11, q => at(q, .57), 14.4, k => hash(k, 5) < .35 ? null : 0x4b6170, { bucket: GLASS });
   ring(b, q => at(q, .57), 11, q => at(q, .57), 14.4, k => hash(k, 5) < .35 ? 0x8a9da3 : null, { bucket: GLOW });
   ring(b, q => at(q, .53), 14.4, q => at(q, .53), 15.9, 0xd2d0c9); ring(b, q => at(q, .57), 14.4, q => at(q, .53), 14.4, CONC2);
   row(.53, 1, 15.9, 30, 4, 2);
   ring(b, q => at(q, 1), 30, q => at(q, 1), 31.4, CONC, { n: N }); ring(b, q => at(q, 1), 31.4, q => at(q, 1.025), 31.4, CONC, { n: N });
   // Close up rows, aisles, rails and tunnel mouths.
-  for (let k = 0; k < N; k += 2) { const a = k / N * TAU; for (const [t0, t1, y0, y1] of [[.01, .5, 2.05, 11.1], [.54, .99, 16, 30.1]]) { const p = at(a, t0), q = at(a, t1), c = Math.cos(a), s = Math.sin(a), w = .7;
-    const up = 1.65; d.pushQuad(0, P(p[0] - s * w, y0 + up, p[1] + c * w), P(p[0] + s * w, y0 + up, p[1] - c * w), P(q[0] + s * w, y1 + .1, q[1] - c * w), P(q[0] - s * w, y1 + .1, q[1] + c * w), 0xbdbab1); } }
   for (let k = 0; k < N; k++) for (const [t, y] of [[.005, 2], [.53, 15.9]]) { const p = at(k / N * TAU, t), q = at((k + 1) / N * TAU, t); const g = [q[0] - p[0], q[1] - p[1]], l = Math.hypot(...g); ribbon(d, [P(p[0], y + 1, p[1]), P(q[0], y + 1, q[1])], .1, STEEL); ribbon(d, [P(p[0], y, p[1]), P(p[0], y + 1, p[1])], .1, STEEL, { across: P(g[0] / l, 0, g[1] / l) }); }
   for (let k = 1; k < N; k += 2) { const a = k / N * TAU, w = 1.7; const p = at(a, .22), q = at(a, .34), c = Math.cos(a), s = Math.sin(a); const m = (o, u, y) => P(o[0] - s * u, y, o[1] + c * u);
     d.pushQuad(0, m(p, -w, 5.6), m(p, w, 5.6), m(p, w, 8.6), m(p, -w, 8.6), 0x2f3335); d.pushQuad(0, m(p, -w, 8.6), m(p, w, 8.6), m(q, w, 8.6), m(q, -w, 8.6), CONC); for (const u of [-w, w]) d.pushQuad(0, m(p, u, 5), m(p, u, 8.6), m(q, u, 8.6), m(q, u, 5), CONC2); }
+  // Glazed box fronts facing the pitch. Leave a slim
+  // continuous cap above the bays and carry the posts down to the sill.
+  const boxEdge = a => at(a, .565);
+  for (const y of [11.16, 13.68, 14.16]) ring(d, boxEdge, y, boxEdge, y + .1, STEEL);
+  for (let k = 0; k < N; k++) {
+    const a = k * TAU / N, c = (k + 1) * TAU / N;
+    const p = at(a, .567), q = at(c, .567);
+    const post = (t, y) => P(mix(p[0], q[0], t), y, mix(p[1], q[1], t));
+    for (let m = 0; m < 5; m++) {
+      const t = m / 5;
+      d.pushQuad(0, post(t, 11), post(t + .013, 11),
+        post(t + .013, 14.4), post(t, 14.4), 0x303941);
+    }
+    const fascia = (t, y) => {
+      const u = at(a, .528), v = at(c, .528);
+      return P(mix(u[0], v[0], t), y, mix(u[1], v[1], t));
+    };
+    d.pushQuad(0, fascia(0, 14.48), fascia(1, 14.48), fascia(1, 15.39), fascia(0, 15.39), 0x30475e);
+    for (const t of [.06, .54]) d.pushQuad(GLOW, fascia(t, 15.51), fascia(t + .39, 15.51),
+      fascia(t + .39, 15.61), fascia(t, 15.61), 0xfff3d4);
+  }
   // Raked underside of the upper tier with its 48 frames, glazed concourse on the deck.
   const DECK = 6.5, WY = a => 26 + 2 * Math.cos(2 * a);             // column heads, higher on the long sides
   const wr = a => Math.max(97, Math.hypot(...at(a, .57)) + .5), wall = a => circle(wr(a))(a);

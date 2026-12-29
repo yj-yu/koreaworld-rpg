@@ -82,3 +82,24 @@ test('rural grid misses agree with a full scan of the published representative p
     assert.equal(result?.place, [dong, ...gu.split(' ').reverse(), data.sido[si]].join(', '));
   }
 });
+
+test('narrow rows, disjoint spans and empty latitudes never alias another row', () => {
+  const at = sample([0, 65000], [310, 20], [940, 31500], [1199, 65000], [32000, 32000]);
+  assert.equal(at(0, 65000), '0');
+  assert.equal(at(320, 0), '1');
+  assert.equal(at(720, 31500), '2');
+  assert.equal(at(650, 65000), null);
+  assert.equal(at(30000, 32000), null);
+  assert.equal(at(32000, 32000), '4');
+  assert.equal(sample()(0, 0), null);
+});
+
+test('point references above 65535 are not truncated to the row offset width', () => {
+  const rows = Buffer.alloc(65536 * 6);
+  rows.writeUInt16LE(65535, rows.length - 6);
+  rows.writeUInt16LE(65535, rows.length - 4);
+  rows.writeUInt16LE(1, rows.length - 2);
+  const lookup = createDongs({p:rows.toString('base64'), names:['0|A|first','0|B|last'], sido:['P']});
+  assert.equal(lookup.at(33 + 65535 / 10000, 124 + 65535 / 8000).dong, 'last');
+  assert.equal(lookup.at(33, 124).dong, 'first');
+});

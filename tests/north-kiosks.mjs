@@ -29,6 +29,8 @@ import { paddyLane } from '../public/app-ext/north-world.js';
 import { createScenery as oxCart } from '../public/app-ext/north-gaepung-lane.js';
 import { jadeRow } from '../public/app-ext/north-world.js';
 import { createScenery as rajinShops } from '../public/app-ext/north-rajin-front.js';
+import { foodStreet } from '../public/app-ext/north-world.js';
+import { createScenery as noodleHouse } from '../public/app-ext/north-hoeryong-row.js';
 import { createScenery as riverside } from '../public/app-ext/north-kimchaek-river.js';
 import { createScenery as tiledHomes } from '../public/app-ext/north-kimchaek-lane.js';
 import { createScenery as beach } from '../public/app-ext/north-beach.js';
@@ -194,6 +196,7 @@ try{
   points.push([kilju.x,kilju.z],[kilju.x-64,kilju.z+66]);
   points.push([paddyLane.x,paddyLane.z]);
   points.push([jadeRow.x,jadeRow.z]);
+  points.push([foodStreet.x,foodStreet.z],[foodStreet.x-89,foodStreet.z+165]);
   points.push([washingStones.x,washingStones.z],[tiledLane.x,tiledLane.z]);
   const stationCourt=world.north.sites.find(p=>p.key==='namphoStation');
   const stationWalk=world.north.sites.find(p=>p.key==='namphoStreet');
@@ -4275,6 +4278,94 @@ try{
     }
   }
 
+  // Hoeryong. The three groups share one mesh. Verify the first
+  // frame after binding as well as the indices hidden outside hours.
+  {
+    const {x,z,angle}=foodStreet,a=angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const at=(u,v)=>[x+u*c-v*s,z+u*s+v*c];
+    const n=world.north,place=n.places.find(p=>p.name==='회령 음식점거리');
+    assert.equal(place?.en,'Hoeryong Food Street');
+    const [px,pz,yaw]=n.view(place.name,place.x,place.z);
+    const [X,Z]=at(-21.85,-10.56),[tx,tz]=at(5,-16.15);
+    assert.ok(Math.hypot(X-px,Z-pz)<.01&&Math.cos(Math.atan2(tx-px,pz-tz)+yaw)>.999);
+    const old=globalThis.__game,media=globalThis.matchMedia,pref={matches:false},weather={mode:'clear'};
+    globalThis.__game={clockH:()=>11,weather};
+    globalThis.matchMedia=()=>pref;
+    try{
+      const row=noodleHouse({T,scene,collider,sites:[foodStreet],terrain:n.terrain});
+      await row.ready;
+      const still=scene.getObjectByName('KP Hoeryong food street'),team=scene.getObjectByName('KP Hoeryong shift');
+      assert.ok(still&&team&&!team.visible);
+      const bed=measure(still,true,false,true),move=measure(team,false,false,true);
+      const lights=still.material.emissiveMap;
+      const tris=bed.tris+move.tris,bytes=bed.bytes+move.bytes+lights.image.data.byteLength;
+      assert.ok(tris<=34000&&bytes<1860000);
+      let freed=0;
+      lights.addEventListener('dispose',()=>freed++);
+      const g=still.geometry,r=team.geometry.drawRange;
+      const bars=collider.extra.length,foot=row.surface.floor;
+      function blocked(u,v){
+        const [x,z]=at(u,v);
+        return !!collider.push({x,z},.373,(foot(x,z)??surfaceAt(x,z))+.474);
+      }
+      const update=(ms,k='summer',hour=11,pos=foodStreet)=>{
+        row.watch(()=>({k}),hour,pos);row.frame(ms,pos,hour);
+      };
+      const [hx,hz]=at(-4.813,-14.867);
+      update(0,'summer',11,{x:hx,z:hz});
+      assert.ok(team.visible&&r.start>0&&!blocked(-4.813,-14.867));
+      assert.equal(collider.extra.length,bars);
+      update(400);
+      assert.ok(r.start===0&&r.count===team.geometry.index.count&&blocked(-4.813,-14.867));
+      assert.equal(collider.extra.length,bars+2);
+      const summer=g.drawRange.count,green=g.attributes.color.array.slice();
+      const bones=Object.fromEntries(team.skeleton.bones.map(b=>[b.name,b]));
+      const point=(name,x=0,y=0,z=0)=>new T.Vector3(x,y,z).applyMatrix4(bones[name].matrixWorld);
+      const guest=point('guest0'),before=point('lever',1);
+      assert.ok(Math.hypot(guest.x+5.978,guest.z+15.643)<.001);
+      assert.ok(Math.abs(guest.y+foodStreet.y-foot(...at(guest.x,guest.z)))<.001);
+      update(2970);
+      assert.ok(point('lever',1).distanceTo(before)>.29&&bones.strands.scale.y>.96);
+      for(const v of [-10.693,-13.2])for(let i=-684;i<=629;i++)assert.ok(!blocked(i*.2,v));
+      for(const u of [-.5,0,.5]){
+        let last;
+        for(let i=0;i<=122;i++){
+          const v=-9.34-.099*i,h=foot(...at(u,v));
+          assert.ok(!blocked(u,v)&&Math.abs(h-(last??h))<.16);
+          last=h;
+        }
+      }
+      assert.ok(blocked(0,-22.42)&&blocked(17.34,-19));
+      pref.matches=true;
+      update(3600);
+      const held=point('lever',1),bike=point('errand/frame');
+      update(4800);
+      assert.deepEqual(point('lever',1),held);
+      assert.deepEqual(point('errand/frame'),bike);
+      weather.mode='rain';update(5100,'spring');
+      assert.ok(team.visible&&r.start>0&&r.start+r.count<team.geometry.index.count);
+      assert.equal(collider.extra.length,bars);
+      assert.notDeepEqual(g.attributes.color.array,green);
+      weather.mode='clear';update(5300,'autumn',8);
+      assert.ok(team.visible&&r.start>0&&r.start+r.count===team.geometry.index.count);
+      update(5800,'bare',22);
+      assert.ok(!team.visible&&g.drawRange.count<summer&&still.material.emissiveIntensity>0);
+      update(6100,'summer',11,{x:x+186,z});
+      assert.ok(!team.visible&&g.drawRange.start>0&&!still.material.emissiveIntensity);
+      assert.deepEqual(g.attributes.color.array,green);
+      update(6500);
+      assert.ok(team.visible&&g.drawRange.start===0);
+      row.dispose();row.dispose();
+      assert.equal(bed.getReleased(),3);assert.equal(move.getReleased(),2);
+      assert.equal(freed,1);
+      assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+      assert.equal(foot(X,Z),undefined);
+      console.log('[PASS] Hoeryong, pavers, noodle stall, visitors and release',tris,'triangles',bytes,'bytes');
+    }finally{
+      if(old===undefined)delete globalThis.__game;else globalThis.__game=old;
+      if(media===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=media;
+    }
+  }
   // Kimchaek. Local relief, the two curbs, and the bridge still come
   // from the packed world. Keep both approaches clear at walking height.
   for(const [origin,make,key,en] of [

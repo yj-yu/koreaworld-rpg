@@ -5,6 +5,7 @@
 // - 공용 재사용 API: createChannelSign(spec) 으로 어디든 1회 호출로 입체 채널 간판 부착 가능
 import * as THREE from './three-ns.js';
 import { getSignAtlas, getSignMaterial, setBaseFace } from './sign-glyphs.js';
+import { byCell, cellOf, pack, record } from './sign-view.js';
 import { DataUtils, InterleavedBuffer, InterleavedBufferAttribute } from 'three';
 import { dropCpu } from './zero-hitch.js';
 
@@ -1689,7 +1690,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
   if (!ctx?.blds?.length || !ctx?.pip) return null;
   let items = null, gen = null, n = 0, B = null, cursor = 0, mesh = null, disposed = false;
   const atlas = getSignAtlas();
-  const signNames = [], signInfo = [], rects = [], spots = [], blades = [];
+  const signNames = [], signInfo = [], rects = [], spots = [], blades = [], runs = [];
   const bounds = new THREE.Box3(), sphere = new THREE.Sphere();
   let scanned = 0, radius2 = 0;
   return {
@@ -1702,7 +1703,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         let r;
         do r = gen.next(); while (!r.done && performance.now() < deadlineMs);
         if (!r.done) return null;
-        items = r.value; gen = null;
+        items = byCell(r.value); gen = null;
         n = items.length;
         if (!n) { disposed = true; return null; }
         if (performance.now() >= deadlineMs) return null;
@@ -1722,7 +1723,9 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         const it = items[cursor];
         // Only a sign with letters nobody has used yet waits for them.
         if (deadlineMs < Infinity && !atlas.ahead(signLetters(it), deadlineMs)) break;
+        const v0 = B.v, i0 = B.i;
         bakeGlyphSign(B, it, atlas);
+        record(runs, cellOf(it), B.pos, v0, B.v, i0, B.i);
         // Record the shop front while it is in hand. A second pass of
         // map/filter/flatMap here used to finish all 1,500 in one frame.
         const [f, t, hw, , yB, yT, floor, cat, name] = it;
@@ -1759,7 +1762,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         }
         mesh = new THREE.Mesh(finishGeo(B, sphere), mat);
         mesh.position.set(ox, 0, oz);
-        Object.assign(mesh.userData, { isSign: true, wide: ctx.wide, signCount: n, signNames, signInfo, rects, spots, blades });
+        Object.assign(mesh.userData, { isSign: true, wide: ctx.wide, signCount: n, signNames, runs: pack(runs), signInfo, rects, spots, blades });
         mesh.castShadow = mesh.receiveShadow = false;
         B = null;
         return mesh;

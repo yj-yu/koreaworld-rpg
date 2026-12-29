@@ -26,7 +26,7 @@ const names = [
 // graphics time of the whole page was the same with both kinds of people (about 19 to 23 ms at 1620x1362).
 const CEIL = {
   phone: { draws: 100, gpuMB: 385 },
-  desktop: { draws: 150, tris: 1.75, anew: 3.1, gpuMB: 930 },
+  desktop: { draws: 150, tris: 1.1, anew: 2.4, gpuMB: 930 },
 };
 const AT = [37.4985, 127.0274], HEADINGS = [0, 90, 180, 270];
 

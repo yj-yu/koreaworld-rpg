@@ -991,6 +991,16 @@ Search for **Turquoise Shops, Rajin**. Walk past the street trees and through th
 
 A cyclist with a blue bag passes in dry weather. The shop lights and street lamps come on at dusk. Turn the corner for a view of the balconies and green roof of the peach apartment block. The [map and photographs](NORTH_PHOTOS.md#rajin-jade) inform the outlines of two buildings and the appearance of the avenue. The match between the street photo and this block, signs, opening hours and interior layout are estimates.
 
+### 회령 음식점거리 / Hoeryong Food Street
+
+**회령 음식점거리**를 검색하면 돌 벤치와 가로수 사이 넓은 보도에 선다. 둥근 창을 따라 걷다 보면 붉은 바탕에 노란 글씨로 **국수집**이라 적힌 간판이 나온다. 세 계단을 올라 안으로 들어가면 숟가락과 젓가락, 랭면과 반찬을 차려 놓은 둥근 상이 있다.
+
+오전 10시 반부터 오후 7시까지 안쪽 조리대에서 국수를 누르는 모습을 볼 수 있다. 손잡이가 내려갈 때 솥 위로 면발이 떨어지는 곳을 살펴보자. 맑은 날에는 바깥 벤치에서 책을 든 손님과 가방을 든 사람이 이야기를 나눈다. 길 양쪽 끝에는 기초식품, 백살구공장, 고려약공장을 가리키는 파란 표지판이 있다. [거리와 음식 사진](NORTH_PHOTOS.md#hoeryong-food)을 바탕으로 가게 위치와 실내, 작업 모습과 시간대를 추정했다.
+
+Search for **Hoeryong Food Street**. Follow the round windows past the stone benches to the red sign reading **국수집**. Climb three steps and look for the cold noodles and side dishes on a round table. Between 10.30 am and 7 pm, watch the cook lower the handle of a noodle press over the pot.
+
+On dry days two people chat by the benches. Look for the book and the handled bag. The three blue arrows along the street point to a food plant, a white apricot factory and a traditional medicine factory. Individual doors, interiors, working hours and the people are interpretations based on the [reference photos](NORTH_PHOTOS.md#hoeryong-food).
+
 ### 라진 어촌길 / Rajin Fishing Village Lane
 
 **라진 어촌길**을 검색하면 바다에서 언덕으로 올라가는 길가에 선다. 양쪽으로 흰 벽에 푸른 창틀을 댄 단층집이 늘어서 있다. 처마 끝에는 암키와와 수키와가 번갈아 보이고, 큰 지붕 끝에 낮은 부엌채가 붙어 있다. 현관 계단은 땅의 기울기에 맞춰 두 단에서 여섯 단까지 이어진다.

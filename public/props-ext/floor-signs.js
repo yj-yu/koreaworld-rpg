@@ -612,7 +612,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
           models.push({ id: o.id + ':' + walls.length + ':' + frames.length, walls, frames, x, z, r });
         }
       }
-      const g = build(px, pz, tiles, models), material = near[0]?.[2].signMesh?.material || globalThis.__signBake?.material?.();
+      const g = build(px, pz, tiles, models), shop = near[0]?.[2].signMesh?.material, material = shop?.userData.plain || shop || globalThis.__signBake?.material?.();
       await new Promise(done => {
         const run = () => {
           if (dead) return done();
