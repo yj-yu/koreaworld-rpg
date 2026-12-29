@@ -15,8 +15,8 @@ Every shop on these streets had the same aluminium front. Here a wall of the map
 | Euljiro 3-ga to 5-ga | `jongno-euljiro.json` | x 930 to 2060, z -300 to 330, south of the four Jongno areas. First drafts by `scripts/jongno/old-fronts.mjs`, 448 walls after the street in June 2026: `scripts/euljiro/README.md`. Files in `data/jongno/fronts/` |
 | Myeongdong | `myeongdong.json` | x 345 to 735, z 180 to 690. Files in `data/myeongdong/fronts/`, see `scripts/myeongdong/README.md` |
 | Hongdae, Red Road | `hongdae-red-road.json` | walls within 27 m of the middle of the street and round its plaza (`LINE` in `red-road.js`) |
-| Hongdae, north | `hongdae-station.json` | within 140 m of the Red Road, north of z 1400: towards Hongik Univ. station |
-| Hongdae, south | `hongdae-club.json` | within 140 m, south of z 1400: the club alleys down to Sangsu |
+| Hongdae, north | `hongdae-station.json` | all other streets of the box, north of z 1400: towards Hongik Univ. station |
+| Hongdae, south | `hongdae-club.json` | all other streets of the box, south of z 1400: the club alleys down to Sangsu |
 | Gangnam Station | `gangnam-east.json`, `gangnam-west.json`, `gangnam-south.json` | x 4060 to 4800, z 6940 to 8000: borders and sources in `scripts/gangnam/README.md`, files in `data/gangnam/fronts/` |
 | Sinchon, Yonsei-ro | `sinchon-yonsei.json` | within 40 m of the middle of Yonsei-ro, north of Sinchon-ro |
 | Sinchon, alleys | `sinchon-myeongmul.json` | the alleys on both sides and Myeongmul-geori, north of Sinchon-ro |

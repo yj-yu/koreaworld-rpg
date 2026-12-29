@@ -6,7 +6,7 @@
 | Buildings the city tiles made too low, or that no longer stand | `data/hongdae/heights.json`, applied by `node scripts/hongdae/heights.mjs` |
 | Shop fronts | `data/hongdae/fronts/*.json`, see [FRONTS.md](../snu-station/FRONTS.md) |
 
-Areas of the walls: `plaza` (Red Road from the station to Hongik-ro), `fashion` (R3 to R5), `club` (R5 to R7), `campus` (Hongik-ro and the east side of Wausan-ro), `wausan` (west side of Wausan-ro), `side` (Janda-ri and the lanes between), `yanghwa` (Yanghwa-ro). Sinchon Station and Yonsei-ro are not part of it. The fields are those of [snu-station](../snu-station/README.md).
+Areas of the walls: `plaza` (Red Road from the station to Hongik-ro), `fashion` (R3 to R5), `club` (R5 to R7), `campus` (Hongik-ro and the east side of Wausan-ro), `wausan` (west side of Wausan-ro), `side` (Janda-ri and the lanes between), `yanghwa` (Yanghwa-ro), `alleys` (all other lanes of the box, second round). Sinchon Station and Yonsei-ro are not part of it. The fields are those of [snu-station](../snu-station/README.md).
 
 ## What is real and what is an estimate
 
@@ -14,7 +14,10 @@ Areas of the walls: `plaza` (Red Road from the station to Hongik-ro), `fashion` 
 - Storeys come from OpenStreetMap where it has them and they agree with the height on the map. Otherwise they were counted, and stand in `estimated`.
 - Fronts with a note that starts with `road view of June 2026` have the colour, canopy and window kind of the real building. Which of its fronts stands left or right, and pots, boards and lamps, are estimates. Fronts with the note `estimate` were chosen from the shop's name alone.
 - Two buildings at 136-3 and 138 Eoulmadang-ro were behind hoardings in June 2026 and are shown that way.
-- Not listed: buildings behind the front rows and the lanes between Eoulmadang-ro and Wausan-ro that were not looked at. They keep the general rules of the game.
+- Second round (2026-12-30, list `alleys`): 1,065 more buildings in all lanes of the box x -5300 to -4400, z 850 to 2250, and fronts for every named shop wall there. Only pictures with a clear line from the camera to the wall were used (outlines of the map in between were tested): 102 buildings that turned out to be hidden behind another house, a tree or a scaffold were left out again.
+- 39 low buildings were raised. The new height is an estimate from the storeys and the roofline, within about 2 m.
+- Walls noted `plain wall or hidden from the street` were looked at but show no shop. They keep the front of the game.
+- Not listed: buildings no picture shows freely, and building sites. They keep the general rules of the game.
 
 ## Traps
 

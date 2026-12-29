@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { merged } from '../snu-station/build.mjs';
-export const AREAS = ['plaza', 'fashion', 'club', 'campus', 'wausan', 'side', 'yanghwa'];
+export const AREAS = ['plaza', 'fashion', 'club', 'campus', 'wausan', 'side', 'yanghwa', 'alleys'];
 export const registry = () => merged('hongdae', AREAS, 'data/hongdae/walls/');
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const file = new URL('../../public/data/building-colors.json', import.meta.url), { text, n } = registry(), same = text === fs.readFileSync(file, 'utf8');

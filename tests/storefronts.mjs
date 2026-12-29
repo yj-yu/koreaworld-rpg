@@ -9,7 +9,7 @@ const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 // data: valid, in its own area, and the short copy is up to date
 const files = FILES.map(a => { const j = JSON.parse(readFileSync(src(a), 'utf8')); assert.deepEqual(check(a, j), [], a); assert.equal(read(`public/data/storefronts/${a}.json`), small(j), `run node scripts/snu-station/fronts.mjs (${a})`); return j; });
 assert.equal(areaOf(-2039, 9735), 'sharosu'); assert.equal(areaOf(0, 0), 'mugyo'); assert.equal(areaOf(0, 60000), null);
-assert.equal(areaOf(-4622, 1112), 'hongdae-red-road'); assert.equal(areaOf(-4450, 2200), null);
+assert.equal(areaOf(-4622, 1112), 'hongdae-red-road'); assert.equal(areaOf(-4450, 2200), 'hongdae-club');
 assert.equal(areaOf(590, 420), 'myeongdong'); assert.equal(areaOf(1000, 200), 'jongno-euljiro');
 // two districts are never near enough to need the files of both, and each one's tiles cover its box
 DISTRICTS.forEach(({ box: b, tiles: t }, i) => {
