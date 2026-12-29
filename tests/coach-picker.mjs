@@ -82,3 +82,57 @@ picker.refresh(tagged);
 assert.ok(!picker.open);
 for(const callbacks of events.values()) assert.equal(callbacks.size,0);
 console.log('[PASS] Late coach aliases, active query, stale list, fare, selection and repeat opening');
+
+// Use the real decoder's fractional waits. A stop may receive its TAGO
+// page while the player is filtering an initially estimated list.
+const { summary } = await import('../public/traffic-ext/coach-real-core.js');
+const service = { deps: [600, 660], grade: [0, 1], fares: new Map([[0, 12000], [1, 15000]]) };
+const schedule = minute => {
+  const real = summary(service, minute, ['일반', '우등']);
+  return { ...route, real, fare: real.fare };
+};
+let selected, reads = 0;
+const board = createPicker({ tr: k => k, place: k => k, pick: (_, point) => { selected = point; } });
+const quotes = minute => () => { reads++; return [schedule(minute), other]; };
+board.toggle(list, '', null, 599.5, 25);
+const [, search, , destinations] = document.body.children.at(-1).children;
+const row = destinations.children[0].children[0];
+search.value = '태안';
+search.oninput();
+board.refresh([schedule(599.5), other], 599.5, 25);
+assert.match(row.children[1].textContent, /일반.*10:00/);
+for (const time of [599.51, 599.9, 600]) board.tick(time, 25, quotes(time));
+assert.equal(reads, 0, 'the departure minute itself is inclusive');
+board.tick(600.01, 25, quotes(600.01));
+assert.match(row.children[1].textContent, /우등.*15,000.*11:00/);
+assert.equal(destinations.children[0].children[0], row);
+assert.equal(search.value, '태안');
+assert.ok(destinations.children[1].hidden);
+board.tick(650, 25, quotes(650));
+assert.equal(reads, 1, 'ordinary HUD redraws do not reprice every destination');
+board.tick(661, 25, quotes(661));
+assert.match(row.children[1].textContent, /일반.*10:00/);
+row.onclick();
+assert.ok(selected.real.tomorrow);
+assert.equal(selected.fare, 12000);
+assert.equal(list[0], route, 'late updates leave the original list untouched');
+board.tick(800, 25, quotes(800));
+assert.equal(reads, 2, 'no timetable reads after closing');
+
+const { coachQuote } = await import('../public/traffic-ext/bus-net.js');
+const estimate = (min, age) => [{ ...route, fare: coachQuote(route.kind, route.km, { age, min }).n }];
+board.toggle(estimate(1319, 25), '', null, 1319, 25);
+const label = document.body.children.at(-1).children[3].children[0].children[0].children[1];
+const daytime = label.textContent;
+const refresh = (minute, age) => board.tick(minute, age, () => estimate(minute, age));
+refresh(1320, 25);
+assert.notEqual(label.textContent, daytime);
+refresh(10, 25);
+const overnight = label.textContent;
+refresh(10, 12);
+assert.notEqual(label.textContent, overnight);
+refresh(240, 25);
+assert.equal(label.textContent, daytime);
+board.close();
+for (const callbacks of events.values()) assert.equal(callbacks.size, 0);
+console.log('[PASS] Live coach departures, overnight fares, age changes and teardown');
