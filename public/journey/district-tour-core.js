@@ -11,7 +11,7 @@ export function projectCircuit(row, city, toXZ) {
   for (let i = 1; i < row.length; i++) {
     const [name, kind, lat, lon] = row[i];
     const [x, z] = toXZ(lat, lon);
-    if (!name || !Object.hasOwn(icons, kind) || !Number.isFinite(x + z)) throw Error('Invalid district stop');
+    if (!name || !Object.prototype.hasOwnProperty.call(icons, kind) || !Number.isFinite(x + z)) throw Error('Invalid district stop');
     stops.push({ name, kind, icon: icons[kind], x, z });
   }
   return { id: 'district:' + city.id, city: city.name, stops, len: loopLen(stops) };

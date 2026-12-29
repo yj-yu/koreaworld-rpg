@@ -28,6 +28,31 @@ assert.equal(nextStops(r(e0, 0), 2).length, 2); assert.equal(NEXT_N, 3);
 assert.equal(nextStops({ seq, i: 0, e: e2, s: 0, loop: 0 })[0].name, '부산진구청');
 for (const bad of [null, {}, { seq: [], e: e0 }, { seq, i: 0, e: E(10), s: 0 }, { seq: null, e: e0 }]) assert.deepEqual(nextStops(bad), []);
 
+// Older WebViews can lack both methods. Keep the check synchronous so the
+// built-ins are restored before any imports or other tests can run.
+{
+  const hasOwn = Object.hasOwn, at = Array.prototype.at;
+  const city = '강원 강릉시', names = Object.create({ inherited: 'other' });
+  names[city] = '강릉';
+  const ride = createBusRide({}, names);
+  const a = E(100, '시장', 20), b = E(100, '시장', 30);
+  const bus = { seq: [a, b], i: 0, e: a, loop: -1,
+    calls: new Map([[a, { k: 0, i: 4 }], [b, { k: 1, i: 5 }]]),
+    ahead: [{ name: a.sn, d: 20 }, { name: b.sn, d: 130 }] };
+  try {
+    Object.hasOwn = Array.prototype.at = undefined;
+    assert.equal(ride.step(bus, 'inherited').boarded, false);
+    assert.equal(ride.step(bus, city).boarded, true);
+    assert.equal(ride.step(bus, city).boarded, false);
+    assert.equal(ride.taps(city), 1);
+    assert.deepEqual(nextStops(bus, 3, true).map(s => s.edge), [a, b]);
+    assert.equal(ride.step(null, city).ride, null);
+  } finally {
+    Object.hasOwn = hasOwn;
+    Array.prototype.at = at;
+  }
+}
+
 // 2. 일반 지명: 위치 말(앞,건너편,입구)과 상호 같은 말은 빼고, 못 줄이면 '정류장'
 assert.equal(stopName('서면역 앞'), '서면역'); assert.equal(stopName('범내골시장'), '범내골시장');
 assert.equal(stopName('XX마트 앞'), '쇼핑센터'); assert.equal(stopName('XX3단지아파트'), '아파트 단지'); assert.equal(stopName('(주)XX전자'), '공장 지대');

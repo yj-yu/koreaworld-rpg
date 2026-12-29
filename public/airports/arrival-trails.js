@@ -70,6 +70,6 @@ const trails = {
 };
 
 export function arrivalTrail(code) {
-  if (typeof code !== 'string' || !Object.hasOwn(trails, code)) return [];
+  if (typeof code !== 'string' || !Object.prototype.hasOwnProperty.call(trails, code)) return [];
   return trails[code].map(([id, name, en, x, z]) => ({ id, name, en, x, z }));
 }

@@ -111,7 +111,7 @@ export function connections(data,area,position,translate=identity,hubLabel=trans
   });
   const destinations = siteKinds ?? (touring ? (data.tour===countyTour ? tourLabels : tourCategories) : categories);
   const sites = data.sites.map(row=>{
-    if (!Object.hasOwn(destinations,row[3])) throw Error('Unknown bus destination');
+    if (!Object.prototype.hasOwnProperty.call(destinations,row[3])) throw Error('Unknown bus destination');
     const p = point(row,translate);
     p.type = row[3];
     return p;
