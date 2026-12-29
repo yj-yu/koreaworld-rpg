@@ -1,0 +1,135 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+
+/* Begin PBXBuildFile section */
+        A0B4D2000000000000000001 = {isa = PBXBuildFile; fileRef = A0B4D2000000000000000011; };
+        A0B4D2000000000000000002 = {isa = PBXBuildFile; fileRef = A0B4D2000000000000000012; };
+        A0B4D2000000000000000003 = {isa = PBXBuildFile; fileRef = A0B4D2000000000000000013; };
+        A0B4D2000000000000000004 = {isa = PBXBuildFile; fileRef = A0B4D2000000000000000014; };
+        A0B4D2000000000000000005 = {isa = PBXBuildFile; fileRef = A0B4D2000000000000000041; };
+        A0B4D2000000000000000006 = {isa = PBXBuildFile; fileRef = A0B4D2000000000000000042; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+        A0B4D2000000000000000010 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KOOP.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        A0B4D2000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KOOP.swift; sourceTree = "<group>"; };
+        A0B4D2000000000000000012 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameSite.swift; sourceTree = "<group>"; };
+        A0B4D2000000000000000013 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameSheets.swift; sourceTree = "<group>"; };
+        A0B4D2000000000000000014 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+        A0B4D2000000000000000015 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+        A0B4D2000000000000000016 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+        A0B4D2000000000000000017 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/Localizable.strings; sourceTree = "<group>"; };
+        A0B4D2000000000000000018 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+        A0B4D2000000000000000019 = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+        A0B4D2000000000000000021 = {isa = PBXGroup; children = (A0B4D2000000000000000022, A0B4D2000000000000000023,); sourceTree = "<group>"; };
+        A0B4D2000000000000000022 = {isa = PBXGroup; children = (A0B4D2000000000000000011, A0B4D2000000000000000012, A0B4D2000000000000000013, A0B4D2000000000000000014, A0B4D2000000000000000015, A0B4D2000000000000000041, A0B4D2000000000000000042,); path = Phone; sourceTree = "<group>"; };
+        A0B4D2000000000000000023 = {isa = PBXGroup; children = (A0B4D2000000000000000010,); name = Products; sourceTree = "<group>"; };
+
+        A0B4D2000000000000000031 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A0B4D2000000000000000001, A0B4D2000000000000000002, A0B4D2000000000000000003,); runOnlyForDeploymentPostprocessing = 0; };
+        A0B4D2000000000000000032 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        A0B4D2000000000000000033 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A0B4D2000000000000000004, A0B4D2000000000000000005, A0B4D2000000000000000006,); runOnlyForDeploymentPostprocessing = 0; };
+        A0B4D2000000000000000041 = {isa = PBXVariantGroup; children = (A0B4D2000000000000000016, A0B4D2000000000000000017,); name = Localizable.strings; sourceTree = "<group>"; };
+        A0B4D2000000000000000042 = {isa = PBXVariantGroup; children = (A0B4D2000000000000000018, A0B4D2000000000000000019,); name = InfoPlist.strings; sourceTree = "<group>"; };
+
+        A0B4D2000000000000000051 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = A0B4D2000000000000000062;
+            buildPhases = (A0B4D2000000000000000031, A0B4D2000000000000000032, A0B4D2000000000000000033,);
+            buildRules = ();
+            dependencies = ();
+            name = KOOP;
+            productName = KOOP;
+            productReference = A0B4D2000000000000000010;
+            productType = "com.apple.product-type.application";
+        };
+        A0B4D2000000000000000052 = {
+            isa = PBXProject;
+            attributes = {
+                BuildIndependentTargetsInParallel = 1;
+                LastUpgradeCheck = 1600;
+                TargetAttributes = { A0B4D2000000000000000051 = {CreatedOnToolsVersion = 16.0; ProvisioningStyle = Automatic; }; };
+            };
+            buildConfigurationList = A0B4D2000000000000000061;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            hasScannedForEncodings = 0;
+            knownRegions = (en, ko, Base,);
+            mainGroup = A0B4D2000000000000000021;
+            productRefGroup = A0B4D2000000000000000023;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (A0B4D2000000000000000051,);
+        };
+
+        A0B4D2000000000000000061 = {isa = XCConfigurationList; buildConfigurations = (A0B4D2000000000000000071, A0B4D2000000000000000072,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+        A0B4D2000000000000000062 = {isa = XCConfigurationList; buildConfigurations = (A0B4D2000000000000000073, A0B4D2000000000000000074,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+
+        A0B4D2000000000000000071 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                DEBUG_INFORMATION_FORMAT = dwarf;
+                ENABLE_TESTABILITY = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                ONLY_ACTIVE_ARCH = YES;
+                SDKROOT = iphoneos;
+                SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+            };
+            name = Debug;
+        };
+        A0B4D2000000000000000072 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                SDKROOT = iphoneos;
+                SWIFT_COMPILATION_MODE = wholemodule;
+                VALIDATE_PRODUCT = YES;
+            };
+            name = Release;
+        };
+        A0B4D2000000000000000073 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                INFOPLIST_FILE = Phone/Info.plist;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+                MARKETING_VERSION = 1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = "io.github.yjyu.koop.local$(DEVELOPMENT_TEAM)";
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SUPPORTS_MACCATALYST = NO;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+            name = Debug;
+        };
+        A0B4D2000000000000000074 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                CODE_SIGN_STYLE = Automatic;
+                CURRENT_PROJECT_VERSION = 1;
+                INFOPLIST_FILE = Phone/Info.plist;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+                MARKETING_VERSION = 1.0;
+                PRODUCT_BUNDLE_IDENTIFIER = "io.github.yjyu.koop.local$(DEVELOPMENT_TEAM)";
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SUPPORTS_MACCATALYST = NO;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = 1;
+            };
+            name = Release;
+        };
+    };
+    rootObject = A0B4D2000000000000000052;
+}

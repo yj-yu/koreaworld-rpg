@@ -1,0 +1,146 @@
+import UIKit
+import WebKit
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let screen = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: screen)
+        window.rootViewController = GameViewController()
+        self.window = window
+        window.makeKeyAndVisible()
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        UIApplication.shared.isIdleTimerDisabled = true
+        (window?.rootViewController as? GameViewController)?.showRecovery()
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+}
+
+final class GameViewController: UIViewController {
+    let web: WKWebView
+    private let loading = UIActivityIndicatorView(style: .large)
+    private var recovery: UIAlertController?
+    var exports: [ObjectIdentifier: URL] = [:]
+
+    override var prefersStatusBarHidden: Bool { true }
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { [.bottom, .left, .right] }
+
+    init() {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.defaultWebpagePreferences.preferredContentMode = .mobile
+        config.allowsInlineMediaPlayback = true
+        web = WKWebView(frame: .zero, configuration: config)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(named: "Launch")
+        web.isOpaque = false
+        web.backgroundColor = .clear
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.allowsBackForwardNavigationGestures = false
+        // The game applies the safe area itself and handles simultaneous touch input.
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.bounces = false
+        web.scrollView.isScrollEnabled = false
+        web.frame = view.bounds
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(web)
+        loading.color = .white
+        loading.isUserInteractionEnabled = false
+        loading.center = view.center
+        loading.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
+        view.addSubview(loading)
+        loading.startAnimating()
+        web.load(URLRequest(url: GameSite.home))
+    }
+
+    private func retry(_ key: String) {
+        loading.stopAnimating()
+        guard recovery == nil else { return }
+        let panel = UIAlertController(title: "KO-OP", message: NSLocalizedString(key, comment: ""), preferredStyle: .alert)
+        panel.addAction(UIAlertAction(title: NSLocalizedString("retry", comment: ""), style: .default) { [weak self] _ in
+            self?.recovery = nil
+            self?.loading.startAnimating()
+            self?.web.load(URLRequest(url: GameSite.home))
+        })
+        panel.addAction(UIAlertAction(title: NSLocalizedString("browser", comment: ""), style: .default) { [weak self] _ in
+            // Keep a way back into the game when returning from the browser.
+            UIApplication.shared.open(GameSite.home) { [weak self] _ in self?.showRecovery() }
+        })
+        recovery = panel
+        showRecovery()
+    }
+
+    func showRecovery() {
+        guard let panel = recovery, view.window?.windowScene?.activationState == .foregroundActive,
+              presentedViewController == nil else { return }
+        present(panel, animated: true)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        showRecovery()
+    }
+}
+
+extension GameViewController: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { return decisionHandler(.cancel) }
+        if action.shouldPerformDownload {
+            let trusted = action.sourceFrame.isMainFrame && GameSite.isGame(web.url)
+            return decisionHandler(trusted && GameSite.isExport(url) ? .download : .cancel)
+        }
+        if action.targetFrame?.isMainFrame == true && GameSite.isGame(url) {
+            return decisionHandler(.allow)
+        }
+        // Keep links out of the running game and only follow a deliberate tap.
+        decisionHandler(.cancel)
+        if action.sourceFrame.isMainFrame && action.navigationType == .linkActivated &&
+            url.scheme?.lowercased() == "https" && GameSite.isGame(web.url) {
+            UIApplication.shared.open(url)
+        }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if response.isForMainFrame, let http = response.response as? HTTPURLResponse,
+           http.statusCode >= 400 {
+            decisionHandler(.cancel)
+            retry("connection")
+        } else {
+            decisionHandler(.allow)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        loading.stopAnimating()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { retry("connection") }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { retry("connection") }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        retry("memory")
+    }
+}

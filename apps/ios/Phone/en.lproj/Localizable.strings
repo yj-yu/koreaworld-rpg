@@ -1,0 +1,7 @@
+"connection" = "Could not reach the game. Check your connection and try again.";
+"memory" = "The game view closed. Reopening the game may lose progress since the last save.";
+"file" = "Could not export the file. Check the available storage on your iPhone.";
+"retry" = "Open game again";
+"browser" = "Open in browser";
+"ok" = "OK";
+"cancel" = "Cancel";
