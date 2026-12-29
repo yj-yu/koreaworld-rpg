@@ -6,6 +6,7 @@ export function checkPage(data, [province, size]) {
   for (const row of data.rows) {
     if (!Array.isArray(row) || row.length !== 10) throw new Error('Invalid history row');
     const [area, town, ...bins] = row;
+    if (typeof area !== 'string' || typeof town !== 'string') throw new Error('Invalid township label');
     const key = area + '|' + town;
     if (!/^[가-힣 ]{2,16}[시군구]$/.test(area) || !/^[가-힣0-9]{1,10}[읍면]$/.test(town) ||
       names.has(key) || bins.some(v => !Number.isInteger(v) || v < 0 || v > 500) ||

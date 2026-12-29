@@ -17,6 +17,13 @@ for (const region of regions) {
   assert.throws(() => checkPage({ ...data, version:7 }, region));
   assert.throws(() => checkPage({ ...data, rows:[rows[0], ...rows.slice(0, -1)] }, region));
   assert.throws(() => checkPage({ ...data, rows:[[...rows[0], 'unknown'], ...rows.slice(1)] }, region));
+  // A nested single-element array can pass a regex via coercion, then fail
+  // when the directory splits or translates an administrative label.
+  for (const field of [0, 1]) {
+    const bad = rows[0].slice();
+    bad[field] = [bad[field]];
+    assert.throws(() => checkPage({ ...data, rows:[bad, ...rows.slice(1)] }, region), /Invalid township label/);
+  }
   for (const row of rows) {
     const [name, town, ...bins] = row;
     const area = data.province + '|' + name;
