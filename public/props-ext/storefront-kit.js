@@ -101,7 +101,7 @@ export const KINDS = {
   dabang: { wall: 'brick', c: '#5c3728', trim: '#2c1d15', win: 'grid', sill: .95, top: 'wood', tc: '#2f1e15', hood: 'flat', hc: '#2c1d15', deep: .5, out: ['pots'], lamp: 'globes' },
   dark: { wall: 'steel', c: '#2a2c2f', trim: '#1b1c1e', win: 'dark', sill: .1, top: 'steel', hood: 'flat', hc: '#1b1c1e', deep: .7, out: ['planter'], lamp: 'strip' },
 };
-export const WINDOWS = ['grid', 'big', 'fold', 'dark', 'counter', 'solid', 'none', 'lowfold', 'slats', 'showcase', 'sash'], HOODS = ['shingle', 'metal', 'cloth', 'stripes', 'flat', 'tarp'], OUT = ['stools', 'chairs', 'basins', 'gas', 'briquettes', 'drum', 'bench', 'pots', 'planter', 'board', 'banner', 'crates', 'step', 'deck', 'menu', 'tub'], LAMPS = ['goose', 'bulbs', 'lanterns', 'globes', 'strip'];
+export const WINDOWS = ['grid', 'big', 'fold', 'dark', 'counter', 'solid', 'none', 'lowfold', 'slats', 'showcase', 'sash', 'bowls', 'florist', 'gallery', 'lobby', 'rods', 'tyres'], HOODS = ['shingle', 'metal', 'cloth', 'stripes', 'flat', 'tarp'], OUT = ['stools', 'chairs', 'basins', 'gas', 'briquettes', 'drum', 'bench', 'pots', 'planter', 'board', 'banner', 'crates', 'step', 'deck', 'menu', 'tub'], LAMPS = ['goose', 'bulbs', 'lanterns', 'globes', 'strip'];
 
 // Many of the game's signs are bare white letters. On a pale front the band behind them is a darker shade of the wall, or the colour of the posts.
 const light = c => c[0] * .3 + c[1] * .59 + c[2] * .11;
@@ -152,6 +152,12 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true) {
         if (near && win === 'dark') for (let i = 0; i < n; i++) { const m = x0 + span * (i + .5) / n + (i & 1 ? -1 : 1) * span / n * .36; W.box(m - .015, m + .015, .9, 1.5, .09, .115, rgb('#a58a55'), 0, 'bt'); }
         if (win === 'sash') papers(W, sashes(k, w, bay), sill, trim, near, open, seed);
         if (win === 'slats') screen(W, x0, x1, sill, da, db, c, trim, near, open);
+        if (win === 'bowls') bowlsWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'florist') floristWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'tyres') tyresWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'rods') rodsWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'lobby') lobbyWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'gallery') galleryWindow(W, x0, x1, sill, trim, near, open, seed);
         if (win === 'showcase') servingCase(W, x0, x1, sill, trim, near, open, can);
         if (win === 'counter') { W.box(x0 - .02, x1 + .02, sill + .02, sill + .08, 0, .38, rgb('#b8a37c'), S.wood); }
       }
@@ -401,5 +407,151 @@ function servingCase(W, l, r, sill, trim, near, open, can) {
         (i + j) % 3 ? rgb('#b6692c') : rgb('#e4b36d'), S.paint, 'b');
     }
     W.box(a + .02, a + .145, y - .016, y + .068, .293, .306, rgb('#eee5d1'), S.print, 'btlr');
+  }
+}
+
+// Cheonghak market and Taejong-ro. Window displays do not change the doorway.
+function bowlsWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .32) return;
+  const n = Math.min(4, Math.floor(span / .3)), y = sill + .07;
+  const glazes = ['#eae3d1', '#91ac9a', '#e1d6c3', '#657c8b'].map(rgb);
+  W.box(a, b, y - .05, y, .02, .285, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + span * (i + .5) / n, size = .093 + .039 * rnd(seed, i);
+    const glaze = glazes[(seed + i) % 4], count = 2 + Math.floor(3 * rnd(seed + 7, i));
+    const low = y + .135, high = low + .043 * count;
+    if (!near) {
+      W.cyl(x, .15, y, high, size * .5, size, 6, glaze, S.paint);
+      continue;
+    }
+    W.cyl(x, .15, y, y + .022, size * .48, size * .48, 8, trim, S.paint, false);
+    W.cyl(x, .15, y + .022, low, size * .5, size, 10, glaze, S.paint, false);
+    for (let j = 0; j < count; j++) {
+      const h = low + .043 * j;
+      W.cyl(x, .15, h, h + .043, size * .83, size, 10, glaze, S.paint, j === count - 1);
+    }
+    W.cyl(x, .15, high, high + .003, size * .84, size * .84, 10, mul(glaze, .63), S.paint);
+  }
+}
+
+function floristWindow(W, l, r, sill, trim, near, open, seed) {
+  const span = r - l - .16;
+  if (!open || span < .38) return;
+  const n = Math.min(4, Math.floor(span / .37)), y = sill + .075;
+  const petals = ['#e49287', '#efd995', '#f2e8d8', '#af7186'].map(rgb);
+  const leaf = rgb('#537147'), dark = rgb('#365036'), uv = [[0, 0], [.1, 0], [.1, .1], [0, .1]];
+  W.box(l + .06, r - .06, y - .06, y, .02, .29, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = l + .08 + span * (i + .5) / n, base = y + .26 + .1 * rnd(seed, i);
+    const tint = petals[(seed + i) % 4];
+    W.cyl(x, .15, y, base, .084, .12, near ? 10 : 6, rgb('#abaea1'), S.steel);
+    for (let j = -1; j <= 1; j++) {
+      const u = x + j * .113, top = base + .23 + .15 * rnd(i + seed, 5 + j);
+      const d = j ? .125 : .188, point = (a, h) => [a, h, d];
+      W.quad([point(x - .009, base), point(x + .009, base), point(u + .008, top), point(u - .008, top)], [0, 0, 1], dark, S.leaf, uv);
+      W.cyl(u, d, top - .021, top + .054, .026, .058, near ? 7 : 4, tint, S.paint);
+      if (!near) continue;
+      W.cyl(u, d, top + .054, top + .078, .047, .033, 6, mul(tint, .81), S.paint);
+      for (const side of [-1, 1]) {
+        const m = x + j * .052, h = (base + top) * .5;
+        W.quad([point(m, h), point(m + .038 * side + .017, h + .035), point(m + .072 * side, h + .113),
+          point(m + .038 * side - .017, h + .035)], [0, 0, 1], leaf, S.leaf, uv, true);
+      }
+    }
+  }
+}
+
+function tyresWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .54) return;
+  const n = Math.min(3, Math.floor(span / .49)), y = sill + .073;
+  const rubber = rgb('#2c2c2c'), edge = rgb('#444342'), label = rgb('#e6dec4');
+  const uv = [[0, 0], [.1, 0], [.1, .1], [0, .1]];
+  W.box(a, b, y - .061, y, .02, .396, trim, S.steel, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + span * (i + .5) / n, count = 3 + (seed + i) % 2;
+    for (let k = 0; k < count; k++) {
+      const h = y + k * .178;
+      W.cyl(x, .207, h, h + (near ? .146 : .178), .183, .183, near ? 12 : 6, rubber, S.paint, false);
+      if (!near) continue;
+      W.cyl(x, .207, h + .146, h + .178, .184, .165, 12, edge, S.paint, false);
+      if (k === 1) W.box(x - .052, x + .052, h + .023, h + .123, .377, .395, label, S.print, 'btlr');
+    }
+    // Leave the centre of the top tyre hollow.
+    const m = near ? 12 : 6, h = y + count * .178;
+    const p = (j, radius) => [x + radius * Math.sin(j * Math.PI * 2 / m), h, .207 + radius * Math.cos(j * Math.PI * 2 / m)];
+    for (let j = 0; j < m; j++) {
+      W.quad([p(j, near ? .165 : .183), p(j + 1, near ? .165 : .183), p(j + 1, .109), p(j, .109)], [0, 1, 0], rubber, S.paint, uv);
+    }
+  }
+}
+
+function rodsWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .085, b = r - .085, span = b - a;
+  if (!open || span < .42) return;
+  const n = Math.min(8, Math.floor(span / .192)), y = sill + .081;
+  const brass = rgb('#b9995d'), graphite = rgb('#525958'), cork = rgb('#bc8d5d'), white = rgb('#e4e0cb');
+  W.box(a, b, y - .069, y, .02, .221, trim, S.wood, 'lr');
+  W.box(a, b, y + .581, y + .64, .035, .153, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + (i + .5) * span / n, tip = Math.min(2.286, y + 1.43 + .39 * rnd(seed, i));
+    const colour = (i + seed) % 2 ? white : brass;
+    W.box(x - .024, x + .024, y, y + .4, .081, .131, cork, S.wood, 'b');
+    W.box(x - .011, x + .011, y + .4, tip, .096, .118, graphite, S.paint, 'b');
+    W.box(x - .013, x + .013, tip - .115, tip, .093, .122, colour, S.paint, 'btlr');
+    if (!near) continue;
+    W.box(x - .015, x + .064, y + .277, y + .302, .114, .147, graphite, S.steel, 'b');
+    W.cyl(x + .051, .138, y + .3, y + .366, .041, .041, 8, colour, S.steel);
+    for (let j = 1; j < 4; j++) {
+      const h = y + .64 + (tip - y - .64) * j / 4;
+      W.box(x - .016, x + .029, h, h + .023, .114, .127, colour, S.steel, 'btlr');
+    }
+  }
+}
+
+function lobbyWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .076, b = r - .076, width = b - a;
+  if (!open || width < .39) return;
+  const brass = rgb('#ba9157'), stone = rgb('#d4c5ab'), wood = rgb(seed % 2 ? '#674736' : '#59463f');
+  const x = a + width * .27, y = sill + .793;
+  W.box(a, b, sill, y - .05, .02, .217, wood, S.wood, 'bt');
+  W.box(a - .026, b + .026, y - .05, y, .015, .27, stone, S.stone);
+  W.cyl(x, .146, y, y + .026, .073, .073, 8, brass, S.steel);
+  W.cyl(x, .146, y + .026, y + .294, .014, .014, 6, brass, S.steel, false);
+  W.cyl(x, .146, y + .294, y + .458, .117, .076, near ? 12 : 6, rgb('#f4da9e'), S.lamp);
+  if (!near) return;
+  const n = Math.min(18, Math.floor(width / .083));
+  for (let i = 0; i < n; i++) {
+    const t = a + width * (i + .5) / n;
+    W.box(t - .016, t + .016, sill + .052, y - .064, .217, .232, trim, S.wood, 'bt');
+  }
+  const z = a + width * .74;
+  W.cyl(z, .161, y, y + .023, .066, .066, 10, trim, S.steel);
+  W.cyl(z, .161, y + .023, y + .066, .057, .027, 10, brass, S.steel);
+  W.cyl(z, .161, y + .066, y + .085, .008, .013, 6, brass, S.steel);
+}
+
+function galleryWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .085, b = r - .085;
+  if (!open || b - a < .56) return;
+  const count = Math.max(1, Math.min(3, Math.floor((b - a) / 1.03)));
+  const size = Math.min(1.16, (b - a) / count * .86, (2.3 - sill) * .88);
+  const paper = rgb('#e6e2d4'), sea = rgb('#467884'), sun = rgb('#c26946');
+  for (let i = 0; i < count; i++) {
+    const x = a + (i + .5) * (b - a) / count, y = (sill + 2.34) / 2;
+    const odd = (seed + i) % 2, w = size * (odd ? .37 : .5), h = size * (odd ? .5 : .37);
+    W.box(x - w, x + w, y - h, y + h, .02, .066, trim, S.wood);
+    W.box(x - w + .026, x + w - .026, y - h + .026, y + h - .026, .066, .07, paper, S.paint, 'btlr');
+    W.box(x - w * .8, x + w * .8, y - h * .77, y + h * .77, .07, .075, rgb(odd ? '#c2d4c9' : '#ebc8a5'), S.paint, 'btlr');
+    if (!near) continue;
+    const horizon = y + (rnd(seed, i + 1) - .5) * h * .55;
+    W.box(x - w * .8, x + w * .8, y - h * .77, horizon, .075, .08, sea, S.paint, 'btlr');
+    const sx = x + (odd ? .4 : -.36) * w;
+    W.box(sx - .13 * w, sx + .13 * w, y + .33 * h, y + .59 * h, .075, .08, sun, S.paint, 'btlr');
+    for (let j = 0; j < 3; j++) {
+      const z = horizon - (.1 + j * .115) * h, d = w * (.17 - .037 * j);
+      W.box(sx - d, sx + d, z, z + .013, .08, .085, paper, S.paint, 'btlr');
+    }
   }
 }

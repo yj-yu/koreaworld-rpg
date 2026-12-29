@@ -49,4 +49,26 @@ for (const k of Object.keys(KINDS)) for (const width of [2.7, 3.6, 4.5, 6.2]) fo
   assert.ok(draw({ k }, width, bay, 0).triangles <= 120, `${k}: far version`);
 }
 assert.ok(most < 900, `a front of ${most} triangles`); assert.ok(LIMIT < 20000);
+// Street-specific windows. Window displays leave both door
+// positions free and disappear with the closed or distant display.
+for (const win of ['bowls', 'florist', 'gallery', 'lobby', 'rods', 'tyres']) for (const width of [2.7, 3.6, 4.5, 6.2]) for (const bay of [0, 1]) {
+  const o = { k: 'shop', win, out: [], hood: null };
+  const plain = { ...o, win: 'big' }, [l, r] = doorOf(width, bay);
+  const count = (opts, lv, open, can = () => true) => {
+    const W = writer();
+    W.put({ x: 0, y: 0, z: 0, rx: 1, rz: 0, nx: 0, nz: 1, ky: 1 }, 5);
+    front(W, opts, width, bay, lv, can, open);
+    for (let i = 0; i < W.P.length; i += 3) {
+      const [x, y, z] = W.P.slice(i, i + 3);
+      assert.ok(Number.isFinite(x + y + z));
+      if (y > .12 && y < 2.1) assert.ok(x <= l + .01 || x >= r - .01);
+    }
+    return W.triangles;
+  };
+  assert.equal(count(o, 0, true), count(plain, 0, true));
+  assert.equal(count(o, 2, false), count(plain, 2, false));
+  if (win === 'tank' || win === 'livewell' || win === 'steamer') assert.equal(count(o, 2, true, () => false), count(plain, 2, true));
+  const middle = count(o, 1, true), close = count(o, 2, true);
+  assert.ok(middle > count(plain, 1, true) && close > middle && close < 900);
+}
 console.log('storefronts ok: at most', most, 'triangles a front,', files.map((j, i) => FILES[i] + ' ' + j.walls.length).join(', '), 'walls');
