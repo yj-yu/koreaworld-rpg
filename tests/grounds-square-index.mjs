@@ -7,6 +7,8 @@ import { createStore } from '../public/grounds/store.js';
 import { decode as plot } from '../public/grounds/plots/format.js';
 import { decode as factory, finish, OVER } from '../public/grounds/factories/format.js';
 import { unpack as campus, FLAT } from '../public/grounds/campuses/format.js';
+import { decodeBarrier } from '../public/grounds/barriers/format.js';
+import * as barriers from '../public/grounds/barriers/theme.js';
 import * as plots from '../public/grounds/plots/real.js';
 import * as factories from '../public/grounds/factories/real.js';
 import * as campuses from '../public/grounds/campuses/real.js';
@@ -19,6 +21,7 @@ const current = () => true;
 
 // The most crowded plots and factories, and the approach to Namgwangju Market.
 const cases = [
+  ['barriers', decodeBarrier, barriers, -2700, 451100, 100, 170],
   ['plots', plot, plots, -34858, -7095, 110, 420],
   ['factories', factory, factories, -37021, -9730, 200, 390],
   ['campuses', campus, campuses, -4984, 269110, 190, 460],
@@ -103,7 +106,7 @@ async function compare(name, decode, real, x, z, radius, yard) {
   const now = await visit(name, decode, x, z, radius, real.indexTile);
   assert.deepEqual(now.list, old.list);
   assert(now.first < old.first / 5);
-  await checkYard(name, real, old.store, x, z, yard);
+  if (yardRings[name]) await checkYard(name, real, old.store, x, z, yard);
   const edge = Math.round(x / TILE) * TILE;
   for (const at of [...Array.from({ length: 60 }, (_, i) => x + 5 * i), edge - 1, edge, edge + 1, x]) {
     await Promise.all([ready(old.store, at, z), ready(now.store, at, z)]);
@@ -126,6 +129,12 @@ async function allSquares(name, decode, { indexTile }) {
   const coords = index.groups[name];
   let count = 0;
   await assert.rejects(indexTile(encodeTile([[1, 2, 99, 0, 0]]), 0, 0, square, decode, current), /invalid/);
+  if (name === 'barriers') {
+    // A bad line must fail at load, even if the player never enters its square.
+    for (const row of [[0, 0, 0, 0, 10, 0, 1, 1, 2], [0, 0, 0, 0, 10, 0, 1, 1, 2, 3, 4, 5], [0, 0, 99, 0, 10, 0, 1, 1, 2, 3, 4]]) {
+      await assert.rejects(indexTile(encodeTile([row]), 0, 0, square, decode, current), /invalid/);
+    }
+  }
   for (let i = 0; i < coords.length; i += 2) {
     const gx = coords[i], gz = coords[i + 1];
     const data = read(tileName(name, gx, gz));
@@ -148,6 +157,14 @@ async function allSquares(name, decode, { indexTile }) {
     for (const [key, list] of expected) {
       const sites = tile.of.get(key);
       assert.deepEqual(sites, list);
+      // Barrier geometry and keys are lazy private fields. Read them after all
+      // rows of the square have used the same scratch buffer.
+      if (name === 'barriers') for (const [i, site] of sites.entries()) {
+        const points = site.points;
+        assert.deepEqual(points, list[i].points);
+        assert.equal(site.k, list[i].k);
+        assert.equal(site.points, points);
+      }
       assert.equal(tile.of.get(key), sites);
       visited += sites.length;
       assert.equal(made, visited);

@@ -84,7 +84,7 @@ assert(some[7] < 3500 && densest < 14000, `${some[7]} triangles in view beside a
 // ---- the store ----
 
 const asked = [];
-const store = createStore('barriers', decodeBarrier, { get: async name => {
+const store = createStore('barriers', decodeBarrier, { indexTile: theme.indexTile, get: async name => {
   asked.push(name);
   return name.endsWith('.json') ? JSON.parse(read(name)) : new Uint8Array(read(name));
 } });
