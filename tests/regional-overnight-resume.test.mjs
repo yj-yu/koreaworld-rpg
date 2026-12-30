@@ -203,3 +203,51 @@ test('Cheongju 08:10 cannot reboard the 08:09 connection after a confirmed exit'
   assert.deepEqual(next(489), [['503', 489, 491]]);
   assert.deepEqual(next(490), [['513', 491, 493]]);
 });
+
+test('Cheongju remembers a longer connection chosen after missing the 21:44 bus', async tcase => {
+  const plannedAt = 1243, dest = stop('274000227');
+  const journey = createPlanner(friday).plan(stop('284000171'), dest, plannedAt);
+  const first = journey.legs.shift();
+  assert.equal(friday.routes[first.route].name, '713');
+  assert.equal(journey.legs[0].depart, 1304);
+  const state = { pack: friday, origin: first.to, originArea: id, dest, plannedAt, journey };
+  beginTransfer(state, first.arrive);
+  const time = Date.parse('2026-12-18T21:40:00+09:00');
+  const pending = checkpoint(state, time);
+  const regional = record(null, friday, first, time);
+  const original = Date.now;
+  tcase.after(() => { Date.now = original; });
+  Date.now = () => time + 5 * 60000;
+  let saved;
+  async function open(sv) {
+    const { ui, buttons } = transferPhone(sv, base.stops[first.to], () => 1305, assert.fail,
+      () => { saved = structuredClone(sv); });
+    const phone = createRegional(ui);
+    await phone.reload();
+    phone.render();
+    await buttons.get(t('resume'))();
+    await new Promise(resolve => setImmediate(resolve));
+    const html = phone.render();
+    return { phone, buttons, html };
+  }
+  // An older phone view must not edit another ticket that replaced its own.
+  const other = structuredClone({ pendingRegional: pending, regional });
+  const stale = await open(other);
+  other.pendingRegional = { ...pending, time: time + 1 };
+  await stale.buttons.get(t('extend'))();
+  stale.phone.dispose();
+  assert.equal(other.pendingRegional.extended, undefined);
+  assert.equal(saved, undefined);
+
+  const session = await open(structuredClone({ pendingRegional: pending, regional }));
+  assert.ok(session.buttons.has(t('extend')));
+  assert.equal(saved, undefined);
+  await session.buttons.get(t('extend'))();
+  const plan = session.phone.render();
+  assert.match(plan, /23:46/);
+  session.phone.dispose();
+  assert.deepEqual(saved, { pendingRegional: { ...pending, extended: true }, regional });
+  const reopened = await open(saved);
+  assert.equal(reopened.html, plan);
+  reopened.phone.dispose();
+});

@@ -248,6 +248,13 @@ export function createRegional(ui) {
   }
   function extend() {
     state.extended = true;
+    // Keep the confirmed exit and ticket intact when the rider asks
+    // for more connections after missing the original bus.
+    const pending = state.pending;
+    if (state.transfer && pending && pending === sv.pendingRegional && !pending.extended) {
+      pending.extended = true;
+      save();
+    }
     return replan();
   }
   async function replan() {

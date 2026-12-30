@@ -159,7 +159,7 @@ function improveFeeders(legs, routes, services, index, query) {
 // stop, even when both buses serve the very same bay in time. Inspect
 // just the overlap of the selected runs, after feeder times are final.
 // Keep the first departure, last arrival and both service origins intact.
-function avoidCrossings(legs, routes, services, use) {
+function avoidCrossings(legs, routes, services, use, query) {
   for (let i = legs.length - 2; i > 0; i--) {
     if (legs[i].type !== 'walk') continue;
     const first = legs[i - 1], second = legs[i + 1];
@@ -197,7 +197,8 @@ function avoidCrossings(legs, routes, services, use) {
     let next = first.end + 1;
     for (let start = second.start + 1; start < second.end; start++) {
       const depart = outbound + b[start];
-      if (depart > inbound + a[a.length - 1] + budget) break;
+      // Moving downstream must respect nextOrigin's original boarding window.
+      if (depart >= query + 1440 || depart > inbound + a[a.length - 1] + budget) break;
       while (next < exits.length && inbound + a[next] + CHANGE_MINUTES <= depart) {
         calls.set(exits[next], next);
         next++;
@@ -240,7 +241,7 @@ function itinerary(label, services, query, routes, index) {
   legs.reverse();
   delayFeeders(legs, services, query);
   const trip = improveFeeders(legs, routes, services, index, query);
-  avoidCrossings(trip, routes, services, index.use);
+  avoidCrossings(trip, routes, services, index.use, query);
   return { status: 'ok', legs: trip, arrive: label.arrive, estimated: trip.some(leg => leg.estimated) };
 }
 

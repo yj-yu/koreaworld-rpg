@@ -59,3 +59,22 @@ test('final transfer retains a walk from a feeder terminus and respects the mini
     assert.equal(resumed.arrive, trip.arrive);
   }
 });
+
+test('a shared bay cannot move a transfer onto the excluded 24-hour boundary', () => {
+  const stops = [0, 1500, 1540, 3000, 5000].map(x => ({ x, z: 0 }));
+  const routes = [
+    { stops: [0, 1, 3], departures: [1425], previousDepartures: [], offsets: [0, 10, 16] },
+    { stops: [2, 3, 4], departures: [1439], previousDepartures: [], offsets: [0, 5, 10] }
+  ];
+  const planner = createPlanner({ stops, routes });
+  const trip = minute => planner.plan(0, 4, minute, { maxTransfers: 1 });
+  assert.equal(planner.board(3, 4)[0].ended, true);
+  assert.deepEqual(trip(4).legs.map(l => [l.type, l.from, l.to]), [
+    ['bus', 0, 1], ['walk', 1, 2], ['bus', 2, 4]
+  ]);
+  assert.equal(planner.board(3, 5)[0].depart, 1444);
+  assert.deepEqual(trip(5).legs.map(l => [l.type, l.from, l.to]), [
+    ['bus', 0, 3], ['bus', 3, 4]
+  ]);
+  assert.equal(trip(4).arrive, trip(5).arrive);
+});
