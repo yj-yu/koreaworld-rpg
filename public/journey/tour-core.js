@@ -113,8 +113,18 @@ export function createTourCore(tours, saved, resolveDistrict) {
     if (kept.length && kept.length < (t ? t.size ?? t.stops.length : MAX_STOPS)) paused[id] = kept;
   }
 
+  // Invalidate before abort: even a late result from an uncancellable
+  // import must leave the replacement route and its progress alone.
+  let restoring;
+  function interrupt() {
+    ++revision;
+    restoring?.abort();
+    restoring = undefined;
+  }
+
   function restore() {
-    const token = ++revision;
+    interrupt();
+    const token = revision;
     if (!S.done || typeof S.done !== 'object' || Array.isArray(S.done)) S.done = {};
     paused = {};
     if (S.paused && typeof S.paused === 'object' && !Array.isArray(S.paused)) {
@@ -134,8 +144,11 @@ export function createTourCore(tours, saved, resolveDistrict) {
     if (isDistrict(entry?.id)) {
       // Save-code drafts must preserve the route without requesting data.
       if (!resolveDistrict) return;
-      return resolveDistrict(entry.id).then(assign).catch(() => {
+      const request = restoring = new AbortController();
+      return resolveDistrict(entry.id, request.signal).then(assign).catch(() => {
         // Offline: retain progress for retry, pause or the next load.
+      }).finally(() => {
+        if (restoring === request) restoring = undefined;
       });
     }
     assign(byId(entry?.id));
@@ -159,7 +172,7 @@ export function createTourCore(tours, saved, resolveDistrict) {
       keep(act.id, progress(act.id), t);
       syncPaused();
     }
-    ++revision;
+    interrupt();
     act = S.active = route = null;
   }
   // Cards and dialogs may outlive the state they were rendered from.
@@ -191,8 +204,17 @@ export function createTourCore(tours, saved, resolveDistrict) {
   function step(x, z, now = Date.now()) {
     const t = active(); if (!t) return null;
     if (!permitted(t.id)) { stop(); return null; }
-    const i = t.stops.findIndex((s, j) => !act.got.includes(j) && Math.hypot(s.x - x, s.z - z) < REACH_M);
-    if (i < 0) return null;
+    // Most polls are between stops. Skip the circular test outside
+    // its bounding square, retaining exact edge and stop-order semantics.
+    let i = 0;
+    for (; i < t.stops.length; i++) {
+      const s = t.stops[i];
+      const dx = s.x - x;
+      if (Math.abs(dx) >= REACH_M) continue;
+      const dz = s.z - z;
+      if (Math.abs(dz) < REACH_M && !act.got.includes(i) && Math.hypot(dx, dz) < REACH_M) break;
+    }
+    if (i === t.stops.length) return null;
     act.got.push(i);
     const done = act.got.length === t.stops.length;
     if (done) { S.done[t.id] = now; act = S.active = route = null; }

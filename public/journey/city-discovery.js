@@ -3799,9 +3799,9 @@ body.photo-mode #view-hint{display:none}`;
   // 시티 투어 버스(tour-core.js): 도시마다 3~5곳을 도는 기본 코스와 별도로 불러오는 시군 순환 코스와 산책. J 창 카드에서 고르면 다음 정류장을 지도 목적지로(차에서 Z 자동 주행),
   // 미니맵에 고리 선과 번호 점(번들 지도는 그대로: map.drawMini 를 감싸 그린 뒤 같은 캔버스에 덧그림, 불투명 선이라 겹쳐 그려도 같음), 정류장마다 알림
   const tour = createTourCore(tourCatalog(CITY_DATA.cities, toXZ), core.saved,
-    async id => {
+    async (id, signal) => {
       const mod = await import(new URL('./district-tour-core.js', import.meta.url).href);
-      return mod.resolveDistrict(id, core.cities, toXZ);
+      if (!signal.aborted) return mod.resolveDistrict(id, core.cities, toXZ, signal);
     });
   let tourSelection = null;
   let tourD = null, tourPrevD = null;
