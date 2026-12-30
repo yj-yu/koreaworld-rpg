@@ -80,6 +80,8 @@ function retrace(field,t,action,checked){
   for(let i=0;i<9;i++)move(0,-.25);
   assert.ok(gate.booking);
   assert.ok(!stand.indicators.arrival && !stand.indicators.reclaim);
+  // A foot on the threshold still belongs to the vestibule. The same
+  // local step projects to either side of -19 at different airports.
   if(action==='threshold'||action==='cross'){
     along(-19);
     if(action==='cross'){
