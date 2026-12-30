@@ -99,9 +99,9 @@ export function stopUse(stops) {
   let use = null;
   for (let i = 0; i < stops.length; i++) {
     const name = stops[i]?.name;
-    if (typeof name !== 'string' || !name.endsWith('전용)')) continue;
-    const rule = name.endsWith('(승차전용)') ? PICKUP_ONLY : name.endsWith('(하차전용)') ? DROP_OFF_ONLY : 0;
-    if (rule) (use ??= new Map()).set(i, rule);
+    if (typeof name !== 'string') continue;
+    if (/\(승차전용\)$/.test(name)) (use ??= new Map()).set(i, PICKUP_ONLY);
+    else if (/\(하차전용\)$/.test(name)) (use ??= new Map()).set(i, DROP_OFF_ONLY);
   }
   restrictions.set(stops, use);
   return use;
