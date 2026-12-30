@@ -60,9 +60,16 @@ export function nationalByFuel(doc) {
 // output follows where the plants of the marginal fuel stand. availability: { fuel: 0..1 } share of capacity that can run (default 1).
 // Returns { loadMw, servedMw, unservedMw, marginal, byFuel: { fuel: MW }, bySido: [MW], estimated: true }.
 export function dispatch(doc, loadMw, { order = MERIT_ORDER, availability = {} } = {}) {
-  const plants = plantsOf(doc), cap = {}, load = Number.isFinite(loadMw) && loadMw > 0 ? loadMw : 0;
+  // Dispatch needs only three columns. Keep the input order for the regional
+  // sums without allocating a full set of plant descriptions for every hour.
+  if (!doc || doc.schema !== SCHEMA || !Array.isArray(doc.plants)) throw new Error('not a ' + SCHEMA + ' file');
+  const F = doc.cols.indexOf('fuel'), W = doc.cols.indexOf('mw'), S = doc.cols.indexOf('sido');
+  const cap = {}, load = Number.isFinite(loadMw) && loadMw > 0 ? loadMw : 0;
   const avail = fuel => { const a = availability[fuel]; return Number.isFinite(a) ? Math.min(1, Math.max(0, a)) : 1; };
-  for (const p of plants) sum(cap, p.fuel, p.mw * avail(p.fuel));
+  for (const p of doc.plants) {
+    const fuel = doc.fuels[p[F]];
+    sum(cap, fuel, p[W] * avail(fuel));
+  }
   const ranked = [...order.filter(f => cap[f] > 0), ...Object.keys(cap).filter(f => !order.includes(f) && cap[f] > 0).sort()];
   const run = {}, byFuel = {}; let left = load, marginal = null;
   for (const fuel of ranked) {
@@ -71,7 +78,10 @@ export function dispatch(doc, loadMw, { order = MERIT_ORDER, availability = {} }
     run[fuel] = mw / cap[fuel]; byFuel[fuel] = round1(mw); left -= mw; marginal = fuel;
   }
   const bySido = doc.sido.map(() => 0);
-  for (const p of plants) if (run[p.fuel]) bySido[p.sido] += p.mw * avail(p.fuel) * run[p.fuel];
+  for (const p of doc.plants) {
+    const fuel = doc.fuels[p[F]];
+    if (run[fuel]) bySido[p[S]] += p[W] * avail(fuel) * run[fuel];
+  }
   return { loadMw: round1(load), servedMw: round1(load - left), unservedMw: round1(left), marginal, byFuel, bySido: bySido.map(round1), estimated: true };
 }
 
