@@ -12,7 +12,7 @@ from prepare import PROJECT, ensure, metrics
 
 INTERVAL = "KOOP/PlayIntervalMs"
 PEAKS = ("ResidentTiles", "StreetHeads", "StreetShadows", "LitVehicles", "TrafficShadows")
-TOTALS = ("FrameBytesRead", "SkippedFrames", "ReadAhead")
+TOTALS = ("FrameBytesRead", "SkippedFrames", "ReadAhead", "ActorBatchWrites", "ActorBatchReuses")
 
 
 def summarize(path: Path):

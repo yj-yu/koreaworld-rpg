@@ -36,14 +36,16 @@ class LocalTools(unittest.TestCase):
         # Streaming capture with later columns, an unfocused gap and private
         # engine metadata. The summary is numeric and focus-scoped.
         header = "Events,KOOP/PlayIntervalMs,KOOP/FrameBytesRead"
-        complete = header + ",KOOP/SkippedFrames,KOOP/TrafficShadows,KOOP/SourceAgeMs"
-        content = (header + '\n"first,frame",10,256\n,0,4096,0,12,990\n,20,28,1,3,500\n'
-                   ',40,28,1,2,501\n' + complete + '\n[Platform],private,hidden\n')
+        complete = (header + ",KOOP/SkippedFrames,KOOP/TrafficShadows,KOOP/SourceAgeMs"
+                    ",KOOP/ActorBatchWrites,KOOP/ActorBatchReuses")
+        content = (header + '\n"first,frame",10,256\n,0,4096,0,12,990,88,9\n,20,28,1,3,500\n'
+                   ',40,28,1,2,501\n,15,256,0,2,0,10,7\n' + complete + '\n[Platform],private,hidden\n')
         capture = self.path / "live.csv"
         capture.write_text(content, encoding="utf-8-sig")
         result = live_stats.summarize(capture)
-        self.assertEqual(result, {"foreground": prepare.metrics([10, 20, 40]),
-                                  "totals": {"FrameBytesRead": 312, "SkippedFrames": 2},
+        self.assertEqual(result, {"foreground": prepare.metrics([10, 20, 40, 15]),
+                                  "totals": {"FrameBytesRead": 568, "SkippedFrames": 2,
+                                             "ActorBatchWrites": 10, "ActorBatchReuses": 7},
                                   "peaks": {"TrafficShadows": 3}, "sourceOlderThan500ms": 1})
         compressed = self.path / "live.csv.gz"
         compressed.write_bytes(gzip.compress(content.encode("utf-8")))

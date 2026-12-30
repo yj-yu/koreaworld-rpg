@@ -108,6 +108,10 @@ python3 BuildTools/prepare.py evaluate --profile cinematic
 
 ### 주행 중 성능 확인
 
+같은 모델의 위치, 회전, 크기와 인스턴스 순서가 직전과 같으면 해당 부품의 변환을 다시 전송하지 않는다. 제자리 조향과 바퀴 회전은 필요한 부품만 갱신한다. 제동등, 방향지시등, 열차 조명은 별도로 갱신하며 비행 관절과 분사구는 매 입력마다 계산한다. 차량이 화면에서 빠졌다 복귀할 때와 지형 원점이 바뀌었을 때도 확인한다.
+
+같은 교차로에서 정차, 핸들 조작, 출발을 반복한다. 기본값 `r.KOOP.ReuseActorPoses 1`과 비교용 `0`으로 각각 기록한다. `ActorBatchWrites`는 변환을 보낸 부품 묶음 수, `ActorBatchReuses`는 그대로 쓴 수다. 이 수치는 드로 콜 수나 GPU 시간을 나타내지 않는다.
+
 공용 게임이 같은 프레임을 유지하면 언리얼은 앞 28바이트만 요청한다. 새 세션이나 새 순번은 열린 파일 하나에서 나머지를 읽고, 기본 프레임과 추가 레이어를 모두 검증한 뒤 적용한다. 등록된 모든 형상의 원본, 입력과 저장은 공용 게임이 관리한다.
 
 1. 위 부산 야간 예시를 실행하고 지형이 들어오면 언리얼 콘솔에서 `csvprofile frames=600`을 실행한다. 콘솔을 닫고 주행한다. GPU 시간도 필요하면 지원하는 기기에서 측정 전에 `r.GPUCsvStatsEnabled 1`을 입력하고 측정 후 0으로 돌린다.
@@ -226,6 +230,10 @@ Cinematic mode reads at most one additional batch during an upload. Pending tile
 For cinematic street uploads, `KOOP_TILE` marks reads requested during another upload with `prefetched=1`. The `rebases` counter records origin shifts that preserved the ongoing upload. The same log reports file reading and parsing in `readMs`, elapsed preparation in `stageMs`, the largest game-thread slice in `peakMs`, and counts in `ticks` and `groups`. The 2 ms scheduling target is soft. A large section or final registration can exceed it. Measure actual GPU frame times separately.
 
 ### Live drive profiling
+
+For parts of one model, compare positions, rotations, scales and instance order with the previous upload. At a standstill, steering and wheel spin only update the affected parts. Braking, signals and transit lighting stay independent. Suit joints and jets update on every new packet. Include a disappearing and returning car and an origin crossing in the comparison.
+
+Stop, steer and pull away at the same junction with `r.KOOP.ReuseActorPoses 1` (default), then `0`. Compare `ActorBatchWrites` and `ActorBatchReuses`, the counts of mesh part batches with submitted and retained transforms. Measure draws and GPU time separately.
 
 For an unchanged frame UE requests a 28-byte prefix. On a new session or sequence it reads the rest from that same open file and validates the full base frame and optional layers before applying it.
 

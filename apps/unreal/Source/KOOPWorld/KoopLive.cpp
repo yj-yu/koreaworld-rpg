@@ -1,6 +1,7 @@
 #include "KoopGameMode.h"
 #include "KoopFrame.h"
 #include "KoopFrameReader.h"
+#include "KoopActorUpdates.h"
 #include "KoopScenery.h"
 #include "KoopEdges.h"
 #include "KoopSurfaces.h"
@@ -56,6 +57,9 @@ CSV_DEFINE_CATEGORY(KOOP, true);
 namespace KoopLiveInternal
 {
 using FJsonLink = TSharedPtr<FJsonObject>;
+static TAutoConsoleVariable<int32> ReuseActorPoses(
+    TEXT("r.KOOP.ReuseActorPoses"),1,
+    TEXT("Keep identical live actor transforms on registered mesh parts. 0 submits every batch."));
 static TAutoConsoleVariable<int32> TileLookahead(
     TEXT("r.KOOP.TileLookahead"),1,
     TEXT("In cinematic mode, read one more batch while the current one uploads. 0 serializes reads."));
@@ -126,6 +130,42 @@ struct FPartMotion
         return FTransform(FQuat::Identity,Pivot-Pivot*Scale,Scale);
     }
 };
+using FInstanceList = TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>>;
+
+struct FLivePoses
+{
+    TArray<FTransform> Bodies;
+    TArray<FVector2D> Axles;
+    const FVector2D* Wheels() const
+    {
+        return Axles.Num() == Bodies.Num() ? Axles.GetData() : nullptr;
+    }
+    void Reset() { Bodies.Reset(); Axles.Reset(); }
+};
+
+struct FLiveModel
+{
+    FInstanceList Batches;
+    TArray<FPartMotion> Parts;
+    FLivePoses Previous, Pending;
+    bool bUploaded = false;
+
+    void Hide()
+    {
+        if (Previous.Bodies.IsEmpty()) return;
+        for (auto& B : Batches) if (B.IsValid() && B->GetInstanceCount()) B->ClearInstances();
+        Previous = {};
+        Pending = {};
+        bUploaded = false;
+    }
+    void Commit(bool bReady)
+    {
+        Swap(Previous,Pending);
+        Pending.Reset();
+        bUploaded = bReady;
+    }
+};
+
 using FTileData = TPair<KoopLive::Surface, FProcMeshSection>;
 
 FVector LivePoint(const KoopLive::Position& P) { return FVector(P.X, P.Y, P.Z); }
@@ -508,8 +548,7 @@ struct FKoopLiveView
         return Style->Dynamic.Get();
     }
     TSet<FString> UnavailableArt;
-    TMap<FString,TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>>> Actors;
-    TMap<FString,TArray<FPartMotion>> Motions;
+    TMap<FString,FLiveModel> Actors;
     TMap<int32,TWeakObjectPtr<UMaterialInstanceDynamic>> Materials;
     TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Lamps;
     uint32 SitePhase=3u;
@@ -703,9 +742,8 @@ struct FKoopLiveView
         for (auto& Pair : Loaded) Pair.Value.Dispose();
         Loaded.Empty();
         for (auto& Pair : Actors)
-            for (auto& Batch : Pair.Value) if (Batch.IsValid()) Batch->DestroyComponent();
+            for (auto& Batch : Pair.Value.Batches) if (Batch.IsValid()) Batch->DestroyComponent();
         Actors.Empty();
-        Motions.Empty();
         Materials.Empty();
         Lamps.Empty();
         SitePhase=3u;
@@ -1168,7 +1206,6 @@ struct FKoopLiveView
 
 namespace KoopLiveInternal
 {
-using FInstanceList = TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>>;
 // Resolve model IDs through the local editor bake only. No path originates
 // in a frame or placement. Reject an incomplete tier as a single unit.
 FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJsonLink& Group,
@@ -1495,29 +1532,30 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
 {
     CSV_SCOPED_TIMING_STAT(KOOP, ApplyActors);
     const auto& Packet=Layers.Base;
-    TMap<FString,TArray<FTransform>> Poses;
-    TMap<FString,TArray<FVector2D>> Wheels;
     const auto& F = Packet.State;
     TArray<FVehicleLights,TInlineAllocator<24>> Cars;
     const double Reach = double(CarDistance.GetValueOnGameThread())*100.;
     const FVector Eye = LivePoint(F.View.Eye);
     auto Add = [&](const FString& ID, const KoopLive::Position& P, float Angle, float Scale,
-                   float Pitch = 0.f, float Roll = 0.f, uint32 Signal = 0, uint32 ActorId = 0, bool bDriver = false)
+                   float Pitch, float Roll, const KoopLive::Actor* Car = nullptr, bool bDriver = false)
     {
         if (!Catalog.Contains(ID)) return;
-        const auto& Pose = Poses.FindOrAdd(ID).Emplace_GetRef(FRotator(Pitch,Angle,Roll),LivePoint(P),FVector(Scale));
+        auto& Next = Actors.FindOrAdd(ID).Pending;
+        const auto& Pose = Next.Bodies.Emplace_GetRef(FRotator(Pitch,Angle,Roll),LivePoint(P),FVector(Scale));
+        if (Car) Next.Axles.Emplace(Car->Steer,Car->Spin);
+        else if (bDriver && F.HasWheels) Next.Axles.Emplace(F.Steer,F.Spin);
         // The frame validator reserves zero. It belongs to the player here.
-        if (bInside || bCutaway || (!ActorId && !bDriver)) return;
+        if (bInside || bCutaway || (!Car && !bDriver)) return;
         const auto* Rig = Optics.Find(ID);
         if (!Rig) return;
         const double Distance = FVector::Dist(Eye,Pose.GetLocation());
         if (!bDriver && (!(Distance < Reach) || !FMath::IsFinite(Reach))) return;
         const float Fade = bDriver ? 1.f : 1.f-FMath::SmoothStep(.66f,1.f,float(Distance/Reach));
-        const auto Output = KoopLocalLights::Project(Night,F.Weather,bDriver ? F.Brake : 0.f,Signal,
+        const auto Output = KoopLocalLights::Project(Night,F.Weather,bDriver ? F.Brake : 0.f,Car ? Car->Signal : 0,
                                                      Fade*Rig->Power,Rig->Head.Y,Rig->Tail.Y);
         if (!Output.Visible()) return;
         const int32 Index = Cars.Add(FVehicleLights{Pose,Rig,Output});
-        CarSlots.Add(ActorId,FVector::DistSquared(Pose.GetLocation(),LightFocus),Index,!bDriver && Output.Headlights());
+        CarSlots.Add(Car ? Car->Id : 0,FVector::DistSquared(Pose.GetLocation(),LightFocus),Index,!bDriver && Output.Headlights());
     };
     const bool bHidden=(Layers.Secondary.Options&KoopScene::Hidden)!=0;
     const bool bSeated=(Layers.Secondary.Options&KoopScene::Seated)!=0;
@@ -1527,8 +1565,7 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
     {
         const auto R = KoopLive::DrivenMesh(F);
         const FString ID = FString(TEXT("fleet/")) + UTF8_TO_TCHAR(F.Model);
-        Add(ID,F.Player,R.Yaw,1,R.Pitch,R.Roll,0,0,true);
-        if (F.HasWheels) Wheels.FindOrAdd(ID).Emplace(F.Steer,F.Spin);
+        Add(ID,F.Player,R.Yaw,1,R.Pitch,R.Roll,nullptr,true);
     }
     else if (F.Mode == 3 && Layers.HasPose && !bFitted && !bHidden)
     {
@@ -1536,7 +1573,7 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
         const auto& P = Layers.Posed;
         const FString ID = FString(TEXT("crowd/")) + UTF8_TO_TCHAR(F.Model);
         if (Catalog.Contains(ID))
-            Poses.FindOrAdd(ID).Emplace(FQuat(P.Body[0],P.Body[1],P.Body[2],P.Body[3]),
+            Actors.FindOrAdd(ID).Pending.Bodies.Emplace(FQuat(P.Body[0],P.Body[1],P.Body[2],P.Body[3]),
                 LivePoint(F.Player)+LivePoint(P.Offset),FVector(F.PlayerScale));
     }
     else if (!bFitted && !bHidden)
@@ -1555,8 +1592,7 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
         if (Crowd.Shown.Contains(I)) continue;
         const auto A = Packet.At(I);
         const FString Key = FString(A.Type == 1 ? TEXT("crowd/") : TEXT("traffic/")) + UTF8_TO_TCHAR(A.Model);
-        Add(Key,A.At,A.Yaw,A.Scale,A.Pitch,A.Roll,A.Signal,A.Type == 2 ? A.Id : 0);
-        if (A.Type == 2) Wheels.FindOrAdd(Key).Emplace(A.Steer,A.Spin);
+        Add(Key,A.At,A.Yaw,A.Scale,A.Pitch,A.Roll,A.Type == 2 ? &A : nullptr);
     }
     Headlights(Owner,MakeArrayView(Cars));
     TMap<FString,KoopTransport::Paint> ServicePaint;
@@ -1568,61 +1604,52 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
             {
                 const FString* ID=TransportArt.Find(Key);
                 if (!ID || UnavailableArt.Contains(*ID)) return false;
-                auto& Batches=Actors.FindOrAdd(*ID);
-                if (Batches.IsEmpty())
+                auto& Model=Actors.FindOrAdd(*ID);
+                if (Model.Batches.IsEmpty())
                 {
-                    auto& Parts=Motions.FindOrAdd(*ID);
-                    Parts.Reset();
-                    Batches=LiveBatches(Owner,*this,Catalog.FindRef(*ID),FVector::ZeroVector,&Parts,true);
-                    if (Batches.IsEmpty()) { UnavailableArt.Add(*ID); return false; }
+                    Model.Parts.Reset();
+                    Model.Batches=LiveBatches(Owner,*this,Catalog.FindRef(*ID),FVector::ZeroVector,&Model.Parts,true);
+                    if (Model.Batches.IsEmpty()) { UnavailableArt.Add(*ID); return false; }
                 }
                 if (const auto* Found=ServicePaint.Find(*ID))
                 {
                     if (!Found->SameLight(Paint)) return false;
                 }
                 else ServicePaint.Add(*ID,Paint);
-                Poses.FindOrAdd(*ID).Add(Pose);
+                Model.Pending.Bodies.Add(Pose);
                 return true;
             });
     }
     else Transport.Clear();
-    for (auto& Pair : Actors) if (!Poses.Contains(Pair.Key))
-        for (auto& B : Pair.Value) if (B.IsValid() && B->GetInstanceCount()) B->ClearInstances();
-    for (auto& Pair : Poses)
+    const bool bReuse = ReuseActorPoses.GetValueOnGameThread() != 0;
+    [[maybe_unused]] int32 Submitted = 0, Reused = 0;
+    TArray<FTransform> Posed;
+    for (auto& Pair : Actors)
     {
-        auto& Batches = Actors.FindOrAdd(Pair.Key);
-        auto& Parts = Motions.FindOrAdd(Pair.Key);
+        auto& Model = Pair.Value;
+        const auto& Bodies = Model.Pending.Bodies;
+        if (Bodies.IsEmpty()) { Model.Hide(); continue; }
+        auto& Batches = Model.Batches;
+        auto& Parts = Model.Parts;
         if (Batches.IsEmpty())
         {
             Parts.Reset();
             Batches = LiveBatches(Owner,*this,Catalog.FindRef(Pair.Key),FVector::ZeroVector,&Parts);
+            Model.bUploaded = false;
         }
         const auto* Paint = ServicePaint.Find(Pair.Key);
-        const auto* Angles = Wheels.Find(Pair.Key);
-        TArray<FTransform> Posed;
+        const auto* Angles = Model.Pending.Wheels();
+        const auto& LastDraw = Model.Previous;
+        const auto Changed = bReuse && Model.bUploaded ? KoopActorUpdates::Compare(
+            LastDraw.Bodies.Num(), LastDraw.Bodies.GetData(), LastDraw.Wheels(),
+            Bodies.Num(), Bodies.GetData(), Angles) : KoopActorUpdates::Changes{true,true,true};
+        bool bReady = !Batches.IsEmpty();
         for (int32 I=0; I<Batches.Num(); ++I)
         {
             auto* B = Batches[I].Get();
-            if (!B || !Parts.IsValidIndex(I)) continue;
+            if (!B || !Parts.IsValidIndex(I)) { bReady = false; continue; }
             const auto& M = Parts[I];
-            const TArray<FTransform>* Draw = &Pair.Value;
-            if ((M.bShoulder || M.bHip || M.bJet) && F.Mode == 3)
-            {
-                Posed.Reset(Pair.Value.Num());
-                const FTransform PartPose = M.Flight(Layers);
-                for (const auto& Body : Pair.Value) Posed.Add(PartPose*Body);
-                Draw = &Posed;
-            }
-            else if ((M.bSpin || M.bSteer) && Angles && Angles->Num() == Pair.Value.Num())
-            {
-                Posed.Reset(Pair.Value.Num());
-                for (int32 J=0; J<Pair.Value.Num(); ++J)
-                {
-                    const auto A = (*Angles)[J];
-                    Posed.Add(M.Local(A.X,A.Y)*Pair.Value[J]);
-                }
-                Draw = &Posed;
-            }
+            // A stopped car can brake or change lights without moving.
             if (Paint && M.ServiceLight.IsValid())
             {
                 const auto Light=Paint->Illuminate(M.Lens,Night);
@@ -1641,15 +1668,44 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
                 Mat->SetScalarParameterValue(TEXT("LensG"),M.bTail ? .001f+.002f*N+.003f*Bk : H*.91f);
                 Mat->SetScalarParameterValue(TEXT("LensB"),M.bTail ? .003f+.005f*N+.021f*Bk : H);
             }
-            if (B->GetInstanceCount() == Draw->Num())
-                B->BatchUpdateInstancesTransforms(0,*Draw,false,true,true);
+            const bool bFlightPart = M.bShoulder || M.bHip || M.bJet;
+            const bool bSameCount = B->GetInstanceCount() == Bodies.Num();
+            if (bSameCount && !Changed.Upload(bFlightPart,M.bSteer,M.bSpin))
+            {
+                ++Reused;
+                continue;
+            }
+            ++Submitted;
+            const TArray<FTransform>* Draw = &Bodies;
+            if (bFlightPart && F.Mode == 3)
+            {
+                Posed.Reset(Bodies.Num());
+                const FTransform PartPose = M.Flight(Layers);
+                for (const auto& Body : Bodies) Posed.Add(PartPose*Body);
+                Draw = &Posed;
+            }
+            else if ((M.bSpin || M.bSteer) && Angles)
+            {
+                Posed.Reset(Bodies.Num());
+                for (int32 J=0; J<Bodies.Num(); ++J)
+                    Posed.Add(M.Local(Angles[J].X,Angles[J].Y)*Bodies[J]);
+                Draw = &Posed;
+            }
+            if (bSameCount)
+            {
+                if (!B->BatchUpdateInstancesTransforms(0,*Draw,false,true,true)) bReady = false;
+            }
             else
             {
                 B->ClearInstances();
                 B->AddInstances(*Draw,false,false,false);
+                if (B->GetInstanceCount() != Draw->Num()) bReady = false;
             }
         }
+        Model.Commit(bReady);
     }
+    CSV_CUSTOM_STAT(KOOP, ActorBatchWrites, Submitted, ECsvCustomStatOp::Set);
+    CSV_CUSTOM_STAT(KOOP, ActorBatchReuses, Reused, ECsvCustomStatOp::Set);
 }
 
 bool AKoopController::LinkLocalGame()
