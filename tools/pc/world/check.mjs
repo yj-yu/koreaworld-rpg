@@ -422,11 +422,13 @@ try {
   console.log('Nearby wardrobe and expression samples',walkers);
   if (source && budget.level) assert.ok(walkers.projected>0 && walkers.posture>0 && walkers.wardrobe>0);
   await checkServices(page,probe);
-  if (source) await checkResidents(page,probe);
   if (tour || atlas) {
+    // Verify any pending district reward in the original wallet. Loading
+    // four other outfits first can starve the phone timer on software GPUs.
     const {checkTour}=await import('./check-tour.mjs');
     await checkTour(page,probe,budget,atlas);
   }
+  if (source) await checkResidents(page,probe);
   await probe?.close();
   console.log({ errors, missed: [...missed].slice(0,20), external });
   assert.deepEqual(errors, []);
