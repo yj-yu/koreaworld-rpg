@@ -9,6 +9,7 @@ import { card } from '../life/carried.js';
 import { works } from './wear.js';
 import { rng } from './roles.js';
 import { worth, SEC } from './pay.js';
+import { createCatchBatch, settleCatchBatch } from './fishery.js';
 
 const { sin, cos, hypot, min, max, abs, PI, round } = Math, G = () => globalThis.__game;
 export const RULE = {
@@ -254,7 +255,7 @@ export function create(c, D) {
     panel({ title: '양망기로 그물을 걷는 중', line: h.t > .62 ? '줄이 팽팽합니다. 잠깐 풀어 주세요' : '눌러서 줄을 감으세요', k: h.k, onKey: w => { if (w === 'pull') h.press++; else h.give++; }, keys: ['감기', '풀어 주기'] });
     if (r !== 'done') return; panel(null); haul = null; q.up = true;
     const good = max(.45, 1 - .16 * h.slip), kg = round((RULE.kg[0] + T.roll() * (RULE.kg[1] - RULE.kg[0])) * good), month = new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1, f = [pickFish('sea', month, T.roll)[0], pickFish('sea', month, T.roll)[0]], a = f[0] === f[1] ? kg : round(kg * (.55 + T.roll() * .25));
-    T.kg += kg; T.catch.push(...f); const [n1, n2] = f.map(t => globalThis.__i18n?.tr?.(t) ?? t); D.say(a === kg ? `🐟 ${n1} ${kg}kg` : `🐟 ${n1} ${a}kg, ${n2} ${kg - a}kg`);
+    T.kg += kg; T.catch.push({ species: f[0], kg: a }, { species: f[1], kg: kg - a }); const [n1, n2] = f.map(t => globalThis.__i18n?.tr?.(t) ?? t); D.say(a === kg ? `🐟 ${n1} ${kg}kg` : `🐟 ${n1} ${a}kg, ${n2} ${kg - a}kg`);
   }
   const drop = () => { if (haul) { haul = null; panel(null); } };
   return {
@@ -269,7 +270,7 @@ export function create(c, D) {
         else if (haul) pull(dt, C, q);
         else if (asked !== 'haul') offer(q);
         if (!q && T.back.length && dist(T.back[0].x, T.back[0].z) < RULE.reach) T.back.shift();
-        if (!q && dist(T.home.x, T.home.z) < RULE.home && abs(C.speed) < RULE.slow) { const { kg } = T; T = null; D.done({ base: share(kg), xp: RULE.xp * RULE.buoys, text: `🎣 고기 ${kg}kg을 위판장에 넘겼습니다` }); near = null; look = 25; }
+        if (!q && dist(T.home.x, T.home.z) < RULE.home && abs(C.speed) < RULE.slow) { const trip = T; const { kg } = trip; const batch = createCatchBatch({ id: 'wild:' + D.count + ':' + round(trip.home.x) + ':' + round(trip.home.z), source: 'wild', portId: near ? 'port:' + round(near.x) + ':' + round(near.z) : 'unknown-port', catchRows: trip.catch, totalKg: kg }); const sale = settleCatchBatch(batch, { base: share(kg), buyer: 'regional-market' }); T = null; D.done({ base: sale.base, xp: RULE.xp * RULE.buoys, text: sale.text }); near = null; look = 25; }
       } else { drop(); ask('', null); }
       draw(); const m = rest(), s = [m.name, m.line, m.x | 0, m.z | 0, m.acts?.length].join('|'); if (s !== told) { told = s; D.show(m); }
     },
