@@ -121,7 +121,13 @@ export function withCalendar(pack, dates = calendar()) {
       previousDepartures: previous.departures, previousEstimated: previous.estimated
     };
     const knownHours = !service.est?.includes('hours');
-    if (knownHours) {
+    // Repeated daily windows publish both boundaries on both days.
+    // Allocate the exact list once instead of growing it one minute at a time.
+    if (knownHours && current === previous && current.estimated && current.departures.length > 2 &&
+        typeof today[2] === 'number' && result.publishedOrigins == null) {
+      const runs = current.departures, first = runs[0], last = runs[runs.length - 1];
+      result.publishedOrigins = first === last ? [first, first - 1440] : [first, last, first - 1440, last - 1440];
+    } else if (knownHours) {
       addPublished(result, today, current, 0);
       addPublished(result, yesterday, previous, -1440);
     }

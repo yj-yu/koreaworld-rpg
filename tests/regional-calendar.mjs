@@ -97,6 +97,16 @@ console.log('PASS municipal schedules, three service days, midnight, holidays an
 {
   const dates = { yesterday: 6, today: 0, tomorrow: 1 };
   const line = service => withCalendar({ routes: [{ service }] }, dates).routes[0];
+  // A repeated daily span publishes its boundaries on both service days.
+  // Only the first of tomorrow's two boundaries falls before 03:00.
+  const span = ['02:50', '03:10', 5];
+  const repeated = line({ wd: span, sat: [...span], sun: [...span] });
+  assert.deepEqual(repeated.publishedOrigins, [170, 190, -1270, -1250, 1610]);
+  assert.deepEqual(line({ wd: ['07:00', '07:00', 3] }).publishedOrigins, [420, -1020]);
+  assert.equal(line({ wd: span, est: ['hours'] }).publishedOrigins, undefined);
+  assert.equal(line({ wd: ['07:00', '08:00', '09:00'], est: ['runs'] }).publishedOrigins, undefined);
+  const changed = line({ wd: ['05:00'], sat: ['06:00', '07:00', 3], sun: span });
+  assert.deepEqual(changed.publishedOrigins, [170, 190, -1080, -1020]);
   // An unsorted explicit table can contain an early run anywhere.
   assert.deepEqual(line({ wd: ['12:00', '02:59', '03:00', '00:01'] }).nextDepartures, [179, 1]);
   assert.deepEqual(line({ wd: ['02:50', '03:10', 5] }).nextDepartures, [170, 175]);
