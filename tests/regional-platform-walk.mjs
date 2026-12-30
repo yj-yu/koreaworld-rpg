@@ -17,6 +17,24 @@ function monday(city) {
     { today: 1, yesterday: 0, tomorrow: 2, date: '2026-12-28' });
 }
 
+{
+  const pack = monday('asan');
+  const stop = pack.stops.find(s => s.id === 'asan-ASB288010614');
+  assert.deepEqual([stop.x, stop.z], [5762.2, 88163.9]);
+  const edge = { x: 5773.4, z: 88202.3 };
+  assert.equal(platformStatus(edge, stop, pack.stops), 'ready');
+  assert.equal(platformStatus({ ...edge, z: edge.z + .001 }, stop, pack.stops), 'far');
+  const opposite = { name: stop.name, x: edge.x, z: edge.z - 36 };
+  assert.equal(platformStatus(edge, stop, [stop, opposite]), 'ready');
+  opposite.z += .001;
+  assert.equal(platformStatus(edge, stop, [stop, opposite]), 'cross');
+  assert.equal(platformStatus(edge, stop, pack.stops, opposite), 'cross');
+  const near = { x: 5764.6, z: 88167.1 };
+  assert.equal(platformStatus(near, stop, pack.stops, near), 'ready');
+  const outside = { ...near, z: near.z + .001 };
+  assert.equal(platformStatus(outside, stop, pack.stops, outside), 'cross');
+}
+
 // Equal feed coordinates across two agencies can still lead to different
 // in-game shelters. The player needs to move before boarding the next bus.
 for (const [from, to, meters] of [
