@@ -8,7 +8,7 @@ import { createRegional } from '../public/phone/transit/controller.js';
 import { record } from '../public/phone/transit/journal.js';
 import { t } from '../public/phone/transit/labels.js';
 import { checkpoint, pendingTransfer, restoreTransfer } from '../public/phone/transit/resume.js';
-import { beginTransfer, departureContext } from '../public/phone/transit/transfer.js';
+import { beginTransfer, clockMinute, departureContext } from '../public/phone/transit/transfer.js';
 
 const id = 'kr-chungcheong-cheongju';
 const load = name => JSON.parse(readFileSync(new URL('../public/data/regional-transit/' + name + '.json', import.meta.url)));
@@ -186,4 +186,20 @@ test('a pre-midnight exit cannot board on a different day through a still-open p
       Date.now = original;
     }
   }
+});
+
+test('Cheongju 08:10 cannot reboard the 08:09 connection after a confirmed exit', () => {
+  for (let minute = 0; minute < 1440; minute++) {
+    assert.equal(clockMinute(minute / 60), minute);
+    assert.equal(clockMinute((minute + 1 - 1 / 60000) / 60), minute);
+  }
+  const planner = createPlanner(friday);
+  const state = { origin: stop('271000382'), arrival: 487, plannedAt: 432, transfer: true };
+  const next = now => {
+    const { from, minute, options } = departureContext(state, clockMinute(now / 60));
+    const trip = planner.plan(from, stop('270000816'), minute, options);
+    return trip.legs.map(l => [friday.routes[l.route].name, l.depart, l.arrive]);
+  };
+  assert.deepEqual(next(489), [['503', 489, 491]]);
+  assert.deepEqual(next(490), [['513', 491, 493]]);
 });

@@ -86,3 +86,23 @@ function walkGrid(count, x, z) {
     }
   };
 }
+
+// A sign can allow only one direction even in the middle of a loop.
+// Use the native array position, not stop.index (a joined view may differ).
+// Cache only with the immutable pack. The worker never needs stop names.
+export const PICKUP_ONLY = 1, DROP_OFF_ONLY = 2;
+const restrictions = new WeakMap();
+export function stopUse(stops) {
+  if (stops.positions) return stops.use;
+  const known = restrictions.get(stops);
+  if (known !== undefined) return known;
+  let use = null;
+  for (let i = 0; i < stops.length; i++) {
+    const name = stops[i]?.name;
+    if (typeof name !== 'string' || !name.endsWith('전용)')) continue;
+    const rule = name.endsWith('(승차전용)') ? PICKUP_ONLY : name.endsWith('(하차전용)') ? DROP_OFF_ONLY : 0;
+    if (rule) (use ??= new Map()).set(i, rule);
+  }
+  restrictions.set(stops, use);
+  return use;
+}

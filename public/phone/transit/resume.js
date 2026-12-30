@@ -1,4 +1,4 @@
-import { walkBetween } from '../../app-ext/regional-transit/planner-walk.js';
+import { walkBetween, stopUse, DROP_OFF_ONLY, PICKUP_ONLY } from '../../app-ext/regional-transit/planner-walk.js';
 import { areaView, hasLink } from './network.js';
 import { transferReady } from './transfer.js';
 
@@ -84,6 +84,9 @@ export function restoreTransfer(pack, p, now) {
   const locate = ref => resolvePlatform(pack, ref.area, ref);
   const from = locate(p.from), board = locate(p.board), target = locate(p.target);
   if (!from || !board || !target || target.index === board.index) return null;
+  const use = stopUse(pack.stops);
+  if (use?.get(from.index) === PICKUP_ONLY || use?.get(board.index) === DROP_OFF_ONLY ||
+      use?.get(target.index) === PICKUP_ONLY) return null;
   let footpath = null;
   if (from.index !== board.index) {
     const link = walkBetween(from, board);

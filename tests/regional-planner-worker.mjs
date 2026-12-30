@@ -47,7 +47,8 @@ class BrowserWorker {
       assert.equal(data.positions.length, 8);
       assert.ok(!data.stops && !data.routes[0].name && !data.routes[1].shape);
       assert.equal(transfer[0], data.positions.buffer);
-      assert.deepEqual([...data.shifts], [2, ...pack.stops[2].shelter]);
+      if (data.use) assert.deepEqual([...data.use], [[1, 2], [2, 1]]);
+      else assert.deepEqual([...data.shifts], [2, ...pack.stops[2].shelter]);
       assert.equal(transfer[1], data.shifts.buffer);
     }
     if (data.survey) {
@@ -125,6 +126,24 @@ try {
     } finally {
       search.dispose();
     }
+  }
+
+  // A worker has no sign strings. Passing a restricted stop is legal,
+  // boarding or exiting on the wrong side of the interchange is not.
+  const bays = {
+    stops: [0, 1, 2, 3].map((i) => ({
+      lat: 36, lon: 127 + i * 0.01, name: ['A', '역(하차전용)', '역(승차전용)', 'B'][i]
+    })),
+    routes: [{ stops: [0, 1, 2, 3], departures: [400], offsets: [0, 4, 5, 10] },
+      { stops: [3, 0], departures: [600], offsets: [0, 10] }]
+  };
+  const restricted = createSearch(bays, { plan() { throw Error('unexpected fallback'); } });
+  try {
+    assert.equal((await restricted.plan(0, 3, 390)).arrive, 410);
+    assert.equal((await restricted.plan(1, 3, 390)).status, 'unreachable');
+    assert.equal((await restricted.plan(0, 2, 390)).status, 'unreachable');
+  } finally {
+    restricted.dispose();
   }
 
   for (const unsupported of [

@@ -1,5 +1,5 @@
 import { matchingRun } from '../../app-ext/regional-transit/planner-time.js';
-import { platformX, platformZ, projectedX, projectedZ } from '../../app-ext/regional-transit/planner-walk.js';
+import { stopUse, platformX, platformZ, projectedX, projectedZ } from '../../app-ext/regional-transit/planner-walk.js';
 
 // Delay the worker and the second index until someone actually asks for
 // directions. Only positions and fields affecting the algorithm cross over.
@@ -129,7 +129,10 @@ function initialize(worker, pack) {
   }
   // Keep packed shifts out of the legacy initialization path. A stale
   // worker must fall back to the board instead of reading words as triples.
-  worker.postMessage(packed ? { survey: positions, shifts, routes } : { positions, shifts, routes }, transfer);
+  const data = packed ? { survey: positions, shifts, routes } : { positions, shifts, routes };
+  const use = stopUse(pack.stops);
+  if (use) data.use = use;
+  worker.postMessage(data, transfer);
 }
 
 export function createSearch(pack, planner) {

@@ -1,3 +1,4 @@
+import { stopUse, PICKUP_ONLY, DROP_OFF_ONLY } from '../../app-ext/regional-transit/planner-walk.js';
 import { matchRoadLeg } from '../../app-ext/regional-transit/roads.js';
 
 export function clock(minute) {
@@ -6,10 +7,22 @@ export function clock(minute) {
   return (minute >= 1440 ? '+1 ' : '') + pad(Math.floor(minute / 60) % 24) + ':' + pad(minute % 60);
 }
 
+// Preserve original visit numbers for offsets and repeated stops on loops.
+export function exitPositions(pack, route, start) {
+  const use = stopUse(pack.stops);
+  const exits = [];
+  for (let i = start + 1; i < route.stops.length; i++) {
+    if (use?.get(route.stops[i]) !== PICKUP_ONLY) exits.push(i);
+  }
+  return exits;
+}
+
 export function directLeg(pack, planner, entry, end) {
   const route = pack.routes[entry.route];
   const start = entry.index;
   if (entry.ended || !Number.isFinite(entry.depart) || end <= start || end >= route.stops.length) return null;
+  const use = stopUse(pack.stops);
+  if (use?.get(route.stops[start]) === DROP_OFF_ONLY || use?.get(route.stops[end]) === PICKUP_ONLY) return null;
   const times = planner.offsets(entry.route);
   return {
     type: 'bus', route: entry.route, from: route.stops[start], to: route.stops[end],
@@ -40,7 +53,10 @@ export function createRide(pack, planner, leg, graph) {
     get completed() { return completed; },
     requestStop() {
       if (busy || completed || current >= end) return;
-      end = current + 1;
+      const use = stopUse(pack.stops);
+      let next = current + 1;
+      while (next < end && use?.get(route.stops[next]) === PICKUP_ONLY) next++;
+      end = next;
     },
     advance(skip = false) {
       if (busy || completed || current >= end) return;

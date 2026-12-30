@@ -1,7 +1,7 @@
 import { nearbyDepartures, boardingIndex } from './nearby.js';
 import { checkpoint, pendingTransfer, restoreTransfer } from './resume.js';
 import { detach, joinAreas, linkedAreas } from './network.js';
-import { beginTransfer, departureContext, nextBoarding, platformStatus, serviceMinute } from './transfer.js';
+import { clockMinute, beginTransfer, departureContext, nextBoarding, platformStatus, serviceMinute } from './transfer.js';
 import { createSearch } from './async-plan.js';
 import { createPlanner } from '../../app-ext/regional-transit/planner.js';
 import { catalog, localBoards, preparePack } from './catalog.js';
@@ -15,7 +15,7 @@ export function createRegional(ui) {
   const { G, P, toXZ, toast, sv, save, redraw } = ui;
   const state = { screen: 'loading', page: 0 };
   let request, release, service, disposed = false;
-  const minute = () => Math.floor((G.clockH?.() ?? (Date.now() / 3600000 + 9)) * 60) % 1440;
+  const minute = () => clockMinute(G.clockH?.() ?? (Date.now() / 3600000 + 9));
   async function readArea(raw, id) {
     const pack = preparePack(raw, id, toXZ, true);
     if (!pack.id.startsWith('kr-')) return pack;

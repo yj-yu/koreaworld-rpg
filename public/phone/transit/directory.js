@@ -1,20 +1,29 @@
+import { stopUse, PICKUP_ONLY as BOARD, DROP_OFF_ONLY as EXIT } from '../../app-ext/regional-transit/planner-walk.js';
 import { nextOrigin, serviceFor } from '../../app-ext/regional-transit/planner-time.js';
 import { closest, hubType } from './catalog.js';
 
 // Calendar expansion replaces the pack. Weak keys release these small indexes
 // with the corresponding view, even when two areas share a physical stop.
 const directory = new WeakMap();
-const BOARD = 1, EXIT = 2, NEAR_HUB = 4;
+const NEAR_HUB = 4;
+
+function restrict(flags, stops) {
+  const use = stopUse(stops);
+  if (use) for (const [i, allowed] of use) flags[i] &= allowed;
+  return flags;
+}
 const normalize = s => String(s).toLowerCase().replace(/\s+/g, '');
 
 // Use the same day and direction rules for the whole directory and for
 // an individual line. A different service at the same bay cannot supply
 // a missing departure, or turn the selected line's terminal into a start.
 function markCalls(flags, route, stops, minute) {
-  const seq = route.stops;
+  const seq = route.stops, use = stopUse(stops);
   if (route.departures?.length !== 0) {
-    for (let i = 0; i < seq.length; i++) {
-      if (i) flags[seq[i]] |= EXIT;
+    let first = 0;
+    while (first < seq.length && use?.get(seq[first]) === EXIT) first++;
+    for (let i = first; i < seq.length; i++) {
+      if (i > first) flags[seq[i]] |= EXIT;
       if (i + 1 < seq.length) flags[seq[i]] |= BOARD;
     }
     return;
@@ -26,7 +35,7 @@ function markCalls(flags, route, stops, minute) {
   let boarded = false;
   for (let i = 0; i < seq.length; i++) {
     if (boarded) flags[seq[i]] |= EXIT;
-    if (i + 1 < seq.length && Number.isFinite(nextOrigin(service, i, minute))) {
+    if (i + 1 < seq.length && use?.get(seq[i]) !== EXIT && Number.isFinite(nextOrigin(service, i, minute))) {
       flags[seq[i]] |= BOARD;
       boarded = true;
     }
@@ -52,7 +61,7 @@ function indexFor(pack, minute, role) {
       }
       markCalls(flags, route, pack.stops, minute);
     }
-    index.regular = index.flags = flags;
+    index.regular = index.flags = restrict(flags, pack.stops);
     index.overnight = overnight;
   }
   if (!index.overnight.length || index.minute === minute) return index;
@@ -64,6 +73,7 @@ function indexFor(pack, minute, role) {
   for (const route of index.overnight) {
     markCalls(flags, route, pack.stops, minute);
   }
+  restrict(flags, pack.stops);
   if (flags.some((value, i) => value !== index.flags[i])) {
     index.links.delete(BOARD);
     index.links.delete(EXIT);
@@ -238,7 +248,7 @@ function lineCalls(pack, q, minute) {
     flags ??= new Uint8Array(pack.stops.length);
     markCalls(flags, route, pack.stops, minute);
   }
-  return flags;
+  return flags && restrict(flags, pack.stops);
 }
 
 // Only expand a named facility. Keep the rest of the sign, including

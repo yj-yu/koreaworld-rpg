@@ -10,7 +10,7 @@ self.onmessage = ({ data }) => {
     const { routes, shifts } = data;
     // Service offsets consume the survey coordinates synchronously. Only
     // the lazy walking grid needs positions afterwards, in game metres.
-    const stops = { length: positions.length / 2, positions };
+    const stops = { length: positions.length / 2, positions, use: data.use };
     planner = createPlanner({ stops, routes });
     const point = { lat: 0, lon: 0 };
     for (let i = 0; i < positions.length; i += 2) {
