@@ -103,16 +103,20 @@ function products(folder,name) {
 // Explicit release sync still checks every source and archive in full.
 export function liveArt(folder=root) {
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
-    'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks','public/landmarks',
-    'src/surface-highlights.js','src/fleet','src/suit.js',
+    'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks/glow.js','src/fleet','src/suit.js',
     'public/npc/gait.js',
     // the crowd is made of the realistic people (world/passer.mjs)
     'public/people','public/people-packs','public/avatar/look.js','public/avatar/motion-clips.js','public/avatar-assets/motion.bin',
     // the trees are grown from the browser's (world/tree-art.mjs)
     'src/season.js','public/props-ext/tree-grow.js','public/props-ext/street-trees.js','public/props-ext/street-tree-work.js','public/textures',
+    // The live UE bake also runs the browser's procedural building modules.
+    'src/landmarks','public/landmarks','src/surface-highlights.js',
     ...districtInputs(folder),...transportInputs,'tools/pc','out/pc/detail','out/pc/ultra','out/pc/actors'];
+  // Explicit inputs such as glow.js are already fingerprinted on their own.
+  // Don't read them again while walking a parent model directory.
+  const separate=new Set([...liveTools,...inputs]);
   return createHash('sha256').update(JSON.stringify([process.versions.node,process.platform,process.arch,canPaint(),packSeason(),
-    record(folder,inputs,new Map(),liveTools)])).digest('hex');
+    record(folder,inputs,new Map(),separate)])).digest('hex');
 }
 function receipt(folder,name) {
   return join(folder,'out','pc-sync',name+'.json');
