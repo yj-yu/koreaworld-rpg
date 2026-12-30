@@ -50,11 +50,15 @@ export function beginTransfer(state, arrival) {
 // Allow for GPS and shelter alignment jitter, while keeping opposite curbs
 // distinct even if both would fit inside the ordinary boarding radius.
 export function platformStatus(position, target, stops, previous) {
-  const distance = Math.hypot(position.x - target.x, position.z - target.z);
-  if (distance > 40) return 'far';
-  if (distance <= 4) return 'ready';
-  const closer = other => other !== target &&
-    Math.hypot(position.x - other.x, position.z - other.z) + 4 < distance;
+  // Shelter coordinates are in decimetres. Subtract on that grid so
+  // a player exactly on the 40 m boundary can still board.
+  const x = position.x * 10, z = position.z * 10;
+  const squared = stop => (x - stop.x * 10) ** 2 + (z - stop.z * 10) ** 2;
+  const distance2 = squared(target);
+  if (distance2 > 400 ** 2) return 'far';
+  if (distance2 <= 40 ** 2) return 'ready';
+  const threshold = (Math.sqrt(distance2) - 40) ** 2;
+  const closer = other => other !== target && squared(other) < threshold;
   if (previous && closer(previous)) return 'cross';
   for (const other of stops) {
     if (other.name === target.name && closer(other)) return 'cross';
