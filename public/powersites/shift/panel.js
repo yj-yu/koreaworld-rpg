@@ -38,6 +38,11 @@ export function showShift(site, doc, q, book, trigger, release) {
   let state;
   const close = () => {
     if (state?.log.length) saveShift(book, site.id, { ...record(state), weather });
+    // Release the replay plan and DOM event closures as soon as a visit ends.
+    // The saved record contains only commands; retaining state here grows the
+    // heap across repeated station visits even after the dialog is removed.
+    state = null;
+    dialog.oncancel = dialog.onkeydown = dialog.onpointerdown = null;
     if (dialog.open) dialog.close();
     dialog.remove();
     dialog.replaceChildren();
