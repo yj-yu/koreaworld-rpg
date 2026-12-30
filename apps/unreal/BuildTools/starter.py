@@ -9,6 +9,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[3]
 WINDOWS = "apps/unreal/Windows/"
 MAC = "apps/unreal/Mac/"
+CHECKOUT = "apps/unreal/BuildTools/starter_source.py"
 
 
 def build(output, root=ROOT, *, mac=False):
@@ -28,7 +29,7 @@ def build(output, root=ROOT, *, mac=False):
             raise ValueError("Commit the Mac starter first")
         command = command.replace(b"\nrevision=''\n", b"\nrevision='" + revision.encode() + b"'\n")
         # Keep the engine probe usable offline before any game download.
-        helpers = ("apps/unreal/BuildTools/mini_source.py", "apps/unreal/KOOPWorld.uproject",
+        helpers = (CHECKOUT, "apps/unreal/KOOPWorld.uproject",
                    "apps/unreal/BuildTools/prepare.py", "apps/unreal/BuildTools/review.py",
                    "apps/unreal/BuildTools/visits.py", "LICENSE", "NOTICE")
         files = {name: source(name) for name in helpers}
@@ -46,7 +47,8 @@ def build(output, root=ROOT, *, mac=False):
 
     command = source(WINDOWS + "start-cinematic.cmd")
     launcher = source(WINDOWS + "start-unreal.ps1")
-    if command.count(b"-Cinematic %*") != 1 or b"$FirstRevision" not in launcher:
+    if (command.count(b"-Cinematic %*") != 1 or b"$FirstRevision" not in launcher or
+            b"starter_source.py" not in launcher):
         raise ValueError("Commit both Windows starter files first")
     command = command.replace(b"-Cinematic %*", b"-Cinematic -FirstRevision " + revision.encode() + b" %*")
     guide = source(WINDOWS + "README.md").decode("utf-8").replace("\r\n", "\n")
@@ -56,6 +58,7 @@ def build(output, root=ROOT, *, mac=False):
     with ZipFile(output, "x", compression=ZIP_DEFLATED) as package:
         package.writestr("KO-OP-PC.cmd", command)
         package.writestr("start-unreal.ps1", launcher)
+        package.writestr("starter_source.py", source(CHECKOUT))
         package.writestr("README.txt", guide.replace("\n", "\r\n").encode("utf-8-sig"))
         for name in ("LICENSE", "NOTICE"):
             package.writestr(name, source(name))

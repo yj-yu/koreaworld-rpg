@@ -15,11 +15,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 import live_stats
-import mini_source
 import prepare
 import review
 import shaders
 import starter
+import starter_source
 
 
 def chunk(kind, data):
@@ -35,18 +35,28 @@ def image(seed, flat=False):
 
 class LocalTools(unittest.TestCase):
     def test_mini_checkout(self):
+        self.check_starter(starter_source.MAC)
+
+    def test_windows_checkout(self):
+        self.check_starter(starter_source.WINDOWS)
+
+    def check_starter(self, platform):
         # Use Git's local transport to exercise filtering and fast forwards.
         # Never fetch from the project or use a personal working directory.
         source = self.path / "origin"
         source.mkdir()
-        git = mini_source.git
+        git = starter_source.git
+
+        def install(path, revision, update=False):
+            starter_source.prepare(path, revision, update, platform)
+
         git(source, "init", "-q")
         for key, value in (("user.name", "KO-OP fixture"), ("user.email", "local@example.invalid"),
                            ("commit.gpgsign", "false"), ("uploadpack.allowfilter", "true"),
                            ("uploadpack.allowanysha1inwant", "true")):
             git(source, "config", key, value)
         git(source, "commit", "--allow-empty", "-qm", "prehistory")
-        for name in (*mini_source.REQUIRED, "research/extra/file", "audit/report", "public/car"):
+        for name in (*starter_source.REQUIRED, "research/extra/file", "audit/report", "public/car"):
             file = source / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(b"first")
@@ -55,56 +65,83 @@ class LocalTools(unittest.TestCase):
         first = git(source, "rev-parse", "HEAD")
         player = self.path / "새 게임"
         local = player / "public/car"
-        with patch.object(mini_source, "SOURCE", source.as_uri()):
-            with patch.object(mini_source, "fetch", side_effect=OSError("offline")), self.assertRaises(OSError):
-                mini_source.prepare(player, first)
+        with patch.object(starter_source, "SOURCE", source.as_uri()):
+            with patch.object(starter_source, "fetch", side_effect=OSError("offline")), self.assertRaises(OSError):
+                install(player, first)
             self.assertFalse(player.exists())
-            mini_source.prepare(player, first)
+            install(player, first)
+            self.assertEqual(starter_source.installed(player, platform), (first, False))
+            other = starter_source.MAC if platform == starter_source.WINDOWS else starter_source.WINDOWS
+            self.assertIsNone(starter_source.installed(player, other))
+            if platform == starter_source.WINDOWS:
+                self.assertEqual(git(player, "config", "--local", "core.longpaths"), "true")
             self.assertFalse((player / "audit").exists())
             self.assertFalse((player / "research/extra").exists())
             self.assertEqual(local.read_bytes(), b"first")
             (source / "public/car").write_bytes(b"second")
             git(source, "commit", "-qam", "second")
             second = git(source, "rev-parse", "HEAD")
-            with patch.object(mini_source, "fetch", side_effect=AssertionError("unexpected network")):
-                mini_source.prepare(player, first)
-                mini_source.prepare(player, second)
+            with patch.object(starter_source, "fetch", side_effect=AssertionError("unexpected network")):
+                install(player, first)
+                install(player, second)
+                self.assertEqual(git(player, "rev-parse", "HEAD"), first)
                 local.write_bytes(b"team work")
                 with self.assertRaises(ValueError):
-                    mini_source.prepare(player, second, True)
+                    install(player, second, True)
                 self.assertEqual(local.read_bytes(), b"team work")
                 local.write_bytes(b"first")
                 git(player, "checkout", "-qb", "collaboration")
                 with self.assertRaises(ValueError):
-                    mini_source.prepare(player, second, True)
-                git(player, "checkout", "-q", mini_source.BRANCH)
+                    install(player, second, True)
+                git(player, "checkout", "-q", platform.branch)
+                git(player, "config", "--local", "remote.origin.url", self.path.as_uri())
+                with self.assertRaises(ValueError):
+                    install(player, second, True)
+                git(player, "config", "--local", "remote.origin.url", source.as_uri())
+            # A collaborator can save an edit during a large download.
+            fetch = starter_source.fetch
+
+            def concurrent_edit(*args):
+                fetch(*args)
+                local.write_bytes(b"saved during update")
+
+            with patch.object(starter_source, "fetch", side_effect=concurrent_edit), self.assertRaises(ValueError):
+                install(player, second, True)
+            self.assertEqual(local.read_bytes(), b"saved during update")
+            self.assertEqual(git(player, "rev-parse", "HEAD"), first)
+            local.write_bytes(b"first")
             saved = player / "keep.txt"
             saved.write_bytes(b"local")
-            mini_source.prepare(player, second, True)
+            install(player, second, True)
             self.assertEqual(local.read_bytes(), b"second")
             with self.assertRaises(ValueError):
-                mini_source.prepare(player, first, True)
+                install(player, first, True)
             self.assertEqual(git(player, "rev-parse", "HEAD"), second)
             self.assertEqual(saved.read_bytes(), b"local")
+            git(source, "rm", "-q", "apps/unreal/BuildTools/cinematic.json")
+            git(source, "commit", "-qm", "incomplete build")
             with self.assertRaises(ValueError):
-                mini_source.prepare(self.path, first)
+                install(player, git(source, "rev-parse", "HEAD"), True)
+            self.assertEqual(starter_source.installed(player, platform), (second, False))
+            with self.assertRaises(ValueError):
+                install(self.path, first)
             # Migrate the first ZIP's exact shape without moving its branch.
             old = self.path / "previous"
             old.mkdir()
             git(old, "init", "-q")
             git(old, "remote", "add", "origin", source.as_uri())
             git(old, "fetch", "--no-tags", "--depth=1", "origin", first)
-            git(old, "checkout", "-qb", mini_source.LEGACY_BRANCH, first)
+            git(old, "checkout", "-qb", platform.legacy_branch, first)
             with self.assertRaises(ValueError):
-                mini_source.prepare(old, second, True)
-            with patch.object(mini_source, "LEGACY", first):
-                mini_source.prepare(old, second)
-                self.assertEqual(git(old, "rev-parse", "HEAD"), first)
-                mini_source.prepare(old, second, True)
-                self.assertEqual(git(old, "rev-parse", mini_source.LEGACY_BRANCH), first)
-                self.assertEqual(mini_source.installed(old), (second, False))
+                install(old, second, True)
+            previous = platform._replace(legacy=first)
+            starter_source.prepare(old, second, starter=previous)
+            self.assertEqual(git(old, "rev-parse", "HEAD"), first)
+            starter_source.prepare(old, second, True, previous)
+            self.assertEqual(git(old, "rev-parse", platform.legacy_branch), first)
+            self.assertEqual(starter_source.installed(old, platform), (second, False))
 
-    def test_mini_starter(self):
+    def test_starter_archives(self):
         revision = "abc1" * 10
 
         def committed(command, cwd):
@@ -116,6 +153,8 @@ class LocalTools(unittest.TestCase):
             self.assertEqual(commit, revision)
             if name == "apps/unreal/Mac/start-mini.command":
                 return b"#!/bin/bash\nrevision=''\n"
+            if name.startswith(starter.WINDOWS) and name.endswith((".cmd", ".ps1")):
+                return (Path(__file__).parents[1] / "Windows" / Path(name).name).read_bytes()
             return name.encode()
 
         target = self.path / "starter.zip"
@@ -130,9 +169,18 @@ class LocalTools(unittest.TestCase):
             self.assertIn(f"revision='{revision}'".encode(), package.read(command))
             self.assertIn(revision.encode(), package.read(folder + "README.txt"))
             allow = ("Start.command", "README.txt", "LICENSE", "NOTICE", "apps/unreal/KOOPWorld.uproject",
-                     "apps/unreal/BuildTools/mini_source.py", "apps/unreal/BuildTools/prepare.py",
+                     "apps/unreal/BuildTools/starter_source.py", "apps/unreal/BuildTools/prepare.py",
                      "apps/unreal/BuildTools/review.py", "apps/unreal/BuildTools/visits.py")
             self.assertCountEqual(package.namelist(), [folder + name for name in allow])
+        target = self.path / "windows.zip"
+        with patch.object(starter, "check_output", committed):
+            self.assertEqual(starter.build(target, self.path), revision)
+        with zipfile.ZipFile(target) as package:
+            self.assertCountEqual(package.namelist(), ["KO-OP-PC.cmd", "start-unreal.ps1", "starter_source.py",
+                                                       "README.txt", "LICENSE", "NOTICE"])
+            self.assertIn(b"-Cinematic -FirstRevision " + revision.encode() + b" %*", package.read("KO-OP-PC.cmd"))
+            self.assertIn(b"[switch]$Update", package.read("start-unreal.ps1"))
+            self.assertEqual(package.read("starter_source.py"), starter.CHECKOUT.encode())
 
     def test_live_play_intervals(self):
         # Streaming capture with later columns, an unfocused gap and private

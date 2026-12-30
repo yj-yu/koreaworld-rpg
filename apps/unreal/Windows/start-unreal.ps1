@@ -1,6 +1,6 @@
 ﻿# Prepares and opens the Unreal version of KO-OP on Windows 10 or 11.
 # start-unreal.cmd runs this. Nothing is installed or downloaded before you agree.
-param([switch]$Check,[string]$Folder=(Join-Path $HOME 'KO-OP'),[string]$Engine=$env:UE_ROOT,[switch]$Cinematic,
+param([switch]$Check,[switch]$Update,[string]$Folder=(Join-Path $HOME 'KO-OP'),[string]$Engine=$env:UE_ROOT,[switch]$Cinematic,
   [ValidatePattern('^[0-9a-f]{40}$')][string]$FirstRevision,
   [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]*$')][string]$Place,
   [ValidateSet('clear','rain','snow','ice')][string]$Weather,
@@ -108,23 +108,35 @@ function Install-Missing($s) {
   }
   Update-Path
 }
+function Test-MainInstall($game,$expected) {
+  if (-not $expected -or -not (Test-Path -LiteralPath (Join-Path $game '.git') -PathType Container)) { return $false }
+  if ((& git -C $game branch --show-current) -cne 'main' -or
+      (& git -C $game config --local --get-all remote.origin.url) -cne $source -or
+      (& git -C $game rev-parse HEAD) -cne $expected) { return $false }
+  $changes=& git -C $game status --porcelain --untracked-files=no
+  return $LASTEXITCODE -eq 0 -and -not $changes
+}
+
 function Get-Game {
   $game=Join-Path $Folder 'koreaworld-rpg'
-  if (Test-Path (Join-Path $game '.git')) {
-    # Never touch files or commits somebody has made here.
-    $mine=(& git -C $game status --porcelain --untracked-files=no) -or
-      ((& git -C $game rev-parse HEAD) -ne (& git -C $game rev-parse refs/remotes/origin/main))
-    if ($mine) {
-      Say '이 폴더에 고친 내용이 있어 새 버전을 받지 않고 그대로 엽니다.' 'This folder has your own changes, so it opens as it is without an update.' 'Yellow'
+  if (Test-Path -LiteralPath (Join-Path $game '.git')) {
+    # The separate main-channel launcher must never switch a ZIP install
+    # or an existing developer checkout, even if it matches origin/main.
+    $pinned=& git -C $game config --local --get koop.mainRevision
+    if (-not (Test-MainInstall $game $pinned)) {
+      Say '기존 원본을 갱신하지 않고 그대로 엽니다.' 'This checkout stays on its current version.' 'Yellow'
     } else {
-      & git -C $game fetch --depth 1 origin '+refs/heads/main:refs/remotes/origin/main'
-      if ($LASTEXITCODE -eq 0) { Run 'git' @('-C',$game,'reset','--hard','refs/remotes/origin/main') }
-      else { Say '새 버전을 받지 못해 지금 있는 버전으로 엽니다.' 'No update received. Opening the version you have.' 'Yellow' }
+      & git -C $game fetch --no-tags --no-recurse-submodules --depth 128 origin refs/heads/main
+      if ($LASTEXITCODE -eq 0 -and (Test-MainInstall $game $pinned)) {
+        Run 'git' @('-C',$game,'merge','--ff-only','--no-overwrite-ignore','--no-edit','FETCH_HEAD')
+        Run 'git' @('-C',$game,'config','--local','koop.mainRevision',(& git -C $game rev-parse HEAD))
+      } else { Say '현재 원본을 유지합니다.' 'No update applied. Opening the version you have.' 'Yellow' }
     }
-  } elseif (Test-Path $game) { throw "$game 폴더가 이미 있습니다. 옮긴 뒤 다시 실행하세요. / This folder already exists. Move it and run this again." }
+  } elseif (Test-Path -LiteralPath $game) { throw "$game 폴더가 이미 있습니다. 옮긴 뒤 다시 실행하세요. / This folder already exists. Move it and run this again." }
   else {
     New-Item -ItemType Directory -Force $Folder | Out-Null
     Run 'git' @('-c','core.longpaths=true','clone','--depth','1','--config','core.autocrlf=false','--config','core.longpaths=true',$source,$game)
+    Run 'git' @('-C',$game,'config','--local','koop.mainRevision',(& git -C $game rev-parse HEAD))
   }
   return $game
 }
@@ -137,26 +149,45 @@ function Confirm-Checkout($game) {
   }
 }
 
-# Only a separately downloaded starter specifies a pinned first revision.
-# Do not fetch, switch branches or update an existing checkout in this path.
-function New-CinematicCheckout($game) {
-  if (Test-Path -LiteralPath $game) { throw "이미 있는 폴더입니다. / Folder already exists. $game" }
-  Say "$game 에 원본을 처음 받습니다." "First download from $source at $FirstRevision" 'Cyan'
-  if (-not (Agree '약 4 GB의 원본을 Git으로 받을까요? 엔진과 빌드 공간은 별도입니다.' 'Download about 4 GB with Git? The engine and build require additional space.')) { return }
-  New-Item -ItemType Directory -Path $game -ErrorAction Stop | Out-Null
-  Run 'git' @('-C',$game,'init','--quiet')
-  Run 'git' @('-C',$game,'config','core.longpaths','true')
-  Run 'git' @('-C',$game,'config','core.autocrlf','false')
-  Run 'git' @('-C',$game,'remote','add','origin',$source)
-  Run 'git' @('-C',$game,'fetch','--no-tags','--depth','1','origin',$FirstRevision)
-  Run 'git' @('-C',$game,'checkout','-b','pc-cinematic',$FirstRevision)
-  if ((& git -C $game rev-parse HEAD) -ne $FirstRevision) { throw '원본 버전이 다릅니다. / Unexpected checkout revision.' }
+# The ZIP pins the first download and any requested upgrade. Never apply
+# a ZIP to a contributor checkout, or use the branch tip as an update.
+function Sync-CinematicCheckout($game,$python,$first) {
+  $helper=Join-Path $PSScriptRoot 'starter_source.py'
+  if (-not (Test-Path -LiteralPath $helper -PathType Leaf)) { throw 'ZIP 전체를 풀어 주세요. / Extract the whole starter ZIP.' }
+  if ($first) {
+    if (Test-Path -LiteralPath $game) { throw "이미 있는 폴더입니다. / Folder already exists. $game" }
+    Say "$game 에 원본을 처음 받습니다." "First download from $source at $FirstRevision" 'Cyan'
+    if (-not (Agree '약 4 GB의 원본을 Git으로 받을까요? 엔진과 빌드 공간은 별도입니다.' 'Download about 4 GB with Git? The engine and build require additional space.')) { return $false }
+    $advance='0'
+  } else {
+    if (-not (Agree "게임을 닫은 뒤 $game 을 ZIP 버전으로 갱신할까요?" "With the game closed, update this starter installation to $FirstRevision?")) { return $false }
+    $advance='1'
+  }
+  Run $python @('-I','-B',$helper,$FirstRevision,$game,$advance,'--windows') | Out-Host
   Confirm-Checkout $game
   return $true
 }
 
+# Only an installation owned by this starter gets an npm receipt. Keep
+# contributor installations under the control of their own checkout.
+function Install-GameDependencies($managed) {
+  if ($managed) {
+    $abi=& node -p 'process.arch + process.versions.modules'
+    if ($LASTEXITCODE -ne 0 -or -not $abi) { throw 'Node.js 설정을 확인하세요. / Cannot read Node.js ABI.' }
+    $stamp=(Get-FileHash -LiteralPath 'package-lock.json' -Algorithm SHA256).Hash+$abi
+    $file='node_modules/.koop-windows'
+    if ((Test-Path -LiteralPath 'node_modules/.bin/playwright.cmd') -and (Test-Path -LiteralPath $file -PathType Leaf) -and
+        (Get-Content -LiteralPath $file -Raw | Out-String).Trim() -eq $stamp) { return }
+    Run 'npm.cmd' @('ci','--no-audit','--no-fund')
+    Set-Content -LiteralPath $file -Value $stamp -Encoding Ascii
+  } elseif (-not $Cinematic -or -not (Test-Path -LiteralPath 'node_modules')) {
+    Run 'npm.cmd' @('ci','--no-audit','--no-fund')
+  }
+}
+
 try {
   Say 'KO-OP 언리얼 PC판을 준비합니다.' 'Preparing the Unreal version of KO-OP.' 'Cyan'
+  if ($Update -and -not $FirstRevision) { throw '갱신은 새 ZIP에서만 가능합니다. / Run -Update from a downloaded starter.' }
   if (($Direct -or $Place -or $Slot -or $Base -or $FirstRevision -or $Weather -or $At) -and -not $Cinematic) { throw 'Use start-cinematic.cmd for direct play.' }
   if (($Place -or $At) -and $Slot) { throw '저장 기록에 장소와 시각이 있습니다. / The saved trip supplies both place and time.' }
   if ($At) { [void][DateTimeOffset]::Parse($At,[Globalization.CultureInfo]::InvariantCulture) }
@@ -164,7 +195,7 @@ try {
   $first=$false
   if ($Cinematic) {
     $game=[System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
-    if ($FirstRevision -and -not (Test-Path -LiteralPath (Join-Path $game 'apps/unreal/KOOPWorld.uproject'))) {
+    if ($FirstRevision) {
       $game=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Folder)
       if (-not (Test-Path -LiteralPath (Join-Path $game 'package-lock.json')) -and -not (Test-Path -LiteralPath (Join-Path $game '.git'))) {
         $game=Join-Path $game 'koreaworld-rpg'
@@ -177,6 +208,12 @@ try {
     }
   }
   $state=Get-State
+  if ($FirstRevision -and -not $first -and $state.git -and (Test-Path -LiteralPath (Join-Path $game '.git'))) {
+    $current=& git -C $game rev-parse HEAD
+    if ($LASTEXITCODE -eq 0 -and $current -ne $FirstRevision) {
+      Say "설치 버전 $current / ZIP 버전 $FirstRevision" 'Use -Update to upgrade a starter installation. Otherwise the current checkout stays in use.' 'Yellow'
+    }
+  }
   Show-State $state
   if ($Check) { return }
   Install-Missing $state
@@ -195,7 +232,7 @@ try {
     return
   }
   if ($Cinematic) {
-    if ($first -and -not (New-CinematicCheckout $game)) { return }
+    if (($first -or $Update) -and -not (Sync-CinematicCheckout $game $state.python $first)) { return }
     $Direct=$Direct -or $Place -or $Weather -or $At
     if ($Direct) {
       if (-not $Slot -and -not $Place) { $Place='songdo-campustown-rise-a' }
@@ -216,11 +253,18 @@ try {
   $env:UE_ROOT=$state.engine.root
   Push-Location -LiteralPath $game
   try {
-    if (-not $Cinematic -or -not (Test-Path -LiteralPath 'node_modules')) {
-      Run 'npm.cmd' @('ci','--no-audit','--no-fund')
+    $managed=$first -or $Update
+    if (-not $managed -and $FirstRevision -and $current -and (Test-Path -LiteralPath '.git' -PathType Container)) {
+      # A cancelled or failed npm install may have left an incomplete node_modules.
+      $managed=(& git config --local --get koop.windowsRevision) -ceq $current -and
+               (& git branch --show-current) -ceq 'pc-windows'
     }
+    Install-GameDependencies $managed
     if (-not $Cinematic -or -not $env:CHROME_PATH) {
-      Run 'npx.cmd' @('--no-install','playwright','install','chromium')
+      $browser=& node -p "require('playwright').chromium.executablePath()"
+      if ($LASTEXITCODE -ne 0 -or -not $browser -or -not (Test-Path -LiteralPath $browser -PathType Leaf)) {
+        Run 'npx.cmd' @('--no-install','playwright','install','chromium')
+      }
     }
     $launch=@('run','pc:dev')
     if ($Cinematic) {

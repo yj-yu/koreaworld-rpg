@@ -49,9 +49,9 @@ python3 BuildTools/prepare.py play --profile mini
 
 기본 명령은 `npm run pc:dev -- --paired --graphics cinematic`이다. `-Direct`, `-Place`, `-Weather`, `-At` 중 하나를 주면 자유 이동 검사로 전환한다. 이때 `-Place`에 전국 랜드마크 ID를 쓸 수 있다.
 
-[`Windows/start-unreal.cmd`](Windows/start-unreal.cmd)를 [`start-unreal.ps1`](Windows/start-unreal.ps1)과 같은 폴더에 두고 두 번 누른다. 빠진 도구를 보여 주고, 동의하면 설치한 뒤 새 폴더에 게임을 받아 빌드하고 연다. 언리얼 엔진은 Epic Games Launcher에서 직접 설치한다. `-Check`를 붙이면 확인만 한다. 실제 윈도우에서 끝까지 실행한 기록은 아직 없다.
+[`Windows/start-unreal.cmd`](Windows/start-unreal.cmd)를 [`start-unreal.ps1`](Windows/start-unreal.ps1)과 같은 폴더에 두고 두 번 누른다. 빠진 도구를 보여 주고, 동의하면 설치한 뒤 새 폴더에 게임을 받아 빌드하고 연다. 언리얼 엔진은 Epic Games Launcher에서 직접 설치한다. `-Check`를 붙이면 확인만 한다. 이 일반 실행기는 직접 만든 설치본의 `main` 브랜치만 갱신한다. 실제 윈도우에서 끝까지 실행한 기록은 아직 없다.
 
-저장소가 없는 윈도우 PC에는 [첫 실행 도구](Windows/README.md)를 쓸 수 있다. 브랜치를 푸시한 뒤 저장소 루트에서 `python3 apps/unreal/BuildTools/starter.py ../KO-OP-PC-Windows.zip`으로 만든다. ZIP에는 실행 도구와 안내, 라이선스만 담는다. 최초 다운로드는 ZIP을 만든 커밋으로 고정한다. 기존 원본을 지정하면 해당 폴더에서 실행하며 자동으로 브랜치를 바꾸지 않는다.
+저장소가 없는 윈도우 PC에는 [첫 실행 도구](Windows/README.md)를 쓸 수 있다. 브랜치를 푸시한 뒤 저장소 루트에서 `python3 apps/unreal/BuildTools/starter.py ../KO-OP-PC-Windows.zip`으로 만든다. ZIP에는 실행 도구와 안내, 라이선스만 담는다. 최초 다운로드는 ZIP을 만든 커밋으로 고정한다. 기본 실행은 기존 원본을 유지한다. ZIP으로 설치한 경우에만 새 ZIP의 `KO-OP-PC.cmd -Update`로 갱신할 수 있다. 직접 복제한 저장소는 Git으로 관리한다.
 
 ### 맥 미니와 워크스테이션
 
@@ -166,7 +166,7 @@ The default command from the repository root is `npm run pc:dev -- --paired --gr
 
 This C++ project targets the full game. The [national pack](#korea) includes 17 inspection areas, vehicles, crowds and landmarks. Use the compact Beon scene for regression testing. UE5 is the first high-end target. Validate compilation, materials, the rendered scene and packaging in a locally licensed engine. Steam publication remains a future step.
 
-On Windows double-click [`Windows/start-unreal.cmd`](Windows/start-unreal.cmd), kept beside [`start-unreal.ps1`](Windows/start-unreal.ps1). It lists the missing tools, installs them if you agree, downloads the game into a new folder, builds it and opens it. Install Unreal Engine yourself from the Epic Games Launcher. `-Check` only looks. It has not yet been run to the end on a real Windows PC. The steps below do the same by hand.
+On Windows double-click [`Windows/start-unreal.cmd`](Windows/start-unreal.cmd), kept beside [`start-unreal.ps1`](Windows/start-unreal.ps1). It lists the missing tools, installs them if you agree, downloads the game into a new folder, builds it and opens it. Install Unreal Engine yourself from the Epic Games Launcher. `-Check` only looks. This separate launcher only advances its own managed installs on `main`. It has not yet been run to the end on a real Windows PC. The steps below do the same by hand.
 
 1. Install UE 5.6 or later in the 5.x series. Follow Epic's [macOS](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine), [Linux](https://dev.epicgames.com/documentation/en-us/unreal-engine/linux-development-requirements-for-unreal-engine) or [Windows](https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-and-software-specifications-for-unreal-engine) instructions for the matching Xcode and Metal tools, Linux toolchain or C++ workload.
 2. In a repository checkout, run `npm ci`, `npm run pc:unreal` and `cd apps/unreal`. The standalone archive includes `Inputs/`. Unzip it and start in the directory containing `KOOPWorld.uproject`.
@@ -188,7 +188,7 @@ The Mac default `mini` limits parallel build actions to two, opens a 1440×900 w
 
 For a Mac without a checkout, see [Mac mini first launch](Mac/README.md#english). After pushing the revision, run `python3 apps/unreal/BuildTools/starter.py --mac ../KO-OP-Mac.zip` at the repository root. Only a downloaded starter accepts `--update` for an installation it manages. The in-tree launcher never switches branches.
 
-For a Windows PC without a checkout use the [first-run launcher](Windows/README.md#english). After pushing the branch, run `python3 apps/unreal/BuildTools/starter.py ../KO-OP-PC-Windows.zip` from the repository root. The ZIP contains only the launchers, instructions and license information. A new install fetches the exact commit used to build the ZIP. An existing project keeps its current branch. For a rain comparison use `start-cinematic.cmd -Weather rain -At 2026-09-12T19:30:00+09:00`, then repeat with `-Base`.
+For a Windows PC without a checkout use the [first-run launcher](Windows/README.md#english). After pushing the branch, run `python3 apps/unreal/BuildTools/starter.py ../KO-OP-PC-Windows.zip` from the repository root. The ZIP contains only the launchers, instructions and license information. A new install fetches the exact commit used to build the ZIP. Normal launch keeps the installed revision. Use `KO-OP-PC.cmd -Update` from a new ZIP to advance a starter installation. Contributor checkouts stay under their own version control. For a rain comparison use `start-cinematic.cmd -Weather rain -At 2026-09-12T19:30:00+09:00`, then repeat with `-Base`.
 
 ```sh
 python3 BuildTools/prepare.py evaluate --profile mini

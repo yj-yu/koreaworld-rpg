@@ -55,7 +55,7 @@ if [ "$check" = 1 ]; then
 fi
 if [ -n "$revision" ]; then
   game="${KOOP_DIRECTORY:-$HOME/Developer/koreaworld-rpg-ue}"
-  "$PYTHON" -B apps/unreal/BuildTools/mini_source.py "$revision" "$game" "$update"
+  "$PYTHON" -B apps/unreal/BuildTools/starter_source.py "$revision" "$game" "$update"
   cd "$game"
 fi
 # Use a project-local receipt. Reinstall only on a lockfile, platform or
