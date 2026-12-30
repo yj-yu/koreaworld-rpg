@@ -58,18 +58,22 @@ export function preview(state, action, mode) {
     { inspect: 'service', service: 'check', check: 'done' }[action];
   const offline = next === 'check';
   const target = plan.forecast[i];
+  // Preview is called for every tap and for every replayed period. Keep the
+  // running-unit membership in one set so sorting and start counting do not
+  // rescan the same array for every candidate unit.
+  const runningSet = new Set(state.running);
   const fleet = plan.units.filter(n => !offline || n !== plan.focus);
   // A unit due for service has a reduced ceiling until the crew signs off.
   const limit = n => plan.mw[n - 1] * (n === plan.focus && next !== 'done' ? 0.65 : 1);
   const order = fleet.sort((a, b) =>
-    Number(state.running.includes(b)) - Number(state.running.includes(a)) || limit(b) - limit(a) || a - b);
+    Number(runningSet.has(b)) - Number(runningSet.has(a)) || limit(b) - limit(a) || a - b);
   const running = [];
   let ceiling = 0;
   const reserve = mode === 'reserve' && !plan.heat && order.length > 1 ? order.pop() : null;
   const request = target;
   for (const n of order) {
     if (!plan.heat && ceiling >= request) break;
-    if (mode === 'economy' && !plan.heat && ceiling > 0 && !state.running.includes(n) &&
+    if (mode === 'economy' && !plan.heat && ceiling > 0 && !runningSet.has(n) &&
         request - ceiling < plan.mw[n - 1] * plan.lowest) continue;
     running.push(n);
     ceiling += limit(n);
@@ -78,7 +82,7 @@ export function preview(state, action, mode) {
   const output = Math.round(Math.min(ceiling, Math.max(request, minimum)));
   return {
     hour: HOURS[i], action, mode, next, target, output, running, reserve,
-    starts: running.filter(n => !state.running.includes(n)).length,
+    starts: running.filter(n => !runningSet.has(n)).length,
     missing: Math.max(0, target - output), surplus: Math.max(0, output - target),
   };
 }
