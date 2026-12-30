@@ -39,12 +39,13 @@ export async function readSites(route, toXZ, signal, read = fetch) {
 // Keep the dialog alive for Retry. Limit both headers and body parsing,
 // including readers that ignore abort, to the same budget as district walks.
 export async function requestSites(route, toXZ, signal, read = fetch) {
-  signal.throwIfAborted();
+  const closed = () => signal.reason ?? new DOMException('Closed', 'AbortError');
+  if (signal.aborted) throw closed();
   const request = new AbortController();
   let timer, cancel;
   const deadline = new Promise((_, reject) => {
     cancel = () => {
-      reject(signal.reason);
+      reject(closed());
       request.abort();
     };
     signal.addEventListener('abort', cancel, { once: true });

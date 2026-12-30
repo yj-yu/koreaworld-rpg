@@ -155,6 +155,10 @@ assert.deepEqual(recover.got, [1]);
   const data = JSON.parse(readFileSync(file, 'utf8'));
   const parent = new AbortController();
   const { signal } = parent;
+  // Older mobile WebViews expose abort events without throwIfAborted or reason.
+  Object.defineProperties(signal, {
+    throwIfAborted: { value: undefined }, reason: { value: undefined },
+  });
   const timers = new Set();
   const original = { setTimeout, clearTimeout };
   try {
