@@ -128,6 +128,10 @@ function mount(view,options,rail) {
       choose(false);
       return;
     }
+    // Reconfirming a station mid-trip must not send the player back to the
+    // origin. A completed trip can still be planned again from the start.
+    if (active && active.start===start && active.end===end &&
+        active.fast===fast && cursor<=active.legs.length) return restore();
     const route = planTransfer(rail,start,end,fast);
     if (!route) {
       savePlan(null);

@@ -94,6 +94,18 @@ try {
     await boot();
     for (let i=0;i<n;i++) {
       await open();
+      if (i===1) {
+        // At the first interchange the next stop must remain the same after
+        // confirming either endpoint, even when the origin is now far away.
+        const target = await controls.last().getAttribute('aria-label');
+        const stations = dialog.locator('.md-filters button');
+        for (const [index,query] of [[0,'문경역'],[1,'벌교역']]) {
+          await stations.nth(index).click();
+          await search.fill(query);
+          await search.press('Enter');
+          assert.equal(await controls.last().getAttribute('aria-label'),target);
+        }
+      }
       await controls.last().click();
       await dialog.waitFor({state:'detached'});
       const [kind,x,z,name] = await page.evaluate(()=>window.calls.at(-1));
