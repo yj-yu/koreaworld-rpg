@@ -40,7 +40,7 @@ for (const [slug, county, variants, original, holiday] of [
     const area = withCalendar(pack, date);
     return { area, planner: createPlanner(area), sunday: date.today === 0 };
   });
-  let changed = 0, weekdays = 0, sundays = 0;
+  let partial = 0, changed = 0, weekdays = 0, sundays = 0;
   for (const [index, line] of pack.routes.entries()) {
     const row = input.routes[index];
     assert.equal(line.id, slug + '-' + row.id);
@@ -51,7 +51,7 @@ for (const [slug, county, variants, original, holiday] of [
       assert.deepEqual(service.est, row.est);
       continue;
     }
-    changed++;
+
     const [, no, city, from, to, , , wd, sat, sun] = rows.get(row.id.slice(2));
     assert.equal(city, county);
     assert.equal(no, line.name);
@@ -59,17 +59,28 @@ for (const [slug, county, variants, original, holiday] of [
     assert.equal(pack.stops[line.stops.at(-1)].id, slug + '-' + to);
     assert.equal(sat, wd);
     assert.notEqual(sun, wd);
-    assert.deepEqual(service.sun, day(sun));
-    assert.deepEqual(service.est, ['stops', 'hours']);
-    weekdays += day(wd)[2];
-    sundays += day(sun)[2];
+    const holidayOnly = !wd;
+    if (holidayOnly) {
+      assert.equal(slug, 'goheung');
+      assert.equal(day(sun)[2], 1);
+      assert.deepEqual(service.sun, [day(sun)[0]]);
+      assert.deepEqual(service.est, ['stops', 'runs', 'hours']);
+      assert.equal(row.wd.length, 1);
+      partial++;
+    } else {
+      assert.deepEqual(service.sun, day(sun));
+      assert.deepEqual(service.est, ['stops', 'hours']);
+      weekdays += day(wd)[2];
+      sundays += day(sun)[2];
+      changed++;
+    }
     const id = slug + ':' + row.id;
     const route = routes.get(id);
     assert.ok(route, id);
     const [start, end, count] = day(sun);
     for (const fragment of fragments.get(id)) {
       assert.deepEqual(fragment[9], [minute(start), minute(end), count], id);
-      assert.equal(fragment[6], EST.stops | EST.hours, id);
+      assert.equal(fragment[6], EST.stops | EST.hours | (holidayOnly ? EST.runs : 0), id);
       assert.equal(fragment[8], 0, id);
     }
     for (const [i, { area, planner, sunday }] of days.entries()) {
@@ -78,7 +89,7 @@ for (const [slug, county, variants, original, holiday] of [
       const game = timeline.filter(t => t >= 0 && t < 1440).map(Math.round);
       assert.deepEqual(game, area.routes[index].departures, line.id);
       assert.equal(dayOf(route, today)[2], game.length, id);
-      const [first, last, runs] = day(sunday ? sun : wd);
+      const [first, last, runs] = sunday ? day(sun) : holidayOnly ? [row.wd[0], row.wd[0], 1] : day(wd);
       const times = area.routes[index].departures;
       assert.equal(times.length, runs, line.id);
       assert.equal(times[0], minute(first));
@@ -92,6 +103,7 @@ for (const [slug, county, variants, original, holiday] of [
       assert.equal(board(minute(last) + 1).ended, true);
     }
   }
+  assert.equal(partial, slug === 'goheung' ? 5 : 0);
   assert.deepEqual([changed, weekdays, sundays], [variants, original, holiday]);
 }
 
@@ -117,4 +129,4 @@ for (const override of [
 ]) assert.equal(compile({}, override).size, 0);
 const sibling = { ...national, id: '332000004', no: '100-1', wd: null, sat: null, sun: null };
 assert.equal(compile({}, {}, [sibling]).size, 0);
-console.log('PASS Goheung and Yeongam, 41 holiday tables, 183 weekday and 111 holiday departures');
+console.log('PASS Goheung and Yeongam, 41 complete and 5 holiday-only tables, 183 weekday and 111 holiday departures');

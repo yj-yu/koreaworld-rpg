@@ -161,7 +161,7 @@ Real departures, grades, adult fares and trip minutes of 234 coach terminal pair
 
 시군, 번호, 기점과 종점의 순서, 정류장 ID와 명칭 및 좌표를 대조합니다. 같은 구간에 파생 번호가 있으면 원칙적으로 제외합니다. 의성군에서는 전체 지선 번호가 양쪽 원장에 각각 한 번만 나오고 양끝 공단 정류장까지 일치하는 24개 노선에 한해 하루 한두 번의 기점 시각을 복원합니다. 요일별 예외나 중복 후보가 있으면 이 방식으로 복원하지 않습니다.
 
-21개 군과 5개 시의 756개 노선에 공단 노선 ID를 dailyId로 기록합니다. 이 ID는 휴대폰이나 교통 타일에 넣지 않습니다. 하루 한두 번 운행하는 633개 노선은 기점 시각만 배열로 저장합니다. 나머지 123개 노선의 중간 회차는 보간값입니다. 정류장 순서는 여전히 추정이므로 정류장 사이 시각이나 환승을 보장하지 않습니다. 울진에서 호산으로 가는 12번은 시군 자료를 만들 때 기점과 시각을 바로잡으므로 이 집계에 포함하지 않습니다.
+21개 군과 5개 시의 764개 노선에 공단 노선 ID를 dailyId로 기록합니다. 이 ID는 휴대폰이나 교통 타일에 넣지 않습니다. 하루 한두 번 운행하는 641개 노선은 기점 시각만 배열로 저장합니다. 나머지 123개 노선의 중간 회차는 보간값입니다. 정류장 순서는 여전히 추정이므로 정류장 사이 시각이나 환승을 보장하지 않습니다. 울진에서 호산으로 가는 12번은 시군 자료를 만들 때 기점과 시각을 바로잡으므로 이 집계에 포함하지 않습니다.
 
 갱신 시 파일 기준일과 이용조건을 확인하고 포털 수정일이 달라지면 기존 출처도 함께 검토합니다. 다른 지역 원본을 다시 만들 때도 시군별 입력을 만든 뒤 아래 순서로 적용합니다.
 
@@ -178,7 +178,13 @@ node tests/bus-daily-calendar.mjs
 node tests/bus-daily-services.mjs
 ```
 
-The 2026-07-16 timetable file was updated on the portal on 2026-07-22. Use the commands above to refresh origin clocks after municipal imports. The optional eleventh TSV column holds the daily origin window and count. Explicit day overrides take precedence. The 756 lines tagged with dailyId still have estimated stop order. Of these, 633 have one or two departures and 123 use interpolated intermediate runs. The count includes 24 Uiseong branches with unique full route numbers and matching national platforms at both ends. It excludes the Uljin to Hosan service corrected during the municipal import. No reverse trip or new connection is inferred.
+The 2026-07-16 timetable file was updated on the portal on 2026-07-22. Use the commands above to refresh origin clocks after municipal imports. The optional eleventh TSV column holds the daily origin window and count. Explicit day overrides take precedence. The 764 lines tagged with dailyId still have estimated stop order. Of these, 641 have one or two departures and 123 use interpolated intermediate runs. The count includes 24 Uiseong branches with unique full route numbers and matching national platforms at both ends. It excludes the Uljin to Hosan service corrected during the municipal import. No reverse trip or new connection is inferred.
+
+### 부여군, 괴산군과 고흥군의 지선 시간표
+
+한국교통안전공단 [노선](https://www.data.go.kr/data/15105964/fileData.do), [정류장](https://www.data.go.kr/data/15106249/fileData.do), [시간표](https://www.data.go.kr/data/15150451/fileData.do) 2026-07-16 자료를 대조했습니다. 세 자료 모두 이용허락범위 제한 없음입니다. `scripts/bus/county-clocks.mjs`의 원문 ID와 출발 시각은 압축 원장의 같은 이름 정류장 치환이나 방향 혼선을 검사하는 데에만 씁니다. 원문과 양 끝 정류장이 일치하는 부여 6개, 괴산 2개 지선의 매일 기점 시각을 반영했습니다. 괴산의 종점 출발은 기점이나 귀로에 합치지 않습니다.
+
+부여 800-3번은 토요일과 공휴일, 고흥 400, 507, 508, 640, 641번의 해당 방향은 공휴일에만 기점 시각이 있습니다. 게임의 일요일은 공휴일 표를 따릅니다. 다른 날은 기존 추정 배차를 보존합니다. 자료에 없는 날이 휴무라는 뜻은 아닙니다. 추정 표시는 노선 공통이므로 유지합니다.
 
 ### 고흥군과 영암군의 휴일 운행
 

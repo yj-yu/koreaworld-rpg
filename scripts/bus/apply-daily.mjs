@@ -1,3 +1,4 @@
+import { verifiedClock, hasWeekend, weekendClock } from './county-clocks.mjs';
 import { nationalStops, officialRoutes } from './lib.mjs';
 import { serviceDays } from './daily-calendar.mjs';
 import { PASS } from '../lib/bus-place.mjs';
@@ -7,26 +8,34 @@ const key = (city,no,a,b)=>JSON.stringify([city,family(no),a,b]);
 const sameStop = ([id,name,lat,lon],p)=>p && p.id===id && p.name===name &&
   Math.abs(p.lat-lat)<0.00001 && Math.abs(p.lon-lon)<0.00001 && !PASS.test(name);
 
-function branchSource(line, variants, candidates) {
+// These importers retain full branch numbers and both national stop IDs.
+// Restrict municipal route identifiers to their original namespace.
+const branchCities = new Map([
+  ['의성군', '362'], ['괴산군', '280'], ['부여군', '294']
+]);
+
+function branchSource(line, variants, candidates, city) {
   if (variants.filter(v=>v.no===line.no).length!==1) return;
   const matches = candidates.filter(c=>c.no===line.no);
   if (matches.length!==1) return;
   const [row] = matches;
   if (row.wd || row.sat || row.sun || ![1,2].includes(row.daily?.[2])) return;
   // No platform aliases, including same-name points from other operators.
-  if (![row.fromId,row.toId].every(id=>/^TSB362[0-9]{6}$/.test(id))) return;
+  const code = branchCities.get(city);
+  if (!code || ![row.fromId,row.toId].every(id=>/^TSB[0-9]{9}$/.test(id) && id.slice(3,6)===code)) return;
+  if (city!=='의성군' && !verifiedClock(line,row,'daily')) return;
   return row;
 }
 
 // Some city compilers pool related line numbers or several trips with
-// identical endpoints. Reject the entire family unless the Uiseong importer
+// identical endpoints. Reject the entire family unless the city importer
 // preserved a unique full branch number with matching national platforms.
 export function dailyLookup(routes=officialRoutes(),stops=nationalStops()) {
   const registered = Map.groupBy(routes,r=>key(r.city,r.no,r.fromId,r.toId));
   const ids = new Map(stops.map(s=>[s.id,s]));
   if (ids.size!==stops.length || new Set(routes.map(r=>r.id)).size!==routes.length)
     throw Error('Duplicate national identifier');
-  return input=>{
+  return (input, weekend)=>{
     const city = input.city.split(' ').at(-1);
     const service = r=>{
       const a = input.stops[r.stops[0]], b = input.stops[r.stops.at(-1)];
@@ -40,12 +49,20 @@ export function dailyLookup(routes=officialRoutes(),stops=nationalStops()) {
       const candidates = registered.get(k);
       if (!candidates) continue;
       const direct = variants.length===1 && candidates.length===1;
-      if (!direct && city!=='의성군') continue;
+      if (!direct && !branchCities.has(city)) continue;
       for (const line of variants) {
-        // The Gyeongbuk importer preserves Uiseong's full branch numbers.
+        // Only a unique full number may disambiguate related services.
         // A family match alone cannot identify a departure or direction.
-        const source = direct ? candidates[0] : branchSource(line,variants,candidates);
+        const source = direct ? candidates[0] : branchSource(line,variants,candidates,city);
         if (!source) continue;
+        if (direct && weekend && hasWeekend(line)) {
+          const a = input.stops[line.stops[0]], b = input.stops[line.stops.at(-1)];
+          if (line.from===source.from && line.to===source.to && a[1]===line.from && b[1]===line.to &&
+              sameStop(a,ids.get(source.fromId)) && sameStop(b,ids.get(source.toId))) {
+            const fresh = weekendClock(line,source);
+            if (fresh) weekend.set(line.id,fresh);
+          }
+        }
         if (!source.daily || source.no!==line.no || line.turn || source.fromId===source.toId) continue;
         if (line.dailyId) {
           if (line.dailyId!==source.id) continue;
