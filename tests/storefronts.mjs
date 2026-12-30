@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DISTRICTS, FILES, LIMIT, RANGE, wallIndex } from '../public/props-ext/storefronts.js';
-import { doorOf, front, KINDS, OUT, writer } from '../public/props-ext/storefront-kit.js';
+import { FITTINGS, doorOf, front, KINDS, OUT, writer } from '../public/props-ext/storefront-kit.js';
 import { areaOf, check, small, src } from '../scripts/snu-station/fronts.mjs';
 const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
@@ -49,4 +49,51 @@ for (const k of Object.keys(KINDS)) for (const width of [2.7, 3.6, 4.5, 6.2]) fo
   assert.ok(draw({ k }, width, bay, 0).triangles <= 120, `${k}: far version`);
 }
 assert.ok(most < 900, `a front of ${most} triangles`); assert.ok(LIMIT < 20000);
+// Street-specific windows. Window displays leave both door
+// positions free and disappear with the closed or distant display.
+for (const win of ['books', 'sofa', 'taps', 'florist', 'bowls', 'copier', 'photobooth', 'noodles', 'onggi', 'livewell', 'scuba', 'eomuk', 'roaster', 'propeller', 'press', 'brazier', 'cycle', 'loaves', 'espresso', 'produce', 'dryfish', 'floats', 'pastry', 'tank', 'bags', 'surf', 'steamer', 'gallery', 'vintage', 'jewels', 'textiles', 'stationery', 'tteok', 'claw', 'banchan', 'laundry', 'desktop', 'tyres', 'tools', 'optics', 'bed', 'chest', 'herbs', 'mackerel', 'waffle', 'piano', 'twists', 'paintcans', 'sot', 'rods', 'gelato', 'butcher', 'lattice', 'aquarium', 'denim', 'shoes', 'quilts', 'lobby']) for (const width of [2.7, 3.6, 4.5, 6.2]) for (const bay of [0, 1]) {
+  const o = { k: 'shop', win, out: [], hood: null };
+  const plain = { ...o, win: 'big' }, [l, r] = doorOf(width, bay);
+  const count = (opts, lv, open, can = () => true) => {
+    const W = writer();
+    W.put({ x: 0, y: 0, z: 0, rx: 1, rz: 0, nx: 0, nz: 1, ky: 1 }, 5);
+    front(W, opts, width, bay, lv, can, open);
+    for (let i = 0; i < W.P.length; i += 3) {
+      const [x, y, z] = W.P.slice(i, i + 3);
+      assert.ok(Number.isFinite(x + y + z));
+      if (y > .12 && y < 2.1) assert.ok(x <= l + .01 || x >= r - .01);
+    }
+    return W.triangles;
+  };
+  assert.equal(count(o, 0, true), count(plain, 0, true));
+  assert.equal(count(o, 2, false), count(plain, 2, false));
+  if (win === 'aquarium' || win === 'tank' || win === 'livewell' || win === 'steamer') assert.equal(count(o, 2, true, () => false), count(plain, 2, true));
+  const middle = count(o, 1, true), close = count(o, 2, true);
+  assert.ok(middle > count(plain, 1, true) && close > middle && close < 900);
+}
+// Include the awning and its folds in the cost of a full produce stall.
+for (const width of [3.6, 4.5, 6.2]) for (const bay of [0, 1]) {
+  assert.ok(draw({ k: 'old', win: 'produce', hood: 'tarp', deep: .65, out: [] }, width, bay).triangles < 900);
+}
+// City Hall grill fronts with all fittings. The upper rail stays above the sign.
+for (const width of [2.7, 3.6, 4.5, 6.2]) for (const bay of [0, 1]) {
+  const W = draw({ k: 'grill', win: 'lowfold', out: [] }, width, bay);
+  for (let j = 0; j < W.I.length; j += 3) {
+    const t = W.I.slice(j, j + 3).map(i => W.P.slice(3 * i, 3 * i + 3));
+    if (t.some(p => p[1] > 3.3) && t.some(p => p[1] < 4.12)) assert.ok(t.every(p => p[2] <= .06));
+  }
+  const grill = { k: 'grill', win: 'brazier', lamp: 'bulbs', sill: .28, hood: 'tarp', deep: .71, out: [] };
+  assert.ok(draw(grill, width, bay).triangles < 900);
+}
+for (const fit of FITTINGS) for (const w of [2.3, 2.7, 3.6, 6.2]) for (const bay of [0, 1]) {
+  const opts = { k: 'shop', win: 'big', fit, hood: null, out: [] };
+  const W = draw(opts, w, bay), [l, r] = doorOf(w, bay);
+  assert.ok(W.triangles < 900 && W.P.every(Number.isFinite), fit);
+  assert.deepEqual(draw(opts, w, bay, 0).P, draw({ ...opts, fit: null }, w, bay, 0).P);
+  for (let i = 0; i < W.P.length; i += 3) {
+    const [x, y, d] = W.P.slice(i, i + 3);
+    if (y > .12 && y < 2.1) assert.ok(x <= l + .01 || x >= r - .01, fit);
+    if (y > 3.3 && y <= 4.12) assert.ok(d <= .06, fit);
+  }
+}
 console.log('storefronts ok: at most', most, 'triangles a front,', files.map((j, i) => FILES[i] + ' ' + j.walls.length).join(', '), 'walls');

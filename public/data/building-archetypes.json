@@ -49,10 +49,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 166295,
+    "records": 166185,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 4782212
+    "bytes": 4779132
   },
   "safetyAudit": {
     "checked": 349263,
@@ -657,11 +657,11 @@
     }
   },
   "activation": {
-    "additional": 63563,
+    "additional": 63510,
     "shrunk": 89815,
-    "additionalPercentagePoints": 9.66,
-    "combined": 166295,
-    "combinedPercent": 25.26
+    "additionalPercentagePoints": 9.65,
+    "combined": 166185,
+    "combinedPercent": 25.24
   },
   "tallCoverage": {
     "checked": 37535,
@@ -697,8 +697,8 @@
       "building": 5180
     },
     "additionalPercentagePointsFromRecovery": 1.06,
-    "accepted": 5992,
-    "activated": 5992,
+    "accepted": 5988,
+    "activated": 5988,
     "additionalPercentagePoints": 0.91
   },
   "archetypes": [
@@ -3921,7 +3921,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 30118,
+      "activatedAdditional": 30085,
       "estimatedAdditional": 87965,
       "estimatedAdditionalPercentOfAll": 13.36,
       "estimatedAdditionalPercentOfResidual": 22.97
@@ -4065,7 +4065,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 11197,
+      "activatedAdditional": 11190,
       "estimatedAdditional": 33648,
       "estimatedAdditionalPercentOfAll": 5.11,
       "estimatedAdditionalPercentOfResidual": 8.79
@@ -4353,7 +4353,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 17053,
+      "activatedAdditional": 17044,
       "estimatedAdditional": 37467,
       "estimatedAdditionalPercentOfAll": 5.69,
       "estimatedAdditionalPercentOfResidual": 9.78
@@ -4641,7 +4641,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 2855,
+      "activatedAdditional": 2852,
       "estimatedAdditional": 6777,
       "estimatedAdditionalPercentOfAll": 1.03,
       "estimatedAdditionalPercentOfResidual": 1.77
@@ -4785,7 +4785,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 1069,
+      "activatedAdditional": 1068,
       "estimatedAdditional": 1617,
       "estimatedAdditionalPercentOfAll": 0.25,
       "estimatedAdditionalPercentOfResidual": 0.42
@@ -6148,8 +6148,8 @@
       "kind": 2,
       "status": "ready",
       "count": 3913,
-      "safetyAccepted": 472,
-      "activatedAdditional": 472,
+      "safetyAccepted": 470,
+      "activatedAdditional": 470,
       "stats": {
         "w": {
           "p10": 8.633,
@@ -7012,8 +7012,8 @@
       "kind": 2,
       "status": "ready",
       "count": 2891,
-      "safetyAccepted": 209,
-      "activatedAdditional": 209,
+      "safetyAccepted": 208,
+      "activatedAdditional": 208,
       "stats": {
         "w": {
           "p10": 9.463,
@@ -7324,8 +7324,8 @@
       "kind": 2,
       "status": "ready",
       "count": 6441,
-      "safetyAccepted": 1349,
-      "activatedAdditional": 1349,
+      "safetyAccepted": 1348,
+      "activatedAdditional": 1348,
       "stats": {
         "w": {
           "p10": 8.632,

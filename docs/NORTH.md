@@ -1091,6 +1091,16 @@ Search for **Ginseng field by the Koryo Museum, Kaesong**. Enter through the dou
 
 Look for red berries in summer and yellow leaves in autumn. The shade frames and earth ridges stay in winter. Outside winter, two people examine forked roots from 9 am to 4:30 pm on dry days.
 
+### 단천시 금골1동 비탈길 (위치 추정) / Kumgol 1-dong hillside, Tanchon (approximate location)
+
+**단천시 금골1동 비탈길**을 검색하면 비탈길이 갈라지는 곳에 도착한다. 식료품점에서 모퉁이를 돌아 파란 단물 매대를 지나면 살림집 현관으로 오르는 돌계단이 나온다. 큰길 건너편에서는 층이 진 화단과 지붕을 한눈에 볼 수 있다.
+
+오전 8시부터 오후 5시 전까지 폭풍이 없으면 매대에서 잔을 닦는 사람과 보도를 쓰는 사람을 만난다. 밤에는 가로등과 창문에 불이 들어오고 겨울에는 지붕과 나무에 눈이 얹힌다. 건물과 매대의 위치는 추정했다. [거리와 사진 자료](NORTH_PHOTOS.md#kumgol-hillside)
+
+Search for **Kumgol 1-dong hillside, Tanchon**. Round the corner at the grocery, pass the blue drinks stall and climb the stone steps. Cross the street to see how the conifers and roof lines step up the hill.
+
+From 8 am to 5 pm, a vendor wipes a cup and a worker sweeps the pavement unless there is a storm. Lamps and windows light up at night. Look for snow on the eaves and trees in winter. The building and stall positions are approximate.
+
 ### 라진 어촌길 / Rajin Fishing Village Lane
 
 **라진 어촌길**을 검색하면 바다에서 언덕으로 올라가는 길가에 선다. 양쪽으로 흰 벽에 푸른 창틀을 댄 단층집이 늘어서 있다. 처마 끝에는 암키와와 수키와가 번갈아 보이고, 큰 지붕 끝에 낮은 부엌채가 붙어 있다. 현관 계단은 땅의 기울기에 맞춰 두 단에서 여섯 단까지 이어진다.

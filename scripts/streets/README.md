@@ -1,6 +1,6 @@
-# Real walls and shop fronts for the shopping streets of Seoul
+# Real walls and shop fronts for the shopping streets of Seoul and Busan
 
-Every street of the table in `areas.mjs` gets the wall colours, heights and shop fronts that the road view shows. One key, one folder: `data/streets/<key>/`. An area counts as built once that folder has a `walls.json` or a `fronts.json`. Nothing else has to be registered.
+The table in `areas.mjs` lists streets with custom wall colours, heights and shop fronts. The Busan section explains the limits of regional references. One key, one folder: `data/streets/<key>/`. An area counts as built once that folder has a `walls.json` or a `fronts.json`. Nothing else has to be registered.
 
 | File | What it holds |
 |---|---|
@@ -9,6 +9,14 @@ Every street of the table in `areas.mjs` gets the wall colours, heights and shop
 | `heights.json` | optional, `{"rows":[{"id","n","was","to","est":true,"source"}]}`: only heights the map lacks or guessed |
 
 `frames`, `columns` and `stripe` are for new apartment estates. A wall more blue than red is read as glass, the test refuses it. The road view is looked at only, no picture of it goes into the repository.
+
+## 부산 / Busan
+
+부산 건물은 지도 외곽선의 중심을 기준으로 한 동만 연결합니다. 실제 높이는 건드리지 않습니다. 검색에 포함된 사진 설명과 상호 자료가 연결되는 후보에는 `estimate, photo description`으로 출처와 참고한 특징을 적습니다. 거리 전경과 인근 상가 자료는 구역의 `references`에 기록합니다. 직접 확인한 사진은 `estimate, photo`로 구분하고, 상호 후보와 인접 상가의 참고 범위를 기록합니다. 사진에 없는 부분과 출입구 위치는 추정입니다. 원본 사진은 넣지 않습니다.
+
+For `regional: true`, use the mean of the footprint in `at`. Regional buildings have no stable Seoul chunk index. The builder matches one centre within 30 cm and checks the neighbourhood. Run `node scripts/streets/build.mjs --list KEY` to inspect these coordinates. Keep map heights. Do not edit Seoul tile files for regional areas.
+
+For candidate businesses, `estimate, photo description https://…` names the indexed description used as a design reference. Use `estimate, photo https://…` for a viewed image and specify whether it shows a candidate shop or only an area reference. Other walls are marked `estimate`. Area references can include nearby shops. The exterior, floor and entrance of each business still need direct verification. No photo assets are distributed. The area list keeps regional headings in survey order so that nearby additions can be merged independently.
 
 ## Work
 

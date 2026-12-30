@@ -101,7 +101,7 @@ export const KINDS = {
   dabang: { wall: 'brick', c: '#5c3728', trim: '#2c1d15', win: 'grid', sill: .95, top: 'wood', tc: '#2f1e15', hood: 'flat', hc: '#2c1d15', deep: .5, out: ['pots'], lamp: 'globes' },
   dark: { wall: 'steel', c: '#2a2c2f', trim: '#1b1c1e', win: 'dark', sill: .1, top: 'steel', hood: 'flat', hc: '#1b1c1e', deep: .7, out: ['planter'], lamp: 'strip' },
 };
-export const WINDOWS = ['grid', 'big', 'fold', 'dark', 'counter', 'solid', 'none', 'lowfold', 'slats', 'showcase', 'sash'], HOODS = ['shingle', 'metal', 'cloth', 'stripes', 'flat', 'tarp'], OUT = ['stools', 'chairs', 'basins', 'gas', 'briquettes', 'drum', 'bench', 'pots', 'planter', 'board', 'banner', 'crates', 'step', 'deck', 'menu', 'tub'], LAMPS = ['goose', 'bulbs', 'lanterns', 'globes', 'strip'];
+export const WINDOWS = ['grid', 'big', 'fold', 'dark', 'counter', 'solid', 'none', 'lowfold', 'slats', 'showcase', 'sash', 'books', 'tank', 'bags', 'surf', 'steamer', 'gallery', 'vintage', 'jewels', 'textiles', 'pastry', 'floats', 'dryfish', 'produce', 'espresso', 'loaves', 'cycle', 'brazier', 'press', 'propeller', 'roaster', 'eomuk', 'scuba', 'livewell', 'onggi', 'noodles', 'photobooth', 'copier', 'bowls', 'florist', 'taps', 'sofa', 'stationery', 'tteok', 'claw', 'banchan', 'laundry', 'desktop', 'tyres', 'tools', 'optics', 'bed', 'chest', 'herbs', 'mackerel', 'waffle', 'piano', 'twists', 'paintcans', 'sot', 'rods', 'gelato', 'butcher', 'lattice', 'aquarium', 'denim', 'shoes', 'quilts', 'lobby'], HOODS = ['shingle', 'metal', 'cloth', 'stripes', 'flat', 'tarp'], OUT = ['stools', 'chairs', 'basins', 'gas', 'briquettes', 'drum', 'bench', 'pots', 'planter', 'board', 'banner', 'crates', 'step', 'deck', 'menu', 'tub'], LAMPS = ['goose', 'bulbs', 'lanterns', 'globes', 'strip'];
 
 // Many of the game's signs are bare white letters. On a pale front the band behind them is a darker shade of the wall, or the colour of the posts.
 const light = c => c[0] * .3 + c[1] * .59 + c[2] * .11;
@@ -121,6 +121,7 @@ export function sashes(o, w, bay) {
 export function front(W, o, w, bay, lv = 2, can = () => true, open = true) {
   W.closed = !open;
   const k = { ...KINDS[o.k], ...o }, wall = S[k.wall] ?? 0, c = rgb(k.c), trim = rgb(k.trim), [da, db] = doorOf(w, bay), left = da < w / 2, e = .19;
+  if (lv && (k.fit === 'atriumLeft' || k.fit === 'atriumRight')) return teaHouse(W, w, k.fit === 'atriumLeft', da, db, lv > 1, can);
   if (k.win === 'lowfold') return lowFoldingFront(W, k, w, da, db, lv, can, open);
   const near = lv > 1, x0 = left ? db + .05 : e, x1 = left ? w - e : da - .05, seed = o.s || 0, H = 3.06, hood = k.hood && k.hood !== 'none' ? k.hood : null, dep = .11;
   let deep = hood ? k.deep || .9 : 0;
@@ -152,11 +153,69 @@ export function front(W, o, w, bay, lv = 2, can = () => true, open = true) {
         if (near && win === 'dark') for (let i = 0; i < n; i++) { const m = x0 + span * (i + .5) / n + (i & 1 ? -1 : 1) * span / n * .36; W.box(m - .015, m + .015, .9, 1.5, .09, .115, rgb('#a58a55'), 0, 'bt'); }
         if (win === 'sash') papers(W, sashes(k, w, bay), sill, trim, near, open, seed);
         if (win === 'slats') screen(W, x0, x1, sill, da, db, c, trim, near, open);
+        if (win === 'pastry') pastryWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'floats') floatsWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'dryfish') dryfishWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'produce') produceWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'espresso') espressoWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'loaves') loavesWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'cycle') cycleWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'brazier') brazierWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'press') pressWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'propeller') propellerWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'roaster') roasterWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'eomuk') eomukWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'scuba') scubaWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'onggi') onggiWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'noodles') noodlesWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'photobooth') photoboothWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'copier') copierWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'bowls') bowlsWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'florist') floristWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'taps') tapsWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'sofa') sofaWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'stationery') stationeryWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'tteok') tteokWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'claw') clawWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'banchan') banchanWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'laundry') laundryWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'desktop') desktopWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'tyres') tyresWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'tools') toolsWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'optics') opticsWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'bed') bedWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'chest') chestWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'herbs') herbsWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'mackerel') mackerelWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'waffle') waffleWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'piano') pianoWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'twists') twistsWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'paintcans') paintcansWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'sot') sotWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'rods') rodsWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'gelato') gelatoWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'butcher') butcherWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'lattice') latticeWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'aquarium') aquariumWindow(W, x0, x1, sill, trim, near, open, seed, can);
+        if (win === 'denim') denimWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'shoes') shoesWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'quilts') quiltsWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'lobby') lobbyWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'textiles') textilesWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'jewels') jewelsWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'vintage') vintageWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'gallery') galleryWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'steamer') steamerWindow(W, x0, x1, sill, near, open, can);
+        if (win === 'surf') surfWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'bags') bagWindow(W, x0, x1, sill, trim, near, open, seed);
+        if (win === 'tank' || win === 'livewell') seafoodWindow(W, x0, x1, near, open, can, win === 'livewell');
+        if (win === 'books') bookWindow(W, x0, x1, sill, trim, near, open, seed);
         if (win === 'showcase') servingCase(W, x0, x1, sill, trim, near, open, can);
         if (win === 'counter') { W.box(x0 - .02, x1 + .02, sill + .02, sill + .08, 0, .38, rgb('#b8a37c'), S.wood); }
       }
     }
   }
+  if (k.fit && lv > 0 && span > .42) fittings(W, k, x0, x1, near, can, open);
   // Canopy: below the sign, so the sign stays readable.
   if (hood === 'tarp') tarp(W, w, deep, rgb(k.hc || '#3d6a50'), near, seed);
   else if (hood) {
@@ -293,7 +352,7 @@ function lowFoldingFront(W, k, w, da, db, lv, can, open) {
   // stands 10 cm proud. The new face stops at 6 cm.
   W.box(.002, w - .002, 2.848, 4.072, 0, .06, board, S.paint, 'bt');
   frame(.002, w - .002, 2.788, 2.841, .108, light, '');
-  frame(.002, w - .002, 4.082, 4.174, .121, light, '');
+  frame(.002, w - .002, 4.122, 4.174, .121, light, '');
   for (const [a, b] of [[.004, .15], [w - .15, w - .004]]) frame(a, b, FOOT, 2.78, .124, metal);
   frame(da - .076, da - .008, FOOT, 2.78, .107, jamb);
   frame(db + .008, db + .076, FOOT, 2.78, .107, jamb);
@@ -401,5 +460,1601 @@ function servingCase(W, l, r, sill, trim, near, open, can) {
         (i + j) % 3 ? rgb('#b6692c') : rgb('#e4b36d'), S.paint, 'b');
     }
     W.box(a + .02, a + .145, y - .016, y + .068, .293, .306, rgb('#eee5d1'), S.print, 'btlr');
+  }
+}
+
+// A shallow window display, behind the jambs. At middle distance only the
+// shelves and the rows of books remain. The closed shop keeps its shutter.
+function bookWindow(W, l, r, sill, trim, near, open, seed) {
+  if (!open || r - l < .55) return;
+  const a = l + .06, b = r - .06, y0 = sill + .08, h = (2.34 - y0) / 4;
+  const ink = ['#763c30', '#b79b68', '#3f5146', '#d9c9a6', '#3b4656', '#926548'].map(rgb);
+  W.box(a, b, y0, 2.34, 0, .02, rgb('#352d27'), S.wood, 'btlr');
+  for (let row = 0; row < 4; row++) {
+    const y = y0 + row * h, n = near ? Math.min(30, Math.ceil((b - a) / .09)) : 3;
+    W.box(a, b, y, y + .035, .02, .098, trim, S.wood, 'blr');
+    for (let i = 0; i < n; i++) {
+      const x = a + (b - a) * i / n, end = a + (b - a) * (i + 1) / n;
+      const key = row * 32 + i, top = y + h * (.57 + .36 * rnd(seed, key));
+      const c = ink[Math.floor(rnd(seed + 1, key) * ink.length)];
+      W.box(x, end - .004, y + .035, top, .02, .073, c, S.paint, 'btlr');
+      if (near && i % 4 === 1) W.box(x + .008, end - .012, top - .05, top - .03, .073, .076, ink[3], S.print, 'btlr');
+    }
+  }
+}
+
+// Jagalchi. A pair of shallow seafood tanks under the window. Keep the
+// footway clear where even the ends of the display would reach the road.
+function seafoodWindow(W, l, r, near, open, can, live) {
+  const a = l + .06, b = r - .06, span = b - a;
+  if (!open || span < .8 || ![a, (a + b) / 2, b].every(x => can(x, .46))) return;
+  const rim = rgb('#b7c3c3'), base = rgb('#31555d'), water = rgb('#397e86');
+  const n = Math.min(3, Math.ceil(span / 1.45));
+  W.box(a, b, .06, .42, .11, .435, base, S.steel, 'bt');
+  for (let i = 0; i < n; i++) {
+    const x = a + span * i / n, end = a + span * (i + 1) / n;
+    W.box(x, end, .42, .99, .11, .43, water, S.glass, 'bt');
+    W.box(x, end, .97, 1.03, .11, .45, rim, S.steel, 'b');
+    W.box(x, x + .04, .42, .97, .43, .45, rim, S.steel, 'bt');
+    if (!near) continue;
+    // Myeongji live seafood sellers keep shallow draining baskets on the rim.
+    if (live) {
+      const m = (x + end) / 2, tray = rgb(i % 2 ? '#8c432d' : '#295c70');
+      W.cyl(m, .27, 1.03, 1.16, .122, .16, 12, tray, S.paint);
+      W.cyl(m, .27, 1.16, 1.184, .164, .164, 12, rim, S.steel);
+      W.cyl(m, .27, 1.184, 1.19, .142, .142, 12, base, S.paint);
+      for (let j = -2; j <= 2; j++) {
+        const u = m + j * .042, d = .27 + Math.sqrt(.146 ** 2 - (j * .042) ** 2);
+        W.box(u - .008, u + .008, 1.06, 1.137, d - .02, d + .009, water, S.paint, 'btlr');
+      }
+      W.box(end - .155, end - .128, .5, .94, .431, .439, base, S.steel, 'btlr');
+      for (let j = 0; j < 5; j++) {
+        const u = end - .23 + (j % 2) * .035, y = .54 + j * .065;
+        W.box(u, u + .014, y, y + .017, .431, .437, rim, S.paint, 'btlr');
+      }
+    }
+    W.box(x + .04, end, .88, .9, .43, .435, rgb('#98c8c8'), S.paint, 'btlr');
+    W.box(end - .04, end, .42, .97, .43, .45, rim, S.steel, 'bt');
+    W.cyl(x + .13, .21, 1.03, 1.22, .024, .024, 6, rim, S.steel);
+    W.box(x + .105, x + .155, 1.19, 1.24, .2, .36, rim, S.steel);
+    for (let j = 0; j < 4; j++) {
+      const p = x + .09 + j * .05;
+      W.box(p, p + .021, .16, .33, .435, .441, rgb('#1a363d'), S.paint, 'btlr');
+    }
+  }
+}
+
+// Two narrow display shelves inside a bag shop window. Handles stand
+// clear of the shelf above. No lettering or marks on the leather.
+function bagWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .07, b = r - .07, span = b - a;
+  if (!open || span < .55) return;
+  const n = Math.min(5, Math.max(1, Math.floor(span / .56)));
+  const colours = ['#6d4532', '#ab7845', '#433735', '#b3a18b', '#465350'].map(rgb);
+  const step = (2.31 - sill) / 2;
+  for (let row = 0; row < 2; row++) {
+    const y = sill + .13 + row * step, h = Math.min(.38, step * .46);
+    W.box(a, b, y - .035, y, .015, .11, trim, S.wood, 'lr');
+    for (let i = 0; i < n; i++) {
+      const x = a + span * (i + .5) / n, w = Math.min(.23, span / n * .4);
+      const c = colours[Math.floor(rnd(seed + row, i + 1) * colours.length)];
+      const top = y + h * (.76 + .24 * rnd(seed + 3, i));
+      W.box(x - w, x + w, y, top, .025, .085, c, S.paint, near ? 'b' : 'btlr');
+      if (!near) continue;
+      W.box(x - w, x + w, top - .095, top, .085, .097, c, S.paint, 'tlr');
+      W.box(x - .024, x + .024, top - .12, top - .072, .097, .105, rgb('#b39a62'), S.steel, 'btlr');
+      for (const dx of [-.085, .085]) W.box(x + dx - .01, x + dx + .01, top, top + .095, .05, .07, c, S.paint, 'bt');
+      W.box(x - .095, x + .095, top + .095, top + .115, .05, .07, c, S.paint, 'lr');
+    }
+  }
+}
+
+// Short boards stored upright in a surf shop window, behind the jambs.
+// The profile narrows toward the tail and rises to a round nose.
+function surfWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .07, b = r - .07, span = b - a;
+  if (!open || span < .56) return;
+  const n = Math.min(4, Math.floor(span / .56)), y = sill + .12;
+  const rail = rgb('#e8ddbf'), colours = ['#d36b48', '#4a9ba7', '#deb25b', '#779887'].map(rgb);
+  const profile = near ? [.52, .79, .91, .96, 1, .99, .94, .84, .72, .49, .09] : [.52, .94, 1, .77, .1];
+  W.box(a, b, y - .04, y, .02, .115, trim, S.wood, 'lr');
+  W.box(a, b, y + .61, y + .66, .015, .04, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = (a + b) / 2 + (i - (n - 1) / 2) * .55;
+    const h = (2.3 - y) * (.87 + rnd(seed, i) * .12);
+    const c = colours[(i + seed) % colours.length];
+    for (let j = 1; j < profile.length; j++) {
+      const lo = y + h * (j - 1) / (profile.length - 1), hi = y + h * j / (profile.length - 1);
+      const u = .24 * profile[j - 1], v = .24 * profile[j];
+      const deck = (scale, d, col) => W.quad([[x - u * scale, lo, d], [x + u * scale, lo, d], [x + v * scale, hi, d], [x - v * scale, hi, d]],
+        [0, 0, 1], col, S.paint, [[-u, lo], [u, lo], [v, hi], [-v, hi]]);
+      if (near) deck(1, .074, rail);
+      deck(near ? .9 : 1, .08, j === 3 && near ? rail : c);
+    }
+    if (near) W.box(x - .008, x + .008, y, y + h, .08, .084, trim, S.wood, 'btlr');
+  }
+}
+
+// A Gijang market cooking counter. Both pot handles fit within the
+// window. Leave the plain sill if the ledge would obstruct the street.
+function steamerWindow(W, l, r, sill, near, open, can) {
+  const m = (l + r) / 2;
+  if (!open || r - l < .9 || ![l, m, r].every(x => can(x, .59))) return;
+  const steel = rgb('#b5b9b7'), band = rgb('#6a7479'), handle = rgb('#323033');
+  const y = sill + .08, n = near ? 12 : 6;
+  W.box(l, r, sill + .02, y, .03, .57, steel, S.steel, 'b');
+  W.box(m - .29, m + .29, y, y + .12, .07, .56, band, S.steel, 'b');
+  W.cyl(m, .315, y + .12, y + .55, .218, .235, n, steel, S.steel, false);
+  W.cyl(m, .315, y + .55, y + .65, .247, .06, n, band, S.steel);
+  if (!near) return;
+  W.cyl(m, .315, y + .65, y + .7, .041, .046, 8, handle);
+  W.cyl(m, .315, y + .32, y + .35, .235, .235, n, band, S.steel, false);
+  for (const dx of [-.28, .28]) W.box(m + dx - .065, m + dx + .065, y + .43, y + .47, .25, .38, handle, S.paint);
+  W.box(m - .04, m + .04, y + .035, y + .085, .56, .578, handle, S.paint);
+}
+
+// Small framed studies of the sea for a studio window. The panes face
+// the street and fit between the two jambs, above the plinth.
+function galleryWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .085, b = r - .085;
+  if (!open || b - a < .56) return;
+  const count = Math.max(1, Math.min(3, Math.floor((b - a) / 1.03)));
+  const size = Math.min(1.16, (b - a) / count * .86, (2.3 - sill) * .88);
+  const paper = rgb('#e6e2d4'), sea = rgb('#467884'), sun = rgb('#c26946');
+  for (let i = 0; i < count; i++) {
+    const x = a + (i + .5) * (b - a) / count, y = (sill + 2.34) / 2;
+    const odd = (seed + i) % 2, w = size * (odd ? .37 : .5), h = size * (odd ? .5 : .37);
+    W.box(x - w, x + w, y - h, y + h, .02, .066, trim, S.wood);
+    W.box(x - w + .026, x + w - .026, y - h + .026, y + h - .026, .066, .07, paper, S.paint, 'btlr');
+    W.box(x - w * .8, x + w * .8, y - h * .77, y + h * .77, .07, .075, rgb(odd ? '#c2d4c9' : '#ebc8a5'), S.paint, 'btlr');
+    if (!near) continue;
+    const horizon = y + (rnd(seed, i + 1) - .5) * h * .55;
+    W.box(x - w * .8, x + w * .8, y - h * .77, horizon, .075, .08, sea, S.paint, 'btlr');
+    const sx = x + (odd ? .4 : -.36) * w;
+    W.box(sx - .13 * w, sx + .13 * w, y + .33 * h, y + .59 * h, .075, .08, sun, S.paint, 'btlr');
+    for (let j = 0; j < 3; j++) {
+      const z = horizon - (.1 + j * .115) * h, d = w * (.17 - .037 * j);
+      W.box(sx - d, sx + d, z, z + .013, .08, .085, paper, S.paint, 'btlr');
+    }
+  }
+}
+
+// Gukje Market. Shirts on a rail behind the door line. Keep the shoulders
+// inside the window even on a narrow bay. The colour order is estimated.
+function vintageWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .06, b = r - .06, span = b - a;
+  if (!open || span < .55) return;
+  const n = Math.min(7, Math.max(1, Math.floor(span / .58)));
+  const rail = rgb('#837f75'), cloth = ['#795047', '#496172', '#d7c7a7', '#70785b', '#e4dbcc', '#383b40'].map(rgb);
+  const y = 2.13, h = Math.min(.84, y - sill - .18);
+  W.box(a, b, y, y + .03, .04, .072, rail, S.steel, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + span * (i + .5) / n, w = Math.min(span / n * .31, .194);
+    const c = cloth[(i + seed) % cloth.length], hem = y - h * (.85 + .15 * rnd(seed, i + 1));
+    W.box(x - .013, x + .013, y - .12, y, .046, .065, rail, S.steel, 'bt');
+    W.box(x - w, x + w, hem, y - .115, .04, .082, c, S.cloth, 'btlr');
+    for (const dir of [-1, 1]) {
+      const x0 = x + dir * w, x1 = x + dir * w * 1.48;
+      const p = [[x0, y - .36, .081], [x1, y - .405, .081], [x1, y - .19, .081], [x0, y - .115, .081]];
+      if (dir < 0) p.reverse();
+      W.quad(p, [0, 0, 1], c, S.cloth, [[0, 0], [.1, 0], [.1, .22], [0, .22]]);
+    }
+    if (!near) continue;
+    W.box(x - w * .38, x + w * .38, y - .18, y - .108, .082, .092, trim, S.cloth, 'btlr');
+    if (i % 2) W.box(x - .009, x + .009, hem, y - .18, .082, .09, trim, S.cloth, 'btlr');
+    else W.box(x - w, x + w, y - .35, y - .305, .082, .09, cloth[(i + seed + 2) % cloth.length], S.cloth, 'btlr');
+  }
+}
+
+// Beomil jewellery street. A lit window with tapered necklace stands.
+// Use simple silhouettes at middle distance. Nothing projects past the jamb.
+function jewelsWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .07, b = r - .07, span = b - a;
+  if (!open || span < .55) return;
+  const warm = rgb('#f3d79f'), gold = rgb('#dfa948'), pearl = rgb('#eee5d1'), dark = rgb('#303032');
+  const n = Math.min(5, Math.max(1, Math.floor(span / .56))), y = sill + .13;
+  W.box(a, b, sill + .065, y, .025, .114, trim, S.wood, 'blr');
+  W.box(a, b, 2.25, 2.29, .025, .09, warm, S.lamp, 'btlr');
+  for (let i = 0; i < n; i++) {
+    const x = a + (i + .5) * span / n, h = .4 + .14 * rnd(seed, i + 1);
+    const c = (i + seed) % 2 ? dark : pearl;
+    const face = (p, depth, col, surface) => W.quad(p.map(([u, v]) => [x + u, y + v * h, depth]),
+      [0, 0, 1], col, surface, [[0, 0], [.4, 0], [.4, h], [0, h]]);
+    face([[-.13, 0], [.13, 0], [.2, .74], [-.2, .74]], .076, c, S.paint);
+    face([[-.2, .74], [.2, .74], [.1, 1], [-.1, 1]], .076, c, S.paint);
+    if (!near) continue;
+    W.box(x - .16, x + .16, y, y + .035, .025, .095, trim, S.wood, 'blr');
+    face([[-.009, .32], [.009, .32], [-.11, .91], [-.128, .91]], .085, gold, S.steel);
+    face([[-.009, .32], [.009, .32], [.128, .91], [.11, .91]], .086, gold, S.steel);
+    face([[0, .2], [.034, .29], [0, .38], [-.034, .29]], .09, gold, S.steel);
+  }
+}
+
+// Busanjin textile shops. Bolts stand upright behind a narrow sill.
+// Gaps in the stacks and the ends of the rolls appear only at close range.
+function textilesWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .07, b = r - .07, span = b - a;
+  if (!open || span < .55) return;
+  const dye = ['#a85146', '#c79555', '#517c73', '#d1bb9d', '#505875', '#855563', '#e2d5b7'].map(rgb);
+  const y = sill + .1, n = Math.min(14, Math.max(2, Math.floor(span / .17)));
+  W.box(a, b, y - .04, y, .012, .16, trim, S.wood, 'lr');
+  W.box(a, b, y + .43, y + .47, .01, .024, trim, S.wood, 'lr');
+  for (let i = 0; i < n * .55; i++) {
+    const x = a + (i + .5) * span / n, top = y + (2.28 - y) * (.61 + .3 * rnd(seed, i + 1));
+    const c = dye[(seed + i * 3) % dye.length];
+    if (!near) W.box(x - .067, x + .067, y, top, .02, .14, c, S.cloth, 'btlr');
+    else {
+      W.cyl(x, .086, y, top, .065, .065, 8, c, S.cloth);
+      W.cyl(x, .086, top, top + .027, .026, .026, 6, trim, S.wood);
+      W.box(x - .024, x + .024, top - .14, top - .09, .148, .155, dye[6], S.print, 'btlr');
+    }
+  }
+  const left = a + Math.ceil(n * .55) * span / n + .025;
+  if (b - left < .24) return;
+  const stacks = Math.min(3, Math.max(1, Math.floor((b - left) / .5)));
+  for (let i = 0; i < stacks; i++) {
+    const x = left + (b - left) * i / stacks, end = left + (b - left) * (i + 1) / stacks;
+    const nFold = near ? 7 - i : 3, step = Math.min(.82, 2.24 - y) / nFold;
+    for (let j = 0; j < nFold; j++) W.box(x, end - .024, y + j * step, y + (j + 1) * step - .007, .02, .14, dye[(i + j + seed) % dye.length], S.cloth, near ? 'b' : 'btlr');
+  }
+}
+
+// Two shallow pastry trays between the jambs. Drop the cream layers and fruit at distance.
+function pastryWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .09, b = r - .09, span = b - a;
+  if (!open || span < .48) return;
+  const n = Math.min(5, Math.max(1, Math.floor(span / .32)));
+  const cream = rgb('#f5e6c9'), fruit = rgb('#b33634');
+  const sponge = ['#ce8b42', '#7b4831', '#b1b267', '#dbab6b'].map(rgb);
+  for (let row = 0; row < 2; row++) {
+    const y = sill + .14 + .37 * row;
+    W.box(a, b, y - .035, y, .015, .193, trim, S.wood, 'lr');
+    for (let i = 0; i < n; i++) {
+      const x = a + (i + .5) * span / n, c = sponge[(seed + i + row) % 4];
+      const h = y + .105 + .035 * rnd(seed, i + 2 * row);
+      W.box(x - .105, x + .105, y, h, .034, .17, c, S.print, 'lr');
+      if (!near) continue;
+      W.box(x - .105, x + .105, y + .045, y + .062, .17, .174, cream, S.print, 'btlr');
+      W.box(x - .109, x + .109, h, h + .024, .033, .174, cream, S.print, 'lr');
+      W.cyl(x + .039, .108, h + .024, h + .075, .032, .011, 5, fruit, S.print);
+    }
+  }
+}
+
+// Yeonhwa. Hanging orange floats over dark mesh bags inside the window frame.
+function floatsWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08;
+  if (!open || b - a < .48) return;
+  const rope = rgb('#dbcaa3'), net = rgb('#28564d'), orange = rgb('#e6651a');
+  const n = Math.min(3, Math.max(1, Math.floor((b - a) / .63)));
+  W.box(a, b, 2.15, 2.2, .02, .16, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + (b - a) * (i + .5) / n, y = 1.73 + rnd(seed, i) * .18;
+    W.box(x - .01, x + .01, y + .12, 2.15, .13, .15, rope, S.cloth, 'bt');
+    W.cyl(x, .15, y - .13, y, .065, .145, 8, orange, S.paint);
+    W.cyl(x, .15, y, y + .13, .145, .065, 8, orange, S.paint);
+    W.cyl(x, .15, y - .65, y - .13, .13, .075, 7, net, S.cloth);
+    if (!near) continue;
+    W.cyl(x, .15, y - .025, y + .025, .146, .146, 8, rope, S.cloth);
+    for (let j = 0; j < 5; j++) {
+      const h = y - .23 - j * .096, radius = .09 + .01 * j;
+      W.cyl(x, .15, h, h + .012, radius, radius, 7, trim, S.cloth);
+    }
+  }
+}
+
+// Port grocers. Two tiers of wooden trays, with individual fish only up close.
+function dryfishWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .48) return;
+  const n = Math.min(4, Math.max(1, Math.floor(span / .52)));
+  const wood = rgb('#bf894d'), fish = rgb('#ccc5ab'), back = rgb('#4a5554');
+  for (let tier = 0; tier < 2; tier++) {
+    const y = sill + .12 + tier * .41;
+    W.box(a, b, y - .06, y, .015, .22, trim, S.wood, 'lr');
+    for (let i = 0; i < n; i++) {
+      const x = a + i * span / n + .018, end = a + (i + 1) * span / n - .018;
+      W.box(x, end, y, y + .34, .03, .13, wood, S.wood, 'b');
+      W.box(x + .025, end - .025, y + .065, y + .315, .13, .14, near ? back : fish, S.paint, 'btlr');
+      W.box(x, end, y, y + .06, .13, .2, wood, S.wood, 'lr');
+      if (!near) continue;
+      for (let j = 0; j < 6; j++) {
+        const u = x + .03 + j * (end - x - .06) / 6, w = (end - x - .06) / 6;
+        const v = y + .25 + .055 * rnd(seed, j + i * 6);
+        W.quad([[u, v - .01, .151], [u + w * .8, v - .01, .151], [u + w * .64, v + .015, .151], [u + w * .14, v + .015, .151]],
+          [0, 0, 1], fish, S.paint, [[0, 0], [.03, 0], [.03, .02], [0, .02]]);
+        W.quad([[u, y + .08, .15], [u + w * .68, y + .08, .15], [u + w * .52, v, .15], [u + w * .35, v, .15]],
+          [0, 0, 1], fish, S.paint, [[0, 0], [.03, 0], [.03, .2], [0, .2]]);
+      }
+    }
+  }
+}
+
+// Produce crates at the market window. The distance mesh keeps one colour per bin.
+function produceWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .48) return;
+  const n = Math.min(4, Math.max(1, Math.floor(span / .52)));
+  const bins = ['#51804b', '#a8422c', '#32636b'].map(rgb);
+  const crop = ['#e3922b', '#c55039', '#c8cc72', '#78924a', '#e8d9b5'].map(rgb);
+  W.box(a, b, sill, sill + .08, .02, .22, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + i * span / n + .018, end = a + (i + 1) * span / n - .018;
+    const y = sill + .36, c = bins[(seed + i) % 3], fruit = crop[(seed + 2 * i) % 5];
+    W.box(x, end, y - .28, y, .02, .208, c, S.paint, 'b');
+    if (!near) {
+      W.box(x + .01, end - .01, y, y + .11, .04, .18, fruit, S.paint, 'b');
+      continue;
+    }
+    W.box(x, end, y - .035, y, .208, .225, c, S.paint, 'lr');
+    for (let j = 0; j < 5; j++) {
+      const u = x + (end - x) * (j + .5) / 5;
+      W.box(u - .022, u + .022, y - .21, y - .08, .21, .215, trim, S.paint, 'btlr');
+    }
+    for (let j = 0; j < 5; j++) {
+      const u = x + (end - x) * (j < 3 ? (j + .5) / 3 : (j - 2) / 3);
+      const v = y + (j < 3 ? .048 : .139), d = j < 3 ? .14 : .095;
+      W.cyl(u, d, v - .052, v, .038, .067, 6, fruit, S.paint, false);
+      W.cyl(u, d, v, v + .055, .067, .032, 6, fruit, S.paint);
+    }
+  }
+}
+
+// Small coffee counter with a raised machine, two group heads and a cup rail.
+function espressoWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .075, b = r - .075, span = b - a;
+  if (!open || span < .48) return;
+  const x = (a + b) / 2, half = Math.min(.43, span * .46), y = sill + .14;
+  const steel = rgb('#a4aaa5'), dark = rgb('#373636'), white = rgb('#f3ebd6');
+  const enamel = rgb(seed % 2 ? '#943c2a' : '#426358');
+  W.box(a, b, y - .08, y, .016, .2, trim, S.wood, 'lr');
+  W.box(x - half, x + half, y, y + .045, .026, .19, steel, S.steel, 'b');
+  W.box(x - half, x + half, y + .045, y + .29, .025, .06, dark, S.steel, 'bt');
+  W.box(x - half, x + half, y + .29, y + .49, .024, .17, enamel, S.paint, 'lr');
+  W.box(x - half, x + half, y + .49, y + .52, .024, .18, steel, S.steel, 'b');
+  if (!near) return;
+  for (const sign of [-1, 1]) {
+    const m = x + sign * half * .52;
+    W.cyl(m, .112, y + .223, y + .29, .046, .06, 8, steel, S.steel);
+    W.box(m - .017, m + .017, y + .234, y + .265, .15, .24, dark, S.paint);
+    W.cyl(m, .12, y + .045, y + .138, .035, .05, 8, white, S.paint);
+    W.box(m - .06, m + .06, y + .388, y + .415, .17, .18, steel, S.steel, 'btlr');
+  }
+  const cups = Math.min(6, Math.floor(half * 2 / .118));
+  for (let i = 0; i < cups; i++) W.cyl(x + (i - (cups - 1) / 2) * .114, .103, y + .52, y + .607, .046, .034, 7, white, S.paint);
+}
+
+// Bread shop. Rounded loaves and a slotted baguette rack share a single frame.
+function loavesWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08;
+  if (!open || b - a < .5) return;
+  const end = b - a > 1.1 ? b - .48 : b;
+  const n = Math.min(5, Math.max(1, Math.floor((end - a) / .29)));
+  const y = sill + .12, crust = rgb('#b76529'), pale = rgb('#e6ad5b'), flour = rgb('#f3d9a6');
+  for (let j = 0; j < 2; j++) {
+    const h = y + j * .35;
+    W.box(a, end, h - .04, h, .02, .22, trim, S.wood, 'lr');
+    for (let i = 0; i < n; i++) {
+      const x = a + (i + .5) * (end - a) / n, c = (seed + i + j) % 3 ? crust : pale;
+      W.cyl(x, .12, h, h + .078, .086, .112, 8, c, S.paint, false);
+      W.cyl(x, .12, h + .078, h + .16, .112, .05, 8, c, S.paint);
+      if (near) W.box(x - .033, x + .033, h + .108, h + .124, .20, .212, flour, S.paint, 'btlr');
+    }
+  }
+  if (end === b) return;
+  W.box(end, b, y - .04, y + .19, .025, .22, trim, S.wood, 'lr');
+  for (let i = 0; i < 4; i++) {
+    const x = end + .06 + i * .12, top = y + .65 + .15 * rnd(seed, i);
+    W.cyl(x, .125, y + .19, top, .044, .04, 6, pale, S.paint);
+    if (!near) continue;
+    W.cyl(x, .125, top, top + .038, .04, .019, 6, crust, S.paint);
+    for (let j = 1; j <= 4; j++) W.box(x - .026, x + .026, top - j * .1, top - j * .1 + .02, .161, .17, crust, S.paint, 'btlr');
+  }
+}
+
+// A side-on bicycle behind the shop window. Local coordinates in metres from the crank.
+function cycleWindow(W, l, r, sill, trim, near, open, seed) {
+  if (!open || r - l < .64) return;
+  const s = Math.min(1, (r - l - .14) / 1.86), x = (l + r) / 2, y = sill + .1 + .35 * s;
+  const ink = rgb('#181b20'), rim = rgb('#b6b9b4'), enamel = rgb(seed % 2 ? '#d48136' : '#67a595');
+  W.box(l + .04, r - .04, sill + .055, sill + .1, .02, .16, trim, S.steel, 'lr');
+  const tube = (a, b, u, v, width, d, c) => {
+    const length = Math.hypot(u - a, v - b), dx = (b - v) * width / length, dy = (u - a) * width / length;
+    const p = (i, j) => [x + s * i, y + s * j, d];
+    W.quad([p(a - dx, b - dy), p(u - dx, v - dy), p(u + dx, v + dy), p(a + dx, b + dy)],
+      [0, 0, 1], c, S.steel, [[0, 0], [length, 0], [length, width * 2], [0, width * 2]]);
+  };
+  for (const hub of [-.52, .52]) {
+    const n = near ? 24 : 12;
+    for (let i = 0; i < n; i++) {
+      const a = i * 2 * Math.PI / n, b = (i + 1) * 2 * Math.PI / n;
+      const arc = (radius, width, depth, c) => tube(hub + radius * Math.cos(a), radius * Math.sin(a),
+        hub + radius * Math.cos(b), radius * Math.sin(b), width, depth, c);
+      arc(.325, .025, .075, ink);
+      if (!near) continue;
+      arc(.297, .008, .078, rim);
+      if (i % 3 === 0) tube(hub, 0, hub + .3 * Math.cos(a), .3 * Math.sin(a), .004, .07, rim);
+    }
+  }
+  for (const [a, b, u, v] of [[-.52, 0, -.1, -.065], [-.52, 0, -.23, .43], [-.1, -.065, -.23, .43],
+    [-.23, .43, .33, .48], [-.1, -.065, .35, .37], [.52, 0, .31, .56]]) tube(a, b, u, v, .021, .092, enamel);
+  tube(-.23, .43, -.27, .58, .014, .095, rim);
+  tube(-.365, .58, -.18, .58, .026, .1, ink);
+  tube(.31, .56, .47, .61, .019, .099, rim);
+  if (near) tube(-.18, -.145, -.02, .015, .014, .105, rim);
+}
+
+// Munhyeon grill tables. Suspend a steel extractor over each round brazier.
+function brazierWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .58) return;
+  const n = Math.min(3, Math.max(1, Math.floor(span / 1.08)));
+  const steel = rgb('#a6a8a2'), dark = rgb('#505256'), copper = rgb('#a56f49');
+  const y = Math.max(.76, sill + .07), hood = seed % 2 ? copper : steel;
+  for (let i = 0; i < n; i++) {
+    const x = a + (i + .5) * span / n, h = 1.49 + .19 * rnd(seed, i);
+    W.cyl(x, .22, sill, y, .174, .174, 10, trim, S.steel, false);
+    W.cyl(x, .22, y, y + .045, .235, .235, 12, steel, S.steel);
+    W.cyl(x, .22, y + .045, y + .11, .132, .145, 10, dark, S.steel);
+    W.cyl(x, .22, h, h + .19, .19, .063, 10, hood, S.steel, false);
+    W.cyl(x, .22, h + .19, 2.31, .063, .063, 8, steel, S.steel, false);
+    if (!near) continue;
+    W.cyl(x, .22, h - .029, h, .191, .191, 10, dark, S.steel, false);
+    W.cyl(x, .22, h + .32, h + .37, .074, .074, 8, dark, S.steel);
+    for (let j = -3; j <= 3; j++) {
+      const t = j * .035, d = Math.sqrt(.14 ** 2 - t ** 2);
+      W.box(x - d, x + d, y + .11, y + .122, .215 + t, .225 + t, steel, S.steel, 'blr');
+    }
+  }
+}
+
+// Print alley. Cut paper on the left and a small four-colour proof in the rear.
+function pressWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .075, b = r - .075, span = b - a;
+  if (!open || span < .52) return;
+  const sheet = rgb('#e3dfcf'), board = rgb('#b49469'), ink = ['#3289ad', '#ae4567', '#d9b747', '#383636'].map(rgb);
+  const y = sill + .1, m = a + span * .55;
+  W.box(a, b, y - .05, y, .018, .205, trim, S.steel, 'lr');
+  const n = Math.min(3, Math.max(1, Math.floor((m - a) / .48)));
+  for (let i = 0; i < n; i++) {
+    const x = a + i * (m - a) / n, end = a + (i + 1) * (m - a) / n - .035;
+    const top = y + .26 + .3 * rnd(seed, i);
+    W.box(x, end, y, top, .03, .18, sheet, S.print, 'b');
+    if (!near) continue;
+    for (let j = 1; j <= 3; j++) {
+      const h = y + (top - y) * j / 4;
+      W.box(x, end, h, h + .013, .18, .184, board, S.print, 'btlr');
+    }
+    W.box(x + .058, x + .09, y, top, .184, .19, ink[(seed + i) % 4], S.print, 'btlr');
+  }
+  const w = Math.min(.54, b - m), u = (b + m - w) / 2;
+  W.box(u, u + w, y, y + .63, .03, .06, sheet, S.print, 'lr');
+  for (let i = 0; i < 4; i++) {
+    const x = u + (.08 + .21 * i) * w;
+    W.box(x, x + w * .19, y + .13, y + .55, .06, .066, ink[i], S.print, 'btlr');
+    if (near) W.box(x, x + w * .19, y + .05, y + .105, .06, .066, ink[3 - i], S.print, 'btlr');
+  }
+}
+
+// Daepyeong ship repair district. A small bronze propeller on a display stand.
+function propellerWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, x = (a + b) / 2;
+  if (!open || b - a < .5) return;
+  const size = Math.min(.58, (b - a) * .43), y = sill + .17 + size;
+  const bronze = rgb('#b48543'), edge = rgb('#deb977'), shade = rgb('#785630');
+  W.box(a, b, sill, sill + .065, .012, .24, trim, S.steel, 'lr');
+  W.box(x - .045, x + .045, sill + .065, y, .02, .08, trim, S.steel, 'bt');
+  const blades = seed % 2 ? 3 : 4;
+  const profile = near ? [[.1, -.1, .1], [.45, -.22, .26], [.74, -.2, .39], [.92, -.065, .36], [.98, .11, .22]]
+    : [[.1, -.1, .1], [.67, -.22, .35], [.96, .06, .25]];
+  for (let i = 0; i < blades; i++) {
+    const t = 2 * Math.PI * i / blades, c = Math.cos(t), s = Math.sin(t);
+    const point = (u, v, d) => [x + size * (u * c - v * s), y + size * (u * s + v * c), d];
+    for (let j = 1; j < profile.length; j++) {
+      const [u, p, q] = profile[j - 1], [v, m, n] = profile[j];
+      W.quad([point(u, p, .09), point(v, m, .09), point(v, n, .175), point(u, q, .175)],
+        [0, 0, 1], j === 1 ? shade : j === 4 ? edge : bronze, S.steel, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    }
+  }
+  const hub = size * .19, sides = near ? 16 : 8;
+  const ring = (i, r, d) => [x + Math.cos(i * Math.PI * 2 / sides) * r, y + Math.sin(i * Math.PI * 2 / sides) * r, d];
+  for (let j = 0; j < sides; j++) {
+    W.quad([ring(j, hub, .18), ring(j + 1, hub, .18), ring(j + 1, hub * .4, .22), ring(j, hub * .4, .22)],
+      [0, 0, 1], edge, S.steel, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  }
+}
+
+// Coffee roaster in a converted warehouse, with a hopper, flue and cooling pan.
+function roasterWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .54) return;
+  const x = (a + b) / 2, y = sill + .085, radius = Math.min(.235, span * .41);
+  const steel = rgb('#abb1ac'), black = rgb('#28292a'), brass = rgb('#ad7b44');
+  W.box(a, b, sill, y, .018, .25, trim, S.steel, 'lr');
+  W.box(x - radius, x + radius, y, y + .94, .018, .18, black, S.steel, 'b');
+  W.cyl(x, .142, y + .94, y + 1.1, .055, .055, 8, steel, S.steel, false);
+  W.cyl(x, .142, y + 1.1, y + 1.36, .055, .147, 10, brass, S.steel);
+  W.cyl(x, .213, y + .27, y + .39, radius, radius, 12, steel, S.steel);
+  if (span > 1.1) {
+    const u = x + (seed % 2 ? -.37 : .37);
+    W.cyl(u, .107, y, 2.32, .075, .075, 8, steel, S.steel);
+    W.box(Math.min(x, u), Math.max(x, u), y + .74, y + .84, .06, .14, steel, S.steel, 'lr');
+  }
+  if (!near) return;
+  const point = (i, d) => [x + d * Math.cos(i * Math.PI / 6), y + .65 + d * Math.sin(i * Math.PI / 6), .19];
+  for (let i = 0; i < 12; i++) W.quad([point(i, .174), point(i + 1, .174), point(i + 1, .134), point(i, .134)],
+    [0, 0, 1], brass, S.steel, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  W.box(x - .086, x + .086, y + .61, y + .68, .19, .228, steel, S.steel);
+  W.cyl(x, .213, y + .39, y + .4, radius * .93, radius * .93, 12, rgb('#62402a'), S.wood);
+}
+
+// Busan market counter. Alternating folded fish cakes and round skewers in a divided pan.
+function eomukWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .09, b = r - .09, span = b - a;
+  if (!open || span < .5) return;
+  const n = Math.min(8, Math.floor(span / .2)), y = sill + .26;
+  const steel = rgb('#a5aca9'), stock = rgb('#9c6b36'), stick = rgb('#ead2a3');
+  W.box(a, b, sill, y - .2, .016, .26, trim, S.wood, 'lr');
+  W.box(a, b, y - .2, y, .02, .245, steel, S.steel, 'b');
+  W.box(a + .018, b - .018, y, y + .006, .038, .222, stock, S.paint, 'b');
+  for (let i = 0; i < n; i++) {
+    const x = a + (i + .5) * span / n, h = y + .5 + .11 * rnd(seed, i);
+    W.box(x - .009, x + .009, y, h, .115, .133, stick, S.wood, 'b');
+    if (!near) {
+      W.box(x - .045, x + .045, y, y + .29, .08, .17, stick, S.paint, 'b');
+      continue;
+    }
+    if (i % 2) W.box(x - span / n / 2 - .01, x - span / n / 2 + .01, y, y + .04, .026, .242, steel, S.steel, 'b');
+    for (let j = 0; j < 4; j++) {
+      const v = y + j * .073;
+      if ((i + seed) % 2) W.cyl(x, .122, v, v + .072, .044, .05, 6, stick, S.paint);
+      else {
+        const dx = j % 2 ? .02 : -.02;
+        W.box(x + dx - .067, x + dx + .067, v, v + .071, .055, .184, j % 2 ? stick : rgb('#d6a45d'), S.paint, 'b');
+      }
+    }
+  }
+}
+
+// Dive shop. Short cylinder boots, shoulder bands and valves above a low rack.
+function scubaWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .48) return;
+  const n = Math.min(5, Math.floor(span / .34)), y = sill + .12;
+  const black = rgb('#23282d'), steel = rgb('#b2b7b5'), yellow = rgb('#edc039');
+  W.box(a, b, y - .07, y, .02, .26, trim, S.steel, 'lr');
+  W.box(a, b, y + .38, y + .46, .02, .04, trim, S.steel, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = (a + b) / 2 + (i - (n - 1) / 2) * .32;
+    const c = (i + seed) % 3 ? steel : yellow, h = y + .72 + (i % 2) * .11;
+    W.cyl(x, .146, y, y + .11, .126, .126, 8, black, S.paint, false);
+    W.cyl(x, .146, y + .11, h, .116, .116, 8, c, S.steel, false);
+    W.cyl(x, .146, h, h + .087, .116, .043, 8, c, S.steel);
+    W.cyl(x, .146, h + .087, h + .177, .032, .032, 6, steel, S.steel);
+    if (!near) continue;
+    W.cyl(x, .146, h - .095, h - .043, .119, .119, 8, black, S.paint, false);
+    W.box(x - .081, x + .025, h + .117, h + .16, .123, .17, steel, S.steel);
+    W.box(x - .098, x - .067, h + .107, h + .169, .11, .178, black, S.paint);
+  }
+}
+
+// Glazed crocks on a timber shelf at the port. Keep the shoulder wider than the lid.
+function onggiWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .085, b = r - .085, span = b - a;
+  if (!open || span < .49) return;
+  const n = Math.min(5, Math.floor(span / .46)), y = sill + .09;
+  const glazes = ['#55312a', '#69422d', '#44342e'].map(rgb), ochre = rgb('#b78852');
+  W.box(a, b, y - .065, y, .018, .33, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + (i + .5) * span / n, h = .37 + .21 * rnd(seed, i);
+    const clay = glazes[(seed + i) % glazes.length], sides = near ? 12 : 6;
+    W.cyl(x, .18, y, y + h * .54, .117, .175, sides, clay, S.paint, false);
+    W.cyl(x, .18, y + h * .54, y + h * .94, .175, .116, sides, clay, S.paint, false);
+    W.cyl(x, .18, y + h * .94, y + h, .14, .126, sides, clay, S.paint);
+    if (!near) continue;
+    W.cyl(x, .18, y + h * .48, y + h * .53, .174, .178, 12, ochre, S.paint, false);
+    W.cyl(x, .18, y + h, y + h + .033, .037, .029, 8, clay, S.paint);
+    for (const s of [-1, 1]) W.box(x + s * .17 - .027, x + s * .17 + .027, y + h * .63, y + h * .69, .155, .216, clay, S.paint);
+  }
+}
+
+// Gupo. Folded strands hanging over a horizontal wooden drying pole.
+function noodlesWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .48) return;
+  const n = Math.min(8, Math.max(1, Math.floor(span / .23))), y = 2.04;
+  const flour = rgb('#eddaaa'), shade = rgb('#bfa674');
+  W.box(a, b, y - .05, y, .046, .117, trim, S.wood, 'lr');
+  W.box(a, a + .046, sill, y, .033, .136, trim, S.wood, 'bt');
+  W.box(b - .046, b, sill, y, .033, .136, trim, S.wood, 'bt');
+  for (let i = 0; i < n; i++) {
+    const x = (a + b) / 2 + (i - (n - 1) / 2) * .22, h = sill + .12 + .18 * rnd(seed, i);
+    W.box(x - .074, x + .074, h + .052, y + .022, .03, .119, near ? shade : flour, S.paint, 'b');
+    if (!near) continue;
+    for (let j = 0; j < 6; j++) {
+      const u = x - .073 + j * .025;
+      W.box(u, u + .02, h + .05 * rnd(seed + i, j), y + .023, .119, .125, flour, S.paint, 'btlr');
+    }
+    W.box(x - .077, x + .077, y - .12, y - .099, .125, .136, trim, S.cloth, 'btlr');
+  }
+}
+
+// Four-cut photo booth. Small empty frames and the bellows of the privacy curtain.
+function photoboothWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .075, b = r - .075, span = b - a;
+  if (!open || span < .58) return;
+  const shell = rgb('#e7dfce'), tint = rgb(seed % 2 ? '#bc7b79' : '#718b87');
+  const dark = rgb('#42373e'), y = sill + .05, end = a + Math.min(span * .5, .58);
+  W.box(a, b, 2.14, 2.22, .02, .18, shell, S.paint, 'lr');
+  W.box(a, end, y, 2.14, .03, .14, shell, S.paint, 'b');
+  W.box(a + .035, end - .035, 1.17, 1.91, .14, .15, dark, S.paint, 'btlr');
+  const n = near ? Math.min(12, Math.max(3, Math.floor((b - end) / .095))) : 2;
+  for (let i = 0; i < n; i++) {
+    const x = end + (b - end) * i / n;
+    W.box(x, x + (b - end) / n, y + .08, 2.14, .03, i % 2 ? .105 : .156, i % 2 ? trim : tint, S.cloth, 'bt');
+  }
+  if (!near) return;
+  const m = (a + end) / 2;
+  W.box(m - .039, m + .039, 1.99, 2.07, .14, .164, dark, S.paint, 'lr');
+  for (let i = 0; i < 4; i++) {
+    const h = 1.207 + i * .171;
+    W.box(a + .061, end - .061, h, h + .15, .15, .16, i % 2 ? shell : tint, S.print, 'btlr');
+  }
+}
+
+// Campus copy shop. The feeder, output recess and paper drawers face the window.
+function copierWindow(W, l, r, sill, trim, near, open, seed) {
+  const span = r - l - .16;
+  if (!open || span < .5) return;
+  const x = l + .08, w = Math.min(span, .81), y = sill + .035;
+  const warm = rgb('#dedad0'), dark = rgb('#30383a'), paper = rgb('#faf5e8');
+  W.box(x, x + w, y, y + .72, .02, .15, warm, S.paint, 'b');
+  W.box(x, x + w, y + .72, y + .99, .02, .06, dark, S.paint, 'bt');
+  W.box(x, x + w * .23, y + .72, y + .99, .06, .15, warm, S.paint, 'bt');
+  W.box(x, x + w, y + .99, y + 1.13, .02, .17, warm, S.paint, 'b');
+  W.box(x + .04, x + w * .76, y + 1.13, y + 1.24, .02, .12, dark, S.paint, 'b');
+  if (!near) return;
+  for (let i = 1; i < 4; i++) {
+    const h = y + i * .18;
+    W.box(x + .02, x + w - .02, h, h + .009, .15, .155, trim, S.paint, 'btlr');
+    W.box(x + .34 * w, x + .66 * w, h - .049, h - .021, .15, .159, dark, S.paint, 'b');
+  }
+  W.box(x + w * .3, x + w - .05, y + .72, y + .755, .06, .143, paper, S.print, 'b');
+  W.box(x + w * .59, x + w - .02, y + 1, y + 1.115, .17, .19, dark, S.paint, 'b');
+  W.box(x + w * .63, x + w - .08, y + 1.02, y + 1.094, .19, .197, rgb('#69a5aa'), S.glass, 'btlr');
+  if (span - w < .36) return;
+  const u = x + w + .045;
+  for (let i = 0; i < 5 + seed % 4; i++) {
+    const h = y + .07 * i;
+    W.box(u, u + .3, h, h + .068, .02, .125, i % 2 ? paper : trim, S.print, 'b');
+  }
+}
+
+// Crockery shop in Seodong. A foot ring, a flared bowl and nested rims.
+function bowlsWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .32) return;
+  const n = Math.min(4, Math.floor(span / .3)), y = sill + .07;
+  const glazes = ['#eae3d1', '#91ac9a', '#e1d6c3', '#657c8b'].map(rgb);
+  W.box(a, b, y - .05, y, .02, .285, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + span * (i + .5) / n, size = .093 + .039 * rnd(seed, i);
+    const glaze = glazes[(seed + i) % 4], count = 2 + Math.floor(3 * rnd(seed + 7, i));
+    const low = y + .135, high = low + .043 * count;
+    if (!near) {
+      W.cyl(x, .15, y, high, size * .5, size, 6, glaze, S.paint);
+      continue;
+    }
+    W.cyl(x, .15, y, y + .022, size * .48, size * .48, 8, trim, S.paint, false);
+    W.cyl(x, .15, y + .022, low, size * .5, size, 10, glaze, S.paint, false);
+    for (let j = 0; j < count; j++) {
+      const h = low + .043 * j;
+      W.cyl(x, .15, h, h + .043, size * .83, size, 10, glaze, S.paint, j === count - 1);
+    }
+    W.cyl(x, .15, high, high + .003, size * .84, size * .84, 10, mul(glaze, .63), S.paint);
+  }
+}
+
+// Oncheoncheon. Cut stems fan out of tapered florist buckets.
+function floristWindow(W, l, r, sill, trim, near, open, seed) {
+  const span = r - l - .16;
+  if (!open || span < .38) return;
+  const n = Math.min(4, Math.floor(span / .37)), y = sill + .075;
+  const petals = ['#e49287', '#efd995', '#f2e8d8', '#af7186'].map(rgb);
+  const leaf = rgb('#537147'), dark = rgb('#365036'), uv = [[0, 0], [.1, 0], [.1, .1], [0, .1]];
+  W.box(l + .06, r - .06, y - .06, y, .02, .29, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = l + .08 + span * (i + .5) / n, base = y + .26 + .1 * rnd(seed, i);
+    const tint = petals[(seed + i) % 4];
+    W.cyl(x, .15, y, base, .084, .12, near ? 10 : 6, rgb('#abaea1'), S.steel);
+    for (let j = -1; j <= 1; j++) {
+      const u = x + j * .113, top = base + .23 + .15 * rnd(i + seed, 5 + j);
+      const d = j ? .125 : .188, point = (a, h) => [a, h, d];
+      W.quad([point(x - .009, base), point(x + .009, base), point(u + .008, top), point(u - .008, top)], [0, 0, 1], dark, S.leaf, uv);
+      W.cyl(u, d, top - .021, top + .054, .026, .058, near ? 7 : 4, tint, S.paint);
+      if (!near) continue;
+      W.cyl(u, d, top + .054, top + .078, .047, .033, 6, mul(tint, .81), S.paint);
+      for (const side of [-1, 1]) {
+        const m = x + j * .052, h = (base + top) * .5;
+        W.quad([point(m, h), point(m + .038 * side + .017, h + .035), point(m + .072 * side, h + .113),
+          point(m + .038 * side - .017, h + .035)], [0, 0, 1], leaf, S.leaf, uv, true);
+      }
+    }
+  }
+}
+
+// Yeonsan pub. A brass draught tower, tap handles and a slotted drain.
+function tapsWindow(W, l, r, sill, trim, near, open, seed) {
+  const span = r - l - .14;
+  if (!open || span < .45) return;
+  const n = Math.min(5, Math.floor(span / .195)), y = sill + .065;
+  const x = (l + r) / 2, w = .085 * n, h = y + .43;
+  const brass = rgb('#c69f59'), steel = rgb('#95968d'), dark = rgb('#272327');
+  W.box(l + .05, r - .05, y - .06, y, .015, .26, trim, S.wood, 'lr');
+  for (const dir of [-1, 1]) {
+    const u = x + dir * (w - .045);
+    W.cyl(u, .085, y, h, .041, .041, near ? 10 : 5, brass, S.steel, false);
+  }
+  W.box(x - w, x + w, h - .046, h + .046, .03, .134, brass, S.steel);
+  W.box(x - w, x + w, y, y + .015, .143, .24, steel, S.steel, 'b');
+  for (let i = 0; i < n; i++) {
+    const u = x - w + .085 + i * .17, enamel = (seed + i) % 3 ? dark : rgb('#9a3e29');
+    W.cyl(u, .165, h, h + .194, .016, .034, near ? 8 : 4, enamel, S.paint);
+    W.box(u - .025, u + .025, h - .029, h + .022, .133, .204, steel, S.steel);
+    if (!near) continue;
+    W.cyl(u, .182, h - .102, h - .029, .012, .018, 6, brass, S.steel, false);
+    W.cyl(u, .165, h + .056, h + .076, .024, .025, 8, brass, S.steel, false);
+    for (let j = -1; j <= 1; j++) {
+      const a = u + .04 * j;
+      W.box(a - .009, a + .009, y + .015, y + .018, .155, .228, dark, S.steel, 'blr');
+    }
+  }
+}
+
+// Yangjeong showroom. Keep the seats behind the projecting sill.
+function sofaWindow(W, l, r, sill, trim, near, open, seed) {
+  const span = r - l - .16;
+  if (!open || span < .62) return;
+  const n = Math.min(3, Math.max(1, Math.floor((span - .19) / .58)));
+  const w = Math.min(span, n * .74 + .2), x = (l + r - w) / 2, y = sill + .05;
+  const cloth = rgb(['#b6936e', '#67847c', '#a3a09a'][seed % 3]), dark = mul(cloth, .67);
+  W.box(x, x + w, y - .05, y, .02, .37, trim, S.wood, 'lr');
+  W.box(x, x + w, y + .1, y + .31, .02, .316, dark, S.cloth, 't');
+  W.box(x, x + w, y + .29, y + .78, .02, .097, dark, S.cloth, 'b');
+  for (const u of [x, x + w - .099]) {
+    W.box(u + .017, u + .082, y, y + .1, .209, .274, trim, S.wood, 'bt');
+    W.box(u, u + .099, y + .31, y + .595, .023, .32, cloth, S.cloth, 'b');
+  }
+  if (!near) {
+    W.box(x + .1, x + w - .1, y + .31, y + .432, .097, .347, cloth, S.cloth, 'b');
+    return;
+  }
+  const pitch = (w - .2) / n;
+  for (let i = 0; i < n; i++) {
+    const a = x + .106 + pitch * i, b = a + pitch - .012;
+    W.box(a, b, y + .31, y + .432, .097, .347, cloth, S.cloth, 'b');
+    W.box(a, b, y + .432, y + .853, .075, .175, cloth, S.cloth, 'b');
+    W.box(a, b, y + .399, y + .407, .347, .354, dark, S.cloth, 'btlr');
+    for (const f of [.3, .7]) {
+      const u = a + f * (b - a);
+      W.box(u - .018, u + .018, y + .667, y + .703, .175, .184, dark, S.cloth);
+    }
+  }
+}
+
+function stationeryWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .07, b = r - .07, span = b - a;
+  if (!open || span < .45) return;
+  const n = Math.min(5, Math.floor(span / .32)), y = sill + .07;
+  const colours = ['#b95344', '#e8b852', '#45756b', '#557390', '#e9deae'].map(rgb);
+  const paper = rgb('#ebe1c8');
+  for (const h of [y, y + .55]) W.box(a, b, h - .045, h, .025, .225, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + (i + .5) * span / n, paint = colours[(seed + i) % 5];
+    // Upright sketch pads on the top shelf.
+    W.box(x - .12, x + .12, y + .55, y + .886, .036, .119, paint, S.print, 'b');
+    W.box(x - .075, x + .075, y + .727, y + .831, .119, .125, paper, S.paint, 'btlr');
+    W.cyl(x, .12, y, y + .17, .066, .084, near ? 8 : 4, paint, S.paint);
+    if (!near) continue;
+    for (let j = -2; j <= 2; j++) {
+      const u = x + .027 * j, h = y + .272 + .102 * rnd(seed + i, j + 3);
+      W.box(u - .011, u + .011, y + .17, h, .108, .133, colours[j + 2], S.paint, 'bt');
+      W.cyl(u, .12, h, h + .038, .013, .002, 4, paper, S.wood, false);
+    }
+    for (let j = -3; j <= 3; j++) {
+      const u = x + j * .031;
+      W.box(u - .005, u + .005, y + .865, y + .902, .093, .133, trim, S.steel, 'blr');
+    }
+  }
+}
+
+function tteokWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .44) return;
+  const n = Math.min(4, Math.floor(span / .405)), y = sill + .086;
+  const rice = rgb('#f3ead4'), bean = rgb('#814838'), mugwort = rgb('#83904f'), powder = rgb('#d9b36d');
+  W.box(a, b, y - .07, y, .016, .302, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + (i + .5) * span / n, p = (seed + i) % 3;
+    const cake = p === 1 ? mugwort : rice, dust = p === 2 ? powder : bean;
+    W.box(x - .19, x + .19, y, y + .037, .026, .287, rgb('#b48a5b'), S.wood, 'b');
+    if (!near) {
+      W.box(x - .163, x + .163, y + .037, y + .208, .05, .244, cake, S.paint, 'b');
+      continue;
+    }
+    // Three rows of sliced rice cake, with a thin bean or soybean flour layer.
+    for (let j = 0; j < 3; j++) for (let k = 0; k < 3 - j; k++) {
+      const u = x + (k - 1 + j * .5) * .112, h = y + .037 + j * .074;
+      W.box(u - .053, u + .053, h, h + .062, .047, .243, cake, S.paint, 'bt');
+      W.box(u - .054, u + .054, h + .062, h + .074, .046, .245, dust, S.paint, 'b');
+    }
+    W.box(x - .057, x + .057, y + .004, y + .072, .287, .295, rice, S.print, 'btlr');
+  }
+}
+
+function clawWindow(W, l, r, sill, trim, near, open, seed) {
+  if (!open || r - l < .66) return;
+  const w = Math.min(.92, r - l - .12), x = (l + r) / 2;
+  const a = x - w / 2, b = x + w / 2, y = sill + .035;
+  const shell = rgb(seed % 2 ? '#e9b468' : '#73b5af'), milk = rgb('#efe8d8'), ink = rgb('#33363d');
+  const toys = ['#b06959', '#efd393', '#679889', '#c393ae'].map(rgb);
+  W.box(a, b, y, y + .57, .015, .223, shell, S.paint, 'b');
+  W.box(a + .054, x, y + .1, y + .41, .223, .232, ink, S.paint, 'btlr');
+  W.box(a, b, y + .57, y + .638, .02, .29, milk, S.steel, 'b');
+  W.box(a, b, y + 1.595, y + 1.827, .018, .22, shell, S.paint);
+  for (const u of [a, b - .038]) W.box(u, u + .038, y + .638, y + 1.595, .135, .21, milk, S.steel, 'bt');
+  W.box(x - .012, x + .012, y + 1.36, y + 1.595, .07, .094, ink, S.steel, 'bt');
+  W.box(x - .051, x + .051, y + 1.284, y + 1.36, .046, .124, trim, S.steel);
+  for (const side of [-1, 1]) {
+    const u = x + side * .108;
+    W.box(Math.min(x, u), Math.max(x, u), y + 1.281, y + 1.303, .073, .091, milk, S.steel);
+    W.box(u - .012, u + .012, y + 1.162, y + 1.3, .076, .098, milk, S.steel);
+    W.box(u - .032, u + .032, y + 1.157, y + 1.174, .071, .103, milk, S.steel);
+  }
+  for (let i = 0; i < 5; i++) {
+    const u = x + (i < 3 ? i - 1 : i - 3.5) * .165, h = y + (i < 3 ? .638 : .777);
+    const c = toys[(i + seed) % 4];
+    W.cyl(u, .112, h, h + .138, .061, .074, near ? 8 : 4, c, S.cloth);
+    if (!near) continue;
+    for (const sign of [-1, 1]) {
+      const e = u + .035 * sign;
+      W.box(e - .019, e + .019, h + .135, h + .173, .096, .129, c, S.cloth, 'b');
+      W.box(e - .008, e + .008, h + .077, h + .093, .169, .181, ink, S.paint, 'btlr');
+    }
+  }
+  if (!near) return;
+  W.cyl(x + .1, .229, y + .638, y + .697, .01, .01, 6, ink, S.steel, false);
+  W.cyl(x + .1, .229, y + .697, y + .736, .028, .027, 8, toys[0], S.paint);
+  W.box(a + .045, b - .045, y + 1.654, y + 1.767, .22, .233, milk, S.lamp, 'btlr');
+}
+
+function banchanWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .405) return;
+  const n = Math.min(5, Math.floor(span / .375)), y = sill + .058;
+  const steel = rgb('#bcbfbb'), shadow = rgb('#666963');
+  const sides = ['#bc4a2d', '#5c8043', '#d3a548', '#764737', '#d6c5a2'].map(rgb);
+  W.box(a, b, y - .058, y, .023, .32, trim, S.steel, 'lr');
+  for (const edge of [a, b - .025]) W.box(edge, edge + .025, y, y + .596, .04, .108, steel, S.steel, 'bt');
+  W.box(a, b, y + .596, y + .653, .04, .305, shadow, S.steel, 'lr');
+  for (let j = 0; j < 2; j++) {
+    const h = y + .192 * j, d = j ? .164 : .307;
+    const pitch = (span - .058) / n;
+    W.box(a + .029, b - .029, j ? y + .102 : h, h + .102, .037, d, steel, S.steel, 'b');
+    for (let i = 0; i < n; i++) {
+      const x = a + .029 + (i + .5) * pitch;
+      const c = sides[(i + j * 2 + seed) % sides.length];
+      W.box(x - .146, x + .146, h + .102, h + .144, d - .12, d - .014, c, S.paint, 'b');
+      if (!near) continue;
+      for (let k = -2; k <= 2; k++) {
+        const u = x + k * .054, t = .015 + .038 * rnd(seed + j, i * 5 + k);
+        W.box(u - .022, u + .022, h + .144, h + .144 + t, d - .109, d - .026, mul(c, k % 2 ? .76 : 1.14), S.paint, 'b');
+      }
+      W.box(x - .056, x + .056, h + .023, h + .079, d, d + .006, rgb('#f3e5c0'), S.print, 'btlr');
+    }
+  }
+}
+
+function laundryWindow(W, l, r, sill, trim, near, open, seed) {
+  const span = r - l - .14;
+  if (!open || span < .55) return;
+  const n = Math.min(4, Math.max(1, Math.floor(span / .74)));
+  const pitch = Math.min(.84, span / n), y = sill + .05;
+  const white = rgb('#e0e0d8'), rim = rgb('#9a9f9d'), glass = rgb('#293b42'), blue = rgb('#6d9eaa');
+  const uv = [[0, 0], [.1, 0], [.1, .1], [0, .1]];
+  for (let i = 0; i < n; i++) {
+    const x = (l + r) / 2 + (i - (n - 1) / 2) * pitch;
+    const a = x - pitch / 2 + .01, b = x + pitch / 2 - .01, radius = pitch * .365;
+    W.box(a, b, y, y + 1.14, .02, .155, (seed + i) % 2 ? white : rim, S.steel);
+    W.box(a + .02, b - .02, y + .92, y + 1.1, .155, .18, trim, S.steel, 'b');
+    // The door lies in the vertical plane of the casing.
+    const sides = near ? 16 : 8;
+    const p = (j, scale, d) => [x + radius * scale * Math.cos(j * Math.PI * 2 / sides),
+      y + .502 + radius * scale * Math.sin(j * Math.PI * 2 / sides), d];
+    for (let j = 0; j < sides; j++) {
+      W.quad([p(j, 1, .181), p(j + 1, 1, .181), p(j + 1, .81, .193), p(j, .81, .193)], [0, 0, 1], trim, S.steel, uv);
+      if (!(j % 2)) W.quad([p(0, 0, .171), p(j, .84, .171), p(j + 1, .84, .171), p(j + 2, .84, .171)], [0, 0, 1], glass, S.glass, uv);
+      if (near && j >= 3 && j < 7) W.quad([p(j, .71, .176), p(j + 1, .71, .176), p(j + 1, .62, .176), p(j, .62, .176)], [0, 0, 1], blue, S.glass, uv);
+    }
+    if (!near) continue;
+    W.box(x - .084, x + .084, y + .968, y + 1.046, .18, .188, blue, S.glass, 'btlr');
+    W.box(b - .088, b - .054, y + .973, y + 1.043, .18, .194, white, S.steel);
+    W.box(a + .04, b - .04, y + .066, y + .105, .155, .167, trim, S.paint, 'btlr');
+  }
+}
+
+function desktopWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .56) return;
+  const n = Math.min(4, Math.max(1, Math.floor(span / .8))), y = sill + .065;
+  const frame = rgb('#232427'), blue = rgb('#497682'), green = rgb('#65847b');
+  W.box(a, b, y - .065, y, .02, .327, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + span * (i + .5) / n, w = Math.min(.343, span / n * .46), h = y + .121;
+    W.box(x - .104, x + .104, y, y + .019, .033, .169, frame, S.steel, 'b');
+    W.box(x - .026, x + .026, y + .019, h, .056, .094, frame, S.steel, 'bt');
+    W.box(x - w, x + w, h, h + w * 1.18, .036, .09, frame, S.paint);
+    W.box(x - w + .016, x + w - .016, h + .026, h + w * 1.18 - .014, .09, .1,
+      (seed + i) % 2 ? blue : green, S.glass, 'btlr');
+    if (!near) continue;
+    W.box(x - .218, x + .124, y, y + .018, .175, .291, frame, S.paint, 'b');
+    W.box(x + .161, x + .211, y, y + .036, .198, .277, frame, S.paint, 'b');
+    for (let j = 0; j < 4; j++) {
+      const d = .184 + j * .026;
+      W.box(x - .209, x + .116, y + .018, y + .029, d, d + .018, trim, S.paint, 'blr');
+    }
+  }
+}
+
+function tyresWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .54) return;
+  const n = Math.min(3, Math.floor(span / .49)), y = sill + .073;
+  const rubber = rgb('#2c2c2c'), edge = rgb('#444342'), label = rgb('#e6dec4');
+  const uv = [[0, 0], [.1, 0], [.1, .1], [0, .1]];
+  W.box(a, b, y - .061, y, .02, .396, trim, S.steel, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + span * (i + .5) / n, count = 3 + (seed + i) % 2;
+    for (let k = 0; k < count; k++) {
+      const h = y + k * .178;
+      W.cyl(x, .207, h, h + (near ? .146 : .178), .183, .183, near ? 12 : 6, rubber, S.paint, false);
+      if (!near) continue;
+      W.cyl(x, .207, h + .146, h + .178, .184, .165, 12, edge, S.paint, false);
+      if (k === 1) W.box(x - .052, x + .052, h + .023, h + .123, .377, .395, label, S.print, 'btlr');
+    }
+    // Leave the centre of the top tyre hollow.
+    const m = near ? 12 : 6, h = y + count * .178;
+    const p = (j, radius) => [x + radius * Math.sin(j * Math.PI * 2 / m), h, .207 + radius * Math.cos(j * Math.PI * 2 / m)];
+    for (let j = 0; j < m; j++) {
+      W.quad([p(j, near ? .165 : .183), p(j + 1, near ? .165 : .183), p(j + 1, .109), p(j, .109)], [0, 1, 0], rubber, S.paint, uv);
+    }
+  }
+}
+
+function toolsWindow(W, l, r, sill, trim, near, open, seed) {
+  const span = r - l - .16;
+  if (!open || span < .47) return;
+  const w = Math.min(1.87, span), a = (l + r - w) / 2, y = sill + .12;
+  const n = Math.min(9, Math.floor(w / .195)), steel = rgb('#bfbfb4'), ink = rgb('#474744');
+  W.box(a, a + w, y, y + .93, .026, .065, trim, S.paint);
+  W.box(a + .022, a + w - .022, y + .749, y + .787, .065, .116, steel, S.steel, 'b');
+  const grip = rgb(seed % 2 ? '#c35b32' : '#d49a36');
+  for (let i = 0; i < n; i++) {
+    const x = a + w * (i + .5) / n, low = y + .127 + i * .024;
+    if (i % 3 === 0) {
+      W.box(x - .023, x + .023, low, y + .719, .121, .167, grip, S.paint);
+      W.box(x - .078, x + .078, y + .688, y + .786, .114, .181, ink, S.steel);
+    } else {
+      W.box(x - .02, x + .02, low, y + .718, .124, .152, steel, S.steel);
+      W.box(x - .064, x + .064, y + .677, y + .736, .12, .162, steel, S.steel, 'b');
+      for (const side of [-1, 1]) {
+        const u = x + .048 * side;
+        W.box(u - .016, u + .016, y + .736, y + .795, .12, .162, steel, S.steel, 'b');
+      }
+    }
+    if (!near) continue;
+    W.box(x - .009, x + .009, y + .754, y + .789, .112, .19, ink, S.steel);
+    W.box(x - .028, x + .028, low, low + .142, .118, .177, i % 2 ? grip : ink, S.paint);
+    W.box(x - .045, x + .045, y + .038, y + .097, .065, .076, rgb('#eee1c8'), S.print, 'btlr');
+  }
+}
+
+function opticsWindow(W, l, r, sill, trim, near, open, seed) {
+  const span = r - l - .16;
+  if (!open || span < .39) return;
+  const a = l + .08, b = r - .08, n = Math.min(4, Math.floor(span / .336));
+  const brass = rgb('#b3955a'), ink = rgb('#29282c'), ivory = rgb('#e3dac6');
+  const uv = [[0, 0], [.1, 0], [.1, .1], [0, .1]];
+  for (let row = 0; row < 3; row++) {
+    const h = sill + .14 + row * .265;
+    W.box(a, b, h - .11, h - .086, .03, .179, trim, S.steel, 'lr');
+    for (let i = 0; i < n; i++) {
+      const x = a + (i + .5) * span / n, colour = (seed + i + row) % 2 ? brass : ink;
+      W.box(x - .129, x + .129, h - .086, h + .083, .035, .081, ivory, S.paint, 'b');
+      if (!near) {
+        W.box(x - .094, x + .094, h - .016, h + .018, .081, .094, colour, S.paint, 'btlr');
+        continue;
+      }
+      W.box(x - .014, x + .014, h, h + .009, .099, .11, colour, S.steel, 'btlr');
+      for (const side of [-1, 1]) {
+        const u = x + side * .053;
+        const p = (j, k) => [u + .045 * k * Math.cos(j * Math.PI / 4), h + (.028 + .004 * row) * k * Math.sin(j * Math.PI / 4), .11];
+        for (let j = 0; j < 8; j++) W.quad([p(j, 1), p(j + 1, 1), p(j + 1, .77), p(j, .77)], [0, 0, 1], colour, S.steel, uv);
+      }
+    }
+  }
+}
+
+function bedWindow(W, l, r, sill, trim, near, open, seed) {
+  const span = r - l - .17;
+  if (!open || span < .67) return;
+  const w = Math.min(span, 1.94), a = (l + r - w) / 2, b = a + w, y = sill + .035;
+  const quilt = rgb(seed % 2 ? '#b5a590' : '#91aaa3'), linen = rgb('#eee8da');
+  W.box(a, b, y, y + 1.05, .024, .093, trim, S.wood);
+  W.box(a + .018, b - .018, y + .078, y + .302, .093, .336, trim, S.wood);
+  W.box(a + .026, b - .026, y + .302, y + .512, .093, .328, linen, S.cloth, 'b');
+  W.box(a + .015, b - .015, y + .375, y + .553, .209, .349, quilt, S.cloth, 'b');
+  if (!near) return;
+  W.box(a + .046, b - .046, y + .635, y + .987, .093, .113, mul(trim, 1.34), S.wood, 'b');
+  W.box(a + .014, b - .014, y + .5, y + .528, .348, .355, linen, S.cloth, 'btlr');
+  const n = w < 1.16 ? 1 : 2;
+  for (let i = 0; i < n; i++) {
+    const x = a + w * (i + .5) / n, d = Math.min(.307, w / n * .425);
+    W.box(x - d, x + d, y + .512, y + .713, .117, .205, linen, S.cloth, 'b');
+    W.box(x - d + .024, x - d + .042, y + .56, y + .708, .205, .213, quilt, S.cloth, 'btlr');
+  }
+}
+
+function chestWindow(W, l, r, sill, trim, near, open, seed) {
+  if (!open || r - l < .68) return;
+  const w = Math.min(1.91, r - l - .16), a = (l + r - w) / 2, b = a + w, y = sill + .035;
+  const finish = rgb(seed % 2 ? '#784938' : '#604338'), brass = rgb('#bf9a59');
+  for (const u of [a + .06, b - .06]) W.box(u - .035, u + .035, y, y + .122, .175, .245, trim, S.wood, 'bt');
+  W.box(a, b, y + .122, y + .894, .024, .26, trim, S.wood);
+  W.box(a - .021, b + .021, y + .894, y + .949, .016, .317, finish, S.wood, 'b');
+  const n = w > 1.34 ? 2 : 1;
+  for (let i = 0; i < n; i++) {
+    const u = a + w * i / n, v = u + w / n;
+    for (let j = 0; j < 3; j++) {
+      const h = y + .139 + .25 * j, x = (u + v) / 2;
+      W.box(u + .012, v - .012, h, h + .231, .26, .285, finish, S.wood);
+      if (!near) continue;
+      W.box(x - .079, x + .079, h + .092, h + .145, .285, .308, brass, S.steel);
+      W.box(x - .054, x + .054, h + .102, h + .116, .308, .318, trim, S.steel, 'btlr');
+    }
+  }
+}
+
+function herbsWindow(W, l, r, sill, trim, near, open, seed) {
+  const span = r - l - .16;
+  if (!open || span < .42) return;
+  const n = Math.min(6, Math.floor(span / .199)), w = Math.min(span, .258 * n);
+  const a = (l + r - w) / 2, y = sill + .065, paper = rgb('#e8d4a5'), brass = rgb('#b99965');
+  W.box(a - .018, a + w + .018, y - .045, y + 1.073, .027, .135, trim, S.wood);
+  for (let j = 0; j < 6; j++) {
+    const h = y + .171 * j;
+    for (let i = 0; i < n; i++) {
+      const u = a + i * w / n, x = u + w / n * .5, finish = mul(trim, 1.55 + .56 * rnd(seed + i, j));
+      W.box(u + .006, u + w / n - .006, h, h + .162, .135, .167, finish, S.wood, 'btlr');
+      if (!near) continue;
+      W.box(x - .053, x + .053, h + .085, h + .134, .167, .174, paper, S.print, 'btlr');
+      W.box(x - .026, x + .026, h + .037, h + .063, .167, .202, brass, S.steel, 'blr');
+    }
+  }
+}
+
+function mackerelWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .07, b = r - .07, span = b - a;
+  if (!open || span < .49) return;
+  const n = Math.min(4, Math.floor(span / .47)), y = sill + .08;
+  const silver = rgb('#c5d1cb'), back = rgb('#476976'), ice = rgb('#d7e3dc'), ink = rgb('#272729');
+  const uv = [[0, 0], [.36, 0], [.36, .1], [0, .1]];
+  W.box(a, b, y - .057, y, .022, .321, trim, S.steel, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + (i + .5) * span / n, d = .293;
+    W.box(x - .224, x + .224, y, y + .083, .025, .312, ice, S.paint, 'b');
+    W.box(x - .21, x + .21, y + .083, y + .403, .021, .07, ice, S.paint, 'b');
+    W.quad([[x - .21, y + .083, .319], [x + .21, y + .083, .319], [x + .21, y + .403, .085],
+      [x - .21, y + .403, .085]], [0, .59, .807], ice, S.paint, uv);
+    for (let j = 0; j < (near ? 3 : 2); j++) {
+      const h = y + .135 + j * (near ? .101 : .165), depth = d - .074 * j;
+      // A sloped display: silver belly, darker back and the fork of the tail.
+      const p = (u, v) => [x + u, h + v, depth - v * .72];
+      const face = (a, b, c, e, col) => W.quad([a, b, c, e], [0, .584, .812], col, S.paint, uv);
+      face(p(-.193, 0), p(-.098, -.045), p(.123, -.009), p(.123, .009), silver);
+      face(p(-.193, 0), p(.123, .009), p(.008, .04), p(-.106, .047), back);
+      face(p(.116, -.009), p(.194, -.041), p(.173, .003), p(.116, .009), back);
+      face(p(.116, 0), p(.173, .003), p(.194, .044), p(.116, .009), back);
+      if (!near) continue;
+      W.box(x - .153, x - .136, h - .003, h + .014, depth, depth + .008, ink, S.paint, 'btlr');
+      for (let k = 0; k < 4; k++) {
+        const u = x - .081 + k * .03;
+        W.box(u, u + .009, h + .009, h + .029, depth - .008, depth, ink, S.paint, 'btlr');
+      }
+    }
+  }
+}
+
+function waffleWindow(W, l, r, sill, trim, near, open, seed) {
+  const span = r - l - .14;
+  if (!open || span < .49) return;
+  const n = Math.min(3, Math.floor(span / .45)), y = sill + .055;
+  const iron = rgb('#393833'), steel = rgb('#acaea8'), dough = rgb('#cf883e'), edge = rgb('#e9b666');
+  W.box(l + .06, r - .06, y - .055, y, .02, .36, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = l + .07 + (i + .5) * span / n, hot = (seed + i) % 2;
+    W.box(x - .19, x + .19, y, y + .127, .025, .344, steel, S.steel, 'b');
+    W.box(x - .162, x + .162, y + .127, y + .162, .044, .331, iron, S.steel, 'b');
+    W.box(x - .166, x + .166, y + .162, y + .486, .03, .074, iron, S.steel, 'b');
+    W.box(x - .092, x + .092, y + .486, y + .523, .033, .072, trim, S.wood, 'b');
+    if (hot) W.box(x - .134, x + .134, y + .162, y + .185, .077, .318, dough, S.paint, 'b');
+    if (!near) continue;
+    for (let j = -2; j <= 2; j++) {
+      const u = x + j * .052, v = y + .324 + j * .052;
+      W.box(u - .006, u + .006, y + .184, y + .464, .074, .084, steel, S.steel, 'btlr');
+      W.box(x - .14, x + .14, v - .006, v + .006, .074, .088, steel, S.steel, 'btlr');
+      if (hot) {
+        W.box(u - .006, u + .006, y + .185, y + .196, .08, .314, edge, S.paint, 'blr');
+        W.box(x - .13, x + .13, y + .185, y + .198, .192 + j * .047, .204 + j * .047, edge, S.paint, 'blr');
+      }
+    }
+    W.box(x + .11, x + .149, y + .05, y + .088, .344, .351, hot ? edge : iron, S.lamp, 'btlr');
+  }
+}
+
+function pianoWindow(W, l, r, sill, trim, near, open, seed) {
+  const w = Math.min(1.48, r - l - .16);
+  if (!open || w < .5) return;
+  const a = (l + r - w) / 2, b = a + w, y = sill + .037;
+  const black = rgb('#252326'), white = rgb('#e7dfc8'), brass = rgb('#ae8d55');
+  W.box(a, b, y, y + 1.142, .025, .133, trim, S.wood);
+  W.box(a - .017, b + .017, y + 1.142, y + 1.196, .02, .18, black, S.wood);
+  W.box(a, b, y + .639, y + .712, .133, .305, black, S.wood);
+  for (const u of [a, b - .059]) W.box(u, u + .059, y, y + .64, .19, .289, trim, S.wood, 'bt');
+  W.box(a + .039, b - .039, y + .714, y + .757, .132, .302, white, S.paint, 'b');
+  if (!near) return;
+  const count = w > 1.22 ? 52 : w > .85 ? 36 : 22, pitch = (w - .078) / count;
+  for (let j = 1; j < count; j++) {
+    const x = a + .039 + pitch * j;
+    W.box(x - .0025, x + .0025, y + .716, y + .758, .3, .306, black, S.paint, 'btlr');
+    if (j % 7 !== 2 && j % 7 !== 5) W.box(x - .007, x + .007, y + .757, y + .791, .133, .246, black, S.wood, 'b');
+  }
+  for (const offset of [-.051, 0, .051]) {
+    const u = (a + b) / 2 + offset;
+    W.box(u - .013, u + .013, y + .034, y + .055, .133, .227, brass, S.steel);
+  }
+}
+
+function twistsWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .08, b = r - .08, span = b - a;
+  if (!open || span < .46) return;
+  const n = Math.min(5, Math.floor(span / .23)), y = sill + .089;
+  const oil = rgb('#aa5726'), sugar = rgb('#f0d3a3'), uv = [[0, 0], [.07, 0], [.07, .04], [0, .04]];
+  W.box(a, b, y - .08, y, .02, .285, trim, S.steel, 'lr');
+  W.box(a, b, y, y + .083, .04, .268, rgb('#b1aca0'), S.steel, 'b');
+  // Each pair of strands leans back against the draining rack.
+  for (let i = 0; i < n; i++) {
+    const x = a + (i + .5) * span / n, height = .31 + .086 * rnd(seed, i);
+    if (!near) {
+      W.box(x - .052, x + .052, y + .083, y + .082 + height, .06, .159, oil, S.paint, 'b');
+      continue;
+    }
+    for (const dir of [-1, 1]) {
+      const p = (j, u) => {
+        const f = j / 14, t = f * Math.PI * 4;
+        return [x + .031 * dir * Math.sin(t) + u, y + .082 + f * height, .211 - .1 * f + .03 * dir * Math.cos(t)];
+      };
+      for (let j = 0; j < 14; j++) {
+        const light = 1.35 + .57 * dir * Math.cos((j + .5) * Math.PI / 3.5);
+        W.quad([p(j, -.025), p(j, .025), p(j + 1, .025), p(j + 1, -.025)], [0, .3, .954], mul(oil, light), S.paint, uv, true);
+      }
+    }
+    W.box(x - .043, x + .043, y + .034, y + .055, .268, .274, sugar, S.print, 'btlr');
+  }
+}
+
+function paintcansWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .072, b = r - .072, span = b - a;
+  if (!open || span < .362) return;
+  const n = Math.min(5, Math.floor(span / .349)), y = sill + .067;
+  const tin = rgb('#a5a9a5'), paper = rgb('#eee7d2');
+  const tint = ['#995334', '#476c6c', '#bf944a', '#8d554e', '#647a83'].map(rgb);
+  W.box(a, b, y - .063, y, .019, .328, trim, S.steel, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + (i + .5) * span / n;
+    const colour = tint[(seed + i) % 5];
+    const count = 1 + i % 2;
+    for (let j = 0; j < count; j++) {
+      const h = y + j * .348;
+      W.cyl(x, .167, h, h + .319, .132, .148, near ? 10 : 6, colour, S.paint, false);
+      W.cyl(x, .167, h + .319, h + .348, .153, .153, near ? 10 : 6, tin, S.steel);
+      if (!near) continue;
+      W.box(x - .059, x + .059, h + .113, h + .216, .298, .317, paper, S.print, 'btlr');
+      W.box(x - .042, x + .042, h + .134, h + .154, .317, .322, trim, S.print, 'btlr');
+      for (const sign of [-1, 1]) {
+        const u = x + sign * .142;
+        W.box(u - .012, u + .012, h + .221, h + .26, .141, .194, tin, S.steel, 'b');
+      }
+    }
+  }
+}
+
+function sotWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .081, b = r - .081, span = b - a;
+  if (!open || span < .425) return;
+  const n = Math.min(4, Math.floor(span / .41)), y = sill + .066;
+  const iron = rgb('#474748'), lid = rgb('#72716b'), clay = rgb('#96543c');
+  W.box(a, b, y - .06, y, .023, .363, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + (i + .5) * span / n, d = .188, sides = near ? 12 : 6;
+    const h = y + .224 + .047 * rnd(seed, i);
+    W.cyl(x, d, y, y + .086, .134, .161, sides, clay, S.brick, false);
+    W.cyl(x, d, y + .086, h - .06, .115, .161, sides, iron, S.steel, false);
+    W.cyl(x, d, h - .06, h, .161, .142, sides, iron, S.steel, false);
+    W.cyl(x, d, h, h + .048, .164, .051, sides, lid, S.steel);
+    if (!near) continue;
+    W.cyl(x, d, h - .006, h + .011, .166, .166, 12, iron, S.steel, false);
+    W.cyl(x, d, h + .048, h + .082, .019, .036, 8, trim, S.wood);
+    for (const sign of [-1, 1]) {
+      const u = x + sign * .167;
+      W.box(u - .025, u + .025, h - .064, h - .034, d - .036, d + .036, iron, S.steel);
+    }
+    W.box(x - .059, x + .059, y + .009, y + .06, .307, .343, iron, S.paint, 'btlr');
+  }
+}
+
+function rodsWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .085, b = r - .085, span = b - a;
+  if (!open || span < .42) return;
+  const n = Math.min(8, Math.floor(span / .192)), y = sill + .081;
+  const brass = rgb('#b9995d'), graphite = rgb('#525958'), cork = rgb('#bc8d5d'), white = rgb('#e4e0cb');
+  W.box(a, b, y - .069, y, .02, .221, trim, S.wood, 'lr');
+  W.box(a, b, y + .581, y + .64, .035, .153, trim, S.wood, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + (i + .5) * span / n, tip = Math.min(2.286, y + 1.43 + .39 * rnd(seed, i));
+    const colour = (i + seed) % 2 ? white : brass;
+    W.box(x - .024, x + .024, y, y + .4, .081, .131, cork, S.wood, 'b');
+    W.box(x - .011, x + .011, y + .4, tip, .096, .118, graphite, S.paint, 'b');
+    W.box(x - .013, x + .013, tip - .115, tip, .093, .122, colour, S.paint, 'btlr');
+    if (!near) continue;
+    W.box(x - .015, x + .064, y + .277, y + .302, .114, .147, graphite, S.steel, 'b');
+    W.cyl(x + .051, .138, y + .3, y + .366, .041, .041, 8, colour, S.steel);
+    for (let j = 1; j < 4; j++) {
+      const h = y + .64 + (tip - y - .64) * j / 4;
+      W.box(x - .016, x + .029, h, h + .023, .114, .127, colour, S.steel, 'btlr');
+    }
+  }
+}
+
+function gelatoWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .071, b = r - .071, span = b - a;
+  if (!open || span < .42) return;
+  const n = Math.min(8, Math.floor(span / .199)), w = Math.min(span, .26 * n);
+  const x = (a + b - w) / 2, y = sill + .108;
+  const pan = rgb('#bbc2bc'), milk = rgb('#f1e4c5'), uv = [[0, 0], [.16, 0], [.16, .1], [0, .1]];
+  const flavours = ['#d49192', '#eee1ac', '#92b780', '#754536', '#dda15c'].map(rgb);
+  W.box(x, x + w, y - .104, y, .02, .32, trim, S.steel, 'b');
+  W.box(x, x + w, y + .459, y + .492, .04, .321, pan, S.steel);
+  for (const u of [x, x + w - .016]) W.box(u, u + .016, y, y + .459, .28, .316, pan, S.steel, 'bt');
+  for (let j = 0; j < n; j++) {
+    const u = x + w * (j + .5) / n, colour = flavours[(seed + j) % 5];
+    W.box(u - .09, u + .09, y, y + .07, .036, .286, pan, S.steel, 'b');
+    if (!near) {
+      W.box(u - .078, u + .078, y + .07, y + .145, .048, .266, colour, S.paint, 'b');
+      continue;
+    }
+    // Five angled facets follow the ridges left by a spatula.
+    const p = (k, d) => [u - .08 + k * .032, y + .074 + .08 * Math.sin(Math.PI * k / 5), d];
+    for (let k = 0; k < 5; k++) {
+      W.quad([p(k, .267), p(k + 1, .267), p(k + 1, .05), p(k, .05)], [0, 1, 0], mul(colour, 1 - k * .065), S.paint, uv);
+      W.quad([[p(k, 0)[0], y + .07, .267], [p(k + 1, 0)[0], y + .07, .267], p(k + 1, .267), p(k, .267)], [0, 0, 1], colour, S.paint, uv);
+    }
+    W.box(u - .006, u + .006, y + .143, y + .212, .147, .163, trim, S.wood, 'bt');
+    W.box(u - .054, u + .054, y + .2, y + .258, .144, .171, milk, S.print, 'btlr');
+  }
+}
+
+function butcherWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .07, b = r - .07, span = b - a;
+  if (!open || span < .416) return;
+  const y = sill + .32, n = Math.min(5, Math.floor(span / .398));
+  const steel = rgb('#b5b5ac'), milk = rgb('#f5dfc8'), shades = ['#b6594a', '#9d403c', '#b86359'].map(rgb);
+  W.box(a, b, sill + .025, y, .022, .307, trim, S.steel, 'b');
+  W.box(a, b, y - .055, y, .308, .32, steel, S.steel, 'btlr');
+  W.box(a, b, y + .573, y + .641, .03, .32, steel, S.steel);
+  for (const x of [a, b - .02]) W.box(x, x + .02, y, y + .573, .267, .308, steel, S.steel, 'bt');
+  for (let j = 0; j < 2; j++) {
+    const h = y + .237 * j;
+    W.box(a, b, h, h + .026, .026, .301, steel, S.steel, 'b');
+    for (let i = 0; i < n; i++) {
+      const x = a + span * (i + .5) / n, beef = shades[(i + seed + j) % 3];
+      W.box(x - .169, x + .169, h + .026, h + .052, .047, .257, milk, S.paint, 'b');
+      W.box(x - .155, x + .155, h + .052, h + .135, .061, .243, beef, S.paint, 'b');
+      if (!near) continue;
+      for (let k = -2; k <= 2; k++) {
+        const u = x + k * .058;
+        W.box(u - .004, u + .004, h + .054, h + .136, .242, .249, milk, S.paint, 'btlr');
+      }
+      W.box(x - .061, x + .061, h + .004, h + .064, .3, .311, milk, S.print, 'btlr');
+    }
+  }
+}
+
+function latticeWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .055, b = r - .055, bottom = sill + .051, top = 2.374;
+  if (!open || b - a < .44 || bottom >= top - .65) return;
+  const n = Math.max(1, Math.min(5, Math.floor((b - a) / .596))), w = (b - a) / n;
+  const wood = mul(trim, 1.48 + .25 * rnd(seed, 1));
+  // Open centres let the light of the game window through.
+  for (let i = 0; i < n; i++) {
+    const u = a + i * w, v = u + w, d = i % 2 ? .115 : .086;
+    for (const x of [u, v - .038]) W.box(x, x + .038, bottom, top, .036, d, trim, S.wood, 'bt');
+    for (const h of [bottom, top - .058]) W.box(u + .038, v - .038, h, h + .058, .036, d, trim, S.wood, 'lr');
+    for (const h of [bottom + .296, top - .336]) W.box(u + .038, v - .038, h, h + .032, .047, d, wood, S.wood, 'lr');
+    if (!near) continue;
+    for (const x of [u + .107, v - .128]) W.box(x, x + .021, bottom + .058, top - .058, .044, d - .006, wood, S.wood, 'bt');
+    for (const y of [bottom + .1, top - .29]) {
+      for (const h of [y, y + .172]) W.box(u + .038, v - .038, h, h + .018, .05, d, wood, S.wood, 'lr');
+      const pitch = (w - .239) / 4;
+      for (let j = 1; j <= 3; j++) {
+        const x = u + .119 + j * pitch;
+        W.box(x - .009, x + .009, y + .018, y + .172, .047, d - .005, wood, S.wood, 'bt');
+      }
+    }
+  }
+}
+
+function aquariumWindow(W, l, r, sill, trim, near, open, seed, can) {
+  const a = l + .065, b = r - .065, span = b - a;
+  if (!open || span < .69 || ![a, (a + b) / 2, b].every(x => can(x, .48))) return;
+  const n = Math.min(3, Math.max(1, Math.floor(span / .952)));
+  const silver = rgb('#abc2bb'), pipe = rgb('#e0ded2'), blue = rgb('#397988');
+  W.box(a, b, .07, .325, .029, .435, trim, S.steel, 'b');
+  for (let i = 0; i < n; i++) {
+    const x = a + span * i / n, z = x + span / n;
+    for (let j = 0; j < 2; j++) {
+      const y = .325 + j * .565, d = .419 - .095 * j;
+      W.box(x, z, y, y + .516, .037, d, mul(blue, .83 + .33 * rnd(i + seed, j)), S.glass, 'bt');
+      W.box(x, z, y + .516, y + .565, .029, d + .025, silver, S.steel, 'b');
+      for (const u of [x, z - .031]) W.box(u, u + .031, y, y + .516, d, d + .018, trim, S.steel, 'bt');
+      if (!near) continue;
+      W.box(x + .044, z - .044, y + .443, y + .458, d, d + .008, silver, S.glass, 'btlr');
+      W.box(z - .118, z - .086, y + .059, y + .506, d, d + .025, pipe, S.steel, 'b');
+      for (let k = 0; k < 6; k++) {
+        const u = z - .198 + .043 * rnd(seed + j, k), h = y + .109 + .054 * k;
+        W.box(u, u + .014, h, h + .018, d, d + .01, pipe, S.glass, 'btlr');
+      }
+    }
+    W.box(x + .06, x + .124, 1.455, 1.65, .103, .16, pipe, S.steel, 'b');
+    W.box(x + .124, x + .294, 1.601, 1.65, .103, .16, pipe, S.steel, 'l');
+  }
+}
+
+function denimWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .076, b = r - .076, span = b - a;
+  if (!open || span < .394) return;
+  const n = Math.min(4, Math.floor(span / .384)), h = Math.min(2.148, sill + 1.397);
+  const brass = rgb('#b28a4d'), steel = rgb('#b2ada6'), denim = ['#435573', '#71899e', '#303b4e', '#656668'].map(rgb);
+  W.box(a, b, h, h + .037, .077, .131, steel, S.steel, 'lr');
+  for (let i = 0; i < n; i++) {
+    const x = a + (i + .5) * span / n, bottom = h - 1.12 + .105 * rnd(seed, i);
+    const fabric = denim[(seed + i) % 4], wash = mul(fabric, 1.45);
+    W.box(x - .161, x + .161, h - .316, h - .052, .07, .132, fabric, S.cloth, 'b');
+    for (const sign of [-1, 1]) {
+      const u = x + sign * .085;
+      W.box(u - .075, u + .075, bottom, h - .313, .07, .132, fabric, S.cloth, 't');
+      W.box(u - .022, u + .022, h - .089, h + .025, .124, .151, steel, S.steel);
+      if (!near) continue;
+      W.box(u - .077, u + .077, bottom, bottom + .054, .067, .143, wash, S.cloth, 'b');
+      W.box(u - .052, u + .052, h - .256, h - .159, .131, .145, wash, S.cloth, 'btlr');
+      W.box(u - .043, u + .043, h - .241, h - .167, .144, .149, fabric, S.cloth, 'btlr');
+    }
+    if (!near) continue;
+    W.box(x - .162, x + .162, h - .134, h - .095, .13, .149, wash, S.cloth, 'b');
+    W.box(x + .044, x + .137, h - .144, h - .093, .149, .155, brass, S.paint, 'btlr');
+  }
+}
+
+function shoesWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .072, b = r - .072, span = b - a;
+  if (!open || span < .377) return;
+  const n = Math.min(4, Math.floor(span / .354));
+  const colours = ['#454650', '#8a513e', '#ddd6c5', '#627878'].map(rgb), sole = rgb('#e8dec5');
+  for (let j = 0; j < 3; j++) {
+    const y = sill + .074 + j * .32;
+    W.box(a, b, y - .036, y, .024, .201, trim, S.wood, 'lr');
+    for (let i = 0; i < n; i++) {
+      const x = a + (i + .5) * span / n, upper = colours[(seed + i + j) % 4];
+      W.box(x - .141, x + .141, y, y + .028, .063, .176, sole, S.paint, 'b');
+      W.box(x - .135, x + .127, y + .028, y + .066, .071, .168, upper, S.cloth, 'b');
+      W.box(x - .129, x + .006, y + .066, y + .119, .067, .171, upper, S.cloth, 'b');
+      if (!near) continue;
+      W.box(x - .097, x - .04, y + .119, y + .129, .078, .158, trim, S.cloth, 'b');
+      for (let k = 0; k < 3; k++) {
+        const u = x + .006 + k * .018, h = y + .114 - .016 * k;
+        W.box(u, u + .018, y + .066, h, .081, .163, upper, S.cloth, 'blr');
+        W.box(u, u + .01, h, h + .006, .081, .164, sole, S.cloth, 'btlr');
+      }
+    }
+  }
+}
+
+// Folded quilts with a rolled edge and a cloth binding on the outer fold.
+function quiltsWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .07, b = r - .07, span = b - a;
+  if (!open || span < .37) return;
+  const n = span > 1.18 ? 2 : 1, white = rgb('#eee4ce');
+  const fabrics = ['#907d74', '#af7974', '#668482', '#b3ac93', '#575b6c'].map(rgb);
+  W.box(a, b, sill, sill + .085, .015, .251, trim, S.wood, 'b');
+  for (let j = 0; j < n; j++) {
+    const x = a + (j + .5) * span / n, half = Math.min(.418, span / n * .46);
+    for (let i = 0; i < 4 + (j + seed) % 2; i++) {
+      const y = sill + .085 + i * .176, c = fabrics[(seed + i + j * 2) % 5];
+      const left = x - half + (i % 2) * .029, right = x + half - (i % 3) * .018;
+      W.box(left, right, y, y + .176, .04, .201, c, S.cloth, 'b');
+      W.box(left, right, y + .027, y + .149, .201, .236, c, S.cloth);
+      if (!near) continue;
+      W.box(left + .034, right - .034, y + .084, y + .093, .236, .241, trim, S.cloth, 'btlr');
+      for (const u of [left + .037, right - .057]) {
+        W.box(u, u + .02, y + .027, y + .15, .236, .244, white, S.cloth, 'btlr');
+        W.box(u, u + .02, y + .15, y + .176, .201, .207, white, S.cloth, 'btlr');
+      }
+    }
+  }
+}
+
+// Stone reception counter, shaded lamp and a small call bell.
+function lobbyWindow(W, l, r, sill, trim, near, open, seed) {
+  const a = l + .076, b = r - .076, width = b - a;
+  if (!open || width < .39) return;
+  const brass = rgb('#ba9157'), stone = rgb('#d4c5ab'), wood = rgb(seed % 2 ? '#674736' : '#59463f');
+  const x = a + width * .27, y = sill + .793;
+  W.box(a, b, sill, y - .05, .02, .217, wood, S.wood, 'bt');
+  W.box(a - .026, b + .026, y - .05, y, .015, .27, stone, S.stone);
+  W.cyl(x, .146, y, y + .026, .073, .073, 8, brass, S.steel);
+  W.cyl(x, .146, y + .026, y + .294, .014, .014, 6, brass, S.steel, false);
+  W.cyl(x, .146, y + .294, y + .458, .117, .076, near ? 12 : 6, rgb('#f4da9e'), S.lamp);
+  if (!near) return;
+  const n = Math.min(18, Math.floor(width / .083));
+  for (let i = 0; i < n; i++) {
+    const t = a + width * (i + .5) / n;
+    W.box(t - .016, t + .016, sill + .052, y - .064, .217, .232, trim, S.wood, 'bt');
+  }
+  const z = a + width * .74;
+  W.cyl(z, .161, y, y + .023, .066, .066, 10, trim, S.steel);
+  W.cyl(z, .161, y + .023, y + .066, .057, .027, 10, brass, S.steel);
+  W.cyl(z, .161, y + .066, y + .085, .008, .013, 6, brass, S.steel);
+}
+
+// Storefront details sit below the real sign tray, in the window or in the 64 cm head above it.
+// Keep projecting pieces inside the window jambs even where the road crowds the entrance.
+// Two modules of a single two-storey shop on Gunam-ro. Keep the original
+// clickable doors clear. Only the outside piers reach the pavement.
+// Photo: https://www.osulloc.com/kr/ko/store-introduction (Haeundae)
+function teaHouse(W, w, first, da, db, near, can) {
+  const frame = rgb('#dfd9d0'), metal = rgb('#272a2e'), pane = rgb('#48515a');
+  const part = (a, b, y, t, d, c, s = S.steel) => {
+    W.box(first ? a : w - b, first ? b : w - a, y, t, 0, d, c, s, 'b');
+  };
+  part(0, .30, FOOT, 7.36, .055, frame, S.stone);
+  part(.30, w, 6.96, 7.36, .12, frame, S.stone);
+  // Spandrel behind the truss. Above and below it the lit shop and
+  // reflections of the game's window material remain visible.
+  part(.30, w, 2.47, 4.19, .022, pane, S.glass);
+  for (let i = 0; i < 3; i++) {
+    const u = .30 + i * (w - .30) / 2.5;
+    part(u, u + .035, 2.43, 6.96, .05, metal);
+  }
+  for (const y of [2.46, 3.07, 3.43, 6.05]) part(.30, w, y, y + .045, .05, metal);
+  part(w - .026, w, FOOT, 2.46, .085, metal);
+  for (const a of [da - .028, db]) W.box(a, a + .028, FOOT, 2.46, 0, .09, metal, S.steel);
+  const l = da < w / 2 ? db + .12 : .35, r = da < w / 2 ? w - .13 : da - .12;
+  if (r - l < .72 || !can((l + r) / 2, .5)) return;
+  for (let i = 0; i < 2; i++) {
+    const a = l + i * (r - l) / 2, b = a + (r - l) / 2 - .045, h = i === +first ? .31 : .41;
+    W.box(a, b, -.22, h, .04, .46, frame, S.tile);
+    if (near) {
+      for (let u = a + .04; u < b - .02; u += .063) W.box(u, u + .014, 0, h, .46, .47, metal, S.paint, 'lrtb');
+      for (let y = .05; y < h; y += .065) W.box(a, b, y, y + .012, .47, .475, metal, S.paint, 'lrtb');
+    }
+    for (let j = 0; j < 3; j++) W.bush(a + (b - a) * (j + .5) / 3, h + .14, .26,
+      Math.min(.19, (b - a) * .22), .22 + .09 * ((j + i + +first) % 3), .16, LEAF[(i + j) % 4], near ? 10 : 4, .085);
+  }
+}
+
+export const FITTINGS = ['atriumLeft', 'atriumRight', 'stoneGate', 'dome', 'cornerSkewers', 'skewers', 'tea', 'clerestory', 'brickArch', 'fringe', 'louvres', 'tiles', 'float', 'menuStrip', 'tubes', 'steel', 'timber'];
+function fittings(W, k, l, r, near, can, open) {
+  const w = r - l, x = (l + r) / 2, face = rgb(k.hc || k.c), trim = rgb(k.trim);
+  const plate = (a, b, y, z, d, c, s = S.paint) => W.box(a, b, y, z, d - .032, d, c, s, 'bt');
+  const count = Math.min(12, Math.ceil(w / .34));
+  if (k.fit === 'stoneGate') {
+    const stone = rgb('#b6ad9e'), d = Math.min(.23, w * .2);
+    for (const u of [l, r - d]) {
+      W.box(u, u + d, FOOT, 2.84, .02, .22, stone, S.stone);
+      W.box(u - .015, u + d + .015, 2.51, 2.73, .22, .26, stone, S.stone);
+    }
+    W.box(l, r, 2.73, 3.06, .06, .25, stone, S.stone);
+    plate(l + d, r - d, 2.51, 2.73, .155, rgb('#6e4e34'), S.wood);
+  } else if (k.fit === 'dome' && can(x, .60)) {
+    // Curved valance, swept out from the window in narrow fabric panels.
+    const arc = (j, d) => {
+      const t = Math.PI * j / 12;
+      return [x - .48 * w * Math.cos(t), 2.36 + .59 * Math.sin(t), d];
+    };
+    for (let i = 0; i < 12; i++) {
+      const t = Math.PI * (i + .5) / 12;
+      W.quad([arc(i, .59), arc(i + 1, .59), arc(i + 1, .04), arc(i, .04)],
+        [-Math.cos(t), Math.sin(t), 0], face, S.cloth, [[0,0],[.2,0],[.2,.55],[0,.55]], true);
+      const a = arc(i, .59), b = arc(i + 1, .59);
+      W.quad([[a[0],2.30,.59],[b[0],2.30,.59],b,a], [0,0,1], face, S.cloth, [[0,0],[.2,0],[.2,.5],[0,.5]]);
+    }
+  } else if ((k.fit === 'skewers' || k.fit === 'cornerSkewers') && w > .69 && can(x, .58)) {
+    // The three different food sculptures outside Goraesa. Alternate folds around the bamboo.
+    const tall = k.fit === 'cornerSkewers';
+    const gap = Math.min(tall ? .62 : .45, w * .31), a = gap * .41;
+    W.box(x - gap * 1.5, x + gap * 1.5, -.2, .22, .04, .56, trim, S.stone);
+    for (let i = -1; i <= 1; i++) {
+      const u = x + i * gap, h = tall ? 7.72 - Math.abs(i) * .88 : 2.98 - Math.abs(i) * .35;
+      W.cyl(u, .325, .2, h, .022, .024, 6, rgb('#bc9056'), S.wood);
+      const n = i < 0 ? 3 : i ? 5 : 8, step = (h - (tall ? 4.6 : .8)) / n;
+      for (let j = 0; j < n; j++) {
+        const y = (tall ? 4.24 : .46) + j * step;
+        if (i === 0) {
+          const dx = a * (j % 2 ? .14 : -.14);
+          W.block(u - .83 * a + dx, u + .83 * a + dx, y, y + step, .19, .46, rgb(j % 2 ? '#dea04c' : '#f2c776'));
+        } else {
+          const c = rgb(i < 0 ? '#ba5d29' : '#e7b472'), sides = near ? 8 : 6;
+          W.cyl(u, .325, y, y + step * .76, a * .82, a, sides, c);
+          W.cyl(u, .325, y + step * .76, y + step * .98, a, a * .63, sides, c);
+        }
+      }
+    }
+  } else if (k.fit === 'tea' || k.fit === 'clerestory') {
+    plate(l, r, 2.45, 3, .116, trim);
+    for (let i = 0; i < 3; i++) {
+      const u = l + w * i / 3;
+      plate(u + .028, u + w / 3 - .028, 2.49, 2.96, .135, rgb('#748583'), S.glass);
+    }
+    if (k.fit === 'tea' && w > .65 && can(x, .46)) {
+      W.box(l + .06, r - .06, -.18, .38, .02, .43, rgb('#e3dfd2'), S.stone);
+      for (let i = 0; i < Math.min(count, 5); i++) {
+        const u = l + .12 + (w - .24) * (i + .5) / Math.min(count, 5);
+        W.bush(u, .52, .23, .16, .25 + .06 * (i % 2), .15, LEAF[i % 4], near ? 9 : 3, .085);
+      }
+    }
+  } else if (k.fit === 'brickArch') {
+    // Segmental arch of wedge-shaped bricks above the lintel.
+    for (let i = 0; i < 11; i++) {
+      const p = i / 11, q = (i + .96) / 11;
+      const at = (t, h) => [l + w * t, 2.47 + 1.38 * t * (1 - t) + h, .137];
+      W.quad([at(p, 0), at(q, 0), at(q, .17), at(p, .17)], [0, 0, 1], i === 5 ? face : trim, S.paint, [[0,0],[1,0],[1,1],[0,1]]);
+    }
+  } else if (k.fit === 'float') {
+    const d = .256;
+    for (const u of [l + .14, r - .14]) {
+      W.box(u - .009, u + .009, 2.24, 2.95, .096, d, trim, S.steel);
+      W.cyl(u, d, 2.24, 2.45, .046, .125, 8, face);
+      W.cyl(u, d, 2.45, 2.51, .125, .125, 8, rgb('#fff3da'));
+      W.cyl(u, d, 2.51, 2.7, .125, .046, 8, face);
+    }
+  } else if (k.fit === 'tubes' || k.fit === 'steel') {
+    for (const y of [2.49, 2.91]) {
+      W.box(l, r, y, y + .065, .09, .21, trim, S.steel);
+      if (k.fit === 'tubes') plate(l + .035, r - .035, y + .013, y + .046, .228, face, S.lamp);
+    }
+    if (near) for (const u of [l + .08, r - .08]) plate(u - .02, u + .02, 2.43, 3.03, .236, trim, S.steel);
+  } else if (k.fit === 'louvres' || k.fit === 'timber') {
+    for (let i = 0; i < 4; i++) W.box(l, r, 2.47 + i * .14, 2.55 + i * .14, .09, .18, trim, k.fit === 'timber' ? S.wood : S.steel, 'lt');
+  } else if (open && k.fit === 'menuStrip') {
+    for (let i = 0; i < count; i++) {
+      const u = l + w * (i + .5) / count, a = w * .45 / count;
+      plate(u - a, u + a, 2.45, 2.96, .145, i % 3 ? rgb('#ecdfbf') : face);
+      if (near) plate(u - .027, u + .027, 2.54, 2.89, .16, trim, S.print);
+    }
+  } else if (k.fit === 'tiles' || k.fit === 'fringe') {
+    for (let i = 0; i < count; i++) {
+      const u = l + i * w / count, y = k.fit === 'tiles' ? 2.53 : 2.25 + .042 * (i % 2);
+      plate(u, u + w / count - .013, y, 2.96, .174, i % 2 ? face : trim, k.fit === 'tiles' ? S.tile : S.cloth);
+    }
   }
 }

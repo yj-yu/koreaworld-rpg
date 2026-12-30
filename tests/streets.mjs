@@ -41,6 +41,13 @@ const linear = v => (v = parseInt(v, 16) / 255) <= .04045 ? v / 12.92 : ((v + .0
 for (const k of BUILT) {
   const seen = new Set(); let looked = 0, walls = [];
   for (const e of wallsOf(k)) {
+    if (AREAS[k].regional) {
+      const [x, z] = row(e, k), id = x + ',' + z;
+      assert.ok(!seen.has(id), id); seen.add(id);
+      assert.ok(e.source && e.estimated?.length && e.look, id);
+      assert.ok(linear(e.wall.slice(5)) - linear(e.wall.slice(1, 3)) < .055, id);
+      continue;
+    }
     const [chunk, i] = e.id.split('/'), B = buildingsOf(chunk), [x, z] = centre(B[+i].pts);
     assert.ok(!seen.has(e.id), `${e.id} twice`); seen.add(e.id);
     assert.ok(e.source && e.estimated?.length, `${k} ${e.id}: name the source and what is estimated`);
@@ -53,8 +60,22 @@ for (const k of BUILT) {
     assert.deepEqual(modelsOver(...centre(buildingsOf(chunk)[+i].pts)), [], `${k} ${r.id}: a landmark model stands here, leave its base low`);
     assert.ok(r.est && r.source, `${k} ${r.id}: a height needs its source and the mark of an estimate`);
   }
-  if (fs.existsSync(src(k))) { const j = JSON.parse(fs.readFileSync(src(k), 'utf8')); walls = j.walls; assert.deepEqual(check(k, j), []); for (const w of walls) { assert.match(w.note, /^(road view of Kakao Map|estimate)/, `${k} ${w.at}`); if (w.note !== 'estimate') looked++; } }
-  console.log(`  ${k}: ${seen.size} walls, ${walls.length} shop walls, ${looked} of them after the road view`);
+  if (fs.existsSync(src(k))) {
+    const j = JSON.parse(fs.readFileSync(src(k), 'utf8'));
+    walls = j.walls;
+    assert.deepEqual(check(k, j), []);
+    for (const w of walls) {
+      if (AREAS[k].regional) {
+        if (w.note === 'estimate') continue;
+        const m = /^estimate, photo(?: description)? (https:\/\/\S+) (.+)/.exec(w.note);
+        assert.ok(m && j.references.some(r => r.url === m[1] && m[2].startsWith(r.look)), `${k} ${w.at}: missing reference`);
+      } else {
+        assert.match(w.note, /^(road view of Kakao Map|estimate)/, `${k} ${w.at}`);
+      }
+      if (w.note !== 'estimate') looked++;
+    }
+  }
+  console.log(`  ${k}: ${seen.size} walls, ${walls.length} shop walls, ${looked} of them with a reference`);
 }
 
 // Neighbours: at a border both files are asked for, and an older district beside a street too

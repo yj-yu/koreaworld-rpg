@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -328,6 +329,40 @@ class LocalTools(unittest.TestCase):
         hw = {"xcode": "Xcode 27.3", "metalCompiler": False, "node": None, "memoryGiB": 24}
         with patch.object(prepare, "SYSTEM", "Darwin"), patch.object(prepare, "hardware", return_value=hw):
             self.assertIn("downloadComponent MetalToolchain", str(prepare.diagnose(None, self.path, "mini")["notes"]))
+
+    def test_two_sided_sheets(self):
+        # A sheet seen from both sides stores each face twice under one normal. The copies that
+        # face away must not be taken for a mirrored model, and a mirrored one must be named.
+        build = prepare.cxx()
+        if not build:
+            self.skipTest("No C++ compiler")
+        exe = self.path / ("check.exe" if prepare.SYSTEM == "Windows" else "check")
+        build(prepare.PROJECT / "BuildTools/check.cpp", exe)
+        corners = [(0, 0, 0), (100, 0, 0), (100, 100, 0), (0, 100, 0)]
+        front, back = [0, 2, 1, 0, 3, 2], [0, 1, 2, 0, 2, 3]
+
+        def mesh(name, faces, lift=0):
+            rows = b"".join(struct.pack("<14f", x, y, lift, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1) for x, y, _ in corners)
+            data = b"KWM1" + struct.pack("<3I", len(corners), len(faces), 14) + rows + struct.pack(f"<{len(faces)}I", *faces)
+            (self.path / name).write_bytes(data)
+            return name
+
+        def run(*names):
+            return subprocess.run([str(exe)], cwd=self.path, input="\n".join(names), text=True, capture_output=True)
+
+        ground, sheet = mesh("ground.kwm", front), mesh("sheet.kwm", front + back, 50)
+        done = run(ground, sheet)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("2 non-orthogonal normal samples, opposing 0. Left out 4 faces", done.stdout)
+        # The same sheet as two separate sets of corners is still one sheet.
+        doubled = b"".join(struct.pack("<14f", x, y, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1) for x, y, _ in corners)*2
+        (self.path / "copied.kwm").write_bytes(b"KWM1" + struct.pack("<3I", 8, 12, 14) + doubled +
+                                               struct.pack("<12I", *front, *(i + 4 for i in back)))
+        self.assertEqual(run(ground, "copied.kwm").returncode, 0)
+        failed = run(ground, mesh("mirrored.kwm", back))
+        self.assertEqual(failed.returncode, 5)
+        self.assertIn("2 faces in mirrored.kwm", failed.stderr)
+        self.assertNotIn("ground.kwm", failed.stderr)
 
     def test_custom_scene_is_data_only(self):
         script = self.path / "simulation/tools/pc/day.mjs"

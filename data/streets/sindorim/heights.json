@@ -1,0 +1,10 @@
+{ "rows": [
+  {"id":"-15_12/136","n":"도영로11길 어두운 벽돌 건물","was":7,"to":9,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-15_12/178","n":"도영로11길 어두운 벽돌 건물","was":6.5,"to":9.5,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-15_12/311","n":"도영로 밝은 외벽 건물","was":3.5,"to":6.5,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-15_12/447","n":"경인로78길 밝은 외벽 건물","was":3.5,"to":5,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-15_12/448","n":"경인로78길 외벽 건물","was":3.5,"to":5.5,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-15_12/452","n":"경인로78길 밝은 외벽 건물","was":3.5,"to":5,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-15_12/546","n":"경인로74길 밝은 외벽 건물","was":3.5,"to":5,"est":1,"source":"road view of Kakao Map, August 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"},
+  {"id":"-16_13/127","n":"공원로6나길 외벽 건물","was":3.2,"to":9.5,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-30, storeys counted, within about 1.5 m"}
+] }

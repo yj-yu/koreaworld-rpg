@@ -905,6 +905,66 @@ for (const f of walk('public/app-ext')) {
     assert.deepEqual(imps, ['./north-moorings.js', './north-insam-weeds.js', './north-insam-paint.js']);
   } else if (f === 'public/app-ext/north-insam-weeds.js') {
     assert.deepEqual(imps, ['./north-insam-paint.js', './north-insam-shoot.js']);
+  } else if (f === 'public/app-ext/north-kumgol-blocks.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-kumgol-glass.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-kumgol-sashes.js') {
+    assert.deepEqual(imps, ['./north-kumgol-glass.js']);
+  } else if (f === 'public/app-ext/north-kumgol-paint.js') {
+    assert.deepEqual(imps, ['./north-kumgol-glass.js', './north-kumgol-sashes.js']);
+  } else if (f === 'public/app-ext/north-kumgol-stone.js') {
+    assert.deepEqual(imps, ['./north-kumgol-paint.js', './north-kumgol-blocks.js', './north-kumgol-glass.js']);
+  } else if (f === 'public/app-ext/north-kumgol-bays.js') {
+    assert.deepEqual(imps, ['./north-kumgol-blocks.js', './north-kumgol-glass.js', './north-kumgol-paint.js']);
+  } else if (f === 'public/app-ext/north-kumgol-end.js') {
+    assert.deepEqual(imps, ['./north-kumgol-blocks.js', './north-kumgol-bays.js', './north-kumgol-paint.js']);
+  } else if (f === 'public/app-ext/north-kumgol-roof.js') {
+    assert.deepEqual(imps, ['./north-kumgol-peaks.js', './north-kumgol-blocks.js', './north-kumgol-paint.js']);
+  } else if (f === 'public/app-ext/north-kumgol-slope.js') {
+    assert.deepEqual(imps, ['./north-kumgol-build.js', './north-kumgol-people.js', './north-display-kit.js', './north-park-kit.js', './north-kumgol-paint.js', './north-kumgol-glass.js']);
+  } else if (f === 'public/app-ext/north-kumgol-stairs.js') {
+    assert.deepEqual(imps, ['./north-kumgol-blocks.js', './north-kumgol-paint.js']);
+  } else if (f === 'public/app-ext/north-kumgol-walk.js') {
+    assert.deepEqual(imps, ['./north-kumgol-stairs.js', './north-kumgol-paint.js']);
+  } else if (f === 'public/app-ext/north-kumgol-court.js') {
+    assert.deepEqual(imps, ['./north-kumgol-paint.js', './north-kumgol-stairs.js']);
+  } else if (f === 'public/app-ext/north-kumgol-entry.js') {
+    assert.deepEqual(imps, ['./north-kumgol-blocks.js', './north-kumgol-glass.js', './north-kumgol-paint.js']);
+  } else if (f === 'public/app-ext/north-kumgol-counter.js') {
+    assert.deepEqual(imps, ['./north-kumgol-blocks.js', './north-kumgol-glass.js', './north-kumgol-paint.js']);
+  } else if (f === 'public/app-ext/north-kumgol-pavement.js') {
+    assert.deepEqual(imps, ['./north-kumgol-blocks.js', './north-kumgol-paint.js']);
+  } else if (f === 'public/app-ext/north-kumgol-shop.js') {
+    assert.deepEqual(imps, ['./north-kumgol-blocks.js', './north-kumgol-counter.js', './north-kumgol-pavement.js', './north-kumgol-glass.js', './north-kumgol-paint.js']);
+  } else if (f === 'public/app-ext/north-kumgol-stand.js') {
+    assert.deepEqual(imps, ['./north-kumgol-blocks.js', './north-kumgol-paint.js', './north-kumgol-stock.js']);
+  } else if (f === 'public/app-ext/north-kumgol-stock.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-kumgol-uniform.js') {
+    assert.deepEqual(imps, ['./north-arm-poses.js', './north-kimchaek-kit.js', './north-kumgol-blocks.js']);
+  } else if (f === 'public/app-ext/north-kumgol-work.js') {
+    assert.deepEqual(imps, ['./north-kimchaek-kit.js', './north-pedestrian.js', './north-arm-poses.js', './north-kumgol-blocks.js', './north-kumgol-uniform.js', './north-kumgol-tools.js']);
+  } else if (f === 'public/app-ext/north-kumgol-tools.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-kumgol-chores.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-kumgol-motion.js') {
+    assert.deepEqual(imps, ['./north-pedestrian.js', './north-kumgol-blocks.js', './north-kumgol-stand.js', './north-kumgol-chores.js']);
+  } else if (f === 'public/app-ext/north-kumgol-people.js') {
+    assert.deepEqual(imps, ['./north-display-kit.js', './north-pedestrian.js', './north-rigid-skin.js', './north-kumgol-work.js', './north-kumgol-stand.js', './north-kumgol-motion.js']);
+  } else if (f === 'public/app-ext/north-kumgol-peaks.js') {
+    assert.deepEqual(imps, ['./north-kumgol-blocks.js', './north-kumgol-paint.js', './north-kumgol-glass.js']);
+  } else if (f === 'public/app-ext/north-kumgol-spruce.js') {
+    assert.deepEqual(imps, ['./north-kumgol-paint.js']);
+  } else if (f === 'public/app-ext/north-kumgol-border.js') {
+    assert.deepEqual(imps, ['./north-kumgol-blocks.js', './north-kumgol-paint.js']);
+  } else if (f === 'public/app-ext/north-kumgol-gardens.js') {
+    assert.deepEqual(imps, ['./north-kumgol-border.js', './north-kumgol-spruce.js']);
+  } else if (f === 'public/app-ext/north-kumgol-build.js') {
+    assert.deepEqual(imps, ['./north-kumgol-poles.js', './north-display-kit.js', './north-kumgol-paint.js', './north-kumgol-gardens.js', './north-kumgol-stand.js', './north-kumgol-entry.js', './north-kumgol-shop.js', './north-kumgol-court.js', './north-kumgol-walk.js', './north-kumgol-stairs.js', './north-kumgol-blocks.js', './north-kumgol-stone.js', './north-kumgol-bays.js', './north-kumgol-end.js', './north-kumgol-roof.js']);
+  } else if (f === 'public/app-ext/north-kumgol-poles.js') {
+    assert.deepEqual(imps, ['./north-kumgol-paint.js', './north-kumgol-glass.js']);
   } else if (f === 'public/app-ext/north-apple-picker.js') {
     assert.deepEqual(imps, ['./north-display-kit.js', './north-moorings.js', './north-arm-poses.js', './north-pedestrian.js']);
   } else if (f === 'public/app-ext/north-musan-centre.js') {

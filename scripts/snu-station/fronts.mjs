@@ -5,7 +5,7 @@
 //   node scripts/snu-station/fronts.mjs --list AREA WALLS.json   walls of an area with their shops, and what stands there now
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { HOODS, KINDS, LAMPS, OUT, S, WINDOWS, rnd } from '../../public/props-ext/storefront-kit.js';
+import { FITTINGS, HOODS, KINDS, LAMPS, OUT, S, WINDOWS, rnd } from '../../public/props-ext/storefront-kit.js';
 import { DISTRICTS, FILES } from '../../public/props-ext/storefronts.js';
 import { LINE } from '../../public/props-ext/sharosu-gil.js';
 import { areaOf as jongnoArea } from '../jongno/areas.mjs';
@@ -99,7 +99,7 @@ export function draft(w) {
   });
 }
 
-const HEX = /^#[0-9a-f]{6}$/i, FIELD = { k: v => v in KINDS, wall: v => v in S, top: v => v === null || v in S, win: v => WINDOWS.includes(v), hood: v => v === null || v === 'none' || HOODS.includes(v), lamp: v => v === null || LAMPS.includes(v), out: v => Array.isArray(v) && v.every(t => OUT.includes(t)), sill: v => v >= 0 && v <= 1.3, deep: v => v >= .4 && v <= 1.5 };
+const HEX = /^#[0-9a-f]{6}$/i, FIELD = { fit: v => FITTINGS.includes(v), k: v => v in KINDS, wall: v => v in S, top: v => v === null || v in S, win: v => WINDOWS.includes(v), hood: v => v === null || v === 'none' || HOODS.includes(v), lamp: v => v === null || LAMPS.includes(v), out: v => Array.isArray(v) && v.every(t => OUT.includes(t)), sill: v => v >= 0 && v <= 1.3, deep: v => v >= .4 && v <= 1.5 };
 export function check(area, j) {
   const seen = [], bad = [];
   for (const w of j.walls) {

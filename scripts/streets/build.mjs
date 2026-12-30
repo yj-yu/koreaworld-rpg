@@ -5,6 +5,7 @@
 //   node scripts/streets/build.mjs --list KEY [min height]   the buildings of an area: id, centre, height, shops
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { near } from '../regional-streets/buildings.mjs';
 import { raiseRows } from '../lib/raise-rows.mjs';
 import { buildingsOf, centre } from '../snu-station/build.mjs';
 import { AREAS, BUILT, streetAt } from './areas.mjs';
@@ -14,9 +15,18 @@ export const wallsOf = k => (read(`data/streets/${k}/walls.json`) ? json(`data/s
 const STYLE = { panel: 1, stone: 2, brick: 3, glass: 4 }, DETAIL = { crown: 1, band: 2, fins: 4, sign: 8 }; // as in src/worker-init-data.js, tests/streets.mjs compares
 const WINDOWS = { bays: 1, punched: 2, ribbon: 3, balcony: 4, grid: 6, panel: 7, piers: 8, frames: 9, columns: 10, stripe: 11 };
 export function row(e, key) {
-  const [chunk, i] = e.id.split('/'), b = buildingsOf(chunk)[+i], who = `${key} ${e.id} ${e.n}`;
-  if (!b) throw new Error(`${who}: no such building`);
-  const [x, z] = centre(b.pts);
+  const who = `${key} ${e.id ?? e.at} ${e.n}`;
+  let point;
+  if (AREAS[key]?.regional) {
+    const hits = near(e.at, 2.5);
+    if (hits.length !== 1 || hits[0].d > .3) throw new Error(`${who}: no unique building at ${e.at}`);
+    point = hits[0].b.at;
+  } else {
+    const [chunk, i] = e.id.split('/'), b = buildingsOf(chunk)[+i];
+    if (!b) throw new Error(`${who}: no such building`);
+    point = centre(b.pts);
+  }
+  const [x, z] = point;
   if (Math.hypot(x - e.at[0], z - e.at[1]) > 1.5) throw new Error(`${who}: the building now stands at ${x.toFixed(1)}, ${z.toFixed(1)}`);
   if (streetAt(x, z) !== key) throw new Error(`${who}: belongs to ${streetAt(x, z)}`);
   for (const c of [e.wall, e.roof ?? '#000000', e.accent ?? '#000000']) if (!/^#[0-9a-f]{6}$/i.test(c)) throw new Error(`${who}: colour ${c}`);
@@ -37,12 +47,17 @@ export function modelsOver(x, z) {
 export function outputs() {
   const out = new Map();
   for (const k of BUILT) out.set(`public/data/street-walls/${k}.json`, '{"walls":[\n' + wallsOf(k).map(e => JSON.stringify(row(e, k))).join(',\n') + '\n]}\n');
-  out.set(LIST, '// Written by scripts/streets/build.mjs: the areas of data/streets/ and their boxes [x0, x1, z0, z1]. Do not edit.\nexport const STREETS = {\n' + BUILT.map(k => `  ${k}: ${JSON.stringify(AREAS[k].box)},\n`).join('') + '};\n');
+  out.set(LIST, '// Written by scripts/streets/build.mjs: the areas of data/streets/ and their boxes [x0, x1, z0, z1]. Do not edit.\nexport const STREETS = {\n' + Object.keys(AREAS).map(k => (AREAS[k].regional ? `  // ${AREAS[k].ko}\n` : '') + (BUILT.includes(k) ? `  ${k}: ${JSON.stringify(AREAS[k].box)},\n` : '')).join('') + '};\n');
   return out;
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const [mode, a, b = 0] = process.argv.slice(2), check = process.argv.includes('--check');
   if (mode === '--list') {
+    if (AREAS[a].regional) {
+      const { inBox } = await import('../regional-streets/buildings.mjs');
+      for (const { at, h8 } of inBox(AREAS[a].box)) if (h8 >= +b * 8) console.log(JSON.stringify({ at, h: h8 / 8 }));
+      process.exit(0);
+    }
     const [x0, x1, z0, z1] = AREAS[a].box, fl = v => Math.floor(v / 500);
     const inside = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
     for (let tx = fl(x0) - 1; tx <= fl(x1) + 1; tx++) for (let tz = fl(z0) - 1; tz <= fl(z1) + 1; tz++) {

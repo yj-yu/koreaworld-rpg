@@ -1366,6 +1366,17 @@ The [track](https://www.openstreetmap.org/way/1216211445) and [field](https://ww
 
 The field and road layout follow OSM. The crop name comes from the mapped farm tags. The 10 m satellite views give context for the surrounding blocks. They cannot resolve individual shade frames. Other Kaesong photographs informed the woven mats, sweater, roots, stonework, tiled eaves and bicycle. The building use is unknown. The bench, a fictional grower and visitor, hours and interior paths are reconstructed. No photographs or satellite images ship in the game.
 
+<a id="kumgol-hillside"></a>
+### 단천시 금골1동 비탈길 / Kumgol 1-dong hillside
+
+© OpenStreetMap contributors의 [금골1동](https://www.openstreetmap.org/node/9358308063)과 [76번 도로](https://www.openstreetmap.org/way/1374852011)에서 [동쪽으로 오르는 길](https://www.openstreetmap.org/way/230136282)을 기준으로 삼았다. [38 North의 검덕지구 비교 영상](https://www.38north.org/2024/02/komdoks-massive-housing-project-appears-ahead-of-schedule/) 그림 6a와 6b에서 굽은 길 안쪽의 지붕 방향, 주택 열과 빈터를 확인했다. Copernicus Sentinel-2 L2A 52TDL 다섯 날짜의 영상을 함께 봤다. 10m 화소로는 현관이나 개별 지붕을 구분할 수 없다. 게임에 남은 건물과 길 사이에 13동을 배치했다. 동수, 각 동의 위치와 층수, 계단, 점포와 가로등 위치는 추정했다.
+
+[검덕 살림집 입주 사진](https://www.kancc.org/bbs/board.php?bo_table=data&page=262&sod=desc&sop=and&sst=wr_datetime&wr_id=14308)에서 깊은 베란다와 밝은 외벽, 석재 무늬를 보았다. [검덕 겨울 거리](https://www.kancc.org/bbs/board.php?bo_table=news&wr_id=32329)와 [주택 화보 PDF 89쪽](https://michaelharrison.org.uk/wp-content/uploads/2023/11/Cradle-of-Happiness-for-the-People.pdf#page=89)은 박공지붕과 태양광 패널의 참고 자료다. 경사면의 석축과 어린 침엽수는 [검덕지구 다른 동의 사진](https://www.spnews.co.kr/news/articleView.html?idxno=113475)을 참고했다.
+
+[함흥 노점](https://www.flickr.com/photos/mytripsmypics/28109479549/)의 푸른 천과 삼각 장식, [마을 상점](https://www.flickr.com/photos/mytripsmypics/8602823304/)의 음료병과 [청진 상점](https://www.flickr.com/photos/32681890%40N06/30312293413/)의 진열장, [평양 제설 작업](https://www.newsis.com/view/NISI20191222_0015921989)의 작업복을 참고했다. 금골1동에서 이 점포와 매대의 위치는 확인되지 않았다. 간판, 소품과 등장인물의 동작은 게임을 위해 만들었다.
+
+The street and district follow OpenStreetMap. Figure 6 of the 38 North article shows the change from smaller houses to longer blocks. The thirteen building placements, façade details, thresholds and hours are interpretations. Shop contents, stall fabric and work clothing draw on photos from other cities. Only original geometry and procedural textures ship with the game.
+
 <a id="rajin-shore-homes"></a>
 
 ### 라진 어촌길 / Rajin Fishing Village Lane

@@ -12,6 +12,13 @@ function eligible(current,t){
   return flight.elapsed>=closes?current(t,(flight.start+period)*1000):flight;
 }
 
+// After the clock check at the counter, the printed departure is
+// eligible. Read its own slot once, including any live route changes,
+// instead of first scheduling the flight whose gate already closed.
+function bagFlight(current,t,cutoff){
+  return Number.isFinite(cutoff)?current(t,cutoff-closes*1000):eligible(current,t);
+}
+
 // A local claim receipt, not a reservation. Keep the six digits and
 // offline numbering without putting the crew identifier on the pass.
 function claimTag(flight,traveller){
@@ -69,7 +76,7 @@ export function regionalCheckIn(time) {
       if(drop){
         if(!pass)toast(tr('먼저 입구의 셀프 수속 기기에서 탑승권을 받으세요.'));
         else if(pass.tag){
-          if(!matches(eligible(current,t)))return missed(toast);
+          if(!matches(bagFlight(current,t,time&&cutoff)))return missed(toast);
           toast(tr('수하물표 {0}').replace('{0}',pass.tag));
         }
         else toast(tr('가방을 부치려면 잠시 멈춰 주세요.'));
@@ -77,6 +84,12 @@ export function regionalCheckIn(time) {
         // A fresh approach after closure starts a new dwell. Settle the
         // old ticket now so the next frame cannot cancel this scan.
         began=time?.now();
+        // The whole dwell may fit in a previous slot after clock sync.
+        // Do not replace a future ticket, even for the same destination.
+        if(pass && began<cutoff-period*1000){
+          held=dwell;
+          return toast(tr('탑승 준비 중'));
+        }
         const expired=pass&&began>=cutoff;
         if(expired&&pass.tag)missed(toast);
         else{
@@ -89,7 +102,7 @@ export function regionalCheckIn(time) {
     held+=Math.min(.2,dt);
     if(held+1e-9<dwell)return;
     held=dwell;
-    const flight=eligible(current,t);
+    const flight=drop?bagFlight(current,t,time&&cutoff):eligible(current,t);
     if(drop){
       if(!matches(flight)){
         pass=undefined;
@@ -122,6 +135,12 @@ export function regionalCheckIn(time) {
   }
   function validate(flight,toast){
     if(!pass || matches(flight))return true;
+    // The previous gate can reopen while the passenger is in security.
+    // Keep the printed seat and claim receipt for the booked departure.
+    if(flight.slot<pass.slot){
+      toast(tr('탑승 준비 중'));
+      return false;
+    }
     // On a slot rollover or live schedule update, only a flight to the
     // same destination can accept this passenger without a new approach.
     if(pass.to!==flight.dest.code){

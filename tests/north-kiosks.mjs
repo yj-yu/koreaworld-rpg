@@ -52,6 +52,10 @@ import { routes as teaPaths } from '../public/app-ext/north-tungam-trail.js';
 import { insam } from '../public/app-ext/north-world.js';
 import { createScenery as insamPlot } from '../public/app-ext/north-insam-plot.js';
 import { ways as insamWays } from '../public/app-ext/north-insam-footway.js';
+import { kumgol } from '../public/app-ext/north-world.js';
+import { createScenery as kumgolSlope } from '../public/app-ext/north-kumgol-slope.js';
+import { lots as kumgolLots, rise as kumgolRise } from '../public/app-ext/north-kumgol-blocks.js';
+import { flight as kumgolSteps } from '../public/app-ext/north-kumgol-stairs.js';
 import { createScenery as riverside } from '../public/app-ext/north-kimchaek-river.js';
 import { createScenery as tiledHomes } from '../public/app-ext/north-kimchaek-lane.js';
 import { createScenery as beach } from '../public/app-ext/north-beach.js';
@@ -227,6 +231,7 @@ try{
   points.push([onjong.x,onjong.z],[onjong.x-90,onjong.z-20],[onjong.x+80,onjong.z+60]);
   points.push([tungam.x,tungam.z],[tungam.x-90,tungam.z-20],[tungam.x+80,tungam.z+60]);
   points.push([insam.x,insam.z],[insam.x-90,insam.z-20],[insam.x+80,insam.z+60]);
+  points.push([kumgol.x,kumgol.z],[kumgol.x-70,kumgol.z-180],[kumgol.x+178,kumgol.z+60]);
   points.push([washingStones.x,washingStones.z],[tiledLane.x,tiledLane.z]);
   const stationCourt=world.north.sites.find(p=>p.key==='namphoStation');
   const stationWalk=world.north.sites.find(p=>p.key==='namphoStreet');
@@ -5261,6 +5266,102 @@ try{
       assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
       assert.equal(foot(X,Z),undefined);
       console.log('[PASS] Kaesong ginseng, field paths, roots, berries, leaf colours and release',tris,'triangles',bytes,'bytes');
+    }finally{
+      if(old===undefined)delete globalThis.__game;else globalThis.__game=old;
+      if(media===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=media;
+    }
+  }
+  // Check all thirteen entrances against real streets and elevations.
+  {
+    const n=world.north,place=n.places.find(p=>p.name==='단천시 금골1동 비탈길 (위치 추정)');
+    assert.equal(place?.en,'Kumgol 1-dong hillside, Tanchon (approximate location)');
+    const [X,Z,yaw]=n.view(place.name,place.x,place.z);
+    assert.ok(Math.hypot(X-162196.58447,Z+373096.94356)<.08);
+    assert.ok(Math.cos(Math.atan2(13.43872,14.22358)+yaw)>.999);
+    const {x,z}=kumgol;
+    const pos={x:X,z:Z},weather={mode:'clear'};
+    const old=globalThis.__game,media=globalThis.matchMedia,pref={matches:false};
+    globalThis.__game={weather,clockH:()=>12};
+    globalThis.matchMedia=()=>pref;
+    try{
+      const row=kumgolSlope({T,scene,collider,sites:[kumgol],terrain:n.terrain});
+      await row.ready;
+      const still=scene.getObjectByName('KP Kumgol terraces'),team=scene.getObjectByName('KP Kumgol street');
+      assert.ok(still&&team&&!team.visible);
+      const bed=measure(still,true,false,true),move=measure(team,false,false,true);
+      const tris=bed.tris+move.tris,bytes=bed.bytes+move.bytes+Math.ceil(128*64*16/3);
+      assert.ok(tris<=49100&&bytes<1880000);
+      const g=still.geometry,foot=row.surface.floor;
+      const count=collider.extra.length;
+      const step=(ms,k='summer',hour=12,p=pos)=>{
+        row.watch(()=>({k}),hour,p);row.frame(ms,p,hour);
+      };
+      function clear(x,z){
+        const h=foot(x,z)??surfaceAt(x,z);
+        assert.ok(h>=surfaceAt(x,z)-.016);
+        assert.ok(!collider.push({x,z},.379,h+.453),[x,z].join(','));
+        return h;
+      }
+      clear(X,Z);
+      assert.ok(g.index.array instanceof Uint16Array&&g.attributes.position.count<65535);
+      const a=kumgol.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+      const pt=(u,v)=>[x+u*c-v*s,z+v*c+u*s];
+      const level=(u,v)=>heightAt(...pt(u,v))-kumgol.y;
+      assert.equal(kumgolLots.length,13);
+      for(const [i,lot]of kumgolLots.entries()){
+        const f=kumgolSteps(kumgolRise(lot,i,level),level);
+        const {u,z:v,end}=f;
+        let prev;
+        for(let j=0;j<=111;j++){
+          const h=clear(...pt(u,v+(end+1.169)*(1-j/111)));
+          assert.ok(Math.abs(h-(prev??h))<.185);
+          prev=h;
+        }
+      }
+      const bones=Object.fromEntries(team.skeleton.bones.map(b=>[b.name,b]));
+      const point=id=>new T.Vector3().applyMatrix4(bones[id].matrixWorld);
+      step(291);
+      assert.ok(team.visible);
+      const cut=g.drawRange.count;
+      const buf=point('1/broom');
+      assert.ok(cut<g.index.count&&collider.extra.length===count+1);
+      step(1142);
+      assert.ok(buf.distanceTo(point('1/broom'))>.46);
+      assert.ok(point('0/cup').distanceTo(point('0/hand1'))<.09);
+      pref.matches=true;
+      step(1511);
+      const cup=point('0/cup');
+      step(1721);
+      assert.ok(cup.equals(point('0/cup')));
+      pref.matches=false;
+      weather.mode='snow';
+      step(1934);
+      assert.ok(team.visible&&g.drawRange.count===g.index.count);
+      weather.mode='storm';
+      step(2113);
+      assert.ok(!team.visible&&collider.extra.length===count);
+      weather.mode='clear';
+      step(2447,'bare',22);
+      assert.ok(g.drawRange.count===g.index.count&&still.material.emissiveIntensity>0);
+      assert.ok(!team.visible);
+      step(2663,'spring',7.95);
+      assert.ok(!team.visible&&g.drawRange.count===cut&&!still.material.emissiveIntensity);
+      step(2982,'spring',8);
+      assert.ok(team.visible);
+      step(3678,'autumn',17);
+      assert.ok(!team.visible);
+      step(3811,'summer',12,{x:x-185,z});
+      assert.ok(!team.visible);
+      step(4000);
+      assert.ok(team.visible);
+      let lampsGone=false;
+      still.material.emissiveMap.addEventListener('dispose',()=>{lampsGone=true;});
+      row.dispose();row.dispose();
+      assert.ok(lampsGone);
+      assert.equal(bed.getReleased(),3);assert.equal(move.getReleased(),2);
+      assert.equal(scene.children.length,0);assert.equal(collider.extra.length,base);
+      assert.equal(foot(162204.802,-373106.50422),undefined);
+      console.log('[PASS] Kumgol stairs, cloth and broom, snow, lights and release',tris,'triangles',bytes,'bytes');
     }finally{
       if(old===undefined)delete globalThis.__game;else globalThis.__game=old;
       if(media===undefined)delete globalThis.matchMedia;else globalThis.matchMedia=media;
