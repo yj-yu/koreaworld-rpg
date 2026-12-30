@@ -77,9 +77,11 @@ function ranges(previous, next) {
   return spans;
 }
 
-function installerName(version, platform, arch) {
+function installerName(version, platform, arch, format) {
   if (platform === 'win32' && arch === 'x64') return 'KO-OP-' + version + '-win-x64.exe';
-  if (platform === 'darwin' && ['arm64', 'x64'].includes(arch)) return 'KO-OP-' + version + '-mac-universal.dmg';
+  if (platform === 'darwin' && ['arm64', 'x64'].includes(arch)) {
+    return 'KO-OP-' + version + '-mac-universal.' + (format === 'zip' ? 'zip' : 'dmg');
+  }
 }
 
 async function writeIndex(file) {
@@ -89,9 +91,14 @@ async function writeIndex(file) {
   console.log(path.basename(file), index.size, index.sha256, index.blocks.length, 'blocks');
 }
 
-if (require.main === module) {
-  const name = installerName(require('./package.json').version, process.platform, process.arch);
-  writeIndex(process.argv[2] || path.join('release', name)).catch(error => { console.error(error); process.exitCode = 1; });
+async function writeBuilt() {
+  if (process.argv[2]) return writeIndex(process.argv[2]);
+  const version = require('./package.json').version;
+  for (const format of process.platform === 'darwin' ? ['dmg', 'zip'] : ['exe']) {
+    await writeIndex(path.join('release', installerName(version, process.platform, process.arch, format)));
+  }
 }
+
+if (require.main === module) writeBuilt().catch(error => { console.error(error); process.exitCode = 1; });
 
 module.exports = { indexFile, validIndex, ranges, installerName, limit };

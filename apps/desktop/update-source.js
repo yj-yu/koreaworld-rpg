@@ -37,6 +37,17 @@ function releaseFor(rows, current, platform, arch) {
       return { name:filename, size:item.size, hash:item.digest.slice(7),
         url:'https://github.com/' + repo + '/releases/download/' + tag + '/' + filename };
     }
+    // Repacking a disk image can move nearly all compressed sectors. The
+    // universal ZIP already ships the same app with each file compressed
+    // separately. Prefer it for updates when its matching index is present.
+    if (platform === 'darwin') {
+      const zip = installerName(version, platform, arch, 'zip');
+      const setup = asset(zip, limit), index = asset(zip + '.blocks.json', 3 * MiB);
+      if (setup && index) {
+        found = { version, setup, index };
+        continue;
+      }
+    }
     const setup = asset(name, limit);
     if (row.assets.some(a => a?.name === name)) {
       found = { version, setup, index:asset(name + '.blocks.json', 3 * MiB) };
@@ -109,9 +120,9 @@ async function verified(file, setup, signal) {
   return await savedBytes(file) === setup.size && await sha256(file, signal) === setup.hash;
 }
 
-async function seedFile(options, chosen) {
+async function seedFile(options, chosen, setup) {
   const { dir, downloads, current, platform, arch } = options;
-  const name = installerName(current, platform, arch);
+  const name = installerName(current, platform, arch, path.extname(setup.name).slice(1));
   const paths = chosen ? [chosen] : [path.join(dir, name), path.join(downloads, name)];
   for (const file of paths) {
     const stat = await fs.lstat(file).catch(() => null);
@@ -128,7 +139,7 @@ async function prepare(request, options, release, signal, chosen) {
   const offset = saved <= setup.size && chosen !== false ? saved : 0;
   const plan = { file, part, offset, receive:setup.size - offset };
   if (index && plan.receive > index.size && chosen !== false) {
-    const source = await seedFile(options, chosen);
+    const source = await seedFile(options, chosen, setup);
     if (!source) plan.canChoose = true;
     else try {
       const r = await request(index.url, { signal:AbortSignal.any([signal, AbortSignal.timeout(15000)]) });
@@ -162,7 +173,8 @@ async function space(dir, setup, plan, platform) {
 async function tidy({ dir, current, platform, arch }, part) {
   for (const name of await fs.readdir(dir)) {
     const version = /^KO-OP-([0-9.]+)-/.exec(name)?.[1];
-    if ((version && newer(current, version) && installerName(version, platform, arch) === name) ||
+    const format = path.extname(name).slice(1);
+    if ((version && newer(current, version) && installerName(version, platform, arch, format) === name) ||
         (part && /^[a-f0-9]{64}\.part$/.test(name) && path.basename(part) !== name)) {
       await fs.unlink(path.join(dir, name)).catch(() => {});
     }

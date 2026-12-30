@@ -35,24 +35,30 @@ function desktopUpdates({ app, dialog, shell, game, ko, changed, platform = proc
   async function install(file, setup, signal) {
     set('ready');
     const windows = platform === 'win32';
+    const zip = platform === 'darwin' && setup.name.endsWith('.zip');
     const button = windows ? t('종료하고 설치', 'Quit and install') : t('설치 파일 열기', 'Open disk image');
-    const choice = await ask(t('설치 준비 완료', 'Ready to install') + '   ' + version,
+    const reveal = zip ? t('Finder에서 보기', 'Show in Finder') : t('폴더에서 보기', 'Show in folder');
+    const detail = zip ?
+      t('Finder에서 ZIP을 열고 게임을 종료하세요. 압축을 푼 KO-OP을 응용 프로그램으로 옮겨 교체하세요. ZIP은 다음 업데이트에 다시 씁니다.',
+        'Open the ZIP in Finder and quit the game. Move the extracted KO-OP into Applications and replace the old app. Keep the ZIP for the next update.') :
       windows ? t('진행 내용을 저장했는지 확인하세요. 설치를 시작하면 게임이 종료됩니다.',
         'Save your progress first. Starting setup closes the game.') :
         t('다운로드한 디스크 이미지를 열고 게임을 종료한 뒤 응용 프로그램의 KO-OP을 교체하세요.',
-          'Open the disk image, quit the game and replace KO-OP in Applications.'),
-      [button, t('폴더에서 보기', 'Show in folder'), later]);
-    if (choice !== 0 && choice !== 1) return;
+          'Open the disk image, quit the game and replace KO-OP in Applications.');
+    const choice = await ask(t('설치 준비 완료', 'Ready to install') + '   ' + version, detail,
+      zip ? [reveal, later] : [button, reveal, later]);
+    if (choice !== 0 && (zip || choice !== 1)) return;
     if (!await verified(file, setup, signal)) throw Error('integrity');
     signal.throwIfAborted();
     if (recording || !win() || closed) return;
-    if (choice === 1) return shell.showItemInFolder(file);
+    if (zip || choice === 1) return shell.showItemInFolder(file);
     if (await shell.openPath(file)) throw Error('open');
     if (windows) app.quit();
   }
 
   async function offer(release, signal) {
     const { setup } = release;
+    const zip = platform === 'darwin' && setup.name.endsWith('.zip');
     let chosen;
     while (true) {
       signal.throwIfAborted();
@@ -60,7 +66,7 @@ function desktopUpdates({ app, dialog, shell, game, ko, changed, platform = proc
       signal.throwIfAborted();
       if (plan.ready) return install(plan.file, setup, signal);
       const size = mb(plan.receive);
-      const details = [t('설치 파일 ', 'Installer ') + mb(setup.size)];
+      const details = [(zip ? 'Mac ZIP ' : t('설치 파일 ', 'Installer ')) + mb(setup.size)];
       if (plan.reuse) details.push(t('이전 파일에서 재사용 ', 'Reuse from disk ') + mb(plan.reuse));
       if (plan.offset) details.push(t('이미 준비됨 ', 'Already staged ') + mb(plan.offset));
       if (chosen === false) details.push(t('서버가 구간 요청을 지원하지 않아 전체 파일을 받아야 합니다.',
@@ -70,12 +76,12 @@ function desktopUpdates({ app, dialog, shell, game, ko, changed, platform = proc
       details.push(t('게임 중에도 받을 수 있습니다. 설치할 때 다시 확인합니다.',
         'Keep playing while it downloads. Installation needs your confirmation.'));
       const buttons = [t('받기 ', 'Download ') + size];
-      if (plan.canChoose) buttons.push(t('이전 설치 파일 선택', 'Choose old installer'));
+      if (plan.canChoose) buttons.push(zip ? t('이전 Mac ZIP 선택', 'Choose old Mac ZIP') : t('이전 설치 파일 선택', 'Choose old installer'));
       buttons.push(later);
       const choice = await ask('KO-OP   ' + current + ' → ' + version, details.join('\n'), buttons);
       if (choice === 1 && plan.canChoose) {
         const result = await dialog.showOpenDialog(win(), { properties:['openFile'],
-          filters:[{ name:'KO-OP', extensions:[platform === 'win32' ? 'exe' : 'dmg'] }] });
+          filters:[{ name:'KO-OP', extensions:[path.extname(setup.name).slice(1)] }] });
         if (result.canceled || !result.filePaths[0]) return;
         chosen = result.filePaths[0];
         continue;

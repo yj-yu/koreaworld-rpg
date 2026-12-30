@@ -188,6 +188,42 @@ try {
     await fs.unlink(file);
   }
   console.log('[PASS] Korean and English menu, recording priority, explicit consent and verified setup handoff');
+
+  // Only the indexed universal ZIP has priority over the traditional DMG.
+  // A Mac user opens the verified file in Finder to move the app by hand.
+  const zipName = v => installerName(v,'darwin','arm64','zip');
+  const zip = zipName('1.6.18');
+  const macRelease = () => releaseFor([mac],'1.6.9','darwin','arm64');
+  mac.assets.push(asset(zip,target));
+  assert.ok(macRelease().setup.name.endsWith('.dmg'));
+  mac.assets.push(asset(zip+'.blocks.json',map));
+  assert.equal(macRelease().setup.name,zip);
+  const oldZip = path.join(downloads,zipName('1.6.9'));
+  await fs.copyFile(seed,oldZip);
+  const zipPlan = await prepare(()=>new Response(map),{...options,platform:'darwin',arch:'arm64'},macRelease(),ok);
+  assert.equal(zipPlan.source,oldZip);
+  assert.equal(zipPlan.receive,plan.receive);
+  await fs.writeFile(zipPlan.file,target);
+  for (const ko of [true,false]) {
+    const w = { isDestroyed:()=>false };
+    let reveal = 0, choice = 1;
+    const updates = desktopUpdates({ ko, platform:'darwin', arch:'arm64', changed(){}, game:()=>w,
+      app:{ getPath:n=>n==='userData'?root:downloads, getVersion:()=>options.current, hasSingleInstanceLock:()=>true },
+      request:()=>json([mac]), shell:{showItemInFolder:f=>{assert.equal(f,zipPlan.file);reveal++;}},
+      dialog:{ showMessageBox:async (_,spec)=>{
+        assert.match(spec.detail,/Finder/);
+        assert.equal(/[가-힣]/.test(spec.detail),ko);
+        return { response:choice };
+      } },
+    });
+    await updates.menu[0].click();
+    assert.equal(reveal,0);
+    choice=0;
+    await updates.menu[0].click();
+    assert.equal(reveal,1);
+    updates.close();
+  }
+  console.log('[PASS] Mac indexed ZIP priority, DMG fallback, ZIP reuse and explicit Finder handoff');
 } finally {
   await fs.rm(root,{recursive:true,force:true});
 }
