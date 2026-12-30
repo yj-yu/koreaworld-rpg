@@ -159,7 +159,9 @@ Real departures, grades, adult fares and trip minutes of 234 coach terminal pair
 
 시간표의 매일 항목 5,027건 중 기점 시각과 횟수가 일치하는 5,007건만 노선 파일의 선택 열에 보존합니다. 11번째 열은 기점 첫차, 막차, 일일 운행 횟수입니다. 기존 10개 열은 유지합니다. 평일, 토요일, 일요일과 공휴일 예외가 우선하며 같은 요일 정보가 충돌하면 매일 값을 쓰지 않습니다. 자정을 넘는 막차는 24시 이후로 적습니다. 종점 출발 시각을 역방향이나 기점 운행에 더하지 않습니다.
 
-시군, 번호, 기점과 종점의 순서, 정류장 ID와 명칭 및 좌표를 대조합니다. 같은 구간에 파생 번호나 중복 후보가 있으면 제외합니다. 결과는 21개 군과 5개 시의 기존 541개 노선입니다. 원본의 dailyId는 공단 노선 ID이며 휴대폰이나 교통 타일에는 넣지 않습니다. 하루 한두 번 운행하는 444개 노선은 기점 시각만 배열로 저장합니다. 나머지 97개 노선의 중간 회차는 보간값입니다. 정류장 순서는 여전히 추정이므로 정류장 사이 시각이나 환승을 보장하지 않습니다.
+시군, 번호, 기점과 종점의 순서, 정류장 ID와 명칭 및 좌표를 대조합니다. 같은 구간에 파생 번호가 있으면 원칙적으로 제외합니다. 의성군에서는 전체 지선 번호가 양쪽 원장에 각각 한 번만 나오고 양끝 공단 정류장까지 일치하는 24개 노선에 한해 하루 한두 번의 기점 시각을 복원합니다. 요일별 예외나 중복 후보가 있으면 이 방식으로 복원하지 않습니다.
+
+21개 군과 5개 시의 756개 노선에 공단 노선 ID를 dailyId로 기록합니다. 이 ID는 휴대폰이나 교통 타일에 넣지 않습니다. 하루 한두 번 운행하는 633개 노선은 기점 시각만 배열로 저장합니다. 나머지 123개 노선의 중간 회차는 보간값입니다. 정류장 순서는 여전히 추정이므로 정류장 사이 시각이나 환승을 보장하지 않습니다. 울진에서 호산으로 가는 12번은 시군 자료를 만들 때 기점과 시각을 바로잡으므로 이 집계에 포함하지 않습니다.
 
 갱신 시 파일 기준일과 이용조건을 확인하고 포털 수정일이 달라지면 기존 출처도 함께 검토합니다. 다른 지역 원본을 다시 만들 때도 시군별 입력을 만든 뒤 아래 순서로 적용합니다.
 
@@ -176,7 +178,7 @@ node tests/bus-daily-calendar.mjs
 node tests/bus-daily-services.mjs
 ```
 
-The 2026-07-16 timetable file was updated on the portal on 2026-07-22. Use the commands above to refresh origin clocks after municipal imports. The optional eleventh TSV column holds the daily origin window and count. Explicit day overrides take precedence. The 541 matched lines still have estimated stop order and 97 use interpolated intermediate runs. No reverse trip or new connection is inferred.
+The 2026-07-16 timetable file was updated on the portal on 2026-07-22. Use the commands above to refresh origin clocks after municipal imports. The optional eleventh TSV column holds the daily origin window and count. Explicit day overrides take precedence. The 756 lines tagged with dailyId still have estimated stop order. Of these, 633 have one or two departures and 123 use interpolated intermediate runs. The count includes 24 Uiseong branches with unique full route numbers and matching national platforms at both ends. It excludes the Uljin to Hosan service corrected during the municipal import. No reverse trip or new connection is inferred.
 
 ### 고흥군과 영암군의 휴일 운행
 
