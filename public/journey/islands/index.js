@@ -304,20 +304,21 @@ export function mount(root, ctx) {
     }
     title(t('출발 선착장'));
     const choices = close.length ? close.map(q => q.id) : Object.keys(piers);
-    select(choices.map(id => [id, name(id)]), origin, t('출발 선착장'), id => {
+    function selectOrigin(id) {
       if (!current()) return;
       origin = id;
       direct = freight = false;
       dest = null;
       draw();
-    });
+    }
+    select(choices.map(id => [id, name(id)]), origin, t('출발 선착장'), selectOrigin);
     const away = close.find(q => q.id === origin);
     if (away) note(t('선착장까지 직선거리') + ' ' + (away.metres < 1000
       ? Math.round(away.metres) + ' m' : (away.metres / 1000).toFixed(1) + ' km'));
     if (here !== origin) {
       button(t('출발지 길 안내'), () => current() && navigate(from, true));
       if (!piers[from].island && !s.trip) button(t('출발 항구로 빠른 이동'), () => current() && travel(from));
-      if (here) button(t('현재 선착장 선택'), () => { if (current()) { origin = here; draw(); } });
+      if (here) button(t('현재 선착장 선택'), () => selectOrigin(here));
     } else if (!s.trip && (!s.visits[origin] || ctx.isNext?.('islands', origin))) {
       button(t(s.visits[origin] ? '현재 선착장 방문 확인' : '방문 도장 찍기'),
         () => current() && act({ type: 'visit', pier: origin }, '도착을 기록했어요.'));
@@ -408,10 +409,14 @@ export function mount(root, ctx) {
         freight = !!intent.cargo;
       }
     }
-    if (!origin && s.plan) {
-      origin = s.plan.stops[s.plan.index];
-      dest = s.plan.stops.at(-1);
-      freight = !!s.plan.freight;
+    if (!origin) {
+      // A rescue or a stale write can clear the plan in another panel.
+      direct = false;
+      freight = !!s.plan?.freight;
+      if (s.plan) {
+        origin = s.plan.stops[s.plan.index];
+        dest = s.plan.stops.at(-1);
+      }
     }
     // Reuse the sorted distances when it also determines the default pier.
     let close;
