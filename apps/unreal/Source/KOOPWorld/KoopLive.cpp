@@ -48,6 +48,9 @@
 namespace KoopLiveInternal
 {
 using FJsonLink = TSharedPtr<FJsonObject>;
+static TAutoConsoleVariable<int32> TileLookahead(
+    TEXT("r.KOOP.TileLookahead"),1,
+    TEXT("In cinematic mode, read one more batch while the current one uploads. 0 serializes reads."));
 static TAutoConsoleVariable<float> StreetDistance(
     TEXT("r.KOOP.StreetLightDistance"),120.f,
     TEXT("Street lighting radius in metres. 0 keeps the lenses only."));
@@ -160,6 +163,7 @@ struct FPendingRegion
     TArray<FStreetHead> Streets;
     TArray<FSiteInstances> Props;
     double ReadSeconds=0.;
+    bool bPrefetched=false;
 };
 using FIncoming = TSharedPtr<FPendingRegion, ESPMode::ThreadSafe>;
 
@@ -365,7 +369,7 @@ struct FTileUpload
     TSharedPtr<FStreamableHandle> Art;
     KoopScenery::UploadCursor Cursor;
     double Started=0., MaxSlice=0.;
-    int32 Ticks=0;
+    int32 Ticks=0, Rebases=0;
 };
 
 bool JsonVector(const FJsonLink& Obj, const TCHAR* Name, FVector& Output)
@@ -538,7 +542,8 @@ struct FKoopLiveView
     uint32 LookX = 0, LookY = 0;
     float FractionX = 0, FractionY = 0;
     uint32 Session = 0, Sequence = 0, Last = 0, Mask = 0;
-    double ScanAt = 0, KeyAt = 0, Seen = 0;
+    KoopScenery::ReadWindow Reads;
+    double KeyAt = 0, Seen = 0;
     bool bCompanion = false;
     uint32 GameRequest = 0, ViewRequest = 0;
     double ViewAt = 0;
@@ -674,7 +679,7 @@ struct FKoopLiveView
         CancelUpload();
         BatchReady.Reset();
         NextRegion = 0;
-        ScanAt = 0;
+        Reads = {};
         bInside = false;
         bCutaway = false;
     }
@@ -949,6 +954,66 @@ struct FKoopLiveView
             if (!Spot->IsRegistered()) Spot->RegisterComponent();
         }
     }
+    bool HasStaging() const { return Upload.IsValid() || NextRegion<BatchReady.Num(); }
+    bool Wanted(const FPendingRegion& Item) const
+    {
+        const auto* Previous=Loaded.Find(Item.Key);
+        return Range.Offer(Centre.X,Centre.Y,Item.Key.X,Item.Key.Y,Item.Level,
+                           Previous ? Previous->Level : KoopScenery::Empty);
+    }
+    void ReorderBatch()
+    {
+        // Consumed slots have already been moved into Upload. Keep only
+        // decoded cells that could still improve the new neighbourhood.
+        BatchReady.RemoveAll([this](const FIncoming& Item){return !Item || !Wanted(*Item);});
+        NextRegion=0;
+        const auto Rank=[this](const FIncoming& Item)
+        {
+            return KoopScenery::Range::Rank(Centre.X,Centre.Y,Item->Key.X,Item->Key.Y,Item->Level);
+        };
+        BatchReady.Sort([&](const FIncoming& A,const FIncoming& B){return Rank(A)<Rank(B);});
+    }
+    void RebaseStaging()
+    {
+        Reads.Moved();
+        if (Upload.IsValid())
+        {
+            if (!Wanted(*Upload)) CancelUpload();
+            else
+            {
+                // The unregistered terrain gets its offset at commit. Hidden
+                // props created on earlier ticks must move with the new origin.
+                TileUpload.Prepared.Move(FrameOffset(Upload->Key,Centre));
+                ++TileUpload.Rebases;
+            }
+        }
+        ReorderBatch();
+    }
+    void RequestBatch(double Now)
+    {
+        const bool bAhead=HasStaging();
+        if (!Reads.CanRead(Now,Reading.IsValid(),bAhead,bCinematic && TileLookahead.GetValueOnGameThread()>0)) return;
+        TMap<FIntPoint,int32> Resident;
+        Resident.Reserve(Loaded.Num()+BatchReady.Num()+1);
+        for (const auto& Pair : Loaded) Resident.Add(Pair.Key,Pair.Value.Level);
+        // Pending data is already owned. Do not issue a second disk read
+        // for a tile just because its scene objects are not yet visible.
+        if (Upload) Resident.Add(Upload->Key,Upload->Level);
+        for (int32 I=NextRegion; I<BatchReady.Num(); ++I)
+            Resident.Add(BatchReady[I]->Key,BatchReady[I]->Level);
+        Reads.Full=Range.Covered(Centre.X,Centre.Y,Resident.Num(),
+            [&](int X,int Y){return Resident.FindRef(FIntPoint(X,Y));});
+        if (Reads.Full) return;
+        Reads.East=Centre.X;
+        Reads.South=Centre.Y;
+        Reading=Async(EAsyncExecution::ThreadPool,
+            [Root=Folder,Origin=Centre,Limits=Range,Current=MoveTemp(Resident),bAhead]()
+            {
+                auto Batch=FindRegions(Root,Origin,Limits,Current);
+                for (auto& Item : Batch) Item->bPrefetched=bAhead;
+                return Batch;
+            });
+    }
     void Stream(AKoopController* Owner, double Now)
     {
         if (bCutaway) return;
@@ -974,21 +1039,21 @@ struct FKoopLiveView
             Room = Mesh;
             return;
         }
-        if (Reading.IsValid() && Reading.IsReady())
+        if (!HasStaging() && Reading.IsValid() && Reading.IsReady())
         {
             BatchReady = Reading.Get();
             Reading = TFuture<FSceneryBatch>();
             NextRegion = 0;
-            if (BatchReady.IsEmpty()) ScanAt = Now + .12;
+            if (!Reads.Matches(Centre.X,Centre.Y)) ReorderBatch();
+            Reads.Completed(Now,Centre.X,Centre.Y,BatchReady.IsEmpty());
         }
         const double Until = FPlatformTime::Seconds() + .002;
-        while (Upload.IsValid() || NextRegion<BatchReady.Num())
+        if (HasStaging()) RequestBatch(Now);
+        while (HasStaging())
         {
             if (!Upload.IsValid()) Upload=MoveTemp(BatchReady[NextRegion++]);
             const auto Key=Upload->Key;
-            const auto* Previous=Loaded.Find(Key);
-            if (!Range.Offer(Centre.X,Centre.Y,Key.X,Key.Y,Upload->Level,
-                             Previous ? Previous->Level : KoopScenery::Empty))
+            if (!Wanted(*Upload))
             {
                 CancelUpload();
                 continue;
@@ -1036,6 +1101,7 @@ struct FKoopLiveView
             Entry.Level=Upload->Level;
             Entry.Mesh=Staging;
             Entry.Streets=MoveTemp(Upload->Streets);
+            if (Entry.Level==KoopScenery::Streets || bRemovedEdge) StreetAt=0;
             Entry.Ground=Upload->Ground;
             if (Entry.Ground.IsValid() && !Entry.Ground->Fine) Relief(Key);
             Staging->SetWorldLocation(Offset);
@@ -1047,25 +1113,18 @@ struct FKoopLiveView
             if (bCinematic && Entry.Level==KoopScenery::Streets)
             {
                 const double End=FPlatformTime::Seconds();
-                UE_LOG(LogTemp,Display,TEXT("KOOP_TILE readMs=%.3f stageMs=%.3f peakMs=%.3f ticks=%d groups=%d"),
+                UE_LOG(LogTemp,Display,TEXT("KOOP_TILE readMs=%.3f stageMs=%.3f peakMs=%.3f ticks=%d groups=%d prefetched=%d rebases=%d"),
                     Upload->ReadSeconds*1000.,(End-TileUpload.Started)*1000.,
-                    FMath::Max(TileUpload.MaxSlice,End-TickStart)*1000.,TileUpload.Ticks,Upload->Props.Num());
+                    FMath::Max(TileUpload.MaxSlice,End-TickStart)*1000.,TileUpload.Ticks,Upload->Props.Num(),
+                    Upload->bPrefetched ? 1 : 0,TileUpload.Rebases);
             }
             TileUpload={};
             Upload.Reset();
             if (FPlatformTime::Seconds()>=Until) return;
         }
-        if (Reading.IsValid() || Now<ScanAt) return;
         BatchReady.Reset();
         NextRegion=0;
-        TMap<FIntPoint,int32> Resident;
-        Resident.Reserve(Loaded.Num());
-        for (const auto& Pair : Loaded) Resident.Add(Pair.Key,Pair.Value.Level);
-        Reading=Async(EAsyncExecution::ThreadPool,
-            [Root=Folder,Origin=Centre,Limits=Range,Current=MoveTemp(Resident)]()
-            {
-                return FindRegions(Root,Origin,Limits,Current);
-            });
+        RequestBatch(Now);
     }
 };
 
@@ -1686,10 +1745,6 @@ void AKoopController::TickLocalGame()
             {
                 L.Centre = Centre;
                 L.StreetAt = 0;
-                L.ScanAt = 0;
-                L.CancelUpload();
-                L.BatchReady.Reset();
-                L.NextRegion=0;
                 TArray<FIntPoint> Removed;
                 for (auto It=L.Loaded.CreateIterator(); It; ++It)
                     if (L.Range.Wants(Centre.X,Centre.Y,It.Key().X,It.Key().Y,It.Value().Level,
@@ -1702,6 +1757,7 @@ void AKoopController::TickLocalGame()
                         It.RemoveCurrent();
                     }
                 for (const auto& Cell : Removed) L.JoinNeighbours(Cell);
+                L.RebaseStaging();
             }
             L.LightFocus = LivePoint(F.Player);
             APawn* Pawn = GetPawn();

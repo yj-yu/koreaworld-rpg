@@ -102,7 +102,9 @@ python3 BuildTools/prepare.py evaluate --profile cinematic
 
 비가 오는 부산 야간 예시에서 차에 올라 카메라를 한 바퀴 돌린다. 같은 교차로에서 저속으로 앞뒤로 움직이며 방향지시등, 브레이크등, 두 전조등이 함께 움직이는지 확인한다. `stat unit`과 `stat gpu`를 켜고 해상도와 경로를 유지한 채 그림자 상한만 바꿔 비교한다.
 
-실사 모드의 `KOOP_TILE` 로그에서 파일을 읽고 해석한 시간은 `readMs`, 표시 준비에 걸린 전체 시간은 `stageMs`, 한 틱에서 가장 오래 걸린 준비 시간은 `peakMs`다. `ticks`와 `groups`는 준비에 쓴 틱 수와 모델 그룹 수다. 프레임당 약 2 ms를 목표로 나눠 처리한다. 큰 부품 하나를 처리하거나 컴포넌트를 등록하는 동안에는 목표를 넘을 수 있다. 이 값과 실제 GPU 프레임 시간을 구분한다.
+시네마틱은 지형을 표시하는 동안 다음 묶음 하나를 미리 읽는다. 아직 표시하지 않은 타일도 중복 요청에서 제외한다. 타일 경계를 넘으면 준비 중인 지형과 건물 중 새 범위에 남는 것만 이어서 처리한다. 필요한 단계가 모두 준비되면 위치가 바뀔 때까지 폴더 검색을 멈춘다. 메모리가 빠듯하면 `r.KOOP.TileLookahead 0`으로 다음 읽기부터 순차 처리한다. 일반 설정은 순차 처리한다.
+
+실사 모드의 `KOOP_TILE` 로그에서 `prefetched=1`은 다른 묶음 준비 중 읽기를 요청했다는 뜻이고, `rebases`는 준비를 이어간 원점 이동 횟수다. 파일을 읽고 해석한 시간은 `readMs`, 표시 준비에 걸린 전체 시간은 `stageMs`, 한 틱에서 가장 오래 걸린 준비 시간은 `peakMs`다. `ticks`와 `groups`는 준비에 쓴 틱 수와 모델 그룹 수다. 프레임당 약 2 ms를 목표로 나눠 처리한다. 큰 부품 하나를 처리하거나 컴포넌트를 등록하는 동안에는 목표를 넘을 수 있다. 이 값과 실제 GPU 프레임 시간을 구분한다.
 
 ### 한 번에 기기 확인하기
 
@@ -209,7 +211,9 @@ Vehicle lighting follows the game's actor IDs, fitted lenses, weather and brake 
 
 In the rainy Busan example, take a car and orbit the camera. Drive slowly back and forth across the same junction. Check both headlights, indicators and brake lights against their vehicle. Use `stat unit` and `stat gpu` with the same resolution and route while changing only the shadow limits.
 
-For cinematic street uploads, `KOOP_TILE` reports file reading and parsing in `readMs`, elapsed preparation in `stageMs`, the largest game-thread slice in `peakMs`, and counts in `ticks` and `groups`. The 2 ms scheduling target is soft. A large section or final registration can exceed it. Measure actual GPU frame times separately.
+Cinematic mode reads at most one additional batch during an upload. Pending tiles count towards coverage. Crossing a tile boundary preserves eligible work and discards distant results. Scans pause once every required tier is present. For a lower memory peak, use `r.KOOP.TileLookahead 0` to serialize subsequent reads. Standard graphics already use sequential reads.
+
+For cinematic street uploads, `KOOP_TILE` marks reads requested during another upload with `prefetched=1`. The `rebases` counter records origin shifts that preserved the ongoing upload. The same log reports file reading and parsing in `readMs`, elapsed preparation in `stageMs`, the largest game-thread slice in `peakMs`, and counts in `ticks` and `groups`. The 2 ms scheduling target is soft. A large section or final registration can exceed it. Measure actual GPU frame times separately.
 
 ## Korea
 

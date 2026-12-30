@@ -128,6 +128,62 @@ int main(int Argc,char** Argv)
     static_assert(!Ultra.Offer(-41,449,5,-8,Streets,Empty));
     static_assert(!Ultra.Wants(0,0,0,std::numeric_limits<int>::min(),Streets));
     static_assert(Range::Rank(5,-8,5,-8,Vista)<Range::Rank(5,-8,5,-7,Streets));
+    // Saturated coverage can stop polling. The spare ring kept for an
+    // immediate return cannot mask even one missing or downgraded cell.
+    for (const auto Limits : {Inspect,Shared,Mini,Ultra,Range{14,3,8}})
+    {
+        const int R=std::max(Limits.Radius,Limits.Horizon);
+        std::map<std::pair<int,int>,int> Resident;
+        auto Full=[&]()
+        {
+            return Limits.Covered(5,-8,int(Resident.size()),[&](int X,int Y)
+            {
+                const auto It=Resident.find({X,Y});
+                return It==Resident.end() ? int(Empty) : It->second;
+            });
+        };
+        if (Full()) return 8;
+        for (int I=-R; I<=R; ++I)
+        for (int J=-R; J<=R; ++J)
+        {
+            const int D=std::max(std::abs(I),std::abs(J));
+            Resident[{5+I,-8+J}]=D<=Limits.Radius ? Streets : D<=Limits.Detail ? District : Vista;
+        }
+        if (!Full()) return 9;
+        Resident[{5+R+1,-8}]=Streets;
+        Resident.erase({5,-8});
+        if (Full()) return 10;
+        Resident[{5,-8}]=District;
+        if (Full()) return 11;
+        Resident[{5,-8}]=Streets;
+        if (!Full()) return 12;
+    }
+    int Lookups=0;
+    if (Range{1000,0,0}.Covered(0,0,1,[&](int,int){ ++Lookups; return Streets; }) || Lookups) return 13;
+    ReadWindow Reads;
+    if (Reads.CanRead(1,false,true,false) || !Reads.CanRead(1,false,true,true) ||
+        Reads.CanRead(1,true,true,true) || !Reads.CanRead(1,false,false,false)) return 14;
+    Reads.East=5;
+    Reads.South=-8;
+    Reads.Completed(1,5,-8,true);
+    if (Reads.CanRead(1.1,false,false,false) || !Reads.CanRead(1.13,false,false,false)) return 15;
+    Reads.Full=true;
+    if (Reads.CanRead(10,false,false,true)) return 16;
+    Reads.Moved();
+    Reads.Completed(10,183,267,true);
+    if (Reads.Matches(183,267) || !Reads.CanRead(10,false,false,false)) return 17;
+    // Rebase during upload. Keep the valid partial job and reject an
+    // out-of-range result, even if its disk read completed successfully.
+    UploadCursor Kept;
+    int Added=0;
+    auto Advance=[&]()
+    {
+        return Kept.Advance(3,4,true,[&](int){++Added;},[&](int){++Added;},[](){return true;});
+    };
+    for (int I=0; I<4; ++I) if (Advance()) return 18;
+    if (!Mini.Offer(6,-8,5,-8,Streets,District) || Mini.Offer(183,267,5,-8,Streets,Empty)) return 19;
+    for (int I=0; I<3; ++I) if (Advance()) return 20;
+    if (!Advance() || Added!=7) return 21;
     // Asset I/O may finish before, during or after a multi-frame upload.
     // Dropping an in-flight tile must reset both cursors on the next visit.
     for (int Delay : {0,1,5,50}) for (int Allowance : {1,2,8,100})

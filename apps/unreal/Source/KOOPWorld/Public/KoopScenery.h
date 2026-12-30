@@ -54,12 +54,51 @@ struct Range
     {
         return Wants(East,South,X,Y,Level) && (Level>Resident || !Wants(East,South,X,Y,Resident));
     }
+    // A retained edge or a lower tier cannot substitute for a missing street.
+    // Counts are a cheap rejection only. Scan no grid on sparse inspections.
+    template<class Lookup>
+    bool Covered(int East,int South,int Count,Lookup Resident) const
+    {
+        const int Far = Detail>Horizon ? Detail : Horizon;
+        const int Reach = Radius>Far ? Radius : Far;
+        const std::int64_t Width = 2LL*Reach+1;
+        if (Count<Width*Width) return false;
+        for (int Y=South-Reach; Y<=South+Reach; ++Y)
+        for (int X=East-Reach; X<=East+Reach; ++X)
+        {
+            const int Needed = Wants(East,South,X,Y,Streets) ? Streets :
+                               Wants(East,South,X,Y,District) ? District : Vista;
+            if (Resident(X,Y)!=Needed) return false;
+        }
+        return true;
+    }
     // Only rank cells inside the validated radius. Prioritise a complete
     // area near the eyes over a farther, partially decoded replacement.
     static constexpr std::int64_t Rank(int East,int South,int X,int Y,int Level)
     {
         const std::int64_t Dx=Distance(X,East), Dy=Distance(Y,South);
         return 4*(Dx*Dx+Dy*Dy)+Streets-Level;
+    }
+};
+
+// Single reader, one current batch and at most one prefetched batch.
+// Never replace a batch that is still supplying sections to the game thread.
+struct ReadWindow
+{
+    int East=0, South=0;
+    double RetryAt=0;
+    bool Full=false;
+
+    void Moved() { RetryAt=0; Full=false; }
+    bool Matches(int X,int Y) const { return X==East && Y==South; }
+    bool CanRead(double Now,bool InFlight,bool Staging,bool Ahead) const
+    {
+        return !Full && !InFlight && Now>=RetryAt && (!Staging || Ahead);
+    }
+    void Completed(double Now,int X,int Y,bool EmptyBatch)
+    {
+        // A stale miss must not delay the first lookup after a teleport.
+        RetryAt = EmptyBatch && Matches(X,Y) ? Now+.12 : 0.;
     }
 };
 }
