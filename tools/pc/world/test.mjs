@@ -1,7 +1,7 @@
 // Small offline contract cases. The larger real game and province sweeps
 // live in check.mjs and survey.mjs.
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { worldFrame } from './frame.mjs';
 import { streetCrowd } from './city.mjs';
 import { control } from './control.mjs';
-import { encodeFrame, frameSize, actorSize, inputState, keys, publish } from './protocol.mjs';
+import { encodeFrame, frameSize, actorSize, inputState, keys, publish, publishFrame } from './protocol.mjs';
 import { locate, manifest, targets, validTile } from './terrain.mjs';
 import { regionQueue,linkBudgets } from './link.mjs';
 import { companion,readyForView } from './companion.mjs';
@@ -189,6 +189,28 @@ assert.deepEqual(turns,[[-5,10],[10,10]]);
 // Keep the paused player's frame fresh without advancing time or trips.
 const idleDir = mkdtempSync(join(tmpdir(),'KOOP Idle '));
 try {
+  const target=join(idleDir,'Latest.kwf'), incoming=encodeFrame(frame,1,3);
+  publish(target,bytes);
+  const locks=['EBUSY','EPERM','EACCES'];
+  let attempts=0;
+  await publishFrame(target,incoming,(tmp,file)=>{
+    assert.equal(file,target);
+    assert.ok(readFileSync(file).equals(bytes) && readFileSync(tmp).equals(incoming));
+    const code=locks[attempts++];
+    if (code) throw Object.assign(Error('held by reader'),{code});
+    renameSync(tmp,file);
+  });
+  assert.equal(attempts,4);
+  assert.ok(readFileSync(target).equals(incoming));
+  for (const [code,count] of [['ENOSPC',1],['EPERM',7]]) {
+    attempts=0;
+    await assert.rejects(publishFrame(target,bytes,()=>{
+      ++attempts;
+      throw Object.assign(Error('swap failed'),{code});
+    }),{code});
+    assert.equal(attempts,count);
+    assert.ok(readFileSync(target).equals(incoming),'keep the last complete frame');
+  }
   let steps=0, seen=0, serial=0;
   const held=new Set();
   const local=control({keys:held,frame:()=>frame,step:n=>{ steps+=n; return frame; }},idleDir,'sedan_c',77);

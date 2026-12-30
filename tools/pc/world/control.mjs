@@ -1,10 +1,9 @@
 // The native client's existing keyboard and mouse protocol drives a local
 // fixed-step process. No browser or operating-system events are emitted.
 import { randomInt } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { frameWriter } from './layers.mjs';
-import { inputState, publish } from './protocol.mjs';
+import { inputState, publishFrame, readInput } from './protocol.mjs';
 
 export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) {
   let serial=0, last, fraction=0, heartbeat=-Infinity;
@@ -19,18 +18,15 @@ export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) 
     else play.keys.add(key);
   },play.look,time=>{heartbeat=time;});
   let sent=-Infinity;
-  const write=frame=>{
+  const write=async frame=>{
     play.outfits?.apply(frame);
-    publish(output,layers.write(frame,++serial));
+    await publishFrame(output,layers.write(frame,++serial));
     sent=last;
     return frame;
   };
   async function tick(now) {
     if (!Number.isFinite(now) || now<last) throw Error('Expected a monotonic timestamp');
-    let inputBytes;
-    try {
-      if(statSync(input).size===24) inputBytes=readFileSync(input);
-    } catch(e) { if(!['ENOENT','EBUSY','EACCES'].includes(e.code)) throw e; }
+    const inputBytes=readInput(input);
     const elapsed=now-(last??now);
     last=now;
     // Loading a new cell or suspending the machine can block this process.
@@ -47,7 +43,7 @@ export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) 
       // UE suppresses input if its last frame is older than 500 ms.
       // Renew the serial without ticking the world, trips or rewards.
       if (now-sent<250) return null;
-      const initial=!serial, still=write(play.frame());
+      const initial=!serial, still=await write(play.frame());
       return initial ? still : null;
     }
     fraction+=elapsed*.06;

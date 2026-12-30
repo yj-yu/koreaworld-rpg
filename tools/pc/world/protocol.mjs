@@ -2,7 +2,8 @@
 // No script, file path, saved data, user identifier or message can be sent.
 import { Quaternion, Vector3 } from 'three';
 import { toUE } from '../ue-mesh.mjs';
-import { renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const modes = ['walk', 'drive', 'fly'];
 const skies = ['clear', 'haze', 'rain', 'snow', 'wind'];
@@ -12,11 +13,42 @@ const unit = a => Math.min(1, Math.max(0, a ?? 0));
 const dir = ({ x,y,z }) => [-z,x,y];
 const toDegrees = -180/Math.PI;
 export const keys = ['KeyW','KeyA','KeyS','KeyD','ShiftLeft','Space','ControlLeft','KeyF','KeyG','KeyE'];
+const busy = error => ['EBUSY','EACCES','EPERM'].includes(error.code);
 
-export function publish(path, bytes) {
+// Sample at most one command per tick. While the editor replaces Keys.kwi
+// the normal heartbeat still releases stale input in both live views.
+export function readInput(path) {
+  try {
+    if (statSync(path,{throwIfNoEntry:false})?.size===24) return readFileSync(path);
+  } catch (error) {
+    if (error.code!=='ENOENT' && !busy(error)) throw error;
+  }
+}
+
+function stage(path, bytes) {
   const tmp = path + '.partial';
   writeFileSync(tmp, bytes, { mode: 0o600 });
-  renameSync(tmp, path);
+  return tmp;
+}
+
+export function publish(path, bytes) {
+  renameSync(stage(path,bytes), path);
+}
+
+// A Windows reader can hold Latest.kwf open across the swap. Both live
+// producers await each publication, so the same staged file is safe to
+// retry. Never remove the last complete picture or step the game twice.
+export async function publishFrame(path, bytes, replace=renameSync) {
+  const tmp=stage(path,bytes);
+  for (let ms=1;;ms*=2) {
+    try { replace(tmp,path); return; }
+    catch (error) {
+      // At most 63 ms of requested delays. Leave room for the 500 ms
+      // input watchdog. Surface real I/O errors and persistent locks.
+      if (ms>32 || !busy(error)) throw error;
+      await delay(ms);
+    }
+  }
 }
 
 export function encodeFrame(frame, session, serial) {

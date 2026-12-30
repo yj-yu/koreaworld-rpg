@@ -7,7 +7,7 @@ import { facialEdits } from './appearance.mjs';
 // Optional second viewport for a local copy of the shipped game. Normal
 // browsing and the live site never run this module or the native input path.
 import { randomInt } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, statSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +32,7 @@ import { installTransport } from './transport-source.mjs';
 import { transportFiles,liveryBlock } from './transport.mjs';
 import { validTile } from './terrain.mjs';
 import { frameWriter } from './layers.mjs';
-import { inputState, publish } from './protocol.mjs';
+import { inputState, publish, publishFrame, readInput } from './protocol.mjs';
 
 // Nearest first. A jump discards any queued work for the old destination.
 // Cache completed map tiles only for the lifetime of this private session.
@@ -202,10 +202,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
   let serial = 0, past = -1, fault, pending, indoor = 0, installed = false;
   async function tick(force = false) {
     if (fault) throw fault;
-    let bytes;
-    try {
-      if (statSync(input).size === 24) bytes = readFileSync(input);
-    } catch (e) { if (!['ENOENT','EBUSY','EACCES'].includes(e.code)) throw e; }
+    const bytes=readInput(input);
     if (installed && layers.street && !requestedStreet) {
       requestedStreet=true;
       try {
@@ -345,7 +342,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       outfits.apply(frame);
       published=frame.player.outfit??0;
     } else inspectAt=0;
-    publish(output, layers.write(frame,++serial,residents?.motion));
+    await publishFrame(output, layers.write(frame,++serial,residents?.motion));
     const work = !frame.player.inside && queue.update(frame);
     if (work && work !== pending) {
       pending = work;
