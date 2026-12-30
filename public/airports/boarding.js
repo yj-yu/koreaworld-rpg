@@ -303,7 +303,11 @@ export function boarding(field,stands,ready,detach,time=clock) {
     p.z=t.z+along*t.v+z*t.u;
     // Back at the wall of a big terminal: hub-walk.js takes the next step.
     if(t.hub && z>-18.4){left={t,arrived:arrival,slot:arrivalSlot,trip:arrivalTrip};clear();st.hallEye=true;return field.y+t.deck;}
-    if(z>scanLine+.8 && screened){screened=false;checking=0;}
+    // Allow a short step back within the lane, but not a detour into the
+    // public hall beside the scanner. A new scan never costs a second ticket.
+    if(screened && z>scanLine && (z>scanLine+.8 || Math.abs(x)>=scannerHalf)){
+      screened=false;checking=0;
+    }
     if(!t.hub&&!screened&&!arrival)checkIn.scan(x,z,dt,current,t,toast,st.airCrew?.id);
     // A long diagonal step may already have rounded the bend. Only the
     // lounge windows beside the barrier can be outside the lane before
