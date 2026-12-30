@@ -15,6 +15,7 @@
 #include "Engine/StreamableManager.h"
 #include "KoopTrees.h"
 #include "KoopRoad.h"
+#include "KoopLocalLights.h"
 
 #include "Async/Async.h"
 #include "Components/DirectionalLightComponent.h"
@@ -49,6 +50,9 @@ using FJsonLink = TSharedPtr<FJsonObject>;
 static TAutoConsoleVariable<float> StreetDistance(
     TEXT("r.KOOP.StreetLightDistance"),120.f,
     TEXT("Street lighting radius in metres. 0 keeps the lenses only."));
+static TAutoConsoleVariable<int32> StreetShadowLimit(
+    TEXT("r.KOOP.StreetShadowLimit"),12,
+    TEXT("Cinematic local street shadows (0-64). Does not limit visible lights."));
 static TAutoConsoleVariable<float> CarDistance(
     TEXT("r.KOOP.VehicleLightDistance"),52.f,
     TEXT("Traffic lighting radius in metres. Driver lights stay active."));
@@ -486,6 +490,9 @@ struct FKoopLiveView
     uint32 SitePhase=3u;
     TArray<TWeakObjectPtr<UPointLightComponent>> Bulbs;
     TArray<TWeakObjectPtr<USpotLightComponent>> StreetPool;
+    KoopLocalLights::Pool<KoopLocalLights::Anchor> StreetSlots;
+    TArray<FStreetHead> VisibleHeads;
+    FVector LightFocus = FVector::ZeroVector;
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> StreetProps[2];
     TArray<uint8> StreetStamp;
     TArray<FStreetHead> DynamicHeads;
@@ -626,6 +633,8 @@ struct FKoopLiveView
         ClearRoom();
         for (auto& Spot : StreetPool) if (Spot.IsValid()) Spot->DestroyComponent();
         StreetPool.Empty();
+        StreetSlots = {};
+        VisibleHeads.Reset();
         for (auto& Set : StreetProps)
         {
             for (auto& Part : Set) if (Part.IsValid()) Part->DestroyComponent();
@@ -818,6 +827,7 @@ struct FKoopLiveView
             ClearRoom();
             bInside = State.Serial != 0;
             bCutaway = Isolated;
+            StreetAt = 0;
             for (auto& Entry : Loaded)
             {
                 if (Entry.Value.Mesh.IsValid()) Entry.Value.Mesh->SetVisibility(!bInside && !bCutaway);
@@ -859,58 +869,69 @@ struct FKoopLiveView
     // distance dependent. The city's time and simulation keep running.
     void Streets(AKoopController* Owner, double Now)
     {
-        if (!bInside && !bCutaway && Now < StreetAt) return;
+        if (Now < StreetAt) return;
         StreetAt = Now + .075;
         const double Reach = double(StreetDistance.GetValueOnGameThread()) * 100.;
         const APawn* Viewer = Owner->GetPawn();
-        int32 Active = 0;
+        VisibleHeads.Reset();
         if (!bInside && !bCutaway && Night > 0 && Reach > 0. && FMath::IsFinite(Reach) && Viewer)
         {
             const FVector Eye = Viewer->GetActorLocation();
-            auto Illuminate=[&](const FStreetHead& Head,const FVector& Shift)
+            using KoopLocalLights::Fixture;
+            auto Illuminate = [&](const FStreetHead& Head, const FVector& Shift, Fixture Kind)
             {
                 const FVector Point = Head.Centre + Shift;
                 const double D2 = FVector::DistSquared(Point,Eye);
                 if (D2 >= Reach*Reach) return;
-                if (Active == StreetPool.Num()) StreetPool.AddDefaulted();
-                auto* Spot = StreetPool[Active].Get();
-                if (!Spot)
-                {
-                    Spot = NewObject<USpotLightComponent>(Owner);
-                    Owner->AddInstanceComponent(Spot);
-                    Spot->SetMobility(EComponentMobility::Movable);
-                    Spot->SetCastShadows(false);
-                    Spot->SetIntensityUnits(ELightUnits::Candelas);
-                    Spot->SetInnerConeAngle(28.f);
-                    Spot->SetOuterConeAngle(64.f);
-                    Spot->SetSourceRadius(12.f);
-                    Spot->SetWorldRotation(FRotator(-90,0,0));
-                    Spot->RegisterComponent();
-                    StreetPool[Active] = Spot;
-                }
-                ++Active;
                 const float Fade = 1.f - FMath::SmoothStep(.72f,1.f,float(FMath::Sqrt(D2)/Reach));
-                // Pool slots move between lamps. Re-evaluate on reuse, including
-                // when a nearby lamp is replaced by a distant one.
-                Spot->SetCastShadows(bCinematic && D2 < 4500.*4500.);
-                Spot->SetWorldLocation(Point);
-                Spot->SetLightColor(Head.bShelter ? FLinearColor(1.f,.9f,.78f) :
-                    Head.bAlley ? FLinearColor(1.f,.62f,.31f) : FLinearColor(1.f,.78f,.5f));
-                Spot->SetAttenuationRadius(Head.bShelter ? 620.f : Head.bAlley ? 1500.f : 2600.f);
-                Spot->SetIntensity((Head.bAlley ? 120.f : 360.f)*Head.Gain*Night*Fade);
-                Spot->SetVisibility(true);
+                const int32 Index = VisibleHeads.Add(FStreetHead{Point,Head.bAlley,Head.Gain*Fade,Head.bShelter});
+                // Keep the original camera fade. Anchor the shadow budget at
+                // the player so orbiting the camera can't churn nearby lights.
+                StreetSlots.Add(KoopLocalLights::StreetKey(Point.X,Point.Y,Point.Z,Centre.X,Centre.Y,Kind),
+                                FVector::DistSquared(Point,LightFocus), Index);
             };
-            for (const auto& Head : DynamicHeads) Illuminate(Head,FVector::ZeroVector);
+            for (const auto& Head : DynamicHeads)
+                Illuminate(Head,FVector::ZeroVector,Head.bShelter ? Fixture::Canopy : Fixture::Campus);
             for (const auto& Region : Loaded)
             {
                 const FVector Shift = FrameOffset(Region.Key,Centre);
                 if (FMath::Abs(Shift.X-50000.-Eye.X)>50000.+Reach ||
                     FMath::Abs(Shift.Y+50000.-Eye.Y)>50000.+Reach) continue;
-                for (const auto& Head : Region.Value.Streets) Illuminate(Head,Shift);
+                for (const auto& Head : Region.Value.Streets)
+                    Illuminate(Head,Shift,Head.bAlley ? Fixture::Alley : Fixture::Road);
             }
         }
-        for (; Active < StreetPool.Num(); ++Active)
-            if (StreetPool[Active].IsValid()) StreetPool[Active]->SetVisibility(false);
+        const int32 Limit = bCinematic ? FMath::Clamp(StreetShadowLimit.GetValueOnGameThread(),0,64) : 0;
+        const auto& Rows = StreetSlots.Finish(Limit,KoopLocalLights::Streets,[this](int Slot)
+        {
+            if (StreetPool[Slot].IsValid()) StreetPool[Slot]->SetVisibility(false);
+        });
+        for (const auto& Row : Rows)
+        {
+            const auto& Head = VisibleHeads[Row.Source];
+            if (!StreetPool.IsValidIndex(Row.Slot)) StreetPool.SetNum(Row.Slot+1);
+            auto* Spot = StreetPool[Row.Slot].Get();
+            if (!Spot)
+            {
+                Spot = NewObject<USpotLightComponent>(Owner);
+                Owner->AddInstanceComponent(Spot);
+                Spot->SetMobility(EComponentMobility::Movable);
+                Spot->SetIntensityUnits(ELightUnits::Candelas);
+                Spot->SetInnerConeAngle(28.f);
+                Spot->SetOuterConeAngle(64.f);
+                Spot->SetSourceRadius(12.f);
+                Spot->SetWorldRotation(FRotator(-90,0,0));
+                StreetPool[Row.Slot] = Spot;
+            }
+            Spot->SetCastShadows(Row.Shadow);
+            if (Spot->GetComponentLocation() != Head.Centre) Spot->SetWorldLocation(Head.Centre);
+            Spot->SetLightColor(Head.bShelter ? FLinearColor(1.f,.9f,.78f) :
+                Head.bAlley ? FLinearColor(1.f,.62f,.31f) : FLinearColor(1.f,.78f,.5f));
+            Spot->SetAttenuationRadius(Head.bShelter ? 620.f : Head.bAlley ? 1500.f : 2600.f);
+            Spot->SetIntensity((Head.bAlley ? 120.f : 360.f)*Head.Gain*Night);
+            Spot->SetVisibility(true);
+            if (!Spot->IsRegistered()) Spot->RegisterComponent();
+        }
     }
     void Stream(AKoopController* Owner, double Now)
     {
@@ -1648,6 +1669,7 @@ void AKoopController::TickLocalGame()
                     }
                 for (const auto& Cell : Removed) L.JoinNeighbours(Cell);
             }
+            L.LightFocus = LivePoint(F.Player);
             APawn* Pawn = GetPawn();
             if (Pawn)
             {

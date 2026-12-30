@@ -96,6 +96,8 @@ python3 BuildTools/prepare.py evaluate --profile cinematic
 
 **PC 전용 건물은 같은 장소에서 우선 표시한다.** [공유 원본과 교체 절차](../../docs/PC-LAYERS.md#pc-랜드마크)에 따라 `ultra → detail → base` 순으로 사용 가능한 모델 하나를 고른다. `npm run pc:dev -- --direct --place songdo-campustown-rise-a --graphics cinematic`으로 웹 ID를 지정한다. `--base`를 추가하면 기본형으로 비교할 수 있다. 등록된 상세형이 있는 건물은 그대로 두고, 지원하는 창문 배열에 한해 기존 메시와 재질 위에 창틀 한 벌을 더한다.
 
+**야간 조명** 실사 모드에서 같은 가로등과 정류장 등은 지도 타일이 바뀌어도 같은 조명 컴포넌트를 쓴다. 카메라를 돌리는 동안에는 플레이어 기준 45 m 안의 등부터 그림자를 켜고, 이미 선택한 등은 51 m에서 해제한다. 혼잡한 곳에서는 더 가까운 등이 우선한다. 언리얼 콘솔에서 `r.KOOP.StreetShadowLimit 12`로 개수 상한을 조절한다(0~64). 0이면 가로등의 빛은 남고 그림자만 꺼진다. 빛 자체의 범위는 `r.KOOP.StreetLightDistance 120`으로 별도 조절한다(단위 m).
+
 실사 모드의 `KOOP_TILE` 로그에서 파일을 읽고 해석한 시간은 `readMs`, 표시 준비에 걸린 전체 시간은 `stageMs`, 한 틱에서 가장 오래 걸린 준비 시간은 `peakMs`다. `ticks`와 `groups`는 준비에 쓴 틱 수와 모델 그룹 수다. 프레임당 약 2 ms를 목표로 나눠 처리한다. 큰 부품 하나를 처리하거나 컴포넌트를 등록하는 동안에는 목표를 넘을 수 있다. 이 값과 실제 GPU 프레임 시간을 구분한다.
 
 ### 한 번에 기기 확인하기
@@ -196,6 +198,8 @@ For a standalone project, run `python3 BuildTools/prepare.py all --profile cinem
 Inspect moon and nearby streetlight shadows, volumetric fog and the movement of wet road reflections. Surface grain, pooling and rain rings are visual estimates. Snow attenuates them. Traction and movement still come from the original game. In the Beon comparison scene, detail and ultra enter at 220 m and 80 m respectively when installed. Follow the [optional model steps](../../docs/CLIENTS.md#models) to finish the web light and entrance from their `-hi.glb` sources, then bake again. A missing pack falls back to the base. Keep the results out of the web build.
 
 **Keep authored PC buildings on the original site.** Follow the [landmark workflow](../../docs/PC-LAYERS.md#pc-landmarks). Live loading selects one complete tier in order `ultra → detail → base`. Try `npm run pc:dev -- --direct --place songdo-campustown-rise-a --graphics cinematic` using the browser ID, then add `--base` for comparison. Compatible window grids can add one frame mesh over the original parts and materials if no authored detail exists.
+
+**Night lighting.** In a live cinematic session each street and shelter light keeps its component across tile shifts. Shadows enter within 45 m of the player and retire at 51 m. Nearby lights take priority in crowded areas. Orbiting the camera leaves the ranking alone. Adjust the count with `r.KOOP.StreetShadowLimit 12` in the UE console (0 to 64). Zero keeps the illumination. The light radius is independent, set by `r.KOOP.StreetLightDistance 120` in metres.
 
 For cinematic street uploads, `KOOP_TILE` reports file reading and parsing in `readMs`, elapsed preparation in `stageMs`, the largest game-thread slice in `peakMs`, and counts in `ticks` and `groups`. The 2 ms scheduling target is soft. A large section or final registration can exceed it. Measure actual GPU frame times separately.
 
