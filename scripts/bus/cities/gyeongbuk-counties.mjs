@@ -2,6 +2,7 @@
 // 경북에서 정류장 순서나 회차가 공개되지 않은 시군: 공식 파일의 기점, 종점, 경유지를 길로 이어 정류장을 채운 추정 (data/bus/README.md)
 // 먼저: node scripts/bus/get.mjs 15129754 15069094.  사용: node scripts/bus/cities/gyeongbuk-counties.mjs [slug ...]
 // hand: 공식 파일에 노선 번호만 있거나 아무것도 없는 곳. 군청 소재지 터미널과 읍면 소재지를 잇는 노선을 추정해 넣는다.
+import { uljinToHosan } from './uljin-hosan.mjs';
 import { registeredPlatforms } from './gyeongbuk-platforms.mjs';
 import { key, nationalStops, officialRoutes, readRaw, writeCity } from '../lib.mjs';
 import { STOPS, dist, hm, hours, portal, viaFiller } from './gyeongbuk-lib.mjs';
@@ -65,6 +66,10 @@ for (const [slug, c] of Object.entries(C)) {
       o.wd = [f(h[0]), f(h[1]), c2]; est.push('runs', 'hours');
     }
     routes.push({ id: w.no.replace(/\s/g, '') + '-' + n[w.no], no: w.no, kind: slug === 'andong' && /^1\d\d$/.test(w.no) ? 'city' : 'rural', from: S[0].name, to: S.at(-1).name, ...(w.tag === 'hand' && { turn: far }), stops: S, ...o, est });
+    if (slug === 'uljin' && w.record?.id === '372000149') {
+      routes[routes.length - 1] = uljinToHosan(routes.at(-1), w, byId);
+      used.add('time');
+    }
   }
   writeCity('gyeongbuk', slug, { city: '경북 ' + c.city, sources: [...[...used].map(k => src[k]), STOPS], routes });
   if (rate.length) { rate.sort((a, b) => a - b); console.log('추정한 정류장 수 / 공개된 수: 가운데', rate[rate.length >> 1].toFixed(2), '10~90 %', rate[Math.floor(rate.length * .1)].toFixed(2), rate[Math.floor(rate.length * .9)].toFixed(2)); }

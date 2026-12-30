@@ -7,8 +7,20 @@ const key = (city,no,a,b)=>JSON.stringify([city,family(no),a,b]);
 const sameStop = ([id,name,lat,lon],p)=>p && p.id===id && p.name===name &&
   Math.abs(p.lat-lat)<0.00001 && Math.abs(p.lon-lon)<0.00001 && !PASS.test(name);
 
+function branchSource(line, variants, candidates) {
+  if (variants.filter(v=>v.no===line.no).length!==1) return;
+  const matches = candidates.filter(c=>c.no===line.no);
+  if (matches.length!==1) return;
+  const [row] = matches;
+  if (row.wd || row.sat || row.sun || ![1,2].includes(row.daily?.[2])) return;
+  // No platform aliases, including same-name points from other operators.
+  if (![row.fromId,row.toId].every(id=>/^TSB362[0-9]{6}$/.test(id))) return;
+  return row;
+}
+
 // Some city compilers pool related line numbers or several trips with
-// identical endpoints. Reject the entire family even for an untimed sibling.
+// identical endpoints. Reject the entire family unless the Uiseong importer
+// preserved a unique full branch number with matching national platforms.
 export function dailyLookup(routes=officialRoutes(),stops=nationalStops()) {
   const registered = Map.groupBy(routes,r=>key(r.city,r.no,r.fromId,r.toId));
   const ids = new Map(stops.map(s=>[s.id,s]));
@@ -26,21 +38,28 @@ export function dailyLookup(routes=officialRoutes(),stops=nationalStops()) {
     const result = new Map();
     for (const [k,variants] of groups) {
       const candidates = registered.get(k);
-      if (variants.length!==1 || candidates?.length!==1) continue;
-      const [line] = variants, [source] = candidates;
-      if (!source.daily || source.no!==line.no || line.turn || source.fromId===source.toId) continue;
-      if (line.dailyId) {
-        if (line.dailyId!==source.id) continue;
-      } else if (line.sat || line.sun || !line.est?.includes('hours') || !line.est.includes('runs')) continue;
-      // A municipal ID may have its own namespace. If it embeds a
-      // national ID, the ID must agree as well as all the stop fields.
-      const suffix = /(?:^|\D)(\d{9})$/.exec(line.id);
-      if (suffix && suffix[1]!==source.id) continue;
-      const a = input.stops[line.stops[0]], b = input.stops[line.stops.at(-1)];
-      if (a[1]!==line.from || b[1]!==line.to || a[1]!==source.from || b[1]!==source.to ||
-          !sameStop(a,ids.get(source.fromId)) || !sameStop(b,ids.get(source.toId))) continue;
-      if (!line.est?.includes('stops')) continue;
-      result.set(line.id,source);
+      if (!candidates) continue;
+      const direct = variants.length===1 && candidates.length===1;
+      if (!direct && city!=='의성군') continue;
+      for (const line of variants) {
+        // The Gyeongbuk importer preserves Uiseong's full branch numbers.
+        // A family match alone cannot identify a departure or direction.
+        const source = direct ? candidates[0] : branchSource(line,variants,candidates);
+        if (!source) continue;
+        if (!source.daily || source.no!==line.no || line.turn || source.fromId===source.toId) continue;
+        if (line.dailyId) {
+          if (line.dailyId!==source.id) continue;
+        } else if (line.sat || line.sun || !line.est?.includes('hours') || !line.est.includes('runs')) continue;
+        // A municipal ID may have its own namespace. If it embeds a
+        // national ID, the ID must agree as well as all the stop fields.
+        const suffix = /(?:^|\D)(\d{9})$/.exec(line.id);
+        if (suffix && suffix[1]!==source.id) continue;
+        const a = input.stops[line.stops[0]], b = input.stops[line.stops.at(-1)];
+        if (a[1]!==line.from || b[1]!==line.to || a[1]!==source.from || b[1]!==source.to ||
+            !sameStop(a,ids.get(source.fromId)) || !sameStop(b,ids.get(source.toId))) continue;
+        if (!line.est?.includes('stops')) continue;
+        result.set(line.id,source);
+      }
     }
     for (const line of input.routes) {
       if (line.dailyId && !result.has(line.id)) throw Error('Review unmatched timetable '+city+' '+line.id);
