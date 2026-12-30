@@ -1,5 +1,6 @@
 #include "KoopGameMode.h"
 #include "KoopFrame.h"
+#include "KoopFrameReader.h"
 #include "KoopScenery.h"
 #include "KoopEdges.h"
 #include "KoopSurfaces.h"
@@ -32,16 +33,23 @@
 #include "GameFramework/Pawn.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformFileManager.h"
+#include "GenericPlatform/GenericPlatformFile.h"
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
+#include "ProfilingDebugging/CsvProfiler.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "UnrealClient.h"
 #include "Widgets/SWindow.h"
+
+// Join per-frame counters to UE's own game, render and optional GPU timings.
+// No separate recorder, player identifiers, coordinates or gameplay data.
+CSV_DEFINE_CATEGORY(KOOP, true);
 
 // A developer second view. The normal game, editor bake and packaged build
 // never start a process or listen on a port. The link is disabled in Shipping.
@@ -542,8 +550,34 @@ struct FKoopLiveView
     uint32 LookX = 0, LookY = 0;
     float FractionX = 0, FractionY = 0;
     uint32 Session = 0, Sequence = 0, Last = 0, Mask = 0;
+    // Layer views borrow this storage for one tick, including during a
+    // session change. Do not release it from Remove() while a frame is open.
+    TArray<uint8> PacketBytes;
+    bool ReadFrame(KoopLayers::Frame& Layers)
+    {
+        CSV_SCOPED_TIMING_STAT(KOOP, ReadLatest);
+        const FString File=FPaths::Combine(Folder,TEXT("Latest.kwf"));
+        auto& Files=FPlatformFileManager::Get().GetPlatformFile();
+        TUniquePtr<IFileHandle> Input(Files.OpenRead(*File,true));
+        if (!Input) return false;
+        const int64 Size=Input->Size();
+        const auto Result=KoopFrameReader::Copy(Size,Session,Last,
+            [&](uint8* Target,std::size_t Count){return Input->Read(Target,int64(Count));},
+            [&](std::size_t Count)
+            {
+                PacketBytes.SetNumUninitialized(int32(Count),EAllowShrinking::No);
+                return PacketBytes.GetData();
+            });
+        const int64 BytesRead=Input->Tell();
+        if (BytesRead<0 || BytesRead>KoopFrameReader::Limit) return false;
+        CSV_CUSTOM_STAT(KOOP, FrameBytesRead, int32(BytesRead), ECsvCustomStatOp::Set);
+        CSV_CUSTOM_STAT(KOOP, SkippedFrames, int32(Result==KoopFrameReader::Result::Repeated), ECsvCustomStatOp::Set);
+        if (Result!=KoopFrameReader::Result::Copied || BytesRead!=Size) return false;
+        Input.Reset();
+        return Layers.Open(PacketBytes.GetData(),PacketBytes.Num());
+    }
     KoopScenery::ReadWindow Reads;
-    double KeyAt = 0, Seen = 0;
+    double KeyAt = 0, Seen = 0, FocusedAt = 0;
     bool bCompanion = false;
     uint32 GameRequest = 0, ViewRequest = 0;
     double ViewAt = 0;
@@ -680,6 +714,7 @@ struct FKoopLiveView
         BatchReady.Reset();
         NextRegion = 0;
         Reads = {};
+        FocusedAt = 0;
         bInside = false;
         bCutaway = false;
     }
@@ -891,6 +926,7 @@ struct FKoopLiveView
     void Streets(AKoopController* Owner, double Now)
     {
         if (Now < StreetAt) return;
+        CSV_SCOPED_TIMING_STAT(KOOP, StreetLights);
         StreetAt = Now + .075;
         const double Reach = double(StreetDistance.GetValueOnGameThread()) * 100.;
         const APawn* Viewer = Owner->GetPawn();
@@ -1006,6 +1042,7 @@ struct FKoopLiveView
         if (Reads.Full) return;
         Reads.East=Centre.X;
         Reads.South=Centre.Y;
+        CSV_CUSTOM_STAT(KOOP, ReadAhead, int32(bAhead), ECsvCustomStatOp::Set);
         Reading=Async(EAsyncExecution::ThreadPool,
             [Root=Folder,Origin=Centre,Limits=Range,Current=MoveTemp(Resident),bAhead]()
             {
@@ -1016,6 +1053,7 @@ struct FKoopLiveView
     }
     void Stream(AKoopController* Owner, double Now)
     {
+        CSV_SCOPED_TIMING_STAT(KOOP, StreamTiles);
         if (bCutaway) return;
         if (bInside)
         {
@@ -1397,6 +1435,7 @@ void KoopLiveInternal::ReadProps(FPendingRegion& Destination,const FJsonLink& La
 
 void FKoopLiveView::Headlights(AKoopController* Owner,TArrayView<const FVehicleLights> Cars)
 {
+    CSV_SCOPED_TIMING_STAT(KOOP, VehicleLights);
     using KoopLocalLights::Vehicle;
     const int32 Limit = bCinematic ? FMath::Clamp(TrafficShadowLimit.GetValueOnGameThread(),0,16) : 0;
     const bool bDriverShadows = DriverShadows.GetValueOnGameThread() != 0;
@@ -1454,6 +1493,7 @@ void FKoopLiveView::Headlights(AKoopController* Owner,TArrayView<const FVehicleL
 
 void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Layers)
 {
+    CSV_SCOPED_TIMING_STAT(KOOP, ApplyActors);
     const auto& Packet=Layers.Base;
     TMap<FString,TArray<FTransform>> Poses;
     TMap<FString,TArray<FVector2D>> Wheels;
@@ -1703,10 +1743,12 @@ void AKoopController::DisconnectLocalGame()
 
 void AKoopController::TickLocalGame()
 {
+    CSV_SCOPED_TIMING_STAT(KOOP, LiveTick);
     const double Now = FPlatformTime::Seconds();
     auto& L = *Live;
     if (!GetPawn())
     {
+        L.FocusedAt = 0;
         L.Controls(this,Now,true);
         return;
     }
@@ -1716,13 +1758,9 @@ void AKoopController::TickLocalGame()
         L.PumpLayers(this);
         return;
     }
-    const FString File = FPaths::Combine(L.Folder,TEXT("Latest.kwf"));
-    TArray<uint8> Bytes;
     KoopLayers::Frame Layers;
     const auto& Packet=Layers.Base;
-    const int64 FrameBytes=IFileManager::Get().FileSize(*File);
-    if (FrameBytes>=int64(sizeof(KoopLive::Frame)) && FrameBytes<=8*1024*1024 &&
-        FFileHelper::LoadFileToArray(Bytes,*File) && Layers.Open(Bytes.GetData(),Bytes.Num()))
+    if (L.ReadFrame(Layers))
     {
         const auto& F = Packet.State;
         if (F.Session != L.Session)
@@ -1826,8 +1864,19 @@ void AKoopController::TickLocalGame()
     L.Shower.Draw(this,Now,!L.bBaseOnly && !L.bInside && !L.bCutaway && Now-L.Seen<=.5,ViewHeight);
     UGameViewportClient* Client = GetWorld()->GetGameViewport();
     const bool bFocused = Client && Client->Viewport && Client->Viewport->HasFocus();
+    // Only measure intervals bounded by two focused play ticks. F8 and
+    // switching to another app should not register as long render stalls.
+    CSV_CUSTOM_STAT(KOOP, PlayIntervalMs,
+        float(bFocused && L.FocusedAt>0 ? (Now-L.FocusedAt)*1000. : 0.), ECsvCustomStatOp::Set);
+    CSV_CUSTOM_STAT(KOOP, SourceAgeMs, float((Now-L.Seen)*1000.), ECsvCustomStatOp::Set);
+    L.FocusedAt=bFocused ? Now : 0.;
     const bool bChanged=L.SwitchView(this,Client,bFocused,Now);
     L.Controls(this,Now,bChanged || (L.bInside && !L.Room.IsValid()) || !bFocused || Now-L.Seen > .5);
     L.Stream(this,Now);
     L.Streets(this,Now);
+    CSV_CUSTOM_STAT(KOOP, ResidentTiles, L.Loaded.Num(), ECsvCustomStatOp::Set);
+    CSV_CUSTOM_STAT(KOOP, StreetHeads, L.StreetSlots.VisibleCount(), ECsvCustomStatOp::Set);
+    CSV_CUSTOM_STAT(KOOP, StreetShadows, L.StreetSlots.ShadowCount(), ECsvCustomStatOp::Set);
+    CSV_CUSTOM_STAT(KOOP, LitVehicles, L.CarSlots.VisibleCount(), ECsvCustomStatOp::Set);
+    CSV_CUSTOM_STAT(KOOP, TrafficShadows, L.CarSlots.ShadowCount(), ECsvCustomStatOp::Set);
 }

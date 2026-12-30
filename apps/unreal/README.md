@@ -106,6 +106,16 @@ python3 BuildTools/prepare.py evaluate --profile cinematic
 
 실사 모드의 `KOOP_TILE` 로그에서 `prefetched=1`은 다른 묶음 준비 중 읽기를 요청했다는 뜻이고, `rebases`는 준비를 이어간 원점 이동 횟수다. 파일을 읽고 해석한 시간은 `readMs`, 표시 준비에 걸린 전체 시간은 `stageMs`, 한 틱에서 가장 오래 걸린 준비 시간은 `peakMs`다. `ticks`와 `groups`는 준비에 쓴 틱 수와 모델 그룹 수다. 프레임당 약 2 ms를 목표로 나눠 처리한다. 큰 부품 하나를 처리하거나 컴포넌트를 등록하는 동안에는 목표를 넘을 수 있다. 이 값과 실제 GPU 프레임 시간을 구분한다.
 
+### 주행 중 성능 확인
+
+공용 게임이 같은 프레임을 유지하면 언리얼은 앞 28바이트만 요청한다. 새 세션이나 새 순번은 열린 파일 하나에서 나머지를 읽고, 기본 프레임과 추가 레이어를 모두 검증한 뒤 적용한다. 등록된 모든 형상의 원본, 입력과 저장은 공용 게임이 관리한다.
+
+1. 위 부산 야간 예시를 실행하고 지형이 들어오면 언리얼 콘솔에서 `csvprofile frames=600`을 실행한다. 콘솔을 닫고 주행한다. GPU 시간도 필요하면 지원하는 기기에서 측정 전에 `r.GPUCsvStatsEnabled 1`을 입력하고 측정 후 0으로 돌린다.
+2. 저장소 루트에서 `python3 apps/unreal/BuildTools/live_stats.py`를 실행한다. 프로젝트의 `Saved/Profiling/CSV`에서 최근 파일을 읽는다. 다른 파일은 마지막 인자로 경로를 준다. 윈도우에서는 `py -3`도 쓸 수 있다.
+3. 같은 경로에서 설정을 하나씩 바꾸고 `foreground.p95ms`, `p99ms`와 `slowest1PercentFPS`를 비교한다. 연속으로 포커스가 있던 게임 틱만 집계한다. GPU 시간은 원본 CSV에서 따로 확인한다.
+
+`sourceOlderThan500ms`는 공용 게임의 새 프레임을 0.5초 넘게 받지 못한 틱 수다. `SkippedFrames`는 이미 처리한 순번을 만난 횟수다. `FrameBytesRead`는 판독기가 받은 바이트 합계다. `ReadAhead`는 다음 묶음 요청 수다. `StreetShadows`는 등 개수, `TrafficShadows`는 운전자를 제외한 차량 대수의 최댓값이다. CPU 구간은 CSV의 `KOOP` 항목에서 본다. `LiveTick`에 하위 작업이 포함되므로 시간을 더하지 않는다. 원본에는 기기 정보가 담길 수 있어 요약 수치만 공유한다.
+
 ### 한 번에 기기 확인하기
 
 압축을 푼 폴더에서 아래 한 줄을 실행한다. 일반 사용자 권한으로 작동한다. 엔진, Xcode와 Metal은 직접 설치되어 있어야 한다. 기기 진단은 설치 경로를 보고서에 적지 않는다. 처음에 `doctor`와 `verify`만 확인해도 된다.
@@ -214,6 +224,16 @@ In the rainy Busan example, take a car and orbit the camera. Drive slowly back a
 Cinematic mode reads at most one additional batch during an upload. Pending tiles count towards coverage. Crossing a tile boundary preserves eligible work and discards distant results. Scans pause once every required tier is present. For a lower memory peak, use `r.KOOP.TileLookahead 0` to serialize subsequent reads. Standard graphics already use sequential reads.
 
 For cinematic street uploads, `KOOP_TILE` marks reads requested during another upload with `prefetched=1`. The `rebases` counter records origin shifts that preserved the ongoing upload. The same log reports file reading and parsing in `readMs`, elapsed preparation in `stageMs`, the largest game-thread slice in `peakMs`, and counts in `ticks` and `groups`. The 2 ms scheduling target is soft. A large section or final registration can exceed it. Measure actual GPU frame times separately.
+
+### Live drive profiling
+
+For an unchanged frame UE requests a 28-byte prefix. On a new session or sequence it reads the rest from that same open file and validates the full base frame and optional layers before applying it.
+
+1. Start the rainy Busan example. Once the surroundings appear, run `csvprofile frames=600` in the Unreal console, close the console and drive. To include GPU timings on supported devices, set `r.GPUCsvStatsEnabled 1` before capture and reset it to 0 afterwards.
+2. From the repository root run `python3 apps/unreal/BuildTools/live_stats.py` to read the latest file in the project's `Saved/Profiling/CSV`. Optionally pass a specific CSV path. Windows also supports `py -3`.
+3. Repeat the route changing one setting at a time. Compare `foreground.p95ms`, `p99ms` and `slowest1PercentFPS`. These cover consecutive focused play ticks. Inspect the original CSV separately for GPU time.
+
+`sourceOlderThan500ms` counts ticks with no fresh game packet for over half a second. `SkippedFrames` counts previously processed sequences. `FrameBytesRead` totals bytes delivered to the reader and `ReadAhead` counts lookahead requests. Peak `StreetShadows` counts fixtures and `TrafficShadows` counts vehicles excluding the driver. Inspect CPU scopes under `KOOP`. The `LiveTick` time already includes nested scopes. Share only the numeric summary since the raw CSV can include machine metadata.
 
 ## Korea
 

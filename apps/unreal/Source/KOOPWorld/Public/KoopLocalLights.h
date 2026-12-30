@@ -47,6 +47,10 @@ public:
             Pending.push_back({Id, Distance2, Source, -1, Eligible, false});
     }
 
+    // Snapshot of the last finished pass. No traversal in a render tick.
+    int VisibleCount() const { return int(Active.size()); }
+    int ShadowCount() const { return int(Candidates.size()); }
+
     template<class Retire>
     const std::vector<Binding>& Finish(int Limit, Range Radius, Retire Hide)
     {

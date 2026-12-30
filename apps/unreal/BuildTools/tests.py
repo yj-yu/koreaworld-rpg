@@ -1,4 +1,5 @@
 """Deterministic tests for pack validation, local launch and review helpers."""
+import gzip
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import zlib
 from pathlib import Path
 from unittest.mock import patch
 
+import live_stats
 import prepare
 import review
 import shaders
@@ -30,6 +32,28 @@ def image(seed, flat=False):
 
 
 class LocalTools(unittest.TestCase):
+    def test_live_play_intervals(self):
+        # Streaming capture with later columns, an unfocused gap and private
+        # engine metadata. The summary is numeric and focus-scoped.
+        header = "Events,KOOP/PlayIntervalMs,KOOP/FrameBytesRead"
+        complete = header + ",KOOP/SkippedFrames,KOOP/TrafficShadows,KOOP/SourceAgeMs"
+        content = (header + '\n"first,frame",10,256\n,0,4096,0,12,990\n,20,28,1,3,500\n'
+                   ',40,28,1,2,501\n' + complete + '\n[Platform],private,hidden\n')
+        capture = self.path / "live.csv"
+        capture.write_text(content, encoding="utf-8-sig")
+        result = live_stats.summarize(capture)
+        self.assertEqual(result, {"foreground": prepare.metrics([10, 20, 40]),
+                                  "totals": {"FrameBytesRead": 312, "SkippedFrames": 2},
+                                  "peaks": {"TrafficShadows": 3}, "sourceOlderThan500ms": 1})
+        compressed = self.path / "live.csv.gz"
+        compressed.write_bytes(gzip.compress(content.encode("utf-8")))
+        self.assertEqual(result, live_stats.summarize(compressed))
+        for data in ("frame,frame_ms,view\n0,20,0\n", header + "\n,0,28\n",
+                     header + "\n,NaN,28\n", header + "\n,20,-1\n", header + ",KOOP/PlayIntervalMs\n"):
+            capture.write_text(data, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                live_stats.summarize(capture)
+
     def test_presentation(self):
         mini, full, movie = map(prepare.presentation, ("mini", "full", "cinematic"))
         self.assertIn("-KoopCentre", mini)

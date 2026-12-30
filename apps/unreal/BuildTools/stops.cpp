@@ -1,10 +1,55 @@
 // Read STR1 through the production KXL1 validator with no engine SDK.
 #include "../Source/KOOPWorld/Public/KoopLayers.h"
+#include "../Source/KOOPWorld/Public/KoopFrameReader.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <vector>
+
+// Use the actual emitted KXL1 and its embedded KWF4, including unaligned
+// records, to exercise the short read and the existing full decoder.
+static void CheckRead(const KoopLive::Byte* Data,std::size_t Size)
+{
+    using namespace KoopFrameReader;
+    using KoopLive::Byte;
+    using KoopLive::U32;
+    KoopLayers::Frame Frame;
+    assert(Frame.Open(Data,Size));
+    const auto Id=Frame.Base.State.Session, Serial=Frame.Base.State.Serial;
+    std::vector<Byte> Bytes;
+    std::size_t Offset=0,Allocations=0;
+    auto Poll=[&](U32 Session,U32 Last,std::int64_t Length,std::size_t Available)
+    {
+        Offset=Allocations=0;
+        return Copy(Length,Session,Last,[&](Byte* Out,std::size_t N)
+        {
+            if (Offset+N>Available) return false;
+            std::memcpy(Out,Data+Offset,N);
+            Offset+=N;
+            return true;
+        },[&](std::size_t N)
+        {
+            ++Allocations;
+            Bytes.resize(N);
+            return Bytes.data();
+        });
+    };
+    assert(Poll(Id,Serial,Size,Prefix)==Result::Repeated && !Allocations && Offset==Prefix);
+    assert(Poll(Id,~U32(0),Size,Prefix)==Result::Repeated && !Allocations && Offset==Prefix);
+    assert(Poll(Id,Serial-1,Size,Prefix-1)==Result::Failed && !Allocations);
+    assert(Poll(Id,Serial-1,Size,Size-1)==Result::Failed && Offset==Prefix);
+    assert(Poll(Id,0,Limit+1,Size)==Result::Failed && !Offset && !Allocations);
+    assert(Poll(Id,0,-1,Size)==Result::Failed && !Offset && !Allocations);
+    assert(Poll(Id,Serial-1,Size,Size)==Result::Copied && Offset==Size && Allocations==1);
+    assert(!std::memcmp(Data,Bytes.data(),Size) && Frame.Open(Bytes.data(),Size));
+    // Even the highest accepted serial from another session cannot hide a restart.
+    assert(Poll(Id==1 ? 2 : 1,~U32(0),Size,Size)==Result::Copied && Frame.Open(Bytes.data(),Size));
+    // Fresh prefix, damaged payload. The live validator must still reject it.
+    const std::size_t Base=std::memcmp(Data,"KXL1",4)==0 ? Envelope : 0;
+    std::memset(Bytes.data()+Base+offsetof(KoopLive::Frame,Simulation),0,sizeof(U32));
+    assert(!Frame.Open(Bytes.data(),Bytes.size()));
+}
 
 int main(int Argc,char** Argv)
 {
@@ -23,6 +68,11 @@ int main(int Argc,char** Argv)
         };
         KoopLayers::Frame Sample;
         assert(Open(Sample));
+        CheckRead(Source.data()+1,Source.size()-1);
+        U32 BaseSize=0;
+        std::memcpy(&BaseSize,Source.data()+5,sizeof(BaseSize));
+        assert(BaseSize<=Source.size()-1-KoopFrameReader::Envelope);
+        CheckRead(Source.data()+1+KoopFrameReader::Envelope,BaseSize);
         const auto& Layout=Sample.Fixtures;
         assert(Layout.Count && Layout.Count<=224 && !Layout.At(Layout.Count).Kind);
         const auto Offset=std::size_t(Layout.Bytes-Source.data());

@@ -45,6 +45,7 @@ void StreetFixtures()
     assert(Lights.Finish(12,Streets,Hide).empty());
     assert(Lights.Finish(12,Streets,Hide).empty());
     assert(Hidden.size()==2 && Hidden.back()==Saved);
+    assert(!Lights.VisibleCount() && !Lights.ShadowCount());
 }
 
 void StreetBudget()
@@ -62,6 +63,7 @@ void StreetBudget()
         }
         const auto& Rows = Lights.Finish(12,Streets,Stay);
         assert(Rows.size()==96);
+        assert(Lights.VisibleCount()==96 && Lights.ShadowCount()==12);
         for (const auto& Row : Rows)
         {
             assert(Row.Slot==Row.Id && Row.Shadow==(Row.Id<12));
@@ -118,6 +120,7 @@ void TrafficBudget()
             Cars.Add(Id,D*D,int(I+2));
         }
         const auto& Rows = Cars.Finish(3,Traffic,Stay);
+        assert(Cars.VisibleCount()==6 && Cars.ShadowCount()==3);
         for (const auto& Row : Rows)
         {
             assert(Row.Slot==int(Row.Id));
