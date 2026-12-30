@@ -126,19 +126,36 @@ test('prefix offsets include the last boarding across byte and word boundaries',
   }
 });
 
-test('one and two daily departures retain minute limits and a private sorted schedule', () => {
+test('short rural schedules retain minute limits and a private sorted schedule', () => {
   for (const [input, expected] of [
     [[0], [0]], [[2879], [2879]], [[0, 2879], [0, 2879]],
-    [[1441, 1439], [1439, 1441]], [[540, 540], [540]]
+    [[1441, 1439], [1439, 1441]], [[540, 540], [540]],
+    [[0, 1439, 2879], [0, 1439, 2879]], [[0, 1439, 1440, 2879], [0, 1439, 1440, 2879]],
+    [[720, 540, 540, 600], [540, 600, 720]]
   ]) {
     const service = serviceFor(route([0, 1], input, [0, 5]), stops);
     input.fill(600);
     assert.deepEqual([...service.times], expected);
     assert.equal(service.previous, service.times);
   }
-  for (const input of [[-1], [0, 2880], [1.5, 2], Array(1), [10, 0, 3000]]) {
+  for (const input of [[-1], [0, 2880], [1.5, 2], Array(1), [10, 0, 3000], [0, 600, 1440, 2880]]) {
     assert.throws(() => serviceFor(route([0, 1], input, [0, 5]), stops), RangeError);
   }
+});
+
+test('calendar departures are private while worker clocks keep their owned buffer', () => {
+  const row = route([0, 1], [300, 480, 600, 900], [0, 5]);
+  row.previousDepartures = [1439, 1440, 1500];
+  row.nextDepartures = [0, 320, 400, 660];
+  const service = serviceFor(row, stops);
+  row.previousDepartures.fill(0);
+  row.nextDepartures.fill(0);
+  assert.deepEqual([...service.previous], [1439, 1440, 1500]);
+  assert.deepEqual([...service.next], [0, 320, 400, 660]);
+  const worker = Uint16Array.from(row.departures);
+  const owned = route([0, 1], worker, [0, 5]);
+  assert.equal(serviceFor(owned, { positions: true }).times, worker);
+  assert.throws(() => serviceFor(owned, stops), RangeError);
 });
 
 test('busy platforms recalculate times, preserve loop positions and isolate returned rows', () => {

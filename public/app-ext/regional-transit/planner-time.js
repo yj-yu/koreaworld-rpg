@@ -43,10 +43,12 @@ function departures(route, worker) {
   }
   if (!sorted) return Uint16Array.from(new Set(times)).sort();
   if (owned) return times;
-  // One or two runs are common on rural lines. A private array literal
+  // Up to four runs are common on rural lines. A private array literal
   // costs less than a typed view and buffer for such short timetables.
   if (times.length === 1) return [times[0]];
   if (times.length === 2) return [times[0], times[1]];
+  if (times.length === 3) return [times[0], times[1], times[2]];
+  if (times.length === 4) return [times[0], times[1], times[2], times[3]];
   return Uint16Array.from(times);
 }
 
