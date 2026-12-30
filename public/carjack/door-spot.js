@@ -19,9 +19,9 @@ export const CABS = {
 export function busGate(ag) {
   const F = ag && formOf(ag), coach = ag && isCoach(ag), g = F ? F.gates[0] : coach ? COACH_GATE : GATES[0], one = coach || F?.gates.length === 1;
   const k = F || !ag ? 1 : (ag.len || LEN) / (coach ? COACH_LEN : LEN), cab = coach ? 'coach' : KIND[F?.name] || null;
-  return { z: (g[0] + g[1]) / 2 * k, w: g[1] - g[0], y0: .42, y1: F?.top ?? (coach ? 2.3 : 2.56), floor: cab ? CABS[cab].floor : FLOOR, fold: !cab, plug: one, cab };
+  return { z: (g[0] + g[1]) / 2 * k, w: g[1] - g[0], y0: .42, y1: F?.top ?? (coach ? 2.3 : 2.56), floor: cab ? CABS[cab].floor : FLOOR, fold: !cab, plug: one, cab, white: F?.name === 'policecoach' };
 }
-const KIND = { metrocoach: 'metro', doublecoach: 'double', villageBus: 'village' }; // bus-forms.js FORMS의 이름
+const KIND = { metrocoach: 'metro', doublecoach: 'double', villageBus: 'village', policecoach: 'metro' }; // bus-forms.js FORMS의 이름
 
 /** 형상의 삼각형 [첫, 개수]가 차지하는 앞뒤, 높이. 한 번 잰 형상은 기억한다 */
 const spans = new WeakMap();
@@ -78,7 +78,7 @@ export function createGate(THREE) {
     if (o.parent !== root) root.add(o);
     o.rotation.y = PI; hole.position.set(x, y, gate.z); hole.scale.set(.02, h, gate.w);
     leaf.visible = rim.visible = gate.plug;
-    if (gate.plug) { const out = min(1, f * 4) * .1, back = max(0, f - .15) / .85 * gate.w; leaf.position.set(x - .03 - out, y, gate.z - back); leaf.scale.set(.035, h - .02, gate.w - .02); rim.position.set(x - .031 - out, gate.y0 + .3, gate.z - back); rim.scale.set(.04, .5, gate.w - .06); }
+    if (gate.plug) { const out = min(1, f * 4) * .1, back = max(0, f - .15) / .85 * gate.w; leaf.position.set(x - .03 - out, y, gate.z - back); leaf.scale.set(.035, h - .02, gate.w - .02); const low = gate.white ? .62 : .5; rim.material.color.setHex(gate.white ? 0xd6d9db : 0x5b646c); rim.position.set(x - .031 - out, gate.y0 + .05 + low / 2, gate.z - back); rim.scale.set(.04, low, gate.w - .06); }
   }
   return {
     get open() { return open; },

@@ -52,9 +52,24 @@ try {
   for (const st of SITES) st.built = st.raws.map(r => { last = null; self.onmessage({ data: { type: 'build', lod: 'near', buffer: r.buf.slice(0) } }); assert.equal(last?.type, 'built'); return { tx: r.tx, tz: r.tz, coll: last.coll, road: last.road, roads: last.roadSegs }; });
 } finally { delete globalThis.self; globalThis.fetch = origFetch; }
 
-const { placeStreetlights, C3_LIT_W } = await import('../src/props/streetlight-placement.js');
+const { placeStreetlights, C3_LIT_W, FILL, CURB } = await import('../src/props/streetlight-placement.js');
 assert.equal(C3_LIT_W, 7);
 const key = l => `${l.x.toFixed(2)},${l.z.toFixed(2)}`;
+// Short, separate road fragments produce one fill station each, with
+// no regular lamps. Across a 24 m grid seam two cells can be only 25 m
+// apart. Keep both sides, but only one station inside the spacing radius.
+for (const c of [0, 1, 2, 3]) for (const start of [-24.5, 23.5]) {
+  const fragment = x => ({ c, w: 14, pts: [[x - 2, 0], [x + 2, 0]] });
+  const count = gap => placeStreetlights({
+    roads: [fragment(start), fragment(start + gap)], cx: 0, cz: 0, R: 120,
+    maxCount: 20, heightAt: () => 0, coverAt: () => 0, isBlocked: () => false,
+  }).length;
+  const sides = c === 3 ? 1 : 2;
+  assert.equal(count(25), sides);
+  assert.equal(count(FILL[c]), 2 * sides, 'the spacing limit itself is legal');
+}
+
+let checked = 0;
 for (const st of SITES) {
   const roads = st.built.flatMap(c => c.roads), coll = new ChunkCollider();
   for (const c of st.built) { coll.setChunk(`${c.tx},${c.tz}`, c.coll); coll.setRoad(`${c.tx},${c.tz}`, c.road ?? c.coll); }
@@ -63,6 +78,22 @@ for (const st of SITES) {
   const before = place(null), after = place(pavedAt), n = (ls, r) => ls.filter(l => Math.hypot(l.x - st.x, l.z - st.z) < r).length;
   const old = new Set(before.map(key)), added = after.filter(l => !old.has(key(l)));
   const onRoad = after.filter(l => coll.kindAt(l.x, l.z) === 1).length, addedOff = added.filter(l => !pavedAt(l.x, l.z)).length;
+  // Collectors only receive fill lamps. Verify every accepted pole by a
+  // full scan of earlier ones, independent of the placement grid. Without
+  // asphaltAt there is no kerb shift, so w / 2 + CURB is the lateral limit.
+  const collectors = placeStreetlights({
+    roads: roads.filter(r => r.c === 3), cx: st.x, cz: st.z, R: 420, maxCount: 600,
+    heightAt: () => 0, coverAt: () => 0, isBlocked: () => false, requireSidewalk: true, pavedAt,
+  });
+  for (const [i, lamp] of collectors.entries()) {
+    const rx = Math.cos(lamp.yaw), rz = -Math.sin(lamp.yaw);
+    for (let j = 0; j < i; j++) {
+      const dx = collectors[j].x - lamp.x, dz = collectors[j].z - lamp.z;
+      const same = Math.abs(dx * rx + dz * rz) < lamp.w / 2 + CURB - 1e-6;
+      assert.ok(Math.hypot(dx, dz) >= (same ? FILL[3] : 3) - 1e-6, st.id + ': collector spacing');
+    }
+  }
+  checked += collectors.length;
   const wide = place(pavedAt, 420).length;
   console.log(`[info] ${st.id}: lamps within 60/120/250 m ${n(before, 60)}/${n(before, 120)}/${n(before, 250)} -> ${n(after, 60)}/${n(after, 120)}/${n(after, 250)}; added ${added.length} (off pavement ${addedOff}); on a carriageway ${onRoad}; within 420 m ${wide}`);
   assert.equal(onRoad, 0, `${st.id}: no lamp foot on a carriageway`);
@@ -78,6 +109,8 @@ for (const st of SITES) {
     assert.deepEqual(place(() => false).map(key), before.map(key), `${st.id}: unchanged without pavement`);
   }
 }
+assert.ok(checked > 100);
+console.log('[PASS] collector spacing:', checked);
 console.log('[PASS] 1. Changwon and Ulsan c3 streets lit');
 console.log('[PASS] 2. lamps off the carriageway, added ones on pavement; Seomyeon retains all original lamps');
 console.log('[PASS] 3. under the 600 lamp cap');

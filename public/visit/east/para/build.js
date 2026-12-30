@@ -2,7 +2,7 @@
 // lines, and the pilot who sits behind the passenger. Each is bound to one bone of the mesh (../../rig.js); z of a bone looks ahead.
 // All are drawn from general knowledge of such things, not from the gear of one operator: sizes and colours are ESTIMATES.
 import { WING } from './plan.js';
-const STEEL = 0x8d969c, DARK = 0x2a3036, WOOD = 0x6d5238, WHITE = 0xf4f4ee, SOCK = [0xe8552d, 0xf4f4ee];
+const STEEL = 0x8d969c, DARK = 0x2a3036, WOOD = 0x6d5238, WHITE = 0xf4f4ee, SKIN = 0xd9b08c, BOOT = 0x1e2024, SOCK = [0xe8552d, 0xf4f4ee];
 const { sin, cos, asin, atan2, hypot, PI } = Math, rgb = hex => [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255].map(c => c ** 2.2);
 
 /** the board of the launch, on two posts */
@@ -36,9 +36,25 @@ export function wing(T, b, hex = 0xe8552d, stripe = 0xf7c531, W = WING, N = 16, 
     for (let i = 1; i < N / 2; i += 2) { const k = side < 0 ? i : N - i, [x, y] = at(k, R - .24), c = chord(k); line(side * .24, .56, .04, x, y, c * .22); line(side * .24, .56, -.04, x, y, -c * .4); }
   }
 }
-/** the tandem pilot: seated behind and a little above the passenger, hands up on the brakes; the origin is the passenger's seat */
-export function pilot(T, b) {
-  T.box(b, 0x2f4d6b, 0, .52, -.42, .42, .56, .26).box(b, DARK, 0, .2, -.34, .5, .3, .5).box(b, 0xd9b08c, 0, .93, -.4, .2, .22, .2).box(b, 0xd8362c, 0, 1.0, -.41, .25, .16, .26);
-  for (const s of [-1, 1]) T.box(b, 0x39424d, s * .13, .16, -.02, .14, .14, .5).box(b, 0x39424d, s * .13, -.06, .2, .12, .42, .13).box(b, 0x2f4d6b, s * .3, .92, -.34, .09, .5, .09, { rz: s * -.25 });
+/** Somebody in a flying suit as one stiff part, from where the joints are: hip, chest, neck, head, and for each side (s = -1, 1)
+    shoulder, elbow, hand, knee, foot. face: the way the eyes look, toe: the way the boots point, back: the way the back looks.
+    pack: colour of the harness container on the back, 0 for none */
+export function figure(T, b, J, { suit = 0x2f4d6b, legs = 0x39424d, helm = 0xd8362c, pack = DARK, goggles = true, boot = BOOT, glove = DARK } = {}) {
+  const add = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k], mix = (p, q, k) => p.map((v, i) => v + (q[i] - v) * k), dir = (p, q) => { const d = q.map((v, i) => v - p[i]), L = hypot(...d) || 1; return d.map(v => v / L); };
+  const tube = (pts, sides = 6) => T.skin(b, pts, sides, false), up = dir(J.neck, J.head), spine = dir(J.hip, J.chest);
+  tube([[...add(J.hip, spine, -.1), .12, .1, legs], [...J.hip, .165, .12, legs], [...mix(J.hip, J.chest, .5), .15, .11, suit], [...J.chest, .185, .12, suit], [...mix(J.chest, J.neck, .75), .15, .1, suit], [...J.neck, .06, .06, suit]], 8);
+  tube([[...J.neck, .05, .05, SKIN], [...add(J.head, up, -.09), .078, .088, SKIN], [...add(J.head, up, -.02), .096, .104, SKIN], [...add(J.head, up, -.01), .104, .112, helm], [...add(J.head, up, .08), .092, .1, helm], [...add(J.head, up, .125), .02, .02, helm]], 8);
+  if (goggles) { const [x, y, z] = add(add(J.head, J.face, .092), up, -.045); T.box(b, DARK, x, y, z, .15, .05, .03, { rx: atan2(-J.face[1], J.face[2]) }); }
+  if (pack) tube([[...add(add(J.hip, spine, .05), J.back, .14), .1, .03, pack], [...add(add(J.hip, spine, .1), J.back, .17), .15, .075, pack], [...add(J.chest, J.back, .18), .16, .08, pack], [...add(add(J.chest, spine, .1), J.back, .15), .1, .03, pack]], 6);
+  for (const s of [-1, 1]) {
+    const P = k => J[k].map((v, i) => i ? v : v * s), hand = P('hand'), elbow = P('elbow'), foot = P('foot'), hip = [J.hip[0] + s * .09, J.hip[1], J.hip[2]];
+    tube([[...P('shoulder'), .06, .06, suit], [...elbow, .048, .048, suit], [...hand, .038, .038, suit], [...add(hand, dir(elbow, hand), .09), .034, .04, glove], [...add(hand, dir(elbow, hand), .11), .01, .01, glove]], 5);
+    tube([[...hip, .085, .09, legs], [...P('knee'), .064, .066, legs], [...foot, .05, .05, legs], [...add(foot, J.toe, .06), .05, .052, boot], [...add(foot, J.toe, .22), .042, .035, boot], [...add(foot, J.toe, .25), .01, .01, boot]], 6);
+  }
 }
+/** hanging upright in the harness behind the passenger, hands up on the brakes; the origin is the passenger's seat */
+export const HANG = { hip: [0, .22, -.36], chest: [0, .68, -.4], neck: [0, .86, -.4], head: [0, 1.0, -.38], face: [0, -.1, 1], back: [0, 0, -1], toe: [0, -.5, .85],
+  shoulder: [.2, .8, -.4], elbow: [.34, 1.0, -.26], hand: [.32, 1.27, -.16], knee: [.25, .06, .02], foot: [.25, -.34, .1] };
+/** the tandem pilot of a paraglider */
+export function pilot(T, b) { figure(T, b, HANG, { helm: 0xd8362c }); }
 export { PI };

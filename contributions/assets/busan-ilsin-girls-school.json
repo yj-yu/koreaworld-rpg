@@ -1,0 +1,19 @@
+{
+  "id": "busan-ilsin-girls-school",
+  "kind": "landmark",
+  "name": "Busanjin Ilsin Girls' School (부산진일신여학교)",
+  "files": [
+    "models/heroes/busan-ilsin-girls-school.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.052766,
+    35.134773
+  ],
+  "notes": "School of the Australian Presbyterian mission built in 1905 in the western manner, the first for girls in Busan and South Gyeongsang; two storeys, 208.32 m2. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 23-0000550000000-21; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: which mapped outline is the school (the one of 10.5 by 11 m about 12 m west of the official point, the only one of the right size on that slope), heights, the left side and the rear (not photographed), the doors behind the verandah, partly hidden by a tree. Stone below, brick above, piers, stair, railings and the tree follow older photographs of the record."
+}

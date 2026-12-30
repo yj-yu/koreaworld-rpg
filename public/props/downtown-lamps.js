@@ -14,6 +14,7 @@
 // (DC +2 at night only). No collider. Outside the bundle (public/props, outside totalJS): src/street-props-bundle.js loads it on first use.
 import { NIGHT_SPOTS } from '../traffic-ext/nightlife.js';
 import { PED_STREETS } from './ped-streets-data.js';
+import { mappedPoints } from '../grounds/points/real.js';
 export const SPACING = 20, GAP = 14, LIT_CLR = 10, C3_LIT_W = 7, POLE_H = 4.5, ARM = 0.6, POOL = [4.5, 4.5];
 // the ways this layer lights: c3 narrower than C3_LIT_W, alleys c4 and c5, pedestrian streets c6
 export const laneOf = r => (r.c === 3 && r.w < C3_LIT_W) || r.c === 4 || r.c === 5 || r.c === 6;
@@ -47,7 +48,7 @@ export function make(L) {
   const spotsOf = O => NIGHT_SPOTS.filter(s => s[4]?.lamps !== 0).map(([name, la, lo, r]) => ({ name, x: (lo - O.lon) * O.kx, z: (O.lat - la) * O.kz, r }));
   // returns [{ x, y (middle), z, yaw, s, col, lh? (night head) }]; record placeSteps.last = { lamps: [{ x, z }], ways: n }
   // spots: downtowns [{ x, z, r }] (world)
-  function* placeSteps({ tx, tz, bAt, rd, H, roads = [], spots = [] }) {
+  function* placeSteps({ tx, tz, bAt, rd, H, roads = [], spots = [], mapped = null }) {
     const out = [], rec = { lamps: [], ways: 0 };
     placeSteps.last = rec;
     const X0 = tx * C0, Z0 = tz * C0;
@@ -67,7 +68,7 @@ export function make(L) {
     // one lamp at (x, z), arm toward (ax, az)
     const lamp = (x, z, ax, az) => {
       const hx = x + ax * ARM, hz = z + az * ARM;
-      if (inB(x, z) || rd(x, z, 0.3, 5, 0, 1) || inB(hx, hz) || !clear(x, z) || onPed(x, z) || onPed(hx, hz)) return false;
+      if (inB(x, z) || rd(x, z, 0.3, 5, 0, 1) || inB(hx, hz) || !clear(x, z) || mapped?.('lamp', x, z) || onPed(x, z) || onPed(hx, hz)) return false;
       const g = H(x, z), yaw = Matan2(ax, az);
       out.push({ x, y: g + POLE_H / 2, z, yaw, s: [0.12, POLE_H, 0.12], col: POLE });
       out.push({ x: x + ax * ARM / 2, y: g + POLE_H - 0.05, z: z + az * ARM / 2, yaw, s: [0.07, 0.07, ARM], col: POLE });
@@ -132,7 +133,7 @@ export function make(L) {
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [420, 260], move: 60, target: 'coll', col: true,
       compute: function* (ctx) {
         if (!isKr(o, ctx)) return [];
-        return yield* placeSteps({ ...ctx, spots });
+        return yield* placeSteps({ ...ctx, spots, mapped: yield* mappedPoints(ctx) });
       },
       write: (it, i, m) => { m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), S.set(...it.s))); m.setColorAt(i, C.setRGB(...it.col)); },
       onRebuild: placed => { lit = placed.filter(it => it.lh); dirty = true; },

@@ -1,6 +1,6 @@
 # UI/UX design principles
 
-**UI/UX baseline 0.5**　[한국어](README.md)　[In-game HUD](#in-game-hud)　[Unrealistic features](#hide-unrealistic-features-first)　[PR review process](#pr-review-process)　[All design principles](../README.en.md)
+**UI/UX baseline 0.6**　[한국어](README.md)　[In-game HUD](#in-game-hud)　[God powers](#gather-god-powers-under-one-powers-button)　[PR review process](#pr-review-process)　[All design principles](../README.en.md)
 
 Home helps a player **decide what to do next**. PC Help helps a player **find the key for an action they already have in mind**. Start each new screen with a sentence describing the player's task. That task determines how much to show and what can be collapsed.
 
@@ -66,20 +66,22 @@ While walking, players should see **where to go and what they can do now** at a 
 | PC 1280 × 720 | ![The space beside the character is clear.](../references/proximity-pc-default.png) | ![F key, train icon and station name to the right of the character.](../references/proximity-pc-interaction.png) |
 | Touch 390 × 844 | <img src="../references/proximity-mobile-default.png" width="240" alt="Fly, run and jump at bottom right."> | <img src="../references/proximity-mobile-interaction.png" width="240" alt="Station name and round train button above jump."> |
 
-Press `F` or tap to perform the displayed action. Show the closest action first and offer More or a long press to choose among several actions. Keep run and jump visible on touch. The fly button in these mockups moves to the menu and phone under [Hide unrealistic features first](#hide-unrealistic-features-first). Keep vehicle entry, camera controls, automatic flight and the subway map accessible from the travel group on the menu home tab.
+Press `F` or tap to perform the displayed action. Show the closest action first and offer More or a long press to choose among several actions. Keep Powers, run and jump visible on touch. The [Powers button](#gather-god-powers-under-one-powers-button) stands where the fly button is in these mockups. Keep vehicle entry, camera controls, automatic flight and the subway map accessible from the travel group on the menu home tab.
 
-### Hide unrealistic features first
+### Gather god powers under one Powers button
 
-**Baseline**　Keep features that do not exist in real life, such as teleporting and the Sky Suit, off the first screen. The walking screen and the map offer only what a person could really do, such as walking, taking a taxi or using public transport.
+**Baseline**　Features that do not exist in real life, such as teleporting and the Sky Suit, are god powers. Do not spread them over the walking screen one by one: gather them under a single Powers button. The Powers button, and Suit up and Teleport inside it, are never removed or hidden (decision of the project owner, 2026-12-27).
 
-- Keep the feature itself. Put it where players go looking for it, such as the menu or an app on the in-game phone.
-- Start new unrealistic features hidden. To bring one onto the screen, give the reason in the PR and get approval.
-- Show the controls a player needs while using one. In flight, for example, show the landing button and hide it again after landing.
+- On touch, hold the Powers button, drag to a power and let go to use it. A plain tap leaves the list open.
+- A new power joins this list (`POWERS` in `public/mobile/mobile.js`) instead of adding a button to the screen.
+- Show the controls a player needs while using one. In flight the landing button stands where Powers was.
+- Keep the same features in the menu, the phone apps and place search as well.
+- `node tests/god-powers-kept.mjs` (test:oss, CI) fails when the Powers button, Suit up, Teleport or Go now on the map is missing or hidden. Ask the owner before changing that test.
 
-| Feature | First screen | Where to find it |
+| Feature | Walking screen and map | Other ways |
 | --- | --- | --- |
-| Teleport | The map offers only Set destination and Call a taxi. | The place details opened from search |
-| Sky Suit | No button on the walking screen. | Travel in the menu, Transport folder on the phone |
+| Teleport | Teleport in the Powers button, Go now after pressing a place on the map | The place details opened from search, things to do in Help |
+| Sky Suit | Suit up in the Powers button | Travel in the menu, Transport folder on the phone, `G` on a keyboard |
 
 ### When activities compete for space
 
@@ -225,7 +227,7 @@ Prefix the final command with `UI_BROWSER_CHANNEL=chrome` to use installed Chrom
 - [ ] Embed Before, After and Diff for the affected views in the PR body.
 
 - [ ] Can players understand their next action and its result from the initial view?
-- [ ] Are features that do not exist in real life kept off the walking screen and the map?
+- [ ] Are features that do not exist in real life gathered under the Powers button? Are the Powers button, Suit up and Teleport still there and visible?
 - [ ] Compare the HUD at one location while idle, entering and leaving interaction range, following and stopping. Can players move and jump with long names or alerts on screen by day and at night?
 - [ ] Do mouse, keyboard and touch support opening, closing and focus return without triggering gameplay?
 - [ ] Check long names, empty lists, no matches, loading and failure in Korean and English.

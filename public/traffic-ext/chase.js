@@ -113,7 +113,11 @@ export function createChase({ cops, T, lifeText = k => k, onToast, panel = () =>
   /** 순찰차가 갈 자리: { f 앞(m), r 오른쪽(m), push 더 내는 속력, touch 닿아도 된다, stop 서는 자리, cap 최고 속력 } */
   function slot(ag, m) {
     const s = slots.get(ag), f0 = along(m), r0 = side(m), sd = r0 < 0 ? -1 : 1;
-    if (halt || calm) return f0 > -5 ? { f: f0, r: r0, push: 0, touch: false, stop: true, cap: 0 } : { f: -(10 + (+s || 0) * 7.5), r: 0, push: 0, touch: false, stop: true, cap: Infinity };
+    if (halt || calm) {
+      // 이미 뒤에 붙어 온 차는 제 순서의 자리를 지나쳤어도 그 자리에 선다. 예전에는 두 번째 자리로 가려고 길에서 돌아 나갔다
+      const f = -(10 + (+s || 0) * 7.5), here = f0 > -5 || f0 > f && abs(r0) < 3 && m[7] * fx + m[8] * fz > .8;
+      return here ? { f: f0, r: r0, push: 0, touch: false, stop: true, cap: 0 } : { f, r: 0, push: 0, touch: false, stop: true, cap: Infinity };
+    }
     if (vp > 6 && f0 > 0 && m[7] * fx + m[8] * fz < -.2) return meet(f0, r0, sd); // 맞은편에서 오는 차
     if (!round()) { const i = +s || 0; return { f: -(9 + vp * .55 + i * 9), r: f0 > -6 ? sd * 4.4 : i % 2 ? 3 : 0, push: 0, touch: false, stop: vp < 2.5, cap: Infinity }; }
     const q = SLOTS.find(k => k[0] === s), slow = vp < 2.5;

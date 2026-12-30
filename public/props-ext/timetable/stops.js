@@ -4,14 +4,23 @@ const { hypot, min, max } = Math;
 
 /** 이 자리에서 가장 가까운 역 번호(없으면 -1). stations: [[이름, x, z], ...] */
 export function stationAt(stations, x, z, R = STATION_R) {
-  let best = -1, bd = R; stations.forEach(([, sx, sz], i) => { const d = hypot(sx - x, sz - z); if (d < bd) { bd = d; best = i; } }); return best;
+  let best = -1, bd = R;
+  for (let i = 0; i < stations.length; i++) {
+    const dx = stations[i][1] - x;
+    if (Math.abs(dx) >= bd) continue;
+    const dz = stations[i][2] - z;
+    if (Math.abs(dz) >= bd) continue;
+    const d = hypot(dx, dz);
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
 }
 /** 불러온 타일에서 열차마다 서는 역: Map(열차 -> Map(역 -> { arr, wait })) */
 export function callsOf(tiles) {
   const out = new Map();
-  for (const t of tiles) for (const p of t.passes) for (const s of p.stops) {
+  for (const t of tiles) for (const p of t.passes) for (let i = 0; i < p.calls.length; i += 3) {
     let m = out.get(p.train); if (!m) out.set(p.train, m = new Map());
-    if (!m.has(s.st)) m.set(s.st, { arr: s.arr, wait: s.wait });
+    if (!m.has(p.calls[i])) m.set(p.calls[i], { arr: p.calls[i + 1], wait: p.calls[i + 2] });
   }
   return out;
 }

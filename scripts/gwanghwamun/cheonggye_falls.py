@@ -249,7 +249,7 @@ def texture_pair():
     return sat(image/255)
 
 
-def build(stone, water, local, box, cyl, dem, source, layout, fy):
+def build(stone, water, local, box, cyl, dem, source, layout, fy, floor):
     """All y coordinates under this function are absolute game heights in metres."""
     rng = random.Random(1169)
     hx, hz, left, right, top = source['s'][0][:5]
@@ -260,9 +260,10 @@ def build(stone, water, local, box, cyl, dem, source, layout, fy):
     wet = bed+.12
     path = bed+.416
     end = 56.
-    za, zb = layout['falls']['z']
+    # The sheet of water fills the head between the two walks but for the piers.
+    za, zb = wn+layout['falls']['pier'], ws-layout['falls']['pier']
     centre = (za+zb)/2
-    assert abs((wn+ws)/2-centre) < .001 and 3 < end-hx < 3.3
+    assert 3 < end-hx < 3.3 and 9 < zb-za < 13
 
     def point(x, y, z):
         return local(x, z, y-dem)
@@ -318,12 +319,20 @@ def build(stone, water, local, box, cyl, dem, source, layout, fy):
     # bottom both promenade strips run all the way back to it, without rocks
     # jutting into either of the two 3.5 m pedestrian paths.
     east('stone', hx, bed-.18, top+.13, wn, ws)
-    up(stone, 'stone', hx-.6, hx, top+.13, north, south)
+    up(stone, 'stone', hx-.6, hx, top+.13, wn, south)
+    # The north walk is the stair down from the plaza (gen_mojeongyo.py, access):
+    # its head stays open, paved through to the first step.
+    a, b = floor(hx-.6, north+.4), floor(hx-.6, wn-.4)
+    panel(stone, 'walk', (hx-.6, a, north), (hx+.02, a, north), (hx+.02, b, wn), (hx-.6, b, wn), (0, 1, 0))
+    wall('stone', wn, b-.1, top+.13, hx-.6, hx, -1)
+    east('wall', hx, bed-.18, min(a, b)-.02, north, wn+.06)
     for s, outer, inner in ((1, north, wn), (-1, south, ws)):
-        east('wall', hx-.6, top-1.2, top+.13, outer, inner, side=-1)
+        if s == -1:
+            east('wall', hx-.6, top-1.2, top+.13, outer, inner, side=-1)
         wall('wall', outer, top-.7, top+.13, hx-.6, hx, -s)
-        east('wall', hx, bed+.34, top-.02, outer, inner)
-        east('tile', hx, top-.02, top+.13, outer, inner)
+        if s == -1:
+            east('wall', hx, bed+.34, top-.02, outer, inner)
+            east('tile', hx, top-.02, top+.13, outer, inner)
         wall('wall', outer+s*.065, bed+.28, top+.21, hx, end, s)
         wall('tile', outer+s*.09, bed+.28, bed+.73, hx, end, s)
         rail('lip', outer+s*.136, .128, bed+1.81, .16, 0xf3ede7)
@@ -333,14 +342,15 @@ def build(stone, water, local, box, cyl, dem, source, layout, fy):
         up(stone, 'lip', hx, end, path, inner-s*.26, inner+s*.02)
         wall('led', inner+s*.036, wet+.11, wet+.14, hx+.04, end, s)
         # Slim steel rails and a satin handrail, anchored to the existing top
-        # edge. On the north only, a narrow stepped granite stair cheek.
-        for i in range(4):
-            zz = outer+(inner-outer)*i/3
-            cyl(stone, hx-.344, zz, .033, .029, top+.16-dem, top+1.17-dem,
-                0x9a9992, n=6, top=False)
-        for dy in (.34, .54, .74, .94):
-            block(hx-.358, hx-.33, top+dy, top+dy+.026, outer, inner, 0xa0998a)
-        block(hx-.398, hx-.29, top+1.1, top+1.17, outer, inner, 0xae8764)
+        # edge on the south side, across the head of the walk.
+        if s == -1:
+            for i in range(4):
+                zz = outer+(inner-outer)*i/3
+                cyl(stone, hx-.344, zz, .033, .029, top+.16-dem, top+1.17-dem,
+                    0x9a9992, n=6, top=False)
+            for dy in (.34, .54, .74, .94):
+                block(hx-.358, hx-.33, top+dy, top+dy+.026, outer, inner, 0xa0998a)
+            block(hx-.398, hx-.29, top+1.1, top+1.17, outer, inner, 0xae8764)
         az = outer-s*.12
         for i in range(6):
             xx = end-3+i*.5
@@ -349,20 +359,15 @@ def build(stone, water, local, box, cyl, dem, source, layout, fy):
         rail('plain', az, .035, top+.38, .05, 0x5a544a)
         rail('plain', az, .04, top+.76, .035, 0x9f7948)
         rail('lamp', az, .075, top+1.115, .087)
-        if s == 1:
-            for i in range(10):
-                x0, x1 = hx+.01+i*.314, hx+.31+i*.314
-                yy = top-.14-i*.167
-                wall('tile', outer+.092, yy-.235, yy, x0, x1, 1)
-                up(stone, 'tile', x0, x1, yy+.004, outer+.065, outer+.092)
         # Four individually shaded granite slabs along each shoulder. The
         # older 8 coarse freestanding blocks occupied the towpaths below.
-        for i, tint in enumerate((0x9a9591, 0xc4c0bb, 0x8c847e, 0xb2aaa5)):
-            a = inner-s*(i*.675+.042)
-            b = a-s*.659
-            block(hx-.594, hx+.009, top+.13, top+.223, a, b, tint, lid=False)
-            up(stone, 'stone', hx-.594, hx+.009, top+.223, a, b,
-               (0xe0d5ce, 0xbec6ce, 0xaca8b1, 0xeadfcd)[i])
+        if s == -1:
+            for i, tint in enumerate((0x9a9591, 0xc4c0bb, 0x8c847e, 0xb2aaa5)):
+                a = inner-s*(i*.675+.042)
+                b = a-s*.659
+                block(hx-.594, hx+.009, top+.13, top+.223, a, b, tint, lid=False)
+                up(stone, 'stone', hx-.594, hx+.009, top+.223, a, b,
+                   (0xe0d5ce, 0xbec6ce, 0xaca8b1, 0xeadfcd)[i])
         # Dark wet abutments on the water side of the coping.
         z0 = inner+s*.044
         z1 = inner+s*.28
@@ -392,7 +397,7 @@ def build(stone, water, local, box, cyl, dem, source, layout, fy):
         cyl(stone, hx-.56, zz, .019, .019, top+.34-dem, top+1.125-dem,
             0x505258, n=5, top=False)
     for j in range(4):
-        z = centre+(j-1.5)*1.765
+        z = centre+(j-1.5)*(zb-za)/4.6
         block(hx+.04, hx+.157, middle-.014, upper+.096, z-.153, z+.153, 0x222530, lid=False)
         panel(stone, 'stone', (hx+.157, upper+.136, z-.15), (hx+.157, upper+.136, z+.15),
               (hx+.281, middle, z+.19), (hx+.281, middle, z-.19), (1, .1, 0), 0x939aae)

@@ -4,6 +4,21 @@ import { startBuffer, startJson } from './steady-fetch.js';
 import { decodeEraTable } from './building-era.js';
 import { CHUNK_SIZE, chunkKey } from './chunk-format.js';
 
+// The main thread still needs ski flags for ground effects. Workers only
+// test circles, so clone doubles instead of thousands of individual rows.
+// Keep the buffer reusable: another worker may start after the first pair.
+export function packTreeClear(rows) {
+  if (!Array.isArray(rows)) return rows;
+  const packed = new Float64Array(rows.length * 3);
+  for (let i = 0; i < rows.length; i++) {
+    const c = rows[i];
+    packed[3 * i] = c[0];
+    packed[3 * i + 1] = c[1];
+    packed[3 * i + 2] = c[2];
+  }
+  return packed;
+}
+
 // A contributed sign can refer to a shop already in the register.
 // Use the same 16 m storefront search as planSignsGen. Keep surveyed
 // positions and headings, and keep branches at other addresses.
@@ -64,7 +79,7 @@ export function loadWorkerData(assetUrl) {
       return rows;
     });
     const bldgColors = [...cmRows, ...baseRows, ...estateRows];
-    const treeClear = (Array.isArray(tc?.circles) ? tc.circles : []).map(([la, lo, r]) => [(lo - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, (SEOUL_ORIGIN.lat - la) * SEOUL_ORIGIN.kz, r * r]);
+    const treeClear = (Array.isArray(tc?.circles) ? tc.circles : []).map(([la, lo, r, run]) => [(lo - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, (SEOUL_ORIGIN.lat - la) * SEOUL_ORIGIN.kz, r * r, run]);
     const commSigns = new Map();
     for (const s of (Array.isArray(cm?.signs) ? cm.signs : [])) {
       const wx = Math.round((s[2] - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx * 10) * .1, wz = Math.round((SEOUL_ORIGIN.lat - s[1]) * SEOUL_ORIGIN.kz * 10) * .1;

@@ -16,6 +16,7 @@ import { courseSettings,skateBindings } from './skate-bindings.mjs';
 import { installActivities } from './activity-source.mjs';
 import { activityFiles } from './activities.mjs';
 import { courseDresser,skatingWardrobe } from './skate-wardrobe.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const wide=process.argv.includes('--all');
 const root=mkdtempSync(join(tmpdir(),'koop-course-'));
@@ -219,7 +220,7 @@ try {
   const path=fileURLToPath(new URL('../../../apps/unreal/BuildTools/activities.cpp',import.meta.url));
   const flags=process.argv.includes('--sanitize')?
     ['-O1','-fsanitize=address,undefined','-fno-omit-frame-pointer','-fno-sanitize-recover=all']:['-O3'];
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror','-Wshadow',...flags,path,'-o',bin],{stdio:'inherit'});
+  compile(['-std=c++17','-Wall','-Wextra','-Werror','-Wshadow',...flags,path,'-o',bin],{stdio:'inherit'});
   for(const inline of [false,true]) {
     await exercise(inline,'mini');
     if(wide) await exercise(inline,'full');

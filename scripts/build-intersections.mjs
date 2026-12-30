@@ -4,23 +4,13 @@
 // 출력: {v:1, src, rows: [[ko, en, x, z]]}, x,z = 월드 좌표(m, 0.5m 반올림), 이름의 괄호 부분은 명판에서 뺌
 // 사용: node scripts/build-intersections.mjs [--in=path] (원자료는 그대로 두고, 출력만 덮어씀)
 import fs from 'node:fs';
-import { romanizeKo } from '../src/road-name-roman.js';
+import { romanizeJunction } from './lib/junction-roman.mjs';
 
 const IN = process.argv.find(a => a.startsWith('--in='))?.slice(5) || 'public/data/seoul-intersections-raw.json';
 const OUT = 'public/data/intersections.json';
 const man = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
 const O = man.origin;
 const raw = JSON.parse(fs.readFileSync(IN, 'utf8'));
-
-const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
-// 국문 교차로명 꼬리 -> 영문(도로명주소 영문 표기 관례)
-const TAIL = [['사거리', ' Intersection'], ['삼거리', ' Junction'], ['오거리', ' Five-way Intersection'], ['육거리', ' Six-way Intersection'], ['교차로', ' Intersection'], ['로터리', ' Rotary'], ['입구', ' Entrance'], ['역', ' Station'], ['교', ' Bridge'], ['앞', ''], ['동', '-dong']];
-export function romanizeJunction(ko) {
-  const s = ko.replace(/\s+/g, '');
-  if (s === '예술의전당') return 'Seoul Arts Center';
-  for (const [k, e] of TAIL) if (s.endsWith(k) && s.length > k.length) return (romanizeJunction(s.slice(0, -k.length)) + e).trim().replace(/ -/g, '-');
-  return cap(romanizeKo(s).replace(/(\d)([a-z])/g, '$1 $2'));
-}
 
 const seen = new Map(), rows = [];
 for (const [name, , lat, lon] of raw.rows) {

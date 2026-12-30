@@ -21,6 +21,7 @@ import { transportBlock,transportFiles,liveryBlock } from './transport.mjs';
 import { paintSheets,stageLiveries } from './transport-paint.mjs';
 import { stageTransport } from './transport-art.mjs';
 import { actorReference,checkArt } from './art.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const dir=mkdtempSync(join(tmpdir(),'koop-mov-'));
 const save=(name,data)=>writeFileSync(join(dir,name),data);
@@ -184,7 +185,7 @@ try {
   const bin=join(dir,'transport');
   const flags=process.argv.includes('--sanitize')
     ? ['-O1','-fsanitize=address,undefined','-fno-omit-frame-pointer','-fno-sanitize-recover=all']:['-O3'];
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
+  compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
   execFileSync(bin,[dir],{stdio:'inherit'});
   const first=doors.instanceMatrix.array.slice(0,16);
   const rel=new T.Matrix4();

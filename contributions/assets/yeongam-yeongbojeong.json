@@ -1,0 +1,19 @@
+{
+  "id": "yeongam-yeongbojeong",
+  "kind": "landmark",
+  "name": "Yeongbojeong Pavilion, Yeongam (영암 영보정)",
+  "files": [
+    "models/heroes/yeongam-yeongbojeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.732207,
+    34.829554
+  ],
+  "notes": "Pavilion modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 2054, 12-0020540000000-36: rebuilt about 1635, large size, exceptionally high floor, separate room in the middle of the rear row, openings and railings that differ between front, sides and rear, wing brackets, carved blocks and boards of the roof frame. Five by three bays, hip and gable roof and props at the four corners follow the Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0037396). Red brown timber, white panels between the upper rails, boarded side railings and the stands of the props are read from the one official photograph. Centre, heading and the 19 by 12 m of the eaves follow the mapped outline. Estimated: bay widths, the floor height of 1.05 m over the terrace, the size of the room (three bays by one), every door, all brackets in detail, place and strokes of the name board, steps, path and tree. The yard is levelled."
+}

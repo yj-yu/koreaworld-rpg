@@ -1,0 +1,19 @@
+{
+  "id": "wonju-yukminkwan-changyukgwan",
+  "kind": "landmark",
+  "name": "Changyukgwan Hall of Yukminkwan High School, Wonju (원주 육민관고등학교 창육관)",
+  "files": [
+    "models/heroes/wonju-yukminkwan-changyukgwan.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.918373,
+    37.308715
+  ],
+  "notes": "One storey school hall built with UNKRA aid and the help of the First Field Army after the school came here in 1954; porch in the middle, both wings bent back by about 16 degrees so that the plan resembles the wings of an aircraft (the map gives 18, which the model follows); surveyed area 983 m2. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0007020000000-32; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the windows of the rear, the inside of the porch, the height of the terrace (the ground data fall by some 4 m along the front) and the plants. The lettering over the tower windows and the later classroom block behind are left out."
+}

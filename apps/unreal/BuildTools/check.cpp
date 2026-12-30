@@ -8,6 +8,7 @@
 #include <iostream>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 bool CheckRipples()
@@ -80,9 +81,50 @@ bool CheckMigration()
     return Changes > N && Changes < N*100;
 }
 
+// A sheet that is seen from both sides holds each face twice, the same three corners in
+// opposite order, and both copies share one normal. One of the two always turns away from
+// it, so the pair says nothing about a mirrored model. Marks every face that has such a twin.
+std::vector<bool> TwoSided(const KoopGeometry::View& M)
+{
+    const auto Mix = [](std::uint64_t H) { H ^= H >> 33; H *= 0xff51afd7ed558ccdull; H ^= H >> 33; return H; };
+    std::vector<std::uint64_t> Corner(M.Vertices);
+    for (std::uint32_t V = 0; V < M.Vertices; ++V)
+    {
+        std::uint32_t Bits[3];
+        const auto Point = M.At(V);
+        std::memcpy(Bits, Point.P, sizeof Bits);
+        Corner[V] = Mix(Mix(Mix(Bits[0] + 1ull) ^ Bits[1]) ^ Bits[2]);
+    }
+    struct Side { std::uint64_t Key; std::uint32_t Face; bool Odd; };
+    const std::uint32_t Count = M.Indices / 3;
+    std::vector<Side> Sides;
+    Sides.reserve(Count);
+    for (std::uint32_t F = 0; F < Count; ++F)
+    {
+        std::uint64_t K[3]{Corner[M.Index(3*F)], Corner[M.Index(3*F+1)], Corner[M.Index(3*F+2)]};
+        if (K[0] == K[1] || K[1] == K[2] || K[0] == K[2]) continue;
+        // Swapping two corners reverses the face and changes this parity.
+        const bool Odd = ((K[0] > K[1]) != (K[1] > K[2])) != (K[0] > K[2]);
+        std::sort(K, K + 3);
+        Sides.push_back({Mix(Mix(K[0]) ^ K[1]) ^ K[2], F, Odd});
+    }
+    std::sort(Sides.begin(), Sides.end(), [](const Side& A, const Side& B) { return A.Key < B.Key; });
+    std::vector<bool> Paired(Count);
+    for (std::size_t I = 0; I < Sides.size();)
+    {
+        std::size_t End = I;
+        bool Seen[2]{};
+        for (; End < Sides.size() && Sides[End].Key == Sides[I].Key; ++End) Seen[Sides[End].Odd] = true;
+        if (Seen[0] && Seen[1]) for (std::size_t J = I; J < End; ++J) Paired[Sides[J].Face] = true;
+        I = End;
+    }
+    return Paired;
+}
+
 int main(int argc, char** argv)
 {
-    std::uint64_t Faces = 0, Tested = 0, Flipped = 0;
+    std::uint64_t Faces = 0, Tested = 0, Flipped = 0, Sheets = 0;
+    std::vector<std::pair<std::uint64_t, std::string>> Worst;
     std::vector<std::string> Files(argv+1, argv+argc);
     if (Files.empty())
     {
@@ -130,8 +172,11 @@ int main(int argc, char** argv)
         if (Bytes.size() < 16 || M.Open(Bytes.data(), Bytes.size() - 1) ||
             !M.Open(Bytes.data(), Bytes.size())) return 2;
         Faces += M.Indices / 3;
+        const auto Paired = TwoSided(M);
+        const auto Before = Flipped;
         for (unsigned int t = 0; t < M.Indices; t += 3)
         {
+            if (Paired[t / 3]) { ++Sheets; continue; }
             const auto A = M.At(M.Index(t)), B = M.At(M.Index(t + 1)), C = M.At(M.Index(t + 2));
             double U[3]{}, V[3]{}, N[3]{};
             for (int j = 0; j < 3; ++j)
@@ -145,12 +190,20 @@ int main(int argc, char** argv)
                 S += N[j] * (U[(j+1)%3]*V[(j+2)%3] - U[(j+2)%3]*V[(j+1)%3]);
             if (std::abs(S) > 0.1) { ++Tested; if (S < 0) ++Flipped; }
         }
+        if (Flipped > Before) Worst.push_back({Flipped - Before, Name});
         std::fill(Bytes.end() - 4, Bytes.end(), 255);
         if (M.Open(Bytes.data(), Bytes.size())) return 3;
         std::fill(Bytes.begin() + 4, Bytes.begin() + 8, 255);
         if (M.Open(Bytes.data(), Bytes.size())) return 4;
     }
     std::cout << "KWM1: " << (Files.size()-Maps) << " meshes, " << Maps << " PBR maps, " << Faces << " faces. " << Tested
-              << " non-orthogonal normal samples, opposing " << Flipped << ".\n";
-    return Faces && Tested && Flipped * 100 < Tested ? 0 : 5;
+              << " non-orthogonal normal samples, opposing " << Flipped << ". Left out " << Sheets
+              << " faces of two-sided sheets.\n";
+    if (Faces && Tested && Flipped * 100 < Tested) return 0;
+    // Say which models, so that a mirrored one is found without a debugger.
+    std::cerr << "One face in a hundred or more turns away from its normals. A model may be mirrored without its faces reversed.\n";
+    std::sort(Worst.begin(), Worst.end(), [](const auto& A, const auto& B) { return A.first > B.first; });
+    for (std::size_t I = 0; I < Worst.size() && I < 5; ++I)
+        std::cerr << "  " << Worst[I].first << " faces in " << Worst[I].second << "\n";
+    return 5;
 }

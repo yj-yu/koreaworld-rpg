@@ -91,3 +91,34 @@ for (const [x, z, file] of [
   assert.ok(!kr.demMissed(x, z));
   console.log('[PASS]', file, changed, 'waterline samples restored');
 }
+
+// A browser response may arrive in chunks. Keep the compressed input out
+// of a second, whole-file buffer, even when the first chunk is one byte.
+{
+  const files = new Set(), copies = [];
+  const terrain = async () => {
+    const kr = await create();
+    return [await kr.buildTerrain(181, 274), await kr.crossings(362, 548)];
+  };
+  const pack = /^korea\/(m|r|sg|lc|xw)_11_17\.bin$/;
+  globalThis.fetch = async p => pack.test(p)
+    ? { ok: true, arrayBuffer: () => local(p).arrayBuffer() } : local(p);
+  const expected = await terrain();
+  globalThis.fetch = async p => {
+    if (!pack.test(p)) return local(p);
+    files.add(p);
+    const bytes = read(p);
+    const r = new Response(new ReadableStream({
+      start(s) {
+        s.enqueue(bytes.subarray(0, 1));
+        s.enqueue(bytes.subarray(1));
+        s.close();
+      },
+    }));
+    r.arrayBuffer = () => { copies.push(p); return Response.prototype.arrayBuffer.call(r); };
+    return r;
+  };
+  assert.deepEqual(await terrain(), expected);
+  assert.equal(files.size, 5, 'Busan buildings, roads, school, land cover and crossings');
+  assert.deepEqual(copies, [], 'inflate directly from the response body');
+}

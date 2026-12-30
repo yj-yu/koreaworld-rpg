@@ -204,10 +204,22 @@ export function createBypass(c, turnBack = null) {
     const m = ag.motion, P = Y.path, near = [], walk = around(ag, look + 6, true);
     for (const a of agents) if (a !== ag && a.active && !a.towed) { const q = a.motion; if (abs(q[4] - m[4]) < look + 14 && abs(q[6] - m[6]) < look + 14 && abs(q[5] - m[5]) < LEVEL) near.push(a); }
     const y = st.mode === 'drive' && st.car;
-    for (let i = Y.i, d = 0; i < P.length && d < look; i++) {
-      const p = P[i]; if (i > Y.i) d += hypot(p.x - P[i - 1].x, p.z - P[i - 1].z); if (p.d !== P[Y.i].d) break;
+    // Y.i is the start of a step already partly travelled. As in drive(), the next
+    // point gives its direction, including the first step after a reversal.
+    for (let i = Y.i + 1, d = 0; i < P.length && d < look; i++) {
+      const p = P[i]; if (p.d !== P[Y.i + 1].d) break;
+      d += hypot(p.x - P[i - 1].x, p.z - P[i - 1].z) * (i === Y.i + 1 ? 1 - Y.k : 1);
       const hit = (x, z, tx, tz, len, wid, lim) => { const g = gap(p.x, p.z, p.tx, p.tz, ag.len, ag.wid, x, z, tx, tz, len, wid); return g < lim && g < gap(m[4], m[6], m[7], m[8], ag.len, ag.wid, x, z, tx, tz, len, wid) - .02; }; // 멀어지는 것은 막지 않는다
-      for (const a of near) { const q = a.motion, go = !(q[2] > 0) && q[1] > .4, t = go ? min(2.2, d / max(1.5, m[1])) : 0; if (hit(q[4] + q[7] * q[1] * t, q[6] + q[8] * q[1] * t, q[7], q[8], a.len, a.wid, go ? .3 : .08)) { ag._who = 0; ag._wr = a; return d; } }
+      for (const a of near) {
+        const q = a.motion, go = !(q[2] > 0) && q[1] > .4, t = go ? min(2.2, d / max(1.5, m[1])) : 0;
+        // 길가로 후진할 때 뒤의 출동차도 잠깐 멈췄다가 조금씩 전진한다.
+        // 경로 두 칸(각 0.3 m)과 주차 여유(0.25 m)를 남긴다. 이미 선 차 옆은 그대로 통과한다.
+        const reversing = Y.stop && p.d < 0 && a.em?.state === 'drive';
+        const margin = reversing ? .85 : go ? .3 : .08;
+        if (hit(q[4] + q[7] * q[1] * t, q[6] + q[8] * q[1] * t, q[7], q[8], a.len, a.wid, margin)) {
+          ag._who = 0; ag._wr = a; return d;
+        }
+      }
       if (y && hit(y.pos.x, y.pos.z, -sin(y.yaw), -cos(y.yaw), 4.8, 2, .3)) return d;
       for (const q of walk) { const t = min(1.2, d / 3); if (hit(q[0] + q[3] * t, q[1] + q[4] * t, 1, 0, .8, .8, .35)) { ag._who = 1; ag._wr = q[5]; return d; } }
     }

@@ -5,6 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { bake, present } from '../scripts/bake-regional-trains.mjs';
 import { compact, dayMask, delayQuantiles, weekdayOf } from '../scripts/regional-trains/read-timetable.mjs';
 import { anchors, bridgeGaps, buildGraph, Heap, route, toXZ } from '../scripts/regional-trains/rail-graph.mjs';
+import { createRouter } from '../scripts/regional-trains/pick-route.mjs';
 import { cutTrain, simplify, TILE } from '../scripts/regional-trains/cut-tiles.mjs';
 import { decodeTile } from '../public/props-ext/timetable/store.js';
 
@@ -21,7 +22,7 @@ let passes = 0; const both = new Map();
 for (const [k, j] of tiles) {
   const t = decodeTile(j), [gx, gz] = k.split('_').map(Number);
   for (const w of t.ways) { assert.ok(w.L > 0); assert.ok(w.x0 >= gx * TILE - 1 && w.x1 <= (gx + 1) * TILE + 1 && w.z0 >= gz * TILE - 1 && w.z1 <= (gz + 1) * TILE + 1, k + ' way in its tile'); }
-  for (const p of t.passes) { passes++; assert.ok(I.trains[p.train] && t.ways[p.way] && p.t1 >= p.t0 && p.t0 >= 0 && p.t1 < 2000); for (const s of p.stops) assert.ok(S[s.st] && s.wait >= 0 && s.arr >= p.t0 - 1 && s.arr <= p.t1 + 1); const [T, no] = I.trains[p.train]; if (T < 5) { const q = both.get(k) || both.set(k, [0, 0]).get(k); q[no % 2]++; } }
+  for (const p of t.passes) { passes++; assert.ok(I.trains[p.train] && t.ways[p.way] && p.t1 >= p.t0 && p.t0 >= 0 && p.t1 < 2000); for (let i = 0; i < p.calls.length; i += 3) assert.ok(S[p.calls[i]] && p.calls[i + 2] >= 0 && p.calls[i + 1] >= p.t0 - 1 && p.calls[i + 1] <= p.t1 + 1); const [T, no] = I.trains[p.train]; if (T < 5) { const q = both.get(k) || both.set(k, [0, 0]).get(k); q[no % 2]++; } }
 }
 assert.equal(passes, stats.passes);
 // 4) 상행(짝수)과 하행(홀수)이 타일마다 엇비슷하다: 되돌아가는 길을 뒤집지 않으면 한쪽으로 쏠린다
@@ -44,6 +45,21 @@ assert.equal(compact({ type: 'KTX', number: '1', runs: [], timetables: [{ id: 't
   const A = anchors(g, ...toXZ(127, 37)), B = anchors(g, ...toXZ(127.1, 36.8)), fast = route(g, A, B), slow = route(g, A, B, t => (t === 'hsOnly' ? 0 : 1));
   assert.ok(fast.L < slow.L && fast.sec < slow.sec, 'only the high speed line is short'); const C = anchors(g, ...toXZ(127.1, 36.7));
   assert.equal(route(g, A, C), null); assert.ok(bridgeGaps(g) > 0); assert.ok(route(g, A, C), 'the 2 km gap is bridged');
+}
+// A short, connected track near one station is not a 20 km route to the next.
+// A modest offset at the end of the mapped track must still work.
+{
+  const graph = buildGraph([{ tier: 'main', coords: [[127, 37], [127, 36.98]] }]);
+  const router = createRouter(graph, [['A', 37, 127], ['B', 36.97, 127], ['C', 36.8, 127]]);
+  const local = router.leg(1, 0, 1, 5);
+  assert.ok(!local.straight && local.L > 0);
+  for (const [a, b] of [[0, 2], [2, 0]]) {
+    const leg = router.leg(1, a, b, 17);
+    assert.ok(leg.straight, 'do not attach a distant station to the last nearby track');
+    const { parts, gaps } = cutTrain([{ ...leg, dep: 574, arr: 591 }]);
+    assert.equal(parts.length, 0);
+    assert.ok(gaps.size > 0);
+  }
 }
 assert.deepEqual(simplify([[0, 0], [50, 3], [100, 0], [100, 80]]), [[0, 0], [100, 0], [100, 80]]);
 { const { parts, gaps } = cutTrain([{ pts: [[100, 100], [TILE * 2 + 100, 100]], dep: 0, arr: 20 }, { pts: [[TILE * 2 + 100, 100], [TILE * 3 + 100, 100]], dep: 21, arr: 31, straight: true }]); assert.deepEqual(parts.map(p => p.key), ['0_0', '1_0', '2_0']); assert.ok(gaps.has('2_0') && gaps.has('3_0')); for (let i = 1; i < 3; i++) assert.ok(Math.abs(parts[i].t0 - parts[i - 1].t1) < 1e-6); }

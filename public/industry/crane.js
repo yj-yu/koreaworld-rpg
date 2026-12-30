@@ -23,7 +23,7 @@ export function goliath(S, [span, h, cap, paint = 0], lod) {
     lod ? S.bar(...P, 3.2, 4.2, 4, col) : beam(S, ...P, 5, col);
     const Q = [
       [a + 2, 3, s * sill * 0.8],
-      [a + 2, y, s * 1.5],
+      [a + 2, y, s * (lod ? 1.5 : gap)],
     ];
     lod ? S.bar(...Q, 1.6, 1.3, sides(lod, 4, 6, 10), col) : beam(S, ...Q, 3, col);
   }
@@ -42,18 +42,25 @@ export function goliath(S, [span, h, cap, paint = 0], lod) {
     S.box(-a - 3, y + g, 0, 7, 3.5, 9, C.pale);
     S.box(a - 8, y + g, 0, 5, 3, 8, C.pale);
   }
+  // End frames tie each pair of legs to both girders.
+  if (lod) for (const x of [-a - 3, a + 2]) S.box(x, y, 0, 4, g, gap * 2, col, { bottom: true });
   // upper and lower trolley with their ropes and hooks
   S.move(1);
-  trolley(S, -span * 0.16, y, g, gap, wide, cap, lod);
+  // The upper carriage spans the girders. Its two falls straddle the lower hoist
+  // so the two machines can travel past each other without sharing a track.
+  trolley(S, -span * 0.16, y + g, gap, wide, cap, lod, y * 0.46, true);
   S.move(2);
-  trolley(S, span * 0.2, y, g, gap, wide * 0.7, cap / 2, lod);
+  trolley(S, span * 0.2, y - 3, gap, wide, cap / 2, lod, y * 0.57, false);
   S.move(0);
   if (lod > 1) {
     for (const s of [-1, 1])
       for (const e of [-1, 1]) {
         const z = s * gap + e * wide * 0.25;
         for (const u of [0.6, 1.2]) S.box(0, y + g + u, z, span + 14, 0.08, 0.08, C.yellow);
-        for (let i = -10; i <= 10; i++) S.box((i * span) / 21, y + g, z, 0.08, 1.2, 0.08, C.yellow);
+        for (let i = -10; i <= 10; i++) {
+          const x = (i * span) / 21;
+          beam(S, [x, y + g, z], [x, y + g + 1.2, z], 0.08, C.yellow);
+        }
       }
     for (let i = 0; i < 14; i++) {
       const t = i / 14,
@@ -72,15 +79,15 @@ export function goliath(S, [span, h, cap, paint = 0], lod) {
     );
   return S;
 }
-function trolley(S, x, y, g, gap, wide, cap, lod) {
-  S.box(x, y + g, 0, wide * 1.3, 3, gap * 2 + wide * 0.6, C.pale);
+function trolley(S, x, y, gap, wide, cap, lod, drop, upper) {
+  S.box(x, y, 0, wide * (upper ? 1.3 : 0.9), 3, upper ? gap * 2 + wide * 1.1 : wide * 1.25, C.pale, { bottom: !upper });
   if (!lod) return;
-  const drop = y * 0.45,
-    w = max(1.5, min(3.4, cap / 450));
-  for (const s of [-1, 1])
-    for (const e of [-1, 1]) S.bar([x + s * w * 0.6, y + g, e * w * 0.6], [x + s * w * 0.5, drop + 3, e * w * 0.5], 0.14, 0.14, 3, C.black);
-  S.box(x, drop, 0, w * 1.6, 3, w * 1.4, C.yellow, { bottom: true, taper: 0.8 });
-  if (lod > 1) S.bar([x, drop, 0], [x, drop - 2.4, 0], 0.5, 0.3, 8, C.dark, 1);
+  const w = max(1.5, min(3.4, cap / 450));
+  for (const z of upper ? [-wide * 1.18, wide * 1.18] : [0]) {
+    for (const s of [-1, 1]) S.bar([x + s * w * 0.6, y, z], [x + s * w * 0.5, drop + 3, z], 0.14, 0.14, 3, C.black);
+    S.box(x, drop, z, w * 1.6, 3, w, C.yellow, { bottom: true, taper: 0.8 });
+    if (lod > 1) S.bar([x, drop, z], [x, drop - 2.4, z], 0.5, 0.3, 8, C.dark, 1);
+  }
 }
 export function jib(S, [h, reach, paint = 0], lod) {
   const col = PAINT[paint],
@@ -95,12 +102,16 @@ export function jib(S, [h, reach, paint = 0], lod) {
   if (lod) S.box(2.2, h + 0.5, 3.8, 1.8, 2.2, 2, C.black, { bottom: true });
   const rise = reach * 0.62,
     top = [0, h + 17, -4];
-  lattice(S, [0, h + 2, 3], [0, h + rise, reach * 0.78], 2.4, 2.2, col, lod, 10);
+  // Keep the boom on its pivot and the stay at its tip even in the harbour skyline.
+  const pivot = [0, h + 2, 3],
+    tip = [0, h + rise, reach * 0.78];
+  if (lod) lattice(S, pivot, tip, 2.4, 2.2, col, lod, 10);
+  else beam(S, pivot, tip, 2.4, col);
   for (const i of [-1, 1]) {
     beam(S, [i * 1.8, h + 4, 1], top, 0.5, col);
     if (lod) beam(S, [i * 1.8, h + 4, -8], top, 0.4, col);
   }
-  S.bar(top, [0, h + rise, reach * 0.78], 0.16, 0.16, 3, C.black);
+  S.bar(top, tip, 0.16, 0.16, 3, C.black);
   if (lod) {
     S.bar([0, h + rise, reach * 0.78], [0, h * 0.3, reach * 0.78], 0.1, 0.1, 3, C.black);
     S.box(0, h * 0.3 - 1.5, reach * 0.78, 1, 1.6, 0.7, C.yellow, { bottom: true });

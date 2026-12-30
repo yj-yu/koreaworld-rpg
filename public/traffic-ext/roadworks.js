@@ -15,6 +15,9 @@ import { createBusLaneCam } from './bus-lane-cam.js';
 import { createRedLightCam } from './red-light-cam.js';
 import { createSpeedCam } from './speed-cam.js';
 import { createSectionCam } from './section-cam.js';
+import { createCameraPacks } from './enforcement/packs.js';
+import { createFixedCam } from './enforcement/fixed-cam.js';
+import { createParkWatch } from './park-watch.js';
 import { roadVehicle } from '../lib/road-vehicle.js';
 export const SHARE = 0.45, HOURS = [9, 17], SITE_R = 250, NEAR = 900, FAR = 1300;
 export const EXC_AT = 28, TAPER = 30, WORK = 50, TAPER_OUT = 15, MERGE_AHEAD = 150, VZ = 8.3, STOP_IN = 4, RUN_IN = 90, RUN_OUT = 45;
@@ -186,12 +189,15 @@ export function chainAt(e, s, ctx) {
 // chain metres -> [edge, s on it]
 export const chainLoc = (ch, S) => { let r = ch[0]; for (const c of ch) { if (c.o <= S) r = c; else break; } return [r.e, Math.max(0, Math.min(r.e.L, S - r.o))]; };
 
-export function createRoadworks({ THREE, scene }) {
-  const cam = createSchoolCam(); // 어린이보호구역 단속 카메라(플레이어 차, school-cam.js)
+export function createRoadworks({ THREE, scene, assetUrl }) {
+  const realCams = assetUrl && createCameraPacks(f => fetch(assetUrl('data/enforcement/' + f))); // 실제 단속 카메라 자리(enforcement/)
+  const cam = createSchoolCam(realCams); // 어린이보호구역 단속 카메라(플레이어 차, school-cam.js)
   const busCam = createBusLaneCam(cam.pay); // 버스전용차로 단속(플레이어 차, bus-lane-cam.js)
-  const redCam = createRedLightCam(cam.pay); // 신호위반 단속(플레이어 차, red-light-cam.js)
-  const speedCam = createSpeedCam(cam.pay); // 신호 교차로 과속 단속(플레이어 차, speed-cam.js)
+  const redCam = createRedLightCam(cam.pay, realCams); // 신호위반 단속(플레이어 차, red-light-cam.js)
+  const speedCam = createSpeedCam(cam.pay, realCams); // 신호 교차로 과속 단속(플레이어 차, speed-cam.js)
   const sectionCam = createSectionCam(cam.pay); // 구간단속(플레이어 차, section-cam.js)
+  const fixedCam = realCams && createFixedCam(cam.pay, realCams); // 실제 과속 카메라(플레이어 차, enforcement/fixed-cam.js)
+  const parkWatch = createParkWatch(cam.pay); // 주정차 위반(플레이어가 세워 둔 차, park-watch.js)
   const zones = new Map(), stats = { zones: 0, merges: 0, waited: 0, zipper: 0, maxWait: 0, through: 0, rebuilds: 0, chains: 0, noRoom: 0, relinks: 0 };
   let mesh = null, px = NaN, pz = NaN, dirty = false, retry = -1e9, ckT = 0, px0 = NaN, pz0 = NaN;
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -314,11 +320,13 @@ totalEmissiveRadiance += uGlow * .8 * vec3(1., .75, .1) * step(distance(vColor.r
     get mesh() { return mesh; },
     // sites: [[x, z], ...] (freight.js); h: in-game hour
     update(dt, x, z, h, sites, ctx) {
+      if (fixedCam) { fixedCam.update(dt, x, z, h, ctx); stats.fixedCam = fixedCam.stats; }
       cam.update(dt, x, z, h, ctx); stats.cam = cam.stats;
       busCam.update(dt, x, z, h, ctx); stats.busCam = busCam.stats;
       redCam.update(dt, x, z, h, ctx); stats.redCam = redCam.stats;
       speedCam.update(dt, x, z, h, ctx); stats.speedCam = speedCam.stats;
       sectionCam.update(dt, x, z, h, ctx); stats.sectionCam = sectionCam.stats;
+      parkWatch.update(dt, x, z, h, ctx); stats.parkWatch = parkWatch.stats;
       { const td = globalThis.__game?.env?.tod; U.uGlow.value = td === 'night' ? 1 : td === 'sunset' ? GLOW_DUSK : GLOW_DAY; }
       const on = workHours(h) && worksDay() && !heatStop(h), ck = checkpointOn(h);
       // drop zones far away, or after hours once out of sight

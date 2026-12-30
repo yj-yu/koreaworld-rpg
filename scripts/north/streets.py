@@ -69,6 +69,12 @@ HAMHUNG_TROLLEY = {
 }
 
 
+# AH6 between Sabong and South Chongjin. Both tracks cross or run
+# beside this 12 m carriageway. As in Hamhung, leave the trunk in
+# the overview but omit the inferred motorway dividers at grade.
+CHONGJIN_TRAM = {'w830931944', 'w176200841', 'w220957775'}
+
+
 def road_spec(t, fid=None):
     kind = t['highway']
     link = kind.endswith('_link')
@@ -200,6 +206,8 @@ def main():
         if c <= 2 and not t['highway'].endswith('_link'):
             highways[c].append(line)
         if fid in HAMHUNG_TROLLEY and not br and t['highway'] == 'trunk' and t.get('trolley_wire') == 'yes':
+            c = 1
+        if fid in CHONGJIN_TRAM and not br and t['highway'] == 'trunk':
             c = 1
         # Keep the two shared endpoints and every intermediate intersection node.
         pts = np.rint(geom.get_coordinates(line.segmentize(95)) * 10).astype(int).tolist()

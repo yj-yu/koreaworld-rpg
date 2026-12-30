@@ -50,7 +50,7 @@ async function kit(T, gl) {
   edge.set([-6.5, 1, 0, 5, 1, 0, 1, 4 | 1 << 4 | 2 << 6 | 3 << 8], 0);
   const u = {
     uTrace: n(0), uFrontage: n(null), uRain: n(0), tScanTint: n(noiseTexture(T, 1)), tScanRelief: n(noiseTexture(T, 2)), uScans: n(0),
-    tTurf: n(noiseTexture(T, 3)), uTurf: n(0), tStreetGrain: n(noiseTexture(T, 4)), uStreetGrain: n(0), tStreetWear: n(noiseTexture(T, 5)), uStreetWear: n(0), tRoadAge: n(noiseTexture(T, 9)), uRoadAge: n(0), tLots: n(lots(T)), tWall: n(wall(T)), tSea: n(seaMap(T)), uSea: n(new Float32Array(20)),
+    tTurf: n(noiseTexture(T, 3)), uTurf: n(0), tStreetGrain: n(noiseTexture(T, 4)), uStreetGrain: n(0), tStreetWear: n(noiseTexture(T, 5)), uStreetWear: n(0), tRoadAge: n(noiseTexture(T, 9)), uRoadAge: n(0), tLots: n(lots(T)), tWall: n(wall(T)), tSea: n(seaMap(T)), uSea: n(new Float32Array(24)),
     tSeoulNight: n(noiseTexture(T, 6)), uTime: n(12.34), uNight: n(0), uSkyTint: n(new T.Color(.45, .66, .85)), uWindowRates: n([.3, .4, .5, .6]), uWet: n(0), uSnow: n(0), uSnowAge: n(0),
     uHo: n(new Float32Array(128)), uSZ: n(new Float32Array(96)), uR01O: n(new T.Vector3(0, 0, 8192)), uShopEdge: n(edge), uMetroOpening: n(new Float32Array(8)),
     uSgT: n(new T.Vector3(2.3, 1.75, .85)), uSgA: n(.5), uSnowL: n(new T.Vector2(9999, 0)), uR01Walk: n(0), tR01WalkA: n(noiseTexture(T, 7, true)), tR01WalkN: n(upright(noiseTexture(T, 8))), uPlazaOrigin: n(new T.Vector2(-60, 0)),
@@ -156,6 +156,7 @@ async function sea(T, gl) {
   for (let i = 0; i < p.count; i++) { const wet = p.getX(i) > -5; p.setY(i, wet ? 0 : .8); c.setXYZ(i, ...(wet ? [.015, .048, .135] : p.getZ(i) > 0 ? [.46, .39, .25] : [.25, .36, .2])); }
   g.computeVertexNormals(); scene.add(new T.Mesh(g, await patch(landMaterial(T), landHook(k))));
   u.uSea.value.set([-2550, -2550, .1, 1, -16384, -16384, 1 / 128, 1, .008, .05, .1, .02, .34, .085, .05, .3]);
+  u.uSea.value.set([.31, .262, .192, 1], 20); // a beach with a tone of its own (public/beach)
   const eye = camera(T, [-14, 3, 40], [60, 0, 10]), high = camera(T, [-60, 90, 120], [30, 0, 0]), rocks = camera(T, [-14, 6, -30], [20, 0, -60]);
   return { scene, views: [['beach', eye, lit(0, 0)], ['from the air', high, lit(0, 0)], ['rocks', rocks, lit(0, 0)], ['night', eye, lit(1, 0)], ['cinematic', eye, lit(0, 0, { uTrace: 2 })], ['no sea map', high, () => { lit(0, 0)(); u.uSea.value.fill(0); }]] };
 }

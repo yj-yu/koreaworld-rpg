@@ -17,6 +17,8 @@ import { patternTone,PATTERNS } from '../../../public/people/props.js';
 import { openMotion } from '../../../public/avatar/motion-clips.js';
 import { MeshoptSimplifier } from '../../../public/lib/meshopt_simplifier.js';
 import { channels } from './expression.mjs';
+import { armRoom,backDepths,coverWrists,fitCuffs,measureRoom } from './arm-room.mjs';
+import { fitWaist } from './waist.mjs';
 
 const root=new URL('../../../public/',import.meta.url),packs=new URL('people-packs/',root).href;
 const bytes=url=>{
@@ -259,7 +261,7 @@ async function open() {
 }
 const triple=(a,i)=>[a[i*3],a[i*3+1],a[i*3+2]];
 
-export async function fitPerson(raw,level='full') {
+export async function fitPerson(raw,level='full',social=false) {
   const look=checkPerson(structuredClone(raw)),detail=DETAIL[level];
   if (!detail) throw Error('Realistic people need a detailed level');
   const {bank,parts}=await kit();
@@ -283,6 +285,11 @@ export async function fitPerson(raw,level='full') {
   const mood=[[0,shut*uFit],[1,smile*(1-.22*smile)],[2,clamp(open)],[3,clamp(round)],[4,brows],[5,frown],[6,sad]];
   const live={LidHalf:p=>push(p.v,0,.5*(1-shut)*uFit,p.at),Blink:p=>push(p.v,0,(1-shut)*uFit,p.at),
     Joy:p=>push(p.v,1,Math.max(0,.78-smile*(1-.22*smile)),p.at),BrowUp:p=>push(p.v,4,Math.max(0,1-brows),p.at)};
+
+  if (social) {
+    live.Jaw=p=>push(p.v,2,1-clamp(open),p.at);
+    live.Frown=p=>push(p.v,5,1-clamp(frown),p.at);
+  }
 
   // the face as this person holds it, with the changes beside every point
   function soup(kind,m=K[kind]) {
@@ -321,7 +328,7 @@ export async function fitPerson(raw,level='full') {
     g.setAttribute('position',new THREE.BufferAttribute(P,3));
     g.setAttribute('normal',new THREE.BufferAttribute(N,3));
     g.setIndex(new THREE.BufferAttribute(m.index,1));
-    const moving=channels.filter(k=>m.a[k]?.[0].some(x=>Math.abs(x)>1e-6));
+    const moving=(social?[...channels,'Jaw','Frown']:channels).filter(k=>m.a[k]?.[0].some(x=>Math.abs(x)>1e-6));
     if (moving.length) {
       g.morphTargetsRelative=true;g.morphAttributes.position=[];g.morphAttributes.normal=[];
       for (const k of moving) {
@@ -359,7 +366,9 @@ export async function fitPerson(raw,level='full') {
   
   // skin
   let tone=[.5,.3,.23];
-  for (const [u,part] of bySlot(soup('skin'))) {
+  const skin=soup('skin');
+  if (social && !detail.headOnly) coverWrists(h,skin,plain.a['skin.t']);
+  for (const [u,part] of bySlot(skin)) {
     const [map,marks,close,old]=await Promise.all([picture(u.map),picture('marks'),picture('close'),u.uAge>.01 && u.uOld && u.uOld!==u.map?picture(u.uOld):null]);
     const colour=skinColour(u,{map,marks,close,old});
     split(part,(m,head)=>{
@@ -427,8 +436,11 @@ export async function fitPerson(raw,level='full') {
     onHead('brows',cut,cut.a.colour[0],{rough:.8,lift:.0002+u.uNear*.05});
   }
 
-  if (detail.headOnly) return {head:rigid.map(l=>({name:l.name,index:l.index,colours:l.colours,
-    position:l.mesh.geometry.attributes.position.array,normal:l.mesh.geometry.attributes.normal.array})),h};
+  const actor=createBody(THREE,bank,h);
+  const rest=detail.headOnly || social ? measureRoom(actor,h,bank.clips.get('stand')) : undefined;
+  if (detail.headOnly) return {rest,head:rigid.map(l=>({name:l.name,index:l.index,colours:l.colours,
+    position:l.mesh.geometry.attributes.position.array,normal:l.mesh.geometry.attributes.normal.array,
+    motion:social?l.mesh.geometry.morphAttributes:undefined})),h,skin:plain.a['skin.t'],from:plain.a['skin.from']};
 
   // hair: strips with a drawing of strands. Each cell full of hair becomes a ribbon.
   const ribbons=async columns=>{
@@ -494,17 +506,26 @@ export async function fitPerson(raw,level='full') {
     if (u.uLift) m.a.position[0].forEach((_,i,p)=>{ p[i]+=m.a.normal[0][i]*u.uLift*.5; });
     onBody('cloth',m,colours,{rough:clamp(u.roughness??.9),cloth:true});
   }
+  if (social) {
+    fitWaist(h,body);
+    fitCuffs(h,body);
+  }
 
   // motion: the recorded clips the browser uses. Phase zero is the same foot
   // as in the crowd (passer.mjs), so a change of detail never swaps the legs.
-  const actor=createBody(THREE,bank,h),joints=new Float32Array((names.length+27)*12),frame=new THREE.Matrix4();
+  const relax=armRoom(actor,rest),joints=new Float32Array((names.length+27)*12),frame=new THREE.Matrix4();
   const female=look.sex==='f',kid=(look.age??30)<13,old=(look.age??30)>=72;
   const clips={walk:kid?'kid':old?'old':female?'plain2':'plain',run:kid?'runKid':'jog',idle:'stand'};
+  const back=social?new Float32Array(64).fill(Infinity):undefined;
+  let backRow=-1;
   function pose(kind,phase) {
+    if (back) backRow=kind==='run'?-1:(kind==='idle'?16:0)+Math.round(16*phase)%16;
     const clip=bank.clips.get(clips[kind]);
     // Unreal repeats the held stand every few seconds: breathe in and back
     const at=kind==='idle'?1.2*(1-Math.cos(2*Math.PI*phase))/2/clip.T:phase%1;
-    actor.play(clip,at);actor.settle();actor.world(0,0,0,0,scale);
+    actor.play(clip,at);
+    if (kind==='idle') relax();
+    actor.settle();actor.world(0,0,0,0,scale);
     actor.write(joints,0);actor.joint('Head',frame);
     return frame;
   }
@@ -523,6 +544,10 @@ export async function fitPerson(raw,level='full') {
       const s=1/(Math.hypot(nx,ny,nz)||1);
       p[i*3]=px;p[i*3+1]=py;p[i*3+2]=pz;n[i*3]=nx*s;n[i*3+1]=ny*s;n[i*3+2]=nz*s;
     }
+    if (backRow>=0 && l.name==='cloth') backDepths(p,bind.bindP[1]*1.1*scale,back,backRow);
   };
-  return {body,rigid,pose,place,dispose(){ for (const l of rigid) l.mesh.geometry.dispose(); }};
+  // The fingers' resting curl varies with build and age. The solver must
+  // subtract the same resting hand that is baked into this wardrobe.
+  const motion=social?{bones:h.bones,leg:h.leg,bodyY:h.bodyY,seed:h.seed,age:h.age,scale,clips,rest,back}:undefined;
+  return {body,rigid,pose,place,motion,dispose(){ for (const l of rigid) l.mesh.geometry.dispose(); }};
 }

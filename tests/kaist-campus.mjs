@@ -115,4 +115,39 @@ assert.deepEqual(joined.children, [one]);
 const shader = { fragmentShader: '#include <map_fragment>\n#include <color_fragment>' };
 pickFinish(new THREE.MeshStandardMaterial()).onBeforeCompile(shader);
 assert.ok(!shader.fragmentShader.includes('map_fragment') && /finishes\.b;\s*#include <color_fragment>/.test(shader.fragmentShader));
+// A quick departure can beat either import or its JSON. Keep the next
+// visit alive while the previous responses arrive, even if fetch ignores abort.
+const saved = { fetch, setInterval, clearInterval };
+const requests = [], timers = new Set();
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const until = async test => {
+  const end = performance.now() + 5000;
+  while (!test()) { assert(performance.now() < end, 'timed out loading campus'); await flush(); }
+};
+try {
+  globalThis.document = { baseURI: new URL('../public/', import.meta.url).href };
+  globalThis.setInterval = callback => { timers.add(callback); return callback; };
+  globalThis.clearInterval = callback => timers.delete(callback);
+  globalThis.fetch = (url, options) => new Promise(resolve => {
+    requests.push({ signal: options?.signal, finish: () => resolve(Response.json(json(url))) });
+  });
+  const campusVisit = async () => prepareCampus(THREE, row(), { drawsLists: true });
+  const first = await campusVisit();
+  await until(() => requests.length === 2);
+  first.geometry.dispose();
+  assert(requests.every(r => r.signal?.aborted));
+  const second = await campusVisit();
+  await until(() => requests.length === 4);
+  for (const r of requests.slice(2)) r.finish();
+  await until(() => timers.size === 2);
+  for (const r of requests.slice(0, 2)) r.finish();
+  await flush();
+  assert.equal(timers.size, 2, 'late rooms and yard must not start timers');
+  second.geometry.dispose();
+  assert.equal(timers.size, 0);
+} finally {
+  Object.assign(globalThis, saved);
+  delete globalThis.document;
+}
+
 console.log(`[PASS] KAIST campus: ${buildings.length} buildings, ${Math.round(triangles)} triangles, ${Math.round(afar)} from afar, one draw`);

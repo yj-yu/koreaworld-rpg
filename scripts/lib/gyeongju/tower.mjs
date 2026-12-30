@@ -1,111 +1,223 @@
-// Gyeongju Tower. 82 m square glass tower with the nine-storey wooden pagoda of
-// Hwangnyongsa cut out through it from north to south. Read off an aerial view (looked at
-// only, not stored): 35 m square plan, white roof ring round a 19 by 21 m opening, braced
-// steel bay between glass corners on the east side, two window rows in the top fifth,
-// paved base. The west side is taken as a copy of the east one. Void steps estimated.
-import { edge, tube, slab, addBox, addStrut, GLASS, GLOW } from '../leveled-kit.mjs';
+// Gyeongju Tower. The 82 m tower frames a negative image of the nine-storey
+// pagoda. See the city and oblique photos in the asset manifest. The mapped
+// square, pivot, open roof and clear route through the two feet are retained.
+// Pane pitch, courses, lining, lights and mirrored side elevations are estimates.
+import { edge, slab, tube, addBox, addStrut, GLASS, GLOW } from '../leveled-kit.mjs';
 import { block, kit } from './parts.mjs';
 
-export function build() {
-  const L = kit({ flat: true, glass: { rough: .16, metal: .42 }, emissive: [1, .8, .5], seed: 21 }), { b, d } = L;
-  const W = 17.6, D = 17.6, SX = 9.3, SZ = 10.5, H = 82, G = .3;
-  // Half width of the void at height y: nine bodies with swept roofs, then a finial.
+// Half of the opening, from the plaza up. Follow each turned eave from its
+// springer out to the thin lip and back to the neck of the next storey.
+function silhouette(ground, tip) {
   const cut = [];
-  let y = G, w = 11.4;
+  let y = ground, w = 11.4;
   for (let i = 0; i < 9; i++) {
-    const h = 7.7 - i * .36, next = w - .86, out = 3.7 - i * .15;
-    cut.push([y, w], [y + h * .55, w], [y + h * .66, w + out], [y + h * .7, w + out + .12], [y + h * .8, w + out * .4]);
-    y += h; w = next;
-    if (i < 8) cut.push([y, w]);
+    const h = 7.7 - i * .36, next = w - .93, out = 3.3 - .13 * i;
+    cut.push([y, w], [y + h * .43, w], [y + h * .57, w + .18 * out],
+      [y + h * .63, w + .49 * out], [y + h * .67, w + out],
+      [y + h * .73, w + out], [y + h * .79, w + .43 * out]);
+    y += h;
+    w = next;
   }
-  cut.push([y - .05, 2.2], [y + .9, .75]);
-  const tip = 71.2, n = 4;
-  for (let i = 0; i < n; i++) { const t = y + 1.3 + i * (tip - y - 2.6) / n; cut.push([t, .4], [t + .3, 1.05 - i * .09], [t + .62, .4]); }
-  cut.push([tip - .6, .3], [tip, .04]);
-  const hw = q => { if (q >= tip) return 0; let i = 1; while (cut[i][0] < q) i++; const [a, u] = cut[i - 1], [e, v] = cut[i]; return u + (v - u) * (q - a) / (e - a || 1); };
-  const rows = []; for (let r = 0; r <= 19; r++) rows.push(G + r * (H - G) / 19);
-  const levels = [...rows, ...cut.map(c => c[0])].sort((p, q) => p - q).filter((v, i, a) => !i || v - a[i - 1] > .004);
-  const cols = 11, step = 2 * W / cols, xs = Array.from({ length: cols + 1 }, (_, i) => -W + i * step);
-  const tint = [0x64838f, 0x6d8c97, 0x5c7b88, 0x75949d];
-  const paneOf = (r, c) => tint[(r * 7 + c * 3 + ((r * c) >> 1)) % 4];
-  const lit = (r, c) => r === 17 || r === 16 || ((r * 13 + c * 7) % 41 === 0 && r > 0 && r < 15);
-  for (const f of [1, -1]) {
-    const z = f * D, q = (k, x0, x1, x2, x3, y0, y1, hex, o = 0) => k.pushQuad(hex.glow ? GLOW : hex.m ? 0 : GLASS, [x0, y0, z + f * o], [x1, y0, z + f * o], [x2, y1, z + f * o], [x3, y1, z + f * o], hex.c, [0, 0, f]);
-    for (let i = 0; i + 1 < levels.length; i++) {
-      const y0 = levels[i], y1 = levels[i + 1], h0 = hw(y0), h1 = hw(y1), r = rows.findIndex((v, k) => rows[k + 1] > y0 + .002);
-      for (const s of [-1, 1]) for (let c = 0; c < cols; c++) {
-        // columns counted from the outer edge toward the void
-        const x0 = W - c * step, x1 = W - (c + 1) * step, hi = Math.max(h0, h1);
-        if (x0 <= 0) break;
-        const last = x1 < hi || x1 <= 0, a = last ? h0 : x1, e = last ? h1 : x1;
-        q(b, s * x0, s * a, s * e, s * x0, y0, y1, lit(r, s > 0 ? c : 10 - c) ? { glow: 1, c: r > 15 ? 0x7f9ba2 : 0x708d96 } : { c: paneOf(r, s > 0 ? c : cols - 1 - c) });
-        if (last) break;
-      }
+  cut.push([y, 1.05], [y + .7, .72], [y + 1.35, .96], [y + 2, .72],
+    [tip - 2.1, .72], [tip - 1.6, .89], [tip - .8, .86], [tip - .25, .54], [tip, 0]);
+  return cut;
+}
+
+// Split a pane or a vertical glazing joint at the exact intersections with
+// the eave. Only the panes touching the cut need the extra vertices.
+function clippedBay(profile, x0, x1, emit) {
+  let start;
+  for (let i = 1; i < profile.length; i++) {
+    const [y, a] = profile[i - 1], [end, b] = profile[i];
+    if (Math.max(a, b) <= x0) {
+      start ??= y;
+      continue;
     }
-    // Mullions and floor bands stop at the cut edge.
-    for (const x of xs) {
-      let open = null;
-      for (const v of [...levels, H]) {
-        const free = Math.abs(x) >= hw(Math.min(v, H)) + .02 && v < H;
-        if (free && open === null) open = v;
-        if (!free && open !== null) { if (v - open > .4) edgeBar(Math.abs(x) > W - .1 ? b : d, x, open, v); open = null; }
-      }
-    }
-    function edgeBar(k, x, y0, y1) { addBox(k, x - .07, x + .07, y0, y1, z, z + f * .16, 0xcfd3d2); }
-    rows.forEach((v, r) => {
-      if (r === 0) return;
-      for (const s of [-1, 1]) for (const [v0, t, k, o] of [[v, .13, b, .2], [v - (H - G) / 38, .05, d, .1]]) {
-        const h = Math.max(hw(v0 - t), hw(Math.min(v0 + t, H)));
-        q(k, s * W, s * h, s * h, s * W, v0 - t, v0 + t, { m: 1, c: 0xd2d5d3 }, o);
-        for (const e of [-1, 1]) k.pushQuad(0, [s * W, v0 + e * t, z], [s * h, v0 + e * t, z], [s * h, v0 + e * t, z + f * o], [s * W, v0 + e * t, z + f * o], 0xc6cac8, [0, e, 0]);
-      }
-    });
-    // Bright metal trim around the cut, with a thin light line for the night.
-    for (const s of [-1, 1]) {
-      const line = cut.map(([v, h]) => [s * h, v, z + f * .12]);
-      tube(b, line, .17, 0xd8d8d3, { sides: 3 });
-      for (let i = 0; i + 1 < cut.length; i++) {
-        const [y0, h0] = cut[i], [y1, h1] = cut[i + 1], l = Math.hypot(y1 - y0, h1 - h0) || 1, nx = (y1 - y0) / l * .13, ny = -(h1 - h0) / l * .13, zz = z + f * .31;
-        b.pushQuad(GLOW, [s * (h0 + nx), y0 + ny, zz], [s * (h0 - nx), y0 - ny, zz], [s * (h1 - nx), y1 - ny, zz], [s * (h1 + nx), y1 + ny, zz], 0xf4e2b8, [0, 0, f]);
-      }
+    if (start !== undefined) { emit(x0, x0, start, y); start = undefined; }
+    if (Math.min(a, b) >= x1) continue;
+    const cross = x => y + (end - y) * (x - a) / (b - a);
+    const stops = [y, end];
+    for (const x of [x0, x1]) if ((a - x) * (b - x) < 0) stops.push(cross(x));
+    stops.sort((u, v) => u - v);
+    const left = v => Math.min(x1, Math.max(x0, a + (b - a) * (v - y) / (end - y)));
+    for (let j = 1; j < stops.length; j++) {
+      const lo = stops[j - 1], hi = stops[j], u = left(lo), v = left(hi);
+      if (Math.min(u, v) < x1 - .001) emit(u, v, lo, hi);
     }
   }
-  // Faces of the cut: whole depth where the void is wider than the roof shaft, else only
-  // through the north and south walls. The shaft takes over between them.
-  const all = [...cut, [H, 0]];
-  for (let i = 0; i + 1 < all.length; i++) for (const s of [-1, 1]) {
-    const [y0, h0] = all[i], [y1, h1] = all[i + 1], c = i % 5 === 0 ? 0xc3c8c7 : (h1 > h0 ? 0xb3b9b9 : 0xced1cd), k = y0 > 55 ? d : b;
-    const face = (q0, q1, z0, z1, hex) => b.pushQuad(0, [s * q0, y0, z0], [s * q0, y0, z1], [s * q1, y1, z1], [s * q1, y1, z0], hex);
-    if (y1 <= tip) for (const f of [-1, 1]) (k === d && y0 > tip - 6 ? d : b).pushQuad(0, [s * h0, y0, f * D], [s * h0, y0, f * SZ], [s * h1, y1, f * SZ], [s * h1, y1, f * D], c);
-    if (Math.max(h0, h1) > SX) face(Math.max(h0, SX), Math.max(h1, SX), -SZ, SZ, c);
-    if (Math.min(h0, h1) < SX && y1 - y0 > .01) for (const f of [-1, 1]) b.pushQuad(0, [s * Math.min(h0, SX), y0, f * SZ], [s * SX, y0, f * SZ], [s * SX, y1, f * SZ], [s * Math.min(h1, SX), y1, f * SZ], 0xb9bfbe, [0, 0, -f]);
-  }
-  for (const s of [-1, 1]) for (let i = 0, y0 = null; i < all.length; i++) {
-    const free = i + 1 < all.length && Math.max(all[i][1], all[i + 1][1]) <= SX;
-    if (free && y0 === null) y0 = all[i][0];
-    if (!free && y0 !== null) { b.pushQuad(0, [s * SX, y0, -SZ], [s * SX, y0, SZ], [s * SX, all[i][0], SZ], [s * SX, all[i][0], -SZ], 0xb0b7b6, [-s, 0, 0]); y0 = null; }
-  }
-  // East and west sides: glass corners, a braced steel bay set back between them, and the
-  // glazed top storeys across the full width.
-  const TOP = rows[15], V = 10.5, cw = (D - V) / 2;
-  for (const s of [-1, 1]) {
-    const e = edge([s * W, s * D], [s * W, -s * D], -1), len = 2 * D;
+  if (start !== undefined) emit(x0, x0, start, profile.at(-1)[0]);
+}
+
+export function build() {
+  const L = kit({ glass: { rough: .19, metal: .34 }, emissive: [.42, .185, .052], seed: 21 }), { b, d } = L;
+  const W = 17.6, D = 17.6, SX = 9.3, SZ = 10.5, H = 82, G = .3;
+  const tip = 71.2, cut = silhouette(G, tip);
+  const width = y => {
+    if (y >= tip) return 0;
+    const i = cut.findIndex(([v]) => v > y);
+    const [y0, a] = cut[i - 1], [y1, c] = cut[i];
+    return a + (c - a) * (y - y0) / (y1 - y0);
+  };
+  const section = (a, c) => [[a, width(a)], ...cut.filter(([v]) => v > a && v < c), [c, width(c)]];
+  const rows = Array.from({ length: 20 }, (_, i) => G + i * (H - G) / 19);
+  const tint = [
+    [0x406275, 0x456875, 0x456979, 0x416470],
+    [0x4a7285, 0x50798b, 0x4f7689, 0x4a7282],
+    [0x56849a, 0x5d8a9f, 0x5a869d, 0x548195],
+    [0x6692a4, 0x6a98aa, 0x6591a5, 0x6c98a9],
+  ];
+  const paneOf = (r, c) => tint[Math.min(3, Math.floor(r / 5))][(r * 7 + c * 3 + ((r * c) >> 1)) % 4];
+  const bays = 12, pitch = W / bays;
+  for (const f of [1, -1]) for (const s of [-1, 1]) {
+    const z = f * D, normal = [0, 0, f];
+    const strip = (k, mode, color, x, profile, left, offset) => {
+      const pt = (u, y) => [s * u, y, z + f * offset];
+      clippedBay(profile, left, x, (a, c, y0, y1) =>
+        k.pushQuad(mode, pt(a, y0), pt(x, y0), pt(x, y1), pt(c, y1), color, normal));
+    };
+    // Shallow, dark curtain-wall joints. The two upper galleries read through
+    // the glass as separate light bands with unlit spandrels and end bays.
     for (let r = 0; r < 19; r++) {
-      const on = r === 16 || r === 17, n = r < 15 ? 2 : 5;
-      for (const [s0, s1] of r < 15 ? [[0, D - V], [D + V, len]] : [[0, len]]) for (let c = 0; c < n; c++) e.quad(b, s0 + (s1 - s0) * c / n, s0 + (s1 - s0) * (c + 1) / n, rows[r], rows[r + 1], 0, on ? 0x7f9ba2 : paneOf(r + 2, c + (s0 ? 3 : 0)), on ? GLOW : GLASS);
-      if (r) for (const [s0, s1] of r < 15 ? [[0, D - V], [D + V, len]] : [[0, len]]) e.bar(b, s0, s1, rows[r] - .13, rows[r] + .13, 0, .18, 0xd2d5d3);
-      if (r < 15) e.quad(b, D - V, D + V, rows[r], rows[r + 1], -2.2, r % 3 === 0 ? 0x4a5a5e : 0x56686c, GLASS);
+      const floor = rows[r], top = rows[r + 1], mid = (floor + top) / 2;
+      const profile = section(floor, top);
+      for (let i = 0; i < bays; i++) {
+        const c = s > 0 ? i : bays * 2 - 1 - i;
+        const gallery = (r === 16 || r === 17) && i < 9 && (c + r * 3) % 7 !== 0;
+        strip(b, gallery ? GLOW : GLASS, gallery ? (c % 3 ? 0x7898a6 : 0x708f9e) : paneOf(r, c),
+          (i + 1) * pitch, profile, i * pitch, 0);
+      }
+      for (const [y, size, color, offset] of [[mid, .022, 0x344c59, .035], [top - .06, .058, 0x405969, .045]]) {
+        strip(b, 0, color, W, section(y - size, y + size), 0, offset);
+      }
+      if (r >= 16) strip(b, 0, 0x496475, W, section(floor, floor + .73), 0, .026);
+      if (r === 15 || r === 18) {
+        // A truss belt seen through the glass above and below the gallery.
+        for (let i = 2; i < bays; i++) {
+          const a = i * pitch, c = a + pitch;
+          const y = i % 2 ? top - .3 : floor + .84, v = i % 2 ? floor + .84 : top - .3;
+          d.pushQuad(0, [s * a, y, z + f * .018], [s * c, v, z + f * .018],
+            [s * c, v + .25, z + f * .018], [s * a, y + .25, z + f * .018], 0x7993a0, normal);
+        }
+      }
     }
-    for (const c of [cw, 2 * cw, D + V, D + V + cw]) e.quad(d, c - .07, c + .07, G, TOP, .12, 0xcfd3d2);
-    for (let c = 1; c < 20; c++) e.quad(d, len * c / 20 - .07, len * c / 20 + .07, TOP, H, .12, 0xcfd3d2);
-    // Posts, beams and braces of the open bay.
-    const x = s * (W - .5), lv = [G, 13, 26, 39, 52, TOP], posts = [-V + .3, -3.5, 3.5, V - .3];
-    for (const z of posts) addBox(b, x - .3, x + .3, G, TOP, z - .3, z + .3, 0xb7bdbb);
-    for (let i = 1; i < lv.length - 1; i++) addBox(b, x - .4, x + .4, lv[i] - .4, lv[i] + .4, -V, V, 0xe4e5e1, 0, { bottom: true });
-    for (let i = 0; i + 1 < lv.length; i++) for (let j = 0; j < 3; j++) { const m = (posts[j] + posts[j + 1]) / 2; for (const z of [posts[j], posts[j + 1]]) addStrut(b, [x, lv[i] + .3, z], [x, lv[i + 1] - .4, m], .16, 0xc9cdca); }
-    for (const f of [1, -1]) addBox(b, s * (W - .1), s * (W + .24), G, H + .5, f * (D - .1), f * (D + .24), 0xd6d7d3);
-    b.pushQuad(0, [s * W, TOP, -V], [s * W, TOP, V], [s * (W - 2.2), TOP, V], [s * (W - 2.2), TOP, -V], 0x9ea5a4, [0, -1, 0]);
-    for (const f of [-1, 1]) b.pushQuad(0, [s * W, G, f * V], [s * (W - 2.2), G, f * V], [s * (W - 2.2), TOP, f * V], [s * W, TOP, f * V], 0xaab1b0, [0, 0, -f]);
+    const full = [...cut, [H, 0]];
+    for (let i = 0; i < bays; i++) {
+      const x = i * pitch, t = i % 3 ? .024 : .042;
+      strip(b, 0, 0x2f4b5c, x + t, full, Math.max(0, x - t), .062);
+      strip(d, 0, 0x9db3bc, x + t, full, x + t - .017, .076);
+    }
+    // Folded metal return and inset night reveal follow the same contour.
+    // Expand outward into the glass, never across the sky opening.
+    const edging = cut.map(([y, x], i) => {
+      const [a, u] = cut[Math.max(i - 1, 0)], [c, v] = cut[Math.min(i + 1, cut.length - 1)];
+      const ratio = (h, w) => h === 0 ? Infinity : Math.hypot(1, w / h);
+      return Math.min(.52, .21 * ratio(y - a, x - u), .21 * ratio(c - y, v - x));
+    });
+    for (let i = 1; i < cut.length; i++) {
+      const [y0, a] = cut[i - 1], [y1, c] = cut[i];
+      const rim = (x, y, t, o) => [s * (x + t), y, z + f * o];
+      const t = edging[i - 1], u = edging[i];
+      b.pushQuad(0, rim(a, y0, 0, 0), rim(c, y1, 0, 0), rim(c, y1, 0, .12), rim(a, y0, 0, .12), 0x96a1a2);
+      b.pushQuad(0, rim(a, y0, 0, .12), rim(a, y0, t, .12), rim(c, y1, u, .12), rim(c, y1, 0, .12), 0xc2cccd, normal);
+      b.pushQuad(GLOW, rim(a, y0, .08 * t, .13), rim(a, y0, .9 * t, .13), rim(c, y1, .9 * u, .13), rim(c, y1, .08 * u, .13), 0xf4e1b3, normal);
+    }
+  }
+  // The space between the two glazed faces is open sideways too. Carry
+  // the eave profile on two internal blades instead of filling the whole
+  // depth of the cut. Close the foot below the first transverse opening.
+  const TOP = rows[15], V = SZ, foot = 11.6;
+  const plinth = cut[1][0] + (cut[2][0] - cut[1][0]) * (foot - cut[1][1]) / (cut[2][1] - cut[1][1]);
+  const fins = [[-D, -V], [-5.15, -4.05], [4.05, 5.15], [V, D]];
+  for (const s of [-1, 1]) {
+    for (const [z0, z1] of fins) {
+      const outer = z1 - z0 > 2;
+      const profile = outer ? [...section(G, TOP), ...section(TOP, H).slice(1)] : section(plinth, TOP);
+      for (let i = 1; i < profile.length; i++) {
+        const [y0, a] = profile[i - 1], [y1, c] = profile[i];
+        const h = y1 - y0, dx = c - a, l = Math.hypot(h, dx);
+        if (y1 <= tip) {
+          const color = dx > .2 ? 0xd4d0c6 : dx < -.1 ? 0xa4adb1 : 0xbfc5c6;
+          // Wash both slopes of each lip. Keep upright linings in shade.
+          const wash = y0 < 57 && (dx < -.12 || dx > .55);
+          b.pushQuad(wash ? GLOW : 0, [s * a, y0, z0], [s * a, y0, z1], [s * c, y1, z1], [s * c, y1, z0],
+            color, [-s * h / l, dx / l, 0]);
+          // Recessed joints over the return make the panel depth readable
+          // from the pedestrian route looking up, even on the lit soffits.
+          if (outer && y0 < 57) for (const part of [1/3, 2/3]) {
+            const z = z0 + part * (z1 - z0);
+            const pt = (x, y, off) => [s * (x - .016 * h / l), y + .016 * dx / l, z + off];
+            d.pushQuad(0, pt(a, y0, -.016), pt(a, y0, .016), pt(c, y1, .016), pt(c, y1, -.016),
+              0x939997, [-s * h / l, dx / l, 0]);
+          }
+        }
+        // Inside faces of the fins and the two halves of the light well.
+        for (const [z, sign] of [[z0, -1], [z1, 1]]) {
+          if (Math.abs(z) === D) continue;
+          const end = y0 >= TOP ? SX : W;
+          b.pushQuad(0, [s * a, y0, z], [s * end, y0, z], [s * end, y1, z], [s * c, y1, z],
+            outer ? 0xb6bdbe : 0xc4c9ca, [0, 0, sign]);
+        }
+      }
+    }
+    // End faces already belong to the two glazed wings.
+    for (const [x, sign] of [[foot, -1], [W, 1]]) {
+      b.pushQuad(0, [s * x, G, -V], [s * x, G, V], [s * x, plinth, V], [s * x, plinth, -V],
+        0xbac1bf, [s * sign, 0, 0]);
+    }
+    slab(b, [[s * foot, -V], [s * W, -V], [s * W, V], [s * foot, V]], plinth, 0xbac1bf);
+    for (const [lo, hi] of fins.slice(1, 3)) {
+      b.pushQuad(0, [s * width(TOP), TOP, lo], [s * SX, TOP, lo],
+        [s * SX, TOP, hi], [s * width(TOP), TOP, hi], 0xc5cbca, [0, 1, 0]);
+    }
+    b.pushQuad(0, [s * SX, TOP, -V], [s * SX, TOP, V], [s * SX, H, V], [s * SX, H, -V],
+      0xaeb8b9, [-s, 0, 0]);
+    b.pushQuad(0, [s * SX, TOP, -V], [s * W, TOP, -V], [s * W, TOP, V], [s * SX, TOP, V],
+      0x969fa1, [0, -1, 0]);
+    const e = edge([s * W, s * D], [s * W, -s * D], -1);
+    // Pale uprights run to the roof. Tubular beams and horizontal X ties
+    // are confined to three bridges, with clear sky in between.
+    for (const [lo, hi] of [[-V, -5.15], [-4.05, 4.05], [5.15, V]]) {
+      for (const y of [20.6, 39.4, 55.3]) {
+        // In particular the lowest bridge meets the flare of an eave.
+        // Seat the whole tube on the fin without clipping the skyline.
+        const clearance = Math.max(...section(y - .5, y + .5).map(([, x]) => x));
+        const a = s * (W - .8), c = s * Math.max(W - 5.6, clearance + .6);
+        for (const x of [a, c]) tube(b, [[x, y, lo], [x, y, hi]], .46, 0xcbd0ce, { sides: 8 });
+        for (const [x, u] of [[a, c], [c, a]]) addStrut(b, [x, y, lo], [u, y, hi], .26, 0xaab6b9);
+      }
+    }
+    for (const u of [-D + .24, -V, -4.6, 4.6, V, D - .24]) {
+      const t = Math.abs(u) > V ? .28 : .55;
+      e.bar(b, D + u - t, D + u + t, G, H + .48, -.18, .28, 0xdce1df);
+      e.quad(d, D + u - t, D + u - t + .09, G, H, .295, 0xa8b2b6);
+    }
+    const wing = D - V;
+    for (let r = 0; r < 19; r++) {
+      const y = rows[r], top = rows[r + 1];
+      for (const [a, c] of r < 15 ? [[0, wing], [D + V, 2 * D]] : [[0, 2 * D]]) {
+        if (r === 16 || r === 17) {
+          e.quad(b, a, c, y, y + .73, 0, 0x496475);
+          for (let j = 0; j < 25; j++) {
+            const lit = (r + j) % 6 && j > 3 && j < 21;
+            e.quad(b, 2 * D * j/25, 2 * D * (j+1)/25, y + .73, top, 0,
+              lit ? 0x7692a0 : 0x608195, lit ? GLOW : GLASS);
+          }
+        } else e.quad(b, a, c, y, top, 0, paneOf(r + 2, r % 3), GLASS);
+        e.quad(b, a, c, top - .14, top, .045, 0x90a1a7);
+        e.quad(d, a, c, (y + top) / 2 - .04, (y + top) / 2 + .04, .05, 0x465e68);
+      }
+    }
+    for (let i = 1; i < 25; i++) {
+      const u = i * 2 * D / 25;
+      e.quad(b, u - .046, u + .046, Math.abs(u - D) < V ? TOP : G, H, .07, 0x98adb4);
+    }
+    // The tower's glazed outer stair bays show a fine lattice behind the panes.
+    for (const a of [0, D + V]) for (let i = 0; i < 15; i++) {
+      const y = rows[i], top = rows[i + 1], u = a + .5, v = a + wing - .5;
+      const [p, q] = i % 2 ? [u, v] : [v, u];
+      d.pushQuad(0, e.p(p, y, .025), e.p(q, top - .28, .025), e.p(q, top - .14, .025),
+        e.p(p, y + .14, .025), 0x728e9a, [s, 0, 0]);
+    }
   }
   // White roof ring with parapets on both edges and a few small hatches.
   for (const [x0, x1, z0, z1] of [[-W, W, SZ, D], [-W, W, -D, -SZ], [-W, -SX, -SZ, SZ], [SX, W, -SZ, SZ]]) slab(b, [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], H - .05, 0xd3d6cf);
@@ -117,13 +229,33 @@ export function build() {
   for (const f of [1, -1]) for (let i = 1; i < 8; i++) addBox(b, ...(f > 0 ? [23.4, 23.4 + i * .38] : [-23.4 - i * .38, -23.4]), -4, G - i * .16, -9, 9, i % 2 ? 0xaaa59a : 0xb7b2a7);
   for (let i = -4; i <= 4; i++) { addBox(d, i * 5 - .04, i * 5 + .04, G, G + .012, -23.4, -D, 0x918c82); addBox(d, i * 5 - .04, i * 5 + .04, G, G + .012, D, 23.4, 0x918c82); }
   for (const k of [-20, -15, 15, 20]) for (const [x0, x1, z0, z1] of [[-23.4, 23.4, k - .04, k + .04]]) addBox(d, x0, x1, G, G + .012, z0, z1, 0x918c82);
-  // Entrance fronts at the two feet of the north and south walls.
+  // Estimated vestibules at the existing four portals. Keep the centre
+  // clear and the paired leaves legible even without close-up details.
   for (const s of [-1, 1]) for (const f of [-1, 1]) {
-    addBox(b, s > 0 ? 12.4 : -16.8, s > 0 ? 16.8 : -12.4, 3.35, 3.6, f > 0 ? D : -D - 2.2, f > 0 ? D + 2.2 : -D, 0xd2d3cf, 0, { bottom: true });
-    for (const x of [12.7, 16.5]) block(d, s * x, G, f * (D + 1.9), .14, 3.05, .14, 0xc4c8c7);
-    b.pushQuad(GLOW, [s * 12.8, G, f * (D + .22)], [s * 16.4, G, f * (D + .22)], [s * 16.4, 3.2, f * (D + .22)], [s * 12.8, 3.2, f * (D + .22)], 0xe2cf9f, [0, 0, f]);
-    for (let k = 0; k <= 4; k++) d.pushQuad(0, [s * (12.8 + k * .9) - .05, G, f * (D + .25)], [s * (12.8 + k * .9) + .05, G, f * (D + .25)], [s * (12.8 + k * .9) + .05, 3.2, f * (D + .25)], [s * (12.8 + k * .9) - .05, 3.2, f * (D + .25)], 0x7b8486, [0, 0, f]);
+    const e = edge([-2.2 + s * 14.6, f * D], [2.2 + s * 14.6, f * D], -f);
+    e.bar(b, 0, 4.4, 3.33, 3.6, 0, 2.2, 0xc4cccd);
+    e.quad(b, 0, 4.4, 3.34, 3.45, 2.21, 0x455762);
+    e.quad(b, .14, 4.26, G, 3.33, .17, 0x243b48);
+    for (let i = 0; i < 4; i++) {
+      const x = .24 + i;
+      e.quad(b, x, x + .92, G + .1, 2.68, .215, i === 0 || i === 3 ? 0x466573 : 0x617d84, GLASS);
+      e.quad(b, x, x + .92, 2.78, 3.22, .215, 0xd5c3a0, GLOW);
+      e.quad(d, x, x + .92, 1.33, 1.4, .232, 0xb0c1be);
+      e.bar(d, x - .06, x, G, 3.31, .17, .26, 0x8f9b9e);
+    }
+    for (const x of [.18, 4.22]) {
+      e.bar(b, x - .07, x + .07, G, 3.33, 1.83, 1.97, 0xa7b1b2);
+      e.quad(d, x - .07, x + .07, G, G + .23, 1.99, 0x546169);
+    }
+    for (const x of [2.04, 2.36]) e.bar(d, x - .025, x + .025, .94, 1.86, .22, .32, 0xe2e4df);
+    for (const z of [.58, 1.78]) {
+      e.bar(d, .36, 4.04, 3.29, 3.33, z, z + .08, 0xffdda1, GLOW);
+    }
   }
-  for (const s of [-1, 1]) for (const z of [-14, 0, 14]) { block(d, s * 10.6, G, z, .22, .75, .22, 0x6e7272); block(d, s * 10.6, G + .75, z, .24, .1, .24, 0xf4e2b8); }
+  for (const s of [-1, 1]) for (const z of [-14, 0, 14]) {
+    block(d, s * 10.6, G, z, .22, .75, .22, 0x6e7272);
+    addBox(d, s * 10.6 - .12, s * 10.6 + .12, G + .75, G + .85, z - .12, z + .12, 0xf4e2b8, GLOW);
+    block(d, s * 10.6, G + .85, z, .26, .035, .26, 0x455762);
+  }
   return L;
 }

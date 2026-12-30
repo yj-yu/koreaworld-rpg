@@ -39,7 +39,13 @@ export function createKit({ G, toast, toXZ, reward, saved, save }) {
       return best;
     },
     loop(f) { loops.add(f); if (!raf) { tf = 0; raf = requestAnimationFrame(frame); } return () => loops.delete(f); },
-    async pay(price) { const q = await G.ensureQuests(); if (q.stats().won < price) { kit.say('돈이 모자라요'); return false; } q.addWon(-price); kit.cue('card_pay', .4); return true; },
+    async pay(price, valid, receive) {
+      const q = await G.ensureQuests();
+      // A different citizen or uniform can take over while the wallet opens.
+      if (valid && !valid()) return;
+      if (q.stats().won < price || q.addWon(-price) === false) { kit.say('돈이 모자라요'); return false; }
+      kit.cue('card_pay', .4); receive?.(); return true;
+    },
     /** Notes something done. First time: the full reward; again: a small one */
     done(key, xp, won) { const S = book(), first = !S.done[key]; if (first) { S.done[key] = Date.now(); save?.(); } if (xp || won) reward?.(first ? xp : Math.ceil(xp / 5), first ? won : 0); return first; },
     has: key => !!book().done[key], best(key, v) { const S = book(); if (!(v > (S.best[key] || 0))) return false; S.best[key] = v; save?.(); return true; }, bestOf: key => book().best[key] || 0, give: (xp, won) => reward?.(xp, won),

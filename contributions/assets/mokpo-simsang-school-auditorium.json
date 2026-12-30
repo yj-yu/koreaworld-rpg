@@ -1,0 +1,19 @@
+{
+  "id": "mokpo-simsang-school-auditorium",
+  "kind": "landmark",
+  "name": "Former Mokpo Public Simsang Primary School (구 목포공립심상소학교)",
+  "files": [
+    "models/heroes/mokpo-simsang-school-auditorium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.378933,
+    34.785977
+  ],
+  "notes": "Auditorium of 1929 of the first primary school for Japanese children in Mokpo; reinforced concrete, the front and both flanks finished in tiles of two colours, narrow arched windows on the upper floor, two storeys, 1,176.12 m2 in all. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0000300000000-36; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the tiled long side (partly hidden by trees in the photographs, drawn with the bays of the white one), which end is the front, the length of its steps (as the terrain of the game needs), and that the hall is the mapped building of 23 by 33.5 m about 52 m south-west of the official point, the only outline near it that fits. The brick boiler house and the bridge of the older photographs are gone and left out."
+}

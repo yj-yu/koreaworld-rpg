@@ -3,7 +3,7 @@
 // critic(): 실내에서 바깥 버튼이 보이거나, 바깥 키로 실내를 벗어나거나, 실내 버튼끼리 겹치면 문제로 적는다 (빈 배열이어야 함).
 import { indoorDock } from './indoor-dock.js';
 import '../ui/indoor-map.js';
-export const OUT_IDS = ['fleet-btn', 'race-btn', 'ui-tips', 'ui-coach', 'keys', 'bigmap', 'mb-btn-car', 'mb-btn-fly', 'mb-btn-subway', 'mb-btn-auto', 'mb-btn-veh-cycle', 'mb-btn-descend', 'mb-btn-jump', 'mb-btn-boost'];
+export const OUT_IDS = ['fleet-btn', 'race-btn', 'ui-tips', 'ui-coach', 'keys', 'bigmap', 'mb-btn-car', 'mb-btn-fly', 'mb-btn-power', 'mb-btn-subway', 'mb-btn-auto', 'mb-btn-veh-cycle', 'mb-btn-descend', 'mb-btn-jump', 'mb-btn-boost'];
 export const OUT_KEYS = ['KeyF', 'KeyB', 'KeyV', 'KeyY', 'KeyU', 'KeyL', 'KeyG', 'KeyM', 'KeyX', 'KeyP', 'KeyZ', 'Space'];
 const vis = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.hidden;
 // The minimap stays in every room and shows its floor plan (public/ui/indoor-map.js).

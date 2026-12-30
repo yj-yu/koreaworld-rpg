@@ -50,7 +50,7 @@ function someone(ok = () => true) {
   return null;
 }
 async function person(p, n, o = {}) {
-  const me = S, g = G(), A = { o: new g.THREE.Group(), pose: { gesture: 'none', yaw: 0 }, npc: n, ...p, yaw: random() * 6, v: 0, path: null, i: 0, run: 0 };
+  const me = S, g = G(), A = { o: new g.THREE.Group(), own: true, pose: { gesture: 'none', yaw: 0 }, npc: n, ...p, yaw: random() * 6, v: 0, path: null, i: 0, run: 0 };
   A.o.name = 'street-encounter';
   if (o.driver) await loadCitizen(A, n.uuid, null, g); else await loadPerson(A, look => {
     const arch = o.arch || pickCitizenArchetype(n), profile = look.archAvatar(n, arch, o.extra || {});
@@ -361,7 +361,7 @@ const DEEDS = ['feed', 'pet', 'snap', 'ball', 'tidy', 'ride'], TOWN = ['photo', 
 const KIT = { G, P, S: () => S, T, L, fill, say, speak, act, cue, until, pause, press, away, spot, road, clear, ground, go, stop, follow, dest, undest, box, drop, FW, FH, print: () => print(), person, someone, ask, leave, wear, name: s => L(s), keep: keepDoing };
 /** 다른 겉옷으로 갈아입는다: 같은 얼굴에 색과 종류만 바꾼 몸을 새로 받아 바꿔 끼운다 */
 async function wear(A, top, outer) {
-  const me = S, N = { o: new (G().THREE.Group)() };
+  const me = S, N = { o: new (G().THREE.Group)(), own: true };
   await loadPerson(N, look => { const arch = pickCitizenArchetype(A.npc), p = look.archAvatar(A.npc, arch, { outer }); delete p.trim; p.colors.top = top; return { profile: p, opts: { id: A.npc.uuid, age: +A.npc.age, job: arch.split('-')[1] } }; }, G());
   if (S !== me || A.closed) { releaseCitizen(N); throw END; } if (!N.d) return false;
   keepDoing(A, null); A.d.dispose(); A.d = N.d; A.foot = N.foot; A.height = N.height; A.head = N.head; A.o.add(N.d.obj); return true;

@@ -52,4 +52,5 @@ export function remember(row) {
   if (!fits(next)) return;
   try { localStorage.setItem(PAST, JSON.stringify([next, ...list.filter(p => p !== old).sort((a, b) => b.t - a.t)].slice(0, MOST))); } catch { /* 저장 공간이 가득 차도 놀이는 이어진다 */ }
 }
-export const resume = p => ({ u: p.u, nm: p.nm, lat: p.lat, lon: p.lon, hd: 0, stn: '', h: p.h, d: 0, bi: 0, cell: p.cell, cont: 1, pl: p.pl || '' });
+export const resume = p => ({ u: p.u, nm: p.nm, lat: p.lat, lon: p.lon, hd: 0, stn: '', h: p.h, d: 0, bi: 0, cell: p.cell, cont: 1, pl: p.pl || '',
+  ...(typeof p.nsCard === 'boolean' && { nsCard:p.nsCard }) });

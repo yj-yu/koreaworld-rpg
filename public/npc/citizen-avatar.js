@@ -106,7 +106,7 @@ export function stepGuest(q, kinds, dt) {
   a.lean = q.lean || 0; a.smile = q.smile ?? .3;
   a.pq = q.lean ? .5 + q.lean / .44 : 0;
   a.gesture = q.an === -1 ? 'phone' : 'none';
-  a.cup = sit ? q.cup : null; a.task = q.task; a.taskY = q.taskY; a.handAt = q.handAt; a.scanAt = q.scanAt; a.goods = q.goods; a.murmur = q.murmur; a.duty = q.duty; a.inside = q.inside; a.deep = sit && q.deep || 0; // read by people/street.js
+  a.cup = sit ? q.cup : null; a.task = q.task; a.taskY = q.taskY; a.handAt = q.handAt; a.scanAt = q.scanAt; a.goods = q.goods; a.murmur = q.murmur; a.duty = q.duty; a.inside = q.inside; a.sport = q.sport; a.deep = sit && q.deep || 0; // read by people/street.js
   a.phase = stepGait(a, d, dt, walking, sit ? -2 : q.an ?? 0);
   return a;
 }

@@ -2,7 +2,7 @@
 """Lettering of shop signs: which trade uses which face, and small fonts with only the letters in use.
 
 Usage: python3 scripts/build-sign-faces.py FONT_DIR   (pip install fonttools brotli)
-FONT_DIR holds the seven fonts below from https://github.com/google/fonts/tree/main/ofl (SIL OFL 1.1).
+FONT_DIR holds the fonts below from https://github.com/google/fonts/tree/main/ofl (SIL OFL 1.1).
 Writes public/data/sign-fonts/*.woff2 and `look.faces` in public/data/sign-brands.json. Rerun after a
 rebuild of the shop lists (public/chunks/s_*.json): names with a letter outside a set keep the plain face.
 
@@ -16,24 +16,32 @@ from fontTools.ttLib import TTFont
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 # file, source font, height of a Hangul letter as a share of the type size, letters kept
-FACES = [('heavy', 'blackhansans/BlackHanSans-Regular.ttf', .9, 380), ('round', 'jua/Jua-Regular.ttf', .9, 380),
-         ('brush', 'eastseadokdo/EastSeaDokdo-Regular.ttf', .98, 340), ('serif', 'songmyung/SongMyung-Regular.ttf', .92, 340),
-         ('square', 'dohyeon/DoHyeon-Regular.ttf', .9, 380), ('pen', 'nanumpenscript/NanumPenScript-Regular.ttf', .98, 300)]
+FACES = [('heavy', 'blackhansans/BlackHanSans-Regular.ttf', .9, 520), ('round', 'jua/Jua-Regular.ttf', .9, 480),
+         ('brush', 'eastseadokdo/EastSeaDokdo-Regular.ttf', .98, 400), ('serif', 'songmyung/SongMyung-Regular.ttf', .92, 360),
+         ('square', 'dohyeon/DoHyeon-Regular.ttf', .9, 560), ('pen', 'nanumpenscript/NanumPenScript-Regular.ttf', .98, 300),
+         None,  # 7 holds the pictures
+         ('black', 'gothica1/GothicA1-Black.ttf', .88, 900), ('gothic', 'gothica1/GothicA1-Bold.ttf', .86, 1500),
+         ('light', 'gowundodum/GowunDodum-Regular.ttf', .86, 480), ('myeongjo', 'nanummyeongjo/NanumMyeongjo-ExtraBold.ttf', .88, 440),
+         ('fat', 'bagelfatone/BagelFatOne-Regular.ttf', .9, 340), ('writing', 'yeonsung/YeonSung-Regular.ttf', .94, 380),
+         ('tech', 'gugi/Gugi-Regular.ttf', .88, 300), ('retro', 'kiranghaerang/KirangHaerang-Regular.ttf', .94, 260)]
 # Small pictures of a trade (Noto Emoji, one colour, SIL OFL 1.1), as face 7. The key is the letter used in `look.trades`.
 ICONS = {'c': '\u2615', 's': '\u2702', 'r': '\U0001F35A', 'n': '\U0001F35C', 'b': '\U0001F37A', 'k': '\U0001F357', 'm': '\U0001F356', 'f': '\U0001F41F',
          'p': '\U0001F355', 'h': '\U0001F3E0', 'w': '\U0001F455', 'd': '\U0001F457', 'l': '\U0001F337', 'e': '\U0001F453', 't': '\U0001F4F1', 'o': '\U0001F4D6',
          'a': '\U0001F3A8', 'u': '\U0001F3B5', 'i': '\U0001F3A4', 'y': '\U0001F511', 'g': '\U0001F527', 'q': '\U0001F697', 'z': '\U0001F6D2', 'j': '\U0001F43E',
          'v': '\U0001F48E', 'x': '\U0001F45F', 'B': '\U0001F950', 'P': '\U0001F4F7', 'N': '\U0001F485', 'T': '\U0001F9B7', 'S': '\U0001F363', 'M': '\U0001F3AE', 'R': '\U0001F374'}
-# The first rule that fits a name gives its choices: 0 plain, 1 heavy, 2 round, 3 brush, 4 serif. The name picks one of them.
+# The first rule that fits a name gives its choices, one digit of base 36 each: 1 heavy, 2 round, 3 brush, 4 serif, 5 square, 6 pen, 8 black gothic,
+# 9 bold gothic, a light gothic, b myeongjo, c fat, d calligraphy, e tech, f retro. The name picks one of them. Shares after a look at about 150 boards of
+# nine Seoul streets on the road view of June 2026: more than half gothic of every weight, handwriting on every third place to eat (estimate).
 RULES = [
-    ['한의원|한복|한정식|한식|서예|전통|떡집|방앗간|화랑|갤러리|찻집|다방|다원|국악|인삼|홍삼|칼국수|두부|보리밥', '436436'],
-    ['약국|의원|치과|병원|클리닉|내과|외과|안과|피부과|소아과', '52512'],
-    ['세무|법무|법률|변호사|회계|행정사|양복|웨딩|교회|성당|서점|서적|책방|호텔', '4454'],
-    ['치킨|호프|분식|떡볶|김밥|피자|버거|핫도그|닭강정|통닭|만두|PC|피씨|노래|당구|오락', '112255'],
-    ['식당|국밥|갈비|[곱막]창|주점|막걸리|포차|해장|족발|보쌈|삼겹|고기|찌개|순대|횟집|수산|감자탕|추어탕|아구|낙지|쭈꾸미|주꾸미|장어|밥집|숯불|화로|정육|반찬|손맛|할머니|할매', '3316413'],
-    ['부동산|공인중개|철물|전자|통신|열쇠|상사|마트|슈퍼|유통|설비|건설|건축|카센[타터]|모터스|타이어|공구|세탁|인쇄|간판|조명|가구|전기|휴대폰|폰', '15155'],
-    ['헤어|미용|네일|뷰티|살롱|왁싱|속눈썹|카페|커피|베이커|디저트|케이크|꽃|플라워|유치원|어린이|키즈|아동|문구|완구|애견|펫|피아노|미술|태권도|요가|필라테스', '22456'],
-    ['', '15245105'],
+    ['한의원|한복|한정식|한식|서예|전통|떡집|방앗간|화랑|갤러리|찻집|다방|다원|국악|인삼|홍삼|칼국수|두부|보리밥', '3db4d8b3'],
+    ['약국|의원|치과|병원|클리닉|내과|외과|안과|피부과|소아과', '98958a9'],
+    ['세무|법무|법률|변호사|회계|행정사|양복|웨딩|교회|성당|서점|서적|책방|호텔', '9b448ab'],
+    ['PC|피씨|게임|오락|통신|모바일|폰|모터스|타이어|카센[타터]|전자|컴퓨터|골프|스크린|헬스|휘트니스', '8e1958e5'],
+    ['치킨|호프|분식|떡볶|김밥|피자|버거|핫도그|닭강정|통닭|만두|노래|당구', '1c85f2c1'],
+    ['식당|국밥|갈비|[곱막]창|주점|막걸리|포차|해장|족발|보쌈|삼겹|고기|찌개|순대|횟집|수산|감자탕|추어탕|아구|낙지|쭈꾸미|주꾸미|장어|밥집|숯불|화로|정육|반찬|손맛|할머니|할매', '3d1b5d68312f'],
+    ['부동산|공인중개|철물|열쇠|상사|마트|슈퍼|유통|설비|건설|건축|공구|세탁|인쇄|간판|조명|가구|전기', '81598512'],
+    ['헤어|미용|네일|뷰티|살롱|왁싱|속눈썹|카페|커피|베이커|디저트|케이크|꽃|플라워|유치원|어린이|키즈|아동|문구|완구|애견|펫|피아노|미술|태권도|요가|필라테스', 'a2ba694c625d'],
+    ['', '89a5b91d5a18c25f'],
 ]
 
 
@@ -50,11 +58,9 @@ def choices(name, rules):
     n, h = len(picks), hash_str(name) >> 11
     out = []
     for k in range(n):
-        p = int(picks[(h + k) % n])
-        if not p:
-            break
+        p = int(picks[(h + k) % n], 36)
         out.append(p - 1)
-    return out
+    return out + [8]  # the bold gothic holds nearly every letter
 
 
 def main(src):
@@ -69,12 +75,16 @@ def main(src):
     rules = [(re.compile(r, re.I), p) for r, p in RULES]
     want = {n: choices(n, rules) for n in names}
     letters = {n: set(n.replace(' ', '')) for n in names}
+    drawn = [set(map(chr, TTFont(os.path.join(src, f[1])).getBestCmap())) if f else set() for f in FACES]  # not every font has Chinese letters
     now = {n: want[n][:1] for n in names}  # the face a name counts for: its first choice, later the one that can write it
     for turn in range(5):
         sets = []
         for f in range(len(FACES)):
-            mine = [n for n in names if now[n] == [f]]
-            lim = 900
+            if not FACES[f]:
+                sets.append('')
+                continue
+            mine = [n for n in names if now[n] == [f] and letters[n] <= drawn[f]]
+            lim = 1500
             while True:  # drop the letters that serve the fewest names, count again, until the wanted number is left
                 use = collections.Counter()
                 for n in mine:
@@ -96,7 +106,10 @@ def main(src):
 
     out = os.path.join(ROOT, 'public/data/sign-fonts')
     os.makedirs(out, exist_ok=True)
-    for (key, file, tall, _), chars in zip(FACES, sets):
+    for spec, chars in zip(FACES, sets):
+        if not spec:
+            continue
+        key, file, tall, _ = spec
         font = TTFont(os.path.join(src, file))
         opt = subset.Options(flavor='woff2', hinting=False, layout_features=[], name_IDs=[], notdef_outline=True)
         s = subset.Subsetter(opt)
@@ -115,7 +128,7 @@ def main(src):
         # (sign-glyphs.js draws 2 px below it at a size of 50), so that the game needs no numbers per face.
         em = round(statistics.median(b[3] - b[1] for b in box) / tall)
         mid = statistics.median((b[3] + b[1]) / 2 for b in box) - em * .04
-        up, down = round(mid + em / 2), round(em / 2 - mid)
+        up, down = round(mid + em / 2), max(0, round(em / 2 - mid))
         font['head'].unitsPerEm = em
         font['hhea'].ascent, font['hhea'].descent, font['hhea'].lineGap = up, -down, 0
         o = font['OS/2']
@@ -147,7 +160,7 @@ def main(src):
     font.flavor = 'woff2'
     font.save(os.path.join(out, 'icons.woff2'))
     print('icons', os.path.getsize(os.path.join(out, 'icons.woff2')))
-    data['look']['faces'] = {'files': [f[0] for f in FACES] + ['icons'], 'sets': sets, 'rules': RULES}
+    data['look']['faces'] = {'files': [f[0] if f else 'icons' for f in FACES], 'sets': sets, 'rules': RULES}
     open(path, 'w', encoding='utf-8').write(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ('\n' if raw.endswith('\n') else ''))
 
 

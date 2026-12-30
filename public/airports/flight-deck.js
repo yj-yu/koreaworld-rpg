@@ -16,7 +16,7 @@ const grey=0x66747f,dark=0x2a323a,black=0x14181c,trim=0x8f9ba5,post=0x707d87,lin
 const sill=[[0,4.35,19.24],[.9,4.33,18.96],[1.47,4.27,18.14],[1.67,4.3,17.5]], head=[[0,5.1,18.6],[.78,5.07,18.46],[1.27,4.99,17.93],[1.49,4.92,17.46]];
 
 export function flightDeck(T) {
-  const k=kit(daylight), q=decals(), both=f=>{f(1);f(-1);}, m=(p,s)=>[p[0]*s,p[1],p[2]];
+  const k=kit(daylight,{normals:false}), q=decals(), both=f=>{f(1);f(-1);}, m=(p,s)=>[p[0]*s,p[1],p[2]];
   const inside=p=>[-p[0],4.6-p[1],17.9-p[2]];
   // Shell: floor, side walls below and behind the windows, ceiling.
   k.patch([-1.6,-.9,0,.9,1.6].map(x=>[[x,floor,back],[x,floor,19.1]]),0x353c42,()=>[0,1,0]);
@@ -108,7 +108,7 @@ export function flightDeck(T) {
   const shell=new T.Mesh(k.geometry(T),new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));
   shell.name='flight-deck';root.add(shell);
   let panels;
-  if(map){panels=new T.Mesh(q.geometry(T),new T.MeshBasicMaterial({map,side:T.DoubleSide}));panels.name='flight-deck-panels';root.add(panels);}
+  if(map){panels=new T.Mesh(q.geometry(T,{normals:false}),new T.MeshBasicMaterial({map,side:T.DoubleSide}));panels.name='flight-deck-panels';root.add(panels);}
   root.userData.light=night=>{shell.material.color.setScalar(night ? .35:1.35);panels?.material.color.setScalar(night ? .75:.72);};
   root.userData.triangles=k.triangles;
   return root;

@@ -51,6 +51,26 @@ window.api = {
     scene.remove(...boxes);
     return { calls, right: seen.camera === seen.calls, objects: seen.objects.size, quick: R.picture.quick.drawn > quick, dark: dark[at], lit: lit[at] };
   },
+  // Points with a hook of their own, as the smoke of tyres has for its size and the lights over people for their places: nothing is
+  // there before the first call. A disc one metre wide, in a world drawn smaller than the canvas.
+  async points() {
+    const px = { value: 0 }, view = new T.Vector4(), g = new T.BufferGeometry(); let calls = 0; g.setAttribute('position', new T.BufferAttribute(new Float32Array(3), 3)); g.setDrawRange(0, 0);
+    const m = new T.ShaderMaterial({ uniforms: { uPx: px }, vertexShader: 'uniform float uPx; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = uPx / -p.z; }', fragmentShader: 'void main() { if (length(gl_PointCoord - .5) > .5) discard; gl_FragColor = vec4(1., 0., 0., 1.); }' });
+    const p = new T.Points(g, m); p.frustumCulled = false; await draw(8); const empty = await shot();
+    p.onBeforeRender = (r, s, c, own, look) => { calls += +(own === g && look === m && s === scene); r.getCurrentViewport(view); const high = r.getRenderTarget()?.height || r.domElement.height; px.value = (high === view.w ? high : 0) * .5 * c.projectionMatrix.elements[5]; g.attributes.position.setXYZ(0, 1, .02, 0); g.attributes.position.needsUpdate = true; g.setDrawRange(0, 1); };
+    scene.add(p); await draw(40); const { x, z } = apart(await shot(), empty, 60); scene.remove(p); await draw(24);
+    return { calls, scale: R.picture.scale, wide: x[1] - x[0], deep: z[1] - z[0], at: (x[0] + x[1]) / 2 };
+  },
+  // A village that is fitted to the ground while it is on screen (props/landmark-ground.js): its shape is thrown away and comes back
+  // with points in floats instead of whole numbers. How far the picture is from the one before, with the board there and without it.
+  async fitted() {
+    const g = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), points = g.attributes.position.array.slice();
+    g.setAttribute('position', new T.BufferAttribute(Int16Array.from(points, v => Math.round(v * 32767)), 3, true));
+    const board = new T.Mesh(g, new T.MeshBasicMaterial({ color: 0xff0000 })); board.position.y = .1; board.frustumCulled = false;
+    const empty = await shot(); scene.add(board); await draw(40); const before = await shot();
+    g.dispose(); g.setAttribute('position', new T.BufferAttribute(points, 3)); await draw(40); const after = await shot();
+    scene.remove(board); await draw(24); return { seen: apart(empty, before, 60).n, off: apart(before, after, 60).n };
+  },
   // Copies that bend by a picture of their own (knocked street things): the second is a metre wide only once bent. Three filled in a
   // list nobody reads there and threw. Then a thing that always throws: it alone goes missing and the picture stays.
   async bent() {
@@ -66,6 +86,20 @@ window.api = {
     const last = await shot(), px = x => { const i = (Math.round(H / 2 + 1.2 / M) * W + W / 2 + Math.round(x / M)) * 4; return [...last.slice(i, i + 3)]; };
     const out = { widths: [width(-1.2), width(1.2)], calls, said: errors.splice(said).length, bad: px(-1), good: px(1), failed: R.picture.failed };
     scene.remove(copies, ...pair); return out;
+  },
+  // A picture that is not there yet (lib/canvas-rest.js): compiled ahead, drawn without it, then shown. An object that cannot be
+  // compiled must not leave its target set, or the canvas would freeze.
+  async late() {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#f00'; x.fillRect(0, 0, 64, 64);
+    const picture = data => { const t = new T.CanvasTexture(c); Object.defineProperty(t.source, 'data', { get: data, set() {} }); return t; };
+    const sheet = map => { const m = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map })); m.position.y = .05; return m; };
+    let there = false; const good = sheet(picture(() => there ? c : { width: 64, height: 64, complete: false })), bad = sheet(picture(() => { throw Error('broken on purpose'); }));
+    const mid = async () => { const s = await shot(), i = (H / 2 * W + W / 2) * 4; return [...s.slice(i, i + 3)]; }, said = errors.length, state = () => [R.getRenderTarget(), R._callDepth, !!R._precompilationState];
+    await draw(4); const before = state(), floor = await mid();
+    const threw = await R.compileAsync(bad, camera, scene).then(() => false, () => true); await R.compiling; const after = state();
+    await R.compileAsync(good, camera, scene); await R.compiling; scene.add(good); await draw(12); const early = await mid();
+    there = true; await pause(400); await draw(24); const shown = await mid(); scene.remove(good); await draw(24); const gone = await mid();
+    return { threw, same: before.every((v, i) => v === after[i]), floor, early, shown, gone, said: errors.length - said, failed: R.picture.failed };
   },
   // A view for the glass (light/street-glass.js), read by a shader of the game: red above, green below, blue on the right.
   async glass() {
@@ -129,6 +163,22 @@ window.api = {
     A.texture.needsUpdate = true; await draw(64); const whole = await shot();
     scene.remove(first, second);
     return { ...sent, sheet: A.texture.image.data.byteLength, shown: apart(empty, part, 60).n, off: apart(part, whole, 60).n, moves: material.userData.uSgT.value > time };
+  },
+  // Two boards in one shape, a metre up. The hooks for shadows leave the second out, as the panes of a bus shelter, and those of the
+  // picture show both. Returns how dark the floor is beside each board, against the floor without them.
+  async shade() {
+    const g = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 1, -1), p = [...g.attributes.position.array], i = [...g.index.array], seen = { shade: 0, end: 0, sun: 0, wrong: '' };
+    g.setAttribute('normal', new T.Float32BufferAttribute(p.concat(p).map((_, k) => +(k % 3 === 1)), 3)); g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(16), 2));
+    g.setAttribute('position', new T.Float32BufferAttribute([...p, ...p.map((v, k) => k % 3 === 2 ? v + 2 : v)], 3)); g.setIndex([...i, ...i.map(v => v + 4)]);
+    const boards = new T.Mesh(g, new T.MeshStandardMaterial({ side: T.DoubleSide })), both = () => g.setDrawRange(0, Infinity); boards.castShadow = true;
+    boards.onBeforeShadow = (r, o, eye, light, own, depth) => {
+      seen.shade++; g.setDrawRange(0, 6);
+      for (const [k, ok] of Object.entries({ renderer: r === R, object: o === boards, eye: eye === camera, light: light.isOrthographicCamera && light.position.length() > 100, shape: own === g, depth: depth.isMeshDepthMaterial })) if (!ok) seen.wrong ||= k;
+    };
+    boards.onAfterShadow = () => { seen.end++; both(); }; boards.onBeforeRender = (r, s, eye) => { if (eye !== camera) seen.sun++; both(); };
+    const bare = await shot(), light = (s, z) => { let sum = 0; for (let x = -1; x < -.8; x += M) for (let d = -.2; d < .2; d += M) sum += s[((H / 2 + Math.round((z + d) / M)) * W + W / 2 + Math.round(x / M)) * 4]; return sum; };
+    scene.add(boards); await draw(40); const there = await shot(), kept = boards.onBeforeRender !== T.Object3D.prototype.onBeforeRender && !Object.hasOwn(boards, 'onAfterRender'); scene.remove(boards); await draw(24);
+    return { ...seen, kept, first: light(there, -1) / light(bare, -1), second: light(there, 1) / light(bare, 1) };
   },
   // The shadow of a dog of each of two breeds, and of the parts of a window, by the pixels it darkens. The sun comes from +x.
   async dogs() {

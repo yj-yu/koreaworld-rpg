@@ -1,5 +1,7 @@
 // 번들 밖 모듈(public/app-ext, src/lazy-entry.js 가 URL로 불러 make(의존성)을 부름; node 테스트,스크립트는 src 의 같은 이름 파일이 같은 make 를 불러 같은 이름으로 내보냄)
 // 범용 근접 스트리밍 특화 구역 로더 & 서울 4대 캠퍼스 건축 컴파일러
+import { cullToView } from '../props-ext/view-cull.js';
+
 export default function make(__lib) {
 const { THREE, GLTFLoader, mergeGeometries, heightAt, sampleTri, assetUrl, bounds, nightUniform, disposeObject3D, warmObj, loadGlbGeometries, earcut } = __lib;
 
@@ -68,7 +70,7 @@ function getSharedCampusAssets() {
   return (sharedAssets = { bldgMat, groundMat, treeGeo, treeMat });
 }
 
-function mkCol(withUV = true) {
+function mkCol(withUV = true, view) {
   const pos = [], nor = [], col = [], uv = withUV ? [] : null;
   const tri = (ax, ay, az, bx, by, bz, cx, cy, cz, r, g, b, u0 = SOLID_U, v0 = SOLID_V, u1 = SOLID_U, v1 = SOLID_V, u2 = SOLID_U, v2 = SOLID_V) => {
     const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
@@ -101,7 +103,7 @@ function mkCol(withUV = true) {
     pos.length = nor.length = col.length = 0; if (uv) uv.length = 0; // 캠퍼스 빌드 함수의 클로저 문맥이 이 수집기를 계속 잡고 있어 JS 배열을 비운다
     return g;
   };
-  return { tri, quad, box, toGeo };
+  return { tri, quad, box, toGeo, view };
 }
 
 function signedArea2D(pts) {
@@ -328,7 +330,8 @@ function placeZoneModel(node, toW, sampleY, sites) {
   return { node, dispose: () => disp.forEach(d => d.dispose()) };
 }
 
-function buildProceduralCampus(doc, O, fineTrees, loadModel) {
+function buildProceduralCampus(doc, O, fineTrees, loadModel, buildForm, waiting, coll, scene) {
+  let replaceForm;
   const assets = getSharedCampusAssets(), [lon0, lat0] = doc.origin;
   const ox = (lon0 - O.lon) * O.kx, oz = -(lat0 - O.lat) * O.kz, sx = 111320 * Mcs(lat0 * PI / 180) / O.kx, sz = LOCAL_KZ / O.kz;
   const toW = (dx, dz) => [ox + dx * sx, oz + dz * sz];
@@ -336,7 +339,21 @@ function buildProceduralCampus(doc, O, fineTrees, loadModel) {
   const grid = doc.relief, cover = grid && new Uint8Array(grid[0].length);
   if (grid) for (const i of grid[6]) cover[i] = 3;
   const sampleY = (wx, wz, dx, dz) => grid ? sampleTri(grid[0],grid[1],grid[2],grid[3],grid[4],grid[5],wx,wz,cover) : inDem ? heightAt(wx, wz) : (doc.hm?.v ? sampleHmGrid(doc.hm, dx ?? (wx - ox) / sx, dz ?? (wz - oz) / sz) : 45);
-  const bCol = mkCol(true), gCol = mkCol(false), disp = [], footprints = [], treeSpots = [];
+  // Campus footprints stop feet. The camera uses its own 64 m grid,
+  // including overhangs that a walker can pass underneath.
+  let sight;
+  const view = (pts, low, top) => {
+    sight ||= new Map();
+    const xs = pts.filter((_, i) => !(i % 2)), zs = pts.filter((_, i) => i % 2);
+    const wall = { pts, low, top, x0: Mn(...xs), x1: Mx(...xs), z0: Mn(...zs), z1: Mx(...zs) };
+    for (let i = Mf(wall.x0 / 64); i <= Mf(wall.x1 / 64); i++)
+      for (let j = Mf(wall.z0 / 64); j <= Mf(wall.z1 / 64); j++) {
+        const key = i * 65536 + j;
+        if (!sight.has(key)) sight.set(key, []);
+        sight.get(key).push(wall);
+      }
+  };
+  const bCol = mkCol(true, view), gCol = mkCol(false), disp = [], footprints = [], treeSpots = [];
   const detail = doc.detail, shells = detail && mkCol(true), sites = detail && new Map();
   const group = new THREE.Group(); group.name = `campus-procedural-${doc.id}`;
 
@@ -353,7 +370,23 @@ function buildProceduralCampus(doc, O, fineTrees, loadModel) {
     const yBase = Mn(maxY, sampleY(cx, cz) * .65 + minY * .35 + .4);
     const detailed = detail?.names.includes(b.n);
     if (detailed) sites.set(b.n, yBase);
-    addExtrudedBuilding(detailed ? shells : bCol, wPts, yBase, minY, b.h, b.s || 'modern');
+    // When the document wins the race, keep just this shell separate.
+    // A late form can replace its geometry without rebuilding the campus.
+    if (waiting && !detailed && b.n === '포스코 스포츠센터') {
+      const shell = mkCol(true, view);
+      if (!sportsShell(shell, b, wPts, yBase, minY, sampleY))
+        addExtrudedBuilding(shell, wPts, yBase, minY, b.h, b.s || 'modern');
+      const mesh = new THREE.Mesh(shell.toGeo(), assets.bldgMat);
+      mesh.receiveShadow = true; group.add(mesh);
+      disp.push({ dispose: () => mesh.geometry.dispose() });
+      replaceForm = form => {
+        const col = mkCol(true);
+        if (!form?.(col, b, wPts, yBase, minY, sampleY)) return;
+        const g = col.toGeo();
+        mesh.geometry.dispose(); mesh.geometry = g;
+      };
+    } else if (detailed || !buildForm?.(bCol, b, wPts, yBase, minY, sampleY))
+      addExtrudedBuilding(detailed ? shells : bCol, wPts, yBase, minY, b.h, b.s || 'modern');
     footprints.push({ pts: wPts, x0: bx0, z0: bz0, x1: bx1, z1: bz1, top: yBase + b.h + 1, name: b.n || '', _zoneId: doc.id });
     if (bi % 3 === 0 && treeSpots.length < 180) {
       const dx = wPts[0] - cx, dz = wPts[1] - cz, d = Mh(dx, dz) || 1, tx = wPts[0] + dx / d * 4.8, tz = wPts[1] + dz / d * 4.8;
@@ -390,6 +423,27 @@ function buildProceduralCampus(doc, O, fineTrees, loadModel) {
     if (pl && !plateSpec) plateSpec = pl;
   }
   addCampusGround(gCol, doc, toW, sampleY, !inDem);
+  function cullCampus(m) {
+    const { index, attributes: { position } } = m.geometry;
+    const n = index?.count ?? position.count;
+    if (n < 3072) return;
+    const Index = position.count > 65535 ? Uint32Array : Uint16Array;
+    const ids = index?.array; // The road indices remain in use on every turn.
+    disp.push(cullToView(scene, m, {
+      // A turn away from the campus can put all 53k road triangles
+      // behind the eye. Retire that copy after a few frames.
+      plain: true, count: () => n / 3, recheck: 3,
+      makeIndex: index ? undefined : size => new THREE.BufferAttribute(new Index(size), 1),
+      boxOf(i, box) {
+        const a = position.array, k = i * 3;
+        const u = ids ? ids[k] * 3 : k * 3, v = ids ? ids[k + 1] * 3 : u + 3, w = ids ? ids[k + 2] * 3 : v + 3;
+        for (let q = 0; q < 3; q++) {
+          box[q] = Mn(a[u + q], a[v + q], a[w + q]);
+          box[q + 3] = Mx(a[u + q], a[v + q], a[w + q]);
+        }
+      },
+    }));
+  }
   // 서울대 포장과 차선은 서울 DEM 삼각형 경계에서 잘라 두었다. 다운로드 실패 시 같은 길의 중심선으로 대체한다.
   if (doc.pavement) loadGlbGeometries(assetUrl(doc.pavement)).then(g => g.roads).catch(() => {
     if (dead) return;
@@ -401,7 +455,7 @@ function buildProceduralCampus(doc, O, fineTrees, loadModel) {
     if (dead) return g.dispose();
     const mesh = new THREE.Mesh(g, assets.groundMat);
     mesh.receiveShadow = true;
-    group.add(mesh); disp.push(g);
+    group.add(mesh); disp.push(g); cullCampus(mesh);
   });
   for (const a of doc.areas || []) if (a.autoTrees !== false && /^(water|square|grass)$/.test(a.t) && a.p.length >= 6 && treeSpots.length < 220) {
     for (let i = 0; i < a.p.length && treeSpots.length < 220; i += 6) {
@@ -419,7 +473,10 @@ function buildProceduralCampus(doc, O, fineTrees, loadModel) {
   }
   for (const [col, mat] of [[bCol, assets.bldgMat], [gCol, assets.groundMat]]) {
     const g = col.toGeo();
-    if (g) { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m); disp.push(g); }
+    if (!g) continue;
+    const m = new THREE.Mesh(g, mat);
+    m.receiveShadow = true; group.add(m); disp.push(g);
+    cullCampus(m);
   }
   // 가까이에서만 상세 모델을 요청한다. 전송 실패와 로딩 중에는 기존 외곽선을 유지한다.
   let updateDetail, plateParent = group;
@@ -455,7 +512,16 @@ function buildProceduralCampus(doc, O, fineTrees, loadModel) {
     inst.instanceMatrix.needsUpdate = inst.receiveShadow = true; group.add(inst); disp.push(inst);
   }
   if (plateSpec) { const p = makeGatePlateMesh(plateSpec, doc.colors?.main || '#14386b'); plateParent.add(p.mesh); disp.push(p.geo, p.mat, p.tex); }
-  return { node: group, footprints, updateDetail, groundAt: sampleY, dispose: () => { dead = true; disp.forEach(d => d.dispose()); } };
+  if (coll && sight?.size) {
+    coll.siteWalls = [...(coll.siteWalls || []), sight];
+    disp.push({ dispose() {
+      if (!coll.siteWalls?.includes(sight)) return;
+      const rest = coll.siteWalls.filter(grid => grid !== sight);
+      if (rest.length) coll.siteWalls = rest;
+      else delete coll.siteWalls;
+    } });
+  }
+  return { node: group, footprints, replaceForm, updateDetail, groundAt: sampleY, dispose: () => { dead = true; disp.forEach(d => d.dispose()); } };
 }
 
 const sampleHmGrid = (hm, lx, lz) => {
@@ -520,7 +586,7 @@ function createZoneManager(scene, zones, onStatus, opts = {}) {
   const attachProc = e => {
     if (!e.started || !e.docCache || e.procBuilt) return;
     syncTx(e);
-    const built = buildProceduralCampus(e.docCache, worldOrigin, !!opts.addTrees, f => getGltf().then(L => L.loadAsync(assetUrl(f))));
+    const built = buildProceduralCampus(e.docCache, worldOrigin, !!opts.addTrees, f => getGltf().then(L => L.loadAsync(assetUrl(f))), e.buildForm, e.formPending, opts.coll, scene);
     e.procBuilt = built; procRoot.add(built.node);
     const wet = (e.docCache.areas || []).filter(a => a.t === 'fountain');
     if (wet.length) import(new URL('./fountains.js', import.meta.url).href).then(F => {
@@ -599,9 +665,20 @@ function createZoneManager(scene, zones, onStatus, opts = {}) {
         if (!e.started) return;
         onStatus?.(e.cfg, 0, 1);
         if (!e.docCache) {
+          // Never hold the whole campus or a walking arrival on optional art.
+          if (e.cfg.id === 'snu' && !e.formPending && !e.buildForm) {
+            e.formPending = true;
+            import(new URL('./snu-sports.js', import.meta.url).href).then(m => {
+              e.formPending = false; e.buildForm = m.addSportsCenter.bind(null, sportsShell);
+              e.procBuilt?.replaceForm?.(e.buildForm);
+            }, () => { e.formPending = false; e.buildForm = sportsShell; });
+          }
           const res = await fetch(assetUrl(e.cfg.dataFile || `zones/${e.cfg.id}.json`));
           if (!res.ok) { e.started = false; return; }
-          e.docCache = await res.json(); syncTx(e);
+          const doc = await res.json();
+          // Give an already cached module one turn to join the shared mesh.
+          if (e.formPending) await new Promise(done => setTimeout(done, 0));
+          e.docCache = doc; syncTx(e);
         }
         if (e.started) attachProc(e);
       } catch (err) { console.warn('campus zone build failed:', e.cfg.id, err); e.started = false; }
@@ -687,4 +764,116 @@ function createZoneManager(scene, zones, onStatus, opts = {}) {
   };
 }
 return { createZoneManager };
+}
+
+// 관악 71-2동. spolex.snu.ac.kr/intro/intro01.php 전경의 은색 외피, 단부 유리와
+// 측면 띠창을 snu.json의 네 변에 맞췄다. 단면, 반대쪽 창과 출입구 위치는 추정.
+// The collector, texture atlas, lighting, cutaway and footprint all belong to the original campus.
+export function sportsShell(col, b, p, yBase, minY, ground, cladding) {
+  if (b.n !== '포스코 스포츠센터' || b.fl !== 4 || p.length !== 8) return false;
+
+  // From the southwest end to the northeast end. Keep both mapped end slopes, including
+  // the slight taper. A changed footprint or vertex order should keep its ordinary building.
+  const edge = (i, j) => Math.hypot(p[j] - p[i], p[j+1] - p[i+1]);
+  const L = edge(2, 4), B = (edge(0, 2) + edge(4, 6)) / 4;
+  if (!(L > 78 && L < 86 && B > 19 && B < 22 && p[4] > p[2] && p[5] < p[3] && p[1] < p[3])) return false;
+  const point = (x, y, z) => {
+    const t = x / L, k = (z + B) / (2 * B);
+    const at = j => (p[j] + t * (p[j+6] - p[j])) * (1-k) + (p[j+2] + t * (p[j+4] - p[j+2])) * k;
+    return [at(0), y, at(1)];
+  };
+  const grade = (x,z) => { const [wx,,wz] = point(x, 0, z); return ground(wx, wz); };
+  // The approach faces the straight part of the service drive opposite the gym.
+  const gate = L * .65, curb = B - .26, floor = grade(gate, curb), eave = floor + 3.45;
+  const rise = yBase + b.h - eave, toe = minY - .7;
+  if (!(rise > 8 && rise < 16 && Number.isFinite(toe))) return false;
+
+  const face = (a,c,d,e,color) => col.quad(...a, ...c, ...d, ...e, ...color);
+  const silver = [.78,.83,.84], rim = [.96,.98,.97], reveal = [.32,.4,.39];
+  const stone = [.54,.57,.56], frame = [.63,.72,.71], joint = [.13,.19,.2];
+  // Lower left quadrant of the campus atlas. Its matching emissive cells come on at night.
+  const pane = [.88,1,.71], light = [...pane,.007,.006,.191,.075];
+  const half = [[.84,0],[.898,.062],[.948,.154],[.982,.268],[1,.39],[.996,.509],
+    [.966,.624],[.914,.728],[.832,.82],[.727,.888],[.594,.94],[.422,.977],[.22,.995],[0,1]];
+  const n = half.length - 1, skin = half.concat(half.slice(0,n).reverse().map(([z,y])=>[-z,y]));
+  const section = (x,[z,y],inset = 0) => point(x, eave + inset + (rise-2*inset)*y, (B-inset)*z);
+  const inside = .42, skirt = B * half[0][0], w = half[0][0] * (B-inside), recess = 1.95;
+
+  const head = floor+2.75, lip = head+.24, out = B+2.4;
+  if (cladding) {
+    cladding({ ground, grade, gate, curb, head, col, L, B, point, eave, rise, face, silver, rim, reveal, frame, pane,
+      half, n, skin, section, inside, recess });
+  } else {
+    // Keep the curved outline while the optional glazing and ribs load.
+    for (let i = 0; i < 2*n; i++)
+      face(section(0,skin[i]),section(L,skin[i]),section(L,skin[i+1]),section(0,skin[i+1]),silver);
+    const uv = ([z,y]) => [.25+.242*z,.023+.32*y];
+    for (const x of [0,L]) for (let i = 1; i < 2*n; i++) {
+      const [u,v] = x ? [skin[i+1],skin[i]] : [skin[i],skin[i+1]];
+      col.tri(...section(x,skin[0]),...section(x,u),...section(x,v),...pane,...uv(skin[0]),...uv(u),...uv(v));
+    }
+  }
+
+  face(point(0,eave,-skirt),point(L,eave,-skirt),point(L,eave,skirt),point(0,eave,skirt),reveal);
+
+  // The low southwest corner exposes the basement. Close the plinth into the terrain.
+  // The outer face stays at the existing collision line, with the ribbon of glass set back.
+  const sill = floor + 1.34, back = .34, a = gate-4, c = gate+4;
+  const course = (x,z,u,v,y,h,mat) => face(point(x,y,z),point(u,y,v),point(u,h,v),point(x,h,z),mat);
+  const base = (x,z,u,v,ix,iz,iu,iv) => {
+    course(x,z,u,v,toe,cladding ? sill-.2 : sill,stone);
+    if (cladding) course(x,z,u,v,sill-.2,sill,joint);
+    face(point(x,sill,z),point(u,sill,v),point(iu,sill,iv),point(ix,sill,iz),silver);
+    const bays = cladding ? Math.round(Math.hypot(iu-ix,iv-iz)/6) : 1;
+    for (let i = 0; i < bays; i++) {
+      const dx = (iu-ix)/bays, dz = (iv-iz)/bays;
+      course(ix+i*dx,iz+i*dz,ix+(i+1)*dx,iz+(i+1)*dz,sill,eave,light);
+    }
+  };
+  base(back,curb,a,curb,recess,w,a,w);
+  base(c,curb,L-back,curb,c,w,L-recess,w);
+  base(L-back,curb,L-back,-curb,L-recess,w,L-recess,-w);
+  // The mapped corner meets the bend of the drive. Keep its original low kerb and
+  // return the taller wall diagonally, clear of the asphalt.
+  const turn = 1.95, bend = -curb+4.25, kerb = grade(back,-curb)+.32;
+  base(L-back,-curb,turn,-curb,L-recess,-w,recess,-w);
+  base(back,bend,back,curb,recess,-w,recess,w);
+  course(turn,-curb,back,-curb,toe,kerb,stone);
+  course(back,-curb,back,bend,toe,kerb,stone);
+  course(turn,-curb,back,bend,kerb,sill,stone);
+  col.tri(...point(turn,kerb,-curb),...point(back,kerb,-curb),...point(back,kerb,bend),...silver);
+  col.tri(...point(turn,sill,-curb),...point(back,sill,bend),...point(recess,sill,-w),...silver);
+  course(a,w,a,curb,sill,eave,reveal);
+  course(c,curb,c,w,sill,eave,reveal);
+
+  // The glazed entrance belongs to the same, closed campus footprint. No extra
+  // collision posts or raised slab in the pedestrian approach. Sills follow the slope.
+  // Both forms have the same walls. Replacing just the cladding does not register them again.
+  col.view?.(p, toe, yBase + b.h);
+  col.view?.([[a, out], [c, out], [c, curb], [a, curb]].flatMap(([x, z]) => {
+    const [wx,,wz] = point(x, 0, z);
+    return [wx, wz];
+  }), head, lip);
+  const door = [.48,.84,.55,.01,.007,.06,.072];
+  if (cladding) {
+    for (let i = 0; i < 6; i++) {
+      const x = a + i*8/6, u = a + (i+1)*8/6, y = grade(x,curb), h = grade(u,curb);
+      face(point(x,toe,curb),point(u,toe,curb),point(u,h+.08,curb),point(x,y+.08,curb),stone);
+      face(point(x,y+.08,curb),point(u,h+.08,curb),point(u,head,curb),point(x,head,curb),
+        i===2 || i===3 ? door : light);
+      if (i < 2 || i > 4) course(x-.045,curb+.07,x+.045,curb+.07,y,head,frame);
+    }
+    course(c-.045,curb+.07,c+.045,curb+.07,grade(c,curb),head,frame);
+  } else {
+    for (let i = 0; i < 3; i++)
+      course(a+i*8/3,curb,a+(i+1)*8/3,curb,toe,head,i===1 ? door : light);
+  }
+  course(a,curb,c,curb,lip,eave,reveal);
+  course(a,out,c,out,head,lip,rim);
+  course(a,curb,a,out,head,lip,rim);
+  course(c,out,c,curb,head,lip,rim);
+  face(point(a,lip,out),point(c,lip,out),point(c,lip,curb),point(a,lip,curb),silver);
+  face(point(a,head,curb),point(c,head,curb),point(c,head,out),point(a,head,out),reveal);
+  face(point(a,eave,skirt),point(c,eave,skirt),point(c,eave,curb),point(a,eave,curb),reveal);
+  return true;
 }

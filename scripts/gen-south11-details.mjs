@@ -9,6 +9,6 @@ for (const [id, { build, opts }] of Object.entries(RECIPES)) {
   if (ids.length && !ids.includes(id)) continue;
   const L = createLeveled({ seed: 1, flat: 'all', ...opts });
   build(L);
-  const r = await exportLeveled(L, id);
+  const r = await (L.write ?? exportLeveled)(L, id);
   console.log(id, 'std', r.standard, 'full', r.full, 'draws', r.drawCalls, 'KB', (r.bytes / 1024).toFixed(0), r.min, r.max);
 }

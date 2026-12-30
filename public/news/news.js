@@ -245,6 +245,18 @@ export function pulseAt(PU, t, weekend) {
   return PU.gus.map(g => { const s = weekend ? g.we : g.wd, o = weekend ? g.oe : g.ow; return { n: g.n, sim: s[h0] * (1 - w) + s[h1] * w, obs: o[h0] * (1 - w) + o[h1] * w, night: s[3] }; });
 }
 
+// The place strip has a denser lookup than the news atlas once it loads.
+// Require agreement in four directions. Use one chunk in urban dongs,
+// roughly half the 3.3 km kr-dongs grid in sparse towns or unknown areas.
+// This is a reading preference, not a district boundary or an event location.
+export function newsProvince(G, provinces, x, z, fallback) {
+  const area = G.areaAt?.(x, z), sd = area?.sido;
+  if (!sd || sd === fallback || !provinces || !Object.hasOwn(provinces, sd)) return fallback;
+  const radius = area.dong?.endsWith('동') ? 500 : 1600;
+  return G.areaAt(x - radius, z)?.sido === sd && G.areaAt(x + radius, z)?.sido === sd &&
+    G.areaAt(x, z - radius)?.sido === sd && G.areaAt(x, z + radius)?.sido === sd ? sd : fallback;
+}
+
 export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   const U = p => new URL(p, D.baseURI).href, getJ = p => fetch(U(p)).then(r => r.json());
   const [J, PU, MK, KR] = await Promise.all([getJ('data/news/events.json'), getJ('data/news/pulse.json'), getJ('data/seoul-markets.json').catch(() => []), getJ('data/news/korea.json').catch(() => null)]);
@@ -265,9 +277,23 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   const today = () => { const t = now(), K = kstDay(t); if (K.key !== dKey) { dKey = K.key; day = dayEvents(t, J, PU, MK, toXZ, KR); } return day; };
   // 지금 있는 시도: 서울 자치구 중심과 전국 지역 목록(korea.json reg, korea-atlas에서 옮김) 중 가장 가까운 곳
   const regs = [...PU.gus.map(g => ['서울', g.n, ...toXZ(g.la, g.lo)]), ...(KR?.reg || []).map(([sd, n, la, lo]) => [sd, n, ...toXZ(la, lo)])];
-  let rgT = 0, rg = regs[0];
-  const region = () => { const t = performance.now(); if (t - rgT > 2000) { rgT = t; let bd = Infinity; for (const r of regs) { const d = hypot(r[2] - P.x, r[3] - P.z); if (d < bd) { bd = d; rg = r; } } } return rg; };
+  let rgT = -Infinity, rg = regs[0], readerSd = rg[0];
+  const region = () => {
+    const t = performance.now();
+    if (t - rgT > 2000) {
+      rgT = t;
+      let bd = Infinity;
+      for (const r of regs) {
+        const d = (r[2] - P.x) ** 2 + (r[3] - P.z) ** 2;
+        if (d < bd) { bd = d; rg = r; }
+      }
+      readerSd = newsProvince(G, KR?.sido, P.x, P.z, rg[0]);
+    }
+    return rg;
+  };
+  // Weather bulletins, jams and the sky still use the original event anchors.
   const mySido = () => region()[0];
+  const readerSido = () => { region(); return readerSd; };
   // 날씨 상태에서 나오는 특보 (켜진 순간을 기억)
   // 특보 한 건 = 날씨가 바뀐 한 번(gen). 걷다가 가까운 구가 바뀌어 글을 다시 만들어도 id 는 그대로라 띠,카드가 다시 뜨지 않음
   const wx = { cur: null, k: null, gen: 0 }, WIND_WARN = 14, DRY_RH = 30;
@@ -387,7 +413,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   D.body.append(here);
   tk.onclick = () => { tk.blur(); openApp(); };
   // 띠와 속보에 낼 만한가: 전국 공통, 지금 시도, 40km 안, 명절 귀성 같은 큰 소식
-  const local = e => !e.sd || e.sd === mySido() || (e.x != null && hypot(e.x - P.x, e.z - P.z) < 4e4) || (e.p >= 3 && (e.k === 'hol' || e.wk === 'typhoon' || e.hw));
+  const local = e => !e.sd || e.sd === (e.k === 'wx' ? mySido() : readerSido()) || (e.x != null && hypot(e.x - P.x, e.z - P.z) < 4e4) || (e.p >= 3 && (e.k === 'hol' || e.wk === 'typhoon' || e.hw));
   // 알약과 제목 알림에 낼 만한 소식: 큰 소식이거나, 8km 안의 중간 소식 (먼 동네 정체는 앱에만)
   const big = e => !e.minor && local(e) && (e.p >= 3 || (e.p >= 2 && (e.x == null || hypot(e.x - P.x, e.z - P.z) < 8e3)));
   let brk = null, cur = null, tkH = '', headAt = performance.now() - 24e4; // 첫 1분은 제목 알림 없이 (시작 직후 소음)
@@ -563,7 +589,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     const card = e => { const d = e.x != null ? hypot(e.x - P.x, e.z - P.z) : null; return `<div class="card nw-c k-${esc(e.k)}"><h4>${esc(e.e)} ${esc(e.n)}</h4><span class=m>${esc(e.b)}</span><div class=nw-meta>${e.sd ? esc(e.sd) + ', ' : ''}${e.t - e.s >= DAY - 6e4 ? T.allDay : hhmm(e.s) + ' ~ ' + (e.live ? '' : hhmm(e.t))}${d != null ? ', ' + fmt(T.far, { d: dist(d) }) : ''}${e.sim ? ', SeoulSim' : ''}</div>${d != null && d > (e.r || 0) ? ui.btn('🧭 ' + T.go, go(e), 'k') : ''}</div>`; };
     if (tb === 1) {
       // 전국: 시도별 진행 중 사건 수, 지금 있는 시도가 맨 위. 누르면 펼침
-      const all = active(), me = mySido(), nOf = sd => all.filter(e => e.sd === sd && !e.minor).length, sds = Object.keys(KR.sido).sort((a, b) => (b === me) - (a === me) || nOf(b) - nOf(a));
+      const all = active(), me = readerSido(), nOf = sd => all.filter(e => e.sd === sd && !e.minor).length, sds = Object.keys(KR.sido).sort((a, b) => (b === me) - (a === me) || nOf(b) - nOf(a));
       h += sds.map(sd => {
         const L = all.filter(e => (e.sd || '') === sd).sort((a, b) => pri(b) - pri(a)), top = L.filter(e => !e.minor);
         const r = ui.row(top[0]?.e || (L.length ? '🧺' : '🟢'), sd + (sd === me ? ' 📍' : ''), (top.length ? top.slice(0, 2) : L).map(e => `<span>${esc(e.n)}</span>`).join(', ') || esc(KR.t.quiet), L.length ? `<b class=nw-n>${L.length}</b>` : '', () => { natSel = natSel === sd ? '' : sd; ui.refresh(); });
@@ -573,7 +599,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     }
     if (tb === 0) {
       const list = active().filter(worth).sort((a, b) => pri(b) - pri(a)).slice(0, 6);
-      h += list.length ? list.map(card).join('') : ui.note(fmt(T.none, { s: mySido() || '서울' }));
+      h += list.length ? list.map(card).join('') : ui.note(fmt(T.none, { s: readerSido() || '서울' }));
     } else if (tb === 2) {
       const we = isRestDay(t), pz = pulseAt(PU, t, we), tot = pz.reduce((s, g) => s + g.sim, 0), nt = pz.reduce((s, g) => s + g.night, 0) || 1;
       const hr = new Date(t + KST).getUTCHours(), mx = max(1, ...pz.map(g => max(g.sim, g.obs)));
@@ -586,10 +612,10 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
       h += ui.note(T.pulseNote);
     } else if (tb === 3) {
       const list = [...today().filter(e => e.s <= t && !e.minor && local(e) && !fakeHere(e)), ...sv.log.filter(l => l.s > t - DAY)].sort((a, b) => b.s - a.s);
-      h += list.length ? list.map(e => `<div class="card nw-c"><h4>${esc(e.e)} ${esc(e.n)}</h4><span class=m>${esc(e.b)}</span><div class=nw-meta>${hhmm(e.s)}</div></div>`).join('') : ui.note(fmt(T.none, { s: mySido() || '서울' }));
-      const mk = today().filter(e => e.minor && e.sd === mySido()); if (mk.length) h += ui.note('🛒 ' + mk.map(e => `<span>${esc(e.n)}</span>`).join(', '));
+      h += list.length ? list.map(e => `<div class="card nw-c"><h4>${esc(e.e)} ${esc(e.n)}</h4><span class=m>${esc(e.b)}</span><div class=nw-meta>${hhmm(e.s)}</div></div>`).join('') : ui.note(fmt(T.none, { s: readerSido() || '서울' }));
+      const mk = today().filter(e => e.minor && e.sd === readerSido()); if (mk.length) h += ui.note('🛒 ' + mk.map(e => `<span>${esc(e.n)}</span>`).join(', '));
     } else {
-      h += upcoming().map(e => ui.row(esc(e.e), esc(e.n), (e.sd && e.sd !== '서울' ? esc(e.sd) + ', ' : '') + esc(e.b), fmt(T.dday, { n: e.dd }), e.x != null ? go(e) : () => {})).join('') || ui.note(fmt(T.none, { s: mySido() || '서울' }));
+      h += upcoming().map(e => ui.row(esc(e.e), esc(e.n), (e.sd && e.sd !== '서울' ? esc(e.sd) + ', ' : '') + esc(e.b), fmt(T.dday, { n: e.dd }), e.x != null ? go(e) : () => {})).join('') || ui.note(fmt(T.none, { s: readerSido() || '서울' }));
     }
     return h;
   }

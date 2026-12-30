@@ -35,7 +35,9 @@ import { pavementLevel } from '../airports/layout.js';
 // src/street-props-bundle.js loads it on first use, make(L).create(o).
 import { make as makeGrounds } from './apt-grounds.js';
 import { make as makeLots } from './apt-lots.js';
-import { nearLantern } from './block-yards.js';
+import { markFormerBuildings, nearLantern } from './block-yards.js';
+import { boxesRound, waitForPlaygrounds } from '../grounds/playgrounds/real.js';
+import { mappedPoints } from '../grounds/points/real.js';
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, mergeParts, run } = L;
   const { max: Mmax, min: Mmin, floor: Mfloor, hypot: Mhypot, atan2: Matan2, abs: Mabs, cos: Mcos, sin: Msin, PI } = Math;
@@ -72,19 +74,46 @@ export function make(L) {
   // lit lines [river-parks.json, bike-paths.json, seafronts.json, promenades.json] -> (x, z, d) => near a line (50 m grid of segments)
   const litOf = ([rp, bike, sea, prom]) => {
     const P = [...(rp?.rivers || []).flatMap(r => r.paths.map(q => q.pts)), ...(bike?.rivers || []).flatMap(r => r.paths), ...(sea?.fronts || []).flatMap(f => f.paths), ...(prom?.beaches || []).flatMap(b => b.paths)];
-    const Gs = new Map(), C = 50, key = (i, j) => i * 100003 + j;
-    for (const p of P) for (let i = 2; i + 1 < p.length; i += 2) {
-      const a = [p[i - 2], p[i - 1], p[i], p[i + 1]];
-      for (let gi = Mfloor(Mmin(a[0], a[2]) / C); gi <= Mfloor(Mmax(a[0], a[2]) / C); gi++) for (let gj = Mfloor(Mmin(a[1], a[3]) / C); gj <= Mfloor(Mmax(a[1], a[3]) / C); gj++) { const k = key(gi, gj); let l = Gs.get(k); if (!l) Gs.set(k, l = []); l.push(a); }
+    // Store each path once, retaining all double precision coordinates.
+    // Grid cells link to offsets into that buffer instead of allocating
+    // one JS array for every segment and another for every occupied cell.
+    const points = new Float64Array(P.reduce((n, p) => n + p.length, 0));
+    const heads = new Map(), links = [], C = 50, key = (i, j) => i * 100003 + j;
+    let start = 0;
+    for (const path of P) {
+      points.set(path, start);
+      const end = start + path.length;
+      for (let i = start; i + 3 < end; i += 2) {
+        const x0 = Mfloor(Mmin(points[i], points[i + 2]) / C);
+        const x1 = Mfloor(Mmax(points[i], points[i + 2]) / C);
+        const z0 = Mfloor(Mmin(points[i + 1], points[i + 3]) / C);
+        const z1 = Mfloor(Mmax(points[i + 1], points[i + 3]) / C);
+        for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+          const k = key(x, z), previous = heads.get(k) ?? -1;
+          heads.set(k, links.length);
+          links.push(i, previous);
+        }
+      }
+      start = end;
     }
-    const sd = (x, z, [ax, az, bx, bz]) => { const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz, t = l2 ? Mmax(0, Mmin(1, ((x - ax) * vx + (z - az) * vz) / l2)) : 0; return Mhypot(x - ax - vx * t, z - az - vz * t); };
-    return (x, z, d) => { for (let gi = Mfloor((x - d) / C); gi <= Mfloor((x + d) / C); gi++) for (let gj = Mfloor((z - d) / C); gj <= Mfloor((z + d) / C); gj++) for (const a of Gs.get(key(gi, gj)) || []) if (sd(x, z, a) < d) return true; return false; };
+    return (x, z, d) => {
+      const x1 = Mfloor((x + d) / C), z1 = Mfloor((z + d) / C);
+      for (let a = Mfloor((x - d) / C); a <= x1; a++) for (let b = Mfloor((z - d) / C); b <= z1; b++) {
+        for (let link = heads.get(key(a, b)) ?? -1; link >= 0; link = links[link + 1]) {
+          const i = links[link], ax = points[i], az = points[i + 1];
+          const vx = points[i + 2] - ax, vz = points[i + 3] - az, l2 = vx * vx + vz * vz;
+          const t = l2 ? Mmax(0, Mmin(1, ((x - ax) * vx + (z - az) * vz) / l2)) : 0;
+          if (Mhypot(x - ax - vx * t, z - az - vz * t) < d) return true;
+        }
+      }
+      return false;
+    };
   };
   // returns [{ x, y (middle), z, yaw, s, col, lh? (night head), k? ('plaza' | 'path') }]
   //   record placeSteps.last = { plaza: n, path: n, lamps: [{ x, z, k }], clumps: [{ x, z, cells }] }
   // ex = [[x, z, r]] (station, lot, rest area circles), parks = small park rings, mk = apt-lots circles [{ x, z, r }]
   // lit(x, z, d): within d m of a line another layer lights (river-parks.js paths, promenades.js river, sea front and beach lines)
-  function* placeSteps({ tx, tz, coll: own = [], blds, bAt, rd, H, cover, roads = [], ex = [], parks = [], mk = [], lit = null, rails = null, O = null, garden = null, yardExclusions = [] }) {
+  function* placeSteps({ tx, tz, coll: own = [], blds, bAt, rd, H, cover, roads = [], ex = [], parks = [], mk = [], lit = null, rails = null, O = null, garden = null, yardExclusions = [], formerBuildings = [], mapped = null }) {
     const out = [], rec = { plaza: 0, path: 0, vil: 0, park: 0, lamps: [], clumps: [] };
     placeSteps.last = rec;
     if (!cover) return out;
@@ -100,6 +129,10 @@ export function make(L) {
       if (j % 16 === 0) yield;
       for (let i = 0; i < n; i++) { const x = x0 + (i + 0.5) * G, z = z0 + (j + 0.5) * G; const q = j * n + i; if (inB(x, z)) { BM[q] = 1; continue; } if (rd(x, z, 0.5, 5, 0, 1)) continue; if (rd(x, z, 0.5, 9, 6, 1)) FW[q] = 1; const k = cover(x, z); K[q] = k === 0 || k === 12 && inKtx(x, z) ? 1 : hard(k) ? 2 : 3; }
     }
+    const ob = own.filter(b => isBldg(b) && b.pts?.length >= 6).map(b => [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, b.top - H((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) >= TALL ? (b.x1 - b.x0) * (b.z1 - b.z0) : 0]);
+    const bc = (blds || own).filter(b => isBldg(b)).map(b => [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2]);
+    if (formerBuildings.length) markFormerBuildings(formerBuildings, { tx, tz, x0, z0, n, G, H, pip, TALL, centres: ob, nearby: bc },
+      q => { K[q] = FW[q] = 0; BM[q] = 1; });
     // chamfer distance (m) to the nearest cell where open(q) is false (2 / 2.83, as block-yards.js)
     const DG = G * Math.SQRT2;
     const cham = open => {
@@ -150,7 +183,6 @@ export function make(L) {
     // block-yards.js yards (same rule): cores 9 m clear on cover 0, 60+ cells of this chunk, a town centre (its dense(): 4+ own buildings
     // within 100 m, or 2+ towers of TALL m or more within TR m with TA m2 of footprint, ed7d40564: Songdo), grown to 3 m
     const DB = cham(q => K[q] === 1 && !FW[q]), BY = new Uint8Array(N), lab = new Int32Array(N);
-    const ob = own.filter(b => isBldg(b) && b.pts?.length >= 6).map(b => [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, b.top - H((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) >= TALL ? (b.x1 - b.x0) * (b.z1 - b.z0) : 0]);
     const dense = (cx, cz, r) => { let k = 0, t = 0, a = 0; for (const [bx, bz, f] of ob) { const d = Mhypot(bx - cx, bz - cz); if (d < r) k++; if (f && d < TR) { t++; a += f; } } return k >= 4 || t >= 2 && a >= TA; };
     const flood = (s, ok, M, id) => { const st = [s], cells = []; M[s] = id; while (st.length) { const q = st.pop(); cells.push(q); const i = q % n, j = (q - i) / n; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue; const r = jj * n + ii; if (!M[r] && ok(r)) { M[r] = id; st.push(r); } } } return cells; };
     let nl = 0;
@@ -166,8 +198,6 @@ export function make(L) {
     yield;
     const DH = cham(q => K[q] === 1 || K[q] === 2), DX = cham(q => !X[q]), DY = cham(q => !BY[q]), DBm = cham(q => !BM[q]);
     yield;
-    // built-up test: buildings (3 x 3 neighbourhood when given) and big roads
-    const bc = (blds || own).filter(b => isBldg(b)).map(b => [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2]);
     const bN = (x, z, R) => { let c = 0; for (const [bx, bz] of bc) if (Mabs(bx - x) < R && Mabs(bz - z) < R && Mhypot(bx - x, bz - z) < R) c++; return c; };
     const bigNear = (x, z, R) => roads.some(r => r.c <= 3 && r.pts?.some(([a, b]) => Mhypot(a - x, b - z) < R));
     const lamps = [];
@@ -178,7 +208,7 @@ export function make(L) {
       if (pavementLevel(x,z) != null) return false;
       const hx = x + ax * arm, hz = z + az * arm;
       // [BLDG-B] none by the palace lanterns either (block-yards.js nearLantern)
-      if (!free(x, z, 0.3) || inB(hx, hz) || !clear(x, z) || nearLantern(x, z)) return false;
+      if (!free(x, z, 0.3) || inB(hx, hz) || !clear(x, z) || nearLantern(x, z) || mapped?.('lamp', x, z)) return false; // mapped: a lamp of the map stands near
       if (yardExclusions.some(p => pip(x, z, p) || pip(hx, hz, p))) return false;
       const g = H(x, z), yaw = Matan2(ax, az);
       out.push({ x, y: g + ht / 2, z, yaw, s: [w, ht, w], col: POLE, k });
@@ -324,6 +354,7 @@ export function make(L) {
       }
       dirty = false;
     };
+    const formerBuildings = (o.streamer?.yardClips || []).flatMap(c => c.blocks);
     const inner = createStreetProps({
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [420, 260], move: 60, target: 'coll', col: true,
       compute: function* (ctx) {
@@ -332,7 +363,8 @@ export function make(L) {
         // [BLDG-B] with the garden park data (park-walks.json; bldg-d's garden-walks.json when there)
         if (!litF) litP ||= Promise.all([get('./river-parks.json'), get('../traffic-ext/bike-paths.json'), get('./seafronts.json'), get('./promenades.json'), get('./park-walks.json'), get('./garden-walks.json')]).then(a => { gardenF = gardenOf(a.slice(4)); litF = litOf(a); });
         while (!ex || !parks || !litF || rails === undefined) yield 'wait';
-        return yield* placeSteps({ ...ctx, cover: o.coverAt, ex, parks, mk, lit: litF, rails, O: o.manifest?.origin, garden: gardenF, yardExclusions: o.streamer?.yardExclusions });
+        yield* waitForPlaygrounds(ctx); // mapped playgrounds are left out like small parks
+        return yield* placeSteps({ ...ctx, cover: o.coverAt, ex, parks: parks.concat(boxesRound((ctx.tx + 0.5) * 500, (ctx.tz + 0.5) * 500, 450)), mk, lit: litF, rails, O: o.manifest?.origin, garden: gardenF, formerBuildings, mapped: yield* mappedPoints(ctx), yardExclusions: o.streamer?.yardExclusions });
       },
       write: (it, i, m) => { m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), S.set(...it.s))); m.setColorAt(i, C.setRGB(...it.col)); },
       onRebuild: placed => { lit = placed.filter(it => it.lh); dirty = true; },

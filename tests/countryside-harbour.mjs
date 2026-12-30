@@ -8,6 +8,8 @@ import { RADIUS, SIDE, kindOf, layout } from '../public/countryside/harbour/plan
 import { coastOf, potsOf } from '../public/countryside/harbour/regions.js';
 import { ashore, shellHeap, workAt } from '../public/countryside/harbour/seasons.js';
 import { createSpots, encodeSpots } from '../public/countryside/harbour/spots.js';
+import { pointIndex } from '../public/countryside/compact.js';
+import { fishingWaters, fishingShores } from '../scripts/lib/country/fishing-shores.mjs';
 import { sculpt } from '../public/nature/kit.js';
 import { landAt } from '../scripts/bake-salt-pans.mjs';
 import { clear } from '../scripts/lib/country/ground.mjs';
@@ -40,6 +42,55 @@ for (const s of all.filter((_, i) => i % 40 === 0)) {
   assert(!landAt(s.x, s.z).sea && clear(s.x, s.z, 4), 'on dry and free ground');
   const ahead = [20, 40, 60, 75].some(d => landAt(s.x + d * Math.sin(s.yaw), s.z + d * Math.cos(s.yaw))?.sea);
   assert(ahead, `no sea before ${s.x}, ${s.z}`);
+}
+
+// The final link of a crowded cell cannot wrap to the zero sentinel.
+for (const count of [65535, 65536]) {
+  const origin = () => 0;
+  const chain = pointIndex(count, 1, origin, origin, i => i, 1);
+  assert.equal(chain.first(0, 0), 0);
+  assert.equal(chain.next(count - 2), count - 1);
+  assert.equal(chain.next(count - 1), -1);
+  assert.equal(chain.get(count - 1), count - 1);
+}
+
+// ---- fishing shore survey ----
+
+const survey = [...fishingWaters()];
+assert.throws(() => [...fishingWaters({ 15147449: [[35, 126, '']], 15148635: [] })], /coordinate/);
+for (const [x, z, source, county] of [
+  [45068, 342021, '15147449', '전남 고흥군'],
+  [-88366, 321577, '15148635', '전남 신안군'],
+]) {
+  const anchor = survey.find(p => Math.hypot(x - p.x, z - p.z) < 1);
+  assert.equal(anchor.source, source);
+  assert.equal(anchor.county, county);
+  const here = spots.near(x, z, 150);
+  assert.equal(here.length, 1);
+  assert.equal(here[0].county, county);
+  assert(!here[0].port, 'a survey record alone cannot imply a moored fishing boat');
+  assert(kindOf(here[0], 0));
+}
+
+const water = { x: 45068, z: 342021, county: '전남 고흥군' };
+const ground = { x: 45140.25, z: 341940.1, flags: 0, yaw: 0 };
+const select = (overrides = {}) => {
+  const empty = () => ({ near: () => false, add() {} });
+  const town = () => '전남|고흥군|동일면';
+  return [...fishingShores({
+    waters: [water], occupied: empty(), fleet: empty(), chosen: empty(),
+    candidates: () => [ground, ground], free: (x, z) => x === 45140 && z === 341940,
+    towns: { at: town }, locate: town, ...overrides,
+  })];
+};
+assert.equal(select().length, 1, 'one site per harbour after rounding');
+assert.equal(select({ locate: () => null }).length, 0);
+assert.equal(select({ locate: () => '전남|신안군|도초면' }).length, 0);
+assert.equal(select({ waters: [{ ...water, county: '전남 신안군' }] }).length, 0);
+assert.equal(select({ free: () => false }).length, 0);
+assert.equal(select({ waters: [{ ...water, z: water.z + 151 }] }).length, 0);
+for (const key of ['occupied', 'fleet', 'chosen']) {
+  assert.equal(select({ [key]: { near: () => true }, candidates: () => assert.fail(key) }).length, 0);
 }
 
 // ---- coasts and seasons ----

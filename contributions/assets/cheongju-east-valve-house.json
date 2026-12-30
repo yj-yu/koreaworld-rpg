@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-east-valve-house",
+  "kind": "landmark",
+  "name": "Valve House of the East Reservoir, Cheongju (청주 동부배수지 제수변실)",
+  "files": [
+    "models/heroes/cheongju-east-valve-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.49617,
+    36.632851
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-355, Cheongju, and its photographs, used for comparison only): concrete turret built in 1923 to check the water of the reservoir, 20.9 m2, six sided with angular piers on the corners, moulded bands below the eaves, an arched entrance with an iron door and stone ornament above it, and a dome with a pointed finial. Green door, moulded hood, heavy eave slabs, granite cheeks, railings and the grass tank roof with white hatches and green vents follow the photographs. Estimated: no mapped outline. The official point and a front to the south, down the slope, are assumed, plan size from the listed area. Heights, side slits, the places of the hatches, vents and valve, and the terrace are estimates."
+}

@@ -1,5 +1,5 @@
-// Ski base at Yongpyong: long ski plaza at the foot of the runs, the two tall condominium slabs behind it, the hotel
-// and a chairlift. Evidence and estimates: contributions/assets/resort-ski-yongpyong.json.
+// Ski base at Yongpyong: long ski plaza at the foot of the runs, the two tall condominium slabs behind it and the hotel.
+// The lifts are drawn by public/visit/east/ski. Evidence and estimates: contributions/assets/resort-ski-yongpyong.json.
 import { terrain } from './gen-taebaek-kit.mjs';
 import { inside, offset, range, Resort, wind } from './regional-landmarks/gangwon/ski-kit.mjs';
 
@@ -43,6 +43,4 @@ const hotel = P([[203.2, -130.6], [162.9, -99.6], [152.7, -77.5], [141, -43.9], 
 s.block(hotel, { y: 0, skirt: 9, h: 28, ground: 5, floor: 3.3, bay: 8, wall: cream, base: stone, trim: '#f3ecdc', style: 'window', short: 9, lit: .16 });
 s.mansard(hotel, 28, { out: 1.6, run: 7, rise: 8.5, color: '#8a4b38', pitch: 3.4 });
 s.walls(offset(wind(hotel), -1.2), 28.2, L => { if (L > 18) for (const x of range(Math.floor(L / 9), i => (i + .5) * L / Math.floor(L / 9) - L / 2)) s.at(x, 0, 0, 0, () => s.dormer(0, 3, 2.2, 4.4, { color: '#8a4b38', wall: cream })); });
-// Chairlift up the beginner run.
-s.lift([22, 62], [6, 272], ground, { pylons: 4, seats: 9, stripe: '#8a4b38' });
 await s.save(); console.log(JSON.stringify(s.colliders()));

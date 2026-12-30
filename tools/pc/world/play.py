@@ -74,7 +74,12 @@ class Request(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        tag = '"' + digest + '"'
+        # A 304 cannot remove an offline CSP cached for a document or worker.
+        # Revalidate their policy on a mode switch. Reuse large art and map data.
+        policy = ""
+        if Path(path).suffix.lower() in {".html", ".htm", ".js", ".mjs", ".svg", ".xhtml", ".xml"}:
+            policy = "-offline" if self.server.offline else "-online"
+        tag = '"' + digest + policy + '"'
         unchanged = self.headers.get("If-None-Match") == tag and not request_range
         self.send_response(304 if unchanged else 206 if request_range else 200)
         self.send_header("ETag", tag)

@@ -3,12 +3,12 @@
 //   then ambient occlusion and contact shade from this frame's depth for the next one.
 // Light stays linear until the last step. light/tiers.js holds every number that differs between devices.
 import { BlendMode, MaterialBlending, RenderPipeline, UnsignedByteType, HalfFloatType, Matrix4, RGFormat, RGBAFormat, NearestFilter, Color, Vector2, RenderObjectRefreshType } from 'three/webgpu';
-import { tracePass } from '../surface-highlights.js';
+import { tracePass } from '../street-surfaces.js';
 import { mrt, output, pass, texture, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { bloom as rawBloom } from './light/bloom.js';
 import { TIERS, createPacer, isHandheld, pickTier, pinnedTier } from './light/tiers.js';
-import { createMotion } from './light/motion.js';
+import { createMotion, motionBlend, watchBlend } from './light/motion.js';
 import { withAirLight } from './light/air.js';
 import { drawnAt } from './light/pixel.js';
 import { createOcclusion, occlusionContext } from './light/ambient-occlusion.js';
@@ -26,6 +26,7 @@ import { quicken } from './quick.js';
 import { SunCascades } from './light/sun-cascades.js';
 import { createWeather } from './effects/weather.js';
 import { cityLamps } from './light/city-lights.js';
+import { cloudShade } from './light/cloud-shade.js';
 import { createFarCity } from './far-city.js';
 import { shelveOverview } from './cull/overview.js';
 
@@ -46,6 +47,7 @@ function createChain(renderer, scene, camera, tier) {
   if (tier.reflections) outputs.surface = surfaceOutput;
   const targets = mrt(outputs);
   targets.setClearColor('motion', new Color(0, 0, 0), 0);
+  targets.setBlendMode('motion', motionBlend);
   Object.assign(world.getTexture('motion'), { format: RGFormat, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter });
   if (tier.reflections) {
     targets.setBlendMode('surface', new BlendMode(MaterialBlending));
@@ -84,7 +86,8 @@ function createChain(renderer, scene, camera, tier) {
   const pipeline = new RenderPipeline(renderer, finish.node);
   pipeline.outputColorTransform = false;
   // The river mirrors this picture in the next one. src/hanriver.js asks for it here, as it does with street-ao.js.
-  const mirror = { ready: false, camera, target: world.renderTarget, get texture() { return upscale.latest.value; }, depth: upscale.lastDepth.depthTexture, linear: true, vp: new Matrix4() };
+  // resolved: its picture is never the one that is being drawn into.
+  const mirror = { ready: false, resolved: true, camera, target: world.renderTarget, get texture() { return upscale.latest.value; }, depth: upscale.lastDepth.depthTexture, linear: true, vp: new Matrix4() };
   scene.userData.mirror = mirror;
 
   // For a view of the street beside the picture, see light/street-glass.js.
@@ -146,6 +149,7 @@ export function createPicture(renderer) {
   let glass = null, far = null, ground = null;
   let name = '', tier = null, scale = 1, last = 0, frames = 0, busy = false, sun = null, cascades = null, failed = false, renew = 0, spare = true, limit = Infinity, building = 0;
   // Storage buffers in the vertex stage need WebGPU. The WebGL 2 backend keeps the rain and snow of the game.
+  if (webgpu) watchBlend(renderer.backend);
   const weather = webgpu ? createWeather(renderer) : null;
   const chains = new Map();
   mirrors.on = Object.values(TIERS).some(t => t.reflections);
@@ -194,7 +198,7 @@ export function createPicture(renderer) {
     return c;
   }
   return {
-    get tier() { return name; }, still, quick, lamps: cityLamps, get scale() { return scale; }, get target() { return pacer.target; }, get cascades() { return cascades; }, get failed() { return failed; },
+    get tier() { return name; }, still, quick, lamps: cityLamps, clouds: cloudShade, get scale() { return scale; }, get target() { return pacer.target; }, get cascades() { return cascades; }, get failed() { return failed; },
     get pixelRatio() { return ratio(); },
     get limit() { return limit; },
     set limit(value) { limit = value; renew = 3; renderer.applyPixelRatio(ratio()); },
@@ -252,7 +256,7 @@ export function createPicture(renderer) {
         if (!sun || sun.parent === scene) weather?.step(scene, camera, name);
         const lit = [scene, ...others].find(s => s === sun?.parent);
         if (lit) { if (lit !== scene) lit.updateMatrixWorld(); cascades.follow(camera, tier); cascades.draw(renderer, lit); }
-        if (sun?.parent === scene) cityLamps.follow(renderer, camera, tier);
+        if (sun?.parent === scene) { cityLamps.follow(renderer, camera, tier); cloudShade.follow(renderer, scene.userData.cloudShade); }
         if (draw) scene.matrixWorldAutoUpdate = auto;
         const chain = chainFor(scene, camera), street = sun?.parent === scene;
         withAirLight(scene, renderer.toneMappingExposure, () => {

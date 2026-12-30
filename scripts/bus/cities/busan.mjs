@@ -38,7 +38,7 @@ for (const q of list) {
   const turn = turnOf(S), est = []; let a, b, n;
   if (q.known) [a, b, n] = q.known;
   else {
-    a = (q.on[0] ?? 330) + 10; b = (q.on.at(-1) ?? 1320) + 10; if (!q.night) { a = Math.max(270, Math.min(a, 420)); b = Math.max(a + 600, Math.min(b, 1370)); }
+    a = (q.on[0] ?? 330) + 10; b = (q.on.at(-1) ?? 1320) + 10; if (q.night) { const L = q.on.filter(m => m >= 1260); a = (L[0] ?? 1350) + 10; b = (L.at(-1) ?? 1350) + 10; if (a === b) b += 70; /* 05:30 한 건처럼 잘못 찍힌 카드는 뺀다. 한 시간대뿐이면 35분 간격 세 번(추정) */ } else { a = Math.max(270, Math.min(a, 420)); b = Math.max(a + 600, Math.min(b, 1370)); }
     n = q.night ? 3 : /아침/.test(q.name) ? 2 : guess(q); if (/아침/.test(q.name)) { a = 390; b = 420; } est.push('runs', 'hours');
   }
   const cut = f => q.night || n < 8 ? n : Math.max(1, Math.round(n * f)), t = [clock(a), clock(b)];

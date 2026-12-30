@@ -34,7 +34,7 @@ function hasSidewalkAt(px, pz, runs) {
 
 function fixtureBlocked(x, z, rx, rz, isBlocked, lit) {
   const reach = ARM + HEAD_HALF_WIDTH, steps = Mceil(reach / 0.5);
-  for (let i = 0; i <= steps; i++) { const d = reach * i / steps; if (isBlocked(x + rx * d, z + rz * d, undefined, lit)) return true; }
+  for (let i = 0; i <= steps; i++) { const d = reach * i / steps; if (isBlocked(x + rx * d, z + rz * d, undefined, lit, i === 0)) return true; }
   return false;
 }
 
@@ -108,21 +108,37 @@ export function* placeStreetlightsSteps({ roads, cx, cz, R, maxCount, heightAt, 
   // Road data can be wider than the drawn road, which kept lamps off real pavement beside crossings (83 m dark at Gangnam Station).
   // Where the drawn asphalt is known, a foot on pavement with none around it is clear.
   const dry = (x, z) => { if (!asphaltAt || !pavedAt?.(x, z)) return false; for (let a = 0; a < 8; a++) if (asphaltAt(x + Math.cos(a * .785) * DRY, z + Math.sin(a * .785) * DRY)) return false; return true; };
-  const crowded = (x, z) => { for (let i = 0; i < lampCount; i++) if ((fixtures[i].x - x) ** 2 + (fixtures[i].z - z) ** 2 < GAP * GAP) return true; return false; };
   // 빈 구간 채우기: 고정 간격 배치는 도로 조각마다 다시 시작하고 교차로,겹친 차로에서 등이 빠져 큰길에 100 m 넘는 빈 곳이 생긴다.
   //   큰길(c 0~3, 다리 제외) 양쪽(c 3은 한쪽)을 4 m씩 훑어, 같은 쪽 FILL[c] 안에 등이 없고 놓을 수 있으면 하나 더 둔다. 간격은 서울 간선도로 일반값 근사(estimated)
-  const H = new Map(), hk = (x, z) => key(Mfloor(x / 24), Mfloor(z / 24));
+  // A fill search reaches up to 40 m. A fixed 3 x 3 neighbourhood of
+  // 24 m cells missed lamps two cells away. Visit the cells covered by
+  // the actual radius, including when a kerb straddles zero.
+  const size = 40, H = new Map();
   const index = lamp => {
-    const k = hk(lamp.x, lamp.z);
-    (H.get(k) ?? H.set(k, []).get(k)).push(lamp);
+    const k = key(Mfloor(lamp.x / size), Mfloor(lamp.z / size));
+    let bucket = H.get(k);
+    if (!bucket) H.set(k, bucket = []);
+    bucket.push(lamp);
   };
-  // 같은 쪽(옆 방향 거리 < lat) 등만 셈: 길 건너편 등은 간격에 넣지 않는다. 다른 길의 등도 3 m 안이면 막음
-  const near = (x, z, r, rx, rz, lat) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const f of H.get(key(Mfloor(x / 24) + a, Mfloor(z / 24) + b)) ?? []) { const dx = f.x - x, dz = f.z - z, d2 = dx * dx + dz * dz; if (d2 < 9 || d2 < r * r && Mabs(dx * rx + dz * rz) < lat) return true; } return false; };
+  // Initial fixtures use the full gap in every direction. Fill fixtures
+  // count the same side of the road, plus any pole within three metres.
+  const near = (x, z, r, rx, rz, lat) => {
+    const hi = Mfloor((x + r) / size), hj = Mfloor((z + r) / size);
+    const lo = Mfloor((z - r) / size), limit = r * r;
+    for (let i = Mfloor((x - r) / size); i <= hi; i++) for (let j = lo; j <= hj; j++) {
+      const bucket = H.get(key(i, j));
+      if (!bucket) continue;
+      for (const f of bucket) {
+        const dx = f.x - x, dz = f.z - z, d2 = dx * dx + dz * dz;
+        if (d2 < 9 || d2 < limit && Mabs(dx * rx + dz * rz) < lat) return true;
+      }
+    }
+    return false;
+  };
 
   // lit: 캠퍼스 존이 내준 가로등 줄(zones.litRoads). 청크 보도 정보가 없으므로 보도 검사를 건너뛰고, 연석이 없어 지면에 바로 세운다.
   //   { sp 간격, start 첫 등까지 거리, count 자리 수, side 한쪽만(+1 진행 방향 왼쪽, -1 오른쪽), tee 양쪽으로 비추는 T 자형, pool 바닥 빛 범위 배율, dim 바닥 빛 세기 배율 } 는 모두 선택. 없으면 도로 등급 기본값.
   for (const fill of [false, true]) {
-    if (fill) for (let i = 0; i < lampCount; i++) index(fixtures[i]);
     for (const { c, w, pts, bridge, sidewalkRuns, lit } of roads) {
       if (bridge || (fill ? lit || c > 3 || lampCount >= maxCount : c !== 1 && c !== 2)) continue;
       const sp = fill ? FILL[c] : lit?.sp ?? SPACING[c], off = w / 2 + CURB;
@@ -154,7 +170,7 @@ export function* placeStreetlightsSteps({ roads, cx, cz, R, maxCount, heightAt, 
               if (checkFoot && !pavedAt(x, z)) continue;
               if (near(x, z, sp, rx, rz, off + out) || !(clear(x, z, tx, tz, 1) || dry(x, z))) continue;
             } else if (!clear(x, z, tx, tz)) continue;
-            if (coverAt(x, z) === 3 || (!fill && crowded(x, z)) || fixtureBlocked(x, z, rx, rz, isBlocked, fill ? undefined : lit)) continue;
+            if (coverAt(x, z) === 3 || (!fill && near(x, z, GAP, 0, 0, Infinity)) || fixtureBlocked(x, z, rx, rz, isBlocked, fill ? undefined : lit)) continue;
             const y = heightAt(x, z) + lift;
             if (nearHan && hitsDeck(x, z, y, rx, rz)) continue;
             const lamp = fixtures[lampCount] ?? (fixtures[lampCount] = {});
@@ -163,8 +179,8 @@ export function* placeStreetlightsSteps({ roads, cx, cz, R, maxCount, heightAt, 
             lamp.yaw = Matan2(-rz, rx); lamp.hx = x + rx * ARM; lamp.hz = z + rz * ARM;
             lamps[lampCount++] = lamp;
             // Complete both sides of the last fill station together.
-            if (fill) index(lamp);
-            else if (lampCount >= maxCount) { lamps.length = lampCount; return lamps; }
+            index(lamp);
+            if (!fill && lampCount >= maxCount) { lamps.length = lampCount; return lamps; }
           }
         }
         s += L;

@@ -143,7 +143,7 @@ export function near(b) {
 /** The same animal from further away: a box, a neck, a wedge for the head and flat legs that cross */
 export function far(b) {
   const m = model();
-  const [, rump, belly, chest] = b.trunk;
+  const [, rump, belly, chest = belly] = b.trunk; // a straight back has no ring for the belly
   const { poll } = b.neck;
   const slim = r => ({ ...ringOf(r), w: r[3] * .85 });
   const back = slim(rump);

@@ -5,7 +5,7 @@ import { setImmediate as tick } from 'node:timers/promises';
 import * as THREE from 'three';
 import { getSh, lruG } from '../src/streamer.js';
 import { airports } from '../public/airports/layout.js';
-import { passengerTrip, period, schedule } from '../public/airports/service.js';
+import { flightRoom, passengerTrip, period, schedule } from '../public/airports/service.js';
 import { seatPeer,standPeer } from '../public/online/seated.js';
 import { seats } from '../public/airports/cabin.js';
 import { aircrew, attitude, flightPose } from '../public/online/aircrew.js';
@@ -181,6 +181,19 @@ assert.equal(visibleIn('s1'),false);
 receive(null);
 console.log('[PASS] subway peers share only their station or carriage');
 
+// Gate claims and flight packets share the departure ID. Exercise both
+// terminals and the longer slots of the hubs within the wire limit.
+{
+  const rooms=new Set();
+  for(const field of airports)for(const t of field.terminals){
+    const run={slot:40000000,dest:airports[0]};
+    const room=flightRoom(field,t,run);
+    assert.match(room,/^jet[a-z0-9]{1,11}$/);
+    assert.ok(!rooms.has(room),field.code+' duplicate departure');
+    rooms.add(room);
+  }
+}
+
 // A scheduled flight uses one local room despite missed simulation ticks.
 // Two departures can reuse a flight number without sharing passengers.
 st.metro=null;
@@ -239,6 +252,29 @@ st.metro=null;
   receive(['c100x100y0','mw']);online.update(.1);
   assert.ok(online.peers()[0].shown,'peers reappear after arrival');
   receive(null);
+
+  // A delayed timetable can give the same Yeosu slot a different destination.
+  // A seat bid in the fallback cabin must not reserve a seat on the other jet.
+  const rsu=airports.find(a=>a.code==='RSU'), terminal=rsu.terminals[0];
+  const run=schedule(rsu,terminal,1800000000000);
+  const board=(who,dest)=>passengerTrip(who,rsu,terminal,{...run,dest},()=>{},{now:()=>now});
+  st.airRide=board(st,airports.find(a=>a.code==='GMP'));
+  for(const code of ['CJU','GMP']){
+    other.airRide=board(other,airports.find(a=>a.code===code));
+    assert.ok(other.airRide.seats.choose(seats[2]));
+    const packet=second._encode().look;
+    assert.match(packet[1],/^mwjet[a-z0-9]{1,11}$/);
+    receive(packet); // receive() sends seat ID 3
+    online.update(.1);
+    const [peer]=online.peers();
+    assert.equal(peer.room,other.airRide.net.room);
+    assert.equal(peer.aboard,code==='GMP',code+' passenger on the Gimpo manifest');
+    st.airCrew=aircrew(()=>true,[{...peer,has:true}]);
+    st.airRide.seats.refresh();
+    assert.equal(st.airRide.seats.busy(seats[2]),code==='GMP');
+  }
+  st.airCrew=st.airRide=null;
+  receive(null);online.update(.1);
   console.log('[PASS] scheduled flight sharing, clock catch-up, room isolation and arrival');
 }
 

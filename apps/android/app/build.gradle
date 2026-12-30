@@ -27,6 +27,10 @@ android {
     }
     sourceSets { main { assets.srcDirs += '../../desktop/ui' } } // 파일 화면은 PC 앱과 같은 것
     buildTypes {
+        // Separate package and save data for disposable device runs.
+        debug {
+            if (project.hasProperty('mobileBench')) applicationIdSuffix '.bench'
+        }
         release {
             minifyEnabled false
             if (ks) signingConfig signingConfigs.upload

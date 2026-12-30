@@ -26,10 +26,15 @@ for (const { hero, meta, demY } of sites) {
   const street = [];
   for (const { a, b, hw } of S.roads) {
     const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
-    for (let t = 0; t <= L; t += 2) for (const s of [-1, 0, 1]) street.push([a[0] + dx * t / L - dz / L * hw * s, a[1] + dz * t / L + dx / L * hw * s]);
+    for (let t = 0; t <= L; t += 2) for (const s of [-1, 0, 1]) {
+      // Check a metre either side along the line so a pier between two
+      // samples cannot shave the two metre margin. Stop at the road ends.
+      street.push([a[0] + dx * t / L - dz / L * hw * s, a[1] + dz * t / L + dx / L * hw * s,
+        dx / L, dz / L, Math.min(t, 1), Math.min(L - t, 1)]);
+    }
   }
   const crossed = [];
-  for (const c of meta.coll) for (const p of street) if (inside(...p, c.pts)) {
+  for (const c of meta.coll) for (const p of street) if (inside(p[0], p[1], c.pts)) {
     assert.ok(c.low != null, `a block stands on the street at ${p.map(Math.round)}`);
     crossed.push([p, c]);
   }
@@ -53,7 +58,12 @@ for (const { hero, meta, demY } of sites) {
   const over = crossed.map(([p]) => p);
   for (let i = 0; i < pos.getCount(); i++) {
     const [x, y, z] = pos.getElement(i, []).map((v, k) => v * scale[k]);
-    if (!over.some(p => Math.hypot(p[0] - x, p[1] - z) < 2)) continue;
+    if (!over.some(([u, v, tx, tz, before, after]) => {
+      const dx = x - u, dz = z - v;
+      if (Math.abs(dx) > 3 || Math.abs(dz) > 3) return false;
+      const t = Math.max(-before, Math.min(after, dx * tx + dz * tz));
+      return Math.hypot(dx - t * tx, dz - t * tz) < 2;
+    })) continue;
     assert.ok(y + demY - base > 8, `geometry in the street at ${[x, y, z].map(Math.round)}`);
     if (y + demY - base > 25) above++;
   }

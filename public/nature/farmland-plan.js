@@ -6,6 +6,7 @@
 import { hash } from './kit.js';
 import { layPans } from './salt-pans.js';
 import { layRacks } from './drying-racks.js';
+import { GREENS, laySheds } from './drying-sheds.js';
 
 export const CELL = 240;
 /** Kinds of a piece: the order of the sections in farmland-shapes.js */
@@ -17,24 +18,37 @@ export const DIKE = 4;
 export const FILM = 5;
 export const TUNNELS = 6; // a whole rank of tunnels seen from further away
 export const SPAN = 7;
-export const HEDGE = 8; // a row of fruit trees seen from further away; 9 and 10 are in salt-pans.js, 11 in drying-racks.js
+export const HEDGE = 8; // a row of fruit trees seen from further away; 9 and 10 are in salt-pans.js, 11 in drying-racks.js, 12 and 13 in drying-sheds.js
 
 /** Farms a block can hold */
-export const FARMS = ['rice', 'tunnels', 'spans', 'orchard', 'ginseng', 'film', 'cattle', 'salt', 'racks', 'plain'];
+export const FARMS = ['rice', 'tunnels', 'spans', 'orchard', 'ginseng', 'film', 'cattle', 'salt', 'racks', 'sheds', 'plain'];
 
 const COLS = 11;
 const FLAT = .035; // steeper blocks are no rice fields
 const STEEP = .22; // and here nobody farms with machines
 const HALF = CELL / 2 - 14; // the edge of a block stays free: tracks and ditches
 
-/** The county a place belongs to: the one with the nearest middle. A place far from all of them, or north of the demarcation line, has none */
-export function regionAt(data, x, z) {
+/** Use the district containing this block, falling back to nearby centres for gaps along the coast. */
+export function regionAt(data, x, z, districtAt) {
   const line = data.line;
   for (let i = 1; i < line.length; i++) {
     const [ax, az] = line[i - 1];
     const [bx, bz] = line[i];
     if (x >= ax && x < bx && z < az + (bz - az) * (x - ax) / (bx - ax || 1)) return null;
   }
+  const index = districtAt?.(x, z) ?? -1;
+  const best = index >= 0 ? index * COLS : nearestRegion(data, x, z);
+  if (best < 0) return null;
+  // Yards can annotate their own profile. Never share mutable block state.
+  const a = data.at;
+  return {
+    name: data.names[best / COLS], tunnels: a[best + 2], spans: a[best + 3],
+    orchard: a[best + 4], fruit: a[best + 5], ginseng: a[best + 6],
+    film: a[best + 7], cattle: a[best + 8], straw: a[best + 9], lit: a[best + 10],
+  };
+}
+
+function nearestRegion(data, x, z) {
   let best = -1;
   let least = 42000 ** 2;
   for (let i = 0; i < data.at.length; i += COLS) {
@@ -44,9 +58,13 @@ export function regionAt(data, x, z) {
       best = i;
     }
   }
-  if (best < 0) return null;
-  const [, , tunnels, spans, orchard, fruit, ginseng, film, cattle, straw, lit] = data.at.slice(best, best + COLS);
-  return { name: data.names[best / COLS], tunnels, spans, orchard, fruit, ginseng, film, cattle, straw, lit };
+  return best;
+}
+
+// Compare source rows, as several districts share a short name.
+export function changedDistrict(data, districtAt, x, z) {
+  const index = districtAt(x, z);
+  return index >= 0 && index * COLS !== nearestRegion(data, x, z);
 }
 
 /** What stands on block i, j of a county with this slope (metres per metre) */
@@ -90,7 +108,7 @@ export function ripe(day, fruit) {
 }
 
 /** The rows of a block: u runs along them, v across. Only what lies inside its own block counts, so farms of neighbours never meet */
-function frame(i, j, angle) {
+export function frame(i, j, angle) {
   const cx = (i + .5) * CELL;
   const cz = (j + .5) * CELL;
   const c = Math.cos(angle);
@@ -99,14 +117,29 @@ function frame(i, j, angle) {
   const inside = (u, v) => Math.abs(c * u + s * v) < HALF && Math.abs(c * v - s * u) < HALF;
   /** The longest stretch of the line v inside the block: [from, to] or null. across: the line runs along v at this u instead */
   const reach = (at, across = false) => {
-    let from = null;
-    let to = null;
-    for (let t = -CELL * .75; t <= CELL * .75; t += 4) {
-      if (!(across ? inside(at, t) : inside(t, at))) continue;
-      from ??= t;
-      to = t;
-    }
-    return from !== null && to - from > 24 ? [from, to] : null;
+    // Clip the line to the two strips |a*t+b| < HALF, |d*t+e| < HALF.
+    // The intersection is contiguous. Only its endpoints need the original
+    // strict test, including rows lying exactly on a four-metre sample.
+    const a = across ? s : c, b = (across ? c : s) * at;
+    const d = across ? c : -s, e = (across ? -s : c) * at;
+    let from = -CELL * .75, to = CELL * .75;
+    // Near-parallel strips can magnify rounding at their boundary.
+    // Leave those to the endpoint tests, rejecting only a definite miss.
+    if (Math.abs(a) > 1e-8) {
+      const edge = a > 0 ? HALF : -HALF;
+      from = Math.max(from, (-edge - b) / a);
+      to = Math.min(to, (edge - b) / a);
+    } else if (Math.abs(b) - Math.abs(a) * CELL > HALF) return null;
+    if (Math.abs(d) > 1e-8) {
+      const edge = d > 0 ? HALF : -HALF;
+      from = Math.max(from, (-edge - e) / d);
+      to = Math.min(to, (edge - e) / d);
+    } else if (Math.abs(e) - Math.abs(d) * CELL > HALF) return null;
+    from = Math.floor(from / 4) * 4;
+    to = Math.ceil(to / 4) * 4;
+    while (to - from > 24 && !(across ? inside(at, from) : inside(from, at))) from += 4;
+    while (to - from > 24 && !(across ? inside(at, to) : inside(to, at))) to -= 4;
+    return to - from > 24 ? [from || 0, to || 0] : null;
   };
   return { cx, cz, c, s, world, inside, reach };
 }
@@ -142,6 +175,7 @@ export function layBlock(i, j, farm, region, angle, day) {
   const add = (kind, u, v, l, w, h, show = {}) => {
     const [x, z] = world(u, v);
     pieces.push({ kind, x, z, yaw: angle, l, w, h, near: 0, far: 420, seed: hash(Math.round(x * 3), Math.round(z * 3), 44), ...show });
+    return pieces.at(-1);
   };
   /** Rows of equal pieces, cut into lengths with a gap for the tractor between them */
   const rows = (kind, pitch, w, h, longest, gap, show) => {
@@ -215,6 +249,8 @@ export function layBlock(i, j, farm, region, angle, day) {
 
   if (farm === 'racks') layRacks(i, j, region.fish || 0, day, reach, add);
 
+  if (farm === 'sheds') laySheds(i, j, region.fish || GREENS, day, inside, add);
+
   if (farm === 'cattle') {
     const l = 45 + 25 * hash(i, j, 51);
     const w = 16 + 6 * hash(i, j, 52);
@@ -237,19 +273,33 @@ export function layBlock(i, j, farm, region, angle, day) {
 }
 
 /** Points along a piece where the ground has to be free, about every 12 m, and the corners of wide ones */
-export function probes(p) {
-  const out = [];
+export function everyProbe(p, accept) {
   const n = Math.max(1, Math.round(p.l / 12));
   const c = Math.cos(p.yaw);
   const s = Math.sin(p.yaw);
-  const across = p.w > 4 ? [-.42, 0, .42] : [0];
+  const sides = p.w > 4 ? 1 : 0;
   for (let k = 0; k <= n; k++) {
     const u = (k / n - .5) * p.l * .98;
-    for (const a of across) out.push([p.x + c * u + s * a * p.w, p.z - s * u + c * a * p.w]);
+    for (let side = -sides; side <= sides; side++) {
+      const a = side * .42;
+      if (!accept(p.x + c * u + s * a * p.w, p.z - s * u + c * a * p.w, p)) return false;
+    }
   }
+  return true;
+}
+
+export function probes(p) {
+  const out = [];
+  everyProbe(p, (x, z) => out.push([x, z]));
   return out;
 }
 
 // Reed marsh of Suncheon Bay, which the land cover map takes for farmland: [x0, z0, x1, z1] round the rings of public/props/wetlands-data.js
 export const MARSH = [[46930, 297279, 47137, 297519], [47164, 297575, 47503, 297908], [47207, 297000, 47620, 297611], [47187, 296745, 47526, 297283]];
-export const inMarsh = (x, z) => MARSH.some(([a, b, c, d]) => x > a && x < c && z > b && z < d);
+export function inMarsh(x, z) {
+  for (let i = 0; i < MARSH.length; i++) {
+    const r = MARSH[i];
+    if (x > r[0] && x < r[2] && z > r[1] && z < r[3]) return true;
+  }
+  return false;
+}

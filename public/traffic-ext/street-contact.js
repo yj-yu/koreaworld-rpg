@@ -50,3 +50,47 @@ export function strikePerson(car, body, hit, mass = .073, ux = 0, uz = 0) {
   return { vx: ux + normal*hit.nx + tangent*hit.nz, vz: uz + normal*hit.nz - tangent*hit.nx,
     vy: min(7, 1.5 + normal*.28), spin: min(7, 2 + normal*.29) };
 }
+
+// A long step can carry the centre of the body through a thin wall.
+// Keep each step within the person's radius. Absorb only the speed
+// into the wall, so the body can still slide along it.
+function moveFall(a, t, coll) {
+  a.x += a.kdVx*t; a.z += a.kdVz*t;
+  const wall = coll.push?.(a, .3, a.y + .5);
+  if (!wall) return;
+  const into = wall.nx*a.kdVx + wall.nz*a.kdVz;
+  if (into < 0) { a.kdVx -= into*wall.nx; a.kdVz -= into*wall.nz; }
+}
+const fallSteps = (a,t) => min(32, max(1, Math.ceil((abs(a.kdVx)+abs(a.kdVz))*t/.26)));
+
+export function stepFall(a, dt, coll, groundAt) {
+  if (!(dt > 0)) return;
+  if (a.kdA) {
+    const gravity = 19, n = fallSteps(a,dt), h = dt/n;
+    for (let i=0; i<n; i++) {
+      const y = a.y, v = a.kdVy;
+      a.y += (v-.5*gravity*h)*h; a.kdVy -= gravity*h; a.kdR += a.kdS*h;
+      moveFall(a,h,coll);
+      const floor = groundAt(a, a.y+1);
+      if (a.y <= floor && a.kdVy < 0) {
+        // Use only the part of this step after landing for friction.
+        const flight = (v+Math.sqrt(max(0, v*v+2*gravity*(y-floor))))/gravity;
+        const rest = h-min(h,max(0,flight));
+        a.x -= a.kdVx*rest; a.z -= a.kdVz*rest;
+        a.y = floor; a.kdA = false; a.kdR = -1.5; a.kdVy = 0;
+        dt = rest + (n-i-1)*h;
+        break;
+      }
+    }
+    if (a.kdA) return;
+  }
+  const speed = abs(a.kdVx)+abs(a.kdVz);
+  if (!speed) return;
+  if (speed < .001) { a.kdVx = a.kdVz = 0; return; }
+  // Keep 90% of the speed every 1/60 s (estimated). Sum the same
+  // geometric series for the distance, including fractional frames.
+  const keep = .9**(dt*60), travel = .15*(1-keep);
+  const n = fallSteps(a,travel);
+  for (let i=0; i<n; i++) moveFall(a,travel/n,coll);
+  a.kdVx *= keep; a.kdVz *= keep;
+}

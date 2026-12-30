@@ -29,6 +29,7 @@ import { restCanvas } from '../lib/canvas-rest.js';
 import { attachLevels } from '../app-ext/prop-levels.js';
 import { createLanePosts } from './lane-posts.js';
 import { wearProp } from '../app-ext/prop-wear.js';
+import { nextTurn } from '../lib/build-turn.js';
 const inZone = (z, x, y) => { const dx = x - z[0], dy = y - z[1]; return Math.abs(dx * z[2] + dy * z[3]) < z[4] && Math.abs(-dx * z[3] + dy * z[2]) < z[5]; };
 
 // What the street light adds to a flat thing on the road after dark, the same as road.4.1.glsl gives the asphalt and its paint: a flat lift
@@ -187,7 +188,7 @@ export function createRoadCovers({ THREE }, scene) {
       const r = job.it.next();
       if (r.done) { const ok = !!r.value; if (ok) per.set(job.k, r.value); job = null; key = ''; if (ok && lastP && !dead) rebuild(lastP.x, lastP.z); }
     }
-    if (job && !dead) setTimeout(pump, 16);
+    if (job && !dead) nextTurn(pump);
   }
   // (a chunk whose collider cells were not warm yet ends without a result and is tried again on the next 1 s tick)
   function chunkCovers(tx, tz) {
@@ -195,7 +196,7 @@ export function createRoadCovers({ THREE }, scene) {
     if (per.has(k)) return per.get(k);
     const g = G(), st = g.streamer;
     if (!st.isChunkLoaded?.(tx, tz) || !EX || !zones) return null;
-    if (!job) { job = { k, it: coversGen(tx, tz) }; setTimeout(pump, 0); }
+    if (!job) { job = { k, it: coversGen(tx, tz) }; nextTurn(pump); }
     return null;
   }
   // the rows of a loaded chunk for other street modules ([x, y, z, yaw, kind, ...]; null while not built): pojangmacha keep off tactile paving

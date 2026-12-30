@@ -37,10 +37,10 @@ export function shedsOf(mesh, px, pz, r) {
 
 const local = p => (u, v) => [p.x + cos(p.yaw) * u + sin(p.yaw) * v, p.z - sin(p.yaw) * u + cos(p.yaw) * v];
 
-/** The cattle of one shed */
-export function shedHerd(p, env) {
+/** The cattle of one shed. known: their breed where the shed says it */
+export function shedHerd(p, env, known) {
   const [i, j] = [round(p.x), round(p.z)];
-  const breed = hash(i, j, 61) < dairyShare(env.county(p.x, p.z)?.name) ? 'dairy' : 'hanwoo';
+  const breed = known || (hash(i, j, 61) < dairyShare(env.county(p.x, p.z)?.name) ? 'dairy' : 'hanwoo');
   return {
     key: `shed:${i},${j}`, x: p.x, z: p.z, r: p.l / 2 + 16, seen: 260, breed,
     // at night the cattle lie on the straw inside, only those in the pen are to be seen

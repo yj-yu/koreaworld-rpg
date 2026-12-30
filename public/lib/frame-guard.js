@@ -23,7 +23,10 @@ export function frameGuard({ aim = 30, actions = {}, slowFor = 3, settle = 4, up
   const stack = [];
   let slow = 0, calm = 0, since = 1e9, wait = upAfter, lastUp = -1e9, t = 0, dprSteps = 0, noQuality = -1, trial = null;
   let lastFps = 0;
-  const state = { cpuBound: false, far: false, steps: stack, get wait() { return wait; } };
+  const state = { cpuBound: false, far: false, steps: stack, get wait() { return wait; },
+    // A jump to another place loads a whole street at once: the next measured seconds say nothing about the device.
+    rest(seconds) { grace = Math.max(grace, seconds); slow = calm = 0; },
+  };
 
   function down(cpu) {
     const tries = [], far = state.far;

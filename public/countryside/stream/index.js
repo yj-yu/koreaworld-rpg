@@ -10,13 +10,13 @@ import { createGrid } from '../grid.js';
 import { cabin } from './cabin.js';
 import { angling } from './angling.js';
 import { bathing } from './bathing.js';
-import { anglers, bathers, campers, guard, isDark, reedState, timeOf, turfRests } from './calendar.js';
+import { anglers, bathers, campers, guard, isDark, lawn, reedState, timeOf, turfRests } from './calendar.js';
 import { camp } from './camp.js';
 import { cycle } from './cycle.js';
 import { gauge } from './gauge.js';
 import { golf } from './golf.js';
 import { pebbles } from './pebbles.js';
-import { CELL, clearOf, pick } from './plan.js';
+import { CELL, bankReadiness, clearOf, pick } from './plan.js';
 import { reeds } from './reeds.js';
 import { steps } from './steps.js';
 import { stones } from './stones.js';
@@ -40,10 +40,19 @@ const STATE = {
   golf: (s, t) => (turfRests(t.day) ? 'rests' : ''),
 };
 
+// Activity has its own key. Replace vegetation in that same slot when its
+// appearance changes, including date jumps while the bank stays loaded.
+const FRINGE = new Set(['stones', 'weir', 'steps', 'reeds', 'angling', 'cabin', 'gauge', 'bathing', 'camp']);
+
 export function createStream() {
-  const grid = createGrid({ cell: CELL, pick });
+  const terrain = bankReadiness();
+  const grid = createGrid({ cell: CELL, pick, ready: terrain.ready });
   return function sites(data, x, z, r, env) {
+    // A pending county table would otherwise cache every shore as empty.
+    if (env.countyReady === false) return [];
+    terrain.begin();
     const time = timeOf(env);
+    let reeds, reedVersion, grass;
     const out = [];
     for (const place of clearOf(grid.near(x, z, r + OVERLAP, env))) {
       if (Math.hypot(place.x - x, place.z - z) >= r + place.r) continue;
@@ -54,6 +63,16 @@ export function createStream() {
       }
       const site = { ...place, k: place.key + state };
       if (place.was !== undefined) site.was = place.key + place.was;
+      if (FRINGE.has(place.kind)) {
+        reeds ??= reedState(time.day);
+        site.reeds = reeds;
+        reedVersion ??= [reeds.tall, ...reeds.leaf, reeds.plume].join(',');
+        site.version = reedVersion;
+      } else if (place.kind === 'golf') {
+        site.day = time.day;
+        grass ??= lawn(time.day).join(',');
+        site.version = grass;
+      }
       out.push(site);
     }
     return out;
@@ -63,6 +82,6 @@ export function createStream() {
 export const sites = createStream();
 
 export function* build(site, env, out) {
-  const more = { day: env.day, state: site.state, reeds: reedState(env.day) };
+  const more = { day: site.day ?? env.day, state: site.state, reeds: site.reeds ?? reedState(env.day) };
   yield* BUILD[site.kind](site, env, out, more);
 }

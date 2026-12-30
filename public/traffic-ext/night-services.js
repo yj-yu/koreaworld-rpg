@@ -36,7 +36,7 @@ export const inHours = (h, [a, b]) => Number.isFinite(h) && (((h % 24) + 24) % 2
 export const works = (kind, c) => (kind === 'garbage' ? c >= 3 : c >= 1 && c <= 2);
 // next edge at a junction: garbage: a local street (c 4, then c 3), hashed among them; sweeper: the straightest arterial
 export function pickNext(kind, cur, outs, seed) {
-  const C = outs.filter(c => c && !c.dead && !c.ys && c.v !== cur.u && c.L > 15);
+  const C = outs.filter(c => c && !c.dead && !c.ys && (!c.cf || cur.cf) && c.v !== cur.u && c.L > 15); // no way into a car-free street
   if (kind === 'garbage') {
     for (const k of [4, 3]) { const L = C.filter(c => c.c === k); if (L.length) return L[Math.floor(rh(seed, cur.krSeed ?? cur.id) * L.length)]; }
     return null;
@@ -83,7 +83,7 @@ export function createNightServices({ THREE, scene }) {
   function spot(kind, px, pz, ctx, seed) {
     const C = [];
     for (const e of ctx.edgesNear(px, pz, RELOC[1])) {
-      if ((ctx.ok ? !ctx.ok(e) : !e.kr) || e.dead || e.ys || e.L < 60 || !works(kind, e.c)) continue;
+      if ((ctx.ok ? !ctx.ok(e) : !e.kr) || e.dead || e.ys || e.cf || e.L < 60 || !works(kind, e.c)) continue;
       const d = Math.hypot(e.mx - px, e.mz - pz);
       if (d < RELOC[0] || d > RELOC[1] || !ctx.unseen(e.mx, e.mz)) continue;
       C.push(e);

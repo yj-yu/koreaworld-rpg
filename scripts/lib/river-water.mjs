@@ -3,12 +3,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodeTerrainTile } from '../../src/chunk-format.js';
-import { inCgcBand, setCheonggyeData } from '../../src/cheonggyecheon.js';
+import { inCgcBand } from '../../src/cheonggyecheon.js';
+import { loadStreams } from './streams.mjs';
 
 const LONG = 900, CELL = 10, CGC = 40, { min, max, floor, round, hypot } = Math;
 export function riverGrid(root) {
   const dir = path.join(root, 'public/chunks');
-  setCheonggyeData(JSON.parse(fs.readFileSync(path.join(root, 'public/data/cheonggyecheon.json'), 'utf8')));
+  loadStreams();
   const tiles = fs.readdirSync(dir).filter(f => /^height_-?\d+_-?\d+\.bin$/.test(f)).sort().map(f => { const b = fs.readFileSync(path.join(dir, f)); return { f, d: decodeTerrainTile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), 1) }; });
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const { d } of tiles) { const w = (d.n - 1) * CELL; x0 = min(x0, d.x0); z0 = min(z0, d.z0); x1 = max(x1, d.x0 + w); z1 = max(z1, d.z0 + w); }

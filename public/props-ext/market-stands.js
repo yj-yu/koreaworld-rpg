@@ -1,4 +1,4 @@
-// Goods stands of a covered market street (Mangwon, market-lanes.js): what stands in front of the shops of a Korean market.
+// Goods stands of a covered market street (market-lanes.js): what stands in front of the shops of a Korean market.
 //   A stand is a stepped display: three boards on stacked plastic crates, round baskets heaped with one kind of goods on the lowest, crates
 //   and boxes tipped towards the aisle on the two behind, prices written by hand on cardboard, and bare LED bulbs on a bar over it. Two stands
 //   make one shop, and a shop sells one line: vegetables, fruit, fish on ice, or dried goods. No awning: the street has a roof.
@@ -9,27 +9,28 @@
 //   9 bulb, 10 board or box side, 11 metal. u, v are metres from the middle of the face.
 // one stand: length along the street, depth, height of the three boards (m)
 export const STAND = { len: 2.1, deep: .84, tiers: [.4, .6, .8] };
-const SHOP = 6.6, SIDE = 2.36; // metres of street front of one shop, middle of a stand from the middle of the street
+const SHOP = 6.6, WALL = 1.84; // metres of street front of one shop, middle of a stand from the edge of the roof
+const MIX = [.4, .32, .14, .14]; // greens, fruit, fish, dried goods (추정)
 const LINES = [[0, 1, 2, 3, 0, 5, 4, 6], [7, 8, 9, 10, 8, 7], [11, 11, 12, 11], [6, 4, 13, 5, 13]]; // kinds of goods of each line of shop
 const hash = n => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 
 // Where the shops with stands are: [x, z, ux, uz, side normal x, z, line, seed]. The aisle in the middle and the mouths of the side streets stay open.
-export function standShops({ line, open = [], stands = 0 }) {
-  const out = [], at = [0];
+export function standShops({ line, w = 8.4, open = [], stands = 0, mix = MIX }) {
+  const out = [], at = [0], SIDE = w / 2 - WALL, [a, b, c] = mix;
   if (!stands) return out;
   for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
-  const n = Math.floor(at.at(-1) / SHOP);
+  const n = Math.floor(at.at(-1) / SHOP), bends = line.map((p, i) => { const a = line[i - 1], b = line[i + 1]; return a && b ? Math.abs(Math.atan2((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0]), (p[0] - a[0]) * (b[0] - p[0]) + (p[1] - a[1]) * (b[1] - p[1]))) > .14 : false; }); // turns of more than 8 degrees
   for (let k = 0, i = 1; k < n; k++) {
     const s = (k + .5) * at.at(-1) / n, half = STAND.len + .1;
     while (i < line.length - 1 && at[i] < s) i++;
     // whole stands only: not at a side street, not across a bend
-    if (open.some(o => Math.abs(o - s) < half + 2.4) || at.some((a, j) => j && j < at.length - 1 && Math.abs(a - s) < half - .6)) continue;
+    if (open.some(o => Math.abs(o - s) < half + 2.4) || at.some((a, j) => bends[j] && Math.abs(a - s) < half - .6)) continue;
     const L = at[i] - at[i - 1], ux = (line[i][0] - line[i - 1][0]) / L, uz = (line[i][1] - line[i - 1][1]) / L, t = s - at[i - 1];
     for (const sd of [1, -1]) {
       const seed = hash(k * 2 + (sd > 0 ? 1 : 0));
-      if (seed > stands) continue;
+      if (seed > stands || w < 6.6 && (hash(k * 11 + 5) < .5) === (sd > 0)) continue; // a narrow street has them on one side only
       const nx = -uz * sd, nz = ux * sd, q = hash(k * 5 + sd * 3 + 40);
-      out.push([line[i - 1][0] + ux * t + nx * SIDE, line[i - 1][1] + uz * t + nz * SIDE, ux, uz, nx, nz, q < .4 ? 0 : q < .72 ? 1 : q < .86 ? 2 : 3, hash(k * 7 + sd)]);
+      out.push([line[i - 1][0] + ux * t + nx * SIDE, line[i - 1][1] + uz * t + nz * SIDE, ux, uz, nx, nz, q < a ? 0 : q < a + b ? 1 : q < a + b + c ? 2 : 3, hash(k * 7 + sd)]);
     }
   }
   return out;
@@ -40,8 +41,9 @@ export function standFoot([x, z, ux, uz, nx, nz]) {
   return [[-a, -b], [a, -b], [a, b], [-a, b]].map(([p, q]) => [x + ux * p + nx * q, z + uz * p + nz * q]);
 }
 
-// The triangles of all stands, metres from the origin O. ground(x, z): height of the street.
-export function standMesh(shops, ground, O) {
+// The triangles of all stands, metres from the origin O. ground(x, z): height of the street. far: the same stands, seen from
+// 30 m or more: goods keep their place and colour, without basket sides, price cards, bulbs and bags.
+export function standMesh(shops, ground, O, far = false) {
   const P = [], N = [], C = [], A = [], B = [], I = [];
   const CRATE = [[.045, .1, .21], [.2, .045, .035], [.05, .13, .065], [.3, .22, .07], [.27, .26, .24]], BASKET = [[.34, .04, .035], [.05, .13, .28], [.06, .2, .09], [.36, .26, .07], [.45, .45, .41]];
   const BOX = [[.34, .22, .115], [.3, .19, .1], [.62, .61, .57]], WOOD = [.33, .235, .135], METAL = [.24, .25, .25], FOAM = [.72, .73, .71];
@@ -75,7 +77,13 @@ export function standMesh(shops, ground, O) {
       }
     };
     // a round basket with a heap in it, or a box tipped forward with goods in it; c: [u, h, v] of the middle of its foot
+    const heap = (u, h, v, hw, hd, f, b, q, kind, col, s, up) => {
+      const k = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, e]) => vert(u + a * hw, h + (e > 0 ? f : b), v + e * hd, [a * .5, 1, q + e * .4], col, [5, a * hw, e * hd, kind + 20], [s, hw, hd, 1]));
+      const tip = vert(u, h + (f + b) / 2 + up, v, [0, 1, q], col, [5, 0, 0, kind + 20], [s, hw, hd, 1]);
+      for (let i = 0; i < 4; i++) tri(k[i], k[(i + 1) % 4], tip);
+    };
     const basket = (u, h, v, r, kind, col) => {
+      if (far) { const s = rnd(); heap(u, h, v, r * .95, r * .95, .1, .1, 0, kind, col, s, kind === 0 ? .085 : .115); front(u - r, u + r, h, h + .1, v + r, col, 10, .85, s); return; }
       const s = rnd(), m = 6, lo = [], hi = [], hp = [], hh = kind === 0 ? .1 : .13;
       for (let i = 0; i <= m; i++) {
         const t = i / m * 2 * Math.PI, c = Math.cos(t), z = Math.sin(t), l = (i - m / 2) * r;
@@ -89,12 +97,10 @@ export function standMesh(shops, ground, O) {
     const crate = (u, h, v, w, d, kind, col) => {
       const s = rnd(), f = .1, b = .19, hw = w / 2, hd = d / 2, q = (b - f) / d;
       front(u - hw, u + hw, h, h + f, v + hd, col, 10, .85, s);
-      for (const e of [1, -1]) quad(e > 0 ? [[u + hw, h, v + hd], [u + hw, h, v - hd], [u + hw, h + b, v - hd], [u + hw, h + f, v + hd]] : [[u - hw, h, v - hd], [u - hw, h, v + hd], [u - hw, h + f, v + hd], [u - hw, h + b, v - hd]], [e, 0, 0], col, 10, 0, s, .8, hd, .07);
-      const k = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, e]) => vert(u + a * hw, h + (e > 0 ? f : b), v + e * hd, [a * .5, 1, q + e * .4], col, [5, a * hw, e * hd, kind + 20], [s, hw, hd, 1]));
-      const tip = vert(u, h + (f + b) / 2 + .055, v, [0, 1, q], col, [5, 0, 0, kind + 20], [s, hw, hd, 1]);
-      for (let i = 0; i < 4; i++) tri(k[i], k[(i + 1) % 4], tip);
+      if (!far) for (const e of [1, -1]) quad(e > 0 ? [[u + hw, h, v + hd], [u + hw, h, v - hd], [u + hw, h + b, v - hd], [u + hw, h + f, v + hd]] : [[u - hw, h, v - hd], [u - hw, h, v + hd], [u - hw, h + f, v + hd], [u - hw, h + b, v - hd]], [e, 0, 0], col, 10, 0, s, .8, hd, .07);
+      heap(u, h, v, hw, hd, f, b, q, kind, col, s, .055);
     };
-    const card = (u, h, v, w, t) => { const s = rnd(), lean = .05; quad([[u - w, h, v], [u + w, h, v], [u + w + t, h + w * 1.35, v - lean], [u - w + t, h + w * 1.35, v - lean]], [0, .3, 1], [1, 1, 1], 8, 0, s, 1, w, w * .68); };
+    const card = (u, h, v, w, t) => { const s = rnd(), lean = .05; if (far) return; quad([[u - w, h, v], [u + w, h, v], [u + w + t, h + w * 1.35, v - lean], [u - w + t, h + w * 1.35, v - lean]], [0, .3, 1], [1, 1, 1], 8, 0, s, 1, w, w * .68); };
     const [T0, T1, T2] = STAND.tiers, F = STAND.deep / 2, D = STAND.deep / 3, fish = trade === 2;
     for (const e of [-1, 1]) {
       const c = e * (STAND.len / 2 + .02), a = c - STAND.len / 2, b = c + STAND.len / 2, cc = CRATE[Math.floor(rnd() * 5)];
@@ -118,6 +124,7 @@ export function standMesh(shops, ground, O) {
     const w = STAND.len - .1, y = 2.12;
     for (const u of [-w, w]) bar([u, -low, -F + .03], [u, y, -F + .03], .016, METAL, 11, .5);
     bar([-w, y, -F + .03], [w, y, -F + .03], .014, METAL, 11, .8);
+    if (far) continue;
     for (const u of [-1.05, 1.05]) {
       const v = -F + .1, h = y - .2, r = .034;
       bar([u, h + .05, v], [u, y, v], .005, [.03, .03, .03], 11, .2);
@@ -128,6 +135,34 @@ export function standMesh(shops, ground, O) {
     const bu = (rnd() - .5) * 1.6; for (const e of [-1, 1]) quad([[bu - e * .09, y - .42, -F + .07], [bu + e * .09, y - .42, -F + .07], [bu + e * .05, y, -F + .05], [bu - e * .05, y, -F + .05]], [0, 0, e], rnd() < .5 ? [.02, .02, .025] : [.6, .61, .6], 10, 0, 0, .7, .08, .2);
   }
   return { position: new Float32Array(P), normal: new Float32Array(N), color: new Float32Array(C), aMkA: new Float32Array(A), aMkB: new Float32Array(B), index: I };
+}
+
+// Raised roofs over the crossings of the covered streets: a flat pyramid on eight sides, a steel band round it. list: [x, z, radius, blue], from CROSSINGS.
+// One fan of triangles for each face of the sheet, above and below, so the same mesh and material as the stands. Height by eye (추정).
+export function canopyMesh(list, ground, O, eave = 6.6) {
+  const P = [], N = [], C = [], A = [], B = [], I = [], n = 8, tan = Math.tan(Math.PI / n), MILK = [.6, .64, .65], BLUE = [.33, .47, .6], STEEL = [.16, .175, .175];
+  const vert = (p, m, c, a, b) => { P.push(p[0] - O.x, p[1] - O.y, p[2] - O.z); N.push(...m); C.push(...c); A.push(...a); B.push(...b); return P.length / 3 - 1; };
+  for (const [x, z, r, blue] of list) {
+    const y = ground(x, z) + eave, top = y + .45 + r * .2, col = blue ? BLUE : MILK, R = r / Math.cos(Math.PI / n);
+    for (let i = 0; i < n; i++) {
+      const [a, b, m] = [i, i + 1, i + .5].map(k => (k + .5) / n * 2 * Math.PI), at = (t, q, h) => [x + Math.cos(t) * q, h, z + Math.sin(t) * q], w = r * tan, rise = top - y - .45, l = Math.hypot(rise, r);
+      const nr = [Math.cos(m) * rise / l, r / l, Math.sin(m) * rise / l];
+      for (const s of [1, -1]) {
+        const m1 = nr.map(v => v * s), tip = vert(at(m, 0, top), m1, col, [12, 0, 0, 0], [0, tan, r, s > 0 ? 0 : 1]);
+        const e = vert(at(a, R, y + .45), m1, col, [12, -w, r, 0], [0, tan, r, s > 0 ? 0 : 1]), f = vert(at(b, R, y + .45), m1, col, [12, w, r, 0], [0, tan, r, s > 0 ? 0 : 1]);
+        s > 0 ? I.push(tip, f, e) : I.push(tip, e, f);
+        // the band
+        const c = [Math.cos(m) * s, 0, Math.sin(m) * s], q = [at(a, R + s * .03, y), at(b, R + s * .03, y), at(b, R + s * .03, y + .5), at(a, R + s * .03, y + .5)].map((p, j) => vert(p, c, STEEL, [11, 0, 0, 0], [0, w, .25, 0]));
+        s > 0 ? I.push(q[0], q[2], q[1], q[0], q[3], q[2]) : I.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+      }
+    }
+  }
+  return { position: new Float32Array(P), normal: new Float32Array(N), color: new Float32Array(C), aMkA: new Float32Array(A), aMkB: new Float32Array(B), index: I };
+}
+// Several of these meshes as one
+export function joinMeshes(list) {
+  const out = {}; for (const k of ['position', 'normal', 'color', 'aMkA', 'aMkB']) { out[k] = new Float32Array(list.reduce((s, m) => s + m[k].length, 0)); let o = 0; for (const m of list) { out[k].set(m[k], o); o += m[k].length; } }
+  out.index = []; let v = 0; for (const m of list) { for (const i of m.index) out.index.push(i + v); v += m.position.length / 3; } return out;
 }
 
 export const STAND_GLSL = `
@@ -190,6 +225,11 @@ float mkPrice(vec2 p, float sd, float px) {
 }
 vec3 mkStand(float code, vec3 base, vec4 A, vec4 B) {
   vec2 p = A.yz; float sd = B.x, px = max(fwidth(p.x), fwidth(p.y));
+  if (code > 11.5) { // roof over a crossing (canopyMesh): milky sheets between steel ribs and rings, p: metres across from the middle of the sector and out from the top
+    float hip = p.y * B.y - abs(p.x), ring = abs(fract(p.y / 1.3) - .5) * 1.3, bar = abs(fract(p.x / 1.1 + .5) - .5) * 1.1;
+    float rib = max(max(1. - smoothstep(.05 - px, .06 + px, hip), 1. - smoothstep(.022 - px, .026 + px, .65 - ring)), .7 * (1. - smoothstep(.012 - px, .016 + px, bar)));
+    return mix(base * (.84 + .2 * mkN(p * vec2(1.4, 3.))), vec3(.12, .13, .13), rib);
+  }
   if (code < 5.5) {
     float box = step(19.5, A.w), k = A.w - 20. * box;
     if (box < .5) return mkHeap(p, k, sd) * mix(.45, 1., smoothstep(0., .035, B.y - length(p)));

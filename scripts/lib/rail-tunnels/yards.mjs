@@ -10,6 +10,7 @@ export function surfaceIndex(tracks) {
     const [a, b] = [P[i - 1], P[i]], n = max(1, ceil(hypot(b[0] - a[0], b[1] - a[1]) / 10));
     for (let j = 0; j <= n; j++) { const q = [a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n], c = k(...q); (cells.get(c) || cells.set(c, []).get(c)).push(q); }
   }
+  // r at most CELL: only the squares next door are read
   return (x, z, r = BESIDE) => {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of cells.get(k(x + i * CELL, z + j * CELL)) || []) if (hypot(q[0] - x, q[1] - z) < r) return true;
     return false;

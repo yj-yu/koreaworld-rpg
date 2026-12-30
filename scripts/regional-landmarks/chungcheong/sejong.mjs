@@ -63,52 +63,8 @@ sites['lib-national-sejong'] = async () => {
 // ---------------------------------------------------------------------------------------------------------------------
 // Presidential Archives: a latticed glass box holding a closed box, after the royal seal casket, over a planted crescent.
 sites['sejong-presidential-archives'] = async () => {
-  const b = createHeritageBuilder({ seed: 22, emissive: [.78, .66, .44], waterOpts: { rough: .08, metal: .4 } }), ry = -.3804;
-  // Outlines are written in metres east and south of the pin and turned to the axes of the box.
-  const L = P => P.map(([x, z]) => [x * cos(ry) - z * sin(ry), x * sin(ry) + z * cos(ry)]);
-  const stone = '#c4bba9', steel = '#b9c9bd', green = '#8b8460', H = 30, P = 7.4, G = 6;
-  const crescent = outward(L([[-40, -108], [-31, -113], [-20, -111], [-7, -100], [12, -82], [30, -60], [40, -42], [46, -22], [47.5, -6], [45.5, 14], [38, 37], [27, 53], [12, 66], [-6, 74], [-24, 76.5], [-40, 74], [-52, 67], [-38, 31], [-27, 13], [-24.5, -16], [-24, -33], [-25.5, -62], [-31, -88]]));
-  const lobe = outward(L([[-71.1, -2.3], [-40.2, 9.9], [-38, -9.8], [-39.5, -20.8], [-42.8, -32.1], [-46.5, -39.3], [-52.9, -46.4], [-58.4, -49.9], [-65, -51.6], [-69.4, -50.8], [-74.2, -48.9], [-81, -40.6]]));
-  for (const [Q, h] of [[crescent, P], [lobe, G]]) {
-    prism(b, Q, -7, h, stone, { roofHex: green });
-    Q.forEach((p, i) => {
-      const f = wallFrame(p, Q[(i + 1) % Q.length]), n = max(1, round(f.L / 2.2)), w = f.L / n; if (f.L < 3) return;
-      pane(b, f, 0, f.L, .5, h - .9, .03, ['#5f7a80', '#6b868b', '#54707a'][i % 3], b.rng() < .35 ? LIT : GLASS);
-      for (let k = 0; k <= n; k++) pane(b, f, max(0, k * w - .07), min(f.L, k * w + .07), .5, h - .9, .2, '#d9dcd6');
-      rib(b, f, 0, f.L, 3.5, 3.7, .03, .14, '#9aa5a3', { ends: false, under: false });
-    });
-    parapet(b, inset(Q, -.35), h - .1, .7, '#a9b2b0', { t: 1.5, copeHex: '#b9c0bd' });
-  }
-  // paths, beds and the sunken court on the planted roof
-  const strip = (pts, w, hex, y = P + .05) => { const A = L(pts); for (let i = 0; i + 1 < A.length; i++) { const [p, q] = [A[i], A[i + 1]], l = hypot(q[0] - p[0], q[1] - p[1]), n = [-(q[1] - p[1]) / l * w, (q[0] - p[0]) / l * w]; flat(b, outward([[p[0] - n[0], p[1] - n[1]], [p[0] + n[0], p[1] + n[1]], [q[0] + n[0], q[1] + n[1]], [q[0] - n[0], q[1] - n[1]]]), y, hex); } };
-  strip([[2, -78], [14, -60], [26, -38], [33, -10], [31, 18], [20, 40], [0, 58], [-20, 64]], .9, '#b7a98f'); strip([[-10, -84], [-6, -60], [-8, -40]], 1.6, '#c2b08e', P + .08); strip([[24, 18], [30, 26]], 2.5, '#a59a80', P + .1);
-  { const C = outward(L([[-1, -72], [5, -74], [10, -58], [18, -42], [12, -39], [3, -45]])); prism(b, C, P - .1, P + 1.1, '#aeb6b3', { top: false }); flat(b, C, P + 1.1, '#5d7076', { bucket: GLASS }); }
-  for (const [x, z] of [[20, -26], [25, -22], [38, -8], [36, 8], [28, 32], [12, 48], [-12, 60], [-32, 62], [-16, -98], [-22, -80]]) { const [[u, v]] = L([[x, z]]); prism(b, ellipse(u, v, 1.5, 1.5, 7), P, P + 1.8, '#5a6740'); }
-  // solar roof beside the north-east edge of the crescent
-  { const [[u, v]] = L([[3, -106]]); box(b, u - 7, u + 7, v - 6, v + 6, 4.6, 5, '#2c3a4c', { bottom: true }); for (const i of [-1, 1]) for (const j of [-1, 1]) box(b, u + i * 6 - .2, u + i * 6 + .2, v + j * 5 - .2, v + j * 5 + .2, -4, 4.6, '#8f9596', { top: false }); }
-  // the casket: a glass box in a diagonal steel lattice, a dark closed box showing through it
-  const c0 = -18.5, c1 = 19.5, d0 = -18.8, d1 = 18.8, Q = [[c1, d0], [c1, d1], [c0, d1], [c0, d0]], W = 3.2, D = 4.6;
-  box(b, c0 - .3, c1 + .3, d0 - .3, d1 + .3, -7, .4, '#a8a59d');
-  for (let i = 0; i < 4; i++) {
-    const f = wallFrame(Q[i], Q[(i + 1) % 4]), F = f.L, foot = i === 2 ? .4 : i === 1 ? .4 : P, m = 3, t = H - 4, h = H - foot;
-    pane(b, f, 0, m, foot, t, 0, '#8ea8a0', LIT); pane(b, f, F - m, F, foot, t, 0, '#86a098', LIT); pane(b, f, 0, F, t, H, 0, '#a3bab2', GLASS);
-    for (let k = 0; k < 4; k++) pane(b, f, lerp(m, F - m, k / 4), lerp(m, F - m, (k + 1) / 4), foot, t, 0, ['#51625e', '#596a65', '#4c5c59', '#566762'][k], GLASS);
-    const g = h * W / D, n = Math.ceil((F + g) / W);
-    for (const s of [1, -1]) for (let k = 1; k < n; k++) { const a = -g + k * W, ua = max(0, a), uc = min(F, a + g), ya = foot + (ua - a) * D / W, yc = foot + (uc - a) * D / W, e = .15 * hypot(W, D) / D, d = s > 0 ? .24 : .18, at = (u, y) => f.at(max(0, min(F, s > 0 ? u : F - u)), y, d), q = [at(ua - e, ya), at(ua + e, ya), at(uc + e, yc), at(uc - e, yc)]; b.pushQuad(WALL, ...(s > 0 ? q : q.reverse()), steel); }
-    for (const y of [foot + .1, lerp(foot, t, .5), t, H - .1]) pane(b, f, 0, F, y - .12, y + .12, .26, steel, WALL);
-    for (const u of [0, F]) rib(b, f, max(0, u - .3), min(F, u + .3), foot, H, 0, .34, '#c3d1c6', { under: false });
-  }
-  // roof: a latticed glass deck round a slightly lower square
-  { const R = rect(c0, c1, d0, d1), I = inset(R, -8); flat(b, R, H, '#7f9d97', { bucket: GLASS }); parapet(b, R, H - .1, .5, steel, { t: .4 }); for (const S of [I, inset(R, -7.2)]) parapet(b, S, H, .35, '#c3d1c6', { t: .3 });
-    for (let k = -36; k <= 36; k += 4) for (const s of [1, -1]) { const x = u => s * u + .5, p0 = max(-18.6, k - 18.6), p1 = min(18.6, k + 18.6); if (p1 - p0 < 2) continue; const q = [[x(p0) - .12, p0 - k], [x(p0) + .12, p0 - k], [x(p1) + .12, p1 - k], [x(p1) - .12, p1 - k]]; flat(b, outward(q), H + .08 + (s > 0 ? .03 : 0), steel); } }
-  // way in from the plaza in the south-west: steps, dark canopy, doors, name and flags
-  box(b, c0 - 5, c0 - .2, -3, 9, 4.2, 4.6, '#4a4a46', { bottom: true }); for (const z of [-2.6, 8.6]) box(b, c0 - 4.8, c0 - 4.4, z - .2, z + .2, -4, 4.2, '#8f9596', { top: false });
-  box(b, c0 - 7, c0, -5, 11, -5, .3, '#b1ada3'); box(b, c0 - .35, c0 - .05, -1, 7, .4, 3.8, '#7894a0', { bucket: LIT, top: false });
-  letters(b, '대통령기록관', { x: c0 - 5.1, y: 4.75, z: 3, h: 1, hex: '#4b4a45', depth: .22, dir: [0, 1] }); for (let i = 0; i < 3; i++) flagpole(b, c0 - 13, -4 + i * 2.6, 11, ['#f4f4f2', '#e4ebf3', '#f4f4f2'][i]);
-  await finishSite(b, { id: 'sejong-presidential-archives', name: '대통령기록관', en: 'Presidential Archives', gu, enGu, lat: 36.501583, lon: 127.273193, ry, town: false,
-    footprint: outward([...L([[-42, -110], [-31, -115], [-19, -113], [8, -115], [14, -100], [14, -82], [32, -60], [42, -42], [48, -22], [49.5, -6], [47.5, 14], [40, 38], [28, 55], [13, 68], [-6, 76], [-24, 78.5], [-41, 76], [-54, 68], [-46, 32], [-73, -1], [-83, -41], [-70, -53], [-58, -52], [-44, -40], [-27, -60]])]),
-    coll: [{ pts: crescent.flat(), h: P }, { pts: lobe.flat(), h: G }, [c0, c1, d0, d1, H]],
-    notes: 'Moved about 220 m from a neighbouring building to the outline that OpenStreetMap (ODbL) names as the Presidential Archives. The square of the box and the western lobe follow mapped outlines; the long planted crescent, its paths, the court and the solar roof follow satellite imagery. Documented: a cube-like box of stone and glass after a royal seal casket, beside the lake park, four floors above ground and two below, a rooftop garden (https://m.go.seoul.co.kr/news/2015/05/13/20150513012014, https://www.designboom.com/?p=279847). The pale green diagonal steel lattice with a dark closed box behind it was compared with two public photographs. Heights are estimates, the box from its lean in the imagery; the entrance, sign and colours are estimates too. Hand-drawn lettering, no imagery or logos.' });
+  const { buildArchives } = await import('./presidential-archives.mjs');
+  await buildArchives();
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -202,52 +158,8 @@ sites['civic-sejong-city-hall'] = async () => {
 // ---------------------------------------------------------------------------------------------------------------------
 // Arts centre: a sheet of ground cut loose, two opposite corners lifted, glass fronts under them.
 sites['arts-sejong-center'] = async () => {
-  const b = createHeritageBuilder({ seed: 25, emissive: [.82, .68, .44], waterOpts: { rough: .1, metal: .35 } });
-  const conc = '#c9c5bb', dark = '#a5a39b', seam = '#aaa69c', C = [[-40.7, -38.8], [50, -38.3], [50.5, 49.6], [-46.4, 6]];
-  // an irregular fan: the ground rises from the west plaza to a long high edge in the east
-  const xz = (u, v) => [0, 1].map(i => lerp(lerp(C[0][i], C[1][i], u), lerp(C[3][i], C[2][i], u), v)), roof = (u, v) => .5 + (23.5 + 1.5 * v) * u ** 1.06 + 2.2 * v * (1 - u), T = 1.7;
-  sheet(b, (u, v) => { const [x, z] = xz(u, v); return [x, roof(u, v), z]; }, 16, 10, u => [conc, '#c0bbb0', '#cdc9c0', '#c4c0b5'][round(u * 16) % 4], { thick: T, underHex: '#b6b0a3' });
-  for (const u of [.1, .29, .47, .64, .82]) { const n = 8; for (let k = 0; k < n; k++) { const p = (t, v) => { const [x, z] = xz(t, v); return [x, roof(t, v) + .08, z]; }, v0 = lerp(.03, .97, k / n), v1 = lerp(.03, .97, (k + 1) / n); b.pushQuad(WALL, p(u - .002, v1), p(u + .002, v1), p(u + .002, v0), p(u - .002, v0), seam); } }
-  { const e = [[.02, .97], [.02, .98]]; for (const v of [.035, .965]) for (let k = 0; k < 12; k++) { const p = (t, w) => { const [x, z] = xz(t, w); return [x, roof(t, w) + .08, z]; }, a = lerp(e[0][0], e[0][1], k / 12), c = lerp(e[0][0], e[0][1], (k + 1) / 12); b.pushQuad(WALL, p(a, v + .003), p(c, v + .003), p(c, v - .003), p(a, v - .003), seam); } }
-  // walls under the slab: set back below the lifted east edge, flush where it is low
-  const W = [[.06, .95], [.93, .95], [.93, .05], [.06, .05]].map(uv => ({ uv, p: xz(...uv) }));
-  prism(b, W.map(r => r.p), -6, .15, dark);
-  W.slice(0, 3).forEach((to, i) => {
-    const from = W[(i + 1) % 4], f = wallFrame(from.p, to.p), at = u => [lerp(from.uv[0], to.uv[0], u / f.L), lerp(from.uv[1], to.uv[1], u / f.L)], topY = u => roof(...at(u)) - T + .3, n = 24;
-    curvedWall(b, from.p, to.p, { top: topY, y0: .1, fh: 4.7, bay: i === 1 ? 2.2 : 3, fin: i === 1 ? .7 : .3, band: .35, glass: i === 1 ? '#5b7884' : '#506a76', frame: '#e0dfd9', lit: .55 });
-    if (i === 0) for (let k = 0; k < n; k++) { const u0 = k * f.L / n, u1 = (k + 1) * f.L / n, w = (at(u0)[0] + at(u1)[0]) / 2, foot = w < .62 ? .1 : 9.6; if (topY(u0) < .3 || topY(u1) < .3) continue; if (w > .62 && w < .9 ? topY(u0) > foot + 1 : true) b.pushQuad(WALL, f.at(u1, foot, .5), f.at(u0, foot, .5), f.at(u0, topY(u0), .5), f.at(u1, topY(u1), .5), k % 2 ? conc : '#cfcdc5'); }
-  });
-  prism(b, [[-40.7, -38.6], [-39.6, -20], [-45, 8], [-49.7, 7], [-49.8, -8.7]], -6, .55, '#bdbbb3', { roofHex: conc }); // the west edge runs level into the plaza
-  // stage house at the south-west, standing over the slab and past its edge, louvred roof
-  const S = [[-13.2, -13.3], [8.4, -5.5], [-6.1, 34.4], [-24.9, 27]], hs = 30.5; prism(b, S, -6, hs, '#bfbab0', { roofHex: '#cfcabd' }); parapet(b, S, hs, .6, '#d5dad6', { t: .5 });
-  // its upper third is wrapped in pale glass panels in five rows, the stone wall below stays plain
-  { const Q = outward(S), g0 = 20.4, rows = 5, dy = (hs + .3 - g0) / rows; Q.forEach((p, i) => { const f = wallFrame(p, Q[(i + 1) % 4]), n = round(f.L / 2.4), w = f.L / n;
-      for (let r = 0; r < rows; r++) { pane(b, f, 0, f.L, g0 + r * dy, g0 + r * dy + dy, .18, ['#c0cdc8', '#c9d4cf', '#bccac6'][r % 3], WALL); pane(b, f, 0, f.L, g0 + r * dy - .06, g0 + r * dy + .06, .24, '#8b9793', WALL); } for (let k = 1; k < n; k++) pane(b, f, k * w - .05, k * w + .05, g0, hs + .3, .23, '#96a29e', WALL); });
-    // orange name panel and a strip of windows at the plaza side
-    const f = wallFrame(S[0], S[3]), L = f.L, d = [(S[3][0] - S[0][0]) / L, (S[3][1] - S[0][1]) / L], F = (u, o) => [S[0][0] + d[0] * u - d[1] * o, S[0][1] + d[1] * u + d[0] * o], q = (u0, u1, y0, y1, o, hex, m = WALL) => { const [a, c] = [F(u0, o), F(u1, o)]; b.pushQuad(m, [a[0], y0, a[1]], [c[0], y0, c[1]], [c[0], y1, c[1]], [a[0], y1, a[1]], hex); };
-    q(L * .71, L - .1, g0 + .1, hs + .2, .3, '#e07a3c'); q(L * .61, L - .4, g0 - 1.7, g0 - .15, .1, '#7f9ba3', LIT); { const [x, z] = F(L * .853, .3); letters(b, '세종예술의전당', { x, z, y: g0 + 1.3, h: 1.35, dir: d, hex: '#2f3563', depth: .1 }); } }
-  {
-    const s = (u, v) => [0, 1].map(i => lerp(lerp(S[0][i], S[1][i], u), lerp(S[3][i], S[2][i], u), v)); for (let k = 0; k < 7; k++) { const v0 = .1 + k * .127, v1 = v0 + .085, q = [s(.12, v0), s(.88, v0), s(.88, v1), s(.12, v1)]; prism(b, q, hs - .2, hs + .7, '#4d5254', { roofHex: '#6d7070' }); for (let i = 0; i < 6; i++) { const u = .14 + i * .124; prism(b, [s(u, v0), s(u + .06, v0), s(u + .06, v1), s(u, v1)], hs + .7, hs + .78, '#a5a69f'); } } }
-  // small hall beside it
-  const low = [[-25.3, -24], [-12.6, -22], [-19.4, 5], [-32.7, -1.8]]; prism(b, low, 0, 11.4, '#b5b0a5', { roofHex: conc });
-  // its louvred front under a thin dark roof slab that reaches out over the slope
-  prism(b, [[-29.5, -29.5], [-12.6, -22.6], [-18.6, 5], [-35.6, .4]], 11.4, 12.4, '#4a4d4f', { bottom: true, roofHex: conc });
-  for (const [p, q] of [[low[0], low[3]], [low[1], low[0]]]) { const f = wallFrame(q, p).at(0, 0, 1)[0] < q[0] ? wallFrame(q, p) : wallFrame(p, q), n = round(f.L / 1.75), w = f.L / n; pane(b, f, .3, f.L - .3, 5.6, 11.2, .06, '#6a6d6c', WALL); for (let k = 0; k <= n; k++) rib(b, f, max(.3, k * w - .09), min(f.L - .3, k * w + .09), 5.6, 11.2, .06, .3, '#a3a49f', { under: false }); for (let y = 6.3; y < 11; y += .95) pane(b, f, .3, f.L - .3, y, y + .18, .16, '#8d8f8c', WALL); }
-  // handrails on the walkable slope
-  { const P = (u, v) => { const [x, z] = xz(u, v); return [x, roof(u, v), z]; }; for (const [a, c] of [[[.03, .1], [.62, .1]], [[.12, .1], [.12, .93]], [[.03, .8], [.2, .8]]]) { const K = 5, at = k => P(lerp(a[0], c[0], k / K), lerp(a[1], c[1], k / K)); tube(b, [at(0), at(K / 2), at(K)].map(([x, y, z]) => [x, y + 1.15, z]), .05, '#6f7476', { sides: 3 }); for (let k = 0; k <= K; k++) { const [x, y, z] = at(k); b.pushQuad(WALL, [x - .05, y, z - .05], [x + .05, y, z + .05], [x + .05, y + 1.15, z + .05], [x - .05, y + 1.15, z - .05], '#6f7476'); } } }
-  // lower yard roof with louvres at the south-west corner
-  const yard = [[-46.2, 6.6], [-49.6, 25], [-24, 26.5], [-22, 14]]; prism(b, yard, -6, 3, '#bdbbb3', { roofHex: '#d3cfc3' }); parapet(b, yard, 3, .5, conc); for (let i = 0; i < 12; i++) { const x = -48 + i * 2; box(b, x, x + 1.1, 21.4, 24.6, 3, 3.5, '#85888a'); }
-  // forecourt in the east: canopies and entrance below the high edge
-  const fx = xz(.93, .5)[0]; box(b, fx - 2, 63, -36, 41, -5, .15, '#c4c0b5');
-  for (const z of [-37, -8]) { box(b, 51.5, 58.6, z - 4.4, z + 4.4, 4.1, 4.7, '#55626a', { bottom: true }); for (const w of [-4, 4]) box(b, 57.8, 58.2, z + w - .2, z + w + .2, -3, 4.1, dark, { top: false }); }
-  { const f = wallFrame([fx + .9, -14], [fx + .9, -2]); for (let i = 0; i < 6; i++) pane(b, f, i * 2 + .1, i * 2 + 1.8, .15, 3, .06, '#7f97a0', LIT); box(b, fx - 1, fx + .9, -14.6, -1.4, .1, 4.3, '#718a95', { bucket: GLASS }); }
-  letters(b, '세종예술의전당', { x: 58.65, y: 4.9, z: -8, h: 1.05, dir: [0, -1], hex: '#3b4146', depth: .2 });
-  // drop-off entrance on the parking side, facing +z
-  { const [ex, ez] = [30, 39.4]; box(b, ex - 8, ex + 8, ez - 4, ez + 2, .1, 4.4, '#718a95', { bucket: GLASS, top: false }); box(b, ex - 9.5, ex + 9.5, ez - 5, ez + 6, 4.4, 5, '#e6e4dd', { bottom: true }); doors(b, ex, ez + 2.05, 8, 2.9); for (const x of [-9, 9]) box(b, ex + x - .2, ex + x + .2, ez + 5.2, ez + 5.6, -4, 4.4, dark, { top: false });
-    letters(b, '세종예술의전당', { x: ex, y: 5.2, z: ez + 5.7, h: 1.35, hex: '#3b4146', depth: .2 }); prism(b, [[ex - 14, ez - 8], [ex + 14, ez - 4], [ex + 14, ez + 7], [ex - 14, ez + 7]], -5, .15, '#b5b1a7'); }
-  await finishSite(b, { id: 'arts-sejong-center', name: '세종예술의전당', en: 'Sejong Arts Center', gu, enGu, lat: 36.486579, lon: 127.267259, ry: .5018,
-    footprint: [[-41.4, -39.8], [51, -42.4], [63, -42.4], [63, 41], [51.6, 50.8], [44.6, 47.4], [15.6, 47.4], [8, 35], [-6, 35.4], [-24, 28.4], [-50.4, 26.2], [-50.6, -9]], coll: [{ pts: [xz(.3, .06), xz(.92, .06), xz(.92, .94), xz(.3, .94)].flat().map(v => +v.toFixed(1)), h: 7 }, { pts: S.flat(), h: 30 }, { pts: yard.flat(), h: 3 }],
-    notes: 'Position, heading and size from the mapped outline at its address (https://www.ktriptips.com/kor/culture/3028068, five floors above ground and one below). The irregular fan of the roof, the stage house with its louvres, the lower hall, joints, canopies and which edges are high were compared with satellite imagery. Documented: the architects describe a piece of the ground cut loose with its ends lifted, which opens the fronts to the city and to the park, in concrete (https://www.archdaily.com/976688/sejong-art-center-designcamp-moonpark-dmp). The plaza front was compared with a public photograph, which confirms the walkable stone slope with glass under its northern edge, the stage house with stone below and pale glass panels above, an orange name panel, and the louvred lower box under a thin dark roof slab. The artwork on the panel is left out. Heights, slab thickness, the parking side with its entrance and sign, the eastern front and exact colours are estimates. Hand-drawn lettering, no imagery or logos.' });
+  const { buildSejongArts } = await import('./arts-sejong.mjs');
+  return buildSejongArts();
 };
 
 // ---------------------------------------------------------------------------------------------------------------------

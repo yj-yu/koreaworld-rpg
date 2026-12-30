@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createParkPlanting, BIG, T, plantSeason, sampler, stretches, treatOf, wayIndex, groveAt, planter, plantGeometry, viewPlanes, inWide, joined, readTrees, readGreen, greenAt, RIVER, TILE } from '../public/props-ext/park-planting.js';
 import { bench, bins, board, BENCH_BOXES } from '../public/props-ext/park-furniture.js';
+import { local as mulbitLocal, UP, LOW, FALL } from '../public/nature/mulbit.js';
 
 const read = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const ids = JSON.parse(read('public/data/seoul-park-boundaries.json')).parks.map(p => p.id);
@@ -71,6 +72,22 @@ for (const { i, j, trees } of made) {
   L.forEach(([x, y, z, k, h], n) => { nt++; assert.ok(Math.hypot(x - trees[n][0], z - trees[n][2]) < .02 && Math.abs(y - trees[n][1]) < .02 && y > 3.6 && y < 40 && k < 3 && h > 6 && h < 13 && Math.floor(x / TILE) === i && Math.floor(z / TILE) === j, [x, y, z].join()); });
 }
 assert.ok(nt > 8000 && nt < 25000, nt + ' trees');
+// Test the shipped, centimetre-quantized stems against the two basins,
+// the deck on the west side and the sloping seats on the east side.
+{
+  let nearby = 0;
+  for (const trees of stands.values()) for (const [x, , z] of trees) {
+    const [s, v] = mulbitLocal(x, z);
+    if (s < -44 || s > 200 || Math.abs(v) > 40) continue;
+    nearby++;
+    const upper = s >= UP.s0 && s <= UP.s1 && v >= UP.v0 - 9.5 && v <= UP.v1 + 8;
+    const rim = s >= -2.4 && s <= 124 && v >= UP.v0 - 9.5 && v <= UP.v1 + 1;
+    const lower = s >= LOW.s0 - 2 && s <= FALL.s + FALL.run * FALL.n && v >= LOW.v0 - 1 && v <= LOW.v1 + 1;
+    const steps = s >= -22 && s <= -12 && v >= UP.v0 && v <= UP.v1;
+    assert.ok(!(upper || rim || lower || steps), 'park tree in Mulbit Square at ' + [x, z]);
+  }
+  assert.ok(nearby > 0, 'retain the trees along the paths outside Mulbit Square');
+}
 // close by the given trees are checked against what stands there, and no other tree is planted
 const given = [[10, 0, -8, 1, 8, 0], [25, 0, 5, 0, 8, 0], [40, 0, -9, 0, 9, 0]], rv = planter({ free, H, river: true, trees: given }); for (const _ of rv.way(path.pts, path.w)); for (const _ of rv.groves(0, -60, 200, 14));
 assert.deepEqual(rv.out.trees, [given[0], given[2]], 'only the given trees that stand free'); assert.ok(rv.out.fol.length > 60 && !rv.out.fol.some(f => f[0] === T.hedge || f[0] === T.ball), 'no clipped beds by the river'); assert.ok(RIVER.hedge);
@@ -151,6 +168,32 @@ const own = planter({ free, H, river: true, trees: [], lit: () => true }); for (
   look(-50, 0); picture(gpu); const at = m => m ? Array.from({ length: m.count }, (_, i) => [...m.instanceMatrix.array.subarray(i * 16 + 12, i * 16 + 15)].join()).sort().join() : '';
   const back = meshes.map(at); look(50, 0); picture(gpu); assert.deepEqual(meshes.map(at), back, 'no plant lost or doubled');
   assert.ok(first > 20, 'the hook of the scene still runs');
+  // Exercise both ends of the shared budget. The final plant is beyond
+  // capacity. Moving the player forces a refill on each quality change.
+  const bed = plants.done.values().next().value;
+  for (const [low, split, cap] of [[false, 1500, 9000], [true, 0, 1500], [false, 3000, 9000]]) {
+    globalThis.__game.env = { quality: low ? 'low' : 'high' };
+    globalThis.__game.st.pos.x = globalThis.__game.st.pos.x ? 0 : 7;
+    const f = bed.f = new Float32Array(3001 * 18);
+    for (let i = 0; i <= 3000; i++) {
+      const row = i * 18;
+      new THREE.Matrix4().makeTranslation(1 + i / 4096, 0, 0).toArray(f, row);
+      f[row + 16] = (i + 1) / 4096;
+      f[row + 17] = i < split ? 1 : 4;
+    }
+    tick(); picture(gpu);
+    assert.equal(plants.count, cap);
+    for (const [name, begin, end, type] of [['park-plants', 0, split, 1], ['park-plants-light', split, cap / (low ? 2 : 3), 4]]) {
+      const mesh = scene.getObjectByName(name), copies = low ? 2 : 3;
+      assert.equal(mesh?.count ?? 0, (end - begin) * copies);
+      for (let i = begin; i < end; i++) for (let j = 0; j < copies; j++) {
+        const at = (i - begin) * copies + j;
+        assert.equal(mesh.instanceMatrix.array[at * 16 + 12], 1 + i / 4096);
+        for (let c = 0; c < 3; c++) assert.equal(mesh.instanceColor.array[at * 3 + c], (i + 1) / 4096);
+        assert.equal(mesh.geometry.attributes.aType.array[at], type + (j ? 8 : 0));
+      }
+    }
+  }
   plants.dispose(); Object.assign(globalThis, { fetch: kept.fetch, document: kept.document, setInterval: kept.setInterval, requestAnimationFrame: kept.raf, cancelAnimationFrame: kept.caf, __game: kept.__game });
   console.log('plants drawn: ' + seen + ' of ' + all);
 }

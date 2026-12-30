@@ -14,6 +14,7 @@ const damage = dv => Math.round(1.45 * Math.max(0, dv - 1.2) ** 1.28);
 
 // 차로를 벗어나 직접 모는 순찰차(pursuit.js)는 이보다 약하게 닿으면 미끄러지지 않고 그대로 몬다: 살살 밀고 막는다(속도 변화 m/s, 추정). 8.6톤 장갑차는 더 세게 부딪혀도 버틴다
 const STEADY = { police: 3.2, swat: 9 };
+const RACER = 4; // 상금 레이스의 상대 차(racing/rivals.js)도 옆이 스친 정도로는 미끄러지지 않는다 (추정)
 
 const lift = dv => clamp((dv - 5.4) * .45, 0, 5);
 
@@ -115,6 +116,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
 
   // Dent where the bodies met: arm along the contact line from this car's centre, side 1 when the normal points out of it.
   function crumple(ag, dv, { nx, nz, half }, side, arm) {
+    if (ag.veil) return; // 몸을 따로 그리는 차(상금 레이스의 로드스터)는 원래 차체가 드러나지 않게
     dents?.hit(ag, dv, nz * arm, -nx * arm, side * nx, side * nz, half);
   }
 
@@ -294,11 +296,11 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
       const fresh = !contacts.has(ag);
       if (fresh) crumple(ag, j / b.mass, hit, -1, hit.armB);
       if (fresh && copRam) ag.bump = (ag.bump || 0) + 1; // 장갑차가 맞힌 것을 안다(chase.js ram)
-      if (ag.fr && ag.pursuit && !ag.skid && j / b.mass < STEADY[ag.kind]) {
+      if (ag.fr && !ag.skid && j / b.mass < (ag.racing ? RACER : ag.pursuit ? STEADY[ag.kind] : 0)) {
         const m = ag.motion; if (fresh) ag.condition = Math.max(0, (ag.condition ?? 100) - damage(j / b.mass));
         m[4] = b.x; m[6] = b.z; m[1] = Math.max(0, b.vx * b.fx + b.vz * b.fz); place(ag, 0, 0);
       } else strike(ag, b, fresh ? j / b.mass : 0, hit.nx, hit.nz);
-      worn(ag, fresh);
+      worn(ag, fresh && !ag.racing);
       car.speed = clamp(a.vx * a.fx + a.vz * a.fz, -12, spec.boostSpeed * 1.08);
       car.drift = 0;
       car.kickX = a.vx - a.fx * car.speed; car.kickZ = a.vz - a.fz * car.speed;
@@ -324,6 +326,7 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
         // 앞을 막고 선 순찰차에 살살 닿은 것은 경찰관을 친 것으로 세지 않는다(ag.box)
         // 접촉사고 처리와 뺑소니(accident.js). 경찰이 들이받은 것은 사고가 아니다
         const crash = { ag, car, closing: hit.closing, mine: approach, theirs: incoming, lossMe: damage(j / a.mass), lossThem: damage(j / b.mass) };
+        if (ag.racing) return; // 경주에서 부딪힌 것은 합의, 뺑소니, 신고가 되지 않는다. 수리비로 치른다 (racing/cup.js)
         if (!copRam && globalThis.dispatchEvent && globalThis.CustomEvent) dispatchEvent(new CustomEvent('koop:crash', { detail: crash }));
         if (!crash.taken) globalThis.__koopAfterCrash?.hit(ag, hit.closing, true, a.x, a.z); // after-crash.js: every crash accident.js does not settle
         if (hit.closing > 3 && !copRam && (!ag.police || approach > .7) && !(ag.box && hit.closing < 8)) report(ag, hit.closing);

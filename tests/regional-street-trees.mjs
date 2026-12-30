@@ -1,7 +1,7 @@
 // 지방 간선 가로수 수종 지역별 추정(public/props/regional-trees.js) 검사 (node tests/regional-street-trees.mjs)
-//  해운대(바닷가), 동성로(대구), 충장로(광주), 제주시 3×3 워커 짓기 + 실제 가로수 배치(src/props/sidewalk-props-placement.js, streamer와 같은 realTrees 규칙: 건물 25동 넘는 지방 청크 = 추정 -1)
+//  해운대(바닷가), 동성로와 수성구청, 달서구청(대구), 충장로(광주), 제주시 3×3 워커 짓기 + 실제 가로수 배치(src/props/sidewalk-props-placement.js, streamer와 같은 realTrees 규칙: 건물 25동 넘는 지방 청크 = 추정 -1)
 //  1. 지금 모습: 지방 추정 나무는 은행 / 느티만(침엽 0), 바꾼 뒤에도 자리,수,높이 해시,회전,등급은 그대로(수종 k와 높이 h만)
-//  2. 해운대 = 바닷가(개관 바다 칸 2.5 km 안 + 지형 물 칸 0.6 km 안), 침엽 ≥ 40%. 대구 = 침엽 0, 은행 25 ~ 65%. 광주 은행 ≥ 30%. 제주 은행 ≤ 15%, 활엽 ≥ 50%
+//  2. 해운대 = 바닷가(개관 바다 칸 2.5 km 안 + 지형 물 칸 0.6 km 안), 침엽 ≥ 40%. 대구 = 실측 은행 22 % 둘레(8 ~ 36 %), 침엽 10 % 아래. 광주 은행 ≥ 30%. 제주 은행 ≤ 15%, 활엽 ≥ 50%
 //     같은 길 같은 쪽 이웃 나무(25 m 안, 같은 등급) 90% 이상 같은 수종. 높이 = 침엽 7.5 + r × 2.2, 그 밖 8.8 + r × 2.2(r 그대로)
 //     서울 청크(manifest에 있음) 나무는 그대로. 생성기 판(steps) = 한 번에 판. 결정적
 //  3. 런타임: streamer treePlacer 게터가 있음(src/streamer.js), create가 감싸 넣고, 다른 것이 원래 함수를 다시 넣으면 다시 감싸고, dispose는 원래 함수로 돌림,
@@ -22,7 +22,7 @@ const sp = await import('../src/street-props.js');
 const RT = (await import('../public/props/regional-trees.js')).make({ THREE, hash: sp.hash });
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
 const O = manifest.origin, toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
-const SITES = [['haeundae', 35.1631, 129.1636], ['daegu', 35.8694, 128.596], ['gwangju', 35.1479, 126.917], ['jeju', 33.4996, 126.5312]].map(([id, la, lo]) => {
+const SITES = [['haeundae', 35.1631, 129.1636], ['daegu', 35.8694, 128.596], ['suseong', 35.8582, 128.6306], ['dalseo', 35.8299, 128.5327], ['gwangju', 35.1479, 126.917], ['jeju', 33.4996, 126.5312]].map(([id, la, lo]) => {
   const [x, z] = toXZ(la, lo);
   return { id, x, z, TX: Math.floor(x / CHUNK_SIZE), TZ: Math.floor(z / CHUNK_SIZE), raws: [] };
 });
@@ -67,7 +67,9 @@ const argsOf = st => {
   const roads = st.built.flatMap(c => c.roads), blds = st.built.flatMap(c => c.coll), byC = new Map(st.built.map(c => [`${c.tx},${c.tz}`, c.coll]));
   // streamer startBv와 같은 realTrees: 지방 청크는 건물 25동 넘으면 추정(-1), 아니면 0
   const realTrees = { at: (x, z) => (byC.get(`${Math.floor(x / CHUNK_SIZE)},${Math.floor(z / CHUNK_SIZE)}`)?.length > 25 ? -1 : 0) };
-  return { roads, blds, cx: st.TX * CHUNK_SIZE + 250, cz: st.TZ * CHUNK_SIZE + 250, R: 360, heightAt: () => 0, coverAt, pointInPoly: sp.pip, realTrees };
+  // 같은 길의 나무는 수종을 공유한다. 한두 길의 선형 변경에 비율이 흔들리지 않도록
+  // 네 지역 모두 중심 청크에서 한 청크 길이까지 표본을 모은다 (3×3 범위 안).
+  return { roads, blds, cx: (st.TX + 0.5) * CHUNK_SIZE, cz: (st.TZ + 0.5) * CHUNK_SIZE, R: CHUNK_SIZE, heightAt: () => 0, coverAt, pointInPoly: sp.pip, realTrees };
 };
 const share = (L, k) => L.filter(t => t.k === k).length / (L.length || 1);
 const res = {};
@@ -105,7 +107,10 @@ for (const st of SITES) {
 }
 // 2
 assert.ok(res.haeundae.coast > 0 && res.haeundae.p >= 0.4, `Haeundae coastal pines ${JSON.stringify(res.haeundae)}`);
-assert.ok(res.daegu.p === 0 && res.daegu.g >= 0.25 && res.daegu.g <= 0.65, `Daegu ${JSON.stringify(res.daegu)}`);
+// 대구시 가로수 자료(116,628그루)는 은행 22 %, 침엽 2 %. 길마다 한 수종이라 한 자리(길 40개)로는 크게 흔들려 세 곳을 합쳐 잰다
+const DG = [res.daegu, res.suseong, res.dalseo], pooled = k => DG.reduce((a, q) => a + q[k] * q.n, 0) / DG.reduce((a, q) => a + q.n, 0);
+console.log(`[info] Daegu ginkgo ${(pooled('g') * 100).toFixed(1)} %, conifer ${(pooled('p') * 100).toFixed(1)} %`);
+assert.ok(pooled('g') >= 0.08 && pooled('g') <= 0.36 && pooled('p') <= 0.1, `Daegu ${JSON.stringify(DG)}`);
 assert.ok(res.gwangju.g >= 0.3, `Gwangju ${JSON.stringify(res.gwangju)}`);
 assert.ok(res.jeju.g <= 0.15 && res.jeju.b >= 0.5, `Jeju ${JSON.stringify(res.jeju)}`);
 // 3

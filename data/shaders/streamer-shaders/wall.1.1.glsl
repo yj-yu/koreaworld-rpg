@@ -17,7 +17,7 @@ vec2 wFu=vec2(.06,.5);\
 vec3 wEye=vec3(0.),wSpill=vec3(0.);\
 vec4 wCov=vec4(1.,1.,1.,0.);\
 vec3 wBn=vec3(0.),wBh=vec3(0.);
-float wNr=0.,wAa=0.,wRim=0.,slatN=0.,poured=0.,wKind=-1.;
+float wNr=0.,wAa=0.,wRim=0.,slatN=0.,poured=0.,wKind=-1.,painted=0.;
 // An opening of the ground floor. Asked first, so that the card can drop it before the long part.
 if(tG>.5)discard;
 #ifdef USE_MAP
@@ -51,6 +51,11 @@ vec4 f=rb<-.055?claddingOf(bC):finishOf(bC);\
 wBk=bC=f.rgb;\
 wKind=f.a;\
 }\
+int aS=wOv<.5&&wA==3?aptScheme(bC):-1;
+if(aS>=0){
+bC=aptBay(aS,wCl.y,wCl.z)*(bC.r+bC.g+bC.b)/2.31;
+painted=1.;
+}
 wEye=normalize(cameraPosition-vR01W);\
 float wR=1.-clamp(dot(rN,wEye),0.,1.);\
 float aa=1.-S(.1,.36,wfw.x),fl=wC.y,st=.94+.08*pxH(vec2(floor(wU*1.4),wB.x)),mc=.96+.08*pxH(floor(vec2(wU,vR01W.y)*5.5)),rK=wA==5?4.:mod(float(wA)*2.+1.,5.),r0=20.+rK,isR=(wPt<1&&wA!=3&&wA!=4&&wA!=6)?step(r0,fl)*(1.-step(.5,mod(fl-r0,22.+rK))):0.,wFr=.04+.96*(wR*wR)*(wR*wR);\
@@ -100,8 +105,9 @@ wMt=.22;\
 }\
 else if(wA==3){\
 float rl=step(.12,wFu.x)*step(wFu.x,.88)*step(.16,wFu.y)*step(wFu.y,.41),cpH=pxH(floor(vR01W.xz/140.)+9.2),iBd=step(3.,float(wCl.z)+wFu.y)*(1.-step(.5,mod(fl,5.)))*(1.-step(.16,wFu.y)*step(wFu.y,.84));\
-gMk=step(.12,wFu.x)*step(wFu.x,.88)*step(.41,wFu.y)*step(wFu.y,.82);\
-wlC=mix(bC*vec3(.98,.97,.94)*mc,cpH<.34?vec3(.11,.145,.2):cpH<.68?vec3(.24,.135,.095):vec3(.15,.17,.14),iBd*.72);\
+gMk=step(aptSide(aS,wCl.y),wFu.x)*step(wFu.x,1.-aptSide(aS,wCl.y))*step(.41,wFu.y)*step(wFu.y,.82);\
+wlC=mix(bC*vec3(.98,.97,.94)*mc,cpH<.34?vec3(.11,.145,.2):cpH<.68?vec3(.24,.135,.095):vec3(.15,.17,.14),aS>=0?0.:iBd*.72);\
+if(aS>=0)rl=0.;
 if(rl>.5)wlC=mix(bC*.64,vec3(.18,.21,.24),.38)*(.86+.14*sin(wFu.x*52.)*aa);\
 wRg=mix(.84,.44,rl);\
 wMt=mix(.02,.18,rl);\
@@ -228,7 +234,7 @@ wlC*=band?1.05:1.-.42*(1.-S(.0,.022+wfw.y,.945-wFu.y));
 /* /ground storey */
 wWm=gMk*wFc;\
 float edgeX=min(wFu.x,1.-wFu.x);
-float frame=wA==8?mix(.27,.10,estateWide(wCl.y)):wA==0?.07:wA==1?.21:wA==2?.02:wA==3||wA==6?.12:wA==4?.24:wA==7?.18:.09;
+float frame=wA==8?mix(.27,.10,estateWide(wCl.y)):wA==3?aptSide(aS,wCl.y):wA==0?.07:wA==1?.21:wA==2?.02:wA==3||wA==6?.12:wA==4?.24:wA==7?.18:.09;
 float sill=wA==8?.26:wA==7?.24:wA==0?.16:wA==1||wA==4?.23:wA==3?.41:wA==5?.20:.24;
 float lintel=wA==7?.92:wA==8?.82:wA==0?.90:wA==1?.80:wA==3?.82:wA==6?.76:wA==5?.84:.79;
 float span=lintel-sill;
@@ -607,7 +613,7 @@ diffuseColor.rgb*=rC/max(pC,vec3(.02));\
 pC=rA==1?vec3(.5):rC;\
 }\
 }\
-if(uR01Fac>.5&&(pC.r-pC.b)/max(pC.r+pC.g+pC.b,1e-4)>=.125){\
+if(uR01Fac>.5&&(pC.r-pC.b)/max(pC.r+pC.g+pC.b,1e-4)>=.125&&!(vR01D>5500.&&vR01D<7500.)){\
 wBk=brickTone(pC);\
 diffuseColor.rgb*=wBk/max(pC,vec3(.02));\
 diffuseColor.rgb=r02Brk(diffuseColor.rgb,wqM,wqX,wqY);\
@@ -618,6 +624,32 @@ else if(uR01Fac>.5)diffuseColor.rgb*=r02Pl(wqM,wqX,wqY);
 // The street side of a workshop comes in three flat colours: the bays, the band above them and the posts between.
 // Read the bays as roller shutters (about two walls in three) or cement render. Which one, its paint and its rust
 // are estimated. They follow the plane of the wall, so the posts and the band agree with their bays.
+/* painted ends */
+// Balcony fronts carry the storey in uv.y with .1 behind it, the piers between flats .2, the end wall its number of storeys in uv.x.
+int aS=-1;
+#ifndef FACADE_RELIEF
+aS=abs(rN.y)<.3&&(vR01D<5000.||vR01D>9000.)?aptScheme(vColor.rgb):-1;
+#endif
+if(aS>=0){
+float part=fract(vMapUv.y),light=(vColor.r+vColor.g+vColor.b)/2.31;
+vec3 c=aptInk(aS,0);
+if(vR01D>9000.)c=aptInk(aS,aS-aS/3*3==1?1:2);
+else if(vMapUv.x>.0805&&vMapUv.x<.2&&wfw.x<1e-5&&wfw.y>1e-6){
+float n=floor((vMapUv.x-.08)*1000.+.004);
+c=aptGable(aS,clamp((vMapUv.x-.08-n*.001)*25000.,0.,1.),float(wCl.z)+wFu.y,n,vec2(max(length(vec2(wqX.x,wqY.x))*.09,.002),max(wfw.y,.004)));
+}else if(abs(vR01D-2.)<.01&&wfw.y<1e-5){
+if(abs(part-.1)<.01&&wfw.x>1e-6)c=aptBay(aS,int(floor(vMapUv.x)),int(vMapUv.y));
+else if(abs(part-.2)<.01)c=aptInk(aS,vMapUv.y>1.&&aS-aS/3*3==0?2:0);
+}
+diffuseColor.rgb=c*light*(.97+.05*pxH(floor(vec2(wU,vR01W.y)*2.)));
+painted=1.;
+}
+// Rendered side walls of villas (RENDER in house-types.js) are smooth plaster, not cast concrete.
+else{
+float rH=(vColor.r-vColor.b)/max(vColor.r+vColor.g+vColor.b,1e-4);
+if(rH>.0676&&rH<.0737&&vR01D<5000.)painted=1.;
+}
+/* /painted ends */
 vec3 fc=vColor.rgb;
 float bay=1.-step(.004,abs(fc.r-.2)+abs(fc.b-.22)),band=1.-step(.004,abs(fc.r-.5)+abs(fc.g-.5)+abs(fc.b-.48)),post=1.-step(.004,abs(fc.r-.03)+abs(fc.b-.03));
 bool front=vR01D>9000.&&abs(rN.y)<.1&&bay+band+post>.5,blank=vR01D<5000.&&wfw.x<1e-5&&wfw.y>1e-5&&!(wQb>.5);
@@ -652,7 +684,7 @@ diffuseColor.rgb*=(bay>.5?vec3(.255,.253,.242):band>.5?vec3(.37,.36,.34):vec3(.1
 }
 poured=1.;
 // Bright gables are mostly repainted apartment blocks: keep them cleaner.
-diffuseColor.rgb*=mix(vec3(1.),cementWear(at,px,k),front?1.:1.-.6*S(.55,.68,fc.b));
+diffuseColor.rgb*=mix(vec3(1.),cementWear(at,px,k),front?1.:1.-max(.6*S(.55,.68,fc.b),.8*painted));
 if(blank)diffuseColor.rgb*=1.-vec3(.24,.26,.30)*(1.-S(.05,.25+.7*trN(vec2(at.x*2.3,7.)),vR01D));
 }
 }
@@ -974,6 +1006,7 @@ else if(poured>.5)id=6.;
 else if(wA==0){float a=claddingOf(vColor.rgb).a;id=a>1.5?6.:a>.9?8.:a>.4?4.:3.;}
 else if(wKind>=0.)id=wKind>1.5?6.:wKind>.7?8.:4.;
 else if(wA==6)id=8.;
+else if(painted>.5)id=6.;
 else id=seed<.33?9.:(seed<.66?6.:3.);
 // Courses per repeat, counted in the atlas: cell 0 has 20 courses of 8 bricks, cell 1 has 21 of 6, cell 3 has 10 of 4 tiles.
 // A Korean brick is 190 by 57 mm with 10 mm joints. These rates give courses of 73, 66 and 73 mm.
@@ -1027,8 +1060,8 @@ if(brick){
 base=mix(base,vec3(.34,.295,.257),.55*S(1.32,2.45,mineral.b));
 mineral=clamp(mix(vec3(1.),mineral,.59),.56,1.46);
 }
-finishColor=mix(finishColor,base*mineral,influence*(brick?.96:stone?.90:.77));
-wallSlope=finishScan.slope*influence*(brick?1.22:.92);
+finishColor=mix(finishColor,base*mineral,influence*(brick?.96:stone?.90:.77-.5*painted));
+wallSlope=finishScan.slope*influence*(brick?1.22:.92-.6*painted);
 stRelief*=1.-.95*influence;
 stRough=mix(stRough,(stone?.56:brick?.76:.79)+finishScan.rough,influence);
 }else if(uScans>.5&&id>=4.&&id!=5.){

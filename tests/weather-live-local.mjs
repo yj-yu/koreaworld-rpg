@@ -74,6 +74,7 @@ assert.equal(liveMode({ weather_code: 0, wind_speed_10m: 10 }), 'wind');
   assert.equal(strong.mode, 'wind');
   assert.equal(strong.liveData.windSpeedMs, 13);
   strong.update(1 / 60, busan, 'noon');
+  await flush(); // Assert the destination wind after the Busan request settles.
   assert.ok(strong.getWindVector(busan.x, 0, busan.z).x < -12);
   strong.root.traverse(o => assert.ok(!o.isLine));
   strong.dispose();

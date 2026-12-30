@@ -17,8 +17,9 @@ export function speedFine(kmh, lim, kind) {
 }
 /** (x, z)에서 (u, v) 쪽으로 a ~ b m의 표본 [거리, x, z, 방위] (ctx.stopLines는 정지선 1.5 m 안에 표본이 있어야 찾음) */
 const ray = (x, z, u, v, a, b) => { const n = Math.ceil((b - a) / 2), yaw = Math.atan2(u, v); return Array.from({ length: n + 1 }, (_, i) => { const s = a + (b - a) * i / n; return [s, x + u * s, z + v * s, yaw]; }); };
-/** pay: school-cam.js createSchoolCam().pay. ctx.stopLines(P), ctx.flash(L): src/traffic/index.js rwCtx */
-export function createSpeedCam(pay) {
+/** pay: school-cam.js createSchoolCam().pay. ctx.stopLines(P), ctx.flash(L): src/traffic/index.js rwCtx.
+ *  real: enforcement/packs.js. 실제 카메라 자료가 있는 곳은 enforcement/fixed-cam.js가 본다 */
+export function createSpeedCam(pay, real) {
   let acc = 0, t = 0, x0 = NaN, z0 = NaN, lookT = 0;
   const seen = new Map(), told = new Map(), stats = { lines: 0, cams: 0, shots: 0, won: 0, told: 0 };
   const old = (M, k, s) => t - (M.get(k) ?? -1e9) >= s, keyOf = L => Math.round(L[0]) + ',' + Math.round(L[1]), tr = s => globalThis.__i18n?.tr?.(s) ?? s;
@@ -29,6 +30,7 @@ export function createSpeedCam(pay) {
       const ax = x0, az = z0, d = Math.hypot(x - ax, z - az), v = d / span; x0 = x; z0 = z;
       const G = globalThis.__game, car = G?.st?.car, kind = G?.fleet?.currentSpec?.kind;
       if (!(d >= .3) || !(v <= 90) /* 순간이동 */ || !ctx?.drive?.() || !ctx.stopLines || !roadVehicle() || SCAM_EXEMPT.has(car?.vid) || car?.ai) return;
+      if (real?.known(x, z)) return;
       const look = t - lookT >= VCAM.look; if (!look && v * 3.6 <= VCAM.minLim + SCAM.tol) return; // 느리면 알림만
       const lim = limitOf(edgeHere(ctx, ax, az)); if (lim < VCAM.minLim) return;
       const ux = (x - ax) / d, uz = (z - az) / d, kmh = Math.round(v * 3.6), w = speedFine(kmh, lim, kind);

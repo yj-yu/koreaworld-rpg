@@ -8,6 +8,7 @@
 // 층별 높이, 띠 높이, 창 분할, 다리 위치, 색, 출입구, 야간 조명은 추정(approxFacade, approxDims).
 // 지상 1층 상가는 가리지 않는다. 옥상 이름 글자 자리(지붕 아래 1.4 ~ 7 m)는 벽에서 0.12 m 안으로 얇게 둔다.
 // 사용: node scripts/gen-yeouido-station.mjs [출력 폴더]
+import { PNG } from 'pngjs';
 import { readFileSync } from 'node:fs';
 import { decodeChunk } from '../src/chunk-decode.js';
 import { Kit, Wall, offset, writeTower } from './lib/tower-parts.mjs';
@@ -46,14 +47,61 @@ function site(h, corners) {
   return pts.map(([x, z]) => [x-ox, z-oz]);
 }
 
+// 사진에서 확인한 끝벽의 4칸 창과 가운데 두 개의 환기창, 측면의 세로 외장재.
+// https://www.designboom.com/architecture/mass-studies-s-trenue/
+// https://www.aurum.re.kr/Bits/BuildingDoc.aspx?mm=4&num=1838&ss=1
+// 유리의 명암, 블라인드, 실내등은 추정. 층 양끝 2px는 축소 시 옆 줄이 섞이지 않게 남긴다.
+function officeWindows(kit) {
+  const width = 288, height = 192, image = () => new PNG({width, height});
+  const day = image(), night = image();
+  function rect(p, x, y, w, h, rgb) {
+    for (let j = y; j < y+h; j++) for (let i = x; i < x+w; i++)
+      p.data.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255], (j*width+i)*4);
+  }
+  rect(day, 0, 0, width, height, 0x283540);
+  rect(night, 0, 0, width, height, 0);
+  for (let row = 0; row < 6; row++) for (let col = 0; col < 6; col++) {
+    const end = row < 3, step = end ? 12 : 24, y = row*32 + 2;
+    const on = ['100100','010000','001010','000010','100010','001001'][row][col] === '1';
+    for (let k = 0; k < 48/step; k++) {
+      const x = col*48 + k*step, w = step-1, vent = end && (k === 1 || k === 2);
+      const blind = (col*3 + row + k*2) % 5;
+      rect(day, x, y, w, 26, 0x465a70);
+      rect(day, x, y+2, w, 17, [0x8998a6,0x637d99,0x6a829d,0x637890,0x58718d][blind]);
+      rect(day, x, y+3, w, 1, 0x93a8b9);
+      rect(day, x, y+20, w, 6, vent ? 0x182330 : 0x586e86);
+      rect(day, x, y+26, w, 1, 0x7a8c9f);
+      if (vent) rect(day, x, y+20, w, 1, 0x9eacb7);
+      if (!on || blind === 0) continue;
+      rect(night, x+1, y+2, w-2, 17, blind === 1 ? 0x829ab5 : 0xb59973);
+      rect(night, x+1, y+4, w-2, 1, 0xf7e4c8);
+      rect(night, x+1, y+14+blind, w-2, 5-blind, 0x584f47);
+    }
+  }
+  return {
+    day: PNG.sync.write(day), night: PNG.sync.write(night),
+    pane(w, l, r, b, t, d, count, seed, end, tint, L=l, R=r) {
+      // 같은 위치에 불이 켜진 층이 일정 간격으로 반복되지 않게 한다.
+      const pattern = Math.imul(seed+1, 0x9e3779b1) >>> 16;
+      const u = (pattern%6)/6, v = ((Math.floor(pattern/6)%3) + (end ? 0 : 3))/6;
+      const a = v+2/height, z = v+30/height, e = u+count/6;
+      kit.face([w.p(l,b,d), w.p(r,b,d), w.p(R,t,d), w.p(L,t,d)], w.n, tint, 1,
+        [[u,z], [e,z], [e,a], [u,a]]);
+    }
+  };
+}
+
 // 1. 에스트레뉴: 코어와 기울어진 두 탑, 그 사이 틈의 다리와 정원
 async function buildSTrenue() {
   const ring = site(154.2, 4), kit = new Kit(), H = 154.2;
-  const frame = '#b4bdb8', rib = '#c6cdc8', shade = '#6d7875', soffit = '#58625f';
-  const glass = ['#2d4049', '#344952', '#283942', '#3b515a', '#314650'];
-  const gapDark = '#2a373b', garden = ['#4f6b43', '#5d7a4a', '#456040'];
-  const base = 4.65, first = 13.5, storey = 4.1, floors = 32, shaft = first + floors*storey, name = H - 7.2;
-  // 벽을 따라 [아래 왼쪽, 아래 오른쪽, 위 왼쪽, 위 오른쪽], 0 = 남서쪽 끝
+  const glazing = officeWindows(kit);
+  const frame = '#9ba8b3', rib = '#c6cdd4', shade = '#616d7b', soffit = '#58625f';
+  const glass = ['#dae4ec', '#cdd7e1', '#e3e9f0', '#e2e7ea', '#d4dee9'];
+  const gapDark = '#151d28', garden = ['#4f6b43', '#5d7a4a', '#456040'];
+  const base = 4.65, first = 13.5, storey = 4.1, floors = 32, name = H - 7.2;
+  // 양 날개와 코어 사이가 벨트 트러스에서 가장 좁다.
+  // 아래 왼쪽, 아래 오른쪽, 위 왼쪽, 위 오른쪽 순서. 0은 남서쪽 끝이다.
+  const join = first+10*storey;
   const TOWERS = [[0, .335, 0, .285], [.395, .60, .395, .60], [.645, 1, .715, 1]];
 
   for (let i = 0; i < 4; i++) {
@@ -61,15 +109,22 @@ async function buildSTrenue() {
     const westFirst = ring[i][0] < ring[(i+1)%4][0];
     const parts = (long ? TOWERS : [[0, 1, 0, 1]]).map(q => long && !westFirst ? [1-q[1], 1-q[0], 1-q[3], 1-q[2]] : q)
       .map(q => q.map(v => v*W)).sort((a, b) => a[0]-b[0]);
-    const edge = (q, y) => { const t = (y-first)/(H-first); return [mix(q[0], q[2], t), mix(q[1], q[3], t)]; };
+    const edge = (q, y) => {
+      const t = (y-first)/(H-first);
+      const pinch = Math.max(0, y < join ? (y-first)/(join-first) : (name-y)/(name-join));
+      let l = mix(q[0], q[2], t), r = mix(q[1], q[3], t);
+      if (long && q === parts[0]) r = mix(r, parts[1][0]-1.25, pinch);
+      if (long && q === parts[2]) l = mix(l, parts[1][1]+1.25, pinch);
+      return [l, r];
+    };
 
     // 저층부 두 층: 기둥 뒤로 물린 유리와 얇은 처마
     w.pane(0, W, base, first, .06, '#223138');
     const cols = Math.round(W/5.2);
     for (let k = 0; k < cols; k++) {
       const l = k*W/cols, r = (k+1)*W/cols;
-      w.pane(l+.45, r-.45, base+.5, 8.6, .13, pick(glass, k, i));
-      w.pane(l+.45, r-.45, 9.2, first-.9, .14, pick(glass, k+2, i), +(k%3 === 1));
+      glazing.pane(w, l+.45, r-.45, base+.5, 8.6, .13, 1, k+i, true, '#a9b8c5');
+      glazing.pane(w, l+.45, r-.45, 9.2, first-.9, .14, 1, k+i+2, true, '#c0cfdc');
     }
     for (let k = 0; k <= cols; k++) w.fin(Math.min(W-.3, Math.max(.3, k*W/cols)), .6, base, first-.55, .06, .5, rib, shade);
     w.ledge(0, W, 8.6, 9.15, .06, .34, frame, { under: soffit });
@@ -78,44 +133,50 @@ async function buildSTrenue() {
 
     if (long) w.pane(0, W, first, H-.9, .05, gapDark);
     parts.forEach((q, s) => {
-      const core = long && s === 1, n = long ? (core ? 3 : 5) : 4;
+      const core = long && s === 1, n = long ? (core ? 1 : 5) : 4;
       const d = core ? .2 : .5;
       for (let f = 0; f < floors + 2; f++) {
         const y = first + f*storey, top = Math.min(y+storey, H-1.3), belt = f === 9 || f === 10;
-        const [l, r] = edge(q, y), [L, R] = edge(q, top), thin = top > name;
+        const [l, r] = edge(q, y), [L, R] = edge(q, top);
         if (y >= H-1.4) break;
-        // 층마다 유리 한 장, 밤에 켜지는 방만 따로
-        w.pane(l, r, y, top, .08, belt ? '#4a5654' : pick(glass, f, s, i), 0, L, R);
-        if (!belt && !thin) for (let k = 0; k < n; k++) if ((k*13 + f*11 + s*5 + i*3) % 17 < 4)
-          w.pane(mix(l, r, k/n)+.35, mix(l, r, (k+1)/n)-.35, y+1, y+storey-.35, .16, '#43575e', 1);
-        // 슬래브 띠. 남서쪽과 북동쪽 끝 벽은 상자 창처럼 더 깊다
-        w.ledge(l, r, y, y+(core ? 1.3 : .8), .08, thin ? .12 : d-.12, belt ? '#8d9793' : frame, { under: thin ? null : soffit });
-        if (belt) for (let k = 0; k < n; k++) {
-          const a = mix(l, r, k/n), b = mix(l, r, (k+1)/n), up = (k+f) % 2;
-          kit.face([w.p(up ? a : b, y+.8, .2), w.p((up ? a : b)+.4, y+.8, .2), w.p((up ? b : a)+.4, y+storey, .2), w.p(up ? b : a, y+storey, .2)], w.n, '#c2c9c4');
+        // 끝벽에는 네 조씩, 양쪽 날개에는 다섯 조씩 세로 골조 안쪽에 유리를 넣는다.
+        if (core) w.pane(l, r, y, top, .08, '#515b66', 0, L, R);
+        else glazing.pane(w, l, r, y, top, .08, n, f+37*i+149*s, !long, pick(glass, f, s, i), L, R);
+        w.pane(l, r, y, y+.11, .115, core ? '#69747d' : '#384450');
+        if (long && !core && belt) for (let k = 0; k < n; k++) {
+          const up = (k+f) % 2, a = mix(l, r, (k+up)/n), b = mix(L, R, (k+1-up)/n);
+          kit.face([w.p(a-.36, y, .2), w.p(a+.36, y, .2), w.p(b+.36, top, .2), w.p(b-.36, top, .2)], w.n, '#c2c9cf');
         }
       }
-      // 기울기를 따라 곧게 올라가는 세로 뼈대
-      const [l, r] = edge(q, first), [m, o] = edge(q, name), [L, R] = edge(q, H-1);
-      for (let k = 0; k <= n; k++) {
-        const e = k === 0 ? .25 : k === n ? -.25 : 0;
-        w.fin(mix(l, r, k/n)+e, k%n ? .34 : .5, first+.25, name, .08, d, rib, shade, mix(m, o, k/n)+e);
-        w.pane(mix(m, o, k/n)+e-.17, mix(m, o, k/n)+e+.17, name, H-1, .12, rib, 0, mix(L, R, k/n)+e-.17, mix(L, R, k/n)+e+.17);
+      // 유리와 골조에 같은 꺾임점을 써서 층마다 칸 수가 유지된다.
+      const levels = long && !core ? [first+.25, join, name, H-1] : [first+.25, name, H-1];
+      for (let j = 1; j < levels.length; j++) {
+        const from = levels[j-1], to = levels[j], [a,b] = edge(q,from), [A,B] = edge(q,to);
+        for (let k = 0; k <= n; k++) {
+          const e = k === 0 ? .36 : k === n ? -.36 : 0;
+          const x = mix(a,b,k/n)+e, X = mix(A,B,k/n)+e;
+          const width = k%n ? (long ? 1.12 : .88) : .72;
+          if (from < name) w.fin(x, width, from, to, .08, d, rib, shade, X);
+          else w.pane(x-width/2, x+width/2, from, to, .12, rib, 0, X-width/2, X+width/2);
+        }
       }
-      // 틈 쪽으로 드러난 옆면
-      if (long && s) w.side(l, -1, first, name, .05, d, shade, m);
-      if (long && s < 2) w.side(r, 1, first, name, .05, d, shade, o);
+      const [l, r] = edge(q, first);
+      if (core) for (let k = 1; k < 36; k++) {
+        const x = mix(l, r, k/36);
+        w.pane(x-.04, x+.04, first, name, .13, '#858f98');
+      }
     });
     // 틈을 잇는 다리와 양쪽 발코니 정원. 한 면에 열여섯 곳
     if (long) for (let g = 0; g < 2; g++) for (let k = 0; k < 8; k++) {
-      const f = 1 + k*4 + (g ? 2 : 0) + (k%2), y = first + Math.min(f, 32)*storey;
+      const f = 1 + k*4 + (g ? 2 : 0) + (k%2), y = first + Math.min(f, floors-1)*storey;
       const a = edge(parts[g], y)[1]+.05, b = edge(parts[g+1], y)[0]-.05;
-      if (y > name-3) continue;
+      if (y > name-3 || b-a < .8) throw Error('Check S-Trenue bridge clearance');
       w.ledge(a, b, y-.25, y+.3, .05, .42, '#cfd4cf', { under: soffit, top: '#8b948f' });
-      w.pane(a, b, y+.3, y+1.25, .4, '#5f7478');
+      w.pane(a, b, y+.3, y+1.25, .4, '#39556b');
+      w.pane(a, b, y+1.2, y+1.29, .42, '#94a6b2');
       w.pane(a, mix(a, b, .45), y+1.25, y+1.9+(k%3)*.4, .3, pick(garden, k, g, i), 0, a+.3, mix(a, b, .3));
       w.pane(mix(a, b, .7), b, y+1.25, y+1.75, .3, pick(garden, k+1, g, i));
-      if (k%2) w.pane(a+.2, b-.2, y+2.1, y+3.3, .14, '#4c5f64', 1);
+      if (k%2) glazing.pane(w, a+.2, b-.2, y+2.1, y+3.3, .14, 1, k+g, true, '#828e99');
     }
   }
 
@@ -136,7 +197,7 @@ async function buildSTrenue() {
   for (const [u, v] of [[28, -4], [28, 3.5]]) kit.unit(...at(u, v), ax, 5, 5, H+5.6, 1.6);
   for (const [u, v] of [[-29, -5], [-29, 1], [-29, 7]]) kit.unit(...at(u, v), ax, 5, 4.4, H+.05, 1.9);
   for (const v of [-9.2, 9.2]) kit.box(...at(33, v), ax, 7, .5, H, H+4.4, '#c2c9c4');
-  await writeTower(kit, { names: ['STrenue_panel', 'STrenue_glow'], emissive: [.64, .58, .48], out: outDir + '/s-trenue.glb' });
+  await writeTower(kit, { names: ['STrenue_panel', 'STrenue_glow'], glazing, emissive: [.65, .64, .62], out: outDir + '/s-trenue.glb' });
 }
 
 // 2. The-K타워: 세로 핀 기단, 띠로 나뉜 유리 세 단, 모서리 정원, 옥상 철골 격자

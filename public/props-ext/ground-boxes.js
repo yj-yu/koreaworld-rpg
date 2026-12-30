@@ -142,7 +142,7 @@ export function createGroundBoxes({ THREE }, scene) {
   //   along the box at the moment of drawing because those rows follow the player too
   // take a set of this module's colliders out of the shared list in one pass (same order as splicing them one by one)
   const drop = (ex, cs) => { if (!cs.length) return; const S = new Set(cs); let j = 0; for (let i = 0; i < ex.length; i++) if (!S.has(ex[i])) ex[j++] = ex[i]; ex.length = j; };
-  const blocked = (coll, b) => { const ux = Math.cos(b[3]), uz = -Math.sin(b[3]); for (const t of [-.6, 0, .6]) if (coll.hits?.({ x: b[0] + ux * t, z: b[2] + uz * t }, .65)) return true; return false; };
+  const blocked = (coll, b) => { if (coll.onCgcLane?.(b[0], b[2], 1.1)) return true; /* the pavement and cycle track beside the Cheonggyecheon stay clear */ const ux = Math.cos(b[3]), uz = -Math.sin(b[3]); for (const t of [-.6, 0, .6]) if (coll.hits?.({ x: b[0] + ux * t, z: b[2] + uz * t }, .65)) return true; return false; };
   function rebuild(px, pz) {
     const g = G(), avoid = [];
     for (const t of g?.streamer?.boulevardTrees || []) avoid.push([t.x, t.z, .9]);

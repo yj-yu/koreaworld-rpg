@@ -4,6 +4,7 @@ import { dress, wrestler, CAST } from './masks.js';
 import { createCast, createPair, pose, wrestle } from './dance.js';
 import { createSite } from '../site.js';
 import { startRide } from '../ride.js';
+import { hold } from '../../../online/gear.js';
 import { createCrowd, rows, settle } from '../crowd.js';
 import { posePlayer, PLAYER } from '../people.js';
 import { createShow, program, nextOf, clock } from '../when.js';
@@ -13,7 +14,7 @@ const STILL = 0, SWING = 1, BELL = 2, MASKS = 3, PAIR = MASKS + CAST.length * PL
 const SPOT = { masks: [-62, -40.5, 6], sand: [-34, -49.5, 5], swing: [-10, -56, 5.5], wash: [8, -63, 2.6], cake: [17, -67, 2.6], board: [-22, -47, 1.6] };          // metres from the middle, free radius: on the terrace of the river, between its path and the road
 export function create(K) {
   const { G } = K, at = K.xz(R.LAT, R.LON), show = createShow(), cast = createCast(), pair = createPair(), spot = {}, feel = { cheer: 0, hop: 0, clap: 0, film: 0 };
-  let y0 = 0, season = false, act = null, told = '', beat = -1, joy = 0, swing = null, idle = 0, round = -1, fallen = false, ring = 0;
+  let y0 = 0, season = false, act = null, told = '', beat = -1, joy = 0, swing = null, idle = 0, round = -1, fallen = false, ring = 0, release = null; const other = { a: 0, t: -9 };
   const S = createSite(K, {
     at, r: 90, seen: 320, phase: S => R.inSeason(S.day),
     *build(S, T) {
@@ -32,21 +33,26 @@ export function create(K) {
       S.mesh(CROWD + S.crowd.bones, at[0], y0, at[1], { reach: 90 }); S.R.put(STILL, 0, 0, 0); S.block(at[0] + h.x, at[1] + h.z, 1.5, .35, 0, y0 + h.y + .8); S.block(at[0] + c.x, at[1] + c.z, 1.2, .45, 0, y0 + c.y + .8);
     },
     step(S, dt) {
-      if (!season) return; const day = S.day, was = show.step(dt, S.wet ? null : program(R.PLAYS, day), day, () => R.PLAY_SECONDS), { masks: m, sand: s, swing: w, bell: b } = spot, near = heard(S.P, at[0] + m.x, at[1] + m.z, 22), on = !!show.row; joy = Math.max(0, joy - dt); feel.cheer = Math.min(1, joy); feel.film = on ? .25 : .08; feel.hop = .4; feel.clap = act?.id === 'peace' ? 1 : 0;
+      if (!season) return; release ||= hold(carry); const day = S.day, was = show.step(dt, S.wet ? null : program(R.PLAYS, day), day, () => R.PLAY_SECONDS), { masks: m, sand: s, swing: w, bell: b } = spot, near = heard(S.P, at[0] + m.x, at[1] + m.z, 22), on = !!show.row; joy = Math.max(0, joy - dt); feel.cheer = Math.min(1, joy); feel.film = on ? .25 : .08; feel.hop = .4; feel.clap = act?.id === 'peace' ? 1 : 0;
       if (was === 'begin') told = ''; if (was === 'end') { sound('clap', near); sound('cheer', near * .6, .4); act = null; }
       if (on) { act = pose(cast, show.t); if (act.id !== told) { told = act.id; if (near > .25) K.say('🎭 ' + K.L(act.text)); sound('jing', near); } const n = Math.floor(show.t / R.BAR * 6); if (n !== beat) { beat = n; sound(n % 6 === 0 ? 'buk' : n % 2 ? 'chae' : 'janggu', near * .6); if (n % 3 === 0) sound('kkwaenggwari', near * .3); } } else S.R.hide(MASKS, CAST.length * PLAYER);
       if (on) cast.forEach((p, i) => stage(MASKS + i * PLAYER, p, m, .05)); const open = R.isOpen(day) && !S.wet, fight = open && day.h < 18; if (fight) { const f = wrestle(pair, S.t); pair.forEach((p, i) => stage(PAIR + i * PLAYER, p, s, .05)); if (f.n !== round) { round = f.n; fallen = false; } if (f.over && !fallen) { fallen = true; joy = 1.6; const l = heard(S.P, at[0] + s.x, at[1] + s.z, 18); sound('buk', l); sound('cheer', l * .7, .1); } } else S.R.hide(PAIR, 2 * PLAYER);
-      S.crowd.step(S.R, dt, on ? 1 : fight ? .75 : open ? .3 : 0, feel); idle += dt; const a = swing ? swing.a : .05 * sin(idle * 1.28); S.R.put(SWING, w.x, w.y + TOP, w.z, 0, -a); ring = Math.max(0, ring - dt * .5); S.R.put(BELL, b.x, b.y, b.z, 0, ring * .7 * sin(idle * 9));
+      S.crowd.step(S.R, dt, on ? 1 : fight ? .75 : open ? .3 : 0, feel); idle += dt; const a = swing ? swing.a : S.t - other.t < .4 ? other.a : .05 * sin(idle * 1.28); S.R.put(SWING, w.x, w.y + TOP, w.z, 0, -a); ring = Math.max(0, ring - dt * .5); S.R.put(BELL, b.x, b.y, b.z, 0, ring * .7 * sin(idle * 9));
     },
     offers(S, offer) {
       const p = S.P, o = (k, r, ...a) => offer(at[0] + spot[k].x, at[1] + spot[k].z + (k === 'wash' || k === 'cake' ? .9 : 0), r, ...a); if (S.ride) return offer(p.x, p.z, 1, '💪', '발 구르기', push); o('board', 2.2, '🎏', '강릉단오제 안내 보기', times); if (!season || !R.isOpen(S.day) || S.wet) return;
-      o('swing', 2, '🎏', '그네 타기', mount); o('wash', 1.6, '🌿', '창포물에 머리 감기', wash); o('cake', 1.7, '🍡', '수리취떡 맛보기', taste); if (act?.id === 'peace' && hypot(p.x - at[0] - spot.masks.x, p.z - at[1] - spot.masks.z) < 11) offer(p.x, p.z, .9, '💃', '함께 덩실덩실', dance);
+      if (S.t - other.t > .4) o('swing', 2, '🎏', '그네 타기', mount); o('wash', 1.6, '🌿', '창포물에 머리 감기', wash); o('cake', 1.7, '🍡', '수리취떡 맛보기', taste); if (act?.id === 'peace' && hypot(p.x - at[0] - spot.masks.x, p.z - at[1] - spot.masks.z) < 11) offer(p.x, p.z, .9, '💃', '함께 덩실덩실', dance);
     },
-    leave() { show.row = null; show.key = ''; act = null; swing = null; },
+    leave() { release?.(); release = null; show.row = null; show.key = ''; act = null; swing = null; },
   });
   function stage(b, p, o, up) { if (!p.on) return S.R.hide(b, PLAYER); p.x += o.x; p.z += o.z; p.y += o.y + up; posePlayer(S.R, b, p); }
+  /** another player on the swing: it moves with them */
+  function carry(w) {
+    if (w.gear !== 'swing' || swing || !spot.swing) return false; const s = spot.swing, a = w.arg.lean, l = R.ROPE; if (hypot(w.at.x - at[0] - s.x, w.at.z - at[1] - s.z) > l + 2) return false;
+    other.a = a; other.t = S.t; w.at.x = at[0] + s.x; w.at.y = y0 + s.y + TOP - cos(a) * l + .05; w.at.z = at[1] + s.z + sin(a) * l; w.at.yaw = 0; return true;
+  }
   function mount() {
-    const w = spot.swing; swing = R.createSwing(); const me = swing; if (!startRide(S, { sit: .4, doing: 'pole', free: 1.5, place(dt, o) { const e = me.step(dt); if (e === 'bell') { ring = 1; joy = 1.6; sound('iron', .8); sound('cheer', .5, .2); K.say(S.once('bell', 45) ? '🔔 발끝이 방울에 닿았습니다! 그네터에 환호가 터집니다' : '🔔 또 방울을 울렸습니다!'); } const l = R.ROPE; o.x = at[0] + w.x; o.y = y0 + w.y + TOP - cos(me.a) * l + .05; o.z = at[1] + w.z + sin(me.a) * l; o.yaw = 0; },
+    const w = spot.swing; swing = R.createSwing(); const me = swing, gear = { is: 'swing', lean: me.a }; if (!startRide(S, { sit: .4, doing: 'pole', gear, free: 1.5, place(dt, o) { const e = me.step(dt); gear.lean = me.a; if (e === 'bell') { ring = 1; joy = 1.6; sound('iron', .8); sound('cheer', .5, .2); K.say(S.once('bell', 45) ? '🔔 발끝이 방울에 닿았습니다! 그네터에 환호가 터집니다' : '🔔 또 방울을 울렸습니다!'); } const l = R.ROPE; o.x = at[0] + w.x; o.y = y0 + w.y + TOP - cos(me.a) * l + .05; o.z = at[1] + w.z + sin(me.a) * l; o.yaw = 0; },
       leave(o) { swing = null; o.x = at[0] + w.x; o.z = at[1] + w.z + 1.2; S.P.set(o.x, S.ground(o.x, o.z), o.z); K.kept.high = Math.max(K.kept.high || 0, Math.round(me.best)); K.save(); K.say('🎏 가장 높이 오른 각도 {a}도', { a: Math.round(me.best) }); } })) { swing = null; return; } if (!K.kept.swung) { K.kept.swung = 1; K.save(); K.say('🎏 가장 높이 올라 멈추는 순간마다 발을 구르세요. 걸으면 내립니다'); }
   }
   function push() { const e = swing?.push(); if (e === 'good') sound('wire', .3); }

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { decodeChunk, encodeChunk, decodeHLOD, encodeHLOD, decodeTerrainTile } from '../../src/chunk-format.js';
+import { decodeChunk, encodeChunk, decodeHLOD, encodeHLOD, decodeTerrainTile, fineHeight } from '../../src/chunk-format.js';
 import { sampleTri } from '../../src/streamer.js';
 import { fixed, installRetail } from './retail-install.mjs';
 
@@ -231,7 +231,7 @@ export function installHighrise(site,asset,coll,far,walls,grade) {
   const terrain=`chunks/height_${Math.floor(x/1000)}_${Math.floor(z/1000)}.bin`;
   const bytes=grade?grade(read(terrain)):read(terrain);
   const t=decodeTerrainTile(bytes);
-  const dem=sampleTri(t.heights,t.n,t.n,t.x0,t.z0,t.cell,x,z,t.cover);
+  const dem=fineHeight(t,x,z) ?? sampleTri(t.heights,t.n,t.n,t.x0,t.z0,t.cell,x,z,t.cover);
   const fitHeight=updates=>{
     if(grade)updates.set(terrain,bytes);
     street(site,manifest,updates);

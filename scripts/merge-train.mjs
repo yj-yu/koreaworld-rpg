@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join as join_ } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { overlap, plan, readsBuild } from './ci-tests.mjs';
-import { alignShaderKeys, groupOf, isSharedList, keepParts, mergeShared } from './lib/json-merge.mjs';
+import { alignShaderKeys, groupOf, isSharedList, keepParts, mergeShared, recountRegistry, REGISTRY } from './lib/json-merge.mjs';
 
 export const label = 'ready to merge';
 // Works on branches that are older than the script too.
@@ -22,6 +22,7 @@ const OWN_CHECK = 'its own full check is not finished';
 const urgent = 'urgent'; // Published as soon as it lands.
 const repo = 'repos/yj-yu/koreaworld-rpg/';
 const lanes = 2; // Combined results checked side by side. Each one takes up to eight of about twenty runners.
+const groupSize = 15; // The most PRs in one combined result. See nextTrials.
 const few = 3; // So many latecomers are worth a check of their own.
 const options = { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] };
 const git = (...args) => execFileSync('git', args, options).trim();
@@ -106,7 +107,8 @@ function amounts(line) {
 }
 
 // Until the game holds an even 60 fps, a change to what players run says what it adds, and may add only a little.
-const most = { draws: 2, triangles: 20e3, ms: 0.1, MB: 2 };
+// Triangles are reported for review, but tested on the rendered scene in tests/scene-cost.mjs.
+const most = { draws: 2, ms: 0.1, MB: 2 };
 const costLine = body => /^[\s>*_-]*(?:cost|비용)[*_]*[ \t]*:[*_]*[ \t]*(\S.*)$/im.exec((body || '').replace(/<!--.*?-->/gs, ''))?.[1];
 export function tooCostly(body, files) {
   if (!files.some(f => /^(?:src|public|data\/shaders)\//.test(f) && !f.startsWith('public/i18n/'))) return null;
@@ -117,7 +119,7 @@ export function tooCostly(body, files) {
   if (!found.length) return /^(?:none|no |negligible|less|lower|없음|줄어)/i.test(line) ? null : 'Its `Cost:` line has neither `none` nor a number with draws, triangles, ms or MB.';
   // What is saved here, or in a merged PR that the line names, counts against what is added.
   const sum = {};
-  for (const { unit, n } of found) sum[unit] = (sum[unit] || 0) + n;
+  for (const { unit, n } of found) if (unit !== 'triangles') sum[unit] = (sum[unit] || 0) + n;
   const over = Object.entries(sum).filter(([unit, n]) => n > most[unit] + 1e-9);
   return over.length ? `It adds ${over.map(([unit, n]) => +n.toFixed(3) + ' ' + unit).join(', ')}. Until the game runs at an even 60 fps the limit is ${Object.entries(most).map(e => e[1] + ' ' + e[0]).join(', ')}. Save as much here or name a merged PR that did, such as \`Cost: +5 draws, -6 draws (PR 749)\`.` : null;
 }
@@ -130,13 +132,15 @@ export function rank(pr) {
 }
 
 // Suspects are groups known to fail together. Urgent PRs ride in a group of their own, so that no other PR
-// can hold them up. Everyone else rides in one group.
-export function nextTrials(ready, suspects, max = lanes, first = []) {
-  const groups = suspects.map(g => g.filter(n => ready.includes(n))).filter(g => g.length);
+// can hold them up. Everyone else rides in groups of at most `most`, in the order they queued: one PR in about fifteen
+// fails with the others, so a group of 185 never passed and was halved for hours while nothing landed.
+export function nextTrials(ready, suspects, max = lanes, first = [], most = groupSize) {
+  const cut = g => Array.from({ length: Math.ceil(g.length / most) }, (_, k) => g.slice(k * most, (k + 1) * most));
+  const groups = suspects.map(g => g.filter(n => ready.includes(n))).filter(g => g.length).flatMap(cut);
   const held = new Set(groups.flat()), free = ready.filter(n => !held.has(n));
-  const front = free.filter(n => first.includes(n)), rest = free.filter(n => !first.includes(n));
-  const all = (front.length ? [front, ...groups, rest] : [rest, ...groups]).filter(g => g.length);
-  return { trials: all.slice(0, max), later: all.slice(max).filter(g => g !== rest) };
+  const front = free.filter(n => first.includes(n)), rest = cut(free.filter(n => !first.includes(n)));
+  const all = (front.length ? [front, ...groups, ...rest] : [...rest.slice(0, 1), ...groups, ...rest.slice(1)]).filter(g => g.length);
+  return { trials: all.slice(0, max), later: all.slice(max).filter(g => !rest.includes(g)) };
 }
 
 // A failed group becomes two halves. A single failed PR leaves the train.
@@ -160,17 +164,22 @@ export function missing(ours, theirs) {
   return { done: !tests.length && !phases.length && !build, tests, phases, build };
 }
 
+const ownFile = e => /not our ref/.test(e.stderr);
+
 function join(base, head, message, waits = false) {
   let tree;
   try { tree = git('-c', 'merge.renames=false', 'merge-tree', '--write-tree', '--no-messages', '-z', base, head).split('\0')[0]; }
   catch (e) {
+    // With two merge bases git first joins those. The clone of the train is partial, and git then asked GitHub for the file it
+    // had just made itself. That stopped the train four times on 2026-12-28. A merge of `main` into the PR leaves one base.
+    if (ownFile(e)) { console.error(`Could not join ${head} onto ${base}: git looks on GitHub for a file it made itself`); return null; }
     if (e.status !== 1) throw e;
     // One PR that cannot be settled waits like any conflict. It must not stop the train for the others.
     try { tree = settle(base, e.stdout.split('\0')); }
     catch (error) { console.error(`Could not settle ${head} onto ${base}: ${error.message}`); return null; }
     if (!tree) return null;
   }
-  const said = tidy(base, tree);
+  const said = tidy(base, head, tree);
   if (said.clash) console.log(`Two English texts for ${said.clash} with ${head}`);
   if (said.clash && waits) return null;
   return git('commit-tree', said.tree, '-p', base, '-p', head, '-m', message);
@@ -261,18 +270,33 @@ export function sayOnce(text) {
   }
   return { text: lines.join('\n'), clash };
 }
-// The tree of `tree` with every text once. `clash` names a text with two meanings.
-function tidy(base, tree) {
-  if (!git('diff', '--name-only', base, tree, '--', DICTIONARY)) return { tree };
-  const text = execFileSync('git', ['show', `${tree}:${DICTIONARY}`], options), once = sayOnce(text);
-  if (once.text === text) return { tree, clash: once.clash };
-  const dir = mkdtempSync(join_(tmpdir(), 'koop-words-'));
+// Count shared entries even if Git joined the lines cleanly. Read no new
+// registry blob when the result is already the file of one side.
+function tidy(base, head, tree) {
+  const changed = git('diff', '--name-only', '--diff-filter=AM', base, tree, '--', DICTIONARY, REGISTRY).split('\n');
+  const read = file => execFileSync('git', ['show', `${tree}:${file}`], options);
+  const edits = new Map();
+  let clash;
+  if (changed.includes(DICTIONARY)) {
+    const text = read(DICTIONARY), once = sayOnce(text);
+    clash = once.clash;
+    if (once.text !== text) edits.set(DICTIONARY, once.text);
+  }
+  if (changed.includes(REGISTRY) && git('diff', '--name-only', head, tree, '--', REGISTRY) &&
+      git('ls-tree', tree, '--', REGISTRY).startsWith('100644 ')) {
+    const text = read(REGISTRY), counted = recountRegistry(text);
+    if (text !== counted) edits.set(REGISTRY, counted);
+  }
+  if (!edits.size) return { tree, clash };
+  const dir = mkdtempSync(join_(tmpdir(), 'koop-tidy-'));
   try {
     const run = (input, ...args) => execFileSync('git', args, { ...options, input, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, GIT_INDEX_FILE: join_(dir, 'index') } }).trim();
-    const oid = run(once.text, 'hash-object', '-w', '--stdin');
     run('', 'read-tree', tree);
-    run('', 'update-index', '--cacheinfo', `100644,${oid},${DICTIONARY}`);
-    return { tree: run('', 'write-tree', '--missing-ok'), clash: once.clash };
+    for (const [file, data] of edits) {
+      const oid = run(data, 'hash-object', '-w', '--stdin');
+      run('', 'update-index', '--cacheinfo', `100644,${oid},${file}`);
+    }
+    return { tree: run('', 'write-tree', '--missing-ok'), clash };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -467,19 +491,56 @@ export function settled(jobs) {
   return passed('plan') && passed('build') && others.every(j => j.conclusion === 'success' || j.name === 'checks' && j.conclusion === 'skipped') ? 'success' : 'failure';
 }
 
+// A runner can spend its whole 15-minute budget in checkout (job 161975169422).
+// Only retry a single stranded worker. Never retry a test failure or a cancelled workflow.
+export function stalledCheckout(run, jobs) {
+  if (run.run_attempt !== 1 || !['failure', 'timed_out', null].includes(run.conclusion)) return;
+  if (!jobs.some(j => j.name === 'plan' && j.conclusion === 'success') || !jobs.some(j => j.name === 'verify')) return;
+  const rest = jobs.filter(j => j.name !== 'verify' && j.conclusion !== 'success' && !(j.name === 'checks' && j.conclusion === 'skipped'));
+  if (rest.length !== 1) return;
+  const [j] = rest;
+  if (!/^(build|checks \(.+\))$/.test(j.name) || !['cancelled', 'timed_out'].includes(j.conclusion)) return;
+  if (!(Date.parse(j.completed_at) - Date.parse(j.started_at) >= 15 * 60e3)) return;
+  if (j.steps?.some(s => /^Run actions\/checkout@/.test(s.name) && ['cancelled', 'timed_out'].includes(s.conclusion)) &&
+      j.steps.some(s => s.name === 'Run ./.github/actions/verify' && s.conclusion === 'skipped')) return j.id;
+}
+
 // Start a workflow on one commit and wait for its result. When somebody aboard leaves, nothing can land from it any more,
 // so it is stopped and the others ride again at once.
 async function dispatch(workflow, branch, commit, aboard, lost = () => false) {
   git('push', '--quiet', '--force', 'origin', commit + ':refs/heads/' + branch);
   api(`actions/workflows/${workflow}/dispatches`, '-X', 'POST', '-f', 'ref=' + branch);
-  const end = Date.now() + 40 * 60e3;
-  for (let i = 1; Date.now() < end; i++) {
+  // Only the time in which its jobs run counts. On a busy day they wait an hour for a runner, and giving up then lost the group.
+  const end = Date.now() + 3 * 3600e3;
+  let jobs = [], ran = 0, retry;
+  for (let i = 1; ran < 40 * 60e3 && Date.now() < end; i++) {
     await wait(15e3);
+    if (jobs.some(j => j.status === 'in_progress')) ran += 15e3;
     publish(false);
-    const run = api(`actions/workflows/${workflow}/runs?event=workflow_dispatch&head_sha=${commit}&per_page=5`).workflow_runs[0];
-    if (run?.status === 'completed') return run;
-    const early = run && i % 2 === 0 && settled(api(`actions/runs/${run.id}/jobs?per_page=100`).jobs);
-    if (early) return { ...run, conclusion: early };
+    const run = retry ? api(`actions/runs/${retry.id}`) :
+      api(`actions/workflows/${workflow}/runs?event=workflow_dispatch&head_sha=${commit}&per_page=5`).workflow_runs[0];
+    // GitHub can still return the old attempt just after accepting the rerun.
+    if (retry && !(run.run_attempt >= 2)) {
+      if (i % 4 === 0 && (lost() || left(aboard, labelled()).length)) return { ...retry, conclusion: 'cancelled' };
+      continue;
+    }
+    const done = run?.status === 'completed';
+    const candidate = workflow === 'checks.yml' && !retry && run?.run_attempt === 1;
+    if (done && (!candidate || !['failure', 'timed_out'].includes(run.conclusion))) return run;
+    if (run && (done || i % 2 === 0)) jobs = api(`actions/runs/${run.id}/jobs?per_page=100`).jobs;
+    const early = !retry && run && i % 2 === 0 && settled(jobs);
+    const worker = candidate && (done || early === 'failure') && stalledCheckout(run, jobs);
+    if (done) {
+      if (!worker || lost() || left(aboard, labelled()).length) return run;
+      try {
+        api(`actions/jobs/${worker}/rerun`, '-X', 'POST');
+      } catch { return run; }
+      say(`Retrying checkout on job ${worker} and its dependent verify job: ${run.html_url}`);
+      retry = run;
+      jobs = [];
+      continue;
+    }
+    if (early && !worker) return { ...run, conclusion: early };
     const gone = run && i % 4 === 0 ? left(aboard, labelled()) : []; // once a minute, the hourly number of requests is limited
     if (gone.length || lost()) {
       say(gone.length ? gone.map(n => '#' + n).join(', ') + ' left during the checks. The others ride again.' : 'The group ahead did not land. Everyone rides again: ' + aboard.map(p => '#' + p.number).join(', '));
@@ -487,7 +548,7 @@ async function dispatch(workflow, branch, commit, aboard, lost = () => false) {
       return { ...run, conclusion: 'cancelled', gone };
     }
   }
-  throw new Error('The checks did not finish in 40 minutes: ' + branch);
+  throw new Error('The checks ran for 40 minutes or waited for 3 hours: ' + branch);
 }
 
 // Did this group fail to land, or will it?

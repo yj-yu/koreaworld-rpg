@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { heroLandmarkExclusion } from '../src/districts.js';
+import { pip } from '../src/street-props.js';
 import { validateBytes } from 'gltf-validator';
 import { checkGlbStats, inspectGlb } from '../public/contribute/asset-checks.mjs';
 import { bespokeSites, BESPOKE_DIR } from '../scripts/lib/bespoke-sites.mjs';
@@ -11,6 +13,22 @@ const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const world = read('public/data/world-static.json'), marks = read('public/data/landmarks-meta.json'), en = read('public/i18n/en.json');
 const atlas = read('public/data/korea-atlas.json');
 const { circles } = read('public/data/landmark-tree-clear.json');
+// Centres found by scripts/audit-landmark-yards.mjs on the released map.
+// They lie beyond the capped tree circle. Check the edge street as
+// well as the mask on both wings.
+const origin = read('public/chunks/manifest.json').origin;
+for (const [id, inside, outside] of [
+  ['terminal-cheonan', [[-112.98, -11.31], [88, -4.48], [-26.81, 55.22], [48.4, 43.56], [100.98, -31.47], [113.19, 5.23]], [22, 65]],
+  ['terminal-cheongju', [[-69.39, 102.44], [-76.45, 119.65]], [64, 0]],
+  ['terminal-daejeon', [[-98.84, 27.65], [12.39, -93.82], [-6.59, 98.70]], [109, 0]],
+]) {
+  const h = world.heroLandmarks.find(e => e.id === id);
+  const { x, z, poly } = heroLandmarkExclusion(h, lon => (lon - origin.lon) * origin.kx, lat => (origin.lat - lat) * origin.kz);
+  assert.ok(h.excludeYards && poly, id + ': keep procedural yards off the building');
+  for (const [u, v] of inside) assert.ok(pip(x + u, z + v, poly), id + ': exposed hall at ' + [u, v]);
+  assert.ok(!pip(x + outside[0], z + outside[1], poly), id + ': oversized yard exclusion');
+}
+
 const sites = bespokeSites(), seen = new Set();
 for (const { file, hero, demY, meta, farShapes, treeClear, moreTrees = [], pads = [], i18n } of sites) {
   const id = hero.id;

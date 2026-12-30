@@ -1,6 +1,8 @@
 // Banpo Hangang Park: what stands there (public/nature/banpo.js) and what a visitor does there (public/sights/banpo.js). Run: node tests/sights-banpo.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { personDouble, rigs } from './helpers/person-double.mjs';
 import { sculpt } from '../public/nature/kit.js';
 import { strip } from '../public/nature/index.js';
 import * as N from '../public/nature/banpo.js';
@@ -54,6 +56,73 @@ const { hypot, sin, cos, atan2, PI } = Math, at = (mo, d) => Date.UTC(2026, mo -
   const M = await S.create(ctx); M.act.force({ now: at(12, 24), hour: 20 }); M.tick(.6, pos); assert.equal(kids.size, 1); const out = []; M.near(pos.x, pos.z, out); const c = out.find(o => /루돌프/.test(o.label)); assert.ok(c); await c.run(); assert.equal(won, 5000); assert.ok(M.ride && st.seat);
   for (let i = 0; i < 100; i++) assert.equal(st.seat(.05), true); assert.ok(hypot(pos.x - 1416.6, pos.z - 6069.5) > 8, 'the boat moves'); const mine = []; M.near(pos.x, pos.z, mine); assert.equal(mine.length, 1); mine[0].run(); assert.ok(!M.ride && !st.seat && st.camDist === 7); assert.deepEqual([pos.x, pos.z], [1423, 6072]);
   await M.act.board(); assert.ok(!M.ride, 'no money, no trip'); M.act.force({ now: at(12, 24), hour: 9 }); won = 1e6; await M.act.board(); assert.ok(!M.ride && won === 1e6, 'closed in the morning'); M.leave(); assert.equal(kids.size, 0);
+  // An ordinary tour and the winter boat use the same helm. Drive the live
+  // seat with each of the clips that used to leave a hand under the chin.
+  g.THREE = THREE;
+  ctx.scene = new THREE.Scene();
+  const trip = await S.create(ctx), inverse = new THREE.Matrix4();
+  for (const [rig, scale, seed, mo] of [['man', 1, 2166136261, 7], ['woman', .94, 14, 12], ['heavy man in a puffer', 1.11, 1, 12], ['child', 1, 4, 7]]) {
+    const actor = personDouble({ body: rig === 'woman' ? 'f' : 'm' }, { rig, scale, seed });
+    g.getPerson = () => actor.obj;
+    const atJoint = n => actor.joints[n].getWorldPosition(new THREE.Vector3()).applyMatrix4(inverse);
+    // Recover the grasp centre from the original rest pose, in wrist coordinates.
+    const hand = (side, k) => {
+      const { bones, marks } = rigs[rig], bone = n => bones[n + '.' + side];
+      const p = n => new THREE.Vector3(...bone(n).p);
+      const along = p('Middle2').sub(p('Wrist')), normal = along.clone().cross(p('Index2').sub(p('Pinky2'))).normalize();
+      const grip = along.multiplyScalar(.98).addScaledVector(normal, k * .03 * marks.size).applyQuaternion(new THREE.Quaternion(...bone('Wrist').q).invert());
+      return actor.joints['Wrist.' + side].localToWorld(grip).applyMatrix4(inverse);
+    };
+    trip.act.force({ now: at(mo, 24), hour: 20 });
+    trip.tick(.6, pos);
+    await trip.act.board();
+    const job = st.seat.doing;
+    assert.equal(job.do, 'steer');
+    const { mesh } = trip, p = mesh.geometry.attributes.position, { wheel } = S.shape(sculpt(), mo === 12);
+    const centre = p.getX(wheel);
+    for (let i = 0; i < wheel; i++) {
+      if (Math.abs(p.getX(i)) >= .6 || p.getY(i) < 1.1 || p.getY(i) > 1.79) continue;
+      assert.ok(p.getZ(i) < -1.4 || p.getZ(i) > -.9, 'open footwell in front of the seat');
+    }
+    let last = null;
+    for (const key of ['', 'KeyA', 'KeyD']) {
+      g.keys.clear();
+      g.keys.add('KeyW');
+      if (key) g.keys.add(key);
+      for (let i = 0; i < (key ? 45 : 121); i++) {
+        assert.equal(st.seat(1 / 30), true);
+        actor.acts.start(job.do, { arg: job.arg });
+        actor.step(1 / 30, 0, null, { sit: true, st: { seatHeight: job.sit } });
+      }
+      mesh.updateMatrixWorld();
+      inverse.copy(mesh.matrixWorld).invert();
+      const hands = [hand('L', 1), hand('R', -1)];
+      for (const [i, side] of ['L', 'R'].entries()) {
+        const { x, y, z } = hands[i], dy = y - 1.886, dz = z + .84;
+        assert.ok(Math.abs(hypot(x + .28, dy, dz) - .184) < .003 && Math.abs(dz - dy * .04 / .18) < .003, rig + ' grasps the tilted rim');
+        const knee = atJoint('LowerLeg.' + side), toe = atJoint('Toe.' + side);
+        assert.ok(knee.y < atJoint('Hips').y + .08 && knee.z < -.94, 'knees clear of the panel');
+        const height = toe.y - (.9936 + .0216 * (toe.z + 2.4));
+        assert.ok(height > .04 && height < .09 && toe.z < -.90, 'toe above the sloping deck');
+      }
+      const spoke = p.getX(wheel);
+      if (last != null) {
+        const sign = key === 'KeyA' ? -1 : 1;
+        assert.ok((hands[0].y - hands[1].y) * sign > .1 && (spoke - last) * sign > .005, 'hands and spoke turn together');
+      }
+      last = spoke;
+    }
+    g.keys.clear();
+    trip.act.ashore(false);
+    assert.equal(st.seat, null);
+    assert.equal(p.getX(wheel), centre, 'wheel centred on return');
+    actor.acts.stop(job.do);
+    for (let i = 0; i < 20; i++) actor.step(1 / 30);
+    assert.equal(actor.acts.active().length, 0);
+    actor.dispose();
+  }
+  trip.dispose();
+  assert.equal(ctx.scene.children.length, 0);
 }
 const dict = JSON.parse(readFileSync(new URL('../public/i18n/en.json', import.meta.url), 'utf8')); if (!('🔁 반환점! 이제 남쪽으로 돌아가세요.' in dict)) console.log('note: English of /tmp/i18n/banpo.json not merged yet');
 console.log('[PASS] sights-banpo');

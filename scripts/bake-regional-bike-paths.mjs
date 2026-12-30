@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
+import { attachCycleAccess } from './regional-amenities/cycle-access.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'public/traffic-ext/bike-paths.json');
@@ -123,6 +124,7 @@ for (const R of RIVERS) {
   rivers.push({ id: R.id, name: R.name, city: R.city, paths });
 }
 if (process.argv.includes('--raw')) { process.stdout.write('\nRAW ' + JSON.stringify(RAW) + '\n'); process.exit(0); }
+attachCycleAccess(rivers, O);
 const out = JSON.stringify({ version: 1, estimated: true, source: 'scripts/bake-regional-bike-paths.mjs: river centrelines traced through ESA WorldCover 2021 water cells (public/korea/lc_*.bin, CC BY 4.0), bank paths at half width + 18 m on land; estimated line, not surveyed', rivers }) + '\n';
 if (process.argv.includes('--check')) {
   const same = fs.existsSync(OUT) && fs.readFileSync(OUT, 'utf8') === out;

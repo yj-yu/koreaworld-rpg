@@ -8,6 +8,7 @@ import { createStreetEvents, respond } from './street-events.js';
 import { brave, BACK, RUN, ENOUGH, GUARD } from './street-reacts.js';
 import { LAND, LENGTH } from '../people/fight-moves.js';
 import { ADULT, REACH, noWall } from '../life/blow.js';
+import { gather, apply, release } from './anybody.js';
 const { min, max, abs, sin, cos, atan2, hypot, PI } = Math;
 const cl = (x, a, b) => x < a ? a : x > b ? b : x, wrap = r => atan2(sin(r), cos(r));
 
@@ -19,25 +20,28 @@ const SAY = {
   sit: ['아, 발 밟았어요.', '어머, 깜짝이야.', '좀 조심해 주세요.'],
   again: ['자꾸 왜 밀어요?', '그만 좀 미세요!', '일부러 그러시는 거예요?'],
   sorry: ['앗, 죄송합니다.', '잠시만 지나갈게요.'],
-  run: { bus: ['버스에서 뛰면 위험해요!', '넘어져요, 손잡이 잡으세요.'], train: ['지하철에서 왜 뛰어다녀요?', '뛰지 마세요, 위험해요.'], station: ['많이 급하신가 봐.', '뛰지 마세요, 위험해요.'], shop: ['안에서 뛰지 마세요!', '아이고, 정신없어라.'], hall: ['안에서 뛰지 마세요!', '누가 저렇게 뛰어다녀?'] },
-  staffRun: { bus: '손님, 차 안에서 뛰지 마세요. 위험합니다!', shop: '손님, 매장에서는 뛰지 말아 주세요.', hall: '실내에서는 뛰지 말아 주세요.' },
+  run: { bus: ['버스에서 뛰면 위험해요!', '넘어져요, 손잡이 잡으세요.'], train: ['지하철에서 왜 뛰어다녀요?', '뛰지 마세요, 위험해요.'], station: ['많이 급하신가 봐.', '뛰지 마세요, 위험해요.'], shop: ['안에서 뛰지 마세요!', '아이고, 정신없어라.'], hall: ['안에서 뛰지 마세요!', '누가 저렇게 뛰어다녀?'], airport: ['비행기 시간 늦으셨나 봐.', '짐 조심하세요!'], home: ['집에서 뛰지 마!', '아래층에서 올라오겠다.'] },
+  staffRun: { bus: '손님, 차 안에서 뛰지 마세요. 위험합니다!', shop: '손님, 매장에서는 뛰지 말아 주세요.', hall: '실내에서는 뛰지 말아 주세요.', station: '고객님, 역 안에서는 뛰지 마세요!', train: '고객님, 열차 안에서는 뛰지 마세요!', airport: '고객님, 뛰지 마시고 천천히 가 주세요.' },
   fight: ['지금 뭐 하시는 거예요!', '그만하세요, 사람을 왜 때려요!', '누가 경찰 좀 불러요!', '어머, 어떡해. 싸움 났어.'],
-  staffFight: { bus: '그만하세요! 경찰에 신고합니다!', shop: '그만하세요! 경찰 부를 거예요!', hall: '그만하세요! 경찰 부를 거예요!' },
+  staffFight: { bus: '그만하세요! 경찰에 신고합니다!', shop: '그만하세요! 경찰 부를 거예요!', hall: '그만하세요! 경찰 부를 거예요!', station: '그만하세요! 역무실에 알리고 신고합니다!', train: '그만하세요! 열차 안 폭행은 바로 신고합니다!', airport: '그만하세요! 공항경찰 부릅니다!', stay: '그만하세요! 여기서 이러시면 안 됩니다!' },
+  driver: ['악! 운전 중이잖아요!', '이러면 다 죽어요! 차 세웁니다!', '때리지 마세요! 버스 세웁니다!'],
+  family: ['왜 이래? 아파!', '그만해! 도대체 왜 그래?', '무서워. 하지 마!'],
   down: ['괜찮으세요? 정신 차려 보세요!', '사람이 쓰러졌어요!', '세상에, 못 일어나나 봐.'],
 };
-const CALL = { bus: '여보세요, 112죠? 버스에서 사람을 때리고 있어요!', train: '여보세요, 112죠? 지하철에서 사람을 때리고 있어요!', station: '여보세요, 112죠? 지하철역에서 사람을 때리고 있어요!', shop: '여보세요, 112죠? 가게에서 사람을 때리고 있어요!', hall: '여보세요, 112죠? 건물 안에서 사람을 때리고 있어요!' };
-const HELP = { bus: '여보세요, 119죠? 버스에서 사람이 쓰러졌어요!', train: '여보세요, 119죠? 지하철에서 사람이 쓰러졌어요!', station: '여보세요, 119죠? 지하철역에 사람이 쓰러져 있어요!', shop: '여보세요, 119죠? 가게에 사람이 쓰러져 있어요!', hall: '여보세요, 119죠? 건물 안에 사람이 쓰러져 있어요!' };
-export const LINES = [SAY.bump, SAY.sit, SAY.again, SAY.sorry, SAY.fight, SAY.down, ...Object.values(SAY.run), Object.values(SAY.staffRun), Object.values(SAY.staffFight), Object.values(CALL), Object.values(HELP)].flat();
+const CALL = { bus: '여보세요, 112죠? 버스에서 사람을 때리고 있어요!', train: '여보세요, 112죠? 지하철에서 사람을 때리고 있어요!', station: '여보세요, 112죠? 지하철역에서 사람을 때리고 있어요!', shop: '여보세요, 112죠? 가게에서 사람을 때리고 있어요!', hall: '여보세요, 112죠? 건물 안에서 사람을 때리고 있어요!', airport: '여보세요, 112죠? 공항에서 사람을 때리고 있어요!', stay: '여보세요, 112죠? 여기서 사람을 때리고 있어요!', home: '여보세요, 112죠? 집에서 사람을 때리고 있어요!' };
+const HELP = { bus: '여보세요, 119죠? 버스에서 사람이 쓰러졌어요!', train: '여보세요, 119죠? 지하철에서 사람이 쓰러졌어요!', station: '여보세요, 119죠? 지하철역에 사람이 쓰러져 있어요!', shop: '여보세요, 119죠? 가게에 사람이 쓰러져 있어요!', hall: '여보세요, 119죠? 건물 안에 사람이 쓰러져 있어요!', airport: '여보세요, 119죠? 공항에 사람이 쓰러져 있어요!', stay: '여기 사람이 쓰러졌어요! 좀 도와주세요!', home: '여보세요, 119죠? 집에 사람이 쓰러졌어요!' };
+export const LINES = [SAY.bump, SAY.sit, SAY.again, SAY.sorry, SAY.fight, SAY.down, SAY.driver, SAY.family, ...Object.values(SAY.run), Object.values(SAY.staffRun), Object.values(SAY.staffFight), Object.values(CALL), Object.values(HELP)].flat();
 
-const COVER = { name: 'cover_head', hold: true, two: true, side: 'R', arg: {}, room: true }, FILM = { name: 'photo', hold: true, two: true, side: 'R', arg: {}, room: true }, PHONE = { name: 'call', hold: true, side: 'R', arg: {}, room: true };
+const COVER = { name: 'cover_head', hold: true, two: true, side: 'R', arg: {}, room: true }, BOWED = { ...COVER, arg: { sit: true } }, FILM = { name: 'photo', hold: true, two: true, side: 'R', arg: {}, room: true }, PHONE = { name: 'call', hold: true, side: 'R', arg: {}, room: true };
 const ageOf = a => +a.npc?.age || 40;
 const one = (seed, k) => { let h = Math.imul(seed ^ Math.imul(k * 101 + 7, 2654435761), 1597334677); h = Math.imul(h ^ h >>> 15, 2246822507); return ((h ^ h >>> 13) >>> 0) / 4294967296; };
 
 /** me(): the player { x, y, z, free: stands on their own feet with both hands free, speed: how fast they walk inside the place }.
  *  hp(), hurt(harm, nx, nz): the player's health and a blow to it. quiet(): seconds since the player's last punch.
+ *  bars(P, a): something solid stands between them, so they are out of reach (a cell).
  *  CA: life/casualties.js where an ambulance can come (the yard), else whoever is beaten down lies there.
  *  bubble(o, at): speech-bubble.js. deed(id, 'b' | 'x'): what this citizen will remember. thud(x, z): the sound of a bump */
-export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 99, bubble = () => {}, deed = () => {}, thud = () => {}, CA = null }) {
+export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 99, bubble = () => {}, deed = () => {}, thud = () => {}, CA = null, bars = () => false }) {
   const people = new Map(), voices = new Set(); let now = 0, kind = '', stamp = 0, rushed = 0, runSaid = -99, staffSaid = -99, fightSaid = -99, films = 0, bumped = [];
   const events = createStreetEvents(() => now);
 
@@ -73,8 +77,8 @@ export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 9
     if (!staff(r) && now - runSaid > 5 && one(r.a.hs0, 4 + (now | 0)) < .5) { runSaid = now; say(r, pick(SAY.run[kind] || SAY.run.hall, r)); }
   }
 
-  // ---- a fist lands: 'hit', 'down' or false. Nobody under 19 can be hit, and nobody at the wheel ----
-  const strikable = r => ageOf(r.a) >= ADULT && r.ph !== 'down' && !r.q.driver;
+  // ---- a fist lands: 'hit', 'down' or false. Only those under 19 cannot be hit. The driver of the bus can: they cover their head and brake (traffic-ext/bus-cabin.js reads q.held) ----
+  const strikable = r => ageOf(r.a) >= ADULT && r.ph !== 'down';
   function strike(q, harm, nx, nz) {
     const r = people.get(q); if (!r || !strikable(r)) return false; const a = r.a, P = me(); r.hp -= harm * (ageOf(a) >= 65 ? 1.3 : 1); r.hitAt = now; look(r, 6); if (r.call) r.call.on = false;
     const e = events.post('shock', a.x, a.z, { y: a._gy, who: 'fist-fight' });
@@ -85,10 +89,10 @@ export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 9
     knock(r, nx, nz, min(1, .3 + harm / 36)); if (standing(r)) push(r, nx, nz, .18, .5);
     if (r.ph === 'fight') { r.stun = .38; if (r.blow != null && !r.landed) { r.blow = null; a.act = GUARD; } }
     else if (r.ph !== 'cower') {
-      const up = standing(r) && !q.kid && brave(a.hs0, ageOf(a), a.b5) && hp() > FEEL.spare + 8; clear(r); r.ph = up ? 'fight' : 'cower'; r.at = now; q.held = true;
-      if (up) { r.stun = .45; r.beat = .4; r.blow = null; r.n = 0; r.limit = one(a.hs0, 22) < .5 ? 34 : 0; a.act = GUARD; } else { a.act = COVER; q.scared = true; }
-      say(r, pick(up ? BACK : RUN, r), 2.4);
-    } else if (now - r.until > 1.5) say(r, pick(RUN, r, 2 + (now | 0)), 2);
+      const home = kind === 'home', up = standing(r) && !q.kid && !q.driver && !home && brave(a.hs0, ageOf(a), a.b5) && hp() > FEEL.spare + 8; clear(r); r.ph = up ? 'fight' : 'cower'; r.at = now; q.held = true;
+      if (up) { r.stun = .45; r.beat = .4; r.blow = null; r.n = 0; r.limit = one(a.hs0, 22) < .5 ? 34 : 0; a.act = GUARD; } else { a.act = a.sit ? BOWED : COVER; q.scared = true; }
+      say(r, pick(up ? BACK : q.driver ? SAY.driver : home ? SAY.family : RUN, r), 2.4);
+    } else if (now - r.until > 1.5) say(r, pick(q.driver ? SAY.driver : kind === 'home' ? SAY.family : RUN, r, 2 + (now | 0)), 2);
     crowd(r, e, false); return 'hit';
   }
   // Everybody else in the place: look, draw back, film. Decided by the same rule as in the street, but a room is small: whoever is near looks at least
@@ -145,7 +149,7 @@ export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 9
   }
 
   const api = {
-    /** place: 'bus' | 'train' | 'station' | 'shop' | 'hall'. pairs: [q, a, q, a, ...], everybody drawn this frame */
+    /** place: 'bus' | 'train' | 'station' | 'shop' | 'hall' | 'airport' | 'stay' (emergency room, police station) | 'home'. pairs: [q, a, q, a, ...], everybody drawn this frame */
     step(dt, place, pairs) {
       if (place !== kind) { api.end(); kind = place; } dt = min(dt, .1); now += dt; stamp++; const P = me();
       for (let i = 0; i < pairs.length; i += 2) { const q = pairs[i]; let r = people.get(q); if (!r) people.set(q, r = { q, a: pairs[i + 1], hp: 100, d: 0, stamp: -9, hitAt: -99, bumpAt: -99, bumps: 0, ranAt: -99, look: -1, until: -1, say: '', voice: {}, ph: '', at: 0, ox: 0, oz: 0, px: 0, pz: 0, pushed: -1, x: 0, z: 0, yaw: 0, turn: 0, head: 0, seen: -1 }); r.a = pairs[i + 1]; one_(r, dt, P); }
@@ -157,7 +161,7 @@ export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 9
     end() { for (const r of [...people.values()]) { if (r.say) hush(r); clear(r); if (r.ca) CA.drop(r.ca.key); if (r.away) r.a.ab = 0; r.q.lifted = false; } people.clear(); events.clear(); kind = ''; api.help?.end(); films = rushed = 0; bumped = []; },
     get kind() { return kind; }, people,
     /** what life/fight.js can hit */
-    strikables() { const L = [], P = me(); for (const r of people.values()) if (r.stamp === stamp && !apart(r) && strikable(r) && r.d < 4) L.push({ ref: r.q, kind: 'citizen', x: r.a.x, y: r.a._gy, z: r.a.z, hit: (h, x, z) => strike(r.q, h, x, z) }); if (api.help) L.push(...api.help.strikables()); return L; },
+    strikables() { const L = [], P = me(); for (const r of people.values()) if (r.stamp === stamp && !apart(r) && strikable(r) && r.d < 4 && !bars(P, r.a)) L.push({ ref: r.q, kind: 'citizen', grave: !!r.q.driver, x: r.a.x, y: r.a._gy, z: r.a.z, hit: (h, x, z) => strike(r.q, h, x, z) }); if (api.help) L.push(...api.help.strikables()); return L; },
     says: q => !!people.get(q)?.say, spare: FEEL.spare, tell: (r, line, s) => say(r, line, s),
     /** somebody here rings 119 for r, who lies on the floor (room-help.js) -> { done() }, or null while nobody can */
     ring(r) {
@@ -192,14 +196,17 @@ export function createRoom({ me, hp = () => 100, hurt = () => 0, quiet = () => 9
 export function createRoomHost({ st, CA, G = () => globalThis.__game, bubble, deed, witness, find }) {
   const P = { x: 0, y: 0, z: 0, free: false, speed: 0 }; let bus = null, bx = 0, bz = 0;
   // on their own feet: not in a chair, a lift or a driver's cab, not lying down, no window open
+  const staying = () => !!st.stay?.crew && !st.stay.pose && !st.stay.led, inAir = () => !!st.hallEye && st.mode === 'walk' && !!G()?.streamer?.collider?.airport?.inside;
   const onFeet = () => {
-    if (st.mode !== 'walk' || st.stay || CA.of('player') || globalThis.document?.body.classList.contains('ui-modal')) return false;
+    if (st.mode !== 'walk' || CA.of('player') || globalThis.document?.body.classList.contains('ui-modal')) return false;
+    if (st.stay) return staying(); // on their own feet in an emergency room or a police station, not in bed and not led along
     const t = st.metro; if (t) return !(t.ride ? t.ride.seated || t.ride.cab || !t.ride.inside : t.lift || t.cross || t.alighting);
-    return bus ? !bus.spot?.seated : !!st.seat?.walks?.();
+    return bus ? !bus.spot?.seated : st.seat ? !!st.seat.walks?.() : inAir();
   };
   const room = createRoom({
     me: () => P, hp: () => CA.hp('player'), quiet: () => globalThis.__koopFight?.since ?? 99, hurt: (h, x, z) => globalThis.__koopFight?.hurt(h, x, z, { blunt: 0 }), bubble, deed,
     thud: (x, z, v) => globalThis.__koopSfx?.impact?.('person', min(3, v * .6), x, z),
+    bars: (P, a) => !!st.stay?.barred?.(P, a),
   });
   // People a street module keeps in place out of doors: sellers at their stalls, the queue of a shop, an audience (collider.outdoorVisitors)
   const Y = { x: 0, y: 0, z: 0, free: false, speed: 0 }, yard = room.yard = createRoom({
@@ -210,14 +217,14 @@ export function createRoomHost({ st, CA, G = () => globalThis.__game, bubble, de
   function outside(dt, pairs) {
     if (!pairs.length) { if (yard.kind) yard.end(); return; }
     Y.x = st.pos.x; Y.y = st.pos.y; Y.z = st.pos.z; Y.speed = G()?.cj?.pace || 0;
-    Y.free = st.mode === 'walk' && !st.stay && !st.seat && !st.metro && !CA.of('player') && !globalThis.document?.body.classList.contains('ui-modal'); yard.step(dt, 'yard', pairs);
+    Y.free = st.mode === 'walk' && !st.stay && (!st.seat || !!st.seat.walks?.()) && !st.metro && !CA.of('player') && !globalThis.document?.body.classList.contains('ui-modal'); yard.step(dt, 'yard', pairs);
   }
   // Paramedics and the police come in (room-help.js), loaded the first time somebody lies on the floor or the player is wanted inside
   let asked = null, placed = '', came = 0; const wantedIn = () => (G()?.traffic?.wanted?.level || 0) > 0;
   function help(dt, place) {
     // the stars they came in with: help is loaded only once there is a reason, so it may miss the moment
     if (place !== placed) { placed = place; came = G()?.traffic?.wanted?.level || 0; }
-    if (room.help) return room.help.step(dt, place, () => (st.metro || bus || st.seat)?.indoor?.() || null, came);
+    if (room.help) return room.help.step(dt, place, () => (place === 'airport' ? G()?.streamer?.collider?.airport : st.metro || bus || st.stay || st.seat)?.indoor?.() || null, came);
     if (asked || !G()?.THREE || !wantedIn() && ![...room.people.values()].some(r => r.ph === 'down')) return;
     asked = import('./room-help.js').then(m => { globalThis.__koopRoomHelp = room.help = m.createHelp({ room, st, P: () => P, G }); }).catch(e => console.warn('[room-help]', e));
   }
@@ -225,12 +232,17 @@ export function createRoomHost({ st, CA, G = () => globalThis.__game, bubble, de
   /** metro: the visitors of a station or a train. indoors: a room that is all there is to see (shop, hall). Neither: the street, or a bus on it */
   room.frame = (dt, metro, indoors, pairs, open = false) => {
     const g = G(), trip = g?.traffic?.busTrip, was = bus; bus = !metro && !indoors && trip?.cabinInside && trip.spot ? trip : null;
-    const place = metro ? st.metro?.ride ? 'train' : 'station' : bus ? 'bus' : indoors && pairs.length && pairs[0].inside !== 'home' ? st.home ? 'hall' : 'shop' : '';
+    const homely = pairs[0]?.inside === 'home', place = metro ? st.metro?.ride ? 'train' : 'station' : bus ? 'bus' : st.stay?.crew ? 'stay' : homely ? 'home' : pairs.length && (indoors || st.home && st.seat?.walks) ? st.home ? 'hall' : 'shop' : inAir() && pairs.length ? 'airport' : '';
+    // and everybody made one by one who stands here: npc/anybody.js. A bus, a train and a home hold only their own
+    const others = !metro && !bus && !homely && !!st.pos; if (others) gather(pairs, st.pos, dt); else release();
+    try { frame(dt, place, was, g, pairs, open || others && !indoors); } finally { if (others) apply(); }
+  };
+  function frame(dt, place, was, g, pairs, open) {
     if (!place) { placed = ''; if (room.kind) room.end(); if (room.help?.busy) room.help.street(dt); if (open) outside(dt, pairs); else if (yard.kind) yard.end(); return; }
     if (yard.kind) yard.end();
     P.x = st.pos.x; P.y = st.pos.y; P.z = st.pos.z; P.free = onFeet();
     if (bus) { const { x, z } = bus.spot; P.speed = was === bus && dt > 0 ? P.speed + (hypot(x - bx, z - bz) / dt - P.speed) * min(1, dt * 12) : 0; bx = x; bz = z; } else P.speed = g?.cj?.pace || 0;
     room.step(dt, place, pairs); help(dt, place); witness.watch(call);
-  };
+  }
   return room;
 }

@@ -98,7 +98,61 @@ setFleetSpecs(Object.values(spec)); await loadFleetPack('models/fleet-pack.fmb')
 const car = { pos: new T.Vector3(), yaw: 0 };
 const st = { mode:'drive', pos:new T.Vector3(), car, camYaw:0, camPitch:0 };
 let land = () => 0;
-const fleet = createFleetManager({ scene: new T.Scene(), st, coll: { push: () => null }, heightAt: (x, z) => land(x, z), clampWorld: () => {} });
+const coll = { push: () => null };
+const fleet = createFleetManager({ scene: new T.Scene(), st, coll, heightAt: (x, z) => land(x, z), clampWorld: () => {} });
+// A failed speculative download in the terminal must not turn the render
+// loop into a retry loop. A passenger boarding during cooldown still loads.
+{
+  const { fetch, performance, setTimeout, clearTimeout } = globalThis;
+  const frame = () => fleet.update(1 / 60, new Set(), new T.Vector3());
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  let now = 0, requests = 0, cancelled = 0, timeout, signal;
+  const timers = new Set();
+  st.mode = 'walk';
+  coll.airport = { inside: true, pushback: () => false };
+  try {
+    globalThis.performance = { now: () => now };
+    globalThis.setTimeout = (fn, ms, ...args) => {
+      if (ms !== 15000) return setTimeout(fn, ms, ...args);
+      timers.add(fn);
+      return timeout = fn;
+    };
+    globalThis.clearTimeout = id => { if (!timers.delete(id)) clearTimeout(id); };
+    globalThis.fetch = async (url, options) => {
+      if (!String(url).endsWith('/airliner.bin')) return fetch(url, options);
+      requests++;
+      if (requests === 1) return new Response(new ReadableStream({
+        cancel() { cancelled++; }
+      }), { status: 503 });
+      signal = options.signal;
+      return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    };
+    frame();
+    await settle();
+    assert.equal(timers.size, 0);
+    assert.equal(cancelled, 1, "release the stalled error body before the next frame");
+    for (now = 1; now < 5000; now += 16) { frame(); await settle(); }
+    assert.equal(requests, 1);
+    coll.airport.inside = false;
+    frame();
+    assert.equal(requests, 1);
+    coll.airport.inside = true;
+    frame();
+    frame();
+    assert.equal(requests, 2);
+    assert.equal(timers.size, 1);
+    timeout();
+    await settle();
+    assert.ok(signal.aborted);
+    assert.equal(timers.size, 0);
+    frame();
+    assert.equal(requests, 2);
+  } finally {
+    Object.assign(globalThis, { fetch, performance, setTimeout, clearTimeout });
+    delete coll.airport;
+    st.mode = 'drive';
+  }
+}
 fleet.selectVehicle('airliner', true);
 assert.ok(fleet.isAircraft && fleet.currentSpec.kind === 'plane');
 const run = (s, ...keys) => { for (let i = 0; i < s * 60; i++) { fleet.update(1 / 60, new Set(keys), new T.Vector3()); assert.ok([car.speed, car.yaw, car.pitch, car.roll, ...car.pos].every(Number.isFinite)); } };

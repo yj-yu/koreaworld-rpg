@@ -173,6 +173,8 @@ class Engine:
                 t = self.brain.table(self.context(day))
             else:
                 t = np.stack([self.brain.table(c) for c in self.contexts(day)])
+            if self.schedule is not None and self.schedule.visit_mix:
+                t = self.schedule.adjust_visits(day, t)
             t = self.B.asarray(t)
             self._tables[day] = t
         return t

@@ -18,6 +18,7 @@ import { keepClear } from '../app-ext/keep-clear.js';
 import { hash, isBldg, parkedIn, segGridSteps, swapExtra } from './alley-life.js';
 import { wallReader } from './house-gates.js';
 import { beforeShop, keepsWay, seedOf, shopStrips, warm } from './parking-towers.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 export const FLOOR = 10000, SHARE = .7, KINDS = 6, APART = 90;
 const { PI, sin, cos, hypot, abs, min, max, floor, atan2 } = Math;
@@ -66,8 +67,15 @@ function bed(k, w, seed) {
   for (const s of [-1, 1]) { k.box(s > 0 ? a - t : -a, s > 0 ? a : -a + t, -.35, h, -a, a, STONE, 'b'); k.box(-a + t, a - t, -.35, h, s > 0 ? a - t : -a, s > 0 ? a : -a + t, STONE, 'blr'); }
   k.box(-a + t, a - t, h - .08, h - .06, -a + t, a - t, SOIL, 'lrbfk');
   if (!k.lv) return;
-  const r = rng(seed), n = 5, e = a - t - .24;
-  for (let i = 0; i < n * 4; i++) { const u = (i % n / (n - 1) * 2 - 1) * e * .8, q = i / n | 0, v = q & 1 ? e : -e; shrubby(k, q < 2 ? u : v, h - .1, q < 2 ? v : u, .27, .36 + r() * .07, .27, k.lv > 1 ? 60 : 24, k.lv > 1 ? .062 : .1, shade(BOX, 2.1), seed + i, { n: 5, m: 2 }); }
+  // Shared canopy at the corners. Stagger the centres and crown heights
+  // so that neither the soil nor the rim cuts a ruler-straight hedge.
+  const r = rng(seed), n = 5, e = a - t - .265;
+  for (let i = 0; i < n * 4; i++) {
+    const u = (i % n / n * 2 - 1) * e, v = e + .035 * (r() - .5);
+    const side = i / n | 0, x = [u, v, -u, -v][side], z = [-v, u, v, -u][side];
+    shrubby(k, x, h - .08, z, .321, .4 + r() * .083, .321, k.lv > 1 ? 74 : 24,
+      k.lv > 1 ? .064 : .091, shade(BOX, 1.85 + .64 * r()), seed + i, { n: k.lv > 1 ? 6 : 5, m: k.lv > 1 ? 3 : 2, clipped: true });
+  }
 }
 
 const WOOD = [[.2, .115, .06], [.23, .135, .072], [.18, .1, .052]];
@@ -98,7 +106,21 @@ export function work(k, { kind, part }) {
   if (kind === 0) {
     if (low) { bed(k, 3, 11); base(k, .9, .62); }
     if (!top) return;
-    k.at(0, 2.02, 0, k => bar(k, t => { const a = -PI * .4 + t * PI * 1.72; return [cos(a) * 1.32, sin(a) * 1.32, (t - .5) * .7]; }, t => .05 + .15 * sin(PI * min(1, t * 1.02)) ** .8, n, m, STEEL), { ry: .35 });
+    const arc = t => {
+      const a = -PI * .4 + t * PI * 1.72;
+      return [cos(a) * 1.32, 2.02 + sin(a) * 1.32, (t - .5) * .7];
+    };
+    k.at(0, 0, 0, k => {
+      bar(k, arc, t => .05 + .15 * sin(PI * min(1, t * 1.02)) ** .8, n, m - 2, STEEL);
+      // Pin both open ends into the stone. Start inside the plinth and
+      // overlap the end caps so that the joints stay closed at every LOD.
+      for (const end of [0, 1]) {
+        const [x,y,z] = arc(end), a = x * .46, b = z * .46;
+        const pin = t => [a + (x-a)*t, .59 + (y-.59)*t, b + (z-b)*t];
+        bar(k, pin, () => .037, [4, 6, 8][lv], 1, STEEL);
+        if (lv === 2) k.box(a-.072,a+.072,.619,.642,b-.072,b+.072,BRONZE,'b');
+      }
+    }, { ry: .35 });
   } else if (kind === 1) {
     if (low) { base(k, 1.7, .3); }
     if (!top) return;
@@ -154,7 +176,13 @@ export const artLater = (THREE, kind, lv) => making[kind + '-' + lv] ||= (async 
 // Polished metal: normals of a quarter length (parked-scooter.js sharedPaint)
 function polish(g) {
   const c = g.attributes.color.array, n = g.attributes.normal.array;
-  for (let i = 0; i < c.length; i += 3) if ([STEEL, BRONZE, BRONZE2].some(m => m.every((v, j) => abs(v - c[i + j]) < 1e-3))) for (let j = 0; j < 3; j++) n[i + j] *= .5;
+  // Shared street paint uses half normals. Restore unit length on
+  // foliage only so green painted props don't acquire leaves.
+  for (let i = 0; i < c.length; i += 3) {
+    const leaf = c[i+1] > c[i]*1.1 && c[i+1] > c[i+2]*2;
+    const scale = leaf ? 2 : [STEEL, BRONZE, BRONZE2].some(m => m.every((v, j) => abs(v - c[i + j]) < 1e-3)) ? .5 : 1;
+    for (let j = 0; j < 3; j++) n[i + j] *= scale;
+  }
   return g;
 }
 
@@ -301,12 +329,12 @@ export function createBuildingArt({ THREE }, scene, relief) {
     work: for (const t of tiles.values()) while (t.job) {
       const r = t.job.next();
       if (r.done) { t.job = null; t.list = r.value; changed = true; }
-      if (performance.now() - t0 > 1) { if (t.job) again = setTimeout(pump, 30); break work; }
+      if (performance.now() - t0 > 1) { if (t.job) again = nextTurn(pump); break work; }
     }
     const next = Math.round(P.x / 16) + ',' + Math.round(P.z / 16);
     if (changed || waiting || next !== key) { key = next; draw(P.x, P.z); }
     stats.ms = max(stats.ms, performance.now() - t0);
   }
   const timer = setInterval(() => { if (!again) pump(); }, 900);
-  return { dispose() { dead = true; clearInterval(timer); clearTimeout(again); tiles.clear(); owner?.removeExtra(solid); for (const r of rows) if (r) { r.lv.dispose(); r.mesh.removeFromParent(); r.mesh.dispose(); } delete scene.userData.buildingArt; } };
+  return { dispose() { dead = true; clearInterval(timer); dropTurn(again); tiles.clear(); owner?.removeExtra(solid); for (const r of rows) if (r) { r.lv.dispose(); r.mesh.removeFromParent(); r.mesh.dispose(); } delete scene.userData.buildingArt; } };
 }

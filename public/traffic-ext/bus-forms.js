@@ -10,6 +10,8 @@ export const FORMS = {
   metro: { name: 'metrocoach', len: 11.88, at: [3.63, 1.42, 2.865, 2.945, 1.275, 1.02], gates: [[4.68, 5.42]], top: 2.3 },
   double: { name: 'doublecoach', len: 12.99, at: [3.65, 1.54, 2.355, 2.38, 1.41, .72], gates: [[4.80, 5.905], [-.43, .835]], top: 2.12 },
   village: { name: 'villageBus', len: 9.045, at: [1.80, 1.55, 2.615, 2.66, 1.06, 1.02], gates: [[2.92, 3.69], [-.62, .38]], top: 2.3 },
+  // 노선 없는 경찰 기동대 버스(riot-bus.js가 부른다): 고속버스 차체, 문 하나. route: false면 행선 LED와 옆 번호를 그리지 않는다
+  police: { name: 'policecoach', len: 11.88, at: [3.63, 1.42, 2.865, 2.945, 1.275, 1.02], gates: [[4.68, 5.42]], top: 2.3, route: false },
 };
 // 2층버스가 다니는 노선: 경기버스정보(gbis.go.kr) 2층버스 목록, 2026-12-25에 읽은 것. 한 노선에서 2층버스가 차지하는 몫은 목록에 없어 절반으로 둔다(추정)
 const DECKS = Object.fromEntries(Object.entries({
@@ -83,8 +85,8 @@ export function createBusForms({ THREE, buses, base, makeIM, material, geo, pack
       const p = await geo(kind), shapes = [], turn = () => globalThis.__koopWork?.turn?.() ?? new Promise(ok => setTimeout(ok, 0));
       for (const [k, tag] of [['near', ''], ['std', '-std'], ['far', '-far']]) {
         await turn();
-        const g = p.getGeo(p.models[k]); S.fit ||= hull(g); g.busRows = [0, MAX]; g.busAt = F.at; g.cabOf = shapes[0]?.g;
-        shapes.push({ g, tag, mat: material(g, 'traffic-' + F.name) });
+        const g = p.getGeo(p.models[k]); S.fit ||= hull(g); g.busRows = F.route === false ? [0, 0] : [0, MAX]; g.busAt = F.at; g.cabOf = shapes[0]?.g;
+        shapes.push({ g, tag, mat: material(g, 'traffic-' + F.name, tag === '-far') });
       }
       await turn();
       let t = performance.now();
@@ -120,6 +122,8 @@ export function createBusForms({ THREE, buses, base, makeIM, material, geo, pack
   for (const a of buses) if (a.active && a.edge) dress(a, !a.edge.kr); // 이 모듈이 오기 전에 나온 버스
   return {
     dress, paint, sets,
+    /** 노선이 없는 차에 모델을 입힌다. 파일을 받는 동안은 false이고, 입혔으면 true */
+    hire(a, kind) { if (sets.get(kind)?.ready) return wear(a, kind), true; if (!sets.has(kind) && !(performance.now() < late.get(kind))) load(kind); return false; },
     /** 노선을 놓을 때 부른다(bus-service.js의 지나감들): 둘레에 있는 종류의 모델을 미리 받는다 */
     expect(passes) { for (const k of new Set(passes.flatMap(p => [formFor(p.r, 0), formFor(p.r, 1)]))) if (k && !sets.has(k) && !(performance.now() < late.get(k))) load(k); },
     /** 한 묶음에서 이 모델로 그릴 칸 i 를 적는다. 거리 제곱 e */

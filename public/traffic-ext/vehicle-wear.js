@@ -11,7 +11,7 @@ export const CRAFT = {
   fishingBoat: { n: '어선', mass: 7, length: 11.4, width: 3.56, height: 3.1, boat: true, sink: 6, smoke: [0, 1.4, -2.4] },
   coastalFerry: { n: '여객선', mass: 160, length: 45, width: 11, height: 12, boat: true, sink: 15, smoke: [0, 8.4, -4] },
   carFerry: { n: '카페리', mass: 220, length: 47, width: 11, height: 8, boat: true, sink: 14, smoke: [3.9, 8, 0] },
-  riverBus: { n: '수상버스', mass: 90, length: 33.6, width: 9.8, height: 6, boat: true, sink: 9, smoke: [0, 4.5, -8] },
+  riverBus: { n: '수상버스', mass: 90, length: 35, width: 9.5, height: 6, boat: true, sink: 9, smoke: [0, 4.5, -8] },
   riverCruiser: { n: '유람선', mass: 300, length: 48, width: 13.6, height: 9.5, boat: true, sink: 12, smoke: [0, 7.5, -8] },
   cruiseShip: { n: '크루즈선', mass: 80000, length: 347, width: 41.4, height: 62, boat: true, sink: 64, smoke: [0, 59, -60] },
   airliner: { n: '여객기', mass: 50, length: 44.5, width: 35.8, height: 11.8, smoke: [5.75, 1.8, 5] },

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { decodeChunk } from '../../src/chunk-decode.js';
 const ROOT = new URL('../../', import.meta.url), at = p => new URL(p, ROOT), json = p => JSON.parse(fs.readFileSync(at(p)));
 const { origin } = json('public/chunks/manifest.json'), FILE = 'public/data/building-colors.json', DIR = 'data/snu-station/';
-export const AREAS = ['sharosu', 'station', 'west', 'north', 'gwanak-ro', 'bongcheon-ro'];
+export const AREAS = ['sharosu', 'station-back', 'gwanak-west', 'nakseongdae', 'station', 'west', 'north', 'gwanak-ro', 'bongcheon-ro'];
 const memo = new Map();
 export function buildingsOf(chunk) {
   if (!memo.has(chunk)) { const b = fs.readFileSync(at(`public/chunks/c_${chunk}.bin`)); memo.set(chunk, decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)).buildings); }
@@ -17,7 +17,7 @@ export function buildingsOf(chunk) {
 export const centre = p => { let x = 0, z = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; z += p[i + 1]; } return [x / (p.length / 2), z / (p.length / 2)]; };
 const inside = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
 
-// one area entry -> one registry entry. The id is checked against the centre written beside it, because ids move when chunks are rebuilt
+// one area entry -> one registry entry (outside Seoul: scripts/regional-streets/build.mjs has its own). The id is checked against the centre written beside it, because ids move when chunks are rebuilt
 export function entry(e, area, district = 'snu-station') {
   const [chunk, i] = e.id.split('/'), b = buildingsOf(chunk)[+i];
   if (!b) throw new Error(`${area} ${e.id}: no such building`);
@@ -32,9 +32,9 @@ export function entry(e, area, district = 'snu-station') {
   return out;
 }
 // The registry text with one line for each of our entries. Every other line stays as it was written.
-export function merged(district = 'snu-station', areas = AREAS, dir = DIR) {
+export function merged(district = 'snu-station', areas = AREAS, dir = DIR, make = entry) {
   const rows = [];
-  for (const a of areas) if (fs.existsSync(at(`${dir}${a}.json`))) for (const e of json(`${dir}${a}.json`).buildings) rows.push(entry(e, a, district));
+  for (const a of areas) if (fs.existsSync(at(`${dir}${a}.json`))) for (const e of json(`${dir}${a}.json`).buildings) rows.push(make(e, a, district));
   const twice = rows.find((r, i) => rows.some((q, j) => j < i && q.lat === r.lat && q.lon === r.lon));
   if (twice) throw new Error(`${twice.n}: listed twice`);
   // Several districts share the list, so each one keeps the spot it has. A new district starts at the end.

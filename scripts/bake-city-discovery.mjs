@@ -5,6 +5,13 @@
 // 사용: node scripts/bake-city-discovery.mjs [--check]
 import { readFileSync, writeFileSync } from 'node:fs';
 
+import { countyBooks } from './city-discovery/counties.mjs';
+import { addHeritageCities, anchorTravelCentres } from './journey/heritage.mjs';
+import { anchorMissingCentres } from './lib/discovery-centres.mjs';
+import { townshipRows } from './lib/discovery-townships.mjs';
+import { createRailCore } from '../public/journey/rail-core.js';
+import { RAIL_DATA } from '../public/journey/rail-data.js';
+
 const root = new URL('../', import.meta.url);
 const atlas = JSON.parse(readFileSync(new URL('public/data/korea-atlas.json', root)));
 const rail = JSON.parse(readFileSync(new URL('research/nationsim/data/regional_rail.json', root)));
@@ -74,15 +81,47 @@ for (const c of cities.values()) {
   const n = c.regions.length, lat = c.regions.reduce((s, r) => s + r[0], 0) / n, lon = c.regions.reduce((s, r) => s + r[1], 0) / n;
   out.push({ id: c.id, name: c.name, full: c.full, lat: r5(lat), lon: r5(lon), regions: c.regions.map(([a, b, k]) => [r5(a), r5(b), k]), spots: spots.map(p => [p.name, p.kind, r5(p.lat), r5(p.lon)]) });
 }
+// Keep the original atlas books untouched. Prefer the curated heritage
+// book, using the county register where it supplies a full three-stop trip.
+// Preserve the verified Sacheon route and Hampyeong's short circuit.
+const county = new Map(countyBooks(root, out, cities, FULL, atlas, dM, r5).map(c => [c.id, c]));
+const legacyCount = out.length;
+addHeritageCities(out, atlas, FULL, dM, MAX_SPOTS);
+for (const city of out.slice(legacyCount)) {
+  const book = county.get(city.id);
+  if (!book) continue;
+  if (city.spots.length < 3 || city.id === '경남 사천시' || city.id === '전남 함평군') {
+    city.spots = book.spots;
+  }
+  county.delete(city.id);
+}
+out.push(...county.values());
+// Preserve the existing city/spot ID and its place in the album. Only
+// re-anchor station records after selection, so a move across the nearest
+// region boundary does not reassign an earned stamp. Leave unrelated
+// landmarks alone even when their labels happen to end in 역.
+const stationPoints = new Map(createRailCore(RAIL_DATA, (a, b) => [a, b], {}).stations.map(({ name, x: la, z: lo }) =>
+  [name.endsWith('역') ? name : name + '역', [la, lo]]));
+for (const city of out) for (const spot of city.spots) {
+  if (spot[1] !== 'r' && spot[1] !== 's') continue;
+  const point = stationPoints.get(spot[0].replace(/ (KTX|SRT)$/, ''));
+  if (!point || dM(spot[2], spot[3], ...point) > 10000) continue;
+  [spot[2], spot[3]] = point;
+}
+anchorTravelCentres(out, dM);
+anchorMissingCentres(out, atlas, FULL, dM);
 out.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 const body = `// 자동 생성: node scripts/bake-city-discovery.mjs (손으로 고치지 말 것)
-// 출처: public/data/korea-atlas.json(regions, places), research/nationsim/data/regional_rail.json(역 위치 OSM 근사, ODbL-1.0)
+// 출처: public/data/korea-atlas.json(regions, places), research/nationsim/data/regional_rail.json, rail-data.js(역 위치 OSM 근사, ODbL-1.0, Wikidata CC0)
+// 추가 시군: 국가유산청 국가유산검색 목록, 산림청 보호수, OpenStreetMap contributors (ODbL), Wikidata 시군 기준점(도착 반경은 추정)
+// 도심 보완: 국토교통부, 한국교통안전공단 정류장(15067528, 15106249), 반경 2 km는 추정
+// 읍면 보완: 같은 정류장 자료와 통계청 SGIS 경계(vuski/admdongkor 가공, CC BY 4.0, docs/REGIONAL-AREAS.md), 도착 반경 300~1500 m 추정
 // spots: [이름, 종류(l 명소, p 공원, s 역 명소, a 주거지, r 철도역), 위도, 경도]
-export const CITY_DATA = ${JSON.stringify({ version: 1, maxSpots: MAX_SPOTS, cities: out })};
+export const CITY_DATA = ${JSON.stringify({ version: 1, maxSpots: MAX_SPOTS, cities: out, townships: townshipRows(out) })};
 `;
 if (process.argv.includes('--check')) {
-  let cur = ''; try { cur = readFileSync(OUT, 'utf8'); } catch {}
+  let cur = ''; try { cur = readFileSync(OUT, 'utf8').replace(/\r\n/g, '\n'); } catch {}
   if (cur !== body) { console.error('city-data.js 가 굽기 결과와 다름: node scripts/bake-city-discovery.mjs'); process.exit(1); }
   console.log(`city-data.js OK (${out.length} cities)`);
 } else {

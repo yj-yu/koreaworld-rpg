@@ -273,14 +273,15 @@ float mirrorDepth(vec2 at){
   return uMirrorClip.x*uMirrorClip.y/mix(uMirrorClip.y,uMirrorClip.x,textureLod(uMirrorDepth,at,0.).x);
 }
 // rgb is squared display colour, close to light. a is how far to trust it.
-vec4 mirrorRay(vec3 ray,float dist,inout float travel,bool aim){
+vec4 mirrorRay(vec3 ray,float dist,inout float travel,float fit){
   vec3 at=vW+ray*travel;
   vec4 clip=uMirrorVP*vec4(at,1.);
   if(clip.w<=.1)return vec4(0.);
   vec2 uv=.5+.5*clip.xy/clip.w;
   float trust=1.;
   if(uMirrorInfo.y>.5){
-    if(aim){
+    if(fit>0.){
+      float bankTravel=travel;
       // Six strides, each four times the last, find what the ray first passes
       // behind. A short first stride keeps a bank at its own foot.
       float far=max(1.2,.03*dist);
@@ -305,6 +306,7 @@ vec4 mirrorRay(vec3 ray,float dist,inout float travel,bool aim){
         float z=mirrorDepth(clamp(.5+.5*clip.xy/clip.w,vec2(.002),vec2(.998)));
         travel=clamp(length(cameraPosition+(at-cameraPosition)*(z/clip.w)-vW),.4,9000.);
       }
+      travel=mix(bankTravel,travel,fit);
       at=vW+ray*travel;
       clip=uMirrorVP*vec4(at,1.);
       if(clip.w<=.1)return vec4(0.);
@@ -338,7 +340,9 @@ void main(){
   // cross-view variations that the longest axis alone would erase.
   vec2 dx=dFdx(vW.xz),dy=dFdy(vW.xz);
   float cellWidth=sqrt(abs(dx.x*dy.y-dx.y*dy.x));
-  float footprint=.13*cellWidth;
+  // Limit anisotropy for extremely long footprints. Otherwise a distant
+  // wave can change slope several times between adjacent screen rows.
+  float footprint=.13*max(cellWidth,pixel*.32);
   for(int i=0;i<4;i++){
     if(footprint>=1.)break;
     vec3 n=vn(q+vec2(t*(i==1?-.34:.38),t*(i==2?-.28:.24)));
@@ -405,13 +409,19 @@ void main(){
     // Waves too small for this pixel still scatter the image, mostly up and
     // down the line of sight. Slope spread follows a light breeze, estimated.
     float blur=mix(.012,.060,S(.012,.55,pixel))*(.55+.45*uWave);
-    float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    // A shallow pixel may straddle metres of water and a few centimetres
+    // of bank. Fade unreliable depth hits into the geometric bank estimate.
+    float depthFit=1.-S(.9,5.,pixel)*(1.-S(.13,.32,V.y));
     float facing=max(.12,abs(dot(normalize(vBank.xy),toEye.xz)));
     float travel=clamp(length(vBank.xy)*(dot(vBank.xy,-toEye.xz)>0.?vU:1.-vU)/facing,40.,2600.);
     vec3 sum=vec3(0.);
     float mirrored=0.;
     for(int i=0;i<6;i++){
-      float o=(float(i)+.6*grain-2.)*.52*blur;
+      // Three pairs of slopes, packed more tightly near the peak.
+      // Aim with the first rising ray. Keep offsets tied to the water
+      // normal so that the skyline does not sparkle as the camera pans.
+      float ring=floor(float(i)*.5);
+      float o=(1.-mod(float(i),2.)*2.)*(.18+.29*ring+.11*ring*ring)*blur;
       vec3 n=normalize(N+toEye*o);
       float c=dot(n,V);
       if(c<.0)n=normalize(n+V*(.01-2.*c)),c=dot(n,V);
@@ -419,7 +429,7 @@ void main(){
       ray.y=abs(ray.y)+.0015;
       ray=normalize(ray);
       float f=.0204+.9796*pow(1.-C(c),5.);
-      vec4 hit=mirrorRay(ray,dm,travel,i==0);
+      vec4 hit=mirrorRay(ray,dm,travel,i==0?depthFit:0.);
       vec3 open=uC[2]*uC[2];
       if(uRiverLight.x>.5){
         open=textureLod(uRiverSky,vec3(ray.x,max(.055,ray.y),ray.z),1.).rgb;

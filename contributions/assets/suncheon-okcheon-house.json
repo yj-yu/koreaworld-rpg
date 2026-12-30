@@ -1,0 +1,19 @@
+{
+  "id": "suncheon-okcheon-house",
+  "kind": "landmark",
+  "name": "Japanese Style House, Okcheon-dong, Suncheon (순천 옥천동 일본식 가옥)",
+  "files": [
+    "models/heroes/suncheon-okcheon-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.476785,
+    34.952721
+  ],
+  "notes": "House of 1935 for the staff of a cannery, one storey, 100.66 m2, one of a row of like houses on both sides of a lane, altered inside over the years. The gable roof, the lean-to roofs at the sides and the board walls that the record names are modelled. The brick wall under the lean-to of the street end, the corrugated roofs over the verandah, the annex with its small gable and the block wall follow the photographs of the record. Place, heading and size from the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002250000000-36; official photographs were compared by eye only. Estimated: which long side faces the yard (read from the lanes of the map and the photograph of the street end), heights, the lane side, the far end, the size of the annex, gate and planting. The other houses of the row are not modelled."
+}

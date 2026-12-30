@@ -1,6 +1,7 @@
 // The material of the animals: every corner is looked up by its number in the texture of shapes, posed by motion.js with the numbers of its animal from the
 // table, and coloured from its coat. Patches of dairy cows and the locks of wool are drawn in the fragment shader, fixed to the body.
 import { TONES } from './coats.js';
+import { PELTS } from './safari/pelts.js';
 import { GIVEN, KNOWN, MOTION } from './motion.js';
 import { CORNERS, NUMBERS, shapes } from './shapes.js';
 
@@ -36,9 +37,11 @@ const PAINT = `
 uniform vec3 uAnFill; varying vec3 vAnCoat; varying vec3 vAnLit; varying vec3 vAnAt; varying vec2 vAnLook;
 float anH(vec3 p) { p = fract(p * vec3(.1031, .1130, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float anN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 e = vec2(0., 1.); return mix(mix(mix(anH(i), anH(i + e.yxx), f.x), mix(anH(i + e.xyx), anH(i + e.yyx), f.x), f.y), mix(mix(anH(i + e.xxy), anH(i + e.yxy), f.x), mix(anH(i + e.xyy), anH(i + 1.), f.x), f.y), f.z); }
+${PELTS}
 vec3 anPaint() {
   float fine = 1. - smoothstep(.02, .08, fwidth(vAnAt.y) + fwidth(vAnAt.z)); vec3 c = vAnCoat;
-  if (vAnLook.x > 1.5) c *= .8 + .4 * mix(.5, anN(vAnAt * 26. + vAnLook.y * 40.), fine);
+  if (vAnLook.x > 2.5) c = anPelt(c, vAnAt, vAnLook, fine);
+  else if (vAnLook.x > 1.5) c *= .8 + .4 * mix(.5, anN(vAnAt * 26. + vAnLook.y * 40.), fine);
   else if (vAnLook.x > .5) c = mix(vec3(.018, .017, .017), c, smoothstep(.46, .5, anN(vAnAt * vec3(2.6, 3., 2.9) + vAnLook.y * 60. + 5.)));
   else c *= .92 + .16 * mix(.5, anN(vAnAt * vec3(22., 9., 22.) + vAnLook.y * 30.), fine);
   return c;
@@ -66,6 +69,6 @@ export function animalMaterial(THREE, uniforms) {
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.;\nvec3 normal = normalize(vAnLit);\nvec3 nonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uAnFill;');
   };
-  m.customProgramCacheKey = () => 'country-animals-1';
+  m.customProgramCacheKey = () => 'country-animals-2';
   return m;
 }

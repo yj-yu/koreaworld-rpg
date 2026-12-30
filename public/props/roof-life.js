@@ -57,6 +57,22 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
   const PATCH_COL = [[0.68, 0.69, 0.67], [0.56, 0.57, 0.56], [0.5, 0.48, 0.44], [0.48, 0.58, 0.68], [0.46, 0.57, 0.49]].map(lin);
   const METAL = [[0.16, 0.34, 0.62], [0.16, 0.34, 0.62], [0.16, 0.34, 0.62], [0.12, 0.46, 0.5], [0.66, 0.16, 0.12], [0.66, 0.16, 0.12], [0.45, 0.16, 0.13], [0.2, 0.46, 0.26], [0.2, 0.46, 0.26], [0.2, 0.46, 0.26]].map(lin);
 
+  // Test every wall against the open roof rectangle in its own local axes.
+  // For a segment, the two box axes and the wall normal suffice (separating axes).
+  // If no edge cuts the roof, only a footprint enclosing it can still overlap.
+  function cutsRoof(P, mx, mz, ux, uz, w, d) {
+    let x = P[P.length - 2] - mx, z = P[P.length - 1] - mz;
+    let a = x * uz - z * ux, b = x * ux + z * uz;
+    for (let i = 0; i < P.length; i += 2) {
+      x = P[i] - mx; z = P[i + 1] - mz;
+      const c = x * uz - z * ux, e = x * ux + z * uz;
+      if (Mmin(a, c) < w && Mmax(a, c) > -w && Mmin(b, e) < d && Mmax(b, e) > -d &&
+          Mabs(a * e - b * c) < w * Mabs(e - b) + d * Mabs(c - a)) return true;
+      a = c; b = e;
+    }
+    return pip(mx, mz, P);
+  }
+
   // 지방 강판 박공지붕 판정(머리말 규칙): 놓을 지붕 항목 { t: 0, x, y, z, yaw, s, col } 또는 null. s = 부호 있는 넓이 2배(ring), own = 워커 옥상 부속
   function metalRoof(b, P, n, s, h, top, hr, own, bAt) {
     const hill = hillHome(P[0], P[1]); // flat painted roofs, few gables
@@ -65,8 +81,25 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       const E = [0, 1, 2, 3].map(i => edge(P, i, n)), lo = Mmin(E[0][4], E[1][4]), hi = Mmax(E[0][4], E[1][4]);
       if (lo >= 3.5 && lo <= 12 && hi <= 26 && Mabs(E[0][4] - E[2][4]) < 0.8 && Mabs(E[1][4] - E[3][4]) < 0.8 && E.every((e, i) => { const f = E[(i + 1) % 4]; return Mabs(e[2] * f[2] + e[3] * f[3]) <= 0.17 * e[4] * f[4]; })) {
         const e = E[0][4] >= E[1][4] ? E[0] : E[1], ux = e[2] / e[4], uz = e[3] / e[4], mx = (P[0] + P[2] + P[4] + P[6]) / 4, mz = (P[1] + P[3] + P[5] + P[7]) / 4;
-        // 처마(모서리,변 가운데 8점)가 이 지붕보다 높은 이웃 건물 안이면(맞벽 산동네) 처마 없이 벽 5cm 안쪽으로, 그래도 들면 생략
-        const fits = ov => [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]].every(([a, c]) => { const x = mx + uz * a * (lo / 2 + ov) + ux * c * (hi / 2 + ov), z = mz - ux * a * (lo / 2 + ov) + uz * c * (hi / 2 + ov); return !bAt(x, z).some(o => o !== b && o.pts !== P && o.top > top - 0.05 && pip(x, z, o.pts)); });
+        // Visit every street-props building cell touched by the roof bounds, even
+        // for a long diagonal house. Try the 5 cm inset before dropping the gable.
+        const fits = ov => {
+          const w = lo / 2 + ov, d = hi / 2 + ov;
+          const dx = Mabs(uz) * w + Mabs(ux) * d, dz = Mabs(ux) * w + Mabs(uz) * d;
+          const cell = 20, x1 = Mfloor((mx + dx) / cell), z1 = Mfloor((mz + dz) / cell);
+          for (let i = Mfloor((mx - dx) / cell); i <= x1; i++) {
+            for (let j = Mfloor((mz - dz) / cell); j <= z1; j++) {
+              const near = bAt(i * cell, j * cell);
+              for (let k = 0; k < near.length; k++) {
+                const o = near[k];
+                if (o === b || o.pts === P || !(o.top > top - 0.05) ||
+                    o.x0 >= mx + dx || o.x1 <= mx - dx || o.z0 >= mz + dz || o.z1 <= mz - dz) continue;
+                if (cutsRoof(o.pts, mx, mz, ux, uz, w, d)) return false;
+              }
+            }
+          }
+          return true;
+        };
         const ov = fits(0.3) ? 0.3 : fits(-0.05) ? -0.05 : 0;
         if (ov) {
           // 거의 정사각(긴 변 ≤ 짧은 변 × 1.3)이면 모임(사각뿔) 지붕 p = 1(같은 메시의 모프 대상), 아니면 박공

@@ -5,6 +5,7 @@
 //     벽 판마다: 가장 가까운 입힌 건물 변에서 0.06 m 바깥(그 건물 안 아님), 위 = 그 건물 옥상, 밑 = 지반 − 0.2. 창 틀은 벽 판보다 바깥
 //     입힌 건물 = 가운데가 구역 안이고 높이 2.5 ~ 12.5 m인 것 전부(빠짐,더함 없음). 구역 없는 청크(오동도)는 빈 배열
 //  3. 런타임: old-town create가 old-town 메시를 그림(쏜 자리 둘레), dispose 뒤 장면 빔. hanok-lanes가 만들어 넘김(oldTown)
+import { regionalRoadQueries } from './lib/regional-road-queries.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -85,18 +86,37 @@ for (const [x, z] of SHOTS) assert.ok(skinned.filter(b => Math.hypot(b._c[0] - x
 }
 // 3
 const cc2 = new ChunkCollider(); for (const [k, c] of built) cc2.setChunk(k, c.coll);
-const segs = [...built.values()].flatMap(c => c.roads);
-const streamer = { root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround() { yield* segs; }, korea: { buildChunk: async () => ({ signs: [] }) } };
+const streamer = { root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, ...regionalRoadQueries(built), korea: { buildChunk: async () => ({ signs: [] }) } };
 const scene = new THREE.Scene();
-const layer = { oldTown: M.create({ scene, streamer, coll: cc2, isLowSpec: () => false, heightAt: H, manifest: { origin: O, chunks: {} } }) };
-layer.update = (t, q) => layer.oldTown.update(t, q); layer.dispose = () => layer.oldTown.dispose(); Object.defineProperty(layer, 'busy', { get: () => layer.oldTown.busy });
-assert.ok(/makeOldTown\(L\)\.create\(o\)/.test(fs.readFileSync('public/props/hanok-lanes.js', 'utf8')) && /old\.update\(t, p\)/.test(fs.readFileSync('public/props/hanok-lanes.js', 'utf8')), 'hanok-lanes creates and updates the old-town layer');
+const host = (await import('../public/props/hanok-lanes.js')).make(L);
+const layer = host.create({ scene, streamer, coll: cc2, isLowSpec: () => false, heightAt: H, manifest: { origin: O, chunks: {} } });
+const away = { x: 138959, z: -7885 };
+layer.update(1 / 60, away);
+assert.ok(!layer.oldTown && !layer.mesh, 'no facade or lane buffers in Pyeongchang');
+layer.update(1 / 60, { x: X + 1400, z: Z });
+const warm = layer.oldTown.mesh;
+assert.ok(!warm.frustumCulled && !layer.mesh, 'only the nearby layer warms before entering draw range');
+layer.update(1 / 60, { x: X + 2200, z: Z });
+assert.equal(layer.oldTown.mesh, warm, 'a short turn keeps the warm mesh');
 const p = { x: X, y: 0, z: Z };
 for (let f = 0; f < 6000 && (f < 10 || layer.busy); f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
 const om = scene.getObjectByName('old-town');
 assert.ok(om && om === layer.oldTown.mesh && om.count >= panels * 0.5 && om.count === layer.oldTown.items.length, `runtime old-town boxes ${om?.count}`);
 const rt = om.count;
+let disposed = 0;
+for (const mesh of [om, layer.oldTown.lights]) mesh.addEventListener('dispose', () => disposed++);
+layer.update(1 / 60, away);
+assert.equal(disposed, 2);
+assert.ok(!layer.oldTown && !scene.getObjectByName('old-town-lights'));
+for (let f = 0; f < 6000 && (f < 10 || layer.busy); f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
+assert.notEqual(layer.oldTown.mesh, om);
+assert.equal(layer.oldTown.mesh.count, rt, 'same facade coverage after returning');
+const gunsan = zones.find(z => z.id === 'gunsan');
+layer.update(1 / 60, away);
+layer.update(1 / 60, { x: gunsan.x0, z: gunsan.z0 });
+assert.ok(layer.oldTown && !layer.mesh, 'Gunsan also activates facades independently');
 layer.dispose();
+layer.update(1 / 60, p);
 assert.equal(scene.children.length, 0, 'dispose');
 console.log('[PASS] regional-oldtown-facades', JSON.stringify({ ...tot, panels, frames, runtime: rt }));
 process.exit(0);

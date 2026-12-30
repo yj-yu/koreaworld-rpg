@@ -152,7 +152,7 @@ for (const [id, check] of [
   });
   assert.equal(hits.length, 1, id + ' changed neighbours');
   assert.ok(pointInPoly(x, z, hits[0].pts), id + ' anchor outside source building');
-  const solid = (u, v, y) => m.coll.some(c => u >= c[0] && u <= c[1] && v >= c[2] && v <= c[3] && y <= c[4]);
+  const solid = (u, v, y) => m.coll.some(c => u >= c[0] && u <= c[1] && v >= c[2] && v <= c[3] && y <= c[4] && y >= (c[6] ?? -Infinity)); // c[6]: lower edge of a canopy
   check({ solid, hits, buildings, h: hero.h });
 }
 

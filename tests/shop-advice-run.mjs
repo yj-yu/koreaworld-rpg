@@ -371,6 +371,8 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
   const [sx, sz, yaw, seatHeight] = room.seats.filter(([x]) => x < room.door[0] - .5).sort((a,b) => b[1]-a[1])[0];
   room.dispose();
   const G = globalThis.__game;
+  const signals = [];
+  G.nationsim = { observe: (...args) => signals.push(args) };
   let savedSeat, serve;
   G.life = { state: {}, save() { savedSeat = JSON.stringify(this.state); } };
   worker = { life: { n: { uuid: 'visitor', age: 28 } }, ready: true, pool: () => [{ uuid: 'counter', age: 28 }] };
@@ -416,11 +418,13 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
   wallet.stats = () => ({ won: 500 });
   assert.equal(await ci.beforeBody(), false); wallet.stats = priorStats;
   assert.deepEqual([paid, receipts, recentSpend()], [[], [], oldSpends]);
+  assert.deepEqual(signals, [], 'a coffee, an unpaid tab and a failed debit are not paid meals');
   assert.equal(JSON.parse(savedSeat).dining.length, 1);
   const a = ci.beforeBody(), b = ci.beforeBody();
   ci.exitRoom(); assert.deepEqual(await Promise.all([a, b, ci.beforeBody()]), [true, true, true]);
   assert.deepEqual(receipts.splice(0), [['food', ['생크림 와플'], c.name]]);
   assert.equal(recentSpend().length, oldSpends.length + 1);
+  assert.deepEqual(signals.splice(0), [['meal']], 'counter, exit and body switch share one receipt');
   assert.equal(ci.current, null, 'cannot re-open an indoor order just after stepping outside');
   assert.deepEqual(paid.splice(0), [-3800]);
   G.life.state = JSON.parse(savedSeat);
@@ -479,6 +483,7 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
   await new Promise(r => setImmediate(r));
   assert.equal(toasts.at(-1),J.t.tabSkipped);
   assert.deepEqual([paid,receipts],[[],[]], 'no meal receipt for an unserved order');
+  assert.deepEqual(signals, []);
 
   await ci.run(c);
   ci.run({kind:'seat',x:ox-3.25,z:oz+4.1,yaw:Math.PI,y,seatHeight:.47});
@@ -490,6 +495,7 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
   await ci.beforeBody();
   assert.deepEqual(paid.splice(0),[-3200]);
   assert.deepEqual(receipts.splice(0),[['food',['사과잼 와플'],c.name]]);
+  assert.deepEqual(signals.splice(0), [['meal']]);
   assert.equal(JSON.parse(savedSeat).dining[0][4],'사과잼 와플');
   G.life.state.dining[0][4] = '동지 팥죽';
   await ci.run(c);
@@ -521,8 +527,10 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
     await ci.beforeBody();
     assert.deepEqual(paid.splice(0),back ? [] : [-23000]);
     assert.deepEqual(receipts.splice(0),back ? [] : [['food',['양념게장 정식'],restaurant.name]]);
+    assert.deepEqual(signals.splice(0), back ? [] : [['meal']]);
     assert.equal(JSON.parse(savedSeat).dining[0][4],'양념게장 정식');
   }
+  delete G.nationsim;
   delete G.life;
   assert.deepEqual(view(), before, 'exit restores the street camera, heading and coordinates');
   Date.now = saved.now; globalThis.setTimeout = saved.timer; D.createElement = saved.create;
@@ -661,7 +669,7 @@ await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'photo', name: '명성�
   { const { restNearest } = await import('../public/lib/ev-charge.js'), S = [{ id: 0, x: 1000, z: 0 }, { id: 1, x: 0, z: 5000 }, { id: 2, x: 40000, z: 0 }];
     assert.equal(restNearest(S, 0, 0, 30000).id, 0); assert.equal(restNearest(S, 0, 4000, 30000).id, 1); assert.equal(restNearest(S, 90000, 0, 30000), null); assert.equal(restNearest([], 0, 0, 1), null);
     const RJ = JSON.parse(fs.readFileSync('public/props/rest-areas.json', 'utf8')); assert.ok(RJ.sites.length > 100 && RJ.sites.every(q => q.o.length === 2 && q.n.length === 2 && Number.isFinite(q.d)));
-    const PJ = fs.readFileSync('public/phone/phone.js', 'utf8'); assert.match(PJ, /roadView\(\) \+ evCard\(\) \+ fuelCard\(\) \+ restCard\(\) \+/); assert.match(PJ, /for \(const k of \['fuelStations', 'fuelStationsOsm'\]\) for \(const q of G\[k\]\?\.drawn\?\.\(\) \|\| \[\]\)/); const PH = JSON.parse(fs.readFileSync('public/data/phone.json', 'utf8')); assert.ok(PH.t?.fuelLeft || PH.fuelLeft || JSON.stringify(PH).includes('\"fuelLeft\"')); assert.match(PJ, /st\.mode !== 'drive'/); }
+    const PJ = fs.readFileSync('public/phone/phone.js', 'utf8'); assert.match(PJ, /roadView\(\) \+ evCard\(\) \+ fuelCard\(\) \+ restCard\(\) \+/); assert.ok(PJ.includes('for (const sites of [G.fuelStations, G.fuelStationsOsm])')); assert.ok(PJ.includes('sites.direction(P.x, P.z)')); assert.ok(PJ.includes('for (const q of sites?.drawn?.() || [])')); const PH = JSON.parse(fs.readFileSync('public/data/phone.json', 'utf8')); assert.ok(PH.t?.fuelLeft || PH.fuelLeft || JSON.stringify(PH).includes('\"fuelLeft\"')); assert.match(PJ, /st\.mode !== 'drive'/); }
   // 휴게소 건물 앞 차양 아래를 걸으면 먹거리 매장(J.menu.restFood, 전국 평균 값)
   { const p0 = { x: st.pos.x, z: st.pos.z }, { restFront } = await import('../public/lib/ev-charge.js');
     const L = new Map([[1, { ox: 0, oz: -15, ux: 1, uz: 0, nx: 0, nz: 1, lu0: -30, lu1: 30, nA: 0, fu: 0, fn: 20, fw: 40 }]]);

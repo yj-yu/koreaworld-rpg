@@ -1,0 +1,19 @@
+{
+  "id": "goheung-sorokdo-catholic-church",
+  "kind": "landmark",
+  "name": "Sorokdo Catholic Church, Goheung (고흥 소록도 병사성당)",
+  "files": [
+    "models/heroes/goheung-sorokdo-catholic-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.120542,
+    34.50914
+  ],
+  "notes": "Registered heritage no. 659 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0006590000000/36): brick church of 1961 on the hospital island, 507 m2, in whose building the residents who lived with Hansen's disease took part themselves, a place of comfort for them. The pale render, the broad tower with its raised pointed strip, cross and figure of Mary, the porch, the green roof with blue eaves, the side door with its small roof, the round headed windows of coloured glass and the two pruned evergreens follow the official photographs. Estimated: outline and heading come from the mapped shape of 461 m2, whose small projection in the west is taken for the tower. All heights (tower 12.5 m, ridge 8.9 m), the number of windows, the left side and the plain rear parts are not in the photographs. The stained glass scenes and the interior are left out."
+}

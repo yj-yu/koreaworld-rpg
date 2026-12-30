@@ -30,6 +30,48 @@ const wall = { pts: [501,-4,501.03,-4,501.03,4,501,4], x0:501, x1:501.03, z0:-4,
   createWalkCamera(portal)(e,v(498,4.5,0),1/60);
   assert.ok(e.x > 500 && e.x < 501, 'eye pulled ahead of upper glass');
 }
+// A person at the door can stand 28 cm from a projecting frame. A fixed
+// 40 cm minimum would leave the eye inside it. Test the soffit as well.
+{
+  const entry = new ChunkCollider();
+  entry.viewWalls = [{ ...wall, _landmark: true }];
+  for (const gap of [.28, .08, .45, .48, .65]) {
+    const p = v(501 - gap, 1.6, 0), e = p.clone().add(v(7,0,0));
+    createWalkCamera(entry)(e,p,1/60);
+    assert.ok(e.x > p.x && e.x < 501, 'eye remains in front of the frame at ' + gap);
+    if (gap >= .45) assert.ok(Math.abs(e.x - p.x - Math.max(.4, gap - .18)) < 1e-9, 'normal stand-off outside the doorway');
+  }
+  entry.viewWalls = [{ ...wall, _landmark: true, low: 1.86 }];
+  const p = v(501.015,1.6,0), e = p.clone().add(v(0,7,0));
+  createWalkCamera(entry)(e,p,1/60);
+  assert.ok(e.y > p.y && e.y < 1.86, 'eye stays below the lintel');
+  const clear = p.clone().add(v(-7,0,0));
+  createWalkCamera(entry)(clear,p,1/60);
+  assert.equal(clear.x,p.x-7, 'unobstructed view out of the entrance');
+}
+// A streamed ceiling can overlap a landmark lintel. The nearer face
+// already limits the boom, but only the landmark can lower its minimum.
+{
+  const lintel = { ...wall, low:1.86, top:2.5, _landmark:true };
+  for (const sign of [1,-1]) {
+    const p = v(501.015, sign > 0 ? 1.6 : 2.76, 0);
+    const distance = walls => {
+      const entry = new ChunkCollider();
+      entry.viewWalls = walls;
+      const e = p.clone().add(v(0,sign*7,0));
+      createWalkCamera(entry)(e,p,1/60);
+      return (e.y-p.y)*sign;
+    };
+    const alone = distance([lintel]);
+    assert.ok(alone > 0 && alone < .26, 'camera remains on the player side');
+    for (const offset of [0,.01]) {
+      const slab = { ...wall, low:lintel.low-offset, top:lintel.top+offset };
+      assert.ok(Math.abs(distance([slab])-.4) < 1e-9, 'ordinary ceiling keeps its minimum');
+      for (const walls of [[slab,lintel],[lintel,slab]])
+        assert.equal(distance(walls),alone,'overlapping ceilings in either loading order');
+    }
+  }
+}
 // The eye can enter a deep canopy through its underside after passing
 // under the front edge. Reproduce the clearance at the Kaechon market.
 {

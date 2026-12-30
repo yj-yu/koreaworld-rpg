@@ -1,0 +1,19 @@
+{
+  "id": "changnyeong-gaeksa",
+  "kind": "landmark",
+  "name": "Changnyeong Guesthouse (창녕 객사)",
+  "files": [
+    "models/heroes/changnyeong-gaeksa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.501649,
+    35.541068
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0002310000000-38. Documented there and shown: one storey of 3 by 3 bays under a gable roof, no floor and no walls, two rails between the posts on all sides but the front, moved in 1924 for a market and in 1988 to this park. Posts 2.85 m high and 1.5 m round, fourteen of them: Encyclopedia of Korean Culture, https://encykorea.aks.ac.kr/Article/E0055345 . Read by eye from the official photographs: white plaster in the gables beside an open middle bay, red posts and green painted beams (one of the photographs shows the same hall unpainted), a flat paved base, a low iron lattice round it, shrubs, low brick walls and trees. Estimated: the front side (downhill), bay widths from the mapped outline read as the eaves, the place of the two inner posts, the painted pattern (only bands and plain colours here), the garden. Left out: the other monuments of the park."
+}

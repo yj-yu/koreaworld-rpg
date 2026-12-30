@@ -14,7 +14,7 @@ import { locate, manifest, targets, validTile } from './terrain.mjs';
 import { regionQueue,linkBudgets } from './link.mjs';
 import { companion,readyForView } from './companion.mjs';
 import { regionPlan,travelDirection } from './scenery.mjs';
-import { launchOptions,unrealClient,viewBudget } from './unreal-client.mjs';
+import { launchOptions,liveCommands,unrealClient,viewBudget } from './unreal-client.mjs';
 import { bundle } from './region.mjs';
 import { Document } from '@gltf-transform/core';
 import { encodeMesh } from '../unreal.mjs';
@@ -22,6 +22,7 @@ import { createHash } from 'node:crypto';
 import { actorFile, actorReference, checkArt, decodeActor } from './art.mjs';
 import { Matrix4, Euler, Quaternion, Vector3 } from 'three';
 import { makeSuit, setThrust, disposeSuit } from '../../../src/suit.js';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 assert.ok(targets.length >= 159);
 assert.equal(new Set(targets.map(t => t.province)).size,17);
@@ -342,7 +343,7 @@ try {
   assert.equal(viewBudget(fromEditor,small),small);
   assert.equal(viewBudget(cinematic,{level:0}).level,0);
   const high=launchOptions(cinematic,viewBudget(cinematic,small));
-  assert.deepEqual(launchOptions(fromEditor,{level:0}),fromEditor.args);
+  assert.deepEqual(launchOptions(fromEditor,{level:0}),[...fromEditor.args,'-ExecCmds='+liveCommands(null).join(',')]);
   assert.equal(high.filter(arg=>arg.startsWith('-ExecCmds=')).length,1);
   assert.ok(high.includes('-KoopCinematic') && high.includes('-ResX=3840') && high.includes('-NoVSync'));
   assert.match(high.at(-1),/sg.ReflectionQuality 4,.*t.MaxFPS 0,r.KOOP.StreetLightDistance 320,.*r.KOOP.Precipitation 49152$/);
@@ -362,6 +363,29 @@ try {
   assert.throws(()=>unrealClient({web:true,client}),/exactly/);
   assert.throws(()=>unrealClient({client:editor}),/Development/);
   assert.throws(()=>unrealClient({client:join(folder,'KOOPWorld-Linux-Shipping')}),/Development/);
+  // The live picture never outruns the sixty states a second of the link. A Mac takes the
+  // light hardware profile that prepare.py uses, and anyone may name one.
+  assert.deepEqual(liveCommands(null,undefined,'linux'),['t.MaxFPS 60']);
+  const light=liveCommands(null,undefined,'darwin');
+  assert.equal(light[0],'t.MaxFPS 60');
+  assert.ok(light.includes('r.AntiAliasingMethod 2') && light.includes('r.ScreenPercentage 100'));
+  assert.deepEqual(liveCommands(null,'mini','win32'),light);
+  for (const name of ['mini','full','cinematic']) {
+    const preset=unrealClient({editor,graphics:name});
+    const options=launchOptions(preset,small);
+    assert.equal(options.filter(x=>x.startsWith('-ExecCmds=')).length,1);
+    const commands=options.at(-1).slice(10).split(',');
+    assert.deepEqual(commands,liveCommands(small,name));
+    assert.equal(new Set(commands.map(c=>c.split(' ')[0])).size,commands.length);
+    assert.ok(commands.includes('t.MaxFPS '+(name==='cinematic'?0:60)));
+    assert.equal(options.includes('-KoopCinematic'),name==='cinematic');
+    assert.throws(()=>unrealClient({web:true,graphics:name}),/graphics/);
+  }
+  assert.ok(liveCommands(null,'full','darwin').includes('sg.ShadowQuality 3'));
+  assert.deepEqual(liveCommands({level:2},undefined,'linux').slice(1),
+    ['r.KOOP.StreetLightDistance 200','r.KOOP.VehicleLightDistance 92','r.KOOP.CrowdRigCount 32','r.KOOP.Precipitation 16384']);
+  assert.throws(()=>liveCommands(null,'cinema','linux'),/--graphics mini or full/);
+  for (const command of light) assert.match(command,/^[A-Za-z][\w.]* -?\d+(?:\.\d+)?$/);
   // Real Node encoder to the same header-only C++ readers used in UE.
   const doc = new Document();
   const attr = doc.createAccessor().setBuffer(doc.createBuffer()).setType('VEC3')
@@ -389,7 +413,7 @@ try {
   const cpp = fileURLToPath(new URL('../../../apps/unreal/BuildTools/world.cpp',import.meta.url));
   const exe = join(folder,process.platform === 'win32' ? 'world.exe' : 'world');
   const flags = process.env.KOOP_SANITIZE === '1' ? ['-fsanitize=address,undefined','-fno-omit-frame-pointer'] : [];
-  execFileSync(process.env.CXX || 'c++',['-std=c++20','-O1','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe]);
+  compile(['-std=c++20','-O1','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe]);
   const output = execFileSync(exe,[kwf,kwr],{ encoding:'utf8' });
   assert.match(output,/tile -1,0 faces 1 traffic 1 people 1/);
   for (const [offset,bad] of [[212,0],[212,0x7fc00000],[212,0x40000000],

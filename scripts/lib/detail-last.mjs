@@ -34,7 +34,7 @@ export function parts(position, index, scale) {
   return [...out.values()].map(p => ({ ...p, width: p.area / Math.hypot(...p.hi.map((h, e) => h - p.lo[e])) }));
 }
 
-export async function detailLast(file, { width = .6, least = 2000 } = {}) {
+export async function detailLast(file, { width = .6, least = 2000, closeOnMobile = 0 } = {}) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS), doc = await io.read(file);
   let standard = 0, total = 0;
   for (const node of doc.getRoot().listNodes()) {
@@ -50,7 +50,9 @@ export async function detailLast(file, { width = .6, least = 2000 } = {}) {
     standard += count / 3;
     if (!count || !fine.length) continue;
     idx.setArray(index.constructor.from(order));
-    node.setExtras({ ...node.getExtras(), standardCount: count });
+    const extras = { ...node.getExtras(), standardCount: count };
+    if (closeOnMobile > 0) Object.assign(extras, { everyDevice: true, detailWithin: closeOnMobile });
+    node.setExtras(extras);
   }
   await io.write(file, doc);
   return { standard, total };

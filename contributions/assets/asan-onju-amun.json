@@ -1,0 +1,19 @@
+{
+  "id": "asan-onju-amun",
+  "kind": "landmark",
+  "name": "Onjuamun Gate and Magistrate Hall, Asan (온주아문및동헌)",
+  "files": [
+    "models/heroes/asan-onju-amun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.018654,
+    36.761938
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0000160000000-34. Documented there and shown: two buildings. The gate, rebuilt in 1871: 3 by 2 bays on two floors, a passage below and a boarded floor above with a railing on four sides, square tapered stones 1.5 m high under round posts, a hip and gable roof, the board Onjuamun. The hall: 6 by 2 bays under a hip and gable roof, about 50 m to the north, restored in 1993. Read by eye from the official photographs: dark red posts and doors, green railing, a blue board with pale characters, blue cloud shaped boards under the ends of the floor, boarded ends, the middle bay open, flat stones in the grass before it. At the hall: one closed bay with a wide green window at the left, a porch, green doors between white panels, two open bays, a low plastered apron with air holes, stepping stones, walls of field stones. Estimated: which mapped outline is the gate (its size and heading fit, and the hall appears through its passage), bay widths, all heights except the stones of the gate, the bracket shapes and painted bands, the partitions and the rear of the hall, how far the walls run. Left out: the way up to the floor of the gate, which no photograph shows, and the gravel of the yard."
+}

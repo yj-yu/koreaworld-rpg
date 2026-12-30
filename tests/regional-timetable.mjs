@@ -1,6 +1,7 @@
 // 지방 열차 시각표의 작은 부품들(public/props-ext/timetable/): 시계, 요일, 내보낼 때, 지연, 정차, 안내판 줄. 자료 없이 계산만 본다.
 import assert from 'node:assert/strict';
 import { createClock, AHEAD } from '../public/props-ext/timetable/clock.js';
+import { createService } from '../public/props-ext/timetable/service.js';
 import { runsOn, serviceTime, serviceWeekday } from '../public/props-ext/timetable/calendar.js';
 import { createQueue, HOLD, SHORTEST } from '../public/props-ext/timetable/queue.js';
 import { delayAt, delayOf } from '../public/props-ext/timetable/delay.js';
@@ -36,6 +37,43 @@ assert.ok(runsOn(0b0000010, 1) && !runsOn(0b0000010, 0));
   for (let s = 0; s < 600; s += .25) if (f.next(.25, many, { min: 410 + s * 40 / 60, rate: 40, fast: true, jumped: s === 0, lead })) sent.push(s);
   assert.ok(sent.length > 5 && sent.length <= 600 / SHORTEST + 1, `${sent.length} trains in ten minutes of a fast clock`); for (let i = 1; i < sent.length; i++) assert.ok(sent[i] - sent[i - 1] >= SHORTEST);
 }
+// A timetable poll spans several rendered frames. Seeking on the first
+// frame must not dispatch a train from the skipped part of the morning.
+function morning() {
+  const index = { trains: [[1, 101, 127, 0, 0, 0, 0, 1], [1, 102, 127, 0, 0, 0, 0, 1]],
+    stations: [['가', 0, 0], ['나', 1000, 0]] };
+  const tile = decodeTile({ w: [[0, 0, 1000, 0]], p: [[0, 0, 503, 504], [0, 1, 506, 507]] });
+  const service = createService({ store: { index, near: () => [tile] }, day: () => 20790 });
+  const tick = (min, dt = .25) => service.step(dt, { px: 0, pz: 0, h: min / 60 });
+  service.setRuns([{ pts: [[0, 0], [1000, 0]], L: 1000, D: [0, 1000] }]);
+  for (let i = 0; i < 100 && !service.list.length; i++) tick(480);
+  assert.equal(service.list.length, 2);
+  return tick;
+}
+for (const first of [.05, .25]) {
+  const tick = morning();
+  assert.equal(tick(505, first), null);
+  if (first < .25) assert.equal(tick(505, .25 - first), null, 'skip 08:23 after jumping to 08:25');
+  assert.equal(tick(506, 60)?.no, 102, 'the first regular service after the jump still runs');
+}
+{
+  const tick = morning();
+  tick(undefined);
+  tick(505, .05);
+  assert.equal(tick(505, .2), null, 'resuming a missing clock does not catch up old trains');
+}
+// A long fast-forward interval must not suppress the first train after a seek.
+{
+  const q = createQueue();
+  const list = [{ train: 1, t: 500 }, { train: 2, t: 526 }];
+  const tick = (min, jumped = false) => q.next(.25, list, {
+    min, rate: 40, fast: true, jumped, lead: () => 0,
+  });
+  tick(499);
+  assert.equal(tick(500), list[0]);
+  assert.equal(tick(525, true), null);
+  assert.equal(tick(526), list[1]);
+}
 // 지연: 분위수를 지나고 줄지 않으며, 같은 날 같은 열차는 같다
 assert.deepEqual([0, .25, .5, .9, 1].map(u => delayAt(u, 0, 2, 10)), [0, 0, 2, 10, 15]);
 { let p = -1; for (let u = 0; u <= 1; u += .01) { const v = delayAt(u, 1, 3, 9); assert.ok(v >= p); p = v; } const R = [0, 101, 127, 0, 2, 9]; assert.equal(delayOf(R, 20800), delayOf(R, 20800)); const D = Array.from({ length: 4000 }, (_, d) => delayOf(R, d)).sort((a, b) => a - b); near(D[2000], 2, 1, 'median'); near(D[3600], 9, 1, '90 %'); }
@@ -49,6 +87,16 @@ assert.deepEqual(planOf([{ station: 1 }, { station: 7 }], callsOf([tile]).get(0)
 // 안내판 줄: 요일, 종착역, 지난 열차를 가린다
 assert.equal(hhmm(1500), '01:00'); assert.deepEqual(departuresAt([tile], index, 1, { min: 480, wd: 3, day: 1 }).map(d => [d.time, d.type, d.to]), [['08:11', '무궁화호', '다']]);
 assert.equal(departuresAt([tile], index, 2, { min: 480, wd: 3, day: 1 }).length, 0, 'nothing on Wednesday, and the terminus lists no departure'); assert.equal(departuresAt([tile], index, 2, { min: 480, wd: 0, day: 1 }).length, 1); assert.equal(departuresAt([tile], index, 1, { min: 492, wd: 3, day: 1 }).length, 0);
+// 부산 08:50 행신행이 8분 늦으면 08:52 대전행이 먼저 떠난다. 예정 시각은 그대로 표시한다.
+{
+  const busan = { stations: [['부산'], ['행신'], ['대전']], trains: [[0, 20, 127, 2, 5, 10, 0, 1], [1, 1192, 127, 0, 0, 4, 0, 2]] };
+  const board = { passes: [{ train: 0, calls: [0, 530, 0] }, { train: 1, calls: [0, 532, 0] }] };
+  const next = (min, n) => departuresAt([board], busan, 0, { min, wd: 2, day: 20816, n }).map(d => [d.no, d.time, d.late]);
+  assert.deepEqual(next(529, 1), [[1192, '08:52', 0]]);
+  assert.deepEqual(next(533, 1), [[20, '08:50', 8]]);
+  board.passes[1].calls[1] = 538;
+  assert.deepEqual(next(529, 2), [[20, '08:50', 8], [1192, '08:58', 0]], 'scheduled time breaks an estimated departure tie');
+}
 // 길 위의 시각: 역에 선 시간을 지나 앞뒤로 나뉜다. 거꾸로 가는 열차는 반대로
 near(timeAt(tile.passes[0], 20000, 5000, [[10000, 489, 491]]), 484.5, .01, 'halfway to the stop'); near(timeAt(tile.passes[0], 20000, 15000, [[10000, 489, 491]]), 495.5, .01, 'after the stop'); near(timeAt(tile.passes[1], 20000, 5000), 615, .01, 'the other way');
 assert.equal(nearest(tile.ways[0].p, tile.ways[0].D, 5000, 30).d, 30);

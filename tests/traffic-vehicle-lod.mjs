@@ -136,7 +136,8 @@ try {
         if (!held && m[1] > .5 && dec > 1.6 && dec < 12) slowing++, dark += !on;
         if (m[1] > 3 && dec < .2 && o.dec < .2 && on && o.since > 20 && !m[2]) steady++, wrong += o.dec30 > 20;
         n.dec = dec; n.dec30 = dec < .2 ? (o.dec30 || 0) + 1 : 0;
-        if (on !== o.on && !o.on && o.since > 0 && o.since < 14 && m[1] < 1) flash++;
+        // over 250 m away a car takes a full step only every tenth of a second, and its lamp is a pixel or less
+        if (on !== o.on && !o.on && o.since > 0 && o.since < 14 && m[1] < 1 && Math.hypot(m[4] - st.pos.x, m[6] - st.pos.z) < 250) flash++;
         // a car placed somewhere new has no earlier position, so its first step rolls by speed instead
         if (m[1] > 1 && n.age > 1) {
           const roll = ((n.wp - o.wp + 1.5) % 1 - .5) * 6.283 * (a.im.hi?.[1].wR || a.im.wR);

@@ -13,6 +13,7 @@ import { sceneBlock, sceneFiles, unpackScenes } from './scenes.mjs';
 import { worldFrame } from './frame.mjs';
 import { capabilities, frameWriter } from './layers.mjs';
 import { encodeFrame } from './protocol.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const root=mkdtempSync(join(tmpdir(),'koop-scene-'));
 const read=id=>readFileSync(join(root,'Scene_'+id+'.ksb'));
@@ -69,6 +70,66 @@ async function longTrack(game,count) {
     first+=n;
   }
   assert.equal(first,count);
+}
+
+// Both printed sheets are local, detached canvases. Landing in the
+// hall a second time must not queue the same pixels again.
+async function printedBoards(game) {
+  const scene=new T.Scene(),sender=globalThis.__koopScenes;
+  game.st.metro={view:{scene}};
+  let reads=0;
+  function panel(name,width,height,opts={}) {
+    const canvas={tagName:'CANVAS',width,height,isConnected:false,
+      getContext() {
+        assert.ok(!opts.reject);
+        reads++;
+        return {getImageData(x,y,w,h) {
+          assert.deepEqual([x,y,w,h],[0,0,width,height]);
+          const data=new Uint8ClampedArray(w*h*4);
+          data.set([10,20,30,255],data.length-4);
+          return {data};
+        }};
+      },...opts};
+    const map=new T.CanvasTexture(canvas);
+    const material=name==='metro-station-fascia'?
+      new T.MeshStandardMaterial({map,emissiveMap:map}):new T.MeshBasicMaterial({map,toneMapped:false});
+    const mesh=new T.Mesh(new T.PlaneGeometry(2,.4),material);
+    mesh.name=name;
+    scene.add(mesh);
+    return mesh;
+  }
+  panel('metro-hall-prints',1024,560);
+  panel('metro-station-fascia',896,128);
+  panel('metro-hall-prints',1024,560,{isConnected:true,reject:true});
+  panel('metro-hall-prints',1024,559,{reject:true});
+  panel('metro-hall-prints-copy',1024,560,{reject:true});
+  panel('metro-station-fascia',896,128,{tagName:'IMG',reject:true});
+  panel('metro-station-fascia',897,128,{reject:true});
+  panel('metro-hall-prints',1024,560,{reject:true}).material.toneMapped=true;
+  const unlit=panel('metro-station-fascia',896,128,{reject:true});
+  unlit.material.emissiveMap=null;
+  Object.defineProperty(unlit.material.map,'image',{get(){assert.fail('woke an unrelated sheet');}});
+  const {rows}=sender.sample(0,0);
+  assert.equal(rows.length,2,'missing concourse prints or station name');
+  assert.equal(reads,0);
+  const sheets=new Map();
+  for (let i=0;i<4;i++) {
+    const next=await sender.drain([]);
+    if (!next) break;
+    for (const p of await unpackScenes(next)) sheets.set(p.id,p.bytes);
+  }
+  assert.equal(reads,2);
+  for (const [i,w,h] of [[0,1024,560],[1,896,128]]) {
+    assert.equal(rows[i][3],3);
+    const b=sheets.get(rows[i][2]);
+    assert.equal(b.length,16+4*w*h);
+    assert.equal(b.readUInt32LE(4),w);
+    assert.equal(b.readUInt32LE(8),h);
+    assert.deepEqual([...b.subarray(-4)],[10,20,30,255]);
+  }
+  assert.equal(sender.sample(0,0).pending,false);
+  assert.equal(await sender.drain([]),undefined);
+  assert.equal(reads,2);
 }
 
 async function fixture(exe) {
@@ -253,6 +314,7 @@ async function fixture(exe) {
     assert.equal(await globalThis.__koopScenes.drain([]),undefined);
     assert.equal(worldFrame().secondary.rows.length,5);
     tex.image=canvas;
+    await printedBoards(game);
     await longTrack(game,30724);
     await longTrack(game,240004);
   } finally {
@@ -270,7 +332,7 @@ try {
     ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer',
       ...(process.platform==='linux'?['-no-pie']:[])] : ['-O3'];
   const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/scenes.cpp',import.meta.url));
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe],{stdio:'inherit'});
+  compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe],{stdio:'inherit'});
   await fixture(exe);
   if (process.argv.includes('--ride')) {
     const { ride }=await import('./check-scene-trip.mjs');

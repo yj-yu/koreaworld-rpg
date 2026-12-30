@@ -1,3 +1,5 @@
+import { pointIndex } from '../compact.js';
+
 // The places at the water side of public/data/country/harbours.json: how they are written down and which are near.
 // A place is three whole numbers: metres east and south of the place before it, then in one number its
 // direction to the sea (256 steps, as sculpt() turns +z), its flags and its county.
@@ -27,35 +29,34 @@ export function encodeSpots(spots) {
   return { counties, at };
 }
 
-/** near(x, z, r) answers the places within r metres: { x, z, yaw, port, open, mole, county }, always the same objects */
-export function createSpots({ counties, at }) {
-  const areas = new Map(); // "i,j" -> the numbers of its places, or the places once somebody has come near
-  let x = 0;
-  let z = 0;
+/** near() returns spots in square and source order, decoded only in range. */
+export function createSpots({ counties, at }, limit = Infinity) {
+  const count = at.length / 3;
+  const points = new Int32Array(at.length);
+  let x = 0, z = 0;
   for (let i = 0; i < at.length; i += 3) {
-    x += at[i];
-    z += at[i + 1];
-    const k = Math.floor(x / AREA) + ',' + Math.floor(z / AREA);
-    if (!areas.has(k)) areas.set(k, { raw: [], list: null });
-    areas.get(k).raw.push([x, z, at[i + 2]]);
+    points[i] = x += at[i];
+    points[i + 1] = z += at[i + 1];
+    points[i + 2] = at[i + 2];
   }
-  const read = ([sx, sz, code]) => {
-    const flags = Math.floor(code / STEPS) % FLAGS;
-    return { x: sx, z: sz, yaw: code % STEPS / STEPS * TURN, port: !!(flags & PORT), open: !!(flags & OPEN), mole: !!(flags & MOLE), county: counties[Math.floor(code / STEPS / FLAGS)] };
-  };
-  const open = area => {
-    area.list ||= area.raw.map(read);
-    area.raw = null;
-    return area.list;
-  };
+  const index = pointIndex(count, AREA, i => points[i * 3], i => points[i * 3 + 1], i => {
+    const code = points[i * 3 + 2], flags = Math.floor(code / STEPS) % FLAGS;
+    return {
+      x: points[i * 3], z: points[i * 3 + 1], yaw: code % STEPS / STEPS * TURN,
+      port: !!(flags & PORT), open: !!(flags & OPEN), mole: !!(flags & MOLE),
+      county: counties[Math.floor(code / STEPS / FLAGS)]
+    };
+  }, limit);
   return {
-    count: at.length / 3,
+    count, clear: index.clear, retained: index.retained,
     near(px, pz, r) {
       const out = [];
       for (let i = Math.floor((px - r) / AREA); i <= Math.floor((px + r) / AREA); i++) {
         for (let j = Math.floor((pz - r) / AREA); j <= Math.floor((pz + r) / AREA); j++) {
-          const area = areas.get(i + ',' + j);
-          if (area) for (const s of area.list || open(area)) if (Math.hypot(s.x - px, s.z - pz) < r) out.push(s);
+          for (let n = index.first(i, j); n >= 0; n = index.next(n)) {
+            const dx = points[n * 3] - px, dz = points[n * 3 + 1] - pz;
+            if (Math.abs(dx) < r && Math.abs(dz) < r && Math.hypot(dx, dz) < r) out.push(index.get(n));
+          }
         }
       }
       return out;

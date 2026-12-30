@@ -1,0 +1,210 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {RAIL_DATA} from '../public/journey/rail-data.js';
+import {connect} from '../public/journey/regional-pass/index.js';
+import {createPass} from '../public/journey/regional-pass/progress.js';
+import {createPlanner} from '../public/journey/regional-pass/browse.js';
+import {extend} from '../public/journey/regional-pass/catalog.js';
+import {railRelays, relayPrefix} from '../public/journey/regional-pass/rail-relay.js';
+import {decodeTransit} from '../public/journey/regional-pass/transit-extra.js';
+
+const url = new URL('../public/data/regional-pass/transit-bus.json',import.meta.url);
+const snapshot = JSON.parse(readFileSync(url));
+const buses = decodeTransit(snapshot);
+const routes = railRelays(buses);
+const toXZ = (lat,lon) => [(lon-126.978)*88237.38,(37.5665-lat)*110950];
+const point = stop => toXZ(stop[2],stop[3]);
+function session(saved = {}, en = false) {
+  const map = { dest:null }, messages = [];
+  let writes = 0;
+  return {
+    saved, map:()=>map, save(){writes++;}, toXZ, english:()=>en,
+    toast:text=>messages.push(text), messages, get writes(){return writes;}
+  };
+}
+function mockPack(t) {
+  return t.mock.method(globalThis,'fetch',async (target,{signal})=>{
+    assert.equal(target.href,url.href);
+    signal?.throwIfAborted();
+    return {ok:true,json:async()=>structuredClone(snapshot)};
+  });
+}
+
+test('each journey connects real station pairs and complete forward bus sequences',()=>{
+  assert.equal(routes.length,15);
+  assert.equal(new Set(routes.map(r=>r.id)).size,15);
+  assert.equal(routes.filter(r=>r.awards.size===2).length,5);
+  for (const r of routes) {
+    const line = RAIL_DATA.lines.find(l=>l[0]===r.line);
+    for (const [name,,lat,lon] of [r.from,r.to]) {
+      const id = RAIL_DATA.stations.findIndex(s=>s[0]===name);
+      assert.ok(line[2].includes(id),name);
+      assert.deepEqual(RAIL_DATA.stations[id],[name,lat,lon]);
+    }
+    for (const [end,id] of r.awards) {
+      const original = buses.find(b=>b.id===id);
+      const points = list => list.map(s=>s.slice(2));
+      assert.deepEqual(points(r.stops.slice(end+1-original.stops.length,end+1)),points(original.stops));
+    }
+    for (const [ko,en] of r.stops) {
+      assert.doesNotMatch(ko+en,/undefined|NaN|[<>]/);
+      assert.ok(ko.length<90 && en.length<90);
+    }
+    assert.ok(r.stops.some(s=>s[0].includes('승차')));
+    assert.ok(r.stops.some(s=>s[1].includes('Board bus')));
+  }
+});
+
+test('expanded catalogue is searchable, original journeys and their saves are unchanged',async t=>{
+  const fetch = mockPack(t);
+  const all = await extend('bus');
+  assert.deepEqual(all.slice(0,buses.length),buses);
+  assert.equal(fetch.mock.callCount(),1);
+  const planner = createPlanner(all,{favorites:new Set(),done:new Set(),toXZ});
+  assert.equal(planner.select({query:'철도 연계'}).count,15);
+  assert.equal(planner.select({query:'rail relay'}).count,15);
+  assert.equal(planner.select({query:'철도 연계 강릉'}).items[0].route.id,relayPrefix+'highlands');
+  for (const route of routes) assert.deepEqual(await extend('bus',undefined,route.id),[route]);
+  assert.deepEqual(await extend('bus',undefined,buses[0].id),[buses[0]]);
+  assert.deepEqual(await extend('bus',undefined,relayPrefix+'retired'),[]);
+  assert.deepEqual(railRelays([]),[]);
+});
+
+test('walk every course, restore between all legs and receive only earned stamps',async t=>{
+  mockPack(t);
+  for (const r of routes) {
+    let ctx = session();
+    const previous = {label:'manual'};
+    ctx.map().dest = previous;
+    let pass = createPass(ctx);
+    pass.start('bus',r);
+    const expected = [];
+    for (let i=0;i<r.stops.length;i++) {
+      const stop = r.stops[i];
+      assert.equal(pass.active.index,i);
+      assert.equal(ctx.map().dest.label,stop[i%2]);
+      const [x,z] = point(stop);
+      const before = ctx.writes;
+      assert.equal(pass.step(x+121,z),false);
+      assert.equal(ctx.writes,before);
+      assert.equal(pass.step(x,z),true);
+      assert.equal(ctx.writes,before+1);
+      if (r.awards.has(i)) expected.push(r.awards.get(i));
+      if (i===r.stops.length-1) {
+        expected.push(r.id);
+        assert.equal(pass.active,null);
+        assert.equal(ctx.saved.passTrip,undefined);
+        assert.match(ctx.messages.at(-1),/Completed|완주/);
+      } else {
+        assert.deepEqual(ctx.saved.passTrip,{category:'bus',id:r.id,index:i+1});
+        if (pass.dispose) pass.dispose();
+        else pass.stop({dispose:true});
+        ctx = session(structuredClone(ctx.saved),Boolean((i+1)%2));
+        pass = await connect(ctx);
+        assert.equal(ctx.writes,0);
+      }
+      assert.deepEqual(ctx.saved.passStamps??[],expected);
+    }
+    const replay = createPass(ctx);
+    replay.start('bus',r);
+    for (const stop of r.stops) replay.step(...point(stop));
+    assert.deepEqual(ctx.saved.passStamps,expected);
+  }
+});
+
+test('a cancelled crossing keeps the first leg, releases its pin and respects stamp capacity',()=>{
+  const r = routes.find(item=>item.awards.size===2);
+  const ctx = session({passStamps:Array.from({length:500},(_,i)=>'old-'+i)});
+  const pass = createPass(ctx);
+  const previous = {label:'other destination'};
+  ctx.map().dest = previous;
+  pass.start('bus',r);
+  const [[i,id]] = r.awards;
+  for (const stop of r.stops.slice(0,i+1)) pass.step(...point(stop));
+  pass.stop();
+  assert.equal(ctx.map().dest,previous);
+  assert.equal(ctx.saved.passStamps.length,500);
+  assert.equal(ctx.saved.passStamps.at(-1),id);
+  assert.ok(!pass.done.has('old-0') && !pass.done.has(r.id));
+  assert.equal(ctx.saved.passTrip,undefined);
+});
+
+test('interrupted catalogue read leaves a resumable trip and no late pin',async t=>{
+  const trip = {category:'bus',id:routes[0].id,index:1};
+  const ctx = session({passTrip:trip});
+  const controller = new AbortController();
+  let ready;
+  const entered = new Promise(resolve=>{ready=resolve;});
+  let release;
+  t.mock.method(globalThis,'fetch',()=>new Promise(resolve=>{release=resolve;ready();}));
+  const opening = connect({...ctx,signal:controller.signal});
+  await entered;
+  controller.abort();
+  release({ok:true,json:async()=>structuredClone(snapshot)});
+  const pass = await opening;
+  assert.equal(pass.active,null);
+  assert.equal(ctx.map().dest,null);
+  assert.equal(ctx.saved.passTrip,trip);
+  assert.equal(ctx.writes,0);
+});
+
+test('launch the Yangsan to Jinju crossing from the phone, board twice, and finish on the map',async t=>{
+  const reads = mockPack(t);
+  const original = globalThis.document;
+  const originalWindow = globalThis.window;
+  globalThis.window = {};
+  t.after(()=>{ if (originalWindow) globalThis.window = originalWindow; else delete globalThis.window; });
+  class Element extends EventTarget {
+    children = [];
+    style = {};
+    dataset = {};
+    constructor(tag) { super(); this.tag = tag; }
+    setAttribute() {}
+    append(node) { node.parent = this; this.children.push(node); }
+    replaceChildren() { this.children = []; }
+    cloneNode() { return new Element(this.tag); }
+    showModal() { this.open = true; }
+    close() { this.open = false; this.dispatchEvent(new Event('close')); }
+    remove() { this.parent.children = this.parent.children.filter(child=>child!==this); }
+    find(matches) {
+      if (matches(this)) return this;
+      for (const child of this.children) {
+        const result = child.find(matches);
+        if (result) return result;
+      }
+    }
+    contains(other) { return !!this.find(node=>node===other); }
+  }
+  const body = new Element('body');
+  globalThis.document = {body,createElement:tag=>new Element(tag)};
+  t.after(()=>{ if (original) globalThis.document = original; else delete globalThis.document; });
+  const click = title => body.find(n=>n.tag==='button' && n.textContent.startsWith(title)).onclick();
+  for (const en of [false,true]) {
+    const ctx = session({},en);
+    const phone = await connect(ctx);
+    phone.open();
+    await click(en?'Bus connections':'버스와 환승');
+    await click(en?'Load more areas':'더 많은 지역 보기');
+    const input = body.find(n=>n.type==='search');
+    input.value = en?'rail relay Banseong':'철도 연계 반성역';
+    input.oninput();
+    const find = ()=>body.find(node=>node.dataset.route===relayPrefix+'hills');
+    for (let i=0;i<50 && !find();i++) await new Promise(resolve=>setImmediate(resolve));
+    assert.ok(find());
+    await find().onclick();
+    await click(en?'Start on map':'지도에 표시하고 출발');
+    assert.equal(phone.active.route.id,relayPrefix+'hills');
+    const pins = [];
+    for (let i=0;i<12;i++) {
+      const {x,z,label} = ctx.map().dest;
+      pins.push(label);
+      assert.ok(phone.step(x,z));
+    }
+    assert.equal(pins.filter(label=>label.includes(en?'Board bus':'승차')).length,2);
+    assert.equal(phone.active,null);
+    assert.deepEqual(ctx.saved.passStamps,['transit-extra-yangsan-10','transit-extra-jinju-1',relayPrefix+'hills']);
+    phone.dispose();
+  }
+  assert.equal(reads.mock.callCount(),2);
+});

@@ -33,11 +33,12 @@ ${lines.map(l => '  ' + l).join('\n')}
 ];
 export const templeTable = toXZ => TEMPLES.map(([id, name, la, lo]) => { const [x, z] = toXZ(la, lo); return { id, name, x, z }; });
 `;
-  const core = fs.readFileSync(P_CORE, 'utf8'), A = 'export function templeAt(sites, x, z) {', i0 = core.indexOf('// 절 표('), i1 = core.indexOf(A);
+  const lf = s => s.replaceAll('\r\n', '\n'); // Git gives these files Windows line endings there
+  const core = lf(fs.readFileSync(P_CORE, 'utf8')), A = 'export function templeAt(sites, x, z) {', i0 = core.indexOf('// 절 표('), i1 = core.indexOf(A);
   if (core.split(A).length !== 2 || i0 < 0 || i0 > i1) throw Error('bell-core.js: temple table anchors not found');
   const core2 = core.slice(0, i0) + block + core.slice(i1);
   // 새 절 이름의 영어
-  const en = enText ?? fs.readFileSync(P_EN, 'utf8'), EN = JSON.parse(en), add = [], noName = [];
+  const en = lf(enText ?? fs.readFileSync(P_EN, 'utf8')), EN = JSON.parse(en), add = [], noName = [];
   for (const t of S) {
     if (EN[t.name] || add.some(([k]) => k === t.name)) continue;
     const m = /\b([A-Z][a-z]+sa)\b/.exec(EN[byId.get(t.id).name] || '');

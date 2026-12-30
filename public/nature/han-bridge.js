@@ -2,8 +2,8 @@
 //   of Mapo Bridge, SOS lifeline telephones and life rings, joint cover plates, and on the river piers inspection platforms, ladders, number plates,
 //   foot fenders, water gauges and the navigation boards over one span. What tells single bridges apart: the fountain pipe of Banpo, the glass
 //   lounge under Gwangjin, and shelters at the bus stops that lie on a bridge.
-// Bridge axes, widths, heights: data/han-river.json (packed). GRADE, BEND, EXIT and stations() repeat src/han-geo.js and src/hanriver.js for the stretch over
-//   the water: when those change, change them here (public files cannot import src). Only bus shelters stand outside that stretch,
+// Axes and elevations come from the live deck profiles via env.hanDecks.
+//   Only bus shelters stand outside the stretch over water,
 //   and nothing on the railway bridges. The stones with the bridge names are in public/props-ext/sign-extras.js.
 // Facts: bridges with lifeline telephones: Lifeline Korea, lifeline.or.kr/business/sos.php (Haengju and Soyang 1 lie outside this map, the Jamsil railway
 //   bridge has no footway here). About four a bridge, two a side, green and white, near a third and two thirds of Mapo, wording of its board: Hankyung
@@ -15,53 +15,41 @@
 // Bus stops on the bridges: OpenStreetMap via Overture (scripts/nature/han-bridge.mjs); the shelter is a plain design of our own.
 // Estimated: every other size, colour and spot, the shape of the telephone, the kerb, pier numbers, the choice of the navigation span and its boards.
 export const id = 'han-bridge', R = 200, FINE = 40;
+import { mapoPath } from '../app-ext/mapo-bridge.js';
 import { hash, mix, tint } from './kit.js';
-import { pierStations, haunchAt, JET } from '../app-ext/han-parts.js'; // the same piers as the bridges themselves
+import { pierStations, haunchAt, mapoPiers, JET, ARCH_FOOT } from '../app-ext/han-parts.js'; // the same piers as the bridges themselves
 const { abs, hypot, atan2, round, max, min, floor, ceil, cos, sin, sqrt, PI } = Math;
 
 const WATER = 3.55, SEG = 40; // river surface of the game, length of one footway site
 const RAIL = [1, 6, 10, 20], LINE = [2, 4, 5, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 21, 22, 23], WALK = [...LINE, 3], PLAIN = { 5: 'I', 9: 'P', 21: 'P', 25: 'P', 26: 'P' };
 const GAUGE = [11, 18, 23, 26]; // bridges at or beside a gauging station of the Han River Flood Control Office, the pier is a guess
-const GRADE = {
-  8: [[35, 18.85], [65, 20.05], [90, 20.6], [400, 21.53], [600, 21.77], [750, 21.66], [980, 21.02], [1110, 20.82], [1210, 20.8]],
-  9: [[80, 23.9], [300, 24], [1100, 24], [1150, 24.6], [1240, 28.2], [1260, 28.6]],
-  11: [[-5, 17.1], [21, 18.94], [26, 19.2], [31, 19.3], [76, 19.3], [200, 19.45], [300, 19.35], [330, 19.08], [393, 17.81], [416, 17.6], [550, 17.6], [570, 17.72], [640, 18.65], [670, 18.8], [900, 18.8], [976, 19.4], [1013, 19.4], [1025, 19.05], [1040, 18.2], [1071, 16]],
-  14: [[196, 22.8], [240, 23.2], [280, 23.62], [320, 24.08], [360, 24.5], [400, 24.93], [440, 25.35], [480, 25.65], [520, 26.05], [560, 26.3], [600, 26.52], [640, 26.78], [700, 26.96], [760, 27.2], [820, 27.4], [880, 27.58], [928, 27.6]],
-  16: [[60, 29.07], [100, 29.9], [140, 30.38], [180, 30.58], [260, 30.94], [340, 31.17], [420, 31.32], [500, 31.38], [620, 31.28], [700, 31.1], [780, 30.9]],
-  23: [[310, 17.6], [800, 17.6], [980, 24.5], [1025, 24.5]],
-};
-const BEND = {
-  5: [[-40, 54], [252, 4], [352, -4], [415, -4], [880, 22], [1002, 34]], 8: [[-75, 1], [1142, 2.6], [1448, 4.3]], 9: [[-113, -4.5], [85, -4.1], [1258, 3.25], [1380, 5.4]],
-  11: [[0, -13], [449, 4.5], [550, 4.5], [1024, -13.275]], 18: [[-132, 60], [25, 57], [80, 25.5], [119, 11], [151, 3.7], [198, -2], [875, 3]],
-  23: [[195, 5], [453, 4], [538, -1], [602, -3], [666, -2], [729, 1], [870, 2], [918, 2], [1043, 0], [1071, -1]],
-};
 const EXIT = { 3: [[1160, 1175], [1037, 1193]], 14: [[344, 450, 734, 762], [241, 292, 690, 786]], 15: [[156, 191], [51, 82]], 16: [[180, 212, 694, 728], [180, 214, 686, 722]], 17: [[751, 790], [724, 783]], 11: [[410, 560], [410, 560]] }; // ramps [side -1, side +1], and the turns on Nodeul
 const POD = { bi: 23, s: 564.7, l: 3.15, a: 8.9, c: 11.2 }; // lounge under Gwangjin Bridge: middle of its footprint, half sizes along and across the bridge
-const along = (c, s) => { for (let i = 1; i < c.length; i++) if (s <= c[i][0]) { const [a, p] = c[i - 1], [b, q] = c[i]; return p + (q - p) * max(0, (s - a) / (b - a)); } return c.at(-1)[1]; };
 const run = (a, z, d, o = []) => { for (let s = a; s < z; s += d) o.push(s); return o; };
 
-export function bridges(J) {
-  return J.packed.map((a, bi) => {
-    const [, w, x, z, ux, uz, w0, w1] = a, deck = i => ({ D: a[i], sA: a[i + 1], yA: a[i + 2], sa: a[i + 3], sb: a[i + 4], sB: a[i + 5], yB: a[i + 6] }), U = deck(8), L = a.length > 21 ? deck(15) : null;
-    const lin = d => s => s <= d.sa ? d.yA + (d.D - d.yA) * (s - d.sA) / (d.sa - d.sA) : s >= d.sb ? d.D + (d.yB - d.D) * (s - d.sb) / (d.sB - d.sb) : d.D;
-    const y = GRADE[bi] ? s => along(GRADE[bi], s) : lin(U), off = BEND[bi] ? s => along(BEND[bi], s) : () => 0;
+export function bridges({ profiles, deckYAt, offsetAt, mapoEdge }) {
+  return profiles.map(({ w, x1: x, z1: z, ux, uz, sw0: w0, sw1: w1, decks: [U, L], curve }, bi) => {
+    const y = s => deckYAt(U, s), off = s => offsetAt(curve, s);
+    const edge = U.mapo ? (s, e) => mapoEdge(s, e, true) : () => w / 2;
     const pt = (s, l) => { l += off(s); return [x + ux * s - uz * l, z + uz * s + ux * l]; };
     const at = pierStations(bi, U);
-    const lw = round(w * 8.2) / 10, low = bi === 18, pw = low ? lw * .85 : w * (bi === 11 ? .86 : bi === 16 ? .87 : .72), under = low ? s => lin(L)(s) - 1.4 : s => y(s) - 2.2 - (bi === 16 ? 10.4 : haunchAt(bi, s));
-    const road = bi === 8 ? 19.75 : bi === 9 ? 7.2 : w * 5 / 12;
-    const piers = RAIL.includes(bi) || bi === 13 ? [] : at.filter(s => s > w0 + 15 && s < w1 - 15);
+    const low = bi === 18, pw = low ? 15 : w * (bi === 11 ? .86 : bi === 16 ? .87 : .72), under = low ? s => deckYAt(L, s) - L.t : s => bi === 4 && s >= 124 ? WATER + ARCH_FOOT : y(s) - U.t - (bi === 16 ? 10.4 : haunchAt(bi, s));
+    const road = U.mapo ? mapoPath.road(w0) : bi === 9 ? 7.2 : w * 5 / 12;
+    const centre = U.mapo ? (s, e) => mapoPiers.centre(mapoEdge, s, e) : null;
+    const piers = RAIL.includes(bi) || bi === 13 ? [] : at.filter(U.mapo ? mapoPiers.wet : s => s > w0 + 15 && s < w1 - 15);
+    const joints = U.mapo ? mapoPiers.joints.map(s => s + mapoPiers.jointLength / 2) : at.filter((s, i) => i % 3 === 0);
     let ship = -1, bd = 1e9; for (let i = 0; i + 1 < piers.length; i++) { const d = abs((piers[i] + piers[i + 1]) / 2 - (w0 + w1) / 2); if (d < bd) { bd = d; ship = i; } }
     // stations of the arch hangers and stays that come down through the footway, to keep telephones and rings clear of them
     const m = (U.sa + U.sb) / 2, arcs = bi === 5 ? [[565, 720, 7.75]] : bi === 11 ? run(16, 400, 64).map(s => [s, s + 64, 12.8]) : [];
     const busy = s => bi === POD.bi && abs(s - POD.s + 4.7) < 2 || arcs.some(([p, q, d]) => { return s > p - 1 && s < q + 1 && (s < p + 8 || s > q - 8 || abs(s - p - d * round((s - p) / d)) < .75); });
     const clear = (s, parts) => { for (let i = 0; i < 60 && parts.some(o => busy(s + o)); i++) s += .5; return s; };
-    const brk = [...(GRADE[bi] || []), ...(BEND[bi] || []), [U.sa], [U.sb]].map(p => p[0]);
-    return { bi, clear, busy, hw: w / 2, ux, uz, w0, w1, y, off, pt, pw, under, road, piers, ship, joints: at.filter((s, i) => i % 3 === 0), brk, twin: w >= 26 || bi === 11 || low, sA: U.sA, sB: U.sB };
+    const brk = [...(U.grade || []), ...(curve || []), [U.sa], [U.sb]].map(p => p[0]);
+    return { bi, clear, busy, hw: w / 2, ux, uz, w0, w1, y, off, pt, edge, pw, under, road, piers, ship, centre, joints, brk, twin: w >= 26 || bi === 11 || low, sA: U.sA, sB: U.sB };
   });
 }
 
 export async function load(env) {
-  const J = await env.json('han-river.json'), { stops, pod } = await env.json('nature/han-bridge.json'), B = bridges(J), all = [], bay = run(-2.4, 2.5, .6);
+  const { stops, pod } = await env.json('nature/han-bridge.json'), B = bridges(env.hanDecks()), all = [], bay = run(-2.4, 2.5, .6);
   for (const [bi, s0, e, name] of stops) { const b = B[bi], s = b.clear(s0 + .3, bay), [x, z] = b.pt(s, e * b.hw); all.push({ k: `s${bi}-${s0}${e > 0 ? 'b' : 'a'}`, x, z, r: 4, b, s, e, name }); }
   { const b = B[POD.bi], [x, z] = b.pt(POD.s, POD.l); all.push({ k: 'g', x, z, r: 14, b, s: POD.s, name: pod }); }
   for (const b of B) {
@@ -70,10 +58,24 @@ export async function load(env) {
       const n = floor((b.w1 - b.w0) / SEG), T = b.w1 - b.w0, spots = e => [.34, .68].map((f, i) => b.clear(round(b.w0 + T * (f + .03 * (hash(b.bi, i, e + 2) - .5))) + .3, [0, -.95 * e, 3.2]));
       for (const e of [1, -1]) {
         const tel = LINE.includes(b.bi) ? spots(e) : [], bus = stops.filter(q => q[0] === b.bi && q[2] === e).map(q => q[1]), ring = [...tel.map(s => s + 3.2), b.clear(round(b.w0 + T * .51), [0])].filter(s => bus.every(q => abs(s - q) > 9));
-        for (let i = 0; i < n; i++) { const s = b.w0 + SEG * (i + .5), own = v => floor((v - b.w0) / SEG) === i, [x, z] = b.pt(s, e * b.hw); all.push({ k: `w${b.bi}-${e > 0 ? 'b' : 'a'}${i}`, x, z, r: SEG / 2, b, s, e, tel: tel.filter(own), ring: ring.filter(own) }); }
+        for (let i = 0; i < n; i++) { const s = b.w0 + SEG * (i + .5), own = v => floor((v - b.w0) / SEG) === i, [x, z] = b.pt(s, e * b.edge(s, e)); all.push({ k: `w${b.bi}-${e > 0 ? 'b' : 'a'}${i}`, x, z, r: SEG / 2, b, s, e, tel: tel.filter(own), ring: ring.filter(own) }); }
       }
     }
-    b.piers.forEach((s, i) => { const [x, z] = b.pt(s, 0); all.push({ k: `p${b.bi}-${i}`, x, z, r: b.pw / 2, b, s, i }); });
+    if (b.bi !== 18) b.piers.forEach((s, i) => {
+      // Each Mapo cap has its own footing. Keep only the nearby cap's fine
+      // details in range when walking on the opposite side of the bridge.
+      const key = `p${b.bi}-${i}`;
+      if (b.centre) {
+        const r = hypot(mapoPiers.capWidth / 2, 2.5);
+        for (const side of [-1, 1]) {
+          const [x, z] = b.pt(s, b.centre(s, side));
+          all.push({ k: key + (side < 0 ? 'a' : ''), x, z, r, b, s, i, side });
+        }
+      } else {
+        const [x, z] = b.pt(s, 0);
+        all.push({ k: key, x, z, r: b.pw / 2, b, s, i });
+      }
+    });
     if (b.ship >= 0) { const s = (b.piers[b.ship] + b.piers[b.ship + 1]) / 2, [x, z] = b.pt(s, 0); all.push({ k: `n${b.bi}`, x, z, r: 30, b, s, half: (b.piers[b.ship + 1] - b.piers[b.ship]) / 2 }); }
   }
   const grid = new Map(); for (const s of all) { const k = floor(s.x / 400) + ',' + floor(s.z / 400); grid.has(k) ? grid.get(k).push(s) : grid.set(k, [s]); }
@@ -129,44 +131,62 @@ function lifeRing(F, N) {
 }
 
 function* footway({ b, s: s0, e, tel, ring }, out) {
-  const { bi, hw, y, off } = b, F = out.far, N = out.near, Y = y(s0), O = off(s0), [ox, oz] = b.pt(s0, e * hw), nx = b.uz * e, nz = -b.ux * e, yaw = atan2(nx, nz);
-  // v: metres from the deck edge towards the road
-  const P = (s, v, h = 0) => [-e * (s - s0), y(s) - Y + h, v - e * (off(s) - O)], home = () => { F.at(ox, Y, oz, yaw); N.at(ox, Y, oz, yaw); };
-  const a = s0 - SEG / 2, z = s0 + SEG / 2, ex = EXIT[bi]?.[e > 0 ? 1 : 0], open = s => !ex?.some((v, i) => !(i & 1) && s > v - 14 && s < ex[i + 1] + 14), W = hw - b.road, K = W + .02;
-  const cuts = [...new Set([a, ...run(a + 5, z, 5), ...b.brk.filter(s => s > a && s < z), z])].sort((p, q) => p - q), mapo = bi === 8;
-  home();
-  for (let i = 0; i + 1 < cuts.length; i++) {
-    const p = cuts[i], q = cuts[i + 1], m = (p + q) / 2, t = .93 + .12 * hash(p * 7, bi, e); if (!open(m)) continue;
-    beam(N, P(p, K, -.02), P(q, K, -.02), .17, .17, tint(STONE, t)); // granite kerb
-    N.mark(1); const g = [P(p, K + .1, .012), P(q, K + .1, .012), P(q, K + .42, .012), P(p, K + .42, .012)]; N.quad(...(e > 0 ? [g[2], g[3], g[0], g[1]] : [g[3], g[2], g[1], g[0]]), tint(STONE, .62 * t)); N.mark();
-  }
-  yield;
-  // saw cuts of the footway, drain grates in the gutter
-  N.mark(1);
-  for (let s = ceil(a / 3) * 3; s < z; s += 3) if (open(s)) { const [px, py, pz] = P(s, (W + .5) / 2, .009); flat(N, px, py, pz, .022, W - .62, tint(STONE, .55)); }
-  for (let s = ceil(a / 20) * 20 + 4; s < z; s += 20) if (open(s)) {
-    const [px, py, pz] = P(s, K + .28, .018); flat(N, px, py, pz, .56, .34, tint(ZINC, .8)); flat(N, px, py + .004, pz, .49, .27, BLACK);
-    for (let i = -3; i < 4; i++) flat(N, px + i * .066, py + .009, pz, .022, .27, tint(ZINC, .85)); flat(N, px, py + .012, pz, .49, .02, tint(ZINC, .85));
-  }
-  // checkered plate over the expansion joint, screwed on one side
-  for (const s of b.joints) if (s >= a && s < z && open(s)) { const [px, py, pz] = P(s, (W + .5) / 2, .02); flat(N, px, py, pz, .46, W - .54, tint(ZINC, .72)); flat(N, px - .22, py + .004, pz, .02, W - .54, tint(ZINC, .4)); for (let v = .8; v < W - .1; v += .5) flat(N, px + .17, py + .005, P(s, v)[2], .035, .035, tint(ZINC, 1.35)); }
-  N.mark();
-  const st = [a, ...b.brk.filter(s => s > a && s < z), (a + z) / 2, z].sort((p, q) => p - q);
-  // two lower tubes in the railing of the game (its own rails are at .9 and 1.2)
-  for (let i = 0; i + 1 < st.length; i++) for (const h of [.68, 1.03]) if (st[i + 1] - st[i] > .1 && open((st[i] + st[i + 1]) / 2)) beam(N, P(st[i], .25, h), P(st[i + 1], .25, h), .032, .032, STEEL);
+  const { bi, off, edge } = b, F = out.far, N = out.near, mapo = bi === 8;
+  const nx = b.uz * e, nz = -b.ux * e, yaw = atan2(nx, nz);
+  // Distances measured inwards from the outside of this carriageway.
+  // On Mapo the two widths vary independently, including at telephone sites.
+  const y = s => b.y(s) + (mapo ? mapoPath.walk : 0);
+  const side = s => e * edge(s, e);
+  const at = (s, v) => b.pt(s, side(s) - e * v);
+  const [ox, oz] = at(s0, 0), Y = y(s0), O = off(s0) + side(s0);
+  const P = (s, v, h = 0) => [-e * (s - s0), y(s) - Y + h, v - e * (off(s) + side(s) - O)];
+  const a = s0 - SEG / 2, z = s0 + SEG / 2, ex = EXIT[bi]?.[e > 0 ? 1 : 0], open = s => !ex?.some((v, i) => !(i & 1) && s > v - 14 && s < ex[i + 1] + 14);
+  const cuts = [...new Set([a, ...run(a + 5, z, 5), ...b.brk.filter(s => s > a && s < z), z])].sort((p, q) => p - q);
+  const width = s => edge(s, e) - b.road;
+  const paving = s => width(s) - (mapo ? mapoPath.centre + mapoPath.half : 0);
+  N.at(ox, Y, oz, yaw);
   if (mapo) {
-    const X = [[.25, 1.2], [.27, 1.52], [.66, 2.44]], col = [.6, .62, .62];
-    for (let s = b.sA + 1 + 2.5 * ceil((a - b.sA - 1) / 2.5); s < z; s += 2.5) for (let i = 0; i < 2; i++) { const [v, h] = X[i], [V, H] = X[i + 1]; N.bar(P(s, v, h), P(s, V, H), .038 - i * .004, .034 - i * .008, 3, col); }
-    for (let i = 0; i + 1 < st.length; i++) if (st[i + 1] - st[i] > .1) {
-      for (let h = 1.4; h < 2.4; h += .2) { const v = h < 1.52 ? .26 : .27 + (h - 1.52) * .424; beam(N, P(st[i], v, h), P(st[i + 1], v, h), .014, .014, tint(STEEL, 1.15), { top: false }); }
-      beam(F, P(st[i], .66, 2.4), P(st[i + 1], .66, 2.4), .03, .03, col, { under: true });
+    // buildMapo already owns the barriers, kerb and inward-curved parapet.
+    // Only the close-up roller follows the top rail (5 m survey intervals).
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const s = cuts[i], q = cuts[i + 1];
+      if (q - s > .2) N.bar(P(s + .02, .71, 2.355 - mapoPath.walk), P(q - .02, .71, 2.355 - mapoPath.walk), .046, .046, 6, tint([.66, .68, .68], .92 + .14 * hash(s * 3, e)));
     }
-    for (let i = 0; i + 1 < cuts.length; i++) { const s = cuts[i], q = cuts[i + 1]; if (q - s > .2) N.bar(P(s + .02, .66, 2.47), P(q - .02, .66, 2.47), .046, .046, 6, tint([.66, .68, .68], .92 + .14 * hash(s * 3, e))); }
+  } else {
+    const K = b.hw - b.road + .02;
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const p = cuts[i], q = cuts[i + 1], m = (p + q) / 2, t = .93 + .12 * hash(p * 7, bi, e); if (!open(m)) continue;
+      beam(N, P(p, K, -.02), P(q, K, -.02), .17, .17, tint(STONE, t)); // granite kerb
+      N.mark(1); const g = [P(p, K + .1, .012), P(q, K + .1, .012), P(q, K + .42, .012), P(p, K + .42, .012)];
+      N.quad(...(e > 0 ? [g[2], g[3], g[0], g[1]] : [g[3], g[2], g[1], g[0]]), tint(STONE, .62 * t)); N.mark();
+    }
+    // Two lower tubes beneath the main railing.
+    const st = [a, ...b.brk.filter(s => s > a && s < z), (a + z) / 2, z].sort((p, q) => p - q);
+    for (let i = 0; i + 1 < st.length; i++) for (const h of [.68, 1.03]) if (st[i + 1] - st[i] > .1 && open((st[i] + st[i + 1]) / 2))
+      beam(N, P(st[i], .25, h), P(st[i + 1], .25, h), .032, .032, STEEL);
   }
   yield;
-  const txt = (str, s, v, dz, half, h, th, col) => { const l = e * (hw - v - dz), [x, zz] = b.pt(s, l); out.text(str, x, zz, nx, nz, half, y(s) + h, th, col); };
-  const put = (s, v) => { const [x, zz] = b.pt(s, e * (hw - v)); F.at(x, y(s), zz, yaw); N.at(x, y(s), zz, yaw); };
-  const stop = (s, v, r, h) => { const [x, zz] = b.pt(s, e * (hw - v)); block(out, x, y(s), zz, r, h); };
+  // Keep the paving joints off the red cycle strip, and the grates at road level.
+  N.mark(1);
+  for (let s = ceil(a / 3) * 3; s < z; s += 3) if (open(s)) {
+    const W = paving(s);
+    flat(N, ...P(s, (W + .5) / 2, .009), .022, W - .62, tint(STONE, .55));
+  }
+  for (let s = ceil(a / 20) * 20 + 4; s < z; s += 20) if (open(s)) {
+    const [px, py, pz] = P(s, width(s) + (mapo ? .4 : .3), .018 - (mapo ? mapoPath.walk : 0));
+    flat(N, px, py, pz, .56, .34, tint(ZINC, .8)); flat(N, px, py + .004, pz, .49, .27, BLACK);
+    for (let i = -3; i < 4; i++) flat(N, px + i * .066, py + .009, pz, .022, .27, tint(ZINC, .85)); flat(N, px, py + .012, pz, .49, .02, tint(ZINC, .8));
+  }
+  for (const s of b.joints) if (s >= a && s < z && open(s)) {
+    const W = paving(s), [px, py, pz] = P(s, (W + .5) / 2, .02);
+    flat(N, px, py, pz, .46, W - .54, tint(ZINC, .72)); flat(N, px - .22, py + .004, pz, .02, W - .54, tint(ZINC, .4));
+    for (let v = .8; v < W - .1; v += .5) flat(N, px + .17, py + .005, P(s, v)[2], .035, .035, tint(ZINC, 1.35));
+  }
+  N.mark();
+  yield;
+  const txt = (str, s, v, dz, half, h, th, col) => { const [x, zz] = at(s, v + dz); out.text(str, x, zz, nx, nz, half, y(s) + h, th, col); };
+  const put = (s, v) => { const [x, zz] = at(s, v); F.at(x, y(s), zz, yaw); N.at(x, y(s), zz, yaw); };
+  const stop = (s, v, r, h) => { const [x, zz] = at(s, v); block(out, x, y(s), zz, r, h); };
   for (const s of tel) {
     stop(s, .72, .24, 2.1); for (const q of [-.37, 0, .37]) stop(s - e * .95 + q, .62, .08, 1.9);
     put(s, .72); phone(F, N); txt('SOS 생명의전화', s, .72, .066, .23, 1.99, .11, [.03, .36, .2]); txt('긴급상담', s, .72, .126, .12, .66, .08, [.03, .36, .2]); txt('119', s, .72, .126, .08, .48, .09, [.7, .08, .05]);
@@ -178,40 +198,58 @@ function* footway({ b, s: s0, e, tel, ring }, out) {
   for (const s of ring) { for (const q of [-.37, 0, .37]) stop(s + q, .66, .08, 1.7); put(s, .66); lifeRing(F, N); txt('구명환', s, .66, .012, .2, 1.605, .05, [.95, .95, .93]); yield; }
 }
 
-function* pier({ b, s, i }, out) {
-  const F = out.far, N = out.near, [ox, oz] = b.pt(s, 0), yaw = atan2(b.ux, b.uz), yT = b.under(s), bot = WATER - 4, h = yT - bot, top = yT - .35, wall = b.bi === 16, capH = min(1.9, h * .2), sT = top - capH, wT = wall ? WATER + 1.2 : min(sT - .1, WATER + 1.8), half = b.pw * .47; // wall: Seongsu, wallPier in app-ext/han-parts.js
+function* pier({ b, s, i, side = 0 }, out) {
+  // Mapo's outside shafts carry the numbers and lights.
+  const m = side ? mapoPiers : null, outer = side ? [-side] : [-1, 1];
+  const F = out.far, N = out.near, [ox, oz] = b.pt(s, m ? b.centre(s, side) : 0), yaw = atan2(b.ux, b.uz);
+  const yT = b.under(s), bot = WATER - 4, wall = b.bi === 16;
+  const top = m ? b.y(s) - m.capDrop + m.capHeight / 2 : yT - .35;
+  const sT = top - (m ? m.capHeight : min(1.9, (yT - bot) * .2));
+  const wT = m ? m.footY + m.footHeight / 2 : wall ? WATER + 1.2 : min(sT - .1, WATER + 1.8);
+  const half = m ? m.capWidth / 2 : b.pw * .47;
   F.at(ox, 0, oz, yaw); N.at(ox, 0, oz, yaw); // x is minus the offset across the deck, z runs along it
-  const r = b.twin ? min(1.55, b.pw * .1) : 1.5, col = b.twin ? b.pw * .3 : 0, tall = !wall && b.bi !== 9 && sT - wT > 3, t = y => (y - bot) / (wT - bot), foot = y => wall ? b.hw * .87 + .8 - .1 * t(y) : half * (.98 - .06 * t(y)), rad = y => wall ? 3.3 - .1 * t(y) : 2.5 - .15 * t(y), end = y => foot(y) - rad(y) * .134;
+  const r = m ? m.radius : b.twin ? min(1.55, b.pw * .1) : 1.5, col = m ? m.columns.at(-1) : b.twin ? b.pw * .3 : 0;
+  const tall = !wall && b.bi !== 9 && sT - wT > 3, t = y => (y - bot) / (wT - bot);
+  const foot = y => wall ? b.hw * .87 + .8 - .1 * t(y) : half * (.98 - .06 * t(y)), rad = y => wall ? 3.3 - .1 * t(y) : 2.5 - .15 * t(y), end = y => foot(y) - rad(y) * .134;
   const no = i + 1, ship = b.ship === i ? 1 : b.ship + 1 === i ? -1 : 0;
   const word = (str, x, z, fx, fz, hw, y, th, c) => { const S = sin(yaw), C = cos(yaw); out.text(str, ox + C * x + S * z, oz - S * x + C * z, C * fx + S * fz, -S * fx + C * fz, hw, y, th, c); };
   // turned box panel on an end face of the pier, e: which end, x: distance of the face
   const plate = (S, e, x, y, w, hh, c, d = .03) => S.box(e * (x + d / 2), y, 0, d, hh, w, c, { bottom: true });
   if (tall) {
     // inspection platform on brackets along both long faces of the cap, open grating floor, tube railing
-    const L = half - 1.2, y = top - 1.12, zi = 1.72, zo = 2.5, g = tint(ZINC, .82);
+    const L = half - 1.2, y = top - 1.12, zi = m ? m.capDepth : 1.72, zo = 2.5, g = tint(ZINC, .82);
     for (const e of [-1, 1]) {
       F.box(0, y, e * (zi + zo) / 2, L * 2, .07, zo - zi, g, { bottom: true, top: tint(g, .8) }); beam(F, [-L, y + 1, e * zo], [L, y + 1, e * zo], .045, .045, ZINC, { under: true });
       beam(N, [-L, y + .53, e * zo], [L, y + .53, e * zo], .035, .035, ZINC, { under: true }); beam(N, [-L, y + .07, e * zo], [L, y + .07, e * zo], .1, .012, ZINC, { top: false });
       const n = max(2, round(L / 1.45));
-      for (let k = 0; k <= n; k++) { const x = -L + 2 * L * k / n; N.bar([x, y, e * zo], [x, y + 1.02, e * zo], .022, .022, 4, ZINC); if (k % 2) N.bar([x * .97, y - .55, e * 1.68], [x * .97, y, e * (zo - .08)], .035, .035, 4, g); }
+      for (let k = 0; k <= n; k++) { const x = -L + 2 * L * k / n; N.bar([x, y, e * zo], [x, y + 1.02, e * zo], .022, .022, 4, ZINC); if (k % 2) N.bar([x * .97, y - (m ? .2 : .55), e * (zi - .04)], [x * .97, y, e * (zo - .08)], .035, .035, 4, g); }
       for (const q of [-1, 1]) for (const hh of [.53, 1]) N.bar([q * L, y + hh, e * zi], [q * L, y + hh, e * zo], .02, .02, 4, ZINC);
     }
     yield;
     // ladder with a safety cage from the pier foot through the platform
-    const x = col, z = -(r + .3), y1 = y + 1.1, dy = max(1, round((y - wT - 2.55) / 1.6)); for (const q of [-.22, .22]) F.bar([x + q, wT, z], [x + q, y1, z], .024, .024, 4, ZINC);
+    // Stay outside the flared shaft and away from the fenders on the ship side.
+    const dir = m && ship < 0 ? -1 : 1, x = m ? -side * col : col, z = -dir * (m ? m.flare + .12 : r + .3);
+    const y1 = y + 1.1, dy = max(1, round((y - wT - 2.55) / 1.6));
+    for (const q of [-.22, .22]) {
+      F.bar([x + q, wT, z], [x + q, y1, z], .024, .024, 4, ZINC);
+      if (m) F.bar([x + q, wT, z], [x + q, wT, -dir * (m.footDepth - .15)], .024, .024, 4, ZINC);
+    }
     for (let v = wT + .3; v < y1; v += .3) N.quad([x + .22, v - .014, z - .012], [x - .22, v - .014, z - .012], [x - .22, v + .014, z - .012], [x + .22, v + .014, z - .012], tint(ZINC, 1.1));
-    for (let v = wT + 1.6; v < y1 + .1; v += 3) for (const q of [-.22, .22]) N.bar([x + q, v, z], [x + q * .8, v, z + .38], .018, .018, 4, ZINC);
-    const C = [[-.22, 0], [-.36, -.3], [-.2, -.66], [.2, -.66], [.36, -.3], [.22, 0]].map(([p, q]) => [x + p, z + q]), hi = y - .25;
+    for (let v = wT + 1.6; v < y1 + .1; v += 3) for (const q of [-.22, .22]) N.bar([x + q, v, z], [x + q * .8, v, m ? -dir * (r - .04) : z + .38], .018, .018, 4, ZINC);
+    const C = [[-.22, 0], [-.36, -.3], [-.2, -.66], [.2, -.66], [.36, -.3], [.22, 0]].map(([p, q]) => [x + p, z + dir * q]), hi = y - .25;
     for (let j = 0, v = wT + 2.3; j <= dy; j++, v += (hi - wT - 2.3) / dy) for (let k = 0; k < 5; k++) N.bar([C[k][0], v, C[k][1]], [C[k + 1][0], v, C[k + 1][1]], .02, .02, 3, ZINC);
     for (const k of [1, 2, 3, 4]) F.bar([C[k][0], wT + 2.3, C[k][1]], [C[k][0], hi, C[k][1]], .015, .015, 3, ZINC);
     yield;
   }
-  for (const e of [-1, 1]) {
+  for (const e of outer) {
     // number plate on the end of the shaft, or of the cap where the pier is short
-    const x = tall ? (b.twin ? col + r * .866 : b.pw * .27 - .2) : wall ? b.hw - .4 : half - 1.75 * .134, y = tall ? wT + 2.2 : top - .75, hh = tall ? .62 : .5, w = tall ? 1.05 : .9;
+    const x = m ? col + r : tall ? (b.twin ? col + r * .866 : b.pw * .27 - .2) : wall ? b.hw - .4 : half - 1.75 * .134, y = tall ? wT + 2.2 : top - .75, hh = tall ? .62 : .5, w = tall ? 1.05 : .9;
     plate(F, e, x, y, w, hh, [.12, .24, .4]); plate(N, e, x + .028, y + .04, w - .08, hh - .08, WHITE, .006); word('P' + no, e * (x + .045), 0, e, 0, .36, y + hh * .2, hh * .6, [.08, .16, .32]);
     if (ship) { // black and yellow bands on the pier ends beside the navigation span, following the batter
-      const y0 = WATER + .75, k = 4, d = (wT - .1 - y0) / k; for (let j = 0; j < k; j++) { const a = y0 + d * j, q = a + d, m = .84 + .1 * hash(no, j, e); F.quad(...[[end(a), a, .98 * e], [end(a), a, -.98 * e], [end(q), q, -.98 * e], [end(q), q, .98 * e]].map(([u, v, p]) => [e * (u + .03), v, p]), tint(j % 2 ? BLACK : AMBER, m)); }
+      // Mapo's foot is barely above water, so fasten the stripes to the shaft.
+      const y0 = WATER + .75, k = 4, d = ((m ? y - .4 : wT - .1) - y0) / k;
+      if (m) plate(F, e, x, y0, 1.96, k * d, BLACK, .025);
+      for (let j = 0; j < k; j++) { const a = y0 + d * j, q = a + d, shade = .84 + .1 * hash(no, j, e), lo = m ? x : end(a), hi = m ? x : end(q); F.quad(...[[lo, a, .98 * e], [lo, a, -.98 * e], [hi, q, -.98 * e], [hi, q, .98 * e]].map(([u, v, p]) => [e * (u + .03), v, p]), tint(j % 2 ? BLACK : AMBER, shade)); }
     }
   }
   if (GAUGE.includes(b.bi) && no === 2) for (const e of [-1, 1]) { // staff gauge, metres, a tooth every ten centimetres
@@ -220,10 +258,11 @@ function* pier({ b, s, i }, out) {
   }
   yield;
   if (ship) { // rubber faced posts and two walings on the side towards the ships
-    const X = foot(WATER) - 2.9, z = y => ship * (rad(y) + .02), y0 = WATER - .5, y1 = wT - .12, n = max(3, round(X / .9));
+    const X = m ? m.footWidth / 2 - .38 : foot(WATER) - 2.9, z = y => ship * (m ? m.footDepth - .02 : rad(y) + .02);
+    const y0 = WATER - .5, y1 = m ? WATER + 1.52 : wT - .12, n = max(3, round(X / .9));
     for (const y of [WATER + .35, WATER + 1.25]) beam(F, [-X, y, z(y) + ship * .07], [X, y, z(y) + ship * .07], .2, .14, tint([.3, .25, .2], .9), { under: true });
     for (let k = 0; k <= n; k++) { const x = -X + 2 * X * k / n, c = tint([.1, .1, .105], .85 + .5 * hash(no, k)); (k % 2 ? N : F).box(x, y0, z(y0) + ship * .16, .26, y1 - y0 + .06 * hash(k, no), .3, c); }
-    for (const e of [-1, 1]) { const y = wT, x = e * (X * .8); F.box(x, y, ship * 1.85, .3, .3, .22, tint(DARK, 1.3)); F.bar([x, y + .3, ship * 1.85], [x, y + 1.3, ship * 1.85], .03, .03, 5, ZINC); F.mark(0, 1); F.bar([x, y + 1.3, ship * 1.85], [x, y + 1.5, ship * 1.85], .075, .06, 7, [.95, .75, .15], 1); F.mark(); } // amber pier lights
+    for (const e of outer) { const y = wT, x = e * (X * .8), lightZ = ship * (m ? m.footDepth - .15 : 1.85); F.box(x, y, lightZ, .3, .3, .22, tint(DARK, 1.3)); F.bar([x, y + .3, lightZ], [x, y + 1.3, lightZ], .03, .03, 5, ZINC); F.mark(0, 1); F.bar([x, y + 1.3, lightZ], [x, y + 1.5, lightZ], .075, .06, 7, [.95, .75, .15], 1); F.mark(); } // amber pier lights
   }
 }
 
@@ -231,7 +270,7 @@ function* pier({ b, s, i }, out) {
 //   red stripes in the middle (Korea keeps red to starboard coming from the sea, IALA region B). The river has them on few bridges: an estimate.
 function* marks({ b, s: s0, half }, out) {
   for (const [d, kind] of [[half * .62, 1], [-half * .62, -1], [0, 0]]) for (const e of [-1, 1]) {
-    const s = s0 + d, [x, z] = b.pt(s, e * (b.hw + .3)), y = b.y(s), yaw = atan2(-b.uz * e, b.ux * e), S = out.far.at(x, y - 1.95, z, yaw), N = out.near.at(x, y - 1.95, z, yaw), w = 1.5;
+    const s = s0 + d, [x, z] = b.pt(s, e * (b.edge(s, e) + .3)), y = b.y(s), yaw = atan2(-b.uz * e, b.ux * e), S = out.far.at(x, y - 1.95, z, yaw), N = out.near.at(x, y - 1.95, z, yaw), w = 1.5;
     for (const q of [-.55, .55]) { S.box(q, .1, -.06, .07, 2.1, .07, ZINC, { bottom: true }); S.box(q, 1.72, -.2, .07, .07, .32, ZINC, { bottom: true }); }
     if (kind > 0) { S.box(0, 0, 0, w, w, .04, WHITE, { bottom: true }); face(S, 0, .12, .03, w - .24, w - .24, GREEN); }
     else if (kind < 0) { const t = (k, zz) => [[-.85 * k, .5 - .5 * k, zz], [.85 * k, .5 - .5 * k, zz], [0, .5 + k, zz]], A = t(1, .02), B = t(1, -.02), C = t(.72, .03); S.tri(...A, WHITE); S.tri(B[1], B[0], B[2], WHITE); for (let i = 0; i < 3; i++) { const j = (i + 1) % 3; S.quad(A[j], A[i], B[i], B[j], WHITE); } S.tri(...C, RED); }

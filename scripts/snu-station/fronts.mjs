@@ -1,28 +1,44 @@
-// Shop fronts of the streets round Seoul Nat'l Univ. station of Hongdae and of Jongno: data/<snu-station, hongdae or jongno>/fronts/<area>.json -> public/data/storefronts/<area>.json
+// Shop fronts of the streets round Seoul Nat'l Univ. station, of Hongdae, Jongno, Gangnam, Myeongdong, Sinchon, Konkuk Univ., Seongsu and Itaewon: data/<place>/fronts/<area>.json -> public/data/storefronts/<area>.json
 //   node scripts/snu-station/fronts.mjs                         checks every area and writes the small files the game reads
 //   node scripts/snu-station/fronts.mjs --draft AREA WALLS.json  first draft of an area from the names of its shops (WALLS.json: walls.mjs).
 //                                                                Walls that are in the file already are kept.
 //   node scripts/snu-station/fronts.mjs --list AREA WALLS.json   walls of an area with their shops, and what stands there now
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { HOODS, KINDS, LAMPS, OUT, S, WINDOWS, rnd } from '../../public/props-ext/storefront-kit.js';
+import { FITTINGS, HOODS, KINDS, LAMPS, OUT, S, WINDOWS, rnd } from '../../public/props-ext/storefront-kit.js';
 import { DISTRICTS, FILES } from '../../public/props-ext/storefronts.js';
 import { LINE } from '../../public/props-ext/sharosu-gil.js';
 import { areaOf as jongnoArea } from '../jongno/areas.mjs';
+import { areaOf as gangnamArea } from '../gangnam/areas.mjs';
+import { areaOf as itaewonArea } from '../itaewon/areas.mjs';
+import { areaOf as seongsuArea } from '../seongsu/areas.mjs';
+import { areaOf as konkukArea } from '../konkuk/areas.mjs';
+import { PLACES as REGIONS, placeOf as regionOf } from '../regional-streets/places.mjs';
+import { AREAS as STREET, streetAt } from '../streets/areas.mjs';
 import { LINE as RED_ROAD } from '../../public/props-ext/red-road.js';
-const root = new URL('../../', import.meta.url), hongdae = a => a.startsWith('hongdae-'), jongno = a => a.startsWith('jongno-');
-export const src = a => new URL(`data/${hongdae(a) ? 'hongdae' : jongno(a) ? 'jongno' : 'snu-station'}/fronts/${a}.json`, root);
+const regional = a => Object.keys(REGIONS).find(p => a.startsWith(p + '-')); // outside Seoul: scripts/regional-streets/README.md
+const root = new URL('../../', import.meta.url), PLACES = ['hongdae', 'jongno', 'gangnam', 'myeongdong', 'sinchon', 'konkuk', 'seongsu', 'itaewon'], placeOf = a => PLACES.find(p => a.startsWith(p)) || regional(a) || 'snu-station';
+export const src = a => new URL(STREET[a] ? `data/streets/${a}/fronts.json` : `data/${placeOf(a)}/fronts/${a}.json`, root); // the other streets: scripts/streets/README.md
+const load = a => STREET[a] && !fs.existsSync(src(a)) ? { walls: [] } : JSON.parse(fs.readFileSync(src(a), 'utf8'));
 const dst = a => new URL(`public/data/storefronts/${a}.json`, root);
 
 const toLine = (L, x, z) => { let b = 1e9; for (let i = 1; i < L.length; i++) { const [ax, az] = L[i - 1], dx = L[i][0] - ax, dz = L[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); b = Math.min(b, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return b; };
 /** Which area a wall belongs to. Every wall has exactly one, so two areas never touch the same shop. */
-export function areaOf(x, z) {
-  const d = DISTRICTS.findIndex(({ box: b }) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3]);
+export const areaOf = (x, z) => first(x, z) || streetAt(x, z);
+function first(x, z) {
+  const far = regionOf(x, z); if (far) return far.name + '-' + far.area;
+  const d = DISTRICTS.findLastIndex(({ box: b }) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3]);
   if (d < 0) return null;
-  if (d === 2) { const a = jongnoArea(x, z); return a && 'jongno-' + a; } // round Nakwon Arcade: scripts/jongno/README.md
-  if (d === 1) { // Hongdae: the Red Road with its plaza, then the alleys within 140 m, north and south of the middle of the street
+  if (placeOf(DISTRICTS[d].files[0]) === 'konkuk') return 'konkuk-' + konkukArea(x, z); // round Konkuk Univ. Station: scripts/konkuk/README.md
+  if (DISTRICTS[d].files[0] === 'seongsu-station') return 'seongsu-' + seongsuArea(x, z); // round Seongsu Station: scripts/seongsu/README.md
+  if (placeOf(DISTRICTS[d].files[0]) === 'itaewon') return 'itaewon-' + itaewonArea(x, z); // round Itaewon Station: scripts/itaewon/README.md
+  if (placeOf(DISTRICTS[d].files[0]) === 'gangnam') return 'gangnam-' + gangnamArea(x, z); // round Gangnam Station: scripts/gangnam/README.md
+  if (DISTRICTS[d].files[0] === 'myeongdong') return 'myeongdong'; // one area, inside the corner of the Jongno box that has no fronts
+  if (placeOf(DISTRICTS[d].files[0]) === 'sinchon') return z > 1240 + (x < -3625 ? .42 : -.3) * (x + 3625) ? 'sinchon-south' : Math.abs(x + 3627) < 40 ? 'sinchon-yonsei' : 'sinchon-myeongmul'; // Sinchon: south of Sinchon-ro, both sides of Yonsei-ro, the alleys
+  if (d === 2) { const a = jongnoArea(x, z); return a ? 'jongno-' + a : x >= 930 && z >= -300 ? 'jongno-euljiro' : null; } // round Nakwon Arcade: scripts/jongno/README.md. Euljiro 3-ga to 5-ga lies south of it
+  if (d === 1) { // Hongdae: the Red Road with its plaza, then all other streets of the box, north and south of the middle of the street
     const r = toLine(RED_ROAD, x, z);
-    return r < 27 ? 'hongdae-red-road' : r > 140 ? null : z < 1400 ? 'hongdae-station' : 'hongdae-club';
+    return r < 27 ? 'hongdae-red-road' : z < 1400 ? 'hongdae-station' : 'hongdae-club';
   }
   if (x > -2246 && toLine(LINE, x, z) < 15) return 'sharosu';
   const nambu = x < -2255 ? 9440 + (x + 2300) * .11 : 9490 + (x + 2150) * .49; // the middle of Nambusunhwan-ro
@@ -45,7 +61,7 @@ const TINT = {
   shop: ['#f0eee8', '#dcdad2', '#cfd8d6', '#e7ddd0'], old: ['#b9b3a4', '#a8aca4', '#c9c0ae'], clean: ['#b7b2a8', '#c6c4be', '#8f9293'], dark: ['#2a2c2f', '#3a3532', '#23292c'],
 };
 const HC = { cloth: ['#d8cfbd', '#24443a', '#7a2c2c', '#33506b', '#c89b3c', '#4a4a48'], stripes: ['#c4352b', '#2f6f4f', '#2f5f9a'], metal: ['#262729', '#7d8a92', '#5f87a0', '#7a4a34', '#3f6b5a'], shingle: ['#3a3a3c', '#5a4a3f', '#4c5258'], flat: ['#1b1c1e', '#2b2420', '#8a8c8c'] };
-// Hongdae: clothes, photo booths and trinkets in white, black and light colours, clubs and bars in the dark. Estimates.
+// Hongdae, and the shop streets behind Gangnam-daero with the same chains and trades: clothes, photo booths and trinkets in white, black and light colours, clubs and bars in the dark. Estimates.
 const HONGDAE = {
   // asked before RULES: names of the game's signs that say more here than elsewhere
   rules: [
@@ -65,7 +81,8 @@ const HONGDAE = {
   tint: { shop: ['#f3f2ee', '#e6e4df', '#1f2022', '#f0dfe0', '#d8e2e6', '#efe6cf'], painted: ['#e7a6b4', '#4f9fb5', '#d9b765', '#8f84b0', '#c9826f', '#6fa58a', '#f0ede6'], dark: ['#1c1d20', '#2a2c2f', '#33262a', '#20292e'], clean: ['#c9c7c1', '#e2e0da', '#8f9293'] },
 };
 export function draft(w) {
-  const young = hongdae(areaOf(...w.at) || ''), tint = k => young && HONGDAE.tint[k] || TINT[k];
+  const area = areaOf(...w.at) || '', young = ['hongdae', 'gangnam', 'myeongdong', 'sinchon', 'konkuk', 'seongsu', 'itaewon'].includes(placeOf(area)) || !!regional(area) || !!STREET[area] && !STREET[area].old, // the same clothes and cosmetics shops
+    tint = k => young && HONGDAE.tint[k] || TINT[k];
   const base = Math.abs(Math.round(w.at[0] * 7 + w.at[1] * 13)) % 9973, h = (i, k) => rnd(base * .37 + i * 5.1, k), pick = (l, v) => l[Math.floor(v * l.length)], tall = w.top > 32;
   let last = null;
   return w.shops.map((names, i) => {
@@ -82,7 +99,7 @@ export function draft(w) {
   });
 }
 
-const HEX = /^#[0-9a-f]{6}$/i, FIELD = { k: v => v in KINDS, wall: v => v in S, top: v => v === null || v in S, win: v => WINDOWS.includes(v), hood: v => v === null || v === 'none' || HOODS.includes(v), lamp: v => v === null || LAMPS.includes(v), out: v => Array.isArray(v) && v.every(t => OUT.includes(t)), sill: v => v >= 0 && v <= 1.3, deep: v => v >= .4 && v <= 1.5 };
+const HEX = /^#[0-9a-f]{6}$/i, FIELD = { fit: v => FITTINGS.includes(v), k: v => v in KINDS, wall: v => v in S, top: v => v === null || v in S, win: v => WINDOWS.includes(v), hood: v => v === null || v === 'none' || HOODS.includes(v), lamp: v => v === null || LAMPS.includes(v), out: v => Array.isArray(v) && v.every(t => OUT.includes(t)), sill: v => v >= 0 && v <= 1.3, deep: v => v >= .4 && v <= 1.5 };
 export function check(area, j) {
   const seen = [], bad = [];
   for (const w of j.walls) {
@@ -103,16 +120,16 @@ export const small = j => JSON.stringify({ walls: j.walls.filter(w => w.bays.som
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const [mode, area, file] = process.argv.slice(2);
   if (mode === '--draft' || mode === '--list') {
-    const walls = JSON.parse(fs.readFileSync(file)).filter(w => areaOf(...w.at) === area), j = JSON.parse(fs.readFileSync(src(area)));
+    const walls = JSON.parse(fs.readFileSync(file)).filter(w => areaOf(...w.at) === area), j = load(area);
     const has = w => j.walls.find(q => Math.hypot(q.at[0] - w.at[0], q.at[1] - w.at[1]) < .6 && Math.abs(q.face - w.face) < 20);
     if (mode === '--list') for (const w of walls) console.log(JSON.stringify(w.at), 'face', w.face, 'top', w.top, 'bay', w.w, w.shops.map((s, i) => `[${s.join(', ')}: ${has(w)?.bays[i]?.k || '-'}]`).join(' '));
     else {
       let added = 0; for (const w of walls) if (!has(w)) { const bays = draft(w); if (bays.some(Boolean)) { j.walls.push({ at: w.at, face: w.face, bays, note: 'estimate' }); added++; } }
-      fs.writeFileSync(src(area), print(j)); console.log(area, added, 'walls added,', j.walls.length, 'in all');
+      fs.mkdirSync(new URL('./', src(area)), { recursive: true }); fs.writeFileSync(src(area), print(j)); console.log(area, added, 'walls added,', j.walls.length, 'in all');
     }
   }
   if (mode !== '--list') for (const a of FILES) {
-    const j = JSON.parse(fs.readFileSync(src(a))), bad = check(a, j); if (bad.length) { console.error(bad.slice(0, 20).join('\n')); process.exitCode = 1; continue; }
+    const j = load(a), bad = check(a, j); if (bad.length) { console.error(bad.slice(0, 20).join('\n')); process.exitCode = 1; continue; }
     fs.writeFileSync(dst(a), small(j)); console.log(a, j.walls.length, 'walls', j.walls.flatMap(w => w.bays).filter(Boolean).length, 'fronts', (fs.statSync(dst(a)).size / 1024).toFixed(0) + ' KB');
   }
 }

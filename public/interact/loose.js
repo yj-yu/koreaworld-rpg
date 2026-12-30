@@ -166,7 +166,19 @@ export function createLoose({ st, g, coll, hands, find, T: say, G = () => global
   function aim() {
     const o = held; if (!o) return null; const vx = -sin(st.camYaw), vz = -cos(st.camYaw), ahead = (q, c) => { const d = hypot(q.x - P.x, q.z - P.z); return d < .6 || ((q.x - P.x) * vx + (q.z - P.z) * vz) / d > c; };
     if (o.kind === 'basketball') { const h = hoops.filter(h => { const d = hypot(h.x - P.x, h.z - P.z); return d > .8 && d < 9.5 && (P.x - h.x) * h.fx + (P.z - h.z) * h.fz < .1 && ahead(h, .5); }).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z))[0]; if (h) return { hoop: h }; }
-    if (!TWO(o)) { const b = bins.filter(b => hypot(b.x - P.x, b.z - P.z) < 6 && abs(b.y - P.y - .9) < 1.5 && ((P.x - b.x) * b.fx + (P.z - b.z) * b.fz > .1) && ahead(b, .3)).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z))[0]; if (b) return { bin: b }; }
+    if (!TWO(o)) {
+      let best, distance = 6;
+      for (const b of bins) {
+        if (b.hidden || abs(b.y - P.y - .9) >= 1.5) continue;
+        const dx = P.x - b.x, dz = P.z - b.z;
+        if (!b.round && dx * b.fx + dz * b.fz <= .1) continue;
+        const d = hypot(dx, dz);
+        if (d < distance && (d < .6 || -dx * vx - dz * vz > .3 * d)) {
+          best = b; distance = d;
+        }
+      }
+      if (best) return { bin: best };
+    }
     return {};
   }
   // nobody hits every time: the miss grows with the way. About half the free throws go in, as with people who play now and then (estimate)
@@ -174,7 +186,12 @@ export function createLoose({ st, g, coll, hands, find, T: say, G = () => global
   async function toss() {
     const o = held, a = aim(); if (!o || busy) return; const b = a.bin, h = a.hoop;
     if (b && hypot(b.x - P.x, b.z - P.z) < 1.5) {
-      busy = true; hands.carry(null); await hands.do('use_at', b, { stand: { x: b.x + b.fx * .5, z: b.z + b.fz * .5 }, hand: 'cup', palm: [-.3, -.9, 0], reach: .4, hold: .1, touch: () => { if (held === o) bin(o); } }); busy = false; if (held === o) carry(o); return;
+      // Approach a top opening from the player's side, outside its body.
+      const yaw = b.round && atan2(P.x - b.x, P.z - b.z);
+      const stand = b.round ? { x: b.x + sin(yaw) * .72, z: b.z + cos(yaw) * .72 } : { x: b.x + b.fx * .5, z: b.z + b.fz * .5 };
+      busy = true; hands.carry(null);
+      await hands.do('use_at', b, { stand, hand: 'cup', palm: [-.3, -.9, 0], reach: .4, hold: .1, touch: () => { if (held === o && !b.hidden) bin(o); } });
+      busy = false; if (held === o) carry(o); return;
     }
     busy = true; const to = h || b; if (to) hands.look(to); else hands.look({ x: P.x - sin(st.camYaw) * 4, z: P.z - cos(st.camYaw) * 4 });
     hands.carry(null); if (!hands.react('toss', { arg: { two: TWO(o) }, seconds: .9 })) { busy = false; carry(o); return; }
@@ -269,6 +286,7 @@ export function createLoose({ st, g, coll, hands, find, T: say, G = () => global
       kicks(dt);
       for (const o of [...all]) {
         if (o === held || !o.awake) continue; const was = { x: o.x, y: o.y, z: o.z }, hit = move(o, dt, ground, o.free && o.aimed ? null : push); dirty = true; if (hit > .9) { sound(o, hit); o.free = o.free && !o.down; }
+        if (o.aimed?.hidden) o.aimed = null;
         if (o.aimed) { const b = o.aimed; if (hypot(o.x - b.x, o.z - b.z) < .17 && abs(o.y - b.y) < .2) { bin(o); continue; } if (o.down) o.aimed = null; }
         if (!KINDS[o.kind].h && o.y > P.y + 1.2) for (const H of hoops) if (abs(o.x - H.x) < 2 && abs(o.z - H.z) < 2) { const e = hoop(o, was, H); if (e) { globalThis.__koopSfx?.cue?.(e === 'in' ? 'switch' : 'ball', e === 'in' ? .25 : .4, o.x, o.z, { rate: e === 'in' ? .6 : 1.5 }); if (e === 'in' && o.shot) { o.shot = null; g.toast?.(say.scored); } } }
       }

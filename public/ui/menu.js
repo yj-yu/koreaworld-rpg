@@ -10,11 +10,16 @@ const LS = 'seoulworld.ui.v1', LP = 'seoulworld.lastpos.v1', D = document, $ = i
 const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch {} };
 const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-const DEF = { q: '', bat: 0, sens: 1, inv: 0, zoom: 100, mini: 1, mup: 0, dock: 1, tips: 1, guide: 0, snd: 0, fx: 1, bus: 0, oss: 'all', places: [] };
+const DEF = { q: '', sens: 1, inv: 0, zoom: 100, mini: 1, mup: 0, dock: 1, tips: 1, guide: 0, snd: 0, fx: 1, bus: 0, oss: 'all', places: [] };
 const MAXP = 12, MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad, toLL, toXZ, anyOpen, P, snap, getPerson }) {
+  const touch = D.body.classList.contains('mb-touch'), desktop = window.__koopApp === 'desktop';
+  const defaultFps = touch && !desktop ? 30 : 60;
   const s = { ...DEF, ...ld(LS) }, busy = [anyOpen], extra = [], root = $('ui-menu'), coach = $('ui-coach');
+  // Older saves always wrote bat, even when the player never touched it.
+  if (s.fps !== 30 && s.fps !== 60) s.fps = s.bat ? 30 : defaultFps;
+  delete s.bat;
   const save = () => sv(LS, s), where = () => $('where')?.textContent.trim() || '';
   const here = () => { const [a, o] = toLL(P.x, P.z); return { lat: +a.toFixed(5), lon: +o.toFixed(5) }; };
   const press = (code, shiftKey) => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code, shiftKey, key: code === 'Slash' ? '/' : code, bubbles: true })); };
@@ -22,7 +27,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   let tab = 'quick', isOpen = false, sndP = null, fxP = null;
 
   function apply() {
-    st.sens = s.sens; st.invY = !!s.inv; st.fpsCap = s.bat ? 30 : 0;
+    st.sens = s.sens; st.invY = !!s.inv; st.fpsCap = s.fps;
     D.body.classList.toggle('ui-z', s.zoom !== 100); D.body.style.setProperty('--uiz', s.zoom / 100);
     st.miniUp = s.mup; st.busReal = !!s.bus;
     $('mini')?.classList.toggle('map-off', !s.mini);
@@ -33,7 +38,6 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     if (s.fx || fxP) (fxP ||= import('../sfx/sfx.js').then(m => m.createSfx())).then(c => c.set(!!s.fx)).catch(() => {});
   }
   // 맥/PC 앱은 따로 고르지 않았으면 최고화질로 시작하고, 끊기면 아래 자동 규칙이 한 단계씩 낮춘다
-  const touch = D.body.classList.contains('mb-touch'), desktop = window.__koopApp === 'desktop';
   const levels = ['high', 'med', 'low'];
   if (desktop) levels.push('ultra');
   if (!touch) levels.push('cinematic');
@@ -141,7 +145,11 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     D.body.append(box); placeLite();
   }
   function pickLite(q) { save(); if (q !== 'lite') globalThis.__koopFull?.(); if (!reopen(q)) toast('이 브라우저가 설정을 저장하지 못해 화질을 바꿀 수 없습니다', true); else toast('🖥️ 있던 자리에서 다시 엽니다', true); }
-  const follow = () => G()?.mobile?.followPick?.();
+  const applyQuality = () => {
+    const q = s.q || defaultQuality;
+    env.setQuality(q);
+    G()?.mobile?.followPick?.(q);
+  };
   // What is really drawn now. The buttons only show the choice, and a slow device draws fewer pixels than the choice asks for.
   const NAMES = { low: '낮음', med: '보통', high: '높음', ultra: '최고', cinematic: '시네마틱' };
   function nowDrawn() {
@@ -163,7 +171,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     placeLite();
     if (isOpen && tab === 'set') nowDrawn();
     const gap = med(gaps), work = med(works); gaps.length = works.length = 0;
-    if (choice.second(D.hidden || st.fpsCap || !(g?.worldFrames > 0) ? 0 : gap)) toast('🖥️ 새 그래픽이 이 기기에서 더 느려 다음부터 지금 그래픽으로 엽니다. 메뉴, 설정에서 바로 바꿀 수 있습니다', true);
+    if (choice.second(D.hidden || st.fpsCap === 30 || !(g?.worldFrames > 0) ? 0 : gap)) toast('🖥️ 새 그래픽이 이 기기에서 더 느려 다음부터 지금 그래픽으로 엽니다. 메뉴, 설정에서 바로 바꿀 수 있습니다', true);
     // The WebGPU renderer keeps the pace by resolution (src/webgpu/light/tiers.js). Once that is used up the guard helps.
     const r = g?.renderer; if (r?.ownsPace && !r.picture?.spent && !guard.steps.length) return;
     // Loading and the start screen draw no world frames. A slow first
@@ -197,7 +205,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   new MutationObserver(showSky).observe($('net-btn'), { childList: true, attributeFilter: ['data-st'] });
 
   const helpFind = $('ui-help-find'), helpSwitch = $('ui-help-switch');
-  let keyboard = false, things = null;
+  let keyboard = false, things = null; const jumps = [];
   // Keep all keyboard bindings available on devices with both touch and a keyboard.
   const touchHelp = [
     ['기본 조작', [
@@ -211,14 +219,14 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     ['지도와 길 찾기', [
       ['장소 검색', '돋보기를 눌러 이름이나 초성을 입력하고 결과를 선택해요.'],
       ['목적지 정하기', '미니맵을 열고 갈 곳을 누른 뒤 목적지 찍기를 누르면 그곳까지 길이 나와요. 택시 부르기를 누르면 택시가 와요.'],
-      ['순간이동', '장소를 검색해 갈 곳을 고른 뒤 바로 이동을 누르면 순간이동해요.'],
+      ['순간이동', '권능 단추를 누르고 순간이동을 고르거나 미니맵을 열어요. 갈 곳을 누른 뒤 바로 이동을 누르면 순간이동해요. 장소 검색에서도 바로 이동을 고를 수 있어요.'],
       ['길 안내', '목적지까지 가는 길이 미니맵과 큰 지도에 파란 선으로 보여요. 지도에서 목적지 지우기를 누르면 안내가 끝나요.'],
       ['내 장소', '장소를 선택한 뒤 별이나 저장을 눌러요. 메뉴의 내 장소에서 다시 찾을 수 있어요.'],
       ['자동 비행, 자동 운전', '지도에서 목적지를 찍고 화면의 자동 이동을 눌러요. 가까우면 걷고, 운전 중에는 차로, 멀면 날아서 가요.'],
     ]],
     ['이동 / 탈것', [
       ['운전', '내 차 옆에서 차 타기를 누르거나 메뉴의 이동과 여행에서 차를 불러요. 멈춘 뒤 내리기를 눌러요.'],
-      ['슈트 비행', '메뉴의 이동과 여행이나 스마트폰에서 스카이 슈트를 눌러 비행하고 상승과 하강으로 높이를 조절해요. 착지를 눌러 내려와요.'],
+      ['슈트 비행', '권능 단추를 누른 채 변신까지 끌었다 떼면 비행해요. 메뉴의 이동과 여행이나 스마트폰의 스카이 슈트로도 돼요. 상승과 하강으로 높이를 조절하고 착지를 눌러 내려와요.'],
       ['지하철', '스마트폰에서 교통을 열고 노선도에서 역을 선택해요.'],
       ['버스, 택시, 따릉이', '스마트폰의 교통에서 탈것을 고르면 근처 정류장과 요금을 확인할 수 있어요.'],
     ]],
@@ -242,10 +250,19 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     const match = s => norm(s).includes(query) || norm(tr(s)).includes(query);
     const list = $('ui-help'), opened = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.group));
     list.classList.toggle('touch', touch);
+    jumps.length = 0;
     list.innerHTML = groups.map(([title, rows, doing], i) => {
       const found = !query || match(title) ? rows : rows.filter(([l, k]) => match(l) || match(k));
       if (!found.length) return '';
-      const items = found.map(([l, k]) => `<div class="ui-binding${doing ? ' ui-do' : ''}"><span>${esc(l)}</span>${touch || doing ? `<small>${esc(k)}</small>` : `<kbd>${esc(k)}</kbd>`}</div>`).join('');
+      const items = found.map(([l, k, to]) => {
+        // a thing to do with a place: the row (one place) or its chips (several) jump there
+        if (doing && to?.length) {
+          const first = jumps.length, one = to.length === 1; for (const t of to) jumps.push([l, t]);
+          const chips = to.map((t, n) => `<button type="button" class="ui-go" data-jump="${first + n}">${esc(t[0] || '바로 이동')}</button>`).join('');
+          return `<div class="ui-binding ui-do${one ? ' ui-jump" role="button" tabindex="0" data-jump="' + first : ''}"><span>${esc(l)}</span><small>${esc(k)}</small><span class="ui-go-list">${chips}</span></div>`;
+        }
+        return `<div class="ui-binding${doing ? ' ui-do' : ''}"><span>${esc(l)}</span>${touch || doing ? `<small>${esc(k)}</small>` : `<kbd>${esc(k)}</kbd>`}</div>`;
+      }).join('');
       if (!mobile) return `<section data-group="${esc(title)}"><h3>${esc(title)}</h3>${items}</section>`;
       const open = query || opened.has(title) || (!opened.size && i === 0);
       return `<details class="ui-group" data-group="${esc(title)}" ${open ? 'open' : ''}><summary><b>${esc(title)}</b></summary><div>${items}</div></details>`;
@@ -254,6 +271,11 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     helpSwitch.setAttribute('aria-pressed', String(keyboard));
     helpSwitch.textContent = keyboard ? '터치' : '키보드';
   }
+  /** A press on a thing to do: straight to its place (things-to-do.js, shared with the phone and the quest book) */
+  const jumpTo = (what, target) => import('./things-to-do.js').then(m => m.goThing(G(), what, target, { toast, leave: close }));
+  const pressJump = e => { const b = e.target.closest?.('[data-jump]'), j = b && jumps[+b.dataset.jump]; if (!j) return; e.preventDefault(); b.classList.add('going'); jumpTo(...j).finally(() => b.classList.remove('going')); };
+  $('ui-help').addEventListener('click', pressJump);
+  $('ui-help').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.ui-jump')) pressJump(e); });
   helpFind.oninput = showHelp;
   helpSwitch.onclick = () => {
     keyboard = !keyboard;
@@ -405,11 +427,29 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     return Math.hypot(a - x, b - z) < 5;
   });
   let removed, undoTimer;
-  function storePlace(x, z, name) {
+  // Saved coordinates use five decimals. Keep the exact game pin for a
+  // checked walking start so rounding cannot move the landing off its grid.
+  function walkingPin(q, x, z, detail, arrival) {
+    if (!arrival || !Number.isSafeInteger(x) || !Number.isSafeInteger(z) ||
+        typeof detail !== 'string' || !detail || detail.length > 100 ||
+        typeof q.n !== 'string' || !q.n || q.n.length > 100 || /[<>\p{Cc}\p{Cf}]/u.test(q.n + detail)) return;
+    const key = arrival.gate ? 'gate' : arrival.shore ? 'shore' : 'island', offset = arrival[key];
+    if (!Array.isArray(offset) || offset.length !== 2 || !offset.every(Number.isSafeInteger)) return;
+    const distance = Math.hypot(...offset);
+    if (!distance || distance > (key === 'gate' ? 3 : key === 'shore' ? 50 : 120) ||
+        (key !== 'gate' && ((x + offset[0]) % 10 || (z + offset[1]) % 10))) return;
+    const [lat, lon] = toLL(x, z);
+    if (+lat.toFixed(5) !== q.lat || +lon.toFixed(5) !== q.lon) return;
+    return [q.n, detail, 'p', x, z, '', { [key]: offset.slice() }];
+  }
+  function storePlace(x, z, name, detail, arrival) {
     if (samePlace(x, z)) return '이미 저장한 장소예요';
     if (s.places.length >= MAXP) return `내 장소는 ${MAXP}곳까지 저장됩니다`;
     const [lat, lon] = toLL(x, z);
-    s.places.unshift({ n: name, lat: +lat.toFixed(5), lon: +lon.toFixed(5) });
+    const q = { n: name, lat: +lat.toFixed(5), lon: +lon.toFixed(5) };
+    const pin = walkingPin(q, x, z, detail, arrival);
+    if (pin) q.pin = pin;
+    s.places.unshift(q);
     save();
     return '내 장소에 저장했습니다';
   }
@@ -425,7 +465,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   }
 
   // Keep the originating map, phone or search query intact until the player leaves it.
-  function preview({ x, z, label, detail, note, daily = false }, leave, travel) {
+  function preview({ x, z, label, detail, note, arrival, daily = false }, leave, travel) {
     if (place.open || !Number.isFinite(x) || !Number.isFinite(z)) return;
     keys.clear(); D.exitPointerLock?.();
     const coords = toLL(x, z).map(v => v.toFixed(4)).join(', ');
@@ -441,7 +481,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     };
     update();
     star.onclick = () => {
-      $('up-status').textContent = storePlace(x, z, name);
+      $('up-status').textContent = storePlace(x, z, name, detail, arrival);
       if (isOpen) render();
       update();
     };
@@ -527,7 +567,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     next() { $('ui-next').querySelector('button').classList.toggle('on', !choice.isNew()); if (choice.change()) toast('🖥️ 있던 자리에서 다시 엽니다', true); },
     ossJoin() { window.open('https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/OPEN-SOURCE-CREDITS.md', '_blank', 'noopener'); },
     ossAll() { window.open(new URL('../project/#leaderboard', import.meta.url).href, '_blank', 'noopener'); },
-    reset() { env.pinTod(''); globalThis.__koopMsg?.setLevel('normal'); Object.assign(s, { ...DEF, places: s.places, guide: 1, hideGoal: false }); if (lite) { s.q = 'lite'; return pickLite(''); } save(); follow(); env.setQuality(defaultQuality); apply(); render(); },
+    reset() { env.pinTod(''); globalThis.__koopMsg?.setLevel('normal'); Object.assign(s, { ...DEF, fps: defaultFps, places: s.places, guide: 1, hideGoal: false }); if (lite) { s.q = 'lite'; return pickLite(''); } save(); applyQuality(); apply(); render(); },
   };
 
   root.addEventListener('click', e => {
@@ -545,7 +585,16 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     if (d.c) { close(); return $(d.c)?.click(); }
     if (d.a) return ACT[d.a]();
     if (d.sim) { close(); return SIM[d.sim]?.(); }
-    if (d.go) { const q = s.places[+d.go], [x, z] = toXZ(q.lat, q.lon); return preview({ x, z, label: q.n }, close); }
+    if (d.go) {
+      const q = s.places[+d.go], p = q.pin;
+      if (Array.isArray(p) && p[0] === q.n && p[2] === 'p') {
+        const pin = walkingPin(q, p[3], p[4], p[1], p[6]);
+        if (pin) return preview({ x: pin[3], z: pin[4], label: q.n }, close,
+          () => G().ensureSearch().then(search => search.visit(pin)));
+      }
+      const [x, z] = toXZ(q.lat, q.lon);
+      return preview({ x, z, label: q.n }, close);
+    }
     if (d.del) {
       removed = { i: +d.del, item: s.places.splice(+d.del, 1)[0] };
       $('ui-undo').hidden = false;
@@ -557,11 +606,19 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     }
     if (d.g) { s[d.g] = s[d.g] ? 0 : 1; save(); apply(); return render(); }
     if (g === 'q' && (lite || d.v === 'lite')) return d.v !== s.q && pickLite(d.v);
-    if (g) { s[g] = g === 'zoom' ? +d.v : d.v; save(); if (g === 'q') { globalThis.__koopFull?.(); follow(); env.setQuality(d.v || defaultQuality); } apply(); return render(); }
+    if (g) { s[g] = g === 'zoom' || g === 'fps' ? +d.v : d.v; save(); if (g === 'q') { globalThis.__koopFull?.(); applyQuality(); } apply(); return render(); }
     if (d.rn) {
       const q = s.places[+d.rn], inp = D.createElement('input'); inp.className = 'ui-in'; inp.value = q.n; inp.maxLength = 30;
       b.parentElement.firstElementChild.replaceWith(inp); inp.focus(); inp.select();
-      const done = ok => { if (ok && inp.value.trim()) { q.n = inp.value.trim(); save(); } inp.onblur = null; render(); };
+      const done = ok => {
+        if (ok && inp.value.trim() && q.n !== inp.value.trim()) {
+          q.n = inp.value.trim();
+          delete q.pin;
+          save();
+        }
+        inp.onblur = null;
+        render();
+      };
       inp.onkeydown = ev => { if (ev.key === 'Enter') done(1); else if (ev.key === 'Escape') { ev.stopPropagation(); done(0); } };
       inp.onblur = () => done(1);
     }
@@ -829,7 +886,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   }
 
   const ui = {
-    cycleQuality() { if (lite) return toast('최저 화질입니다. 메뉴, 설정에서 바꿀 수 있습니다', true); s.q = env.cycleQuality(levels); save(); follow(); },
+    cycleQuality() { if (lite) return toast('최저 화질입니다. 메뉴, 설정에서 바꿀 수 있습니다', true); s.q = env.cycleQuality(levels); save(); G()?.mobile?.followPick?.(); },
     open, close, startGuide, settings: s, photo, preview, daily, share, callTaxi, storePlace, samePlace,
     onMapOpen() { if (guideStep === 2 && coach.classList.contains('open')) finishGuide(); },
     get isOpen() { return isOpen; },

@@ -1,0 +1,19 @@
+{
+  "id": "haenam-gongjae-house",
+  "kind": "landmark",
+  "name": "Gongjae House, Haenam (해남 공재고택)",
+  "files": [
+    "models/heroes/haenam-gongjae-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.518346,
+    34.440605
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0002320000000-36. Documented there and shown: main house on a U plan with gabled roofs, store whose south end is hipped, shed and shrine as all that is left of 48 bays, roofs kept low against the sea wind, plaster and boards after the use of the rooms. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0062469) adds 13 bays for the main house, 3 for the store, a rubble base, round front posts and the passage between store and house. Read by eye from the official photographs: grey boards and posts, board shutters with bolts, ochre plaster, open floors behind the posts, the low row of stones before the front, the shrine on higher ground behind a wall. Estimated: the U opens to the west and the store stands in line with its south arm because the mapped outline of 325 square metres does; order of the rooms, heights, place and size of the shed and the shrine, the wall of the shrine and its gate."
+}

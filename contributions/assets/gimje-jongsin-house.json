@@ -1,0 +1,19 @@
+{
+  "id": "gimje-jongsin-house",
+  "kind": "landmark",
+  "name": "Korean and Japanese Style House, Jongsin-ri, Gimje (김제 종신리 한 일 절충식 가옥)",
+  "files": [
+    "models/heroes/gimje-jongsin-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.820562,
+    35.790553
+  ],
+  "notes": "House of about 1936, two storeys, 168.26 m2 in all, said to have belonged to a Japanese farm that shipped rice from the area: a Japanese timber frame whose roofs use Korean methods. The two tiled roofs with curved eaves and round rafter ends, the low upper storey with its band of windows, the white walls with dark posts and three rails, the bell shaped footings, the concrete platform and the clipped junipers follow the photographs of the record. Place, heading and size from the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002200000000-35; official photographs were compared by eye only. Estimated: that the front looks south, the split of the floor area over the two storeys, heights, the windows of the back and the left end, the exact place of plants, path and block wall."
+}

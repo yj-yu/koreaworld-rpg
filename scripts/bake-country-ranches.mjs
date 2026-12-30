@@ -40,7 +40,11 @@ export function stopsOf([region, name]) {
   const out = [];
   for (const file of fs.readdirSync(dir).filter(f => /^t_.*\.json$/.test(f)).sort()) {
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
-    if (text.includes(name)) for (const s of JSON.parse(text).s) if (s.at(-1) === name) out.push([s[0] / 10, s[1] / 10]);
+    if (!text.includes(name)) continue;
+    // The fifth field is the stop name, even when a fare area follows it.
+    for (const [x, z, , , stop] of JSON.parse(text).s) {
+      if (stop === name) out.push([x / 10, z / 10]);
+    }
   }
   if (!out.length) throw new Error(`no stop ${name} in ${region}`);
   return out;

@@ -23,7 +23,14 @@ let won = 100000, riding = null;
 const wallet = { stats: () => ({ won }), addWon(n) { won += n; } };
 const tr = { agents: [], get riding() { return riding; }, nearestBus: () => ({ agent: {} }), toggleBusRide: () => { riding = { lineNo: 1 }; return true; } };
 const streamer = { nearestRoad: () => null }, coll = { roofAt: () => -Infinity };
-const ci = await createCityInteract({ THREE, st, keys: new Set(), camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene(), velVec: new THREE.Vector3(), getPerson: () => new THREE.Group(), heightAt: () => 0, env: { tod: 'noon' }, npc: () => null, toast() {}, toLL: () => [37.5, 127], quests: async () => wallet, traffic: () => tr, streamer, coll, subway: () => ({ toggleModal() {} }) });
+// This test track begins at the mock toLL(0, 0) below. Stay clear of the downtown street scenes.
+const { origin: { kx, kz } } = JSON.parse(fs.readFileSync(new URL('../public/chunks/manifest.json', import.meta.url)));
+const toXZ = (lat, lon) => [(lon - 127) * kx, (37.5 - lat) * kz];
+const ci = await createCityInteract({ toXZ, THREE, st, keys: new Set(), camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene(), velVec: new THREE.Vector3(), getPerson: () => new THREE.Group(), heightAt: () => 0, env: { tod: 'noon' }, npc: () => null, toast() {}, toLL: () => [37.5, 127], quests: async () => wallet, traffic: () => tr, streamer, coll, subway: () => ({ toggleModal() {} }) });
+const { SITES } = await import('../public/sites/index.js');
+const sites = globalThis.__game.sites?.list;
+assert.equal(sites?.length, SITES.length, '모든 장소의 상호작용 모듈을 초기화한다');
+assert.ok(sites.every(s => s.at.every(Number.isFinite)), '잘못된 장소 좌표');
 const find = (cls, el = D.body) => el.children.flatMap(e => e.className === cls ? [e] : find(cls, e));
 // a priced row is picked first and paid with the confirm button (city-interact.js show): one press here does both
 const all = (cls, el = D.body) => {
@@ -142,6 +149,44 @@ assert.equal(beforeRail-won,54400,'the KTX fare, entry payment included');
   const poor=await ci.metroEnter(mainline,()=>true); poor.rides=[['K1',0,9]];
   assert.equal(await ci.metroExit(poor,mainline,()=>true),true,'a short wallet does not lock the rider in');
   assert.equal(won,0); won=keep+54400; }
+ // 근무 중에는 KTX 구간만 면제된다. 다른 열차 운임은 나가는 개찰구에서 받는다.
+{
+  const saved = won, duty = globalThis.__koopDuty;
+  const daejeon = { ...mainline, name: '대전' }, busan = { ...mainline, name: '부산' };
+  try {
+    globalThis.__koopDuty = { role: 'ktx' };
+    won = 0;
+    assert.equal(ci.metroQuote(daejeon).sf, 0, '근무 중인 기관사는 잔액이 없어도 입장');
+    assert.equal(await ci.metroEnter(daejeon, () => false), null);
+    const free = await ci.metroEnter(daejeon, () => true);
+    assert.equal(free.paidExtra, 0);
+    free.rides = [['K1', 4, 9]];
+    assert.equal(await ci.metroExit(free, busan, () => true), true);
+    assert.equal(won, 0);
+
+    for (const [rides, fare] of [
+      [[['S1', 5, 10]], 32800],
+      [[['M1', 11, 28]], 17800],
+      [[['K1', 4, 6], ['M1', 19, 28]], 5200],
+    ]) {
+      won = 50000;
+      const paidTrip = await ci.metroEnter(daejeon, () => true);
+      paidTrip.rides = rides;
+      assert.equal(won, 50000);
+      assert.equal(await ci.metroExit(paidTrip, busan, () => false), false);
+      assert.equal(won, 50000);
+      for (let i = 0; i < 2; i++) assert.ok(await ci.metroExit(paidTrip, busan, () => true));
+      assert.equal(50000 - won, fare, JSON.stringify(rides));
+    }
+    globalThis.__koopDuty = null;
+    assert.equal(ci.metroQuote(daejeon).sf, 2600);
+  } finally {
+    won = saved;
+    if (duty === undefined) delete globalThis.__koopDuty;
+    else globalThis.__koopDuty = duty;
+  }
+}
+
 // 10. 환승 시간은 지하철에서 내린 때부터 잰다: 40분 타고 내려 10분 뒤 버스는 환승, 31분 뒤는 제값
 globalThis.__game.hour=12;
 const longRide=async wait=>{

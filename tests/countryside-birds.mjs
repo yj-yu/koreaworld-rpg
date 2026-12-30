@@ -11,8 +11,10 @@ import { CLOUD, FIELD, ROOST, SEASONS, monthOf, placeAt, present } from '../publ
 import { MOTION_GLSL, bird, centre, flight, holdUntil } from '../public/countryside/birds/motion.js';
 import { flying, resting, spread, steps } from '../public/countryside/birds/layout.js';
 import { farBird, nearBird } from '../public/countryside/birds/shapes.js';
+import { lakeAt } from '../public/countryside/birds/surface.js';
 import { ROWS } from '../public/countryside/birds/shader.js';
 import { MOST, createCountryBirds, detail, flocksOf } from '../public/countryside/birds/index.js';
+import { settle } from '../public/countryside/birds/surface.js';
 import { sunTimes } from '../public/lib/sun-times.js';
 
 const { hypot } = Math;
@@ -222,6 +224,42 @@ async function theme(when, hour) {
   globalThis.__game.scene = w.scene;
   return w;
 }
+{
+  // The shore permits 70% of the spread, but the sloping field permits
+  // only 45%. Its height must match the offset passed to the shader.
+  const env = {
+    H: (x, z) => x + 2 * z,
+    cover: x => x < 50 ? (x <= 14 ? 3 : 11) : (x <= 109 ? 11 : 3),
+  };
+  const job = settle(env, {}, [[0, 0], [100, 0]], Array(17).fill([20, 10]), [true, false]);
+  assert.equal(job.next().done, false);
+  assert.equal(job.next().done, false);
+  const [a, b] = job.next().value;
+  assert.deepEqual(a.spots[0], [9, 4.5, 18]);
+  assert.deepEqual(b.spots[0], [9, 4.5, 18]);
+  assert.equal(b.spots.length, 17);
+}
+
+// At every site, let one minute pass across the first arrival of a
+// migration season. Neither a teleport nor a clock jump should be needed.
+for (const s of sites) {
+  const at = t => flocksOf(s, monthOf(t), false).length;
+  const start = kst('2027-01-01T00:00');
+  let t = start + 36e5;
+  while (t < start + 365 * 864e5 && (!at(t) || at(t - 36e5))) t += 36e5;
+  assert.ok(t < start + 365 * 864e5, s.name);
+  const w = await world('2027-01-01', 12);
+  delete __game.hour;
+  date = t - 30000;
+  assert.equal(w.run(s.x, s.z, 1).flocks, 0, s.name);
+  date = t + 30000;
+  assert.equal(w.run(s.x, s.z, 1).flocks, at(t), s.name);
+  assert.ok(w.mesh()?.count, s.name);
+  date = t - 30000;
+  assert.equal(w.run(s.x, s.z, 1).flocks, 0, s.name);
+  assert.equal(w.mesh(), undefined);
+  w.birds.dispose();
+}
 const camera = new THREE.PerspectiveCamera(65, 1, .3, 24000);
 /** What the shader is told of the first flock: seconds of its flight, when that ends and how long it turns */
 function row({ mesh, scene }) {
@@ -278,6 +316,29 @@ for (const s of sites) {
   const calm = row(w).time;
   w.run(x + 30, z, 3);
   assert(calm > 60 && row(w).time < 4, 'they take off');
+}
+{
+  // Two games can have terrain at the same coordinates while the first is retiring.
+  const addLake = (scene, level) => {
+    const bed = new THREE.BufferGeometry();
+    bed.setAttribute('position', new THREE.Float32BufferAttribute([-1, level, -1, 1, level, -1, 0, level, 1], 3));
+    bed.setIndex([0, 1, 2]);
+    const water = new THREE.Mesh(bed);
+    water.name = 'water';
+    const tiles = new THREE.Group().add(water);
+    scene.add(tiles);
+    return tiles;
+  };
+  const first = new THREE.Scene(), next = new THREE.Scene();
+  addLake(first, 4);
+  assert.equal(lakeAt(first, 0, 0), 4);
+  assert.equal(lakeAt(next, 0, 0), null);
+  const tiles = addLake(next, 16);
+  assert.equal(lakeAt(next, 0, 0), 16);
+  assert.equal(lakeAt(first, 0, 0), 4);
+  next.remove(tiles);
+  addLake(next, 25);
+  assert.equal(lakeAt(next, 0, 0), 25);
 }
 {
   // as a theme: no sites, a flock while the player is near, gone when he is back in Seoul

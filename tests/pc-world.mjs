@@ -3,6 +3,7 @@
 import '../tools/pc/world/test.mjs';
 import '../tools/pc/world/test-slots.mjs';
 import '../tools/pc/world/test-detail.mjs';
+import '../tools/pc/world/test-entrances.mjs';
 import '../tools/pc/world/test-wardrobe.mjs';
 // These two suites share the private PC profile hook. Wait for the
 // import-time setup and teardown before testing the worker in this VM.
@@ -62,3 +63,5 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
   }
   console.log('[PASS] Original window grids, one extra mesh and no duplicated texture or placement');
 }
+// Nothing else ran this one, so it stayed broken after the road input it reads changed.
+await import('../tools/pc/world/test-crossings.mjs');

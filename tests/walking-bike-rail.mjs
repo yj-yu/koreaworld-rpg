@@ -41,4 +41,39 @@ for (const bike of [false,true]) for (const run of [false,true]) for (const [dt,
   assert(Math.abs(forward() - dt*(bike ? run?10.5:6.5 : run?5:1.4))<1e-8);
   assert(Math.abs(side())<1e-8);
 }
-console.log('Narrow rail, oblique bicycle approach and walking speeds passed');
+
+// Only the ground immediately ahead can shorten a riding stride. At 20 Hz
+// either direction can span two steps. A fence, jump or drop isn't a step.
+for (const [dy,jump,mode] of [
+  [.17,false,'single'], [.34,false,'two up'], [-.34,false,'two down'],
+  [.34,true,'jump onto tread'], [-.34,true,'jump down'], [-1.3,false,'drop'], [1.1,false,'ledge']
+]) {
+  const start = 2;
+  const floor = (a,b,y,step) => {
+    const t=(a-x)*ux+(b-z)*uz;
+    const dz=t<.1 ? 0 : Math.abs(dy)===.34 && t<.46 ? dy/2 : dy;
+    return start+dz>y+step ? start : start+dz;
+  };
+  const rider = createWalking([coll,st,{}, {},keys,new Vector3()],
+    [()=>0,floor,()=>{},()=>person],{t:{},lsK:{}});
+  at(0,0);
+  P.y=start;
+  st.vy=0;
+  st.bike=st.onGround=true;
+  keys.add('ShiftLeft');
+  if (jump) keys.add('Space');
+  else keys.delete('Space');
+  rider.updateWalk(.05);
+  if (mode.startsWith('two')) {
+    assert.ok(forward()>.1 && forward()<.46, mode);
+    assert.ok(st.onGround && Math.abs(P.y-start-dy/2)<1e-6,mode);
+    rider.updateWalk(.05);
+    assert.ok(st.onGround && Math.abs(P.y-start-dy)<1e-6,mode);
+  } else {
+    assert.ok(Math.abs(forward()-.525)<1e-7,mode);
+    // A .34 m upward tread catches the .30 m rise in the first frame.
+    if (mode==='jump down') assert.ok(st.vy>0 && !st.onGround,mode);
+    if (mode==='jump onto tread') assert.ok(st.onGround && Math.abs(P.y-start-dy)<1e-6,mode);
+  }
+}
+console.log('Narrow rail, bicycle stairs, jumps and walking speeds passed');

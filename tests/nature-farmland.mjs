@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import * as plan from '../public/nature/farmland-plan.js';
 import { SECTIONS, POINTS, strip, cross, outline } from '../public/nature/farmland-shapes.js';
-import { MOST, TREES, today } from '../public/nature/farmland.js';
+import { MOST, TREES, cleared, today } from '../public/nature/farmland.js';
 import { toXZ, usual } from '../scripts/bake-farm-regions.mjs';
 
 execFileSync(process.execPath, ['scripts/bake-farm-regions.mjs', '--check']);
@@ -91,6 +91,17 @@ for (const farm of FARMS) {
     }
   }
 }
+
+// straw is off the paddies under barley and ryegrass: some blocks in Gimje, hardly any in Cheorwon, none before the harvest
+const bare = (county, lat, day) => {
+  let n = 0;
+  for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) n += cleared(i, j, county, lat, day);
+  return n / 1600;
+};
+assert(bare('김제시', 35.8, WINTER) > .25 && bare('김제시', 35.8, WINTER) < .45);
+assert.equal(bare('김제시', 35.8, WINTER), bare('김제시', 35.8, 60), 'the same blocks until spring');
+assert.equal(bare('김제시', 35.8, 270), 0);
+assert.equal(bare('철원군', 38.2, WINTER), 0);
 
 /** Do two pieces of the same rank run into each other? Checked across the rows */
 const ranks = (farm, kind) => {

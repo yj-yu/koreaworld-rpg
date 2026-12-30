@@ -5,10 +5,12 @@
 // Output: { stops: [[bridge, station, side 1 or -1, name], ...], pod: name on the sign of the lounge under Gwangjin Bridge }
 // Usage: node scripts/nature/han-bridge.mjs
 import fs from 'node:fs';
+import '../lib/han-river.mjs';
+import { hanDecks } from '../../src/han-geo.js';
 import { bridges } from '../../public/nature/han-bridge.js';
 
 const P = new URL('../../public/', import.meta.url), J = f => JSON.parse(fs.readFileSync(new URL(f, P))), out = [];
-bridges(J('data/han-river.json')).forEach(b => {
+bridges(hanDecks()).forEach(b => {
   const [x0, z0] = b.pt(0, 0), o = b.off(0), ax = x0 + b.uz * o, az = z0 - b.ux * o, seen = new Set();
   for (const f of fs.readdirSync(new URL('busb/', P))) for (const [x, z, name] of Object.values(J('busb/' + f)).flat()) {
     const s = (x - ax) * b.ux + (z - az) * b.uz, l = (z - az) * b.ux - (x - ax) * b.uz - b.off(s), e = l < 0 ? -1 : 1;

@@ -1,9 +1,10 @@
-// The two river crossings share a crown from bank to bank. Span is half
+// The river crossings share a crown from bank to bank. Span is half
 // the length on the game grid. Lip heights meet the four existing kerbs.
 // The rises are estimates from river photographs. Edge is the distance
 // to the outer footway. The mapped lane widths stay in the road records.
 export const spans={
   taedongSpan:{span:315.72,west:8.83,east:10.49,rise:1.04,edge:6.08,kerb:[.09,-.08,.05,.02]},
+  kilju:{road:0,apron:2.8,span:20.59,west:146.756,east:147.085,rise:.181,edge:7.85,kerb:[-.038,-.063,-.012,-.009]},
   okryuSpan:{span:364.57,west:12.06,east:12.82,rise:1.12,edge:14.35,kerb:[.03,.23,-.24,.25]}
 };
 const clamp=t=>Math.max(0,Math.min(1,t));
@@ -27,11 +28,12 @@ export function nearSpan(sites) {
 // Workers present the same sampled axis for roads, collision and the
 // two walking strips. The piers are part of the bridge models.
 export function span(q,P,ys,r,ends,ribbon,stone) {
-  if(!q?.span || r.c!==1)return;
+  if(!q?.span || r.c!==(q.road??1))return;
   const {x,z,c,s,edge}=q, hw=r.w*.5, width=edge-hw;
   if(width<1 || width>4.6)return;
   const u=P.map(([a,b])=>(a-x)*c+(b-z)*s);
   if(P.some(([a,b],i)=>Math.abs((b-z)*c-(a-x)*s)>2.7 || Math.abs(u[i])>q.span+.25))return;
+  if(q.apron && Math.abs(u[0]-u.at(-1))<2*q.span-.25)return;
   r.piers=true;
   for(let i=0;i<P.length;i++)ys[i]=roadway(q,u[i]);
   // Two mapped ways meet in mid-stream. Overlap the end caps here
@@ -47,6 +49,13 @@ export function span(q,P,ys,r,ends,ribbon,stone) {
     const d=.31/Math.hypot(a-h,b-j);
     path[k]=[a+(a-h)*d,b+(b-j)*d];
     u[k]+=k===0?-.31:.31;
+  }
+  // The extra pavement carries the south path clear of the last
+  // sloping terrain cell. Keep both lane ends on the mapped nodes.
+  if(q.apron){
+    const d=q.span+q.apron,p=[x-c*d,z-s*d];
+    if(u[0]<0){path.unshift(p);u.unshift(-d);}
+    else {path.push(p);u.push(-d);}
   }
   for(const side of [-1,1]) {
     const top=u.map(d=>footway(q,d,side));

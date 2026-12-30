@@ -15,5 +15,5 @@
     128.68362,
     35.23005
   ],
-  "notes": "Position from https://info.koreacharts.com/tour/130244/contents.html, outline and top height from the map footprint (ODbL). The stage tower, roof slope, glass lobby front, materials, colours and lights are estimated."
+  "notes": "Existing position from https://info.koreacharts.com/tour/130244/contents.html. The main theatre follows the mapped footprint (ODbL). Entrance and terrace photographs by Korea Tourism Organization (3584506 and 3584503) and Changwon Cultural Foundation informed the original Blender model. See scripts/blender/seongsan_arthall.py for links. Ground offsets, risers, canopy framing, roof details, materials and night light are estimates. The column sculpture is an original interpretation. No images or event signs are embedded."
 }

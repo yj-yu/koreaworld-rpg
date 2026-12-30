@@ -274,6 +274,7 @@ const WORN = {
   'duty-belt'(B, s, c) { WORN.belt(B, s, c); for (const [x, h] of [[.13, .12], [-.13, .10], [-.09, .07]]) B.on('follow').ink('#17181b', LEATHER).box([x * s.k * 1.05, s.J.Hips.p[1] + .02, s.front(x * s.k * .8, s.J.Hips.p[1] + .05) + .006], [.045, h, .032], .008); },
   'guitar-strap': (B, s, c) => { const a = plus(s.J['Shoulder.L'].p, [.045 * s.k, 0, 0]), hip = [-.13 * s.k, s.J.Hips.p[1] + .10 * s.k, s.J.Hips.p[2]], ring = s.hull(lerp(a, hip, .5), cross(unit(sub(a, hip)), [0, 0, 1]), [0, 1, 0], { wide: .034, keep: p => p[1] > hip[1] - .02 }); B.on('follow').ink(c, WOVEN); band(B, ring, .048 * s.k, .003); },
   apron(B, s, c) { panel(B, s, c, { top: s.spot('chest')[1] + .030 * s.k, waist: s.J.Hips.p[1] + .09 * s.k, bottom: mix(s.J['UpperLeg.L'].p[1], s.J['LowerLeg.L'].p[1], .78), chest: .115, hip: .215 }); const ring = s.hull([0, s.J.Hips.p[1] + .09 * s.k, s.J.Hips.p[2]], [0, 1, 0], [0, 0, 1]); band(B.on('follow').ink(c, WOVEN).shade(.8), ring, .018, .002, { out: .0115 }); neckLoop(B, s, .090 * s.k, s.spot('chest')[1] + .030 * s.k); },
+  'apron-rubber'(B, s, c) { const top = s.spot('chest')[1] + .060 * s.k, waist = s.J.Hips.p[1] + .09 * s.k; panel(B, s, c, { top, waist, bottom: mix(s.J['LowerLeg.L'].p[1], 0, .42), chest: .125, hip: .235, cloth: [.3, 0, 0] }); band(B.on('follow').ink(c, PLASTIC).shade(.7), s.hull([0, waist, s.J.Hips.p[2]], [0, 1, 0], [0, 0, 1]), .022 * s.k, .002, { out: .0115 }); neckLoop(B, s, .095 * s.k, top); }, // a fishmonger's, wet and to the shin
   bib(B, s, c) { const top = s.spot('chest')[1] + .025 * s.k, waist = s.J.Hips.p[1] + .085 * s.k; panel(B, s, c, { top, waist, bottom: waist - .05 * s.k, chest: .105, hip: .150, loose: 0 }); B.on('follow').ink(c, WOVEN); band(B, s.hull([0, waist - .02 * s.k, s.J.Hips.p[2]], [0, 1, 0], [0, 0, 1]), .070 * s.k, .003, { out: .0105 }); for (const x of [1, -1]) { const ring = s.hull([x * .080 * s.k, s.J.Chest.p[1] + .1 * s.k, s.J.Chest.p[2]], [1, 0, 0], [0, 1, 0], { keep: p => p[1] > waist }); keepArc(B.ink(c, WOVEN), ring, .034 * s.k, p => p[1] > (p[2] > s.J.Chest.p[2] ? top - .01 : waist)); B.on('follow').ink('#b99a55', METAL).ball([x * .080 * s.k, top - .018 * s.k, s.front(x * .080 * s.k, top - .018 * s.k) + .014], [.008, .008, .003], 8).on('follow'); } },
   'work-vest': (B, s, c) => overlay(B, s, c),
   badge: (B, s, c) => { const p = s.spot('breast.L'); B.on('Chest').at(plus(p, [0, 0, .004]), arc([0, 0, 1], unit([.18, .12, 1]))).ink(c, METAL).sheet(12, 3, (u, w) => { const a = TAU * u, r = .017 * (1 - w * .98) * (1 + .12 * cos(a * 5)); return [sin(a) * r, cos(a) * r * 1.15, .001 + .004 * sqrt(w)]; }, { round: true, flip: true }).at(); },
@@ -318,8 +319,9 @@ const WORN = {
 };
 for (const n in HATS) WORN[n] = HATS[n];
 let dressing = null; // costumes are made with the tools above, once they are all there
-const costume = n => (dressing ||= costumeProps({ clamp, smooth, mix, sub, plus, dot, cross, unit, lin, lerp, basis, facing, press, shell, level, brim, chinStrap, band, keepArc, METAL, GLOSS, WOVEN, RUBBER, PLASTIC, LEATHER, GLOW }))[n];
-for (const n of ['plate-armour', 'space-rig', 'helmet-space', 'helmet-tactical', 'pouches', 'knee-pads', 'helmet-open', 'helmet-full', 'gloves', 'turnout-bands', 'air-tank', 'helmet-fire']) WORN[n] = (...a) => costume(n)(...a);
+const costume = n => (dressing ||= costumeProps({ clamp, smooth, mix, sub, plus, dot, cross, unit, lin, lerp, basis, facing, press, shell, level, brim, chinStrap, band, keepArc, METAL, GLOSS, WOVEN, RUBBER, PLASTIC, LEATHER, GLOW, envelope, neckLoop }))[n];
+for (const n of ['plate-armour', 'space-rig', 'helmet-space', 'helmet-tactical', 'pouches', 'knee-pads', 'helmet-open', 'helmet-full', 'gloves', 'turnout-bands', 'air-tank', 'helmet-fire', 'helmet-miles', 'miles-harness']) WORN[n] = (...a) => costume(n)(...a);
+WORN['helmet-ski'] = WORN['helmet-riot'] = WORN['helmet-open'];
 // POLICE in strokes, bent round the chest (side 1) or the back (side -1)
 const POLICE = { P: [[0, 0, 0, 1], [0, 1, .8, 1], [.8, 1, .8, .5], [.8, .5, 0, .5]], O: [[0, 0, 0, 1], [0, 1, .8, 1], [.8, 1, .8, 0], [.8, 0, 0, 0]], L: [[0, 1, 0, 0], [0, 0, .8, 0]], I: [[.4, 0, .4, 1]], C: [[.8, 1, 0, 1], [0, 1, 0, 0], [0, 0, .8, 0]], E: [[.8, 1, 0, 1], [0, 1, 0, 0], [0, 0, .8, 0], [0, .5, .65, .5]] };
 function policeMark(B, s, c, side, { y: up = .085, size = 1, lift = .009 } = {}) {
@@ -372,8 +374,8 @@ function straps(B, s, c, low, w, back, narrow = false) {
     keepArc(B, lace, .020 * s.k, p => p[0] * x > start && p[2] > back + .02);
   }
 }
-function panel(B, s, c, { top, waist, bottom, chest, hip, loose = 1 }) { // the front of an apron, laid round the body; below the hips it goes with the trousers or skirt under it
-  const crotch = s.J['UpperLeg.L'].p[1] - .02; B.ink(c, WOVEN);
+function panel(B, s, c, { top, waist, bottom, chest, hip, loose = 1, cloth = WOVEN }) { // the front of an apron, laid round the body; below the hips it goes with the trousers or skirt under it
+  const crotch = s.J['UpperLeg.L'].p[1] - .02; B.ink(c, cloth);
   for (const f of [1, 0]) B.sheet(16, 24, (u, w) => { const y = mix(top, bottom, w), half = (y > waist ? mix(hip * .80, chest, smooth(waist, top, y) ** .6) : mix(hip * .80, hip, smooth(waist, waist - .03, y))) * s.k, d = (u - .5) * 2 * half, q = wrap(s, max(y, crotch - .02), d), low = smooth(waist, bottom, y), hang = .006 + (.010 + .006 * sin(u * 15 + 1)) * low * loose; const p = plus(q.p, q.n, hang + (f ? .003 : 0)); B.on(y < waist ? 'lap' : 'follow'); return { p: [p[0], y, p[2]], u: d, w: y }; }, { flip: !f }); B.on('follow');
 }
 // a sleeveless vest with reflective bands: the garment below, a little larger, cut by distance to the armholes, neck and hem
@@ -450,6 +452,15 @@ export const HELD = {
   stroller: ['push', (B, c) => { const col = c || '#3a4656', M = '#a7abaf'; B.ink(M, METAL); for (const x of [.23, -.23]) { B.tube([[x, .98, -.02], [x, .80, .10], [x, .50, .38], [x, .10, .74]], .0095, 8); B.tube([[x, .62, .27], [x, .32, .22], [x, .11, .10]], .0085, 8); B.tube([[x, .34, .22], [x, .30, .55]], .0085, 8); } B.ink('#1f2125', RUBBER).tube([[-.23, .98, -.02], [.23, .98, -.02]], .0135, 9); B.ink(col, WOVEN).box([0, .40, .40], [.34, .045, .30], .015).box([0, .59, .235], [.34, .40, .045], .015, q => [q[0], q[1], q[2] - q[1] * .30]).box([0, .24, .62], [.28, .025, .16], .008); for (const f of [1, 0]) B.sheet(12, 8, (u, w) => { const a = mix(-.15, 1.75, u), x = (w - .5) * 2, r = .30 * (1 - .10 * x * x); return [x * .20, .74 + sin(a) * r * .62, .20 + cos(a) * r * 1.02 - .01 * (f ? 0 : 1)]; }, { flip: !!f }); B.ink(col, WOVEN).shade(.7).box([0, .20, .30], [.32, .10, .26], .03); for (const x of [.235, -.235]) { wheel(B, [x, .10, .10], .10, .032); wheel(B, [x, .085, .74], .085, .030); } B.ink('#1f2125', RUBBER).tube([[-.19, .52, .54], [0, .535, .60], [.19, .52, .54]], .012, 8); }],
   baton: ['grip', (B, c) => { B.ink('#1b1c1f', PLASTIC).tube([[0, -.065, 0], [0, .070, 0]], .0165, 12).ink([1.5, .10, .05], GLOW).tube([[0, .070, 0], [0, .40, 0], [0, .415, 0]], k => (k > .98 ? .010 : .0175), 12); }],
   // an extending steel baton, open: a rubber grip and two thinner tubes. About .6 m long (estimated)
+  // a clear riot shield before the forearm: rounded corners, a dark rim, a blue band with POLICE. 0.56 by 1.0 m, an estimate.
+  'riot-shield': ['grip', (B, c, side, G) => {
+    const M = builder(), W = .28, up = .40, low = -.62, bend = x => .125 - .55 * x * x, at = (x, y, o = 0) => [x, y, bend(x) + o], mid = .20, round = (t, r = .07) => { const q = [[W - r, up - r, 0], [-W + r, up - r, 1], [-W + r, low + r, 2], [W - r, low + r, 3]][floor(t) % 4], a = PI / 2 * (q[2] + t % 1); return at(q[0] + r * cos(a), q[1] + r * sin(a)); };
+    const pane = f => M.ink('#dfe8ec', GLOSS).sheet(10, 1, (u, w) => at(mix(-W, W, u), mix(low, up, w), f ? 0 : -.004), { flip: !f }); pane(true); pane(false); G.push(M);
+    B.ink('#1a1c20', RUBBER).tube(Array.from({ length: 28 }, (_, i) => round((i / 7 | 0) + (i % 7) / 6 * .999)), .0075, 6, { closed: true });
+    for (const f of [true, false]) B.ink(c || '#1f3a86', PLASTIC).sheet(10, 1, (u, w) => at(mix(-W + .012, W - .012, u), mid + (w - .5) * .115, f ? .002 : -.006), { flip: !f });
+    const H = .062, X = .070; B.ink('#eef1f4', PLASTIC); [...'POLICE'].forEach((ch, n) => { for (const [a, b, d, e] of POLICE[ch]) { const p = q => (n + q * .8 - 2.9) * X * .9, x0 = p(a), x1 = p(d), y0 = mid + (b - .5) * H, y1 = mid + (e - .5) * H; B.box(at((x0 + x1) / 2, (y0 + y1) / 2, .005), [abs(x1 - x0) + .010, abs(y1 - y0) + .010, .003], .0005); } });
+    B.ink('#26282c', RUBBER).tube([[0, -.075, .10], [0, -.06, .012], [0, 0, 0], [0, .06, .012], [0, .075, .10]], .0125, 8).tube([[.10, -.11, .10], [.10, -.10, -.02], [.10, .10, -.02], [.10, .11, .10]], .012, 6, { flat: .4 });
+  }],
   'police-baton': ['grip', (B, c) => { B.ink(c || '#17181a', RUBBER).tube([[0, -.085, 0], [0, .100, 0]], .0150, 12).ink('#2a2c30', METAL).tube([[0, .100, 0], [0, .300, 0]], .0110, 10).tube([[0, .300, 0], [0, .500, 0]], .0085, 10).ball([0, .505, 0], [.0115, .0115, .0115], 8); }],
   // no maker's shape or mark: a yellow body, a black grip, two dark cartridges in front
   'stun-gun': ['grip', (B, c) => { B.ink('#1a1b1e', RUBBER).box([0, -.012, -.006], [.030, .104, .040], .009, q => [q[0], q[1], q[2] + q[1] * .16]); B.ink(c || '#d8b21c', PLASTIC).box([0, .062, .040], [.034, .044, .150], .010); B.ink('#1a1b1e', PLASTIC).box([0, .062, .118], [.030, .038, .022], .004).box([0, .036, .034], [.008, .006, .056], .002).box([0, .022, .060], [.008, .030, .006], .002).box([0, .088, .030], [.010, .008, .070], .002); }],
@@ -459,6 +470,10 @@ export const HELD = {
     B.at([0, -.235, 0]); shape(D / 2, false, col); shape(-D / 2, true, col.map(x => x * .35)); B.ink(col.map(x => x * .32), [.22, 0, 0]).sheet(ring.length, 1, (u, w, i) => { const p = ring[i % ring.length]; return [p[0], p[1], (w - .5) * D]; }, { round: true }); B.ink([.006, .004, .003], RUBBER).sheet(24, 1, (u, w) => [sin(TAU * u) * .050 * w, .315 + cos(TAU * u) * .050 * w, D / 2 + .0008], { round: true, flip: true }); B.ink('#e6d9bd', PLASTIC).tube(line(24, u => [sin(TAU * u) * .052, .315 + cos(TAU * u) * .052, D / 2 + .0008]), .0018, 4);
     B.ink('#2a1c14', WOOD).box([0, .665, D / 2 - .002], [.050, .56, .018], .006).box([0, .115, D / 2 + .004], [.150, .024, .008], .003); B.ink(col.map(x => x * .4), WOOD).box([0, 1.02, D / 2 - .010], [.068, .16, .014], .004, q => [q[0], q[1], q[2] - max(0, q[1] + .08) * .22]); B.ink('#c9ccd0', METAL); for (let i = 0; i < 12; i++) B.box([0, .43 + .52 * (1 - 2 ** (-i / 12)) * 1.0, D / 2 + .0076], [.047, .0014, .0014], .0004); for (let i = 0; i < 6; i++) { const x = (i - 2.5) * .0088; B.tube([[x * 1.15, .118, D / 2 + .010], [x * .82, .945, D / 2 + .0095]], .00055, 4); B.ball([(i < 3 ? 1 : -1) * .042, .975 + (i % 3) * .042, D / 2 - .020], [.008, .006, .006], 6); } B.at(); }],
   leash: ['line', (B, c) => { B.ink(c || '#b5402f', WOVEN).sheet(6, 16, (u, w) => [cos(TAU * u) * .0045, -w, 4 * w * (1 - w) + sin(TAU * u) * .035], { round: true }); }],
+  // on the water (public/beach): a swimming ring about the origin, a surfboard along z with its deck at the origin, a long paddle. No maker's marks
+  'swim-ring': ['both', (B, c) => { const a = lin(c || '#f2c437'), b = lin('#f3f1ea'); B.ink(c, GLOSS).sheet(14, 48, (u, v) => { const t = TAU * u, k = TAU * v, r = .36 + .105 * cos(t); return { p: [sin(k) * r, .098 * sin(t), cos(k) * r], c: floor(v * 7.999) % 2 ? b : a }; }, { round: true }); }],
+  surfboard: ['both', (B, c) => { const wide = t => .285 * max(0, sin(PI * min(1, .05 + t * .94))) ** .55, rise = t => .11 * abs((t - .45) * 1.8) ** 2.4; B.ink(c || '#f3f1ea', GLOSS).sheet(14, 14, (u, t) => { const a = TAU * u; return [cos(a) * (wide(t) + .004), rise(t) - .035 + sin(a) * .035 * (.25 + .75 * sin(PI * min(1, .06 + t * .9))), (t - .5) * 2.4]; }, { round: true }); B.ink('#23262b', RUBBER).box([0, .001, -.78], [.26, .008, .24], .002); }],
+  paddle: ['pole', (B, c) => { B.ink('#2a2d32', PLASTIC).tube([[0, .62, 0], [0, -.95, 0]], .0145, 8).tube([[-.05, .62, 0], [.05, .62, 0]], .014, 7); B.ink(c || '#e2572b', PLASTIC).box([0, -1.14, 0], [.19, .42, .018], .008, q => [q[0] * (1 - .35 * smooth(0, 1, (q[1] - .0) / .21)), q[1], q[2]]); }],
   ...GOODS,
 };
 
@@ -492,7 +507,10 @@ const PATTERN = {
   varsity: 'k = sleeve > .5 ? 1. : 0.; ink = vec3(.86, .79, .62); if (sleeve > .5 && at.y > uCuff - .035) { ink = mix(vec3(.86, .79, .62), diffuseColor.rgb, step(.5, fract(at.y * 80.))); } vec2 c = vec2(at.x - .078, down - .165); float b = abs(c.x) + abs(c.y) * .74; if (sleeve < .5 && b < .032) { k = 1.; ink = mix(vec3(.94, .86, .68), vec3(.55, .10, .04), step(b, .021)); }',
   track: 'k = max(step(abs(down - .165), .020), step(abs(down - .200), .005)) * (1. - sleeve); if (sleeve > .5) k = max(step(abs(at.x - .010), .006), step(abs(at.x + .010), .006)); ink = vec3(.90, .84, .74);',
   herringbone: 'float turn = abs(fract(at.x / .036) - .5) * .036; k = LINE(at.y + turn * 1.3, .0052, .0026, aa.y + aa.x); ink = STEP(.09); lit = 1.;',
+  // blotches of small squares in four shades of the cloth's own colour: work clothes for the field. A generic print, no army's own. camo() below is the same with larger blotches: the points of a far body lie too far apart for these
+  camo: 'vec2 g = floor(at / .008), q = g / 7., f = fract(q), i = floor(q); f = f * f * (3. - 2. * f); float v = mix(mix(DOT(i), DOT(i + vec2(1., 0.)), f.x), mix(DOT(i + vec2(0., 1.)), DOT(i + 1.), f.x), f.y) + (DOT(g + 91.) - .5) * .16 * smoothstep(.016, .005, max(aa.x, aa.y)); k = 1.; lit = 1.; ink = diffuseColor.rgb * (v < .32 ? vec3(.30, .30, .32) : v < .52 ? vec3(1.) : v < .70 ? vec3(1.9, 1.75, 1.6) : vec3(.95, .68, .52));',
 };
+const camo = (x, y) => { const dot = (a, b) => { const h = sin(a * 12.9898 + b * 78.233) * 4375.5453; return h - floor(h); }, a = x / .14, b = y / .14, i = floor(a), j = floor(b), e = q => q * q * (3 - 2 * q), u = e(a - i), w = e(b - j), v = mix(mix(dot(i, j), dot(i + 1, j), u), mix(dot(i, j + 1), dot(i + 1, j + 1), u), w); return v < .32 ? [.30, .30, .32] : v < .52 ? [1, 1, 1] : v < .7 ? [1.9, 1.75, 1.6] : [.95, .68, .52]; };
 export const PATTERNS = Object.keys(PATTERN);          // the crowd counts them from 1, so add new ones at the end
 
 // Where every point of a garment lies in its pattern: four numbers for `at` (body, then sleeve), and `on`, above zero on the sleeves.
@@ -536,6 +554,7 @@ export function patternPoints(s, position, uv = null, panels = null, index = nul
 }
 const inked = code => `
 #define LINE(x, every, w, px) mix(clamp(((w) + (px)) * .5 - abs(fract((x) / (every)) - .5) * (every), 0., min(w, px)) / (px), (w) / (every), smoothstep(.35, .8, (px) / (every)))
+#define DOT(c) fract(sin(dot(c, vec2(12.9898, 78.233))) * 4375.5453)
 #define STEP(x) pow(max(sqrt(diffuseColor.rgb) + (ground > .20 ? -(x) : (x)), .02), vec3(2.))
 { float sleeve = step(0., vPatOn), down = vPat.y, k = 0., lit = mix(1., vColor.g, .8), ground = dot(uTint, vec3(.12, .42, .04)); vec2 at = sleeve > .5 ? vPat.zw : vPat.xy, aa = clamp(sleeve > .5 ? fwidth(vPat.zw) : fwidth(vPat.xy), vec2(1e-5), vec2(.1)); vec3 ink = vec3(0.); ${code} diffuseColor.rgb = mix(diffuseColor.rgb, ink * lit, clamp(k, 0., 1.)); }\n#include <normal_fragment_begin>`;
 // For the crowd, where one material holds everybody: the pattern is a number among the settings of a person.
@@ -547,6 +566,7 @@ export function patternTone(name, [x, y, u, v], on, cuff, c, shade = 1) {
   else if (name === 'argyle') { const a = x * 9, b = (y - .22) * 6.2; if (!sleeve && abs(b) < 1) { k = abs(fract(a) - .5) + abs(fract(b) - .5) < .46 ? .85 : 0; ink = b < 0 ? [.04, .086, .125] : [.94, .87, .73]; } }
   else if (name === 'varsity') { ink = [.86, .79, .62]; if (sleeve) k = v > cuff - .035 ? .5 : 1; else { const b = abs(x - .078) + abs(y - .165) * .74; if (b < .032) { k = 1; ink = b < .021 ? [.55, .10, .04] : [.94, .86, .68]; } } }
   else if (name === 'track') { ink = [.90, .84, .74]; k = sleeve ? (abs(u) < .024 ? .5 : 0) : abs(y - .165) < .02 || abs(y - .2) < .005 ? 1 : 0; }
+  else if (name === 'camo') { const m = sleeve ? camo(u, v) : camo(x, y); return c.map((q, i) => q * m[i]); }
   return c.map((q, i) => q + (ink[i] * lit - q) * k);
 }
 function dye(THREE, s, mesh, name) {
@@ -631,7 +651,7 @@ export function createProps({ THREE }) {
     const place = {
       grip() { const h = hand(side); return [h.at(.98, .030), facing(name === 'fishing-rod' ? plus(h.r.map(x => x * .5), [0, .35, .75]) : h.r, h.f)]; }, cup() { const h = hand(side); return [h.at(.90, .050), facing(lerp(h.r, [0, 1, 0], .35), h.f)]; },
       phone() { const h = hand(side), up = unit(plus(h.f, h.r, .42)); return [plus(h.at(1.12, .030), up, .020), facing(up, h.n)]; },
-      tip() { const h = hand(side), m = spot('mouth'), t = tip(side), away = name === 'cigarette' ? unit(plus(h.n.map(x => -x), h.f, .25)) : unit(plus(sub(m, t), h.r, .02)); return [t, facing(name === 'cigarette' ? unit(plus(sub(t, m), [0, -.004, 0])) : away, h.r)]; },
+      tip() { const h = hand(side), m = spot('mouth'), t = tip(side), away = name === 'cigarette' ? unit(plus(h.n.map(x => -x), h.f, .25)) : unit(plus(sub(m, t), h.r, name === 'skewer' ? .002 : .02)); return [t, facing(name === 'cigarette' ? unit(plus(sub(t, m), [0, -.004, 0])) : away, h.r)]; },
       hang(dt) { const h = hand(side), p = h.at(.92, .034); let v = [0, 0, 0]; if (dt > 0 && swing.p) { v = sub(p, swing.p).map(x => x / dt); const a = swing.v ? sub(v, swing.v).map(x => clamp(x / dt, -12, 12)) : [0, 0, 0], step = min(dt, .05), L = .28; swing.vx += (-9.8 / L * swing.x - a[2] / L - 2.6 * swing.vx) * step; swing.vz += (-9.8 / L * swing.z + a[0] / L - 2.6 * swing.vz) * step; swing.x = clamp(swing.x + swing.vx * step, -.5, .5); swing.z = clamp(swing.z + swing.vz * step, -.12, .4 * k + .5); swing.v = v; } swing.p = p; const out = name === 'umbrella-closed' ? 0 : k * .10; return [p, mulQ([0, sin(PI / 4), 0, cos(PI / 4)].map((x, i) => (i === 1 ? x : x)), mulQ([sin(swing.z / 2), 0, 0, cos(swing.z / 2)], [0, 0, sin((swing.x + out * 0) / 2), cos(swing.x / 2)]))]; },
       // A bag on the shoulder is a weight on its straps: it lags behind each step of the shoulder it hangs from and the upper arm beside
       // it takes it along a part of its own swing, forwards and back. It was fixed to the shoulder and stood still while the arm swung

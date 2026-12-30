@@ -60,22 +60,18 @@ const jj = cd.fest.fests.find(f => f.id === 'jinju-lantern'), at = (y, m, d) => 
 const oct5 = at(2026, 10, 5);
 assert.equal(cd.checkFestStalls(jj.x + DECO_R + 100, jj.z, oct5), null, 'not built outside DECO_R');
 const st = cd.checkFestStalls(jj.x + 50, jj.z, oct5);
-const g = scene.getObjectByName('journey-festival-stalls');
-assert.ok(st && g && st.f.id === 'jinju-lantern');
-assert.deepEqual(g.children.map(o => [o.name, o.count]), [['canopy', 12], ['counter', 12], ['pole', 24], ['lamp', 12]]);
-assert.ok(g.children.every(o => o.isInstancedMesh && o.material.isMeshStandardMaterial), 'day-lit materials, built from three-ns');
-const m4 = new FULL.Matrix4(), p = new FULL.Vector3(); g.children[0].getMatrixAt(0, m4); p.setFromMatrixPosition(m4);
-const road0 = roads.at(-1), [sx, sz] = cd.fest.stallSites(road0, { ways: [...G.streamer.roadWaysAround(jj.x, jj.z)], center: [jj.x, jj.z], ground: G.heightAt })[0];
+await st.up.ready; const rows = () => scene.userData.streetStalls?.field.rows ?? [];
+assert.ok(st.f.id === 'jinju-lantern'); assert.equal(rows().length, 12);
+const p = rows()[0], road0 = roads.at(-1), [sx, sz] = cd.fest.stallSites(road0, { ways: [...G.streamer.roadWaysAround(jj.x, jj.z)], center: [jj.x, jj.z], ground: G.heightAt })[0];
 assert.ok(Math.abs(sz - road0.z) >= 4.5 + ROAD_CLEAR + STALL_D / 2, 'game stall off the 9 m carriageway');
-// 인스턴스 행렬은 float32: 100 km 좌표에서 1 cm 안
-assert.ok(Math.abs(p.x - sx) < 0.01 && Math.abs(p.z - sz) < 0.01 && Math.abs(p.y - 12.35) < 0.01, 'canopy at the stall spot, on the ground');
+assert.ok(Math.abs(p.x - sx) < 0.01 && Math.abs(p.z - sz) < 0.01 && Math.abs(p.y - 10) < 0.05, 'at the stall spot, on the ground');
+for (const q of rows()) assert.ok(-Math.cos(q.yaw) * (road0.z - q.z) > 0 && !q.road, 'every stall shows its front to the road and stands off it');
 // 등불 줄은 그대로 따로(같은 길 질의)
 cd.checkFest(jj.x + 50, jj.z, oct5);
 assert.deepEqual(scene.getObjectByName('journey-festival-lanterns').children.map(o => o.count), [8, 36, 40]);
 assert.equal(scene.children.length, 2);
-cd.checkFestStalls(jj.x + 50, jj.z, oct5); assert.equal(scene.children.filter(o => o.name === 'journey-festival-stalls').length, 1, 'built once');
-let disposed = 0; g.children.forEach(o => o.geometry.addEventListener('dispose', () => disposed++));
-cd.checkFestStalls(jj.x + DROP_R + 50, jj.z, oct5); assert.equal(cd.festStalls, null); assert.equal(disposed, 4, 'disposed when far');
+cd.checkFestStalls(jj.x + 50, jj.z, oct5); assert.equal(cd.festStalls, st, 'built once');
+cd.checkFestStalls(jj.x + DROP_R + 50, jj.z, oct5); assert.equal(cd.festStalls, null); assert.equal(rows().length, 0, 'taken away when far');
 cd.checkFestStalls(jj.x, jj.z, oct5); assert.ok(cd.festStalls);
 cd.checkFestStalls(jj.x, jj.z, at(2026, 10, 16)); assert.equal(cd.festStalls, null, 'dropped after the window');
 cd.checkFestStalls(jj.x, jj.z, at(2026, 7, 1)); assert.equal(cd.festStalls, null, 'nothing out of season');

@@ -1,3 +1,4 @@
+import { MAP, frame } from '../racing/line-math.js';
 
 const el = (tag, cls='', text='') => Object.assign(document.createElement(tag), {className:cls,textContent:text});
 const button = (cls,label,onclick) => Object.assign(el('button',cls,label),{type:'button',onclick});
@@ -68,14 +69,17 @@ function garagePicker(panel,list,specs,apply,load,dispose,market) {
     sell.textContent='팔기';
     if (own) {
       const w=market.worth(chosen); confirm.textContent='이 차 타기'; if (!w) return;
-      deal.append(row('차령',fill('{a}년',{a:w.age})),row('지금 팔면',won(w.price)));
+      deal.append(row(fill('지금 팔면 (차령 {a}년)',{a:w.age}),won(w.price)));
       if (w.loan) deal.append(row('남은 할부',won(w.debt)),row('월 할부금',won(w.loan.m)));
+      const y=market.yearly(chosen);
+      deal.append(row('한 해 유지비',won(y.all)),el('small','',fill('보험료 {a}, 자동차세 {b}, 정비비 {c} (추정)',{a:won(y.ins),b:won(y.tax),c:won(y.fix)})));
       return;
     }
     const f=market.offer(chosen,used), why=market.why(chosen,used,loan);
     deal.append(seg([[true,'중고차 (7년)'],[false,'새 차']],used,v=>used=v),seg([[false,'한 번에'],[true,'할부 36개월']],loan,v=>loan=v),
       row('차값',won(f.price)),row('취득세',won(f.tax)),...(loan?[row('월 할부금',won(f.monthly))]:[]),row('지금 낼 돈',won(loan?f.down:f.total),1),
-      el('small','','값은 2026년 시세로 어림한 추정'));
+      row('한 해 유지비',won(market.yearly(chosen,used).all)),
+      el('small','','유지비는 보험, 세금, 정비비. 2026년 자료로 어림한 추정'));
     if (why) purse.append(el('small','',why));
     confirm.textContent='사기'; confirm.disabled=!!why;
   }
@@ -124,41 +128,84 @@ function garagePicker(panel,list,specs,apply,load,dispose,market) {
   },hide};
 }
 
-// Fit actual checkpoints to the viewport without distorting the course.
-function courseMap(pts) {
-  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+// The real map with the course on it. The picture, its frame and the way come from scripts/bake-race-maps.mjs.
+function courseMap(c) {
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'), pts=c.checkpoints;
   svg.setAttribute('viewBox','0 0 640 280');
-  svg.setAttribute('aria-label','체크포인트 경로');
-  const xs=pts.map(p=>p.x), zs=pts.map(p=>p.z);
-  const x=Math.min(...xs), z=Math.min(...zs), w=Math.max(...xs)-x, h=Math.max(...zs)-z;
-  const scale=Math.min(544/(w||1),200/(h||1));
-  const xy=pts.map(p=>[320+(p.x-x-w/2)*scale,140+(p.z-z-h/2)*scale]);
+  svg.setAttribute('aria-label','코스 지도');
+  const way=c.way?Array.from({length:c.way.length/2},(_,i)=>[c.way[i*2],c.way[i*2+1]]):pts.map(p=>[p.x,p.z]), F=frame(way);
+  const at=([x,z])=>[320+(x-F.x)*F.scale,140+(z-F.z)*F.scale].map(v=>+v.toFixed(1));
   function shape(tag,attrs,text) {
     const n=document.createElementNS(svg.namespaceURI,tag);
     for (const [key,v] of Object.entries(attrs)) n.setAttribute(key,v);
     if (text) n.textContent=text;
     svg.append(n);
   }
-  for (const [stroke,width] of [['#081426',15],['#ffda79',6]]) shape('polyline',{points:xy.join(' '),stroke,'stroke-width':width,fill:'none','stroke-linejoin':'round'});
-  xy.forEach(([cx,cy],i)=>{
-    const finish=i===pts.length-1;
-    shape('circle',{cx,cy,r:!i||finish?11:6,fill:finish?'white':'#ffda79',stroke:'#132333','stroke-width':3});
-    if (!i||finish) shape('text',{x:cx,y:cy+(finish?31:-19),fill:'white','font-size':18,'text-anchor':'middle'},finish?'도착':'출발');
-  });
+  if (c.way) shape('image',{href:new URL(`../racing/maps/${c.id}.webp`,import.meta.url).href,x:320-MAP.w/2,y:140-MAP.h/2,width:MAP.w,height:MAP.h});
+  for (const [stroke,width] of [['#081426',10],['#ffda79',5]]) shape('polyline',{points:way.map(at).join(' '),stroke,'stroke-width':width,fill:'none','stroke-linejoin':'round','stroke-linecap':'round'});
+  const first=at(way[0]), last=at(way[way.length-1]);
+  pts.slice(1,-1).forEach(p=>{const [cx,cy]=at([p.x,p.z]);shape('circle',{cx,cy,r:5,fill:'#ffda79',stroke:'#132333','stroke-width':3});});
+  for (const [[cx,cy],name,fill,other] of [[first,'출발','#ffda79',last],[last,'도착','white',first]]) {
+    const below=cy>other[1]||cy===other[1]&&fill==='white';
+    shape('circle',{cx,cy,r:10,fill,stroke:'#132333','stroke-width':3});
+    shape('text',{x:cx,y:cy+(below?30:-18),fill:'white',stroke:'#081426','stroke-width':4,'paint-order':'stroke','font-size':18,'font-weight':700,'text-anchor':'middle'},name);
+  }
   return svg;
 }
-function racePicker(modal,list,circuits,times,pbs,fmtT,start) {
+// cup: 상금 레이스의 규칙과 지갑 (racing/cup.js). way: own 내 차로, lent 빌린 차로, time 상대 없이 기록만
+let way='own', mount=null, gathering=0;
+function racePicker(modal,list,circuits,times,pbs,fmtT,start,cup,meet) {
   const card=modal.querySelector('.rc-card'), opt=card.querySelector('.rc-opt');
   const detail=el('div','tr-course'),foot=el('div','tr-foot'),body=el('div','tr-races');
   let selected;
+  const go=button('tr-btn tr-primary','레이싱 시작',()=>start(selected.id,way==='time'?undefined:way==='lent'?'lent':mount)), purse=el('span','tr-purse tr-cash');
+  // 같은 서버 사람들과 함께: 고른 코스와 차급으로 모으거나, 누가 모으는 레이스에 들어간다 (racing/meet.js)
+  const crew=button('tr-btn tr-crew','',()=>meet.host(selected.id,way==='lent'?'lent':cup.entry(mount).key,way==='own'?mount:null));
+  const calls=el('div','tr-calls');
+  const mine=cup.cars(); if (!mine.includes(mount)) mount=mine[0]||null;
+  if (way==='own'&&!mount) way='lent';
+  const row=(k,v,big)=>{const d=el('div',big?'tr-sum':'');d.append(el('span','',k),el('b','',v));return d;};
   card.querySelector('h2').textContent='스트리트 레이싱';
   card.querySelector('#rc-close').textContent='닫기';
   opt.querySelector('span').textContent='추천 시간대 적용';
-  foot.append(opt,button('tr-btn tr-primary','레이싱 시작',()=>start(selected.id)));
-  body.append(list,detail);
+  foot.append(opt,purse,crew,go);
+  const side=el('div','tr-side');
+  side.append(calls,list);
+  body.append(side,detail);
+  function gatherings() {
+    const open=meet.online?meet.open():[];
+    crew.textContent=cup.fill(meet.online?'함께 달릴 사람 모으기':'함께하기 켜기');
+    calls.hidden=!open.length;
+    calls.replaceChildren(...open.map(r=>{
+      const d=el('div','tr-call'),text=el('div'),b=button('tr-btn',cup.fill('함께 나가기'),()=>meet.join(r.id));
+      text.append(el('b','',cup.fill('{a}님이 레이스를 모아요',{a:r.host})),el('small','',[r.name,cup.fill('{a}명',{a:r.n}),cup.fill('{a}초 남음',{a:r.left})].join(', ')));
+      b.disabled=r.full; d.append(text,b); return d;
+    }));
+  }
+  clearInterval(gathering); gathering=setInterval(()=>modal.style.display==='none'||!modal.style.display?clearInterval(gathering):gatherings(),1000); gatherings();
   card.querySelector('.tr-races')?.remove();
   card.querySelector('.tr-foot')?.remove();
   card.append(body,foot);
+  // 무엇으로 나갈지와 그때의 돈
+  function offer(box,c) {
+    const {won,fill}=cup, e=way==='time'?null:cup.entry(way==='lent'?c.vehicle:mount,way==='lent'), why=way==='time'?'':cup.why(e,c.id);
+    const seg=el('div','tr-seg'), car=el('div','tr-car'), about=el('div'), deal=el('div','tr-deal');
+    for (const [v,t] of [['own','내 차로'],['lent','빌린 차로'],['time','혼자 기록 재기']]) {
+      const b=button('',t,()=>{way=v;offer(box,c);}); b.setAttribute('aria-pressed',String(v===way)); b.disabled=v==='own'&&!mine.length; seg.append(b);
+    }
+    const id=way==='own'?mount:c.vehicle, label=globalThis.__game?.fleet?.specs?.[id]?.name||'';
+    about.append(el('b','',label),el('small','',e?.lent?'빌린 차. 상해도 물어내지 않아요':e?e.name:'상대 없이 달려요. 돈은 오가지 않아요'));
+    car.append(image(id),about);
+    if (way==='own'&&mine.length>1) car.append(button('tr-btn tr-swap','다른 내 차',()=>{mount=mine[(mine.indexOf(mount)+1)%mine.length];offer(box,c);}));
+    if (e) {
+      const first=cup.first(e,c.id);
+      deal.append(row('참가비',won(e.fee)),row('1등 / 2등 / 3등',e.prize.map(v=>won(v)).join(' / ')),...(first?[row('이 코스 첫 우승',fill('{a} 더',{a:won(first)}),1)]:[]),
+        el('small','',e.lent?'같은 차 5대와 겨뤄요. 상금은 코스마다 하루 한 번':'같은 급 5대와 겨뤄요. 부딪히면 끝나고 수리비를 내요. 상금은 코스마다 하루 한 번'));
+    }
+    box.replaceChildren(seg,car,...(e?[deal]:[]));
+    purse.textContent=fill('지갑 {a}',{a:won(cup.cash())}); if (why) purse.append(el('small','',why));
+    crew.hidden=!e||!!globalThis.__koopDuty?.role; purse.hidden=!e; go.disabled=!!why; go.textContent=e?fill('참가비 {a} 내고 출발',{a:won(e.fee)}):'레이싱 시작';
+  }
   for (const c of circuits) {
     const km=(c.lengthM/1000).toFixed(2)+' km', time=(times[c.recTod] || '').replace(/^[^가-힣A-Za-z]+/u,'');
     const level=['하','중','상'][c.difficulty.split('★').length-2], pb=pbs[c.id];
@@ -166,14 +213,13 @@ function racePicker(modal,list,circuits,times,pbs,fmtT,start) {
     const b=button('rc-item','',()=>{
       selected=c;
       mark(list,b);
-      const car=el('div','tr-car'),about=el('div');
-      about.append(el('small','','지정 차량'),el('b','',c.vehicle==='roadster_open'?'전기 로드스터 오픈':'전기 로드스터'));
-      car.append(image(c.vehicle),about,el('span','tr-gold',time+'　난이도 '+level));
-      detail.replaceChildren(el('h2','',name),el('p','',en?c.descEn:c.descKo),courseMap(c.checkpoints),
-        stats([['거리',km],['목표 시간',fmtT(c.parSec).slice(0,5)],['체크포인트',c.checkpoints.length-1+'개'],['개인 기록',pb!=null?fmtT(pb):'없음']]),car);
+      const enter=el('div','tr-enter');
+      detail.replaceChildren(el('h2','',name),el('p','',en?c.descEn:c.descKo),courseMap(c),enter,
+        stats([['거리',km],['목표 시간',fmtT(c.parSec).slice(0,5)],['체크포인트',c.checkpoints.length-1+'개'],['개인 기록',pb!=null?fmtT(pb):'없음']]));
+      offer(enter,c);
       detail.scrollTop=0;
     });
-    b.append(el('b','',name),el('small','',`${km}　${time}　난이도 ${level}`));
+    b.append(el('b','',name),el('small','',[km,cup.fill(time),cup.fill('난이도 '+level)].join('　')));
     list.append(b);
   }
   list.firstElementChild?.click();

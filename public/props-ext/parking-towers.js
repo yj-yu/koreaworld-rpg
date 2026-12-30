@@ -13,6 +13,7 @@ import { boxPool } from './box-pool.js';
 import { hash, isBldg, parkedIn, segGridSteps, swapExtra } from './alley-life.js';
 import { wallReader } from './house-gates.js';
 import { signsRev, wallSigns } from './wall-signs.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 export const SHARE = .5, REACH = 15, LOW = 18, HIGH = 50, DEEP = [5.9, 6.9];
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -280,12 +281,12 @@ export function createParkingTowers({ THREE }, scene, relief) {
     work: for (const t of tiles.values()) while (t.job) {
       const r = t.job.next();
       if (r.done) { t.job = null; t.list = r.value; changed = true; }
-      if (performance.now() - t0 > 1) { if (t.job) again = setTimeout(pump, 30); break work; }
+      if (performance.now() - t0 > 1) { if (t.job) again = nextTurn(pump); break work; }
     }
     const next = Math.round(P.x / 12) + ',' + Math.round(P.z / 12) + ',' + signsRev(st);
     if (changed || waiting || next !== key) { key = next; draw(P.x, P.z); }
     stats.ms = Math.max(stats.ms, performance.now() - t0);
   }
   const timer = setInterval(() => { if (!again) pump(); }, 700);
-  return { dispose() { dead = true; clearInterval(timer); clearTimeout(again); tiles.clear(); owner?.removeExtra(solid); if (pool) { pool.clear(KEY); pool.release(); pool = null; } delete scene.userData.parkingTowers; } };
+  return { dispose() { dead = true; clearInterval(timer); dropTurn(again); tiles.clear(); owner?.removeExtra(solid); if (pool) { pool.clear(KEY); pool.release(); pool = null; } delete scene.userData.parkingTowers; } };
 }

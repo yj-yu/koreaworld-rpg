@@ -1,9 +1,17 @@
+import {mapoGrade} from './mapo-grade.js';
 // [SENTINEL-10] 한강 교량 지형 접합 프로파일 런타임 질의 (three 무의존, 메인/워커/트래픽/노드 감사 공용)
 // 데이터: public/data/han-river.json packed (scripts/build-han-bridges.mjs 생성, 상판 고도,경사는 추정치)
 // 번들 상수 대신 부팅 시 setHanBridgePacked()로 주입 (main.js 매니페스트와 병렬 로드, 노드 테스트는 파일에서 주입)
 
 import { openRails } from './han-exits.js';
 
+import {mapoEdge} from './mapo-section.js';
+import {mapoPath,mapoCycleEdge} from '../public/app-ext/mapo-bridge.js';
+
+// Fittings read the same live profiles as the deck, after the map loads.
+export function hanDecks() {
+  return { profiles: HAN_BRIDGE_PROFILES, offsetAt, deckYAt, mapoEdge };
+}
 export const HAN_RIVER_URL = 'data/han-river.json';
 const STYLES = ['beam', 'arch', 'cable', 'truss', 'double'];
 export let HAN_BRIDGE_PACKED = [];
@@ -20,7 +28,7 @@ export const corners = {
   11: [[0,-13],[449,4.5],[550,4.5],[1024,-13.275]],
   // Cheongdam: within 1 m of the centre between the mapped carriageways (c_14_9, c_15_9). The slab ends at
   // station 4, where both carriageways run on as viaducts.
-  18: [[-20,91.5],[102.5,-2,100],[875,3]],
+  18: [[-28,97.6],[102.5,-2,100],[875,3]],
   // 광진교, c_24_5에서 c_23_4까지의 양방향 차도 중앙선.
   23: [[195,5],[453,4],[538,-1],[602,-3],[666,-2],[729,1],[870,2],[918,2],[1043,0],[1071,-1]]
 };
@@ -46,11 +54,18 @@ export function smooth(line) {
 export const bends = Object.fromEntries(Object.entries(corners).map(([i,line])=>[i,smooth(line)]));
 export function offsetAt(curve,s) {
   if (!curve) return 0;
-  for (let i=1;i<curve.length;i++) {
-    const [a,p] = curve[i-1], [b,q] = curve[i];
-    if (s<=b) return b>a ? p+(q-p)*Math.max(0,(s-a)/(b-a)) : p;
+  // The deck stations are in order. Pick the first segment ending at or
+  // beyond s, including at a joint. Mapo alone has 315 height samples.
+  let lo = 1, hi = curve.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (s <= curve[mid][0]) hi = mid;
+    else lo = mid + 1;
   }
-  return curve.at(-1)[1];
+  if (lo === curve.length) return curve[lo - 1][1];
+  const left = curve[lo - 1], right = curve[lo];
+  const a = left[0], p = left[1], b = right[0], q = right[1];
+  return b>a ? p+(q-p)*Math.max(0,(s-a)/(b-a)) : p;
 }
 // One-way U-turn links on the island, OSM 470195226 and 470195227.
 // Leave turning clearance for the rear overhang of a city bus.
@@ -111,15 +126,21 @@ export function setHanBridgePacked(packed, rail) {
 function unpackProfile(a, bi) {
   const [st, w, x1, z1, ux, uz, sw0, sw1] = a, decks = [];
   for (let i = 8, k = 0; i + 6 < a.length; i += 7, k++) {
-    decks.push({ D: a[i], sA: a[i + 1], yA: a[i + 2], sa: a[i + 3], sb: a[i + 4], sB: a[i + 5], yB: a[i + 6], w: k ? Math.round(w * 8.2) / 10 : w, t: k ? 1.4 : 2.2, med: !k && w >= 26 && ![1, 6, 10, 12, 15, 20].includes(bi) });
+    decks.push({ D: a[i], sA: a[i + 1], yA: a[i + 2], sa: a[i + 3], sb: a[i + 4], sB: a[i + 5], yB: a[i + 6], w: k ? bi === 18 ? 10.8 : Math.round(w * 8.2) / 10 : w, t: k ? bi === 18 ? 3.2 : 1.4 : 2.2, med: !k && w >= 26 && ![1, 6, 10, 12, 15, 20, 25].includes(bi) });
   }
   // Mapo and Wonhyo. Fitted to A2 lane heights over water, with estimated
   // ramps that clear Gangbyeonbuk-ro and meet the existing approach roads.
   if (bi===8) {
     const d=decks[0];
-    d.grade=[[d.sA,d.yA],[-55,13.9],[35,18.85],[65,20.05],[90,20.6],
-      [400,21.53],[600,21.77],[750,21.66],[980,21.02],[1110,20.82],
-      [1210,20.8],[1285,20.74],[1320,20],[1350,19],[1410,16.15],[d.sB,d.yB]];
+    d.mapo=true;
+    d.exits=[[-120,-45],[-120,-45]];
+    // Shared survey profile, also sampled by the 1 m approach terrain bake.
+    d.sA=-120;
+    // North landing: the measured stations end at 898 m. Past the ramps beside it the last 88 m come down to the surveyed street (yB) at 9%.
+    const [from]=mapoGrade.filter(([s])=>s>=1360)[0], top=mapoGrade.find(([s])=>s===from)[1];
+    const ease=t=>t<.1?t*t/.19:(t-.05)/.95;
+    d.grade=mapoGrade.filter(([s])=>s>=d.sA).map(([s,y])=>[s,s>from?top+(d.yB-top)*ease((s-from)/(d.sB-from)):y]);
+    d.yA=d.grade[0][1];
   }
   if (bi===9) {
     const d=decks[0];
@@ -140,7 +161,7 @@ function unpackProfile(a, bi) {
     d.grade = [d.apron,[d.sA,d.yA],[21,18.94],[26,19.2],[31,19.3],[76,19.3],
       [200,19.45],[300,19.35],[330,19.08],[393,17.81],[416,d.D],[550,d.D],
       [570,17.72],[640,18.65],[670,18.8],[900,18.8],[976,19.4],[1013,19.4],
-      [1025,19.05],[1040,18.2],[d.sB,d.yB]];
+      [1025,19.05],[1040,18.35],[d.sB,d.yB]];
   }
   // Chainage windows on the negative and positive sides. The World
   // Cup Bridge has two distinct entries on the same edge.
@@ -171,13 +192,20 @@ function unpackProfile(a, bi) {
   // Cheongdam upper ramps only. The two carriageway edges cross the
   // barrier at different stations. The median and railway remain closed.
   if (bi===18) decks[0].exits=[[959,977],[955,984]];
-  // 광진교 북단 하부 강변북로 두 방향 위에 통과 높이를 확보한다.
-  // 원본 청크에서 교차 위치를 읽고 본선 종단 경사는 추정했다.
-  if (bi===23) {
-    const d=decks[0];
-    d.grade = [[d.sA,d.yA],[d.sa,d.D],[800,d.D],[980,24.5],[1025,24.5],[1057,22.25],[1061,22.25],[d.sB,d.yB]];
+  // Guri Amsa: the loop from Olympic-daero comes alongside at the south end.
+  if (bi===24) decks[0].exits=[[204,241],[]];
+  // The last entry of a surveyed bridge: deck heights and roadways from src/han-survey.js, rail openings from
+  // src/han-exits.js (scripts/build-han-bridges.mjs).
+  const { up, low, ways, gaps } = a[8 + 7 * decks.length] || {};
+  if (up) decks[0].grade = up;
+  if (low) decks[1].grade = low;
+  if (ways) {
+    // A barrier stands .75 m beside the yellow line on both sides of each gap between two roadways.
+    decks[0].roadways = ways;
+const edge = (line, by) => line.map(([s, l]) => [s, l + by]);
+    decks[0].walls = ways.slice(1).flatMap((r, i) => [edge(ways[i][i ? 'out' : 'in'], .75), edge(r.in, -.75)]);
   }
-  openRails(bi, decks[0]);
+  openRails(gaps, decks[0]);
   return { curve:bends[bi], style: STYLES[st], w, x1, z1, ux, uz, sw0, sw1, decks };
 }
 
@@ -237,13 +265,29 @@ function forDecks(x, z, pad, fn) {
 }
 
 // 교량 상판 위(반폭 + latTol 이내, 램프 포함 구간)이면 maxY 이하 가장 높은 상판 상면 y, 아니면 null. 2층이면 상층 우선.
+// Keep the structural surface for traffic, road masking and clearance checks.
 export function bridgeSurfaceAt(x, z, latTol = 1.5, maxY = Infinity, routing = false) {
+  return surface(x, z, latTol, maxY, routing, false);
+}
+
+// The player stands on the paving or cycle lane. Test the finished level
+// against maxY before picking a deck, including when passing below it.
+export function deckHeightAt(x, z, curY = Infinity, maxStep = 2.8) {
+  return surface(x, z, 1, curY + maxStep, false, true) ?? -Infinity;
+}
+
+function surface(x, z, latTol, maxY, routing, paving) {
   let best = null;
   forDecks(x, z, 0, (_, d, s, sl, lat) => {
     // 잠실 측도는 북단 램프만 자동 경로에 들어오면 남쪽으로 연결되지 않는다.
     if (routing && d.manual) return;
-    if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && lat <= d.w * 0.5 + latTol) {
-      const y = deckYAt(d, s, sl);
+    if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && (d.mapo ? lat <= mapoEdge(s,sl,true)+latTol && lat+latTol>=mapoEdge(s,sl) : lat <= d.w * 0.5 + latTol)) {
+      let y = deckYAt(d, s, sl);
+      if (paving && d.mapo && s >= mapoPath.start) {
+        const v = lat - mapoPath.road(s);
+        if (v >= 0) y += v >= mapoPath.centre - mapoPath.half && lat <= mapoCycleEdge(s,sl,mapoEdge)
+          ? mapoPath.cycle : mapoPath.walk;
+      }
       if (y <= maxY && (best === null || y > best)) best = y;
     }
   });
@@ -254,7 +298,7 @@ export function bridgeSurfaceAt(x, z, latTol = 1.5, maxY = Infinity, routing = f
 export function bridgeCeilAt(x, z, y0, y1, fromRoad = false) {
   let best = Infinity;
   forDecks(x, z, 0, (_, d, s, sl, lat) => {
-    if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && lat <= d.w * 0.5 + 0.35) {
+    if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && (d.mapo ? lat <= mapoEdge(s,sl,true)+.35 && lat+.35>=mapoEdge(s,sl) : lat <= d.w * 0.5 + 0.35)) {
       const top = deckYAt(d, s, sl), bot = top - d.t;
       // The apron continues the roadway over earth fill. A ground ribbon
       // embedded in that fill has no overhead crossing at the buried soffit.
@@ -271,16 +315,25 @@ export function pushBridgeWalls(p, r, y, hitOut) {
   let hit = null;
   forDecks(p.x, p.z, r, (b, d, s, sl, lat) => {
     if (s < d.sA + 1.5 || s > d.sB - 1.5) return;
-    const top = deckYAt(d, s, sl), hw = d.w * 0.5, sg = sl < 0 ? -1 : 1, out = lat > hw + 0.18;
+    const top = deckYAt(d, s, sl), hw = d.mapo ? mapoEdge(s,sl,true)-.15 : d.w * 0.5, sg = sl < 0 ? -1 : 1, out = lat > hw + 0.18;
     if (d.side && sg!==d.side) return;
-    if (y >= (out ? top - d.t : top - 0.35) && y <= top + 1.25 && lat > hw - r && lat < hw + r) {
+    if (y >= (out ? top - d.t : top - 0.35) && y <= top + (d.mapo ? 2.28 : 1.25) && lat > hw - r && lat < hw + r) {
       const gap=d.exits?.[sg>0?1:0];
       if (gap) for (let i=0;i<gap.length;i+=2) if (s>=gap[i] && s<=gap[i+1]) return;
       const dl = (out ? hw + r + 0.01 : hw - r - 0.01) - lat, dir = sg * (out ? 1 : -1);
       p.x += b.nx * sg * dl; p.z += b.nz * sg * dl;
       hit = hitOut; hit.nx = b.nx * dir; hit.nz = b.nz * dir; hit.b = d;
-    } else if (d.med && s >= (d.junctionEnd ?? d.sA) && !inTurnGap(b,s) && y >= top - 0.15 && y <= top + 0.95 && lat < 0.28 + r) {
-      const dl = 0.29 + r - lat;
+    } else if (d.walls && y >= top - .35 && y <= top + 1) {
+      for (const wall of d.walls) {
+        const off = sl - offsetAt(wall, s), side = off < 0 ? -1 : 1;
+        if (Math.abs(off) >= .14 + r) continue;
+        const dl = side * (.15 + r) - off;
+        p.x += b.nx * dl; p.z += b.nz * dl;
+        hit = hitOut; hit.nx = b.nx * side; hit.nz = b.nz * side; hit.b = d;
+        break;
+      }
+    } else if (d.med && s >= (d.junctionEnd ?? d.sA) && !inTurnGap(b,s) && y >= top - 0.15 && y <= top + 0.95 && lat < (d.mapo ? mapoEdge(s,sl)+.16 : .28) + r) {
+      const dl = (d.mapo ? mapoEdge(s,sl)+.17 : .29) + r - lat;
       p.x += b.nx * sg * dl; p.z += b.nz * sg * dl;
       hit = hitOut; hit.nx = b.nx * sg; hit.nz = b.nz * sg; hit.b = d;
     }

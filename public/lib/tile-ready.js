@@ -1,5 +1,6 @@
 // What a finished tile needs before it can go to the graphics card. The builder does it beside the game (finish), and the page
 // itself for tiles made elsewhere, in slices of a frame (src/shell-pool.js).
+import { keepCrossings } from '../npc/crosswalk.js';
 import { split } from './clusters.js';
 import { facadeGrid } from './facade-grid.js';
 
@@ -30,6 +31,14 @@ export function finish(res, transfers) {
   for (const p of packs) if (p?.norm) {
     transfers.push((p.packed = packNormals(p.norm).next().value).buffer);
     if (p.idx.length > RUN * 6) transfers.push((p.cut = split(p.pos, p.idx, null, false, RUN, FEW, SPAN).next().value.data).buffer);
+  }
+  // Read the painted triangles in the builder while their colours are
+  // still here. The page retains its sliced path for external road tiles.
+  const road = res.road;
+  if (road && !road.bars) {
+    const read = keepCrossings(road);
+    while (!read.next().done) {}
+    if (road.mid?.byteLength) transfers.push(road.mid.buffer);
   }
   if (res.lod === 'near' && (res.facadeGrid = facadeGrid(packs.slice(0, 4)).next().value)) transfers.push(res.facadeGrid.cells.buffer);
 }

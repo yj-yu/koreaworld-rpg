@@ -90,6 +90,14 @@ body.mb-touch:not(:has(#mb-root)) #hud :is(#where, #near) { white-space: normal;
 #ui-help .ui-binding small { color: #c2d3e6; font-size: 12.5px; line-height: 1.5; }
 #ui-help.touch .ui-binding { flex-direction: column; align-items: start; gap: 3px; }
 #ui-help .ui-binding.ui-do { flex-direction: column; align-items: start; gap: 3px; }
+/* things to do with a place: the row or its chips jump there */
+#ui-help .ui-go-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+#ui-help .ui-go { min-height: 32px; padding: 4px 11px; border: 1px solid #7dd3fc66; border-radius: 999px; background: #7dd3fc1f; color: #d6f1ff; font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
+#ui-help .ui-go::after { content: ' ›'; }
+#ui-help .ui-jump { cursor: pointer; border-radius: 8px; }
+#ui-help :is(.ui-jump, .ui-go):is(:hover, :focus-visible) { background: #7dd3fc2e; outline: none; }
+#ui-help :is(.ui-go:active, .ui-go.going, .ui-jump.going .ui-go) { background: #7dd3fc; color: #06222f; }
+body.mb-touch #ui-help .ui-go { min-height: 40px; padding: 6px 14px; }
 body.mb-touch #ui-help:not(.touch) .ui-binding kbd { display: inline-block; white-space: normal; overflow-wrap: anywhere; }
 #ui-help .ui-group > div { margin-bottom: 6px; }
 /* PC에서는 키를 찾기 전에 분류를 펼칠 필요가 없다. 좁은 창은 열 수만 줄인다. */

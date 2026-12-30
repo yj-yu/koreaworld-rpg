@@ -22,16 +22,16 @@ await self.onmessage({data:{
 }});
 assert.equal(msg.type, 'ready');
 const loaded = new Map(), coll = new ChunkCollider();
-function load(tx,tz) {
+async function load(tx,tz) {
   const key = tx + ',' + tz;
-  self.onmessage({data:{type:'build', id:tx, key, lod:'near', buffer:read('chunks/c_'+tx+'_'+tz+'.bin'),
+  await self.onmessage({data:{type:'build', id:tx, key, lod:'near', buffer:read('chunks/c_'+tx+'_'+tz+'.bin'),
     demBuf:read('chunks/height_'+Math.floor(tx/2)+'_'+Math.floor(tz/2)+'.bin')}});
   assert.equal(msg.type, 'built');
   loaded.set(key, {tx, tz, lod:'near', rs:msg.roadSegs});
   coll.setRoad(key, msg.road);
   coll.setChunk(key, msg.coll);
 }
-for (let tx=-8; tx<=-6; tx++) for (let tz=10; tz<=11; tz++) load(tx,tz);
+for (let tx=-8; tx<=-6; tx++) for (let tz=10; tz<=11; tz++) await load(tx,tz);
 const deck = createDeckSampler(loaded, () => loaded.size);
 let n = 0, maxStep = 0, maxError = 0;
 for (const [sx, sz, ex, ez] of [[-3590,5608,-3348,5636], [-3228,5616,-2943,5455]]) {
@@ -94,8 +94,8 @@ for(const o of [0,1]) {
 // Nodeul westbound. The next tile may only have its mid-distance
 // mesh. Follow its grade instead of extending the previous endpoint.
 {
-  load(-4,11);
-  self.onmessage({data:{type:'build',key:'-5,11',lod:'mid',buffer:read('chunks/c_-5_11.bin'),
+  await load(-4,11);
+  await self.onmessage({data:{type:'build',key:'-5,11',lod:'mid',buffer:read('chunks/c_-5_11.bin'),
     demBuf:read('chunks/height_-3_5.bin')}});
   assert.equal(msg.type,'built');
   coll.setRoad('-5,11',msg.road);
@@ -112,7 +112,7 @@ for(const o of [0,1]) {
 
 // Two short Gangbyeonbuk-ro spans carried almost the entire height
 // adjustment. Drive both outer lane centres through each shared vertex.
-for (const [tx,tz] of [[-7,5],[-5,8],[-5,9]]) load(tx,tz);
+for (const [tx,tz] of [[-7,5],[-5,8],[-5,9]]) await load(tx,tz);
 const roads = [...loaded.values()].flatMap(c=>c.rs).filter(r=>r.ys);
 const matches = (p,x,z) => Math.hypot(p[0]-x,p[1]-z)<.1;
 // The Ichon joint now continues the five-lane Wonhyo approach. At

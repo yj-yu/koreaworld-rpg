@@ -12,8 +12,16 @@ import { publish } from './protocol.mjs';
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const format=2;
+// src/worker-tables.js imports these in every region. Hash each complete
+// source when observed, including frontage modules outside scripts/lib.
+const tables=new Set([
+  'data/annexes.json','data/real-shops.json',
+  'scripts/jongno/avenue-fronts.mjs','scripts/jongno/nakwon-fronts.mjs',
+  'scripts/snu-station/bongcheon-ro-fronts.mjs','scripts/snu-station/gwanak-ro-fronts.mjs',
+  'scripts/snu-station/sharosu-fronts.mjs','scripts/snu-station/upper-fronts.mjs','scripts/snu-station/west-fronts.mjs'
+]);
 const valid=file=>typeof file==='string' && !file.split('/').some(x=>!x || x==='.' || x==='..') &&
-  /^(?:(?:tools\/pc|src|scripts\/lib|public)\/[A-Za-z0-9_./-]+|package(?:-lock)?\.json|world\.json)$/.test(file);
+  (tables.has(file) || /^(?:(?:tools\/pc|src|scripts\/lib|public)\/[A-Za-z0-9_./-]+|package(?:-lock)?\.json|world\.json)$/.test(file));
 const required=['package-lock.json','tools/pc/world/compile-region.mjs','tools/pc/world/region.mjs',
   'tools/pc/world/build-inputs.mjs','tools/pc/world/region-cache.mjs','tools/pc/layout.mjs',
   'tools/pc/tile.mjs','world.json','public/chunks/manifest.json','tools/pc/world/region-reach.mjs',

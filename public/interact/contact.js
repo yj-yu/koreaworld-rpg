@@ -32,6 +32,15 @@ export function createContact({ st, velVec, coll, G = () => globalThis.__game })
   // a: a citizen next to the player. wx, wz: their speed. Returns how hard they met, 0 when they did not.
   function meet(a, dt, wx = 0, wz = 0) {
     let dx = a.x - P.x, dz = a.z - P.z, d = hypot(dx, dz); if (d >= TOUCH || abs((a.y ?? P.y) - P.y) > (G()?.cj?.onCar ? .25 : 1.5)) return 0;      // up on a bench, a wall or a car nobody down there brushes against them
+    // A crowd walker is sampled every third frame. A spawn or a sideways
+    // correction between samples is not an impact on a standing player.
+    // Use the sidestep speed in carjack.avoid (1.3 m/s, estimated).
+    if (a.walkBy && !velVec.x && !velVec.z) {
+      const step = min(TOUCH - d, 1.3 * dt);
+      a.x += (d < 1e-3 ? cos(st.yaw) : dx / d) * step;
+      a.z += (d < 1e-3 ? -sin(st.yaw) : dz / d) * step;
+      return 0;
+    }
     if (d < 1e-3) { dx = sin(st.yaw); dz = cos(st.yaw); d = 1; }
     const nx = dx / d, nz = dz / d, fixed = a.wt > 99, was = pushed.get(a), sx = was?.vx || 0, sz = was?.vz || 0;
     const closing = (velVec.x - wx - sx) * nx + (velVec.z - wz - sz) * nz, over = TOUCH - min(d, TOUCH); let hard = 0;

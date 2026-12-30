@@ -2,16 +2,16 @@
 //
 // The detailed shadow map was drawn anew in every frame: at Gangnam 36 draws and 520,000 triangles, most of them for houses, lamps
 // and boxes that never move. Here those go into a map of their own. Each frame copies it and draws only what moves (people, cars,
-// swaying trees) on top. The kept map stays good while the sun's box stays where it is, so the box now waits until the view has moved
+// swaying trees) on top. The kept map stays good while the sun's box stays where it is, so the box now waits until the player has moved
 // on by a twelfth of its half width, or the sun by a thousandth of a radian (10 cm at the foot of a 100 m tower, less than a texel).
 //
-// While the box moves in every frame (turning, flying) all is drawn directly as before, so no frame costs more than it used to.
+// While the box moves in every frame (fast travel) all is drawn directly as before, so no frame costs more than it used to.
 // Anything not known to stand still is drawn live. Things that change again and again within a second leave the kept map for ten seconds.
 // The colour side of the shadow maps, which nobody reads, is one byte a texel instead of four. That pays for the third map.
 // A/B: __koopStill.enabled = false, __koopStill.bits = 24.
 const KEPT = 26, WAIT = 150, LOOK = 500, RESTLESS = 6, CALM = 10000;
 // Props in the street, by the names their makers give them. Both renderers go by this list. City tiles and landmarks carry userData.farShadow.
-export const PROPS = /^(?!.*(-tree|cyclist|npc|crowd|hull|rider))(.+-levels|street-(boxes|clutter)|crossing-bollards|(bus-stops|speed-signs|conv-tables|ground-boxes)-(std|far|hi)|lm-shadow-batch)$/;
+export const PROPS = /^(?!.*(-tree|cyclist|npc|crowd|hull|rider))(.+-levels|street-(boxes|clutter)|crossing-bollards|(bus-stops|speed-signs|conv-tables|ground-boxes)-(std|far|hi)|lm-shadow-batch|coast-jangsa)$/;
 
 // A mesh with its own instance attributes says so itself: userData.still = { version }, raised with every change.
 const stands = o => !!o.userData.still || PROPS.test(o.name);
@@ -35,10 +35,24 @@ export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 
   const gl = renderer.getContext?.(), props = renderer.properties, shadow = sun.shadow;
   if (!props?.get || !gl?.blitFramebuffer || !renderer.shadowMap?.render) return null;
   const light = new THREE.DirectionalLight(0, 0), kept = light.shadow, dir = new THREE.Vector3(), now3 = new THREE.Vector3();
+  const captured = new WeakMap();
   const held = { at: new THREE.Vector3(), from: new THREE.Vector3(), dir: new THREE.Vector3(), half: 0, size: 0 };
   let list = [], marks = new Map(), restless = new WeakMap(), changed = new WeakMap(), enabled = true, rest = 0, stale = true, looked = -1e9, drawn = -1e9, failed = false, off = [], count = 0, version;
   light.name = 'still-shadow';
   kept.camera.layers.set(KEPT);
+  // A chunk can finish uploading after update(), without changing the mesh
+  // or the index buffer object. Draw its page live until the next copy.
+  // A removed wall cannot be subtracted from a depth texture.
+  const shell = kept.camera.userData.keptShell = {
+    frame: 0,
+    planes: kept.getFrustum().planes,
+    change(mesh, gone) {
+      if (!held.good || !marks.has(mesh)) return;
+      stale = true;
+      if (gone) held.good = false;
+      else captured.delete(mesh);
+    },
+  };
 
   // Like the map three makes for itself, with a smaller colour side. Numbers, since the game hands over only part of three's names:
   // red 1028, bytes 1009, nearest 1003, linear 1006, depth 1026 in whole numbers 1014 (24 bits) or 1012 (16 bits), compare at most 515 or at least 518.
@@ -85,6 +99,7 @@ export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 
   // three asks for the viewport right after it has cleared the map and before it draws into it.
   const viewport = shadow.getViewport, box = shadow.getViewport(0);
   shadow.getViewport = function (face) {
+    shadow.camera.userData.shellCopy = 0;
     if (enabled && !failed && rest > 1 && list.length && shadow.map && !off.length) {
       const now = performance.now();
       if (stale && (now - drawn > WAIT)) {
@@ -94,16 +109,24 @@ export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 
         kept.camera.updateProjectionMatrix();
         light.position.copy(sun.position); light.target.position.copy(sun.target.position);
         light.updateMatrixWorld(); light.target.updateMatrixWorld();
+        shell.frame++;
         renderer.shadowMap.render([light], scene, globalThis.__game?.camera || kept.camera);
         drawn = now; stale = false; held.good = true; count++;
+        // A new tile or a mesh becoming visible can join the list between
+        // redraws. Only skip the exact version already present in the copy.
+        for (const o of list) captured.set(o, marks.get(o));
       }
       if (held.good) {
+        shadow.camera.userData.shellCopy = shell.frame;
         const from = props.get(kept.map).__webglFramebuffer, to = props.get(shadow.map).__webglFramebuffer, w = shadow.map.width, h = shadow.map.height;
         // three has the sun's map bound for both. Its own bookkeeping does not follow the reading side, so that is lent and given back here.
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
         gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, to);
-        for (const o of list) if (marks.get(o) && o.castShadow) { o.castShadow = false; off.push(o); }
+        for (const o of list) {
+          const m = marks.get(o);
+          if (m && m === captured.get(o) && o.castShadow) { o.castShadow = false; off.push(o); }
+        }
       }
     }
     return viewport.call(this, face) || box;

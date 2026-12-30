@@ -121,7 +121,7 @@ export function pickStyle(p, c = {}) {
   if (age < 13) return hr(seed, 1) < .75 ? STY.kid : STY.lively;
   if (act === 'exercise_run') return STY.brisk;
   // 휴대폰: 40초 단위로 꺼내고 넣는다. 비 오는 날 우산을 들면 줄어든다.
-  if (!p.cane && !c.umbrella) {
+  if (!p.cane && !c.umbrella && !c.conversation) {
     const slot = Math.floor(((c.t || 0) + hr(seed, 2) * 40) / 40);
     // 신호를 기다리는 동안은 1.25배 (서울 건널목 관찰: 건너는 중 16.4%, 기다리는 중 20.5%). 빨간불에 꺼냈다가 파란불이 되면 넣는 사람이 생긴다
     const share = phoneShare(age) * (c.rain ? .5 : 1) * (p.rush ? .6 : 1) * (c.wait ? 1.25 : 1);

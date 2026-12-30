@@ -1,6 +1,6 @@
-// After gen_streets.py and meshopt, before watermarking. Keep the cut-outs,
-// furniture and x/z coordinates. Rebuild just the walking surface against
-// the current terrain. The four Blender exports use the same plaza_kit PNG.
+// After gen_streets.py and meshopt, before watermarking. Keep the cut-outs
+// and x/z coordinates. Rebuild the walking surface against the current
+// terrain and raise or lower the furniture standing on it by the same step. The four Blender exports use the same plaza_kit PNG.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -142,6 +142,61 @@ function fitDeck(prim, m, ox, oy, oz) {
   return coords;
 }
 
+// How far the ground has moved under the deck, at any point on it.
+function groundStep(prim, m, ox, oy, oz) {
+  const pos = prim.getAttribute('POSITION'), idx = prim.getIndices().getArray(), cells = new Map();
+  const P = Array.from({ length: pos.getCount() }, (_, i) => {
+    const [u, v, w] = pos.getElement(i, []);
+    return [ox + m[12] + m[0] * u, oy + m[13] + m[5] * v, oz + m[14] + m[10] * w];
+  });
+  for (let i = 0; i < idx.length; i += 3) {
+    const t = [P[idx[i]], P[idx[i + 1]], P[idx[i + 2]]], xs = t.map(p => p[0] / 8), zs = t.map(p => p[2] / 8);
+    for (let a = Math.floor(Math.min(...xs)); a <= Math.max(...xs); a++)
+      for (let b = Math.floor(Math.min(...zs)); b <= Math.max(...zs); b++) {
+        const key = a + ',' + b;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(t);
+      }
+  }
+  return (x, z) => {
+    for (const [a, b, c] of cells.get(Math.floor(x / 8) + ',' + Math.floor(z / 8)) || []) {
+      const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+      const s = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / det;
+      const t = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det;
+      if (s > -.01 && t > -.01 && s + t < 1.01) return heightAt(x, z) + .09 - (s * a[1] + t * b[1] + (1 - s - t) * c[1]);
+    }
+    // Planters and kerbs can stand in a cut-out. Take the nearest corner.
+    let best = Infinity, at;
+    for (const p of P) { const d = (p[0] - x) ** 2 + (p[2] - z) ** 2; if (d < best) { best = d; at = p; } }
+    return heightAt(at[0], at[2]) + .09 - at[1];
+  };
+}
+
+// Move lamps, benches and kerbs up or down with the ground below them.
+// The terrain grid is 10 m wide, so a bench keeps its shape.
+function settle(doc, deck, step, ox, oz) {
+  let least = Infinity, most = -Infinity;
+  for (const node of doc.getRoot().listNodes()) for (const prim of node.getMesh()?.listPrimitives() || []) {
+    if (prim === deck) continue;
+    const m = node.getWorldMatrix(), pos = prim.getAttribute('POSITION'), n = pos.getCount();
+    assert.ok([1, 2, 4, 6, 8, 9].every(i => m[i] === 0) && node.getMesh().listPrimitives().length === 1);
+    const at = Array.from({ length: n }, (_, i) => pos.getElement(i, []));
+    const ys = at.map(([u, v, w]) => {
+      const d = step(ox + m[12] + m[0] * u, oz + m[14] + m[10] * w);
+      least = Math.min(least, d); most = Math.max(most, d);
+      return m[13] + m[5] * v + d;
+    });
+    // The pieces can now reach past the old quantized range. Fit a new one.
+    const lo = ys.reduce((a, b) => Math.min(a, b)), hi = ys.reduce((a, b) => Math.max(a, b));
+    const unit = (hi - lo) / at.reduce((a, p) => Math.max(a, p[1]), 0);
+    const [sx, sy, sz] = node.getScale(), [tx, ty, tz] = node.getTranslation();
+    const outer = m[5] / sy, base = m[13] - outer * ty, whole = !pos.getNormalized();
+    at.forEach(([u, , w], i) => { const y = (ys[i] - lo) / unit; pos.setElement(i, [u, whole ? Math.round(y) : y, w]); });
+    node.setScale([sx, unit / outer, sz]).setTranslation([tx, (lo - base) / outer, tz]);
+  }
+  console.log('  furniture moved by', least.toFixed(2), 'to', most.toFixed(2), 'm');
+}
+
 const out = new Map();
 let png = fs.existsSync(atlas) ? fs.readFileSync(atlas) : null;
 for (const site of ['coex', 'ddp', 'lotte-mall', 'seoul-station']) {
@@ -177,6 +232,7 @@ for (const site of ['coex', 'ddp', 'lotte-mall', 'seoul-station']) {
 
   // These meshes have unrotated, nested quantization transforms. Evaluate the
   // full transform first. glTF's V is flipped from Blender's -z / 4.8.
+  settle(doc, prim, groundStep(prim, m, ox, oy, oz), ox, oz);
   const coords = fitDeck(prim, m, ox, oy, oz);
   // Subtract an integer number of repeats so the joints keep their world phase.
   const start = [Infinity, Infinity];

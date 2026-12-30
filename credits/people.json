@@ -8,7 +8,7 @@
       "github": "yj-yu",
       "kind": "human",
       "role": "maintainer",
-      "match": ["b1d7582ba508bf63", "aeedfbe0cb348441", "f3b37b7297e1bb92", "3c1b7640e901a85e", "99fdb56d8028bc3b"],
+      "match": ["b1d7582ba508bf63", "aeedfbe0cb348441", "f3b37b7297e1bb92", "3c1b7640e901a85e", "99fdb56d8028bc3b", "adef6e7396c0d2df"],
       "praise": {
         "en": "Started KO-OP and built everything up to December 12, 2026 alone, directing AI agents and an asset machine day and night: a whole country streamed in the browser from public data, real traffic, palaces, the Han river, citizens with a daily life and a mind, and the economy, population and city government simulations under them. Every later contribution stands on this.",
         "ko": "KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었습니다. AI 에이전트와 에셋 기기를 밤낮으로 이끌며 공공데이터로 나라 하나를 브라우저에 스트리밍하고, 실제 교통, 궁궐, 한강, 하루와 마음이 있는 시민, 그 아래의 경제, 인구, 시정 시뮬레이션까지 세웠습니다. 이후의 모든 기여가 이 위에 섭니다."
@@ -275,7 +275,7 @@
       "name": "eetaekim",
       "github": "eetaekim",
       "kind": "human",
-      "match": ["713d53fb28315a38"],
+      "match": ["713d53fb28315a38", "782e0c20dd5cb15a"],
       "notes": [
         {
           "date": "2026-12-12",
@@ -488,6 +488,53 @@
       ]
     },
     {
+      "id": "eetaekim-seoul-codex",
+      "name": "Codex (PRs #2193 and #2205)",
+      "kind": "machine",
+      "owner": "eetaekim",
+      "match": [],
+      "commitMatch": {
+        "hash": "63dc9f4a8bd6ff91",
+        "commits": [
+          "99c58a0a5a26a009712aa9f06ae7d64a8c6cff47",
+          "21e6b29a25a4c660a1357f533ddd7c6ddf9eb327",
+          "0b4de65d985f963c42d16069a8af0f358ad45ebb",
+          "a2e6d93b379be269499cee119504f1d037962a75",
+          "99f6e127983990528586c500c648dc36d273f408",
+          "cc2a4b0567fd3d66fbcd27811f31ea316e8bc492",
+          "ec79056997ac7d49cd211b308910d88022523a60",
+          "16f3e0574c5ff829f0805aab69d16ea635db2113",
+          "7b4db1d351d3b79fda6ece7c7e55b3ec05d32e13",
+          "e1db665a6cd48b82e4823f3ee24742d100a91d44",
+          "e0c200c95fb50c5431548f7f526f49bf1c71e43f",
+          "cdd90b1173ec3a3336f08b6141b3f02e19476f94",
+          "5eb0b46300ca1ef780299b0c01d9eb0b2d960e97",
+          "b63636563e871c3db39f0b7c646b5c2537b25fe1",
+          "f8bc980a4001979af31f55b06df0bc38704d3aec",
+          "629f167e62d023fab39df5b12628a14c2cf457b2",
+          "2a56c7b04202373ff941c33ebd99cad6ee43506b",
+          "80cef8e6600a3351e78c3f8ba81d85ccd7139644",
+          "b87405a1f7d7242c18e3b103944eff6304d16755",
+          "40388b281d919e6bf88bca9d66692a328a5de3c1",
+          "6d9ff9aff83ac6d151692371140b596ce06b36ef",
+          "c294743f04321f52b7650d44030661d5ebb97bd3",
+          "bd55b151f1ad853a6ef5fe6805c082334a9cef31",
+          "207a496a6333cb0bcba5fb2bf983e20ced6f3a5b",
+          "a66d3b6b937d8dbd6e9290c6dc53bce48e7f1b62",
+          "04a9bbf702ae09838841e618c45188cd0f942d00",
+          "13e3aac959d42b03248db74804a47bd52ea883ad",
+          "441576d50f54cae0af9167472897e14daa924bff",
+          "27f1266c5fe6f3c27f89d9e54f822cbd2bb267b1",
+          "4c5430b6ae949dff9a90ebe6f5ed0908d89f6b6c",
+          "b5fcc217d7a42f73995d73c4f31b1af0454781e9",
+          "d1e3bb163cc619c1cc905f6466b848cc72d2430e",
+          "42377af9df4360f0d4b467b173930f01d1129084",
+          "39c9e5fcce6a0ca93d588e27cea3f21b94f49519",
+          "06d18053455933cdd4f655024993e303f57d805c"
+        ]
+      }
+    },
+    {
       "id": "eetaekim-heritage-codex",
       "name": "Codex (PRs #593, #972, #992, #1006 and #1376)",
       "kind": "machine",
@@ -553,6 +600,11 @@
           "date": "2026-12-27",
           "en": "Thank you for fitting 182 km of Seoul's elevated roads and ramps to the national road survey, and for giving Hannam Bridge its real slope, piers and green girders.",
           "ko": "서울 고가도로와 램프 182km를 정밀도로지도의 실측 높이에 맞추고 한남대교의 경사, 교각과 초록색 거더를 실제대로 고쳐 주셔서 감사합니다."
+        },
+        {
+          "date": "2026-12-30",
+          "en": "Thank you for setting sixteen Han bridges at their surveyed deck height, bringing the Hangang parks and Seoul Forest close to what stands there, down to the shelters and the letters at the gates.",
+          "ko": "한강 다리 열여섯 개를 실측 높이에 맞추고, 한강공원과 서울숲을 쉼터와 출입구 글자까지 실제 모습에 가깝게 고쳐 주셔서 감사합니다."
         }
       ]
     },
@@ -569,6 +621,20 @@
           "ko": "사람 눈높이로 게임 세상을 걸으며 찾은 오류를 실제 자료와 대조하고 고치기 전후 화면과 함께 수정을 제안하는 월드 패트롤을 만들어 주셔서 감사합니다."
         }
       ]
+    },
+    {
+      "id": "YeonwooSung",
+      "name": "YeonwooSung",
+      "github": "YeonwooSung",
+      "kind": "human",
+      "match": ["11c3a1db8a198b72"]
+    },
+    {
+      "id": "codex",
+      "name": "codex",
+      "github": "codex",
+      "kind": "human",
+      "match": ["36ff0f7ce728f9e5"]
     }
   ]
 }

@@ -1,4 +1,4 @@
-// The streets round Nakwon Arcade: borders of the four areas, and every wall entry on its own building in its own area.
+// The streets round Nakwon Arcade: borders of the five areas, and every wall entry on its own building in its own area.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -7,7 +7,7 @@ import { registry } from '../scripts/jongno/build.mjs';
 import { buildingsOf, centre } from '../scripts/snu-station/build.mjs';
 assert.equal(areaOf(874, -688), 'nakwon'); assert.equal(areaOf(922, -527), 'nakwon'); assert.equal(areaOf(814, -1032), 'nakwon'); // the arcade, Tapgol Park, Unhyeongung
 assert.equal(areaOf(690, -770), 'insadong'); assert.equal(areaOf(600, -700), 'insadong'); assert.equal(areaOf(1048, -766), 'donhwamun');
-assert.equal(areaOf(1100, -600), 'donhwamun'); assert.equal(areaOf(496, -473), 'avenue'); assert.equal(areaOf(700, -300), 'avenue'); assert.equal(areaOf(0, 0), null); assert.equal(areaOf(700, -1200), null); assert.equal(areaOf(1053, -1260), null);
+assert.equal(areaOf(1100, -600), 'donhwamun'); assert.equal(areaOf(496, -473), 'avenue'); assert.equal(areaOf(700, -300), 'avenue'); assert.equal(areaOf(1504, -327), 'samga'); assert.equal(areaOf(1470, -252), 'samga'); assert.equal(areaOf(1500, -200), null); assert.equal(areaOf(1850, -400), null); assert.equal(areaOf(1500, -900), null); assert.equal(areaOf(0, 0), null); assert.equal(areaOf(700, -1200), null); assert.equal(areaOf(1053, -1260), null);
 assert.equal(registry().text, fs.readFileSync(new URL('../public/data/building-colors.json', import.meta.url), 'utf8'), 'run node scripts/jongno/build.mjs');
 execFileSync(process.execPath, ['scripts/jongno/heights.mjs', '--check'], { cwd: new URL('..', import.meta.url), stdio: 'inherit' });
 const FIELDS = ['roof', 'accent', 'wall', 'style', 'floors', 'bayWidth', 'detail', 'windows', 'frontage'], seen = new Set();

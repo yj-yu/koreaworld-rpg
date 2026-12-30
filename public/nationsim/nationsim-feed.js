@@ -233,6 +233,16 @@ function normWs(u) {
   }
 }
 
+const consentKey = 'seoulworld-rpg.community.allow';
+function endpoint(wsUrl) {
+  try {
+    const u = new URL(wsUrl);
+    if (u.username || u.password || u.hash || u.search) return '';
+    if (u.protocol === 'wss:' || (u.protocol === 'ws:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname))) return u.href;
+  } catch { /* no paired server */ }
+  return '';
+}
+
 function wsConnectUrl(wsStr, tok) {
   const t = typeof tok === 'string' ? tok.trim() : '';
   if (!t || !wsStr) return wsStr;
@@ -300,6 +310,7 @@ export function start({
   staticBase,
   pack = false,
   getPlayerXZ,
+  areaAt = (x, z) => globalThis.__game?.areaAt?.(x, z),
   nowMs = Date.now,
   clock = {},
   reconnect = true,
@@ -314,7 +325,7 @@ export function start({
   let activeWsUrl = normWs(wsUrl);
   let ws = null, center = '', slot = null, timer = 0, reconnTimer = 0, retries = 0, lastSnapMs = null, gen = 0;
   let logged = false, stopped = false, useStatic = !activeWsUrl, loading = null, subT = 0, packH = -1, packP = null, rid = 0;
-  let attempts = 0, retryIn = 0, retryKeys = null;
+  let attempts = 0, retryIn = 0, retryKeys = null, subCenter = '';
   const pending = new Map();
   const aborts = new Set();
 
@@ -372,7 +383,53 @@ export function start({
   };
 
   const log = (e) => { if (!logged) { logged = true; console.warn('[nationsim] feed disabled or degraded:', e?.message || e); } };
-  const gameNow = () => gameMsFromUtc(nowMs(), clock);
+  let liveClock = null, state = null, box = null, pairing = 0;
+  const gameNow = () => gameMsFromUtc(nowMs(), liveClock || clock);
+  const unbind = () => {
+    pairing++;
+    box?.close();
+    box = null;
+  };
+  const bind = async (create = false) => {
+    unbind();
+    const turn = pairing, server = endpoint(activeWsUrl);
+    if (!server || stopped) return false;
+    try {
+      const raw = localStorage.getItem(consentKey);
+      if (!raw) return false;
+      const cfg = JSON.parse(raw);
+      if (cfg?.server !== server || !/^[0-9a-f]{32}$/.test(cfg.instance) || !cfg.grant) return false;
+      const allowed = () => {
+        try { return localStorage.getItem(consentKey) === raw; }
+        catch { return false; }
+      };
+      const { outbox } = await import('./community.js');
+      if (turn !== pairing || stopped || !allowed()) return false;
+      box = outbox({ server, instance: cfg.instance, grant: cfg.grant, allowed, create,
+        send: community => turn === pairing && !stopped && !useStatic && ws?.readyState === 1 && allowed() && state?.instance === cfg.instance
+          ? sendReq({ community }, 'community', 4000) : null });
+      return state ? box.sync(state) : box.ready;
+    } catch { return false; }
+  };
+  const acceptState = s => {
+    if (s?.v !== 1 || s.world !== 'seoulworld-rpg' || !/^[0-9a-f]{32}$/.test(s.instance)
+        || !Number.isSafeInteger(s.rev) || s.rev < 0 || !Number.isFinite(s.gameS) || s.gameS < 0
+        || !Number.isFinite(s.msPerS) || s.msPerS < 1 / 3.6 || s.msPerS > 1000
+        || !Number.isInteger(s.weekday0) || s.weekday0 < 0 || s.weekday0 > 6
+        || (state && state.instance !== s.instance)) {
+      // A proxy can replace the backend without closing its browser socket.
+      // Quarantine this connection before another observation can leave.
+      const unexpected = ws;
+      dropSocket(new Error('unexpected community handshake'), true);
+      try { unexpected?.close(); } catch { /* already gone */ }
+      return;
+    }
+    if (state && s.rev < state.rev) return;
+    admitted();
+    state = s;
+    liveClock = { originUtcMs: nowMs() - s.gameS * s.msPerS, realMsPerGameSecond: s.msPerS, originWeekday: s.weekday0 };
+    box?.sync(s);
+  };
   const around = () => {
     const p = getPlayerXZ(), [cx, cz] = tileOf(Array.isArray(p) ? p[0] : p.x, Array.isArray(p) ? p[1] : p.z), keys = [];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) keys.push(`${cx + dx}_${cz + dz}`);
@@ -464,19 +521,26 @@ export function start({
     mode: stopped || !activeWsUrl ? 'static' : (ws && ws.readyState === 1 ? 'live' : (reconnTimer || ws?.readyState === 0 ? 'reconnecting' : 'static')),
     wsUrl: activeWsUrl,
     connected: !stopped && !!ws && ws.readyState === 1,
-    retries,
+    retries: ws?.readyState === 1 ? 0 : retries,
     tiles: tiles.size,
     lastSnapMs,
   });
-  const dropSocket = (err) => {
+  const dropSocket = (err, foreign = false) => {
+    box?.detach(foreign);
+    state = null;
     ws = null;
     subT = 0;
     fail();
     if (err) log(err);
-    useStatic = true;
-    center = '';
-    slot = null;
-    if (!stopped && staticBase) poll();
+    // Enter local play only once per outage. Failed socket retries must
+    // preserve local actors, the hour pack and the per-view fetch limit.
+    if (!useStatic) {
+      if (liveClock) { tiles.clear(); lastSnapMs = null; }
+      useStatic = true;
+      center = '';
+      slot = null;
+      if (!stopped && staticBase) poll();
+    }
     if (!stopped && activeWsUrl && reconnect && !reconnTimer) {
       const exp = Math.min(maxMs, baseMs * (2 ** Math.min(retries, 10)));
       const jitter = 0.8 + Math.random() * 0.4;
@@ -487,6 +551,17 @@ export function start({
       }, Math.max(10, Math.round(exp * jitter)));
     }
   };
+  // An overloaded server can accept the socket and then close with 1013.
+  // Keep the local neighborhood and backoff until the first live response.
+  function admitted() {
+    if (!useStatic) return;
+    retries = 0;
+    logged = false;
+    useStatic = false;
+    loading = packP = null;
+    tiles.clear();
+    lastSnapMs = null;
+  }
   const connect = () => {
     if (stopped || !activeWsUrl) return;
     if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; }
@@ -501,25 +576,26 @@ export function start({
     }
     sock.onopen = () => {
       if (stopped || ws !== sock) return;
-      retries = 0;
-      logged = false;
-      useStatic = false;
-      loading = packP = null;
-      tiles.clear();
-      lastSnapMs = null;
-      center = '';
-      subT = Date.now();
+      subCenter = '';
       poll();
     };
     sock.onmessage = (ev) => {
       if (stopped || ws !== sock) return;
       try {
         if (typeof ev.data !== 'string') {
-          if (ev.data instanceof ArrayBuffer) put(decodeTile(ev.data));
-          else if (ArrayBuffer.isView(ev.data)) put(decodeTile(ev.data.buffer.slice(ev.data.byteOffset, ev.data.byteOffset + ev.data.byteLength)));
+          const b = ev.data instanceof ArrayBuffer ? ev.data : ArrayBuffer.isView(ev.data)
+            ? ev.data.buffer.slice(ev.data.byteOffset, ev.data.byteOffset + ev.data.byteLength) : null;
+          if (b) {
+            const tile = decodeTile(b);
+            admitted();
+            put(tile);
+          }
           return;
         }
         const m = JSON.parse(ev.data);
+        if (m && Object.hasOwn(m, 'communityState')) { acceptState(m.communityState); return; }
+        // A legacy server may have no actors in any requested tile.
+        if (Number.isFinite(m?.hb)) admitted();
         if (!m || typeof m !== 'object' || m.rid === undefined) return;
         const e = pending.get(m.rid);
         if (e) done(m.rid, m[e.key] ?? null);
@@ -539,6 +615,7 @@ export function start({
   };
   function poll() {
     try {
+      if (state && !useStatic && !stopped) box?.flush(Date.now());
       const keys = around(), c = keys[4], nextSlot = Math.floor(gameNow() / 3.6e6);
       if (useStatic) {
         if (c !== center || nextSlot !== slot) {
@@ -552,12 +629,17 @@ export function start({
         } else if (retryIn && --retryIn === 0) {
           fetchStatic(retryKeys, (slot % 24 + 24) % 24);
         }
-      } else if (ws && ws.readyState === 1 && c !== center) {
-        center = c; prune(keys); subT = Date.now(); ws.send(JSON.stringify({ sub: keys }));
+      }
+      if (ws && ws.readyState === 1 && c !== subCenter) {
+        subCenter = c;
+        if (!useStatic) prune(keys);
+        subT = Date.now();
+        ws.send(JSON.stringify({ sub: keys }));
       }
     } catch (e) { log(e); }
   }
   try {
+    bind();
     if (!useStatic) connect();
     poll();
     timer = setInterval(poll, 1000);
@@ -592,6 +674,72 @@ export function start({
       return sendReq({ agent: id }, 'agent', ms);
     },
     status,
+    communityId: () => state?.instance ?? null,
+    community() {
+      return { instance: state?.instance ?? null, revision: state?.rev ?? null, ...box?.status() };
+    },
+    // Explicit pairing with a live, trusted host. A URL parameter cannot opt in.
+    async joinCommunity(server, instance) {
+      const url = endpoint(server);
+      if (stopped || !url || url !== endpoint(activeWsUrl) || !state || instance !== state.instance) return false;
+      let prior, raw;
+      try {
+        const current = JSON.parse(localStorage.getItem(consentKey) || 'null');
+        if (current?.server === url && current.instance === instance && current.grant) return bind();
+        // Never overwrite a pending branch. Switching worlds requires an
+        // explicit leave, even when a server reuses the same address.
+        if (current) return false;
+        prior = localStorage.getItem('nationsim');
+        raw = JSON.stringify({ server: url, instance, grant: crypto.randomUUID() });
+        localStorage.setItem('nationsim', url);
+        localStorage.setItem(consentKey, raw);
+        if (await bind(true)) return true;
+      } catch { /* No persistence, no consent. */ }
+      try {
+        if (raw && localStorage.getItem(consentKey) === raw) localStorage.removeItem(consentKey);
+        if (raw && localStorage.getItem('nationsim') === url) {
+          if (prior) localStorage.setItem('nationsim', prior);
+          else localStorage.removeItem('nationsim');
+        }
+      } catch { /* storage blocked */ }
+      return false;
+    },
+    async leaveCommunity() {
+      unbind();
+      try {
+        const raw = localStorage.getItem(consentKey);
+        if (!raw) return true;
+        // Keep a compact deletion target that no tab can treat as a grant.
+        // A later call can finish after a blocked database or a page close.
+        const cfg = JSON.parse(raw);
+        const [server, instance, grant] = cfg.drop ?? [cfg.server, cfg.instance, cfg.grant];
+        if (!server || !instance || !grant) return false;
+        const marker = JSON.stringify({ drop: [server, instance, grant] });
+        if (!cfg.drop) {
+          try { localStorage.setItem(consentKey, marker); }
+          catch {
+            // A full profile may still allow removal. Revoke other tabs even
+            // when they cannot receive a new marker. Never erase a new grant.
+            try { if (localStorage.getItem(consentKey) === raw) localStorage.removeItem(consentKey); }
+            catch { /* still invalidate the database record below */ }
+          }
+        }
+        const { forget } = await import('./community.js');
+        if (!await forget({ server, instance, grant })) return false;
+        if (localStorage.getItem(consentKey) === marker) localStorage.removeItem(consentKey);
+        return localStorage.getItem(consentKey) !== raw;
+      } catch { return false; }
+    },
+    observe(kind) {
+      // Local play can continue while offline. A connected legacy server
+      // without a matching handshake cannot contribute to the saved world.
+      if (!box || stopped || (ws?.readyState === 1 && !state)) return false;
+      try {
+        const p = getPlayerXZ(), [x, z] = Array.isArray(p) ? p : [p.x, p.z];
+        if (Number.isFinite(x) && Number.isFinite(z)) return box.observe(kind, areaAt(x, z)?.sido);
+      } catch { /* area not loaded */ }
+      return false;
+    },
     world(ms = 4000) {
       if (stopped || !activeWsUrl) return Promise.resolve(null);
       if (ws && ws.readyState === 1) return sendReq({ world: 1 }, 'world', ms);
@@ -626,8 +774,10 @@ export function start({
       logged = false;
       tiles.clear();
       lastSnapMs = null;
-      if (token !== undefined) activeToken = typeof token === 'string' ? token.trim() : '';
+      if (token !== undefined || normWs(newWsUrl) !== activeWsUrl) activeToken = typeof token === 'string' ? token.trim() : '';
       activeWsUrl = normWs(newWsUrl);
+      liveClock = state = null;
+      bind();
       useStatic = !activeWsUrl;
       if (persist) {
         try {
@@ -641,11 +791,17 @@ export function start({
       else poll();
       return status();
     },
-    clock: () => gameClock(nowMs(), clock),
+    clock: () => gameClock(nowMs(), liveClock || clock),
+    hourSeconds() {
+      const step = (liveClock || clock).realMsPerGameSecond;
+      return Number.isFinite(step) && step > 0 ? step * 3.6 : 90;
+    },
     busy: () => !stopped && (!!loading || (!useStatic && (!ws || ws.readyState === 0 || (subT > 0 && Date.now() - subT < 3000)))),
     agentScale: () => { for (const t of tiles.values()) return t.agentScale; return 1; },
     stop() {
       stopped = true;
+      state = null;
+      unbind();
       gen++;
       if (timer) { clearInterval(timer); timer = 0; }
       if (reconnTimer) { clearTimeout(reconnTimer); reconnTimer = 0; }

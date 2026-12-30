@@ -21,6 +21,25 @@ const { HELD } = await import('../public/people/props.js');
 const { hypot } = Math, fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? ''), tick = () => new Promise(r => setImmediate(r));
 const roomOf = kind => { const r = buildInterior(THREE, kind, '가게', J.menu[kind], kind, { real: true }); new THREE.Scene().add(r.group); r.group.position.set(100, 20, 200); return r; };
 
+// Meat shops that serve a set meal keep the grill shop's saved chair positions.
+for (const low of [true, false]) for (const name of ['족발', '보쌈', '갈비탕']) {
+  const room = buildInterior(THREE, 'rest', name, [], 'meat', { real: true, low });
+  assert.equal(room.seats.length, 28, name);
+  assert.ok(room.seats.every(s => s[3] === .455), name);
+  room.dispose();
+}
+
+// The till drives straight ahead when the player pays a table bill. Leave this aisle open
+// from the door and from the left edge of the payment prompt, for both graphics settings.
+for (const low of [true, false]) {
+  const room = buildInterior(THREE, 'rest', '버거', [], 'burger', { real: true, low });
+  const F = tillOf(room);
+  for (const [x, z] of [room.door, [1.12, F.z]]) for (let i = 0; i <= 40; i++) {
+    assert.ok(!blocked(room, x + (F.x - x) * i / 40, z + (F.z - z) * i / 40, .30), 'kiosk blocks the till');
+  }
+  room.dispose();
+}
+
 // 1. Every shelf shop: somewhere to pay, to browse and to queue, all of it on free floor
 for (const kind of ['conv', 'pharm', 'bakery', 'book', 'flower', 'cafe']) {
   const room = roomOf(kind), F = tillOf(room), Q = queueOf(room), S = standsOf(room);
@@ -57,6 +76,13 @@ const shop = async (n, during) => { const c = counter('conv'); c.w.basket = Arra
 {
   const order = async () => { const c = counter('cafe'); let ok = null; c.till.cafe({ name: '아메리카노', price: 3500, confirm: c.pay(3500), taken: () => c.w.taken++ }).then(r => { ok = r; }); await c.run(12, () => ok === null); assert.equal(ok, true); assert.ok(c.till.pending); assert.equal(c.till.hands[0].need, 'pager'); return c; };
   const c = await order(), wait = await c.run(12, () => !c.till.order.ready); assert.ok(wait > 3 && wait < 9, `ready after ${wait.toFixed(1)} s`); assert.ok(c.beeps.includes('steam') && c.beeps.includes('buzz')); assert.ok(c.said.at(-1).includes('아메리카노')); assert.equal(c.till.meshes.length, 1, 'the cup stands on the counter');
+  // The pickup sign (cafe.js atlas cell 5,5,2,.5) must be visible below the cup actually handed over.
+  c.room.group.updateMatrixWorld(true);
+  const cup = c.till.meshes[0].position, from = new THREE.Vector3(cup.x, .8, c.F.z).add(c.room.group.position);
+  const ray = new THREE.Raycaster(from, new THREE.Vector3(0, 0, -1), 0, 1);
+  ray.layers.set(5);
+  const uv = ray.intersectObject(c.room.group)[0]?.uv;
+  assert.ok(uv && Math.abs(uv.x * 8 - 6) < .1 && Math.abs((1 - uv.y) * 8 - 5.25) < .1, 'pickup sign away from the cup');
   c.till.pickup(); await c.run(2); assert.equal(c.w.taken, 1); assert.equal(c.till.hands[0].need, 'cup'); c.w.seated = true; await c.run(.2); assert.equal(c.w.served, '아메리카노'); assert.equal(c.till.hands, null);
   const d = await order(), out = d.till.leave(); assert.equal(d.w.taken, 1, 'handed over at the door'); assert.equal(out[0].need, 'cup'); assert.equal(d.till.leave(), null);
 }

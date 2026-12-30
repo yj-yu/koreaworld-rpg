@@ -107,12 +107,25 @@ function lanePattern(rp,P,r,paint) {
   return r.lanes;
 }
 
+// Four Uiam spans in the 4_-3 RPL1 pack. Keep their dash origins and
+// both end rises together when the pack is missing. The geometry key
+// includes every vertex, so a rerouted road cannot inherit an old ramp.
+const uiamSpans = {
+  2657840422: [3717, 1162, 731],
+  2407453564: [1209, 948, 1162],
+  2989214526: [1930, 1602, 1],
+  1911049906: [2443, 1, 1602],
+};
+
 // On bridge records the two bearing fields store distances from a known
 // abutment. Never override explicit layers or guess across missing tiles.
 export function deckPaint(r,P,paint) {
   // Narrow routed ramps use the deck profile but never acquire painted lanes.
-  if(!paint || r.c>4 || r.beforeClip || (r.w<5 && (r.f&176)!==48))return;
-  const record=paint.get(paintKey(r.c,r.w,r.f,r.pts));
+  if(r.c>4 || r.beforeClip || (r.w<5 && (r.f&176)!==48))return;
+  const uiam = r.b && !r.x && P[0][0] > 64000 && P[0][0] < 66300 && P[0][1] > -37000 && P[0][1] < -35000;
+  if(!paint && !uiam)return;
+  const key=paintKey(r.c,r.w,r.f,r.pts);
+  const record=paint?.get(key) ?? (uiam && uiamSpans[key]);
   if(!record)return;
   const [phase,a,b]=record;
   if(r.w>=5) {
@@ -158,24 +171,24 @@ function samseong(hd,{stops,crossings,bars}) {
 // tests/road-paint.mjs reprojects all six rows on the source paths.
 function workZone(ch,hd) {
   // Mojeongyo. See scripts/fit-mojeongyo-crossings.mjs. Preserve the HD traffic layer.
-  if(hd && ch?.tx===0 && ch.tz===-1 && medianSignature(ch,hd)===237301236)return {
+  if(hd && ch?.tx===0 && ch.tz===-1 && medianSignature(ch,hd)===3402734698)return {
     ...hd,crossings:Object.assign(hd.crossings.slice(),{
-      3:[100.912705,-275.680409,0.99578,0.091769,8.1,2.354324],
+      3:[100.491879,-271.606385,0.994478,0.104945,4.45,2.354144],
       4:null,
-      5:[123.232918,-273.271562,0.994297,0.106646,8.3,2.382492],
+      5:[122.814902,-269.28093,0.994863,0.101231,4.15,2.383712],
       6:null,
-      7:[126.186671,-309.160736,-0.997224,-0.074461,6.55,2.404115],
+      7:[126.20572,-310.537257,-0.999133,-0.041631,4.9,2.403123],
       8:null,
-      9:[104.759511,-310.054841,-0.999581,-0.028949,5.9,1.3],
-      10:[101.764919,-310.141568,-0.999581,-0.028949,5.9,1.3],
-      12:[115.308861,-321.6704,0.026685,-0.999644,3.95,1],
-      13:[115.239933,-319.088256,0.026685,-0.999644,3.95,1.1],
-      14:[112.520313,-260.681581,0.04378,-0.999041,4.5,2.390094],
+      9:[104.852619,-311.052375,-0.998752,-0.049938,5.05,1.3],
+      10:[101.865088,-311.201752,-0.998752,-0.049938,5.05,1.3],
+      12:[115.367883,-321.670681,0.025097,-0.999685,3.95,1],
+      13:[115.30303,-319.087372,0.025097,-0.999685,3.95,1.1],
+      14:[112.51636,-260.680857,0.045928,-0.998945,4.5,2.389548],
       15:null
     }),stops:Object.assign(hd.stops.slice(),{
-      12:[94.139897,-268.672373,95.53479,-283.808234],
-      16:[116.233987,-254.060078,108.241657,-254.410314],
-      18:[134.49336,-314.60733,133.592378,-302.54092]
+      12:[94.02117,-268.317293,94.850237,-276.173669],
+      16:[116.215792,-254.051573,108.224234,-254.419],
+      18:[134.275205,-314.604843,133.908852,-305.812472]
     })
   };
   if(!hd || ch?.tx!==14 || ch.tz!==12 || medianSignature(ch,hd)!==3493406944)return;
@@ -543,7 +556,7 @@ function geometrySignature(ch,layers,walks=false) {
     // A change of bus designation elsewhere in the tile cannot move a
     // crossing. Keep explicit continuation bits and every median key.
     const f=r.flags;
-    const w=r.c===7 && (Math.abs(r.w-2.5)<.01 || Math.abs(r.w-3.1)<.01)?2.6:r.w; // paved footways of estates, cycle paths
+    const w=r.c===7 && (Math.abs(r.w-2.5)<.01 || Math.abs(r.w-3.1)<.01 || Math.abs(r.w-2.1)<.01)?2.6:r.w; // paved footways of estates, cycle paths
     const flags=walks && r.c>0 && r.c<=3 && r.w>=9 && f<=10?f&~12:f;
     h=Math.imul(h^paintKey(r.c,w,flags,r.pts),16777619);
   }

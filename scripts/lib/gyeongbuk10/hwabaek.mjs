@@ -1,11 +1,17 @@
 // Gyeongju Hwabaek International Convention Center (2015), 507 Bomun-ro.
-// Outline: OpenStreetMap footprint (ODbL) and aerial view. Front, materials, colours: photograph on
-// korean.visitkorea.or.kr. Estimated: heights (28 m block, 41 m hall, from the lean of the roofs in the
+// Outline: OpenStreetMap footprint (ODbL) and aerial view. Front, materials and colours from
+// korean.visitkorea.or.kr and the three official photos listed in the Blender source. Estimated: heights (28 m block, 41 m hall, from the lean of the roofs in the
 // aerial view), the south-west and south-east walls, the exact drawing on the curved wall.
-import { createLeveled, addBox, slab, edge, walls, ribbon } from '../leveled-kit.mjs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { writeForecourt } from '../convention-grades.mjs';
+import { createLeveled, addBox, slab, edge, ribbon } from '../leveled-kit.mjs';
 
 const H = 28, T = 41; // metres
-const SLATE = 0x54555a, BROWN = 0xa77f6b, GREY = 0xc9c7c2, FIN = 0x44474b, PALE = 0xc6c5bf, ROOF = 0xaea593;
+const SLATE = 0x54555a, BROWN = 0xa77f6b, ROOF = 0xaea593;
 const GLASS = 0xa6c3d6, DGLASS = 0x3f504b, WHITE = 0xd5d4cf;
 
 const N = [16.6, -67.2], E = [65.2, -12.3], S = [4.3, 68.8], W = [-73.8, 11.4];
@@ -22,7 +28,9 @@ function spline(P, n) {
 }
 
 export function build() {
-  const L = createLeveled({ flat: 'all', seed: 10, glass: { rough: .3, metal: .2 } }), { b, d } = L;
+  const L = createLeveled({ flat: true, emissive: [1, .71, .39], seed: 10, glass: { rough: .3, metal: .2 } }), { b, d } = L;
+  // Wind lobby frames and handles need the short draw range on phones too.
+  L.everyDevice = true;
   const curve = spline(CURVE, 3);
 
   // Roof ring round the hall with a parapet.
@@ -30,33 +38,6 @@ export function build() {
   const f = edge(N, E, 1), at = (s, o = 0) => { const p = f.p(s, 0, o); return [p[0], p[2]]; };
   const ring = [...curve, [-47.8, 34.4], [-31.9, 47.7], S, [7.4, 58.2], [2.6, 53], HALL[3], HALL[0], HALL[1], at(73.3)];
   slab(b, ring, H - .5, ROOF);
-
-  // Curved wall: dark fins, some of them pale so that together they draw clouds.
-  let len = 0; const acc = [0];
-  for (let i = 1; i < curve.length; i++) acc.push(len += Math.hypot(curve[i][0] - curve[i - 1][0], curve[i][1] - curve[i - 1][1]));
-  const arcs = [[17, 13, 9.5, 5], [17, 13, 3.4, 3], [35, 20, 8, 4.6], [47, 11.5, 11, 5.4], [47, 12, 4.6, 3.4], [66, 17.5, 9, 5], [66, 17, 3.4, 3], [79, 10, 8, 4.6], [94, 14, 9.5, 5], [94, 14, 3.6, 3], [106, 8, 6, 3.4]];
-  const pale = (s, y) => arcs.some(([cx, cy, r, w], k) => {
-    const dx = (s - cx) * (k % 2 ? 1 : -1), dy = y - cy, a = Math.atan2(dy, dx), q = Math.hypot(dx, dy);
-    return a > -2.4 && a < 2.7 && Math.abs(q - r * (1 - (a + 2.4) * .13)) < w * (.35 + .65 * Math.sin((a + 2.4) / 5.1 * Math.PI)) * .5 + .25;
-  });
-  for (let i = 0; i + 1 < curve.length; i++) {
-    const e = edge(curve[i], curve[i + 1], -1), low = i < 5 ? 5.2 : 4.4;
-    e.quad(b, 0, e.len, low, H, 0, FIN);
-    e.quad(b, 0, e.len, -3, low, -.6, i % 3 === 1 ? 0x5c6a70 : 0x55534f);
-    b.pushQuad(0, e.p(0, low, -.6), e.p(e.len, low, -.6), e.p(e.len, low, 0), e.p(0, low, 0), 0x6f6d69, [0, -1, 0]);
-    e.bar(b, 0, e.len, H, H + .6, -.5, .35, 0x8e8c87);
-    const n = Math.round(e.len / 1.05);
-    for (let k = 0; k < n; k++) {
-      const s = (k + .5) * e.len / n, x = acc[i] + s;
-      // One pale strip for each run of the drawing.
-      for (let y = low + .4, from = null; y <= H; y += .4) {
-        const on = y < H - .8 && pale(x, y);
-        if (on && from === null) from = y;
-        if (!on && from !== null) { if (y - from > .5) e.quad(b, s - .3, s + .3, from, y, .07, PALE); from = null; }
-      }
-      d.pushQuad(0, e.p(s + .5, low, 0), e.p(s + .5, H, 0), e.p(s + .5, H, .32), e.p(s + .5, low, .32), 0x5a5d61);
-    }
-  }
 
   // Front: glass corner leaning out over the entrance.
   const lean = y => (y - 5.4) / (H - 5.4) * 1.4 - 1.2;
@@ -72,9 +53,10 @@ export function build() {
   for (let r = 1; r < rows; r++) { const y = 5.4 + r * (yt - 5.4) / rows; ribbon(d, [f.p(0, y, lean(y) + .06), f.p(G, y, lean(y) + .06)], .1, 0x7e8a8e); }
   for (let k = 0; k < 40; k++) { const s = (k + .5) * G / 40; ribbon(d, [f.p(s, 24.7, lean(24.7) + .25), f.p(s, H, lean(H) + .25)], .14, 0xaab0ac, { across: [f.dx, 0, f.dz] }); }
   b.pushQuad(0, f.p(0, 5.4, -4), f.p(G, 5.4, -4), f.p(G, 5.4, lean(5.4)), f.p(0, 5.4, lean(5.4)), 0x8a8883, [0, -1, 0]);
-  f.quad(b, 0, G, -3, 5.4, -4, 0x4d5558);
-  for (let c = 0; c < 9; c++) f.quad(b, 1 + c * 2.9, 3.4 + c * 2.9, .3, 3.6, -3.95, c % 3 ? 0x6f838c : 0xb9ae94);
-  for (const s of [3, 10, 17.5, 25]) { const p = f.p(s, 0, -1.7); addBox(b, p[0] - .4, p[0] + .4, -3, 5.4, p[2] - .4, p[2] + .4, 0xb9b7b1, 0, { top: false, bottom: false }); }
+  f.quad(b, 1.7, G, -3, 5.4, -4, 0x4d5558);
+  for (let c = 0; c < 9; c++) f.quad(b, Math.max(1.71,1 + c * 2.9), 3.4 + c * 2.9, .3, 3.6, -3.95, c % 3 ? 0x6f838c : 0xb9ae94);
+  const posts = [3, 10, 17.5, 25];
+  for (const s of posts) { const p = f.p(s, 0, -1.7); addBox(b, p[0] - .4, p[0] + .4, -3, 5.4, p[2] - .4, p[2] + .4, 0xb9b7b1, 0, { top: false, bottom: false }); }
   // Glass box roof and return.
   b.pushQuad(0, f.p(G, 5.4, -4), f.p(G, H, -4), f.p(G, H, .2), f.p(G, 5.4, -1.2), DGLASS, [f.dx, 0, f.dz]);
   f.bar(b, 0, G, H, H + .6, -.5, .35, 0x7b817f);
@@ -132,22 +114,56 @@ export function build() {
   // Brown end of the front frame above the strip.
   const end = edge(E, HALL[1], 1); end.quad(b, 0, end.len, SH, H, 0, 0x8a6654);
 
-  // Exhibition hall.
-  walls(HALL, (h, i) => {
-    const y0 = i === 1 ? SH : H - .5, hex = i === 3 ? 0x94705e : GREY;
-    h.quad(b, 0, h.len, y0, T, 0, hex); h.bar(b, 0, h.len, T, T + .5, -.5, .12, 0xb3b1ab);
-    const line = i === 3 ? 0x7a5a4b : 0xa5a39e;
-    for (let y = y0 + 2.2; y < T; y += 2.2) h.quad(d, 0, h.len, y, y + .06, .03, line);
-    for (let s = 4.6; s < h.len; s += 4.6) h.quad(d, s, s + .06, y0, T, .03, line);
-  });
-  slab(b, HALL, T, 0xcfccc3);
-  const r = edge(HALL[3], HALL[0], 1);
-  for (let k = 0; k < 18; k++) { const s = 4 + k * 4.75; b.pushQuad(0, r.p(s, T + .12, -3), r.p(s, T + .12, -42.5), r.p(s + 1.9, T + .12, -42.5), r.p(s + 1.9, T + .12, -3), 0x77716a, [0, 1, 0]); }
-
-  // White steel and glass canopy at the corner entrance.
-  const c = edge([9, -56], [1, -42], -1);
-  for (const s of [0, 7.8, 15.6]) for (const o of [2, 9]) { const p = c.p(s, 0, o); addBox(b, p[0] - .16, p[0] + .16, -3, 4.3, p[2] - .16, p[2] + .16, WHITE, 0, { top: false, bottom: false }); }
-  c.bar(b, -.6, 16.2, 4.3, 4.65, 1, 9.6, WHITE);
-  for (let k = 0; k < 8; k++) b.pushQuad(0, c.p(k * 2, 4.7, 1.4), c.p(k * 2, 4.7, 9.2), c.p(k * 2 + 1.7, 4.7, 9.2), c.p(k * 2 + 1.7, 4.7, 1.4), 0xa9bdc6, [0, 1, 0]);
+  // The same Blender loops feed both ranges of the existing packed model.
+  const dir = mkdtempSync(join(tmpdir(), 'gyeongju-hico-'));
+  const panels = join(dir, 'panels.json');
+  const src = fileURLToPath(new URL('../../blender/gen_hero_gyeongju_hwabaek_convention.py', import.meta.url));
+  try {
+    const args = JSON.stringify({curve, height: H, hall: HALL, service: SH, crown: T});
+    execFileSync('blender', ['-b', '--factory-startup', '--disable-autoexec', '-t', '1',
+      '--python-exit-code', '1', '-P', src, '--', args, panels], {stdio:'inherit'});
+    const [shell, near, front, ridges] = JSON.parse(readFileSync(panels));
+    L.walk = walkGeometry(front,ridges,sw,se,at,posts);
+    for (const [dst, faces] of [[b, shell], [d, near]]) {
+      for (const [bucket, colour, a, p, q] of faces) dst.pushTri(bucket, a, p, q, colour);
+    }
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
+  }
   return L;
+}
+
+// The stations and traffic grid use world metres. This model has no yaw.
+// Reuse the same curves and posts as the two mesh ranges. Keep the part
+// below the projecting hall open, including the gap behind the columns.
+function walkGeometry(front, ridges, sw, se, at, posts) {
+  const round = n => Math.round(n*100)/100;
+  const side = (s,d) => at(s,d).map(round);
+  const pier = ([x,z,r,h]) => [x-r,x+r,z-r,z+r,h].map(round);
+  const back = [...sw.slice(1), HALL[2], HALL[1], E];
+  const coll = [
+    {pts:[...front.lobby, ...back, side(64,-1),side(27,-1),side(27,-4)],h:H-.5},
+    {pts:se,h:16},
+    // Keep the deep arcade walkable below the folded screen.
+    {pts:[...front.lip, W, ...back],low:5.15,h:H-.5},
+    {pts:front.pergola,low:4.14,h:4.41},
+    ...front.supports.map(pier),
+    ...posts.map(s => pier([...at(s,-1.7),.4,5.4])),
+    ...ridges,
+  ];
+  return {coll,walkableRoof:true,groundOffset:[-2,-35,-.06],viewColl:[0,1,2,3]};
+}
+
+// Do not reformat or rewrite any neighbouring asset in this shared file.
+export function writeWalk(id, model) {
+  const url = new URL('../../../public/data/landmarks-meta.json',import.meta.url);
+  const src = readFileSync(url,'utf8');
+  const target = JSON.parse(src).meta.find(s=>s.id===id);
+  if(!target || !model.walk) throw Error('Missing HICO or entrance geometry');
+  const before = JSON.stringify(target);
+  if(src.split(before).length!==2) throw Error('Check HICO catalogue row');
+  Object.assign(target,model.walk);
+  const next = src.replace(before,()=>JSON.stringify(target));
+  if(next!==src) writeFileSync(url,next);
+  writeForecourt(id);
 }

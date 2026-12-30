@@ -8,21 +8,44 @@ import { ACTIVE,RESUME } from './life-state.mjs';
 import { slotKeys } from './world/progress.mjs';
 
 const settings={
-  interface:['koop.app','koreaJourneyToasts','koreaworld.lighting.v1',
+  interface:['koop.app','koreaJourneyToasts','koopMessages','koreaworld.lighting.v1',
     'seoulworld.lang.v1','seoulworld.ui.v1','seoulworld_recent_tp_v1','seoulworld.lastpos.v1',
     'seoulworld-rpg.dock.v1','seoulworld-rpg.soundtrack.v1','seoulworld-rpg:hi25',
     'seoulworld-rpg:drive-control','seoulworld-rpg:people-start','seoulworld-rpg.population.v1','seoulworld-rpg.ci.aim',
     'seoulworld-rpg.gl','seoulworld-rpg.renderer.v1','seoulworld-rpg.graphics.v1','seoulworld-rpg.graphics.usual.v1'],
-  // How this browser and its graphics chip fared at the last starts. Another device has its own.
-  device:['koop.run','koop.lean','koop.resume','koop.ends','seoulworld-rpg.back.v1','seoulworld-rpg.gpu.v1',
+  // Mobile crash recovery includes the in-game position. SW flags store
+  // an opt-out deadline and a retry count for this browser's cache.
+  device:['koop.run','koop.run.last','koop.sw.off','koop.sw.try','koop.lean','koop.resume','koop.ends','koop.desktop.1.6.13.until',
+    'seoulworld-rpg.back.v1','seoulworld-rpg.gpu.v1',
     'seoulworld-rpg.gpu.why','seoulworld-rpg.speed.v1'],
-  connection:['nationsim','minds','univ.passport.v1','seoulsim.nim.key.llm',
+  // The community outbox is an IndexedDB database tied to a local grant.
+  // Classify its source name only. Never open that database for a handoff.
+  connection:['nationsim','minds','seoulworld-rpg.community','seoulworld-rpg.community.allow',
+    'univ.passport.v1','seoulsim.nim.key.llm',
     'seoulworld-rpg.online.v1','seoulworld-rpg.ai-oracle.cfg.v1',
     'seoulworld-rpg.ai-oracle.sec.v1','seoulworld-rpg.twin.v1','seoulworld-rpg.share.v1'],
-  private:['seoulworld-rpg.playlog.v1','seoulworld-rpg.psych.v2','seoulworld-rpg.who.v1','seoulworld-rpg.past.v1','koop:asset-details:v1'],
+  private:['seoulworld-rpg.street-pairs.v1','seoulworld-rpg.playlog.v1','seoulworld-rpg.psych.v2','seoulworld-rpg.who.v1','seoulworld-rpg.past.v1','koop:asset-details:v1'],
   cache:['seoulworld-rpg.feed.v1','seoulworld-rpg.news']
 };
-const local=new Map(Object.entries(settings).flatMap(([reason,names])=>names.map(key=>[key,reason])));
+// Gameplay still waiting for a validated import and restore path. Keep
+// these records at the source, separate from preferences and slotKeys.
+const unported={
+  // Shared by this player's characters. Includes one-time rewards, scores,
+  // bills, entitlements, route plans and the timed stop visit journal.
+  localplay:['koop.sites','seoulworld-rpg.places.v1','seoulworld-rpg.haebangchon.v1','seoulworld-rpg.ci.bowl',
+    // Street relationships, households and county visits belong to
+    // the shared local world across changes of the active body.
+    'koop.neighbor-stories.v1','koreaworld.county-life.v1',
+    'seoulworld-rpg.er-debt.v1','seoulworld-rpg.seongsu-shoes.v1','seoulworld-rpg.yeouido.ticket.v1',
+    'seoulworld.trail-plans.v1','koreaworld.intermodal.visits.v1'],
+  // Island and rural books nest entries by actor. The other four append an
+  // encoded actor ID. Only the literal prefixes belong in a source report.
+  localactor:['seoulworld-rpg.islands.v1','seoulworld-rpg.rural.v1','seoulworld-rpg.journey.active.v1.',
+    'seoulworld-rpg.journey.plan.v1.','seoulworld-rpg.journey.regional.v1.','seoulworld-rpg.journey.trails.v1.'],
+  // Tab-scoped navigation pins. Neither pin proves completion.
+  session:['koop:rail-itinerary:1','seoulworld-rpg:day-trip:1']
+};
+const local=new Map(Object.entries({...settings,...unported}).flatMap(([reason,names])=>names.map(key=>[key,reason])));
 export const reviewed=Object.freeze([...new Set([...slotKeys,...local.keys()])].sort());
 // Runs only on a disposable local page. Return numeric positions and a
 // count. Neither unrecognised identifiers nor any stored values leave it.
@@ -180,7 +203,7 @@ export function discover(file,code,npcKey) {
 
 function owner(key) {
   if (local.has(key)) {
-    if (slotKeys.includes(key)) throw Error('Device-only key in portable storage');
+    if (slotKeys.includes(key)) throw Error('Local-only key in portable storage');
     return local.get(key);
   }
   if (!slotKeys.includes(key)) return 'review';
@@ -215,7 +238,8 @@ export function storageIndex(root,files,samples) {
   for (const key of slotKeys) if (!paths.has(key)) paths.set(key,new Set());
   const rows=[...paths.keys()].sort().map(key=>({key,owner:owner(key),sources:[...paths.get(key)].sort()}));
   const total={portable:slotKeys.length,review:rows.filter(row=>row.owner==='review').length,
-    device:rows.filter(row=>local.has(row.key)).length,unresolved:computed.reduce((n,r)=>n+r.unresolved,0)};
+    device:rows.filter(row=>Object.hasOwn(settings,row.owner)).length,unresolved:computed.reduce((n,r)=>n+r.unresolved,0)};
+  for (const group of Object.keys(unported)) total[group]=rows.filter(row=>row.owner===group).length;
   if (samples) {
     for (const row of rows) {
       const index=reviewed.indexOf(row.key);

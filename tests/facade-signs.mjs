@@ -7,6 +7,7 @@
 //  5. 서울시 옥외광고물 조례 기준(높이 ≤0.80m, 폭 ≤칸폭 80%) 결정론적 생성 + createSignChunkTask 동등성
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { byCell } from '../src/sign-view.js';
 import { performance } from 'node:perf_hooks';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { planChunkSigns, buildSignChunkMesh, createSignChunkTask, countSignVerts, bakeGlyphSign, setSignBrands } from '../src/signs.js';
@@ -198,6 +199,7 @@ for (const c of builtChunks) {
   assert.ok(mesh && mesh.userData.isSign && !mesh.userData.ownMat && mesh.material.userData.shared, `${c.label}: invalid sign mesh metadata`);
   const pos = mesh.geometry.attributes.position.array;
   const norm = Array.from(mesh.geometry.attributes.normal.array, v => v / 127).filter((_, i) => i % 4 < 3);
+  byCell(placed); // the mesh keeps the signs of one square of ground together (sign-view.js)
   const [nvAll, niAll] = countSignVerts(placed);
   assert.equal(pos.length, nvAll * 3, `${c.label}: unexpected vertex count`);
   assert.equal(mesh.geometry.index.count, niAll, `${c.label}: unexpected index count`);
@@ -387,7 +389,7 @@ for (const c of builtChunks) {
   slot.splice(6, 3, 2, 4, '동양사진실');
   const plain = bake(), colors = bake(true);
   assert.deepEqual(colors, bake(true), 'the stripe colour must not depend on the last glyph');
-  assert.ok(colors[0] > .99 && colors[1] > .6 && colors[2] < .05, 'yellow stripe, linear RGB');
+  assert.ok(colors[0] > .85 && colors[1] > .83 && colors[2] > .75, 'warm white stripe, linear RGB');
   assert.equal(plain.length, 24, 'a flush window only needs the stripe and five letters');
   f[11].glassLobby = true;
   const decal = bake();
@@ -566,12 +568,21 @@ for (const c of builtChunks) {
   const plan = b => planChunkSigns(rows, { shop: null, blds: [b], heightAt: H, pip, plain: () => true });
   const glass = plan(tower), windows = plan({ ...tower, fl: 14 });
   assert.equal(glass.length, 6, 'every tenant keeps a name to walk up to');
+  assert.ok(new Set(glass.map(s => s[3])).size > 1, 'names on the glass differ in size');
+  for (const it of glass) assert.equal(countSignVerts([it])[0], [...it[8]].filter(c => c !== ' ').length * 4, 'letters stuck on the pane, without a board');
   for (const [f, t, hw, h, yB, , fl] of glass) {
     assert.ok(fl === 1 && h < .5 && hw <= 1.3, 'small and on the ground floor');
-    for (const s of [t - hw, t, t + hw]) { const over = yB - H(f[0] + f[8] * s); assert.ok(over > 2.2 && over < 3, 'above heads, below the first floor ' + over); }
+    for (const s of [t - hw, t, t + hw]) { const over = yB - H(f[0] + f[8] * s); assert.ok(over > 2.2 && over < 3.4, 'above heads, on the pane over the door bar ' + over); }
   }
   assert.deepEqual(planChunkSigns(rows, { shop: null, blds: [tower], heightAt: H, pip, plain: () => false }).map(s => s[3]), planChunkSigns(rows, { shop: null, blds: [tower], heightAt: H, pip }).map(s => s[3]), 'a modelled building keeps its boards');
   assert.ok(windows.some(s => s[3] > .6 && s[4] - H(20) > 2.8), 'windowed walls keep their boards');
+}
+
+// Night can come before the first sign is on screen: the glow set then is the glow the signs start with.
+{
+  const { setSignGlow, getSignMaterial } = await import('../src/sign-glyphs.js?night'); // a fresh copy without a material yet
+  setSignGlow(1.25);
+  assert.equal(getSignMaterial(.08).emissiveIntensity, 1.25);
 }
 
 console.log('[PASS] Facade-flush 3D channel-letter signage regression (0 floating signs, 0 overhang, 0 overlap, bar/panel/halo + createChannelSign OK):');

@@ -1,0 +1,19 @@
+{
+  "id": "yeosu-old-aeyangwon-church",
+  "kind": "landmark",
+  "name": "Old Aeyangwon Church (여수 구 애양원교회)",
+  "files": [
+    "models/heroes/yeosu-old-aeyangwon-church.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.629559,
+    34.839976
+  ],
+  "notes": "Registered heritage no. 32 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0000320000000/36): masonry church of 1928, two storeys, 602 m2, built by western missionaries. The squared granite walls, broad pointed windows with green fan lights, the flat roofed side block with the concrete porch, the corner tower with round openings, white scalloped parapet, pinnacles and dark spire, and the white entrance porch follow the two official photographs. Estimated: length, depth and heading come from the mapped outline of 36 x 15.5 m. The photographs do not say which way the tower stands: north-east, towards the road, is concluded from the outline, the road and the light. The west side and south end, all heights (tower 17 m, top of the cross 31 m) and the covered ramp along the north end are assumed or read by eye."
+}

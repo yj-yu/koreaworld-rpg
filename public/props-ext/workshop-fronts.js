@@ -295,6 +295,7 @@ float hi=max(head+.25,gar?3.4:3.1),Z=cafe?5.2:hdw?5.:6.4,rw=hdw?hw+.03:max(hw+.5
 vec3 o=vec3(r.x,max(r.y,.01),0.),d=vec3(-sl.x,-sl.y,1.);
 float tx=((d.x>0.?rw:-rw)-o.x)/(abs(d.x)<1e-4?1e-4:d.x),ty=d.y<0.?-o.y/min(d.y,-1e-4):(hi-o.y)/max(d.y,1e-4),t=min(Z,min(tx,ty)),em=0.;
 vec3 h=o+d*t,nn=vec3(0.,0.,-1.),m;
+vec4 shelf=vec4(0.); // the shelf of a hardware shop that is seen: place, number, brightness. Painted once, below
 float rn=trN(h.xy*vec2(1.7,1.1)+sd*77.),wide=px*(1.+t*.2);
 if(t==Z){
 if(cafe){
@@ -305,7 +306,7 @@ float sh=abs(fract((h.y-1.45)/.42)-.5)*.42;
 if(h.y>1.4&&h.y<2.3&&abs(h.x)<1.3){float k=trH(vec2(floor(h.x*9.),floor((h.y-1.45)/.42)));m=mix(m,k<.6?vec3(.5,.46,.4)*(.4+k):m*.7,step(fract((h.y-1.45)/.42),.35+.3*k));m=mix(m,vec3(.17,.10,.055),jIn(.02-(.21-sh),wide));}
 }else{
 // painted dado, racks of bar stock and tins
-if(hdw)m=hwShelf(h.xy+9.,sd,wide);
+if(hdw)shelf=vec4(h.xy+9.,sd,1.);
 else if(gar)m=garWall(h.xy,sd,wide,rn);
 else{
 m=mix(vec3(.17,.23,.20),vec3(.40,.395,.36),smoothstep(1.2-wide,1.2+wide,h.y))*(.65+.45*rn);
@@ -335,7 +336,7 @@ em=jIn(.045-abs(abs(h.x)-rw*.45),wide)*step(abs(fract(h.z*.42)-.5),.34);
 }else{
 nn=vec3(-sign(d.x),0.,0.);
 m=(cafe?vec3(.40,.38,.34):mix(vec3(.135,.175,.155),gar?vec3(.40,.395,.37):vec3(.29,.28,.25),smoothstep(1.2-wide,1.2+wide,h.y)))*(.7+.4*trN(h.zy*vec2(1.6,1.1)));
-if(hdw)m=hwShelf(h.zy+vec2(sign(d.x)*5.,0.),sd*3.+d.x*0.,wide);
+if(hdw)shelf=vec4(h.zy+vec2(sign(d.x)*5.,0.),sd*3.,1.);
 else if(gar&&d.x*(sd-.5)>0.)m=garTyres(vec2(h.z-.9,h.y),step(.9,h.z)*step(h.z,3.7),wide,m);
 else if(!cafe){
 // Seen from the pavement at a slant this wall is most of the room: soot and oil, bar stock leaning on it, a shelf of tins, a cable.
@@ -380,7 +381,7 @@ t0+=(t1-t0)*(-wb-sqrt(wq))/wa;
 t=t0;h=o+d*t;em=0.;
 nn=sn.y>0.?sn:t0==x0.z?vec3(0.,0.,-1.):t0==x0.y?vec3(0.,-sign(d.y),0.):vec3(-sign(d.x),0.,0.);
 vec3 b=h-bc;
-if(hdw)m=hwSkin(i,b,bs,nn,sd,wide);
+if(hdw)m=hwSkin(i,b,bs,nn,sd,wide,shelf);
 else if(gar)m=garSkin(i,b,bs,nn,sd,ws,wide,sd<.5?1.:-1.);
 else if(cafe)m=i==0?mix(vec3(.23,.13,.075)*(.85+.3*step(.5,fract(b.x*5.))),vec3(.42,.41,.38),step(.5,b.y)):i==1?vec3(.40,.41,.41):i<4?vec3(.30,.185,.105):vec3(.04);
 else if(i==3){
@@ -400,6 +401,7 @@ if(i==1){vec2 k=vec2(.17,.10)-abs(b.xy-vec2(0.,.45));m=mix(m,vec3(.045),jIn(min(
 m*=.75+.4*trN(h.xy*5.);
 }
 }
+if(shelf.w>0.)m=hwShelf(shelf.xy,shelf.z,wide)*shelf.w;
 // Goods on hooks: three rows, the last one first
 if(hdw)for(int j=2;j>=0;j--){
 float zl=.45+float(j)*1.1,tl=zl;vec3 l=o+d*tl;

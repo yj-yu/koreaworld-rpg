@@ -67,7 +67,7 @@ export const SHAPES = {
   ],
   coastalFerry: [hull(5.42, -22.7, 9.5, 22.6, 3.0), box(5.3, -20.4, 13.2, 5.83), box(4.4, -13.4, 11.1, 8.33), box(3.9, 5.6, 11, 10.51), box(1.15, -9.4, -5.3, 11.96)],
   carFerry: carFerry(),
-  riverBus: [hull(4.86, -16, 13, 17.4, 1.59, 0.7), hull(4.6, -13.4, 6.5, 11.2, 4.44, 0.5), box(2.6, 1.3, 7.4, 6.13)],
+  riverBus: [hull(4.65, -16.7, 13.6, 18.2, 1.59, 0.7), hull(4.45, -14, 6.8, 11.7, 4.44, 0.5), box(2.5, 1.35, 7.75, 6.13)],
   riverCruiser: Object.assign([hull(6.9, -33, 16, 33, 1.75), hull(6.6, -27, 12, 22.2, 5, 0.4), hull(5.7, -21.6, 8, 17.6, 8, 0.4), box(2.85, 6.4, 12.6, 10.1)], { doors: [1, -1].map(s => ({ x: s * 6.75, z: -21.5, y: 1.75, w: 1.8 })) }), // rooms: river-cruiser-cabin.js
   cruiseShip: CLOSED, // open rooms and decks near the player: cruise-rooms.js
   helicopter: [{ ...box(1.2, -7.6, 2.7, 3.3, 0), air: true }],
@@ -79,10 +79,10 @@ const topAt = (q, a) => { if (!q.rise) return q.top; const [z0, y0, z1, y1] = q.
 
 export function createSolids() {
   const list = [], hit = { nx: 0, nz: 0, depth: 0 }, shift = { x: 0, y: 0, z: 0 };
-  const inside = (pts, s, a, pad = 0) => {
+  const inside = (pts, s, a) => {
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
       const ex = pts[i][0] - pts[j][0], ez = pts[i][1] - pts[j][1];
-      if ((s - pts[j][0]) * ez - (a - pts[j][1]) * ex > pad * hypot(ex, ez)) return false;
+      if ((s - pts[j][0]) * ez - (a - pts[j][1]) * ex > 0) return false;
     }
     return true;
   };
@@ -105,9 +105,21 @@ export function createSolids() {
     list,
     /** craft, id: 내구도(vehicle-wear.js)가 있는 탈것의 종류와 이름표 */
     add(parts, craft, id) {
-      let reach = 0; for (const p of parts) for (const q of p.pts) reach = Math.max(reach, hypot(...q));
-      // rooms have hundreds of parts: a box round each one, [side, side, ahead, ahead], settles most questions
-      const near = new Float32Array(parts.length * 4); parts.forEach((p, i) => { const X = p.pts.map(q => q[0]), Z = p.pts.map(q => q[1]); near.set([min(...X) - .01, max(...X) + .01, min(...Z) - .01, max(...Z) + .01], i * 4); });
+      // Bound each prism while computing hull reach. A walk-in ship has hundreds of parts.
+      // Car decks append movable obstacles later. Test parts beyond near.length in full.
+      let reach = 0;
+      const near = new Float32Array(parts.length * 4);
+      for (let i = 0; i < parts.length; i++) {
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const q of parts[i].pts) {
+          const x = q[0], z = q[1];
+          reach = max(reach, hypot(x, z));
+          x0 = min(x0, x); x1 = max(x1, x); z0 = min(z0, z); z1 = max(z1, z);
+        }
+        const e = i * 4;
+        near[e] = x0 - .01; near[e + 1] = x1 + .01;
+        near[e + 2] = z0 - .01; near[e + 3] = z1 + .01;
+      }
       const b = { parts, craft, id, near, reach, on: false, x: 0, y: 0, z: 0, fx: 0, fz: 1, ahead: 0, side: 0, spots: null };
       list.push(b); return b;
     },
@@ -151,7 +163,12 @@ export function createSolids() {
       for (const b of list) {
         const dx = x - b.x, dz = z - b.z; if (!b.on || abs(dx) > b.reach || abs(dz) > b.reach) continue;
         const a = dx * b.fx + dz * b.fz, s = dx * b.fz - dz * b.fx, up = b.y + a * b.ahead + s * b.side;
-        for (const q of b.parts) { const y = up + (q.thickness ? topAt(q, a) - q.thickness : q.low); if (y > y0 && y < y1 && y < best && inside(q.pts, s, a)) best = y; }
+        for (let i = 0, N = b.near; i < b.parts.length; i++) {
+          const e = i * 4;
+          if (e < N.length && (s < N[e] || s > N[e + 1] || a < N[e + 2] || a > N[e + 3])) continue;
+          const q = b.parts[i], y = up + (q.thickness ? topAt(q, a) - q.thickness : q.low);
+          if (y > y0 && y < y1 && y < best && inside(q.pts, s, a)) best = y;
+        }
       }
       return best;
     },
@@ -162,7 +179,12 @@ export function createSolids() {
         const ox = p.x - b.x, oz = p.z - b.z; if (!b.on || abs(ox) > b.reach + len || abs(oz) > b.reach + len) continue;
         const a = ox * b.fx + oz * b.fz, s = ox * b.fz - oz * b.fx, da = dx * b.fx + dz * b.fz, ds = dx * b.fz - dz * b.fx;
         const y = p.y - b.y - a * b.ahead - s * b.side, dyl = dy - da * b.ahead - ds * b.side;
-        part: for (const q of b.parts) {
+        // Reject only when the entire camera segment misses a part's local bounds.
+        const s0 = min(s, s + ds), s1 = max(s, s + ds), a0 = min(a, a + da), a1 = max(a, a + da);
+        part: for (let n = 0, N = b.near; n < b.parts.length; n++) {
+          const e = n * 4;
+          if (e < N.length && (s1 < N[e] || s0 > N[e + 1] || a1 < N[e + 2] || a0 > N[e + 3])) continue;
+          const q = b.parts[n];
           if (q.see) continue;
           if (q.room && y < q.low && y > q.low - 3 && inside(q.pts, s, a)) for (let i = 0, j = q.pts.length - 1; i < q.pts.length; j = i++) {
             const ex = q.pts[i][0] - q.pts[j][0], ez = q.pts[i][1] - q.pts[j][1], v = ds * ez - da * ex;

@@ -125,7 +125,7 @@ const SHRINE = walls[5];
 const OPEN = [[1400, 1462, -712, -636]]; // round the ponds near the gate only single trees stand
 const LESSER = [[1274, -1070], [1338, -1033], [1307, -978], [1241, -1021]]; // court of the smaller shrine, bare earth
 const square = (x, z) => x > 1396 && x < 1602 && z > -632 && z < -455 && !inside(SHRINE, x, z);
-const squareLift = (x, z) => square(x, z) ? 27.2 + 1.3 * Math.max(0, -500 - z) / 125 : 0;
+const squareLift = (x, z) => square(x, z) ? 21.9 + 1.3 * Math.max(0, -500 - z) / 125 : 0;
 const squareCover = (x, z, was) => Math.abs(x - 1469 - (z + 620) * .15) < 22 ? 6 : was === 11 || was === 3 ? 2 : was;
 // The hills of the Secret Garden and Changgyeonggung north of its halls are the same: old wood that the map took for lawn. Between the halls of
 // Changdeokgung and Changgyeonggung single trees stand on the grass (cover 15). Where one gives way to the other is an estimate.
@@ -260,7 +260,7 @@ for (const t of tiles) for (const [q, x, z] of t.own) for (const p of PONDS) if 
   const wet = t.b[16 + t.n * t.n * 2 + q] === 3 && z < p.south, k = at(x, z), h = high.get(k) / UNIT;
   high.set(k, Math.round((wet ? p.water : Math.min(p.shore[1], Math.max(p.shore[0], h))) * UNIT));
 }
-for (const t of tiles) for (const [, x, z] of t.own) { const k = at(x, z), h = Math.round(Math.max(donLift(x, z), squareLift(x, z), galleryLift(x, z), yardLift(x, z)) * UNIT); high.set(k, Math.min(Math.max(h, high.get(k)), Math.round(Math.min(donCap(x, z), OPEN.some(b => box(x, z, b)) ? 31.5 : Infinity) * UNIT))); }
+for (const t of tiles) for (const [, x, z] of t.own) { const k = at(x, z), h = Math.round(Math.max(donLift(x, z), squareLift(x, z), galleryLift(x, z), yardLift(x, z)) * UNIT); high.set(k, Math.min(Math.max(h, high.get(k)), Math.round(Math.min(donCap(x, z), OPEN.some(b => box(x, z, b)) ? 26.2 : Infinity) * UNIT))); }
 for (const t of tiles) for (const [, x, z] of t.own) {
   const d = sajikAway(x, z), k = at(x, z), room = SAJIK_BANK * Math.max(0, d - SAJIK_RIM);
   if (d < 20) high.set(k, Math.min(Math.max(high.get(k), Math.round((SAJIK_Y - room) * UNIT)), Math.round((SAJIK_Y + room) * UNIT)));

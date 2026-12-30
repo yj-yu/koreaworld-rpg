@@ -83,7 +83,19 @@ assert.deepEqual(L3.timeline, L4.timeline, 'server failure falls back to the uti
     const kcap = k => { const f = 'public/korea/cp_' + k + '.bin'; if (!fs.existsSync(f)) return new Map(); const b = zlib.inflateRawSync(fs.readFileSync(f)); return RM.decodeKCap(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
     const at = (la, lo) => { const x = (lo - 126.978) * kx, z = -(la - 37.5665) * 110950, tx = Math.floor(x / 500), tz = Math.floor(z / 500), t = []; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) t.push([tx + dx, tz + dz]); return [tx, tz, t]; };
     const run = () => { const R = create(buf, { dongs, toLL, korea, regionMod: RM, kcap, econ: false }), [tx, tz, t] = at(35.1631, 129.1635); R.prep(t, 8.5, false); const out = []; for (let s = 0; s < 80 && out.length < 6; s++) { const q = R.who(tx, tz, s, 8.5, false, []); if (q) out.push(q); } return [R, out]; };
-    const [R, Q] = run(), [, Q2] = run();
+    // prep() seeds daily schedules from the Korean date. Use an ordinary
+    // Wednesday, as in npc-seoul-crossing, so midnight cannot change the
+    // real 08:30 Haeundae sample or the occupations of its first six slots.
+    const now = Date.now;
+    let first, second;
+    try {
+      Date.now = () => Date.UTC(2026, 11, 23, 0);
+      first = run();
+      second = run();
+    } finally {
+      Date.now = now;
+    }
+    const [R, Q] = first, [, Q2] = second;
     assert.ok(R.P !== R.seoul && R.P.region.label.startsWith('부산') && R.P.region.real, 'Haeundae uses a Busan population from real building capacity');
     assert.ok(Q.length >= 3, 'regional crowd slots get simulated people');
     assert.deepEqual(Q.map(q => q.npc.uuid), Q2.map(q => q.npc.uuid), 'regional people are deterministic');

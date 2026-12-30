@@ -1,0 +1,19 @@
+{
+  "id": "suncheon-maesan-hall",
+  "kind": "landmark",
+  "name": "Maesan Hall, Maesan Middle School, Suncheon (순천 매산중학교 매산관)",
+  "files": [
+    "models/heroes/suncheon-maesan-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.481835,
+    34.958802
+  ],
+  "notes": "Mission school of the Southern Presbyterian Church, founded as the Watts Memorial Boys' School in a brick building of 1910 and rebuilt in stone in 1930; walls of granite from the Suncheon and Okcheon area, the middle set slightly forward, dormers in the roof for light and air; basement and two storeys, 1,616.53 m2. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001230000000-36; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, sides and rear (not photographed) with the entrance at the rear, the depth of the roof, the fall of the spectator steps, and the basement, which is not shown."
+}

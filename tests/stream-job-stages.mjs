@@ -46,4 +46,26 @@ assert.deepEqual(row('k1'), { k: 'k1', lod: 0, imm: true, stage: 'fetch', sec: 1
 inFl.set('k1', { lod: 1, tok: 4 });
 assert.equal(row('k1').stage, 'queued');
 
+// At 1000 km/h the prediction point is almost 700 m ahead. A tile in
+// range of that point can still be outside the area a commit will keep.
+// Hold the position still: the worker must stay idle until we get closer.
+const { THREE, S, manifest, overviewBuf, createZeroHitch, fakeRender } = await import('../scripts/stream-test-world.mjs');
+for (const [key, dem, x, z] of [['6,0', false, 700, 250], ['3,0', true, 450, 500]]) {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const world = { ...manifest, chunks: dem ? {} : { [key]: manifest.chunks[key] },
+    terrain: { ...manifest.terrain, tiles: dem ? [key] : [] } };
+  const stream = S.createChunkStreamer(scene, world, overviewBuf, null, createZeroHitch({ scene, camera }));
+  stream.setQuality('high');
+  const pos = new THREE.Vector3(x, 300, z), vel = new THREE.Vector3(1000 / 3.6, 0, 0);
+  for (const advance of [0, 49, 50]) {
+    pos.x = x + advance;
+    camera.position.copy(pos);
+    camera.updateMatrixWorld();
+    stream.update(pos, vel, true, camera);
+    fakeRender(scene, stream.root, camera);
+    const requested = stream.inFlight().some(r => r.k === key);
+    assert.equal(requested, advance === 50, 'flight lookahead at ' + key + ', advanced ' + advance);
+  }
+}
+
 console.log('stream-job-stages: ok');

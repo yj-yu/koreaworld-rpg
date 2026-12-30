@@ -7,12 +7,41 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const project=fileURLToPath(new URL('../../../apps/unreal/KOOPWorld.uproject',import.meta.url));
+// The hardware profiles of the picture, shared with apps/unreal/BuildTools/prepare.py.
+const presets=JSON.parse(readFileSync(new URL('../../../apps/unreal/BuildTools/graphics.json',import.meta.url),'utf8'));
+
+const cinematic=JSON.parse(readFileSync(new URL('../../../apps/unreal/BuildTools/cinematic.json',import.meta.url),'utf8'));
+
+function checkPreset(name) {
+  if (name!==undefined && name!=='cinematic' && !Object.hasOwn(presets,name))
+    throw Error('Use --graphics '+Object.keys(presets).join(' or ')+' or cinematic');
+}
+
+// Console commands for the live picture. A Mac takes the light profile as prepare.py does,
+// another machine keeps the engine's own settings unless a profile is named.
+export function liveCommands(budget,graphics,platform=process.platform) {
+  const name=graphics ?? (platform==='darwin' ? 'mini' : undefined);
+  checkPreset(name);
+  // Keep the 60 Hz limit of the live picture unless cinematic was requested explicitly.
+  const commands=name==='cinematic' ? [...cinematic.commands] :
+    ['t.MaxFPS 60',...(presets[name]?.commands??[])];
+  // Only the live development client receives these overrides. UE graphics
+  // console variables stay adjustable independently from simulation density.
+  if (budget?.level) {
+    const [street,car,walkers]=[[120,52,0],[120,52,12],[200,92,32],[320,150,64]][budget.level];
+    const weather=[0,6144,16384,49152][budget.level];
+    commands.push('r.KOOP.StreetLightDistance '+street,'r.KOOP.VehicleLightDistance '+car,
+      'r.KOOP.CrowdRigCount '+walkers,'r.KOOP.Precipitation '+weather);
+  }
+  return commands;
+}
 
 export function unrealClient({editor,client,web,graphics,base}) {
   if (base && (web || (editor===undefined && client===undefined)))
     throw Error('Use --base with an Unreal editor or Development client');
-  if (graphics!==undefined && (graphics!=='cinematic' || web || (editor===undefined && client===undefined)))
-    throw Error('Use --graphics cinematic with an Unreal editor or Development client');
+  checkPreset(graphics);
+  if (graphics!==undefined && (web || (editor===undefined && client===undefined)))
+    throw Error('Use --graphics with an Unreal editor or Development client');
   if (editor===undefined && client===undefined) return null;
   if (web || (editor!==undefined && client!==undefined))
     throw Error('Choose exactly one of --editor, --client or --web');
@@ -42,24 +71,10 @@ export function viewBudget(target,budget) {
 }
 
 export function launchOptions({args,graphics},budget) {
-  const options=[...args], commands=[];
-  if (graphics==='cinematic') {
-    // Read from this project only, never from a supplied scene or save.
-    const file=new URL('../../../apps/unreal/BuildTools/cinematic.json',import.meta.url);
-    const preset=JSON.parse(readFileSync(file,'utf8'));
-    options.push(...preset.flags);
-    commands.push(...preset.commands);
-  }
-  // Only the live development client receives these overrides. UE graphics
-  // console variables stay adjustable independently from simulation density.
-  if (budget?.level) {
-    const [street,car,walkers]=[[120,52,0],[120,52,12],[200,92,32],[320,150,64]][budget.level];
-    const weather=[0,6144,16384,49152][budget.level];
-    commands.push('r.KOOP.StreetLightDistance '+street,'r.KOOP.VehicleLightDistance '+car,
-      'r.KOOP.CrowdRigCount '+walkers,'r.KOOP.Precipitation '+weather);
-  }
-  // UE reads a single -ExecCmds value. Keep the simulation's presentation overrides.
-  if (commands.length) options.push('-ExecCmds='+commands.join(','));
+  const options=[...args];
+  if (graphics==='cinematic') options.push(...cinematic.flags);
+  // UE reads a single -ExecCmds value, including all the local view overrides.
+  options.push('-ExecCmds='+liveCommands(budget,graphics).join(','));
   return options;
 }
 

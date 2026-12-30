@@ -174,8 +174,9 @@ export function screens(game, ic) {
     actor(hero,person);
   }
 
-  let currentJob = 0;
-  function jobs(body, items, done, won) {
+  let currentJob = '';
+  // look(id): 열린 직업인지와 남은 경력(jobs/career.js), want: 먼저 보일 직업
+  function jobs(body, items, done, won, look = () => ({ open: true }), want = '') {
     const cards = [...body.children];
     if (!cards.length) return;
     const rail = document.createElement('div');
@@ -184,15 +185,17 @@ export function screens(game, ic) {
     const LOOK = { taxi: ['car','택시'], delivery: ['box','배달'], police: ['siren','경찰'], amb: ['pulse','구급'], fire: ['drop','소방'], doctor: ['hand','의사'], bus: ['bus','버스'], metro: ['train','지하철'], pilot: ['fly','여객기'], ktx: ['train','KTX'], air: ['pulse','헬기'], tow: ['car','견인차'], fish: ['drop','어부'] };
     const photo = { police: 'vehicles/police_ev', amb: 'vehicles/ambulance', fire: 'vehicles/firetruck', pilot: 'vehicles/airliner' };
     const choose = i => {
-      currentJob = i;
+      currentJob = items[i][0];
       setActive(rail, rail.children[i]);
       cards.forEach((c,j) => { c.hidden = i !== j; });
+      rail.children[i].scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     };
     cards.forEach((card,i) => {
       const [id,label] = items[i];
       const title = label.replace(/^[^\p{L}\d]+/u, '');
       const b = button(rail, '', () => choose(i), ic(LOOK[id]?.[0] || 'work'));
-      const status = `완료 ${done[id] || 0}회`;
+      const s = look(id), status = s.open ? `완료 ${done[id] || 0}회` : s.ready ? '자격 시험 가능' : `경력 ${s.have}/${s.n}`;
+      b.classList.toggle('locked', !s.open);
       b.insertAdjacentHTML('beforeend','<span><b></b><small></small></span><em></em>');
       b.querySelector('b').textContent = title;
       b.querySelector('small').textContent = status;
@@ -215,7 +218,7 @@ export function screens(game, ic) {
       wallet.textContent = won.toLocaleString() + '원';
       card.querySelector('.qbtn-row').prepend(wallet);
     });
-    choose(Math.min(currentJob, cards.length - 1));
+    choose(Math.max(0, items.findIndex(x => x[0] === (want || currentJob))));
   }
 
   function settings(root, snap) {

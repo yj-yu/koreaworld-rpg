@@ -3,13 +3,18 @@
 //   This file only knows where the complexes are; pieces, shapes and rules come by import() and fetch when the player is within reach of one.
 //   Data: public/data/industry/ (scripts/bake-industry.mjs from data/industry/sites.json, with sources and what is estimated).
 import { PLACES } from './places.js';
+import { STATIONS } from '../powersites/places.js';
 const { hypot, round, max, min } = Math;
 export const REACH = 9000;
+// Power stations (public/powersites) are drawn by the same two meshes. Their rows end with the folder of their data.
+const ALL = [...PLACES, ...STATIONS];
 export function createIndustry(env, scene) {
   const stats = { sites: 0, pieces: 0, tris: 0, air: 0, ms: 0, failed: [] },
     open = new Map();
   let M = null,
-    asked = 0,
+    power = null,
+    powerAt = 0,
+    retryAt = 0,
     dead = false,
     run = null;
   const load = () =>
@@ -24,6 +29,47 @@ export function createIndustry(env, scene) {
       import('../lib/kr-holidays.js'),
       import('../lib/sun-times.js'),
     ]);
+  // Returning to a port gets a new ticket. A late rejection from the
+  // previous visit must never remove the new model or its request.
+  const pending = new Map();
+  async function request(id, folder) {
+    const ticket = { retry: Infinity, controller: new AbortController() };
+    pending.set(id, ticket);
+    open.set(id, null);
+    try {
+      const d = await env.json(`${folder}/${id}.json`, ticket.controller.signal);
+      if (pending.get(id) !== ticket) return;
+      const site = { id, pieces: M.read(d.p), clock: 0, yard: /yard/.test(id) };
+      if (d.station) power.attach(site, d);
+      for (const piece of site.pieces) piece.site = site;
+      pending.delete(id);
+      open.set(id, site);
+      if (run) run.dirty = true;
+    } catch {
+      if (pending.get(id) === ticket) ticket.retry = Date.now() + 10000;
+    }
+  }
+  function cancel(id) {
+    const ticket = pending.get(id);
+    pending.delete(id);
+    ticket?.controller.abort();
+  }
+  function wakePower() {
+    if (Date.now() < powerAt) return;
+    powerAt = Infinity;
+    import('../powersites/index.js')
+      .then(m => m.open(env))
+      .then(
+        p => {
+          power = p;
+        },
+        e => {
+          powerAt = Date.now() + 10000;
+          if (stats.failed.length >= 4) stats.failed.shift();
+          stats.failed.push(String(e));
+        },
+      );
+  }
   const api = {
     stats,
     get mesh() {
@@ -34,42 +80,42 @@ export function createIndustry(env, scene) {
     },
     open,
     tick(px, pz, ready, lamp, glow) {
-      const want = new Set();
-      for (const [id, x, z, r] of PLACES) if (hypot(px - x, pz - z) < r + REACH) want.add(id);
-      for (const id of open.keys())
-        if (!want.has(id)) {
+      if (dead) return;
+      let nearby = false;
+      for (let i = 0; i < ALL.length; i++) {
+        const place = ALL[i], id = place[0], dx = px - place[1], dz = pz - place[2];
+        if (dx * dx + dz * dz < (place[3] + REACH) ** 2) {
+          nearby = true;
+          if (!M || open.get(id)) continue;
+          if (place[4] && !power) {
+            wakePower();
+            continue;
+          }
+          const ticket = pending.get(id);
+          if (!ticket || (ticket.retry !== Infinity && Date.now() >= ticket.retry)) request(id, place[4] || 'industry');
+        } else if (open.size && open.has(id)) {
           run?.drop(id);
+          cancel(id);
           open.delete(id);
         }
-      if (want.size && !M && !asked) {
-        asked = 1;
+      }
+      if (nearby && !M && Date.now() >= retryAt) {
+        retryAt = Infinity;
         load().then(
           ([plant, shapes, pool, air, rules, motion, wind, days, sun]) => {
+            if (dead) return;
             M = Object.assign({}, plant, shapes, pool, air, rules, motion, { wind: wind.windMs, sun: sun.sunTimes, holiday: () => days.lunarPhase() === 2 });
           },
           e => {
-            asked = 0;
+            if (dead) return;
+            retryAt = Date.now() + 10000;
+            if (stats.failed.length >= 4) stats.failed.shift();
             stats.failed.push(String(e));
           },
         );
       }
-      if (!M || dead) return;
-      for (const id of want)
-        if (!open.has(id)) {
-          open.set(id, null);
-          env.json(`industry/${id}.json`).then(
-            d => {
-              if (!dead && open.has(id)) {
-                const s = { id, pieces: M.read(d.p), clock: 0, yard: /yard/.test(id) };
-                for (const p of s.pieces) p.site = s;
-                open.set(id, s);
-                run && (run.dirty = true);
-              }
-            },
-            () => open.delete(id),
-          );
-        }
-      if (!want.size) {
+      if (!M) return;
+      if (!nearby) {
         if (run) {
           run.dispose();
           run = null;
@@ -77,19 +123,21 @@ export function createIndustry(env, scene) {
         }
         return;
       }
-      run ||= runtime(M, env, scene, stats, open);
+      run ||= runtime(M, env, scene, stats, open, () => power);
       run.tick(px, pz, ready, lamp, glow);
     },
     dispose() {
       dead = true;
       run?.dispose();
       run = null;
+      for (const id of pending.keys()) cancel(id);
       open.clear();
+      stats.sites = stats.pieces = stats.tris = stats.air = 0;
     },
   };
   return api;
 }
-function runtime(M, env, scene, stats, open) {
+function runtime(M, env, scene, stats, open, power) {
   const { THREE } = env,
     pool = M.createPool(THREE),
     air = M.createAir(THREE, env.low ? M.FEW : M.MOST),
@@ -226,7 +274,7 @@ function runtime(M, env, scene, stats, open) {
     for (const { p, d } of shown) {
       const q = p.kind === 'quench' ? M.quenching(p.seed, s) : 0;
       if (q) cooling += p.seed;
-      for (const e of M.airOf(p.kind, p.a, p.seed, state, d, q ? 1 : 0)) {
+      for (const e of M.airOf(p.kind, p.a, p.seed, p.site.run || state, d, q ? 1 : 0)) {
         const c = Math.cos(p.yaw),
           n = Math.sin(p.yaw);
         L.push([e[0], p.x - ox + c * e[1] + n * e[3], p.y + e[2], p.z - oz - n * e[1] + c * e[3], e[4], e[5], e[6], e[7], d]);
@@ -242,7 +290,7 @@ function runtime(M, env, scene, stats, open) {
     // the clock of a yard stands still at night, on holidays and in a gale
     const W = M.wind(G()?.weather),
       on = state ? M.cranes(state.work, W) : 0;
-    for (const s of open.values()) if (s) s.clock += dt * (s.yard ? on : W < M.TIED ? 1 : 0);
+    for (const s of open.values()) if (s) s.clock += dt * (s.yard ? on : W < M.TIED ? (s.station ? s.run?.pace || 0 : 1) : 0);
     for (let i = 0; i < slots.length; i++) {
       const [p, k] = slots[i];
       pool.place(i + 1, M.moves(p.kind, p.a, p.seed, p.site.clock, k, at), p.x, p.z, p.yaw, ox, oz);
@@ -288,9 +336,17 @@ function runtime(M, env, scene, stats, open) {
         sig = q => q && [q.work, round(q.plume * 10), round(q.hours * 6)].join(),
         fresh = sig(st) !== sig(state);
       state = st;
+      let turned = false;
+      for (const s of open.values()) {
+        if (!s?.station) continue;
+        const run = power().step(s, st, G(), now(), M.holiday(), u);
+        if (run.key !== s.run?.key) turned = true;
+        s.run = run;
+      }
       stats.sites = [...open.values()].filter(Boolean).length;
       if (
         fresh ||
+        turned ||
         (shown.some(({ p }) => p.kind === 'quench') &&
           shown.reduce((q, { p }) => (p.kind === 'quench' && M.quenching(p.seed, now() / 1000) ? q + p.seed : q), '') !== cooling)
       )

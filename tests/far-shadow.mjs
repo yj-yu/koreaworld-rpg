@@ -38,6 +38,12 @@ const renderer = { shadowMap: { enabled: true }, domElement: {} };
 let version = 0;
 const far = createFarShadow({ THREE, scene, sun, renderer, version: () => version });
 const dir = new THREE.Vector3(.5, .6, .4).normalize(), { shadow } = far.light;
+// The shade of the clouds is new in every picture. On WebGPU a light with such a map had every object written again.
+assert.ok(far.clouds, 'clouds shade the ground on WebGL');
+const gpuScene = new THREE.Scene(), onGpu = createFarShadow({ THREE, scene: gpuScene, sun, renderer: { ...renderer, isWebGPURenderer: true }, version: () => 0 });
+assert.ok(onGpu.clouds && gpuScene.userData.cloudShade === onGpu.clouds && !onGpu.clouds.light.isLight, 'clouds shade the ground on WebGPU, and no light carries their map');
+assert.equal(scene.userData.cloudShade, undefined);
+assert.equal(onGpu.update(0, 20, 0, 0, dir, 1e5), true, 'and the wide shadow goes on without it');
 assert.equal(scene.children.find(o => o.isDirectionalLight), sun, 'other modules still find the real sun first');
 assert.equal(far.light.intensity * far.light.color.r, 0, 'the second light adds no light');
 let now = 1e5;
@@ -57,6 +63,10 @@ step(500); const a = far.light.target.position.dot(right); step(813.3); const b 
 assert.ok(Math.abs((b - a) / texel - Math.round((b - a) / texel)) < 1e-6);
 // From the air the avenue is seen for more than a kilometre. A line where all shade stops crossed it at 800 m.
 assert.ok(reach(230) * .72 >= 1000, 'full shade reaches a kilometre from the air');
+let span = reach(97);
+for (const h of [99, 101, 98, 102, 103]) assert.equal(span = reach(h, span), 768, 'climbing over a bump');
+for (const h of [106, 100, 99, 101, 97]) assert.equal(span = reach(h, span), 1400, 'hovering at the far boundary');
+assert.equal(reach(95, span), 768);
 sun.castShadow = false;
 assert.equal(far.light.visible, false, 'no second light where shadows are off');
 assert.equal(step(5000), false);

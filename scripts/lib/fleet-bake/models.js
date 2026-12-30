@@ -762,6 +762,7 @@ function template(id,finish){
   else if(id==="shuttle"&&finish==="coach")slots=Buses.coach(root,{part:solidPart});
   // 노선 종류별 버스(scripts/bake-bus-forms.mjs): 광역버스, 2층 광역버스, 짧은 마을버스
   else if(id==="shuttle"&&finish==="metro")slots=Buses.coach(root,{part:solidPart,route:true});
+  else if(id==="shuttle"&&finish==="police")slots=Buses.coach(root,{part:solidPart,police:true}); // 경찰 기동대 버스
   else if(id==="shuttle"&&finish==="double")slots=doubleDeck(root,{part:solidPart});
   else if(id==="shuttle"&&finish==="village")slots=Buses.shuttle(root,spec,finish,{part:solidPart,seatList,...FleetShuttle,gates:Buses.SHORT.gates,city:true,fine:!level,Q:Buses.SHORT});
   else if(id==="shuttle")slots=Buses.shuttle(root,spec,finish,{part:solidPart,seatList,...FleetShuttle});

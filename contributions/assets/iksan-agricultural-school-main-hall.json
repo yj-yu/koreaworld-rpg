@@ -1,0 +1,19 @@
+{
+  "id": "iksan-agricultural-school-main-hall",
+  "kind": "landmark",
+  "name": "Main Hall of the Former Iri Agricultural and Forestry High School, Iksan (익산 구 이리농림고등학교 본관)",
+  "files": [
+    "models/heroes/iksan-agricultural-school-main-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.958496,
+    35.943134
+  ],
+  "notes": "Second main hall of the Iri Agricultural and Forestry School, built in 1963 of red brick; the stair hall over the main entrance and the porch before it are of granite and mark the front; 1,002 m2 without the later addition at the rear. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0007580000000-35; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the rear and the plain additions behind (not photographed, drawn on the mapped outline), the size of the brick block behind the tower, the round relief on the tower, planting. The lettering on the front is not legible and is left out."
+}

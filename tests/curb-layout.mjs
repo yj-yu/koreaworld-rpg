@@ -26,7 +26,15 @@ assert.ok(yields > 0 && pauses > 0);
 assert.equal(lamps.length, 22);
 assert.deepEqual(lamps.filter(l => l.tee).map(l => l.x), [-43, -12]);
 assert.deepEqual(lamps.filter(l => l.z > 20 && l.z < 30).map(l => l.x), [-94, -62, -30, 2, 34, 66, 98]);
-assert.deepEqual(lamps.filter(l => l.z < 0).map(l => l.x), [-43, -43, -1, -1, 27, 27]);
+// From -1 the old grid missed the previous lamp at 27 (only 28 m).
+// Class 0 needs a 40 m gap on both sides, including across cell zero.
+const arterial = lights => lights.filter(l => l.z < 0).map(l => l.x);
+assert.deepEqual(arterial(lamps), [-43, -43, -1, -1, 39, 39]);
+for (const shift of [-49, -24, -1, 1, 24, 49]) {
+  const road = { ...roads[1], pts: roads[1].pts.map(([x, z]) => [x + shift, z]) };
+  const [moved] = run(placeStreetlightsSteps({ ...o, roads: [road], cx: shift }, scratch));
+  assert.deepEqual(arterial(moved).map(x => x - shift), [-43, -43, -1, -1, 39, 39]);
+}
 assert.equal(stops.length, anchors.length);
 assert.equal(fixed.placed.length, anchors.length);
 for (const [i, a] of anchors.entries()) {

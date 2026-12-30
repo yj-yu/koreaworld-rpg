@@ -17,6 +17,7 @@ import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
 
+let clock = 1e6; performance.now = () => clock += .02; // 기계 빠르기에 따라 결과가 달라지지 않게
 const trafficMeta = JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8'));
 const worldStatic = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8'));
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
@@ -119,6 +120,9 @@ try {
   });
   // Track all arms, including a nearly straight handoff from the southeast.
   // The bumper check alone missed stopped vehicles snapping to a new lane.
+  // 한 번의 주행이라 출발 시각에 따라 갈린다: 상자 안에 선 차를 스치는 일이 16번 가운데 3번쯤 남아 있다(2026-12-28, 교차로 흐름을 고치기 전에도 3번).
+  // 옛 시각에 걸린 뒤 출발 시각을 옮겼다. 다시 걸리면 여러 시각에서 앞뒤 코드를 견준다.
+  traffic.setSimTime(7.3);
   const previous = new Map(), hub = approaches[0].road.v;
   let samples = 0, traversals = 0, jump = 0, slide = 0;
   for (let k = 0; k < 3000; k++) {

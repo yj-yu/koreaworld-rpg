@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as T from '../../src/three-ns.js';
 import {ChunkCollider} from '../../src/streamer.js';
-import {shelters} from '../../public/app-ext/north-stops.js';
+import {shelters,shelterType} from '../../public/app-ext/north-stops.js';
 
 // Use the game collider at the quantised placement, including the narrow
 // passage between the two panels and the extra seat in the bench variant.
@@ -9,6 +9,14 @@ export function verifyShelters(rows,atlas) {
   const cells=new Set(),scene=new T.Scene(),collider=new ChunkCollider();
   const renderer=shelters({T,scene,collider,rows});
   const mat=new T.Matrix4(),types=new Set(),anchors=new Set();
+  const concrete=rows.filter(r=>shelterType(r)===3);
+  assert.equal(concrete.length,11);
+  assert.ok(concrete.some(([x,z])=>x===-11252329&&z===-5287926));
+  // The new frame replaces the old one throughout this group of stops.
+  // No active list (radius 292 m) can require both here.
+  for(const a of concrete)for(const b of rows){
+    if(shelterType(b)!==3)assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])>58400);
+  }
   let tests=0;
   for(const row of rows){
     assert.ok(row.length===5 && row.every(Number.isSafeInteger));
@@ -17,12 +25,21 @@ export function verifyShelters(rows,atlas) {
     assert.ok(angle>=0 && angle<36000 && flags>=4 && flags<=7);
     cells.add(Math.floor(x/500)*65536+Math.floor(z/500));
     anchors.add(px+','+pz);
-    const twin=!(flags&3),seat=!!(flags&2);
-    types.add(twin?1:seat?2:0);
+    const type=shelterType(row),slab=type===3,twin=type===1,seat=!!(flags&2);
+    types.add(type);
+    if(slab)assert.equal(flags,4);
+    else assert.equal(type,flags&2?2:flags&1?0:1);
     renderer.rebuild(x,z);
-    assert.ok(scene.children.length<=3);
+    assert.ok(scene.children.length<=(slab?1:3));
     let matches=0;
     for(const mesh of scene.children){
+      if(slab){
+        const g=mesh.geometry;
+        const total=Object.values(g.attributes).reduce((n,b)=>n+b.array.byteLength,
+          mesh.instanceMatrix.array.byteLength+g.index.array.byteLength);
+        assert.ok(total<=16000&&g.index.count/3<=300);
+        assert.equal(mesh.instanceMatrix.count,concrete.length);
+      }
       assert.ok(mesh.isInstancedMesh && mesh.count>0 && mesh.count<=rows.length);
       for(let i=0;i<mesh.count;i++){
         mesh.getMatrixAt(i,mat);
@@ -41,13 +58,24 @@ export function verifyShelters(rows,atlas) {
       assert.ok(!hit(i*.1,-.47) && !hit(i*.1,1.21));
       if(twin)assert.ok(!hit(0,i*.05));
     }
+    if(slab){
+      for(const u of [-1.802,0,1.802]){
+        assert.ok(hit(u,.443)&&!hit(u,.443,3.4));
+      }
+      for(const k of [-1,1]){
+        assert.ok(hit(.923*k,.57,.32));
+        assert.ok(!hit(.923*k,.57,1.12));
+        assert.ok(!hit(1.24*k,.04,.47));
+      }
+      continue;
+    }
     for(const u of twin?[-1.79,-.66,.66,1.79]:[-1.7,1.7]) {
       assert.ok(hit(u,.54));
       assert.ok(!hit(u,.54,3.4));
     }
     assert.equal(hit(0,-.02),seat);
   }
-  assert.equal(types.size,3);
+  assert.equal(types.size,4);
   assert.ok(anchors.size>=180 && anchors.size===rows.length);
   assert.deepEqual([...cells].sort((a,b)=>a-b),atlas.stopCells);
   renderer.dispose();

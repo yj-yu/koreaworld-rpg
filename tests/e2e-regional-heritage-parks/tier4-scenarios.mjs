@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { gzipSync } from 'node:zlib';
-import { TOTAL_JS_GUARD_KB } from '../../scripts/lib/js-budget.mjs';
+import { BOOT_JS_GUARD_KB, TOTAL_JS_GUARD_KB } from '../../scripts/lib/js-budget.mjs';
 import {
   REQUIRED_11_REGIONS,
   TARGET_LANDMARKS,
@@ -374,7 +374,7 @@ export async function runTier4(ctx) {
           totalGzip += gz;
           if (CORE_BOOT_RE.test(path.basename(f))) bootGzip += gz;
         }
-        if (bootGzip >= 300 * 1024) errs.push(`fixture bootJS gzip ${bootGzip} >= 300 KB`);
+        if (bootGzip >= BOOT_JS_GUARD_KB * 1024) errs.push(`fixture bootJS gzip ${bootGzip} >= ${BOOT_JS_GUARD_KB} KB`);
         if (totalGzip >= TOTAL_JS_GUARD_KB * 1024) errs.push(`fixture totalJS gzip ${totalGzip} >= ${TOTAL_JS_GUARD_KB} KB`);
         perfNote = 'fixture dist/ boot/total JS budgets intact';
       } else {

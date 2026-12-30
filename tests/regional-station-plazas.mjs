@@ -6,6 +6,7 @@
 //  2b. 역 건물,앞마당(bldg-a station-halls.json 줄): 가짜 건물을 두면 그 다각형,앞 변 앞마당 띠 안 칸 판,등이 없음
 //  3. 런타임: small-parks create가 역 2 km 안에서 station-plazas 층을 만들고, 나무 addTrees, 낮엔 등 머리 숨김, 밤(uGlow 1)엔 보이고 개수 = 놓인 등,
 //     block-yards 메시 인스턴스를 등 자리에 두면 그 등 묶음 숨김(0 크기, 밤 머리 하나 줄어듦), 빼면 다시 보임, 3 km 밖이면 해제, dispose 뒤 장면 = 웅덩이 원본만
+import { regionalRoadQueries } from './lib/regional-road-queries.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -129,15 +130,18 @@ for (const [id, x, z, TX, TZ] of SPOTS) {
   }
 }
 // 3
-const segs = [...built.values()].flatMap(c => c.roads);
 const added = [];
-const streamer = { root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround() { yield* segs; }, korea: { buildChunk: async () => ({ signs: [] }) }, addTrees: (kind, m) => { added.push(m.length / 16); return () => added.pop(); } };
+const streamer = { root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, ...regionalRoadQueries(built), korea: { buildChunk: async () => ({ signs: [] }) }, addTrees: (kind, m) => { added.push(m.length / 16); return () => added.pop(); } };
 const scene = new THREE.Scene(), pm = new THREE.ShaderMaterial({ uniforms: { uGlow: { value: 0 } } }), src = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pm);
 src.name = 'streetlight-pools'; scene.add(src);
+// This fixture has no rail segments. Mark the empty index as loaded so
+// placement does not depend on 6000 updates taking at least RAIL_WAIT ms.
+scene.userData.railNear = { version: 1, segs: () => [] };
 const SPK = (await import('../public/props/small-parks.js')).make(L);
 const layer = SPK.create({ scene, streamer, coll: cc, isLowSpec: () => false, heightAt: Hh, coverAt: cover, manifest: { origin: O, chunks: {} } }, []);
 const [, X, Z] = SPOTS[0], p = { x: X, y: 0, z: Z };
 for (let f = 0; f < 6000 && (f < 10 || layer.busy); f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
+assert.equal(layer.busy, false, 'station plaza placement finished');
 const pz = layer.stationPlazas, m = scene.getObjectByName('station-plazas'), hd = scene.getObjectByName('station-plaza-lamps');
 const nl = pz?.items.filter(it => it.lh).length || 0;
 assert.ok(pz && m && hd && m.count >= 1000 && nl >= 50 && !hd.visible && added.length === 1 && added[0] >= 50, `runtime boxes ${m?.count}, lamps ${nl}, trees ${added}`);

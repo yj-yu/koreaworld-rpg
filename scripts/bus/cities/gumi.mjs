@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 경북 구미시: 시가 공개한 노선별 출발 시각(모든 회차)과 주요 경유지. 경유지 사이 정류장은 길을 따라 채운 추정 (data/bus/README.md)
 // 먼저: node scripts/bus/get.mjs 15179964 15049478
+import { exactOrigin } from './three-calls.mjs';
 import { hhmm, minutes, readRaw, writeCity } from '../lib.mjs';
 import { NONE, STOPS, dist, portal, viaFiller } from './gyeongbuk-lib.mjs';
 
@@ -10,7 +11,10 @@ for (const r of readRaw('15179964')) {
   const id = r['노선고유번호'], no = r['노선번호'], v = (via.get(id)?.['주요경유지'] || '').replace(/\([^)]*\)/g, '').split(/[_,]/).map(s => s.trim()).filter(Boolean);
   const T = Object.entries(r).filter(([k, t]) => /회차운영/.test(k) && t).map(([, t]) => hhmm(t)).filter(Boolean); let up = 0; const t = T.map((x, i) => { let m = minutes(x) + up; if (i && m < minutes(T[i - 1]) - 720) { up = 1440; m += 1440; } return m; }).sort((a, b) => a - b).map(m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'));
   const S = F([r['시작정류장'], ...v, r['종료정류장']]); if (!S || !t.length && !+r['평일횟수']) continue;
-  const f = hhmm(r['첫차']) || t[0], l = t.at(-1) || hhmm(r['막차']) || f, all = n => +n === t.length && t.length > 3 ? t : +n ? [f, l, +n] : NONE;
+  const matched = t.length === 3 && exactOrigin('gumi', r['시작정류장'], S[0]) &&
+    t[0] === hhmm(r['첫차']) && t[2] === hhmm(r['막차']) && t[0] < t[1] && t[1] < t[2];
+  // Three exact calls are distinct from a numeric [first, last, count].
+  const f = hhmm(r['첫차']) || t[0], l = t.at(-1) || hhmm(r['막차']) || f, all = n => +n === t.length && (t.length > 3 || matched) ? t : +n ? [f, l, +n] : NONE;
   const far = Math.max(...S.map(s => dist(s, S[0]))) > 15e3; // 읍면이나 김천까지 나가는 긴 노선
   routes.push({ id, no, kind: far ? 'rural' : 'city', from: S[0].name, to: S.at(-1).name, stops: S, wd: all(r['평일횟수']), sat: all(r['토요일횟수']), sun: all(r['일요일횟수']), est: ['stops'] });
 }

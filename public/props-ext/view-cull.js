@@ -157,10 +157,10 @@ function join(scene, one) {
   return () => { h.all.delete(one); if (!h.all.size) h.done(); };
 }
 
-// mesh: an InstancedMesh, a mesh of instanced geometry or a plain indexed mesh. It must not turn or scale, only move.
-//   count(): its parts now, boxOf: see toCells (in the mesh's own space), plain: the parts are the triangles of its index
+// mesh: an InstancedMesh, a mesh of instanced geometry or a plain triangle mesh. It must not turn or scale, only move.
+//   count(): its parts now, boxOf: see toCells (in the mesh's own space), plain: parts are triangles. For non-indexed triangles pass makeIndex(vertexCount).
 // Call changed() whenever the parts change.
-export function cullToView(scene, mesh, { count, boxOf, plain }) {
+export function cullToView(scene, mesh, { count, boxOf, plain, makeIndex, recheck = LOOK }) {
   const g = mesh.geometry, P = new Float64Array(16), seen = new Float64Array(25), now = new Float64Array(25);
   // where the renderer finds the numbers of an instance
   const slots = plain ? [[g, 'index']] : mesh.isInstancedMesh ? [[mesh, 'instanceMatrix'], [mesh, 'instanceColor']] : Object.keys(g.attributes).filter(k => g.attributes[k].isInstancedBufferAttribute).map(k => [g.attributes, k]);
@@ -170,7 +170,8 @@ export function cullToView(scene, mesh, { count, boxOf, plain }) {
   function grow(n) {
     room = Math.ceil(n * 1.25 / 256) * 256;
     packs = slots.map(([from, name], i) => {
-      const a = from[name], k = plain ? 3 : a.itemSize, b = new a.constructor(new a.array.constructor(room * k), plain ? 1 : k);
+      const a = from[name], k = plain ? 3 : a.itemSize;
+      const b = makeIndex ? makeIndex(room * 3) : new a.constructor(new a.array.constructor(room * k), plain ? 1 : k);
       b.usage = 35048; b.keepsArray = true; b.sent = -1;
       // An instance buffer goes to the card with its geometry, under a name no shader asks for. Three sends an index by itself.
       if (!plain) { b.onUpload(() => { b.sent = b.version; }); g.setAttribute('_cull' + i, b); }
@@ -182,10 +183,24 @@ export function cullToView(scene, mesh, { count, boxOf, plain }) {
     const n = inView(cells, P, on, EDGE, TURN, e[12] - m[12], e[13] - m[13], e[14] - m[14]);
     [on, had] = [had, on]; age = 0;
     if (n > cells.n * MOST) return packed = WHOLE; // nearly all of it: the whole mesh does
+    // A fixed view at a campus boundary can repeatedly ask to trim the
+    // same margin. Reuse the copy only when every selected cell matches.
+    if (plain && n === packed) {
+      let i = 0;
+      while (i < on.length && on[i] === had[i]) i++;
+      if (i === on.length) return;
+    }
     if (n > room) grow(n);
     if (n) slots.forEach(([from, name], i) => {
       const b = packs[i], k = plain ? 3 : b.itemSize;
-      pick(from[name].array, b.array, k, cells.of, had);
+      if (makeIndex) {
+        // Non-indexed geometry: generate the visible indices in source order
+        // without retaining a second index for the whole campus.
+        const dst = b.array, of = cells.of;
+        for (let j = 0, w = 0; j < of.length; j++) if (had[of[j]]) {
+          dst[w++] = 3 * j; dst[w++] = 3 * j + 1; dst[w++] = 3 * j + 2;
+        }
+      } else pick(from[name].array, b.array, k, cells.of, had);
       b.clearUpdateRanges(); b.addUpdateRange(0, n * k); b.needsUpdate = true;
     });
     live.packs++;
@@ -204,7 +219,7 @@ export function cullToView(scene, mesh, { count, boxOf, plain }) {
     const n = inView(cells, P, on, .05);
     if (packed >= 0) for (let c = 0; c < on.length; c++) if (on[c] > had[c]) { miss = true; break; }
     // The whole mesh drawn, or a copy that has grown too large for the view (after a turn, or zoomed in): look again now and then.
-    if (age >= LOOK && (packed === WHOLE ? n < cells.n * .6 : n < packed * .5)) { age = 0; miss = true; }
+    if (age >= recheck && (packed === WHOLE ? n < cells.n * .6 : n < packed * .5)) { age = 0; miss = true; }
     age++;
     if (miss) pack(camera);
     if (packed >= 0) { sign(camera, seen); ready = true; }

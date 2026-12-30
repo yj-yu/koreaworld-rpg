@@ -1,5 +1,5 @@
 vec3 wTone=vec3(0.);
-if(wFc>.01&&wWs>.5){\
+if(uNight>=.16&&wFc>.01&&wWs>.5){\
 int wSd=wCl.x;\
 float il=r11Lit(wSd,wCl.y,wCl.z,wCl.w),nSc=mix(.38,1.,S(.42,.92,uNight))*step(.16,uNight);\
 vec3 wLt=r11Col(wSd,wCl.y,wCl.z,wCl.w);

@@ -8,8 +8,10 @@ const LONG = 40, SHORTEST = 32; // metres, triangles
 const STEP = 1023;
 
 // A terrain tile is written in long rows. Heights never overlap, so its triangles may be regrouped into squares.
-export function* regroup(pos, idx, pause) {
-  const nt = idx.length / 3, side = Math.max(1, Math.round(Math.sqrt(nt / (TRIANGLES * .8))));
+// With a supplied square grid, entries of order are destination cells.
+// After scattering, each start has advanced to the end of its cell.
+export function* regroup(pos, idx, pause, order, ends) {
+  const nt = idx.length / 3, side = order ? Math.sqrt(order.length) : Math.max(1, Math.round(Math.sqrt(nt / (TRIANGLES * .8))));
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (let i = 0, n = 1; i < pos.length; i += 3, n++) {
     if (pause && !(n & STEP)) yield;
@@ -17,14 +19,16 @@ export function* regroup(pos, idx, pause) {
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z;
   }
   const sx = side / 3 / (x1 - x0 || 1), sz = side / 3 / (z1 - z0 || 1);
-  const cell = new Uint32Array(nt), start = new Uint32Array(side * side + 1), out = new Uint32Array(idx.length);
+  const cell = side <= 256 ? new Uint16Array(nt) : new Uint32Array(nt);
+  const start = ends || new Uint32Array(side * side + 1), out = new Uint32Array(idx.length);
   if (pause) yield;
   for (let t = 0, i = 0; t < nt; t++, i += 3) {
     if (pause && !(t + 1 & STEP)) yield;
     const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
     const u = Math.min(side - 1, (pos[a] + pos[b] + pos[c] - 3 * x0) * sx | 0), v = Math.min(side - 1, (pos[a + 2] + pos[b + 2] + pos[c + 2] - 3 * z0) * sz | 0);
-    // Every second row runs backwards, so a run crossing a cell border stays compact.
-    start[(cell[t] = v * side + (v & 1 ? side - 1 - u : u)) + 1]++;
+    // By default every second row runs backwards, so a run crossing a cell border stays compact.
+    const bin = order ? order[v * side + u] : v * side + (v & 1 ? side - 1 - u : u);
+    cell[t] = bin; start[bin + 1]++;
   }
   for (let i = 1; i < start.length; i++) start[i] += start[i - 1];
   if (pause) yield;

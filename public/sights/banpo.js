@@ -64,27 +64,102 @@ export function seatNear(x, z) {
 // own slow tune for the shows, semitones over the lowest note, null = rest; JINGLE: the refrain of 1857, public domain
 export const TUNE = [0, 7, 12, 16, 12, 7, -3, 4, 9, 12, 9, 4, -7, 0, 5, 9, 12, 9, -5, 2, 7, 11, 14, 11, 0, 7, 16, 19, 16, 12, 4, 7, 11, 16, 19, 16, 5, 9, 12, 17, 12, 9, 7, 11, 14, 19, null, null], JINGLE = [[4, 0], [4, .3], [4, .6], [4, 1.2], [4, 1.5], [4, 1.8], [4, 2.4], [7, 2.7], [0, 3], [2, 3.45], [4, 3.6]];
 
-/** the tour boat, bow along +z, water at 0; the gate buoys come last, at the origin. Returns { hull, end } in corners */
+/** the tour boat, bow along +z, water at 0; the gate buoys come last, at the origin. Returns the spoke, gate and end offsets in vertices */
 export function shape(S, fest) {
   const h = i => [0, .5, .99, .9, .9][i] ?? .5, W = [.88, .88, .86], CH = [.72, .75, .77], TEAK = [.5, .4, .3], PAD = [.78, .74, .66], DARK = [.1, .13, .16], fb = LEN * .09, y = fb * .95;
-  S.at(0, 0, -LEN / 2, -PI / 2); S.mark(0, .09); boat(S, S, LEN, BEAM, 'o', h); S.mark(0, .09); // lit by its own lamps
+  S.at(0, 0, -LEN / 2, -PI / 2); S.mark(0, .09); boat(S, S, LEN, BEAM, 'o', h, true); S.mark(0, .09); // lit by its own lamps
   for (const e of [1, -1]) { // hard top on a frame, rail, sofa on the bow
     S.bar([LEN * .31, y, e * 1.35], [LEN * .28, y + 2.15, e * 1.2], .045, .045, 5, CH).bar([LEN * .54, y, e * 1.3], [LEN * .47, y + 2.15, e * 1.15], .045, .045, 5, CH);
     const P = [[.62, 1.55], [.74, 1.5], [.86, 1.02], [.96, .35]].map(([t, w]) => [LEN * t, y + .1 + t * .3, e * w]); for (let i = 0; i < 3; i++) { S.bar(P[i].map((v, k) => v + (k === 1 ? .6 : 0)), P[i + 1].map((v, k) => v + (k === 1 ? .6 : 0)), .022, .022, 4, CH); S.bar(P[i], [P[i][0], P[i][1] + .6, P[i][2]], .02, .02, 4, CH); }
     S.box(LEN * .69, y + .02, e * .95, 1.7, .4, .6, PAD);
   }
-  S.box(LEN * .385, y + 2.15, 0, 3.4, .09, 2.8, W, { bottom: true }); S.box(LEN * .57, y, 0, .5, .42, 1.7, PAD); S.box(LEN * .1, y - .1, 0, .7, .5, 2.6, PAD); S.bar([LEN * .445, y + .82, .28], [LEN * .43, y + .86, .28], .2, .2, 10, DARK, 2); S.box(LEN * .7, y + .012, 0, 2.4, .02, 1.1, TEAK);
+  S.box(LEN * .385, y + 2.15, 0, 3.4, .09, 2.8, W, { bottom: true }); S.box(LEN * .57, y, 0, .5, .42, 1.7, PAD); S.box(LEN * .1, y - .1, 0, .7, .5, 2.6, PAD); S.box(LEN * .7, y + .012, 0, 2.4, .02, 1.1, TEAK);
   S.mark(0, .9); S.box(LEN * .385, y + 2.1, 0, 3, .05, .1, [1, .9, .72], { bottom: true }); S.box(LEN * .99, fb * 1.38, .1, .1, .1, .12, [.1, .75, .25]); S.box(LEN * .99, fb * 1.38, -.1, .1, .1, .12, [.85, .1, .1]);
   for (const e of [1, -1]) S.bar([LEN * .06, fb * .8, e * 1.72], [LEN * .6, fb * .85, e * 1.72], .035, .035, 4, [1, .86, .58]); const n = fest ? 14 : 8; for (const e of [1, -1]) for (let i = 0; i < n; i++) { const f = i / (n - 1), x = LEN * (.12 + .8 * f), w = f > .7 ? 1.55 - (f - .7) * 3.6 : 1.6; S.box(x, y + (f < .25 || f > .55 ? .62 + f * .35 : 2.25) - .1 * abs(sin(i * 1.6)), e * (f >= .25 && f <= .55 ? 1.36 : w), .08, .09, .08, fest ? [[1, .2, .15], [1, .8, .25], [.25, .9, .35], [1, .95, .85]][i % 4] : [1, .88, .62]); }
   if (fest) { // antlers over the hard top and a red nose on the stem
     S.rock(LEN * 1.0, fb * 1.18, 0, .34, .34, .34, [.95, .08, .06], { rough: 0, sunk: .5, sides: 8, rows: 4, smooth: true }); S.mark(0, .42); const A = [.52, .33, .18], X = LEN * .47, Y = y + 2.2;
     for (const e of [1, -1]) { S.bar([X, Y, e * .5], [X, Y + 1, e * 1.05], .085, .07, 6, A).bar([X, Y + 1, e * 1.05], [X, Y + 2, e * .95], .07, .03, 6, A, 1); S.bar([X, Y + .75, e * .9], [X, Y + 1.35, e * 1.65], .055, .025, 5, A, 1).bar([X, Y + 1.35, e * 1.02], [X, Y + 1.9, e * 1.5], .05, .02, 5, A, 1); }
   }
+  const wheel = helm(S, DARK, CH);
   S.mark(); const hull = S.tris * 3;
   for (const e of [1, -1]) { const c = e > 0 ? [.1, .55, .22] : [.75, .1, .08]; S.at(e * GATE, 0, 0); S.bar([0, -.5, 0], [0, .55, 0], 1, .85, 9, tint8(c), 1); S.bar([0, .5, 0], [0, 3, 0], .38, .16, 6, tint8(c)); S.mark(0, 1).bar([0, 3, 0], [0, 3.6, 0], .3, .3, 7, e > 0 ? [.3, 1, .45] : [1, .25, .18], 1); S.mark(); }
-  return { hull, end: S.tris * 3 };
+  return { wheel, hull, end: S.tris * 3 };
 }
 const tint8 = c => c.map(v => v * .9);
+
+
+// Hull coordinates, bow along +Z. The original helm axis lies between
+// the .445 and .43 stations measured from the stern.
+const DECK = LEN * .09 * .95, SEAT = -LEN / 2 + LEN * .36, HELM = -.28;
+const HUB_Y = DECK + .86, HUB_Z = LEN * (.43 - .5), tilt = atan2(.04, LEN * .015);
+const up = cos(tilt), ahead = sin(tilt), wheelAngle = rud => -.48 * rud;
+const rim = (angle, radius = .184, depth = 0) => {
+  const rise = radius * sin(angle);
+  return [HELM + radius * cos(angle), HUB_Y + rise * up - depth * ahead, HUB_Z + rise * ahead + depth * up];
+};
+function helm(S, dark, metal) {
+  S.at(0, 0, 0).mark(0, .09);
+  S.box(HELM, DECK + .73, -.75, .11, .11, .08, metal);
+  S.bar([HELM, DECK + .82, LEN * (.445 - .5)], [HELM, HUB_Y, HUB_Z], .035, .044, 6, metal, 2);
+  // A continuous rim, leaving space for fingers inside the wheel.
+  const section = a => [rim(a, .2), rim(a, .184, .016), rim(a, .168), rim(a, .184, -.016)];
+  let p = section(0);
+  for (let i = 1; i <= 16; i++) {
+    const q = section(i * PI / 8);
+    for (let j = 0; j < 4; j++) S.quad(p[j], q[j], q[(j + 1) % 4], p[(j + 1) % 4], dark);
+    p = q;
+  }
+  // The flat spokes are the moving end of the hull buffer. They turn in
+  // their own plane, so their normals do not change.
+  const first = S.tris * 3;
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2 * PI / 3 - PI / 2;
+    const l = rim(a - .32, .035), r = rim(a + .32, .035), L = rim(a - .05), R = rim(a + .05);
+    S.quad(l, L, R, r, metal).quad(r, R, L, l, metal);
+  }
+  return first;
+}
+
+// The boat moves with the water. Keep hands on the helm and shoes on the
+// rising deck while the hull pitches and rolls under the upright player.
+function skipper(o, mesh, rud) {
+  // The actor already shares yaw. Apply the remaining YXZ rotations, then
+  // convert from hull metres to the rider's local units using the seat.
+  const m = (o.seat?.height || .4) / .4, p = mesh.rotation.x, r = mesh.rotation.z;
+  const c = cos(p), s = sin(p), a = cos(r), b = sin(r);
+  const at = (x, y, z) => {
+    const h = b * x + a * y;
+    return [m * (a * x - b * y), m * (c * h - s * z - DECK), m * (s * h + c * z - SEAT)];
+  };
+  const weight = o.w; o.w = 1;
+  const size = o.scale / m, reach = o.arm / m;
+  // Estimated fit. Stand in the footwell when the bench is out of reach.
+  const standing = reach < .45;
+  const forward = min(.19, max(.03, .69 - reach));
+  // Seated clips range from upright to leaning over one knee. Match the
+  // back angle to the reach, independent of which clip was playing.
+  const hip = o.joint('Hips'), chest = o.joint('Chest');
+  const slope = atan2(chest[2] - hip[2], chest[1] - hip[1]);
+  const lean = standing ? .07 : min(.37, max(.055, 1.23 - reach * 2));
+  o.tilt(p + lean - slope, 0, r);
+  const seat = standing ? at(HELM, DECK + o.leg * .92 / m + .05 * size, min(-1.15, -.785 - reach * 1.10)) :
+    at(HELM, DECK + .4 + .09 * size, SEAT + forward), hips = o.joint('Hips');
+  o.hips(seat[0] - hips[0], seat[1] - hips[1], seat[2] - hips[2], false);
+  o.spine(.1, .05 * rud); o.level(); o.head(-.07, .16 * rud);
+  // The ankle's rest angle includes the sole. Follow pitch and roll
+  // and interpolate the deck between the .30 and .55 hull stations.
+  const half = PI / 4 + (p - .11) / 2, x = sin(half), w = cos(half), u = cos(r / 2), v = sin(r / 2);
+  const shoe = [x * u, w * v, x * v, w * u];
+  for (const side of ['L', 'R']) {
+    const k = side === 'L' ? 1 : -1;
+    const z = standing ? -1.22 + k * .036 : min(-1.10, SEAT + forward + (.56 + .025 * k) * o.leg / m);
+    const deck = LEN * .09 * (.92 + .06 * (z / LEN + .20) / .25);
+    o.foot(side, at(HELM + k * .145 * size, deck + o.floor / m + .071 * size, z), shoe, 1, [k * .12, .82, 1], true);
+    const point = at(...rim(PI / 2 - k * 1.15 + wheelAngle(rud)));
+    o.hand(side, { point, palm: [-.55, -.45, .5], fingers: [-.25, .72, .65], pole: [.7, -1, -.1], hand: 'shaft', via: 'grip' });
+  }
+  o.w = weight;
+}
 
 export async function create(ctx) {
   const { G, say, cue, tr } = ctx, H = (x, z) => G().heightAt(x, z), keys = () => G().keys, has = (...k) => k.some(c => keys().has(c));
@@ -98,18 +173,26 @@ export async function create(ctx) {
   // ---- the boat: one mesh with its lights and the next gate in it, drawn within 320 m of the berth and on the way
   function draw() {
     const f = tour(now(), hour()).fest; if (mesh && fest === f) return; undraw(); fest = f; const T = G().THREE, S = ctx.sculpt(); meta = shape(S, f); const d = S.done(), g = new T.BufferGeometry(), a = new T.BufferAttribute(d.p, 3); a.setUsage(T.DynamicDrawUsage);
-    g.setAttribute('position', a); g.setAttribute('normal', new T.BufferAttribute(d.v, 4, true)); g.setAttribute('color', new T.BufferAttribute(d.c, 4, true)); g.setAttribute('aGlow', new T.BufferAttribute(d.k, 4, true)); base = d.p.slice(meta.hull * 3); g.setDrawRange(0, meta.hull); g.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 9);
+    g.setAttribute('position', a); g.setAttribute('normal', new T.BufferAttribute(d.v, 4, true)); g.setAttribute('color', new T.BufferAttribute(d.c, 4, true)); g.setAttribute('aGlow', new T.BufferAttribute(d.k, 4, true)); base = d.p.slice(meta.wheel * 3); g.setDrawRange(0, meta.hull); g.boundingSphere = new T.Sphere(new T.Vector3(0, 1, 0), 9);
     if (!mat) { mat = new T.MeshLambertMaterial({ vertexColors: true }); mat.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = 'attribute vec4 aGlow;\nvarying float vGlow;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow.y;'); s.fragmentShader = 'uniform float uNight;\nvarying float vGlow;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGlow * (.25 + uNight * 2.4);'); }; mat.customProgramCacheKey = () => 'sight-banpo'; }
     mesh = new T.Mesh(g, mat); mesh.name = 'sight-banpo-yacht'; mesh.castShadow = mesh.receiveShadow = true; mesh.rotation.order = 'YXZ'; ctx.scene.add(mesh); moor(0);
   }
   function undraw() { if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh = null; } }
   const place = (b, t) => { mesh.position.set(b.x, WY + .03 * sin(t * 1.3), b.z); mesh.rotation.set(-.012 * max(0, b.v) + .008 * sin(t * 1.1), b.yaw, b.roll + .012 * sin(t * .9)); };
   const moor = t => place({ ...BERTH, v: 0, roll: 0 }, t);
-  /** the next gate stands in the river while the boat moves: its corners are turned back into the frame of the boat */
-  function gate(b, g) {
-    const a = mesh.geometry.attributes.position, A = a.array, n = base.length, o = meta.hull * 3, [gx, gz, yaw] = g, c = cos(yaw), s = sin(yaw), C = cos(b.yaw), S = sin(b.yaw);
-    for (let i = 0; i < n; i += 3) { const X = gx + base[i] * c + base[i + 2] * s - b.x, Z = gz - base[i] * s + base[i + 2] * c - b.z; A[o + i] = X * C - Z * S; A[o + i + 1] = base[i + 1]; A[o + i + 2] = X * S + Z * C; }
-    a.clearUpdateRanges(); a.addUpdateRange(o, n); a.needsUpdate = true;
+  function moving(b, g) {
+    const a = mesh.geometry.attributes.position, A = a.array, o = meta.wheel * 3;
+    const n = (meta.hull - meta.wheel) * 3, turn = wheelAngle(b.rud), c = cos(turn), s = sin(turn);
+    for (let i = 0; i < n; i += 3) {
+      const x = base[i] - HELM, y = (base[i + 1] - HUB_Y) * up + (base[i + 2] - HUB_Z) * ahead;
+      const rise = x * s + y * c;
+      A[o + i] = HELM + x * c - y * s; A[o + i + 1] = HUB_Y + rise * up; A[o + i + 2] = HUB_Z + rise * ahead;
+    }
+    if (g) { // The gate stays in the river as the boat moves.
+      const [gx, gz, yaw] = g, c = cos(yaw), s = sin(yaw), C = cos(b.yaw), S = sin(b.yaw);
+      for (let i = n; i < base.length; i += 3) { const X = gx + base[i] * c + base[i + 2] * s - b.x, Z = gz - base[i] * s + base[i + 2] * c - b.z; A[o + i] = X * C - Z * S; A[o + i + 1] = base[i + 1]; A[o + i + 2] = X * S + Z * C; }
+    }
+    a.clearUpdateRanges(); a.addUpdateRange(o, g ? base.length : n); a.needsUpdate = true;
   }
 
   // ---- sailing
@@ -122,14 +205,17 @@ export async function create(ctx) {
     board.busy = true; try { if (!valid() || !await ctx.pay(t.price, null, null, valid) || !valid()) return; } finally { board.busy = false; }
     stopRun(); draw();
     const st = ctx.st, b = { ...BERTH, v: 0, gas: .5, rud: 0, roll: 0 }; ride = { b, t: 0, i: 0, clean: 0, back: [st.pos.x, st.pos.y, st.pos.z], px: st.pos.x, pz: st.pos.z, floor: st.camFloor, thud: 0, home: false, self: {} };
-    const ctl = dt => steer(ctl, dt); ctl.focusY = 1.5; ctl.doing = { sit: .4 }; ride.ctl = ctl; ride.view = takeSeat(ctx, ctl, 13, .2); st.camYaw = b.yaw + PI; st.lastMouse = -1e9; mesh.frustumCulled = false; mesh.geometry.setDrawRange(0, meta.end); cue('boat_horn', .3);
+    const ctl = dt => steer(ctl, dt);
+    const poseRide = o => { if (ride?.ctl === ctl && st.seat === ctl) skipper(o, mesh, b.rud); };
+    ctl.focusY = 1.5; ctl.doing = { sit: .4, do: 'steer', still: true, off: true, arg: { poseRide } };
+    ride.ctl = ctl; ride.view = takeSeat(ctx, ctl, 13, .2); st.camYaw = b.yaw + PI; st.lastMouse = -1e9; mesh.frustumCulled = false; mesh.geometry.setDrawRange(0, meta.end); cue('boat_horn', .3);
     if (t.fest) ride.notes = JINGLE.map(([n, d]) => cue('note', .3, undefined, undefined, { own: true, delay: 1.2 + d * 1.15, rate: 2 ** ((n + 5) / 12) })); say(t.fest ? '🦌 루돌프 요트가 떠납니다! 왼쪽, 오른쪽으로 키를 돌리고 초록과 빨강 부표 사이를 지나세요.' : '⛵ 요트가 떠납니다! 왼쪽, 오른쪽으로 키를 돌리고 초록과 빨강 부표 사이를 지나세요.');
   }
   function ashore(arrived) {
     const r = ride; if (!r) return; ride = null; const st = ctx.st; if (st.seat === r.ctl && st.camFloor === WY + .8) st.camFloor = r.floor;
     for (const src of r.notes || []) src?.stop?.();
     tell(''); if (r.view.release() && hypot(st.pos.x - r.px, st.pos.z - r.pz) < 8) { st.pos.set(...r.back); st.vy = 0; st.onGround = true; }
-    if (mesh) { mesh.frustumCulled = true; mesh.geometry.setDrawRange(0, meta.hull); moor(0); } if (!arrived) return; const s = save(), first = !s.sailed, t = round(r.t), better = r.clean === GATES.length && (!s.yacht || t < s.yacht); s.sailed = (s.sailed || 0) + 1; if (better) s.yacht = t; ctx.keep(); cue(better ? 'race_fanfare' : 'ripple_chime', .4); if (first) ctx.xp(60, '세빛섬 요트 한 바퀴'); else if (better) ctx.xp(20, '세빛섬 요트 새 기록');
+    if (mesh) { mesh.frustumCulled = true; mesh.geometry.setDrawRange(0, meta.hull); moving({ rud: 0 }); moor(0); } if (!arrived) return; const s = save(), first = !s.sailed, t = round(r.t), better = r.clean === GATES.length && (!s.yacht || t < s.yacht); s.sailed = (s.sailed || 0) + 1; if (better) s.yacht = t; ctx.keep(); cue(better ? 'race_fanfare' : 'ripple_chime', .4); if (first) ctx.xp(60, '세빛섬 요트 한 바퀴'); else if (better) ctx.xp(20, '세빛섬 요트 새 기록');
     say(better ? '⛵ 부표 {n}곳을 모두 지나 {t}에 돌아왔어요. 가장 빠른 기록이에요!' : '⛵ 돌아왔어요. 부표 {n}곳 통과, {t} 걸렸어요.', { n: r.clean, t: clock(t) });
   }
   function steer(ctl, dt) {
@@ -138,7 +224,7 @@ export async function create(ctx) {
     if (!lee && barred(b.x, b.z) && !barred(x, z) || g.coverAt(b.x, b.z) !== 3) { b.x = x; b.z = z; b.v *= -.25; b.gas = min(b.gas, .25); if (r.thud < 0) { r.thud = 3; cue('hit_prop', .25, x, z, { rate: .7 }); say('⚠️ 더 가면 위험해요. 배를 돌리세요.'); } }
     if (!r.home) { const q = through(GATES[r.i], x, z, b.x, b.z); if (q) { if (q > 0) { r.clean++; cue('race_cp', .4); } else say('부표를 비껴갔어요. 다음 부표로 가세요.'); if (++r.i === GATES.length) { r.home = true; r.i = 0; mesh.geometry.setDrawRange(0, meta.hull); say('모두 돌았어요. 가빛섬 서쪽 선착장으로 돌아가세요.'); } else if (q > 0 && r.i === 3) say('🌉 왼쪽은 반포대교예요. 다리 불빛이 물에 비쳐요.'); } }
     const to = r.home ? [BERTH.x, BERTH.z] : GATES[r.i], d = hypot(to[0] - b.x, to[1] - b.z); if (r.home && d < 22) { ashore(true); return false; }
-    place(b, r.t); if (!r.home) gate(b, to); const X = -.0, Z = -LEN / 2 + LEN * .36, s = sin(b.yaw), c = cos(b.yaw), P = st.pos; P.set(b.x + X * c + Z * s, mesh.position.y + LEN * .09 * .95, b.z - X * s + Z * c); r.px = P.x; r.pz = P.z; st.yaw = b.yaw; st.vy = 0; st.onGround = true; st.walkPhase = 0; g.velVec?.set(0, 0, 0); st.camFloor = WY + .8;
+    place(b, r.t); moving(b, r.home ? null : to); const P = st.pos; P.set(b.x + SEAT * sin(b.yaw), mesh.position.y + DECK, b.z + SEAT * cos(b.yaw)); r.px = P.x; r.pz = P.z; st.yaw = b.yaw; st.vy = 0; st.onGround = true; st.walkPhase = 0; g.velVec?.set(0, 0, 0); st.camFloor = WY + .8;
     const who = g.getPerson?.(), av = typeof g.avatar === 'function' ? g.avatar() : g.avatar; if (who) { who.position.copy(P); who.rotation.set(0, st.yaw, 0); } av?.sit?.(.4); if (performance.now() - st.lastMouse > 1800) { st.camYaw += wrap(b.yaw + PI - st.camYaw) * min(1, dt * 1.2); st.camPitch += (.17 - st.camPitch) * min(1, dt * .8); }
     if ((r.chip = (r.chip || 0) - dt) <= 0) { r.chip = .25; tell(r.home ? tr('선착장까지 {d} m, {t}', { d: round(d), t: clock(r.t) }) : tr('{i}/{n}번 부표까지 {d} m, {t}', { i: r.i + 1, n: GATES.length, d: round(d), t: clock(r.t) })); } if ((r.wash = (r.wash || 0) - dt) <= 0 && b.v > 1) { r.wash = 1.4; cue('puddle', .05 + b.v * .012, b.x, b.z, { rate: .6 }); } return true;
   }

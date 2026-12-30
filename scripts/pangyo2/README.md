@@ -1,6 +1,6 @@
 # Pangyo 2nd Techno Valley
 
-The district is built in nine areas. Each area is one GLB of 2 draws with a standard and a detailed version, and goes into main as its own pull request: the merge train takes at most 2 draws, 20,000 triangles and 2 MB from one.
+The district is built in nine areas. Each area is one GLB of 2 draws with a standard and a detailed version, and goes into main as its own pull request: the merge train allows up to 2 extra draws, 0.1 ms and 2 MB per PR. The mobile scene check measures triangles separately.
 
 | Area | World metres (x east, z south) | Buildings |
 |---|---|---|

@@ -11,6 +11,7 @@ import { card } from '../life/carried.js';
 import { hold } from './hold.js';
 import { RIGHTS, spoken } from '../life/rights.js';
 import { choose } from './roles.js';
+import { worth, SEC } from './pay.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, PI, ceil } = Math;
 const G = () => globalThis.__game;
@@ -23,7 +24,6 @@ export const RULE = {
   bolts: { hitrun: .65, drunk: .2, snatch: .85, quarrel: 1 },               // 잡히기 전에 뛰어 달아날 확률
   run: [4.8, 2.7, .09],                                                     // 달아나는 빠르기: 처음, 지친 뒤(m/s), 1초마다 줄어드는 몫. 플레이어는 5 m/s
   reach: 2.1, start: .42, press: .085, pull: .3, helper: .13, again: .08,   // 제압: 손 닿는 거리, 처음 우세, 한 번 누를 때, 1초에 밀리는 몫, 동료 한 사람이 덜어 주는 몫, 놓칠 때마다 상대가 지치는 몫
-  pay: { hitrun: 45000, drunk: 38000, snatch: 32000, quarrel: 14000 }, escort: 12000,
 };
 const NAMES = {
   hitrun: ['뺑소니 차량 도주 중', '사람을 치고 달아난 차를 세우세요'], drunk: ['음주 운전 의심 차량', '비틀거리며 달리는 차를 세우세요'],
@@ -223,11 +223,11 @@ export function create(c, D) {
   function tailEnd(t) { tails.splice(tails.indexOf(t), 1); t.m.remove(); for (const q of t.cops) q.remove(); t.run.release({ siren: false }); }
   function* escort(j) {
     release(j); const p = me(), base = dispatch.nearest?.('police', p.x, p.z, 60000); if (!base) return finish(j, 0);
-    j.haul = true; show(j, `${base.name}로 데려가세요`, base.x, base.z); let still = 0;
+    j.haul = true; const far = dist(base.x, base.z); show(j, `${base.name}로 데려가세요`, base.x, base.z); let still = 0;
     for (;;) { const C = st.car, d = hypot(C.pos.x - base.x, C.pos.z - base.z); if (!mine()) return D.lost('용의자를 다른 순찰차에 넘겼습니다'); still = d < 60 && st.mode === 'drive' && abs(C.speed) < 1 ? still + j.dt : 0; if (still > 1.2) break; yield; }
-    return finish(j, RULE.escort);
+    return finish(j, 0, far);
   }
-  function finish(j, tip) { const kind = j.kind; quit(); D.done({ base: RULE.pay[kind], xp: 260, tip, text: `🚓 ${title(kind)} 해결` }); }
+  function finish(j, tip, far = 0) { const kind = j.kind; quit(); D.done({ base: worth('police', SEC[kind]() + SEC.escort(far)), xp: 260, tip, text: `🚓 ${title(kind)} 해결` }); }
 
   // ---- 날치기 ----
   function* snatch(j) {
@@ -256,7 +256,7 @@ export function create(c, D) {
       const [a, b] = two; D.say('한 사람이 상대를 밀치고 달아납니다'); a.act(null); b.act(null); a.n.d?.acts?.start?.('hit'); b.n.d?.acts?.start?.('hit'); yield* wait(j, .5); return yield* arrest(j, a);
     }
     for (const m of two) { m.act(null); m.face([st.pos.x, st.pos.z]); m.n.d?.acts?.start?.('bow', { side: 'R' }); } yield* wait(j, 2);
-    two.forEach((m, i) => { const s = i ? 1 : -1; m.go(at.x + at.dx * s * 14, at.z + at.dz * s * 14, { speed: 1.4 }); j.all = j.all.filter(x => x !== m); leavers.push({ m, t: 0 }); }); yield* wait(j, .5); finish(j, calm > 1 ? 3000 : 0);
+    two.forEach((m, i) => { const s = i ? 1 : -1; m.go(at.x + at.dx * s * 14, at.z + at.dz * s * 14, { speed: 1.4 }); j.all = j.all.filter(x => x !== m); leavers.push({ m, t: 0 }); }); yield* wait(j, .5); finish(j, calm > 1 ? 800 : 0);
   }
   const tr = s => globalThis.__i18n?.tr?.(s) ?? s, esc = s => tr(s).replace(/[&<>]/g, x => `&#${x.charCodeAt(0)};`);
 

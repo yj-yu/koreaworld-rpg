@@ -6,7 +6,7 @@
 //     평택지제 snapped to the real Jije station; a hall whose footprint a regional hero landmark reaches carries its id (r[14]): 부산역, 대전역
 //  2. buildHalls 천안아산: a solid collider (no walk-under) topped at ground + elev - UNDER_GAP, nothing drawn above the pier caps (rails - 3 m)
 //  3. forecourt stops at 평택: taxi pole and bus shelter bench outside the footprint, inside the forecourt band; none at 강릉
-//  4. block-yards at Pyeongtaek: stalls inside the 평택 forecourt band without the station-halls circles, none with them (exOf 4th source)
+//  4. block-yards at Pyeongtaek: no stalls on the real 평택 forecourt, plus a paved control with and without station-halls circles
 //  5. shot rules from public/app-ext/shot.js: shotView (a wall within SHOT_VIEW m ahead counts, facing away does not) and the V77 move-out
 //     to a spot with a clear view; shotDeck on the drawn viaduct at Cheonan-Asan (railways.js at the real rw tiles), move-out off the deck
 // Run: node tests/regional-station-halls-v77.mjs
@@ -122,9 +122,26 @@ const band = (r, pad = 0) => { const f = front(r), D = Math.min(30, Math.max(...
   const blds = nb.flatMap(n => n.coll.filter(b => !b.bx && !b.tank && !b.ledge).flatMap(b => cc.quads(b))), roads = nb.flatMap(n => n.roads);
   const rd = sp.run(sp.roadIndex(roads, 9, undefined, 0.3)), bAt = sp.gridIndex(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
   const PARKS = BY.parksOf((await import('../public/props/small-parks-data.js')).SMALL_PARKS);
-  const inBand = ex => { let n = 0, all = 0; for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) { const k = (TX + ox) + ',' + (TZ + oz), cc2 = built.get(k); BY.place({ tx: TX + ox, tz: TZ + oz, coll: cc2.coll, bAt, rd, H: () => 0, cover, ex, roads, parks: PARKS }); for (const s of BY.placeSteps.last.stalls) { all++; if (pipA(s.x, s.z, B)) n++; } } return [n, all]; };
-  const [n0, a0] = inBand(EX), [n1, a1] = inBand(EX2);
-  console.log(`[info] Pyeongtaek block-yards: stalls on the 평택 forecourt ${n0} (of ${a0} in 9 chunks) without the hall circles, ${n1} (of ${a1}) with them`);
+  const inBand = (ex, surface) => {
+    let n = 0, all = 0;
+    for (const { tx, tz, coll } of nb) {
+      BY.place({ tx, tz, coll, bAt, rd, H: () => 0, cover: surface, ex, roads, parks: PARKS });
+      for (const s of BY.placeSteps.last.stalls) {
+        all++;
+        if (pipA(s.x, s.z, B)) n++;
+      }
+    }
+    return [n, all];
+  };
+  const [actual, elsewhere] = inBand(EX2, cover);
+  assert.equal(actual, 0, 'the real station forecourt stays clear');
+  assert.ok(elsewhere > 0, 'block-yards elsewhere stays on the real map');
+
+  // The ground raster can rule out parking before the station exclusion runs.
+  // Keep the real buildings, roads and parks, and pave just the forecourt for the control.
+  const paved = (x, z) => pipA(x, z, B) ? 0 : cover(x, z);
+  const [n0, a0] = inBand(EX, paved), [n1, a1] = inBand(EX2, paved);
+  console.log(`[info] Pyeongtaek block-yards: stalls on the paved 평택 forecourt ${n0} (of ${a0} in 9 chunks) without the hall circles, ${n1} (of ${a1}) with them`);
   assert.ok(n0 > 0 && n1 === 0, 'block-yards keeps off the station forecourt');
   assert.ok(a1 > 0, 'block-yards elsewhere stays');
   console.log('[PASS] 4. block-yards off the Pyeongtaek forecourt');

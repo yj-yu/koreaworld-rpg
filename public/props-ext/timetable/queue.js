@@ -10,16 +10,51 @@ export function createQueue() {
   return {
     get waiting() { return held.length; },
     reset() { last = NaN; wait = 0; held = []; sent.clear(); },
+    // A pass points to one specific run, not a persistent piece of track.
+    // Keep its timetable identity and original deadline through a rebuild,
+    // without pinning the old geometry while the next district loads.
+    detach() {
+      for (const slot of held) {
+        const { train, t } = slot[0];
+        slot[0] = { train, t };
+      }
+    },
+    // Match a waiting train to the closest occurrence on the new tracks.
+    // listPasses treats times less than 12 minutes apart as one passage.
+    rebind(list) {
+      if (!held.length) return;
+      const used = new Set();
+      held = held.filter(slot => {
+        const old = slot[0];
+        let best = null, delta = 12;
+        for (const p of list) {
+          if (p.train !== old.train || used.has(p)) continue;
+          const d = Math.abs(old.t - p.t);
+          if (d < delta) { best = p; delta = d; }
+        }
+        if (!best) return false;
+        used.add(best);
+        slot[0] = best;
+        slot[2] = true;
+        return true;
+      });
+    },
     /** 다음에 내보낼 열차 또는 null. list는 오늘 다니는 열차(시각 순), min 지금 분, free 선로가 비었는지(p) */
     next(dt, list, { min, rate, fast, jumped, lead, rnd = 0.5, free = () => true }) {
       wait = Math.max(0, wait - dt);
       const from = last, go = p => p.t + (p.late || 0) - lead(p) * rate / 60; last = min;
-      if (jumped || !(min >= from) || min - from > 30) { held = []; sent.clear(); return null; }
-      for (const p of list) { const g = go(p); if (g > from && g <= min && !(Math.abs((sent.get(p.train) ?? -1e9) - p.t) < 30)) { held.push([p, g]); } }
+      if (jumped || !(min >= from) || min - from > 30) { held = []; wait = 0; sent.clear(); return null; }
+      for (const p of list) {
+        if (p.t + (p.late || 0) <= from) continue; // lead and rate are nonnegative
+        const g = go(p);
+        if (g > from && g <= min && Math.abs((sent.get(p.train) ?? -1e9) - p.t) >= 30 &&
+            !held.some(slot => slot[0] === p)) held.push([p, g]);
+      }
       // 빠른 시계에서는 오래 붙들지 않는다: 그 사이 시각표가 먼저 지나간다
-      const keep = fast ? HOLD * rate / 10 : HOLD; held = held.filter(([, g]) => min - g < keep);
+      const keep = fast ? HOLD * rate / 10 : HOLD; if (held.length) held = held.filter(([, g]) => min - g < keep);
       if (fast && wait > 0) return null;
-      const i = held.findIndex(([p]) => free(p)); if (i < 0) return null;
+      // A replacement track can have a shorter approach. Never depart early.
+      const i = held.findIndex(([p, , rebound]) => (!rebound || go(p) <= min) && free(p)); if (i < 0) return null;
       const [p] = held.splice(i, 1)[0]; sent.set(p.train, p.t); if (sent.size > 60) sent.delete(sent.keys().next().value);
       if (fast) { held = []; wait = Math.max(SHORTEST, Math.min(LONGEST, 3600 / Math.max(1, perHour(list, min)) / Math.sqrt(rate) * (.5 + rnd))); }
       return p;

@@ -8,6 +8,14 @@ export function createObstacleGrid() {
   let used = 0, count = 0;
   const bucket = (x, z) => ((x & 127) << 7) | (z & 127);
 
+  // A car looks at up to seven consecutive cells per row. One bit per z
+  // modulo 32 lets it skip empty cells. Aliases still go through at().
+  const rows = new Uint32Array(128);
+  function occupied(x, z, width) {
+    const bits = rows[x & 127];
+    return ((bits >>> z) | (bits << -z)) & ((1 << width) - 1);
+  }
+
   function at(x, z) {
     // Unrelated cells 1,280 m apart can share a bucket. Compare both coordinates.
     for (let cell = heads[bucket(x, z)]; cell; cell = cell.next) {
@@ -22,6 +30,7 @@ export function createObstacleGrid() {
       const cell = cells[used++] ??= { items: [] };
       cell.x = i; cell.z = j; cell.next = heads[key];
       heads[key] = cell;
+      rows[i & 127] |= 1 << j;
       items = cell.items;
     }
     return items;
@@ -67,13 +76,18 @@ export function createObstacleGrid() {
   }
 
   function clear() {
+    rows.fill(0);
     for (let i = 0; i < used; i++) {
       const cell = cells[i];
       heads[bucket(cell.x, cell.z)] = undefined;
-      cell.items.length = 0;
+      // Most occupied cells hold just one or two obstacles. Pop them so V8 can reuse
+      // the small backing array on the next tick. Release unusually dense lists.
+      const items = cell.items;
+      if (items.length > 8) items.length = 0;
+      else while (items.length) items.pop();
     }
     used = count = 0;
   }
 
-  return { add, at, clear, visit, walkers };
+  return { add, at, clear, visit, walkers, occupied };
 }

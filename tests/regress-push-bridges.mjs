@@ -22,16 +22,32 @@ for (const [id,bridge] of HAN_BRIDGE_PROFILES.entries()) {
     continue;
   }
   if (id === 8) {
-    // Mapo slopes from 21.77 m at station 600 to 21.66 m at 750.
-    // Check the fitted line independently, including the midpoint. Packed
-    // direction cosines introduce a sub-millimetre projection error.
+    // Survey controls independent of the production edge and grade lookup.
+    // Distances are from the curved axis. A zero lateral tolerance lets us
+    // probe both sides of each edge despite the packed projection rounding.
     assert.equal(s,675);
-    for (const station of [637.5,s,712.5]) {
-      const l = offsetAt(bridge.curve,station);
-      const top = bridgeSurfaceAt(bridge.x1 + station*bridge.ux - l*bridge.uz,
-        bridge.z1 + station*bridge.uz + l*bridge.ux,0);
-      const expected = 21.77 - .11 * (station - 600) / 150;
-      assert.ok(Math.abs(top-expected) < .001, 'Mapo upper deck at '+station);
+    // Station, top, left/right inner edges, left/right outer edges (metres).
+    for (const [station,expected,li,ri,lo,ro] of [
+      [300, 20.5256, 2.86, 3.12, 24.30, 24.93],
+      [570, 21.61, 2.90, 3.23, 26.40, 24.71],
+      [637.5, 21.40925, 3.11, 3.285, 24.595, 24.765],
+      [s, 21.2526, 3.11, 3.26, 24.59, 24.74],
+      [712.5, 21.14395, 3.10, 3.29, 24.58, 24.77],
+      [1000, 20.7857, 2.70, 3.14, 24.48, 27.08],
+    ]) {
+      const centre = offsetAt(bridge.curve,station);
+      const sample = lateral => bridgeSurfaceAt(
+        bridge.x1 + station*bridge.ux - (centre+lateral)*bridge.uz,
+        bridge.z1 + station*bridge.uz + (centre+lateral)*bridge.ux,0);
+      assert.equal(sample(0),null,'Mapo open median at '+station);
+      for (const [side,inner,outer] of [[-1,li,lo],[1,ri,ro]]) {
+        assert.equal(sample(side*(inner-.04)),null,'Mapo inside median at '+station);
+        assert.equal(sample(side*(outer+.04)),null,'Mapo beyond parapet at '+station);
+        for (const distance of [inner+.04,10,outer-.04]) {
+          const top = sample(side*distance);
+          assert.ok(Math.abs(top-expected) < .001, 'Mapo deck at '+station+' offset '+side*distance+' got '+top);
+        }
+      }
     }
     continue;
   }

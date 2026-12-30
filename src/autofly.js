@@ -28,6 +28,10 @@ export function createAutoFly(coll, heightAt) {
     let t = hAt(x, z);
     // Infinity also finds buildings with a cut interior, which 1e5 skips.
     for (const y of [1e5, Infinity]) { const r = coll?.roofAt?.(x, z, y); if (Number.isFinite(r) && r > t) t = r; }
+    // The bounding box of a rotated hall can cover the open plaza. On
+    // the final descent only, use the actual ground footprints. Keep the
+    // roofs above and the padded clearance along the whole flight.
+    if (!pad && dest.apron && dest.x === x && dest.z === z && coll?.hits?.(dest,.36,null) === false) return t;
     for (const b of few) if (b.top > t && x > b.x0 - pad && x < b.x1 + pad && z > b.z0 - pad && z < b.z1 + pad) t = b.top;
     return t;
   };
@@ -252,7 +256,11 @@ export function createFlightStep(st, velVec, coll, heightAt, coverAt, surfaceAt,
     }
     const wet = frame.wet = coverAt(P.x, P.z) === 3;
     const rf = nearSkyline ? coll.roofAt(P.x, P.z, pY, .4) : -1e9;
-    const g = Mx(g0, wet ? 3.55 : g0, rf), hv0 = Mh(v.x, v.z), landing = upd < 0 && hv0 < 14 && manual && !wet;
+    // The water below is where the swimmer finds it (public/swim/swim.js waterAt): the Han at 3.55 m over its bed, the sea, a lake or
+    // another river where the ground height says. Every water used to be the Han: over the sea the suit could not come lower than
+    // 4.5 m, rose 3 m in one frame at the waterline and trailed its spray through the air. Until that module is in, the Han's level.
+    const sw = wet && globalThis.__game?.swim, wl = !wet ? g0 : sw?.waterAt ? sw.waterAt(P.x, P.z)?.S ?? g0 : 3.55;
+    const g = Mx(g0, wl, rf), hv0 = Mh(v.x, v.z), landing = upd < 0 && hv0 < 14 && manual && !wet;
     // Kept down on the water for a moment, the suit goes in.
     dip = wet && manual && upd < 0 && hv0 < 14 && P.y < g + 1.05 ? dip + dt : 0;
     if (dip > .8) { dip = 0; frame.touch = 3; frame.run = hv0; frame.land = 0; P.y = g; frame.h = 0; return frame; }

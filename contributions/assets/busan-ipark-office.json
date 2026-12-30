@@ -1,0 +1,19 @@
+{
+  "id": "busan-ipark-office",
+  "kind": "landmark",
+  "name": "Haeundae I Park Office (해운대 아이파크 업무동)",
+  "files": [
+    "models/heroes/busan-ipark-office.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.143114,
+    35.156757
+  ],
+  "notes": "Original geometry and generated lighting by scripts/gen-marine-city.mjs. Plans derived from OpenStreetMap contributors (ODbL). Materials, crown details and occupancy are estimates. Estimated height and cantilever. Studio Libeskind project reference and survey in audit/regional-landmarks/marine-city.md."
+}

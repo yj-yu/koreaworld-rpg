@@ -72,24 +72,30 @@ export function detect(model) {
   return streams(model).some(s=>scan(model.bin,s,false).match);
 }
 const files = dir => fs.readdirSync(dir).filter(f=>f.endsWith('.glb'));
-function build() {
+async function build() {
   const dir = path.join(root,'dist/models/heroes');
   if (!fs.existsSync(dir)) return;
-  let marked=0, total=0;
+  const { deliveryHeroes, packHeroVertices } = await import('./lib/pack-hero-vertices.mjs');
+  let marked=0, total=0, saved=0;
   for (const f of files(dir)) {
     const target=path.join(dir,f), raw=fs.readFileSync(target), model=unpack(raw);
     total++;
     if (!mark(model)) continue;
     if (!detect(model)) throw Error('Mesh mark failed: '+f);
-    fs.writeFileSync(target,raw);
+    // Pack selected web copies only, after the original mesh has its mark.
+    const out = deliveryHeroes.has(f) ? await packHeroVertices(raw) : raw;
+    if (out !== raw && !detect(unpack(out))) throw Error('Lost mesh mark: '+f);
+    saved += raw.length - out.length;
+    fs.writeFileSync(target,out);
     marked++;
   }
   console.log('KO-OP mesh mark',marked,'of',total);
+  if (saved) console.log('Landmark vertex bytes saved',saved);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg=process.argv[2];
-  if (arg==='--build') build();
+  if (arg==='--build') await build();
   else if (arg) {
     const model=unpack(fs.readFileSync(arg));
     const digest=hash(model.bin);

@@ -22,8 +22,8 @@ const WEED = [.028, .02, .026];
 const KELP = [.075, .062, .018];
 const GLASS = [.04, .06, .075];
 
-/** Collects corners: P places, C colours, K kind, what it does, height of the hip or number of the man */
-function builder(kind) {
+/** Also used by ice-fishing-shapes.js. Collects corners: P places, C colours, K kind, what it does, height of the hip or number of the man */
+export function builder(kind) {
   const P = [];
   const C = [];
   const K = [];
@@ -103,7 +103,7 @@ function builder(kind) {
     draw();
     act = [STILL, 0, 0];
   };
-  return { P, C, K, box, beam, heap, hull, man, as, quad };
+  return { P, C, K, box, beam, heap, hull, man, as, quad, tri };
 }
 
 /** Oysters: the raft with its winch, and the boat that tows it alongside */

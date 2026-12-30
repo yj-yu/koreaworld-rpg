@@ -3,12 +3,13 @@
 // public/props/beach-keep.js (points the concrete sea walls stay away from, the dry sand), then replaces the circles named NOTE in
 // public/data/landmark-tree-clear.json.
 //   sand: the mapped beach and 24 m of sea bed in front of it, dry: the beach itself, land: the mapped coast round it
-//   Hyeopjae is mapped as a point only: its inland edge was drawn by eye and is estimated, its water line is the mapped coast
+//   Lines and colours of Hyeopjae, Hamdeok, Woljeong and Jungmun are corrected from satellite pictures: scripts/lib/beach-outlines.mjs
 //   TONE: colour of the sand, sorted by eye from aerial pictures (estimated)
-// Run: node scripts/bake-beaches.mjs [--check]
+// Run: node scripts/bake-beaches.mjs [--check]. Without the raw file (it is not in the repository) only the corrections are written into the outputs
 import fs from 'node:fs';
 import path from 'node:path';
 import { clearCircles, inside, segD } from './lib/clear-circles.mjs';
+import { FIXES, corrected } from './lib/beach-outlines.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/osm/jeju-beaches.json');
 const OUT = path.join(ROOT, 'public/props/beaches-data.js'), KEEP = path.join(ROOT, 'public/props/beach-keep.js'), CHECK = process.argv.includes('--check');
@@ -24,29 +25,44 @@ const TONE = [
 ];
 const STEP = 10, SPACE = 28, KEEP_R = 26;
 
-if (!fs.existsSync(RAW)) { console.log('[beaches] raw/osm/jeju-beaches.json missing (skipped)'); process.exit(0); }
-const J = JSON.parse(fs.readFileSync(RAW, 'utf8')), O = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).origin;
+const HAVE = fs.existsSync(RAW), J = HAVE ? JSON.parse(fs.readFileSync(RAW, 'utf8')) : { sites: [] }, O = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).origin;
 const r1 = v => Math.round(v * 10) / 10, rows = [], keep = [], dry = [], circles = [];
+// Water side and trees of one ring of dry sand
+const keepOff = (R, L0) => {
+  for (let i = 0; i < R.length; i++) {
+    const a = R[i], b = R[(i + 1) % R.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / STEP));
+    for (let k = 0; k < n; k++) {
+      const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n;
+      // Only the side that meets the water needs keeping
+      if (!L0.some(L => L.some((p, j) => segD(x, z, p, L[(j + 1) % L.length]) < 12) || !inside(L, x, z))) continue;
+      if (!keep.some(q => Math.hypot(q[0] - x, q[1] - z) < SPACE)) keep.push([Math.round(x), Math.round(z), KEEP_R]);
+    }
+  }
+};
+const clearOf = R => { for (const [x, z, r] of clearCircles(R)) circles.push([+(O.lat - z / O.kz).toFixed(6), +(O.lon + x / O.kx).toFixed(6), Math.round(r), NOTE]); };
 for (const s of J.sites) {
   const t = TONE.find(q => Math.hypot(q[1] - s.lat, q[2] - s.lon) < 0.004);
   if (!t) throw Error('no tone for ' + s.name + ' ' + s.lat + ',' + s.lon);
   const c = [Math.round((s.lon - O.lon) * O.kx), Math.round(-(s.lat - O.lat) * O.kz)], loc = L => L.map(R => R.flatMap(([x, z]) => [r1(x - c[0]), r1(z - c[1])]));
   rows.push([t[0], c, t[3], t[4], loc(s.sand), loc(s.land), loc(s.rocks), [s.box[0] - c[0], s.box[1] - c[1], s.box[2] - c[0], s.box[3] - c[1]].map(r1)]);
   dry.push(...s.dry.map(R => R.flat().map(Math.round)));
-  for (const R of t[0] === 'hyeongje' ? s.land : s.dry) for (const [x, z, r] of clearCircles(R)) circles.push([+(O.lat - z / O.kz).toFixed(6), +(O.lon + x / O.kx).toFixed(6), Math.round(r), NOTE]);
-  for (const R of s.dry) for (let i = 0; i < R.length; i++) {
-    const a = R[i], b = R[(i + 1) % R.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / STEP));
-    for (let k = 0; k < n; k++) {
-      const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n;
-      // Only the side that meets the water needs keeping
-      if (!s.land.some(L => L.some((p, j) => segD(x, z, p, L[(j + 1) % L.length]) < 12) || !inside(L, x, z))) continue;
-      if (!keep.some(q => Math.hypot(q[0] - x, q[1] - z) < SPACE)) keep.push([Math.round(x), Math.round(z), KEEP_R]);
-    }
-  }
+  for (const R of t[0] === 'hyeongje' ? s.land : s.dry) clearOf(R);
+  for (const R of s.dry) keepOff(R, s.land);
 }
-const src = 'scripts/bake-beaches.mjs output (do not edit by hand). Shapes OSM (ODbL); tones and the inland edge of Hyeopjae estimated.';
+if (!HAVE) {
+  const { BEACHES } = await import('../public/props/beaches-data.js'), K = await import('../public/props/beach-keep.js');
+  rows.push(...BEACHES); keep.push(...K.BEACH_KEEP); dry.push(...K.BEACH_SAND); circles.push(...JSON.parse(fs.readFileSync(CLEAR, 'utf8')).circles.filter(q => q[3] === NOTE));
+}
+rows.forEach((r, i) => { rows[i] = corrected(r); });
+// More dry sand than the map has
+for (const [id, F] of Object.entries(FIXES)) for (const R of F.dry || []) {
+  const r = rows.find(q => q[0] === id), pairs = L => L.reduce((o, v, i) => i % 2 ? o : [...o, [v + r[1][0], L[i + 1] + r[1][1]]], []), P = pairs(R), flat = P.flat().map(Math.round);
+  if (dry.some(q => q.join() === flat.join())) continue;
+  dry.push(flat); clearOf(P); keepOff(P, r[5].map(pairs));
+}
+const src = 'scripts/bake-beaches.mjs output (do not edit by hand). Shapes OSM (ODbL); tones estimated, four beaches corrected from Sentinel-2.';
 const files = [[OUT, `// ${src}
-// BEACHES [id, centre [x, z], sand tone, basalt shore, sand rings, land rings, rock rings, box [x0, z0, x1, z1]]; rings are [x, z, ...] from the centre (0.1 m)
+// BEACHES [id, centre [x, z], sand tone, basalt shore, sand rings, land rings, rock rings, box [x0, z0, x1, z1], { tone: colour of the sand, low: height of each rock ring }]; rings are [x, z, ...] from the centre (0.1 m)
 export const BEACHES = [
 ${rows.map(r => JSON.stringify(r)).join(',\n')},
 ];

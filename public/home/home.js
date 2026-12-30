@@ -1,5 +1,7 @@
 import { loadRoom } from '../ui/room-transition.js';
+import { roomShaders } from '../lib/room-shaders.js';
 import { logSpend } from '../lib/spend-log.js';
+import { friends, homeId, homeOf, homeSpot, open as openPlace } from '../online/place.js';
 // 우리 집 3D 실내 (Vite 번들 밖 모듈). 폰 🏠 집 앱으로 계약한 건물 안, 실제 층 높이에 아파트 한 채를 만들어 걸어 다니고 가구를 쓴다.
 //   평면: 수도권 아파트에 흔한 전용 84㎡ 안팎 3베이 판상형을 단순화한 예시(추정). 남향 거실과 발코니, 북쪽 주방, 현관 단차, 욕실, 안방, 작은방, 서재.
 //     층고(바닥에서 천장) 2.35m, 층간 2.9m, 방문 폭 0.92~1.16m, 높이 2.05m, 강마루 판 0.19 x 1.2m 같은 치수는 국내 공동주택 일반값이며 특정 단지의 실측이 아니다.
@@ -910,6 +912,7 @@ export async function createHome(G) {
   if (G.home) return G.home;
   const THREE = G.THREE, st = G.st;
   const evNight = async pl => {
+    if (cur?.visit) return;                      // a night at a friend's does not charge the car parked at one's own home
     const o = homeEvCharge(st.car, pl); if (!o) return;
     const q = await G.ensureQuests?.().catch(() => null), tr = s => globalThis.__i18n?.tr?.(s) ?? s;
     const ok = !q?.addWon || ((q.stats?.().won ?? Infinity) >= o.w && q.addWon(-o.w) !== false);
@@ -1166,7 +1169,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   const ind = IU.indoorUi({ D, cls: 'hm-in', id: 'hm-ui', active: () => !!cur, isBusy: () => !!menuActs, toast: m => G.toast?.(m), noOut: T.ui.noOut });
   const lightState = () => ind.el.querySelector('[data-u="1"]')?.setAttribute('aria-pressed', String(cur.lightsOn));
   function drawUi() {
-    ind.draw(cur ? fill(T.ui.here, { f: cur.pl.fl }) : '', [['x', T.ui.out, () => exit()], ['', T.ui.lights, () => cur && (setLights(!cur.lightsOn), envMap())], ['', T.ui.dress, () => G.avatar?.toggleWardrobe?.(true)], ['', T.ui.phone, () => { for (const t of ['keydown', 'keyup']) D.body.dispatchEvent(new KeyboardEvent(t, { code: 'KeyI', key: 'i', bubbles: true })); }]]);
+    ind.draw(cur?.visit ? fill(tr('{n}님 집'), { n: cur.visit.name }) : cur ? fill(T.ui.here, { f: cur.pl.fl }) : '', [['x', T.ui.out, () => exit()], ['', T.ui.lights, () => cur && (setLights(!cur.lightsOn), envMap())], ['', T.ui.dress, () => G.avatar?.toggleWardrobe?.(true)], ['', T.ui.phone, () => { for (const t of ['keydown', 'keyup']) D.body.dispatchEvent(new KeyboardEvent(t, { code: 'KeyI', key: 'i', bubbles: true })); }]]);
     ind.el.querySelector('b').textContent = ind.el.querySelector('b').textContent.replace(/^🏠\s*/, '');
     const tools = [
       ['나가기', 'M10 4H4v16h6 M14 7l5 5-5 5 M19 12H8'],
@@ -1241,15 +1244,18 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   }
   async function enter0(opts = {}) {
     if (cur) return true;
-    const ph = ldJ('seoulworld-rpg.phone.v1', {}), h = ph.home; if (!h) { G.toast?.(T.noHome); return false; }
+    const ph = ldJ('seoulworld-rpg.phone.v1', {}), h = ph.home, visit = opts.visit; if (!h && !visit) { G.toast?.(T.noHome); return false; }
     if (st.mode !== 'walk') G.setMode?.('walk');
     const lsv = ldJ('seoulworld-rpg.life.v1', {}), room = lsv.room || {};
-    const pl = placeHome(h); if (opts.type) pl.type = opts.type;
+    // A friend's home (online/place.js): the id says how it is laid out and furnished, the spot on the map where it stands
+    const V = visit && homeOf(visit.id, Object.keys(ITEMS)), spot = visit && homeSpot(visit.x, visit.z); if (visit && !V) return false;
+    const pl = V ? { type: V.type, fl: V.storey, floors: V.storey, cx: spot.x, cz: spot.z, fy: G.heightAt(spot.x, spot.z) + (V.storey - 1) * FLOOR_H + (V.storey > 1 ? .1 : .35), out: { x: st.pos.x, z: st.pos.z } } : placeHome(h); if (opts.type) pl.type = opts.type;
+    const look = V || { items: (room.it || []).map(o => o[0]), wall: room.w || 0, floor: room.f || 0 };
     const dress = fabrics(pl.type);
-    // The family is welcome but not needed. From here to the end nothing waits, so the room is either open or not there.
+    // The family is welcome but not needed. The last wait is for the shaders below: after it the room is either open or not there.
     await Promise.all([new Promise(r => setTimeout(r, 480)), Promise.race([BODYP, new Promise(r => setTimeout(r, 4000))])]);
     if (opts.live && !opts.live()) return false;
-    const built = build({ type: pl.type, items: (room.it || []).map(o => o[0]), wall: room.w || 0, floor: room.f || 0 });
+    const built = build({ type: pl.type, items: look.items, wall: LU.walls[look.wall] ? look.wall : 0, floor: LU.floors[look.floor] ? look.floor : 0 });
     const scene = new THREE.Scene(), O = new THREE.Vector3(pl.cx, pl.fy, pl.cz);
     built.group.position.copy(O); scene.add(built.group); built.group.updateMatrixWorld(true);
     // 조명: 천장 등(점광원), 창으로 드는 해(그림자), 하늘빛(반구광)
@@ -1259,21 +1265,32 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 0.5, far: 60 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
     sun.target.position.copy(O); scene.add(sun, sun.target);
     const hemi = new THREE.HemisphereLight('#f1f5fb', '#e4ddd4', 0); scene.add(hemi);
+    // The street is still drawn behind the loading screen. First the shaders of the light bake in envMap(), then those of the room it lights.
+    // An empty bake of the same size stands in for the real one, which changes nothing but the numbers.
+    const pm = new THREE.PMREMGenerator(R), stand = await (async () => {
+      const quit = () => !!opts.live && !opts.live(), person = G.scene.children.find(o => o.name === 'player');
+      await roomShaders(R, scene, G.camera, { T: THREE, into: 'srgb-linear', people: false, quit });
+      const empty = R.isWebGLRenderer ? pm.fromScene(new THREE.Scene(), 0, .1, 40, { size: 128 }) : null; scene.environment = empty?.texture || null;
+      await roomShaders(R, scene, G.camera, { guests: [person], quit }); scene.environment = null; return empty;
+    })().catch(e => { console.warn('[home] shaders', e); }); pm.dispose(); stand?.dispose();
+    if (opts.live && !opts.live() || cur || st.mode !== 'walk') { scene.traverse(o => { o.geometry?.dispose?.(); if (o.material && !Object.values(MATS).includes(o.material)) o.material.dispose?.(); }); sun.shadow.map?.dispose(); return false; }
     const tvS = screenTex('tv'), pcS = screenTex('pc'); scr.tv = tvS; scr.pc = pcS;
     const scrM = built.group.getObjectByName('home-screen'), monM = built.group.getObjectByName('home-monitor');
     const ent = { x: st.pos.x, y: st.pos.y, z: st.pos.z };
-    cur = { pl, built, scene, O, pls, sun, hemi, ent, lightsOn: null, tod: null, act: null, lx: built.entry.x, lz: built.entry.z, yaw: PI, scrM, monM, tvS, pcS, steam: null, cat: null, fish: null, meal: false, t: 0 };
+    cur = { pl, visit, built, scene, O, pls, sun, hemi, ent, lightsOn: null, tod: null, act: null, lx: built.entry.x, lz: built.entry.z, yaw: PI, scrM, monM, tvS, pcS, steam: null, cat: null, fish: null, meal: false, t: 0 };
     const layout = built.cloth;
     dress?.(() => cur?.built.cloth === layout && cur.built);
     cur.yaw = built.entry.yaw; // 현관에서 집 안(남쪽)을 봄
-    makeSteam(); makeCritters(); makeFamily(ph.fam, low);
+    makeSteam(); makeCritters(); makeFamily(visit ? null : ph.fam, low);
     setLights(null); envMap();
     st.pos.set(O.x + cur.lx, O.y, O.z + cur.lz); st.yaw = 0; st.camYaw = PI; st.camPitch = 0.3; cur.camDist0 = st.camDist; st.camDist = 2.2;
     st.home = api; st.seat = control; G.velVec?.set(0, 0, 0);
+    const at = visit ? spot : homeSpot(O.x, O.z);
+    cur.company = openPlace({ id: visit?.id || homeId({ type: pl.type, wall: look.wall, floor: look.floor, storey: pl.fl, items: look.items, name: h.name }, Object.keys(ITEMS)), scene, o: O, at });
     R.render = render;
     D.body.classList.add('hm-in'); drawUi();
     D.getElementById('mini')?.setAttribute('aria-label', tr('위치와 이동 정보'));
-    setTimeout(() => { if (cur?.built !== built) return; (globalThis.__koopSfx?.cue?.('home_door', .5, undefined, undefined, { own: true }) || tone([[660, 0, 0.12, 'sine'], [880, 0.1, 0.16, 'sine']])); G.toast?.(fill(D.body.classList.contains('mb-touch') && T.welcome2T || T.welcome2, { f: pl.fl, k: tr(T.kinds[pl.type]) })); }, 150);
+    setTimeout(() => { if (cur?.built !== built) return; (globalThis.__koopSfx?.cue?.('home_door', .5, undefined, undefined, { own: true }) || tone([[660, 0, 0.12, 'sine'], [880, 0.1, 0.16, 'sine']])); G.toast?.(visit ? fill(tr('{n}님 집에 놀러 왔어요'), { n: visit.name }) : fill(D.body.classList.contains('mb-touch') && T.welcome2T || T.welcome2, { f: pl.fl, k: tr(T.kinds[pl.type]) })); }, 150);
     G.ui?.addBusy && !api._busy && (api._busy = 1, G.ui.addBusy(() => !!menuActs));
     void opts; return true;
   }
@@ -1397,6 +1414,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const c = cur; if (!c?.fam?.length) return;
     const seats = c.built.spots.filter(sp => sp.seat), kitchen = c.built.spots.filter(sp => /^(fridge|sink|stove)/.test(sp.id));
     for (const f of c.fam) {
+      if (f.q.held) { if (f.mode === 'walk') { f.mode = 'stand'; f.goal = null; f.wait = 2; } poseFamily(f); continue; } // hit, or on the floor: npc/room-reacts.js
       if (f.mode === 'walk') {
         const g = f.goal; if (!g.pts) { poseFamily(f); continue; }
         const last = g.k >= g.pts.length - 1, T = g.pts[min(g.k, g.pts.length - 1)], dx = T[0] - f.x, dz = T[1] - f.z, d = hypot(dx, dz);
@@ -1476,6 +1494,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     if (c.act?.book) endAct(false);
     const seat = sp.seat, lie = sp.lie, stand = sp.stand;
     const startPose = (pose, at, dur, opt2 = {}) => {
+      if (/sit|lie/.test(pose) && friends().some(f => (f.sit || f.lie != null) && hypot(f.x - at.x, f.z - at.z) < .4)) { G.toast?.(tr('다른 사람이 쓰고 있는 자리예요')); return; }
       if (quiet) { dur = 0; opt2 = { fx: opt2.fx === 'sleep' ? null : opt2.fx, steam: opt2.steam }; }
       c.act = { k, pose, at, t: 0, t0: performance.now(), dur, lock: opt2.lock, done: opt2.done, fx: opt2.fx, steam: opt2.steam, label: a[1] }; if (dur) bar.classList.add('on');
       const mobile = D.body.classList.contains('mb-touch');
@@ -1621,6 +1640,9 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     return true;
   }
   // 지금 하는 활동과 집 안이라는 사실. 실제 비율 몸(public/people/player.js)만 읽어 손동작과 실내화를 정한다
+  control.walks = () => !!cur && !cur.act; // on their own feet: npc/room-reacts.js
+  let DO = {}; import(U('people/player-moves.js')).then(m => { DO = m.HOME; }, () => {});
+  control.netPose = () => { const a = cur?.act; return a && { sit: a.pose === 'sit' ? a.at.h ?? .45 : 0, lie: a.pose === 'lie' ? (a.at.h ?? .5) + .13 : null, do: DO[a.k]?.do }; }; // for friends: online/place.js
   Object.defineProperties(control, { doing: { get: () => cur?.act || null }, indoors: { get: () => !!cur } });
   function place() { // 활동 자세 자리
     const c = cur, a = c.act, at = a.at;
@@ -1709,7 +1731,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const c = cur; if (!c) return; stopAuto(); if (c.act) { const a = c.act; c.act = null; if (a.fx === 'sleep') { fade.classList.remove('on'); fade.textContent = ''; } }
     closeMenu(); bar.classList.remove('on'); bar.firstChild.style.transform = 'scaleX(0)'; upB.classList.remove('on'); try { snd?.stop(); } catch {}
     { const N = typeof G.npc === 'function' ? G.npc() : G.npc; if (N && c.fam?.length) N.guests = []; } // 가족은 집에만 있다
-    cur = null; R.render = origRender; st.home = null; if (st.seat === control) st.seat = null;
+    c.company?.(); cur = null; R.render = origRender; st.home = null; if (st.seat === control) st.seat = null;
     clearMeal(); c.scene.traverse(o => { o.geometry?.dispose?.(); if (o.material && !Object.values(MATS).includes(o.material)) o.material.dispose?.(); });
     c.sun.shadow.map?.dispose(); c.env?.dispose(); c.tvS.t.dispose(); c.pcS.t.dispose();
     for (const m of Object.values(MATS)) { if (/^(screen|monitor)$/.test(m.name)) m.map = null; }

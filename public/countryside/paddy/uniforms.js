@@ -1,6 +1,7 @@
-// The three uniforms of the ground shader (the `paddy` parts of data/shaders/streamer-shaders/terrain.0.glsl and terrain.1.glsl), 34 vectors in all, no texture.
+// The three uniforms of the ground shader (the `paddy` parts of data/shaders/streamer-shaders/terrain.0.glsl and terrain.1.glsl), 46 vectors in all, no texture.
 //   uPad[0]     first block of the map in x and z, 1: paddies on, 1: blocks beyond the map are guessed
-//   uPad[1]     share of level blocks with rice, of barley and of ryegrass beyond the map
+//   uPad[1]     share of level blocks with rice, of barley and of ryegrass beyond the map, and what ../dryfield/index.js says of the rest
+//   uPad[2]...  12 vectors with the looks of the dry fields (../dryfield/palette.js)
 //   uPadMap     SIDE by SIDE blocks round the player, 16 bits each (blocks.js)
 //   uPadLook    27 looks of 8 bytes: for each crop its eight draws and their mean: root of red, green and blue, water, rows, straw, height, clods
 // src/streamer.js makes them, all zero, which leaves every ground as it was.

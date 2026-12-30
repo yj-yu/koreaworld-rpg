@@ -2,6 +2,7 @@
 // room usable even if the new sign classifier is not in that module yet.
 import * as shopHours from '../lib/shop-hours.js';
 import { keeps } from './room-kit.js';
+export { createRoomsAhead } from './rooms-ahead.js';
 import { bank } from './rooms/bank.js';
 import { hosp } from './rooms/hosp.js';
 import { laundry } from './rooms/laundry.js';
@@ -18,12 +19,18 @@ import { pc } from './rooms/pc.js';
 import { kara } from './rooms/kara.js';
 import { rest } from './rooms/rest.js';
 import { cafe } from './rooms/cafe.js';
+import { oldRest, dabang } from './rooms/old.js';
+import { isOld } from './rooms/old-list.js';
+import { ski } from './rooms/ski.js';
+import { loadGoods } from './rooms/real-goods.js';
 // 가게 실내는 레이어 5만 그린다. 카페와 식당의 정적 가구는 입장 후에만 받아 간이 모형을 교체한다.
 // 치수,배치는 서울 일반 편의점(약 8 x 11m),동네 카페를 참고한 예시이며 특정 가게의 실제 내부가 아닙니다. 식당과 카페의 간접광만 미리 구웠고 글자는 캔버스로 그립니다.
 export const LAYER = 5;
 
 // Rooms built with room-kit.js, one file each. The others are still lists of simple parts below.
-const ROOMS = { conv, bakery, flower, book, pharm, hair, cloth, photo, bank, hosp, laundry, gym, pc, kara, rest, cafe };
+// Files a room is drawn with. Whoever opens a door waits a little for them; without them the room draws its own shapes.
+export const ready = kind => (['rest', 'cafe', 'bakery'].includes(kind) ? loadGoods() : undefined);
+const ROOMS = { conv, bakery, flower, book, pharm, hair, cloth, photo, bank, hosp, laundry, gym, pc, kara, rest, cafe, ski };
 
 // 상차림은 실제 가게 실측이 아닌 주문별 예시. 건물 밖에서는 로드하지 않는다.
 // pack당 메시 3개, 메뉴당 한 메시. 일반 접시로 그리던 손님 한 명당 280삼각형 이내.
@@ -49,7 +56,7 @@ function plateFor(id) {
 }
 
 // Illustrative fit-outs. Use the storefront, never the player's entry position.
-function fitOut(kind, sk, name, shop) {
+export function fitOut(kind, sk, name, shop) {
   let seed = 2166136261;
   const key = [sk, name, Math.round(shop?.x || 0), Math.round(shop?.z || 0)].join('|');
   for (let i = 0; i < key.length; i++) seed = Math.imul(seed ^ key.charCodeAt(i), 16777619);
@@ -401,6 +408,7 @@ function signSheet(THREE) {
 
 // opt.real: 손님과 직원을 여기서 그리지 않고 cast 목록으로 넘긴다 (거리 시민과 같은 모델로 그리는 public/interact/shop-people.js).
 // opt.board: 식당 메뉴판 [[이름, 가격], ...] (city-interact.json board, specialties와 지역 물가로 추정).
+// opt.later: the slow part is left to `steps` of the room (advance() in room-kit.js), and `dress` comes before the first picture.
 export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   const real = !!opt.real;
   // 종류별 [폭, 깊이, 바닥색, 천장색, 벽색, 기본 색1, 기본 색2]
@@ -514,7 +522,8 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     ST[5] = accent;
   }
   if (kind === 'conv') ST[5] = ['#276354', '#275978', '#9d432a'][variant];
-  const built = ROOMS[kind]?.({ THREE, name, sk, fit, variant, opt, menu });
+  const old = (kind === 'rest' || kind === 'cafe') && isOld(kind, sk, name, opt.shop, fit.seed);
+  const built = (old ? kind === 'rest' ? oldRest : dabang : ROOMS[kind])?.({ THREE, name, sk, fit, variant, opt, menu });
   if (built) { ST[0] = built.W; ST[1] = built.D; ST[5] = built.c1; }
   const W = ST[0], Dp = ST[1], H = built ? built.H : kind === 'kara' ? 2.8 : 3.2;
   // 실제 체인 상호가 같아도 그 브랜드 색과 실내 디자인(트레이드 드레스)은 흉내 내지 않고 업종 기본 색만 씁니다.
@@ -1760,7 +1769,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     m.name = 'lyric'; m.position.set(tv.x, tv.y - tv.h * .2266, tv.z + .004); m.layers.set(LAYER); g.add(m); lyric = t => { if (tv.strip(x, 640, 96, t)) map.needsUpdate = true; }; lyric(0);
   }
   sign.layers.set(LAYER); if (!built || tv) g.add(sign); else { sign.geometry.dispose(); sign.material.dispose(); tex.dispose(); }
-  const shell = built?.kit.finish(LAYER, built.art); if (shell) g.add(shell.group);
+  const shell = built?.kit.finish(LAYER, built.art, !!opt.later); if (shell) g.add(shell.group);
   // 판 하나 (캔버스 글자): 메뉴판, 원산지 표시판. 조명을 받는 재질
   const board = (w, h, cw, ch, draw, x, y, z, ry) => {
     const c = document.createElement('canvas'); c.width = cw; c.height = ch; draw(c.getContext('2d'), cw, ch);
@@ -1836,7 +1845,8 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
       g.add(mesh);
     });
   }
-  function trays(count, dish = opt.board?.[0]?.[0]) {
+  const eats = built?.eats || kind; // a food court serves like a restaurant
+  function trays(count, dish = opt.board?.[0]?.[0] || built?.dish) {
     const drink = /소주|맥주|콜라/.test(dish), riceOnly = dish === '공깃밥';
     const rows = kind === 'conv'
       ? [[0, .05, .09, .1, '#f4f1ea'], [0, .103, .092, .006, '#d62828'], [.13, .01, .02, .02, '#c8a165']]
@@ -1855,8 +1865,8 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
       let k = 0;
       for (const { x, z, yaw } of seats) {
         const bar = kind === 'cafe' && x > W / 2 - .9, sx = Math.sin(yaw), sz = Math.cos(yaw);
-        const d = kind === 'rest' ? .43 : kind === 'conv' ? .55 : bar ? .45 : .54;
-        const y = kind === 'rest' ? .75 : kind === 'conv' ? 1.025 : bar ? 1.02 : .77;
+        const d = eats === 'rest' ? .43 : kind === 'conv' ? .55 : bar ? .45 : .54;
+        const y = eats === 'rest' ? .75 : kind === 'conv' ? 1.025 : bar ? 1.02 : .77;
         const fx = x + sx * d, fz = z + sz * d;
         if (plated) mesh.setMatrixAt(k++, M.makeRotationY(yaw).setPosition(fx, y, fz));
         else for (const [u, v, r, h, col] of rows) {
@@ -1883,7 +1893,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     }
     // 로드가 늦거나 오프라인이면 같은 자리에 간이 그릇을 쓴다. 입장이나 배식은 기다리지 않는다.
     reset(new THREE.CylinderGeometry(1, 1, 1, 14), mat, rows.length);
-    const id = kind === 'rest' && !drink && !riceOnly && plateKind(dish);
+    const id = eats === 'rest' && !drink && !riceOnly && plateKind(dish);
     if (id) plateFor(id)?.then(geo => {
       if (!geo || !mesh || closed) return;
       dispose(); plated = true;
@@ -1910,7 +1920,8 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   }
   return {
     group: g, W, D: Dp, H, update, serve, trays, kind, door: [0, Dp / 2 - 0.6], counter, seats, seatTables, spots, solid, cast, c1,
-    till: built?.till, machine: built?.machine, shelves: built?.shelves, mirror: built?.kit.mirror, openFront: shell?.openFront, light: shell?.light,
+    old, till: built?.till, eats, bench: built?.bench, spare: built?.spare, desks: built?.desks, stove: built?.stove, machine: built?.machine, shelves: built?.shelves, mirror: built?.kit.mirror, get openFront() { return shell?.openFront; }, light: shell?.light,
+    steps: shell?.steps, dress: shell?.dress,
     dispose() {
       if (closed) return;
       closed = true;

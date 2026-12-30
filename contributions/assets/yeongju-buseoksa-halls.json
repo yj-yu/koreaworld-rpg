@@ -1,0 +1,19 @@
+{
+  "id": "yeongju-buseoksa-halls",
+  "kind": "landmark",
+  "name": "Buseoksa Temple halls and terraces, Yeongju (영주 부석사 전각과 축대)",
+  "files": [
+    "models/heroes/yeongju-buseoksa-halls.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.68696,
+    36.9984099
+  ],
+  "notes": "Every hall but Muryangsujeon, Anyangnu and the bell pavilion. Layout and looks from the city's aerial and ground panoramas (www.yeongju.go.kr/vr/170620busuk/tour.html) and its photo gallery (www.yeongju.go.kr/open_content/sosuseowon/page.do?mnu_uid=3349, KOGL type 1, Yeongju City), for reference only and not stored. Plans from the map outlines of the game; gate row, pagodas and terrace lines fitted from the aerial view (within 4 m). Estimated: heights, bays, stairs, shrubs."
+}

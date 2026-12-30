@@ -1,6 +1,7 @@
 // Students of the universities of Seoul (public/people/campus.js): every school can be drawn, stands where it is, and its jacket is
 // seen round its own campus, in the right weather, on the right people.
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { setNpcTemplates } from '../public/npc/core.js';
@@ -23,7 +24,7 @@ for (const s of SCHOOLS) {
 const lines = readFileSync(new URL('scripts/people/campus-colours.md', root), 'utf8').split('\n').filter(l => /^\| [a-z]+ \|.*`#/.test(l)).map(l => l.split('|').map(c => c.trim()));
 assert.deepEqual(lines.map(l => l[1]), SCHOOLS.map(s => s.id), 'campus-colours.md has one line for every school');
 for (const [i, l] of lines.entries()) { assert.equal(l[4], `\`${SCHOOLS[i].body}\``, `${l[1]}: the page and the jacket differ`); assert.match(l[6], /^<https?:/, `${l[1]}: no source`); }
-execFileSync(process.execPath, [new URL('scripts/people/campus-jackets.mjs', root).pathname, '--check'], { stdio: 'pipe' });
+execFileSync(process.execPath, [fileURLToPath(new URL('scripts/people/campus-jackets.mjs', root)), '--check'], { stdio: 'pipe' });
 
 // 2. where: all of a campus is its own, the pull ends, and far from all of them there is nobody's jacket
 for (const s of SITES) { assert.equal(pull(s, s.x, s.z), s.k); assert.ok(s.k > 0 && s.k <= 1); assert.equal(pull(s, s.x + s.r + reachOf(s) + 1, s.z), 0); assert.ok(around(s.x, s.z).some(o => o.school === s.school) || around(s.x, s.z).length === 3); }

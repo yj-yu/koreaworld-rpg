@@ -25,5 +25,8 @@ const BUILD = {
 const ids = process.argv.slice(2);
 for (const id of ids.length ? ids : Object.keys(BUILD)) {
   if (!BUILD[id]) throw Error(`unknown id ${id}`);
-  console.log(JSON.stringify(await exportLeveled(BUILD[id](), id)));
+  const levels = BUILD[id]();
+  const stats = await exportLeveled(levels, id, levels.output);
+  levels.register?.(stats);
+  console.log(JSON.stringify(stats));
 }

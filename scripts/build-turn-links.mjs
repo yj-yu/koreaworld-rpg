@@ -3,6 +3,7 @@
 // 지도 도로선은 넓은 교차로를 서로 떨어진 노드로 그려, 진입 간선 끝 노드와 꺾어 들어갈 길(반대편 분리 차로)의 시작 노드가
 // 이어지지 않은 곳이 있다(서울대입구 14767, 종로3가 169, 신촌 9500). 연결선은 진입 간선 끝 노드에서 측량 좌회전 링크가 닿는
 // 간선의 시작 노드까지 두 기존 노드를 그대로 쓰므로(4 m 칸 일치) 기존 간선을 자르지 않는다. 모양은 두 방향을 잇는 곡선(추정).
+// 그 뒤에는 끊긴 큰길을 그려진 도로선을 따라 이은 선을 붙인다(scripts/lib/open-ends.mjs: 여의도역 남쪽 차도처럼 막다른 끝으로 남은 본선).
 // src/lazy-entry.js가 side-roads.json 뒤에 붙인다. 지도 도로선, road-links, side-roads, 정밀도로지도 타일이 바뀌면 다시 돌린다.
 // Usage: node scripts/build-turn-links.mjs [--check]
 import fs from 'node:fs';
@@ -10,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import './lib/han-river.mjs';
 import { buildRoadGraph, turnOf } from '../src/traffic/index.js';
+import { openEnds } from './lib/open-ends.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'public/data/turn-links.json');
@@ -125,14 +127,16 @@ for (const e of edges) {
   seenPair.add(key);
   out.push([Math.max(e.c, best.c), 3.5, ...line]);
 }
-const json = JSON.stringify({ roads: out, ow: '1'.repeat(out.length) });
-console.log(`[turn-links] ${links.length} HD links, ${cand} approaches with a surveyed left turn, ${already} already have a left exit, ${out.length} connectors added, ${noTarget} with no target edge, ${(json.length / 1024).toFixed(1)} KB`);
+const lefts = out.length, all = () => buildRoadGraph(roads.concat(out), man.places, man.zones, man.mapOW + '0'.repeat(tun.length) + lk.ow + sd.ow + '1'.repeat(lefts), man.mapW, man);
+const open = openEnds(ROOT, all(), roads.concat(out));
+const json = JSON.stringify({ roads: out.concat(open.lines), ow: '1'.repeat(lefts) + open.ow });
+console.log(`[turn-links] ${links.length} HD links, ${cand} approaches with a surveyed left turn, ${already} already have a left exit, ${out.length} connectors added, ${noTarget} with no target edge, ${open.lines.length} lines over open ends of main roads (${open.st.km.toFixed(1)} km), ${(json.length / 1024).toFixed(1)} KB`);
 if (process.argv.includes('--check')) {
   if (!fs.existsSync(OUT) || fs.readFileSync(OUT, 'utf8') !== json) { console.error('[turn-links] public/data/turn-links.json is stale: run node scripts/build-turn-links.mjs'); process.exit(1); }
 } else fs.writeFileSync(OUT, json);
 if (process.argv.includes('--stats')) {
   // 연결선을 붙인 그래프에서 측량 좌회전이 있는 진입로 가운데 바로(또는 짧은 간선 하나 건너) 좌회전할 수 있는 비율
-  const G2 = buildRoadGraph(roads.concat(out), man.places, man.zones, man.mapOW + '0'.repeat(tun.length) + lk.ow + sd.ow + '1'.repeat(out.length), man.mapW, man);
+  const G2 = all();
   const reach = (g, e, depth) => { const go = (c0, n, d, run) => (g.nodes[n]?.[3] || []).some(id => { const c = g.edges[id]; if (c.v === c0.u || c.dead) return false; if (turnOf(e, c) === 1 && (c0 === e || turnOf(c0, c) === 1)) return true; return d > 1 && turnOf(c0, c) === 0 && run + c.L < 150 && go(c, c.v, d - 1, run + c.L); }); return go(e, e.v, depth, 0); };
   let a = 0, b = 0, n = 0;
   for (const e of G2.edges) { if (e.dead || e.ys || e.u < 0 || e.c > 3 || e.L < 15) continue; if (!leftEnds(e).length) continue; n++; if (reach(G2, e, 1)) a++; if (reach(G2, e, 3)) b++; }

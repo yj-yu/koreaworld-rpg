@@ -1,0 +1,12 @@
+{ "rows": [
+  {"id":"14_-21/1","n":"상계로5길 벽돌 건물","was":7,"to":14,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"14_-21/51","n":"상계로1길 벽돌 건물","was":3.7,"to":13,"est":1,"source":"road view of Kakao Map, July 2024, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"15_-20/105","n":"노해로81길 외벽 건물","was":4.3,"to":16,"est":1,"source":"road view of Kakao Map, June 2025, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"15_-20/8","n":"노원로 유리 건물","was":4.3,"to":16,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"15_-21/112","n":"상계로10길 외벽 건물","was":4.3,"to":15,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"15_-21/152","n":"상계로13길 외벽 건물","was":6.8,"to":12.5,"est":1,"source":"road view of Kakao Map, September 2023, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"15_-21/162","n":"상계로11길 어두운 벽돌 건물","was":8.3,"to":10.5,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"15_-21/249","n":"상계로21길 어두운 석재 건물","was":3.5,"to":14,"est":1,"source":"road view of Kakao Map, July 2024, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"15_-21/290","n":"상계로21길 유리 건물","was":3.8,"to":13,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top read in the picture, within about 1.5 m"},
+  {"id":"15_-21/562","n":"상계로10길 외벽 건물","was":3.8,"to":15,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-30, top read in the picture, within about 1.5 m"}
+] }

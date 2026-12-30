@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BufferAttribute, BufferGeometry, Scene, Box3, Frustum, Matrix4, PerspectiveCamera, Vector3 } from 'three';
+import * as THREE from 'three';
+import { hideGround } from '../public/app-ext/ground-behind.js';
 import { decodeTerrainOverview, TERRAIN_TILE_SIZE as tile } from '../src/chunk-format.js';
 import { buildTerrainOverview, buildOvMesh, gridNormals, initTerrainOverview, setOvMask, setStreamerShaders } from '../src/streamer.js';
 
@@ -55,6 +57,20 @@ for (const [tx, tz] of [[west, north], [0, 0], [east - 1, south - 1]]) {
     // The tile across the western boundary shares a row start with a valid tile.
     outside([[west - 1, tz], [west - 2, tz]]);
   }
+}
+// Two adjacent tiles can arrive in the same frame. Releasing the first
+// restores its own rows, without exposing any part of the second.
+{
+  index.clearUpdateRanges();
+  setOvMask(0, 0, true);
+  setOvMask(0, -1, true);
+  const rows = index.updateRanges.slice();
+  assert.equal(rows.length, 2 * side);
+  setOvMask(0, 0, false);
+  for (const [j, { start, count }] of rows.entries())
+    for (let i = start; i < start + count; i++) assert.equal(index.array[i], j < side ? original[i] : 0);
+  setOvMask(0, -1, false);
+  assert.deepEqual(index.array, original);
 }
 // Recycle from A to C while B is still hidden. A reused backup must never
 // belong to two live tiles, including cells with a flipped bank diagonal.
@@ -152,4 +168,19 @@ views(buildOvMesh(new Scene(),base,{kr:1}).mesh,base.nx,'Korea');
   t = performance.now(); const now = gridNormals(pos, idx), ms = performance.now() - t;
   assert.deepEqual(now, g.attributes.normal.array);
   console.log(`[PASS] overview normals equal to three over ${idx.length / 3} triangles (${old.toFixed(0)} ms before, ${ms.toFixed(0)} ms now)`);
+}
+
+// With WEBGL_multi_draw the squares behind the buildings in front are left out (src/horizon.js), and nothing else.
+{
+  const { mesh: m } = buildOvMesh(new Scene(), decodeTerrainOverview(new Uint8Array(read(terrain.overview)).buffer), { multi: {} }); assert.ok(hideGround(THREE, m)); const p = m.geometry.attributes.position, idx = m.geometry.index.array;
+  const cam = new PerspectiveCamera(60, 16 / 9, .3, 24000); cam.position.set(0, 30, 0); cam.updateMatrixWorld(); cam.userData.main = true;
+  const drawn = () => { m.onBeforeRender(null, null, cam); const s = new Set(); for (let k = 0; k < m._multiDrawCount; k++) for (let i = m._multiDrawStarts[k] / 4, e = i + m._multiDrawCounts[k]; i < e; i += 6) s.add(i); return s; };
+  const all = drawn(); let asked = 0;
+  globalThis.__koopHorizon = { box: (x0, y0, z0, x1, y1) => { asked++; return x0 > 1500 && y1 < 400; } };
+  const some = drawn(); delete globalThis.__koopHorizon;
+  assert.ok(some.size < all.size * .8 && asked < 1500, `${some.size} of ${all.size} cells, ${asked} questions`);
+  for (const i of some) assert.ok(all.has(i));
+  for (const i of all) if (!some.has(i)) for (let k = 0; k < 6; k++) assert.ok(p.getX(idx[i + k]) > 1500 && p.getY(idx[i + k]) <= 400, 'only what is hidden');
+  assert.equal(drawn().size, all.size);
+  console.log(`[PASS] ${all.size - some.size} of ${all.size} far cells left out behind buildings, ${asked} questions`);
 }

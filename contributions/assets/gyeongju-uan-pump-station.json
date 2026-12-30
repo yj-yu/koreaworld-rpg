@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-uan-pump-station",
+  "kind": "landmark",
+  "name": "Uan Pumping Station, Gyeongju (경주 우안양수장)",
+  "files": [
+    "models/heroes/gyeongju-uan-pump-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.301573,
+    35.994717
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-292, Gyeongju, and its photographs, used for comparison only): pumping station of 1919 for river water used on the fields, one storey, 97.7 m2, walls of wooden boards. Dark weatherboards over upright boards, the row of glazed sashes, the door with its curved light and canopy, the concrete base, the rust red sheet roof and the old pump and valve kept outside follow the photographs. Estimated: no mapped outline: 14 by 7 m from the listed area, set beside the river road about 9 m downhill of the official point, where the slope is gentler. Heights, end and rear walls, terrace and trees are estimates. The concrete pump room, documented as about 4 m below the entrance floor, is not modelled."
+}

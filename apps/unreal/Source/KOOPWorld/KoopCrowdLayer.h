@@ -2,6 +2,7 @@
 
 #include "KoopFaces.h"
 #include "KoopDress.h"
+#include "KoopHandsetLayer.h"
 #include "GameFramework/Actor.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
@@ -32,7 +33,8 @@ struct FWalker
         Body=nullptr;
     }
 
-    bool Draw(AActor* Owner,const Rig& R,uint32 Row,const Gait& G,const Face& F,const KoopLive::Actor& A,uint32 Tick)
+    bool Draw(AActor* Owner,const Rig& R,uint32 Row,const Gait& G,const Face& F,const KoopLive::Actor& A,uint32 Tick,
+        const KoopSocial::Gesture* Action)
     {
         if (!Mesh.IsValid())
         {
@@ -51,14 +53,15 @@ struct FWalker
             Body=nullptr;
         }
         const int32 N=int32(R.Rest.size());
-        const Pose P=R.Sample(Row,G);
-        const Expression E(F,A.Id);
+        Pose P=R.Sample(Row,G);
+        if (Action) Action->Apply(P.V);
+        const Expression E(F,A.Id,Action);
         Points.SetNumUninitialized(N);
         Normals.SetNumUninitialized(N);
         Tangents.SetNum(N);
         for (int32 I=0;I<N;++I)
         {
-            const auto V=R.Detailed ? E.Skin(R,R.Rest[I],P,Row,G,F) : R.Skin(R.Rest[I],P,Row,G);
+            const auto V=R.Detailed ? E.Skin(R,E.Animate(R,I),P,Row,G,F) : R.Skin(R.Rest[I],P,Row,G);
             Points[I]=FVector(V.P[0],V.P[1],V.P[2]);
             Normals[I]=FVector(V.N[0],V.N[1],V.N[2]);
             if (Normals[I].IsNearlyZero()) Normals[I]=FVector::UpVector;
@@ -103,6 +106,11 @@ struct FWalker
 struct FView
 {
     Collection Data,WithFaces;
+    FHandsets Handsets,Flyers,Skewers;
+    FHandsets& Props(const KoopSocial::Gesture& Action)
+    {
+        return Action.IsSkewer() ? Skewers : Action.IsFlyer() ? Flyers : Handsets;
+    }
     TMap<uint32,FWalker> People;
     TSet<uint32> Shown;
     KoopFitting::FDisplay Fittings[KoopLayers::CloseupLimit];
@@ -114,6 +122,9 @@ struct FView
     {
         for (auto& Pair:People) Pair.Value.Remove();
         for (auto& Outfit:Fittings) Outfit.Clear();
+        Handsets.Clear();
+        Flyers.Clear();
+        Skewers.Clear();
         ActiveSlots=0;
         People.Empty();
         Data=Collection{};
@@ -139,13 +150,24 @@ struct FView
         const int64 Length=IFileManager::Get().FileSize(*Extra);
         HasFaces=Length>=16 && Length<=FaceBudget && FFileHelper::LoadFileToArray(Table,*Extra) &&
             AddFaces(Data,Table.GetData(),Table.Num(),WithFaces);
+        if (!HasFaces) return;
+        Handsets.Attach(Folder,Session);
+        Flyers.Attach(Folder,Session,KoopSocial::PropKind::Flyer);
+        Skewers.Attach(Folder,Session,KoopSocial::PropKind::Skewer);
+        const FString Motion=FPaths::Combine(Folder,TEXT("Motion.kgm"));
+        const int64 MotionBytes=IFileManager::Get().FileSize(*Motion);
+        if (MotionBytes>=16 && MotionBytes<=FaceBudget && FFileHelper::LoadFileToArray(Table,*Motion))
+            AddMotion(WithFaces,Table.GetData(),Table.Num());
     }
 
     template<typename Accept>
     void Update(AActor* Owner,const KoopLayers::Frame& Layers,Accept Eligible)
     {
         Shown.Reset();
-        if (!Ready) return;
+        Handsets.Begin();
+        Flyers.Begin();
+        Skewers.Begin();
+        if (!Ready) { Handsets.End(); Flyers.End(); Skewers.End(); return; }
         const auto& Packet=Layers.Base;
         const auto& F=Packet.State;
         const int32 Limit=FMath::Clamp(NearCount.GetValueOnGameThread(),0,512);
@@ -186,10 +208,11 @@ struct FView
         {
             if (Shown.Num()>=Limit) break;
             const auto A=Packet.At(C.Motion.Index);
+            const auto* Action=Layers.Gestures.Find(C.Motion.Index);
             if (const auto* Fit=Layers.Closeup(C.Motion.Index))
             {
                 Closeup Look;
-                if (HasFaces && Look.Set(C.Row,C.Motion,C.Look,C.Id))
+                if (HasFaces && Look.Set(C.Row,C.Motion,C.Look,C.Id,Action))
                 {
                     Used|=1u<<Fit->Slot;
                     auto Guest=F;
@@ -200,15 +223,29 @@ struct FView
                     // Keep the lower layer until both meshes are installed.
                     if (Fittings[Fit->Slot].Apply(Owner,Paths[Fit->Slot],Guest,&Look))
                     {
+                        if (Action && Action->Device && Fittings[Fit->Slot].Worn->Hands.Supports(Action))
+                            Props(*Action).Draw(Owner,Action->Prop(true),
+                                FTransform(FRotator(0,A.Yaw,0),FVector(A.At.X,A.At.Y,A.At.Z)));
                         Shown.Add(C.Motion.Index);
                         continue;
                     }
                 }
             }
             auto& Person=People.FindOrAdd(C.Id);
-            if (Person.Draw(Owner,*C.Model,C.Row,C.Motion,C.Look,A,F.Serial))
+            if (Person.Draw(Owner,*C.Model,C.Row,C.Motion,C.Look,A,F.Serial,Action))
+            {
+                if (Action && Action->Device)
+                {
+                    const auto P=Action->Prop(false).OnCrowd(C.Model->Waist,C.Model->HeadZ,
+                        Expression(C.Look,C.Id,Action).Bend,C.Look.Width,A.Scale);
+                    Props(*Action).Draw(Owner,P,FTransform(FRotator(A.Pitch,A.Yaw,A.Roll),FVector(A.At.X,A.At.Y,A.At.Z)));
+                }
                 Shown.Add(C.Motion.Index);
+            }
         }
+        Handsets.End();
+        Flyers.End();
+        Skewers.End();
         for (uint32 I=0;I<KoopLayers::CloseupLimit;++I)
             if ((ActiveSlots&~Used)&(1u<<I)) Fittings[I].Clear();
         ActiveSlots=Used;

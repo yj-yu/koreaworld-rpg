@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import { runCounterfactualExperiment } from './experiment-runner.mjs';
 
 export const PAPER_PROTOCOL_SCHEMA = 'koop-paper-protocol/1';
-export const PAPER_PROTOCOL_VERSION = '1.0.0';
+export const PAPER_PROTOCOL_VERSION = '1.1.0';
 export const DEFAULT_PAPER_SEEDS = Object.freeze([2026, 2027, 2028]);
 export const MIN_PAPER_SEEDS = 1;
 export const MAX_PAPER_SEEDS = 5;
@@ -91,8 +91,8 @@ export const PAPER_EXPERIMENTS_CATALOG = Object.freeze([
     scale: 'nation_17sido_228sigungu',
     titleKo: '전국 17개 시도 및 228개 시군구 균형발전, 보건의료 및 SOC 패키지',
     titleEn: 'National 17-Sido and 228-Sigungu Regional Balance, Healthcare, and SOC Package',
-    summaryKo: '비수도권 균형투자, SOC 및 지역보건 재정 배분이 전국 및 서울 합계출산율, 청년 정주지수, 228개 시군구 소멸위험지역 수, 비수도권 및 농어촌 형평성, 항만과 철도 물류 회복탄력성에 미치는 영향을 분석합니다.',
-    summaryEn: 'Assesses national 17-sido and 228-sigungu regional-balance investment, SOC, and health shares on national/Seoul TFR, youth retention, extinction-risk sigungu counts, non-capital and rural equity, and port/rail resilience.',
+    summaryKo: '비수도권 균형투자, SOC 및 지역보건 재정 배분이 전국 및 서울 합계출산율, 청년 정주지수, 228개 시군구 소멸위험지역 수, 비수도권 및 농어촌 형평성, 항만과 철도 물류 회복탄력성에 미치는 영향을 분석합니다. 1.1에서는 복합 정책의 격차와 교통 예산 비중만 바꾼 격차를 구분합니다.',
+    summaryEn: 'Assesses national 17-sido and 228-sigungu regional-balance investment, SOC, and health shares on national/Seoul TFR, youth retention, extinction-risk sigungu counts, non-capital and rural equity, and port/rail resilience. Version 1.1 reports the original package gap and tests the transport share separately.',
     primaryBranches: Object.freeze(['demography_sigungu', 'transit_logistics', 'governance_opinion', 'macro_economy']),
   }),
   Object.freeze({
@@ -832,6 +832,9 @@ function runE3(liveEngine, spec) {
     { key: 'seoulActiveContactsPerDay', branch: 'epidemiology_contacts', labelEn: 'Seoul Active Contacts', unit: 'contacts/day', digits: 3 },
     { key: 'seoulPm25UgM3', branch: 'climate_energy', labelEn: 'Seoul PM2.5', unit: 'ug/m3', digits: 2 },
     { key: 'vulnerabilityIndex', branch: 'social_problems', labelEn: 'Social Vulnerability Index', unit: 'pts', digits: 2 },
+    { key: 'capitalSatDelta', branch: 'governance_opinion', labelEn: 'Capital satisfaction', unit: 'pts', digits: 3 },
+    { key: 'nonCapitalSatDelta', branch: 'governance_opinion', labelEn: 'Non-capital satisfaction', unit: 'pts', digits: 3 },
+    { key: 'transportSatGap', branch: 'governance_opinion', labelEn: 'Transport share effect on the non-capital minus capital gap', unit: 'pts', digits: 3 },
   ];
 
   const series = Object.create(null);
@@ -849,7 +852,25 @@ function runE3(liveEngine, spec) {
     });
     if (!res.ok) return { ok: false, error: res.error || 'E3 experiment failed' };
 
+    // The balance policy targets service pressure, which need not be
+    // higher outside the capital. Keep the full package contrast intact.
+    // Repeat with the same seed, holding all other policy levers fixed.
+    const transport = runCounterfactualExperiment(liveEngine, {
+      weeks: spec.weeks,
+      seed,
+      calibrationMode: spec.calibrationMode,
+      control: { policy: {
+        nation: { balance: treatment.policy.nation.balance, share: { health: treatment.policy.nation.share.health } },
+        seoul: treatment.policy.seoul,
+      } },
+      treatment,
+    });
+    if (!transport.ok) return { ok: false, error: transport.error || 'E3 transport comparison failed' };
+
     const row = {
+      capitalSatDelta: res.subgroups.regionTier.capital.satDelta,
+      nonCapitalSatDelta: res.subgroups.regionTier.nonCapital.satDelta,
+      transportSatGap: transport.subgroups.regionTier.gapNonCapitalMinusCapital.satDelta,
       seed,
       nationalTfr: getNested(res, 'ate.demography.nationalTfr'),
       seoulTfr: getNested(res, 'ate.demography.seoulTfr'),
@@ -888,7 +909,9 @@ function runE3(liveEngine, spec) {
     { metric: 'extinctionRiskUnits', op: '<=0' },
     { metric: 'highRiskUnits', op: '<=0' },
     { metric: 'nonCapitalMeanRiskIndex', op: '>0' },
-    { metric: 'nonCapitalMinusCapitalSatGap', op: '>0' },
+    { metric: 'capitalSatDelta', op: '>0' },
+    { metric: 'nonCapitalSatDelta', op: '>0' },
+    { metric: 'transportSatGap', op: '>0' },
     { metric: 'ruralMinusUrbanSatGap', op: '>0' },
     { metric: 'supplyChainResilienceIndex', op: '>0' },
     { metric: 'portThroughputIndex', op: '>0' },
@@ -912,6 +935,11 @@ function runE3(liveEngine, spec) {
     liveMutated: false,
     metrics,
     directional,
+    // Preserve the original hypothesis and its result for readers
+    // comparing this protocol with the 1.0 inventory.
+    packageGapCheck: evaluateDirectionalChecks([
+      { metric: 'nonCapitalMinusCapitalSatGap', op: '>0' },
+    ], metrics).checks[0],
     emergence,
     spilloverRows,
     perSeed: spec.includePerSeed ? perSeed : [],
@@ -1128,6 +1156,7 @@ export function runPaperProtocol(liveEngine, rawSpec = {}) {
       liveMutated: false,
       metrics: out.metrics,
       directional: out.directional,
+      ...(out.packageGapCheck && { packageGapCheck: out.packageGapCheck }),
       emergence: out.emergence,
       perSeed: out.perSeed,
     };

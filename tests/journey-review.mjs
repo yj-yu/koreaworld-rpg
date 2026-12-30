@@ -101,6 +101,88 @@ assert.equal(card.desc, [
   '<span>⭐ 가장 많이 돈 도시</span> <span>부산</span> <span>(도장 4)</span>',
 ].join('<br>') + `<br><small><span>첫 도장 ${r.since}</span> <span>/</span> <span>${y}년 도장 48</span> <span>/</span> <span>기차 거리는 역 사이 직선 추정</span></small>`);
 assert.ok(!card.desc.includes(', '), 'no comma split in Korean UI');
+// Direct KTX and SRT alighting uses the 3D platforms, independently of map jumps.
+{
+  const { recordExpressRide } = await import('../public/metro/metro-walk.js');
+  const { stations, lines } = (await import('../public/metro/intercity.js')).railNetwork(O);
+  const [wonju, jecheon] = [stations[35], stations[36]];
+  const leg = (line, from, to, ticket = {}) => ({
+    line, station: from, run: { order: [from, to] }, ride: { index: 1 }, transfer: ticket,
+  });
+  const stored = () => JSON.parse(mem.get('koreaCityStamps')).railKm;
+  const distance = (from, to) => Math.hypot(to.x - from.x, to.z - from.z) / 1e3;
+  const before = { ...S.railKm }, tp = G.st.tpFrom, notices = [...toasts];
+  let loads = 0, release;
+  const ready = new Promise(resolve => { release = resolve; });
+  const local = { st: G.st, loadCities: () => { loads++; return ready; } };
+  const first = local.st.metro = leg(lines.K6, jecheon, wonju);
+  const pending = recordExpressRide(first, wonju, local);
+  const duplicate = recordExpressRide(first, wonju, local);
+  assert.equal(loads, 1, 'duplicate callbacks share the same boarding');
+  local.st.metro = null;
+  assert.deepEqual(stored(), before);
+  release(cd);
+  await Promise.all([pending, duplicate]);
+  local.cities = cd;
+  const sum = (km, part) => Math.round((km + part) * 10) / 10;
+  const k6 = distance(jecheon, wonju), back = sum(sum(km, k6), k6);
+  assert.deepEqual(stored(), { km: sum(km, k6), n: 2 });
+  const second = local.st.metro = leg(lines.K6, wonju, jecheon);
+  await recordExpressRide(second, jecheon, local);
+  await recordExpressRide(second, jecheon, local);
+  assert.deepEqual(stored(), { km: back, n: 3 }, 'return boarding after leaving the station');
+  const ticket = {};
+  const [seoul, osong, suseo] = [stations[0], stations[3], stations[27]];
+  await recordExpressRide(local.st.metro = leg(lines.K1, seoul, osong, ticket), osong, local);
+  await recordExpressRide(local.st.metro = leg(lines.S1, osong, suseo, ticket), suseo, local);
+  const result = { km: sum(sum(back, distance(seoul, osong)), distance(osong, suseo)), n: 5 };
+  assert.deepEqual(stored(), result, 'transfer with one ticket and two separate boardings');
+  for (const t of [leg(lines.K6, jecheon, { ...jecheon }), leg(lines.M1, seoul, osong),
+    leg({}, seoul, osong), leg(lines.K6, jecheon, { ...wonju, x: NaN }),
+    { ...leg(lines.K6, jecheon, wonju), ride: null }]) {
+    local.st.metro = t;
+    await recordExpressRide(t, t.run.order[1], local);
+  }
+  await recordExpressRide(leg(lines.K6, jecheon, wonju), wonju, local); // Another passenger.
+  local.st.metro = null;
+  assert.equal(loads, 1);
+  assert.equal(G.st.tpFrom, tp);
+  cd.checkRail(b.x, b.z);
+  assert.deepEqual(stored(), result, 'same map jump is not replayed on a train ride');
+  assert.deepEqual(cd.journeyReview(now).rail, result);
+  assert.deepEqual(createRailLog(JSON.parse(mem.get('koreaCityStamps'))).saved, result);
+  assert.deepEqual(toasts, notices);
+  const { encode, decode, merge } = await import('../public/journey/save-code.js');
+  const { data } = await decode(await encode({ railKm: stored() }, { compress: false }));
+  assert.deepEqual(merge({ railKm: before }, data).railKm, result);
+  assert.deepEqual(merge(data, data).railKm, result, 'old and repeated imports never add rides again');
+  const offline = local.st.metro = leg(lines.K6, jecheon, wonju);
+  await recordExpressRide(offline, wonju, { st: local.st, loadCities: async () => { throw Error('offline'); } });
+  assert.deepEqual(stored(), result);
+  local.st.metro = null;
+
+  // A brand new device can take a round trip before collecting any stamps.
+  mem.delete('koreaCityStamps');
+  const reopen = () => {
+    const G = { st: { mode: 'walk', pos: { x: 0, z: 0 } } };
+    return { G, city: createCityDiscovery({ G, toXZ, reward: () => assert.fail('no ride rewards'), teleport() {} }) };
+  };
+  const { G: fresh, city } = reopen();
+  for (const [src, dst, km, n] of [[jecheon, wonju, 32.6, 1], [wonju, jecheon, 65.2, 2]]) {
+    await recordExpressRide(fresh.st.metro = leg(lines.K6, src, dst), dst, fresh);
+    assert.deepEqual(stored(), { km, n });
+    assert.deepEqual(city.journeyReview(now).rail, stored());
+    assert.equal(city.journeyReview(now).stamps, 0);
+    assert.equal(city.reviewCard(now).got, false);
+  }
+  const code = await encode({ railKm: stored() }, { compress: false });
+  const later = reopen();
+  assert.deepEqual(later.city.journeyReview(now).rail, { km: 65.2, n: 2 });
+  for (let i = 0; i < 2; i++) assert.equal((await later.city.importCode(code)).ok, true);
+  assert.deepEqual(stored(), { km: 65.2, n: 2 }, 'reading the same journey again does not duplicate it');
+  await recordExpressRide(later.G.st.metro = leg(lines.K6, jecheon, wonju), wonju, later.G);
+  assert.deepEqual(stored(), { km: 97.8, n: 3 }, 'the live counter survives importing a saved journey');
+}
 // 도장이 줄어도(저장 코드 불러오기 등) 열린 카드는 그대로
 delete S.rail['부산역']; assert.equal(cd.reviewCard(now).got, true);
 // 연결: 폴, J 창, 안내

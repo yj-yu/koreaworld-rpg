@@ -1,0 +1,19 @@
+{
+  "id": "goheung-jonsimdang-amun",
+  "kind": "landmark",
+  "name": "Jonsimdang Hall and Amun Gate, Goheung (고흥존심당및아문)",
+  "files": [
+    "models/heroes/goheung-jonsimdang-amun.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.285129,
+    34.611071
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0000530000000-36. Documented there and shown: Jonsimdang of 5 by 3 bays with a hip and gable roof and the gate Amun of three bays, the roof of the middle bay higher than the others, two board leaves in each bay; both of about 1765. Read by eye from the official photographs: dark red boarded walls with white sashes, two pairs of glazed doors, the names on both boards, yellow verse boards, white tile ends and lime blocks on the ridges, low rooms added at both ends, the bed of rocks and shrubs, the iron railing and notice at the gate. Estimated: place and heading of both (no outline is mapped) and their distance of 22 m, bay widths, heights, sides and rear, the depth of the added rooms, the simplified strokes of the names. Left out: the pattern of the railing and the unreadable verses."
+}

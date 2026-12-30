@@ -44,6 +44,30 @@ const P = { 부산: { markets: [[0, 0, '가 시장'], [3000, 0, '나 시장']], 
   e.accept(e.offer('부산', 0, 0, 'd4'), 3e6, 'd4'); assert.ok(e.cancel()); assert.equal(e.job, null);
   const bad = { errands: { done: -1, cities: [1], day: 'x' } }; createErrands(bad, P); assert.deepEqual(bad.errands, { done: 0, cities: {}, day: {} });
 }
+// Offers are valid only while current, and only on the date they were shown.
+{
+  const sv = {}, e = createErrands(sv, P, () => 0);
+  const first = e.offer('부산', 0, 0, 'd1');
+  assert.equal(e.accept(first, 0, 'd2'), null, 'the previous KST day cannot consume today');
+  e.offer('부산', 3000, 0, 'd1');
+  assert.equal(e.accept(first, 0, 'd1'), null, 'a different market replaces the old offer');
+  const second = e.offer('부산', 3000, 0, 'd1');
+  e.offer(null, 0, 0, 'd1');
+  assert.equal(e.accept(second, 0, 'd1'), null, 'leaving withdraws the offer');
+  const withdrawn = e.offer('부산', 0, 0, 'd1');
+  e.leave();
+  assert.equal(e.accept(withdrawn, 0, 'd1'), null, 'leaving on a vehicle also withdraws the offer');
+  const beforeFair = e.offer('부산', 0, 0, 'd1');
+  assert.equal(e.offer(null, 0, 0, 'd1', { sido: '강원', county: '고성군', town: '거진읍', name: '시장' }, []), null);
+  assert.equal(e.accept(beforeFair, 0, 'd1'), null, 'an unavailable regional fair clears the previous offer');
+  const current = e.offer('부산', 0, 0, 'd1');
+  assert.ok(e.accept(current, 0, 'd1'));
+  e.cancel();
+  assert.equal(e.accept(current, 0, 'd1'), null, 'a cancelled job cannot be taken again today');
+  const next = e.offer('부산', 0, 0, 'd2');
+  assert.ok(e.accept(next, 0, 'd2'), 'a fresh offer is available tomorrow');
+}
+
 // 400 m~5 km 안이 없으면 300 m 넘는 가장 가까운 곳
 {
   const Q = { 부산: { markets: [[0, 0, '가 시장']], dests: [[100, 0, '가까운 곳'], [350, 0, '조금 먼 곳'], [9000, 0, '먼 곳']] } };
@@ -119,14 +143,194 @@ T = Date.parse('2026-12-17T15:00:00+09:00'); tick(mx, mz); key(); assert.ok(cd.e
 T = Date.parse('2026-12-18T15:00:00+09:00'); G.st.mode = 'drive'; tick(mx, mz); assert.ok(!box.classList.contains('on')); G.st.mode = 'walk';
 const [sx, sz] = toXZ(37.5665, 126.978); tick(sx, sz); tick(sx, sz); assert.ok(!box.classList.contains('on'));
 assert.equal(all.length, 1, 'only the delivery made a toast');
+// Accepting from the still-visible card must recheck the live player and date.
+T = Date.parse('2026-12-18T23:59:59+09:00');
+tick(mx, mz);
+assert.ok(box.innerHTML.includes('Shift+O 로 맡기'));
+G.st.pos = { x: mx + OFFER_R + 5, z: mz };
+assert.equal(cd.errandNow(), null, 'walking away between polls withdraws a metro offer');
+G.st.pos = { x: mx, z: mz };
+tick(mx, mz);
+assert.ok(box.innerHTML.includes('Shift+O 로 맡기'));
+G.st.mode = 'drive';
+assert.equal(cd.errandNow(), null, 'entering a vehicle between polls withdraws a metro offer');
+G.st.mode = 'walk';
+T = Date.parse('2026-12-18T23:59:59+09:00');
+tick(mx, mz);
+assert.ok(box.innerHTML.includes('Shift+O 로 맡기'));
+T = Date.parse('2026-12-19T00:00:00+09:00');
+assert.equal(cd.errandNow(), null, 'the pre-midnight card cannot consume the next KST day');
+assert.equal(cd.errands.saved.day[mk[0]], '2026-12-17');
 const card = cd.errandCard();
 assert.equal(card.title, '📦 시장 심부름 (도시 1/6)'); assert.ok(card.desc.includes('✅ <span>부산</span> <small>1번 배달</small>') && card.desc.includes('⬜ <span>대구</span>'), card.desc);
+
+G.map.dest = G.map.phoneGoal = { ...prevDest };
+T = Date.parse('2026-12-19T11:00:00+09:00'); tick(mx, mz); key(); assert.ok(cd.errands.job);
+G.map.phoneGoal = null; key();
+assert.equal(G.map.dest, null, 'cancelling an errand cannot revive finished phone directions');
+
+// Survey real stall layouts, one market morning per town. Querying the
+// job board never focuses another market or keeps unloaded geometry.
+{
+  const { createMarkets, wake } = await import('../public/fivedays/markets.js');
+  const fairs = createMarkets(JSON.parse(rd('public/data/country/fivedays.json')),
+    async () => JSON.parse(rd('public/data/country/fivedays-pitches.json')));
+  const counties = new Set(), provinces = new Set();
+  let served = 0, example;
+  const jobs = createErrands({}, {}, () => 0);
+  for (const m of fairs.list) {
+    fairs.near(m.x, m.z, 120);
+    await Promise.resolve();
+    const now = Date.UTC(2027, 5, m.days[0] + 10, 2);
+    wake(m, now, 'clear');
+    for (const [i, trader] of m.traders.entries()) {
+      if (m.states[i]?.phase !== 'open') continue;
+      const { x, z } = m.pitches[trader.no];
+      const active = fairs.tradingAt(x, z, OFFER_R);
+      assert.equal(active, m);
+      const o = jobs.offer(null, x, z, 'today', active, cd.core.cities);
+      if (!o) continue;
+      assert.equal(o.city, m.sido + ' ' + m.county.split(' ')[0]);
+      assert.ok(o.d >= D_MIN && o.d <= D_MAX);
+      assert.ok(cd.core.cities.find(c => c.id === o.city).spots.some(s => s.name === o.to && s.x === o.x && s.z === o.z));
+      counties.add(o.city);
+      provinces.add(m.sido);
+      served++;
+      example ||= { m, x, z, now };
+      break;
+    }
+    fairs.away();
+    assert.equal(fairs.tradingAt(m.x, m.z, 1000), null);
+  }
+  console.log('[info] provincial errands', { served, counties: counties.size, provinces: provinces.size });
+  assert.equal(provinces.size, 9);
+  assert.ok(served >= 90 && counties.size >= 80);
+
+  const { m, x, z, now } = example;
+  fairs.near(m.x, m.z, 120);
+  wake(m, now, 'clear');
+  G.scene = { userData: { fiveDays: { tradingAt: fairs.tradingAt } } };
+  G.st.pos = { x, z };
+  T = now;
+  tick(x, z);
+  assert.ok(box.innerHTML.includes(m.name));
+  wake(m, now + 10 * 3600000, 'clear');
+  key();
+  assert.equal(cd.errands.job, null, 'a closed stall withdraws its offer before acceptance');
+  wake(m, now, 'clear');
+  tick(x, z);
+  key();
+  const fairJob = cd.errands.job;
+  assert.equal(fairJob.from, m.name);
+  assert.equal(G.map.dest.label, fairJob.to);
+  const steps = Math.ceil(fairJob.d / 100);
+  for (let i = 1; i <= steps; i++) tick(x + (fairJob.x - x) * i / steps, z + (fairJob.z - z) * i / steps);
+  assert.equal(cd.errands.job, null);
+  assert.equal(cd.errands.saved.cities[fairJob.city], 1);
+  assert.equal(cd.errandCard().title, card.title, 'a county delivery does not replace a metro stamp');
+  assert.deepEqual(cd.errandCard(), card);
+  assert.equal(cd.errands.offer(null, x, z, fairJob.day, m, cd.core.cities), null);
+  assert.ok(cd.errands.offer(null, x, z, fairJob.day, { ...m, town: 'another township' }, cd.core.cities));
+  assert.ok(cd.errands.offer(null, x, z, 'next', m, cd.core.cities));
+  // A second town has no city discovery spot in range. Only the live
+  // trader may request a new destination, and a tap must recheck it.
+  const fallback = fairs.list.find(row => row.name === '거진전통시장');
+  const stops = JSON.parse(rd('public/data/country/fair-errands.json'));
+  const target = stops['fair/강원 고성군/거진읍/거진전통시장'];
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  try {
+    globalThis.fetch = async url => {
+      requests++;
+      assert(url.pathname.endsWith('/data/country/fair-errands.json'));
+      return { status: 200, json: async () => stops };
+    };
+    T = Date.UTC(2027, 6, fallback.days[0] + 10, 2);
+    fairs.near(fallback.x, fallback.z, 120);
+    wake(fallback, T, 'clear');
+    const trader = fallback.traders.find((_, i) => fallback.states[i]?.phase === 'open');
+    const p = fallback.pitches[trader.no];
+    G.st.pos = { x: p.x, z: p.z };
+    document.documentElement.lang = 'en';
+    tick(p.x, p.z);
+    await new Promise(resolve => setImmediate(resolve));
+    tick(p.x, p.z);
+    assert.equal(requests, 1);
+    assert(box.innerHTML.includes(target[3]));
+    box.on.click({ target: { dataset: { errand: '1' } } });
+    assert.equal(cd.errands.job.to, target[3]);
+    assert.equal(G.map.dest.label, target[3]);
+    assert.deepEqual([G.map.dest.x, G.map.dest.z], target.slice(0, 2));
+    key();
+    assert.equal(cd.errands.job, null);
+    assert.deepEqual(cd.errandCard(), card);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete document.documentElement.lang;
+    fairs.away();
+  }
+  delete G.scene;
+}
 
 // 4. 연결
 const cdSrc = rd('public/journey/city-discovery.js'), qs = rd('public/quests/quests.js');
 assert.ok(cdSrc.includes('safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z);'));
 assert.ok(qs.includes('if (cd.errandCard) { const v = cd.errandCard(); addCard(v.got, v.title, v.desc, []); }'));
 for (const s of [rd('public/journey/errand-core.js'), cdSrc, qs]) assert.ok(!/[\u00b7\u2013\u2014]/.test(s));
+
+// A parcel is session-only. Its day belongs to the saved ledger, which
+// changes only after a replacement with actual errand records commits.
+{
+  const { encode } = await import('../public/journey/save-code.js');
+  const replacement = { cities: {}, day: {}, done: 0 };
+  const blank = await encode({ errands: replacement });
+  const legacy = await encode({ cities: {} });
+  T = Date.parse('2027-07-01T11:00:00+09:00');
+  G.st.pos = { x: mx, z: mz };
+  G.map.dest = prevDest;
+  tick(mx, mz);
+  assert.equal(key(), true);
+  const active = cd.errands.job, marker = G.map.dest;
+  assert.ok(active && marker.label === active.to);
+  const store = localStorage.setItem;
+  try {
+    localStorage.setItem = () => { throw Error('full'); };
+    assert.equal((await cd.importCode(blank, 'replace')).ok, false);
+  } finally {
+    localStorage.setItem = store;
+  }
+  assert.equal(cd.errands.job, active);
+  assert.equal(G.map.dest, marker);
+  for (const [code, mode] of [[blank, 'merge'], [legacy, 'replace']]) {
+    assert.ok((await cd.importCode(code, mode)).ok);
+    assert.equal(cd.errands.job, active);
+    assert.equal(G.map.dest, marker);
+    assert.equal(cd.errands.saved.day[active.from], '2027-07-01');
+  }
+
+  const payouts = paid.length;
+  assert.ok((await cd.importCode(blank, 'replace')).ok);
+  assert.equal(cd.errands.job, null);
+  assert.equal(G.map.dest, prevDest);
+  assert.ok(!box.classList.contains('on'));
+  assert.equal(keyL.size, before);
+  const steps = Math.ceil(active.d / 100);
+  for (let i = 1; i <= steps; i++) tick(mx + (active.x - mx) * i / steps, mz + (active.z - mz) * i / steps);
+  assert.equal(paid.length, payouts);
+  assert.deepEqual(cd.errands.saved, replacement);
+
+  // An offer displayed before importing a used market cannot be accepted
+  // in the interval before the next 500 ms poll.
+  tick(mx, mz);
+  assert.ok(box.classList.contains('on'));
+  const used = { ...replacement, day: { [mk[0]]: '2027-07-01' } };
+  assert.ok((await cd.importCode(await encode({ errands: used }), 'replace')).ok);
+  assert.equal(cd.errandNow(), null);
+  assert.ok(!box.classList.contains('on'));
+  tick(mx, mz);
+  assert.ok(!box.classList.contains('on'));
+  assert.deepEqual(cd.errands.saved, used);
+}
 
 // 5. 영어
 const dict = JSON.parse(rd('public/i18n/en.json'));

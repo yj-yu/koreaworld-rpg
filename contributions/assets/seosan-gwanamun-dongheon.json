@@ -1,0 +1,19 @@
+{
+  "id": "seosan-gwanamun-dongheon",
+  "kind": "landmark",
+  "name": "County Office Gate and Outer Hall, Seosan (서산관아문및외동헌)",
+  "files": [
+    "models/heroes/seosan-gwanamun-dongheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.450348,
+    36.784391
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0000410000000-34. Documented there and shown: two buildings. The gate: a two storey hall of 3 by 2 bays under a hip and gable roof, posts on tall stones, a double door in every bay below, a boarded floor with a railing above, the board Seoryeonggunmun. The hall: 5 by 2 bays with half bays on all four sides, a hip and gable roof, tall stones at the east end, the board Seoryeonggwan in the middle of the front; it was moved in 1978 and 1979. Read by eye from the official photographs: red and blue discs on the doors, tapered pale stones, thin props under the corners of the gate roof, a white board with dark characters, two stone animals, green painted beams, lattice doors between the red posts of the hall, brick piers with white bars, rocks and shrubs before it. Estimated: the place of the gate (at the official point, not mapped) and its distance from the hall, all heights and bay widths, the rear of the gate, the sides and the rear of the hall, the painted patterns (bands only), the shape of the animals. Left out: the stairs to the upper floor of the gate, which no photograph shows, the sign of the city hall and the lamps."
+}

@@ -1,5 +1,7 @@
 # 해운대 엘시티
 
+처음 배치한 위치와 평면을 기록한 자료다. 현재 외관과 야경은 [해운대 해수욕장에서 본 해안선](haeundae-beach.md)에서 볼 수 있다.
+
 기존 랜드마크타워는 해변 쪽 410 m 건물에서 약 155 m 떨어져 있었다. 지도에서 세 고층 건물과 공용 저층부의 중심과 평면을 각각 가져왔다. 랜드마크타워의 위치를 옮기고 기단에 유리창과 출입구를 추가했다. 주거동은 바다 쪽에서 볼 때 왼쪽이 A동, 가운데가 B동이다.
 
 | 건물 | 지도 타일과 인덱스 | 게임 좌표 X, Z | 모델 높이 |
@@ -22,6 +24,8 @@
 랜드마크타워의 기본 형태는 기존 모델을 유지했다. 주거동 창호와 지붕 장식, 공용부의 단차와 수조 배치, 조도와 점등 패턴은 추정이다. 위 화면은 네 모델을 상대 좌표로 배치한 비교 장면이다. 바다와 주변 건물, 실제 지형은 생략했다.
 
 ## Haeundae LCT
+
+This study records the original placement and plans. See the [Haeundae beachfront](haeundae-beach.md) for the current facades and night views.
 
 The former landmark position missed the tall beachfront footprint by about 155 m. Four map outlines now replace the corresponding generic blocks. The upper row shows the first residential models beside the old landmark shell at the corrected position. The lower row includes the shared mall, roof equipment, separate crown colours and vertical stair lights. Lighting and terrace details are estimates.
 

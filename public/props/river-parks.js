@@ -17,6 +17,7 @@
 //   플레이어가 처음 지방 청크에 들어설 때 받음(받기 전엔 빈 층, 서울에서는 받지 않음)
 // 진주성 성곽,성문,누각(public/props/jinju-fortress.js, gpu-a shots-1214-n 진주 1,2)도 이 층이 같이 만듦(번들 그대로, 강가 성)
 import { make as makeFortress } from './jinju-fortress.js';
+import { mappedPoints } from '../grounds/points/real.js';
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, mergeParts } = L;
   const { hypot: Mhypot, atan2: Matan2, floor: Mfloor, min: Mmin, max: Mmax, abs: Mabs } = Math;
@@ -37,10 +38,51 @@ export function make(L) {
   };
   const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = l2 ? Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; return Mhypot(x - ax - t * dx, z - az - t * dz); };
   // 선분 격자: near(x, z, pad, skip) = 어느 선분이든 (반폭 + pad) 안(skip 선 제외)
-  const segIndex = (lines, G = 50) => {
-    const m = new Map();
-    lines.forEach((ln, li) => { const hw = ln.hw; for (let i = 1; i < ln.P.length; i++) { const [ax, az] = ln.P[i - 1], [bx, bz] = ln.P[i]; for (let gx = Mfloor((Mmin(ax, bx) - hw - 4) / G); gx <= Mfloor((Mmax(ax, bx) + hw + 4) / G); gx++) for (let gz = Mfloor((Mmin(az, bz) - hw - 4) / G); gz <= Mfloor((Mmax(az, bz) + hw + 4) / G); gz++) { const k = gx + ',' + gz; (m.get(k) || m.set(k, []).get(k)).push([ax, az, bx, bz, hw, li]); } } });
-    return (x, z, pad, skip = -1) => { for (const s of m.get(Mfloor(x / G) + ',' + Mfloor(z / G)) || []) if (s[5] !== skip && segD(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad) return true; return false; };
+  // Preserve the padded 50 m grid. Each cell points into a compact chain of
+  // (line, end vertex, previous entry) indices, sharing the original coordinates.
+  // No coordinate quantization. A zero offset denotes the end of the chain.
+  const segIndex = lines => {
+    const heads = new Map();
+    // The Korean map fits well within +/-32768 cells on either axis.
+    const key = (gx, gz) => gx * 65536 + gz;
+    const build = entries => {
+      let at = 3;
+      for (let li = 0; li < lines.length; li++) {
+        const { P, hw } = lines[li];
+        for (let i = 1; i < P.length; i++) {
+          const a = P[i - 1], b = P[i];
+          const left = Mfloor((Mmin(a[0], b[0]) - hw - 4) / 50);
+          const right = Mfloor((Mmax(a[0], b[0]) + hw + 4) / 50);
+          const top = Mfloor((Mmin(a[1], b[1]) - hw - 4) / 50);
+          const bottom = Mfloor((Mmax(a[1], b[1]) + hw + 4) / 50);
+          if (!entries) {
+            at += 3 * (right - left + 1) * (bottom - top + 1);
+            continue;
+          }
+          for (let gx = left; gx <= right; gx++) for (let gz = top; gz <= bottom; gz++) {
+            const cell = key(gx, gz);
+            entries[at] = li;
+            entries[at + 1] = i;
+            entries[at + 2] = heads.get(cell) || 0;
+            heads.set(cell, at);
+            at += 3;
+          }
+        }
+      }
+      return at;
+    };
+    const entries = new Uint32Array(build(null));
+    build(entries);
+    return (x, z, pad, skip = -1) => {
+      const cell = key(Mfloor(x / 50), Mfloor(z / 50));
+      for (let at = heads.get(cell); at; at = entries[at + 2]) {
+        const li = entries[at];
+        if (li === skip) continue;
+        const ln = lines[li], i = entries[at + 1], a = ln.P[i - 1], b = ln.P[i];
+        if (segD(x, z, a[0], a[1], b[0], b[1]) < ln.hw + pad) return true;
+      }
+      return false;
+    };
   };
   // 표본(청크별, 표본 자리의 청크): { k: 'piece'|'dash'|'bench'|'lamp'|'fit', line, s, s0, s1, x, z, tx, tz, nx, nz(물 쪽 법선) }
   const samplesOf = (lines, points) => {
@@ -69,7 +111,7 @@ export function make(L) {
     return { get: key => chunk(key) || undefined };
   };
   // 반환 [{ x, y(가운데), z, yaw, s, col, p(앞뒤 기울기) }], 기록 placeSteps.last = { pieces, dashes, benches, lamps, fits, osm, lines }
-  function* placeSteps({ tx, tz, bAt, rd, H, samples, lines, onPath, onProm, cover }) {
+  function* placeSteps({ tx, tz, bAt, rd, H, samples, lines, onPath, onProm, cover, mapped = null }) {
     const out = [], S = samples.get(tx + ',' + tz) || [], stat = { pieces: 0, dashes: 0, benches: 0, lamps: 0, fits: 0, osm: 0, lines: new Set() };
     const inB = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
     // 지형 물 칸(cover 3) 위 아님(shots-1212-z 2)
@@ -105,6 +147,7 @@ export function make(L) {
         continue;
       }
       const skip = q.line;
+      if (!q.osm && (q.k === 'bench' || q.k === 'lamp') && mapped?.(q.k === 'bench' ? 'seat' : 'lamp', q.x, q.z)) continue; // the map has one there
       if (q.k === 'bench') {
         // 의자: 로컬 x = 접선, 등판은 땅 쪽(−n), 물(+n)을 봄
         const parts = [[0, 0], [-0.22, 0], [0, -0.65], [0, 0.65]];
@@ -166,7 +209,7 @@ export function make(L) {
       const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), CC = new THREE.Color();
       inner = createStreetProps({
         ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [450, 280], move: 60, target: 'coll', col: true,
-        compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, ...P, cover: o.coverAt }) : []; },
+        compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, ...P, cover: o.coverAt, mapped: yield* mappedPoints(ctx) }) : []; },
         write: (it, i, m) => { Q.setFromAxisAngle(UP, it.yaw); if (it.p) Q.multiply(QP.setFromAxisAngle(RX, it.p)); m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s))); m.setColorAt(i, CC.setRGB(...it.col)); },
       });
       inner.mesh.name = 'river-parks';

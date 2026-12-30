@@ -193,6 +193,8 @@ for (const k of J('hanriver-parks.json')) for (const [gi, grp] of [k.r, k.g, k.k
   const [sl, hw, hd] = HR[gi];
   for (const [la, lo, yaw] of grp) {
     const x = toX(lo), z = toZ(la), c = Math.cos(yaw), s = Math.sin(yaw);
+    // Estimated shore pergolas must stay off the raised Dalbit stage (public/nature/banpo.js DISC, KTO photo 2770154).
+    if (gi === 1 && Math.hypot(x - 1655.13, z - 6075.72) < 12.4) continue;
     await need(x, z, 120);
     const y0 = spanH([[x, z], ...rPts(x, z, c, -s, s, c, hw, hd)], .8, .65);
     if (y0 != null) row(sl, x, y0, z, yaw);

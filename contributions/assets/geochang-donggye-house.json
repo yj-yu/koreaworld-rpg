@@ -1,0 +1,19 @@
+{
+  "id": "geochang-donggye-house",
+  "kind": "landmark",
+  "name": "Donggye Head House, Geochang (거창 동계종택)",
+  "files": [
+    "models/heroes/geochang-donggye-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.828753,
+    35.755344
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0002050000000-38. Documented there and shown: raised gate in its range, guest quarters on an L plan with a raised room under its own eyebrow roof, straight women's quarters behind, lower house on the right, store on the left, shrine with a gate in its own wall at the back, low bases with high floors. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0050611) adds the bays of every range but the gate range, the order of the rooms and the middle gate on the left of the guest quarters. Read by eye from the official photographs: gate range of ochre stones in mortar, gable of the raised room towards the yard with thin props under its lower eaves, round bed with boulders and shrubs, yard with storage jars, shrine of heavy square posts under boarded gables. Estimated: three mapped outlines give place, size and heading of women's quarters, guest quarters with middle gate and gate range. Store, lower house and shrine are placed by the text. Heights, bays in metres, the bays of the gate range, line of the walls and where the jars stand. Left out: the privy behind the store and the beasts on the ridges."
+}

@@ -82,6 +82,33 @@ export function fareBarrier(charge) {
   };
 }
 
+// Match the numbered street plates in props-ext/metro-entrances.js.
+// Survey order is not exit order. Missing refs and lifts do not imply
+// a number, and two physically distinct entrances can share a ref.
+const regionalNumber=ref=>/^[1-9]\d?$/.test(ref) && +ref<=32 ? +ref : '?';
+export const firstExitNumber=s=>s.regional ? regionalNumber(s.entries?.[0]?.[4]) : s.exits?.[0]?.[3] || 1;
+
+export function regionalDoors(s) {
+  return s.entries.map(([,x,z,a,ref],i)=>({
+    s,x,z,yaw:a*Math.PI/180,scale:1,number:regionalNumber(ref),secondary:i>0
+  }));
+}
+
+function mouthAt(station,x,z) {
+  for(const e of station.entries) if(e[1]===x && e[2]===z) return e;
+}
+
+// Canopies around a walking player usually belong to the same station.
+// Check that station first without retaining another map of all entrances.
+export function regionalStreetDoor(stations,a,previous) {
+  let s=previous, row=s && mouthAt(s,a.x,a.z);
+  if(!row) for(const candidate of stations) {
+    row=mouthAt(candidate,a.x,a.z);
+    if(row) { s=candidate; break; }
+  }
+  if(row) return {...a,s,scale:1,number:regionalNumber(row[4])};
+}
+
 export function regionalStations(data, geo) {
   if (!geo) return [];
   const exits=new Map(geo.e.map(e=>[e[1]+','+e[2],e]));

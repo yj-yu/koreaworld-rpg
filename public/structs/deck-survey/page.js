@@ -1,6 +1,6 @@
 // Page side: loads the deck tiles around a chunk and picks what its worker needs. A tile that fails leaves the decks at
 // their estimated height, as before, and is asked for again with a later chunk.
-import { decodeDecks, deckIndex, handOver, TILE, REACH } from './index.js';
+import { decodeDecks, deckIndex, handoffWindow, TILE, REACH } from './index.js';
 const { floor } = Math, CHUNK = 500, AROUND = 1500; // a deck record is kept with its first point
 
 export function createDeckSurvey({ assetUrl, tileFiles }) {
@@ -14,9 +14,7 @@ export function createDeckSurvey({ assetUrl, tileFiles }) {
       const has = list.peek('all'); if (!has) return null;
       const T = names(tx, tz, has).map(k => files.peek(k)).filter(Boolean), decks = T.flatMap(t => t.decks(tx, tz));
       if (!decks.length) return null;
-      const near = [], n = Math.ceil(AROUND / CHUNK) + 1;
-      for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) for (const t of T) near.push(...t.anchors(tx + a, tz + b));
-      return handOver(decks, near);
+      return handoffWindow(decks, T, tx, tz, Math.ceil(AROUND / CHUNK) + 1);
     },
   };
 }

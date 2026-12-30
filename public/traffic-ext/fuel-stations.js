@@ -5,8 +5,9 @@
 // 지형 타일이 받아진 곳(streamer.hasTerrainAt)만, 1.5 km 안 가까운 40곳, 땅 높낮이(앞마당 네 귀와 가운데) 1.6 m 넘으면 뺌. 차는 낮에만 600 m 안.
 // 모델 좌표: +z = 차 앞(길 방향, 우측 통행), +x = 길 쪽. 20 x 14 m 앞마당 기준, 인스턴스 축척으로 길이 16 m, 깊이 12, 10 m.
 // 차 자리 x는 깊이 축척을 따르고 z(±2.6 m)는 그대로(16 m 앞마당에서도 가운데 두 대가 겹치지 않게).
+import { fuelGrid, RENDER_RADIUS } from './fuel-grid.js';
 import { iba, box, makeWheel } from './vehicle-geometry.js';
-const { hypot, sin, cos, floor, min, max, PI } = Math;
+const { hypot, sin, cos, min, max, PI } = Math;
 // [BLDG-A] V61 ground difference over the forecourt corners and middle: a new forecourt drawn up to NEW_SLOPE m, a drawn one kept up to KEEP_SLOPE m
 export const NEW_SLOPE = 1.6, KEEP_SLOPE = 2.4;
 
@@ -67,13 +68,22 @@ export function decodeFuel(b) {
   return { n, s };
 }
 
+function sameInstances(previous, current, day) {
+  if (previous.length !== current.length) return false;
+  for (let i = 0; i < current.length; i++) {
+    const a = previous[i], b = current[i];
+    if (a[1] !== b[1] || a[2] !== b[2] || (day && (a[0] <= 600) !== (b[0] <= 600))) return false;
+  }
+  return true;
+}
+
 // url, name, key: 두 번째 묶음(createOsmFuelStations: OSM 주유소 더 + 충전소)
 export function createFuelStations({ THREE, scene, assetUrl, url = 'data/fuel-stations.bin', name = 'fuel-stations', key = 'fuelStations' }) {
   const api = { stations: 0, shown: [0, 0], update() {}, dispose() {} };
-  let disposed = false, data = null; const grid = new Map();
+  let disposed = false, data = null, grid = null;
   fetch(assetUrl(url)).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => {
     if (disposed || !b) return; data = decodeFuel(b); if (!data) return; api.stations = data.n;
-    for (let i = 0; i < data.n; i++) { const k = floor(data.s[i * D] / 1000) + ',' + floor(data.s[i * D + 1] / 1000); (grid.get(k) || grid.set(k, []).get(k)).push(i); }
+    grid = fuelGrid(data, D);
   }).catch(e => console.warn('[fuel-stations]', e));
 
   const G = { p: [], c: [], k: [] }; forecourt(G); car(G); evBays(G, 2); evBays(G, 3);
@@ -96,14 +106,18 @@ export function createFuelStations({ THREE, scene, assetUrl, url = 'data/fuel-st
   const CAR = [[0.85, 0.85, 0.85], [0.5, 0.52, 0.54], [0.03, 0.03, 0.035], [0.18, 0.19, 0.2], [0.06, 0.12, 0.35], [0.45, 0.04, 0.04], [0.82, 0.82, 0.8], [0.6, 0.61, 0.62]];
   const QE = new THREE.Quaternion(), QR = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -PI / 2);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
-  let near = [], lx = NaN, lz = NaN, tSel = 0;
+  let renderedDay, near = [], lx = NaN, lz = NaN, tSel = 0;
   const ground = (x, z) => { const Gm = globalThis.__game; return Gm?.streamer?.hasTerrainAt?.(x, z) && Gm.heightAt ? Gm.heightAt(x, z) : null; };
   api.update = (dt, P, tod) => {
     if (!data || !P) return;
+    const previous = near, day = tod !== 'night';
     tSel -= dt;
     if (tSel <= 0 || hypot(P.x - lx, P.z - lz) > 40) {
       tSel = 1; lx = P.x; lz = P.z; const cand = [];
-      for (let a = floor(P.x / 1000) - 2; a <= floor(P.x / 1000) + 2; a++) for (let b = floor(P.z / 1000) - 2; b <= floor(P.z / 1000) + 2; b++) for (const i of grid.get(a + ',' + b) || []) { const d = hypot(data.s[i * D] - P.x, data.s[i * D + 1] - P.z); if (d < 1500) cand.push([d, i]); }
+      grid.nearby(P.x, P.z, i => {
+        const d = hypot(data.s[i * D] - P.x, data.s[i * D + 1] - P.z);
+        if (d < RENDER_RADIUS) cand.push([d, i]);
+      });
       // [BLDG-A] V61 keep what is drawn (gpu-a shots-1213-q 1: the Dongdaegu canopy and pumps came and went between shots while its
       //   moving cars stayed): a forecourt drawn now stays while a ground sample is missing for a moment (terrain tile reloading: its last
       //   height kept) and up to KEEP_SLOPE m of ground difference; a new one still needs every sample and NEW_SLOPE m
@@ -120,7 +134,12 @@ export function createFuelStations({ THREE, scene, assetUrl, url = 'data/fuel-st
         near.push([d, i, hs.reduce((a, b) => a + b, 0) / 5]);
       }
     }
-    let n = 0, nc = 0; const day = tod !== 'night';
+    // Selection and ground sampling still run on their normal cadence.
+    // The mesh depends only on ordered ids, heights and daytime car range.
+    api.near = near;
+    if (day === renderedDay && (previous === near || sameInstances(previous, near, day))) return;
+    renderedDay = day;
+    let n = 0, nc = 0;
     for (const [d, i, y] of near) {
       const s = data.s, x = s[i * D], z = s[i * D + 1], yaw = s[i * D + 2], sl = s[i * D + 4], sd = s[i * D + 5], cb = s[i * D + 3], kd = s[i * D + 6];
       Q.setFromAxisAngle(Y, yaw); V.set(x, y, z); Sc.set(sd, 1, sl); M.compose(V, Q, Sc); mesh.setMatrixAt(n, M); kindA.setX(n, kd); mesh.instanceColor.setXYZ(n, 1, 1, 1); n++;
@@ -141,17 +160,30 @@ export function createFuelStations({ THREE, scene, assetUrl, url = 'data/fuel-st
         V.set(x + fz * ax + fx * az, y + 0.12, z - fx * ax + fz * az); M.compose(V, Q, ONE); mesh.setMatrixAt(n, M); kindA.setX(n, 1); mesh.instanceColor.setXYZ(n, col[0], col[1], col[2]); n++; nc++;
       }
     }
-    api.shown = [near.length, nc]; api.near = near;
+    api.shown = [near.length, nc];
     mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; kindA.needsUpdate = true;
   };
   api.mesh = mesh;
   // [BLDG-A] V58 the forecourts drawn now (terrain there, ground flat enough), for the moving cars (src/traffic/index.js, lot-gates.js):
   //   [{ key, x, z, yaw, sl, sd, cb, y }], pump stations only (EV bays left out)
   api.drawn = () => (data ? near.filter(([, i]) => !data.s[i * D + 6]).map(([, i, y]) => ({ key: name + ':' + i, x: data.s[i * D], z: data.s[i * D + 1], yaw: data.s[i * D + 2], sl: data.s[i * D + 4], sd: data.s[i * D + 5], cb: data.s[i * D + 3], y })) : []);
-  api.dispose = () => { disposed = true; scene.remove(mesh); geo.dispose(); mat.dispose(); };
+  api.dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    grid = data = null;
+    api.near = near = [];
+    api.shown = [0, 0];
+    api.stations = mesh.count = 0;
+    if (globalThis.__game?.[key] === api) delete globalThis.__game[key];
+    scene.remove(mesh);
+    mesh.dispose?.();
+    geo.dispose();
+    mat.dispose();
+  };
   // 가장 가까운 전기차 충전소(r m 안, 그려진 것만): { x, z, d, bays } (bays 2 = 2칸, 3 = 4칸 지붕형). interact/city-interact.js 충전
   /** 가장 가까운 주유소(그려지지 않은 먼 곳도) { x, z, d } | null */
-  api.nearest = (x, z) => { let b = null; if (data) for (let i = 0; i < data.n; i++) { if (data.s[i * D + 6]) continue; const d = hypot(data.s[i * D] - x, data.s[i * D + 1] - z); if (d < (b?.d ?? 1e9)) b = { x: data.s[i * D], z: data.s[i * D + 1], d }; } return b; };
+  api.nearest = (x, z, inner, outer) => grid?.nearest(x, z, inner, outer) ?? null;
+  api.direction = (x, z, ev = false) => grid?.direction(x, z, ev, near) ?? null;
   api.evNear = (x, z, r) => { let b = null; if (data) for (const [, i] of near) { if (!data.s[i * D + 6]) continue; const d = hypot(data.s[i * D] - x, data.s[i * D + 1] - z); if (d < (b ? b.d : r)) b = { x: data.s[i * D], z: data.s[i * D + 1], d, bays: data.s[i * D + 6] }; } return b; };
   if (globalThis.__game) globalThis.__game[key] = api;
   return api;

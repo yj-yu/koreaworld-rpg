@@ -17,6 +17,8 @@ import { windowBlock,landmarkPhase } from './windows.mjs';
 import { schedule,lightsFor } from './landmark-light.mjs';
 import { Color } from 'three';
 import { Document } from '@gltf-transform/core';
+import { compile } from '../../../scripts/lib/cxx.mjs';
+import { python } from '../../../scripts/lib/python.mjs';
 
 const directory=mkdtempSync(join(tmpdir(),'koop-district-'));
 const here=n=>join(directory,n);
@@ -104,7 +106,7 @@ async function compatibility() {
   }
   const flags=process.argv.includes('--sanitize')?['-O1','-fsanitize=address,undefined',
     '-fno-omit-frame-pointer','-fno-sanitize-recover=all']:['-O2'];
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror','-Wshadow',
+  compile(['-std=c++17','-Wall','-Wextra','-Werror','-Wshadow',
     ...flags,tool('districts.cpp'),'-o',here('read')],{stdio:'inherit'});
   execFileSync(here('read'),[directory],{stdio:'inherit'});
 }
@@ -118,7 +120,7 @@ async function inspect() {
     table.set(key,entry);
   }
   save('District.json',JSON.stringify(cooked));
-  execFileSync(process.env.PYTHON||'python3',['-B','-c',`
+  execFileSync(python,['-B','-c',`
 import json,pathlib,sys
 sys.path.insert(0,sys.argv[1])
 from prepare import check_districts

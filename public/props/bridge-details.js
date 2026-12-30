@@ -124,7 +124,7 @@ export function make(L) {
   const create = o => {
     const sea = makeSeaBridges(L).create(o), night = nightLayer(o), q = new THREE.Quaternion(), qp = new THREE.Quaternion(), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1), v = new THREE.Vector3(), sc = new THREE.Vector3(), m4 = new THREE.Matrix4(), c = new THREE.Color();
     const inner = createStreetProps({
-      ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [600, 360], move: 60, target: 'coll', col: true,
+      ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), compact: true, maxCount: MAX, radius: [600, 360], move: 60, target: 'coll', col: true,
       compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps(ctx) : []; },
       // 기울기 p: 길 방향(로컬 x)을 위로(먼저 로컬 z축으로 p, 그다음 y축 yaw: q = yaw × p). L.THREE에 Euler 없음
       write: (it, i, mesh) => { mesh.setMatrixAt(i, m4.compose(v.set(it.x, it.y, it.z), q.setFromAxisAngle(AY, it.yaw).multiply(qp.setFromAxisAngle(AZ, it.p || 0)), sc.set(...it.s))); mesh.setColorAt(i, c.setRGB(...it.col)); },

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 경북 김천시: 시가 공개한 계통별 기점, 경유지, 종점, 횟수, 출발 시각. 경유지 사이 정류장은 길을 따라 채운 추정 (data/bus/README.md)
 // 먼저: node scripts/bus/get.mjs 15091884 15160436
+import { exactOrigin } from './three-calls.mjs';
 import { hhmm, readRaw, writeCity } from '../lib.mjs';
 import { STOPS, portal, viaFiller } from './gyeongbuk-lib.mjs';
 
@@ -15,7 +16,12 @@ for (const r of readRaw('15091884')) {
 for (const { no, via, runs, T } of G.values()) {
   const S = F(via), t = [...T].sort(); if (!S || !t.length) continue;
   n[no] = (n[no] || 0) + 1;
-  routes.push({ id: no + (n[no] > 1 ? '_' + n[no] : ''), no: /^(순환|공단)/.test(no) ? no : no.replace(/^\D+/, '') || no, kind: /^순환/.test(no) ? 'loop' : 'city', from: S[0].name, to: S.at(-1).name, stops: S, wd: t.length > 3 && t.length >= runs ? t : [t[0], t.at(-1), Math.max(runs, t.length)], est: ['stops'] });
+  // Keep all three times when the published count agrees. An incomplete
+  // list or a contradictory count does not confirm the middle departure.
+  const exact = t.length === 3
+    ? runs === 3 && exactOrigin('gimcheon', via[0], S[0])
+    : t.length > 3 && t.length >= runs;
+  routes.push({ id: no + (n[no] > 1 ? '_' + n[no] : ''), no: /^(순환|공단)/.test(no) ? no : no.replace(/^\D+/, '') || no, kind: /^순환/.test(no) ? 'loop' : 'city', from: S[0].name, to: S.at(-1).name, stops: S, wd: exact ? t : [t[0], t.at(-1), Math.max(runs, t.length)], est: ['stops'] });
 }
 writeCity('gyeongbuk', 'gimcheon', { city: '경북 김천시', sources: [portal(15091884, '경상북도 김천시_버스노선정보', '2026-12-17', '기점, 경유지, 종점, 횟수, 출발 시각. 경유지 사이 정류장은 길을 따라 추정'), portal(15160436, '경상북도 김천시_버스 정류소 위치 정보', '2026-07-21', '정류장 이름과 위치'), STOPS], routes });
 F.report();

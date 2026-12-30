@@ -1,0 +1,5 @@
+{ "rows": [
+  {"id":"11_4/158","n":"서울숲4길 어두운 석재 건물","was":3.5,"to":11.5,"est":1,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-29, top measured in the picture within about 1 m"},
+  {"id":"12_3/142","n":"상원8길 밝은 외벽 건물","was":3.5,"to":10,"est":1,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-29, top measured in the picture within about 1 m"},
+  {"id":"12_4/156","n":"연무장1길 석재 건물","was":3.5,"to":9.5,"est":1,"source":"road view of Kakao Map, taken June or July 2026, looked at 2026-12-29, top measured in the picture within about 1 m"}
+] }

@@ -60,6 +60,41 @@ down(4, 120); move(4, 130);
 approx(st.camYaw, yaw - .046);
 release(look, 4);
 
+// Repeated reads of a held stick share a snapshot. Keep old reads stable on release.
+{
+  ui.setLeftStick(3, -4);
+  const held = ui.moveVector;
+  assert.deepEqual(held, { x:.6, y:-.8, side:.6, fwd:.8, mag:1, boost:false });
+  for (let i = 0; i < 60; i++) {
+    ui.update(1/60);
+    assert.equal(ui.moveVector, held);
+  }
+  keys.clear();
+  ui.update(1/60);
+  assert.ok(keys.has('KeyW') && keys.has('KeyD'), 'reassert a held stick after the key set is cleared');
+  ui.setLeftStick(.16, 0);
+  assert.equal(ui.moveVector.mag, 0);
+  assert.equal(keys.size, 0);
+  ui.setLeftStick(.17, 0);
+  assert.equal(ui.moveVector.mag, .17);
+  assert.equal(keys.size, 0);
+  ui.clearVirtualInputs();
+  assert.equal(ui.moveVector.mag, 0);
+  assert.equal(held.mag, 1);
+}
+
+// The subway action still follows the strict entrance radius on consecutive frames.
+{
+  let distance = 45;
+  const subway = { getNearestStation(x, z, limit) { return distance < limit ? { dist: distance } : null; } };
+  const touch = createMobileTouch({ st, keys, vehicles, subway });
+  for (distance of [45, 44.99, 45, 0, 100]) {
+    touch.update(1/60);
+    assert.equal(touch.elements.buttons.subway.hidden, distance >= 45);
+  }
+  touch.dispose();
+}
+
 // Run is a walking-only toggle. Full stick travel alone must still allow walking.
 const boost = buttons.boost;
 const pressed = () => boost.getAttribute('aria-pressed');
@@ -76,6 +111,19 @@ assert.ok(keys.has('ShiftLeft') && ui.moveVector.boost);
 ui.setLeftStick(0, 0); allUp(); ui.update(.016);
 assert.equal(pressed(), 'true');
 assert.deepEqual([...keys], ['ShiftLeft']);
+// Accepting a cabin seat ends the existing drag without resetting run.
+const stick = ui.elements.leftStick;
+stick.getBoundingClientRect = () => ({width:100,height:100,left:0,top:0});
+stick.onpointerdown(event(91,50,0));
+assert.ok(keys.has('KeyW'));
+ui.releaseLeftStick();
+stick.onpointermove(event(91,51,0));
+assert.equal(ui.moveVector.mag,0);
+assert.deepEqual([...keys], ['ShiftLeft']);
+release(stick,91);
+stick.onpointerdown(event(92,50,0));
+assert.ok(keys.has('KeyW'));
+release(stick,92);
 ui.setLeftStick(0, -1);
 tapRun();
 assert.ok(keys.has('KeyW') && !keys.has('ShiftLeft') && !ui.moveVector.boost);

@@ -166,7 +166,7 @@ export function linkBudgets(target,quality,threads,memory) {
 export function connect(page, folder, queue, budget, records,model,art=budget,paired=false) {
   const session = randomInt(1,0xffffffff);
   const changeView=paired && companion(page,folder,session);
-  const layers=frameWriter(folder,session);
+  const layers=frameWriter(folder,session,undefined,['full','ultra'].includes(art?.name));
   let rides,requestedTransport=false,activity,requestedActivities=false,wardrobe,riders;
   let scenes,requestedScenes=false,requestedStreet=false,encodeStreet;
   const minds=mindChannel(budget,page,model);
@@ -300,7 +300,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     }
     if (installed && !tried && layers.canFit) {
       tried=true;
-      const setup=closeups(folder,session,art?.name);
+      const setup=closeups(folder,session,art?.name,undefined,layers.stance?'stance':layers.social);
       if (setup && await page.evaluate(enableCloseups).catch(()=>false)) residents=setup;
     }
     const nearby=frame && residents && await residents.advance(frame,performance.now(),
@@ -345,7 +345,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       outfits.apply(frame);
       published=frame.player.outfit??0;
     } else inspectAt=0;
-    publish(output, layers.write(frame,++serial));
+    publish(output, layers.write(frame,++serial,residents?.motion));
     const work = !frame.player.inside && queue.update(frame);
     if (work && work !== pending) {
       pending = work;
@@ -366,7 +366,7 @@ export async function run(args=process.argv.slice(2)) {
     profile:{ type:'string' },graphics:{type:'string'},web:{type:'boolean'},built:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'},
     client:{type:'string'},
     editor: { type:'string' }, radius: { type:'string', default:'1' } } });
-  if (web && (quality!==undefined || model!==undefined)) throw Error('The browser uses its original settings');
+  if (web && (quality!==undefined || model!==undefined || graphics!==undefined)) throw Error('The browser uses its original settings');
   const target=unrealClient({editor,client,web,graphics,base});
   if (paired) {
     if (!target || pack!==undefined || built) throw Error('Use --paired with the local game and Unreal');

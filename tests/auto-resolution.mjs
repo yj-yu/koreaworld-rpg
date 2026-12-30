@@ -29,6 +29,14 @@ for (const start of [1, 1.15, 1.5, 2]) {
   assert.equal(r.changes.length, 2);
 }
 
+globalThis.__koopLite = { plain: true };
+const lite = rig(.85);
+lite.set(.85, false);
+assert.deepEqual(lite.changes, [], 'applying Lite twice does not clear the drawing buffer');
+lite.set(.7, false);
+assert.deepEqual(lite.changes, [.7], 'a real change still resizes the picture');
+delete globalThis.__koopLite;
+
 const r = rig(1);
 r.sample(20); r.sample(20);
 assert.equal(r.sample(19), false);

@@ -91,7 +91,13 @@ function facadeLayers(u, register, read) {
 // pair together so a slow layer cannot suppress an unrelated wall, shop or road map.
 export function installPbrTextures({ ui, load, mats, uniforms, street, normalMap, register, read = readPixels }, timeout = 4000) {
   const whole = !!globalThis.__koopRenderer; // the WebGPU page has no way to bring in the finer levels softly
-  const maps = ui.pbr.map(name => !whole && name.startsWith('scan_') ? null : load('textures/' + name + '.webp', name.endsWith('o'), name.startsWith('b') ? 2.5 : 1));
+  // lite.js makes these samplers unreachable. Keep the table indices and the shared road colour and age maps.
+  const plain = globalThis.__koopLite?.plain && !whole;
+  const maps = ui.pbr.map(name => {
+    if (!whole && name.startsWith('scan_')) return null;
+    if (plain && (name === 'street_wear' || name === 'turf' || name === 'exterior_finishes')) return Promise.resolve(null);
+    return load('textures/' + name + '.webp', name.endsWith('o'), name.startsWith('b') ? 2.5 : 1);
+  });
   const bind = (material, slot, tex) => {
     if (!tex) return;
     material[slot] = tex;
@@ -144,7 +150,7 @@ export function installPbrTextures({ ui, load, mats, uniforms, street, normalMap
     register(relief);
   };
   // The full pair follows once play has begun (public/lib/ground-scans.js).
-  jobs.push(whole ? pair(index('scan_tint'), index('scan_relief'), scans) : startScans(load, read).then(both => both && scans(...both)));
+  if (!plain) jobs.push(whole ? pair(index('scan_tint'), index('scan_relief'), scans) : startScans(load, read).then(both => both && scans(...both)));
   for (const [set, flag, color, relief, i, j] of ui.pbrB) {
     jobs.push(pair(i, j, (a, b) => {
       const u = uniforms[set];

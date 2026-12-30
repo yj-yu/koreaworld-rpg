@@ -26,17 +26,11 @@ export function createSuitUp(profile) {
     const w = Math.max(.75, Mn(1.32, y * widths[step(p?.bw) + 2]));
     s.scale.set(w, y, w);
   }
-  let on = false, t = 0, suit = null, host = null, done = null, parts = [], ac = null;
+  let on = false, t = 0, suit = null, host = null, done = null, parts = [];
   let view, facing, lamps, pull = 1, nearDist;
   const clink = k => {
     if (globalThis.__koopSfx?.cue?.('suit_clink', k < 4 ? .3 : .6, undefined, undefined, { own: true, rate: 1 + k * .04 })) return; // 녹음(public/sfx), 없으면 아래 합성음
-    const AC = window.AudioContext; if (!AC) return;
-    try {
-      const c = ac ||= globalThis.__koopAC ||= new AC(); if (c.state !== 'running') return void c.resume?.();
-      const o = c.createOscillator(), g = c.createGain(), n = c.currentTime;
-      o.type = 'square'; o.frequency.setValueAtTime(1400 + k * 160, n); o.frequency.exponentialRampToValueAtTime(380, n + .09);
-      g.gain.setValueAtTime(k < 4 ? .026 : .055, n); g.gain.exponentialRampToValueAtTime(.001, n + .14); o.connect(g).connect(c.destination); o.start(n); o.stop(n + .15);
-    } catch {}
+    if (window.AudioContext) import(/* @vite-ignore */ new URL('lib/clink.js', document.baseURI).href).then(m => m.clink(k)).catch(() => {});
   };
   function finish() {
     for (const p of parts) { p.o.position.copy(p.p); p.o.quaternion.copy(p.q); p.o.visible = true; }

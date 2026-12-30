@@ -15,9 +15,30 @@ export const cell=name=>{
 const coast=[[126.6,37.8],[126.6,37.4],[126.8,37.0],[126.3,36.8],[126.5,36.4],[126.6,36.0],[126.5,35.6],[126.3,35.1],[126.3,34.6],[126.6,34.35],[127.2,34.5],
   [127.7,34.65],[128.2,34.85],[128.8,35.05],[129.2,35.2],[129.45,35.6],[129.4,36.05],[129.45,36.7],[129.35,37.1],[128.95,37.75],[128.4,38.4],[127.6,38.3],[127.0,38.15]];
 const jeju=[[126.17,33.32],[126.3,33.47],[126.6,33.55],[126.93,33.5],[126.85,33.35],[126.5,33.23]];
-const geo=(x,z)=>[126.978+x/88237,37.5665-z/110950];
+// The rightmost 176 px of the 512 px page belong to telemetry. Leave
+// room on all four sides for the full airport codes at the route ends.
+const longitude=x=>126.978+x/88237, latitude=z=>37.5665-z/110950;
+const mapX=lon=>168+(lon-127.8)*58, mapY=lat=>144-(lat-35.75)*49;
 
-/** Paints when something changed. flight: {run, from, left (s), total (s), pos, speed (m/s), stage} */
+// Controls, prompt and overhead lamps use one signal.
+export const beltOn=stage=>stage==='roll'||stage==='climb'||stage==='approach'||stage==='land';
+
+function phase(stage,ko){
+  switch(stage){
+    case 'release': return ko?'탑승교 분리':'Bridge disconnect';
+    case 'push': return ko?'항공기 후진':'Pushback';
+    case 'taxi': return ko?'활주로로 이동':'Taxi to runway';
+    case 'roll': return ko?'이륙':'Takeoff';
+    case 'climb': return ko?'상승':'Climb';
+    case 'cruise': return ko?'순항':'Cruise';
+    case 'approach': return ko?'착륙 접근':'Approach';
+    case 'land': return ko?'착륙':'Landing';
+    case 'arrive': return ko?'탑승구로 이동':'Taxi to gate';
+    case 'dock': return ko?'탑승교 연결':'Docking';
+    default: return ko?'비행 정보':'Flight';
+  }
+}
+
 export function cabinScreens(T) {
   const canvas=document.createElement('canvas');
   canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale);
@@ -31,11 +52,12 @@ export function cabinScreens(T) {
   const page=(name,draw)=>{const [x,y,w,h]=cells[name];c.save();c.translate(x,y);c.beginPath();c.rect(0,0,w,h);c.clip();draw(w,h);c.restore();};
   page('off',(w,h)=>box(0,0,w,h,'#07090c'));
   page('exit',(w,h)=>{box(0,0,w,h,'#0d7a45');box(5,5,w-10,h-10,'#12a55d');text('비상구',w/2,h*.36,38,'#fff','center');text('EXIT',w/2,h*.74,30,'#fff','center');});
-  page('belt',(w,h)=>{
+  const lamps=on=>page('belt',(w,h)=>{
     box(0,0,w,h,'#10151a');
     c.strokeStyle='#ffb347';c.lineWidth=5;c.beginPath();c.arc(32,h/2,17,0,7);c.stroke();
     text('/',32,h/2,30,'#ffb347','center');box(20,h/2-2,24,5,'#ffb347');
-    box(76,h/2+4,34,8,'#7fd8ff');box(76,h/2-14,12,22,'#7fd8ff');box(96,h/2-6,16,8,'#7fd8ff');
+    const color=on?'#ffd267':'#35404a';
+    box(76,h/2+4,34,8,color);box(76,h/2-14,12,22,color);box(96,h/2-6,16,8,color);
   });
   for(let i=0;i<rows;i++)for(const s of 'LR')page('row'+i+s,(w,h)=>{
     box(0,0,w,h,'#e9e7e0');
@@ -55,35 +77,61 @@ export function cabinScreens(T) {
       });
     });
   }
-  let key,wait=0,lang;
-  function update(flight,dt) {
-    if((wait-=dt)>0)return;
+  let key,wait=0,lang,lit,lastFrom,lastTo;
+  // Read the ride at display cadence. Only belt changes need to preempt
+  // the timer, even when the countdown still shows the same second.
+  function update(ride,pos,speed,dt) {
+    const stage=ride?.stage,on=beltOn(stage);
+    if((wait-=dt)>0&&on===lit)return;
     wait=1;
-    const {run,from,left,total,pos,speed=0,stage}=flight,ko=!english();
-    const [lon,lat]=geo(pos.x,pos.z),alt=Math.round(pos.y/10)*10,kmh=Math.round(speed*3.6);
+    const run=ride?.run,from=ride?.field,total=ride?.route?.duration,ko=!english();
+    const left=total!=null&&!ride.manual?Math.max(0,total-ride.elapsed):null;
+    const lon=longitude(pos.x),lat=latitude(pos.z),alt=Math.round(pos.y/10)*10,kmh=Math.round(speed*3.6);
     const mins=left==null?null:Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');
-    const now=[ko,run?.number,mins,alt,kmh,lon.toFixed(2),lat.toFixed(2)].join();
-    if(now===key)return;
+    const now=[ko,stage,run?.number,mins,alt,kmh,lon.toFixed(2),lat.toFixed(2)].join();
+    if(now===key&&lastFrom===from?.code&&lastTo===run?.dest?.code)return;
+    lastFrom=from?.code;
+    lastTo=run?.dest?.code;
     key=now;
+    if(lit!==on){lamps(on);lit=on;}
     if(lang!==ko){lang=ko;film();}
     const name=a=>!a?'':ko?a.name.replace('국제','').replace('공항',''):a.en;
     const to=run?.dest,start=from;
     page('map',(w,h)=>{
       box(0,0,w,h,'#12395c');
-      const px=(lo,la)=>[w*.42+(lo-127.9)*62,h/2-(la-35.75)*76*.72];
-      const trace=(line,fill)=>{c.beginPath();line.forEach(([a,b],i)=>i?c.lineTo(...px(a,b)):c.moveTo(...px(a,b)));c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle='#cfe3bd';c.lineWidth=1.5;c.stroke();};
-      trace(coast,'#5d8a5c');trace(jeju,'#5d8a5c');
-      for(const a of airports){const [x,y]=px(...geo(a.x??a.terminals[0].x,a.z??a.terminals[0].z));c.fillStyle='#e8eef4';c.beginPath();c.arc(x,y,2.4,0,7);c.fill();}
-      const here=px(lon,lat),A=start&&px(...geo(start.terminals[0].x,start.terminals[0].z)),B=to?.terminals&&px(...geo(to.terminals[0].x,to.terminals[0].z));
-      if(A&&B) {
-        c.lineWidth=3;c.strokeStyle='#ffd267';c.beginPath();c.moveTo(...A);c.lineTo(...here);c.stroke();
-        c.setLineDash([6,6]);c.strokeStyle='#fff';c.beginPath();c.moveTo(...here);c.lineTo(...B);c.stroke();c.setLineDash([]);
-        text(start.code,A[0]-10,A[1]-12,18,'#fff','right');text(to.code,B[0]+10,B[1]+13,18,'#ffd267');
-      } else if(A) { // a city abroad lies off this map
-        c.lineWidth=3;c.strokeStyle='#ffd267';c.beginPath();c.moveTo(...A);c.lineTo(...here);c.stroke();
-        text(start.code,A[0]-10,A[1]-12,18,'#fff','right');
+      function trace(line){
+        c.beginPath();
+        for(let i=0;i<line.length;i++){
+          const x=mapX(line[i][0]),y=mapY(line[i][1]);
+          if(i)c.lineTo(x,y);else c.moveTo(x,y);
+        }
+        c.closePath();c.fillStyle='#5d8a5c';c.fill();
+        c.strokeStyle='#cfe3bd';c.lineWidth=1.5;c.stroke();
       }
-      c.fillStyle='#fff';c.beginPath();c.arc(...here,6,0,7);c.fill();c.strokeStyle='#c23b2e';c.lineWidth=3;c.stroke();
+      trace(coast);trace(jeju);
+      c.fillStyle='#e8eef4';
+      for(const a of airports){
+        const x=mapX(longitude(a.x??a.terminals[0].x));
+        const y=mapY(latitude(a.z??a.terminals[0].z));
+        c.beginPath();c.arc(x,y,2.4,0,7);c.fill();
+      }
+      const x=mapX(lon),y=mapY(lat);
+      if(start){
+        const a=start.terminals[0],b=to?.terminals?.[0];
+        const ax=mapX(longitude(a.x)),ay=mapY(latitude(a.z));
+        c.lineWidth=3;c.strokeStyle='#ffd267';
+        c.beginPath();c.moveTo(ax,ay);c.lineTo(x,y);c.stroke();
+        // Keep both codes outside the segment, including westbound trips.
+        const west=b&&b.x<a.x;
+        if(b){
+          const bx=mapX(longitude(b.x)),by=mapY(latitude(b.z));
+          c.setLineDash([6,6]);c.strokeStyle='#fff';
+          c.beginPath();c.moveTo(x,y);c.lineTo(bx,by);c.stroke();c.setLineDash([]);
+          text(start.code,ax+(west?10:-10),ay-12,18,'#fff',west?'left':'right',54);
+          text(to.code,bx+(west?-10:10),by+13,18,'#ffd267',west?'right':'left',54);
+        }else text(start.code,ax-10,ay-12,18,'#fff','right',54);
+      }
+      c.fillStyle='#fff';c.beginPath();c.arc(x,y,6,0,7);c.fill();c.strokeStyle='#c23b2e';c.lineWidth=3;c.stroke();
       box(w-176,0,176,h,'rgba(8,16,28,.82)');
       const row=(y,k,v)=>{text(k,w-162,y,17,'#93a9bf');text(v,w-162,y+25,26,'#fff','left',152);};
       row(30,ko?'고도':'Altitude',alt.toLocaleString()+' m');
@@ -93,11 +141,11 @@ export function cabinScreens(T) {
     });
     page('info',(w,h)=>{
       const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#0f2b4d');g.addColorStop(1,'#1f6f8f');c.fillStyle=g;c.fillRect(0,0,w,h);
-      text(run?.number||'KO-OP',26,36,34);text(ko?'비행 정보':'Flight',w-26,36,22,'#a9c6dc','right');
+      text(run?.number||'KO-OP',26,36,34);text(phase(stage,ko),w-26,36,22,'#a9c6dc','right',242);
       if(to) {
         text(start?.code||'',26,112,58);text(to.code,w-26,112,58,'#ffd267','right');
         text(name(start),26,156,20,'#a9c6dc');text(name(to),w-26,156,20,'#a9c6dc','right');
-        const f=total?Math.min(1,Math.max(0,1-left/total)):0;
+        const f=left!=null&&total?Math.min(1,Math.max(0,1-left/total)):0;
         box(170,112,w-350,4,'#ffffff55');box(170,112,(w-350)*f,4,'#fff');
         c.fillStyle='#fff';c.beginPath();c.moveTo(184+(w-350)*f,114);c.lineTo(162+(w-350)*f,103);c.lineTo(162+(w-350)*f,125);c.fill();
       }

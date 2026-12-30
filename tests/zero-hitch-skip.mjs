@@ -46,11 +46,15 @@ await test('scene and stepped warmup submit live materials only and release thei
     o.geometry.addEventListener('dispose', event => released.add(event.target));
   });
   const map = new THREE.Texture();
-  zh.prewarmShaders([wall, pane], [map]);
-  // The first picture does not wait for the single materials: they follow one per step, once 300 steps have passed.
+  zh.prewarmShaders([map]);
   assert.deepEqual(calls, []);
   assert.deepEqual(textures, [map]);
   assert.equal(scene.children.length, 0);
+  // Textures one a step. The materials follow one per frame, once 300 frames have passed.
+  const steps = zh.prewarmSteps([wall, null, pane], [map]);
+  assert.equal(steps.next().done, false);
+  assert.equal(steps.next().done, true);
+  assert.deepEqual(textures, [map, map]);
   for (let i = 0; i < 300; i++) zh.updateLabels([]);
   assert.deepEqual(calls, []);
   zh.updateLabels([]);
@@ -60,18 +64,35 @@ await test('scene and stepped warmup submit live materials only and release thei
   assert.equal(released.size, 1);
   zh.updateLabels([]);
   assert.deepEqual(calls, [wall, pane]);
-  const steps = zh.prewarmSteps([wall, pane], [map]);
-  assert.equal(steps.next().done, false);
-  assert.equal(calls.at(-1), wall);
-  assert.equal(steps.next().done, false);
-  assert.equal(calls.at(-1), pane);
-  assert.equal(steps.next().done, false);
-  assert.equal(steps.next().done, true);
-  assert.deepEqual(calls, [wall, pane, wall, pane]);
-  assert.deepEqual(textures, [map, map]);
-  assert.equal(released.size, 2);
   assert.equal(wall.transparent, false);
   assert.equal(pane.transparent, true);
+  zh.dispose();
+});
+
+await test('a static survey behind the camera can still cast a shadow and appear in another view', () => {
+  const { renderer, camera, scene, log, zh } = rig({gl:{}});
+  const geo = new THREE.BoxGeometry(80, 3, 2), obj = new THREE.Mesh(geo), mat = {name:'gallery'};
+  geo.computeBoundingBox();
+  obj.userData.surveyBox = geo.boundingBox;
+  obj.position.z = 8;
+  obj.updateMatrixWorld();
+  const draw = (cam, world) => {
+    cam.updateMatrixWorld();
+    renderer.renderBufferDirect(cam, world, geo, mat, obj, null);
+  };
+  draw(camera, scene);
+  assert.equal(log.drawn.length, 0);
+  draw(camera, null);
+  draw(camera.clone(), scene);
+  assert.equal(log.drawn.length, 2);
+  camera.rotation.y = Math.PI;
+  draw(camera, scene);
+  assert.equal(log.drawn.length, 3);
+  camera.rotation.y = 0;
+  obj.position.z = .5;
+  obj.updateMatrixWorld();
+  draw(camera, scene);
+  assert.equal(log.drawn.length, 4, 'a crossing edge is kept');
   zh.dispose();
 });
 
@@ -195,6 +216,7 @@ await test('a landmark and its first draw share preparation after submission', a
   renderer.properties.get = () => state;
   renderer.compile = () => { state.currentProgram = p; return [mesh.material]; };
   scene.add(mesh);
+  skew += 20; zh.beginFrame();
   assert.equal(mesh.visible, true);
   assert.equal(polls, 1, 'adding a prepared landmark does not query readiness again');
   assert.equal(zh.info.skips, 0);
@@ -256,6 +278,22 @@ await test('a first appearance after an old GPU signal reads uniforms before a l
   zh.dispose();
 });
 
+await test('even a clear previous fence cannot cover a new program linked during this draw', () => {
+  const gl = { UNSIGNALED: 1, fenceSync: () => ({}), getSyncParameter: () => 0, deleteSync() {} };
+  const { renderer, zh, log } = rig({ gl });
+  zh.renderFrame();
+  let polls = 0, reads = 0;
+  const fresh = { program: {}, isReady() { polls++; return true; }, getUniforms() { reads++; } };
+  renderer.list = [['scene', { name: 'new-window', fresh }]];
+  zh.renderFrame();
+  assert.deepEqual([polls, reads], [0, 0]);
+  zh.beginFrame();
+  assert.deepEqual([polls, reads], [1, 1]);
+  zh.renderFrame();
+  assert.deepEqual(log.drawn, ['new-window']);
+  zh.dispose();
+});
+
 await test('a new reflection program waits until a later frame before checking uniforms', () => {
   const { renderer, scene, camera, zh } = rig({ gl: { fenceSync() {} } });
   let polls = 0, reads = 0;
@@ -296,7 +334,7 @@ await test('준비된 물체는 그리고 덜 된 물체만 건너뛴 뒤, 끝�
   renderer.list = [['scene', a], ['scene', b], [null, b]]; // null: 그림자
   zh.renderFrame();
   assert.deepEqual(log.drawn, ['a']); assert.equal(log.blocked, 0); assert.equal(zh.info.skips, 2);
-  b.ready = 1; log.drawn.length = 0; zh.renderFrame();
+  b.ready = 1; skew += 20; log.drawn.length = 0; zh.renderFrame(); // a "not yet" is believed for 16 ms
   assert.deepEqual(log.drawn, ['a', 'b', 'b']); assert.equal(zh.info.skips, 0); zh.dispose();
 });
 await test('새 몸은 모든 부분이 본 화면에 실제로 그려진 뒤에만 다 그려졌다고 답한다', () => {
@@ -304,7 +342,7 @@ await test('새 몸은 모든 부분이 본 화면에 실제로 그려진 뒤에
   const skin = part('skin'), hair = part('hair'), hat = part('hat'); hat.visible = false; hair.material.ready = 0; scene.add(body);
   renderer.list = [['scene', skin.material], ['scene', hair.material]];
   assert.equal(zh.drawnOnce(body), false); zh.renderFrame(); assert.equal(zh.drawnOnce(body), false, 'the hair is still missing');
-  hair.material.ready = 1; zh.renderFrame(); assert.equal(zh.drawnOnce(body), true, 'a hidden part does not count');
+  hair.material.ready = 1; skew += 20; zh.renderFrame(); assert.equal(zh.drawnOnce(body), true, 'a hidden part does not count');
   hair.material = new THREE.MeshBasicMaterial(); assert.equal(zh.drawnOnce(body), false, 'another material counts anew'); zh.dispose();
   const plain = rig({ ext: false }); assert.equal(plain.zh.drawnOnce(body), true, 'nothing is skipped here, so nobody waits'); plain.zh.dispose();
 });
@@ -314,10 +352,10 @@ await test('숨은 물체의 셰이더는 시작 뒤 조금씩, 재질마다 한
   renderer.compile = o => { if (o.isObject3D) return []; let k = 0; o.traverse(c => { took.push(c.name); k++; skew += 1.5; }); most = Math.max(most, k); return []; };
   const mat = new THREE.MeshBasicMaterial(), mk = (name, m = new THREE.MeshBasicMaterial()) => Object.assign(new THREE.Mesh(undefined, m), { name });
   const night = new THREE.Group(); night.visible = false; night.add(mk('lamp a', mat), mk('lamp b', mat), mk('pool'));
-  scene.add(mk('house'), night);
+  scene.add(mk('house'), night); zh.beginFrame();
   for (let i = 0; i < 299; i++) zh.updateLabels([], camera);
   assert.deepEqual(took, []);
-  const late = mk('late'); late.visible = false; scene.add(late); zh.warmHidden(late);
+  const late = mk('late'); late.visible = false; scene.add(late); skew += 10; zh.beginFrame(); zh.warmHidden(late);
   for (let i = 0; i < 100; i++) zh.updateLabels([], camera);
   assert.deepEqual(took, ['lamp a', 'pool', 'late', 'late']); assert.equal(most, 2, 'two at a time when each takes 1.5 ms');
   assert.equal(night.visible, false); assert.equal(late.visible, false);
@@ -329,8 +367,8 @@ await test('자주 숨은 물체를 더해도 대기열은 첫 물체 뒤 90 프
   const mk = name => Object.assign(new THREE.Mesh(undefined, new THREE.MeshBasicMaterial()), { name, visible: false });
   for (let i = 0; i < 300; i++) zh.updateLabels([], camera);
   took.length = 0;
-  const pool = mk('pool'); scene.add(pool); zh.warmHidden(pool);
-  for (let i = 0; i < 200; i++) { if (i % 10 === 5) { const w = mk('wheel'); scene.add(w); zh.warmHidden(w); } zh.updateLabels([], camera); }
+  const pool = mk('pool'); scene.add(pool); zh.warmHidden(pool); skew += 10; zh.beginFrame();
+  for (let i = 0; i < 200; i++) { if (i % 10 === 5) { const w = mk('wheel'); scene.add(w); zh.warmHidden(w); } skew += 10; zh.beginFrame(); zh.updateLabels([], camera); }
   assert.ok(took.includes('pool'), 'a caller adding every 10 frames (car wheels) no longer holds the street lamp pools back');
   zh.dispose();
 });
@@ -357,17 +395,18 @@ await test('본 화면 도중에 끼어든 다른 장면도 건너뛰지 않는�
   renderer.list = [[new THREE.Scene(), { name: 'other' }]]; zh.renderFrame();
   assert.deepEqual(log.drawn, ['other']); zh.dispose();
 });
-await test('4초가 지나도 안 끝나면 원래처럼 기다려서 그린다', () => {
+await test('오래 걸리는 셰이더는 계속 건너뛰고, 2분이 지나도 안 끝나면 원래처럼 기다려서 그린다', () => {
   const { renderer, log, zh } = rig();
   renderer.list = [['scene', { name: 'slow' }]]; zh.renderFrame(); assert.equal(log.drawn.length, 0);
-  skew = 4100; zh.renderFrame(); assert.deepEqual(log.drawn, ['slow']); zh.dispose();
+  for (const t of [4100, 31000, 119000]) { skew = t; zh.renderFrame(); assert.equal(log.drawn.length, 0, `${t} ms`); }
+  assert.equal(log.blocked, 0); skew = 120100; zh.renderFrame(); assert.deepEqual(log.drawn, ['slow']); zh.dispose();
 });
-await test('셰이더가 하나씩 끝나고 있는 동안은 4초가 넘어도 기다리지 않고 건너뛴다 (최대 30초)', () => {
+await test('셰이더가 하나씩 끝나고 있는 동안에도 덜 된 셰이더는 건너뛴다', () => {
   const { renderer, log, zh } = rig(), slow = { name: 'slow' };
   renderer.list = [['scene', slow]]; zh.renderFrame();
   for (let i = 1; i <= 7; i++) { skew = i * 3900; renderer.list = [['scene', { name: 'n' + i, ready: 1 }], ['scene', slow]]; zh.renderFrame(); }
   assert.equal(log.blocked, 0); assert.ok(!log.drawn.includes('slow'));
-  skew = 30100; zh.renderFrame(); assert.ok(log.drawn.includes('slow')); zh.dispose();
+  slow.ready = 1; skew += 250; zh.renderFrame(); assert.ok(log.drawn.includes('slow')); assert.equal(log.blocked, 0); zh.dispose();
 });
 await test('끝난 셰이더도 처음 쓰는 일은 한 프레임에 조금씩 한다', () => {
   const { renderer, log, zh } = rig(), mats = Array.from({ length: 6 }, (_, i) => ({ name: 'm' + i, ready: 1 }));
@@ -386,7 +425,7 @@ await test('같은 장면을 따로 찍는 그림(유리 반사)은 덜 된 물�
   renderer.list = [['scene', { name: 'a', ready: 1 }], ['scene', late]];
   assert.equal(zh.partial(() => renderer.render(scene, camera)), 1);
   assert.deepEqual(log.drawn, ['a']); assert.equal(log.blocked, 0);
-  late.ready = 1; assert.equal(zh.partial(() => renderer.render(scene, camera)), 0); zh.dispose();
+  late.ready = 1; skew += 20; assert.equal(zh.partial(() => renderer.render(scene, camera)), 0); zh.dispose();
 });
 await test('이미 보이는 물체라도 그림자는 기다리지 않는다', () => {
   const { renderer, log, zh } = rig(), a = { name: 'a', ready: 1 };
@@ -451,7 +490,7 @@ const vehicle = mk => {
 };
 await test('차량 셰이더가 끝내 준비되지 않으면 4초 뒤에도 멈추지 않고 단순한 재질로 그린다', () => {
   const t = vehicle(); assert.equal(t.frame(), 'plain'); skew = 9000; assert.equal(t.frame(), 'plain'); assert.equal(t.log.blocked, 0); assert.equal(t.zh.info.skips, 0);
-  t.car.ready = 1; t.frame(); t.frame(); assert.equal(t.frame(), 'car'); t.zh.dispose();
+  t.car.ready = 1; skew += 250; t.frame(); t.frame(); assert.equal(t.frame(), 'car'); t.zh.dispose();
 });
 await test('준비됐다는데 아무것도 그리지 못하는 차량 셰이더는 단순한 재질로 바꾼다', () => {
   const warn = console.warn; console.warn = () => {};
@@ -470,7 +509,16 @@ await test('가려진 동안 뗐다 다시 붙인 물체(프로필 사진을 찍
   const body = new THREE.Mesh(new THREE.BufferGeometry(), mat), host = new THREE.Group(); scene.add(host); host.add(body);
   assert.equal(body.visible, false); state.currentProgram = null; // 사진 장면은 조명이 달라 셰이더를 또 만든다
   new THREE.Scene().add(body); host.add(body); ready = true;
-  await new Promise(r => setTimeout(r, 40)); assert.equal(body.visible, true); assert.equal(Object.getOwnPropertyDescriptor(body, 'visible').get, undefined); zh.dispose();
+  await new Promise(r => setTimeout(r, 400)); assert.equal(body.visible, true); assert.equal(Object.getOwnPropertyDescriptor(body, 'visible').get, undefined); zh.dispose();
+});
+
+await test('새 물체는 셰이더가 4초 넘게 걸려도 다 될 때까지 가려 둔다', async () => {
+  const { scene, renderer, zh } = rig(), mat = new THREE.MeshBasicMaterial(), state = { currentProgram: null }; let ready = false;
+  renderer.properties.get = m => (m === mat ? state : {});
+  renderer.compile = () => { state.currentProgram ||= { isReady: () => ready }; return [mat]; };
+  const body = new THREE.Mesh(new THREE.BufferGeometry(), mat); scene.add(body);
+  skew = 5000; await new Promise(r => setTimeout(r, 40)); assert.equal(body.visible, false);
+  ready = true; await new Promise(r => setTimeout(r, 400)); assert.equal(body.visible, true); zh.dispose();
 });
 
 await test('cutaway warming follows the world target, shares programs and leaves live materials intact', () => {
@@ -526,9 +574,77 @@ await test('cutaway warming follows the world target, shares programs and leaves
   zh.dispose();
 });
 
+// Every shader ordered costs the driver seconds on Windows. These four rules keep it from building what no picture shows.
+const stage = () => {
+  const r = rig(), made = [], programs = new Map();
+  r.renderer.properties.get = m => ({ currentProgram: programs.get(m) });
+  r.renderer.compile = root => { const ms = new Set(); root.traverse(o => { if (!o.material) return; made.push(o.name + (o.instanceColor ? ' coloured' : '')); ms.add(o.material); if (!programs.has(o.material)) { const p = { program: {}, asked: 0, ready: false, isReady() { this.asked++; return this.ready; }, getUniforms: () => ({}) }; programs.set(o.material, p); r.renderer.info.programs.push(p); } }); return ms; };
+  const mesh = (name, m = new THREE.MeshBasicMaterial()) => Object.assign(new THREE.Mesh(new THREE.BufferGeometry(), m), { name });
+  return { ...r, made, programs, mesh, frame: (ms = 17) => { skew += ms; r.zh.renderFrame(); r.zh.updateLabels([], r.camera); } };
+};
+await test('a mesh without layers orders no shader, on arrival, before the start and in the later sweep', () => {
+  const { scene, zh, made, mesh, frame } = stage(), tile = new THREE.Group(), road = mesh('road stand-in'), sign = mesh('sign');
+  road.layers.mask = 0; tile.add(road, sign); scene.add(tile);
+  assert.equal(tile.visible, false, 'hidden until its shader is there');
+  frame(); assert.deepEqual(made, ['sign']);
+  const alone = mesh('shop stand-in'); alone.layers.mask = 0; scene.add(alone);
+  assert.equal(alone.visible, true, 'nothing to wait for');
+  made.length = 0; zh.prewarmShaders(); assert.ok(made.includes('sign') && !made.some(n => /stand-in/.test(n)));
+  made.length = 0; const dark = mesh('night stand-in'); dark.layers.mask = 0; dark.visible = false; scene.add(dark); zh.warmHidden(dark);
+  for (let i = 0; i < 400; i++) frame(); assert.ok(!made.some(n => /stand-in/.test(n))); zh.dispose();
+});
+await test('a thing finished right after it was added gets one shader, the one of the finished thing', () => {
+  const { scene, zh, made, frame, programs } = stage(), cars = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 2); cars.name = 'cars';
+  scene.add(cars); assert.deepEqual(made, []); cars.setColorAt(0, new THREE.Color());
+  frame(); assert.deepEqual(made, ['cars coloured']);
+  assert.equal(programs.get(cars.material).asked, 0, 'no question in the same breath as the order');
+  const gone = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()); scene.add(gone); scene.remove(gone); frame(); assert.equal(made.length, 1, 'taken away again: no order'); assert.equal(gone.visible, true);
+  programs.get(cars.material).ready = true; for (let i = 0; i < 4; i++) frame(); assert.equal(cars.visible, true); zh.dispose();
+});
+await test('unfinished shaders are asked about seldom, however many things wait for them', () => {
+  const { scene, zh, mesh, frame, programs } = stage(), all = Array.from({ length: 40 }, (_, i) => mesh('m' + i)); for (const m of all) scene.add(m, mesh('again', m.material));
+  for (let i = 0; i < 60; i++) frame(); // one second
+  const asked = [...programs.values()].reduce((n, p) => n + p.asked, 0); assert.equal(programs.size, 40);
+  assert.ok(asked <= 122, `${asked} questions`); assert.ok(asked >= 40, 'every shader is still asked about');
+  for (const p of programs.values()) p.ready = true; for (let i = 0; i < 45; i++) frame(); assert.ok(all.every(m => m.visible)); zh.dispose();
+});
+await test('what may be needed later waits for what the picture needs now, but not for ever', () => {
+  const { scene, zh, made, mesh, frame, programs } = stage(), house = mesh('house'), pool = mesh('pool'); scene.add(house); pool.visible = false;
+  for (let i = 0; i < 310; i++) frame(); scene.add(pool); zh.warmHidden(pool); [...zh.prewarmSteps([new THREE.MeshBasicMaterial({ name: 'landmark' })])];
+  for (let i = 0; i < 200; i++) frame(); assert.deepEqual(made, ['house']);
+  programs.get(house.material).ready = true; for (let i = 0; i < 120; i++) frame(); assert.deepEqual(made, ['house', 'pool', '']);
+  const slow = mesh('slow'), lamp = mesh('lamp'); lamp.visible = false; scene.add(slow, lamp); zh.warmHidden(lamp);
+  for (let i = 0; i < 200; i++) frame(); assert.equal(made.at(-1), 'slow'); for (let i = 0; i < 200; i++) frame(700); assert.equal(made.at(-1), 'lamp'); zh.dispose();
+});
+
+await test('behind the loading screen nothing waits for a shader that is made again, and afterwards nothing seen vanishes', () => {
+  const { renderer, log, zh } = rig(), a = { name: 'a', ready: 1 }, again = () => { a.ready = 0; a.p = null; };
+  renderer.list = [['scene', a]]; zh.cover(true); zh.renderFrame(); assert.deepEqual(log.drawn, ['a']);
+  again(); log.drawn.length = 0; zh.renderFrame(); assert.deepEqual([log.drawn.length, log.blocked, zh.info.skips], [0, 0, 1]);
+  zh.cover(false); skew += 20; zh.renderFrame(); assert.equal(log.blocked, 0, 'not in the picture yet, so it may still come later');
+  a.ready = 1; skew += 250; zh.renderFrame(); zh.renderFrame(); assert.ok(log.drawn.includes('a')); assert.equal(log.blocked, 0);
+  again(); log.drawn.length = 0; zh.renderFrame(); assert.deepEqual(log.drawn, ['a'], 'in the open what was seen stays'); assert.equal(log.blocked, 1); zh.dispose();
+});
+
+await test('a refinement of something already drawn is not counted as missing', () => {
+  const { renderer, log, zh } = rig(), relief = { name: 'relief', userData: { extra: true } }, road = { name: 'road' };
+  renderer.list = [['scene', relief], ['scene', road]]; zh.renderFrame(); assert.equal(zh.info.skips, 1, 'the road'); assert.equal(log.blocked, 0);
+  road.ready = 1; skew += 20; zh.renderFrame(); assert.equal(zh.info.skips, 0); assert.deepEqual(log.drawn, ['road']);
+  relief.ready = 1; skew += 250; zh.renderFrame(); zh.renderFrame(); assert.ok(log.drawn.includes('relief')); zh.dispose();
+});
+
+await test('a shader at the end of a long row is not waited for on the spot, however old it is', () => {
+  const { renderer, log, zh } = rig(), late = { name: 'late' }, others = Array.from({ length: 6 }, (_, i) => ({ name: 'other' + i }));
+  renderer.list = [['scene', late], ...others.map(o => ['scene', o])]; zh.renderFrame();
+  for (const o of others) { skew += 50000; o.ready = 1; for (let i = 0; i < 4; i++) { skew += 260; zh.renderFrame(); } } // five minutes
+  assert.equal(log.blocked, 0); assert.ok(!log.drawn.includes('late')); assert.ok(others.every(o => log.drawn.includes(o.name)));
+  skew += 121000; zh.renderFrame(); assert.equal(log.blocked, 1, 'a driver that finishes nothing any more is not trusted for ever'); zh.dispose();
+});
+
 // 본 루프가 이 경로로 그리고, three가 이 방식이 기대는 구조를 그대로 갖고 있는지
 const root = new URL('../', import.meta.url), read = f => readFileSync(new URL(f, root), 'utf8');
 assert.match(read('src/main.js'), /zeroHitch\.renderFrame\(\)/); assert.match(read('src/main.js'), /await zeroHitch\.whenWhole\(\)/);
+assert.match(read('src/main.js'), /zeroHitch\.cover\(true\);\s*requestAnimationFrame\(loop\)/); assert.match(read('src/main.js'), /const enter = \(\) => \{\s*frameWork\.cover\(0\); zeroHitch\.cover\(false\);/);
 assert.match(read('node_modules/three/src/renderers/webgl/WebGLPrograms.js'), /programs\.push\(\s*program\s*\)/);
 assert.match(read('node_modules/three/src/renderers/WebGLRenderer.js'), /_this\.renderBufferDirect\(/);
 assert.match(read('node_modules/three/src/renderers/webgl/WebGLShadowMap.js'), /renderer\.renderBufferDirect\(/);

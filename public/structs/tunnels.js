@@ -418,7 +418,12 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   function setRailBores(list) {
     const want = new Map(list.map(b => [b.id, b]));
     for (const [id, e] of rails) {
-      if (e.tu === inT || want.get(id)?.sig === e.sig) { want.delete(id); continue; }
+      const b = want.get(id);
+      if (e.tu === inT || b?.sig === e.sig) {
+        // around the player nothing is taken apart, but the floor takes the new grade once the far mouth is known
+        if (b && b.sig !== e.sig && b.Y.length === e.tu.Y.length) { e.tu.Y = b.Y; e.tu.G = toGrid(new Map(), b.P, b.Y, b.w * .5 + 2.5); e.ends[0].y = b.Y[0]; e.ends[1].y = b.Y.at(-1); }
+        want.delete(id); continue;
+      }
       rails.delete(id); closeMouths(e);
       for (const [k, segs] of grid) { const left = segs.filter(s => s[7] !== e.tu); if (left.length < segs.length) left.length ? grid.set(k, left) : grid.delete(k); }
       tunnels.splice(tunnels.indexOf(e.tu), 1); for (const a of e.ends) L.splice(L.indexOf(a), 1);

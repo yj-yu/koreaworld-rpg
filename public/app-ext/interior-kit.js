@@ -13,22 +13,101 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const unit = v => { const l = hypot(...v) || 1; return v.map(x => x / l); };
 export const span = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
 
-export function kit(shade) {
-  const pos = [], norm = [], col = [], idx = [];
+// The 24 local vertices belong to six faces, twelve bevels and eight corners.
+let roundedFaces;
+function roundedBoxFaces() {
+  const indices = [], tri = (a, b, c) => indices.push(a, b, c);
+  const at = ([a, b, c], k) => 3 * ((a > 0 ? 4 : 0) + (b > 0 ? 2 : 0) + (c > 0 ? 1 : 0)) + k;
+  for (let k = 0; k < 3; k++) {
+    const [i, j] = [0, 1, 2].filter(v => v !== k);
+    for (const s of [-1, 1]) {
+      const c = (u, v) => { const o = [0, 0, 0]; o[k] = s; o[i] = u; o[j] = v; return at(o, k); };
+      tri(c(-1, -1), c(1, -1), c(1, 1)); tri(c(-1, -1), c(1, 1), c(-1, 1));
+    }
+    for (const u of [-1, 1]) for (const v of [-1, 1]) {
+      const c = (e, f) => { const o = [0, 0, 0]; o[k] = e; o[i] = u; o[j] = v; return at(o, f); };
+      tri(c(-1, i), c(1, i), c(1, j)); tri(c(-1, i), c(1, j), c(-1, j));
+    }
+  }
+  for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) tri(at([a, b, c], 0), at([a, b, c], 1), at([a, b, c], 2));
+  return new Uint8Array(indices);
+}
+
+// Large passenger cabins emit positions, colours and triangles in triples.
+// Grow in fixed pages rather than resizing three large JS number arrays.
+function triples(Type) {
+  const pages = [], capacity = 4096 * 3;
+  let length = 0, page, offset = capacity;
+  function add(a, b, c) {
+    if (offset === capacity) {
+      page = new Type(capacity);
+      pages.push({ start: length, data: page, shift: 0 });
+      offset = 0;
+    }
+    page[offset] = a; page[offset + 1] = b; page[offset + 2] = c;
+    offset += 3;
+    length += 3;
+  }
+  return {
+    get length() { return length; },
+    at(i) {
+      const part = pages.findLast(p => p.start <= i);
+      return part.data[i - part.start] + part.shift;
+    },
+    // Borrow an immutable range of an existing mesh until finish(). The
+    // next shape starts on its own writable page, even after a short range.
+    append(data, shift = 0) {
+      if (!data.length) return;
+      pages.push({ start: length, data, shift });
+      length += data.length;
+      offset = capacity;
+    },
+    push(a, b, c, d, e, f) {
+      add(a, b, c);
+      if (d !== undefined) add(d, e, f);
+    },
+    finish(Output) {
+      const result = new Output(length);
+      for (let i = 0; i < pages.length; i++) {
+        const { start, data, shift } = pages[i];
+        const count = (pages[i + 1]?.start ?? length) - start;
+        if (shift) {
+          for (let j = 0; j < count; j++) result[start + j] = data[j] + shift;
+        } else result.set(count === data.length ? data : data.subarray(0, count), start);
+      }
+      return result;
+    },
+  };
+}
+
+// Unlit cabins still use each normal to bake the vertex colour, but
+// need not retain a second full set of coordinates for the mesh.
+export function kit(shade, { normals = true, paged = false } = {}) {
+  // Stage at GPU precision. Only the current bevel and tube ends need
+  // their original coordinates after the first pass through vertex().
+  const pos = paged ? triples(Float32Array) : [], norm = normals ? [] : null;
+  let bevel;
+  const col = paged ? triples(Float32Array) : [], idx = paged ? triples(Uint32Array) : [];
   function vertex(p, n, c, gain = 1) {
     let k = rgb(c);
     if (shade) k = shade(p, n, k);
-    pos.push(...p); norm.push(...n); col.push(k[0] * gain, k[1] * gain, k[2] * gain);
+    pos.push(p[0], p[1], p[2]);
+    if (norm) norm.push(n[0], n[1], n[2]);
+    col.push(k[0] * gain, k[1] * gain, k[2] * gain);
     return pos.length / 3 - 1;
   }
   /** Flat quad. `out` is the side it is seen from (a direction) when the corner order does not say so. */
   function face(a, b, c, d, hex, out, gain) {
-    let n = unit(cross(sub(b, a), sub(d, a)));
-    if (!hypot(...cross(sub(b, a), sub(d, a)))) n = unit(cross(sub(c, b), sub(d, b)));
+    const normal = cross(sub(b, a), sub(d, a));
+    let n = unit(normal[0] || normal[1] || normal[2] ? normal : cross(sub(c, b), sub(d, b)));
     const flip = out && dot(n, out) < 0;
     if (flip) n = n.map(v => -v);
-    const i = [a, b, c, d].map(p => vertex(p, n, hex, gain));
-    idx.push(...flip ? [i[0], i[2], i[1], i[0], i[3], i[2]] : [i[0], i[1], i[2], i[0], i[2], i[3]]);
+    const i = vertex(a, n, hex, gain);
+    vertex(b, n, hex, gain);
+    vertex(c, n, hex, gain);
+    vertex(d, n, hex, gain);
+    if (flip) idx.push(i, i + 2, i + 1, i, i + 3, i + 2);
+    else idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
   /** Smooth surface through rows of points; seen from the side `out(p)` points to. hex may differ per row. */
   function patch(rows, hex, out, gain) {
@@ -58,31 +137,38 @@ export function kit(shade) {
   }
   /** Box with rounded edges (44 triangles). warp moves its points, for wedges and leaning parts. */
   function soft(x, y, z, w, h, l, r, hex, warp) {
-    const H = [w / 2, h / 2, l / 2], q = [min(r, H[0]), min(r, H[1]), min(r, H[2])], mid = [x, y + h / 2, z], id = {};
+    const H = [w / 2, h / 2, l / 2], q = [min(r, H[0]), min(r, H[1]), min(r, H[2])], mid = [x, y + h / 2, z];
+    // Three vertices per corner, ordered by sign in x, y, z then axis.
+    // Keep their normals local: a warp can change the triangle winding.
+    const base = pos.length / 3, axes = [];
+    const corners = bevel ||= new Float64Array(24 * 3);
     for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) for (let k = 0; k < 3; k++) {
-      const s = [a, b, c], n = [0, 0, 0]; n[k] = s[k];
-      let p = s.map((v, i) => mid[i] + v * (H[i] - (i === k ? 0 : q[i])));
+      const n = [0, 0, 0];
+      n[k] = k === 0 ? a : k === 1 ? b : c;
+      let p = [mid[0] + a * (H[0] - (k === 0 ? 0 : q[0])),
+               mid[1] + b * (H[1] - (k === 1 ? 0 : q[1])),
+               mid[2] + c * (H[2] - (k === 2 ? 0 : q[2]))];
       if (warp) p = warp(p);
-      id[a + ',' + b + ',' + c + ',' + k] = vertex(p, n, hex);
+      vertex(p, n, hex);
+      const offset = axes.length * 3;
+      corners[offset] = p[0]; corners[offset + 1] = p[1]; corners[offset + 2] = p[2];
+      axes.push(n);
     }
-    const at = (s, k) => id[s.join() + ',' + k];
-    const tri = (a, b, c) => {
-      const v = i => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], m = i => [norm[i * 3], norm[i * 3 + 1], norm[i * 3 + 2]];
-      const n = cross(sub(v(b), v(a)), sub(v(c), v(a))), o = [a, b, c].map(m).reduce((s, u) => s.map((t, i) => t + u[i]));
-      idx.push(...dot(n, o) < 0 ? [a, c, b] : [a, b, c]);
-    };
-    for (let k = 0; k < 3; k++) {
-      const [i, j] = [0, 1, 2].filter(v => v !== k);
-      for (const s of [-1, 1]) {
-        const c = (u, v) => { const o = [0, 0, 0]; o[k] = s; o[i] = u; o[j] = v; return at(o, k); };
-        tri(c(-1, -1), c(1, -1), c(1, 1)); tri(c(-1, -1), c(1, 1), c(-1, 1));
-      }
-      for (const u of [-1, 1]) for (const v of [-1, 1]) {
-        const c = (e, f) => { const o = [0, 0, 0]; o[k] = e; o[i] = u; o[j] = v; return at(o, f); };
-        tri(c(-1, i), c(1, i), c(1, j)); tri(c(-1, i), c(1, j), c(-1, j));
-      }
+    // The same corner triples repeat across all the seats, but a warp
+    // or a collapsed bevel can change each triangle's winding.
+    const triples = roundedFaces ||= roundedBoxFaces();
+    for (let i = 0; i < triples.length; i += 3) {
+      const a = triples[i], b = triples[i + 1], c = triples[i + 2];
+      const A = a * 3, B = b * 3, C = c * 3;
+      const ux = corners[B] - corners[A], uy = corners[B + 1] - corners[A + 1], uz = corners[B + 2] - corners[A + 2];
+      const vx = corners[C] - corners[A], vy = corners[C + 1] - corners[A + 1], vz = corners[C + 2] - corners[A + 2];
+      const p = axes[a], q = axes[b], r = axes[c];
+      const facing = (uy * vz - uz * vy) * (p[0] + q[0] + r[0])
+        + (uz * vx - ux * vz) * (p[1] + q[1] + r[1])
+        + (ux * vy - uy * vx) * (p[2] + q[2] + r[2]);
+      if (facing < 0) idx.push(base + a, base + c, base + b);
+      else idx.push(base + a, base + b, base + c);
     }
-    for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) tri(at([a, b, c], 0), at([a, b, c], 1), at([a, b, c], 2));
   }
   /** A side profile [[z, y], ...] drawn out from x0 to x1 with rounded shoulders: cushions, backrests, armrests. */
   function prism(profile, x0, x1, r, hex) {
@@ -102,13 +188,22 @@ export function kit(shade) {
   }
   /** Round bar through points. */
   function tube(points, r, hex, seg = 8, cap = true) {
+    const ends = cap ? [] : null;
     const rings = points.map((p, i) => {
       const d = unit(sub(points[min(points.length - 1, i + 1)], points[max(0, i - 1)])), u = unit(cross(d, Math.abs(d[1]) > .9 ? [1, 0, 0] : [0, 1, 0])), v = cross(u, d), R = typeof r === 'function' ? r(i / (points.length - 1)) : r;
-      return Array.from({ length: seg }, (_, j) => { const a = j / seg * 2 * PI, n = [0, 1, 2].map(k => u[k] * cos(a) + v[k] * sin(a)); return vertex(p.map((q, k) => q + n[k] * R), n, hex); });
+      const end = cap && (i === 0 || i === points.length - 1) ? [] : null;
+      if (end) ends.push(end);
+      return Array.from({ length: seg }, (_, j) => {
+        const a = j / seg * 2 * PI, x = cos(a), y = sin(a);
+        const n = [u[0] * x + v[0] * y, u[1] * x + v[1] * y, u[2] * x + v[2] * y];
+        const point = [p[0] + n[0] * R, p[1] + n[1] * R, p[2] + n[2] * R];
+        if (end) end.push(point);
+        return vertex(point, n, hex);
+      });
     });
     for (let i = 0; i + 1 < rings.length; i++) for (let j = 0; j < seg; j++) { const k = (j + 1) % seg; idx.push(rings[i][j], rings[i][k], rings[i + 1][k], rings[i][j], rings[i + 1][k], rings[i + 1][j]); }
-    if (cap) for (const [ring, a, b] of [[rings[0], 0, 1], [rings.at(-1), points.length - 1, points.length - 2]]) {
-      const n = unit(sub(points[a], points[b])), ids = ring.map(i => vertex([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], n, hex));
+    if (cap) for (const [ring, a, b] of [[ends[0], 0, 1], [ends[1], points.length - 1, points.length - 2]]) {
+      const n = unit(sub(points[a], points[b])), ids = ring.map(p => vertex(p, n, hex));
       for (let j = 1; j + 1 < seg; j++) idx.push(...a ? [ids[0], ids[j], ids[j + 1]] : [ids[0], ids[j + 1], ids[j]]);
     }
   }
@@ -117,9 +212,19 @@ export function kit(shade) {
   return {
     vertex, face, patch, box, soft, prism, tube, knob, pos, norm, col, idx,
     get triangles() { return idx.length / 3; },
-    geometry(T) {
+    geometry(T, { normals = true } = {}) {
       const g = new T.BufferGeometry();
-      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(norm, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+      if (paged) {
+        g.setAttribute('position', new T.BufferAttribute(pos.finish(Float32Array), 3));
+        g.setAttribute('color', new T.BufferAttribute(col.finish(Float32Array), 3));
+        const Index = pos.length / 3 > 65535 ? Uint32Array : Uint16Array;
+        g.setIndex(new T.BufferAttribute(idx.finish(Index), 1));
+      } else {
+        g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+        g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+        g.setIndex(idx);
+      }
+      if (norm && normals) g.setAttribute('normal', new T.Float32BufferAttribute(norm, 3));
       return g;
     },
   };
@@ -132,9 +237,10 @@ export function decals() {
     /** corners seen from the front: bottom left, bottom right, top right, top left */
     add(corners, [a, b, c, d]) { const i = pos.length / 3; pos.push(...corners.flat()); uv.push(a, 1 - d, c, 1 - d, c, 1 - b, a, 1 - b); idx.push(i, i + 1, i + 2, i, i + 2, i + 3); },
     get count() { return idx.length / 6; },
-    geometry(T) {
+    geometry(T, { normals = true } = {}) {
       const g = new T.BufferGeometry();
-      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+      if (normals) g.computeVertexNormals();
       return g;
     },
   };

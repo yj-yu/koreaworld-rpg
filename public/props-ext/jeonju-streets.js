@@ -10,6 +10,7 @@ import { hash, isBldg, pip } from './alley-life.js';
 import { lin, newPart, shaper, smooth, solid, vert } from './red-road.js';
 import { rows } from './sharosu-gil.js';
 import { EUNHAENG, lineDist, TAEJO } from '../props/jeonju-lines.js';
+import { nextTurn } from '../lib/build-turn.js';
 
 export const TILES = [[30, 388], [31, 388], [30, 389], [31, 389]], MID = [15380, 194375], SHOW = 520;
 const STEP = 3, COLS = 6, LIFT = .015, NOL = [0, 0, 0, 0], LIM = [4.6, 3.9], FARTHEST = 3.05; // half widths, and how far the channel is from the middle where the road is wide enough
@@ -69,7 +70,7 @@ vec3 stream(){
 export function createJeonju({ THREE }, scene) {
   const G = () => globalThis.__game;
   const uFill = { value: new THREE.Color(0) }, uGlow = { value: 0 }, uDry = { value: 0 }, uT = { value: 0 }, LINES = [TAEJO, EUNHAENG].map(l => rows(l, STEP)), REACH = SHOW + 320;
-  let mesh = null, job = null, built = null, listed = [], shown = false, dead = false, lamp = null, away = 0, wait = 0, maxMs = 0;
+  let finish = null, mesh = null, job = null, built = null, listed = [], shown = false, dead = false, lamp = null, away = 0, wait = 0, maxMs = 0;
 
   function material() {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, metalness: 0, envMapIntensity: .25, polygonOffset: true, polygonOffsetFactor: -2.2, polygonOffsetUnits: -6 });
@@ -192,16 +193,23 @@ if(sK<.5){float side=exp(-(vS.y+vG.y)*.45)+exp(-(vG.z-vS.y)*.45);
     if (on === shown || on && !built) return;
     shown = on; unlist();
     if (!on) { mesh.removeFromParent(); return; }
-    if (!mesh) { mesh = new THREE.Mesh(built.geo, material()); mesh.name = 'jeonju-streets'; mesh.receiveShadow = true; mesh.onBeforeRender = () => { uT.value = performance.now() / 1000 % 600; }; } else mesh.geometry = built.geo;
+    if (!mesh) { mesh = new THREE.Mesh(built.geo, finish ||= material()); mesh.name = 'jeonju-streets'; mesh.receiveShadow = true; mesh.onBeforeRender = () => { uT.value = performance.now() / 1000 % 600; }; } else mesh.geometry = built.geo;
     scene.add(mesh); G().streamer.collider.extra.push(...listed = built.solids.slice());
   }
-  function release() { job = null; show(false); if (built) { built.geo.dispose(); built = null; } }
+  function release() {
+    job = null;
+    show(false);
+    // dispose() releases GPU state. Drop the mesh as well so its vertex
+    // arrays can go away, keeping the shader for a return visit.
+    built?.geo.dispose();
+    built = mesh = lamp = null;
+  }
   function pump() {
     if (dead || !job) return;
     const t0 = performance.now(); let r;
     do r = job.next(); while (!r.done && performance.now() - t0 < 4);
     maxMs = Math.max(maxMs, performance.now() - t0);
-    if (!r.done) { setTimeout(pump, 12); return; }
+    if (!r.done) { nextTurn(pump); return; }
     job = null; built = r.value || null;
     if (built) scene.userData.jeonjuStreets = { ...built.stats, maxMs }; else wait = performance.now() + 1500;
   }
@@ -210,11 +218,11 @@ if(sK<.5){float side=exp(-(vS.y+vG.y)*.45)+exp(-(vG.z-vS.y)*.45);
     if (dead || !p || !sr?.collider?.roadAt || !sr.roadsOfChunk || !g.heightAt) return;
     if (Math.hypot(p.x - MID[0], p.z - MID[1]) > REACH) { show(false); if ((built || job) && ++away > 45) release(); return; }
     away = 0;
-    if (!built && !job && performance.now() > wait) { job = build(); setTimeout(pump, 0); }
+    if (!built && !job && performance.now() > wait) { job = build(); nextTurn(pump); }
     show(!!built);
     uDry.value = dry(new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1) ? 1 : 0;
     if (sr.mats?.road?.emissive) uFill.value.copy(sr.mats.road.emissive);
     lamp ||= scene.getObjectByName?.('streetlight-pools') || null; uGlow.value = lamp?.material?.uniforms?.uGlow?.value || 0;
   }, 1000);
-  return { get mesh() { return mesh; }, build, dispose() { dead = true; clearInterval(tick); release(); mesh?.material.dispose(); } };
+  return { get mesh() { return mesh; }, build, dispose() { dead = true; clearInterval(tick); release(); finish?.dispose(); finish = null; } };
 }

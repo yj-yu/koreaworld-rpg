@@ -60,6 +60,9 @@ export function snugInstances(renderer) {
     if (matrices(a)) place(a.array, 0, room * 16);
     const buffer = device.createBuffer({ label: a.name, size: room * size, usage: V.VERTEX | V.COPY_SRC | V.COPY_DST });
     device.queue.writeBuffer(buffer, 0, a.array, 0, room * a.itemSize);
+    // This upload covers the whole allocation. When more instances
+    // become visible, hold reads the longer prefix from the CPU again.
+    a.clearUpdateRanges();
     stats.saved += (a.count - room - (a.koopRoom === undefined ? 0 : a.count - a.koopRoom)) * size;
     backend.get(a).buffer = buffer; a.koopRoom = room;
   }

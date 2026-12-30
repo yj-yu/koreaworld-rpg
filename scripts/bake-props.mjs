@@ -17,7 +17,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { decodeTerrainTile, decodeTerrainOverview, terrainTileCoords, decodeChunk, RFLAG_BRIDGE } from '../src/chunk-format.js';
+import { decodeTerrainTile, fineHeight, decodeTerrainOverview, terrainTileCoords, decodeChunk, RFLAG_BRIDGE } from '../src/chunk-format.js';
 import './lib/node-shim.mjs'; // bake 스크립트가 동적 import하는 src/ 모듈의 CSS,상대 fetch 대역(모든 bake 스크립트가 이 파일을 import)
 
 import { PLACED, PARTNER, ALOFT } from './lib/small-fittings.mjs';
@@ -49,7 +49,7 @@ export function heightAt(x, z, dir) {
   const [tx, tz] = terrainTileCoords(x, z), k = tx + ',' + tz;
   if (!T.tiles.has(k)) { const f = path.join(T.PUB, T.man.terrain.template.replace('{tx}', tx).replace('{tz}', tz)); T.tiles.set(k, fs.existsSync(f) ? decodeTerrainTile(buf(f)) : null); }
   const t = T.tiles.get(k), O = T.OV;
-  if (t && x >= t.x0 && z >= t.z0 && x <= t.x0 + (t.n - 1.0001) * t.cell && z <= t.z0 + (t.n - 1.0001) * t.cell) return tri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z);
+  if (t && x >= t.x0 && z >= t.z0 && x <= t.x0 + (t.n - 1.0001) * t.cell && z <= t.z0 + (t.n - 1.0001) * t.cell) return fineHeight(t,x,z) ?? tri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z);
   return tri(O.heights, O.nx, O.nz, O.x0, O.z0, O.cell, x, z);
 }
 
@@ -75,10 +75,18 @@ export function fitYunseulFixtures(name, rows) {
 // part: 한 슬롯을 여러 스크립트가 나눠 구울 때(예: 소화전 11 = 골목 + 큰길 C107) 행 끝에 이름표를 붙여 그 이름표 행만 교체.
 //   이름표는 빌드 원본 bake.json에만 있고 런타임 1km 타일 파일에선 뺌(런타임 행 형식 그대로). part 없으면 예전처럼 이름표 없는 행 = 기본 몫
 const partOf = r => typeof r[r.length - 1] == 'string' ? r[r.length - 1] : undefined, bare = r => partOf(r) === undefined ? r : r.slice(0, -1);
+// A facility point in Nodeul Gallery 2. The entrance faces the courtyard,
+// where a freestanding 6 m cabin would cross both the stairs and the wall.
+// Match the saved decimetre key even when the survey height is refined.
+export function fitNodeulFixtures(name, rows) {
+  if (name !== 'public-toilet') return rows;
+  return rows.filter(([x, , z]) => r1(x) !== -1788.8 || r1(z) !== 5394.1);
+}
+
 export function bakeSlot(name, rows, { dir, check = argv.includes('--check'), part } = {}) {
   const slot = FILES.indexOf(name);
   if (slot < 0) throw new Error(`[bake] FILES에 '${name}' 없음, src/props/rooftop-props.js FILES 끝에 추가`);
-  rows = fitYunseulFixtures(name, rows);
+  rows = fitNodeulFixtures(name, fitYunseulFixtures(name, rows));
   const { PUB, MAN } = ctx(dir);
   // lock: regen-bldg-derived runs independent bakes in parallel; bakeSlot reads bake.json, swaps its slot, then writes it with the tiles and index,
   //   without serializing, a later writer would wipe an earlier one's slot (lost update), and a --check could see a write half done. Directory lock (mkdir is atomic); one older than 10 minutes counts as left by a crashed run and is removed.

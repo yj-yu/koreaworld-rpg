@@ -1,6 +1,8 @@
+import { STATIONS as paintStations } from './station-paint.js';
 import { clearBuildings, airTree, outsidePavement } from '../airports/clearance.js';
 import { paintHill } from './hill-paint.js';
 import { roofGear } from './roof-gear.js';
+import * as houses from './house-types.js';
 import { joinAnnexes } from './annexes.js';
 import { clearPavilions } from './pavilion-lots.js';
 import { metroBuildings } from './metro-buildings.js';
@@ -11,7 +13,7 @@ import {paintKey} from '../traffic-ext/paint-key.js';
 import {insideYeoui,yeouiGrade,yeouiPortal} from './yeoui.js';
 import {junctionMark,roadMarkings} from './road-markings.js';
 import {busWords} from './bus-words.js';
-import {stripeSignature,setPaint,deckPaint,neighbourCrossings,entrances,forkEdges,CROSSING_FITS,fitCrossings} from './road-paint.js';
+import {stripeSignature,stationSignature,setPaint,deckPaint,neighbourCrossings,entrances,forkEdges,CROSSING_FITS,fitCrossings} from './road-paint.js';
 import { prepareRamp, donghoArm, donghoGrade } from './ramp-curves.js';
 import { deckFrame, deckTop, joinDeck, joinHeights } from './han-ramps.js';
 import { deckCap, easeGrade, sadangGrade, supportSpan } from './overpass-grades.js';
@@ -20,6 +22,8 @@ import grades from './grades.js';
 import { GIRDER, PANEL as TRUSS, raiseSeaDeck, seaPiers, underSeaDeck } from './sea-decks.js';
 import { fitPavement } from './pavement.js';
 import { trimPaths } from './bank-paths.js';
+import { crossesRoad, fitOverpass } from './overpasses/fit.js';
+import { railSection } from './overpasses/rails.js';
 import * as steelwork from './footbridge-detail.js';
 import { mangwon, mangwonPath, mangwonPortal } from './mangwon.js';
 import {fitRaised} from '../traffic-ext/crossing-paint.js';
@@ -34,6 +38,8 @@ import { walkLayer } from './footways/worker.js';
 import { isBored, boreFloor, floorAt, arcs, along as alongBore, overBore } from './korea-tunnels.js';
 export { finish } from '../lib/tile-ready.js'; // for the builder that loads this file
 import * as corners from './sidewalk-corners.js';
+import { streetWalls } from '../props-ext/street-areas.js';
+const streets = streetWalls();
 const {reset:swReset,outside,strip,zebra,registerShoulder,fitFootway,refuges,busPlatforms,supportedPlatforms,cornerFace}=corners;
 const roadFits={slip:true,forecourt:!!(registerShoulder && hdPaint.TRIPLE_STOP_STEP),
   turnBay:!!(corners.joinFootway && hdPaint.TURN_BAY_FIT),kerbed:hdPaint.KERBED_FIT};
@@ -156,6 +162,26 @@ export function sill(ep, h = ht) {
   return mid + max(0, min(.5, up - .15 - mid));
 }
 
+// The ground as drawn: the banks of the Han slope down to the water, metres below the stored tiles (ht.low: src/chunk-worker.js).
+// Split as dry cells are, cells at the water's edge may differ by centimetres.
+const bankHt = (x, z) => {
+  const t = ht.low?.find(t => t.tx === Math.floor(x / 1000) && t.tz === Math.floor(z / 1000)); if (!t) return ht(x, z);
+  const a = (x - t.x0) / t.cell, b = (z - t.z0) / t.cell, H = t.heights, o = Math.floor(b) * t.n + Math.floor(a), u = a % 1, v = b % 1, p = H[o + 1], q = H[o + t.n];
+  return u + v <= 1 ? H[o] + (p - H[o]) * u + (q - H[o]) * v : H[o + t.n + 1] * (u + v - 1) + q * (1 - u) + p * (1 - v);
+};
+
+// The jittered trunk is checked against the chunk bounds before this runs.
+// A clearing can still reach it from outside, even across a diagonal seam.
+function chunkClearings(circles, x0, z0) {
+  const nearby = [];
+  for (let i = 0; i < circles.length; i += 3) {
+    const x = circles[i], z = circles[i + 1], r2 = circles[i + 2];
+    const dx = Math.max(x0 - x, 0, x - (x0 + 500)), dz = Math.max(z0 - z, 0, z - (z0 + 500));
+    if (dx * dx + dz * dz <= r2) nearby.push([x, z, r2]);
+  }
+  return nearby;
+}
+
 export function mk(I, b, h) {
   box = b; ht = h; TB = I.tables; han = I.hanBridges || [];
   PAVED = [TB[4][6].map(v => v ** 2.2), 1, 0, 0, 1, 3];
@@ -195,7 +221,7 @@ export function mk(I, b, h) {
   self.postMessage({ type: 'ready' });
   const ranges=[];
   let pavilion;
-  let flares, forks, paint, umyeonNorth, crossings, wallPaint, platforms, below, nodeul, bank, zones;
+  let flares, forks, paint, umyeonNorth, crossings, wallPaint, platforms, below, nodeul, bank, zones, mapoNorth;
   const f = (ch, B, ways, hd, neighbours, dist, nearby, handed) => {
     ranges.length=0;
     deckWays=decksNear=null;
@@ -207,6 +233,7 @@ export function mk(I, b, h) {
     bank=null;
     f.bank=(ch.tx===-4 || ch.tx===-5) && ch.tz===11 && han[11]?.junctionEnd ?
       B=>{bank=bankRamps(B,ranges,han[11]);} : null;
+    mapoNorth=ch.tx===-7 && ch.tz===6 && han[8]?.mapo && han[8];
     nodeul=ch.tx===-4 && ch.tz===11 ? [] : null;
     // One pavement along the outside. A second footway between the
     // ground lane and the viaduct would climb across the landing.
@@ -233,11 +260,36 @@ export function mk(I, b, h) {
     below=null;
     // Footways inside the palace walls (scripts/paint-palace-grounds.mjs), u 2: bare earth, the ground itself, no ribbon. Else the king's stone way.
     const estate = new Set((ways || []).filter(r => r.c === 7 && r.w > 2.35 && r.w < 2.55).map(r => r.pts[0]));
-    // Cycle paths of the river banks are 3 or 3.1 m wide (scripts/add-river-paths.mjs). .25 more than a footpath has road.1.1.glsl paint their lines.
-    const cycle = new Map((ways || []).filter(r => r.c === 7 && r.w > 2.95 && r.w < 3.15).flatMap(r => r.pts.map(p => [p, r.w])));
+    // Cycle paths of the river banks are 3 or 3.1 m wide, one-way ones 2.1 m (scripts/add-river-paths.mjs). .25 more than a footpath has
+    // road.1.1.glsl paint their lines, over .4 without the centre line.
+    const cycle = new Map((ways || []).filter(r => r.c === 7 && (r.w > 2.95 && r.w < 3.15 || abs(r.w - 2.1) < .01)).flatMap(r => r.pts.map(p => [p, r.w])));
     const cycleWidth = P => cycle.size && cycle.get(P.find(p => cycle.has(p)));
     const walks = (P, dy, u) => u ? u === 2 ? [] : [Object.assign(P, { p: ROYAL })] : besideRoad(P, nearby, dist, dy, forks?.marks?.station?.corridor, estate.has(P[0]));
-    f.fw = ways && nearby ? (P, dy, u) => !u && cycleWidth(P) ? [Object.assign(P, { p: [ASPHALT, .25 + cycleWidth(P) / 50] })] : walks(P, dy, u) : undefined;
+    f.fw = ways && nearby ? (P, dy, u) => {
+      if (!u && cycleWidth(P)) return [Object.assign(P, { p: [ASPHALT, cycleWidth(P) < 2.5 ? .42 : .25 + cycleWidth(P) / 50] })];
+      // Seoul Station east square. The building apron and granite ground
+      // already cover these three walking links. A second, softer footpath
+      // at a slightly different height broke through them in triangles.
+      // Match both ends and trim only the paint, never the pedestrian graph.
+      if (ch.tx === -2 && ch.tz === 2 && !u && dy?.[0] == null) {
+        const a = P[0], b = P.at(-1);
+        if (near(a,-561.3,1299) && near(b,-569.4,1321.5)) return [];
+        if (near(a,-536,1298.3)) {
+          if (near(b,-561.3,1299)) return [];
+          if (near(b,-499.2,1297.4)) {
+            const i = P.findIndex(p => p[0] >= -530);
+            if (i > 0) {
+              // Western edge of the 5.2 m drop-off lane centred at -527.4.
+              const [x,z] = P[i-1], [x1,z1] = P[i];
+              const end = P.slice(i);
+              if (x1 > -530) end.unshift([-530, z + (z1-z)*(-530-x)/(x1-x)]);
+              return [end];
+            }
+          }
+        }
+      }
+      return walks(P, dy, u);
+    } : undefined;
     // OSM 226702950. The old Sorae bridge carries the path above
     // the sea. Keep its route and both dry approaches in roadSegs.
     if (f.fw && ch.tx===-43 && ch.tz===37) {
@@ -422,7 +474,6 @@ export function mk(I, b, h) {
       return setPaint(rp,P,r,hd?.paint);
     } : undefined;
     if (ways && ch.tx===0 && ch.tz===-1) {
-      B.mojeon=true;
       // The bridge brings its own paving up to the south kerb. The street's pavement starts beside it.
       const walk=f.sw;
       f.sw=(q,s,...rest)=>{
@@ -457,7 +508,7 @@ export function mk(I, b, h) {
       };
     }
     const rg = handed?.bores ? regionalBores(ch, handed.bores) : null;
-    build(rg ? items.concat(rg) : items,ch,[B,ways],rg);
+    build(rg ? items.concat(rg) : items,ch,[B,ways],rg,handed?.overpass);
     bored = [];
     if (ch.tx === -13 && ch.tz === 7) yeouiPortal(B,box);
     crossings=ways && CROSSING_FITS[ch.tx]?.[ch.tz];
@@ -484,7 +535,6 @@ export function mk(I, b, h) {
       decksNear={at,profileFor};
     }
     wallPaint=B.jamsu && trimJamsu(B.p,B.jamsu);
-    if (B.mojeon) trimMojeon(B.p);
     // Verify the last row of the footway before lifting the preceding three pairs.
     const j=B.walkRise,v=B.p;
     if(j && near([(v[j+17]+v[j+20])/2,(v[j+19]+v[j+22])/2],-375.04,3506.58)) {
@@ -531,6 +581,12 @@ export function mk(I, b, h) {
   };
   // Replace the transfer list entries along with the painted arrays.
   // Sidewalk views are taken by the worker after this step.
+  // Surveyed station arms rely on the complete, ordered stop and crossing
+  // tables. Stale fits fall back to the normal ground overlay.
+  f.stationPaint = (ch,hd) => {
+    const fit=paintStations[ch.tx+','+ch.tz];
+    return !!(fit?.connector || fit?.through) && stationSignature(ch,hd)===fit.sig;
+  };
   f.xw = mappedThrough;
   f.r = (i,n,y) => {
     // Ground ribbons include raised sidewalks. Bridge decks pass a height
@@ -573,6 +629,18 @@ export function mk(I, b, h) {
     const surface=cell && fitPavement(road,ranges,cell,ht,tiles,flip,TB[17][16][11].length-1,TB[5][7]);
     I.observePavement?.(road,ranges,ht,1,end,tiles);
     trimPaths(road,(x,z)=>ht(x,z,1));
+    // The north approach overlaps the last four metres of the deck.
+    // Taper just the ground ribbon, leaving the underpass and deck alone.
+    if(mapoNorth) {
+      const b=mapoNorth,p=road.pos;
+      for(let i=0;i<ranges.length;i+=3)for(let j=3*ranges[i];j<3*ranges[i+1];j+=3) {
+        const x=p[j]-b.x1,z=p[j+2]-b.z1,s=x*b.ux+z*b.uz;
+        if(abs(s-b.sB)>12)continue;
+        const k=min(b.sB,Math.round(s)),y=b.top[k];
+        if(abs(z*b.ux-x*b.uz-(b.off[k]||0))>18 || abs(p[j+1]-y)>.45)continue;
+        p[j+1]-=max(0,p[j+1]-y-.025)*min(1,(12-abs(s-b.sB))/6);
+      }
+    }
     if(forks?.diagonals && marks?.crossings?.length)
       marks={...marks,diagonals:forks.diagonals,cornerFace};
     if(forks?.oldForecourt && marks?.undivided)
@@ -610,17 +678,32 @@ export function mk(I, b, h) {
       if (old[i] !== b) transfers[transfers.indexOf(old[i])] = b;
     }
   };
+  let nearby, treeX, treeZ;
   const registry=I.bldgColors;
+  // Walls of the shopping streets come by area, before the first tile that touches one is built.
+  f.near=(tx,tz)=>streets.want(tx*500+250,tz*500+250,350);
   f.fit=({buildings,tx,tz},veto)=>{
+    nearby=undefined; treeX=tx*500; treeZ=tz*500;
     // Registered walls of this tile and its edges: the list covers the whole city, and every building searches it.
     I.bldgColors=registry?.filter(c=>Math.max(Math.abs(c[0]-tx*500-250),Math.abs(c[1]-tz*500-250))<900);
+    // They stand on one building each (2 m), so they go before the wider circles of the older list.
+    const own=streets.rows(tx*500+250,tz*500+250,350);
+    if (own.length) I.bldgColors=[...own.filter(c=>Math.max(Math.abs(c[0]-tx*500-250),Math.abs(c[1]-tz*500-250))<900),...I.bldgColors||[]];
     joinAnnexes(buildings,I.tables?.[22]?.[tx+','+tz]);
     metroBuildings(buildings,veto);
     clearBuildings(buildings,veto);
     clearPavilions(buildings,veto);
   };
-  f.airTree=(x,z)=>airTree(x,z) || !!noTree?.(x,z);
+  f.airTree=(x,z)=>{
+    if (I.packedTreeClear) {
+      nearby ||= chunkClearings(I.packedTreeClear, treeX, treeZ);
+      for (const c of nearby) if ((x-c[0])**2+(z-c[1])**2<c[2]) return true;
+    }
+    return airTree(x,z) || !!noTree?.(x,z);
+  };
   f.roof=o=>roofGear(I.tables,o);
+  // Seoul and the south. Towns north of the line have their own walls.
+  f.look=houses.look;f.back=houses.back;f.piers2=houses.piers;f.skin=houses.skin;
   f.sill = sill; f.outside = outside; f.sw = strip; f.zx = zebra;
   // A bridge that leads into a tunnel comes down to the ground its mouth stands on. The baked end heights still expect the
   // road to go on over the hill.
@@ -638,7 +721,7 @@ export function mk(I, b, h) {
     localOverpass(P,Y,r,crossing);
     if (r.f & 128) {
       if (seongsuRamp(P,r)) r.g=SEONGSU_RED;
-      else if (hannamRamp(P,r)) r.g=HANNAM_GREEN;
+      else r.g=slipPaint(P,r) || r.g;
       if (r.c===0 && P[0][0]<-1990 && P[0][0]>-2582) noryangWest(P,Y);
       if (before && before.some((h,i)=>h!==Y[i])) I.deckPins.add(deckKey(P,r));
       if (r.pts?.joins) joinHeights(P,Y,r.w,r.pts.joins,(x,z)=>ht(x,z)+.2,(x,z)=>ht(x,z,1)===3);
@@ -657,6 +740,13 @@ export function mk(I, b, h) {
   ]);
   f.pr=(key,P,wall,road,coll,b)=>{
     if(isTank(b)) return storageTank(b,wall,coll,ht);
+    // The Ichon inline rink is open. Its raised track replaces this building estimate.
+    if(key==='-1,11' && P.length===20 && b.k===2 && b.h===10.5 && b.hEst===1 && b.flags===28 &&
+       near(P,-395.1,5552.7) && near([P[10],P[11]],-444.6,5523.3)) return true;
+    // Seonyudo's former clear water reservoir is an open colonnade.
+    // The garden supplies the columns, paths and individual collision shapes.
+    if(key==='-14,5' && P.length===8 && b.k===3 && b.h===12 &&
+       near(P,-6798.9,2581.7) && near([P[4],P[5]],-6849.6,2586.4)) return true;
     if(key==='11,-13') {
       const site=aewoljeong(P,wall,road,coll,box);
       if(site)pavilion=site;
@@ -672,7 +762,7 @@ export function mk(I, b, h) {
     const reach = winding < 0 ? -.6 : .6;
     for (let i = 0; i < edges.length; i++) {
       const [ux, uz, length] = edges[i];
-      if (length < 6 || slabWidth > 0 && Math.abs(ux * ax + uz * az) < .5 && length <= slabWidth * 1.25) continue;
+      if (length < 6 || slabWidth > 0 && Math.abs(ux * ax + uz * az) < .5 && length <= slabWidth * 1.25 || houses.back(reach * uz, -reach * ux)) continue;
       const j = (i + 1) % edges.length;
       const x = P[2*i], z = P[2*i+1], X = P[2*j], Z = P[2*j+1];
       const dx = reach * uz, dz = -reach * ux;
@@ -683,7 +773,8 @@ export function mk(I, b, h) {
       });
     }
   };
-  f.pf=(wc,cx,cz,glass,r,h,norm,ov,giwa,rc,long)=>{
+  f.pf=(wc,cx,cz,glass,r,h,norm,ov,giwa,rc,long,k)=>{
+    if(norm&&!ov&&!glass&&!giwa)houses.tint(wc,cx,cz,k,h);
     if(rc&&norm&&!ov)paintHill(wc,rc,cx,cz,h,long);
     if(h<18||!norm||ov||giwa)return;
     // Keep actual footprints, rooflines and explicit facade overrides. Reduce
@@ -1011,59 +1102,12 @@ function cheongdamJoin(B, d) {
     if (guard) extrude(B,edge,ys,[[0,-1.38],[0,.95],[.22,.95],[.22,-1.38]],concrete);
   }
   // 기존 상판과 진출로보다 약간 낮게 두어 포장면이 겹쳐 깜빡이지 않게 한다.
-  strip([[-.1,7.7,w/2,-.02],[8,7.7,w/2,-.08],[24,7.8,12.8,-.04],
-    [42,7.9,8.9,.77],[52,8,8.2,1.22]],true);
+  strip([[-.1,7.7,w/2,-.02],[8,7.7,w/2,-.08],[24,7.8,12.8,-.1],
+    [42,7.9,8.9,-.1],[52,8,8.2,-.08]],true);
   // 강변북로 양방향이 서쪽으로 휘며 벌어지는 중앙부의 폭 1 m 안쪽 틈.
   strip([[-.1,-6,-4,-.07],[8,-8.5,-6.7,-.08],[18,-12.5,-10.4,-.07],
     [24,-15.3,-13.3,-.07]]);
 }
-function cheongdam(P,Y) {
-  const a=P[0], b=P.at(-1);
-  if (a[0]<7400 || a[0]>8130 || a[1]<3080 || a[1]>4050) return;
-  // Estimated clearance over line 7. Both lanes meet the ground at
-  // s=1975 after the subway descends into its tunnel.
-  const exit=near(b,8124.7,3085.5);
-  if (exit || loop(P) || near(a,8097.3,3149.2) || near(a,8120.5,3083.9)) {
-    for (let i=0;i<P.length;i++) {
-      const s=cdStation(P[i]);
-      Y[i]=min(35.5, exit ? 28.6+min(0,s-1006)*.031+max(0,s-1030)*.045 : 35.5,
-        18.6+max(0,1975-s)*.067);
-    }
-    return;
-  }
-  // The main curve stays level across the fork. Use measured chunk
-  // joints for the adjoining ramps, keeping their far ends intact.
-  let start=Y[0], end=Y.at(-1), flat=0;
-  if (near(a,7786.3,3993.8)) flat=90;
-  else if (near(a,7645,3832.5)) flat=-70;
-  else if (near(a,7765.5,4001.7)) { start=35.5; end=26; flat=34; }
-  else if (near(a,7633,4003.9)) start=26;
-  else if (near(a,7670.2,3912.8)) { end=27.9; flat=-34; }
-  else if (near(a,7488,3804.9)) {
-    // Rise above the terrain hump and the 26.45 m roof on the west
-    // feeder before joining the loop at a common level.
-    for (let i=1;i<P.length;i++) {
-      const grade=Y[i-1]<18 ? .089 : .063;
-      Y[i]=min(27.9,Y[i-1]+grade*dir(P[i-1],P[i])[2]);
-    }
-    return;
-  } else if (near(a,7811.3,3998.2)) start=27.9;
-  else if (near(a,7754.6,3996) || near(b,7811.3,3998.2)) {
-    // OSM 218871491 / 202271435. Carry the main deck grade through
-    // the gore, keeping the edge and the ramp level where they overlap.
-    const d=han[18];
-    if (!d) return;
-    for (let i=0;i<P.length;i++) Y[i]=min(27.9,d.D+(d.yB-d.D)*(cdStation(P[i])-d.sb)/(d.sB-d.sb));
-    return;
-  } else return;
-  const dist=[0];
-  for (let i=1;i<P.length;i++) dist.push(dist.at(-1)+dir(P[i-1],P[i])[2]);
-  for (let i=0;i<P.length;i++) {
-    const t=(dist[i]-max(0,flat))/(dist.at(-1)-abs(flat));
-    Y[i]=start+(end-start)*max(0,min(1,t));
-  }
-}
-
 // Gangbyeonbuk-ro, NGII A2 via VWorld, Oct 2023. A2238C800394..397
 // fall by about 0.1 m across the 27 m span, 324..327 and 331..334
 // stay near 17.5 to 18 m at the split. The vertical datum differs from
@@ -1159,12 +1203,14 @@ function banpoGrade(P, Y, b) {
 // commons.wikimedia.org/wiki/File:Seongsu_Bridge1.jpg to Seongsu_Bridge5.jpg (Glabb, CC BY-SA 4.0, used for
 // measuring only). Approximate linear RGB.
 const SEONGSU_RED=[136,28,28].map(v=>(v/255)**2.2);
-// Hannam Bridge: light green girders on the slips and approaches (photograph named in public/app-ext/han-parts.js).
-const HANNAM_GREEN=[117,150,67].map(v=>(v/255)**2.2);
 const steelRamp=r=>r.c===1 && r.w>10 || r.c===0 && r.w<8;
-function hannamRamp(P,r) {
-  const inside=([x,z])=>x>2790 && x<3520 && z>3960 && z<4670;
-  return steelRamp(r) && (inside(P[0]) || inside(P.at(-1)));
+// Slips and approaches in the paint of their bridge: x, x, z, z around it, sRGB.
+// Hannam, Yeongdong, Jamsil (photographs named in public/app-ext/han-parts.js).
+const SLIPS=[[2790,3520,3960,4670,117,150,67],[6690,7230,3600,4590,58,84,116],[9690,10410,4190,5240,150,156,122]];
+function slipPaint(P,r) {
+  if (!steelRamp(r)) return;
+  const s=SLIPS.find(([a,b,c,d])=>[P[0],P.at(-1)].some(([x,z])=>x>a && x<b && z>c && z<d));
+  return s && s.slice(4).map(v=>(v/255)**2.2);
 }
 function seongsuRamp(P,r) {
   if (!steelRamp(r)) return false;
@@ -1187,7 +1233,7 @@ function localOverpass(P, Y, r, crossing) {
   if (P[0][0]>-1080 && P[0][0]<-900 && P[0][1]>=5100 && P[0][1]<5230) ichonGrade(P,Y);
   if (P[0][0]>-3490 && P[0][0]<-2170 && bankGrade(P,Y)) return;
   if (P[0][0]>-3320 && P[0][0]<-1980 && riverJoins(P,Y)) return;
-  if (P[0][0]>7300 && P[0][0]<8200) return cheongdam(P,Y);
+  if (P[0][0]>7300 && P[0][0]<8200) return; // Cheongdam: surveyed, scripts/lib/viaduct-controls.mjs
   const last=P.at(-1);
   // Jamsil side road. Spread the old 9 m step over the complete
   // southern feeder. Keep the Olympic Expressway below it (estimated).
@@ -1312,30 +1358,12 @@ function ichonLevels(ways) {
 }
 function ichonGrade(P,Y) {
   if (near(P[0],-903.5,5228) || near(P[0],-1006.4,5182.8)) {
-    const east=near(P[0],-903.5,5228), a=east ? 20.92 : 20.05;
-    for (let i=0;i<P.length;i++) Y[i]=a+(P[i][0]-P[0][0])*(east ? .00845 : .008);
+    const east=near(P[0],-903.5,5228), a=east ? 13.5 : 11.6;
+    // The eastern half sags under the ramp above it.
+    for (let i=0;i<P.length;i++) { const d=P[i][0]-P[0][0]; Y[i]=a+d*(east ? .01846 : .001)-(east ? .45*Math.sin(Math.PI*Math.min(1,Math.max(0,-d/102.9))) : 0); }
     return;
   }
 }
-// The 3 m southern sidewalk of the westbound road projects 65 to 69 cm
-// over the north stairs in gen_mojeongyo.py. Bring its outer edge back
-// to the wall on both the render mesh and the walking collision surface.
-function trimMojeon(p) {
-  const [ux,uz]=dir([103.2,-310.1],[41.1,-313.7]);
-  for(let i=3;i<p.length;i+=3) {
-    const x=p[i];
-    if(x<62 || x>83 || abs(p[i+1]-40)>1) continue;
-    const z=p[i+2];
-    // Check the 5.90 m kerb, the full-width row and its orientation.
-    if(abs(ux*(z+310.1)-uz*(x-103.2)+8.9)>.01 ||
-       abs(p[i-3]-x+3*uz)>.01 || abs(p[i-1]-z-3*ux)>.01) continue;
-    // The stairs begin 6.5 cm from the wall. Match its bearing and
-    // overlap that seam by 6 to 10 mm even in the open upper landing.
-    const slope=.06043, t=(z+303.954-slope*(x-66))/(z-p[i-1]+slope*(p[i-3]-x));
-    for(let j=i;j<i+3;j++) p[j]+=t*(p[j-3]-p[j]);
-  }
-}
-
 // Three southbound surface ribbons meet beside the Jamsu cut. Pin only
 // the inner edge inside the 3.70 to 4.10 m retaining wall, including one row
 // past each end. Interpolate along the same row to keep the road grade.
@@ -1505,15 +1533,18 @@ function boredWays(rg, out) {
   }
 }
 
-function build(items, ch, [B, ways], rg) {
+function build(items, ch, [B, ways], rg, overpass) {
   const near = !!ways, ext = (...a) => extrude(B, ...a);
   if (ch.tx===15 && ch.tz===7 && han[18]) cheongdamJoin(B,han[18]);
   // 땅 위 차도(동네길 이상, 교량 제외) 위에는 육교 기둥을 세우지 않는다
   const onGround = (x, z, pad) => ways.some(r => r.c <= 4 && !r.b && r.pts.some((p, i) => i && segD(x, z, r.pts[i - 1], p) < r.w * .5 + pad));
-  const cx0 = ch.tx * 500, cz0 = ch.tz * 500, inCh = p => p[0] >= cx0 && p[0] < cx0 + 500 && p[1] >= cz0 && p[1] < cz0 + 500;
+  const cx0 = ch.tx * 500, cz0 = ch.tz * 500, south = cx0 === -1e4 && cz0 === 500 ? 440 : cz0; // Yeomgang passage: tile -20,0 has no data of its own
+  const inCh = p => p[0] >= cx0 && p[0] < cx0 + 500 && p[1] >= south && p[1] < cz0 + 500;
   const mine = items.filter(it => it.x1>=cx0-110 && it.x0<=cx0+610 &&
     it.z1>=cz0-110 && it.z0<=cz0+610 && polyD(cx0 + 250, cz0 + 250, it.P) < 360); // 긴 터널은 점이 멀어도 경로가 지나가면 포함
   const out = [];
+  const crossing = near && overpass && !mine.some(it => it.t < 2) && crossesRoad(overpass, ways) && fitOverpass(overpass, ht);
+  if (crossing) mine.push(...crossing);
   curIn = inCh;
   openings=near && mine.filter(it=>it.t===3 || it.t===4 || it.t===8);
   if (!openings?.length) openings=null;
@@ -1565,7 +1596,7 @@ function build(items, ch, [B, ways], rg) {
   };
   // 보행 지하보도 (type 8): 화강석 바닥, 계단 디딤판, 열린 구덩이는 땅 위 1 m 난간벽과 손잡이, 덮인 통로는 타일 벽, 천장, 조명, 입구 윗벽
   const pedTube = (P, Y, W) => {
-    const [Q, Hs] = dense(P, Y, 1), G = Q.map(p => ht(...p)), h2 = W / 2, GR = [.46, .44, .41], runs = [];
+    const [Q, Hs] = dense(P, Y, 1), G = Q.map(p => bankHt(...p)), h2 = W / 2, GR = [.46, .44, .41], runs = [];
     let a = -1;
     for (let i = 1; i <= Q.length; i++) {
       const ok = i < Q.length && inCh([(Q[i][0] + Q[i - 1][0]) / 2, (Q[i][1] + Q[i - 1][1]) / 2]);
@@ -1596,6 +1627,7 @@ function build(items, ch, [B, ways], rg) {
   };
   // Footbridge railings (public/structs/footbridge-detail.js): open bars to see, the same closed walls as ever to walk into
   const K = near && steelwork.kit(B, { along, plen }), wall = near && steelwork.shells(B), web = near && steelwork.shells(B, 1);
+  if (crossing) K.railing = (...a) => railSection(K, ...a);
   const rails = (P, Y, hw, h, paint, opening = 0, gap = 0, tail = 0, stair) => {
     for (const s of [1, -1]) {
       const a = s > 0 ? hw - .08 : -hw, b = s > 0 ? hw : .08 - hw;
@@ -1804,7 +1836,7 @@ function build(items, ch, [B, ways], rg) {
       continue;
     }
     if (!near || !inCh(P[0])) continue;
-    const [Q, H] = dense(P, Y, t ? .5 : 1.2);
+    const [Q, H] = dense(P, Y, it.regionalWalk ? 3 : t ? .5 : 1.2);
     // A flight wears the paint of the deck it leaves
     const over = t ? mine.find(d => !d.t && [d.P[0], d.P.at(-1)].some(p => hypot(p[0] - P[0][0], p[1] - P[0][1]) < .5)) : it, paint = steelwork.paintOf((over || it).P[0]);
     out.push({ c: 7, w, b: true, pts: Q, ys: H });

@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createStillShadow, holds } from '../public/app-ext/still-shadow.js';
 
+import { placeSun, shadowSpan } from '../src/sun-shadow.js';
+import { StillCasters } from '../src/webgpu/cull/still-casters.js';
+import { SunCascades } from '../src/webgpu/light/sun-cascades.js';
+
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 assert.ok(holds(V(10, 0, 0), V(0, 0, 0), 140)); assert.ok(!holds(V(13, 0, 0), V(0, 0, 0), 140));
 assert.ok(!holds(V(3, 0, 0), V(0, 0, 0), 26), 'a small box moves on sooner');
@@ -49,9 +53,42 @@ for (let i = 0; i < 5; i++) { x += 14; assert.equal(frame().length, 1, 'no kept 
 frame(); frame(); assert.equal(frame().length, 1);
 // A change of a still thing brings a new kept map, but not in every frame.
 boxes.visible = false; assert.deepEqual(frame(200), [['kept', ['tower']], ['sun', moving]]);
-boxes.visible = true; frame(200);
+boxes.visible = true;
+f = frame(16);
+assert.deepEqual(f, [['sun', [boxes.name, ...moving]]], 'visible again before the refresh');
+frame(200);
 const extra = mesh('crossing-bollards'); f = frame(); assert.ok(f.at(-1)[1].includes(extra.name), 'a new caster draws itself at once');
-tiles++; frame(200); f = frame(); assert.ok(!f.at(-1)[1].includes(extra.name), 'and is kept once it was found');
+// The next tile arrives before the 150 ms redraw. Joining the list is not
+// proof this object is already in the depth buffer. Keep it live until then.
+tiles++;
+for (let i = 0; i < 8; i++) {
+  f = frame(16);
+  assert.equal(f.length, 1, 'adding a prop does not force the map to refill');
+  assert.ok(f[0][1].includes(extra.name), 'no missing shadow during handoff');
+}
+frame(16); f = frame(); assert.ok(!f.at(-1)[1].includes(extra.name), 'and is kept once it was found');
+// Reuse the moored ship's sun depth on both renderers.
+// Leaving the beach drops it from both lists, including its reserved layer.
+for (const name of ['coast-jangsa']) {
+  const light = mesh(name), casters = new StillCasters();
+  casters.update(scene);
+  const stamp = casters.stamp;
+  assert.ok(casters.has(light, stamp));
+  tiles++;
+  assert.deepEqual(frame(200)[0], ['kept', [...standing, extra.name, name]]);
+  for (let i = 0; i < 24; i++) {
+    assert.deepEqual(frame(), [['sun', moving]]);
+    casters.update(scene);
+    assert.equal(casters.stamp, stamp);
+    assert.ok(casters.has(light, stamp) && light.castShadow);
+  }
+  light.removeFromParent();
+  tiles++;
+  casters.update(scene);
+  assert.ok(casters.stamp > stamp && !casters.has(light, stamp));
+  assert.deepEqual(frame(200)[0], ['kept', [...standing, extra.name]]);
+  assert.equal(light.layers.mask, 1);
+}
 // Turning or growing in place counts too.
 tower.rotation.y = 1; tower.updateMatrixWorld(); assert.deepEqual(frame(200)[0], ['kept', [...standing, extra.name]], 'a thing that turned where it stands is drawn again');
 tower.scale.y = 2; tower.updateMatrixWorld(); assert.equal(frame(200).length, 2); assert.equal(frame(200).length, 1, 'once');
@@ -68,4 +105,88 @@ still.bits = 16; frame(); assert.equal(sun.shadow.map.depthTexture.type, THREE.U
 still.bits = 24; frame(); assert.equal(sun.shadow.map.depthTexture.type, THREE.UnsignedIntType);
 still.enabled = true; sun.castShadow = false; frame(); assert.equal(still.rest, 0);
 assert.equal(createStillShadow({ THREE, scene, sun, renderer: { domElement: {} } }), null, 'other renderers keep their own way');
+// Two staggered cascades can contain different revisions of the same street.
+{
+  const road = new THREE.Scene(), statics = new StillCasters();
+  const sign = mesh('street-boxes', road);
+  statics.update(road);
+  const first = statics.stamp, post = mesh('crossing-bollards', road);
+  statics.update(road);
+  assert.ok(statics.has(sign, first) && !statics.has(post, first));
+  const next = statics.stamp;
+  assert.ok(statics.has(post, next));
+  sign.visible = false; statics.update(road);
+  sign.visible = true; statics.update(road);
+  assert.ok(!statics.has(sign, next) && statics.has(post, next));
+  const cluster = mesh('clusters houses', road);
+  let revision = 1;
+  road.onShadowView = { revision: () => revision };
+  statics.update(road);
+  const city = statics.stamp;
+  assert.ok(statics.has(cluster, city) && statics.cityStamp <= city);
+  revision++; statics.update(road);
+  assert.ok(!statics.has(cluster, city) && statics.cityStamp > city);
+  const last = statics.stamp; statics.update(road);
+  assert.equal(statics.stamp, last, 'unchanged depth can be reused');
+}
+
+// A turn above the railway must not move the shadow grid. Include an orbit,
+// both sides of a vertical view and crossing 25 m in the same height tier.
+{
+  let half = shadowSpan(12);
+  for (const h of [15, 13, 16, 14]) assert.equal(half = shadowSpan(h, half), 140);
+  for (const h of [19, 15, 13, 17]) assert.equal(half = shadowSpan(h, half), 180);
+  assert.equal(shadowSpan(10, half), 140);
+  assert.equal(shadowSpan(34, 26), 180);
+  assert.equal(shadowSpan(0, 69), 140);
+  for (let h = 0; h < 900; h++) half = shadowSpan(h, half);
+  assert.equal(half, 760);
+  assert.equal(shadowSpan(0, half), 140);
+
+  const light = new THREE.DirectionalLight(), from = V(.013, .487, .873).normalize();
+  light.shadow.mapSize.set(1024, 1024);
+  const view = new THREE.PerspectiveCamera(), c = new SunCascades(light);
+  c.view = view;
+  const low = c.scaleAt(26);
+  for (const h of [29, 28, 30, 27]) assert.equal(c.scaleAt(h), low);
+  const high = c.scaleAt(35);
+  assert.ok(high > low);
+  for (const h of [28, 30, 27, 32]) assert.equal(c.scaleAt(h), high);
+  assert.equal(c.scaleAt(24), low);
+  const ground = V(-671, 13.87, 3623);
+  const place = h => placeSun(light, from, ground.x, ground.y + h, ground.z, ground.y, h, shadowSpan(h, 180), true);
+  place(34);
+  const first = light.target.position.clone();
+  for (const b of c.boxes) c.aim(b, [18, 80, 330, 1100][b.index]);
+  for (let i = 0; i <= 360; i += 2) {
+    const h = 25 + 10 * Math.cos(i), yaw = i * Math.PI / 180;
+    view.position.copy(ground).add(V(7 * Math.sin(yaw), h, 7 * Math.cos(yaw)));
+    view.rotation.set(Math.PI / 2 + .001 * Math.sin(i), yaw, 0);
+    view.updateMatrixWorld();
+    place(h);
+    assert.ok(first.equals(light.target.position));
+    assert.equal(light.userData.shadowAltitude, h);
+    for (const b of c.boxes) assert.ok(c.stays(b, b.half), 'the orbit did not invalidate a cascade');
+  }
+  ground.x += 35; place(34);
+  assert.ok(!c.stays(c.boxes[0], 18), 'travel moves the close cascade');
+  assert.ok(c.stays(c.boxes[3], 1100), 'the outer one can wait');
+  for (const [y, expected] of [[-4, -4], [5, 5], [25, 25], [25.1, 24.9], [60, 0]]) {
+    placeSun(light, from, 10, y, 90, 0, Math.max(0, y), 180, false);
+    assert.equal(light.userData.shadowAnchor.y, expected, 'indoor floors and high terraces');
+  }
+  // Both axes in the actual light camera, including a diagonal afternoon.
+  for (const direction of [from, V(-.4, .4, -.7).normalize()]) {
+    for (const x of [101.01, 101.1, -184299.22]) {
+      placeSun(light, direction, x, 44.47, 2345.38, 15.47, 29, 180, true);
+      light.updateMatrixWorld(); light.target.updateMatrixWorld();
+      light.shadow.updateMatrices(light);
+      const origin = V().applyMatrix4(light.shadow.camera.matrixWorldInverse);
+      for (const d of [origin.x, origin.y]) {
+        const t = d * 1024 / 360;
+        assert.ok(Math.abs(t - Math.round(t)) < 1e-6, 'whole texels in the light plane');
+      }
+    }
+  }
+}
 console.log('[PASS] still shadow: kept map, live movers, waiting box, changes, nothing lost');

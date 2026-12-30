@@ -35,17 +35,25 @@ export function holdStill(face) {
 }
 
 // The studio has lights of its own, so every material needs one more shader. Asking for them ahead and waiting here keeps the picture
-// from stopping the game while the graphics driver builds them. Without a way to ask the driver it waits a moment instead: the graphics
-// process links them meanwhile, and the picture then takes 5 ms a shader, not 15 (ten shaders in one frame on a phone).
-export async function warm(T, renderer, actor, most = 4000) {
+// from stopping the game while the graphics driver builds them. On a first visit the driver has the whole city to build and comes to these
+// after half a minute: a picture taken before that held the page for 2.3 s, so the wait is as long as the one of the city
+// (src/zero-hitch.js, BUILDING). The game also reads the finished shaders in for us, a few in each frame. Without a way to ask the driver
+// it waits a moment instead: the graphics process links them meanwhile, and the picture then takes 5 ms a shader, not 15 (ten shaders in
+// one frame on a phone).
+export async function warm(T, renderer, actor, most = 120000) {
   if (!renderer.info?.programs || !renderer.compile) return;
-  const ask = !!renderer.extensions?.has?.('KHR_parallel_shader_compile');
-  const scene = new T.Scene(), obj = actor.obj, parent = obj.parent, old = renderer.getRenderTarget(), target = new T.WebGLRenderTarget(1, 1, { colorSpace: T.SRGBColorSpace }), before = new Set(renderer.info.programs);
-  try { lightRoom(T, scene); scene.add(obj); renderer.setRenderTarget(target); renderer.compile(scene, new T.PerspectiveCamera()); }
+  const ask = !!renderer.extensions?.has?.('KHR_parallel_shader_compile'), game = globalThis.__game, ready = game?.renderer === renderer && game.zeroHitch?.programReady || (p => p.isReady());
+  const scene = new T.Scene(), obj = actor.obj, parent = obj.parent, old = renderer.getRenderTarget(), target = new T.WebGLRenderTarget(1, 1, { colorSpace: T.SRGBColorSpace }), before = new Set(renderer.info.programs), left = new Set();
+  // also what an earlier picture ordered and the driver still has not finished
+  try { lightRoom(T, scene); scene.add(obj); renderer.setRenderTarget(target); for (const m of renderer.compile(scene, new T.PerspectiveCamera()) || []) { const p = renderer.properties?.get(m).currentProgram; if (p) left.add(p); } }
   finally { renderer.setRenderTarget(old); target.dispose(); if (parent) parent.add(obj); else obj.removeFromParent(); }
-  const fresh = renderer.info.programs.filter(p => !before.has(p)), t0 = performance.now();
-  if (!ask) { if (fresh.length) await new Promise(r => setTimeout(r, 150)); return; }
-  while (fresh.some(p => renderer.info.programs.includes(p) && !p.isReady()) && performance.now() - t0 < most) await new Promise(r => setTimeout(r, 50));
+  let fresh = 0; for (const p of renderer.info.programs) if (!before.has(p)) { left.add(p); fresh++; }
+  if (!ask) { if (fresh) await new Promise(r => setTimeout(r, 150)); return; }
+  for (const t0 = performance.now(); ;) {
+    for (const p of left) if (!renderer.info.programs.includes(p) || ready(p)) left.delete(p);
+    if (!left.size || performance.now() - t0 >= most) return;
+    await new Promise(r => setTimeout(r, 50));
+  }
 }
 
 // actor: what stage.solo() or makeDouble(raw, { alone: true }) gives. It must not be in the game's scene.

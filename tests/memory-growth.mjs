@@ -12,6 +12,15 @@ import { launch } from './helpers/webgpu-browser.mjs';
 // MB over the start at Gangnam. Two rounds: the first trip may fill bounded caches, the second must not add.
 // Between what was measured with these caches bounded (16 to 33, 69 to 105, 60) and before (52, 126, 216).
 const LIMIT = { drive: 42, trip: 105, again: 25, map: 75 };
+// node tests/memory-growth.mjs --regional exercises the same budgets on
+// two complete mainland and island loops. Coordinates are in world metres.
+const regional = process.argv.includes('--regional');
+const countryside = [
+  { name: 'Jinbu, Pyeongchang', x: 138959, z: -7885 },
+  { name: 'Yeonpyeong, Ongjin', x: -112305, z: -10823 },
+  { name: 'Imja, Sinan', x: -76460, z: 275395 },
+  { name: 'Seongsan, Seogwipo', x: -5907, z: 457624 },
+];
 const HOME = [37.4979, 127.0276];
 const PLACES = [[37.5663, 126.9779], [37.5549, 126.9230], [37.5133, 127.1001]];
 
@@ -56,12 +65,24 @@ async function settle() {
   await wait(3000);
 }
 const go = async place => {
-  await page.evaluate(async ([lat, lon]) => {
+  const t = Date.now();
+  await page.evaluate(async target => {
     const g = __game, { origin } = g.manifest;
     if (g.st.mode !== 'walk') g.setMode('walk');
+    if (target.name) return g.safeTeleport(target.x, target.z, 'test');
+    const [lat, lon] = target;
     await g.safeTeleport((lon - origin.lon) * 111320 * Math.cos(origin.lat * Math.PI / 180), -(lat - origin.lat) * 110950, 'test');
   }, place);
   await settle();
+  if (regional) {
+    const { x, z, near } = await page.evaluate(() => {
+      const { x, z } = __game.st.pos;
+      return { x, z, near: __game.streamer.stats().near };
+    });
+    if (place.name) assert.ok(Math.hypot(x - place.x, z - place.z) < 50, place.name + ' not reached');
+    assert.ok(near > 1, 'no nearby tiles at ' + (place.name || 'Gangnam'));
+    console.log('[regional]', place.name || 'Gangnam', Date.now() - t, 'ms including settle', near, 'near tiles');
+  }
 };
 // Caches let go 15 to 75 s after their last use, so ask again for up to 100 s until the count is within its limit.
 async function count(name, limit = Infinity) {
@@ -77,15 +98,17 @@ async function count(name, limit = Infinity) {
   return best;
 }
 // The start counts once nothing more comes in: modules, people and signs keep loading after the city stands, longest on a slow machine.
+// A slow runner needs about two minutes and pauses between two loads for longer than four counts, so six in a row must agree.
+// Stopping early gives a start that is 10 to 20 MB too low, and the rest of the city then looks like a leak.
 async function steady(name) {
-  const seen = [], end = Date.now() + 60e3;
+  const seen = [], calm = 6, end = Date.now() + 180e3, spread = () => Math.max(...seen.slice(0, calm)) - Math.min(...seen.slice(0, calm));
   do {
     await cdp.send('HeapProfiler.collectGarbage');
     const h = await cdp.send('Runtime.getHeapUsage');
     seen.unshift((h.usedSize + (h.backingStorageSize || 0)) / 1048576);
     await wait(3000);
-  } while (Date.now() < end && (seen.length < 4 || Math.max(...seen.slice(0, 4)) - Math.min(...seen.slice(0, 4)) > 3));
-  log.push(`${name} ${seen[0].toFixed(0)} (first ${seen.at(-1).toFixed(0)}, ${Math.round((Date.now() - t0) / 1e3)} s)`);
+  } while (Date.now() < end && (seen.length < calm || spread() > 3));
+  log.push(`${name} ${seen[0].toFixed(0)} (first ${seen.at(-1).toFixed(0)}, ${Math.round((Date.now() - t0) / 1e3)} s${spread() > 3 ? ', still moving' : ''})`);
   return seen[0];
 }
 
@@ -111,9 +134,9 @@ try {
   drive = await count('after driving', start + LIMIT.drive);
 
   const trip = async places => { for (const place of places) await go(place); await go(HOME); };
-  await trip(PLACES);
+  await trip(regional ? countryside : PLACES);
   first = await count('after one trip', start + LIMIT.trip);
-  await trip(PLACES.slice(1));
+  await trip(regional ? countryside : PLACES.slice(1));
   second = await count('after two', first + LIMIT.again);
 
   canvases = await page.evaluate(async () => {

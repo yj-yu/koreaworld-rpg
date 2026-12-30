@@ -1,0 +1,94 @@
+{
+ "hero": {
+  "id": "suncheon-byeollyang-store",
+  "name": "순천 별량농협 창고",
+  "gu": "순천",
+  "lat": 34.872888,
+  "lon": 127.452553,
+  "h": 8.98,
+  "exclusionRadius": 15,
+  "exclusionOutline": [
+   [
+    13.21,
+    -4.71
+   ],
+   [
+    8.98,
+    10.77
+   ],
+   [
+    -13.59,
+    4.6
+   ],
+   [
+    -9.36,
+    -10.88
+   ]
+  ],
+  "kr": 1,
+  "est": 1
+ },
+ "demY": 20.74,
+ "meta": {
+  "id": "suncheon-byeollyang-store",
+  "r": 16,
+  "far": false,
+  "near": 1000,
+  "pre": 300,
+  "ev": 600,
+  "approxFacade": true,
+  "approxDims": true,
+  "emissiveNight": 1.2,
+  "glb": "models/heroes/suncheon-byeollyang-store.glb",
+  "ry": -1.8376,
+  "coll": [
+   [
+    -7.43,
+    7.43,
+    -10.9,
+    10.9,
+    5.7
+   ]
+  ],
+  "yOff": 0,
+  "plat": [
+   {
+    "pts": [
+     [
+      -9.288,
+      -7.359
+     ],
+     [
+      -10.738,
+      -2.054
+     ],
+     [
+      -15.176,
+      -3.267
+     ],
+     [
+      -13.726,
+      -8.572
+     ]
+    ],
+    "slope": [
+     0.75,
+     0.08941,
+     2.874,
+     0.32713,
+     10.514
+    ]
+   }
+  ]
+ },
+ "treeClear": [
+  34.872888,
+  127.452553,
+  18,
+  "실제 건물 순천 별량농협 창고"
+ ],
+ "i18n": {
+  "순천 별량농협 창고": "Byeollyang Farm Cooperative Store, Suncheon",
+  "순천": "Suncheon"
+ }
+}

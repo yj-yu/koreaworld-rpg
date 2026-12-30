@@ -126,6 +126,7 @@ const elements = {
   },
 };
 globalThis.document = {
+  fonts: new EventTarget(),
   baseURI: new URL('../public/', import.meta.url).href, // the country map is fetched from there
   exitPointerLock() { this.pointerLockElement = null; },
   createElement: () => new Surface(),
@@ -291,6 +292,29 @@ document.body.classList.contains = () => false;
 Surface.prototype.measureText = measureText;
 delete window.__i18n;
 
+// A rounded distance stays the same across many frames, even when the map rotates.
+{
+  const measured = [];
+  Surface.prototype.measureText = function (s) {
+    if (s === '123m' || s === '124m') measured.push(s);
+    return measureText.call(this, s);
+  };
+  map.dest = { x: x+123, z };
+  const draw = camYaw => map.drawMini({ pos:{x,z}, mode:'walk', camYaw, yaw:0 }, null, true);
+  document.body.classList.contains = s => s === 'mb-touch';
+  for (let i=0; i<30; i++) draw(i/10);
+  assert.deepEqual(measured, ['123m'], 'one measurement across 30 touch frames');
+  map.dest.x++;
+  draw(0);
+  document.body.classList.contains = () => false;
+  draw(0);
+  document.fonts.dispatchEvent(new Event('loadingdone'));
+  draw(0);
+  assert.deepEqual(measured, ['123m','124m','124m','124m'], 'distance, font size and loaded fonts invalidate widths');
+  Surface.prototype.measureText = measureText;
+  map.dest = null;
+}
+
 // All five destinations due north. Include the real schedule layer and
 // exercise the car offset. Check actual drawn arrows and distance labels.
 {
@@ -342,6 +366,15 @@ delete window.__i18n;
   const name = mini.events.find(([k,s]) => k === 'text' && s === '강남역');
   assert.ok(name && name[3] > 230, 'the name leaves the northbound turn clear');
 
+  // The place record is still 74 m away. The pedestrian has only 24 m
+  // left to the entrance and the active trip keeps the original identity.
+  map.phoneGoal.walkTo = { x:x+24, z };
+  map.walkRoute = () => ({pts:[[x,z],[x+24,z]], i:1});
+  mini.events.length = 0;
+  map.drawMini(walk, null, true);
+  assert.ok(mini.events.some(([k,s]) => k === 'text' && s === '24m'));
+  assert.ok(!mini.events.some(([k,s]) => k === 'text' && s === '74m'));
+  delete map.phoneGoal.walkTo;
   map.moving = () => false;
   map.walkRoute = () => null;
   mini.events.length = 0;

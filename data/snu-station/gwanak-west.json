@@ -1,0 +1,1157 @@
+{
+  "buildings": [
+    {
+      "id": "-5_18/596",
+      "at": [
+        -2472.6,
+        9481.2
+      ],
+      "n": "대어회집 building",
+      "wall": "#d3b895",
+      "style": "panel",
+      "accent": "#3f4246",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: cream-orange paint beside a dark glass stair tower. Colour read by eye."
+    },
+    {
+      "id": "-5_19/137",
+      "at": [
+        -2469.2,
+        9733.2
+      ],
+      "n": "building -5_19/137",
+      "wall": "#8f9494",
+      "style": "panel",
+      "accent": "#5f8a88",
+      "windows": "ribbon",
+      "estimated": [
+        "wall",
+        "style",
+        "accent",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey panels with long window bands. Colour read by eye."
+    },
+    {
+      "id": "-5_19/147",
+      "at": [
+        -2446.6,
+        9734.9
+      ],
+      "n": "제일공인중개사사무소 building",
+      "wall": "#834f45",
+      "style": "brick",
+      "accent": "#d9d4c8",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: brown brick with cream plaster. Colour read by eye."
+    },
+    {
+      "id": "-5_19/95",
+      "at": [
+        -2460.9,
+        9618.1
+      ],
+      "n": "함께교육 building",
+      "wall": "#cfd0cf",
+      "style": "panel",
+      "accent": "#6a7fa8",
+      "windows": "ribbon",
+      "estimated": [
+        "wall",
+        "style",
+        "accent",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale panels, teal glass bands with blue lines. Colour read by eye."
+    },
+    {
+      "id": "-5_19/92",
+      "at": [
+        -2446.4,
+        9564
+      ],
+      "n": "미희헤어 building",
+      "wall": "#8f8c86",
+      "style": "stone",
+      "accent": "#6f9a94",
+      "windows": "ribbon",
+      "estimated": [
+        "wall",
+        "style",
+        "accent",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey stone with bands of teal glass. Colour read by eye."
+    },
+    {
+      "id": "-5_19/93",
+      "at": [
+        -2456.8,
+        9593.6
+      ],
+      "n": "스테이유 building",
+      "wall": "#a9b4cc",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale blue panels. Colour read by eye."
+    },
+    {
+      "id": "-5_19/191",
+      "at": [
+        -2442.7,
+        9834
+      ],
+      "n": "이레미용실 building",
+      "wall": "#7d574e",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: brown brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/82",
+      "at": [
+        -2444,
+        9517.4
+      ],
+      "n": "building -5_19/82",
+      "wall": "#b5a898",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/80",
+      "at": [
+        -2416.7,
+        9520.2
+      ],
+      "n": "54번가 building",
+      "wall": "#585d65",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: black stone hotel with few windows. Colour read by eye."
+    },
+    {
+      "id": "-5_18/421",
+      "at": [
+        -2406.5,
+        9476.7
+      ],
+      "n": "마에스트로서울대부동산 building",
+      "wall": "#6a7076",
+      "style": "glass",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: dark glass between grey metal. Colour read by eye."
+    },
+    {
+      "id": "-5_19/49",
+      "at": [
+        -2408.1,
+        9681.7
+      ],
+      "n": "일커피 building",
+      "wall": "#dcd8d0",
+      "style": "panel",
+      "windows": "punched",
+      "estimated": [
+        "wall",
+        "style",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-07: white paint, small windows. Colour read by eye."
+    },
+    {
+      "id": "-5_19/68",
+      "at": [
+        -2410.3,
+        9637.1
+      ],
+      "n": "building -5_19/68",
+      "wall": "#a8a8b0",
+      "style": "panel",
+      "accent": "#524d4a",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale panels over black-brown granite. Colour read by eye."
+    },
+    {
+      "id": "-5_19/64",
+      "at": [
+        -2398.6,
+        9575.6
+      ],
+      "n": "닥터라이프 building",
+      "wall": "#b5a08c",
+      "style": "stone",
+      "windows": "punched",
+      "estimated": [
+        "wall",
+        "style",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-07: pinkish sandstone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/65",
+      "at": [
+        -2403.8,
+        9591.1
+      ],
+      "n": "씨엠피엘 코리아 building",
+      "wall": "#b8b4a8",
+      "style": "stone",
+      "windows": "punched",
+      "estimated": [
+        "wall",
+        "style",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale grey tile. Colour read by eye."
+    },
+    {
+      "id": "-5_19/77",
+      "at": [
+        -2389,
+        9549.7
+      ],
+      "n": "오니 building",
+      "wall": "#b09a94",
+      "style": "stone",
+      "accent": "#4f8a9a",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: pinkish tile with blue stair glass. Colour read by eye."
+    },
+    {
+      "id": "-5_19/81",
+      "at": [
+        -2379.1,
+        9523
+      ],
+      "n": "가마솥 building",
+      "wall": "#c2b4a4",
+      "style": "stone",
+      "accent": "#a88a80",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige stone with pink lines. Colour read by eye."
+    },
+    {
+      "id": "-5_19/76",
+      "at": [
+        -2379.3,
+        9551.1
+      ],
+      "n": "종로빈대떡 building",
+      "wall": "#8f8e8a",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey plaster. Colour read by eye."
+    },
+    {
+      "id": "-5_19/60",
+      "at": [
+        -2372.7,
+        9578.2
+      ],
+      "n": "큐브워시서울대입구 building",
+      "wall": "#895a4b",
+      "style": "brick",
+      "accent": "#5f8a86",
+      "windows": "ribbon",
+      "estimated": [
+        "wall",
+        "style",
+        "accent",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-07: red-brown tile with window bands. Colour read by eye."
+    },
+    {
+      "id": "-5_19/55",
+      "at": [
+        -2375,
+        9654.1
+      ],
+      "n": "building -5_19/55",
+      "wall": "#c4c0c0",
+      "style": "panel",
+      "accent": "#a87a68",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale panels over pink granite. Colour read by eye."
+    },
+    {
+      "id": "-5_19/61",
+      "at": [
+        -2372.5,
+        9567.2
+      ],
+      "n": "building -5_19/61",
+      "wall": "#a9adb4",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey-blue paint. Colour read by eye."
+    },
+    {
+      "id": "-5_19/197",
+      "at": [
+        -2362.4,
+        9853
+      ],
+      "n": "building -5_19/197",
+      "wall": "#a8a49e",
+      "style": "stone",
+      "windows": "ribbon",
+      "estimated": [
+        "wall",
+        "style",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale grey tile with window bands. Colour read by eye."
+    },
+    {
+      "id": "-5_19/62",
+      "at": [
+        -2360.5,
+        9569.9
+      ],
+      "n": "모아공인중개사사무소 building",
+      "wall": "#c9bc9c",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: cream brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/534",
+      "at": [
+        -2360.2,
+        9531.4
+      ],
+      "n": "버들골스터디카페 building",
+      "wall": "#7a6658",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: brown stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/48",
+      "at": [
+        -2354.6,
+        9705.4
+      ],
+      "n": "나눔 국수국수 building",
+      "wall": "#d4d2ca",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: white old shop building. Colour read by eye."
+    },
+    {
+      "id": "-5_18/419",
+      "at": [
+        -2355.8,
+        9495.9
+      ],
+      "n": "building -5_18/419",
+      "wall": "#966e58",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: terracotta panels. Colour read by eye."
+    },
+    {
+      "id": "-5_19/54",
+      "at": [
+        -2355,
+        9657.8
+      ],
+      "n": "building -5_19/54",
+      "wall": "#cfd0d0",
+      "style": "panel",
+      "accent": "#4a4d50",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: white panels over black granite. Colour read by eye."
+    },
+    {
+      "id": "-5_19/53",
+      "at": [
+        -2352,
+        9640.9
+      ],
+      "n": "케이플랜 building",
+      "wall": "#a4a6aa",
+      "style": "panel",
+      "accent": "#4a6a94",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey panels with a blue glass stair. Colour read by eye."
+    },
+    {
+      "id": "-5_19/50",
+      "at": [
+        -2341.1,
+        9576.5
+      ],
+      "n": "이레곱창 building",
+      "wall": "#77736f",
+      "style": "panel",
+      "accent": "#7d6a5c",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey walls over brown fluted stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/74",
+      "at": [
+        -2342.4,
+        9548.1
+      ],
+      "n": "스튜디오선 building",
+      "wall": "#c4b0a4",
+      "style": "panel",
+      "accent": "#646665",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: white, beige and brown fields over grey granite. Colour read by eye."
+    },
+    {
+      "id": "-5_19/70",
+      "at": [
+        -2334.3,
+        9524.1
+      ],
+      "n": "세븐서울대서진점주 building",
+      "wall": "#c4b09c",
+      "style": "stone",
+      "accent": "#6fa08a",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige-pink stone with green glass. Colour read by eye."
+    },
+    {
+      "id": "-5_19/51",
+      "at": [
+        -2343.5,
+        9604.8
+      ],
+      "n": "썸모텔 building",
+      "wall": "#bcb4a6",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/45",
+      "at": [
+        -2324.6,
+        9685.2
+      ],
+      "n": "더bon공인중개사사무 building",
+      "wall": "#885c4a",
+      "style": "brick",
+      "accent": "#3f6a94",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: orange-brown brick with blue glass. Colour read by eye."
+    },
+    {
+      "id": "-5_19/32",
+      "at": [
+        -2326,
+        9654.4
+      ],
+      "n": "골든네일 building",
+      "wall": "#c4c4c6",
+      "style": "panel",
+      "accent": "#4a5468",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale panels with dark window bands. Colour read by eye."
+    },
+    {
+      "id": "-5_19/119",
+      "at": [
+        -2329.7,
+        9715.4
+      ],
+      "n": "building -5_19/119",
+      "wall": "#cfcdc4",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: white low building. Colour read by eye."
+    },
+    {
+      "id": "-5_19/35",
+      "at": [
+        -2310.4,
+        9620.6
+      ],
+      "n": "바이올린 building",
+      "wall": "#b8a47a",
+      "style": "panel",
+      "accent": "#6a5a44",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: yellow-beige plaster with moulded window frames. Colour read by eye."
+    },
+    {
+      "id": "-5_19/122",
+      "at": [
+        -2312.1,
+        9719.8
+      ],
+      "n": "아띠85도씨 building",
+      "wall": "#c2bcae",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: old pale concrete with ribs. Colour read by eye."
+    },
+    {
+      "id": "-5_19/44",
+      "at": [
+        -2305.5,
+        9688.7
+      ],
+      "n": "이브필라테스 building",
+      "wall": "#9a9a9e",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey metal panels. Colour read by eye."
+    },
+    {
+      "id": "-5_19/38",
+      "at": [
+        -2303,
+        9580.1
+      ],
+      "n": "풍년오리 building",
+      "wall": "#886a4a",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: orange-brown tile. Colour read by eye."
+    },
+    {
+      "id": "-5_19/202",
+      "at": [
+        -2302.1,
+        9859.1
+      ],
+      "n": "관서음악학원 building",
+      "wall": "#8f7a7a",
+      "style": "brick",
+      "windows": "ribbon",
+      "estimated": [
+        "wall",
+        "style",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-07: mauve tile with window bands. Colour read by eye."
+    },
+    {
+      "id": "-5_19/29",
+      "at": [
+        -2283,
+        9584.6
+      ],
+      "n": "고운미소치과의원 building",
+      "wall": "#9aa4b4",
+      "style": "panel",
+      "accent": "#3f5f8a",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: blue-grey metal panels. Colour read by eye."
+    },
+    {
+      "id": "-5_19/27",
+      "at": [
+        -2286.3,
+        9552.9
+      ],
+      "n": "짱오락실서울대 building",
+      "wall": "#736264",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: mauve tile with wide glass. Colour read by eye."
+    },
+    {
+      "id": "-5_19/43",
+      "at": [
+        -2288.5,
+        9665
+      ],
+      "n": "건방진맥주 building",
+      "wall": "#c9c5bf",
+      "style": "brick",
+      "accent": "#8a4a34",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: white brick under a rust-coloured metal band. Colour read by eye."
+    },
+    {
+      "id": "-5_19/42",
+      "at": [
+        -2276.4,
+        9639.5
+      ],
+      "n": "비알관악구청점주 building",
+      "wall": "#834f45",
+      "style": "panel",
+      "accent": "#5a5450",
+      "windows": "ribbon",
+      "estimated": [
+        "wall",
+        "style",
+        "accent",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-08: rust-brown ribbed metal over wide glass. Colour read by eye."
+    },
+    {
+      "id": "-5_19/536",
+      "at": [
+        -2271.4,
+        9558.4
+      ],
+      "n": "building -5_19/536",
+      "wall": "#506b8e",
+      "style": "glass",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: blue glass. Colour read by eye."
+    },
+  {"id":"-5_18/422","at":[-2388.2,9475.4],"n":"남부순환로 석재 건물","wall":"#b6b5ae","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_18/424","at":[-2331.6,9487.1],"n":"남부순환로220길 어두운 유리 건물","wall":"#717a7d","style":"glass","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_18/594","at":[-2497.2,9477.6],"n":"관악로17길 석재 건물","wall":"#ababa6","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/100","at":[-2473.9,9627.2],"n":"관악로15길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/101","at":[-2472.7,9616.1],"n":"관악로15길 밝은 석재 건물","wall":"#d3d1ca","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/102","at":[-2472.5,9603.8],"n":"관악로15길 밝은 석재 건물","wall":"#d3d1ca","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/103","at":[-2473.9,9594],"n":"관악로15길 밝은 석재 건물","wall":"#d8d0c4","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/104","at":[-2478.6,9574.4],"n":"관악로15길 석재 건물","wall":"#b8aca8","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/105","at":[-2477.3,9561.9],"n":"관악로15길 석재 건물","wall":"#b7b5b0","style":"stone","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/106","at":[-2491.2,9556.9],"n":"관악로15길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/107","at":[-2491.5,9574],"n":"관악로15길 밝은 외벽 건물","wall":"#cdccc6","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/108","at":[-2495.6,9593.2],"n":"관악로15길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/109","at":[-2497.4,9604],"n":"관악로15길 어두운 벽돌 건물","wall":"#85655c","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/110","at":[-2498.3,9620.6],"n":"관악로15길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/111","at":[-2497.2,9640.3],"n":"관악로15길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/112","at":[-2456.3,9576.3],"n":"남부순환로218길 어두운 벽돌 건물","wall":"#8c6058","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/113","at":[-2467.5,9665.5],"n":"관악로13길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/114","at":[-2495.7,9688.3],"n":"관악로13길 어두운 벽돌 건물","wall":"#76665e","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/115","at":[-2477,9688.2],"n":"관악로13길 어두운 벽돌 건물","wall":"#796860","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/124","at":[-2389.7,9751.7],"n":"쑥고개로 어두운 벽돌 건물","wall":"#95665d","style":"brick","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/126","at":[-2410.2,9742.1],"n":"쑥고개로 벽돌 건물","wall":"#957e64","style":"brick","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-5_19/128","at":[-2401.9,9775.2],"n":"쑥고개로30길 벽돌 건물","wall":"#92795a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/129","at":[-2419.5,9812.5],"n":"쑥고개로30길 외벽 건물","wall":"#c8b0a4","style":"panel","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/130","at":[-2421.1,9822.8],"n":"관악로11길 어두운 벽돌 건물","wall":"#8c7760","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/131","at":[-2409.9,9824.9],"n":"관악로11길 벽돌 건물","wall":"#bab7b3","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/132","at":[-2402.6,9813.5],"n":"관악로11길 밝은 벽돌 건물","wall":"#c8c2b8","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/134","at":[-2392.3,9826.3],"n":"관악로11길 어두운 벽돌 건물","wall":"#7c6058","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/136","at":[-2390.5,9799.7],"n":"쑥고개로30길 벽돌 건물","wall":"#92795a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/138","at":[-2475.8,9757.7],"n":"쑥고개로26길 밝은 석재 건물","wall":"#c2c0ba","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/139","at":[-2466.8,9758.5],"n":"쑥고개로28길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/140","at":[-2475.4,9772.5],"n":"쑥고개로26길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/142","at":[-2474.5,9794.3],"n":"쑥고개로26길 어두운 벽돌 건물","wall":"#8e655c","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/143","at":[-2475.2,9801.6],"n":"봉천동 석재 건물","wall":"#b3b2ae","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/144","at":[-2478.1,9809.6],"n":"관악로11길 밝은 석재 건물","wall":"#d3d2cc","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/145","at":[-2465.6,9794.8],"n":"쑥고개로28길 밝은 석재 건물","wall":"#c4c2bc","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/146","at":[-2461.2,9776.4],"n":"쑥고개로28길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/148","at":[-2436.1,9736.6],"n":"쑥고개로 밝은 외벽 건물","wall":"#cac8c2","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-5_19/149","at":[-2428.2,9736.9],"n":"쑥고개로 석재 건물","wall":"#b3b2ae","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-5_19/150","at":[-2433.8,9748.7],"n":"쑥고개로30길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/151","at":[-2448.6,9747.3],"n":"쑥고개로28길 어두운 벽돌 건물","wall":"#94695c","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/152","at":[-2449.1,9760.5],"n":"쑥고개로28길 어두운 벽돌 건물","wall":"#8c6058","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/153","at":[-2448.6,9774.5],"n":"쑥고개로28길 벽돌 건물","wall":"#92795a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/154","at":[-2447,9786.6],"n":"쑥고개로30길 밝은 외벽 건물","wall":"#dad9d1","style":"panel","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/157","at":[-2448.4,9816.7],"n":"쑥고개로28길 석재 건물","wall":"#bebcb7","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/158","at":[-2436.9,9816.8],"n":"쑥고개로30길 밝은 외벽 건물","wall":"#dad9d1","style":"panel","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/159","at":[-2436.1,9805.3],"n":"쑥고개로30길 벽돌 건물","wall":"#8c7c74","style":"brick","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/160","at":[-2435.2,9791.8],"n":"쑥고개로30길 어두운 벽돌 건물","wall":"#8c645b","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/162","at":[-2435.8,9768],"n":"쑥고개로30길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/163","at":[-2436.2,9759],"n":"쑥고개로30길 석재 건물","wall":"#b9b7b0","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/164","at":[-2499.7,9728.1],"n":"쑥고개로 어두운 석재 건물","wall":"#7d7c79","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-5_19/165","at":[-2500.6,9799],"n":"관악로11길 밝은 석재 건물","wall":"#cdccc7","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/167","at":[-2489.6,9834.1],"n":"쑥고개로26길 밝은 외벽 건물","wall":"#dad9d1","style":"panel","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/168","at":[-2494.4,9844.2],"n":"쑥고개로26길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/169","at":[-2497.1,9852.4],"n":"쑥고개로26길 밝은 석재 건물","wall":"#d1d0ca","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/170","at":[-2497.1,9887.7],"n":"관악로11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/171","at":[-2493.5,9876.9],"n":"관악로11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/173","at":[-2484.7,9856.2],"n":"관악로11길 어두운 벽돌 건물","wall":"#8d6b64","style":"brick","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/174","at":[-2480.7,9846.6],"n":"관악로11길 석재 건물","wall":"#aeaea9","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/175","at":[-2476.9,9837.3],"n":"관악로11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/176","at":[-2471.2,9828.7],"n":"관악로11길 석재 건물","wall":"#a1a09c","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/177","at":[-2456.5,9831.3],"n":"쑥고개로28길 어두운 벽돌 건물","wall":"#74655d","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/180","at":[-2469.6,9857.4],"n":"관악로11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/181","at":[-2472.8,9868.8],"n":"관악로11길 밝은 석재 건물","wall":"#d0d0c9","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/182","at":[-2474.5,9877.1],"n":"관악로11길 석재 건물","wall":"#b3b2ae","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/183","at":[-2483.6,9890.7],"n":"관악로11길 벽돌 건물","wall":"#92795a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/184","at":[-2486.8,9902.5],"n":"관악로11길 벽돌 건물","wall":"#bab3aa","style":"brick","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/186","at":[-2469.8,9897.7],"n":"쑥고개로30길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/187","at":[-2467,9883.5],"n":"쑥고개로30길 밝은 석재 건물","wall":"#c3c1bb","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/188","at":[-2461.3,9870.2],"n":"쑥고개로30길 석재 건물","wall":"#bebcb6","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/190","at":[-2450.2,9849],"n":"쑥고개로30길 석재 건물","wall":"#bbb8b2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/192","at":[-2416.9,9847.3],"n":"관악로11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/193","at":[-2419.1,9865.3],"n":"쑥고개로30길 석재 건물","wall":"#c8b0a4","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/194","at":[-2404.3,9854.1],"n":"관악로11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/195","at":[-2402.2,9843.6],"n":"관악로11길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/196","at":[-2385.3,9846.6],"n":"관악로11길 어두운 벽돌 건물","wall":"#8d665e","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/198","at":[-2356,9871.1],"n":"관악로5길 어두운 벽돌 건물","wall":"#8b665f","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/199","at":[-2386.4,9856.3],"n":"봉천동 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/200","at":[-2327.8,9854.5],"n":"관악로11길 밝은 벽돌 건물","wall":"#c8c2b8","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/201","at":[-2313.2,9875],"n":"관악로5길 어두운 벽돌 건물","wall":"#8e5e56","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/26","at":[-2271.3,9532.8],"n":"관악로 석재 건물","wall":"#a9a8a1","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, August 2026, looked at 2026-12-30"},
+  {"id":"-5_19/28","at":[-2300.8,9542.9],"n":"남부순환로220길 어두운 벽돌 건물","wall":"#90655e","style":"brick","windows":"frames","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/30","at":[-2289.2,9609.8],"n":"관악로 밝은 석재 건물","wall":"#c6c4bd","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, August 2026, looked at 2026-12-30"},
+  {"id":"-5_19/33","at":[-2311.3,9633.7],"n":"남부순환로220길 석재 건물","wall":"#bfbdb6","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/34","at":[-2322.5,9618.7],"n":"남부순환로220길 벽돌 건물","wall":"#92795a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/52","at":[-2344.6,9624.6],"n":"남부순환로220길 석재 건물","wall":"#b9b8b1","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/521","at":[-2314.2,9921.9],"n":"관악로5길 밝은 외벽 건물","wall":"#c5c3bc","style":"panel","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/523","at":[-2325.5,9895.4],"n":"관악로5길 벽돌 건물","wall":"#c8b0a4","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/535","at":[-2343.4,9594.3],"n":"남부순환로220길 밝은 석재 건물","wall":"#dad9d1","style":"stone","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/541","at":[-2361.7,9916.7],"n":"관악로5길 벽돌 건물","wall":"#a08c78","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/542","at":[-2373.5,9767.2],"n":"쑥고개로 어두운 유리 건물","wall":"#4f5e60","style":"glass","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/56","at":[-2372.5,9637],"n":"관악로15길 어두운 석재 건물","wall":"#666765","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/57","at":[-2358.9,9620.3],"n":"관악로15길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/58","at":[-2362.8,9602.5],"n":"관악로15길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/59","at":[-2361.3,9591.5],"n":"관악로15길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/63","at":[-2359.9,9580.3],"n":"관악로15길 석재 건물","wall":"#82827f","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/66","at":[-2407.1,9606.4],"n":"관악로15길 석재 건물","wall":"#b4b3ad","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/67","at":[-2403.4,9619.5],"n":"관악로15길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/71","at":[-2335.3,9537.3],"n":"남부순환로220길 석재 건물","wall":"#b6b4ae","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/72","at":[-2347.2,9557.4],"n":"관악로15길 석재 건물","wall":"#b3b2ae","style":"stone","windows":"grid","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/73","at":[-2334.8,9559.9],"n":"관악로15길 석재 건물","wall":"#aeaca8","style":"stone","windows":"grid","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/75","at":[-2366.6,9546.4],"n":"관악로15길 밝은 석재 건물","wall":"#c7c5be","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/78","at":[-2383.5,9540],"n":"남부순환로218길 석재 건물","wall":"#b3b2ae","style":"stone","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/79","at":[-2421.6,9539.6],"n":"관악로15길 석재 건물","wall":"#908f8b","style":"stone","windows":"grid","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/83","at":[-2445,9542.5],"n":"남부순환로218길 어두운 석재 건물","wall":"#5a5a59","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/84","at":[-2454.8,9541.7],"n":"관악로15길 밝은 석재 건물","wall":"#dad9d1","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/87","at":[-2469.2,9539.5],"n":"관악로15길 밝은 석재 건물","wall":"#dad9d1","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/90","at":[-2485.5,9512.9],"n":"관악로17길 석재 건물","wall":"#b6b4af","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/91","at":[-2468.3,9514.8],"n":"관악로17길 석재 건물","wall":"#bcbbb6","style":"stone","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/94","at":[-2459.4,9606.1],"n":"남부순환로218길 석재 건물","wall":"#a7a7a3","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/97","at":[-2456.8,9642.3],"n":"남부순환로218길 석재 건물","wall":"#a7a59f","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/98","at":[-2468.7,9641.3],"n":"관악로13길 밝은 석재 건물","wall":"#dad8d1","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/99","at":[-2479,9643],"n":"관악로13길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/404","at":[-2702.7,9440.2],"n":"남부순환로214길 밝은 외벽 건물","wall":"#dad9d1","style":"panel","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/405","at":[-2692.7,9425.8],"n":"남부순환로 어두운 석재 건물","wall":"#6c6c6a","style":"stone","windows":"bays","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/406","at":[-2695.1,9456.7],"n":"청룡1길 밝은 석재 건물","wall":"#d6d4cd","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/407","at":[-2736.2,9444.7],"n":"청룡1길 어두운 유리 건물","wall":"#565e66","style":"glass","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/412","at":[-2709.8,9450.9],"n":"청룡1길 석재 건물","wall":"#b1b0ac","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/419","at":[-2731,9418.5],"n":"남부순환로 밝은 석재 건물","wall":"#c7c5be","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/420","at":[-2692.7,9485.9],"n":"청룡1길 밝은 석재 건물","wall":"#c9c8c3","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/423","at":[-2756,9499.6],"n":"청룡3길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/427","at":[-2755,9482.9],"n":"청룡1길 석재 건물","wall":"#96958f","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/428","at":[-2759.9,9472],"n":"청룡1길 밝은 석재 건물","wall":"#c1c0bb","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/429","at":[-2728.6,9474.9],"n":"청룡1길 어두운 외벽 건물","wall":"#646462","style":"panel","windows":"grid","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/431","at":[-2714.4,9483.3],"n":"청룡1길 석재 건물","wall":"#bfbdb7","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/44","at":[-2515.7,9473.4],"n":"관악로17길 밝은 석재 건물","wall":"#d6d4cd","style":"stone","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/45","at":[-2543.1,9474.6],"n":"관악로17길 밝은 외벽 건물","wall":"#d2c8aa","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/46","at":[-2526.4,9451],"n":"남부순환로216길 벽돌 건물","wall":"#a89670","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/47","at":[-2506.3,9454],"n":"남부순환로 어두운 유리 건물","wall":"#5a6369","style":"glass","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/48","at":[-2534.3,9499.9],"n":"관악로17길 석재 건물","wall":"#b3b2ae","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/49","at":[-2564.8,9467],"n":"남부순환로216길 밝은 석재 건물","wall":"#d0c8c0","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/50","at":[-2575,9448.4],"n":"남부순환로216길 어두운 석재 건물","wall":"#5a5a58","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/51","at":[-2587.3,9463.8],"n":"청룡1길 밝은 석재 건물","wall":"#d4ccc4","style":"stone","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/52","at":[-2615.2,9461.6],"n":"청룡1길 어두운 석재 건물","wall":"#727370","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/53","at":[-2638.7,9458.3],"n":"청룡1길 밝은 석재 건물","wall":"#d8d0c4","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/54","at":[-2656,9458.7],"n":"청룡1길 밝은 석재 건물","wall":"#cccbc6","style":"stone","windows":"grid","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/55","at":[-2669.6,9460.1],"n":"남부순환로214길 외벽 건물","wall":"#a88d80","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/56","at":[-2657.7,9435.6],"n":"남부순환로214길 밝은 외벽 건물","wall":"#d8d8d2","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/57","at":[-2628.6,9435.6],"n":"남부순환로 석재 건물","wall":"#b5b4ad","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/58","at":[-2613.7,9430.9],"n":"남부순환로 밝은 외벽 건물","wall":"#dad8d1","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/59","at":[-2601.4,9447.7],"n":"남부순환로 밝은 석재 건물","wall":"#c6c4be","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_18/60","at":[-2587.2,9447.1],"n":"남부순환로 외벽 건물","wall":"#b0a688","style":"panel","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/0","at":[-2506.1,9532.9],"n":"관악로15길 밝은 석재 건물","wall":"#cccbc5","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/1","at":[-2516.3,9532.1],"n":"관악로15길 어두운 벽돌 건물","wall":"#946b5c","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/10","at":[-2517.7,9600.4],"n":"남부순환로216길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/100","at":[-2755.7,9608.1],"n":"청룡7길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/101","at":[-2757.2,9596.8],"n":"청룡5길 밝은 석재 건물","wall":"#c2bfb9","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/11","at":[-2505.1,9595.8],"n":"관악로15길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/113","at":[-2708.1,9635.6],"n":"남부순환로214길 벽돌 건물","wall":"#bcb4b4","style":"brick","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/114","at":[-2724.8,9641.9],"n":"청룡7길 석재 건물","wall":"#bcbbb5","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/116","at":[-2709.8,9647.9],"n":"남부순환로214길 석재 건물","wall":"#82827f","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/117","at":[-2740.2,9635.9],"n":"청룡7길 어두운 벽돌 건물","wall":"#97675f","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/12","at":[-2507,9616],"n":"남부순환로216길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/13","at":[-2509.9,9569.3],"n":"남부순환로216길 벽돌 건물","wall":"#92795a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/15","at":[-2557.2,9658.1],"n":"청룡7길 밝은 석재 건물","wall":"#c0c0b9","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/16","at":[-2530.9,9661.4],"n":"청룡7길 외벽 건물","wall":"#92938f","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/17","at":[-2555.3,9680.8],"n":"쑥고개로 어두운 외벽 건물","wall":"#70716d","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/18","at":[-2582.3,9653.1],"n":"청룡7길 석재 건물","wall":"#bdbcb6","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/19","at":[-2634.4,9653.8],"n":"청룡7길 석재 건물","wall":"#bfbdb7","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/2","at":[-2533.8,9530],"n":"관악로15길 밝은 석재 건물","wall":"#d4ccc4","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/20","at":[-2668.4,9641],"n":"청룡7길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"balcony","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/21","at":[-2678.8,9647.1],"n":"남부순환로214길 어두운 벽돌 건물","wall":"#8b675f","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/22","at":[-2616.9,9647.7],"n":"청룡7길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/23","at":[-2652.5,9645.2],"n":"청룡7길 밝은 석재 건물","wall":"#c6c4bf","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/24","at":[-2581.9,9621.6],"n":"청룡7길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/25","at":[-2581.6,9630.6],"n":"청룡7길 밝은 석재 건물","wall":"#d2d0cb","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/26","at":[-2592.5,9627.8],"n":"청룡7길 밝은 석재 건물","wall":"#dbcbb3","style":"stone","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/27","at":[-2591.2,9613.3],"n":"쑥고개로21길 벽돌 건물","wall":"#92795a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/28","at":[-2602.8,9597],"n":"쑥고개로21길 어두운 벽돌 건물","wall":"#956d5d","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/29","at":[-2599.9,9577.8],"n":"쑥고개로21길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/30","at":[-2612.2,9565.9],"n":"쑥고개로21길 밝은 석재 건물","wall":"#d9d8d0","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/31","at":[-2612.2,9550.3],"n":"청룡3길 어두운 벽돌 건물","wall":"#956c5d","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/32","at":[-2627,9549.5],"n":"쑥고개로21길 밝은 석재 건물","wall":"#cac8c3","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/325","at":[-2758.9,9664.1],"n":"쑥고개로 벽돌 건물","wall":"#a68171","style":"brick","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/326","at":[-2717.1,9664],"n":"쑥고개로 석재 건물","wall":"#80807d","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/327","at":[-2695.5,9660.7],"n":"남부순환로214길 밝은 석재 건물","wall":"#c9c8c3","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/328","at":[-2690.4,9673.9],"n":"쑥고개로 밝은 외벽 건물","wall":"#dad8d3","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/329","at":[-2647.5,9676.6],"n":"쑥고개로 외벽 건물","wall":"#c7b69f","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/33","at":[-2637.4,9540],"n":"청룡3길 어두운 석재 건물","wall":"#6a6a69","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/331","at":[-2644.4,9663.2],"n":"쑥고개로 석재 건물","wall":"#c1ac99","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/333","at":[-2628.3,9678.5],"n":"쑥고개로 어두운 벽돌 건물","wall":"#97735f","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/334","at":[-2609.9,9680],"n":"쑥고개로 밝은 벽돌 건물","wall":"#d8d8d4","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/335","at":[-2672.1,9669.3],"n":"쑥고개로 밝은 석재 건물","wall":"#ceccc5","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/337","at":[-2571.9,9717.9],"n":"쑥고개로 어두운 외벽 건물","wall":"#696866","style":"panel","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/338","at":[-2558.7,9721.8],"n":"쑥고개로 밝은 석재 건물","wall":"#dad9d1","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/339","at":[-2545.1,9721.7],"n":"쑥고개로24길 밝은 외벽 건물","wall":"#d4ccb0","style":"panel","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/34","at":[-2627.1,9538.5],"n":"청룡3길 어두운 벽돌 건물","wall":"#91635b","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/340","at":[-2557.2,9736],"n":"쑥고개로24길 어두운 유리 건물","wall":"#546264","style":"glass","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/341","at":[-2573.1,9730.7],"n":"쑥고개로22길 벽돌 건물","wall":"#ad9f75","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/342","at":[-2576.7,9740],"n":"쑥고개로22길 벽돌 건물","wall":"#92795a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/344","at":[-2585.5,9763.1],"n":"봉천동 어두운 벽돌 건물","wall":"#8e5c56","style":"brick","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/345","at":[-2570.8,9769.7],"n":"쑥고개로24길 석재 건물","wall":"#c4b5b1","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/346","at":[-2568.5,9756.3],"n":"쑥고개로24길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/347","at":[-2563.4,9747.6],"n":"쑥고개로24길 석재 건물","wall":"#b8aba7","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/348","at":[-2533.2,9725.1],"n":"쑥고개로24길 어두운 석재 건물","wall":"#6d6c69","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/349","at":[-2542.2,9738.2],"n":"쑥고개로24길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/35","at":[-2618.2,9541.2],"n":"청룡3길 어두운 벽돌 건물","wall":"#8b6053","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/350","at":[-2545.8,9752.5],"n":"쑥고개로24길 밝은 석재 건물","wall":"#dbd8d1","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/351","at":[-2552.3,9761.8],"n":"봉천동 석재 건물","wall":"#c1bab2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/352","at":[-2562.5,9776.1],"n":"쑥고개로24길 석재 건물","wall":"#bab8b2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/353","at":[-2551.6,9776.1],"n":"쑥고개로24길 벽돌 건물","wall":"#bbb4af","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/354","at":[-2543.4,9781.2],"n":"관악로11길 석재 건물","wall":"#bab9b4","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/356","at":[-2524.9,9754.7],"n":"쑥고개로24길 밝은 석재 건물","wall":"#dad9d1","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/358","at":[-2518.5,9728],"n":"쑥고개로 어두운 석재 건물","wall":"#6d6d6a","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/359","at":[-2502.7,9742.6],"n":"쑥고개로26길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/36","at":[-2599.3,9550.1],"n":"청룡3길 밝은 외벽 건물","wall":"#dad9d2","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/360","at":[-2501,9754.6],"n":"쑥고개로26길 석재 건물","wall":"#b3b2ae","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/362","at":[-2515.1,9751.2],"n":"쑥고개로 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, September 2023, looked at 2026-12-30"},
+  {"id":"-6_19/364","at":[-2529.7,9788.7],"n":"관악로11길 밝은 석재 건물","wall":"#c9c8c3","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/365","at":[-2516.5,9790.9],"n":"관악로11길 밝은 석재 건물","wall":"#d2d0cb","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/366","at":[-2510.5,9775.5],"n":"쑥고개로26길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/368","at":[-2627.8,9712.3],"n":"쑥고개로 석재 건물","wall":"#9f9d98","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/369","at":[-2612.8,9716.4],"n":"쑥고개로 석재 건물","wall":"#b2b0ab","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/37","at":[-2582.4,9555.5],"n":"남부순환로216길 벽돌 건물","wall":"#c8b0a4","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/370","at":[-2594.7,9716],"n":"쑥고개로 밝은 석재 건물","wall":"#c0bfba","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/371","at":[-2598.1,9730.3],"n":"쑥고개로22길 벽돌 건물","wall":"#a08268","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/372","at":[-2604,9741.8],"n":"쑥고개로22길 어두운 벽돌 건물","wall":"#805f58","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/374","at":[-2634.2,9739.7],"n":"관악로11길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/375","at":[-2623.8,9746.9],"n":"봉천동 어두운 벽돌 건물","wall":"#93755b","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/376","at":[-2613.3,9750.9],"n":"봉천동 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"balcony","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/377","at":[-2603.4,9755],"n":"쑥고개로22길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/378","at":[-2631.7,9730.1],"n":"쑥고개로 석재 건물","wall":"#a89c98","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/38","at":[-2657.5,9535.9],"n":"쑥고개로21길 어두운 석재 건물","wall":"#767571","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/39","at":[-2649.7,9556.5],"n":"쑥고개로21길 어두운 석재 건물","wall":"#7b6b57","style":"stone","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/395","at":[-2746.4,9730.3],"n":"청룡9길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/397","at":[-2756.1,9718.8],"n":"청룡9길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/399","at":[-2752.5,9694.9],"n":"쑥고개로 어두운 벽돌 건물","wall":"#76665e","style":"brick","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/4","at":[-2540.5,9514.8],"n":"관악로17길 외벽 건물","wall":"#c8b9a0","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/40","at":[-2661.2,9557.1],"n":"남부순환로214길 밝은 석재 건물","wall":"#dad9d1","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/400","at":[-2738.8,9698.6],"n":"쑥고개로 외벽 건물","wall":"#a7a5a1","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/401","at":[-2740.4,9710.4],"n":"청룡중앙길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/402","at":[-2728.5,9704.1],"n":"쑥고개로 외벽 건물","wall":"#bdbcb8","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/403","at":[-2718,9702.5],"n":"청룡중앙길 벽돌 건물","wall":"#b7998b","style":"brick","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/405","at":[-2718.2,9733.3],"n":"청룡중앙길 석재 건물","wall":"#a7a5a0","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/406","at":[-2752.6,9760],"n":"청룡9길 석재 건물","wall":"#c8b0a4","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/41","at":[-2650.6,9572.4],"n":"쑥고개로21길 밝은 석재 건물","wall":"#c3c1bb","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/421","at":[-2747.4,9787.7],"n":"청룡중앙길 어두운 벽돌 건물","wall":"#8c6058","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/422","at":[-2743.4,9776.8],"n":"청룡중앙길 어두운 벽돌 건물","wall":"#92765a","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/423","at":[-2731.9,9766.7],"n":"청룡중앙길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/424","at":[-2720.2,9769.2],"n":"청룡중앙길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/425","at":[-2723.3,9783.4],"n":"청룡중앙길 외벽 건물","wall":"#c0b4a4","style":"panel","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/427","at":[-2722.9,9795.3],"n":"청룡중앙길 어두운 벽돌 건물","wall":"#7a655d","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/428","at":[-2723.1,9810.7],"n":"청룡중앙길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"balcony","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/43","at":[-2635.4,9590.5],"n":"쑥고개로21길 어두운 벽돌 건물","wall":"#996b61","style":"brick","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/431","at":[-2744.2,9804.8],"n":"청룡중앙길 밝은 벽돌 건물","wall":"#d4d0c8","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/435","at":[-2728.8,9824.2],"n":"청룡중앙길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/436","at":[-2737.4,9835.5],"n":"청룡중앙길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/438","at":[-2753.8,9833.5],"n":"청룡중앙길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/440","at":[-2747.9,9851.8],"n":"청룡11길 어두운 벽돌 건물","wall":"#6e6059","style":"brick","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/441","at":[-2736.9,9852],"n":"청룡11길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/443","at":[-2744.1,9764.9],"n":"청룡9길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/46","at":[-2654.5,9613],"n":"청룡7길 어두운 유리 건물","wall":"#586067","style":"glass","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/47","at":[-2677.2,9613.6],"n":"청룡7길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/474","at":[-2755.2,9878.7],"n":"청룡11길 밝은 석재 건물","wall":"#dad9d1","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/475","at":[-2739.9,9878.9],"n":"청룡11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/476","at":[-2743,9886.8],"n":"청룡중앙길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/477","at":[-2743.5,9894.1],"n":"청룡중앙길 어두운 석재 건물","wall":"#666563","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/478","at":[-2758.8,9892.9],"n":"청룡중앙길 어두운 석재 건물","wall":"#62625f","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/48","at":[-2685,9616.9],"n":"남부순환로214길 밝은 석재 건물","wall":"#d3d1ca","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/481","at":[-2751.1,9913.2],"n":"청룡중앙길 석재 건물","wall":"#b3b2ae","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/49","at":[-2684.9,9603.7],"n":"남부순환로214길 밝은 석재 건물","wall":"#c9c8c3","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/5","at":[-2508.4,9518.1],"n":"관악로17길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/50","at":[-2671.1,9592.8],"n":"남부순환로214길 밝은 석재 건물","wall":"#d9d8d1","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/502","at":[-2753.4,9928.2],"n":"청룡13길 어두운 벽돌 건물","wall":"#8c665f","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/504","at":[-2745.2,9928.1],"n":"청룡중앙길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/505","at":[-2748.4,9943.1],"n":"청룡중앙길 석재 건물","wall":"#b6b5af","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/51","at":[-2670.6,9577.6],"n":"남부순환로214길 밝은 석재 건물","wall":"#c9c8c3","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/514","at":[-2717.9,9895.7],"n":"청룡11길 어두운 벽돌 건물","wall":"#906a58","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/515","at":[-2717.8,9904.2],"n":"청룡중앙길 벽돌 건물","wall":"#bdbaaf","style":"brick","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/516","at":[-2728.1,9916.8],"n":"청룡중앙길 벽돌 건물","wall":"#92795a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/519","at":[-2700.1,9905.7],"n":"청룡11길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/52","at":[-2680,9581],"n":"남부순환로214길 밝은 석재 건물","wall":"#cecdc7","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/520","at":[-2695.9,9896.3],"n":"청룡11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/521","at":[-2682,9897.7],"n":"청룡11길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/522","at":[-2671.6,9899.7],"n":"쑥고개로22길 외벽 건물","wall":"#beaf96","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/523","at":[-2683.4,9913],"n":"청룡11길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/524","at":[-2681.6,9925.4],"n":"쑥고개로22길 석재 건물","wall":"#82827f","style":"stone","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/525","at":[-2690.2,9934.3],"n":"쑥고개로22길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/53","at":[-2673.8,9533.7],"n":"봉천동 석재 건물","wall":"#a89c98","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/530","at":[-2726.5,9929.7],"n":"청룡중앙길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/531","at":[-2728,9942.9],"n":"청룡중앙길 밝은 석재 건물","wall":"#c9c8c2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/532","at":[-2728,9952.7],"n":"청룡중앙길 밝은 석재 건물","wall":"#d3d1ca","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/537","at":[-2712.1,9824.3],"n":"청룡중앙길 어두운 벽돌 건물","wall":"#93685b","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/538","at":[-2704.2,9830],"n":"청룡중앙길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/539","at":[-2694.4,9834],"n":"청룡중앙길 석재 건물","wall":"#b8b7b1","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/54","at":[-2675.1,9544.7],"n":"남부순환로214길 밝은 석재 건물","wall":"#dcd4c4","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/540","at":[-2677.9,9841.5],"n":"청룡중앙길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/541","at":[-2671.9,9845.4],"n":"청룡중앙길 밝은 석재 건물","wall":"#d1d0ca","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/542","at":[-2660.5,9850.6],"n":"청룡중앙길 석재 건물","wall":"#c8b0a4","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/543","at":[-2647.9,9853.6],"n":"쑥고개로22길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/544","at":[-2655,9864.1],"n":"쑥고개로22길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/545","at":[-2669.9,9863.5],"n":"관악로11길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/546","at":[-2679,9856.2],"n":"청룡중앙길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/547","at":[-2687.4,9852.1],"n":"청룡중앙길 밝은 벽돌 건물","wall":"#d0c9bd","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/548","at":[-2695.6,9848.5],"n":"청룡중앙길 밝은 석재 건물","wall":"#cac3b8","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/549","at":[-2703.1,9844.7],"n":"청룡중앙길 밝은 석재 건물","wall":"#d1cfc8","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/550","at":[-2713.4,9840.2],"n":"청룡중앙길 벽돌 건물","wall":"#bab8b1","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/551","at":[-2716.9,9858.4],"n":"청룡중앙길 벽돌 건물","wall":"#9d8365","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/552","at":[-2705.7,9864.1],"n":"청룡중앙길 석재 건물","wall":"#bbb9b3","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/553","at":[-2688.7,9871.4],"n":"봉천동 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/554","at":[-2676.5,9876.3],"n":"청룡11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/555","at":[-2660.3,9873.7],"n":"봉천동 석재 건물","wall":"#c3b5a7","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/556","at":[-2664.8,9885.6],"n":"청룡11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"balcony","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/557","at":[-2700.5,9731.8],"n":"봉천동 밝은 석재 건물","wall":"#d0c4a8","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/558","at":[-2669.7,9744.8],"n":"관악로11길 석재 건물","wall":"#a2a19d","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/559","at":[-2677,9754.3],"n":"관악로11길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/561","at":[-2704.2,9748.5],"n":"청룡9길 석재 건물","wall":"#888885","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/562","at":[-2703.7,9762.6],"n":"청룡중앙길 석재 건물","wall":"#b3b2ae","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/563","at":[-2680.1,9771.3],"n":"관악로11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/564","at":[-2705.4,9784.3],"n":"청룡중앙길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/565","at":[-2688.5,9786.9],"n":"관악로11길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/566","at":[-2687.2,9795.6],"n":"관악로11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/567","at":[-2703.2,9799.3],"n":"청룡중앙길 어두운 벽돌 건물","wall":"#75655d","style":"brick","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/568","at":[-2704.1,9812.1],"n":"청룡중앙길 밝은 외벽 건물","wall":"#dad9d2","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/569","at":[-2694.1,9806.9],"n":"관악로11길 석재 건물","wall":"#a9a8a4","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/57","at":[-2634.7,9503.1],"n":"봉천동 밝은 석재 건물","wall":"#cfcdc7","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/570","at":[-2679.3,9820.3],"n":"청룡중앙길 벽돌 건물","wall":"#92795a","style":"brick","windows":"balcony","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/571","at":[-2676.1,9810.6],"n":"관악로11길 어두운 벽돌 건물","wall":"#896c65","style":"brick","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/572","at":[-2669.4,9796.5],"n":"관악로11길 외벽 건물","wall":"#c8b0a4","style":"panel","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/573","at":[-2662,9783.9],"n":"관악로11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"balcony","estimated":["wall"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/574","at":[-2654.5,9773.6],"n":"관악로11길 밝은 벽돌 건물","wall":"#c8c2b8","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2025, looked at 2026-12-30"},
+  {"id":"-6_19/576","at":[-2643.1,9780.6],"n":"관악로11길 밝은 외벽 건물","wall":"#d6d5ce","style":"panel","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/577","at":[-2651.5,9793.7],"n":"관악로11길 어두운 벽돌 건물","wall":"#7c6058","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/58","at":[-2612.2,9519.9],"n":"청룡3길 밝은 석재 건물","wall":"#c9c7c0","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/580","at":[-2665.2,9830.2],"n":"관악로11길 석재 건물","wall":"#b3b0ab","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/581","at":[-2650.9,9833.7],"n":"관악로11길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/582","at":[-2644.6,9822.8],"n":"관악로11길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/583","at":[-2640.1,9811.3],"n":"관악로11길 어두운 벽돌 건물","wall":"#916759","style":"brick","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/584","at":[-2633.4,9797.1],"n":"관악로11길 벽돌 건물","wall":"#92795a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/585","at":[-2624.8,9779.6],"n":"관악로11길 밝은 석재 건물","wall":"#d6d5cf","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/586","at":[-2610,9771.8],"n":"쑥고개로22길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/587","at":[-2621.1,9795.7],"n":"쑥고개로22길 석재 건물","wall":"#b4a49c","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/588","at":[-2640.7,9837.1],"n":"청룡중앙길 밝은 석재 건물","wall":"#d0c9c1","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/59","at":[-2585.1,9514.9],"n":"청룡3길 석재 건물","wall":"#b4a49c","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/590","at":[-2685.3,9740.1],"n":"관악로11길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/592","at":[-2602.9,9801.8],"n":"쑥고개로22길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/593","at":[-2607.6,9812.9],"n":"쑥고개로22길 밝은 석재 건물","wall":"#dad9d1","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/594","at":[-2610.9,9821.7],"n":"쑥고개로22길 밝은 벽돌 건물","wall":"#c8c6c0","style":"brick","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/596","at":[-2624.2,9845.8],"n":"봉천동 밝은 석재 건물","wall":"#c5c3bd","style":"stone","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/597","at":[-2612,9849.8],"n":"관악로11나길 벽돌 건물","wall":"#92795a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/598","at":[-2605.5,9838.8],"n":"관악로11나길 어두운 벽돌 건물","wall":"#7c6058","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/599","at":[-2600.3,9828.3],"n":"관악로11나길 석재 건물","wall":"#bebcb6","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/6","at":[-2507.8,9554.8],"n":"봉천동 밝은 석재 건물","wall":"#c1beb8","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/60","at":[-2572.2,9520],"n":"남부순환로216길 석재 건물","wall":"#a5a29d","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/600","at":[-2597.4,9817.4],"n":"관악로11나길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/601","at":[-2590.7,9806],"n":"관악로11나길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/602","at":[-2587.1,9795.5],"n":"관악로11나길 석재 건물","wall":"#b7b5af","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/603","at":[-2581.4,9785.7],"n":"관악로11나길 석재 건물","wall":"#b8b7b1","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/604","at":[-2574,9802.2],"n":"관악로11나길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/605","at":[-2569.4,9816.2],"n":"관악로11가길 석재 건물","wall":"#b6a9a2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/606","at":[-2573,9826.7],"n":"관악로11가길 석재 건물","wall":"#b9ada5","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/608","at":[-2593.4,9845],"n":"관악로11나길 벽돌 건물","wall":"#92795a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/609","at":[-2598.9,9856],"n":"관악로11나길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/61","at":[-2715.3,9501.9],"n":"청룡3길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/610","at":[-2589.4,9860.8],"n":"관악로11가길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/611","at":[-2565.1,9804.5],"n":"관악로11가길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/612","at":[-2583.5,9823.1],"n":"관악로11나길 밝은 석재 건물","wall":"#dad8d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/613","at":[-2580.3,9839],"n":"관악로11가길 벽돌 건물","wall":"#937d5b","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/615","at":[-2583.7,9848.8],"n":"관악로11가길 밝은 석재 건물","wall":"#dad9d1","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/616","at":[-2630.4,9859.1],"n":"봉천동 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/617","at":[-2636.9,9870.6],"n":"쑥고개로22길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/618","at":[-2643.9,9882.8],"n":"쑥고개로22길 석재 건물","wall":"#b3b2ae","style":"stone","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/619","at":[-2647.3,9893.7],"n":"쑥고개로22길 밝은 석재 건물","wall":"#c8c6bf","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/62","at":[-2691.9,9508.6],"n":"남부순환로214길 어두운 석재 건물","wall":"#70706d","style":"stone","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/620","at":[-2652.7,9905.2],"n":"쑥고개로22길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/621","at":[-2655.1,9915.3],"n":"쑥고개로22길 밝은 외벽 건물","wall":"#c5c3bc","style":"panel","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/622","at":[-2639.4,9909.4],"n":"관악로11나길 외벽 건물","wall":"#91908a","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/623","at":[-2633.4,9898.8],"n":"관악로11나길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/624","at":[-2627.7,9885.5],"n":"관악로11나길 어두운 벽돌 건물","wall":"#70615c","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/625","at":[-2623.6,9877.3],"n":"관악로11나길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/626","at":[-2618.8,9866.6],"n":"관악로11나길 석재 건물","wall":"#b6b5af","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/627","at":[-2605.1,9871.9],"n":"관악로11나길 벽돌 건물","wall":"#b8bbb6","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/628","at":[-2610.8,9882.6],"n":"관악로11나길 밝은 석재 건물","wall":"#c1bfb9","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/629","at":[-2616.5,9895],"n":"관악로11나길 밝은 석재 건물","wall":"#dad9d1","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/63","at":[-2729.5,9509.9],"n":"청룡3길 밝은 석재 건물","wall":"#c9c8c3","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/630","at":[-2622.2,9905.4],"n":"관악로11나길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/631","at":[-2627.8,9916.8],"n":"관악로11나길 밝은 외벽 건물","wall":"#cbcac3","style":"panel","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/634","at":[-2600.3,9888.8],"n":"관악로11가길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/635","at":[-2594.2,9875],"n":"관악로11가길 어두운 벽돌 건물","wall":"#936d5b","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/636","at":[-2645.2,9921.1],"n":"관악로11나길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/637","at":[-2537.8,9812.3],"n":"관악로11길 석재 건물","wall":"#82827f","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/638","at":[-2550,9808.8],"n":"관악로11길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/64","at":[-2743,9507.1],"n":"청룡3길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/640","at":[-2510.3,9838.8],"n":"쑥고개로26길 어두운 석재 건물","wall":"#85625d","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/641","at":[-2522.8,9838.4],"n":"쑥고개로26길 어두운 석재 건물","wall":"#686865","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/643","at":[-2518.1,9849.8],"n":"쑥고개로26길 어두운 벽돌 건물","wall":"#93695b","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/645","at":[-2559.2,9836.7],"n":"관악로11가길 밝은 석재 건물","wall":"#cdcac5","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/646","at":[-2562.3,9847.7],"n":"관악로11가길 밝은 석재 건물","wall":"#cac7c1","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/647","at":[-2566.6,9856.5],"n":"관악로11가길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/648","at":[-2568.8,9866.8],"n":"관악로11가길 석재 건물","wall":"#b3b2ae","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/649","at":[-2575.1,9874.2],"n":"관악로11가길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/652","at":[-2552.8,9861.8],"n":"쑥고개로26길 석재 건물","wall":"#bfbeb8","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/653","at":[-2547.8,9853],"n":"쑥고개로26길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/656","at":[-2533.8,9888.4],"n":"쑥고개로26길 어두운 벽돌 건물","wall":"#8b675f","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/657","at":[-2527.9,9878.8],"n":"쑥고개로26길 석재 건물","wall":"#c8b0a4","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/658","at":[-2522.3,9867.8],"n":"쑥고개로26길 어두운 벽돌 건물","wall":"#93765b","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/659","at":[-2501,9861.9],"n":"쑥고개로26길 석재 건물","wall":"#bcbab4","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/660","at":[-2505,9871.4],"n":"쑥고개로26길 석재 건물","wall":"#bcbab4","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/661","at":[-2508.9,9882.6],"n":"쑥고개로26길 어두운 벽돌 건물","wall":"#92755a","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/662","at":[-2513.8,9893.5],"n":"쑥고개로26길 밝은 석재 건물","wall":"#c3c2bc","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/663","at":[-2501.8,9897.6],"n":"관악로11길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/664","at":[-2541.1,9615.4],"n":"청룡7길 밝은 석재 건물","wall":"#d2d0ca","style":"stone","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/665","at":[-2750.5,9902],"n":"청룡중앙길 어두운 석재 건물","wall":"#666663","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/670","at":[-2703.3,9776.6],"n":"청룡중앙길 석재 건물","wall":"#b3b2ae","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/671","at":[-2554.7,9820.8],"n":"관악로11가길 밝은 석재 건물","wall":"#c5c3bd","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/672","at":[-2537.9,9847.8],"n":"쑥고개로26길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/673","at":[-2632.9,9614],"n":"청룡7길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/675","at":[-2734.9,9661.9],"n":"쑥고개로 밝은 석재 건물","wall":"#c3c1bb","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/676","at":[-2735.6,9581.4],"n":"청룡5길 밝은 석재 건물","wall":"#d6d4cd","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/678","at":[-2745.5,9549.8],"n":"남부순환로214길 석재 건물","wall":"#b3b2ae","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/679","at":[-2602.2,9518.2],"n":"청룡3길 석재 건물","wall":"#abaaa5","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/68","at":[-2704.4,9503.2],"n":"청룡3길 어두운 벽돌 건물","wall":"#886860","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/71","at":[-2752.4,9524.2],"n":"청룡3길 석재 건물","wall":"#b3b2ae","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/72","at":[-2742.4,9534.5],"n":"청룡3길 석재 건물","wall":"#9f9f9b","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/73","at":[-2731.5,9527.9],"n":"청룡3길 석재 건물","wall":"#9f9d99","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/74","at":[-2720.3,9527.6],"n":"청룡3길 어두운 벽돌 건물","wall":"#7c645f","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/75","at":[-2707.6,9530.5],"n":"청룡3길 어두운 벽돌 건물","wall":"#7d645f","style":"brick","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/76","at":[-2696.4,9531.6],"n":"남부순환로214길 어두운 벽돌 건물","wall":"#8c6860","style":"brick","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/77","at":[-2698.9,9546.4],"n":"남부순환로214길 밝은 석재 건물","wall":"#ccc4b8","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/8","at":[-2515.1,9575.4],"n":"남부순환로216길 석재 건물","wall":"#b7b5b0","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/83","at":[-2709.8,9562.1],"n":"남부순환로214길 석재 건물","wall":"#b6b4ae","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/84","at":[-2698.7,9558.7],"n":"남부순환로214길 밝은 외벽 건물","wall":"#dad9d1","style":"panel","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/85","at":[-2710.9,9573.7],"n":"남부순환로214길 석재 건물","wall":"#bcbbb6","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/86","at":[-2705.5,9586.3],"n":"남부순환로214길 석재 건물","wall":"#82827f","style":"stone","windows":"ribbon","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/87","at":[-2710.4,9596.9],"n":"남부순환로214길 석재 건물","wall":"#c4bcb4","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/88","at":[-2718.8,9584.6],"n":"청룡5길 밝은 석재 건물","wall":"#d2d0c9","style":"stone","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/89","at":[-2739.4,9570.3],"n":"청룡5길 밝은 석재 건물","wall":"#c5c3bc","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/9","at":[-2528.5,9585.7],"n":"남부순환로216길 석재 건물","wall":"#8e8d8a","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/90","at":[-2747.9,9561.8],"n":"청룡5길 석재 건물","wall":"#a09084","style":"stone","windows":"balcony","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/97","at":[-2732.9,9604.4],"n":"청룡5길 어두운 석재 건물","wall":"#6f6f6c","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/98","at":[-2723.6,9614.9],"n":"청룡7길 밝은 석재 건물","wall":"#dad9d2","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-6_19/99","at":[-2737.7,9611.3],"n":"청룡7길 어두운 벽돌 건물","wall":"#8c6058","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"}
+]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "jangheung-yeyang-house",
+  "kind": "landmark",
+  "name": "Japanese Style House, Yeyang-ri, Jangheung (장흥 예양리 일본식 가옥)",
+  "files": [
+    "models/heroes/jangheung-yeyang-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.901975,
+    34.67754
+  ],
+  "notes": "Typical Japanese house from the colonial period, a timber building of two storeys under a hip and gable roof, 157.02 m2 in all. A corridor runs along the front, a porch with a gabled roof stands out in the middle, and the record names the board walls, the patterns of the window bars and the boxes that take the shutters, all of which are modelled. The pale blue boards, cream plaster, red verges, sand coloured sashes and the wing with its own roof follow the photographs of the record. Place and size from the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001300000000-36; official photographs were compared by eye only. Estimated: that the front looks south, the plan inside the outline, heights, the back, the wing behind the left end, the planting. The rubble wall and the green gate at the lane are left out because their place is not recorded."
+}

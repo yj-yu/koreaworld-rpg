@@ -100,6 +100,48 @@ assert.equal(opens, 4, 'late response cannot start a second game loop');
   assert.equal(host.children[7].visible, true);
 }
 
+// The next paint can beat a throttled timer. A fence may still be busy
+// at that paint, so retry normally and run the game loop exactly once.
+{
+  const timers = new Set(), paints = new Set(), delays = [];
+  const keys = ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'];
+  const saved = keys.map(k => globalThis[k]);
+  let clock = 0, busy = true, draws = 0;
+  Object.assign(globalThis, {
+    performance: { now: () => clock },
+    setTimeout(fn, ms) { timers.add(fn); delays.push(ms); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+    requestAnimationFrame(fn) { paints.add(fn); return fn; },
+    cancelAnimationFrame(fn) { paints.delete(fn); },
+  });
+  const run = queue => { const [fn] = queue; assert.ok(queue.delete(fn)); fn(); };
+  try {
+    const lead = gpuLead({ TIMEOUT_EXPIRED: 1, fenceSync: () => ({}), deleteSync() {}, clientWaitSync: () => +busy });
+    const resume = () => { if (!lead.later(resume)) draws++; };
+    lead.submitted(); lead.submitted(); resume();
+    clock = 8; run(paints);
+    assert.equal(draws, 0);
+    clock = 17; run(paints);
+    assert.equal(draws, 1);
+    assert.equal(timers.size + paints.size, 0);
+    lead.submitted(); resume();
+    busy = false; run(timers);
+    assert.equal(draws, 2);
+    assert.equal(timers.size + paints.size, 0);
+    // A paint that still finds a busy GPU can train the next timer.
+    busy = true; lead.submitted(); resume();
+    clock = 24; run(paints);
+    busy = false; clock = 26; run(timers);
+    busy = true; lead.submitted(); resume();
+    assert.deepEqual(delays.slice(-3), [2, 2, 4]);
+    busy = false; clock = 27; run(paints);
+    assert.equal(draws, 4);
+    assert.equal(timers.size + paints.size, 0);
+  } finally {
+    keys.forEach((k,i) => { if (saved[i] === undefined) delete globalThis[k]; else globalThis[k] = saved[i]; });
+  }
+}
+
 // Queue depth is separate from the startup gate. Always poll with a zero
 // timeout, allow the callback to proceed on a stuck fence and retire each once.
 {
@@ -166,6 +208,43 @@ assert.equal(opens, 4, 'late response cannot start a second game loop');
     lead.reset(true); lead.beforeDraw();
     assert.deepEqual(reads, [1, 2, 3, 4], 'poll can resolve a lost context');
     assert.equal(timers.size, 0);
+
+    const base = id;
+    deleted.length = 0;
+    lead.submitted();
+    // Simulate a GPU that stays busy for ten ms. Keep the immediate
+    // probe, skip only one early retry and recover on a fast frame.
+    function frame(duration) {
+      lead.submitted();
+      const start = clock, delays = [];
+      do {
+        busy = clock - start < duration;
+        if (!resume()) return delays;
+        const delay = timers.get(resume);
+        timers.delete(resume);
+        delays.push(delay);
+        clock += delay;
+        assert.ok(clock - start <= 16);
+      } while (true);
+    }
+    assert.deepEqual(frame(10), [2, 2, 2, 2, 2]);
+    assert.deepEqual(frame(10), [4, 2, 2, 2]);
+    assert.deepEqual(frame(0), []);
+    assert.deepEqual(frame(10), [2, 2, 2, 2, 2]);
+    assert.deepEqual(frame(2), [4]);
+    assert.deepEqual(frame(2), [2]);
+    assert.deepEqual(frame(10), [2, 2, 2, 2, 2]);
+    lead.reset();
+    lead.submitted();
+    assert.deepEqual(frame(2), [2]);
+    assert.deepEqual(frame(10), [2, 2, 2, 2, 2]);
+    assert.ok(lead.deferReadback(() => reads.push(5)));
+    assert.deepEqual(frame(10), [2, 2, 2, 2, 2], 'readback keeps its own cadence');
+    lead.beforeDraw();
+    assert.equal(reads.at(-1), 5);
+    assert.deepEqual(frame(2), [2]);
+    lead.reset();
+    assert.deepEqual(deleted, Array.from({ length: id - base }, (_, i) => base + i + 1));
   } finally { Object.assign(globalThis, { setTimeout, clearTimeout, performance }); }
 }
 

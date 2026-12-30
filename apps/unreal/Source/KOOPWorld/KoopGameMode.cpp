@@ -1,6 +1,7 @@
 #include "KoopGameMode.h"
 #include "KoopDetail.h"
 #include "KoopSurfaces.h"
+#include "KoopPace.h"
 
 #include "Async/Async.h"
 #include "Components/DirectionalLightComponent.h"
@@ -607,22 +608,23 @@ void AKoopController::RunChecks()
     // Attribute the previous frame before changing the camera.
     const double Now = FPlatformTime::Seconds();
     if (MeasureStart == 0.) MeasureStart = LastTick = Now;
-    if (LastTick - MeasureStart >= 10. && LastView >= 0)
+    if (LastTick - MeasureStart >= KoopPace::Warm && LastView >= 0)
     {
         FrameTimes.Add((Now - LastTick)*1000.);
         FrameViews.Add(LastView);
     }
     LastTick = Now;
     const double Elapsed = Now - MeasureStart;
-    const int32 View = FMath::Clamp(FMath::FloorToInt((Elapsed - 10.) / 10.), 0, 7);
+    const int32 View = KoopPace::View(Elapsed);
     if (View != LastView)
     {
         LastView = View;
-        Slot = View < 4 ? 25 : 37;
-        Shot(View % 4);
+        const int32 Pose = KoopPace::Pose(View);
+        Slot = Pose < 4 ? 25 : 37;
+        Shot(Pose % 4);
         TimeChange();
     }
-    if (Elapsed < 90.) return;
+    if (Elapsed < KoopPace::End) return;
     FString Csv(TEXT("frame,frame_ms,view\n"));
     for (int32 I = 0; I < FrameTimes.Num(); ++I)
         Csv += FString::Printf(TEXT("%d,%.5f,%d\n"), I, FrameTimes[I], FrameViews[I]);

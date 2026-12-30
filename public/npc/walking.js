@@ -357,10 +357,11 @@ function canPair(a,p,now) {
     a.grT > 0 || a.talkT > 0 || a.specT > 0 || a.bkT > now - 7 || a.activity === 'dog_walk');
 }
 
-// A friend can be walking with the player before the four shared metres
-// are complete. A random stop to text or rest would cancel the walk.
+// Keep optional solo stops out of walks with the player or another citizen.
+// A one-sided link left over after parting is not a shared walk.
 function sharingWalk(a, partner, now) {
-  return a.afterMeet || a.strollUntil > now || partner === a;
+  return a.afterMeet || a.strollUntil > now || partner === a ||
+    a._wt && a._cp?._cp === a && a._cp._wt === a._wt;
 }
 
 export function canPauseAlone(a, partner, now) {
@@ -873,4 +874,51 @@ export function createHomeProbes(coll, coverAt) {
     },
     warm: coll.warmAt ? (x, z, lane) => lane || coll.warmAt(x, z, .35) : null,
   };
+}
+
+// These goals belong to the current census trip, in world metres.
+// Reorient an unshown walker on their existing safe segment. Never move
+// the spawn or reverse an actor already walking through a junction.
+export function faceCommute(a) {
+  const g = a.npc?.walkTo, p = a.pts;
+  if (!g || a.activity !== 'commute_transit' || !p || p !== a.ch?.p || a.ch.sky || a._np) return;
+  const i = (a.vi - (a.d > 0 ? 1 : 0)) * 2;
+  if (i < 0 || i + 3 >= p.length) return;
+  const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1];
+  if (a.d * ((g[0] - a.x) * dx + (g[1] - a.z) * dz) >= 0) return;
+  a.vi -= a.d;
+  a.d = -a.d;
+  a.yaw = Math.atan2(a.d * dx, a.d * dz);
+  a._tv = -1;
+}
+
+// Compare the first stretch of the actual offered paths, not the remote
+// ends of differently sized streets. The 24 m lookahead is an estimate.
+// Include kerb turns in the distance and leave gates, lights and the
+// linked chains themselves alone. Never look for a way across a building.
+export function commuteTurn(a, ways, fallback) {
+  const g = a.npc?.walkTo;
+  if (!g || a.activity !== 'commute_transit' || ways.length < 2) return fallback;
+  const start = Math.hypot(g[0] - a.x, g[1] - a.z);
+  if (start < 1) return fallback;
+  let best = -Infinity, pick = fallback;
+  for (const link of ways) {
+    let x = a.x, z = a.z, left = min(24, start), walked = 0;
+    for (let k = link[3] ? 0 : 1; k <= 1 && left > 0; k++) {
+      const p = k ? link[0].p : link[3], step = k && link[1] ? -2 : 2;
+      for (let i = step < 0 ? p.length - 2 : 0; i >= 0 && i < p.length && left > 0; i += step) {
+        const dx = p[i] - x, dz = p[i + 1] - z, d = Math.hypot(dx, dz);
+        if (!d) continue;
+        const take = min(d, left);
+        x += dx * take / d;
+        z += dz * take / d;
+        walked += take;
+        left -= take;
+      }
+    }
+    if (!walked) continue;
+    const score = (start - Math.hypot(g[0] - x, g[1] - z)) / walked;
+    if (score > best || score === best && link === fallback) { best = score; pick = link; }
+  }
+  return pick;
 }

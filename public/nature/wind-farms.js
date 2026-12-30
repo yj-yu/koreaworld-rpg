@@ -53,7 +53,19 @@ export function shape(fine) {
 
 const HEAD = `attribute float aPart; attribute vec4 aAt; attribute vec4 aDim; // x, y, z of the foot, 1 in the sea; hub height, rotor radius, phase, size class
 uniform float uWndYaw; uniform float uWndSpin[8]; uniform vec3 uWndEye; varying float vWndLamp;
-vec3 wndTurn(vec3 p, vec4 d) { if (aPart > 1.5) { float a = d.z - uWndSpin[int(d.w + .5)], c = cos(a), s = sin(a); p.xy = mat2(c, s, -s, c) * p.xy; } float c = cos(uWndYaw), s = sin(uWndYaw); return vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x); }
+// The beacon is bolted to the nacelle. It follows the yaw but never
+// participates in rotor spin, even when the blade tips are moving fast.
+vec3 wndYaw(vec3 p) {
+  float c = cos(uWndYaw), s = sin(uWndYaw);
+  return vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x);
+}
+vec3 wndTurn(vec3 p, vec4 d) {
+  if (aPart > 1.5 && aPart < 2.5) {
+    float a = d.z - uWndSpin[int(d.w + .5)], c = cos(a), s = sin(a);
+    p.xy = mat2(c, s, -s, c) * p.xy;
+  }
+  return wndYaw(p);
+}
 `;
 const NORMAL = 'vec3 objectNormal = vec3(normal); if (aPart > .5 && aPart < 2.5) objectNormal = wndTurn(objectNormal, aDim);';
 const PLACE = `vec3 transformed = position; vWndLamp = 0.; {
@@ -61,10 +73,32 @@ const PLACE = `vec3 transformed = position; vWndLamp = 0.; {
   if (aPart < .5) { transformed.xz *= max(k, wide / max(length(position.xz), .1)); if (position.y > 0.) transformed.y = position.y * aDim.x; }
   else if (aPart < 1.5) transformed = wndTurn(position * k, aDim) + vec3(0., aDim.x, 0.);
   else if (aPart < 2.5) { vec3 p = position * aDim.y; p.z *= max(1., wide * .4 / max(aDim.y * .01, .1)); p.z += 3.9 * k; transformed = wndTurn(p, aDim) + vec3(0., aDim.x, 0.); }
-  else if (aPart < 3.5) { vWndLamp = 1.; transformed = position * max(.22, away * 2.4e-3) + wndTurn(vec3(0., 2.6 * k, -5.2 * k), vec4(0.)) + vec3(0., aDim.x, 0.); }
+  else if (aPart < 3.5) { vWndLamp = 1.; transformed = position * max(.22, away * 2.4e-3) + wndYaw(vec3(0., 2.6 * k, -5.2 * k)) + vec3(0., aDim.x, 0.); }
   else if (aPart < 4.5) transformed *= aAt.w; // folded away on land
   else { transformed.xz *= k; transformed *= 1. - aAt.w; }
   transformed += aAt.xyz; }`;
+
+// bake-wind-farms sorts the packed [x,z,class,sea] records north to south.
+// Keep the original offsets for rotor phase and collision identity, even
+// when several towers share a latitude or are equidistant from the player.
+export function sightings(at, px, pz) {
+  let lo = 0, hi = at.length / 4;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (at[mid * 4 + 1] - pz <= -SEEN) lo = mid + 1;
+    else hi = mid;
+  }
+  const found = [];
+  for (let i = lo * 4; i < at.length; i += 4) {
+    const z = at[i + 1], dz = z - pz;
+    if (dz >= SEEN) break;
+    const x = at[i], dx = x - px;
+    if (abs(dx) >= SEEN) continue;
+    const d = hypot(dx, dz);
+    if (d < SEEN) found.push([d, x, z, at[i + 2], at[i + 3], 0, i / 4]);
+  }
+  return found;
+}
 
 export function createWindFarms(env, scene) {
   const { THREE } = env, U = { uWndYaw: { value: 0 }, uWndSpin: { value: new Float32Array(8) }, uWndEye: { value: new THREE.Vector3() }, uWndFill: { value: new THREE.Color(0) }, uWndLamp: { value: 0 } };
@@ -81,7 +115,7 @@ export function createWindFarms(env, scene) {
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vWndLamp > .5 && uWndLamp < .02) discard;\ntotalEmissiveRadiance += diffuseColor.rgb * uWndFill;')
         .replace('#include <fog_fragment>', '#include <fog_fragment>\nif (vWndLamp > .5) gl_FragColor = vec4(mix(gl_FragColor.rgb, vec3(1., .10, .05), uWndLamp), 1.);');
     };
-    m.customProgramCacheKey = () => 'wind-farms-1';
+    m.customProgramCacheKey = () => 'wind-farms-2';
     const o = new THREE.InstancedMesh(g, m, n); o.instanceMatrix.array.forEach((_, i, a) => { a[i] = +(i % 16 % 5 === 0); }); o.count = 0; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); // matrices stay 1: the shader places the parts
     o.name = fine ? 'wind-turbines-near' : 'wind-turbines'; o.castShadow = o.receiveShadow = false; o.matrixAutoUpdate = false;
     o.onBeforeRender = (_, __, cam) => {
@@ -91,34 +125,112 @@ export function createWindFarms(env, scene) {
     return o;
   }
   function wind() { const W = globalThis.__game?.weather; speed = tipSpeed(windMs(W)); goal = facing(+W?.liveData?.windDirDeg || 0); if (!set) { set = true; U.uWndYaw.value = goal; } }
-  function put(o, L, ox, oz) {
+  function put(o, L, start, count, ox, oz) {
     const g = o.geometry, a = g.attributes.aAt, d = g.attributes.aDim; let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-    L.forEach(([, x, z, c, sea, y, i], n) => { const [, h, r] = D.size[c], p = [x - ox, y, z - oz]; a.array.set([...p, sea], n * 4); d.array.set([h, r, hash(i, 7) * 2 * PI, c], n * 4); for (let j = 0; j < 3; j++) { lo[j] = min(lo[j], p[j] - (j === 1 ? 14 : r + 8)); hi[j] = max(hi[j], p[j] + (j === 1 ? h + r : r + 8)); } });
-    for (const b of [a, d]) { b.clearUpdateRanges(); b.addUpdateRange(0, L.length * 4); b.needsUpdate = true; }
-    o.count = L.length; if (!L.length) { o.removeFromParent(); return; }
+    o.count = count;
+    if (!count) { o.removeFromParent(); return; }
+    for (let n = 0; n < count; n++) {
+      const row = L[start + n], c = row[3], y = row[5], dims = D.size[c];
+      const h = dims[1], r = dims[2], u = row[1] - ox, v = row[2] - oz, width = r + 8;
+      a.setXYZW(n, u, y, v, row[4]);
+      d.setXYZW(n, h, r, hash(row[6], 7) * 2 * PI, c);
+      lo[0] = min(lo[0], u - width); hi[0] = max(hi[0], u + width);
+      lo[1] = min(lo[1], y - 14); hi[1] = max(hi[1], y + (h + r));
+      lo[2] = min(lo[2], v - width); hi[2] = max(hi[2], v + width);
+    }
+    for (const b of [a, d]) { b.clearUpdateRanges(); b.addUpdateRange(0, count * 4); b.needsUpdate = true; }
     o.boundingSphere.center.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2); o.boundingSphere.radius = hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
     o.position.set(ox, 0, oz); o.updateMatrix(); o.matrixWorldNeedsUpdate = true; if (!o.parent) scene.add(o);
   }
+  // Source positions and mesh origins are integer metres. At this range
+  // the existing float attributes retain both horizontal offsets exactly.
+  // Compare heights in the same precision that the renderer receives.
+  function height(x, z, sea) {
+    const y = env.H(x, z);
+    return !Number.isFinite(y) ? 0 : sea ? max(0, min(y, 1)) : y;
+  }
+  function settled(o) {
+    if (!o?.count) return true;
+    const a = o.geometry.attributes.aAt.array;
+    for (let i = 0; i < o.count * 4; i += 4) {
+      const y = height(a[i] + o.position.x, a[i + 2] + o.position.z, a[i + 3]);
+      if (Math.fround(y) !== a[i + 1]) return false;
+    }
+    return true;
+  }
+
+  // Keep geometry across short trips over the sight boundary. Release it
+  // after 30 s out of range, even if the player stands still inland.
+  let retire = 0, owner; // Remember the actual collision list, which can be replaced in place.
+  function release() {
+    for (const o of [far, near]) if (o) {
+      o.removeFromParent();
+      o.geometry.dispose();
+      o.material.dispose();
+      o.dispose();
+    }
+    far = near = null;
+    retire = 0;
+  }
+  function removeSolids(old) {
+    if (!old.size || !owner) return;
+    let n = 0;
+    for (const e of owner) if (!old.has(e)) owner[n++] = e;
+    owner.length = n;
+  }
   function block(L) { // towers near the player stop walkers, cars and flight
-    const C = globalThis.__game.streamer?.collider; if (!C?.extra) return; const want = new Map(L.filter(l => l[0] < SOLID).map(l => [l[6], l])), old = new Set();
+    const C = globalThis.__game?.streamer?.collider;
+    if (owner !== C?.extra) {
+      if (solids.size) removeSolids(new Set(solids.values()));
+      solids.clear();
+      owner = C?.extra;
+    }
+    if (!C?.extra) return;
+    const want = new Map(), old = new Set();
+    for (let i = 0; i < L.length && L[i][0] < SOLID; i++) want.set(L[i][6], L[i]);
     for (const [i, b] of solids) if (!want.has(i) || abs(b.y - want.get(i)[5]) > .3) { old.add(b); solids.delete(i); }
-    if (old.size) { let n = 0; for (const e of C.extra) if (!old.has(e)) C.extra[n++] = e; C.extra.length = n; }
+    removeSolids(old);
     for (const [i, [, x, z, c, , y]] of want) if (!solids.has(i)) { const r = 2.1 * D.size[c][1] / 80, b = { pts: new Float32Array([x - r, z - r, x + r, z - r, x + r, z + r, x - r, z + r]), x0: x - r, z0: z - r, x1: x + r, z1: z + r, top: y + D.size[c][1], y }; solids.set(i, b); C.extra.push(b); }
   }
   return {
     stats, get far() { return far; }, get near() { return near; },
     tick(px, pz, lamp, glow) {
+      if (dead) return;
+      if (retire && --retire === 0) release();
       if (!D) { if (!asked && hypot(px, pz) > 32500 - SEEN) { asked = true; env.json('nature/wind-farms.json').then(d => { if (!dead) D = d; }, () => { asked = false; }); } return; }
       if (lamp) U.uWndFill.value.copy(lamp).multiplyScalar(.35); on = glow || 0; wind();
       if (hypot(px - lx, pz - lz) < 60 && ++ver % 6) return; // the ground of the towers arrives later: look again every 3 s
-      lx = px; lz = pz; const A = D.at, L = [];
-      for (let i = 0; i < A.length; i += 4) { const d = hypot(A[i] - px, A[i + 1] - pz); if (d < SEEN) L.push([d, A[i], A[i + 1], A[i + 2], A[i + 3], 0, i / 4]); }
-      if (!L.length && !far) return;
-      L.sort((a, b) => a[0] - b[0]); L.length = min(L.length, MOST); for (const l of L) { const y = env.H(l[1], l[2]); l[5] = l[4] ? max(0, Number.isFinite(y) ? min(y, 1) : 0) : Number.isFinite(y) ? y : 0; }
-      far ||= mesh(false); const close = L.filter(l => l[0] < FINE).slice(0, CLOSE), ox = round(px), oz = round(pz);
-      if (close.length) near ||= mesh(true); if (near) put(near, close, ox, oz); put(far, L.slice(close.length), ox, oz); block(L);
-      stats.seen = L.length; stats.close = close.length;
+      // A late terrain tile or a new collider must still reach the full
+      // placement path. Weather and rotor uniforms update independently.
+      if (px === lx && pz === lz && (!stats.seen ||
+        (owner && owner === globalThis.__game?.streamer?.collider?.extra && settled(near) && settled(far)))) return;
+      lx = px; lz = pz;
+      const L = sightings(D.at, px, pz);
+      if (!L.length && !stats.seen) return;
+      retire = L.length ? 0 : 60;
+      L.sort((a, b) => a[0] - b[0]);
+      L.length = min(L.length, MOST);
+      for (const l of L) l[5] = height(l[1], l[2], l[4]);
+      // After sorting, the detailed towers form a prefix. Both mesh
+      // writers consume one list, including ties at the capacity limit.
+      let close = 0;
+      while (close < L.length && close < CLOSE && L[close][0] < FINE) close++;
+      const ox = round(px), oz = round(pz);
+      far ||= mesh(false);
+      if (close) near ||= mesh(true);
+      if (near) put(near, L, 0, close, ox, oz);
+      put(far, L, close, L.length - close, ox, oz);
+      block(L);
+      if (!L.length) owner = null;
+      stats.seen = L.length;
+      stats.close = close;
     },
-    dispose() { dead = true; if (D && solids.size) block([]); for (const o of [far, near]) if (o) { o.removeFromParent(); o.geometry.dispose(); o.material.dispose(); o.dispose(); } },
+    dispose() {
+      dead = true;
+      removeSolids(new Set(solids.values()));
+      solids.clear();
+      owner = D = null;
+      release();
+    },
   };
 }

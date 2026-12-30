@@ -1,0 +1,19 @@
+{
+  "id": "cheongsong-bogwangsa-geungnakjeon",
+  "kind": "landmark",
+  "name": "Geungnakjeon Hall of Bogwangsa Temple, Cheongsong (청송 보광사 극락전)",
+  "files": [
+    "models/heroes/cheongsong-bogwangsa-geungnakjeon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.044208,
+    36.4177
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 12-0018400000000-37. Documented there and shown: gable roof, eaves with flying rafters in front and single ones behind, bracket sets of two steps, curved beaks in front and arms cut plain behind, a carved wooden pendant on each gable, a base that is high in front (ridge beam inscription of 1615). The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0023220) adds three bays by three, round columns with a slight swelling, slatted doors in the side bays, an octagon lattice in the middle, wind boards cut level at the purlins. Read by eye from the official photographs: jade doors with pale paper, dark verse boards, black name board with a white rim, broad flight, field stone base with plants, two lanterns, two bowls, inscribed stone, notice board. Estimated: bay widths and heights, sets between the columns, outline of the pendant, rear and side walls. Place, heading and the 12.4 by 12 m of the eaves follow the mapped outline, the front looks down the slope. The yard is levelled. Left out: the slope of the base along its left side, the small shrine to the left, the interior."
+}

@@ -437,3 +437,53 @@ export function makePlate(T,parent,kind,w,h,x,y,z,angle=0) {
   restCanvas(texture,{paint:()=>{ if(previous) draw(previous); }});
   return {panel,paint};
 }
+
+// Each wing repeats the same station name and five-stop route. Keep the
+// meshes independently cullable, but give the whole hall one pair of
+// canvases. The return platform and the next station own their own pair.
+export function hallBoards(T, parent, station, line, half, H, bay, atRear) {
+  const copies = [];
+  let title, route, labels, selected;
+  function copy(source, x) {
+    const panel = new T.Mesh(source.geometry, source.material);
+    panel.name = source.name;
+    panel.position.set(x, source.position.y, source.position.z);
+    panel.rotation.y = source.rotation.y;
+    parent.add(panel);
+    copies.push(panel);
+  }
+  function wing(side, serviceBoard) {
+    const limit = half - (side > 0 && half > 11 ? 6.45 : 3.65);
+    for (let x = 6.25; x < limit; x += 26.4) {
+      // Slide a service board along the wing to clear a doorway.
+      const u = [0, 2.2, 4.4, 6.6, 8.8].map(d => side * (x + d))
+        .find(u => !atRear(u, 4) && Math.abs(u) < limit);
+      if (u == null) continue;
+      serviceBoard(u);
+      if (title) {
+        copy(title.panel, u);
+        copy(route.panel, u);
+      } else {
+        title = makePlate(T, parent, 'station', 2.84, .6, u, H + 2.29, bay - .076, Math.PI);
+        title.paint(station.name, station.signEn, line, station.codes?.[line.id]);
+        route = makePlate(T, parent, 'route', 3, .63, u, H + 1.56, bay - .077, Math.PI);
+      }
+    }
+  }
+  function dock(order, index) {
+    if (!route || order[index] !== station) return;
+    const start = Math.max(0, Math.min(index - 2, order.length - 5));
+    const name = s => s.labelName || s.name;
+    if (selected === index - start && labels.length === Math.min(5, order.length) &&
+        labels.every((label, i) => label === name(order[start + i]))) return;
+    labels = order.slice(start, start + 5).map(name);
+    selected = index - start;
+    route.paint(labels, selected, line);
+  }
+  // The hall's normal scene teardown disposes both originals exactly once.
+  function releaseCopies() {
+    for (const panel of copies) panel.removeFromParent();
+    copies.length = 0;
+  }
+  return { wing, dock, releaseCopies };
+}

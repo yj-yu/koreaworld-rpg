@@ -57,6 +57,15 @@ const cutSlot = (p, x0, x1, z0, z1) => {
   return [[x0, x1, z0, c.z0], [x0, x1, c.z1, z1], [c.x1, x1, max(z0, c.z0), min(z1, c.z1)]].filter(r => r[1] > r[0] && r[3] > r[2]);
 };
 const rect = (x0, x1, z0, z1, low, top, o) => ({ low, top, pts: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], ...o });
+const GATE_FRONT = 0.1, GATE_BACK = 0.25;
+
+// x is measured from the land end of the gangway. Let passengers exit without
+// a return ticket. Closing on their centre can push a slow walker back aboard.
+// Keep an open gate clear of the 0.22 m indoor radius until both feet are out.
+export function gatePass(open, ticket, closed, x) {
+  return open && (ticket || x < (closed ? GATE_FRONT : GATE_BACK + 0.25));
+}
+
 /** Solids: main and gate in quay axes, ramp and gang in axes turned a quarter (ahead = +x of the quay, side = -z), for sloping tops */
 export function solids(p) {
   const { y, back, hall: H, gang: g, ramp: r, pontoon: t, edge: EDGE, half: HALF, hh } = p, main = cutSlot(p, EDGE, back, -HALF, HALF).map(r => rect(...r, -9, y)), wall = { in: true };
@@ -78,7 +87,7 @@ export function solids(p) {
   const gang = [rect(-g.z - g.w / 2, -g.z + g.w / 2, g.x0 - 0.3, g.x1, min(g.y0, g.y1) - 0.25, topY, { rise: [g.x0, g.y0, g.x1, g.y1] })];
   for (const s of [-1, 1]) gang.push(rect(-g.z + s * (g.w / 2 + 0.05) - 0.04, -g.z + s * (g.w / 2 + 0.05) + 0.04, g.x0, g.x1, min(g.y0, g.y1) - 0.2, topY + 1, { rise: [g.x0, lift(g.x0, 1), g.x1, lift(g.x1, 1)], in: true, see: true }));
   // the gate across the foot of the gangway
-  const gate = [rect(g.x1 + 0.1, g.x1 + 0.25, g.z - g.w / 2 - 0.4, g.z + g.w / 2 + 0.4, y, y + 1.5, { in: true, see: true })];
+  const gate = [rect(g.x1 + GATE_FRONT, g.x1 + GATE_BACK, g.z - g.w / 2 - 0.4, g.z + g.w / 2 + 0.4, y, y + 1.5, { in: true, see: true })];
   return { main, cross, gang, gate };
 }
 export function benches(p) { const { hall: H } = p, out = []; const s = H.z0 < 0 ? 1 : -1, base = H.z0 < 0 ? H.z0 : H.z1; for (const z of p.big ? [6, 10, 14, 25, 29, 33] : [4.75, 9]) for (const x of p.big ? [H.x0 + 2.4, H.x0 + 4.4, H.x0 + 6.4] : [H.x0 + 1.9, H.x0 + 3.5]) out.push({ x, z: base + s * z }); return out; }
@@ -193,4 +202,42 @@ export function boardMesh(list) {
     ix.push(o, o + 1, o + 2, o, o + 2, o + 3);
   }
   return { p, uv, ix };
+}
+
+// Keep just the moving vertices at rest. The static hull, hall and
+// pontoon already live in the renderer's typed geometry attributes.
+export function movingParts(pos, { arm, gang, hinge, armHinge }) {
+  const start = arm[0] * 3;
+  const rest = pos.array.slice(start, gang[1] * 3);
+  return { pos, start, rest, arm, gang, hinge, armHinge, lift: -1, opening: -1 };
+}
+
+const ease = t => t * t * (3 - 2 * t);
+function turn(part, range, axis, x, y, angle) {
+  const a = part.pos.array, r = part.rest, s = sin(angle), c = cos(angle);
+  for (let i = range[0] * 3; i < range[1] * 3; i += 3) {
+    const j = i - part.start, u = r[j + axis] - x, v = r[j + 1] - y;
+    a[i + axis] = r[j + axis] + u * (c - 1) + v * s;
+    a[i + 1] = r[j + 1] - u * s + v * (c - 1);
+  }
+}
+
+export function poseQuay(part, lift, opening) {
+  const { pos, arm, gang, hinge, armHinge } = part;
+  const bridge = part.lift !== lift, gate = part.opening !== opening;
+  if (!bridge && !gate) return;
+  if (bridge) turn(part, gang, 0, hinge[0], hinge[1], ease(lift) * .62);
+  if (gate) turn(part, arm, 2, armHinge[1], armHinge[0], ease(opening) * 1.45);
+  part.lift = lift;
+  part.opening = opening;
+  // The mesh may be off camera. Merge pending changes until Three uploads
+  // them, keeping one range even if nobody looks at this berth for hours.
+  const start = (gate ? arm : gang)[0] * 3, end = (bridge ? gang : arm)[1] * 3;
+  const pending = pos.updateRanges?.[0];
+  if (pending) {
+    const next = min(start, pending.start);
+    pending.count = max(end, pending.start + pending.count) - next;
+    pending.start = next;
+  } else pos.addUpdateRange?.(start, end - start);
+  pos.needsUpdate = true;
 }

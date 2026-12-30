@@ -47,6 +47,8 @@ assert.ok(young(STY.screen) > young(STY.call), 'younger people mostly read');
 const cold = count({ tempC: -6 }, c => c.age >= 13), warm = count({ tempC: 24 }, c => c.age >= 13);
 assert.ok(cold(STY.pocket) > .15 && warm(STY.pocket) === 0, 'pockets in the cold ' + cold(STY.pocket));
 assert.ok(count({ rain: true }, c => c.age >= 13)(STY.screen) < adults(STY.screen), 'fewer phones in the rain');
+const focused = count({ conversation: true }, c => c.age >= 13);
+assert.equal(focused(STY.screen) + focused(STY.call), 0, 'do not reach for a phone during a conversation');
 assert.ok(phoneShare(25) > phoneShare(65));
 assert.ok(count({ rain: true }, c => c.age >= 13 && c.age < 75)(STY.brisk) > .7 && count({ rain: true, umbrella: true }, c => c.age >= 13 && c.age < 75)(STY.brisk) < .4, 'caught in the rain without an umbrella, people hurry');
 // 같은 사람, 같은 시각이면 같은 선택

@@ -23,8 +23,9 @@ export function judge(p, x, z, du, dv) {
   const mid = Math.max(0, (p.L[0] - p.x) * p.u + (p.L[1] - p.z) * p.v);
   return (x - p.x) * p.u + (z - p.z) * p.v > mid + (p.L[7] || 12) * .6 ? 1 : null; // 곧게 교차로 너머까지
 }
-/** pay: school-cam.js createSchoolCam().pay. ctx.stopLines(P), ctx.sig(L, ax, ahead), ctx.flash(L): src/traffic/index.js rwCtx */
-export function createRedLightCam(pay) {
+/** pay: school-cam.js createSchoolCam().pay. ctx.stopLines(P), ctx.sig(L, ax, ahead), ctx.flash(L): src/traffic/index.js rwCtx.
+ *  real: enforcement/packs.js. 실제 카메라 자료가 있는 곳은 share 대신 그 교차로에 신호 카메라가 있는지 본다 */
+export function createRedLightCam(pay, real) {
   let acc = 0, t = 0, x0 = NaN, z0 = NaN, p = null;
   const seen = new Map(), stats = { lines: 0, red: 0, ran: 0, shots: 0, won: 0 };
   return {
@@ -56,7 +57,7 @@ export function createRedLightCam(pay) {
   };
   function shot(p, h, ctx, kind) {
     const key = Math.round(p.L[0]) + ',' + Math.round(p.L[1]);
-    stats.ran++; if (!redCamOn(p.L, p.zone) || t - (seen.get(key) ?? -1e9) < RCAM.again) return;
+    stats.ran++; if (!(real?.known(p.x, p.z) ? real.signalAt(p.L, p.u, p.v) : redCamOn(p.L, p.zone)) || t - (seen.get(key) ?? -1e9) < RCAM.again) return;
     const w = redFine(kind, p.zone, h), tr = s => globalThis.__i18n?.tr?.(s) ?? s;
     seen.set(key, t); stats.shots++; stats.won += w;
     pay(w, tr(p.zone ? RCAM_MSG.zone : RCAM_MSG.shot).replace('{w}', w.toLocaleString()), ctx, '📸', RCAM_MSG.spend);

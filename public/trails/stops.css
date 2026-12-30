@@ -1,0 +1,103 @@
+.tr-stops {
+  min-width: 0;
+  margin-block: 16px;
+  color: #f0f6ff;
+}
+.tr-stops [hidden] { display: none !important; }
+.tr-stops .tr-stop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tr-stops h3 {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+}
+.tr-stops .tr-stop-count {
+  color: #93d9ff;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.tr-stops .tr-stop-head select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--tr-tap, 44px);
+  font-size: 13px;
+  color: #f0f6ff;
+  background-color: #17304b;
+  border: 1px solid #3c5774;
+  border-radius: 9px;
+  padding: 4px 8px;
+}
+.tr-stops .tr-stop-note {
+  color: #b9cadd;
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.tr-stops .tr-stop-items {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.tr-stops button.tr-stop {
+  display: grid;
+  grid-template-columns: 5.1em minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  min-height: 48px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: #172e48;
+  border: 1px solid transparent;
+  text-align: left;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: normal;
+}
+.tr-stops .tr-stop-mark {
+  color: #91d8ff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tr-stops .tr-stop-text {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.tr-stops .tr-stop-text small {
+  color: #becee2;
+  font-size: 12px;
+}
+.tr-stops .tr-stop[aria-current] { border-color: #ffcf63; }
+.tr-stops .tr-stop[aria-current] .tr-stop-mark { color: #ffcf63; }
+.tr-stops .tr-stop-more {
+  width: 100%;
+  margin-top: 6px;
+  min-height: var(--tr-tap, 44px);
+  border: 1px solid #3c5774;
+  border-radius: 9px;
+  color: #e6f5ff;
+  background: transparent;
+}
+.tr-stops button { cursor: pointer; }
+.tr-stops button:is(:active, :focus-visible) { background: #254667; }
+.tr-stops :is(select, button):focus-visible {
+  outline: 2px solid #ffcf63;
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  .tr-stops button:hover { background: #203e60; }
+}

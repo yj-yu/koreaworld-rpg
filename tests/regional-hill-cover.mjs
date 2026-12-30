@@ -121,6 +121,23 @@ console.log('[PASS] 1. placeSteps: shrubs, rocks and tufts by cover, rocks grow 
   const of = globalThis.fetch;
   globalThis.fetch = async url => { const s = String(url); if (/^https?:/.test(s)) throw new TypeError('offline'); const fp = path.join(ROOT, 'public', s.replace(/^\.?\//, '')); return fs.existsSync(fp) ? new Response(fs.readFileSync(fp)) : new Response(null, { status: 404 }); };
   const DS = await import('../src/districts.js'); DS.setSeoulHeroLandmarks(JSON.parse(rd('public/data/world-static.json')).heroLandmarks);
+  // Bare ground can grow tufts inside a tree clearing. Feed the two real
+  // exhibition sites through the same projection as the live prop layer.
+  const campus = [0,0, 10,0, 10,10, 0,10];
+  const areas = HCM.groundExclusions({ origin: O, zones: [{ poly: campus }] }, DS);
+  assert.equal(areas[0], campus);
+  for (const id of ['gunsan-saemangeum-convention-center', 'cheongju-osco']) {
+    const site = DS.SEOUL_HERO_LANDMARKS.find(a => a.id === id);
+    const [x, z] = xz(site.lat, site.lon);
+    const polygon = areas.find(p => sp.pip(x, z, p));
+    assert.ok(polygon, id + ' has a fitted ground exclusion');
+    const input = { tx: Math.floor(x / C0), tz: Math.floor(z / C0),
+      H: () => 0, cover: () => 12, clear: [[x, z, 400]] };
+    const before = HC.placeSteps(input);
+    const outside = before.filter(p => !sp.pip(p.x, p.z, polygon));
+    assert.ok(outside.length && before.length > outside.length, id + ' exercises both sides');
+    assert.deepEqual(HC.placeSteps({ ...input, campuses: [polygon] }), outside, id + ' keeps neighbouring ground cover');
+  }
   const { createKoreaStreamer } = await import('../src/korea-stream.js'), { decodeTerrainTile } = await import('../src/chunk-decode.js');
   const kr = createKoreaStreamer({ scene: null, manifest: man, assetUrl: p => p, seoulOv: null, seoulTilesByNum: new Map() }); await kr.readyP;
   const [cx, cz] = xz(34.78995, 126.37251), tx = Math.floor(cx / C0), tz = Math.floor(cz / C0), TT = new Map();

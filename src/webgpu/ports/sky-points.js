@@ -1,6 +1,6 @@
 // WebGPU draws a point as one pixel. Points keeps the interface of THREE.Points for the game and draws
 // every point as an instanced quad that reads the game's own attributes, so updates need no copy.
-import { InstancedBufferGeometry, Mesh, Object3D, PlaneGeometry, PointsNodeMaterial } from 'three/webgpu';
+import { InstancedBufferGeometry, Mesh, Object3D, PlaneGeometry, PointsNodeMaterial, Vector4 } from 'three/webgpu';
 import { Fn, attribute, cameraProjectionMatrix, float, modelViewMatrix, positionGeometry, reference, select, texture, uniform, uv, vec3, vec4, viewportSize } from 'three/tsl';
 
 // The world is drawn smaller than the canvas and scaled up. The game sizes its points for the canvas.
@@ -29,6 +29,18 @@ function spriteMaterial(source, hasColour) {
   return node;
 }
 
+// Hooks of the game work out how many pixels a metre is, for the canvas: pointScale does the rest. The world pass has a smaller
+// target, so they are told of none there. getCurrentViewport is a call that only WebGLRenderer has.
+const canvases = new WeakMap(), whole = new Vector4();
+function onCanvas(renderer) {
+  let r = canvases.get(renderer);
+  if (!r) canvases.set(renderer, r = Object.create(renderer, {
+    getRenderTarget: { value: () => renderer.getMRT() ? null : renderer.getRenderTarget() },
+    getCurrentViewport: { value: to => { const { width, height } = r.getRenderTarget() || renderer.domElement; return to.copy(whole.set(0, 0, width, height)); } },
+  }));
+  return r;
+}
+
 export class Points extends Object3D {
   constructor(geometry, material) {
     super();
@@ -42,6 +54,9 @@ export class Points extends Object3D {
     Object.defineProperty(quad, 'renderOrder', { get: () => this.renderOrder, set() {} });
     quad.frustumCulled = false; // The quad geometry has no bounds of its own.
     quad.raycast = () => {};
+    // The game puts its hook on the points, and only the quad is drawn.
+    const hook = (renderer, scene, camera, g, m, group) => this.onBeforeRender(onCanvas(renderer), scene, camera, this.geometry, this.material, group), { onBeforeRender: none } = Object3D.prototype;
+    Object.defineProperty(quad, 'onBeforeRender', { get: () => this.onBeforeRender === none ? none : hook, set() {} });
     this.sync();
     geometry.addEventListener('dispose', () => g.dispose());
     this.add(quad);

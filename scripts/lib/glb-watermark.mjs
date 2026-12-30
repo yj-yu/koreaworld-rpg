@@ -70,7 +70,7 @@ export function loadExcludedManifestPaths(rootDir) {
 
 export function isExcludedPublicPath(relPublicPath, excludedSet = null) {
   const rel = normalizePublicRel(relPublicPath);
-  if (rel === 'models/wall-ac-unit-polyhaven.glb') return true;
+  if (rel === 'models/wall-ac-unit-polyhaven.glb' || rel === 'zones/interior-goods.glb') return true;   // third party, CC0 and CC BY 4.0 (docs/ASSETS.md)
   if (rel.startsWith('models/citizens/')) return true;
   if (rel.startsWith('avatar-assets/')) return true;
   if (rel.startsWith('textures/')) return true;

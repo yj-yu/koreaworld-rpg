@@ -15,6 +15,7 @@ export function local(K, x, z, yaw = 0, up = 0) {
     lathe(a, y, b, prof, col, tag, o = {}) { const [p, q] = P(a, b); K.lathe(p, y + up, q, prof, col, tag, { ...o, ry: yaw + (o.ry || 0) }); },
     tube(pts, r, col, tag, seg) { K.tube(pts.map(([a, y, b]) => { const [p, q] = P(a, b); return [p, y + up, q]; }), r, col, tag, seg); },
     sheet(f, nu, nv, col, tag, o) { K.sheet((u, v) => { const [a, y, b] = f(u, v), [p, q] = P(a, b); return [p, y + up, q]; }, nu, nv, col, tag, o); },
+    mesh(m, a, y, b, o = {}) { const [p, q] = P(a, b); K.mesh(m, p, y + up, q, { ...o, ry: yaw + (o.ry || 0) }); },
     print(a, y, b, w, h, cell, o = {}) { const [p, q] = P(a, b); K.print(p, y + up, q, w, h, yaw + (o.yaw || 0), cell, o); },
     wheel(a, y, b, size, cell, way, speed) { const [p, q] = P(a, b); K.wheel(p, y + up, q, size, yaw, cell, way, speed); },
     glow(a, y, b, w, h, d, col, power = 0, o) { const [p, q] = P(a, b); K.glow(p, y + up, q, turn ? d : w, h, turn ? w : d, col, power, o); },

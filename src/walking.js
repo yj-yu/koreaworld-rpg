@@ -1,4 +1,4 @@
-import {avoidPalaceProps} from './landmarks/palace-grounds.js';
+import {avoidPalaceProps} from './landmarks/palace-live.js';
 import {hallStep} from './hall.js';
 import { detectSeoulDistrictStrict } from './districts.js';
 import { axes, fmt, ldJ, svJ as svS } from './streamer.js';
@@ -93,6 +93,13 @@ export function createWalking(
       if (Mx(coll.roofAt(ax, az, P.y + 1), surfaceAt(ax, az, P.y, 1.2)) < P.y - 1.5) st.coast = null;
     } else if (st.coast = null, mv) {
       const a = st.camYaw + PI - Mat(side, fwd), tx = Ms(a), tz = Mc(a), d = a - st.yaw;
+      // A sprint can span two 16 to 17 cm risers in a slow frame. Keep
+      // one tread in contact. Leave flat rides, jumps and drops alone.
+      if (st.bike && sp * dt > .28 && st.onGround && st.vy <= 0 && !keys.has('Space')) {
+        const stride = sp * dt;
+        const rise = Ma(surfaceAt(P.x + tx * stride, P.z + tz * stride, P.y, .5) - P.y);
+        if (rise > .2 && rise <= .5) sp = .26 / dt;
+      }
       P.x += tx * sp * dt; P.z += tz * sp * dt; velVec.set(tx * sp, 0, tz * sp);
       st.yaw += Mat(Ms(d), Mc(d)) * Mn(1, dt * 12); st.walkPhase += dt * sp * 1.7;
     } else st.walkPhase *= .85;

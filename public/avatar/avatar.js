@@ -779,7 +779,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
         undo: () => wear(first), keep: () => saveProfile(prof),
       };
     },
-    ensureReady, preload, apply, makeDouble, drawIdPhoto, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, tok, onlineToken, untok, update, gesture: name => player?.body?.acts.start(name), sit: height => motion.sit(height),
+    ensureReady, preload, apply, makeDouble, drawIdPhoto, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, tok, onlineToken, untok, update, gesture: name => player?.body?.acts.start(name), acting: () => player?.body?.acts.active() || [], sit: height => motion.sit(height),
     dispose() {
       if (D) closeW(true);
       for (const off of offs) off(); player?.dispose(); player = playerP = null;

@@ -24,7 +24,7 @@ const mainHall='models/khs/geunjeongjeon.glb';
 export async function fetchModel(loader,url,signal){
   const pending=url===mainHall&&incoming.get(signal);
   if(pending)incoming.delete(signal);
-  const response=pending?pending.then(blob=>blob?new Response(blob):fetch(url,{signal})):fetch(url,{signal});
+  const response=pending?Promise.resolve(pending).then(blob=>blob?new Response(blob):fetch(url,{signal})):fetch(url,{signal});
   const [l,bytes]=await Promise.all([loader(),response.then(r=>modelBytes(r,signal))]);
   signal?.throwIfAborted();
   const model=await l.parseAsync(bytes,url.slice(0,url.lastIndexOf('/')+1));
@@ -171,14 +171,16 @@ export function swap(T,e){
   }
 }
 
-// Re-evaluate distance at dispatch, including turns and fast travel. Limit the
-// number of full GLB buffers and decoded scenes alive before the first draw.
+// Use a completed download before holding it in memory through another
+// model's fetch, decode and upload. Among the remaining requests recheck
+// distance at dispatch, including after turns and fast travel.
+const buffered=job=>incoming.get(job.signal) instanceof Blob;
 export function modelQueue(limit){
   const pending=[];
   let active=0;
   function flush(){
     while(active<limit&&pending.length){
-      pending.sort((a,b)=>a.slot.distance-b.slot.distance);
+      pending.sort((a,b)=>buffered(b)-buffered(a)||a.slot.distance-b.slot.distance);
       const {signal,run,resolve,reject}=pending.shift();
       if(signal.aborted){reject(signal.reason);continue}
       active++;
@@ -192,9 +194,18 @@ export function modelQueue(limit){
 }
 export const mobile=globalThis.matchMedia?.('(pointer: coarse)').matches||globalThis.navigator?.deviceMemory<=4;
 const dispatch=modelQueue(mobile?1:2);
+function forget({target}){incoming.delete(target)}
 export function enqueue(slot,signal,run){
-  if(slot.spec?.[0]==='geunjeongjeon'&&!signal.aborted){
-    incoming.set(signal,fetch(mainHall,{signal,priority:'high'}).then(r=>r.ok?r.blob():null).catch(()=>null));
-  }
-  return dispatch(slot,signal,run).finally(()=>incoming.delete(signal));
+  if(slot.spec?.[0]!=='geunjeongjeon'||signal.aborted)return dispatch(slot,signal,run);
+  const file=fetch(mainHall,{signal,priority:'high'}).then(r=>r.ok?r.blob():null).catch(()=>null);
+  incoming.set(signal,file);
+  signal.addEventListener('abort',forget,{once:true});
+  file.then(blob=>{
+    // A job may already have taken the promise or left the area.
+    if(blob&&incoming.get(signal)===file)incoming.set(signal,blob);
+  });
+  return dispatch(slot,signal,run).finally(()=>{
+    signal.removeEventListener('abort',forget);
+    incoming.delete(signal);
+  });
 }

@@ -9,8 +9,8 @@ const HATS = [0, 0, 0, 0x9c2a2a, 0x24324a, 0xd8d2c4, 0, 0x2b2b2b];
 
 export const VISITOR = 2;          // bones: body, arms
 export const SHOULDER = 1.36;
-/** One visitor. i picks the clothes. winter: padded coat, scarf and cap, else a shirt. sit: on the ground with the knees up */
-export function visitor(T, b, i, { winter = true, sit = false } = {}) {
+/** One visitor. i picks the clothes. winter: padded coat, scarf and cap, else a shirt. sit: on the ground with knees up, or on a bench this high above the floor */
+export function visitor(T, b, i, { winter = true, sit = false, bench = 0 } = {}) {
   const pick = (a, k) => a[(i * k + (i >> 2)) % a.length], coat = pick(winter ? COATS : LIGHT, 7), legs = pick(LEGS, 3), w = winter ? 1.13 : 1, drop = sit ? .74 : 0, child = i % 9 === 4 ? .72 : 1;
   const y = h => (h - drop) * child, ring = (h, z, rx, rz, c) => [0, y(h), z, rx * child, rz * child, c], hem = winter && i % 3 ? .62 : .84;
   T.skin(b, [ring(hem, 0, .19 * w, .135 * w, coat), ring(1.08, 0, .185 * w, .13 * w, coat), ring(1.34, -.01, .2 * w, .125 * w, coat), ring(1.46, -.01, .08, .075, coat)], 7);
@@ -19,8 +19,8 @@ export function visitor(T, b, i, { winter = true, sit = false } = {}) {
   const hat = winter ? pick(HATS, 5) : 0;
   T.skin(b, [ring(hat ? 1.62 : i % 2 ? 1.44 : 1.56, -.03, .083, .085, hat || HAIR), ring(1.68, -.02, .092, .1, hat || HAIR), ring(1.75, -.01, .062, .07, hat || HAIR), ring(1.78, -.01, .02, .02, hat || HAIR)], 6);
   for (const s of [-1, 1]) {
-    const x = s * .085 * child;
-    if (sit) T.skin(b, [[x, .1 * child, .02, .075, .075, legs], [x * 1.5, .42 * child, .36 * child, .06, .06, legs], [x * 1.5, .04, .56 * child, .05, .05, 0x1a1a1c]], 4, false);
+    const x = s * .085 * child, toe = bench ? .022 * child - bench : .04;
+    if (sit) T.skin(b, [[x, .1 * child, .02, .075, .075, legs], [x * 1.5, .42 * child - min(.29 * child, bench), .36 * child, .06, .06, legs], [x * 1.5, toe, .56 * child, .05, .05, 0x1a1a1c]], 4, false);
     else T.skin(b, [[x, y(.86), 0, .08, .085, legs], [x, y(.42), .01, .058, .062, legs], [x, .06, 0, .05, .055, legs]], 4).box(b, 0x1c1b1b, x, .045, .045, .085, .09, .24);
     // the arms hang on the second bone, which turns at the shoulders: down 0, straight up -PI
     T.skin(b + 1, [[s * .215 * w * child, .02, 0, .055 * w, .055 * w, coat], [s * .245 * w * child, -.27 * child, .02, .05 * w, .05 * w, coat], [s * .22 * child, -.5 * child, .06, .038, .038, coat], [s * .215 * child, -.56 * child, .075, .036, .036, winter && i % 2 ? 0x26262a : SKIN]], 4, false);

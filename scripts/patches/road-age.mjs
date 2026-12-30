@@ -20,7 +20,9 @@ const blocks = `// Korean pavements: 200 x 100 mm blocks in herringbone, 300 mm 
 // Seen along the street the joints that run with it stay drawn for 15 to 20 m, because a pixel there is narrow across them: each direction
 // is filtered with its own pixel size, and the tone of single blocks fades only once a pixel is wider than a block. The dark line is the
 // joint with the chamfered edges on both sides, 7 mm (brick) to 10 mm (block and stone): an estimate by eye (추정), as is the pixel share .75.
-vec2 pavers(vec2 p,float kind,vec2 f){
+vec2 pavers(vec2 p,float kind,vec2 f,out vec4 profile){
+  vec2 edge,side;
+  float batch;
   float joint,tone,lot=1.;
   vec2 size=vec2(.15),g=.75*f;
   if(kind<.5){
@@ -30,16 +32,22 @@ vec2 pavers(vec2 p,float kind,vec2 f){
     if(k<1.5){l.x+=k;c.x-=k;}
     else{span=span.yx;if(k<2.5){l.y+=1.;c.y-=1.;}}
     vec2 d=min(l,span-l)*.1;
+    side=sign(2.*l-span);
     joint=max(ageLine(d.x,.007,g.x),ageLine(d.y,.007,g.y));
+    edge=d;
     float h=trH(mod(c,512.)+3.);
+    batch=h;
     tone=h<.2?.76:h<.36?1.13:.96+.08*fract(h*9.);
   }else{
     size=kind<1.5?vec2(.3):vec2(.3,.6);
     vec2 q=p/size;
     if(kind>1.5)q.y+=.5*mod(floor(q.x),2.);
     vec2 c=floor(q),l=(q-c)*size,d=min(l,size-l);
+    side=sign(2.*l-size);
     joint=max(ageLine(d.x,.010,g.x),ageLine(d.y,.010,g.y));
+    edge=d;
     float h=trH(mod(c,512.)+7.);
+    batch=h;
     tone=kind<1.5?.92+.16*h:(h<.13?.84:.95+.11*fract(h*7.));
     // Some joints are packed with dirt and others washed out. One stone in thirty is new, one in forty has lost a corner.
     float other=trH(mod(c,512.)+71.);
@@ -50,8 +58,23 @@ vec2 pavers(vec2 p,float kind,vec2 f){
     // street, with edges that follow the blocks. Seen from far these zones remain when single blocks no longer show. 12 % range is an estimate (추정).
     lot=.94+.12*trN(mod(c,512.)*size*vec2(.31,.11)+kind*17.);
   }
+  // At eye level, broad chamfers roll down to the narrow joint. Fade
+  // across each edge separately when looking along a row at a low angle.
+  profile=vec4(0.);
+  if(uTrace>.5&&min(f.x,f.y)<.023){
+    vec2 visible=1.-smoothstep(vec2(.004),vec2(.023),f);
+    float w=kind<.5?.009:.014;
+    vec2 lip=1.-smoothstep(vec2(.002),w+.5*g,edge);
+    vec2 fall=side*visible*lip*(1.-lip);
+    lip*=visible;
+    profile=vec4(max(lip.x,lip.y),(batch-.5)*(1.-S(.012,.044,max(f.x,f.y))),fall);
+  }
   vec2 n=f/size;
   return vec2(mix(tone,.99,S(.35,1.5,max(n.x,n.y)))*lot,joint);
+}
+vec2 pavers(vec2 p,float kind,vec2 f){
+  vec4 ignored;
+  return pavers(p,kind,f,ignored);
 }
 `;
 
@@ -208,8 +231,12 @@ export function install(road) {
   const old = c.slice(c.indexOf('  // The green channel already has filtered joints'), c.indexOf('  vec3 wCol='));
   c = once(c, old, `  // Neighbourhoods renew their pavements together, so one kind covers a few blocks.
   float kind=floor(trH(floor(vR01W.xz/430.)+vec2(6.,2.))*2.999);
-  vec2 slab=pavers(vec2(cw,cl),kind,footprint);
+  vec4 profile;
+  vec2 slab=pavers(vec2(cw,cl),kind,footprint,profile);
   float block=slab.x*(1.-.56*slab.y);
+  // Lighter worn edges give way to dirt at the bottom of the groove.
+  float bevel=profile.x;
+  block*=(1.+bevel*(.46-.63*slab.y))*(1.+.27*profile.y);
   if(uRoadAge>.5){
     vec2 at=vec2(cl,cw),ax2=uvDx.yx*.2,ay2=uvDy.yx*.2;
     vec3 dirt=surfaceRead(tRoadAge,at/7.3,ax2/7.3,ay2/7.3).rgb-.502;
@@ -240,7 +267,7 @@ export function install(road) {
   c = once(c, 'stPaved=isWalk*stNear;', 'stPaved=isWalk*stNear;if(isWalk>.5)stGrain=0.;');
   // The guide line runs where people walk, inside the row of trees, poles and planters. A 1.8 m pavement has no room for one.
   c = once(c, 'abs(cw-.57));\n', 'abs(cw-2.35));\n');
-  c = once(c, '  if(cw<.92+ax){', '  walkHeight=-.11*slab.y;\n  if(cw<.32+ax||abs(cw-2.35)<.35+ax){');
+  c = once(c, '  if(cw<.92+ax){', '  walkHeight=-.11*slab.y;\n  walkHeight-=bevel*(.078+.045*profile.y);\n  if(cw<.32+ax||abs(cw-2.35)<.35+ax){');
   c = once(c, 'S(.35-ax,.35+ax,abs(cw-.57))', 'S(.35-ax,.35+ax,abs(cw-2.35))');
   c = once(c, 'fract((cw-.42)/.075)', 'fract((cw-2.2)/.075)');
   // Kerb stones: street dirt climbs from the gutter, joints hold it, every metre is its own cut of granite.
@@ -388,6 +415,7 @@ if(uRoadAge>.5&&far<900.&&tU>.01&&tAs<.5&&ballast<.5){
 `);
   c = once(c, 'S(.82,.96,tN.y)*(1.-S(.24,1.35,uFw));', 'S(.82,.96,tN.y)*(1.-S(.24,1.35,uFw));\nlotStone*=(1.-S(0.,.4,max(bare,court)))*(1.-ballast);');
   // One grid of stones at a time: the enlarged photograph of pavers stays for devices without the map.
+  c = 'vec2 lotSlope=vec2(0.);\n' + c;
   c = once(c, 'float paving=uStreetGrain*uF*(1.-tAs);', `float aged=step(.5,uRoadAge);
 // Sealed lots leave out the picture of the city ground, whose slabs and hard-edged stains showed through. Fine stone and dust
 // take its place, bleached in broad fields.
@@ -426,12 +454,17 @@ float paving=uStreetGrain*uF*(1.-tAs)*(1.-ballast)*(1.-aged);`);
       float sat=S(-.04,.3,-dirt.b-.5*dirt.r+.3*(tMi-.5));
       stone=vec3(1.05,1.03,.985)*(1.+.26*fleck)*(1.-.5*mortar)*(1.+.5*dirt.r+.25*dirt.b)*(1.-.16*sat)*(1.-.6*split);
     }else{
-      if(uTrace>.5&&uFw<.008)fleck+=.9*step(.74,trH(floor(r03(vTrL.xz,150.,1024.))))*(1.-S(.002,.008,uFw));
+      // The two noise bands already resolve the grains. Threshold them
+      // smoothly so a chip does not fill a whole square at close range.
+      if(uTrace>.5&&uFw<.008)fleck+=.42*S(-.12,.42,fleck)*(1.-S(.002,.008,uFw));
       // Blocks around houses. Granite 600 x 300 mm, or 300 mm squares, one kind for a few streets of offices.
       float kind=lot.y>1.5?0.:1.+step(.36,trH(floor(vTrW.xz/430.)+vec2(17.,3.)));
-      vec2 slab=pavers(at,kind,foot);
+      vec4 profile;
+      vec2 slab=pavers(at,kind,foot,profile);
+      lotSlope=(profile.zw*lay)*lotStone*(.84+.44*profile.y);
+      slab.x*=(1.+profile.x*(.46-.63*slab.y))*(1.+.27*profile.y);
       mortar=slab.y;
-      stone=vec3(slab.x*(1.+.42*fleck)*(1.-.5*slab.y)*(1.+.46*dirt.r+.3*dirt.b));
+      stone=vec3(slab.x*(1.+.29*fleck)*(1.-.5*slab.y)*(1.+.46*dirt.r+.3*dirt.b));
     }
   }
   tB*=mix(vec3(1.),stone,lotStone);
@@ -451,6 +484,12 @@ if(uRoadAge>.5&&far<900.&&tU>.01){
   }
 }`);
   terrain[1] = c;
+  terrain[3] = once(terrain[3], 'if(pW>.001)normal=', `// Forecourt blocks use the direction of the local wall grid.
+if(dot(lotSlope,lotSlope)>.000001){
+  pN=mix(tN,pN,pW)+vec3(lotSlope.x,0.,lotSlope.y)*(1.-trSn);
+  pW=1.;
+}
+if(pW>.001)normal=`);
   return terrain;
 }
 

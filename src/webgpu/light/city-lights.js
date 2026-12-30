@@ -10,6 +10,7 @@
 import { DirectionalLight, DirectionalLightNode, PointLight, PointLightNode, StorageBufferAttribute, Vector3, Vector4 } from 'three/webgpu';
 import { Break, Fn, If, Loop, cameraPosition, cameraViewMatrix, cross, exp, float, int, max, mix, normalView, normalWorld, normalize, positionWorld, renderGroup, smoothstep, storage, texture, uniform, uint, vec2, vec3, vec4 } from 'three/tsl';
 import { CELL, HALF, LAMP, MOST, MOVING, PANEL, ROW, SIDE, STILL, createClusters } from './clusters.js';
+import { cloudShare } from './cloud-shade.js';
 import { CORE, MAST, POOL, SPREAD, WANTED, drivingCars, movingLamps, screens, stillLamps } from './lamp-sources.js';
 
 const UP = 1000; // metres from the glow light to the ground under the viewer, as in street-glow.js
@@ -128,7 +129,11 @@ export class CityLightNode extends DirectionalLightNode {
     const { light } = this;
     if (!(light.decay < 0)) {
       const sun = super.setupDirect(builder), contact = light.castShadow ? builder.context.getSunContact?.(builder) : null;
-      return contact ? { ...sun, lightColor: sun.lightColor.mul(contact) } : sun;
+      let { lightColor } = sun;
+      if (contact) lightColor = lightColor.mul(contact);
+      // Only the sun of the street has shadow boxes. The clouds are over the street.
+      if (light.shadow?.shadowNode && builder.renderer.backend.isWebGPUBackend) lightColor = lightColor.mul(cloudShare());
+      return { ...sun, lightColor };
     }
     this.toMap ??= uniform(light.shadow.matrix).setGroup(renderGroup);
     this.level ??= uniform(0).setGroup(renderGroup).onRenderUpdate(() => light.position.y);

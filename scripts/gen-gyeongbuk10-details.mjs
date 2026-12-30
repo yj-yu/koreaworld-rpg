@@ -17,5 +17,8 @@ for (const [id, file] of Object.entries(MODELS)) {
   if (ids.length && !ids.includes(id)) continue;
   const url = new URL(`./lib/gyeongbuk10/${file}.mjs`, import.meta.url);
   if (!fs.existsSync(url)) continue;
-  console.log(JSON.stringify(await exportLeveled((await import(url)).build(), id)));
+  const source = await import(url);
+  const model = source.build();
+  console.log(JSON.stringify(await exportLeveled(model, id)));
+  source.writeWalk?.(id, model);
 }

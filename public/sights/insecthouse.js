@@ -8,9 +8,11 @@
 // ESTIMATE and play: the wrestling match and its rhythm, that visitors may hand the tortoise a leaf and lift a beetle (a keeper stands by), speed of the animals
 //   (the tortoise walks a little faster than in life), kinds and number of butterflies, number of visitors. Holidays that fall on a Monday are not known: closed.
 // Drawing: while inside the city is not drawn. The room is a scene with two meshes and one 256 px picture drawn here, its light is painted into the corners.
+import { open as openPlace, roomId } from '../online/place.js';
 import { visitor } from '../lib/visitor.js';
+import { roomShaders } from '../lib/room-shaders.js';
 import { model, step, open, SOLIDS, CELL, SIGNS, signCell, X0, X1, D, PART, UP, DECK, DOOR, POND, BRIDGE, PEN, LOG, CHAIRS, STAIR } from './insecthouse-room.js';
-import { HOUSE, GARDEN, GATE, DOOR as PORCH, BEDS, world, butterflies } from '../nature/insecthouse.js';
+import { HOUSE, GARDEN, GATE, PORCH, BEDS, world, butterflies } from '../nature/insecthouse.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs, floor, round, exp, sqrt } = Math;
 const wrap = a => atan2(sin(a), cos(a)), clamp = (v, a, b) => max(a, min(b, v));
 
@@ -72,7 +74,7 @@ const LOBBY = [[-15.6, 4.4], [-16.6, 8], [-17.4, 1], [-17, -6], [-17.6, -10.6], 
 export const KINDS = [['배추흰나비', [.95, .95, .90], [.40, .40, .38], .028], ['호랑나비', [.93, .82, .40], [.12, .11, .10], .045], ['노랑나비', [.94, .86, .32], [.32, .25, .14], .026], ['암끝검은표범나비', [.90, .52, .18], [.20, .16, .22], .036]];
 
 export async function create(ctx) {
-  const { G, tr, say } = ctx, P0 = world(HOUSE, PORCH[0], PORCH[1] + 3.2), P1 = world(GARDEN, GATE[0] - 1, GATE[1]), out = atan2(P0[0] - HOUSE.x - (world(HOUSE, PORCH[0], 0)[0] - HOUSE.x), P0[1] - world(HOUSE, PORCH[0], 0)[1]);
+  const { G, tr, say } = ctx, P0 = world(HOUSE, PORCH[0] - 3.4, PORCH[1]), P1 = world(GARDEN, GATE[0] - 1, GATE[1]), out = atan2(P0[0] - HOUSE.x, P0[1] - HOUSE.z);
   const ui = await import('../interact/indoor-ui.js');
   if (ctx.signal?.aborted) return { dispose() {} };
   let cur = null, busy = null, panel = null, css = null, dead = false, closeTimer;
@@ -248,9 +250,11 @@ export async function create(ctx) {
       if (!B || !here()) return;
       const O = new T.Vector3(HOUSE.x, g.heightAt(HOUSE.x, HOUSE.z), HOUSE.z), scene = new T.Scene(); scene.background = new T.Color(SKY.noon); const Fog = g.scene.fog?.constructor; scene.fog = Fog ? new Fog(0xc4d6c8, 5, 90) : null; // damp air
       const hemi = new T.HemisphereLight(0xeff7ee, 0xa9b08c, 2.2), sun = new T.DirectionalLight(0xfff4e0, 1.4); sun.position.set(O.x + 8, O.y + 40, O.z + 14); sun.target.position.copy(O); B.solid.position.copy(O); B.glass.position.copy(O); scene.add(hemi, sun, sun.target, B.solid, B.glass);
+      if (!await roomShaders(R, scene, g.camera, { guests: [g.getPerson?.()], quit: () => !here(), name: '서울숲 곤충식물원' }) || !here()) return;
       const c = cur = { g, s, R, valid, camera: g.camera, B, O, scene, hemi, sun, from, x: DOOR[0], y: 0, z: D - 1.5, yaw: PI, t: 0, snd: 3, still: 0, tor: newTortoise(), fish: newCarp(B.m.FISH), hand: new T.Vector3(), at: null, bug: null, leaf: null, photo: null, call: null, crew: [], guests: null, meshes: [], px: 0, pz: 0, back: { camPitch: s.camPitch, camDist: s.camDist, near: g.camera.near }, rooms: plans(O) };
       prepared = null;
       dress(c, g.env?.tod || 'noon'); put(B, 'green', 0, -5, 0, 0); place(c); s.camYaw = .25; s.camPitch = .12; s.camDist = 3.8; c.home = { active: true, room: c.rooms[0], near: o => { if (cur === c) inner(o); }, exit: stay => { if (cur === c) leave(stay); } }; s.home = c.home; s.seat = control; g.velVec?.set(0, 0, 0);
+      c.company = openPlace({ id: roomId('sight', 'insecthouse', O.x, O.z), scene, o: O, at: { x: O.x, z: O.z } });
       const load = npc() || (!/[?&]npc=0(?:&|$)/.test(location.search) && g.ensureNpc?.().catch?.(() => null));
       // 방문이 끝나면 주민 준비나 다음 점검을 기다리지 않고 실내 참조를 놓는다.
       const stopped = new Promise(done => { c.stopGuests = done; });
@@ -271,7 +275,7 @@ export async function create(ctx) {
     cancel();
     const c = cur; if (!c) return;
     const back = stay !== true && live(c), { g, s, R, npc: N } = c;
-    cur = null; c.stopGuests?.(); clearTimeout(c.shutter); clearTimeout(c.flashing);
+    cur = null; c.company?.(); c.stopGuests?.(); clearTimeout(c.shutter); clearTimeout(c.flashing);
     if (c.render && R.render === c.render) R.render = c.draw0;
     if (N && N.guests === c.guests) { N.guests = []; N.guestOnly = false; }
     const own = s.home === c.home && s.seat === control && G() === g && g.st === s;

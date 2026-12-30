@@ -1,0 +1,19 @@
+{
+  "id": "jeongeup-kimmyeonggwan-house",
+  "kind": "landmark",
+  "name": "Kim Myeong-gwan House, Jeongeup (정읍 김명관 고택)",
+  "files": [
+    "models/heroes/jeongeup-kimmyeonggwan-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.019938,
+    35.616204
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0000260000000-35. Documented there and shown: built in 1784; outer range with the gate, side gate to the guest quarters, inner range on a U plan, women's quarters on a U plan that are the same on both sides with kitchens in the arms, separate house south west of them. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0050727) adds the bays (5 by 3 for the guest quarters, 6 by 3 for the separate house), stores of 3 bays in the arms of the inner range, the middle gate in its centre, hip and gable roofs over the arms and hipped ones behind, a small building with its own wall at the back, the long narrow pond, servants' houses outside. Travel texts of the province give the south eastern front. Read by eye from the official photographs: thatched cottage with a floor along its front and ochre plaster, dark timber with white plaster, wall of stones and earth, paths with stone edges behind the gate, a tall tree before the wall. Estimated: the guest quarters are set on a mapped building of their size near the official point, all other houses are placed from the text; number of bays of the outer range, all widths and heights, distances, line of the walls, size of the pond, place of the cottage. Left out: the angled ends of the outer range, the kitchen and corner bedroom of the guest quarters, the second of the cottages and the trees that hide most of the wall."
+}

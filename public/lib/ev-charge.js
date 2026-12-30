@@ -12,11 +12,43 @@ export const restEv = (lots, x, z, r = 0) => {
   }
   return b;
 };
+// Only rendered grounds from this scene. No grounds import, stream
+// request or fallback to a phone-only direction pin when charging.
+export const groundStations = new WeakMap();
+export function groundEv(G, x, z, r, y) {
+  const built = G?.scene?.userData?.nature?.built;
+  const stations = built && groundStations.get(built);
+  if (!stations || !(r > 0)) return null;
+  let pad = null, limit = r * r;
+  for (const station of stations.values()) {
+    if (!station.visible || built.get(station.id)?.coll !== station.coll) continue;
+    for (const p of station.pads) {
+      const dx = p.x - x, dz = p.z - z, d2 = dx * dx + dz * dz;
+      if (d2 < limit && (y == null || Math.abs(y - p.y) <= 3)) { pad = p; limit = d2; }
+    }
+  }
+  // Ground sites have no measured power. Keep the standard rate even
+  // for a row of four posts, which is not a roofed fast station.
+  return pad && { x: pad.x, z: pad.z, d: Math.sqrt(limit), pad, estimated: true };
+}
+
 /** r m 안 가장 가까운 충전 자리 { x, z, d, bays, rest? } 또는 null. G는 __game */
 export function evNearest(G, x, z, r) {
   const a = G?.fuelStationsOsm?.evNear?.(x, z, r) || null, b = restEv(G?.scene?.userData?.restLots, x, z, r);
   const c = b && b.d <= Math.max(r, 25) ? b : null;
-  return a && c ? (a.d <= c.d ? a : c) : a || c;
+  const site = a && c ? (a.d <= c.d ? a : c) : a || c;
+  return groundEv(G, x, z, site ? Math.min(site.d, r) : r) || site;
+}
+
+// Only for the phone's map. The interaction check must still require a
+// rendered charger. A nearer rest-area charger wins over a remote pin.
+export function evDirection(G, x, z) {
+  const stations = G?.fuelStationsOsm;
+  if (!stations?.direction) return evNearest(G, x, z, 3000);
+  const site = stations.direction(x, z, true);
+  const rest = restEv(G?.scene?.userData?.restLots, x, z, 3000);
+  const target = rest && rest.d < 3000 && (!site || rest.d < site.d) ? rest : site;
+  return groundEv(G, x, z, target ? Math.min(target.d, 3000) : 3000) || target;
 }
 /** 휴게소 건물 앞 차양 아래(lot.fu, fn, fw: props/rest-areas.js)에 걸어서 서 있으면 { x, z, d } 또는 null. 먹거리 매장(interact/city-interact.js) */
 export const restFront = (lots, x, z) => {

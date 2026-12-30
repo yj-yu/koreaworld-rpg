@@ -97,9 +97,16 @@ function panel(K, w, y, z, col, other, v) {
 }
 // ---- attachments at a deck side: origin under the edge, +z away from the deck, deck at height h
 const chute = (w, h) => [[-w, h], [-w - .035, h], [-w - .035, -.04], [w + .035, -.04], [w + .035, h], [w, h], [w, 0], [-w, 0]];
+/** The bed of a slide from a deck h metres high: points [x, y, z], z away from the deck. waved: with humps */
+export function slidePath(h, waved) {
+  const run = h * 1.5, P = [[0, h, -.05], [0, h - .01, .22]];
+  for (let i = 1; i < 7; i++) { const t = i / 6, e = t < .8 ? t * 1.13 : .904 + (t - .8) * .48; P.push([0, h - (h - .2) * e + (waved ? .07 * sin(t * 3 * PI) * (1 - t) : 0), .22 + run * t]); }
+  P.push([0, .19, .22 + run + .38]);
+  return P;
+}
 const PARTS = {
   slide(K, h, C, v, dbl) {
-    const { f, n } = K, run = h * 1.5, P = [[0, h, -.05], [0, h - .01, .22]], w = dbl ? .5 : .25; for (let i = 1; i < 7; i++) { const t = i / 6, e = t < .8 ? t * 1.13 : .904 + (t - .8) * .48; P.push([0, h - (h - .2) * e + (v > .6 ? .07 * sin(t * 3 * PI) * (1 - t) : 0), .22 + run * t]); } P.push([0, .19, .22 + run + .38]);
+    const { f, n } = K, run = h * 1.5, P = slidePath(h, v > .6), w = dbl ? .5 : .25;
     const bed = tint(C.sl, 1.08), out = tint(C.sl, .86); sweep(f, P, chute(w, .17), [C.sl, out, out, out, C.sl, C.sl, bed, C.sl], { caps: 1 });
     if (dbl) { const Q = P.map(([, y, z]) => [0, y + .08, z]); sweep(f, Q, [[-.03, -.08], [.03, -.08], [.03, .08], [-.03, .08]], out); }
     const m = P[4]; n.bar([0, K.g(0, m[2]) - .05, m[2]], [0, m[1] - .03, m[2]], .03, .03, 5, C.post);
@@ -167,7 +174,7 @@ const LAY = [
   { d: [[0, 0, 1.2, 1]], l: [], p: [[0, 1, 'slide'], [0, 3, 'stairs'], [0, 0, 'net']] },
 ];
 function* structure(W, x, z, yaw, lay, C, seed) {
-  const K = frame(W, x, z, yaw), { f, n } = K, L = LAY[lay], v = i => hash(seed, i, 41), used = L.d.map(() => ({})), top = new Map(), roof = ['pyr', 'gable', 'barrel', 'wing', 'pyr'][C.old ? floor(v(1) * 3) % 3 : floor(v(1) * 5)];
+  const K = frame(W, x, z, yaw), { f, n } = K, L = LAY[lay] || lay, v = i => hash(seed, i, 41), used = L.d.map((_, i) => ({ ...L.open?.[i] })), top = new Map(), roof = ['pyr', 'gable', 'barrel', 'wing', 'pyr'][C.old ? floor(v(1) * 3) % 3 : floor(v(1) * 5)];
   const SD = [[0, 1], [1, 0], [0, -1], [-1, 0]], place = (d, s) => { const [a, b] = SD[s], c = frame(K, d[0] + a * .6, d[1] + b * .6, s * PI / 2); return c; };
   L.d.forEach(([a, b, h, r], i) => { for (const [p, q] of [[-.6, -.6], [.6, -.6], [.6, .6], [-.6, .6]]) { const k = round((a + p) * 10) + ',' + round((b + q) * 10), t = h + (r ? 2.05 : .98), o = top.get(k); if (!o || o[2] < t) top.set(k, [a + p, b + q, t]); } L.d.forEach((e, j) => SD.forEach(([p, q], s) => { if (j !== i && abs(a + p * 1.2 - e[0]) < .1 && abs(b + q * 1.2 - e[1]) < .1) used[i][s] = 'deck'; })); });
   for (const [a, b, t] of top.values()) { post(K, a, b, .057, t, C.post); if (t % 1 !== 0) n.bar([a, t, b], [a, t + .05, b], .066, .035, 6, C.b, 1); n.bar([a, K.g(a, b), b], [a, K.g(a, b) + .05, b], .1, .085, 6, tint(C.post, .75), 1); K.block(a, b, .1, t); }
@@ -185,16 +192,17 @@ function* structure(W, x, z, yaw, lay, C, seed) {
   const u = frame(K, L.d[0][0], L.d[0][1] - .6, PI); if (!/stairs|net|wall|arch/.test(used[0][2] || '')) { u.n.bar([-.54, .95, 0], [.54, .95, 0], .02, .02, 4, C.post); for (let i = 0; i < 9; i++) u.n.box((i % 3 - 1) * .3, .3 + floor(i / 3) * .21, 0, .24, .18, .14, [C.a, C.sl, C.b][(i * 2 + floor(i / 3)) % 3], { bottom: true }); u.n.bar([-.54, .24, 0], [.54, .24, 0], .02, .02, 4, C.post); }
 }
 // two seat swing, beam along x, guard rails before and behind
-function swings(W, x, z, yaw, C, seed) {
+function swings(W, x, z, yaw, C, seed, rails = true, taken = 0) { // taken: seats that move with a child, 1 the left, 2 the right one
   const K = frame(W, x, z, yaw), { f, n } = K, H = 2.3, c = C.old ? C.post : mix(C.post, STEEL, .3);
   for (const s of [-1, 1]) { for (const q of [-1, 1]) { f.bar([s * 1.62, H, 0], [s * 1.78, K.g(s * 1.78, q * .85) - .08, q * .85], .038, .042, 6, c); K.block(s * 1.76, q * .75, .12, 1.4); } n.bar([s * 1.72, .85, -.5], [s * 1.72, .85, .5], .024, .024, 4, c); }
   f.bar([-1.72, H, 0], [1.72, H, 0], .045, .045, 6, c, 2);
   for (const s of [-1, 1]) {
+    if (taken & (s < 0 ? 1 : 2)) continue;
     const a = (hash(seed, s, 7) - .5) * .16, len = 1.82, y = H - .06 - len * cos(a), zz = len * sin(a), baby = s > 0 && hash(seed, 8) < .4, w = baby ? .17 : .23;
     for (const e of [-1, 1]) { n.bar([s * .82 + e * w, y + (baby ? .28 : .02), zz], [s * .82 + e * w, H - .03, 0], .009, .009, 3, STEEL); n.bar([s * .82 + e * w, H - .09, 0], [s * .82 + e * w, H - .02, 0], .022, .022, 4, GALV); }
     if (baby) { n.box(s * .82, y, zz, .34, .05, .26, RUB, { bottom: true }); for (const e of [-1, 1]) { n.box(s * .82, y + .05, zz + e * .13, .34, .13, .03, RUB); n.box(s * .82 + e * .16, y + .05, zz, .03, .13, .26, RUB); } } else n.box(s * .82, y, zz, .48, .035, .17, RUB, { bottom: true, top: [.17, .17, .18] });
   }
-  for (const q of [-1, 1]) { const zz = q * 1.75, P = [[-1.45, K.g(-1.45, zz) - .05], [-1.45, .5], [-1.35, .6], [1.35, .6], [1.45, .5], [1.45, K.g(1.45, zz) - .05]]; for (let i = 0; i < 5; i++) f.bar([...P[i], zz], [...P[i + 1], zz], .024, .024, 5, C.a); n.bar([-1.45, .32, zz], [1.45, .32, zz], .018, .018, 4, C.a); K.block(-.9, zz, .12, .65); K.block(0, zz, .12, .65); K.block(.9, zz, .12, .65); }
+  if (rails) for (const q of [-1, 1]) { const zz = q * 1.75, P = [[-1.45, K.g(-1.45, zz) - .05], [-1.45, .5], [-1.35, .6], [1.35, .6], [1.45, .5], [1.45, K.g(1.45, zz) - .05]]; for (let i = 0; i < 5; i++) f.bar([...P[i], zz], [...P[i + 1], zz], .024, .024, 5, C.a); n.bar([-1.45, .32, zz], [1.45, .32, zz], .018, .018, 4, C.a); K.block(-.9, zz, .12, .65); K.block(0, zz, .12, .65); K.block(.9, zz, .12, .65); }
 }
 function seesaw(W, x, z, yaw, C, seed) {
   const K = frame(W, x, z, yaw), { f, n } = K, two = hash(seed, 51) < .5 ? [0] : [-.42, .42];
@@ -603,3 +611,7 @@ export function* build(s, env, out) {
   }
   s.x = p.x; s.z = p.z; s.r = a; // the drawing distance counts from the floor
 }
+
+// The same pieces stand in the mapped playgrounds outside Seoul (public/grounds/playgrounds). structure() also takes a layout of its own,
+// with open: [{ side: 1 }] for a deck whose neighbour is built by another site.
+export { GYM, GYMS, SETS, TIMB, ears, frame, monkey, notice, rider, sandpit, seat, seesaw, structure, swings };

@@ -111,4 +111,69 @@ const read = p => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 assert(read('public/quests/quests.js').includes('cd.clamCard()'));
 const words = JSON.parse(read('public/i18n/en.json'));
 for (const c of CLAMS) assert(words[c.name] && !/[가-힣]/.test(words[c.name]), c.name);
+
+// Indexed spacing must agree with an independent scan on opposite
+// sides of zero, 8 m boundaries and the precise tide cutoff.
+const manyHoles = createClams({}, () => .5), reference = [];
+const tide = 447e5;
+for (let i = 0; i < 1200; i++) {
+  const x = (i % 40 - 20)*2 - .25, z = (Math.floor(i/40)-15)*2 + .25;
+  assert.ok(manyHoles.dig(x,z,sand,0,i*3000));
+  reference.push({x,z,t:i*3000});
+}
+for (const i of [0,1,199,548,900,1199]) {
+  const {x,z,t} = reference[i];
+  for (const when of [t+tide,t+tide+1]) {
+    for (const dx of [-1.2,-1,0,1,1.2]) for (const dz of [-.6,0,.6]) {
+      const expected = reference.some(h=>when-h.t<=tide && Math.hypot(h.x-(x+dx),h.z-(z+dz))<SPACING);
+      assert.equal(manyHoles.dug(x+dx,z+dz,when), expected);
+    }
+  }
+}
+assert.ok(manyHoles.dig(0,0,sand,1,tide+4000000));
+assert.equal(manyHoles.dug(SPACING,0,tide+4000000),false);
+
+// Water can cover the hands before the player's feet. A stale timer
+// may never dig remotely or finish another dig started after a move.
+let flooded = false, saves = 0;
+st.pos = {x:100,z:0};
+game.mudflat.at = (x,z) => z > .4 && flooded ? {...mud,dry:0} : mud;
+const trial = createClamDig({saved:{}, game:()=>game, key:{label:'Shift+F'}, save:()=>saves++});
+const initial = holes.length;
+flooded = true;
+assert.equal(trial.press(),false);
+flooded = false;
+function begin() {
+  assert.equal(trial.press(),true);
+  assert.ok(trial.busy);
+  return timers.at(-1)[0];
+}
+const rising = begin();
+flooded = true;
+rising();
+assert.equal(trial.busy,false);
+flooded = false;
+const moved = begin();
+st.pos.x += 40;
+moved();
+const driving = begin();
+st.mode = 'car';
+driving();
+st.mode = 'walk';
+const unloaded = begin();
+game.mudflat = {...game.mudflat};
+unloaded();
+const stale = begin();
+trial.check(st.pos.x,st.pos.z,Date.now(),true);
+const fresh = begin();
+stale();
+assert.ok(trial.busy);
+assert.equal(holes.length,initial);
+assert.equal(trial.clams.book.digs,0);
+assert.equal(saves,0);
+st.yaw = Math.PI;
+fresh();
+assert.deepEqual(holes.at(-1),[st.pos.x,.5]);
+assert.equal(saves,1);
+
 console.log('[OK] clam digging', share.join('/'), clams.met.join(' '));

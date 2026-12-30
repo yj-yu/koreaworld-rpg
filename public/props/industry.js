@@ -5,21 +5,21 @@
 //   탱크: 둥근 발자국(꼭짓점 10개 이상, 면적 중심에서 꼭짓점까지 최소/최대 ≥ 0.8, 면적/(π 최대²) ≥ 0.78, 지름 6 ~ 90m, 높이 35m 이하)이고
 //     k 6이거나, 같은 청크에 둥근 발자국이 3개 이상 서로 150m 안(탱크 단지). 덮개 = 흰 원통(반지름 = 최대 + 0.25, 땅 최저 − 0.3 ~ 워커 top + 0.08)이
 //     워커 벽(창문)과 지붕을 감쌈, 지붕 낮은 단(반지름 0.9배, 높이 0.5), 위쪽 회색 띠(보강 링)
-//   톱날 지붕: k 6, 꼭짓점 4개 직사각형(모서리 각 90 ± 6도), 용마루 없음(평지붕), 면적 1200㎡ 이상, 높이 5 ~ 20m. 긴 변 방향으로 약 9m마다 톱날
-//     (기운 판 + 세운 유리면, 높이 2.2m, 모두 같은 쪽), 둘레 0.4m 안쪽. 판 색 = 회청 또는 청록 칼라 강판(건물마다 해시)
+//   톱날 지붕: k 6, 꼭짓점 4개 직사각형(모서리 각 90 ± 6도), 용마루 없음(평지붕), 면적 1200㎡ 이상, 높이 5 ~ 20m. 북쪽에 가까운 축을 따라 채광창을 세우고 넓은 동은 통로로 구분. 아산 자동차 공장 두 박공에는 태양광 패널 추정.
 //   굴뚝: k 6, 면적 4000㎡ 이상 건물 중 해시 < 0.4, 가장 긴 변 가운데에서 바깥 7m(건물,차도 밖, 둘레 8점도). 높이 38 ~ 62m, 지름 3.2m 콘크리트,
 //     위 두 띠 빨강,흰(항공 표지). 청크마다 2개까지
 //   생략: 서울 청크(manifest에 있는 청크)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
 // 메시 2개(DC +2): 상자(톱날 판,유리, Lambert + instanceColor) 이름 industry, 원통(탱크,굴뚝) 이름 industry-round. 충돌체 없음
-// 실제 산업 단지(public/industry/places.js) 안에는 추정 굴뚝을 세우지 않음: 그 단지의 굴뚝은 public/industry가 자료 높이로 그림
+// 실제 산업 단지(public/industry/places.js) 안에는 추정 굴뚝을 세우지 않음: 그 단지의 굴뚝은 public/industry가 자료 높이로 그림. 발전소(public/powersites/places.js)도 같음
+import { hallRoof, asanRoof } from './hall-roof.js';
 import { inPlace } from '../industry/places.js';
+import { onStation } from '../powersites/places.js';
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, warm } = L;
   const { hypot: Mhypot, atan2: Matan2, min: Mmin, max: Mmax, abs: Mabs, round: Mround, PI } = Math;
   const lin = c => c.map(v => v ** 2.2);
   const TANK = lin([0.88, 0.88, 0.86]), TANK_R = lin([0.74, 0.75, 0.75]), RING = lin([0.55, 0.57, 0.58]);
-  const ROOF = [lin([0.5, 0.56, 0.62]), lin([0.36, 0.55, 0.56])], GLASS = lin([0.25, 0.31, 0.37]);
   const CONC = lin([0.62, 0.6, 0.57]), RED = lin([0.72, 0.16, 0.12]), WHITE = lin([0.92, 0.92, 0.9]);
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   const hs = (x, z, k) => { const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
@@ -80,19 +80,10 @@ export function make(L) {
       const P = b.pts, a = area(P), [cx, cz] = centroid(P), g = H(cx, cz), hh = b.top - g;
       const rc = !b.ridge && a >= 1200 && hh >= 5 && hh <= 20 && rectOf(P);
       if (rc) {
-        const { ux, uz, A } = rc, W = rc.B - 0.8, cnt = Mmax(2, Mround((A - 0.8) / 9)), p = (A - 0.8) / cnt, th = 2.2;
-        const yaw = Matan2(-uz, ux), sl = Mhypot(p, th), pz = Matan2(th, p), col = ROOF[hs(cx, cz, 3) < 0.5 ? 0 : 1];
-        for (let i = 0; i < cnt; i++) {
-          const u0 = -(A - 0.8) / 2 + i * p, um = u0 + p / 2, ue = u0 + p;
-          // 기운 판: u0 지붕 높이에서 ue 높이 th까지
-          out.push({ t: 0, x: rc.cx + ux * um, y: b.top + th / 2 + 0.02, z: rc.cz + uz * um, yaw, s: [sl, 0.14, W], col, pz });
-          // 세운 유리면
-          out.push({ t: 0, x: rc.cx + ux * (ue - 0.06), y: b.top + th / 2 + 0.02, z: rc.cz + uz * (ue - 0.06), yaw, s: [0.12, th, W], col: GLASS });
-          stat.teeth++;
-        }
+        stat.teeth += hallRoof(out, b, rc, hs(cx, cz, 3));
         stat.sheds++;
-      }
-      if (a < 4000 || chim >= 2 || hs(cx, cz, 7) >= 0.4 || inPlace(cx, cz)) continue;
+      } else if (b.ridge && a >= 20000 && P.length === 8) asanRoof(out, b, cx, cz);
+      if (a < 4000 || chim >= 2 || hs(cx, cz, 7) >= 0.4 || inPlace(cx, cz) || onStation(cx, cz)) continue;
       // 가장 긴 변 가운데에서 바깥 7m
       let best = -1, bi = 0;
       for (let i = 0; i < P.length; i += 2) { const j = (i + 2) % P.length, l = Mhypot(P[j] - P[i], P[j + 1] - P[i + 1]); if (l > best) { best = l; bi = i; } }
@@ -118,7 +109,7 @@ export function make(L) {
     cyl.name = 'industry-round'; cyl.count = 0; cyl.visible = false; cyl.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cyl.setColorAt(0, C.setRGB(1, 1, 1)); o.scene.add(cyl); warm?.(cyl);
     let all;
     const api = createStreetProps({
-      ...o, geometry: new THREE.BoxGeometry(1, 1, 1), material: new THREE.MeshLambertMaterial({ color: 0xffffff }), maxCount: MAX[0], radius: [700, 420], move: 60, target: 'coll', col: true,
+      ...o, geometry: new THREE.BoxGeometry(1, 1, 1), material: new THREE.MeshLambertMaterial({ color: 0xffffff }), compact: true, maxCount: MAX[0], radius: [700, 420], move: 60, target: 'coll', col: true,
       compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps(ctx) : []; }, write: () => {},
       onRebuild: placed => {
         const n = [0, 0];

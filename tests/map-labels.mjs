@@ -12,6 +12,19 @@ const { MAP_DATA } = await import('../public/journey/map-data.js');
 const { placeLabels, mapSvg, mapPaths, labelSize, PROV_EN, MIN_LABEL, LABEL_GAP, LABEL_SMALL, LABEL_BIG } = await import('../public/journey/progress-map-core.js');
 const { nx, ny } = MAP_DATA.grid;
 const v = (x, y) => { const i = Math.floor(x), j = Math.floor(y); return i < 0 || j < 0 || i >= nx || j >= ny || MAP_DATA.rows[j][i] === '.' ? -1 : MAP_DATA.rows[j].charCodeAt(i) - 97; };
+// Equal-depth cells on opposite islands tie on distance to the centre.
+// Resolve in row-major order even if the flood reached the other cell first.
+{
+  const islands = { grid: { nx: 7, ny: 3 }, rows: Array(3).fill('aaa.aaa'), provs: ['A'] };
+  const [label] = placeLabels(islands);
+  assert.deepEqual([label.ax, label.ay], [1.5, 1.5]);
+  const pair = { grid: { nx: 2, ny: 1 }, rows: ['ab'], provs: ['A', 'B'] };
+  const paths = mapPaths(pair);
+  assert.equal(paths.border, 'M1 0v1');
+  assert.equal(paths.coast, 'M0 0v1M0 0h1M1 0h1M2 0v1M0 1h1M1 1h1');
+  assert.deepEqual(paths.edge, ['M0 0v1M0 0h1M1 0v1M0 1h1', 'M1 0v1M1 0h1M2 0v1M1 1h1']);
+}
+
 const L = placeLabels(MAP_DATA);
 assert.equal(L.length, 17); assert.ok(L.every(Boolean));
 assert.deepEqual(L.map(l => l.name), MAP_DATA.provs);

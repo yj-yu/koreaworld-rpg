@@ -1,3 +1,4 @@
+import { fineHeight } from '../src/chunk-decode.js';
 // Keep distant silhouettes, local meshes and their collision volumes on
 // the same ground as the streamed tile. Re-run with --write after DEM
 // changes. Mesh offsets belong to the asset and are never added here.
@@ -6,7 +7,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { hasFixedGround } from '../src/landmarks/ground-reference.js';
 import { terrainTileCoords } from '../src/chunk-format.js';
 import { setHanRiverData } from '../src/hanriver.js';
-import { setCheonggyeData, cgcFloorAt } from '../src/cheonggyecheon.js';
+import { cgcFloorAt } from '../src/cheonggyecheon.js';
+import { loadStreams } from './lib/streams.mjs';
 import { decodeSurfaceTile, sampleTri } from '../src/streamer.js';
 
 const worldPath = 'public/data/world-static.json';
@@ -14,7 +16,7 @@ const world = JSON.parse(readFileSync(worldPath));
 const { meta } = JSON.parse(readFileSync('public/data/landmarks-meta.json'));
 const { origin, terrain } = JSON.parse(readFileSync('public/chunks/manifest.json'));
 setHanRiverData(JSON.parse(readFileSync('public/data/han-river.json')));
-setCheonggyeData(JSON.parse(readFileSync('public/data/cheonggyecheon.json')));
+loadStreams();
 
 const available = new Set(terrain.tiles),
   tiles = new Map();
@@ -38,7 +40,7 @@ for (const item of meta) {
   }
   const t = tiles.get(key);
   assert.ok(t && x >= t.x0 && z >= t.z0 && x < t.x0 + (t.n - 1) * t.cell && z < t.z0 + (t.n - 1) * t.cell, id);
-  const height = cgcFloorAt(x, z) ?? sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover);
+  const height = cgcFloorAt(x, z) ?? fineHeight(t,x,z) ?? sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover);
   assert.ok(Number.isFinite(height), id);
   const previous = world.landmarkDemY[id];
   // Keep sub-centimetre values when an asset was fitted at higher precision.

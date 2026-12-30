@@ -1,6 +1,7 @@
 // Road tunnels outside Seoul: the table, where the roads are cut, the floor, and the ride through the shared tunnel module.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { readPacks } from '../scripts/lib/regional-packs.mjs';
 import { boreAxis, project } from '../scripts/lib/bore-axis.mjs';
@@ -11,6 +12,27 @@ const { hypot, abs, max, min, floor } = Math;
 const file = p => fs.readFileSync(new URL('../' + p, import.meta.url));
 const bytes = file('public/data/korea-tunnels.bin'), list = decodeTunnels(bytes), index = tunnelIndex(list);
 const { origin: O, chunks } = JSON.parse(file('public/chunks/manifest.json'));
+
+// Negative cells, a single bore, parallel bores and a three-way overlap.
+// Adjacent cells must share the bore object (ground heights are filled in
+// later) without changing the order or membership of their own arrays.
+{
+  const roads = [
+    { P: [[-740, 50], [-250, 50], [250, 50], [750, 50]] },
+    { P: [[-240, 60], [260, 60]] },
+    { P: [[230, 70], [280, 70]] },
+    { P: [[230, 70 - 16384 * 500], [280, 70 - 16384 * 500]] }
+  ];
+  const grid = tunnelIndex(roads, 0);
+  assert.deepEqual(grid.at(-2, 0), [roads[0]]);
+  assert.deepEqual(grid.at(-1, 0), roads.slice(0, 2));
+  assert.deepEqual(grid.at(0, 0), roads.slice(0, 3));
+  assert.deepEqual(grid.at(0, -16384), [roads[3]]);
+  assert.deepEqual(grid.at(1, 0), [roads[0]]);
+  assert.equal(grid.at(-1, 0)[0], grid.at(0, 0)[0]);
+  assert.equal(grid.at(1, 0)[0], roads[0]);
+  assert.deepEqual(roads[0].D, [0, 490, 990, 1490]);
+}
 
 // ---- the table ----
 assert.deepEqual(Buffer.from(encodeTunnels(list)), Buffer.from(bytes), 'the codec reads back what it wrote');
@@ -68,7 +90,7 @@ assert.deepEqual(cutBores([{ ...road([80, 0, 200, 0]), flags: 51 }, { ...road([8
   'the last few metres of a bridge before a mouth lie on the ground, a real bridge stays');
 
 // The real tiles: the free flag pair is free, and almost all of every bore is found again on the roads of its chunks.
-const atlas = JSON.parse(file('public/data/korea-atlas.json')), packs = readPacks(new URL('../public/korea', import.meta.url).pathname, atlas.rTiles);
+const atlas = JSON.parse(file('public/data/korea-atlas.json')), packs = readPacks(fileURLToPath(new URL('../public/korea', import.meta.url)), atlas.rTiles);
 const got = new Float64Array(list.length);
 for (const { tx, tz, roads } of packs.values()) {
   assert.ok(!roads.some(r => isBored(r.fl)));

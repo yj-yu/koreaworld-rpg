@@ -1,0 +1,149 @@
+// Offline network audit. Treat each corridor as a set of potential stops,
+// not a promise that one actual departure calls at all of them.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { RAIL_DATA as data } from '../public/journey/rail-data.js';
+import { createRailCore, JUMP_M, STAMP_R } from '../public/journey/rail-core.js';
+import { regionalStops } from '../scripts/lib/rail-stations-regional.mjs';
+import { extraStops } from '../scripts/lib/rail-services.mjs';
+
+const root = new URL('../', import.meta.url);
+const O = JSON.parse(readFileSync(new URL('public/chunks/manifest.json', root))).origin;
+const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
+const signs = JSON.parse(readFileSync(new URL('public/data/small-stations.json', root))).s;
+const saved = {};
+const core = createRailCore(data, toXZ, saved);
+const stations = new Map(core.stations.map(s => [s.name, s]));
+const lines = new Map(core.lines.map(l => [l.name, l]));
+assert.equal(lines.size, data.lines.length, 'quiz choices and cards require unique labels');
+assert.equal(data.estimated, true);
+assert.ok(data.access > 0 && data.transfer > 0);
+const ids = new Set();
+for (const [name, la, lo, entity] of [...extraStops, ...regionalStops]) {
+  assert.match(entity, /^Q[1-9]\d*$/);
+  assert.ok(!ids.has(entity), entity + ' counted twice');
+  ids.add(entity);
+  assert.deepEqual(data.stations[stations.get(name).i], [name, la, lo]);
+}
+// Closely named stops can be kilometres apart or even in different provinces.
+for (const [a, b, minKm] of [
+  ['판교', '판교(서천)', 100], ['김천', '김천구미', 4],
+  ['문경', '점촌', 10], ['대구', '서대구', 3], ['천안아산', '천안', 2],
+]) {
+  const s = stations.get(a), t = stations.get(b);
+  assert.ok(Math.hypot(s.x - t.x, s.z - t.z) > minKm * 1000, a);
+}
+// Every stop must be collectable by itself, including in the sorted index's
+// first and last buckets. The first poll can arrive before the clock starts.
+for (const s of core.stations) {
+  assert.deepEqual(core.stamp(s.x, s.z, 0).stamped.map(t => t.name), [s.name]);
+  assert.equal(core.stamp(s.x, s.z).stamped.length, 0);
+}
+assert.equal(core.progress().got, stations.size);
+for (const s of core.stations) {
+  const fresh = createRailCore(data, toXZ, {});
+  // Probe away from the platform so this boundary tests only the travel pin.
+  const sign = signs.find(([name]) => name === s.name);
+  const away = sign && sign[2] > s.x ? -1 : 1;
+  assert.ok(!fresh.stamp(s.x + away * (STAMP_R + 1), s.z).stamped.includes(fresh.stations[s.i]));
+  assert.equal(fresh.stamp(s.x + away * (STAMP_R - 1), s.z).stamped[0]?.name, s.name);
+}
+
+// Independently enumerate lines reachable in one change. Compare with the
+// travel core for every station pair, including short hops and impossible trips.
+const reachable = new Map();
+for (const source of core.lines) {
+  const next = new Set();
+  for (const stop of source.st) for (const other of stop.lines) next.add(other);
+  reachable.set(source, next);
+}
+const ride = (a, b) => core.trip(a.x, a.z, b.x, b.z);
+function seconds(label, a, b) {
+  const l = lines.get(label);
+  assert.ok(l && l.st.includes(a) && l.st.includes(b) && a !== b, label);
+  return Math.abs(l.seconds[l.st.indexOf(a)] - l.seconds[l.st.indexOf(b)]);
+}
+// The graph anchor for transfers is not the SRT timing point. Estimate
+// both legs independently from the Korail sign, allowing for rounding.
+{
+  const jije = stations.get('평택지제');
+  const [, , x, z] = signs.find(([name]) => name === jije.name);
+  const { params } = JSON.parse(readFileSync(new URL('research/nationsim/data/regional_rail.json', root)));
+  const { speed_kmh, dwell_s } = params.kinds.ktx;
+  assert.ok(Math.hypot(jije.x - x, jije.z - z) < STAMP_R, 'Jije remains walkable');
+  assert.ok(jije.lines.length > 0);
+  for (const line of jije.lines) {
+    for (const name of ['동탄', '천안아산']) {
+      const neighbour = stations.get(name);
+      const [, lat, lon] = data.stations[neighbour.i];
+      const [tx, tz] = toXZ(lat, lon);
+      const expected = Math.hypot(tx - x, tz - z) * params.track_detour * 3.6 / speed_kmh + dwell_s;
+      assert.ok(Math.abs(seconds(line.name, jije, neighbour) - expected) < 2, line.name + ' ' + name);
+    }
+  }
+}
+let direct = 0, transfers = 0;
+for (const a of core.stations) for (const b of core.stations) {
+  const trip = ride(a, b);
+  const tooClose = Math.hypot(a.x - b.x, a.z - b.z) < JUMP_M;
+  const possible = a.lines.some(l => b.lines.some(r => reachable.get(l).has(r)));
+  if (tooClose || !possible) {
+    assert.equal(trip, null, a.name + ' -> ' + b.name);
+    continue;
+  }
+  assert.equal(trip.from, a.name);
+  assert.equal(trip.to, b.name);
+  let total = data.access;
+  if (a.lines.some(l => b.lines.includes(l))) {
+    assert.equal(trip.via, undefined, 'prefer a direct journey');
+    total += seconds(trip.line, a, b);
+    direct++;
+  } else {
+    const via = stations.get(trip.via);
+    assert.ok(via, 'must change at a named shared station');
+    total += seconds(trip.line, a, via) + data.transfer + seconds(trip.nextLine, via, b);
+    transfers++;
+  }
+  assert.equal(trip.min, Math.round(total / 60), 'charge one access and at most one transfer');
+  assert.equal(trip.min, ride(b, a).min, 'symmetric estimated journey');
+}
+assert.equal(ride(stations.get('문경'), stations.get('벌교')), null, 'multiple changes are not direct trips');
+assert.equal(ride(stations.get('보성'), stations.get('여천')).via, '순천');
+assert.equal(ride(stations.get('홍성'), stations.get('천안')).line, '장항선');
+assert.equal(ride(stations.get('문경'), stations.get('증평')).via, '충주');
+// Platform signs are separate physical targets, never extra stations.
+const halls = JSON.parse(readFileSync(new URL('public/props-ext/station-halls.json', root))).s;
+const platformCore = createRailCore(data, toXZ, {});
+let extraPlatforms = 0, matchedSigns = 0;
+for (const [name, , x, z, neighbours] of signs) {
+  const pin = stations.get(name);
+  if (!pin) continue;
+  // Check all station signs, including those already served by a baked exit.
+  matchedSigns++;
+  const gap = Math.hypot(x - pin.x, z - pin.z);
+  if (gap < STAMP_R) {
+    assert.deepEqual(platformCore.stamp(x, z, 42).stamped.map(s => s.name), [name]);
+    assert.deepEqual(platformCore.stamp(pin.x, pin.z).stamped, [], name);
+    continue;
+  }
+  extraPlatforms++;
+  assert.equal(signs.filter(row => row[0] === name).length, 1, name);
+  const adjacent = new Set(neighbours.map(i => signs[i][0]));
+  assert.ok(pin.lines.some(({ st }) => st.some((s, i) =>
+    adjacent.has(s.name) && Math.abs(i - st.indexOf(pin)) === 1)), name);
+  // A distant namesake alone is insufficient. Require a surveyed station hall.
+  if (gap > 600) assert.ok(halls.some(([n, hx, hz]) => n === name && Math.hypot(hx - x, hz - z) < 50), name);
+  const outerX = x + Math.sign(x - pin.x || 1) * STAMP_R;
+  assert.deepEqual(platformCore.stamp(outerX, z).stamped, [], name);
+  assert.deepEqual(platformCore.stamp(x, z, 42).stamped.map(s => s.name), [name]);
+  assert.equal(platformCore.saved[name], 42);
+  assert.deepEqual(platformCore.stamp(pin.x, pin.z).stamped, [], name);
+}
+assert.equal(extraPlatforms, 5);
+assert.equal(matchedSigns, 205);
+assert.deepEqual(platformCore.progress(), { got: matchedSigns, n: stations.size });
+
+const gzip = gzipSync(readFileSync(new URL('public/journey/rail-data.js', root))).length;
+assert.ok(gzip < 6 * 1024, 'keep the mobile rail payload within 6 KiB compressed');
+console.log('[PASS] rail network', stations.size, 'stops,', direct, 'direct,', transfers, 'one change, gzip', gzip);

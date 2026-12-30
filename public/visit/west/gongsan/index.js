@@ -1,5 +1,6 @@
 // Gongsanseong in Gongju: on the weekends of spring and autumn the guard of the old Baekje capital is changed before the west gate; in the cold months a cart
 // roasts the chestnuts Gongju is known for. The player beats the drum with the guards, has a picture taken with them, cuts and roasts a pan of chestnuts.
+import { visitor } from '../../../lib/visitor.js';
 import * as R from './rules.js';
 import { BOARDS, build, world } from './build.js';
 import { createPlace } from '../kit/place.js';
@@ -8,7 +9,10 @@ import { isRestDay } from '../../../lib/kr-holidays.js';
 const GATE = 'gongju-gongsanseong-geumseoru', ROBES = [0xa82a26, 0x27468a], { sin, cos, PI } = Math;
 
 export function create(K) {
-  let gate = null, spots = null, pan = null, told = '', part = null, clock = 0, beat = 0, bags = 0; const G = K.G, month = () => K.kst().getUTCMonth() + 1, winter = month() >= 11 && !R.ceremonyDay(date(), isRestDay()) || month() <= 2;
+  let gate = null, spots = null, pan = null, told = '', part = null, clock = 0, beat = 0, bags = 0;
+  const G = K.G, month = () => K.kst().getUTCMonth() + 1;
+  const cartSeason = () => month() <= 2 || month() >= 11 && !R.ceremonyDay(date(), isRestDay());
+  const winter = cartSeason();
   function date() { const d = K.kst(); return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() }; }
   const wet = () => ['rain', 'snow', 'storm'].includes(G().weather?.mode), now = () => (winter || !R.ceremonyDay(date(), isRestDay()) ? { part: null, t: 0 } : R.program(K.hour(), wet()));
 
@@ -25,8 +29,30 @@ export function create(K) {
     }
     if (part === 'show' && (beat -= dt) <= 0) { beat = 1.25; c.sounds.drum(spots.drum.x, spots.drum.z, .35); }
   }
-  const bang = c => c.acts.only(async () => { const q = spots.drum; if (!await c.acts.touch({ x: q.x, y: q.y + 1.05, z: q.z }, { hold: .1 })) return; for (const [i, t] of [0, .45, .9, 1.12, 1.34].entries()) setTimeout(() => c.sounds.drum(q.x, q.z, .5, i > 1 ? 1.12 : 1), t * 1000); await c.acts.wait(1.6); c.acts.done('drums', 30); K.say('둥, 둥, 둥둥둥. 교대를 알리는 북이에요'); });
-  const photo = (c, q) => c.acts.only(async () => { await c.acts.touch({ x: q.x, y: q.y + 1.2, z: q.z }, { name: 'v_sign', stand: { x: q.x + cos(q.yaw) * .8, z: q.z - sin(q.yaw) * .8 }, facing: q.yaw, hold: 1.4 }); globalThis.__koopSfx?.cue?.('shutter', .5); c.acts.done('photos', 40); K.say('찰칵. 수문병과 나란히 섰어요'); });
+  const bang = c => c.acts.only(async () => {
+    const q = spots.drum, current = visitor(K);
+    if (!await c.acts.touch({ x: q.x, y: q.y + 1.05, z: q.z }, { hold: .1 }) || !current()) return;
+    await new Promise(resolve => {
+      const timers = [];
+      const stop = () => {
+        for (const timer of timers) clearTimeout(timer);
+        K.signal.removeEventListener('abort', stop);
+        resolve();
+      };
+      K.signal.addEventListener('abort', stop, { once: true });
+      for (const [i, ms] of [0, 450, 900, 1120, 1340].entries()) {
+        timers.push(setTimeout(() => {
+          if (!current()) return stop();
+          c.sounds.drum(q.x, q.z, .5, i > 1 ? 1.12 : 1);
+        }, ms));
+      }
+      timers.push(setTimeout(stop, 1600));
+    });
+    if (!current()) return;
+    c.acts.done('drums', 30);
+    K.say('둥, 둥, 둥둥둥. 교대를 알리는 북이에요');
+  });
+  const photo = (c, q) => c.acts.only(async () => { if (!await c.acts.touch({ x: q.x, y: q.y + 1.2, z: q.z }, { name: 'v_sign', stand: { x: q.x + cos(q.yaw) * .8, z: q.z - sin(q.yaw) * .8 }, facing: q.yaw, hold: 1.4 })) return; globalThis.__koopSfx?.cue?.('shutter', .5); c.acts.done('photos', 40); K.say('찰칵. 수문병과 나란히 섰어요'); });
   function when() {
     if (R.ceremonyDay(date(), isRestDay())) { const next = R.STARTS.find(s => K.hour() < s + .42); K.say(wet() ? '비나 눈이 와서 오늘 교대식은 쉬어요' : next ? '오늘 교대식은 {h}시에 시작해요' : '오늘 교대식은 끝났어요', { h: next }); }
     else K.say(date().month > 10 || date().month < 5 ? '교대식은 4월 마지막 토요일에 다시 시작해요' : '교대식은 토요일, 일요일, 공휴일 11시, 13시, 15시에 해요');
@@ -49,7 +75,7 @@ export function create(K) {
   }
   function cart(c) { const on = R.cartOpen(month(), K.hour()), want = on ? 3 : 0; if (c.people.list.length === want) return; c.people.clear(); if (!on) return; const q = spots.seller, a = gate.ry; c.people.add({ id: 'gongsan-cart', x: q.x, z: q.z, yaw: a, age: 61, sex: '여자', task: 'prep', taskY: .95, col: 0x7a2f3a }); for (const i of [0, 1]) { const [x, z] = world(gate, 5.4 + i * .9, 21.9 + i * .3); c.people.add({ id: 'gongsan-g' + i, x, z, yaw: a - PI * .6, age: 30 + i * 4, sex: i ? '남자' : '여자' }); } }
 
-  return createPlace(K, 'gongsan', {
+  const visit = createPlace(K, 'gongsan', {
     boards: BOARDS, centre: () => [gate.x, gate.z], ready: () => !!(gate = G().landmarks?.entries?.find(e => e.id === GATE && Number.isFinite(e.y))),
     build(c) { spots = c.spots = build(c, gate, { winter }); c.winter = winter; },
     slow(c) { if (winter) cart(c); else guards(c); if (pan && c.acts.away(spots.pan, 4)) { pan = null; K.say('팬을 두고 가서 밤이 다 타 버렸어요'); } },
@@ -60,4 +86,6 @@ export function create(K) {
       acts.offer(out, x, z, 'drum', spots.drum, '🥁', part === 'show' ? '행진 북은 수문병이 쳐요' : '북 쳐 보기', part === 'show' ? () => {} : bang(c), { r: 1.9 }); if (part === 'photo') { const q = c.people.nearest(x, z, 2.2); if (q) acts.offer(out, x, z, 'photo', q, '📷', '수문병과 사진 찍기', photo(c, q), { r: 2.2 }); }
     },
   });
+  visit.needsRefresh = () => !visit.c.acts.busy && !pan && winter !== cartSeason();
+  return visit;
 }

@@ -56,8 +56,12 @@ if(isWalk>.5&&vRdUv.x< -8.){
   float ax=clamp(footprint.x*.5,.003,.14),az=footprint.y;
   // Neighbourhoods renew their pavements together, so one kind covers a few blocks.
   float kind=floor(trH(floor(vR01W.xz/430.)+vec2(6.,2.))*2.999);
-  vec2 slab=pavers(vec2(cw,cl),kind,footprint);
+  vec4 profile;
+  vec2 slab=pavers(vec2(cw,cl),kind,footprint,profile);
   float block=slab.x*(1.-.56*slab.y);
+  // Lighter worn edges give way to dirt at the bottom of the groove.
+  float bevel=profile.x;
+  block*=(1.+bevel*(.46-.63*slab.y))*(1.+.27*profile.y);
   if(uRoadAge>.5){
     vec2 at=vec2(cl,cw),ax2=uvDx.yx*.2,ay2=uvDy.yx*.2;
     vec3 dirt=surfaceRead(tRoadAge,at/7.3,ax2/7.3,ay2/7.3).rgb-.502;
@@ -94,6 +98,7 @@ if(isWalk>.5&&vRdUv.x< -8.){
   float isEdge=1.-S(.22-ax,.22+ax,cw);
   float isTac=1.-S(.15-ax,.15+ax,abs(cw-2.35));
   walkHeight=-.11*slab.y;
+  walkHeight-=bevel*(.078+.045*profile.y);
   if(cw<.32+ax||abs(cw-2.35)<.35+ax){
     // Estimate metre kerbs and 30 cm guidance tiles. Filter joints along
     // the street independently of the ribs across it at grazing angles.
@@ -337,7 +342,7 @@ if(uRoadAge>.5){
   col=mix(col,vec3(.021,.021,.022),.82*age.seam);
   col*=1.-.8*age.crack;
 }
-col*=(1.-.19*wt-.05*boxW)*(1.+stGrain*1.85)*(1.-stWear);\
+col*=(1.-.19*wt-.05*boxW)*(1.+stGrain*1.85*(1.-.85*uScans*stRoad))*(1.-stWear);\
 rdRough=clamp(.93-.15*wt-.03*boxW+(grit-.5)*.05-.34*age.seam,.55,.96);\
 rdAsp=1.;\
 rdWt=max(wt,boxW*.6);
@@ -502,23 +507,23 @@ if(uRoadAge>.5&&rdDet>=-.005){
   diffuseColor.rgb*=1.-.72*age.crack;
 }
 // Cycle path on a river bank (.25 more than a footpath, road-structs.js): dark asphalt, a yellow centre line in 3 m dashes and white lines
-// along both edges. Colours and widths follow the usual Han River cycle path, the dash is an estimate.
+// along both edges. Colours and widths follow the usual Han River cycle path, the dash is an estimate. Over .4: a one-way path, 2.1 m wide, without the centre line.
 if(rdDet>.25&&rdDet<.5){
   float across=abs(vRdUv.x)*5.,along=vRdUv.y*5.,soft=max(rdAx,.012),wear=.62+.3*S(.25,.6,mac)+.08*grit;
-  float centre=(1.-S(.05,.05+soft,across))*S(0.,.06,abs(fract(along/6.)-.5)-.25);
-  float rim=1.-S(.05,.05+soft,abs(across-1.36));
+  float centre=(1.-S(.05,.05+soft,across))*S(0.,.06,abs(fract(along/6.)-.5)-.25)*step(rdDet,.4);
+  float rim=1.-S(.05,.05+soft,abs(across-(rdDet>.4?.86:1.36)));
   float thin=min(1.,.1/soft);
   diffuseColor.rgb*=vec3(.8,.82,.85);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.41,.03),centre*wear*thin);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.56,.54),rim*wear*thin);
 }
-diffuseColor.rgb*=(1.+stGrain*1.85)*(1.-stWear);
+diffuseColor.rgb*=(1.+stGrain*1.85*(1.-.85*uScans*stRoad))*(1.-stWear);
 rdRough=.88+.06*(grit-.5);
 // Hillside alleys. Asphalt creeps on a steep grade and tyres slip on it, so Seoul's hill lanes are cast in concrete and stamped
 // with rings while it is still wet. Estimates (추정): no survey of alley surfacing is packed, so the rule is the plain narrow
 // road (class 5 and below or under 5 m, no lane paint) with a grade from 11 % (all concrete from 14 %); rings 9 cm across in
 // rows 12.5 cm apart, every other row shifted by half, a sawn joint every 3.6 m. Aged concrete reflects .20 to .30 of sunlight
-// (https://www.epa.gov/heatislands/using-cool-pavements-reduce-heat-islands). The grade is read off the drawn surface itself.
+// (https://www.epa.gov/heatislands/using-cool-pavements-reduce-heat-islands). Use the running grade of the strip (pavement.js).
 // Wider roads share this branch beyond the near tiles (900 m), so the concrete fades back before them (a limit, not a fact).
 // Snow in a lane without markings: the two wheel tracks are driven by many cars, none on the line of the last, so each track
 // swells and narrows along the road (rdFy) and its rims are ragged at the size of a stride (rdFz) instead of running ruled,
@@ -527,7 +532,7 @@ rdRough=.88+.06*(grit-.5);
 float rdFy=0.,rdFz=0.;
 if(uSnow>.001&&rdDet<=.005){rdFy=(trN(r03(vR01L.xz,.6,1024.)+4.3)-.5)*.3;rdFz=(trN(r03(vR01L.xz,3.1,1024.)+8.7)-.5)*.26*(1.-S(.03,.12,rdFw));}
 if(abs(rdDet)<.005){
-  vec3 fn=cross(dFdx(vR01L),dFdy(vR01L));
+  vec3 fn=vR01N;
   float ramp=S(.11,.14,length(fn.xz)/max(abs(fn.y),.0001))*(1.-S(600.,850.,length(vR01W-cameraPosition)));
   if(ramp>.001){
     vec2 rp=vec2(vRdUv.x*5.,mod(vRdUv.y*5.,4096.))*8.;
@@ -626,10 +631,12 @@ vec2 walkSlope=vec2(0.);
 vec2 sight=groundView(cameraPosition-vR01W,normalize(vR01N));
 float grainMix=uScans*stRoad*rdAsp*(1.-rdSn)*(1.-S(.023,.12,rdFw));
 if(grainMix>.001){
-  SurfaceSample aggregate=groundScan(vec2(0.),stPos*.25,stDx*.25,stDy*.25,sight,.72*(1.-rdPud));
+  // Finer aggregate. Match both gradients to the new repeat distance so
+  // that subpixel chips fade smoothly at a grazing angle.
+  SurfaceSample aggregate=groundScan(vec2(0.),stPos*.55,stDx*.55,stDy*.55,sight,.58*(1.-rdPud));
   float grit=dot(aggregate.tint,vec3(.25,.6,.15))-1.;
   roadScan=vec3(aggregate.slope,aggregate.rough-.35*grit)*grainMix;
-  diffuseColor.rgb*=mix(vec3(1.),clamp(aggregate.tint+.78*grit,.53,1.58),grainMix);
+  diffuseColor.rgb*=mix(vec3(1.),clamp(aggregate.tint-.12*grit,.68,1.36),grainMix);
 }
 // Concrete aggregate sits under the existing herringbone and tactile ribs.
 float poreMix=uScans*stPaved*(1.-rdSn)*(1.-.8*walkSeal)*(1.-S(.017,.085,rdFw));

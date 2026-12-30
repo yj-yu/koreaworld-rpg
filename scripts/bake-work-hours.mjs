@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { decodeTile, commuteSlots, sundayWorker, WEEKEND, LATE, NIGHT } from '../public/npc/population-clock.js';
+import { decodeTile, shortWalk, commuteSlots, sundayWorker, WEEKEND, LATE, NIGHT } from '../public/npc/population-clock.js';
 import { SEEKING } from '../public/lib/kr-occupation.js';
 import { occOf } from '../public/lib/kr-wage.js';
 
@@ -32,11 +32,17 @@ const unit = n => { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h = Math.imul
 
 export function weekendCodes(meta, codes, load) {
   const N = meta.count, out = new Uint8Array(3 * N), seen = new Uint8Array(N), n = { work: 0, sat: 0, sun: 0, late: 0, night: 0, walk: 0, farm: 0, by: {} }, crews = new Map();
+  const near = new Uint8Array(N);
   for (const key of meta.tiles) {
     const t = decodeTile(load(key), meta);
     for (let i = 0; i < t.id.length; i++) {
       const j = t.index[i], job = meta.job[t.job[i]];
-      if (seen[j]) continue;
+      const foot = +shortWalk(t, i, meta.job);
+      if (seen[j]) {
+        if (near[j] !== foot) throw Error('Walk differs between home and destination ' + j);
+        continue;
+      }
+      near[j] = foot;
       seen[j] = 1;
       const family = codes[N + j] & 63, own = codes[j] & 63, employed = t.work[i] && !SEEKING.test(job);
       const farms = employed && FARMER.test(job), weekend = employed && !farms && unit(t.id[i]) < weekendShare(job), role = farms ? 2 : weekend ? WEEKEND : employed ? 1 : t.school[i] ? 2 : 0;
@@ -66,16 +72,26 @@ export function weekendCodes(meta, codes, load) {
     crew.forEach((p, i) => { if (commuteSlots(p.v) === length[i]) return; const k = commuteSlots(p.v); (spare.get(k) || spare.set(k, []).get(k)).push(p.v); movers.push([p, length[i]]); });
     for (const [p, k] of movers) out[p.j] = (out[p.j] & 192) + spare.get(k).pop();
   }
-  return { codes: out, n };
+  const walks = [Array(768).fill(0), Array(768).fill(0)];
+  for (let j = 0; j < N; j++) if (near[j]) {
+    for (let k = 0; k < 2; k++) walks[k][out[k * N + j] + 256 * out[2 * N + j]]++;
+  }
+  return { codes: out, n, walks };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = new URL('../public/population-v1/', import.meta.url), file = new URL('clock.bin', dir);
   const load = k => { const b = gunzipSync(fs.readFileSync(new URL(k + '.bin', dir))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-  const old = new Uint8Array(load('clock')), { codes, n } = weekendCodes(JSON.parse(Buffer.from(load('index'))), old, load);
+  const old = new Uint8Array(load('clock')), meta = JSON.parse(Buffer.from(load('index')));
+  const { codes, n, walks } = weekendCodes(meta, old, load);
   console.log(`weekend work: ${n.work} employed, Saturday ${(100 * n.sat / n.work).toFixed(1)} %, Sunday ${(100 * n.sun / n.work).toFixed(1)} %`);
   console.log(`after 22:00: ${(100 * (n.late + n.night) / n.work).toFixed(1)} % (all night ${(100 * n.night / n.work).toFixed(1)} %)`, Object.entries(n.by).map(([g, [a, b]]) => `${g} ${(100 * b / a).toFixed(1)}`).join(', '));
   console.log(`morning walkers: ${n.walk}, farmers: ${n.farm}`);
-  if (process.argv.includes('--check')) process.exitCode = Buffer.compare(Buffer.from(old), Buffer.from(codes)) ? 1 : 0;
-  else fs.writeFileSync(file, gzipSync(codes, { level: 9 }));
+  const same = Buffer.from(old).equals(Buffer.from(codes));
+  const sameWalks = JSON.stringify(meta.walks) === JSON.stringify(walks);
+  if (process.argv.includes('--check')) process.exitCode = same && sameWalks ? 0 : 1;
+  else {
+    if (!same) fs.writeFileSync(file, gzipSync(codes, { level: 9 }));
+    if (!sameWalks) fs.writeFileSync(new URL('index.bin', dir), gzipSync(JSON.stringify({ ...meta, walks }), { level: 9 }));
+  }
 }

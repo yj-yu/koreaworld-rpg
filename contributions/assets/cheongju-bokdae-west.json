@@ -1,0 +1,19 @@
+{
+  "id": "cheongju-bokdae-west",
+  "kind": "landmark",
+  "name": "West apartment towers in Bokdae-dong, Cheongju (청주 복대동 서쪽 주거동)",
+  "files": [
+    "models/heroes/cheongju-bokdae-west.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4259167,
+    36.6436519
+  ],
+  "notes": "Original exterior by scripts/gen-cheongju-bokdae-west.mjs. Plans by OpenStreetMap contributors (ODbL). Placement of storeys, dimensions, facade and lighting estimated. See audit/regional-landmarks/cheongju-bokdae-west.md."
+}

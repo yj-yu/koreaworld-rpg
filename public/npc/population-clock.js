@@ -1,4 +1,5 @@
 import { SEEKING } from '../lib/kr-occupation.js';
+import { walkHours, WALK_SURE } from './commute-time.js';
 import { occOf } from '../lib/kr-wage.js';
 // Weekday and family-day codes per resident, shared activity lookup. A quarter hour
 // is one tick. Trips occupy the origin and destination halves of the trip.
@@ -21,6 +22,14 @@ const staySlots = (hour, v) => Math.round(39 - 1.5 * (hour - 7) + .8 * ((v >> 2)
 const share = (table, rank) => { for (const [x, n] of table) if ((rank -= n) < 0) return x; return table.at(-1)[0]; };
 const leaveHour = code => share(LEAVE_HOUR, (code * 37) & 63);
 export const commuteSlots = code => share(COMMUTE, (code * 45 + 11) & 63);
+// The door-to-door walk must fit one whole quarter hour, including the
+// street detour. These are the regional walk estimates, not measured routes.
+// Count only a real school or workplace, never the fallback at home.
+export function shortWalk(t, i, jobs) {
+  if (!t.school[i] && (!t.work[i] || t.work[i] === t.home[i] || SEEKING.test(jobs[t.job[i]]))) return false;
+  const km = Math.hypot(t.x[i] - t.dx[i], t.z[i] - t.dz[i]) / 1000;
+  return km <= WALK_SURE && walkHours(km) <= .25;
+}
 // 이동의 앞 절반은 떠나는 곳, 뒤 절반은 닿는 곳에 있다. 15분짜리 이동은 떠나는 곳에만 있다
 const travel = (from, slots, a, b) => slots > 1 ? [[from + ((slots + 1) >> 1), a], [from + slots, b]] : [[from + slots, a]];
 // 역할 부호: 0 동네, 1 평일에 일함, 2 학생, 3 주말에도 일함. 3은 토요일마다 일하고 SUNDAY 몫은 일요일과 공휴일에도 일한다.
@@ -50,18 +59,18 @@ const morningWalk = (code, v) => walker(code) && ((v * 27 + 5) & 63) < WALK_DAYS
 export const EAT_OUT = [.345, .14];
 export const lunchPlace = code => { const u = ((code * 27 + 9) & 63) / 64; return u < EAT_OUT[0] ? 0 : u < EAT_OUT[0] + EAT_OUT[1] ? 1 : 2; };
 const mealRows = (at, code) => [[[at, WORK], [at + 3, LUNCH]], [[at, WORK], [at + 1, LUNCH], [at + 2, CANTEEN]], [[at, WORK], [at + 2, CANTEEN]]][lunchPlace(code)];
-function shiftRows(code, day) {
-  const v = (code + day * 13) & 63, trip = commuteSlots(code), late = shiftOf(code) === LATE;
+function shiftRows(code, day, walk) {
+  const v = (code + day * 13) & 63, trip = walk ? 1 : commuteSlots(code), late = shiftOf(code) === LATE;
   const start = late ? 54 + v % 6 : 86 + v % 4, end = late ? 89 + (v >> 4) : start + 36;
   const rows = [[start - trip, HOME], ...travel(start - trip, trip, LEAVE, ARRIVE)];
   if (late) rows.push(...mealRows(71 + v % 5, code));
   return [...rows, [end, WORK], ...travel(end, trip, RETURN, BACK)];
 }
-function shiftDay(code, day, weekend, dow) {
+function shiftDay(code, day, weekend, dow, walk) {
   const v = (code + day * 13) & 63, known = Number.isInteger(dow), before = known ? (dow + 6) % 7 : undefined;
-  const today = works(code, weekend, dow) ? shiftRows(code, day) : [];
+  const today = works(code, weekend, dow) ? shiftRows(code, day, walk) : [];
   // 어제가 평일인 공휴일이었는지는 모른다: 요일로만 본다
-  const night = works(code, known ? before % 6 === 0 : weekend, before) ? shiftRows(code, day - 1).filter(([end]) => end > 96).map(([end, a]) => [end - 96, a]) : [];
+  const night = works(code, known ? before % 6 === 0 : weekend, before) ? shiftRows(code, day - 1, walk).filter(([end]) => end > 96).map(([end, a]) => [end - 96, a]) : [];
   const rows = [...night], next = today[0]?.[0] ?? 96, out = shiftOf(code) === LATE ? 40 + v % 6 : 64 + v % 6;
   if (v % 3 === 0 && out + 3 < next && out > (rows.at(-1)?.[0] ?? 0)) rows.push([out, HOME], [out + 3, OUT]);
   for (const [end, a] of today) { rows.push([Math.min(end, 96), a]); if (end >= 96) break; }
@@ -101,14 +110,16 @@ function sunday(v, walk) {
 }
 const dayOff = (code, v, walk, from, dow) => dow === 0 && believer(code) ? sunday(v, walk) : homeDay(v, walk, [WEEKEND_OUT.o1, WEEKEND_OUT.o2], from);
 // dow: 0 일요일 ~ 6 토요일. 없으면 평일은 일하는 날, 쉬는 날은 일요일로 본다
-export function schedule(code, day, weekend, vacation, dow) {
-  if (pupil(code) >= 0) return weekend ? dayOff(code, (code + day * 13) & 63, [], 28, dow) : pupilDay(code, day, vacation, dow);
+export function schedule(code, day, weekend, vacation, dow, onFoot = false) {
+  if (pupil(code) >= 0) return weekend ? dayOff(code, (code + day * 13) & 63, [], 28, dow) : pupilDay(code, day, vacation, dow, onFoot ? 1 : 2);
   if (farmer(code)) return farmDay(code, day, weekend, dow);
-  if (shiftOf(code) && !walker(code)) return shiftDay(code, day, weekend, dow);
+  if (shiftOf(code) && !walker(code)) return shiftDay(code, day, weekend, dow, onFoot);
   const work = works(code, weekend, dow), v = (code + day * 13) & 63;
   // w: 날마다 다른 0~63. v는 부호를 따라 고르게 늘어나 나서는 시(時)와 맞물리므로 따로 섞는다
-  const w = Math.imul((code & 63) + day * 64 + SALT, 0x9e3779b1) >>> 26, trip = commuteSlots(code), shift = v % 5;
-  const start = leaveHour(code) * 4 + w % 4 + trip;
+  const w = Math.imul((code & 63) + day * 64 + SALT, 0x9e3779b1) >>> 26, usual = commuteSlots(code), shift = v % 5;
+  // Keep the employer's hours. A shorter walk lets the resident leave
+  // later and get home earlier, without moving lunch or dismissal.
+  const start = leaveHour(code) * 4 + w % 4 + usual, trip = onFoot ? 1 : usual;
   const end = start + staySlots(leaveHour(code), w);
   const lunch = 47 + shift, home = end + trip;
   if (work) {
@@ -156,12 +167,12 @@ export const pupil = code => { const role = (code >> 6) & 3, shift = shiftOf(cod
 // [수업이 끝나는 칸의 처음, 폭], [학원에 들어가는 칸의 처음, 폭], 머무는 칸
 const PUPIL = [[52, 10, 60, 6, 8], [62, 4, 68, 6, 9], [66, 4, 74, 4, 10]];
 export const goesTo = (code, day, dow) => ((code * 37 + 5) & 63) < Math.round(ACADEMY_JOIN[pupil(code)] * 64) && ((Number.isInteger(dow) ? dow : day) + (code & 63)) % 5 !== 0;
-function pupilDay(code, day, vacation, dow) {
+function pupilDay(code, day, vacation, dow, trip) {
   const v = (code + day * 13) & 63, level = pupil(code), [e, ew, a, aw, stay] = PUPIL[level], rows = [], goes = goesTo(code, day, dow);
   const end = e + ((code & 63) * ew >> 6), start = 32 + v % 3;
   if (vacation) {
     if (!goes) return homeDay(v, [], WEEKDAY_OUT, 32);
-  } else rows.push([start - 2, HOME], ...travel(start - 2, 2, LEAVE, ARRIVE), [end, SCHOOL], ...travel(end, 2, RETURN, BACK));
+  } else rows.push([start - trip, HOME], ...travel(start - trip, trip, LEAVE, ARRIVE), [end, SCHOOL], ...travel(end, trip, RETURN, BACK));
   if (goes) {
     const from = vacation ? 40 + v % 16 : Math.max(end + 4, a + v % aw), till = from + stay + (v >> 4) % 2;
     rows.push([from - 1, HOME], [from, BACK], [till, ACADEMY], [till + 1, BACK]);
@@ -191,7 +202,7 @@ export function dayRows(steps) {
 // clock.bin: 40만 명의 평일 부호, 쉬는 날 부호, 근무 시간대. 셋째 줄이 없는 예전 파일은 모두 낮 근무로 읽는다
 // The built game reads only the head: how many people have each code (two rows of 768 u32, scripts/pack-chunks-v2.mjs). The codes of
 // the people near the player then come with their home tiles (put, codeBlock).
-export function clock(bytes) {
+export function clock(bytes, walks) {
   const total = 400000, CODES = 768, head = bytes.length === CODES * 8;
   if (!head && bytes.length !== 2 * total && bytes.length !== 3 * total) throw Error('Invalid census length');
   // A daily timeline is a pure function of its code. Precount once, then
@@ -210,7 +221,20 @@ export function clock(bytes) {
     if (rows?.length !== 3 * n) throw Error('Invalid census codes');
     for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) sets[k][index[i]] = rows[k * n + i] + 256 * rows[2 * n + i];
   }
-  const lookup = new Uint8Array(CODES);
+  // The optional index stores counts only. Both copies of the same
+  // household member derive their route from the same integer anchors.
+  // Only codes with a short walk get a second schedule.
+  const groups = [];
+  if (walks) {
+    for (let c = 0; c < CODES; c++) {
+      for (let k = 0; k < 2; k++) {
+        const n = walks[k]?.[c];
+        if (!Number.isInteger(n) || n < 0 || n > sizes[k][c]) throw Error('Invalid walk count');
+      }
+      if (walks[0][c] || walks[1][c]) groups.push(c);
+    }
+  }
+  const lookup = new Uint8Array(CODES * (walks ? 2 : 1));
   let prev, stats, plans, codes;
   function advance({ day, slot, weekend, vacation, dow }) {
     const key = [day,+weekend,+vacation,dow].join('/');
@@ -219,20 +243,30 @@ export function clock(bytes) {
     if (key !== prev) {
       codes = sets[index];
       plans = Array.from({ length: CODES }, (_, c) => schedule(c, day, weekend, vacation, dow));
+      for (const c of groups) plans[c + CODES] = schedule(c, day, weekend, vacation, dow, true);
     }
     const counts = new Uint32Array(actions.length);
-    for (let c = 0; c < plans.length; c++) {
+    for (let c = 0; c < CODES; c++) {
       const a = plans[c].find(([end]) => slot < end)[1];
       lookup[c] = a;
       counts[a] += sizes[index][c];
+    }
+    for (const c of groups) {
+      const n = walks[index][c];
+      const a = plans[c + CODES].find(([end]) => slot < end)[1];
+      lookup[c + CODES] = a;
+      counts[lookup[c]] -= n;
+      counts[a] += n;
     }
     prev = key;
     stats = { total, day, slot, weekend, vacation, home: counts[HOME], school: counts[SCHOOL]+counts[ACADEMY],
       work: counts[WORK]+counts[CANTEEN], outside: counts[OUT]+counts[LUNCH]+counts[WALK]+counts[WORSHIP], transit: counts[4]+counts[5]+counts[6]+counts[7] };
     return stats;
   }
-  const plan = index => dayRows(plans[codes[index]]);
-  return { head, put, stateAt: index => lookup[codes[index]], advance, plan, codesOf: index => sets.map(set => set[index]), get stats() { return stats; } };
+  const codeAt = (i, walk) => codes[i] + (walk && walks ? CODES : 0);
+  const stateAt = (i, walk) => lookup[codeAt(i, walk)];
+  const plan = (i, walk) => dayRows(plans[codeAt(i, walk)]);
+  return { head, put, stateAt, advance, plan, codesOf: index => sets.map(set => set[index]), get stats() { return stats; } };
 }
 
 // Codes of the people of 2 x 2 tiles in one file: u32 number of tiles, for each i32 x, z and u32 people, then the rows of put()
@@ -357,7 +391,14 @@ export function decodeTile(buf, meta) {
   const [index,id,x,z,dx,dz,household,spouse,mother,father,home,work] = Array.from({length:12}, () => get(Int32Array));
   const [job,dong,school,unit,...chars] = Array.from({length:8}, () => get(Uint16Array));
   const tile = { index,id,x,z,dx,dz,household,spouse,mother,father,home,work,job,dong,school,unit,chars,sexage:get(Uint8Array) };
-  return meta ? swapJobs(farm(fitJobs(tile, meta.job), meta), meta) : tile;
+  if (meta) {
+    swapJobs(farm(fitJobs(tile, meta.job), meta), meta);
+    if (meta.walks) {
+      tile.walk = new Uint8Array(n);
+      for (let i = 0; i < n; i++) tile.walk[i] = +shortWalk(tile, i, meta.job);
+    }
+  }
+  return tile;
 }
 
 export const tileKey = (x,z) => Math.floor(x/8)+'_'+Math.floor(z/8);
@@ -369,7 +410,7 @@ export function homeCell(p,toX,toZ) {
 export function localRows(tile, meta, sim, requested, result) {
   const t = tile;
   for (let i=0; i<t.id.length; i++) {
-    const a = sim.stateAt(t.index[i]);
+    const a = sim.stateAt(t.index[i], t.walk?.[i]);
     if (!visible[a] || (t.sexage[i]&127)<7) continue;
     const away = atDestination[a];
     const x = Math.floor((away?t.dx:t.x)[i]/500), z = Math.floor((away?t.dz:t.z)[i]/500);
@@ -382,15 +423,25 @@ export function localRows(tile, meta, sim, requested, result) {
 }
 
 // The player can be away, asleep or outside the street visibility cap.
-export function censusRow(t,meta,sim,i,a = sim.stateAt(t.index[i])) {
+export function censusRow(t,meta,sim,i,a = sim.stateAt(t.index[i], t.walk?.[i])) {
   const O = meta.origin, id = t.id[i];
   const point = (x,z,label) => ({ lat: O.lat-z/O.kz, lon: O.lon+x/O.kx, label });
   const dong = meta.dong[t.dong[i]], school = meta.school[t.school[i]], job = meta.job[t.job[i]];
   // 표본은 '전직 ..., 현재 구직중'인 사람에게도 직장을 적어 둔다. 다니는 직장이 아니므로 비운다(출근 부호는 clock.bin에서 뺐다)
   const work = SEEKING.test(job) ? 0 : t.work[i], [dx,dz] = !work && !t.school[i] ? [t.x[i],t.z[i]] : [t.dx[i],t.dz[i]];
+  // OUT is one clock code but dayRows can split it into a shop, cafe and
+  // park visit. Give new and returning walkers the same phase as their plan.
+  const plan = sim.plan(t.index[i], t.walk?.[i]);
+  let act = actions[a];
+  if (a === OUT) {
+    const hour = sim.stats?.slot / 4;
+    const phase = plan.find(r => r[0] <= hour && hour < r[1])?.[2];
+    if (LONG_OUT.includes(phase)) act = phase;
+  }
   return { id, age:t.sexage[i]&127, female:t.sexage[i]>127, job, school,
     name:String.fromCharCode(...t.chars.map(c => c[i]).filter(Boolean)), household:t.household[i],
+    ...(t.walk?.[i] && (a === LEAVE || a === RETURN) && (school || work) ? { commute: 'walk', walkTo: a === LEAVE ? [dx,dz] : [t.x[i],t.z[i]] } : {}),
     spouse:t.spouse[i], mother:t.mother[i], father:t.father[i], home:t.home[i], work,
-    unit:t.unit[i]>>3, members:t.unit[i]&7, act:actions[a], plan:sim.plan(t.index[i]), day:sim.stats?.day, rest:sim.stats?.weekend,
+    unit:t.unit[i]>>3, members:t.unit[i]&7, act, plan, day:sim.stats?.day, rest:sim.stats?.weekend,
     anchors:{ home:point(t.x[i],t.z[i],dong), work:point(dx,dz,meta.schoolName[t.school[i]] || (work?job:dong)) } };
 }

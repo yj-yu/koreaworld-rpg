@@ -12,7 +12,11 @@
 //   운동장 쪽 긴 변 가운데 옥상 − 1.6m에 둥근 시계(지름 1.7m, 벽 앞 0.12m, 10시 10분 고정)
 // 메시 2개(DC +2): 0 단위 상자(판,선,골대,조회대,게양대,외벽 판,창, Lambert + instanceColor), 1 시계(병합 지오메트리). 충돌체 없음(보행 통과)
 // 지방 국립대 캠퍼스 윤곽(public/props/campus-data.js, scripts/bake-regional-campuses.mjs) 안 동은 건너뜀: 대학 강의동,운동장은 public/props/regional-campuses.js 몫
+// 실측 운동장,트랙(public/grounds/pitches, OSM ODbL) 자리에는 추정 운동장을 놓지 않음: 학교 동 옆에 실제 운동장이 있으면 동 모습만 그림
+// 학교 터에 놓인 것(public/grounds/campuses: 화단, 자전거 거치대, 텃밭) 위에도 추정 운동장을 깔지 않음. 굽는 쪽은 같은 규칙으로 이 운동장 자리를 비워 둠(scripts/lib/grounds/campuses/yard.mjs)
 import { CAMPUSES } from './campus-data.js';
+import { TAKEN } from '../grounds/pitches/taken.js';
+import { campusRings } from '../grounds/campuses/real.js';
 // 캠퍼스 윤곽 상자(바깥 학교 운동장이 윤곽 안으로 들어가는지 빨리 거름)
 const CBOX = CAMPUSES.map(c => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i < c.poly.length; i += 2) { x0 = Math.min(x0, c.poly[i]); x1 = Math.max(x1, c.poly[i]); z0 = Math.min(z0, c.poly[i + 1]); z1 = Math.max(z1, c.poly[i + 1]); } return [x0, z0, x1, z1, c.poly]; });
 export function make(L) {
@@ -40,10 +44,22 @@ export function make(L) {
     const gb = Mmin(gs / n, H(sx / n, sz / n));
     return { n, ux, uz, a0, a1, w0, w1, len: a1 - a0, W: w1 - w0, g, gb, h: b.top - g, hb: b.top - gb };
   };
+  // 네 귀 고리 [x, z, ...] → 운동장 사각형(school-runs.js yardsFromMesh와 같은 꼴). 귀가 더 많으면(야구장) 앞 네 귀로 어림
+  const rectOf = P => {
+    const l = Mhypot(P[2] - P[0], P[3] - P[1]) || 1;
+    return { x: (P[0] + P[4]) / 2, z: (P[1] + P[5]) / 2, Lx: l, D: Mhypot(P[4] - P[2], P[5] - P[3]), ux: (P[2] - P[0]) / l, uz: (P[3] - P[1]) / l };
+  };
   // 반환 [{ t: 0 상자 / 1 시계, x, y(가운데), z, yaw, s, col }], yard: 운동장 사각형 기록(검사용)
-  function* placeSteps({ coll: own, bAt, rd, H }) {
+  function* placeSteps({ tx, tz, coll: own, bAt, rd, H, taken = [], formerBuildings = [] }) {
     const out = [], yards = [];
-    const inB = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
+    // A landmark removes its old collider. Keep that footprint in the
+    // field search for both the visible school and the parking planner.
+    let nearby;
+    const inB = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts)) || nearby.some(b => pip(x, z, b.pts));
+    const real = taken.map(ring => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i < ring.length; i += 2) { x0 = Mmin(x0, ring[i]); x1 = Mmax(x1, ring[i]); z0 = Mmin(z0, ring[i + 1]); z1 = Mmax(z1, ring[i + 1]); } return [x0, z0, x1, z1, ring]; });
+    const onReal = (x, z) => real.find(([x0, z0, x1, z1, ring]) => x > x0 && x < x1 && z > z0 && z < z1 && pip(x, z, ring));
+    // 코트 하나가 아니라 운동장으로 볼 크기
+    const isYard = ([x0, z0, x1, z1]) => (x1 - x0) * (z1 - z0) > 1500;
     let k = 0;
     for (const b of own) {
       if (++k % 16 === 0) yield;
@@ -53,8 +69,9 @@ export function make(L) {
       const am = (f.a0 + f.a1) / 2, wm = (f.w0 + f.w1) / 2, P = b.pts, n = f.n;
       const xz = (a, w) => [a * ux - w * uz, a * uz + w * ux];
       if (CAMPUSES.some(c => pip(...xz(am, wm), c.poly))) continue;
+      nearby ??= formerBuildings.filter(b => Mabs(b.tx - tx) <= 1 && Mabs(b.tz - tz) <= 1);
       // +w 방향 (−uz, ux)의 z 성분 = ux: 남쪽(+z) 먼저
-      let yd = null;
+      let yd = null, side = 0, ring = null;
       for (const sd of ux >= 0 ? [1, -1] : [-1, 1]) {
         for (const gap of [6, 10, 14, 18]) {
           for (const D of [40, 34, 28]) {
@@ -65,6 +82,7 @@ export function make(L) {
               const [x, z] = xz(am + p, qc + q);
               // 운동장 격자 점이 캠퍼스 윤곽 안이면 그 자리 안 씀
               if (inB(x, z) || rd(x, z, 1, 6) || CBOX.some(([x0, z0, x1, z1, P]) => x > x0 && x < x1 && z > z0 && z < z1 && pip(x, z, P))) { ok = false; break; }
+              const hit = onReal(x, z); if (hit) { if (isYard(hit) && !side) { side = sd; ring = hit[4]; } ok = false; break; }
               const y = H(x, z); lo = Mmin(lo, y); hi = Mmax(hi, y);
             }
             if (ok && hi - lo <= STEP && !yards.some(Y => Mhypot(Y.cx - xz(am, qc)[0], Y.cz - xz(am, qc)[1]) < (Y.Lx + Lx) / 2)) { yd = { sd, gap, D, Lx, qc, lo, hi }; break; }
@@ -73,8 +91,13 @@ export function make(L) {
         }
         if (yd) break;
       }
-      if (!yd) continue;
-      const { sd, D, Lx, qc, lo, hi } = yd, [cx, cz] = xz(am, qc), yawU = Matan2(-uz, ux), top = hi + 0.04;
+      if (side) yd = null;
+      if (!yd && !side) continue;
+      // 등하교 차(traffic-ext/school-runs.js)가 찾아올 실제 운동장: 그리지 않고 자리만 넘김
+      if (ring) out.push({ t: 2, yard: rectOf(ring) });
+      const sd = side || yd.sd, [cx, cz] = xz(am, side ? wm : yd.qc);
+      if (yd) {
+      const { D, Lx, qc, lo, hi } = yd, yawU = Matan2(-uz, ux), top = hi + 0.04;
       yards.push({ cx, cz, Lx, D, ux, uz, sd, b });
       // 운동장 좌표 (p: 동 축, q: 바깥 쪽 sd 방향) → 세계
       const Y = (p, q) => xz(am + p, qc + sd * q);
@@ -105,6 +128,7 @@ export function make(L) {
       const qs = -D / 2 + 2;
       box(0, qs, top + 0.6, [6, 1.2, 3], CONC);
       for (const p of [5, 6, 7]) box(p, qs - 0.5, top + 4, [0.12, 8, 0.12], POLE);
+      }
       // 학교 동 모습
       const wc = WALL[Mround(Mabs(cx * 0.37 + cz * 0.61)) % 3], rows = Mmax(2, Mround(h / 3.7)), fh = (h - 0.9) / rows;
       let s2 = 0;
@@ -142,23 +166,26 @@ export function make(L) {
   const unit = () => mergeParts([[new THREE.BoxGeometry(1, 1, 1), ONE]]);
   const MAX = [8000, 200];
   const create = o => {
+    const formerBuildings = (o.streamer?.yardClips || []).flatMap(c => c.blocks);
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
     const clock = new THREE.InstancedMesh(buildClock(), new THREE.MeshLambertMaterial({ vertexColors: true }), MAX[1]);
     clock.count = 0; clock.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.scene.add(clock); L.warm(clock);
     let all;
     const draw = placed => {
-      const n = [0, 0];
+      const n = [0, 0], real = new Map();
       for (const it of placed) {
+        if (it.t === 2) { real.set(Mround(it.yard.x) + ',' + Mround(it.yard.z), it.yard); continue; }
         if (n[it.t] >= MAX[it.t]) continue;
         const m = all[it.t], i = n[it.t]++;
         m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), S.set(...it.s)));
         if (!it.t) m.setColorAt(i, C.setRGB(...it.col));
       }
+      all[0].userData.realYards = [...real.values()];
       all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t) m.visible = n[t] > 0 || !m.frustumCulled; });
     };
     const api = createStreetProps({
       ...o, geometry: unit(), maxCount: MAX[0], radius: [600, 380], move: 60, target: 'coll', col: true,
-      compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps(ctx) : []; }, write: () => {}, onRebuild: draw,
+      compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, formerBuildings, taken: [...yield* TAKEN.round(ctx), ...yield* campusRings(ctx)] }) : []; }, write: () => {}, onRebuild: draw,
       onDispose: () => { o.scene.remove(clock); clock.dispose(); clock.geometry.dispose(); clock.material.dispose(); },
     });
     api.meshes = all = [api.mesh, clock];

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { paintedCrossings, keepCrossings, inMouth, crossingIndex, zebraLinks, crossingClear, crossingPace, onCrossing, fitsKerb, cutAtZebras } from '../public/npc/crosswalk.js';
+import { finish } from '../public/lib/tile-ready.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { signalPhaseState, signalFlash, SIGNAL_FLAG } from '../src/traffic/index.js';
 import { pedestrianFlow, pedestrianLink, pedestrianRoute, retracePark, passed } from '../public/npc/walking.js';
@@ -317,6 +318,48 @@ assert.equal(bars.length,2);
   const p=bars[0], at=(t,s)=>inMouth(bars.slice(0,1),p.x+t*p.ux-s*p.uz,p.z+t*p.uz+s*p.ux);
   assert.deepEqual([at(p.w+1.5,0),at(-p.w-1.5,0),at(p.w+4,0),at(p.w+1.5,p.depth/2+1)],[true,true,false,false]);
 }
+// A road has live pads, a discarded pad and a two-way street right at the
+// minimum width. A pause cannot expose one cache without the other.
+{
+  const road = structuredClone(mesh), a = road.detail.length;
+  road.pos.push(-6, 0, 0, 6, 0, 0, 6, 0, 4);
+  road.uv.push(-1, 0, 1, 0, 1, 4);
+  road.col.push(0, 0, 0, 0, 0, 0, 0, 0, 0);
+  road.detail.push(960, 960, 960);
+  road.idx.unshift(a, a+1, a+2);
+  for (const _ of keepCrossings(road)) {
+    assert.equal(road.bars, undefined);
+    assert.equal(road.mid, undefined);
+  }
+  assert.deepEqual(road.bars, bars);
+  assert.deepEqual(road.mid, new Float32Array([0, 0, 0, 2]));
+}
+// The worker and the sliced fallback must agree on both kinds of paint.
+// Include a two way street in the same pack as a retired crossing pad.
+{
+  const base = mesh.detail.length, transfers = [];
+  const road = {
+    idx: new Uint32Array([...mesh.idx, base, base+1, base+2, base+1, base+3, base+2]),
+    detail: new Float32Array([...mesh.detail, ...Array(4).fill(9*160)]),
+    col: new Float32Array([...mesh.col, ...Array(12).fill(0)]),
+    pos: new Float32Array([...mesh.pos, -9,0,0, 9,0,0, -9,0,20, 9,0,20]),
+    uv: new Float32Array([...mesh.uv, -1.8,0, 1.8,0, -1.8,4, 1.8,4]),
+  };
+  const fallback = { ...road };
+  exhaust(keepCrossings(fallback));
+  finish({ road, lod: 'mid' }, transfers);
+  assert.deepEqual(transfers, [road.mid.buffer]);
+  const copy = structuredClone(road, { transfer: transfers });
+  assert.equal(road.mid.byteLength, 0);
+  assert.equal(copy.mid.length, 8);
+  assert.equal(copy.bars.length, 2);
+  assert.deepEqual(copy.mid, fallback.mid);
+  assert.deepEqual(copy.bars, fallback.bars);
+  copy.col = null;
+  exhaust(keepCrossings(copy));
+  assert.deepEqual(exhaust(paintedCrossings(copy)), fallback.bars);
+  assert.deepEqual(copy.mid, fallback.mid);
+}
 // A wide step passes straight over a missing strip by the kerb.
 // Walkable detail alone includes stop bars and arrows. Check the
 // actual triangle intervals and the zebra UV boundary in either order.
@@ -618,4 +661,63 @@ console.log('[PASS] Live zebra, kerbs, height separation, vehicle gaps and cross
   const names = new Set(read('carjack/carjack.js').match(/\ba\._[a-z]\w*/gi));
   assert.ok(names.size > 8);
   for (const n of names) assert.ok(!new RegExp(`\\${n.slice(1)}\\b`).test(npc), `${n} is written by carjack.js and used in npc.js`);
+}
+
+// A walk starts on a validated sidewalk sample and retains its crossing.
+{
+  const { faceCommute, commuteTurn } = await import('../public/npc/walking.js');
+  const p = [20,10, 40,10, 80,10], ch = {p};
+  const actor = {ch,pts:p,vi:1,d:-1,x:54,z:10.5,activity:'commute_transit',npc:{walkTo:[480,12]}};
+  faceCommute(actor);
+  assert.deepEqual([actor.vi,actor.d,actor.x,actor.z],[2,1,54,10.5]);
+  assert.equal(actor.yaw,Math.PI/2);
+  faceCommute(actor);
+  assert.equal(actor.vi,2);
+  actor.npc.walkTo = [6,10];
+  faceCommute(actor);
+  assert.deepEqual([actor.vi,actor.d,actor.x,actor.z],[1,-1,54,10.5]);
+  assert.equal(actor.yaw,-Math.PI/2);
+  actor.x=40; actor.z=10;
+  const left=[{p:[-110,10, 40,10]},1];
+  const right=[{p:[40,10, 60,10]},0];
+  const cross=[{p:[40,19, 0,19]},0,1,[40,10,40,19]];
+  const ways=[right,cross,left];
+  assert.equal(commuteTurn(actor,ways,right),left,'long street towards home');
+  actor.npc.walkTo=[100,10];
+  assert.equal(commuteTurn(actor,ways,left),right,'towards school');
+  actor.npc.walkTo=[36,21];
+  assert.equal(commuteTurn(actor,ways,left),cross,'choose the existing kerb crossing');
+  assert.equal(commuteTurn(actor,[left],left),left,'do not invent a missing crossing');
+  assert.deepEqual(cross[3],[40,10,40,19]);
+  actor.activity='errand_shop';
+  assert.equal(commuteTurn(actor,ways,right),right,'an errand keeps its existing route');
+  actor.activity='commute_transit'; actor.npc.walkTo=undefined;
+  assert.equal(commuteTurn(actor,ways,right),right);
+}
+
+// A walker passing a stop keeps going, even if closer than a real rider.
+{
+  const { createBusRiders, createShelterWait, createMetroFlow } = await import('../public/npc/regional-crowd.js');
+  const { doorPoint } = await import('../public/traffic-ext/bus-doors.js');
+  const ctx = { px:0, pz:0, h:19.5, wkEnd:false, unseen:()=>false };
+  const walker = (x,z,commute) => ({ x,z,y:0,hs0:3,activity:'commute_transit',npc:{commute} });
+  const mouth = { x:0, z:0, yaw:0, mx:0, mz:-2.6, y:0 };
+  const school = walker(.1,0,'walk'), local = walker(.4,0);
+  createMetroFlow({rate:()=>[0,60]}).frame(1,0,[mouth],[school,local],ctx);
+  assert(!school._rd);
+  assert.equal(local._rd,5);
+  for (const seoul of [true,false]) {
+    const stop = {x:-3.4,z:4,tx:0,tz:1}, line = createShelterWait(null,{seoul});
+    const pupil = walker(-3.4,4.5,'walk'), here = walker(-3.4,15.5);
+    for (let i=0;i<70;i++) line.frame(.1,i/10,18,[stop],[],[pupil,here],ctx);
+    assert(!pupil.st && !pupil._rd);
+    assert.equal(here._rd,10);
+    const bus = {active:true,isBus:true,slot:2,len:11,spawnN:1,edge:{id:7,kr:!seoul},
+      doorAt:0,_dw:7,motion:[0,0,7,28,0,0,0,0,1]};
+    const [x,z] = doorPoint(bus,0,2.55);
+    const walking = walker(x,z,'walk'), ready = walker(x,z);
+    createBusRiders({seoul}).frame(.05,0,[bus],[walking,ready],ctx);
+    assert(!walking.st && !walking._rd);
+    assert.equal(ready._rd,1);
+  }
 }

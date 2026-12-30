@@ -26,7 +26,19 @@ for (const e of edges) {
     }
   }
 }
+// The returned find() used to retain the builder's id, point and ordering
+// buffers, more than doubling the size of the index on a trip through Seoul.
+(await import('node:v8')).setFlagsFromString('--expose_gc');
+const gc = (await import('node:vm')).runInNewContext('gc');
+gc(); gc();
+const before = process.memoryUsage().arrayBuffers;
 const grid = segmentCells(edges, size);
+gc(); gc();
+const retained = process.memoryUsage().arrayBuffers - before;
+// Each entry needs its edge and point, each square its row and start.
+// Leave room for the column index and unrelated small buffers.
+const limit = grid.edge.byteLength + grid.point.byteLength + 8 * squares.size + 32768;
+assert.ok(retained <= limit, `road index keeps ${retained} bytes, limit ${limit}`);
 const read = (x, z) => { const out = []; for (let k = grid.find(x, z), end = grid.end; k < end; k++) out.push(grid.edge[k] + ':' + grid.point[k]); return out; };
 for (const [k, list] of squares) assert.deepEqual(read(...k.split(',').map(Number)), list, 'square ' + k);
 let empty = 0;

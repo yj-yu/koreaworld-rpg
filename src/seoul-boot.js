@@ -1,4 +1,4 @@
-import { setPlateFinish } from './fleet/exterior.js';
+import { setPlateFinish } from './fleet/finish-values.js';
 import { startBuffer, startJson } from './steady-fetch.js';
 import { assetUrl, setStreamerShaders } from './streamer.js';
 import { decodeMapRoads, tileKeys, unpackChunkIndex } from './chunk-format.js';
@@ -23,7 +23,7 @@ export function loadSeoulBootData(boot) {
       setSeoulHeroLandmarks(j.heroLandmarks); setTodPresets(j.todPresets); setHanBridgeNames(j.hanBridgeNames);
     }),
     getJ(HAN_RIVER_URL).then(setHanRiverData),
-    getJ(assetUrl(CHEONGGYE_URL)).then(setCheonggyeData).catch(e => console.warn(e)),
+    Promise.all([getJ(assetUrl(CHEONGGYE_URL)), getJ(assetUrl('data/seongbukcheon.json'))]).then(d => setCheonggyeData(...d)).catch(e => console.warn(e)),
     getJ(SEOUL_DISTRICT_BOUNDARIES_URL).then(setSeoulDistrictBoundaries).catch(e => console.warn(e)),
   ]);
 }

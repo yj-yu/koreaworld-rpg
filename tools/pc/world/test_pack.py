@@ -88,6 +88,20 @@ class PackTests(unittest.TestCase):
                 self.assertEqual(headers["Cross-Origin-Resource-Policy"], "same-origin")
                 self.assertEqual(headers["X-Frame-Options"], "DENY")
                 self.assertEqual(fetch("/", 304, **{"If-None-Match": headers["ETag"]})[0], b"")
+                # A conditional 304 retains the previous document's connection policy.
+                # Changing the launcher mode must replace it in both directions.
+                offline = headers["ETag"]
+                asset = fetch("/models/bus.glb")[1]["ETag"]
+                host.offline = False
+                _, opened = fetch("/", **{"If-None-Match": offline})
+                self.assertIsNone(opened.get("Content-Security-Policy"))
+                self.assertNotEqual(opened["ETag"], offline)
+                fetch("/", 304, **{"If-None-Match": opened["ETag"]})
+                fetch("/models/bus.glb", 304, **{"If-None-Match": asset})
+                host.offline = True
+                _, closed = fetch("/", **{"If-None-Match": opened["ETag"]})
+                self.assertIn("default-src 'self'", closed["Content-Security-Policy"])
+                self.assertEqual(closed["ETag"], offline)
                 self.assertEqual(fetch("/assets/game.js", method="HEAD")[0], b"")
                 self.assertIn("javascript", fetch("/assets/game.js")[1]["Content-Type"])
                 self.assertEqual(fetch("/assets/empty")[0], b"")

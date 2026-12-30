@@ -16,6 +16,7 @@ import { bayLines, DOORS, DOORS_LIT } from './civic-fronts.js';
 import { wallReader } from './house-gates.js';
 import { clockHour } from '../props/shop-hours.js';
 import { behind, nurseriesNear } from './nursery-places.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 const { PI, sin, cos, abs, min, max, hypot, atan2, floor, ceil, round } = Math;
 const FAR = 170, FAR_LOW = 100, MID = 90, NEAR = 45, MAX = 2600, SLOPE = .75;
@@ -331,11 +332,11 @@ export function createNurseries({ THREE }, scene, relief) {
       if (changed || next !== key) { key = next; draw(P.x, P.z); }
     }
     stats.ms = max(stats.ms, performance.now() - t0);
-    if (job) raf = requestAnimationFrame(pump);
+    if (job) raf = nextTurn(pump);
   }
-  const timer = setInterval(() => { if (!raf && !dead) raf = requestAnimationFrame(pump); }, 500);
+  const timer = setInterval(() => { if (!raf && !dead) raf = nextTurn(pump); }, 500);
   return { dispose() {
-    dead = true; clearInterval(timer); cancelAnimationFrame(raf); made.clear();
+    dead = true; clearInterval(timer); dropTurn(raf); made.clear();
     const ex = G()?.streamer?.collider; if (ex) swapExtra(ex, colls, []); colls = [];
     if (pool) { pool.clear('nurseries'); pool.release(); pool = null; }
     delete globalThis.__nurseries;

@@ -11,7 +11,7 @@ const workerUrl = new URL('../../src/chunk-worker.js', import.meta.url);
 const chunksUrl = new URL('../../public/chunks/', import.meta.url);
 const defaultCacheDir = fileURLToPath(new URL('../../.cache/test-chunks/', import.meta.url));
 
-// Only the station module is part of the ordinary Near build. Message-supplied
+// Only the station and Han bridge modules are part of the ordinary Near build. Message-supplied
 // URLs bypass disk reuse below. Unknown dynamic dependencies must stay uncached.
 export function chunkSourceKey(read = url => readFileSync(url, 'utf8')) {
   const hash = createHash('sha256');
@@ -28,8 +28,10 @@ export function chunkSourceKey(read = url => readFileSync(url, 'utf8')) {
       checked = code.replaceAll('import(/* @vite-ignore */ m.sm)', '')
         .replaceAll('import(/* @vite-ignore */ m.walls)', '')
         .replace('m.also?.map(u => fetch(u))', '') // a browser only asks early for tables of m.sm
-        .replaceAll("import(/* @vite-ignore */ new URL('./station-spans.js', import.meta.url))", '');
+        .replaceAll("import(/* @vite-ignore */ new URL('./station-spans.js', import.meta.url))", '')
+        .replaceAll("import(/* @vite-ignore */ new URL('./survey-surface.js', import.meta.url))", '');
       visit(new URL('./station-spans.js', url));
+      visit(new URL('./survey-surface.js', url));
     }
     if (/\b(?:import|fetch)\s*\(/.test(checked)) throw new Error(`Untracked dynamic dependency: ${url.pathname}`);
     hash.update(url.href).update('\0').update(source).update('\0');

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import {waterSampler} from './lib/displayed-ground.mjs';
 import assert from 'node:assert/strict';
 import {decodeTerrainTile,quadFlip,decodeChunk} from '../src/chunk-format.js';
-import {buildTerrainTileMesh} from '../src/streamer.js';
+import {buildTerrainTileMesh,decodeSurfaceTile} from '../src/streamer.js';
 import {setHanRiverData} from '../src/hanriver.js';
 
 const write=process.argv.includes('--write');
@@ -54,10 +54,14 @@ function recordHeight(i,j,h) {
 for(const name of mft.terrain.tiles) {
   const [tx,tz]=name.split(',').map(Number);
   const buf=read('chunks/height_'+tx+'_'+tz+'.bin');
-  const {n,cover,heights:H}=decodeTerrainTile(buf,1);
+  const {n,cover,heights:H}=decodeTerrainTile(buf,1,null,true);
   assert.equal(n,105);
   if(!cover.includes(3))continue;
-  const {pos,idx,lake}=await buildTerrainTileMesh(buf,true,true);
+  // The correction table indexes only the 10 m mesh. Keep the surveyed
+  // edge elevations but do not substitute 1 m faces into its index array.
+  const coarse=decodeSurfaceTile(buf);
+  coarse.fine=undefined;
+  const {pos,idx,lake}=await buildTerrainTileMesh(buf,true,true,null,coarse);
   const water=new Float32Array(10201).fill(-Infinity);
   if(lake) {
     const p=lake.pos;

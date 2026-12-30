@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 // The villages of the country outside Seoul -> public/data/country/v_{gx}_{gz}.bin and index.json
 //   A village is a group of 8 to 220 low houses less than 48 m apart, outside towns. Houses and roads: the tiles the game draws (public/korea/m_*.bin, r_*.bin:
-//   V-World KOGL Type 1, Overture Maps and OpenStreetMap ODbL). Town names: public/data/kr-dong-points.json.
+//   V-World KOGL Type 1, Overture Maps and OpenStreetMap ODbL). Towns: kr-dong-points registry with SGIS boundary checks.
 //   ESTIMATED: which group is one village, where its entrance is (free ground at the widest road that leads in) and which free ground is the yard of a house.
 // Usage: node scripts/bake-villages.mjs [--check]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TILE, encodeVillages } from '../public/countryside/village-format.js';
+import { TILE, encodeVillages, decodeVillages } from '../public/countryside/village-format.js';
 import { housesOf } from './lib/country/houses.mjs';
 import { clusters } from './lib/country/clusters.mjs';
 import { gateOf, yardsOf } from './lib/country/places.mjs';
 import { createTowns } from './lib/country/towns.mjs';
+import { joinTownships } from './lib/country/village-membership.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'public/data/country');
@@ -65,8 +66,23 @@ export function bake(log = () => {}) {
     tiles: [...files.keys()].map(f => f.slice(2, -4)),
     towns: [...names.keys()],
   };
+  joinTownships(index, files);
+  index.overhang = index.tiles.map(key => overhang(files.get('v_' + key + '.bin')));
   files.set('index.json', Buffer.from(JSON.stringify(index) + '\n'));
   return files;
+}
+
+// How far a village can extend beyond each tile edge, in whole metres.
+// Use the packed centre and radius so rounding agrees with the game.
+export function overhang(bytes) {
+  const edge = [0, 0, 0, 0];
+  for (const { x, z, r } of decodeVillages(0, 0, bytes)) {
+    edge[0] = Math.max(edge[0], r - x);
+    edge[1] = Math.max(edge[1], r - z);
+    edge[2] = Math.max(edge[2], x + r - TILE);
+    edge[3] = Math.max(edge[3], z + r - TILE);
+  }
+  return edge.map(Math.ceil);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

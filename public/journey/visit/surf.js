@@ -6,6 +6,43 @@ import { sinkAt, dragAt, waveOf, crestAt, shoveAt, meet, surfReward, WAVE, WADE 
 const { sin, cos, hypot, min, max, PI, abs, exp } = Math;
 const HALF = 34, STEP = 2, ROW = [[-2.6, 0, 0], [-1.0, .45, .55], [-.25, .95, .95], [.15, 1, 1], [.55, .45, 1], [1.7, .06, .75], [3.2, .02, 0]];          // across the crest: metres to the beach, height, foam
 
+// One small tile follows the moving mesh. Broad gaps in the wash, torn
+// edges around each gap, then bubbles only visible within a few metres.
+function spray(THREE) {
+  const size = 128, field = new Float32Array(size*size);
+  let seed = 157;
+  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+  const ease = x => x*x*(3-2*x);
+  for (const [cells, weight] of [[8, .42], [24, .35], [55, .23]]) {
+    const grid = Float32Array.from({ length: cells*cells }, random);
+    for (let y = 0; y < size; y++) {
+      const v = y*cells/size, b = Math.floor(v), t = ease(v-b);
+      const y0 = b*cells, y1 = ((b+1)%cells)*cells;
+      for (let x = 0; x < size; x++) {
+        const u = x*cells/size, a = Math.floor(u), k = ease(u-a), r = (a+1)%cells;
+        const p = grid[y0+a]*(1-k) + grid[y0+r]*k;
+        const q = grid[y1+a]*(1-k) + grid[y1+r]*k;
+        field[y*size+x] += weight*abs(2*(p*(1-t) + q*t)-1);
+      }
+    }
+  }
+  const data = new Uint8Array(4*field.length);
+  for (let j = 0; j < field.length; j++) {
+    const grit = random(), f = field[j];
+    const bubbles = ease(max(0, min(1, (.60 - f - grit*.16)*3.4)));
+    const light = 164 + 54*bubbles + 37*grit;
+    data[j*4] = data[j*4+1] = data[j*4+2] = light;
+    data[j*4+3] = 16 + 239*bubbles;
+  }
+  const tex = new THREE.DataTexture(data, size, size);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createSurf(kit, site) {
   const { G, P, st } = kit, THREE = G.THREE; let shore = null, look = 0, t = 99, n = 0, wave = null, line = null, mesh = null, hitT = 9, hitH = 0, run = 0, best = kit.bestOf('surf:' + site.id), lx = P.x, lz = P.z, was = null, wet = 0, told = false, cold = false, d = -99, swim = null, mine = null, dead = false, vx = 0, over = 0;
   /** The way to the land and how far it is: d > 0 in the water */
@@ -30,9 +67,16 @@ export function createSurf(kit, site) {
     const cols = line.length, rows = ROW.length; if (!mesh) {
       const g = new THREE.BufferGeometry(), ix = []; for (let i = 0; i < cols - 1; i++) for (let j = 0; j < rows - 1; j++) { const a = i * rows + j; ix.push(a, a + rows, a + 1, a + 1, a + rows, a + rows + 1); }
       g.setIndex(ix); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cols * rows * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cols * rows * 4), 4));
-      mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: .35, side: THREE.FrontSide })); mesh.name = 'visit-surf'; mesh.frustumCulled = false; mesh.renderOrder = 2; G.scene.add(mesh);
+      // Skew the repeat across the crest so adjacent stretches sample
+      // different sections even when the player looks along the wave.
+      const uv = new THREE.BufferAttribute(new Float32Array(cols * rows * 2), 2);
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++)
+        uv.setXY(i * rows + j, i * STEP / 6, ROW[j][0] / 5 + i * .079);
+      g.setAttribute('uv', uv);
+      mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: spray(THREE), vertexColors: true, transparent: true, depthWrite: false, roughness: .65, side: THREE.FrontSide })); mesh.name = 'visit-surf'; mesh.frustumCulled = false; mesh.renderOrder = 2; G.scene.add(mesh);
     }
     mesh.visible = c != null; if (c == null) return; const p = mesh.geometry.attributes.position, q = mesh.geometry.attributes.color, grow = min(1, (WAVE.from - c) / 6), die = c < 1.2 ? max(.05, (c + 1.6) / 2.8) : 1, h = wave.h * grow * die, o = mesh.position; o.set(P.x, 0, P.z);
+    mesh.material.map.offset.set(n * .35, .09 * c);
     for (let i = 0; i < cols; i++) { const L = line[i]; for (let j = 0; j < rows; j++) {
       const k = i * rows + j, r = ROW[j]; if (!L) { const v = line.find(Boolean); p.setXYZ(k, (v?.x ?? P.x) - o.x, -50, (v?.z ?? P.z) - o.z); q.setXYZW(k, 1, 1, 1, 0); continue; }
       const f = c + L.late - r[0] * (.7 + .5 * (1 - die)), x = L.x - wave.nx * f, z = L.z - wave.nz * f, y = G.heightAt(x, z), ripple = .72 + .17 * sin(i * 1.9 + j * 2.3 + n) + .11 * sin(i * 3.7 - j * 1.1 + n * 2), foam = r[2] * (j === 2 ? .55 + .45 * min(1, (WAVE.from - c) / 11) : 1);
@@ -71,7 +115,7 @@ export function createSurf(kit, site) {
     },
     near(out) { if (shore && d > -14 && d <= 0 && !over && !wet) out.push({ kind: 'visit', x: P.x, z: P.z, d: 1, r: 2, low: 1, icon: '🌊', label: '바다로 걸어 들어가기', run: () => { const goal = 3.2; kit.say(byHand('🌊 파도가 오면 뛰어요(Space). 이어서 5번 넘으면 보상', '🌊 파도가 오면 점프 단추를 눌러요. 이어서 5번 넘으면 보상')); let left = 14; kit.hold(dt => { left -= dt; if (kit.moving() || left < 0 || !shore || d > goal) return false; const v = 1.3 * dragAt(waist()); kit.turn(Math.atan2(-shore.nx, -shore.nz), dt); P.x -= shore.nx * v * dt; P.z -= shore.nz * v * dt; d += v * dt; lx = P.x; lz = P.z; const g = G.surfaceAt(P.x, P.z, P.y, 1.2); if (Number.isFinite(g)) P.y = g; st.walkPhase += dt * v * 1.7; G.velVec.set(-shore.nx * v, 0, -shore.nz * v); return true; }); } }); },
     info: () => ({ d: +d.toFixed(2), sink: +(st.sink || 0).toFixed(2), t: +t.toFixed(1), run, over, crest: line && crestAt(t) }),
-    dispose() { dead = true; release(); st.sink = 0; if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); } },
+    dispose() { dead = true; release(); st.sink = 0; if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.map.dispose(); mesh.material.dispose(); } },
   };
   function release() { if (mine && st.swim === mine) st.swim = swim; mine = null; if (!st.bike && shore == null) { try { if (st.onWalk) st.onWalk = null; } catch {} } if (!shore) st.sink = 0; }
 }

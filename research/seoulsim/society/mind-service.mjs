@@ -22,6 +22,12 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MemoryStream } from './memory.mjs';
+import { observationKeys, observeVisit, readEncounter } from './shared-plans.mjs';
+import { citizen, readBonds, refreshBonds, saveBonds, validHour } from './shared-ties.mjs';
+import { considerWork, observeWork, packWorkChoice, readWorkChoice } from './shared-work.mjs';
+import { circleScore, meetNeighbors, readCircle } from './shared-circle.mjs';
+import { describe, interest } from '../../../public/npc/neighbor-voice.js';
+import { presentMoment, socialFacts } from './shared-voice.mjs';
 import { RuleBrain, brainFrom } from './llm.mjs';
 import {
   TOPIC_IDS,
@@ -194,7 +200,7 @@ const sanitizeProfile = raw => {
   if (!isPlainObj(raw)) return null;
   const out = {};
   for (const k of Object.keys(raw)) {
-    if (DANGEROUS_KEYS.has(k)) continue;
+    if (DANGEROUS_KEYS.has(k) || observationKeys.has(k)) continue;
     const v = raw[k];
     if (typeof v === 'string') out[k] = v.replace(AI_P, ',').slice(0, 120);
     else if (typeof v === 'number' && Number.isFinite(v)) {
@@ -325,6 +331,7 @@ export class MindService {
     this.worldBrief = null;
     this.briefState = { seenNews: new Set(), lastMacroStress: 0, lastBrief: null };
     this.socialRounds = 0;
+    this.sharedAt = 0; // absolute game hours from simulation ticks, never chat or wall time
     this.encounters = 0;
     this.encountersByLayer = Object.fromEntries(CONTACT_LAYERS.map(l => [l, 0]));
     this.lastRoundLayerCounts = Object.fromEntries(CONTACT_LAYERS.map(l => [l, 0]));
@@ -422,6 +429,12 @@ export class MindService {
     if (cog) out.cog = cog;
     const bh = serializeBehavioralHistory(m.behavioralHistory);
     if (bh) out.bh = bh;
+    // Keep only a timestamp across eviction, never the stop, job sample or coordinates.
+    if (validHour(m.observedAt)) out.observedAt = m.observedAt;
+    if (m.encounter) out.encounter = [m.encounter.peer, m.encounter.at, m.encounter.until];
+    if (m.bonds?.length) out.bonds = saveBonds(m);
+    if (m.workChoice) out.workChoice = packWorkChoice(m);
+    if (m.circle) out.circle = [m.circle.one, m.circle.two, m.circle.at];
     return out;
   }
   // promote (or touch) a mind; profile from the caller, the cold summary, or derived from the id
@@ -466,6 +479,10 @@ export class MindService {
       : { ...this.profileOf(id), ...(cleanProf || {}) };
     const c = this.cold.get(id);
     const ties = c && isPlainObj(c.ties) ? normalizeTies(c.ties) : {};
+    // Cold minds miss day briefs. Age their copies before deriving the
+    // psyche, without treating a promotion as a new stop observation.
+    const bonds = c?.bonds && readBonds(id, c.bonds);
+    if (bonds) refreshBonds({ bonds, ties }, this.sharedAt);
     const knownNews = c && Array.isArray(c.knownNews)
       ? c.knownNews
           .map(x => {
@@ -539,6 +556,11 @@ export class MindService {
     }
     if (c) {
       if (consumeCold) this.cold.delete(id);
+      if (citizen.test(id) && validHour(c.observedAt)) m.observedAt = c.observedAt;
+      if (c.encounter) m.encounter = readEncounter(id, c.encounter);
+      if (bonds?.length) m.bonds = bonds;
+      if (c.workChoice) m.workChoice = readWorkChoice(id, c.workChoice);
+      if (c.circle) m.circle = readCircle(id, c.circle);
       m.mood = cl(safeFiniteNum(c.mood, 0), -1, 1);
       let maxRestoredId = -1;
       if (Array.isArray(c.mem)) {
@@ -638,7 +660,16 @@ export class MindService {
     this.cold.set(id, this._serializeMind(m));
     while (this.cold.size > this.coldMax) this.cold.delete(this.cold.keys().next().value);
   }
+  // Social and visible-tile packets travel independently. Allow a recent
+  // observation of a *different* person, but never replace a later one for
+  // this person. Rejected packets must not rehydrate a cold mind.
+  _outdated(id, t) {
+    if (!citizen.test(id)) return false;
+    const prior = this.hot.get(id) ?? this.cold.get(id);
+    return !validHour(t) || t < prior?.observedAt || t + 10 / 60 < this.sharedAt;
+  }
   observe(id, t, text, kind = 'obs', who = [], importance = 3, profile) {
+    if (this._outdated(id, t)) return;
     const m = this.mind(id, profile);
     const cleanText = typeof text === 'string' ? text.replace(AI_P, ',').slice(0, 200) : '';
     const cleanT = safeFiniteNum(t, 0);
@@ -656,7 +687,9 @@ export class MindService {
     this.worldBrief = res.brief;
     this.behavioralEventsTotal += Math.max(0, Math.floor(safeFiniteNum(res.behavioralEventsAdded, 0)));
     const briefT = Number.isFinite(res.brief?.gameDay) ? res.brief.gameDay * 24 : 0;
+    this.sharedAt = Math.max(this.sharedAt, briefT);
     for (const m of this.hot.values()) {
+      refreshBonds(m, briefT);
       this._refreshPsyche(m);
       this._compactMind(m, briefT);
       arbitrateGoals(m, this.worldBrief);
@@ -675,9 +708,13 @@ export class MindService {
     }
     return res;
   }
-  socialTick(t = 0, opts = {}) {
+  // The optional research timer has no authority over game hours. Even
+  // running it before the first visit must not age shared memories.
+  socialTick(t = 0, opts = {}, researchTimer = false) {
     const o = isPlainObj(opts) ? opts : {};
     const cleanT = safeFiniteNum(t, 0);
+    const current = !researchTimer && validHour(cleanT) && cleanT >= this.sharedAt;
+    if (current) this.sharedAt = cleanT;
     const maxPairs = Math.max(0, Math.floor(safeFiniteNum(o.maxPairs, 128)));
     const eps = cl(safeFiniteNum(o.eps, 0.45), 0, 2);
     const seed = typeof o.seed === 'string' && o.seed.trim()
@@ -692,8 +729,17 @@ export class MindService {
       o.normsEnabled !== false &&
       o.enableNormDiffusion !== false &&
       this.ablation.dialogueOrNorms !== false;
+    let gatherings = 0, reunions = 0;
     const res = runSocialRound(this.hot, {
       t: cleanT,
+      allowShared: current,
+      circleScore: (a, b, t) => circleScore(this.hot, a, b, t, true),
+      onEncounter: (a, b, t) => {
+        considerWork(a, b, t);
+        const group = meetNeighbors(this.hot, a, b, t);
+        if (group) gatherings++;
+        if (group === 'reunion') reunions++;
+      },
       maxPairs,
       eps,
       seed,
@@ -703,6 +749,7 @@ export class MindService {
       normsEnabled,
     });
     for (const m of this.hot.values()) {
+      if (researchTimer && citizen.test(m.id)) continue;
       if (m.psyche) this._applyPsycheCalibration(m.psyche);
       this._compactMind(m, cleanT);
       if (normsEnabled) {
@@ -723,7 +770,7 @@ export class MindService {
       }
       this.lastRoundLayerCounts = nextLast;
     }
-    return { round: this.socialRounds, ...res };
+    return { round: this.socialRounds, ...res, ...(gatherings && { gatherings, reunions }) };
   }
   getGrounding(id, profile) {
     const m = this.mind(String(id), profile);
@@ -849,14 +896,24 @@ export class MindService {
   }
   // one tick for the active set: reflection when due, PIANO cognition step, then one thought each
   async tick(t, ids, profiles = {}) {
+    if (validHour(t) && ids.some(id => citizen.test(id))) this.sharedAt = Math.max(this.sharedAt, t);
     this.ticks++;
     const profMap = isPlainObj(profiles) ? profiles : {};
-    const ms = ids.map(id => this.mind(id, Object.hasOwn(profMap, id) ? profMap[id] : undefined));
+    const accepted = ids.filter(id => !this._outdated(id, t));
+    const ms = accepted.map(id => {
+      const p = Object.hasOwn(profMap, id) ? profMap[id] : undefined;
+      const m = this.mind(id, p);
+      observeVisit(m, p, t);
+      if (refreshBonds(m, t)) this._refreshPsyche(m);
+      observeWork(m, p, t);
+      return m;
+    });
     const wb = this.worldBrief;
     const wbCtx = briefSummary(wb);
     const briefKey = wb ? `|wb:${wb.gameDay}:${h32((wb.weather?.label || '') + ':' + (wb.topNewsKo || ''))}` : '';
     await Promise.all(ms.map(async m => {
       await this._stepMindReflection(m, t);
+      if (this._outdated(m.id, t)) return;
       const act = typeof m.p.activity === 'string' && Object.hasOwn(TH, m.p.activity) ? m.p.activity : pick(ACTS, h32(m.id + ':' + Math.floor(t)));
       const top = m.mem.retrieve(act + ' ' + (m.p.place || ''), t, 3), hb = h32(m.id + ':' + Math.floor(t));
       const ps = m.psyche;
@@ -872,6 +929,7 @@ export class MindService {
           normsEnabled: this.ablation.dialogueOrNorms,
         },
       );
+      if (this._outdated(m.id, t)) return;
       this.cognitiveTicks++;
       this.replanCountTotal += cogStep.replansAdded || 0;
       const bhStep = recordTickBehavioralEvents(m, wb, t, cogStep);
@@ -911,14 +969,21 @@ export class MindService {
         { role: 'system', content: 'You are a Korean city resident. Given your profile, what you are doing, psyche, role, goal, plan, expert grounding, world news and memories, write one short inner thought in casual Korean (max 30 characters). Use commas, never dashes. JSON {"thought":""}' },
         { role: 'user', content: `${m.p.name || ''}, ${m.p.age || ''}세 ${m.p.job || ''}. 지금 ${act} ${m.p.place || ''}.${extraCtx ? ' ' + extraCtx + '.' : ''} 기억: ${top.map(x => x.text).join(' / ')}` },
       ], fb, j => typeof j.thought === 'string' && j.thought.length > 0 && j.thought.length <= 60);
+      // A later observation may have finished while a model was answering.
+      if (this._outdated(m.id, t)) return;
       m.thought = (typeof out?.thought === 'string' ? out.thought : pick(TH[act], hb)).replace(AI_P, ','); m.last = t; this.thoughts++;
     }));
-    return this.snapshot(ids);
+    // Each returned ID acknowledges this observation to the bridge. A
+    // newer observation can supersede it while another mind is thinking.
+    return this.snapshot(accepted.filter(id => !this._outdated(id, t)));
   }
   // L3: a player talks to this person; the reply draws on retrieved memories, and both lines become memories
   async chat(id, t, text, profile) {
     const cleanInput = typeof text === 'string' ? text.replace(AI_P, ',') : '';
-    const m = this.mind(id, profile), top = m.mem.retrieve(cleanInput, t, 4), hb = h32(id + ':' + cleanInput);
+    const m = this.mind(id, this._outdated(id, t) ? undefined : profile);
+    const top = m.mem.retrieve(cleanInput, t, 4), hb = h32(id + ':' + cleanInput);
+    const topic = interest(cleanInput);
+    const perspective = topic && describe(socialFacts(m, this.sharedAt, this.hot), topic, !/[가-힣]/.test(cleanInput));
     m.mem.add(t, `플레이어가 "${cleanInput.slice(0, 80)}"라고 말했다`, 'chat', ['player'], 5);
     const knows = m.mem.items.some(x => x.who.includes('player') && x.t < t);
     const wb = this.worldBrief;
@@ -952,7 +1017,9 @@ export class MindService {
       }
       return { reply: base + extra };
     };
-    const out = await this.brain.ask('chat', `${id}:${t}:${h32(cleanInput)}${briefKey}`, [
+    // A question about an observed relationship can be answered locally,
+    // without disclosing a friend's identity to a model or guessing a job offer.
+    const out = perspective ? { reply: perspective } : await this.brain.ask('chat', `${id}:${t}:${h32(cleanInput)}${briefKey}`, [
       { role: 'system', content: `You are ${m.p.name || 'a resident'}, ${m.p.age || ''} year old ${m.p.job || ''} in Korea. Reply in natural polite Korean in one or two sentences, consistent with your memories, life story grounding, civic role, daily plan, psyche and current city context. Use commas, never dashes. JSON {"reply":""}` },
       { role: 'user', content: `${psCtx ? `마음: ${psCtx}\n` : ''}${cogCtx ? `인지: ${cogCtx}\n` : ''}${gCtx ? `성찰: ${gCtx}\n` : ''}${bCtx ? `신념: ${bCtx}\n` : ''}${wbCtx ? `세상: ${wbCtx}\n` : ''}기억: ${top.map(x => x.text).join(' / ') || '없음'}\n플레이어: ${cleanInput}` },
     ], fb, j => typeof j.reply === 'string' && j.reply.length > 0);
@@ -1281,8 +1348,10 @@ export class MindService {
       const m = this.hot.get(id);
       if (m) {
         const moodVal = +m.mood.toFixed(2);
+        const facts = socialFacts(m, this.sharedAt, this.hot);
         o[id] = {
-          thought: m.thought,
+          ...facts,
+          thought: presentMoment(facts) ?? m.thought,
           mood: moodVal === 0 ? 0 : moodVal,
           memories: m.mem.items.length,
           reflections: m.mem.reflections,
@@ -1355,7 +1424,16 @@ export class MindService {
     const abs = path.resolve(file);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     const tmp = `${abs}.tmp.${process.pid}.${Date.now()}`;
-    const lines = [...combined.entries()].map(([id, c]) => JSON.stringify([id, c])).join('\n');
+    // A round without observations can advance time too. Include the
+    // shared clock once, keeping the existing [id, summary] line format.
+    let clockSaved = false;
+    const lines = [...combined.entries()].map(([id, c]) => {
+      if (!clockSaved && citizen.test(id)) {
+        clockSaved = true;
+        return JSON.stringify([id, { ...c, sharedAt: this.sharedAt }]);
+      }
+      return JSON.stringify([id, c]);
+    }).join('\n');
     fs.writeFileSync(tmp, lines ? lines + '\n' : '', 'utf8');
     fs.renameSync(tmp, abs);
     this.checkpointCount++;
@@ -1374,6 +1452,11 @@ export class MindService {
         if (!Array.isArray(parsed) || parsed.length < 2) continue;
         const [id, c] = parsed;
         if (typeof id !== 'string' || !id || !c || typeof c !== 'object') continue;
+        if (citizen.test(id)) {
+          if (validHour(c.observedAt)) this.sharedAt = Math.max(this.sharedAt, c.observedAt);
+          if (validHour(c.sharedAt)) this.sharedAt = Math.max(this.sharedAt, c.sharedAt);
+          delete c.sharedAt;
+        }
         this.cold.set(id, c);
         loaded++;
         while (this.cold.size > this.coldMax) this.cold.delete(this.cold.keys().next().value);
@@ -1392,6 +1475,9 @@ export function defaultProfile(id) { const h = h32(String(id)); return { name: S
 // Minimal HTTP API around a MindService (no dependencies)
 export function serve(ms, port = 8787, opts = {}) {
   const stateFile = opts.stateFile || ms.stateFile || null;
+  if (opts.servedOnly && !['127.0.0.1','::1','localhost'].includes(opts.host)) {
+    throw new Error('Shared mind service requires loopback');
+  }
   const MAX_BODY_BYTES = 1024 * 1024;
   const PAYLOAD_TOO_LARGE = Symbol('payload_too_large');
   const body = req => new Promise(r => {
@@ -1428,6 +1514,9 @@ export function serve(ms, port = 8787, opts = {}) {
     const send = (code, o) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }); res.end(JSON.stringify(o)); };
     try {
       const u = new URL(req.url, 'http://x');
+      if (opts.servedOnly && ('origin' in req.headers || 'sec-fetch-site' in req.headers)) {
+        return send(403, { ok: false, error: 'use the world gateway' });
+      }
       if (req.method === 'OPTIONS') return send(204, {});
       if (req.method === 'GET' && u.pathname === '/healthz') return send(200, { ok: true, ...ms.stats() });
       if (req.method === 'GET' && u.pathname === '/stats') return send(200, ms.stats());
@@ -1685,7 +1774,7 @@ export function serve(ms, port = 8787, opts = {}) {
       send(404, { error: 'not found' });
     } catch (e) { send(500, { error: 'failed' }); }
   });
-  return new Promise(r => srv.listen(port, () => r(srv)));
+  return new Promise(r => srv.listen(port, opts.host, () => r(srv)));
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
@@ -1697,9 +1786,11 @@ if (isMain) {
   const loadFile = arg('--load', '') || stateFile;
   const checkpointEvery = Math.max(0, +arg('--checkpoint-every', 60) || 0);
   const socialEvery = Math.max(0, +arg('--social-every', 0) || 0);
+  const servedOnly = hasFlag('--served-only');
+  if (servedOnly && socialEvery) throw new Error('Shared encounters use the backbone clock');
   const ms = new MindService({ brain: new PooledBrain(brain, { concurrency: +arg('--concurrency', 64) }), hot: +arg('--hot', 20000), stateFile });
   if (loadFile) ms.load(loadFile);
-  const srv = await serve(ms, +arg('--port', 8787), { stateFile });
+  const srv = await serve(ms, +arg('--port', 8787), { stateFile, servedOnly, host: arg('--host', servedOnly ? '127.0.0.1' : undefined) });
   const timers = [];
   if (stateFile && checkpointEvery > 0) {
     const t = setInterval(() => { try { ms.save(stateFile); } catch {} }, checkpointEvery * 1000);
@@ -1709,7 +1800,7 @@ if (isMain) {
   if (socialEvery > 0) {
     const t = setInterval(() => {
       try {
-        if (ms.hot.size >= 2) ms.socialTick(Date.now() / 3600000);
+        if (ms.hot.size >= 2) ms.socialTick(Date.now() / 3600000, {}, true);
       } catch {}
     }, socialEvery * 1000);
     t.unref();

@@ -2,8 +2,10 @@
 // Message levels, the repeat and per-minute limits, the list of past messages and cards that fold after 3 s.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createMessages, folding, kindOf, steady, readMs, KEY, BUDGET, REPEAT, LEVELS, tuckIcon, plain, pieces, spokenOf } from '../public/ui/messages.js';
+import { createMessages, folding, kindOf, steady, readMs, KEY, BUDGET, REPEAT, LEVELS, plain, pieces, spokenOf } from '../public/ui/messages.js';
+import { tuckIcon, OF, SIDE, DRAW } from '../public/ui/line-icons.js';
 import { readLevel, sceneLevel } from '../public/journey/toast-level.js';
+import { PARCELS } from '../public/journey/errand-core.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; };
 let t = 1e6; const now = () => t, make = level => { const s = mem(); if (level) s.setItem(KEY, level); return createMessages({ store: s, now }); };
@@ -52,6 +54,11 @@ assert.equal(kindOf('⚡ 졸려요', 'info'), 'info');
 // 접힌 단추마다 제 그림이 있고, 이모지는 쓰지 않는다
 { const src = fs.readFileSync(new URL('../public/ui/messages.js', import.meta.url), 'utf8'), keys = ['info', ...[...src.match(/const FOLDS = \[([^\]]+)/)[1].matchAll(/'(\w+)'/g)].map(m => m[1])];
   assert.equal(new Set(keys.map(tuckIcon)).size, keys.length); for (const k of keys) assert.ok(!/\p{Extended_Pictographic}/u.test(decodeURIComponent(tuckIcon(k)))); }
+// 놀이 카드의 글에 쓰는 그림 글자는 모두 선 그림이 있다 (새 놀이를 넣을 때 ui/line-icons.js에 함께 그린다)
+{ const lines = ['city-discovery.js', 'clam-card.js'].flatMap(f => fs.readFileSync(new URL('../public/journey/' + f, import.meta.url), 'utf8').split('\n')), from = lines.findIndex(l => l.includes("skBox.id = 'journey-skip'")), to = lines.findIndex(l => l.includes('function echoCard()'));
+  assert.ok(from > 0 && to > from); const html = [...lines.slice(from, to), ...lines.slice(lines.findIndex(l => l.startsWith('// What the fishing card says')))].filter(l => /<(b|div|small|button)\b/.test(l) && !/toast\?*\.*\(|Card\(|title:|desc|✅|cities\(|\? '🏆'/.test(l)).join('\n').replace(/\/\/ .*/g, '');
+  const used = [...new Set(html.match(/\p{Extended_Pictographic}/gu))]; used.push(...PARCELS.map(p => p.icon)); assert.ok(used.length > 25, String(used.length));
+  for (const e of used) assert.ok(OF[e.replace('\uFE0F', '')] || SIDE[e], `no line icon for ${e}`); for (const k of Object.values(OF)) assert.ok(DRAW[k], k); }
 // 위쪽 한 줄: 이모지 없이, ★과 숫자는 남기고, 긴 글은 마디로 나눠도 낱말이 빠지지 않는다
 { assert.equal(plain('🚨 경찰을 따돌렸습니다! 최고 ★3, +50,000원'), '경찰을 따돌렸습니다! 최고 ★3, +50,000원'); assert.equal(plain('집에 갔어요 (🚇 30분) ⚠️ 1️⃣'), '집에 갔어요 (30분)'); assert.equal(plain('☂ 비 🇰🇷'), '비');
   const long = '🔥 엔진에서 불이 났습니다. 지금 바로 차에서 내려 멀리 떨어지세요, 곧 폭발할 수 있습니다', fits = s => s.length <= 20, rows = pieces(plain(long), fits), words = s => s.replace(/[.,]/g, '').split(' ').filter(Boolean);

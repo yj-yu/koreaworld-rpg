@@ -9,6 +9,7 @@
 // itself until the next batch is ready, and one that turns transparent takes its parts back.
 // globalThis.__koopBlocks.enabled = false gives every part back, to compare pictures.
 import { probe } from './block-watch.js';
+import { PART, places, seen as shows, split } from './block-parts.js';
 export { probe };
 
 export const HIDDEN = 27;
@@ -120,6 +121,8 @@ export function createBlockDraw({ THREE, scene, renderer }) {
   if (!props?.get || !renderer.copyTextureToTexture || !renderer.extensions?.has?.('WEBGL_multi_draw')) return null;
   const C = THREE.ShaderChunk, probes = new WeakMap(), origin = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), back = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), eye = new THREE.Vector3();
+  const sides = new Float64Array(24);
+  let whole = false; // draw blocks whole, to compare pictures
   let pages = [], sheets = null, pending = null, job = null, seen = '', since = 0, dead = false, enabled = true;
 
   const read = m => {
@@ -300,14 +303,20 @@ export function createBlockDraw({ THREE, scene, renderer }) {
           yield* fill(array, e.base, wide, src);
         }
       }
-      for (const e of items) { yield* numbers([e.mesh]); yield* join(index, e.first, e.mesh.geometry.index.array, e.count, e.base); }
+      const at = g.attributes.position, unit = own.map(o => o.matrixWorld.getMaxScaleOnAxis());
+      let total = 0;
+      for (const [k, e] of items.entries()) {
+        yield* numbers([e.mesh]); yield* join(index, e.first, e.mesh.geometry.index.array, e.count, e.base);
+        if (!at.normalized && e.count > 15000) e.parts = yield* split(index, e.first, e.count, at.array, at.itemSize, unit[k]);
+        total += e.parts ? e.parts.least.length : 1;
+      }
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3000); // each part is tested by itself
       // Free the copies in main memory once they are on the graphics chip. aSoil stays: it is measured later, block by block.
       for (const [k, a] of [...Object.entries(g.attributes), ['', g.index]]) if (k !== 'aSoil') a.onUpload(uploaded);
       const n = Math.ceil(items.length / 16) * 16, blank = new THREE.DataTexture(new Uint8Array(4), 1, 1), blank1 = new THREE.DataTexture(new Uint8Array(4), 1, 1);
       blank1.channel = 1;
       Object.assign(page, { blank, blank1, parts: new Float32Array(n * 4), suns: new Float32Array(n), uvs: new Float32Array(n * 4), uvs1: new Float32Array(n * 4),
-        places: new THREE.DataTexture(new Float32Array(4 * n * 4 * 4), 16, n, 1023, 1015), order: new THREE.DataTexture(new Uint32Array(n), n, 1, 1029, 1014), live: false, wide: index.BYTES_PER_ELEMENT });
+        places: new THREE.DataTexture(new Float32Array(4 * n * 4 * 4), 16, n, 1023, 1015), order: new THREE.DataTexture(new Uint32Array(total), total, 1, 1029, 1014), live: false, wide: index.BYTES_PER_ELEMENT });
       page.order.needsUpdate = true; // a first picture with only part 0 in view changes nothing in it, and it would never have been sent
       // 16 texels wide: four parts in a row, more rows than needed
       // Both go up at once: with only part 0 in view the order never changes, and an unsent table draws nothing.
@@ -325,7 +334,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       const mesh = page.mesh = Object.assign(new THREE.Mesh(g, look.m), {
         name: 'gangnam-blocks-' + kind, isBatchedMesh: true, frustumCulled: false, receiveShadow: true, castShadow: false,
         _matricesTexture: page.places, _indirectTexture: page.order, _colorsTexture: null,
-        _multiDrawStarts: new Int32Array(n), _multiDrawCounts: new Int32Array(n), _multiDrawCount: 0, raycast() {},
+        _multiDrawStarts: new Int32Array(total), _multiDrawCounts: new Int32Array(total), _multiDrawCount: 0, raycast() {},
         onBeforeRender: (r, s, camera) => draw(page, r, camera),
       });
       mesh.position.copy(home); mesh.updateMatrixWorld();
@@ -352,6 +361,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
         if (w[13] !== e.place[13] || w[12] !== e.place[12] || w[14] !== e.place[14] || w[0] !== e.place[0]) {
           e.place.set(w); e.ball.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
           back.copy(mesh.matrixWorld).invert(); m4.multiplyMatrices(back, o.matrixWorld).toArray(page.places.image.data, e.i * 16); moved = true;
+          if (e.parts) { e.around = places(e.parts, w); e.back = m4.copy(o.matrixWorld).invert().toArray(); }
         }
         if (!frustum.intersectsSphere(e.ball) || r.occluded?.(o, camera)) continue;
         e.d = e.ball.center.distanceTo(eye) - e.ball.radius;
@@ -359,12 +369,30 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       }
       if (moved) page.places.needsUpdate = true;
       queue.sort((a, b) => a.d - b.d); // near ones first: what they cover is not shaded again
-      const ids = page.order.image.data;
-      let changed = false;
+      const ids = page.order.image.data, sky = camera.userData?.main && globalThis.__koopHorizon;
+      let changed = false, ex = 0, ey = 0, ez = 0;
       for (const e of queue) {
         if (e.d === Infinity) break;
-        if (ids[n] !== e.i) { ids[n] = e.i; changed = true; }
-        mesh._multiDrawStarts[n] = e.first * page.wide; mesh._multiDrawCounts[n++] = e.count;
+        const all = !e.parts || whole;
+        if (!all) {
+          // Seen from the block, where its corners are plain numbers: the planes of the picture and the eye, moved into it.
+          const w = e.place, b = e.back;
+          for (let k = 0; k < 6; k++) {
+            const { normal: { x, y, z }, constant } = frustum.planes[k];
+            for (let c = 0; c < 4; c++) sides[k * 4 + c] = x * w[c * 4] + y * w[c * 4 + 1] + z * w[c * 4 + 2] + (c === 3 ? constant : 0);
+          }
+          ex = b[0] * eye.x + b[4] * eye.y + b[8] * eye.z + b[12]; ey = b[1] * eye.x + b[5] * eye.y + b[9] * eye.z + b[13]; ez = b[2] * eye.x + b[6] * eye.y + b[10] * eye.z + b[14];
+        }
+        for (let i = 0, end = -1, L = e.parts?.list, last = all ? 1 : e.parts.least.length; i < last; i++) {
+          if (!all && !shows(e.parts, i, sides, ex, ey, ez) || !all && sky?.run(e.around, i * 8)) continue;
+          const first = all ? e.first : L[i * PART], count = all ? e.count : L[i * PART + 1];
+          if (first === end) mesh._multiDrawCounts[n - 1] += count;
+          else {
+            if (ids[n] !== e.i) { ids[n] = e.i; changed = true; }
+            mesh._multiDrawStarts[n] = first * page.wide; mesh._multiDrawCounts[n++] = count;
+          }
+          end = first + count;
+        }
       }
       if (changed) page.order.needsUpdate = true;
     }
@@ -469,7 +497,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
   const lost = () => reset();
   renderer.domElement.addEventListener?.('webglcontextrestored', lost);
   const api = globalThis.__koopBlocks = {
-    tick, get pages() { return pages; }, get busy() { return !!job; },
+    tick, get pages() { return pages; }, set whole(on) { whole = !!on; }, get busy() { return !!job; },
     get enabled() { return enabled; }, set enabled(on) { enabled = !!on; if (!on) for (const p of pages) { p.live = false; for (const e of p.items) give(e, false); } else for (const p of pages) { p.live = true; for (const e of p.items) give(e, p.ready.includes(e) && fits(e.mesh)); } },
     dispose() {
       if (dead) return;

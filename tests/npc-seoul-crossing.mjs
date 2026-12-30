@@ -916,6 +916,8 @@ if(hongdae){
   // A public break at Hongdae Entrance. This crosses the census quarter
   // and the regular half-hour, so it works with or without a worker.
   const id='042ad273b6ee446287ad8ecc7cf8c267';
+  const signals=[];
+  globalThis.__game.nationsim={observe:(...args)=>signals.push(args)};
   setupClock.mock.restore();
   startButton.dispatchEvent(new Event('click'));
   await import('../public/npc/npc-ui.js'); // loaded asynchronously by the manager
@@ -980,7 +982,10 @@ if(hongdae){
     await new Promise(resolve=>setImmediate(resolve));
     peak=Math.max(peak,Math.abs(yaw-a.yaw));
     if(a.wv>0 && !hand) wave++;
-    if(Math.abs(a.hdY)>.3 && a.meetTurn?.arc>1) leads=true;
+    // A near half-turn can go either way. Look in its direction while
+    // the feet are still planted, before the body catches up.
+    const arc=a.meetTurn?.arc;
+    if(Math.abs(a.hdY)>.3 && Math.abs(arc)>1 && a.hdY*arc>0 && Math.abs(a.yaw-yaw)<1e-6) leads=true;
     assert.ok(visit.here() && Math.hypot(x-a.x,z-a.z)<.1 && !a._crossWalk);
   }
   const gap=Math.atan2(st.pos.x-a.x,st.pos.z-a.z)-a.yaw;
@@ -1011,6 +1016,7 @@ if(hongdae){
   assert.equal(npc.nearest?.npc.uuid,guest.npc.uuid,'resume ordinary proximity after cancellation');
   for(let i=0;i<20;i++) step();
   assert.ok(!visit.here() && !a.meetUntil && !a.meetTurn,'release an unfinished meeting');
+  assert.deepEqual(signals,[],'arrival and cancellation do not count as meeting or walking together');
   // The 3.2 s social scan occasionally lands exactly on this frame on
   // a fast device. It must not start a 5.4 s conversation during goodbye.
   assert.ok(a.chatGap > 0 && !(a.talkT > 0));
@@ -1082,6 +1088,7 @@ if(hongdae){
   assert.ok(hello && !revisit(2).seen && book[id].walkHello===hello);
   assert.equal(s(),1);
   assert.equal(book[id].a,priorScore,'no passive credit for passing a familiar corner');
+  assert.deepEqual(signals,[['walk']],'one completed walk, no repeat for a roster change or later greeting');
   Date.now=clock;
   // A day change within one simulation time slot updates the far crowd too.
   // The downtown night curve is higher on Friday than on Wednesday.
@@ -1090,6 +1097,10 @@ if(hongdae){
   const demand=day=>{
     game.weekday=day;
     npc.update(1/30,st.pos,'night','clear');
+    // The near roster refresh defers the far crowd by one frame.
+    const refresh=npc.refreshCount;
+    npc.update(1/30,st.pos,'night','clear');
+    assert.equal(npc.refreshCount,refresh,'a stable weekday keeps the near roster');
     return npc.ambient.stats().want;
   };
   const wed=demand(3), fri=demand(5);
@@ -1666,7 +1677,9 @@ st.pos.set(x-uz*.85,hAt(x,z),z+ux*.85);
 for (let i=0;i<15;i++) npc.update(1/30,st.pos,env.tod,'clear');
 let n=0;
 for (const [request,delay,angle] of [['askJoke',0,.06],['askQuiet',40,0],['askCheer',24,0],['askJoke',300,0]]) {
-  const uuid=['census:friend1','sim:1053133','nsim:884:0','ba76af40'][n++], at=Date.now()-25*36e5;
+  // atEnd creates a local walker, not a visitor from a shared community.
+  // npc-sim's local replica 0 of agent 884 has ID 884 * 64 + 0.
+  const uuid=['census:friend1','sim:1053133','sim:56576','ba76af40'][n++], at=Date.now()-25*36e5;
   const c={at,id:uuid,age:29,place:npc.activeGu,near:true,support:true};
   book[uuid]={bond:{at:at-2*864e5,revision:1,friends:true,trust:6,status:'close',last:'accept'}};
   const chat=action=>{

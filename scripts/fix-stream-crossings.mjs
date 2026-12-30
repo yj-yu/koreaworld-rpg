@@ -105,7 +105,8 @@ for (const d of dips) {
   if (br) {
     let lo = s0, hi = s1;
     for (const p of [br[0], br.at(-1)]) { const [dd, s] = proj(F, ...p); if (dd < 12) { lo = Math.min(lo, Math.max(s0 - 20, s)); hi = Math.max(hi, Math.min(s1 + 20, s)); } }
-    lo = Math.max(0, lo); hi = Math.min(L, hi);
+    // a stub of a metre or two would stand between this bridge and the road before it, with a step at its end
+    lo = lo < 3 ? 0 : lo; hi = L - hi < 3 ? L : hi;
     if (hi - lo < 6) { stat.skipped++; continue; }
     const k = sigOf(r);
     (plans.get(k) || plans.set(k, { sig: k, R: [] }).get(k)).R.push([lo, hi]);
@@ -124,7 +125,8 @@ const bySig = plans;
 let pieces = 0;
 for (const ck of Object.keys(manifest.chunks)) {
   const c = loadC(ck);
-  const out = [];
+  // the first piece keeps the number of its road, the others go last: tests and builders name roads by number
+  const out = [], last = [];
   let hit = false;
   for (const r of c.dec.roads) {
     const w = r.flags & RFLAG_BRIDGE ? null : bySig.get(sigOf(r));
@@ -132,15 +134,17 @@ for (const ck of Object.keys(manifest.chunks)) {
     hit = true;
     const F = Array.from(r.pts), L = proj(F, F.at(-2), F.at(-1))[1];
     const R = w.R.sort((a, b) => a[0] - b[0]).reduce((m, x) => (m.length && x[0] <= m.at(-1)[1] + 2 ? (m.at(-1)[1] = Math.max(m.at(-1)[1], x[1]), m) : (m.push([...x]), m)), []);
+    const cut = [];
     let s = 0;
     for (const [lo, hi] of R) {
-      if (lo - s >= 1) out.push({ ...r, pts: slice(F, s, lo), flags: r.flags & ~RFLAG_CONT1 });
-      out.push({ ...r, pts: slice(F, Math.max(s, lo), hi), flags: (r.flags & ~(RFLAG_LAYER_MASK | RFLAG_CONT0 | RFLAG_CONT1)) | BR });
+      if (lo - s >= 1) cut.push({ ...r, pts: slice(F, s, lo), flags: r.flags & ~RFLAG_CONT1 });
+      cut.push({ ...r, pts: slice(F, Math.max(s, lo), hi), flags: (r.flags & ~(RFLAG_LAYER_MASK | RFLAG_CONT0 | RFLAG_CONT1)) | BR });
       pieces++; s = hi;
     }
-    if (L - s >= 1) out.push({ ...r, pts: slice(F, s, L), flags: r.flags & ~RFLAG_CONT0 });
+    if (L - s >= 1) cut.push({ ...r, pts: slice(F, s, L), flags: r.flags & ~RFLAG_CONT0 });
+    out.push(cut[0]); last.push(...cut.slice(1));
   }
-  if (hit) { c.dec.roads = out.map(r => ({ ...r, pts: Array.from(r.pts) })); c.dirty = true; }
+  if (hit) { c.dec.roads = [...out, ...last].map(r => ({ ...r, pts: Array.from(r.pts) })); c.dirty = true; }
 }
 
 // culverts: fill the channel under the road (height tiles, decimetres) and pave its water cover

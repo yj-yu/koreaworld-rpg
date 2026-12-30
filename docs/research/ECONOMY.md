@@ -109,19 +109,40 @@ loop (`econ-core.js`, seed `korea`). Baked to `public/data/economy/national.json
 |---|---|---|
 | Jobs by province and industry (19 census industries folded into 16 sectors) | Census on Establishments 2023, KOSIS DT_1K52D01, all 17 provinces | measured |
 | Per capita GRDP, GNI, personal income, private consumption | Regional accounts 2022p, KOSIS DT_1C86 | measured |
-| Population and households | Resident registration 2026-11, KOSIS DT_1B040A3, DT_1B040B3 | measured |
+| Population and households | Resident registration 2026-11, KOSIS DT_1B040A3, DT_1B040B3 | measured except the Gwangju and Jeonnam household split |
 | Commuting Gyeonggi, Incheon, Seoul (six flows) | 2020 Census (commuters only), via KIRI weekly trend 2021-12-06 | measured |
 | Other commuting flows | gravity P_g J_h / d^2 fitted on the six measured flows | estimate |
 | Trade shares of tradable sectors (energy and primary, manufacturing, ICT, finance, professional) | own region 55%, rest by destination GRDP / d^1.2 | estimate |
 | Sales per worker, shop counts, rents outside Seoul | Seoul values scaled by GRDP per job (damped) and income ratio | estimate |
-| Gwangju and Jeonnam | merged into 전남광주통합특별시 in 2026; older tables list them apart, so the merged 2026-11 population is split 44 / 56 | estimate |
+| Gwangju and Jeonnam population | MOIS resident registration 2026-11, five wards and 22 cities or counties respectively | measured |
+| National basic pension coverage | The model applies its 70% coverage assumption to 11,381,447 registered residents aged 65 or older | estimate |
+
+The November 2026 register in `data/social/korea-sigungu-age-2026-11.json` lists 16 province totals.
+The jobs and income series use the earlier 17 regions. The offline bake checks both age and population
+totals for 전남광주통합특별시 before using 1,379,524 residents for Gwangju and 1,772,010 for Jeonnam.
+The national pension policy response uses an estimated 7,967,013 participants. This is a model assumption,
+and the register excludes foreign residents. Run `node --test tests/economy-population.mjs` to check the
+crosswalk and the published national base.
+
+Changes from the baseline monthly pension affect aggregate household demand nationwide.
+The model uses the same income adjustment across regions. It does not estimate local eligibility.
+
+2026년 11월 주민등록 자료는 외국인을 제외한 16개 시도 인구를 집계한다.
+2023년 일자리 자료와 2022년 잠정 지역소득 자료는 통합 전 17개 시도 기준이다.
+두 기준을 맞추기 위해 전남광주통합특별시의 5개 구를 광주(1,379,524명), 22개 시군을 전남(1,772,010명)으로 합산한다.
+두 지역의 세대수 배분은 추정치다.
+
+모형은 65세 이상 주민등록 인구 11,381,447명의 70%인 7,967,013명이 기초연금을 받는다고 가정한다.
+기준액 대비 월 지급액의 변화만 전국 가계 수요에 반영하며, 모든 지역에 같은 소득 조정률을 적용한다.
+이 수치로 지역별 실제 수급자 수나 자격을 판단할 수 없다.
 
 In the loop, the demand for a tradable sector in province g is the trade weighted demand of all provinces, and each
 province has its own demand shock, so a slump in one province spills into its suppliers. Shop open and close events
 are switched off for the national base because province shop counts are estimated.
 
-52 weeks after the bake week: baseline CPI 2.47%, unemployment 3.27%; minimum wage +10%: 3.01% / 3.38%; base rate
--1 point: 2.72% / 3.10%; +1 point: 2.23% / 3.44%.
+After 52 weeks, baseline CPI growth is 2.65% and unemployment is 3.31%. The corresponding results
+are 3.01% and 3.37% with a 10% minimum wage increase, 2.79% and 3.22% with a one point rate cut,
+and 2.51% and 3.40% with a one point rate increase.
 
 ## In the game
 

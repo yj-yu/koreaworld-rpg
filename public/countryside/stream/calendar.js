@@ -16,7 +16,7 @@ const SATURDAY = 6;
 const SUNDAY = 0;
 
 /** What the rules below ask for. A public holiday counts as a day of the weekend, the evening before it as a Friday. env.weekday (0: Sunday) is only there in tests */
-export function timeOf(env, now = Date.now()) {
+export function timeOf(env, now = env.dayMs ?? Date.now()) {
   const { day, hour } = env;
   return { day, hour, weekday: env.weekday ?? lifeWeekday(now), dark: isDark(day, hour) };
 }

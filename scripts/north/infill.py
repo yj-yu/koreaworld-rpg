@@ -30,6 +30,7 @@ import shapely as geom
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 from paging import encode
+from rail_clearance import centreline
 from regional_roofs import classes
 from settlements import (CACHE, NORTH, PAD, PIX, SIZE, atlas, buildings, grid, packets,
                          polygons, roads, slots)
@@ -237,10 +238,25 @@ def obstacles(tile, shapes):
                 d = np.diff(p, axis=0)
                 seg.append(np.c_[(p[1:]+p[:-1])/2, np.hypot(*d.T), np.arctan2(d[:, 1], d[:, 0])])
         for _, buf in rails.get(t, {}).get('t', ()):
-            q = np.array([buf[:2], *[buf[i:i+2] for i in range(3, len(buf), 3)]], 'f8').cumsum(0) / 10
-            line = geom.LineString(q + (t[0]*MACRO, t[1]*MACRO)) if len(q) > 1 else None
+            q = centreline(buf)
+            line = geom.LineString(q) if len(q) > 1 else None
             if line is not None and line.intersects(frame):
                 lines.append(line.buffer(8, quad_segs=1))
+    # Open apron on the square side of the Haeju Hotel (w1024098227).
+    # See the photographs and the estimate boundary in NORTH_PHOTOS.md.
+    if tile == (-8, -4):
+        lines.append(geom.Polygon([
+            (-112106.20, -52743.48), (-112048.49, -52725.66),
+            (-112069.12, -52658.87), (-112126.83, -52676.70)
+        ]))
+    # OSM park w1024098223 around Taebong Pavilion in Haeju.
+    # Keep the path from the stele towards Puyong clear of inferred
+    # houses. The mapped building layer stays intact.
+    if tile == (-8, -4):
+        lines.append(geom.Polygon([
+            (-112581.84, -52731.28), (-112492.85, -52693.41),
+            (-112450.06, -52850.91), (-112546.62, -52879.78)
+        ]))
     # Shore of Chongjin Youth Park and the riding circuit. Keep the
     # surveyed buildings. A roof fit in the tree canopy here puts
     # inferred homes across the 8 m loop (NORTH_PHOTOS.md).
@@ -506,6 +522,21 @@ def record(pts, a, colour):
     return (tx, tz), struct.pack('<HBB8H', header, code, 1, *q.ravel().tolist())
 
 
+def clear_kilju(extra):
+    """Leave the bend of stream w205783845 and the sloping bank open.
+
+    Only generated footprints. See docs/NORTH_PHOTOS.md#kilju.
+    """
+    channel = geom.box(206953, -379025, 206974, -379000)
+    for (tx, tz), item in extra:
+        if (tx, tz) == (413, -759) and item[3] == 1 and item[0] & 15 == 4:
+            corners = np.frombuffer(item, '<u2', 8, 4).reshape(4, 2)
+            points = corners / 64 + (tx * 500 - 250, tz * 500 - 250)
+            if channel.intersects(geom.Polygon(points)):
+                continue
+        yield (tx, tz), item
+
+
 def library(got):
     looks = [(k, v) for *_, mixes in got for k, v in mixes]
     return np.array([k for k, _ in looks]), [v for _, v in looks]
@@ -533,8 +564,112 @@ def check(got, jobs, scale, test=.2):
     return result
 
 
+def clear_eojeok(extra):
+    """The four blocks on both sides of the lane at Eojeok.
+
+    Leave mapped houses in place. See docs/NORTH_PHOTOS.md#eojeok.
+    """
+    lots = geom.Polygon([(-216146.16, -294520.80),
+                         (-216072.09, -294578.67),
+                         (-216036.38, -294532.97),
+                         (-216110.45, -294475.09)])
+    for (tx, tz), item in extra:
+        if tx == -433 and tz in (-589, -590) and item[3] == 1 and item[0] & 15 == 4:
+            corners = np.frombuffer(item, '<u2', 8, 4).reshape(4, 2)
+            points = corners / 64 + (tx * 500 - 250, tz * 500 - 250)
+            if lots.intersects(geom.Polygon(points)):
+                continue
+        yield (tx, tz), item
+
+
+def clear_hoeryong(extra):
+    """The row of eateries on the north side of w199577919.
+
+    Keep mapped buildings, including w132158491 at the eastern end.
+    See docs/NORTH_PHOTOS.md#hoeryong-food.
+    """
+    strip = geom.box(-132, -27, 118, -14)
+    heading = np.deg2rad(51.83634)
+    c, s = np.cos(heading), np.sin(heading)
+    axes = np.array([[c, -s], [s, c]])
+    for (tx, tz), item in extra:
+        if (tx, tz) == (491, -1080) and item[3] == 1 and item[0] & 15 == 4:
+            corners = np.frombuffer(item, '<u2', 8, 4).reshape(4, 2)
+            points = corners / 64 + (tx * 500 - 250, tz * 500 - 250)
+            local = (points - (245516.23, -539600.61)) @ axes
+            if strip.intersects(geom.Polygon(local)):
+                continue
+        yield (tx, tz), item
+
+
+def clear_chongjin_tram(extra):
+    """The two tracks run outside AH6. The road gap misses one or both.
+
+    Keep the mapped outlines. Only generated rectangles on the path
+    of the car and its mirrors are excluded. Allow for track rounding
+    and the difference between the axle line and a tight bend.
+    """
+    data = (NORTH / 'transit.bin').read_bytes()
+    routes = json.loads(zlib.decompress(data, -15))
+    route = next(t for t in routes if t['city'] == '청진시')
+    points = np.asarray(route['path']).reshape(-1, 2) / 10
+    corridor = geom.LineString(points).buffer(2.34)
+    geom.prepare(corridor)
+    for (tx, tz), record in extra:
+        if 480 <= tx <= 488 and -933 <= tz <= -922 and record[3] == 1 and record[0] & 15 == 4:
+            corners = np.frombuffer(record, '<u2', 8, 4).reshape(4, 2)
+            footprint = corners / 64 + (tx * 500 - 250, tz * 500 - 250)
+            if corridor.intersects(geom.Polygon(footprint)):
+                continue
+        yield (tx, tz), record
+
+
+def clear_tanchon_platform(extra):
+    """Keep the apron of Tanchon Chongnyon clear of estimated houses.
+
+    Between the station wall (w1025520335) and track w180303150.
+    The apron ends are estimates from the platform photograph.
+    """
+    apron = geom.Polygon([(170031.32, -320401.47), (170108.57, -320390.67),
+                          (170106.35, -320374.77), (170029.01, -320384.88)])
+    for (tx, tz), record in extra:
+        if (tx, tz) == (340, -641) and record[3] == 1 and record[0] & 15 == 4:
+            corners = np.frombuffer(record, '<u2', 8, 4).reshape(4, 2)
+            points = corners / 64 + (tx * 500 - 250, tz * 500 - 250)
+            if apron.intersects(geom.Polygon(points)):
+                continue
+        yield (tx, tz), record
+
+
+def clear_musan_service_centre(extra):
+    """Reserve the forecourt and two wings of the service centre.
+
+    Estimated site on the north side of w199781702, west of
+    w203932052. Preserve mapped buildings and the nearest rear row.
+    """
+    apron = geom.Polygon([(197388.93, -517381.88), (197447.45, -517321.62),
+                          (197383.60, -517259.62), (197325.08, -517319.88)])
+    for (tx, tz), record in extra:
+        if (tx, tz) == (394, -1035) and record[3] == 1 and record[0] & 15 == 4:
+            corners = np.frombuffer(record, '<u2', 8, 4).reshape(4, 2)
+            points = corners / 64 + (tx * 500 - 250, tz * 500 - 250)
+            if apron.intersects(geom.Polygon(points)):
+                continue
+        yield (tx, tz), record
+
+
 def merge(tile, extra):
     """Mapped records byte for byte, followed by the current estimates."""
+    if tile == (12, -24):
+        extra = clear_kilju(extra)
+    if tile == (15, -34):
+        extra = clear_hoeryong(extra)
+    if tile in ((15, -30), (15, -29)):
+        extra = clear_chongjin_tram(extra)
+    if tile == (10, -21):
+        extra = clear_tanchon_platform(extra)
+    if tile == (-14, -19):
+        extra = clear_eojeok(extra)
     raw = mapped.get(tile)
     slot = defaultdict(list)
     if raw:
@@ -544,9 +679,19 @@ def merge(tile, extra):
                 if raw[o+3] == 0:
                     slot[i].append(raw[o:o+size])
                 o += size
+    if tile == (12, -33):
+        extra = clear_musan_service_centre(extra)
     for (tx, tz), buf in extra:
         slot[(tz & 31)*32 + (tx & 31)].append(buf)
+    if tile == (-2, -2):
+        # Preserve the fitted houses on every rebuild, with the same
+        # estimate bit as the generated rows. Mapped outlines win.
+        from rimhan import add_rows
+        add_rows(slot)
     body, offsets = bytearray(), [4104]
+    if tile == (-8, -15):
+        from sinanju import clear_station
+        clear_station(slot)
     for i in range(1024):
         if slot.get(i):
             body.extend(struct.pack('<H', len(slot[i])) + b''.join(slot[i]))

@@ -114,13 +114,17 @@ assert.match(blueHour, /smoothstep\(\.035,\.12,vSunDirection.y\)\)\*\(1\.-uOvc\)
     assert.equal(programs.length,n);
     assert.deepEqual(Array.from(code.matchAll(/threeShaderData\[(\d+)\]/g), m=>assets[0][+m[1]]),programs);
   }
-  const facade = createRequire(import.meta.url).resolve('../src/surface-highlights.js');
-  const raw = readFileSync(facade,'utf8').replaceAll('\r\n','\n');
-  const skin = plugin.transform.call({emitFile(){assert.fail('extra facade fetch');}},raw,facade);
-  const fragments = Array.from(skin.matchAll(/threeShaderData\[(\d+)\]/g), m=>assets[0][+m[1]]);
-  const expected = Array.from(raw.matchAll(/\/\* glsl \*\/\s*\x60([^\x60]*)\x60/g),
-    ([, text])=>'\n'+minifyGLSL(text,false)+'\n');
-  assert.equal(expected.length,39);
+  const expected = [], fragments = [];
+  for (const file of ['../src/street-surfaces.js', '../src/surface-highlights.js']) {
+    const facade = createRequire(import.meta.url).resolve(file);
+    const raw = readFileSync(facade,'utf8').replaceAll('\r\n','\n');
+    const skin = plugin.transform.call({emitFile(){assert.fail('extra facade fetch');}},raw,facade);
+    fragments.push(...Array.from(skin.matchAll(/threeShaderData\[(\d+)\]/g), m=>assets[0][+m[1]]));
+    expected.push(...Array.from(raw.matchAll(/\/\* glsl \*\/\s*\x60([^\x60]*)\x60/g),
+      ([, text])=>'\n'+minifyGLSL(text,false)+'\n'));
+  }
+  assert.equal(expected.length,40);
+  assert.equal(fragments.filter(s=>s.includes('float nearGlass=') && s.includes('step(464.,row)')).length,1,'one Jongno Tower glazing shader');
   assert.equal(fragments.filter(s=>s.includes('textureLod(map,vMapUv,1.8')).length,1,'one baked skyline filter');
   assert.equal(fragments.filter(s=>s.includes('textureLod(uStreetLight')).length,1);
   assert.deepEqual(fragments,expected);
@@ -182,6 +186,7 @@ try {
     assert.ok(layer.includes(input), 'cloud lighting lost ' + input);
   }
   assert.match(layer, /for\(int i=0;i<4;i\+\+\)/);
+  assert.match(layer, /if\(i>=2\)\{\s*if\(uLowCloud\)break;/);
   assert.equal(layer.split('noise(').length, 2, 'one sample per octave');
   assert.doesNotMatch(layer, /fbm\(|texture|sampler/, 'no duplicate stock cloud path or added texture');
   for (const wet of [1, .15, .65]) {
@@ -224,6 +229,13 @@ try {
     assert.equal(built.quality,level);
     assert.equal(renderer.ratio,cap);
     assert.equal(renderer.shadowMap.enabled,level!=='low');
+  }
+  const mobileCloud = sky.material.uniforms.uLowCloud;
+  assert.equal(mobileCloud.value, false, 'desktop Low keeps four layers');
+  globalThis.document.body = { classList: { contains: name => name === 'mb-touch' } };
+  for (const level of ['low', 'med', 'high', 'low']) {
+    built.setQuality(level);
+    assert.equal(mobileCloud.value, level === 'low', 'only touch Low skips the two finest layers');
   }
   built.dispose();
 } finally {

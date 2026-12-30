@@ -1,0 +1,19 @@
+{
+  "id": "gochang-high-school-auditorium",
+  "kind": "landmark",
+  "name": "Auditorium of the Former Gochang High Common School (구 고창고등보통학교 강당)",
+  "files": [
+    "models/heroes/gochang-high-school-auditorium.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.70224,
+    35.437388
+  ],
+  "notes": "School hall of 1938 that still keeps its one large room; a gable roof slightly broken towards both eaves like a mansard, an entrance canopy carried by red brick pillars of diamond plan whose heads are formed by projecting bricks; one storey, 317 m2. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001760000000-35; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the east end and the rear (not photographed), the pitch of the two parts of the roof, planting. The inside with its bent roof frames and the stone monument on the drive are left out."
+}

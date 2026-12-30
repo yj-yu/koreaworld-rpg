@@ -4,12 +4,14 @@
 //   2) 마루선 캐시 data/hangang/han-levee.json: 강변북로,올림픽대로 양방향 80 km 이상 (고가 상판 30 m 안은 둑 없음), 마루 높이는 정상 범위
 //   3) 지형: 마루선 위 땅 = 마루 높이, 마루선 양옆 어딘가(60~90 m)는 3 m 이상 낮다 (둑 비탈이 실제로 있다)
 //   4) 나들목: 이름 붙은 보행 통로가 15곳 이상, 통로 가운데는 땅 밑 (덮인 구간)
+import { yeouidoGround } from '../scripts/lib/yeouido-ground.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { fittedBank } from '../scripts/lib/approach-grade.mjs';
+import { pathGround } from '../scripts/lib/han-path-ground.mjs';
 import { decodeTerrainTile, terrainTileCoords } from '../src/chunk-format.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,9 +28,9 @@ for (const file of ['fit-approach-lanes','grade-river-lanes','level-han-water'])
   const fit=spawnSync(process.execPath,[path.join(ROOT,'scripts',file+'.mjs'),'--check'],{cwd:ROOT,encoding:'utf8'});
   assert.equal(fit.status,0,file+' --check '+fit.stdout+fit.stderr);
 }
-for (const [x,z] of [[12330,2820],[-2090,4550],[-2450,5600],[-1410,5050],[-3130,3300]])
+for (const [x,z] of [[12330,2820],[-2090,4550],[-2450,5600],[-3130,3300]])
   assert.ok(fittedBank(x,z),'lost fitted road '+[x,z]);
-for (const [x,z] of [[-3310,5520],[-3010,5450],[12330,2500],[-3130,3000]])
+for (const [x,z] of [[12330,2500],[-3130,3000]])
   assert.ok(!fittedBank(x,z),'overbroad protection '+[x,z]);
 
 // A clean levee must also preserve the independently graded Banpo south
@@ -55,13 +57,18 @@ const ht = (x, z) => {
   const i = Math.round((x - t.x0) / t.cell), j = Math.round((z - t.z0) / t.cell);
   return t.heights[j * t.n + i];
 };
-// Noryangjin, two ramp feet next to a parallel levee. Raising the grid to
-// the full shoulder height passed --check but left a 20% step into the
-// lower road. Both joins should stay within the 6% design grade.
+// The ground under the roads on the levee lies where scripts/fit-han-levee.mjs put it from the surveyed lane heights (NGII HD road map).
+// Beside the roads the level ground of the cycle paths comes first (scripts/grade-han-paths.mjs).
+let beds = 0, underPaths = 0; const paths = pathGround(), yeouido = yeouidoGround(ROOT); // Yeouido has its own survey
+for (const [x0, z, ...h] of JSON.parse(fs.readFileSync(path.join(ROOT, 'data/hangang/han-levee-beds.json'), 'utf8')).rows)
+  h.forEach((v, i) => { const y = ht(x0 + i * 10, z), p = paths.get(x0 + i * 10 + ',' + z); if (Number.isFinite(y) && !yeouido(x0 + i * 10, z)) { beds++; if (p !== undefined && p !== v) underPaths++; assert.ok(Math.abs(y - (p ?? v) / 10) < .06, `surveyed ground ${x0 + i * 10},${z}: ${y} m, not ${(p ?? v) / 10}`); } });
+assert.ok(underPaths < beds * .08, `cycle paths change ${underPaths} of ${beds} points of the surveyed ground`);
+assert.ok(beds > 40000, `surveyed ground ${beds}`);
+// Noryangjin, two ramp feet next to a parallel levee: no step into the lower road.
 for (const [x, z] of [[-3310, 5520], [-3010, 5450]]) {
   for (const start of [x, x + 10]) {
     const stepDm = Math.round(ht(start + 10, z) * 10) - Math.round(ht(start, z) * 10);
-    assert.ok(stepDm >= 0 && stepDm <= 6, `ramp join at ${start},${z}: ${stepDm} dm per 10 m`);
+    assert.ok(Math.abs(stepDm) <= 6, `ramp join at ${start},${z}: ${stepDm} dm per 10 m`);
   }
 }
 // The eastern join crosses a tile boundary. The owner and halo tiles

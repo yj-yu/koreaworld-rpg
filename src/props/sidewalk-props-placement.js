@@ -301,7 +301,7 @@ export function placeSidewalkProps({
   return out;
 }
 
-const BV_SP = [0, 16, 18, 18], BV_OFF = [0, 1.35, 1.25, 1.15], BV_SW = [0, 4, 3, 3], BV_LIFT = [0, 0.24, 0.235, 0.23];
+export const BV_SP = [0, 16, 18, 18], BV_OFF = [0, 1.35, 1.25, 1.15], BV_SW = [0, 4, 3, 3], BV_LIFT = [0, 0.24, 0.235, 0.23];
 const ptSegD = (x, z, ax, az, bx, bz) => {
   const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
   const t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0;

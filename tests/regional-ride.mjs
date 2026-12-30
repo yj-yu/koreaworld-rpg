@@ -38,6 +38,9 @@ coll.hasRoad = () => false;
 const T = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, streamer, busLines: json('public/data/world-static.json').busLines });
 await T.readySignals;
 const run = n => { for (let i = 0; i < n; i++) T.update(1 / 20, st.pos, null, null); }, O = manifest.origin, tick = ms => new Promise(r => setTimeout(r, ms));
+// The routes and the bases are the subject here, so the traffic is the base fleet on every machine: with the extra cars (traffic-ext/regional.js
+// extraShare turns them on by the speed of the machine) a fire engine without its siren can queue for minutes at Uijeongbu Station.
+globalThis.__koopTrafficX = 0;
 for (const [name, lat, lon, hospital, ride] of [['왜관', 35.9956, 128.4017, null, false], ['울산 삼산동', 35.5385, 129.338, '울산병원', true], ['옥천', 36.31338, 127.56509, '옥천성모병원', true]]) {
   const X = (lon - O.lon) * O.kx, Z = -(lat - O.lat) * O.kz; await ensure(X, Z); st.pos.set(X, 0, Z); T.onTeleport(st.pos); run(30);
   for (let k = 0; k < 300 && !T.dispatch?.nearest('hospital', X, Z, 60000); k++) { await tick(20); run(1); }

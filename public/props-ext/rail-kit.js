@@ -11,17 +11,79 @@ const unit = a => { const l = hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[
 //   기본은 몇 걸음 밖에서 보이지 않는 굴곡과 나눔을 줄인 일반 버전이다.
 // lite: 멀리서 볼 모델. 같은 설계에서 큰 덩어리, 창, 띠만 남긴다. 크기, 색, 윤곽은 가까운 모델과 같다.
 export function railKit({ lite = false, fine = false } = {}) {
-  const P = [], N = [], C = [], E = [], F = [], I = [];
   let fr = { x: 0, y: 0, z: 0, sx: 1, sz: 1 };
   // 그 자리와 뒤집힘 안에서 그림: sx = -1이면 왼쪽 옆면, sz = -1이면 뒤쪽 끝
   function at(o, fn) { const old = fr, q = { x: 0, y: 0, z: 0, sx: 1, sz: 1, ...o }; fr = { x: old.x + old.sx * q.x, y: old.y + q.y, z: old.z + old.sz * q.z, sx: old.sx * q.sx, sz: old.sz * q.sz }; fn(); fr = old; }
   const sides = fn => { for (const sx of [1, -1]) at({ sx }, () => fn(sx)); };
   const ends = fn => { for (const sz of [1, -1]) at({ sz }, () => fn(sz)); };
-  function vert(p, n, m) {
-    P.push(fr.x + fr.sx * p[0], fr.y + p[1], fr.z + fr.sz * p[2]); N.push(fr.sx * n[0], n[1], fr.sz * n[2]);
-    C.push(m[0], m[1], m[2]); E.push(m[5]); F.push(m[3], m[4]); return P.length / 3 - 1;
+  // Build directly at the precision of the final attributes. Large coaches
+  // used to keep twelve JS numbers per vertex in growing arrays
+  // until the final copy. Pages never need a resize or recopy.
+  const pages = [], triangles = [];
+  let page, indices, vertices = 0, count = 0;
+  function nextPage() {
+    const size = pages.length ? 1024 : 256;
+    const a = new Float32Array(12 * size);
+    page = {
+      size, used: 0, position: a.subarray(0, 3 * size),
+      normal: a.subarray(3 * size, 6 * size), color: a.subarray(6 * size, 9 * size),
+      aF: a.subarray(9 * size, 11 * size), aE: a.subarray(11 * size)
+    };
+    pages.push(page);
   }
-  const face = (a, b, c) => { fr.sx * fr.sz > 0 ? I.push(a, b, c) : I.push(a, c, b); };
+  function vert(p, n, m) {
+    if (!page || page.used === page.size) nextPage();
+    const { position, normal, color, aF, aE } = page, i = page.used++, k = i * 3;
+    position[k] = fr.x + fr.sx * p[0];
+    position[k + 1] = fr.y + p[1];
+    position[k + 2] = fr.z + fr.sz * p[2];
+    normal[k] = fr.sx * n[0];
+    normal[k + 1] = n[1];
+    normal[k + 2] = fr.sz * n[2];
+    color[k] = m[0];
+    color[k + 1] = m[1];
+    color[k + 2] = m[2];
+    aE[i] = m[5];
+    aF[i * 2] = m[3];
+    aF[i * 2 + 1] = m[4];
+    return vertices++;
+  }
+  function face(a, b, c) {
+    // Use wide scratch indices even on a page straddling vertex 65535.
+    if (!indices || indices.used === indices.array.length) {
+      indices = { array: new Uint32Array(triangles.length ? 3072 : 768), used: 0 };
+      triangles.push(indices);
+    }
+    const { array, used } = indices, forward = fr.sx * fr.sz > 0;
+    array[used] = a;
+    array[used + 1] = forward ? b : c;
+    array[used + 2] = forward ? c : b;
+    indices.used += 3;
+    count += 3;
+  }
+  // Worker output keeps one transferable buffer per attribute. A caller
+  // can take another snapshot after adding a component or transferring it.
+  function data() {
+    const position = new Float32Array(vertices * 3), normal = new Float32Array(vertices * 3);
+    const color = new Float32Array(vertices * 3), aE = new Float32Array(vertices), aF = new Float32Array(vertices * 2);
+    const index = vertices > 65535 ? new Uint32Array(count) : new Uint16Array(count);
+    let i = 0;
+    for (const p of pages) {
+      const n = p.used;
+      position.set(p.position.subarray(0, n * 3), i * 3);
+      normal.set(p.normal.subarray(0, n * 3), i * 3);
+      color.set(p.color.subarray(0, n * 3), i * 3);
+      aE.set(p.aE.subarray(0, n), i);
+      aF.set(p.aF.subarray(0, n * 2), i * 2);
+      i += n;
+    }
+    i = 0;
+    for (const { array, used } of triangles) {
+      index.set(array.subarray(0, used), i);
+      i += used;
+    }
+    return { position, normal, color, aE, aF, index };
+  }
   function tri(a, b, c, m) { const n = unit(cross(sub(b, a), sub(c, a))); face(vert(a, n, m), vert(b, n, m), vert(c, n, m)); }
   // 법선을 직접 주는 네모(바깥에서 보아 반시계)
   function quadN(p, n, m) { const v = p.map((q, i) => vert(q, n[i], m)); face(v[0], v[1], v[2]); face(v[0], v[2], v[3]); }
@@ -30,12 +92,32 @@ export function railKit({ lite = false, fine = false } = {}) {
   function grid(rows, m, { crease = 38, closed = false } = {}) {
     const n = rows.length, w = rows[0].length, cw = closed ? w : w - 1, lim = cos(crease * PI / 180), fn = [];
     for (let i = 0; i + 1 < n; i++) for (let j = 0; j < cw; j++) { const k = (j + 1) % w; fn.push(unit(cross(sub(rows[i + 1][k], rows[i][j]), sub(rows[i][k], rows[i + 1][j])))); }
-    const memo = new Map(), nAt = (i, j) => (i < 0 || i >= n - 1 || (!closed && (j < 0 || j >= cw))) ? null : fn[i * cw + (j + cw) % cw];
+    // Each corner belongs to a known grid cell. Most have one normal,
+    // so only hard creases and paint changes need additional records.
+    const memo = new Array(n * w);
     const corner = (i, j, own, pm) => {
-      const s = [0, 0, 0]; for (const q of [nAt(i, j), nAt(i - 1, j), nAt(i, j - 1), nAt(i - 1, j - 1)]) if (q && q[0] * own[0] + q[1] * own[1] + q[2] * own[2] > lim) { s[0] += q[0]; s[1] += q[1]; s[2] += q[2]; }
-      const u = unit(s), key = i * w + j; let l = memo.get(key); if (!l) memo.set(key, l = []);
-      for (const [q, qm, id] of l) if (qm === pm && q[0] * u[0] + q[1] * u[1] + q[2] * u[2] > .9999) return id;
-      const id = vert(rows[i][j], u, pm); l.push([u, pm, id]); return id;
+      let x = 0, y = 0, z = 0;
+      for (let k = 0; k < 4; k++) {
+        const row = i - (k & 1), col = j - (k >> 1);
+        if (row < 0 || row >= n - 1 || (!closed && (col < 0 || col >= cw))) continue;
+        const q = fn[row * cw + (col < 0 ? cw - 1 : col)];
+        if (q[0] * own[0] + q[1] * own[1] + q[2] * own[2] > lim) {
+          x += q[0]; y += q[1]; z += q[2];
+        }
+      }
+      const len = hypot(x, y, z) || 1, key = i * w + j;
+      x /= len; y /= len; z /= len;
+      let last;
+      for (let q = memo[key]; q; q = q.next) {
+        if (q.paint === pm && q.x * x + q.y * y + q.z * z > .9999) return q.id;
+        last = q;
+      }
+      const id = vert(rows[i][j], [x, y, z], pm);
+      const record = { x, y, z, paint: pm, id, next: null };
+      // Keep first-match order for nearly parallel faces.
+      if (last) last.next = record;
+      else memo[key] = record;
+      return id;
     };
     for (let i = 0; i + 1 < n; i++) for (let j = 0; j < cw; j++) {
       const own = fn[i * cw + j], pm = typeof m === 'function' ? m(i, j) : m, k = (j + 1) % w; if (!pm || !(own[0] || own[1] || own[2])) continue;
@@ -108,7 +190,6 @@ export function railKit({ lite = false, fine = false } = {}) {
     }
     const a = st.length - 1; quad(Q[a][0], O[a][0], O[a][1], Q[a][1], m); quad(O[0][0], Q[0][0], Q[0][1], O[0][1], m);
   }
-  const data = () => ({ position: new Float32Array(P), normal: new Float32Array(N), color: new Float32Array(C), aE: new Float32Array(E), aF: new Float32Array(F), index: P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I) });
   return { lite, fine, at, sides, ends, tri, quad, quadN, grid, fan, box, lathe, rod, tube, plate, data };
 }
 export function toGeometry(T, d) { const g = new T.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['color', 3], ['aE', 1], ['aF', 2]]) g.setAttribute(k, new T.BufferAttribute(d[k], n)); g.setIndex(new T.BufferAttribute(d.index, 1)); return g; }

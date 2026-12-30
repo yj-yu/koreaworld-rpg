@@ -31,6 +31,13 @@ export function litter(species, day, lat) {
   return { carpet: ramp(day, end - 14, end) * (1 - .8 * ramp(day, end + 5, end + 35)), fallen: s.col };
 }
 
+// The game clock may be several months ahead of the device. December
+// through February, using the same zero-based calendar as village flowers.
+export function winter(day, year) {
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return day < (leap ? 60 : 59) || day >= (leap ? 335 : 334);
+}
+
 /** White paper on the rope: fresh from the first full moon of the year, gone with the rains of summer */
 export const papers = day => day > 38 && day < 170;
 /** Azaleas at the foot of the stone, from the end of April in the middle of the country */
@@ -39,3 +46,21 @@ export const azaleas = (day, lat) => Math.abs(day - 118 + Math.round((SEOUL - la
 export const peppers = (day, hour) => day > 225 && day < 273 && hour > 8 && hour < 18.5;
 /** Mats lie on the platform in the warm months */
 export const mats = day => day > 150 && day < 260;
+
+// A shared place may have a second platform, which never dries peppers.
+// Only track changes that alter the geometry laid out on this actual site.
+export function phase(site, day, cold, drying) {
+  if (!site.from) {
+    if (site.customs.gate.kind === 'stone') return azaleas(day, site.lat) ? 2 : +cold;
+    return papers(day) ? (day < 100 ? 2 : 1) : 0;
+  }
+  const tree = site.customs.tree;
+  let state = tree.rope && papers(day) ? 1 : 0;
+  if (site.canDry && drying) state += 2;
+  if (tree.seat === 'platform' && mats(day) && (!(state & 2) || site.secondPlatform)) state += 4;
+  if (tree.seat !== 'ring' && tree.species !== 'pine') {
+    const { carpet } = litter(tree.species, day, site.lat);
+    if (carpet > .15) state += 8 * Math.round(carpet * 1000);
+  }
+  return state;
+}

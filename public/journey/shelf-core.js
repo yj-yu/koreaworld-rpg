@@ -13,18 +13,74 @@ export const SHELF = [
   ['울산', '🌅', '바닷가 해돋이 엽서'],
 ];
 
+// Each shared landmark needs just a city ordinal. Only the six shelf
+// cities retain lists of stamp keys. Reviews read live counts after imports.
+export function cityStampSources(core, photo, view, legends, sun, rail) {
+  const shelf = new Map(SHELF.map(([id]) => [id, []]));
+  const cities = core.cities;
+  const index = new Map(cities.map((city, i) => [city.id, i]));
+  for (const city of cities) {
+    const keys = shelf.get(city.id);
+    if (!keys) continue;
+    keys.push(['cities', city.id]);
+    for (const spot of city.spots) keys.push(['spots', spot.id]);
+    for (const spot of city.food) keys.push(['food', spot.id]);
+  }
+  function project(group, points, key = 'id') {
+    // Zero marks a point outside the playable cities.
+    const owners = new Uint16Array(points.length);
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      const id = group === 'legend' ? p.city : core.cityAt(p.x, p.z)?.id;
+      if (!index.has(id)) continue;
+      owners[i] = index.get(id) + 1;
+      shelf.get(id)?.push([group, p[key]]);
+    }
+    return { group, points, key, owners };
+  }
+  const layers = [
+    project('photo', photo.spots), project('view', view.views),
+    project('legend', legends.pins), project('sun', sun.spots),
+    project('rail', rail.stations, 'name'),
+  ];
+  return {
+    shelf,
+    totals(saved) {
+      const rows = cities.map(c => {
+        let n = saved.cities?.[c.id] ? 1 : 0;
+        for (const p of c.spots) if (saved.spots?.[p.id]) n++;
+        for (const p of c.food) if (saved.food?.[p.id]) n++;
+        return { name: c.name, n };
+      });
+      for (const { group, points, key, owners } of layers) {
+        const earned = saved[group];
+        if (!earned) continue;
+        for (let i = 0; i < owners.length; i++) {
+          if (owners[i] && earned[points[i][key]]) rows[owners[i] - 1].n++;
+        }
+      }
+      return rows;
+    },
+  };
+}
+
 // stampsOf(cityId) → [true/false, ...] (그 도시 도장마다 모았는지)
 export function createShelf(saved, stampsOf, list = SHELF) {
   if (!saved.shelf || typeof saved.shelf !== 'object' || Array.isArray(saved.shelf)) saved.shelf = {};
   const S = saved.shelf;
-  const items = () => list.map(([id, icon, name]) => {
+  const item = ([id, icon, name]) => {
     const st = stampsOf(id), got = st.filter(Boolean).length;
     return { id, icon, name, got, n: st.length, goal: SHELF_GOAL, on: got >= SHELF_GOAL, told: !!S[id] };
-  });
+  };
+  const items = () => list.map(item);
   // 새로 선반에 오른 도시들(알릴 것). quiet 이면 기억만 하고 빈 목록
   function sync(quiet = false, now = Date.now()) {
     const out = [];
-    for (const it of items()) if (it.on && !S[it.id]) { S[it.id] = now || 1; if (!quiet) out.push(it); }
+    for (const row of list) {
+      if (S[row[0]]) continue;
+      const it = item(row);
+      if (it.on) { S[it.id] = now || 1; if (!quiet) out.push(it); }
+    }
     return out;
   }
   const progress = () => { const l = items(); return { got: l.filter(i => i.on).length, n: l.length }; };

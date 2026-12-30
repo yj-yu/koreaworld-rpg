@@ -10,6 +10,7 @@ import { SECONDS_PER_HOUR, hourSeconds, walkLate, walkHours } from './daily-life
 import { baseHeight, heightScale } from '../avatar/look.js';
 import { logSpend } from '../lib/spend-log.js';
 import { gameDay } from '../lib/game-day.js';
+import { createCountyLife } from './county-life.js';
 import { nextAtHome, homeDoor } from '../home/homebody.js';
 const { atan2, hypot, PI, round, max, min, sin, cos, random } = Math;
 const D = globalThis.document, MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space'];
@@ -256,6 +257,8 @@ export function beginOrder(g, wallet, will, shop, c, planned, act, ff) {
       now.paid?.(shop, planned);
       act(fx, { icon: shop.icon, k: shop.k, autoOrder: true });
       if (planned) now.fin?.(shop.name || shop.item[0], price);
+      // will.priceOf only offers 'eat' for a main dish.
+      if (price > 0 && fx === 'eat') g.nationsim?.observe?.('meal');
       return true;
     },
   };
@@ -269,14 +272,22 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   box.id = 'npc-life';
   box.innerHTML = '<button type="button"></button><div class="th"></div>';
   box.style.cssText = 'position:fixed;left:50%;bottom:164px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;z-index:30;pointer-events:none;font:700 12px system-ui,sans-serif';
-  const btn = box.firstChild, th = box.lastChild;
+  const btn = box.firstChild, th = box.lastChild, countyBtn = D.createElement('button');
+  countyBtn.type = 'button';
+  box.append(countyBtn, th);
   // 자동 생활 버튼은 왼쪽 아래 구석, 기분 표시(#life-pill) 위에 작게 둔다 (가운데 말풍선과 따로). z 7: 큰 지도(#bigmap z 8) 위로 비치지 않게
   btn.id = 'npc-life-btn';
+  countyBtn.id = 'npc-county-life-btn';
+  countyBtn.style.cssText = 'position:fixed;left:12px;bottom:208px;z-index:7;pointer-events:auto;padding:4px 10px;border-radius:99px;border:0;cursor:pointer;color:#fff;background:#0f766eb3;font:700 11px system-ui,sans-serif;box-shadow:0 3px 10px #0004';
   btn.style.cssText = 'position:fixed;left:12px;bottom:176px;z-index:7;pointer-events:auto;padding:4px 10px;border-radius:99px;border:0;cursor:pointer;color:#fff;background:#6d28d9b3;font:700 11px system-ui,sans-serif;box-shadow:0 3px 10px #0004';
   th.style.cssText = 'max-width:min(420px,86vw);padding:8px 14px;border-radius:18px;color:#1f2937;background:#fffffff0;box-shadow:0 4px 14px #0003;opacity:0;transition:opacity .4s';
   D.body.append(box);
   (D.getElementById('explore-plan') || D.body).append(btn);
   const bs = D.createElement('style'); bs.textContent = 'body.mb-touch #npc-life-btn{left:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 244px)!important}body.mb-touch.mb-land #npc-life-btn{bottom:calc(env(safe-area-inset-bottom,0px) + 194px)!important}body.photo-mode #npc-life-btn{display:none}#npc-life-btn .nlb-t{display:inline-block;max-width:26vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}body.mb-touch.mb-land #npc-life-btn .nlb-t{display:none}body:has(#toast[style*="opacity: 1"]) #npc-life,body.mb-touch:has(#hud.xp) #npc-life,body.mb-touch:has(:is(#god-vg,#god-q,#god-wake,#god-me-peek,#city-quiz,#koop-me)) #npc-life{visibility:hidden}'; D.head.append(bs);
+  // Let the translator own the text node between quest state changes.
+  const county = createCountyLife({ g, data: J, toast, onLabel: text => { countyBtn.textContent = text; } });
+  county.restore();
+  countyBtn.onclick = () => county.start('meal');
   let on = false, last = null, hT = 0, tT = 0, tk = '', pick = 0;
   const U = p => new URL(p, D.baseURI).href;
   let waitS = 0, WL = null, wlP = null, task = null, decT = 0, wallet = null, stn = null;
@@ -676,8 +687,8 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
 
   return {
     // Revoke previous work synchronously, including a pending transit lookup.
-    prioritize() { if (on) clearTask(); clearThought(); },
-    stop() { if (on) { go(false); toast?.(L(A.off)); } }, // 18차: 생활권 밖으로 나가면 일정 따라가기를 끈다
+    prioritize() { if (on) clearTask(); county.stop(); clearThought(); },
+    stop() { if (on) { go(false); toast?.(L(A.off)); } county.stop(); }, // 18차: 생활권 밖으로 나가면 일정 따라가기를 끈다
     away(v) { const x = v ? 'hidden' : ''; if (btn.style.visibility !== x) btn.style.visibility = x; }, // 19차 비평: 일정이 멈춘 동안(생활권 밖) 따라가기 단추를 숨긴다 (카드가 그 위에 내려앉았다)
     endMeeting() { if (task?.meeting) go(false); },
     // 자동 생활이 지금 걸어가는 곳 (경유 역이 있으면 via). 켜져 있을 때만
@@ -697,6 +708,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     manual(kind,matched) { if (matched || task?.q?.do.shop?.k === kind) go(false); },
     owns: act => !!pendingFx && last?.b[2] === act || on && /lunch_local|cafe_break|errand_shop|social_chat|exercise_run/.test(act),
     step(dt, c) {
+      county.step(dt);
       { const t = st.mode !== 'walk' && c.b ? L(ui.ak[meal(c.b[2], c.b[0])] || c.b[2]) : ''; if (t !== btnT) { btnT = t; paintBtn(); } }
       // 같은 근무/수면 구간에 접속하거나 나가도 남은 대기 시간의 단위를 다시 맞춘다.
       if (task?.ph === 'stay' && task.t === Infinity && last?.online !== c.online)
@@ -785,6 +797,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
         WL.cur = q; W.stop(); void start(q, c);
       }
     },
-    end() { go(false); D.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', blur); removeEventListener('blur', blur); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); box.remove(); btn.remove(); bs.remove(); D.getElementById('hud-th')?.remove(); },
+    countyLife: county,
+    end() { county.end(); go(false); D.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', blur); removeEventListener('blur', blur); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); box.remove(); btn.remove(); bs.remove(); D.getElementById('hud-th')?.remove(); },
   };
 }

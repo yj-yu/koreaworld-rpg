@@ -17,8 +17,15 @@
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
 import { BEACH_SAND } from './beach-keep.js';
 import { make as makeGrounds } from './apt-grounds.js';
+import { boxesRound, waitForPlaygrounds } from '../grounds/playgrounds/real.js';
+import { boxesOfStanding, waitForStanding } from '../grounds/standing/real.js';
 import { make as makeLots } from './apt-lots.js';
+import { yardCircles } from './yard-circles.js';
 import { make as makeSchools } from './school-yards.js';
+import { TAKEN } from '../grounds/pitches/taken.js';
+import { plotRings } from '../grounds/plots/real.js';
+import { factoryRings } from '../grounds/factories/real.js';
+import { mappedPoints } from '../grounds/points/real.js';
 import { TERMINALS } from '../traffic-ext/terminals.js';
 // 역 광장 줄(ex 반경, station-plazas.js는 import 없음)
 import { STATIONS } from './station-plazas.js';
@@ -38,6 +45,8 @@ import { JEJU_HARBOUR } from './jeju-harbour-data.js';
 // Outlines of landmark models that stand on land the map shows without a building (written by their generators)
 import { LANDMARK_LOTS } from './landmark-lots-data.js';
 import { LANDMARK_LAWNS } from './landmark-lawns-data.js';
+// The rail yard of Yeongju Station (OSM landuse, ODbL): press aerials show tracks and gravel up to the road, no car park. The east edge is an estimate.
+const YEONGJU_YARD = [145229, 83545, 145301, 83769, 145351, 83847, 145375, 83895, 145467, 84145, 145627, 84145, 145627, 83955, 145613, 83855, 145610, 83785, 145610, 83729, 145589, 83719, 145539, 83700, 145407, 83555];
 import { PANGYO_WALKS } from './pangyo-walks-data.js';
 import { NO_STALLS } from './pangyo-lots-data.js';
 import { PALACE_LANTERNS } from './palace-lanterns-data.js';
@@ -47,6 +56,45 @@ import { PALACE_LANTERNS } from './palace-lanterns-data.js';
 export const LANT_CLR = 40;
 const LANT = PALACE_LANTERNS.flatMap(([, P]) => P);
 export const nearLantern = (x, z) => { for (const [a, b] of LANT) if (Math.abs(a - x) < LANT_CLR && Math.abs(b - z) < LANT_CLR && Math.hypot(a - x, b - z) < LANT_CLR) return true; return false; };
+
+// Yards and open-ground lamps use the same grid. Retain the mapped
+// walls in both distance fields when a landmark replaces a building.
+// Only the owning tile counts a roof towards its density threshold.
+// No collider or renderable object is added back to the scene.
+export function markFormerBuildings(blocks, { tx, tz, x0, z0, n, G, H, pip, TALL, centres, nearby }, mark) {
+  for (const block of blocks) {
+    // The street-prop grid only indexes the surrounding nine tiles.
+    if (Math.abs(block.tx - tx) > 1 || Math.abs(block.tz - tz) > 1) continue;
+    const Q = block.pts;
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (let i = 0; i < Q.length; i += 2) {
+      a0 = Math.min(a0, Q[i]); a1 = Math.max(a1, Q[i]);
+      b0 = Math.min(b0, Q[i + 1]); b1 = Math.max(b1, Q[i + 1]);
+    }
+    const cx = (a0 + a1) / 2, cz = (b0 + b1) / 2;
+    // Park paths count buildings from the full 3 x 3 neighbourhood.
+    if (nearby) nearby.push([cx, cz]);
+    if (a1 < x0 || a0 > x0 + n * G || b1 < z0 || b0 > z0 + n * G) continue;
+    if (block.tx === tx && block.tz === tz) {
+      // Match the flat roof datum in chunk-worker. A nominally 20 m
+      // roof on a slope can be below TALL at the bounding-box centre.
+      let sx = 0, sz = 0, sum = 0, high = -Infinity;
+      for (let i = 0; i < Q.length; i += 2) {
+        const g = H(Q[i], Q[i + 1]);
+        sx += Q[i]; sz += Q[i + 1]; sum += g; high = Math.max(high, g);
+      }
+      const count = Q.length / 2, datum = Math.min(sum / count, H(sx / count, sz / count));
+      const roof = Math.max(datum + block.h, high + Math.min(block.h, 2.6));
+      centres.push([cx, cz, roof - H(cx, cz) >= TALL ? (a1 - a0) * (b1 - b0) : 0]);
+    }
+    const i0 = Math.max(0, Math.floor((a0 - x0) / G)), i1 = Math.min(n - 1, Math.floor((a1 - x0) / G));
+    const j0 = Math.max(0, Math.floor((b0 - z0) / G)), j1 = Math.min(n - 1, Math.floor((b1 - z0) / G));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      if (pip(x0 + (i + 0.5) * G, z0 + (j + 0.5) * G, Q)) mark(j * n + i);
+    }
+  }
+}
+
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, mergeParts, hash, run } = L;
   const { max: Mmax, min: Mmin, floor: Mfloor, round: Mround, hypot: Mhypot, atan2: Matan2, abs: Mabs, sqrt: Msqrt, ceil: Mceil, PI } = Math;
@@ -65,7 +113,7 @@ export function make(L) {
   //   김해 수로왕릉 = OSM relation 5699905(leisure=park, 바깥 way 383085510 + 383085511, ODbL) 고리 = royal-tombs-data.js ROYAL_TOMBS 줄 [2](평면 x, z)
   const EXP_D = 3;
   // [BLDG-A] V92 + 제주항 화물차 대기 줄 땅,연안여객터미널 앞마당 윤곽(jeju-harbour-data.js ex, scripts/bake-jeju-harbour.mjs) + 제주 모래 해변(beach-keep.js)
-  const EX_POLYS = [...ROYAL_TOMBS.map(t => t[2]), ...PLAZA_SITES.map(s => s[3]), ...SEONGNAM.zone, ...JEJU_MARKET_ZONE, ...TERMINAL_BAYS.flatMap(t => [t[1], t[2]]), ...JEJU_HARBOUR.ex, ...LANDMARK_LOTS, ...LANDMARK_LAWNS, ...PANGYO_WALKS, ...BEACH_SAND, ...Object.values(AREAS).flat()].filter(r => r?.length >= 6);
+  const EX_POLYS = [...ROYAL_TOMBS.map(t => t[2]), ...PLAZA_SITES.map(s => s[3]), ...SEONGNAM.zone, ...JEJU_MARKET_ZONE, ...TERMINAL_BAYS.flatMap(t => [t[1], t[2]]), ...JEJU_HARBOUR.ex, ...LANDMARK_LOTS, ...LANDMARK_LAWNS, YEONGJU_YARD, ...PANGYO_WALKS, ...BEACH_SAND, ...Object.values(AREAS).flat()].filter(r => r?.length >= 6);
   const TERM_R = 200, C0 = 500, G = 2, PAD = 40, CORE = 9, WIDE = 3, MINC = 60, TALL = 20, TR = 200, TA = 4000, TA1 = 10000, LOTMAX = 20000, FCD = 5, FCMIN = 30, FCMAX = 2000, FCMIN2 = 40, BARED = 2, BAREMIN = 50, BPAVE = 150, PAVEMAX = 500, BSTEP = 4, BUSE = 3, BCORE = 3.5, BIGG = 1500, PAR = 28, LSP = 16;
   // 반환 [{ x, y(가운데), z, yaw, s, col, p?, tree?: [종류 0 느티, 높이, 돌림], lh?(밤 머리) }]
   //   기록 placeSteps.last = { yards: [{ x, z, cells }], stalls: [{ x, z, y, yaw }], lines, trees, benches, lamps, huts: [{ x, z }], benchOff(칸에 들어 뺀 줄 끝 의자) }
@@ -76,7 +124,9 @@ export function make(L) {
   // plazas = 5. 돌 광장(덮개 6) 화분 나무,의자,가로등 + 6. 작은 잔디 조각 연석(런타임 층은 켬, 기본 끔: 예전 호출은 예전 그대로)
   // lots = 농경지 덮개(11) 빈 땅도 녹지로(4. lot: 나무 줄,울타리; 런타임 층은 켬, 기본 끔이라 예전 호출은 예전 녹지 그대로)
   // bare = 7. 맨 포장 판(덮개 0) 광장 처리(런타임 층은 켬, 기본 끔: 예전 호출은 예전 그대로). 아래 7 설명
-  function* placeSteps({ tx, tz, coll: own = [], bAt, rd, H, cover, ex = [], roads = [], parks = [], mk = [], trunks = [], lots = false, plazas = false, parkLights = false, terms = [], bare = false, rails = null, exP = [] }) {
+  // clipYards: selected landmark polygons in the same coordinates as
+  // exP. Compute the parking and paving on their original axes first.
+  function* placeSteps({ tx, tz, coll: own = [], bAt, rd, H, cover, ex = [], roads = [], parks = [], mk = [], trunks = [], lots = false, plazas = false, parkLights = false, terms = [], bare = false, rails = null, exP = [], taken = [], plots = [], clipYards = [], formerBuildings = [], mapped = null }) {
     const out = [], benchQ = [], pend = [], rec = { yards: [], stalls: [], lines: 0, trees: 0, benches: 0, benchOff: 0, bays: [], lamps: 0, huts: [], greens: [], paths: 0, pathM: 0, gBenches: 0, gLamps: 0, gTrees: 0, fence: 0, plazas: [], forecourts: [], pTrees: 0, pLamps: 0, pBenches: 0, curbs: 0, patches: 0, bare: [], paves: 0, rej: { small: 0, few: 0, gSize: 0, gEx: 0, gFew: 0 } };
     const tanks = new Set(), inB = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts) && (o.vat && tanks.add(o), true));
     const x0 = tx * C0 - PAD, z0 = tz * C0 - PAD, n = (C0 + 2 * PAD) / G, N = n * n;
@@ -92,6 +142,32 @@ export function make(L) {
         PZ[j * n + i] = !b && c === 6 ? 1 : 0;
       }
     }
+    // 뺄 칸: 아파트 상자 25 m 안, ex 둘레 안
+    const EXM = new Uint8Array(N);
+    // XP: 뺄 다각형(exP) 칸(EXM에도 넣음). 녹지,빈 땅 덩어리는 이 칸이 하나라도 있으면 통째로 뺌(EXM 30 % 규칙과 따로)
+    const XP = new Uint8Array(N);
+    const blds = own.filter(b => isBldg(b) && b.pts?.length >= 6).map(b => [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, b.top - H((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) >= TALL ? (b.x1 - b.x0) * (b.z1 - b.z0) : 0]);
+    let cut = null, cutX0 = Infinity, cutX1 = -Infinity, cutZ0 = Infinity, cutZ1 = -Infinity;
+    function markPolygon(Q, clip, whole = true) {
+      const pad = EXP_D;
+      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+      for (let i = 0; i < Q.length; i += 2) { a0 = Mmin(a0, Q[i]); a1 = Mmax(a1, Q[i]); b0 = Mmin(b0, Q[i + 1]); b1 = Mmax(b1, Q[i + 1]); }
+      if (a1 + pad < x0 || a0 - pad > x0 + n * G || b1 + pad < z0 || b0 - pad > z0 + n * G) return;
+      if (clip) {
+        cutX0 = Mmin(cutX0, a0 - pad - G); cutX1 = Mmax(cutX1, a1 + pad + G);
+        cutZ0 = Mmin(cutZ0, b0 - pad - G); cutZ1 = Mmax(cutZ1, b1 + pad + G);
+      }
+      for (let j = Mmax(0, Mfloor((b0 - pad - z0) / G)); j <= Mmin(n - 1, Mfloor((b1 + pad - z0) / G)); j++) for (let i = Mmax(0, Mfloor((a0 - pad - x0) / G)); i <= Mmin(n - 1, Mfloor((a1 + pad - x0) / G)); i++) {
+        const x = x0 + (i + 0.5) * G, z = z0 + (j + 0.5) * G;
+        if (pip(x, z, Q) || [[EXP_D, 0], [-EXP_D, 0], [0, EXP_D], [0, -EXP_D]].some(([a, b]) => pip(x + a, z + b, Q))) {
+          const k = j * n + i;
+          if (clip) (cut ??= new Uint8Array(N))[k] = 1;
+          else { EXM[k] = 1; if (whole) XP[k] = 1; }
+        }
+      }
+    }
+    if (formerBuildings.length) markFormerBuildings(formerBuildings, { tx, tz, x0, z0, n, G, H, pip, TALL, centres: blds },
+      q => { D[q] = GR[q] = PZ[q] = 0; });
     const DG = G * Math.SQRT2;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const q = j * n + i; let d = D[q]; if (!d) continue;
@@ -104,16 +180,12 @@ export function make(L) {
       D[q] = d;
     }
     yield;
-    // 뺄 칸: 아파트 상자 25 m 안, ex 둘레 안
-    const EXM = new Uint8Array(N);
-    // XP: 뺄 다각형(exP) 칸(EXM에도 넣음). 녹지,빈 땅 덩어리는 이 칸이 하나라도 있으면 통째로 뺌(EXM 30 % 규칙과 따로)
-    const XP = new Uint8Array(N);
     const mark = (a0, b0, a1, b1, f) => { for (let j = Mmax(0, Mfloor((b0 - z0) / G)); j <= Mmin(n - 1, Mfloor((b1 - z0) / G)); j++) for (let i = Mmax(0, Mfloor((a0 - x0) / G)); i <= Mmin(n - 1, Mfloor((a1 - x0) / G)); i++) if (!f || f(x0 + (i + 0.5) * G, z0 + (j + 0.5) * G)) EXM[j * n + i] = 1; };
     // apt-grounds가 실제로 놓는 것(칸 줄,놀이터,경비실,정자,분리수거장) 둘레 3 m(같은 ctx로 그 배치를 다시 셈)
     // apt-lots(둔산,상무 원 안에서만 놓음, 원 밖이면 빈 배열) 소품과 칸도 같은 3 m 둘레. 원 전체를 빼면 상무 상업 블록 마당까지 빠졌음(gpu-a shots-1213-t 광주 2)
     const ag = yield* AG.placeSteps({ coll: own, bAt, rd, H, roads }), al = mk.length ? yield* AL.placeSteps({ tx, tz, coll: own, bAt, rd, H, roads, mk }) : [];
     // school-yards 운동장 판,트랙(잔디 덮개 2라 4. 녹지로 잡힐 수 있음)도 같은 3 m 둘레
-    const sy = yield* SY.placeSteps({ coll: own, bAt, rd, H });
+    const sy = yield* SY.placeSteps({ tx, tz, coll: own, bAt, rd, H, taken, formerBuildings });
     for (const it of [...ag, ...al, ...sy]) { const r = Mmax(Mabs(it.s?.[0] || 0), Mabs(it.s?.[2] || 0)) / 2 + 3; mark(it.x - r, it.z - r, it.x + r, it.z + r); }
     for (const [a0, b0, a1, b1, ring] of parks) if (a1 + 3 > x0 && a0 - 3 < x0 + n * G && b1 + 3 > z0 && b0 - 3 < z0 + n * G) mark(a0 - 3, b0 - 3, a1 + 3, b1 + 3, (x, z) => [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].some(([a, b]) => pip(x + a, z + b, ring)));
     // [BLDG-D 85r] 땅 위 철로(gpu-a shots-1214-u 익산 ik0,ik1: 마당,칸 줄이 선로 침목 판 위): rails(x0, z0, x1, z1) = [[ax, az, bx, bz], ...] 땅 위 선로 마디
@@ -127,16 +199,19 @@ export function make(L) {
         mark(Mmin(ax, bx) - rr, Mmin(az, bz) - rr, Mmax(ax, bx) + rr, Mmax(az, bz) + rr, (x, z) => { const t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / L2)), ex1 = x - ax - t * dx, ez1 = z - az - t * dz; return ex1 * ex1 + ez1 * ez1 < rr * rr; });
       }
     }
+    // taken: 실측 운동장,코트,트랙 고리(public/grounds/pitches/taken.js, OSM ODbL)과 텃밭, 정원 고리(public/grounds/plots/real.js), 공장 마당 물건과 그 앞 화물차 길(public/grounds/factories/real.js)도 같은 칸만 뺌(녹지 덩어리를 통째로 빼지는 않음)
     // [BLDG-D 87] 뺄 다각형(exP: [[x, z, ...] 평면 배열]): 안이거나 변에서 EXP_D m 안인 칸(능역,사적 둘레, 아래 EX_POLYS)
-    for (const Q of exP) {
-      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
-      for (let i = 0; i < Q.length; i += 2) { a0 = Mmin(a0, Q[i]); a1 = Mmax(a1, Q[i]); b0 = Mmin(b0, Q[i + 1]); b1 = Mmax(b1, Q[i + 1]); }
-      if (a1 + EXP_D < x0 || a0 - EXP_D > x0 + n * G || b1 + EXP_D < z0 || b0 - EXP_D > z0 + n * G) continue;
-      for (let j = Mmax(0, Mfloor((b0 - EXP_D - z0) / G)); j <= Mmin(n - 1, Mfloor((b1 + EXP_D - z0) / G)); j++) for (let i = Mmax(0, Mfloor((a0 - EXP_D - x0) / G)); i <= Mmin(n - 1, Mfloor((a1 + EXP_D - x0) / G)); i++) {
-        const x = x0 + (i + 0.5) * G, z = z0 + (j + 0.5) * G;
-        if (pip(x, z, Q) || [[EXP_D, 0], [-EXP_D, 0], [0, EXP_D], [0, -EXP_D]].some(([a, b]) => pip(x + a, z + b, Q))) EXM[j * n + i] = XP[j * n + i] = 1;
-      }
-    }
+    for (const Q of exP) markPolygon(Q, false);
+    for (const Q of taken) markPolygon(Q, false, false);
+    for (const Q of plots) markPolygon(Q, false, false);
+    for (const Q of clipYards) markPolygon(Q, true);
+    // Keep the original parking grid and paving. Cut out only finished
+    // props and parking spaces inside the new footprint. A lamp or a
+    // bench has several parts that must disappear together.
+    const groups = cut && new Map();
+    const group = (start, count) => {
+      if (groups && out.length > start) groups.set(start, { end: out.length, count });
+    };
     // Storage tanks (o.vat, src/chunk-worker.js) stand on bare ground behind a bund wall: no car park, no trees between them
     for (const o of tanks) { const x = (o.x0 + o.x1) / 2, z = (o.z0 + o.z1) / 2, r = (o.x1 - o.x0) * 0.75 + 14; mark(x - r, z - r, x + r, z + r, (a, b) => (a - x) ** 2 + (b - z) ** 2 < r * r); }
     for (const [ex0, ez0, r] of ex) if (ex0 + r > x0 && ex0 - r < x0 + n * G && ez0 + r > z0 && ez0 - r < z0 + n * G) mark(ex0 - r, ez0 - r, ex0 + r, ez0 + r, (x, z) => (x - ex0) ** 2 + (z - ez0) ** 2 < r * r);
@@ -146,7 +221,6 @@ export function make(L) {
     // 2. 속 덩어리(이 청크 칸만), 마당 = 속에서 거리 3 m 이상 칸으로 넓힘
     const lab = new Int32Array(N), yardOf = new Int32Array(N), fcs = [];
     let nl = 0;
-    const blds = own.filter(b => isBldg(b) && b.pts?.length >= 6).map(b => [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, b.top - H((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) >= TALL ? (b.x1 - b.x0) * (b.z1 - b.z0) : 0]);
     // 도심: 가운데 r m 안 건물 4동 이상, 또는 [gpu-a shots-1213-v 송도 1,2] 고층(TALL m 이상) 2동 이상이 TR m 안에 바닥 상자 합 TA m² 이상(큰 탑 몇 동이 수백 m 띄어 선 신도시)
     //   또는 [gpu-a shots-1213-w 부산 센텀 1] 고층 한 동 바닥 상자 TA1 m² 이상(백화점,전시장 같은 큰 동 하나 옆 빈 판)
     const dense = (cx, cz, r) => { let k = 0, t = 0, a = 0, big = false; for (const [bx, bz, f] of blds) { const d = Mhypot(bx - cx, bz - cz); if (d < r) k++; if (f && d < TR) { t++; a += f; if (f >= TA1) big = true; } } return k >= 4 || t >= 2 && a >= TA || big; };
@@ -193,6 +267,7 @@ export function make(L) {
       const hit = (px, pz) => rec.stalls.some(t => { const dx = px - t.x, dz = pz - t.z; if (dx * dx + dz * dz > 16) return false; const c = Math.cos(t.yaw), sn = Math.sin(t.yaw); return Mabs(dx * sn + dz * c) < 2.8 && Mabs(dx * c - dz * sn) < 1.55; });
       if ([-0.8, 0, 0.8].some(k => hit(b.x + b.ux * k, b.z + b.uz * k))) { rec.benchOff++; continue; }
       out.push(...b.parts); rec.benches++;
+      group(out.length - b.parts.length, 'benches');
     }
     // 앞마당 속(plazas): 마당 칸 아니고 거리 FCD m 이상인 칸 덩어리 FCMIN칸 이상, 도심(100 m)
     if (plazas) {
@@ -284,9 +359,11 @@ export function make(L) {
                   // 나무 섬: 연석 고리(폭 0.15 m, 네 모서리 지반 최저 − 0.05 ~ 최고 + 0.12) + 안쪽 흙,풀(최고 + 0.05)
                   // [gpu-a shots-1213-w 부산 센텀 2] 예전 한 덩이 밝은 판(2.3 × 0.15 × 4.6 m, 가운데 지반 기준)은 주차장 가에서 바닥보다 뜬 판처럼 보였음
                   const gs = [[-1.15, -2.3], [1.15, -2.3], [-1.15, 2.3], [1.15, 2.3]].map(([a, b]) => gy(u + a, ra + b)), lo = Mmin(...gs) - 0.05, hi = Mmax(...gs) + 0.12;
+                  const start = out.length;
                   for (const sg of [-1, 1]) { box(u + sg * 1.075, ra, (lo + hi) / 2, [4.6, hi - lo, 0.15], CURB); box(u, ra + sg * 2.225, (lo + hi) / 2, [0.15, hi - lo, 2.0], CURB); }
                   box(u, ra, (lo + hi - 0.07) / 2, [4.3, hi - 0.07 - lo, 2.0], SOIL);
-                  tree(u, ra);
+                  const planted = tree(u, ra);
+                  group(start, planted && 'trees');
                   continue;
                 }
                 rec.stalls.push({ x, z, y: H(x, z) + 0.03, yaw: Matan2(vx * sv, vz * sv) });
@@ -321,11 +398,12 @@ export function make(L) {
       const lampEven = lampAt.filter(q => (q[2] & 1) === 0), lampUse = lampEven.length ? lampEven : lampAt.filter(q => q[2] === lampAt[0]?.[2]);
       for (const [u, v] of lampUse) {
         const [x, z] = W(u, v), g = H(x, z);
-        if (nearLantern(x, z)) continue;
+        if (nearLantern(x, z) || mapped?.('lamp', x, z)) continue; // mapped: the map has a lamp or seat there (grounds/points)
         box(u, v, g + 3.25, [0.16, 6.5, 0.16], POLE);
         box(u + 0.6, v, g + 6.45, [0.08, 0.08, 1.2], POLE);
         const [hx, hz] = W(u + 1.15, v);
         out.push({ x: hx, y: g + 6.37, z: hz, yaw, s: [0.42, 0.16, 0.28], col: HEAD, lh: 1 });
+        group(out.length - 3, 'lamps');
         rec.lamps++;
       }
     }
@@ -353,11 +431,12 @@ export function make(L) {
       const yaw = Matan2(ux, uz), W = (u, v) => [cx + ux * u + vx * v * side, cz + uz * u + vz * v * side];
       const part = (u, v, y, s, col, o = {}) => { const [x, z] = W(u, v); if (inB(x, z) || rd(x, z, 0.3, 9, 0, 1)) return false; out.push({ x, y: H(x, z) + y, z, yaw, s, col, ...o }); return true; };
       // 차단기: 기둥(u = −L/2) + 팔(+u 쪽 4.5 m, 0.5 m 줄무늬)
-      const va = hw + 1.4, ua = -L / 2;
+      const va = hw + 1.4, ua = -L / 2, start = out.length;
       if (part(ua, va, 0.5, [0.3, 1.0, 0.3], YEL)) for (let k = 0; k < 9; k++) part(ua + 0.25 + k * 0.5, va, 0.95, [0.1, 0.1, 0.5], k % 2 ? WHITE : RED);
       // 울타리: 반대쪽 1.0 m 뒤, 양쪽 4 m 더, 2 m 판 + 기둥
       const vf = -(hw + 1.0);
       for (let u = -L / 2 - 4; u < L / 2 + 4 - 1e-9; u += 2) { if (part(u + 1, vf, 0.6, [0.04, 1.2, 2], MESH)) part(u, vf, 0.62, [0.06, 1.24, 0.06], IRON); }
+      group(start);
       rec.huts.push({ x: cx, z: cz });
     }
     // 4. 도심 녹지(gpu-a shots-1213-t 대구 5: 범어동 35.8585,128.6265 잔디,숲 덮개 땅에 나무만, 길,의자,가로등 없음, 밤엔 캄캄; small-parks 자료(OSM 공원 면) 밖)
@@ -444,27 +523,30 @@ export function make(L) {
               const [x, z] = P(t, sd * 3.2);
               if (!inG(x, z) || trunkNear(x, z, 2) || inB(x, z) || rd(x, z, 1.5, 9, 0, 1)) continue;
               out.push({ x, y: H(x, z), z, yaw: 0, s: [0, 0, 0], col: WOOD, tree: [0, 6.5 + hash(x * 0.71, z * 1.13) * 2.5, hash(x, z) * 2 * PI] });
+              group(out.length - 1, 'gTrees');
               rec.gTrees++;
             }
             // 의자, 가로등
             let side = 1;
             for (let t = a + 7; t <= b - 4; t += 14, side = -side) {
               const [x, z] = P(t, side * 1.9);
-              if (!inG(x, z) || trunkNear(x, z, 1.2) || inB(x, z)) continue;
+              if (!inG(x, z) || trunkNear(x, z, 1.2) || inB(x, z) || mapped?.('seat', x, z)) continue;
               const g = H(x, z);
               const bb = (du, dv, y, sz, col) => { const [qx, qz] = P(t + du, side * (1.9 + dv)); out.push({ x: qx, y: g + y, z: qz, yaw: pyaw, s: sz, col }); };
               bb(0, 0, 0.45, [0.4, 0.06, 1.6], WOOD);
               bb(0, 0.2, 0.7, [0.05, 0.4, 1.6], WOOD);
               for (const du of [-0.6, 0.6]) bb(du, 0, 0.22, [0.36, 0.44, 0.06], IRON);
+              group(out.length - 4, 'gBenches');
               rec.gBenches++;
             }
             side = -1;
             for (let t = a + 11; t <= b - 3; t += parkLights ? LSP : 22, side = -side) {
               const [x, z] = P(t, side * 1.6);
-              if (!inG(x, z) || trunkNear(x, z, 1.2) || inB(x, z) || nearLantern(x, z)) continue;
+              if (!inG(x, z) || trunkNear(x, z, 1.2) || inB(x, z) || nearLantern(x, z) || mapped?.('lamp', x, z)) continue;
               const g = H(x, z);
               out.push({ x, y: g + 3, z, yaw: pyaw, s: [0.12, 6, 0.12], col: POLE });
               out.push({ x, y: g + 6.08, z, yaw: pyaw, s: [0.42, 0.16, 0.28], col: HEAD, lh: 1 });
+              group(out.length - 2, 'gLamps');
               rec.gLamps++;
             }
           }
@@ -506,19 +588,22 @@ export function make(L) {
             out.push({ x, y: (lo + hi) / 2, z, yaw, s: [1.8, hi - lo, 1.8], col: STONE });
             out.push({ x, y: hi + 0.01, z, yaw, s: [1.5, 0.02, 1.5], col: SOIL });
             out.push({ x, y: hi, z, yaw: 0, s: [0, 0, 0], col: WOOD, tree: [0, 6.5 + hash(x * 0.71, z * 1.13) * 2.5, hash(x, z) * 2 * PI] });
+            group(out.length - 3, 'pTrees');
             rec.pTrees++;
             const [bx, bz] = W(u, v - 1.6), g = H(bx, bz);
-            if (!inB(bx, bz)) {
+            if (!inB(bx, bz) && !mapped?.('seat', bx, bz)) {
               const bb = (dv, y, sz, col, du = 0) => { const [qx, qz] = W(u + du, v - 1.6 - dv); out.push({ x: qx, y: g + y, z: qz, yaw: Matan2(vx, vz), s: sz, col }); };
               bb(0, 0.45, [1.6, 0.06, 0.4], WOOD);
               bb(0.2, 0.7, [1.6, 0.4, 0.05], WOOD);
               for (const du of [-0.6, 0.6]) bb(0, 0.22, [0.06, 0.44, 0.36], IRON, du);
+              group(out.length - 4, 'pBenches');
               rec.pBenches++;
             }
-          } else if (iu % 2 === 0 && !nearLantern(x, z)) {
+          } else if (iu % 2 === 0 && !nearLantern(x, z) && !mapped?.('lamp', x, z)) {
             const g = H(x, z);
             out.push({ x, y: g + 3, z, yaw, s: [0.12, 6, 0.12], col: POLE });
             out.push({ x, y: g + 6.08, z, yaw, s: [0.42, 0.16, 0.28], col: HEAD, lh: 1 });
+            group(out.length - 2, 'pLamps');
             rec.pLamps++;
           }
         }
@@ -585,6 +670,7 @@ export function make(L) {
             out.push({ x, y: (lo + hi) / 2, z, yaw, s: [1.8, hi - lo, 1.8], col: STONE });
             out.push({ x, y: hi + 0.01, z, yaw, s: [1.5, 0.02, 1.5], col: SOIL });
             out.push({ x, y: hi, z, yaw: 0, s: [0, 0, 0], col: WOOD, tree: [0, 6.5 + hash(x * 0.71, z * 1.13) * 2.5, hash(x, z) * 2 * PI] });
+            group(out.length - 3, 'pTrees');
             rec.pTrees++;
             const bx = x - vx * 1.6, bz = z - vz * 1.6, g = H(bx, bz);
             if (!inB(bx, bz) && !rd(bx, bz, 1, 9, 0, 1)) {
@@ -592,6 +678,7 @@ export function make(L) {
               bb(0, 0.45, [1.6, 0.06, 0.4], WOOD);
               bb(0.2, 0.7, [1.6, 0.4, 0.05], WOOD);
               for (const du of [-0.6, 0.6]) bb(0, 0.22, [0.06, 0.44, 0.36], IRON, du);
+              group(out.length - 4, 'pBenches');
               rec.pBenches++;
             }
           }
@@ -619,12 +706,60 @@ export function make(L) {
             done.add(Mround(fx * 4) + ',' + Mround(fz * 4));
             const g = H(fx, fz);
             out.push({ x: fx, y: g + 0.025, z: fz, yaw: 0, s: a ? [0.12, 0.15, G] : [G, 0.15, 0.12], col: CURB });
+            group(out.length - 1, 'curbs');
             rec.curbs++;
           }
         }
         rec.patches++;
       }
     }
+    if (!cut) { placeSteps.last = rec; return out; }
+    const open = (x, z) => {
+      const i = Mfloor((x - x0) / G), j = Mfloor((z - z0) / G);
+      return i < 0 || i >= n || j < 0 || j >= n || !cut[j * n + i];
+    };
+    const fits = ({ x, z, yaw }, w, d) => {
+      const r = (w + d) / 2;
+      if (x + r < cutX0 || x - r > cutX1 || z + r < cutZ0 || z - r > cutZ1) return true;
+      if (!open(x, z)) return false;
+      if (w < G && d < G) return true;
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      // A long bus bay or kerb can cross the plot even when both
+      // ends are outside. Sample its length as well as its corners.
+      const nx = Mmax(1, Mceil(w / G)), nz = Mmax(1, Mceil(d / G));
+      for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+        const u = w * (i / nx - 0.5), v = d * (j / nz - 0.5);
+        if (!open(x + c * u + s * v, z - s * u + c * v)) return false;
+      }
+      return true;
+    };
+    // Compact in order. Keep yielding even if a group straddles the
+    // end of a batch on a tile with thousands of props and stalls.
+    let budget = 256;
+    for (const [slots, w, d] of [[rec.stalls, 2.5, 5], [rec.bays, 3.6, 13]]) {
+      let used = 0;
+      for (const slot of slots) {
+        if (--budget === 0) { yield; budget = 256; }
+        if (fits(slot, w, d)) slots[used++] = slot;
+      }
+      slots.length = used;
+    }
+    let used = 0;
+    for (let i = 0; i < out.length;) {
+      if (--budget === 0) { yield; budget = 256; }
+      const parts = groups.get(i), end = parts?.end ?? i + 1;
+      let j = i;
+      while (j < end && fits(out[j], out[j].s[0], out[j].s[2])) j++;
+      if (j === end) {
+        for (let k = i; k < end; k++) out[used++] = out[k];
+      } else if (parts?.count) rec[parts.count]--;
+      else if (out[i].tree) rec.trees--;
+      else if (out[i].col === LINE) rec.lines--;
+      else if (out[i].col === MESH) rec.fence--;
+      else if (out[i].col === PAVE1 || out[i].col === PAVE2) rec.paves--;
+      i = end;
+    }
+    out.length = used;
     placeSteps.last = rec;
     return out;
   }
@@ -652,17 +787,29 @@ export function make(L) {
   const exOf = ([ktx, lots, rest, halls]) => [...(ktx?.s || []).map(q => [q[1], q[2], 300]), ...(lots?.sites || []).map(q => [q[2], q[3], 300]), ...(rest?.sites || []).map(q => [q.o[0], q.o[1], 250]), ...(halls?.s || []).map(hallEx)];
   // Landmark sites: their mapped buildings are left out for the model, so the plot looked empty and got a car park (cars stood in the pond and
   //   the inner court of Unjoru, Gurye). The circles of data/landmark-tree-clear.json, at most 60 m: the ground around a big site keeps its yards
-  const siteEx = (t, O) => O ? (t?.circles || []).map(c => [(c[1] - O.lon) * O.kx, (O.lat - c[0]) * O.kz, Mmin(c[2], 60)]) : [];
+  // A clipped site already has an exact outline. Applying its extra
+  // tree clearings here would rotate the entire grid before clipping.
+  const siteEx = (t, O, names = []) => O ? (t?.circles || [])
+    .filter(c => !names.some(name => c[3] === '지방 랜드마크 ' + name || (typeof c[3] === 'string' && c[3].startsWith(name + ' '))))
+    .map(c => [(c[1] - O.lon) * O.kx, (O.lat - c[0]) * O.kz, Mmin(c[2], 60)]) : [];
   const create = o => {
     const { scene } = o, H = o.heightAt, st = o.streamer, mk = AL.circlesOf(o);
-    const exP = EX_POLYS.concat(st?.yardExclusions || []);
+    const clips = st?.yardClips || [];
+    const clipYards = clips.map(c => c.poly);
+    const formerBuildings = clips.flatMap(c => c.blocks);
+    const exP = EX_POLYS.concat((st?.yardExclusions || []).filter(p => !clipYards.includes(p)));
+    let works = null, worksIn = false;
     // 절, 서원, 고택 경내(korea-atlas.json cfg.hanok 원 중 넷째 값이 있는 것): 마당은 흙과 박석이므로 주차 칸을 두지 않음
     const yards = () => { const C = st?.korea?.atlas?.cfg?.hanok, O = o.manifest?.origin; return C && O ? C.filter(c => c[3]).map(([la, lo, r]) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz, r]) : []; };
-    let ex = o.blockYardsEx || null, parks = o.blockYardsParks || null;
+    let ex = o.blockYardsEx ? () => o.blockYardsEx.concat(yards()) : null, parks = o.blockYardsParks || null;
     if (!parks) import('./small-parks-data.js').then(m => { parks = parksOf(m.SMALL_PARKS); }).catch(() => { parks = []; });
     if (!ex) {
       const get = u => fetch(new URL(u, import.meta.url)).then(r => (r.ok ? r.json() : null)).catch(() => null);
-      Promise.all([get('../props-ext/ktx-stations.json'), get('../data/lot-gates.json'), get('./rest-areas.json'), get('../props-ext/station-halls.json'), get('../data/landmark-tree-clear.json'), import('../traffic-ext/toll-gates/load.js').then(m => m.tollCircles()).catch(() => [])]).then(a => { ex = [...exOf(a), ...plazaEx(o.manifest?.origin), ...siteEx(a[4], o.manifest?.origin), ...a[5]]; });
+      Promise.all([get('../props-ext/ktx-stations.json'), get('../data/lot-gates.json'), get('./rest-areas.json'), get('../props-ext/station-halls.json'), get('../data/landmark-tree-clear.json'), import('../traffic-ext/toll-gates/load.js').then(m => m.tollCircles()).catch(() => [])]).then(a => {
+        const origin = o.manifest?.origin;
+        const near = yardCircles([...exOf(a), ...plazaEx(origin), ...siteEx(a[4], origin, clips.map(c => c.name)), ...a[5]]);
+        ex = (tx, tz) => near(tx * C0 - PAD, tz * C0 - PAD, C0 + 2 * PAD, yards());
+      });
     }
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
     // 땅 위 선로 질의(railways.js scene.userData.railNear: segs(x0, z0, x1, z1), version 0 = 아직 안 채움). 처음 RAIL_WAIT ms까지만 채워지길 기다림
@@ -700,11 +847,15 @@ export function make(L) {
       dirty = false;
     };
     const inner = createStreetProps({
-      ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [420, 260], move: 60, target: 'coll', col: true,
+      ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), compact: true, maxCount: MAX, radius: [420, 260], move: 60, target: 'coll', col: true,
       // 칸 자리를 scene.userData.aptStalls(키 = 청크 + '#yards')에, 3 km 밖 '#yards' 기록은 지움
       compute: function* (ctx) {
         if (!isKr(o, ctx)) return [];
-        while (!ex || !parks) yield 'wait';
+        // Water works, concrete plants and mills (public/countryside/works): their yards are no car parks. Asked for with the first tile outside Seoul
+        works ||= import('../countryside/works/yards.js').then(m => m.loadYards()).catch(() => []).then(a => { exP.push(...a); worksIn = true; });
+        while (!ex || !parks || !worksIn) yield 'wait';
+        yield* waitForPlaygrounds(ctx); // mapped playgrounds are left out like small parks
+        yield* waitForStanding(ctx); // so are mapped toilets, bins and fountains
         while (!railQ() && performance.now() - t0r < RAIL_WAIT) yield 'wait';
         // 숲 나무 줄기 자리: streamer 나무 풀 중 줄기 재질(mats.trunk) 인스턴스의 위치(청크 + 40 m)
         const trunks = [], tm = st?.mats?.trunk, X0 = ctx.tx * 500 - 40, Z0 = ctx.tz * 500 - 40;
@@ -714,7 +865,7 @@ export function make(L) {
           for (let i = 0; i < c.count; i++) { const x = A[i * 16 + 12], z = A[i * 16 + 14]; if (x >= X0 && x < X0 + 580 && z >= Z0 && z < Z0 + 580) trunks.push(x, z); }
         }
         const OG = o.manifest?.origin, terms = OG ? TERMINALS.map(t => [(t.lon - OG.lon) * OG.kx, (OG.lat - t.lat) * OG.kz]) : [];
-        const out = yield* placeSteps({ ...ctx, cover: o.coverAt, ex: ex.concat(yards()), parks, mk, trunks, lots: true, plazas: true, parkLights: true, terms, bare: true, rails: railQ(), exP }), ud = scene?.userData;
+        const out = yield* placeSteps({ ...ctx, taken: yield* TAKEN.round(ctx), plots: [...yield* plotRings(ctx), ...yield* factoryRings(ctx)], cover: o.coverAt, ex: ex(ctx.tx, ctx.tz), parks: parks.concat(...[boxesRound, boxesOfStanding].map(f => f((ctx.tx + 0.5) * C0, (ctx.tz + 0.5) * C0, 450))), mk, trunks, lots: true, plazas: true, parkLights: true, terms, bare: true, rails: railQ(), exP, clipYards, formerBuildings, mapped: yield* mappedPoints(ctx) }), ud = scene?.userData;
         if (ud) {
           const A = ud.aptStalls ||= new Map();
           // [BLDG-A] V70 terminal coach bays as '#bays' (each { x, z, y, yaw, k: 11 }: traffic stands a coach there by the hour)

@@ -1,7 +1,7 @@
 // Seoul World RPG 자동 성능 예산, 타일형 DEM, 스트리밍, 거리뷰 회귀 테스트
 // 사용: node tests/perf-budget.mjs
 import assert from 'node:assert/strict';
-import { TOTAL_JS_GUARD_KB } from '../scripts/lib/js-budget.mjs';
+import { BOOT_JS_GUARD_KB, TOTAL_JS_GUARD_KB } from '../scripts/lib/js-budget.mjs';
 import { publicScriptsIn } from './helpers/public-scripts.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -26,7 +26,7 @@ const manifestOrigin = () => JSON.parse(fs.readFileSync('public/chunks/manifest.
 
 const BUDGET = {
   maxInitial3x3MB: 8,
-  maxCoreGzipBytes: 300 * 1024,
+  maxCoreGzipBytes: BOOT_JS_GUARD_KB * 1024,
   maxDrawCalls: 220,
   targetDrawCalls: 120,
   maxMobileDrawCalls: 120,
@@ -188,7 +188,7 @@ console.log(
   `(${manifest.stats.chunkCount} chunks, ${manifest.terrain.tiles.length} DEM tiles, boot = ${(initBytes / 1024).toFixed(1)} KB)`
 );
 
-// 3) dist/ 번들 크기(vendor-split 대응 gzip < 300KB) 및 불필요 world.json 부재 검증
+// 3) dist/ 번들 크기(vendor-split 대응 gzip, js-budget.mjs) 및 불필요 world.json 부재 검증
 const DIST = path.resolve('dist');
 for (const dir of ['tools/pc', 'apps/unreal', 'pc-ue', 'out/pc-ue', 'out/pc', 'out/pc-staging', 'out/web-staging', 'out/pc-native', 'out/pc-export',
   'pc-native', 'pc-export', 'pc-staging', 'web-staging']) {
@@ -232,7 +232,7 @@ assert.ok(
 );
 assert.ok(
   bootCoreGzip < BUDGET.maxCoreGzipBytes,
-  `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
+  `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded ${BOOT_JS_GUARD_KB} KB budget`
 );
 // 지연 로드 청크까지 합산해 라이브러리 중복 번들링 등 전체 용량 회귀를 검사한다.
 assert.ok(
@@ -265,13 +265,13 @@ assert.ok(heroLazyGzip < MAX_HERO_LAZY_TOTAL_KB * 1024, `Hero lazy chunks total 
 assert.ok(landmarkCoreGzip < MAX_LANDMARK_CORE_KB * 1024, `Landmark core chunk ${(landmarkCoreGzip / 1024).toFixed(1)} KB exceeded ${MAX_LANDMARK_CORE_KB} KB`);
 const heroMax = heroChunks.reduce((m, f) => (!m || heroCost(f) > heroCost(m) ? f : m), '');
 console.log(
-  `[PASS] JS split: boot=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), lazy=${(lazyJsGzip / 1024).toFixed(1)} KB ` +
+  `[PASS] JS split: boot=${(bootCoreGzip / 1024).toFixed(1)} KB (< ${BOOT_JS_GUARD_KB} KB), lazy=${(lazyJsGzip / 1024).toFixed(1)} KB ` +
   `[landmark core=${(landmarkCoreGzip / 1024).toFixed(1)} KB (< ${MAX_LANDMARK_CORE_KB} KB), heroes ${heroChunks.length} chunks=${(heroLazyGzip / 1024).toFixed(1)} KB ` +
   `(< ${MAX_HERO_LAZY_TOTAL_KB} KB, max ${heroMax}=${(heroCost(heroMax) / 1024).toFixed(1)} KB < ${MAX_HERO_CHUNK_KB} KB)], total=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)`
 );
 console.log(
   `[PASS] Dist hygiene & gzip budget: ${entryJs} gzip=${(entryGzip / 1024).toFixed(1)} KB (< 60 KB), ` +
-  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 16.6 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
+  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 16.6 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< ${BOOT_JS_GUARD_KB} KB), ` +
   `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
 );
 
@@ -481,6 +481,7 @@ flight_scenario = """async () => {
           g.streamer.flushCommits(0);
           return streamingIdle(g.streamer.stats());
         });
+        window.__perfMark?.('flight landed and settled');
         g.st.fpsCap = fpsCap0;
         if (!settled) throw new Error('Flight streaming did not settle: ' + JSON.stringify(g.streamer.stats()) + ' in flight: ' + JSON.stringify(g.streamer.inFlight?.()));
         if (g.streamer.pendingUploads) await renderReady();
@@ -595,14 +596,15 @@ def measure_flight(browser):
             "traceConfig": {"recordMode": "recordUntilFull", "traceBufferSizeInKb": 131072,
                 "includedCategories": ["blink.user_timing", "v8"], "excludedCategories": ["*"]}})
         res = page.evaluate(flight_scenario)
-        cdp.send("Tracing.end")
         t_end = time.time()
+        print("[perf] flight read, collecting the trace", file=sys.stderr, flush=True)
+        cdp.send("Tracing.end")
         while not done and time.time() - t_end < 300:
             page.wait_for_timeout(200)
         res["traceLost"] = not done or bool(done[0].get("dataLossOccurred"))
         attribute_spikes(res, evs, not res["traceLost"])
         print("[perf] flight trace marks, expected:", res["traceMarks"], "buffer peak:", max(usage, default=0),
-              "completion:", done, file=sys.stderr, flush=True)
+              "completion:", done, f"after {time.time() - t_end:.0f}s", file=sys.stderr, flush=True)
         return res
     finally:
         page.close()
@@ -881,7 +883,14 @@ with sync_playwright() as p:
 
         // 서울시내버스 + 도로 그래프 AI 차량 + 신호등 연동 & 버스 탑승 검증
         window.__perfMark?.("T23 서울시내버스 + 도로 그래프 AI 차량 + 신호등 연동  버스 탑승 검증");
-        const trafficStats = g.traffic.stats();
+        // On arrival, buses placed before the timetable loads are taken back and its routes refill the street
+        // within a few game seconds. Give them up to ten before counting.
+        let trafficStats = g.traffic.stats();
+        for (let i = 0; i < 20 && trafficStats.activeBuses < 6; i++) {
+          g.tick(30, 1/60);
+          await delay(50);
+          trafficStats = g.traffic.stats();
+        }
         const posBefore = g.traffic.agents.map(a => [a.x, a.z]);
         g.tick(45, 1/60);
         let maxTrafficMove = 0;
@@ -1099,9 +1108,16 @@ with sync_playwright() as p:
           return memSnap();
         };
         const warmChunk = await chunkRoundTrip();
-        const memChunk1 = await chunkRoundTrip();
-        const memChunk2 = await chunkRoundTrip();
-        console.log('[perf] GPU memory after warm-up, first and second round trips', JSON.stringify([warmChunk, memChunk1, memChunk2]));
+        let memChunk1 = await chunkRoundTrip();
+        let memChunk2 = await chunkRoundTrip();
+        const trips = [warmChunk, memChunk1, memChunk2];
+        // A leak grows on every trip. Something that comes into view for the first time (a passing vehicle, a street prop) grows one trip only.
+        while (trips.length < 5 && (memChunk2.geometries > memChunk1.geometries || memChunk2.textures > memChunk1.textures)) {
+          memChunk1 = memChunk2;
+          memChunk2 = await chunkRoundTrip();
+          trips.push(memChunk2);
+        }
+        console.log('[perf] GPU memory after warm-up and each round trip', JSON.stringify(trips));
 
         // 서울 핵심 랜드마크 Top 15, Draw Calls, 광화문 홍예문 보행 통과 검증
         window.__perfMark?.("T16 서울 핵심 랜드마크 Top 15 Draw Calls 광화문 홍예문 보행 통과 검증");

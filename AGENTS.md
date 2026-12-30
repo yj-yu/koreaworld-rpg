@@ -21,7 +21,8 @@ For roads, read [the processed survey](data/ngii/README.md) and [3D sources and 
 KO-OP aims to be a simulator for understanding yourself and the world. So the simulation itself is built as if it were the real Korea.
 
 - Even in a game, everything should be realistic. That covers the look (buildings, streets, light, weather) and the play (traffic, how people move, money, prices, citizens' days and their minds).
-- If the game differs from reality, that is a bug. Find the gap, fix it, measure again, find the next one. Never stop at "good enough for a game".
+- Fix gaps between the game and reality. Start with what players can see, do and experience. Never stop at "good enough for a game".
+- Finish the game first. Play through the changed scene and run focused checks. Avoid rerunning large simulations of commuting or other systems with every update. Reuse valid results and save broad statistical comparisons and model calibration for after the game is complete. Fix gameplay regressions as they arise and keep all required checks in section 6.
 - Hardware limits are a problem to solve, not an excuse. Finding and proposing ways to stay realistic within them (detail only where you look, heavy work moved to a server or a bake step, the same quality in fewer bytes) is part of the project's purpose. Never make it lighter by making it less real; propose the method instead.
 - Where a limit forces a difference, mark it as an estimate or a simplification. Do not hide it.
 
@@ -31,6 +32,7 @@ Game allowances are fine where they are clearly play, not the simulation:
 
 - The god story and its powers: possessing citizens, the Sky Suit flight, changing the sky and time, the what-if time machine, the rocket and solar system.
 - Plain game conveniences: teleporting, fast travel, respawning, time speed-up, quests and rewards.
+- Do not remove or hide these powers. On touch they sit under the one Powers button (`#mb-btn-power`: Suit up, Teleport), and the map card keeps Go now (`#mp-warp`). The project owner decided this on 2026-12-27; `node tests/god-powers-kept.mjs` guards it, so ask the owner before changing that test.
 
 The exception covers the player's powers, not the world they act on. The citizens, traffic, economy, population and public services underneath stay true to real data, and what a power shows (for example a what-if result) is still a model estimate on real inputs.
 
@@ -105,6 +107,7 @@ Read [the client plan](docs/CLIENTS.md#english) for simulation, UI, graphics, sa
 - Make the game deeper and more finished every day. Polish what exists before adding more, and cut what does not earn its place.
 - Stay critical. After each change, look at it as a harsh critic would: is it real, is it fun, is it clear, is it fast? Fix what the critique finds before calling it done.
 - Push creativity as far as it goes. Look for the idea nobody has tried, then hold it to the same realism and quality bar.
+- [TODO.md](TODO.md) is where we share ideas that could be fun. You are not limited to it: build freely, and add an idea when you have one. When you build an idea from it, delete its entry in the same PR.
 - Research questions and findings worth more than a game fix (urban design, sociology, economics, policy, Korean studies, history, music, computational social science, agent-based modelling, social world models and more) go in [docs/research/frontiers](docs/research/frontiers/README.md): pick an open question, add one file per finding, and grade it honestly.
 
 ## 6. Flow
@@ -121,6 +124,14 @@ Ordinary PRs target five minutes. Use `npm run ci:plan` to check whether the sha
 5. UI changes always think of convenience: every tap gets visible feedback, hiding something never loses information the player needs, fewer steps, and `npm run ui:overlap` shows no collisions between essential fixed HUD controls.
 6. Tidying the UI means gathering things into one small place that opens when needed, not deleting them. Before removing a feature or a piece of information, find a compact spot for it (a badge, one line in a card, a tap to expand).
 7. Never load the page again by itself in play: a reload shows the loading screen from the start and the player leaves. Recover in place and wait. If the page really has to open again, do it after a press by the player and call `__koopGo()` first. The guard in `index.html` blocks the rest and `node tests/no-reload.mjs` (test:oss, CI) catches new places.
+
+**Opening PRs (MUST)**
+
+These three rules are mandatory for every person and every AI agent. They keep CI and the merge train from being swamped.
+
+- **MUST group similar small changes.** Changes to the same feature or the same area go into one PR.
+- **MUST NOT stack a PR on your own unmerged PR.** If the new work needs that PR, or continues it, add commits to that PR instead. When one PR in a stack is blocked, everything above it is blocked too.
+- **MUST NOT have more than 30 open PRs per person.** Drafts do not count. PRs that AI agents open for that person do. At 30, get existing PRs merged, combined or closed before opening another or marking a draft ready. Check the number before opening a PR.
 
 **PR status**
 
@@ -174,7 +185,8 @@ Who contributed how much is recorded in [CONTRIBUTORS.md](CONTRIBUTORS.md), with
 KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 지향합니다. 그래서 시뮬레이션 자체는 실제 한국을 만든다는 마음으로 짓습니다.
 
 - 게임이어도 모든 것이 사실적이어야 합니다. 겉모습(건물, 거리, 빛, 날씨)도, 플레이(교통, 사람의 움직임, 돈, 물가, 시민의 하루와 마음)도.
-- 게임이 실제와 다르면 버그입니다. 차이를 찾고, 고치고, 다시 재고, 다음 차이를 찾습니다. "게임이니까 이 정도면 됐다"에서 멈추지 않습니다.
+- 게임과 실제가 다른 점은 플레이어가 보고, 조작하고, 겪는 장면부터 고칩니다. "게임이니까 이 정도면 됐다"에서 멈추지 않습니다.
+- 게임 완성이 우선입니다. 바꾼 장면을 직접 플레이하고 관련된 부분을 검사합니다. 업데이트마다 통근 같은 대규모 시뮬레이션 검사를 반복하지 않습니다. 유효한 결과는 재사용하고, 통계와의 종합 비교와 모형 보정은 게임이 완성된 뒤 모아서 합니다. 플레이 중 발견한 오류는 바로 고치고 6장의 필수 검사는 그대로 지킵니다.
 - 하드웨어 한계는 핑계가 아니라 풀 문제입니다. 한계 안에서 사실감을 지키는 방법(보이는 곳만 자세히, 무거운 계산은 서버나 미리 굽기로, 같은 품질을 더 적은 바이트로)을 찾고 제안하는 것도 프로젝트의 목적입니다. 덜 사실적으로 만들어 가볍게 하지 말고, 방법을 제안합니다.
 - 한계 때문에 실제와 다르게 둔 곳은 추정이나 단순화로 표시하고 숨기지 않습니다.
 
@@ -184,6 +196,7 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 
 - 신 이야기와 권능: 시민에게 깃들기, 스카이 슈트 비행, 하늘과 시간 바꾸기, 만약에 타임머신, 로켓과 태양계.
 - 순간이동, 빠른 이동, 다시 살아나기, 시간 빨리 감기, 퀘스트와 보상 같은 편의 기능.
+- 이 권능들은 지우거나 숨기지 않습니다. 터치 화면에서는 권능 단추 하나(`#mb-btn-power`: 변신, 순간이동)에 모으고, 지도 카드의 바로 이동(`#mp-warp`)도 남깁니다. 프로젝트 소유자가 2026-12-27에 정했고 `node tests/god-powers-kept.mjs`가 지키므로, 이 검사를 고치기 전에 소유자에게 먼저 묻습니다.
 
 예외는 플레이어의 힘에만 해당하고, 그 힘이 닿는 세상에는 해당하지 않습니다. 그 아래의 시민, 교통, 경제, 인구, 공공 서비스는 실제 데이터를 따르고, 권능이 보여 주는 것(예: 만약에 결과)도 실제 입력에 기반한 모형 추정입니다.
 
@@ -258,6 +271,7 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 - 게임의 깊이와 완성도를 매일 끌어올립니다. 더하기 전에 있는 것을 다듬고, 제 몫을 못 하는 것은 덜어 냅니다.
 - 늘 비판적인 자세를 지킵니다. 바꿀 때마다 깐깐한 비평가의 눈으로 다시 봅니다. 실제와 맞는지, 재미있는지, 알기 쉬운지, 빠른지. 비평에서 나온 문제를 고친 뒤에야 끝났다고 합니다.
 - 창의성을 끝까지 밀어붙입니다. 아무도 해 보지 않은 생각을 찾고, 그것도 같은 사실성과 품질 기준으로 다듬습니다.
+- 재미있을 것 같은 생각은 [TODO.md](TODO.md)에서 나눕니다. 거기에 얽매이지 말고 자유롭게 만들고, 떠오른 생각은 더해 주세요. 거기 있는 것을 만들었으면 같은 PR에서 그 항목을 지웁니다.
 - 게임 개선을 넘어 학문적으로 값진 질문과 결과(도시 설계, 사회학, 경제학, 정책, 한국학, 국사, 음악, computational social science, Agent-Based Modeling, social world model 등)는 [docs/research/frontiers](docs/research/frontiers/README.md)에 남깁니다. 열린 질문을 고르고, 결과 하나에 파일 하나를 더하고, 등급을 정직하게 매깁니다.
 
 ## 6. 작업 흐름
@@ -274,6 +288,14 @@ CI를 추가하거나 확대할 때는 **[최소 검사 원칙](.github/workflow
 5. UI를 고칠 때는 항상 편의를 생각합니다. 누르면 눈에 보이는 반응이 있고, 숨겨도 필요한 정보는 잃지 않고, 단계는 줄이고, `npm run ui:overlap`에서 고정 핵심 HUD 간 겹침 0건을 확인합니다.
 6. UI 정리는 없애기보다 한곳에 작게 모으고 필요할 때 펼치는 방식으로 합니다. 기능이나 정보를 빼기 전에 작은 자리(배지, 카드 한 줄, 눌러서 펼치기)를 먼저 찾습니다.
 7. 노는 중에는 페이지를 저절로 다시 열지 않습니다. 다시 불러오면 로딩을 처음부터 봐야 해서 사람이 떠납니다. 문제가 생기면 그 자리에서 기다리며 고치고, 꼭 다시 열어야 하면 사람이 단추를 누른 뒤 `__koopGo()`를 부르고 엽니다. `index.html`의 안전장치가 나머지를 막고 `node tests/no-reload.mjs`(test:oss, CI)가 새로 생긴 곳을 잡습니다.
+
+**PR 올리기 (MUST, 필수)**
+
+아래 세 가지는 사람과 AI 에이전트 모두 반드시 지켜야 합니다. CI와 병합 열차가 PR에 밀려 멈추지 않게 하는 규칙입니다.
+
+- **비슷한 작은 수정은 반드시 묶습니다.** 같은 기능이나 같은 지역의 수정은 PR 하나로 올립니다.
+- **병합되지 않은 자기 PR 위에 새 PR을 쌓지 않습니다.** 그 PR이 필요하거나 이어지는 작업이면 새 PR을 여는 대신 그 PR 안에 커밋을 더합니다. 쌓아 두면 앞의 PR이 막힐 때 뒤의 PR도 모두 막힙니다.
+- **열린 PR은 한 사람당 30개를 넘기지 않습니다.** Draft는 세지 않고, AI 에이전트가 그 사람을 대신해 연 PR은 셉니다. 30개가 되면 기존 PR을 병합하거나 합치거나 닫은 뒤에 새로 열거나 Draft를 해제합니다. PR을 열기 전에 개수를 확인합니다.
 
 **PR 상태**
 

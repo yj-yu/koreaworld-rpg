@@ -4,6 +4,9 @@
 //     of April (festival of 18 April 2026). The stud farm at Gyorae shows its horses from 10 April to 29 November (Sports Kyunghyang, 10 April 2026).
 //   Hanwoo of the research centre in Daegwallyeong go out at the end of May and are back in the barns at the end of October (Kukinews, 29 May 2025).
 //   ESTIMATED: goats and Jeju black cattle, which stay out longer in the mild south, all hours of the day, and how many lie at a time.
+import { safariDoing } from './safari/hours.js';
+import { zooDoing } from '../../gardens/zoo/behaviour.js';
+import { airNow } from '../../gardens/weather.js';
 import { sunTimes } from '../../lib/sun-times.js';
 
 const { max, min } = Math;
@@ -49,10 +52,13 @@ export const feeding = hour => (hour > 6.3 && hour < 8.6) || (hour > 16.3 && hou
 
 /**
  * What an animal does: { lie, down, run }. lie and down 0 to 1, run: whether it walks about. draw: a fixed number of the animal
- * place: 'pasture', 'pen', 'rail' (behind the rails of a shed), 'yard' (hens), 'chain' (a dog), 'step' (a cat)
+ * place: 'pasture', 'pen', 'rail' (behind the rails of a shed), 'yard' (hens), 'chain' (a dog), 'step' (a cat), 'park' (a dog in a dog park), 'safari' and 'zoo'
  */
 export function doing({ breed, place, draw }, hour, sun) {
   const night = hour < sun.rise - .4 || hour > sun.set + .8;
+  if (place === 'safari') return safariDoing(breed, draw, hour);
+  if (place === 'zoo') return zooDoing(breed, draw, hour, airNow(globalThis.__game));
+  if (place === 'park') return draw < .3 ? { lie: 1, down: 0, run: 0 } : { lie: 0, down: 0, run: 1 };
   if (place === 'step') return { lie: 0, down: 0, run: 0 };
   if (place === 'yard') return { lie: 0, down: 1, run: 1 };
   if (place === 'rail') return { lie: 0, down: feeding(hour) || draw < .3 ? 1 : 0, run: 0 };

@@ -1,0 +1,19 @@
+{
+  "id": "nonsan-minae-bridge",
+  "kind": "landmark",
+  "name": "Minae Bridge, Ganggyeong (강경미내다리)",
+  "files": [
+    "models/heroes/nonsan-minae-bridge.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.030978,
+    36.153296
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 21|0000110000000|34; encyclopedia of the Academy of Korean Studies): built 1731, granite, three arches with the middle one the largest, 30 m long and 4.5 m high, a tiger face on the middle keystone, a dragon head on the northern one, none on the southern; out of use since the river was moved, taken down in 1998 and rebuilt by 2003. The record gives a width of 28 m, a slip for the 2.8 m of the encyclopedia, which is used here. Estimated from one official photograph taken before the repair: spans of 7 and 5.7 m, stone layout, beam ends, edge stones, all carving. The heading north to south follows the text; the hollow under the arches is assumed, about 2 m deep in the flat ground beside the dyke. The worn flower patterns on the edge stones and the rock with the lost stele are left out."
+}

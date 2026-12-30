@@ -62,16 +62,16 @@ for (const [id, x, z, TX, TZ] of SPOTS) {
   const ed = (x, z, P) => { let m = Infinity; for (let i = 0; i < P.length; i += 2) { const ax = P[i], az = P[i + 1], bx = P[(i + 2) % P.length], bz = P[(i + 3) % P.length], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); m = Math.min(m, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return m; };
   const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   const cells = rec.dtCells, glass = bb.filter(it => it.t === 0 && it.s[1] === 2.2), shut = bb.filter(it => it.t === 0 && it.s[1] === 2.5 && it.s[2] === 0.06);
-  const awn = bb.filter(it => it.t === 0 && it.p), words = bb.filter(it => it.t === 1), boards = bb.filter(it => it.t === 0 && it.s[2] === 0.12), fascia = bb.filter(it => it.t === 0 && it.s[1] === 0.5 && it.s[2] === 0.16);
+  const awn = bb.filter(it => it.t === 0 && it.p), words = bb.filter(it => it.t === 1), fascia = bb.filter(it => it.t === 0 && it.s[1] === 0.5 && it.s[2] === 0.16);
   assert.equal(rec.dtVacant, 0, 'no vacant big-box cells');
   assert.ok(glass.length === cells && glass.every(it => lum(it.col) > 0.2), `bright display glass ${glass.length}/${cells} lum ${lum(glass[0].col).toFixed(3)}`);
   assert.ok(awn.length >= 0.8 * cells, `awnings ${awn.length}/${cells}`);
-  assert.ok(words.length === cells && boards.length === cells && boards.every(it => Math.abs(it.s[1] - (TFM.BB_SIGN - 2.8)) < 1e-9), `sign boards 2.8 to ${TFM.BB_SIGN} m`);
+  assert.ok(words.length === cells && words.every(it => Math.abs(it.s[1] - (TFM.BB_SIGN - 2.8)) < 1e-9), `sign boards 2.8 to ${TFM.BB_SIGN} m`);
   assert.ok(fascia.length === rec.dtEdges && fascia.every(it => lum(it.col) > 0.6 && Math.abs(it.y - (TFM.BB_SIGN + 0.25)) < 1e-9 && ed(it.x, it.z, blk.pts) <= 0.2), `one light fascia per edge ${fascia.length}/${rec.dtEdges}`);
   assert.ok(bb.every(it => ed(it.x, it.z, blk.pts) <= 1.3 && !all.some(b => sp.pip(it.x, it.z, b.pts)) && !rd(it.x, it.z, 0.3, 6)), 'outline, buildings, carriageway');
-  // 도심 변(dtx, 이 규칙 아님) 유리는 예전 어두운 색 그대로
-  const dx = sp.run(TF.placeSteps({ ...ctx, ter: () => true, mode: 'dtx' })), dg = dx.filter(it => it.t === 0 && it.s[1] === 2.2);
-  assert.ok(dg.every(it => lum(it.col) < 0.1), `other downtown glass stays dark (${dg.length})`);
+  // 도심 변(dtx, 이 규칙 아님)은 상가 재질 면(t 2)
+  const dx = sp.run(TF.placeSteps({ ...ctx, ter: () => true, mode: 'dtx' })), dg = dx.filter(it => it.t === 2);
+  assert.ok(dg.length > 0 && !dx.some(it => it.t === 0 && it.s[1] === 2.2) && !bb.some(it => it.t === 2), `other downtown bays have the shop front (${dg.length})`);
   res[id] = { cells, glass: glass.length, awnings: awn.length, words: words.length, fascia: fascia.length, items: bb.length, dtxGlass: dg.length, glassLum: +lum(glass[0].col).toFixed(3) };
 }
 console.log('[PASS] regional-bigbox-retail', JSON.stringify(res));

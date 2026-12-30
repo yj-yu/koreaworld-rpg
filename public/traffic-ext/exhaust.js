@@ -14,7 +14,12 @@ export function exhaust(T, root, low, uNight) {
   const cars = low ? 0 : 18, P = 3, cap = cars * P, range2 = 3600;
   const near = new Array(cars), dist = new Float32Array(cars);
   const geo = new T.SphereGeometry(.32, 8, 6), col = new T.Color();
-  const uK = { value: 0 }, uTime = { value: 0 };
+  const uK = { value: 0 };
+  // How far each car's first puff is on its way, 0 to 1, by the car's slot. It only ever moves on, at the pace of the car's speed.
+  // Until 2026-12-28 it was the time since the game began times that pace: a car that changed its speed by 0.05 m/s moved every puff by
+  // 0.002 of its way for each second played, so after a minute the puffs of a braking car ran back into the pipe and those of
+  // any car shook to and fro (in the game at 2 C: 27 % of all steps backwards, 41 % more than 2.5 times too far).
+  let phase = new Float32Array(256);
   const mat = new T.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: { uK, uNight },
     vertexShader: `
@@ -46,7 +51,7 @@ export function exhaust(T, root, low, uNight) {
       mesh.visible = false; st.cars = 0;
       const k = st.k = plumeK(tempC);
       if (!cap || k <= 0) return;
-      uK.value = k; uTime.value += dt;
+      uK.value = k;
       let n = 0;
       for (let i = 0; i < agents.length; i++) {
         const a = agents[i], m = a.motion;
@@ -61,9 +66,11 @@ export function exhaust(T, root, low, uNight) {
       let c = 0;
       for (let i = 0; i < n; i++) {
         const a = near[i], m = a.motion, v = Math.abs(m[1]) || 0, bike = a.wid < 1, side = a.isBus || bike ? 0 : -.38 * a.wid * .5, sz = bike ? .6 : 1;
+        if (a.slot >= phase.length) { const more = new Float32Array(Math.max(a.slot + 1, phase.length * 2)); more.set(phase); phase = more; }
+        const on = phase[a.slot] = (phase[a.slot] + dt * (.9 + .04 * v)) % 1;
         for (let p = 0; p < P; p++) {
           // each puff cycles 0..1: leaves the pipe, drifts back (further when moving), rises and swells, then fades
-          const ph = (uTime.value * (.9 + .04 * v) + p / P + a.slot * .37) % 1;
+          const ph = (on + p / P + a.slot * .37) % 1;
           pose.position.set(m[4], m[5] + (a.isBus ? .5 : bike ? .3 : .32), m[6]);
           pose.rotation.set(m[10], m[9], 0, 'YXZ');
           pose.translateZ(-a.len * .5 - .15 - ph * (.8 + .35 * Math.min(v, 12)));

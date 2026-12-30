@@ -124,15 +124,19 @@ def silos():
                           [(0, 1, 2, 3)], "3e5966" if i % 3 else "506877")
             a += pi/32
             metal.box(x+8.05*sin(a), -8.05*cos(a), .59, .12, .12, 5.16, DARK)
-    wall.box(0, 0, SKIRT, 10.5, 12.6, 59.77, SHADE)
-    metal.box(0, -6.45, .4, 6.5, .45, 59.8, "47616f")
-    for x in (-3.3, -1.7, 1.7, 3.3):
-        metal.box(x, -6.73, .45, .14, .23, 60, STEEL)
-    for i in range(16):
-        metal.box(0, -6.73, 5.1+3.5*i, 6.6, .12, 5.24+3.5*i, SEAM)
-    for x in (-3.72, 3.72):
-        wall.box(x, -6.54, 4.65, .7, .47, 59.07, WHITE)
-        red.box(x, -6.79, 4.66, .18, .10, 59.10, RED)
+    # Open sky beneath the bridge, as seen from the station. Only the
+    # entrance spans the gap at ground level. The high soffit has ribs.
+    wall.box(0, 0, SKIRT, 10.5, 12.6, 5.65, SHADE)
+    for y in (-6.38, 6.38):
+        metal.box(0, y, 58.62, 16, .29, 59.02, SEAM)
+    for x in range(-6, 7, 2):
+        metal.box(x, 0, 58.78, .18, 12.7, 58.99, STEEL)
+    for x in (-SILO, SILO):
+        for z in (58.24, 58.52):
+            metal.band(x, 0, z, 8.09, z+.105, SEAM)
+        # Split the lookout into upper lights and eye-level panes.
+        for z in (60.56, 63.18, 63.91):
+            metal.band(x, 0, z, 7.84, z+.085, STEEL)
     wall.box(0, 0, 58.95, 16, 13.5, 59.95, WHITE)
     glass.box(0, 0, 59.95, 16, 13.25, 64.4, "354e5c")
     for i in range(-3, 4):
@@ -155,18 +159,35 @@ def access():
         slope = [(-10.3-end, 9.63, z+.28), (-10.3+end, 9.63, z+3.58)]
         sweep(wall, slope, .48, .82, RED)
         sweep(metal, [(a, b, h+1.02) for a, b, h in slope], .08, .1, STEEL)
+        for k in range(1, 8):
+            u = k/8
+            x, h = -10.3+end*(2*u-1), z+.28+3.3*u
+            metal.add([(x+dx, 9.66, h+dh) for dx, dh in
+                       ((-.033, .35), (.033, .35), (.033, 1.04), (-.033, 1.04))],
+                      [(0, 3, 2, 1)], EDGE)
     red.box(-10.3, 8.23, 60.57, 7.54, 3.48, 61.08, RED)
     # Faceted elevator spine on the station side, with glazed end walls.
     wall.box(-17.36, -.38, SKIRT, 2.35, 4.4, 60.05, WINE)
     wall.box(-17.42, -2.56, .45, 2.46, .35, 60.05, RED)
     red.box(-18.34, -2.75, .62, .46, .15, 60.15, RED)
-    metal.box(-18.59, -.38, .55, .18, 3.8, 59.55, DARK)
+    # The outer face of the lift is bowed. Four canted panes share
+    # the original jambs, within the existing roof and ground bounds.
+    def lift(u, z):
+        return -18.56-.49*(1-u*u), -.38+2*u, z
+
+    for k in range(4):
+        a, b = k/2-1, k/2-.5
+        metal.add([lift(a, .55), lift(a, 59.88), lift(b, 59.88), lift(b, .55)],
+                  [(0, 1, 2, 3)], ("40606b", "314755", "527683", "6b8b94")[k])
+        if k:
+            x, y, _ = lift(a, 0)
+            metal.box(x, y, .55, .09, .085, 59.88, STEEL)
     for j in range(2):
         y = -.38 + (j-.5)*4
         red.box(-18.72, y, .68, .32, .35, 60.04, RED)
     for i in range(18):
         z = 1+i*3.24
-        wall.box(-18.73, -.38, z, .23, 4.24, z+.35, RED)
+        sweep(metal, [lift(k/2-1, z+.16) for k in range(5)], .13, .16, STEEL)
         metal.box(-17.24, -2.77, z+.42, 1.19, .15, z+2.93, DARK)
     wall.box(-17.6, -.38, 59.88, 3.02, 4.6, 60.8, RED)
     # Public doors sit beneath the projecting camellia-coloured soffit.
@@ -197,10 +218,18 @@ def organ():
     for i in range(80):
         x, y, lo, hi = profile((i+.5)/80)
         r = .15 + .07*abs(2*i/79-1)
-        foot = lo + .35 + (i % 8)*.12
-        metal.band(x, y, foot, r, hi, (STEEL, EDGE, "889ca8", "c2cacc")[i % 4], 8)
-        # The feet taper into the lower channel.
+        # The sounding tubes stop well below the harp. A separate
+        # family of fine suspension lines continues up to the bow.
+        t = (i+.5)/80
+        mouth = lo + 1.55 + 2.75*(.5+.5*cos(3*pi*t+.5)) + 1.85*t
+        foot = lo + .35 + (i % 8)*.08
+        metal.band(x, y, foot, r, mouth-.12, (STEEL, EDGE, "889ca8", "c2cacc")[i % 4], 8)
         metal.band(x, y, lo, r*.58, foot, "677884", 8, upper=r)
+        metal.band(x, y, mouth-.12, r+.009, mouth, "b67a55", 8)
+        metal.add([(x+r*cos(k*pi/4), y+r*sin(k*pi/4), mouth-.018)
+                   for k in range(8)], [range(8)], DARK)
+        if i % 4 == 2:
+            metal.band(x, y, mouth-.05, .034, hi, STEEL, 5)
     rail = [profile(i/38) for i in range(39)]
     for part, upper, base, width, depth, tone in (
         (metal, True, 0, 1.36, 1.35, STEEL),
@@ -211,10 +240,16 @@ def organ():
     ):
         sweep(part, [(x, y, (hi if upper else lo)+base) for x, y, lo, hi in rail],
               width, depth, tone)
-    for i in range(0, 39, 2):
+    for i in (6, 10, 14, 24, 28, 32):
         x, y, lo, hi = rail[i]
         for h in (lo-.35, hi-.32):
             metal.box(x, (y-4)/2, h-.18, .3, -y-3.8, h+.18, SEAM)
+    # Horizontal ties at the ends connect the tall posts to the silo.
+    for i in (0, 38):
+        x, y, lo, hi = rail[i]
+        for k in range(1, 4):
+            h = lo + (hi-lo)*k/4
+            sweep(metal, [(x, y, h), (x*.82, -3.8, h)], .19, .22, STEEL)
     for i in (0, 38):
         x, y, lo, hi = rail[i]
         metal.band(x, y, lo-.72, .68, hi+.29, STEEL, 12, cap=True)

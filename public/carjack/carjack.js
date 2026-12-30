@@ -5,6 +5,7 @@
 // 이 게임의 교통 인스턴스 차량(src/traffic agents)과 플레이어 차(src/fleet)에 맞게 다시 썼습니다.
 import { createStanding, ledge, local as localOn, spot as spotOn, topOf } from './car-climb.js';
 import { createStreetTops } from './street-tops.js';
+import { TOP, BOLLARD, CANOPY, DOCKS, DOCK_TOP, meetPosts } from './street-posts.js';
 import { sayAt, aboard } from '../npc/speech-bubble.js';
 import { createStreetBikes, lightBox } from './street-bikes.js';
 import { CABS, along, busGate, climb, createGate, modelDoor, places, streetDoor } from './door-spot.js';
@@ -343,14 +344,22 @@ export function createCarjack(g) {
   // 옥상,보도 소품(rooftop-props)과 건물은 이미 coll.push가 막는다. 나머지 InstancedMesh는 0.4초마다 플레이어 주변 50m만
   // 인스턴스 행렬을 읽어 원기둥(c)과 선분 벽(s)으로 4m 칸 색인에 넣고, 매 프레임 플레이어와 NPC를 밀어낸다.
   const SHELTER = [[-3.68, 0.68, 3.55, 0.68, 0.1], [3.55, -0.42, 3.55, 0.68, 0.08], [-3.68, -0.6, -3.68, 0.7, 0.12], [4.65, -0.45, 4.65, -0.45, 0.15]];
-  const CANOPY = [[-2, -2.9, -2, 2.9, 0.1], [2, -2.9, 2, 2.9, 0.1], [-2, 2.9, 2, 2.9, 0.1]];
   function classify(o) {
     const n = o.name, pn = o.parent?.name || '';
     if (n === 'streetlights' || n === 'streetlights-tee' || n === 'traffic-light-poles') return 1;
     if (n === 'bus-stops') return 2;
+    if (n === 'crossing-bollards') return 6;
+    if (n === 'ddareungi-station') return 7;
+    // A trunk pool is told by its slot (src/streamer.js treeSlot, as traffic-ext/road-impacts.js tells it). Its shape no longer says
+    // it: once the detailed tree has taken the pool's place (props-ext/street-trees.js) a bare zelkova is 0.903 m, a pine 0.907 m
+    // and a cherry 0.76 m across, past the limits below. A pool first looked at after that was never a trunk: whoever walked or
+    // flew went through every tree of that kind.
+    if (o.treeSlot) return o.treeSlot.endsWith('T') ? 3 : 0;
     // Ignore unrelated instances before reading their vertices back from the GPU.
     const tree = !n && pn === 'chunk-streamer', metro = pn === 'seoul-metro-network';
-    const pole = !n && !pn && o.material?.type === 'MeshLambertMaterial';
+    // Not a mesh that changes its shape (morph targets): the numbers on apartment end walls (src/apt-numbers.js) passed for
+    // utility poles, as three.js adds the box of every glyph to the model's, and stood as unseen posts beside the wall.
+    const pole = !n && !pn && o.material?.type === 'MeshLambertMaterial' && !o.geometry?.morphAttributes?.position;
     if (!tree && !metro && !pole) return 0;
     // Several street instances can share the same shape after its vertices have left RAM.
     // Use an existing local box only while the position buffer is still the original.
@@ -370,25 +379,35 @@ export function createCarjack(g) {
   const cellK = (x, z) => (Math.floor(x / CELL) + 4096) * 8192 + Math.floor(z / CELL) + 4096;
   function addOb(o) {
     obs.push(o);
-    const x0 = Math.floor((min(o.ax, o.bx) - o.r) / CELL), x1 = Math.floor((max(o.ax, o.bx) + o.r) / CELL), z0 = Math.floor((min(o.az, o.bz) - o.r) / CELL), z1 = Math.floor((max(o.az, o.bz) + o.r) / CELL);
+    // Include the walker's radius even across a cell boundary.
+    const r = o.r + (o.pk === 1 ? .55 : .45);
+    const x0 = Math.floor((min(o.ax, o.bx) - r) / CELL), x1 = Math.floor((max(o.ax, o.bx) + r) / CELL);
+    const z0 = Math.floor((min(o.az, o.bz) - r) / CELL), z1 = Math.floor((max(o.az, o.bz) + r) / CELL);
     for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const k = (x + 4096) * 8192 + z + 4096; let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(o); }
   }
   function rebuildObs() {
     grid.clear(); obs.length = 0; obsX = P.x; obsZ = P.z;
     const R = 55, sc = G().scene; if (!sc) return;
+    // Utility poles are told by the layer they belong to. Their shape no longer says it: the box of the model now takes in the
+    // unfolded transformer and line fittings (morph targets), so classify() let every pole through and people walked through them.
+    const poles = G().streetPoles?.mesh;
     sc.traverse(o => {
-      if (!o.isInstancedMesh || !o.count || !o.visible && o.name !== 'bus-stops' && o.name !== 'traffic-light-poles') return;
-      const k = kindOf(o); if (!k) return;
-      const a = o.instanceMatrix.array, segs = k === 2 ? SHELTER : k === 4 ? CANOPY : null;
+      if (!o.isInstancedMesh || !o.count || !o.visible && o.name !== 'bus-stops' && o.name !== 'traffic-light-poles' && o.name !== 'crossing-bollards' && o.name !== 'ddareungi-station') return;
+      const k = o === poles ? 1 : kindOf(o); if (!k) return;
+      // how high the post stands for whoever flies (street-posts.js). A trunk: its model, as tall as the tree was drawn
+      const up = o === poles ? TOP.pole : k === 1 ? TOP[o.name] : k === 5 ? TOP.sign : k === 3 ? o.geometry.boundingBox?.max.y || .9 : 0;
+      const a = o.instanceMatrix.array, segs = k === 2 ? SHELTER : k === 4 ? CANOPY : k === 7 ? DOCKS : null, high = k === 7 ? DOCK_TOP : 2.6;
       for (let i = 0; i < o.count; i++) {
         const j = i * 16, x = a[j + 12], y = a[j + 13], z = a[j + 14];
         if (abs(x - P.x) > R || abs(z - P.z) > R || !(a[j] || a[j + 2])) continue;
-        if ((k === 1 || k === 3) && a[j + 5] < .3) continue;
-        if (!segs) { addOb({ ax: x, az: z, bx: x, bz: z, r: k === 3 ? 0.32 : k === 5 ? 0.3 : 0.2, y0: y - 0.5, y1: y + (k === 3 ? 3.2 : 4) }); continue; }
+        if ((k === 1 || k === 3 || k === 6) && a[j + 5] < .3) continue;
+        // A bollard at a crossing and the bicycles in a bike station were air: people, the player and the sky suit went through them.
+        if (k === 6) { addOb({ ax: x, az: z, bx: x, bz: z, r: BOLLARD.r, y0: y - 0.5, y1: y + BOLLARD.top, t: y + BOLLARD.top }); continue; }
+        if (!segs) { addOb({ ax: x, az: z, bx: x, bz: z, r: k === 3 ? 0.32 : k === 5 ? 0.3 : 0.2, y0: y - 0.5, y1: y + (k === 3 ? 3.2 : 4), t: up ? y + (k === 3 ? up * hypot(a[j + 4], a[j + 5], a[j + 6]) : up) : undefined }); continue; }
         // 인스턴스 회전(크기 제거)으로 지역 좌표 벽을 월드로
         const sx = hypot(a[j], a[j + 2]) || 1, c0 = a[j] / sx, s0 = a[j + 2] / sx, sz = hypot(a[j + 8], a[j + 10]) || 1, c2 = a[j + 8] / sz, s2 = a[j + 10] / sz;
         const W = (u, v) => [x + c0 * u * sx + c2 * v * sz, z + s0 * u * sx + s2 * v * sz];
-        for (const [u0, v0, u1, v1, r] of segs) { const [ax, az] = W(u0, v0), [bx, bz] = W(u1, v1); addOb({ ax, az, bx, bz, r, y0: y - 0.5, y1: y + 2.6 }); }
+        for (const [u0, v0, u1, v1, r] of segs) { const [ax, az] = W(u0, v0), [bx, bz] = W(u1, v1); addOb({ ax, az, bx, bz, r, y0: y - 0.5, y1: y + high, t: y + high }); }
       }
     });
     // 주차된 차: 행인(근거리 시민, 플레이어 45 m 안 원경 군중)이 차 몸을 뚫고 걷지 않고 돌아간다. 차 길이 방향 선분 + 반 폭 (캡슐, 단순화).
@@ -400,16 +419,27 @@ export function createCarjack(g) {
     }
     G().knock?.bodies?.(R, addOb); // 가게 앞 간판과 상자: 행인은 돌아가고, 플레이어는 부딪혀 넘어뜨린다 (interact/knock.js)
   }
+  // The sky suit met walls only and flew through trunks, lamp and signal posts, utility poles and bus shelters. src/autofly.js asks
+  // coll.slideFlight for what stands between two frames, so the posts on that way are added to its answer: what follows is what a
+  // wall does there (autofly.js strike: thrown back, grip lost, turned along). The list is made anew every 0.4 s for 55 m round the
+  // flyer, so up to about 135 m/s; above that a post can be missed.
+  const slide0 = g.coll?.slideFlight, cellAt = (x, z) => grid.get(cellK(x, z));
+  if (slide0) g.coll.slideFlight = function (q, target, v, dt) {
+    const x0 = q.x, z0 = q.z, wall = slide0.call(this, q, target, v, dt);
+    return meetPosts(cellAt, x0, z0, target, v) || wall;
+  };
   // 한 점(원 반지름 rr)을 물체 밖으로 밀어낸다. 밀었으면 [nx, nz] 반환. cars: 주차된 차(pk)도 포함
   const _n = [0, 0]; let _pkHit = 0; // _pkHit: 이번 avoid에서 주차된 차를 피했다 (a._pk: 원경 군중이 보도 폭 한계를 차 폭만큼 넓힌다)
-  function pushProps(p, rr, y, cars) {
+  function pushProps(p, rr, y, cars, test = false) {
     const list = grid.get(cellK(p.x, p.z)); if (!list) return null;
     let hit = null;
     for (const o of list) {
       if (y < o.y0 - 1.6 || y > o.y1 || o.pk && !cars) continue;
       const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez, t = L2 ? clamp(((p.x - o.ax) * ex + (p.z - o.az) * ez) / L2, 0, 1) : 0;
-      const qx = o.ax + ex * t, qz = o.az + ez * t; let dx = p.x - qx, dz = p.z - qz; const d = hypot(dx, dz), need = o.r + rr;
-      if (d >= need) continue;
+      const qx = o.ax + ex * t, qz = o.az + ez * t; let dx = p.x - qx, dz = p.z - qz; const need = o.r + rr, d2 = dx * dx + dz * dz;
+      if (d2 >= need * need) continue;
+      if (test) return true;
+      const d = Math.sqrt(d2);
       if (d < 1e-4) { dx = -ez || 1; dz = ex; } const k = (need - d) / (hypot(dx, dz) || 1);
       p.x += dx * k; p.z += dz * k; _n[0] = dx; _n[1] = dz; hit = _n; if (o.pk === 1) _pkHit = 1;
     }
@@ -424,18 +454,39 @@ export function createCarjack(g) {
     {
       _pkHit = 0;
       if (!a || a.ab || a.sit || a.kdT > 0 || !(abs(a.x - P.x) < 70 && abs(a.z - P.z) < 70)) { if (a) { a._cx = a.x; a._cz = a.z; } return; }
-      const vx = a.x - (a._cx ?? a.x), vz = a.z - (a._cz ?? a.z), sp = hypot(vx, vz);
-      if (sp > 1e-3 && sp < 0.5) {
-        const fx = vx / sp, fz = vz / sp, ay = a.y ?? P.y;
+      const vx = a.x - (a._cx ?? a.x), vz = a.z - (a._cz ?? a.z), sp = Math.sqrt(vx * vx + vz * vz);
+      if ((sp > 1e-3 || a.alongX != null) && sp < 0.5) {
+        const fx = a.alongX ?? vx / sp, fz = a.alongZ ?? vz / sp, ay = a.y ?? P.y;
         let side = 0, best = 9;
         const look = (list2) => { if (list2) for (const o of list2) {
           if (ay < o.y0 - 1.6 || ay > o.y1) continue;
+          if (o.pk === 1 && a.alongX != null) {
+            const ax = o.ax - a.x, az = o.az - a.z, bx = o.bx - a.x, bz = o.bz - a.z;
+            const fa = ax * fx + az * fz, fb = bx * fx + bz * fz, along = min(fa, fb);
+            // Project the whole parked vehicle on the pavement axes.
+            // Keep following it until the back of the capsule is clear.
+            const following = a.route?.ax === o.ax && a.route?.az === o.az;
+            if (along < 4.3 && max(fa, fb) > (following ? -o.r - .25 : -.3) && (!a.vehicle || along < a.near)) {
+              const la = az * fx - ax * fz, lb = bz * fx - bx * fz;
+              const left = min(la, lb) - o.r - .41, right = max(la, lb) + o.r + .41;
+              if (left < .14 && right > -.14) {
+                a.vehicle = o; a.near = along; a.far = max(fa, fb); a.left = left; a.right = right;
+              }
+            }
+            continue;
+          }
           const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez, px = a.x + fx * 0.9, pz = a.z + fz * 0.9;
           const t = L2 ? clamp(((px - o.ax) * ex + (pz - o.az) * ez) / L2, 0, 1) : 0, qx = o.ax + ex * t - a.x, qz = o.az + ez * t - a.z;
           const ahead = qx * fx + qz * fz, lat = qx * -fz + qz * fx;
           if (ahead > 0 && ahead < 1.6 && abs(lat) < o.r + 0.45 && ahead < best) { best = ahead; side = lat >= 0 ? -1 : 1; if (o.pk === 1) _pkHit = 1; }
         } };
-        look(grid.get(cellK(a.x, a.z))); look(grid.get(cellK(a.x + fx * 1.6, a.z + fz * 1.6)));
+        const l0 = grid.get(cellK(a.x, a.z)), l1 = grid.get(cellK(a.x + fx * 1.6, a.z + fz * 1.6));
+        look(l0);
+        if (l1 !== l0) look(l1);
+        if (a.alongX != null) {
+          const l2 = grid.get(cellK(a.x + fx * 3.7, a.z + fz * 3.7));
+          if (l2 !== l1) look(l2);
+        }
         // 플레이어도 비켜 간다
         const qx = P.x - a.x, qz = P.z - a.z, ah = qx * fx + qz * fz, lt = qx * -fz + qz * fx;
         if (st.mode === 'walk' && ah > 0 && ah < 1.8 && abs(lt) < 0.8 && ah < best) { best = ah; side = lt >= 0 ? -1 : 1; }
@@ -445,16 +496,23 @@ export function createCarjack(g) {
         if (side && !(a._esc > 0)) { const k = min(1.3, (1.6 - best) * 2.6 + 0.6) * dt; a.x += -fz * side * k; a.z += fx * side * k; }
         // 막힘 탈출: 1초 동안 0.35m도 못 나가면 1.5초 동안 옆으로 크게 돌아간다. 필드 이름은 npc.js의 것(_st, _sx, _sz)과 겹치면 안 된다: 겹치면 잘 걷던 시민이 막힌 줄 알고 돌아선다
         // Only with a thing in the way (_sdT). Behind other people they wait: escaping there slid them sideways and back.
-        if ((a._avT = (a._avT || 0) + dt) > 1) { if (hypot(a.x - (a._avX ?? a.x + 9), a.z - (a._avZ ?? 0)) < 0.35 && !a._esc && a._sdT > 0) { a._esc = 1.5; a._ed = a._sd || (random() < 0.5 ? 1 : -1); a._ex = -fz; a._ez = fx; } a._avT = 0; a._avX = a.x; a._avZ = a.z; }
+        if ((a._avT = (a._avT || 0) + dt) > 1) { if (!a._esc && a._sdT > 0 && hypot(a.x - (a._avX ?? a.x + 9), a.z - (a._avZ ?? 0)) < 0.35) { a._esc = 1.5; a._ed = a._sd || (random() < 0.5 ? 1 : -1); a._ex = -fz; a._ez = fx; } a._avT = 0; a._avX = a.x; a._avZ = a.z; }
         if (a._esc > 0) { a._esc -= dt; const k = 1.3 * dt; a.x += a._ex * a._ed * k - fx * 0.4 * k; a.z += a._ez * a._ed * k - fz * 0.4 * k; if (a._esc <= 0) a._esc = 0; }
       }
       pushProps(a, 0.3, a.y ?? P.y, 1); a._pk = _pkHit; G().loose?.block?.(a);
       const body = G().contact;
       if (body && st.mode === 'walk' && !jack && !knock) { const w = dt > 0 ? 1 / dt : 0, hard = abs(a.x - P.x) < 1 && abs(a.z - P.z) < 1 ? body.meet(a, dt, sp < 0.5 ? vx * w : 0, sp < 0.5 ? vz * w : 0) : 0; if (hard) shake = max(shake, 0.16 * hard); }
-      else if (st.mode === 'walk') { const dx = a.x - P.x, dz = a.z - P.z, d = hypot(dx, dz); if (d < 0.62 && d > 1e-3 && abs((a.y ?? P.y) - P.y) < 1.5) { a.x += dx / d * (0.62 - d); a.z += dz / d * (0.62 - d); } }
+      else if (st.mode === 'walk') { const dx = a.x - P.x, dz = a.z - P.z, r2 = dx * dx + dz * dz; if (r2 < 0.62 * 0.62 && r2 > 1e-6 && abs((a.y ?? P.y) - P.y) < 1.5) { const d = Math.sqrt(r2); a.x += dx / d * (0.62 - d); a.z += dz / d * (0.62 - d); } }
       a._cx = a.x; a._cz = a.z;
     }
   }
+
+  // Test proposed positions without pushing anyone or changing contact state.
+  const stance = { x: 0, z: 0 };
+  avoid.clear = (x, z, y) => {
+    stance.x = x; stance.z = z;
+    return !pushProps(stance, .36, y, 1, true);
+  };
 
   // st.onWalk는 휴대폰 따릉이도 쓰므로, 덮어써도 함께 불리게 감쌉니다.
   let otherWalk = st.onWalk || null;
@@ -529,7 +587,7 @@ export function createCarjack(g) {
   // 운전자(순찰차면 근무복 경찰관)는 빼앗기 안내가 뜬 차에 대해 미리 받아 둔다(warmDriver). 처음 받는 아바타가 늦으면
   //   끌어내는 순간 빈 좌석에서 아무도 나오지 않았다(순찰차 탈취). 받는 동안은 손잡이를 당기며 잠깐 기다린다(stepJack reach).
   const driverId = ag => 'driver-' + ag.model + '-' + ag.slot + '-' + ag.edge?.id;
-  const uniformOf = ag => ag.kind === 'swat' ? '#17181b' : ag.police ? '#283e60' : ag.isBus || ag.hw ? '#597996' : null;
+  const uniformOf = ag => ag.kind === 'swat' ? '#17181b' : ag.police || ag.kind === 'policecoach' ? '#283e60' : ag.isBus || ag.hw ? '#597996' : null;
   // 구급차, 소방차, 견인차, 청소차, 단속차, 배달 오토바이에서는 그 일을 하는 사람이 나온다(driver-wear.js). null: 사복이나 uniformOf
   const WORKS = /^(ambulance|firetruck|garbage|sweeper|tow|enforce)$/, works = ag => WORKS.test(ag.kind) || !!(ag.isBus || ag.hw || ag.im?.riderSlots);
   let wearing = null, lines = null; const wardrobe = () => wearing ||= import('./driver-wear.js').then(m => { lines = m.linesOf; return m; }).catch(e => { wearing = null; throw e; });
@@ -539,7 +597,7 @@ export function createCarjack(g) {
     if (pre) releaseCitizen(pre.n);
     pre = null;
     if (!ag || ag.parked || !ag.edge) return;
-    const n = { o: new THREE.Group() };
+    const n = { o: new THREE.Group(), own: true };
     pre = { ag, id: driverId(ag), n };
     loadCitizen(n, pre.id, uniformOf(ag), ag);
   }
@@ -580,7 +638,7 @@ export function createCarjack(g) {
     const o = new THREE.Group();
     o.name = role;
     G().scene?.add(o);
-    const n = { o };
+    const n = { o, own: true };
     loadCitizen(n, role + '-' + Math.round(x) + '-' + Math.round(z));
     o.userData.release = () => releaseCitizen(n);
     o.userData.body = n;
@@ -1495,7 +1553,7 @@ export function createCarjack(g) {
   }
   function stepCrew(F, cabin, dt) {
     const phone = st.mode === 'drive' && F.phoneTaxi;
-    if (phone && !chauffeur) loadCitizen(chauffeur = { o: new THREE.Group() }, 'phone-taxi-' + Math.round(C.pos.x) + '-' + Math.round(C.pos.z), '#597996');
+    if (phone && !chauffeur) loadCitizen(chauffeur = { o: new THREE.Group(), own: true }, 'phone-taxi-' + Math.round(C.pos.x) + '-' + Math.round(C.pos.z), '#597996');
     else if (!phone && chauffeur) { releaseCitizen(chauffeur); chauffeur = null; }
     if (chauffeur) ride(chauffeur, F, cabin, 0, true, dt);
     if (taxi?.onboard) ride(taxi.pax.userData.body, F, cabin, cabin ? oc.guestSeat(cabin) : -1, false, dt);
@@ -1648,8 +1706,9 @@ export function createCarjack(g) {
 
   // ---- 택시 영업: 택시(중형 택시)를 몰면 근처 길가에 손님이 손을 들고, 태워서 목적지에 내려 주면 요금 ----
   // 요금은 손님이 탄 시도의 중형택시 요금표와 심야 할증(public/quests/shift.js taxiMeter), 빨리 도착하면 팁.
-  let taxi = null, taxiT = 3, beacon = null, meter = null;
+  let taxi = null, taxiT = 3, beacon = null, meter = null, duty = null; // duty: 119 출동의 보수(jobs/pay.js)
   import('../quests/shift.js').then(m => { meter = m.taxiMeter; }).catch(() => {});
+  import('../jobs/pay.js').then(m => { duty = m; }).catch(() => {});
   const roadNear = (x, z, r) => G().streamer?.nearestRoad?.(x, z, r);
   function mkBeacon() {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 60, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
@@ -1730,7 +1789,7 @@ export function createCarjack(g) {
       const across = side * ((ag.wid || 1.9) * .5 + .47);
       o.position.set(m[4] + m[7] * along + m[8] * across, m[5], m[6] + m[8] * along - m[7] * across);
       o.rotation.y = atan2(P.x - o.position.x, P.z - o.position.z);
-      officer = { ag, o, origin:o.position.clone(), pose:{}, speed:0 };
+      officer = { ag, o, own: true, origin:o.position.clone(), pose:{}, speed:0 };
       loadCitizen(officer, (ag.kind === 'swat' ? 'swat-' : 'patrol-') + ag.slot, ag.kind === 'swat' ? '#17181b' : '#283e60');
     }
     const n = officer, o = n.o;
@@ -1868,11 +1927,15 @@ export function createCarjack(g) {
   let EM = null; fetch(new URL('data/seoul-emergency.json', D.baseURI)).then(r => r.json()).then(j => { EM = j; }).catch(() => {});
   const toXZ = (lat, lon) => { const O = G().manifest?.origin; return O ? [(lon - O.lon) * O.kx, (O.lat - lat) * O.kz] : [0, 0]; };
   const nearestOf = (list, x, z) => { let b = null, bd = Infinity; for (const [n, la, lo] of list || []) { const [px, pz] = toXZ(la, lo), d = hypot(px - x, pz - z); if (d < bd) { bd = d; b = { n, x: px, z: pz, d }; } } return b; };
+  // Outside the reach of that list: the real emergency bases of the province (em-base-core.js, loaded with the first 119 vehicle; until then the list alone)
+  let emPick = null, emPickP = null, emRetryAt = 0;
+  const emBase = (kind, list, x, z) => { const a = nearestOf(list, x, z); return emPick ? emPick.pick(kind, a, tr()?.dispatch?.nearest?.(kind, x, z, emPick.MAX[kind])) : a; };
   const mhud = D.createElement('div');
   mhud.style.cssText = css + 'display:none;left:12px;top:118px;padding:7px 11px;border-radius:10px;background:rgba(20,22,28,.8);border:1px solid rgba(255,80,80,.6);pointer-events:none';
   D.body.appendChild(mhud);
   const emLine = t => { if (em) em.line = t; const on = t && workLine(em.kind === 'amb' ? '🚑 119 구급' : '🚒 119 화재', t); mhud.style.display = t && !on ? 'block' : 'none'; mhud.textContent = t; };
   let em = null, emT = 4, emBlink = 0, emParts = null, emModel = null;
+  let hospitalMisses = 0;
   // 경광등: 켜진 쪽은 스스로 빛나고 꺼진 쪽은 어두운 렌즈로 남는다. 사이렌을 끄면 원래 재질로 돌아온다
   function emLights(dt, on) {
     const F = fl(), m = F?.root?.children?.find?.(o => o.userData?.fleetId || o.name === F.currentId);
@@ -1919,25 +1982,46 @@ export function createCarjack(g) {
   function stepEm(dt) {
     const id = fl()?.currentId, on = st.mode === 'drive' && (id === 'ambulance' || id === 'firetruck') && !C.raceMode;
     emLights(dt, !!fl()?.sirenOn); if (id !== 'ambulance') rear?.stop(); rear?.step(dt, C.speed, fl()?.sirenOn ? (emBlink | 0) & 1 ? 16 : 8 : 0);
+    if (!on || id !== 'ambulance') hospitalMisses = 0;
+    if (!on) emRetryAt = 0;
+    else if (!emPickP && performance.now() >= emRetryAt) {
+      emPickP = import(new URL('./em-base-core.js', import.meta.url).href).then(m => { emPick = m; }).catch(() => {
+        emPickP = null;
+        emRetryAt = performance.now() + 5000;
+      });
+    }
     if (!on) { if (em) emEnd(em.kind === 'amb' && em.onboard ? '🚑 환자를 두고 내려 이송이 취소됐습니다' : em ? '🚒 출동이 취소됐습니다' : ''); return; }
     if (em && em.kind !== (id === 'ambulance' ? 'amb' : 'fire')) emEnd();
     const spd = abs(C.speed);
     if (!em) {
-      if ((emT -= dt) > 0 || taxi) return;
+      if ((emT -= dt) > 0 || taxi || !duty) return;
       const a = random() * PI * 2, R = 130 + random() * 170, r = roadNear(C.pos.x + sin(a) * R, C.pos.z + cos(a) * R, 70);
       if (!r) { emT = 2; return; }
       const lx = -r.dz, lz = r.dx, ll = hypot(lx, lz) || 1, sd = random() < 0.5 ? 1 : -1;
-      fl().siren?.(true); // 출동하면 사이렌부터 켠다. L로 끌 수 있다
       if (id === 'ambulance') {
-        const off = (r.w || 8) / 2 + 1.6, x = r.x + lx / ll * off * sd, z = r.z + lz / ll * off * sd, y = g.surfaceAt(x, z, C.pos.y + 5);
+        const off = (r.w || 8) / 2 + 1.6, x = r.x + lx / ll * off * sd, z = r.z + lz / ll * off * sd;
+        // Do not promise a patient a trip that would be cancelled at pickup.
+        // The ambulance can stop on the road within 10 m of the pavement.
+        const near = (px, pz) => emBase('hospital', EM?.hospitals, px, pz)?.d <= 6000;
+        if (!near(x, z) && !(off < 10 && near(r.x, r.z))) {
+          // Allow time for the regional list to arrive. Explain a long wait
+          // once, then keep sampling as the player drives into another town.
+          if (hospitalMisses < 3 && ++hospitalMisses === 3) toast('🚑 근처에 병원 정보가 없습니다');
+          emT = 2;
+          return;
+        }
+        hospitalMisses = 0;
+        fl().siren?.(true);
+        const y = g.surfaceAt(x, z, C.pos.y + 5);
         const pax = passenger('ambulance-patient', x, z); pax.position.set(x, y + 0.15, z); pax.rotation.set(-1.5, random() * 6, 0, 'YXZ');
-        em = { kind: 'amb', x, z, pax, t: 0, hp: 100, onboard: false };
+        em = { kind: 'amb', x, z, far: hypot(C.pos.x - x, C.pos.z - z), pax, t: 0, hp: 100, onboard: false };
         setDest(x, z, '응급 환자', 0xff3030);
         toast(`🚑 119 출동! ${pick(['길에서 쓰러진 시민', '자전거 사고 부상자', '계단에서 넘어진 어르신', '열사병 환자'])}이 있습니다 (빨간 기둥)`);
       } else {
+        fl().siren?.(true);
         const off = (r.w || 8) / 2 + 5, x = r.x + lx / ll * off * sd, z = r.z + lz / ll * off * sd, y = g.surfaceAt(x, z, C.pos.y + 5);
-        const st0 = nearestOf(EM?.fire, x, z);
-        em = { kind: 'fire', x, z, y, t: 0, fire: 100, fx: fireFx(x, y, z) };
+        const st0 = emBase('fire', EM?.fire, x, z);
+        em = { kind: 'fire', x, z, y, far: hypot(C.pos.x - x, C.pos.z - z), t: 0, fire: 100, fx: fireFx(x, y, z) };
         setDest(x, z, '화재 현장', 0xff8a1a);
         toast(`🚒 화재 출동!${st0 ? ' ' + st0.n + ' 관할,' : ''} ${pick(['상가 쓰레기 더미', '주차된 오토바이', '음식점 주방 덕트', '가로수 옆 적치물'])}에 불이 났습니다 (주황 기둥)`);
       }
@@ -1953,7 +2037,7 @@ export function createCarjack(g) {
           if (!em.load) rearOpen();
           em.load = (em.load || 0) + dt; line = `🚑 환자를 싣는 중... ${Math.min(100, em.load / 2 * 100 | 0)}%`;
           if (em.load >= 2) {
-            const h = nearestOf(EM?.hospitals, C.pos.x, C.pos.z);
+            const h = emBase('hospital', EM?.hospitals, C.pos.x, C.pos.z);
             if (!h || h.d > 6000) { emEnd('🚑 근처에 병원 정보가 없습니다'); return; }
             { const o = em.pax, off = () => o.userData.release(); em.pax = null; if (!rear?.lay(o, off)) off(); } em.onboard = true; em.h = h; em.t = 0; em.limit = 30 + h.d / 9;
             setDest(h.x, h.z, h.n, 0xff3030);
@@ -1969,7 +2053,7 @@ export function createCarjack(g) {
       emLine(`🚑 환자 상태 ${Math.max(0, em.hp | 0)}%  ${em.h.n} ${d | 0}m`);
       if (d < 35 && spd < 2) {
         rearOpen({ empty: true });
-        const won = 15000 + Math.round(Math.max(0, em.hp) * 150 / 100) * 100;
+        const won = Math.round(duty.worth('amb', duty.SEC.amb(em.far, em.h.d)) * (.8 + .5 * Math.max(0, em.hp) / 100) / 100) * 100; // 서둘러 보통으로 도착하면(상태 40 %쯤) 표의 값
         save.rescues = (save.rescues || 0) + 1; store(); const r = paid('amb', won, 0, save.rescues, em); dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'help' } }));
         emEnd(`🏥 ${em.h.n} 도착! 환자를 무사히 이송했습니다 +${(r?.won ?? won).toLocaleString()}원 (누적 ${save.rescues}명)`);
       } else if (em.hp <= 0) emEnd('🚑 이송이 너무 늦었습니다');
@@ -1991,7 +2075,7 @@ export function createCarjack(g) {
     } else fx.drops.count = 0;
     emLine(em.fire > 0 ? `🚒 불길 ${em.fire | 0}%  ${spray ? '물 뿌리는 중!' : d < 22 ? '차를 세우면 물을 뿌립니다' : '현장까지 ' + (d | 0) + 'm'}` : '');
     if (em.fire <= 0) {
-      const won = 20000 + Math.max(0, Math.round((90 - em.t) * 2)) * 100;
+      const won = Math.round(duty.worth('fire', duty.SEC.fire(em.far)) * (.8 + .4 * Math.max(0, 1 - em.t / 90)) / 100) * 100;
       save.fires = (save.fires || 0) + 1; store(); const r = paid('fire', won, 0, save.fires, em); dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'help' } }));
       emEnd(`🚒 화재 진압 완료! +${(r?.won ?? won).toLocaleString()}원 (누적 ${save.fires}건)`);
     } else if (em.t > 240 || d > 700) emEnd('🚒 다른 소방대가 불을 껐습니다');

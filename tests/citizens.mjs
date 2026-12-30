@@ -88,6 +88,13 @@ const bx = cap.tx[best], bz = cap.tz[best];
 const lunch = dens.outdoorAt(bx, bz, 12.4, false), night = dens.outdoorAt(bx, bz, 3, false);
 assert.ok(lunch > 20 * Math.max(1, night), `downtown density lunch ${lunch.toFixed(0)} vs 3am ${night.toFixed(0)}`);
 assert.equal(dens.outdoorAt(9999, 9999, 12, false), 0, 'unknown chunk → 0');
+// A weekday afternoon by shops and offices is no lull (Seoul's count of passers-by), and the added people have an age like the rest.
+{
+  let shop = 0; for (let i = 0; i < cap.n; i++) if (cap.retail[i] > cap.retail[shop]) shop = i;
+  for (const [x, z] of [[bx, bz], [cap.tx[shop], cap.tz[shop]]]) for (let h = 9.5; h <= 17.5; h += .25) assert.ok(dens.outdoorAt(x, z, h, false) > .5 * dens.weekdayMean(x, z), `${x},${z} at ${h} h`);
+  const mix = dens.groupMixAt(cap.tx[shop], cap.tz[shop], 14, false); assert.ok(Math.abs(mix.reduce((a, b) => a + b, 0) - 1) < 1e-9 && mix[3] + mix[4] < .7, `14:00 by the shops: ${mix.map(v => v.toFixed(2))}`);
+  assert.equal(dens.weekdayMean(9999, 9999), 0);
+}
 let maxJump = 0;
 for (let m = 0; m < 24 * 60; m++) maxJump = Math.max(maxJump, Math.abs(dens.outdoorAt(bx, bz, (m + 1) / 60, false) - dens.outdoorAt(bx, bz, m / 60, false)));
 assert.ok(maxJump < lunch * 0.08, `no half-hour pops: max per-minute change ${maxJump.toFixed(1)} vs lunch ${lunch.toFixed(0)}`);

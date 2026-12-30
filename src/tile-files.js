@@ -47,6 +47,11 @@ export function tileFiles(limit, read) {
   }
   get.peek = key => cache.get(key)?.rows;
   get.waiting = key => pending.has(key) || performance.now() < cache.get(key)?.next;
+  // Forget decoded source data only. Do not cancel shared requests or
+  // reset a missing tile's retry clock when a view leaves the area.
+  get.prune = outside => {
+    for (const [key, entry] of cache) if (entry.rows && outside(key, entry.rows)) cache.delete(key);
+  };
   return get;
 }
 
@@ -69,4 +74,17 @@ export async function retrySources(chunk, loaded, now) {
     if (task.readers.length) task.next = now + 3000;
     else chunk.waitSources = null;
   }
+}
+
+// Even a land tile rejected by the distance check gets a descriptor.
+// Keep three spare search windows before sweeping. Loaded roads and raw
+// cache hits still need their reach box, and readers use object identity.
+export function trimLandHints(hints, x, z, span, loaded, raw, jobs, reads, jumps, signs) {
+  const windows = 4 * (2 * span + 1) ** 2;
+  if (hints.size <= windows + loaded.size + raw.size + jobs.size + reads.size + jumps.size + signs.size) return;
+  hints.forEach((tile, key) => {
+    if (Math.abs(tile.tx - x) <= span && Math.abs(tile.tz - z) <= span) return;
+    if (!loaded.has(key) && !raw.has(key) && !jobs.has(key) &&
+        !reads.has(key) && !jumps.has(key) && !signs.has(key)) hints.delete(key);
+  });
 }

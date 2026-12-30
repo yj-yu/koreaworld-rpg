@@ -290,7 +290,7 @@ export function createAfterCrash({ THREE = null, G = () => globalThis.__game || 
   // ---- the driver outside
   function out(c) {
     const { ag } = c, m = ag.motion, o = new THREE.Group(); o.name = 'after-crash-driver'; o.visible = false; G().scene?.add(o);
-    const h = rnd(ag.slot | 0, ag.spawnN | 0, 3), n = { o }, b = { n, c, o, x: m[4], y: m[5], z: m[6], yaw: m[9], speed: 0, q: null, t: 0, seat: 1, node: 0, say: '', sayT: 0, h,
+    const h = rnd(ag.slot | 0, ag.spawnN | 0, 3), n = { o, own: true }, b = { n, c, o, x: m[4], y: m[5], z: m[6], yaw: m[9], speed: 0, q: null, t: 0, seat: 1, node: 0, say: '', sayT: 0, h,
       heat: h < .3 ? 0 : h < .75 ? 1 : 2, pose: { gesture: 'none', yaw: 0, knock: 0 }, act: null, all: 0, dumb: 0 };
     c.b = b; bodies.push(b);
     const id = 'driver-' + ag.model + '-' + ag.slot + '-' + ag.edge?.id;

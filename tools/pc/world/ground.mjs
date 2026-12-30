@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { CHUNK_SIZE, TERRAIN_TILE_SIZE as S } from '../../../src/chunk-format.js';
 import { ChunkCollider, createDeckSampler, decodeSurfaceTile, initTerrainOverview, createRoadQueries, pickY, sampleTri } from '../../../src/streamer.js';
+import { deckHeightAt as hanDeck } from '../../../src/han-geo.js';
 import { cgcFloorAt } from '../../../src/cheonggyecheon.js';
 import { manifest, openMap, validTile } from './terrain.mjs';
 import { localWorker } from './local-worker.mjs';
@@ -108,7 +109,8 @@ export async function openGround() {
     function surfaceAt(x,z,y=Infinity,step=2.8) {
       const ground=heightAt(x,z);
       const hit=pickY(ground,collider.roadAt(x,z,y+step,y),y);
-      return Math.max(ground,pickY(hit,deckHeightAt(x,z,y,step),y));
+      const road=pickY(hit,deckHeightAt(x,z,y,step),y);
+      return Math.max(ground,pickY(road,hanDeck(x,z,y,step),y));
     }
     const streamer={
       korea:map.korea,deckHeightAt,

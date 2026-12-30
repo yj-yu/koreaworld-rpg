@@ -50,9 +50,18 @@ const start = () => adb('shell', 'am', 'start', '-n', ID + '/.MainActivity', '-e
 try {
   adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed'); // the tip about full screen covers the pictures
   adb('install', '-r', APK); start();
-  await until('files screen', `document.querySelectorAll('li').length === 10 && document.getElementById('line').textContent`, 90);
+  const manifest = fs.readFileSync('dist/app-files.txt', 'utf8').split('\n').map(line => line.split('\t'));
+  const packs = manifest.filter(row => row[0] === 'pack');
+  const baseIndex = packs.findIndex(row => row[1] === 'base');
+  assert.ok(baseIndex >= 0 && packs.length > 1, 'base and optional packs in this build');
+  await until('files screen', `document.querySelectorAll('#list li').length === ${packs.length} && document.getElementById('line').textContent`, 90);
+  const shown = await page(`Array.from(document.querySelectorAll('#list li'), li => {
+    const input = li.querySelector('input');
+    return [li.querySelector('small').id, input.checked, input.disabled];
+  })`);
+  assert.deepEqual(shown, packs.map(([, id, first]) => ['p-' + id, first === '1', id === 'base']), 'pack order, defaults and required base');
   picture('1-files');
-  await page(`document.querySelectorAll('li input')[1].click(); document.getElementById('get').click()`);
+  await page(`for (const option of document.querySelectorAll('#list input:checked:enabled')) option.click(); document.getElementById('get').click()`);
   let t = Date.now(); await wait(8000); picture('2-loading'); console.log(await page(`document.getElementById('line').textContent`));
   await until('base pack', `document.getElementById('play').hidden`, 900);
   console.log(`base pack in ${((Date.now() - t) / 1000).toFixed(0)} s, ${asked.length} requests`); picture('3-ready');
@@ -62,7 +71,7 @@ try {
   const files = await page(`performance.getEntriesByType('resource').length`), net = asked.filter(f => !/\.id$/.test(f));
   console.log(`game: ${files} files, from the site: ${net.length} ${net.slice(0, 5)}`);
   // Landmarks of packs left out may come from the site. How many depends on the citizen drawn.
-  const base = new Set(fs.readFileSync('dist/app-files.txt', 'utf8').split('\n').map(l => l.split('\t')).filter(l => l[0] === 'file' && l[4] === '0').map(l => l[1]));
+  const base = new Set(manifest.filter(l => l[0] === 'file' && l[4] === String(baseIndex)).map(l => l[1]));
   assert.ok(files > 100 && base.size > 1000, 'the game has started'); assert.deepEqual(net.filter(f => base.has(f)), [], 'the base pack comes from the phone');
   assert.equal(await page(`koopFiles.call('remove', 'base')`), 'null', 'the page of the game cannot touch the files');
   adb('shell', 'am', 'force-stop', ID); site.close(); site.closeAllConnections(); await wait(1000); start();

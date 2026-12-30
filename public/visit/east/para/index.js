@@ -6,6 +6,7 @@ import * as R from './plan.js';
 import { board, sock, cross, wing, pilot } from './build.js';
 import { createSite } from '../site.js';
 import { startRide } from '../ride.js';
+import { visitor } from '../../../lib/visitor.js';
 import { sound } from '../sound.js';
 
 const BOARD = 0, SOCK = 1, SOCK2 = 2, CROSS = 3, WING = 4, PILOT = 5, COUNT = 6, SEAT = 1.15;
@@ -31,41 +32,75 @@ export async function create(K, id = R.HOME) {
       Rg.put(CROSS, spot.field.x - at[0], spot.field.y, spot.field.z - at[1], blow); Rg.hide(WING, 2);
     },
     step(S, dt) {
-      if ((tick -= dt) <= 0) { tick = 2; if (!edge && S.far < 400) { stand(true); set(); } const f = spot.field; if (f) { f.y = high(f.x, f.z) - y0; S.R.put(CROSS, f.x - at[0], f.y, f.z - at[1], atan2(wind.x, wind.z)); const s2 = spot.sock2; s2.y = high(s2.x, s2.z) - y0; S.R.put(SOCK2, s2.x - at[0], s2.y, s2.z - at[1], atan2(wind.x, wind.z)); } }
-      if (flight) show(dt); S.R.flush?.();
+      if ((tick -= dt) <= 0) {
+        tick = 2;
+        if (!flight && S.far < 400) refreshLaunch();
+        const f = spot.field;
+        if (f) {
+          f.y = high(f.x, f.z) - y0; S.R.put(CROSS, f.x - at[0], f.y, f.z - at[1], atan2(wind.x, wind.z));
+          const s2 = spot.sock2; s2.y = high(s2.x, s2.z) - y0; S.R.put(SOCK2, s2.x - at[0], s2.y, s2.z - at[1], atan2(wind.x, wind.z));
+        }
+      }
+      if (flight) show(dt);
     },
     offers(S, offer) {
       if (flight) return; const b = spot.board, g = spot.go; if (!b) return;
       offer(b.x, b.z, 2.6, '🪂', '활공장 안내 보기', about);
       if (K.kept.paid === S.day.n) offer(g.x, g.z, 8, '🪂', '달려서 이륙하기', takeOff);
-      else offer(b.x, b.z, 2.6, '🎫', '2인승 체험 비행 신청 ({won}원)', pay, { won: R.PRICE.toLocaleString('en-US') });
+      else offer(b.x, b.z, 2.6, '🎫', '2인승 체험 비행 신청 ({won}원)', pay, { won: D.price.toLocaleString('en-US') });
     },
     leave() { flight = null; gauge?.remove(); gauge = null; edge = false; },
   });
   /** where the take off is: the first place in front of the summit, toward the wind, where the ground falls away steeply enough to run off.
       The height of ground far away is coarse, so this is looked for again once the walker is near (sure). */
   function stand(sure) {
-    const ux = sin(face), uz = cos(face); let d = 0; for (; d < 220; d += 5) { const x = at[0] + ux * d, z = at[1] + uz * d; if ((high(x, z) - high(x + ux * 40, z + uz * 40)) / 40 > .3) break; }
+    const ux = sin(face), uz = cos(face), d = R.launchEdge(id, r => high(at[0] + ux * r, at[1] + uz * r));
     const bx = at[0] + ux * d, bz = at[1] + uz * d, put = (k, f, side, r) => { const p = sure ? S.clear(bx + ux * f + uz * side, bz + uz * f - ux * side, r, 40) : [bx + ux * f + uz * side, bz + uz * f - ux * side]; spot[k] = { x: p[0], z: p[1], y: S.ground(...p) - y0 }; };
     put('board', -7, -4, 1.4); put('sock', -4, 7, .6); spot.go = { x: bx, z: bz, y: high(bx, bz) - y0 }; edge = sure;
   }
   function set() { const Rg = S.R, blow = atan2(wind.x, wind.z); Rg.put(BOARD, spot.board.x - at[0], spot.board.y, spot.board.z - at[1], face); Rg.put(SOCK, spot.sock.x - at[0], spot.sock.y, spot.sock.z - at[1], blow); }
-  const ok = () => R.flying(K.hour(), S.wet, S.wind);
-  function about() { K.say(ok() ? '🪂 {name}: 해발 664m 정상에서 떠서 강가 착륙장에 내립니다. 비행은 9시~17시, 비나 눈, 강풍에는 쉽니다' : '🪂 {name}: 지금은 비행하지 않습니다. 9시~17시, 비나 눈, 강풍이 없을 때 뜹니다', { name }); }
-  async function pay() { if (!ok()) return about(); if (!await K.pay(R.PRICE)) return K.say('💸 돈이 모자랍니다'); K.kept.paid = S.day.n; K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 조종사가 장비를 채워 줍니다. 앞쪽 이륙장으로 가서 이륙하세요'); }
+  function refreshLaunch() {
+    if (!edge) stand(true);
+    else if (id === 'yangbangsan') {
+      // Keep the board in reach when terrain arrives late. Move it only if the new runway runs uphill.
+      const { go, board, sock } = spot, y = high(go.x, go.z);
+      if (Math.abs(y - y0 - go.y) > .05 && high(go.x + sin(face) * 40, go.z + cos(face) * 40) > y) stand(true);
+      else {
+        go.y = y - y0;
+        board.y = S.ground(board.x, board.z) - y0; sock.y = S.ground(sock.x, sock.z) - y0;
+      }
+    } else return;
+    set();
+  }
+  const month = () => K.kst().getUTCMonth() + 1, ok = () => R.flying(K.hour(), S.wet, S.wind, D, month());
+  function about() { K.say(ok() ? '🪂 {name}: 해발 {high}m 정상에서 떠서 아래 착륙장에 내립니다. 비행은 {from}~{to}, 비나 눈, 강풍에는 쉽니다' : '🪂 {name}: 지금은 비행하지 않습니다. {from}~{to}, 비나 눈, 강풍이 없을 때 뜹니다', { name, high: D.high, from: R.hhmm(D.open), to: R.hhmm(D.close(month())) }); }
+  function pay() {
+    if (!ok()) return about();
+    return S.buy(spot.board, 2.6, D.price, () => !flight && ok() && K.kept.paid !== S.day.n, () => {
+      K.kept.paid = S.day.n; K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 조종사가 장비를 채워 줍니다. 앞쪽 이륙장으로 가서 이륙하세요');
+    });
+  }
 
-  /** something else moved the player (a jump on the map, a taxi, a quest): the flight lets go instead of pulling them back */
-  const jumped = (o, f) => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60 || !f; };
   function takeOff() {
-    if (K.kept.paid !== S.day.n) return K.say('🎫 먼저 안내판에서 체험 비행을 신청하세요'); if (!ok()) return about(); const st = G().st, f = R.createFlight(st.pos.x, st.pos.y + SEAT, st.pos.z, face, (x, z) => high(x, z) + SEAT, wind, 6), arg = {};
-    const r = startRide(S, {
-      sit: .4, doing: 'hands_lap', arg, free: Infinity,
+    if (K.kept.paid !== S.day.n) return K.say('🎫 먼저 안내판에서 체험 비행을 신청하세요'); if (!ok()) return about();
+    if (!S.on || !K.onFoot() || flight || hypot(S.P.x - spot.go.x, S.P.z - spot.go.z) >= 8) return;
+    const current = visitor(K), st = G().st, f = R.createFlight(st.pos.x, st.pos.y + SEAT, st.pos.z, face, (x, z) => high(x, z) + SEAT, wind, 6), arg = {};
+    const gear = { is: 'wing', lean: 0 }, r = startRide(S, {
+      sit: .4, doing: 'hands_lap', arg, gear, free: Infinity,
       place(dt, o) {
-        if (jumped(o, flight === f)) return false;
-        f.step(dt, (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), down(GO) ? 1 : down(STOP) ? -1 : 0);
-        if (!f.landed && f.t > 2 && f.agl < 40 && G().streamer?.collider?.hits?.(w3(f.x, f.y, f.z), .6)) { f.landed = true; f.rough = true; }
-        o.x = f.x; o.y = f.y - SEAT; o.z = f.z; o.yaw = f.yaw;
+        if (flight !== f || !current()) return false;
+        const steer = (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0);
+        const pedal = down(GO) ? 1 : down(STOP) ? -1 : 0;
+        // Flight physics accepts 50 ms at a time. Check the terrain and obstacles
+        // on each substep, and bound the work after a long pause.
+        for (let remaining = min(dt, .1); remaining > 0 && !f.landed; remaining -= .05) {
+          f.step(min(remaining, .05), steer, pedal);
+          if (!f.landed && f.t > 2 && f.agl < 40 && G().streamer?.collider?.hits?.(w3(f.x, f.y, f.z), .6)) { f.landed = true; f.rough = true; }
+        }
+        o.x = f.x; o.y = f.y - SEAT; o.z = f.z; o.yaw = f.yaw; gear.lean = f.bank;
         if (performance.now() - (st.lastMouse || 0) > 1500) { const d = f.yaw + PI - st.camYaw; st.camYaw += atan2(sin(d), cos(d)) * min(1, dt * 1.6); }
+        // startRide releases the seat before moving the player on the final step.
+        if (f.landed) st.pos.set(o.x, o.y, o.z);
         return !f.landed;
       },
       leave() { if (flight === f) { flight = null; S.R?.hide(WING, 2); gauge?.remove(); gauge = null; told(f); } },
@@ -78,7 +113,7 @@ export async function create(K, id = R.HOME) {
   /** the wing and the pilot follow the passenger; the small gauge says height, speed and climb twice a second */
   function show(dt) {
     const f = flight, Rg = S.R, x = f.x - at[0], y = f.y - y0, z = f.z - at[1];
-    Rg.put(WING, x, y + .25, z, f.yaw, .06, -f.bank * .8); Rg.put(PILOT, x, y - .1, z, f.yaw, 0, -f.bank * .5);
+    Rg.put(WING, x, y + .25, z, f.yaw, .06, -f.bank * .8); Rg.put(PILOT, x, y - .45, z, f.yaw, 0, -f.bank * .5);
     if ((shown -= dt) <= 0 && gauge) { shown = .5; const v = f.vs; gauge.textContent = K.L('고도 {h}m  시속 {v}km  {a} {c}m/s', { h: round(f.y), v: round(f.speed * 3.6), a: v >= 0 ? '▲' : '▼', c: Math.abs(v).toFixed(1) }); }
   }
   function told(f) {

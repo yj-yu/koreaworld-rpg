@@ -2,6 +2,7 @@
 // that is disturbed leaves at the flight distance of its kind, stays above ground and water, clear of a bridge, and settles again. Run: node tests/bird-motion.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import * as THREE from 'three';
 globalThis.location ??= { search: '?season=bare' };
 const W = await import('../public/nature/water-birds.js'), { createBirds, WAYS, UNIT, CAPT, MAXB, ROWS, write } = await import('../public/nature/bird-motion.js'), { sculpt } = await import('../public/nature/kit.js');
 const J = f => JSON.parse(fs.readFileSync(new URL('../public/data/' + f, import.meta.url)));
@@ -59,4 +60,46 @@ for (const t of ['r', 'd', 'w', 'c']) {
 { // time: 96 birds, calm and in the air
   const L = [...D.filter(s => s.t === 'r')].map(s => { for (const _ of W.build(s, { ...env, H: () => 3.55, cover: () => 3 }, { far: sculpt(), near: sculpt() })); return W.flockOf(s.k); }).filter(Boolean).slice(0, 5), n = L.reduce((a, g) => a + g.birds.length, 0), mind = createBirds({ ok: () => 3.55, threats: () => [] }, rnd), R = new Float32Array(ROWS * MAXB * 4); L.forEach(g => mind.init(g));
   const time = () => { const t = performance.now(); for (let i = 0; i < 3000; i++) { mind.step(L, 1 / 60, { x: L[0].x, z: L[0].z }); let id = 0; for (const g of L) for (const b of g.birds) if (id < MAXB) write(R, id++, b, 0, 0, 0); } return (performance.now() - t) / 3000; }; time(); const ms = time(); assert.ok(ms < .3, ms + ' ms'); console.log(`[PASS] ${n} birds take ${ms.toFixed(3)} ms a frame; at most ${CAPT} triangles`);
+}
+
+// Simulate moving inland and replacing a world while its old visit closes.
+{
+  const game = () => ({
+    scene: new THREE.Scene(),
+    streamer: { collider: { roadAt: () => -Infinity, hits: () => false } }
+  });
+  function visit() {
+    const owner = game(), ctrl = new AbortController();
+    globalThis.__game = owner;
+    const e = { ...env, THREE, signal: ctrl.signal };
+    const lawn = { ...D.find(s => s.t === 'g'), x: 0, z: -40, k: 'lawn', b: [0, 1] };
+    const look = x => W.sites([lawn], x, -40, W.R, e);
+    const draw = () => {
+      look(0);
+      for (const _ of W.build(lawn, e, { far: sculpt(), near: sculpt() }));
+      look(0);
+      return owner.scene.userData.birds.pool;
+    };
+    return { owner, ctrl, look, draw };
+  }
+  const first = visit(), assets = first.draw();
+  const bytes = Object.values(assets.geo.attributes).reduce((n,a) => n+a.array.byteLength, assets.D.byteLength);
+  let freed = 0;
+  for (const part of [assets.geo, assets.tex, assets.mesh.material]) part.addEventListener('dispose', () => freed++);
+  first.look(600);
+  assert.equal(assets.mesh.parent, null);
+  assert.equal(first.draw(), assets, 'local reentry keeps its buffers');
+  const next = visit(), replacement = next.draw();
+  assert.equal(freed, 3);
+  assert.notEqual(assets, replacement);
+  assert.equal(first.owner.scene.userData.birds, undefined);
+  first.ctrl.abort();
+  assert.equal(next.owner.scene.userData.birds.pool, replacement);
+  assert.deepEqual(first.look(0), []);
+  next.ctrl.abort();
+  assert.equal(next.owner.scene.userData.birds, undefined);
+  assert.equal(replacement.mesh.parent, null);
+  assert.equal(W.flockOf('lawn'), undefined);
+  globalThis.__game = undefined;
+  console.log('[PASS] Replacement world releases the old water flock and buffers', bytes);
 }

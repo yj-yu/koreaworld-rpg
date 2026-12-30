@@ -24,5 +24,7 @@ for (const [id, file] of Object.entries(MODELS)) {
   if (!fs.existsSync(url)) continue;
   const levels = (await import(url)).build();
   if (ONE_DRAW.has(id)) levels.b.flat = 'all';
-  console.log(JSON.stringify(await exportLeveled(levels, id)));
+  const stats = await exportLeveled(levels, id, { finish: levels.finish });
+  levels.register?.();
+  console.log(JSON.stringify(stats));
 }

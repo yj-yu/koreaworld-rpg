@@ -29,6 +29,7 @@ globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
   const outs = [E(2, 1, 0), E(4, 0, 1), E(3, 0, -1), { ...E(4, -1, 0), v: 0 }];
   assert.equal(pickNext('garbage', cur, outs, 1).c, 4, 'garbage turns into the local street'); assert.equal(pickNext('sweeper', cur, outs, 1).c, 2, 'sweeper keeps to the arterial');
   assert.equal(pickNext('sweeper', cur, [E(4, 1, 0)], 1), null);
+  assert.equal(pickNext('garbage', cur, [{ ...E(4, 1, 0), cf: 1 }], 1), null, 'no way into a car-free street');
   // A truck used to enter its first local street at 5 m/s. Check the
   // approach itself, independently of which roads the regional fleet picks.
   const service = createNightServices({ THREE, scene:new THREE.Scene() });
@@ -94,6 +95,21 @@ await tick(30);
 
 const near = (a, r = 900) => Math.hypot(a.motion[4] - st.pos.x, a.motion[6] - st.pos.z) < r;
 const kindOn = k => T.agents.filter(a => a.active && !a.off && a.kind === k && near(a));
+// Two bodies in each other, from where they really stand and face (separating axes; the same 0.5 m and 0.3 m of tolerance in length and
+// width as before). The distance along the road is wrong for a car still on its turning curve: a taxi that had turned in and waited
+// 6.6 m behind a garbage truck counted as 3.8 m, a crash. Cars on other roads count too.
+const bodiesMeet = (a, b) => {
+  const p = a.motion, q = b.motion, dx = q[4] - p[4], dz = q[6] - p[6];
+  if (dx * dx + dz * dz > ((a.len + b.len) / 2 + 3) ** 2) return false;
+  const half = (v, m, x, z) => Math.abs(m[7] * x + m[8] * z) * (v.len / 2 - 0.25) + Math.abs(m[7] * z - m[8] * x) * (v.wid / 2 - 0.15);
+  return [[p[7], p[8]], [-p[8], p[7]], [q[7], q[8]], [-q[8], q[7]]].every(([x, z]) => Math.abs(dx * x + dz * z) < half(a, p, x, z) + half(b, q, x, z));
+};
+{
+  const body = (x, z, h = 0) => ({ len: 6, wid: 2, motion: [0, 0, 0, 0, x, 0, z, Math.cos(h), Math.sin(h)] });
+  const at = body(0, 0);
+  assert.ok(bodiesMeet(at, body(5, 0)) && bodiesMeet(at, body(3, 2, Math.PI / 2)) && bodiesMeet(at, body(0, 1.6)), 'a rear end, side and scrape crash are seen');
+  assert.ok(!bodiesMeet(at, body(6.6, 0)) && !bodiesMeet(at, body(0, 2.5)) && !bodiesMeet(at, body(5, 4.5, Math.PI / 2)), 'cars standing clear are not a crash');
+}
 // 2) 03:00
 {
   await tick(30 * 30);
@@ -107,7 +123,7 @@ const kindOn = k => T.agents.filter(a => a.active && !a.off && a.kind === k && n
       samples++; if (works('garbage', a.edge.c)) onLocal++;
       if (a.motion[2] > 0 && !a._st) { a._st = 1; stops.push({ dwell: a.motion[2], sig: a.sig, c: a.edge.c }); } else if (a.motion[2] <= 0) a._st = 0;
       if (works('garbage', a.edge.c) && a.motion[1] > 0.1) spd.push(a.motion[1]);
-      for (const b of T.agents) if (b !== a && b.active && b.edge === a.edge && Math.abs(a.motion[0] - b.motion[0]) < (a.len + b.len) / 2 - 0.5 && Math.abs(a.lo - b.lo) < (a.wid + b.wid) / 2 - 0.3) over.push([k, b.kind]);
+      for (const b of T.agents) if (b !== a && b.active && bodiesMeet(a, b)) over.push([k, b.kind, b.edge === a.edge]);
     }
   }
   const S = T.stats().nightServices;

@@ -1,6 +1,7 @@
 // The raft of Abai village: walk on board, hook the wire and pull (E), the others help. Fare on the village side. Numbers: plan.js.
 //   One mesh: the raft out of the landmark model, both wires, passengers with their hooks and those who wait on the quays. The cashier is a
 //   real body while the player is near the desk.
+import { visitor as currentVisitor } from '../../../lib/visitor.js';
 import * as R from './plan.js';
 import { takeRaft, deckParts } from './raft.js';
 import { createSite } from '../site.js';
@@ -54,11 +55,14 @@ export function create(K) {
     offers(S, offer) {
       const x = e.x + R.BOOTH.x, z = e.z + R.BOOTH.z, p = S.P, k = K.kept;
       if (aboard) {
-        if (raft.side === 1 && !k.ticket) return offer(p.x, p.z, 1, '🎫', '뱃삯 {w}원 내기', pay, { w: R.FARE });
+        if (raft.side === 1 && !k.ticket) return offer(p.x, p.z, 1, '🎫', '뱃삯 {w}원 내기', fare(k, true), { w: R.FARE });
         if (!open && raft.side) return;
         return offer(p.x, p.z, 1, '🪝', '쇠줄 당기기', pull);
       }
-      if (k.owed) offer(x, z, 3.2, '🎫', '뱃삯 {w}원 내기', pay, { w: R.FARE }); else if (!k.ticket) offer(x, z, 2.2, '🎫', '갯배 표 사기 {w}원', pay, { w: R.FARE });
+      const radius = k.owed ? 3.2 : 2.2;
+      if ((k.owed || !k.ticket) && Math.hypot(p.x - x, p.z - z) < radius) {
+        offer(x, z, radius, '🎫', k.owed ? '뱃삯 {w}원 내기' : '갯배 표 사기 {w}원', fare(k, false, radius), { w: R.FARE });
+      }
       offer(e.x + R.SIGN.x, e.z + R.SIGN.z, 2, '⛴️', '갯배 안내 보기', about);
     },
     leave() { solidsOf()?.remove(deck); deck = null; model?.leave(); model = null; aboard = false; },
@@ -84,10 +88,32 @@ export function create(K) {
     const r = raft.pull(); if (r === 'soon') return; stroke = 1; G().hands?.react?.('broom', { seconds: .9 }); sound('wire', .5); sound('slosh', r === 'good' ? .5 : .3, .15);
     if (raft.strokes === 6 && raft.good < 3) K.say('갈고리를 다시 걸고 한 박자 쉬었다가 당기세요');
   }
-  function pay() {
-    S.act(async () => {
-      const k = K.kept; if (!await K.pay(R.FARE)) return K.say('뱃삯이 모자랍니다. {w}원입니다', { w: R.FARE }); globalThis.__koopSfx?.cue?.('card_pay', .4);
-      const A = S.person('cashier'); if (A) K.keepDoing(A, 'nod', { seconds: 1.2 }); if (k.owed) { delete k.owed; K.say('🎫 뱃삯 {w}원을 냈습니다. 속초 시민은 무료입니다', { w: R.FARE }); } else { k.ticket = 1; K.say('🎫 표를 샀습니다. 배에 올라 쇠줄을 당기세요'); } K.save();
+  // Paying for the previous crossing and buying the next one cost the same,
+  // but a delayed wallet response must never turn one into the other.
+  function fare(k, onboard, radius) {
+    const current = currentVisitor(K), owed = !!k.owed, landing = e;
+    let paid = false;
+    return () => S.act(async live => {
+      const valid = () => {
+        if (paid || !live() || !current() || !K.onFoot() || landing !== e || K.kept !== k) return false;
+        if (!!k.owed !== owed || (!owed && k.ticket)) return false;
+        if (onboard) return !!deck && raft.side === 1 && solidsOf()?.under(S.P) === deck;
+        return !aboard && Math.hypot(S.P.x - e.x - R.BOOTH.x, S.P.z - e.z - R.BOOTH.z) < radius;
+      };
+      if (!valid()) return;
+      if (!await K.pay(R.FARE, valid)) {
+        if (valid()) K.say('뱃삯이 모자랍니다. {w}원입니다', { w: R.FARE });
+        return;
+      }
+      paid = true;
+      if (owed) delete k.owed;
+      else k.ticket = 1;
+      K.save();
+      globalThis.__koopSfx?.cue?.('card_pay', .4);
+      const A = S.person('cashier');
+      if (A) K.keepDoing(A, 'nod', { seconds: 1.2 });
+      if (owed) K.say('🎫 뱃삯 {w}원을 냈습니다. 속초 시민은 무료입니다', { w: R.FARE });
+      else K.say('🎫 표를 샀습니다. 배에 올라 쇠줄을 당기세요');
     });
   }
   function about() { const [a, b] = R.hours(S.day.m); K.say(open ? '⛴️ 갯배 {a}~{b}, 어른 {w}원, 아이 300원. 배는 탄 사람들이 직접 당깁니다' : '⛴️ 지금은 쉽니다. 운항 시간 {a}~{b}', { a: clock(a), b: clock(b), w: R.FARE }); }

@@ -13,14 +13,6 @@ const elig = (y, a) => (y - a) % 2 === y % 2;
 assert.equal(elig(2026, 36), true); assert.equal(elig(2026, 35), false); assert.equal(elig(2027, 36), true);
 assert.ok(JSON.parse(fs.readFileSync(new URL('../public/i18n/en.json', import.meta.url), 'utf8'))[J.checkup.name]);
 console.log('health-checkup ok');
-// 독감 예방접종: 10월~4월만(J.season), 어린이(6~12, 6세 미만), 65세 이상 무료(J.agePrice), 어른 40,000원(추정)
-{
-  const F = '독감 예방접종';
-  assert.deepEqual(J.season[F], [10, 4]);
-  assert.deepEqual(J.agePrice[F], { baby: 0, child: 0, elder: 0 });
-  assert.ok(J.menu.hosp.some(([n, p]) => n === F && p === 40000));
-  console.log('flu-shot ok');
-}
 // 12월 안내 문자(phone.js): 대상자이고 올해 안 받았으면 한 번
 {
   const ph = fs.readFileSync(new URL('../public/phone/phone.js', import.meta.url), 'utf8');

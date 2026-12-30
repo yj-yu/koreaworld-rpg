@@ -46,6 +46,13 @@ export function romanizeKo(s) {
   return out.join('');
 }
 
+// At the start of a word the initial and vowel are stable. The final
+// consonant can change with the following syllable, so exclude it.
+romanizeKo.leadingSounds = ch => {
+  const a = syl(ch);
+  return a ? INI[a[0]] + MED[a[1]] : '';
+};
+
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 const SUF = [['대로', '-daero'], ['로', '-ro'], ['길', '-gil']];
 const TAIL = [

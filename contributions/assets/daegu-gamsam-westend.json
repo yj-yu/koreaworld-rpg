@@ -1,0 +1,19 @@
+{
+  "id": "daegu-gamsam-westend",
+  "kind": "landmark",
+  "name": "Worldmark Westend (월드마크 웨스트엔드)",
+  "files": [
+    "models/heroes/daegu-gamsam-westend.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.5354918,
+    35.8482485
+  ],
+  "notes": "Original exterior by scripts/gen-daegu-gamsam-westend.mjs. Plans by OpenStreetMap contributors (ODbL). Floor heights, details and night lighting estimated. See audit/regional-landmarks/daegu-gamsam-westend.md."
+}

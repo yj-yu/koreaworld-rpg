@@ -62,6 +62,18 @@ const M = new THREE.Matrix4(), V = new THREE.Vector3(); fv.mesh.getMatrixAt(0, M
 assert.equal(scene.children.filter(o => o.name === 'farm-vehicles').length, 1, '1 instanced mesh');
 const sh = { vertexShader: '#include <common>\nvoid main(){\n#include <begin_vertex>\n}' }; fv.mesh.material.onBeforeCompile(sh);
 assert.match(sh.vertexShader, /attribute float iKind;[\s\S]*abs\(aPart - iKind\) > \.5/, 'part collapse injected');
+// Compare the runtime's packed parking lookup with the independently
+// decoded national records. Include both kinds of tile (with and without
+// tractor routes), negative origins, and a return to a cached tile.
+for (const [x, z] of [[-5757, 199715], [161687, 35876.5], [-45644.25, 451211.75], [-5757, 199715]]) {
+  P.set(x, 0, z);
+  await tick('night');
+  const expected = parked.filter(([u, v]) => Math.hypot(u - x, v - z) < 350)
+    .map(([u, v, yaw, kind]) => [Math.hypot(u - x, v - z), u, v, Math.fround(yaw), kind])
+    .sort((a, b) => a[0] - b[0]).slice(0, 64);
+  assert.ok(expected.length > 0);
+  assert.deepEqual(fv.near.map(row => row.slice(0, 5)), expected, 'nearby vehicles at ' + [x, z]);
+}
 hw.dispose(); assert.ok(!scene.children.includes(fv.mesh), 'disposed');
 console.log(`[PASS] farm vehicles: ${kinds[0]} tractors + ${kinds[1]} trucks parked, ${routes.length} tractor routes in ${list.length} tiles; ${n} parked samples and ${rp} route points clear; runtime day ${day} (moving ${dayShown[2]}), night ${night} (moving 0), 1 mesh`);
 process.exit(0);

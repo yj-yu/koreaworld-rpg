@@ -1,0 +1,19 @@
+{
+  "id": "everland-safaris",
+  "kind": "landmark",
+  "name": "Everland Safari World and Lost Valley (에버랜드 사파리월드와 로스트밸리)",
+  "files": [
+    "models/heroes/everland-safaris.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.207697,
+    37.290819
+  ],
+  "notes": "Original procedural model by scripts/regional-landmarks/everland/safaris.mjs, safari-world.mjs and lost-valley.mjs, ropeways by ropeways.mjs, vehicles by tour-vehicles.mjs in the same folder. Course of the roads, the waterway, the outlines and the station: OpenStreetMap (ODbL) ways 614628742, 614628751, 614628754, 614628761, 614628743, 614628744, 614628757, 614628767, 614628768. Lost Valley of 2013 with an amphibious vehicle for forty: https://news.samsungcnt.com/en/?p=1548. Ropeways: ways 474098693 and 1394470096; Human Sky of 1988 with two seats on a chair and three pylons: https://www.remontees-mecaniques.net/bdd/reportage-6299.html; Sky Cruise with five pylons: reportage-6294 there. Estimates: places and heights of the pylons, gauge, sag, landings, the number of cars (half of the real ones), and that the cars stay on the rope in the stations; heights, gates, fences, rocks, pools, shelters, platforms, colours, the last corner of the bus road, the way back from the water, and where the water ends, 45 m before the mapped one because the ground of the game climbs there. No logos or lettering."
+}

@@ -173,7 +173,7 @@ export function roadEffects({ THREE, scene, riderGeo, load = loadCitizen }, surf
     const gone = outside(ag);
     seats(ag).forEach((seat, i) => {
       if (!i && gone || crew.list.length >= room) return;
-      const n = { o: new THREE.Group() }, id = 'driver-' + ag.model + '-' + ag.slot + '-' + ag.edge?.id + (i ? '-' + i : '');
+      const n = { o: new THREE.Group(), own: true }, id = 'driver-' + ag.model + '-' + ag.slot + '-' + ag.edge?.id + (i ? '-' + i : '');
       n.o.visible = false; scene.add(n.o); crew.list.push({ n, seat, i });
       load(n, id, ag.kind === 'swat' ? SWAT_TOP : ag.police ? POLICE_TOP : null, globalThis.__game);
     });

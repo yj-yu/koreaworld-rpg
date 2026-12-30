@@ -21,19 +21,28 @@ console.log(`[PASS] one sweep of ${wide.at(-1).s.toFixed(0)} m, or ${road.parts}
 // 2. 실제 길 위: 아무 차도 한 프레임에 홱 돌지 않고, 돌아서는 차는 몇 초 안에 끝낸다
 const X = 4994.5, Z = 6006.6, { traffic: T, st, run, tick } = await realTraffic([[X, Z]], 4, true); globalThis.__game.traffic = T;
 st.pos.set(X, 0, Z); T.onTeleport(st.pos); for (let k = 0; k < 160; k++) { await tick(3); run(3); }
-const last = new Map(), from = new Map(), took = []; let snaps = 0;
+const last = new Map(), from = new Map(), took = [], swept = [], parted = []; let snaps = 0;
 for (let i = 0; i < 30 * 60; i++) {
   run(1); if (i % 30 === 0) await tick(1);
   for (const a of T.agents) {
     if (!a.active || !a.edge) { last.delete(a); continue; } const m = a.motion, p = last.get(a);
     if (p && p[0] === a.spawnN && Math.abs(Math.atan2(Math.sin(m[9] - p[1]), Math.cos(m[9] - p[1]))) > .45) { snaps++; console.log('snap', a.kind, a.edge.id, m[4].toFixed(0), m[6].toFixed(0)); }
     last.set(a, [a.spawnN, m[9]]);
-    if (a.yard?.by === 'turn') { if (!from.has(a)) from.set(a, i); } else if (from.has(a)) { took.push((i - from.get(a)) / 30); from.delete(a); }
+    if (a.yard?.by === 'turn') { if (from.get(a)?.Y !== a.yard) from.set(a, { i, Y: a.yard }); } else if (from.has(a)) { const { i: i0, Y } = from.get(a), t = (i - i0) / 30; took.push(t); (Y.P.some(p => p.d < 0) ? parted : swept).push(t); from.delete(a); }
   }
 }
-took.sort((a, b) => a - b); const S = T.dispatch.turns.stats;
+const mid = L => L.sort((a, b) => a - b)[L.length >> 1], S = T.dispatch.turns.stats; // 한 번에 도는 차(3초 안팎)와 골목 끝에서 앞뒤로 나누어 도는 차(11초 안팎)를 따로 잰다. 섞으면 골목에 차가 많은 날 가운뎃값이 뛴다
 assert.ok(snaps <= 1, `${snaps} cars turned round within a frame (14 before)`);
-assert.ok(took.length >= 5 && took[took.length >> 1] < 9, `${took.length} turns, median ${took[took.length >> 1]?.toFixed(1)} s`);
+assert.ok(took.length >= 5 && swept.length >= 3, `${took.length} turns, ${swept.length} in one sweep`); assert.ok(mid(swept) < 5, `one sweep takes ${mid(swept)?.toFixed(1)} s`); assert.ok(!parted.length || mid(parted) < 15, `forward and back takes ${mid(parted)?.toFixed(1)} s`);
 assert.ok(!T.alleys.list.some(e => { const P = e.pts, n = P.length; return n > 4 && Math.hypot(P[n - 2] - P[n - 4], P[n - 1] - P[n - 3]) < 6 && (P[n - 2] - P[n - 4]) * (P[n - 4] - P[n - 6]) + (P[n - 1] - P[n - 3]) * (P[n - 3] - P[n - 5]) < 0; }), 'no alley folds back on itself at its end');
-console.log(`[PASS] ${took.length} turns in 60 s, median ${took[took.length >> 1].toFixed(1)} s, ${snaps} snaps, ${S.crossed} went on across a split junction`);
+console.log(`[PASS] ${took.length} turns in 60 s, ${swept.length} in one sweep (${mid(swept).toFixed(1)} s), ${parted.length} forward and back (${mid(parted)?.toFixed(1)} s), ${snaps} snaps, ${S.crossed} went on across a split junction`);
+
+// 3. 플레이어가 탄 차도 돈다: 뒷자리의 플레이어를 앞을 막은 사람으로 보면 영영 섰다 (탄 택시가 목적지 앞에서 멈춘 일)
+let rode = 0;
+for (let i = 0; i < 30 * 60 && rode < 3; i++) {
+  run(1); const a = T.agents.find(q => q.active && q.yard?.by === 'turn' && q.len < 7 && q.yard.i < 3); if (!a) continue;
+  const Y = a.yard, m = a.motion; let n = 0; for (; a.yard === Y && n < 30 * 40; n++) { st.pos.set(m[4] - m[7] * .9 - m[8] * .4, m[5], m[6] - m[8] * .9 + m[7] * .4); run(1); if (n % 30 === 0) await tick(1); }
+  assert.ok(a.yard !== Y, `${a.kind} with the player aboard stands in its turn`); rode++;
+}
+assert.ok(rode, 'a car turned with the player aboard'); console.log(`[PASS] ${rode} cars turned with the player aboard`);
 process.exit(0);

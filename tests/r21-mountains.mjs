@@ -25,6 +25,15 @@ const toAB = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   assert.match(t1, /gMs=S\(/, 'soil-rock moss/pine-needle collar present');
   assert.match(t1, /trSn=uSnow\*\(1\.-w0\)/, 'R15 snow hook preserved');
   assert.match(t1, /gLdg=/, 'horizontal ledge snow catch present');
+  // The old 35 cm height difference left a moving grid on steep slopes.
+  // Joints and grains now share the visible relief. The normal correction
+  // is bounded, shrinks under snow and uses derivatives outside branches.
+  assert.match(t0, /mod\(cell\.xyx,1024\.\)/, 'granite hash wraps with the terrain anchor');
+  assert.match(t1, /ridgeNoise\(fineRock.*1\.-S\(\.04,\.17,gPx\)/, 'filter fine grains in the distance');
+  assert.ok(t3.indexOf('dFdx(relief)') >= 0 && t3.indexOf('dFdx(relief)') < t3.indexOf('if(wM'), 'differentiate before water and rock branches');
+  assert.match(t3, /max\(abs\(area\),1e-8\)/, 'guard against edge-on fragments');
+  assert.match(t3, /inversesqrt\(1\.\+16\.\*dot\(grad,grad\)\).*1\.-\.76\*trSn/, 'limit relief to 0.25, or 0.06 under snow');
+  assert.doesNotMatch(t3, /gStep|gh=trH2L|1\.15,max\(tRk,gM\)/, 'no second layer of gridded granite normal offsets');
   // Terrain may only dim the night fill (totalEmissiveRadiance*=...), never add or assign glow.
   assert.doesNotMatch(t1 + t2 + t3, /totalEmissiveRadiance\s*(\+=|-=|=(?!=))/, 'zero terrain night-glow leak');
   for (const m of (t1 + t2 + t3).matchAll(/totalEmissiveRadiance\*=([^;]+);/g)) assert.match(m[1], /^1\.-\.?\d*\*/, 'terrain emissive change must be a dimming factor 1.-k*x');

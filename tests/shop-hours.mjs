@@ -131,7 +131,7 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
 {
   const inS = (r, m) => r[0] <= r[1] ? m >= r[0] && m <= r[1] : m >= r[0] || m <= r[1];
   const names = J.menu.street.map(r => r[0]);
-  const allN = [...Object.values(J.menu), ...Object.entries(J.board).filter(([k]) => Array.isArray(J.board[k])).map(([, v]) => v)].flat().map(r => r[0]); /* 철 메뉴는 노점 말고 병원(독감 예방접종), 식당 메뉴판(콩국수)에도 */
+  const allN = [...Object.values(J.menu), ...Object.entries(J.board).filter(([k]) => Array.isArray(J.board[k])).map(([, v]) => v)].flat().map(r => r[0]); /* 철 메뉴는 노점 말고 식당 메뉴판(콩국수)에도 */
   for (const [n, r] of Object.entries(J.season)) { if (n === 'note') continue; assert.ok(allN.includes(n), n); assert.ok(r[0] === 'T' ? r.length === 4 && typeof r[1] === 'string' && r[2] <= r[3] : r[0] === 'L' ? (r.length === 3 || (r.length === 4 && [0, 1, 2].includes(r[3]))) && r[1] <= r[2] : r.length === 2 && (r.every(v => v >= 1 && v <= 12) || r.every(v => /^(0[1-9]|1[0-2])[0-3]\d$/.test(v)))); }
   const sold = m => names.filter(n => !Array.isArray(J.season[n]) || J.season[n][0] === 'L' || J.season[n][0] === 'T' || inS(J.season[n], m));
   assert.ok(sold(1).includes('붕어빵 3개') && sold(1).includes('군고구마') && !sold(1).includes('찐 옥수수'));
@@ -148,20 +148,17 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   const A = J.fare.age, ci = fs.readFileSync('public/interact/city-interact.js', 'utf8');
   assert.deepEqual([A.subway.child, A.subway.youth, A.subway.elder, A.bus.child, A.bus.youth, A.bus.elder], [550, 900, 0, 550, 900, undefined]);
   for (const k of ['fare_free', 'fare_child', 'fare_youth']) assert.ok(J.t[k], k);
-  assert.match(ci, /const r = ageFareOf\(J\.fare\.age, kind, g\.npc\?\.\(\)\?\.life\?\.n\?\.age, regionSido\(st\.pos\), Date\.now\(\), regionSgg\(st\.pos\)\)/);
+  assert.match(ci, /const r = ageFareOf\(J\.fare\.age, kind, g\.npc\?\.\(\)\?\.life\?\.n\?\.age, sido, Date\.now\(\), sgg\)/);
   { const lib = fs.readFileSync('public/lib/age-fare.js', 'utf8'); assert.match(lib, /A\[kind\]\?\.elder === 0 \? 65 : Infinity;\n  const free = a < 6 \|\| a >= eAge/); }
   assert.match(ci, /af = ageFare\('subway'\), ez = !af && rf == null && h < J\.earlyH, xs = xferOf\(af \? af\.n/);
-  assert.match(ci, /af = ageFare\(nt \? 'busNight' : 'bus'\)/);
-  assert.match(ci, /xs = xferOf\(\(waitBus\.std \? seoulBusFare\(no\) : null\) \|\| waitBus\.xs\.f, false, no\), f = xs\.n;/, 'a free ride is not charged the adult fare');
+  assert.match(ci, /af = ageFare\(nt \? 'busNight' : 'bus', area\)/);
+  assert.match(ci, /xs = xferOf\(\(waitBus\.std \? seoulBusFare\(no\) : null\) \|\| waitBus\.xs\.f, false, no, sido\), f = xs\.n;/, 'a free ride is not charged the adult fare');
   console.log('[PASS] fares by age');
 }
-// 나이별 값(의원 본인부담은 tests/clinic-copay.mjs): 예방주사(12세 이하, 65세 이상 무료) (J.agePrice, 가게 카드 buy)
+// 가게 카드 값은 사람과 지역에 맞춘 값 하나로 셈한다 (의원 본인부담 tests/clinic-copay.mjs, 예방접종 tests/vaccines.mjs)
 {
-  const P = J.agePrice, names = J.menu.hosp.map(r => r[0]);
-  for (const n of Object.keys(P)) if (n !== 'note') assert.ok(names.includes(n), n);
-  assert.equal(P['예방주사'].child, 0);
   assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /\[name, svcWon\(k, agePrice\(name, bagWon\(name, n0\), id\), name\), fx\]/);
-  console.log('[PASS] prices by age');
+  console.log('[PASS] prices by person and region');
 }
 // 청소년보호법: 만 19세 미만은 술을 사지 못하고, PC방, 노래방은 22시~9시 출입 금지, 술집은 못 들어감 (J.minor, 깃든 시민의 나이)
 {

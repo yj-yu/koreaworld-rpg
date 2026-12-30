@@ -26,7 +26,7 @@ assert.equal(res.type, 'ready');
 const coll = new ChunkCollider(), ways = [];
 for (const tx of [7, 8]) {
   const key = tx + ',7';
-  self.onmessage({ data: {
+  await self.onmessage({ data: {
     type:'build', id:tx, key, lod:'near', buffer:read('chunks/c_' + tx + '_7.bin'),
     demBuf:read('chunks/height_' + Math.floor(tx/2) + '_3.bin'),
     extraDemBufs:[read('chunks/height_' + (tx === 7 ? 4 : 3) + '_3.bin')]

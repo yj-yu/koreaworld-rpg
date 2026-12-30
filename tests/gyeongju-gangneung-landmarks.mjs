@@ -87,6 +87,18 @@ for (const side of [-1, 1]) {
   }
 }
 
+// Neither the light reveal nor a vertical glazing joint may span a turned
+// eave. Sample just inside the opening at the front and back cladding.
+for (const side of [-1, 1]) {
+  for (let y = 4.9; y < 57; y += .47) {
+    const x = hit(0, y, 14, side, 0).x - side * .12;
+    assert.ok(!hit(x, y, 30, 0, -1), `cladding inside the silhouette at ${x}, ${y}`);
+  }
+}
+// The lateral gaps between the fins are open, with three transverse ties.
+for (const y of [14, 30, 48]) assert.ok(!hit(30, y, 0, -1, 0), 'filled side bay');
+for (const y of [20.6, 39.4, 55.3]) assert.ok(hit(30, y, 0, -1, 0), 'missing transverse beam');
+
 const gn = checkLandmark({
   id: 'gangneung-ktx-station', name: '강릉역 KTX 역사', enName: 'Gangneung Station KTX',
   gu: '강원 강릉시', h: 26.7, maxTris: 10000, maxBytes: 400000, colliders: 4

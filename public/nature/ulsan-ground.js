@@ -8,7 +8,8 @@ import { hash } from './kit.js';
 const { min, max, floor, abs, sin } = Math;
 /** Middle of the ridge in world metres, the way it runs (west peak to east peak), the tiles (1 km) that paint() changes */
 export const MID = { x: 131664, z: -69934, ux: .8061, uz: .5917 };
-export const near = (tx, tz) => tx >= 130 && tx <= 132 && tz >= -71 && tz <= -70;
+export const bounds = [130, -71, 132, -70];
+export const near = (tx, tz) => tx >= bounds[0] && tz >= bounds[1] && tx <= bounds[2] && tz <= bounds[3];
 const bytes = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
 /** The file with its three grids opened */
 export function decode(d) { const e = bytes(d.edge), b = bytes(d.foot), t = bytes(d.crest); if (e.length !== d.nx * d.nz || b.length !== e.length || t.length !== e.length) throw new Error('ulsan-ground: ' + e.length); return { ...d, e, b, t }; }
@@ -42,6 +43,9 @@ export function paint(D, x0, z0, n, cell, heights, cover) {
     const d = D.e[b * D.nx + a] >> 1, k = sm(4, 16, d); heights[q] += (skin(D, x, z) - 14 * rock(D, x, z) * sm(2, 12, d) - heights[q]) * k; cover[q] = 12;
   }
 }
-let got;
-/** The grids, read once; null when they cannot be read (asked again with the next tile) */
-export const load = () => got ||= fetch(new URL('../data/nature/ulsan-ground.json', import.meta.url)).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(decode).catch(() => { got = null; return null; });
+export async function load(signal) {
+  const response = await fetch(new URL('../data/nature/ulsan-ground.json', import.meta.url), { signal });
+  if (!response.ok || signal?.aborted) return null;
+  const data = await response.json();
+  return signal?.aborted ? null : decode(data);
+}

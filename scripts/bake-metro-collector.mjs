@@ -4,6 +4,7 @@
 // 같은 도시인 도시철도 역으로 찾아 붙임. 출입구 좌표(게임 m)는 그대로 옮김. 노선을 못 찾은 역은 빠짐(목록에 개수 남김).
 // 출력 public/journey/metro-data.js: lines [id, 도시, 이름], stations [이름, 도시 키, [노선 번호], [x, z, x, z, ...출입구]]
 // 사용: node scripts/bake-metro-collector.mjs [--check]
+import { addDaeguStops } from './lib/daegu-metro.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -44,6 +45,16 @@ const remap = new Map(keep.map((id, i) => [usedLines.get(id), i]));
 for (const s of stations) s[2] = s[2].filter(i => remap.has(i)).map(i => remap.get(i));
 for (let i = stations.length - 1; i >= 0; i--) if (!stations[i][2].length) { miss.push(`${CITY[stations[i][1]]} ${stations[i][0]} (only on a dropped line)`); stations.splice(i, 1); }
 usedLines.clear(); keep.forEach((id, i) => usedLines.set(id, i));
+const restored = addDaeguStops({
+  timetable: JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/metro-times/daegu.json'), 'utf8')),
+  railway: RR, geo: RM, stations, positions, lineIndex: usedLines.get('daegu-2'),
+});
+for (const name of restored) {
+  const i = miss.findIndex(label => label === '대구 ' + name || label.startsWith('대구 ' + name + ' ('));
+  if (i >= 0) miss.splice(i, 1);
+}
+cover.set('daegu-2', stations.filter(s => s[2].includes(usedLines.get('daegu-2'))).length /
+  lines.find(l => l.id === 'daegu-2').stations.length);
 const lineOut = [...usedLines.keys()].map(id => { const l = lines.find(x => x.id === id); return [id, l.city, lineName(l)]; });
 // Keep the existing station IDs. Only the departures use rail order.
 const services = keep.map((id, line) => stations.map((s, i) => i)
@@ -51,14 +62,16 @@ const services = keep.map((id, line) => stations.map((s, i) => i)
   .sort((a, b) => positions.get(stations[a]).get(id) - positions.get(stations[b]).get(id)));
 const body = `// 자동 생성: node scripts/bake-metro-collector.mjs (손으로 고치지 말 것)
 // 역과 출입구: public/props-ext/regional-metro.json (${RM.source}). 노선: research/nationsim/data/regional_rail.json 역 순서
-// (운영 기관 노선도를 옮김), 같은 이름이면서 1.5 km 안 같은 도시 역. 노선을 못 찾았거나 출입구가 없어 뺀 역 ${miss.length}곳: ${miss.join(', ') || '없음'}
+// (운영 기관 노선도를 옮김), 같은 이름이면서 1.5 km 안 같은 도시 역.
+// 대구 2호선 3역 보완: 국가철도공단 도시철도 표준데이터(공공누리 제1유형, iseohyun/transit 경유), public/data/metro-times/daegu.json
+// 노선을 못 찾았거나 출입구가 없어 뺀 역 ${miss.length}곳: ${miss.join(', ') || '없음'}
 // lines: [id, 도시, 이름], stations: [이름, 도시 키, [노선 번호], [x, z, ...출입구, 게임 m]]
 export const METRO_DATA = ${JSON.stringify({ version: 1, lines: lineOut, stations, services })};
 `;
 console.log(`[metro-collector] coverage ${[...cover].map(([id, c]) => id + ' ' + Math.round(c * 100) + '%').join(', ')}; dropped lines ${dropped.join(', ') || 'none'}`);
 console.log(`[metro-collector] ${stations.length} stations on ${lineOut.length} lines (${lineOut.map(l => l[2]).join(', ')}), ${stations.reduce((n, s) => n + s[3].length / 2, 0)} entrances, left out ${miss.length}: ${miss.join(', ')}`);
 if (process.argv.includes('--check')) {
-  const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';
+  const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8').replaceAll('\r\n', '\n') : '';
   if (cur !== body) { console.error('metro-data.js is stale: node scripts/bake-metro-collector.mjs'); process.exit(1); }
   console.log('metro-data.js OK');
 } else fs.writeFileSync(OUT, body);

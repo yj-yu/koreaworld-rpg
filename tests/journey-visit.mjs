@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import * as THREE from 'three';
+import { personDouble } from './helpers/person-double.mjs';
 import * as C from '../public/journey/visit/core.js';
 import { SITES, TOURS, STAIRS } from '../public/journey/visit/sites.js';
 
@@ -38,6 +40,103 @@ assert.equal(C.why({ short: true }), 'short'); assert.equal(C.why({}, .9, B.cy),
 assert.ok(C.tremble(1) < C.tremble(5) && C.power(.5) === .5 && C.power(3) === 1);
 for (let t = 0; t < 2e5; t += 700) assert.ok(Math.abs(C.windAt(t)[0]) < 2.9);
 assert.ok(C.archeryReward(50)[0] > C.archeryReward(18)[0]);
+
+// Releasing the string launches the arrow immediately. The right wrist
+// follows through past the cheek instead of chasing the string forward.
+{
+  const clock = globalThis.performance;
+  globalThis.document = { body: { append() {}, classList: { contains: () => false } }, createElement: () => ({ querySelector: () => ({}), remove() {} }) };
+  globalThis.performance = { now: () => 1700 };
+  try {
+    const { createSurf } = await import('../public/journey/visit/surf.js');
+    {
+      let tick;
+      const scene = new THREE.Scene(), P = new THREE.Vector3(0, 0, -1);
+      const surf = createSurf({
+        G: { THREE, scene, heightAt: () => 0 }, P, st: { onGround: true },
+        afoot: () => true, water: (x, z) => z > 0, bestOf: () => 0, loop: fn => { tick = fn; },
+      }, { id: 'test', x: 0, z: 0 });
+      surf.step();
+      tick(1 / 60);
+      const wave = scene.getObjectByName('visit-surf'), tex = wave.material.map;
+      assert.equal(wave.geometry.attributes.uv.count, wave.geometry.attributes.position.count);
+      assert.ok(tex.generateMipmaps && tex.image.width <= 128);
+      const alpha = tex.image.data.filter((_, i) => i % 4 === 3);
+      assert.ok(alpha.some(a => a < 32) && alpha.some(a => a > 230), 'clear water between bubbles');
+      const offset = tex.offset.clone();
+      tick(.25);
+      assert.equal(surf.info().crest, C.crestAt(.25));
+      assert.equal(wave.material.map, tex);
+      assert.ok(!offset.equals(tex.offset), 'foam travels across the surface');
+      let freed = false;
+      tex.addEventListener('dispose', () => { freed = true; });
+      surf.dispose();
+      assert.ok(freed && !wave.parent);
+    }
+    const { createArchery } = await import('../public/journey/visit/archery.js');
+    for (const [hz, body] of [[24, 'm'], [60, 'f']]) {
+      const a = personDouble({ body }), dt = 1 / hz, P = new THREE.Vector3(), st = {};
+      const G = globalThis.__game = { THREE, keys: new Set(), scene: new THREE.Scene(), getPerson: () => a.obj };
+      let frame;
+      const range = createArchery({
+        G, P, st, toXZ: () => [0, 0], pay: () => true, body: () => a.obj, moving: () => false,
+        hold(fn) { st.seat = fn; return () => { st.seat = null; }; }, loop(fn) { frame = fn; },
+        say() {}, view() {}, cue() {}, done() {}, best() {},
+      }, { id: 'suwon' }, []);
+      Object.assign(range.at, { yaw: 0, y: 0, board: { x: 0, y: 0, z: C.BOW.range } });
+      await range.start();
+      const joint = name => a.joints[name + '.R'].getWorldPosition(new THREE.Vector3());
+      function tick(pitch = (eye - B.cy) / C.BOW.range) {
+        st.camYaw = Math.PI; st.camPitch = pitch;
+        st.seat(dt); frame(dt);
+        const { do: name, arg, side } = st.seat.doing;
+        a.acts.start(name, { arg, side }); a.step(dt);
+      }
+      range.press();
+      for (let i = 0; i < hz; i++) tick();
+      const wrist = joint('Wrist'), path = [], sh = C.tremble(1);
+      const hit = at({ pitch: L - st.camPitch + sh * Math.sin(7), yaw: -sh * Math.sin(9.1), wind: C.windAt(1700), path });
+      let elbow = joint('LowerArm');
+      range.press();
+      assert.equal(range.info().left, C.BOW.arrows - 1);
+      const sticks = G.scene.getObjectByName('visit-arrows'), matrix = new THREE.Matrix4();
+      for (let i = 1; i <= hz; i++) {
+        tick();
+        const next = joint('LowerArm');
+        assert.ok(next.distanceTo(elbow) < 3.6 * dt, 'elbow moves continuously after release');
+        elbow = next;
+        if (i === 1) {
+          const [x, y, z] = path[Math.floor(dt * 240)];
+          sticks.getMatrixAt(2, matrix);
+          const tip = new THREE.Vector3(0, 0, .5).applyMatrix4(matrix);
+          assert.ok(tip.distanceTo(new THREE.Vector3(-x, eye + y, z)) < .0001, 'first flight step');
+          sticks.getMatrixAt(0, matrix);
+          assert.ok(Math.abs(new THREE.Vector3().setFromMatrixScale(matrix).z - .6) < .001, 'released string');
+        }
+        if (i === Math.round(.16 * hz)) assert.ok(joint('Wrist').z < wrist.z - .025, 'hand follows through');
+        if (i === Math.round(.30 * hz)) assert.ok(joint('Wrist').y < wrist.y - .08, 'hand drops');
+      }
+      assert.equal(range.info().total, C.points(hit.x, v(hit)));
+      assert.equal(st.seat.doing.arg.release, null);
+      // A miss into the ground can land before the hand has come down.
+      range.press();
+      for (let i = 0; i < hz; i++) tick(.35);
+      range.press();
+      for (let i = 0; i < .2 * hz; i++) tick(.35);
+      assert.ok(st.seat.doing.arg.release);
+      range.press();
+      assert.equal(range.info().state, 'draw');
+      for (let i = 0; i <= .25 * hz; i++) tick(.35);
+      assert.equal(st.seat.doing.arg.release, null, 'ready to release the next arrow');
+      range.press();
+      assert.equal(range.info().left, C.BOW.arrows - 3);
+      range.end(); a.dispose();
+      assert.ok(!st.seat && !G.scene.children.length);
+    }
+  } finally {
+    globalThis.performance = clock; delete globalThis.document; delete globalThis.__game;
+  }
+}
 
 // stamps: start anywhere, the nearest one left is next
 { const stops = [{ id: 'a', x: 0, z: 0 }, { id: 'b', x: 100, z: 0 }, { id: 'c', x: 300, z: 0 }]; assert.equal(C.nextStop(stops, { a: 1 }, 10, 0).stop.id, 'b'); assert.equal(C.nextStop(stops, { a: 1, b: 1, c: 1 }, 0, 0), null); assert.deepEqual(C.tourState(stops, { a: 1, b: 1 }), { n: 2, of: 3, done: false }); assert.ok(C.tourState(stops, { a: 1, b: 1, c: 1 }).done); }

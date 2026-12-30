@@ -32,6 +32,65 @@ def dataset(directory, count=640):
     return [rows for rows, _ in modules.values()]
 
 
+def test_only_shared_sample_keeps_a_host_occupation_column(tmp_path):
+    dataset(tmp_path)
+    labels = [f"{i}_group{i}" for i in range(7)]
+    (tmp_path / "dictionaries.json").write_text(json.dumps({"ksco7": labels}))
+    r = centres([0, -40_000], [0, 500])
+    plain = pop.load_ko_personas(str(tmp_path), r, n=19)
+    panel = pop.load_ko_personas(str(tmp_path), r, n=19, keep_occupation=True)
+    assert "occupation" not in plain.meta["ko_personas"]
+    kp = panel.meta["ko_personas"]
+    assert kp["ksco7"] == labels and kp["occupation"].nbytes == panel.n
+    np.testing.assert_array_equal(kp["occupation"], kp["agent_ids"] % 7)
+    for key in plain.STATIC_FIELDS:
+        np.testing.assert_array_equal(getattr(panel, key), getattr(plain, key))
+
+
+def test_work_sample_without_duckdb_uses_the_same_private_occupation(tmp_path, monkeypatch):
+    from nationsim import minds_bridge as mb, talk
+    from nationsim.backend import Backend
+    from nationsim.engine import Engine
+
+    dataset(tmp_path)
+    labels = ["0_단순노무", "1_관리자", "2_전문가", "3_사무", "4_서비스", "5_판매", "6_농림어업"]
+    (tmp_path / "dictionaries.json").write_text(json.dumps({"ksco7": labels}))
+    r = centres([0, -40_000], [0, 500])
+    p = pop.load_ko_personas(str(tmp_path), r, n=160, seed=13, keep_occupation=True)
+    kp = p.meta["ko_personas"]
+    monkeypatch.setitem(sys.modules, "duckdb", None)
+    engine = Engine(p, Backend("numpy"), t_start=2 * mb.DAY + 12.5 * 3600)
+    visitors = np.flatnonzero((engine.s["act"] == mb.SHOP) & (p.role == pop.WORKER) & (p.age >= 3))
+    assert any(kp["agent_ids"][visitors] >= p.n)  # source ID is not the sampled row
+    for i in visitors.tolist():
+        info = talk.agent_info(engine, r, i)
+        assert info["ko_persona"] is None
+        expected = labels[int(kp["agent_ids"][i]) % 7].split("_")[1]
+        profile = mb.mind_profile(info, r, population=p)
+        sample = profile["workSample"]
+        assert sample == mb._work_sample(i, (p.home_x[i], p.home_z[i]), (p.work_x[i], p.work_z[i]),
+                                         info["region"], population=p)
+        assert sample["serverCard"] and sample["ksco"] == expected
+        assert set(sample) == {"serverCard", "ksco", "homeX", "homeZ", "workX", "workZ"}
+        assert not {"occupation", "ksco7", "agent_ids", "ko_persona"}.intersection(profile)
+        assert info["ko_persona"] is None and "workSample" not in info
+
+    def job(**updates):
+        sample = mb.to_profile({**info, **updates}, r, population=p)["workSample"]
+        assert sample["serverCard"] and "seed" not in sample
+        return sample["ksco"]
+
+    source = int(kp["agent_ids"][i])
+    wrong = {"agent_id": source + 1, "ksco7": "판매"}
+    assert job(ko_persona=wrong) == expected
+    assert job(id=-1) == job(id=p.n) == job(work=[0, 0]) == ""
+    kp["occupation"][i] = 255  # unknown code, never replace with a synthetic occupation
+    assert job(ko_persona=wrong) == ""
+    del kp["occupation"]
+    assert job() == job(ko_persona=wrong) == ""
+    assert job(ko_persona={"agent_id": source, "ksco7": expected}) == expected
+
+
 def test_sparse_sample_matches_full_rows_and_skips_unselected_groups(tmp_path, monkeypatch):
     groups = dataset(tmp_path)
     r = centres([0, -40_000, -90_000], [0, 500, 65_000])

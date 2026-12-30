@@ -1,7 +1,7 @@
 // 견인차 기사 근무(번들 밖, jobs/duty.js가 부른다): 길에서 멈춘 차에 가서 배터리를 살리고, 타이어를 갈고, 못 움직이는 차는 걸어 끌고 간다.
 // 멈춘 차는 길거리 교통의 차 한 대다: 비상등을 켜고 그 자리에 선다(ag.em, ag.hz). 끌기 시작하면 같은 모습의 따로 그리는 차로 바뀐다(traffic-ext/tow-kit.js).
 // 견인차도 거리의 견인차와 같은 모습이다. 팔과 쇠줄, 뒤 축이 따라오는 움직임은 사고 현장의 견인차(traffic-ext/wrecks.js)와 같은 계산을 쓴다.
-// 추정과 단순화: 신고의 갈래와 비율, 보수, 일하는 시간(실제로는 10 ~ 30분). 끌고 갈 곳은 가까운 주유소에 딸린 경정비소로, 주유소 자료가 없는 서울에서는 1 km쯤 떨어진 길가로 친다(지도에 정비소 자료가 없다).
+// 추정과 단순화: 신고의 갈래와 비율, 보수(pay.js), 일하는 시간(실제로는 10 ~ 30분). 읍면에서는 정비소 간판 근처 도로를 먼저 찾고, 없으면 주유소에 딸린 경정비소나 1 km쯤 떨어진 길가로 친다.
 //   차가 고장 나기를 기다리지 않고, 신고가 들어온 때에 달리던 차 한 대가 선다. 함께하기에서 멈춘 차는 저마다의 화면에서 따로 정해진다.
 import { createCrew } from '../traffic-ext/emergency-crew.js';
 import { citizenWear } from '../npc/citizen-double.js';
@@ -12,12 +12,13 @@ import { card } from '../life/carried.js';
 import { hold } from './hold.js';
 import { works } from './wear.js';
 import { choose } from './roles.js';
+import { worth, SEC } from './pay.js';
+import { garageRequest } from './tow-garage.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, PI, asin, floor } = Math, G = () => globalThis.__game;
 export const RULE = {
   kinds: [['tow', 45], ['battery', 28], ['flat', 27]],
   far: [90, 520],                                   // 신고할 차를 고르는 거리(m)
-  pay: { tow: 72000, battery: 30000, flat: 34000 }, // 보수(추정)
   reach: 2.6, skew: .62,                            // 고리가 차 끝에 닿는 거리(m), 비스듬해도 되는 각(rad)
   top: 19, shop: 30,                                // 끌 때 가장 빠른 속도(m/s, 추정), 정비소에 닿은 것으로 보는 거리(m)
 };
@@ -26,6 +27,12 @@ const NAMES = {
 };
 const ORDINARY = new Set(['sedan', 'hatch', 'sedan_l', 'suv', 'suv_mid', 'kcar_box', 'ev']);
 const ease = k => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k), mix = (a, b, k) => a + (b - a) * k;
+export function towStation(game, x, z) {
+  const local = game?.fuelStations?.nearest?.(x, z, 250, 3500);
+  const osm = game?.fuelStationsOsm?.nearest?.(x, z, 250, 3500);
+  return [local, osm].filter(q => q && q.d > 250 && q.d < 3500).sort((a, b) => a.d - b.d)[0];
+}
+
 /** 차의 어느 끝을 걸까: 1 앞, -1 뒤. hook 고리의 자리. 견인차와 차가 비스듬한 만큼(rad)도 돌려준다 */
 export function gripOf(hook, truckYaw, w) {
   const end = n => [w.x + sin(w.yaw) * n * w.len / 2, w.z + cos(w.yaw) * n * w.len / 2], d = n => hypot(end(n)[0] - hook[0], end(n)[1] - hook[1]), nose = d(1) <= d(-1) ? 1 : -1;
@@ -113,7 +120,7 @@ export function create(c, D) {
     for (const [line, title, button, doing, sec] of steps) { talk(j, 'listen'); if (!(yield* press(j, line, () => at, title, button))) return D.lost('운전자가 스스로 시동을 걸고 떠났습니다'); yield* work(j, wheel, doing, sec, null, flat ? 'winch' : null); }
     globalThis.__koopSfx?.cue?.('chain', .3, w.x, w.z); const q = j.who; q.act(null); q.face([st.pos.x, st.pos.z]); q.n?.d?.acts?.start?.('bow', { side: 'R' }); yield* until(j, () => false, 1.6);
     q.go(w.x + cos(w.yaw) * (w.wid / 2 + .5), w.z - sin(w.yaw) * (w.wid / 2 + .5), { speed: 1.6, near: .5 }); yield* until(j, () => q.at, 9);
-    const kind = j.kind; quit(); D.done({ base: RULE.pay[kind], xp: 180, text: flat ? '🛞 타이어를 갈아 끼웠습니다' : '🔋 시동을 살렸습니다' });
+    const kind = j.kind; quit(); D.done({ base: worth('tow', SEC[kind]()), xp: 180, text: flat ? '🛞 타이어를 갈아 끼웠습니다' : '🔋 시동을 살렸습니다' });
   }
 
   // ---- 걸어서 끌고 가기 ----
@@ -132,14 +139,17 @@ export function create(c, D) {
       if (!(yield* press(j, '조작대로 돌아가 차를 올리세요', panel, '견인차 조작대', '당겨 올리기', still))) { j.wire = null; props.cable(null); rig?.t.set(0, 0); if (alive(j)) continue; return D.lost('운전자가 스스로 시동을 걸고 떠났습니다'); }
       break;
     }
+    // Remember the pickup road before this agent is reused by traffic.
+    j.garages = garageRequest(ag.edge);
     // 여기서부터 이 차는 내가 움직인다: 같은 모습의 차를 따로 그리고, 거리의 차는 다른 데서 다시 쓴다
     j.body = j.shell; j.shell.light(24 + 16 / 2048); ag.vacant = null; ag.em = null; ag.quiet = false; ag.hz = null; ag.sig = 0; ag.respawn = 3; ag.motion[2] = 0; j.veiled = ag;
     const q = w.base / 2 * j.nose; j.N = { x: w.x + sin(w.yaw) * q, z: w.z + cos(w.yaw) * q }; j.F = { x: w.x - sin(w.yaw) * q, z: w.z - cos(w.yaw) * q }; j.lift = 0; j.who?.go(...place(-1.6, 1.6), { speed: 1.5, near: .5 });
     const from = [j.N.x, j.N.z]; yield* work(j, R, 'valve', 3.2, k => { const [x, z] = bar(); hang(j, mix(from[0], x, ease(k)), mix(from[1], z, ease(k)), 0); }, 'winch');
     yield* work(j, R, 'valve', 2.6, k => { rig?.t.set(1 - ease(k), out); j.lift = (TOP - .04) * ease(k); hang(j, ...bar(), j.lift); }, 'winch'); j.wire = null; props.cable(null); j.haul = true;
     if (j.who) { j.who.remove(); j.who = null; } // 차 주인은 견인차 조수석에 타고 간다
-    const p = me(), shop = garage(p.x, p.z);
-    if (!shop) { quit(true); return D.done({ base: RULE.pay.tow, xp: 200, text: '🛻 차를 옮겨 실었습니다' }); }
+    const p = me(), shop = j.garages?.take(G(), R, c.banned) || garage(p.x, p.z);
+    j.garages = null;
+    if (!shop) { quit(true); return D.done({ base: worth('tow', SEC.tow(0)), xp: 200, text: '🛻 차를 옮겨 실었습니다' }); }
     j.name = '가까운 정비소'; j.x = shop.x; j.z = shop.z; j.route = hypot(shop.x - p.x, shop.z - p.z); let drop = false, still = 0;
     for (;;) {
       if (!mine()) { quit(true); return D.lost('견인차를 떠나 견인을 마치지 못했습니다'); }
@@ -148,12 +158,12 @@ export function create(c, D) {
       if (still > .3 && drop) break; drop = false; yield;
     }
     ask('', null); j.haul = false; for (let t = 0; t < 2.4; t += j.dt) { st.car.speed = 0; const k = ease(t / 2.4); rig?.t.set(k, out); j.lift = (TOP - .04) * (1 - k); hang(j, ...bar(), j.lift); globalThis.__koopSfx?.hold?.('winch', .3, R.x, R.z, { ref: 9, far: 110 }); yield; }
-    hang(j, ...bar(), 0); const route = j.route; quit(true); rig?.t.set(0, 0); D.done({ base: RULE.pay.tow, xp: 260, route, text: '🛻 고장 난 차를 정비소에 맡겼습니다' });
+    hang(j, ...bar(), 0); const route = j.route; quit(true); rig?.t.set(0, 0); D.done({ base: worth('tow', SEC.tow(route)), xp: 260, route, text: '🛻 고장 난 차를 정비소에 맡겼습니다' });
   }
-  // 맡길 정비소: 가까운 주유소. 자료에 없는 동네(서울)에서는 조금 떨어진 길가를 정비소 앞으로 친다
+  // 도로로 연결된 정비소를 찾을 수 없으면 기존 주유소나 길가를 이용한다.
   function garage(x, z) {
-    const near = [G()?.fuelStations, G()?.fuelStationsOsm].map(f => f?.nearest?.(x, z)).filter(q => q && q.d > 250).sort((a, b) => a.d - b.d)[0], road = (a, b, r) => G()?.streamer?.nearestRoad?.(a, b, r);
-    if (near && near.d < 3500) return road(near.x, near.z, 120) || near;
+    const near = towStation(G(), x, z), road = (a, b, r) => G()?.streamer?.nearestRoad?.(a, b, r);
+    if (near) return road(near.x, near.z, 120) || near;
     let best = null; for (let i = 0; i < 24; i++) { const a = i * 2.4 + abs(x % 7), r = 1100 - i * 25, q = road(x + sin(a) * r, z + cos(a) * r, 90), k = q ? (q.w || 8) * (hypot(q.x - x, q.z - z) > 450 ? 1 : .3) : 0; if (k > (best?.k || 0)) best = { k, x: q.x, z: q.z }; }
     return best;
   }
@@ -166,7 +176,7 @@ export function create(c, D) {
 
   // ---- 끝 ----
   function quit(leave = false) {
-    const j = J; if (!j) return; J = null; ask('', null); j.seat?.free(); j.who?.remove(); props?.cable(null); rig?.t.set(0, 0);
+    const j = J; if (!j) return; J = null; j.garages?.take(); ask('', null); j.seat?.free(); j.who?.remove(); props?.cable(null); rig?.t.set(0, 0);
     if (j.veiled) c.veil(j.veiled, false); else if (j.shell && !j.body) { c.veil(j.ag, false); j.shell.dispose(); }
     if (j.body) { if (leave) { const s = solidsOf(c.coll), h = j.w.wid / 2, l = j.w.len / 2, solid = s?.add?.([{ low: .1, top: 1.4, pts: [[-h, -l], [h, -l], [h, l], [-h, l]] }]); if (solid) s.move(solid, j.w.x, j.w.y, j.w.z, sin(j.w.yaw), cos(j.w.yaw)); left.push({ body: j.body, w: j.w, t: 0, solid }); } else j.body.dispose(); }
     else if (j.ag.em === j.tok && j.tok) { const { ag } = j; ag.em = null; ag.quiet = false; ag.sig = 0; if (ag.hz === j) ag.hz = null; if (ag.vacant === j) ag.vacant = null; if (ag.motion[2] > 1e5) ag.motion[2] = 2; }

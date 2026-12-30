@@ -9,9 +9,9 @@
  "rows": 19415,
  "lots": 17598,
  "bays": 965671,
- "stalls": 297567,
+ "stalls": 297561,
  "stallCap": 32,
- "lotsWithoutStalls": 1767,
+ "lotsWithoutStalls": 1766,
  "dropped": {
   "no coordinates": 750,
   "repeated row": 202,

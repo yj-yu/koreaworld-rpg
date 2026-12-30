@@ -178,3 +178,49 @@ body.explore #seoul-metro-modal .sm-btn.sub:not(#sm-close-btn) {background:#1525
 }
 
 body.explore #rc-list .rc-item[aria-pressed=true] b {color:#101c29}
+
+/* 레이스: 무엇으로 나갈지, 참가비와 상금 (racePicker offer) */
+.tr-enter {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:8px 22px;align-items:center;margin-top:14px;flex:none}
+.tr-enter .tr-seg {grid-column:1/-1}
+.tr-enter .tr-seg button:disabled {opacity:.45}
+.tr-enter .tr-car {border:0;min-width:0}
+.tr-enter .tr-car {gap:10px}
+.tr-enter .tr-car img {width:92px;height:58px;object-fit:contain;flex:none}
+.tr-enter .tr-car>div {min-width:0}
+.tr-enter .tr-swap {height:36px;padding:0 14px;font-size:14px;margin-left:auto;flex:none}
+.tr-enter .tr-deal {margin:0;max-width:none;gap:5px;font-size:14px}
+.tr-enter .tr-deal b {text-align:right}
+.tr-cash {margin:0;text-align:right}
+/* 같은 서버 사람이 모으는 레이스 */
+.tr-side {display:flex;flex-direction:column;min-height:0;min-width:0}
+.tr-side>.rc-list {flex:1;min-height:0}
+.tr-calls {display:grid;gap:8px;margin:0 8px 10px 0;flex:none}
+.tr-calls[hidden] {display:none}
+.tr-call {display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #ffda7980;border-radius:12px;background:#ffda7914;word-break:keep-all}
+.tr-call>div {flex:1;min-width:0}
+.tr-call b {font-size:15px}
+.tr-call small {display:block;margin-top:2px;color:#ceddeb;font-size:13px;font-variant-numeric:tabular-nums}
+.tr-foot .tr-btn {flex:none;white-space:nowrap}
+.tr-call .tr-btn {flex:none;height:40px;padding:0 14px;font-size:14px;background:#ffda79;color:#0c1525;border:0}
+@media(max-width:700px) and (orientation:portrait) {
+  .tr-side {flex:none}
+  #rc-modal .tr-foot {flex-wrap:wrap;gap:8px;padding:10px 0}
+  #rc-modal .tr-foot {height:auto}
+  #rc-modal .tr-foot .tr-btn {flex:1 1 calc(50% - 4px);padding:0 8px;white-space:normal}
+}
+@media(max-height:520px) {
+  .tr-call {flex-wrap:wrap;gap:6px;padding:8px 10px}
+  .tr-call b {display:block;font-size:13.5px;line-height:1.3}
+  .tr-call small {font-size:12px}
+  .tr-call .tr-btn {flex:1 0 100%;height:34px}
+  #rc-modal .tr-foot .tr-btn {padding:0 14px;font-size:14px}
+  body.explore #rc-modal .rc-opt {font-size:13px}
+  #rc-modal .tr-purse {font-size:14px;white-space:nowrap}
+}
+.tr-course .tr-stats {margin:14px 0 4px}
+@media(max-width:700px) {
+  .tr-enter {grid-template-columns:minmax(0,1fr)}
+  .tr-enter .tr-seg button {padding:0 4px;font-size:13px}
+  .tr-cash {font-size:14px}
+  .tr-cash+.tr-primary {min-width:150px;padding:0 14px;font-size:15px}
+}

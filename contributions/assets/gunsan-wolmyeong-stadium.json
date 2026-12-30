@@ -15,5 +15,5 @@
     126.74629,
     35.96403
   ],
-  "notes": "Original Blender model. Outer rings, pitch and turn, roof edges and seat colours follow the satellite picture (Esri World Imagery, viewed only) and the mapped outline. Not compared with ground photographs. Heights, facade, roof structure, flood lights and the raised field level are estimates (est 1, approxDims, approxFacade). Generated via scripts/blender/gen_hero_gunsan_wolmyeong_stadium.py with vertex-coloured finishes, no copied imagery or logos."
+  "notes": "Original Blender model. The folded canopy, home stand, bank, ring, track and seat colours follow the oblique view of the athletics stadium in Digital Gunsan Culture Encyclopedia (Academy of Korean Studies, GC057P01301, https://www.grandculture.net/Image?localName=gunsan&id=GC057P01301) and the mapped outline with Esri World Imagery. See https://www.grandculture.net/gunsan/toc/GC05701734 for the complex. Heights, facade details, stair counts, usable entrances, raised field and lighting including the four inherited masts are estimates (est 1, approxDims, approxFacade). Rebuild with scripts/blender/gen_hero_gunsan_wolmyeong_stadium.py. Vertex-coloured finishes, no copied imagery or logos. 한국학중앙연구원 디지털군산문화대전과 항공사진으로 주경기장과 인접 야구장을 구분하고 기존 주경기장 외곽과 트랙을 유지했다. 지붕과 관중석, 잔디 둔덕은 사진을 참고했다. 높이와 계단 수, 통행 가능한 출입구, 전면 유리와 조명은 게임용 추정이다."
 }

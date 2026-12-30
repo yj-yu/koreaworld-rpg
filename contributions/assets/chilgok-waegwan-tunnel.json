@@ -1,0 +1,19 @@
+{
+  "id": "chilgok-waegwan-tunnel",
+  "kind": "landmark",
+  "name": "Old Waegwan Tunnel, Chilgok (칠곡 구 왜관터널)",
+  "files": [
+    "models/heroes/chilgok-waegwan-tunnel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.397684,
+    35.999607
+  ],
+  "notes": "Registered heritage no. 285 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0002850000000/37): horseshoe tunnel of stone and red brick, opened in 1905 for the Gyeongbu line, 4.84 m wide, 3.15 m high and 70 to 80 m long. Width, height, the dark squared stone of the walls, the brick vault with its patch of stone, the concrete floor and the panel on the vault follow the record and its photograph. Estimated: the only photograph shows the inside, so the portal (stone ring, brick ring, coping, buttresses) is a plain one of its time and not a copy. The mouth is set beside the official point facing the old river bridge. The game cannot dig into the hill: the bore stands on the slope under a grassed bank, is reached by a ramp and ends in the dark after 10.5 m; the rest of its length and the other mouth are left out."
+}

@@ -109,7 +109,8 @@ for (const h of [13, 8]) {
   for (let k = 0; k < 900; k++) { frame(); if (k % 30 === 0) await new Promise(r => setTimeout(r, 1)); }
   let stand = 0, n = 0, longest = 0, rel = 0, spM = 0, nM = 0;
   const was = new Map();
-  for (let k = 0; k < 1800; k++) {
+  // Five minutes: in one minute the Busan queue was 1.6 to 18.6 cars, by when the minute began (the same streets, warmed up 900 to 1,350 frames)
+  for (let k = 0; k < 9000; k++) {
     frame(); if (k % 30 === 0) await new Promise(r => setTimeout(r, 1));
     for (const a of T.agents) {
       if (!a.active) continue;

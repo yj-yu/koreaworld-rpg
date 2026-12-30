@@ -1,0 +1,19 @@
+{
+  "id": "seongju-hyanggyo",
+  "kind": "landmark",
+  "name": "Daeseongjeon and Myeongnyundang, Seongju County School (성주향교 대성전 및 명륜당)",
+  "files": [
+    "models/heroes/seongju-hyanggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.290459,
+    35.927111
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 12-0015750000000-37. Documented there and shown: the lecture hall on the left and the shrine hall on the right as seen from the front, bracket sets on and between the columns of the shrine hall, the lecture hall with an aisle in front, a boarded hall in the middle, a heated room on either side with an attic store above, and a gabled roof. Three by three bays with a gabled roof for the shrine hall, two steps of brackets, and five by three bays for the lecture hall come from the Encyclopedia of Korean Culture (https://encykorea.aks.ac.kr/Article/E0069099). Read by eye from the official photographs: bare dark timber, white panels round brown board doors, blue grey lintels, the signboard of the shrine hall, its low terrace of long stones with steps at both ends, the high rubble terrace of the lecture hall with one narrow flight, ochre walls, side halls in the shrine court, tiled walls. Estimated: bay widths (those of the shrine hall fitted to its mapped outline of 15 by 13.5 m), all heights, the exact place of the lecture hall, its rear and the doors inside, size of the side halls, the course of the walls, the strokes on the boards. Left out: gates and the caretaker house."
+}

@@ -21,6 +21,7 @@ import { FACE, reach, wallFaces } from './facade-relief.js';
 import { shopFronts } from './shop-frames.js';
 import { isBldg, pip } from './alley-life.js';
 import { boxList, createBoxSet, partsOff } from './box-set.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 export const MAX = 8000;
 const STEP = 8, FAR = 2.8, MAX_EDGE = 900; // the caps reach FAR times as far as the bars, the corner covers 1.8 times
@@ -39,6 +40,7 @@ export function towerStyle(r, g, b) {
 }
 
 // Parts of [y0, y1] left free by the sign boards [y0, y1], from the bottom up. Scraps under half a metre are dropped.
+// A board past y1 is not on this stretch (the same plane runs on to other buildings), so it must not pull a part out to itself.
 export function between(y0, y1, boards) {
   const out = [];
   for (const [a, b] of [...boards].sort((p, q) => p[0] - q[0])) {
@@ -584,7 +586,7 @@ export function createTowerFins({ THREE }, scene) {
   stats.tick = tick;
   // Glass walls of a tile "x,z", for the names on the glass in floor-signs.js
   stats.of = k => { const t = game()?.streamer?.relief?.tiles.get(k); return read.get(t?.waiting && t.back ? t.back : t) || null; };
-  const loop = () => { if (dead) return; raf = requestAnimationFrame(loop); tick(); };
-  if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(loop);
-  return { tick, faces: read, dispose() { dead = true; cancelAnimationFrame?.(raf); shine(); set.dispose(); } };
+  const loop = () => { if (dead) return; raf = nextTurn(loop); tick(); };
+  if (typeof requestAnimationFrame === 'function') raf = nextTurn(loop);
+  return { tick, faces: read, dispose() { dead = true; dropTurn(raf); shine(); set.dispose(); } };
 }

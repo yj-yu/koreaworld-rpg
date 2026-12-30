@@ -1,17 +1,16 @@
 // Yeongju station, the building opened in 2024. Published (redaily.co.kr idxno 976, namu.wiki): three
-// floors, 4,260 square metres, begun March 2021; the design takes up Sosu Seowon, the ridge line of the
+// floors, 4,260 square metres, begun March 2021; the design is said to take up Sosu Seowon, the ridge line of the
 // Sobaek mountains and the swelling columns of Muryangsujeon hall.
-// Plan 84.5 by 20 m, angle and place: OpenStreetMap outline (ODbL). Estimated: all heights, the ridge
-// profile, column count and spacing, window layout, materials, doors and the lit name.
+// Plan 84.5 by 20 m, angle and place: OpenStreetMap outline (ODbL). Roof: flat, from press aerials
+// (www.imaeil.com 2024-06-30, www.newscj.com 2026-03-03, for reference only). Estimated: all heights, column count and spacing, window layout, materials, doors and the lit name.
 // Local frame: x along the front to the south, z toward the station square; y = 0 at 143.7 m.
 import { createLeveled, addBox, addPolyFrustum, surface, lathe, ribbon, edge, GLASS, GLOW } from '../leveled-kit.mjs';
 import { place, tone, outEdges } from './hanok.mjs';
 
 export const RY = -1.166;
 const X = 41.6, Z = 9.6, SX = 43.4, F = 15, B = -11.4, RZ = -.8;
-const g = (u, c, w) => Math.exp(-(((u - c) / w) ** 2));
-const ridge = u => 15.1 + 3.5 * g(u, -.12, .2) + 1.9 * g(u, .42, .17) + 1.5 * g(u, -.66, .16) + 1.1 * g(u, .85, .13);
-const eave = u => 11.5 + .7 * Math.abs(u) ** 3;
+// The aerial photographs of 2024 and 2026 show one flat grey roof with a slight fall to both sides, no mountain line.
+const ridge = () => 13.3, eave = () => 11.9;
 /** Roof height at u along the length (-1..1) and depth z. */
 export const roofY = (u, z) => { const t = z > RZ ? (F - z) / (F - RZ) : (z - B) / (RZ - B); return eave(u) + (ridge(u) - eave(u)) * (.62 * t + .38 * t * t); };
 /** Station name in plain strokes, unit cells, y up. */
@@ -22,7 +21,7 @@ const NAME = [
 ];
 export function build() {
   const L = createLeveled({ flat: true, matte: { rough: .62, metal: .05 }, emissive: [1, .88, .68], seed: 3 }), { b, d } = L;
-  const ST = 0xbdb7aa, WD = 0x8c7459, GL = 0x62747c, ME = 0x54585b, RF = 0x565c62, CO = 0xcdc7ba;
+  const ST = 0xbdb7aa, WD = 0x8c7459, GL = 0x62747c, ME = 0x54585b, RF = 0x757e86, CO = 0xcdc7ba;
   place(L, { ry: RY }, () => {
     // Ground floor slab and front paving.
     for (const e of outEdges(-X - .4, X + .4, -Z - .4, 14.4)) e.quad(b, 0, e.len, -2.5, .16, 0, 0x8f8a80); b.pushQuad(0, [-X - .4, .16, -Z - .4], [-X - .4, .16, 14.4], [X + .4, .16, 14.4], [X + .4, .16, -Z - .4], 0xaaa59a, [0, 1, 0]);
@@ -34,7 +33,7 @@ export function build() {
     for (let i = 0; i < 58; i++) { const x = -42.8 + i * 1.5, u = x / SX; for (const [z0, k] of [[F, 3], [B, 2]]) for (let j = 0; j < k; j++) { const [p, q] = [j, j + 1].map(v => { const z = z0 + (RZ - z0) * v / k; return [x, roofY(u, z) + .07, z]; }); ribbon(d, [p, q], .12, 0x747c82, { across: [1, 0, 0] }); } }
     for (let i = 0; i < 24; i++) { const [u, v] = [i, i + 1].map(k => k / 24 * 2 - 1); b.pushQuad(0, [u * SX, ridge(u) + .2, RZ + .35], [v * SX, ridge(v) + .2, RZ + .35], [v * SX, ridge(v) + .2, RZ - .35], [u * SX, ridge(u) + .2, RZ - .35], ME, [0, 1, 0]); }
     // Gable ends: stone wall with a timber lattice under the slope.
-    for (const s of [-1, 1]) { const zs = [-Z, -6, -3, RZ, 3, 6, Z], x = s * X, top = z => roofY(s * .96, z) - .2; for (let i = 0; i + 1 < zs.length; i++) { const [p, q] = [zs[i], zs[i + 1]]; b.pushQuad(0, [x, .16, p], [x, .16, q], [x, 10.2, q], [x, 10.2, p], ST, [s, 0, 0]); b.pushQuad(0, [x, 10.2, p], [x, 10.2, q], [x, top(q), q], [x, top(p), p], tone(WD, .9), [s, 0, 0]); }
+    for (const s of [-1, 1]) { const zs = [-Z, -6, -3, RZ, 3, 6, Z], x = s * X, top = z => roofY(s * .96, z) - .2; for (let i = 0; i + 1 < zs.length; i++) { const [p, q] = [zs[i], zs[i + 1]]; b.pushQuad(0, [x, .16, p], [x, .16, q], [x, 10.2, q], [x, 10.2, p], ST, [s, 0, 0]); b.pushQuad(0, [x, 10.2, p], [x, 10.2, q], [x, top(q), q], [x, top(p), p], tone(ST, 1.02), [s, 0, 0]); }
       for (let i = 0; i < 19; i++) { const z = -9 + i; d.pushQuad(0, [x + s * .06, 10.25, z - .08], [x + s * .06, 10.25, z + .08], [x + s * .06, top(z) - .05, z + .08], [x + s * .06, top(z) - .05, z - .08], tone(WD, .65), [s, 0, 0]); }
       for (const [z0, z1] of [[-7, -3.2], [-1.4, 2.4], [4.2, 8]]) for (const y of [1.2, 4.6, 7.8]) { b.pushQuad(GLASS, [x + s * .02, y, z0], [x + s * .02, y, z1], [x + s * .02, y + 1.7, z1], [x + s * .02, y + 1.7, z0], GL, [s, 0, 0]); for (const k of [0, .5, 1]) { const z = z0 + (z1 - z0) * k; d.pushQuad(0, [x + s * .05, y, z - .05], [x + s * .05, y, z + .05], [x + s * .05, y + 1.7, z + .05], [x + s * .05, y + 1.7, z - .05], ME, [s, 0, 0]); } b.pushQuad(0, [x, y, z0 - .1], [x, y, z1 + .1], [x + s * .14, y, z1 + .1], [x + s * .14, y, z0 - .1], tone(ST, .85), [0, 1, 0]); }
       for (const y of [4, 7.3]) d.pushQuad(0, [x + s * .02, y, -Z], [x + s * .02, y, Z], [x + s * .02, y + .04, Z], [x + s * .02, y + .04, -Z], 0x8a857a, [s, 0, 0]);

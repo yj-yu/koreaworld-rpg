@@ -1,0 +1,19 @@
+{
+  "id": "daegu-transfer-famille",
+  "kind": "landmark",
+  "name": "Famille Town, Shinsegae Daegu (대구신세계 파미에타운)",
+  "files": [
+    "models/heroes/daegu-transfer-famille.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.6333075,
+    35.8796951
+  ],
+  "notes": "Original exterior from scripts/gen-daegu-transfer.mjs. OpenStreetMap contributors (ODbL). Estimated heights and lighting. See audit/regional-landmarks/daegu-transfer.md."
+}

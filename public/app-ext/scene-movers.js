@@ -5,7 +5,7 @@ const { hypot, sin, cos, min, max } = Math, clamp = (v, a = 0, b = 1) => (v < a 
 
 // 배: 묶음 이름, 길이와 폭(m), 뱃머리 축(0 이면 로컬 +x, 1 이면 +z), 앞뒤가 같은 배. 치수는 traffic-ext/boat-models.js
 export const BOATS = {
-  'hangang-boats': { kind: 'riverBus', len: 33.6, wid: 9.8 }, 'hangang-cruiser': { kind: 'cruiser', len: 66, wid: 13.8 }, 'hangang-cruiser-aboard': { kind: 'cruiser', len: 66, wid: 13.8 },
+  'hangang-boats': { kind: 'riverBus', len: 35, wid: 9.5 }, 'hangang-bus-aboard': { kind: 'riverBus', len: 35, wid: 9.5 }, 'hangang-cruiser': { kind: 'cruiser', len: 66, wid: 13.8 }, 'hangang-cruiser-aboard': { kind: 'cruiser', len: 66, wid: 13.8 },
   'regional-car-ferries': { kind: 'ferry', len: 40, wid: 11 },
 };
 const WORK = { 'farm-vehicles': 'tractor', 'harbour-yard-vehicles': 'yard' };
@@ -91,6 +91,7 @@ export function createMovers(G = () => globalThis.__game) {
     if (now - lookAt > 2000) { // 묶음은 장면 바로 아래에 있다. 2초에 한 번만 찾는다
       lookAt = now; found = new Map();
       for (const o of g.scene?.children || []) if (o.isInstancedMesh && (BOATS[o.name] || WORK[o.name])) found.set(o.name, o);
+      for (const o of g.hanWater?.boats?.groups || []) found.set(o.name, o); // one mesh for all of them, so their places come as lists
       out.jets = g.streamer?.collider?.airport?.parked || [];
     }
     out.craft = craft(g, dt);

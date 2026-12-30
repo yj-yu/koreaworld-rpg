@@ -30,7 +30,7 @@ for (const low of [true, false]) {
   const batch = headlamps(T, root, low, night, roadLens, InstancedBufferAttribute);
   const [mesh] = root.children, H = mesh.geometry.attributes.aHead, L = mesh.geometry.attributes.aTail, U = mesh.material.uniforms;
   assert.equal(root.children.length, 1, 'one mesh, one draw: the streaks are instances of the lamp overlay');
-  const fleet = fleetOf(4), pools = low ? 2 : 4; // beams reach 30 m at low quality, 50 m otherwise
+  const fleet = fleetOf(4), pools = low ? 3 * 5 : 4 * 8; // cars within 36 m at low quality, 65 m otherwise, times the strips of a beam
 
   sky(null); batch.update(fleet, 0, 0);
   assert.equal(mesh.count, 8 + pools, 'dry: two lenses a car and the beams of the near cars, as before');
@@ -49,7 +49,7 @@ for (const low of [true, false]) {
     assert.ok(L.getW(i) > 0, 'the lens itself is untouched');
   }
   for (let i = 0; i < pools; i++) assert.equal(H.getW(16 + i), 0, 'the beams come last');
-  assert.deepEqual(L.updateRanges, [{ start: 0, count: 16 * 4 }], 'sent with the lenses');
+  assert.deepEqual(L.updateRanges, [{ start: 0, count: (16 + pools) * 4 }], 'sent with the lenses');
 
   sky({ mode: 'clear', wet: 0, wetCover: .4 }); batch.update(fleet, 0, 0);
   assert.equal(mesh.count, 16 + pools, 'a road that is still drying mirrors too');
@@ -78,7 +78,7 @@ for (const low of [true, false]) {
   const lensN = many.length * 2; let streaks = 0;
   for (let i = 0; i < mesh.count; i++) if (L.getW(i) < 0 && H.getW(i) > 0) streaks++;
   assert.equal(streaks, low ? 80 : lensN, 'bounded: 40 cars at low quality, every simulated car otherwise');
-  assert.ok(lensN + streaks + (low ? 4 : 12) <= mesh.instanceMatrix.count, 'inside the buffer');
+  assert.ok(lensN + streaks + (low ? 4 * 5 : 12 * 8) <= mesh.instanceMatrix.count, 'inside the buffer');
   night.value = 0; batch.update(fleet, 0, 0);
   assert.equal(mesh.visible, false, 'by day the overlay is off');
   night.value = 1;

@@ -35,11 +35,15 @@ export function decodeTunnels(buffer) {
   const td = new TextDecoder(), names = Array.from({ length: u() }, () => { const n = u(); return td.decode(b.subarray(o, o += n)); });
   let px = 0, pz = 0;
   const list = Array.from({ length: u() }, (_, id) => {
-    const nm = names[u()], w = u() / 10, n = u(), P = [];
+    const nm = names[u()], w = u() / 10, n = u();
+    // Both deltas take at least one byte. Bound the allocation before
+    // trusting the point count, even on a truncated response.
+    if (n > (b.length - o) / 2) throw Error('Truncated tunnel table');
+    const P = new Array(n);
     let x = px, y = pz, x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < n; i++) {
       x += z(); y += z(); if (!i) { px = x; pz = y; }
-      const X = x / 10, Z = y / 10; P.push([X, Z]);
+      const X = x / 10, Z = y / 10; P[i] = [X, Z];
       x0 = min(x0, X); x1 = max(x1, X); z0 = min(z0, Z); z1 = max(z1, Z);
     }
     return { id, t: 2, kr: 1, nm: nm || undefined, w, P, x0, z0, x1, z1 };
@@ -49,8 +53,9 @@ export function decodeTunnels(buffer) {
 }
 
 export function arcs(P) {
-  const D = [0];
-  for (let i = 1; i < P.length; i++) D.push(D[i - 1] + hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const D = new Array(P.length || 1);
+  D[0] = 0;
+  for (let i = 1; i < P.length; i++) D[i] = D[i - 1] + hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
   return D;
 }
 // Nearest place on the line: [metres from its start, distance]. Beyond an end the metres run on, below 0 or past the length.
@@ -68,6 +73,10 @@ export function along(P, D, x, z) {
 // Tunnels by 500 m chunk. pad: a mouth and its walls reach past the end of the line.
 export function tunnelIndex(list, pad = 60) {
   const cells = new Map();
+  // A signed pair of 500 m cells easily covers the whole country. Do
+  // not wrap far-away or fractional queries into a valid Korean cell.
+  const key = (x, z) => Number.isInteger(x) && Number.isInteger(z) &&
+    x >= -8192 && x < 8192 && z >= -8192 && z < 8192 ? x * 16384 + z : x + ',' + z;
   for (const t of list) {
     t.D = arcs(t.P); t.L = t.D.at(-1);
     const seen = new Set();
@@ -75,13 +84,20 @@ export function tunnelIndex(list, pad = 60) {
       const [ax, az] = t.P[i - 1], [bx, bz] = t.P[i], n = max(1, Math.ceil((t.D[i] - t.D[i - 1]) / 100));
       for (let k = 0; k <= n; k++) {
         const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n;
-        for (let a = floor((x - pad) / CHUNK); a <= floor((x + pad) / CHUNK); a++) for (let b = floor((z - pad) / CHUNK); b <= floor((z + pad) / CHUNK); b++) seen.add(a + ',' + b);
+        for (let a = floor((x - pad) / CHUNK); a <= floor((x + pad) / CHUNK); a++) for (let b = floor((z - pad) / CHUNK); b <= floor((z + pad) / CHUNK); b++) seen.add(key(a, b));
       }
     }
-    for (const k of seen) (cells.get(k) || cells.set(k, []).get(k)).push(t);
+    // Most cells have just one bore or a pair. Grow a dynamic array
+    // only at busier junctions, preserving the input order and identity.
+    for (const k of seen) {
+      const cell = cells.get(k);
+      if (!cell) cells.set(k, [t]);
+      else if (cell.length === 1) cells.set(k, [cell[0], t]);
+      else cell.push(t);
+    }
   }
   const none = [];
-  return { list, at: (tx, tz) => cells.get(tx + ',' + tz) || none };
+  return { list, at: (tx, tz) => cells.get(key(tx, tz)) || none };
 }
 
 // Split the roads of a chunk where they enter and leave a bore. The part inside carries the BORED mark: it is not drawn on

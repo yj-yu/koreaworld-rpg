@@ -6,7 +6,7 @@ import { openMotion } from '../public/avatar/motion-clips.js';
 import { createPoser } from '../public/people/poser.js';
 import { GESTURES, gesture, at } from '../public/people/gestures.js';
 import { prop } from '../public/people/props.js';
-import { holdStill, unveil } from '../public/ui/people-photo.js';
+import { holdStill, unveil, warm } from '../public/ui/people-photo.js';
 import { MOVES, HOME, STROKE, createStroke } from '../public/people/player-moves.js';
 import '../public/people/contact-moves.js'; // player.js loads these too
 
@@ -66,5 +66,25 @@ for (const f of ['avatar.js', 'avatar-motion.js']) assert.ok(!/\.doing\b/.test(t
   const seen = unveil(o); assert.equal(o.visible, true, 'nobody in the picture'); o.visible = seen; assert.equal(o.visible, true);
   delete o.visible; o.visible = want; assert.equal(o.visible, true, 'the player stays hidden');
   o.visible = false; assert.equal(unveil(o), false, 'somebody hidden on purpose is hidden again afterwards');
+}
+// The picture is taken once the driver has built the shaders of the studio, however long it is busy with the city (a first visit: half a
+// minute). Taken after 4 s, it stopped the page for 2.3 s.
+{
+  const now = performance.now, body = new THREE.Group(), home = new THREE.Group(); home.add(body); let skew = 0;
+  const program = polls => ({ program: {}, polls, isReady() { skew += 1000; return --this.polls < 0; } });
+  const old = program(12), gone = program(1e9), fresh = program(9), mats = [{}, {}], cur = new Map([[mats[0], { currentProgram: old }], [mats[1], { currentProgram: fresh }]]), programs = [old, program(0)];
+  const renderer = { info: { programs }, extensions: { has: () => true }, properties: { get: m => cur.get(m) }, getRenderTarget: () => null, setRenderTarget() {}, compile() { programs.push(fresh, gone); setTimeout(() => programs.splice(programs.indexOf(gone), 1), 20); return new Set(mats); } };
+  performance.now = () => now.call(performance) + skew;
+  try {
+    await warm(THREE, renderer, { obj: body });
+    assert.ok(fresh.polls < 0 && skew > 9000, `the picture was taken before its shader was ready, after ${skew / 1000} s`);
+    assert.ok(old.polls < 0, 'a shader ordered for an earlier picture was not waited for'); assert.equal(body.parent, home, 'the player was not put back');
+    // the renderer of the game: the gate reads the finished shaders in, a few a frame, and nobody else asks the driver
+    const asked = new Set(); let first = true; fresh.polls = 5; const direct = fresh.isReady; fresh.isReady = () => assert.fail('the driver was asked past the gate');
+    globalThis.__game = { renderer, zeroHitch: { programReady: p => { asked.add(p); if (first && p === fresh) { first = false; return false; } return true; } } };
+    await warm(THREE, renderer, { obj: body }); assert.ok(!first && asked.has(old) && asked.has(fresh), 'the gate was not asked'); fresh.isReady = direct;
+    // a driver that never finishes does not keep the picture away for ever
+    delete globalThis.__game; fresh.polls = 1e9; skew = 0; await warm(THREE, renderer, { obj: body }, 3000); assert.ok(skew >= 3000 && skew < 9000);
+  } finally { performance.now = now; delete globalThis.__game; }
 }
 console.log(`people-player ok: ${MOVES.length} movements, ${poses} poses, ${asked.size} asked for by places`);

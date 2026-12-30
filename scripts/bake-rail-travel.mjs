@@ -1,72 +1,102 @@
-// 지방 철도 여행 카드,철도 여행자 도장 데이터 굽기 (public/journey/rail-data.js)
-// 정거장: research/nationsim/data/regional_rail.json 의 KTX,SRT 노선(역 순서는 운영사 노선도, 위치는 OSM 정류장 근사).
-// 시간: research/nationsim/data/travel_korea.npz 의 rg_r(역 대 역 철도 시간 초, 기다림,갈아타기 포함, 속도 가정 = 추정).
-// 각 역은 rg_x, rg_z(같은 세계 좌표)에서 가장 가까운 역 노드로 맞춤(50 m 넘으면 실패). numpy 없이 npz(zip)를 직접 읽음.
-// 사용: node scripts/bake-rail-travel.mjs [--check]
+// 지방 철도 여행 카드와 철도 여행자 도장. node scripts/bake-rail-travel.mjs [--check]
 import { readFileSync, writeFileSync } from 'node:fs';
-import { inflateRawSync } from 'node:zlib';
+import { packForecourts } from './regional-trains/pack-forecourts.mjs';
+import { hubPlan, intercityPins } from '../public/metro/rail-hubs.js';
+import { extraStops, services, stationUpdates } from './lib/rail-services.mjs';
+import { regionalServices } from './lib/rail-services-regional.mjs';
+import { regionalStops } from './lib/rail-stations-regional.mjs';
 
 const root = new URL('../', import.meta.url);
-const read = p => readFileSync(new URL(p, root));
-const O = JSON.parse(read('public/chunks/manifest.json')).origin;
-const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
-const rail = JSON.parse(read('research/nationsim/data/regional_rail.json'));
+const read = p => JSON.parse(readFileSync(new URL(p, root)));
+const rail = read('research/nationsim/data/regional_rail.json');
+const O = read('public/chunks/manifest.json').origin;
 const OUT = new URL('public/journey/rail-data.js', root);
 
-// npz = zip of .npy. 중앙 디렉터리로 항목을 찾고(저장 또는 deflate), .npy 머리말(dtype, shape)을 읽음
-function readNpz(buf) {
-  let e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
-  if (e < 0) throw Error('npz: no end of central directory');
-  const n = buf.readUInt16LE(e + 10); let p = buf.readUInt32LE(e + 16); const out = {};
-  for (let i = 0; i < n; i++) {
-    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
-    const name = buf.toString('utf8', p + 46, p + 46 + nl); p += 46 + nl + xl + cl;
-    const ln = buf.readUInt16LE(off + 26), lx = buf.readUInt16LE(off + 28), d0 = off + 30 + ln + lx, raw = buf.subarray(d0, d0 + csize);
-    const data = method === 0 ? raw : method === 8 ? inflateRawSync(raw) : null;
-    if (!data) throw Error('npz: method ' + method);
-    const hl = data[6] === 1 ? data.readUInt16LE(8) : data.readUInt32LE(8), h0 = data[6] === 1 ? 10 : 12, hdr = data.toString('latin1', h0, h0 + hl);
-    const descr = /'descr':\s*'([^']+)'/.exec(hdr)[1], shape = /'shape':\s*\(([^)]*)\)/.exec(hdr)[1].split(',').filter(s => s.trim()).map(Number);
-    if (/'fortran_order':\s*True/.test(hdr)) throw Error('npz: fortran order');
-    const body = data.subarray(h0 + hl), T = { '<u2': Uint16Array, '<f4': Float32Array, '<i4': Int32Array, '|u1': Uint8Array }[descr];
-    out[name.replace(/\.npy$/, '')] = T && { shape, a: new T(body.buffer.slice(body.byteOffset, body.byteOffset + body.length)) };
-  }
-  return out;
-}
-const npz = readNpz(read('research/nationsim/data/travel_korea.npz'));
-const { rg_r, rg_x, rg_z } = npz, N = rg_x.a.length;
-if (rg_r.shape[0] !== N || rg_r.shape[1] !== N) throw Error('rg_r shape');
-
-const LINE_NAME = { 'ktx-gyeongbu': 'KTX 경부선', 'ktx-honam': 'KTX 호남선', 'ktx-jeolla': 'KTX 전라선', 'ktx-gyeongjeon': 'KTX 경전선', 'srt-gyeongbu': 'SRT 경부선', 'srt-honam': 'SRT 호남선', 'ktx-gangneung': 'KTX 강릉선', 'ktx-jungang': 'KTX 중앙선' };
-const lines = rail.lines.filter(l => l.kind === 'ktx');
-for (const l of lines) if (!LINE_NAME[l.id]) throw Error('no display name for ' + l.id);
-const ids = [...new Set(lines.flatMap(l => l.stations))];
+// Keep the original station indices stable. KTX names can overlap metro names.
+const ids = new Set(rail.lines.filter(l => l.kind === 'ktx').flatMap(l => l.stations));
 const r5 = v => Math.round(v * 1e5) / 1e5;
-const stations = ids.map(i => {
-  const s = rail.stations[i], [x, z] = toXZ(s.lat, s.lon);
-  let best = -1, bd = Infinity; for (let k = 0; k < N; k++) { const d = Math.hypot(rg_x.a[k] - x, rg_z.a[k] - z); if (d < bd) { bd = d; best = k; } }
-  if (bd > 50) throw Error(`${s.name}: no rail node within 50 m (${Math.round(bd)} m)`);
-  return { i, name: s.name, lat: r5(s.lat), lon: r5(s.lon), node: best, lines: lines.filter(l => l.stations.includes(i)).map(l => l.id) };
+const stations = Array.from(ids, i => {
+  const s = rail.stations[i];
+  return [s.name, r5(s.lat), r5(s.lon)];
 });
-// 분 단위 시간표(행 = 출발, 열 = 도착), 0 = 이을 수 없음
-const min = stations.map(a => stations.map(b => { if (a === b) return 0; const v = rg_r.a[a.node * N + b.node]; return v >= 65535 ? 0 : Math.max(1, Math.round(v / 60)); }));
-const data = {
-  version: 1, estimated: true,
-  lines: lines.map(l => [l.id, LINE_NAME[l.id], l.stations.map(i => ids.indexOf(i))]),
-  stations: stations.map(s => [s.name, s.lat, s.lon]),
-  min,
-};
-const body = `// 자동 생성: node scripts/bake-rail-travel.mjs (손으로 고치지 말 것)
-// 출처: research/nationsim/data/regional_rail.json(KTX,SRT 역 순서, 위치는 OSM 근사, ODbL-1.0), travel_korea.npz rg_r(속도,기다림 가정 = 추정)
-// lines: [id, 이름, 역 번호들], stations: [이름, 위도, 경도], min[출발][도착] = 철도 시간(분, 추정, 0 = 없음)
+for (const [name, lat, lon] of stationUpdates) {
+  const i = stations.findIndex(row => row[0] === name);
+  if (i < 0) throw Error('Unknown station update ' + name);
+  stations[i] = [name, lat, lon];
+}
+for (const [name, lat, lon] of [...extraStops, ...regionalStops]) stations.push([name, lat, lon]);
+const index = new Map(stations.map(([name], i) => [name, i]));
+if (index.size !== stations.length) throw Error('Duplicate rail stamp key');
+
+// Keep track distances on the original graph. The walking targets are
+// independent of the rail simulation: exit fronts even on infill services.
+// Physical pins and journey stops share only the original KTX prefix.
+const transfers = new Map(intercityPins.map(([name], i) => [name, i]));
+if (transfers.size !== intercityPins.length) throw Error('Ambiguous intercity station name');
+const exits = [];
+for (const [i, [key, la, lo]] of stations.entries()) {
+  const name = key === '신경주' ? '경주' : key.replace(/역$/, '');
+  const pin = transfers.get(name);
+  if (i < ids.size && pin !== i) throw Error('Check original intercity ID for ' + key);
+  if (pin === undefined) continue;
+  const [, , lat, lon] = intercityPins[pin];
+  const { front } = hubPlan(pin, (lon - O.lon) * O.kx, (O.lat - lat) * O.kz, name);
+  const dx = front.x - (lo - O.lon) * O.kx;
+  const dz = front.z - (O.lat - la) * O.kz;
+  const gap = Math.hypot(dx, dz);
+  if (!(gap < (i < ids.size ? 6000 : 500))) throw Error('Check station match for ' + key);
+  if (['서울', '용산', '청량리', '수서'].includes(name)) continue;
+  exits.push(i, Math.round(-dz / O.kz * 1e6), Math.round(dx / O.kx * 1e6));
+}
+
+// Match NationSim's assumed track detour, dwell and
+// access model. One cumulative seconds array per service replaces the full
+// transfer matrix, which included many pairs the trip card cannot display.
+const { speed_kmh, dwell_s, wait_s, vertical_s } = rail.params.kinds.ktx;
+const access = wait_s + 2 * vertical_s;
+// Keep graph anchors and entrance offsets stable for bus connections and
+// stamps. The legacy Jije approximation is 3.4 km south of the SRT stop.
+const timing = stations.slice();
+for (const id of ids) {
+  const station = rail.stations[id];
+  if (station.name !== '평택지제' || station.src !== 'approx') continue;
+  const i = index.get(station.name);
+  const [name, , lat, lon] = intercityPins[i];
+  timing[i] = [name, lat, lon];
+}
+const lines = [...services, ...regionalServices].map(([id, label, names, speed = speed_kmh]) => {
+  const stops = names.map(name => {
+    if (!index.has(name)) throw Error(id + ': unknown station ' + name);
+    return index.get(name);
+  });
+  if (new Set(stops).size !== stops.length) throw Error(id + ': repeated station');
+  const seconds = [0];
+  let elapsed = 0;
+  for (let i = 1; i < stops.length; i++) {
+    const [, la, lo] = timing[stops[i - 1]];
+    const [, lat, lon] = timing[stops[i]];
+    const meters = Math.hypot((lon - lo) * O.kx, (lat - la) * O.kz);
+    if (!(meters > 500 && meters < 150000)) throw Error(id + ': unexpected gap at ' + names[i]);
+    elapsed += meters * rail.params.track_detour * 3.6 / speed + dwell_s;
+    seconds.push(Math.round(elapsed));
+  }
+  return [id, label, stops, seconds];
+});
+const fronts = packForecourts(read('data/transit/rail-fronts.json'), stations, exits);
+const data = { version: 3, estimated: true, access, transfer: rail.params.kinds.ktx.transfer_s, lines, stations, exits, fronts };
+const body = `// Generated by node scripts/bake-rail-travel.mjs
+// Positions: regional_rail.json (OpenStreetMap contributors, ODbL), Wikidata P625 (CC0).
+// SRT Jije timing point: metro/rail-hubs.js.
+// Fronts: Korail via korean-train-stats, CC BY 4.0.
+// Services: Korail, SR. Sources and entity IDs in scripts/lib/rail-*.mjs.
+// lines: [id, label, stop indices, cumulative estimated seconds]. Add access once per trip.
 export const RAIL_DATA = ${JSON.stringify(data)};
 `;
 if (process.argv.includes('--check')) {
-  let cur = ''; try { cur = readFileSync(OUT, 'utf8'); } catch {}
-  if (cur !== body) { console.error('rail-data.js 가 굽기 결과와 다름: node scripts/bake-rail-travel.mjs'); process.exit(1); }
-  console.log(`rail-data.js OK (${stations.length} stations)`);
+  if (readFileSync(OUT, 'utf8').replaceAll('\r\n', '\n') !== body) {
+    throw Error('rail-data.js differs, run node scripts/bake-rail-travel.mjs');
+  }
 } else {
   writeFileSync(OUT, body);
-  const at = n => stations.findIndex(s => s.name === n);
-  console.log(`stations ${stations.length}, lines ${lines.length}, bytes ${Buffer.byteLength(body)}`);
-  for (const [a, b] of [['서울역', '부산역'], ['용산', '광주송정역'], ['수서', '부산역'], ['서울역', '강릉'], ['청량리', '안동'], ['서울역', '대전역'], ['동대구역', '부산역']]) console.log(a, '>', b, min[at(a)]?.[at(b)], 'min');
 }
+console.log('rail-data.js', stations.length, 'stations', lines.length, 'services', Buffer.byteLength(body), 'bytes');

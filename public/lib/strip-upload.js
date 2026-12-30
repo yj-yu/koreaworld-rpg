@@ -36,6 +36,10 @@ export function sendInStrips(texture, { renderer = globalThis.__game?.renderer, 
     && (globalThis.HTMLCanvasElement && image instanceof HTMLCanvasElement || globalThis.OffscreenCanvas && image instanceof OffscreenCanvas);
   if (!plain || gl.isContextLost()) return Promise.resolve(false);
   const source = texture.source, step = Math.max(16, Math.floor(px / W));
+  // vite-three-lean marks storage eligible for block compression as
+  // mutable. It may already be BC7 or ASTC. Only a whole upload can
+  // redefine it as RGBA and notify the packer of the new picture.
+  if (renderer.properties.has(source) && renderer.properties.get(source).__fixed === false) return Promise.resolve(false);
   source.dataReady = false;
   try { renderer.initTexture(texture); } catch { return Promise.resolve(false); } finally { source.dataReady = true; } // storage only, the bands follow
   const props = renderer.properties.get(texture), handle = props.__webglTexture, version = texture.version;

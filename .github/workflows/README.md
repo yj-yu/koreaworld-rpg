@@ -23,7 +23,7 @@
 
 `node scripts/merge-train.mjs add PR번호`(또는 `ready to merge` 라벨)로 탑니다. 검사가 도는 중에 타도 되고, 통과하면 저절로 병합됩니다.
 
-1. [병합 열차](merge-train.yml)는 자기 검사를 통과한 PR을 모두 최신 `main` 위에 합치고, 합친 결과 하나에 [PR과 같은 검사](checks.yml)를 돌립니다. PR이 열 개여도 검사는 한 번입니다. 빠지는 검사는 없습니다. `src/`, `public/`, `data/shaders/`를 바꾸는 PR은 설명에 `Cost:` 한 줄이 필요합니다 (예: `Cost: none`, `Cost: +1 draw, +0.05 ms`). 고른 60 fps가 될 때까지 그리기 2회, 삼각형 2만, 0.1 ms, 2 MB를 넘게 더하는 PR은 태우지 않습니다. 같은 PR이나 이미 병합된 PR에서 줄인 만큼은 뺍니다 (예: `Cost: +5 draws, -6 draws (PR 749)`). `urgent` PR은 예외입니다.
+1. [병합 열차](merge-train.yml)는 자기 검사를 통과한 PR을 모두 최신 `main` 위에 합치고, 합친 결과 하나에 [PR과 같은 검사](checks.yml)를 돌립니다. PR이 열 개여도 검사는 한 번입니다. 빠지는 검사는 없습니다. `src/`, `public/`, `data/shaders/`를 바꾸는 PR은 설명에 `Cost:` 한 줄이 필요합니다 (예: `Cost: none`, `Cost: +1 draw, +0.05 ms`). 고른 60 fps가 될 때까지 그리기 2회, 0.1 ms, 2 MB를 넘게 더하는 PR은 태우지 않습니다. 같은 PR이나 이미 병합된 PR에서 줄인 만큼은 뺍니다 (예: `Cost: +5 draws, -6 draws (PR 749)`). `urgent` PR은 예외입니다. 삼각형은 [장면 검사](../../tests/scene-cost.mjs)에서 모바일 최저 화질을 모사해 검사합니다. 각 방향에서 문화재 실측 모델을 제외한 뒤 한 장소의 12방향 중앙값이 설계 목표인 100만을 넘으면 경고하고 150만을 넘으면 실패합니다.
 2. 통과하면 PR마다 병합 커밋을 남기며 한꺼번에 `main`에 들어갑니다. 열리는 중이거나 놀이 중인 사람을 덜 건드리도록 사이트 배포는 20분에 한 번까지만 합니다. 급한 수정은 `urgent` 라벨도 붙이면 따로 한 묶음으로 먼저 검사하고, 들어가는 즉시 배포합니다. 배포한 뒤에는 실제 사이트를 PC와 휴대폰 설정으로 켜 보고, 두 번 다 켜지지 않으면 직전 정상판을 다시 올립니다 (`scripts/live-check.mjs`).
 3. 기능 검사가 실패하면 [짧은 작업](merge-train-blame.yml)이 실패한 검사만 다시 돌리며 PR을 반씩 나눠 원인 PR을 모두 찾습니다. 다른 이유로 실패하면 반으로 나눠 다시 검사합니다. 원인 PR만 라벨이 떨어지고 이유가 댓글로 달립니다. 나머지는 계속 갑니다. `main`만으로도 실패하는 검사는 누구 탓도 하지 않습니다. 모두 자리를 지키고, 고치는 PR이 타면 함께 다시 검사합니다.
 4. 검사하는 동안 다른 병합이 `main`에 들어왔으면, 통과한 묶음은 그대로 두고 새 변경과 겹치는 검사만 새 `main`에서 다시 돌립니다. 겹치지 않으면 바로 들어갑니다.
@@ -73,6 +73,10 @@ GitHub Actions에서 게임 화면을 여는 검사는 최저화질과 그림자
 
 **작업이 끝난 일반 PR만 머지합니다.** Draft는 `verify`가 통과해도 머지하지 않습니다. 현재 PR 커밋에서 Quality Gate CI의 `verify`가 통과하고 병합 열차나 `npm run ci:fresh`가 최신 `main`과도 유효하다고 한 뒤에만 머지합니다. 새 커밋을 올리면 그 결과를 다시 확인합니다. UI/UX 변경에는 [AGENTS.md 6.1절](../../AGENTS.md#61-uiux-변경-필수-지침)의 승인도 필요합니다.
 
+Adding `ready to merge` keeps the current full run. Only a `claude/` branch without `full check` needs promotion from quick. Adding `full check` still requests the checks normally left to the train. On runners with four or more available cores, feature shards can use a third worker for read-only tests already allowed to run in parallel nightly. Frame samples finish first.
+
+`ready to merge`를 붙여도 기존 전체 검사를 유지합니다. `full check`가 없는 `claude/` 브랜치만 간이 검사에서 전체 검사로 전환합니다. `full check`를 붙이면 통합 검사에 맡긴 항목까지 실행합니다. 가용 코어가 4개 이상인 기능 검사 러너에서는 프레임 측정을 마친 뒤 야간 병렬 실행이 허용된 읽기 전용 테스트에 세 번째 워커를 쓸 수 있습니다.
+
 ## Minimum CI coverage
 
 **Use the smallest check that reliably catches the regression.** Ordinary PRs target five minutes. Keep pass criteria intact and never skip a failing check to meet that target.
@@ -94,7 +98,7 @@ Until a `claude/` branch asks to be merged, each push runs only `build` (shown a
 
 Join with `node scripts/merge-train.mjs add PR_NUMBER` (or the label `ready to merge`). You can join while the checks are still running. The PR lands by itself once they pass.
 
-1. The [merge train](merge-train.yml) joins every PR that passed its own checks onto the latest `main` and runs the [same checks as a PR](checks.yml) once on the combined result. Ten PRs need one run, and no check is left out. A PR that changes `src/`, `public/` or `data/shaders/` needs a `Cost:` line in its description, such as `Cost: none` or `Cost: +1 draw, +0.05 ms`. Until the game runs at an even 60 fps, one that adds more than 2 draws, 20,000 triangles, 0.1 ms or 2 MB does not board. What this PR or a merged one saves is subtracted, such as `Cost: +5 draws, -6 draws (PR 749)`. `urgent` PRs are exempt.
+1. The [merge train](merge-train.yml) joins every PR that passed its own checks onto the latest `main` and runs the [same checks as a PR](checks.yml) once on the combined result. Ten PRs need one run, and no check is left out. A PR that changes `src/`, `public/` or `data/shaders/` needs a `Cost:` line in its description, such as `Cost: none` or `Cost: +1 draw, +0.05 ms`. Until the game runs at an even 60 fps, one that adds more than 2 draws, 0.1 ms or 2 MB does not board. What this PR or a merged one saves is subtracted, such as `Cost: +5 draws, -6 draws (PR 749)`. `urgent` PRs are exempt. The [scene test](../../tests/scene-cost.mjs) measures triangles separately in a browser emulating a phone at low quality. It subtracts surveyed heritage models from each view and checks the median across 12 directions at each sampled location. A median above 1,000,000 triggers a warning and one above 1,500,000 fails the check.
 2. If it passes, all of them reach `main` together, each with its own merge commit. The site is published at most every 20 minutes, to disturb fewer people who are loading or playing. Add the label `urgent` as well to check a fix first, in a group of its own, and to publish it as soon as it lands. After each deploy the real page is started on a desktop and a phone setting. If it fails twice, the last good build is put back (`scripts/live-check.mjs`).
 3. If feature tests fail, a [short job](merge-train-blame.yml) reruns only those tests and halves the group until every PR that breaks them is named. For any other failure the group is halved and checked again. Only a PR that breaks something loses its label and gets a comment with the reason. The rest go on. A test that already fails on `main` is held against nobody. Everyone keeps their place, and the group is checked again once a PR that repairs `main` joins.
 4. If something else was merged into `main` meanwhile, the group that passed stays together and repeats only the checks that see both sides, on the new `main`. If none do, it lands at once.

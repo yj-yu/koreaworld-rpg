@@ -100,6 +100,58 @@ function landscapes(T) {
   return map;
 }
 
+// The slab shares the unpainted corner of the landscape texture.
+// Keep clear of the white texel at (.91, .06) used for solid colours.
+function weathering(map){
+  if(!map)return;
+  const g=map.image.getContext('2d'),patch=g.createImageData(160,92);
+  const data=patch.data;
+  let seed=367;
+  const noise=()=>(seed=seed*48271%2147483647)/2147483647;
+  const wave=Math.sin;
+  for(let u=0;u<160;u++){
+    const streak=(.54+.34*wave(u*.695)+.12*wave(2.3*u))*(.35+noise()*.65);
+    for(let v=0;v<92;v++){
+      const i=(v*160+u)*4;
+      const dust=4*wave(.24*u+.155*v)+3*wave(.61*v+.937*u)+4*wave(.13*u-.28*v);
+      const grit=(noise()-.5)*31+(noise()>.986?-28:0);
+      const runoff=(25+39*streak)*Math.max(0,1-v*.021);
+      const moss=Math.max(0,(v-68)/27)*(.75+.24*wave(u*.4))*(31+noise()*23);
+      const c=150+dust+grit-runoff-moss;
+      data[i]=c+5;data[i+1]=c;data[i+2]=c-11-moss*.12;data[i+3]=255;
+    }
+  }
+  g.putImageData(patch,347,340);
+  map.needsUpdate=true;
+}
+
+// The Haeju photograph shows a very thin slab, three transverse fins
+// and a stone seat on short piers. The roof is mapped. This design,
+// including the seat, is an estimate. It adds no bench or service tags.
+function haeju(box,hits) {
+  const light=0xa89d8b,grey=0x8e8679,edge=0x756e63,damp=0x615f56;
+  const wash=[351,357,151,62],rim=[352,382,147,8],ends=[rim,rim,rim,wash];
+  box(0,2.487,0,4.17,.116,1.472,grey,ends);
+  box(0,2.555,0,4.19,.028,1.482,light,ends);
+  for(const k of [-1,1]){
+    box(0,2.441,k*.701,4.171,.032,.053,edge);
+    box(k*1.017,2.424,0,.037,.013,1.43,edge);
+  }
+  for(const [i,x] of [-1.802,0,1.802].entries()){
+    const side=[352+i*48,343,29,85],narrow=[381+i*48,343,11,85];
+    box(x,1.027,.444,.149,2.816,.562,grey,[narrow,narrow,side]);
+    box(x,-.073,.444,.174,.571,.596,damp);
+    box(x,2.39,.431,.188,.078,.605,edge);
+    hits.push([x,.444,.186,.602,-.38,2.5]);
+  }
+  for(const x of [-1.515,-.895,-.27,.27,.895,1.515])box(x,-.024,.553,.131,.792,.252,edge);
+  for(const x of [-.898,.898]){
+    box(x,.399,.565,1.675,.097,.326,grey,ends);
+    box(x,.458,.564,1.688,.027,.33,light,[null,null,null,[354,375,147,28]]);
+  }
+  hits.push([0,.565,3.605,.33,-.35,.505]);
+}
+
 // Bake each version into a single vertex-coloured geometry. Solid surfaces
 // sample a white texel in the atlas. Panels facing either pavement or road
 // have their own upright UVs. Local +z points away from traffic.
@@ -115,13 +167,33 @@ function frame(T,type) {
       const nz=normal.getZ(i);
       pos.push(x+position.getX(i)*w,y+position.getY(i)*h,z+position.getZ(i)*d);
       norm.push(normal.getX(i),normal.getY(i),nz);
-      const r=art && nz && art[nz<0?0:1];
+      const r=art && art[nz?(nz<0?0:1):normal.getX(i)?2:3];
       color.setHex(r?0xffffff:paint);
       colors.push(color.r,color.g,color.b);
       if(r)tex.push((r[0]+r[2]*uv.getX(i))/512,1-(r[1]+r[3]*(1-uv.getY(i)))/512);
       else tex.push(.91,.06);
     }
     for(const v of cube.index.array)idx.push(n+v);
+  }
+  function finish(){
+    cube.dispose();
+    const geometry=new T.BufferGeometry();
+    for(const [key,values,size] of [['position',pos,3],['normal',norm,3],['color',colors,3],['uv',tex,2]]) {
+      if(type!==3||key==='position'){
+        geometry.setAttribute(key,new T.Float32BufferAttribute(values,size));
+      }else{
+        const array=key==='normal'?Int8Array.from(values,v=>127*v):
+          key==='color'?Uint8Array.from(values,v=>Math.round(255*v)):
+            Uint16Array.from(values,v=>Math.round(65535*v));
+        geometry.setAttribute(key,new T.BufferAttribute(array,size,true));
+      }
+    }
+    geometry.setIndex(idx);
+    return {geometry,hits};
+  }
+  if(type===3){
+    haeju(box,hits);
+    return finish();
   }
   const sky=[6,6,500,156],lake=[6,174,500,156],sunset=[6,342,158,162],ridge=[179,342,158,162];
   const posts=twin?[-1.79,-.66,.66,1.79]:[-1.7,1.7];
@@ -167,13 +239,7 @@ function frame(T,type) {
     for(let i=0;i<4;i++)box(0,.444,.037+i*.106,2.98,.055,.092,i%2?0x895037:0xa4593a);
     hits.push([0,.198,2.98,.413,-.34,.56]);
   }
-  cube.dispose();
-  const geometry=new T.BufferGeometry();
-  for(const [key,values,size] of [['position',pos,3],['normal',norm,3],['color',colors,3],['uv',tex,2]]) {
-    geometry.setAttribute(key,new T.Float32BufferAttribute(values,size));
-  }
-  geometry.setIndex(idx);
-  return {geometry,hits};
+  return finish();
 }
 
 function obstacle(x,y,z,c,s,[u,v,w,d,lo,hi]) {
@@ -192,13 +258,21 @@ function obstacle(x,y,z,c,s,[u,v,w,d,lo,hi]) {
 // Rows are [x cm, z cm, surface y cm, hundredths of a degree, flags].
 // Reuse meshes while travelling. Even immediately before the next refresh
 // the farthest displayed anchor is within 292+108 m of the observer.
+export function shelterType([x,z,,,flags]) {
+  // Centimetres. Only the unmarked platforms in Haeju use the slab.
+  if(flags===4 && x>=-11550000 && x<=-10900000 && z>=-5400000 && z<=-5150000)return 3;
+  return flags&2?2:flags&1?0:1;
+}
+
 export function shelters({T,scene,collider,rows,capitalAt,loadWaiting}) {
-  const groups=[],matrix=new T.Matrix4();
+  const groups=[],matrix=new T.Matrix4(),capacity=[0,0,0,0];
+  for(const row of rows)capacity[shelterType(row)]++;
   let px=Infinity,pz=Infinity,active=[],boxes=[],material,closed=false;
   function make(type) {
     const {geometry,hits}=frame(T,type);
     material ||= new T.MeshLambertMaterial({vertexColors:true,map:landscapes(T)});
-    const mesh=new T.InstancedMesh(geometry,material,rows.length);
+    if(type===3)weathering(material.map);
+    const mesh=new T.InstancedMesh(geometry,material,capacity[type]);
     mesh.name='KP street shelter';
     mesh.count=0;
     return {mesh,hits};
@@ -215,8 +289,8 @@ export function shelters({T,scene,collider,rows,capitalAt,loadWaiting}) {
     if(next.length===active.length && next.every((r,i)=>r===active[i]))return;
     clear();
     active=next;
-    for(const [a,b,h,angle,flags] of active) {
-      const type=flags&2?2:flags&1?0:1;
+    for(const row of active) {
+      const [a,b,h,angle]=row,type=shelterType(row);
       const {mesh,hits}=groups[type] ||= make(type);
       const r=angle*Math.PI/18000,c=Math.cos(r),s=Math.sin(r);
       const u=a/100,y=h/100,v=b/100;

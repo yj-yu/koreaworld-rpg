@@ -18,12 +18,16 @@ export function simplify(p, tol = SIMPLE_M) {
   return p.filter((_, i) => keep[i]);
 }
 
-/** 정차역 사이 길들을 한 줄로 잇는다: 점마다 [x, z, 분, 곧은 선인지]. 역에 서 있는 동안은 같은 자리에 두 시각이 놓인다 */
+/** 정차역 사이 길들을 한 줄로 잇는다: 점마다 [x, z, 분, 곧은 선인지, 끊긴 구간 직후에만 도착 분]. 역에 서 있는 동안은 같은 자리에 두 시각이 놓인다 */
 export function timeline(legs) {
   const out = [];
   for (const { pts, dep, arr, straight } of legs) {
+    const prev = out.at(-1), start = out.length;
     const D = [0]; for (let i = 1; i < pts.length; i++) D.push(D[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const L = D.at(-1) || 1; pts.forEach(([x, z], i) => out.push([x, z, dep + (arr - dep) * D[i] / L, straight ? 1 : 0]));
+    // 선로가 끊긴 뒤 첫 역에서도 정차 시간은 남긴다. 이동 시각은 출발 분부터
+    // 계산해야 타일 경계를 통과하는 시각과 거리가 달라지지 않는다.
+    if (prev?.[3] && !straight && prev[2] < dep) out[start][4] = prev[2];
   }
   return out;
 }
@@ -47,7 +51,7 @@ export function cutTrain(legs) {
   for (let i = 1; i < line.length; i++) {
     const a = line[i - 1], b = line[i], key = tileOf((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
     if (b[3] || a[3] && a[2] !== b[2]) { gaps.add(key); cur = null; continue; }
-    if (!cur || cur.key !== key) parts.push(cur = { key, pts: [[a[0], a[1]]], t0: a[2], t1: b[2] });
+    if (!cur || cur.key !== key) parts.push(cur = { key, pts: [[a[0], a[1]]], t0: a[4] ?? a[2], t1: b[2] });
     const q = cur.pts.at(-1); if (Math.hypot(q[0] - b[0], q[1] - b[1]) > .5) cur.pts.push([b[0], b[1]]);
     cur.t1 = b[2];
   }
@@ -68,8 +72,32 @@ export class TileSet {
   /** stops: [역 번호, 도착 분, 출발 분, x, z] */
   add(train, legs, stops) {
     const { parts, gaps } = cutTrain(legs); for (const g of gaps) this.gaps.add(g);
+    const calls = new Map();
+    for (const [i, s] of stops.entries()) {
+      const [, arr, dep, x, z] = s, key = tileOf(x, z);
+      const during = p => arr >= p.t0 - .01 && arr <= p.t1 + .01;
+      let part = parts.find(p => p.key === key && during(p));
+      // 부산, 김천, 음성처럼 역 중심과 선로가 타일 경계를 사이에 두기도 한다.
+      // 정차 시각에 실제로 지난 선로의 끝점이 가까울 때만 이웃 타일로 넘긴다.
+      // At Eumseong the incoming way crosses the tile boundary seconds
+      // before arrival. Prefer the track that covers the entire dwell.
+      if (!part || part.t1 < dep) {
+        const leg = i ? legs[i - 1] : legs[0];
+        if (leg && !leg.straight) {
+          const [ax, az] = i ? leg.pts.at(-1) : leg.pts[0];
+          if (Math.hypot(ax - x, az - z) <= 200) {
+            const anchor = tileOf(ax, az);
+            const candidate = parts.find(p => p.key === anchor && during(p));
+            if (candidate && (!part || candidate.t1 >= dep)) part = candidate;
+          }
+        }
+      }
+      if (!part) continue;
+      if (!calls.has(part)) calls.set(part, []);
+      calls.get(part).push(s);
+    }
     for (const p of parts) {
-      const t = this.tile(p.key), [w, back] = this.way(t, p.pts), at = stops.filter(s => s[1] >= p.t0 - .01 && s[1] <= p.t1 + .01 && tileOf(s[3], s[4]) === p.key);
+      const t = this.tile(p.key), [w, back] = this.way(t, p.pts), at = calls.get(p) || [];
       t.passes.push([w * 2 + back, train, Math.round(p.t0), Math.round(p.t1), ...at.flatMap(s => [s[0], s[1], s[2] - s[1]])]);
     }
     return parts.length;

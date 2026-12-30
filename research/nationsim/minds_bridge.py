@@ -18,6 +18,8 @@ This module is only the adapter between that service and the NationSim engine:
 - L1: every `every_s` real seconds the visible agents (transit, shop, leisure) in the tiles players stand on (a
   subscribed tile whose 8 neighbours are subscribed too, i.e. the centre of a client's 3 x 3 subscription; all
   subscribed tiles when there is none) are promoted in one POST /tick (at most `l1_max`).
+- In a shared world without subscriptions, sample a few actual public stops instead. The same mind service
+  chooses whether neighbours meet. Idle replies never change an agent's journey.
 - nudge: a thought or mood can change that one agent's day (intent()): an extra stop (shop or leisure near where it
   is) or going home now, then it rejoins its closed form plan at the first stay it can still reach. The engine is
   never changed: overrides live in OverlayEngine, a read view in front of the engine used for tile encoding and
@@ -43,6 +45,7 @@ import zlib
 import numpy as np
 
 from . import names, talk, tiles
+from .archetypes import CHILD, RETIREE, STUDENT
 from .backend import Backend, hmix
 from .plans import ACT_NAMES, DAY, HOME, LEISURE, MIN_STAY, SHOP, TRANSIT, lerp_position, trip_duration
 from .server import LiveServer, TileHub
@@ -55,6 +58,9 @@ WDN = "월화수목금토일"
 WX = {"rain": "비", "snow": "눈", "heat": "폭염"}
 VISIBLE = (SHOP, LEISURE, TRANSIT)
 ACT_ID = {n: k for k, n in enumerate(ACT_NAMES)}
+IDLE_INTERVAL = 300  # game seconds
+IDLE_PROBE = 4096
+CELL_M = 20  # shared with shared-plans.mjs
 
 # thought -> intent (ESTIMATED, deterministic). Words of the mind service's rule thoughts and of usual LLM thoughts.
 HOME_RE = re.compile("쉬어야|피곤|힘들|집에 가|들어가야")
@@ -107,7 +113,48 @@ def age_of(label: str) -> int:
     return (a + b + 1) // 2
 
 
-def to_profile(info: dict, regions=None) -> dict:
+def _stop(x, z, day, t0, t1):
+    day_start = int(day) * DAY
+    return {"stopX": math.floor(float(x) / CELL_M), "stopZ": math.floor(float(z) / CELL_M),
+            "stopStart": (day_start + float(t0)) / 3600, "stopEnd": (day_start + float(t1)) / 3600}
+
+
+def _work_sample(i, home, work, region, card=None, *, server_card=False, population=None):
+    """For an observed public exchange only. Same broad job as replica zero.
+
+    No pay or exact coordinates go to the mind service. When running the
+    optional card population the idle probe never opens Parquet to fill gaps.
+    """
+    sample = {"homeX": math.floor(float(home[0]) / 1000), "homeZ": math.floor(float(home[1]) / 1000),
+              "workX": math.floor(float(work[0]) / 1000), "workZ": math.floor(float(work[1]) / 1000)}
+    kp = population.meta.get("ko_personas") if population is not None else None
+    if kp is not None:
+        # The compact column uses the simulation row, not the source Parquet
+        # ID. Prefer the same host data for idle, visible and dialogue visits,
+        # including when the optional full card cannot be read by DuckDB.
+        sample["serverCard"] = True
+        if (type(i) is not int or not 0 <= i < population.n or
+                tuple(home) != (population.home_x[i], population.home_z[i]) or
+                tuple(work) != (population.work_x[i], population.work_z[i])):
+            return {**sample, "ksco": ""}
+        jobs = kp.get("occupation")
+        if jobs is not None:
+            valid = isinstance(jobs, np.ndarray) and jobs.shape == (population.n,) and jobs.dtype.kind in "iu"
+            label = talk.occupation_label(kp.get("ksco7"), jobs[i]) if valid else ""
+            return {**sample, "ksco": label}
+        # Outside a shared world the compact column may not exist. Only
+        # accept the full card for this same person, never a generated job.
+        ids = kp.get("agent_ids")
+        source = int(ids[i]) if ids is not None else i
+        if not isinstance(card, dict) or card.get("agent_id") != source:
+            return {**sample, "ksco": ""}
+    if card is not None or server_card:
+        label = card.get("ksco7") if isinstance(card, dict) else None
+        return {**sample, "serverCard": True, "ksco": label if isinstance(label, str) else ""}
+    return {**sample, "sido": (region or {}).get("sido", ""), "seed": names.mix(int(i) * 64, 2026)}
+
+
+def to_profile(info: dict, regions=None, *, population=None) -> dict:
     """talk.agent_info answer -> mind service profile (its own format: name, age, job, activity, place; the other
     keys are kept by the service and are there for model prompts). No name (see module notes)."""
     now = info["now"]
@@ -120,17 +167,26 @@ def to_profile(info: dict, regions=None) -> dict:
         place = _place(talk._region(regions, talk._nearest_region(regions, now["x"], now["z"]), now["x"], now["z"]))
     else:
         place = ""
-    return {"age": age_of(info["age_band"]["label"]), "job": JOB.get(info["role"], info["role"]),
+    # Only the private L1/L3 profile carries this observation. Use 20 m cells,
+    # never route points. A segment can start the previous game day.
+    observation = {"seenAt": float(info["game_s"]) / 3600}
+    if act in ("shop", "leisure") and now["from"] == now["to"]:
+        observation.update(_stop(now["x"], now["z"], now["day"], now["t0"], now["t1"]), stopKind=act)
+        if info["role"] in ("worker", "self_employed") and info.get("home") and info.get("work"):
+            observation["workSample"] = _work_sample(
+                info["id"], info["home"], info["work"], info.get("region"),
+                info.get("ko_persona"), server_card="ko_persona" in info, population=population)
+    return {**observation, "age": age_of(info["age_band"]["label"]), "job": JOB.get(info["role"], info["role"]),
             "activity": ACT_MIND.get(act, "out"), "place": place, "home": _place(info.get("region")),
             "work": _place(info.get("work_region")), "plan": plan_text(info.get("plan") or []),
             "day": day_text(info.get("context") or {}), "archetype": info["archetype"]["name"],
             "region": (info.get("region") or {}).get("key", ""), "nsim": int(info["id"]), "estimated": True}
 
 
-def mind_profile(info: dict, regions=None) -> dict:
+def mind_profile(info: dict, regions=None, *, population=None) -> dict:
     """to_profile plus the name npc-sim shows for replica 0 of the agent (names.py; no name if npc-sim.js is not
     readable). This is what the bridge sends."""
-    p = to_profile(info, regions)
+    p = to_profile(info, regions, population=population)
     nm = names.display_name(int(info["id"]))
     return {"name": nm, **p} if nm else p
 
@@ -150,6 +206,12 @@ def intent(snap: dict | None, info: dict, seed: int, nudge: float = 0.35) -> str
     if (_h(seed, i, d, "nudge") % 10000) / 10000.0 >= nudge:
         return None
     th, mood = str(snap.get("thought") or ""), float(snap.get("mood") or 0.0)
+    # Let people finish the break they chose. They may still leave early
+    # when worn out. A remembered group alone does not block a detour.
+    if info["now"]["act"] in ("shop", "leisure") and mood > -0.3:
+        job = snap.get("career")
+        if snap.get("circle") == "together" or (isinstance(job, dict) and job.get("focus") == "compare"):
+            return None
     if mood <= -0.3 or HOME_RE.search(th):
         return "home"
     hour = (float(info["game_s"]) % DAY) / 3600.0
@@ -373,12 +435,63 @@ class MindClient:
                                        "importance": importance, "profile": profile})
 
 
+def _strata(n, count, salt, *, offset=0, stride=1):
+    """One ID per disjoint stratum without enumerating the population."""
+    bins = np.arange(offset, count, stride, dtype=np.int64)
+    lo = bins * n // count
+    return lo + hmix(np.int64(salt), bins) % (((bins + 1) * n // count) - lo)
+
+
+def _regulars(pop, count, period):
+    """A longitudinal sample for neighbourhood life, not a population estimate.
+
+    Read static, host-side anchors of at most 32,768 people per 28 days.
+    Retain at most half of the observation budget for neighbours, including
+    people who will never actually go out together. Never infer a contact
+    from an address. The remaining positions still rotate every five minutes.
+    """
+    size, slots = min(count * 8, pop.n), count // 2
+    if size == pop.n or slots < 4:
+        # All anchors already recur, or the panel is too small for two pairs.
+        salt = _h(pop.seed, 0, period, "neighbours")
+        return _cohort(pop, _strata(pop.n, size, salt), salt, slots)
+
+    # Renew alternate strata every four weeks. Refreshing both at once
+    # would lose most ongoing encounters in a large country. Each wave
+    # includes whole opportunities to meet and survives a restart without
+    # saving names, social ties or an extra copy of the previous panel.
+    cohorts = []
+    for wave in (0, 1):
+        salt = _h(pop.seed, wave, (period + wave) // 2, "neighbours")
+        ids = _strata(pop.n, size, salt, offset=wave, stride=2)
+        cohorts.append(_cohort(pop, ids, salt, (slots + wave) // 2))
+    return np.concatenate(cohorts)
+
+
+def _cohort(pop, ids, salt, limit):
+    # Only people whose existing plans can use these places belong to
+    # the regular lunch panel. Everyone remains in the rotating sample.
+    ids = ids[~np.isin(pop.role[ids], (STUDENT, CHILD, RETIREE))]
+    if len(ids) < 2:
+        return ids[:0]
+    from .meeting_places import nearby
+    # Use the same nearby public places as the plan, including options
+    # across a chunk boundary. A candidate does not imply an actual trip.
+    first, _ = nearby(_H, pop.lunch, pop.work_x[ids].astype(np.float64), pop.work_z[ids].astype(np.float64))
+    ids = ids[first > 0]
+    blocks = hmix(np.int64(salt), first[first > 0].astype(np.int64))
+    order = np.argsort(blocks, kind="stable")
+    shared = np.flatnonzero(np.diff(blocks[order]) == 0)
+    take = np.unique(np.concatenate((shared, shared + 1)))
+    return ids[order[take[:limit]]]
+
+
 class MindsBridge:
     """Promotion, override and demotion bookkeeping. Methods marked "engine thread" must run in the server's engine
     thread (they read the view); the others only talk to the mind service."""
 
     def __init__(self, hub: "MindsTileHub", client, every_s: float = 10.0, l1_max: int = 64, l1_per_tile: int = 32,
-                 nudge: float = 0.35, state_path: str | None = None, restore_grace_s: float = 60.0):
+                 nudge: float = 0.35, state_path: str | None = None, restore_grace_s: float = 60.0, *, shared: bool = False):
         """state_path: JSON file for the active overrides and the once per day bookkeeping (None: the environment
         variable NSIM_MINDS_STATE, unset or "" = no file). restore_grace_s: real seconds after the first tick in which
         restored overrides are not demoted for being unseen (players reconnecting after a restart)."""
@@ -390,6 +503,13 @@ class MindsBridge:
         self._used: set[tuple[int, int]] = set()   # (agent, day): at most one override per agent per game day
         self.stats = {"l1_ticks": 0, "l1_promoted": 0, "l3_asks": 0, "overrides": 0, "demoted": 0, "expired": 0,
                       "mind_errors": 0, "restored": 0, "saves": 0}
+        self.shared = shared
+        self._panel_period, self._panel = None, None
+        self._observed = {}  # panel ID -> (latest lunch day, distinct days, last leisure day)
+        self._visits = {}  # only until this stop ends, no place, relationship or identity on disk
+        if shared:
+            self._idle_at = float(self.view.now)
+            self.stats.update(idle_samples=0, idle_observed=0, idle_candidate_pairs=0)
         self.state_path = os.environ.get("NSIM_MINDS_STATE", "") if state_path is None else state_path
         self.restore_grace_s = restore_grace_s
         self._restored: set[int] = set()   # restored overrides under the grace period
@@ -433,6 +553,147 @@ class MindsBridge:
             if len(out) >= self.l1_max:
                 break
         return out[:self.l1_max]
+
+    def _acknowledge(self, i: int, row: dict):
+        """Only a successful observation uses up a stop. A timeout can be retried."""
+        if self._panel is None:
+            return
+        self._visits[i] = row["stopEnd"] * 3600
+        today, hour = divmod(row["seenAt"], 24)
+        if int(today) // 28 != self._panel_period or i not in self._panel:
+            return
+        last, n, rest = self._observed.get(i, (-1, 0, -1))
+        if row["stopKind"] == "shop" and 10.5 <= hour < 14 and last < today:
+            self._observed[i] = (int(today), n + 1, rest)
+        elif row["stopKind"] == "leisure" and n:
+            self._observed[i] = (last, n, int(today))
+
+    def _idle_profiles(self) -> dict[int, dict]:
+        """Probe a rotating sample of existing stops, without constructing a tile index or a full mask."""
+        v = self.view
+        count = min(IDLE_PROBE, v.n // 2)
+        budget = min(8, self.l1_max, self.l1_per_tile)
+        if count < 2 or budget < 2:
+            return {}
+        # One ID from each disjoint stratum, even on the largest populations.
+        salt = _h(self.seed, 0, int(v.now // IDLE_INTERVAL), "street")
+        ids = _strata(v.n, count, salt)
+        local_panel = self.shared and getattr(v.pop_host, "lunch", None) is not None
+        if local_panel:
+            period = int(v.now // (28 * DAY))
+            if period != self._panel_period:
+                self._panel = _regulars(v.pop_host, count, period)
+                # Preserve eligibility for an unaccompanied break only for
+                # returning visitors seen in the previous four weeks.
+                if self._panel_period == period - 1 and self._observed:
+                    retained = set(self._panel.tolist())
+                    self._observed = {i: counts for i, counts in self._observed.items()
+                                      if i in retained and (period - 1) * 28 <= counts[0] < period * 28}
+                else:
+                    self._observed.clear()
+                self._panel_period = period
+            ids = np.concatenate((self._panel, np.roll(ids, salt)))
+            # Retain first occurrences in panel order and refill from the rotating sample.
+            ids = ids[np.sort(np.unique(ids, return_index=True)[1])[:count]]
+        B, ix = v.B, v.B.asarray(ids)
+        fields = ("act", "fx", "fz", "tx", "tz", "day", "t0", "t1")
+        rows = B.stack0([B.cast(v.s[k][ix], "f32") for k in fields])
+        act, x, z, tx, tz, day, t0, t1 = B.to_numpy(rows)
+        local = float(v.now) - day.astype(np.float64) * DAY
+        # Allow time for a short conversation and a walk back. Skip a
+        # departing visitor and any row whose base segment is overridden.
+        ready = (((act == SHOP) | (act == LEISURE)) & (x == tx) & (z == tz)
+                 & (t0 + 360 <= local) & (local < t1 - 30) & (t1 - t0 <= DAY))
+        hits = np.flatnonzero(ready)
+        if local_panel and self._visits:
+            self._visits = {i: end for i, end in self._visits.items() if end > v.now}
+            if self._visits:
+                hits = hits[~np.isin(ids[hits], np.fromiter(self._visits, dtype=np.int64))]
+        if not len(hits) or (len(hits) < 2 and not self._observed):
+            return {}
+        # Shift a 40 m grid so a street on a cell edge is not excluded.
+        # Even diagonally opposite stops in one square are under 57 m apart.
+        cx, cz = np.floor(x[hits] / CELL_M), np.floor(z[hits] / CELL_M)
+        chosen, guest = {}, None
+        for dx, dz in ((0, 0), (1, 1), (0, 1), (1, 0)):
+            gx, gz = (cx + dx) // 2, (cz + dz) // 2
+            order = np.lexsort((gx, gz))
+            same = np.flatnonzero((np.diff(gx[order]) == 0) & (np.diff(gz[order]) == 0))
+            candidates = np.roll(same, salt)
+            if local_panel and not chosen and same.size:
+                # Revisit one occupied square across days rather than
+                # repeatedly sampling the same two people during a single
+                # lunch. Include a third actual visitor when possible. The
+                # remaining slots still rotate. No knowledge of relationships.
+                starts = same[:-1][np.diff(same) == 1] if budget >= 3 else ()
+                pool = starts if len(starts) else same
+                cells = (gx[order[pool]].astype(np.int64) * 65536 + gz[order[pool]].astype(np.int64)) & 0xFFFFFFFF
+                rank = hmix(np.int64(_h(self.seed, 0, period, "square")), cells)
+                candidates = np.concatenate(([pool[rank.argmin()]], candidates))
+            for k in candidates:
+                a, b = hits[order[k:k + 2]]
+                i, j = int(ids[a]), int(ids[b])
+                if i in chosen or j in chosen or i in v.overrides or j in v.overrides:
+                    continue
+                if guest and guest[0] in (i, j):
+                    continue
+                chosen[i], chosen[j] = a, b
+                # A disjoint-pairs-only sample erases the third member of
+                # every trio. Keep one actual nearby visitor in the same
+                # budget. No friendship test or credit at sampling time.
+                if local_panel and not guest and len(chosen) < budget:
+                    for at in (k - 1, k + 2):
+                        if not 0 <= at < len(order):
+                            continue
+                        pos = order[at]
+                        c = int(ids[hits[pos]])
+                        if (gx[pos] == gx[order[k]] and gz[pos] == gz[order[k]]
+                                and c not in chosen and c not in v.overrides):
+                            guest = c, hits[pos]
+                            break
+                if len(chosen) + bool(guest) + 2 > budget:
+                    break
+            if len(chosen) + bool(guest) + 2 > budget:
+                break
+        if guest:
+            chosen[guest[0]] = guest[1]  # an odd trailing row is never counted as a candidate pair
+        elif self._observed and len(chosen) < budget:
+            # A private decision on a later break need not wait for a second
+            # person to be nearby. Use one otherwise idle slot for a returning
+            # visitor. Prefer regulars whose free time we have seen least
+            # recently. No access to their plans, ties or job preferences.
+            free = hits[(hits < len(self._panel)) & (act[hits] == LEISURE) & (t1[hits] - local[hits] >= 480)]
+            today = int(v.now // DAY)
+            best = follow = None
+            for k in np.roll(free, salt):
+                i = int(ids[k])
+                seen = self._observed.get(i)
+                if not seen or seen[1] < 2 or seen[2] >= today or i in chosen or i in v.overrides:
+                    continue
+                priority = (-seen[2], min(4, seen[1]))
+                if best is None or best < priority:
+                    best, follow = priority, (i, k)
+            if follow is not None:
+                chosen[follow[0]] = follow[1]
+        # Reuse the gathered rows. A regular agent_info would reconstruct
+        # eight full day plans and read individual fields back from the GPU.
+        pop, regions, profiles = v.pop_host, self.hub.regions, {}
+        for i, k in chosen.items():
+            role = talk.ROLES[int(pop.role[i])]
+            region = talk._region(regions, int(pop.region[i]))
+            place = talk._region(regions, talk._nearest_region(regions, x[k], z[k])) if regions is not None else None
+            profile = {"nsim": i, "age": age_of(talk.AGE_BANDS[int(pop.age[i])]), "job": JOB.get(role, role),
+                       "region": (region or {}).get("key", ""), "place": _place(place), "activity": "out",
+                       "stopKind": ACT_NAMES[int(act[k])], "seenAt": float(v.now) / 3600, "estimated": True,
+                       **_stop(x[k], z[k], day[k], t0[k], t1[k])}
+            if role in ("worker", "self_employed"):
+                profile["workSample"] = _work_sample(i, (pop.home_x[i], pop.home_z[i]), (pop.work_x[i], pop.work_z[i]),
+                                                     region, population=pop)
+            name = names.display_name(i)
+            if name:
+                profile["name"] = name
+            profiles[i] = profile
+        return profiles
 
     def apply(self, infos: dict[int, dict], snaps: dict) -> list[dict]:
         """Turn mind snapshots into overrides (at most one per agent and day); returns the new overrides."""
@@ -484,25 +745,41 @@ class MindsBridge:
     def l1_step(self, keys: list[str], now_real: float):
         """Engine thread, once per server tick: apply a finished L1 round, demote, start the next round when due."""
         if self._l1 is not None and self._l1.done():
-            infos, res = self._l1.result()
+            infos, res, idle = self._l1.result()
             self._l1 = None
-            if res is None:
+            if not isinstance(res, dict):
                 self.stats["mind_errors"] += 1
+            elif idle:
+                # Even if a player has since connected, an idle reply is
+                # observational. An acknowledged pair need not have met.
+                seen = [isinstance(res.get(mind_id(i)), dict) for i in infos]
+                for (i, row), ok in zip(infos.items(), seen):
+                    if ok:
+                        self._acknowledge(i, row)
+                self.stats["idle_observed"] += sum(seen)
+                self.stats["idle_candidate_pairs"] += sum(a and b for a, b in zip(seen[::2], seen[1::2]))
             else:
                 self.apply(infos, res)
         if self._grace_until is None:
             self._grace_until = now_real + self.restore_grace_s
         self.demote(keys, now_real)
-        if self._l1 is None and now_real - self._l1_t >= self.every_s:
+        idle = self.shared and not keys
+        if (self._l1 is None and now_real - self._l1_t >= self.every_s
+                and (not idle or self.view.now - self._idle_at >= IDLE_INTERVAL)):
             self._l1_t = now_real
-            ids = self.candidates(keys)
-            if ids:
-                infos = {i: self.info(i) for i in ids}
-                profiles = {mind_id(i): mind_profile(a, self.hub.regions) for i, a in infos.items()}
+            if idle:
+                self._idle_at = float(self.view.now)
+                self.stats["idle_samples"] += 1
+                infos = self._idle_profiles()
+            else:
+                infos = {i: self.info(i) for i in self.candidates(keys)}
+            if infos:
+                profiles = {mind_id(i): a if idle else mind_profile(a, self.hub.regions, population=self.view.pop_host)
+                            for i, a in infos.items()}
                 t = float(self.view.now) / 3600.0
                 self.stats["l1_ticks"] += 1
-                self.stats["l1_promoted"] += len(ids)
-                self._l1 = self.net.submit(lambda: (infos, self.client.tick(t, list(profiles), profiles)))
+                self.stats["l1_promoted"] += len(profiles)
+                self._l1 = self.net.submit(lambda: (infos, self.client.tick(t, list(profiles), profiles), idle))
         self.save()
 
     def l3_finish(self, info: dict, snap: dict | None) -> dict:
@@ -518,6 +795,23 @@ class MindsBridge:
             "memories": snap.get("memories", 0), "reflections": snap.get("reflections", 0), "level": "L3",
             "override": None if ov is None else {k: ov[k] for k in ("kind", "t0", "t1", "stop", "thought")},
             "estimated": True}
+        if snap is not None:
+            job = snap.get("career")
+            if (isinstance(job, dict) and job.get("field") in ("사무", "판매", "서비스", "단순노무")
+                    and job.get("stage") in ("ask", "seek") and job.get("reason") in ("pay", "commute", "fit")):
+                info["mind"]["career"] = {k: job[k] for k in ("field", "stage", "reason")} | {"estimated": True}
+                if job["stage"] == "seek" and job.get("focus") == "compare":
+                    info["mind"]["career"]["focus"] = "compare"
+                elif job["stage"] == "seek" and job.get("preference") in ("pursue", "stay"):
+                    info["mind"]["career"]["preference"] = job["preference"]
+            if snap.get("circle") in ("together", "known"):
+                info["mind"]["circle"] = snap["circle"]
+                event = "reunion" if snap["circle"] == "together" else "catchup"
+                if snap.get("circleEvent") == event:
+                    info["mind"]["circleEvent"] = event
+            for key in ("companion", "apart"):
+                if snap.get(key) is True:
+                    info["mind"][key] = True
         return info
 
     # persistence (engine thread) -------------------------------------------------------------------
@@ -525,6 +819,7 @@ class MindsBridge:
         v = self.view
         d = int(math.floor(float(v.now) / DAY))
         return {"version": 1, "seed": self.seed, "n": int(v.n), "day": d,
+                "lunch_revision": v.pop_host.meta.get("lunch_revision"),
                 "overrides": [v.overrides[i] for i in sorted(v.overrides)],
                 "used": sorted([i, dd] for i, dd in self._used if dd >= d), "estimated": True}
 
@@ -561,6 +856,10 @@ class MindsBridge:
         if not isinstance(st, dict) or (st.get("seed"), st.get("n"), st.get("day")) != (self.seed, int(v.n), d):
             return 0
         self._used |= {(int(i), int(dd)) for i, dd in st.get("used") or [] if int(dd) == d and 0 <= int(i) < v.n}
+        # Old route endpoints may no longer meet the regenerated base plan.
+        # Keep the day's spent detours, the social history and the world clock.
+        if st.get("lunch_revision") != v.pop_host.meta.get("lunch_revision"):
+            return 0
         k = 0
         for ov in st.get("overrides") or []:
             try:
@@ -632,7 +931,7 @@ class MindsLiveServer(LiveServer):
         if info is None:
             return {"agent": None, "error": "unknown id"}
         b.stats["l3_asks"] += 1
-        profile = mind_profile(info, self.hub.regions)
+        profile = mind_profile(info, self.hub.regions, population=b.view.pop_host)
         snap = await loop.run_in_executor(b.net, b.l3_call, int(info["id"]), float(info["game_s"]), profile)
         if snap is None:
             b.stats["mind_errors"] += 1

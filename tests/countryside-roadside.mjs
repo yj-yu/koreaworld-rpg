@@ -371,4 +371,89 @@ for (const [kind, { site, env }] of seen) {
   for (const s of list) assert.deepEqual(other.near(0, 80, roadside.R, env).find(q => q.k === s.k), s, 'the way one comes does not matter');
 }
 
+// Drive the same stationary view across seasons. Empty cells must come
+// back to life and cached survey results must not change under old jobs.
+{
+  const spring = date(5, 20), winter = date(1, 20);
+  const env = await inCounty('성주군', { day: spring, villages: { ...plain.villages,
+    near: (x, z, r) => r === 700 ? [{ gate: { x, z: z + 550 } }] : [],
+  } });
+  let probes = 0;
+  const road = env.road;
+  env.road = (...a) => { probes++; return road(...a); };
+  const plots = walk(env);
+  function view(data, x) {
+    let out;
+    for (let n = 0; n < 14; n++) {
+      const before = probes;
+      out = roadside.sites(data, x, 80, roadside.R, env);
+      assert(probes - before <= 75);
+    }
+    return out;
+  }
+  const cache = createPlaces(() => true);
+  for (let x = 0; x < 60000; x += 160) {
+    for (let n = 0; n < 6; n++) cache.near(x, 80, roadside.R, env);
+    assert(cache.known.size <= 144);
+  }
+  let loaded = false;
+  const late = createPlaces(() => loaded);
+  for (let n = 0; n < 12; n++) late.near(0, 80, roadside.R, env);
+  assert.equal(late.known.size, 0);
+  loaded = true;
+  const fill = () => late.near(0, 80, roadside.R, env);
+  for (let n = 0; n < 14; n++) fill();
+  assert(late.known.size > 3);
+  const expected = fill();
+  fill().push({ k: 'external' });
+  assert.deepEqual(fill(), expected);
+  const scan = roadside.load(), reference = roadside.load();
+  const shop = plots.find(s => s.kind === 'stand' && !s.hut);
+  const shopAt = data => view(data, shop.x).find(s => s.x === shop.x && s.kind === 'stand');
+  env.hour = 8;
+  const open = shopAt(scan);
+  const before = probes;
+  env.hour = 19.5;
+  const shut = shopAt(scan);
+  assert.equal(shut.was, open.k);
+  assert.notEqual(shut.k, open.k);
+  assert.equal(probes, before, 'closing time changes wares without a new road survey');
+  env.day = winter;
+  assert.equal(shopAt(scan), undefined);
+  assert.equal(shopAt(reference), undefined);
+  env.day = spring;
+  env.hour = 8;
+  assert.deepEqual(shopAt(scan), open);
+  assert.deepEqual(shopAt(reference), open);
+  const keys = (owner, x) => view(owner, x).map(s => s.k);
+  for (const kind of ['notices', 'flowers', 'warning']) {
+    const site = plots.find(s => s.kind === kind);
+    const from = keys(scan, site.x);
+    env.day = winter;
+    const to = keys(scan, site.x);
+    assert.deepEqual(to, keys(roadside.load(), site.x));
+    if (kind === 'warning') assert(to.includes(site.k));
+    else assert.notDeepEqual(to, from);
+    env.day = spring;
+    assert.deepEqual(keys(scan, site.x), from);
+  }
+  const hill = await inCounty('봉화군', { day: winter, H: x => 60 + 12 * Math.sin(x / 90), cover: () => 1 });
+  const grit = walk(hill).find(s => s.kind === 'grit');
+  const snow = roadside.load();
+  const boxes = () => {
+    let out;
+    for (let n = 0; n < 14; n++) out = roadside.sites(snow, grit.x, 80, roadside.R, hill);
+    return out.filter(s => s.kind === 'grit');
+  };
+  const full = boxes();
+  assert(full.length && full.every(s => s.k.startsWith(roadside.follows)));
+  hill.day = spring;
+  assert.deepEqual(boxes(), []);
+  hill.day = winter;
+  assert.deepEqual(boxes(), full);
+  roadside.away(scan);
+  assert.equal(scan.scan, null);
+  assert(reference.scan);
+}
+
 console.log('countryside roadside ok');

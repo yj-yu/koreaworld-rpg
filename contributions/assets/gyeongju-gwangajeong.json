@@ -1,0 +1,19 @@
+{
+  "id": "gyeongju-gwangajeong",
+  "kind": "landmark",
+  "name": "Gwangajeong House, Yangdong, Gyeongju (경주 양동 관가정)",
+  "files": [
+    "models/heroes/gyeongju-gwangajeong.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.252007,
+    35.999428
+  ],
+  "notes": "House modelled from the Korea Heritage Service open API (https://www.khs.go.kr), record Treasure 442, 12-0004420000000-37, its text and four official photographs: men's range and women's range round a square yard, gate joined to the men's range, rooms and an open raised floor with the name board to its left, rooms and kitchen to its right, women's hall and rooms behind, square columns but round ones at the raised floor, railing round room and floor. Four bays of the men's range, gable roofs and bars over the kitchen door follow the Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0004730); the women's hall of three by two bays and the board wall at the west end follow Gyeongju City (gyeongju.go.kr, 3D record of the village). Plaster, shutters, board gables, stone base, steps and posts on a lower terrace are read from the photographs. Place, heading and the ranges follow the mapped outline of 22 by 14 m. Estimated: bay widths, heights, windows of the outer sides, rooms of the side ranges, steps, tree and strokes on the board. The painted shrine to the north east keeps its mapped block and is not modelled; the walls round the house are left out. The inner yard is levelled."
+}

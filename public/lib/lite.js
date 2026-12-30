@@ -103,7 +103,11 @@ export function begin(renderer, W = window) {
     let last = cap();
     // refit: a new window size keeps the steps the guard already took (public/ui/menu.js)
     W.__koopLite = { cap, refit() { const was = last; renderer.setPixelRatio(renderer.getPixelRatio() / was * (last = cap())); } };
-    if (renderer.isWebGLRenderer) slimShaders(renderer.getContext());
+    if (renderer.isWebGLRenderer) {
+      slimShaders(renderer.getContext());
+      // Skip images only after the shader hook is installed. A failed or stale module still needs Low's textures.
+      W.__koopLite.plain = true;
+    }
     renderer.setPixelRatio(last);
     return;
   }

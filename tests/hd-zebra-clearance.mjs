@@ -692,7 +692,7 @@ async function near(tx,tz,override,buffer,xw) {
   const chunk=(i,j)=>ab('chunks/'+manifest.chunks[i+','+j].file);
   const nbBufs=[],hd=override??await hdChunk({tx,tz});
   for (let i=-1;i<=1;i++) for (let j=-1;j<=1;j++) if (i||j) nbBufs.push(chunk(tx+i,tz+j));
-  self.onmessage({data:{type:'build',lod:'near',buffer:buffer??chunk(tx,tz),nbBufs,hd,xw,
+  await self.onmessage({data:{type:'build',lod:'near',buffer:buffer??chunk(tx,tz),nbBufs,hd,xw,
     demBuf:ab('chunks/height_'+(tx>>1)+'_'+(tz>>1)+'.bin')}});
   assert.equal(msg.type,'built',msg.message);
   return msg.road;

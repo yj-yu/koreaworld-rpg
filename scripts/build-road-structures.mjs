@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { decodeChunk, decodeTerrainTile, decodeTerrainOverview, terrainTileCoords, RFLAG_BRIDGE } from '../src/chunk-format.js';
 import { SEOUL_ORIGIN } from '../src/districts.js';
 import { stationUnderpassItems } from './lib/station-underpasses.mjs';
-import { setCheonggyeData, inCgcBand } from '../src/cheonggyecheon.js';
+import { inCgcBand } from '../src/cheonggyecheon.js';
+import { loadStreams } from './lib/streams.mjs';
 import { nodeulFootbridge } from './nodeul-footbridge.mjs';
 import { seoulloSpan, mojeonSpan } from './fit-seoullo-structures.mjs';
 
@@ -59,7 +60,7 @@ const mkGrid = () => {
     at: (x, z) => m.get(gk(Math.floor(x / G), Math.floor(z / G))) || [],
   };
 };
-setCheonggyeData(JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/cheonggyecheon.json')))); // the channel builds its own walls
+loadStreams(); // the channel builds its own walls
 const roadG = mkGrid(), brG = mkGrid(), bldG = mkGrid(), hwG = mkGrid(); // hwG: 고속도로,도시고속도로 차도(c 0, 교량 포함)
 for (const f of fs.readdirSync(CH)) {
   if (!/^c_-?\d+_-?\d+\.bin$/.test(f)) continue;

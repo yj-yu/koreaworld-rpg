@@ -28,7 +28,9 @@ export function hallStyle(station,line) {
   const roof=open.includes(p.roof)?'open':slats.includes(p.roof)?'slats':'panel';
   const column='abcghjknruvst'.includes(p.column)?'round':'square';
   const tint={1:0xf0e9da,9:0xd5dad9}[p.roof] ?? 0xeef0ed;
-  return {wall,kind,roof,column,colour:p.column==='c'?[steel,3]:[p.column==='s'||p.column==='b'?0xd3dbd6:p.column==='f'||p.column==='y'?0x5a5f62:wall,
+  // Size of the wall tiles or panels in the passages, and how far they are shifted down.
+  const tile={10:[.216,.096,0],12:[1,.82,0],32:[1.2,.9,.12]}[kind] || [.455,.228,0];
+  return {wall,kind,roof,tile,column,colour:p.column==='c'?[steel,3]:[p.column==='s'||p.column==='b'?0xd3dbd6:p.column==='f'||p.column==='y'?0x5a5f62:wall,
     column==='round'?(p.column==='b'?15:16):kind===2?33:kind],tint,floor:tiles[sum%tiles.length]};
 }
 

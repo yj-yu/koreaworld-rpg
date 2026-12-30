@@ -1,0 +1,6 @@
+{ "rows": [
+  {"id":"22_12/159","n":"송파대로48길 외벽 건물","was":6.6,"to":12,"est":1,"source":"road view of Kakao Map, taken June to August 2026, looked at 2026-12-30, counted floors, within about 2 m"},
+  {"id":"22_13/327","n":"백제고분로39길 석재 건물","was":3.5,"to":23,"est":1,"source":"road view of Kakao Map, taken June to August 2026, looked at 2026-12-30, counted floors, within about 2 m"},
+  {"id":"22_14/454","n":"백제고분로40길 밝은 외벽 건물","was":4.3,"to":17,"est":1,"source":"road view of Kakao Map, taken June to August 2026, looked at 2026-12-30, counted floors, within about 2 m"},
+  {"id":"23_13/109","n":"송파대로40길 어두운 벽돌 건물","was":3.8,"to":14,"est":1,"source":"road view of Kakao Map, taken June to August 2026, looked at 2026-12-30, counted floors, within about 2 m"}
+] }

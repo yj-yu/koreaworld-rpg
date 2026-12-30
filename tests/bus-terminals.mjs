@@ -31,7 +31,9 @@ const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
   const more = man(id => TERMS[id]); more.files[0].hash = real; more.files[0].sources = [...src, 'other']; assert.throws(() => verify(bytes, more, all), /sources changed/); }
 
 // ---- 저장소에 넣은 줄임 파일 ----
-const up = fromTsv(fs.readFileSync('data/bus/terminals/upstream.tsv', 'utf8'));
+const text = fs.readFileSync('data/bus/terminals/upstream.tsv', 'utf8').replaceAll('\r\n', '\n');
+const up = fromTsv(text);
+assert.deepEqual(fromTsv(text.replaceAll('\n', '\r\n')), up, 'Windows checkout preserves metadata and TAGO codes');
 assert.equal(up.meta.commit, PIN.sha); assert.ok(up.meta.source.includes(PIN.sha) && /ODbL-1.0/.test(up.meta.license) && /KOGL Type 1/.test(up.meta.license));
 assert.ok(up.rows.length > 550 && up.rows.length < 700, 'rows ' + up.rows.length);
 assert.equal(new Set(up.rows.map(r => r.osm)).size, up.rows.length, 'one row per OSM object');

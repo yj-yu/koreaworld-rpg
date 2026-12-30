@@ -9,8 +9,11 @@ import { hash, tint } from './kit.js';
 export const id = 'jamsu', R = 150, FINE = 45;
 const { atan2, hypot, min, max, round, PI, cos, sin } = Math;
 export const AXIS = { x: 1831.8, z: 6288.6, ux: -.35637, uz: -.93434 }, HALF = 11; // clear half width between the parapets
-/** height of the road s metres from the south end of the axis */
-export const levelAt = s => (s < 306 ? 4.5 + 4.6 * max(0, (s - 192) / 114) : s > 1069 ? 9.1 - 1.6 * min(1, (s - 1069) / 38) : 9.1);
+/** heights [s, y] of the road and of Banpo Bridge above it, the rows 13 of src/han-survey.js: near the north bank the road rises for boats */
+export const ROAD = [[192, 4.5], [250, 7], [655, 7], [675, 7.45], [695, 8.3], [715, 9.4], [770, 12.6], [785, 13.3], [800, 13.7], [825, 13.7], [840, 13.2], [860, 12.1], [905, 9.4], [930, 8.2], [950, 7.3], [965, 7], [1069, 7], [1107, 7.5]], ABOVE = [[129, 24.3], [330, 20.95], [600, 22.45], [1000, 24.6], [1100, 25.2], [1142, 25.45]];
+const along = (row, s) => { let i = 1; while (i < row.length - 1 && s > row[i][0]) i++; const [a, p] = row[i - 1], [b, q] = row[i]; return p + (q - p) * max(0, min(1, (s - a) / (b - a))); };
+/** height of the road s metres from the south end of the axis, and of the bridge above it */
+export const levelAt = s => along(ROAD, s), aboveAt = s => along(ABOVE, s);
 /** s metres along, l metres to the east: [x, z] */
 export const at = (s, l = 0) => [AXIS.x + AXIS.ux * s - AXIS.uz * l, AXIS.z + AXIS.uz * s + AXIS.ux * l];
 export const LINE = 2.7, SOUTH = 199, NORTH = 1088, GATE = [-5.2, 1.5]; // barrier line, closing rows, their opening
@@ -22,17 +25,37 @@ export const kindOf = i => (i < 3 ? 'empty' : KINDS[(i * 7 + 1) % KINDS.length])
 const SITES = [...Array.from({ length: BAYS }, (_, i) => { const s = FIRST + BAY * (i + .5), [x, z] = at(s); return { k: 'bay' + i, i, s, x, z, r: 19 }; }), ...[SOUTH, NORTH].map((s, i) => { const [x, z] = at(s); return { k: i ? 'north' : 'south', s, e: i ? 1 : -1, x, z, r: 13 }; })];
 export const sites = (_, x, z, r) => (hypot(x - 1620, z - 5735) > 700 + r ? [] : SITES.filter(s => hypot(s.x - x, s.z - z) - s.r < r));
 
-const TUBES = [-10, 0, 10], TUBE = -4.4, ARM = -5.9, TOWER = -10.4, slopedAt = s => s < 306 + BAY || s > 1069 - BAY / 2;
-/** light of the tubes on the deck, people and barriers, rows for streetlights.areaFronts (../app-ext/street-glow.js): a reach of 1.9 hangs the light 4.6 m up. ESTIMATE: its strength, no lighting plan of the works was found */
-export const lightRows = () => [...SITES.filter(q => q.i !== undefined).flatMap(q => (slopedAt(q.s) ? [[q.s, ARM, 3, 3.4]] : TUBES.map(u => [q.s + u, TUBE, 2.2, 1.9]))), [SOUTH - .4, TOWER, 2, 2.4], [NORTH + .4, TOWER, 3, 3.4]].map(([s, l, k, wide]) => { const [x, z] = at(s, l); return [x, z, levelAt(s) + 2.9, '', 0, 0, 0, 1, k, wide, true]; });
+const TUBES = [-10, 0, 10], TUBE = -3.4, TOWER = -10.4, slopedAt = s => s < 250 + BAY / 2 || s > 655 - BAY / 2 && s < 965 + BAY / 2 || s > 1069 - BAY / 2;
+/** light of the tubes on the deck, people and barriers, rows for streetlights.areaFronts (../app-ext/street-glow.js). The map keeps one height for a spot and the bridge above
+ *  stands 10 to 17 m higher, so the tubes shine on a narrow strip, their own half of the road, and the lamps of the bridge have the rest. ESTIMATE: strength, no lighting plan of the works was found */
+export const lightRows = () => [...SITES.filter(q => q.i !== undefined).flatMap(q => [-12.4, -7.4, -2.5, 2.5, 7.4, 12.4].map(u => [q.s + u, TUBE, 7.6, 1.06])), [SOUTH - .4, TOWER, 2, 2.4], [NORTH + .4, TOWER, 3, 3.4]].map(([s, l, k, wide]) => { const [x, z] = at(s, l); return [x, z, levelAt(s) + 2.9, '', 0, 0, 0, 1, k, wide, true]; });
 
 // solid box on the deck, half sizes a along the bridge and b across it
 const block = (out, s, l, a, b, top) => { if (!out.coll) return; const P = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) => at(s + u, l + v)), X = P.map(p => p[0]), Z = P.map(p => p[1]); out.coll.push({ pts: new Float32Array(P.flat()), x0: min(...X), z0: min(...Z), x1: max(...X), z1: max(...Z), low: levelAt(s) - .3, top }); };
 // one water filled barrier, long side along local x (turn: across it)
-function barrier(F, N, x, y, z, i, turn = 0) {
-  const c = tint(i & 1 ? WHITE : ORANGE, .9 + hash(i, z, 3) * .16), o = { yaw: turn }, wob = (hash(i, 5) - .5) * .05; o.yaw += wob;
-  F.box(x, y, z, UNIT - .06, .42, .5, c, o); F.box(x, y + .42, z, UNIT - .06, .6, .3, c, { ...o, taper: .97 });
-  const k = turn ? [0, 1] : [1, 0]; for (const e of [-.45, .45]) N.box(x + k[0] * e, y + .08, z + k[1] * e, turn ? .54 : .34, .12, turn ? .34 : .54, tint(DARK, 1.2)); // holes for the fork lift
+function barrier(F, N, x, y, z, i, turn = 0, first = true, last = true) {
+  const c = tint(i & 1 ? WHITE : ORANGE, .9 + hash(i, z, 3) * .16), yaw = turn + (hash(i, 5) - .5) * .05;
+  // The ends between neighbours show through centimetre-wide seams. Keep them up close.
+  // Both exposed ends of every bay stay closed even when the next bay is out of range.
+  const a = (UNIT - .06) / 2, C = cos(yaw), S = sin(yaw);
+  const rim = (h, b, t = 1) => [[-a, -b], [a, -b], [a, b], [-a, b]].map(([u, v]) =>
+    [x + C * (u * t) + S * (v * t), h, z - S * (u * t) + C * (v * t)]);
+  const shell = (lo, hi) => {
+    F.quad(lo[1], lo[0], hi[0], hi[1], c);
+    (last ? F : N).quad(lo[2], lo[1], hi[1], hi[2], c);
+    F.quad(lo[3], lo[2], hi[2], hi[3], c);
+    (first ? F : N).quad(lo[0], lo[3], hi[3], hi[0], c);
+    F.quad(hi[3], hi[2], hi[1], hi[0], c);
+  };
+  shell(rim(y, .25), rim(y + .42, .25));
+  shell(rim(y + .42, .15), rim(y + .42 + .6, .15, .97));
+  // Forklift openings lie in the long faces. Inset marks follow the small turn of each
+  // barrier, with three millimetres of depth bias instead of a block protruding on both sides.
+  const at = (u, h, v) => [x + C * u + S * v, y + h, z - S * u + C * v], dark = tint(DARK, 1.2);
+  for (const e of [-1, 1]) for (const u of [-.45, .45]) {
+    const a = u - e * .17, b = u + e * .17, v = e * .253;
+    N.quad(at(a, .08, v), at(b, .08, v), at(b, .2, v), at(a, .2, v), dark);
+  }
   N.box(x, y + 1.02, z, .16, .04, .16, tint(c, .7));
 }
 const lamp = (N, x, y, z) => { N.box(x, y, z, .16, .07, .1, DARK); N.mark(0, 1); N.bar([x, y + .07, z], [x, y + .24, z], .07, .055, 6, AMBER, 1); N.mark(); };
@@ -54,12 +77,18 @@ const SOLID = { stack: [[-5.8, 9, 2.3, .8], [6, 5.2, 1.1, .8]], sacks: [[-6, 8.4
 
 function* bay(q, out) {
   const [x, z] = at(q.s), y = levelAt(q.s), F = out.far.at(x, y, z, YAW), N = out.near.at(x, y, z, YAW), n = round(BAY / UNIT), step = BAY / n, sloped = slopedAt(q.s);
-  for (let i = 0; i < n; i++) { const u = -BAY / 2 + step * (i + .5), h = levelAt(q.s + u) - y; barrier(F, N, u, h, LINE, i + q.i * n); if (i % 5 === 2) lamp(N, u, h + 1.04, LINE); if (i === 7) yield; }
+  for (let i = 0; i < n; i++) { const u = -BAY / 2 + step * (i + .5), h = levelAt(q.s + u) - y; barrier(F, N, u, h, LINE, i + q.i * n, 0, !i, i === n - 1); if (i % 5 === 2) lamp(N, u, h + 1.04, LINE); if (i === 7) yield; }
+  // At a shallow angle along a ramp the higher neighbour can expose the joint.
+  // Back the two rows of steps just inside their shoulders, following the deck grade.
+  if (sloped) {
+    const p = (e, h, b) => { const u = e * (BAY / 2 - .08); return [u, levelAt(q.s + u) - y + h, LINE + b]; };
+    for (const [h, b] of [[.37, .223], [.97, .119]])
+      F.quad(p(-1, h, b), p(1, h, b), p(1, h, -b), p(-1, h, -b), tint(ORANGE, .72));
+  }
   if (sloped) for (let i = 0; i < 4; i++) { const m = q.s - BAY / 2 + BAY / 4 * (i + .5); block(out, m, LINE, BAY / 8, .25, levelAt(m) + 1.05); } else block(out, q.s, LINE, BAY / 2, .25, y + 1.05);
   // white line between walkers and bicycles, light tubes under the upper deck over their half
   if (q.s > SOUTH + 16 && q.s < NORTH - 16) { const h = [-1, 1].map(e => levelAt(q.s + e * BAY / 2) - y + .02), b = BAY / 2; N.mark(1).quad([-b, h[0], -2.28], [b, h[1], -2.28], [b, h[1], -2.4], [-b, h[0], -2.4], WHITE).mark(); }
-  if (!sloped) for (const u of TUBES) { F.box(u, 4.62, TUBE, 1.5, .09, .16, DARK); for (const e of [-.6, .6]) N.bar([u + e, 4.7, TUBE], [u + e, 6.3, TUBE], .015, .015, 3, STEEL); F.mark(0, 1); F.box(u, 4.56, TUBE, 1.4, .06, .12, [1, .95, .84], { bottom: true }); F.mark(); }
-  else { F.bar([0, 4.5, -7.3], [0, 4.72, ARM], .04, .035, 5, STEEL); F.box(0, 4.66, ARM, .62, .1, .3, DARK); F.mark(0, 1); F.box(0, 4.62, ARM, .54, .04, .24, [1, .95, .84], { bottom: true }); F.mark(); } // on the ramps a lamp on the column
+  for (const u of TUBES) { const h = levelAt(q.s + u) - y; F.box(u, h + 4.62, TUBE, 1.5, .09, .16, DARK); for (const e of [-.6, .6]) N.bar([u + e, h + 4.7, TUBE], [u + e, aboveAt(q.s + u) - 2.2 - y, TUBE], .015, .015, 3, STEEL); F.mark(0, 1); F.box(u, h + 4.56, TUBE, 1.4, .06, .12, [1, .95, .84], { bottom: true }); F.mark(); }
   yield; const kind = sloped ? 'empty' : kindOf(q.i); goods[kind](F, N, q.i, out); for (const [u, l, a, b] of SOLID[kind]) block(out, q.s + u, l, a, b, y + 1.4);
 }
 /** boards of an end: middle l, half width, height, lines from the top, colours */
@@ -79,7 +108,7 @@ function* end(q, out) { // e: 1 looks north, -1 looks south
 }
 /** the way of bicycles over the bridge for bike-paths-seoul.json, from the river path at its south end to the one at its north end: { p, y } */
 export function bikeWay() {
-  const S = [170, 191, 200, 306, 700, 1069, 1086], r = v => round(v * 10) / 10, L = S.map(s => at(s, -.6)).concat(); L[0] = [1780.1, 6171.7]; L[6] = [1444.6, 5273]; // both ends: OpenStreetMap
+  const S = [170, 191, 200, ...ROAD.slice(1, -1).map(r => r[0]), 1086], r = v => round(v * 10) / 10, L = S.map(s => at(s, -.6)).concat(); L[0] = [1780.1, 6171.7]; L[L.length - 1] = [1444.6, 5273]; // both ends: OpenStreetMap
   return { p: L.flat().map(r), y: S.map((s, i) => (i ? r(levelAt(s)) : 0)) };
 }
 /** lane of walker k at s metres: beside the bicycles, narrowed to the opening at both ends */

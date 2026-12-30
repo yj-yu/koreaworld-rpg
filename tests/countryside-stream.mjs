@@ -241,6 +241,12 @@ for (const [name, [lat, lon, still]] of Object.entries(REGIONS)) {
     for (const o of sites) assert(o === s || Math.hypot(o.x - s.x, o.z - s.z) >= o.r + s.r, 'two places in one');
     checkSite(stream, s, env, { deep: 3.6 });
   }
+  const cold = Object.create(env, { day: { value: day(1, 18) } });
+  const winter = new Map(find(null, x, z, 1500, cold).map(s => [s.key, s]));
+  for (const s of sites) {
+    if (s.kind === 'cycle' || s.kind === 'pebbles') assert.equal(s.version, undefined);
+    else assert.notEqual(winter.get(s.key).version, s.version, s.kind);
+  }
   const t = traits(env, sites[0].bank);
   assert(t.county && t.wood + t.farm <= 1.0001);
 }
@@ -258,6 +264,18 @@ assert(Object.keys(seen).length >= 5, `only ${Object.keys(seen)}`);
   };
   const noon = await look({ day: day(5, 9), hour: 12, weekday: SAT });
   const night = await look({ day: day(5, 9), hour: 23, weekday: SAT });
+  const summer = await look({ day: day(7, 18), hour: 12, weekday: SAT });
+  const green = await look({ day: day(8, 18), hour: 12, weekday: SAT });
+  const winter = await look({ day: day(1, 18), hour: 12, weekday: SAT });
+  const back = await look({ day: day(5, 9), hour: 12, weekday: SAT });
+  for (const [k, s] of noon) {
+    assert.equal(s.version, night.get(k).version);
+    assert.equal(s.version, back.get(k).version);
+    assert.equal(summer.get(k).version, green.get(k).version);
+    assert.notEqual(summer.get(k).version, winter.get(k).version);
+    assert.deepEqual(s.reeds, time.reedState(day(5, 9)), 'old job keeps its own reed stage');
+    if (s.kind === 'reeds') assert.equal(s.k, winter.get(k).k);
+  }
   let changed = 0;
   for (const [k, s] of noon) {
     const later = night.get(k);

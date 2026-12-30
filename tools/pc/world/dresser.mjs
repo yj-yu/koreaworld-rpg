@@ -7,19 +7,19 @@ import { join } from 'node:path';
 import { checkLook } from './wardrobe.mjs';
 import { checkSculpt } from './portrait.mjs';
 
-export function dresser(folder,session,level) {
+export function dresser(folder,session,level,social=false) {
   const target=join(folder,'Outfit.kwo'),partial=target+'.partial';
   const movement=join(folder,'Expression.kwe');
   const tint=join(folder,'Palette.kwp');
   let revision=0,ready=0,closed=false,worker,job,requested,key;
-  let summary,failed=false,rejected=false;
+  let summary,motion,failed=false,rejected=false;
   function kick() {
     if (!requested || job || closed) return;
     const task=requested;
     requested=null;
     job=(async()=>{
       worker=new Worker(new URL('./dress-worker.mjs',import.meta.url),{
-        workerData:{...task,session,level},execArgv:[]});
+        workerData:{...task,session,level,social},execArgv:[]});
       const result=await new Promise((resolve,reject)=>{
         worker.once('message',resolve);
         worker.once('error',reject);
@@ -30,6 +30,8 @@ export function dresser(folder,session,level) {
       if (result.replaced) console.warn('기본 옷차림 사용 / Using the plain wardrobe:',result.replaced);
       // Publish optional files first. A busy file only affects its layer.
       for (const [file,data,warning] of [
+        [join(folder,'Neck.knk'),result.neck,'기본 목 자세 유지 / Keeping the original neck pose'],
+        [join(folder,'Hands.kwh'),result.hands,'기본 자세 유지 / Keeping the original pose'],
         [movement,result.expression,'기본 표정 유지 / Keeping the neutral expression'],
         [tint,result.finish,'기본 재질 유지 / Keeping the original colours']
       ]) {
@@ -46,6 +48,7 @@ export function dresser(folder,session,level) {
       if (closed || task.revision!==revision) return;
       ready=revision;
       summary=result.summary;
+      motion=result.motion;
     })().catch(()=>{
       if (!closed && revision===task.revision) {
         failed=true;
@@ -64,7 +67,7 @@ export function dresser(folder,session,level) {
       if (token===key) return;
       if (base) {checkLook(base);checkSculpt(sculpt);}
       key=token;
-      ready=0;
+      ready=0;motion=null;
       revision++;
       failed=false;
       requested=base?structuredClone({base,sculpt,look,revision}):null;
@@ -89,6 +92,7 @@ export function dresser(folder,session,level) {
     },
     get busy(){return !!job;},
     get ready(){return ready;},
+    get motion(){return ready?motion:null;},
     get summary(){return ready?summary:null;},
     async idle(){
       while (job) await job;
@@ -96,7 +100,7 @@ export function dresser(folder,session,level) {
     },
     async close() {
       closed=true;
-      ready=0;
+      ready=0;motion=null;
       requested=null;
       await worker?.terminate().catch(()=>{});
       await job;

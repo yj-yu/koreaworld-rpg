@@ -37,6 +37,31 @@ export function way(solid, ground, P, vx, vy, vz, hit) {
   return max(left, right) < hit.d * 1.25 ? 'up' : right >= left ? 'right' : 'left';
 }
 
+// Every possible target lies in a vertical plane through the eye and its
+// ground point. The component of the unit view direction normal to that
+// plane cannot exceed sin(angle). Use angle as a conservative upper bound.
+export function sightTarget(names, eye, fwd, ground) {
+  const angle = .055, limit = angle * angle;
+  const steep = fwd.x * fwd.x + fwd.z * fwd.z <= limit;
+  let best = angle, target = null;
+  for (const n of names) {
+    const dx = n.x - eye.x, dz = n.z - eye.z;
+    // Looking nearly straight up or down can include points behind the eye in plan.
+    if (!steep && dx * fwd.x + dz * fwd.z < 0) continue;
+    const cross = dx * fwd.z - dz * fwd.x;
+    if (cross * cross > limit * (dx * dx + dz * dz)) continue;
+    const height = n.h || 20, y = ground(n.x, n.z) + height * .6, dy = y - eye.y;
+    const d = hypot(dx, dy, dz);
+    if (d < 120 || height / d <= .012) continue;
+    const a = Math.acos(clamp((dx * fwd.x + dy * fwd.y + dz * fwd.z) / d, -1, 1));
+    if (a < best) {
+      best = a;
+      target = { x: n.x, y, z: n.z, d, tall: n.h, name: n.name };
+    }
+  }
+  return target;
+}
+
 const CSS = `
 :host{all:initial;position:fixed;inset:0;z-index:4;pointer-events:none;overflow:hidden;contain:strict;font-family:"Pretendard Variable",system-ui,sans-serif;color:#dff6ff;--c:#8fe6ff;--l:#8fe6ffb8}
 :host([hidden]){display:none}
@@ -176,11 +201,7 @@ export function createSuitView(THREE, { D = globalThis.document, G = () => globa
       const n = nameAt(seen.x, seen.z, P); target = { x: seen.x, y: seen.y, z: seen.z, d: seen.d, tall: seen.top - seen.g, name: n?.name };
     } else if (!(seen.d < 250)) {
       // 멀리 있는 명소: 화면 가운데에서 3도 안이고 눈에 띄는 크기(약 0.7도)인 것
-      let best = .055;
-      for (const n of known(P)) {
-        const y = ground(n.x, n.z) + (n.h || 20) * .6, dx = n.x - eye.x, dy = y - eye.y, dz = n.z - eye.z, d = hypot(dx, dy, dz) || 1; if (d < 120) continue;
-        const a = Math.acos(clamp((dx * fwd.x + dy * fwd.y + dz * fwd.z) / d, -1, 1)); if (a < best && (n.h || 20) / d > .012) { best = a; target = { x: n.x, y, z: n.z, d, tall: n.h, name: n.name }; }
-      }
+      target = sightTarget(known(P), eye, fwd, ground);
     }
     risk = null;
     if (s > WARN.speed) {

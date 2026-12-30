@@ -75,7 +75,7 @@ for (const p of ['interact/city-interact.js', 'phone/phone.js']) {
 const ci = fs.readFileSync(new URL('../public/interact/city-interact.js', import.meta.url), 'utf8');
 assert.match(ci, /import \{ kpassAdd, kpassRefund, kpassCat, kpassHome \} from '\.\.\/lib\/kpass\.js'/);
 assert.match(ci, /if \(!await pay\(sf,[^\n]+return null;\s+kpRide\(sf\);/);
-assert.match(ci, /if \(ok && tr\.toggleBusRide\(\)\) \{ kpRide\(f\);/);
+assert.match(ci, /if \(ok && tr\.toggleBusRide\(\)\) \{ kpRide\(f, sido\);/);
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url), 'utf8'));
 const tx = JSON.stringify(J); assert.ok(tx.includes('K-패스 환급'));
 assert.ok(JSON.parse(fs.readFileSync(new URL('../public/i18n/en.json', import.meta.url), 'utf8'))['🪪 K-패스 환급: 지난달 {k}번 탄 교통비에서 {n}원이 들어왔어요']);

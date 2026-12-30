@@ -29,7 +29,7 @@ function look(scene, o) {
 }
 
 export class StillCasters {
-  marks = new Map(); calls = new WeakMap(); stamp = 0; tick = 0; city = false; parts = null; age = 0;
+  marks = new Map(); calls = new WeakMap(); stamp = 0; cityStamp = 0; tick = 0; city = false; parts = null; age = 0;
   // Once a frame. The stamp goes up when the kept shadows are out of date.
   update(scene) {
     const list = castersOf(scene);
@@ -43,7 +43,7 @@ export class StillCasters {
         const c = this.calls.get(o);
         if (c && this.tick - c.tick > CALM) c.times = 0;
         if (c && c.times >= RESTLESS || !standsStill(scene, o)) continue;
-        this.marks.set(o, had.get(o) || new Float64Array(SIZE));
+        this.marks.set(o, had.get(o) || new Float64Array(SIZE + 1));
         this.city ||= CITY.test(o.name);
       }
       for (const [o, was] of had) if (was[0] && !this.marks.has(o)) this.stamp++;
@@ -57,8 +57,15 @@ export class StillCasters {
         const c = this.calls.get(o) || { times: 0, tick: -1e9 };
         c.times = this.tick - c.tick < SECOND ? c.times + 1 : 1; c.tick = this.tick; this.calls.set(o, c);
       }
-      was.set(now); this.stamp++;
+      was.set(now);
+      // Each box may have captured a different version of this object. Keep
+      // its most recent change alongside the transform, outside the comparison.
+      was[SIZE] = ++this.stamp;
+      if (CITY.test(o.name)) this.cityStamp = this.stamp;
     }
   }
-  has(o) { return this.marks.has(o); }
+  has(o, stamp = this.stamp) {
+    const was = this.marks.get(o);
+    return !!was?.[0] && was[SIZE] <= stamp;
+  }
 }

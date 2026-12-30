@@ -2,7 +2,7 @@
 //   The shader moves the puffs with the wind, so a frame costs nothing here; the list is written again when the machines in sight or the state of the plants change.
 //   Lamps never fall under about a pixel: the red lights of a stack are seen from kilometres away, as they should be.
 import { rings, shell, TALL } from './stack.js';
-import { flame } from './rules.js';
+import { blastScale, flame, retiredBlast } from './rules.js';
 import { hash } from '../nature/kit.js';
 const { sin, cos, max, min, round, PI } = Math;
 export const MOST = 1400,
@@ -14,6 +14,8 @@ export const RED = 0,
   ARC = 4,
   GLOW = 5,
   LIT = 6;
+/** Emitters of kinds that public/powersites/kinds.js brings: kind -> (out, a, s, { d, p, lamps, lit, puffs, count }) */
+export const AIR = {};
 const puffs = (out, x, y, z, r, k, n, life = 26) => {
   for (let i = 0; i < n; i++) out.push([STEAM, x, y, z, r, k, i / n + (((i * 0.37) % 1) * 0.3) / n, life]);
 };
@@ -79,12 +81,16 @@ export function airOf(kind, a, seed, s, d = 0, q = 0) {
     case 'quench':
       if (q > 0.02) puffs(out, 0, a[0], 0, 7, q, count(14), 30);
       break;
-    case 'blast':
-      lit([0.3, 0.45, 0.6, 0.75, 0.9].map((k, i) => [i % 2 ? 12 : -12, a[0] * k, 12]));
-      for (const e of [-1, 1]) out.push([GLOW, e * 30, 8, 0, 26, 0.5, p, 1]);
-      puffs(out, 0, 20, 16, 5, 0.4 * s.plume, count(6), 16);
-      if (d < 6000) lamps(a[0], 12, false);
+    case 'blast': {
+      const scale = blastScale(a);
+      lit([0.3, 0.45, 0.6, 0.75, 0.9].map((k, i) => [(i % 2 ? 12 : -12) * scale, a[0] * k, 12 * scale]));
+      if (!retiredBlast(a)) {
+        for (const e of [-1, 1]) out.push([GLOW, e * 30 * scale, 8, 0, 26 * scale, 0.5, p, 1]);
+        puffs(out, 0, 20, 16 * scale, 5, 0.4 * s.plume, count(6), 16);
+      }
+      if (d < 6000) lamps(a[0], 12 * scale, false);
       break;
+    }
     case 'coke':
       out.push([GLOW, 10, 7, (p - 0.5) * a[0] * 0.6, 16, 0.45, p, 1]);
       break;
@@ -124,6 +130,8 @@ export function airOf(kind, a, seed, s, d = 0, q = 0) {
     case 'block':
       if (hash(seed, 8) < s.work * 0.5) out.push([ARC, a[2] * 0.3, 2.4 + a[3] * hash(seed, 9), a[1] * (hash(seed, 1) - 0.5), 0.45, 1, p, 0]);
       break;
+    default:
+      AIR[kind]?.(out, a, s, { d, p, lamps, lit, puffs, count });
   }
   return out;
 }

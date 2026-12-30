@@ -8,7 +8,9 @@
 //   month: they are not known here, so those Mondays are open. Number of shoppers by eye. Escalator .5 m/s, lift faster than the real one (12 s to 5F).
 // Drawing: the world is not drawn while inside. The room is a scene of its own with two meshes (stone and leaves, glass and water) and one 256 px picture drawn here (leaves, stone, signs), its
 //   light is painted into the corners. The people are those of the street (public/npc/npc.js guests).
+import { open as openPlace, roomId, seatedAt } from '../online/place.js';
 import { visitor } from '../lib/visitor.js';
+import { roomShaders } from '../lib/room-shaders.js';
 import { model, solids, free, open, hits, inVoid, wallD, escY, xmasAt, Y, W, D, DOOR, LIFT, ESC, CAFE, PHOTO, SEATS, TREE, BEDS, EAVE, POOL } from './hyundai-seoul-room.js';
 const { hypot, sin, cos, atan2, PI, min, max, abs, round, floor, exp } = Math;
 
@@ -150,7 +152,7 @@ export async function create(ctx) {
     else if (c.ride) ride(c, dt, go);
     else if (c.seat) { if (go) stand(c); }
     else if (go) {
-      const v = k.has('ShiftLeft') || k.has('ShiftRight') ? 4.4 : 2.3, a = s.camYaw + PI - atan2(e, f), n = max(1, Math.ceil(v * dt / .1)), x0 = c.x, z0 = c.z;
+      const pace = k.has('ShiftLeft') || k.has('ShiftRight') ? 4.4 : 2.3, a = s.camYaw + PI - atan2(e, f), v = pace * (g.npc?.room?.ease(sin(a), cos(a)) ?? 1), n = max(1, Math.ceil(v * dt / .1)), x0 = c.x, z0 = c.z;
       for (let i = 0; i < n; i++) { const nx = c.x + sin(a) * v * dt / n, nz = c.z + cos(a) * v * dt / n; if (free(c.list, c.level, nx, c.z)) c.x = nx; if (free(c.list, c.level, c.x, nz)) c.z = nz; }
       vx = (c.x - x0) / dt; vz = (c.z - z0) / dt; c.yaw += wrap(a - c.yaw) * min(1, dt * 12); board(c, sin(a));
     }
@@ -159,6 +161,10 @@ export async function create(ctx) {
   }
   // a body on the steps, on a bench, before the camera or with a cup in the hand
   control.walks = () => !!cur && !cur.photo && !cur.ride && !cur.seat; // npc/room-reacts.js
+  // who comes in: npc/room-help.js. The store has guards of its own
+  control.indoor = () => { const c = cur; if (!live(c) || c.ride) return null; const lv = y => Y.findIndex(q => abs(q - y) < .6);
+    return { kind: 'terminal', where: { type: 'store' }, scene: c.scene, at: { x: c.O.x, y: c.O.y, z: c.O.z, yaw: 0 }, call: c.from, hit: (x, z, y) => !free(c.list, lv(y), x, z), level: (x, z, y) => { const l = lv(y); return l < 0 ? null : Y[l]; },
+      me: () => ({ y: c.y, look: [-sin(ctx.st.camYaw), -cos(ctx.st.camYaw)] }), out: () => { if (cur === c) leave(); } }; };
   Object.defineProperties(control, { indoors: { get: () => !!cur }, focusY: { get: () => 1.5 },
     doing: { get() { const c = cur; if (!c) return null; if (c.photo) return POSE; if (c.cup > 0) return c.seat ? (c.sip < 4.2 ? SIPS : CUPS) : c.sip < 4.2 ? SIP : CUP; return c.seat ? SIT : null; } } });
   const POSE = { do: 'wave', side: 'R' }, CUP = { do: 'cup', side: 'R', over: true }, SIP = { do: 'sip', side: 'R', over: true }, SIT = { sit: .46 }, CUPS = { do: 'cup', side: 'R', sit: .46 }, SIPS = { do: 'sip', side: 'R', sit: .46 };
@@ -215,7 +221,7 @@ export async function create(ctx) {
     if (L === 0 && at(ESC.x0 - 1.4, ESC.z[0]) < 1.8) add(at(ESC.x0 - 1.4, ESC.z[0]), 1.8, '⤴️', '에스컬레이터로 2층 올라가기', () => step(c, 0));
     if (L === 1 && at(ESC.x1 + 1.5, ESC.z[1]) < 1.8) add(at(ESC.x1 + 1.5, ESC.z[1]), 1.8, '⤵️', '에스컬레이터로 1층 내려가기', () => step(c, 1));
     if (L === 4) { const d = cafeDistance(c); if (d < 1.1) add(d, 1.1, '☕', ctx.tr('커피 한 잔 사기 ({n}원)', { n: COFFEE.toLocaleString('en-US') }), () => coffee(c)); if (at(PHOTO.x, PHOTO.z) < 1.7) add(at(PHOTO.x, PHOTO.z), 1.7, '📸', c.xmas ? '크리스마스 마을 앞에서 사진 찍기' : '실내 숲에서 사진 찍기', () => photo(c)); }
-    let b = -1, bd = 1.15; SEATS.forEach((s, i) => { if (s.l === L && !c.taken.has(i)) { const d = at(s.x, s.z); if (d < bd) { bd = d; b = i; } } }); if (b >= 0) add(bd, 1.15, '🪑', '벤치에 앉기', () => sit(c, b));
+    let b = -1, bd = 1.15; SEATS.forEach((s, i) => { if (s.l === L && !c.taken.has(i) && !seatedAt(s.x, s.z)) { const d = at(s.x, s.z); if (d < bd) { bd = d; b = i; } } }); if (b >= 0) add(bd, 1.15, '🪑', '벤치에 앉기', () => sit(c, b));
   }
   // floor plan of the minimap (public/ui/indoor-map.js reads built.ext, walls and solid): the void and round things as strips
   function plans(list, O) {
@@ -242,10 +248,12 @@ export async function create(ctx) {
       if (!B || !here()) return;
       const O = new T.Vector3(o0[0] - 4, g.heightAt(o0[0] - 4, o0[1]), o0[1]), scene = new T.Scene(), list = solids(xmas); scene.background = new T.Color(SKY.noon);
       const hemi = new T.HemisphereLight(0xf4f7ff, 0xcfc4b4, 2.4), sun = new T.DirectionalLight(0xfff4e2, 1.6); sun.position.set(O.x + 12, O.y + 40, O.z + 16); sun.target.position.copy(O); B.solid.position.copy(O); B.glass.position.copy(O); scene.add(hemi, sun, sun.target, B.solid, B.glass);
+      if (!await roomShaders(R, scene, g.camera, { guests: [g.getPerson?.()], quit: () => !here(), name: '더현대 서울' }) || !here()) return;
       const c = cur = { g, s, R, valid, camera: g.camera, B, O, scene, list, xmas, hemi, sun, door, from, level: 0, x: 0, z: D - 2.6, y: 0, yaw: PI, t: 0, snd: 0, cabY: 0, cup: 0, sip: 0, ride: null, seat: null, photo: null, taken: new Set(), crew: [], guests: null, meshes: [], px: 0, pz: 0, back: { camYaw: s.camYaw, camPitch: s.camPitch, camDist: s.camDist, near: g.camera.near }, bg: R.render, rooms: plans(list, O) };
       prepared = null;
       dress(c, g.env?.tod || 'noon'); part(B, 0); place(c); s.camYaw = 0; s.camPitch = .1; s.camDist = 4.2;
       c.home = { active: true, room: c.rooms[0], near: o => { if (cur === c) inner(o); }, exit: stay => { if (cur === c) leave(stay); } }; s.home = c.home; s.seat = control; g.velVec?.set(0, 0, 0);
+      c.company = openPlace({ id: roomId('sight', 'hyundai', O.x, O.z), scene, o: O, at: { x: O.x, z: O.z } });
       const load = npc() || (!/[?&]npc=0(?:&|$)/.test(location.search) && g.ensureNpc?.().catch?.(() => null));
       // 방문이 끝나면 주민 준비나 다음 점검을 기다리지 않고 실내 참조를 놓는다.
       const stopped = new Promise(done => { c.stopGuests = done; });
@@ -269,7 +277,7 @@ export async function create(ctx) {
     cancel();
     const c = cur; if (!c) return;
     const back = stay !== true && live(c), { g, s, R, npc: N } = c;
-    cur = null; c.stopGuests?.(); clearTimeout(c.shutter); clearTimeout(c.flashing);
+    cur = null; c.company?.(); c.stopGuests?.(); clearTimeout(c.shutter); clearTimeout(c.flashing);
     if (c.render && R.render === c.render) R.render = c.draw0;
     if (N && N.guests === c.guests) { N.guests = []; N.guestOnly = false; }
     for (const src of [c.src, c.prev]) try { src?.stop?.(); } catch { /* already silent */ }

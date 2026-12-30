@@ -228,10 +228,24 @@ export function gateFrame(t, g) {
 // ---- taxi routes from each gate round the piers to the terminal's apron exit ----
 function clearLine(plan, a, b, room) {
   const L = hypot(b[0] - a[0], b[1] - a[1]), n = max(1, round(L / 12));
-  for (let i = 0; i <= n; i++) {
+  // A straight band's gap or a disc's distance changes by at most
+  // half the segment length from its midpoint. On an arc only the
+  // radial coordinate has this bound. Keep sampling all close calls.
+  const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, limit = room + L / 2 + 1e-6;
+  for (const z of plan.zones) {
+    if (!z.air) continue;
+    if (z.f?.R) {
+      const t = z.f.from(x, y)[1];
+      if (max(z.t0 - t, t - z.t1) > limit) continue;
+    } else if (gap(z, x, y) > limit) continue;
+    for (let i = 0; i <= n; i++) {
+      if (gap(z, a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) < room) return false;
+    }
+  }
+  const q = plan.keep;
+  if (q) for (let i = 1; i <= n; i++) {
     const d = a[0] + (b[0] - a[0]) * i / n, k = a[1] + (b[1] - a[1]) * i / n;
-    for (const z of plan.zones) if (z.air && gap(z, d, k) < room) return false;
-    const q = plan.keep; if (i && q && d > q[0] && d < q[2] && k > q[1] && k < q[3]) return false;
+    if (d > q[0] && d < q[2] && k > q[1] && k < q[3]) return false;
   }
   return true;
 }

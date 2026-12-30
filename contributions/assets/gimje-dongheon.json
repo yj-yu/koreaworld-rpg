@@ -1,0 +1,19 @@
+{
+  "id": "gimje-dongheon",
+  "kind": "landmark",
+  "name": "Magistrate Hall of Gimje (김제동헌)",
+  "files": [
+    "models/heroes/gimje-dongheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.882012,
+    35.800824
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0000600000000-35. Documented there and shown: a hall first built in 1667, 7 by 4 bays, hip and gable roof, the same doors on all four sides, entrances in the middle bay of the front and at the left of the rear. Read by eye from the official photographs: dark unpainted timber, lattice leaves in three rows of panes, the white apron with an air hole in every bay, long yellowish stones of the terrace in courses, steps at the front and the right end, a blue notice, a tiled wall behind. Estimated: bay widths (fitted to the mapped outline of 21.5 by 13 m), heights, which side is the front of the mapped outline (the south side), the steps at the middle door, rear and left side, course of the wall and trees. Left out: the wooden floor and the heated rooms behind the closed doors."
+}

@@ -50,23 +50,62 @@ export function signQuads(list, ox = 0, oz = 0) {
 // subway.js replaces these marker colours in its shader: the band in the colour of the line, and the lamp strip. Here they are plain
 // parts: brushed metal (the line colour is not in the data) and a pale lamp cover.
 const PLAIN = { 0xff00ff: 0x8b9499, 0x00ff00: 0xe6e2d2 };
+// The file is in city order, with the mall exits appended. Index runs
+// rather than regrouping entries: order also decides ties at the stairs.
+function exitRuns(data) {
+  const runs = [];
+  let run;
+  for (let i = 0; i < data.e.length; i++) {
+    const e = data.e[i], city = data.s[e[0]]?.[4], x = e[1], z = e[2];
+    if (!run || run.city !== city) {
+      run = { city, begin: i, end: i, left: x, right: x, top: z, bottom: z };
+      runs.push(run);
+    }
+    run.end = i + 1;
+    run.left = Math.min(run.left, x - R);
+    run.right = Math.max(run.right, x + R);
+    run.top = Math.min(run.top, z - R);
+    run.bottom = Math.max(run.bottom, z + R);
+  }
+  return runs;
+}
+
 export function createMetroEntrances({ THREE }, scene, heightAt) {
-  let D = null, G = null, can = null, gl = null, key = '', dead = 0, lp = null, sg = null;
+  let D = null, runs, G = null, can = null, gl = null, key = '', dead = 0, lp = null, sg = null;
   const base = new URL('.', import.meta.url).href;
   // [BLDG-B] + the underground mall exits of mall-exits.json (scripts/bake-mall-exits.mjs, ESTIMATED; station -1, no number plate),
   //   the same canopy and stair mouth, so the citizens come up and go down there too; without the file, the station exits only
   Promise.all([fetch(base + 'regional-metro.json').then(r => r.json()), fetch(new URL('data/subway-meta.json', document.baseURI)).then(r => r.json()), fetch(base + 'mall-exits.json').then(r => (r.ok ? r.json() : null), () => null)])
-    .then(([d, m, ml]) => { if (dead) return; D = ml?.e?.length ? { ...d, e: [...d.e, ...ml.e] } : d; G = m.geo; scene.userData.metroData = d; if (lp) api.update(lp[0], lp[1]); }, e => console.warn('[metro-entrances] off', e.message));
+    .then(([d, m, ml]) => { if (dead) return; D = ml?.e?.length ? { ...d, e: [...d.e, ...ml.e] } : d; runs = exitRuns(D); G = m.geo; scene.userData.metroData = d; if (lp) api.update(lp[0], lp[1]); }, e => console.warn('[metro-entrances] off', e.message));
   // boxes [w, h, d, x, y, z, hex, rx, ry, rz] merged into one vertex-coloured geometry (subway.js mBoxes without the addons import)
   const boxes = specs => {
-    const P = [], N = [], C = [], c = new THREE.Color();
+    // Each box shares the same faces. Keep Float32 rounding per transform.
+    const box = new THREE.BoxGeometry().toNonIndexed();
+    const unit = box.attributes.position.array.slice(), normals = box.attributes.normal.array.slice();
+    const P = new Float32Array(specs.length * unit.length), N = new Float32Array(P.length);
+    const C = new Float32Array(P.length), c = new THREE.Color();
+    let offset = 0;
     for (const [w, h, d, x, y, z, hex, rx, ry, rz] of specs) {
-      const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz); g.translate(x, y, z);
-      c.setHex(PLAIN[hex] ?? hex ?? 0xffffff); const n = g.attributes.position.count;
-      P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < n; i++) C.push(c.r, c.g, c.b); g.dispose();
+      const pos = box.attributes.position.array;
+      box.attributes.normal.array.set(normals);
+      c.setHex(PLAIN[hex] ?? hex ?? 0xffffff);
+      for (let i = 0; i < unit.length; i += 3) {
+        pos[i] = unit[i] * w; pos[i + 1] = unit[i + 1] * h; pos[i + 2] = unit[i + 2] * d;
+        c.toArray(C, offset + i);
+      }
+      if (rx) box.rotateX(rx);
+      if (ry) box.rotateY(ry);
+      if (rz) box.rotateZ(rz);
+      box.translate(x, y, z);
+      P.set(pos, offset);
+      N.set(box.attributes.normal.array, offset);
+      offset += unit.length;
     }
+    box.dispose();
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(C, 3));
     g.computeBoundingSphere(); return g;
   };
   const build = n => {
@@ -98,7 +137,16 @@ export function createMetroEntrances({ THREE }, scene, heightAt) {
       lp = [px, pz]; if (!D || dead) return;
       const k = Math.round(px / 300) + ',' + Math.round(pz / 300); if (k === key) return; key = k;
       const sel = [];
-      for (const e of D.e) if ((e[1] - px) ** 2 + (e[2] - pz) ** 2 < R * R) sel.push(e);
+      for (const run of runs) {
+        if (px < run.left || px > run.right || pz < run.top || pz > run.bottom) continue;
+        for (let i = run.begin; i < run.end; i++) {
+          const e = D.e[i];
+          if ((e[1] - px) ** 2 + (e[2] - pz) ** 2 < R * R) sel.push(e);
+        }
+      }
+      // Keep the station list for travel. Only the first departure from
+      // a populated cell needs to clear the previous meshes and mouths.
+      if (!sel.length && can?.count === 0) return;
       if (!can) build(Math.max(64, sel.length));
       if (sel.length > can.instanceMatrix.count) sel.length = can.instanceMatrix.count;
       const mx = [];

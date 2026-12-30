@@ -1,6 +1,7 @@
 // Original tram models. Red and ivory articulated cars in Pyongyang,
-// short cream/red and green cars from the station photographs. Approximate
+// single cars in cream and red or white and teal. Approximate
 // dimensions. Local +X is forward. Z is positive on the door side.
+import { chongjinCar } from './chongjin-car.mjs';
 import { writeFileSync } from 'node:fs';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { unpackCars } from '../../public/app-ext/north-world.js';
@@ -9,7 +10,7 @@ import { detailPlanes, packModels, PI, sin, cos } from './model-kit.mjs';
 const fine=process.argv.includes('--detail');
 
 const cream=0xf2eadd, black=0x212933;
-const green=0x518567, silver=0xbec4c0, dark=0x36424b, sides=[-1,1];
+const silver=0xbec4c0, dark=0x36424b, sides=[-1,1];
 
 function wheel(m,x,side){
   const z=side*.81;
@@ -296,7 +297,7 @@ function longCar(m,dir){
 // Rounded short cars. A continuous side in three courses prevents the
 // cream panel from quantising to the same plane as the coloured band.
 function single(m,body){
-  const c=5.94,h=3.1,red=body!==green;
+  const c=5.94,h=3.1;
   m.box(0,0,13.06,1.22,.38,.71,dark);
   bodywork(m,-c,c,1.21,.54,.87,1.65,h,body,[-5.28,0,5.28].map(x=>[x-.62,x+.62]));
   m.box(0,0,11.88,2.29,h,h+.12,0xd0cfc5);
@@ -314,7 +315,7 @@ function single(m,body){
     for(let i=0;i<9;i++){
       const x=(i-4)*1.32;
       if(s>0&&(i===0||i===4||i===8)){
-        if(m.near&&red)entrance(m,x-.62,x+.62,1.26,4);
+        if(m.near)entrance(m,x-.62,x+.62,1.26,4);
         else side(x-.62,x+.62,.36,2.8,0xffffff,9,1.26);
         m.box(x,1.14,1.25,.29,.3,.36,dark);
         if(m.near)side(x-.65,x+.65,.32,.36,silver,0,1.31);
@@ -324,7 +325,7 @@ function single(m,body){
         pane(m,s,x-.6,x+.6,1.73,2.77,1.26);
       }
     }
-    if(red)side(2.24,3.04,1.06,1.44,0xffffff,14);
+    side(2.24,3.04,1.06,1.44,0xffffff,14);
     m.box(0,s*1.2,11.9,.073,2.96,3.03,silver);
     const x=3.98*s;
     m.box(x,0,2.08,1.54,.32,.57,black);
@@ -355,7 +356,7 @@ function single(m,body){
       m.face(pt(1,y),pt(-1,y),pt(-1,t),pt(1,t),0xffffff,cell);
     };
     front(.86,2.8,3.08,6.94,4);
-    if(red)front(.68,1.15,1.46,6.93,14);
+    front(.68,1.15,1.46,6.93,14);
     if(m.near){
       // Full-width rubbing strip and roof lamp follow the rounded end.
       for(let i=0;i<shape.length-1;i++){
@@ -553,7 +554,7 @@ const recipes={
   middle:m=>longCar(m,0),
   rear:m=>{longCar(m,-1);pickup(m,-.78,3.31,true);},
   cream:m=>single(m,0xb8242b),
-  green:m=>single(m,green),
+  green:m=>chongjinCar(m,fine,wheel,entrance),
 };
 const source=inflateRawSync(packModels(Object.keys(recipes).map(key=>({key,city:'KP'})),recipes));
 const start=4+source.readUInt32LE();

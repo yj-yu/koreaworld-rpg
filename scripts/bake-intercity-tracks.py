@@ -3,6 +3,7 @@ Run from the repository root with Node and Python 3.10 or later.
 See docs/metro-platforms/intercity.md for the approximations used here.
 """
 
+import argparse
 import math
 import glob
 import json
@@ -10,6 +11,14 @@ import heapq
 import collections
 import subprocess
 from pathlib import Path
+
+parser = argparse.ArgumentParser()
+parser.add_argument(
+    "--check-seoul-yard", action="store_true",
+    help="check the Seoul tile without routing or writing files",
+)
+check_yard = parser.parse_args().check_seoul_yard
+
 # Read the very same pin IDs, service order and projection as the client.
 
 net = json.loads(
@@ -29,16 +38,34 @@ console.log(JSON.stringify(railNetwork(origin)));
 )
 stations = {s["id"]: (round(s["x"]), round(s["z"])) for s in net["stations"]}
 # Deltas are decimetres. Bin the class 0 mainline samples in 65 m squares.
+# fit-seoul-station-yard.mjs adds the individual platform tracks under
+# the halls. They stay in the scene. Feeding those detail rails back into
+# the 65 m routing grid replaces the through line to Yongsan. Match the
+# entire plan in decimetres so adjacent mainline tracks are kept.
+yard = json.loads(Path("data/transit/seoul-station-yard.json").read_text())
+yard_tracks = {
+    tuple(v - prev for v, prev in zip(xz, [0, 0] + xz[:-2]))
+    for xz in yard["tracks"]
+}
+
 grid = {}
-for file in sorted(
+seoul_tile = Path("public/rail/s_-1_0.json")
+removed = []
+files = [seoul_tile] if check_yard else sorted(
     glob.glob("public/korea/rw_*.json") + glob.glob("public/rail/s*.json")
-):
-    tracks = json.loads(Path(file).read_text())["t"]
+)
+for file in map(Path, files):
+    tracks = json.loads(file.read_text())["t"]
     if isinstance(tracks, dict):
         tracks = sum(tracks.values(), [])
     for cls, pts in tracks:
         if cls != 0:
             continue
+        if file == seoul_tile:
+            plan = tuple(v for i, v in enumerate(pts) if i % 3 != 2)
+            if plan in yard_tracks:
+                removed.append(plan)
+                continue
         x = z = s = 0
         for k in range(0, len(pts), 3):
             x += pts[k]
@@ -49,6 +76,17 @@ for file in sorted(
                 round(z / 10),
                 2 if s & 1 else 1,
             )
+if check_yard:
+    if not yard_tracks or collections.Counter(removed) != collections.Counter(yard_tracks):
+        raise SystemExit("Seoul yard tracks do not match the fitted tile")
+    # Through-line samples for 0-30, 0-1 and 0-39 before route smoothing.
+    for x, z in [(-558, 1395), (-575, 1460), (-574, 1592)]:
+        cell = (round(x / 65), round(z / 65))
+        if grid.get(cell) != (x, z, 1):
+            raise SystemExit(f"Seoul main line at {cell}: {grid.get(cell)}")
+    print(f"Seoul main line retained, excluded {len(removed)} yard tracks")
+    raise SystemExit(0)
+
 nodes = list(grid.values())
 print("nodes", len(nodes), flush=True)
 cells = collections.defaultdict(list)

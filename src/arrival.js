@@ -1,3 +1,17 @@
+// Repeat this after loading the destination's walls. A map pin can be
+// inside the building and the nearest safe exit can be on a different level.
+export function settleArrival(coll, p, groundAt) {
+  coll.push(p, .4, groundAt(p.x, p.z) + .5);
+  p.y = groundAt(p.x, p.z);
+}
+
+// Map arrivals on foot start at the street or its walkable deck. An open
+// portico above head height is still a roof when descending from the sky.
+export function arrivalLevels(coll, p, groundAt) {
+  const floor = groundAt(p.x, p.z);
+  return [floor, coll.roofAt(p.x, p.z, Infinity, .6, floor + 1.8)];
+}
+
 // Can someone standing at p walk away on foot? A courtyard closed by the buildings around it has no way out,
 // so an arrival there would leave the player walking on the spot. Tries a 40 cm grid with the same push as walking,
 // going outwards first, until one cell is `far` metres away.

@@ -60,7 +60,8 @@ for (const codes of [[1], [128, 128, 128, 128, 128, 0], [8, 2, 0], [8, 0, 0], [8
 }
 assert.deepEqual(decodeTile(asBuffer(compact([6, 0, 1]))).recs[0].ug, [1]);
 
-const saved = { fetch: globalThis.fetch, setInterval: globalThis.setInterval };
+const saved = { fetch: globalThis.fetch, setInterval: globalThis.setInterval,
+  setTimeout: globalThis.setTimeout, WebSocket: globalThis.WebSocket };
 const ok = data => ({ ok: true, arrayBuffer: async () => data });
 let poll, hour = 10, x = -2500, feed;
 const open = pack => start({ pack, staticBase: '/demo', getPlayerXZ: () => [x, 5500], nowMs: () => hour * 90000 });
@@ -120,6 +121,69 @@ try {
   for (let i = 0; i < 16; i++) { await settle(); poll(); }
   assert.equal(requests, 4, 'limited retries for a persistent outage');
   feed.stop();
+
+  // The PC offline policy rejects every attempt to reconnect. Retrying a socket
+  // must not reset the local file budget or repeatedly replace the neighborhood.
+  let retry;
+  globalThis.WebSocket = class { constructor() { throw Error('offline'); } };
+  globalThis.setTimeout = (f, ms) => { if (ms < 8000) retry = f; return 1; };
+  requests = 0;
+  feed = start({ wsUrl: 'ws://127.0.0.1:8765/ws', pack: true, staticBase: '/demo',
+    reconnectBaseMs: 100, reconnectMaxMs: 500, getPlayerXZ: () => [x, 5500], nowMs: () => hour * 90000 });
+  await settle();
+  for (let i = 0; i < 12; i++) { retry(); await settle(); poll(); await settle(); }
+  assert.equal(requests, 4, 'socket attempts must not restart static retries');
+  globalThis.fetch = async () => ok(pack(11, [tile(-3, 11)]));
+  hour++;
+  poll();
+  await settle();
+  assert.equal(feed.status().tiles, 1, 'the next local hour still loads');
+  retry();
+  assert.equal(feed.status().tiles, 1, 'keep citizens visible while reconnecting');
+  feed.stop();
+  hour = 10;
+  // A server at capacity can open the WebSocket, then close it before
+  // admitting us. Keep the local outing and backoff through that window.
+  let socket;
+  globalThis.WebSocket = class {
+    constructor() { socket = this; this.readyState = 0; }
+    send(s) { this.requested = JSON.parse(s).sub; }
+    close() {}
+  };
+  requests = 0;
+  globalThis.fetch = async () => { requests++; return ok(morning); };
+  feed = start({ wsUrl: 'ws://127.0.0.1:8765/ws', pack: true, staticBase: '/demo',
+    reconnectBaseMs: 100, reconnectMaxMs: 500, getPlayerXZ: () => [x, 5500], nowMs: () => hour * 90000 });
+  for (let i = 1; i <= 12; i++) {
+    socket.readyState = 1;
+    socket.onopen();
+    assert.ok(socket.requested.includes('-3_5'));
+    if (i > 1) assert.equal(feed.status().tiles, 2, 'no blank neighborhood while awaiting admission');
+    socket.readyState = 3;
+    socket.onclose({ code: 1013, reason: 'server full' });
+    await settle();
+    assert.equal(feed.status().retries, i, 'a rejected open must keep backing off');
+    assert.equal(feed.status().tiles, 2);
+    retry();
+  }
+  assert.equal(requests, 1);
+  socket.readyState = 1;
+  socket.onopen();
+  x = 8500;
+  poll();
+  await settle();
+  assert.ok(socket.requested.includes('8_5'), 'follow the player while admission is pending');
+  assert.equal(requests, 1);
+  socket.onmessage({ data: asBuffer(tile(8, 11)) });
+  assert.equal(feed.status().lastSnapMs, 11 * 3600000, 'publish the first valid live tile');
+  assert.equal(feed.status().tiles, 1);
+  socket.readyState = 3;
+  socket.onclose();
+  assert.equal(feed.status().retries, 1, 'after a real admission restart backoff');
+  feed.stop();
+  x = -2500;
+  globalThis.setTimeout = saved.setTimeout;
+  globalThis.WebSocket = saved.WebSocket;
 
   requests = 0;
   let busy = true;

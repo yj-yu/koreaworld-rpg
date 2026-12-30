@@ -19,13 +19,35 @@ for (const row of landmarks) {
   byTile.get(key).push(row);
 }
 
+// The model belongs to its centre tile, but its entrance can be on the
+// other side of a seam. Read that surface at the same level of detail.
+// Use the plain reader for neighbours so their own entrances cannot
+// start another load. Keep only heights, never a second set of instances.
+export async function landmarkTerrain(tx,tz,read) {
+  const tile=await read(tx,tz);
+  const rows=byTile.get(tx+'_'+tz);
+  if (!rows) return tile;
+  const surfaces=new Map(),heights=new Map();
+  for (const row of rows) {
+    if (row.fixed || !row.groundOffset) continue;
+    const [dx,dz]=row.groundOffset;
+    const a=Math.floor((row.x+dx)/size),b=Math.floor((row.z+dz)/size);
+    if (a===tx && b===tz) continue;
+    const key=a+'_'+b;
+    if (!surfaces.has(key)) surfaces.set(key,surfaceAt(await read(a,b)));
+    heights.set(row.id,approachHeight(row,surfaces.get(key)));
+  }
+  return heights.size ? {...tile,entranceHeights:heights} : tile;
+}
+
 export function placements(tx,tz,terrain) {
   const rows = byTile.get(tx+'_'+tz);
   if (!rows) return [];
   const sample = surfaceAt(terrain);
   return rows.map(row => {
     const { id,asset,x,z,ry,yOff,scale,approxPosition,approxDims,approxFacade } = row;
-    const live = row.fixed ? null : approachHeight(row,sample);
+    const live = row.fixed ? null : terrain.entranceHeights?.has(id)
+      ? terrain.entranceHeights.get(id) : approachHeight(row,sample);
     const height = (live ?? row.y) + yOff;
     if (!Number.isFinite(height)) throw Error('Missing ground for ' + id);
     return { id,asset, light:row.light, location:[(tz*size-z)*100,(x-tx*size)*100,height*100],

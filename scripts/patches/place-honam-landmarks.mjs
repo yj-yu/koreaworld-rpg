@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { iccWalk } from '../lib/jeju-icc-porch.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const box = (x, z, top) => [[-x, x, -z, z, top]];
@@ -126,6 +127,9 @@ export function buildHonamPatch(placements = HONAM_PLACEMENTS, overrides = HONAM
     if (!m || !h) throw new Error('Override for a landmark that is not placed: ' + id);
     const was = h.name;
     patch(m, meta);
+    // The override places the eight original masses. Restore the open east
+    // approach from the same plan the ICC model uses, including its ramp.
+    if (id === 'civic-jeju-icc') Object.assign(m, iccWalk(m));
     patch(h, hero);
     if (demY != null) world.landmarkDemY[id] = demY;
     // The clearing for street trees follows a landmark that moved or grew.
@@ -141,7 +145,7 @@ export function buildHonamPatch(placements = HONAM_PLACEMENTS, overrides = HONAM
     });
   }
   return {
-    'public/data/world-static.json': text(world, 2, '\n'),
+    'public/data/world-static.json': text(world, undefined, '\n'),
     'public/data/landmarks-meta.json': text(catalog, undefined, ''),
     'public/data/landmark-tree-clear.json': text(trees, 2, fs.readFileSync(path.join(ROOT, 'public/data/landmark-tree-clear.json'), 'utf8').endsWith('\n') ? '\n' : ''),
     'public/i18n/en.json': text(en, 2, '\n'),

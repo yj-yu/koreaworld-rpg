@@ -7,10 +7,11 @@
 //   hide: low houses inside a named estate of the open map whose towers were
 //         mostly absent, and houses or slivers of a wall that overlap an absent tower
 //   add:  the outline, height and kind of the absent towers
+//   lots: the whole ground of an estate, where its alleys have gone with the cars parked in them
 // A low shop or hall that really stands in such an estate goes too, because
 // the old data cannot tell it from a cleared house.
 // The stairs, gates, bins and hydrants baked onto those houses, or standing
-// where a tower goes, leave with them.
+// where a tower goes, leave with them, and so do cars parked there.
 //
 //   node scripts/clear-old-estates.mjs [--check]
 //   node scripts/add-seoul-gap-buildings.mjs --towers=scripts/lib/seoul-new-estates.json
@@ -22,7 +23,7 @@ import { isHiddenFootprint } from './lib/carriageway-buildings.mjs';
 import { hideBuildings } from './lib/hide-buildings.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks');
-const { hide, add } = JSON.parse(readFileSync(path.join(ROOT, 'scripts/lib/seoul-new-estates.json')));
+const { hide, add, lots: grounds = {} } = JSON.parse(readFileSync(path.join(ROOT, 'scripts/lib/seoul-new-estates.json')));
 const manTxt = readFileSync(path.join(DIR, 'manifest.json'), 'utf8'), manifest = JSON.parse(manTxt);
 const chunks = new Map(), targets = [];
 for (const [ck, meta] of Object.entries(manifest.chunks)) {
@@ -112,5 +113,20 @@ for (const site of sites) for (const [kind, list] of Object.entries(site)) {
 if (props) writeFileSync(COMMUNITY, JSON.stringify(sites) + (text.endsWith('\n') ? '\n' : ''));
 console.log(`[clear-old-estates] ${props} neighbourhood props left`);
 console.log(`[clear-old-estates] ${fittings} fittings left with the houses`);
+// Cars parked along a cleared alley, where a tower of the same chunk goes (tiles of 2 km, places in steps of 0.05 m, scripts/bake-alley-parking.mjs)
+const lots = new Map(), PARK = path.join(ROOT, 'public/data/parking');
+for (const ck of new Set(targets.map(t => t.ck))) { for (const [, , , P] of add[ck] || []) put(lots, P); for (const P of grounds[ck] || []) put(lots, P); }
+let cars = 0;
+for (const f of readdirSync(PARK)) {
+  const m = f.match(/^p_(-?\d+)_(-?\d+)\.bin$/), b = m && readFileSync(path.join(PARK, f));
+  if (!b || b.length < 8 || b.readUInt32LE(0) !== 0x4b504c41) continue;
+  const rest = [];
+  for (let o = 8; o < b.length; o += 6) if (reach(lots, +m[1] * 2000 + b.readUInt16LE(o) * .05, +m[2] * 2000 + b.readUInt16LE(o + 2) * .05) > 2.7) rest.push(b.subarray(o, o + 6));
+  const less = (b.length - 8) / 6 - rest.length;
+  if (!less) continue;
+  const head = Buffer.from(b.subarray(0, 8)); head.writeUInt32LE(rest.length, 4);
+  writeFileSync(path.join(PARK, f), Buffer.concat([head, ...rest])); cars += less;
+}
+console.log(`[clear-old-estates] ${cars} parked cars left`);
 
 hideBuildings({ ROOT, manifest, manTxt, chunks, targets, tag: 'clear-old-estates' });

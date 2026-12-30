@@ -76,7 +76,7 @@ const {
       parentNode: null,
       _html: '',
       get innerHTML() { return this._html; },
-      set innerHTML(v) { this._html = v; },
+      set innerHTML(v) { this._html = v; this.paints = (this.paints || 0) + 1; },
       focus() {},
       select() {},
       closest(sel) {
@@ -161,6 +161,44 @@ const {
     // Match the English name and romanized district in either order, even
     // when the nationwide directory arrives after the first query.
     const names = async q => (await mgr.suggest(q)).map(row => row[0]);
+    // Search aliases must select the existing public door, not an apron,
+    // a runway, or the other terminal at Gimhae.
+    const { airports } = await import('../public/airports/layout.js');
+    for (const field of airports) {
+      const terminals = field.terminals.filter(t => !t.big);
+      if (!terminals.length) continue;
+      const rows = await mgr.suggest(field.name.replace('국제','') + '터미널');
+      for (const t of terminals) {
+        const row = rows.find(r => r[0] === field.name + ' 여객청사 ' + t.label);
+        assert.ok(row, field.code + ' ' + t.label);
+        assert.deepEqual(row.slice(3,5), t.entry);
+        assert.deepEqual(row[6], [t.ry,-.07]);
+      }
+    }
+    for (const q of ['김해공항 국내선', '김해국제공항국내선터미널', '김해공항 국내선청사', 'PUS DOM',
+      'Gimhae Domestic Terminal', 'PUS domestic terminal']) {
+      assert.deepEqual(await names(q), ['김해국제공항 여객청사 DOM'], q);
+    }
+    const gimhae = airports.find(a => a.code === 'PUS');
+    const intl = gimhae.terminals.find(t => t.label === 'PUS');
+    for (const q of ['김해공항 국제선', '김해국제공항국제선터미널', '김해공항 국제선청사',
+      'Gimhae International Terminal', 'PUS international terminal', 'PUS INTL']) {
+      const rows = await mgr.suggest(q);
+      assert.deepEqual(rows.map(r => r[0]), ['김해국제공항 여객청사 PUS'], q);
+      assert.deepEqual(rows[0].slice(3, 5), intl.entry);
+      assert.deepEqual(rows[0][6], [intl.ry, -.07]);
+    }
+    // Explicit challenge terms work from Seoul without replacing ordinary places.
+    assert.equal((await names('명산 가야산'))[0], '가야산 칠불봉');
+    assert.equal((await names('summit Gayasan'))[0], '가야산 칠불봉');
+    assert(!(await names('summit Hallasan')).includes('가야산 칠불봉'));
+    assert.equal(teleports.length, 0);
+    const yeosu = ['순천만 자연생태관', '순천만 국가정원 동문광장', '순천만국가정원 꿈의다리'];
+    assert.deepEqual(await names('RSU 여행'), yeosu);
+    assert.deepEqual(await names('여수공항 여행'), yeosu);
+    assert.deepEqual(await names('Yeosu Airport trip'), yeosu);
+    assert.deepEqual(await names(' rsu  TRIP '), yeosu);
+    assert.equal(teleports.length, 0, 'previewing a regional trail does not move the player');
     assert.deepEqual(await names('Busan Beach'), []);
     map.pool.push(
       { n: '해운대해수욕장', s: '부산광역시', en: 'Haeundae Beach', c: 'p', x: 320000, z: 120000 },
@@ -381,6 +419,26 @@ const {
     await new Promise(done=>setTimeout(done,0));
     assert.equal(slot.children[0]?.tagName,'DETAILS');
     delete streamer.korea;
+
+    // Search suggestions should carry actual coordinates through the
+    // manager even when the facility type is not a literal name match.
+    const previousFetch = globalThis.fetch;
+    const previousPos = { ...st.pos };
+    try {
+      Object.assign(st.pos, { x: 148542, z: 20732 });
+      globalThis.fetch = async (url, ...args) => {
+        if (!String(url).includes('/data/civic-kr/')) return previousFetch(url, ...args);
+        return new Response(readFileSync(url));
+      };
+      for (const q of ['소방서', 'fire station nearby']) {
+        const hit = (await mgr.suggest(q)).find(r => r[0] === '소방기관');
+        assert.deepEqual(hit?.slice(0, 5), ['소방기관', '지도상 추정 위치', 'p', 149466, 20732]);
+      }
+      assert.ok(!(await names('광화문')).includes('소방기관'));
+    } finally {
+      Object.assign(st.pos, previousPos);
+      globalThis.fetch = previousFetch;
+    }
     inp.value='';
     inp.oninput();
     assert.ok(!ls.innerHTML.includes('data-tour=gallery'));
@@ -563,6 +621,130 @@ const {
     assert.deepEqual(pinHistory[1], ['Map pin', '', 'p', 31, -91, '최근']);
     assert.equal(pinHistory.filter(row => row[0] === 'Map pin').length, 1);
     assert.equal(teleports.length, visits, 'recording a map click must not travel twice');
+    // A broken record must not hide valid destinations or block the next save.
+    store.sw_test_recent = JSON.stringify([null, ['Bad pin', '', 'p', null, 42], pinHistory[1]]);
+    mgr.openModal('');
+    assert.ok(ls.innerHTML.includes('Map pin'));
+    assert.ok(!ls.innerHTML.includes('Bad pin'));
+    mgr.rememberPoint(2, 3, 'Another pin');
+    assert.deepEqual(JSON.parse(store.sw_test_recent).slice(1), [pinHistory[1]]);
+    store.sw_test_recent = '{}';
+    mgr.rememberPoint(4, 5, 'Recovered');
+    assert.deepEqual(JSON.parse(store.sw_test_recent), [['Recovered', '', 'p', 4, 5, '최근']]);
+    store.sw_test_recent = JSON.stringify(pinHistory);
+    // The same itinerary must stay local even if typed on a filtered tab.
+    mgr.openModal('');
+    const station = makeEl('button');
+    station.dataset.t = 's';
+    rt.onclick({ target: station });
+    let directoryRequests = 0;
+    map.destinations = () => { directoryRequests++; };
+    inp.value = 'rsu trip';
+    inp.oninput();
+    assert.ok(!ls.innerHTML.includes(yeosu[0]));
+    // Reopening alone must not undo a deliberate station filter.
+    mgr.close();
+    mgr.openModal();
+    assert.equal(station.className, 'on');
+    assert.ok(!ls.innerHTML.includes(yeosu[0]));
+    inp.value = 'RSU 여행';
+    inp.oninput();
+    assert.equal(t0.className, 'on');
+    for (const label of yeosu) assert.ok(ls.innerHTML.includes(label));
+    // Switching back to stations explicitly still filters the same trip.
+    rt.onclick({ target: station });
+    assert.ok(!ls.innerHTML.includes(yeosu[0]));
+    mgr.close();
+    mgr.openModal();
+    inp.value = 'Yeosu Airport trip';
+    inp.oninput({inputType:'insertFromPaste'});
+    assert.equal(t0.className, 'on');
+    for (const label of yeosu) assert.ok(ls.innerHTML.includes(label));
+    assert.equal(teleports.length, visits);
+    await mgr.teleportByInput('RSU 여행');
+    assert.equal(teleports.at(-1).label, yeosu[0]);
+    await mgr.teleportByInput('여수 공항 여행');
+    assert.equal(teleports.at(-1).label, yeosu[0]);
+    assert.equal(directoryRequests, 0);
+    delete map.destinations;
+    // A late rural scan must not replace the current view, including an
+    // identical query reopened before its previous reads have finished.
+    for (const action of ['clear', 'close', 'regional', 'airport', 'alias']) {
+      st.pos.x += 8000;
+      let finish, reads = 0;
+      const wait = new Promise(resolve => { finish = resolve; });
+      streamer.korea = { searchShops() { reads++; return wait; } };
+      mgr.openModal('약국');
+      await tick();
+      assert.equal(reads, 9);
+      if (action === 'regional') {
+        const button = makeEl('button');
+        button.dataset.region = 'menu';
+        await rt.onclick({ target: button });
+      } else if (action === 'close') {
+        mgr.close();
+        mgr.openModal('');
+      } else {
+        inp.value = { clear: '', airport: 'rsu trip', alias: 'pharmacy' }[action];
+        inp.oninput();
+      }
+      const paints = ls.paints;
+      finish([]);
+      await tick();
+      if (action === 'alias') {
+        assert.equal(ls.paints, paints + 1, 'only the latest spelling redraws');
+        assert.ok(reads > 9);
+      } else {
+        assert.equal(ls.paints, paints, action + ': no stale redraw');
+        assert.equal(reads, 9, action + ': no next batch');
+        mgr.openModal('광화문');
+        await tick();
+        assert.equal(reads, 9, 'reuse the warm neighbourhood');
+        const prior = ls.paints;
+        inp.value = '광화문광장';
+        inp.oninput();
+        await tick();
+        assert.equal(ls.paints, prior + 1, 'a warm text edit paints only once');
+      }
+      mgr.close();
+    }
+    delete streamer.korea;
+
+    // Let init() import the same journey rows as the browser. No preloaded
+    // catalogue: a direct query must wait for the first asynchronous import.
+    document.baseURI = new URL('../public/', import.meta.url).href;
+    const meals = createSearchManager({
+      manifest, st, bridges: [], map: { pool: [] }, onToast() {},
+      teleport: async (x, z, label, a, o, options) => { teleports.push({ x, z, label, options }); },
+    });
+    const { regionalMeals, tourMeals } = await import('../public/journey/food-data.js');
+    for (const [, market, la, lo, dish] of regionalMeals()) {
+      const result = await meals.teleportByInput(dish);
+      assert.ok(result.ok, dish);
+      const dest = teleports.at(-1);
+      assert.equal(dest.label, dish);
+      assert.ok(dest.options.search);
+      assert.deepEqual([dest.x, dest.z], [(lo - lon) * kx, (lat - la) * kz], market);
+    }
+    // A dish can have two tasting stops in different counties. Search
+    // with the market to select the second one, without moving the first.
+    for (const [, market, la, lo, dish] of tourMeals([])) {
+      const result = await meals.teleportByInput(dish + ' ' + market);
+      assert.ok(result.ok, dish);
+      const dest = teleports.at(-1);
+      assert.equal(dest.label, dish);
+      assert.deepEqual([dest.x, dest.z], [(lo - lon) * kx, (lat - la) * kz], market);
+    }
+    const previousWindow = globalThis.window;
+    try {
+      globalThis.window = { __i18n: { en: text => en[text] } };
+      const result = await meals.teleportByInput('Hallabong juice');
+      assert.ok(result.ok);
+      assert.equal(teleports.at(-1).label, '한라봉주스');
+    } finally {
+      if (previousWindow === undefined) delete globalThis.window;
+      else globalThis.window = previousWindow;
+    }
     console.log('[PASS] Walking photo spots, crossing cancellation and recent views');
     console.log('[PASS] Empty input, Korean composition, preview, picker, travel and recents');
 

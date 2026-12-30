@@ -51,6 +51,20 @@ export const GOODS = {
     const F = [c || '#e58aa0', '#f6e7d4', '#d9667f', '#f3c9b4']; for (let i = 0; i < 13; i++) { const a = i * 2.4, r = .024 * Math.sqrt(i); B.ink(F[i % 4], CLOTH).ball([cos(a) * r, .204 - r * r * 4, sin(a) * r], [.021, .018, .021], 9); }
   }],
   'flower-pot': ['cup', (B, c) => { B.ink('#b4683f', PAPER).lathe([[0, -.055], [.034, -.055], [.046, .020], [.050, .020], [.050, .034], [.044, .034], [.042, .022], [0, .022]], 20).ink('#4c7f45', PAPER); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = .018 + .004 * i; B.ball([cos(a) * r, .055 + .010 * (i % 3), sin(a) * r], [.020, .010, .020], 7); } B.ink(c || '#e6b73a', CLOTH); for (let i = 0; i < 5; i++) { const a = i * 1.26; B.ball([cos(a) * .028, .090, sin(a) * .028], .013, 8); } }],
+  // rental skis held upright with the soles together, and a snowboard on its tail: 1.60 m and 1.50 m, held at 0.95 m
+  skis: ['cup', (B, c) => {
+    const L = 1.60, y0 = -.93, wide = v => .036 + .010 * (2 * abs(v - .5)) ** 2, bend = v => .016 + .055 * max(0, v - .88) ** 1.6 * 16 + .004 * (1 - (2 * v - 1) ** 2);
+    for (const s of [1, -1]) {
+      for (const [k, col] of [[0, '#22252a'], [1, c || '#c8352c']]) B.ink(col, GLOSS).sheet(4, 16, (u, v) => { const w = wide(v) * (v > .95 ? Math.sqrt(max(0, 1 - ((v - .95) / .05) ** 2)) : 1); return [s * (bend(v) - .006 + k * .011), y0 + L * v, (u - .5) * 2 * w]; }, { flip: (s > 0) === !k });
+      B.ink('#eceae4', PAPER).box([s * .0325, y0 + L * .74, 0], [.002, .20, .034], .0005).ink('#2b2e33', PLASTIC).box([s * .045, y0 + L * .55, 0], [.040, .075, .056], .008).box([s * .045, y0 + L * .38, 0], [.044, .095, .056], .008);
+    }
+  }],
+  snowboard: ['cup', (B, c) => {
+    const L = 1.50, y0 = -.92, end = .13, wide = v => { const e = min(v, 1 - v) * L; return (.124 + .020 * (2 * abs(v - .5)) ** 2) * (e < end ? Math.sqrt(max(0, 1 - ((end - e) / end) ** 2)) : 1); }, bend = v => .035 * max(0, 2 * abs(v - .5) - .74) ** 1.5 * 9;
+    for (const k of [0, 1]) B.ink(k ? c || '#2c8f86' : '#22252a', GLOSS).sheet(6, 22, (u, v) => [bend(v) + k * .011, y0 + L * v, (u - .5) * 2 * wide(v)], { flip: !k });
+    B.ink('#eceae4', PAPER).box([.012, y0 + L * .5, 0], [.002, .16, .11], .0005);
+    for (const v of [.33, .67]) B.ink('#24262b', PLASTIC).box([.022, y0 + L * v, 0], [.018, .11, .21], .006).box([.075, y0 + L * v, -.075], [.11, .10, .016], .006).ink('#3b3f45', PLASTIC).tube([[.030, y0 + L * v, -.09], [.105, y0 + L * v, -.02], [.030, y0 + L * v, .09]], .010, 6);
+  }],
   // ---- carried in. The colour lists what is inside: 'bottle:#3d86c6,snack-bag:#d8432f'
   'shop-basket': ['hang', (B, c, side) => {
     const out = side === 'L' ? .075 : -.075, W = .36, D = .24, y0 = -.41, y1 = -.23, red = '#2f6f8f';
@@ -61,6 +75,11 @@ export const GOODS = {
     B.at().ink('#1f2326', PLASTIC).tube([[-W / 2 * .98, y1 + .004, out], [-.125, -.045, out * .4], [-.07, -.004, 0], [.07, -.004, 0], [.125, -.045, out * .4], [W / 2 * .98, y1 + .004, out]], .0055, 7);
   }],
   'bread-tray': ['both', (B, c) => { B.ink('#8f7350', PLASTIC).box([0, .010, .10], [.40, .010, .29], .005); for (const [x, z, w, d] of [[0, -.045, .40, .010], [0, .245, .40, .010], [.195, .10, .010, .29], [-.195, .10, .010, .29]]) slab(B, [x, .024, z], [w, .022, d]); B.ink('#f3efe4', PAPER).box([0, .0155, .10], [.36, .002, .25], .0005); fill(B, c, i => [[(i % 3 - 1) * .115, .058, .045 + .115 * (i / 3 | 0)], null], 6, 'cake-box'); }],
+  'meal-tray': ['both', (B) => { // a food court tray: a plate, a bowl of soup, chopsticks
+    B.ink('#7a4a34', PLASTIC).box([0, .010, .10], [.40, .010, .29], .005); for (const [x, z, w, d] of [[0, -.045, .40, .010], [0, .245, .40, .010], [.195, .10, .010, .29], [-.195, .10, .010, .29]]) slab(B, [x, .024, z], [w, .02, d]);
+    B.at([-.065, .016, .11]).ink('#f4f2ec', GLOSS).lathe([[0, 0], [.060, 0], [.100, .014], [.098, .017], [0, .006]], 22); loaf(B, [-.010, .020, -.010], [.062, .018, .046], '#a8662a'); loaf(B, [.050, .018, .045], [.030, .022, .026], '#dfe5c2', 10);
+    B.at([.110, .016, .15]).ink('#2b2624', GLOSS).lathe([[0, 0], [.034, 0], [.056, .046], [.053, .046], [.034, .030]], 20).ink('#c98a4a', GLOSS).lathe([[.047, .034], [0, .035]], 16); B.at().ink('#b9bdc0', METAL).box([.115, .018, .03], [.012, .004, .19], .001);
+  }],
   // ---- at the till
   card: ['phone', (B, c) => { B.ink(c || '#27507e', GLOSS).box([0, 0, 0], [.054, .086, .0010], .0004).ink('#d6b765', METAL).box([-.004, .018, .0008], [.010, .012, .0006], .0002); }],
   pager: ['cup', (B, c) => { B.ink('#1d2024', PLASTIC).lathe([[0, -.014], [.042, -.014], [.046, -.008], [.046, .006], [.040, .013], [0, .014]], 24).ink(c || [1.5, .12, .06], GLOW); for (let i = 0; i < 8; i++) { const a = i * PI / 4; B.ball([cos(a) * .036, .0135, sin(a) * .036], .0042, 6); } }],

@@ -5,6 +5,7 @@
 #include "KoopActivity.h"
 #include "KoopScene.h"
 #include "KoopStreet.h"
+#include "KoopGestures.h"
 
 // Local development only. A KXL1 envelope keeps an exact KWF4 as its first
 // payload. Each following block is optional, tagged and bounded. No paths,
@@ -18,11 +19,12 @@ using KoopLive::U32;
 // feature does not require a protocol revision or an unrelated asset pack.
 enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=8u, NearbyData=16u,
     TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u, LandmarkData=512u, SceneData=1024u, StreetData=2048u,
-    FlightData=4096u,PoseData=8192u };
-inline U32 Supported(bool HasRig,bool HasFaces=false)
+    FlightData=4096u,PoseData=8192u,GestureData=16384u,HandsetData=32768u,StanceData=65536u,FlyerData=131072u,SkewerData=262144u };
+inline U32 Supported(bool HasRig,bool HasFaces=false,bool HasHandset=false,bool HasFlyer=false,bool HasSkewer=false)
 {
     return LightSchedules | WeatherData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | StreetData | FlightData | PoseData |
-        (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData : 0u) : 0u);
+        (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData | GestureData | StanceData |
+            (HasHandset ? HandsetData : 0u) | (HasFlyer ? FlyerData : 0u) | (HasSkewer ? SkewerData : 0u) : 0u) : 0u);
 }
 inline constexpr U32 CloseupLimit=4;
 struct Fitting
@@ -150,6 +152,7 @@ struct Frame
     U32 Count=0;
     const Byte* Faces=nullptr;
     U32 FaceCount=0;
+    KoopSocial::Batch Gestures;
     Fitting Closeups[CloseupLimit]{};
     U32 Fitted=0;
 
@@ -268,6 +271,10 @@ struct Frame
                 PaintBytes=Data+Cursor;
                 PaintLength=Bytes;
             }
+            else if (!std::memcmp(Tag,"GST",3) && Tag[3]>='1' && Tag[3]<='5')
+            {
+                if (Result.Gestures.Count || !Result.Gestures.Open(Data+Cursor,Bytes,Tag[3])) return false;
+            }
             else if (!std::memcmp(Tag,"NAR1",4))
             {
                 if (Bytes%sizeof(Fitting) || Bytes>sizeof(Result.Closeups)) return false;
@@ -331,6 +338,29 @@ struct Frame
                 if (J>=Result.Count || Result.At(J).Index!=C.Index ||
                     Result.Base.At(C.Index).Id!=C.Id) return false;
                 for (U32 K=0;K<I;++K) if (Result.Closeups[K].Id==C.Id) return false;
+            }
+        }
+        if (Result.Gestures.Count)
+        {
+            if (!Result.FaceCount || Result.Base.State.Mode!=1 || Result.Base.State.Inside ||
+                Result.Secondary.Items) return false;
+            U32 J=0;
+            for (U32 I=0;I<Result.Gestures.Count;++I)
+            {
+                const auto& Action=Result.Gestures.List[I];
+                const auto& H=Action.H;
+                while (J<Result.Count && Result.At(J).Index<H.Index) ++J;
+                if (J>=Result.Count || Result.At(J).Index!=H.Index) return false;
+                const auto A=Result.Base.At(H.Index);
+                if (H.Id!=A.Id) return false;
+                const auto* C=Result.Closeup(H.Index);
+                if (H.Revision && (!C || H.Revision!=C->Revision)) return false;
+                U32 Prefix,Row;
+                const auto G=Result.At(J);
+                const auto CanMove=[&](float R) {return R<20 || (H.Moving==3 && R>=32 && R<48);};
+                if (H.Moving && (!Split(A.Model,Prefix,Row) || !CanMove(float(Row)) || (G.Weight && !CanMove(G.From)) ||
+                    (Action.IsSkewer() && (Row<16 || G.Weight))))
+                    return false;
             }
         }
         *this=Result;

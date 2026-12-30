@@ -9,6 +9,7 @@ import { bakeAll } from '../scripts/bake-kr-metro-times.mjs';
 import { rawFile } from '../scripts/fetch-kr-metro-times.mjs';
 import { openMetroTimes, gateShut, flowHours, normName } from '../public/journey/metro-times-core.js';
 import * as live from '../public/journey/metro-times.js';
+import { setGameDay } from '../public/lib/game-day.js';
 import { METRO_DATA } from '../public/journey/metro-data.js';
 import { metroOpen, metroPulse, METRO_HOURS, createMetroFlow } from '../public/npc/regional-crowd.js';
 
@@ -122,10 +123,95 @@ for (const [li, [id, , name]] of METRO_DATA.lines.entries()) {
   const flow = live.entranceFlow({ city: 'busan', name: '서면' }, 12, 'wd');
   assert.deepEqual(flow.hours, flowHours({ first: 327, last: 1442 })); assert.ok(flow.headway > 5 && flow.headway < 8);
   assert.equal(live.entranceFlow({ name: '지하상가' }, 12), null, 'an underground mall exit has no station');
-  globalThis.__game = { weekday: 6 }; assert.equal(live.serviceDay(12), 'sat'); assert.equal(live.entranceFlow({ city: 'busan', name: '서면' }, 12).hours.down[0], T.busan.hours('서면', 'sat').first / 60 - .25); delete globalThis.__game;
+  const entrance = { city: 'busan', name: '서면' };
+  const expected = day => ({ hours: flowHours(T.busan.hours(entrance.name, day)), headway: T.busan.headway(entrance.name, day) });
+  globalThis.__game = { weekday: 6 };
+  assert.equal(live.serviceDay(12), 'sat');
+  assert.deepEqual(live.entranceFlow(entrance, 3.99), expected('wd'), 'Saturday before 04:00 serves Friday trains');
+  const saturday = live.entranceFlow(entrance, 4);
+  assert.deepEqual(saturday, expected('sat'), 'Saturday 04:00 changes both hours and headway immediately');
+  assert.notEqual(expected('wd').headway, expected('sat').headway, 'actual weekday and Saturday headways differ');
+  assert.equal(live.entranceFlow(entrance, 12), saturday, 'same day and entrance reuse the result');
+  assert.deepEqual(live.entranceFlow(entrance, 12, 'wd'), expected('wd'), 'explicit day is respected');
+  assert.deepEqual(live.entranceFlow(entrance, 12), expected('sat'), 'explicit weekday must not poison implicit Saturday');
+  globalThis.__game.weekday = 0;
+  assert.deepEqual(live.entranceFlow(entrance, 12), expected('rest'), 'weekday override change invalidates the cached result');
+  delete globalThis.__game;
+  // The saved game date and online mode can change without moving to a different entrance.
+  const realNow = Date.now;
+  try {
+    Date.now = () => Date.UTC(2026, 11, 25, 2); // Friday, 11:00 KST
+    setGameDay(null, true);
+    assert.deepEqual(live.entranceFlow(entrance, 12), expected('rest'), 'Christmas holiday');
+    setGameDay('2026-12-26', true);
+    assert.deepEqual(live.entranceFlow(entrance, 12), expected('sat'), 'game date changes without elapsed real time');
+    globalThis.__game = { online: { hour: 11 } };
+    assert.deepEqual(live.entranceFlow(entrance, 11), expected('rest'), 'online mode restores the real holiday');
+  } finally {
+    delete globalThis.__game;
+    setGameDay(null, true);
+    Date.now = realNow;
+  }
   assert.equal(live.metroTimes('daejeon'), null); await null; await null;
   assert.ok(live.metroTimes('daejeon').hours('시청', 'wd')); assert.deepEqual(reads, ['busan', 'daejeon']);
   assert.equal(live.metroTimes('busan'), null, 'Busan was dropped when Daejeon came in'); live.releaseMetroTimes();
+}
+
+// A brief outage must not leave both directions on the same estimated
+// schedule while the player stays at Jeungsan past the last train to Hopo.
+{
+  const realNow = Date.now;
+  const here = { regional: true, city: 'busan', name: '증산', lines: ['부산2'] };
+  const face = name => live.platformAt(here, { city: 'busan', name }, 23.5, 0, 'wd');
+  let now = 1000, attempts = 0, finish;
+  try {
+    Date.now = () => now;
+    live.readMetroTimesWith(async () => {
+      attempts++;
+      if (attempts === 1) throw Error('offline');
+      if (attempts === 2) return null; // non-OK response
+      return new Promise(resolve => { finish = resolve; });
+    });
+    assert.equal(face('호포'), null);
+    await null;
+    for (let i = 0; i < 100; i++) {
+      assert.equal(live.entranceFlow(here, 23.5, 'wd'), null);
+      now += 50;
+    }
+    assert.equal(attempts, 1);
+    assert.equal(face('호포'), null);
+    await null;
+    assert.equal(attempts, 2);
+    now += 9999;
+    assert.equal(live.gateAt(here, 23.5, 0, 'wd'), null);
+    assert.equal(attempts, 2, 'second failure increases the cooldown');
+    now++;
+    assert.equal(face('호포'), null);
+    now += 60000;
+    assert.equal(face('부산대양산캠퍼스'), null);
+    assert.equal(attempts, 3, 'both platforms share one pending retry');
+    finish(tables.busan);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(face('호포').shut, true);
+    assert.equal(face('부산대양산캠퍼스').shut, false);
+    assert.equal(attempts, 3);
+
+    live.releaseMetroTimes();
+    face('호포');
+    const oldVisit = finish;
+    live.releaseMetroTimes();
+    face('호포');
+    oldVisit(tables.busan);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(face('호포'), null, 'late response cannot populate a new visit to the same city');
+    finish(tables.busan);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(face('호포').shut, true);
+    assert.equal(attempts, 5);
+  } finally {
+    live.releaseMetroTimes();
+    Date.now = realNow;
+  }
 }
 
 // 7. The crowd at an entrance takes a station's own hours and headway

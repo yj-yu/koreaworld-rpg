@@ -266,6 +266,22 @@ function parseCsvStrict(text) {
   assert.equal(p1.configHash, p2.configHash);
   assert.deepEqual({ ...p1, durationMs: 0 }, { ...p2, durationMs: 0 });
   assert.equal(p1.allDirectionalChecksPassed, true);
+  const e3 = p1.experiments.E3_national_regional_balance;
+  assert.equal(e3.packageGapCheck.mean, e3.metrics.nonCapitalMinusCapitalSatGap.mean);
+  assert.equal(e3.packageGapCheck.passed, e3.packageGapCheck.mean > 0);
+  assert.ok(e3.directional.checks.some(c => c.metric === 'transportSatGap' && c.passed));
+  // Recompute the additional contrast independently of the paper runner.
+  const gaps = [2026, 2027].map(seed => {
+    const policy = share => ({ policy: {
+      nation: { balance: 0.95, share }, seoul: { housing: 1, wfh: 0.15 },
+    } });
+    const result = engine.runExperiment({
+      weeks: 6, seed, control: policy({ health: 0.06 }), treatment: policy({ health: 0.06, soc: 0.16 }),
+    });
+    return result.subgroups.regionTier.gapNonCapitalMinusCapital.satDelta;
+  });
+  assert.equal(e3.metrics.transportSatGap.mean, Number(((gaps[0] + gaps[1]) / 2).toFixed(3)));
+
   assert.equal(Object.keys(p1.experiments).length, 4);
   assert.equal(p1.spilloverMatrix.length, 32); // 8 branches x 4 experiments
   for (const row of p1.spilloverMatrix) {

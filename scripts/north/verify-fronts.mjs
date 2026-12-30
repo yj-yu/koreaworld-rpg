@@ -10,12 +10,60 @@ const shops=new URL('../../public/app-ext/north-fronts.js',import.meta.url).href
 const pohang=new URL('../../public/app-ext/north-pohang.js',import.meta.url).href;
 const jangchon=new URL('../../public/app-ext/north-jangchon.js',import.meta.url).href;
 const samjiyon=new URL('../../public/app-ext/north-samjiyon.js',import.meta.url).href;
+const haeju=new URL('../../public/app-ext/north-haeju-hotel.js',import.meta.url).href;
+const jangja=new URL('../../public/app-ext/north-jangja-mooring.js',import.meta.url).href;
+const onjong=new URL('../../public/app-ext/north-onjong-gables.js',import.meta.url).href;
+const insamHall=new URL('../../public/app-ext/north-insam-hall.js',import.meta.url).href;
+const chilboHall=new URL('../../public/app-ext/north-chilbo-hall.js',import.meta.url).href;
+const kowonBlock=new URL('../../public/app-ext/north-kowon-block.js',import.meta.url).href;
+const unhungBlock=new URL('../../public/app-ext/north-unhung-block.js',import.meta.url).href;
+const myongsasimniBlock=new URL('../../public/app-ext/north-myongsasimni-block.js',import.meta.url).href;
+const songgokBlock=new URL('../../public/app-ext/north-songgok-block.js',import.meta.url).href;
+const sabongBlock=new URL('../../public/app-ext/north-sabong-block.js',import.meta.url).href;
+const munakBlock=new URL('../../public/app-ext/north-munak-block.js',import.meta.url).href;
 const seafront=new Set(['497,-937','497,-936','498,-936']);
 export function facade(atlas,tx,tz) {
   if((tx===236 || tx===237) && tz===-940)return samjiyon;
+  if(tx===-69 && tz===-755)return jangja;
+  if(tx===-28 && tz===-364)return onjong;
+  if(tx===-72 && tz===-95)return insamHall;
+  if(tx===483 && (tz===-770||tz===-769))return chilboHall;
+  if(tx===47 && tz===-416)return kowonBlock;
+  if((tx===-200||tx===-199)&&tz===-398)return unhungBlock;
+  if(tx===89&&tz===-352)return myongsasimniBlock;
+  if(tx===-355&&tz===-189)return songgokBlock;
+  if(tx===487&&tz===-931)return sabongBlock;
+  if(tx===-118&&tz===-809)return munakBlock;
   if(atlas.fronts.some(([x,z])=>x===tx && z===tz))return shops;
+  if(tx===-225 && tz===-106)return haeju;
   if(tx===-201 && tz===-316)return jangchon;
   return seafront.has(tx+','+tz)?pohang:homes;
+}
+
+// Draw the hotel from its own packed record on the local terrain.
+// Adjacent cells must keep their previous wall selection.
+async function verifyHotel(w,atlas,build,tx,tz,url,x,z,height,windows){
+  assert.equal(w.north.walls(tx,tz),url);
+  for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    const walls=w.north.walls(tx+i,tz+j);
+    assert.equal(walls,facade(atlas,tx+i,tz+j));
+    assert.notEqual(walls,url);
+  }
+  const {buildings}=decodeChunk((await w.buildChunk(tx,tz)).raw);
+  const match=buildings.filter(({pts})=>Math.hypot(pts[0]-x,pts[1]-z)<.17);
+  assert.equal(match.length,1);
+  const [hotel]=match;
+  assert.ok(hotel.hEst && hotel.h===height && hotel.k===3);
+  const dem=await w.buildTerrain(tx>>1,tz>>1);
+  const raw=encodeChunk(tx,tz,match,[]);
+  const near=await build(raw,dem,url,'near');
+  const mid=await build(raw,dem,url,'mid');
+  assert.deepEqual(near.wall,mid.wall);
+  assert.equal(near.coll.length,1);
+  assert.equal(near.coll[0].win,windows);
+  assert.equal(near.wall.detail.filter(n=>n===7020).length,windows*4);
+  assert.ok(!mid.coll&&!mid.det);
+  console.log('Hotel windows',tx,tz,windows);
 }
 
 // Keep the separate seafront finish on its three actual cells. Compare
@@ -149,6 +197,7 @@ export async function verifyCounters(w,atlas,manifest) {
       assert.equal(out?.type,'built',out?.message);
       return out;
     };
+    await verifyHotel(w,atlas,render,-225,-106,haeju,-112141,-52683.4,18,175);
     await verifyPohang(w,render);
     await verifyJangchon(w,atlas,render);
     for(const [tx,tz,rows] of counters) {
@@ -170,6 +219,28 @@ export async function verifyCounters(w,atlas,manifest) {
           return out;
         };
         const plain=await build(homes),shop=await build(shops),mid=await build(shops,'mid');
+        // The moored restaurant replaces this single estimated box.
+        // Its doors, rails and treads load with the quay.
+        if(walls===jangja){
+          assert.deepEqual(row,[-343796,-3774010,-343605,-3773789,4,'meal']);
+          assert.ok(b.hEst&&b.k===1&&b.flags===12&&b.h===16);
+          const boat=await build(walls),far=await build(walls,'mid');
+          assert.deepEqual(boat.wall,far.wall);
+          assert.notDeepEqual(boat.wall.idx,shop.wall.idx);
+          assert.ok(boat.wall.idx.length>3*350);
+          assert.ok(!boat.det&&!far.det&&boat.coll.length===0&&!far.coll);
+          assert.equal(boat.shop,null);
+          // The visible hull goes below water and above the top deck.
+          // Restore the ordinary shop if a measured height arrives.
+          const ys=boat.wall.pos.filter((_,i)=>i%3===1);
+          assert.ok(Math.min(...ys)<276&&Math.max(...ys)>283);
+          const measured=encodeChunk(tx,tz,[{...b,hEst:false}],[]);
+          const a=await render(measured,demBuf,walls,'near');
+          const c=await render(measured,demBuf,shops,'near');
+          assert.deepEqual(a.wall,c.wall);
+          assert.deepEqual(a.coll,c.coll);
+          assert.deepEqual(a.det,c.det);
+        }
         // Keep testing the standard shop over its ordinary wall below.
         // On Chongbong Street the actual worker also draws apartments.
         // Window counts and shop heights can differ from the generic block.

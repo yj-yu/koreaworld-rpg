@@ -113,6 +113,81 @@ for (const found of [null, other, { ...selected, plan: null }, { ...selected, pl
   assert.equal(cards.length, 0);
 }
 
+// The street and the wallet have distinct IDs. Only the issuing world
+// can turn the wallet key back into this representative, even off tile.
+{
+  const { create } = await import('../public/npc/npc-sim.js');
+  const cap = readFileSync(new URL('../public/data/citizens/capacity.bin',import.meta.url));
+  const A = 'a'.repeat(32), B = 'b'.repeat(32);
+  const agent = {id:44,archetype:0,activity:'shop',x:20,z:20,hx:60,hz:80,wx:5,wz:6,age:5};
+  const reply = {id:44,archetype:{id:0},now:{act:'shop',x:20,z:20},home:[60,80],work:[5,6],age_band:{band:5}};
+  let world = A, here = true, answer = reply, asks = 0;
+  const feed = {
+    communityId:()=>world, clock:()=>({hour:12}), agent:()=>here ? agent : null,
+    async ask(id) { assert.equal(id,44); asks++; return answer; },
+  };
+  document.getElementById = id => id === 'sim-btn' ? {} : null;
+  const sim = create(cap.buffer.slice(cap.byteOffset,cap.byteOffset+cap.byteLength),
+    {sync:true,econ:false,nationsim:true,feed:()=>feed,toLL:()=>[37.55,126.98]});
+  delete document.getElementById;
+  const street = sim.nsAgent(44,1).npc, slot = sim.visitingId(street);
+  assert.equal(slot,'nsim:44:1@'+A);
+  async function resume(ok,u=slot) {
+    const f = setup(street);
+    f.npc.who = () => assert.fail('a matching street number is insufficient');
+    f.npc.resolveCitizen = id => sim.resumeVisitor(id,[selected]);
+    let ready = 0;
+    await run(f.game,{...pick,u,cont:1},msg=>f.notices.push(msg),()=>ready++);
+    assert.deepEqual(f.calls,ok ? [u] : []);
+    assert.equal(ready,+ok);
+    if (ok) {
+      const n = f.npc.life.n;
+      assert.equal(sim.visitingId(n),slot);
+      assert.equal(n.streetId,'nsim:44:1');
+      assert.equal(n.displayName,street.displayName);
+      assert.equal(street.uuid,n.streetId);
+      assert.notEqual(n,street);
+    }
+  }
+  await resume(true);
+  here = false;
+  world = B;
+  await resume(false);
+  world = null;
+  await resume(false);
+  world = A;
+  await resume(false,street.uuid);
+  await resume(false,'nsim:044:1@'+A);
+  assert.equal(asks,0);
+  await resume(true);
+  const { resumeRecord } = await import('../public/npc/resume-spot.js');
+  const { resume: fromDeck } = await import('../public/npc/who-deck.js');
+  const slotFor = n => fromDeck(resumeRecord({n,moving:{lat:37.55,lon:126.98}},null,{h:12}));
+  here = true;
+  answer = {...reply,ko_persona:{name:'김은하',age:39,sex:'여자',ksic16:'교육',ksco7:'사무'}};
+  const primary = sim.nsAgent(44).npc, detailed = (await sim.nsTalk(44)).npc;
+  const cardSlot = slotFor({...detailed,uuid:sim.visitingId(detailed)});
+  assert.equal(cardSlot.nsCard,true);
+  assert.ok(!JSON.stringify(cardSlot).includes('ko_persona'));
+  const restored = await sim.resumeVisitor(cardSlot.u,[],cardSlot.nm,cardSlot.nsCard);
+  assert.equal(restored.displayName,detailed.displayName);
+  assert.equal(restored.occupation,detailed.occupation);
+  assert.equal((await sim.resumeVisitor(cardSlot.u,[],cardSlot.nm)).displayName,detailed.displayName);
+  here = false;
+  const ordinary = await sim.resumeVisitor(cardSlot.u,[],primary.displayName,false);
+  assert.equal(ordinary.displayName,primary.displayName);
+  assert.equal(ordinary.occupation,primary.occupation);
+  answer = null;
+  assert.equal(await sim.resumeVisitor(cardSlot.u,[],cardSlot.nm,true),null);
+  await resume(false);
+  answer = {...reply,id:45};
+  await resume(false);
+  feed.ask = async () => { world = B; return reply; };
+  await resume(false);
+  sim.dispose();
+  delete globalThis.__seoulsim;
+}
+
 // If the spawn script itself loads late, keep the life the player already chose.
 {
   const f = setup(selected);
@@ -164,6 +239,69 @@ for (const valid of [false, true]) {
   assert.equal(ready, 1);
   assert.deepEqual(f.calls, [selected.uuid, other.uuid]);
   assert.equal(cards.length, 0);
+}
+
+// Let the real spawn wait on a visible loading layer without a 3D renderer.
+// A frame runs all currently queued callbacks, then the promise continuations.
+{
+  const raf = globalThis.requestAnimationFrame, get = document.getElementById;
+  const contains = document.body.classList.contains, tip = globalThis.__tipOnce;
+  const frames = [], loading = { isConnected: true, style: {} };
+  document.getElementById = id => id === 'loading' ? loading : null;
+  globalThis.requestAnimationFrame = fn => frames.push(fn);
+  const frame = async () => {
+    for (const fn of frames.splice(0)) fn();
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  try {
+    for (const action of ['drift', 'teleport', 'walk', 'stick', 'exit', 'inside', 'menu']) {
+      const f = setup(selected), pos = f.game.st.pos;
+      document.body.classList.contains = name => action === 'inside' && name === 'hm-in' && loading.style.display === 'none';
+      loading.style.display = 'block';
+      const pending = f.start();
+      await frame();
+      assert.ok(listeners.has('pointerdown'), 'spawn waiting for loading');
+      pos.x = 40; pos.z = -16;
+      await frame();
+      assert.equal(cards.length, 0);
+      loading.style.display = 'none';
+      if (action === 'menu') {
+        f.game.ui = { isOpen: true };
+        await frame();
+        assert.equal(cards.length, 0, 'do not cover an open menu');
+        f.game.ui.isOpen = false;
+      }
+      if (action === 'exit') f.npc.liveAs(null);
+      if (action === 'teleport') pos.z += 45;
+      if (action === 'walk') listeners.get('keydown')({ code: 'KeyW' });
+      if (action === 'stick') listeners.get('pointerdown')({ target: { closest: () => true } });
+      await frame();
+      await pending;
+      const shown = action === 'drift' || action === 'menu';
+      assert.equal(cards.length, shown ? 1 : 0, action);
+      if (shown) {
+        await frame();
+        const card = cards.pop();
+        for (const tick of intervals) tick();
+        assert.equal(intervals.size, 1, 'card stays open at the settled position');
+        if (action === 'menu') f.game.ui.isOpen = true;
+        else pos.x += 31;
+        for (const tick of intervals) tick();
+        assert.equal(intervals.size, 0, 'leaving or opening the menu closes the card');
+        assert.ok(card.innerHTML.includes(selected.displayName));
+      }
+      assert.equal(listeners.size, 0);
+      assert.equal(frames.length, 0);
+      f.npc.liveAs(null);
+    }
+  } finally {
+    globalThis.requestAnimationFrame = raf;
+    document.body.classList.contains = contains;
+    if (tip === undefined) delete globalThis.__tipOnce;
+    else globalThis.__tipOnce = tip;
+    if (get) document.getElementById = get;
+    else delete document.getElementById;
+  }
 }
 
 // A returning player must still be able to click the minimap after the card.

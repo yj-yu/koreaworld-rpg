@@ -1,5 +1,5 @@
 // Flat-shaded parts for the tower overlays: wall boxes with reveals, slanted
-// ribs, roof decks, parapets, plant rooms and helipads. Vertex colours only.
+// ribs, roof decks, parapets, plant rooms and helipads. Optional window maps on the second material.
 // Bucket 0 is the cladding, bucket 1 the panes that light after sunset.
 import { Color, ShapeUtils, Vector2 } from 'three';
 
@@ -13,12 +13,14 @@ export class Kit {
   faces = [[], []];
 
   // Convex face. `n` is the side it is seen from, the order is fixed to match.
-  face(pts, n, hex, lit = 0) {
+  face(pts, n, hex, lit = 0, uv) {
     const g = cross(sub(pts[1], pts[0]), sub(pts[2], pts[0]));
     const l = Math.hypot(...g);
     if (l < 1e-6) return;
     const s = dot(g, n) < 0 ? -1 : 1;
-    this.faces[lit].push([s < 0 ? [...pts].reverse() : pts, g.map(v => s*v/l), linear(hex)]);
+    const face = [s < 0 ? [...pts].reverse() : pts, g.map(v => s*v/l), linear(hex)];
+    if (uv) face.push(s < 0 ? [...uv].reverse() : uv);
+    this.faces[lit].push(face);
   }
 
   deck(ring, y, hex, up = 1) {
@@ -162,7 +164,7 @@ export function triangles(kit) {
 }
 
 // Two draws: cladding and lit panes. Quads share their diagonal vertices.
-export async function writeTower(kit, { names, emissive, rough = [.42, .34], metal = [.2, .08], out }) {
+export async function writeTower(kit, { names, emissive, rough = [.42, .34], metal = [.2, .08], glazing, out }) {
   const { Document, NodeIO } = await import('@gltf-transform/core');
   const { mkdtempSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
@@ -171,8 +173,9 @@ export async function writeTower(kit, { names, emissive, rough = [.42, .34], met
   const doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene();
   doc.getRoot().getAsset().copyright = 'Copyright (c) KO-OP (yj-yu/koreaworld-rpg) | CC-BY-SA-4.0';
   for (const [lit, faces] of kit.faces.entries()) {
-    const pos = [], norm = [], color = [], idx = [];
-    for (const [pts, n, c] of faces) {
+    const pos = [], norm = [], color = [], idx = [], uv = [];
+    for (const [pts, n, c, coords] of faces) {
+      if (coords) for (const pair of coords) uv.push(...pair);
       const k = pos.length/3;
       for (const q of pts) { pos.push(...q); norm.push(...n); color.push(...c); }
       for (let i = 2; i < pts.length; i++) idx.push(k, k+i-1, k+i);
@@ -181,6 +184,12 @@ export async function writeTower(kit, { names, emissive, rough = [.42, .34], met
     const mat = doc.createMaterial().setRoughnessFactor(rough[lit]).setMetallicFactor(metal[lit]);
     if (lit) mat.setEmissiveFactor(emissive);
     const prim = doc.createPrimitive().setMaterial(mat).setIndices(attr(new Uint16Array(idx), 'SCALAR'));
+    if (lit && glazing) {
+      if (uv.length !== 2 * pos.length / 3) throw Error('missing window UV');
+      const texture = data => doc.createTexture().setImage(data).setMimeType('image/png');
+      mat.setBaseColorTexture(texture(glazing.day)).setEmissiveTexture(texture(glazing.night));
+      prim.setAttribute('TEXCOORD_0', attr(new Float32Array(uv), 'VEC2'));
+    }
     if (pos.length/3 > 65535) throw Error('split the facade');
     for (const [k, a] of Object.entries({ POSITION: pos, NORMAL: norm, COLOR_0: color })) prim.setAttribute(k, attr(new Float32Array(a)));
     scene.addChild(doc.createNode(names[lit]).setMesh(doc.createMesh().addPrimitive(prim)));

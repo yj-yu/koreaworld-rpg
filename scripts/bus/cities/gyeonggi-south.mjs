@@ -4,7 +4,9 @@
 // 확인만: --report (붙지 않은 노선과 빠진 노선을 모두 보여 준다)
 // Southern Gyeonggi: official stop order joined with each city's own first bus, last bus and interval. Everything else is marked as an estimate.
 import { gyeonggiRoutes, hhmm, key, minutes, nationalStops, parseCsv, readRaw, writeCity, RAW } from '../lib.mjs';
+import { confirmedTurn } from '../turn-calls.mjs';
 import { fill, graphOf } from '../path.mjs';
+import { siheungServices } from './siheung-service.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -27,7 +29,7 @@ function daily(first, last, peak, off, pm = false) {
   let a = clock(first), b = clock(last); if (!a) return null; b ||= a;
   let x = minutes(a), y = minutes(b);
   if (pm && y < 720) y += 720; // 안양 파일은 막차를 오후 12시간제로 적었다
-  if (y < x) { if (y < 240) y += 1440; else [x, y] = [y, x]; }
+  if (y < x) { if (y < 240 || x >= 1260 && y <= 420) y += 1440; /* 23:20 ~ 04:00은 밤새 다니는 심야버스다 */ else [x, y] = [y, x]; }
   if (y === x) return [[text(x), text(x), 1], []];
   peak = +peak || 0; off = +off || 0; if (!peak && !off) return [[text(x), text(y), 2], ['runs']];
   peak ||= off; off ||= peak;
@@ -84,7 +86,9 @@ const NOW = readRaw('15129754').filter(r => r['정산사업자'] === '티머니'
 
 // 정류장 차례 -----------------------------------------------------------------------
 const north = /고양|남양주|파주|의정부|양주|구리|포천|동두천|가평|연천/, G = [];
+const provincial = new Map();
 for (const r of gyeonggiRoutes()) {
+  provincial.set(r.id, r);
   const S = r.stops.filter((s, i, a) => s && s !== a[i - 1]); if (S.length < 2 || r.id.startsWith('241')) continue; // 241은 시외버스
   const c = S[0].city, own = /^경기/.test(c) ? !north.test(c) && c.slice(4) : /^(서울|인천)/.test(c) && !/의정부/.test(S.at(-1).city + (r.stops[r.turn - 1]?.city || '')) && TOWN[r.id.slice(0, 3)];
   if (own) G.push({ id: r.id, no: num(r.no), town: own, S, turn: S.indexOf(r.stops[r.turn - 1]), missing: r.missing });
@@ -179,14 +183,21 @@ const tally = {}; for (const r of R) {
   }
   for (const k of ['runs', 'hours', 'stops']) if (r.est.has(k)) c[k]++;
 }
+// 안산 N60, N70, N80(심야 부엉이버스): 공식 파일에 시간이 없어 낮 노선의 시간이 붙었다. 시가 2022-10-21에 연 대로 금, 토요일 23시 ~ 2시, 50 ~ 60분 간격으로 둔다
+// (https://www.ajunews.com/view/20220926101520277, 지금도 같은지는 몰라 추정). 형식에 금요일이 따로 없어 토요일만 적는다(단순화)
+for (const r of R) if (r.town === '안산시' && /^N\d/.test(r.no)) { Object.assign(r, { kind: 'night', wd: NONE, sat: ['23:00', '26:00', 4], sun: NONE }); r.est.add('hours').add('runs'); }
 const F = (n, name, use, date, s = 'https://www.data.go.kr/data/' + n + '/fileData.do') => ({ n: String(n), name, license: '이용허락범위 제한 없음', url: s, date, for: use });
 const SRC = [F(15138309, '경기도 성남시_버스노선_현황', '첫차, 막차, 배차간격', '2026-11-12'), F(15041828, '경기도 화성시_시내버스노선현황', '첫차, 막차, 배차간격', '2026-02-01'), F(15052048, '경기도 화성시_마을버스노선현황', '첫차, 막차, 배차간격', '2026-02-01'), F(3045165, '경기도 안양시_버스노선 정보', '첫차, 막차, 배차간격', '2026-06-30'), F(3074141, '경기도 시흥시_버스현황', '첫차, 막차, 배차간격', '2026-08-19'), F(3035822, '경기도 안산시_시내버스노선 정보', '첫차, 막차, 배차간격', '2026-02-05'), F(3079770, '경기도 광주시_버스노선정보', '첫차, 막차, 배차간격', '2026-08-07'), F(3066397, '경기도 양평군_버스정보', '출발 시각', '2026-10-29'), F(15040660, '경기도 수원시_시내버스노선현황', '하루 횟수', '2026-09-15')];
 for (const [town, slug] of Object.entries(SLUG)) {
   const L = R.filter(r => r.town === town).sort((a, b) => a.no.localeCompare(b.no, 'ko', { numeric: true }) || (a.id < b.id ? -1 : 1)); if (!L.length) continue;
+  for (const r of L) {
+    if (!r.est.has('stops') && r.turn) r.turn = confirmedTurn(r, r.stops, provincial.get(r.id));
+  }
   const sources = [{ name: "경기데이터드림 '버스노선 경유정류소 정보'", license: '이용허락범위 제한 없음', url: 'https://www.data.go.kr/data/15124068/fileData.do', date: '2026-12-24', for: '정류장 순서' }, F(15129754, '국토교통부_대중교통 노선현황', '지금 다니는 노선인지 확인, 종류', '2026-07-03')];
   for (const s of SRC) if (L.some(r => r.src === s.n)) sources.push(s);
   if (L.some(r => !r.src && YEOJU.has(r.id))) sources.push(F(15118663, '경기도 여주시_버스정보DB', '첫차, 막차', '2023-08-17'));
   if (town === '안양시') sources.push(F(15175174, '경기도 안양시_대중교통 노선별 정류소 현황', '경기도 자료에 없는 노선의 정류장 순서', '2026-08-31'));
+  if (slug === 'siheung') siheungServices(L, readRaw('3074141'), daily, NONE);
   writeCity('gyeonggi-south', slug, { city: '경기 ' + town, sources: sources.map(({ n, ...s }) => s), routes: L.map(({ town: _, runs, src, est, sat, sun, ...r }) => ({ ...r, ...(sat && { sat }), ...(sun && { sun }), ...(est.size && { est: [...est] }) })) });
 }
 console.table(tally);

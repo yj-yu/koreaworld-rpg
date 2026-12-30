@@ -10,6 +10,11 @@ import { createCoast } from '../public/coast/index.js';
 
 if (parentPort) {
   globalThis.self = globalThis;
+  globalThis.fetch = async url => {
+    const expected = new URL('../public/models/heroes/busan-oryukdo-lighthouse.glb', import.meta.url);
+    assert.equal(String(url),expected.href);
+    return new Response(readFileSync(expected));
+  };
   globalThis.postMessage = (out, move) => parentPort.postMessage(out, move);
   await import(workerData);
   parentPort.on('message', data => self.onmessage({data}));
@@ -33,6 +38,8 @@ if (parentPort) {
   scene.addEventListener('childadded', ({child: m}) => {
     watched.add(m);
     for (const obj of [m.geometry,m.material]) obj.addEventListener('dispose', () => tidied++);
+    assert.equal(m.castShadow, m.name === 'coast-jangsa', m.name);
+    assert.ok(m.receiveShadow && !m.userData.farShadow);
     assert.ok(m.name.startsWith('coast-') && m.material.vertexColors && !m.material.map);
     const g=m.geometry, {position,normal,color}=g.attributes;
     assert.ok(!g.attributes.uv && g.index.count/3 < 13000);
@@ -45,6 +52,13 @@ if (parentPort) {
   let level=2.6, ready=false;
   const g=globalThis.__game={ st:{pos,mode:'walk',onGround:true}, scene, heightAt:()=>level,
     streamer:{collider:new ChunkCollider(),groundReady:()=>ready},manifest:{origin} };
+  const groves = new Set();
+  g.streamer.addTrees = (kind,mats) => {
+    assert.equal(kind,'zelk');
+    assert.ok(mats instanceof Float32Array && mats.length===48);
+    groves.add(mats);
+    return () => assert.ok(groves.delete(mats));
+  };
   const sceneryKit=new URL('../src/props/scenery-kit.js',import.meta.url);
   const tick=()=>scene.userData.nearby.step(.8,pos);
   const go=(a,b)=>{pos.set((b-origin.lon)*origin.kx,level,(origin.lat-a)*origin.kz);tick();};
@@ -57,10 +71,13 @@ if (parentPort) {
   async function expect(...ids) {
     const want=ids.sort().join();
     await until(()=>built===sent && names().join()===want);
+    assert.equal(groves.size, Number(ids.includes('nodeul-hall')));
+    assert.equal(!!scene.userData.prunedTree,groves.size>0);
     const meshes=scene.children;
     assert.ok(meshes.length<=2, 'the island shares one draw');
     assert.equal(tidied+meshes.length*2,watched.size*2);
     let count=0, size=0;
+    for (const m of groves) size+=m.byteLength;
     for (const {geometry:g} of meshes) {
       count+=g.index.count/3;
       for (const a of [...Object.values(g.attributes),g.index]) size+=a.array.byteLength;
@@ -83,6 +100,8 @@ if (parentPort) {
   };
   function gone() {
     empty();
+    assert.equal(groves.size,0);
+    assert.equal(scene.userData.prunedTree,undefined);
     assert.equal(scene.children.length,0);
     assert.equal(tidied,watched.size*2);
   }
@@ -163,10 +182,72 @@ if (parentPort) {
     assert.equal(benchPush(-.48),0);
     g.st.metro=null;
     // A sculpture can have only walls. A terrace has an extra floor owner.
+    // A higher-resolution terrain tile must not shift the attached
+    // facade relative to its doors. Colliders must leave with the host.
+    {
+      const home = [37.518141,126.958036];
+      const block = { nearLoaded: false, nearGroup: {visible:false}, y:8.69291 };
+      const before = sent;
+      g.landmarks = { get: id => id === 'nodeul-island' ? block : null };
+      go(...home);
+      for (let i=0;i<4;i++) tick();
+      await expect();
+      assert.equal(sent,before);
+      block.nearLoaded = true;
+      block.nearGroup.visible = true;
+      hold=true;
+      await until(()=>pending.length>0);
+      block.nearGroup.visible = false;
+      hold=false;
+      pending.shift()();
+      await expect();
+      gone();
+      block.nearGroup.visible = true;
+      await expect('nodeul-hall');
+      const model = scene.children[0], n = owner.extra.length;
+      assert.ok(n >= 7 && model.position.y === block.y);
+      g.streamer.terrainHeightAt = () => block.y + 2;
+      tick();
+      assert.ok(scene.children.includes(model));
+      block.y+=.27;
+      tick();
+      await until(()=>scene.children[0]?.position.y === block.y);
+      assert.equal(groves.size,1);
+      const [trees] = groves;
+      assert.ok(scene.userData.prunedTree('zelk',trees[12],trees[14]));
+      for (let i=13;i<trees.length;i+=16) assert.ok(Math.abs(trees[i]-block.y-.28)<.001);
+      assert.equal(owner.extra.length,n);
+      block.nearLoaded=false;
+      tick(); gone();
+      delete g.streamer.terrainHeightAt;
+      delete g.landmarks;
+      go(37.5665,126.978);
+    }
+    {
+      // Both ends of Nodeul can be in range at once. The roof approach
+      // must not wait on the west facade or leave its surfaces on the bus.
+      const west = [37.518141,126.958036], east = [37.516730642992336,126.96060794325489];
+      g.landmarks={get: id => id==='nodeul-island' && { nearLoaded:true, nearGroup:{visible:true}, y:8.69291 }};
+      go(...east);
+      await expect('nodeul-east');
+      const foot = scene.children[0];
+      along(west,east,145);
+      await expect('nodeul-hall','nodeul-east');
+      assert.ok(scene.children.includes(foot));
+      g.st.metro={}; tick(); gone();
+      g.st.metro=null;
+      await expect('nodeul-hall','nodeul-east');
+      go(37.5665,126.978);
+      gone();
+      delete g.landmarks;
+    }
     for (const [id, a, b, range, deck, walls] of [
       ['naksansa-gwaneum', 38.12649, 128.62847, 420, 0],
       ['gohado', 34.777924275, 126.3592348, 480, 1],
+      ['jangsa', 36.27960972, 129.37784777, 480, 1],
       ['gagwonsa', 36.835157, 127.19688, 340, 0],
+      ['yangnim', 35.14023478, 126.91686832, 320, 5, 13],
+      ['sapgyo-deck', 36.89256539, 126.82319996, 385, 14, 55],
       ['udo-light', 33.49295, 126.966, 420, 1],
     ]) {
       const center=[a,b];
@@ -320,6 +401,85 @@ if (parentPort) {
     go(...stage); await expect('wolmi',...island);
     assert.equal(g.streamer.collider.solids.list.length,1);
     along(stage,east,589); await expect('wolmi',...island);
+    const seuldo=[35.478158253,129.431013447];
+    along(seuldo,red,431); await expect();
+    along(seuldo,red,429); await expect('seuldo');
+    const octagon=scene.children[0];
+    assert.equal(owner.solids.list.length,1);
+    along(seuldo,red,554); await expect('seuldo');
+    assert.equal(scene.children[0],octagon);
+    along(seuldo,red,556); await expect(); gone();
+    const islandLight=[35.091417,129.126833];
+    const kr=g.streamer.korea={};
+    {
+      const target=[189639.395355,274528.45885];
+      const prepare=scene.userData.prepareCoast;
+      assert.equal(prepare(pos.x,pos.z,()=>true),undefined);
+      ready=false;
+      assert.equal(prepare(...target,()=>true),undefined);
+      ready=true; hold=true;
+      let chosen=true;
+      const cancelled=prepare(...target,()=>chosen);
+      await until(()=>pending.length===1);
+      const before=pos.clone(), requests=sent;
+      assert.equal(prepare(...target,()=>chosen),cancelled);
+      tick(); gone();
+      chosen=false;
+      pending.shift()(); await cancelled;
+      assert.equal(sent,requests,'two choices share one island build');
+      gone(); tick(); gone();
+      assert.equal(kr.rockAt,undefined);
+      const visit=prepare(...target,()=>true);
+      await until(()=>pending.length===1);
+      tick(); gone();
+      await visit;
+      const shore=scene.children[0];
+      assert.equal(scene.children.length,1);
+      assert.ok(Math.abs(kr.rockAt(...target)-68)<.001,'the island stands before the lantern arrives');
+      const survey=kr.rockAt(...target);
+      assert.ok(pos.equals(before));
+      assert.equal(kr.rockAt.samples.length,1);
+      pos.set(target[0],survey,target[1]);
+      tick();
+      assert.equal(sent,requests+1,'the local shore reuses the island request');
+      hold=false; pending.shift()();
+      await until(()=>scene.children[0]!==shore);
+      assert.equal(shore.parent,null);
+      assert.equal(kr.rockAt.samples.length,1);
+      assert.equal(kr.rockAt(...target),survey,'same ridge before and after the light arrives');
+      assert.equal(pos.y,survey);
+      go(35.1577,129.0592); gone();
+      assert.equal(kr.rockAt,undefined);
+      pos.copy(before);
+      await prepare(...target,()=>true);
+      assert.ok(pos.equals(before),'do not move the visitor while preparing the island');
+      assert.ok(Math.abs(kr.rockAt(...target)-68)<.001,'the first walking frame starts on the rock');
+      pos.set(target[0],kr.rockAt(...target),target[1]);
+      tick(); await expect('oryukdo');
+      assert.equal(sent,requests+2,'the street tick keeps the prepared island');
+      assert.equal(prepare(...target,()=>true),undefined);
+      go(35.1577,129.0592); gone();
+      assert.equal(kr.rockAt,undefined);
+    }
+    along(islandLight,red,881); await expect();
+    pos.set(189639.395355,149.4,274528.45885);
+    g.st.tpFrom=arrival(); tick(); await expect('oryukdo');
+    assert.ok(Math.abs(pos.y-68)<.001,'a direct arrival waits for the rock');
+    g.st.tpFrom=null;
+    const firstLight=scene.children[0];
+    assert.ok(Math.abs(kr.rockAt(189639.395355,274528.45885)-68)<.001);
+    assert.ok(firstLight.geometry.getAttribute('aRoughness'));
+    assert.equal(owner.solids.list.length,1);
+    along(islandLight,red,1004); await expect('oryukdo');
+    assert.equal(scene.children[0],firstLight);
+    along(islandLight,red,1006); await expect(); gone();
+    assert.equal(kr.rockAt,undefined);
+    go(...islandLight); await expect('oryukdo');
+    assert.notEqual(scene.children[0],firstLight);
+    assert.ok(kr.rockAt);
+    g.st.metro={}; tick(); gone();
+    assert.equal(kr.rockAt,undefined);
+    g.st.metro=null;
     const harbour=['line0','silo'];
     along(stage,east,616); await expect(...harbour,...island);
     assert.equal(owner.solids.list.length,1);
@@ -354,6 +514,7 @@ if (parentPort) {
     kit.dispose(); kit.dispose();
     gone();
     assert.ok(!scene.userData.nearby);
+    assert.ok(!scene.userData.prepareCoast);
     console.log('Coast worker passed', { built, visits:watched.size, tidied, peak, bytes });
   } finally {
     kit?.dispose();

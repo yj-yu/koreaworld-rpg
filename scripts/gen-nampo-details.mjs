@@ -21,15 +21,16 @@ const AREA = {
   'airport-gimhae-terminal': ['gimhae-airport', { emissive: [1, .92, .78], flat: true }],
   'hospital-pusan-univ': ['univ-hospital', { emissive: [1, .92, .78], flat: true }],
   'busan-museum-of-contemporary-art': ['eulsuk-museum', { emissive: [1, .92, .78], flat: true }],
-  'terminal-busan-sasang': ['sasang-terminal', { emissive: [1, .9, .72], flat: true }],
+  'terminal-busan-sasang': ['sasang-terminal', { flat: 'all' }],
 };
 const only = process.argv.slice(2);
 for (const [id, [file, opts]] of Object.entries(AREA)) {
   if (only.length && !only.includes(id)) continue;
   const L = createLeveled(opts);
-  (await import(`./lib/nampo/${file}.mjs`)).build(L);
+  const { build, finish } = await import(`./lib/nampo/${file}.mjs`);
+  build(L);
   fixWinding(L);
-  const r = await exportLeveled(L, id);
+  const r = await exportLeveled(L, id, { finish });
   console.log(JSON.stringify(r));
   if (r.full > 16000 || r.bytes > 640 * 1024) throw Error(`${id}: over budget`);
 }

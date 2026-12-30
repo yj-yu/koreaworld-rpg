@@ -15,5 +15,5 @@
     128.63854,
     35.89971
   ],
-  "notes": "Position and bearing from OpenStreetMap contributors (ODbL). Terminal of 26,993 m2 opened in May 2001: https://encykorea.aks.ac.kr/Article/E0067947 . This is the middle hall only, 88 m wide; the airport code adds the side wings. Heights, the curved roof, fronts, canopy and gate stubs are estimated."
+  "notes": "Position and bearing from OpenStreetMap contributors (ODbL). Terminal of 26,993 m2 opened in May 2001 (https://encykorea.aks.ac.kr/Article/E0067947). The middle 88 m hall joins the existing game wings. The Korea Airports Corporation photo at https://www.airport.co.kr/type/airportKor/img/support/daeguAir.png shows the rolled metal roof, tie arches, underside and blue curtain wall. The front view at https://commons.wikimedia.org/wiki/File:Daegu_International_Airport_20161012.jpg shows the cross braces and raised blue canopy. These are visual references only. Dimensions, entrance positions, finishes, apron services and lighting are estimates. Original Blender geometry and procedural maps."
 }

@@ -21,7 +21,7 @@ const [m] = matches;
 assert.equal(WORLD_STATIC.heroLandmarks.filter(h => h.id === id).length, 1);
 assert.equal(catalog.meta.filter(m => m.id === 'cheonggye-spring').length, 1);
 assert.equal(m.emissiveNight, 1.4);
-assert.deepEqual(m.coll, [[33,43.5,-5,8,.69], [52.2,52.8,-4.4,12.6,1.37]]);
+assert.deepEqual(m.coll, [[33,43.5,-5,8,.69], [52.2,52.8,-.05,15,1.37]]); // open on the north side, where the stair goes down
 assert.ok(m.plat.some(p => p.d === .13));
 const buf = read(m.glb);
 assert.ok(buf.length < 240*1024);
@@ -101,14 +101,14 @@ try {
     const east = [-1,0,0], down = [0,-1,0];
     // The lip, stream and toe follow a parabola. The old asset had two
     // equally high, flat opaque panels and an unlit white box at the foot.
-    const column = [39.58,39.07,38.07,35.49].map(y => probe(56,y,-295.9,east,[liquid]).point.x);
+    const column = [39.58,39.07,38.07,35.49].map(y => probe(56,y,-294.3,east,[liquid]).point.x);
     assert.ok(column[0] > 52.8 && column[0] < 53.1);
     assert.ok(column[1] > column[0] && column[2] > column[1] && column[3] > column[2]);
     // Midday in December at the plaza. The stone behind the sheet faces
     // away from the sun. Water droplets still scatter daylight with lamps off.
     const sun = new Vector3(-.12715, .47930, .86839);
     const front = [];
-    for (let z = -300.46; z < -291.25; z += .047) {
+    for (let z = -299.0; z < -289.4; z += .047) {
       const hit = probe(56,36.3,z,east);
       assert.equal(hit?.object, liquid);
       assert.ok(hit.point.x > 53.28 && hit.point.x < 53.71);
@@ -121,21 +121,21 @@ try {
       const a = front.map(p => p[i]);
       assert.ok(Math.max(...a) - Math.min(...a) > 90);
     }
-    for (const z of [-298.55,-296.78,-295.02,-293.25]) {
+    for (const z of [-1.5,-.5,.5,1.5].map(k => -294.3+k*10.9/4.6)) {
       const hit = probe(56,40.49,z,east);
       assert.ok(hit?.object === granite && Math.abs(hit.point.x-52.898)<.02);
       const [r,,b] = sample(hit, night);
       assert.ok(b > r + 15);
     }
-    for (const z of [-300,-298,-296,-294,-292]) {
+    for (const z of [-299,-297,-295,-293,-290]) {
       const toe = probe(53.735,36,z,down,[liquid]);
       assert.ok(toe.point.y > 35.02 && toe.point.y < 35.21);
       assert.ok(sample(toe, night)[0] > 123);
     }
     // Four granite shoulder slabs on either side remain above the channel.
     // Sample the submerged LED on each curb at the exact downstream join.
-    for (const [inner, sign] of [[-300.9,1], [-290.9,-1]]) {
-      for (let i = 0; i < 4; i++) {
+    for (const [inner, sign] of [[-300.1,1], [-288.5,-1]]) {
+      if (sign < 0) for (let i = 0; i < 4; i++) {
         const slab = probe(52.68,43,inner-sign*(.35+.675*i),down);
         assert.ok(slab?.object === granite && Math.abs(slab.point.y-40.123)<.005);
       }
@@ -146,10 +146,10 @@ try {
       const seam = probe(55.98,38,inner-sign*1.7,down);
       assert.ok(Math.abs(seam.point.y-35.316)<.004);
     }
-    assert.ok(!probe(55.98,36,-295.9,down,[liquid]));
+    assert.ok(!probe(55.98,36,-294.3,down,[liquid]));
     const pond = [-303.4,-298.5,-293.6].map(z => sample(probe(34.7,41,z,down,[liquid]), night));
     assert.ok(pond[0][2] > pond[0][0] && pond[1][0] > pond[1][2] && pond[2][2] > pond[2][1]);
-    for (const z of [-303.93,-302.6,-301.37,-290.42,-289.3,-287.88]) {
+    for (const z of [-288.0,-286.9,-285.5]) {
       for (let i = 0; i <= 16; i++) {
         const x = 53.225 + .17*i;
         const y = heightAt(x,z);
@@ -160,7 +160,7 @@ try {
         assert.ok(!coll.push({x,z},.4,y+1));
       }
     }
-    for (const [x,z] of [[35,-301],[52.52,-301]]) {
+    for (const [x,z] of [[35,-301],[52.52,-295]]) {
       assert.ok(coll.push({x,z},.4,heightAt(x,z)+.18)?.b._landmark);
     }
     // The established route from Spring to the north stair landing passes

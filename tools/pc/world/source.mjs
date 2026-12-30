@@ -15,30 +15,40 @@ const headers={
   'Content-Security-Policy':"default-src 'self' data: blob: 'unsafe-inline' 'wasm-unsafe-eval'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 };
 
-export async function openSource() {
-  const start=performance.now();
-  const {createServer}=await import('vite');
+export function sourceOptions() {
   const cacheDir=join(root,'out','pc-dev','vite');
   const allow=[join(root,'index.html'),join(root,'src'),join(root,'public'),
     realpathSync(join(root,'node_modules')),cacheDir];
-  const service=await createServer({
+  return {
     root,cacheDir,envFile:false,logLevel:'error',clearScreen:false,
     // Keep a selected citizen alive until the player closes deliberately.
     // Editing the checkout must never trigger an automatic browser reload.
-    server:{host,port:0,strictPort:true,open:false,hmr:false,watch:null,
+    server:{host,port:0,strictPort:true,open:false,hmr:false,
       cors:false,headers,fs:{strict:true,allow}},
-    plugins:[{name:'koop-private-local-play',configureServer(server) {
-      server.middlewares.use((req,res,next)=>{
-        const local=host+':'+req.socket.localPort;
-        if (req.headers.host!==local || !['GET','HEAD'].includes(req.method) ||
-            req.headers.origin && req.headers.origin!=='http://'+local) {
-          res.writeHead(403).end();
-          return;
-        }
-        next();
-      });
-    }}]
-  });
+    plugins:[{
+      name:'koop-private-local-play',
+      // Vite skips null overrides when merging vite.config.js. Set the
+      // option after that merge, before the file watcher is created.
+      config({server}) { server.watch=null; },
+      configureServer(server) {
+        server.middlewares.use((req,res,next)=>{
+          const local=host+':'+req.socket.localPort;
+          if (req.headers.host!==local || !['GET','HEAD'].includes(req.method) ||
+              req.headers.origin && req.headers.origin!=='http://'+local) {
+            res.writeHead(403).end();
+            return;
+          }
+          next();
+        });
+      }
+    }]
+  };
+}
+
+export async function openSource() {
+  const start=performance.now();
+  const {createServer}=await import('vite');
+  const service=await createServer(sourceOptions());
   try {
     await service.listen();
     const bound=service.httpServer.address();

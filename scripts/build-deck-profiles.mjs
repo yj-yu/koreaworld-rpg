@@ -8,7 +8,7 @@ import {segmentGrid} from './lib/road-reference.mjs';
 import {coarse,fitDeckGrades,inspectProfile,sample,simplify} from './lib/deck-grades.mjs';
 import {solveDecks} from './lib/deck-solve.mjs';
 import {PAINT_FIT,SITE_PINS} from './lib/road-pins.mjs';
-import {applyRiverGrades,applyGrades} from './lib/han-approaches.mjs';
+import {applyRiverGrades,applyGrades,meetControls} from './lib/han-approaches.mjs';
 import {viaductControls} from './lib/viaduct-controls.mjs';
 import {isIn,settled} from './lib/settled-decks.mjs';
 import {deckKey,applyProfile} from '../public/structs/deck-profiles.js';
@@ -54,6 +54,7 @@ for (const {tx,tz} of Object.values(manifest.chunks)) {
   }
 }
 const banks=applyRiverGrades(rows)+applyGrades(rows,viaductControls,true);
+const met=meetControls(rows);
 const {profiles}=fitDeckGrades(rows,ground);
 // Hand-fitted chunks stay, and so do the places in settled-decks.mjs.
 const pins=new Set([...PAINT_FIT,...SITE_PINS]);
@@ -66,7 +67,7 @@ for (const r of rows) if (!r.pinned && !profiles.has(r) && r.v.some((v,i)=>v.gro
   const p=coarse(simplify(r.d,r.Y,.03));
   profiles.set(r,p);r.target=sample(p,r.d);
 }
-const out={},stats={banks,pinned:deckPins.size,roads:rows.length,profiles:profiles.size};
+const out={},stats={banks,met,pinned:deckPins.size,roads:rows.length,profiles:profiles.size};
 const keys=new Set(),ambiguous=new Set();
 for (const r of rows) {
   const k=deckKey(r.P,r);
@@ -75,7 +76,7 @@ for (const r of rows) {
 }
 for (const [r,fine] of profiles) {
   const p=r.constrained ? fine : coarse(fine);
-  if(r.pinned) throw Error('Locally fitted grade at '+deckKey(r.P,r));
+  if(r.pinned && !r.constrained) throw Error('Locally fitted grade at '+deckKey(r.P,r));
   const key=deckKey(r.P,r);
   if (ambiguous.has(key)) throw Error('Indistinguishable roads '+key);
   const y=[];
@@ -83,7 +84,8 @@ for (const [r,fine] of profiles) {
   applyProfile(r.P,y,p);
   if (y.some((v,i)=>!Number.isFinite(v) || Math.abs(v-r.target[i])>.015))
     throw Error('Profile mismatch '+key);
-  if (r.constrained && inspectProfile(r.d,y).peak>.10) throw Error('Steep ramp '+key);
+  if (r.met && inspectProfile(r.d,y).peak>.12) console.warn('Steep beside a fitted ramp '+key+' '+inspectProfile(r.d,y).peak.toFixed(3));
+  if (r.constrained && !r.met && inspectProfile(r.d,y).peak>.10) throw Error('Steep ramp '+key);
   out[key]=p;
 }
 for (const [name,get] of [['original',r=>r.original],['fitted',r=>inspectProfile(r.d,r.target||r.Y)]]) {

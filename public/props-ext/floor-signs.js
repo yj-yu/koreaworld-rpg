@@ -14,16 +14,18 @@ import { createRays } from './ray-cells.js';
 import { sample } from './facade-relief.js';
 import { cullToView } from './view-cull.js';
 import { shopRow, shopWords, storeFronts } from './shop-words.js';
+import { nameBoards, places, stamp } from './town-signs.js';
 import { glassWords } from './glass-words.js';
 import { lodges } from './motels.js';
 import { bandsOf, glassNames, glassRows, kindOf, tradeAt, windowRows, windowWords } from './window-words.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 const RANGE = 300, WINDOWS = 180, TRADES = 130, BUSY = 45, FLOOR = 3.6, GROUND = 4.2, TOP = 8, GAP = .3;
 const TENANT = /(의원|병원|한의원|치과|외과|내과|안과|피부과|산부인과|이비인후과|비뇨기과|소아과|소아청소년과|정신건강의학과|정형외과|신경외과|통증의학과|재활의학과|가정의학과|학원|교습소|어학원|스터디카페|헤어|미용실|에스테틱|네일|필라테스|요가|피트니스|헬스|센터|법무사|세무사|노무사|공인중개사|사무소|노래방|노래연습장|당구장|만화카페|PC방|피씨방)/;
 // Endings that Korean signs put on a line of their own.
 const KIND = /(소아청소년과의원|이비인후과의원|정신건강의학과의원|성형외과의원|정형외과의원|신경외과의원|산부인과의원|피부과의원|비뇨기과의원|통증의학과의원|재활의학과의원|가정의학과의원|치과의원|한의원|내과의원|외과의원|안과의원|소아청소년과|이비인후과|정신건강의학과|성형외과|정형외과|신경외과|산부인과|피부과|비뇨기과|통증의학과|재활의학과|가정의학과|치과|내과|안과|외과|의원|병원|어학원|학원|헤어|미용실|에스테틱|필라테스|센터|노래방|당구장|PC방|피씨방)$/;
-// Board, letters. Typical acrylic colours seen on Korean multi-tenant buildings.
-const COLORS = [['#f4f1e8', '#1b4f9c'], ['#1c5fb8', '#fbf8f2'], ['#f4f1e8', '#b8242a'], ['#1f7a4d', '#fbf8f2'], ['#c2352b', '#fbf8f2'], ['#f4f1e8', '#5a3b8c'], ['#f2c230', '#2a2320'], ['#e07a1f', '#fbf8f2'], ['#f4f1e8', '#1f6b4a'], ['#23303f', '#f6e7bd']];
+// Board, letters: mostly white and charcoal, like the boards at street level (estimate, after road view of June 2026).
+const COLORS = [['#efeeea', '#1f3a66'], ['#efeeea', '#26282b'], ['#26282b', '#efece4'], ['#efeeea', '#a5231f'], ['#e8e6df', '#235a40'], ['#303338', '#f1eee6'], ['#efeeea', '#26282b'], ['#1e3558', '#f1eee6'], ['#e6e5e0', '#4d3a66'], ['#8f2320', '#f1eee6'], ['#22483a', '#f1eee6'], ['#cfa638', '#2a2320']];
 
 // Projecting box: gap to the wall, width, half its thickness. Wide names: board and single letters. Metres.
 export const SIDE = { gap: .16, w: .8, half: .125 }, BOARD_H = .8, LETTER = .45;
@@ -276,13 +278,14 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     for (let i = 0; i < M.i; i++) B.idx.a[I + i] = M.idx[i] + o;
   }
   function sign(B, wall, base, off, s) {
-    years = 1 + (hash(s.id) >>> 9) % 100;
+    years = 10 + ((hash(s.id) >>> 9) % 100 / 100) ** 2 * 110;
     paintSign(B, wall, base, off, s);
     years = 0; // glass films and doors stay as they are
   }
   function paintSign(B, wall, base, off, s) {
     const [bg, ink] = COLORS[hash(s.id) % COLORS.length], age = (hash(s.id) >>> 9) % 100 / 100, board = faded(rgb(bg), age), edge = rgb('#8b9094', .8), arm = rgb('#4c5054'), face = faded(rgb(ink), age * .6), [own, part] = lines(s.name), kind = part || (s.id !== s.name ? s.floor + '층' : '');
     const y0 = base + s.y, y1 = y0 + s.h, x = wall.ax + wall.rx * s.t + wall.nx * off, z = wall.az + wall.rz * s.t + wall.nz * off;
+    if (inMarket(x, z, y0)) return;
     B.rects.push(x, z, y0, y1, s.side ? .15 : s.w / 2, wall.nx, wall.nz);
     const write = (cx, cz, nx, nz, d, w) => {
       if (s.side && s.h > 2) {
@@ -380,7 +383,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     trim() { this.a = this.a.slice(0, this.length); } // finished parts are kept for a while: without the spare room
     get view() { return this.a.subarray(0, this.length); }
   }
-  const empty = () => ({ pos: new Grow(Float32Array), nor: new Grow(Int8Array), uv: new Grow(Uint16Array), col: new Grow(Float32Array), em: new Grow(Float32Array), idx: new Grow(Uint32Array), rects: [] });
+  const empty = () => ({ pos: new Grow(Float64Array), nor: new Grow(Int8Array), uv: new Grow(Uint16Array), col: new Grow(Float32Array), em: new Grow(Float32Array), idx: new Grow(Uint32Array), rects: [] });
   const around = (models, wall) => wall ? models.filter(m => Math.hypot(m.x - wall.ax, m.z - wall.az) < m.r) : [];
   const idsOf = list => list.map(m => m.id).join();
   function* house(B, b, wall, close, names, data, tiles, faces, glass, share, seed) {
@@ -450,7 +453,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       if (tower && words.length) clinics.length = 0;
       for (const s of words) {
         const x = wall.ax + wall.rx * s.t, z = wall.az + wall.rz * s.t;
-        years = tower ? 0 : 20 + hash(s.text || words[0].text || '') % 107; // film in the sun: a band and its word fade together
+        years = tower ? 0 : 10 + (hash(s.text || words[0].text || '') % 107 / 107) ** 2 * 110; // film in the sun: a band and its word fade together
         if (s.band) quad(B, x, z, wall.nx, wall.nz, .012, -s.w / 2, s.w / 2, s.y - s.h / 2, s.y + s.h / 2, white, rgb(s.band), .04);
         else { text(B, x, z, wall.nx, wall.nz, .022, s.text, s.w, s.y, s.h, rgb(s.ink), null, tower ? .3 : .04); count++; }
         // The bars of a tower stand in front of the letters, so they need no gap (tower-fins.js)
@@ -467,6 +470,8 @@ export function createFloorSigns({ atlas, THREE }, scene) {
   const LIGHT = rgb('#f3ead6'), DARK = rgb('#171310');
   // Closed shutters hide the glass (shuttered in shop-frames.js).
   const late = () => { const st = game().streamer, night = st.relief?.night?.value ?? 0; return { night, rate: night > .85 ? Math.round((st.windowRates?.[3] ?? 1) * 5) / 5 : 1 }; };
+  // a board of the map where a market has its own (markets/floor.js)
+  const inMarket = (x, z, y) => globalThis.__marketFloor?.(x, z, y - game().heightAt(x, z));
   function* build(px, pz, tiles, models) {
     const street = empty(), parts = [street], kept = new Map();
     const roads = game().streamer.roadSegsAround?.(px, pz, RANGE, 5).filter(r => r.w >= 10) || [];
@@ -479,13 +484,30 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     const stores = storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz);
     const open = []; // boards with a trade word are shops one can enter (city-interact.js)
     for (const { front, data } of tiles) words += yield* shopWords(front, [...data.rects || [], ...stores, ...globalThis.__motels?.rects || []], px, pz, (x, z, nx, nz, d, word, w, y, h, dark, free) => {
+      if (inMarket(x, z, y - h * .8)) return;
       if (free && globalThis.__signBake) tradeBoard(street, x, z, nx, nz, d, word, free, y);
       else text(street, x, z, nx, nz, d, word, w, y, h, dark ? LIGHT : DARK);
       street.rects.push(x, z, y - h * .8, y + h * .8, w / 2, nx, nz);
       const row = shopRow(x, z, nx, nz, word, y - h * .8); if (row) open.push(row);
-    }, porches);
-    for (const { front, data } of tiles) glass += yield* glassWords(front, data.signInfo || [], px, pz, (x, z, nx, nz, d, word, w, y, h, ink) => text(street, x, z, nx, nz, d, word, w, y, h, rgb(ink), null, .04), { ...late(), open: front?.userData?.open });
+    }, porches, data.wide || [], globalThis.__storefronts?.wallAt);
+    for (const { front, data } of tiles) glass += yield* glassWords(front, data.signInfo || [], px, pz, (x, z, nx, nz, d, word, w, y, h, ink) => inMarket(x, z, y - h) || text(street, x, z, nx, nz, d, word, w, y, h, rgb(ink), null, .04), { ...late(), open: front?.userData?.open, wallAt: globalThis.__storefronts?.wallAt });
     const named = new Set(tiles.flatMap(t => (t.data.signInfo || []).map(s => s[3])));
+    // Guessed shop fronts outside Seoul
+    const town = globalThis.__signBake ? places.near(px, pz) : [];
+    if (town.length) {
+      const close = tiles.flatMap(t => t.shops).filter(s => Math.hypot(s[0] - px, s[1] - pz) < RANGE);
+      yield;
+      for (const q of nameBoards(town, [...tiles.flatMap(t => t.data.rects || []), ...globalThis.__motels?.rects || []], close, named)) {
+        if (inMarket(q.x, q.z, q.y - q.h / 2)) continue;
+        if (q.letters) text(street, q.x, q.z, q.nx, q.nz, q.d, q.name, q.w * .8, q.y, q.letters, LIGHT);
+        else tradeBoard(street, q.x, q.z, q.nx, q.nz, q.d, q.name, q.w, q.y);
+        street.rects.push(q.x, q.z, q.y - q.h / 2, q.y + q.h / 2, q.w / 2, q.nx, q.nz);
+        open.push([q.x, q.z, q.y - q.h / 2, q.name, q.cat, q.nx, q.nz]);
+        if (q.real) named.add(q.name);
+        words++;
+        yield;
+      }
+    }
     for (const { shops, blds, data, id, faces, towers } of tiles) {
       const of = new Map(), full = allBoards(data.signInfo, shops);
       let n = 0;
@@ -500,7 +522,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
         // The range can cut a building in two, so its tenant count is part of the key.
         const tower = b.fl === false && b.tops && b.top - Math.min(...Object.values(b.tops)) > 16;
         const far = Math.hypot((b.x0 + b.x1) / 2 - px, (b.z0 + b.z1) / 2 - pz), rooms = lodges(b, data.signInfo || []), guessed = !rooms && shopHouse(b, names, data.signInfo || []) && b.fl > 2 && b.tops && far < TRADES;
-        const lit = !rooms && (tower ? towers : faces) && b.tops && far < WINDOWS, k = id + '|' + names.size + (faces ? 'f' : '') + (tower && towers ? 't' : '') + (lit ? 'w' : '') + (guessed ? 'g' : '');
+        const lit = !rooms && (tower ? towers : faces) && b.tops && far < WINDOWS, k = id + '|' + (scene.userData.marketFloorTurn || 0) + '|' + names.size + (faces ? 'f' : '') + (tower && towers ? 't' : '') + (lit ? 'w' : '') + (guessed ? 'g' : '');
         let e = made.get(b);
         if (e?.k !== k || e.close !== idsOf(around(models, e.wall))) {
           const wall = streetWall(b, data.signInfo || [], roads), close = around(models, wall);
@@ -532,11 +554,14 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       }
     }
     // One array of the final size each: growing them number by number left tens of megabytes of garbage per street.
+    // Counted from a point near the street: far from Seoul a float32 is too coarse to keep letters in front of their board (src/signs.js).
     let points = 0, corners = 0, at = 0, c = 0;
+    const ox = globalThis.__signOrigin?.(px) || 0, oz = globalThis.__signOrigin?.(pz) || 0;
     for (const part of parts) { points += part.em.length; corners += part.idx.length; }
-    const B = { pos: new Float32Array(points * 3), nor: new Int8Array(points * 4), uv: new Uint16Array(points * 2), col: new Float32Array(points * 3), em: new Float32Array(points), idx: new (points > 65535 ? Uint32Array : Uint16Array)(corners), rects: parts.flatMap(part => part.rects) };
+    const B = { pos: new Float32Array(points * 3), nor: new Int8Array(points * 4), uv: new Uint16Array(points * 2), col: new Float32Array(points * 3), em: new Float32Array(points), idx: new (points > 65535 ? Uint32Array : Uint16Array)(corners), rects: parts.flatMap(part => part.rects), ox, oz };
     for (const part of parts) {
-      B.pos.set(part.pos.view, at * 3); B.nor.set(part.nor.view, at * 4); B.uv.set(part.uv.view, at * 2); B.col.set(part.col.view, at * 3); B.em.set(part.em.view, at);
+      for (let k = 0, p = at * 3, P = part.pos.a, n = part.pos.length; k < n; k += 3) { B.pos[p++] = P[k] - ox; B.pos[p++] = P[k + 1]; B.pos[p++] = P[k + 2] - oz; }
+      B.nor.set(part.nor.view, at * 4); B.uv.set(part.uv.view, at * 2); B.col.set(part.col.view, at * 3); B.em.set(part.em.view, at);
       for (let k = 0, I = part.idx.a, n = part.idx.length; k < n; k++) B.idx[c++] = I[k] + at;
       at += part.em.length;
       yield;
@@ -556,7 +581,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     if (globalThis.__signTurn) globalThis.__signTurn(g, B.nor); else put('normal', B.nor, 4, true);
     g.setIndex(new THREE.BufferAttribute(B.idx, 1)); g.computeBoundingSphere();
     mesh = new THREE.Mesh(g, material);
-    mesh.name = 'floor-signs';
+    mesh.name = 'floor-signs'; mesh.position.set(B.ox, 0, B.oz);
     scene.add(mesh);
     // One part is one triangle. Those near the view keep their order.
     const { pos, idx } = B;
@@ -574,8 +599,9 @@ export function createFloorSigns({ atlas, THREE }, scene) {
       const e = st.relief?.tiles.get(tx + ',' + tz);
       if (e?.signMesh) near.push([tx, tz, e]);
     }
-    const heroes = (scene.getObjectByName('seoul-hero-landmarks')?.children || []).filter(o => o.visible && /^lm-near-/.test(o.name) && !/street$/.test(o.name));
-    const { night, rate } = late(), next = [px, pz, night > .85 ? rate : 'day', globalThis.__motels?.rects.length || 0, ...near.map(n => n[2].signMesh.id + (globalThis.__reliefStats?.of?.(n[0] + ',' + n[1]) ? 'w' : '') + (globalThis.__towerFins?.of?.(n[0] + ',' + n[1]) ? 't' : '') + (shownFront(n[2]) ? 's' : '')), ...heroes.map(o => o.id), storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz).length, ...near.map(n => n[2].group?.userData.shopGeo?.userData.cafe?.size || 0), ...near.map(n => n[2].group?.userData.shopGeo?.userData.garage?.size || 0)].join();
+    // Street furniture, and a set of a few buildings along Yonsei-ro with plain ones between, say nothing about the walls beside them.
+    const heroes = (scene.getObjectByName('seoul-hero-landmarks')?.children || []).filter(o => o.visible && /^lm-near-/.test(o.name) && !/(street|yonsei-ro)$/.test(o.name));
+    const { night, rate } = late(), next = [px, pz, scene.userData.marketFloorTurn || 0, stamp(places.near(px, pz)), night > .85 ? rate : 'day', globalThis.__motels?.rects.length || 0, globalThis.__storefronts?.ready ? 1 : 0, ...near.map(n => n[2].signMesh.id + (globalThis.__reliefStats?.of?.(n[0] + ',' + n[1]) ? 'w' : '') + (globalThis.__towerFins?.of?.(n[0] + ',' + n[1]) ? 't' : '') + (shownFront(n[2]) ? 's' : '')), ...heroes.map(o => o.id), storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz).length, ...near.map(n => n[2].group?.userData.shopGeo?.userData.cafe?.size || 0), ...near.map(n => n[2].group?.userData.shopGeo?.userData.garage?.size || 0)].join();
     if (next === key) return;
     job = {}; stats.busy = true; stats.longest = stats.total = 0;
     try {
@@ -592,7 +618,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
           models.push({ id: o.id + ':' + walls.length + ':' + frames.length, walls, frames, x, z, r });
         }
       }
-      const g = build(px, pz, tiles, models), material = near[0]?.[2].signMesh?.material;
+      const g = build(px, pz, tiles, models), shop = near[0]?.[2].signMesh?.material, material = shop?.userData.plain || shop || globalThis.__signBake?.material?.();
       await new Promise(done => {
         const run = () => {
           if (dead) return done();
@@ -601,7 +627,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
           do r = g.next(); while (!r.done && performance.now() - t0 < stats.budget);
           const ms = performance.now() - t0;
           stats.total += ms; stats.longest = Math.max(stats.longest, ms);
-          if (!r.done) { raf = requestAnimationFrame(run); return; }
+          if (!r.done) { raf = nextTurn(run); return; }
           if (material || !r.value.idx.length) show(r.value, material);
           key = next; done();
         };
@@ -610,5 +636,5 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     } finally { job = null; stats.busy = false; rays.endBatch(1024 * 1024); }
   }
   const timer = setInterval(() => tick().catch(e => { clearInterval(timer); console.warn('floor signs', e); }), 1000);
-  return { dispose() { dead = true; clearInterval(timer); cancelAnimationFrame(raf); cull?.dispose(); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; } };
+  return { dispose() { dead = true; clearInterval(timer); dropTurn(raf); cull?.dispose(); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; } };
 }

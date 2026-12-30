@@ -22,8 +22,8 @@ export function createFight({ st, velVec, coll, casualties, people, free = () =>
   let now = 0, blow = null, combo = 0, lastAt = -99, queued = false, pressed = -1, guarding = false, mine = null, slowT = 0, dash = { k: 0, feet: 1, dash: 0 }, hurtAt = -99, kx = 0, kz = 0, lock = null, serial = 0, scene = null, button = null, nearT = 0, seen = false;
   const pose = d => { if (st.doing && st.doing !== mine) return false; st.doing = mine = d; return true; };
   const drop = () => { if (mine && st.doing === mine) st.doing = null; mine = null; };
-  const indoors = () => !!G()?.npc?.room?.fists?.(); // 버스, 지하철, 가게, 홀 안에서 제 발로 서 있다 (npc/room-reacts.js)
-  const able = () => st.mode === 'walk' && (indoors() || !st.seat && !st.metro) && !st.bike && !st.stay && !st.airRide && !(st.swimP?.climb != null) && casualties()?.hp('player') > 0 && !casualties()?.of('player') && (!st.doing || st.doing === mine) && free();
+  const indoors = () => !!G()?.npc?.room?.fists?.(); // 버스, 지하철, 가게, 홀, 공항, 응급실, 집 안에서 제 발로 서 있다 (npc/room-reacts.js)
+  const able = () => st.mode === 'walk' && (indoors() || !st.metro && !st.stay && (!st.seat || !!st.seat.walks?.())) && !st.bike && !st.airRide && !(st.swimP?.climb != null) && casualties()?.hp('player') > 0 && !casualties()?.of('player') && (!st.doing || st.doing === mine) && free();
 
   // ---- 겨누기: 보는 쪽 앞의 가장 가까운 사람. 바로 곁이면 옆이나 뒤에 있어도 돌아서서 친다 ----
   function target(range = indoors() ? FEEL.inside : FEEL.aim) {
@@ -67,8 +67,8 @@ export function createFight({ st, velVec, coll, casualties, people, free = () =>
     const W = G()?.traffic?.wanted; if (!W?.add || p.kind === 'officer') return; // 경찰관을 친 일은 police-foot.js가 센다
     const why = globalThis.__koopLib?.lifeText?.('rAssault') || '';
     if (!scene || now - scene.at > 40 || hypot(scene.x - P.x, scene.z - P.z) > 80) scene = { id: 'assault:' + ++serial, told: false, stars: 0 };
-    Object.assign(scene, { at: now, x: P.x, y: P.y, z: P.z }); if (down) scene.down = true;
-    const s = scene, count = () => { const n = s.down ? 2 : 1; if (n > s.stars && W.level < 3) W.add(n - s.stars, why); s.stars = max(s.stars, n); };
+    Object.assign(scene, { at: now, x: P.x, y: P.y, z: P.z }); if (down) scene.down = true; if (p.grave) scene.grave = true; // 운행 중인 버스 기사 폭행은 더 무겁게 벌한다(특정범죄가중처벌법 제5조의10)
+    const s = scene, count = () => { const n = (s.down ? 2 : 1) + (s.grave ? 1 : 0); if (n > s.stars && W.level < 3) W.add(n - s.stars, why); s.stars = max(s.stars, n); };
     if (s.told || W.level > 0 && G().traffic.dispatch?.custody?.pursuit?.sees || policeNear()) { s.told = true; count(); }
     else witness.call({ id: s.id, kind: 'assault', to: 112, x: P.x, y: P.y, z: P.z, see: 40, alone: 30, done: called => { if (called) { s.told = true; count(); } else if (scene === s) scene = null; } });
   }
@@ -149,7 +149,7 @@ export function createFight({ st, velVec, coll, casualties, people, free = () =>
   // ---- 키: 걸을 때만. Shift+Q는 그래픽 화질 그대로 ----
   const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(globalThis.document?.activeElement?.tagName || '');
   function down(e) {
-    if (e.code !== 'KeyQ' || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || st.mode !== 'walk' || st.stay || typing() || document.body.matches('.ui-modal,.held-in') || document.body.matches('.hm-in,.ci-inside') && !indoors()) return;
+    if (e.code !== 'KeyQ' || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey || st.mode !== 'walk' || typing() || document.body.matches('.ui-modal') || (st.stay || document.body.matches('.held-in')) && !(st.stay?.free && indoors()) || document.body.matches('.hm-in,.ci-inside') && !indoors()) return;
     e.stopImmediatePropagation(); if (!e.repeat) press();
   }
   const up = e => { if (e.code === 'KeyQ') release(); };

@@ -25,6 +25,68 @@ for (const [c, want, drawn] of [
   [citizen({ smk: 1 }), 'cigarette.L', 0], [citizen({ snack: 3 }), 'skewer.R', 0], [citizen({ activity: 'dog_walk', gaitMode: 1 }), 'leash.L', 0], [citizen({ ...seat, sph: true }), 'phone.R', 0], [citizen({ ...seat, spoon: { lift: 0 } }), 'spoon.R', 0],
 ]) { const r = live(c); assert.equal(r.first, want); assert.equal(r.h.drawn, drawn, want); for (const n of ['strl', 'trl', 'sbg', 'smk', 'snack', 'sph', 'spoon', 'carry', 'soloCanopy', 'ws', 'activity']) c[n] = null; assert.equal(r.run(1.2), '', `${want} is not put away`); }
 
+// The map hand stays on the screen while the free hand points. The
+// simulation can be halfway through the exchange at the first draw.
+for (const side of ['L', 'R']) {
+  const other = side === 'L' ? 'R' : 'L', arg = {age:0};
+  const c = citizen({ st: { scene:'way' }, act:{ name:'map_point', hold:true, two:true, side, arg } });
+  const r = live(c);
+  for (const age of [1, 3, 5, 8.5]) {
+    arg.age = age;
+    assert.equal(r.run(.3), 'phone.' + side);
+    const hands = new Map();
+    let look;
+    GESTURES.map_point.run({side,other,arg,hand:(s,o)=>hands.set(s,o),head:(x,y)=>{look=y;}}, .2);
+    if (age===1 || age===8.5) assert.ok((side==='L'?look:-look)>.32);
+    else assert.equal(Math.abs(look),0);
+    assert.equal(hands.get(side).hand,'phone');
+    assert.equal(hands.get(other).k,age===3 ? 1 : 0);
+  }
+  c.act = null;
+  assert.equal(r.run(.7),'');
+}
+
+// Use the same phone when a pair lowers it to see their selfie. The
+// preview needs a second hand even if the left one holds the device.
+for (const side of ['L', 'R']) {
+  const c = citizen({ st: { scene: 'selfie' }, act: { name: 'selfie', side, two: true, arg: { pair: true } } });
+  const r = live(c, 4.1);
+  assert.equal(r.first, 'phone.' + side);
+  c.act = { name: 'text', side, two: true, hold: true };
+  for (let i = 0; i < 10; i++) {
+    // Both poses are active during the blend. props.hold uses a key per hand.
+    assert.deepEqual([...new Set(r.run(.05).split(' '))], [r.first]);
+    assert.ok(!r.h.free.L && !r.h.free.R);
+  }
+  c.act = null;
+  assert.equal(r.run(1), '');
+}
+
+// The counter is a stop, even for someone whose walk uses a phone.
+// Keep a single prop across the ease-out boundary of each bite.
+{
+  const c = citizen({ stall: 'market', ws: STY.screen, snack: .5 });
+  for (const masked of [false, true]) {
+    c.snack = .5;
+    const { h, acts, run } = live(c, 0);
+    h.masked = masked;
+    assert.equal(run(.4), 'skewer.R');
+    const grip = h.get('snack');
+    for (const t of [1.6, 4.24, 4.39, 4.7, 6.2, 9.17, 9.3, 13.94]) {
+      c.snack = t;
+      assert.equal(run(.15), 'skewer.R');
+      assert.equal(h.get('snack'), grip);
+      if (masked) assert.ok(grip.t < .1);
+      else if (t === 6.2) assert.ok(grip.t > 1.5 && grip.t < 1.8);
+    }
+    c.snack = 0;
+    assert.equal(run(.5), '');
+    assert.ok(!acts.playing('snack'));
+  }
+  c.stall = null;
+  assert.equal(live(c).first, 'phone.R');
+}
+
 // 2. nobody uses a hand twice, whatever comes together
 const fields = { strl: true, trl: true, sbg: 3, smk: 1, snack: 2, ws: STY.screen, wet: true, vis: true, wv: 1, activity: 'dog_walk', carry: office, hih: true, hH: { x: 10.2, y: 2.7, z: -4 } }, names = Object.keys(fields);
 for (let n = 0; n < 2 ** names.length; n += 7) { const c = citizen({ gaitMode: n & 1 }); names.forEach((k, i) => { if (n >> i & 1) c[k] = fields[k]; }); if (n % 3 === 0) c.soloCanopy = at(c, .2, .3); const { acts } = live(c, .6), hands = acts.needs().flatMap(x => (HELD[x.name][0] === 'push' ? ['L', 'R'] : [x.side])); assert.equal(new Set(hands).size, hands.length, `a hand holds two things: ${acts.needs().map(x => x.name + x.side)}`); }
@@ -88,6 +150,19 @@ for (const [name, b] of Object.entries(pack.breeds)) {
   const loaded = live(citizen({ wv: 1, strl: true }), .3);
   assert.ok(loaded.acts.playing('nod') && !loaded.acts.playing('wave'));
   assert.ok(loaded.acts.playing('stroller'));
+}
+
+// A close model can first appear in the middle of a greeting. Match
+// the existing bow and keep both hands on the current props.
+for (const bag of [0, 1]) {
+  const c = citizen({ sbg: bag, grT: .52, grW: {}, grBow: .5 }), acts = createActor(), h = createHabits(acts);
+  h.step(c, 1 / 60);
+  const f = acts.step(1 / 60), motion = f.find(g => g.name === (bag ? 'nod' : 'bow'));
+  assert.ok(motion && Math.abs(motion.t - (bag ? .3 : .95)) < .001);
+  if (bag) assert.ok(h.drawn & DRAWN.bag && !acts.playing('bow'));
+  c.grT = 0;
+  h.step(c, 1 / 60);
+  assert.ok(!acts.playing('bow') && !acts.playing('nod'));
 }
 
 // Meet the other person's eyes gradually, including on different steps.

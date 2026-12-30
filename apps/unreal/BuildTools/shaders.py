@@ -27,9 +27,9 @@ EXTRA = {
     "Facade": FACADE | {"SunRay": "float3"}, "Facade normal": FACADE | {"WallNormal": "float3"},
     "Evening windows": FACADE | {name: "float" for name in ("HomeBase","HomeSpread","OfficeRate","RetailRate")},
     "Rain film": {"RainRate":"float", "SurfaceNormal":"float3", "HighDetail":"float"},
-    "Street light pools": {"HighDetail":"float"},
     "Moving ripple normal": {f"Hit{i}": "float3" for i in range(6)} | {"RainRate":"float"},
     "Lane and crossing paint": {name: "float4" for name in ("Stroke", "Control", "Breaks", "Survey")},
+    "Street light pools": {"Paint": "float3", "HighDetail": "float"},
     "Lens": {"LensR": "float", "LensG": "float", "LensB": "float", "VertexLight": "float"},
     "District stone": {"Paint": "float3"},
     "District lights": {"Windows": "float3", "Levels": "float3", "TrimR": "float", "TrimG": "float", "TrimB": "float"},
@@ -79,8 +79,107 @@ float4 main({inputs}) : {output}
 """
 
 
+NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+
+
+def choice(text):
+    """The two results of `test ? first : second` at bracket depth zero."""
+    depth = inner = 0
+    ask = -1
+    for i, c in enumerate(text):
+        if c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        elif depth == 0 and c == "?":
+            inner += ask >= 0
+            if ask < 0:
+                ask = i
+        elif depth == 0 and c == ":" and ask >= 0:
+            if not inner:
+                return text[ask+1:i], text[i+1:]
+            inner -= 1
+
+
+def results(text, level=0):
+    text = text.strip()
+    while text.startswith("(") and text.endswith(")"):
+        depth = 0
+        for i, c in enumerate(text):
+            depth += (c == "(") - (c == ")")
+            if not depth:
+                break
+        if i != len(text) - 1:
+            break
+        text = text[1:-1].strip()
+    parts = choice(text)
+    if not parts:
+        yield text, level
+        return
+    for part in parts:
+        yield from results(part, level + 1)
+
+
+def wide_choices(body):
+    """Nested ?: whose every result is a bare number, such as a ? (b ? 1. : 2.) : 3.
+
+    DXC types such a literal as a 64-bit float. One level is folded back to 32 bits.
+    A nested one can reach DXIL as a double, depending on the code around it, and
+    Apple's Metal converter aborts on it. The editor then closes while compiling shaders.
+    """
+    found = []
+    for statement in re.split(r"[;{}]", re.sub(r"//[^\n]*", "", body)):
+        seen = set()
+        for at in (m.start() for m in re.finditer(r"\?", statement)):
+            # ?: binds loosest, so the whole choice is what lies between the nearest
+            # open bracket, comma or assignment on the left and their match on the right.
+            depth = start = 0
+            for i in range(at - 1, -1, -1):
+                c = statement[i]
+                if c in ")]":
+                    depth += 1
+                elif c in "([" and depth:
+                    depth -= 1
+                elif not depth and (c in "([," or (c == "=" and statement[i+1] != "=" and statement[i-1:i] not in ("=", "!", "<", ">"))):
+                    start = i + 1
+                    break
+            depth = 0
+            end = len(statement)
+            for i in range(at + 1, len(statement)):
+                c = statement[i]
+                if c in "([":
+                    depth += 1
+                elif c in ")]" and depth:
+                    depth -= 1
+                elif not depth and c in ")],":
+                    end = i
+                    break
+            if (start, end) in seen:
+                continue
+            seen.add((start, end))
+            leaves = list(results(statement[start:end]))
+            if max(level for _, level in leaves) > 1 and all(NUMBER.fullmatch(leaf) for leaf, _ in leaves) \
+                    and any(re.search(r"[.eE]", leaf) for leaf, _ in leaves):
+                found.append(" ".join(statement[start:end].split()))
+    return found
+
+
+# A component read straight off a derivative, such as ddx(Eye).z.
+SLOPE_PART = re.compile(r"\b(?:ddx|ddy|fwidth)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\.")
+
+
 def main():
     shaders = list(expressions())
+    for name, source in shaders:
+        # The engine defines ddx(x), ddy(x) and fwidth(x) as 0 where a compute pass has no
+        # neighbouring pixels, as when Lumen captures a Nanite mesh. Then 0.z does not compile
+        # and the whole material is replaced by the default one.
+        part = SLOPE_PART.search(re.sub(r"//[^\n]*", "", source))
+        if part:
+            raise ValueError(name + " reads a component of a derivative. Store it in a variable first: " + part.group(0))
+        wide = wide_choices(source)
+        if wide:
+            raise ValueError(name + " chooses between 64-bit literals. Write them as 1.f: " + wide[0])
     compiler = shutil.which(os.environ.get("DXC", "dxc"))
     if not compiler:
         # A second front end finds most mistakes where DXC is missing, but accepts some HLSL that UE refuses.

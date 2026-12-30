@@ -1,0 +1,19 @@
+{
+  "id": "yeosu-aeyang-hospital",
+  "kind": "landmark",
+  "name": "Aeyang Hospital, Yeosu (여수 애양병원)",
+  "files": [
+    "models/heroes/yeosu-aeyang-hospital.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.629556,
+    34.840523
+  ],
+  "notes": "Registered heritage no. 33 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0000330000000/36): stone hospital building of two storeys, 1926, 416.6 m2 of floor. The gable of coursed granite with its rows of white windows, louvre and glazed lobby, the red sheet roofs, the low wing on the higher ground behind with its white piece in the angle, the later glass screen before the whole front and the ochre steps between brick planters follow the two photographs of the record. Estimated: the regional map gives place, heading and outline (445 m2, larger than the listed building, so later parts are included). That the photographed gable is the west one is read from the wing, which the map shows on the north. Heights, the east end, the windows of the back and the shift of the doorway towards the west, which keeps the steps clear of the next mapped building, are assumptions. The ground is shaped after the photographs, higher behind and falling to the steps in front. The reflections in the glass are left out."
+}

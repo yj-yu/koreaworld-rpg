@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { RepeatWrapping, LinearMipmapLinearFilter, SRGBColorSpace, NoColorSpace } from 'three';
 import { installPbrTextures } from '../src/pbr-textures.js';
+import { begin } from '../public/lib/lite.js';
 
 const { ui } = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url)));
 const uniforms = ui.r01.map(names => Object.fromEntries(names.split(',').map(k => [k, { value: 0 }])));
@@ -122,6 +123,22 @@ assert.deepEqual(disposed.sort(), [
 ].map(n => 'textures/'+n+'.webp').sort());
 assert.equal(fallback.uScans.value, 0);
 assert.equal(fallback.uTurf.value, 1);
+
+// A request for Lite alone is not enough. Until the plain shaders are installed we need the fallback maps.
+const lite = { __koopLite: 1, innerWidth: 844, innerHeight: 390, devicePixelRatio: 3 };
+const requested = async () => {
+  const files = [];
+  await installPbrTextures({ ui, mats, uniforms, street: fallback, normalMap: 'normalMap', register() {},
+    load: async file => { files.push(file.slice(9, -5)); return null; } });
+  return files.sort();
+};
+globalThis.__koopLite = lite.__koopLite;
+assert.deepEqual(await requested(), [...asked].sort());
+begin({ isWebGLRenderer: true, getContext: () => ({}), setPixelRatio() {} }, lite);
+globalThis.__koopLite = lite.__koopLite;
+const unused = ['scan_start', 'street_wear', 'turf', 'exterior_finishes'];
+assert.deepEqual(await requested(), asked.filter(n => !unused.includes(n)).sort());
+delete globalThis.__koopLite;
 
 // The WebGPU page still takes the full pair before the start.
 globalThis.__koopRenderer = {};

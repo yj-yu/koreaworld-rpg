@@ -1,11 +1,22 @@
 import * as T from '../src/three-ns.js';
-import {surround,pavingHeight,avoidPalaceProps} from '../public/palaces/grounds.js';
+import {surround,pavingHeight,avoidPalaceProps,prepareGrounds,ready} from '../src/landmarks/palace-grounds.js';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {routes,tours,sideTours} from '../src/palace-sites.js';
 const garden=JSON.parse(readFileSync(new URL('../public/data/landmarks-meta.json',import.meta.url))).specs.SEOKJOJEON_SPEC;
 const letters=[];
 globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(t){letters.push(t)}})})};
+document.baseURI=new URL('../public/',import.meta.url).href;
+// Cold walks need no palace assets. The same hook must see streamed props as
+// soon as the two normal callers (the guide and the district) finish loading.
+const walk=new T.Vector3(2,1,-8),start=walk.clone();
+assert.equal(ready(),false);
+avoidPalaceProps(walk);
+assert(walk.equals(start));
+assert.equal(pavingHeight(2,-8,1),-Infinity);
+const [guide,detail]=await Promise.all([prepareGrounds(),prepareGrounds()]);
+assert.equal(guide,detail);
+assert.equal(ready(),true);
 const names='gyeonghoeru myeongjeongjeon junghwamun junghwajeon okcheongyo honghwamun changdeok-bridge donhwamun injeongmun gwanghwamun heungnyemun deoksu-bridge daehanmun seokjojeon'.split(' ');
 for(const name of names){
  const group=new T.Group();

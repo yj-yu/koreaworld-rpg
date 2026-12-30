@@ -158,6 +158,15 @@ const REGION_RULES = [
 
 const COORD_REGIONS = Object.values(REGIONS).filter(r => r.id !== 'national' && r.id !== 'gangnam');
 
+// areaAt supplies short province labels. Matching a locality as free text
+// would mistake e.g. 양양군 서면 for 부산 서면 or 경기도 광주시 for 광주.
+export function regionForArea(area) {
+  if (!area?.sido) return null;
+  if (area.sido === '서울' && GANGNAM_RE.test(area.gu)) return REGIONS.gangnam;
+  for (const r of COORD_REGIONS) if (r.label === area.sido) return r;
+  return null;
+}
+
 /**
  * 지명 문자열 또는 위경도에서 지역 프로파일을 찾는다 (추정).
  * 인자가 비어 있거나 인식할 수 없으면 'national' 반환.

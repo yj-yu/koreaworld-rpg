@@ -1,0 +1,19 @@
+{
+  "id": "dongtan-station-department-store",
+  "kind": "landmark",
+  "name": "Department store and officetels at Dongtan Station",
+  "files": [
+    "models/heroes/dongtan-station-department-store.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0974505,
+    37.2005694
+  ],
+  "notes": "Original model and lighting by scripts/gen-dongtan-station.mjs. Footprints from OpenStreetMap contributors (ODbL), see scripts/lib/dongtan/station-plans.mjs. Estimated heights from floor counts. Exterior reference https://blog.lotte.co.kr/40439. Estimated podium, facades and lighting. No advertising or signage."
+}

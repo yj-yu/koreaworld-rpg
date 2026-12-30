@@ -46,11 +46,24 @@ assert.equal(shopRow(0, 0, 0, 1, '정문', 3), null);
   for (const w of WORDS[0]) assert.ok(shopRow(0, 0, 0, 1, w, 3)[4] === 0 && J.rooms[kind(w)] === 'cafe', w + ' opens as a cafe');
   assert.equal(kind('순대국'), 'food'); assert.equal(kind('순대'), 'snack');
 }
+// A window that belongs to the named shop beside it carries that name, not a trade word (wide of planSignsGen in src/signs.js).
+{
+  const out = [], at = bayOf(free[1]);
+  for (const _ of shopWords(wall, [], 22, 10, (...a) => out.push(a), [], [(at + .5) * 4.5, 0, '가람서점'])) ;
+  assert.equal(out.find(w => bayOf(w) === at)[5], '가람서점');
+  assert.equal(out.filter(w => w[5] === '가람서점').length, 1);
+}
 // The main entrance of a tower is not a shop: its board says so, and all others keep their word.
 const door = []; for (const _ of shopWords(wall, [], 22, 10, (...a) => door.push(a), [[free[1][0], 1, 2]]));
 assert.equal(door.length, free.length);
 assert.equal(door.find(w => bayOf(w) === bayOf(free[1]))[5], '정문');
 assert.equal(door.filter(w => w[5] === '정문').length, 1);
+{ // a bay whose chosen front is a blank wall gets no trade word, the others keep theirs
+  const all = run([]), out = [], asked = [], blank = Array(40).fill({ win: 'solid' });
+  for (const _ of shopWords(wall, [], 22, 10, (...a) => out.push(a), [], [], (...a) => (asked.push(a), blank))) ;
+  assert(all.length > 0 && asked.length > 0); assert.equal(out.length, 0);
+  const same = []; for (const _ of shopWords(wall, [], 22, 10, (...a) => same.push(a), [], [], () => null)) ; assert.deepEqual(same, all);
+}
 const far = []; for (const _ of shopWords(wall, [], 22, REACH + 60, (...a) => far.push(a))); assert.equal(far.length, 0);
 let lobbies = 0; for (let i = 0; i < 1000; i++) if (roomOf(i % 31, i) < 0) lobbies++;
 assert.ok(Math.abs(lobbies / 1000 - .28) < .04);

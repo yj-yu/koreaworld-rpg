@@ -37,16 +37,19 @@ try {
   const pending = open(() => new Promise(r => { finish = r; })); await advance(360);
   K.closed = true; finish(build()); assert.equal(await pending, null); outside();
   assert.equal(drops, 1); assert.equal(releases, 1);
-  // 셰이더 대기 중에 지역을 떠나도 닫힌 실내가 다시 그려지지 않는다.
-  K.closed = false; g.renderer.compileAsync = () => new Promise(r => { finish = r; });
-  const old = open(); await advance(360); assert.ok(st.home.active);
-  K.closed = true; pos.set(31, 2, 8); g.renderer.render(g.scene, g.camera); outside();
-  assert.deepEqual(pos.toArray(), [31, 2, 8]); assert.equal(drops, 2);
-  // 지난 방문의 화면 전환이나 컴파일 완료가 새 방문의 암전을 해제하지 않는다.
-  K.closed = false; delete g.renderer.compileAsync;
-  const yaw = st.yaw, camYaw = st.camYaw, next = open(); await advance(120);
-  finish(); assert.equal(await old, null); assert.equal(fade.style.opacity, 1); assert.equal(enters, 0);
-  await advance(360); const hall = await next; assert.equal(enters, 1); assert.equal(fade.style.opacity, 0);
+  // 셰이더가 다 될 때까지 막을 열지 않고, 그 사이 거리는 그대로 그려진다. 기다리다 지역을 떠나면 실내는 버려진다.
+  let ready = false, orders = 0; const program = { isReady: () => ready };
+  const order = { isWebGLRenderer: true, extensions: { has: () => true }, properties: { get: () => ({ currentProgram: program }) }, compile(at) { const made = new Set(); at.traverse(o => { orders++; made.add(o.material); }); return made; } };
+  K.closed = false; Object.assign(g.renderer, order);
+  const tick = async () => { const i = timers.findIndex(t => t.ms >= 16 && t.ms <= 100); assert.ok(i >= 0, 'the hall waits for its shaders'); timers.splice(i, 1)[0].f(); await new Promise(setImmediate); };
+  const old = open(); await advance(360); assert.equal(orders, 1); await tick(); await tick();
+  assert.ok(hallNow() && !st.home && !st.seat); assert.equal(g.renderer.render, noop); assert.equal(fade.style.opacity, 1); assert.equal(enters, 0);
+  K.closed = true; pos.set(31, 2, 8); await tick(); assert.equal(await old, null); outside();
+  assert.deepEqual(pos.toArray(), [31, 2, 8]); assert.equal(drops, 2); assert.equal(releases, 2);
+  // 셰이더가 다 되면 들어간다.
+  K.closed = false;
+  const yaw = st.yaw, camYaw = st.camYaw, next = open(); await advance(360); await tick(); assert.equal(enters, 0); ready = true; await tick();
+  const hall = await next; assert.equal(enters, 1); assert.equal(fade.style.opacity, 0); assert.ok(st.home.active); assert.notEqual(g.renderer.render, noop);
   hall.move(8, 9, 0); hall.exit(); hall.exit(); outside();
   assert.deepEqual(pos.toArray(), [31, 2, 8]); assert.equal(st.yaw, yaw + Math.PI); assert.equal(st.camYaw, camYaw + Math.PI);
   assert.equal(builds, 3); assert.equal(releases, 3); assert.equal(drops, 3);

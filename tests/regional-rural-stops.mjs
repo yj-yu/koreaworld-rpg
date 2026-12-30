@@ -187,7 +187,7 @@ assert.ok(w420 >= 1 && w280 <= w420);
   const streamer = { root: { children: [] }, mats: { shop, road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, roadWaysAround: () => [], korea: { buildChunk: async () => ({ signs: [] }) } };
   const game = {}, layers = createAllStreetProps({ scene: sc, streamer, coll: new ChunkCollider(), isLowSpec: () => false, heightAt: H, manifest }, game);
   // gpu-a 요청(shots-1211-j 1): 번들 밖 소품 메시마다 이름
-  const NAMES = ['rural-stops', 'school-yards', 'school-yards-clock', 'civic-sites', 'civic-sites-text', 'church-lights', 'church-lights-neon', 'town-fronts', 'town-fronts-text',
+  const NAMES = ['rural-stops', 'school-yards', 'school-yards-clock', 'civic-sites', 'civic-sites-text', 'church-lights', 'church-lights-neon', 'town-fronts',
     'roof-life', 'roof-life-1', 'roof-life-2', 'roof-life-3', 'metal-roofs', 'shop-fronts', 'shop-fronts-1', 'shop-fronts-2', 'shop-fronts-3', 'apt-blocks'];
   for (let f = 0; f < 2000 && !(game.streetPoles.life.items.length && NAMES.every(n => sc.getObjectByName(n))); f++) { for (const a of layers) a.update(1 / 60, { x: lone[0], y: 0, z: lone[1] }); await tick(1); }
   assert.ok(game.streetPoles.life.items.length >= 15, 'rural-stops.js loaded from public/props through the bundle (game.streetPoles.life)');

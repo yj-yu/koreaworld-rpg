@@ -57,6 +57,7 @@ const { createDuty } = await import('../public/jobs/duty.js');
 
 // ---- 경찰: 날치기를 붙잡아 넘긴다 ----
 const { pressure, pace, RULE, TALK } = await import('../public/jobs/police.js');
+const { worth, SEC } = await import('../public/jobs/pay.js');
 assert.ok(pressure(10, 15, true) > pressure(10, 15, false) && pressure(30, 15, true) < pressure(10, 15, true) && pressure(100, 15, true) < 0 && pressure(8, 0, true) > pressure(8, 9, true)); assert.ok(pace(0) < 5 && pace(99) === RULE.run[1], '플레이어(5 m/s)가 따라잡을 수 있다');
 for (const lines of TALK) assert.deepEqual(lines.map(l => l[1]), [1, 0, -1]);
 async function arrest({ fight = 9, roll = .99, act = null } = {}) {
@@ -72,7 +73,7 @@ async function arrest({ fight = 9, roll = .99, act = null } = {}) {
   return { w, d, J, j };
 }
 {
-  const { w, d, J } = await arrest(); assert.equal(J.job, null); assert.equal(w.paid.length, 1, '한 번만'); assert.equal(w.paid[0].kind, 'police'); assert.equal(w.paid[0].base, RULE.pay.snatch); assert.equal(d.count, undefined); assert.equal(d.now.count, 1); assert.equal(d.token, 'dtp2abc123', '방금 해결했다고 알린다');
+  const { w, d, J } = await arrest(); assert.equal(J.job, null); assert.equal(w.paid.length, 1, '한 번만'); assert.equal(w.paid[0].kind, 'police'); assert.equal(w.paid[0].base, worth('police', SEC.snatch())); assert.equal(d.count, undefined); assert.equal(d.now.count, 1); assert.equal(d.token, 'dtp2abc123', '방금 해결했다고 알린다');
   assert.equal(w.st.seat, null); d.now.wait = 1e9; await w.go(90); assert.equal(J.crew.list.length, 0, '데려가고 나면 아무도 남지 않는다'); assert.ok(w.runs.every(r => r.gone), '순찰차는 돌아간다'); assert.equal(d.token, 'dtp0'); assert.equal(w.paid.length, 1); d.stop('');
 }
 { // 몸싸움에서 지면 달아나고, 다시 붙잡을 수 있다
@@ -142,12 +143,12 @@ for (const act of [(w, d) => d.stop(''), (w, d) => d.now.m.on('drop')]) { const 
   w.st.stay = null; const fetch0 = globalThis.fetch; globalThis.fetch = async () => ({ json: async () => json('data/bases/heli.json') }); await d.start('air'); w.st.mode = 'drive'; w.st.car.agl = 120; d.stop(''); assert.equal(F.currentId, 'heli', '하늘에서 차로 바뀌지 않는다'); globalThis.fetch = fetch0;
 }
 { // 기관사: 종점에서 끝나거나 도중에 운전실을 떠나면 지나온 역만큼 받는다
-  const { create, PAY } = await import('../public/jobs/metro.js');
+  const { create, DWELL } = await import('../public/jobs/metro.js');
   for (const [how, want] of [['leave', 1], ['terminus', 2]]) {
     const done = [], w = world(), ride = { cab: true, speed: 20, age: 0, index: 0, distance: 1400 }, order = [{ name: '가' }, { name: '나' }, { name: '다' }], t = w.st.metro = { station: {}, ride, run: { order, tracks: [{ length: 1500 }, { length: 1500 }] } };
     const J = create(w.c, { me: () => w.st.pos, here() {}, show() {}, done: o => done.push(o) }, 'metro'); J.step(.1); J.step(.1); assert.equal(J.run.live, true);
     Object.assign(ride, { index: 1, speed: 20, distance: 10 }); J.step(.1); assert.equal(J.run.stops, 1); if (how === 'terminus') Object.assign(ride, { index: 2, speed: 0, age: 60 }); else ride.cab = false;
-    J.step(.1); J.step(.1); assert.equal(done.length, 1, how); assert.equal(done[0].base, Math.round(PAY * want / 4 * .4 / 100) * 100, how); assert.match(done[0].text, new RegExp(`${want}개 역 운행, 확인 0/${want * 3}`));
+    J.step(.1); J.step(.1); assert.equal(done.length, 1, how); assert.equal(done[0].base, Math.round(worth('metro', want * (25 + DWELL)) * .4 / 100) * 100, how); assert.match(done[0].text, new RegExp(`${want}개 역 운행, 확인 0/${want * 3}`));
   }
 }
 { // 버스: 다른 노선을 고르면 다닌 정류장만큼 받고 다른 노선이 온다

@@ -53,7 +53,7 @@ function check({ change = {}, jobs = [planJob, build, verify, skipped], runs = [
     files: () => files,
     log(id) {
       if (id === verify.id) return gate;
-      assert.ok([planJob.id, build.id, ui.id, flight.id].includes(id));
+      assert.ok(jobs.some(j => j.id === id && j !== skipped && j !== verify));
       return log ? log(id) : checkoutLog(merge);
     },
     parents: () => parents,
@@ -85,6 +85,21 @@ for (const update of [{ state: 'closed' }, { draft: true }, { head: { sha: merge
 }
 const pair = [planJob, ui, build, verify, flight], both = listed(['flight', 'ui']);
 assert.equal(check({ jobs: pair, gate: both }).run, 77);
+{
+  const names = Array.from({ length: 8 }, (_, i) => 'tests-' + (i + 1));
+  const groups = names.map((name, i) => job(20 + i, 'checks (' + name + ')'));
+  const gate = listed(['flight', 'ui', ...names]);
+  assert.equal(check({ jobs: [...pair, ...groups], gate }).run, 77);
+  for (const group of groups) {
+    const missing = groups.filter(j => j !== group);
+    assert.throws(() => check({ jobs: [...pair, ...missing], gate }), /Selected jobs/);
+    assert.throws(() => check({ jobs: [...pair, ...missing, { ...group, conclusion: 'cancelled' }], gate }));
+  }
+  assert.throws(() => check({ jobs: [...pair, ...groups.slice(1)], gate: listed(['flight', 'ui', ...names.slice(1)]) }),
+    /Missing or out-of-order/);
+  assert.throws(() => check({ jobs: [...pair, ...groups, job(28, 'checks (tests-9)')],
+    gate: listed(['flight', 'ui', ...names, 'tests-9']) }), /Unexpected verify/);
+}
 for (const gate of ['', 'JOBS: null', 'JOBS: [', both + both, listed([]), listed(['ui']),
   listed(['ui', 'ui']), listed(['ui', 'extra']), listed(['flight', 'ui', 'tests-1']), listed(['flight', 'ui', 'tests-4'])])
   assert.throws(() => check({ jobs: pair, gate }));

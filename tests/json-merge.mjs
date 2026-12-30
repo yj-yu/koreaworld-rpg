@@ -1,9 +1,10 @@
 // Two branches that each add entries to one list merge without losing or changing anything.
 import assert from 'node:assert/strict';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { encodeHLOD } from '../src/chunk-format.js';
 import { encode } from '../scripts/build-han-park-trees.mjs';
-import { alignShaderKeys, GENERATED, groupOf, isSharedList, keepParts, mergeEntries, mergeJsonText, mergeShared, PARK_TREES, SKYLINE, TABLE } from '../scripts/lib/json-merge.mjs';
+import { alignShaderKeys, GENERATED, groupOf, isSharedList, keepParts, mergeEntries, mergeJsonText, mergeShared, recountRegistry, PARK_TREES, SKYLINE, TABLE } from '../scripts/lib/json-merge.mjs';
 
 const merge = (base, main, branch) => mergeJsonText(...[base, main, branch].map(v => typeof v === 'string' ? v : JSON.stringify(v)));
 const list = (...ids) => ({ meta: ids.map(id => ({ id, h: 1 })) });
@@ -17,11 +18,70 @@ assert.deepEqual(merge({ p: [1, 2] }, { p: [1, 3] }, { p: [2, 2] }).conflicts, [
 assert.deepEqual(JSON.parse(merge({ circles: [[1, 2]] }, { circles: [[1, 2], [3, 4]] }, { circles: [[1, 2], [5, 6]] }).text).circles, [[1, 2], [3, 4], [5, 6]]);
 const files = (...paths) => ({ totalAssets: paths.length, assets: paths.map(path => ({ path })) });
 assert.deepEqual(JSON.parse(merge(files('a'), files('a', 'b'), files('a', 'c', 'd')).text), files('a', 'b', 'c', 'd'));
+// Header deltas cannot distinguish two new models from two fixes of the same old count.
+assert.deepEqual(JSON.parse(merge(files('a'), files('a', 'b'), files('a', 'c')).text), files('a', 'b', 'c'));
+const registry = (...paths) => {
+  const assets = paths.map(path => ({ path, mode: path.startsWith('u') ? 'layer1-unit-arch' : 'layer1+layer2' }));
+  const unitArchAssets = assets.filter(a => a.mode === 'layer1-unit-arch').length;
+  return { totalAssets: paths.length, layer2Assets: paths.length - unitArchAssets, unitArchAssets, assets };
+};
+const checked = (...args) => {
+  const { conflicts, text } = merge(...args);
+  assert.deepEqual(conflicts, []);
+  return JSON.parse(text);
+};
+const stale = { ...registry('a', 'b', 'c', 'u1'), totalAssets: 2, layer2Assets: 1 };
+assert.deepEqual(checked(stale, registry('a', 'b', 'c', 'd', 'u1'), registry('a', 'b', 'c', 'u1')), registry('a', 'b', 'c', 'd', 'u1'));
+assert.deepEqual(checked(registry('a'), registry('a', 'b', 'u1'), registry('a', 'c', 'u1', 'u2')), registry('a', 'b', 'c', 'u1', 'u2'));
+assert.deepEqual(checked(registry('a', 'b', 'c', 'u1'), registry('a', 'b', 'u1'), registry('b', 'c', 'u1')), registry('b', 'u1'));
+const change = bytes => ({ ...registry('a'), assets: [{ path: 'a', bytes }] });
+assert.deepEqual(merge(change(1), change(2), change(3)).conflicts, ['/assets/#a/bytes']);
+const clean = '{"totalAssets":1,"assets":[{"path":"a","x":-0},{"path":"b","x":1.50}]}\n';
+assert.equal(recountRegistry(clean), clean.replace('Assets":1', 'Assets":2'));
+for (const input of ['{', clean.replace('"b"', '"a"'), clean.replace(',"assets"', ', "assets"')]) {
+  assert.equal(recountRegistry(input), input, 'do not rewrite broken or unfamiliar input');
+}
 for (const file of ['data/asset-watermark-registry.json', 'public/data/landmark-tree-clear.json', 'public/data/landmarks-meta.json', 'public/data/world-static.json', 'public/i18n/en.json',
   'public/chunks/manifest.json', 'public/data/arch-map/index.json', 'public/data/twin/validation.json', 'public/data/korea-atlas.json', 'public/data/worker-tables.json', 'data/real-shops.json', 'audit/inventory.json']) {
   assert.ok(isSharedList(file), file);
   const text = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
   assert.ok(mergeJsonText(text, text, text).text === text, `${file} must come back byte for byte`);
+}
+
+// A new metro line and an independent refresh of the rest of the atlas, in either order.
+{
+  const file = 'public/data/regional-names.json', real = readFileSync(file);
+  const join = (...sides) => mergeShared(file, ...sides.map(s => typeof s === 'string' ? s : JSON.stringify(s)));
+  const refuse = (...sides) => { const out = join(...sides); assert.ok(out.conflicts.length); assert.equal(out.data, undefined); };
+  assert.ok(isSharedList(file) && !groupOf(file));
+  assert.ok(mergeShared(file, real, real, real).data.equals(real));
+  const city = ['A', 'city', 1, 2], rail = ['B', 'rail', 3, 4], market = ['C', 'market', 5, 6];
+  const stop = ['D역', 'metro', 7.1, 8, [0, 1]], extra = ['D역', 'metro', 9, 10, [2]];
+  const old = ['E', 'bus', 11, 12], next = ['E', 'bus', 16011, 12];
+  const base = { bounds: [0, 0, 32000, 16000], names: [city, rail, market, stop, old], bus: ['0_0'] };
+  const metro = { ...base, names: [city, rail, market, stop, extra, old] };
+  const moved = ['B', 'rail', 23, 4];
+  const rest = { ...base, names: [city, moved, market, stop, old, next], bus: ['0_0', '1_0'] };
+  const both = { ...rest, names: [city, moved, market, stop, extra, old, next] };
+  for (const [a, b] of [[metro, rest], [rest, metro], [both, metro]])
+    assert.ok(join(base, a, b).data.equals(Buffer.from(JSON.stringify(both))));
+  refuse(base, metro, { ...base, names: [city, rail, market, extra, old] });
+  refuse(base, rest, { ...base, bus: rest.bus }); // even a change to just the tile index belongs to the rest
+  refuse(base, rest, { ...base, names: [city, moved, market, stop, old] });
+  for (const bad of [
+    { ...base, bounds: [0, 0, 16000, 16000] }, { ...base, version: 2 }, { names: base.names, bus: base.bus, bounds: base.bounds },
+    { ...base, bus: [] }, { ...base, bus: ['00_0'] }, { ...base, bus: ['1_0', '0_0'] }, { ...base, bus: ['tile'] },
+    { ...base, names: [city, rail, market, ['D', 'other', 7, 8], stop, old] }, { ...base, names: [city, rail, market, stop] },
+    { ...base, names: [city, market, rail, stop, old] }, { ...base, names: [city, rail, market, stop, old, extra] },
+    { ...base, names: [city, rail, market, old] }, { ...base, names: [city, rail, market, stop, [...old, 1]] },
+    { ...base, names: [city, rail, market, stop.slice(0, 4), old] }, { ...base, names: [city, rail, market, [...stop.slice(0, 4), ['0']], old] },
+    { ...base, names: [city, rail, market, stop, ['E', 'bus', '11', 12]] }, JSON.stringify(base) + '\n', '<<<<<<<',
+    JSON.stringify(base).replace('7.1', '7.10'), JSON.stringify(base).replace('{', '{"bus":[],'),
+  ]) {
+    refuse(bad, metro, rest);
+    refuse(base, bad, metro);
+    refuse(base, metro, bad);
+  }
 }
 
 // The index of the chunks: totals and the fingerprint add up, entries without an id are compared whole, sorted tables stay sorted.
@@ -55,7 +115,17 @@ assert.ok(skyline(real, one, two).data.equals(both), 'the real file, one colour 
 // Terrain: cells of both sides are kept, one cell changed in two ways is a conflict. The real files.
 for (const [file, head] of [['public/chunks/height_4_3.bin', 16], ['public/chunks/terrain_overview.bin', 20]]) {
   assert.ok(isSharedList(file));
-  const real = readFileSync(new URL('../' + file, import.meta.url)), cells = (real.length - head) / 3;
+  const real = readFileSync(new URL('../' + file, import.meta.url));
+  const cells = head === 16 ? real.readUInt16LE(12) ** 2 : real.readUInt16LE(16) * real.readUInt16LE(18);
+  const end = head + 3 * cells;
+  assert.ok(end <= real.length);
+  if (end < real.length) {
+    const altered = Buffer.from(real);
+    altered[end + 6] ^= 1;
+    assert.ok(mergeShared(file, real, real, altered).conflicts.length, 'never silently combine different surveys');
+    const broken = real.subarray(0, -1);
+    assert.ok(mergeShared(file, broken, broken, broken).conflicts.length, 'identical truncated detail is invalid');
+  }
   const change = (...places) => { const b = Buffer.from(real); for (const [at, by = 1] of places) b[at] ^= by; return b; };
   const height = i => head + 2 * i, cover = i => head + 2 * cells + i;
   const land = (main, branch) => mergeShared(file, real, change(...main), change(...branch));
@@ -125,5 +195,90 @@ assert.ok(isSharedList('public/data/landmarks-meta.json') && !isSharedList('publ
   const real = readFileSync(new URL('../' + TABLE, import.meta.url), 'utf8');
   assert.equal(String(merge(real, real, real).data), real);
   assert.equal(String(merge(real, real, real + '// end\n').data), real + '// end\n');
+}
+// Two northern survey pins interleave with existing rows. The browser
+// search file appends the catalogue of sights and uses a trailing newline.
+{
+  const start = ['해안', 'Coast', 39, 128, 'p'], end = ['호수', 'Lake', 40, 127, 'p'];
+  const a = ['농장', 'Farm', 40.581, 125, 'l'], b = ['부두', 'Pier', 38.7, 126, 'l'];
+  const c = ['온실', 'Greenhouse', 40.582, 125, 'l'], site = ['정원', 'Garden', 41, 129, 'l', '청진시'];
+  const old = [start, end], left = [start, a, c, end], right = [b, start, end];
+  const pages = [['1234567890abcdef', 0, 1, -2, 318]];
+  const next = [['00abcdef12345678', 0, 1, -2, 420]];
+  const other = [['abcdef0123456789', 0, 1, -2, 621]];
+  for (const file of ['public/north/atlas.bin', 'public/data/peninsula.json']) {
+    const packed = file.endsWith('.bin');
+    assert.ok(isSharedList(file));
+    const pack = s => packed ? deflateRawSync(s) : Buffer.from(s + '\n');
+    const encode = (places, extra = {}) => pack(JSON.stringify(packed ?
+      { country: 'KP', places, pages, sites: [site], ...extra } :
+      { cities: [], places: places.concat([site]), outline: 'M0 0', ...extra }).replace('40.581', '40.581000'));
+    const decode = data => String(packed ? inflateRawSync(data) : data);
+    const merge = (a, b) => mergeShared(file, encode(old), a, b);
+    const take = (one, two, want) => {
+      for (const [u, v] of [[one, two], [two, one]]) {
+        const result = merge(u, v);
+        assert.deepEqual(result.conflicts, []);
+        assert.equal(decode(result.data), decode(want));
+      }
+    };
+    const reject = (one, two) => {
+      const result = merge(one, two);
+      assert.ok(result.conflicts.length);
+      assert.equal(result.data, undefined);
+    };
+    take(encode(left), encode(right), encode([b, start, a, c, end]));
+    take(encode(left), encode([...old, b]), encode([...left, b]));
+    for (const rows of [[start, b, end], [end, start], [end], [b, end], [a, ...old],
+      [['농장', 'Yard', 41, 128, 'l'], ...old], [['림', 'Farm', 41, 128, 'l'], ...old],
+      [['림', 'Grove', 40.581, 125, 'l'], ...old]]) reject(encode(left), encode(rows));
+    reject(encode(left), encode(right, { cities: [1] }));
+    reject(encode(left), Buffer.from('bad input'));
+    reject(encode(left), Buffer.concat([encode(old), Buffer.from([0])]));
+    reject(encode(left), pack('{"places":[],"places":[]}'));
+    if (packed) {
+      take(encode(left), encode(old, { pages: next }), encode(left, { pages: next }));
+      reject(encode(left), encode(old, { country: 'KR' }));
+      reject(encode(left), deflateRawSync(Buffer.alloc((4 << 20) + 1, 32)));
+      reject(encode(left, { pages: next }), encode(right, { pages: other }));
+      // Each page has its own file. An offset may change the size of the
+      // first record without changing the order or the keys of later ones.
+      const p = pages[0], r = next[0], q = ['deadbeef12345678', 3, -3, -2, 120, 1, -1, -6, 248];
+      const s = ['d0dec0de12345678', 3, -3, -2, 116, 1, -1, -6, 244];
+      const encodePages = (places, pages) => encode(places, { pages });
+      const join = (l, r, original = [p, q]) =>
+        mergeShared(file, encodePages(old, original), encodePages(left, l), encodePages(right, r));
+      for (const [one, two] of [[[r, q], [p, s]], [[p, s], [r, q]]]) {
+        const result = join(one, two);
+        assert.deepEqual(result.conflicts, []);
+        assert.equal(decode(result.data), decode(encodePages([b, start, a, c, end], [r, s])));
+      }
+      const refuse = (...sides) => {
+        const result = join(...sides);
+        assert.deepEqual(result.conflicts, ['/pages']);
+        assert.equal(result.data, undefined);
+      };
+      refuse([r, q], [other[0], s]);
+      refuse([r, q], [s, p]);
+      refuse([r, q], [p]);
+      refuse([r, q], [p, s, other[0]]);
+      refuse([r, q], [p, [r[0], ...s.slice(1)]]);
+      refuse([r, q], [p, [q[0], ...s.slice(1)]]);
+      refuse([r, q], [p, [p[0], ...s.slice(1)]]);
+      refuse([r, q], [p, [s[0], ...s.slice(5), ...s.slice(1, 5)]]);
+      refuse([r, q], [p, [s[0], ...s.slice(1, 5)]]);
+      for (const [index, value] of [[0, 'bad'], [0, 9], [1, 2], [2, 7], [3, -1], [4, 0],
+        [4, 246], [4, 244], [4, 1.2], [6, '-1'], [7, null], [8, 2 ** 54]]) {
+        const broken = s.slice();
+        broken[index] = value;
+        refuse([r, q], [p, broken]);
+      }
+      const duplicate = [q[0], ...p.slice(1)];
+      refuse([r, duplicate], [p, [s[0], ...p.slice(1)]], [p, duplicate]);
+    } else {
+      reject(encode(left), encode(old, { places: [...old, site, b] }));
+    }
+  }
+  assert.ok(!isSharedList('public/north/p_1234567890abcdef.bin'));
 }
 console.log('[PASS] json merge');

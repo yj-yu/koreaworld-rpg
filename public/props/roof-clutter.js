@@ -153,7 +153,7 @@ export function make(L) {
       all.forEach((m, t) => { m.count = nn[t]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (nn[t]) m.computeBoundingSphere(); });
     };
     const api = createStreetProps({
-      ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX[0], radius: [450, 300], move: 60, target: 'coll', withShop: true, col: true,
+      ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), compact: true, maxCount: MAX[0], radius: [450, 300], move: 60, target: 'coll', withShop: true, col: true,
       compute: function* (ctx) { return isKr(o, ctx.tx, ctx.tz) ? yield* placeSteps({ ...ctx, hk: hanokCircles(o) }) : []; }, write: () => {},
       onRebuild: placed => draw(placed),
       onDispose: () => { o.scene.remove(dm); dm.dispose(); dm.geometry.dispose(); dm.material.dispose(); },

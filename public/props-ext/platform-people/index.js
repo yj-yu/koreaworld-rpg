@@ -16,7 +16,9 @@ const mix = (a, b) => { let h = (Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0,
 const doorO = (b, t) => (inside(b.p, b.side, t, 0) ?? 0) + b.side * b.step;
 
 export function createPlatformPeople({ service, stage = createStage(), rest = isRestDay, phone = () => !!globalThis.__game?.mobile?.lowSpecActive } = {}) {
-  let people = [], berths = [], t = PLAN, serial = 0, key = ''; const met = new Map(), stats = { boarded: 0, alighted: 0, waiting: 0 };
+  const people = [];
+  let berths = [], t = PLAN, serial = 0, met;
+  const stats = { boarded: 0, alighted: 0, waiting: 0 };
   // 승강장 한쪽: { p 승강장, side, runs 그쪽에 붙은 run들(분기에서 갈라져 여럿일 수 있다), station, step 차까지 걸음, exit }
   function layout(plats, runs, px, pz) {
     const out = [];
@@ -24,19 +26,58 @@ export function createPlatformPeople({ service, stage = createStage(), rest = is
       const p = plats.find(a => a[6] && a[0] === q.x && a[1] === q.z); if (!p || q.station < 0 || !(q.gap <= BESIDE)) continue;
       const [a] = toPlat(p, px, pz), [nx, nz] = toWorld(p, Math.max(-p[4] / 2, Math.min(p[4] / 2, a)), 0); if (Math.hypot(nx - px, nz - pz) > NEAR) continue;
       const st = service.store.index.stations[q.station], side = sideOf(p, r, q.s), id = `${Math.round(q.x)},${Math.round(q.z)},${side}`, same = out.find(b => b.id === id); if (same) { same.runs.push(r); continue; }
-      out.push({ id, p, side, runs: [r], station: q.station, step: Math.max(STEP_IN, q.gap - .9), exit: exitAt(p, st[1], st[2]) });
+      out.push({ id, p, side, day: 0, fresh: true, join: 0, player: null, runs: [r], station: q.station, step: Math.max(STEP_IN, q.gap - .9), exit: exitAt(p, st[1], st[2]) });
     }
-    return out;
+    // Rebind walkers when the same berth streams back at a corrected height.
+    berths = out.map(b => {
+      const old = berths.find(a => a.id === b.id);
+      b.fresh = !old;
+      b.join = old?.join || 0;
+      return b;
+    });
+    let n = 0;
+    for (const w of people) {
+      const b = berths.find(a => a.id === w.berth);
+      if (!b) continue;
+      w.p = b.p;
+      w.step = b.step;
+      people[n++] = w;
+    }
+    people.length = n;
   }
+
   const row = i => service.store.index.trains[i];
   // 이 선로에 서는 다음 열차들 [{ in 분, people, train }]
   function upcoming(b, h, off) {
-    const calls = service.list.filter(a => b.runs.includes(a.r) && service.calls.get(a.train)?.has(b.station)), day = service.list.reduce((n, a) => n + (service.calls.get(a.train)?.has(b.station) ? 1 : 0), 0); b.day = day;
-    return calls.filter(a => row(a.train)[7] !== b.station).map(a => ({ in: a.t + (a.late || 0) - service.min, train: a.train, people: peopleFor(TYPES[row(a.train)[0]], day, h, off) })).filter(a => a.in > -8).sort((a, c) => a.in - c.in);
+    let day = 0;
+    const next = [];
+    for (const a of service.list) {
+      if (!service.calls.get(a.train)?.has(b.station)) continue;
+      day++;
+      const due = a.t + (a.late || 0) - service.min;
+      if (due <= -8 || !b.runs.includes(a.r) || row(a.train)[7] === b.station) continue;
+      next.push({ in: due, train: a.train });
+    }
+    b.day = day;
+    for (const q of next) q.people = peopleFor(TYPES[row(q.train)[0]], day, h, off);
+    return next.sort((a, c) => a.in - c.in);
   }
   const spawn = (b, state, at, o, extra) => { const id = ++serial, u = mix(id, 7), w = createWalker(id, b.p, b.side, state, at, o, { u, berth: b.id, step: b.step, ...extra }); people.push(w); return w; };
-  function plan(px, pz, cap) {
-    const h = service.min / 60 % 24, off = rest(), wants = berths.map(b => { const next = upcoming(b, h, off); return whole(service.clock.fast ? steadyFor(next) : waitingFor(next), mix(next[0]?.train ?? 0, 3)); }), room = Math.round(cap * .7), give = share(wants, room); // 나머지는 내리는 사람 몫
+  function plan(cap, trains) {
+    const h = service.min / 60 % 24, off = rest();
+    const wants = berths.map(b => {
+      const next = upcoming(b, h, off);
+      // The berth's final departure and late boarding window have
+      // passed. Walk out instead of waiting here until service resets.
+      // A train still dwelling at this platform gets to finish boarding.
+      if (!next.length && !trains.some(tr => tr.dwell > 0 && b.runs.includes(tr.r))) {
+        for (const w of people) {
+          if (w.berth === b.id && (w.state === 'wait' || w.state === 'in')) w.state = 'out';
+        }
+      }
+      return whole(service.clock.fast ? steadyFor(next) : waitingFor(next), mix(next[0]?.train ?? 0, 3));
+    });
+    const room = Math.round(cap * .7), give = share(wants, room);
     berths.forEach((b, i) => {
       const all = people.filter(w => w.state === 'wait' || w.state === 'in').length; if (all >= room || people.length >= cap) return;
       const mine = people.filter(w => w.berth === b.id && (w.state === 'wait' || w.state === 'in')); if (mine.length >= give[i]) return;
@@ -54,33 +95,57 @@ export function createPlatformPeople({ service, stage = createStage(), rest = is
     const off = first ? 0 : Math.min(cap - people.length, whole(n * (last ? 1.6 : 1), mix(train.order.train, 5)));
     for (let i = 0; i < off; i++) { const d = doors[Math.floor(mix(serial, 11) * doors.length)]; spawn(b, 'alight', d.t, doorO(b, d.t), { door: d.t, delay: .8 + (i % 6) * .9 }); stats.alighted++; }
   }
+  function clear() {
+    people.length = 0;
+    berths.length = 0;
+    stats.waiting = 0;
+    t = PLAN;
+    stage.clear();
+  }
   return {
     stats, get people() { return people; }, get berths() { return berths; },
     update(dt, px, pz, plats, runs, trains) {
-      if (!service.store.index || !Number.isFinite(service.min) || !service.list.length || !stage.free) { if (people.length) { people = []; stage.clear(); key = ''; } return; }
+      if (!service.store.index || !Number.isFinite(service.min) || !service.list.length || !stage.free) { if (people.length || berths.length) clear(); return; }
       const cap = phone() ? CAP_PHONE : CAP;
       if ((t += dt) >= PLAN) {
-        t = 0; const next = layout(plats, runs, px, pz), k = next.map(b => b.id).sort().join(';');
-        if (k !== key) { const old = new Map(berths.map(b => [b.id, b])), ids = new Set(next.map(b => b.id)); key = k; berths = next.map(b => ({ ...b, fresh: !old.has(b.id) })); people = people.filter(w => ids.has(w.berth)); }
-        else berths.forEach((b, i) => { const n = next.find(a => a.id === b.id); b.runs = n.runs; b.step = n.step; });
-        if (berths.length) plan(px, pz, cap);
+        t = 0;
+        layout(plats, runs, px, pz);
+        if (berths.length) plan(cap, trains);
       }
       for (const tr of trains) {
         if (!tr.order || !(tr.dwell > 0)) continue; const at = tr.plan[tr.pi], b = at && berths.find(a => a.runs.includes(tr.r) && a.p[0] === at.q.x && a.p[1] === at.q.z); if (!b) continue;
-        if (met.get(tr) !== at) { met.set(tr, at); arrive(b, tr, cap); }
+        if (met?.get(tr) !== at) { (met ??= new WeakMap()).set(tr, at); arrive(b, tr, cap); }
         // 문이 닫히기 직전까지 못 탄 사람은 다음 열차를 기다린다
         if (tr.dwell < 1.5) for (const w of people) if (w.berth === b.id && w.state === 'board' && !w.atDoor) { w.state = 'in'; w.delay = 0; stats.boarded--; }
       }
-      for (const tr of met.keys()) if (!trains.includes(tr)) met.delete(tr);
-      const of = new Map(berths.map(b => [b.id, b]));
-      for (const w of people) {
-        const b = of.get(w.berth);
-        stepWalker(w, dt, { exit: b.exit, player: toPlat(b.p, px, pz) });
-      }
-      people = people.filter(w => !w.gone); stats.waiting = people.filter(w => w.state === 'wait').length;
-      for (const w of people) { [w.x, w.z] = toWorld(w.p, w.t, w.o); w.y = w.p[5]; }
+      if (people.length) walk(people, berths, stats, dt, px, pz);
+      else stats.waiting = 0;
       if (people.length) stage.show(people); else stage.clear();
     },
-    dispose() { people = []; berths = []; key = ''; met.clear(); stage.clear(); },
+    dispose: clear,
   };
+}
+
+function walk(people, berths, stats, dt, px, pz) {
+  // Only walkers leaving the platform need the player position.
+  // Share it among everyone leaving on the same side this frame.
+  for (const b of berths) b.player = null;
+  let n = 0, waiting = 0;
+  for (const w of people) {
+    let i = 0;
+    while (i < berths.length && berths[i].id !== w.berth) i++;
+    if (i === berths.length) continue;
+    const b = berths[i];
+    if (w.state === 'out' && !b.player) b.player = toPlat(b.p, px, pz);
+    stepWalker(w, dt, b);
+    if (w.gone) continue;
+    if (w.state === 'wait') waiting++;
+    const p = w.p;
+    w.x = p[0] + p[2] * w.t - p[3] * w.o;
+    w.z = p[1] + p[3] * w.t + p[2] * w.o;
+    w.y = p[5];
+    people[n++] = w;
+  }
+  people.length = n;
+  stats.waiting = waiting;
 }

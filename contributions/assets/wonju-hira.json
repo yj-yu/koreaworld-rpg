@@ -1,0 +1,19 @@
+{
+  "id": "wonju-hira",
+  "kind": "landmark",
+  "name": "Health Insurance Review and Assessment Service, Wonju (건강보험심사평가원 본원)",
+  "files": [
+    "models/heroes/wonju-hira.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.9806476,
+    37.3224441
+  ],
+  "notes": "Original geometry and windows by scripts/gen-wonju-hira.mjs. OpenStreetMap contributors (ODbL), ways 469930243, 1104431377, 1104431401 and 1104431402. Height, architectural details and planting estimated. See audit/regional-landmarks/wonju-hira.md."
+}

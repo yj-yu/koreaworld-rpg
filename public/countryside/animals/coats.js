@@ -1,6 +1,9 @@
 // Colours of the animals and of the things around them: main coat, underside, dark parts, extra (horns, mane, legs of hens) and tail feathers, as sRGB 0 to 1.
 // Hanwoo are yellow brown. Jeju horses come in ten named colours (Wikipedia, Jeju horse); the common five are here. Jeju black cattle are black all over.
 // ESTIMATED: the colour values.
+import { ZOO_CHOICE, zooCoats } from '../../gardens/zoo/breeds.js';
+import { SAFARI_CHOICE, SPOTS, safariCoats } from './safari/coats.js';
+
 export const PLAIN = 0;
 export const PATCHES = 1; // black on white, no two alike
 export const WOOL = 2;
@@ -34,6 +37,8 @@ export const COATS = {
   wood: coat([.42, .33, .25], [.55, .45, .34], [.3, .24, .18], [.5, .4, .3]),
   feed: coat([.6, .54, .33], [.5, .46, .28], [.4, .36, .22], [.5, .46, .28]),
   coop: coat([.52, .4, .28], [.4, .31, .22], [.1, .09, .08], [.24, .4, .56]),
+  ...safariCoats(coat),
+  ...zooCoats(coat, SPOTS),
 };
 export const COAT_NAMES = Object.keys(COATS);
 export const TONES = 5; // colours of a coat
@@ -53,6 +58,10 @@ const CHOICE = {
   rooster: [[0, 'rooster']],
   dog: [[0, 'fawnDog'], [.55, 'whiteDog'], [.9, 'tanDog']],
   cat: [[0, 'gingerCat'], [.38, 'tabbyCat'], [.75, 'blackCat']],
+  parkDog: [[0, 'fawnDog'], [.4, 'tanDog'], [.7, 'whiteDog']],
+  lapDog: [[0, 'whiteDog'], [.55, 'fawnDog'], [.8, 'tanDog']],
+  ...SAFARI_CHOICE,
+  ...ZOO_CHOICE,
 };
 export const coatOf = (breed, draw) => CHOICE[breed].filter(([from]) => draw >= from).at(-1)[1];
 

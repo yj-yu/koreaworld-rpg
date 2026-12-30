@@ -1,9 +1,10 @@
 // The night fleet: season, moon, hours and weather, boats that stay on the sea, and the cost
+import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { GROUNDS, fleet, kilowatts, lit, moonlight, nightOf, season, within } from '../public/nature/squid-fleet.js';
-import { HULLS, MOST, SEEN, hull } from '../public/nature/squid-boats.js';
+import { createSquidBoats, HULLS, MOST, SEEN, hull } from '../public/nature/squid-boats.js';
 import { readLand } from '../public/nature/sea.js';
 
 const xz = (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950];
@@ -74,4 +75,48 @@ const { P, C, N } = hull();
 assert(P.length === C.length && P.length === N.length);
 const triangles = MOST * 4 + 12 * P.length / 9;
 assert(triangles < 3000 && HULLS < SEEN, `${triangles} triangles`);
+
+// Crossing midnight on the last night of a season must not recall the
+// boats or dispatch tomorrow evening's fleet early.
+for (let month = 1; month <= 12; month++) {
+  const midnight = Date.UTC(2026, month, 1) - 9 * 36e5;
+  GROUNDS.forEach((g, i) => {
+    const at = dt => fleet(g, i, midnight + dt, 'clear', xz);
+    const a = at(-1000), b = at(1000);
+    assert.equal(a.length, b.length, g[0] + ' month ' + month);
+    a.forEach((p, k) => assert(Math.hypot(p.x - b[k].x, p.z - b[k].z) < 1));
+  });
+}
+
+{
+  const scene = new THREE.Scene(), layer = createSquidBoats({ THREE, xz }, scene);
+  const now = Date.now, game = globalThis.__game;
+  let date = kst('2026-08-13T22:00');
+  Date.now = () => date;
+  globalThis.__game = { hour: 22, weather: { mode: 'clear' } };
+  try {
+    const visit = i => layer.tick(...xz(GROUNDS[i][1], GROUNDS[i][2]));
+    visit(sokcho);
+    assert(layer.stats.boats > 0);
+    visit(jeju);
+    const [x, z] = xz(GROUNDS[jeju][1], GROUNDS[jeju][2]);
+    assert(scene.children.length && scene.children.every(o => Math.hypot(o.position.x - x, o.position.z - z) < 1));
+    globalThis.__game.weather.mode = 'storm';
+    visit(jeju);
+    assert.equal(scene.children.length, 0);
+    globalThis.__game.weather.mode = 'clear';
+    visit(jeju);
+    assert(layer.stats.boats > 0);
+    date = kst('2026-12-09T22:00');
+    visit(jeju);
+    assert.equal(layer.stats.boats, 0);
+    assert.equal(scene.children.length, 0);
+  } finally {
+    layer.dispose();
+    Date.now = now;
+    if (game === undefined) delete globalThis.__game;
+    else globalThis.__game = game;
+  }
+}
+
 console.log(`[OK] ${GROUNDS.length} grounds, up to ${most} boats on one, ${triangles} triangles at most`);

@@ -69,6 +69,28 @@ for (let k = 0; k < KINDS; k++) {
     assert.ok(![...g.attributes.position.array, ...g.attributes.normal.array].some(Number.isNaN));
   }
 }
+// Both ends of the steel arc must be fastened to the plinth at each
+// distance, including the far model that omits leaves and mount plates.
+for (const lv of [0, 1, 2]) {
+  const g = artGeometry(THREE, 0, lv), { position:p, normal:n, color:c } = g.attributes;
+  const fastened = new Set();
+  for (let j = 0; j < g.index.count; j += 3) {
+    const ids = [0,1,2].map(k => g.index.getX(j+k));
+    if (!ids.every(i => Math.abs(c.getX(i)-.6) < .001)) continue;
+    if (ids.some(i => p.getY(i) > .7) && ids.some(i =>
+      p.getY(i) < .62 && Math.abs(p.getX(i)) < .45 && Math.abs(p.getZ(i)) < .45)) {
+      fastened.add(Math.sign(p.getX(ids[0])));
+    }
+  }
+  assert.deepEqual(fastened, new Set([-1,1]));
+  let foliage = 0;
+  for (let i = 0; i < n.count; i++) {
+    if (Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) <= .55) continue;
+    assert.ok(c.getY(i) > c.getX(i)*1.1 && c.getY(i) > c.getZ(i)*2, 'only leaves get detailed shading');
+    foliage++;
+  }
+  assert.equal(foliage > 0, lv > 0);
+}
 const seat = [0, 1, 2].map(lv => artGeometry(THREE, BENCH, lv)); seat[2].computeBoundingBox();
 assert.ok(seat[2].index.count / 3 < 150 && seat[0].index.count < seat[1].index.count && Math.abs(seat[2].boundingBox.max.y - SEAT[2]) < .01);
 console.log('PASS building art', { large, placed });

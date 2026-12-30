@@ -9,6 +9,7 @@
  * 사용: node scripts/build-tower-names.mjs [--check]
  */
 import { fitLots } from '../src/station-spans.js';
+import { TOP_RE, towerName } from './lib/building-names/rules.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodeChunk } from '../src/chunk-decode.js';
@@ -31,15 +32,11 @@ function chunk(k) {
 }
 const pip = (x, z, p) => { let c = false; for (let i = 0, n = p.length / 2, j = n - 1; i < n; j = i++) { const xi = p[i * 2], zi = p[i * 2 + 1], xj = p[j * 2], zj = p[j * 2 + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
 const r1 = v => Math.round(v * 10) / 10, r3 = v => Math.round(v * 1000) / 1000;
-const TOP_RE = /(병원|호텔|빌딩|타워|프라자|플라자|웨딩홀|백화점|증권|컨벤션|교회)$|^.{2,4}은행$/;
 const signs = new Map(), signsOf = k => { if (!signs.has(k)) { const f = path.join(ROOT, `public/chunks/s_${k}.json`); signs.set(k, fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).filter(s => TOP_RE.test(s[4] || '')) : []); } return signs.get(k); };
-const GENERIC = /^(본관|별관|신관|구관|본동|별동|현대|주차장|기숙사|연구동|업무동|판매동)$/;
-const clean = n => n.replace(/\s*\([^)]*\)/g, '').replace(/\s*[A-Z0-9]{1,2}\s?동$/, '').replace(/([가-힣])\s?[A-Z]$/, '$1').replace(/\s+/g, ' ').trim();
 const out = [], seen = new Set(); let miss = 0, small = 0, skip = 0, dupSign = 0;
 for (const d of JSON.parse(fs.readFileSync(RAW, 'utf8')).rows.sort((a, b) => a.id < b.id ? -1 : 1)) {
-  if (d.cls === 'apartments' || /아파트/.test(d.name) || /^[0-9]+\s?동?$/.test(d.name)) { skip++; continue; }
-  const name = clean(d.ko || d.name);
-  if (name.length < 2 || [...name].length > 12 || GENERIC.test(name) || /^[0-9A-Z\s-]+동?$/.test(name)) { skip++; continue; }
+  const name = towerName(d);
+  if (!name) { skip++; continue; }
   const x = (d.lon - O.lon) * O.kx, z = -(d.lat - O.lat) * O.kz, ch = chunk(Math.floor(x / 500) + '_' + Math.floor(z / 500));
   const b = ch?.buildings.find(q => pip(x, z, q.pts));
   if (!b) { miss++; continue; }

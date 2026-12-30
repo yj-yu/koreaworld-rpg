@@ -1,0 +1,19 @@
+{
+  "id": "geoje-jangmokjin-gaeksa",
+  "kind": "landmark",
+  "name": "Jangmokjin Guesthouse, Geoje (거제 장목진 객사)",
+  "files": [
+    "models/heroes/geoje-jangmokjin-gaeksa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.678985,
+    34.984927
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0001890000000-38. Documented there and shown: a hall of 4 by 2 bays under a hip and gable roof, rooms at both ends and a wide open hall in the middle, moved here in 1785, rebuilt in 1802, restored in 1981 and 1982. Read by eye from the official photographs: red columns, blue green beams and bracket tongues, a high base of field stones in pale mortar with a flight of steps left of the middle, orange brown panelled doors with roundels, white strips, openings in the rear wall of the hall, stone terraces and a yard wall with tiles. Estimated: the front side (towards the lower ground and the sea), bay widths from the mapped outline read as the eaves, heights, the sides and the rear, partitions, the course of the yard wall, the painted patterns (plain colours here). Left out: the painted ornament and the gate of the yard."
+}

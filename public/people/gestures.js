@@ -8,6 +8,7 @@ const { sin, cos, PI, min, max, abs } = Math, TURN = 2 * PI;
 const pulse = (t, at, len) => { const x = (t - at) / len; return x <= 0 || x >= 1 ? 0 : sin(PI * x) ** 2; };          // one soft push
 const hold = (t, from, to, ease = .35) => smooth((t - from) / ease) * smooth((to - t) / ease);
 const IN = [-1, 0, 0], OUT = [1, 0, 0], DOWN = [0, -1, 0], UP = [0, 1, 0], AHEAD = [0, 0, 1], BACK = [0, 0, -1];
+const point = (o, s, k = 1) => o.hand(s, { off: [.06, -.03, .98], palm: [-.35, -.95, 0], fingers: [.02, .02, 1], pole: [.6, -1, -.1], hand: 'point', k });
 const both = (o, f) => { f('L', 1); f('R', -1); };
 
 // where a hose runs in the space of whoever holds it: the pistol grip, the mouth of the nozzle, the hose under the arm, and the hands of the second
@@ -19,7 +20,14 @@ const LIST = {
   text: [0, (o, t) => { both(o, (s, k) => (!o.arg?.one || s === o.side) && o.hand(s, { off: [-.335, -.30 + .006 * sin(t * 9 + k), .53], palm: [-.55, .45, -.70], fingers: [-.18, .80, .55], pole: [.5, -1, -.25], hand: 'phone' })); o.head(.38); }, { need: 'phone' }],
   call: [0, (o, t) => { o.hand(o.side, { at: 'ear', off: [.012, -.058, .014], palm: [-1, .05, .05], fingers: [-.12, .86, -.12], pole: [.55, -1, .25], hand: 'phone', via: 'palm' }); o.head(.04 + .02 * sin(t * .7), 0, o.side === 'R' ? .05 : -.05); o.mood({ talk: .8 }); }, { need: 'phone' }],
   photo: [4.5, (o, t) => { both(o, (s, k) => (!o.arg?.one || s === o.side) && o.hand(s, { off: [-.24, -.02, .70], palm: [-.75, .1, -.55], fingers: [.05, .9, .35], pole: [.5, -1, -.1], hand: 'phone' })); o.head(.02); }, { need: 'phone' }],
-  selfie: [4.5, (o, t) => { o.hand(o.side, { off: [.02, .22, .88], palm: [-.35, .1, -.9], fingers: [-.35, .85, .2], pole: [.5, -1, 0], hand: 'phone' }); o.hand(o.other, { at: 'cheek', off: [.10, .02, .06], palm: AHEAD, fingers: [.1, 1, 0], pole: [.6, -1, 0], hand: 'v', via: 'palm' }); o.head(-.05, o.side === 'R' ? -.18 : .18, .08); o.mood({ smile: .55 }); }, { need: 'phone' }],
+  selfie: [4.5, o => {
+    // Centre a shared picture between the two faces. The idle stance
+    // puts the right shoulder a little farther from the mark.
+    const pair = o.arg?.pair, right = o.side === 'R', turn = pair ? .3 : .18;
+    o.hand(o.side, { off: [pair ? (right ? .37 : .17) : .02, .22, .88], palm: [pair ? (right ? .07 : 0) : -.35, .1, -.9], fingers: [-.35, .85, .2], pole: [.5, -1, 0], hand: 'phone' });
+    o.hand(o.other, { at: 'cheek', off: [.10, .02, .06], palm: AHEAD, fingers: [.1, 1, 0], pole: [.6, -1, 0], hand: 'v', via: 'palm' });
+    o.head(-.05, right ? -turn : turn, .08); o.mood({ smile: .55 });
+  }, { need: 'phone' }],
   shade: [3.1, (o, t, u) => { const y = .28 * sin(TURN * u); o.spine(-.04, .5 * y); o.head(-.12, y); o.hand(o.side, { at: 'brow', off: [.030, .030, .045], palm: [-.05, -1, -.12], fingers: [-1, .10, .28], pole: [.9, -.35, .15], hand: 'flat', via: 'middle' }); }],
   sleeve: [2.6, (o, t) => { const pull = .5 - .5 * cos(t * 7); o.hand(o.other, { off: [-.10, -.42, .50], palm: [-.55, -.7, .1], fingers: [-.45, .1, 1], pole: [.5, -1, -.4], hand: 'loose' }); o.hand(o.side, { at: '~forearm', off: [.0, .025, -.02 + .05 * pull], palm: [-.25, -1, 0], fingers: [-1, -.15, .45], pole: [.6, -1, -.2], hand: 'pinch', via: 'index' }); o.spine(.05); o.head(.38, o.side === 'R' ? .16 : -.16); }],
   breathe: [3.5, (o, t, u) => { const k = sin(PI * u) ** 2; o.spine(-.09 * k); o.shoulders(.10 * k); o.head(-.08 * k); o.mood({ blink: .7 * k }); }],
@@ -44,9 +52,18 @@ const LIST = {
   snowboard: [0, (o) => { const a = o.arg || {}, d = a.down || 0, up = a.air || 0, turn = 1.25 - .9 * (a.plough || 0); crouch(o, .24 + .2 * (a.tuck || 0) + .5 * d - .08 * up, .16); o.tilt(0, -turn, 0); o.spine(.06, .35 * turn, (a.lean || 0) * .6); o.head(0, .5 * turn); both(o, (s, k) => { o.knee(s, .1, .16, .2); o.hand(s, { off: [.34 + .14 * up, -.72 + .2 * up, .12 * k], palm: [0, -1, 0], fingers: [.8, -.2, .3], pole: [.6, -.4, -1], hand: 'loose' }); }); }, { ease: .3 }],
 
   // ---- frightened, and looking after somebody. arg.one: only the hand on `side`, arg.none: neither, when they hold something
-  cover_head: [0, (o, t) => { const y = .008 * sin(t * 17); crouch(o, .80, .72); o.shoulders(.22); o.head(.42); if (!o.arg?.none) both(o, (s, k) => (!o.arg?.one || s === o.side) && o.hand(s, { at: 'nape', off: [.030 + (k > 0 ? 0 : .012), .055 + y + (k > 0 ? .012 : 0), .010], palm: [-.35, -.35, .85], fingers: [-.85, .35, -.30], pole: [.75, -.25, .85], hand: 'flat', via: 'palm' })); o.mood({ blink: .75, sad: .5, open: .15 }); }, { ease: .2 }],
+  cover_head: [0, (o, t) => { const y = .008 * sin(t * 17); o.arg?.sit ? crouch(o, onSeat(o) ? 0 : 1, .30) : crouch(o, .80, .72); o.shoulders(.22); o.head(.42); if (!o.arg?.none) both(o, (s, k) => (!o.arg?.one || s === o.side) && o.hand(s, { at: 'nape', off: [.030 + (k > 0 ? 0 : .012), .055 + y + (k > 0 ? .012 : 0), .010], palm: [-.35, -.35, .85], fingers: [-.85, .35, -.30], pole: [.75, -.25, .85], hand: 'flat', via: 'palm' })); o.mood({ blink: .75, sad: .5, open: .15 }); }, { ease: .2 }],
   // both palms out to people who fight, pressing down a little: leave off. arg.one: the other hand is full
   calm_down: [0, (o, t) => { const k = .5 + .5 * sin(t * 5.2); o.spine(.07); o.head(.03); if (!o.arg?.none) both(o, (s, z) => (!o.arg?.one || s === o.side) && o.hand(s, { off: [.05, -.10 - .07 * k, .74 + .03 * z * sin(t * 2.6)], palm: [-.1, -.35, .9], fingers: [0, .95, .3], pole: [.7, -1, 0] })); }],
+  // Come down to the child's eye level. One palm stays open short of
+  // the child and the other hand rests on the bent knee.
+  reassure: [0, (o, t) => {
+    const up = smooth((t - .35) / .55), lift = .035 * up * sin(t * 3.1);
+    crouch(o, .81, .20); o.head(-.07 + .05 * sin(t * 3));
+    o.hand(o.side, { off: [-.12, -.28 + .12 * up + lift, .38 + .11 * up], palm: [-.35, .85, .3], fingers: [-.45, .1, .85], pole: [.8, -.6, -.35], hand: 'loose' });
+    o.hand(o.other, { at: 'knee', off: [-.06, .05, .10], palm: [-.25, -.9, -.1], fingers: [-.3, -.3, .9], pole: [1, -.55, -.25], hand: 'loose' });
+    o.mood({ sad: .2, brows: .35, talk: .42 });
+  }, { ease: .55 }],
   by_fallen: [0, (o, t) => { crouch(o, 1.0, .62); o.head(.12 + .05 * sin(t * 1.4), .10 * sin(t * .8)); const pat = .02 * max(0, sin(t * 5)) * max(0, sin(t * .9)); o.hand(o.side, { off: [-.22, -.62 + pat, .74], palm: [0, -1, .1], fingers: [-.25, -.35, .9], pole: [.8, -.4, -.4], hand: 'flat' }); o.hand(o.other, { off: [-.08, -.66, .52], palm: [-.2, -1, 0], fingers: [-.2, -.35, .9], pole: [.9, -.3, -.4], hand: 'loose' }); o.mood({ sad: .35, brows: .4, talk: .5 }); }, { ease: .5 }],
 
   // ---- getting into and out of a car, timed by whoever moves the body. arg.k: 1 on the seat, 0 on their feet beside it.
@@ -80,7 +97,14 @@ const LIST = {
   tears: [2.8, (o, t) => { const k = hold(t, 0, 2.7, .35), c = pulse(t, .6, .25) + pulse(t, 1.2, .25) + pulse(t, 1.9, .3); o.spine(.10 * k + .05 * c); o.shoulders(.05 * k + .06 * c); o.head(.26 * k - .05 * c); both(o, s => o.hand(s, { at: 'brow', off: [.026, -.040 + .010 * sin(t * 7 + (s === 'L' ? 1.6 : 0)), .034], palm: [-.35, .10, -1], fingers: [-.55, .75, -.2], pole: [.8, -1, .1], hand: 'fist', via: 'grip' })); o.mood({ brows: .7 * k, blink: .85 * k, open: .25 * k + .25 * c }); }],
   surprise: [2.2, (o, t) => { const k = hold(t, 0, 2.0, .2); o.spine(-.08 * k); o.shoulders(.10 * k); o.head(-.06 * k); both(o, s => o.hand(s, { at: 'cheek', off: [.030, -.020, .020], palm: [-1, .05, -.35], fingers: [-.10, 1, -.05], pole: [.7, -1, .1], hand: 'flat', via: 'palm' })); o.mood({ brows: .9 * k, open: .45 * k, round: .3 * k }); }, { ease: .16 }],
   dance: [4.8, (o, t) => { const b = t * 2 * PI * 1.05, sway = sin(b), dip = .5 - .5 * cos(b * 2); o.hips(.055 * sway * o.scale, -.05 * dip * o.scale, 0); o.spine(.03, .16 * sway, -.09 * sway); o.head(.05 * dip, -.10 * sway, .07 * sway); both(o, (s, k) => { const u = .5 + .5 * k * sway; o.hand(s, { off: [.10 + .10 * u, -.42 + .62 * u, .42 - .12 * u], palm: [-.5, 0, 1 * u - .3], fingers: [-.1, .4 + .6 * u, .8 - .6 * u], pole: [.9, -.8, -.2], hand: 'loose' }); }); o.mood({ smile: .7 }); }, { ease: .4 }],
-  point: [2.2, (o) => { const a = o.arg?.yaw || 0; o.hand(o.side, { off: [.06, -.03, .98], palm: [-.35, -.95, 0], fingers: [.02, .02, 1], pole: [.6, -1, -.1], hand: 'point' }); }],
+  point: [2.2, o => point(o, o.side)],
+  map_point: [0, (o, t) => {
+    t = o.arg?.age ?? t;
+    const up = hold(t, 1.2, 8.1, .55);
+    o.hand(o.side, { off: [.19, -.27 - up * .18, .56 - up * .09], palm: [.23, .62, -.78], fingers: [-.31, .74, .60], pole: [.35, -1, -.2], hand: 'phone' });
+    point(o, o.other, hold(t, 1.95, 4.15, .45));
+    o.head(.36 * (1 - up), (o.side === 'L' ? .54 : -.54) * (1 - up));
+  }, { need: 'phone' }],
   give: [1.9, (o) => { o.hand(o.side, { off: [-.16, -.22, .78], palm: [-.25, .95, 0], fingers: [-.05, .10, 1], pole: [.4, -1, -.3], hand: 'loose' }); o.hand(o.other, { at: '~forearm', off: [.02, -.035, .0], palm: [-.3, 1, .1], fingers: [-1, .1, .35], pole: [.6, -1, -.2], hand: 'flat' }); o.spine(.12); o.head(.05); o.mood({ smile: .25 }); }],
   take: [1.9, (o) => { both(o, s => o.hand(s, { off: [-.23, -.24, .74], palm: [-.35, .92, -.1], fingers: [-.12, .15, 1], pole: [.45, -1, -.3], hand: 'cup' })); o.spine(.12); o.head(.08); o.mood({ smile: .25 }); }],
   high_five: [1.3, (o, t) => { o.hand(o.side, { off: [-.05, .42 + .06 * pulse(t, .5, .3), .62 + .10 * pulse(t, .5, .3)], palm: AHEAD, fingers: [0, 1, 0], pole: [.7, -1, 0], hand: 'palm' }); o.mood({ smile: .6 }); }],
@@ -119,7 +143,23 @@ const LIST = {
   book: [0, (o, t) => { const page = pulse(t % 9, 6, 1.4); both(o, (s, k) => o.hand(s, { off: [-.20 - (s === o.side ? .16 * page : 0), -.38 + .05 * (s === o.side ? page : 0), .52], palm: [-.45, .72, -.5], fingers: [-.25, .35, .85], pole: [.45, -1, -.3], hand: 'cup' })); o.head(.38, .05 * sin(t * .9)); }, { need: 'book' }],
   eat: [4.4, (o, t) => { const k = hold(t, 1.0, 2.7, .7); const y = o.seat?.table ? o.seat.table + .05 : null, S = o.spot('mouth'); if (y != null) { o.hand(o.side, { point: [(o.side === 'L' ? 1 : -1) * .10 * o.scale, y, S[2] + .22 * o.scale], palm: [-.6, -.5, -.4], fingers: [-.4, -.45, .8], pole: [.9, -.7, -.2], hand: 'pinch', via: 'index' }); o.hand(o.other, { point: [(o.side === 'L' ? -1 : 1) * .17 * o.scale, y - .025, S[2] + .16 * o.scale], palm: [-.4, -.9, 0], fingers: [-.5, 0, .9], pole: [.9, -.7, -.3], hand: 'loose' }); } else o.hand(o.side, { off: [-.22, -.42, .50], palm: [-.6, .2, -.6], fingers: [-.4, .2, .9], pole: [.5, -1, -.2], hand: 'pinch', via: 'index' });
     o.spine(.10 + .05 * k); o.head(.20 - .12 * k); o.hand(o.side, { at: 'mouth', off: [.055, -.030, .075], palm: [-.55, .15, -.75], fingers: [-.80, .35, -.35], pole: [.9, -.8, .1], hand: 'pinch', via: 'index', k }); o.mood({ open: .55 * hold(t, 1.5, 2.2, .25), round: .12 * hold(t, 2.4, 4.2, .3) * (1 + sin(t * 11)) }); }, { need: 'spoon' }],
-  snack: [4.6, (o, t) => { const k = hold(t, .8, 2.3, .7); o.hand(o.side, { off: [-.12, -.34, .48], palm: [-.8, 0, -.4], fingers: [-.3, .35, .85], pole: [.5, -1, -.25], hand: 'pinch', via: 'index' }); o.hand(o.side, { at: 'mouth', off: [.10, -.045, .085], palm: [-.6, .1, -.7], fingers: [-.70, .55, -.25], pole: [.8, -1, .1], hand: 'pinch', via: 'index', k }); o.mood({ open: .5 * hold(t, 1.4, 1.95, .2), round: .12 * hold(t, 2.3, 4.4, .3) * (1 + sin(t * 11)) }); }, { need: 'skewer' }],
+  snack: [4.6, (o, t) => {
+    // Solve a single path for the grip. Blending two bent elbows instead
+    // can take the tip past the lips as the wrist comes back down.
+    const k = hold(t, .8, 2.6, .64), side = o.side, sign = side === 'L' ? 1 : -1;
+    const shoulder = o.joint(`UpperArm.${side}`), mouth = o.spot('mouth');
+    const low = o.along('Chest', [-sign*.12*o.arm, -.34*o.arm, .48*o.arm]);
+    // The last piece ends 16 cm from the grip. Allow for the scale of
+    // the held mesh, including outfits that scale the body separately.
+    const d = o.arg?.span ?? (1 + o.scale) * .5;
+    const high = o.along('Head', [sign*.074*d, -.066*d, .128*d]);
+    if (o.arg?.width) { high[0] /= o.arg.width; high[2] /= o.arg.width; }
+    const point = low.map((v, i) => (shoulder[i] + v) * (1-k) + (mouth[i] + high[i]) * k);
+    point[2] += .21 * d * k * (1-k);
+    o.hand(side, { point, palm: [-.8+.2*k, .1*k, -.4-.3*k], fingers: [-.3-.4*k, .35+.2*k, .85-1.1*k],
+      pole: [.5+.3*k, -1, -.25+.35*k], hand: 'pinch', via: 'pinch' });
+    o.mood({ open: .5 * hold(t, 1.4, 1.95, .2), round: .12 * hold(t, 2.3, 4.4, .3) * (1 + sin(t * 11)) });
+  }, { need: 'skewer' }],
 
   // ---- at work
   baton: [0, (o, t) => { const k = sin(t * 3.4); o.hand(o.side, { off: [.02 + .36 * k, -.04 + .10 * abs(k), .74], palm: [-.9, -.2, 0], fingers: [.35 * k, .25, 1], pole: [.6, -1, -.2], hand: 'shaft', via: 'grip' }); o.hand(o.other, { off: [.12, -.62, .32], palm: [-1, 0, 0], fingers: [0, -.5, .8], pole: [.4, -.5, -1], hand: 'loose', k: .6 }); }, { need: 'baton' }],
@@ -153,6 +193,9 @@ const LIST = {
   scooter: [0, (o) => { both(o, s => o.hand(s, { off: [.06, -.50, .66], palm: [-.05, -1, .2], fingers: [-.1, -.15, 1], pole: [.8, -.7, -.4], hand: 'shaft', via: 'grip', level: true })); o.spine(.03); }],
   cycle: [0, (o, t) => { const a = o.arg?.angle ?? t * 5, h = o.arg?.saddle || .95 * o.scale, Lg = o.leg; o.height(h + o.leg * .02 + .06 * o.scale); o.spine(.55); o.head(-.34);          // angle of the crank
     const z0 = o.joint('Hips')[2] + .20 * Lg; both(o, (s, k) => { const x = a + (k > 0 ? 0 : PI), r = .20 * Lg, y = h - Lg * .72; o.foot(s, [k * .10 * o.scale, y + r * cos(x) + .10, z0 + r * sin(x) - .10], null, o.w, [k * .06, .4, 1]); o.hand(s, { off: [.04, -.52, .74], palm: [-.15, -.95, .3], fingers: [-.1, -.25, 1], pole: [.8, -.8, -.2], hand: 'shaft', via: 'grip', level: true }); }); }],
+  // astride a horse (visit/east/horse/). arg.saddle: the top of the saddle over the feet's ground, arg.lean: forward with the speed
+  horse: [0, (o) => { const a = o.arg || {}, h = a.saddle || 1.19, Lg = o.leg, v = a.lean || 0; o.height(h + Lg * .02 + .06 * o.scale); o.spine(.05 + v); o.head(-.03 - v * .6); const z0 = o.joint('Hips')[2];
+    both(o, (s, k) => { o.foot(s, [k * .31 * o.scale, h - Lg * .68, z0 + .04 * Lg], null, o.w, [k * .8, .35, 1]); o.hand(s, { off: [-.13, -.58, .4], palm: [-.3, -.9, .1], fingers: [-.2, -.3, 1], pole: [.8, -.8, -.3], hand: 'shaft', via: 'grip' }); }); }, { ease: .3 }],
 
   // ---- first aid (traffic-ext/ambulance.js). arg.p: the middle of what both hands are on, in the person's own space
   tend: [0, (o, t) => { // down beside somebody who lies on the ground: hands on the chest, now and then a press or a look at the face
@@ -160,6 +203,13 @@ const LIST = {
     kneel(o, .42); o.spine(.72); o.head(.12 - .10 * look, .35 * look * (o.side === 'R' ? 1 : -1));
     both(o, (s, k) => o.hand(s, { point: [p[0] + k * (o.arg.press ? .015 : .085) * z, p[1] + (.045 - .040 * press) * z + (o.arg.press && k > 0 ? .03 : 0), p[2] + (k > 0 ? .02 : -.02)], palm: [-.1, -1, 0], fingers: [-.35, -.15, 1], pole: [1, -.1, -.5], hand: 'flat', via: 'palm' }));
   }, { ease: .55 }],
+  // chest compressions on somebody or on a training doll: arms straight, the shoulders over the hands, the weight of the back does it.
+  // arg.p: the middle of the chest. arg.k: how far it is pressed now, 0 to 1 (5.5 cm). Without k the person keeps a steady beat of 110 a minute
+  compress: [0, (o, t) => {
+    const z = o.scale, p = o.arg?.p || [0, .22, .42 * z], k = o.arg?.k ?? (.5 - .5 * cos(t * TURN * 110 / 60)), y = p[1] - .055 * k;
+    kneel(o, .22); o.spine(1.24 + .16 * k); o.head(-.22);
+    both(o, (s, m) => o.hand(s, { point: [p[0] + m * .012 * z, y + (m > 0 ? .055 : .025) * z, p[2] + (m > 0 ? .01 : -.01)], palm: [0, -1, 0], fingers: [-.55, -.05, .85], pole: [1, 0, -.15], hand: 'flat', via: 'palm' }));
+  }, { ease: .45 }],
   push_bed: [0, (o) => { // both hands on a bar: a stretcher, up or folded low. arg.wide: half the distance between the hands
     const p = o.arg?.p; if (!p) return; const z = o.scale, low = smooth((.80 * z - p[1]) / (.55 * z)), w = o.arg.wide ?? .19;
     if (low > .01) crouch(o, .80 * low, .16 + .62 * low); else o.spine(.12);
@@ -239,6 +289,8 @@ const GRASP = { // palm, fingers, shape of the hand, what touches, elbow
 };
 // both wrists crossed behind the waist, as handcuffs hold them
 function behind(o, k = 1) { both(o, (s, z) => o.hand(s, { off: [-.31, -.70 + z * .025, -.33], palm: [.15, 0, -1], fingers: [-.80, -.55, -.10], pole: [1, -.1, -.9], hand: 'loose', via: 'wrist', k })); }
+// a sitting clip has the hips on the seat already; bodies put on a seat by their own scene start from a standing one
+const onSeat = o => o.joint('Hips')[1] - o.floor < .8 * o.leg;
 function crouch(o, down_, lean) { o.hips(0, -down_ * .62 * o.leg, -.10 * down_ * o.scale); o.spine(lean); o.head(-.25 * lean); }
 // both knees on the ground, thighs leaning back by `sit`, shins flat behind
 function kneel(o, sit = .4) { const h = o.joint('Hips')[1], a = o.joint('UpperLeg.L'), b = o.joint('LowerLeg.L'), len = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); o.height(o.floor + .055 * o.scale + len * cos(sit) + h - a[1]); for (const s of ['L', 'R']) o.knee(s, sit, sit + PI / 2, .10); }
@@ -273,20 +325,24 @@ export const inPockets = clip => clip === 'pocket' || clip === 'standPocket';
 export function createActor() {
   const on = [];
   return {
+    // mute(key): gestures laid aside for as long as somebody else leads this body (npc/anybody.js). They come back afterwards.
+    mute: null,
+    end(key) { for (const a of on) if (a.key === key) a.ending = true; },
     // needs(): the props to hold, for createProps().attach(person).hold(). options: { side: 'L' | 'R', arg, weight, seconds }. Starting the same gesture again keeps it going; with a `key` of its own it can run twice, one in each hand. need, colour, fold, wide, to: what is held instead of the usual thing, and how.
     start(name, options = {}) { const g = GESTURES[name]; if (!g) return null; let a = on.find(x => x.g === g && !x.ending && x.key === options.key); if (a) Object.assign(a, options); else on.push(a = { g, t: 0, k: 0, side: 'R', weight: 1, ...options }); return a; },
     stop(name) { for (const a of on) if (!name || a.g.name === name) a.ending = true; },
     playing: name => on.some(a => a.g.name === name && !a.ending),
-    active: () => on.map(a => ({ name: a.g.name, side: a.side, arg: a.arg, ending: a.ending })),
-    needs: () => on.filter(a => a.need || a.g.need).map(a => ({ name: a.need || a.g.need, side: a.side, colour: a.colour, fold: a.fold, wide: a.wide, to: a.to })),
+    active: () => on.map(a => ({ name: a.g.name, side: a.side, arg: a.arg, ending: a.ending, t: a.t, need: a.need })),
+    needs() { return on.filter(a => (a.need || a.g.need) && !this.mute?.(a.key)).map(a => ({ name: a.need || a.g.need, side: a.side, colour: a.colour, fold: a.fold, wide: a.wide, to: a.to })); },
     // Baked poses only need the gesture clock, not a list of joint overrides.
     get busy() { return on.length > 0; },
     advance(dt) {
-      for (let i = on.length - 1; i >= 0; i--) { const a = on[i], len = a.seconds ?? a.g.seconds; a.t += dt; if (len && a.t > len - a.g.ease) a.ending = true; a.k = Math.max(0, Math.min(1, a.k + (a.ending ? -dt / (a.out ?? a.g.out ?? a.g.ease) : dt / a.g.ease))); if (a.ending && !a.k) on.splice(i, 1); }
+      for (let i = on.length - 1; i >= 0; i--) { const a = on[i], len = a.seconds ?? a.g.seconds; a.t += dt; if (len && a.t > len - a.g.ease) a.ending = true; a.k = Math.max(0, Math.min(1, a.k + (a.ending || this.mute?.(a.key) ? -dt / (a.out ?? a.g.out ?? a.g.ease) : dt / a.g.ease))); if (a.ending && !a.k) on.splice(i, 1); }
     },
     step(dt) {
       this.advance(dt);
-      return on.map(a => ({ name: a.g.name, run: a.g.run, t: a.t, u: a.g.seconds ? Math.min(1, a.t / a.g.seconds) : 0, w: (a.ending && a.g.out ? 1 : smooth(a.k)) * a.weight, off: a.ending && a.g.out ? 1 - a.k : 0, side: a.side, arg: a.arg }));
+      // A ride can fit the same gesture to its moving equipment while the local feature is active.
+      return on.map(a => ({ name: a.g.name, run: typeof a.arg?.poseRide === 'function' ? a.arg.poseRide : a.g.run, t: a.t, u: a.g.seconds ? Math.min(1, a.t / a.g.seconds) : 0, w: (a.ending && a.g.out ? 1 : smooth(a.k)) * a.weight, off: a.ending && a.g.out ? 1 - a.k : 0, side: a.side, arg: a.arg }));
     },
   };
 }

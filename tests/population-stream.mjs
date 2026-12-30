@@ -2,7 +2,7 @@ import { citizenMemory } from '../public/npc/citizen-memory.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { clock, decodeTile, schedule, lunchPlace, EAT_OUT, LUNCH, CANTEEN, farmer, pupil, goesTo, ACADEMY, ACADEMY_JOIN, tileKey, LEAVE_HOUR, COMMUTE, commuteSlots, LEAVE, ARRIVE, RETURN, SCHOOL, HOME } from '../public/npc/population-clock.js';
+import { clock, codeBlock, localRows, decodeTile, schedule, lunchPlace, EAT_OUT, LUNCH, CANTEEN, farmer, pupil, goesTo, ACADEMY, ACADEMY_JOIN, tileKey, LEAVE_HOUR, COMMUTE, commuteSlots, LEAVE, ARRIVE, RETURN, SCHOOL, HOME } from '../public/npc/population-clock.js';
 import { populationStream } from '../public/npc/population-stream.js';
 import { homeCell, WEEKEND, WORK, sundayWorker, LATE, NIGHT, OUT, WEEKEND_OUT, WALK, WALK_DAYS, dayRows, WORSHIP, believer } from '../public/npc/population-clock.js';
 import { WALK_AGE, WALKERS } from '../scripts/bake-work-hours.mjs';
@@ -26,6 +26,7 @@ const codes = bytes.subarray(0, meta.count), familyDay = bytes.subarray(meta.cou
 assert.equal(meta.count,400000);
 const ids = new Uint32Array(meta.count), households = new Map();
 const refs = new Set();
+const walks = [Array(768).fill(0), Array(768).fill(0)];
 let sample;
 for (const k of meta.tiles) {
   const t = decodeTile(load(k), meta), raw = decodeTile(load(k)); // 농부가 된 사람의 줄은 옛 일터 타일에도 남는다
@@ -42,6 +43,10 @@ for (const k of meta.tiles) {
     const home={lat:o.lat-t.z[i]/o.kz,lon:o.lon+t.x[i]/o.kx};
     assert.equal(homeCell(home,lon=>(lon-o.lon)*o.kx,lat=>(o.lat-lat)*o.kz),k);
     ids[j]=id;
+    if (t.walk[i]) {
+      walks[0][codes[j] + 256*shifts[j]]++;
+      walks[1][familyDay[j] + 256*shifts[j]]++;
+    }
     const family = households.get(h) || {size:t.unit[i]&7,count:0,home:t.home[i],code:familyDay[j]&63};
     family.count++;
     assert.equal(family.code,familyDay[j]&63);
@@ -64,7 +69,7 @@ const employed = !!t.work[i] && !SEEKING.test(meta.job[t.job[i]]); // 구직 중
     const age=t.sexage[i]&127, level=pupil(codes[j]+256*shifts[j]);
     assert.equal(level,!employed && t.school[i] ? age<13 ? 0 : age<16 ? 1 : 2 : -1,'elementary, middle and high school');
     assert.equal(role===2,level===0 || level===1 || farms);
-    if (!sample && role===1 && !shifts[j]) sample={x,z,id,j};
+    if (!sample && role===1 && !shifts[j] && !t.walk[i]) sample={x,z,id,j};
   }
 }
 // 주말에도 일하는 사람이 있고, 그만큼 평일에 쉰다. 토요일 18 %(이름 있는 시민과 같게, 추정), 일요일은 토요일의 .4 (근로환경조사 2023).
@@ -95,6 +100,7 @@ const employed = !!t.work[i] && !SEEKING.test(meta.job[t.job[i]]); // 구직 중
     assert(at(late,9)===HOME && at(late,20)===WORK && at(late,3)===HOME);
   }
 }
+assert.deepEqual(meta.walks, walks, 'count a short commute once, at home');
 const unique = new Set(ids);
 assert.equal(unique.size,400000);
 assert(!unique.has(0));
@@ -273,7 +279,9 @@ try {
   const used=new Set([id]);
   const walker = game.who(x,z,80,12,false,[],used);
   assert.equal(walker.npc.npc_id,id+1);
+  walker.npc.commute='walk';
   assert(game.retainWalker({_cid:'cr:'+x+','+z+':80',npc:walker.npc}));
+  assert.equal(walker.npc.commute,r.commute,'a retained walker takes the current trip');
   assert(!game.retainWalker({_cid:'cr:999,999:1',npc:walker.npc}));
   assert.equal(game.who(x,z,70,12,false,[],used),null);
   game.dispose();
@@ -545,4 +553,80 @@ try {
     assert.equal(dayRows(rows)[k][5], 1);
   }
   console.log('Sunday worship', (100 * n / all).toFixed(1), '%');
+}
+
+// Same timetable and age, different doors. Test the small code header
+// before the tile arrives, the actual two walkers and a later restore.
+{
+  const wd = 128, family = 0, h = new Uint32Array(1536);
+  h[wd] = h[768 + family] = 2;
+  const walks = [Array(768).fill(0),Array(768).fill(0)];
+  walks[0][wd] = walks[1][family] = 1;
+  const header = new Uint8Array(h.buffer), packed = Uint8Array.of(wd,wd,family,family,0,0);
+  const bytes = new ArrayBuffer(2*65), t = decodeTile(bytes);
+  for (let i=0;i<2;i++) {
+    t.index[i]=i; t.id[i]=t.household[i]=i+1; t.home[i]=1; t.unit[i]=1;
+    t.sexage[i]=11; t.school[i]=1; t.dx[i]=i ? 1200 : 480;
+  }
+  const school = {tiles:['0_0'],clock:Buffer.from(header).toString('base64'),walks,
+    origin:{lat:0,lon:0,kx:1,kz:1},job:[''],dong:[''],school:['','school'],schoolName:['','school']};
+  const edge = bytes.slice(0), doors = decodeTile(edge);
+  doors.dx.set([865,866]);
+  assert.deepEqual([...decodeTile(edge, school).walk],[1,0],'include the street detour before rounding up');
+  const near = decodeTile(bytes, school), sim = clock(header, walks);
+  assert.deepEqual([...near.walk],[1,0]);
+  const d = {day:162,weekend:false,dow:5,vacation:false};
+  const p = schedule(wd,d.day,d.weekend,d.vacation,d.dow);
+  const enter=p[0][0]+2, leave=p.find(([,a])=>a===SCHOOL)[0];
+  const first=sim.advance({...d,slot:enter-2});
+  assert.equal(first.home,1);
+  assert.equal(first.transit,1);
+  sim.put(near.index,packed);
+  const at=(slot,expected)=>{
+    const s=sim.advance({...d,slot});
+    assert.deepEqual([s.home,s.transit,s.school],expected);
+    const visible={};
+    localRows(near,school,sim,new Set(['0,0','2,0']),visible);
+    return Object.values(visible).flat().map(r=>r.id).sort();
+  };
+  assert.deepEqual(at(enter-2,[1,1,0]),[2]);
+  assert.deepEqual(at(enter-1,[0,2,0]),[1,2]);
+  assert.deepEqual(at(enter,[0,0,2]),[]);
+  assert.deepEqual(at(leave,[0,2,0]),[1,2]);
+  assert.deepEqual(at(leave+1,[1,1,0]),[2]);
+  assert.deepEqual(at(leave+2,[2,0,0]),[]);
+  const restore = async (id,h) => restoreCensus('census:'+id,{u:'census:'+id,cell:'0_0',h},
+    Date.parse('2026-06-12T00:00:00+09:00')+h*36e5,false,async k=>{
+      if (k==='index') return new TextEncoder().encode(JSON.stringify(school)).buffer;
+      if (k==='0_0') return bytes;
+      assert.equal(k,codeBlock('0_0'));
+      const block=new Uint8Array(16+packed.byteLength);
+      block.set(new Uint8Array(Int32Array.of(1,0,0,2).buffer));block.set(packed,16);
+      return block.buffer;
+    });
+  const morning=await restore(1,(enter-1)/4), evening=await restore(1,19);
+  assert.equal((await restore(1,leave/4)).commute,'walk');
+  assert.equal(evening.commute,undefined,'the mode belongs to the commute, not every outing');
+  assert.equal(morning.commute,'walk');
+  assert.deepEqual(morning.walkTo,[480,0]);
+  assert.deepEqual((await restore(1,leave/4)).walkTo,[0,0]);
+  assert.equal(evening.walkTo,undefined);
+  assert.deepEqual(morning.plan, evening.plan);
+  assert.deepEqual(morning.plan, sim.plan(0,true));
+  assert.deepEqual((await restore(2,7)).plan,sim.plan(1,false));
+  const legacy = clock(header);
+  legacy.put(near.index,packed);
+  assert.equal(legacy.advance({...d,slot:enter-2}).transit,2);
+  assert.deepEqual(legacy.plan(0),legacy.plan(1));
+  assert.equal(sim.advance({...d,vacation:true,slot:enter-2}).transit,0);
+}
+
+// A short walk changes only the trip, including the return from a night shift.
+for (const shift of [0, LATE, NIGHT]) {
+  const code = 65 + 256 * shift;
+  const usual = schedule(code,162,false,false,5), foot = schedule(code,162,false,false,5,true);
+  const hours = rows => dayRows(rows).filter(r => r[2] === 'work_focus');
+  assert.deepEqual(hours(foot),hours(usual));
+  const trips = dayRows(foot).filter(r => r[2] === 'commute_transit');
+  assert.deepEqual(trips.map(([from,to]) => to - from),[.25,.25]);
 }

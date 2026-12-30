@@ -31,30 +31,89 @@ export function encodeSignals(id, { junctions, empty }) {
   return Uint8Array.from(out);
 }
 
+// The survey uses only 256 heading codes. Compute both components with
+// the original double precision before expanding the arms of a tile.
+const east = Float64Array.from({ length: 256 }, (_, i) => Math.sin(i * TURN));
+const south = Float64Array.from({ length: 256 }, (_, i) => Math.cos(i * TURN));
+
 export function decodeSignals(id, buffer) {
   const [gx, gz] = id.split('_').map(Number), b = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   let o = 4;
   if ((b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24) !== SIGNAL_MAGIC) throw Error('Not a signal tile');
   const byte = () => { if (o >= b.length) throw Error('Truncated signal tile'); return b[o++]; };
-  const u16 = () => byte() | byte() << 8, u = () => { let v = 0, s = 1, c; do { c = byte(); v += (c & 127) * s; s *= 128; } while (c & 128); return v; };
+  const u16 = () => byte() | byte() << 8;
   const junctions = [];
   for (let n = u16(); n > 0; n--) {
     const x = gx * TILE + u16() * STEP, z = gz * TILE + u16() * STEP, f = byte(), arms = [];
-    for (let k = f >> 4; k > 0; k--) { const heading = byte() * TURN, d = byte(); arms.push({ ux: Math.sin(heading), uz: Math.cos(heading), dist: d & 127, arrow: d > 127 }); }
+    for (let k = f >> 4; k > 0; k--) { const heading = byte(), d = byte(); arms.push({ ux: east[heading], uz: south[heading], dist: d & 127, arrow: d > 127 }); }
     junctions.push({ x, z, walk: !!(f & WALK), cross: !!(f & CROSS), flash: !!(f & FLASH), arms });
   }
-  const bits = new Uint8Array(Math.ceil(SIDE * SIDE / 8));
-  for (let at = 0; o < b.length;) {
-    at += u();
-    const end = at + u();
+  return { junctions, empty: emptyCells(b, o, gx, gz) };
+}
+
+// Empty road cells cluster into short runs in the source. A 256-cell
+// page costs 32 bytes. Page zero is shared by all unmarked stretches.
+function emptyCells(bytes, start, gx, gz) {
+  if (start === bytes.length) return () => false;
+  const blocks = new Uint16Array(Math.ceil(SIDE * SIDE / 256));
+  let size = 32, at = 0, cursor = start;
+  const read = () => {
+    let n = 0;
+    for (let shift = 0; shift <= 14; shift += 7) {
+      if (cursor === bytes.length) throw Error('Truncated signal tile');
+      const c = bytes[cursor++];
+      n |= (c & 127) << shift;
+      if (c < 128) return n;
+    }
+    throw Error('Signal tile out of range');
+  };
+  // Decode into tile-local scratch storage, retaining only the populated
+  // prefix. No byte of this temporary buffer is shared between requests.
+  const bits = new Uint8Array(32 * (1 + blocks.length));
+  while (cursor < bytes.length) {
+    at += read();
+    const end = at + read();
     if (end > SIDE * SIDE) throw Error('Signal tile out of range');
-    for (; at < end; at++) bits[at >> 3] |= 1 << (at & 7);
+    for (; at < end; at++) {
+      const slot = at >> 8;
+      if (!blocks[slot]) {
+        blocks[slot] = size;
+        size += 32;
+      }
+      bits[blocks[slot] + ((at >> 3) & 31)] |= 1 << (at & 7);
+    }
   }
-  return {
-    junctions,
-    empty(x, z) {
-      const i = Math.floor(x / CELL) - gx * SIDE, j = Math.floor(z / CELL) - gz * SIDE, k = j * SIDE + i;
-      return i >= 0 && j >= 0 && i < SIDE && j < SIDE && !!(bits[k >> 3] >> (k & 7) & 1);
-    },
+  // Cap the retained mask at the original flat size in dense cities.
+  const limit = Math.ceil(SIDE * SIDE / 8);
+  if (size + blocks.byteLength >= limit) {
+    return denseLookup(blocks, bits, gx * SIDE, gz * SIDE);
+  }
+  return lookup(blocks, bits.slice(0, size), gx * SIDE, gz * SIDE);
+}
+
+// A separate closure keeps the input buffer out of the four-tile cache.
+function lookup(blocks, bits, left, top) {
+  return (x, z) => {
+    const i = Math.floor(x / CELL) - left, j = Math.floor(z / CELL) - top;
+    const k = j * SIDE + i;
+    return i >= 0 && j >= 0 && i < SIDE && j < SIDE &&
+      !!(bits[blocks[k >> 8] + ((k >> 3) & 31)] & (1 << (k & 7)));
+  };
+}
+
+function denseLookup(blocks, source, left, top) {
+  const limit = Math.ceil(SIDE * SIDE / 8);
+  const bits = new Uint8Array(limit);
+  for (let slot = 0; slot < blocks.length; slot++) {
+    const offset = blocks[slot];
+    if (!offset) continue;
+    const count = Math.min(32, limit - slot * 32);
+    for (let k = 0; k < count; k++) bits[slot * 32 + k] = source[offset + k];
+  }
+  return (x, z) => {
+    const i = Math.floor(x / CELL) - left, j = Math.floor(z / CELL) - top;
+    const k = j * SIDE + i;
+    return i >= 0 && j >= 0 && i < SIDE && j < SIDE &&
+      !!(bits[k >> 3] & (1 << (k & 7)));
   };
 }

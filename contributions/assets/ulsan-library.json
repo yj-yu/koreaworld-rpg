@@ -1,0 +1,19 @@
+{
+  "id": "ulsan-library",
+  "kind": "landmark",
+  "name": "Ulsan Metropolitan Library (울산도서관)",
+  "files": [
+    "models/heroes/ulsan-library.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.3446274,
+    35.5325117
+  ],
+  "notes": "Original model and window maps by scripts/gen-ulsan-library.mjs. OpenStreetMap contributors (ODbL), way 821853010. Facade, heights and planting estimated. See audit/regional-landmarks/ulsan-library.md."
+}

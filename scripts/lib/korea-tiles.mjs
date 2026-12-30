@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-export function createKoreaTiles(ROOT) {
+export function createKoreaTiles(ROOT, { buildingQuant = 0 } = {}) {
   const O = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).origin;
   const xz = (lo, la) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
   const segP = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); return [Math.hypot(x - ax - dx * t, z - az - dz * t), ax + dx * t, az + dz * t, dx, dz]; };
@@ -37,6 +37,13 @@ export function createKoreaTiles(ROOT) {
   // regional building footprints (public/korea/m_*.bin, read only; the src/korea-stream.js readSlot format): polygons in a 20 m grid
   const mSet = new Set(); for (let i = 0; i < atlas.mTiles.length; i += 2) mSet.add(atlas.mTiles[i] + '_' + atlas.mTiles[i + 1]);
   const mMac = new Map(), bGrid = new Map(), bDone = new Set();
+  // The streamer rounds the stored coordinates before rotating a
+  // rectangular building. Multiply by the inverse scale as in the
+  // streamer. Dividing here can change the last bit at a half tick.
+  // Leave the source precision intact for surveys.
+  const buildingCoord = buildingQuant
+    ? (q, b) => Math.round((b - 250 + q / 64) * buildingQuant) * (1 / buildingQuant)
+    : (q, b) => b - 250 + q / 64;
   const loadBlds = (tx, tz, visit) => {
     const sk = tx + '_' + tz;
     if (!visit) { if (bDone.has(sk)) return; bDone.add(sk); }
@@ -46,7 +53,7 @@ export function createKoreaTiles(ROOT) {
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); if (dv.getUint32(0, true) !== 0x42524b53) return;
     const sl = ((tz & 31) << 5) | (tx & 31), o0 = dv.getUint32(4 + sl * 4, true), o1 = dv.getUint32(8 + sl * 4, true);
     if (o1 <= o0 + 2) return;
-    let o = o0; const cx0 = tx * 500, cz0 = tz * 500, dc = (q, b) => b - 250 + q / 64, nb = dv.getUint16(o, true); o += 2;
+    let o = o0; const cx0 = tx * 500, cz0 = tz * 500, dc = buildingCoord, nb = dv.getUint16(o, true); o += 2;
     for (let k = 0; k < nb; k++) {
       const hd = dv.getUint16(o, true), height = u8[o+2], ay = u8[o + 3], nv = hd & 15; o += 4;
       let P;
@@ -61,6 +68,7 @@ export function createKoreaTiles(ROOT) {
       }
       let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < P.length; i += 2) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); z0 = Math.min(z0, P[i + 1]); z1 = Math.max(z1, P[i + 1]); }
       const b = { P, x0, z0, x1, z1 };
+      if (buildingQuant) { b.tx = tx; b.tz = tz; }
       for (let gx = Math.floor(x0 / G); gx <= Math.floor(x1 / G); gx++) for (let gz = Math.floor(z0 / G); gz <= Math.floor(z1 / G); gz++) { const kk = gx + ',' + gz; (bGrid.get(kk) || bGrid.set(kk, []).get(kk)).push(b); }
     }
   };

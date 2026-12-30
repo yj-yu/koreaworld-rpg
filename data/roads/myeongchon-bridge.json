@@ -1,0 +1,90 @@
+{
+  "attribution": "© OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
+  "license": "Open Database License (ODbL) 1.0 https://opendatacommons.org/licenses/odbl/1-0/",
+  "source": "https://api.openstreetmap.org/api/0.6/map.json?bbox=129.34905,35.53960,129.36305,35.55160",
+  "selection": "Road bridge decks only. Nodes are [OSM id, longitude, latitude].",
+  "ways": [
+    {
+      "id": 1090665637,
+      "version": 4,
+      "nodes": [
+        436841355,
+        9989893909,
+        9989894052,
+        9989893908
+      ],
+      "tags": {
+        "bridge": "yes",
+        "bridge:name": "명촌교",
+        "bridge:name:ko": "명촌교",
+        "highway": "secondary",
+        "layer": "1",
+        "maxspeed": "70",
+        "name:en": "Myeongchon Bridge",
+        "name:ko-Latn": "Myeongchon-gyo",
+        "oneway": "yes",
+        "ref": "41",
+        "surface": "asphalt"
+      }
+    },
+    {
+      "id": 1090665638,
+      "version": 4,
+      "nodes": [
+        9989893910,
+        9989893911,
+        2174370842
+      ],
+      "tags": {
+        "bridge": "yes",
+        "bridge:name": "명촌교",
+        "bridge:name:ko": "명촌교",
+        "highway": "secondary",
+        "layer": "1",
+        "maxspeed": "70",
+        "name:en": "Myeongchon Bridge",
+        "name:ko-Latn": "Myeongchon-gyo",
+        "oneway": "yes",
+        "ref": "41",
+        "surface": "asphalt"
+      }
+    }
+  ],
+  "nodes": [
+    [
+      436841355,
+      129.3573684,
+      35.5488153
+    ],
+    [
+      2174370842,
+      129.3575333,
+      35.5487737
+    ],
+    [
+      9989893908,
+      129.3552975,
+      35.5441583
+    ],
+    [
+      9989893909,
+      129.3559326,
+      35.5455959
+    ],
+    [
+      9989893910,
+      129.355485,
+      35.5441036
+    ],
+    [
+      9989893911,
+      129.3561214,
+      35.5455472
+    ],
+    [
+      9989894052,
+      129.3556714,
+      35.5450047
+    ]
+  ]
+}

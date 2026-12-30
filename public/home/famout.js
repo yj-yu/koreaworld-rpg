@@ -27,29 +27,53 @@ export function start(G = window.__game) {
     const O = G.manifest?.origin; if (!O) return null;
     return geo ||= { xz: (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], ll: (x, z) => ({ lat: O.lat - z / O.kz, lon: O.lon + x / O.kx }) };
   }
+  // Once a family is made its student anchors hold the result. Keep only
+  // pending lookups, including regional parents outside N.citizens.
+  const waiting = new Map();
   function build(n, N) {
     const g = geoOf(), hm = n.anchors?.home; if (!g || !hm) return [];
-    const [hx, hz] = g.xz(hm.lat, hm.lon);
-    let sc = null, bd = 1500; for (const a of SZ || []) { const d = hypot(a[0] - hx, a[1] - hz); if (d < bd) { bd = d; sc = a; } }
-    sc ||= krSchool.get(n.uuid);
+    let sc = null;
+    if (F.needsSchool(n)) {
+      const [hx, hz] = g.xz(hm.lat, hm.lon), job = waiting.get(n.uuid);
+      if (job && job.x === hx && job.z === hz) {
+        if (!job.ready) return null;
+        sc = job.school;
+      } else {
+        let bd = 1500;
+        for (const a of SZ || []) {
+          const d = hypot(a[0] - hx, a[1] - hz);
+          if (d < bd) { bd = d; sc = a; }
+        }
+        const chunks = G.manifest.chunks;
+        if (!sc && chunks && !chunks[floor(hx / 500) + ',' + floor(hz / 500)]) {
+          const token = Symbol();
+          waiting.set(n.uuid, { n, token, x: hx, z: hz });
+          seekSchool(n.uuid, token, hx, hz);
+          return null;
+        }
+      }
+    }
     return F.famCitizens(n, N.citizens, { rest: N.rest, school: sc && { ...g.ll(sc[0], sc[1]), label: '학교' } });
   }
-  // Outside Seoul: the nearest real school point within KR_SCHOOL m (public/lib/civic-kr.js, fetched for that home only). The source
-  //   has no school level, so a child of any age goes to it (estimated). True while the answer is on its way: the family waits for it.
-  const krSchool = new Map();
-  function seekSchool(n) {
-    const g = geoOf(), hm = n.anchors?.home, u = n.uuid; if (!g || !hm) return false;
-    if (krSchool.has(u)) return krSchool.get(u) === 0; // 0: asked, not answered yet
-    const [hx, hz] = g.xz(hm.lat, hm.lon); if (!G.manifest.chunks || G.manifest.chunks[floor(hx / 500) + ',' + floor(hz / 500)]) return false;
-    krSchool.set(u, 0);
-    const got = p => { krSchool.set(u, p && [p.x, p.z]); if (body?.n?.uuid === u) { unhide(body); body = null; } else sync(npc()?.life?.n || null); };
+  // The nationwide point gives no school level. Sharing it across ages is an estimate.
+  function seekSchool(u, token, hx, hz) {
+    const got = p => {
+      const job = waiting.get(u);
+      if (job?.token !== token) return; // forgotten, or a later visit owns the lookup
+      job.ready = true;
+      job.school = p && [p.x, p.z];
+      // Let the normal clock rebuild the active body and its visibility
+      // together. It may switch again before the next tick.
+      if (body?.n?.uuid === u) { unhide(body); body = null; synced = 0; }
+      else sync(npc()?.life?.n || null);
+    };
     import(U('lib/civic-kr.js')).then(m => m.nearestOf('school', hx, hz, KR_SCHOOL)).then(got, () => got(null));
-    return true;
   }
   function kept() { try { return Object.keys(JSON.parse(localStorage['seoulworld-rpg.body.v1'] || '{}').by || {}).filter(k => k !== 'me'); } catch { return []; } }
   function sync(cur) {
     const N = npc(); if (!N?.citizens) return;
     const want = new Set(kept()); if (cur) want.add(cur.uuid);
+    for (const u of waiting.keys()) if (!want.has(u)) waiting.delete(u);
     for (const [u, L] of made) if (!want.has(u)) { /* 오래되어 잊힌 몸의 가족은 뺀다 */
       for (const c of L) { const i = N.citizens.indexOf(c); if (i >= 0) N.citizens.splice(i, 1); N.hide?.delete(c.uuid); }
       const n = N.citizens.find(c => c.uuid === u); if (n?.rel) n.rel = n.rel.filter(r => !String(r[0]).includes(':fam:'));
@@ -57,9 +81,11 @@ export function start(G = window.__game) {
     }
     for (const u of want) {
       if (made.has(u)) continue;
-      const n = cur?.uuid === u ? cur : N.citizens.find(c => c.uuid === u); if (!n || String(u).includes(':fam:')) continue;
-      if (seekSchool(n)) continue;
-      const L = build(n, N); made.set(u, L); N.citizens.push(...L);
+      const n = cur?.uuid === u ? cur : N.citizens.find(c => c.uuid === u) || waiting.get(u)?.n;
+      if (!n || String(u).includes(':fam:')) continue;
+      const L = build(n, N);
+      if (!L) continue;
+      waiting.delete(u); made.set(u, L); N.citizens.push(...L);
       n.rel = [...(n.rel || []).filter(r => !String(r[0]).includes(':fam:')), ...L.map(c => [c.uuid, 'f', 0.9])];
     }
   }

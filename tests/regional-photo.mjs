@@ -1,4 +1,5 @@
-// 지방 사진 명소(public/journey/scenic-core.js): 광역시 밖 도시 명소(city-data l, p)에서 사진 모드(F2)를 켜면 명소 쪽으로 구도를 잡고
+import { tourPhotoRows } from '../public/journey/photo-tour.js';
+// 지방 사진 명소(public/journey/scenic-core.js): 광역시 밖 도시 명소와 국가유산, 언덕에서 사진 모드(F2)를 켜면 명소 쪽으로 구도를 잡고
 // 엽서 앨범에 담음(처음 XP), 엽서(Shift+P)도 그곳에서 되고 앨범에, J 창 앨범 카드, 알림 정도, 여정 안내, 영어. 바깥 그림 없음
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,7 +12,7 @@ const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 const en = JSON.parse(rd('public/i18n/en.json'));
 const { scenicSpots, frame, createAlbum, SCENE_R, AVOID_M, SCENE_REWARD, KINDS, SKIP } = await import('../public/journey/scenic-core.js');
 const { CITY_DATA } = await import('../public/journey/city-data.js');
-const { PHOTO_DATA } = await import('../public/journey/photo-data.js');
+const { PHOTO_DATA, regionalPhotoRows } = await import('../public/journey/photo-data.js');
 const { VIEW_DATA } = await import('../public/journey/view-data.js');
 
 // 1. 명소 고르기: 데이터에서만
@@ -20,9 +21,13 @@ const avoid = [...PHOTO_DATA.cities.flatMap(c => c.spots.map(s => { const [x, z]
 const L = scenicSpots(CITY_DATA.cities, toXZ, { skipCities: metro, avoid });
 const cities = new Set(L.map(s => s.city));
 assert.ok(L.length >= 30 && cities.size >= 25, `${L.length} spots in ${cities.size} cities`);
+const regional = new Map([...regionalPhotoRows(), ...tourPhotoRows()].map(row => [row[1], row]));
 for (const s of L) {
-  const c = CITY_DATA.cities.find(x => x.id === s.city), row = c.spots.find(r => r[0] === s.name);
+  const c = CITY_DATA.cities.find(x => x.id === s.city);
+  const row = regional.get(s.id)?.slice(2) ?? c.spots.find(r => r[0] === s.name);
   assert.ok(row && KINDS.includes(row[1]) && !metro.includes(s.city) && !SKIP.test(s.name), s.name);
+  assert.equal(s.name, row[0]);
+  assert.deepEqual([s.x, s.z], toXZ(row[2], row[3]));
   assert.ok(avoid.every(a => Math.hypot(a.x - s.x, a.z - s.z) >= AVOID_M), s.name + ' overlaps a photo spot or summit');
   assert.equal(s.cityName, c.name);
 }
@@ -91,7 +96,28 @@ assert.ok(rd('public/journey/city-discovery.js').includes("core.saved.post[pl.id
 const card = cd.albumCard(far.x, far.z);
 assert.equal(card.title, '🖼️ 엽서 앨범 (1)');
 assert.ok(card.desc.startsWith('🖼️ <span>경주 첨성대</span> ') && card.desc.includes(' x2') && card.desc.includes(`<span>지방 사진 명소 1/${L.length}</span>`) && card.btns.length === 1);
-assert.ok(rd('public/quests/quests.js').includes('if (cd.albumCard) { const v = cd.albumCard(P.x, P.z); addCard(v.got, v.title, v.desc,'));
+// Exercise the actual quest binding, including the original next-spot action.
+{
+  const source = rd('public/quests/quests.js');
+  const start = source.indexOf('if (cd.albumCard) {');
+  const end = source.indexOf('\n            }', start);
+  assert.ok(start >= 0 && end > start);
+  const binding = source.slice(start, end).replace('import.meta.url', 'base');
+  const render = new Function('cd', 'P', 'addCard', 'toggle', 'guide', 'base', binding + '\n}');
+  const calls = [];
+  let args;
+  const model = { ...card, btns: [['다음', () => calls.push('go')]] };
+  render({ albumCard(x, z) { assert.deepEqual([x, z], [12, 34]); return model; } },
+    { x: 12, z: 34 }, (...a) => { args = a; }, value => calls.push(value),
+    (label, load) => [label, load], new URL('../public/quests/quests.js', import.meta.url));
+  const { openAlbumDirectory } = await import('../public/journey/album-directory.js');
+  assert.equal(await args[3][1][1](), openAlbumDirectory);
+  assert.deepEqual(args.slice(0, 3), [card.got, card.title, card.desc]);
+  assert.deepEqual(args[3].map(([label]) => label), ['다음', '사진 명소 찾기']);
+  args[3][0][1]();
+  assert.deepEqual(calls, [false, 'go']);
+}
+
 // 조용히: 다가갈 때 안내 숨김, 처음 담기(보상)는 보임
 cd.setToastLevel('quiet'); toasts.length = 0;
 const sp2 = cd.scenic.find(s => s.name === '전주 한옥마을'), at2 = { x: sp2.x + 100, z: sp2.z };
@@ -107,4 +133,19 @@ for (const k of ['🖼️ {0}: F2 사진 모드로 구도 잡기', '🖼️ 엽�
 assert.ok(!/<img|url\(|https?:/.test(rd('public/journey/scenic-core.js')), 'no outside images');
 assert.ok(!/[\u00b7\u2013\u2014]/.test(rd('public/journey/scenic-core.js')));
 
-console.log(`[PASS] regional photo: ${L.length} sights in ${cities.size} regional cities from city stamps (landmark, park; no offices or malls; none within ${AVOID_M} m of photo spots or summits), photo mode within ${SCENE_R} m turns the camera to the sight, postcard album (place name, count, newest first, +${SCENE_REWARD[0]} XP first), Shift+P there too, J card, quiet level, guide, English`);
+// An extra photo site can be well outside its town's arrival circle. Its own
+// camera, postcard and save identity still work without a town stamp.
+assert.ok(VIEW_DATA.views.some(v => v[0] === '목포 유달산'));
+assert.ok(!cd.scenic.some(s => s.name === '유달산'), 'summit already owns this reward');
+const coastSpot = cd.scenic.find(s => s.id === 'h1363605000000');
+assert.equal(coastSpot.name, '목포 갓바위 풍화혈');
+const from = { x: coastSpot.x + 90, z: coastSpot.z };
+tick(from); run(); pm = true; tick(from); run();
+const key = 's:' + coastSpot.id;
+assert.equal(cd.checkPost(from.x, from.z)?.id, key);
+const stored = JSON.parse(mem.get('koreaCityStamps')).album;
+assert.equal(stored[key].p, coastSpot.name);
+assert.equal(stored['s:' + sp.id].p, sp.name);
+assert.ok(createAlbum({ album: stored }).has(key));
+
+console.log(`[PASS] regional photo: ${L.length} sights in ${cities.size} municipalities, including ${regional.size} supplemental locations. F2, postcard, album, navigation, saves and English.`);

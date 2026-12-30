@@ -5,6 +5,7 @@
 // Run: node tests/speed-signs.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { decodeSpeed } from '../public/traffic-ext/speed-survey/codec.js';
 globalThis.location = { search: '' };
 const { signSpots, roadSig, VALUES } = await import('../public/props-ext/speed-signs.js');
 
@@ -21,3 +22,13 @@ assert.equal(roadSig(man.mapRoads.slice(0, j.n)), j.sig, 'speed-limits.json matc
 const used = new Set([...j.v].map(c => parseInt(c, 36) * 10).filter(v => v >= 30));
 for (const v of used) assert.ok(VALUES.includes(v), 'atlas cell for ' + v);
 console.log('speed-signs: PASS', { limits: [...used].sort((a, b) => a - b) });
+
+const dir = 'public/data/regional-speed/';
+const { tiles } = JSON.parse(readFileSync(dir + 'index.json'));
+const limits = new Set();
+for (const id of tiles) {
+  const { data, n } = decodeSpeed(readFileSync(dir + id + '.bin'));
+  for (let i = 2; i < 3 * n; i += 3) limits.add((data[i] & 15) * 10);
+}
+assert.ok(limits.has(20), 'regional 20 km/h sample');
+for (const v of limits) assert.ok(VALUES.includes(v), 'regional sign face for ' + v);

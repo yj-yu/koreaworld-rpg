@@ -7,8 +7,9 @@
 // - An early return cannot be expanded in place, so the rest of the body moves into the other branch.
 // - Every local and every argument becomes a variable of its own, because a node is evaluated where it is first used.
 import { pixelStep } from '../light/pixel.js';
+import { noise, NOISE, ROOM } from './noise-table.js';
 import * as TSL from 'three/tsl';
-import { Color, DataArrayTexture, DataTexture, Matrix3, Matrix4, Vector2, Vector3, Vector4 } from 'three/webgpu';
+import { Color, DataArrayTexture, DataTexture, DepthTexture, Matrix3, Matrix4, Vector2, Vector3, Vector4 } from 'three/webgpu';
 
 const { Fn, If, Loop, Break, Continue, Discard, select, uniform, buffer, texture } = TSL;
 
@@ -175,12 +176,16 @@ const leaves = s => !!s && (s.k === 'return' || s.k === 'discard' || s.k === 'bl
 const live = new WeakMap(), blank = {};
 const sharedNode = (u, key, make) => { let m = live.get(u); if (!m) live.set(u, m = new Map()); if (!m.has(key)) m.set(key, make()); return m.get(key); };
 export const blankTexture = array => blank[array] ||= Object.assign(array ? new DataArrayTexture(new Uint8Array(4), 1, 1, 1) : new DataTexture(new Uint8Array(4), 1, 1), { needsUpdate: true, name: 'not loaded' });
+// A shader that was built to read a depth picture takes nothing else. WebGPU throws the whole frame away over one such object.
+let blankDepth = null;
+const noDepth = () => blankDepth ||= Object.assign(new DepthTexture(1, 1), { name: 'no depth yet' });
 const ZERO = { float: () => 0, int: () => 0, bool: () => false, vec2: () => new Vector2(), vec3: () => new Vector3(), vec4: () => new Vector4(), mat3: () => new Matrix3(), mat4: () => new Matrix4() };
 export function textureNode(u, array = false) {
   return sharedNode(u, 'texture' + array, () => {
     const node = texture(blankTexture(array));
-    // Textures arrive after the first draw. A getter keeps the node on the current one.
-    Object.defineProperty(node, 'value', { get: () => u.value || blankTexture(array), set() {} });
+    // Textures arrive after the first draw, and some go again. A getter keeps the node on the current one.
+    let deep = false;
+    Object.defineProperty(node, 'value', { get: () => { const t = u.value; if (t) deep = t.isDepthTexture === true; return t || (deep ? noDepth() : blankTexture(array)); }, set() {} });
     return node;
   });
 }
@@ -197,6 +202,9 @@ export function uniformNode(u, type) {
 
 // ---- tree to nodes ----
 const SIZE = { float: 1, int: 1, uint: 1, bool: 1 };
+// A list as long as the shader says. The game may start with a shorter one (uPad of the ground), which WebGL fills up with zeros. WebGPU
+// throws the whole picture away instead.
+export const roomy = (u, n) => { const v = u.value; if (!v || v.length < n) (u.value = new (v ? v.constructor : Float32Array)(n)).set(v || []); return u.value; };
 const size = t => SIZE[t] || +t.at(-1), isMat = t => t.startsWith('mat');
 const base = t => /^i/.test(t) ? 'int' : /^u/.test(t) ? 'uint' : /^b/.test(t) ? 'bool' : 'float';
 const vecOf = (b, n) => n === 1 ? b : (b === 'float' ? '' : b[0]) + 'vec' + n;
@@ -211,10 +219,12 @@ const READS_SCREEN = /^(dFd|fwidth|texture|texel|BRDF)/;
 
 export class Shader {
   // globals: result of parse(). inputs: name -> value for everything the text reads but does not declare.
-  constructor(globals, uniforms, inputs = {}) {
+  // gather: whether the card can read four texels at once (WebGPU, not WebGL 2).
+  constructor(globals, uniforms, inputs = {}, gather = false) {
     this.g = globals; this.uniforms = uniforms; this.inputs = inputs;
     this.root = { vars: new Map(), up: null };
     this.fns = new Map(); this.pure = new Map(); this.loops = 0;
+    this.table = gather && [...globals.uniforms.values()].filter(u => u.type.startsWith('sampler')).length < ROOM;
     for (const d of globals.consts) this.statement(d, this.root);
   }
   scope() { return { vars: new Map(), up: this.root }; }
@@ -230,7 +240,7 @@ export class Shader {
       const o = this.uniforms[name] ||= { value: null };
       let v;
       if (u.type.startsWith('sampler')) v = val(textureNode(o, u.type === 'sampler2DArray'), u.type);
-      else if (u.size) v = { t: u.type + '[]', of: u.type, n: sharedNode(o, 'array', () => buffer(o.value ||= new Float32Array(u.size * size(u.type)), u.type, u.size)) };
+      else if (u.size) v = { t: u.type + '[]', of: u.type, n: sharedNode(o, 'array', () => buffer(roomy(o, u.size * size(u.type)), u.type, u.size)) };
       else v = val(uniformNode(o, u.type), u.type);
       this.root.vars.set(name, v); return v;
     }
@@ -313,6 +323,7 @@ export class Shader {
   }
   // No uniforms, varyings, textures or derivatives, directly or through a call.
   isPure(f) {
+    if (this.table && NOISE.has(f.name)) return false;
     if (this.pure.has(f)) return this.pure.get(f);
     this.pure.set(f, false);
     const own = new Set(f.params.map(p => p.name)); let ok = !this.g.structs.has(f.type) && f.type !== 'void' && f.params.every(p => !p.out && !p.type.startsWith('sampler') && !this.g.structs.has(p.type));
@@ -324,6 +335,7 @@ export class Shader {
     this.pure.set(f, ok); return ok;
   }
   callUser(f, args) {
+    if (this.table && NOISE.has(f.name)) return val(noise(this.cast(args[0], 'vec2').n), 'float');
     if (!this.isPure(f)) return this.invoke(f, args, this.root);
     let fn = this.fns.get(f);
     if (!fn) {
@@ -419,7 +431,7 @@ export class Shader {
       case 'any': case 'all': return val(TSL[f](n[0]), 'bool');
       case 'not': return val(n[0].not(), args[0].t);
       case 'saturate': return val(TSL.clamp(n[0], 0, 1), args[0].t);
-      case 'transpose': return val(TSL.transpose(n[0]), args[0].t);
+      case 'transpose': case 'inverse': return val(TSL[f](n[0]), args[0].t);
       case 'BRDF_Lambert': return val(n[0].mul(1 / Math.PI), args[0].t);
       case 'inverseTransformDirection': return val(TSL.normalize(TSL.vec4(n[0], 0).mul(n[1]).xyz), 'vec3');
       case 'texture2D': case 'texture': case 'textureLod': case 'textureGrad': {

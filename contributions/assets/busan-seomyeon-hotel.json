@@ -1,0 +1,19 @@
+{
+  "id": "busan-seomyeon-hotel",
+  "kind": "landmark",
+  "name": "Lotte Hotel Busan and Lotte Department Store Busan Main Branch (롯데호텔 부산과 롯데백화점 부산본점)",
+  "files": [
+    "models/heroes/busan-seomyeon-hotel.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.0560195,
+    35.1566487
+  ],
+  "notes": "Original geometry from scripts/gen-busan-seomyeon-hotel.mjs. OpenStreetMap contributors (ODbL). Lower floors, facade and night lights are estimates. See audit/regional-landmarks/busan-seomyeon-hotel.md."
+}

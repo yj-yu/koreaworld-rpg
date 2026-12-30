@@ -1,0 +1,19 @@
+{
+  "id": "daegu-kogas",
+  "kind": "landmark",
+  "name": "Korea Gas Corporation Headquarters, Daegu (한국가스공사 본사)",
+  "files": [
+    "models/heroes/daegu-kogas.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.7296046,
+    35.8867704
+  ],
+  "notes": "Original model and window maps by scripts/gen-daegu-kogas.mjs. Footprint from OpenStreetMap contributors (ODbL), way 960121300. Heights, facade details and site grading estimated. See audit/regional-landmarks/daegu-kogas.md."
+}

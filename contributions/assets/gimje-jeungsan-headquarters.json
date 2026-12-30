@@ -1,0 +1,19 @@
+{
+  "id": "gimje-jeungsan-headquarters",
+  "kind": "landmark",
+  "name": "Yeongdae and Samcheongjeon Halls of the Jeungsanbeopjonggyo Headquarters, Gimje (김제 증산법종교 본부영대와 삼청전)",
+  "files": [
+    "models/heroes/gimje-jeungsan-headquarters.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.020292,
+    35.718211
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 79-185, Gimje, and its photographs, used for comparison only): two halls of 1949, each of two storeys with 71.4 and 80.65 m2 of floor. The Yeongdae shelters the grave of the founder and his wife, and its upper storey stands over the two middle bays of the front. The Samcheongjeon holds a gilded Maitreya lit through the barred openings of the upper storey. Two tiers of tiled roofs with raised corners, green and red paint, white blinds, the granite terrace, steps between white posts and the clipped bank follow the photographs. Estimated: the Samcheongjeon stands on a mapped outline (140 m2 with eaves), the Yeongdae on the official point without an outline; which hall is which, their headings, bay widths, heights, side and rear walls are estimates. Lettering is only suggested, the interiors and the statue are not modelled."
+}

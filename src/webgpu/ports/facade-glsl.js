@@ -5,6 +5,7 @@ import { DataArrayTexture, DataTexture, Matrix3, Matrix4, UniformArrayNode, Vect
 import { pixelStep } from '../light/pixel.js';
 import { walk } from './facade-glsl-parse.js';
 import { asksMaterial } from '../still.js';
+import { noise, NOISE } from './noise-table.js';
 
 const { Fn, If, Loop, Break, Continue, Discard, attribute, float, int, uint, bool, renderGroup, property, select, texture, textureSize, uniform, varyingProperty } = TSL;
 
@@ -191,14 +192,29 @@ function nameOf(node, text) {
   return n;
 }
 
+// A shader may read 16 pictures, and those for shadows, sky and light come on top of its own. The wall names 10. With more there
+// is no room for the table of the noise.
+export const MOST = 10;
 export class Program {
   // names(name) supplies what the renderer owns: attributes, matrices, varyings, material values.
-  constructor(tree, names) {
+  // gather: whether the card can read four texels at once (WebGPU, not WebGL 2).
+  constructor(tree, names, gather = false) {
     this.tree = tree;
     this.names = names;
     this.root = new Map([[STEP, { t: 'float', n: pixelStep }]]);
     this.vars = new Map(tree.globals.map(g => [g.n, g]));
     this.functions = new Map(); // compiled ones
+    this.table = gather && this.pictures().size <= MOST;
+  }
+
+  // The names of the pictures that main() reads, also through the functions it calls.
+  pictures() {
+    const { functions } = this.tree, found = new Set(), seen = new Set(['main']);
+    for (const n of seen) for (const f of functions.get(n) || []) walk(f.body, x => {
+      if (x.k === 'call') seen.add(x.n);
+      if (x.k === 'id' && isSampler(this.vars.get(x.n)?.t || '')) found.add(x.n);
+    });
+    return found;
   }
 
   // ---- names ----
@@ -323,12 +339,14 @@ export class Program {
   }
 
   // ---- functions ----
-  // A function that reads a texture, writes a parameter or global, or returns a struct is expanded where it is called.
+  // A function that reads a texture, writes a parameter, global or varying, or returns a struct is expanded where it is called:
+  // what it uses travels as parameters, and WGSL lets none be written.
   inlined(n, busy = new Set()) {
     const all = this.tree.functions.get(n);
     if (!all || busy.has(n)) return false;
+    if (this.table && NOISE.has(n)) return true;
     return all.some(f => f.inline ??= f.t === 'void' || this.tree.structs.has(f.t) || f.params.some(p => p.out || isSampler(p.t) || this.tree.structs.has(p.t))
-      || this.uses(f).some(g => g.size || isSampler(g.v.t) || g.v.plain && reassigned(f.body).has(g.n)) || this.calls(f).some(c => TEXTURE.has(RENAME[c] || c) || this.inlined(c, new Set([...busy, n]))));
+      || this.uses(f).some(g => g.size || isSampler(g.v.t) || g.v.plain && reassigned(f.body).has(g.n) || g.v.set && writes(f.body).has(g.n)) || this.calls(f).some(c => TEXTURE.has(RENAME[c] || c) || this.inlined(c, new Set([...busy, n]))));
   }
   calls(f) { const s = new Set(); walk(f.body, x => { if (x.k === 'call') s.add(x.n); }); return [...s]; }
   // Uniforms and varyings a function reads, also through the functions it calls.
@@ -350,6 +368,7 @@ export class Program {
     if (SIZE[e.n]) return construct(e.n, args);
     const all = this.tree.functions.get(e.n);
     if (!all) { const v = builtin(e.n, args) || this.names(e.n + '()', null, args); if (v) return SLOPE.test(e.n) ? { t: v.t, n: v.n.mul(N(this.find(scope, STEP))) } : v; throw new Error('GLSL: unknown function ' + e.n); }
+    if (this.table && NOISE.has(e.n)) return { t: 'float', n: noise(N(wide(as2(args[0], 'vec2'), 'vec2'))).toVar() };
     const f = all.find(g => g.params.length === args.length && g.params.every((p, i) => p.t === args[i].t)) || all.find(g => g.params.length === args.length);
     if (this.inlined(e.n)) return this.expand(f, args);
     const make = f.made ||= this.compile(f);
@@ -479,6 +498,7 @@ export class Program {
 }
 // GLSL ES has no implicit conversion, but material code written for desktop drivers sometimes relies on it.
 const as2 = (v, t) => v.t === t || v.f ? v : SIZE[v.t] === 1 && SIZE[t] === 1 ? as(v, t) : SIZE[v.t] === 1 ? as(v, baseOf(t)) : v.t === 'one' ? lit(baseOf(t), 1) : v;
+const writes = list => { const s = new Set(); walk(list, x => { if (x.k === 'set') { let l = x.l; while (l.o) l = l.o; s.add(l.n); } }); return s; };
 function reassigned(list) {
   const s = new Set();
   walk(list, x => { if (x.k === 'set') { let l = x.l; while (l.o) l = l.o; s.add(l.n); } if (x.k === 'call' && !SIZE[x.n] && !/^(mat\d|sin$|cos$)/.test(x.n)) for (const a of x.args) if (a.k === 'id') s.add(a.n); });

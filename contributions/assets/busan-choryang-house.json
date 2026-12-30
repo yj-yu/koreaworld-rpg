@@ -1,0 +1,19 @@
+{
+  "id": "busan-choryang-house",
+  "kind": "landmark",
+  "name": "Japanese Style House, Choryang-dong, Busan (부산 초량동 일본식 가옥)",
+  "files": [
+    "models/heroes/busan-choryang-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.04189,
+    35.12191
+  ],
+  "notes": "House of 1925 of one storey with a passage along its rooms, enlarged in June 1931 by a timber house of two storeys and again after 1945 by a concrete part of two storeys; one basement, 221.45 m2 on the ground and 341.52 m2 in all. The two timber houses are modelled. The gable with its small vent, the boxed window with boarded apron, sheet hoods, the copper roof on brackets, the tiled gable of the single storey over glazed doors and the garden follow the photographs of the record. Place, heading and size from two mapped outlines. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0003490000000-21; official photographs were compared by eye only. Estimated: which outline belongs to which part (read from how the two houses stand to each other in the photographs), heights, the sides that no photograph shows, the passage between the houses and the planting. The concrete part, the basement and the entrance from the street are left out."
+}

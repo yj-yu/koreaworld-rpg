@@ -27,7 +27,7 @@ for (const [x,z,...heights] of banpoGrade) {
 const digest = () => createHash('sha256').update(slots.map(([k]) => Math.round(10 * tile.heights[k])).join(',')).digest('hex');
 const before = '9b791df60f9729c4a6339485ed3006c4a4f52f0bc13496b04e5d107c16f4498a';
 const previous = '4c0a1b9a61b02f2d215eb20dc030f9741a8b64430d4dacc710c804fc16c8e146';
-const after = 'f1d8ba62a344bcee1e978ebef6187925f3d85fc5f5fe6046e26099c57fa7ed12';
+const after = 'f422cb7e15343f8b4dc3220556f5358cc016a547c5f6bc79286e435d785ca597';
 const current = digest();
 assert.ok([before, previous, after].includes(current), 'Review new terrain at the Banpo south approaches before regrading');
 for (const [k,h] of slots) tile.heights[k] = h / 10;
@@ -37,10 +37,10 @@ assert.equal(digest(), after);
 // The new records go before the existing name appendix. Its indices stay
 // stable. Derive the two openings from the same endpoints as the tube.
 const width = 6.9;
-const south = [1864.8,6372.3,14.9], north = [1818.1,6252.1,9.3];
+const south = [1864.8,6372.3,12.4], north = [1818.1,6252.1,9.3];
 const routes = [
-  [3, [south,[1874.9,6398.4,16.5],[1887.2,6430.1,19.2]]],
-  [4, [south,[1846.3,6325.9,12.6],[1822.4,6263.3,9.6],north]],
+  [3, [south,[1874.9,6398.4,14.5],[1887.2,6430.1,17.2]]],
+  [4, [south,[1846.3,6325.9,10.7],[1822.4,6263.3,9.4],north]],
   [3, [north,[1817.0,6249.3,9.4],[1809.5,6230.2,11.0]]],
 ];
 function record([type, points]) {

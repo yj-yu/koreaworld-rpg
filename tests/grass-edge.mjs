@@ -22,7 +22,7 @@ once(T1, KERB, 'kerb');
 assert.ok(T1.indexOf(PAVING) < T1.indexOf(KERB), 'kerb after the paving pattern');
 // terrain[0] noise is the one the test ports
 once(T0, 'float trH(vec2 p){p=fract(mod(p,1024.)*vec2(127.1,311.7));p+=dot(p,p+34.23);return fract(p.x*p.y);}', 'trH');
-once(T0, 'float trN(vec2 p){vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);return mix(mix(trH(i),trH(i+vec2(1.,0.)),f.x),mix(trH(i+vec2(0.,1.)),trH(i+vec2(1.)),f.x),f.y);}', 'trN');
+once(T0, 'float trN(vec2 p){vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);vec4 c=fract(fract(vec4(i,i+1.)/1024.)*vec4(130150.4,319180.8,130150.4,319180.8)),a=c.xzxz,b=c.yyww,d=a*(a+34.23)+b*(b+34.23);a=fract((a+d)*(b+d));vec2 m=mix(a.xz,a.yw,f.x);return mix(m.x,m.y,f.y);}', 'trN');
 
 const fract = x => x - Math.floor(x), mod = (a, m) => ((a % m) + m) % m;
 const trH = (x, y) => { x = fract(mod(x, 1024) * 127.1); y = fract(mod(y, 1024) * 311.7); const d = x * (x + 34.23) + y * (y + 34.23); x += d; y += d; return fract(x * y); };

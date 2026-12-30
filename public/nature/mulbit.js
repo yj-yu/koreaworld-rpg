@@ -3,6 +3,8 @@
 // Sourced: outlines of the basins (43 x 122 m and 45 x 58 m), deck, channel and stage from OpenStreetMap (public/data/nature/mulbit.json, ODbL). 196 x 40 m,
 //   15 cm deep, water from April to October, lights in the floor of the basin (hangang.seoul.go.kr mid=622). Dome 24 m wide, 562 m2, on a barge, four turning
 //   doors (designboom, kyungam architects). Shapes of the dome, the ball swing and the granite blocks in the water by eye off photos on Wikimedia Commons.
+// White tent runs, deck edge and panelled sloping bank: Seoul Hangang Park, contents/669.do?mid=475 photos (2023),
+// world.seoul.go.kr/service/amusement/hangang/8-yeouido/ and Etoday 2025-06-08, article 2476896. Tent spacing and framing estimated.
 // ESTIMATES: all levels, number, places and size of the blocks, pale slopes, steps and stairs, colours, the paving of the channel, whether the ball swing still
 //   hangs there (picture of about 2012). The sculpture from the film is left out: rights. The ground is levelled by scripts/fit-mulbit.mjs.
 import { hash, tint, mix } from './kit.js';
@@ -27,7 +29,7 @@ export function running(m, day, hour) { const h = floor(hour); return filled(m, 
 export const onStage = (m, day, hour) => m >= 4 && m <= 10 && m !== 7 && m !== 8 && (day === 5 || day === 6) && hour >= 19 && hour < 21;
 export const STAGE = { x: -4411.5, z: 3792.4, n: [-.196, .9806], y: 4.3 };
 export const SWING = { x: STAGE.x + STAGE.n[0] * 42 + .9806 * 2, z: STAGE.z + STAGE.n[1] * 42 + .196 * 2, yaw: atan2(-STAGE.n[0], -STAGE.n[1]), r: 1.55, pad: 5.2 }; // looks at the stage
-export const BUSK = { s: 109.5, v: -28.3 }, BOARDS = [[-1.2, 15], [123, -8]]; // where a street musician stands on the deck, facing the basin; the two boards with the hours
+export const BUSK = { s: 109.5, v: -28.3 }, BOARDS = [[-.18, 15], [123, -8]]; // where a street musician stands on the deck, facing the basin; the two boards with the hours
 const CANAL = [[-4186.4, 4011.5], [-4206.4, 3994.5], [-4218.4, 3983.5], [-4230.4, 3974.5], [-4244.4, 3964.5]];
 
 const GREY = [.5, .5, .48], DARK = [.36, .365, .36], WET = [.24, .28, .29], PALE = [.7, .69, .65], CREAM = [.77, .76, .72], JOINT = [.3, .3, .29], WOOD = [.45, .34, .25], GAP = [.2, .16, .13], BRICK = [.36, .2, .16], ZINC = [.6, .6, .57], WHITE = [.84, .86, .85], RIB = [.74, .83, .8], IRON = [.17, .19, .21], OAK = [.66, .33, .16], KEY = [.82, .82, .79], EBONY = [.09, .09, .1], LAMP = [.75, .9, 1];
@@ -46,6 +48,15 @@ export function sites(D, x, z, r, env) {
   return D.filter(s => hypot(s.x - x, s.z - z) < r + s.r).map(s => (/basin|stairs|channel/.test(s.k) ? { ...s, k: s.k + (wet ? '~' : '') + (sun ? '*' : ''), wet, sun } : s.k === 'stage' ? { ...s, k: show ? 'stage!' : 'stage', was: show ? 'stage' : 'stage!', show } : s));
 }
 
+// 윗면과 밑면은 각각 판이나 천막과 바닥에 닿는다. 사각 기둥의 네 면만 남긴다.
+function post(S, x, z, y, top, w, d, c) {
+  const a = x - w / 2, b = x + w / 2, p = z - d / 2, q = z + d / 2;
+  S.quad([a, y, q], [b, y, q], [b, top, q], [a, top, q], c);
+  S.quad([b, y, p], [a, y, p], [a, top, p], [b, top, p], c);
+  S.quad([a, y, p], [a, y, q], [a, top, q], [a, top, p], c);
+  S.quad([b, y, q], [b, y, p], [b, top, p], [b, top, q], c);
+}
+
 export function* build(site, env, out) {
   const F = out.far, N = out.near, H = env.H, kind = site.k.replace(/[^a-z]/g, ''), wet = site.wet;
   if (kind === 'stage') return yield* stage(site, out);
@@ -57,13 +68,63 @@ export function* build(site, env, out) {
   const top = (S, s0, s1, v0, v1, h0, h1, c) => S.quad(p(s0, h0, v1), p(s1, h1, v1), p(s1, h1, v0), p(s0, h0, v0), c);
   const river = (S, s, v0, v1, lo, hi, c) => S.quad(p(s, lo, v1), p(s, lo, v0), p(s, hi, v0), p(s, hi, v1), c), land = (S, s, v0, v1, lo, hi, c) => S.quad(p(s, lo, v0), p(s, lo, v1), p(s, hi, v1), p(s, hi, v0), c);
   const right = (S, v, s0, s1, l0, l1, h0, h1, c) => S.quad(p(s0, l0, v), p(s1, l1, v), p(s1, h1, v), p(s0, h0, v), c), left = (S, v, s0, s1, l0, l1, h0, h1, c) => S.quad(p(s1, l1, v), p(s0, l0, v), p(s0, h0, v), p(s1, h1, v), c);
-  // walkable: across the basin (one height), or along it
-  const across = (s0, s1, v0, v1, y) => { const [x, z] = at((s0 + s1) / 2, v0), L = (v1 - v0) * hypot(1, SKEW), n = max(1, Math.ceil(L / 6)); out.path(x, z, y, atan2(-(DIR[1] * SKEW + DIR[0]), DIR[0] * SKEW - DIR[1]), Array.from({ length: n + 1 }, (_, i) => [L * i / n, 0]), (s1 - s0) * .464); };
-  const along = (s0, s1, v0, v1, y0, y1 = y0) => { const [x, z] = at(s0, (v0 + v1) / 2), L = s1 - s0, n = max(1, Math.ceil(L / 6)); out.path(x, z, 0, YAW, Array.from({ length: n + 1 }, (_, i) => [L * i / n, y0 + (y1 - y0) * i / n]), (v1 - v0) / 2); };
+  // Project the tread onto the normal of its skew edge. Rounding down to .464 left slits
+  // all the way to bare ground at the water stairs. Carry 3 mm across each seam.
+  const across = (s0, s1, v0, v1, y, farY = y) => {
+    const [x, z] = at((s0 + s1) / 2, v0), w = hypot(1, SKEW), L = (v1 - v0) * w, n = max(1, Math.ceil(L / 6));
+    const row = Array.from({ length: n + 1 }, (_, i) => [L * i / n, (farY - y) * i / n]);
+    out.path(x, z, y, atan2(-(DIR[1] * SKEW + DIR[0]), DIR[0] * SKEW - DIR[1]), row, (s1 - s0) / (2 * w) + .003, 0, SKEW);
+  };
+  const along = (s0, s1, v0, v1, y0, y1 = y0) => { const [x, z] = at(s0, (v0 + v1) / 2), L = s1 - s0, n = max(1, Math.ceil(L / 6)); out.path(x, z, 0, YAW, Array.from({ length: n + 1 }, (_, i) => [L * i / n, y0 + (y1 - y0) * i / n]), (v1 - v0) / 2 + .003, 0, -SKEW); };
   const stars = (s0, s1, v0, v1, n, y) => { N.mark(0, .75); for (let i = 0; i < n; i++) { const s = s0 + (s1 - s0) * hash(i, s0, 3), v = v0 + (v1 - v0) * hash(i, s0, 4), q = .05 + .04 * hash(i, s0, 5); top(N, s - q, s + q, v - q, v + q, y, y, LAMP); } N.mark(); };
 
   const board = ([s, v]) => { const [x, z] = at(s, v), u = s + SKEW * v, nx = DIR[1], nz = -DIR[0]; F.box(u, RIM, v, 1, 1.5, .1, IRON); N.box(u, RIM + .55, v - .056, .88, .84, .02, [.16, .36, .44]); out.text('물빛광장', x + nx * .075, z + nz * .075, nx, nz, .38, RIM + 1.1, .17, [.95, .97, .95]); out.text('분수 운영 시간', x + nx * .075, z + nz * .075, nx, nz, .36, RIM + .82, .1, [.95, .97, .95]); for (const e of [-.35, 0, .35]) out.solid(x + DIR[0] * e, z + DIR[1] * e, .14, RIM + 1.5); };
-  if (kind === 'steps') { // the wide steps between the levee and the cycle path, and the narrower flight up to the road
+  // At the metre grid the two parallel paths are on the upper bank.
+  // The landing heights are fitted estimates. Each tread follows the
+  // cross slope at the top and joins the same level rim at the bottom.
+  const raised = () => H(...at(-6, 0)) > BASE + 1;
+  if (kind === 'steps' && raised()) {
+    const edge = [-20.5, -11.5, 19.5], cap = [9.36, 9.38, 11.6];
+    const ledge = i => i ? -3.8 + (i - 1) * (3.8 - .36) / 14 : -5.5;
+    for (let i = 0; i < 15; i++) {
+      const s = ledge(i), e = ledge(i + 1);
+      const height = (j, k) => RIM + (cap[j] - RIM) * (15 - k) / 15;
+      for (let j = 0; j < 2; j++) {
+        const a = edge[j], b = edge[j + 1], l = height(j, i), r = height(j + 1, i);
+        F.quad(p(s, r, b), p(e, r, b), p(e, l, a), p(s, l, a), tint(GREY, h(i, j)));
+        F.quad(p(e, height(j + 1, i + 1), b), p(e, height(j, i + 1), a), p(e, l, a), p(e, r, b), DARK);
+        // Keep the long landing as accurate as one short tread when
+        // projecting a cross slope onto the normal of its skew edge.
+        const spans = i ? 1 : 7;
+        for (let k = 0; k < spans; k++) across(s + (e - s) * k / spans, s + (e - s) * (k + 1) / spans, a, b, l, r);
+        if (!(i & 1)) N.quad(p(e - .08, r + .006, b), p(e - .025, r + .006, b), p(e - .025, l + .006, a), p(e - .08, l + .006, a), PALE);
+      }
+      const l = height(0, i), r = height(2, i);
+      left(F, edge[0], s, e, BASE - .2, BASE - .2, l, l, DARK);
+      right(F, edge[2], s, e, BASE - .2, BASE - .2, r, r, DARK);
+      yield;
+    }
+    for (let j = 0; j < 2; j++)
+      F.quad(p(-5.5, BASE, edge[j]), p(-5.5, BASE, edge[j + 1]), p(-5.5, cap[j + 1], edge[j + 1]), p(-5.5, cap[j], edge[j]), DARK);
+    // The upper approach is a 2.6 m path. Keep it open from the
+    // intersection and follow its gradient with two lines of handrail.
+    for (const side of [-1, 1]) {
+      let prev;
+      for (let i = 0; i <= 5; i++) {
+        const s = -18 - i * 4.8, v = 16.1 - .24 * (s + 27.1) + side * 1.56;
+        const y = H(...at(s, v)), foot = p(s, y - .18, v), rail = p(s, y + .98, v);
+        N.bar(foot, rail, .032, .032, 4, ZINC);
+        if (prev) {
+          N.bar(prev.rail, rail, .028, .028, env.low ? 4 : 5, ZINC);
+          F.bar(prev.low, p(s, y + .09, v), .055, .055, 4, DARK);
+        }
+        prev = { rail, low: p(s, y + .09, v) };
+      }
+      yield;
+    }
+    return;
+  }
+  if (kind === 'steps') { // older, level ground between the steps and the basin
     for (let i = 0; i < 8; i++) {
       const s = -12 - i * 1.05, y = BASE + .34 + i * .3, c = tint(GREY, .86 + .07 * (i & 1)); river(F, s, -20.5, 19.5, y - .5, y, tint(DARK, 1.05));
       for (let v = -20.5; v < 19; v += 10) top(F, s - 1.05 - (i === 7 ? 1.6 : 0), s, v, v + 10, y, y, tint(c, h(s, v))); across(s - 1.05 - (i === 7 ? 1.6 : 0), s, -20.5, 19.5, y);
@@ -75,11 +136,28 @@ export function* build(site, env, out) {
     return;
   }
 
+  // Pick once at construction. On a phone, leave room in the shared pool for the dome and ball.
+  const compact = env.low;
   if (kind.startsWith('basin')) {
     const { a, b } = site, { v0, v1 } = UP, floorC = wet ? WET : GREY;
-    for (let s = a; s < b - .1; s += (b - a) / 7) { const e = min(b, s + (b - a) / 7); for (let v = v0, j = 0; v < v1 - .1; v += 5, j++) top(F, s, e, v, v + 5, FL, FL, tint(j % 4 === 1 ? mix(floorC, PALE, .16) : floorC, h(s, v))); yield; }
-    for (let v = v0; v < v1; v += 5) along(a, b, v, v + 5, FL); // the floor to wade on
-    for (let v = v0 + 5; v < v1 - 1; v += 5) top(N, a, b, v - .02, v + .02, FL + .004, FL + .004, tint(JOINT, wet ? .5 : 1)); for (let s = a + 2; s < b; s += (b - a) / 14) top(N, s - .02, s + .02, v0, v1, FL + .004, FL + .004, tint(JOINT, wet ? .5 : 1)); yield;
+    // Streaks of pale stone running down the length of the basin, also visible in the dry square.
+    const strip = [v0, -18, -17.1, -13, -11.4, -8, -6, -3.4, -2.6, 1, 3, 7, 8.3, 10.5, 13.5, 14.5, v1];
+    const joint = tint(JOINT, wet ? .5 : 1), spans = compact ? 1 : 3;
+    for (let j = 1; j < strip.length; j++) {
+      const l = strip[j - 1], r = strip[j], c = mix(floorC, PALE, r - l < 1.7 ? .35 : .04);
+      for (let i = 0; i < spans; i++) {
+        const s = a + (b - a) * i / spans;
+        top(F, s, s + (b - a) / spans, l, r, FL, FL, tint(c, h(s, l)));
+      }
+      if (j > 1) top(N, a, b, l - .019, l + .019, FL + .004, FL + .004, joint);
+    }
+    yield;
+    for (let v = v0; v < v1; v += 5) along(a, b, v, v + 5, FL);
+    for (let i = 1; i < 9; i++) {
+      const s = a + (b - a) * i / 9;
+      top(N, s - .014, s + .014, v0, v1, FL + .006, FL + .006, joint);
+    }
+    yield;
     stars(a + 1, b - 1, v0 + 1, v1 - 1, 46, FL + .012);
     // blocks of granite: one end lies under the water, the other is a seat
     for (const [s, v, L, W, turn, lo, hi] of BLOCKS) if (s >= a && s < b) {
@@ -95,37 +173,157 @@ export function* build(site, env, out) {
       F.tri(p(s0, y0 + .02, v1 - 1.2), p(s0, y1, 27.5), p(s1, y2, 27.5), c); F.tri(p(s0, y0 + .02, v1 - 1.2), p(s1, y2, 27.5), p(s1, y0 + .02, v1 - 1.2), tint(c, .965));
       right(F, 27.5, s0, s1, BASE - .3, BASE - .3, y1, y2, tint(c, .8)); F.quad(p(s0, BASE - .3, v1 - 1.2), p(s0, BASE - .3, 27.5), p(s0, y1, 27.5), p(s0, y0 + .02, v1 - 1.2), tint(c, .76)); F.quad(p(s1, BASE - .3, 27.5), p(s1, BASE - .3, v1 - 1.2), p(s1, y0 + .02, v1 - 1.2), p(s1, y2, 27.5), tint(c, .84));
       const [x, z] = at((s0 + s1) / 2, v1 - 1.2), L = 28.7 - v1; out.path(x + DIR[0] * SKEW * L / 2, z + DIR[1] * SKEW * L / 2, 0, YAW - PI / 2, [[0, y0 + .02], [L / 2, (y0 + (y1 + y2) / 2) / 2], [L, (y1 + y2) / 2]], (s1 - s0) / 2 - 1.2);
-      for (const q of [.33, .66]) N.quad(p(s0 + (s1 - s0) * q - .025, y0 + .035, v1 - 1.2), p(s0 + (s1 - s0) * q + .025, y0 + .035, v1 - 1.2), p(s0 + (s1 - s0) * q + .025, y1 + (y2 - y1) * q + .012, 27.5), p(s0 + (s1 - s0) * q - .025, y1 + (y2 - y1) * q + .012, 27.5), JOINT);
-      if (i & 1) for (let k = 0; k < 5; k++) { const w = v1 + .2 + k * 1.5, y = RIM + k * .15; top(F, s1 + .1, s1 + 3.2, w, w + 1.5, y, y, tint(GREY, 1.05)); left(F, w, s1 + .1, s1 + 3.2, y - .4, y - .4, y, y, DARK); } yield;
+      // The two stone planes meet on a diagonal. Split the joints there too, or their middles hover above the stone.
+      for (let k = compact ? 2 : 1; k < 6; k += compact ? 2 : 1) {
+        const q = k / 6, u = s0 + (s1 - s0) * q, foot = y0 + .02;
+        const seam = (f, side) => p(u + side * .018, foot + .012 + f * (y2 - foot) + max(0, f - q) * (y1 - y2), v1 - 1.2 + f * L);
+        for (const [lo, hi] of [[0, q], [q, 1]]) N.quad(seam(lo, -1), seam(hi, -1), seam(hi, 1), seam(lo, 1), tint(JOINT, 1.28));
+      }
+      if (i & 1) for (let k = 0; k < 5; k++) {
+        const w = v1 + .2 + k * 1.5, y = RIM + k * .15, l = s1 + .1, r = s1 + 3.2;
+        top(F, l, r, w, w + 1.5, y, y, tint(GREY, 1.05)); left(F, w, l, r, y - .4, y - .4, y, y, DARK);
+        land(F, l, w, w + 1.5, BASE - .2, y, DARK); river(F, r, w, w + 1.5, BASE - .2, y, DARK);
+        if (k === 4) right(F, w + 1.5, l, r, BASE - .2, BASE - .2, y, y, DARK);
+        along(l, r, w, w + 1.5, y);
+      }
+      yield;
     }
     // timber deck on the other side, with a kerb to sit on
-    for (let s = a; s < b - .1; s += (b - a) / 6) { const e = min(b, s + (b - a) / 6); for (let v = -30; v < -21; v += 2.375) top(F, s, e, v, v + 2.375, RIM, RIM, tint(WOOD, .88 + .2 * hash(s * 3, v * 3, 2))); }
+    const panel = (b - a) / (compact ? 1 : 6);
+    for (let s = a; s < b - .1; s += panel) { const e = min(b, s + panel); for (let v = -30; v < -21; v += 2.375) top(F, s, e, v, v + 2.375, RIM, RIM, tint(WOOD, .88 + .2 * hash(s * 3, v * 3, 2))); }
     right(F, v0, a, b, FL - .05, FL - .05, RIM, RIM, tint(WOOD, .6)); left(F, -30, a, b, BASE - .4, BASE - .4, RIM, RIM, tint(WOOD, .55)); along(a, b, -30, v0, RIM);
-    for (let v = -29.5; v < -20.6; v += .475) top(N, a, b, v - .012, v + .012, RIM + .004, RIM + .004, GAP); yield;
-    for (let s = a + 7; s < b; s += 13.7) { F.box(s + SKEW * -28.6, RIM, -28.6, 2.6, .44, .55, tint(WOOD, 1.15), { top: tint(WOOD, 1.3) }); const q = at(s, -28.6); for (const e of [-.9, 0, .9]) out.solid(q[0] + DIR[0] * e, q[1] + DIR[1] * e, .36, RIM + .44); if (site.sun) canopy(F, N, s + SKEW * -25, -25, RIM), [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([i, j]) => { const w = at(s + SKEW * -25 - SKEW * (-25 + j * 1.7) + i * 1.7, -25 + j * 1.7); out.solid(w[0], w[1], .07, RIM + 2.4); }); }
-    yield; if (!a || b === 122) { const s = a ? 122 : -2.4, e = a ? 124 : 0; top(F, s, e, v0 - 9.5, v1 + 1, RIM, RIM, PALE); river(F, e, a ? v0 - 9.5 : v0, a ? v1 + 1 : v1, (a ? BASE : FL) - .3, RIM, tint(PALE, .7)); land(F, s, a ? v0 : v0 - 9.5, a ? v1 : v1 + 1, (a ? FL : BASE) - .3, RIM, tint(PALE, .7)); across(s, e, v0 - 9.5, v1 + 1, RIM); for (let v = -28; v < 20; v += 3) top(N, s, e, v - .015, v + .015, RIM + .005, RIM + .005, JOINT); board(BOARDS[a ? 1 : 0]); }
+    // 강 쪽 마지막 줄눈은 마감판 아래에 가려진다.
+    for (let j = 1; j < 39; j++) {
+      const v = -30 + j * .2375;
+      top(N, a, b, v - .008, v + .008, RIM + .004, RIM + .004, GAP);
+    }
+    yield;
+    // Stagger the short plank joints. Leave the cap next to the water a little lighter.
+    for (let i = 1; i < 6; i++) {
+      const u = a + (b - a) * i / 6;
+      top(N, u - .012, u + .012, -30, -25.25, RIM + .006, RIM + .006, GAP);
+      top(N, u + 2.988, u + 3.012, -25.25, v0, RIM + .006, RIM + .006, GAP);
+    }
+    top(N, a, b, v0 - .26, v0, RIM + .008, RIM + .008, tint(WOOD, 1.23));
+    // The feeder path in -9,7 meets the deck at s=46.4. Keep the whole 2.6 m entrance open.
+    for (let i = 0; i < 3; i++) {
+      const s = a + 7 + i * 13.7 + (a === 41 && !i ? 1.65 : 0), u = s - 28.6 * SKEW;
+      const q = at(s, -28.6);
+      for (const e of [-.9, 0, .9]) {
+        out.solid(q[0] + DIR[0] * e, q[1] + DIR[1] * e, .36, RIM + .44);
+        if (e && !compact) post(F, u + e, -28.6, RIM, RIM + .32, .26, .47, DARK);
+      }
+      const gap = compact ? 0 : .32;
+      F.box(u, RIM + gap, -28.6, 2.6, .44 - gap, .55, tint(WOOD, 1.15), { top: tint(WOOD, 1.3), bottom: !compact });
+      if (compact) continue;
+      for (const dz of [-.135, 0, .135]) {
+        const v = -28.6 + dz, y = RIM + .444;
+        N.quad([u - 1.3, y, v + .008], [u + 1.3, y, v + .008], [u + 1.3, y, v - .008], [u - 1.3, y, v - .008], GAP);
+      }
+      yield;
+    }
+    if (site.sun) {
+      // The gap in the last run faces the street musician and the note lanes. People walk down the deck under the eaves.
+      if (b === UP.s1) { yield* shade(out, compact, 84.5, 4, 5); yield* shade(out, compact, 112.2, 2, 4.3); }
+      else yield* shade(out, compact, a + 2.3, 7, 5.2);
+    }
+    yield; if (!a || b === 122) { const s = a ? 122 : raised() ? -.36 : -2.4, e = a ? 124 : 0; top(F, s, e, v0 - 9.5, v1 + 1, RIM, RIM, PALE); river(F, e, a ? v0 - 9.5 : v0, a ? v1 + 1 : v1, (a ? BASE : FL) - .3, RIM, tint(PALE, .7)); land(F, s, a ? v0 : v0 - 9.5, a ? v1 : v1 + 1, (a ? FL : BASE) - .3, RIM, tint(PALE, .7)); across(s, e, v0 - 9.5, v1 + 1, RIM); for (let v = -28; v < 20; v += 3) top(N, s, e, v - .015, v + .015, RIM + .005, RIM + .005, JOINT); board(BOARDS[a ? 1 : 0]); }
     return;
   }
 
   // ---- the second basin and the stairs over which the water runs to the river
   const { v0, v1 } = LOW; for (let s = LOW.s0; s < LOW.s1 - .1; s += 5) for (let v = v0; v < v1; v += 5.625) top(F, s, s + 5, v, v + 5.625, FL, FL, tint(wet ? WET : GREY, h(s, v)));
-  for (let v = v0; v < v1; v += 5.625) along(LOW.s0, LOW.s1, v, v + 5.625, FL); stars(131, 149, v0 + 1, v1 - 1, 30, FL + .012); yield;
+  // Slanted ends let the entire strip stop at the first riser.
+  for (let v = v0; v < v1; v += 5.625) along(LOW.s0, LOW.s1, v, v + 5.625, FL);
+  stars(131, 149, v0 + 1, v1 - 1, 30, FL + .012); yield;
   top(F, 128, 130, v0 - 1, v1 + 1, RIM, RIM, PALE); land(F, 128, v0 - 1, v1 + 1, BASE - .3, RIM, tint(PALE, .7)); river(F, 130, v0, v1, FL - .1, RIM, tint(PALE, .7)); across(128, 130, v0 - 1, v1 + 1, RIM);
-  for (const [w0, w1, e] of [[v0 - 1, v0, -1], [v1, v1 + 1, 1]]) { top(F, 128, FALL.s, w0, w1, RIM, RIM, PALE); (e < 0 ? left : right)(F, e < 0 ? w0 : w1, 128, FALL.s, BASE - .4, BASE - .4, RIM, RIM, tint(PALE, .7)); (e < 0 ? right : left)(F, e < 0 ? w1 : w0, 128, FALL.s, FL - .1, FL - .1, RIM, RIM, tint(PALE, .7)); along(128, FALL.s, w0, w1, RIM); }
-  for (const [w0, w1] of [[v0, FALL.v0], [FALL.v1, v1]]) land(F, FALL.s, w0, w1, FL - .1, RIM, tint(PALE, .7)); yield;
-  for (let i = 0; i < FALL.n; i++) { // a flight on either side to sit on, the water in the middle, two low walls between
-    const s = FALL.s + i * FALL.run, y = RIM - (i + 1) * FALL.drop, w = y - .16, e = s + FALL.run;
-    for (const [a, b] of [[v0 - 1, FALL.v0 - .5], [FALL.v1 + .5, v1 + 1]]) { for (let q = 0; q < 2; q++) top(F, s, e, a + (b - a) * q / 2, a + (b - a) * (q + 1) / 2, y, y, tint(GREY, h(i, a + q) * 1.08)); river(F, s, a, b, y - .1, y + FALL.drop, DARK); top(N, s + .04, s + .1, a, b, y + .005, y + .005, PALE); across(s, e, a, b, y); }
-    top(F, s, e, FALL.v0, FALL.v1, w, w, tint(wet ? WET : DARK, h(i, 5))); river(F, s, FALL.v0, FALL.v1, w - .1, i ? w + FALL.drop : FL, tint(wet ? WET : DARK, .8)); across(s, e, FALL.v0, FALL.v1, w);
-    for (const [k, m] of [[FALL.v0 - .5, FALL.v0], [FALL.v1, FALL.v1 + .5]]) { const t = y + .32; top(F, s, e, k, m, t, t, PALE); left(F, k, s, e, y - .1, y - .1, t, t, tint(PALE, .76)); right(F, m, s, e, w - .1, w - .1, t, t, tint(PALE, .76)); river(F, s, k, m, t - .05, t + FALL.drop, tint(PALE, .7)); across(s, e, k, m, t); }
-    left(F, v0 - 1, s, e, y - .9, y - 1, y, y, DARK); right(F, v1 + 1, s, e, y - .9, y - 1, y, y, DARK); yield;
+  const stone = tint(PALE, .965), first = RIM - FALL.drop;
+  // 넓은 횡단부가 s=130까지 이어진다. 모서리에서 두 번 포개지던 1m 폭의 윗면을 잘라낸다.
+  for (const [w0, w1, e] of [[v0 - 1, v0, -1], [v1, v1 + 1, 1]]) {
+    top(F, LOW.s0, FALL.s, w0, w1, RIM, RIM, PALE);
+    (e < 0 ? left : right)(F, e < 0 ? w0 : w1, 128, FALL.s, BASE - .4, first - 1, RIM, RIM, stone);
+    (e < 0 ? right : left)(F, e < 0 ? w1 : w0, LOW.s0, FALL.s, FL, FL, RIM, RIM, stone);
+    river(F, FALL.s, w0, w1, FL, RIM, stone);
+    along(128, FALL.s, w0, w1, RIM);
   }
-  { const s = FALL.s + FALL.n * FALL.run, y = RIM - FALL.n * FALL.drop; river(F, s, v0 - 1, v1 + 1, y - 1.4, y, DARK); }
+  yield;
+  const banks = [[v0 - 1, FALL.v0 - .5], [FALL.v1 + .5, v1 + 1]];
+  const walls = [[FALL.v0 - .5, FALL.v0], [FALL.v1, FALL.v1 + .5]];
+  const channelFace = mix(wet ? WET : DARK, stone, wet ? .48 : .62);
+  for (let i = 0; i < FALL.n; i++) {
+    const s = FALL.s + i * FALL.run, y = RIM - (i + 1) * FALL.drop, w = y - .16, e = s + FALL.run;
+    // 첫 관람 단은 수조 바닥에서 7cm만 내려간다. 밝은 돌의 끝단은 윗판과 한 평면에서 이어진다.
+    const high = i ? y + FALL.drop : FL;
+    for (const [a, b] of banks) {
+      top(F, s, e - .095, a, b, y, y, tint(GREY, h(i, a) * 1.08));
+      top(F, e - .095, e, a, b, y, y, PALE);
+      river(F, s, a, b, y, high, tint(stone, h(i, a)));
+      across(s, e, a, b, y);
+    }
+    if (!compact) for (const m of [-22, 13]) {
+      top(N, s, e, m - .025, m + .025, y + .008, y + .008, JOINT);
+      river(N, s + .008, m - .025, m + .025, y, high, tint(JOINT, 1.4));
+    }
+    top(F, s, e, FALL.v0, FALL.v1, w, w, tint(wet ? WET : DARK, h(i, 5)));
+    river(F, s, FALL.v0, FALL.v1, w, i ? w + FALL.drop : FL, channelFace);
+    across(s, e, FALL.v0, FALL.v1, w);
+    for (const [k, m] of walls) {
+      // 양쪽 칸막이 안쪽은 같은 낮은 수로 바닥에, 바깥쪽은 높은 관람 단에 닿는다.
+      const t = y + .32, l = k < FALL.v0 ? y : w, r = k < FALL.v0 ? w : y;
+      top(F, s, e, k, m, t, t, PALE);
+      left(F, k, s, e, l, l, t, t, stone);
+      right(F, m, s, e, r, r, t, t, stone);
+      if (i) river(F, s, k, m, t, t + FALL.drop, stone);
+      else land(F, s, k, m, FL, t, stone);
+      across(s, e, k, m, t);
+    }
+    // 양 측면은 연속된 경사 기단 위에 단마다 삼각형 하나만 얹는다.
+    F.tri(p(s, y, v0 - 1), p(e, y, v0 - 1), p(e, y - FALL.drop, v0 - 1), stone);
+    F.tri(p(s, y, v1 + 1), p(e, y - FALL.drop, v1 + 1), p(e, y, v1 + 1), stone);
+    yield;
+  }
+  const s = FALL.s + FALL.n * FALL.run, y = RIM - FALL.n * FALL.drop, end = y - FALL.drop;
+  left(F, v0 - 1, FALL.s, s, first - 1, end - 1, first, end, stone);
+  right(F, v1 + 1, FALL.s, s, first - 1, end - 1, first, end, stone);
+  // 마지막 단의 가운데는 물길을 막지 않고 칸막이 끝과 관람석을 각각 닫는다.
+  river(F, s, v0 - 1, v1 + 1, y - 1.4, y - .16, stone);
+  for (const [a, b] of banks) river(F, s, a, b, y - .16, y, stone);
+  for (const [k, m] of walls) river(F, s, k, m, y - .16, y + .32, stone);
 }
 
-function canopy(F, N, u, v, y) { // white shade roof on four posts, March to November
-  const e = 1.85, T = y + 3.2, lo = y + 2.35, c = [.86, .86, .83], a = [[-e, -e], [e, -e], [e, e], [-e, e]].map(([i, j]) => [u + i, lo, v + j]), m = [u, T, v];
-  for (let i = 0; i < 4; i++) { const p = a[i], q = a[(i + 1) % 4]; F.tri(q, p, m, c); F.tri(p, q, m, tint(c, .62)); N.bar([p[0] * .92 + u * .08, y, p[2] * .92 + v * .08], [p[0] * .92 + u * .08, lo + .06, p[2] * .92 + v * .08], .03, .03, 5, ZINC); }
+// Tent runs from March to November share uprights. Keep the front and end posts at roof range even on a phone.
+function* shade(out, compact, start, count, pitch) {
+  const F = out.far, N = out.near, mid = -25.15, rear = mid - 2.55, front = mid + 2.55;
+  const lo = RIM + 2.28, hi = lo + .23, pole = tint(WHITE, .88), cloth = [.93, .93, .9], edge = [.83, .85, .84];
+  const x = i => start + SKEW * mid + pitch * i;
+  for (let i = 0; i <= count; i++) {
+    const u = x(i);
+    for (const v of [rear, front]) {
+      const foot = at(u - SKEW * v, v);
+      const upright = compact && v === rear && i && i < count ? N : F;
+      if (compact) upright.bar([u, RIM, v], [u, hi, v], .045, .045, 3, pole);
+      else post(F, u, v, RIM, hi, .074, .074, pole);
+      out.solid(...foot, .07, hi);
+      // Small knee braces under the hem. The corners of adjacent bays meet at a single post.
+      if (compact) continue;
+      const e = i === 0 ? 1 : i === count ? -1 : v === front ? -1 : 1;
+      N.bar([u, lo - .33, v], [u + .46 * e, lo + .06, v], .025, .025, 3, WHITE);
+    }
+    if (!compact) N.bar([u, lo + .04, rear], [u, lo + .04, front], .055, .055, 3, ZINC);
+    if (i === count) break;
+    const peak = [x(i + .5), hi + 1.28, mid], corners = [[u, hi, rear], [x(i + 1), hi, rear], [x(i + 1), hi, front], [u, hi, front]];
+    for (let j = 0; j < 4; j++) {
+      const a = corners[j], b = corners[(j + 1) % 4], c = [(a[0] + b[0]) / 2, hi - .08, (a[2] + b[2]) / 2];
+      const outer = !compact && (!(j & 1) || (j === 1 ? i === count - 1 : !i));
+      for (const [p, q] of outer ? [[a, c], [c, b]] : [[a, b]]) {
+        F.tri(q, p, peak, p === a ? cloth : WHITE); F.tri(p, q, peak, tint(edge, [1.04, .82, .97, .88][j]));
+        if (!outer) continue;
+        const l = [p[0], lo, p[2]], r = [q[0], lo, q[2]];
+        F.quad(p, q, r, l, edge); N.quad(l, r, q, p, ZINC);
+      }
+    }
+    yield;
+  }
 }
 
 function* stage(site, out) {

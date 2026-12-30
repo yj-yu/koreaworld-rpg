@@ -11,7 +11,9 @@ const all = () => true, F = T.ch.sx[1];
 // 1. 프로필로 고른 외형은 언제나 그 프로필과 맞는다 (여자는 남자 작업복을 입지 않는다)
 for (const n of C) assert.ok(arFits(pickCitizenArchetype(n), n), `${n.sex} ${n.age} ${n.occupation} -> ${pickCitizenArchetype(n)}`);
 assert.notEqual(pickCitizenArchetype({ sex: F, age: 40, occupation: '음식 판매원' }), 'kr-worker');
-assert.equal(pickCitizenArchetype({ sex: T.ch.sx[0], age: 40, occupation: '음식 판매원' }), 'kr-worker');
+for (const occupation of ['건설 현장 작업원', '전기 설치원', '거리 청소원']) assert.equal(pickCitizenArchetype({ sex: T.ch.sx[0], age: 40, occupation }), 'kr-worker', occupation);
+// 가게, 식당, 병원, 경비, 운전 일을 하는 남자는 현장 작업복을 입지 않는다
+for (const occupation of ['음식 판매원', '택시 운전원', '간호사', '건물 경비원', '미용사']) assert.equal(pickCitizenArchetype({ sex: T.ch.sx[0], age: 40, occupation }), 'kr-office-m', occupation);
 
 // 2. 장소 규칙이 외형을 정해도, 그 자리에 서는 시민은 외형과 맞는다
 let swapped = 0;

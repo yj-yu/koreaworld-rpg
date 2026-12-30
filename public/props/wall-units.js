@@ -52,15 +52,42 @@ function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain
   // on = 공용 길 색인(ctx.rd, 조회마다 hi 5,6,다리 제외, 전 roadIndex(roads, 6)과 결과 같음)
   const roadAt = (x, z, pad, maxC) => on(x, z, pad, maxC, 0, 1);
   const inAny = (x, z) => bAt(x, z).some(b => isBuilding(b) && pip(x, z, b.pts)); // 워커 inB(자기 포함 모든 건물 풋프린트)와 같은 판정
-  const inOther = (x, z, y, self) => bAt(x, z).some(b => b !== self && isBuilding(b) && b.top > y && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pip(x, z, b.pts));
-  // 낮은 다세대,단독(k 2, 옥상 − 지반 ≤ 8.5 m: public/props/hanok-roofs.js 곡선 기와 지붕 대상 높이)은 지붕 몫 3.3 m(그 지붕 최고 높이 3.2 + 0.1)까지 찬 것으로 봄
-  //   (regional-hanok-ridge: 이웃 벽 실외기가 한옥 곡선 지붕을 뚫음, 80c0ff142 실측 기반 높이 추정 뒤 드러남)
-  const inRoof = (x, z, y, self) => bAt(x, z).some(b => b !== self && isBuilding(b) && b.k === 2 && b.top - heightAt(x, z) <= 8.5 && b.top + 3.3 > y && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pip(x, z, b.pts));
+  // The front of a unit needs both wall and roof clearance. The bars and
+  // the two probes behind the front only need roof clearance. Visit the
+  // shared building bucket once per point, and sample the terrain only
+  // inside a low neighbour whose roof could actually reach this height.
+  function occupied(x, z, y, self, walls, roofs) {
+    const list = bAt(x, z);
+    let ground;
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (b === self || !(x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1)) continue;
+      const wall = walls && b.top > y;
+      // Reserve 3.3 m above low houses for the curved hanok roof.
+      if (!wall && !(roofs && b.k === 2 && b.top + 3.3 > y)) continue;
+      if (!isBuilding(b) || !pip(x, z, b.pts)) continue;
+      if (wall || b.top - (ground ??= heightAt(x, z)) <= 8.5) return true;
+    }
+    return false;
+  }
+  function obstructed(b, x, z, y, ux, uz, nx, nz, half, unit) {
+    for (let i = unit ? 2 : 1; i >= 0; i--) {
+      const front = i === 2, d = front ? .45 : i ? .2 : .02;
+      const X = x + nx * d, Z = z + nz * d;
+      for (let j = 0; j < 3; j++) {
+        const offset = j === 0 ? 0 : j === 1 ? -half : half;
+        const px = X + ux * offset, pz = Z + uz * offset;
+        if (front && roadAt(px, pz, 0, 5) || occupied(px, pz, y, b, front, true)) return true;
+      }
+    }
+    return false;
+  }
 
   const out = [], bars = []; // 방범창은 따로 모아 끝에 붙임, 실외기 순서,청크 상한(maxCount, 실외기만 셈) 그대로
   for (const b of own) {
     if (!isBuilding(b) || out.length >= maxCount) continue;
     yield;
+    if (b.k > 2 || b.fl === false) continue;
     const P = b.pts, [cx, cz, s, n] = ring(P), D = s < 0 ? -1 : 1;
     if (Mabs(s) < 120 || Mabs(s) > 1200 || // 면적 = |s|/2 비교를 2배로(÷2는 정확, 같은 판정)
         !hasTerrain(cx, cz)) continue;
@@ -71,8 +98,7 @@ function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain
       W = b.k === 1 ? 3 : 3.3 * j, FL = b.k === 1 ? 2.9 : 3.1;
     // The windows of shops, offices, schools and factories reach down close to the floor line: a unit on the wall would hang in front of the
     // glass. Theirs stand on the roof (roof-life.js). Villas and apartments keep a sill high enough for a unit below it.
-    if (b.k > 2) continue;
-    if (!(hh >= 9 && hh < 20) || b.fl === false) continue; // fl = 워커가 정한 층 수, 유리 커튼월은 false (벽걸이 실외기 없음)
+    if (!(hh >= 9 && hh < 20)) continue; // fl = 워커가 정한 층 수, 유리 커튼월은 false (벽걸이 실외기 없음)
     // 모임지붕, 박공지붕은 top이 용마루라 처마까지만 층으로 나눈다 (전에는 실외기와 창살이 층마다 위로 밀려 창유리 앞에 걸렸다)
     const facadeH = b.top - (b.ridge ? b.ridge[4] : 0) - 0.9 - gc, rows = b.fl || Mmax(1, Mround(facadeH / FL)), fh = facadeH / rows;
     if (fh < 2.4) continue;
@@ -81,13 +107,14 @@ function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain
     const low = rnd(Mround(cx * 23), Mround(cz * 29)) < .6;
     let grid;
     const fits = () => {
+      if (b.win === undefined) return true;
       let c = 0;
       for (let i = 0; i < n; i++) {
         const [xi, zi, dx, dz, L] = edge(P, i, n), nx = D * dz / L, nz = -D * dx / L;
         if (!(L > 0) || L / W < .34 || [2, 4].some(o => [.25, .75].every(t => inAny(xi + dx * t + nx * o, zi + dz * t + nz * o)))) continue;
         c += Mmax(1, Mround(L / W));
       }
-      return b.win === undefined || c * rows === b.win;
+      return c * rows === b.win;
     };
     for (let i = 0; i < n && out.length < maxCount; i++) {
       const [xi, zi, dx, dz, L] = edge(P, i, n);
@@ -115,15 +142,13 @@ function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: hasTerrain
           // , 상가가 열린 면(b.tops)만 뺀다. 도로 쪽 면을 모두 빼던 때엔 망원동 다세대 앞면에 방범창이 하나도 없었다. 간판과 겹치는 창살은 wr가 숨긴다
           //  , 높이: 실외기 층선(y = 층 바닥 + 0.05) + 층고 0.22 = 창 아래(유리 v 0.28~0.77), 판 높이 층고 × 0.5. 1층은 필로티(워커 50%) 판정 바이트 때문에 이번엔 제외
           //  , s z = −1(거울): 이 항목에선 실외기 부품이 벽 속으로 접혀 안 보이고 창살(벽 뒤 −0.09 → 앞 +0.09)만 보임. 실외기 항목(s 없음)에선 창살이 벽 속
-          if (f < 2 && Q && !pw && (f ? low : 1) && (f || heightAt(x, z) < y + fh * .2) && !b.tops?.[i] && ![0.02, 0.2].some(d => [0, -0.4, 0.4].some(e => inRoof(x + nx * d + ux * e, z + nz * d + uz * e, y + fh * 0.22, b)))) bars.push({ x, y: y + fh * 0.22, z, yaw, s: [L / bays * 0.68, fh * 0.5, -1] }); //
+          if (f < 2 && Q && !pw && (f ? low : 1) && (f || heightAt(x, z) < y + fh * .2) && !b.tops?.[i] && !obstructed(b, x, z, y + fh * .22, ux, uz, nx, nz, .4, false)) bars.push({ x, y: y + fh * 0.22, z, yaw, s: [L / bays * 0.68, fh * 0.5, -1] }); //
           if (!f || hash(x * 1.7 + f, z * 1.3 - f) >= p || f > 1 && f < 6 && Mabs(t - L / 2) < sw) continue;
           // 실외기 앞면 선(벽에서 0.45m)의 양끝,중앙: 차도 위,다른 건물 안이면 생략
-          const fx = x + nx * 0.45, fz = z + nz * 0.45, hw = 0.8 / 2 + 0.05;
-          const pts = [0, -hw, hw].map(e => [fx + ux * e, fz + uz * e]);
-          if (pts.some(([qx, qz]) => roadAt(qx, qz, 0, 5) || inOther(qx, qz, y, b)) || [0.02, 0.2].flatMap(d => [0, -hw, hw].map(e => [x + nx * d + ux * e, z + nz * d + uz * e])).concat(pts).some(([qx, qz]) => inRoof(qx, qz, y, b))) continue;
+          if (obstructed(b, x, z, y, ux, uz, nx, nz, .45, true)) continue;
           // 배관이 타고 오를 기둥: 칸 경계(마지막 칸은 건물 모서리에서 0.2m 안). hose: 늘어진 호스 끝이 상가 띠나 옆집 지붕에 닿지 않음
           const off = L / bays / 2 - (k > bays - 2 ? .2 : .04), rx = x + ux * off + nx * .06, rz = z + uz * off + nz * .06;
-          out.push({ x, y, z, yaw, off: Q && off > 1 && off < 2.2 && (grid ??= fits()) && !inOther(rx, rz, y - .4, b) ? off : 0, hose: !(facing && y - 2.2 < gc + 4.5 || y - 2.2 < b.tops?.[i] + .15) && y - 2.2 > gc && !inOther(rx, rz, y - 2.2, b) });
+          out.push({ x, y, z, yaw, off: Q && off > 1 && off < 2.2 && (grid ??= fits()) && !occupied(rx, rz, y - .4, b, true, false) ? off : 0, hose: !(facing && y - 2.2 < gc + 4.5 || y - 2.2 < b.tops?.[i] + .15) && y - 2.2 > gc && !occupied(rx, rz, y - 2.2, b, true, false) });
         }
       }
     }

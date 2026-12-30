@@ -103,8 +103,8 @@ for (const [la, lo, name] of [[37.5716, 126.9769, '광화문'], [37.4979, 127.02
 
 // 4) ★4 차단선
 {
-  let rb = 0;
-  for (const seed of [3, 11, 19]) {
+  let rb = 0; // 막 따라붙은 순찰차가 모두 보이는 곳에 있으면 한 대만 앞질러 설 수 있어 여러 길로 달려 본다
+  for (const seed of [3, 11, 19, 5, 7, 23, 41, 61]) {
     const [X, Z] = toXZ(37.5665, 126.978);
     st.pos.set(X, 0, Z); T.onTeleport(st.pos); T.wanted.clear(); step(10);
     drive(37.5665, 126.978, 4, 18, 12, seed);

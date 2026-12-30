@@ -22,8 +22,8 @@ assert.match(streamer, /const farBare = msaa && szn\.k === 'bare';/);
 assert.match(streamer, /if \(farBare\) mats\.farLeaf\.alphaToCoverage = true;/, 'far crowns follow the same season and canvas rule');
 // Small mips lose cover, so the leaf shader lifts them. The reflection capture must not get that lift, or crowns turn solid there again.
 assert.ok(JSON.parse(readFileSync('public/data/streamer-shaders.json', 'utf8')).misc.fol.some(p => p[1].includes('+2.2*smoothstep(.012,.05,shrunk)')), 'the lift the twig shader switches off');
-assert.match(streamer, /export function createChunkStreamer\(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null, msaa = false\)/);
-assert.match(main, /createChunkStreamer\(scene, manifest, overviewBuf, hlodBuf, zeroHitch, renderer\.getContextAttributes\(\)\.antialias\)/);
+assert.match(streamer, /export function createChunkStreamer\(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null, msaa = false, multi = false\)/);
+assert.match(main, /createChunkStreamer\(scene, manifest, overviewBuf, hlodBuf, zeroHitch, renderer\.getContextAttributes\(\)\.antialias, multi\)/);
 
 // Three must still expose the hook and keep alpha when coverage is on.
 assert.equal(ShaderLib.standard.fragmentShader.split('#include <alphatest_fragment>').length, 2);

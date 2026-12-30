@@ -1,7 +1,75 @@
 import { terminals } from './rail-plans.js';
 import { shift, passage, measure } from './metro-rail.js';
 
-// Station keys refer to intercity.js pins. X/Z are metres to the facade,
+// Station coordinates and Mugunghwa 1153 stop order, 2026-11-01 revision:
+// https://k-raildex.com/trains/korail/1153/ and linked station records.
+export const intercityPins=[
+  ['서울','Seoul',37.55456,126.97078],
+  ['광명','Gwangmyeong',37.41600,126.88452],
+  ['천안아산','Cheonan-Asan',36.79461,127.10453],
+  ['오송','Osong',36.62152,127.32879],
+  ['대전','Daejeon',36.33212,127.43420],
+  ['김천구미','Gimcheon-Gumi',36.11348,128.18099],
+  ['동대구','Dongdaegu',35.87763,128.62715],
+  ['경주','Gyeongju',35.79877,129.13877],
+  ['울산','Ulsan',35.55174,129.13788],
+  ['부산','Busan',35.11528,129.03972],
+  ['용산','Yongsan',37.52989,126.96478],
+  ['공주','Gongju',36.33250,127.09680],
+  ['익산','Iksan',35.94072,126.94655],
+  ['정읍','Jeongeup',35.57537,126.84275],
+  ['광주송정','GwangjuSongjeong',35.13753,126.79149],
+  ['나주','Naju',35.01399,126.71721],
+  ['목포','Mokpo',34.79116,126.38641],
+  ['전주','Jeonju',35.84955,127.16144],
+  ['남원','Namwon',35.41079,127.36053],
+  ['순천','Suncheon',34.94580,127.50324],
+  ['여수엑스포','Yeosu EXPO',34.75315,127.74888],
+  ['밀양','Miryang',35.47461,128.77123],
+  ['진영','Jinyeong',35.29875,128.77355],
+  ['창원중앙','ChangwonJungang',35.24226,128.70148],
+  ['창원','Changwon',35.25846,128.60721],
+  ['마산','Masan',35.23592,128.57703],
+  ['진주','Jinju',35.15038,128.11786],
+  ['수서','Suseo',37.48694,127.10194],
+  ['동탄','Dongtan',37.20034,127.09569],
+  ['평택지제','PyeongtaekJije',37.01882,127.07027],
+  ['청량리','Cheongnyangni',37.58054,127.04652],
+  ['양평','Yangpyeong',37.49267,127.49186],
+  ['만종','Manjong',37.35379,127.89295],
+  ['진부','Jinbu',37.64289,128.57388],
+  ['강릉','Gangneung',37.76340,128.89886],
+  ['원주','Wonju',37.31641,127.92282],
+  ['제천','Jecheon',37.12803,128.20434],
+  ['영주','Yeongju',36.81002,128.62585],
+  ['안동','Andong',36.57437,128.67475],
+  ['영등포','Yeongdeungpo',37.51576,126.90741],
+  ['수원','Suwon',37.26616,126.99982],
+  ['오산','Osan',37.14547,127.06671],
+  ['평택','Pyeongtaek',36.99056,127.08550],
+  ['성환','Seonghwan',36.91578,127.12701],
+  ['천안','Cheonan',36.81024,127.14642],
+  ['전의','Jeonui',36.67803,127.20338],
+  ['조치원','Jochiwon',36.60132,127.29607],
+  ['부강','Bugang',36.53218,127.36604],
+  ['신탄진','Sintanjin',36.45051,127.42844],
+  ['옥천','Okcheon',36.29787,127.56528],
+  ['영동','Yeongdong',36.17218,127.78622],
+  ['추풍령','Chupungnyeong',36.21280,127.99627],
+  ['김천','Gimcheon',36.12372,128.11432],
+  ['구미','Gumi',36.12828,128.33107],
+  ['왜관','Waegwan',35.99182,128.40039],
+  ['대구','Daegu',35.87638,128.59692],
+  ['경산','Gyeongsan',35.81920,128.72760],
+  ['남성현','Namseonghyeon',35.70611,128.71856],
+  ['청도','Cheongdo',35.63967,128.74621],
+  ['삼랑진','Samnangjin',35.39949,128.84339],
+  ['물금','Mulgeum',35.30726,128.98432],
+  ['구포','Gupo',35.20644,128.99631],
+  ['사상','Sasang',35.16230,128.98594],
+];
+
+// Station keys refer to intercityPins. X/Z are metres to the facade,
 // bearing faces into the building. Use a particular urban ID, never a
 // name match (e.g. the two Yangpyeongs). See docs/metro-platforms/intercity.md.
 // [front X, front Z, degrees, urban ID, hall rise, architectural family]
@@ -13,7 +81,7 @@ const fronts=[
   [1,84,3,'osm-1278980438',5.1,'arch'], // 천안아산 / 아산
   [-86,186,180,null,5.1,'arch'], // 오송
   [-25,36,-157,'daejeon171',5.1,'bridge'], // 대전
-  [43,-18,-21], // 김천구미
+  [-.157,-30.28,-20.46], // 김천구미
   [120,-240,0,'daegu97',7.8,'arc'], // 동대구
   [-2,90,144,null,0,'vault'], // 경주
   [23,67,87,null,0,'truss'], // 울산
@@ -21,7 +89,7 @@ const fronts=[
   [0,116,-138,'yongsan',7.8,'mall'], // 용산
   [10,28,-108], // 공주
   [12,39,-108,null,5.1,'bridge'], // 익산
-  [-33,-2,-123], // 정읍
+  [-27.2724,-.5472,-122.36045], // 정읍
   [-35,30,180,'gwangju156',5.1,'arch'], // 광주송정
   [5,-43,-49], // 나주
   [0,15,75], // 목포
@@ -34,7 +102,7 @@ const fronts=[
   [-40,-12,124], // 창원중앙
   [-35,120,-127], // 창원
   [20,-10,-130], // 마산
-  [-33,-21,20], // 진주
+  [.342,-54.647,19.5], // 진주
   [39,-26,-35,'ov-191',-5.1,'srt'], // 수서
   [31,-24,-58,'osm-5535381367',-10.2,'srt'], // 동탄
   [-31,27,-174,'osm-3406450397',5.1,'bridge'], // 평택지제
@@ -43,8 +111,8 @@ const fronts=[
   [28,59,134], // 만종
   [40,9,53], // 진부
   [45,-78,159,null,0,'vault'], // 강릉
-  [-99,63,171], // 원주
-  [127,1,-23], // 제천
+  [-81.215,63.173,180], // 원주
+  [89.405,-.454,-23], // 제천, 2.6 m inside the three glass doorways
   [-83,-107,113], // 영주
   [32,-25,-87], // 안동
   [-30,-46,33,'ov-030',5.1,'mall'], // 영등포
@@ -66,12 +134,14 @@ const fronts=[
 // actual platform group under the station hall (station-halls.json).
 const axes={1:[23,-44],2:[4,103],3:[-85,182],6:[151,-187],8:[41,31],
   9:[224,-24],12:[-65,36],14:[-83,17],24:[-66,115],34:[59,-111],
-  35:[-61,44],36:[106,14],37:[-82,-124]};
+  // Jecheon. Centre the boarding area along the two through tracks in rw_6_3.
+  // The third value is an optional local track bearing in radians.
+  35:[-61,44],36:[60.508,68.813,-.422089],37:[-82,-124]};
 export function hubPlan(i,x,z,name) {
   const [dx,dz,angle,metroId,rise=0,style='local']=fronts[i];
-  const [ax,az]=axes[i] || [0,0];
+  const [ax,az,trackYaw]=axes[i] || [0,0];
   const plan=terminals[name];
-  return {front:{x:x+dx,z:z+dz,yaw:angle*Math.PI/180},metroId,rise,style,plan,
+  return {front:{x:x+dx,z:z+dz,yaw:angle*Math.PI/180},metroId,rise,style,plan,trackYaw,
     x:x+ax,z:z+az,half:plan?plan.width/2:40,depth:plan?.depth ?? 30};
 }
 

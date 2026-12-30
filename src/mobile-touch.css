@@ -84,7 +84,16 @@ body.mb-port:not(:has(#hud.xp, #god-vg)) :is(#toast, #ui-coach) { top: max(calc(
 #mb-btn-jump b { font-size: 24px; }
 #mb-btn-boost { right: 108px; bottom: 26px; }
 #mb-btn-car { right: 30px; bottom: 114px; }
-#mb-btn-fly { right: 96px; bottom: 94px; }
+#mb-btn-fly, #mb-btn-power { right: 96px; bottom: 94px; }
+/* 권능 단추에서 펼쳐지는 목록 (public/mobile/mobile.js POWERS): 단추 바로 위에 오른쪽 끝을 맞춰 쌓인다 */
+#mb-powers { position: fixed; z-index: 30; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: auto; }
+#mb-powers[hidden] { display: none !important; }
+.mb-power {
+  display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px 0 13px; border: 1px solid #ffffff66; border-radius: 24px;
+  background: #071526e0; color: #fff; font: 800 14px/1.2 system-ui, sans-serif; white-space: nowrap; touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.mb-power i { width: 21px; height: 21px; background: currentColor; mask: var(--symbol) center/contain no-repeat; -webkit-mask: var(--symbol) center/contain no-repeat; }
+.mb-power.on, .mb-power:active { background: #ffdb7d; border-color: transparent; color: #091525; transform: scale(1.06); }
 #mb-actions > #mb-btn-descend { right: 26px; bottom: 112px; width: 62px; height: 62px; }
 /* 상황별 보조 버튼: 큰 버튼 묶음 위 오른쪽 가장자리에 작은 원형으로 세로로 쌓인다 (필요할 때만 보임) */
 #mb-ctx { position: absolute; right: calc(14px + var(--mb-r)); bottom: calc(196px + var(--mb-b)); display: flex; flex-direction: column-reverse; gap: 8px; pointer-events: none; }

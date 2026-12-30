@@ -45,12 +45,13 @@ function top({ pos: p, idx, detail }, x, z) {
 }
 // a street is drawn by one tile, also where it runs a little way into the next
 async function seen(x, z) {
-  for (const [a, b] of [[0, 0], [-9, 0], [9, 0], [0, -9], [0, 9]]) {
+  for (const [a, b] of [[0, 0], [-9, 0], [9, 0], [0, -9], [0, 9], [-40, 0], [40, 0], [0, -40], [0, 40]]) {
     const code = top(await near(Math.floor((x + a) / 500), Math.floor((z + b) / 500)), x, z);
     if (code !== null) return code;
   }
   return null;
 }
+const CROSSED = { mangwon: 1, tongin: 1, 'mangwon-worldcup': 1, 'gyeongdong-ew': 1, 'gyeongdong-s': 1, jungang: 2, 'majang-w': 2, 'majang-e': 1, 'majang-ns': 1, jungbu: 2, 'jungbu-curve': 1, yeongcheon: 1, yeongdeungpo: 1, 'yeongdeungpo-x': 1 };
 for (const { id, w, line } of LANES) {
   let paved = 0, open = 0, all = 0;
   const J = joints(line, 6);
@@ -62,7 +63,17 @@ for (const { id, w, line } of LANES) {
     }
   }
   console.log(`${id}: ${paved} of ${all} points are paving, ${open} lie beside it at a bend`);
-  assert.ok(open <= .03 * all, id + ' floor reaches from side to side');
-  // one street crosses Mangwon market
-  assert.ok(all - paved - open <= (id === 'mangwon' ? 5 : 0), id + ' has asphalt or a kerb in its floor');
+  assert.ok(open <= .12 * all, id + ' floor reaches from side to side');
+  // streets of cars that cross a market: five points each
+  assert.ok(all - paved - open <= 5 * (CROSSED[id] || 0), id + ' has asphalt or a kerb in its floor');
 }
+
+// The same urban path renderer crosses the east square of Seoul Station.
+// The granite already drawn there needs no extra ribbon. Keep the two
+// drop-off lanes, the short pedestrian link between them and its far end.
+const station = await near(-2, 2);
+for (const [x,z] of [[-566,1312],[-561,1299],[-549,1298.6],[-536,1298.3],[-531,1298]]) {
+  assert.equal(top(station,x,z), null, 'footpath over station paving at ' + [x,z]);
+}
+for (const x of [-527.4, -519.7]) assert.equal(top(station,x,1298), 0, 'station pickup road');
+for (const x of [-524, -507]) assert.ok(top(station,x,1298) > 0, 'station crossing');

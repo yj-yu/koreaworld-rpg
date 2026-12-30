@@ -4,6 +4,7 @@
 // Draw call 1: 트랙터와 트럭을 한 기하에 넣고(꼭짓점 aPart 0 트랙터, 1 트럭) 인스턴스 종류(iKind)와 다른 쪽은 꼭짓점 셰이더가 한 점으로 접는다.
 // 가까운 차는 정밀 모델(work-models.js)로 바꿔 그리고, 이 기하에서는 접는다(iKind -1). 아래 상자 모양은 먼 거리와 받는 동안 쓴다.
 // 지형 타일이 받아진 곳(streamer.hasTerrainAt)만, 세운 차는 350 m 안 가까운 64대, 움직이는 트랙터는 낮에만 900 m 안 8대(3.3 m/s, 끝에서 15초 쉼).
+import { farmStream } from './farm-stream.js';
 import { lunarPhase } from '../lib/kr-holidays.js';
 import { iba, box as bodyBox, makeWheel } from './vehicle-geometry.js';
 import { workDetail } from './work-models.js';
@@ -61,27 +62,23 @@ function truck(G) {
 
 export function createFarmVehicles({ THREE, scene, assetUrl }) {
   const api = { tiles: 0, shown: [0, 0, 0], update() {}, dispose() {} };
-  let disposed = false, index = null;
-  const tiles = new Map();
-  fetch(assetUrl('data/farm/index.bin')).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => {
-    if (disposed || !b) return; const v = new DataView(b), n = v.getUint16(0, true); index = new Set();
-    for (let i = 0; i < n; i++) index.add(v.getInt16(2 + i * 4, true) + ',' + v.getInt16(4 + i * 4, true));
-  }).catch(e => console.warn('[farm-vehicles]', e));
-  const loadTile = (gx, gz) => {
-    const k = gx + ',' + gz; if (tiles.has(k) || !index?.has(k)) return; tiles.set(k, null);
-    fetch(assetUrl(`data/farm/f_${gx}_${gz}.bin`)).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => {
-      if (disposed || !b) return; const v = new DataView(b); if (v.getUint32(0, true) !== 0x544d5246) return;
-      const np = v.getUint16(4, true), nr = v.getUint16(6, true), X0 = gx * 16000, Z0 = gz * 16000, p = new Float32Array(np * 4), routes = [];
-      let o = 8;
-      for (let i = 0; i < np; i++, o += 6) { p[i * 4] = X0 + v.getUint16(o, true) / 4; p[i * 4 + 1] = Z0 + v.getUint16(o + 2, true) / 4; p[i * 4 + 2] = v.getUint8(o + 4) * PI / 128; p[i * 4 + 3] = v.getUint8(o + 5); }
-      for (let r = 0; r < nr; r++) {
-        const n = v.getUint16(o, true), P = new Float32Array(n * 2), D = new Float32Array(n), rx = v.getInt32(o + 2, true), rz = v.getInt32(o + 6, true); o += 10;
-        for (let i = 0; i < n; i++, o += 4) { P[i * 2] = (rx + v.getUint16(o, true)) / 4; P[i * 2 + 1] = (rz + v.getUint16(o + 2, true)) / 4; if (i) D[i] = D[i - 1] + hypot(P[i * 2] - P[i * 2 - 2], P[i * 2 + 1] - P[i * 2 - 1]); }
-        routes.push({ P, D, L: D[n - 1], x: P[0], z: P[1], ph: (r * 37 + gx * 11 + gz * 7) % 97 });
-      }
-      tiles.set(k, { p, np, routes }); api.tiles = [...tiles.values()].filter(Boolean).length;
-    }).catch(() => {});
-  };
+  let disposed = false;
+  const stream = farmStream(assetUrl, decode, api);
+  function decode(v, gx, gz) {
+    const np = v.getUint16(4, true), nr = v.getUint16(6, true), routes = [];
+    // Keep the six-byte parked records packed across the nine cached tiles.
+    // A truncated tile must fail here so that the stream can retry it.
+    let o = 8 + np * 6;
+    if (o > v.byteLength) throw Error('truncated parked vehicles');
+    const p = nr ? new DataView(v.buffer.slice(v.byteOffset + 8, v.byteOffset + o))
+      : new DataView(v.buffer, v.byteOffset + 8, np * 6);
+    for (let r = 0; r < nr; r++) {
+      const n = v.getUint16(o, true), P = new Float32Array(n * 2), D = new Float32Array(n), rx = v.getInt32(o + 2, true), rz = v.getInt32(o + 6, true); o += 10;
+      for (let i = 0; i < n; i++, o += 4) { P[i * 2] = (rx + v.getUint16(o, true)) / 4; P[i * 2 + 1] = (rz + v.getUint16(o + 2, true)) / 4; if (i) D[i] = D[i - 1] + hypot(P[i * 2] - P[i * 2 - 2], P[i * 2 + 1] - P[i * 2 - 1]); }
+      routes.push({ P, D, L: D[n - 1], x: P[0], z: P[1], ph: (r * 37 + gx * 11 + gz * 7) % 97 });
+    }
+    return {p, np, routes};
+  }
 
   const G = { p: [], c: [], k: [] }; tractor(G); truck(G);
   const geo = new THREE.BufferGeometry();
@@ -114,15 +111,24 @@ export function createFarmVehicles({ THREE, scene, assetUrl }) {
     return [P[i * 2 - 2] + dx * a, P[i * 2 - 1] + dz * a, atan2(dx, dz) + (back ? PI : 0)];
   };
   api.update = (dt, P, tod) => {
-    if (!index || !P) return;
+    if (!P || !stream.ready()) return;
     t0 += dt; tSel -= dt;
     if (tSel <= 0 || hypot(P.x - lx, P.z - lz) > 30) {
       tSel = 0.7; lx = P.x; lz = P.z;
-      for (let a = floor((P.x - 1000) / 16000); a <= floor((P.x + 1000) / 16000); a++) for (let b = floor((P.z - 1000) / 16000); b <= floor((P.z + 1000) / 16000); b++) loadTile(a, b);
-      if (tiles.size > 9) for (const k of tiles.keys()) { const [a, b] = k.split(',').map(Number); if (tiles.size > 9 && hypot((a + 0.5) * 16000 - P.x, (b + 0.5) * 16000 - P.z) > 24000) tiles.delete(k); }
       const cand = [], mc = [];
-      for (const T of tiles.values()) if (T) {
-        for (let i = 0; i < T.np; i++) { const x = T.p[i * 4], z = T.p[i * 4 + 1], d = hypot(x - P.x, z - P.z); if (d < 350) cand.push([d, x, z, T.p[i * 4 + 2], T.p[i * 4 + 3], i]); }
+      for (const {a, b, data: T} of stream.select(P.x, P.z)) if (T) {
+        // Parked offsets are unsigned quarter metres. Routes can leave
+        // the tile, so always apply their own length-aware test below.
+        const dx = P.x - a * 16000, dz = P.z - b * 16000;
+        if (dx > -350 && dx < 16384 + 350 && dz > -350 && dz < 16384 + 350) {
+          for (let i = 0, o = 0; i < T.np; i++, o += 6) {
+            const x = a * 16000 + T.p.getUint16(o, true) / 4;
+            if (Math.abs(x - P.x) >= 350) continue;
+            const z = b * 16000 + T.p.getUint16(o + 2, true) / 4;
+            const d = hypot(x - P.x, z - P.z);
+            if (d < 350) cand.push([d, x, z, Math.fround(T.p.getUint8(o + 4) * PI / 128), T.p.getUint8(o + 5), i]);
+          }
+        }
         for (const r of T.routes) { const d = hypot(r.x - P.x, r.z - P.z); if (d < 900 + r.L) mc.push([d, r]); }
       }
       cand.sort((p, q) => p[0] - q[0]); mc.sort((p, q) => p[0] - q[0]);
@@ -142,11 +148,23 @@ export function createFarmVehicles({ THREE, scene, assetUrl }) {
       const [x, z, yaw] = along(r, t0), y = ground(x, z); if (y === null || hypot(x - P.x, z - P.z) > 900) continue;
       put(x, y + sin(t0 * 9 + r.ph) * 0.015, z, yaw, 0, r.ph); nm++;
     }
-    api.shown[2] = nm; detail.end();
-    mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; kindA.needsUpdate = true;
+    api.shown[2] = nm; detail.end(mesh, n);
   };
   api.mesh = mesh; api.detail = detail;
-  api.dispose = () => { disposed = true; scene.remove(mesh); geo.dispose(); mat.dispose(); detail.dispose(); };
+  api.dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    stream.dispose();
+    api.near = parked = [];
+    movers = [];
+    api.shown = [0, 0, 0];
+    if (globalThis.__game?.farmVehicles === api) delete globalThis.__game.farmVehicles;
+    scene.remove(mesh);
+    mesh.dispose?.();
+    geo.dispose();
+    mat.dispose();
+    detail.dispose();
+  };
   if (globalThis.__game) globalThis.__game.farmVehicles = api;
   return api;
 }

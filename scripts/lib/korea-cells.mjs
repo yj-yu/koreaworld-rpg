@@ -53,13 +53,30 @@ export const cellOf = (tx, tz) => {
     // 간판(가게) 점: u8 개수, 개수 x (u16 x, u16 z, u8 업종, u8 이름 길이, 이름), src/korea-stream.js readSlot과 같은 형식
     for (let k = 0, ns = o < ms[1] ? m[o++] : 0; k < ns && o + 6 <= ms[1]; k++) { c.s.push([dc(m.readUInt16LE(o), cx0), dc(m.readUInt16LE(o + 2), cz0)]); o += 6 + m[o + 5]; }
   }
+  regionalRoads(tx, tz, c.r);
+  return c;
+};
+
+function regionalRoads(tx, tz, roads) {
+  const cx0 = tx * 500, cz0 = tz * 500;
   const r = macro('r', tx >> 5, tz >> 5), rs = slot(r, tx, tz);
   if (rs) {
     let o = rs[0]; const nr = r.readUInt16LE(o), ox = cx0 + 250, oz = cz0 + 250; o += 2;
-    for (let k = 0; k < nr; k++) { const rc = r[o], fl = r[o + 1], w = r.readUInt16LE(o + 2) * .1, np = r.readUInt16LE(o + 4); o += 6; const P = []; for (let i = 0; i < np; i++, o += 4) P.push(ox + r.readInt16LE(o) * .1, oz + r.readInt16LE(o + 2) * .1); c.r.push([w * 0.5, P, rc, fl & 1]); }
+    for (let k = 0; k < nr; k++) { const rc = r[o], fl = r[o + 1], w = r.readUInt16LE(o + 2) * .1, np = r.readUInt16LE(o + 4); o += 6; const P = []; for (let i = 0; i < np; i++, o += 4) P.push(ox + r.readInt16LE(o) * .1, oz + r.readInt16LE(o + 2) * .1); roads.push([w * 0.5, P, rc, fl & 1]); }
   }
-  return c;
-};
+}
+
+// Coach routing visits each cell once. Avoid opening building and shop
+// packs or statting a Seoul chunk file for every cell in the country.
+export function roadReader() {
+  const chunks = new Set(fs.readdirSync(CHK).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f)));
+  return (tx, tz) => {
+    if (chunks.has(`c_${tx}_${tz}.bin`)) return cellOf(tx, tz).r;
+    const roads = [];
+    regionalRoads(tx, tz, roads);
+    return roads;
+  };
+}
 // 서울 밖 지상 철도(public/korea/rw_{gx}_{gz}.json 16 km 타일, scripts/build-korea-railways.mjs, OSM via Overture, ODbL): 선분 [ax, az, bx, bz, 상태] (상태 0 지상, 1 고가, 2 차도 안 건널목)
 //   500 m 칸마다 그 칸 ±20 m에 걸치는 선분만(runtime public/props-ext/railways.js와 같은 풀이: 0.1 m 누적 차이값, s >> 2 = 고가 여유, s & 3 = 상태)
 const rwT = new Map(), rwC = new Map();

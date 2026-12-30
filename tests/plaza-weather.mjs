@@ -171,6 +171,14 @@ for (const m of [.02, .1, .5, 2, 9, 40, 170, 480]) for (const s of [1, -1]) asse
   const before = compiled.length; sync();
   await new Promise(r => setTimeout(r, 300));
   assert.ok(court.geometry.attributes.aSky, 'late arrival'); assert.equal(compiled.length, before, 'and nothing is compiled for it');
+  // WebGPU has no format for a single byte: there the same numbers arrive as floats
+  globalThis.__game.renderer.isWebGPURenderer = true;
+  const float = Object.assign(new THREE.Group(), { name: 'lm-near-float-hall' }), yard = mesh('mesh_0', slab(-5, -5, 5, 5, 0, 2), plaza.material);
+  float.add(yard); scene.add(float); scene.updateMatrixWorld(true); sync();
+  await new Promise(r => setTimeout(r, 300));
+  const { aSky } = yard.geometry.attributes, bytes = court.geometry.attributes.aSky;
+  assert.ok(aSky.array instanceof Float32Array && !aSky.normalized && aSky.itemSize === 1);
+  assert.deepEqual([...aSky.array].map(v => Math.round(v * 255)), [...bytes.array], 'the shader reads the same number');
   wet.value = 0;
 }
 console.log('plaza-weather ok');

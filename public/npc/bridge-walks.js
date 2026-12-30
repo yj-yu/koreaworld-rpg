@@ -38,7 +38,10 @@ export function ways(items) {
   for (const deck of items) {
     if (deck.t) continue; const on = [], [x, z] = deck.P[0], long = deck.P.reduce((l, p, i) => l + (i && far(p, deck.P[i - 1])), JOIN);
     for (const s of stairs) { if (abs(s.P[0][0] - x) > long || abs(s.P[0][1] - z) > long) continue; const [d, at] = along(deck.P, s.P[0][0], s.P[0][1]); if (d < JOIN && abs(s.P[0][2] - deck.P[0][2]) < 1.5) on.push({ s, at }); }
-    on.sort((a, b) => a.at - b.at); const n = on.length; if (n < 2) continue;
+    on.sort((a, b) => a.at - b.at); const n = on.length;
+    // a deck without stairs lies at street level (over the Cheonggyecheon): its two ends are the feet, if they meet the ground (`lies` below)
+    if (!n) out.push({ P: between(deck.P, -1.5, long - JOIN + 1.5), w: deck.w });
+    if (n < 2) continue;
     for (let i = 0; i < Math.ceil(n / 2); i++) { const a = on[i], b = n - 1 - i > i ? on[n - 1 - i] : on[0]; const P = [...[...a.s.P].reverse(), ...between(deck.P, a.at, b.at), ...b.s.P].filter((p, k, all) => !k || far(p, all[k - 1]) > .05); if (far(P[0], P.at(-1)) > 6) out.push({ P, w: min(a.s.w, b.s.w, deck.w) }); }
   }
   return out;

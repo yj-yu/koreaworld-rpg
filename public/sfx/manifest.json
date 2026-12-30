@@ -454,5 +454,14 @@
  ],
  "shutter_roll": [
   "own/shutter_roll.mp3"
+ ],
+ "miles_shot": [
+  "own/miles_shot.mp3"
+ ],
+ "miles_near": [
+  "own/miles_near.mp3"
+ ],
+ "miles_out": [
+  "own/miles_out.mp3"
  ]
 }

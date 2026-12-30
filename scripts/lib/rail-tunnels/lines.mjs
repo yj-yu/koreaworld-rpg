@@ -68,3 +68,23 @@ export function measure(P) {
   }
   return { length, sharpest };
 }
+
+// The stretch of a thinned route between two metre counts as a smooth line. Its points lie on the true line, only the
+// bends between them are missing: a curve through the points (centripetal Catmull-Rom) puts them back, an estimate.
+export function smoothRoute({ P, D }, from, to, step = 12) {
+  let i0 = 1, i1 = P.length - 1;
+  while (i0 < P.length - 1 && D[i0] <= from) i0++;
+  while (i1 > 0 && D[i1 - 1] >= to) i1--;
+  const axis = [];
+  for (let i = i0; i <= i1; i++) {
+    const p1 = P[i - 1], p2 = P[i], l = dist(p1, p2), p0 = P[i - 2] || [2 * p1[0] - p2[0], 2 * p1[1] - p2[1]], p3 = P[i + 1] || [2 * p2[0] - p1[0], 2 * p2[1] - p1[1]];
+    const k0 = Math.sqrt(dist(p0, p1)) || 1, k1 = Math.sqrt(l) || 1, k2 = Math.sqrt(dist(p2, p3)) || 1, n = max(1, ceil(l / step));
+    const slope = c => [(p1[c] - p0[c]) / k0 - (p2[c] - p0[c]) / (k0 + k1) + (p2[c] - p1[c]) / k1, (p2[c] - p1[c]) / k1 - (p3[c] - p1[c]) / (k1 + k2) + (p3[c] - p2[c]) / k2].map(v => v * k1);
+    const [ax, bx] = slope(0), [az, bz] = slope(1);
+    for (let k = axis.length ? 1 : 0; k <= n; k++) {
+      const t = k / n, h1 = 2 * t ** 3 - 3 * t * t + 1, h2 = t ** 3 - 2 * t * t + t, h3 = 3 * t * t - 2 * t ** 3, h4 = t ** 3 - t * t;
+      axis.push([h1 * p1[0] + h2 * ax + h3 * p2[0] + h4 * bx, h1 * p1[1] + h2 * az + h3 * p2[1] + h4 * bz]);
+    }
+  }
+  return { axis };
+}

@@ -112,28 +112,50 @@ function atVillage(v, env) {
 
 export function createPlan() {
   const places = new Map(); // village -> its site or null
+  let resumeKey;
   const landmarks = (x, z, r, env) => {
     const out = [];
     let budget = 2; // villages looked at in one call
-    for (const v of env.villages.near(x, z, r + 45)) {
+    const villages = env.villages.near(x, z, r + 45);
+    // Two waiting mills should not consume every visit. Track the next
+    // village by key since a newly loaded tile may shift list positions.
+    const start = resumeKey === undefined ? 0 : villages.findIndex(v => v.key === resumeKey);
+    resumeKey = undefined;
+    let pending = false;
+    for (let i = 0; i < villages.length; i++) {
+      const v = villages[i];
       let s = places.get(v.key);
-      if (s === undefined && budget-- > 0) {
+      if (s === undefined && i >= start && budget > 0) {
         s = atVillage(v, env);
         if (s !== undefined) places.set(v.key, s);
+        else pending = true;
+        budget--;
+        if (!budget && (pending || start > 0)) resumeKey = villages[i + 1]?.key;
       }
       if (s) out.push(s);
     }
     while (places.size > VILLAGES) places.delete(places.keys().next().value);
     return out;
   };
-  const grid = createGrid({ cell: PITCH, pick });
+  const grid = createGrid({ cell: PITCH, pick, cornersFirst: true });
   return {
     /** Sites within r metres. What stands at a village goes before what the grid would put on the same ground */
     near(x, z, r, env) {
+      // A pending region table is not evidence of empty fields. In particular
+      // do not let the first visit cache empty blocks around a village.
+      if (env.countyReady === false) return [];
       const out = landmarks(x, z, r, env);
       const own = out.length;
       // the middle of a site lies up to JITTER (a pumping station 16 m more) from the corner of its cell
-      for (const s of grid.near(x, z, r + JITTER + 16, env)) if (!out.slice(0, own).some(o => Math.hypot(o.x - s.x, o.z - s.z) < o.r + s.r)) out.push(s);
+      cells: for (const s of grid.near(x, z, r + JITTER + 16, env)) {
+        // Only the original village buildings take precedence. Do not copy
+        // that prefix for each candidate on every subsequent look.
+        for (let i = 0; i < own; i++) {
+          const o = out[i];
+          if (Math.hypot(o.x - s.x, o.z - s.z) < o.r + s.r) continue cells;
+        }
+        out.push(s);
+      }
       return out.filter(s => Math.hypot(s.x - x, s.z - z) < r + s.r);
     },
   };

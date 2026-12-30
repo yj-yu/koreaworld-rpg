@@ -26,6 +26,8 @@
 //   생략: 기둥,팔,웅덩이 가운데가 건물,차도 안(물 칸 검사는 다른 해변 소품처럼 안 함). 자리,높이,간격 추정(해수욕장 야간 조명 일반 모습, 실측 아님)
 import { make as makeWalls } from './sea-walls.js';
 import { BEACH_KEEP } from './beach-keep.js';
+import { MAINLAND_KEEP } from './mainland-beach-keep.js';
+import { mappedPoints } from '../grounds/points/real.js';
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, mergeParts } = L;
   const { hypot: Mhypot, atan2: Matan2, floor: Mfloor, min: Mmin, max: Mmax } = Math;
@@ -110,7 +112,7 @@ export function make(L) {
     return { all, posts, get: key => chunk(key)[0] || undefined, values: () => all().values() };
   };
   // 반환 [{ x, y(가운데), z, yaw, s, col }], 기록 placeSteps.last = { posts, rails, benches, lamps, lines(이 청크에 소품 있는 선 id) }
-  function* placeSteps({ tx, tz, bAt, rd, H, samples, cover }) {
+  function* placeSteps({ tx, tz, bAt, rd, H, samples, cover, mapped = null }) {
     const out = [], S = samples.get(tx + ',' + tz) || [], stat = { posts: 0, rails: 0, benches: 0, lamps: 0, floods: 0, lines: new Set() };
     const ok = (x, z) => !rd(x, z, 0.3, 5) && !bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
     const box = (x, y, z, yaw, s, col, lh) => out.push(lh ? { x, y, z, yaw, s, col, lh } : { x, y, z, yaw, s, col });
@@ -159,6 +161,7 @@ export function make(L) {
       // 소품 부분 자리(의자 등판,다리, 가로등 팔,머리)도 모두 건물,차도 밖일 때만
       const parts = p.k === 'bench' ? [[0, 0], [-0.22, 0], [0, -0.65], [0, 0.65]] : p.k === 'lamp' ? [[0, 0], [0.5, 0], [0.95, 0]] : [[0, 0]];
       if (wet(p) || !parts.every(([d, t]) => { const x = p.x + p.nx * d + p.tx * t, z = p.z + p.nz * d + p.tz * t; return ok(x, z) && !(p.river && cover?.(x, z) === 3); })) continue;
+      if (p.k !== 'post' && mapped?.(p.k === 'bench' ? 'seat' : 'lamp', p.x, p.z)) continue; // the map has one there
       const g = H(p.x, p.z), yawT = Matan2(-p.tz, p.tx);
       stat.lines.add(p.line);
       if (p.k === 'post') { box(p.x, g + 0.55, p.z, yawT, [0.06, 1.1, 0.06], RAIL); stat.posts++; }
@@ -262,7 +265,7 @@ export function make(L) {
       const matrix = new THREE.Matrix4(), scale = new THREE.Vector3(), color = new THREE.Color();
       inner = createStreetProps({
         ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [450, 280], move: 60, target: 'coll', col: true,
-        compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, samples, cover: o.coverAt }) : []; },
+        compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, samples, cover: o.coverAt, mapped: yield* mappedPoints(ctx) }) : []; },
         write(it, i, mesh) {
           matrix.makeRotationY(it.yaw).scale(scale.set(...it.s)).setPosition(it.x, it.y, it.z);
           // Local X follows the path, Z spans the deck. Fit both slopes without moving the corners in plan.
@@ -274,10 +277,9 @@ export function make(L) {
       });
       inner.mesh.name = 'promenades';
       inner.lines = lines;
-      // 호안: 선을 4 m마다 표본(이 근처엔 호안 안 둠)
-      const avoid = [...BEACH_KEEP];
-      for (const ln of lines) for (let k = 1; k < ln.P.length; k++) { const [ax, az] = ln.P[k - 1], [bx, bz] = ln.P[k], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 4)); for (let q = 0; q <= n; q++) avoid.push([ax + (bx - ax) * q / n, az + (bz - az) * q / n]); }
-      if (o.coverAt) walls = makeWalls(L).create(o, { avoid, quays: data?.quays });
+      if (o.coverAt) walls = makeWalls(L).create(o, {
+        avoid: [...BEACH_KEEP, ...MAINLAND_KEEP], lines, quays: data?.quays,
+      });
     };
     if (data) build(data.prom, data.bike, data.sea, data.hill, data.river);
     else {

@@ -1,9 +1,9 @@
-// 지방 버스 타기 칸 (DOM 없음, node 테스트 가능): 광역시에서 시내버스를 타면(B 키, traffic.riding) 노선 차례(planRegionalBuses seq)를 따라
+// 지방 버스 타기 칸 (DOM 없음, node 테스트 가능): 지방 도시에서 시내버스를 타면(B 키, traffic.riding) 노선 차례(planRegionalBuses seq)를 따라
 // 다음 정류장 NEXT_N 곳과 남은 거리, 그리고 교통카드를 찍은 작은 '요금 냄' 도장. 정류장 이름은 정류장 자료(public/korea/bs_*.json, 노선 계획이
 // 가장자리에 붙인 e.sn)를 placeName 으로 줄인 일반 지명(앞,건너편 같은 위치 말과 상호 같은 말은 뺌), 못 줄이면 그 이름이 가리키는 종류(STOP_KIND),
 // 그래도 없으면 '정류장'(실제 정류장 이름 약 9만 개 가운데 약 35%: 신촌,새터 같은 맨 마을 이름은 두 글자 상호와 가르기 어려워 그대로 둠).
 // 요금은 게임 요금(phone.json fare.bus 와 같은 값), 돈은 빼지 않음(버스 타기는 지금처럼 공짜, 도장만). 노선은 추정 노선(실제 노선 아님)
-import { placeName } from '../traffic-ext/regional.js';
+import { placeName } from '../traffic-ext/bus-stop-name.js';
 export const NEXT_N = 3, BUS_FARE = 1500, BUS_CITIES = ['부산', '대구', '인천', '광주', '대전', '울산'];
 
 // 지명으로 못 줄이는 이름(아파트, 마트, 회사 이름 등)은 상호를 보이지 않고 그 이름이 가리키는 종류로: '아파트 단지', '쇼핑센터' 같은 일반 말
@@ -21,6 +21,37 @@ export const STOP_KIND = [
   [/아트|회관|센터|기술원|공사|공단|쉼터/, '공공시설'],
 ];
 export const stopName = raw => placeName(raw) || STOP_KIND.find(([re]) => re.test(String(raw || '')))?.[1] || '정류장';
+// A route can visit A, B, then a different platform named A. Check every
+// intervening mapped call against the announcement so a missing road or a
+// stale distance cannot shift the exit to a different visit.
+// On a village loop, the road can also be traversed without a call.
+// Older ride snapshots only carry a set of stopping edges.
+function callsHere(calls, edge, index) {
+  if (!calls) return true;
+  if (!calls.get) return calls.has(edge);
+  let call = calls.get(edge);
+  if (!Number.isInteger(call?.k)) return calls.has(edge);
+  while (call && call.k < index) call = call.nextVisit;
+  return call?.k === index;
+}
+
+function announcedRepeat(r, out, edge, index, distance) {
+  if (!r.ahead || !r.calls?.get || r.coach || edge.dead) return false;
+  const now = r.ahead[out.length];
+  let next = r.calls.get(edge);
+  if (now?.name !== edge.sn || now.d !== distance || !next || next.via || next.k !== index) return false;
+  for (let j = out.length - 1; j >= 0; j--) {
+    const stop = out[j], announced = r.ahead[j], call = r.calls.get(stop.edge);
+    if (announced?.name !== stop.name || announced.d !== stop.d || distance <= stop.d ||
+        stop.edge.dead || !call || call.via || !(call.k < next.k) || r.seq[call.k] !== stop.edge ||
+        !Number.isInteger(call.i) || next.i !== call.i + 1) return false;
+    if (stop.name === edge.sn) return true;
+    next = call;
+    distance = stop.d;
+  }
+  return false;
+}
+
 // r: traffic.riding 의 { seq, calls, i, e, s, loop }: 노선 가장자리 차례, 지금 가장자리의 차례 번호, 지금 가장자리, 가장자리 위 거리(m), 끝 다음 이어질 차례(-1: 끝이 종점).
 // calls: 실제 노선이면 이 노선이 서는 길들. 다른 노선만 서는 정류장은 그냥 지나간다.
 // ahead: 실제 노선이면 bus-service.js가 센 앞 정류장들(길이 아직 안 온 먼 곳까지)
@@ -32,21 +63,33 @@ export function nextStops(r, n = NEXT_N, withRoute = false) {
   if (!Array.isArray(S) || !S.length || !r.e) return [];
   let i = S[r.i] === r.e ? r.i : S.indexOf(r.e);
   if (i < 0) return [];
-  const out = [], seen = new Set(), names = new Set(), s0 = Number(r.s) || 0;
+  const out = [], s0 = Number(r.s) || 0;
+  // The assisted-exit list already holds both keys for its three stops.
+  // Only skipped platforms need separate tracking on that path.
+  const compact = withRoute && n <= NEXT_N;
+  const names = compact ? null : new Set();
+  let seen = compact ? null : new Set();
   let acc = -s0;
   for (let k = 0; k <= S.length && out.length < n; k++) {
     const e = S[i];
     // 지금 가장자리의 정류장은 아직 앞에 있을 때만(2 m 넘게 남음)
-    if (e && e.stopS >= 0 && e.sn && (!r.calls || r.calls.has(e)) && !(k === 0 && e.stopS <= s0 + 2) && !seen.has(e)) {
-      seen.add(e);
-      const name = r.calls ? e.sn : stopName(e.sn); // 실제 노선은 공식 정류장 이름 그대로
-      if (!names.has(name)) {
-        names.add(name);
-        const stop = { name, d: Math.max(0, Math.round(acc + e.stopS)) };
-        // Generic labels recur. The precise kerb, not its label or row,
-        // identifies a stop even if streaming rebuilds the route array.
-        if (withRoute) Object.assign(stop, { edge:e, at:e.stopS, raw:e.sn });
-        out.push(stop);
+    if (e && e.stopS >= 0 && e.sn && !(k === 0 && e.stopS <= s0 + 2) &&
+        !seen?.has(e) && callsHere(r.calls, e, i)) {
+      const name = r.calls ? e.sn : stopName(e.sn);
+      let repeated = names?.has(name), visited = false;
+      if (compact) {
+        for (let j = 0; j < out.length; j++) {
+          if (out[j].edge === e) { visited = true; break; }
+          if (out[j].name === name) repeated = true;
+        }
+      }
+      if (!visited) {
+        const d = Math.max(0, Math.round(acc + e.stopS));
+        if (!repeated || (withRoute && announcedRepeat(r, out, e, i, d))) {
+          names?.add(name);
+          out.push(withRoute ? { name, d, edge:e, at:e.stopS, raw:e.sn } : { name, d });
+        } else if (!seen) seen = new Set();
+        seen?.add(e);
       }
     }
     acc += e?.L || 0;
@@ -104,7 +147,7 @@ export function dropState(stop, r, trip, ahead) {
   if (!bus?.active || bus.spawnN !== trip.spawn || bus.off || bus.respawn ||
       !r?.seq || r.e?.dead || stop.edge.stopS !== stop.at || stop.edge.sn !== stop.raw ||
       bus.edge !== r.e) return 'lost';
-  if (sameKerb(stop,r.e)) {
+  if (sameKerb(stop, r.e) && (r.seq[r.i] !== r.e || callsHere(r.calls, r.e, r.i))) {
     if (r.s > stop.at + 2) return 'lost';
     if (Math.abs(stop.at - r.s) <= 2) {
       if (bus.doorAt != null && bus.motion[2] > 0 && Math.abs(bus.motion[1]) < .3) return 'open';
@@ -116,18 +159,32 @@ export function dropState(stop, r, trip, ahead) {
   return next.d <= 60 ? 'near' : 'waiting';
 }
 
-// 탈 때마다 한 번 교통카드 도장: saved.busFare = { 도시: 찍은 횟수 }. riding 이 없다가 생기거나 노선이 바뀌면 새로 탄 것
-export function createBusRide(saved) {
+// 탈 때마다 한 번 교통카드 도장: saved.busFare = { 도시: 찍은 횟수 }. 승차할 때 만든 busTrip을 기준으로 환승과 행정 경계 통과를 구분
+export function createBusRide(saved, cityNames = {}) {
   if (!saved.busFare || typeof saved.busFare !== 'object' || Array.isArray(saved.busFare)) saved.busFare = {};
   const S = saved.busFare;
-  let ride = null;
+  let ride = null, boardedTrip = null;
   // 돌려줌: { boarded, ride } boarded 는 이번에 새로 탐(도장)
-  function step(riding, cityId, now = Date.now()) {
-    if (!riding || riding.coach /* 시내버스 요금과 도장이 아니다 */ || !BUS_CITIES.includes(cityId)) { ride = null; return { boarded: false, ride: null }; }
+  function step(riding, cityId, now = Date.now(), trip = null) {
+    // The traffic snapshot is new on every poll. Only busTrip persists
+    // through boundary crossings, route rebuilds and gaps in city coverage.
+    const sameTrip = trip && trip === boardedTrip;
+    const provincial = cityId && Object.prototype.hasOwnProperty.call(cityNames, cityId) && (riding?.e?.kr || riding?.seq);
+    if (!riding || riding.coach || (!sameTrip && !provincial && !BUS_CITIES.includes(cityId))) {
+      ride = boardedTrip = null;
+      return { boarded: false, ride: null };
+    }
     const no = riding.showNo ?? riding.lineNo ?? '';
-    if (ride && ride.city === cityId && ride.no === no) return { boarded: false, ride };
+    const name = riding.showName ?? riding.lineName ?? '';
+    if (sameTrip || (!trip && !boardedTrip && ride?.city === cityId && ride?.no === no)) {
+      // Refresh corrected route text without tapping again. A new object
+      // only on changes lets the card retain focus on moving approaches.
+      if (ride.no !== no || ride.name !== name) ride = { ...ride, no, name };
+      return { boarded: false, ride };
+    }
+    boardedTrip = trip;
     S[cityId] = (Number.isInteger(S[cityId]) && S[cityId] > 0 ? S[cityId] : 0) + 1;
-    ride = { city: cityId, no, name: riding.showName ?? riding.lineName ?? '', t: now, fare: BUS_FARE };
+    ride = { city: cityId, no, name, t: now, fare: BUS_FARE };
     return { boarded: true, ride };
   }
   const taps = city => (Number.isInteger(S[city]) ? S[city] : 0);

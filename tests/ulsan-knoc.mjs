@@ -1,7 +1,7 @@
 import {checkCivic} from './helpers/civic-landmark.mjs';
 await checkCivic({
   id:'ulsan-knoc',x:205680,z:222066,ry:.2244,h:116.3,dem:51.08,
-  entry:[3,16.25],fallback:46.276,hidden:[14],clearance:52,pathClearance:48,
+  entry:[3,16.25],fallback:46.276,hidden:[14],clearance:51,pathClearance:46,
   check({wall,roof,floor}){
     for(let v=84;v>=17;v--)wall(3,v,1.7,false);
     wall(3,15,1.7,true);

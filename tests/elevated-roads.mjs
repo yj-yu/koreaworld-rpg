@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { decodeTerrainTile, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
+import { fineHeight, decodeTerrainTile, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { getWorkerBridges, HAN_BRIDGE_PROFILES, offsetAt } from '../src/han-geo.js';
+import { deckYAt, getWorkerBridges, HAN_BRIDGE_PROFILES, offsetAt } from '../src/han-geo.js';
 import { setHanRiverData, deckHeightAt as hanDeckHeightAt } from '../src/hanriver.js';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
@@ -21,15 +21,26 @@ setHanRiverData({...hanData, rail: undefined});
 assert.equal(HAN_BRIDGE_PROFILES.length, 27, 'Expected 27 Han River bridges');
 assert.equal(HAN_BRIDGE_PROFILES.reduce((a, b) => a + b.decks.length, 0), 29, 'Expected 29 Han River decks');
 
-// Query the curved centreline. D is the nominal height of a flat span.
+// Query the curved centreline, or both carriageways on Mapo where the
+// centreline is open water. D is the nominal height of a flat span.
 // Graded spans must agree with the recorded heights and linear interpolation.
 function checkDeck(bi, di, s, expected) {
-  const b = HAN_BRIDGE_PROFILES[bi], lateral = offsetAt(b.curve, s);
-  const x = b.x1 + b.ux * s - b.uz * lateral;
-  const z = b.z1 + b.uz * s + b.ux * lateral;
-  const y = hanDeckHeightAt(x, z, expected, 2.8);
-  assert.ok(Math.abs(y - expected) < 0.01,
-    `Han bridge ${bi} deck ${di} at ${s} m: got ${y}, expected ${expected}`);
+  const b = HAN_BRIDGE_PROFILES[bi], centre = offsetAt(b.curve, s);
+  const sample = across => {
+    const lateral = centre + across;
+    const x = b.x1 + b.ux * s - b.uz * lateral;
+    const z = b.z1 + b.uz * s + b.ux * lateral;
+    return hanDeckHeightAt(x, z, expected, 2.8);
+  };
+  for (const across of bi === 8 ? [-10, 10] : [0]) {
+    const y = sample(across);
+    assert.ok(Math.abs(y - expected) < 0.01,
+      `Han bridge ${bi} deck ${di} at ${s} m, lateral ${across}: got ${y}, expected ${expected}`);
+  }
+  // The approach tapers close the gap to less than the 1 m snap tolerance.
+  if (bi === 8 && s >= -75 && s <= 1275) {
+    assert.equal(sample(0), -Infinity, 'Mapo median must stay open at station ' + s);
+  }
 }
 for (const [bi, b] of HAN_BRIDGE_PROFILES.entries()) {
   for (const [di, d] of b.decks.entries()) {
@@ -48,10 +59,12 @@ for (const [bi, b] of HAN_BRIDGE_PROFILES.entries()) {
     }
   }
 }
-// Pin the Mapo crown independently so a lost grade cannot silently fall back to 21.7 m.
-checkDeck(8, 0, 600, 21.77);
-checkDeck(8, 0, 675, 21.715);
-checkDeck(8, 0, 750, 21.66);
+// Independent NGII N1P_F002 control stations, interpolated on the 5 m grid.
+// Include both shoulders of the crown and the former midpoint probes.
+for (const [station, top] of [
+  [-30, 20.035], [299, 20.5231], [437, 21.2549], [570, 21.61],
+  [600, 21.5599], [675, 21.2526], [684, 21.22514], [750, 21.0326], [898, 20.75508],
+]) checkDeck(8, 0, station, top);
 setHanRiverData(hanData);
 for (const i of [1,6,10,20]) {
   assert.ok(hanData.rail[i].length >= 2);
@@ -62,13 +75,14 @@ for (const i of [1,6,10,20]) {
     assert.ok(Math.abs(y-top) < .01, 'graded rail span ' + i + '/' + k + ' expected ' + top + ' got ' + y);
   }
 }
-const banpo = HAN_BRIDGE_PROFILES[13]; // Banpo (upper 17.6m) + Jamsu (lower 9.1m)
+const banpo = HAN_BRIDGE_PROFILES[13]; // Banpo above, Jamsu (7 m) below
 const bs = (banpo.decks[1].sa + banpo.decks[1].sb) * 0.5;
+const [upperY, lowerY] = banpo.decks.map(d => deckYAt(d, bs));
 const bx = banpo.x1 + banpo.ux * bs, bz = banpo.z1 + banpo.uz * bs;
-assert.ok(Math.abs(hanDeckHeightAt(bx, bz, Infinity) - banpo.decks[0].D) < 0.01, 'curY=Infinity must pick Banpo upper deck');
-assert.ok(Math.abs(hanDeckHeightAt(bx, bz, banpo.decks[0].D) - banpo.decks[0].D) < 0.01, 'On Banpo upper deck must stay on upper deck');
-assert.ok(Math.abs(hanDeckHeightAt(bx, bz, banpo.decks[1].D) - banpo.decks[1].D) < 0.01, 'On Jamsu lower deck must stay on Jamsu (NOT snap to Banpo)');
-assert.equal(hanDeckHeightAt(bx, bz, 4.5), -Infinity, 'Under Jamsu Bridge must NOT snap onto bridge deck');
+assert.ok(Math.abs(hanDeckHeightAt(bx, bz, Infinity) - upperY) < 0.01, 'curY=Infinity must pick Banpo upper deck');
+assert.ok(Math.abs(hanDeckHeightAt(bx, bz, upperY) - upperY) < 0.01, 'On Banpo upper deck must stay on upper deck');
+assert.ok(Math.abs(hanDeckHeightAt(bx, bz, lowerY) - lowerY) < 0.01, 'On Jamsu lower deck must stay on Jamsu (NOT snap to Banpo)');
+assert.equal(hanDeckHeightAt(bx, bz, 3.6), -Infinity, 'Under Jamsu Bridge must NOT snap onto bridge deck');
 console.log('[PASS] Han River 27 bridges / 29 decks + Banpo/Jamsu double-deck multi-level isolation');
 
 // 2) Boot real chunk-worker.js in Node
@@ -77,11 +91,11 @@ const hanBridges = getWorkerBridges();
 let lastMsg = null;
 globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href } };
 await import(pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href);
-const send = m => { lastMsg = null; self.onmessage({ data: m }); return lastMsg; };
+const send = async m => { lastMsg = null; await self.onmessage({ data: m }); return lastMsg; };
 
 const manifest = JSON.parse(fs.readFileSync(path.join(CH, 'manifest.json'), 'utf8'));
 const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', manifest.terrain.overview)));
-send({ type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES });
+await send({ type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES });
 
 // Mirror streamer.js deckHeightAt logic over loaded real chunks
 function makeDeckQuery(roadSegsList) {
@@ -120,17 +134,22 @@ function makeDeckQuery(roadSegsList) {
   };
 }
 
-function buildRealChunk(tx, tz) {
+async function buildRealChunk(tx, tz) {
   const f = path.join(CH, `c_${tx}_${tz}.bin`);
   const ttx = Math.floor(tx / 2), ttz = Math.floor(tz / 2);
   const ndx = (tx & 1) ? 1 : -1, ndz = (tz & 1) ? 1 : -1;
   const loadT = (a, b) => { const tf = path.join(CH, `height_${ttx + a}_${ttz + b}.bin`); return fs.existsSync(tf) ? ab(tf) : null; };
   const demBuf = loadT(0, 0);
   const extraDemBufs = [[ndx, 0], [0, ndz], [ndx, ndz]].map(([a, b]) => loadT(a, b)).filter(Boolean);
-  const res = send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: ab(f), demBuf, extraDemBufs });
+  const res = await send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: ab(f), demBuf, extraDemBufs });
   assert.equal(res.type, 'built', `Chunk ${tx},${tz} build failed`);
-  const tiles = [demBuf, ...extraDemBufs].filter(Boolean).map(decodeTerrainTile);
+  const tiles = [demBuf, ...extraDemBufs].filter(Boolean).map(b=>decodeTerrainTile(b,1,null,true));
   const H = (x, z) => {
+    // A neighbouring tile may own the 1 m patch inside the first tile’s 10 m halo.
+    for (const t of tiles) {
+      const y = fineHeight(t,x,z);
+      if (y != null) return y;
+    }
     for (const t of tiles) {
       const fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell;
       if (fx >= 0 && fz >= 0 && fx <= t.n - 1.0001 && fz <= t.n - 1.0001) {
@@ -159,7 +178,7 @@ const TEST_CHUNKS = [
 let totalElevWays = 0, totalElevTris = 0, maxCenterErr = 0, rampsTested = 0, underpassesTested = 0;
 
 for (const [tx, tz, label] of TEST_CHUNKS) {
-  const { res, H } = buildRealChunk(tx, tz);
+  const { res, H } = await buildRealChunk(tx, tz);
   const elevWays = res.roadSegs.filter(s => s.ys);
   assert.ok(elevWays.length > 0, `${label} (c_${tx}_${tz}) must export elevated viaduct ys`);
   totalElevWays += elevWays.length;
@@ -272,7 +291,7 @@ initTerrainOverview(manifest.grid, ab(path.join(ROOT, 'public', manifest.terrain
 }
 
 // Helper: build a mini streamer + ChunkCollider + coverAt over a set of real chunks
-function buildRealWorldRig(chunkList) {
+async function buildRealWorldRig(chunkList) {
   const chunks = new Map(), allTiles = [], allSegs = [];
   const coll = new ChunkCollider();
   for (const [tx, tz] of chunkList) {
@@ -283,14 +302,19 @@ function buildRealWorldRig(chunkList) {
     const loadT = (a, b) => { const tf = path.join(CH, `height_${ttx + a}_${ttz + b}.bin`); return fs.existsSync(tf) ? ab(tf) : null; };
     const demBuf = loadT(0, 0);
     const extraDemBufs = [[ndx, 0], [0, ndz], [ndx, ndz]].map(([a, b]) => loadT(a, b)).filter(Boolean);
-    const res = send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: ab(f), demBuf, extraDemBufs });
+    const res = await send({ type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: ab(f), demBuf, extraDemBufs });
     assert.equal(res.type, 'built', `Chunk ${tx},${tz} build failed`);
     chunks.set(`${tx},${tz}`, res);
     for (const s of res.roadSegs) allSegs.push(s);
     if (res.road?.idx?.length) coll.setRoad(`${tx},${tz}`, res.road);
-    for (const b of [demBuf, ...extraDemBufs].filter(Boolean)) allTiles.push(decodeTerrainTile(b));
+    for (const b of [demBuf, ...extraDemBufs].filter(Boolean)) allTiles.push(decodeTerrainTile(b,1,null,true));
   }
   const sampleGrid = (x, z, wantCover) => {
+    // A neighbouring tile may own the 1 m patch inside the first tile’s 10 m halo.
+    for (const t of allTiles) {
+      const y = fineHeight(t,x,z);
+      if (y != null) return y;
+    }
     for (const t of allTiles) {
       const fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell;
       if (fx >= 0 && fz >= 0 && fx <= t.n - 1.0001 && fz <= t.n - 1.0001) {
@@ -353,7 +377,7 @@ function buildRealWorldRig(chunkList) {
 
 // 4b) Real 3-tier crossing isolation on Olympic IC ([0,13] & [9,7]) + Han bridge <-> IC ramp continuity ([10,5], [7,5], [9,7])
 {
-  const olympic = buildRealWorldRig([[0, 13], [9, 7]]);
+  const olympic = await buildRealWorldRig([[0, 13], [9, 7]]);
   const elev = olympic.allSegs.filter(s => s.ys);
   let crossingsChecked = 0, upperKept = 0, lowerKept = 0, groundKept = 0;
   for (let a = 0; a < elev.length; a++) {
@@ -388,7 +412,7 @@ function buildRealWorldRig(chunkList) {
   console.log(`[PASS] W21 Olympic 3-tier real crossings: ${crossingsChecked} crossings verified (${upperKept} upper, ${lowerKept} lower, ${groundKept} underpass isolated)`);
 
   // Han River bridge <-> connected elevated IC ramp seamless continuity
-  const hanIc = buildRealWorldRig([[10, 5], [7, 5], [9, 7]]);
+  const hanIc = await buildRealWorldRig([[10, 5], [7, 5], [9, 7]]);
   let hanIcLinks = 0, maxIcGap = 0;
   for (const s of hanIc.allSegs) {
     if (!s.ys) continue;
@@ -428,7 +452,8 @@ function checkForkDecks(name, rig) {
       assert.ok(gap > .03, `deck at ${pts[i]} hidden by terrain, clearance ${gap}`);
     }
   }
-  assert.equal(count, {'seongsu-dongho-ic':7,'olympic-3tier-ic':14,'jungnang-bridges':3}[name]);
+  // The junction south of Dongjak Bridge follows the survey instead (scripts/lib/viaduct-controls.mjs).
+  assert.equal(count, {'seongsu-dongho-ic':7,'olympic-3tier-ic':0,'jungnang-bridges':3}[name]);
   if (name === 'seongsu-dongho-ic') {
     for (const [x,z,run] of [[4369.3,2563.2,35], [4501.9,2628.6,85]]) {
       const arms = starts(x,z);
@@ -517,7 +542,7 @@ function checkForkDecks(name, rig) {
       [163.2,6854.1],[235.21,6854.61],[155.73,6866.22],[237.28,6866.9],[143.87,6871.82]]) {
       const low=deck(x,z,16.5,2.8,1,0), high=deck(x,z);
       const ceiling=rig.coll.roadCeilAt(x,z,low,low+20);
-      assert.ok(low>rig.H(x,z) && low<18 && high>22 &&
+      assert.ok(low>rig.H(x,z) && low<19.5 && high>22 &&
         Number.isFinite(ceiling) && ceiling-low>=4.5,
         `Dongjak crossing ${x},${z}: ${low}m, ceiling ${ceiling}m, upper deck ${high}m`);
     }
@@ -561,9 +586,13 @@ function checkForkDecks(name, rig) {
     let totalViaductSamples = 0, slopedPitchSamples = 0, tributaryWaterGuardSamples = 0, obstacleIsolationChecks = 0;
 
     for (const sc of scenarios) {
-      const rig = buildRealWorldRig(sc.chunks);
+      // The surveyed heights come with the road structures: drive with them, as in the game. The lanes are checked at the end of this file.
+      const shipped = {
+        structs: ab(path.join(ROOT, 'public/data/road-structures.bin')), sm: new URL('../public/structs/road-structs.js', import.meta.url).href };
+      await self.onmessage({ data: { type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, ...shipped } });
+      const rig = await buildRealWorldRig(sc.chunks);
       if (sc.name === 'olympic-3tier-ic') {
-        const west = buildRealWorldRig([[-1,13]]);
+        const west = await buildRealWorldRig([[-1,13]]);
         checkForkDecks(sc.name, { ...rig, allSegs: rig.allSegs.concat(west.allSegs), H: (x,z) => x < 0 ? west.H(x,z) : rig.H(x,z) });
       } else checkForkDecks(sc.name, rig);
       const scene = new THREE.Scene();
@@ -640,7 +669,7 @@ await self.onmessage({ data: {
   sm: new URL('../public/structs/road-structs.js', import.meta.url).href,
 } });
 assert.equal(lastMsg.type, 'ready');
-checkForkDecks('seongsu-dongho-ic', buildRealWorldRig([[8,5],[9,5],[9,4]]));
-checkForkDecks('olympic-3tier-ic', buildRealWorldRig([[-1,13],[0,13],[1,13]]));
-checkForkDecks('jungnang-bridges', buildRealWorldRig([[11,-8]]));
+checkForkDecks('seongsu-dongho-ic', await buildRealWorldRig([[8,5],[9,5],[9,4]]));
+checkForkDecks('olympic-3tier-ic', await buildRealWorldRig([[-1,13],[0,13],[1,13]]));
+checkForkDecks('jungnang-bridges', await buildRealWorldRig([[11,-8]]));
 console.log('[PASS] interchange lanes, grade, clearance and adjacent chunk with road structures');

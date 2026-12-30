@@ -1,0 +1,19 @@
+{
+  "id": "jindo-hyanggyo",
+  "kind": "landmark",
+  "name": "Jindo County School (Jindohyanggyo) (진도향교)",
+  "files": [
+    "models/heroes/jindo-hyanggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.261049,
+    34.490825
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 31-0001270000000-36. Documented there and shown: the lecture hall of seven bays by two with a hip and gable roof in front, the shrine hall of three bays by three with a gabled roof on a high terrace behind, small side shrines, a dormitory and the inner gate. Read by eye from the official photographs: round stone drums under the front posts of the lecture hall, a gallery with a high boarded floor, sides of rubble in light mortar below white panels, red board doors, the gate with a raised middle roof, tapered stones under its posts, board leaves with the red and blue disc (three pairs in the photograph, here only the closed middle one shows it), a broad flight of rough stones up to it on the left of the lower buildings, the rubble wall of the upper court, a tiled house between lecture hall and wall, ochre walls and blue green doors behind the gate. Estimated: the two mapped outlines of OpenStreetMap and Overture Maps are taken as the lecture hall (20.6 by 8.5 m) and that house, here a dormitory (14.5 by 7 m). Gate, shrine and side shrines have no outline: they stand 9 m left of the lecture hall, as the photograph suggests, at round distances up the slope. Levels, all heights, the shrine hall but for its colours, side shrines and the front of the dormitory are estimates too. Left out: the second dormitory, whose place nothing shows, the outer gate and the stone monument in the court."
+}

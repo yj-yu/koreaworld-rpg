@@ -15,5 +15,5 @@
     129.332096341,
     35.789992288
   ],
-  "notes": "Original procedural model from scripts/gen-bulguksa-court.mjs. Pagoda heights 10.29 and 10.75 m. Other dimensions, placement, ornament and lighting estimated."
+  "notes": "Original procedural model from scripts/gen-bulguksa-court.mjs. Pagoda heights 10.29 and 10.75 m. Other dimensions, placement, ornament and lighting estimated. Shape references: NRICH Dabotap assembly https://portal.nrich.go.kr/kor/threedDabotab.do?menuIdx=748 and AKS https://encykorea.aks.ac.kr/Article/E0024943. No third-party geometry or images embedded."
 }

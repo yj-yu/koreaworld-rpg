@@ -12,8 +12,9 @@ const laneSpan = (e, s, L = laneLeft(e, s), right) => {
   if (e.ys && !e.kr) return -e.w * 0.5;
   if (e.sh) return 0; // 한 차도에 겹쳐 그려진 반대 방향 일방 선(hd-traffic.js sharedRoads): 선 오른쪽만 쓴다
   if (!e.sep && !e.ow) return L < 0 ? -L : ((right ?? laneRight(e, s)) - L) * 0.5;
-  if (s >= 0 && e.forkStart) L = Mmin(L, s * e.forkStart);
-  if (s >= 0 && e.forkEnd) L = Mmin(L, (e.L - s) * e.forkEnd);
+  // 두 길이 갈라지는 쐐기를 반씩 쓰되 나가는 쪽은 50 cm, 정지선 쪽은 30 cm쯤을 비운다(추정): 돌아 나오는 차의 모서리가 맞은편 정지선에 선 차를 스쳤다(왕십리)
+  if (s >= 0 && e.forkStart) L = Mmin(L, Mmax(0, s * e.forkStart - .5));
+  if (s >= 0 && e.forkEnd) L = Mmin(L, (e.L - s) * Mmax(e.forkEnd * .5, e.forkEnd - .02));
   const m = Mmax(-L, -(e.sep || e.w) * 0.5);
   // 정밀도로지도 1차로가 두 일방 지도선 가운데보다 왼쪽이면(맞은편도 조사 차로를 따를 때, hd-traffic.js medians) 그 차로까지 쓴다(연석 안에서).
   return s >= 0 && e.hd?.lm && e.sep ? Mmax(-L, 1 - e.sep, Mmin(m, e.hd.ln.at(s, 0) - 1.6)) : m;
@@ -102,7 +103,13 @@ export const laneOffset = (e, lane, wid = 1.9, s = -1) => {
   // Reuse this cross section only within the sample. Curbs can change as tiles load.
   const left = laneLeft(e, s), right = laneRight(e, s);
   const a = laneSpan(e, s, left, right);
-  const b = s < 0 ? right : Mmin(laneRight(e, Mmax(0, s - 5)), right, laneRight(e, s + 5));
+  // The centre sample already includes the one-way and slip limits.
+  // Only the kerb varies over these 10 m unless the approach tapers.
+  let b = right;
+  if (s >= 0) {
+    if (e.taperEnd && !e.forkEnd) b = Mmin(laneRight(e, Mmax(0, s - 5)), right, laneRight(e, s + 5));
+    else if (e.crA) b = Mmin(curbAt(e.crA, e, Mmax(0, s - 5)), right, curbAt(e.crA, e, s + 5));
+  }
   const n0 = laneCount(e);
   // 차도가 좁아지는 곳은 차로 수를 줄여(바깥 차로가 안쪽으로 합류) 나란히 겹치지 않는다.
   const n = s >= 0 && n0 > 1 ? Mmax(1, Mmin(n0, Mfloor((b - a) / 3))) : n0;

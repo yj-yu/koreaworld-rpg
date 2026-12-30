@@ -29,8 +29,23 @@ return fract(p.x*p.y);\
 float trN(vec2 p){\
 vec2 i=floor(p),f=fract(p);\
 f*=f*(3.-2.*f);\
-return mix(mix(trH(i),trH(i+vec2(1.,0.)),f.x),mix(trH(i+vec2(0.,1.)),trH(i+vec2(1.)),f.x),f.y);\
+vec4 c=fract(fract(vec4(i,i+1.)/1024.)*vec4(130150.4,319180.8,130150.4,319180.8)),a=c.xzxz,b=c.yyww,d=a*(a+34.23)+b*(b+34.23);\
+a=fract((a+d)*(b+d));\
+vec2 m=mix(a.xz,a.yw,f.x);\
+return mix(m.x,m.y,f.y);\
 }\
+// Granite joints need an irregular field. A short repeat in either direction
+// shows up as stripes in the derivative, especially on a sunlit slope.
+float ridgeHash(vec2 cell){
+  vec3 q=fract(mod(cell.xyx,1024.)*vec3(.1031,.1030,.0973));
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float ridgeNoise(vec2 p){
+  vec2 i=floor(p),f=fract(p);
+  f*=f*(3.-2.*f);
+  return mix(mix(ridgeHash(i),ridgeHash(i+vec2(1.,0.)),f.x),mix(ridgeHash(i+vec2(0.,1.)),ridgeHash(i+vec2(1.)),f.x),f.y);
+}
 float trF(vec2 p){\
 return .55*trN(p)+.3*trN(p*2.13+7.1)+.15*trN(p*4.47+19.3);\
 }\
@@ -133,7 +148,9 @@ float ageLine(float d,float w,float f){return (1.-S(.5*w,.5*w+f,abs(d)))*min(1.,
 // Seen along the street the joints that run with it stay drawn for 15 to 20 m, because a pixel there is narrow across them: each direction
 // is filtered with its own pixel size, and the tone of single blocks fades only once a pixel is wider than a block. The dark line is the
 // joint with the chamfered edges on both sides, 7 mm (brick) to 10 mm (block and stone): an estimate by eye (추정), as is the pixel share .75.
-vec2 pavers(vec2 p,float kind,vec2 f){
+vec2 pavers(vec2 p,float kind,vec2 f,out vec4 profile){
+  vec2 edge,side;
+  float batch;
   float joint,tone,lot=1.;
   vec2 size=vec2(.15),g=.75*f;
   if(kind<.5){
@@ -143,16 +160,22 @@ vec2 pavers(vec2 p,float kind,vec2 f){
     if(k<1.5){l.x+=k;c.x-=k;}
     else{span=span.yx;if(k<2.5){l.y+=1.;c.y-=1.;}}
     vec2 d=min(l,span-l)*.1;
+    side=sign(2.*l-span);
     joint=max(ageLine(d.x,.007,g.x),ageLine(d.y,.007,g.y));
+    edge=d;
     float h=trH(mod(c,512.)+3.);
+    batch=h;
     tone=h<.2?.76:h<.36?1.13:.96+.08*fract(h*9.);
   }else{
     size=kind<1.5?vec2(.3):vec2(.3,.6);
     vec2 q=p/size;
     if(kind>1.5)q.y+=.5*mod(floor(q.x),2.);
     vec2 c=floor(q),l=(q-c)*size,d=min(l,size-l);
+    side=sign(2.*l-size);
     joint=max(ageLine(d.x,.010,g.x),ageLine(d.y,.010,g.y));
+    edge=d;
     float h=trH(mod(c,512.)+7.);
+    batch=h;
     tone=kind<1.5?.92+.16*h:(h<.13?.84:.95+.11*fract(h*7.));
     // Some joints are packed with dirt and others washed out. One stone in thirty is new, one in forty has lost a corner.
     float other=trH(mod(c,512.)+71.);
@@ -163,8 +186,23 @@ vec2 pavers(vec2 p,float kind,vec2 f){
     // street, with edges that follow the blocks. Seen from far these zones remain when single blocks no longer show. 12 % range is an estimate (추정).
     lot=.94+.12*trN(mod(c,512.)*size*vec2(.31,.11)+kind*17.);
   }
+  // At eye level, broad chamfers roll down to the narrow joint. Fade
+  // across each edge separately when looking along a row at a low angle.
+  profile=vec4(0.);
+  if(uTrace>.5&&min(f.x,f.y)<.023){
+    vec2 visible=1.-smoothstep(vec2(.004),vec2(.023),f);
+    float w=kind<.5?.009:.014;
+    vec2 lip=1.-smoothstep(vec2(.002),w+.5*g,edge);
+    vec2 fall=side*visible*lip*(1.-lip);
+    lip*=visible;
+    profile=vec4(max(lip.x,lip.y),(batch-.5)*(1.-S(.012,.044,max(f.x,f.y))),fall);
+  }
   vec2 n=f/size;
   return vec2(mix(tone,.99,S(.35,1.5,max(n.x,n.y)))*lot,joint);
+}
+vec2 pavers(vec2 p,float kind,vec2 f){
+  vec4 ignored;
+  return pavers(p,kind,f,ignored);
 }
 /* /road age */
 /* sea */
@@ -172,7 +210,7 @@ vec2 pavers(vec2 p,float kind,vec2 f){
 // uSea[2]: colour of deep water, slope of a sandy bed. uSea[3]: how fast each colour fades with depth, milkiness of the shallows.
 // uSea[0].w below 0: no sea here, the map is one of ice (lake-ice.js).
 // uSea[4]: level of the tide from 0 (lowest) to 1 (highest water), its range in metres, nothing, on.
-uniform sampler2D tSea;uniform vec4 uSea[5];
+uniform sampler2D tSea;uniform vec4 uSea[6];
 // Metres to the shore (land is negative), surge, share of sand on the nearest shore, share of open sea.
 vec4 seaAt(vec2 w){
   vec2 a=(w-uSea[0].xy)*uSea[0].z,b=(w-uSea[1].xy)*uSea[1].z,e=abs(a-255.5),g=abs(b-127.5),o=vec2(0.);
@@ -190,10 +228,16 @@ vec4 flatAt(vec2 w){
   vec4 t=textureGrad(tSea,(a+vec2(256.5,512.5))/vec2(512.,768.),vec2(0.),vec2(0.));
   return vec4(t.xyz,t.w*near);
 }
+// The four random numbers round a place, as trN works them out.
+vec4 trH4(vec2 i){
+  vec4 c=fract(fract(vec4(i,i+1.)/1024.)*vec4(130150.4,319180.8,130150.4,319180.8)),a=c.xzxz,b=c.yyww,d=a*(a+34.23)+b*(b+34.23);
+  return fract((a+d)*(b+d));
+}
 // trN with its slope: height, then change per unit of p.
 vec3 seaN(vec2 p){
   vec2 i=floor(p),f=p-i,u=f*f*(3.-2.*f),d=6.*f*(1.-f);
-  float a=trH(i),b=trH(i+vec2(1.,0.))-a,c=trH(i+vec2(0.,1.))-a,k=trH(i+vec2(1.))-a-b-c;
+  vec4 h=trH4(i);
+  float a=h.x,b=h.y-a,c=h.z-a,k=h.w-a-b-c;
   return vec3(a+b*u.x+c*u.y+k*u.x*u.y,d*vec2(b+k*u.y,c+k*u.x));
 }
 // Wind sea with sharp crests: slope in xy, height 0 to 1 in z. The scales have no common period.
@@ -206,8 +250,9 @@ vec3 seaCrest(vec2 l,vec2 f,vec2 go){
 vec2 seaSwell(vec2 l,vec2 k,float speed){vec2 q=k*7.6699039e-4;float a=dot(l,q)+uTime*speed;return q*cos(a);}
 /* /sea */
 /* paddy */
-// The year of the rice paddies outside Seoul. The rules and the meaning of the uniforms are in public/countryside/paddy (blocks.js, uniforms.js).
-uniform highp vec4 uPad[2];uniform highp uvec4 uPadMap[18];uniform highp uvec4 uPadLook[14];
+// The year of the rice paddies and dry fields outside Seoul. The rules and the meaning of the uniforms are in public/countryside/paddy (blocks.js, uniforms.js)
+// and public/countryside/dryfield (blocks.js, palette.js).
+uniform highp vec4 uPad[14];uniform highp uvec4 uPadMap[18];uniform highp uvec4 uPadLook[14];
 // hash() of public/nature/kit.js, its first three bits or the whole of it
 highp uint padHash(highp ivec3 p){
   highp uvec3 q=uvec3(p)*uvec3(73856093u,19349663u,83492791u);
@@ -217,28 +262,44 @@ highp uint padHash(highp ivec3 p){
   return h^(h>>15u);
 }
 vec4 padBytes(highp uint w){return vec4(uvec4(w,w>>8u,w>>16u,w>>24u)&255u)/255.;}
-// Look of the paddy at l (metres from uR01O), -1 without one. uv: along and across its rows, edge: metres to the nearest dike or track.
-int padAt(vec2 l,float px,out vec2 uv,out float edge){
+// Look of the paddy at l (metres from uR01O), from 28 on that of a dry field, -1 without one. level: height of the normal. uv: along and across its rows, edge: metres to the nearest dike or track.
+int padAt(vec2 l,float px,float level,out vec2 uv,out float edge){
   highp ivec2 b=ivec2(floor((l+uR01O.xz)/240.)),c=b-ivec2(uPad[0].xy);
   highp uint code=0u;
   if(min(c.x,c.y)>=0&&max(c.x,c.y)<12){int n=c.y*12+c.x;code=(uPadMap[n>>3][(n>>1)&3]>>uint(16*(n&1)))&65535u;}
   int crop=int(code>>14u),draw=int((code>>11u)&7u);
   float turn=float(code&2047u)*.0030679616;
+  int first=int((code>>9u)&15u)-1,set=int((code>>13u)&1u);
+  bool dry=crop==0;
   uv=vec2(0.);edge=0.;
   if(code==0u){
-    if(uPad[0].w<.5||float(padHash(ivec3(b,61)))*2.3283064e-10>uPad[1].x)return -1;
+    float r=float(padHash(ivec3(b,61)))*2.3283064e-10;
+    if(uPad[0].w<.5)return -1;
+    // no water stands on a slope, and some of the level land that is no paddy is dry fields
+    dry=level<.985||r>uPad[1].x;
+    if(dry&&(uPad[1].w<=0.||level>=.985&&r-uPad[1].x>(1.-uPad[1].x)*fract(uPad[1].w)))return -1;
+    set=int(uPad[1].w);
+    first=int(float(padHash(ivec3(b.x>>1,b.y>>1,65))>>8u)*7.1525574e-7);
     float q=float(padHash(ivec3(b.x>>1,b.y>>1,62)))*2.3283064e-10;
     crop=q<uPad[1].y?2:q<uPad[1].y+uPad[1].z?3:1;
     draw=int(padHash(ivec3(b,63))>>29u);
     turn=mod(float(b.x>>2)*73.+float(b.y>>2)*151.,180.)*.0174532925;
+  }else if(dry){
+    if(code<512u)return -1;
+    turn=float(code&511u)*.0061359232;
   }
-  if(crop==0)return -1;
   vec2 d=l+(uR01O.xz-(vec2(b)+.5)*240.);
   float k=cos(turn),s=sin(turn);
   uv=vec2(k*d.x-s*d.y,s*d.x+k*d.y);
-  vec2 at=(uv+vec2(200.,162.))/vec2(100.,30.),id=floor(at),m=(at-id)*vec2(100.,30.);
-  m=min(m,vec2(100.,30.)-m);
+  vec2 at=(uv+vec2(200.,162.))/vec2(100.,30.),size=vec2(dry?50.:100.,30.);
+  if(dry)at.x*=2.;
+  vec2 id=floor(at),m=(at-id)*size;
+  m=min(m,size-m);
   edge=min(min(m.x,m.y),115.5-max(abs(d.x),abs(d.y)));
+  if(dry){
+    int h=px>24.?0:int(padHash(ivec3(b,72+int(id.y)*8+int(id.x)))>>29u);
+    return 28+set*12+(first+((h*h)>>2))%12;
+  }
   // Where a pixel holds a whole paddy only the mean of the crop is left.
   if(px>24.)return crop*9-1;
   return crop*9-9+((draw*9+int(padHash(ivec3(b,72+int(id.y)*8+int(id.x)))>>29u)*7)>>4);

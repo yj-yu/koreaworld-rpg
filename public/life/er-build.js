@@ -18,7 +18,7 @@ export const SOLID = [
   [-2.3, 3.75, -.42, 4.35], [-2.3, 5.05, -.42, 5.65], [-W / 2, 7.1, -5.6, D / 2], [5.85, 6.6, W / 2, D / 2],
 ];
 
-function kit(THREE) {
+export function kit(THREE) {
   const P = [], N = [], C = [], m = new THREE.Matrix4(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), col = new THREE.Color(), e = new THREE.Euler();
   const add = (g, hex, x, y, z, rx = 0, ry = 0, rz = 0) => {
     const q = g.index ? g.toNonIndexed() : g; m.makeRotationFromEuler(e.set(rx, ry, rz)).setPosition(x, y, z); nm.getNormalMatrix(m); col.set(hex);

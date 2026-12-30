@@ -49,9 +49,22 @@ function* doors(model,c){
     };
     const planes=[[2,z-slab,1],[2,z+slab,0],[0,-w,1],[0,w,0],[1,h,1],[1,high,0]];
     const a=new T.Vector3(),b=a.clone(),d=a.clone();
+    // Test only the doorway width first. Most scans are upright or
+    // turned about Y, so this needs just one or two position components.
+    const e=mat.elements;
+    const flat=e[4]===0&&e[3]===0&&e[7]===0&&e[11]===0&&e[15]===1;
     for(let k=0;k<idx.count;k+=3){
       if(k%3072===0)yield;
       const A=idx.getX(k),B=idx.getX(k+1),C=idx.getX(k+2);
+      if(flat){
+        let ax=e[0]*p.getX(A),bx=e[0]*p.getX(B),cx=e[0]*p.getX(C);
+        if(e[8]!==0){
+          ax+=e[8]*p.getZ(A);
+          bx+=e[8]*p.getZ(B);
+          cx+=e[8]*p.getZ(C);
+        }
+        if(Math.min(ax,bx,cx)+e[12]>=w||Math.max(ax,bx,cx)+e[12]<=-w)continue;
+      }
       a.fromBufferAttribute(p,A).applyMatrix4(mat);
       b.fromBufferAttribute(p,B).applyMatrix4(mat);
       d.fromBufferAttribute(p,C).applyMatrix4(mat);

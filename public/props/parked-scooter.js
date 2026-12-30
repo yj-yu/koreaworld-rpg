@@ -12,7 +12,37 @@ export const scooterStub = T => new T.BoxGeometry(.001, .001, .001);
 const PAINTED = [['color_vertex', tint('step(.985, min(color.r, min(color.g, color.b)))')]];
 export const scooterPaint = mat => patch(mat, 'parked-scooter', '', PAINTED);
 // 잎 색(초록이 빨강과 파랑보다 뚜렷이 큰 면)은 도장처럼 번쩍이지 않는다: 낮은 겨울 해에 잎이 하얗게 떴다(화분대 관목, ped-streets.js)
-const MATT = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vColor.g > vColor.r * 1.1 && vColor.g > vColor.b * 2.) roughnessFactor = 1.;')
+// A pair of overlapping sprays, in metres in the prop's own frame.
+// Alternate projections cover the tops and the vertical faces of a hedge.
+const SPRIG = `
+float streetSprig(vec2 p, float px) {
+  vec3 q=fract(floor(p).xyx*vec3(.1031,.1030,.0973));
+  q+=dot(q,q.yzx+33.33);
+  vec3 r=fract((q.xxy+q.yzz)*q.zyx);
+  vec2 f=fract(p)-.5+(r.xy-.5)*.29;
+  vec2 axis=r.zy-.5;
+  axis*=inversesqrt(max(dot(axis,axis),.0001));
+  vec2 uv=vec2(dot(f,axis),dot(f,vec2(-axis.y,axis.x)));
+  vec2 bladeUV=uv*vec2(2.72,4.36);
+  float shape=dot(bladeUV,bladeUV);
+  float blade=1.-smoothstep(.78-px,1.+px,shape);
+  return blade*(.48+.76*r.x+uv.x+.18*smoothstep(-px,px,uv.y));
+}
+`;
+const MATT = sh => { sh.fragmentShader = SPRIG + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+float leafPx=clamp(max(length(dFdx(vWearP.xyz)),length(dFdy(vWearP.xyz)))*20.,.015,.85);
+if (vColor.g > vColor.r * 1.1 && vColor.g > vColor.b * 2.) {
+  roughnessFactor=1.;
+  if (length(vWearN)>.55 && dot(vViewPosition,vViewPosition)<400.) {
+    vec3 p=vWearP.xyz;
+    float px=leafPx;
+    float rear=streetSprig((p.xz+vec2(.61,-.83)*p.y)*23.8,px);
+    float front=streetSprig((p.xy+vec2(-.71,.53)*p.z)*19.3+2.4,px);
+    float gain=.58+.74*rear+.92*front;
+    float fade=max(smoothstep(.17,.56,px),smoothstep(12.,20.,length(vViewPosition)));
+    diffuseColor.rgb*=mix(gain,1.,fade);
+  }
+}`)
   // 법선 길이 1/4 = 광낸 금속(prop-wear.js soften: 낡은 자국도 없다). 건물 앞 조형물의 스테인리스와 청동(building-art.js)
   .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nfloat bright = 1. - smoothstep(.26, .3, length(vWearN));\nroughnessFactor = mix(roughnessFactor, .24, bright);\nmetalnessFactor = mix(metalnessFactor, .92, bright);')
   // 둘레가 비친다: 위는 하늘, 지평선 둘레는 어두운 건물, 아래는 땅. 환경 맵은 어두워서 스테인리스가 검게 보였다

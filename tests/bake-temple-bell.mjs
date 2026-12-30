@@ -34,6 +34,9 @@ const quiet = [], log = m => quiet.push(m);
   const enNo = JSON.parse(en0); delete enNo['무량사'];
   const r2 = await bakeTempleBell({ check: true, log, enText: JSON.stringify(enNo, null, 2) + '\n' });
   assert.deepEqual(r2.add, [['무량사', 'Muryangsa']], 'English short name taken from the full-name translation');
+  // Git on Windows hands the same file over with CR LF: the build stopped there as soon as a new temple needed an English name
+  const r3 = await bakeTempleBell({ check: true, log, enText: (JSON.stringify(enNo, null, 2) + '\n').replaceAll('\n', '\r\n') });
+  assert.deepEqual(r3.add, r2.add, 'the same with Windows line endings');
   const short = r2.add[0];
   assert.equal(rd('public/journey/bell-core.js'), core0, 'check mode writes nothing'); assert.equal(rd('public/i18n/en.json'), en0);
   console.log(`[PASS] 2. new hero temples are found (+2), English names come only from an existing full-name translation (${short[0]} ${short[1]}), check mode writes nothing`);

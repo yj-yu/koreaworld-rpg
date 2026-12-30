@@ -1,0 +1,19 @@
+{
+  "id": "goyang-y-city-106",
+  "kind": "landmark",
+  "name": "Residential tower 106 in Baekseok, Goyang",
+  "files": [
+    "models/heroes/goyang-y-city-106.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.7926364,
+    37.6427686
+  ],
+  "notes": "Original model and night lighting from scripts/gen-regional-highrises.mjs. Plan based on OpenStreetMap contributors (ODbL). Estimated entrance, facade, roof details and lights. Survey and height sources in audit/regional-landmarks/ilsan-ochang.md."
+}

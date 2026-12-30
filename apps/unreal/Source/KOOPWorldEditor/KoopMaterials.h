@@ -113,8 +113,8 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "float4 seed = float4(h >> 8)*(1./16777216.);\n"
             "if (seed.w>=Fall.x) return -rest;\n"
             "float scale = float((h.w ^ h.x) & 65535u)/65535.;\n"
-            "float width = outer ? (flakes ? 160. : 96.) : (flakes ? 32. : 28.);\n"
-            "float height = outer ? (flakes ? 68. : 54.) : 20.;\n"
+            "float width = outer ? (flakes ? 160.f : 96.f) : (flakes ? 32.f : 28.f);\n"
+            "float height = outer ? (flakes ? 68.f : 54.f) : 20.f;\n"
             "float3 phase = seed.xyz + (outer ? FarPhase : NearPhase);\n"
             "float speed = flakes ? 3.4+1.2*scale : 6.5+3.6*scale;\n"
             "phase.z -= round(speed*1024./height)*Breeze.z;\n"
@@ -284,8 +284,8 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
     if (Style==TEXT("railpane"))
     {
         auto* Grazing=Node<UMaterialExpressionFresnel>(M,-860,180);
-        Grazing->ConstExponent=3.f;
-        Grazing->ConstBaseReflectFraction=0.f;
+        Grazing->Exponent=3.f;
+        Grazing->BaseReflectFraction=0.f;
         auto* Weight=Node<UMaterialExpressionMultiply>(M,-520,180);
         Weight->A.Connect(0,Grazing);
         Weight->ConstB=.34f;
@@ -402,7 +402,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         "    float4 field=float4(v>>8)*(1./16777216.);\n"
         "    float2 uvn=smoothstep(0.,1.,frac(q));\n"
         "    float2 pair=lerp(field.xz,field.yw,uvn.x);\n"
-        "    float weight=octave==0?.52:(octave==1?.31:.17);\n"
+        "    float weight=octave==0?.52f:(octave==1?.31f:.17f);\n"
         "    mottling+=(lerp(pair.x,pair.y,uvn.y)-.5)*filter*weight;\n"
         "}\n");
     const FString Drops = TEXT(
@@ -471,7 +471,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Data->Roughness.Connect(0,Finish);
         auto* Shine=Custom(TEXT("Portrait reflection"), TEXT(
             "float kind=round(RoadTag.y);\n"
-            "return kind==1.0?.34:(kind==3.0||kind==8.0?.59:(kind==7.0?.26:.44));"),380);
+            "return kind==1.0?.34f:(kind==3.0||kind==8.0?.59f:(kind==7.0?.26f:.44f));"),380);
         Shine->OutputType=CMOT_Float1;
         Data->Specular.Connect(0,Shine);
         auto* Inlay=Custom(TEXT("Portrait jewellery"), TEXT(
@@ -525,7 +525,9 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             " fmod(ij.y-10.-service,12.+service)<.5;\n"
             "// metres along the wall and up, from the camera-relative position, exact at any distance from the origin\n"
             "float3 side=normalize(float3(-n.y,n.x,0.)+float3(.00001,0.,0.));\n"
-            "float2 dx=float2(dot(ddx(Eye),side),ddx(Eye).z)*.01; float2 dy=float2(dot(ddy(Eye),side),ddy(Eye).z)*.01;\n"
+            "// Lumen captures cards of Nanite meshes in a compute pass where the engine defines ddx(x) as 0, so keep it whole\n"
+            "float3 ex=ddx(Eye); float3 ey=ddy(Eye);\n"
+            "float2 dx=float2(dot(ex,side),ex.z)*.01; float2 dy=float2(dot(ey,side),ey.z)*.01;\n"
             "float2 per=(dx*ddx(q)+dy*ddy(q))/max(dx*dx+dy*dy,.0000000001);\n"
             "float2 turn=2.*step(0.,per)-1.; per=clamp(abs(per),.05,3.);\n"
             "float2 px=max(abs(dx)+abs(dy),.0001);\n"
@@ -558,7 +560,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "// blinds: more often in offices, let down to a different height in every bay\n"
             "float cloth=frac(seed.w*7.31+rnd*3.7); float y=saturate((f.y-lo.y)/(hi.y-lo.y));\n"
             "float drop=lerp(.86,.25,frac(cloth*1.67)); float fold=max(.004,px.y*per.y/(hi.y-lo.y));\n"
-            "float blind=step(cloth,kind==7?.30:office?.61:.34)*smoothstep(drop-fold,drop+fold,y)*(retail?0.:1.);\n"
+            "float blind=step(cloth,kind==7?.30f:office?.61f:.34f)*smoothstep(drop-fold,drop+fold,y)*(retail?0.:1.);\n"
             "float head=(1.-smoothstep(.02,.34,(hi.y-f.y)/per.y))*step(.002,depth);\n"
             "float open=1.-smoothstep(.06,.24,max(pixel.x,pixel.y));\n");
         const FString Dark = TEXT(
@@ -574,7 +576,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             " *(span.x<=end&&!ground&&!ceiling?.80:1.)*pool+2.*bulb;\n");
         // Surfaces in the opening and on the wall itself.
         const FString Coat = TEXT(
-            "float finish=skin==0?.5:skin==1?.72:skin==2?.42:(kind==4?.90:.79);\n"
+            "float finish=skin==0?.5f:skin==1?.72f:skin==2?.42f:(kind==4?.90f:.79f);\n"
             "float3 tone=!sashes?(seed.z<.3?float3(.36,.37,.38):float3(.05,.053,.058)):\n"
             " (kind==2||kind==6)?(seed.z<.25?float3(.70,.69,.66):seed.z<.6?float3(.36,.37,.38):float3(.05,.053,.058)):\n"
             " seed.z<.5?float3(.70,.69,.66):seed.z<.68?float3(.36,.37,.38):seed.z<.9?float3(.105,.068,.045):float3(.05,.053,.058);\n"
@@ -583,7 +585,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "float2 fit=max(1.,round(1./(per*unit))); float2 m=frac(q)*fit; float row=floor(m.y);\n"
             "if(kind==4) m.x+=.5*fmod(row,2.);\n"
             "float2 pace=max(pixel*fit,.0001); float2 seam=min(frac(m),1.-frac(m));\n"
-            "float gap=kind==4?.010:skin==0?.004:.007; float2 thin=.5*gap/unit;\n"
+            "float gap=kind==4?.010f:skin==0?.004f:.007f; float2 thin=.5*gap/unit;\n"
             "float2 line2=saturate((thin-seam)/pace+.5)*min(1.,2.*thin/pace);\n"
             "bool plain=skin==3&&kind!=4; float joint=plain||kind>=7?0.:max(line2.x,line2.y);\n"
             "uint2 id=uint2(int2(floor(m.x)+ij.x*(int)fit.x,(int)row+ij.y*(int)fit.y)); uint v=(id.x*19349663u)^(id.y*83492791u)^key;\n"
@@ -592,7 +594,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         // Fade joints and fine grain independently.
         auto* Skin=Custom(TEXT("Facade"), Grid + Room + Coat + TEXT(
             "float3 body=kind==7?float3(.10,.115,.125):Tint*(plain||kind==8?.93:1.);\n"
-            "body*=1.+(plain?0.:1.)*grain*(kind==4?.30:skin==1?.13:skin==2?.05:.10);\n"
+            "body*=1.+(plain?0.:1.)*grain*(kind==4?.30f:skin==1?.13f:skin==2?.05f:.10f);\n"
             "body=lerp(body,kind==4?float3(.24,.22,.20):body*(skin==2?.45:.66),joint*(kind==4?.62:.8));\n"
             "// a slab line at every floor, a darker foot below the sill where rain runs off, light on the sill edge\n"
             "float below=(lo.y-at.y)/per.y; float beside=saturate(min(at.x-lo.x,hi.x-at.x)/per.x/px.x+.5);\n"
@@ -920,14 +922,23 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Film->OutputType=CMOT_Float4;
         Data->Normal.Connect(0,Half(Film,false,530));
         Data->Roughness.Connect(0,Half(Film,true,180));
-        // With physical lamps, the asphalt reflects the source instead
-        // of emitting a second row of regularly spaced orange pools.
-        auto* Pools=Custom(TEXT("Street light pools"), TEXT(
+        // A lamp lights whatever lies on the road. Arrows, crossings and junction fill are faces of
+        // their own whose tag is not a lane width, and stayed black on a glowing carriageway. A
+        // marking takes an average pool. Plain paving, which has no lane to say how wide the road
+        // is, takes the dim end of one. Paint returns more of that light than the asphalt beside
+        // it, up to four times, and dry bare asphalt glows as it did.
+        auto* Pools = Custom(TEXT("Street light pools"), TEXT(
             "if(HighDetail>.5) return 0.;\n"
-            "float s=sin(Ribbon.y*.9)*.5+.5;return float3(1.,.59,.25)*NightAmount*"
-            "(.018+.10*s*s)*smoothstep(400.,1100.,RoadTag.x);"), -310);
+            "bool lane=RoadTag.x>9.5; bool plain=abs(RoadTag.x)<.5;\n"
+            "float s=lane?sin(Ribbon.y*.9)*.5+.5:.61f;\n"
+            "float reach=lane?smoothstep(400.,1100.,RoadTag.x):(plain?.3f:.7f);\n"
+            "float3 weight=float3(.2126,.7152,.0722);\n"
+            "float tone=clamp(dot(Paint,weight)/max(dot(Tint*.85,weight),.02),1.,4.);\n"
+            "return float3(1.,.59,.25)*NightAmount*(.018+.10*s*s)*reach*tone;"), -310);
+        // Cinematic roads reflect the physical light instead of adding a second pool.
         Input(Pools,TEXT("HighDetail"),RoadDetail);
-        Data->EmissiveColor.Connect(0,Pools);
+        Input(Pools,TEXT("Paint"),Markings);
+        Data->EmissiveColor.Connect(0, Pools);
     }
     else if (Style == TEXT("terrain"))
     {

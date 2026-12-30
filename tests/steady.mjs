@@ -18,6 +18,7 @@ const said = [], real = console.error; console.error = (...a) => said.push(a[0])
   for (let i = 0; i < 60; i++) part('broken', broken, .1);
   assert.ok(back > 25, 'a repaired part runs on every frame again, ran ' + back);
   assert.equal(piece('sum', (a, b) => a + b, 1, 2), 3);
+  assert.deepEqual(piece('all', (...a) => a, 1, 2, 3, 4), [1, 2, 3, 4], 'every value of the call arrives');
   throwFaults(true);
   assert.throws(() => part('broken', { update() { throw Error('seen by the test'); } }), /seen by the test/);
   throwFaults(false);

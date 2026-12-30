@@ -2,7 +2,7 @@
 // 교량 야간 경관 라인 조명(1 call, 주간 숨김) + 수면 교량 조명 반사 띠,노을 윤슬 강화(셰이더, 0 call)
 // [SENTINEL-10] public/data/han-river.json 지형 접합 프로파일 스윕, [Push8] 27개 교량 고유 공학 구조(주탑,아치,트러스,복층,분수,차선)
 import * as THREE from './three-ns.js';
-import { bridgeSurfaceAt, setHanBridgePacked, HAN_RIVER_URL } from './han-geo.js';
+import { setHanBridgePacked, HAN_RIVER_URL } from './han-geo.js';
 
 // 스파인,교량 27개 원천 좌표,지형 접합 packed 프로파일은 public/data/han-river.json (scripts/build-han-bridges.mjs 생성,
 // 원천은 노드 전용 src/han-bridges-src.js), main.js가 매니페스트와 병렬로 받아 setHanRiverData()로 주입
@@ -40,10 +40,7 @@ export function fountainOn(now, hour, wet) {
   return 0;
 }
 
-export function deckHeightAt(x, z, curY = Infinity, maxStep = 2.8) {
-  return bridgeSurfaceAt(x,z,1,curY+maxStep) ?? -Infinity;
-
-}
+export { deckHeightAt } from './han-geo.js';
 
 // [JS-DIET 호환] main.js가 world-static.json의 교량 이름을 넘기지만, Push8 구현은 HAN_BRIDGES 이름을 직접 사용하므로 무시한다.
 export function setHanBridgeNames() {}

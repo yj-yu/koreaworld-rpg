@@ -1,7 +1,7 @@
 // 공용 간판 글리프 아틀라스 (모든 청크,모든 간판이 텍스처 1장 + 재질 1개를 공유)
 // - 청크마다 간판 캔버스(3072x1152 RGBA, 14MB)를 굽던 방식을 대체합니다.
 // - 글자 1개 = 64x64 R8 칸 1개. 처음 보는 글자만 그려서 넣고, 같은 글자는 서울 전역에서 재사용합니다.
-// - 4096x1024 R8(4MB)로 시작해 글자 256개가 늘 때마다 1MB씩 키웁니다(서울 상가 상호 전체 약 2,040자와 글꼴 4종의 글자 710개).
+// - 4096x1024 R8(4MB)로 시작해 글자 256개가 늘 때마다 1MB씩 키웁니다. 글꼴이 14종이므로 signs.js의 FACE_ROOM이 글자 수를 묶습니다.
 // - 칸 0 중심의 흰색으로 판넬과 레일도 같은 재질로 그립니다(청크당 Draw Call 1).
 import * as THREE from './three-ns.js';
 import { DataTexture, RedFormat, UnsignedByteType, LinearMipmapLinearFilter } from 'three';
@@ -11,11 +11,14 @@ const INK = 50;
 const COLS = 64, W = COLS * GLYPH_CELL, MAX_ROWS = 64, SLICE = 8, STRIP = 16;
 const FONT_FAM = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
-// Extra faces of the shop signs, `look.faces.files` in public/data/sign-brands.json. A letter of face n has the key '\x01'..'\x07' + letter.
+// Extra faces of the shop signs, `look.faces.files` in public/data/sign-brands.json. A letter of face n has the key '\x01'..'\x0f' + letter.
 export const loadSignFaces = (files, assetUrl) => Promise.all((globalThis.FontFace ? files || [] : []).map((f, i) =>
   new FontFace('sg' + (i + 1), `url(${assetUrl(`data/sign-fonts/${f}.woff2`)})`, { weight: '700' }).load().then(x => document.fonts.add(x)).catch(() => {})));
 
 let atlas = null;
+// Plain letters that face 9 (bold gothic) holds share its cells: one drawing for both, and the same letters on every computer.
+let base = '';
+export const setBaseFace = set => { base = set || ''; };
 
 function makeAtlas() {
   let rows = 16, data = new Uint8Array(W * rows * GLYPH_CELL);
@@ -49,7 +52,7 @@ function makeAtlas() {
   let set = -1;
   // The letter to draw or measure, with its face set on the canvas.
   const use = t => {
-    const f = t.length === 2 && t.charCodeAt(0) < 8 ? t.charCodeAt(0) : 0;
+    const f = t.length === 2 && t.charCodeAt(0) < 32 ? t.charCodeAt(0) : 0;
     if (f !== set) { set = f; g.font = `700 ${INK}px ${f ? `sg${f},` : ''}${FONT_FAM}`; }
     return f ? t[1] : t;
   };
@@ -79,7 +82,7 @@ function makeAtlas() {
       for (let k = 0; k < n; k++) {
         // 글꼴은 save 밖에서 정해야 restore 뒤에도 남는다
         const part = todo[k][2], ink = part === undefined ? use(todo[k][0]) : todo[k][0]; // part: cell of a line drawn over four of them
-        if (part !== undefined) { set = -1; g.font = `700 ${todo[k][3]}px ${FONT_FAM}`; }
+        if (part !== undefined) { set = -1; g.font = `700 ${todo[k][3]}px sg9,${FONT_FAM}`; }
         c.save(); c.beginPath(); c.rect(k * GLYPH_CELL, 0, GLYPH_CELL, GLYPH_CELL); c.clip();
         c.fillText(ink, (part === undefined ? k + .5 : k + 2 - part) * GLYPH_CELL, GLYPH_CELL / 2 + 2);
         c.restore();
@@ -118,6 +121,7 @@ function makeAtlas() {
       if (typeof ch !== 'string' || !ch || /^[\u0000-\u001f\u007f]$/.test(ch)) return 0;
       let s = map.get(ch);
       if (s !== undefined) return s;
+      if (ch.length === 1 && ch !== ' ' && base.includes(ch)) { map.set(ch, s = this.glyph('\t' + ch)); return s; }
       if (next >= rows * COLS) { if (rows >= MAX_ROWS) return 0; grow(); }
       s = next++;
       adv[s] = ch === ' ' ? .3 : draw(ch, s);
@@ -133,7 +137,7 @@ function makeAtlas() {
       const c = ensureCanvas();
       while (next % COLS > COLS - 4) next++;
       if (next + 4 > rows * COLS) { if (rows >= MAX_ROWS) return null; grow(); while (next % COLS > COLS - 4) next++; }
-      set = -1; if (c) c.font = `700 ${INK - 4}px ${FONT_FAM}`;
+      set = -1; if (c) c.font = `700 ${INK - 4}px sg9,${FONT_FAM}`; // sg9: the bold gothic
       const w = c && c.measureText?.(text)?.width || text.length * 24, size = Math.min(INK - 4, (INK - 4) * 244 / w), slot = next;
       for (let k = 0; k < 4; k++, next++) if (c) pend.push([text, next, k, size]);
       map.set(key, e = [slot, w * size / (INK - 4), size]);
@@ -219,7 +223,7 @@ export function getSignAtlas() {
 
 export function disposeSignAtlas() {
   if (atlas) { atlas.dispose(); atlas = null; }
-  if (sharedMat) { sharedMat.dispose(); sharedMat = null; }
+  if (sharedMat) { partsMat?.dispose(); sharedMat.dispose(); sharedMat = partsMat = null; }
 }
 
 let finish;
@@ -227,15 +231,27 @@ export const setSignFinish = data => { finish = data; };
 const SG_VERT = ['#include <common>\nattribute float aSgEm,aSgAge;\nvarying float vSgEm,vSgPh,vSgAge;varying vec2 vSgAt;\nuniform float uSgVScale;', '#include <begin_vertex>\nvSgAt=vec2(dot(position.xz,vec2(normal.z,-normal.x)),position.y);vSgEm=aSgEm;vSgAge=max(aSgAge,0.);vSgPh=fract(sin(dot(floor(position.xz*.25),vec2(12.9898,78.233)))*43758.5453);', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv.y*=uSgVScale;\n#endif'];
 const SG_FRAG = '#include <common>\nvarying float vSgEm,vSgPh,vSgAge;varying vec2 vSgAt;\nuniform float uSgT;';
 
-let sharedMat = null;
+let sharedMat = null, partsMat = null;
 // 서울 전체 간판 공용 재질 (setSignGlow 로 emissiveIntensity만 바꿉니다)
-export function getSignMaterial(em = .08) {
+let glow; // the last value set, also when no sign was there yet
+export const setSignGlow = v => { glow = v; for (const m of [sharedMat, partsMat]) if (m) m.emissiveIntensity = v; };
+// parts: the same material for meshes drawn in parts (sign-view.js). Their shader reads the place of each part, and one material that
+// went back and forth between both kinds would have its shader looked up again at every turn.
+export function getSignMaterial(em = .08, parts = false) {
+  if (parts) {
+    if (partsMat) return partsMat;
+    const plain = getSignMaterial(em), m = partsMat = plain.clone();
+    m.userData = Object.defineProperty({ shared: true }, 'plain', { value: plain }); // not listed: clone() would write it out as text
+    m.alphaToCoverage = plain.alphaToCoverage;
+    for (const k of ['onBeforeCompile', 'customProgramCacheKey', 'onBeforeRender']) m[k] = plain[k];
+    return m;
+  }
   if (sharedMat) return sharedMat;
   const mat = new THREE.MeshStandardMaterial({
     map: getSignAtlas().texture,
     vertexColors: true,
     emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: em,
+    emissiveIntensity: glow ?? em,
     roughness: .5,
     metalness: .15,
     alphaTest: .42,
@@ -266,7 +282,7 @@ export const tickSignTime = r => {
   if (!sharedMat) return;
   const u = sharedMat.userData;
   if (!u.started) {
-    sharedMat.alphaToCoverage = !!r.getContextAttributes()?.antialias;
+    for (const m of [sharedMat, partsMat]) if (m) m.alphaToCoverage = !!r.getContextAttributes()?.antialias;
     u.started = true;
   }
   atlas.upload(r);

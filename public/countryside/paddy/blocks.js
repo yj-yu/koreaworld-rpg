@@ -10,10 +10,10 @@ export const EDGE = 4.5; // metres along the border of a block that stay a grass
 const TURN = 2048;
 const FARMLAND = 11;
 const LEVEL = .035; // as FLAT in farmland-plan.js
-const LONG = 100;
-const WIDE = 30;
-const U0 = -200;
-const V0 = -162; // the first dike across the rows and along them
+export const LONG = 100;
+export const WIDE = 30;
+export const U0 = -200;
+export const V0 = -162; // the first dike across the rows and along them
 
 const share = (i, j, k) => Math.floor(hash(i, j, k) * DRAWS);
 
@@ -69,12 +69,26 @@ export function valleyFloor(env, i, j) {
 
 const reeds = (i, j) => LOOKS.some(([a, b]) => inMarsh((i + .5) * CELL + a, (j + .5) * CELL + b));
 
+// District data can replace a block without moving it. Cache only while
+// that exact layout lives, never the pieces of a field we have left.
+export function blockCache(resolve) {
+  const held = new WeakMap();
+  return (farms, i, j) => {
+    const block = farms?.blocks.get(i + ',' + j);
+    if (!block) return;
+    const entry = held.get(block);
+    if (entry && entry.i === i && entry.j === j) return entry.value;
+    const value = resolve(farms, i, j, block);
+    if (value !== undefined) held.set(block, { i, j, value });
+    return value;
+  };
+}
+
 /**
  * The number of a block, 0 while farmland.js has not laid it out. farms: { blocks, direction } of farmland.js
  * second(county, z) -> { barley, grass }
  */
-export function codeOf(env, farms, i, j, second) {
-  const block = farms.blocks.get(i + ',' + j);
+export function codeOf(env, farms, i, j, second, block = farms.blocks.get(i + ',' + j)) {
   if (!block) return 0;
   const x = (i + .5) * CELL;
   const z = (j + .5) * CELL;

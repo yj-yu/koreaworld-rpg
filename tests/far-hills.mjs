@@ -1,9 +1,16 @@
 // The hills beyond the detailed ground (public/app-ext/far-hills.js): closed surface, triangles, what is drawn, ground under loaded tiles.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { build, createFarHills, Q, R, SIDE } from '../public/app-ext/far-hills.js';
+import { build, calm, createFarHills, Q, R, SIDE } from '../public/app-ext/far-hills.js';
 import { COVER_COL, TERRAIN_TILE_SIZE } from '../src/chunk-format.js';
 
+// a false peak in the elevation goes, a steep real mountain (over 40 degrees on every side) and a long ridge stay
+{
+  const n = 21, hill = f => Float32Array.from({ length: n * n }, (_, k) => f(k % n - 10, Math.floor(k / n) - 10));
+  const horn = calm(hill((i, j) => i === 0 && j === 0 ? 1323 : i === 0 && j === 1 ? 551 : i % 7 ? 40 : -8), n);
+  assert.ok(Math.max(...horn) <= 60, `false peak left: ${Math.max(...horn)}`);
+  for (const f of [(i, j) => Math.max(0, 900 - 110 * Math.hypot(i, j)), i => Math.max(0, 1200 - 150 * Math.abs(i))]) assert.deepEqual(calm(hill(f), n), hill(f));
+}
 const origin = { lat: 37.4784, lon: 126.9516, kx: 88350, kz: 111000 };
 // Ridges of 700 m in the east, flat land in the middle, sea in the west. One made up elevation tile for every request.
 const tile = (x, y) => {

@@ -7,6 +7,9 @@ import { createGlow, rgb } from '../glow.js';
 import { createShow, program, nextOf, clock } from '../when.js';
 import { sound, heard } from '../sound.js';
 
+// Estimated metres in the boat frame. The player's origin is on the floor in front of the seat centre.
+export const FLOOR = .12, BACK = .25;
+const BENCH = .34, CENTRE = .31;
 const STILL = 0, BOATS = 6, PER = 1 + VISITOR, OWN = 1 + BOATS * PER, { sin, cos, PI, hypot, min } = Math, CALM = { cheer: 0, hop: 0, clap: 0, film: .4 }, DOW = ['일', '월', '화', '수', '목', '금', '토'];
 export function create(K) {
   const { G, THREE } = K, at = K.xz(36.576574, 128.761001), light = createShow(), jets = createShow(), fleet = []; let y0 = 0, dock = null, art = null, spray = null, work = -1, mine = null, seen = 0, lap = 0;
@@ -34,7 +37,7 @@ export function create(K) {
       if (a === 'begin') { work = -1; seen = 0; if (S.far < 260) K.say('🌙 월영교 미디어아트가 시작됩니다. 여덟 작품이 다리를 따라 흐릅니다'); } if (a === 'again') { light.row = null; work = -1; } if (a === 'end') work = -1; if (f === 'begin' && S.far < 260) K.say('⛲ 월영교 분수가 물을 뿜습니다'); if (f === 'again') jets.row = null;
       art.points.visible = !!light.row; spray.points.visible = !!jets.row && !light.row; if (light.row) paint(S, near); if (jets.row) { spray.U.uT.value = jets.t; spray.U.uOn.value = min(1, jets.t / 2, (R.JET_SECONDS - jets.t) / 3) * (dark ? .9 : .55); if ((lap -= dt) < 0) { lap = 1.1; sound('slosh', near * .7); } }
       const out = R.boatsOut(day) && !S.wind && !S.wet; if (!dark) S.night.value = 0;
-      fleet.forEach((b, i) => { const n = 1 + i * PER; if (!out || i >= (dark ? BOATS : 3)) return S.R.hide(n, PER); const g = b.go; if ((b.turn -= dt) < 0) { b.turn = 9 + (i * 5) % 7; b.want = Math.atan2(at[0] - g.x, at[1] - g.z) + sin(S.t + i * 2) * 1.9; } if (g.step(dt, b.want, .8, free)) { b.want += 2.2; b.turn = 8; } float(S, n, g, i); b.x = g.x - at[0]; b.z = g.z - at[1]; b.y = b.sink + .04 * sin(S.t + i); b.yaw = g.yaw; poseVisitor(S.R, n + 1, b, S.t, CALM); });
+      fleet.forEach((b, i) => { const n = 1 + i * PER; if (!out || i >= (dark ? BOATS : 3)) return S.R.hide(n, PER); const g = b.go; if ((b.turn -= dt) < 0) { b.turn = 9 + (i * 5) % 7; b.want = Math.atan2(at[0] - g.x, at[1] - g.z) + sin(S.t + i * 2) * 1.9; } if (g.step(dt, b.want, .8, free)) { b.want += 2.2; b.turn = 8; } float(S, n, g, i); b.x = g.x - at[0] - sin(g.yaw) * CENTRE; b.z = g.z - at[1] - cos(g.yaw) * CENTRE; b.y = FLOOR + BENCH + bob(S, i); b.yaw = g.yaw; poseVisitor(S.R, n + 1, b, S.t, CALM); });
       if (mine) float(S, OWN, mine, 9); else if (out && dock) S.R.put(OWN, dock.wx - at[0] + cos(dock.yaw) * 2.1, .02 * sin(S.t), dock.wz - at[1] - sin(dock.yaw) * 2.1, dock.yaw); else S.R.hide(OWN);
     },
     offers(S, offer) {
@@ -45,7 +48,12 @@ export function create(K) {
   });
   /** a point beside the eastern end, 24 m from the line of the bridge */
   function far(u) { const l = R.LONG, [x, z, dx, dz] = R.along(l - 1, -24), k = u - l + 1; return [at[0] + x + dx * k, at[1] + z + dz * k]; }
-  function float(S, b, g, i) { S.R.put(b, g.x - at[0], .03 * sin(S.t * 1.1 + i), g.z - at[1], g.yaw, .02 * sin(S.t * .9 + i), .025 * sin(S.t * .7 + i * 2)); }
+  function bob(S, i) { return .03 * sin(S.t * 1.1 + i); }
+  function float(S, b, g, i) {
+    const pitch = .02 * sin(S.t * .9 + i), roll = .025 * sin(S.t * .7 + i * 2);
+    S.R.put(b, g.x - at[0], bob(S, i), g.z - at[1], g.yaw, pitch, roll);
+    if (b === OWN && S.ride) { const a = S.ride.act.arg; a.pitch = pitch; a.roll = roll; }
+  }
   /** next picture: the colours of the last one become the start, new ones run along the bridge */
   function paint(S, near) {
     const n = min(R.WORKS - 1, Math.floor(light.t / R.WORK)); art.U.uT.value = S.t; art.U.uK.value = min(1, (light.t - n * R.WORK) / 5); if (n === work) return; const first = work < 0; work = n; art.col.set(art.col2); if (first) art.col.fill(0);
@@ -54,10 +62,10 @@ export function create(K) {
   }
   function hire() { S.act(async live => {
     if (!await K.pay(R.PRICE)) return K.say('가진 돈이 모자랍니다'); if (!live()) return; globalThis.__koopSfx?.cue?.('card_pay', .4); const b = mine = Object.assign(R.createBoat(dock.wx + sin(dock.yaw) * 3, dock.wz + cos(dock.yaw) * 3, dock.yaw), { left: R.HIRE }), look = new THREE.Vector3(); let warned = false;
-    const ride = startRide(S, { sit: .34, free: Infinity, leave(o) { mine = null; const [x, z] = far(dock.u + 1.5); o.x = x; o.z = z; S.P.set(x, S.ground(x, z), z); }, place(dt, o) {
+    const ride = startRide(S, { sit: BENCH, gear: { is: 'moonboat' }, arg: { poseRide: fitPassenger(a => S.ride?.act.arg === a) }, free: Infinity, leave(o) { mine = null; const [x, z] = far(dock.u + 1.5); o.x = x; o.z = z; S.P.set(x, S.ground(x, z), z); }, place(dt, o) {
       G().camera.getWorldDirection(look); const k = G().keys, slow = k?.has('KeyS') || k?.has('ArrowDown'); b.left -= dt; if (b.step(dt, Math.atan2(look.x, look.z), slow ? 0 : 1.5, free) === 'bump') { sound('slosh', .5); K.say('물이 얕거나 다리 기둥이 가깝습니다. 다른 쪽을 보세요'); }
-      o.x = b.x - sin(b.yaw) * .25; o.z = b.z - cos(b.yaw) * .25; o.y = y0 + .12 + .03 * sin(S.t * 1.1 + 9); o.yaw = b.yaw; if (b.left < 25 && !warned) { warned = true; K.say('🌙 곧 돌려줄 시간입니다. 배가 나루로 돌아갑니다'); } return b.left > 0; } });
-    if (!ride) { mine = null; return; } K.say(S.once('boat', 40) ? '🌙 배는 바라보는 쪽으로 천천히 갑니다. 다리 아래로도 지나가 보세요' : '🌙 배는 바라보는 쪽으로 갑니다');
+      o.x = b.x - sin(b.yaw) * BACK; o.z = b.z - cos(b.yaw) * BACK; o.y = y0 + FLOOR + bob(S, 9); o.yaw = b.yaw; if (b.left < 25 && !warned) { warned = true; K.say('🌙 곧 돌려줄 시간입니다. 배가 나루로 돌아갑니다'); } return b.left > 0; } });
+    if (!ride) { mine = null; return; } ride.act.off = true; K.say(S.once('boat', 40) ? '🌙 배는 바라보는 쪽으로 천천히 갑니다. 다리 아래로도 지나가 보세요' : '🌙 배는 바라보는 쪽으로 갑니다');
   }); }
   const land = () => { S.ride?.stop(); sound('slosh', .5); };
   function times() { const n = nextOf(R.LIGHT, S.day); if (n) K.say('🌙 다음 미디어아트는 {m}월 {d}일 {w}요일 {t}, 분수는 4월부터 10월까지 12시, 14시, 18시, 20시', { m: n.date.m, d: n.date.d, w: K.L(DOW[n.date.dow]), t: clock(n.row.from) }); }
@@ -65,9 +73,44 @@ export function create(K) {
 }
 /** a moon in its first days: thick in the middle, horns up. size: metres from the middle to a horn */
 const crescent = (size, thick, c = 0xffe08a) => Array.from({ length: 11 }, (_, i) => { const a = (i / 10 - .5) * 3.9, k = Math.cos((i / 10 - .5) * PI) * thick + .006; return [sin(a) * size, -cos(a) * size, 0, k, k, c]; });
-function hull(T, b, i) {
-  T.skin(b, [[0, .3, -1.75, .1, .06, 0xf2efe6], [0, .22, -1.4, .6, .22], [0, .18, 0, .85, .3], [0, .22, 1.4, .6, .22], [0, .3, 1.75, .1, .06]], 10).box(b, 0x8a6a48, 0, .42, -.35, 1.1, .08, .4);
+export function hull(T, b, i) {
+  // Keep the gunwale and floor flat. Split the rings where the surface changes direction.
+  const outer = [0, .34, 0, .85, 1.75], lip = [0, .34, 0, .71, 1.29], bottom = [0, FLOOR, 0, .62, 1.12];
+  T.skin(b, [[0, -.1, 0, 0, 0, 0xf2efe6], [0, FLOOR, 0, .76, 1.54], outer], 12)
+    .skin(b, [[...outer, 0xe4d4b8], lip], 12)
+    .skin(b, [[...lip, 0xb19779], bottom], 12)
+    .skin(b, [[...bottom, 0x765639], [0, FLOOR, 0, 0, 0]], 12);
+  T.box(b, 0x674b34, 0, FLOOR + .13, -.35, .94, .26, .27).box(b, 0x9c744e, 0, FLOOR + BENCH - .04, -.35, 1.1, .08, .4);
   // the moon stands up along the boat, its lower half is the side of the hull
   T.lit = 1; for (const s of [-1, 1]) T.skin(b, crescent(1.75, .17, i % 3 ? 0xffe08a : 0xfff0c8).map(([x, y, , a, k, c]) => [s * .8, y + 1.95, x, a, k, c]), 6, false); T.lit = 0;
 }
-function rider(T, b, i) { const v = visitor(T, b, i * 3 + 1, { winter: false, sit: true }); return { shoulder: v.shoulder, sink: .42, k: (i * .37) % 1, sit: true }; }
+function rider(T, b, i) { const v = visitor(T, b, i * 3 + 1, { winter: false, sit: true, bench: BENCH }); return { shoulder: v.shoulder, k: (i * .37) % 1, sit: true }; }
+
+// A passenger on this low bench can reach the floor even when the underlying idle clip crosses a leg.
+// The seat height is in the avatar's own units. Pitch and roll follow the hull, level for a distant peer.
+export function fitPassenger(active) {
+  return o => {
+    if (!active(o.arg)) return;
+    const { pitch = 0, roll = 0 } = o.arg, c = cos(pitch), s = sin(pitch), a = cos(roll), b = sin(roll);
+    const m = (o.seat?.height || BENCH) / BENCH, size = o.scale;
+    const at = (x, y, z) => {
+      const h = b * x + a * y;
+      return [a * x - b * y, c * h - s * z - FLOOR * m, s * h + c * z + BACK * m];
+    };
+    const weight = o.w; o.w = 1;
+    // A short passenger sits nearer the front of the bench instead of reaching with straight knees.
+    const edge = min(.10 * m, Math.max(0, .54 * m - o.leg));
+    const seat = at(0, (FLOOR + BENCH) * m + .09 * size, edge - CENTRE * m), hips = o.joint('Hips');
+    o.hips(seat[0] - hips[0], seat[1] - hips[1], seat[2] - hips[2], false);
+    // Rotate a flat foot with the hull, pitch then roll in its local frame.
+    const angle = PI / 4 + pitch / 2, x = sin(angle), w = cos(angle), r = sin(roll / 2), u = cos(roll / 2);
+    const shoe = [x * u, w * r, x * r, w * u];
+    for (const side of ['L', 'R']) {
+      const k = side === 'L' ? 1 : -1;
+      const ankle = at(k * .154 * size, FLOOR * m + o.floor + .067 * size, (.63 + k * .04) * o.leg - BACK * m);
+      o.foot(side, ankle, shoe, 1, [k * .12, .82, 1], true);
+      o.hand(side, { at: 'thigh', level: true, off: [-.02, .024, .06], palm: [-.1, -1, 0], fingers: [-.35, -.1, 1], pole: [1, -.6, -.5], hand: 'rest' });
+    }
+    o.w = weight;
+  };
+}

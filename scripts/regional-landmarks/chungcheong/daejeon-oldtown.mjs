@@ -75,7 +75,8 @@ sites['daejeon-korail-towers'] = async () => {
 
 // Former South Chungcheong provincial office, 1932: a long flat front in brown scratch tile, a heavy porch, a U plan, third floor of 1960.
 sites['daejeon-old-chungnam-office'] = async () => {
-  const b = mk(22), tile = '#927a5b', tileD = '#746046', stone = '#aaa495', trim = '#b89d74', glass = '#3a4a50', frame = '#e4e0d4';
+  const { finishOffice } = await import('../../lib/chungnam-entry.mjs');
+  const b = mk(22), d = mk(72), tile = '#b28e5d', tileD = '#886744', stone = '#a5a091', trim = '#c5a574', glass = '#364751', frame = '#d4d1c6';
   const P = [[-46.4, 19.1], [-48, -39], [-36.2, -39.3], [-35, -17.5], [-27.5, -17.2], [-28.2, -10.8], [-35, -10.2], [-34, 5.5], [-11.7, 5.5], [-9.4, 0], [11.9, 0], [11.9, 6.6], [33.3, 6.6], [35.4, -13.2], [27.6, -12.6], [26.1, -42.4], [45.2, -42.6], [46.4, 19.1]], blue = '#a9c3cd';
   const F = 4.15, B = .9, T = B + 3 * F;
   prism(b, inset(P, .15), -5, B, stone);
@@ -83,33 +84,41 @@ sites['daejeon-old-chungnam-office'] = async () => {
   prism(b, P, B + 2 * F, T, tile, { roofHex: '#8fa9b4' });
   // Pale blue metal roof laid over the old flat roof, a step higher over the centre and over the north wing.
   prism(b, inset(P, .45), T, T + .55, blue, { bottom: true }); box(b, -11.8, 11.8, T, 15.7, 6.2, 20.2, tile, { bottom: false }); box(b, -12.9, 12.9, 15.7, 16.2, 5.4, 21.9, '#c3ccd0', { roofHex: '#b4cad3' }); box(b, -10.5, 9.6, T, T + 1.1, .4, 5.6, '#9db9c5', { bottom: false }); prism(b, [[26.6, -41.9], [44.8, -42.1], [45.4, -13.5], [28, -13]], T, T + 1.3, '#b2cbd4');
-  for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { const x = s * (14 + i * 3.6); if (abs(x) < 33) box(b, x - .05, x + .05, T + .55, T + .63, 7.4, 18.4, '#93afbb', { bottom: false }); }
+  for (const s of [-1, 1]) for (let i = 0; i < 9; i++) { const x = s * (14 + i * 3.6); if (abs(x) < 33) box(d, x - .05, x + .05, T + .55, T + .63, 7.4, 18.4, '#93afbb', { bottom: false }); }
   // Low annex in the yard and the way to the north wing.
   { const A = [[-7.8, -.3], [-9.6, 5.4], [-27.4, 5.4], [-27.4, -2.6]]; prism(b, A, -5, 5.2, '#c9c5b8', { roofHex: '#dcdcd4' }); parapet(b, A, 5.2, .4, '#c9c5b8'); windows(b, [-27.4, -2.6], [-7.8, -.3], { y0: 1, floors: 1, fh: 3.8, bay: 2.6, sill: .9, head: .8, gap: 1.1, glass, frame, lit: .3 }); }
   const Q = outward(P), front = Q.findIndex((p, i) => abs(p[1] - 19.1) < .1 && abs(Q[(i + 1) % Q.length][1] - 19.1) < .1);
-  // Plain sides and wings: tall separate windows.
-  Q.forEach((p, i) => { if (i === front) return; windows(b, p, Q[(i + 1) % Q.length], { y0: B, floors: 3, fh: F, bay: 3.1, sill: .95, head: .75, gap: 1.5, glass, frame, sillHex: trim, lit: .2 }); });
+  // Keep the glass in the distant silhouette and the individual sills up close.
+  // Raise only the ground-floor sills at the uphill end of the right wing.
+  const sides = { rng: b.rng, pushQuad(m, a, q, r, t, colour) {
+    const dz = (a[2] + q[2] + r[2] + t[2]) / 4;
+    const lift = a[0] > 24 ? min(1.2, max(0, (-dz-9) * .037)) : 0;
+    const sill = ([x,y,z]) => [x, y < 2 ? y + lift : y, z];
+    return (m ? b : d).pushQuad(m, sill(a), sill(q), sill(r), sill(t), colour);
+  } };
+  Q.forEach((p, i) => { if (i === front) return; windows(sides, p, Q[(i + 1) % Q.length], { y0: B, floors: 3, fh: F, bay: 3.1, sill: .95, head: .75, gap: 1.5, glass, frame, sillHex: trim, lit: .2 }); });
   const at = (x0, x1, z = 19.1) => wallFrame([x1, z], [x0, z]);
-  // One sash window: a grey frame, a cross bar low down and one post.
-  const sash = (x, w, y0, y1, z, lit = .25, bar = .4) => {
+  // One sash window: a dark frame, a transom and one post.
+  const sash = (x, w, y0, y1, z, lit = .25, bar = .686) => {
     const f = at(x - w / 2, x + w / 2, z), m = y0 + (y1 - y0) * bar;
-    pane(b, f, 0, w, y0, y1, .03, '#8d9190'); pane(b, f, .08, w - .08, y0 + .08, y1 - .08, .05, b.rng() < .5 ? glass : '#4b6570', b.rng() < lit ? LIT : GLASS);
-    pane(b, f, w / 2 - .04, w / 2 + .04, y0, y1, .08, '#8d9190'); pane(b, f, 0, w, m - .04, m + .04, .08, '#8d9190');
+    pane(d, f, 0, w, y0, y1, .03, '#342f2a'); pane(b, f, .08, w - .08, y0 + .08, y1 - .08, .05, b.rng() < .5 ? glass : '#4b6570', b.rng() < lit ? LIT : GLASS);
+    pane(d, f, w / 2 - .034, w / 2 + .034, y0, y1, .08, '#483f30'); pane(d, f, 0, w, m - .046, m + .046, .09, '#352f2a');
+    pane(d, f, .08, w - .08, y0 + .08, y0 + .14, .077, '#a1977e');
   };
   // The low top floor: broad windows side by side between brick piers.
-  const band = (x0, x1, n, y0, y1, z) => { const w = (x1 - x0) / n; for (let i = 0; i < n; i++) { const c = x0 + (i + .5) * w; sash(c, w - .42, y0, y1, z, .3, .68); } for (let i = 0; i <= n; i++) rib(b, at(x0 + i * w - .19, x0 + i * w + .19, z), 0, .38, y0 - .05, y1 + .1, 0, .2, tile, { under: false }); };
+  const band = (x0, x1, n, y0, y1, z) => { const w = (x1 - x0) / n; for (let i = 0; i < n; i++) { const c = x0 + (i + .5) * w; sash(c, w - .42, y0, y1, z, .3, .68); } for (let i = 0; i <= n; i++) rib(d, at(x0 + i * w - .19, x0 + i * w + .19, z), 0, .38, y0 - .05, y1 + .1, 0, .2, tile, { under: false }); };
   // Corbelled brick course with small teeth.
-  const teeth = (x0, x1, y, z) => { const f = at(x0, x1, z), n = Math.round((x1 - x0) / .62); rib(b, f, 0, x1 - x0, y, y + .16, 0, .2, trim); for (let i = 0; i < n; i++) pane(b, f, (i + .28) * (x1 - x0) / n, (i + .72) * (x1 - x0) / n, y - .26, y - .04, .04, tileD); };
+  const teeth = (x0, x1, y, z) => { const f = at(x0, x1, z), n = Math.round((x1 - x0) / .62); rib(b, f, 0, x1 - x0, y, y + .16, 0, .2, trim); for (let i = 0; i < n; i++) pane(d, f, (i + .28) * (x1 - x0) / n, (i + .72) * (x1 - x0) / n, y - .26, y - .04, .04, tileD); };
   // Window of the main floors with its sill, and the patterned blocks under the upper one.
   const pair = (x, w, z, y0, y1, u0, u1) => {
-    sash(x, w, y0, y1, z); sash(x, w, u0, u1, z); for (const y of [y0, u0]) rib(b, at(x - w / 2 - .12, x + w / 2 + .12, z), 0, w + .24, y - .16, y, 0, .16, trim);
-    const f = at(x - w / 2 - .1, x + w / 2 + .1, z), k = (w + .2) / 4; rib(b, f, 0, w + .2, u0 - .92, u0 - .2, 0, .07, trim); for (let m = 0; m < 4; m++) pane(b, f, m * k + .06, m * k + k - .06, u0 - .82, u0 - .3, .1, tileD);
+    sash(x, w, y0, y1, z); sash(x, w, u0, u1, z); for (const y of [y0, u0]) rib(d, at(x - w / 2 - .12, x + w / 2 + .12, z), 0, w + .24, y - .16, y, 0, .16, trim);
+    const f = at(x - w / 2 - .1, x + w / 2 + .1, z), k = (w + .2) / 4; rib(d, f, 0, w + .2, u0 - .92, u0 - .2, 0, .07, trim); for (let m = 0; m < 4; m++) pane(d, f, m * k + .013, m * k + k - .013, u0 - .86, u0 - .23, .1, '#b59262');
   };
   for (const s of [-1, 1]) {
     // Seven wide bays each side of the centre, a brick course, and the band of ten windows above it.
     for (let i = 0; i < 7; i++) pair(s * (14 + i * 4.2), 1.55, 19.1, 1.7, 4.2, 5.75, 8.4);
     const [x0, x1] = s < 0 ? [-41.4, -11.8] : [11.8, 41.4]; teeth(x0, x1, 10.5, 19.1); band(x0 + .1, x1 - .1, 10, 10.85, 12.7, 19.1);
-    for (const x of [18.2, 30.8]) tube(b, [[s * x, .5, 19.24], [s * x, 12.9, 19.24]], .07, '#b08a52', { sides: 5 });
+    for (const x of [18.2, 30.8]) tube(d, [[s * x, .5, 19.24], [s * x, 12.9, 19.24]], .07, '#b08a52', { sides: 5 });
     // Stair bays at the ends of the front step forward.
     const e0 = s < 0 ? -46.4 : 41.4, e1 = e0 + 5;
     box(b, e0, e1, B, T + 1.7, 18.9, 19.9, tile, { bottom: true }); box(b, e0 - .1, e1 + .1, -5, B, 18.9, 20.05, stone); teeth(e0, e1, T + .9, 19.9);
@@ -120,61 +129,59 @@ sites['daejeon-old-chungnam-office'] = async () => {
   Q.forEach((p, i) => { const f = wallFrame(p, Q[(i + 1) % Q.length]); rib(b, f, 0, f.L, T - .25, T + .05, 0, .45, '#c3ccd0', { ends: false }); if (i !== front) rib(b, f, 0, f.L, 10.5, 10.68, 0, .14, trim, { ends: false }); });
   // Centre block: a little forward, plain brick, one tall window at each side, three over the porch, and a set back band of seven under a wide flat roof.
   box(b, -11.8, 11.8, B, 13.4, 18.9, 20.7, tile); box(b, -11.9, 11.9, -5, B, 18.9, 20.85, stone); teeth(-11.8, 11.8, 13.25, 20.7); { const f = at(-11.8, 11.8, 20.7); pane(b, f, 0, 23.6, 12.5, 12.62, .03, tileD); }
-  for (const s of [-1, 1]) { pair(s * 8.9, 1.75, 20.7, 1.7, 4.7, 5.85, 9.35); tube(b, [[s * 11, 15.6, 20.35], [s * 11, 13.9, 20.5], [s * 9.9, 13.2, 21], [s * 7.1, 12.3, 20.95], [s * 7.1, 1, 20.95]], .08, '#b08a52', { sides: 5 }); }
+  for (const s of [-1, 1]) { pair(s * 8.9, 1.75, 20.7, 1.7, 4.7, 5.85, 9.35); tube(d, [[s * 11, 15.6, 20.35], [s * 11, 13.9, 20.5], [s * 9.9, 13.2, 21], [s * 7.1, 12.3, 20.95], [s * 7.1, 1, 20.95]], .08, '#b08a52', { sides: 5 }); }
   for (const x of [-2.4, 0, 2.4]) sash(x, 1.75, 6.9, 10.2, 20.7, .5);
   band(-11.5, 11.5, 7, 13.5, 15.45, 20.2);
-  // Carriage porch: two heavy corner piers, a deep brick head and two clipped shrubs on its roof.
-  for (const s of [-1, 1]) { box(b, s * 4.6 - .9, s * 4.6 + .9, -5, .95, 26.7, 28.5, stone); box(b, s * 4.6 - .8, s * 4.6 + .8, .95, 4.7, 26.8, 28.4, tile, { bottom: false }); box(b, s * 4.6 - .8, s * 4.6 + .8, -5, 4.7, 20.8, 22, tile); }
-  box(b, -5.4, 5.4, 4.7, 6.3, 20.7, 28.4, tile); box(b, -5.6, 5.6, 6.3, 6.6, 20.7, 28.6, '#b9ab90'); teeth(-5.4, 5.4, 6.05, 28.4); { const f = at(-3.8, 3.8, 28.4); rib(b, f, 0, 7.6, 4.7, 4.95, 0, .12, trim); }
-  for (const s of [-1, 1]) lathe(b, s * 3.5, 26.6, [[.25, 6.6], [.3, 7], [1.5, 7.2], [2, 7.8], [1.85, 8.6], [1.1, 9.3], [.05, 9.6]], ['#5a4630', '#3f6135', '#4a7040', '#557c48', '#5a824c', '#5f8850'], { sides: 9 });
-  pane(b, wallFrame([-1.2, 24], [1.2, 24]), 0, 2.4, 4.55, 4.62, 0, '#ffe9bd', LIT);
-  box(b, -5.6, 5.6, -4, .35, 20.8, 28.9, '#bab5a8'); stairs(b, -3.7, 3.7, 22.2, .35, B, stone, { n: 4, tread: .32 });
-  box(b, -3.8, 3.8, .3, B, 20.8, 22.2, stone);
-  { const d = at(-3.6, 3.6, 20.72); pane(b, d, 0, 7.2, B, 4.5, .04, '#54412d'); pane(b, d, .3, 6.9, 3.5, 4.3, .07, '#d8c48f', LIT); for (const u of [.3, 2.55, 4.8]) { pane(b, d, u, u + 2.1, B + .1, 3.3, .07, u === 2.55 ? '#2b2520' : '#42525a', u === 2.55 ? WALL : GLASS); pane(b, d, u + 1.02, u + 1.08, B + .1, 3.3, .1, '#6a5238'); } }
+  const planting = [];
   // Low sign wall beside the porch, planting along the foot of the wings, open paved court in front.
-  box(b, 6.6, 13.4, -4, .75, 24.6, 25.1, '#a7a294'); letters(b, '대전근현대사전시관', { x: 10, y: .8, z: 25, h: .62, hex: '#ece9df', depth: .1 });
+  box(b, 6.6, 13.4, -4, .75, 24.6, 25.1, '#a7a294'); letters(d, '대전근현대사전시관', { x: 10, y: .8, z: 25, h: .62, hex: '#ece9df', depth: .1 });
   for (const s of [-1, 1]) {
     const L = rect(min(s * 13, s * 40), max(s * 13, s * 40), 20.4, 23.6); prism(b, L, -4, .3, '#8d8a80', { roofHex: '#5f7442' });
-    for (const [x, z, k] of s > 0 ? [[17, 22, .8], [21, 22.2, .7], [35, 22, .9]] : [[15.5, 22, .8], [20, 22.4, .7], [29, 22, 1], [32, 22, 1.1], [36, 22, .9]]) lathe(b, s * x, z, [[.8 * k, .25], [1.25 * k, .9], [1.1 * k, 1.6], [.05, 2.1 * k]], '#527a41', { sides: 7 });
-    for (const [x, h, w] of s > 0 ? [[25.4, 5.2, 1.7], [28.4, 7.6, 2.3]] : [[25, 4.6, 1.5]]) { tube(b, [[s * x, .2, 22.2], [s * x, 1.6, 22.2]], .16, '#5a4630', { sides: 5 }); lathe(b, s * x, 22.2, [[.3, 1.2], [w, 1.7], [w * .86, h * .5], [w * .5, h * .8], [.04, h]], ['#456b39', '#4d7540', '#557e46', '#5b854b'], { sides: 8 }); }
+    for (const [x, z, k] of s > 0 ? [[17, 22, .8], [21, 22.2, .7], [35, 22, .9]] : [[15.5, 22, .8], [20, 22.4, .7], [29, 22, 1], [32, 22, 1.1], [36, 22, .9]]) {
+      const u = s * x;
+      planting.push([u - k, u + k, z - k, z + k, 2.1 * k]);
+      lathe(b, u, z, [[.8 * k, .25], [1.25 * k, .9], [1.1 * k, 1.6], [.05, 2.1 * k]], '#527a41', { sides: 7 });
+    }
+    for (const [x, h, w] of s > 0 ? [[25.4, 5.2, 1.7], [28.4, 7.6, 2.3]] : [[25, 4.6, 1.5]]) {
+      const u = s * x;
+      planting.push([u - .16, u + .16, 22.04, 22.36, h]);
+      tube(b, [[s * x, .2, 22.2], [s * x, 1.6, 22.2]], .16, '#5a4630', { sides: 5 }); lathe(b, s * x, 22.2, [[.3, 1.2], [w, 1.7], [w * .86, h * .5], [w * .5, h * .8], [.04, h]], ['#456b39', '#4d7540', '#557e46', '#5b854b'], { sides: 8 }); }
   }
-  await finishSite(b, { id: 'daejeon-old-chungnam-office', name: '대전 근현대사전시관 구 충남도청', en: 'Daejeon Modern History Exhibition Hall (Former Chungnam Provincial Office)', gu: '대전 중구', enGu: 'Jung-gu, Daejeon',
+  await finishOffice(b, d, { id: 'daejeon-old-chungnam-office', name: '대전 근현대사전시관 구 충남도청', en: 'Daejeon Modern History Exhibition Hall (Former Chungnam Provincial Office)', gu: '대전 중구', enGu: 'Jung-gu, Daejeon',
     lat: 36.326781, lon: 127.420794, ry: 1.9933, near: 1600, clear: -14,
     footprint: [[-47.6, 20], [-47.6, -39.4], [-34.8, -39.4], [-34.8, -17.8], [-27, -17.8], [-13, -12], [13, -12], [26.8, -12], [25.6, -43], [46.2, -42.6], [47, 20], [10, 21], [8, 29], [-8, 29], [-10, 21]],
-    coll: [[-46.4, 46.4, 6, 19.9, 13.4], [-47.6, -35, -38.9, 6, 13.4], [27.6, 45.6, -42.4, -13, 13.4], [34.5, 46, -13, 6, 13.4], [-10, 11.9, 0, 6, 13.4], [-27.4, -9.6, -2, 5.4, 5.2], [-11.8, 11.8, 19.9, 20.8, 13.4], ...[-4.6, 4.6].map(x => [x - .8, x + .8, 26.8, 28.4, 6.5])],
-    notes: 'U plan and heading from the mapped outline. Position and outline compared with satellite imagery: the width of the north wing, the yard sides, the stepped centre, the low annex in the yard and the pale blue metal roof. Built in 1932, two storeys at first, third floor added in 1960, flat roof, long horizontal front, patterned blocks under the sills of the first floor windows, raised entrance and stair bays, three tall windows on the stairs (https://www.jjan.kr/article/20240219580248). Now the Daejeon modern history exhibition hall. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8e82a75c-af44-4a76-ae47-71f1e61d1311): they confirm tan brick on all floors, widely spaced sash windows on the two lower floors, the low top floor as one band of broad windows between brick piers, the higher centre with seven such windows under a wide flat roof, the porch on two heavy piers with clipped shrubs on its roof, the low sign wall and the drain pipes. Storey heights and window sizes were judged from the known width. The stair bays at the ends, the wings, the yard side, exact colours and the planting are estimates. Banners in the photographs are left out. Outlines from OpenStreetMap contributors (ODbL).' });
+    coll: [[-46.4, 46.4, 6, 19.1, 13.4], [-47.6, -35, -38.9, 6, 13.4], [27.6, 45.6, -42.4, -13, 13.4], [34.5, 46, -13, 6, 13.4], [-10, 11.9, 0, 6, 13.4], [-27.4, -9.6, -2, 5.4, 5.2], [-11.9, 11.9, 19.1, 20.85, 13.4],
+      [-46.5, -41.3, 19.1, 20.05, 15.05], [41.3, 46.5, 19.1, 20.05, 15.05], [-3.66, 3.66, 20.85, 21.06, 4.57],
+      [6.6, 13.4, 24.6, 25.1, 1.42], [-40, -13, 20.4, 23.6, .3], [13, 40, 20.4, 23.6, .3], ...planting],
+    notes: 'U plan and heading from the mapped outline. Position and outline compared with satellite imagery: the width of the north wing, the yard sides, the stepped centre, the low annex in the yard and the pale blue metal roof. Built in 1932, two storeys at first, third floor added in 1960, flat roof, long horizontal front, patterned blocks under the sills of the first floor windows, raised entrance and stair bays, three tall windows on the stairs (https://www.jjan.kr/article/20240219580248). Now the Daejeon modern history exhibition hall. Fronts compared with public photographs (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8e82a75c-af44-4a76-ae47-71f1e61d1311): they confirm tan brick on all floors, widely spaced sash windows on the two lower floors, the low top floor as one band of broad windows between brick piers, the higher centre with seven such windows under a wide flat roof, the porch on two heavy piers with clipped shrubs on its roof, the low sign wall and the drain pipes. Storey heights and window sizes were judged from the known width. The stair bays at the ends, the wings, the yard side, exact colours and the planting are estimates. The oblique and frontal photos in the article also show the square stepped brick surround, lanterns, coffered soffit, casement shades, stone returns and flower pots. These are original Blender meshes. No banners or photo textures. Rear lower sill heights are adapted to the slope. The doors, fittings, planting, night lighting and sloping apron that meets the two game surfaces are estimates. Esri World Imagery used for visual comparison of the U, porch and paved central approach only. Outlines from OpenStreetMap contributors (ODbL).' });
 };
 
 // Bus terminal complex: a wide west hall under a field of solar panels, with a round fronted event hall in the north and a leaning glass
 // front in the south, and a long east hall with parking on the roof and a white spiral ramp, joined by a covered bridge over the lane.
 sites['terminal-daejeon'] = async () => {
-  const b = mk(23), wall = '#d3d3cd', shade = '#9ea4a6', glass = '#436776', dark = '#2f3f48', white = '#e6e7e2', deck = '#b3a68f';
+  const { createLeveled } = await import('../../lib/leveled-kit.mjs');
+  const { terminal, walls, register } = await import('./terminal-daejeon.mjs');
+  const { b, d } = createLeveled({ seed: 23, flat: 'all' });
+  const wall = '#d3d3cd', shade = '#9ea4a6', glass = '#436776', dark = '#2f3f48', white = '#e6e7e2', deck = '#b3a68f';
   const M = [[-116.2, -26], [-115.7, 106.8], [-90.5, 106.7], [-84.6, 98], [-85.4, 88.6], [-20, 87.6], [-11.4, 78], [-11.4, -26.9], [-22.3, -26.3], [-69.3, -26.4]];
   const N = [[-69.3, -26.4], [-69.6, -44], [-66, -49.4], [-58, -52.4], [-46, -53], [-34, -52], [-27, -47.6], [-23.4, -41], [-22.3, -26.3]];
-  const E = [[20.6, 25], [56.5, 25.4], [57.2, -78.9], [58.8, -97.2], [21.8, -97.6]], EW = [[56.5, 25.5], [91.8, 25.8], [92, 9.4], [56.5, 8.6]], G = [[-26, 84], [-12, 84], [-11.6, 111], [-25.4, 111]];
-  const hW = 24, hE = 21, hG = 20;
+  const E = [[20.6, 25], [56.5, 25.4], [57.2, -78.9], [58.8, -97.2], [21.8, -97.6]], EW = [[56.5, 25.5], [91.8, 25.8], [92, 9.4], [56.5, 8.6]], G = [[-26, 77.8], [-11.4, 77.8], [-11.4, 102], [-26, 102]];
+  const hW = 24, hE = 21, hG = 28.5;
   prism(b, M, -9, hW, wall, { roofHex: '#a9a596' }); parapet(b, M, hW, 1.1, white);
   prism(b, E, -8, hE, wall, { roofHex: deck }); parapet(b, E, hE, 1.2, white, { t: .5 });
   prism(b, EW, -8, 17.5, wall, { roofHex: '#c2bbaa' }); parapet(b, EW, 17.5, 1, white);
-  prism(b, G, -9, hG, dark, { roofHex: '#2c3a42' }); curtain(b, G, -2, 5, 4.4, { bay: 3.4, glass: '#2f4b5a', frame: '#5f7078', lit: .45 });
+  box(b, -25.4, -12, -9, 6, 101, 111, dark);
+  prism(b, G, -9, hG, dark, { roofHex: '#2c3a42' });
   const edges = (P, f) => { const Q = outward(P); Q.forEach((p, i) => { const q = Q[(i + 1) % Q.length]; f(p, q, wallFrame(p, q)); }); };
-  const bays = (f, u0, u1, y, h, n) => { const w = (u1 - u0) / n; for (let i = 0; i < n; i++) { const u = u0 + i * w; pane(b, f, u + .5, u + w - .5, y, y + h, .05, '#2b3236'); pane(b, f, u + .9, u + w - .9, y + h - .75, y + h - .5, .09, '#ffeec6', LIT); rib(b, f, u - .4, u + .4, y - 3, y + h + .3, 0, .7, shade); } rib(b, f, u0 - 1, u1 + 1, y + h + .3, y + h + 1.1, 0, 3.4, '#dfe2e1'); };
-  edges(M, (p, q, f) => {
-    const L = f.L, z = (p[1] + q[1]) / 2, x = (p[0] + q[0]) / 2; if (x > -80 && z > 80) return;
-    if (z > 90) { windows(b, p, q, { y0: -1.5, floors: 4, fh: 5.8, bay: 2.8, style: 'curtain', glass, frame: white, margin: .3, lit: .5, fin: .18, finDepth: .4 }); return; }
-    if (L > 90) {
-      if (x < -100) bays(f, 6, L - 30, -2, 4.6, 14); else windows(b, p, q, { y0: 0, floors: 1, fh: 5, bay: 5.6, style: 'ribbon', sill: .4, head: .9, glass: dark, frame: shade, margin: 4, lit: .7 });
-      windows(b, p, q, { y0: 6.6, floors: 3, fh: 5.4, bay: 6, style: 'ribbon', sill: 1.7, head: 1.6, glass, frame: shade, margin: 5, lit: .35 });
-    } else if (L > 8 && x < -70) windows(b, p, q, { y0: 6.6, floors: 3, fh: 5.4, bay: 5, style: 'ribbon', sill: 1.7, head: 1.6, glass, frame: shade, margin: 1.5, lit: .3 });
-    for (let u = 12; u < L - 4; u += 12) pane(b, f, u - .05, u + .05, 6, hW, .03, shade);
+  // Retain the ribbon windows facing the small annex and the back of the event hall.
+  edges(M, (p, q) => {
+    if (p[1] < -25 && q[1] < -25 && min(p[0], q[0]) < -75)
+      windows(b, p, q, { y0: 6.6, floors: 3, fh: 5.4, bay: 5, style: 'ribbon', sill: 1.7, head: 1.6, glass, frame: shade, margin: 1.5, lit: .3 });
   });
-  edges(E, (p, q, f) => {
-    const L = f.L, z = (p[1] + q[1]) / 2; if (z < -90) return;
-    if (z > 20) { rib(b, f, 0, L, 14.5, hE + .4, 0, 2.6, white); windows(b, p, q, { y0: -1, floors: 3, fh: 5, bay: 2.8, style: 'curtain', glass, frame: white, margin: .3, lit: .5, finDepth: .4 }); return; }
-    if (p[0] > 50) bays(f, 4, L - 36, 2, 4.4, 11); else windows(b, p, q, { y0: 1, floors: 1, fh: 4.8, bay: 5.6, style: 'ribbon', sill: .4, head: .9, glass: dark, frame: shade, margin: 4, lit: .7 });
-    windows(b, p, q, { y0: 7, floors: 3, fh: 4.5, bay: 5.5, style: 'ribbon', sill: 1.4, head: 1.2, glass, frame: shade, margin: 1.5, lit: .3 });
+  edges(EW, (p, q) => {
+    if (p[0] + q[0] < 114 || min(p[1], q[1]) > 24) return;
+    windows(b, p, q, { y0: .6, floors: 4, fh: 4.1, bay: 3.2, style: 'ribbon', sill: 1, head: .7, glass, frame: white, margin: 1, lit: .4 });
   });
-  edges(EW, (p, q) => { if (p[0] + q[0] < 114) return; windows(b, p, q, { y0: .6, floors: 4, fh: 4.1, bay: 3.2, style: 'ribbon', sill: 1, head: .7, glass, frame: white, margin: 1, lit: .4 }); });
   // Solar field on the west roof: dark rows with light gaps, cut out around the stair heads.
   const y = hW + 1;
   const field = [[[-114.5, -20.5], [-81, -20.5], [-81, 65], [-114.5, 65]], [[-80, -12], [-21, -12], [-21, 59], [-34, 59], [-34, 63], [-80, 63]]];
@@ -185,14 +192,10 @@ sites['terminal-daejeon'] = async () => {
   // Event hall in the north: a white rounded frame, open beams over a sunk floor.
   prism(b, N, -9, 17, wall, { roofHex: '#8f8c82' }); parapet(b, N, 17, 9, white, { t: 1.6 }); edges(N, (p, q, f) => { if (min(p[1], q[1]) > -27) return; windows(b, p, q, { y0: 0, floors: 4, fh: 4.4, bay: 3.2, style: 'curtain', glass, frame: white, margin: .2, minEdge: 2, lit: .5 }); });
   for (const x of [-60, -50.5, -41, -32]) box(b, x - .5, x + .5, 24.4, 25.6, -26.5 - (x === -60 ? 23 : x === -32 ? 23 : 25.4), -26.4, white); for (const z of [-33, -39.5, -46]) box(b, -68, -24.6, 24.6, 25.4, z - .4, z + .4, white);
-  // Leaning glass front over the south square, with a ledge below it.
-  { const A = [-84.8, -26], nx = 18, rows = [[24.6, 88.7], [22.4, 90.6], [18, 92.4], [12.5, 94.4], [7, 96.2], [4.6, 97]], at = (i, k) => [A[0] + (A[1] - A[0]) * i / nx, ...rows[k]], Q = (B, i, k, hex) => b.pushQuad(B, at(i, k + 1), at(i + 1, k + 1), at(i + 1, k), at(i, k), hex);
-    for (let i = 0; i < nx; i++) for (let k = 0; k < 5; k++) Q(k === 0 || k === 4 ? WALL : b.rng() < .4 ? LIT : GLASS, i, k, k === 0 ? white : k === 4 ? '#bfc6c6' : (i + k) % 3 ? glass : '#365766');
-    for (let i = 0; i <= nx; i++) tube(b, [at(i, 1), at(i, 2), at(i, 3), at(i, 4)].map(([x, h, z]) => [x, h, z + .1]), .12, white, { sides: 4 });
-    for (const x of A) { const s = x < -50 ? -1 : 1, F = [[x, -8, 88], ...[...rows].reverse().map(([h, z]) => [x, h, z])]; for (let i = 1; i + 1 < F.length; i++) b.pushTri(WALL, ...(s < 0 ? [F[0], F[i], F[i + 1]] : [F[0], F[i + 1], F[i]]), wall); b.pushTri(WALL, ...(s < 0 ? [F[0], F[6], [x, 24, 88]] : [F[0], [x, 24, 88], F[6]]), wall); }
-    box(b, A[0], A[1], -9, 4.6, 88, 94, dark); windows(b, [A[1], 94], [A[0], 94], { y0: -1.5, floors: 1, fh: 5.6, bay: 3.2, style: 'curtain', glass: '#3a5866', frame: white, margin: .3, lit: .8 });
-    box(b, -78, -30, 4, 4.7, 93.8, 102.5, white); for (let x = -76; x <= -32; x += 8.8) tube(b, [[x, -7, 101.6], [x, 4, 101.6]], .28, '#d6d9da', { sides: 8 }); }
-  letters(b, '대전복합터미널', { x: -56, y: hW + 1.1, z: 88.4, h: 3.4, hex: '#f1f1ea', bucket: LIT, depth: .4 }); letters(b, '대전복합터미널', { x: 39, y: 16.4, z: 28, h: 2.6, hex: '#54636a', bucket: LIT, depth: .2 });
+  // Original sign text, set on the two white returns in the operator photographs.
+  box(b, -84.8, -26, -9, 4.6, 88, 94, dark);
+  letters(b, '대전복합터미널', { x: -104.84, y: 14.81, z: 106.88, h: 2.53, hex: '#805549', bucket: LIT, depth: .22 });
+  letters(b, '대전복합터미널', { x: 36, y: 16.8, z: 26.28, h: 2.6, hex: '#54636a', bucket: LIT, depth: .2 });
   // Parking deck: lines and generic cars.
   for (const x of [23.5, 33, 45, 54.5]) for (let z = -84; z < 20; z += 5.2) flat(b, rect(x - 2.3, x + 2.3, z, z + .16), hE + .05, '#e6e3d8');
   for (let i = 0; i < 32; i++) { const x = [23.5, 33, 45, 54.5][i % 4], z = -81.4 + 2.6 * Math.floor(b.rng() * 38), k = ['#e4e6e6', '#30363b', '#8f979b', '#f0f0ec', '#4a5963'][i % 5]; if (abs(z - 8) < 60 || i % 2) { box(b, x - 2.1, x + 2.1, hE + .25, hE + .95, z - .85, z + .85, k); box(b, x - 1.1, x + 1.2, hE + .95, hE + 1.5, z - .75, z + .75, '#2d3a42'); } }
@@ -201,14 +204,14 @@ sites['terminal-daejeon'] = async () => {
   { const c = [50, -108.4], R = 15.4, r = 8.4, P = k => ellipse(...c, k, k * .97, 30), O = P(R), I = P(r); prism(b, O, -8, hE + 3, white, { top: false }); prism(b, I, 6, 6.4, '#6f6c62', { top: true });
     const o = outward(O), n = outward(I); for (let i = 0; i < 30; i++) { const j = (i + 1) % 30; b.pushQuad(WALL, [o[i][0], hE + 3, o[i][1]], [n[i][0], hE + 3, n[i][1]], [n[j][0], hE + 3, n[j][1]], [o[j][0], hE + 3, o[j][1]], '#f0f0ec'); b.pushQuad(WALL, [n[i][0], 6, n[i][1]], [n[j][0], 6, n[j][1]], [n[j][0], hE + 3, n[j][1]], [n[i][0], hE + 3, n[i][1]], '#cfcdc2'); }
     for (const h of [4.5, 9, 13.5, 18]) edges(O, (p, q, f) => pane(b, f, 0, f.L, h, h + 1.5, .05, '#59625f')); prism(b, [[27, -97], [27, -106], [36, -112], [42, -97]], -8, hE + 1.5, white); }
-  // The covered bridge over the lane.
-  box(b, -12, 21, 9, 9.8, -6.2, 2.4, white); box(b, -12, 21, 14.4, 15.4, -6.2, 2.4, white); box(b, -12, 21, 9.8, 14.4, -5.8, 2, dark, { top: false, bottom: false }); for (const [p, q] of [[[-12, -5.8], [21, -5.8]], [[21, 2], [-12, 2]]]) windows(b, p, q, { y0: 9.8, floors: 1, fh: 4.6, bay: 2.3, style: 'curtain', glass: '#5c8292', frame: white, margin: .1, lit: .8 });
-  for (const x of [-9, 17]) box(b, x - .6, x + .6, -8, 9, -3, -1, shade);
-  await finishSite(b, { id: 'terminal-daejeon', name: '대전 복합터미널', en: 'Daejeon Complex Bus Terminal', gu: '대전 동구', enGu: 'Dong-gu, Daejeon',
+  const detail = terminal(b, d);
+  const entry = await finishSite(b, { id: 'terminal-daejeon', excludeYards: true, name: '대전 복합터미널', en: 'Daejeon Complex Bus Terminal', gu: '대전 동구', enGu: 'Dong-gu, Daejeon',
     lat: 36.3509, lon: 127.4372, ry: .4076, near: 1800, clear: -60,
     footprint: [[-117, -28], [-117, 108], [-88, 108], [-79, 103], [-26, 103], [-26, 112], [-10.8, 112], [-10.8, 3], [19, 3], [19, 28.6], [58, 28.8], [93, 26.8], [93, 8], [58, 7.6], [58.4, -78], [60, -97], [66, -106], [65.6, -113], [60, -121], [50, -124.2], [40, -121], [33, -113], [26, -107], [21.2, -98.8], [19.5, -6.8], [-10.8, -6.8], [-10.8, -27.4], [-21.8, -27], [-22.6, -42], [-27, -49], [-46, -54], [-59, -53.4], [-67, -50], [-70.4, -44], [-70, -28]],
-    coll: [[-116, -84.8, -26, 106.5, hW], [-84.8, -20, -26, 94, hW], [-20, -11.4, -26, 80, hW], [-69, -23, -46, -26, 26], [-58, -34, -53, -46, 26], [-26, -12, 84, 111, hG], [20.8, 57, -97.4, 25, hE], [57, 92, 9, 25.6, 17.5], { pts: ellipse(50, -108.4, 15.4, 15, 12), h: hE + 3 }, [-9.6, -8.4, -3, -1, 9], [16.4, 17.6, -3, -1, 9]],
-    notes: 'Two terminal buildings on their mapped outlines, west and east of a lane, completed in December 2011 (headline of https://m.go.seoul.co.kr/news/2011/12/17/20111217011001, article text not read). Page titles of a building register mirror name a west and an east building (https://safehomes.kr/risk-map/대전광역시/동구/용전동/기타/building/대전복합터미널(서관)/10711100197654). Position and outline compared with satellite imagery: the solar field and terraces of the west roof, the rounded north hall with open beams, the leaning south front, the dark glass block at the corner, the parking deck, the white spiral ramp, the low east wing and the bridge. Heights, storeys, facades, bay doors, window rhythm, lettering and the cars are estimates. No operator or shop logos. Outlines from OpenStreetMap contributors (ODbL).' });
+    ...walls({ M, N, E, EW, G, rotunda: ellipse(50, -108.4, 15.4, 15, 30) }),
+    h: 28.5, maxTris: 13724, night: 1,
+    notes: 'The mapped outlines, rotation, solar field, parking decks, north ramp and terraces are retained. Outline credit: OpenStreetMap contributors (ODbL). Esri World Imagery z18 near 36.3509,127.4372 used for visual checks of roof forms, street and bridge only. Operator photographs https://www.djbusterminal.co.kr/public/images/main/slide01.webp and https://www.djbusterminal.co.kr/public/images/main/slide02.webp show the angled reveals, blue corner tower, perforated fascia, projecting entrance and glazed truss. Operator guides https://www.djbusterminal.co.kr/facility_west and https://www.djbusterminal.co.kr/facility_east identify the departures and arrivals halls, shops, parking and second floor link. Boarding guide https://www.djbusterminal.co.kr/boarding informs bay grouping. Heights, bay spacing and count in this exterior view, shop fronts, door axes, slopes, glazing, sign placement, vehicles and night lighting are estimates for the game. No reference image, operator or retail logos embedded.' }, detail);
+  register(entry);
 };
 
 // Market arcade: metal barrel vaults over two crossings of the market lanes, with an eight sided lantern roof on each crossing.

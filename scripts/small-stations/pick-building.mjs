@@ -31,11 +31,11 @@ export function pickStation(x, z, buildings, rails) {
 }
 /** 앞면으로 삼을 변 번호. 선로에서 멀어지는 쪽을 보고, 길고, 앞 CLEAR m가 다른 건물(blocks)에 막히지 않은 변 */
 export const CLEAR = [2, 4, 7];
-export function frontEdge(P, rails, blocks = []) {
+export function frontEdge(P, rails, blocks = [], ok = null) {
   const n = P.length / 2, s = area(P) > 0 ? 1 : -1; let best = -1, bv = -Infinity;
   const near = (x, z) => { let m = Infinity; for (const r of rails) m = min(m, segDist(x, z, ...r)); return m; };
   for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, ax = P[2 * i], az = P[2 * i + 1], dx = P[2 * j] - ax, dz = P[2 * j + 1] - az, L = hypot(dx, dz); if (L < FRONT_MIN) continue;
+    const j = (i + 1) % n, ax = P[2 * i], az = P[2 * i + 1], dx = P[2 * j] - ax, dz = P[2 * j + 1] - az, L = hypot(dx, dz); if (L < FRONT_MIN || ok && !ok(i)) continue;
     const nx = dz / L * s, nz = -dx / L * s, mx = ax + dx / 2, mz = az + dz / 2, away = near(mx + nx * 6, mz + nz * 6) - near(mx, mz), shut = CLEAR.filter(d => [-.3, 0, .3].some(k => blocks.some(B => inside(mx + dx * k + nx * d, mz + dz * k + nz * d, B)))).length, v = min(L, 40) * (away / 6 + .15) - shut * 15; if (v > bv) { bv = v; best = i; }
   }
   return best;
@@ -57,4 +57,19 @@ export function boxOf(P) {
     best = { S, x: a * ux - b * uz, z: a * uz + b * ux, ux: long ? ux : -uz, uz: long ? uz : ux, hl: max(a1 - a0, b1 - b0) / 2, hw: min(a1 - a0, b1 - b0) / 2 };
   }
   best.fill = abs(area(P)) / best.S; return best;
+}
+/** 선로 위에 걸친 역사(선상역사): 선로 곁에서 못 찾았을 때 본다. 역 점에 가깝고 넓은 건물 가운데 선로가 지나가는 것 */
+export const OVER_A = 700, OVER_NEAR = 60, OVER_H = 40; // 더 높으면 역사가 아니라 백화점이나 호텔이다
+export function pickOver(x, z, buildings, rails) {
+  let best = null;
+  for (const b of buildings) {
+    if (!USE.has(b.kind) || b.h > OVER_H) continue; const A = abs(area(b.P)); if (A < OVER_A) continue; const [cx, cz] = centre(b.P), d = max(0, hypot(cx - x, cz - z) - sqrt(A) / 2); if (d > OVER_NEAR || trackDist(b.P, rails) !== -1) continue;
+    const cost = d - sqrt(min(A, 4000)) * .5; if (!best || cost < best.cost) best = { ...b, A, track: -1, d, cost };
+  }
+  return best;
+}
+/** 앞면 후보에서 선로에 걸린 변을 뺀다: 변 위와 앞 8 m까지 선로에서 4 m 넘게 떨어진 변인가 */
+export function clearEdge(P, i, rails) {
+  const n = P.length / 2, j = (i + 1) % n, s = area(P) > 0 ? 1 : -1, dx = P[2 * j] - P[2 * i], dz = P[2 * j + 1] - P[2 * i + 1], L = hypot(dx, dz), nx = dz / L * s, nz = -dx / L * s;
+  return ![.2, .5, .8].some(f => [0, 4, 8].some(d => rails.some(r => segDist(P[2 * i] + dx * f + nx * d, P[2 * i + 1] + dz * f + nz * d, ...r) < 4)));
 }

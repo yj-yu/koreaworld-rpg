@@ -91,5 +91,5 @@ export function createPictures({ THREE, renderer, base, shelf, later = Promise.r
   }
   // a lost graphics context comes back empty. Until a picture is here again three makes room for it but has nothing to send.
   const again = () => { for (const [n, e] of kept) { e.t.source.dataReady = false; sized(n).then(l => { if (!e.gone) fill(e, l); }, () => {}); } }; renderer.domElement?.addEventListener?.('webglcontextrestored', again);
-  return { kind, levels, releaseLevels, open, get, drop, bytes: () => bytes, get waiting() { return asked.size; }, dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', again); page?.removeEventListener?.('visibilitychange', rest); release(); for (const { t } of kept.values()) t.dispose(); kept.clear(); } };
+  return { kind, format: kind && FORMAT[kind].colour, levels, releaseLevels, open, get, drop, bytes: () => bytes, get waiting() { return asked.size; }, dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', again); page?.removeEventListener?.('visibilitychange', rest); release(); for (const { t } of kept.values()) t.dispose(); kept.clear(); } };
 }

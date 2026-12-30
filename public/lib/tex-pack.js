@@ -475,7 +475,8 @@ void main() {
           if (!trusted) { free(); throw new Error('texture encoder: this card reads the blocks differently (' + e.toExponential(1) + ')'); }
         }
         probe?.drop(); // not needed: the picture stays, or another texture has answered meanwhile
-        if (ok) into === 'bytes' ? this.levels = bytesOf() : into === 'new' ? put(this.tex = gl.createTexture()) : !into ? put(tex) : into.length > 2 ? place(into) : layer();
+        if (ok && into === 'new' && !(this.tex = gl.createTexture())) ok = false;
+        if (ok) into === 'bytes' ? this.levels = bytesOf() : into === 'new' ? put(this.tex) : !into ? put(tex) : into.length > 2 ? place(into) : layer();
         free(); this.error = error;
         return ok;
       },
@@ -534,11 +535,16 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
     return list;
   } };
   const encoder = createEncoder(gl, { bc7, clean, scores }), wait = new Map(), seen = new WeakMap(), held = new WeakMap(), asked = []; let job = null, timer = 0, quick = 0;
+  const writers = new Set();
+  // A restored context gets a fresh upload queue. Reject work from its predecessor.
+  const active = () => globalThis.__koopTexUp === uploads && !gl.isContextLost();
   const stop = () => {
     clearInterval(timer);
+    for (const release of writers) release();
     for (const page of pages) gl.deleteBuffer(page.buf);
     pages.length = 0;
-    globalThis.__koopTexUp = undefined; wait.clear(); job = null; stats.now = null;
+    if (globalThis.__koopTexUp === uploads) globalThis.__koopTexUp = undefined;
+    wait.clear(); job = null; stats.now = null;
     for (const a of asked.splice(0)) a.done(false);
   };
   if (!encoder) { stop(); return stats; }
@@ -605,8 +611,9 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
   }, { once: true });
   // Sheets of equal size as the layers of one packed array texture (app-ext/block-draw.js).
   stats.array = (size, depth, srgb) => {
-    if (gl.isContextLost() || !encoder.ready() || globalThis.__koopTexUp === undefined) return null;
+    if (!active() || !encoder.ready()) return null;
     const T = gl.TEXTURE_2D_ARRAY, levels = Math.log2(size) + 1, tex = gl.createTexture();
+    if (!tex) return null;
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T, tex); gl.texStorage3D(T, levels, encoder.format(srgb), size, size, depth); clean();
     return {
       tex,
@@ -618,7 +625,7 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
         // done() may encode more rows. A departing block can dispose its
         // texture between turns, or after the last poll but before the copy.
         return {
-          get stale() { return handle(t) !== old; },
+          get stale() { return !current(t, old); },
           done() { return this.stale || e.done(); },
           finish() { const ok = e.finish(this.stale ? -1 : stats.limit); clean(); return ok; },
         };
@@ -626,8 +633,9 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
     };
   };
   // A finished texture of fixed storage (a DataTexture filled in parts, an array) gets a packed one in its place.
-  const settled = async (e, t, old) => { while (!gl.isContextLost() && handle(t) === old && !e.done()) await new Promise(f => setTimeout(f, 30)); };
-  const usable = async t => { while (!gl.isContextLost() && !encoder.ready()) await new Promise(f => setTimeout(f, 200)); return !gl.isContextLost() && globalThis.__koopTexUp !== undefined && handle(t); };
+  const current = (t, old) => active() && handle(t) === old;
+  const settled = async (e, t, old) => { while (current(t, old) && !e.done()) await new Promise(f => setTimeout(f, 30)); };
+  const usable = async t => { while (active() && !encoder.ready()) await new Promise(f => setTimeout(f, 200)); return active() && handle(t); };
   const adopt = (t, target, tex) => {
     const old = handle(t);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(target, tex);
@@ -641,56 +649,100 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
     renderer.properties.get(t).__webglTexture = tex; gl.deleteTexture(old); clean();
   };
   stats.sheet = async (t, before) => {
-    const old = await usable(t); if (!old) return false;
+    const old = await usable(t); if (!old || !current(t, old)) return false;
     const { width: w, height: h } = t.image, e = encoder.encode(old, w, h, Math.floor(Math.log2(Math.max(w, h))) + 1, t.colorSpace === 'srgb', 'new', 0, stats.limit); clean();
     await settled(e, t, old);
     if (gl.isContextLost()) return false;
-    if (handle(t) !== old) { e.finish(-1); clean(); return false; }
-    const ok = e.finish(stats.limit);
-    record(t, w, h, e, ok);
-    if (ok) { before?.(old); adopt(t, T2, e.tex); stats.packed++; stats.saved += w * h * 4 * 4 / 3 - e.bytes; } else { stats.kept++; clean(); }
-    return ok;
+    if (!current(t, old)) { e.finish(-1); clean(); return false; }
+    const passed = e.finish(stats.limit);
+    let ok = false;
+    try {
+      // A live sheet also needs a working cell writer before the original can go.
+      if (!passed || before?.(old, e.tex) === false || !current(t, old)) return false;
+      adopt(t, T2, e.tex); ok = true;
+      stats.packed++; stats.saved += w * h * 4 * 4 / 3 - e.bytes;
+      return true;
+    } finally {
+      if (!ok) { if (e.tex) gl.deleteTexture(e.tex); stats.kept++; clean(); }
+      record(t, w, h, e, ok);
+    }
+  };
+  // Allocate the complete chain once. Copies keep the source colour encoding, including sRGB.
+  const staging = (tex, w, h, srgb) => {
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, tex);
+    gl.texStorage2D(T2, Math.floor(Math.log2(Math.max(w, h))) + 1, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h);
+    gl.texParameteri(T2, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST);
   };
   // The layers of an array texture, all or none.
   stats.stack = async t => {
     const T = gl.TEXTURE_2D_ARRAY, old = await usable(t), { width: size, height, depth } = t.image, srgb = t.colorSpace === 'srgb';
-    if (!old || size !== height || !Number.isInteger(Math.log2(size))) return false;
-    const levels = Math.log2(size) + 1, all = [], one = gl.createTexture(), f = gl.createFramebuffer(), room = stats.array(size, depth, srgb);
+    if (!old || !current(t, old) || size !== height || !Number.isInteger(Math.log2(size))) return false;
+    const levels = Math.log2(size) + 1, all = [], room = stats.array(size, depth, srgb);
     if (!room) return false;
-    let ok = true;
-    for (let i = 0; i < depth && ok; i++) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, old, 0, i); gl.readBuffer(gl.COLOR_ATTACHMENT0);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, one); gl.texParameteri(T2, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST);
-      gl.copyTexImage2D(T2, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, 0, 0, size, size, 0); gl.generateMipmap(T2); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      const e = encoder.encode(one, size, size, levels, srgb, [room.tex, i]); clean();
-      await settled(e, t, old);
-      if (gl.isContextLost()) return false;
-      if (handle(t) !== old) {
-        e.finish(-1); gl.deleteTexture(one); gl.deleteFramebuffer(f); gl.deleteTexture(room.tex); clean();
-        return false;
+    const one = gl.createTexture(), f = gl.createFramebuffer();
+    let ok = true, adopted = false;
+    try {
+      if (!one || !f) return false;
+      staging(one, size, size, srgb);
+      for (let i = 0; i < depth && ok; i++) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, old, 0, i); gl.readBuffer(gl.COLOR_ATTACHMENT0);
+        if (!i && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return false;
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, one);
+        gl.copyTexSubImage2D(T2, 0, 0, 0, 0, 0, size, size); gl.generateMipmap(T2); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        const e = encoder.encode(one, size, size, levels, srgb, [room.tex, i]); clean();
+        await settled(e, t, old);
+        if (gl.isContextLost()) return false;
+        if (!current(t, old)) { e.finish(-1); return false; }
+        ok = e.finish(stats.limit); clean(); all.push(-10 * Math.log10(e.error + 1e-9) | 0);
       }
-      ok = e.finish(stats.limit); clean(); all.push(-10 * Math.log10(e.error + 1e-9) | 0);
+      list.push(['stack ' + all, size, size, Math.min(...all), ok]);
+      if (!ok) { stats.kept++; return false; }
+      adopt(t, T, room.tex); adopted = true;
+      stats.packed++; stats.saved += size * size * 4 * depth;
+      return true;
+    } finally {
+      gl.deleteFramebuffer(f); gl.deleteTexture(one);
+      if (!adopted) { gl.deleteTexture(room.tex); if (!gl.isContextLost()) clean(); }
     }
-    gl.deleteTexture(one); gl.deleteFramebuffer(f);
-    list.push(['stack ' + all, size, size, Math.min(...all), ok]);
-    if (ok) { adopt(t, T, room.tex); stats.packed++; stats.saved += size * size * 4 * depth; } else { gl.deleteTexture(room.tex); stats.kept++; clean(); }
-    return ok;
   };
   // A sheet of equal cells that are drawn again one by one (road names). Resolves to a function that writes a cell into the packed
   // sheet, or null. The levels where a cell is smaller than a block come from a small copy of the whole sheet.
   stats.cells = async (t, cw, ch) => {
     const { width: w, height: h } = t.image, srgb = t.colorSpace === 'srgb', own = Math.log2(Math.min(cw, ch) / 4) + 1, all = Math.log2(w) + 1;
-    const mini = gl.createTexture(), cell = gl.createTexture(), f = gl.createFramebuffer(), fmt = srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, from = own - 1;
-    const read = (tex, l) => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, tex, l); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.activeTexture(gl.TEXTURE0); };
-    const mips = tex => { gl.bindTexture(T2, tex); gl.texParameteri(T2, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST); gl.generateMipmap(T2); };
-    if (!await stats.sheet(t, old => { read(old, from); gl.bindTexture(T2, mini); gl.copyTexImage2D(T2, 0, fmt, 0, 0, w >> from, h >> from, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); })) return null;
-    const sheet = handle(t), small = Array.from({ length: all - own }, (_, i) => own + i);
+    const from = own - 1;
+    let mini, cell, f, sheet, ready = false;
+    const release = () => {
+      writers.delete(release);
+      t.removeEventListener?.('dispose', release);
+      if (f) gl.deleteFramebuffer(f);
+      if (mini) gl.deleteTexture(mini);
+      if (cell) gl.deleteTexture(cell);
+      mini = cell = f = null;
+    };
+    const setup = (old, prepared) => {
+      mini = gl.createTexture(); cell = gl.createTexture(); f = gl.createFramebuffer();
+      if (!mini || !cell || !f) return false;
+      staging(cell, cw, ch, srgb); staging(mini, w >> from, h >> from, srgb);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, old, from); gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return false;
+      gl.copyTexSubImage2D(T2, 0, 0, 0, 0, 0, w >> from, h >> from);
+      // Detach the old sheet now. Every later copy reads the same level of the cell.
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, cell, from);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      sheet = prepared;
+      writers.add(release); t.addEventListener?.('dispose', release);
+      return true;
+    };
+    try { ready = await stats.sheet(t, setup); } finally { if (!ready) release(); }
+    if (!ready) return null;
+    const small = Array.from({ length: all - own }, (_, i) => own + i);
     return (canvas, x, y) => { // y from the lower edge, as three sends canvases
-      if (gl.isContextLost() || handle(t) !== sheet || globalThis.__koopTexUp === undefined) return false;
+      if (!f || !current(t, sheet)) { release(); return false; }
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, cell); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.texImage2D(T2, 0, fmt, gl.RGBA, gl.UNSIGNED_BYTE, canvas); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); mips(cell);
+      gl.texSubImage2D(T2, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, canvas); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.generateMipmap(T2);
       encoder.encode(cell, cw, ch, own, srgb, [sheet, x, y]).finish(Infinity);
-      read(cell, from); gl.bindTexture(T2, mini); gl.copyTexSubImage2D(T2, 0, x >> from, y >> from, 0, 0, cw >> from, ch >> from); gl.bindFramebuffer(gl.FRAMEBUFFER, null); mips(mini);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, mini);
+      gl.copyTexSubImage2D(T2, 0, x >> from, y >> from, 0, 0, cw >> from, ch >> from); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.generateMipmap(T2);
       const e = encoder.encode(mini, w >> from, h >> from, all - from, srgb, [sheet, 0, 0, small], 1); e.finish(Infinity);
       clean();
       return true;

@@ -1,0 +1,19 @@
+{
+  "id": "gimje-baekgu-cooperative",
+  "kind": "landmark",
+  "name": "Former Baekgu Financial Cooperative, Gimje (김제 구 백구금융조합)",
+  "files": [
+    "models/heroes/gimje-baekgu-cooperative.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.944128,
+    35.878927
+  ],
+  "notes": "Small cooperative of the colonial period with a T-shaped plan, the entrance standing out, a sheet metal roof and 119.83 m2 on one storey. Cut gables, louvres, windows, canopy, gate and the open patches of the roof follow the photographs, the outline and heading the regional map. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0001860000000-35; official photographs were compared by eye only. Estimated: that the entrance faces the road in the east (read from the map), heights, the rear and the right end."
+}

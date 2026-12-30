@@ -49,16 +49,30 @@ for (const s of SIDO) {
 assert.equal(Object.values(index.sido).flat().reduce((a, b) => a + b, 0), total);
 const dec = new Map([...all].map(([k, t]) => [k, decodeTile(k, t)]));
 for (const t of dec.values()) for (const k of KINDS) for (let i = 0; i < (t[k]?.length || 0); i += 2) assert.ok(!manifest.chunks[Math.floor(t[k][i] / 500) + ',' + Math.floor(t[k][i + 1] / 500)], 'no point in a Seoul chunk');
-// the source lists part of the real facilities: fewer points than rows, and never more schools than the source has
+// Check Overture separately now that the two KOIES passes together can
+// take the combined total above the original Overture school row count.
 const srcN = k => src.rows.filter(r => r[0] === k).length, outN = k => Object.values(index.sido).reduce((a, r) => a + r[col(k)], 0);
-for (const k of KINDS) assert.ok(outN(k) > 0 && outN(k) <= srcN(k), k);
-assert.ok(outN('school') > 7000 && outN('school') < srcN('school'));
+const { added, infill } = index.schoolSupplement;
+const koies = added + infill.added;
+assert.ok(koies > 0 && koies <= read('data/places/koies-schools.json').rows.length);
+for (const k of KINDS) {
+  const count = outN(k) - (k === 'school' ? koies : k === 'library' ? index.librarySupplement.added : 0);
+  assert.ok(count > 0 && count <= srcN(k), k);
+}
+assert.ok(outN('school') - koies > 7000 && outN('school') - koies < srcN('school'));
 console.log(`[PASS] 16 provinces outside Seoul covered: ${outN('school')} schools, ${outN('dong_office')} community centres, ${outN('hospital')} hospitals`);
 
 // 4. core
 assert.equal(tileKey(0, 0), '0_0'); assert.equal(tileKey(-1, 15999), '-1_0'); assert.equal(tileKey(16000, -16000), '1_-1');
 assert.deepEqual(tilesAround(100, 100, 50), ['0_0']);
 assert.deepEqual(tilesAround(100, 100, 200).sort(), ['-1_-1', '-1_0', '0_-1', '0_0']);
+const damaged = decodeTile('-1_0', {
+  school: [null, 20, 200, 300, 4, '2', -1, 5, 4, TILE, 7.5, 3, 0, TILE - 1],
+  hospital: [TILE, 10, 30, null]
+});
+assert.deepEqual([...damaged.school], [-15800, 300, -16000, 15999]);
+assert.equal(nearest([damaged], 'school', -16000, 20, 100), null);
+assert.equal(damaged.hospital, undefined);
 const d = decodeTile('-2_3', { school: [0, 0, 15999, 15999], hospital: [10, 20], bogus: [1, 2], library: [1] });
 assert.deepEqual([...d.school], [-32000, 48000, -16001, 63999]); assert.deepEqual(Object.keys(d), ['school', 'hospital']);
 assert.equal(nearest([d], 'school', -32010, 48000).d, 10);

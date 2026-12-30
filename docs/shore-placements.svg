@@ -1,0 +1,218 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="1200" viewBox="0 0 1060 1200" font-family="system-ui,sans-serif" fill="#e8f1f5">
+<rect width="1060" height="1200" fill="#0c1d2c"/>
+<text x="30" y="42" font-size="24" font-weight="bold">해변과 항구 배치 / Shore placements</text>
+<g font-size="16">
+<rect x="30" y="64" width="18" height="12" fill="#ddc79a"/><text x="56" y="76">Beach</text>
+<path d="M164 63l8 14h-16z" fill="#75e2ee"/><text x="181" y="76">Boat</text>
+<circle cx="277" cy="70" r="4" fill="#9ce5bd"/><text x="290" y="76">Harbour site</text>
+<circle cx="446" cy="70" r="6" fill="#ff7a69"/><text x="461" y="76">Inside exclusion</text>
+<text x="1024" y="76" text-anchor="end">North up / Game metres</text></g>
+<g font-size="18" font-weight="bold"><text x="30" y="113">이전 / Before</text><text x="540" y="113">변경 후 / After</text></g>
+<text x="30" y="145" font-size="17">정동진해변 / Gangneung</text>
+<svg x="30" y="154" width="490" height="267" overflow="hidden"><rect width="490" height="267" fill="#173449"/>
+<path fill="#ddc79a" fill-rule="evenodd" d="M136.3,28.0 137.3,25.0 138.1,28.4 139.2,30.8 143.7,32.7 143.1,34.2 141.7,33.6 140.9,33.9 146.1,43.5 151.4,45.6 152.2,47.5 153.7,48.9 156.5,53.6 164.5,61.9 189.0,85.9 201.7,98.7 210.9,108.9 214.2,110.6 216.7,115.8 229.6,128.5 238.2,136.3 251.3,149.5 255.3,153.8 264.7,162.0 277.6,176.0 285.9,182.3 297.9,193.8 298.9,194.4 306.1,196.3 307.0,198.0 307.4,200.4 318.4,215.2 329.1,225.8 341.9,233.3 343.6,234.2 348.4,235.1 352.3,234.4 353.2,239.2 353.7,241.3 349.7,244.4 348.2,244.5 347.5,244.9 347.0,245.0 347.8,244.0 347.5,243.7 348.2,242.8 347.9,242.6 347.6,242.9 346.8,242.3 346.5,242.7 346.2,242.4 345.9,242.7 341.8,239.5 340.0,238.5 339.6,238.3 339.2,238.4 338.7,238.6 336.1,236.4 320.7,222.6 318.6,220.1 311.8,213.6 309.7,210.7 303.6,203.2 297.4,196.5 294.1,193.9 269.0,169.9 250.3,152.8 247.8,150.9 241.4,145.3 238.8,143.3 213.1,118.2 212.8,117.8 208.5,110.9 199.9,101.6 194.0,95.1 182.0,85.9 180.2,84.8 174.9,79.3 172.4,77.2 170.3,73.8 169.8,73.6 154.8,57.6 154.3,56.1 151.1,51.1 151.1,50.6 148.3,46.8 145.7,45.3 136.3,28.0Z"/>
+<circle cx="336.6" cy="233.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="342.6" cy="236.5" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="333.2" cy="229.6" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="339.0" cy="240.7" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="346.0" cy="240.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="329.7" cy="225.9" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="326.2" cy="222.5" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="301.5" cy="198.2" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="298.1" cy="194.9" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="305.3" cy="202.1" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="295.0" cy="191.2" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="308.7" cy="205.4" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="291.5" cy="187.7" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="322.7" cy="219.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="319.3" cy="215.5" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="315.8" cy="212.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="312.3" cy="208.6" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="353.6" cy="239.9" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="353.3" cy="244.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M342.7 228.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M343.8 228.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M338.7 225.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M337.8 225.1l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M345.1 228.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M336.1 224.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M346.4 228.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M334.8 223.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M347.7 228.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M333.5 222.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M16 245v5h17.4v-5" fill="none" stroke="white" stroke-width="2"/><text x="16" y="240" font-size="13">200 m</text></svg>
+<text x="30" y="442" font-size="15">Inside exclusion   10 boats / 19 harbour sites</text>
+<svg x="540" y="154" width="490" height="267" overflow="hidden"><rect width="490" height="267" fill="#173449"/>
+<path fill="#ddc79a" fill-rule="evenodd" d="M136.3,28.0 137.3,25.0 138.1,28.4 139.2,30.8 143.7,32.7 143.1,34.2 141.7,33.6 140.9,33.9 146.1,43.5 151.4,45.6 152.2,47.5 153.7,48.9 156.5,53.6 164.5,61.9 189.0,85.9 201.7,98.7 210.9,108.9 214.2,110.6 216.7,115.8 229.6,128.5 238.2,136.3 251.3,149.5 255.3,153.8 264.7,162.0 277.6,176.0 285.9,182.3 297.9,193.8 298.9,194.4 306.1,196.3 307.0,198.0 307.4,200.4 318.4,215.2 329.1,225.8 341.9,233.3 343.6,234.2 348.4,235.1 352.3,234.4 353.2,239.2 353.7,241.3 349.7,244.4 348.2,244.5 347.5,244.9 347.0,245.0 347.8,244.0 347.5,243.7 348.2,242.8 347.9,242.6 347.6,242.9 346.8,242.3 346.5,242.7 346.2,242.4 345.9,242.7 341.8,239.5 340.0,238.5 339.6,238.3 339.2,238.4 338.7,238.6 336.1,236.4 320.7,222.6 318.6,220.1 311.8,213.6 309.7,210.7 303.6,203.2 297.4,196.5 294.1,193.9 269.0,169.9 250.3,152.8 247.8,150.9 241.4,145.3 238.8,143.3 213.1,118.2 212.8,117.8 208.5,110.9 199.9,101.6 194.0,95.1 182.0,85.9 180.2,84.8 174.9,79.3 172.4,77.2 170.3,73.8 169.8,73.6 154.8,57.6 154.3,56.1 151.1,51.1 151.1,50.6 148.3,46.8 145.7,45.3 136.3,28.0Z"/>
+<circle cx="360.1" cy="247.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="367.8" cy="250.7" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="371.3" cy="257.2" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<path d="M343.9 217.0l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M343.9 215.7l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M353.5 218.8l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M346.3 213.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M353.5 217.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M347.6 213.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M349.0 213.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M350.3 213.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M365.2 243.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M351.6 213.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M16 245v5h17.4v-5" fill="none" stroke="white" stroke-width="2"/><text x="16" y="240" font-size="13">200 m</text></svg>
+<text x="540" y="442" font-size="15">Inside exclusion   0 boats / 0 harbour sites</text>
+<text x="30" y="479" font-size="17">후포해수욕장 / Uljin</text>
+<svg x="30" y="488" width="490" height="267" overflow="hidden"><rect width="490" height="267" fill="#173449"/>
+<path fill="#ddc79a" fill-rule="evenodd" d="M143.0,198.7 162.6,175.4 197.5,149.3 200.5,144.0 201.9,138.7 229.4,120.6 257.9,99.4 301.9,68.4 317.5,80.1 347.0,77.7 331.2,85.9 313.8,96.5 262.3,124.2 235.0,141.0 207.2,158.1 180.1,175.9 153.5,194.8 145.6,201.6 143.0,198.7Z"/>
+<circle cx="331.4" cy="77.8" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="317.2" cy="93.6" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="360.7" cy="63.1" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="288.2" cy="108.6" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="272.4" cy="123.3" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="242.0" cy="138.7" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="213.5" cy="153.3" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="199.2" cy="169.1" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="154.8" cy="199.1" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="167.6" cy="183.4" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="136.4" cy="213.1" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="94.3" cy="257.4" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="109.0" cy="227.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="386.7" cy="78.5" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="403.6" cy="92.8" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="421.2" cy="93.2" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<path d="M338.0 79.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M332.4 83.0l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M326.7 86.8l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M356.3 73.8l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M313.5 94.4l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M307.9 98.1l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M367.7 72.0l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M300.4 101.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M373.1 70.1l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M290.9 107.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M378.1 73.6l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M285.3 109.4l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M381.6 78.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M16 245v5h37.6v-5" fill="none" stroke="white" stroke-width="2"/><text x="16" y="240" font-size="13">100 m</text></svg>
+<text x="30" y="776" font-size="15">Inside exclusion   13 boats / 9 harbour sites</text>
+<svg x="540" y="488" width="490" height="267" overflow="hidden"><rect width="490" height="267" fill="#173449"/>
+<path fill="#ddc79a" fill-rule="evenodd" d="M143.0,198.7 162.6,175.4 197.5,149.3 200.5,144.0 201.9,138.7 229.4,120.6 257.9,99.4 301.9,68.4 317.5,80.1 347.0,77.7 331.2,85.9 313.8,96.5 262.3,124.2 235.0,141.0 207.2,158.1 180.1,175.9 153.5,194.8 145.6,201.6 143.0,198.7Z"/>
+<circle cx="373.9" cy="63.1" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="136.4" cy="213.1" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="94.3" cy="257.4" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="109.0" cy="227.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="421.2" cy="93.2" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="436.6" cy="77.8" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="403.6" cy="92.8" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="466.3" cy="63.1" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="386.7" cy="78.5" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<path d="M389.1 94.0l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M394.9 101.7l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M409.1 105.7l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M415.0 103.7l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M422.5 98.1l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M428.1 94.4l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M433.7 92.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M441.3 88.7l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M448.8 83.0l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M454.4 79.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M460.0 77.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M467.5 73.7l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M475.1 69.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M16 245v5h37.6v-5" fill="none" stroke="white" stroke-width="2"/><text x="16" y="240" font-size="13">100 m</text></svg>
+<text x="540" y="776" font-size="15">Inside exclusion   0 boats / 0 harbour sites</text>
+<text x="30" y="813" font-size="17">표선해비치해변 / Seogwipo</text>
+<svg x="30" y="822" width="490" height="267" overflow="hidden"><rect width="490" height="267" fill="#173449"/>
+<path fill="#ddc79a" fill-rule="evenodd" d="M186.4,107.9 187.8,96.1 192.3,83.0 201.8,70.4 220.7,61.3 234.4,62.6 236.7,68.4 219.7,77.9 204.8,92.7 203.8,127.3 211.7,175.4 225.7,202.9 262.7,203.5 285.0,194.0 303.3,198.6 303.6,201.8 294.2,201.0 285.2,197.3 280.5,198.5 267.5,206.3 264.1,207.6 222.6,208.7 217.9,204.0 210.3,191.3 203.7,184.3 195.6,178.5 189.2,144.3 186.8,126.3 186.4,107.9Z"/>
+<circle cx="321.3" cy="202.7" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="308.5" cy="215.5" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="283.2" cy="215.5" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="220.0" cy="78.6" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="208.5" cy="89.8" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="244.7" cy="65.5" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="245.7" cy="215.2" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="235.2" cy="201.7" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="219.0" cy="189.5" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="195.3" cy="178.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<circle cx="349.0" cy="202.3" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="375.0" cy="202.3" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="402.6" cy="194.8" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="412.8" cy="175.7" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="418.7" cy="204.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="429.9" cy="175.7" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="483.5" cy="250.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<path d="M204.0 172.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M202.5 167.7l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M200.9 162.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M200.8 158.0l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M199.2 153.1l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M241.1 201.7l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M194.3 120.4l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M246.0 201.7l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M250.9 201.7l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M255.8 200.0l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M260.6 200.1l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#ff7a69"/>
+<path d="M428.5 204.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M431.6 201.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M434.5 198.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M437.7 213.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M441.0 196.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M442.4 213.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M447.3 213.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M445.8 195.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M382.5 185.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M452.3 213.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M450.7 195.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M384.0 180.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M402.6 167.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M377.9 186.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M397.8 167.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M455.8 195.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M457.1 213.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M373.4 186.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M416.0 160.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M420.9 160.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M16 245v5h65.8v-5" fill="none" stroke="white" stroke-width="2"/><text x="16" y="240" font-size="13">200 m</text></svg>
+<text x="30" y="1110" font-size="15">Inside exclusion   11 boats / 6 harbour sites</text>
+<svg x="540" y="822" width="490" height="267" overflow="hidden"><rect width="490" height="267" fill="#173449"/>
+<path fill="#ddc79a" fill-rule="evenodd" d="M186.4,107.9 187.8,96.1 192.3,83.0 201.8,70.4 220.7,61.3 234.4,62.6 236.7,68.4 219.7,77.9 204.8,92.7 203.8,127.3 211.7,175.4 225.7,202.9 262.7,203.5 285.0,194.0 303.3,198.6 303.6,201.8 294.2,201.0 285.2,197.3 280.5,198.5 267.5,206.3 264.1,207.6 222.6,208.7 217.9,204.0 210.3,191.3 203.7,184.3 195.6,178.5 189.2,144.3 186.8,126.3 186.4,107.9Z"/>
+<circle cx="244.7" cy="65.5" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="233.5" cy="188.8" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="283.2" cy="215.5" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="429.9" cy="175.7" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="418.7" cy="204.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="412.8" cy="175.7" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="431.9" cy="216.1" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="402.6" cy="194.8" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="443.4" cy="162.8" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="442.4" cy="229.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="387.1" cy="202.7" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="467.4" cy="228.6" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<circle cx="483.5" cy="250.0" r="2.7" stroke="#0c1d2c" stroke-width=".6" fill="#9ce5bd"/>
+<path d="M425.6 160.6l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M462.0 213.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M466.8 211.6l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M430.4 155.8l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M464.7 186.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M428.5 204.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M431.6 201.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M434.5 198.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M437.7 213.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M441.0 196.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M442.4 213.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M447.3 213.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M445.8 195.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M382.5 185.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M452.3 213.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M450.7 195.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M384.0 180.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M402.6 167.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M377.9 186.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M397.8 167.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M455.8 195.3l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M457.1 213.2l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M373.4 186.9l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M416.0 160.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M420.9 160.5l4 8h-8z" stroke="#0c1d2c" stroke-width=".6" fill="#75e2ee"/>
+<path d="M16 245v5h65.8v-5" fill="none" stroke="white" stroke-width="2"/><text x="16" y="240" font-size="13">200 m</text></svg>
+<text x="540" y="1110" font-size="15">Inside exclusion   0 boats / 0 harbour sites</text>
+<text x="30" y="1162" font-size="14">Estimated game placements. Beach outlines © OpenStreetMap contributors (ODbL 1.0).</text>
+<text x="30" y="1185" font-size="14">Only the named beach is shown. Buffers are 120 m for fishing boats and 25 m for ferries and harbour sites.</text></svg>

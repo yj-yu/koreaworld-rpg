@@ -38,7 +38,7 @@ function slabStone(S, { hw, h, d, y, col, seed, round }) {
 }
 
 /** p: { shape, basalt }, town: names, flowers: whether the azaleas bloom */
-export function nameStone(env, out, p, town, flowers) {
+export function nameStone(env, out, p, town, flowers, cold) {
   const seed = Math.round(p.x) * 5 + Math.round(p.z);
   const { low, high } = groundRange(env.H, p.x, p.z, 1.1);
   const F = out.far.at(p.x, high, p.z, p.yaw);
@@ -84,7 +84,7 @@ export function nameStone(env, out, p, town, flowers) {
     const v = i % 2 ? -.2 : .22;
     const gx = p.x + c * u + s * v;
     const gz = p.z - s * u + c * v;
-    const leaf = flowers ? [.8, .3, .5] : env.winter ? [.36, .3, .2] : [.24, .36, .17];
+    const leaf = flowers ? [.8, .3, .5] : cold ? [.36, .3, .2] : [.24, .36, .17];
     N.rock(u, env.H(gx, gz) - high, v, .24, .22, .22, tint(leaf, .85 + .3 * hash(seed, i, 6)), { seed: seed + i, sides: 6, rows: 2, sunk: .3, smooth: true, top: tint(leaf, 1.15) });
   }
   out.solid(p.x, p.z, p.shape === 'wide' ? .6 : .42, high + h);

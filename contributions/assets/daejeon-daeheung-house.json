@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-daeheung-house",
+  "kind": "landmark",
+  "name": "Japanese and Western Style House, Daeheung-dong, Daejeon (대전 대흥동 일 양 절충식 가옥)",
+  "files": [
+    "models/heroes/daejeon-daeheung-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.43023,
+    36.323202
+  ],
+  "notes": "Built about 1929 of timber in two storeys, 102.3 m2 on the ground, known as the residence of the head of the railway office in Daejeon, later moved to a site close by. The record names the gable roof, the round living room that stands out of the plan and its cone, which gave the house its local name of pointed house. The timbers on the gable, the striped red band, the white window guards, the canopy round the bay, the boarded rear gable and the entrance wing with hipped red tiles follow the photographs of the record. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0003770000000-25; official photographs were compared by eye only. Estimated: the plan: the mapped outline of 72 m2 at the official point is taken for the main block and gives its place and heading, the entrance wing is added after the recorded ground area. Which end faces which way, heights, the two long sides and the planting are assumptions. The foundation stone with its date and the rooms are not modelled."
+}

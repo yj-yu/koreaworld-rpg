@@ -2,12 +2,13 @@
 // a glazed ridge roof on the square side, louvre trellis and a loading dock on the east side.
 // Plan read by eye from an aerial view. Front from the photos at english.visitkorea.or.kr vcontsId=89982 and
 // korean.visitkorea.or.kr cotid=c58c1fa3-7014-40cc-b1b0-fe85356e07c9 (looked at only): flat pale lattice screen above a pale
-// band, dark teal wall with blade lines and banners, square piers with one louvred canopy a bay.
+// band, ribbon windows and plain banners. See the Blender gallery for the central entrance references.
 // Estimated: heights (scaled from the photo), bay widths, the sides not seen in the photos. x east, z south.
 import { createLeveled, surface, ribbon, tube, walls, GLASS, GLOW } from '../leveled-kit.mjs';
+import { gallery } from './bexco-gallery.mjs';
 import { prism } from './frame.mjs';
 
-const ROOF = 0xd3d2cc, PANEL = 0xbfc2c1, TRIM = 0x868e94, WHITE = 0xd6d5cf, GLASSY = 0x557f88, DEEP = 0x2f4f57;
+const ROOF = 0xd3d2cc, PANEL = 0xbfc2c1, TRIM = 0x868e94, WHITE = 0xd6d5cf;
 const { sin, PI, hypot, max, min } = Math, lerp = (a, b, t) => a + (b - a) * t;
 const spline = P => t => { const s = min(.99999, max(0, t)) * (P.length - 1), i = Math.floor(s), f = s - i, g = k => k < 0 ? P[0].map((v, m) => 2 * v - P[1][m]) : k >= P.length ? P.at(-1).map((v, m) => 2 * v - P.at(-2)[m]) : P[k];
   return [0, 1].map(m => .5 * (2 * g(i)[m] + (g(i + 1)[m] - g(i - 1)[m]) * f + (2 * g(i - 1)[m] - 5 * g(i)[m] + 4 * g(i + 1)[m] - g(i + 2)[m]) * f * f + (3 * g(i)[m] - g(i - 1)[m] - 3 * g(i + 1)[m] + g(i + 2)[m]) * f ** 3)); };
@@ -18,7 +19,8 @@ const HALL = [[0, .322], [.345, .655], [.678, 1]];
 const roofY = v => 22.5 + 5.6 * sin(PI * v) ** .9;
 
 export function bexco() {
-  const L = createLeveled({ emissive: [1, .83, .58], matte: { rough: .55, metal: .1 }, glass: { rough: .14, metal: .4 }, seed: 5 }), { b, d } = L;
+  const L = createLeveled({ flat: 'all', emissive: [1, .83, .58], matte: { rough: .55, metal: .1 }, glass: { rough: .14, metal: .4 }, seed: 5 }), { b, d } = L;
+  L.everyDevice = true;
   const mid = (u, v, y) => { const p = W(u), q = E(u); return [lerp(p[0], q[0], v), y, lerp(p[1], q[1], v)]; };
   // Halls: white arched roofs with a deep edge, glazed valleys between them.
   for (const [h, [u0, u1]] of HALL.entries()) {
@@ -60,17 +62,9 @@ export function bexco() {
   const N = 48, top = s => 26 + 11 * sin(PI / 2 * min(1, s / .75)) ** 1.5 - 3 * (max(0, s - .75) / .25) ** 2, rid = s => { const p = FRONT(s), q = out(W, s, 6.5); return [lerp(p[0], q[0], .47), lerp(p[1], q[1], .47)]; };
   const at = (s, y, o = 0) => { const p = out(FRONT, s, o); return [p[0], y, p[1]]; };
   const S1 = .985;
-  const Y0 = 8.2, Y1 = 20, Y2 = 22.2, strip = (k, y0, y1, o, hex, n = 24, m = 0) => surface(k, (s, t) => at(s * S1, y0 + (y1 - y0) * t, typeof o === 'number' ? o : o(t)), n, 1, hex, m);
-  // Lower wall: dark teal panes, a little different one from the next, darker towards the foot.
-  const low = [[0x1f434b, 0x25505a, 0x1c3d45], [0x2b5a64, 0x336873, 0x28545e], [0x3a727c, 0x32666f, 0x427c84]];
-  for (let r = 0; r < 3; r++) { const y0 = lerp(Y0, Y1, r / 3), y1 = lerp(Y0, Y1, (r + 1) / 3); for (let i = 0; i < N; i++) b.pushQuad(GLASS, at(i / N * S1, y0, 0), at((i + 1) / N * S1, y0, 0), at((i + 1) / N * S1, y1, 0), at(i / N * S1, y1, 0), low[r][(i * 7 + r * 5 + (i >> 2)) % 3]); }
-  // Pale panel band between the two glass walls.
-  strip(b, Y1, Y2, 1.5, 0xccc8c2); strip(b, Y1, Y1, t => 1.5 * t, 0x8f9696); strip(b, Y2, Y2, t => 1.5 - 2.4 * t, 0xbfc1be);
-  strip(d, Y1 + 1.08, Y1 + 1.13, 1.53, 0xa39f99); for (let i = 1; i < N * 2; i++) { const s = i / N / 2 * S1, k = .02 / 238; d.pushQuad(0, at(s - k, Y1, 1.53), at(s + k, Y1, 1.53), at(s + k, Y2, 1.53), at(s - k, Y2, 1.53), 0xa39f99); }
+  const Y2 = 22.2;
   // Upper screen: one flat slope of clear glass to the ridge, daylight seen through it.
   const up = (s, t) => { const p = out(FRONT, s * S1, -.9), q = rid(s * S1); return [lerp(p[0], q[0], t), lerp(Y2, top(s), t), lerp(p[1], q[1], t)]; };
-  const sky = [0x93aca6, 0x9cb2a8, 0x8ba5a1, 0xa7b7a6, 0x97afa6];
-  for (let j = 0; j < 3; j++) for (let i = 0; i < N; i++) b.pushQuad(GLASS, up(i / N, j / 3), up((i + 1) / N, j / 3), up((i + 1) / N, (j + 1) / 3), up(i / N, (j + 1) / 3), sky[(i * 3 + j * 4 + (i * j >> 2)) % 5]);
   const back = (s, t) => { const p = rid(s * S1), q = out(W, s * S1, 6.5); return [lerp(p[0], q[0], t), lerp(top(s), 22.6, t), lerp(p[1], q[1], t)]; };
   surface(b, back, N, 2, 0x2c4d54, GLASS);
   // White fascia strip between the gallery and the halls, then a stone terrace at the south hall.
@@ -83,38 +77,38 @@ export function bexco() {
   const lift = (p, y = .14) => [p[0], p[1] + y, p[2]], LAT = 0xc6cdc4, rib = { across: [.5, 0, .85] };
   for (let i = 0; i <= N; i++) { const s = i / N; ribbon(b, [lift(up(s, 0)), lift(up(s, 1))], i % 2 ? .16 : .34, i % 2 ? LAT : 0x7f8f8c, rib); if (i < N) for (const f of [.33, .67]) ribbon(d, [lift(up(s + f / N, 0)), lift(up(s + f / N, 1))], .08, LAT, rib); if (i % 2 === 0) ribbon(b, [0, 1].map(t => lift(back(s, t), .1)), .16, 0x5f7d82, rib); }
   for (let k = 1; k < 10; k++) ribbon(k % 3 ? d : b, Array.from({ length: 25 }, (_, i) => lift(up(i / 24, k / 10), .18)), k % 3 ? .12 : .22, k % 3 ? LAT : 0x93a29b);
-  // Blade lines across the lower wall, posts, and the plain event banners hung before it.
-  for (let k = 1; k < 12; k++) { const y = lerp(Y0, Y1, k / 12), main = k % 2 === 0; ribbon(main ? b : d, Array.from({ length: 25 }, (_, i) => at(i / 24 * S1, y, .5)), main ? .2 : .12, main ? 0x8b9791 : 0x6d7f7b); if (main) ribbon(d, Array.from({ length: 25 }, (_, i) => at(i / 24 * S1, y + .1, .3)), .4, 0x98a39c, { across: [.83, 0, -.55] }); }
-  for (let i = 0; i <= N; i++) ribbon(b, [at(i / N * S1, Y0, .12), at(i / N * S1, Y1, .12)], .2, 0x57757a, { across: [.5, 0, .85] });
-  // Ground floor: pale lintel, square piers, recessed doors, stone panels and dark glass by turns.
-  const C0 = .05, C1 = .95, M = 24, c = (i, o, y) => at(lerp(C0, C1, i / M), y, o), slot = (i, a, z, y0, y1, o, hex, m = 0, k = b) => k.pushQuad(m, c(i + a, o, y0), c(i + z, o, y0), c(i + z, o, y1), c(i + a, o, y1), hex);
-  strip(b, -3, 6.9, -1.6, 0x77787a, 30); strip(b, 6.7, Y0, .9, 0xc4c0ba); strip(b, 6.7, 6.7, t => -1.6 + 2.5 * t, 0x8b8f91); strip(b, Y0, Y0, t => .9 - .9 * t, 0xb9b8b3); strip(d, 7.42, 7.47, .93, 0x9c9893);
-  const beam = (i, j, o0, o1, y0, y1, h, hex, k = b) => { k.pushQuad(0, c(i, o0, y0), c(j, o1, y1), c(j, o1, y1 + h), c(i, o0, y0 + h), hex); };
-  for (let i = 0; i < M; i++) {
-    const kind = [1, 0, 2, 1, 0, 1, 2, 0][i % 8];
-    if (kind === 2) { slot(i, .07, .93, 0, 5.6, -1.5, 0xaa9d8c); for (const y of [1.4, 2.8, 4.2]) slot(i, .07, .93, y, y + .05, -1.46, 0x8d8172, 0, d); for (const a of [.35, .64]) slot(i, a, a + .006, 0, 5.6, -1.46, 0x8d8172, 0, d); }
-    else { slot(i, .07, .93, .1, 5.6, -1.5, 0x2b444a, GLASS); for (const y of [2.5, 4]) slot(i, .07, .93, y, y + .14, -1.42, 0x8a8f8e); for (const a of [.07, .28, .5, .72, .92]) slot(i, a, a + .014, .1, 5.6, -1.4, 0x8a8f8e);
-      if (kind === 1) { slot(i, .29, .71, .1, 2.5, -1.45, 0xb29a72, GLOW); for (const a of [.39, .6]) slot(i, a, a + .012, .1, 2.5, -1.38, 0x4f5450); } }
-    // Canopy: thin deck tipped up to the square, edge beams, slats and tie posts on top.
-    b.pushQuad(0, c(i + .05, .9, 6.1), c(i + .95, .9, 6.1), c(i + .95, 7.4, 6.95), c(i + .05, 7.4, 6.95), 0x9aa3a8, [0, 1, 0]);
-    beam(i + .03, i + .97, 7.4, 7.4, 6.8, 6.8, .42, 0xb4babc); for (const a of [.05, .95]) beam(i + a, i + a, .9, 7.4, 5.9, 6.7, .45, 0x8f989c);
-    for (const o of [2.2, 3.5, 4.8, 6.1]) beam(i + .05, i + .95, o, o, 6.32 + (o - .9) * .131, 6.32 + (o - .9) * .131, .3, o > 4 ? 0x7f8a90 : 0x8b969b);
-    for (const a of [.3, .7]) { beam(i + a, i + a, .9, 6.6, 7.9, 7.25, .1, 0xc3c7c8); beam(i + a - .006, i + a + .006, 6.6, 6.6, 6.9, 6.9, .8, 0xc3c7c8); }
-    for (const a of [.2, .35, .5, .65, .8]) beam(i + a, i + a, .9, 7.3, 5.95, 6.75, .16, 0xaab1b4, d);
+  // Plain two-colour banners, hung only over the projecting centre section.
+  const cloth = (i, y, o = 1.01) => at(i / 24 * S1, y, o);
+  const banners = [[7,0x2f5f94,0x86a6bd], [8,0x283f70,0x54658c], [9,0xcfc9a6,0x4f8fa6], [10,0xa9bccb,0xb7a07c],
+    [13,0x3f8da6,0xb9a583], [14,0x2f76a6,0xd3c9a0], [15,0x2f5f94,0x8fb0c4], [16,0x8d3f49,0xc9b79a]];
+  for (const [i, hex, foot] of banners) {
+    const l = i + .24, r = i + .76;
+    for (const [lo, hi, tone] of [[9.15,9.28,WHITE],[9.28,11.25,foot],[11.25,17.65,hex],[17.65,17.78,WHITE]])
+      b.pushQuad(0, cloth(l,lo),cloth(r,lo),cloth(r,hi),cloth(l,hi), tone);
+    for (const a of [l,r]) ribbon(d,[cloth(a,17.78),cloth(a+(a===l?-.12:.12),20.35,1.12)],.047,WHITE);
   }
-  for (let i = 0; i <= M; i++) { const w = .55 / 9, q = [[-w, 1], [w, 1], [w, 2.2], [-w, 2.2]].map(([a, o]) => { const p = c(i + a, o, 0); return [p[0], p[2]]; }); prism(b, q, -3, 6.7, 0x98928b, { top: false }); }
-  // Banners: plain cloth in the colours of the photo, without lettering.
-  for (const [i, hex, foot] of [[3, 0x2f5f94, 0x86a6bd], [5, 0x283f70, 0x54658c], [8, 0xcfc9a6, 0x4f8fa6], [10, 0xa9bccb, 0xb7a07c], [12, 0x3f8da6, 0xb9a583], [14, 0x2f76a6, 0xd3c9a0], [17, 0x2f5f94, 0x8fb0c4], [19, 0x8d3f49, 0xc9b79a]]) { slot(i, .16, .84, 11.6, 17.4, .85, hex); slot(i, .16, .84, 9.3, 11.6, .85, foot); slot(i, .14, .86, 17.4, 17.55, .86, 0xb9bfc0); slot(i, .14, .86, 9.15, 9.3, .86, 0xb9bfc0); for (const a of [.16, .84]) ribbon(d, [c(i + a, .85, 17.5), c(i + (a < .5 ? a - .15 : a + .15), .9, 20)], .04, 0xc3c8c8); }
-  // Ends of the gallery.
-  for (const [s, k] of [[0, 0], [1, 1]]) { const u = s * S1, f = [at(u, -2, -1.6), at(u, 20, 0), at(u, Y2, -.9), ...[.35, .7, 1].map(t => up(s, t)), back(s, .5), back(s, 1), (p => [p[0], -2, p[1]])(out(W, u, 6.5))]; for (let i = 1; i + 1 < f.length; i++) b.pushTri(GLASS, f[0], f[i], f[i + 1], k ? 0x4f7a82 : 0x42656d);
-    for (const y of [4, 8, 12, 16, 20]) { const p = at(u, y, .5), q = out(W, u, 6.5); ribbon(b, [p, [q[0], y, q[1]]], .25, WHITE); } }
-  { const p = out(W, S1, 6.5), q = W(1), r = [[p[0], p[1]], [p[0] + 3, p[1] + 1], q]; prism(b, r, -2, 21, PANEL); }
+  // Close the two ends in horizontal sections. The projecting lips make
+  // the profile concave, so a single triangle fan would double back on itself.
+  for (const s of [0, 1]) {
+    const u = s*S1, [x,z] = out(W,u,6.5), rear = y => [x,y,z];
+    const glass = s ? 0x4f7a82 : 0x42656d;
+    for (const [bottom,top,o,bucket] of [[-9,6.7,-1.5,GLASS],[6.7,7.02,.45,0],
+      [7.02,20.35,-.28,GLASS],[20.35,Y2,.47,0]]) {
+      b.pushQuad(bucket,at(u,bottom,o),at(u,top,o),rear(top),rear(bottom),bucket===GLASS?glass:PANEL);
+    }
+    b.pushQuad(GLASS,up(s,0),up(s,1),back(s,1),rear(Y2),glass);
+    for (const y of [4,8,12,16,20]) ribbon(b,[at(u,y,.5),rear(y)],.25,WHITE);
+  }
+  { const p = out(W, S1, 6.5), q = W(1), r = [[p[0], p[1]], [p[0] + 3, p[1] + 1], q]; prism(b, r, -9, 21, PANEL); }
 
   // Low south west pavilion. The separate north west hall stays a map building.
   const PAV = [[-68, 146], [-37, 126], [-30, 143], [-61, 165]];
-  prism(b, PAV, -3, 11, PANEL, { top: 0xb5b6b2 });
+  prism(b, PAV, -9, 11, PANEL, { top: 0xb5b6b2 });
   walls(PAV, e => { const n = Math.max(1, Math.round(e.len / 3.6)); for (let k = 0; k < n; k++) e.quad(b, (k + .06) * e.len / n, (k + .94) * e.len / n, 1, 9, .08, k % 4 === 1 ? 0x5f8088 : 0x456069, GLASS); e.quad(b, 0, e.len, 4.9, 5.1, .16, 0xb4babb); });
   const r1 = p => p.map(q => q.map(v => +v.toFixed(1))), seq = (f, a, z, n) => Array.from({ length: n + 1 }, (_, i) => f(a + (z - a) * i / n));
-  const hall = r1([...seq(W, 0, 1, 6), ...seq(E, 1, 0, 6)]), gal = r1([...seq(t => out(FRONT, t, -1.4), 0, S1, 7), ...seq(t => out(W, t, .2), 1, 0, 5)]);
-  return { L, coll: [{ pts: hall, h: 24 }, { pts: gal, h: 22 }, { pts: PAV, h: 11 }] };
+  const hall = r1([...seq(W, 0, 1, 6), ...seq(E, 1, 0, 6)]);
+  const dock = [[17.3,-120],[42,-88],[73,-40],[100,8],[111,50],[133,48],[114,5],[86,-40],[55,-86],[22,-124.5]];
+  const {wall, solids, ...surfaceData} = gallery(L,(s,o)=>at(s*S1,0,o),up,seq(t=>out(W,t,.2),1,0,5));
+  const coll = [{pts:hall,h:24},wall,{pts:PAV,h:11},{pts:dock,h:7},...solids];
+  return {L,coll,viewColl:coll.map((_,i)=>i),...surfaceData};
 }

@@ -4,6 +4,12 @@
 import { isRestDay } from '../lib/kr-holidays.js';
 const F = ['res', 'jobs', 'stu', 'retail', 'leisure'];
 
+// The simulated day leaves nobody outdoors by shops and offices between lunch and the way home (weekdays 13:30 to 15:30: a hundredth of the
+// lunch hour), because its office staff sit inside and its shoppers come after work. Seoul's count of passers-by (OA-21704, 2009 to 2015)
+// found no such lull. So from 9 to 18 h a weekday never falls below the counted hours: nine shopping districts for shops, Teheran-ro and
+// Yeouido for jobs, 1 = the mean from 7 to 21 h. The same is taken for the other cities, where nobody counted (estimated).
+const COUNTED = [null, [.82, .64, 1.04, 2.05, 1.36, .77, .79, .80, .91], null, [.58, .54, .72, 1.09, 1.10, .99, 1.02, 1.08, 1.21], null]; // by the hour from 9 h, columns as F
+
 export function createCitizenDensity(capBuf, curves) {
   const dv = new DataView(capBuf), n = dv.getUint32(8, true), cap = new Map();
   if (dv.getUint32(0, true) !== 0x50414353) throw new Error('capacity.bin: bad magic');
@@ -12,11 +18,24 @@ export function createCitizenDensity(capBuf, curves) {
     cap.set(dv.getInt16(o, true) + ',' + dv.getInt16(o + 2, true), [dv.getUint32(o + 4, true), dv.getUint32(o + 8, true), dv.getUint32(o + 12, true), dv.getUint16(o + 16, true), dv.getUint16(o + 18, true)]);
   }
   if (curves?.version !== 1 || curves.features?.join() !== F.join()) throw new Error('curves.json: unsupported');
-  const B = curves.weekday.length, bh = curves.bucketHours || 0.5;
+  const B = curves.weekday.length, bh = curves.bucketHours || 0.5, WD = curves.weekday.map(r => [...r]), GW = curves.groups?.weekday.map(G => G.map(r => [...r]));
+  const day = [], MEAN = F.map((_, k) => { let s = 0, n = 0; for (let b = 0; b < B; b++) { const h = (b + .5) * bh; if (h > 7 && h < 21) { s += WD[b][k]; n++; day[b] = 1; } } return s / n; });
+  COUNTED.forEach((T, k) => {
+    if (!T) return;
+    // those who are added are of the ages this kind of place has over the day
+    const g = GW?.map(G => G.reduce((a, r, b) => a + (day[b] ? r[k] : 0), 0)), all = g?.reduce((a, v) => a + v, 0);
+    for (let b = 0; b < B; b++) {
+      const h = (b + .5) * bh; if (h < 9 || h > 18) continue;
+      const x = Math.max(0, Math.min(T.length - 1, h - 9.5)), i = Math.min(T.length - 2, Math.floor(x)), more = MEAN[k] * (T[i] + (T[i + 1] - T[i]) * (x - i)) - WD[b][k];
+      if (more > 0) { WD[b][k] += more; if (all > 0) GW.forEach((G, q) => { G[b][k] += more * g[q] / all; }); }
+    }
+  });
+  /** People outdoors in a tile in a mean hour of a weekday from 7 to 21 h, by the simulated day alone. */
+  const weekdayMean = (tx, tz) => (cap.get(tx + ',' + tz) || []).reduce((a, v, k) => a + v * MEAN[k], 0);
   /** 시각 hour(0~24)의 청크 야외 추정 인원. 버킷 사이는 선형 보간(경계에서 튀지 않게). */
   function outdoorAt(tx, tz, hour, weekend) {
     const c = cap.get(tx + ',' + tz); if (!c) return 0;
-    const W = weekend ? curves.weekend : curves.weekday, x = ((hour / bh - 0.5) % B + B) % B, b0 = Math.floor(x), b1 = (b0 + 1) % B, f = x - b0;
+    const W = weekend ? curves.weekend : WD, x = ((hour / bh - 0.5) % B + B) % B, b0 = Math.floor(x), b1 = (b0 + 1) % B, f = x - b0;
     let s = 0; for (let k = 0; k < 5; k++) s += c[k] * (W[b0][k] * (1 - f) + W[b1][k] * f);
     return s;
   }
@@ -24,7 +43,7 @@ export function createCitizenDensity(capBuf, curves) {
   const GR = curves.groups;
   function groupMixAt(tx, tz, hour, weekend) {
     const c = cap.get(tx + ',' + tz); if (!c || !GR) return null;
-    const G = weekend ? GR.weekend : GR.weekday, x = ((hour / bh - 0.5) % B + B) % B, b0 = Math.floor(x), b1 = (b0 + 1) % B, f = x - b0, m = [0, 0, 0, 0, 0];
+    const G = weekend ? GR.weekend : GW, x = ((hour / bh - 0.5) % B + B) % B, b0 = Math.floor(x), b1 = (b0 + 1) % B, f = x - b0, m = [0, 0, 0, 0, 0];
     let t = 0;
     for (let g = 0; g < 5; g++) { let s = 0; for (let k = 0; k < 5; k++) s += c[k] * (G[g][b0][k] * (1 - f) + G[g][b1][k] * f); t += m[g] = s; }
     if (!(t > 0)) return null;
@@ -45,7 +64,7 @@ export function createCitizenDensity(capBuf, curves) {
   }
   // [BLDG-B] regional chunks (public/korea/cp_*.bin, same 5 columns and rules as capacity.bin): [[tx, tz, [res, jobs, stu, retail, leisure]], ...]
   function addCells(list) { let n = 0; for (const [tx, tz, c] of list) { const k = tx + ',' + tz; if (!cap.has(k)) { cap.set(k, c); n++; } } return n; }
-  return { outdoorAt, groupMixAt, flowAt, addCells, estimated: true };
+  return { outdoorAt, weekdayMean, groupMixAt, flowAt, addCells, estimated: true };
 }
 
 /** 군중 배율: 0.35(한산) ~ 1.65(포화). 기존 시간대, 보행로 휴리스틱에 곱한다. p0 = 포화 기준 야외 인원 */

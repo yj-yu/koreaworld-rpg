@@ -42,6 +42,49 @@ const person = new THREE.Group();
 const cj = createCarjack({ THREE, st, keys: new Set(), camera: new THREE.PerspectiveCamera(), velVec: new THREE.Vector3(), toast: t => toasts.push(t),
   getPerson: () => person, setMode: m => { st.mode = m; }, surfaceAt: () => 0, coll: { push: () => null } });
 
+// A real pavement crosses the parked car's footprint. Leave the player out
+// of the way, and exercise the same obstacle list the crowd sees in play.
+{
+  const { createAmbientSim, ambRand } = await import('../public/npc/ambient-crowd.js');
+  st.pos.set(3, 0, -10);
+  const refresh = () => { for (let f = 0; f < 10; f++) cj.update(.05); };
+  for (const yaw of [0, Math.PI / 4, Math.PI / 2]) {
+    car.motion[9] = yaw;
+    refresh();
+    if (yaw === 0) {
+      // The door at x = 3.925 is across a cell edge from these feet.
+      assert.ok(!cj.avoid.clear(4.1, 0, 0) && cj.avoid.clear(4.1, 0, 5));
+      const p = { x: 4.1, z: 0 };
+      assert.equal(cj.pushProps(p, .3, 0, false), null, 'the player handles parked cars separately');
+      assert.ok(cj.pushProps(p, .3, 0, true) && p.x > 4.2);
+    }
+    for (const dir of [-1, 1]) for (const height of [0, 5]) {
+      const c = { p: [-12, 0, 19, 0], u: [0, 31], l: 31, c: 2, v: 1, zn: 'commercial',
+        tx: 0, tz: 0, x: 3.5, z: 0, y0: height, y1: height, n0: [], n1: [] };
+      const env = { nets: [{ chs: [c] }], px: 3, pz: -10, density: () => .5, ground: () => height,
+        width: () => [4, 4], pave: (x, z) => Math.abs(z) < 4, pairs: 0, seen: () => true, stopMul: 1e-6 };
+      const walker = createAmbientSim(1, ambRand(16));
+      walker.frame(1 / 30, env);
+      walker.x[0] = dir > 0 ? -1 : 9;
+      walker.s[0] = walker.x[0] + 12;
+      walker.z[0] = walker.lat[0] = 0;
+      walker.d[0] = dir;
+      env.avoid = cj.avoid;
+      let passed = false;
+      for (let f = 0; f < 450; f++) {
+        const x = walker.x[0], z = walker.z[0];
+        cj.update(1 / 30);
+        walker.frame(1 / 30, env);
+        assert.ok(walker.ch[0] && Math.hypot(x - walker.x[0], z - walker.z[0]) < .1, 'no jump');
+        assert.ok(Math.abs(z) < 4 && cj.avoid.clear(x, z, height), 'clear of both bumper and pavement edge');
+        if (height) assert.ok(Math.abs(z) < .2, 'keep walking straight on the upper deck');
+        if ((x - 3) * dir > 3.6) { passed = true; break; }
+      }
+      assert.ok(passed, 'continue past the car');
+    }
+  }
+}
+
 // 크레인(사양 없음) 옆이나 주차장 차 옆에서는 고르지 않는다
 st.pos.set(-3, 0, -6.2); assert.ok(cj.nearest() === null, 'crane without a fleet spec must not be offered');
 st.pos.set(-12, 0, 11.6); assert.ok(cj.nearest() === null, 'a lot actor (no instance slot) must not be offered');

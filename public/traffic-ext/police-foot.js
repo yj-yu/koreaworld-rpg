@@ -76,7 +76,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
     }
   }
   function makeOfficer(id, swat) {
-    const g = new THREE.Group(), lim = [], n = { o: g, keep: true, pose: { gesture: 'none', yaw: 0 } };
+    const g = new THREE.Group(), lim = [], n = { o: g, keep: true, own: true, pose: { gesture: 'none', yaw: 0 } };
     g.name = 'police-officer'; scene.add(g);
     const o = { g, lim, n, path: new Float32Array(TRAIL * 2), head: 0, tail: 0, returnMode: '' };
     if (!G().avatar?.makeDouble && !G().ensureAvatar) plainBody(g, lim, swat); // 아바타 관리자가 없는 판(시험, 저사양 대체)

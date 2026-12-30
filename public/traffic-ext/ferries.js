@@ -5,7 +5,7 @@
 //   car numbers and the vessel shape; no operator names, liveries or real timetables.
 // - Double-ended (ramps at both ends, bridge tower on one side), so it never turns round: its +z end faces the quay at end a, it leaves
 //   with its -z end leading and docks at end b face on; cars always drive on and off forwards.
-// - Cycle (module clock, the game hour is a time of day preset and does not run): DWELL s at a, crossing, DWELL s at b, crossing back.
+// - Cycle (the clock all devices share, metro/metro-clock.js; the game hour is a time of day preset and does not run): DWELL s at a, crossing, DWELL s at b, crossing back.
 //   Crossing speed: up to VMAX, slowing near the berths (ACC). Service SERVICE (game hour); outside it the ferry lies at a and no cars queue.
 // - Cars: carsPerTrip cars (by hour; the island end gets fewer, never more than LOAD) reach each quay spread evenly over a cycle, so all
 //   of them make the next sailing; they queue on the baked slots (up to SLOTS drawn), board one every BOARD s from UNLOAD s after the ferry
@@ -24,6 +24,7 @@ import { boatGeo, boatMaterial, fineOn, kit, litAt, tube } from './boat-geometry
 import { createFerryCars } from './ferry-cars.js';
 import { SHAPES, solidsOf } from './moving-solids.js';
 import { wear } from './vehicle-wear.js';
+import { serviceClock } from '../metro/metro-clock.js';
 const { abs, hypot, sin, cos, atan2, min, max, sqrt, PI } = Math;
 
 // hull half length and half width the bake checks on water (the model hull is 40 x 11 m; the thin ramps reach 23.4 m and may overhang the quay)
@@ -76,7 +77,33 @@ export function routeTable(path) {
     let lo = 0, hi = m - 1; while (hi - lo > 1) { const k = (lo + hi) >> 1; if (t[k] <= u) lo = k; else hi = k; }
     return min(L, (lo + (u - t[lo]) / ((t[hi] - t[lo]) || 1)) * step);
   };
-  return { L, T, at, sAt, path };
+  // The water layer also ticks inland. Reject distant routes without walking
+  // the path and include the entire final approach to the island pier.
+  let x0 = path[0], x1 = x0, z0 = path[1], z1 = z0;
+  for (let i = 2; i < path.length; i += 2) {
+    x0 = min(x0, path[i]); x1 = max(x1, path[i]);
+    z0 = min(z0, path[i + 1]); z1 = max(z1, path[i + 1]);
+  }
+  const near = (x, z) => {
+    if (x < x0 - SHOW_R || x > x1 + SHOW_R || z < z0 - SHOW_R || z > z1 + SHOW_R) return false;
+    const radius2 = SHOW_R * SHOW_R;
+    // Fast paths for the two quays. Inland corners of the bounds can still
+    // be outside the radius, so test the actual polyline in between.
+    const ax = x - path[0], az = z - path[1];
+    const bx = x - path[path.length - 2], bz = z - path[path.length - 1];
+    if (ax * ax + az * az < radius2 || bx * bx + bz * bz < radius2) return true;
+    for (let i = 2; i < path.length; i += 2) {
+      const dx = path[i] - path[i - 2], dz = path[i + 1] - path[i - 1];
+      const px = x - path[i - 2], pz = z - path[i - 1];
+      const len2 = dx * dx + dz * dz;
+      if (!len2) continue;
+      const u = max(0, min(1, (px * dx + pz * dz) / len2));
+      const ex = px - u * dx, ez = pz - u * dz;
+      if (ex * ex + ez * ez < radius2) return true;
+    }
+    return false;
+  };
+  return { L, T, at, sAt, path, near };
 }
 // yaw of the ferry's +z end at s: it points back towards end a (the -z end leads from a to b), from the route direction over 40 m
 export function headingAt(R, s) {
@@ -102,6 +129,25 @@ export function boardPlan(P, n) {
   return { arr, st };
 }
 
+// A manifest runs from the start of boarding until the end of unloading on the
+// opposite shore. Demand can change in the meantime, but only for the next queue.
+// Key by actual sailing, even after skipping several cycles in a background tab.
+function prepareSailing(r, st, time, hour) {
+  const holiday = holRush();
+  const mainland = carsPerTrip(hour, false, holiday), island = carsPerTrip(hour, true, holiday);
+  if (r.aPlan?.st.length !== mainland) r.aPlan = boardPlan(st.P, mainland);
+  if (r.bPlan?.st.length !== island) r.bPlan = boardPlan(st.P, island);
+  const half = st.P / 2;
+  const leg = 2 * Math.round((time - st.u) / st.P) +
+    (st.u < UNLOAD ? -1 : st.u < half + UNLOAD ? 0 : 1);
+  if (r.leg === leg) return;
+  r.leg = leg;
+  const from = leg % 2 ? 'b' : 'a';
+  r.manifest = from === 'a' ? r.aPlan : r.bPlan;
+  r.load[from].length = 0;
+  r.over[from].length = 0;
+}
+
 // hoisting wire of a ramp: 1 m along +z, stretched to length by its instance matrix
 const wire = () => { const G = kit(0); tube(G, [[0, 0, 0], [0, 0, 1]], 0.03, [0.05, 0.055, 0.06], [0.42, 0], 5); return G; };
 
@@ -125,10 +171,35 @@ const SAY = {
   back: '배에 두고 온 차를 부두로 내려 두었어요.',
 };
 
+// A failed import can stay rejected for the whole document. After a successful
+// retry, reuse that URL on later visits without retaining the scene or its API.
+let routesRecovered = false, detailsRecovered = false;
+
 export function createFerries({ THREE, scene, assetUrl }) {
   const api = { routes: [], stats: { routes: 0, ferries: 0, cars: 0, queued: [], aboard: [] }, update() {}, dispose() {}, state: () => null };
   let disposed = false, R = [];
-  import('./ferries-data.js').then(({ FERRIES: d }) => {
+  // Close-up geometry can only be requested after the routes are installed.
+  // The two downloads therefore never need simultaneous retry timers.
+  let retryTimer;
+  function load(request, install, retry) {
+    request.then(install, error => {
+      if (disposed) return;
+      console.warn('[ferries]', error);
+      if (retry) retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        if (!disposed) retry();
+      }, 5000);
+    }).catch(error => console.warn('[ferries]', error));
+  }
+  function recoverRoutes() {
+    load(import('./ferries-data.js?retry=1'), module => {
+      routesRecovered = true;
+      installRoutes(module);
+    });
+  }
+  if (routesRecovered) recoverRoutes();
+  else load(import('./ferries-data.js'), installRoutes, recoverRoutes);
+  function installRoutes({ FERRIES: d }) {
     if (disposed || !d?.routes) return;
     R = d.routes.map((r, i) => {
       const T = routeTable(r.path); let h = 0; for (const c of r.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -139,19 +210,23 @@ export function createFerries({ THREE, scene, assetUrl }) {
       return { ...r, T, off: h % 997, i, ax: exitOf(r.a.q), bx: exitOf(r.b.q), slip: { a: [join('a', 22.9), join('a', 30)], b: [join('b', 22.9), join('b', 30)] }, tip: { a: TIP, b: TIP }, load: { a: [], b: [] }, over: { a: [], b: [] }, wait: 0, run: false };
     });
     api.routes = R; api.stats.routes = R.length;
-  }).catch(e => console.warn('[ferries]', e));
+  }
 
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05 });
   // the ferries: normal model when one is within FERRY_NEAR m, else the same boat without rails and fittings; built when first drawn.
   // Within FERRY_FINE m at medium quality and above: the detailed boat (./boat-details.js, fetched when first needed)
-  let details = null, asked = false;
+  let details = null, asked = false, retryDetails = detailsRecovered;
+  function installDetails(module) {
+    if (retryDetails) detailsRecovered = true;
+    if (!disposed) details = module;
+  }
   const FERRY_NEAR = 500, FERRY_FINE = 220, fMat = boatMaterial(THREE), fGeo = [null, null, null], FM = new THREE.InstancedMesh(new THREE.BufferGeometry(), fMat, 4);
   FM.name = 'regional-car-ferries'; FM.count = 0; FM.frustumCulled = false; FM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(FM);
   const RM = new THREE.InstancedMesh(new THREE.BufferGeometry(), fMat, 8), WM = new THREE.InstancedMesh(boatGeo(THREE, wire()), fMat, 16), rGeo = [null, null];
   for (const [m, name] of [[RM, 'regional-ferry-ramps'], [WM, 'regional-ferry-wires']]) { m.name = name; m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
   const cars = createFerryCars({ THREE, scene });
   // slipways: 6 ends x SLIP_SEG pieces of a top and two sides, degenerate (all at 0) until laid
-  const SV = 6 * SLIP_SEG * 18, sg = new THREE.BufferGeometry(), sPos = new Float32Array(SV * 3), sCol = new Float32Array(SV * 3), sNor = new Float32Array(SV * 3);
+  const slipVertices = SLIP_SEG * 18, SV = 6 * slipVertices, sg = new THREE.BufferGeometry(), sPos = new Float32Array(SV * 3), sCol = new Float32Array(SV * 3), sNor = new Float32Array(SV * 3);
   for (let k = 0; k < SV; k++) sCol.set([0.3, 0.3, 0.285], k * 3);
   sg.setAttribute('position', new THREE.BufferAttribute(sPos, 3)); sg.setAttribute('color', new THREE.BufferAttribute(sCol, 3)); sg.setAttribute('normal', new THREE.BufferAttribute(sNor, 3));
   const SM = new THREE.Mesh(sg, mat); SM.name = 'regional-ferry-slipways'; SM.frustumCulled = false; SM.visible = false; scene.add(SM);
@@ -160,6 +235,8 @@ export function createFerries({ THREE, scene, assetUrl }) {
   const G = () => globalThis.__game;
   const ground = (x, z) => { const g = G(); return g?.streamer?.hasTerrainAt?.(x, z) && g.heightAt ? g.heightAt(x, z) : null; };
   const hour = () => ferryHour(G());
+  // On a web page every device reads the same clock, so that people who play together ride the same ferry. Elsewhere (tests) it counts from zero
+  const service = typeof location !== 'undefined' && /^https?:$/.test(location.protocol) ? serviceClock() : null, CATCH = .1;
   let clock = 0;
   const bodies = new Map(); // solid hull of each ferry in view, by route
   // point, heading and distance along a polyline of [x, z] at fraction f of its length
@@ -175,9 +252,32 @@ export function createFerries({ THREE, scene, assetUrl }) {
   };
   // slipway at end e of route r (slot j of 6): two straight legs, ramp to quay point and quay point to the middle of the queue head and the
   // exit lane head, each a little longer at the bend so that they overlap (null until the terrain is in at both ends)
-  const slips = [];
+  // A map change may replace the active collider before this scene closes.
+  let owner = null;
+  const registered = [];
+  let awaySeconds = 0;
+  function bindSolids(next) {
+    if (next === owner) return false;
+    for (const body of registered) owner.remove(body);
+    registered.length = 0;
+    // Terrain may already have generated a visible slipway before the
+    // collider arrived. Rebuild its floor against the new terrain owner.
+    laid.clear();
+    owner = next;
+    return true;
+  }
+  function rememberExit(r, e) {
+    const lane = e === 'a' ? r.ax : r.bx, exit = lane[min(2, lane.length - 1)];
+    const y = ground(exit[0], exit[1]);
+    if (Number.isFinite(y)) (r.exitHeight ??= {})[e] = y;
+  }
   const lay = (r, e, j) => {
-    const E = r[e], X = e === 'a' ? r.ax : r.bx, [p0, p1] = r.slip[e], p2 = [(E.q[0][0] + X[0][0]) / 2, (E.q[0][1] + X[0][1]) / 2], n1 = 6;
+    const E = r[e], X = e === 'a' ? r.ax : r.bx, [p0, p1] = r.slip[e], n1 = 6;
+    // Avoid building both sampling grids every frame for an unloaded shore.
+    const streamer = G()?.streamer;
+    if (!streamer?.hasTerrainAt?.(p0[0], p0[1])) return false;
+    const p2 = [(E.q[0][0] + X[0][0]) / 2, (E.q[0][1] + X[0][1]) / 2];
+    if (!streamer.hasTerrainAt(p2[0], p2[1])) return false;
     const leg = (p, q, n, more) => { let dx = q[0] - p[0], dz = q[1] - p[1]; const L = hypot(dx, dz) || 1; dx /= L; dz /= L; const len = L + more; return { x: p[0], z: p[1], dx, dz, L, n, s: Array.from({ length: n + 1 }, (_, k) => len * k / n), y: [] }; };
     const legs = [leg(p0, p1, n1, SLIP_W * 0.3), leg(p1, p2, SLIP_SEG - n1, 0)];
     // the highest ground across the strip, so that nothing pokes through
@@ -189,9 +289,12 @@ export function createFerries({ THREE, scene, assetUrl }) {
     let top = 0; for (const [l, k, d] of at) if (d > 0 && d <= 14 && (l.y[k] - tip) / d >= m - 1e-9) top = max(top, d);
     for (const [l, k, d] of at) if (d <= top) l.y[k] = max(l.y[k], tip + m * d);
     r.tip[e] = legs[0].y[0];
+    // Slipways are built once while their terrain is resident. Keep just
+    // the exit height for a parked car left behind after a remote teleport.
+    rememberExit(r, e);
     let o = j * SLIP_SEG * 54;
     const quad = (A, B, C, D, n) => { for (const p of [A, B, C, A, C, D]) { sNor.set(n, o); sPos[o++] = p[0]; sPos[o++] = p[1]; sPos[o++] = p[2]; } };
-    const solids = solidsOf();
+    const solids = owner;
     for (const l of legs) {
       const nx = -l.dz * SLIP_W / 2, nz = l.dx * SLIP_W / 2, at3 = (k, w, y) => [l.x + l.dx * l.s[k] + nx * w, y, l.z + l.dz * l.s[k] + nz * w], u = [nx / SLIP_W * 2, 0, nz / SLIP_W * 2];
       for (let k = 0; k < l.n; k++) {
@@ -201,7 +304,7 @@ export function createFerries({ THREE, scene, assetUrl }) {
       }
       if (solids) {
         const w = SLIP_W / 2, b = solids.add(l.s.slice(1).map((s1, k) => ({ low: -9, top: max(l.y[k], l.y[k + 1]), pts: [[-w, l.s[k]], [w, l.s[k]], [w, s1], [-w, s1]], rise: [l.s[k], l.y[k], s1, l.y[k + 1]] })));
-        solids.move(b, l.x, 0, l.z, l.dx, l.dz); slips.push([solids, b]);
+        solids.move(b, l.x, 0, l.z, l.dx, l.dz); registered.push(b);
       }
     }
     sg.attributes.position.needsUpdate = sg.attributes.normal.needsUpdate = true; sg.computeBoundingSphere(); return true;
@@ -224,7 +327,22 @@ export function createFerries({ THREE, scene, assetUrl }) {
   const place = (r, e, b) => { for (let k = 0; k < DECK; k++) if (!r.load[e].includes(k) && free(k, e, b)) return k; return -1; };
   // put the player's vehicle down somewhere else (the crew moved it)
   const shift = (v, x, y, z, yaw) => { const c = v.c; c.pos.x = x; c.pos.y = y; c.pos.z = z; c.yaw = yaw + PI; c.pitch = c.roll = c.speed = c.drift = 0; G().fleet?.pose?.(); };
-  const ashore = (r, e, v, key) => { const X = e === 'a' ? r.ax : r.bx, q = X[min(2, X.length - 1)], n = X[min(3, X.length - 1)] === q ? X[0] : X[min(3, X.length - 1)], y = ground(q[0], q[1]); if (y == null) return false; shift(v, q[0], y, q[1], atan2(n[0] - q[0], n[1] - q[1])); say(key); return true; };
+  const ashore = (r, e, v, key, cached = false) => {
+    const X = e === 'a' ? r.ax : r.bx, q = X[min(2, X.length - 1)];
+    const y = cached ? r.exitHeight?.[e] : ground(q[0], q[1]);
+    if (!Number.isFinite(y)) return false;
+    const next = X[min(3, X.length - 1)], n = next === q ? X[0] : next;
+    shift(v, q[0], y, q[1], atan2(n[0] - q[0], n[1] - q[1]));
+    say(key);
+    return true;
+  };
+  function recoverParkedCar(r, v) {
+    // Keep the mainland preference when both exits are available. Check
+    // both live shores before falling back to a measured elevation.
+    for (const cached of [false, true]) {
+      if (ashore(r, 'a', v, 'back', cached) || ashore(r, 'b', v, 'back', cached)) return;
+    }
+  }
   // parts for the cars around the player: boxes nobody walks or drives through (air: no standing on them)
   const carPart = () => ({ low: 0, top: 0, air: true, see: true, pts: [[0, 0], [0, 0], [0, 0], [0, 0]] });
   const wall = (b, x, y, z, hd, n) => {
@@ -233,36 +351,70 @@ export function createFerries({ THREE, scene, assetUrl }) {
     p.low = y - b.y + 0.1; p.top = y - b.y + 1.5; b.parts.push(p); b.reach = max(b.reach, hypot(s, a) + 2.5);
   };
   api.update = (dt, P, tod) => {
-    if (!R.length || !P) return;
-    clock += dt; cars.begin();
+    if (disposed || !R.length || !P) return;
+    if (service) { service.sync(); clock = service.now() / 1000; } else clock += dt; cars.begin();
     const h = hour(), ok = inService(h) && !gale() && !fogHold(), solids = solidsOf(), st0 = G()?.st, veh = vehicle();
+    // Retain the previous pose for one tick. A teleport can change the
+    // collider on the same frame that a parked car needs to go ashore.
+    const changed = bindSolids(solids);
     for (const b of bodies.values()) b.seen = false;
+    let firstSlip = 6, lastSlip = -1, nearRoute = false;
     let nf = 0, nr = 0, nw = 0, dNear = 1e9, deckCar = false; const queued = [], aboard = [];
     for (const r of R) {
-      // near enough to see: any route point within SHOW_R
-      let near = false; for (let k = 0; k < r.path.length && !near; k += 8) near = hypot(r.path[k] - P.x, r.path[k + 1] - P.z) < SHOW_R;
-      if (!near) { r.run = false; r.now = null; queued.push(0); aboard.push(0); continue; }
-      for (const e of ['a', 'b']) { const j = r.i * 2 + (e === 'b'); if (j < 6 && !laid.has(j) && lay(r, e, j)) { laid.add(j); SM.visible = true; } }
+      if (!r.T.near(P.x, P.z)) { r.run = false; r.now = null; queued.push(0); aboard.push(0); continue; }
+      nearRoute = true;
+      // Keep terrain and solids cached, but submit only the nearby route's span.
+      for (const e of ['a', 'b']) {
+        const j = r.i * 2 + (e === 'b');
+        if (j >= 6) continue;
+        if (!laid.has(j)) {
+          if (!lay(r, e, j)) continue;
+          laid.add(j);
+        }
+        firstSlip = min(firstSlip, j); lastSlip = max(lastSlip, j);
+      }
       // a damaged ferry falls behind its timetable, a sinking one stays where it was hit (vehicle-wear.js)
       const id = 'car-ferry-' + r.i, pace = wear().pace(id); if (r.sank && pace) r.lag = 0; r.lag = (r.lag || 0) + dt * (1 - pace); r.sank = !pace;
-      if (r.wait) r.off -= dt; // a car waits for the way to clear: this ferry's timetable stands still
+      // Having waited, it makes up for the time little by little: back on the timetable that everybody shares
+      if (!r.wait && r.held > 0) { const k = min(r.held, dt * CATCH); r.held -= k; r.off += k; } if (service && pace === 1 && r.lag > 0) r.lag = max(0, r.lag - dt * CATCH);
+      if (r.wait) { r.off -= dt; r.held = (r.held || 0) + dt; } // a car waits for the way to clear: this ferry's timetable stands still
       const body0 = bodies.get(r), meOn = onDeck(body0, st0?.mode === 'walk' ? st0.pos : null), carOn = !!veh && onDeck(body0, veh.p), P2 = 2 * (DWELL + r.T.T);
       let st = ferryState(r.T, clock - r.lag, r.off);
+      // A player or vehicle can board the idle ferry with the ramp down. Never
+      // jump out to sea under them when weather clears or the morning run opens.
+      // Resume at boarding, then use the same bounded catch-up as a blocked ramp.
+      if (ok && r.now?.on === false && (meOn || carOn)) {
+        const delay = (st.u + P2 - UNLOAD) % P2;
+        const held = r.held || 0;
+        r.held = (held + delay) % P2;
+        r.off += held - r.held;
+        st = ferryState(r.T, clock - r.lag, r.off);
+      }
       // service over (or a gale) while under way: the ferry still finishes its trip back to a, then lies there
       const on = ok || r.run && st.at !== 'a'; r.run = on;
       if (!on) st = { s: 0, at: 'a', u: DWELL / 2, P: P2, tA: 0, tB: 0 };
       const [fx, fz] = r.T.at(st.s), yaw = headingAt(r.T, st.s), bob = sin(clock * 0.5 + r.i) * 0.04 - wear().sunk(id);
       const since = st.at === 'a' ? st.u : st.at === 'b' ? st.u - DWELL - r.T.T : -1, left = st.at ? DWELL - since : (st.u < DWELL + r.T.T ? 2 * DWELL + r.T.T : P2 + DWELL) - st.u;
-      r.now = { at: st.at, left, on };
       // the bake keeps the route on water in both the online and the offline render; if the browser still draws land under the hull
       // (a render the bake did not see), the ferry is hidden and so is everything on its deck (cars at deck height with no hull would float)
       const g = G(), seaOK = !g?.streamer?.hasTerrainAt?.(fx, fz) || !g.coverAt || g.coverAt(fx, fz) === 3 || meOn || carOn, shown = seaOK && nf < 4;
       const down = st.at ? rampDown(since) : 0; let body = null;
+      // The berth remains occupied while the ramp moves. Booths must
+      // not send cars onto a moving ramp or an unavailable hull.
+      r.now = { at: st.at, left, on, boarding: on && shown && down === 1 && left > CLOSE };
       if (shown) { Q.setFromAxisAngle(Yax, yaw); V.set(fx, bob, fz); M.compose(V, Q, S1); FM.setMatrixAt(nf++, M);
         const ang = [1, -1].map(k => { const e = k > 0 ? 'a' : 'b', to = Math.asin(max(-0.3, min(0.35, (RAMP.y + bob - r.tip[e]) / RAMP.len))); return st.at === e ? UP + (to - UP) * down * down * (3 - 2 * down) : UP; });
         if (solids) {
           body = bodies.get(r);
-          if (!body) { bodies.set(r, body = solids.add(SHAPES.carFerry.map((p, k) => k > 1 ? p : { ...p }), 'carFerry', id)); body.cars = Object.assign(solids.add([]), { pool: [] }); }
+          if (!body) {
+            bodies.set(r, body = solids.add(SHAPES.carFerry.map((p, k) => k > 1 ? p : { ...p }), 'carFerry', id));
+            body.cars = Object.assign(solids.add([]), { pool: [] });
+            registered.push(body, body.cars);
+          } else if (changed) {
+            // move() needs the last pose to carry riders through this frame.
+            solids.list.push(body, body.cars);
+            registered.push(body, body.cars);
+          }
           solids.move(body, fx, bob, fz, sin(yaw), cos(yaw)); body.seen = true;
           // leaf down: a sloping floor; standing up: a gate across the deck end
           [1, -1].forEach((k, i) => { const p = body.parts[i], A = ang[i], flat = A > -0.45, z0 = k * RAMP.z, z1 = k * (RAMP.z + RAMP.len * cos(A)), yt = RAMP.y - sin(A) * RAMP.len; p.top = max(RAMP.y, yt);
@@ -298,12 +450,15 @@ export function createFerries({ THREE, scene, assetUrl }) {
       };
       const sy = sin(yaw), cy = cos(yaw), toW = (lx, lz) => [fx + cy * lx + sy * lz, fz - sy * lx + cy * lz];
       let nq = 0, na = 0;
+      if (on) prepareSailing(r, st, clock - r.lag + r.off, h);
+      else r.leg = null;
       if (on) for (const e of ['a', 'b']) {
-        const E = r[e], island = e === 'b', tau = e === 'a' ? st.tA : st.tB, bp = boardPlan(st.P, carsPerTrip(h, island, holRush())), plan = bp.st, quay = r.slip[e][1];
-        const from = e === 'a' ? 'b' : 'a', other = boardPlan(st.P, carsPerTrip(h, !island, holRush())).st, seed0 = (r.i * 7 + (e === 'a' ? 0 : 3)) * 13;
+        const E = r[e], tau = e === 'a' ? st.tA : st.tB, quay = r.slip[e][1];
+        const bp = st.at === e && since >= UNLOAD ? r.manifest : e === 'a' ? r.aPlan : r.bPlan;
+        const plan = bp.st, other = r.manifest.st;
+        const from = e === 'a' ? 'b' : 'a', seed0 = (r.i * 7 + (e === 'a' ? 0 : 3)) * 13;
         // ramp end at this quay in ferry local z: +z end at a, -z end at b
-        const rz = e === 'a' ? 23 : -23, atHere = st.at === e, sinceDock = tau - (st.P - DWELL);
-        if (atHere && sinceDock < UNLOAD - 2) r.load[e].length = 0; // the last load from here has left at the other end
+        const rz = e === 'a' ? 23 : -23, atHere = st.at === e, sinceDock = atHere ? since : -1;
         const placeOf = (load, k, at) => { const L = r.load[load]; if (!(L[k] >= 0)) { while (L.length < k) L.push(r.over[load].includes(L.length) ? -1 : place(r, load, at)); L[k] = r.over[load].includes(k) ? -1 : place(r, load, at); } return L[k]; };
         // waiting cars: arrived, not yet started boarding (drawn on the slots; the queue closes up over 3 s after each car leaves it)
         const arrived = bp.arr.filter(t => t <= tau).length, started = plan.filter(t => t <= tau).length, last = started ? plan[started - 1] : -1e9, shift1 = started ? min(1, (tau - last) / 3) : 1;
@@ -355,6 +510,8 @@ export function createFerries({ THREE, scene, assetUrl }) {
       }
       // ── announcements to whoever is aboard ──
       const riding = body && (st0?.mode === 'walk' ? onDeck(body, st0.pos) : st0?.mode === 'drive' && onDeck(body, veh?.p)), carHere = !!body && !!veh && onDeck(body, veh.p);
+      // At Mokpo the exit and ramp can stream in on different frames.
+      if (carHere && st.at && r.exitHeight?.[st.at] == null) rememberExit(r, st.at);
       if (carHere && st0.mode === 'walk') { deckCar ||= !!riding; G().fleet?.pose?.(); } // the parked model follows its vehicle
       if (riding) {
         const still = carHere && veh.driving && abs(veh.c.speed || 0) < 0.3;
@@ -368,23 +525,67 @@ export function createFerries({ THREE, scene, assetUrl }) {
     }
     for (const [r, b] of bodies) if (!b.seen) {
       // out of sight with the player's vehicle still aboard: it goes ashore instead of staying behind on open water
-      if (b.on && veh && !veh.driving && onDeck(b, veh.p)) ashore(r, 'a', veh, 'back');
+      if (b.on && veh && !veh.driving && onDeck(b, veh.p)) recoverParkedCar(r, veh);
       b.on = b.cars.on = false;
+      if (changed) bodies.delete(r);
     }
+    // Keep ramps warm for short detours, then stop inland collision queries
+    // from visiting every landing and inactive hull from the last crossing.
+    awaySeconds = !nearRoute && registered.length ? awaySeconds + dt : 0;
+    if (awaySeconds >= 30) {
+      bindSolids(null);
+      bodies.clear();
+      awaySeconds = 0;
+    }
+    SM.visible = lastSlip >= 0;
+    if (SM.visible) sg.setDrawRange(firstSlip * slipVertices, (lastSlip - firstSlip + 1) * slipVertices);
     if (st0) st0.deckCar = deckCar;
     if (nf) {
       const hi = dNear < FERRY_FINE && fineOn(scene), l = hi && details ? 2 : dNear < FERRY_NEAR ? 0 : 1, lr = l === 1 ? 1 : 0;
-      if (hi && !asked) { asked = true; import('./boat-details.js').then(m => { details = m; }).catch(e => console.warn('[ferries]', e)); }
+      if (hi && !asked) {
+        asked = true;
+        if (retryDetails) load(import('./boat-details.js?retry=1'), installDetails);
+        else load(import('./boat-details.js'), installDetails, () => {
+          // Recheck distance and quality on the next update before downloading.
+          retryDetails = true;
+          asked = false;
+        });
+      }
       FM.geometry = fGeo[l] ||= boatGeo(THREE, l === 2 ? details.carFerry(false) : carFerry(l, false)); fMat.userData.lit.value = litAt(tod) * (ok ? 0.9 : 0.4);
       RM.geometry = rGeo[lr] ||= boatGeo(THREE, carFerryRamp(lr)); }
     FM.count = nf; RM.count = nr; WM.count = nw; FM.visible = nf > 0; RM.visible = nr > 0; WM.visible = nw > 0; for (const m of [FM, RM, WM]) m.instanceMatrix.needsUpdate = true;
-    cars.end(P);
+    // Keep empty batches during a sailing, release them outside all routes.
+    if (nearRoute) cars.end(P);
+    else if (cars.meshes.length) cars.dispose();
     api.stats = { routes: R.length, ferries: nf, cars: cars.count, queued, aboard, hour: h, on: ok };
   };
   /** Timetable of route i (order of api.routes): at = berth it lies at or null, left = seconds to the next departure, on = running. null when far away */
   api.state = i => R[i]?.now || null;
   api.meshes = [FM, SM, RM, WM]; api.cars = cars;
-  api.dispose = () => { disposed = true; cars.dispose(); for (const b of bodies.values()) { solidsOf()?.remove(b); solidsOf()?.remove(b.cars); } for (const [S, b] of slips) S.remove(b); rGeo.forEach(g => g?.dispose()); for (const m of [FM, SM, RM, WM]) { scene.remove(m); m.geometry.dispose(); } fGeo.forEach(g => g?.dispose()); mat.dispose(); fMat.dispose(); };
-  if (globalThis.__game) globalThis.__game.ferries = api;
+  let host = G();
+  if (host) host.ferries = api;
+  api.dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    if (retryTimer !== undefined) clearTimeout(retryTimer);
+    if (host?.ferries === api) {
+      if (host.st?.deckCar) host.st.deckCar = false;
+      delete host.ferries;
+    }
+    host = null;
+    cars.dispose();
+    bindSolids(null);
+    bodies.clear();
+    // The active hull and ramp also occur in their detail caches.
+    const geometries = new Set([...fGeo, ...rGeo]);
+    for (const mesh of api.meshes) {
+      scene.remove(mesh);
+      if (mesh.isInstancedMesh) mesh.dispose();
+      geometries.add(mesh.geometry);
+    }
+    for (const geometry of geometries) geometry?.dispose();
+    mat.dispose();
+    fMat.dispose();
+  };
   return api;
 }

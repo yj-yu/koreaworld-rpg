@@ -17,6 +17,7 @@ import { hash, isBldg, pip } from './alley-life.js';
 import { wallRuns, wallStyle } from './house-walls.js';
 import { FACE, FRAME, LINTEL, SILL, wallClass } from './facade-relief.js';
 import { nurseryOf } from './nursery-places.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 const FAR = 75, FAR_LOW = 50, NEAR = 24, END = 1.1, GATES = 2600, FEET = 130, MAX = GATES + FEET;
 // paint in linear RGB, faded: greens, blues, browns, dark red, grey
@@ -300,16 +301,16 @@ export function createHouseGates({ THREE }, scene, relief) {
     work: for (const t of tiles.values()) while (t.job) {
       const r = t.job.next();
       if (r.done) { t.job = null; t.list = r.value; changed = true; }
-      if (performance.now() - t0 > 2) { if (t.job) raf = requestAnimationFrame(pump); break work; }
+      if (performance.now() - t0 > 2) { if (t.job) raf = nextTurn(pump); break work; }
     }
     const next = Math.round(P.x / 8) + ',' + Math.round(P.z / 8);
     if (changed || next !== key) { key = next; draw(P.x, P.z); }
     stats.ms = Math.max(stats.ms, performance.now() - t0);
   }
-  const timer = setInterval(() => { if (!raf && !dead) raf = requestAnimationFrame(pump); }, 500);
+  const timer = setInterval(() => { if (!raf && !dead) raf = nextTurn(pump); }, 500);
   return {
     dispose() {
-      dead = true; clearInterval(timer); cancelAnimationFrame(raf); tiles.clear();
+      dead = true; clearInterval(timer); dropTurn(raf); tiles.clear();
       if (pool) { pool.clear('house-gates'); pool.release(); pool = null; }
       delete scene.userData.houseGates;
     },

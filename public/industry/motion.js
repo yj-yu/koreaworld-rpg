@@ -9,6 +9,8 @@ export function shuttle(s, a, v, w) {
     t = ((s % c) + c) % c;
   return t < run ? -a + v * t : t < run + w ? a : t < 2 * run + w ? a - v * (t - run - w) : -a;
 }
+/** Moving parts of kinds that public/powersites/kinds.js brings: kind -> (a, seconds, part, out) */
+export const MOVES = {};
 /** Writes the state of moving part k (from 0) into out, so that a frame makes no garbage */
 export function moves(kind, a, seed, s, k = 0, out = [0, 0, 0, 0, 0, 0]) {
   const t = s + hash(seed, 17) * 900;
@@ -33,6 +35,8 @@ export function moves(kind, a, seed, s, k = 0, out = [0, 0, 0, 0, 0, 0]) {
     case 'torpedo':
       out[2] = shuttle(t, max(1, a[0] / 2), 2.8, 180) - 27;
       break;
+    default:
+      MOVES[kind]?.(a, t, k, out);
   }
   return out;
 }

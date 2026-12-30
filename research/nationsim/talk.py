@@ -47,6 +47,8 @@ def _pop_view(engine) -> SimpleNamespace:
     """The host population arrays without copies (make_plan only indexes them with the asked ids)."""
     p = engine.pop_host
     ns = SimpleNamespace(seed=p.seed, n=p.n, **{f: getattr(p, f) for f in p.STATIC_FIELDS})
+    if getattr(p, "lunch", None) is not None:
+        ns.lunch = p.lunch
     if getattr(engine, "G", 1) > 1:
         ns.rgroup = _Groups(engine.schedule, p.region)
     return ns
@@ -217,12 +219,20 @@ def agent_info(engine, regions, i: int) -> dict | None:
         "game_s": t_now, "estimated": bool(getattr(p, "estimated", True)),
     }
     kp = _ko_persona_card(p.meta.get("ko_personas"), i, ctx=out.get("context"))
-    if kp is not None:
+    if kp is not None or p.meta.get("ko_personas"):
         out["ko_persona"] = kp
     return out
 
 
 _KP_DICTS: dict[str, dict] = {}
+
+
+def occupation_label(labels, code):
+    """Same dictionary and prefix convention for cards and idle observations."""
+    if not isinstance(labels, list) or not 0 <= int(code) < len(labels):
+        return ""
+    label = labels[int(code)]
+    return label.split("_", 1)[-1] if isinstance(label, str) else ""
 
 
 def _ko_persona_card(kp_meta: dict | None, i: int, ctx: dict | None = None) -> dict | None:
@@ -301,8 +311,7 @@ def _ko_persona_card(kp_meta: dict | None, i: int, ctx: dict | None = None) -> d
             sur = "김"
         giv = dicts["given_names"][int(rec["given_name_id"])] if int(rec["given_name_id"]) < len(dicts["given_names"]) else "민수"
         hobbies = [dicts["hobby_tags_32bit"][b] for b in range(32) if int(rec["hobby_mask"]) & (1 << b)]
-        ksco_raw = dicts["ksco7"][int(rec["ksco7_id"])]
-        ksco = ksco_raw.split("_", 1)[1] if "_" in ksco_raw else ksco_raw
+        ksco = occupation_label(dicts["ksco7"], rec["ksco7_id"])
         reg_raw = dicts["speech_register"][int(rec["speech_register_base"])]
         reg_lbl = reg_raw.split("_", 1)[1] if "_" in reg_raw else reg_raw
         out_card = {

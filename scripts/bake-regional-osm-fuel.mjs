@@ -16,34 +16,12 @@ import path from 'node:path';
 import { hash, inPoly, segD, near, nearRail, seoulChunk, korea, O, xz, cellOf } from './lib/korea-cells.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/osm/fuel-charging-korea.json'), OUT = path.join(ROOT, 'public/data/fuel-osm.bin'), CHECK = process.argv.includes('--check');
-// --prune: raw 없이 도는 뒷정리. 간판 주유소(fuel-stations.bin)나 지방 도로를 다시 구워 자리가 달라지면, 이미 구운 자리 가운데 이제 맞지 않는 곳만 뺀다:
-// 간판 주유소 30 m 안(아래 굽기의 fuelG.near와 같은 기준), 앞마당이 차도(c <= 6)에 걸침, 앞 가장자리 2.5 m 밖에 차도(c <= 5)가 없음, 건물에 걸침
-// (tests/regional-osm-fuel-ev.mjs 2번과 같은 잣대). 나머지 자리와 순서는 그대로 둔다. 옮겨 앉히는 전체 다시 굽기는 raw/osm이 있는 곳에서 한다.
-if (process.argv.includes('--prune')) {
-  const { EV_HALF } = await import('../public/traffic-ext/fuel-stations.js');
-  const b = fs.readFileSync(OUT), n = b.readUInt32LE(8), f = fs.readFileSync(path.join(ROOT, 'public/data/fuel-stations.bin')), keep = [], why = { signed: 0, road: 0, noRoad: 0, building: 0 };
-  const signed = []; for (let k = 0, m = f.readUInt32LE(8); k < m; k++) { const o = 12 + k * 11; signed.push([f.readInt32LE(o) / 10, f.readInt32LE(o + 4) / 10]); }
-  for (let k = 0; k < n; k++) {
-    const o = 12 + k * 11, x = b.readInt32LE(o) / 10, z = b.readInt32LE(o + 4) / 10, yaw = b[o + 8] * Math.PI / 128, kd = b[o + 10];
-    const [hl, hd] = kd & 8 ? EV_HALF[kd & 1 ? 3 : 2] : [kd & 1 ? 8 : 10, 7 - (kd >> 1 & 3)], fx = Math.sin(yaw), fz = Math.cos(yaw), W = (a, c) => [x + fz * a + fx * c, z - fx * a + fz * c];
-    const inPad = (px, pz) => { const dx = px - x, dz = pz - z; return Math.abs(dx * fz - dz * fx) <= hd && Math.abs(dx * fx + dz * fz) <= hl; };
-    const P = []; for (let a = -hd; a <= hd + 1e-6; a += hd / 3) for (let c = -hl; c <= hl + 1e-6; c += hl / 4) P.push(W(a, c));
-    let bl = false, rd = false, nr = false;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-      const c = cellOf(Math.floor(x / 500) + i, Math.floor(z / 500) + j);
-      for (const B of c.b) { for (let q = 0; q < B.length; q += 2) if (inPad(B[q], B[q + 1])) bl = true; if (P.some(([px, pz]) => inPoly(px, pz, B))) bl = true; }
-      for (const [hw, R, rc] of c.r) { if (rc > 6) continue; for (let q = 0; q + 3 < R.length; q += 2) { if (P.some(([px, pz]) => segD(px, pz, R[q], R[q + 1], R[q + 2], R[q + 3]) < hw + 0.5)) rd = true; if (rc <= 5 && [0, hl - 1, 1 - hl].some(cc => { const [px, pz] = W(hd + 2.5, cc); return segD(px, pz, R[q], R[q + 1], R[q + 2], R[q + 3]) < hw + 1; })) nr = true; } }
-    }
-    const r = signed.some(s => Math.hypot(s[0] - x, s[1] - z) < 30) ? 'signed' : rd ? 'road' : !nr ? 'noRoad' : bl ? 'building' : '';
-    if (r) why[r]++; else keep.push(b.subarray(o, o + 11));
-  }
-  const out = Buffer.concat([b.subarray(0, 12), ...keep]); out.writeUInt32LE(keep.length, 8);
-  if (keep.length !== n) fs.writeFileSync(OUT, out);
-  console.log(`[osm-fuel] --prune: ${n} sites, ${n - keep.length} removed ${JSON.stringify(why)}`);
+// --standard-ev rebuilds only the public charging supplement without an OSM download.
+const surveyOnly = process.argv.includes('--standard-ev');
+if (!surveyOnly && !process.argv.includes('--refit') && !process.argv.includes('--prune') && !fs.existsSync(RAW)) {
+  console.log('[osm-fuel] No source extract. Use --refit to check existing estimates.');
   process.exit(0);
 }
-if (!fs.existsSync(RAW)) { console.log('[osm-fuel] raw/osm/fuel-charging-korea.json 없음, node scripts/fetch-osm-fuel-charging.mjs 먼저 (건너뜀)'); process.exit(0); }
-const raw = JSON.parse(fs.readFileSync(RAW, 'utf8')).elements;
 const st = { osmFuel: 0, osmCharging: 0, seoul: 0, outside: 0, haveFuel: 0, dupFuel: 0, indoor: 0, inBldg: 0, nearFuel: 0, dupEv: 0, noRoad: 0, noRoom: 0, fuel: 0, ev: 0, ev4: 0, evArterial: 0, cars: 0 };
 // 있던 주유소(fuel-stations.bin)
 const old = [];
@@ -88,8 +66,53 @@ function site(sx, sz, best, sizes, gap, shifts, minSep) {
   }
   return null;
 }
+// --prune: raw 없이 도는 뒷정리. 간판 주유소(fuel-stations.bin)나 지방 도로를 다시 구워 자리가 달라지면, 이미 구운 자리 가운데 이제 맞지 않는 곳만 뺀다:
+// 간판 주유소 30 m 안(아래 굽기의 fuelG.near와 같은 기준), 앞마당이 차도(c <= 6)에 걸침, 앞 가장자리 2.5 m 밖에 차도(c <= 5)가 없음, 건물에 걸침
+// (tests/regional-osm-fuel-ev.mjs 2번과 같은 잣대). 나머지 자리와 순서는 그대로 둔다. 옮겨 앉히는 전체 다시 굽기는 raw/osm이 있는 곳에서 한다.
+const refit = process.argv.includes('--refit');
+if (refit || process.argv.includes('--prune')) {
+  const { EV_HALF } = await import('../public/traffic-ext/fuel-stations.js');
+  const b = fs.readFileSync(OUT), n = b.readUInt32LE(8), keep = [], why = { signed: 0, road: 0, noRoad: 0, building: 0 };
+  const signed = old, retry = [];
+  const source = refit ? Buffer.from(b) : b;
+  for (let k = 0; k < n; k++) {
+    const o = 12 + k * 11, x = b.readInt32LE(o) / 10, z = b.readInt32LE(o + 4) / 10, yaw = b[o + 8] * Math.PI / 128, kd = b[o + 10];
+    const [hl, hd] = kd & 8 ? EV_HALF[kd & 1 ? 3 : 2] : [kd & 1 ? 8 : 10, 7 - (kd >> 1 & 3)], fx = Math.sin(yaw), fz = Math.cos(yaw), W = (a, c) => [x + fz * a + fx * c, z - fx * a + fz * c];
+    const inPad = (px, pz) => { const dx = px - x, dz = pz - z; return Math.abs(dx * fz - dz * fx) <= hd && Math.abs(dx * fx + dz * fz) <= hl; };
+    const P = []; for (let a = -hd; a <= hd + 1e-6; a += hd / 3) for (let c = -hl; c <= hl + 1e-6; c += hl / 4) P.push(W(a, c));
+    let bl = false, rd = false, nr = false;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const c = cellOf(Math.floor(x / 500) + i, Math.floor(z / 500) + j);
+      for (const B of c.b) { for (let q = 0; q < B.length; q += 2) if (inPad(B[q], B[q + 1])) bl = true; if (P.some(([px, pz]) => inPoly(px, pz, B))) bl = true; }
+      for (const [hw, R, rc] of c.r) { if (rc > 6) continue; for (let q = 0; q + 3 < R.length; q += 2) { if (P.some(([px, pz]) => segD(px, pz, R[q], R[q + 1], R[q + 2], R[q + 3]) < hw + 0.5)) rd = true; if (rc <= 5 && [0, hl - 1, 1 - hl].some(cc => { const [px, pz] = W(hd + 2.5, cc); return segD(px, pz, R[q], R[q + 1], R[q + 2], R[q + 3]) < hw + 1; })) nr = true; } }
+    }
+    const r = signed.some(s => Math.hypot(s[0] - x, s[1] - z) < 30) ? 'signed' : rd ? 'road' : !nr ? 'noRoad' : bl ? 'building' : '';
+    if (r) {
+      why[r]++;
+      if (refit && r !== 'signed') retry.push({ o, x, z, hl, hd, kd });
+    } else {
+      keep.push(source.subarray(o, o + 11));
+      taken.push([x, z]);
+    }
+  }
+  // --refit preserves estimates where possible after a road update.
+  if (refit) {
+    const { refitForecourts } = await import('./lib/refit-forecourts.mjs');
+    const restored = refitForecourts(source, retry, { nearestRoad, site, taken, signed });
+    keep.push(...restored);
+    keep.sort((a, b) => a.byteOffset - b.byteOffset);
+    console.log('[osm-fuel] recovered', restored.length, 'of', retry.length);
+  }
+  const out = Buffer.concat([b.subarray(0, 12), ...keep]); out.writeUInt32LE(keep.length, 8);
+  if (CHECK) process.exitCode = out.equals(b) ? 0 : 1;
+  else if (!out.equals(b)) fs.writeFileSync(OUT, out);
+  console.log(`[osm-fuel] ${refit ? "--refit" : "--prune"}: ${n} sites, ${n - keep.length} removed ${JSON.stringify(why)}`);
+  process.exit(process.exitCode || 0);
+}
+const { addSurvey, preservedRows } = await import('./lib/standard-ev.mjs');
+const raw = surveyOnly ? [] : JSON.parse(fs.readFileSync(RAW, 'utf8')).elements;
 const pts = raw.map(([k, la, lo, cap, h2, inside]) => ({ k, la, lo, cap, inside, x: xz(lo, la)[0], z: xz(lo, la)[1] })).sort((a, b) => a.x - b.x || a.z - b.z);
-const rows = [], fuelG = mkGrid(100), evG = mkGrid(100);
+const rows = surveyOnly ? preservedRows(fs.readFileSync(OUT)) : [], fuelG = mkGrid(100), evG = mkGrid(100);
 for (const [x, z] of old) fuelG.add(x, z);
 // 1) 주유소
 for (const p of pts) {
@@ -131,9 +154,12 @@ for (const p of pts) {
   rows.push([Math.round(s.cx * 10), Math.round(s.cz * 10), s.yaw, nCar | b1 << 2 | b2 << 4 | cv << 6, s.v]);
   taken.push([s.cx, s.cz]); evG.add(p.x, p.z); evG.add(s.cx, s.cz); st.ev++; st.ev4 += s.v & 1; st.cars += nCar; if (best[4] <= 2) st.evArterial++;
 }
+const { withEvSurface } = await import('./lib/ev-surface.mjs');
+const survey = await withEvSurface(fits => addSurvey(rows, { old, nearestRoad, site, mkGrid, fits }));
+console.log('[standard-ev]', JSON.stringify(survey));
 const n = rows.length, buf = Buffer.alloc(12 + n * 11);
 buf.writeUInt32LE(0x4c455546, 0); buf.writeUInt16LE(1, 4); buf[6] = 1; buf.writeUInt32LE(n, 8);
 rows.forEach((r, k) => { const o = 12 + k * 11; buf.writeInt32LE(r[0], o); buf.writeInt32LE(r[1], o + 4); buf[o + 8] = r[2]; buf[o + 9] = r[3]; buf[o + 10] = r[4]; });
 if (CHECK) { const same = fs.existsSync(OUT) && fs.readFileSync(OUT).equals(buf); console.log(`[osm-fuel] --check: ${n} sites, ${same ? 'same' : 'MISMATCH'}`); process.exit(same ? 0 : 1); }
 fs.writeFileSync(OUT, buf);
-console.log(`[osm-fuel] ${st.fuel} fuel + ${st.ev} EV (${st.ev4} with canopy) = ${n} sites, ${buf.length} B`, JSON.stringify(st));
+console.log(`[osm-fuel] ${rows.length - survey.total} base + ${survey.total} survey EV (${survey.large} survey with canopy) = ${n} sites, ${buf.length} B`, JSON.stringify(st));

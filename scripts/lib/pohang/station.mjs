@@ -2,11 +2,14 @@
 // station, three floors in the map data, 18 m. The angular roof outline, its fold, the two roof
 // lights and the enclosed footbridge over the tracks were read off an aerial view (viewed only).
 // Estimated: roof heights, glazing, wall panels, canopy, doors, lettering, bridge legs.
-import { GLOW, GLASS, lathe, addBox, addStrut } from '../leveled-kit.mjs';
-import { createLeveled, letters } from './common.mjs';
-import { reader, slab, walls, edge, tube, ribbon, ringWall, grow, panels, curtain, shade, noise, prism } from '../r7-a8/blocks.mjs';
+import { GLOW, GLASS, lathe } from '../leveled-kit.mjs';
+import { createLeveled } from './common.mjs';
+import { reader, slab, walls, edge, ribbon, ringWall, grow, shade, noise, prism } from '../r7-a8/blocks.mjs';
 
-const WHITE = 0xd6d4cc, PANEL = 0xc6c5be, ROOF = 0xcbc6ba, GLASSC = 0x47667a, FRAME = 0xbfc4c4, DARK = 0x5c666c, STONE = 0xb3aea2;
+import { forecourt } from './station-front.mjs';
+import { hall, bridge, deck, Q } from './station-access.mjs';
+
+const WHITE = 0xd6d4cc, PANEL = 0xc6c5be, ROOF = 0xcbc6ba, GLASSC = 0x47667a, FRAME = 0xbfc4c4, STONE = 0xb3aea2;
 const p = reader(780, 80, -16, 6);
 // North part and south part meet along a fold.
 export const NORTH = [p(522, 130), p(396, 385), p(338, 508), p(140, 498), p(150, 455), p(262, 217)];
@@ -19,7 +22,7 @@ const S = Math.sign(off(NORTH[0])) || 1;
 export const roofY = q => { const t = off(q) * S; return t > 0 ? 13.6 + t * .062 : 13.6 - t * .055; };
 
 export function build() {
-  const L = createLeveled({ flat: true, matte: { rough: .6, metal: .1 }, emissive: [1, .87, .64] }), { b, d } = L, FL = .45, TH = 1.15;
+  const L = createLeveled({ flat: 'all', matte: { rough: .6, metal: .1 }, emissive: [1, .87, .64] }), { b, d } = L, FL = hall.floor, TH = 1.15;
   const lift = (ring, y, hex, up, holes = []) => { const t = { pushTri: (k, a, c, e, h) => b.pushTri(k, ...[a, c, e].map(q => [q[0], roofY([q[0], q[2]]) + y, q[2]]), h, [0, up ? 1 : -1, 0]) }; slab(t, ring, 0, hex, { down: !up, holes }); };
   const ALL = [...NORTH.slice(0, 3), ...SOUTH.slice(1, 3), ...NORTH.slice(3)];
   lift(NORTH, TH, ROOF, true, LIGHTS); lift(SOUTH, TH, shade(ROOF, .97), true); lift(NORTH, 0, 0xbebcb4, false); lift(SOUTH, 0, 0xbebcb4, false);
@@ -42,16 +45,19 @@ export function build() {
 
   // Body: set back under the roof on the town side, close to the edge on the track side.
   const inner = grow(ALL, -2.2), Y = q => roofY([q[0], q[2]]) + .02;
-  ringWall(b, grow(inner, .35), -5, FL, STONE); slab(b, grow(inner, .35), FL, 0xb7b2a7);
+  ringWall(b, grow(inner, .35), -9, FL, STONE); slab(b, grow(inner, .35), FL, 0xb7b2a7);
   walls(inner, (e, i) => {
-    const glass = i === 5 || i === 7 || i === 6 || i === 4, n = Math.max(1, Math.round(e.len / (glass ? 3.4 : 6))), w = e.len / n, track = i < 2;
+    if (i === 6) return;
+    const glass = i === 5 || i === 7 || i === 4, n = Math.max(1, Math.round(e.len / (glass ? 3.4 : 6))), w = e.len / n, track = i < 2;
     for (let k = 0; k < n; k++) {
       const s0 = k * w, s1 = s0 + w, a = e.p(s0, 0), c = e.p(s1, 0), ya = Y(a), yc = Y(c);
       if (glass) {
+        e.quad(d, s0, s1, -.62, -.50, .12, FRAME);
+        e.quad(d, s0, s1, -2.78, -2.66, .12, FRAME);
         const lv = [FL, 4.7, 9.1]; lv.forEach((y, j) => { const t0 = j < 2 ? lv[j + 1] : ya, t1 = j < 2 ? lv[j + 1] : yc, on = noise(k, j, i) < (j ? .1 : .4);
           b.pushQuad(on ? GLOW : GLASS, [a[0], y, a[2]], [a[0], t0, a[2]], [c[0], t1, c[2]], [c[0], y, c[2]], on ? 0x5f7a88 : GLASSC);
-          if (j) e.bar(b, s0, s1, y - .16, y + .16, 0, .14, FRAME); if (j < 2) e.quad(d, s0, s1, y + 2.1, y + 2.17, .06, FRAME); });
-        const x = e.p(s0, 0, .3), y = Y(x), t = .11; b.pushQuad(0, e.p(s0 - t, FL, .4), e.p(s0 - t, ya, .4), e.p(s0 + t, ya, .4), e.p(s0 + t, FL, .4), WHITE); for (const u of [-t, t]) b.pushQuad(0, e.p(s0 + u, FL, 0), e.p(s0 + u, ya, 0), e.p(s0 + u, ya, .4), e.p(s0 + u, FL, .4), shade(WHITE, .9), [e.dx * Math.sign(u), 0, e.dz * Math.sign(u)]);
+          if (j) e.quad(b, s0, s1, y - .16, y + .16, .14, FRAME); if (j < 2) e.quad(d, s0, s1, y + 2.1, y + 2.17, .06, FRAME); });
+        const t = .11; b.pushQuad(0, e.p(s0 - t, FL, .4), e.p(s0 - t, ya, .4), e.p(s0 + t, ya, .4), e.p(s0 + t, FL, .4), WHITE); for (const u of [-t, t]) b.pushQuad(0, e.p(s0 + u, FL, 0), e.p(s0 + u, ya, 0), e.p(s0 + u, ya, .4), e.p(s0 + u, FL, .4), shade(WHITE, .9), [e.dx * Math.sign(u), 0, e.dz * Math.sign(u)]);
         e.quad(d, (s0 + s1) / 2 - .03, (s0 + s1) / 2 + .03, FL, Math.min(ya, yc), .05, FRAME);
       } else {
         b.pushQuad(0, [a[0], FL, a[2]], [a[0], ya, a[2]], [c[0], yc, c[2]], [c[0], FL, c[2]], shade(PANEL, .96 + noise(k, i) * .06));
@@ -61,23 +67,48 @@ export function build() {
       }
     }
   });
-  // Town front: canopy on slim columns with the station name on it, and the doors.
-  let F = null; walls(inner, (e, i) => { if (i === 6 || i === 5) if (!F || e.len > F.len) F = e; });
-  const len = F.len, c0 = 3, c1 = len - 3, cy = 4.75, bk = (b, s0, s1, y0, y1, o0, o1, hex, k) => { F.bar(b, s0, s1, y0, y1, o0, o1, hex, k); };
-  bk(b, c0, c1, cy, cy + .5, .35, 6.2, WHITE); bk(b, c0 - .02, c1 + .02, cy + .14, cy + .36, 6.1, 6.24, DARK);
-  for (let s = c0 + 2; s < c1; s += 6.4) { const [x, , z] = F.p(s, 0, 5.4); lathe(b, x, z, [[.3, -1], [.3, .5], [.18, .52], [.18, cy]], 0xcfd2d0, { sides: 10 }); F.quad(b, s - 1, s + 1, cy - .02, cy, 2.9, 0xfff0cf, GLOW); b.pushQuad(GLOW, F.p(s - 1, cy - .02, 2.4), F.p(s + 1, cy - .02, 2.4), F.p(s + 1, cy - .02, 2.7), F.p(s - 1, cy - .02, 2.7), 0xfff0cf, [0, -1, 0]); }
-  for (let k = 0; k < 3; k++) { const o = 6.6 + k * .36; bk(b, c0 - 1 - k * .3, c1 + 1 + k * .3, -2.5, FL - .01 - k * .15, 0, o, k % 2 ? 0xaaa599 : 0xb5b0a4); }
-  for (const s of [len * .25, len * .5, len * .75]) { bk(b, s - 3.2, s + 3.2, FL, 3.4, .1, 1.5, 0x9aa3a6); for (let k = -2; k < 2; k++) { const on = k === -1 || k === 0; F.quad(b, s + k * 1.5 + .06, s + k * 1.5 + 1.44, FL + .05, 3, 1.53, on ? 0x5f7a88 : GLASSC, on ? GLOW : GLASS); F.bar(d, s + k * 1.5 - .04, s + k * 1.5 + .04, FL, 3.05, 1.5, 1.58, FRAME); F.bar(d, s + k * 1.5 + 1.2, s + k * 1.5 + 1.26, 1.3, 2.1, 1.53, 1.6, DARK); } }
-  // Letters: built facing +z, then placed on the canopy edge.
-  { const T = { pushQuad: (k, ...r) => { const hex = r[4], q = r.slice(0, 4).map(([x, y, z]) => F.p(len * .5 + x * (F.p(1, 0)[0] === undefined ? 1 : dir), y, z)); b.pushQuad(k, ...q, hex); } }, dir = Math.sign((F.p(1, 0, 0)[0] - F.p(0, 0, 0)[0]) * (F.p(0, 0, 1)[2] - F.p(0, 0, 0)[2]) - (F.p(1, 0, 0)[2] - F.p(0, 0, 0)[2]) * (F.p(0, 0, 1)[0] - F.p(0, 0, 0)[0])); letters(T, '포항역', 0, cy + .8, 5.7, 2.9, 0xf2f1ea, GLOW, { gap: 1.14, w: .13 }); bk(d, len * .5 - 5.6, len * .5 + 5.6, cy + .5, cy + .7, 5.3, 5.6, DARK); for (const x of [-4.4, -1.6, 1.6, 4.4]) bk(d, len * .5 + x - .04, len * .5 + x + .04, cy + .6, cy + 3.4, 5.4, 5.48, DARK); }
+  // Accessible forecourt and folded metal arch. Keep the upper roof and
+  // skylight survey, replacing only the town face and old canopy.
+  const F=edge(inner[6],inner[7]);
+  forecourt(L,inner,F,Y);
 
-  // Enclosed footbridge from the hall over the tracks to the first platform.
-  const A = p(345, 500), B = p(563, 598), l = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / l, uz = (B[1] - A[1]) / l, W = 5.4, Q = (u, v) => [A[0] + ux * u - uz * v, A[1] + uz * u + ux * v];
-  const br = [Q(-1, -W), Q(l, -W), Q(l, W), Q(-1, W)], b0 = 8.4, b1 = 12.4;
-  slab(b, br, b0, 0x8f918d, { down: true }); slab(b, grow(br, .35), b1 + .45, WHITE); slab(b, grow(br, .35), b1, WHITE, { down: true }); ringWall(b, grow(br, .35), b1, b1 + .45, WHITE);
-  walls(br, (e, i) => { if (i === 3) return; e.quad(b, 0, e.len, b0, b1, 0, PANEL); if (i !== 1) { const n = Math.round(e.len / 5), w = e.len / n; for (let k = 0; k < n; k++) { const on = k % 4 === 1; e.quad(b, k * w + .35, (k + 1) * w - .35, b0 + 1.3, b1 - .5, .04, on ? 0x5f7a88 : GLASSC, on ? GLOW : GLASS); for (const t of [.33, .67]) e.quad(d, k * w + .35 + (w - .7) * t - .03, k * w + .35 + (w - .7) * t + .03, b0 + 1.3, b1 - .5, .07, FRAME); ribbon(d, [e.p(k * w, b0, .02), e.p(k * w, b1, .02)], .05, 0x969790, { across: [e.dx, 0, e.dz] }); } } });
-  for (const u of [l * .5, l - 3]) for (const v of [-3.4, 3.4]) { const [x, z] = Q(u, v); lathe(b, x, z, [[.5, -4], [.5, b0]], 0xa9a79f, { sides: 10 }); }
-  for (const u of [l * .5, l - 3]) prism(b, [Q(u - .6, -4.6), Q(u + .6, -4.6), Q(u + .6, 4.6), Q(u - .6, 4.6)], b0 - .9, b0, 0x9d9c95, { under: true });
-  L.info = { inner, bridge: br, top: Math.max(...ALL.map(roofY)) + TH + .25 };
+  // Raise the enclosed passage along the game embankment. The end pair
+  // stands on the first platform centre, not in the gap between rails.
+  const {start,length:l}=bridge,W=5.4;
+  const br=[Q(start,-W),Q(l,-W),Q(l,W),Q(start,W)];
+  const point=(u,v,h)=>{
+    const [x,z]=Q(u,v);
+    return [x,deck(u)+h,z];
+  };
+  const strip=(builder,a,c,v,y,w,h,colour)=>
+    builder.pushQuad(0,point(a,v,y),point(c,v,y),point(c,w,h),point(a,w,h),colour);
+  for(const [a,c] of [[start,48],[48,l]]) {
+    strip(b,a,c,-W,0,W,0,0x81888a);
+    strip(b,a,c,W+.18,3.2,-W-.18,3.2,WHITE);
+    for(const side of [-1,1]) {
+      const v=W*side,top=(W+.18)*side;
+      strip(b,a,c,v,0,v,.77,PANEL);
+      strip(b,a,c,v,.77,v,2.86,0x48606f);
+      strip(b,a,c,v,2.86,top,3.2,WHITE);
+      for(const h of [.58,1.98,2.7])strip(d,a,c,v+.036*side,h,v+.036*side,h+.047,FRAME);
+      for(const h of [0,2.85])strip(d,a,c,v+.038*side,h,v+.038*side,h+.087,WHITE);
+      const n=Math.round((c-a)/2.16);
+      for(let k=0;k<n;k++) {
+        const t=a+k*(c-a)/n,w=v+.046*side;
+        strip(b,t,t+.088,w,.74,w,2.86,FRAME);
+        if(k%3===1)strip(d,t+.15,t+1.36,w,2.5,w,2.63,0xffedca);
+      }
+    }
+  }
+  for(const u of [start,l])b.pushQuad(0,point(u,-W,0),point(u,W,0),point(u,W,3.19),point(u,-W,3.19),PANEL);
+  for(const u of bridge.posts) {
+    const h=deck(u);
+    for(const v of [-bridge.offset,bridge.offset]) {
+      const [x,z]=Q(u,v);
+      lathe(b,x,z,[[.46,-6],[.46,h-1.14],[.68,h-.70]],0xb8b8af,{sides:10});
+    }
+    prism(b,[Q(u-.66,-4.55),Q(u+.66,-4.55),Q(u+.66,4.55),Q(u-.66,4.55)],h-.82,h+.12,0xb1b4af,{under:true});
+  }
+  L.info={inner,bridge:br,top:Math.max(deck(l)+3.2,Math.max(...ALL.map(roofY))+TH+.25)};
   return L;
 }

@@ -36,6 +36,18 @@ assert.equal(SHELF_GOAL, 5);
   assert.equal(createShelf({ shelf: [] }, () => []).items().length, 6);
 }
 
+// A spent reward never needs another scan on the half-second poll. The
+// card still shows the current count after replacing progress with a backup.
+{
+  const saved = { shelf: Object.fromEntries(SHELF.map(([id]) => [id, 1])) };
+  let scans = 0;
+  const sh = createShelf(saved, () => { scans++; return []; });
+  assert.deepEqual(sh.sync(), []);
+  assert.equal(scans, 0);
+  assert.equal(sh.progress().got, 0);
+  assert.equal(scans, SHELF.length);
+}
+
 // 2. 게임: 실제 도시 자료와 도장 모음(도착,숨은 명소는 걸어서 tick)
 const mem = new Map(), toasts = [], paid = [];
 const mkEl = () => ({ classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, getAttribute: () => null, style: {}, dataset: {}, innerHTML: '', textContent: '', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], appendChild() {} });
@@ -50,6 +62,31 @@ mem.set('koreaCityStamps', JSON.stringify({ cities: { 대구: 1 }, spots: Object
 const { createCityDiscovery } = await import('../public/journey/city-discovery.js');
 const G = { st: { pos: { x: 0, z: 0 } } };
 const cd = createCityDiscovery({ toast: m => toasts.push(m), toXZ, G, reward: (x, w) => paid.push([x, w]) });
+// Compare every district with direct point-in-city checks. The shared
+// catalogue is projected once, even as more cities become playable.
+{
+  const { cityStampSources } = await import('../public/journey/shelf-core.js');
+  const { core, photo, view, legends, sun, rail } = cd;
+  let lookups = 0;
+  const probe = { cities: core.cities, cityAt(x, z) { lookups++; return core.cityAt(x, z); } };
+  const sources = cityStampSources(probe, photo, view, legends, sun, rail);
+  const groups = [['photo', photo.spots], ['view', view.views], ['sun', sun.spots], ['rail', rail.stations]];
+  const count = groups.reduce((n, [, points]) => n + points.length, 0);
+  assert.equal(lookups, count);
+  const saved = {};
+  for (const [group, points] of groups) {
+    saved[group] = Object.fromEntries(points.map(p => [group === 'rail' ? p.name : p.id, 1]));
+  }
+  const expected = core.cities.map(c => ({
+    name: c.name,
+    n: groups.reduce((n, [, points]) => n + points.filter(p => core.cityAt(p.x, p.z) === c).length, 0),
+  }));
+  assert.deepEqual(sources.totals(saved), expected);
+  assert.equal(lookups, count);
+  assert.ok(sources.totals({}).every(row => !row.n));
+  assert.equal(lookups, count);
+  assert.equal(sources.shelf.size, 6);
+}
 let it = cd.shelf.items();
 assert.deepEqual(it.filter(i => i.on).map(i => i.id), ['대구']); assert.ok(it.find(i => i.id === '대구').told);
 assert.equal(toasts.filter(t => t.includes('기념품 선반')).length, 0, 'no notice for what was already done');

@@ -1,0 +1,19 @@
+{
+  "id": "buyeo-hongsan-dongheon",
+  "kind": "landmark",
+  "name": "Magistrate Hall of Hongsan, Buyeo (홍산동헌)",
+  "files": [
+    "models/heroes/buyeo-hongsan-dongheon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.754537,
+    36.214929
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0001410000000-34. Documented there and shown: a hall of 7 by 2 bays built in 1871 under a hip and gable roof, the open hall in the middle, heated rooms of different size on both sides, repaired in 1984 after use as a police box. Read by eye from the official photographs: dark red posts on round stones, green painted beams and brackets, ochre plaster, two rows of rafters, a narrower bay at the right end, three open bays with windows in the rear wall, the board in three characters over the third bay with the steps before it, a long low terrace, a shrub and a white marker in an earth yard. Estimated: the bay widths fitted to the mapped outline read as the eaves, heights, the porch depth, the partitions, the ends and the rear, the painted patterns (bands only), the level of the yard. Left out: the gate and the office beside it, which the record places in a private house in front."
+}

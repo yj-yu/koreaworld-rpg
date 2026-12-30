@@ -6,6 +6,7 @@
 //     유리 띠는 벽에서 0.09 ~ 0.1 m(bldg-a 소품 0.1 m 이상과 안 겹침), 꼭대기 − 0.8 아래, 결정적
 //  3. 광장: gj3,us1,us3 40 m 안 판 10+, 60 m 안 등 1+, us4(숲) 80 m 안 잔디 길과 등, 칸 판이 역 건물,앞마당 밖(실제 자료)
 //  4. 런타임: small-parks create(역 자료 fetch 흉내)가 신경주에서 껍질,광장 층을 만들고, 껍질 유리 낮 발광 0, 밤 > 1, 10 km 밖이면 둘 다 해제, dispose 뒤 장면 = 웅덩이 원본만
+import { regionalRoadQueries } from './lib/regional-road-queries.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -118,8 +119,7 @@ for (const [id, x, z, TX, TZ] of SPOTS) {
   res[id] = { items: out.length, lamps: rec.lamps, walks: rec.walks };
 }
 // 4
-const segs = [...built.values()].flatMap(c => c.roads);
-const streamer = { root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround() { yield* segs; }, korea: { buildChunk: async () => ({ signs: [] }) } };
+const streamer = { root: { children: [] }, mats: { shop: new THREE.MeshBasicMaterial(), road: new THREE.MeshBasicMaterial() }, committedCount: 1, hasTerrainAt: () => true, ...regionalRoadQueries(built), korea: { buildChunk: async () => ({ signs: [] }) } };
 const scene = new THREE.Scene(), pm = new THREE.ShaderMaterial({ uniforms: { uGlow: { value: 0 } } }), src = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pm);
 src.name = 'streetlight-pools'; scene.add(src);
 const f0 = globalThis.fetch;

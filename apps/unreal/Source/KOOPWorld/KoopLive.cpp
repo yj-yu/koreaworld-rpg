@@ -570,7 +570,8 @@ struct FKoopLiveView
     {
         if (bBaseOnly) return;
         Crowd.Attach(Folder,Session);
-        uint32 Features=KoopLayers::Supported(Crowd.Ready,Crowd.HasFaces);
+        uint32 Features=KoopLayers::Supported(Crowd.Ready,Crowd.HasFaces,Crowd.Handsets.Ready(),
+            Crowd.Flyers.Ready(),Crowd.Skewers.Ready());
         if (!Secondary.Available()) Features&=~uint32(KoopLayers::SceneData);
         if (!Catalog.Contains(TEXT("fixtures/bus-canopy")) || !Catalog.Contains(TEXT("fixtures/campus-led")))
             Features&=~uint32(KoopLayers::StreetData);
@@ -860,17 +861,17 @@ struct FKoopLiveView
     {
         if (!bInside && !bCutaway && Now < StreetAt) return;
         StreetAt = Now + .075;
-        const double Range = double(StreetDistance.GetValueOnGameThread()) * 100.;
+        const double Reach = double(StreetDistance.GetValueOnGameThread()) * 100.;
         const APawn* Viewer = Owner->GetPawn();
         int32 Active = 0;
-        if (!bInside && !bCutaway && Night > 0 && Range > 0. && FMath::IsFinite(Range) && Viewer)
+        if (!bInside && !bCutaway && Night > 0 && Reach > 0. && FMath::IsFinite(Reach) && Viewer)
         {
             const FVector Eye = Viewer->GetActorLocation();
             auto Illuminate=[&](const FStreetHead& Head,const FVector& Shift)
             {
                 const FVector Point = Head.Centre + Shift;
                 const double D2 = FVector::DistSquared(Point,Eye);
-                if (D2 >= Range*Range) return;
+                if (D2 >= Reach*Reach) return;
                 if (Active == StreetPool.Num()) StreetPool.AddDefaulted();
                 auto* Spot = StreetPool[Active].Get();
                 if (!Spot)
@@ -888,7 +889,7 @@ struct FKoopLiveView
                     StreetPool[Active] = Spot;
                 }
                 ++Active;
-                const float Fade = 1.f - FMath::SmoothStep(.72f,1.f,float(FMath::Sqrt(D2)/Range));
+                const float Fade = 1.f - FMath::SmoothStep(.72f,1.f,float(FMath::Sqrt(D2)/Reach));
                 // Pool slots move between lamps. Re-evaluate on reuse, including
                 // when a nearby lamp is replaced by a distant one.
                 Spot->SetCastShadows(bCinematic && D2 < 4500.*4500.);
@@ -903,8 +904,8 @@ struct FKoopLiveView
             for (const auto& Region : Loaded)
             {
                 const FVector Shift = FrameOffset(Region.Key,Centre);
-                if (FMath::Abs(Shift.X-50000.-Eye.X)>50000.+Range ||
-                    FMath::Abs(Shift.Y+50000.-Eye.Y)>50000.+Range) continue;
+                if (FMath::Abs(Shift.X-50000.-Eye.X)>50000.+Reach ||
+                    FMath::Abs(Shift.Y+50000.-Eye.Y)>50000.+Reach) continue;
                 for (const auto& Head : Region.Value.Streets) Illuminate(Head,Shift);
             }
         }

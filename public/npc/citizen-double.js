@@ -2,6 +2,7 @@
 //   검문 경찰관(carjack/carjack.js), 버스킹 연주자와 동네 영웅, 신호수(npc/role-people.js)가 쓴다.
 // 이름(uuid)으로 얼굴, 눈, 머리, 안경, 체형을 고르고 근무복이면 옷만 바꾼다. 모양과 재질은 아바타 관리자가 거리 시민과
 //   함께 쓰므로 dispose()는 이 사람 몫만 놓는다.
+import { enlist } from './anybody.js';
 export const POLICE_TOP = '#283e60', POLICE_BOTTOM = '#222c3d', SWAT_TOP = '#17181b';
 
 /** 경찰 근무복: 남색 셔츠와 바지, 형광 조끼와 반사 띠, 근무모, 가슴 표장, 등판 글자. 색과 모양은 추정이고 실제 문양은 넣지 않는다 */
@@ -36,6 +37,14 @@ export function swatWear(profile, look) {
     dye: { top: { Swat_Black: plate, Swat: cloth, Black: plate }, legs: { Swat: cloth, Swat_Black: plate, Black: cloth, Grey: plate }, feet: { Swat_Black: '#0f1012', Black: '#0f1012', Grey: '#0f1012' } } } };
 }
 
+/** 경찰 기동대 진압복: 검은 남색 기동복과 보호대 조끼, 투명 얼굴 가리개를 내린 헬멧, 장갑, 앞뒤의 흰 POLICE. 공개된 사진을 보고 그린 일반형이고 부대 표장은 넣지 않는다(색과 모양은 추정) */
+export function riotWear(look, id) {
+  const seed = look.hashOf(id), age = 20 + seed % 14, profile = look.archAvatar({ uuid: id, age }, 'kr-office' + (seed % 9 ? '-m' : '-f'), { ht: (seed >>> 10) % 3 - 1 }), kit = swatWear(profile, look), cloth = '#161c2c', plate = '#0f1218';
+  Object.assign(profile.colors, { top: plate, bottom: cloth });
+  const dye = k => Object.fromEntries(Object.keys(kit.gear.dye[k]).map(n => [n, /Black|Grey/.test(n) && !(k === 'legs' && n === 'Black') ? plate : cloth]));
+  return { profile, opts: { gear: { hat: ['riot', '#141a2a'], chest: ['swat', ['belt', '#0f1012']], sleeve: cloth, gloves: '#0f1012', dye: { ...kit.gear.dye, top: dye('top'), legs: dye('legs') } }, id, age } };
+}
+
 // n.o(THREE.Group)에 아바타를 붙인다. dress(look)은 { profile, opts }를 돌려준다.
 // 다 되면 n.d(step, dispose), n.foot, n.height, n.head가 생기고, 못 받으면 n.failed.
 // n.keep: 못 받아도 치울 때까지 뒤에서 다시 받는다(구급대원, 경찰처럼 꼭 있어야 하는 사람). 그때는 n.failed 없이 약속만 먼저 풀린다.
@@ -54,6 +63,7 @@ export function loadPerson(n, dress, game = globalThis.__game || {}) {
     n.height = look.baseHeight(profile.body) * look.heightScale(profile);
     n.head = d.obj.getObjectByName('Head');
     n.o.add(d.obj);
+    enlist(n, opts, look); // everybody can be bumped into and hit, unless n.own says that they answer for themselves
   }
   const later = k => setTimeout(() => { if (!n.closed) load().catch(() => {}).then(() => { if (!n.closed && !n.d) later(k + 1); }); }, AGAIN[Math.min(k, AGAIN.length - 1)])?.unref?.();
   return load().catch(() => {

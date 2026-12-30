@@ -1,20 +1,21 @@
 // The resolution and rhythm of the WebGPU renderer on simple model devices.
 // node tests/webgpu-pace.mjs
 import assert from 'node:assert/strict';
+import { frameLimit } from '../public/lib/frame-pacer.js';
 import { TIERS, createPacer } from '../src/webgpu/light/tiers.js';
 
 const tier = TIERS.phone, H = 1000 / 60, pc = () => createPacer(H), phone = () => createPacer(H, 1000 / 30);
 // gpu: ms for a full picture, fixed: the part of it that pixels do not change, work: ms of scripts, hz: the screen.
-// cap: the battery setting, with the skip of the loop in main.js. drift: slow swing of the cost over 23 s.
+// cap: the frame limit, with the skip of the loop in main.js. drift: slow swing of the cost over 23 s.
 // hitch: seconds between frames that take 150 ms more.
 // Every frame starts on a refresh and at most two are on their way, so a frame lasts whole refreshes.
 function play({ gpu, fixed = 0, work = 6, hz = 60, cap = 0, drift = 0, hitch = 0, seconds = 60, pacer = phone(), scale = tier.scale }) {
-  const V = 1000 / hz, seen = [];
+  const due = frameLimit(), V = 1000 / hz, seen = [];
   let t = 0, last = -1e9, tick = -1e9, free = 0, older = 0, nextHitch = hitch * 1000 || Infinity, frames = 0;
   while (t < seconds * 1000) {
     let next = t + V;
     pacer.tick(t - tick); tick = t;
-    if (!cap || t - last >= 1000 / cap - 3) {
+    if (due(t, cap)) {
       const to = pacer.step(t - last, scale, tier, work, cap);
       if (to !== scale) seen.push([t, to]);
       scale = to; last = t; frames++;
@@ -51,15 +52,16 @@ near(r.scale, tier.minScale); near(r.target, H); assert.ok(r.floor < 4000, r.flo
 r = play({ gpu: 38, fixed: .58, pacer: pc() });
 near(r.scale, tier.minScale); near(r.target, H); assert.ok(r.first < 1300 && r.floor < 2500, `${r.first} and ${r.floor} ms`);
 
-// An idle PC keeps the full picture on any screen and with the battery setting.
-for (const [hz, cap] of [[50, 0], [60, 30], [50, 30], [75, 30], [100, 0], [144, 0], [144, 30]]) {
+// An idle PC keeps the full picture on any screen and with a frame limit.
+for (const [hz, cap] of [[50, 0], [60, 30], [50, 30], [75, 30], [100, 0], [144, 0], [144, 30], [90, 60], [144, 60], [120, 30]]) {
   r = play({ gpu: 8, hz, cap, pacer: pc() });
+  if (cap) near(r.fps, cap);
   assert.equal(r.seen.length, 0, `${hz} Hz, cap ${cap}: ${r.seen.length} changes`);
 }
 // A screen at 30, such as a television or a laptop saving power, is known only after fewer pixels did not help.
 r = play({ gpu: 8, hz: 30, pacer: pc() });
 near(r.target, 1000 / 30); near(r.scale, tier.scale); assert.equal(r.perMinute, 0);
-// The battery setting switched off, or the window moved to a faster screen, brings the fast goal back.
+// The frame limit raised, or the window moved to a faster screen, brings the fast goal back.
 r = play({ gpu: 24, cap: 30, pacer: pc() }); near(r.scale, tier.scale); near(r.target, 1000 / 30);
 r = play({ gpu: 24, pacer: r.pacer, scale: r.scale }); near(r.target, H); assert.ok(r.scale < tier.scale);
 r = play({ gpu: 8, hz: 50, pacer: pc() }); near(r.target, 20);

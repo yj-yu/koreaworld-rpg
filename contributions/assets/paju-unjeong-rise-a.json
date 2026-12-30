@@ -1,7 +1,7 @@
 {
   "id": "paju-unjeong-rise-a",
   "kind": "landmark",
-  "name": "Unjeong Station, Paju High-rise A (파주 운정역 고층동 A)",
+  "name": "Unjeong residential block 105, Paju",
   "files": [
     "models/heroes/paju-unjeong-rise-a.glb"
   ],
@@ -15,5 +15,5 @@
     126.7656977,
     37.7277168
   ],
-  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+  "notes": "Original geometry and lighting by scripts/gen-regional-highrises.mjs. Tile plans from OpenStreetMap contributors (ODbL). Entrances, facades, lighting and shop boundaries estimated. Survey and heights in audit/regional-landmarks/unjeong.md."
 }

@@ -862,10 +862,25 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     return {one,start:origin-half,lane:3.15,shift,
       count:min(laneCount(code,span,one)+max(0,floor(wide/3.15+.5)),floor((span+.5-origin)/3.15+.35))};
   }
-  // Whether a surveyed line runs past this arrow, up to one lane to its side.
-  function linedBySurvey(x,z,u,v,end) {
-    for(let i=0;i<end;i+=3) {
+  // Only paint laid before the arrows can centre them. Filter the fixed
+  // triangle prefix once per tile, retaining the original order and precision.
+  function surveyLines() {
+    const lines=[],p=out.pos;
+    for(let i=0;i<out.idx.length;i+=3) {
       if(abs(out.detail[out.idx[i]-d.length]-3.5)>.6)continue;
+      const a=3*(out.idx[i]-d.length),b=3*(out.idx[i+1]-d.length),c=3*(out.idx[i+2]-d.length);
+      lines.push(i,min(p[a],p[b],p[c]),max(p[a],p[b],p[c]),
+        min(p[a+2],p[b+2],p[c+2]),max(p[a+2],p[b+2],p[c+2]));
+    }
+    return lines;
+  }
+  // A candidate edge must pass less than three metres to one side. Allow
+  // extra room for unit vector rounding and fall back for shorter vectors.
+  function linedBySurvey(x,z,u,v,lines) {
+    const r=u*u+v*v>=.75?4:Infinity;
+    for(let j=0;j<lines.length;j+=5) {
+      if(x+r<lines[j+1] || x-r>lines[j+2] || z+r<lines[j+3] || z-r>lines[j+4])continue;
+      const i=lines[j];
       for(let k=0;k<3;k++) {
         const a=3*(out.idx[i+k]-d.length),b=3*(out.idx[i+(k+1)%3]-d.length);
         const ax=out.pos[a]-x,az=out.pos[a+2]-z,bx=out.pos[b]-x,bz=out.pos[b+2]-z;
@@ -1229,9 +1244,9 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     return true;
   });
   // Surveyed lane arrows, last so that they never use up the room of the lines. An arrow is laid whole or not at all.
-  const laid=[],lines=out.idx.length;
+  const laid=[],lines=hd.arrows?.length&&surveyLines();
   for(const row of hd.arrows||[]) {
-    const [,,u,v,kind]=row,[x,z]=linedBySurvey(...row.slice(0,4),lines)?row:arrowSpot(row,laid);
+    const [a,b,u,v,kind]=row,[x,z]=linedBySurvey(a,b,u,v,lines)?row:arrowSpot(row,laid);
     // Two in one lane side by side mean that a lane is missing here. Keep the first.
     if(!Number.isFinite(x) || laid.some(([q,r])=>hypot(q-x,r-z)<1.8) || bands.some(b=>abs((b.x-x)*b.u+(b.z-z)*b.v)<b.h+2.5 && abs((b.x-x)*b.v-(b.z-z)*b.u)<b.w))continue;
     if(row[5] && wrongSide(x,z,u,v))continue;
@@ -1292,11 +1307,13 @@ export function clearPadFaces({pos:p,idx,detail,bs},deckStart,end,cutEnd,pads=i=
     if(i>=cutEnd || !pads(i))continue;
     const j=idx[m+1],k=idx[m+2],a=3*i,b=3*j,c=3*k;
     const x=p[a],z=p[a+2],ux=p[b]-x,uz=p[b+2]-z,vx=p[c]-x,vz=p[c+2]-z;
-    const det=ux*vz-vx*uz;
-    if(!det)continue;
+    if(!(ux*vz-vx*uz))continue;
     const x0=min(x,p[b],p[c]),x1=max(x,p[b],p[c]);
     const z0=min(z,p[b+2],p[c+2]),z1=max(z,p[b+2],p[c+2]);
-    const pad={i,j,k,x,z,x0,x1,z0,z1,ux,uz,vx,vz,det,seen:-1};
+    // Store the index offset, not a second copy of the triangle.
+    // No heights change until the final pass over the lift constraints.
+    const low=min(p[a+1],p[b+1],p[c+1]);
+    const pad={m,x0,x1,z0,z1,low,seen:-1};
     for(let u=floor(x0/8);u<=floor(x1/8);u++)for(let v=floor(z0/8);v<=floor(z1/8);v++) {
       const key=cell(u,v);
       let bucket=grid.get(key);
@@ -1317,16 +1334,22 @@ export function clearPadFaces({pos:p,idx,detail,bs},deckStart,end,cutEnd,pads=i=
     const a=3*i,b=3*idx[m+1],c=3*idx[m+2];
     const x0=min(p[a],p[b],p[c]),x1=max(p[a],p[b],p[c]);
     const z0=min(p[a+2],p[b+2],p[c+2]),z1=max(p[a+2],p[b+2],p[c+2]);
+    const high=max(p[a+1],p[b+1],p[c+1])+gap;
     for(let u=floor(x0/8);u<=floor(x1/8);u++)for(let v=floor(z0/8);v<=floor(z1/8);v++) {
       const bucket=grid.get(cell(u,v));
       if(!bucket)continue;
       for(const t of bucket) {
-        if(t.seen===m || t.x0>x1 || t.z0>z1 || t.x1<x0 || t.z1<z0)continue;
+        // Elevation on each face is a convex combination of its three
+        // vertices. If even its highest point clears the lowest paint,
+        // clipping cannot produce a lift. Keep near-ties for exact clipping.
+        if(high+1e-6<t.low || t.seen===m || t.x0>x1 || t.z0>z1 || t.x1<x0 || t.z1<z0)continue;
         t.seen=m;
+        const I=idx[t.m],J=idx[t.m+1],K=idx[t.m+2],X=p[3*I],Z=p[3*I+2];
+        const ux=p[3*J]-X,uz=p[3*J+2]-Z,vx=p[3*K]-X,vz=p[3*K+2]-Z,det=ux*vz-vx*uz;
         for(let n=0;n<9;n+=3) {
-          const l=n===0?a:n===3?b:c,x=p[l]-t.x,z=p[l+2]-t.z;
-          poly[n]=(x*t.vz-z*t.vx)/t.det;
-          poly[n+1]=(z*t.ux-x*t.uz)/t.det;
+          const l=n===0?a:n===3?b:c,x=p[l]-X,z=p[l+2]-Z;
+          poly[n]=(x*vz-z*vx)/det;
+          poly[n+1]=(z*ux-x*uz)/det;
           poly[n+2]=p[l+1];
         }
         let n=clip(poly,buf,9,-1,0,0);
@@ -1335,12 +1358,12 @@ export function clearPadFaces({pos:p,idx,detail,bs},deckStart,end,cutEnd,pads=i=
         if(n<9)continue;
         for(let l=0;l<n;l+=3) {
           const q=buf[l],r=buf[l+1],s=1-q-r;
-          const h=buf[l+2]+gap-(s*p[3*t.i+1]+q*p[3*t.j+1]+r*p[3*t.k+1]);
+          const h=buf[l+2]+gap-(s*p[3*I+1]+q*p[3*J+1]+r*p[3*K+1]);
           if(h<=0)continue;
           // Distribute only the missing clearance. The weighted increase
           // is h. Maxima on shared vertices preserve every earlier bound.
           const w=h/(s*s+q*q+r*r);
-          raise(t.i,w*s);raise(t.j,w*q);raise(t.k,w*r);
+          raise(I,w*s);raise(J,w*q);raise(K,w*r);
         }
       }
     }

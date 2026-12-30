@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-cnu-old-liberal-arts",
+  "kind": "landmark",
+  "name": "Former College of Liberal Arts and Sciences, Chungnam National University, Daejeon (대전 충남대학교 구 문리과대학)",
+  "files": [
+    "models/heroes/daejeon-cnu-old-liberal-arts.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.416914,
+    36.317153
+  ],
+  "notes": "Oldest building left of the university, designed by Yi Cheon-seung and built in 1958 in the modernist manner of its time; the way in is not in the middle but through an open ground floor with pillars at the right-hand side; surveyed area 838 m2, which is the area on the ground. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0007360000000-25; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, level ground where the road really climbs, the rear side and right-hand end, number and distance of the pillars, the entrance side of the inner wall. The glazed bridge of the hospital that now meets the front at the right is left out."
+}

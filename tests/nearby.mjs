@@ -83,17 +83,28 @@ try {
   for (let i = 0; i < 3600; i++) farScene.userData.nearby.step(1 / 60, away);
   assert.equal(region.live.size, 0);
   assert.equal(interact.prompts.length, 0);
+  // Distant sites may load their registries only. Keep the dome, telescope and scene out of startup.
+  for (const f of ['skywatch/list.js', 'waterworks/list.js', 'waterfalls/list.js', 'lighthouses/list.js', 'lighthouses/stations.js']) assert.ok(loaded.delete(f), `missing registry ${f}`);
   assert.ok(PLACES.length >= 17);
   // Include nested locations whose entry points have the same basename as the registry.
-  assert.deepEqual([...loaded].sort(), ['visit/east/list.js', 'visit/index.js', 'visit/places.js', 'visit/west/list.js']);
+  assert.deepEqual([...loaded].sort(), ['cableways/list.js', 'grounds/list.js', 'markets/list.js', 'visit/east/list.js', 'visit/index.js', 'visit/places.js', ...['capital', 'gangwon-chungcheong', 'honam-jeju', 'index', 'yeongnam'].map(f => `visit/reserve/regions/${f}.js`), 'visit/reserve/sites.js', 'visit/west/list.js']);
   const { EAST } = await import('../public/visit/east/list.js');
   globalThis.document ??= { baseURI: root };
   for (const [id] of EAST) {
     const { x, z, r } = PLACES.find(p => p.id === id);
     const move = d => farScene.userData.nearby.step(.01, Object.assign(away, { x: x + d, z }));
-    move(0); assert.deepEqual([...region.live.keys()], [id]);
-    move(1.1 * r); assert.equal(region.live.size, 1);
-    move(1.3 * r); assert.equal(region.live.size, 0);
+    // A visible dam or lighthouse may share the valley or the shore. Yongpyong and Alpensia may share the same ski visit.
+    // Verify every extra module stays inside its own exit radius as the player moves.
+    const awake = () => [...region.live.keys()].filter(k => {
+      const otherSki = k !== id && k.startsWith('ski') && id.startsWith('ski');
+      if (!/^(?:work|light)-/.test(k) && !otherSki) return true;
+      const p = PLACES.find(q => q.id === k);
+      assert(p && Math.hypot(away.x - p.x, away.z - p.z) <= p.r * 1.25, k);
+      return false;
+    });
+    move(0); assert.deepEqual(awake(), [id]);
+    move(1.1 * r); assert.deepEqual(awake(), [id]);
+    move(1.3 * r); assert.deepEqual(awake(), []);
   }
   // All seven imports may complete after departure. No models or prompts may attach.
   await Promise.all([...EAST.map(p => p[4]()), import('../public/visit/kit.js')]);

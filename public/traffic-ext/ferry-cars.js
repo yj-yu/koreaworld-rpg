@@ -24,7 +24,20 @@ export function createFerryCars({ THREE, scene }) {
   const meshes = [];
   const dyn = (a, size) => { const b = iba(THREE, a, size); b.setUsage?.(THREE.DynamicDrawUsage); return b; };
   // the instance buffers are ours, the rest belongs to the street batch: its geometry and material are never disposed here
-  const clear = () => { for (const m of meshes) { scene.remove(m); m.dispose?.(); } meshes.length = 0; sets = null; };
+  const clear = () => {
+    for (const m of meshes) {
+      scene.remove(m);
+      m.dispose();
+      // Geometry disposal releases every attached buffer. Detach the street
+      // model first, leaving just this batch's signal and pool attributes.
+      const g = m.geometry;
+      g.setIndex(null);
+      for (const key in g.attributes) if (key !== 'aSig' && key !== 'aPool') g.deleteAttribute(key);
+      g.dispose();
+    }
+    meshes.length = 0;
+    sets = root = null;
+  };
   const batch = (src, name) => {
     const g = new THREE.BufferGeometry();
     for (const [k, a] of Object.entries(src.geometry.attributes)) if (!a.isInstancedBufferAttribute) g.setAttribute(k, a);
@@ -84,6 +97,6 @@ export function createFerryCars({ THREE, scene }) {
         if (m.visible) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = m.geometry.attributes.aSig.needsUpdate = true;
       }
     },
-    dispose() { clear(); root = null; list.length = 0; },
+    dispose() { clear(); n = list.length = 0; },
   };
 }

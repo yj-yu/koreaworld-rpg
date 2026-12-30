@@ -52,10 +52,18 @@ export function kinType(n, k, fam = familyOf(n)) {
   return k === 'gc' ? '조부모와 동거' : ft;
 }
 
+const FAMILY_LIMIT = 3;
+const attendsSchool = age => age >= 7 && age < 20;
+
+// Only the members actually placed by famCitizens can use a school anchor.
+export function needsSchool(n) {
+  return familyOf(n).slice(0, FAMILY_LIMIT).some((m, i) => attendsSchool(famPerson(n, m.k, i).age));
+}
+
 /** 가족 시민들. pool = 실제 시민(일과 plan, planW, planR이 붙은 것), o.school = {lat, lon} 가까운 학교(없으면 null) */
 export function famCitizens(n, pool = [], o = {}) {
   pool = real(pool);
-  const full = familyOf(n), fam = full.slice(0, 3), sp = spouseOf(n, fam), out = [];
+  const full = familyOf(n), fam = full.slice(0, FAMILY_LIMIT), sp = spouseOf(n, fam), out = [];
   fam.forEach((m, i) => {
     const P = famPerson(n, m.k, i), uuid = `${n.uuid}:fam:${m.k}${i}`, name = famName(n, m.k, i, pool, fam);
     const home = { ...n.anchors.home }, base = { uuid, displayName: name, sex: P.sex, age: P.age, family_type: kinType(n, m.k, full), districtShort: n.districtShort, district: n.district,
@@ -65,7 +73,7 @@ export function famCitizens(n, pool = [], o = {}) {
       out.push({ ...base, occupation: '어린이', education_level: '미취학 아동', anchors: { home, work: { ...home }, leisure: { ...home }, shelter: { ...(n.anchors.shelter || home) } }, plan: stay, planW: stay, planR: stay });
       return;
     }
-    if (P.age < 20) {
+    if (attendsSchool(P.age)) {
       const sc = o.school ? { ...o.school, label: o.school.label || '학교' } : { ...n.anchors.shelter };
       const ac = { ...(n.anchors.shelter || home), label: (n.anchors.shelter?.label || '') + ' 학원가' };
       out.push({ ...base, occupation: '학생', education_level: P.age <= 12 ? '초등학교' : P.age <= 15 ? '중학교' : '고등학교', anchors: { home, work: sc, leisure: ac, shelter: { ...(n.anchors.shelter || home) } }, plan: kidPlan(P.age), planW: kidPlan(P.age), planR: kidRest() });

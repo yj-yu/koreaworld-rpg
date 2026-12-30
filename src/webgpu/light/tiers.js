@@ -56,8 +56,8 @@ export function createPacer(goal, fallback = goal) {
   const N = 30, gaps = new Float64Array(N), ticks = new Float64Array(N);
   let count = 0, good = 0, patience = 4, raised = false, aim = goal, targetMs = goal, tries = 0, easy = 0, wait = 16;
   let seen = 0, refresh = 1000 / 60, even = 0, steady = 0;
-  // Which rhythm the screen allows. A cap skips refreshes until 3 ms before its interval (loop in main.js).
-  const reach = cap => Math.max(goal, refresh, cap ? Math.ceil((1000 / cap - 3) / refresh - .05) * refresh : 0);
+  // The frame limit alternates short and long refresh counts on e.g. 90 Hz screens.
+  const reach = cap => Math.max(goal, refresh, cap ? 1000 / cap : 0);
   return {
     get target() { return targetMs; },
     // The time of a frame this screen allows. The target is longer while that is out of reach.

@@ -18,7 +18,7 @@ export const tradeAt = share => { let i = 0; for (let left = share * ALL; i < TR
 const KINDS = ['피부과', '성형외과', '정형외과', '이비인후과', '산부인과', '소아과', '치과', '한의원', '안과', '내과', '필라테스', '요가', '태권도', '당구', '네일', '헤어', '미용실', '학원', '스튜디오'];
 export const kindOf = name => KINDS.find(k => name.includes(k));
 const SHARE = [.62, .5, .38, .26]; // floors two to five
-const INKS = ['#f6f3ea', '#f6f3ea', '#f2c832', '#d3322c', '#2360b8', '#f6f3ea'], BANDS = [['#c9332d', '#fbf8f2'], ['#1f5cae', '#fbf8f2'], ['#f2c62e', '#2a2320'], ['#22724a', '#fbf8f2'], ['#e8e5dc', '#1f4e98']];
+const INKS = ['#f1eee6', '#f1eee6', '#f1eee6', '#dcb650', '#b8433a', '#f1eee6', '#f1eee6'], BANDS = [['#e8e6df', '#1f3a66'], ['#e8e6df', '#26282b'], ['#303338', '#f1eee6'], ['#8f2320', '#f1eee6'], ['#24466f', '#f1eee6'], ['#e8e6df', '#a5231f']];
 
 // Windows of the wall that lie on this line, sorted into rows from the lowest up: { y0, y1, list: [[middle along the wall, width], ...] }.
 export function windowRows(F, wall) {
@@ -130,7 +130,7 @@ export function windowWords(rows, seed, { floor = 0, taken = [], kinds = [] } = 
     if (style < .45 && runs.length) {
       const from = runs[Math.floor(pick(4) * runs.length)], size = Math.min(1.1, side * .72, h * .6);
       letters.forEach((c, k) => out.push({ t: list[from + k][0], y: row.y0 + h * .52, w: size, h: size, text: c, ink }));
-    } else if (style < .75) {
+    } else if (style < .6) {
       // A strip of coloured film along the foot of some windows, the word on each
       const [film, print] = BANDS[Math.floor(pick(5) * BANDS.length)], reach = Math.min(list.length, 2 + Math.floor(pick(6) * 4)), from = Math.floor(pick(4) * (list.length - reach + 1));
       list.slice(from, from + reach).forEach(([t, w], k) => {

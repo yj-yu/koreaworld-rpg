@@ -21,6 +21,8 @@ EXCLUDE = {r[1] for r in json.loads((HERE / 'landmarks.json').read_text())}
 for site in HERITAGE:
     EXCLUDE.add(site['id'])
     EXCLUDE.update(site.get('exclude', []))
+# A covered footway under the three bays of the Haean Park entrance.
+EXCLUDE.add('w1159666901')
 # Square perimeter, reviewing terrace, two museums and Kwaksan's signal tower.
 EXCLUDE.update(('w119268977','w594258033','w594289526','r2637289','r6150373','w1571869391',
                 'w594260893','w594260895','w594323369','w594323370'))
@@ -70,6 +72,16 @@ POHANG_ROWS = {
     # A 125 m match behind the west row. Keep it below the front drum.
     'w134112908': 34.5,
 }
+# The four outlines north of the junction in Chongsan-ri. The row of
+# buildings past the store follows the slope leading away from the tower.
+# Estimates from the street and the lane, see docs/NORTH_PHOTOS.md.
+# Keep mapped heights, colours and roof shapes where they are given.
+CHONGSAN_LANE = {
+    'w1075612412': (9.5, 7, 2),
+    'w1075612413': (3.5, 6, 1),
+    'w1075612561': (8.5, 7, 2),
+    'w1075612416': (9, 6, 1),
+}
 # Three lanes of one-storey houses and their adjoining sheds. The
 # end pair has the reverse order in OSM. Allow two storeys on the sides and
 # three beyond the southern road. Ridge heights and finish by type
@@ -107,6 +119,12 @@ RYONPHO_HOMES = {
     'w1230696218': (6, 14, 0),
     'w1230696205': (6, 6, 1),
     'w1230696204': (6, 3, 1),
+}
+# The two rows between the shore and the bend south of Rajin. All twelve
+# have the same stepped plan. The one-storey profiles and tiled roofs
+# are estimates from nearby villages. See NORTH_PHOTOS.md.
+RAJIN_SHORE_HOMES = {
+    f'w{n}': (5.0, 8, 2) for n in range(1147457776, 1147457788)
 }
 # Eight attached-front houses and the circular building at the west
 # end of Jungphyong. Ridge estimates from the winter street view.
@@ -204,8 +222,16 @@ def height_of(t, area, estimated, prior, fid=None):
         return SONGDOWON_HEIGHT[fid], 'photoEstimate'
     if fid in POHANG_ROWS:
         return POHANG_ROWS[fid], 'photoEstimate'
+    # Haeju Hotel has four full storeys and a partial top storey
+    # over the staircase. Keep mapped dimensions when they exist.
+    if fid == 'w1024098227' and t.get('building') == 'hotel':
+        return 18.0, 'photoEstimate'
+    if fid in RAJIN_SHORE_HOMES and t.get('building') == 'yes':
+        return RAJIN_SHORE_HOMES[fid][0], 'photoEstimate'
     if fid in RYONPHO_HOMES and t.get('building') == 'yes':
         return RYONPHO_HOMES[fid][0], 'photoEstimate'
+    if fid in CHONGSAN_LANE and t.get('building') == 'yes':
+        return CHONGSAN_LANE[fid][0], 'photoEstimate'
     if fid in JUNGPHYONG_LANE and t.get('building') == 'yes':
         return JUNGPHYONG_LANE[fid][0], 'photoEstimate'
     if fid in JANGCHON_HOMES and t.get('building') == 'yes':
@@ -394,11 +420,14 @@ def build(tile):
             stats['smallOrOpen'] += 1
             continue
         t = glasshouse_tags(t, fid)
+        if fid == 'w1024098227' and t.get('building') == 'yes' and t.get('tourism') == 'hotel':
+            t = dict(t, building='hotel')
         height, method = height_of(t, size[i], local.get(fid), matched[i], fid)
         color = ROOFS.get(t.get('roof:colour'))
         if method == 'photoEstimate' and fid in RYONGTONG_EAST and not t.get('roof:colour'):
             color = 8
-        farm_home = (JUNGPHYONG_LANE.get(fid) or RYONPHO_HOMES.get(fid)) if method == 'photoEstimate' else None
+        farm_home = (CHONGSAN_LANE.get(fid) or JUNGPHYONG_LANE.get(fid) or
+                     RYONPHO_HOMES.get(fid) or RAJIN_SHORE_HOMES.get(fid)) if method == 'photoEstimate' else None
         if farm_home and not t.get('roof:colour'):
             color = farm_home[1]
         lane = method == 'photoEstimate' and fid in JANGCHON_HOMES

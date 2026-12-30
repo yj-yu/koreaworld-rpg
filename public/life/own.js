@@ -2,6 +2,7 @@
 //   셈은 own-rules.js. 저장은 localStorage STORE 한 칸이고 몸을 바꾸면 public/god/body.js가 함께 바꾼다.
 //   새 타이머 없음: 메뉴의 2초 점검(ui/menu.js)이 tick을 부른다. 시민으로 사는 날의 돈은 npc-ui.js dayEnd가 charge를 부른다.
 import * as R from './own-rules.js';
+import { HOME, YEAR_KM } from './upkeep.js';
 export const STORE = 'seoulworld-rpg.own.v1';
 const D = globalThis.document, G = () => globalThis.__game, L = s => globalThis.__i18n?.tr?.(s) ?? s;
 const fill = (s, v) => L(s).replace(/\{(\w)\}/g, (_, k) => v[k] ?? '');
@@ -41,14 +42,34 @@ export const play = on => { free = on; };
 const wallet = async () => { const q = await G()?.ensureQuests?.(); if (!q) throw Error('wallet'); return q; };
 const cash = () => G()?.quests?.state?.won ?? read(QUEST)?.won ?? 0;
 const edit = () => own ||= R.citizen();
+// 집이 있는 곳의 관리비와 이달의 난방, 냉방비. 지역 표(lib/kr-life-economy.js)는 첫 화면 뒤에 받고, 아직 없으면 계절 몫 없이 셈한다.
+//   시민의 몸은 공과금을 그 사람의 생활비로 이미 내므로 관리비만 낸다
+let ECO = null, asked = false;
+const month = () => new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1;
+function here(type = own?.home?.type, reg) {
+  if (!ECO) return { life: id !== 'me' };
+  if (!reg) {
+    const h = read(PHONE)?.home, g = G(), O = g?.manifest?.origin;
+    // Use the saved address even when travelling. The dong index can arrive
+    // after the first bill estimate, so never cache the coordinate fallback.
+    if (Number.isFinite(h?.x) && Number.isFinite(h?.z)) reg = ECO.regionForArea?.(g?.areaAt?.(h.x, h.z))?.id;
+    reg ||= h && O ? ECO.detectRegion({ lat: O.lat - h.z / O.kz, lon: O.lon + h.x / O.kx }).id : 'seoul';
+  }
+  return { seoul: reg === 'seoul' || reg === 'gangnam', extra: ECO.seasonalUtility(month(), reg, (HOME[type] || HOME.studio).hh).extraWon, life: id !== 'me' };
+}
+/** 상금 레이스의 기록부(racing/prize-rules.js book)를 두는 자리. 살림을 따로 두지 않는 몸은 이번에 연 동안만 */
+let guest = null;
+export const cup = { day: () => own?.day ?? Math.floor(performance.now() / 1000 / R.DAY_S), get: () => own ? own.n.cup : guest, put: b => { if (own) own.n.cup = b; else guest = b; save(); } };
 const spend = (what, w) => { if (w > 0) import('../lib/spend-log.js').then(m => m.logSpend('💳', what, w)).catch(() => {}); };
 
-const WHY = { poor: '지갑의 돈이 모자라요', due: '밀린 월세와 할부를 먼저 내야 해요', work: '할부는 일을 10번 마친 뒤에 받을 수 있어요', has: '이미 가진 차예요' };
+const WHY = { poor: '지갑의 돈이 모자라요', due: '밀린 생활비를 먼저 내야 해요', work: '할부는 일을 10번 마친 뒤에 받을 수 있어요', has: '이미 가진 차예요' };
 /** 차고 화면(ui/transport.js)이 쓰는 것 */
 export const market = {
   sold: R.canBuy, has: v => own ? R.has(own, v) : v === 'sedan_c', offer: R.carOffer, cash, won, fill, months: R.LOAN.months,
   list: () => own ? own.cars.map(c => c.id) : ['sedan_c'],
   worth: v => { const c = own?.cars.find(q => q.id === v); return c ? { ...R.sellOffer(c, own.day), age: Math.floor(R.ageOf(c, own.day)), loan: c.loan } : null; },
+  /** 한 해에 드는 돈: 보험료, 자동차세, 정비비(평균만큼 달릴 때) */
+  yearly: (v, used) => { const c = own?.cars.find(q => q.id === v), y = R.yearly(v, c ? R.ageOf(c, own.day) : used ? R.USED_AGE : 0), fix = Math.round((y.fix + y.km * YEAR_KM) / 1000) * 1000; return { ins: y.ins, tax: y.tax, fix, all: y.ins + y.tax + fix }; },
   why: (v, used, loan) => L(WHY[R.blockCar(own || R.citizen(), v, used, loan, cash())] || ''),
   use(v) { free = false; if (own) { own.cur = v; save(); } },
   async buy(v, used, loan, name) {
@@ -70,7 +91,9 @@ export const TYPE = { studio: '원룸', villa: '투룸', apt59: '아파트 59㎡
 export const homes = {
   get own() { return own?.home ? own : null; }, types: R.HOMES, won, fill, TYPE,
   offer: (type, rentIdx) => R.moveOffer(own || { home: null, n: { job: 0 } }, R.homeOffer(type, rentIdx)),
-  day: () => own ? R.daily(own) : { rent: 0, car: 0 },
+  day: () => own ? R.daily(own, here()) : { rent: 0, home: 0, car: 0, keep: 0 },
+  /** 한 달 관리비와 공과금. reg: 지역 id (이사할 집), 없으면 지금 집 */
+  cost: (type, reg) => R.homeCost(type, here(type, reg)),
   why: m => L(WHY[R.blockHome(own || { due: 0 }, m, cash())] || ''),
   /** 이사: 돈이 오가고 폰의 집이 바뀐다 */
   async move(m, place) {
@@ -106,11 +129,11 @@ function firstHome() {
 export const rents = () => !!own?.home;
 /** 하루치를 셈해 지갑에서 뺄 돈을 돌려준다. 부른 쪽이 뺀다 */
 export function charge(w) {
-  if (!own) return 0; const paid = R.passDay(own, w); save();
-  if (own.due > 0 && warned !== own.day && own.day % 5 === 1) { warned = own.day; tell('밀린 월세와 할부가 {a} 있어요. 일을 하면 다음 날 저절로 내요', { a: won(own.due) }); }
+  if (!own) return 0; const paid = R.passDay(own, w, here()); save();
+  if (own.due > 0 && warned !== own.day && own.day % 5 === 1) { warned = own.day; tell('밀린 생활비가 {a} 있어요. 일을 하면 다음 날 저절로 내요', { a: won(own.due) }); }
   return paid;
 }
-async function pass() { const q = await wallet(), v = charge(q.state.won); if (v > 0 && q.addWon(-v)) { spend(L('월세와 할부 (하루 몫)'), v); G()?.toast?.(fill('월세와 할부 하루 몫 {a} 냈어요 (모형 추정)', { a: won(v) }), 'tip'); } }
+async function pass() { const q = await wallet(), v = charge(q.state.won); if (v > 0 && q.addWon(-v)) { spend(L('집과 차에 든 돈 (하루 몫)'), v); G()?.toast?.(fill('집과 차에 든 돈 하루 몫 {a} 냈어요 (모형 추정)', { a: won(v) }), 'tip'); } }
 
 // ===== 서울살이 =====
 export const count = (k, n = 1) => { if (own && !own.cit) { own.n[k] = (own.n[k] || 0) + n; save(); step(); } };
@@ -130,10 +153,12 @@ export function tick() {
   const j = g.quests?.state?.jobsDone, sum = j ? jobSum(j) : null;
   if (sum != null) { if (jobs != null && sum > jobs) count('job', sum - jobs); jobs = sum; }
   if (own.home && !own.set) firstHome();
+  if (!asked) { asked = true; import('../lib/kr-life-economy.js').then(m => { ECO = m; }, () => { asked = false; }); }
   if (id === 'me' && (own.s += 2) >= R.DAY_S) { own.s = 0; pass().catch(() => {}); } // 시민의 시계가 없는 몸은 플레이한 시간으로 하루를 센다
+  const P = st.pos, d = last ? Math.hypot(P.x - last[0], P.z - last[1]) : 0, ride = st.mode === 'drive' && !st.car.raceMode && !free && d > 1 && d < 120 ? g.fleet?.currentId : null; last = [P.x, P.z];
+  if (ride && !globalThis.__koopDuty?.role) R.drove(own, ride, d / 1000);
   if (!own.cit && own.step < R.STEPS.length) {
-    const P = st.pos, d = last ? Math.hypot(P.x - last[0], P.z - last[1]) : 0; last = [P.x, P.z];
-    if (st.mode === 'drive' && !st.car.ai && g.fleet?.currentId === 'scooter_125' && d > 1 && d < 120) own.n.km = +(own.n.km + d / 1000).toFixed(3);
+    if (ride === 'scooter_125' && !st.car.ai) own.n.km = +(own.n.km + d / 1000).toFixed(3);
     if (st.home?.active) own.n.in = 1;
     const a = own.n.gu.length < 60 && g.areaAt?.(P.x, P.z), k = a && a.gu && a.sido + ' ' + a.gu;
     if (k && !own.n.gu.includes(k)) own.n.gu.push(k);
@@ -170,13 +195,13 @@ function draw() {
 export function box(el) {
   if (!own || own.cit) { el.replaceChildren(); el.closest('details').hidden = true; return; }
   el.closest('details').hidden = false;
-  const n = R.progress(own), d = R.daily(own), mk = (t, c, x) => Object.assign(D.createElement(t), { className: c || '', textContent: x || '' });
+  const n = R.progress(own), d = R.daily(own, here()), mk = (t, c, x) => Object.assign(D.createElement(t), { className: c || '', textContent: x || '' });
   const now = mk('div', 'own-now');
   if (n) { const i = mk('i'), u = mk('u'); u.style.width = n.at / n.goal * 100 + '%'; i.append(u); now.append(mk('b', '', `${n.i + 1}/${n.of} ${L(n.what)}`), i); }
   else now.append(mk('b', '', L('열 단계를 모두 마쳤어요')));
-  now.append(mk('small', '', fill('하루(플레이 36분)에 나가는 돈: 월세 {a}, 할부 {b}', { a: won(d.rent), b: won(d.car) }) + (own.home?.free > 0 ? '. ' + fill('첫 달 월세는 냈어요 ({a}일 남음)', { a: own.home.free }) : '') + (own.due > 0 ? '. ' + fill('밀린 돈 {a}', { a: won(own.due) }) : '')));
+  now.append(mk('small', '', fill('하루(플레이 36분)에 나가는 돈 {t}: 월세 {a}, 관리비와 공과금 {b}, 할부 {c}, 차 보험과 세금, 정비 {d}', { t: won(d.rent + d.home + d.car + d.keep), a: won(d.rent), b: won(d.home), c: won(d.car), d: won(d.keep) }) + (own.home?.free > 0 ? '. ' + fill('첫 달 월세는 냈어요 ({a}일 남음)', { a: own.home.free }) : '') + (own.due > 0 ? '. ' + fill('밀린 돈 {a}', { a: won(own.due) }) : '')));
   const list = mk('ol', 'own-steps');
   R.STEPS.forEach((s, i) => { const li = mk('li', i < own.step ? 'ok' : i === own.step ? 'on' : ''); li.append(mk('span', '', i + 1), mk('p', '', i <= own.step ? L(s[1]) : L(s[0]))); li.lastChild.style.margin = 0; list.append(li); });
   el.replaceChildren(now, list);
 }
-globalThis.__koopOwn = { tick, count, charge, rents, box, homes, market, car, get state() { return own; } };
+globalThis.__koopOwn = { tick, count, charge, rents, box, homes, market, cup, car, get state() { return own; } };

@@ -87,3 +87,19 @@ test('late English names are searchable without closing the search manager', asy
     assert.equal((await suggest(q)).length, 1);
   }
 });
+
+test('map refreshes read only newly appended places and handle a shorter pool', async t => {
+  let reads = 0;
+  const pool = [{ ...pin, get en() { reads++; return 'Palace'; } }];
+  const { map, suggest } = search(t, pool);
+  assert.equal((await suggest('palace')).length, 1);
+  pool.push({ ...pin, n: '경포해수욕장', en: 'Gyeongpo Beach', x: 210000 });
+  map.onExtend();
+  map.onExtend();
+  assert.equal((await suggest('beach')).length, 1);
+  assert.equal(reads, 1, 'a second refresh must not normalize old names again');
+  pool.length = 0;
+  pool.push({ ...pin, n: '독도박물관', en: 'Dokdo Museum', x: 390000 });
+  map.onExtend();
+  assert.equal((await suggest('dokdo')).length, 1);
+});

@@ -1,0 +1,48 @@
+// Seoul Battleship Park: hours and fares, the triangles of the one mesh, the ships in the water and over the ground of the game, and a walk from the
+// bank over the gangway to the quarterdeck, up the stair and along the upper deck to the bow; no way on board without a ticket.
+// Run: node tests/sights-seoulham.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { hanGround } from '../scripts/lib/han-ground.mjs';
+import { createSolids } from '../public/traffic-ext/moving-solids.js';
+import * as M from '../public/sights/seoulham-ships.js';
+import { create, closedOn, hours, openAt, fare } from '../public/sights/seoulham.js';
+
+const { ground: H, wet } = hanGround(new URL('..', import.meta.url).pathname), spot = ({ at: [x, z], way: [fx, fz] }, a, b) => [x + a * fz + b * fx, z - a * fx + b * fz];
+{ // rules
+  assert.ok(closedOn(1, 5, 4) && closedOn(4, 1, 1) && !closedOn(2, 5, 5)); assert.deepEqual(hours(0, 12), [10, 18]); assert.deepEqual(hours(0, 6), [10, 20]); assert.deepEqual(hours(3, 10), [10, 19]);
+  assert.ok(openAt(10, 2, 7, 1) && !openAt(9.9, 2, 7, 1) && !openAt(19, 2, 7, 1) && openAt(19, 6, 7, 1) && !openAt(12, 1, 7, 1)); assert.deepEqual([5, 6, 12, 13, 18, 19, null].map(fare), [0, 1000, 1000, 2000, 2000, 3000, 3000]);
+}
+// the frigate floats off the bank and is as long as the real one, the other two stand on land
+for (const z of [-50, -25, 0, 25, 44]) { const [x, y] = spot(M.FRIGATE, 0, z); assert.ok(wet(x, y) && H(x, y) < M.WATER - .5, `water under the frigate at ${z}: ${H(x, y)}`); }
+for (const z of [-18, 0, 18]) assert.ok(!wet(...spot(M.BOAT, 0, z)), 'the patrol boat stands on land'); assert.ok(!wet(...M.HOME) && !wet(...spot(M.FRIGATE, M.QUAY[1], M.QUAY[0])), 'the gangway ends on land');
+
+// the game round it
+const scene = new THREE.Scene(), solids = createSolids(), said = [], store = {}; let won = 5000, paid = 0;
+const pos = new THREE.Vector3(...spot(M.FRIGATE, M.QUAY[1] + .8, M.QUAY[0]).flatMap((v, i) => i ? [0, v] : [v]));
+globalThis.__game = { streamer: { collider: { solids } }, st: { pos, mode: 'walk' } };
+const ctx = { THREE, scene, G: () => ({ heightAt: H, env: { tod: 'day' }, npc: { life: { n: { age: 30 } } } }), foot: true, hour: 12, tr: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o?.[k]), say: s => said.push(s), cue() {}, keep() {}, xp() {}, save: () => store, async pay(n) { if (won < n) return false; won -= n; paid += n; return true; } };
+const real = Date.now; Date.now = () => Date.parse('2026-12-27T12:00:00+09:00'); // a Sunday
+const s = create(ctx), mesh = scene.children[0], tris = mesh.geometry.drawRange.count / 3, size = new THREE.Box3().setFromObject(mesh);
+assert.equal(scene.children.length, 1, 'one draw'); { mesh.onBeforeShadow(); const R = mesh.geometry.drawRange, n = R.count / 3; assert.ok(R.start === 0 && n > 3000 && n < 6000, `${n} triangles in the shadow map`); mesh.onAfterShadow(); assert.equal(R.count / 3, tris); } // rails cast no shadow and are not drawn from afar
+  assert.ok(tris < 18000, `${tris} triangles`); for (const v of mesh.geometry.attributes.position.array) assert.ok(Number.isFinite(v)); assert.ok(size.max.y > M.WATER + 24 && size.max.y < M.WATER + 29);
+const hull = [M.deckAt(49), M.deckAt(0), M.deckAt(-50)]; assert.ok(hull[0] > hull[1] && hull[1] > hull[2] && hull[2] > 3);
+// walk in steps of 0.1 m; answers where it ended
+const walk = pts => {
+  const p = { x: pts[0][0], y: 0, z: pts[0][1] }, floor = y => Math.max(H(p.x, p.z), solids.top(p.x, p.z, y + .45)); p.y = floor(H(p.x, p.z) + .3);
+  for (const [x, z] of pts.slice(1)) { const l = Math.hypot(x - p.x, z - p.z), ux = (x - p.x) / l, uz = (z - p.z) / l; for (let k = 0; k < l / .1; k++) { p.x += ux * .1; p.z += uz * .1; const y = p.y; solids.push(p, .3, y + .45, y, {}); const f = floor(p.y); if (f < p.y - .6) return p; p.y = f; } } return p;
+};
+const F = (a, b) => spot(M.FRIGATE, a, b), way = [F(M.QUAY[1] + 2, M.QUAY[0]), F(3, M.QUAY[0]), F(-4.2, -36), F(-4.2, -25.8)], top = [...way, F(-3.3, -25.4), F(-3.3, 16.6), F(-3.2, 24)];
+let q = walk(way); assert.ok(Math.hypot(q.x - way[0][0], q.z - way[0][1]) < 4, 'the way is shut without a ticket');
+const list = []; s.near(pos.x, pos.z, list); assert.equal(list.length, 1); assert.match(list[0].label, /3,000/); await list[0].run(); assert.equal(paid, 3000); assert.equal(won, 2000);
+list.length = 0; s.near(pos.x, pos.z, list); assert.equal(list.length, 0, 'a ticket is bought once');
+q = walk(way.slice(0, 2)); assert.ok(Math.abs(q.y - M.WATER - M.deckAt(-42)) < .15, `on the quarterdeck: ${q.y - M.WATER}`);
+q = walk(way); assert.ok(Math.abs(q.y - M.WATER - M.UPPER) < .1, `up the stair: ${q.y - M.WATER}`);
+// closes at six: the rope is back for whoever comes later, nobody is pushed off
+ctx.hour = 18.2; s.poll(pos); q = walk(way); assert.ok(q.y < M.WATER + 2, 'closed in the evening'); s.near(pos.x, pos.z, list); await list[0].run(); assert.match(said.at(-1), /시까지/); assert.equal(paid, 3000);
+s.dispose(); assert.equal(scene.children.length, 0); assert.equal(solids.list.length, 0); Date.now = real;
+// every line the visitor reads has its English
+const en = JSON.parse(fs.readFileSync(new URL('../public/i18n/en.json', import.meta.url), 'utf8')), src = fs.readFileSync(new URL('../public/sights/seoulham.js', import.meta.url), 'utf8');
+for (const [, t] of src.matchAll(/'([^'\n]*[가-힣][^'\n]*)'/g)) assert.ok(en[t], t);
+console.log(`seoulham ok: ${tris} triangles, ${size.max.y.toFixed(1)} m high`);

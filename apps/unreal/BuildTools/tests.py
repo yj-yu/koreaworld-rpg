@@ -4,6 +4,7 @@ import json
 import os
 import re
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,6 +15,7 @@ from unittest.mock import patch
 
 import prepare
 import review
+import shaders
 
 
 def chunk(kind, data):
@@ -32,6 +34,8 @@ class LocalTools(unittest.TestCase):
         mini, full, movie = map(prepare.presentation, ("mini", "full", "cinematic"))
         self.assertIn("-KoopCentre", mini)
         self.assertIn("-ResX=2560", full)
+        self.assertEqual(mini[2:], prepare.graphics("mini"))
+        self.assertEqual(full[1:], prepare.graphics("full"))
         for args in (mini, full):
             self.assertNotIn("-KoopCinematic", args)
         self.assertIn("-KoopCinematic", movie)
@@ -89,6 +93,39 @@ class LocalTools(unittest.TestCase):
         graph.write_bytes((text + "// different coating\n").encode("utf-8"))
         with self.assertRaisesRegex(ValueError, "bake"):
             prepare.check_scene_materials(self.path)
+
+    def test_compact_scene_needs_no_live_materials(self):
+        # pc:unreal stages no citizens, so the bake writes none of the live materials.
+        world = self.path / "World.json"
+        world.write_text(json.dumps({"groups": [{"id": "centre"}, {"id": "crowd/sky_suit"}]}))
+        self.assertFalse(prepare.has_scene_materials(self.path))
+        world.write_text(json.dumps({"groups": [{"id": "centre"}, {"id": "crowd/kr-youth-m_16"}]}))
+        self.assertTrue(prepare.has_scene_materials(self.path))
+        world.write_text("{}")
+        self.assertFalse(prepare.has_scene_materials(self.path))
+
+    def test_wide_literals(self):
+        # Which of these DXC leaves as a double depends on the surrounding code, so none may stay.
+        for code in ("float a=c?(d?1.:2.):3.;", "float b=step(x,k==7?.30:o?.61:.34)*y;",
+                     "x+=a?(b?-1.:1e-3):.5;", "float q=lerp(a?(b?1.:2.):3.,4.,t);",
+                     "float w = outer ? (flakes ? 160. : 96.) : (flakes ? 32. : 28.);"):
+            self.assertEqual(len(shaders.wide_choices(code)), 1, code)
+        for code in ("float a=c?(d?1.f:2.f):3.f;", "float a=c?1.:2.;", "float a=c?(d?1.:x):3.;",
+                     "int a=c?(d?1:2):3;", "// float a=c?(d?1.:2.):3.;\nfloat z=1.;",
+                     "float q=f(a?1.:2.,b?3.:4.);",
+                     "float3 t=!s?(z<.3?float3(.36,.37,.38):float3(.05,.053,.058)):float3(1,1,1);"):
+            self.assertEqual(shaders.wide_choices(code), [], code)
+        for name, source in shaders.expressions():
+            self.assertEqual(shaders.wide_choices(source), [], name)
+
+    def test_derivative_components(self):
+        # ddx(x) is 0 in some compute passes, and 0.z is not HLSL.
+        for code in ("float a=ddx(Eye).z;", "float2 d=float2(dot(ddy( Eye ),side),ddy(Eye) .z);",
+                     "float w=fwidth(q*f(2.)).x;", "float s=ddx(f(g(p))).y;"):
+            self.assertTrue(shaders.SLOPE_PART.search(code), code)
+        for code in ("float3 e=ddx(Eye); float a=e.z;", "float w=length(fwidth(Pcm.xy))*.01;",
+                     "float2 per=(dx*ddx(q)+dy*ddy(q))/max(dx*dx+dy*dy,.1);", "float3 g=cross(ddx(Eye),ddy(Eye));"):
+            self.assertIsNone(shaders.SLOPE_PART.search(code), code)
 
     def test_landmark_lighting(self):
         prepare.check_light({})
@@ -166,6 +203,28 @@ class LocalTools(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare.check_lenses(dict(id="crowd/doctor", category="actor", lenses=rig))
 
+    def test_graphics_profiles(self):
+        # One file holds the hardware profiles for prepare.py and for the live launcher.
+        mini, full = prepare.graphics("mini"), prepare.graphics("full")
+        self.assertEqual(mini[:2], ["-ResX=1440", "-ResY=900"])
+        self.assertEqual(full[:2], ["-ResX=2560", "-ResY=1440"])
+        # Temporal super resolution took a quarter of the frame on a Mac. The light profile
+        # draws at full size with plain temporal anti-aliasing instead, which costs less.
+        self.assertIn("r.AntiAliasingMethod 2", mini[2].split("=", 1)[1].split(","))
+        self.assertIn("r.ScreenPercentage 100", mini[2].split("=", 1)[1].split(","))
+        # Nothing in the light profile's scenes lies beyond 2.6 km, the render thread need not wait
+        # for the last frame's occlusion answers, and no light here uses distance field shadows.
+        for command in ("r.Shadow.Virtual.Clipmap.LastLevel 18", "r.Shadow.Virtual.NonNanite.IncludeInCoarsePages 0",
+                        "r.DistanceFieldShadowing 0", "r.NumBufferedOcclusionQueries 2"):
+            self.assertIn(command, mini[2].split("=", 1)[1].split(","))
+        self.assertNotIn("r.AntiAliasingMethod", full[2])
+        with self.assertRaises(KeyError):
+            prepare.graphics("cinema")
+        table = (prepare.PROJECT / "BuildTools/graphics.json").read_text(encoding="utf-8")
+        with patch.object(prepare.Path, "read_text", return_value=table.replace("sg.ShadowQuality 2", "quit")):
+            with self.assertRaisesRegex(ValueError, "graphics"):
+                prepare.graphics("mini")
+
     def test_timing(self):
         path = self.path / "sample.csv"
         header = "frame,frame_ms,view\n"
@@ -181,6 +240,31 @@ class LocalTools(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prepare.check_stats(path)
 
+    def test_geometry_numbers(self):
+        # The quick checks of a mesh must agree with a plain reading of every number,
+        # wherever the bad one sits and whatever its sign or payload.
+        isfinite = prepare.math.isfinite
+        plain = lambda raw: all(isfinite(v) for v, in struct.iter_unpack("<f", raw))
+        good = struct.pack("<10f", 0., -0., 1.5, -3.25e9, 1e-45, 3.4e38, -3.4e38, 1.7e38, 2.**127, -(2.**127))
+        self.assertTrue(plain(good) and prepare.finite_floats(good))
+        for bad in (0x7f800000, 0xff800000, 0x7fc00000, 0xffc00000, 0x7f800001, 0xffffffff):
+            for at in range(11):
+                raw = good[:4*at] + struct.pack("<I", bad) + good[4*at:]
+                self.assertFalse(prepare.finite_floats(raw), (hex(bad), at))
+                self.assertFalse(prepare.finite_floats(memoryview(bytes(16) + raw)[16:]))
+        # Every pattern of the sign, the exponent and the top of the fraction.
+        for high in range(65536):
+            raw = struct.pack("<I", high << 16 | 1)
+            self.assertEqual(prepare.finite_floats(raw), plain(raw), hex(high))
+        long = struct.pack("<f", 12.5)*100000
+        self.assertTrue(prepare.finite_floats(long))
+        self.assertFalse(prepare.finite_floats(long + struct.pack("<f", float("inf"))))
+        corners = struct.pack("<6I", 0, 3, 1, 2, 3, 0)
+        self.assertTrue(prepare.indices_below(corners, 4))
+        self.assertFalse(prepare.indices_below(corners, 3))
+        self.assertFalse(prepare.indices_below(corners + struct.pack("<I", 0xffffffff), 4))
+        self.assertTrue(prepare.indices_below(memoryview(bytes(16) + corners)[16:], 4))
+
     def test_review(self):
         for i, name in enumerate(review.VIEWS):
             (self.path / (name + ".png")).write_bytes(image(i))
@@ -189,6 +273,14 @@ class LocalTools(unittest.TestCase):
             (self.path / "night.png").write_bytes(candidate)
             with self.assertRaises(ValueError):
                 review.check_capture(self.path)
+
+    def test_readme_links(self):
+        # The standalone archive ships this folder without the checkout around it. Every file the
+        # README names must be there too, in the archive as in the checkout.
+        text = (prepare.PROJECT / "README.md").read_text(encoding="utf-8")
+        links = set(prepare.re.findall(r"\]\((?![a-z][a-z0-9+.-]*:|#)([^)#\s]+)(?:#[^)\s]*)?\)", text))
+        self.assertTrue(any(link.endswith("start-unreal.cmd") for link in links))
+        self.assertEqual([link for link in sorted(links) if not (prepare.PROJECT / link).is_file()], [])
 
     def test_local_bundle(self):
         # Test with artificial images and timings, never used as engine results.
@@ -285,6 +377,83 @@ class LocalTools(unittest.TestCase):
             self.assertIn("--profile mini", str(result["notes"]))
             self.assertNotIn(str(self.path), str(result))
             self.assertIsNone(prepare.diagnose(None, self.path, "mini")["unreal"])
+
+    def test_xcode_range(self):
+        # A newer Xcode than the engine accepts stops the build in seconds with an unrelated message.
+        root = self.path / "UE_5.7"
+        build = root / "Engine/Build"
+        (build / "BatchFiles/Mac").mkdir(parents=True)
+        (build / "Build.version").write_text(json.dumps({"MajorVersion": 5, "MinorVersion": 7, "PatchVersion": 4}))
+        (build / "BatchFiles/Mac/Build.sh").touch()
+        table = root / "Engine/Config/Apple/Apple_SDK.json"
+        table.parent.mkdir(parents=True)
+        table.write_text(json.dumps({"//1": "Xcode versions:", "MinVersion": "15.2.0", "MaxVersion": "26.9.0"}))
+        def notes(xcode):
+            hw = {"xcode": xcode, "metalCompiler": True, "node": None, "memoryGiB": 24}
+            with patch.object(prepare, "SYSTEM", "Darwin"), patch.object(prepare, "TARGET", "Mac"), \
+                    patch.object(prepare, "hardware", return_value=hw):
+                return str(prepare.diagnose(root, self.path, "mini")["notes"])
+        late = notes("Xcode 27.3\nBuild version 27C47")
+        self.assertIn("Xcode 27.3 is outside", late)
+        self.assertIn("15.2.0 to 26.9.0", late)
+        self.assertNotIn(str(self.path), late)
+        self.assertIn("outside", notes("Xcode 15.1"))
+        for fine in ("Xcode 15.2", "Xcode 16.4\nBuild version 16F6", "Xcode 26.9", "Xcode", None):
+            self.assertNotIn("outside", notes(fine))
+        table.write_text("not json")
+        self.assertNotIn("outside", notes("Xcode 27.3"))
+        table.unlink()
+        self.assertNotIn("outside", notes("Xcode 27.3"))
+
+    def test_metal_stand_in(self):
+        # Finding the tool is not enough. Without the component it only prints how to install it.
+        def missing(*args):
+            if args[0] != "xcrun":
+                return ""
+            return None if args[1:] == ("metal", "--version") else "/usr/bin/" + args[-1]
+        def installed(*args):
+            return "32023.830" if args[0] == "xcrun" else ""
+        with patch.object(prepare, "SYSTEM", "Darwin"), patch.object(prepare, "probe", side_effect=missing):
+            self.assertIs(prepare.hardware()["metalCompiler"], False)
+        with patch.object(prepare, "SYSTEM", "Darwin"), patch.object(prepare, "probe", side_effect=installed):
+            self.assertIs(prepare.hardware()["metalCompiler"], True)
+        hw = {"xcode": "Xcode 27.3", "metalCompiler": False, "node": None, "memoryGiB": 24}
+        with patch.object(prepare, "SYSTEM", "Darwin"), patch.object(prepare, "hardware", return_value=hw):
+            self.assertIn("downloadComponent MetalToolchain", str(prepare.diagnose(None, self.path, "mini")["notes"]))
+
+    def test_two_sided_sheets(self):
+        # A sheet seen from both sides stores each face twice under one normal. The copies that
+        # face away must not be taken for a mirrored model, and a mirrored one must be named.
+        build = prepare.cxx()
+        if not build:
+            self.skipTest("No C++ compiler")
+        exe = self.path / ("check.exe" if prepare.SYSTEM == "Windows" else "check")
+        build(prepare.PROJECT / "BuildTools/check.cpp", exe)
+        corners = [(0, 0, 0), (100, 0, 0), (100, 100, 0), (0, 100, 0)]
+        front, back = [0, 2, 1, 0, 3, 2], [0, 1, 2, 0, 2, 3]
+
+        def mesh(name, faces, lift=0):
+            rows = b"".join(struct.pack("<14f", x, y, lift, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1) for x, y, _ in corners)
+            data = b"KWM1" + struct.pack("<3I", len(corners), len(faces), 14) + rows + struct.pack(f"<{len(faces)}I", *faces)
+            (self.path / name).write_bytes(data)
+            return name
+
+        def run(*names):
+            return subprocess.run([str(exe)], cwd=self.path, input="\n".join(names), text=True, capture_output=True)
+
+        ground, sheet = mesh("ground.kwm", front), mesh("sheet.kwm", front + back, 50)
+        done = run(ground, sheet)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("2 non-orthogonal normal samples, opposing 0. Left out 4 faces", done.stdout)
+        # The same sheet as two separate sets of corners is still one sheet.
+        doubled = b"".join(struct.pack("<14f", x, y, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1) for x, y, _ in corners)*2
+        (self.path / "copied.kwm").write_bytes(b"KWM1" + struct.pack("<3I", 8, 12, 14) + doubled +
+                                               struct.pack("<12I", *front, *(i + 4 for i in back)))
+        self.assertEqual(run(ground, "copied.kwm").returncode, 0)
+        failed = run(ground, mesh("mirrored.kwm", back))
+        self.assertEqual(failed.returncode, 5)
+        self.assertIn("2 faces in mirrored.kwm", failed.stderr)
+        self.assertNotIn("ground.kwm", failed.stderr)
 
     def test_custom_scene_is_data_only(self):
         script = self.path / "simulation/tools/pc/day.mjs"

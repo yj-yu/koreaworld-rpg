@@ -448,6 +448,17 @@ try {
     await traffic.prepareAutopilot();
     const X = traffic.apm.X, suv = FleetSpecs.suv_mid;
     piers.length = 0;
+    // A pedestrian on the carriageway has no vehicle motion array. Keep braking for them.
+    const walker = { kind: 1, x: 118, y: 0, z: 5.25, r: .45, ref: {} };
+    const straight = Object.assign(X.mkEdge(1, 14, [0, 0, 400, 0]), { id: 0, u: 0, v: 1, ow: 1 });
+    const car = { id: 'sedan_c', pos: new THREE.Vector3(105, 0, 5.25), yaw: -Math.PI / 2, speed: 10, steer: 0 };
+    const pilot = createAutopilot({ ...X, st: { mode: 'drive', car }, edges: [straight], nodes: [], tb: () => null,
+      edgesNear: (x, z, add) => add(0), laneOff: (e, l) => 3.5 * (l - 1.5),
+      road: () => true, hit: () => false, obs(x, z, r, add) { add(walker); } });
+    assert.ok(pilot.set(true, 390, 0));
+    pilot.update(1 / 60);
+    assert.equal(pilot.AP.why?.[3], walker);
+    assert.ok(pilot.AP.aD < 0, '차도 위 보행자 앞에서 감속');
     for (const hz of [30, 60]) for (const merge of [true, false]) {
       const edges = [0, 1, 2].map(id => Object.assign(X.mkEdge(1, merge && id ? 10.5 : 14, [140 * id, 0, 140 * (id + 1), 0]),
         { id, u: id, v: id + 1, ow: 1 }));
@@ -649,8 +660,18 @@ try {
       const motion = new Float64Array(14), ref = { kind: 'suv', lane: 1, wid: suv.width, len: suv.length, motion };
       const other = { kind: 0, y: 0, ref };
       const pilot = createAutopilot({ ...X, st: { mode: 'drive', car }, sig: () => 0, obs(x, z, r, add) { add(other); } });
+      // The starting wheel angle scrubs a little speed before yaw settles.
+      // At 60 Hz the first step can be 1.34999865 m/s with no brake input.
+      // Compare that step with the identical drive on the empty merge.
+      const free = fast && { ...car, pos: car.pos.clone() };
+      const alone = fast && createAutopilot({ ...X, st: { mode: 'drive', car: free }, sig: () => 0, obs() {} });
       await new Promise(setImmediate);
       assert.ok(pilot.set(true, -903, 8843));
+      if (fast) {
+        assert.ok(alone.set(true, -903, 8843));
+        alone.update(dt);
+        stepCar(free, spec, dt);
+      }
       const edge = ref.edge = pilot.AP.path[1], p = [];
       assert.ok(edge?.pts[0] === -1505 && edge.pts[1] === 7960, '관악 합류 지점');
       const advance = t => {
@@ -674,7 +695,10 @@ try {
         assert.ok(!overlap(), '관악 합류 SUV 접촉 ' + [hz, i]);
         stepCar(car, spec, dt);
         assert.ok(!overlap(), '관악 합류 주행 중 SUV 접촉 ' + [hz, i]);
-        if (fast && i < hz) assert.ok(car.speed >= 1.35, '이미 앞을 벗어날 SUV에 급제동 금지');
+        if (fast && i < hz) {
+          assert.equal(car.ai.b, 0, '이미 앞을 벗어날 SUV에 제동 금지');
+          assert.ok(car.speed >= (i ? 1.35 : free.speed), '이미 앞을 벗어날 SUV에 급제동 금지');
+        }
       }
       assert.ok((fast || yielded) && pilot.AP.k > 0 && car.speed > 1, '관악 합류 후 주행 재개');
     }
@@ -733,6 +757,59 @@ try {
       assert.ok(signalled && passed, '안쪽 차로가 끝나기 전에 방향지시등을 켜고 직진 차로로 합류');
     }
   }
+  // Gwanghwamun, 200 s into the fourth trip. Keep just the two large sedans
+  // that share this short bend with the player. Without the one behind us,
+  // reversing already clears the jam. Replay the measured positions and curve
+  // so an unrelated change in earlier trips cannot hide the stand-off.
+  if (!only || only.includes('광화문회전')) {
+    await traffic.prepareAutopilot();
+    piers.length = 0;
+    const car = st.car = { id: 'sedan_c', pos: new THREE.Vector3(-60.328, 0, -577.995), speed: 0, yaw: .03278, steer: 0 };
+    st.pos.copy(car.pos);
+    loadAround(car.pos.x, car.pos.z);
+    traffic.autopilot(false);
+    traffic.onTeleport(st.pos);
+    for (let i = 0; i < 30; i++) traffic.update(1 / 30, st.pos, car.pos, { active: [], crowd: [] });
+    assert.ok(traffic.autopilot(true, -829, 1254));
+    const AP = traffic.apm.AP;
+    const k = AP.path.findIndex(e => e.pts[0] === -73 && e.pts[1] === -964);
+    assert.ok(k > 0);
+    const [entry, bend, exit] = AP.path.slice(k, k + 3);
+    const rear = G.edges.find(e => e.pts[0] === -101 && e.pts[1] === -958 && e.pts[2] === -82);
+    const link = rear && G.edges.find(e => e.u === rear.v && e.v === entry.u);
+    assert.ok(link && bend.pts[0] === -73 && bend.pts[1] === -974);
+    car.pos.set(-78.753, 0, -964.969); car.yaw = -.46566; st.pos.copy(car.pos);
+    Object.assign(AP, { k, s: .969, lat: -5.753, lane: 0 });
+    const [lead, back] = traffic.agents.filter(a => a.kind === 'sedan_l' && (a.slot === 3 || a.slot === 4));
+    assert.ok(lead && back);
+    const pair = [lead, back];
+    const saved = traffic.agents.splice(0, traffic.agents.length, ...pair);
+    const placeSedan = (a, edge, nx, lane, s, lo, x, z, yaw, cv) => {
+      Object.assign(a, { active: true, edge, nf: edge, nx, lane, lo, cv, turn: 0, pt: 0, lv: 0, bx: bend.el,
+        sig: 0, blockT: 0, stuckT: 0, off: 0, respawn: 0, swT: 0, _le: edge });
+      a.motion.set([s, 0, 0, 0, x, 0, z, Math.sin(yaw), Math.cos(yaw), yaw, 0]);
+    };
+    placeSedan(lead, bend, exit, 0, 2.35457, -3.51469, -74.64226, -970.67152, -.926702,
+      [-68.92109, -976.10754, -73.37629, -973.63243, -76.81071, -969.65356, 4.58912, 1, 1, 1.56317, 2.97935, 0, 4.3314]);
+    placeSedan(back, rear, link, 2, 18.49116, -.96537, -82.95782, -961.82326, 1.803589, null);
+    let waited = false, clear = false;
+    const firstSpawn = lead.spawnN;
+    for (let i = 0; i < 15 * 30 && !clear; i++) {
+      traffic.update(1 / 30, st.pos, car.pos, { active: [], crowd: [] });
+      stepCar(car, spec, 1 / 30); st.pos.copy(car.pos);
+      if (AP.lsR === lead && AP.lsT > 3.9 && lead._who === 3) waited = true;
+      for (const a of pair) {
+        const m = a.motion;
+        assert.ok(!obbHit(m[4] - car.pos.x, m[6] - car.pos.z, -Math.sin(car.yaw), -Math.cos(car.yaw),
+          spec.length, spec.width, m[7], m[8], a.len, a.wid), 'Gwanghwamun contact');
+      }
+      clear = lead.edge === exit && lead.motion[0] > 5;
+    }
+    traffic.agents.splice(0, traffic.agents.length, ...saved);
+    assert.equal(lead.spawnN, firstSpawn, 'the same car completes the turn');
+    assert.ok(waited && clear, 'Gwanghwamun: opposing sedan clears the bend when reversing is blocked');
+    console.log('[autopilot-drive] Gwanghwamun: both sedans clear of the player');
+  }
   traffic.dispose();
   // 급제동은 AI 차에 받혀 밀린 프레임(push)을 빼고 센다.
   // 기준(2026-12-12 고치기 전 같은 경로): 켜면 교통 갱신이 매 프레임 오류(앞차 판단에서 ag.edge 없음), 코너 횡가속 최대 21 m/s², 신호 위반 경로당 0~4.
@@ -741,6 +818,12 @@ try {
   for (const r of rows) {
     assert.equal(r.errs, 0, `${r.name}: traffic update threw while on autopilot`);
     assert.ok(r.offPct <= 1.5, `${r.name}: ${r.offPct}% of samples with a corner off the carriageway`);
+    // Starting here alone misses the sedan at the bend. The first three
+    // trips leave traffic that used to stall the fourth 2.35 km short.
+    if (r.name === '광화문' && trips[3]?.[0] === r.name) {
+      assert.ok(r.arrived, `Gwanghwamun: stalled ${r.goalM} m short after ${r.sec} s`);
+      assert.equal(r.hits, 0, 'Gwanghwamun turning traffic');
+    }
     // The ten-trip replay reaches Sadang after nine other traffic streams.
     // A stand-off at the 3-to-2 lane transition used to pass the aggregate
     // arrival threshold while still 962 m short of the destination.

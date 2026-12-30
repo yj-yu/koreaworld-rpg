@@ -4,6 +4,7 @@
 // 쓰는 곳과 형식: public/traffic-ext/bus-net.js. 사용: node --max-old-space-size=9000 scripts/bake-coach.mjs (5분쯤)
 import fs from 'node:fs';
 import path from 'node:path';
+import { placeKerbs } from './bus/coach/kerbs.mjs';
 import { koreaRoads } from './bus/coach/roads.mjs';
 import { xz } from './lib/korea-cells.mjs';
 import { minutes } from './bus/lib.mjs';
@@ -55,6 +56,7 @@ for (const q of runs) {
   const rid = number.get(r) * 2 + q.back; let cur = null, run = null; const shut = () => { if (!run) return; const k = run.ix.join(); if (!cur.w.has(k)) cur.w.set(k, [run.ix, []]); cur.w.get(k)[1].push(rid, run.i, Math.round(run.d / 10)); };
   P.forEach(([key, [x, z, tx, tz], m, name], i) => { const t = tile(x, z); if (t !== cur) { shut(); cur = t; run = { i, d: m, ix: [] }; } if (!t.at.has(key)) { t.at.set(key, t.s.length); t.s.push([Math.round(x * 10), Math.round(z * 10), Math.round(tx * 100), Math.round(tz * 100), ...(name < 0 ? [] : [name])]); } run.ix.push(t.at.get(key)); }); shut();
 }
+placeKerbs(names, T);
 fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true }); let bytes = 0, top = 0;
 const put = (f, v) => { const s = JSON.stringify(v); bytes += s.length; top = Math.max(top, s.length); fs.writeFileSync(path.join(OUT, f), s); };
 put('index.json', { t: [...T.keys()].sort(), s: names, r: R }); const size = bytes;

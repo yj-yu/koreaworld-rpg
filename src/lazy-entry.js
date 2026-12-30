@@ -1,3 +1,4 @@
+import { motionClock } from './motion-clock.js';
 import { FLEET_ORDER, setFleetSpecs, FleetSpecs } from './fleet/specs.js';
 import * as FleetModels from './fleet/models.js';
 import { fleetBrake, fleetNight } from './fleet/exterior.js';
@@ -17,8 +18,8 @@ import { createStreetlights } from './props/streetlights.js';
 import { createBusStops } from './props/bus-stops.js';
 import * as THREE from './three-ns.js';
 import './community.css';
-import { tracePass } from './surface-highlights.js';
-import { fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, assetUrl, n3, lruG, heightAt as sHeightAt, sampleTri, bounds, nightUniform, axes } from './streamer.js';
+import { tracePass } from './street-surfaces.js';
+import { fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, assetUrl, n3, lruG, getCachedT, heightAt as sHeightAt, sampleTri, bounds, nightUniform, axes } from './streamer.js';
 import { disposeObject3D, warmObj } from './zero-hitch.js';
 import earcut from './earcut.js';
 import { loadGlbGeometries } from './glb-lite.js';
@@ -53,8 +54,10 @@ export function createLazy(A) {
     clampW, isLow, toast, getPerson, setSkinMode, setMode, toggleCar, triggerActionG, teleport, safeTeleport,
     mergeSubwayStations, getRoofProgress, updateCamera, updateHud, fleet, traffic, avatar, weather, subway,
     quests, zones, landmarks, getOnline, ensureFleet, setStreetProps, getStreetProps,
-    assetUrl, getSubway, toXZ, WB, velVec, setPhoto, border,
+    assetUrl, getSubway, toXZ, WB, velVec, setPhoto, border, canMove, move,
   ] = A;
+  motionClock(clock, () => canMove() && !document.hidden && !window.__loopHook &&
+    (st.mode !== 'walk' || keys.size || R.mobile?.moveVector?.mag), move);
   const base = { scene, manifest, heightAt, coverAt, streamer, coll, isLowSpec: isLow, renderer };
 
   // Camera shots and GPU samples both wait for the props and chunk queues.
@@ -134,7 +137,7 @@ export function createLazy(A) {
       // 터널,지하차도 통과와 이름판, 진입로 땅 파기: 번들 밖 모듈(public/structs)
       import(/* @vite-ignore */ new URL('structs/tunnels.js', document.baseURI).href).then(m => (R.tunnels = m.createTunnels({ assetUrl, st, streamer, surfaceAt, traffic: R.traffic, teleport, velVec, toast, THREE, scene }))).catch(() => {});
       // 한강 선착장 부잔교와 한강버스,유람선 운항: 번들 밖 모듈(public/hanriver)
-      import(/* @vite-ignore */ new URL('hanriver/han-water.js', document.baseURI).href).then(m => (R.hw = m.createHanWater({ THREE, scene, assetUrl }))).catch(() => {});
+      import(/* @vite-ignore */ new URL('hanriver/han-water.js', document.baseURI).href).then(m => (R.hw = m.createHanWater({ THREE, scene, assetUrl, getMeter:(i,j)=>getCachedT(i*50+25,j*50+25)?.fine?.get(i*2048+j) }))).catch(() => {});
       return R.traffic;
     },
     weather: async () => { const { createWeatherSystem } = await appExt('weather'); return (R.weather = createWeatherSystem({ scene, origin: O, streamer, onToast: toast, autoFetch: true })); },

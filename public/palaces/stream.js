@@ -28,7 +28,7 @@ function stoneFinish(T){
 export function surveyStream(T,root,loader,free,ground,prepare,install,release,renderer){
   // Dense precincts, and the four ranges round Jinseonmun, keep the same near detail but release scans sooner.
   const slots=survey.map(s=>({
-    s,range:Math.hypot(s.size[0],s.size[2])*s.scale/2,
+    s,range:s.wing?24:Math.hypot(s.size[0],s.size[2])*s.scale/2,
     near:s.dense?20:s.precinct?25:53,far:s.dense?32:s.precinct?38:75
   }));
   let pending=0,closed=false,lastX=Infinity,lastZ=Infinity,dirty=true,revision=0;
@@ -56,6 +56,10 @@ export function surveyStream(T,root,loader,free,ground,prepare,install,release,r
       scene.traverse(o=>{
         if(!o.isMesh)return;
         o.castShadow=o.receiveShadow=true;
+        // The bounding sphere of a long gallery can surround the visitor
+        // even when the entire building is behind the camera.
+        if(!o.isSkinnedMesh&&!o.isInstancedMesh&&!o.morphTargetInfluences&&o.geometry.boundingBox)
+          o.userData.surveyBox=o.geometry.boundingBox;
         const mat=o.material;
         mat.map.anisotropy=8;
         mat.emissiveMap=mat.map;mat.emissive.setScalar(.085);
@@ -155,6 +159,12 @@ export function surveyStream(T,root,loader,free,ground,prepare,install,release,r
       if(Math.hypot(dx,dz)>560)continue;
       const [width,depth]=a.s.cut??[size[0]*scale*.48,size[2]*scale*.49+(a.s.h?1.25:0)];
       e.surveyCuts.push({obj:a.obj,spec:[id,c*dx-s*dz,s*dx+c*dz,0,yaw-g.rotation.y,width,depth]});
+      // The measured Jaegung gate and west bath share a file. Leave the
+      // courtyard between them intact and keep the bath's mapped collision.
+      if(a.s.wing){
+        const [x,z,turn,w,d]=a.s.wing,u=x-g.position.x,v=z-g.position.z;
+        e.surveyCuts.push({obj:a.obj,spec:[id,c*u-s*v,s*u+c*v,0,turn-g.rotation.y,w,d]});
+      }
     }
     if(!prior||changed)return e.surveyCuts.length;
     return prior.length!==e.surveyCuts.length||e.surveyCuts.some(c=>!prior.some(p=>p.obj===c.obj));

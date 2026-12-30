@@ -19,6 +19,15 @@ export function make({ createStreetProps, pip, run, ring, edge, roadIndex, rnd, 
   // 모서리 4점 뒤에 중심,변 중점 4점(free 표본, 모서리 사이로 지나는 좁은 골목,작은 건물), 탑 충돌 다각형은 앞 4점(slice(0, 8))
   const rect4 = (x, z, a, b, ux, uz) => [[1, 1], [-1, 1], [-1, -1], [1, -1], [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([s, t]) => [x + s * a * ux - t * b * uz, z + s * a * uz + t * b * ux]); // 점 쌍 배열(예전 평탄 배열, 값,순서 같음, 쓰는 곳은 free,탑 충돌 다각형,구획선 높이 표본,게양대)
 
+  // Flat collision footprints only need four corners. Keep the arithmetic and
+  // winding of rect4 so that a foot on a wall edge sees exactly the same polygon.
+  const corners = (x, z, a, b, ux, uz) => [
+    x + a * ux - b * uz, z + a * uz + b * ux,
+    x - a * ux - b * uz, z - a * uz + b * ux,
+    x - a * ux + b * uz, z - a * uz - b * ux,
+    x + a * ux + b * uz, z + a * uz - b * ux,
+  ];
+
   // 순수 배치(three 비의존). list: 이 청크 충돌체, own: 이 청크 roadSegs, 검증: .agent-shots/a5i-check.mjs(원래 워커 계측 사본과 위치 비교)
   // 반환 [{ x, y, z, yaw, s:[w,h,d], col }]
   const placeCivic = o => run(placeCivicSteps(o));
@@ -31,11 +40,32 @@ export function make({ createStreetProps, pip, run, ring, edge, roadIndex, rnd, 
     bAt ||= () => [];
     // 리뷰 Q24 P1: 경계 상자 = ±(a + b), 회전 사각의 축방향 반경(|a*ux| + |b*uz| ≤ a + b)을 늘 덮음. 고정 ±3m는 회전 조회대(반 3.1 × 1.6)의 상판 끝을 잘라 roofAt,push가 놓침
     // 충돌체 항목 공용(옥상 탑,골목 담): 회전 사각 a×b 반폭 풋프린트, 경계 상자 ±3m(탑 3.2m 정사각 대각 반 2.26,담 조각 반길이 ≤ 2 + 폭 0.3 안, 사전 거르기만, 판정은 pts), top*bx(지상 목록 _gNum 제외 표시),추가 키 e
-    const cb = (x, z, a, b, ux, uz, top, bx, e) => ({ sl: list, sc: { pts: rect4(x, z, a, b, ux, uz).slice(0, 4).flat(), x0: x - (a += b), z0: z - a, x1: x + a, z1: z + a, top, bx, ...e } });
+    const cb = (x, z, a, b, ux, uz, top, bx, e) => ({ sl: list, sc: { pts: corners(x, z, a, b, ux, uz), x0: x - (a += b), z0: z - a, x1: x + a, z1: z + a, top, bx, ...e } });
     // 판,기둥 자리 검사(free)는 공용 3×3 입력으로(A5y nit 3: 이 청크 길,건물만 보던 탓에 경계 캐노피 82개가 이웃 청크 도로,건물 위)
     // rd = 공용 길 색인(c ≤ 9, 상자 ±(폭/2 + 0.3)), hi 7로 전과 같은 등급(c ≤ 7), 조회 여유 0, bAt = 이웃 3×3 건물 격자(부속,물탱크 제외)
     //   현관 방향 검사(onRoad 여유 2m)는 워커 grid25와 맞춘 이 청크 색인 그대로
-    const inB = (x, z) => bAt(x, z).some(o => pip(x, z, o.pts)), free = R => !R.some(([x, z]) => rd(x, z, 0, 7) || inB(x, z)); // inB: free 건물 검사와 k=2 앞쪽 탐침 공용(free 판정 같음)
+    function inB(x, z) {
+      const near = bAt(x, z);
+      for (let i = 0; i < near.length; i++) {
+        const b = near[i];
+        if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+        if (pip(x, z, b.pts)) return true;
+      }
+      return false;
+    }
+    const blocked = (x, z) => rd(x, z, 0, 7) || inB(x, z);
+    const free = R => !R.some(([x, z]) => blocked(x, z));
+    // A wall checks its endpoints, quarter points and midpoint, along the
+    // centre and both margins. The two old nine-point rectangles shared
+    // their middle column. Stop at the first obstacle without building arrays.
+    function clearWall(x, z, half, ux, uz) {
+      const dx = 0.3 * uz, dz = 0.3 * ux;
+      for (let i = -2; i <= 2; i++) {
+        const t = i * half / 2, X = x + t * ux, Z = z + t * uz;
+        if (blocked(X - dx, Z + dz) || blocked(X + dx, Z - dz) || blocked(X, Z)) return false;
+      }
+      return true;
+    }
     const add = (x, y, z, w, h, d, col, ux = 1, uz = 0, r, e) => {
       if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) && Number.isFinite(w) && Number.isFinite(h) && Number.isFinite(d)) {
         out.push({ x, y, z, yaw: Matan2(-uz, ux), s: [w, h, d], col, r, ...e });
@@ -106,21 +136,38 @@ export function make({ createStreetProps, pip, run, ring, edge, roadIndex, rnd, 
           if (k > 4) for (let f = 3; f < 6; f++) { const px = qx + ux * f * 1.1 + nx * 1.5, pz = qz + uz * f * 1.1 + nz * 1.5, R = rect4(px, pz, 0.075, 0.075, 1, 0); if (free(R)) add(px, Mmax(...R.slice(0, 4).map(p => heightAt(...p))), pz, 0.15, 9, 0.15, AC); }
         }
         // 담은 캐노피 판정 뒤로: 캐노피(T) 반폭 + 양쪽 0.5m 안에 걸치는 조각은 생략(A5at important, 담이 현관 캐노피 밑을 지나 입구를 막던 8.7%)
-        if (k < 5 && !block && f) {
+        // tops: a shop front stands on this wall (src/chunk-worker.js)
+        if (k < 5 && !block && f && !(b.tops?.[i] > -1e8)) {
           const W = L - 3.4, a = Mabs(heightAt(xj, zj) - heightAt(xi, zi)), g = t => heightAt(xi + ux * t + nx * 1.5, zi + uz * t + nz * 1.5), Q = [];
           // 위 조각 수에서 시작해, 어느 조각이든 양끝 지반이 중심 지반과 0.3m 넘게 다르면 조각을 하나씩 늘림(조각 ≥ 1m), 변 양끝 차만 보던 C47은 변 가운데 둔덕,골에서 담이 0.6m 넘게 묻히거나(B93 감사 2,055) 밑이 뜸(58)
           // 조각 수를 변 양끝 지면 차에 비례(조각당 차 ≤ 약 0.6m → 끝마다 ≤ 0.3m, 매립 0.6 안, 급경사 뜸 81 → 0, bldg-c 실측)
           let m = Math.ceil(W / 4 + a / .6) - 1, l;
-          do l = W / ++m; while (m < W && [...Array(m)].some((_, j) => [0, 1].some(e => Mabs(g(1.7 + (j + e) * l) - g(1.7 + (j + .5) * l)) > .3)));
+          // Sample each shared seam once. Keep the same subdivision limit and
+          // sample positions as before, without temporary arrays per attempt.
+          do {
+            l = W / ++m;
+            if (m >= W) break;
+            let end = g(1.7), j = 0;
+            for (; j < m; j++) {
+              const mid = g(1.7 + (j + .5) * l);
+              if (Mabs(end - mid) > .3) break;
+              end = g(1.7 + (j + 1) * l);
+              if (Mabs(end - mid) > .3) break;
+            }
+            if (j === m) break;
+          } while (m < W);
           // 1m 조각으로도 0.3m 안에 못 들면(m = W에서 멈춤, 축대,절벽 같은 급경사) 이 변 담 전체 생략
           for (let j = 0; j < m * (m < W); j++) {
             const t = 1.7 + (j + 0.5) * l, wx = xi + ux * t + nx * 1.5, wz = zi + uz * t + nz * 1.5;
-            if (!T.some(([c, w]) => Mabs(t - c) < w + l / 2) && free(rect4(wx, wz, l / 2, 0.3, ux, uz)) && free(rect4(wx, wz, l / 4, 0.3, ux, uz)) && (k != 2 || !inB(wx + nx * 1.8, wz + nz * 1.8))) Q.push([wx, wz]); // k=2 앞쪽 탐침: 담 선 길 쪽 1.8m(집 변 바깥 3.3m)가 건물 안이면 생략(간격 2.81~3.19m로 마주 선 두 집 담 겹침 전부 + 여유 0.1m,이웃 건물 바짝 앞 담), k=2 적벽돌(C41 결함 4: 밝은 블록은 맨바닥에 묻힘)
+            if (!T.some(([c, w]) => Mabs(t - c) < w + l / 2) && clearWall(wx, wz, l / 2, ux, uz) && (k != 2 || !inB(wx + nx * 1.8, wz + nz * 1.8))) Q.push([wx, wz]); // k=2 앞쪽 탐침: 담 선 길 쪽 1.8m(집 변 바깥 3.3m)가 건물 안이면 생략(간격 2.81~3.19m로 마주 선 두 집 담 겹침 전부 + 여유 0.1m,이웃 건물 바짝 앞 담), k=2 적벽돌(C41 결함 4: 밝은 블록은 맨바닥에 묻힘)
           }
           // 통과 조각 자리 Q를 모았다가 놓음(k≠2는 그대로 전부, 순서,값 같음, heightAt는 순수 함수). k=2 변은
           //   ① 2조각 이상 남을 때만(B51 W1, 길,건물 검사에서 나머지가 빠진 외딴 1조각 생략) ② 변 경사(양끝 지면 차 a / 변 길이 L) < 25%일 때만
           //   (C55 S2, 그보다 가파른 골목은 담이 아니라 축대,옹벽,계단, 단 0.6m 넘는 '벽돌 계단' 담 생략. C55 제안 27% = 최대 단 0.4m ÷ 판 1.5m, 바이트로 L / 4)
-          (k != 2 || a < L / 4 && Q[1]) && Q.map(([wx, wz]) => add(wx, heightAt(wx, wz) - 0.6, wz, l, 2.1, 0.19, W5[r2 * 2 | k == 2], ux, uz, 200, cb(wx, wz, l / 2, .15, ux, uz, heightAt(wx, wz) + 1.5, wx, { wall: 1 }))); // 담 위 걷기 충돌체(wall: carjack/street-tops.js가 올라서고 균형 잡는 일을 맡음): 두겁 폭 0.3m, 윗면 지면 + 1.5m, bx = 조각 중심 x(지상 목록 제외 → 차량,소품 isBlocked 무시, roofHop 조각 구분), 놀이 규칙, 실물 근거 아님
+          (k != 2 || a < L / 4 && Q[1]) && Q.forEach(([wx, wz]) => {
+            const y = heightAt(wx, wz);
+            add(wx, y - 0.6, wz, l, 2.1, 0.19, W5[r2 * 2 | k == 2], ux, uz, 200, cb(wx, wz, l / 2, .15, ux, uz, y + 1.5, wx, { wall: 1 }));
+          }); // 담 위 걷기 충돌체(wall: carjack/street-tops.js가 올라서고 균형 잡는 일을 맡음): 두겁 폭 0.3m, 윗면 지면 + 1.5m, bx = 조각 중심 x(지상 목록 제외 → 차량,소품 isBlocked 무시, roofHop 조각 구분), 놀이 규칙, 실물 근거 아님
           // 학교(k=4) 교문 기둥 2(B21 8위 '교문 기둥', 절차적 추정, 실제 교문 위치 데이터 없음): 담을 놓은 캐노피 변에서 캐노피 앞 담 틈(A5au: 캐노피 중심 ±3m 이상 비움)
           //   양끝 = 변 위 캐노피 중심 ± 3.3m, 담 선(바깥 1.5m)에 0.6 × 0.6m 기둥(지면 − 0.3 ~ + 1.9, 담 윗면 1.5에서 점프해도 옥상 착지 기록 2m 아래), 색 AC
           //   교문 전체 띠(캐노피 중심 ±3.6m × 담 선 ±0.3m, 9점) free(길,건물 밖)일 때만 둘 다(외기둥 없음), 충돌체(담과 같은 bx 부속, 사이 6m 열림, 캐노피 반폭 2.5m 밖), 반경 200m(담과 같음)

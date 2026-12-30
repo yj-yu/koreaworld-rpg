@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { streetPace, schedulePace } from '../public/npc/pace.js';
+import { companionTurn, pavementOffset, streetPace, schedulePace } from '../public/npc/pace.js';
 import { hashString } from '../public/npc/core.js';
-import { stepGait } from '../public/npc/gait.js';
+import { meetStride, stepGait } from '../public/npc/gait.js';
 import { pedestrianFlow } from '../public/npc/walking.js';
 
 const commute = [8, 9, 'commute_transit'];
@@ -133,4 +133,130 @@ for (let i = 0; i < 600; i++) {
   a.x += flow.steer(a, 1, 0, v, 1 / 60).scale * v / 60;
 }
 assert.ok(fastest > 2.65 && a.x < 11.4 && a.x > 11 && a._pace === a.spd);
-console.log('[PASS] NPC pace, schedules, safe crossings, companions, queue and weather at 30/60/120 Hz');
+
+// A companion on a clear pavement can gain on the other after a short
+// delay. Both still use their own paths and the usual acceleration limits.
+for (const hz of [15, 30, 60, 120]) for (const singleFile of [false, true]) {
+  const a = person(), b = person(), dt = 1 / hz;
+  a.pts = b.pts = [0, 0, 100, 0];
+  a.d = b.d = 1;
+  Object.assign(a, { _cp: b, x: 0, y: 0, z: 0, gaitMode: 1, spd: 1.57 });
+  Object.assign(b, { _cp: a, x: -1.1, y: 0, z: singleFile ? .2 : .8, gaitMode: 1, spd: 1.12 });
+  for (let i = 0; i < 16 * hz; i++) {
+    if (i === 6 * hz) b.x -= .92;
+    for (const p of i % 2 ? [a, b] : [b, a]) {
+      const v = p._pace ?? p.spd;
+      const next = streetPace(p, dt, false, false, 1, 0);
+      assert.ok(next - v <= 1.55 * dt + 1e-8 && v - next <= 3.6 * dt + 1e-8);
+      assert.ok(next >= .7 * p.spd && next <= p.spd + .16 + 1e-8);
+      p.x += next * dt;
+    }
+    if (singleFile) assert.ok(a.x - b.x > .65, 'leave room when directly behind');
+    if (i % (6 * hz) === 6 * hz - 1) assert.ok(Math.abs(a.x - b.x - (singleFile ? .85 : .16)) < .16);
+  }
+  assert.equal(b.z, singleFile ? .2 : .8);
+  b.x = a.x - 2;
+  for (const [wet, near] of [[true, false], [false, true]]) {
+    b._pace = b.spd;
+    assert.ok(streetPace(b, dt, wet, near, 1, 0) <= b.spd, 'no catch-up burst');
+  }
+  for (const other of [{ y: 4 }, { xg: 1 }, { _crossWalk: true }, { _cp: undefined }, { pts: [] }, { d: -1 }, { wt: 1 }]) {
+    a._pace = a.spd;
+    const prev = { ...b };
+    Object.assign(b, other);
+    assert.equal(streetPace(a, dt, false, false, 1, 0), a.spd);
+    assert.equal(b.x, prev.x);
+    for (const key of Object.keys(other)) b[key] = prev[key];
+  }
+}
+
+// A meeting can begin a fraction of a step away, with someone facing
+// the other way. Turn before moving and animate even the last few cm.
+for (const hz of [15, 30, 60, 120]) for (const distance of [.05, .145, 1.4, 3.25]) {
+  const a = person(), dt = 1 / hz;
+  a.yaw = Math.PI;
+  let left = distance, last = 0;
+  for (let i = 0; i < 5 * hz && left > .0001; i++) {
+    const yaw = a.yaw, phase = a.p;
+    const step = meetStride(a, 0, 1, left, a.spd, dt);
+    assert.ok(step >= 0 && step <= left && step <= a.spd * dt);
+    assert.ok(Math.abs(a.yaw - yaw) <= 5.2 * dt + 1e-8);
+    if (step) assert.ok(Math.cos((a.yaw + yaw) / 2) > 0, 'turn without walking backwards');
+    stepGait(a, step, dt, true);
+    assert.equal(phase !== a.p, step > 0);
+    left -= step;
+    last = step / dt;
+  }
+  assert.ok(left <= .0001 && last < .5, 'slow down before stopping at the meeting');
+}
+
+// Keep the same side through a bend, allow only as much space as the
+// pavement has, and never move somebody off their own crossing line.
+{
+  const a = person(), b = person(), path = [0, 0, 20, 0];
+  a._cp = b; b._cp = a; a._wt = b._wt = { a, b };
+  a.pts = b.pts = path; a.d = b.d = 1; a.z = .4; b.z = -.4;
+  for (const share of [.02, .5, .98]) {
+    a.ln = b.ln = share;
+    for (const [ux, uz] of [[1, 0], [0, 1], [-1, 0]]) {
+      const x = pavementOffset(1.2, .8, share, a, ux, uz), y = pavementOffset(1.2, .8, share, b, ux, uz);
+      assert.ok(x <= 1.2 && y >= -.8 && Math.abs(x - y - 1) < 1e-8);
+    }
+    assert.equal(pavementOffset(.4, .3, share, a, 1, 0), pavementOffset(.4, .3, share, b, 1, 0));
+    b.xg = 1;
+    assert.equal(pavementOffset(1, 1, share, a, 1, 0), pavementOffset(1, 1, share));
+    b.xg = 0;
+  }
+}
+
+// The same pair should merge into single file in either update order.
+// Snapshot both positions with the real pedestrian grid before each step.
+for (const hz of [15, 30, 60, 120]) {
+  function merge(reverse) {
+    const a = person(), b = person(), grid = pedestrianFlow(() => true);
+    a._cp = b; b._cp = a; a._wt = b._wt = { a, b };
+    a.pts = b.pts = [0, 0, 18, 0]; a.z = .4; b.z = -.4;
+    const pair = reverse ? [b, a] : [a, b], dt = 1 / hz;
+    for (const p of pair) Object.assign(p, { d: 1, vi: 1, _tx: 18, _tz: 0, y: 0, gaitMode: 1 });
+    for (let k = 0; k < 10 * hz; k++) {
+      grid.frame(pair, dt);
+      for (const p of pair) {
+        const dx = p._tx - p.x, dz = p._tz - p.z, d = Math.hypot(dx, dz);
+        const v = streetPace(p, dt, false, false, dx / d, dz / d);
+        const r = grid.steer(p, dx / d, dz / d, v, dt);
+        p.x += v * r.scale * dt * r.fx; p.z += v * r.scale * dt * r.fz;
+      }
+      assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= .65);
+    }
+    assert.ok(a.x - b.x > .7 && b.x > 10);
+    return [a.x, a.z, b.x, b.z];
+  }
+  assert.deepEqual(merge(false), merge(true));
+}
+
+// At a fork the second person can only follow a currently legal exit.
+{
+  const path = {}, next = {}, on = [next, 0], back = [next, 1], other = [{}, 0];
+  const exits = [other, back, on];
+  const a = { x: 0, z: 0, y: 2, d: 1, ch: path };
+  const b = a._cp = { _cp: a, x: .8, z: .2, y: 2, pCh: path, ch: next, d: 1 };
+  assert.equal(companionTurn(a, exits), on);
+  assert.equal(companionTurn(a, [other, back]), undefined, 'closed or wrong direction');
+  for (const blocked of [{ _g: [1,2] }, { pCh: {} }, { y: 4 }, { x: 4 }, { _rd: 6 }, { _cp: null }]) {
+    const copy = { ...b, ...blocked };
+    a._cp = copy;
+    assert.equal(companionTurn(a, exits), undefined);
+  }
+  a._cp = b;
+  b._np = { via: back, from: true };
+  assert.equal(companionTurn(a, exits), back);
+  assert.equal(companionTurn(a, [on]), undefined);
+  a._g = [1,2];
+  assert.equal(companionTurn(a, exits), undefined, 'keep an assigned destination');
+  delete a._g;
+  assert.ok(!a._np && !a.xg, 'the signal and crossing path remain independent');
+  a.d = -1;
+  assert.equal(companionTurn(a, exits), undefined, 'opposite end');
+}
+
+console.log('[PASS] NPC pace, schedules, safe crossings, companions, queue and weather at 15/30/60/120 Hz');

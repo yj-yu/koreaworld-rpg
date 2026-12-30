@@ -125,7 +125,8 @@ export function* build(site, env, out) {
   // y part and side part of a triangle's normal, to pick its turning direction
   const nrm = (a, b, c) => { const u = [0, 1, 2].map(i => b[i] - a[i]), v = [0, 1, 2].map(i => c[i] - a[i]); return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; }, turn = (a, b, c) => nrm(a, b, c)[1], turn3 = (a, b, c, x, z) => { const n = nrm(a, b, c); return n[0] * x + n[2] * z > 0; }, sideOf = (a, b, c, t) => { const n = nrm(a, b, c); return n[2] * t[3] - n[0] * t[4]; };
   if (site.t === 'j') return yield* signpost();
-  const way = site.ways[site.wi], L = lineOf(way.pts, H), P = (s, d, h = 0) => up(rel(L.at(max(0, min(L.len, s)), d)), h);
+  // Regional ridge paths supply their own unpaved ground profile.
+  const way = site.ways[site.wi], L = (way.ridgeLine || lineOf)(way.pts, H), P = (s, d, h = 0) => up(rel(L.at(max(0, min(L.len, s)), d)), h);
   const rnd = (i, k) => hash(site.seed + i, k, 11);
   if (site.t === 'h') return yield* dustGun();
   // other ways that were there first keep the ground where two cross

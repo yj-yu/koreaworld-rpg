@@ -1,5 +1,5 @@
 // 하회 한옥 GLB 지형 맞춤: 맞춤 모듈(public/props/landmark-ground.js) 받기가 실패해도 까닭이 보이고 가까이 있는 동안 다시 시도해 결국 맞춤(gpu-a shots-1213-m 1)
-//  1. document.baseURI = props만 없는 public 사본(심볼릭 링크): 여섯 near 항목 적재, e.fit 없음, e.fitErr가 landmark-ground.js 받기 실패를 말함, 꼭짓점 그대로
+//  1. document.baseURI = GLB 디코더만 둔 폴더, 데이터는 public에서 읽음: 여섯 near 항목 적재, e.fit 없음, e.fitErr가 landmark-ground.js 받기 실패를 말함, 꼭짓점 그대로
 //  2. baseURI를 진짜 public으로: update 300번 안에 모든 항목 e.fit 생김, e.fitErr 빔, fitRuns ≥ 1, 150 m 안 땅 위 12 m+ 표본이 처음의 5 % 밑
 //  3. 맞춤 뒤 다시 시도 없음(e.fitMs 비움), dispose
 import assert from 'node:assert/strict';
@@ -11,15 +11,24 @@ import * as THREE from 'three';
 
 const PUB = path.resolve('public') + '/';
 const BASE = fs.mkdtempSync(path.join(os.tmpdir(), 'hanok-fit-')) + '/';
-for (const n of fs.readdirSync(PUB)) if (n !== 'props') fs.symlinkSync(path.join(PUB, n), path.join(BASE, n));
 const keep = { document: globalThis.document, fetch: globalThis.fetch, Request: globalThis.Request, ProgressEvent: globalThis.ProgressEvent, self: globalThis.self };
 globalThis.document = { baseURI: pathToFileURL(BASE).href, createElement: () => ({ getContext: () => ({ fillRect() {}, createLinearGradient: () => ({ addColorStop() {} }), drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(4) }) }), width: 0, height: 0, style: {} }), createElementNS: () => { const L = {}; return { style: {}, width: 1, height: 1, addEventListener(k, f) { (L[k] ||= []).push(f); }, removeEventListener() {}, set src(v) { setTimeout(() => (L.load || []).forEach(f => f.call(this, {})), 0); } }; } };
 globalThis.self ||= globalThis;
 globalThis.ProgressEvent = class { constructor(t, o) { Object.assign(this, o); } };
 globalThis.Request = class { constructor(u) { this.url = String(u); } };
-globalThis.fetch = async u => { let s = String(u?.url || u); s = s.startsWith('file:') ? fileURLToPath(s) : path.join(PUB, s.split('?')[0]); return fs.existsSync(s) ? new Response(fs.readFileSync(s)) : new Response(null, { status: 404 }); };
+// Leave the module URL missing. Serve the real data and GLBs through the
+// fixture fetcher without needing filesystem symlink privileges.
+globalThis.fetch = async u => {
+  const url = String(u?.url || u);
+  let file = url.startsWith('file:') ? fileURLToPath(url) : path.join(PUB, url.split('?')[0]);
+  const rel = path.relative(BASE, file);
+  if (!rel.startsWith('..') && !path.isAbsolute(rel) && rel.split(path.sep)[0] !== 'props') file = path.join(PUB, rel);
+  return fs.existsSync(file) ? new Response(fs.readFileSync(file)) : new Response(null, { status: 404 });
+};
 let lm;
 try {
+  fs.mkdirSync(path.join(BASE, 'lib'));
+  fs.copyFileSync(path.join(PUB, 'lib/meshopt_decoder.js'), path.join(BASE, 'lib/meshopt_decoder.js'));
   const { loadSeoulBootData } = await import('../src/seoul-boot.js');
   await loadSeoulBootData({});
   const { createKoreaStreamer } = await import('../src/korea-stream.js');

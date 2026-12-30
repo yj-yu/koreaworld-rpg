@@ -17,6 +17,7 @@ import { hash, isBldg, pip, swapExtra } from './alley-life.js';
 import { BAY as BAYS, FACE } from './facade-relief.js';
 import { clearOf, shopStuff } from './shop-ac.js';
 import { wallSigns } from './wall-signs.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 export const SHARE = 1 / 8, REACH = 1.12, INNER = .3, OUTER = .9, BAY = 1.8, LIFT = 1.9, LOW = 8.2, HIGH = 21.5;
 const FAR = 230, FAR_LOW = 110, NEAR = 45, MID = 110, HOLD = 90, SETTLE = 15000, MAX = 250, KEY = 'scaffolds', TUBE = .0486, CLOTH = .0162, STEP = .3, LEAST = 5.2, MOST = 16.5;
@@ -282,7 +283,7 @@ export function createScaffolds({ THREE }, scene, relief) {
     work: for (const t of tiles.values()) while (t.job) {
       const r = t.job.next();
       if (r.done) { t.job = null; changed = true; for (const q of r.value) { const o = t.list.find(o => o.seed === q.seed); if (o) { q.W = o.W; q.rev = o.rev; q.hold = o.hold; } } t.list = r.value; }
-      if (performance.now() - t0 > 1) { if (t.job) again = setTimeout(pump, 30); break work; }
+      if (performance.now() - t0 > 1) { if (t.job) again = nextTurn(pump); break work; }
     }
     if (performance.now() - t0 > 1) { if (changed) key = ''; return; }                       // the rest next time
     // poles, civic things and signs arrive in their own time
@@ -295,7 +296,7 @@ export function createScaffolds({ THREE }, scene, relief) {
   const timer = setInterval(() => { if (!again) pump(); }, 700);
   return {
     dispose() {
-      clearInterval(timer); clearTimeout(again); tiles.clear();
+      clearInterval(timer); dropTurn(again); tiles.clear();
       if (colls.length) owner?.removeExtra(colls);
       if (pool) { pool.clear(KEY); pool.release(); pool = null; }
       delete scene.userData.scaffolds;

@@ -150,7 +150,9 @@ for (const fps of [20,30,60,120,240]) for (const width of [.12,2,16]) {
 // below a second one. Changing or clearing the data drops old owners.
 {
   const deck = (x,y) => [0,12, x,-256, 1,0, 0,570, y,0,y,5,565,570,y];
-  setHanBridgePacked([deck(-520,14),deck(-520,26)]);
+  // Rows 0 and 2 to 5 belong to bridges with a surveyed profile (src/han-survey.js), so the test decks take rows without one.
+  const away = deck(1e5,14);
+  setHanBridgePacked([away,deck(-520,14),away,away,away,away,deck(-520,26)]);
   for (const x of [-512.01,-512,-256.01,-256,-.01,0]) {
     assert.equal(bridgeSurfaceAt(x,-256),26);
     assert.equal(bridgeSurfaceAt(x,-256,1,18),14);
@@ -159,7 +161,7 @@ for (const fps of [20,30,60,120,240]) for (const width of [.12,2,16]) {
   assert.ok(nearDeckWalls(-528,-256,8));
   assert.ok(!nearDeckWalls(-529,-256,8));
   assert.ok(nearDeckWalls(-529,-256,9));
-  setHanBridgePacked([deck(800,19)]);
+  setHanBridgePacked([away,deck(800,19)]);
   assert.equal(bridgeSurfaceAt(0,-256),null);
   assert.equal(bridgeSurfaceAt(1050,-256),19);
   setHanBridgePacked([]);

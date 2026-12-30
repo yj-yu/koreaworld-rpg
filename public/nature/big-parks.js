@@ -32,7 +32,7 @@ const STAIRS = { // OSM ways, bottom to top; every stretch is one site
 };
 // [kind, x, z, yaw (0 faces +z, south), r, data]
 const FIXED = [
-  ['bowl', -8104, 11.3, 1.35, 60], ['tree', 12441, 4927, 0, 60], ['thatch', 12652, 5484, .5, 30], ['columns', -6824.5, 2550, .558, 20],
+  ['bowl', -8104, 11.3, 1.35, 60], ['tree', 12441, 4927, 0, 60], ['thatch', 12652, 5484, .5, 30], ['columns', -6823.975, 2584.425, .5711, 20],
   ['pale', 12533, 4707, 0, -90, [[12516, 4729], [12524, 4718], [12538.5, 4698]], -1], ['pale', 12684, 4702, 0, -90, [[12676, 4680], [12688, 4711], [12694, 4727]], 1],
   ...[[-8424, -157], [-8351, -103], [-8279, -47], [-8204, 9], [-8130, 65]].map((p, i) => ['mill', p[0] - 6, p[1] + 9, 3.6 + i * .04, 260]),
   ['stone', -7995, -304, 2.2, 0, '하늘공원', 1], ['stone', -8752, -902, 1.6, 0, '노을공원', 1], ['stone', -4968, 4632, .9, 0, '여의도공원', 0], ['stone', -5226, 8026, 2.9, 0, '보라매공원', 0], ['stone', 5240, 10752, .3, 0, '매헌시민의숲', 0],
@@ -179,20 +179,93 @@ const make = {
   * thatch(s, env, out) { yield* hut(s, env, out, true); },
   * hut(s, env, out) { yield* hut(s, env, out, false); },
 
-  // columns of the former clear water tank, kept when its roof was taken off, grown over with ivy
+  // Open clear-water tank opposite the Story Hall, formerly hidden under a building.
+  // Pitch and surviving rows estimated from the aerial, rounded ivy from Lady Kyunghyang,
+  // July 2020. The raised walk along the north edge belongs to seonyudo.js.
   * columns({ x, z, yaw }, env, { far, near, solid }) {
-    const leaf = env.bare ? null : [.24, .37, .16];
-    for (let i = 0; i < 30; i++) {
-      const u = (i % 6 - 2.5) * 4.6, v = (floor(i / 6) - 2) * 4.4, X = x + cos(yaw) * u - sin(yaw) * v, Z = z + sin(yaw) * u + cos(yaw) * v; if (!env.free(X, Z, .8)) { yield; continue; }
-      const y = low(env, X, Z, .4), h = 3.35 + (hash(i, 1) < .2 ? -.5 * hash(i, 2) : 0), c = tint([.53, .52, .48], .88 + hash(i, 3) * .2); far.at(X, y, Z, -yaw); near.at(X, y, Z, -yaw); solid(X, Z, .3, y + h);
-      far.box(0, -.3, 0, .46, .3 + h, .46, c, { top: tint(c, .75) }); near.box((hash(i, 5) - .5) * .2, h - .02, (hash(i, 6) - .5) * .2, .24, .07, .2, tint(c, .85), { yaw: i }); for (const u of [-.13, .13]) near.bar([u, h, .1], [u * 1.2, h + .16 + hash(i, u * 100) * .1, .12], .011, .011, 3, RUST); // cut top with a few bars left
-      const cov = h * (.5 + hash(i, 4) * .5), n = 8, rows = 4, V = (g, j) => { const t = g / rows, a = (j % n + (g & 1) * .5) / n * 2 * PI, q = (g === rows ? .3 : .345 + hash(i * 9 + g, j % n, 5) * (leaf ? .13 : .05)), sq = q / max(Math.abs(sin(a)), Math.abs(cos(a))) ** .45; return [sin(a) * sq, t * cov - (g ? hash(i, j % n, 6 + g) * .5 : .1), cos(a) * sq]; };
-      if (leaf) for (let g = 0; g < rows; g++) for (let j = 0; j < n; j++) { if (g > 1 && hash(i, j, g + 30) < .16 * g) continue; const a = V(g, j), b = V(g, j + 1), d = V(g + 1, j), e = V(g + 1, j + 1); quad(far, a, b, e, d, [a[0] + b[0], .1, a[2] + b[2]], tint(leaf, .7 + hash(i, g * 8 + j, 7) * .35)); }
-      if (leaf) for (let q = 0; q < 26; q++) { const a = hash(i, q, 40) * 6.3, H = hash(i, q, 41) * cov * .95, l = (hash(i, q, 43) - .5) * .1, A = [sin(a) * .44, H, cos(a) * .44], ux = cos(a) * .1, uz = -sin(a) * .1, T = [A[0] + cos(a) * l + sin(a) * .06, H - .2, A[2] - sin(a) * l + cos(a) * .06]; near.tri([A[0] - ux, H, A[2] - uz], [A[0] + ux, H, A[2] + uz], T, tint(leaf, .9 + hash(i, q, 44) * .5)); near.tri([A[0] + ux, H, A[2] + uz], [A[0] - ux, H, A[2] - uz], T, leaf); }
-      else for (let f = 0; f < 4; f++) { const a = f * PI / 2, P = (w, H) => [cos(a) * w + sin(a) * .238, H, -sin(a) * w + cos(a) * .238]; // bare stems spreading up from the foot
-        quad(near, P(-.225, 0), P(.225, 0), P(.2, .25 + hash(i, f, 8) * .5), P(-.18, .2 + hash(i, f, 9) * .6), [sin(a), 0, cos(a)], tint(c, .72));
-        for (let q = 0; q < 4; q++) { let w = (hash(i, f * 6, 50) - .5) * .25 + (hash(i * 4 + f, q, 51) - .5) * .06, H = q > 1 ? cov * hash(i * 4 + f, q, 52) * .4 : 0, d = .011 - q * .0014; const top = H + (cov - H) * (.6 + hash(i * 4 + f, q, 53) * .4); for (let g = 0; g < 2; g++) { const w1 = max(-.21, min(.21, w + (hash(i * 4 + f, q * 3 + g, 54) - .5) * .3)), H1 = H + (top - H) / (2 - g), e = d * .72; quad(near, P(w - d, H), P(w + d, H), P(w1 + e, H1), P(w1 - e, H1), [sin(a), 0, cos(a)], tint([.30, .24, .19], .85 + hash(i, q, 55) * .4)); w = w1; H = H1; d = e; } } }
+    // Build fewer hanging tips on low so that the court and ivy together fit
+    // in the 5,000-triangle pool. The silhouette and blockers are identical.
+    const sparse = env.low;
+    // Three repeats of the shared grain around each ivy column. Unwrap
+    // a triangle relative to its first corner so no tip straddles a seam.
+    const ivy = (uv, positions, i, ox, oy, oz) => {
+      const turn = j => atan2(positions[j] - ox, positions[j + 2] - oz) / (2 * PI);
+      // Planar cap triangles have no angle at the centre.
+      if (hypot(positions[i] - ox, positions[i + 2] - oz) < .01) {
+        for (let j = i; j < i + 9; j += 3) uv.push(round(32768 + (positions[j] - ox) * 13300),
+          round(32768 + (positions[j + 2] - oz) * 13300));
+        return;
+      }
+      const first = turn(i);
+      for (let j = i; j < i + 9; j += 3) {
+        const u = turn(j);
+        uv.push(round(65535 * (.5 + .75 * (u + round(first - u)))),
+          round((positions[j + 1] - oy + .4) * 13300));
+      }
+    };
+    for (let i = 0; i < 24; i++) {
+      const u = -16 + (i % 6) * 5.5, v = -4.5 + floor(i / 6) * 5.5;
+      const X = x + cos(yaw) * u - sin(yaw) * v, Z = z + sin(yaw) * u + cos(yaw) * v;
       yield;
+      if (!env.free(X, Z, .92)) continue;
+      const y = low(env, X, Z, .65), h = 3.54 + .16 * hash(i, 1), c = tint(CONC, .88 + hash(i, 3) * .18);
+      far.at(X, y, Z, -yaw); near.at(X, y, Z, -yaw);
+      solid(X, Z, env.bare ? .31 : .66, y + h);
+      if (env.bare) {
+        far.bar([0, -.18, 0], [0, h, 0], .36, .35, 10, c, 1);
+        for (const w of [-.11, .11]) near.bar([w, h, .08], [w * 1.2, h + .16, .12], .012, .011, 3, RUST);
+        for (let j = 0; j < 10; j++) {
+          const a = (j + .5) * PI / 5, p = (l, Y) => [sin(a) * .35 + cos(a) * l, Y, cos(a) * .35 - sin(a) * l];
+          const Y = 1.6 + 1.85 * hash(i, j);
+          for (const sign of [-1, 1]) {
+            const q = sign * .11, w = sign * .065;
+            quad(near, p(-.028, .04), p(.028, .04), p(q + .018, Y * .54), p(q - .018, Y * .54), [sin(a), 0, cos(a)], DARK);
+            quad(near, p(q - .018, Y * .54), p(q + .018, Y * .54), p(w + .01, Y), p(w - .01, Y), [sin(a), 0, cos(a)], RUST);
+          }
+        }
+        continue;
+      }
+      const leaf = tint([.32, .438, .173], .89 + .22 * hash(i, 13));
+      // A wall of leaves also catches light from above. Blend the normals
+      // towards the open sky and keep the hanging clusters on the surface.
+      const normal = ([u, , v], rise) => {
+        const l = hypot(u, rise, v);
+        return [u / l, rise / l, v / l];
+      };
+      // A continuous skirt wrapped around the pier. Stagger the rings, narrow at
+      // the foot, then turn inwards above the crown so it also reads from the ramp.
+      const at = (g, j) => {
+        const k = j % 9, a = (k + (g & 1) * .32) * 2 * PI / 9;
+        const r = (g === 0 ? .67 : g === 4 ? .57 : .77) + .18 * hash(i, g, k);
+        return [sin(a) * r, (g === 0 ? -.22 : g === 4 ? h : g === 3 ? h - .4 : g * 1.06) + .27 * hash(i, k, g), cos(a) * r];
+      };
+      for (let j = 0; j < 9; j++) {
+        for (let g = 0; g < 4; g++) {
+          const a = at(g, j), b = at(g, j + 1), d = at(g + 1, j), q = at(g + 1, j + 1);
+          const colour = tint(leaf, .875 + .016 * g + .16 * hash(i, j, g + 8));
+          const up = .35 + g * .085 + .28 * hash(i, g, j), n = p => normal(p, up);
+          far.quad(a, b, q, d, colour, [n(a), n(b), n(q), n(d)]);
+          if (sparse && (j + g) % 3 === 0) continue;
+          // Interpolate on the two actual triangles. Each folded fan has
+          // its own profile, with the lower lobe angled away from the stem.
+          const m = .31 + .38 * hash(i, g, j), y = .34 + .55 * hash(j, i, g);
+          const edge = t => a.map((v,k) => v * (1 - max(t,y)) + b[k] * max(t - y,0) + d[k] * max(y - t,0) + q[k] * min(t,y));
+          const len = .16 + .14 * hash(i, j, g + 11);
+          const tip = (t, l, r) => { const [u,v,w] = edge(t); return [u*r, v-l, w*r]; };
+          const left = edge(m - .26), right = edge(m + .26), mid = tip(m, len, 1.16);
+          const fold = normal(mid, .4);
+          near.tri(left, mid, right, tint(colour, 1.14), [n(left), fold, n(right)])
+            .tri(right, mid, left, tint(colour, .84), [n(right), fold, n(left)]);
+          if (!sparse && (g === 1 || g === 2)) {
+            const side = tip(m - .14, len * .61, 1.24), end = tip(m + .29, len * .49, 1.03);
+            near.tri(left, side, mid, tint(colour, 1.24), [n(left), n(side), fold])
+              .tri(mid, end, right, tint(colour, .95), [fold, n(end), n(right)]);
+          }
+        }
+        far.tri([0, h + .19, 0], at(4, j), at(4, j + 1), tint(leaf, 1.25));
+        near.blade(sin(j * .7) * .64, .08, cos(j * .7) * .64, .27, .37, j * .7, .31, leaf);
+      }
+      far.pattern(ivy); near.pattern(ivy);
     }
   },
 

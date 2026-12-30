@@ -5,7 +5,7 @@ import { makeSuit, setThrust, disposeSuit } from '../src/suit.js';
 import { createFlightFx } from '../public/app-ext/flight-fx.js';
 import { FLY_MAX, FLY_TOP, capAt, createAutoFly, createFlightStep } from '../src/autofly.js';
 import {
-  clampSpaceDt,
+  clampSpaceDt, stepFirstStage,
   earthGmstRad,
   koreaSurfaceDir,
   orbitPosition,
@@ -170,6 +170,31 @@ import {
   const [ex, ey, ez] = orbitPosition(760, 100.4646, 35999.3724, 9800);
   assert.ok(Math.abs(Math.hypot(ex, ey, ez) - 760) < 1e-4, 'Earth orbit radius preserved');
   assert.deepEqual(orbitPosition(0, 0, 0, NaN), [0, 0, 0]);
+
+  // The joined stack has already travelled through this tick. Keep the booster at its joint until the next one.
+  for (const dt of [1 / 18, 1 / 60, .1]) {
+    const g = new THREE.Group(), rocket = new THREE.Group(), s1 = new THREE.Group();
+    const pad = { g, s1 }, L = { s1Free: false }, dir = new THREE.Vector3(.15, 1, .4).normalize();
+    g.position.set(48800, 35, 345200); g.add(rocket); rocket.add(s1);
+    rocket.position.set(256, 2100, 684);
+    rocket.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    assert.equal(stepFirstStage(pad, L, 17, dir, dt), false);
+    assert.equal(s1.parent, rocket);
+    const before = s1.getWorldPosition(new THREE.Vector3()), q = s1.getWorldQuaternion(new THREE.Quaternion());
+    assert.equal(stepFirstStage(pad, L, 17.01, dir, dt), true);
+    assert.equal(s1.parent, g);
+    assert.ok(s1.getWorldPosition(new THREE.Vector3()).distanceTo(before) < 1e-7, 'booster jumps ahead on separation');
+    assert.ok(s1.quaternion.angleTo(q) < 1e-7, 'booster spins early');
+    const p = s1.position.clone(), v = dir.clone().multiplyScalar((9 * 17.01 + .48 * 17.01 ** 2) * .8);
+    assert.ok(L.s1v.distanceTo(v) < 1e-7, 'gravity applied before separation');
+    for (let i = 1; i <= 2; i++) {
+      rocket.position.addScaledVector(dir, 300 * dt);
+      assert.equal(stepFirstStage(pad, L, 17.01 + i * dt, dir, dt), false);
+      v.y -= 9.8 * dt; p.addScaledVector(v, dt);
+      assert.ok(s1.position.distanceTo(p) < 1e-7, 'one free flight step per tick');
+      assert.ok(Math.abs(s1.quaternion.angleTo(q) - i * .25 * dt) < 1e-7, 'one roll step per tick');
+    }
+  }
 
   // GPU disposal on a mock space scene
   const sc = new THREE.Scene();

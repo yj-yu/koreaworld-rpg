@@ -8,7 +8,8 @@ import { hash } from './kit.js';
 const { min, max, floor, abs, hypot, atan2, PI } = Math;
 /** Middle of the crater in world metres; the tiles (1 km) that paint() changes */
 export const HL = { x: -39239, z: 466567 };
-export const near = (tx, tz) => tx >= -41 && tx <= -38 && tz >= 464 && tz <= 468;
+export const bounds = [-41, 464, -38, 468];
+export const near = (tx, tz) => tx >= bounds[0] && tz >= bounds[1] && tx <= bounds[2] && tz <= bounds[3];
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 /** The file with its grid opened: k class of each cell (0 as it was, 1 scrub, 2 open, 3 lake), r rock 0 to 7 */
 export function decode(d) {
@@ -47,6 +48,9 @@ export function paint(D, x0, z0, n, cell, heights, cover) {
     heights[q] += up; if (D.r[b * D.nx + a] > 2) cover[q] = 12; else if (k) cover[q] = k === 1 ? 5 : 2;
   }
 }
-let got;
-/** The grid, read once; null when it cannot be read (asked again with the next tile) */
-export const load = () => got ||= fetch(new URL('../data/nature/halla-ground.json', import.meta.url)).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(decode).catch(() => { got = null; return null; });
+export async function load(signal) {
+  const response = await fetch(new URL('../data/nature/halla-ground.json', import.meta.url), { signal });
+  if (!response.ok || signal?.aborted) return null;
+  const data = await response.json();
+  return signal?.aborted ? null : decode(data);
+}

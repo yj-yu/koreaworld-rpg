@@ -15,5 +15,5 @@
     128.6393,
     35.2363
   ],
-  "notes": "Flared outline from the map footprint (ODbL), placed by the bus stops of the same name; site history from https://knnews.co.kr/news/articleView.php?idxno=411540. Height, storeys, fronts, bay count, roof slope, sign, colours and lights are estimated."
+  "notes": "The flared plan matches the game map footprint (OpenStreetMap contributors, ODbL). Site history: https://knnews.co.kr/news/articleView.php?idxno=411540 . The public name, round glazed bays, sloping end walls, projecting roof truss and horizontal shades on the avenue facade follow https://commons.wikimedia.org/wiki/File:Changwon_Bus_Terminal.JPG (9 April 2015, visual reference only). The lettering uses the in-game Hangul strokes. No photograph, branding, advertisements or route numbers are embedded. Dimensions, steps, colours, lights, roof machinery, door positions, boarding islands and their count are estimates. The existing terminal and platform axes are retained. Rebuild with Blender and node scripts/gen-changwon-details.mjs terminal-changwon."
 }

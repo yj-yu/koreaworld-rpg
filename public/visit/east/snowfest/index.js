@@ -49,7 +49,7 @@ export function create(K) {
     if (r === 'done') { K.kept.block = S.day.n; feel.cheer = 1; sound('cheer', .5); K.say(S.once('carve', 40) ? '🐇 눈덩이 속에서 토끼가 나왔습니다! 깨끗한 손질 {n}번' : '🐇 오늘의 눈 토끼를 다 깎았습니다', { n: B.clean }); }
   }
   function slide() {
-    mine = R.createSled(1); const me = mine; if (!startRide(S, { sit: .16, free: 99, place(dt, o) { const go = me.step(dt), [x, z] = lane(me.s, 0); o.x = x; o.z = z; o.y = y0 + run.y + R.heightAt(me.s) + .06; o.yaw = run.a; return go; }, leave() { mine = null; const v = Math.round(me.top * 3.6), k = K.kept; k.fast = Math.max(k.fast || 0, v); K.say(S.once('sled', 25) ? '🛷 눈바람을 가르며 내려왔습니다! 가장 빠를 때 시속 {v}km' : '🛷 시속 {v}km, 한 번 더 탈까요?', { v }); } })) { mine = null; return; } sound('cheer', .4);
+    mine = R.createSled(1); const me = mine; if (!startRide(S, { sit: .16, gear: { is: 'sled' }, free: 99, place(dt, o) { const go = me.step(dt), [x, z] = lane(me.s, 0); o.x = x; o.z = z; o.y = y0 + run.y + R.heightAt(me.s) + .06; o.yaw = run.a; return go; }, leave() { mine = null; const v = Math.round(me.top * 3.6), k = K.kept; k.fast = Math.max(k.fast || 0, v); K.say(S.once('sled', 25) ? '🛷 눈바람을 가르며 내려왔습니다! 가장 빠를 때 시속 {v}km' : '🛷 시속 {v}km, 한 번 더 탈까요?', { v }); } })) { mine = null; return; } sound('cheer', .4);
   }
   function about() { const a = dateOf(R.nextFirst(S.day)), b = dateOf(a.n + 10); K.say(contest ? '⛄ 대학생 눈조각 경연대회가 한창입니다. 눈축제는 {m}월 {d}일부터입니다' : '⛄ 태백산 눈축제 {y}년 {m}월 {d}일~{n}월 {e}일. 눈조각은 밤 10시까지 불을 밝힙니다', { y: a.y, m: a.m, d: a.d, n: b.m, e: b.d }); }
   return S.expose({ spot, get run() { return run; }, get cube() { return B; } });

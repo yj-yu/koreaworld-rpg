@@ -2,6 +2,8 @@
 // into the texture of places, so a thousand people cost about as many draws as there are shapes. No THREE in here.
 // Used by walkers.js, drawn inside levels.update() with the same stores and shaders as everybody else.
 
+import { dark as casts } from './behind.js';
+
 // Where somebody stands decides which lists they are in: shadow only, picture with shadow and dark under the shoes, picture
 // with shadow, picture only. In this order each list is one unbroken run.
 const ZONES = 4, HIDDEN = 0, CLOSE = 1, NEAR = 2, FAR = 3;
@@ -14,7 +16,7 @@ export function createFlock({ place, first, room, members }) {
     put(member, x, y, z, cos, sin, rowA, rowB, visible, dye, seen) {
       if (n >= room) return false;
       const e = c.eye, dx = x - e.x, dy = y + 1.2 - e.y, dz = z - e.z;
-      const d = Math.sqrt(dx * dx + dy * dy + dz * dz), dark = d < c.shadowRange && visible > .5; if (!seen && !dark) return false;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz), dark = d < c.shadowRange && visible > .5 && casts(d, e.y - y, c.focal); if (!seen && !dark) return false;
       X[n] = x; Y[n] = y; Z[n] = z; C[n] = cos; S[n] = sin; A[n] = rowA; B[n] = rowB; show[n] = visible; top[n] = dye[0]; low[n] = dye[1]; shoes[n] = dye[2];
       const small = !seen || c.focal / d < c.tiny ? 1 : 0, zone = !seen ? HIDDEN : dark ? (d < c.ground ? CLOSE : NEAR) : FAR; size[who[n] = (member * 2 + small) * ZONES + zone]++; n++; return true;
     },

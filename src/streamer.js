@@ -1,8 +1,9 @@
+import { firstAtlas } from './first-atlas.js';
 import { restCanvas } from '../public/lib/canvas-rest.js';
-import { tileFiles, retrySources, waitForMap } from './tile-files.js';
+import { tileFiles, retrySources, waitForMap, trimLandHints } from './tile-files.js';
 import { steadyBuffer } from './steady-fetch.js';
 import { decodeSeoulCrossings } from './crossing-data.js';
-import { setSignFinish, loadSignFaces } from './sign-glyphs.js';
+import { setSignFinish, loadSignFaces, setSignGlow } from './sign-glyphs.js';
 import { installPbrTextures, startScans } from './pbr-textures.js';
 import { WINDOW_LIGHT_RATES, restRates, windowRatesForHour, occK } from './night-windows.js';
 import { createShopSpill, SHOP_EDGES } from './shop-spill.js';
@@ -32,31 +33,32 @@ import { lotGrid, lots } from './lot-grid.js';
 import { wallMap, layWalls } from './wall-map.js';
 import { work } from './frame-work.js';
 import { onTrack } from './track-index.js';
-import { STRIPS, softenHighlights, roadDepth, wetFrontage, streetLight, tracePass, windowRates, eveningFill } from './surface-highlights.js';
+import { STRIPS, softenHighlights, roadDepth, wetFrontage, streetLight, tracePass, windowRates, eveningFill } from './street-surfaces.js';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
   TERRAIN_TILE_SIZE, terrainTileKey,
-  decodeTerrainTile, encodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE, rnd, quadFlip, quadH,
+  decodeTerrainTile, prepareSurvey, refineMeter, fineHeight, encodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE, rnd, quadFlip, quadH,
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask, setSignBrands, setSignFaces } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
 import { getWorkerBridges, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls, nearDeckWalls } from './han-geo.js';
 import { HAN_RIVER_SPINE, HAN_PAL, tSeoulNight } from './hanriver.js';
-import { inCgcBand, cgcFloorAt, cgcUnder, dryTrees, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
+import { inCgcBand, onCgcLane, cgcFloorAt, cgcUnder, dryTrees, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { createTilePresentation, attachTrees, detachTrees, isTilePresented } from './tile-presentation.js';
 import { createShellPool, SMALL, planes } from './shell-pool.js';
 import { restBuilders } from './builder-rest.js';
 import { createHorizon } from './horizon.js';
+import { signView } from './sign-view.js';
 import { skylineBox, skylineView } from './skyline-view.js';
-import { loadWorkerData, shopRows } from './worker-init-data.js';
+import { loadWorkerData, packTreeClear, shopRows } from './worker-init-data.js';
 import { hypot as Mh } from './hyp.js';
-import { carWet } from './fleet/exterior.js';
+import { carWet } from './fleet/finish-values.js';
 
 import { chunkSpecies } from './tree-species.js';
 import { crownMap, midTreeGeometry, sprayVertices, LEAF_F, PINE_F, TWIG_F } from './tree-distance.js';
-import { treeInstances, treePacker } from './tree-shadows.js';
+import { prepareStands, treeInstances, treePacker } from './tree-shadows.js';
 import { fitTreesToWalls, clearOfSignals } from './tree-walls.js';
 import { treeSeason, seasonTint, cherryBloom, CHERRY_SHARE } from './season.js';
 import { windSync, iceSync, SWAY_GLSL, SWAY_U, SWAY_HEAD, waveLake, SNOW_V, SNOW_F, SNOW_PINE, SNOW_U, SNOW_BARK, BLOOM_V, BLOOM_F, markCherry, snowLineTrees } from './tree-wind.js';
@@ -95,50 +97,32 @@ const newBuilder = also => {
   return w;
 };
 let early;
-export function headStart() {
+export function headStart(filesModule) {
   const load = f => import(/* @vite-ignore */ new URL(f, document.baseURI).href);
-  early = { builders: [newBuilder(['data/deck-ends.json', 'data/pier-veto.json']), newBuilder()], data: loadWorkerData(assetUrl), files: new Map(), hd: load('traffic-ext/hd-roads.js') };
+  early = { filesModule, builders: [newBuilder(['data/deck-ends.json', 'data/pier-veto.json']), newBuilder()], data: loadWorkerData(assetUrl), files: new Map(), hd: load('traffic-ext/hd-roads.js') };
   early.hd.then(h => h.patience(12000)).catch(() => {});
-  // The ground waits for the airfields. Ask for their whole chain of modules in one step.
-  for (const f of ['airports/runtime', 'airports/sites', 'airports/seats', 'airports/cabin', 'app-ext/interior-kit', 'metro/metro-clock']) load(f + '.js').catch(() => {});
+  filesModule?.then(m => m?.warmGround(load)).catch(() => {});
 }
 const ahead = (u, key = '') => { if (early && !early.files.has(u)) early.files.set(u, steadyBuffer(assetUrl(u + key)).catch(() => null)); return early?.files.get(u); };
-// Regional: the builder and its two tables together, then the 16 km packs under the start that the catalogue lists.
-async function firstRegion(tx, tz) {
-  const load = f => import(/* @vite-ignore */ new URL('app-ext/' + f + '.js', document.baseURI).href).catch(() => {});
-  import('./lazy-entry.js').catch(() => {}); for (const f of ['korea-stream', 'earcut', 'campus-ground']) load(f);
-  ahead('data/korea-overview.bin');
-  const b = await ahead('data/korea-atlas.json'); if (!b) return;
-  const at = JSON.parse(new TextDecoder().decode(b)), keys = new Set();
-  for (const a of [-2, 2]) for (const c of [-2, 2]) keys.add([tx + a >> 5, tz + c >> 5] + '');
-  for (const n of ['r', 'xw', 'lc', 'sg', 'm']) for (let i = 0, p = at[n + 'Tiles'] || []; i < p.length; i += 2)
-    if (keys.has([p[i], p[i + 1]] + '')) ahead(`korea/${n}_${p[i]}_${p[i + 1]}.bin`);
-}
-// The map index and the start are known well before the streamer: ask for the files of its first tiles now.
+// The map arrives before the first view. The optional file list shares
+// the same request as the prefetch of people and traffic on the start screen.
 export function firstFiles(manifest, { x, z }) {
-  const NM = SH.ui.stS.nm, [sx, sz] = chunkCoords(x, z), { tiles = [], template = NM[4] + NM[6] } = manifest.terrain || {}, own = new Set(tiles);
-  const tile = u => ahead(u, manifest.tileKey?.(u.slice(NM[4].length)));
-  ahead('data/seoul-crossings.bin'); ahead('data/sign-brands.json');
-  // Four corners reach every pack of the surveyed paint under the nine tiles.
-  early?.hd.then(h => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => h.hdChunk({ tx: sx + a, tz: sz + b }))).catch(() => {});
-  // Outside Seoul the regional builder comes first.
-  if (!manifest.chunks[chunkKey(sx, sz)]) return firstRegion(sx, sz).catch(() => {});
-  n3((a, b) => n3((c, d) => { const m = manifest.chunks[chunkKey(sx + a + c, sz + b + d)]; if (m) tile(NM[4] + m.file); }));
-  n3((a, b) => {
-    const m = manifest.chunks[chunkKey(sx + a, sz + b)]; if (!m) return;
-    if (m.sFile) tile(NM[4] + m.sFile);
-    for (const [c, d] of chunkTerrainOffsets(m.tx, m.tz)) {
-      const tx = Mf(m.tx / 2) + c, tz = Mf(m.tz / 2) + d;
-      if (own.has(terrainTileKey(tx, tz))) tile(template.replace('{tx}', tx).replace('{tz}', tz));
-    }
-  });
+  const [sx, sz] = chunkCoords(x, z), names = SH.ui.stS.nm;
+  if (!manifest.chunks[chunkKey(sx, sz)]) import('./lazy-entry.js').catch(() => {});
+  const start = early;
+  start?.filesModule?.then(m => start === early && m?.streetTiles(manifest, sx, sz, {
+    prefix: names[4], suffix: names[6], hd: start.hd, ahead, firstAtlas, n3, chunkKey, chunkTerrainOffsets, terrainTileKey,
+  })).catch(() => {});
 }
 export const firstFile = u => { const p = early?.files.get(u); early?.files.delete(u); return p; };
 // The browser workers and offline PC renderer take their initial data
 // and derived chunk fields here. Both consumers use the very same worker.
 export function chunkInit(manifest, root, overview, hanBridges, { bldgColors, treeClear, tables, structs, bldgEra }) {
   return { type: 'init', grid: manifest.grid, overview, hanBridges, roofPalette: ROOF_PALETTE,
-    bldgColors, treeClear, tables, haloRoads: haloRoadSegs(manifest.mapRoads), structs, bldgEra,
+    // Without road rules the base worker still consumes the original rows.
+    bldgColors, treeClear: structs ? undefined : treeClear,
+    packedTreeClear: structs ? packTreeClear(treeClear) : undefined,
+    tables, haloRoads: haloRoadSegs(manifest.mapRoads), structs, bldgEra,
     sm: structs && roadRules(root) };
 }
 
@@ -148,11 +132,13 @@ export function chunkTask(manifest, region, tx, tz, job, source=job.buffer) {
   job.type = 'build';
   job.roofParts = manifest.roofParts?.[job.key];
   job.caps = region?.roofCaps?.get(source);
+  job.shops = region?.shopFronts?.get(source); // public/app-ext/region-shops.js
   job.walls = region?.north?.walls(tx,tz);
   // One field for the structures handed over with a chunk: a rail truss in the north, else the tunnels under this
   // chunk (public/structs/korea-tunnels.js). The two never share one.
-  const bores = region?.boresOf?.(tx,tz), decks = region?.decksOf?.(tx,tz), walks = region?.walksOf?.(tx,tz); // public/structs/deck-survey, footways
-  job.crossing = region?.north?.crossing?.(tx,tz) ?? (bores?.length || decks || walks ? {bores, decks, walks} : undefined);
+  const bores = region?.boresOf?.(tx,tz), decks = region?.decksOf?.(tx,tz), walks = region?.walksOf?.(tx,tz,job.lod === 'near'); // public/structs/deck-survey, footways
+  const overpass = region?.overpassOf?.(tx, tz);
+  job.crossing = region?.north?.crossing?.(tx,tz) ?? (bores?.length || decks || walks || overpass ? {bores, decks, walks, overpass} : undefined);
   return job;
 }
 
@@ -199,9 +185,9 @@ export function sampleTri(H, nx, nz, x0, z0, cell, x, z, CV) {
   return quadH(H[o], H[o + 1], H[o + nx], H[o + nx + 1], u, v, quadFlip(H, CV, o, nx));
 }
 function readH(x, z, out, idx) {
-  const t = getCachedT(x, z), cf = cgcFloorAt(x, z) ?? (z < -11000 ? _kr?.north?.deck?.(x,z) ?? null : null);
+  const t = getCachedT(x, z), cf = _kr?.rockAt?.(x,z) ?? cgcFloorAt(x, z) ?? (z < -11000 ? _kr?.north?.deck?.(x,z) ?? null : null);
   const h = cf !== null ? cf : t && x >= t.x0 && z >= t.z0 && x <= t.x0 + (t.n - 1.0001) * t.cell && z <= t.z0 + (t.n - 1.0001) * t.cell
-    ? sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover)
+    ? fineHeight(t,x,z) ?? sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover)
     : pavementLevel?.(x,z) ?? (inOv(x, z) || (OV && !_kr) ? sampleTri(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z, OV.cover)
       : _kr ? _kr.macroHeightAt(x, z) : 0);
   if (out) { out[idx] = h; return; }
@@ -227,13 +213,19 @@ function blocksEntrance(x,z,mouths) {
 }
 // Apply the survey exclusions in the same order for every consumer of a
 // finished chunk. A layer without its regional data keeps the original trees.
-export function clearChunkTrees(region, built, hasTile, elevation, cover, mouths) {
+export function* clearChunkTrees(region, built, hasTile, elevation, cover, entrances, sliced = false) {
   if (!built.trees0Mats && !built.trees1Mats) return;
-  region?.north?.clearTrees?.(built);
-  region?.clearTrack?.(built);
-  region?.clearPlazas?.(built);
+  // The coast can move broadleaves to the pine list. Finish each
+  // clearance pass on both lists before starting the next one.
+  if (region?.north?.clearTrees) { region.north.clearTrees(built); if (sliced) yield; }
+  if (region?.clearTrack) { region.clearTrack(built); if (sliced) yield; }
+  if (region?.clearPlazas) { region.clearPlazas(built); if (sliced) yield; }
   dryTrees(built);
-  settleBankTrees(built,hasTile,elevation,cover,mouths);
+  if (sliced) yield;
+  const b = built.treeBs, mouths = b && entrances?.(b[0], b[2], b[3]);
+  if (sliced && b && entrances) yield;
+  settleBankTrees(built, hasTile, elevation, cover, mouths);
+  if (sliced) yield;
 }
 export function settleBankTrees(built, hasTile=getCachedT, elevation=readH, cover=coverAt, mouths) {
   const b = built.treeBs;
@@ -258,6 +250,7 @@ export function settleBankTrees(built, hasTile=getCachedT, elevation=readH, cove
 }
 
 export function coverAt(x, z) {
+  if (_kr?.rockAt?.(x,z) != null) return 6;
   if (z < -11000 && _kr?.north?.deck?.(x,z) != null) return 0;
   const t = getCachedT(x, z);
   if (t) { const i = Mr((x - t.x0) / t.cell), j = Mr((z - t.z0) / t.cell); if (i >= 0 && j >= 0 && i < t.n && j < t.n) return t.cover[j * t.n + i]; }
@@ -303,9 +296,9 @@ export function setOvMask(tx, tz, masked) {
   // Regional tiles share this path. A negative end in TypedArray.fill()
   // counts back from the end and would erase most of the Seoul overview.
   if (!(i0 < i1 && j0 < j1)) return;
-  // Back up the tile in one allocation. A terrain swap used to allocate
-  // a typed array per row. Keep the exact indices (including bank flips)
-  // and the same short upload ranges, reusing one evicted tile at most.
+  // One backing store per tile. Copy rows through temporary views so the
+  // first reveal need not loop over every index in JS. Preserve bank flips
+  // and short upload ranges, reusing one evicted tile at most.
   const n = (i1 - i0) * 6, length = (j1 - j0) * n;
   const saved = masked ? (ov.spare?.length === length ? ov.spare : new Uint32Array(length)) : sv.get(k);
   if (masked) { sv.set(k, saved); ov.spare = null; }
@@ -313,7 +306,7 @@ export function setOvMask(tx, tz, masked) {
   for (let j = j0; j < j1; j++) {
     const r = (j * (nx - 1) + i0) * 6, offset = (j - j0) * n;
     if (masked) {
-      for (let i = 0; i < n; i++) saved[offset + i] = idx[r + i];
+      saved.set(idx.subarray(r, r + n), offset);
       idx.fill(0, r, r + n);
     } else for (let i = 0; i < n; i++) idx[r + i] = saved[offset + i];
     iA.addUpdateRange(r, n);
@@ -689,7 +682,9 @@ export function lowTiles(bufs, own) {
     if (!buf) continue;
     let t = lowBanks.get(buf);
     if (t === undefined) {
-      const { tx, tz, x0, z0, n, cell, heights, cover, wf } = dryHanBank(decodeTerrainTile(buf, 1));
+      // The bank sampler needs a private copy. Registering its temporary
+      // decode as the live grid would break reuse on a quick return.
+      const { tx, tz, x0, z0, n, cell, heights, cover, wf } = decodeTerrainTile(buf, 1, dryHanBank);
       lowBanks.set(buf, t = wf?.some(f => f > 0) && (!own || own.has(terrainTileKey(tx, tz))) ? { tx, tz, x0, z0, n, cell, heights, cover } : null);
     }
     if (t) out.push(t);
@@ -700,17 +695,54 @@ export function lowTiles(bufs, own) {
 // keeping either alive, and invalidate the match when the river data changes.
 const tileSources = new WeakMap();
 export function decodeSurfaceTile(buf) {
-  const tile = dryHanBank(decodeTerrainTile(buf, 1)), source = { spine: HAN_RIVER_SPINE };
+  const tile = decodeTerrainTile(buf, 1, dryHanBank), source = { spine: HAN_RIVER_SPINE };
   tileSources.set(buf, source);
   tileSources.set(tile, source);
   return tile;
 }
-export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null, cached) {
-  const source = isSeoul && tileSources.get(buf);
-  const reuse = source && source.spine === HAN_RIVER_SPINE && source === tileSources.get(cached);
-  const { tx, tz, cell, n, halo, heights, cover: CV, wf } = reuse ? cached : isSeoul ? dryHanBank(decodeTerrainTile(buf, 1)) : decodeTerrainTile(buf, 1);
+// Neighbours can finish in either order. Remember the rendered posts
+// (decimetres) only while the decoded tile is cached. Never request or
+// retain another DEM to complete a boundary. The second mesh owns it.
+const terrainRims = new WeakMap();
+function sharedRims(tile, pos, grids) {
+  const { tx, tz } = tile, rim = new Int16Array(404);
+  let joins, owned = 0;
+  for (let side = 0; side < 4; side++) {
+    const vertical = side >= 2, sign = side & 1 ? 1 : -1;
+    const other = grids.get(terrainTileKey(tx + (vertical ? sign : 0), tz + (vertical ? 0 : sign)));
+    const match = tileSources.get(other)?.spine === HAN_RIVER_SPINE && terrainRims.get(other);
+    const prev = match?.rim;
+    const a = side * 101, b = (side ^ 1) * 101;
+    let diff = !!(tile.fine || other?.fine);
+    const first = sign < 0 ? 0 : vertical ? 100 : 10100;
+    for (let i = 0; i <= 100; i++) {
+      rim[a+i] = Mr(pos[(first + i*(vertical ? 101 : 1))*3+1]*10);
+      if (prev && rim[a+i] !== prev[b+i]) diff = true;
+    }
+    // A rebuild must not draw a second copy over a neighbour's face.
+    if (prev && diff && !(match.owned & (1 << (side ^ 1)))) {
+      owned |= 1 << side;
+      // Always compare west to east or south to north, including
+      // when revisiting a previously evicted tile in the other order.
+      const x = tx + (side === 3 ? 1 : 0), z = tz + (side === 1 ? 1 : 0);
+      const here = { grid: rim.subarray(a, a+101), fine: tile.fine };
+      const there = { grid: prev.subarray(b, b+101), fine: other.fine };
+      (joins ||= []).push(side === 0 || side === 3
+        ? { x, z, vertical, from: here, to: there }
+        : { x, z, vertical, from: there, to: here });
+    }
+  }
+  terrainRims.set(tile, { rim, owned });
+  return joins;
+}
+export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null, cached, compact = false, grids) {
+  // Regional meshes read the unmodified DEM. A Han bank correction sets wf
+  // and can change both cover and height, so never borrow that surface here.
+  const source = tileSources.get(buf);
+  const reuse = source && source.spine === HAN_RIVER_SPINE && source === tileSources.get(cached) && (isSeoul || !cached.wf && !cached.fine);
+  const { tx, tz, cell, n, halo, fine, heights, cover: CV, wf } = reuse ? cached : isSeoul ? decodeTerrainTile(buf, 1, dryHanBank) : decodeTerrainTile(buf, 1);
   // Lake beds and shores are adjusted for rendering only. Keep collision heights intact.
-  const H = reuse ? heights.slice() : heights;
+  const H = reuse && isSeoul ? heights.slice() : heights;
   const stp = Mr(TERRAIN_TILE_SIZE / cell), bX = tx * TERRAIN_TILE_SIZE, bZ = tz * TERRAIN_TILE_SIZE, v3 = (stp + 1) ** 2 * 3;
   const lyg = isSeoul ? new Float32Array(n * n).fill(-1e9) : null;
   const lk = isSeoul ? extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY, lyg) : null;
@@ -770,7 +802,11 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
   }
   const cx = (x0 + x1) * .5, cy = (y0 + y1) * .5, cz = (z0 + z1) * .5; let r2 = 0;
   for (k = 0; k < pos.length; k += 3) r2 = Mx(r2, (pos[k] - cx) ** 2 + (pos[k + 1] - cy) ** 2 + (pos[k + 2] - cz) ** 2);
-  return { tx, tz, empty: false, pos, norm, col, idx, bs: [cx, cy, cz, r2 ** .5], lake };
+  const mesh = { tx, tz, empty: false, pos, norm, col, idx, bs: [cx, cy, cz, r2 ** .5], lake };
+  const rims = isSeoul && reuse && grids && stp === 100 && sharedRims(cached, pos, grids);
+  if (!fine && !rims) return mesh;
+  if (!fine) await prepareSurvey();
+  return refineMeter(mesh, fine, bX, bZ, stp, compact && 'packed', rims);
 }
 
 function recipeTex(k) {
@@ -907,7 +943,7 @@ for (const key of ['tScanTint', 'tScanRelief', 'uScans'])
   facade[key] = { get value() { return cityLight[key] ?? street[key].value; } };
 windowRates.value = WINDOW_LIGHT_RATES.noon;
 // The map of the open sea, filled by public/nature/sea.js near a coast. Off (uSea[3] is 0) the water is drawn as before.
-const sea = globalThis.__koopSea ||= { tSea: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uSea: { value: new Float32Array(20) } };
+const sea = globalThis.__koopSea ||= { tSea: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uSea: { value: new Float32Array(24) } };
 // The year of the rice paddies outside Seoul, filled by public/countryside/paddy. All zero: farmland is drawn as before.
 const paddy = globalThis.__koopPaddy ||= { uPad: { value: new Float32Array(8) }, uPadMap: { value: new Uint32Array(72) }, uPadLook: { value: new Uint32Array(56) } };
 const _px = { ...street, ...sea, ...paddy, tLots: { value: lotGrid }, tWall: { value: wallMap }, tSeoulNight, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: eveningFill, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: windowRates, uWet: carWet, uSnow: SNOW_U, uSnowAge: { value: 0 }, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
@@ -954,9 +990,13 @@ const t45Uv = sh => { sh.vertexShader = pFrag(sh.vertexShader, SH?.misc?.t45v); 
 // v*L: world position minus the uR01O anchor, built from the model matrix translation so fine detail keeps float precision far from Seoul
 const wvV = (s, p, h = SH.misc.gl[6]) => pFrag(s, [['common', `varying vec3 v${p}W,v${p}N,v${p}L;${SH.misc.r03u}`], [h, `v${p}W=(modelMatrix*vec4(transformed,1.)).xyz;v${p}N=normalize(mat3(modelMatrix)*objectNormal);v${p}L=mat3(modelMatrix)*transformed+(modelMatrix[3].xyz-uR01O);`]]);
 const hookM = (m, k, fn) => { m.onBeforeCompile = fn; m.customProgramCacheKey = () => k; return m; };
+// Static shell pages and the terrain overview already use world coordinates. Avoid fetching
+// a zero draw ID and four identity-matrix columns per vertex. Coloured archetypes still move.
+const worldVertices = s => pFrag(s, [['common', '#ifndef USE_BATCHING_COLOR\n#undef USE_BATCHING\n#endif']]);
 const pTerr = (sh, c = '', col = '', rgh = '', nrm = '') => {
   const T = SH?.terrain || ['', '', '', ''], gl = SH.misc.gl; Object.assign(sh.uniforms ||= {}, _px, SG_U);
   sh.vertexShader = wvV(T[5] ? pFrag(sh.vertexShader, [['begin_vertex', T[5]]]) : sh.vertexShader, 'Tr');
+  if (globalThis.__koopLite?.plain) sh.vertexShader = worldVertices(sh.vertexShader);
   sh.fragmentShader = pFrag(sh.fragmentShader, [['common', T[0] + c], [gl[7], T[1] + col], [gl[8], T[2] + rgh], [gl[9], T[3] + nrm], [gl[10], gl[1]], ['lights_fragment_end', T[6] || ''], ['opaque_fragment', T[4] || '']]);
 };
 // 땅의 철: 풀과 숲(초록이 도는 땅색)만 겨울엔 마른 잔디와 낙엽 숲의 누런 갈색으로, 단풍철엔 조금 누렇게. 소나무 숲이 섞여 있어 다 바꾸지 않는다(겨울 75%).
@@ -1288,6 +1328,16 @@ export class ChunkCollider {
     g.S = S; this._pg.delete(nk); this._g.set(nk, g); return true;
   }
   hasRoad(tx, tz) { return this._p.get(cKey(tx, tz)) || null; }
+  // The paint may belong to the tile across the kerb. Use the same
+  // retained crossing list as pedestrians, without building road cells.
+  inCrossingMouth(x, z, contains = crossings?.inMouth) {
+    if (!contains) return false;
+    const x1 = Mf((x + 25) / CHUNK_SIZE), z1 = Mf((z + 25) / CHUNK_SIZE);
+    for (let i = Mf((x - 25) / CHUNK_SIZE); i <= x1; i++)
+      for (let j = Mf((z - 25) / CHUNK_SIZE); j <= z1; j++)
+        if (contains(this.hasRoad(i, j)?.bars, x, z)) return true;
+    return false;
+  }
   // 반경 r 안의 도로 충돌 격자가 다 만들어졌는지. 아니면 그 청크를 warm 줄 맨 앞으로 당긴다(물으면 한 번에 만들어 수십 ms 걸리므로 급하지 않은 쪽은 기다린다)
   roadReady(x, z, r = ROAD_REACH) {
     let ok = true;
@@ -1505,6 +1555,7 @@ export class ChunkCollider {
     return walk < road + .05;
   }
   // solids: boats and other moving things (public/traffic-ext/moving-solids.js), set once they are loaded
+  onCgcLane(x, z, pad) { return onCgcLane(x, z, pad); } // for the street furniture outside the bundle
   surfaceAt(x, z, refY = Infinity, step = 1.6) { return Mx(pickY(cgcUnder(x, z, refY) ?? heightAt(x, z), this.roadAt(x, z, refY + step, refY), refY), this.solids?.top(x, z, refY + step) ?? -Infinity); }
   roadCeilAt(x, z, y0, y1) {
     let best = Mn(bridgeCeilAt(x, z, y0, y1, true), this.solids?.ceil(x, z, y0, y1) ?? Infinity), gh = NaN;
@@ -1674,11 +1725,14 @@ export class ChunkCollider {
   nearbyProps(p) { return this._bc(this.propObstacles || NOB,p,1); }
   // 땅 높이 막힘 검사(소품 자리 고르기): push(p, r)가 무언가를 밀었을지만 답한다. 첫 겹침에서 바로 끝내고 p를 옮기지 않는다
   // (push는 첫 바퀴에서 겹침이 없으면 끝나고, 있으면 그 자리에서 hit이 정해지므로 답이 같다. 버스 정류장,가로등 배치 시간의 대부분이었다)
-  hits(p, r, props = this.propObstacles) {
+  // A staged replacement can still have its previous solids in extra.
+  // Ignore only those exact objects, never buildings or street fixtures.
+  hits(p, r, props = this.propObstacles, ignoreExtra = null) {
     const lists = this._buildingLists(Mf(p.x / CHUNK_SIZE), Mf(p.z / CHUNK_SIZE)), k0 = props ? 2 : 1;
     let hit = false;
     out: for (let li = 0; li < lists.length + k0; li++) for (const b0 of this._bc(this._contactList(li, props, lists), p, r)) {
       if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r || !li && b0.low != null || b0.ledge || b0.bx !== undefined && (li >= k0 || (b0.rt ?? b0.top - 3) > -Infinity)) continue;
+      if (!li && ignoreExtra?.has(b0)) continue;
       for (const b of quadsOf(b0)) {
         const P = b.pts, n = P.length / 2;
         if (pointInPoly(p.x, p.z, P)) { hit = true; break out; }
@@ -1955,7 +2009,7 @@ export function jobStages(inFl, tInFl, now = () => performance.now()) {
   };
 }
 
-export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null, msaa = false) {
+export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null, msaa = false, multi = false) {
   const UI = SH.ui, SS = UI.stS, NM = SS.nm;
   const root = Object.assign(new THREE.Group(), { name: NM[1] }), tGrp = Object.assign(new THREE.Group(), { name: NM[2] });
   scene.add(root, tGrp);
@@ -1999,9 +2053,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   for (const [mk, ck, ui, vp, vh, fk, t4] of UI.hk) hookM(mats[mk], ck, (s, renderer) => {
     Object.assign(s.uniforms, uS[ui], _px, mk === 'wall' ? wallLight : mk === 'road' ? null : glazing);
     s.vertexShader = vp === 'r01v' ? pFrag(s.vertexShader, SH?.misc?.r01v) : wvV(s.vertexShader, vp, vh || undefined);
-    // Static shells already carry world coordinates. Only the coloured
-    // archetype batches in arch-instancing need per-draw transforms.
-    if (mk === 'wall') s.vertexShader = pFrag(s.vertexShader, [['common', '#ifndef USE_BATCHING_COLOR\n#undef USE_BATCHING\n#endif']]);
+    if (mk === 'wall' || globalThis.__koopLite?.plain) s.vertexShader = worldVertices(s.vertexShader);
     if (vh === 'rd') s.vertexShader = pFrag(s.vertexShader, [['common', SH.misc.gl[4]], ['worldpos_vertex', SH.misc.gl[5]]]);
     s.fragmentShader = pFrag(s.fragmentShader, SH?.[fk]); if (t4) t45Uv(s);
     if (mk === 'road') {
@@ -2119,7 +2171,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // Two city builders on phones for the first tiles, then builder-rest.js decides. Four finished no sooner and took 300 MB more while loading.
   const poolSize = SMALL || globalThis.__koopLean ? 2 : Mx(2, Mn(4, navigator.hardwareConcurrency || 2)), workers = [], pendingJobs = new Map(); let nextJobId = 1;
 
-  const initDataP = early?.data || loadWorkerData(assetUrl);
+  const initSource = early?.data || loadWorkerData(assetUrl);
 
   let init; // what every builder is told first
   const builder = () => {
@@ -2156,11 +2208,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const O = SEOUL_ORIGIN, toX = lo => (lo - O.lon) * O.kx, toZ = la => (O.lat - la) * O.kz;
   const lmEx = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zPolys = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
-  initDataP.then(data => {
+  // shopsAt only needs a readiness signal. Do not pin the source rows in
+  // its closure after the packed restart message and main map are ready.
+  const initDataP = initSource.then(data => {
     const { signFaces: faces, treeClear, community, commSigns } = data;
     signFaces = faces;
     communityData = community; if (commSigns) commSignsMap = commSigns;
-    treeClearC = (treeClear || []).map(([x, z, r2]) => [x, z, Msq(r2)]); bvCmt = -1;
+    treeClearC = (treeClear || []).map(([x, z, r2, run]) => [x, z, Msq(r2), run]); bvCmt = -1;
     init = chunkInit(manifest,document.baseURI,overviewBuf ? OV : null,hanB,data);
     init.ready = shell?.ready; // builders finish tiles for the shared buffers (public/lib/tile-ready.js)
     workers.forEach(sl => sl.w.postMessage(init));
@@ -2198,8 +2252,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   _px.uShopEdge = { value: spill.value };
   scene.onBeforeRender = function (renderer, target, camera, ...args) {
     const result = before?.call(this, renderer, target, camera, ...args);
-    if (camera?.matrixWorld?.elements)
+    if (camera?.matrixWorld?.elements) {
+      // A tile with no uploads left can change after the simulation packed
+      // the trees. Staged uploads already repacked them in presentTiles.
+      if (treeDirty) packTrees(camera);
       spill.update(camera, _px.uNight.value, _px.uWindowRates.value[3], shEn ? SHOP_EDGES : 4);
+    }
     return result;
   };
   const ROAD_PACK = [...TILE, 'packed'];
@@ -2294,12 +2352,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // [BLDG-B] bvReal starts as (and falls back to) an all-estimated Seoul grid, so a failed Seoul street tree grid load never drops the 25 building
   // rule for regional chunks (realTrees used to be null then, and every arterial, rural ones included, got estimated trees; reviewer 1211 nit)
   const BV_EST = { at: () => -1 };
-  let bvX = 1e9, bvZ = 1e9, bvCmt = -1, bvAv = [], bvList = [], bvH = null, bvFn = null, bvReal = BV_EST;
-  let bvJob = null, grates;
+  let bvX = 1e9, bvZ = 1e9, bvCmt = -1, bvAv = [], bvList = [], bvH = null, bvFn = null, bvMore = null, bvLite = [], bvReal = BV_EST;
+  // Road queries can advance before a tile reaches the GPU. Plant against
+  // the same generation as the picture, including during a replacement.
+  const BV_RADIUS = 360, BV_PAD = 60, BV_EXTENT = CHUNK_SIZE * .5 + BV_RADIUS + BV_PAD;
+  let bvJob = null, grates, streetRevision = 0;
   // 가로수 배치는 생성기로 프레임마다 3 ms까지만 돌린다 (빠른 비행 중 한 번에 20 ms 걸렸다). 다 끝나면 한꺼번에 바꿔 끼우고, 그 전엔 이전 가로수를 그대로 둔다
   const syncBv = (px, pz) => {
     if (!shell || !bvFn || !treeClearC.length) return;
-    const cmt = totCmt + loaded.size * 100003;
+    const cmt = streetRevision;
     if (globalThis.__koopRush ? Mh(px - bvX, pz - bvZ) >= 180 : cmt !== bvCmt || Mh(px - bvX, pz - bvZ) >= 60) startBv(px, pz, cmt);
     if (!bvJob) return farBvStep(px, pz);
     const t0 = performance.now(); let r;
@@ -2307,10 +2368,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const { px: jx, pz: jz } = bvJob; bvJob = null; applyBv(r.value, jx, jz);
   };
   const bvArgs = (px, pz, R) => {
-    const roads = [...roadWaysAround(px, pz, R + 60)], blds = [];
-    const [x0, z0] = chunkCoords(px - R - 60, pz - R - 60), [x1, z1] = chunkCoords(px + R + 60, pz + R + 60);
+    const roads = [], blds = [];
+    const range = R + BV_PAD;
+    const [x0, z0] = chunkCoords(px - range, pz - range), [x1, z1] = chunkCoords(px + range, pz + range);
     for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) {
-      const a = collider.byChunk?.get(chunkKey(tx, tz)); if (a) blds.push(...a);
+      const k = chunkKey(tx, tz), e = loaded.get(k), shown = e?.waiting ? e.back : e;
+      if (shown?.lod === 'near' && shown.rs) roads.push(...shown.rs);
+      const a = collider.byChunk?.get(k); if (a) blds.push(...a);
     }
     return roads.length ? {
       roads, blds, cx: px, cz: pz, R, heightAt, coverAt,
@@ -2321,23 +2385,40 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       realTrees: { at: (x, z) => { const c = chunkCoords(x, z); return cKeys.has(cKey(...c)) ? bvReal.at(x, z) : collider.byChunk?.get(chunkKey(...c))?.length > 25 ? -1 : 0; } },
     } : null;
   };
-  const bvSteps = args => bvFn.steps ? bvFn.steps(args) : (function* () { return bvFn(args); })();
+  // bvMore: rows the rule for main streets does not know (public/props-ext/stream-trees.js)
+  const bvSteps = function* (args) { const l = bvFn.steps ? yield* bvFn.steps(args) : bvFn(args); return bvMore ? bvMore(args, l) : l; };
   const startBv = (px, pz, cmt) => {
     bvX = px; bvZ = pz; bvCmt = cmt;
-    const args = bvArgs(px, pz, 360);
+    const args = bvArgs(px, pz, BV_RADIUS);
     if (args) bvJob = { px, pz, g: bvSteps(args) };
     else { bvJob = null; applyBv([], px, pz); }
   };
   // Street trees beyond the 360 m around the player: the same rule once per near tile, drawn as the light mid-distance trees.
   // Only while nothing nearer waits. farBv: tile key -> { e: the tile it was made for, list, hs: its handles in the far pools }
   const farBv = new Map();
+  // The previous ring stays visible while the next local job yields.
+  // Signal updates during that job must use the ring on screen.
+  let ringX, ringZ, ringMarked;
   let farJob = null, farAt = 0, farCmt = -1;
   const farDrop = v => { v.hs.forEach(detachTrees); v.hs = []; };
+  // The scene can change while the far placement pass sleeps for an entire
+  // flight. Retire with the visible tile, after its replacement uploads.
+  const farSwap = (e, on) => {
+    const k = e.key, v = farBv.get(k);
+    // Only a street inside the placement query can change the local rows.
+    if (Math.abs(cMid(e.tx) - bvX) <= BV_EXTENT && Math.abs(cMid(e.tz) - bvZ) <= BV_EXTENT) streetRevision++;
+    if (farJob?.k === k) farJob = null;
+    if (on && e.lod === 'near' && e.rs?.length) {
+      // Keep the rows until their replacements arrive, never the old mesh.
+      if (v) v.e = null;
+      farAt = 0;
+    } else if (v) { farDrop(v); farBv.delete(k); }
+  };
   const farShow = v => {
     farDrop(v);
     const A = {};
     for (const t of v.list) {
-      if ((t.x - bvX) ** 2 + (t.z - bvZ) ** 2 <= 360 ** 2) continue;
+      if ((t.x - ringX) ** 2 + (t.z - ringZ) ** 2 <= BV_RADIUS ** 2) continue;
       const a = A[['farG', 'farZ', 'farC'][t.k] || 'farZ'] ||= [];
       a.push(...bvMatrix(t));
     }
@@ -2356,10 +2437,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     if (farCmt === bvCmt && t0 < farAt || lSpd > 28) return;
     farAt = t0 + 4000; farCmt = bvCmt;
-    for (const [k, v] of farBv) if (loaded.get(k)?.lod !== 'near') { farDrop(v); farBv.delete(k); }
     let best = null, bd = 1e9;
     for (const [k, e] of loaded) {
-      if (e.lod !== 'near' || !e.rs?.length || farBv.get(k)?.e === e) continue;
+      if (e.lod !== 'near' || e.waiting || !e.rs?.length || farBv.get(k)?.e === e) continue;
       const d = Mh(cMid(e.tx) - px, cMid(e.tz) - pz);
       if (d < bd) { bd = d; best = [k, e]; }
     }
@@ -2390,68 +2470,86 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       }
     return near.length?near:undefined;
   }
+  const streetTreeX = t => t.k === 1 && (t.e || !bvReal.species) ? t.x : markCherry(t.x, t.k === 4);
   const settleBv = (list, px, pz, R) => {
     const mouths=entrancesNear(px,pz,R);
     if(mouths) list=list.filter(t=>!blocksEntrance(t.x,t.z,mouths));
     // No trunk in front of a crossing: the grid of the street trees knows where a row runs, not where it is broken for the walkers.
-    list=list.filter(t=>{
-      const [x0,z0]=chunkCoords(t.x-25,t.z-25), [x1,z1]=chunkCoords(t.x+25,t.z+25);
-      for(let tx=x0;tx<=x1;tx++) for(let tz=z0;tz<=z1;tz++) if(crossings?.inMouth(collider.hasRoad(tx,tz)?.bars,t.x,t.z)) return false;
-      return true;
-    });
-    list=list.filter(t=>!inCgcBand(t.x,t.z,.9)); // never in the Cheonggyecheon channel or its walls
-    if (rail) list=list.filter(t=>!rail.tree(t.x,t.z,t.y,t.h));
+    list=list.filter(t=>!collider.inCrossingMouth(t.x,t.z));
+    list=list.filter(t=>!onCgcLane(t.x,t.z,.9)); // never in the Cheonggyecheon channel, its walls or the cycle tracks beside it
+    if (rail) list = rail.trimStreet(list, streetTreeX);
     // A trunk never stands inside a baked solid prop (a planter, cabinet or bench drawn through it); low ones such as tree grates are fine.
     if (collider.propObstacles) list=list.filter(t=>!collider.nearbyProps({x:t.x,z:t.z}).some(b=>b.top>t.y+.2&&t.x>b.x0-.25&&t.x<b.x1+.25&&t.z>b.z0-.25&&t.z<b.z1+.25));
     return krMod?.north?.filterProps?.(list) || list;
   };
   const bvMatrix = t => {
     const w = t.h * [.92, .84, 1, 1, .85][t.k] * (t.w || 1), c = Mco(t.rot) * w, sn = Ms(t.rot) * w;
-    return [c, 0, -sn, 0, 0, t.h, 0, 0, sn, 0, c, 0, t.k === 1 && (t.e || !bvReal.species) ? t.x : markCherry(t.x, t.k === 4), t.y, t.z, 1];
+    return [c, 0, -sn, 0, 0, t.h, 0, 0, sn, 0, c, 0, streetTreeX(t), t.y, t.z, 1];
   };
   let bvRaw = null, bvSig = [], bvSigKey = '';
   const applyBv = (list, px, pz) => {
     bvRaw = [list, px, pz];
-    bvList = settleBv(clearOfSignals(list, bvSig), px, pz, 360);
+    bvList = settleBv(clearOfSignals(list, bvSig), px, pz, BV_RADIUS);
     if (bvList.length || grates) (grates ||= boulevardGrates(root, collider, heightAt, mats.road.emissive))(bvList, px, pz);
     const A = [[], [], [], [], []];
-    for (const t of bvList) A[t.k].push(...bvMatrix(t));
-    for (const v of farBv.values()) farShow(v);
+    const L = {}; // t.lite: rows drawn as mid-distance trees (9 triangles) however near; t.lite(near) gives the smaller ones that fill the crown
+    for (const t of bvList) if (t.lite) for (const q of t.lite(Mh(t.x - px, t.z - pz) < 110)) (L[t.k ? 'farZ' : 'farG'] ||= []).push(...(q.m ? [...q.m.slice(0, 12), markCherry(q.m[12], t.k === 4), ...q.m.slice(13)] : bvMatrix(q))); else A[t.k].push(...bvMatrix(t));
+    bvLite.forEach(detachTrees); bvLite = Object.keys(L).map(sl => { const h = { p: getTPool(sl, mats.farLeaf), a: new Float32Array(L[sl]), b: [0, 0, 0, 1e9], on: false }; attachTrees(h); return h; });
+    // New and replaced rows call farShow individually. Existing ones
+    // only need another cut when the boundary or species marking moves.
+    if (px !== ringX || pz !== ringZ || ringMarked !== !!bvReal.species) {
+      ringX = px; ringZ = pz; ringMarked = !!bvReal.species;
+      for (const v of farBv.values()) farShow(v);
+    }
     const b = [px, heightAt(px, pz), pz, 390];
     if (!bvH) {
       bvH = [['ginkC', mats.tree1, 0], ['ginkT', mats.trunk, 0], ['zelkC', mats.tree1, 1], ['zelkT', mats.trunk, 1], ['pineC', mats.tree0, 2], ['pineT', mats.trunk, 2], ['planC', mats.tree1, 3], ['planT', mats.trunk, 3], ['chryC', mats.tree1, 4], ['chryT', mats.trunk, 4]].map(([sl, m, k]) => ({ sl, m, b, on: true, k }));
     }
+    // The crown and trunk use the same positions, also during rail clearance.
+    for (let k = 0; k < A.length; k++) A[k] = new Float32Array(A[k]);
     for (const h of bvH) {
-      h.a = new Float32Array(A[h.k]); h.b = b;
+      h.a = A[h.k]; h.b = b;
       if (!h.p && h.a.length) { h.p = getTPool(h.sl, h.m); attachTrees(h); }
       if (h.p) h.p.d = 1;
     }
   };
+  let treeFocus, treeDirty = false;
   const treeFill = treePacker(tPools, () => lodCfg === UI.lods.low ? .5 : 1, () => globalThis.__game?.mobile?.enabled);
+  function packTrees(camera) {
+    treeFill(camera, shEn, treeFocus);
+    treeDirty = false;
+  }
 
   const bare = () => SMALL && lodCfg === UI.lods.low && !/[?&]relief=[1-9]/.test(QS);
   function* assemble(built, skipDet, sliced) {
-    const g = new THREE.Group(), near = built.lod === 'near', sh = shEn;
+    const g = new THREE.Group(), near = built.lod === 'near';
     built.parts = near && !ARCH_ON && !bare(); // decided once: the preset may change before the tile is in
-    function* add(k, mat, cs, rs) {
+    // Low turns off the shadow pass on the renderer. Keep the surface
+    // roles on resident meshes and ranges so a later quality change
+    // lights the whole street without having to rebuild its buffers.
+    function* add(k, mat, cs) {
       if (!built[k]) return null;
       if (shell) {
-        const ro = k === 'shop' || k === 'road', px = ro ? new THREE.Mesh(makeGeo(built[k]), mat) : new THREE.Object3D();
-        px.visible = false; g.add(px);
-        // Arrays that nobody reads later. The collider and the walkers keep reading roads, signs read shop fronts, and near walls and
-        // glass are read once more for the parts on their facades.
-        // A phone on the low preset draws no such parts (partsOff in props-ext/box-set.js), and only the collider reads a road: its colours only through keepCrossings.
+        // Only roads and shop fronts have CPU geometry clients. A pooled
+        // facade needs a visibility flag, not a node in every scene traversal.
+        const ro = k === 'shop' || k === 'road', flag = { visible: false, userData: {} };
+        // Near facades share these arrays with their detail pass. Ground
+        // queries and pedestrians still need roads after the upload.
         const spare = k === 'road' ? ['col'] : ro || built.parts ? null : TILE;
-        if (k === 'road' && crossings) yield* crossings.keepCrossings(built.road);
-        const h = yield* shell.prepare(k === 'det' ? 'wall' : k, mat, !!rs, cs, built[k], px, sliced, spare, !ro && !spare);
-        if (h) { // 그리기는 풀이 맡고 프록시는 CPU 조회용(도로: 위치+인덱스 groundIndex, 상가 띠: 위치,법선,색 facesFromShop,간판)만, 나머지 속성 사본은 버린다
-          if (ro) for (const a in px.geometry.attributes) if (a !== 'position' && (k === 'road' || a !== 'normal' && a !== 'color' && a !== 'uv')) px.geometry.deleteAttribute(a);
-          return px.layers.mask = 0, (g.userData.shell ||= []).push(h), px;
+        if (k === 'road' && !built.road.bars && crossings) yield* crossings.keepCrossings(built.road);
+        const h = yield* shell.prepare(k === 'det' ? 'wall' : k, mat, true, cs, built[k], flag, sliced, spare, !ro && !spare);
+        if (h) {
+          (g.userData.shell ||= []).push(h);
+          if (!ro) return flag;
+          // Safe to cancel here. The hidden range belongs to the group.
+          if (sliced) yield;
+          const { pos, idx, bs, norm, uv, col } = built[k];
+          const px = new THREE.Mesh(makeGeo(k === 'road' ? { pos, idx, bs } : { pos, idx, bs, norm, uv, col }), mat);
+          px.layers.mask = 0; px.visible = false; g.add(px);
+          return h.vis = px;
         }
-        if (ro) { px.visible = true; px.castShadow = !!cs; px.receiveShadow = !!rs; return px; }
-        g.remove(px);
       }
-      const m = new THREE.Mesh(makeGeo(built[k]), mat); m.castShadow = !!cs; m.receiveShadow = !!rs; g.add(m); return m;
+      const m = new THREE.Mesh(makeGeo(built[k]), mat); m.castShadow = cs; m.receiveShadow = true; g.add(m); return m;
     }
     let complete = false;
     try {
@@ -2460,14 +2558,14 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         if (sliced && built.facadeGrid) yield;
       }
       // Distant tiles take part too, or the shade of the streets would stop at a tile edge.
-      yield* add('wall', mats.wall, sh, sh);
+      yield* add('wall', mats.wall, true);
       if (sliced && built.wall) yield;
-      if (!skipDet && built.det) { g.userData.det = yield* add('det', mats.wall, sh, sh); if (sliced) yield; }
-      yield* add('glass', mats.glass, sh, sh);
+      if (!skipDet && built.det) { g.userData.det = yield* add('det', mats.wall, true); if (sliced) yield; }
+      yield* add('glass', mats.glass, true);
       if (sliced && built.glass) yield;
-      const sp = yield* add('shop', mats.shop, 0, sh); if (sp) g.userData.shopGeo = sp.geometry;
+      const sp = yield* add('shop', mats.shop, false); if (sp) g.userData.shopGeo = sp.geometry;
       if (sliced && sp) yield;
-      yield* add('road', mats.road, 0, sh);
+      yield* add('road', mats.road, false);
       if (sliced && built.road) yield;
       if (sliced && near && built.roadSegs?.length) {
         built.roadCells=yield* roadCells(built.tx,built.tz,built.roadSegs,true);
@@ -2478,26 +2576,31 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         yield;
       }
       if (built.trees0Mats || built.trees1Mats) {
-        const b=built.treeBs;
-        clearChunkTrees(krMod,built,getCachedT,readH,coverAt,b && entrancesNear(b[0],b[2],b[3]));
+        yield* clearChunkTrees(krMod, built, getCachedT, readH, coverAt, entrancesNear, sliced);
         if (near) for (const k of ['trees0Mats', 'trees1Mats']) { const fit = fitTreesToWalls(built[k], built.coll); let s; while (!(s = fit.next()).done) if (sliced) yield; built[k] = s.value; }
         const tk = chunkSpecies(built.tx, built.tz, built.trees1Mats, !near).slice(0, 4);
         // A ginkgo must not carry the mark of a cherry: it would blossom in April and turn orange in autumn.
         if (near && tk === 'gink' && built.trees1Mats) for (let a = built.trees1Mats, i = 12; i < a.length; i += 16) a[i] = markCherry(a[i], false);
+        // Trim once per species. The near crown, trunk and distant mesh
+        // must use the same row numbers when a railway arrives later.
+        let pines = built.trees0Mats, leaves = built.trees1Mats;
+        if (rail && pines) pines = rail.trim(pines);
+        if (rail && leaves) leaves = rail.trim(leaves);
         let lodOf;
-        for (let [sl, m, arr, rs] of [['pineC', mats.tree0, built.trees0Mats, sh], ['pineT', mats.trunk, built.trees0Mats, false], [tk + 'C', mats.tree1, built.trees1Mats, sh], [tk + 'T', mats.trunk, built.trees1Mats, false]]) {
+        for (let [sl, m, arr, rs] of [['pineC', mats.tree0, pines, true], ['pineT', mats.trunk, pines, false], [tk + 'C', mats.tree1, leaves, true], [tk + 'T', mats.trunk, leaves, false]]) {
           if (!near) {
             if (sl.endsWith('T')) continue;
             if (sl === 'pineC') { sl = 'farC'; m = mats.far; }
             else { sl = tk === 'gink' ? 'farG' : 'farZ'; m = mats.farLeaf; }
           }
-          if (rail && arr) arr=rail.trim(arr);
           if (!arr?.length) continue;
           if (shell) {
             const crown = near && sl.endsWith('C'), pine = sl === 'pineC', lod = near && (crown ? lodOf = { pine, reach: built.treeReach } : lodOf);
             const put = (sl, m) => {
               const p = getTPool(sl, m), h = { p, a: arr, b: built.treeBs || [0, 0, 0, 1e9], on: false, lod };
-              attachTrees(h); (g.userData.shell ||= []).push(h);
+              // Even the last slice can miss this frame. The owner attaches
+              // these handles when it publishes the group.
+              (g.userData.shell ||= []).push(h);
             };
             put(sl, m);
             // The same trees away from the camera (tree-shadows.js)
@@ -2516,15 +2619,29 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
   }
 
+  function forgetGrid(k, file) {
+    const d = tDataC.get(k);
+    if (!d) return;
+    // A quick return can reuse this grid until the browser collects it.
+    if (file && typeof WeakRef === 'function') {
+      const source = tileSources.get(file);
+      if (source && source === tileSources.get(d)) source.grid = new WeakRef(d);
+    }
+    tDataC.delete(k);
+    if (tDataN.get(d._nk) === d) tDataN.delete(d._nk);
+    if (lTile === d) { lTx = lTz = 1e9; lTile = null; }
+  }
   function cacheTD(k, buf, force = false) {
     let d = !force && lruG(tDataC, k);
     if (d) { if (d._nk !== undefined) tDataN.set(d._nk, d); return d; }
-    d = decodeSurfaceTile(buf); const nk = d._nk = tKey(d.tx, d.tz);
+    const source = !force && tileSources.get(buf);
+    d = (source && source.spine === HAN_RIVER_SPINE && source.grid?.deref()) || decodeSurfaceTile(buf);
+    const nk = d._nk = tKey(d.tx, d.tz);
     tDataC.set(k, d); tDataN.set(nk, d);
     if (lTx === d.tx && lTz === d.tz) lTile = d;
-    if (tDataC.size > MAX_TD) for (const [ck, v] of tDataC) {
+    if (tDataC.size > MAX_TD) for (const ck of tDataC.keys()) {
       if (tDataC.size <= MAX_TD) break;
-      if (!tLoaded.has(ck)) { tDataC.delete(ck); if (v?._nk !== undefined) tDataN.delete(v._nk); if (v === lTile) { lTx = lTz = 1e9; lTile = null; } }
+      if (!tLoaded.has(ck)) forgetGrid(ck);
     }
     return d;
   }
@@ -2579,6 +2696,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       try {
         let buf = isS ? await fetchBuf(tTpl.replace('{tx}', tx).replace('{tz}', tz), cx, cz, ab) : await withCtrl(cx, cz, ab, s => krMod.buildTerrain(tx, tz, s, fast));
         if (!buf) return null;
+        if (isS) await prepareSurvey(buf);
         await airData;
         if (fields) buf = fields.grade(buf,tx,tz,decodeTerrainTile,encodeTerrainTile);
         // [BLDG-C] a regional tile built while its DEM failed (korea-stream demMissed) stays 'fast', so the upgrade below builds it again
@@ -2605,15 +2723,17 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     tFetch.set(k, pr); return pr;
   }
 
-  // 첫 화면과 순간이동에서만 인접 구역의 원본 요청을 공유한다.
-  // 주행 중에는 거리 기준 취소가 가능해야 하므로 별도로 읽는다.
-  const initialReads = new Map(), partial = new WeakMap();
+  // Adjacent streets ask for the same files. A read in motion may
+  // be cancelled by distance, so a teleport must never wait on it.
+  const liveReads = new Map(), initialReads = new Map(), partial = new WeakMap();
   function fetchRaw(k, meta, ab = true) {
-    if (ab) return readRaw(k, meta, true);
-    let pending = initialReads.get(k);
+    const reads = ab ? liveReads : initialReads;
+    let pending = reads.get(k);
     if (!pending) {
-      pending = readRaw(k, meta, false).finally(() => initialReads.delete(k));
-      initialReads.set(k, pending);
+      pending = readRaw(k, meta, ab).finally(() => {
+        if (reads.get(k) === pending) reads.delete(k);
+      });
+      reads.set(k, pending);
     }
     return pending;
   }
@@ -2683,8 +2803,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const skipC = (cur, inf, lod, cx, cz) => (cur && !staleChunk(cur) && (cur.lod === lod || (cur.lod === 'near' && lod === 'mid' && isPin(cx, cz, lodCfg.evictR)))) || (inf && (inf.lod === lod || inf.imm || (inf.lod === 'near' && lod === 'mid')));
   const disp1 = d => { d.isObject3D && !d.isInstancedMesh ? disposeObject3D(d) : d.dispose(); P[7]++; };
   const defDisp = (t, imm) => { if (!t) return; if (imm) (typeof t.dispose === 'function' && !t.isObject3D ? t.dispose() : disposeObject3D(t)); else t.isObject3D ? collectDisp(t, pDisp) : pDisp.push(t); };
-  const visual = createTilePresentation(scene, shell, shellFree, defDisp, ({ group, tx, tz }, on) => {
-    if (group) hlod?.setChunkMasked(tx, tz, on);
+  const visual = createTilePresentation(scene, shell, shellFree, defDisp, (e, on) => {
+    const { group, tx, tz } = e;
+    if (group) { treeDirty = true; farSwap(e, on); hlod?.setChunkMasked(tx, tz, on); }
     else { setOvMask(tx, tz, on); krMod?.setTileMasked(tx, tz, on); }
   });
   const drainDisposals = () => { while (pDisp.length) disp1(pDisp.pop()); };
@@ -2700,7 +2821,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const [tx, tz] = k.split(',').map(v => v * 500), near = lmEx.filter(l => l && l.x > tx - 200 && l.x < tx + 700 && l.z > tz - 200 && l.z < tz + 700);
     for (let i = 0; i < models?.length; i += 3) if (Math.abs(models[i] - tx - 250) < 400 && Math.abs(models[i + 1] - tz - 250) < 400) near.push({ x: models[i], z: models[i + 1], r: models[i + 2] });
     return { plain: q => !near.some(l => inHeroLandmarkExclusion(l, (q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2)), shop, blds: b, pip: pointInPoly, signFaces: signFaces?.get(k),
-      signMountCm: manifest.signMountCm?.[k], maxSigns: shEn ? 1200 : 400, rooms(colors, open) {
+      signMountCm: manifest.signMountCm?.[k], maxSigns: shEn ? 1200 : 400, wide: manifest.chunks[k] ? null : [], rooms(colors, open) {
       shop.userData.open = open; // bays that never close, see putRoom in signs.js
       const range = g.userData.shell?.find(h => h.vis?.geometry === shop);
       if (range) return shell.recolor(range, colors);
@@ -2713,15 +2834,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   };
   const enqSign = (k, tx, tz, sg) => {
     if (!signWidthsReady || signQ.has(k)) return;
-    const e = loaded.get(k); if (!e || e.lod !== 'near' || e.signMesh || e.ps === null) return;
+    const e = loaded.get(k); if (!e || e.lod !== 'near' || !e.redo && (e.signMesh || e.ps === null)) return;
     const task = createSignChunkTask(sg, heightAt, sgI, sCtx(e.group, collider.byChunk.get(k), k));
-    if (!task) { e.ps = null; return; }
+    if (!task) { e.ps = null; e.redo = 0; return; }
     signQ.set(k, { k, tx, tz, task });
   };
   // 시작과 순간이동 때 한꺼번에 읽는 청크들은 같은 글자 아틀라스를 쓴다.
   // 글자를 모두 채운 뒤 한 번만 전송하고 밉맵을 만든다.
   let initialAtlas;
-  const attSign = (e, sm, batch = false) => { sgRev++; if (batch) initialAtlas = sm.material.map; else zeroHitch?.initTexture?.(sm.material?.map); e.group.add(sm); e.signMesh = sm; e.ps = null; };
+  const attSign = (e, sm, batch = false) => { sgRev++; if (e.signMesh) { e.signMesh.removeFromParent(); defDisp(e.signMesh); } e.redo = 0; if (multi) signView(sm, horizon); if (batch) initialAtlas = sm.material.map; else zeroHitch?.initTexture?.(sm.material?.map); e.group.add(sm); e.signMesh = sm; e.ps = null; };
   const reqDefSigns = (k, e) => {
     if (e.sf || !(e.m?.sFile || commSignsMap.has(k)) || (!e.m.kr && seoulShops.waiting(k))) return;
     e.sf = true;
@@ -2751,6 +2872,14 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (!e.prep) { e.deferDet = fast && lod === 'near' && !!b.det; e.prep = assemble(b, e.deferDet, deadline !== Infinity); }
     const step = resumeCommit(e, deadline);
     if (!step.done) return null;
+    // Flights can draw several uploads without a tick in between. Partition
+    // each species on the completed job, where late railway surveys can
+    // still invalidate all three handles sharing its rows (rail-reserve).
+    if (fast) for (const h of step.value.userData.shell || []) {
+      if (!h.p || (h.lod || h).cells) continue;
+      prepareStands(h);
+      if (performance.now() >= deadline) { e.ready = step; return null; }
+    }
     // Not before now: a finished tile may have waited a frame beside the one it replaces.
     for (const range of step.value.userData.shell || []) if (range.vis) range.vis.visible = true;
     cClr(k, tk); cancelSign(k);
@@ -2759,7 +2888,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (lod === 'near') {
       if ((m.sFile || commSignsMap.has(k)) && sg === null) ps = undefined;
       else if (sg?.length || group.userData.shopGeo) {
-        if (i && signWidthsReady) { signMesh = buildSignChunkMesh(sg, heightAt, sgI, sCtx(group, b.coll, k)); if (signMesh) { initialAtlas = signMesh.material.map; group.add(signMesh); } }
+        if (i && signWidthsReady) { signMesh = buildSignChunkMesh(sg, heightAt, sgI, sCtx(group, b.coll, k)); if (signMesh) { if (multi) signView(signMesh, horizon); initialAtlas = signMesh.material.map; group.add(signMesh); } }
         else ps = sg || [];
       }
     }
@@ -2814,6 +2943,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const groundChanged = e.ground?.changed;
     const fast = !tSet.has(k) && (groundChanged || tFast.has(k));
     tLoaded.set(k, { key: k, tx, tz, mesh, lakeMesh, fast, groundChanged, wu: 0 });
+    streetRevision++; // Elevation queries use the committed terrain straight away.
     visual.replace(tLoaded.get(k), prev, TERRAIN_TILE_SIZE);
     return true;
   }
@@ -2831,14 +2961,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (trace) performance.mark(trace + '/start');
     const start = trace && performance.now();
     for (const show of batch) show();
-    treeFill(camera, shEn);
+    // The tick already packed the trees. A terrain mask alone changes
+    // no stands. Street changes still reach this very draw.
+    if (treeDirty) packTrees(camera);
     if (trace) {
       const end = performance.now();
       performance.mark(trace + '/end');
       if (end - start > 1.8) performance.measure(trace, { start, end });
     }
   }
-  function flushCommits(budget = 1.8) {
+  function flushCommits(budget = 1.8, retiredAtStart = P[7]) {
     const fast = budget > 0 && isFast(), canS = (budget <= 0 || (lSpd <= 28 && lAlt <= 160)) && signQ.size > 0, canD = !fast && pDets > 0;
     if (!cmtQ.length && !canS && !canD && !pDisp.length) { P[0] = lCmt = 0; return 0; }
     // Match marks to the same invocation even when Chrome rounds their timestamps.
@@ -2867,7 +2999,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       // A flight can spend hundreds of frames alternating preparation slices
       // and commits. Retire one detached resource after a short slice too.
       if (fast) {
-        if (!preparing || performance.now() - t0 < budget * .35) disp1(pDisp.pop());
+        if (P[7] === retiredAtStart && (!preparing || performance.now() - t0 < budget * .35)) disp1(pDisp.pop());
       } else if (!preparing) {
         do disp1(pDisp.pop()); while (pDisp.length && performance.now() - t0 < budget * .35);
       }
@@ -2875,7 +3007,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const idleOk = budget <= 0 || (!cmt && !cmtQ.length && performance.now() - t0 < budget * .4);
     if (canD && idleOk) {
       for (const r of loaded.values()) if (r.pd) {
-        const m = new THREE.Mesh(makeGeo(r.pd), mats.wall); m.castShadow = m.receiveShadow = shEn;
+        const m = new THREE.Mesh(makeGeo(r.pd), mats.wall); m.castShadow = m.receiveShadow = true;
         r.group.add(m); r.group.userData.det = m; r.pd = null; pDets = Mx(0, pDets - 1); sa = true; if (budget > 0) break;
       }
     }
@@ -2885,7 +3017,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         let bk = null, bj = null, bd = Infinity;
         for (const [k, j] of signQ) { const d = hasP ? distL(cMid(j.tx), cMid(j.tz)) : 0; if (d < bd) { bd = d; bk = k; bj = j; } }
         if (!bj) break;
-        const e = loaded.get(bk); if (!e || e.lod !== 'near' || e.signMesh || (budget > 0 && hasP && bd > 660)) { cancelSign(bk); continue; }
+        const e = loaded.get(bk); if (!e || e.lod !== 'near' || e.signMesh && !e.redo || (budget > 0 && hasP && bd > 660)) { cancelSign(bk); continue; }
         sw = true;
         if (bj.pm) { const m = bj.pm; bj.pm = null; attSign(e, m); sa = true; cancelSign(bk); if (budget <= 0) continue; break; }
         if (budget <= 0) {
@@ -2906,7 +3038,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (cmt > 1 && fB > MAX_UP) P[8]++;
       cMsRing[P[9]++ & 1023] = el; P[5]++;
     }
-    if (cmt || sa) { if (zeroHitch && lCam) zeroHitch.cullChunkDetails(loaded, lCam, 520, fast); if (cmt) pumpQ(); }
+    if (cmt || sa) { if (zeroHitch && lCam) zeroHitch.cullChunkDetails(loaded, lCam, 520, fast, lPX, lPZ); if (cmt) pumpQ(); }
     return cmt;
   }
 
@@ -2924,7 +3056,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const dr = await fetchTRaw(tx, tz, !i); if (!dr) return tClr(k, tk);
     if (!i && !tCur(k, tk)) return;
     stages.dem(k, tk, 'mesh');
-    const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY, tDataC.get(k));
+    const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY, tDataC.get(k), SMALL && lodCfg === UI.lods.low, tDataC);
     if (!tSet.has(k)) await krMod?.dressTile?.(b, COVER_COL);
     if (!i && (!tCur(k, tk) || (hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500)))) return drop(b), tClr(k, tk);
     const p = { t: 1, k, tx, tz, b, i, tk, ground: pendingGround.get(dr), s: it.s ?? it.d ?? 0, y: upBytes(b) };
@@ -2967,19 +3099,19 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if(extra.length)tiles.push(...await Promise.all(extra.map(dem)));
     }
     at('patch');
-    // police, fire and hospital buildings are public ones, without shop fronts
-    const own = !m.kr && krMod ? await krMod.patchChunk(m.tx, m.tz, raw, partial) : raw.slice(0), cp = (!m.kr && await baseP || null)?.(m.tx, m.tz, own) || own, dc = dr ? dr.slice(0) : null, ex = tiles.filter(Boolean).map(x => x.slice(0)), xf = dc ? [cp, dc, ...ex] : [cp, ...ex];
-    if (am) xf.push(am.mask.buffer);
+    // Keep partial regional coverage attached to its own copy.
+    const patched = !m.kr && krMod ? await krMod.patchChunk(m.tx, m.tz, raw, partial) : null;
+    const fit = m.kr ? null : await baseP;
+    if (!i && !cCur(k, lod, tk)) return;
     at('neighbours');
     const neighbours = nbP ? (await nbP).filter(Boolean) : [];
-    const nb = neighbours.map(x => x.slice(0));
     at('crossings');
     const xa = nbP ? await seoulAt(m.tx, m.tz) : noXw;
     const regionalXw = m.kr && lod === 'near' && krMod?.crossings ? await krMod.crossings(m.tx, m.tz) : noXw;
     if (!xa) (readers ||= []).push(seoulAt);
     if (!regionalXw) (readers ||= []).push(krMod.crossings);
     if (krMod) {
-      const missing = partial.get(m.kr ? raw : own);
+      const missing = partial.get(m.kr ? raw : patched);
       if (missing) (readers ||= []).push(krMod.recovered.bind(null, missing));
       // Neighbour roads clip the pavement at the border. The worker
       // needs another pass when a missing road at that edge returns.
@@ -2994,9 +3126,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         (readers ||= []).push(krMod.recovered.bind(null, { key: gap.key, atlas: gap.atlas, roads: true }));
       }
     }
-    const xw = xa?.length || regionalXw?.length ? Float32Array.from([...(xa || []), ...(regionalXw || [])]) : null;
     if (!i && !cCur(k, lod, tk)) return;
-    xf.push(...nb);
     at('hd');
     const paint = await hd;
     if (!i && !cCur(k, lod, tk)) return;
@@ -3004,8 +3134,18 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     at('workers'); await workersReady; await it.walls;
     if (!i && !cCur(k, lod, tk)) return;
     at('worker');
+    if (!i && hasP && farUnp(cMid(m.tx), cMid(m.tz), lodCfg.evictR)) return cClr(k, tk);
+    // A flight can abandon the job during any of the awaits above. Copy
+    // only when we can transfer to a worker in the same turn. The cached
+    // terrain and the eight neighbour buffers are shared by other jobs.
+    const own = patched || raw.slice(0), cp = fit?.(m.tx, m.tz, own) || own;
+    const dc = dr ? dr.slice(0) : null, ex = tiles.filter(Boolean).map(x => x.slice(0));
+    const nb = neighbours.map(x => x.slice(0)), xf = dc ? [cp, dc, ...ex] : [cp, ...ex];
+    if (am) xf.push(am.mask.buffer);
+    xf.push(...nb);
+    const xw = xa?.length || regionalXw?.length ? Float32Array.from([...(xa || []), ...(regionalXw || [])]) : null;
     const b = await runW(chunkTask(manifest,krMod,m.tx,m.tz,{ key:k, lod, buffer:cp, demBuf:dc,
-      extraDemBufs:ex, arch:am?.mask, nbBufs:nb, xw, hd:paint, low:m.kr ? null : lowTiles([dr,...tiles], tSet) },m.kr ? raw : cp), xf);
+      extraDemBufs:ex, arch:am?.mask, nbBufs:nb, xw, hd:paint, low:lowTiles([dr,...tiles], tSet) },m.kr ? raw : cp), xf);
     if (am) b.arch = am.drop(b.archVeto, b.archRoof);
     if (!i && (!cCur(k, lod, tk) || (hasP && farUnp(cMid(m.tx), cMid(m.tz), lodCfg.evictR)))) { dropBuilt(b); return cClr(k, tk); }
     await it.land;
@@ -3065,16 +3205,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const e of tLoaded.values()) if (kp.terrainAt(e.tx, e.tz)) {
       visual.evict(e); tLoaded.delete(e.key);
     }
-    for (const m of [rawC, signC, inFl, initialReads, krMetas]) {
+    for (const m of [rawC, signC, inFl, liveReads, initialReads, krMetas]) {
       for (const k of m.keys()) if (matches(k, false)) m.delete(k);
     }
     for (const m of [tRawC, tFetch, tInFl, tFast]) {
       for (const k of m.keys()) if (matches(k, true)) m.delete(k);
     }
-    for (const [k, v] of tDataC) if (matches(k, true)) {
-      tDataC.delete(k); tDataN.delete(v._nk);
-      if (v === lTile) { lTx = lTz = 1e9; lTile = null; }
-    }
+    for (const k of tDataC.keys()) if (matches(k, true)) forgetGrid(k);
   }
 
   let winT = 0, lFrT = 0;
@@ -3093,7 +3230,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     syncBv(pos.x, pos.z);
     if (szA.length && Mh(pos.x - szX, pos.z - szZ) > 60) { szX = pos.x; szZ = pos.z; const u = _px.uSZ.value.fill(0); szA.map(z => [Mh(z[0] - szX, z[1] - szZ), z]).sort((a, b) => a[0] - b[0]).slice(0, 12).forEach(([, z], i) => { u.set(z, i * 8); u[i * 8 + 6] = yellowZone(z); }); }
     lotNext(); visual.prepare(.25);
-    if (lCam) lCam.updateMatrixWorld(), treeFill(lCam, shEn);
+    treeFocus = pos;
+    if (lCam) lCam.updateMatrixWorld(), packTrees(lCam);
     lPX = pos.x; lPZ = pos.z; hasP = true; lSpd = vel ? Mh(vel.x || 0, vel.y || 0, vel.z || 0) : 0; lAlt = pos.y - heightAt(pos.x, pos.z);
     // Over 320 km/h up in the air. Modules that dress the street (public/props-ext) rest until the flight slows down: what they
     // build is centimetres in size and left behind within a second.
@@ -3109,13 +3247,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     { const o = _px.uR01O.value; if (Mh(pos.x - o.x, pos.z - o.z) > 6e3) o.set(Mr(pos.x / 8192) * 8192, 0, Mr(pos.z / 8192) * 8192); }
     if (due && fast && !cmtNx) cmtNx = true;
     else {
+      // The extra slices catch up on preparation, not on disposal. A busy
+      // frame may still use any one short slice to retire an old resource.
+      const retired = P[7];
       cmtNx = false; flushCommits(1.8);
       // In a fast flight one call prepares for a tenth of its share only, so that showing a tile still fits. One call a frame left
       // the city behind (2 of 45 tiles around the player at 1000 km/h and 13 fps): two calls for each 60th of a second that has
       // passed keep the pace the same on every machine, and all of them together stay under 2 ms of preparing.
-      for (let n = fast ? Mn(9, ((now - lFrT) / 17 | 0) * 2 + 1) : 0; n > 0 && cmtQ.length && performance.now() - now < 2; n--) flushCommits(1.8);
+      for (let n = fast ? Mn(9, ((now - lFrT) / 17 | 0) * 2 + 1) : 0; n > 0 && cmtQ.length && performance.now() - now < 2; n--) flushCommits(1.8, retired);
       // Slower, a frame has one share for each 60th of a second it took, four at most. Else a phone at 30 fps fills the street in half as fast.
-      if (!fast) for (let n = Mn(4, (now - lFrT) / 17 + .5 | 0); n > 1 && cmtQ.length && performance.now() - now < 1.8 * n; n--) flushCommits(1.8);
+      if (!fast) for (let n = Mn(4, (now - lFrT) / 17 + .5 | 0); n > 1 && cmtQ.length && performance.now() - now < 1.8 * n; n--) flushCommits(1.8, retired);
       lFrT = now;
       if (due && fast) return;
     }
@@ -3123,7 +3264,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     krMod?.scenery(pos, loaded, collider, treeSeason, seasonTint, THREE, lodCfg === UI.lods.low);
     lUpT = now; const wu = ++upSer;
     if (fwdCam?.isCamera) { fwdCam.getWorldDirection(_cDir); fwd = _cDir; }
-    if (zeroHitch && lCam) { zeroHitch.updateFrustum(lCam); zeroHitch.cullChunkDetails(loaded, lCam, 520, isFast()); }
+    if (zeroHitch && lCam) { zeroHitch.updateFrustum(lCam); zeroHitch.cullChunkDetails(loaded, lCam, 520, isFast(), lPX, lPZ); }
     if (lSpd <= 28 && lAlt <= 160) for (const e of loaded.values()) {
       if (e.waitSources && now >= e.waitSources.next && !inFl.has(e.key)) void retrySources(e, loaded, now);
       if (e.lod !== 'near' || e.signMesh || e.ps === null || signQ.has(e.key) || distL(cMid(e.tx), cMid(e.tz)) > 620) continue;
@@ -3151,14 +3292,22 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         cur.wu = wu;
         if (!cur.fast || lSpd > 28 || (!cur.groundChanged && krMod?.demWait?.(tx, tz))) continue;
       }
-      if (!tInFl.has(k)) tQ.push({ k, tx, tz, ...s });
+      // The point 2.5 seconds ahead can reach past the eviction circle.
+      // A worker result from there would be dropped on arrival and queued
+      // again next update. Keep the same pin exceptions as the commit path.
+      if (!tInFl.has(k) && !farUnp(tMid(tx), tMid(tz), tEv)) tQ.push({ k, tx, tz, ...s });
     }
     tQ.sort((a, b) => a.s - b.s);
     for (const e of tLoaded.values()) if (e.wu !== wu && farUnp(tMid(e.tx), tMid(e.tz), tEv)) {
       visual.evict(e); tLoaded.delete(e.key); tInFl.delete(e.key); stages.drop(e.key);
+      // After a long jump the original Seoul file alone is enough for a return.
+      // Keep nearby heights, pinned arrivals and regional DEM retries intact.
+      if (tSet.has(e.key) && tRawC.has(e.key) && farUnp(tMid(e.tx), tMid(e.tz), tEv + TERRAIN_TILE_SIZE)) forgetGrid(e.key, tRawC.get(e.key));
     }
 
     const ptx = Mf(pos.x / CHUNK_SIZE), ptz = Mf(pos.z / CHUNK_SIZE), sp = Mc(lodCfg.midR / CHUNK_SIZE) + 1;
+    // A jump can own neighbours before their reads are registered.
+    if (!pins.size && krMetas.size) trimLandHints(krMetas, ptx, ptz, sp, loaded, rawC, inFl, liveReads, initialReads, signQ);
     cQ.length = 0;
     for (let dz = -sp; dz <= sp; dz++) for (let dx = -sp; dx <= sp; dx++) {
       const tx = ptx + dx, tz = ptz + dz, gm = getMeta(tx, tz); if (!gm) continue;
@@ -3168,12 +3317,21 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const b = m.reach, cur = loaded.get(k);
       const lod = s.d <= lodCfg.nearR || b && Mx(b[0]-pos.x,b[1]-pos.z,pos.x-b[2],pos.z-b[3]) < (cur?.lod==='near'?160:120) ? 'near' : 'mid';
       if (cur) cur.wu = wu;
-      if (!skipC(cur, inFl.get(k), lod, cx, cz)) cQ.push({ k, m, lod, ...s });
+      if (!skipC(cur, inFl.get(k), lod, cx, cz) && !farUnp(cx, cz, lodCfg.evictR)) cQ.push({ k, m, lod, ...s });
     }
     cQ.sort((a, b) => a.s - b.s); pumpQ();
     for (const e of loaded.values()) if (e.wu !== wu && farUnp(cMid(e.tx), cMid(e.tz), lodCfg.evictR)) {
       evictChunk(e);
     }
+  }
+
+  // A direct jump can precede Korea startup. In that case readH clamps
+  // to the Seoul overview edge, even for an island off Busan. Share just
+  // the destination grid. Leave meshes and neighbours to update().
+  async function ensureArrivalGround(x, z) {
+    if (getCachedT(x, z)) return;
+    if (nearKr(x, z)) await enableKorea();
+    await fetchTRaw(Mf(x / TERRAIN_TILE_SIZE), Mf(z / TERRAIN_TILE_SIZE), false);
   }
 
   async function ensureInitial(x, z, onP) {
@@ -3247,6 +3405,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     // when the near model streams out, without clearing the whole load radius.
     get treeClear() { return treeClearC; },
     yardExclusions: lmEx.filter((e, i) => e.poly && SEOUL_HERO_LANDMARKS[i].excludeYards).map(e => e.poly),
+    // The same polygons stay in yardExclusions for open-ground lamps.
+    yardClips: lmEx.flatMap(({ poly }, i) => {
+      const { name, yardFootprints } = SEOUL_HERO_LANDMARKS[i];
+      if (!poly || !yardFootprints) return [];
+      const blocks = yardFootprints.map(({ tx, tz, h, pts }) => ({ tx, tz, h, pts: new Float32Array(pts) }));
+      return [{ name, poly, blocks }];
+    }),
     // Instanced archetypes keep their own bounds outside the tile shells.
     facadeTiles: ARCH_ON ? null : loaded, root, mats, hlod, lakeUniforms: lakeMat.uniforms, collider, terrainHeightAt: readH, groundReady: (x, z) => !!getCachedT(x, z),
     shopsAt, // 청크의 실제 가게 목록 [x, z, 방향, 분류, 이름] (자동 생활 가게 고르기)
@@ -3257,8 +3422,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const tile = loaded.get(chunkKey(tx, tz));
       return visible ? isTilePresented(tile) : !!tile;
     },
+    // Boards of a tile once more, when a market has come or gone (public/markets/floor.js). The old ones hang until the new ones are ready.
+    redoSigns: k => { const e = loaded.get(k); if (!e?.signMesh) return; e.redo = 1; fetchSigns(k, e.m, true).then(sg => { if (sg && loaded.get(k) === e && e.redo) { cancelSign(k); enqSign(k, e.tx, e.tz, sg); } }).catch(() => {}); },
     signState: (tx, tz) => { const e = loaded.get(chunkKey(tx, tz)); return !e || e.lod !== 'near' ? 0 : e.signMesh || e.ps === null ? 2 : 1; }, // 간판: 0 없음(먼 청크), 1 만드는 중, 2 다 만듦 (일과 목표 가게, public/npc/life-goal.js)
-    get rail(){return rail;}, reserveRail(r){rail=r;r.refresh(tPools);bvCmt=-1;},
+    get rail() { return rail; },
+    reserveRail(r) {
+      rail = r;
+      r.refresh(tPools, loaded, farBv, streetTreeX, cmtQ);
+      treeDirty = true;
+      bvCmt = -1;
+    },
     prime: shell?.prime,
     advanceUploads: shell?.advance,
     get pendingUploads() { return shell?.pending || 0; },
@@ -3282,15 +3455,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       root.add(g);
       // Pooled crowns and trunks are not children of g. Share its visibility
       // bit with both ranges without releasing their instance matrices.
-      for (const h of g.userData.shell || []) h.vis = g;
-      const free = () => { shellFree(g); root.remove(g); g.traverse(o => o.isInstancedMesh && o.dispose()); };
+      for (const h of g.userData.shell || []) { h.vis = g; attachTrees(h); }
+      treeDirty = true;
+      const free = () => { shellFree(g); treeDirty = true; root.remove(g); g.traverse(o => o.isInstancedMesh && o.dispose()); };
       free.group = g;
       return free;
     },
     setSpikeLabel: l => { spLbl = l || null; }, drainDisposals,
     get windowRates() { return _px.uWindowRates.value.slice(); }, litShops: spill.fronts,
-    setTreePlacer: fn => { bvFn = fn; bvCmt = -1; }, get treePlacer() { return bvFn; }, setTreeGrid: g => { bvReal = g || BV_EST; bvCmt = -1; }, setTreeSignals: a => { const k = a.map(p => (p.x | 0) + ',' + (p.z | 0)).sort().join(); if (k === bvSigKey) return; bvSigKey = k; bvSig = a; if (bvRaw) applyBv(...bvRaw); }, setTreeAvoid: a => { bvAv = a || []; bvCmt = -1; }, get boulevardTrees() { return bvList; },
-    update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, roadsOfChunk, deckHeightAt,
+    setTreePlacer: fn => { bvFn = fn; bvCmt = -1; }, get treePlacer() { return bvFn; }, setMoreTrees: fn => { bvMore = fn; bvCmt = -1; farBv.forEach(v => { v.e = 0; }); }, setTreeGrid: g => { bvReal = g || BV_EST; bvCmt = -1; }, setTreeSignals: a => { const k = a.map(p => (p.x | 0) + ',' + (p.z | 0)).sort().join(); if (k === bvSigKey) return; bvSigKey = k; bvSig = a; if (bvRaw) applyBv(...bvRaw); }, setTreeAvoid: a => { bvAv = a || []; bvCmt = -1; }, get boulevardTrees() { return bvList; },
+    update, ensureInitial, ensureArrivalGround, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, roadsOfChunk, deckHeightAt,
     // A service clock must not depend on which detailed tiles are in
     // one player's cache. Rail profiles use the common overview DEM.
     railGround: (x,z,grid) => {
@@ -3308,7 +3482,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     get overview() { return _ovRef && { ground: _ovRef, tile: TERRAIN_TILE_SIZE, key: tKey }; },
     // A wider circle than that of the quality, or none again (src/webgpu/far-city.js).
     get circle() { return lodCfg; }, setReach: f => { const base = lodCfg.base || lodCfg; lodCfg = f ? { ...base, ...f, base } : base; },
-    setSignGlow: v => { sgI = v; root.traverse(o => { if (o.isMesh && o.userData.isSign && o.material) o.material.emissiveIntensity = v; }); },
+    setSignGlow: v => { setSignGlow(sgI = v); },
     // The wind that bends the trees, for cloth outside the bundle (uWind, uSwayT: tree-wind.js).
     sway: SWAY_U,
     // 유리, 창, 상가 유리, 호수, 젖은 노면이 비추는 하늘색(uSkyTint)을 흐린 정도(0~1)에 맞춘다.
@@ -3330,7 +3504,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     setWeatherPbr, ensurePbrTextures: () => Promise.race([Promise.all([pbrP, tGlbP]), new Promise(r => setTimeout(r, 25000))]).then(() => pbrTexs) /* late pictures and trees take their place by themselves */, getPbrTextures: () => pbrTexs,
     // Called when the start button is up. A fast line brings the full ground pictures at once, a slow one after the city around the player.
     sharpenGround(renderer) {
-      if (!renderer.isWebGLRenderer) return;
+      if (!renderer.isWebGLRenderer || globalThis.__koopLite?.plain) return;
       import(/* @vite-ignore */ new URL('lib/ground-scans.js', document.baseURI).href).then(({ fullScans, quietLine, lineRate }) => {
         const fast = lineRate(performance.getEntriesByType('resource')) > 3000, cover = document.getElementById('loading'); // 24 Mbit/s
         return fullScans({

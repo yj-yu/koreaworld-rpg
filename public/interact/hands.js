@@ -35,7 +35,8 @@ export function createHands({ st, keys, velVec, coll, G = () => globalThis.__gam
   // ---- hands on a thing
   // point: { x, y, z } in the world, or a function that gives it. away: how far from it the feet stop. stand: { x, z } instead of
   // that. facing: { x, z } or a yaw. other, tap: more points. touch(): the moment of contact. push: metres pressed in, times: how
-  // often. until(): true lets go. hold: seconds to stay. Resolves true after the touch, false when it was called off.
+  // often. until(): true lets go. hold: seconds to stay. A tap counts on contact.
+  // mustFinish counts only a complete release. valid() can revoke the job during travel or contact.
   function start(name, point, o = {}) {
     if (st.mode !== 'walk' || st.seat || job || !st.onGround || st.bike) return Promise.resolve(false);
     drop(); const at = typeof point === 'function' ? point : () => point, p = at(); if (!p || hypot(p.x - P.x, p.z - P.z) > 5) return Promise.resolve(false);
@@ -54,7 +55,14 @@ export function createHands({ st, keys, velVec, coll, G = () => globalThis.__gam
   // walking.js asks this instead of the keys while a hand is on its way
   function control(dt) {
     const j = job; if (!j || st.mode !== 'walk') { end(false); if (st.seat === control) st.seat = null; return false; }
-    if (moving() && !(j.phase === 'hold' && j.t < .08)) { const ok = j.touched; end(ok); return false; }
+    // A timed activity must reach the end of the movement. A normal tap
+    // still counts as soon as the hand touches its target.
+    if (j.o.valid && !j.o.valid()) { end(false); return false; }
+    if (moving() && (j.o.mustFinish || !(j.phase === 'hold' && j.t < .08))) {
+      j.o.walkAway?.();
+      end(!j.o.mustFinish && j.touched);
+      return false;
+    }
     j.t += dt; let vx = 0, vz = 0; const person = G()?.getPerson?.();
     if (j.phase === 'walk') {
       const s = target(j), dx = s.x - P.x, dz = s.z - P.z, d = hypot(dx, dz);
@@ -79,7 +87,12 @@ export function createHands({ st, keys, velVec, coll, G = () => globalThis.__gam
   Object.defineProperty(control, 'doing', { get: () => (job && job.phase !== 'walk' ? job.doing : null) });
 
   function drop() { if (act && st.doing === act.doing) st.doing = null; act = null; }
-  function step(dt) { facingStep(dt); if (act && ((act.left -= dt) <= 0 || st.doing !== act.doing || st.mode !== 'walk' || st.seat)) drop(); carrying(); }
+  function step(dt) {
+    if (job?.o.mustFinish && st.seat !== control) end(false);
+    facingStep(dt);
+    if (act && ((act.left -= dt) <= 0 || st.doing !== act.doing || st.mode !== 'walk' || st.seat)) drop();
+    carrying();
+  }
   return { do: start, react, look, carry, step, stop: () => { end(false); drop(); }, get busy() { return !!job; }, /* standing in or on the thing itself */ get within() { return !!job?.o.own; }, get reacting() { return act?.doing.do || ''; } };
 }
 

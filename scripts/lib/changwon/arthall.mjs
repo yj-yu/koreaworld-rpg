@@ -1,55 +1,190 @@
-// Seongsan Art Hall: curved glass lobby toward the avenue, sloping hall roof, tall stage tower.
-import { addBox, slab, edge, walls, ribbon, GLASS, GLOW } from '../leveled-kit.mjs';
-import { panels, fin, parapet, plant, steps, poles, sheet, curtain, rect } from './modern.mjs';
-import { column, turn } from './giwa.mjs';
+// Main theatre, Seongsan Art Hall. Retain the mapped stage block and
+// -55.3 degree baked bearing. For evidence and limits see the Blender file.
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {NodeIO} from '@gltf-transform/core';
+import {KHRMeshQuantization} from '@gltf-transform/extensions';
+import {prune,weld,quantize} from '@gltf-transform/functions';
+import {PNG} from 'pngjs';
+import {createLeveled,exportLeveled,edge,walls,ribbon,GLASS,GLOW} from '../leveled-kit.mjs';
+import {oneDraw} from '../one-draw.mjs';
+import {watermarkGlbBuffer} from '../glb-watermark.mjs';
+import {panels,fin,parapet,plant,sheet,rect} from './modern.mjs';
+import {turn,wind} from './giwa.mjs';
+import {ID,local,plan} from './arthall-site.mjs';
 
-const STONE = 0xc9c1b1, PALE = 0xd3cec3, BASE = 0xa39b8d, ROOF = 0x8f9da3, FRAME = 0xb4babb, PANE = 0x5c7480;
+const STONE=0xc9c0b8, PALE=0xd3cbc2, BASE=0x977e78, ROOF=0x769786, FRAME=0xb4babb;
+const ROSE=0xA87E79;
+
+function theatre({b,d}) {
+  const dir=mkdtempSync(join(tmpdir(),'seongsan-'));
+  try {
+    const source=fileURLToPath(new URL('../../blender/seongsan_arthall.py',import.meta.url));
+    const input=join(dir,'plan.json'),output=join(dir,'geometry.json');
+    writeFileSync(input,JSON.stringify(plan));
+    execFileSync('blender',['-b','--factory-startup','--disable-autoexec','-t','1','--python-exit-code','1',
+      '-P',source,'--',input,output],{stdio:['ignore','inherit','inherit']});
+    for(const [near,material,colour,...points] of JSON.parse(readFileSync(output,'utf8'))) {
+      if(!(near?d:b).pushTri(material,...points,colour))throw Error('Invalid theatre triangle '+JSON.stringify(points));
+    }
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
+  }
+}
 
 export function arthall(L) {
-  const { b, d } = L, low = -12, H = 17, X0 = -26.5, X1 = 32.2, Zf = 36;
-  // Body walls: polished base, stone panels, narrow windows in pairs and a high window band.
-  const side = (p, q, rooms) => {
-    const e = edge(p, q, 1); e.quad(b, 0, e.len, low, 1.4, .06, BASE); panels(L, e, 0, e.len, 1.4, H, STONE, { w: 2.6, h: 1.3 });
-    fin(b, e, 0, e.len, 1.3, 1.55, 0, .16, PALE); fin(b, e, 0, e.len, 12.4, 12.8, 0, .3, PALE);
-    for (let i = 0; i < rooms; i++) { const s = e.len * (i + .5) / rooms;
-      for (const m of [-1.1, 1.1]) { e.quad(b, s + m - .55, s + m + .55, 2.6, 11.4, .03, (i * 3 + (m > 0)) % 5 ? PANE : 0x9b9a88, (i * 3 + (m > 0)) % 5 ? GLASS : GLOW); for (const k of [-.65, .6]) fin(b, e, s + m + k, s + m + k + .05 + .08, 2.6, 11.4, 0, .22, PALE);
-        for (let y = 4.8; y < 11; y += 2.2) fin(d, e, s + m - .55, s + m + .55, y, y + .1, .03, .12, FRAME); }
-      e.quad(b, s - 2.3, s + 2.3, 13.7, 15.4, .03, PANE, GLASS); for (const k of [-.8, .8]) fin(d, e, s + k - .05, s + k + .05, 13.7, 15.4, .03, .14, FRAME); }
-  };
-  side([X0, Zf], [X0, -37], 9); side([X1, -37], [X1, Zf], 9); 
+  const {b,d}=L, low=-12, H=17, X0=-26.5, X1=32.2, Zf=36, PANE=0x325969;
+  // The lobby facing the open-air foyer has tall glazed slots behind
+  // substantial stone piers. Across the street the same bays are shorter.
+  for(const left of [true,false]) {
+    const e=left ? edge([X0,Zf],[X0,-37],1) : edge([X1,-37],[X1,Zf],1);
+    e.quad(b,0,e.len,low,.42,0,BASE);
+    panels(L,e,0,e.len,.42,H,STONE,{w:2.25,h:1.125});
+    for(const y of [1.2,4.8,7.15]) e.quad(b,0,e.len,y,y+.42,.036,ROSE);
+    for(let k=0;k<10;k++) {
+      const s=(k+.5)*e.len/10, foot=left ? .25 : 3.8;
+      const w=left?1.87:1.39;
+      e.quad(b,s-w,s+w,foot,6.8,.055,PANE,GLASS);
+      for(const offset of [-w-.39,w]) fin(b,e,s+offset,s+offset+.39,foot,7.15,.058,.54,PALE);
+      for(const dx of [-w*.5,0,w*.5])e.quad(d,s+dx-.036,s+dx+.036,foot,6.83,.083,FRAME);
+      for(const y of left?[2.93,3.64,5.34]:[5.34])e.quad(d,s-w,s+w,y,y+.084,.096,FRAME);
+      e.quad(b,s-w,s+w,9.52,12.3,.055,0x355264,GLASS);
+      fin(b,e,s-w-.21,s+w+.21,9.35,9.54,0,.41,PALE);
+      for(const dx of [-w,0,w])fin(d,e,s+dx-.057,s+dx+.057,9.48,12.32,.055,.235,0x878480);
+      if(left && k%3===1)e.quad(d,s-w+.18,s+w-.18,3.21,3.27,.089,0xF9D3A4,GLOW);
+    }
+  }
   // Rear bay with stage doors.
-  const rear = [[X0, -37], [-9.6, -37], [-9.4, -44.3], [14.5, -44.3], [14.9, -37], [X1, -37]];
+  const rear=plan.rear;
   for (const i of [0, 1, 2, 3, 4]) { const f = edge(rear[i], rear[i + 1], 1); f.quad(b, 0, f.len, low, H, 0, STONE); if (i === 0 || i === 4) for (let k = 0; k < 3; k++) f.quad(b, 3 + k * 4.4, 5 + k * 4.4, 6, 11, .04, PANE, GLASS);
     if (i === 2) { panels(L, f, 0, f.len, 1, H, STONE, { w: 2.6, h: 1.3, o: .01 }); f.quad(b, 6, 11, .2, 5.4, .05, 0x7d8586); f.quad(b, 14, 19, .2, 5.4, .05, 0x7d8586); for (let y = .7; y < 5.3; y += .5) for (const s of [6, 14]) f.quad(d, s, s + 5, y, y + .05, .07, 0x666d6e); fin(b, f, 4.5, 20.5, 5.8, 6.2, 0, 2.2, PALE); f.bar(b, 15, 15.4, 9, 9.3, 0, .4, 0xd8d4c4, GLOW); } }
-  parapet(b, [[X0, -37], [-9.6, -37], [-9.4, -44.3], [14.5, -44.3], [14.9, -37], [X1, -37], [X1, Zf], [X0, Zf]], H, 1.2, PALE, 0x9b9b95, .5);
+  parapet(b, [...rear, [X1, Zf], [X0, Zf]], H, 1.2, PALE, 0x74957F, .5);
   // Stage tower, taller than everything.
   const T = [-14, 20, -34, -14], t = 32.3; walls(rect(...T), e => { panels(L, e, 0, e.len, H, t, STONE, { w: 3.4, h: 2 }); for (let i = 1; i < 6; i++) fin(b, e, e.len * i / 6 - .22, e.len * i / 6 + .22, H + 1.2, t - 1.9, 0, .32, PALE); fin(b, e, -.35, e.len + .35, t - 1.8, t - .2, 0, .35, PALE); });
-  parapet(b, rect(T[0] - .35, T[1] + .35, T[2] - .35, T[3] + .35), t - .2, .9, PALE, 0x9b9b95); plant(L, 3, -24, t - .2, 7, 5, 2.2);
+  parapet(b, rect(T[0] - .35, T[1] + .35, T[2] - .35, T[3] + .35), t - .2, .9, PALE, 0x809987); plant(L, 3, -24, t - .2, 7, 5, 2.2);
   // Metal roof over the hall, falling in a curve from the stage tower to the lobby.
   const y = v => 27.5 - 7.4 * v ** 1.7, roof = (u, v) => [-19 + 44 * u, y(1 - v) + 1.5 * Math.sin(Math.PI * u), -14 + 48 * (1 - v)];
   sheet(b, roof, 10, 8, .5, ROOF, 0x9b9b95, FRAME);
   for (let i = 1; i < 22; i++) ribbon(d, [0, .25, .5, .75, 1].map(v => { const p = roof(i / 22, v); return [p[0], p[1] + .06, p[2]]; }), .16, 0xa9b4b8);
   for (const [x, s] of [[-18.6, 1], [24.6, -1]]) for (let i = 0; i < 8; i++) { const a = i / 8, c = (i + 1) / 8, z = v => -14 + 48 * v; b.pushQuad(0, [x, H, z(a)], [x, y(a) - .4, z(a)], [x, y(c) - .4, z(c)], [x, H, z(c)], PALE, [-s, 0, 0]); }
   b.pushQuad(0, [-18.6, H, 33.6], [24.6, H, 33.6], [24.6, 20.4, 33.6], [-18.6, 20.4, 33.6], PALE, [0, 0, 1]);
-  // Lobby: glass drum segment between two stone pylons, columns in front, deep curved cornice.
-  const N = 14, arc = (r, i, n = N) => { const u = i / n, k = 4 * u * (1 - u); return [-19.5 + 45 * u + (u - .5) * 2 * r * .25, Zf + 2 + 9.6 * k + r]; };
-  const fl = .9;
-  for (let i = 0; i < N; i++) { const e = edge(arc(0, i + 1), arc(0, i), 1); e.quad(b, 0, e.len, low, fl, .02, BASE);
-    curtain(L, e, 0, e.len, fl, 15.4, { step: 1.7, rows: 6, depth: 0, glass: 0x6c8791, frame: FRAME, lit: (c, r) => (r < 2 && (i + c) % 3 !== 1) || (r === 3 && (i * 2 + c) % 5 < 2), glow: 0xa39c86 });
-    fin(b, e, 0, e.len, 5.4, 5.9, 0, .35, PALE); fin(b, e, 0, .16, fl, 15.4, 0, .2, FRAME);
-    const f = edge(arc(3.2, i + 1), arc(3.2, i), 1); f.quad(b, 0, f.len, 15.4, 18.3, 0, PALE); f.quad(d, 0, f.len, 16.3, 16.36, .02, 0x97928a);
-    const [p, q, r, s] = [arc(3.2, i), arc(3.2, i + 1), arc(-3, i + 1), arc(-3, i)]; b.pushQuad(0, [p[0], 15.4, p[1]], [q[0], 15.4, q[1]], [r[0], 15.4, r[1]], [s[0], 15.4, s[1]], 0xbdb8ac, [0, -1, 0]); b.pushQuad(0, [p[0], 18.3, p[1]], [q[0], 18.3, q[1]], [r[0], 18.3, Zf - 2.2], [s[0], 18.3, Zf - 2.2], 0xa7a69f, [0, 1, 0]); }
-  for (let i = 1; i < N; i += 2) { const [x, z] = arc(2.1, i); column(b, x, z, low, 15.4, .5, PALE, 10); column(d, x, z, fl, fl + .5, .66, BASE, 10); const [u, v] = arc(1, i + 1); if (i < N - 1) addBox(b, u - .18, u + .18, 15.28, 15.37, v - .18, v + .18, 0xe6dfc8, GLOW, { bottom: true, top: false }); }
-  for (const [p, q] of [[X0, -19.5], [25.5, X1]]) { walls(rect(p, q, Zf - .2, Zf + 7.4), e => { e.quad(b, 0, e.len, low, 1.4, .06, BASE); panels(L, e, 0, e.len, 1.4, 19.6, STONE, { w: 2.4, h: 1.3 }); }); parapet(b, rect(p, q, Zf - .2, Zf + 7.4), 19, .9, PALE);
-    const m = (p + q) / 2; addBox(b, m - 1.9, m + 1.9, 6.4, 15, Zf + 7.3, Zf + 7.62, 0x7e8f96); addBox(d, m - 2.05, m + 2.05, 6.2, 6.4, Zf + 7.3, Zf + 7.7, FRAME); addBox(d, m - 2.05, m + 2.05, 15, 15.2, Zf + 7.3, Zf + 7.7, FRAME); }
-  // Doors, canopy, terrace and wide stair.
-  const c = 3; addBox(b, c - 9, c + 9, 4.6, 5.15, 47, 56, PALE, 0, { bottom: true }); for (const x of [-8, 8]) column(b, c + x, 55, low, 4.6, .24, FRAME, 8); for (const x of [-5, 0, 5]) addBox(b, c + x - .3, c + x + .3, 4.53, 4.58, 52, 52.6, 0xe6dfc8, GLOW, { bottom: true });
-  for (let i = -3; i <= 3; i++) addBox(d, c + i * 1.6 - .06, c + i * 1.6 + .06, fl, 3.6, 47.75, 47.95, 0x77807f);
-  const ter = [[-20, Zf + 7], [-20, 51], [-13, 57], [19, 57], [26, 51], [26, Zf + 7]]; slab(b, ter, fl - .02, 0xb5afa3); walls(ter, e => e.quad(b, 0, e.len, low, fl - .02, 0, BASE)); for (let i = -6; i < 7; i++) addBox(d, c + i * 2.5 - .03, c + i * 2.5 + .03, fl - .02, fl, 48.6, 57, 0x938d82, 0);
-  steps(b, c - 13, c + 13, 57, fl - .02, 6, 1, 0xbdb7ab, .36, .15);
-  for (const x of [-13.6, 19.6]) { addBox(b, x - .6, x + .6, low, fl + .5, 56.4, 59.6, BASE); addBox(b, x - .1, x + .1, fl + .5, 4.6, 57.9, 58.1, 0x6c7072); addBox(b, x - .35, x + .35, 4.6, 5.1, 57.65, 58.35, 0xe6dfc8, GLOW); }
-  for (const x of [-4.6, 3, 10.6]) { ribbon(b, [[x, fl + .9, 57], [x, 0.9, 59.3]], .08, FRAME); for (const [y0, z] of [[fl, 57], [0, 59.3]]) addBox(d, x - .03, x + .03, y0, y0 + .9, z - .03, z + .03, FRAME); }
-  poles(L, [-24, -21.5], 58, 11);
+  theatre(L);
   for (const [x, z] of [[-22, -20], [27, -24], [27, -8]]) plant(L, x, z, H, 4, 6, 2.2);
   turn(L, -55.3);
+}
+
+// Re-use the two oneDraw textures. Warm reflections at the lobby and the
+// paired pools of light under the lattice come from the fixture positions.
+function lightPlaza(prim) {
+  const mat=prim.getMaterial(), night=mat.getEmissiveTexture(), rough=mat.getMetallicRoughnessTexture();
+  const pixels=t=>PNG.sync.read(Buffer.from(t.getImage())).data;
+  const old=pixels(night), mr=pixels(rough);
+  const atlas=new PNG({width:256,height:128}), finish=new PNG({width:256,height:1});
+  const encode=(f,r,g,b)=>[r,g,b].map(a=>Math.round(a*Math.max(0,Math.min(1,f))**.45)).concat(255);
+  for(let i=0;i<256;i++){
+    const k=i<112 ? 0 : i<240 ? 1 : Math.floor((i-240)*3/16);
+    finish.data.set(mr.subarray(4*k,4*k+4),4*i);
+    const x=(i+.5-2)*86/108-64;
+    for(let j=0;j<128;j++){
+      const v=(j+.5)/128;
+      let rgba;
+      if(i<112) {
+        const z=(v-.02)*88-21;
+        let warm=0;
+        for(const [u,t] of plan.doors)warm+=.66*Math.exp(-((x-u)**2/12+(z-t-1.75)**2/6.7));
+        for(const [u,t] of plan.poles)warm+=.58*Math.exp(-((x-u)**2+(z-t)**2)/18);
+        const glow=.079*Math.exp(-((x+44.6)**2/171+(z-3.5)**2/530));
+        rgba=encode(warm+glow,255,229,165);
+        rgba[1]=Math.min(255,rgba[1]+Math.round(glow*490));
+      } else if(i<240) {
+        const h=v*25.5, u=(i-114)*.52-32;
+        const edge=.35+.65*Math.sin((u+2.7)*1.375)**8;
+        // Warm light behind the three banks of doors falls away at
+        // each mullion. Preserve cooler reflections along the curved
+        // upper glass, with a thin band of light at the gallery floor.
+        const low=.07+.25*edge*Math.exp(-Math.abs(h-8)/4);
+        const ribbon=.19*Math.exp(-Math.abs(h-16)/1.8);
+        const bay=Math.min(1,plan.doors.reduce((n,[x])=>n+Math.exp(-((x-u)**2)/11),0));
+        rgba=h<5 ? encode(.11+bay*(.39+.24*edge),255,222,176)
+          : encode(low+ribbon,153,197,225);
+      } else if(i<=241) {
+        const f=.025+.27*(Math.exp(-v*5)+Math.exp((v-1)*5));
+        rgba=encode(f,254,228,199);
+      } else if(i===244 || i===245) {
+        rgba=encode(.066+.32*Math.exp(-v*5),245,223,185);
+      } else rgba=old.subarray(4*k,4*k+4);
+      atlas.data.set(rgba,4*(i+256*j));
+    }
+  }
+  const p=prim.getAttribute('POSITION'), uv=prim.getAttribute('TEXCOORD_0'), normal=prim.getAttribute('NORMAL');
+  const kind=new Uint8Array(p.getCount());
+  for(let i=0;i<p.getCount();i++){
+    const [a,h,b]=p.getElement(i,[]), [u,v]=local(a,b);
+    const k=Math.floor(uv.getElement(i,[])[0]*3);
+    const up=Math.abs(normal.getElement(i,[])[1]);
+    // Continue the paving across the sloped edge, below the nominal datum.
+    if(k===0 && h<.36 && u<20 && v>-20 &&
+      (h>=.045 && up>.99 || v>38.9 && h>=-1.7 && up>.985)){
+      kind[i]=1;
+      uv.setElement(i,[(2+(u+64)*108/86)/256,Math.min(.99,.02+(v+21)/88)]);
+    }else if(k===0 && v>43.3 && v<43.63 && (u<-16 || u>22) && h>12 && h<21.5){
+      uv.setElement(i,[241/256,(h-12)/9.5]);
+    }else if(k===0 && v>43.16 && (u<-14.7 || u>20.7) && h<23.8){
+      uv.setElement(i,[245/256,Math.max(.01,h/24)]);
+    }else if(k===0 && Math.abs(u+44.6)<2.1 && Math.abs(v-3.5)<2.1 && h>.55 && h<14.4){
+      uv.setElement(i,[245/256,h/14.4]);
+    }else if(k===1) {
+      kind[i]=2;
+      uv.setElement(i,[(114+Math.max(0,u+32)/.52)/256,Math.min(1,h/25.5)]);
+    }else uv.setElement(i,[(243+5*k)/256,.5]);
+  }
+  const index=prim.getIndices().getArray();
+  for(let i=0;i<index.length;i+=3) {
+    const [a,b,c]=index.subarray(i,i+3);
+    if(kind[a]!==kind[b]||kind[b]!==kind[c])
+      throw Error('Mixed theatre finish '+JSON.stringify([a,b,c].map(j=>[kind[j],p.getElement(j,[])])));
+  }
+  night.setImage(new Uint8Array(PNG.sync.write(atlas)));
+  rough.setImage(new Uint8Array(PNG.sync.write(finish)));
+  mat.getEmissiveTextureInfo().setMagFilter(9729).setMinFilter(9729);
+}
+
+export async function writeArtHall(opts={matte:{rough:.7,metal:.06},emissive:[1,.88,.66]}) {
+  const L=createLeveled({...opts,flat:false});
+  arthall(L); wind(L);
+  const dir=mkdtempSync(join(tmpdir(),'seongsan-glb-'));
+  try {
+    const raw=await exportLeveled(L,ID,{root:dir,file:'raw.glb'});
+    const io=new NodeIO().registerExtensions([KHRMeshQuantization]);
+    const doc=await io.read(join(dir,'raw.glb'));
+    const ranges=doc.getRoot().listNodes().map(node=>{
+      const n=node.getMesh().listPrimitives()[0].getIndices().getCount();
+      return [node.getExtras().standardCount || n,n];
+    });
+    if(!oneDraw(doc))throw Error('Missing theatre finishes');
+    const [node]=doc.getRoot().listNodes(), [prim]=node.getMesh().listPrimitives();
+    const indices=prim.getIndices().getArray(), sorted=new Uint32Array(indices.length);
+    let offset=0, base=0, detail=raw.standard*3;
+    for(const [n,total] of ranges) {
+      sorted.set(indices.subarray(offset,offset+n),base);
+      sorted.set(indices.subarray(offset+n,offset+total),detail);
+      offset+=total; base+=n; detail+=total-n;
+    }
+    if(base!==raw.standard*3 || detail!==indices.length)throw Error('Unexpected theatre ranges');
+    prim.getIndices().setArray(sorted);
+    lightPlaza(prim);
+    node.setExtras({standardCount:base,detailWithin:221,everyDevice:true});
+    await doc.transform(prune({keepAttributes:true,keepExtras:true}),weld(),quantize({
+      quantizePosition:16,quantizeNormal:8,quantizeColor:8,quantizeTexcoord:12}));
+    if(prim.getIndices().getCount()!==sorted.length)throw Error('Theatre detail boundary moved');
+    const file='models/heroes/'+ID+'.glb';
+    const packed=watermarkGlbBuffer(await io.writeBinary(doc),file);
+    writeFileSync(join('public',file),packed.buffer);
+    return {...raw,drawCalls:1,bytes:packed.bytes};
+  } finally {
+    rmSync(dir,{recursive:true,force:true});
+  }
 }

@@ -99,11 +99,24 @@ export function makeMap(manifest, streamer = null, cfg) {
   };
   // Setting a font on a canvas that is part of the page makes the browser work out the styles of the whole page first,
   // about 3 ms for each small map. Its words are therefore drawn once on small canvases of their own.
-  const words = new Map();
-  D.fonts?.addEventListener?.('loadingdone', () => words.clear());
+  const words = new Map(), widths = new Map();
+  const clearLabels = () => { words.clear(); widths.clear(); };
+  D.fonts?.addEventListener?.('loadingdone', clearLabels);
   const paper = () => globalThis.OffscreenCanvas ? new OffscreenCanvas(1, 1) : D.createElement('canvas');
   let ruler;
-  const textW = (t, f) => { ruler ||= paper().getContext('2d'); ruler.font = f; return ruler.measureText(t).width; };
+  // Route captions need a width for placement even when the bitmap is cached.
+  // Keep a short history since the displayed distance changes during travel.
+  const textW = (t, f) => {
+    const key = f + '\n' + t;
+    const hit = widths.get(key);
+    if (hit !== undefined) return hit;
+    ruler ||= paper().getContext('2d');
+    ruler.font = f;
+    const width = ruler.measureText(t).width;
+    if (widths.size >= 64) widths.delete(widths.keys().next().value);
+    widths.set(key, width);
+    return width;
+  };
   const put = (g, t, x, y, f, lw, sc, fc) => {
     const id = f + lw + sc + fc + t;
     let cv = words.get(id);
@@ -367,8 +380,9 @@ export function makeMap(manifest, streamer = null, cfg) {
       const active = list.findIndex(([g]) => api.moving?.(g)), following = active >= 0;
       if (active > 0) list.unshift(...list.splice(active,1));
       const pins = list.map(([g,color]) => {
-        const [x,y] = pt(g.x,g.z);
-        return {x,y,pin:reserve(x,y),g,color};
+        const end = st.mode === 'walk' && g.walkTo || g;
+        const [x,y] = pt(end.x,end.z);
+        return {x,y,pin:reserve(x,y),g,end,color};
       });
       // Anchor station and landmark dots exactly, even when there is no
       // room for text. A station wins over a landmark at the same junction.
@@ -430,7 +444,7 @@ export function makeMap(manifest, streamer = null, cfg) {
       drawNames(mg, labels, { hR, oy, compact, fit, placeText, family: FONT, textW, txt: put });
       const goal = pins[0];
       if (goal && (pins.length === 1 || following)) {
-        const d = Mh(goal.g.x-wx,goal.g.z-wz);
+        const d = Mh(goal.end.x-wx,goal.end.z-wz);
         const text = d < 1000 ? Mr(d)+'m' : (d/1000).toFixed(1)+'km';
         const size = compact ? 41 : 31;
         const font = '800 '+size+FONT;
@@ -477,6 +491,8 @@ export function makeMap(manifest, streamer = null, cfg) {
       if (api.bigOpen) api.toggleBig();
       large?.dispose();
       disposed = true;
+      D.fonts?.removeEventListener?.('loadingdone', clearLabels);
+      clearLabels();
       base.dispose(); lGrid.clear(); fanG = null;
     },
   };

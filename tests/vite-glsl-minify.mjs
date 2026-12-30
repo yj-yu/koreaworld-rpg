@@ -1,16 +1,24 @@
 // A material patch is compiled only when the landmark enters the camera.
 // Exercise the shipped string transform before Three expands the #includes.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { threeShaderAssetsPlugin } from '../scripts/vite-three-shader-assets.mjs';
 import { MeshStandardMaterial, ShaderLib } from 'three';
 import { minifyGLSL, minifyGLSLInCode } from '../scripts/vite-glsl-minify.mjs';
+import * as street from '../src/street-surfaces.js';
 
 const src = readFileSync(new URL('../src/surface-highlights.js', import.meta.url), 'utf8');
 const js = (minifyGLSLInCode(src) || src).replace(/from '(\.\/[^']+)'/g,
   (_, file) => 'from ' + JSON.stringify(new URL('../src/' + file, import.meta.url).href));
-const { prepareLandmarkMaterial } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const finishes = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+// The deferred glass code must see live changes of time and weather
+// through the very same uniform objects as the first street draw.
+for (const key of ['tracePass', 'streetIrradiance', 'windowRates', 'eveningFill', 'wetFrontage', 'STRIPS', 'roadDepth']) {
+  assert.ok(street[key], key);
+  assert.equal(finishes[key], street[key], key);
+}
+const { prepareLandmarkMaterial } = finishes;
 for (const [id, name, varying = 'vParkNormal'] of [
   ['palace-kr-dosanseowon', 'Palace_Atlas.004', 'vDosan'],
   ['daegu-dodongseowon', 'dodongseowon_panel', 'vAcademy'],
@@ -98,3 +106,13 @@ for (const name of [
 }
 assert.equal(count, 29);
 console.log('[PASS] Street, landmark and park materials match all 29 inline shader fragments');
+
+// The build also takes the spaces out of `void main() {`. A patch that searches for it with spaces works on the dev server only (the
+// inside of the big airport terminals was invisible in the built game). Search with /void\s+main\s*\(\s*\)\s*\{/ instead.
+const spaced = /\.(?:replace|replaceAll|split|indexOf|includes)\(\s*(['"`])void main\(\) \{/;
+assert.ok(spaced.test("v.replace('void main() {', x)"));
+for (const dir of ['src', 'public']) {
+  const root = new URL('../' + dir + '/', import.meta.url);
+  for (const f of readdirSync(root, { recursive: true })) if (f.endsWith('.js')) assert.ok(!spaced.test(readFileSync(new URL(f.replaceAll('\\', '/'), root), 'utf8')), dir + '/' + f);
+}
+console.log('[PASS] No shader patch depends on spaces the build removes');

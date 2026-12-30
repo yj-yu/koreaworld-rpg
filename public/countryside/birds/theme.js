@@ -2,24 +2,11 @@
 // theme gets twice a second is their clock.
 import { createCountryBirds } from './index.js';
 
+import { animatedTheme } from '../animated.js';
+
 export const id = 'birds';
 export const R = 0;
 
-let birds = null;
-let lamps = null;
-
-export function sites(data, x, z, r, env) {
-  const { scene } = globalThis.__game;
-  birds ||= createCountryBirds(env, scene);
-  lamps ||= scene.getObjectByName('streetlight-pools')?.material?.uniforms?.uGlow || null;
-  birds.tick(x, z, lamps?.value || 0);
-  return [];
-}
-
-/** The player is back in Seoul */
-export function away() {
-  birds?.dispose();
-  birds = null;
-}
+export const { load, sites, away } = animatedTheme(createCountryBirds);
 
 export function* build() {}

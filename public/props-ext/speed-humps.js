@@ -3,7 +3,8 @@
 //   Where (estimates, the city's hump list is not in the project data):
 //   - school zones (public/data/school-zones.json): every class 3 to 6 way inside a zone, one hump about every 40 m;
 //   - other neighbourhood streets: class 5 ways at least 50 m long, about every 70 m with a 45 % chance per spot;
-//   never within 12 m of a way end (junctions), on bridges or decks, where the road surface is not drawn across the full width, or
+//   - outside Seoul, humps mapped in OpenStreetMap (road-furniture.js) stand where they are mapped and replace the estimates near them;
+//   estimates never within 12 m of a way end (junctions), on bridges or decks, where the road surface is not drawn across the full width, or
 //   on a painted crossing, or where the carriageway of a main road (class 0 to 2) covers an alley's line. The map data has such lines
 //   along the riverside motor roads, and a hump lay across one of their lanes.
 //   Drawing: one instanced mesh, a 9 by 3 cell curved strip, its ends run out to the gutter, whose stripes come from the shader (no texture), +1 draw call within R.
@@ -14,6 +15,7 @@
 import { watchZones, zonesNear } from '../lib/school-zones.js';
 import { hash } from './alley-life.js';
 import { inZone } from './school-zone.js';
+import { mappedHumps, estimateStays } from './road-furniture-core.js';
 import { groundFill, groundSnow, GROUND_NIGHT } from './road-covers.js';
 const R = 260, MAX = 500, LEN = 3.6, H = .1;
 // hump spots along one way: [[x, z, ux, uz]], u = way direction; zoneAt(x, z) true inside a school zone
@@ -56,11 +58,12 @@ function humpGeometry(THREE) {
 
 export function createSpeedHumps({ THREE }, scene) {
   const G = () => globalThis.__game, per = new Map(), o3 = new THREE.Object3D();
-  let Z = null, mesh = null, key = '', dead = 0;
+  let Z = null, mesh = null, key = '', dead = 0, seen = 0;
   // Seoul first, the rest of the country once the player is there (lib/school-zones.js)
   const unwatch = watchZones(a => { Z = a; per.clear(); key = ''; });
   // the zones that can reach one chunk: the national list is ten times the Seoul one
-  const zonesBy = (tx, tz) => { const L = zonesNear(Z, tx * 500 + 250, tz * 500 + 250, 650); return (x, z) => L.some(q => Math.abs(q[0] - x) < 400 && Math.abs(q[1] - z) < 400 && inZone(q, x, z)); };
+  // Designated road points have no surveyed humps. Keep the original school grounds here.
+  const zonesBy = (tx, tz) => { const L = zonesNear(Z, tx * 500 + 250, tz * 500 + 250, 650, true); return (x, z) => L.some(q => Math.abs(q[0] - x) < 400 && Math.abs(q[1] - z) < 400 && inZone(q, x, z)); };
   // humps of one chunk: [[x, y, z, yaw, width]] or null while not known. School zone markings keep off them
   function chunkHumps(tx, tz) {
     if (G().streamer.korea?.north?.owns(tx, tz)) return [];
@@ -68,27 +71,33 @@ export function createSpeedHumps({ THREE }, scene) {
     if (per.has(k)) return per.get(k);
     const g = G(), st = g.streamer, coll = st.collider;
     if (!Z || !st.isChunkLoaded?.(tx, tz)) return null;
-    const ways = st.roadsOfChunk(tx, tz) || [], out = [], zoneAt = zonesBy(tx, tz);
+    const rows = scene.userData.mappedHumpRows?.(tx, tz);
+    if (rows === null) return null;
+    const mapped = rows?.length ? mappedHumps(rows, [...st.roadWaysAround(tx * 500 + 250, tz * 500 + 250, 260)]) : [];
+    const ways = st.roadsOfChunk(tx, tz) || [], out = [], zoneAt = zonesBy(tx, tz), spots = mapped.map(m => [m.way, m.x, m.z, m.ux, m.uz]);
     for (const w of ways) {
       const p0 = w.pts?.[0];
       if (!p0) continue;
       for (const [x, z, ux, uz] of humpSpots(w, zoneAt, Math.round(p0[0] * 4) * 7919 + Math.round(p0[1] * 4))) {
         if (x < tx * 500 || x >= tx * 500 + 500 || z < tz * 500 || z >= tz * 500 + 500) continue;
         if (underMain(ways, x, z)) continue;
-        if (coll.warmAt && coll.warmAt(x, z, .3) === false) return null;
-        const hw = (w.w || 4) / 2, nx = -uz, nz = ux;
-        // the drawn road must span the hump: road surface at both edges and both ends, no crossing paint, nearly level across
-        const ys = [];
-        let ok = true;
-        for (const [a, b] of [[0, 0], [hw - .3, 0], [-hw + .3, 0], [0, LEN / 2], [0, -LEN / 2], [hw - .3, LEN / 2], [-hw + .3, -LEN / 2]]) {
-          const px = x + nx * a + ux * b, pz = z + nz * a + uz * b, y = coll.roadAt(px, pz);
-          if (!(y > -1e8) || coll.kindAt(px, pz) !== 1 || coll.sidewalkAt(px, pz, 2) > -1e8) { ok = false; break; }
-          ys.push(y);
-        }
-        if (!ok || Math.max(...ys) - Math.min(...ys) > .45) continue;
-        // tilted with the street, along and across it (a level hump stood out of a sloping alley at one end)
-        out.push([x, ys[0] + .015, z, Math.atan2(ux, uz), w.w || 4, (ys[2] - ys[1]) / (2 * hw - .6), (ys[3] - ys[4]) / LEN]);
+        if (!mapped.length || estimateStays(mapped, w, x, z, zoneAt(x, z))) spots.push([w, x, z, ux, uz]);
       }
+    }
+    for (const [w, x, z, ux, uz] of spots) {
+      if (coll.warmAt && coll.warmAt(x, z, .3) === false) return null;
+      const hw = (w.w || 4) / 2, nx = -uz, nz = ux;
+      // the drawn road must span the hump: road surface at both edges and both ends, no crossing paint, nearly level across
+      const ys = [];
+      let ok = true;
+      for (const [a, b] of [[0, 0], [hw - .3, 0], [-hw + .3, 0], [0, LEN / 2], [0, -LEN / 2], [hw - .3, LEN / 2], [-hw + .3, -LEN / 2]]) {
+        const px = x + nx * a + ux * b, pz = z + nz * a + uz * b, y = coll.roadAt(px, pz);
+        if (!(y > -1e8) || coll.kindAt(px, pz) !== 1 || coll.sidewalkAt(px, pz, 2) > -1e8) { ok = false; break; }
+        ys.push(y);
+      }
+      if (!ok || Math.max(...ys) - Math.min(...ys) > .45) continue;
+      // tilted with the street, along and across it (a level hump stood out of a sloping alley at one end)
+      out.push([x, ys[0] + .015, z, Math.atan2(ux, uz), w.w || 4, (ys[2] - ys[1]) / (2 * hw - .6), (ys[3] - ys[4]) / LEN]);
     }
     per.set(k, out);
     return out;
@@ -127,6 +136,8 @@ export function createSpeedHumps({ THREE }, scene) {
     const g = G(), P = g?.st?.pos, sr = g?.streamer;
     if (!P || !sr?.roadsOfChunk || !sr.collider?.roadAt) return;
     for (const k of per.keys()) { const [a, b] = k.split(',').map(Number); if (!sr.isChunkLoaded?.(a, b)) per.delete(k); }
+    const v = scene.userData.mappedHumpRows?.version() || 0;
+    if (v !== seen) { seen = v; per.clear(); key = ''; }
     const k = Math.round(P.x / 60) + ',' + Math.round(P.z / 60) + ',' + (sr.committedCount >> 3);
     if (k === key) return;
     key = k;

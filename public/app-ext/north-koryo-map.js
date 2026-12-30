@@ -2,55 +2,12 @@
 // The photographs in docs/NORTH_PHOTOS.md#koryo-map show the tiled
 // hood and the visitor key. The drawing follows the game grounds.
 import { workshop, footprint } from './north-display-kit.js';
+import { caption } from './north-map-letters.js';
 
 const paper=[4,8,396,528],plain=[466,96,0,0];
 const tau=Math.PI*2;
 const render=[423,231,77,160],granite=[419,417,85,111];
 const ink='#372d27',red='#ad342a',snow='#fff9dc';
-
-// Pairs of digits give the coordinates on a 10 x 10 lettering grid.
-// The small captions and the title share the same strokes on any device.
-const letters={
-  고:'018186 4448 0898', 려:'014144040848 6282 6585 8089',
-  박:'00044440 0242 7075 7292 178789', 물:'1080821210 0494 4445 167678181989',
-  관:'004043 23250555 7076 7292 272989', 안:'103041433414030110 7076 7292 272989',
-  내:'010747 6069 6494 9099', 도:'81010585 4548 0898',
-  알:'103041433414030110 7075 7292 167677171989', 아:'123243463717060312 7079 7393',
-  보:'11158581 1383 4548 0898', 기:'014147 9099',
-  유:'207082837424130220 0696 3639 6669',
-  전:'0040202204 2244 6383 8086 272989',
-  시:'212407 2447 8089', 개:'013137 6069 6393 9099',
-  불:'10138380 1181 0494 4445 167677171989',
-  일:'103041433414030110 8084 167677171989',
-  사:'212307 2347 7079 7393', 흥:'3040 0181 3272733332 0595 366677786939282736',
-  국:'108084 0595 4546 178789',
-  현:'2021 0141 1333433425140313 6383 6585 8086 272989',
-  화:'2021 0141 1333433425140313 25270747 7079 7393',
-  동:'81010383 4345 0595 366677786939282736',
-  비:'01074741 0444 8089', 탑:'40000444 0242 7074 7292 16197976 1777',
-  샘:'202204 2244 6065 6393 9095 1777791917', 터:'41010848 0444 5484 8089',
-  0:'216172776828171221',1:'234148 2878',2:'12216172731878',3:'116172645464776818',
-  4:'68611686',5:'7111146475676818',6:'612112172868776414',
-  7:'117138',8:'216172736424131221 2415172868777564',9:'7464241312216172776828',
-};
-function caption(g,word,x,y,step,h,col,w){
-  g.strokeStyle=col;
-  g.lineWidth=w;
-  g.lineJoin='round';
-  g.lineCap='square';
-  g.beginPath();
-  for(const ch of word){
-    for(const stroke of letters[ch].split(' ')){
-      for(let i=0;i<stroke.length;i+=2){
-        const u=x+stroke[i]*step*.092,v=y+stroke[i+1]*h/9;
-        if(i)g.lineTo(u,v);
-        else g.moveTo(u,v);
-      }
-    }
-    x+=step;
-  }
-  g.stroke();
-}
 
 // Local metres from the two courts and the stone garden of the model.
 // Keep the three gates aligned and exaggerate the heights of small objects.

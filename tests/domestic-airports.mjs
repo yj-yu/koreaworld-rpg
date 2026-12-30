@@ -8,13 +8,47 @@ import { seatPlan, targetSeat } from '../public/airports/seats.js';
 import { parkedJets } from '../public/airports/stands.js';
 import { airports, local, distance, grade, lineup, pavementLevel, point } from '../public/airports/layout.js';
 import { airTree, clearBuildings, outsidePavement } from '../public/airports/clearance.js';
-import { airportRows } from '../public/airports/search.js';
+import { airportRows, arrivalRows } from '../public/airports/search.js';
+import { arrivalTrail } from '../public/airports/arrival-trails.js';
 import { elbow, jetX, jetZ, sill } from '../public/airports/boarding.js';
 import { aircrew } from '../public/online/aircrew.js';
 import { terminalSlot, schedule,departure,opens,closes,period,itinerary } from '../public/airports/service.js';
 import { buildAirport } from '../public/airports/render.js';
 import { placeVehicle } from '../src/fleet/boarding.js';
 import { encodeTerrainTile, decodeTerrainTile } from '../src/chunk-format.js';
+
+// A passenger can leave the cockpit and ask again before the room replies.
+// The first claim may lose to a pilot who departs before the second claim.
+{
+  const sent=[], decisions=[];
+  const crew=aircrew(m=>sent.push(m),new Map());
+  const ask=vehicleId=>crew.reserve(vehicleId,ok=>decisions.push([vehicleId,ok]));
+  const answer=(vehicleId,ok)=>crew.reply({t:'claim',vehicleId,ok});
+  const gate='car-6', other='car-8';
+  ask(gate);
+  crew.cancel();
+  ask(gate);
+  answer(gate,false);
+  assert.deepEqual(decisions,[],'late refusal must not reject a new reservation');
+  answer(gate,true);
+  assert.deepEqual(decisions,[[gate,true]]);
+  crew.cancel();
+  assert.deepEqual(sent.map(m=>m.t),['claim','release','claim','release']);
+
+  // A settled reservation leaves no reply behind. Count only the two
+  // unanswered claims and do not mix them with another terminal's pilot.
+  ask(gate);
+  ask(gate);
+  ask(other);
+  answer(gate,true);
+  answer(other,false);
+  ask(gate);
+  answer(gate,true);
+  assert.deepEqual(decisions,[[gate,true],[other,false]],'stale approvals cannot start pushback');
+  answer(gate,false);
+  assert.deepEqual(decisions.at(-1),[gate,false]);
+  crew.close();
+}
 
 // Cabin coordinates and seats are shared by the boarding and flight views.
 {
@@ -54,11 +88,31 @@ import { encodeTerrainTile, decodeTerrainTile } from '../src/chunk-format.js';
 
 const { heroLandmarks } = JSON.parse(readFileSync('public/data/world-static.json'));
 const searchRows = airportRows();
+// A short airport name still selects the original entrance, not a runway
+// or the other passenger building across the road at Gimhae.
+for (const [code, label, query] of [
+  ['CJJ', '', '청주공항여객청사'],
+  ['PUS', 'DOM', '김해공항국내선여객청사'],
+  ['PUS', 'PUS', '김해공항국제선여객청사'],
+  ['PUS', 'DOM', '김해국제공항국내선여객청사'],
+  ['PUS', 'PUS', '김해국제공항국제선여객청사'],
+]) {
+  const terminal = airports.find(a => a.code === code).terminals.find(t => !label || t.label === label);
+  const hits = searchRows.filter(row => row.key.includes(query));
+  assert.equal(hits.length, 1, query);
+  assert.deepEqual(hits[0].slice(3,5), terminal.entry, query);
+  assert.equal(hits[0][6][0], terminal.ry, query);
+}
 assert.deepEqual(airports.map(a=>a.code).sort(), 'CJJ CJU GMP HIN ICN KPO KUV KWJ MWX PUS RSU TAE USN WJU YNY'.split(' '));
 assert.equal(airports.flatMap(a=>a.strips).length,25);
 assert.equal(airports.flatMap(a=>a.terminals).length,18);
 assert.equal(new Set(airports.flatMap(a=>a.terminals.map(t=>terminalSlot(a,t)))).size,18);
 assert.equal(new Set(searchRows.map(r=>r[0])).size,43);
+assert.equal(searchRows.length,43,'a general airport search retains one result per runway and terminal');
+for(const query of ['CJU','CJU 36','CJU 025','제주 25','제주공항 25번 버스','PUS 36','ZZZ runway 25'])
+  assert.equal(arrivalRows(query,'a'),undefined,query+' falls through to place search');
+assert.deepEqual(arrivalRows('제주공항 활주로7','l'),arrivalRows('CJU 07','a'));
+assert.deepEqual(arrivalRows('김해공항 활주로 36r','a'),arrivalRows('pus 36R runway','a'));
 
 const displays=[];
 const saved = globalThis.document;
@@ -70,6 +124,41 @@ globalThis.document = { createElement:()=>({getContext(){
 }}) };
 const scene = new T.Scene();
 const craft=decode(Uint8Array.from(gunzipSync(readFileSync('public/craft/airliner.bin'))));
+
+// If the first frame showed no aircraft, the cached instance bounds may
+// still be at the runway origin when the next flight appears at its gate.
+{
+  const field=airports.find(a=>a.code==='RSU'), t=field.terminals[0];
+  const root=new T.Group(), stand={t,d:t.door+jetX};
+  root.position.set(field.strips[0].x,field.y,field.strips[0].z);
+  parkedJets(T,craft,root,[stand]);
+  const jets=root.getObjectByName('parked-airliners');
+  root.updateMatrixWorld();
+  const camera=new T.OrthographicCamera(-8,8,8,-8,1,160);
+  const inView=(back=0)=>{
+    const m=new T.Matrix4();
+    jets.getMatrixAt(0,m);
+    const p=new T.Vector3().setFromMatrixPosition(m).applyMatrix4(jets.matrixWorld);
+    const [x,z]=point(t,stand.d,jetZ-back);
+    assert.ok(Math.hypot(x-p.x,z-p.z)<.01,'the jet follows the stand heading');
+    camera.position.copy(p);
+    camera.position.y+=80;
+    camera.lookAt(p);
+    camera.updateMatrixWorld();
+    return new T.Frustum().setFromProjectionMatrix(
+      m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    ).intersectsObject(jets);
+  };
+  stand.show(false);
+  jets.computeBoundingSphere();
+  stand.show(true);
+  assert.ok(inView(),'a newly parked jet is visible at the gate');
+  stand.idle(7);
+  assert.ok(inView(52*.9*.9*1.2),'keep the jet visible as it moves away from the bridge');
+  stand.show(true);
+  assert.ok(inView(),'restore visibility at the next boarding');
+}
+
 const coll = { lineup, extra:[], push(){}, addExtra(b){this.extra.push(...b);},
   removeExtra(b){this.extra=this.extra.filter(item=>!b.includes(item));} };
 assert.equal(rows,24);
@@ -111,7 +200,7 @@ function checkTaxi(field,t) {
 }
 
 let ms=0;
-function checkGate(a,model,s) {
+function checkGate(a,model,s,online=false) {
   const start=schedule(a,s.t,1800000000000).start;
   const atTime=sec=>{ms=(start+sec)*1000;gate.update(p);};
   const {t}=s, gate=model.boarding;
@@ -124,10 +213,10 @@ function checkGate(a,model,s) {
   const mode=m=>{st.mode=m};
   const fleet={currentId:'airliner',selectVehicle(id){st.car.id=id}};
   const use=()=>gate.use(st,fleet,noop,mode,false);
-  function move(x,z) {
+  function move(x,z,toast=noop) {
     const ox=p.x,oz=p.z;
     p.x+=t.u*x-t.v*z;p.z+=t.v*x+t.u*z;
-    const y=gate.walk(p,ox,oz,st,noop,.1);
+    const y=gate.walk(p,ox,oz,st,toast,.1);
     if(y!=null)p.y=y;
     return y;
   }
@@ -191,6 +280,17 @@ function checkGate(a,model,s) {
   assert.ok(schedule(a,t,ms).open);
   const numbers=[0,1,2].map(i=>schedule(a,t,ms+i*period*1000).number);
   assert.ok(displays.some(rows=>[...rows.values()].join()===numbers.join()),'board follows the service clock');
+  const texture=s.screen.material.map;
+  const unchanged=texture.version;
+  for(let i=0;i<10;i++)gate.update(p);
+  assert.equal(texture.version,unchanged,'stationary countdown does not upload the canvas again');
+  const live=schedule(a,t,ms);
+  const flags={screened:true,checking:3,open:true,boarded:false,exit:false};
+  s.status(live,flags);
+  const beforeCorrection=texture.version;
+  s.status({...live,number:'KO9001'},flags);
+  assert.ok(texture.version>beforeCorrection,'a corrected flight in the same slot updates immediately');
+  gate.update(p);
   move(0,-35);move(6,0);
   assert.ok(at()[0]-t.door<=1.050001,'stay inside the bridge');
   use();assert.equal(st.mode,'walk');
@@ -229,12 +329,39 @@ function checkGate(a,model,s) {
   use();use();
   crew.reply({vehicleId:slot,ok:true});
   assert.ok(!gate.manual,'late confirmation cannot restore a cancelled reservation');
-  delete st.airCrew;
+  if(!online)delete st.airCrew;
   assert.ok(use());assert.equal(st.mode,'walk','pilot waits for departure');
+  if(online)crew.reply({vehicleId:slot,ok:true});
   atTime(departure);move(0,0);
   assert.equal(st.mode,'drive');assert.equal(st.car.id,'airliner');
   assert.ok(!s.cabin.visible&&!coll.extra.includes(s.hull));
   assert.ok(st.car.pos.distanceTo(vector(jetX,jetZ))<.01);
+  if(online) {
+    const route=itinerary(a,t,st.airPilot.run.dest);
+    const origin=st.airPilot.run.at;
+    const step=(clock,elapsed)=>{
+      ms=(origin+clock)*1000;
+      assert.ok(gate.pushback(st,.1));
+      const pose=route.pose(elapsed);
+      assert.ok(Math.hypot(st.car.pos.x-pose.x,st.car.pos.z-pose.z)<.001,
+        'pilot follows taxi position at '+elapsed+' seconds');
+    };
+    step(3,3);
+    step(-3597,3);
+    step(-3597,3);
+    step(-3596.9,3.1);
+    step(-3596.8,3.2);
+    step(3.2,3.2);
+    step(4,4);
+    ms-=3600000;
+    for(let i=0;i<800;i++) {
+      ms+=100;
+      if(!gate.pushback(st,.1))break;
+    }
+    assert.ok(lineup(st.car.pos.x,st.car.pos.z),'pilot reaches runway despite a sustained rollback');
+    assert.equal(gate.pushback(st,.1),false);
+    return;
+  }
   for(let i=0;i<800 && gate.pushback(st,.1);i++);
   assert.ok(lineup(st.car.pos.x,st.car.pos.z));
   atTime(period+10);
@@ -272,12 +399,21 @@ function checkGate(a,model,s) {
   }
   for(const stage of ['release','push','taxi','roll','climb','cruise','approach','land','dock'])assert.ok(stages.has(stage),stage);
   assert.ok(!st.airRide && target.boarding.inside);
+  assert.equal(coll.extra.filter(box=>box===target.boarding.stand.hull).length,1,
+    'normal docking restores the parked aircraft collision shape once');
   assert.ok(Math.abs(p.y-dest.y-sill)<.01);
   assert.equal(st.mode,'walk');
-  const [ex,ez]=point(trip.route.target,trip.route.target.door,elbow);
-  const prev=p.clone();
-  p.set(ex,p.y,ez);
-  target.boarding.walk(p,prev.x,prev.z,st,noop,.1);
+  const door=trip.route.target;
+  const [landedX,landedZ]=local(door,p.x,p.z);
+  assert.ok(Math.abs(landedX-door.door-jetX)<.001);
+  assert.ok(Math.abs(landedZ-elbow+(door.hub?0:rowAt(23)))<.001);
+  for(const offset of [jetX,0]){
+    const [ex,ez]=point(door,door.door+offset,elbow);
+    const prev=p.clone();
+    p.set(ex,p.y,ez);
+    target.boarding.walk(p,prev.x,prev.z,st,noop,.1);
+    assert.ok(Math.hypot(p.x-ex,p.z-ez)<.001);
+  }
   assert.ok(!target.boarding.booking,'disembarking does not rebook the arrival flight');
   target.dispose();coll.airport=gate;
   atTime(2*period+10);
@@ -290,6 +426,73 @@ function checkGate(a,model,s) {
   atTime(3*period+departure);move(0,0);
   assert.ok(!gate.booking && !st.airRide && Math.abs(at()[1]+11)<.01,'late passenger returns to lounge');
   gate.clear();
+  if(a.code==='RSU') {
+    // This independent walk-up arrival has no seat. A previous hub flight
+    // may still have its ticket while waiting for the baggage carousel.
+    st.airTrip=null;
+    // A late destination download can put reserve and arrive in one
+    // frame, before update has removed the parked aircraft.
+    atTime(4*period+10);
+    assert.equal(coll.extra.filter(box=>box===s.hull).length,1);
+    assert.ok(gate.reserve(t,0));
+    gate.arrive(t,st,noop);
+    assert.equal(coll.extra.filter(box=>box===s.hull).length,1,
+      'late docking keeps a single collision shape');
+    const messages=[], notify=text=>messages.push(text);
+    move(t.door-at()[0],0,notify);
+    move(0,-17-at()[1],notify);
+    assert.equal(messages.length,0,'no sightseeing prompt on the bridge');
+    move(0,1,notify);
+    assert.equal(messages.length,1,'guide appears on entering the arrivals hall');
+    assert.match(messages[0],/중앙 계단.*정문/);
+    move(0,0,notify);
+    move(0,3,notify);
+    assert.equal(messages.length,1,'walking farther does not repeat the guide');
+    move(0,33,notify);
+    assert.equal(messages.length,2,'sightseeing waits for the public doors');
+    assert.ok(messages[1].includes(arrivalTrail('RSU')[0].name));
+    gate.clear();
+    p.copy(vector(0,24));
+    move(0,-8,notify);
+    move(0,4,notify);
+    assert.equal(messages.length,2,'a walk-in visit is not a flight arrival');
+    gate.clear();
+    // A late arrival at a kiosk gets the next departure. Cross the
+    // checkpoint on foot, then leave a standing passenger in the cabin.
+    atTime(4*period+closes);
+    p.copy(vector(0,24));
+    move(0,-6.8);
+    messages.length=0;
+    move(-2.35,0,notify);
+    for(let i=0;i<4;i++)move(0,0,notify);
+    move(2.35,0,notify);
+    assert.equal(messages.length,1,'abandoning a scan prints no pass');
+    move(2.35,0,notify);
+    for(let i=0;i<15;i++)move(0,0,notify);
+    assert.equal(messages.length,3,'lingering at the kiosk prints once');
+    const next=schedule(a,t,(start+5*period)*1000);
+    const expected=(8+Math.abs(next.slot%14))+'C';
+    assert.ok(messages[2].includes(expected)&&messages[2].includes(next.number));
+    move(7.14-2.35,0,notify);
+    move(0,-5,notify);
+    for(let i=0;i<12;i++)move(0,0,notify);
+    assert.equal(messages.length,5);
+    const tag=messages.at(-1).match(/KO\d{6}/)?.[0];
+    assert.ok(tag,'the baggage terminal issues a claim tag');
+    move(0,17.2-at()[1]);
+    move(2.35-7.14,0);
+    move(-2.35,0);
+    screen();
+    atTime(5*period+opens);
+    move(0,elbow-at()[1]);
+    move(jetX,0,notify);
+    assert.ok(gate.cabin(st)&&messages.some(m=>m.includes('내 자리')&&m.includes(expected)));
+    atTime(5*period+departure);
+    move(0,0);
+    assert.equal(st.airRide.seats.mine.label,expected,'automatic seating honors the printed preference');
+    assert.equal(st.airTrip.tag,tag);
+    assert.equal(st.airTrip.bag,'sent');
+  }
   for(const dest of airports)if(dest!==a) {
     const route=itinerary(a,t,dest);
     assert.ok(route.duration>route.taxi+30);
@@ -323,11 +526,27 @@ for(const a of airports) {
   assert.ok(count>=0 && count<=2*big,'batched geometry and detachable sleeves');
   for(const labels of model.root.children.filter(o=>o.material.map?.isCanvasTexture))
     assert.ok(labels.geometry.attributes.uv.array.every(v=>v>=0 && v<=1),'all airport signs fit the atlas');
+  // The atlas consumes its corners only after terminal construction. Each
+  // runway marking must still own the coordinates of its own threshold.
+  const marks=model.root.children.find(o=>o.material.alphaTest===.32).geometry.attributes.position;
+  let vertex=0;
+  for(const strip of a.strips)for(const end of [false,true]) {
+    const id=end?strip.high:strip.low;
+    for(const offset of id[2]?[70,100]:[70]) {
+      const x=model.root.position.x+(marks.getX(vertex)+marks.getX(vertex+2))/2;
+      const z=model.root.position.z+(marks.getZ(vertex)+marks.getZ(vertex+2))/2;
+      const [along,across]=local(strip,x,z);
+      assert.ok(Math.abs(across)<.01 && Math.abs((end?strip.length-along:along)-offset)<.01,
+        a.code+' runway '+id+' marking at '+offset+' m');
+      vertex+=4;
+    }
+  }
   assert.equal(model.standsAt.length,a.terminals.length);
   if(model.standsAt.length) {
     model.fill(T,craft,parkedJets);
     assert.equal(model.root.getObjectByName('parked-airliners').count,model.standsAt.length);
   }
+  if(a.code==='RSU')checkGate(a,model,model.standsAt.find(s=>!s.hub),true);
   for(const s of model.standsAt)if(!s.hub)checkGate(a,model,s);
   for(const o of model.root.children) {
     o.geometry.computeBoundingSphere();
@@ -356,9 +575,24 @@ for(const a of airports) {
       assert.ok(airTree(x,z));
     }
     for(const sign of [1,-1]) {
+      const id=sign>0?r.low:r.high, query=a.code+' '+id;
+      const hits=arrivalRows(query,'a');
+      assert.equal(hits?.length,1,query);
+      const [pin]=hits;
+      assert.equal(pin[0],a.name+' 활주로 '+id);
+      assert.equal(pin[2],'l');
+      assert.deepEqual(arrivalRows(pin[0],'l'),hits);
+      assert.deepEqual(arrivalRows(a.en+' Airport runway '+id.toLowerCase(),'a'),hits);
+      assert.deepEqual(arrivalRows(query,'s'),[],'keep the station filter');
+      if(sign>0)assert.deepEqual(pin,searchRows.find(row=>row[0]===pin[0]));
+      const [along,across]=local(r,pin[3],pin[4]);
+      assert.ok(Math.abs(across)<.01 && Math.abs((sign>0?along:r.length-along)-140)<.01,query);
+      const takeoff=lineup(pin[3],pin[4]);
+      assert.ok(takeoff && (takeoff.dx*r.u+takeoff.dz*r.v)*sign>.99999,query);
       const [x,z]=point(r,sign>0?140:r.length-140,4);
       const car={pos:new T.Vector3()},state={car,pos:new T.Vector3(x,a.y,z)};
       placeVehicle(state,()=>normal,ground,coll,true);
+      assert.ok(Math.cos(pin[6][0]-car.yaw)>.99999,query+' faces the direction of takeoff');
       assert.ok(Math.abs(Math.sin(car.yaw)+r.u*sign)<1e-6);
       assert.ok(Math.abs(Math.cos(car.yaw)+r.v*sign)<1e-6);
       assert.ok(Math.abs(car.pos.y-a.y)<1e-5);
@@ -379,6 +613,18 @@ assert.equal(outsidePavement({w:6,flags:64},path),undefined,'keep tunnel');
 const buildings=[{pts:[...point(r,288),...point(r,295),...point(r,290,8)]}],veto=[];
 clearBuildings(buildings,veto);
 assert.deepEqual(veto,[0]);
+// Compare both edge policies to the full signed-distance calculation.
+// Test both shoulders and both ends, including overlapping taxiways.
+for (const a of airports) for (const s of a.area) {
+  for (const margin of [7.999,8,8.001,17.999,18,18.001]) {
+    for (const [x,z] of [point(s,-margin),point(s,s.length+margin),
+      point(s,s.length/2,s.width/2+margin),point(s,s.length/2,-s.width/2-margin)]) {
+      const d=distance(a.area,x,z);
+      assert.equal(pavementLevel(x,z),d<=8 ? a.y : undefined,a.code+' shoulder height');
+      assert.equal(!!airTree(x,z),d<18,a.code+' tree boundary');
+    }
+  }
+}
 assert.equal(grade('unchanged',0,0),'unchanged');
 assert.equal(airTree(0,0),undefined);
 console.log('[PASS] 15 airports, 14 gate halls and passenger journeys, 4 big terminals, 25 runways, 50 departures,',tiles.size,'terrain tiles');

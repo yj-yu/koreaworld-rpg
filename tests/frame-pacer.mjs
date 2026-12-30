@@ -1,7 +1,7 @@
 // Frame pacer: never slower than unpaced frames, more even where that costs
 // nothing, phones stop at 60 fps, battery cap holds.
 import assert from 'node:assert/strict';
-import { framePacer } from '../public/lib/frame-pacer.js';
+import { frameLimit, framePacer } from '../public/lib/frame-pacer.js';
 
 // work(i, beats) gives the main-thread ms of frame i; busy frames delay the next rAF.
 function run(hz, work, { paced = true, phone = false, secs = 40 } = {}) {
@@ -58,7 +58,26 @@ assert.ok(Math.abs(r.beat - 1e3 / 120) < .5, 'learns 120 Hz from 16.7, 25 and 33
   for (let i = 0; i < 4000; i++) { t += v; if (t < busy || !p.due(t)) continue; const w = i < 1500 ? 24 : 6; busy = t + w; p.judge(w); }
   assert.equal(p.beats, 1, 'returns to 60 fps when frames get light');
 }
-// Battery cap.
+for (const hz of [60, 90, 120, 144, 165, 240]) for (const cap of [30, 60]) {
+  const due = frameLimit();
+  const adaptive = framePacer(); adaptive.cap = cap;
+  let frames = 0, paced = 0;
+  for (let i = 0; i < 10 * hz; i++) {
+    const t = Math.round(i * 10000 / hz) / 10;
+    if (due(t, cap)) frames++;
+    if (adaptive.due(t)) paced++;
+  }
+  assert.equal(paced, 10 * cap, `adaptive ${hz} Hz at ${cap} FPS`);
+  assert.equal(frames, 10 * cap, `${hz} Hz at ${cap} FPS`);
+}
+{
+  const due = frameLimit();
+  assert.ok(due(0, 30) && !due(16, 30) && due(17, 60));
+  assert.ok(due(5000, 60) && !due(5001, 60), 'no catch-up after a stall');
+  assert.ok(due(5002, 0) && due(5003, 30), 'resize or resume resets the deadline');
+}
+
+// Frame cap.
 {
   const p = framePacer(); p.cap = 30; const v = 1e3 / 60; let t = 0, n = 0;
   for (let i = 0; i < 600; i++) { t += v; if (p.due(t)) { n++; p.judge(3); } }

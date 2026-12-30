@@ -1,10 +1,10 @@
-// [BLDG-D] gpu-a shots-1213-y 충장로 2, 동성로 2: 1층 가게 영업시간(public/props/shop-hours.js)과 밤 간판 글자 발광(public/props/town-fronts.js)
+// [BLDG-D] gpu-a shots-1213-y 충장로 2, 동성로 2: 1층 가게 영업시간(public/props/shop-hours.js, public/props/town-fronts.js)
 //   금요일 21시 번화가 1층이 거의 모두 셔터였음(두 층 다 '밤'이면 셔터). 이제 게임 시계(__game.clockH)가 있으면 가게마다 닫는 시각(도심 21.5 ~ 23.5시, 10 % 24시간)부터 셔터
 //  1. shop-hours: 시계 없으면 null, 닫는 시각 분포(도심 24시간 약 10 %, 읍내 약 5 %, 나머지 범위 안), isOpen
 //  2. 런타임 shop-fronts(충장로 35.1488,126.9158 / 동성로 35.8705,128.5965 청크): 21시 밤 셔터 = 빈 가게뿐, 탁자 다 나옴. 23:45,03시는 24시간 가게 말고 다 셔터,
 //     12시 낮은 빈 가게 셔터 + 진열대. 그려진 수 = 규칙으로 센 수. 시계 없으면 예전 밤 셔터 수 그대로
 //  3. 런타임 town-fronts('fullk', 공용부에 shop-fronts 헬퍼): 21시 유리(ph 2)가 셔터(ph 1)보다 많고 23:45엔 셔터가 대부분, 띠 칸 유리 부품(st)은 hk가 그 칸 shop-fronts 셔터 자리,
-//     간판 글자 재질 = 같은 Lambert(emissiveMap = 아틀라스), 밤 발광 > 1, 낮 0. 시계 없으면 예전 낮,밤 규칙
+//     시계 없으면 예전 낮,밤 규칙
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -89,7 +89,7 @@ for (const c of built) {
   for (const m of grp.children) m.geometry.computeBoundingSphere();
   const streamer = { root: { children: [grp] }, mats: { shop: shopMat, road: roadMat }, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround(x, z, r) { if (x - r < cx + 500 && x + r > cx && z - r < cz + 500 && z + r > cz) yield* c.roadSegs; } };
   const r = res[c.label] = {};
-  const at = (layer, h, ei) => { if (h === null) delete globalThis.__game; else globalThis.__game = { clockH: () => h, weekday: 3 }; shopMat.emissiveIntensity = ei; layer.update(1 / 60, p); return layer.meshes.map(m => m.count); };
+  const at = (layer, h, ei) => { if (h === null) delete globalThis.__game; else globalThis.__game = { clockH: () => h, weekday: 3 }; shopMat.emissiveIntensity = ei; layer.update(1 / 60, p); return layer.meshes ? layer.meshes.map(m => m.count) : [layer.mesh.count + (layer.mesh.parent.getObjectByName('town-fronts-rooms')?.geometry.index.count || 0) / 6]; };
   // 2 shop-fronts
   {
     const layer = sf.createShopFronts({ scene: new THREE.Scene(), streamer, coll, isLowSpec: () => false, heightAt: () => 0, manifest: { chunks: {} } });
@@ -119,22 +119,18 @@ for (const c of built) {
     delete globalThis.document;
     delete globalThis.__game; shopMat.emissiveIntensity = 0.04; await step(layer, p);
     const I = layer.items, ph1 = I.filter(it => it.ph === 1), ph2 = I.filter(it => it.ph === 2), st2 = ph2.filter(it => it.st);
-    const txt = layer.meshes[1], mat = txt.material;
-    assert.ok(mat instanceof THREE.MeshLambertMaterial && mat.emissiveMap === mat.map && mat.map, `${c.label}: sign letters glow through the same Lambert material`);
     // 띠 칸 유리 부품 열쇠 = shop-fronts 셔터 자리
     const sfi = sf.placeShopFronts({ tx: c.tx, tz: c.tz, coll: c.coll, bAt: sp.gridIndex(c.coll.filter(b => !b.bx && !b.tank && !b.ledge).flatMap(b => coll.quads(b)), b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]), rd: sp.run(sp.roadIndex(c.roadSegs, 9, undefined, 0.3)), H: () => 0, ter: () => true, shop: makeGeo(c.shop), rm: c.road ? [makeGeo(c.road)] : [], kr: true });
     const shK = new Set(sfi.filter(it => it.t === 1 && it.ph === 1).map(it => HR.shopKey(it)));
     assert.ok(st2.length > 0 && st2.every(it => typeof it.hk === 'number' && shK.has(HR.shopKey(it))), `${c.label}: strip glass keyed to its shop-fronts shutter (${st2.length})`);
     const day = at(layer, null, 0.04), night = at(layer, null, 1.15);
     assert.equal(day[0] - ph2.length, night[0] - ph1.length, `${c.label}: no clock = old day glass / night shutters`);
-    assert.ok(mat.emissiveIntensity > 1, `${c.label}: signs glow at night (${mat.emissiveIntensity})`);
-    at(layer, 12, 0.04); assert.equal(mat.emissiveIntensity, 0, 'no sign glow by day');
-    const vis = h => { const CL = HR.closingTimes(I, it => !it.st && (it.ph === 1 || it.ph === 2), it => it.t === 0 && (it.st || Math.abs(it.s[1] - 2.5) < 1e-9)), op = it => HR.isOpen(h, it.st ? HR.closesAt(HR.shopKey(it), true) : CL.get(it)); return { g: ph2.filter(op).length, own: ph2.filter(it => !it.st && op(it)).length, s: ph1.filter(it => !op(it)).length }; };
-    const base = I.filter(it => it.t === 0 && !it.ph).length;
+    const vis = h => { const CL = HR.closingTimes(I, it => !it.st && (it.ph === 1 || it.ph === 2), it => it.t === 2 && it.ph !== 1 || it.t === 0 && (it.st || Math.abs(it.s[1] - 2.5) < 1e-9)), op = it => HR.isOpen(h, it.st ? HR.closesAt(HR.shopKey(it), true) : CL.get(it)); return { g: ph2.filter(op).length, own: ph2.filter(it => !it.st && op(it)).length, s: ph1.filter(it => !op(it)).length }; };
+    const base = I.filter(it => it.t !== 1 && !it.ph).length;
     const n21 = at(layer, 21, 1.15), v21 = vis(21), n23 = at(layer, 23.75, 1.15), v23 = vis(23.75);
     assert.equal(n21[0], Math.min(8000, base + v21.g + v21.s), `${c.label}: 21 h boxes by hour`); assert.equal(n23[0], Math.min(8000, base + v23.g + v23.s));
     assert.ok(v21.own > 2 * v21.s && v23.s > 2 * v23.own, `${c.label}: open at 21 h, shut at 23:45 (${JSON.stringify([v21, v23])})`);
-    Object.assign(r, { tfGlass21: v21.own, tfShut21: v21.s, tfGlass2345: v23.own, stripGlass21: v21.g - v21.own, stripGlass2345: v23.g - v23.own, tfShut2345: v23.s, strip: st2.length, glow: +mat.emissiveIntensity.toFixed(2) });
+    Object.assign(r, { tfGlass21: v21.own, tfShut21: v21.s, tfGlass2345: v23.own, stripGlass21: v21.g - v21.own, stripGlass2345: v23.g - v23.own, tfShut2345: v23.s, strip: st2.length });
     layer.dispose();
   }
 }

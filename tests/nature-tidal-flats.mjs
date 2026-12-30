@@ -74,7 +74,12 @@ assert.equal(flats.now({ hour: 9 })[3], 0, 'off on the east coast');
 // ---- the shader ----
 
 const ground = [0, 1].map(i => readFileSync(`data/shaders/streamer-shaders/terrain.${i}.glsl`, 'utf8')).join('');
-assert(ground.includes('uniform vec4 uSea[5]') && readFileSync('src/streamer.js', 'utf8').includes('new Float32Array(20)'));
+assert(ground.includes('uniform vec4 uSea[6]') && readFileSync('src/streamer.js', 'utf8').includes('new Float32Array(24)'));
 assert(ground.indexOf('float bare=0.') < ground.indexOf('bed=mix(bed,max(-overM,0.),flatK)'));
 assert(/if\(uSea\[4\]\.w>\.5&&wM>\.001\)/.test(ground), 'no cost away from the coast');
+// The sea share is fractional in an estuary. A flooded flat must
+// keep the adjacent river colour, and exposed mud must not reflect it.
+assert.ok(ground.includes('riverBed=mix(tL,mud,bare*mudEdge)'));
+assert.ok(ground.includes('tL=mix(riverBed,mix(tL,sea,cover),seaK)'));
+assert.ok(ground.includes('wM=mix(wM*(1.-bare),cover,seaK)'));
 console.log('[OK] tidal flats');

@@ -923,6 +923,8 @@ class MacroCoupler:
 
         # Cadence and deduplication tracking
         self._last_macro_mono: float | None = None
+        self._macro_receipt = None
+        self.macro_sync_error = ""
         self._last_social_mono: float | None = None
         self._last_audit_mono: float | None = None
         self._last_panel_mono: float | None = None
@@ -1126,6 +1128,60 @@ class MacroCoupler:
                 self.audit_report = audit_after
         return result
 
+    def _post_served(self, current, weeks):
+        """Replay only complete, ordered week boundaries before the latest observation."""
+        frame = current["served"]
+        rev, span = frame["rev"], 96 * 7
+        cursor = self._macro_receipt
+        # The macro process can restart independently after acknowledging the
+        # boundary but before saving it. Check once more on leaving that slot.
+        leaving_boundary = cursor and cursor["rev"] % span == 0 and cursor["rev"] < rev
+        if rev >= span and (not cursor or cursor["rev"] // span != rev // span or leaving_boundary):
+            state = self.macro_client.get_state()
+            if not isinstance(state, dict):
+                return "unsynced_world"
+            cursor = state.get("served")
+        self._macro_receipt = None
+        if cursor is not None and (
+            not isinstance(cursor, dict) or cursor.get("instance") != frame["instance"]
+            or type(cursor.get("rev")) is not int or not 0 <= cursor["rev"] <= rev
+        ):
+            return "unsynced_world"
+
+        def accepted(body):
+            reply = self.macro_client.post_micro(body)
+            return isinstance(reply, dict) and reply.get("ok") is True and reply.get("served") == body["served"]
+
+        start = (cursor["rev"] // span + 1) * span if cursor else span
+        # Polls within the closing quarter hour must resend the same sealed
+        # inputs, even if the last ACK is cached. Live sentiment can already
+        # have changed by the time a restored macro engine receives a retry.
+        if rev >= span and rev % span == 0 and weeks is not None:
+            start = min(start, rev)
+        for end in range(start, rev + 1, span):
+            # A direct caller at the exact boundary already has that window.
+            if end == rev and weeks is None:
+                break
+            week = (weeks or {}).get(end)
+            if not week:
+                return "missing_week"
+            counts = {k: round(v, 4) for k, v in week["activities"].items()}
+            report = {
+                "served": {**frame, "rev": end}, "gameDay": end // 96, "hour": 0,
+                "agents": current["agents"], "activities": counts,
+                "avgCongestion": round(min(1.0, counts["transit"] * 3.0), 3),
+                "hotTiles": [], "sentiment": week.get("sentiment", {}),
+            }
+            if not accepted(report):
+                return "unsynced_world"
+            if end == rev:
+                self._macro_receipt = frame
+                return None
+        if not accepted(current):
+            return "unsynced_world"
+        self._macro_receipt = frame
+        return None
+
     def sync_step(
         self,
         world_snapshot: dict,
@@ -1180,9 +1236,10 @@ class MacroCoupler:
                     self._last_social_mono = now
             if social_due or macro_due:
                 sent = self.mind_social_client.get_sentiment()
-                if isinstance(sent, dict):
+                if isinstance(sent, dict) or snap.get("community"):
+                    # A failed poll must not seal last week's feelings again.
                     with self._lock:
-                        self.sentiment = sent
+                        self.sentiment = sent if isinstance(sent, dict) else None
                 cog = self.mind_social_client.get_cognition()
                 if isinstance(cog, dict):
                     with self._lock:
@@ -1210,6 +1267,11 @@ class MacroCoupler:
                 cur_sentiment = dict(self.sentiment) if isinstance(self.sentiment, dict) else None
                 cur_cognition = dict(self.cognition) if isinstance(self.cognition, dict) else None
             raw_acts = snap.get("activities") if isinstance(snap.get("activities"), dict) else {}
+            # Weekly policy updates often arrive just after midnight. Use one
+            # observation per served slot, not only the last sleeping population.
+            window = snap.get("activityWindow")
+            if isinstance(window, dict) and isinstance(window.get("activities"), dict) and window["activities"]:
+                raw_acts = window["activities"]
             act_total = sum(float(v) for v in raw_acts.values() if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0)
             if act_total > 1.5:
                 act_shares = {str(k): round(float(v) / act_total, 4) for k, v in raw_acts.items() if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0}
@@ -1236,7 +1298,19 @@ class MacroCoupler:
             if cur_cognition is not None:
                 micro_payload["cognition"] = cur_cognition
 
-            self.macro_client.post_micro(micro_payload)
+            frame = snap.get("community")
+            if frame:
+                # Only the clock crosses this boundary. Realized visits already
+                # contribute through activities, never as a second demand bonus.
+                rev = frame["rev"]
+                micro_payload["served"] = {"v": frame["v"], "instance": frame["instance"], "rev": rev}
+                micro_payload["gameDay"] = rev // 96
+                micro_payload["hour"] = (rev % 96) / 4
+                self.macro_sync_error = self._post_served(micro_payload, snap.get("_closed_weeks")) or ""
+                if self.macro_sync_error:
+                    return {"ok": False, "error": self.macro_sync_error, "estimated": True}
+            else:
+                self.macro_client.post_micro(micro_payload)
             state = self.macro_client.get_state()
             directives = self.macro_client.get_directives()
             news = self.macro_client.get_news(limit=self.news_limit)
@@ -1721,6 +1795,7 @@ class MacroCoupler:
                 if self.mind_social_client is not None
                 else {"configured": False, "connected": False},
                 "sync_count": int(self.sync_count),
+                "macro_sync_error": self.macro_sync_error,
                 "policy_calls": int(self.policy_calls),
                 "shock_calls": int(self.shock_calls),
                 "experiment_calls": int(self.experiment_calls),

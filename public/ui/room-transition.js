@@ -106,15 +106,15 @@ const skyline = `<svg aria-hidden="true" class="skyline" viewBox="0 0 1200 240" 
 // answers would otherwise keep every key behind this screen until the page is reloaded.
 const PATIENCE = 12000;
 let pending;
-export function loadRoom(kind, name, prepare) {
+export function loadRoom(kind, name, prepare, signal) {
   if (typeof HTMLDialogElement === 'undefined') return prepare();
   if (pending) return pending.kind === kind ? pending.job : Promise.resolve(false);
-  const job = present(kind, name, prepare).finally(() => { pending = null; });
+  const job = present(kind, name, prepare, signal).finally(() => { pending = null; });
   pending = { kind, job };
   return job;
 }
 
-async function present(kind, name, prepare) {
+async function present(kind, name, prepare, signal) {
   const tr = s => globalThis.__i18n?.tr?.(s) ?? s;
   const panel = document.createElement('dialog');
   panel.id = 'room-transition';
@@ -156,6 +156,7 @@ async function present(kind, name, prepare) {
     window.__game?.mobile?.clearVirtualInputs?.();
     panel.showModal();
     window.addEventListener('keydown', block, true);
+    signal?.addEventListener('abort', leave, { once: true });
     const result = await Promise.race([prepare(() => live, show), left]);
     clearTimeout(patience); out.hidden = true;
     // Let the game paint the new camera view before revealing it.
@@ -172,6 +173,7 @@ async function present(kind, name, prepare) {
     return result;
   } finally {
     live = false; clearTimeout(patience);
+    signal?.removeEventListener('abort', leave);
     window.removeEventListener('keydown', block, true);
     panel.close();
     panel.remove();

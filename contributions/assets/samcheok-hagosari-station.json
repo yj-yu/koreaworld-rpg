@@ -1,0 +1,19 @@
+{
+  "id": "samcheok-hagosari-station",
+  "kind": "landmark",
+  "name": "Old Hagosari Station (삼척 구 하고사리역사)",
+  "files": [
+    "models/heroes/samcheok-hagosari-station.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.062642,
+    37.279735
+  ],
+  "notes": "Registered heritage no. 336 (Korea Heritage Service open API, https://www.khs.go.kr , record 79/0003360000000/32): one storey, 36 m2, timber frame with a gabled roof and boarded walls, built by the villagers in 1966, a halt of the Yeongdong line from 1967. The lapped white boards, blue door and windows, the low roof over the wider rear part, the green fence along the track, the white pickets over the boulder bank and the willow follow the official photographs. Estimated: the map has no outline, so the plan (3.6 m wide, 8.4 m long, rear part 1 m wider) is laid out from the area and the photographs; heading and place come from the mapped track, 4.7 m from its axis. The slope below the bank is flat in the elevation data, so only its top row of boulders shows. Heights, the exact window spacing and the place of the willow are read by eye. The ceiling of the waiting room is not modelled."
+}

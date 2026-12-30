@@ -936,6 +936,27 @@ await test('11c. Quiet same-gu neighbor greeting micro-pause enforces distance, 
   assert.equal(stepNeighborGreeting(pair, 35, 0.016), 0, 'Must respect >=18s cooldown');
   assert.equal(stepNeighborGreeting(pair, 38.1, 0.016), 1, 'Should allow greeting once >=18s cooldown elapsed');
 
+  // The order of the crowd can change. A leaving or interrupted
+  // neighbour must not hold either walker, or erase a newer message.
+  for (const reason of ['gone', 'crossing', 'floor', 'far', 'bus', 'phone', 'other', 'new line']) {
+    const a = mk(1, 0, 0, '종로구'), b = mk(2, 1, 0, '종로구');
+    a.npc = { uuid: 'one' }; b.npc = { uuid: 'two' }; a.y = b.y = 0;
+    assert.equal(stepNeighborGreeting([a, b], 80, .05), 1);
+    a.gl = a._gr.line = 'hello'; a.gm = a._gr.until = 82.4;
+    stepNeighborGreeting([b, a], 80.2, .2);
+    assert.ok(a.grBow > 0 && b.grBow === 0);
+    if (reason === 'crossing') b.xg = 1;
+    if (reason === 'other') b.npc.uuid = 'three';
+    if (reason === 'phone') b.gesture = 'phone';
+    if (reason === 'bus') b._rd = 1;
+    if (reason === 'floor') b.y = 4;
+    if (reason === 'far') b.x = 6;
+    if (reason === 'new line') { a.gl = 'help'; b.ab = true; }
+    stepNeighborGreeting(reason === 'gone' ? [a] : [a, b], 80.25, .05);
+    for (const p of [a, b]) assert.ok(!p.grW && !p.grT && !p._gr, reason);
+    assert.equal(a.gm, reason === 'new line' ? 82.4 : 0);
+  }
+
   // A later, closer person must not take the place of an earlier eligible
   // partner. Do not claim the same partner twice or greet across a viaduct.
   const local = (i,x,y=0) => ({ ...mk(i,x,0,'종로구'), y });

@@ -1,0 +1,19 @@
+{
+  "id": "cheongdo-ungang-house",
+  "kind": "landmark",
+  "name": "Ungang House, Cheongdo (청도 운강고택과 만화정)",
+  "files": [
+    "models/heroes/cheongdo-ungang-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.897053,
+    35.678468
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0001060000000-37. Documented there and shown: two groups of ranges on square plans left and right of the main guest quarters, middle guest quarters with a book room, a door in the store behind the guest quarters that let the women pass. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0056344) adds the bays of guest quarters, middle guest quarters, inner store, women's quarters and shrine, the way each faces and the order in which the ranges stand round both yards. A report of Seoul Shinmun (5 April 2007) names wall patterns with the character for luck on the side of the guest quarters. Read by eye from the official photographs: fret railing, doors between panelled boards, base of squared grey stones, smoke holes below the rooms, narrow floor before the two middle rooms, raised gate with bars over its lintel. Estimated: four mapped outlines give place and heading of guest quarters with their store, women's quarters, middle guest quarters and store range. Places of gate, servants' range, middle gate and shrine follow the text. Heights, bays in metres, walls; the signs on the wall only suggest characters. Left out: the pavilion Manhwajeong, which stands some 300 m further north on the stream, the privies and the dragon heads."
+}

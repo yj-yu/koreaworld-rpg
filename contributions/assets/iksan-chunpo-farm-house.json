@@ -1,0 +1,19 @@
+{
+  "id": "iksan-chunpo-farm-house",
+  "kind": "landmark",
+  "name": "Former Japanese Farm House, Chunpo-ri, Iksan (익산 춘포리 구 일본인 농장 가옥)",
+  "files": [
+    "models/heroes/iksan-chunpo-farm-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.00598,
+    35.898839
+  ],
+  "notes": "Timber house in the Japanese manner of a farm in the 1940s, two storeys, 106.78 m2 on the ground and 139.83 m2 in all, a nearly square ground floor and a balcony that stands out from the upper storey. Boards with battens, the plaster band, the upper room with gables to both sides, the hoods at the back and the tall stack follow the photographs of the record. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0002110000000-35; official photographs were compared by eye only. Estimated: plan sizes within the recorded areas (the mapped outline is larger and gives place and heading), heights, the sides of the house, window divisions, garden. Loose sheets and covers of the unused years are left out, the inner L shaped passage is not modelled."
+}

@@ -2,6 +2,7 @@
 // npm run build && npm run build:webgpu, then npm run preview:webgpu.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { plainCore } from './three-plain-rows.mjs';
 import { lazyRooms, restingCore, skipStillMatrices } from './vite-three-lean.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,7 +28,16 @@ const EDITS = {
   // Signs light the pavement, see src/webgpu/light/lamp-sources.js. Only here are their colours still known.
   'src/signs.js': [
     ["import { dropCpu } from './zero-hitch.js';", "import { dropCpu } from './zero-hitch.js'; import { signLamp } from './webgpu/light/lamp-sources.js';"],
-    ["signNames.push(name);", "signNames.push(name); const lit = signLamp(it, signStyle(it), BRAND_STYLE[name]?.[0] || V_BG[hashStr(name) % V_BG.length]); if (lit) (signNames.lamps ||= []).push(lit);"],
+    // WebGPU has no vertex format for one lone small number. The age and the glow of a sign are the fourth of four in their buffers, so
+    // src/sign-glyphs.js reads all four there (below). Before, they ended the picture a few seconds after the start.
+    ["geo.setAttribute('aSgAge', new InterleavedBufferAttribute(b, 1, 3, true));", "geo.setAttribute('aSgTurn', new InterleavedBufferAttribute(b, 4, 0, true));"],
+    ["geo.setAttribute('aSgEm', new Half(shared, 1, 3));", "geo.setAttribute('aSgTint', new InterleavedBufferAttribute(shared, 4, 0));"],
+    ["signNames.push(name);", "signNames.push(name); const lit = signLamp(it, signStyle(it), BRAND_STYLE[name]?.[0] || boardOf(hashStr(name) >>> 3, 7)[0]); if (lit) (signNames.lamps ||= []).push(lit);"],
+  ],
+  // Other makers of signs still bring a glow of their own (aSgEm). What a shape does not have reads 0.
+  'src/sign-glyphs.js': [
+    ['attribute float aSgEm,aSgAge;', 'attribute float aSgEm;attribute vec4 aSgTurn,aSgTint;'],
+    ['vSgEm=aSgEm;', 'vSgEm=aSgEm+aSgTint.w;'], ['max(aSgAge,0.)', 'max(aSgTurn.w,0.)'],
   ],
   // Street names are written into the GL texture one by one, see src/webgpu/cells.js.
   'src/traffic/index.js': [["  signMesh.onBeforeRender = r => {\n", `  if (sQ) signMesh.onBeforeRender = cellPicture(signTex, sQ, 512, 128, 4, (cx, c, v) => {
@@ -69,9 +79,14 @@ const KINDS = [
   // A model may call plain floats normalized. WebGL pays no attention, WebGPU would have no format and leave the object out.
   ['const { itemSize, normalized } = geometryAttribute;', 'const { itemSize } = geometryAttribute, normalized = geometryAttribute.normalized && ! ( geometryAttribute.kind instanceof Float32Array );', 1],
   ['const array = dataAttribute.array;', 'const array = dataAttribute.kind;', 2],
+  // Half floats in a shared buffer are marked on the buffer. Three asks only the class of the attribute and took them for whole numbers.
+  ['typedAttributeToVertexFormatPrefix.get( AttributeType ) ||', "( geometryAttribute.data?.isFloat16BufferAttribute ? [ 'float16' ] : typedAttributeToVertexFormatPrefix.get( AttributeType ) ) ||", 1],
+  ['! ( attribute instanceof Float16BufferAttribute )', '! ( attribute instanceof Float16BufferAttribute || dataAttribute.isFloat16BufferAttribute )', 1],
   // Shapes in floats and in whole numbers (packed models) read their points differently, so they cannot share a shader. Three
   // did not tell them apart: whichever came second was left out of the picture.
   ["if ( attribute.normalized ) cacheKey += 'n,';", "cacheKey += attribute.normalized ? 'n,' : attribute.kind instanceof Float32Array ? '' : attribute.kind?.constructor.name + ',';", 1],
+  // An error halfway through a list of bindings left the first half behind, and it spoiled the next list of any object.
+  ["_bindGroupDescriptor.label = 'bindGroup_' + bindGroup.name;", "_bindGroupDescriptor.reset(); _bindGroupDescriptor.label = 'bindGroup_' + bindGroup.name;", 1],
   ['geometry.index.array instanceof Uint16Array', 'geometry.index.kind instanceof Uint16Array', 1],
   ['const indexFormat = ( index.array instanceof Uint16Array )', 'const indexFormat = ( index.kind instanceof Uint16Array )', 1],
   ['const bytesPerElement = geometryAttribute.array.BYTES_PER_ELEMENT;', 'const bytesPerElement = geometryAttribute.kind.BYTES_PER_ELEMENT;', 1],
@@ -100,7 +115,7 @@ export function webgpuPlugin() {
     transform(code, id) {
       // Objects that stand still keep their matrices, and large rooms for copies stay untouched, as in the normal build. Up to
       // 1,024 copies Three reads the matrices as a block of values, which src/webgpu/memory.js does not see.
-      if (/three[\\/]build[\\/]three\.core\.js$/.test(id)) return { code: restingCore(lazyRooms(skipStillMatrices(code), 1025)), map: null };
+      if (/three[\\/]build[\\/]three\.core\.js$/.test(id)) return { code: plainCore(restingCore(lazyRooms(skipStillMatrices(code), 1025))), map: null };
       if (/three[\\/]build[\\/]three\.webgpu\.js$/.test(id)) return { code: askKinds(code), map: null };
       const three = /three[\\/]build[\\/]three\.tsl\.js$/.test(id);
       if (three) {
@@ -112,6 +127,7 @@ export function webgpuPlugin() {
       }
       const edits = EDITS[path.relative(root, id.split('?')[0]).replaceAll('\\', '/')];
       if (!edits) return;
+      code = code.replaceAll('\r\n', '\n'); // a checkout on Windows
       for (const [from, to] of edits) {
         if (code.split(from).length !== 2) this.error('WebGPU build: expected once in ' + id + ': ' + from);
         code = code.replace(from, () => to);

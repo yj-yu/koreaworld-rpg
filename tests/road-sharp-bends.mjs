@@ -55,6 +55,18 @@ function drive(e, cx, cz, step = .18) {
   const r = drive(e, 52.05, 0); assert.ok(r.turn < 4, `${r.turn.toFixed(2)} degrees a frame`); assert.ok(r.move < .19);
   const bv = bendSpeeds(e); assert.equal(bv.length, 2); assert.equal(bv[1], 4, 'never slower than 4 m/s');
 }
+// A straight exit far from the map origin. Float32 rounds the last distance up or down
+// a few micrometres. A 16 cm step must pass the end of the smoothing window in 16 cm.
+for (const x of [183736, 183740]) {
+  const e = road([183800, 267000, x, 267102, x, 267135]);
+  assert.equal(sharpBends(e), 1);
+  const a = [], b = [], end = [];
+  sampleEdgeAt(e, [e.L - .4], a);
+  sampleEdgeAt(e, [e.L - .24], b);
+  sampleEdgeAt(e, [e.L], end);
+  assert.ok(Math.hypot(end[0] - x, end[1] - 267135) < 1e-4, 'preserve the endpoint');
+  assert.ok(Math.hypot(a[0] - b[0], a[1] + .16 - b[1]) < 1e-4, 'no jump on the last straight');
+}
 // ---- the sharper the corner the slower
 assert.ok(bendSpeeds(road(corner(30)))[1] > bendSpeeds(road(corner(70)))[1]);
 

@@ -171,6 +171,12 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   assert.ok(kidsAt({ schoolBreak: false, suneung: true }) > 60, 'elementary schools open on suneung day');
   { const hs = PL.sc.find(r => r[2] === 2), hx = toX(hs[1]), hz = toZ(hs[0]), mul = g => { const W0 = globalThis.__game; globalThis.__game = { ...(W0 || {}), ...g }; const v = pl.mul(hx, hz, 7.7, false); globalThis.__game = W0; return v; };
     assert.ok(mul({ schoolBreak: false, suneung: false }) > mul({ schoolBreak: false, suneung: true }), 'high school arrival crowd gone on suneung day'); }
+  // A permanent wave used to stand in for conversation. Check real partners
+  // here. place-talk.mjs follows the wave and both replies through their clips.
+  const pairedAt = (rows, kind, other, greeting = false) => rows.some(a =>
+    a.circle?.kind === kind && (!greeting || a.circle.greet) && !a.wv &&
+    rows.some(b => b.circle?.key === a.circle.key && b.circle.kind === other &&
+      b.circle.slot !== a.circle.slot && !b.wv && Math.hypot(a.x-b.x,a.z-b.z) < 2.3));
   {
     const pk = h => PL.sc.filter(r => !r[2]).slice(0, 40).flatMap(r => pl.ex(toX(r[1]), toZ(r[0]), h, false, false)).filter(x => x.i.startsWith('pk:'));
     const p14 = pk(14), p15 = pk(15.3);
@@ -179,18 +185,18 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
       assert.ok(pr.length > 6, 'pickup in rain too: ' + pr.length);
       const W0 = globalThis.__game; globalThis.__game = { ...(W0 || {}), schoolBreak: true }; assert.ok(!pk(14).length, 'no pickup in school vacation'); globalThis.__game = W0; }
     { const W0 = globalThis.__game; globalThis.__game = { ...(W0 || {}), ceremony: 'grad' }; const c = pk(10.5); globalThis.__game = W0; assert.ok(c.length > p14.length, 'graduation families at school gates: ' + c.length + ' vs ' + p14.length); assert.ok(!pk(10.5).length, 'none without ceremony'); }
-    assert.ok(p15.filter(x => x.a === AR[5] || x.a === AR[6]).length > p14.filter(x => x.a === AR[5] || x.a === AR[6]).length && p15.some(x => x.wv), 'more kids join parents later, some wave');
+    assert.ok(p15.filter(x => x.a === AR[5] || x.a === AR[6]).length > p14.filter(x => x.a === AR[5] || x.a === AR[6]).length && pairedAt(p15, 'pupil', 'guardian', true), 'more kids join parents later, some wave');
   }
   {
     // 생활 장면: 점심 줄/식후 수다(평일), 심야 편의점, 시장 흥정, 주말 교회
     const P2 = (a, i, st = 2) => [toX((a[i * st + 1] + 12676000) / 1e5), toZ((a[i * st] + 3742000) / 1e5)];
     const sc = (arr, st, h, we, pre, rain = false) => Array.from({ length: 60 }, (_, i) => P2(arr, i * 7, st)).flatMap(([x, z]) => pl.ex(x, z, h, rain, we)).filter(x => x.i.startsWith(pre));
     const lq = sc(PL.lu, 2, 12, false, 'lu:'), lc = sc(PL.lu, 2, 12.9, false, 'lu:');
-    assert.ok(lq.length > 10 && lc.some(x => x.wv) && !sc(PL.lu, 2, 12, true, 'lu:').length && !sc(PL.lu, 2, 15, false, 'lu:').length, 'lunch queues on weekdays only: ' + lq.length);
+    assert.ok(lq.length > 10 && pairedAt(lc, 'meal', 'meal') && !sc(PL.lu, 2, 12, true, 'lu:').length && !sc(PL.lu, 2, 15, false, 'lu:').length, 'lunch queues on weekdays only: ' + lq.length);
     const cv = sc(PL.cv, 2, 23.5, false, 'cv:');
     assert.ok(cv.length > 5 && cv.some(x => x.ph) && !sc(PL.cv, 2, 16, false, 'cv:').length && sc(PL.cv, 2, 1, false, 'cv:').length, 'late-night convenience store: ' + cv.length);
     const mk = sc(PL.mk, 2, 11, false, 'mk:');
-    assert.ok(mk.length > 10 && mk.filter(x => x.ac === 'work_focus').length && mk.some(x => x.wv) && !sc(PL.mk, 2, 22, false, 'mk:').length, 'market haggling pairs: ' + mk.length);
+    assert.ok(mk.length > 10 && mk.filter(x => x.ac === 'work_focus').length && pairedAt(mk, 'vendor', 'customer') && !sc(PL.mk, 2, 22, false, 'mk:').length, 'market haggling pairs: ' + mk.length);
     { const d0 = day; day = new Date('2027-09-15T12:00:00+09:00'); assert.ok(!sc(PL.mk, 2, 11, false, 'mk:').length, 'no market haggling on Chuseok day'); day = d0; }
     const ch = sc(PL.ch, 3, 12, true, 'ch:');
     assert.ok(ch.length > 10 && !sc(PL.ch, 3, 12, false, 'ch:').length && !sc(PL.ch, 3, 12, true, 'ch:', true).length, 'weekend church/temple visitors: ' + ch.length);
@@ -216,7 +222,7 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
     'smaller audience retains original identities and both ends of the arc');
   assert.ok(small.every(x => x.stage === small[0].stage && x.stage.count === 4));
   assert.ok(bks.length === PL.k.buskN + 1 && bks[0].wv > 0 && bks.some(x => x.ph) && !pl.ex(toX(bo), toZ(bl), 11, false, false).some(x => x.i.startsWith('bk:')) && pl.ex(toX(bo), toZ(bl), 15, false, true).some(x => x.i.startsWith('bk:')), 'Hongdae busker evenings, weekend afternoons');
-  const src9 = fs.readFileSync('public/npc/npc.js', 'utf8'); assert.match(src9, /street\.post\('hit', PC\.x, PC\.z/); assert.match(src9, /a\.wv > 0 \? -3/);
+  const src9 = fs.readFileSync('public/npc/npc.js', 'utf8'); assert.match(src9, /street\.post\('hit', PC\.x, PC\.z/); assert.match(src9, /a\.wv > 0 \|\| a\.circle\?\.wave \? -3/);
   const [nl, no] = PL.nt[0], nx = toX(no), nz = toZ(nl);
   assert.ok(pl.mul(nx, nz, 22, false) >= 2 && pl.mul(nx, nz, 1, true) > pl.mul(nx, nz, 1, false) && pl.mul(nx, nz, 15, false) < 1.5, 'night spots busier 19-2h, weekends more');
   assert.ok(Array.from({ length: 200 }, (_, i) => pl.ar(nx, nz, 22, false, i * 131, 'commercial')).filter(a => a === AR[2] || a === AR[3]).length > 80, 'young crowd at night spots');

@@ -1,5 +1,6 @@
 // three.js 직렬화(toJSON) 제거: 게임은 장면,재질,형상을 JSON으로 내보내지 않는다(src에서 호출 0건, ObjectLoader 미사용).
 // three/src 클래스의 toJSON(meta) 본문을 uuid,type만 돌려주는 한 줄로 바꿔 번들에서 뺀다. 렌더 동작은 같다.
+import { plainRows } from './three-plain-rows.mjs';
 const STUB = '\ttoJSON() {\n\n\t\treturn { uuid: this.uuid, type: this.type };\n\n\t}';
 // 간판과 도로 안내판은 처음 보는 글자만 R8 아틀라스에 복사한다(src/sign-glyphs.js).
 // copyTextureToTexture를 비우면 이미 바인딩한 뒤에 도착한 글자가 다음 리사이즈까지 사라진다.
@@ -464,12 +465,14 @@ export function threeLeanPlugin() {
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLUniforms\.js$/.test(id)) return { code: uniformRows(code), map: null };
       const holder = /three[\\/]src[\\/]core[\\/](BufferAttribute|InterleavedBuffer)\.js$/.exec(id);
       if (holder) code = restingArray(code, holder[1]);
+      const plain = /three[\\/]src[\\/](?:core|math)[\\/](Box3|BufferAttribute|BufferGeometry)\.js$/.exec(id);
+      if (plain) code = plainRows(code, plain[1]);
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLShadowMap\.js$/.test(id)) return { code: slimShadow(code), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLProgram\.js$/.test(id)) return { code: askShelf(dropShaderText(code)), map: null };
       if (/three[\\/]src[\\/]objects[\\/]InstancedMesh\.js$/.test(id)) { code = lazyRooms(code); rooms = true; }
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLObjects\.js$/.test(id)) return { code: instanceObjects(code), map: null };
       if (/three[\\/]src[\\/]renderers[\\/]webgl[\\/]WebGLTextures\.js$/.test(id)) return { code: noteUploads(code), map: null };
-      if (!/three[\\/]src[\\/]/.test(id) || /[\\/]nodes[\\/]/.test(id) || !code.includes('\ttoJSON(')) return obj3d || rooms || holder ? { code, map: null } : undefined;
+      if (!/three[\\/]src[\\/]/.test(id) || /[\\/]nodes[\\/]/.test(id) || !code.includes('\ttoJSON(')) return obj3d || rooms || holder || plain ? { code, map: null } : undefined;
       let out = '', i = 0, n = 0;
       for (;;) {
         const k = code.indexOf('\n\ttoJSON(', i);
@@ -479,7 +482,7 @@ export function threeLeanPlugin() {
         for (; j < code.length; j++) { const c = code[j]; if (c === '{') depth++; else if (c === '}' && !--depth) break; }
         out += code.slice(i, k + 1) + STUB; i = j + 1; n++;
       }
-      if (!n) return obj3d || rooms || holder ? { code, map: null } : undefined;
+      if (!n) return obj3d || rooms || holder || plain ? { code, map: null } : undefined;
       return { code: out + code.slice(i), map: null };
     },
   };

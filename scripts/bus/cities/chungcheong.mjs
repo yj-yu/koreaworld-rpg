@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // 정류장 차례가 공개되지 않은 충청권 시군을 한꺼번에: 국토교통부 노선 현황(번호, 기점, 종점, 거리, 정류장 수)의 기점과 종점을 길로 잇고 길가 정류장을 채운다(추정).
 // 기점과 종점이 같은 노선은 어디를 도는지 자료가 없다. (1) OSM에 길이 있거나 (2) 군이 경유지를 공개했거나 (3) 같은 번호의 편도 노선 끝까지 갔다 오면 거리가 맞을 때는 그대로, 나머지는 거리와 정류장 수가 맞는 마을을 골라 넣는다(id가 guess-로 시작).
-// 먼저: node scripts/bus/get.mjs 15129754 15114013 15029224 3072400 15122485 15085744 && node scripts/bus/cities/chungcheong.mjs --fetch
+// 먼저: node scripts/bus/get.mjs 15129754 15114013 15029224 3072400 15122485 15085744 15150451 && node scripts/bus/cities/chungcheong.mjs --fetch
 // 사용: node scripts/bus/cities/chungcheong.mjs [시군 slug ...] [--fetch]
+import { originSchedule } from './origin-schedule.mjs';
 import { DIR, RAW, clean, hhmm, key, minutes, nationalStops, officialRoutes, readRaw, writeCity } from '../lib.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -80,6 +81,8 @@ for (const r of readRaw('15114013')) if (+r['위도'] > 36) stopsOf.push({ id: '
     if (name && town && !cell.has(Math.floor(lat * 250) + ',' + Math.floor(lon * 200))) stopsOf.push({ id: 'OSM' + Math.round(x) + '_' + Math.round(z), name, lat: +lat.toFixed(6), lon: +lon.toFixed(6), city: town, ars: '' });
   });
 }
+let weekdays;
+const originRows = () => weekdays ??= readRaw('15150451');
 for (const [slug, C] of Object.entries(CITY)) {
   if (only.length && !only.includes(slug)) continue;
   const list = stopsOf.filter(s => C.near.test(s.city)), own = C.city.split(' ')[1], routes = [], lost = new Map(), used = new Set();
@@ -204,12 +207,17 @@ for (const [slug, C] of Object.entries(CITY)) {
   // 시간이 공개된 비슷한 시군(단양, 논산, 부여, 당진, 고흥, 영주, 남해 등)은 갈래 하나에 하루 1~3회가 보통이다
   const few = L => { const g = guess(L); return /천안|아산/.test(own) ? g : /시$/.test(own) && g.wd[2] > 50 ? { wd: ['06:20', '21:30', 10] } : g.wd[2] > 10 ? { wd: ['06:40', '20:00', 5] } : { wd: ['07:00', '19:00', 3] }; };
   // 5. 시간: 공식 파일에 있으면 그것, 없으면 추정. 한 번호가 여러 갈래면 추정 횟수를 나눠 갖고, 첫차를 갈래마다 어긋나게 한다
-  const off = C.official ? officialRoutes().filter(r => r.city === C.official && r.wd) : [], many = new Map(); for (const r of routes) if (!r.wd) many.set(base(r.no), (many.get(base(r.no)) || 0) + 1);
+  const registry = C.official ? officialRoutes().filter(r => r.city === C.official) : [];
+  let usedOrigins = false;
+  const off = registry.filter(r => r.wd), many = new Map(); for (const r of routes) if (!r.wd) many.set(base(r.no), (many.get(base(r.no)) || 0) + 1);
   const turnNo = new Map(), kind = /시$/.test(own) ? 'city' : 'rural';
   for (const r of routes) {
     if (r.wd) continue; r.kind = kind;
-    const t = slug === 'danyang' && times.get(r.no), o = off.find(q => q.no === r.no), g = slug === 'asan' && (gaps.get(r.no) || gaps.get(base(r.no))); r.est = ['stops'];
+    const t = slug === 'danyang' && times.get(r.no), g = slug === 'asan' && (gaps.get(r.no) || gaps.get(base(r.no))); r.est = ['stops'];
     if (t) { r.wd = [...new Set(t)].sort(); continue; }
+    const origin = originSchedule(r, registry, originRows);
+    if (origin) { Object.assign(r, origin); usedOrigins = true; continue; }
+    const o = off.find(q => q.no === r.no);
     if (o) { const f = d => minutes(d[1]) < minutes(d[0]) ? [d[0], d[0], d[2]] : d; r.wd = f(o.wd); if (o.sat) r.sat = f(o.sat); if (o.sun) r.sun = f(o.sun); continue; }
     r.est.push('runs', 'hours');
     const all = g ? { wd: ['06:10', '22:00', runsOf('06:10', '22:00', g)] } : few(r.stops), k = many.get(base(r.no)), i = turnNo.get(base(r.no)) || 0; turnNo.set(base(r.no), i + 1);
@@ -230,6 +238,7 @@ for (const [slug, C] of Object.entries(CITY)) {
     ...(slug === 'danyang' ? [src(3072400, '충청북도_단양군_시내버스 시간표', '2025-09-15', '경유지와 출발 시각')] : []),
     ...(slug === 'cheonan' ? [src(15085744, '충청남도 천안시_시내버스운수업체별노선현황', '2026-12-16', '하루 횟수')] : []),
     ...(slug === 'asan' ? [src(15122485, '충청남도 아산시_버스정보시스템노선정보', '2026-08-31', '배차간격')] : []),
+    ...(usedOrigins ? [src(15150451, '한국교통안전공단 버스 노선 및 시간표 정보', '2026-07-22', '기점 첫차와 막차, 하루 횟수')] : []),
   ];
   const text = r => ({ id: r.id, no: r.no, kind: r.kind, from: clean(r.from), to: clean(r.to), ...(r.turn && { turn: r.turn }), stops: r.stops, wd: r.wd, ...(r.sat && { sat: r.sat }), ...(r.sun && { sun: r.sun }), est: r.est });
   writeCity('chungcheong', slug, { city: C.city, sources, routes: good.map(text) });

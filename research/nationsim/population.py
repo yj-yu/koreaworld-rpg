@@ -61,6 +61,7 @@ class Population:
     arch: np.ndarray     # uint8 archetype id
     estimated: bool = True
     meta: dict = field(default_factory=dict)
+    lunch: tuple | None = field(default=None, repr=False)  # one optional table, independent of population size
 
     @property
     def n(self) -> int:
@@ -75,6 +76,9 @@ class Population:
     def to(self, B) -> SimpleNamespace:
         """Static arrays on backend B (same attribute names)."""
         ns = SimpleNamespace(seed=self.seed, n=self.n, estimated=self.estimated)
+        if self.lunch is not None:
+            from .meeting_places import on
+            ns.lunch = on(B, self.lunch)
         for f in self.STATIC_FIELDS:
             setattr(ns, f, B.asarray(getattr(self, f)))
         return ns
@@ -403,7 +407,8 @@ def _region_lookup(regions, size):
     return nearest
 
 
-def load_ko_personas(spec: str, regions: Regions, n: int | None = None, seed: int = 2026) -> Population:
+def load_ko_personas(spec: str, regions: Regions, n: int | None = None, seed: int = 2026, *,
+                     keep_occupation: bool = False) -> Population:
     """Load synthetic KO-Personas agents or a sorted, seeded sample without replacement.
 
     Scan only the required row groups and columns. Each module uses physical row
@@ -432,11 +437,19 @@ def load_ko_personas(spec: str, regions: Regions, n: int | None = None, seed: in
         ids = np.arange(total, dtype=np.int64)
     size = len(ids)
     demographics, locations, personality = _persona_inputs(data_dir, ids, total)
+    # The optional host-side observer can use the same occupation as a
+    # conversation card without a random Parquet query on each simulation
+    # step. One byte per person, no GPU copy and no new source column.
+    labels = dicts.get("ksco7")
+    keep_jobs = keep_occupation and isinstance(labels, list) and 0 < len(labels) <= 255
+    jobs = np.full(size, 255, np.uint8) if keep_jobs else None
     age = np.empty(size, dtype=np.uint8)
     role = np.full(size, HOMEMAKER, dtype=np.uint8)
     counts = np.zeros(6, dtype=np.int64)
     for sl, columns in demographics:
         years, lfp, job = columns["age"], columns["lfp_status"], columns["ksco7_id"]
+        if jobs is not None:
+            jobs[sl] = np.where((job >= 0) & (job < len(labels)), job, 255)
         age[sl] = np.searchsorted(_AGE_CUTS, years, side="right")
         r = role[sl]
         r[years >= 65] = RETIREE
@@ -475,5 +488,7 @@ def load_ko_personas(spec: str, regions: Regions, n: int | None = None, seed: in
         "source": dicts.get("schema", data_dir.name),
         "ko_personas": {"dir": str(data_dir), "total_rows": total, "agent_ids": ids},
     }
+    if jobs is not None:
+        meta["ko_personas"].update(occupation=jobs, ksco7=labels)
     return Population(seed=seed, home_x=home_x, home_z=home_z, work_x=work_x, work_z=work_z,
                       region=region, age=age, role=role, arch=arch, estimated=True, meta=meta)

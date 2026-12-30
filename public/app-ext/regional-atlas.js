@@ -13,14 +13,35 @@ export function shift(camera,ratio,dx,dy,bounds) {
   camera.z=clamp(camera.z+dy*(1/old-1/camera.ppm),bounds.z0,bounds.z1);
 }
 
+// Bus coordinates arrive as boxed decimal numbers in thousands of short rows.
+// Keep the original precision and order without retaining those arrays.
+export function compactDirectory({bounds,names,bus}) {
+  let count=0;
+  for(const row of names) if(row[1]==='bus') count++;
+  const stops=new Array(count), coordinates=new Float64Array(count*2), rest=[];
+  let i=0;
+  for(const row of names) {
+    if(row[1]!=='bus') {rest.push(row);continue;}
+    stops[i]=row[0];
+    coordinates[2*i]=row[2];
+    coordinates[2*i+1]=row[3];
+    i++;
+  }
+  return {bounds,names:rest,bus:new Set(bus),stops,coordinates};
+}
+
 export function regionalAtlas(canvas,url,repaint,newWorker) {
   let camera, bounds, directory, ground, worker, loading, catalogue, pending, timer, frame, active;
   const tiles=new Map(), gestures=new Map(), mid=new Map();
-  let sheets, drawLabels, labelsPending;
+  let sheets, drawLabels, labelsPending, visit, backdrop, queuedKey, expiry;
+  function release(image) {
+    image.onload=null;
+    image.removeAttribute('src');
+  }
   function loadLabels() {
     if (drawLabels || labelsPending) return;
     labelsPending = import(/* @vite-ignore */ new URL('ui/regional-labels.js', document.baseURI).href)
-      .then(module => { drawLabels = module.drawRegionalLabels; dirty(); })
+      .then(module => { drawLabels = module.createRegionalLabels?.() ?? module.drawRegionalLabels; dirty(); })
       .catch(error => console.warn('Regional map labels unavailable', error))
       .finally(() => { labelsPending = null; });
   }
@@ -37,7 +58,10 @@ export function regionalAtlas(canvas,url,repaint,newWorker) {
     }
     visible.sort((a,b)=>a.d-b.d);
     visible.length=Math.min(12,visible.length);
-    for(const key of mid.keys()) if(!visible.some(t=>t.key===key)) mid.delete(key);
+    for(const [key,image] of mid) if(!visible.some(t=>t.key===key)) {
+      release(image);
+      mid.delete(key);
+    }
     for(const {key,x,z} of visible) {
       let image=mid.get(key);
       if(!image) {
@@ -59,17 +83,42 @@ export function regionalAtlas(canvas,url,repaint,newWorker) {
   }
   function load() {
     if (loading || typeof Image === 'undefined' || (ground && directory && sheets)) return;
-    const image=new Image();
-    image.src='data/regional-ground.webp';
-    loading=Promise.allSettled([
-      fetch('data/regional/index.json').then(r=>r.json()).then(a=>{sheets=new Set(a);}),
-      image.decode().then(()=>{ground=image;}),
-      fetch('data/regional-names.json').then(r=>r.json()).then(d=>{
-        directory={...d,bus:new Set(d.bus)};
-      })
-    ]).then(()=>{loading=null; dirty();});
+    const {signal}=visit ||= new AbortController();
+    const jobs=[];
+    const json=r=>{
+      if(!r.ok) throw Error('Missing map directory');
+      return r.json();
+    };
+    // Decode and display independent layers without waiting for the slowest request.
+    if(!sheets) jobs.push(fetch('data/regional/index.json',{signal}).then(json).then(a=>{
+      if(signal.aborted) return;
+      sheets=new Set(a);
+      dirty();
+    }));
+    if(!directory) jobs.push(fetch('data/regional-names.json',{signal}).then(json).then(d=>{
+      if(signal.aborted) return;
+      if(!Array.isArray(d?.names) || !Array.isArray(d.bus) ||
+         d.bounds?.length!==4 || !d.bounds.every(Number.isFinite)) {
+        dispatchEvent(new Event('koop:skew'));
+        return;
+      }
+      directory=compactDirectory(d);
+      dirty();
+    }));
+    if(!ground) {
+      const image=backdrop=new Image();
+      image.src='data/regional-ground.webp';
+      jobs.push(image.decode().then(()=>{
+        if(signal.aborted) return;
+        ground=image;
+        if(directory) dirty();
+      }));
+    }
+    loading=Promise.allSettled(jobs).then(()=>{if(!signal.aborted) loading=null;});
   }
   function reset(box,national,position,locate) {
+    clearTimeout(expiry);
+    expiry=null;
     bounds=box;
     active=true;
     const w=canvas.clientWidth || 1024, h=canvas.clientHeight || 768;
@@ -122,45 +171,84 @@ export function regionalAtlas(canvas,url,repaint,newWorker) {
   const click=e=>{if(active && moved) e.preventDefault();};
   const events={pointerdown:down,pointermove:move,pointerup:up,pointercancel:up,lostpointercapture:up,click};
   for(const [event,fn] of Object.entries(events)) canvas.addEventListener(event,fn,true);
+  function releaseOverview() {
+    clearTimeout(expiry);
+    if(backdrop) release(backdrop);
+    expiry=backdrop=ground=directory=sheets=null;
+  }
   function stop() {
     active=false;
+    drawLabels?.stop?.();
+    visit?.abort();
+    visit=loading=catalogue=null;
+    // A quick return to the map should not repeat the national WebP decode.
+    // Only a complete overview can be reused. Local layers always leave now.
+    if(ground && directory && sheets) expiry ??= setTimeout(releaseOverview,20000);
+    else releaseOverview();
+    wanted=[];
     clearTimeout(timer);
+    queuedKey=null;
     if(frame) cancelAnimationFrame(frame);
     frame=0;
     worker?.terminate();
     worker=pending=null;
     gestures.clear();
     for(const t of tiles.values()) t.image?.close();
+    for(const image of mid.values()) release(image);
     tiles.clear();mid.clear();
   }
   function dispose() {
     stop();
+    releaseOverview();
     for(const [event,fn] of Object.entries(events)) canvas.removeEventListener(event,fn,true);
+  }
+  function needed(t) {
+    const tile=tiles.get(t.key);
+    return !tile || (!tile.busChecked && directory?.bus.has(t.key));
   }
   function pump() {
     if (!active || pending || !wanted.length || !catalogue ||
         typeof Worker==='undefined' || typeof OffscreenCanvas==='undefined') return;
-    const next=wanted.find(t=>!tiles.has(t.key));
+    const next=wanted.find(needed);
     if (!next) return;
     if (!worker) {
       try {
         worker=newWorker();
       } catch { return; }
+      const owner=worker;
       worker.onmessage=({data})=>{
+        if(worker!==owner || data.key!==pending?.key) {
+          data.image?.close();
+          return;
+        }
+        const job=pending;
         pending=null;
         if(wanted.some(t=>t.key===data.key)) {
-          tiles.set(data.key,data);
+          // The names directory can arrive after a detail image. Add only
+          // stops to that tile, without decoding the roads and buildings again.
+          if(job.stopsOnly && tiles.has(data.key)) {
+            const tile=tiles.get(data.key);
+            tile.busChecked=true;
+            tile.labels=tile.labels.concat(data.labels);
+          } else {
+            data.busChecked=!!job.urls[3];
+            tiles.set(data.key,data);
+          }
           dirty();
         } else data.image?.close();
         pump();
       };
-      worker.onerror=()=>{worker.terminate();worker=null;pending=null;wanted=[];};
+      worker.onerror=()=>{
+        if(worker!==owner) return;
+        worker.terminate();worker=null;pending=null;wanted=[];
+      };
     }
-    const key=pending=next.key;
+    const key=next.key, stopsOnly=tiles.has(key) || !next.layers;
     const urls=['lc','m','r','bs'].map((type,i)=>
-      (i===3?directory?.bus:catalogue[i])?.has(key)?
+      (i===3?directory?.bus.has(key):!stopsOnly && (next.layers & (1<<i)))?
         new URL(url('korea/'+type+'_'+key+(i===3?'.json':'.bin')),document.baseURI).href:null);
-    worker.postMessage({key,urls});
+    pending={key,urls,stopsOnly};
+    worker.postMessage(pending);
   }
   function paint(g,dm,context) {
     const {w,h,b,s,scale}=dm, ppm=s/scale;
@@ -168,11 +256,6 @@ export function regionalAtlas(canvas,url,repaint,newWorker) {
     const X=x=>(x-b.x0)*s,Z=z=>(z-b.z0)*s;
     const visible=(x,z)=>x>=b.x0 && x<=b.x1 && z>=b.z0 && z<=b.z1 &&
       x>=bounds.x0 && x<=bounds.x1 && z>=bounds.z0 && z<=bounds.z1;
-    if(atlas && !catalogue) catalogue=['lcTiles','mTiles','rTiles'].map(field=>{
-      const keys=new Set(), a=atlas[field] || [];
-      for(let i=0;i<a.length;i+=2) keys.add(a[i]+'_'+a[i+1]);
-      return keys;
-    });
     if(ground && directory) {
       const [x,z,dx,dz]=directory.bounds;
       g.drawImage(ground,X(x),Z(z),dx*s,dz*s);
@@ -180,13 +263,24 @@ export function regionalAtlas(canvas,url,repaint,newWorker) {
     midscale(g,b,X,Z,ppm);
     const detail=ppm>=.041, local=[];
     wanted=[];
+    if(detail && atlas && !catalogue) {
+      catalogue=new Map();
+      for(const [layer,field] of ['lcTiles','mTiles','rTiles'].entries()) {
+        const a=atlas[field] || [];
+        for(let i=0;i<a.length;i+=2) {
+          const key=a[i]+'_'+a[i+1];
+          catalogue.set(key,(catalogue.get(key) || 0) | (1<<layer));
+        }
+      }
+    }
     if(detail && catalogue) {
       for(let x=Math.floor(b.x0/TILE); x<=Math.floor(b.x1/TILE); x++)
         for(let z=Math.floor(b.z0/TILE); z<=Math.floor(b.z1/TILE); z++) {
           const key=x+'_'+z;
-          if(!catalogue.some(set=>set.has(key))) continue;
+          const layers=catalogue.get(key);
+          if(!layers && !directory?.bus.has(key)) continue;
           const a=x*TILE,c=z*TILE;
-          wanted.push({key,a,c,d:Math.hypot(a+TILE/2-camera.x,c+TILE/2-camera.z)});
+          wanted.push({key,layers,a,c,d:Math.hypot(a+TILE/2-camera.x,c+TILE/2-camera.z)});
         }
       wanted.sort((a,b)=>a.d-b.d);
       wanted.length=Math.min(12,wanted.length);
@@ -194,8 +288,18 @@ export function regionalAtlas(canvas,url,repaint,newWorker) {
     for(const [key,tile] of tiles) if(!wanted.some(t=>t.key===key)) {
       tile.image?.close();tiles.delete(key);
     }
-    clearTimeout(timer);
-    timer=setTimeout(pump,105);
+    if(pending && !wanted.some(t=>t.key===pending.key)) {
+      worker.terminate();
+      worker=pending=null;
+    }
+    // A paint triggered by another layer finishing must not postpone the
+    // same detail request. Debounce only when the desired tile changes.
+    const nextKey=pending ? null : wanted.find(needed)?.key;
+    if(nextKey!==queuedKey) {
+      clearTimeout(timer);
+      queuedKey=nextKey;
+      if(nextKey) timer=setTimeout(()=>{queuedKey=null; pump();},105);
+    }
     g.lineJoin=g.lineCap='round';
     const paths=[new Path2D(),new Path2D(),new Path2D()];
     for(const r of network) {
@@ -216,19 +320,21 @@ export function regionalAtlas(canvas,url,repaint,newWorker) {
     }
     for(const {key,a,c} of wanted) {
       const t=tiles.get(key);
-      if(!t?.image) continue;
-      const x=Math.round(X(a)),z=Math.round(Z(c));
-      g.drawImage(t.image,x,z,Math.round(X(a+TILE))-x,Math.round(Z(c+TILE))-z);
+      if(!t) continue;
+      if(t.image) {
+        const x=Math.round(X(a)),z=Math.round(Z(c));
+        g.drawImage(t.image,x,z,Math.round(X(a+TILE))-x,Math.round(Z(c+TILE))-z);
+      }
       for(const [name,k,u,v] of t.labels)
         if(visible(a+u,c+v)) local.push([name,k,a+u,c+v]);
     }
     if(seoul && ppm>.009) seoul(g,X,Z,s);
-    return drawLabels?.(g,dm,context,X,Z,visible,directory,local) || [];
+    return drawLabels?.(g,dm,context,X,Z,visible,directory,local,dirty) || [];
   }
   return {reset,dispose,stop,zoom,paint,
     center(x,z) {camera.x=x;camera.z=z;dirty();},
     get active(){return active;},
-    get hasGround(){return !!(ground && directory);},
+    get hasGround(){return !!(active && ground && directory);},
     view(){
       const w=canvas.clientWidth || 1024,h=canvas.clientHeight || 768;
       const dpr=Math.min(window.devicePixelRatio || 1,2,2560/Math.max(w,h));

@@ -70,10 +70,23 @@ export function railEntrances(T,scene,boxes,stations,streamer,surfaceAt,metro) {
       facade=openSeoulFacade(scene);
     }
   }
-  function prepare(s,hold=false) {
+  // Keep a fitted bank of doors still while someone is at any threshold.
+  // A return visit clears trackVersion before this test. The first door
+  // is not necessarily at the centre of the lobby.
+  function occupied(s,pos) {
+    const dx=pos.x-s.exitX,dz=pos.z-s.exitZ;
+    if(s.trackVersion!=null && dx*dx+dz*dz<144) return true;
+    const plan=s.hub.plan;
+    if(!plan?.vestibule) return false;
+    const sin=Math.sin(s.exitYaw),cos=Math.cos(s.exitYaw);
+    const u=dx*cos-dz*sin,v=dx*sin+dz*cos+2.6;
+    for(const x of plan.doors) if((u-x)**2+v*v<144) return true;
+    return false;
+  }
+  function prepare(s,pos) {
     const version=scene.userData.railNear?.version || 0;
     const {x,z}=s.hub.front;
-    if(!hold && s.hub.plan && s.trackVersion!==version && (!streamer?.isChunkLoaded ||
+    if(s.hub.plan && s.trackVersion!==version && !(pos && occupied(s,pos)) && (!streamer?.isChunkLoaded ||
         streamer.isChunkLoaded(Math.floor(x/500),Math.floor(z/500))) &&
         (!collider?.roadReady || collider.roadReady(x,z,30))) {
       locate(s);
@@ -86,10 +99,7 @@ export function railEntrances(T,scene,boxes,stations,streamer,surfaceAt,metro) {
     const s=stations.find(s=>Math.abs(s.exitX-pos.x)<range && Math.abs(s.exitZ-pos.z)<range);
     if(!s) {dispose();return;}
     if(s!==active) {show(s);s.trackVersion=null;}
-    // Rail chunks arriving across town must not move a doorway while a
-    // pedestrian is on the steps. Re-evaluate once clear of the frontage.
-    const local=s.trackVersion!=null && Math.hypot(pos.x-s.exitX,pos.z-s.exitZ)<12;
-    prepare(s,local);
+    prepare(s,pos);
     root.position.set(s.exitX,s.y,s.exitZ);
     root.rotation.y=s.exitYaw;
     const dx=pos.x-s.exitX,dz=pos.z-s.exitZ,sin=Math.sin(s.exitYaw),cos=Math.cos(s.exitYaw);

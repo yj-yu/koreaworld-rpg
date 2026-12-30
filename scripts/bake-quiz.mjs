@@ -20,7 +20,7 @@ const body = `// 자동 생성: node scripts/bake-quiz.mjs (손으로 고치지 
 export const QUIZ_DATA = ${JSON.stringify({ version: 1, year: 2022, source: src, metroPop: pop })};
 `;
 if (process.argv.includes('--check')) {
-  let cur = ''; try { cur = readFileSync(OUT, 'utf8'); } catch {}
+  let cur = ''; try { cur = readFileSync(OUT, 'utf8').replace(/\r\n/g, '\n'); } catch {}
   if (cur !== body) { console.error('quiz-data.js 가 굽기 결과와 다름: node scripts/bake-quiz.mjs'); process.exit(1); }
   console.log('quiz-data.js OK');
 } else { writeFileSync(OUT, body); console.log(pop.map(p => p.join(' ')).join(', ')); }

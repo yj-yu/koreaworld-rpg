@@ -57,3 +57,45 @@ const phone = readFileSync(new URL('../public/phone/phone.js', import.meta.url),
 assert.doesNotMatch(call, /\bpay\(|addWon\(-/, '부를 때는 내지 않는다'); assert.match(phone, /why === 'left'\) \{ trip = null; refresh\(\); return; \}/, '타지 않으면 요금이 없다');
 const src = readFileSync(new URL('../src/traffic/index.js', import.meta.url), 'utf8'); assert.match(src, /ag !== ridingAgent && !ag\.em\) sp = hail\(/, '부름을 받고 가는 택시는 길에서 다른 손님을 태우지 않는다');
 console.log('called taxi ok: legal places to stop, paint, search, cancel, call again, one ending, fare on getting out');
+
+// Retry on a wide street. Only the estimated side-street buffer can relax.
+// Keep the marked bus stop and BOTH places where a passenger needs to stand.
+for (const kind of ['open', 'alternate', 'bus', 'wall']) {
+  const road = line(0, 0, 500, 0, { w: 18, stopS: 202 });
+  const side = line(198, -80, 198, 80, { w: 18 });
+  const st = { pos: new THREE.Vector3(200, 0, 8), mode: 'walk' };
+  const ends = [], plans = [];
+  const dispatch = { call(o) {
+    const best = stopsNear(o, [road], sample, { ...o, len: KINDS.taxi.len })[0];
+    if (!best) return null;
+    plans.push(best[1]);
+    return { state: 'drive', ag: { active: true, motion: new Float64Array(16) }, release() {} };
+  } };
+  const coll = { push({ x, z }) {
+    if (kind === 'open') return false;
+    if (kind === 'wall') return z > 10; // first check at 9.3 passes, second at 10.3 fails
+    return x < 196 || x > (kind === 'bus' ? 207 : 220);
+  } };
+  const s = createService({ THREE, st, dispatch, coll, sample, surf: () => 0,
+    eachNear(x, z, add) { add(road); if (kind !== 'open') add(side); } });
+  for (let i = 0; i < 2; i++) {
+    const job = s.call({ to: { x: 750, z: 8 }, onEnd: why => ends.push(why) });
+    for (let t = 0; s.busy && job.state === 'search' && t < (SEARCH + 1) * 10; t++) s.frame(.1);
+    if (kind === 'open' || kind === 'alternate') {
+      assert.equal(job.state, 'coming');
+      assert.equal(job.asks, kind === 'open' ? 1 : 6);
+      assert.ok(Math.abs(plans[i] - 202) >= 14, 'outside the bus stop');
+      if (kind === 'alternate') assert.ok(plans[i] >= 216 && plans[i] <= 220, 'use the open kerb');
+      job.cancel();
+    } else {
+      assert.equal(s.busy, false, 'bounded search even when no door is usable');
+      assert.equal(plans.length, 0, kind);
+    }
+    assert.equal(ends.length, i + 1);
+    assert.equal(ends[i], plans.length ? 'left' : 'none');
+  }
+  s.dispose();
+}
+
+
+await import('./helpers/phone-taxi-owner.mjs');

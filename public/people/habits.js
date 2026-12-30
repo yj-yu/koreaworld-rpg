@@ -19,10 +19,10 @@ export const carriesCane = c => !!c?.carry && !c.carry.w;
 // acts: createActor(). step() once a frame; afterwards `parked` lists what stands beside a seated person, [name, colour, x, z, yaw,
 // height] in metres from their feet, and `drawn` the DRAWN bits.
 export function createHabits(acts, { seed = 0, skirt = false } = {}) {
-  const kept = new Map(), now = new Set(), free = { L: true, R: true }; let cue = 'none', asked = null, waving = false, wave = null, laughed = false, bowed = false, nodded = false, sip = 9 + seed % 17;
+  const kept = new Map(), now = new Set(), free = { L: true, R: true }; let cue = 'none', asked = null, waving = false, wave = null, laughed = false, nodded = false, sip = 9 + seed % 17;
   const pick = (want = 'R') => (free[want] ? want : free[want === 'R' ? 'L' : 'R'] ? (want === 'R' ? 'L' : 'R') : null);
   const habits = {
-    parked: [], drawn: 0, free, get(key) { const a = kept.get(key); return a && !a.ending ? a : null; },
+    masked: false, parked: [], drawn: 0, free, get(key) { const a = kept.get(key); return a && !a.ending ? a : null; },
     step(c, dt, clip = null, line = '') {
       now.clear(); const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), sitting = !!c.sit, moving = c.gaitMode > 0; free.L = free.R = true; habits.parked.length = 0; habits.drawn = 0;
       // keeps a gesture up for as long as it is asked for, in the hand it began with
@@ -86,19 +86,35 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
           const [name, colour] = buy ? [buy.id, buy.colour] : sbg === 1 ? ['grocery-bag', '#1b1b1d'] : sbg === 2 ? ['grocery-bag', '#e9e8e2'] : ['shopping-bag', SACKS[(q >>> 9) % 5]];
           if (sitting) { habits.parked.push([name, colour, .34, .3, 0, 0]); habits.drawn |= DRAWN.bag; } else if (keep('shopping', 'bag', 'L', { need: name, colour })) habits.drawn |= DRAWN.bag;
         } else if (sbg && !(sitting && (c.st?.tableYaw != null || c.stall || s || cup || c.snack)) && keep('cup', 'cup', 'L', { need: buy ? buy.id : sbg === 4 ? 'cup-iced' : 'cup', colour: buy?.colour })) {
-          habits.drawn |= DRAWN.bag; sip -= dt; if (sip < 0 && !(c.w && !sitting)) { sip = 16 + (q >>> 3) % 21; if (!buy || buy.sip) acts.start('sip', { side: kept.get('cup').side, need: buy ? buy.id : sbg === 4 ? 'cup-iced' : 'cup', colour: buy?.colour }); }
+          habits.drawn |= DRAWN.bag; sip -= dt;
+          // The cup needs 4.2 seconds to get back down. In a standing
+          // conversation wait for a long enough break with no other cue.
+          if (sip < 0 && !(c.w && !sitting) && (c.circle?.pause == null ||
+              c.circle.pause > 4.4 && c.restIn > 4.4 && (!c.gesture || c.gesture === 'none') && !line)) {
+            sip = 16 + (q >>> 3) % 21;
+            if (!buy || buy.sip) acts.start('sip', { side: kept.get('cup').side, need: buy ? buy.id : sbg === 4 ? 'cup-iced' : 'cup', colour: buy?.colour });
+          }
         }
         if (c.smk && !moving && !sitting) { const a = keep('smoke', 'smoke', 'L', { seconds: Infinity }); if (a) { if (c.smP != null) a.t = 3 + 1.6 * c.smP; else if (a.t > 11) a.t = 0; } }          // npc.js breathes out every 11 seconds
-        if (c.snack > 0 && !moving) keep('snack', 'snack', 'R');
+        if (c.snack > 0 && !moving) {
+          // Keep one prop between bites, including the last few frames
+          // of each loop. A mask leaves it down by the waist.
+          const a = keep('snack', 'snack', 'R');
+          if (a) { a.seconds = Infinity; a.t = habits.masked ? 0 : c.snack % a.g.seconds; }
+        }
         // A gesture somebody else asks for by name (npc/street-scenes.js): a.act = { name, hold, two, side, need, arg }. A new object
         // is a new request; `hold` keeps it up until a.act changes, `two` says that it takes both hands.
         // `at` gives the place in the world that the hands go to.
         const wish = c.act; if (wish?.at) (wish.arg ||= {}).point = near(wish.at());
-        if (wish?.hold) keep('act', wish.name, wish.two ? 'both' : wish.side || 'R', { need: wish.need, colour: wish.colour, arg: wish.arg });
+        if (wish?.hold) {
+          const options = { need: wish.need, colour: wish.colour, arg: wish.arg };
+          if (wish.two && wish.side) options.side = wish.side;
+          keep('act', wish.name, wish.two ? 'both' : wish.side || 'R', options);
+        }
         else if (wish && wish !== asked) { const side = wish.side || pick() || 'R'; acts.start(wish.name, { key: 'act', side, need: wish.need, arg: wish.arg, t: 0 }); if (wish.two) free.L = free.R = false; else free[side] = false; }
         asked = wish;
         // telephones; put away while somebody plays a part in a scene
-        const style = c.st?.scene ? '' : STYLES[(c.ws ?? 0) & 15]?.[0], grip = clip?.grip === 'L' || clip?.grip === 'R' ? clip.grip : 'R';
+        const style = c.st?.scene || c.stall && !moving && !c.stallDone ? '' : STYLES[(c.ws ?? 0) & 15]?.[0], grip = clip?.grip === 'L' || clip?.grip === 'R' ? clip.grip : 'R';
         if (sitting) {
           if (s?.place || cup) { /* busy */ } else if (s) keep('eat', 'eat', 'R'); else if (c.sph && c.st?.tableYaw == null && !c.snack && !(c.talkT > 0)) { const one = !(free.L && free.R); keep('screen', 'text', one ? 'R' : 'both', { arg: { one } }); }
           if (c.xl && !skirt && c.st?.tableYaw == null) keep('legs', 'cross_leg', null, { side: c.xl === 2 ? 'R' : 'L', arg: { free: !(free.L && free.R) } });
@@ -120,17 +136,33 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
         // short ones, once each time npc.js asks
         // A greeting can last longer than the arm swing. Give it one free
         // hand, or acknowledge it with a nod when both hands are occupied.
-        if (c.wv > 0 && !waving) {
-          if (free.L || free.R) wave = once('wave');
+        const greetingWave = c.wv > 0 || !!c.circle?.wave;
+        if (greetingWave && !waving) {
+          if (free.L || free.R) wave = once(c.circle?.wave ? 'wave_small' : 'wave');
           else once('nod', 0);
         }
-        waving = c.wv > 0;
+        waving = greetingWave;
         if (wave && !free[wave.side]) wave.ending = true;
         if (wave?.ending && !wave.k) wave = null;
         if (wave) free[wave.side] = false;
-        const greet = c.grT > 0 && !!c.grW; if (greet && !bowed) once('bow', 0, { weight: +c.npc?.age < 13 ? .35 : .6 }); bowed = greet;
+        // Follow the shared greeting clock, including when a close model
+        // appears halfway through a reply. A bag or cane keeps its hand.
+        const greet = c.grT > 0 && !!c.grW;
+        if (greet && c.grBow > 0 && c.grBow < 1) {
+          const clear = free.L && free.R;
+          const bow = keep('hello', clear ? 'bow' : 'nod', clear ? 'both' : null,
+            { seconds: 0, weight: +c.npc?.age < 13 ? .35 : .6 });
+          bow.t = c.grBow * (clear ? 1.9 : .6) - dt;
+        }
         // nodAt may be in the future. Both guests and residents supply the current weight.
-        const nod = c.nodWeight > .05; if (nod && !nodded) once('nod', 0); nodded = nod;
+        const nod = c.nodWeight > .05;
+        if (c.circle?.nod && c.circle.nod === c.nodWeight) {
+          // Use the first peak of the close-up nod (.24 radians) with the
+          // crowd's .156 radian envelope. A second nod can run into the reply.
+          const head = keep('listen', 'nod', null, { seconds: 0, weight: .65 * c.nodWeight });
+          if (head) head.t = .325 - dt;
+        } else if (nod && !nodded) once('nod', 0);
+        nodded = nod;
         const laugh = c.lauW > .05; if (laugh && !laughed) once('laugh', 1); laughed = laugh;
         const speech = kept.get('say');
         if (line && !moving && !wave && !greet && !laugh && (speech ? free[speech.side] : free.L || free.R)) keep('say', 'talk_hand', 'R');

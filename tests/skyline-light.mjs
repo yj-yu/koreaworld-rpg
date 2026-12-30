@@ -200,6 +200,37 @@ console.log('[PASS] Linear HDR, atlas dimensions, view axes, atomic panorama, ca
   console.log(`[PASS] Faces follow speed: ${walk} walking, ${run} running, ${drive} driving in 4 s`);
 }
 
+// A car or the sky suit leaves the centre of a strip behind before the strip is whole (four faces: 0.4 s on High). That is no cut: the
+// strip stays on show and the next one blends in. Until 2026-12-28 a strip more than 20 m from the eye was thrown away as a cut, so
+// from about 108 km/h the mirror of the street went out and came back (in the game: out for 7 % of the frames at 30 m/s, 17 % at 40).
+{
+  env.cutaway=false; env.tod='noon'; env.quality='high';
+  const body=new T.Vector3(0,1.6,0);
+  const ride=(v,slow=0,jumpAt=-1)=>{
+    shown=null; body.set(0,1.6,0); u.uBlockMix.value=0;
+    if (slow) globalThis.__koopReflectSlow=slow;
+    const effect=createCityLight(T,renderer,camera,{scene,env,cityLight:u,loadPbr,ticks:[24,32,100],restMs:0,anchor:w=>!!w.copy(body)});
+    let first=-1, out=0, lag=0;
+    for(let t=0;t<=6000;t+=16){
+      body.x=v*t/1e3+(jumpAt>=0 && t>=jumpAt ? 40 : 0); effect.update(t);
+      if (u.uBlockMix.value>=1) { if (first<0) first=t; lag=Math.max(lag,body.x-u.uBlockEye.value.x); }
+      else if (first>=0) out++;
+    }
+    effect.dispose(); delete globalThis.__koopReflectSlow; return [first,out,lag];
+  };
+  for(const v of [14,30,52,100]) {
+    const [first,out,lag]=ride(v);
+    assert.ok(first>=0 && first<=700,`${v} m/s: the first strip is on show within 0.7 s (${first})`);
+    assert.equal(out,0,`${v} m/s: the strip never goes out again (${out} updates without it)`);
+    assert.ok(lag<v*1.3+1,`${v} m/s: the strip on show is at most 1.3 s of travel behind (${lag.toFixed(1)} m)`);
+  }
+  // a jump of 40 m between two frames is still a cut, at any speed, and the new place is on show 0.4 s later
+  { const [first,out]=ride(30,0,3008); assert.ok(first>=0 && out>0 && out<=30,`a jump goes out and comes back (${out} updates)`); }
+  // a strip that is more than 150 m behind shows on no pane (px.0.1.glsl fades it out between 60 and 150 m): thrown away, as before
+  { const [first,out]=ride(60,8); assert.ok(first<0 || out>0,'captures eight times slower at 60 m/s never catch up'); }
+  console.log('[PASS] A strip left behind at speed stays on show; a jump between two frames is a cut');
+}
+
 // Empty water, a pending tile's old facade, and a newly visible shop.
 {
   env.cutaway=false;

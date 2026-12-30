@@ -1,4 +1,5 @@
 import { followNearby } from '../lib/nearby.js';
+import { hideGround } from './ground-behind.js';
 
 const HOOKS = { v: ['common', 'uv_vertex', 'beginnormal_vertex', 'begin_vertex', 'project_vertex', 'worldpos_vertex', 'fog_vertex'],
   f: ['common', 'map_fragment', 'color_fragment', 'roughnessmap_fragment', 'metalnessmap_fragment', 'normal_fragment_begin', 'normal_fragment_maps', 'emissivemap_fragment',
@@ -25,6 +26,7 @@ function inRange(g, scene, pos, r) {
 export function watchBlocks(deps, load = () => import('./block-draw.js')) {
   const {scene, renderer} = deps;
   if (!renderer.properties?.get || !renderer.copyTextureToTexture || !renderer.extensions?.has?.('WEBGL_multi_draw')) return null;
+  hideGround(deps.THREE, scene.getObjectByName?.('terrain-overview-skirt'));
   let visit, retry = 0;
   function close() {
     const old = visit;

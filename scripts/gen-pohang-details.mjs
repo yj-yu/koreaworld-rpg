@@ -22,6 +22,8 @@ const ids = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(M
 for (const id of ids) {
   if (!MODELS[id]) throw Error(`unknown id ${id}`);
   const L = (await import(`./lib/pohang/${MODELS[id]}.mjs`)).build(id);
-  console.log(JSON.stringify(await exportLeveled(L, id)), L.note || '');
+  const stats = await exportLeveled(L, id, { finish: L.finish });
+  L.register?.(stats);
+  console.log(JSON.stringify(stats), L.note || '');
   if (L.coll && process.env.COLL) console.log(JSON.stringify(L.coll.map(c => c.map(v => typeof v === 'number' ? +v.toFixed(1) : v))));
 }

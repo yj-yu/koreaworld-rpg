@@ -8,8 +8,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
+import { SEOUL_HERO_LANDMARKS, setSeoulHeroLandmarks, heroLandmarkExclusion } from '../src/districts.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { ChunkCollider } from '../src/streamer.js';
+import { ChunkCollider, sampleTri } from '../src/streamer.js';
 import { ROOF_PALETTE, CHUNK_SIZE } from '../src/chunk-format.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
 import { decodeTerrainTile } from '../src/chunk-decode.js';
@@ -18,6 +19,19 @@ const O = manifest.origin, toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const SPOTS = [['c1a', 35.1690, 129.1310], ['c1b', 35.1685, 129.1345], ['c2', 35.1675, 129.1300], ['c4a', 35.1705, 129.1325]].map(([id, la, lo]) => { const [x, z] = toXZ(la, lo); return [id, x, z, Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)]; });
 const SITES = SPOTS.map(([id, , , tx, tz]) => [id, tx, tz]);
+// The shots above use the mapped buildings. In play the hall replaces
+// those buildings, making its footprint look empty to the yard pass.
+// Build just the gallery chunks again, reusing the same neighbours.
+const world = JSON.parse(fs.readFileSync('public/data/world-static.json'));
+const previous = SEOUL_HERO_LANDMARKS;
+const hall = world.heroLandmarks.find(h => h.id === 'civic-busan-bexco');
+const { x: hx, z: hz, poly } = heroLandmarkExclusion(hall, lo => (lo - O.lon) * O.kx, la => (O.lat - la) * O.kz);
+const walk = JSON.parse(fs.readFileSync('public/data/landmarks-meta.json')).meta
+  .find(m => m.id === hall.id).plat[0].pts.map(([x, z]) => [hx + x, hz + z]);
+const keyAt = ([x, z]) => Math.floor(x / CHUNK_SIZE) + ',' + Math.floor(z / CHUNK_SIZE);
+const hallKeys = new Set(walk.map(keyAt));
+assert.equal(hallKeys.size, 2, 'BEXCO gallery crosses a chunk edge');
+const entryRaws = new Map(), entryChunks = new Map();
 const origFetch = globalThis.fetch;
 globalThis.fetch = async url => { const s = String(url);
   if (s.endsWith('korea-overview.bin')) { const b = fs.readFileSync('public/data/korea-overview.bin'); return { ok: true, arrayBuffer: async () => ab(b) }; }
@@ -28,7 +42,14 @@ const raws = new Map();
 try {
   const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p, seoulOv: null, seoulTilesByNum: new Map() }); await kr.readyP;
   for (const [, TX, TZ] of SITES) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const k = (TX + dx) + ',' + (TZ + dz); assert.ok(!manifest.chunks[k]); if (!raws.has(k)) raws.set(k, { tx: TX + dx, tz: TZ + dz, buf: (await kr.buildChunk(TX + dx, TZ + dz)).raw }); }
-} finally { globalThis.fetch = origFetch; }
+  setSeoulHeroLandmarks(world.heroLandmarks);
+  const game = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p, seoulOv: null, seoulTilesByNum: new Map() });
+  await game.readyP;
+  for (const k of hallKeys) {
+    const { tx, tz } = raws.get(k);
+    entryRaws.set(k, { tx, tz, buf: (await game.buildChunk(tx, tz)).raw });
+  }
+} finally { setSeoulHeroLandmarks(previous); globalThis.fetch = origFetch; }
 let last, rr; const ready = new Promise(r => { rr = r; });
 globalThis.self = { location: { href: 'https://example.test/src/chunk-worker.js' }, postMessage(v) { last = v; if (v.type === 'ready') rr(); } };
 globalThis.postMessage = (...a) => globalThis.self.postMessage(...a);
@@ -37,7 +58,12 @@ const built = new Map();
 try {
   await import('../src/chunk-worker.js');
   self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES, roofPalette: ROOF_PALETTE } }); await ready;
-  for (const [k, r] of raws) { last = null; self.onmessage({ data: { type: 'build', lod: 'near', buffer: r.buf.slice(0) } }); assert.equal(last?.type, 'built'); built.set(k, { ...r, coll: last.coll, roads: last.roadSegs, shop: last.shop }); }
+  for (const [source, dest] of [[raws, built], [entryRaws, entryChunks]]) for (const [k, r] of source) {
+    last = null;
+    self.onmessage({ data: { type: 'build', lod: 'near', buffer: r.buf.slice(0) } });
+    assert.equal(last?.type, 'built');
+    dest.set(k, { ...r, coll: last.coll, roads: last.roadSegs, shop: last.shop });
+  }
 } finally { delete globalThis.self; globalThis.fetch = origFetch; }
 const sp = await import('../src/street-props.js');
 const L = { THREE, createStreetProps: sp.createStreetProps, pip: sp.pip, run: sp.run, mergeParts: sp.mergeParts, warm: sp.warm, isBldg: sp.isBldg, ring: sp.ring, hash: sp.hash };
@@ -63,12 +89,19 @@ const SPDATA = (await import('../public/props/small-parks-data.js')).SMALL_PARKS
 const res = {};
 const lin = c => c.map(v => v ** 2.2);
 const near = (a, x, z) => a.length ? Math.min(...a.map(y => Math.hypot(y.x - x, y.z - z))) : Infinity;
-for (const [id, x, z, TX, TZ] of SPOTS) {
-  const nb = []; for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) nb.push(built.get((TX + dx) + ',' + (TZ + dz)));
-  const c = built.get(TX + ',' + TZ), blds = nb.flatMap(n => n.coll.filter(b => !b.bx && !b.tank && !b.ledge).flatMap(b => cc.quads(b))), roads = nb.flatMap(n => n.roads);
+function context(TX, TZ, chunks) {
+  const nb = [];
+  for (let i = TX - 1; i <= TX + 1; i++) for (let j = TZ - 1; j <= TZ + 1; j++) {
+    const k = i + ',' + j;
+    nb.push(chunks.get(k) ?? built.get(k));
+  }
+  const c = chunks.get(TX + ',' + TZ), blds = nb.flatMap(n => n.coll.filter(b => !b.bx && !b.tank && !b.ledge).flatMap(b => cc.quads(b))), roads = nb.flatMap(n => n.roads);
   const rd = sp.run(sp.roadIndex(roads, 9, undefined, 0.3)), bAt = sp.gridIndex(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
+  return { tx: TX, tz: TZ, coll: c.coll, bAt, rd, H: () => 0, cover, ex: EX, roads, parks: PARKS, mk: MK, lots: true };
+}
+for (const [id, x, z, TX, TZ] of SPOTS) {
+  const ctx = context(TX, TZ, built), { rd, bAt } = ctx;
   const inB = (px, pz) => bAt(px, pz).some(o => sp.isBldg(o) && sp.pip(px, pz, o.pts));
-  const ctx = { tx: TX, tz: TZ, coll: c.coll, bAt, rd, H: () => 0, cover, ex: EX, roads, parks: PARKS, mk: MK, lots: true };
   const items = BY.place({ ...ctx, plazas: true }), R = { ...BY.placeSteps.last };
   assert.equal(JSON.stringify(BY.place({ ...ctx, plazas: true })), JSON.stringify(items), `${id}: deterministic`);
   const old = BY.place(ctx), R0 = { ...BY.placeSteps.last };
@@ -112,6 +145,30 @@ for (const [id, x, z, TX, TZ] of SPOTS) {
     assert.ok(so.y - so.s[1] / 2 <= Math.min(...hs) + 1e-6 && so.y + so.s[1] / 2 < Math.max(...ring.map(q => q.y + q.s[1] / 2)), `${id}: island soil inside the ring`);
     r.islands = soils.length;
   }
+}
+// Test the placement itself. The tree-clear circles miss the north pier.
+const ex = [...EX, ...BY.siteEx(JSON.parse(fs.readFileSync('public/data/landmark-tree-clear.json')), O)];
+const exP = hall.excludeYards ? [...BY.EX_POLYS, poly] : BY.EX_POLYS;
+const atDoor = walk.flat();
+const ground = (x, z) => {
+  const t = TT.get(Math.floor(x / 1000) + ',' + Math.floor(z / 1000));
+  return sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover);
+};
+// Eight metres either side of the three entrance axes, out to the square.
+const crossing = ({ x, z }) => [[-83.8, 15.2, -.864, .504], [-68.3, 43.35, -.896, .445], [-52.3, 78.26, -.920, .393]].some(([a, b, u, v]) => {
+  const dx = x - hx - a, dz = z - hz - b, out = dx * u + dz * v;
+  return out >= 0 && out <= 21 && Math.abs(dx * v - dz * u) < 8;
+});
+for (const key of hallKeys) {
+  const { tx, tz } = entryChunks.get(key);
+  const parts = BY.place({ ...context(tx, tz, entryChunks), H: ground, ex, exP, plazas: true, bare: true, parkLights: true });
+  const stalls = BY.placeSteps.last.stalls, trees = parts.filter(p => p.tree);
+  const inside = q => p => sp.pip(p.x, p.z, q);
+  assert.equal(parts.filter(inside(atDoor)).length, 0, key + ' BEXCO gallery prop');
+  assert.equal(parts.some(crossing) || stalls.some(crossing), false, key + ' blocked BEXCO entrance');
+  assert.equal(trees.filter(inside(poly)).length, 0, key + ' tree in BEXCO');
+  assert.equal(stalls.filter(inside(poly)).length, 0, key + ' parking in BEXCO');
+  assert.ok(trees.length && stalls.length, key + ' retain neighbouring yards');
 }
 console.log('[PASS] regional-centum-yards', JSON.stringify(res));
 process.exit(0);

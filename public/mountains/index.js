@@ -18,7 +18,7 @@ export function createMountains(env, scene) {
     tick(x, z) {
       if (!mountains(x, z)) { if (life && mod && !mod.worth(x, z, 1100)) { life.dispose(); life = null; } return; }
       if (!mod) { if (!asked) { asked = 1; import('./life.js').then(m => { mod = m; }, () => { asked = 0; }); } return; }
-      const on = mod.worth(x, z, life ? 1100 : 800); if (!on) { if (life) { life.dispose(); life = null; } return; }
+      const on = mod.worth(x, z, life ? 1100 : 800, env.markers); if (!on) { if (life) { life.dispose(); life = null; } return; }
       life ||= mod.createLife({ THREE: env.THREE, env, scene }); if (!joined && G().interact?.register) { joined = true; G().interact.register({ near }); }
       life.tick(G().st.pos); if (life.moving && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
     },

@@ -1,0 +1,19 @@
+{
+  "id": "gwangju-winsborough-hall",
+  "kind": "landmark",
+  "name": "Winsborough Hall of the Former Speer Girls' School, Gwangju (광주 구 수피아여학교 윈스브로우 홀)",
+  "files": [
+    "models/heroes/gwangju-winsborough-hall.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.909465,
+    35.13608
+  ],
+  "notes": "Built in 1927 by the missionary M. L. Swinehart from a birthday gift of Mrs. Winsborough; symmetrical, with rooms on both sides of a corridor, a small projecting porch at the entrance whose triangular gable rests on round Tuscan columns, two storeys and a cellar. Source: Korea Heritage Service open API (https://www.khs.go.kr), record 79-0003700000000-24; its photographs were compared by eye only. Outline and heading from the regional map. Estimated: heights, the east side as the front, the right-hand end and parts of the rear, planting. The mapped outline (864 m2) is smaller than the building area in the record (1,040 m2) and is followed here; the brick shed beside the rear wing is left out."
+}

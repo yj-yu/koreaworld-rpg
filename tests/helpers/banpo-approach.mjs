@@ -42,7 +42,7 @@ for (let i=2; i<=4; i++) for (let j=11; j<=13; j++) {
   if (cell && (i!==3 || j!==12)) nbBufs.push(read('chunks/'+cell.file));
 }
 const hd = await hdChunk({tx:3,tz:12});
-self.onmessage({ data:{ type:'build', lod:'near', buffer:read('chunks/c_3_12.bin'), demBuf, nbBufs, hd } });
+await self.onmessage({ data:{ type:'build', lod:'near', buffer:read('chunks/c_3_12.bin'), demBuf, nbBufs, hd } });
 assert.equal(msg.type, 'built', msg.message);
 const collider = new ChunkCollider();
 collider.setChunk('3,12', msg.coll);

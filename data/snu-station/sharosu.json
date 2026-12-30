@@ -411,6 +411,607 @@
         "frontage"
       ],
       "source": "건축HUB 2026-08 남부순환로226길 31, 네이버 공개 사진 2026-09-10 (게시물 224407468861), 네이버 공개 사진 2025-09-20 (게시물 224014829593). 동색 계열의 수평 돌출 띠와 짙은 회색 세로 패널이 번갈아 나온다. 2층은 커다란 통유리 창을 검은 테두리가 감싸고 있다. 1층은 옅은 돌 테두리의 계단 입구와 목재 하부가 있는 점포가 있다."
+    },
+    {
+      "id": "-5_19/13",
+      "at": [
+        -2204.3,
+        9695.3
+      ],
+      "n": "문득 building",
+      "wall": "#a09a90",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey-white brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/331",
+      "at": [
+        -2141.7,
+        9723.5
+      ],
+      "n": "봉천예술관 building",
+      "wall": "#b5b3ac",
+      "style": "stone",
+      "accent": "#3a3c3e",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: small white and grey tile, dark window frames. Colour read by eye."
+    },
+    {
+      "id": "-5_19/334",
+      "at": [
+        -2122.8,
+        9722.9
+      ],
+      "n": "서울테이블 building",
+      "wall": "#5c6165",
+      "style": "panel",
+      "accent": "#7a3d28",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: charcoal metal siding with a red-brown part. Colour read by eye."
+    },
+    {
+      "id": "-5_19/318",
+      "at": [
+        -2091.5,
+        9705.6
+      ],
+      "n": "어부사시가 building",
+      "wall": "#b3aea3",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/344",
+      "at": [
+        -2057.5,
+        9735.6
+      ],
+      "n": "모다밥상 building",
+      "wall": "#b9b0a8",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pinkish grey stone. Colour read by eye."
+    },
+    {
+      "id": "-5_19/327",
+      "at": [
+        -2044.5,
+        9720.2
+      ],
+      "n": "명동헤어모드 building",
+      "wall": "#715048",
+      "style": "brick",
+      "accent": "#dcdad4",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: dark brown brick, white window frames. Colour read by eye."
+    },
+    {
+      "id": "-5_19/484",
+      "at": [
+        -2023.6,
+        9729.8
+      ],
+      "n": "용마커피&바 building",
+      "wall": "#64605d",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: dark grey long brick. Colour read by eye."
+    },
+    {
+      "id": "-5_19/445",
+      "at": [
+        -2022.6,
+        9749
+      ],
+      "n": "거북이 닭강정 building",
+      "wall": "#b4b2ab",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale grey granite. Colour read by eye."
+    },
+    {
+      "id": "-5_19/446",
+      "at": [
+        -2004.5,
+        9754.7
+      ],
+      "n": "듀레스트 building",
+      "wall": "#b7b5ae",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale grey stone. Colour read by eye."
+    },
+    {
+      "id": "-4_19/114",
+      "at": [
+        -1996,
+        9737.8
+      ],
+      "n": "building -4_19/114",
+      "wall": "#dedbd0",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: white stucco, one storey. Colour read by eye."
+    },
+    {
+      "id": "-5_19/447",
+      "at": [
+        -2002,
+        9768.5
+      ],
+      "n": "building -5_19/447",
+      "wall": "#795147",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: maroon brick. Colour read by eye."
+    },
+    {
+      "id": "-4_19/192",
+      "at": [
+        -1971.9,
+        9764.3
+      ],
+      "n": "building -4_19/192",
+      "wall": "#a39a92",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey-beige stone. Colour read by eye."
+    },
+    {
+      "id": "-4_19/136",
+      "at": [
+        -1968.3,
+        9745.8
+      ],
+      "n": "building -4_19/136",
+      "wall": "#a8a39b",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey stone. Colour read by eye."
+    },
+    {
+      "id": "-4_19/194",
+      "at": [
+        -1961,
+        9771.8
+      ],
+      "n": "building -4_19/194",
+      "wall": "#a58f84",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pinkish stone. Colour read by eye."
+    },
+    {
+      "id": "-4_19/163",
+      "at": [
+        -1951.6,
+        9753.6
+      ],
+      "n": "building -4_19/163",
+      "wall": "#89584b",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: red brick behind a white front. Colour read by eye."
+    },
+    {
+      "id": "-4_19/195",
+      "at": [
+        -1944.8,
+        9772.8
+      ],
+      "n": "기다란 building",
+      "wall": "#a8a29c",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey stone. Colour read by eye."
+    },
+    {
+      "id": "-4_19/196",
+      "at": [
+        -1930.8,
+        9777.8
+      ],
+      "n": "그릴하우스 building",
+      "wall": "#b5aca6",
+      "style": "stone",
+      "accent": "#a88a84",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige stone with pink stripes. Colour read by eye."
+    },
+    {
+      "id": "-4_19/170",
+      "at": [
+        -1912.5,
+        9765.8
+      ],
+      "n": "달래해장 building",
+      "wall": "#b3a898",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige stone. Colour read by eye."
+    },
+    {
+      "id": "-4_19/181",
+      "at": [
+        -1882,
+        9773.1
+      ],
+      "n": "하우츠마라탕 building",
+      "wall": "#9a9d9c",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey panels. Colour read by eye."
+    },
+    {
+      "id": "-4_19/182",
+      "at": [
+        -1874.3,
+        9774.1
+      ],
+      "n": "도리도리 building",
+      "wall": "#b9b7b0",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: old white paint. Colour read by eye."
+    },
+    {
+      "id": "-4_19/264",
+      "at": [
+        -1874.4,
+        9797.6
+      ],
+      "n": "building -4_19/264",
+      "wall": "#a5a09a",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: grey stone. Colour read by eye."
+    },
+    {
+      "id": "-4_19/183",
+      "at": [
+        -1867,
+        9777.2
+      ],
+      "n": "building -4_19/183",
+      "wall": "#c2bdb0",
+      "style": "panel",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: old cream paint. Colour read by eye."
+    },
+    {
+      "id": "-4_19/320",
+      "at": [
+        -1860,
+        9803.6
+      ],
+      "n": "미카엘 building",
+      "wall": "#9c9590",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: long thin grey brick. Colour read by eye."
+    },
+    {
+      "id": "-4_19/298",
+      "at": [
+        -1850.5,
+        9785.6
+      ],
+      "n": "building -4_19/298",
+      "wall": "#d9d9d6",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2016-08: brick painted white. Colour read by eye."
+    },
+    {
+      "id": "-4_19/321",
+      "at": [
+        -1851.6,
+        9805.4
+      ],
+      "n": "화룡주점 building",
+      "wall": "#e2e1dc",
+      "style": "panel",
+      "accent": "#c9b52a",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: white wall, yellow window frames. Colour read by eye."
+    },
+    {
+      "id": "-4_19/324",
+      "at": [
+        -1844.1,
+        9806.8
+      ],
+      "n": "building -4_19/324",
+      "wall": "#5b4f4a",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: dark brown brick and siding. Colour read by eye."
+    },
+    {
+      "id": "-4_19/325",
+      "at": [
+        -1831.6,
+        9817.3
+      ],
+      "n": "회장님댁 building",
+      "wall": "#b5b1a8",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale stone. Colour read by eye."
+    },
+    {
+      "id": "-4_19/326",
+      "at": [
+        -1818.6,
+        9816.5
+      ],
+      "n": "building -4_19/326",
+      "wall": "#a59b90",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: beige-grey granite. Colour read by eye."
+    },
+    {
+      "id": "-4_19/301",
+      "at": [
+        -1815.2,
+        9799.4
+      ],
+      "n": "꼬르동 building",
+      "wall": "#6a5d57",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: dark grey-brown brick. Colour read by eye."
+    },
+    {
+      "id": "-4_19/302",
+      "at": [
+        -1803.8,
+        9806.2
+      ],
+      "n": "building -4_19/302",
+      "wall": "#aeb3b8",
+      "style": "panel",
+      "accent": "#6a6967",
+      "estimated": [
+        "wall",
+        "style",
+        "accent"
+      ],
+      "source": "Compared by eye with road view 2026-07: silver metal panels over dark granite. Colour read by eye."
+    },
+    {
+      "id": "-4_19/439",
+      "at": [
+        -1800.4,
+        9828.3
+      ],
+      "n": "초록문 building",
+      "wall": "#735850",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: maroon brown brick. Colour read by eye."
+    },
+    {
+      "id": "-4_19/442",
+      "at": [
+        -1789.7,
+        9836
+      ],
+      "n": "building -4_19/442",
+      "wall": "#795754",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: maroon brick. Colour read by eye."
+    },
+    {
+      "id": "-4_19/443",
+      "at": [
+        -1781.3,
+        9839.8
+      ],
+      "n": "building -4_19/443",
+      "wall": "#76564e",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: dark brown ribbed brick. Colour read by eye."
+    },
+    {
+      "id": "-4_19/307",
+      "at": [
+        -1767.5,
+        9826.3
+      ],
+      "n": "플로래빗 building",
+      "wall": "#e3e2de",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: white brick, gable with a round window. Colour read by eye."
+    },
+    {
+      "id": "-4_19/306",
+      "at": [
+        -1759.3,
+        9824.4
+      ],
+      "n": "무해바이닐 building",
+      "wall": "#865448",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2023-09: red-brown brick. Colour read by eye."
+    },
+    {
+      "id": "-4_19/454",
+      "at": [
+        -1726.5,
+        9851.8
+      ],
+      "n": "란뷰티 building",
+      "wall": "#b3b4b2",
+      "style": "panel",
+      "accent": "#5f7f8c",
+      "windows": "ribbon",
+      "estimated": [
+        "wall",
+        "style",
+        "accent",
+        "windows"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale grey panels with long bands of blue glass. Colour read by eye."
+    },
+    {
+      "id": "-4_19/318",
+      "at": [
+        -1728.4,
+        9826.3
+      ],
+      "n": "building -4_19/318",
+      "wall": "#c9c5bb",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale stone. Colour read by eye."
+    },
+    {
+      "id": "-4_19/319",
+      "at": [
+        -1718.3,
+        9827
+      ],
+      "n": "building -4_19/319",
+      "wall": "#c9c5bb",
+      "style": "stone",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: pale stone, low. Colour read by eye."
+    },
+    {
+      "id": "-4_19/455",
+      "at": [
+        -1711.6,
+        9846.4
+      ],
+      "n": "깜언 building",
+      "wall": "#835045",
+      "style": "brick",
+      "estimated": [
+        "wall",
+        "style"
+      ],
+      "source": "Compared by eye with road view 2026-07: red-brown brick. Colour read by eye."
     }
   ]
 }

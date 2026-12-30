@@ -121,6 +121,6 @@ export function plan(THREE, K, A, { low, hour }) {
 }
 
 export async function enter(K, { onExit } = {}) {
-  const A = acts(K), hall = await openHall(K, { name: '코엑스 전시장', build: (T, o) => plan(T, K, A, o), onEnter: h => { A.hall = h; }, onExit: () => { A.close(); onExit?.(); } });
+  const A = acts(K), hall = await openHall(K, { guards: true, name: '코엑스 전시장', build: (T, o) => plan(T, K, A, o), onEnter: h => { A.hall = h; }, onExit: () => { A.close(); onExit?.(); } });
   if (!hall) { A.close(); onExit?.(); } else A.hall = hall; return hall;
 }

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import '../scripts/lib/han-river.mjs';
 import { getWorkerBridges } from '../src/han-geo.js';
-import { decodeMapRoads, decodeTerrainTile, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
+import { decodeMapRoads, fineHeight, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { encodeMapRoads } from '../scripts/lib/map-road-codec.mjs';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { buildRoadGraph } from '../src/traffic/index.js';
-import { ChunkCollider, createDeckSampler, initTerrainOverview, sampleTri } from '../src/streamer.js';
+import { ChunkCollider, createDeckSampler, initTerrainOverview, decodeSurfaceTile, sampleTri } from '../src/streamer.js';
 
 const { abs, hypot, floor, max, min, ceil } = Math;
 const root = new URL('../public/',import.meta.url);
@@ -54,7 +54,7 @@ const loaded = new Map(), coll=new ChunkCollider(), dem=new Map();
 for (const tx of [-13,-12]) {
   const tz=7, key=tx+',7', dx=floor(tx/2);
   const demBuf=read('chunks/height_'+dx+'_3.bin');
-  dem.set(dx,decodeTerrainTile(demBuf,1));
+  dem.set(dx,decodeSurfaceTile(demBuf));
   const extraDemBufs=[read('chunks/height_'+(-13-dx)+'_3.bin')],nbBufs=[];
   for (let x=tx-1;x<=tx+1;x++) for(let z=6;z<=8;z++) {
     const cell=m.chunks[x+','+z];
@@ -70,7 +70,7 @@ for (const tx of [-13,-12]) {
 const deck = createDeckSampler(loaded,()=>loaded.size);
 function ground(x,z) {
   const t=dem.get(floor(x/1000));
-  return sampleTri(t.heights,t.n,t.n,t.x0,t.z0,t.cell,x,z,t.cover);
+  return fineHeight(t,x,z) ?? sampleTri(t.heights,t.n,t.n,t.x0,t.z0,t.cell,x,z,t.cover);
 }
 // Test the approach, gore and exit on both loops. The X/Z directions
 // and current road height are the same inputs used by the traffic manager.

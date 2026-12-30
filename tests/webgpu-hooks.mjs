@@ -13,7 +13,7 @@ const server = http.createServer((req, res) => {
   const file = path.join(root, decodeURIComponent(req.url.split('?')[0]).replace(/^\/three\//, '/node_modules/three/build/'));
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return void res.writeHead(404).end();
   res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
-  if (/build\/three\.tsl\.js$/.test(file)) return void res.end(plugin.transform.call({ error(m) { throw Error(m); } }, fs.readFileSync(file, 'utf8'), file).code);
+  if (/build[\\/]three\.tsl\.js$/.test(file)) return void res.end(plugin.transform.call({ error(m) { throw Error(m); } }, fs.readFileSync(file, 'utf8'), file).code);
   fs.createReadStream(file).pipe(res);
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -33,6 +33,9 @@ try {
     const hook = await page.evaluate('api.hook()'); console.log(mode, 'hook', JSON.stringify(hook));
     assert.ok(hook.quick && hook.right && hook.objects === 2); assert.equal(hook.calls, 24, mode + ': once for each object and picture, not for shadows');
     assert.ok(hook.dark < 20 && hook.lit > 180, mode + ': a value that a hook changes is not drawn');
+    const late = await page.evaluate('api.late()'); console.log(mode, 'late', JSON.stringify(late));
+    assert.ok(late.threw && late.same, mode + ': a failed compile leaves its state behind');
+    assert.ok(late.shown[0] > 120 && late.shown[1] < 60 && late.gone.every((v, i) => Math.abs(v - late.floor[i]) < 12) && !late.failed && late.said === 0, mode + ': a picture that came late is not shown, or the canvas stands still');
     const glass = await page.evaluate('api.glass()'); console.log(mode, 'glass', JSON.stringify(glass));
     assert.ok(glass.done && glass.target === null && glass.off < 60, mode + ': a view for the glass disturbs the picture');
     for (const [name, i] of [['red', 0], ['green', 1], ['blue', 2]]) assert.ok(glass[name][i] > 120 && glass[name].every((v, k) => k === i || v < glass[name][i] * .9), `${mode}: ${name} is not where the glass shader looks for it`);
@@ -54,9 +57,18 @@ try {
     const part = await page.evaluate('api.window()'); console.log(mode, 'window', JSON.stringify(part));
     // A pane two metres wide, one to two metres up.
     [[part.x, [-1.33, -.6]], [part.z, [-1, 1]]].forEach(([got, want]) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) < .15), mode + ': the shadow of a window part is not its own'));
+    // After the shadows: the board that comes and goes here moves a few of their edge pixels.
+    const fitted = await page.evaluate('api.fitted()'); console.log(mode, 'fitted', JSON.stringify(fitted));
+    assert.ok(fitted.seen > 1000 && fitted.off < fitted.seen * .05, mode + ': a shape whose points became floats is drawn with the old shader');
+    const shade = await page.evaluate('api.shade()'); console.log(mode, 'shade', JSON.stringify(shade));
+    assert.ok(shade.shade > 40 && shade.end === shade.shade && shade.sun === 0 && shade.wrong === '' && shade.kept, mode + ': the hooks for shadows are not called as WebGLRenderer calls them');
+    assert.ok(shade.first < .7 && shade.second > .93, mode + ': what the hook leaves out casts a shadow, or the rest casts none');
     const bent = await page.evaluate('api.bent()'); console.log(mode, 'bent', JSON.stringify(bent));
     assert.ok(Math.abs(bent.widths[0] - .4) < .12 && Math.abs(bent.widths[1] - 1) < .15, mode + ': copies do not bend each by its own amount');
     assert.ok(!bent.failed && bent.said === 1 && bent.calls === 3 && bent.good[2] > 1.5 * bent.good[0] && bent.bad[1] < 1.3 * bent.bad[0], mode + ': one thing that cannot be drawn ends the picture, or is tried for ever');
+    const points = await page.evaluate('api.points()'); console.log(mode, 'points', JSON.stringify(points));
+    assert.ok(points.scale < .9 && points.calls > 40, mode + ': the hook of points is not called');
+    assert.ok(Math.abs(points.wide - 1) < .1 && Math.abs(points.deep - 1) < .1 && Math.abs(points.at - 1) < .06, mode + ': a point one metre wide has another size');
     assert.deepEqual(await page.evaluate('api.errors'), [], mode); await page.close();
     console.log(`[PASS] ${mode}: hooks run, one new letter sends ${letters.bytes} bytes and not ${letters.sheet}, dogs and window parts cast their own shadow`);
   }

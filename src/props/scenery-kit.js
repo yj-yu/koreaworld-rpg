@@ -5,3 +5,4 @@ export {
   CylinderGeometry, DoubleSide, Float32BufferAttribute, Matrix3, Matrix4,
   Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SphereGeometry, SRGBColorSpace, Vector3,
 } from '../three-ns.js';
+export { default as loaderTypes } from '../gltf-three.js';

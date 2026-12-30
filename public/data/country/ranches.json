@@ -20,7 +20,7 @@
 {"name":"Nakdong Hanwoo farm, Uiseong and Sangju","ko":"낙동한우농장","x":128848,"z":168865,"r":36,"home":[128895,168895],"herds":[{"breed":"hanwoo","count":40}],"est":1},
 {"name":"Samdu ranch, Hongcheon","ko":"삼두목장","x":75046,"z":4437,"r":34,"home":[74994,4422],"herds":[{"breed":"hanwoo","count":25}],"est":1},
 {"name":"Gyeongjin ranch, Hongcheon","ko":"경진목장","x":74579,"z":4436,"r":36,"home":[74571,4491],"herds":[{"breed":"dairy","count":30}],"est":1},
-{"name":"Sinjeong ranch, Anseong","ko":"신정목장","x":38183,"z":56915,"r":37,"home":[38207,56967],"herds":[{"breed":"dairy","count":35}],"est":1},
+{"name":"Sinjeong ranch, Anseong","ko":"신정목장","x":38178,"z":56916,"r":37,"home":[38202,56968],"herds":[{"breed":"dairy","count":35}],"est":1},
 {"name":"Angol ranch, Hwaseong","ko":"안골목장","x":-3425,"z":49390,"r":36,"home":[-3378,49420],"herds":[{"breed":"dairy","count":30}],"est":1},
 {"name":"Hyeondong ranch, Hwaseong","ko":"현동목장","x":-7055,"z":54380,"r":36,"home":[-6999,54380],"herds":[{"breed":"dairy","count":30}],"est":1},
 {"name":"Hwanggeum ranch, Daebudo","ko":"황금목장","x":-33846,"z":35243,"r":35,"home":[-33823,35193],"herds":[{"breed":"dairy","count":25}],"est":1},

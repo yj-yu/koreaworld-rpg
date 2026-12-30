@@ -127,3 +127,28 @@ Run scripts/survey-walks.mjs, scripts/royal-walk.mjs, scripts/hall-walk.mjs and 
 Map geometry © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. The footprint field records way IDs. The regression test compares the 22 projected centroids with the OSM footprints in `data/palaces/overture-palaces.json`. The tolerance measures agreement with the stored map. Real-world positional error is unknown. The western path follows way 379994148 with local adjustments. Game terrain samples informed the lower edges of the background walls and plinths. These estimates cannot establish the actual ground elevation or legal visitor access.
 
 The portal lists data set 15114648 as 친선문 북행각. No gate of that name is known in Changdeokgung, and the plan, the length and the high corner fit the range north of 진선문 (Jinseonmun), so the game shows it there. This is an inference.
+
+## 서울시 표고와 종묘 세부 위치 보정
+
+[서울 열린데이터광장 서울시 경사도](https://data.seoul.go.kr/dataList/OA-22241/F/1/datasetView.do)에서 제공한 국토지리정보원 수치지형도 1:5,000 자료를 사용했습니다. 2025년 3월 20일 게시된 등고선 ZIP의 N3P_F002 표고점과 N3L_F001 등고선을 EPSG:5174에서 WGS84로 변환해 서울 게임 원점에 투영했습니다. 2023년 ZIP의 중복 표고점은 제외했습니다.
+
+- 종묘 x 1220~1540, z -1100~-600 구간 8점과 성균관 x 1490~1650, z -2220~-2020 구간 5점에서 기존 지면과 표고 차이의 중앙값을 0.1m로 반올림했습니다. 각 범위 안의 높이를 5.3m와 9.3m 낮췄습니다. 경계 밖에서는 직사각형까지의 거리를 각각 140m와 175m로 나눈 값에 smoothstep을 적용해 보정량을 0까지 줄였습니다. 10m 격자의 중첩 영역에도 같은 값을 적용했습니다.
+- 종묘 서쪽 숲의 표고 35.43m 지점은 별도로 보정했습니다. 반경 20m 안에서 30m와 35m 등고선까지의 거리 비율로 높이를 보간하고 35m 폐곡선 안에서 표고점 방향으로 높였습니다. 20~29m 구간에서 기존 사면과 연결했습니다.
+- 건물 바닥, 담장, 수면과 섬, 광장도 같은 기준으로 내렸습니다. 이후 scripts/palaces/read-hall-floors.mjs, scripts/paint-palace-grounds.mjs, scripts/build-playgrounds.mjs, scripts/sync-chunk-index.mjs --write 순으로 갱신했습니다. 회귀 검사는 tests/survey-models.mjs에 있습니다. 경계 밖 12점은 보정량 계산에 쓰지 않았습니다.
+- 표고점과 등고선 사이의 경사와 단차는 추정입니다. 북쪽 담장 부근 45.62m 표고점 등은 오차가 남습니다. 이 자료로 개별 건물의 기준점이나 절대 측량 정확도를 확정할 수 없습니다.
+
+### 종묘의 8개 추정 배치
+
+지도 자료 © [OpenStreetMap 기여자](https://www.openstreetmap.org/copyright), ODbL. 위치 기준을 아래처럼 구분합니다. 국가유산청 실측 모형의 원본 형상과 별개로 게임 위치에는 추정 표시를 유지합니다.
+
+| 대상 | 지도 대조 기준 |
+| --- | --- |
+| 외대문 | [170403782](https://www.openstreetmap.org/way/170403782) 면적 중심과 장축. 문을 통과하는 경로도 회전 |
+| 어목욕청 및 정문 | [382428484](https://www.openstreetmap.org/way/382428484) 정문과 [170403783](https://www.openstreetmap.org/way/170403783) 서쪽 어목욕청을 구분해 배치. [궁능유적본부 관람코스](https://royal.khs.go.kr/ROYAL/contents/R701000000.do?schGroupCode=jms) 배치와 대조 |
+| 망묘루, 공민왕신당 | [170403808](https://www.openstreetmap.org/way/170403808)의 긴 윤곽에 망묘루를 맞추고 동쪽에 신당의 간격을 추정. 지도 명칭과 개별 윤곽의 대응이 불확실함 |
+| 전사청 남행각, 동행각, 본채 | [170403820](https://www.openstreetmap.org/way/170403820)의 남쪽, 동쪽, 북쪽 날개와 모형 폭을 기준으로 분리 배치 |
+| 대문간채 | [382428462](https://www.openstreetmap.org/way/382428462) 동쪽 담장 안쪽에 폭과 통행 여유를 고려해 추정 배치. 별도 건물 윤곽 없음 |
+
+### Terrain and entrance alignment
+
+Spot heights and contours from Seoul Open Data Plaza OA-22241 (NGII 1:5,000, EPSG:5174) constrain two local vertical shifts and one wooded hill. The 10 m grid preserves existing courtyard relief. The tests separate 13 calibration points from 12 perimeter observations. The eight Jongmyo placements remain estimates. Oedaemun uses its own outline. The two primitives in the Jaegung scan now have separate transforms for the south gate and west bath. The portal mask follows the gate, and the existing mapped polygon provides collision at the bath. Other placements use parts of a shared outline or an adjacent wall. The screen captures and routes describe game access only.

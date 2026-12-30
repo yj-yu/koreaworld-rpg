@@ -29,6 +29,12 @@ The two terminals of Incheon and the two of Gimpo follow the real layout and pro
 
 The jet slows before turning onto the runway. Each game service has a 120-second cycle, offset by terminal. Boarding opens at second 6 and closes at second 62. At second 102 passengers in the cabin depart, and anyone still on the bridge returns to the lounge. Destinations, flight digits and the times on the board follow the real domestic timetable (see below). The 120-second gate cycle and the flight times are a game compression. Gunsan and Wonju skip a gap between disconnected aprons to avoid driving through the town.
 
+## 공항 버스 / Airport buses
+
+공항 청사 앞 정류장에는 그 지역의 버스 노선 자료에 있는 버스가 섭니다. 김해, 청주, 대구, 무안공항에 있는 동안에는 한국공항공사가 실은 값(공공누리 제1유형)을 함께 씁니다: 김해 307번과 청주 747, 407번의 공항 출발 시각, 김해와 대구 리무진의 하루 횟수, 김해에서 동대구(11,600원), 울산, 대전, 장유, 진해, 대구에서 구미, 무안에서 광주까지의 요금입니다. 시각은 설정에서 '실제 버스 시간표'를 켰을 때 쓰이고, 요금은 행선지 목록과 단말기에 바로 나옵니다. 공사 자료에는 날짜와 정류장 자리가 없어 게임에 이미 있는 노선에만 얹었고, 나머지 공항과 노선은 그대로입니다. 자세한 규칙은 [data/bus/README.md](../data/bus/README.md#지방-공항-버스-안내--airport-bus-listing).
+
+Buses at a terminal stop come from the regional bus data. While the player is at Gimhae, Cheongju, Daegu or Muan airport the game also uses the Korea Airports Corporation listing (KOGL Type 1): departure times of Gimhae 307 and Cheongju 747 and 407 from the airport, daily runs of the Gimhae and Daegu limousines, and listed fares from Gimhae to Dongdaegu (11,600 won), Ulsan, Daejeon, Jangyu and Jinhae, from Daegu to Gumi and from Muan to Gwangju. Times apply with the real bus timetable setting. Fares show in the destination list and at the fare reader. The listing is undated and has no stop positions, so it is laid only over routes the game already has. Other airports and routes are unchanged.
+
 ## 인천과 김포의 네 터미널 / The four terminals of Incheon and Gimpo
 
 도로 쪽 정문(도착층)으로 걸어 들어가 바닥의 파란 화살표를 따라갑니다.

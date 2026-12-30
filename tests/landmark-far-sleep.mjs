@@ -10,13 +10,22 @@ globalThis.fetch = u => String(u.url ?? u).endsWith('.glb') ? new Promise(() => 
 console.warn = () => {};
 try {
   const { createLandmarkManager } = await import('../src/landmarks/index.js');
-  const scene = new Scene(), lm = createLandmarkManager({ scene, heightAt: () => 30, nearScale: () => .6 });
+  let scale = .6;
+  const scene = new Scene(), lm = createLandmarkManager({ scene, heightAt: () => 30, nearScale: () => scale });
   const far = lm.entries.filter(e => e.farMesh), batch = scene.getObjectByName('lm-far-batch');
   const cam = new PerspectiveCamera(60, 2, .1, 30000), frustum = new Frustum(), m = new Matrix4(), ball = new Sphere(new Vector3());
   let shown = 0, hidden = 0;
-  for (let n = 0; n < 900; n++) {
+  // Include quality switches and jumps away and back within a single frame.
+  const jumps = [[150000,210000], [150001,210001], [600,300], [600,300], [4300,7500], [4300,7500]];
+  for (let n = 0; n < 900 + jumps.length; n++) {
+    if (n === 903) scale = 1;
+    if (n === 905) scale = .6;
     // on foot, by car and in jumps, out past the 24 km range of the silhouettes
-    const leg = Math.floor(n / 300), x = [4300, 600, 0][leg] + n % 300 * [.2, 15, 0][leg], z = [7500, 300, 15000][leg] + n % 300 * [0, 0, 60][leg];
+    const leg = Math.floor(n / 300);
+    const [x, z] = jumps[n - 900] ?? [
+      [4300, 600, 0][leg] + n % 300 * [.2, 15, 0][leg],
+      [7500, 300, 15000][leg] + n % 300 * [0, 0, 60][leg],
+    ];
     cam.position.set(x, 32, z); cam.rotation.set(0, n * .13, 0); cam.updateMatrixWorld();
     lm.update({ x, y: 30, z }, cam, n / 30);
     batch.onBeforeRender();
@@ -34,5 +43,6 @@ try {
     assert.deepEqual([...batch._indirectTexture.image.data.subarray(0, list.length)], list);
   }
   assert.ok(shown > 1000 && hidden > 1000);
+  lm.dispose();
   console.log('landmark-far-sleep ok', far.length, 'silhouettes');
 } finally { console.warn = warn; restore(); }

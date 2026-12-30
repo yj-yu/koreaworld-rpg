@@ -1,0 +1,19 @@
+{
+  "id": "sangju-okdong-seowon",
+  "kind": "landmark",
+  "name": "Okdongseowon Confucian Academy, Sangju (상주 옥동서원)",
+  "files": [
+    "models/heroes/sangju-okdong-seowon.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.941541,
+    36.290026
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 13-0005320000000-37. Documented there and shown: gate pavilion, lecture hall and shrine on one straight line, no dormitories on either side. Read by eye from the official photographs: the pavilion of five bays with three doors between two rubble rooms with hearth openings below and a railed floor above, the lecture hall of five bays with an open middle and white end rooms behind short railings on a rubble terrace, hip and gable roofs on both, tiled earth walls on rubble, three name boards; from the site plan the inner gate and the shrine court behind a cross wall, and the proportions of the whole. Estimated: the place and heading (nothing on the axis is mapped; they follow from a mapped service building that the plan shows on the right, the road in front and the hill behind), all sizes, the look of shrine and inner gate, of which the pictures show only the roof or the plan, rear sides, how the upper floor is reached, the strokes on the boards. Left out: the board inside the lecture hall, the service buildings outside the walls, which are mapped, and the notice boards."
+}

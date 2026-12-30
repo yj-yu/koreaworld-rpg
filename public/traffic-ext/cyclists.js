@@ -60,10 +60,13 @@ export function createCyclists(data, ctx) {
   const { THREE } = ctx, N = ctx.lowSpec ? 4 : 8;
   const paths = [];
   // decks: ways over a bridge, { p, y: height of the floor at each point }; the ground counts where it is higher
-  for (const r of data?.rivers || []) for (const { p, y } of [...r.paths.map(p => ({ p })), ...(r.decks || [])]) {
+  for (const r of data?.rivers || []) for (const { p, y, access = 0 } of [...r.paths.map((p, i) => ({ p, access: r.accessPct?.[i] })), ...(r.decks || [])]) {
     const cum = [0]; for (let i = 2; i < p.length; i += 2) cum.push(cum.at(-1) + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
-    paths.push({ river: r.id, p, y, cum, L: cum.at(-1), box: [x0, x1, z0, z1] });
+    // Estimated demand derived offline from public cycle infrastructure.
+    // Weights affect the choice of path only, never the rider budget.
+    const factor = Number.isInteger(access) && access > 0 && access <= 25 ? 1 + access / 100 : 1;
+    paths.push({ river: r.id, p, y, cum, L: cum.at(-1), weight: cum.at(-1) * factor, box: [x0, x1, z0, z1] });
   }
   // 길 끝에서 이어지는 길(끝점끼리 LINK m 안): 서울 한강처럼 OSM 길이 갈림길마다 끊긴 곳에서 보이는 자리에 사라지지 않고 다음 길로 간다.
   // 이어지는 길이 없으면 안 보일 때만 내리고, 보이면 돌아선다(막다른 길)
@@ -89,10 +92,11 @@ export function createCyclists(data, ctx) {
     const cand = paths.filter(pa => near(pa, px, pz, SPAWN_MAX));
     // a place spread over the candidate paths by length (the bank paths are split where the river fills the bank; picking a path
     // first would crowd riders onto the short pieces)
-    const tot = cand.reduce((t, pa) => t + pa.L, 0);
+    const tot = cand.reduce((t, pa) => t + pa.weight, 0);
     for (let k = 0; k < 6 && cand.length; k++) {
       let u = hs(r.i + now, k) * tot, pa = cand[0];
-      for (const c of cand) { pa = c; if (u < c.L) break; u -= c.L; }
+      for (const c of cand) { pa = c; if (u < c.weight) break; u -= c.weight; }
+      if (pa.weight !== pa.L) u *= pa.L / pa.weight;
       const s = Math.min(pa.L, u), [x, z] = at(pa, s), d = Math.hypot(x - px, z - pz);
       if (d < SPAWN_MIN || d > SPAWN_MAX || !ctx.unseen(x, z, px, pz)) continue;
       Object.assign(r, { on: true, path: pa, s, dir: hs(r.i, now + k) < 0.5 ? 1 : -1, v: 4 + hs(r.i * 7, now) * 2.5 }); stats.spawns++; return true;

@@ -7,16 +7,19 @@
 //   node scripts/bake-bus-terminals.mjs [--check] [--report]
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { xz } from './lib/korea-cells.mjs';
 import { DIR, ROOT, clean } from './bus/lib.mjs';
 import { TYPES, fromTsv } from './bus-terminals/upstream.mjs';
 import { RULE, reconcile } from './bus-terminals/reconcile.mjs';
 import { PROVINCES, coachStops, grid, localStops, officialContext } from './bus-terminals/context.mjs';
 import { FLAG } from '../public/traffic-ext/bus-terminals-core.js';
+import { districtLookup, addSearchWords } from './bus-terminals/districts.mjs';
 
 export const OUT = path.join(ROOT, 'public/data/bus-terminals'), COACH = 300, BUS = 150, NOS = 6;
 
 export function build() {
+  const district = districtLookup();
   const { meta, rows } = fromTsv(fs.readFileSync(path.join(DIR, 'terminals/upstream.tsv'), 'utf8'));
   const existing = fs.readFileSync(path.join(DIR, 'coach/terminals.tsv'), 'utf8').trim().split('\n').map(l => l.split('\t')).map(([id, lat, lon]) => ({ id, name: clean(id.replace(/\s*\(.*?\)/g, '')), lat: +lat, lon: +lon }));
   const ctx = officialContext(), { matched, added, rejected, absorbed } = reconcile(existing, rows, ctx.names);
@@ -28,7 +31,9 @@ export function build() {
     const at = t, home = own.get('T:' + t.id);
     const coach = [...new Set([...(home ? [home] : []), ...coachNear(at, COACH).map(([, s]) => s)])];
     const nos = new Map(); for (const [, s] of busNear(at, BUS)) for (const [no, , runs] of s.routes) if (no) nos.set(no, Math.max(nos.get(no) || 0, runs));
-    const { prov, county, town } = ctx.district(at), [x, z] = xz(at.lon, at.lat);
+    const near = ctx.district(at), [x, z] = xz(at.lon, at.lat);
+    const area = district(Math.round(x), Math.round(z));
+    const { prov, county, town } = area && (area.prov !== near.prov || area.county && area.county.split(' ')[0] !== near.county.split(' ')[0]) ? area : near;
     return {
       name: t.up?.name || t.name, also: t.added ? t.also : t.up && t.up.name !== t.name ? [t.name] : [], x: Math.round(x), z: Math.round(z), prov, county: [county, town].filter(Boolean).join(' '),
       type: t.up ? TYPES.indexOf(t.up.type) : -1, added: t.added, tago: +!!(t.up?.exp || t.up?.sub),
@@ -48,10 +53,12 @@ export function build() {
     const X = L.map(t => t.x), Z = L.map(t => t.z);
     index.push([slug, ko, L.filter(t => !t.added).length, L.length, Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)]);
   });
+  addSearchWords(files, index, list, district);
   files.set('index.json', JSON.stringify({
+    districts: 'County search based on Statistics Korea SGIS (https://sgis.kostat.go.kr) KOGL Type 1, modified by vuski/admdongkor (https://github.com/vuski/admdongkor), CC BY 4.0.',
     source: `OpenStreetMap contributors via github.com/iseohyun/transit (commit ${meta.commit}, OSM extract ${meta.osm}); terminal ids from MOLIT TAGO express and intercity bus information; game coach terminals data/bus/coach/terminals.tsv`,
     license: 'ODbL-1.0 (places and names), KOGL Type 1 (TAGO ids)', release: meta.built, commit: meta.commit, estimated: true,
-    method: `Province, county and town are those of the nearest town point of public/data/kr-dong-points.json (approximate near borders). Service is matched by distance only: coach stops within ${COACH} m, local bus stops within ${BUS} m. Match rule m: ${JSON.stringify(RULE)}`,
+    method: `Nearest kr-dong-points town estimate, corrected on SGIS county conflicts. Service is matched by distance only: coach stops within ${COACH} m, local bus stops within ${BUS} m. Match rule m: ${JSON.stringify(RULE)}`,
     p: index,
   }));
   return { files, list, matched, added, rejected, absorbed };
@@ -66,7 +73,7 @@ function report({ list, matched, added, rejected, absorbed }) {
   if (process.argv.includes('--list')) { for (const t of A) console.log(`  + ${PROVINCES[t.prov][1]} ${t.county} ${t.name} [${t.coach.join(',')}] bus ${t.bus} ${t.nos.join(',')}`); for (const r of rejected) console.log(`  - ${r.row.name}: ${r.why}`); }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const B = build(), check = process.argv.includes('--check');
   if (check) {
     const have = fs.existsSync(OUT) ? fs.readdirSync(OUT).sort() : [], want = [...B.files.keys()].sort();

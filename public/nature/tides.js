@@ -61,9 +61,9 @@ export function tideAt(ports, lat, lon, ms) {
   const now = level(parts, ms);
   return { level: now, high, share: Math.max(0, Math.min(1, .5 + now / high / 2)), rising: level(parts, ms + 6e4) > now };
 }
-/** High and low waters between two moments: [{ ms, level, high }] */
-export function turns(parts, from, to) {
-  const out = [];
+// The same uninterrupted scan supplies both forms of the forecast.
+function scanTurns(parts, from, to, nextOnly) {
+  const out = nextOnly ? null : [];
   const step = 6e5;
   let a = level(parts, from - step);
   let b = level(parts, from);
@@ -72,12 +72,26 @@ export function turns(parts, from, to) {
     if ((b - a) * (c - b) < 0) {
       const curve = a - 2 * b + c; // the top of the parabola through three readings
       const ms = t + step * (a - c) / curve / 2;
-      out.push({ ms, level: level(parts, ms), high: curve < 0 });
+      // An interpolated extremum may precede the first sample.
+      // Stop only at a strictly future point, without resampling.
+      if (nextOnly) {
+        if (ms > from) return { ms, level: level(parts, ms), high: curve < 0 };
+      } else out.push({ ms, level: level(parts, ms), high: curve < 0 });
     }
     a = b;
     b = c;
   }
   return out;
+}
+
+/** High and low waters between two moments: [{ ms, level, high }] */
+export function turns(parts, from, to) {
+  return scanTurns(parts, from, to, false);
+}
+
+/** First predicted high or low water strictly after from, or null. */
+export function nextTurn(parts, from, to) {
+  return scanTurns(parts, from, to, true);
 }
 let ports = null;
 /** The ports of public/data/nature/tides.json, read once. null while they cannot be read */

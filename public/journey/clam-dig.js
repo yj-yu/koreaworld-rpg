@@ -8,22 +8,39 @@ const KEEP = 1.5; // metres one may shift before the last result goes away
 
 export function createClamDig({ saved, game, key, toast, reward, save, redraw }) {
   const clams = createClams(saved);
-  let spot = null; // { x, z, ground, day }
-  let busy = 0; // when the hole is done
-  let told = null; // { html, until, x, z }
+  let spot = null, pending = null, told = null;
+  const dry = ground => ground?.dry > .02 && ground.creek < .5;
 
-  /** Looks at the ground under the player. Returns whether one can dig here */
+  // Both the player's footing and the actual hole must be on exposed
+  // mud. Turning while digging doesn't move the hole to a new position.
   function check(x, z, now = Date.now(), quiet = false) {
-    const st = game()?.st;
-    const ground = !quiet && st?.mode === 'walk' && game().mudflat?.at(x, z);
-    spot = ground && ground.dry > .02 && ground.creek < .5 ? { x, z, ground, day: Math.floor((now + 324e5) / 864e5) } : null;
+    const { st, mudflat } = game() || {};
+    spot = null;
+    if (!quiet && st?.mode === 'walk' && dry(mudflat?.at(x, z))) {
+      if (pending && (pending.flat !== mudflat || Math.hypot(x-pending.x, z-pending.z) >= KEEP)) pending = null;
+      const yaw = st.yaw || 0;
+      const tx = pending?.x ?? x + Math.sin(yaw) * .5;
+      const tz = pending?.z ?? z + Math.cos(yaw) * .5;
+      const ground = mudflat.at(tx, tz);
+      if (dry(ground)) spot = { x:tx, z:tz, ground, day:Math.floor((now + 324e5) / 864e5) };
+    }
+    if (!spot) pending = null;
     return !!spot;
   }
 
   function finish(at) {
-    busy = 0;
-    const now = Date.now();
-    const got = clams.dig(at.x, at.z, at.ground, at.day, now);
+    if (pending !== at) return;
+    const now = Date.now(), pos = game()?.st?.pos;
+    // A delayed timer may run after a teleport, mode switch or flood
+    // even if the regular position poll has not run again yet.
+    if (!pos || !check(pos.x, pos.z, now) || pending !== at) {
+      pending = null;
+      if (!pos) spot = null;
+      redraw?.();
+      return;
+    }
+    pending = null;
+    const got = clams.dig(at.x, at.z, spot.ground, spot.day, now);
     if (!got) return;
     game()?.mudflat?.pit?.(at.x, at.z);
     told = { html: result(got), until: now + TOLD_MS, x: at.x, z: at.z };
@@ -39,12 +56,8 @@ export function createClamDig({ saved, game, key, toast, reward, save, redraw })
   function press(now = Date.now()) {
     const pos = game()?.st?.pos;
     if (!pos || !check(pos.x, pos.z, now)) return false;
-    if (busy > now) return true;
-    // the hole is an arm's length in front, where the hands go
-    const yaw = game().st.yaw || 0;
-    const at = { ...spot, x: pos.x + Math.sin(yaw) * .5, z: pos.z + Math.cos(yaw) * .5 };
-    if (clams.dug(at.x, at.z, now)) return true;
-    busy = now + DIG_MS;
+    if (pending || clams.dug(spot.x, spot.z, now)) return true;
+    const at = pending = { x:spot.x, z:spot.z, flat:game().mudflat };
     told = null;
     try { game().hands?.react?.('pick_up', { arg: { k: 1 }, seconds: DIG_MS / 1000 }); } catch {}
     setTimeout(() => finish(at), DIG_MS);
@@ -53,12 +66,11 @@ export function createClamDig({ saved, game, key, toast, reward, save, redraw })
   }
 
   function html(now = Date.now()) {
-    if (busy > now) return digging();
+    if (pending) return digging();
     if (!spot) return '';
     if (told && now < told.until && Math.hypot(told.x - spot.x, told.z - spot.z) < KEEP) return told.html;
-    const yaw = game()?.st?.yaw || 0;
-    const [x, z] = [spot.x + Math.sin(yaw) * .5, spot.z + Math.cos(yaw) * .5];
+    const { x, z } = spot;
     return looking(sign(bed(x, z, spot.ground, spot.day)), key.label, clams.dug(x, z, now));
   }
-  return { check, press, html, page: () => page(clams, key.label), clams, get here() { return !!spot; }, get busy() { return busy > Date.now(); } };
+  return { check, press, html, page: () => page(clams, key.label), clams, get here() { return !!spot; }, get busy() { return !!pending; } };
 }

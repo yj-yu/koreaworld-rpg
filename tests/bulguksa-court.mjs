@@ -48,3 +48,27 @@ let foot = Infinity;
 for (let i = 0; i < stones.getCount(); i++) { const [x, y, z] = stones.getElement(i, []); if (Math.abs(x) < 2 && z > 33.5) foot = Math.min(foot, y); }
 assert.ok(foot + world.landmarkDemY[court.id] < YARD.east, 'the lower flight must reach the yard');
 console.log('[PASS] Bulguksa court placement, tower heights, collision and night material');
+
+// Check exported riser edges independently of the generator's step counts.
+// Each left tread ends at the inner divider, with a 2 cm overhang.
+for (const [x, start, landing, upper, lower, top, mid, yard] of [
+  [.4, 22.4, 26.99, 16, 18, 247.05, 243.6, 240.4],
+  [-45.2, 22.4, 25.1, 8, 10, 243.38, 241.45, 239.4],
+]) {
+  const edge = [];
+  for (let i = 0; i < stones.getCount(); i++) {
+    const [px, py, pz] = stones.getElement(i, []);
+    if (Math.abs(px - (x - .16)) < .001) edge.push([py + world.landmarkDemY[front.id], pz]);
+  }
+  const footZ = x > 0 ? 34.01 : 30.5;
+  for (const [a, b, high, low, count] of [
+    [start, landing, top, mid, upper], [landing + 2.7, footZ, mid, yard, lower],
+  ]) {
+    for (let i = 0; i < count; i++) {
+      const h = high + (low - high) * i / count;
+      const z = a + (b - a) * (i + 1) / count + .02;
+      assert.ok(edge.some(([y, d]) => Math.abs(y - h) < .001 && Math.abs(d - z) < .001),
+        'Missing tread at ' + [x, h, z]);
+    }
+  }
+}

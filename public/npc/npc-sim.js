@@ -2,8 +2,11 @@
 // 전국 표본의 일과는 워커가 계산한다. 주변 사람만 상세 객체로 만든다.
 // 서버 모드, 동기 시험, 자료 로드 실패와 기존 연구 상황판에는 이전 인구 모형을 유지한다.
 import { createPopulation, decodeCapacity, copySchedule, stateAt, queryLocal, warmLocal, groupOf, ACT, ROLE, NO_CHUNK, ROLE_GROUP, setTerm, setWeekendDow, setLeave, LEAVE_DAY, ROLE_MIX, setShopOff, SHOP_OFF, setKidAcad, KID_ACAD } from './citizen-sim.js';
-import { censusTie } from './citizen-ties.js';
-import { planOutings } from './daily-life.js';
+import { canPauseForChat, censusTie, clearForChat, sharedHistory, tieCandidates } from './citizen-ties.js';
+import { hourSeconds, onlineHour, planOutings, SECONDS_PER_HOUR } from './daily-life.js';
+import { createSharedMeals } from './shared-meal.js';
+import { streetStories } from './street-stories.js';
+import { gameNow } from '../lib/game-day.js';
 import { sampleKoPersona } from './ko-personas.js';
 import { isSchoolBreak, dayOfYearMs, kstDate } from '../lib/kr-holidays.js';
 import { streetWage, shopIncome, occOf } from '../lib/kr-wage.js';
@@ -23,6 +26,7 @@ setKidAcad(KID_ACAD);
 // 피드가 비면 기존 모형으로 돌아간다. 꺼져 있으면 아래 [NSIM] 줄은 하나도 실행되지 않는다.
 const nsFlag = () => { try { const v = new URLSearchParams(location.search).get('nationsim') ?? localStorage.getItem('nationsim'); return !!v && v !== '0'; } catch { return false; } };
 const NS_ACT = { home: ACT.HOME, work: ACT.WORK, school: ACT.SCHOOL, shop: ACT.OUT, leisure: ACT.OUT, transit: ACT.TRANSIT };
+const nsLunch = (role,hour) => hour > 11.3 && hour < 13.7 && (role === ROLE.WORKER || role === ROLE.SHOPKEEPER);
 
 // 성씨 비율: 2015 인구주택총조사 성씨 통계의 상위 성씨 근사(%), 나머지는 기타 성씨로 고르게
 const SUR = [['김', 21.5], ['이', 14.7], ['박', 8.4], ['최', 4.7], ['정', 4.3], ['강', 2.4], ['조', 2.1], ['윤', 2.1], ['장', 2.0], ['임', 1.7], ['한', 1.5], ['오', 1.5], ['서', 1.5], ['신', 1.4], ['권', 1.4], ['황', 1.4], ['안', 1.3], ['송', 1.3], ['전', 1.1], ['홍', 1.1], ['유', 1.1], ['고', 0.9], ['문', 0.9], ['양', 0.9], ['손', 0.9], ['배', 0.8], ['백', 0.8], ['허', 0.6], ['남', 0.5], ['노', 0.5], ['심', 0.5], ['하', 0.5], ['곽', 0.4], ['성', 0.4], ['차', 0.4], ['주', 0.4], ['우', 0.4], ['구', 0.4], ['민', 0.3], ['류', 0.3], ['나', 0.3], ['진', 0.3], ['지', 0.3], ['엄', 0.3], ['채', 0.3], ['원', 0.3], ['천', 0.3], ['방', 0.2], ['공', 0.2], ['현', 0.2]];
@@ -188,6 +192,7 @@ export function censusCitizen(r) {
   const role = school ? (age<13 ? ROLE.CHILD : ROLE.STUDENT) : r.work ? ROLE.WORKER : job==='대학생' ? ROLE.STUDENT : job==='은퇴' ? ROLE.RETIREE : ROLE.HOMEMAKER;
   const home = anchors.home.label, work = school || r.work ? anchors.work.label : '';
   return {
+    ...(r.commute ? { commute:r.commute, walkTo:r.walkTo } : {}),
     uuid:'census:'+id, npc_id:id, syntheticChildCompanion:age<13, displayName:name, age, sex:female?'여자':'남자', occupation:job,
     districtShort:home.split(' ')[1], family_type:r.members+'인 가구',
     ...(r.spouse ? {marital_status:'배우자있음'} : r.mother||r.father ? {marital_status:'미혼'} : {}),
@@ -210,7 +215,7 @@ export function create(capBuf, o = {}) {
   // P: 지금 쓰는 인구. 서울에서는 PS(서울 모형), 서울 밖에서는 그 지역 합성 인구(region())
   // 브라우저에서는 인구를 워커(pop-worker.js)가 만든다: 메인 스레드는 받기만 한다(서울 6만 명 약 50 ms, 지역 약 60 ms가 화면 밖으로).
   // 워커가 없는 곳(node 시험)에서는 전처럼 바로 만든다
-  const W = !o.sync && typeof Worker !== 'undefined' ? (() => { try { return new Worker(new URL('./pop-worker.js', import.meta.url), { type: 'module' }); } catch { return null; } })() : null;
+  let W = !o.sync && typeof Worker !== 'undefined' ? (() => { try { return new Worker(new URL('./pop-worker.js', import.meta.url), { type: 'module' }); } catch { return null; } })() : null;
   let censusOn = !!W && !nsOn && o.census !== false;
   let censusKey = '', loadedKey = '', censusRows = {}, censusStats = null, pickReunion;
   // Keep the current walker until the worker resolves the next time or area.
@@ -220,6 +225,11 @@ export function create(capBuf, o = {}) {
     const row = censusRows[a._cid.split(':')[1]]?.find(r => r.id === a.npc.npc_id);
     if (!row) return false;
     a.npc.plan = row.plan;
+    // A later trip to class or a shop can use another mode.
+    if (row.commute || a.npc.commute) {
+      a.npc.commute = row.commute;
+      a.npc.walkTo = row.walkTo;
+    }
     a.activity = row.act;
     return true;
   }
@@ -235,8 +245,29 @@ export function create(capBuf, o = {}) {
   const seoul = () => PS || (W ? (askSeoul(), null) : (PS = mkP()));
   function useS() { if (PSn) { PS = PSn; PSn = null; wK = ''; bump(); if (openBoard) { openBoard = false; btn.onclick(); } } }
   function askSeoul() { if (!wSeoul) { wSeoul = true; W.postMessage({ t: 'seoul', buf: capBuf.slice(0), count: o.count || 60000 }); } }
+  function stopWorker() {
+    if (!W) return;
+    W.onmessage = W.onerror = W.onmessageerror = null;
+    W.terminate();
+    W = null;
+    wReg = null;
+  }
+  function workerFailed(event) {
+    if (!W) return;
+    console.warn('Population worker unavailable', event?.message);
+    stopWorker();
+    censusOn = false;
+    censusRows = {};
+    censusStats = null;
+    psAsk.clear();
+    // Keep completed populations. The next prep follows the existing
+    // no-worker path, including the usual demand-only regional reads.
+    if (PSn) useS();
+    else bump();
+  }
   if (W) {
     W.onmessage = ({ data: m }) => {
+      if (!W) return;
       if (m.t === 'census') {
         if (m.error) {
           console.warn('Population fallback', m.error);
@@ -252,15 +283,25 @@ export function create(capBuf, o = {}) {
         }
         return;
       }
+      if (m.t === 'seoul' && !m.P) return workerFailed();
       if (m.t === 'seoul' && m.P) { PSn = m.P; setTimeout(useS, 4e3); } // 주변 일과를 미리 계산한 뒤(warm) 쓴다, 늦어도 4초 뒤
       if (m.t === 'ps') psGot(m.i, m.rows);
-      if (m.t === 'region') { if (m.nat) KR = { nat: m.nat }; if (wReg === m.k) wReg = null; if (m.P) { regC = { k: m.k, P: m.P }; bump(); } else regC = { k: m.k, P: null }; }
+      if (m.t === 'region') {
+        // The worker sends the national economy just once, possibly with
+        // a response that the player has already travelled away from.
+        if (m.nat) KR = { nat: m.nat };
+        acceptRegion(m);
+      }
     };
-    W.onerror = e => console.warn('pop-worker', e.message);
+    W.onerror = W.onmessageerror = workerFailed;
     if (!nsOn && !censusOn) askSeoul();
   }
   const chunkLL = c => o.toLL((P.cap.tx[c] + 0.5) * 500, (P.cap.tz[c] + 0.5) * 500, 5);
   const dongMemo = new Map(), dongOf = (c, ll) => {
+    if (typeof c === 'number' && P?.region?.isolated) {
+      // The nearest mainland seat can belong to another island's county.
+      return P.region.places[P.region.unitOf[c]] ?? null;
+    }
     const M = typeof c === 'string' || !P ? dongMemo : (P._dm ||= new Map()); if (M.has(c)) return M.get(c);
     const [la, lo] = ll || chunkLL(c); let best = null, bd = 1e9;
     for (const d of typeof c !== 'string' && P?.region ? P.region.places : dongs) { const q = (d.lat - la) ** 2 + ((d.lon - lo) * 0.79) ** 2; if (q < bd) { bd = q; best = d; } }
@@ -268,8 +309,8 @@ export function create(capBuf, o = {}) {
   };
   // ===== 서울 밖 도시의 합성 시민 (public/npc/region-pop.js) =====
   // 플레이어 주변 14 km 창의 실제 건물 수용력(public/korea/cp_*.bin)으로 서울과 같은 인구 모형을 만든다. 모두 추정치다.
-  const RW = 28, RS = 8, kcap = new Map(), kcapI = new Map();
-  let KR = null, krLoad = null, regC = null, RM = null, annP = null, loaded = false;
+  const RW = 28, RS = 8;
+  let KR = null, capacity, regSeq = 0, regC = null, annP = null, loaded = false;
   const bump = () => { loaded = true; api.gen++; }; // 지역 자료가 늦게 오면 군중을 한 번 새로 세우게 한다
   const getJ = u => fetch(new URL(u, import.meta.url)).then(r => r.json());
   // ===== 전국 페르소나 (scripts/bake-korea-personas.mjs, Nemotron-Personas-Korea CC BY 4.0) =====
@@ -302,40 +343,58 @@ export function create(capBuf, o = {}) {
     const r = c[(id >>> 3) % c.length];
     return { name: r[0], v: { sex: sx ? '여자' : '남자', marital_status: r[3], education_level: r[4], housing_type: r[6], persona: r[8], professional_persona: r[9], family_persona: r[10], hobbies_and_interests: r[11], cultural_background: r[12], career_goals_and_ambitions: r[13], npk: r[14], npkOcc: r[7] } };
   }
-  function loadKR() {
-    if (o.korea && !KR) { RM ||= o.regionMod; if (RM) KR = RM.buildKR(...o.korea); return; } // 시험용: [korea-gov, national, korea-demography, korea-capacity]
-    if (krLoad || typeof fetch === 'undefined') return;
-    krLoad = Promise.all([import('./region-pop.js'), getJ('../data/gov/korea-gov.json'), getJ('../data/economy/national.json'), getJ('../data/korea-demography.json'), getJ('../data/npc/korea-capacity.json').catch(() => null)])
-      .then(([m, g, n, d, x]) => { RM = m; KR = m.buildKR(g, n, d, x); bump(); }, () => {});
+  function cancelRegion() {
+    if (!wReg) return;
+    wReg = null;
+    W?.postMessage({ t: 'cancelRegion' });
+    capacity?.cancel();
   }
-  // cp 타일: 받아서 풀어 둔다(최근 12장). 시험에서는 o.kcap(key)가 Map을 바로 준다
-  function tileGet(k) {
-    if (o.kcap) return o.kcap(k);
-    if (kcap.has(k)) return kcap.get(k);
-    if (!kcapI.has(k)) kcapI.set(k, fetch(new URL(`../korea/cp_${k}.bin`, import.meta.url)).then(r => (r.ok ? new Response(r.body.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer() : null))
-      .then(ab => { kcap.set(k, ab ? RM.decodeKCap(ab) : new Map()); if (kcap.size > 12) kcap.delete(kcap.keys().next().value); }, () => kcap.set(k, new Map())).finally(() => { kcapI.delete(k); if (!kcapI.size) bump(); }));
-    return undefined;
+  function acceptRegion({ k, seq, P, retry }) {
+    if (!wReg || wReg.k !== k || wReg.seq !== seq) return;
+    wReg = null;
+    const previous = regC?.k === k ? regC.P : null;
+    regC = { k, P: P || (retry && previous) || null, retryAt: retry ? performance.now() + 20000 : 0 };
+    // Recovery can also confirm that a kernel estimate was on empty ground.
+    if (regC.P !== previous) { key = ''; bump(); }
+  }
+  const buildRegion = (mod, cx, cz, tile) => mod.regionPopulation(KR, cx, cz, {
+    RW, toLL: (x, z) => o.toLL(x, z, 5), skip: (x, z) => seoul().idx.has(x + ',' + z), tile,
+  });
+  async function localRegion(request) {
+    try {
+      const [mod, reader] = await Promise.all([import('./region-pop.js'), import('./capacity-window.js')]);
+      if (wReg !== request) return;
+      const data = await (capacity ||= reader.capacityWindow(12)).prepare(request);
+      if (!data || wReg !== request) return;
+      KR = data.KR;
+      const P = buildRegion(mod, request.cx, request.cz, data.tile);
+      acceptRegion({ ...request, P, retry: data.retry });
+    } catch {
+      acceptRegion({ ...request, P: null, retry: true });
+    }
   }
   // 게임 좌표 -> 위경도는 선형이다(src/main.js toLL): 원점과 축척을 toLL에서 되짚어 워커에 넘긴다
   const origin = () => { const [a0, b0] = o.toLL(0, 0, 9), [a1, b1] = o.toLL(1e6, 1e6, 9); return { lat: a0, lon: b0, kx: 1e6 / (b1 - b0), kz: 1e6 / (a0 - a1) }; };
   function region(tx, tz) {
-    if (W) {
-      const cx = Math.round(tx / RS) * RS, cz = Math.round(tz / RS) * RS, k = cx + ',' + cz;
-      if (regC?.k === k) return regC.P ? regC : null;
-      if (wReg !== k && o.toLL) { wReg = k; W.postMessage({ t: 'region', k, cx, cz, RW, O: origin() }); }
-      return null;
-    }
-    if (!KR) loadKR();
-    if (!KR || !RM || !o.toLL) return null;
+    if (!o.toLL) return null;
     const cx = Math.round(tx / RS) * RS, cz = Math.round(tz / RS) * RS, k = cx + ',' + cz;
-    if (regC?.k === k) return regC;
-    // 창의 타일이 아직 오는 중이면 기다린다(그동안 군중은 기존 방식)
-    let wait = false; for (const t of RM.tilesFor(KR, cx, cz, RW)) if (tileGet(t) === undefined) wait = true;
-    if (wait) return null;
-    const RP = RM.regionPopulation(KR, cx, cz, { RW, toLL: (x, z) => o.toLL(x, z, 5), skip: (x, z) => seoul().idx.has(x + ',' + z), tile: tileGet });
-    if (!RP) return null;
-    regC = { k, P: RP };
-    return regC;
+    const current = regC?.k === k ? regC : null;
+    if (current && (!current.retryAt || performance.now() < current.retryAt)) {
+      cancelRegion();
+      return current.P ? current : null;
+    }
+    if (!W && o.korea && o.regionMod) {
+      if (!KR?.units) KR = o.regionMod.buildKR(...o.korea);
+      const P = buildRegion(o.regionMod, cx, cz, o.kcap);
+      if (P) regC = { k, P };
+      return P ? regC : null;
+    }
+    if (wReg?.k !== k && (W || typeof fetch !== 'undefined')) {
+      wReg = { t: 'region', k, cx, cz, RW, seq: ++regSeq };
+      if (W) W.postMessage({ ...wReg, O: origin() });
+      else localRegion(wReg);
+    }
+    return current?.P ? current : null;
   }
   let key = '', byChunk = new Map(), day = 0, lastPool = null, pin = null;
   const seg = new Float32Array(70);
@@ -347,6 +406,7 @@ export function create(capBuf, o = {}) {
     if (censusOn) return requestCensus(tiles, hour, weekend);
     if (!seoul()) return; // 서울 인구가 워커에서 오는 중
     const P0 = P; let ch = tiles.map(([x, z]) => PS.idx.get(x + ',' + z)).filter(c => c !== undefined); P = PS;
+    if (ch.length || !tiles.length) cancelRegion();
     if (!ch.length && tiles.length) { const m = tiles[tiles.length >> 1], R = region(m[0], m[1]); if (R) { P = R.P; ch = tiles.map(([x, z]) => P.idx.get(x + ',' + z)).filter(c => c !== undefined && P.cap.res[c] + P.cap.jobs[c] > 0); } }
     const k = day + '|' + (P.tag || '') + ch.join(',') + '|' + Math.floor(hour * 2) + (weekend ? 'w' : '');
     // 인구가 바뀌면(서울과 지역 사이, 지역 타일이 늦게 도착) gen을 올린다: src/npc/index.js가 군중 키에 넣어 주변 행인을 새 인구로 바꾼다
@@ -452,7 +512,8 @@ export function create(capBuf, o = {}) {
       anchors: { ...(v.anchors || {}), home: { lat: la, lon: lo, label: `${hl} ${known ? '집' : '동네'}` }, work: { lat: wla, lon: wlo, label: away ? `${nm(wd)} ${kid ? '학교' : '일터'}` : `${hl} 동네` } },
     });
     const u = ((r >>> 8) % 1e4) / 1e4; let grp = 4; for (let j = 0, acc = 0; j < 5; j++) if ((acc += ROLE_GROUP[ro][j]) > u) { grp = j; break; }
-    return { npc, grp, ar: arOf(age, sx === 1, grp), act: a === ACT.TRANSIT ? 'commute_transit' : hour > 11.3 && hour < 13.7 && (ro === ROLE.WORKER || ro === ROLE.SHOPKEEPER) ? 'lunch_local' : 'errand_shop' };
+    origins?.set(npc,feed()?.communityId?.() ?? null);
+    return { npc, grp, ar: arOf(age, sx === 1, grp), act: a === ACT.TRANSIT ? 'commute_transit' : nsLunch(ro,hour) ? 'lunch_local' : 'errand_shop' };
   }
 
   // 일과를 게임 계획 행으로: [시작, 끝, 활동, 앵커, 속도, 실내, 이유] (routines.json과 같은 형식)
@@ -588,30 +649,197 @@ export function create(capBuf, o = {}) {
   const interrupted = a => a.ab || a.kdT || a.hl || a.xg || a._crossWalk || a.talkT > 0 || a.grT > 0 || a.specT > 0;
   // Companions snap to a sidewalk or approach over flat ground. Never
   // move a walker from the viaduct to somebody on the street below.
-  const free = (a, t) => !a.ch?.sky && !a.ch?.wy && !a._cp && !a.st && !(a.wt > 0) && !(a.wv > 0) && !interrupted(a) && a.activity !== 'exercise_run' && !((a._mt || -1e9) > t - 60);
+  const assigned = (a, peer) => a.ab || a.sit || a.stall || a._rd || a._rb || a._escort ||
+    a.cmp && a.cmp !== peer?.npc?.uuid;
+  const onStreet = a => !a.ch?.sky && !a.ch?.wy;
+  const free = (a, t) => !assigned(a) && !a._np && onStreet(a) && !a._cp && !a.st && !(a.wt > 0) && !(a.wv > 0) && !interrupted(a) && a.activity !== 'exercise_run' && !((a._mt || -1e9) > t - 60);
   // The approach uses a short straight walk. Only reserve it on continuous,
   // unobstructed pavement. Actors further apart can meet as their paths converge.
   const meetings = [];
+  const meals = createSharedMeals();
+  let stories;
   // A short-lived follow-up belongs to this pair, never their display names or actor objects.
   const recent = new Map();
+  // Only the local world persists. A network visit has a separate session
+  // ledger. Never copy a player's journal, a world clock or a room's data.
+  const streetKey = 'seoulworld-rpg.street-pairs.v1';
+  const kstDay = t => Math.floor((t + 9*3600000) / 86400000);
+  // A local date can be ahead of the device. At real midnight its time
+  // of day wraps, even though the same game date is still being played.
+  // Only trust a clock hint with its original rows. This detects edits
+  // and accidental mismatches, not a deliberately recomputed checksum.
+  function clockCheck(at,day,rows) {
+    const s = JSON.stringify([at,day,rows]);
+    let h = 0;
+    for (let i=0; i<s.length; i++) h = mix(h,s.charCodeAt(i));
+    return h;
+  }
+  let raw, saved, dirtyAt, lastLocal = 0, deviceDay;
+  if (!nsOn) try {
+    raw = localStorage.getItem(streetKey);
+    if (raw !== null) {
+      saved = raw.length <= 65536 && JSON.parse(raw);
+      if (saved?.version !== 1 || !Array.isArray(saved.rows)) raw = undefined;
+      else if (Array.isArray(saved.clock) && saved.clock.length === 3) {
+        const [at,day,check] = saved.clock;
+        if (Number.isSafeInteger(at) && Number.isSafeInteger(day) && day >= 0 &&
+            kstDay(at) > day && check === clockCheck(at,day,saved.rows)) {
+          lastLocal = at; deviceDay = day;
+        }
+      }
+    }
+  } catch { raw = undefined; }
+  function localTime(wall = Date.now()) {
+    const at = gameNow(wall);
+    return lastLocal > at && kstDay(wall) > deviceDay && kstDay(at) === kstDay(lastLocal) ? lastLocal : at;
+  }
+  // Startup may precede the saved citizen's clock. Leave the local ledger
+  // uncommitted until a completed encounter. Rooms always get their own.
+  let local, history, preview, previewDay;
+  // Actors carry only this generation number, never a room ID or ledger.
+  const origins = nsOn ? new WeakMap() : null;
+  let visit = 0, channel, instance, paired = false;
+  const cards = new WeakMap();
+  function meetingCard(n) {
+    const prev = cards.get(n);
+    if (prev && prev.visit !== visit && prev.book === n.met) n.met = prev.original;
+    if (!n.met || prev?.book !== n.met) {
+      const original = n.met;
+      n.met = {...original};
+      cards.set(n,{visit,original,book:n.met});
+    }
+    return n.met;
+  }
+  function changeWorld(before,all,community) {
+    const online = globalThis.__game?.online;
+    const room = online?.inSession || onlineHour() != null ? online?.status?.()?.room ?? '' : null;
+    if (channel === room && instance === community) return false;
+    // Disconnecting also ends the visit. A new server may reuse every
+    // replica ID, and a return to the same room is a new visit.
+    const prev = visit++;
+    channel = room; instance = community;
+    stories?.reset();
+    if (history !== local) history.clear();
+    // The feed reports a KST calendar already. Device timestamps are UTC.
+    history = nsOn ? sharedHistory(null,0,0) : room !== null ? sharedHistory() : local;
+    if (!prev) return false;
+    meals.clear();
+    if (nsOn) o.leaveCommunity?.();
+    recent.clear(); so.cd.clear(); so.say.length = so.log.length = so.acc = so.live = 0;
+    for (const k in so.n) so.n[k] = 0;
+    minds.clear();
+    // Only our own links. Leave unrelated seats, destinations and actors alone.
+    function detach(a) {
+      if (a._wt?.visit === prev) endWalk(a);
+      const c = cards.get(a.npc);
+      if (c && a.npc.met === c.book) {
+        a.npc.met = c.original; cards.delete(a.npc); a._mt = undefined;
+      }
+    }
+    if (before && before !== all) before.forEach(detach);
+    all.forEach(detach);
+    paired = false;
+    return true;
+  }
+  function flushStreet() {
+    stories?.flush();
+    if (dirtyAt === undefined || raw === undefined) return;
+    try {
+      // A newer tab or a reset owns the slot now.
+      if (localStorage.getItem(streetKey) !== raw) return;
+      // A room may already have reset gameNow to real time, even before
+      // changeWorld runs. Flush only the local ledger on its own timeline.
+      const snapshot = local.save(Math.max(gameNow(),dirtyAt));
+      if (kstDay(lastLocal) > deviceDay)
+        snapshot.clock = [lastLocal,deviceDay,clockCheck(lastLocal,deviceDay,snapshot.rows)];
+      const data = JSON.stringify(snapshot);
+      localStorage.setItem(streetKey,data);
+      raw = data; dirtyAt = undefined;
+    } catch { /* Still usable in memory. */ }
+  }
+  if (raw !== undefined) globalThis.addEventListener?.('pagehide',flushStreet);
+  // Hash the midpoint's 250 m square. No coordinates or addresses in saves.
+  const place = (a,b) => mix(Math.floor((a.x+b.x)/500),Math.floor((a.z+b.z)/500));
+  // A local preview can predate the restored game day. Rebuild once on
+  // that change, and commit to the timeline only on a completed exchange.
+  function localBook(now) {
+    if (local || !saved) return local;
+    const day = kstDay(now);
+    if (previewDay !== day) {
+      previewDay = day;
+      preview = sharedHistory(saved,now);
+    }
+    return preview;
+  }
+  function onBreak(a,seconds=0) {
+    if (!canPauseForChat(a) || a._rush || a._jog || a._hurryLeft > 0 || a._arc || a.npc.walkTo) return false;
+    return inPlan(a,seconds);
+  }
+  function inPlan(a,seconds,h = o.hr?.()) {
+    return a.npc.plan?.some(r => h >= r[0] && h < r[1] && r[2] === a.activity &&
+      (r[1]-h)*hourSeconds() >= seconds);
+  }
+  // No kind means read only. Only a completed exchange or walk can write.
+  function pairHistory(pair,kind) {
+    if (!kind && !history && !saved) return;
+    const {ua,ub} = pair, stamp = nsOn && feed()?.clock?.(), p = place(pair.a,pair.b);
+    const wall = Date.now();
+    const now = stamp ? Math.round((24*stamp.day + stamp.hour)*3600000) :
+      !nsOn && channel === null ? localTime(wall) : gameNow(wall);
+    const ledger = history || localBook(now) || sharedHistory();
+    const past = kind !== 'walk' && ledger.recall(ua,ub,now,p,!kind && pair.personal);
+    if (!kind) return past;
+    if (!history) { history = local = ledger; saved = preview = undefined; }
+    const topic = kind === 'talk' && pair.k === 'nb' ? pair.topic : undefined;
+    const personal = kind === 'talk' && pair.k === 'nb' && pair.personal && onBreak(pair.a) && onBreak(pair.b);
+    const added = history.record(ua,ub,now,p,kind,topic,personal);
+    if (added && kind === 'talk') {
+      pair.complete = true;
+      // The second real exchange can already change how they leave, even
+      // if yesterday's plans took them in different directions.
+      if (personal) pair.close = history.recognize(ua,ub,now,p) === 'friend';
+    }
+    // The third person greeted a mutual acquaintance. Only the other
+    // listener can recognise a new face. Do not invent a talk or pass news.
+    let introduced = false;
+    const g = pair.guest;
+    if (kind === 'talk' && history === local && g?.heard && g.personal &&
+        onBreak(pair.a) && onBreak(pair.b) && onBreak(pair.c)) {
+      const c = pair.c, listener = g.friend === pair.a ? pair.b : pair.a;
+      if (!tie(c.npc.sim,listener.npc.sim) && clearForChat(c,listener,o.coll) &&
+          clearPath(c,listener,Math.hypot(c.x-listener.x,c.z-listener.z)))
+        introduced = history.introduce(g.id,listener.npc.uuid,now,place(c,listener));
+    }
+    if (history === local && (added || introduced || topic !== undefined && past?.talks && past.topic !== topic)) {
+      dirtyAt = Math.max(dirtyAt ?? 0,now);
+      if (now !== lastLocal) { lastLocal = now; deviceDay = kstDay(wall); }
+    }
+    return past;
+  }
   function clearPath(a, b, d) {
     if (!Number.isFinite(a.y) || !Number.isFinite(b.y) || Math.abs(a.y - b.y) > .45 + d * .15) return false;
     const steps = Math.ceil(d / .35);
     for (let i = 1; i < steps; i++) {
       const t = i / steps, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
       const y = a.y + (b.y - a.y) * t + .9;
-      if ((o.ok && !o.ok(x, z)) || o.coll?.push({ x, z, y }, .22, y)) return false;
+      if ((o.ok && !o.ok(x, z)) || o.coll?.push?.({ x, z, y }, .22, y)) return false;
     }
     return true;
   }
-  function meet(a, b, k, d, key) {
+  function logEncounter(a,b,kind) {
+    so.log.push([new Date().toISOString(), (o.hr?.() ?? 12).toFixed(2), a.npc.uuid, a.npc.displayName,
+      b.npc.uuid, b.npc.displayName, kind, a.npc.districtShort || '', Math.round(a.x), Math.round(a.z)]);
+    if (so.log.length > 5000) so.log.shift();
+  }
+  function meet(a, b, k, d, key, learned=false, close=false) {
     if (!clearPath(a, b, d)) return false;
+    const personal = !nsOn && channel === null && onBreak(a) && onBreak(b);
     const ux = (b.x - a.x) / d, uz = (b.z - a.z) / d, gap = d <= 1.65 ? d : 1.1;
     a.st = { x: a.x, z: a.z, yaw: Math.atan2(ux, uz), s: 1, peer: b };
     b.st = { x: a.x + ux * gap, z: a.z + uz * gap, yaw: Math.atan2(-ux, -uz), s: 1, peer: a };
     a.wt = b.wt = 6;
     a.ph = b.ph = 0;
-    const m = { a, b, k, key, sa: a.st, sb: b.st, na: a.npc, nb: b.npc, until: so.t + 5 };
+    const m = { a, b, k, key, learned, close, personal, sa: a.st, sb: b.st, na: a.npc, nb: b.npc, ua:a.npc.uuid, ub:b.npc.uuid, visit, until: so.t + 5 };
     meetings.push(m);
     if (gap === d) converse(m);
     return true;
@@ -628,43 +856,107 @@ export function create(capBuf, o = {}) {
     so.cd.set(m.key, so.t + (J.cool || 150));
     // Select a matched reply for each prompt. A colleague asks about lunch
     // near midday and about leaving work in the evening (estimated windows).
-    o.shareNews?.(a.npc,b.npc);
-    const [intro, topic] = exchange(k, L, h, o.hr?.() ?? 12);
+    const hour = o.hr?.();
+    let [intro, topic] = exchange(k, L, h, hour ?? 12);
     const last = recent.get(m.key);
-    const follow = last && last.until > so.t && k === 'fam' && L.again?.[last.topic];
-    const [first, second] = follow && last.speaker === b.npc.uuid ? [b,a] : [a,b];
-    if (L.again && !follow) m.topic = topic;
-    (follow || [L.a[intro], L.b[intro], L.c[topic], L.d[topic]]).forEach((line, j) => {
+    const again = last && last.until > so.t;
+    const follow = again && k === 'fam' && L.again?.[last.topic];
+    const swap = again && last.speaker === (follow ? m.ub : m.ua);
+    const [first, second] = swap ? [b,a] : [a,b];
+    const past = k === 'nb' && pairHistory(m);
+    const previous = again ? last.topic : past?.topic;
+    const hello = past?.lastHere === 'walk'
+      ? ['여기 오니까 지난번 생각 안 나세요?', '그날은 나란히 걷는 것만으로도 참 편했어요.']
+      : past?.lastHere === 'talk' ? ['어, 안녕하세요! 여기서 또 뵙네요.', '네, 반가워요.'] : null;
+    // Sharing a building says nothing about someone's children or name.
+    if (k === 'nb' && intro === 1 && (m.learned || !past?.talks)) intro = 0;
+    const topics = m.learned ? Math.min(2,L.c.length) : L.c.length;
+    topic %= topics;
+    if (topic === previous) topic = (topic + 1) % topics;
+    // The respondent may have changed plans during the approach. Ask only
+    // about their current break. Remember one topic code for any activity.
+    // All meals share lunch_local. Use the same lunch window as npc-story.
+    const subject = second.activity === 'lunch_local' && (hour < 10 || hour >= 16) ? 'meal' : second.activity;
+    const during = m.personal && k === 'nb' && !again && (previous == null || hello && previous !== L.c.length) &&
+      first.activity !== second.activity && inPlan(second,duration,hour) && L['during_' + subject];
+    m.first = first;
+    // Keep a promised reply or an activity-specific exchange ahead of local news.
+    if (!follow && !during && !nsOn && channel === null && k !== 'sch' && o.cam && o.toLL) {
+      const picnic = m.personal && inPlan(a,duration+15) && inPlan(b,duration+15);
+      m.story = (stories ||= streetStories(o,() => P,dongOf)).prepare(first,second,kstDay(localTime()),k,picnic);
+    }
+    // A local story takes the place of the question and answer. Only
+    // remember a family or neighbour topic the pair actually discussed.
+    if (!follow && !m.story) m.topic = during ? L.c.length : topic;
+    const pair = m.story?.lines || during;
+    (follow || [hello?.[0] ?? L.a[intro], hello?.[1] ?? L.b[intro],
+      pair ? pair[0] : L.c[topic], pair ? pair[1] : L.d[topic]]).forEach((line, j) => {
       so.say.push({ a: j % 2 ? second : first, s: fill(line, j % 2 ? first : second), t0: so.t + .3 + j * gp, meeting: m });
     });
-    so.n[k]++; so.log.push([new Date().toISOString(), (o.hr?.() ?? 12).toFixed(2), a.npc.uuid, a.npc.displayName, b.npc.uuid, b.npc.displayName, k, a.npc.districtShort || '', Math.round(a.x), Math.round(a.z)]);
-    if (so.log.length > 5000) so.log.shift();
-    for (const [p, q] of [[a, b], [b, a]]) { const m = p.npc.met || (p.npc.met = {}); m[q.npc.displayName] = (m[q.npc.displayName] || 0) + 1; }
+    so.n[k]++; logEncounter(a,b,k);
+    // The live card can show a meeting in progress. Undo that provisional
+    // count on an interruption or a same-day repeat, even on a reused slot.
+    m.cards = [[meetingCard(m.na),m.nb.displayName],[meetingCard(m.nb),m.na.displayName]];
+    for (const [card,name] of m.cards) card[name] = (card[name] || 0) + 1;
   }
   function exchange(k, L, h, hour) {
     let intro = h % L.a.length;
     if (k === 'cow') intro = hour >= 11 && hour < 14 ? 0 : hour >= 17 && hour < 21 ? 1 : 2;
     return [intro, (h >>> 8) % L.c.length];
   }
+  // Reserve the third mark without turning either listener or changing
+  // their clocks. Only an arrival can extend the original exchange.
+  function welcome(m) {
+    const { a, b, c, sc, guest: g } = m;
+    g.joined = true;
+    const x = (a.x + b.x + sc.x) / 3, z = (a.z + b.z + sc.z) / 3;
+    m.sa.yaw = Math.atan2(x - a.x, z - a.z); m.sb.yaw = Math.atan2(x - b.x, z - b.z);
+    const J = so.J, lines = J.lines[g.kind].join, len = J.bubble || 1.9;
+    const [hello, reply] = lines[mix(c.hs0 | 0, Math.floor(so.t)) % lines.length];
+    const t = g.end + .18, answer = t + Math.max(len, J.gap || 1.9);
+    so.say.push({ a: c, to: g.friend, s: hello, t0: t, meeting: m },
+      { a: g.friend, to: c, s: reply, t0: answer, meeting: m });
+    m.until = answer + len;
+    a.wt = b.wt = c.wt = m.until - so.t + .25;
+    c._mt = so.t; so.n[g.kind]++;
+  }
+  function updateGuest(m, all) {
+    const { a, b, c, sc, guest: g } = m;
+    if (c.st === sc && c.npc === g.person && c.npc.uuid === g.id && all.includes(c) &&
+        canListen(c) &&
+        Math.abs(c.y - a.y) < 1 && Math.abs(c.y - b.y) < 1) {
+      const d = Math.hypot(c.x - sc.x, c.z - sc.z);
+      if (g.joined && d < .45) return;
+      if (!g.joined && so.t < g.end) {
+        if (d > .15) return;
+        if (clearPath(c, a, Math.hypot(a.x - c.x, a.z - c.z)) &&
+            clearPath(c, b, Math.hypot(b.x - c.x, b.z - c.z))) return welcome(m);
+      }
+    }
+    // The guest may now have another task. Release only our reservation.
+    if (c.st === sc) { c.st = 0; c.wt = 0; }
+    if (g.joined) {
+      m.sa.yaw = g.left; m.sb.yaw = g.right;
+      m.until = g.end;
+      a.wt = b.wt = Math.max(0, g.end - so.t + .25);
+    }
+    m.c = m.guest = null;
+  }
   function updateMeetings(all) {
     for (let i = meetings.length - 1; i >= 0; i--) {
       const m = meetings[i], { a, b, sa, sb } = m;
-      if (m.c && (m.c.st !== m.sc || interrupted(m.c) || !all.includes(m.c))) { if (m.c.st === m.sc) { m.c.st = 0; m.c.wt = 0; } m.c = null; }
-      const present = a.st === sa && b.st === sb && a.npc === m.na && b.npc === m.nb &&
-        !interrupted(a) && !interrupted(b) && all.includes(a) && all.includes(b);
+      const present = m.visit === visit && a.st === sa && b.st === sb && a.npc === m.na && b.npc === m.nb &&
+        m.na.uuid === m.ua && m.nb.uuid === m.ub && canListen(a) && canListen(b) && all.includes(a) && all.includes(b);
+      if (present && m.c) updateGuest(m, all);
       if (present && so.t < m.until) {
         const d = Math.hypot(a.x - b.x, a.z - b.z);
-        if (m.talking && d <= 2 && Math.abs(a.y - b.y) < 1) continue;
+        if (m.talking && d <= 2 && Math.abs(a.y - b.y) < 1) {
+          if (so.t >= m.until - (so.J.bubble || 1.9)) m.replied = true;
+          continue;
+        }
         if (!m.talking) {
           if (Math.hypot(b.x - sb.x, b.z - sb.z) > .15) continue;
           if (d >= .65 && d <= 1.8 && clearPath(a, b, d)) { converse(m); continue; }
-        }
-      }
-      if (present && m.talking && so.t >= m.until && Math.hypot(a.x-b.x,a.z-b.z) <= 2 && Math.abs(a.y-b.y) < 1) {
-        recent.delete(m.key);
-        if (m.topic != null) {
-          if (recent.size >= 128) recent.delete(recent.keys().next().value);
-          recent.set(m.key, {speaker:m.na.uuid, topic:m.topic, until:so.t + 600});
         }
       }
       m.closed = true;
@@ -674,6 +966,21 @@ export function create(capBuf, o = {}) {
         p.st = 0; p.wt = 0;
       }
       meetings.splice(i, 1);
+      if (present && m.replied && so.t >= m.until &&
+          Math.hypot(a.x-b.x,a.z-b.z) <= 2 && Math.abs(a.y-b.y) < 1) {
+        recent.delete(m.key);
+        if (m.topic != null) {
+          if (recent.size >= 128) recent.delete(recent.keys().next().value);
+          recent.set(m.key, {speaker:m.first.npc.uuid, topic:m.topic, until:so.t + 600});
+        }
+        m.story?.complete();
+        o.shareNews?.(m.na,m.nb);
+        const past = pairHistory(m,'talk');
+        const eating = !m.c && m.story?.action === 'meal' && onBreak(a,15) && onBreak(b,15) &&
+          meals.start(a,b,m.story.mealDone);
+        if (!eating && !m.c && (m.complete || past)) leaveTogether(m,past,m.close);
+      }
+      if (m.cards && !m.complete) for (const [card,name] of m.cards) if (--card[name] === 0) delete card[name];
     }
   }
   const bubs = [], V = o.cam?.position.clone();
@@ -683,16 +990,214 @@ export function create(capBuf, o = {}) {
     e.style.cssText = 'position:fixed;left:0;top:0;z-index:25;pointer-events:none;max-width:200px;padding:4px 10px;border-radius:14px;background:#fffffff2;color:#1f2937;font:600 12px system-ui,sans-serif;box-shadow:0 2px 8px #0003;white-space:nowrap;display:none';
     document.body.appendChild(e); return bubs[i] = e;
   }
+  // A route can outlive either walker. Keep one clock per pair and bind
+  // it to the two people, even if a crowd slot gets a new occupant.
+  function startWalk(a, b) {
+    paired = true;
+    a._cp = b; b._cp = a;
+    // Both cached walking targets may still point to the same spot.
+    if (!a._arc && !b._arc && !a.xg && !b.xg && !a._crossWalk && !b._crossWalk) a._tv = b._tv = -1;
+    a._wt = b._wt = { a, b, na: a.npc, nb: b.npc, ua: a.npc.uuid, ub: b.npc.uuid, visit,
+      checked: so.t, next: so.t + 4 + (a.hs0 % 9) };
+  }
+  // The conversation is over. Both already chose the same stretch of
+  // pavement. Leave routes, speed and positions intact, even on a bend.
+  const samePath = (a,b) => a.ch && a.ch === b.ch && a.pts && a.pts === a.ch.p &&
+    a.pts === b.pts && a.vi === b.vi && a.d === b.d && Math.abs(a.d) === 1 &&
+    onStreet(a) && !a.ch.bridge && !a.ch.deck && !a.ch.trail;
+  const along = (a,s) => a.x*s.ux + a.z*s.uz;
+  function markLeg(a,b) {
+    const i = a.vi*2, j = i-2*a.d, p = a.pts;
+    const dx = p[i]-p[j], dz = p[i+1]-p[j+1], len = Math.hypot(dx,dz);
+    if (!(len >= 5)) return null;
+    const s = {ch:a.ch,vi:a.vi,d:a.d,ux:dx/len,uz:dz/len,ax:a.x,az:a.z,bx:b.x,bz:b.z};
+    s.fromA = along(a,s); s.fromB = along(b,s); s.end = p[i]*s.ux+p[i+1]*s.uz;
+    return s;
+  }
+  function leaveTogether(m,past,friend=false) {
+    const {a,b} = m;
+    // A familiar corner makes a shared break less awkward. After a real
+    // walk, even different errands can start with a few steps together.
+    const familiar = m.k === 'fam' || a.activity === 'social_chat' || past?.familiar || past?.talks >= 2;
+    if (!friend && !m.story?.action && !past?.walks && (!familiar || a.activity !== b.activity)) return;
+    if (!samePath(a,b) || !canPauseForChat(a) || !canPauseForChat(b) || a._arc || b._arc) return;
+    const s = markLeg(a,b);
+    if (!s) return;
+    if (m.moving && (Math.abs(s.fromA-s.fromB) > 1.2 ||
+        Math.abs((a.x-b.x)*s.uz-(a.z-b.z)*s.ux) < .5)) return;
+    // Only the verified straight section, stopping short of the junction.
+    const front = Math.max(s.fromA,s.fromB), span = Math.min(14,s.end-front);
+    if (span < 7.5) return;
+    s.end = front + span - 1.5;
+    // A server replica's plan is on the feed clock, independent of the
+    // player's display. Compare the remaining break in real seconds.
+    s.server = !!a.npc.sim?.nsim;
+    const source = s.server && feed(), clock = source?.clock?.();
+    const scale = s.server ? (source?.hourSeconds?.() ?? SECONDS_PER_HOUR) : hourSeconds();
+    s.hour = s.server ? clock?.hour : o.hr?.(); s.day = clock?.day; s.until = 24;
+    for (const q of [a,b]) {
+      const row = q.npc.plan?.find(r => s.hour >= r[0] && s.hour < r[1]);
+      // Only a scheduled outing can be shown as a lunch break. A midday
+      // label alone never frees somebody from school, work or a commute.
+      const lunch = s.server && row?.[2] === ACTK[ACT.OUT] && q.activity === 'lunch_local' &&
+        nsLunch(q.npc.sim.role,s.hour);
+      if (!row || (row[2] !== q.activity && !lunch) || q._rush || q._jog || q._hurryLeft > 0 || q.npc.walkTo) return;
+      s.until = Math.min(s.until,row[1]);
+      if ((s.until-s.hour)*scale < 6 ||
+          !clearPath(q,{x:q.x+span*s.ux,z:q.z+span*s.uz,y:q.y},span)) return;
+    }
+    startWalk(a,b);
+    s.first = a.activity; s.second = b.activity;
+    a._wt.onWalk = m.story?.walked;
+    a._wt.step = s; a._wt.ask = m.first; a._wt.topic = m.topic;
+    a._wt.learned = m.learned;
+    return true;
+  }
+  // Only sample the pairs already checked twice a second. A waiting pair,
+  // a repositioned crowd slot or one walker catching up earns no walk.
+  function walkStep(w,d2) {
+    const {a,b,step:s} = w;
+    if (w.visit !== visit) return false;
+    if (!s?.until && w.walked) return true;
+    const clear = d2 <= 2.6**2 && samePath(a,b) && !a.st && !b.st && !a._np && !b._np &&
+      !interrupted(a) && !interrupted(b) && !phoneBusy(a) && !phoneBusy(b);
+    if (!clear || !s || s.ch !== a.ch || s.d !== a.d || s.vi !== a.vi ||
+        (a.x-s.ax)**2+(a.z-s.az)**2 > 2.25 || (b.x-s.bx)**2+(b.z-s.bz)**2 > 2.25) {
+      if (s?.until) return false;
+      w.step = clear ? markLeg(a,b) : null;
+      return true;
+    }
+    const x = along(a,s), y = along(b,s);
+    if (s.until) {
+      const clock = s.server && feed()?.clock?.(), h = s.server ? clock?.hour : o.hr?.();
+      if (clock?.day !== s.day || !(h >= s.hour && h < s.until) || Math.max(x,y) >= s.end ||
+          a.activity !== s.first || b.activity !== s.second || a._g || b._g || a._nq || b._nq ||
+          a._rush || b._rush || a.wt > 0 || b.wt > 0) return false;
+    }
+    s.ax = a.x; s.az = a.z; s.bx = b.x; s.bz = b.z;
+    if (!w.walked && Math.min(x-s.fromA,y-s.fromB) >= 5) {
+      w.walked = true;
+      w.onWalk?.();
+      pairHistory(w,'walk');
+    }
+    return true;
+  }
+  const sameWalk = w => w.a.npc === w.na && w.b.npc === w.nb &&
+    w.na.uuid === w.ua && w.nb.uuid === w.ub && w.a._cp === w.b && w.b._cp === w.a;
+  // Height can be pending for one step after moving onto the pavement.
+  const level = (a, b) => a.y == null || b.y == null || Math.abs(a.y - b.y) < 1.05;
+  function checkWalk(a, all) {
+    const b = a._cp, w = a._wt;
+    if (w?.checked === so.t) return;
+    if (b?._cp === a && a.npc && b.npc && !assigned(a, b) && !assigned(b, a) && level(a, b) && all.includes(b) &&
+        w === b._wt && (!w || sameWalk(w))) {
+      const d = (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+      if (d < 64 && (!w || walkStep(w,d))) {
+        // A street scene can also leave two walkers on the same route.
+        if (!w) return startWalk(a, b);
+        w.checked = so.t;
+        // Allow a short wait at a crossing or behind other pedestrians.
+        if (d <= 3.5 ** 2 || a.xg || b.xg || a._crossWalk || b._crossWalk) w.apart = null;
+        else if (w.apart == null) w.apart = so.t;
+        if (w.apart == null || so.t - w.apart < 6) return;
+      }
+    }
+    endWalk(a);
+  }
+  function endWalk(a) {
+    const b = a._cp, w = a._wt;
+    if (w?.step?.until && sameWalk(w)) {
+      for (const q of [a,b]) if (!q._arc && !q._np && !q._rd && !q.st && q.ch === w.step.ch) q._tv = -1;
+    }
+    a._cp = a._wt = undefined;
+    if (b?._cp === a) b._cp = b._wt = undefined;
+  }
+  const phoneBusy = a => a.wsPh || a.gesture === 'phone';
+  const canListen = a => !interrupted(a) && !assigned(a) && !phoneBusy(a) && !a._np && !a._cp &&
+    !a._g && !a._nq && onStreet(a) && !a.re?.hot && !(a.dgT > 0);
   function together(a, b, all) {
-    return a._cp === b && b._cp === a && !interrupted(a) && !interrupted(b) &&
+    return a._wt && a._wt === b._wt && sameWalk(a._wt) && level(a, b) &&
+      !a.st && !b.st && !assigned(a, b) && !assigned(b, a) && !interrupted(a) && !interrupted(b) &&
       Math.hypot(a.x - b.x, a.z - b.z) <= 2.6 && all.includes(a) && all.includes(b);
   }
+  // Both must choose the reunion. Use the same joint chance as an ordinary
+  // neighbour, tilted toward closer friends. Neither draw depends on the
+  // current order or a crowd slot that may have been recycled.
+  function willing(a,b,t,threshold) {
+    const x = a.agent*64 + (a.replica || 0), y = b.agent*64 + (b.replica || 0);
+    return mix(x,mix(y,t))%1000 < threshold && mix(y,mix(x,t))%1000 < threshold;
+  }
+  function reunions(visible,book,now,room,radius2) {
+    const J = so.J, turn = Math.floor(so.t) + Math.floor((now+9*3600000)/86400000);
+    for (const [u,a] of visible) {
+      const peers = book.peers(u);
+      if (!peers || !a || !free(a,so.t) || !canListen(a)) continue;
+      for (const v of peers) {
+        const b = visible.get(v);
+        if (!b || !free(b,so.t) || !canListen(b)) continue;
+        const d2 = (a.x-b.x)**2 + (a.z-b.z)**2;
+        if (d2 > radius2 || d2 < .7**2) continue;
+        const key = u+'|'+v;
+        if (so.cd.get(key) > so.t) continue;
+        const p = place(a,b), bond = book.recognize(u,v,now,p);
+        if (!bond) continue;
+        const k = tie(a.npc.sim,b.npc.sim), close = bond === 'friend' || bond === 'old';
+        if (k && (k !== 'nb' || !close)) continue;
+        // Do not let the ordinary neighbour pass retry a declined invitation.
+        const d = Math.sqrt(d2);
+        so.cd.set(key,so.t + 2);
+        if (d-1.1 > 4*(b.spd ?? 1.2) || !onBreak(a,6) || !onBreak(b,6) || !clearForChat(a,b,o.coll)) continue;
+        const available = a.activity === 'social_chat' || b.activity === 'social_chat';
+        const chance = (J.p.nb ?? .5) * (available || close ? 1.5 : 1);
+        if (!willing(a.npc.sim,b.npc.sim,turn,Math.sqrt(chance)*1000)) {
+          so.cd.set(key,so.t + (J.cool || 150));
+          continue;
+        }
+        // Close friends already walking side by side can keep moving.
+        // After a week apart, stop for a proper exchange first.
+        if (bond === 'friend' && d <= 1.8 && samePath(a,b) && clearPath(a,b,d) &&
+            leaveTogether({a,b,moving:true,learned:!k,topic:book.recall(u,v,now,p)?.topic},null,true)) {
+          a._mt = b._mt = so.t;
+          so.cd.set(key,so.t + (J.cool || 150));
+        } else {
+          const seconds = .3 + 3*(J.gap || 1.9) + (J.bubble || 1.9) + Math.max(0,d-1.1)/(b.spd || 1.2);
+          if (!onBreak(a,seconds) || !onBreak(b,seconds) || !meet(a,b,'nb',d,key,!k,close)) continue;
+        }
+        if (--room <= 0) return 0;
+        break;
+      }
+    }
+    return room;
+  }
   function tick(all, dt) {
-    so.t += dt; so.all = all; mindPoll(dt); const J = so.J; if (!J) return;
+    const before = so.all;
+    so.t += dt; so.all = all;
+    // A fast server reconnect can happen between two half-second social checks.
+    const community = nsOn ? feed()?.communityId?.() ?? null : null;
+    const changed = (instance !== community || meetings.length || meals.active || paired || so.acc + dt >= .5)
+      && changeWorld(before,all,community);
+    if (!changed) mindPoll(dt);
+    const J = so.J; if (!J) return;
+    if (meals.active) meals.tick(all,dt,canListen);
     if (meetings.length) updateMeetings(all);
     // 말풍선: J.bubble 초 동안만 머리 위에 띄운다
-    so.say = so.say.filter(q => !q.meeting?.closed && so.t < q.t0 + (J.bubble || 1.9) &&
-      (!q.walkWith || together(q.a, q.walkWith, all)));
+    if (so.say.length) so.say = so.say.filter(q => {
+      const active = so.t < q.t0 + (J.bubble || 1.9);
+      if (!q.walkWith) {
+        const keep = active && !q.meeting.closed && (!q.to || q.meeting.c);
+        if (keep && q.to && !q.heard && so.t >= q.t0) {
+          q.heard = true;
+          const g = q.meeting.guest;
+          if (q.a === q.meeting.c) g.spoke = true;
+          else g.heard = g.spoke;
+        }
+        return keep;
+      }
+      if (q.a._wt !== q.walk || phoneBusy(q.a) || phoneBusy(q.walkWith) || !together(q.a,q.walkWith,all)) return false;
+      if (q.reply && active && so.t >= q.t0) q.heard = true;
+      if (!active && q.heard && q.walk.visit === visit) o.shareNews?.(q.walkWith.npc,q.a.npc);
+      return active;
+    });
     let bi = 0;
     for (const q of so.say) {
       if (so.t < q.t0 || !V) continue;
@@ -703,9 +1208,21 @@ export function create(capBuf, o = {}) {
       e.style.transform = `translate(${((V.x + 1) / 2 * innerWidth) | 0}px,${((1 - V.y) / 2 * innerHeight) | 0}px) translate(-50%,-100%)`;
     }
     for (let i = bi; i < bubs.length; i++) bubs[i].style.display = 'none';
-    if ((so.acc += dt) < 0.5) return; so.acc = 0;
+    if (changed || (so.acc += dt) < 0.5) return; so.acc = 0;
+    paired = false;
+    // Only the local half-second scan can see contacts. Ambiguous slots
+    // are skipped instead of greeting the wrong copy of a citizen.
+    const now = !nsOn && channel === null && (local || saved) ? localTime() : null;
+    const book = now !== null && localBook(now);
+    const visible = book?.hasContacts && book.activeAt(now) ? new Map() : null;
     const L = [];
-    for (const a of all) if (a.isCrowd && a.npc?.sim && !a.ab) { L.push(a); a.npc.ties = []; }
+    for (const a of all) {
+      if (a._cp || a._wt) checkWalk(a, all);
+      if (a.isCrowd && a.npc?.sim && !a.ab) {
+        L.push(a); a.npc.ties = [];
+        if (visible) visible.set(a.npc.uuid,visible.has(a.npc.uuid) ? null : a);
+      }
+    }
     // 함께 걷기: 새로 나타난 시민이 가족(또는 같은 팀, 같은 반)과 같이 나왔으면, 플레이어 눈에 띄지 않는 거리(J.hideR m 밖)에서
     // 한 사람을 다른 사람 옆으로 옮겨 같은 길을 나란히 걷게 한다. 나란히 걷는 짝은 가끔 짧게 이야기한다.
     // 거리만 보면 카메라 35 m 앞, 눈에 보이는 사람도 가족 옆으로 순간이동했다: 시야 확인(o.unseen, npc.js ridersUnseen)도 함께 본다
@@ -713,26 +1230,52 @@ export function create(capBuf, o = {}) {
       (!o.unseen || o.unseen(a.x, a.z, Number.isFinite(a.y) ? a.y : undefined));
     for (const a of L) {
       if (a._sj) continue; a._sj = 1;
-      if (!free(a, so.t) || !far(a)) continue;
+      if (a._g || a._nq || !free(a, so.t) || !far(a)) continue;
       for (const b of L) {
-        if (b === a || !free(b, so.t) || !far(b)) continue;
+        if (b === a || b._g || b._nq || !free(b, so.t) || !far(b)) continue;
         const k = tie(a.npc.sim, b.npc.sim); if (!k || k === 'nb' || (mix(a.hs0 | 0, b.hs0 | 0) % 100) / 100 >= (J.walk?.[k] ?? 0)) continue;
         const sd = (b.hs0 & 1 ? 1 : -1) * 0.75;
-        Object.assign(b, { pts: a.pts, ch: a.ch, vi: a.vi, d: a.d, ln: a.ln, sw: a.sw, zone: a.zone, x: a.x + Math.cos(a.yaw || 0) * sd, z: a.z - Math.sin(a.yaw || 0) * sd, y: null, _tv: -1, spd: a.spd, activity: a.activity, wt: 0 });
-        a._cp = b; b._cp = a; a._wt = so.t + 4 + (a.hs0 % 9); so.n[k]++;
-        so.log.push([new Date().toISOString(), (o.hr?.() ?? 12).toFixed(2), a.npc.uuid, a.npc.displayName, b.npc.uuid, b.npc.displayName, k + '_walk', a.npc.districtShort || '', Math.round(a.x), Math.round(a.z)]);
+        const x = a.x + Math.cos(a.yaw || 0) * sd, z = a.z - Math.sin(a.yaw || 0) * sd;
+        // The step to one side can cross the edge of the view or the kerb.
+        if (!far({ x, z, y: a.y }) || o.ok && !o.ok(x, z)) continue;
+        Object.assign(b, { pts: a.pts, ch: a.ch, pCh: a.pCh, vi: a.vi, d: a.d, ln: a.ln, sw: a.sw, zone: a.zone, x, z, y: null, _tv: -1, spd: a.spd, activity: a.activity, wt: 0 });
+        startWalk(a, b);
+        // Measure from the new positions. The placement itself earns no
+        // distance, but the steps before the next half-second check count.
+        walkStep(a._wt,sd*sd);
+        so.n[k]++;
+        logEncounter(a,b,k+'_walk');
         break;
       }
     }
     for (const a of L) {
-      const b = a._cp; if (!b || b._cp !== a || !(a._wt < so.t) || b.ab) continue;
-      a._wt = so.t + (J.walkTalk || 20) + (a.hs0 % 7);
-      if (cp && (a.x - cp.x) ** 2 + (a.z - cp.z) ** 2 > 1600) continue;
-      const k = tie(a.npc.sim, b.npc.sim) || 'nb', Lk = J.lines[k], h = mix(a.hs0 | 0, Math.floor(so.t));
-      if (!together(a, b, all)) continue;
-      o.shareNews?.(a.npc,b.npc);
-      const topic = h % Lk.c.length;
-      so.say.push({ a, walkWith: b, s: Lk.c[topic].replace('{g}', a.npc.districtShort || '동네'), t0: so.t }, { a: b, walkWith: a, s: Lk.d[topic], t0: so.t + (J.gap || 1.9) });
+      const w = a._wt; if (w?.a !== a || !w.b.npc?.sim) continue;
+      paired = true;
+      const b = w.b;
+      // Let the reader lower the phone on a natural step before talking.
+      // An ongoing call or a crossing can postpone the turn.
+      w.focus = w.until > so.t;
+      if (w.next > so.t + 2 || cp && (a.x - cp.x) ** 2 + (a.z - cp.z) ** 2 > 1600 || !together(a, b, all)) continue;
+      w.focus = true;
+      if (w.next >= so.t || phoneBusy(a) || phoneBusy(b) || a.wsB > 0 || b.wsB > 0) continue;
+      // The pair keeps one topic list, even when the crowd order changes.
+      // Draw without replacement and let the last listener speak first.
+      const ask = w.ask === a ? b : a, reply = ask === a ? b : a;
+      const lines = J.lines[tie(a.npc.sim, b.npc.sim) || 'nb'];
+      if (w.lines !== lines || !w.topics.length) {
+        w.lines = lines;
+        w.topics = w.learned ? [0,1] : lines.c.map((_, i) => i);
+      }
+      const n = w.topics.length;
+      let i = mix(ask.hs0 | 0, Math.floor(so.t)) % n;
+      if (w.topics[i] === w.topic) i = (i + 1) % n;
+      const topic = w.topic = w.topics[i];
+      w.topics[i] = w.topics[n - 1]; w.topics.pop();
+      w.ask = ask;
+      w.next = so.t + (J.walkTalk || 20) + (ask.hs0 % 7);
+      w.until = so.t + (J.gap || 1.9) + (J.bubble || 1.9);
+      so.say.push({ a: ask, walkWith: reply, walk:w, s: lines.c[topic].replace('{g}', ask.npc.districtShort || '동네'), t0: so.t },
+        { a: reply, walkWith: ask, walk:w, reply:true, s: lines.d[topic], t0: so.t + (J.gap || 1.9) });
     }
     // 셋이 되는 대화: 이야기 중인 두 사람 곁(6 m 안)을 지나던 아는 사람이 다가와 삼각형으로 선다 (F-formation, Kendon 1990).
     // 두 사람도 셋의 가운데를 보도록 돌아선다. 끼어드는 확률은 관계별 만남 확률의 절반 (추정)
@@ -742,31 +1285,41 @@ export function create(capBuf, o = {}) {
       const { a, b } = m, mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, d = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / d, nz = (b.x - a.x) / d;
       for (const c of L) {
         if (c === a || c === b || !free(c, so.t) || (c.x - mx) ** 2 + (c.z - mz) ** 2 > 36) continue;
-        const k = tie(c.npc.sim, a.npc.sim) || tie(c.npc.sim, b.npc.sim);
-        if (!k || (mix(c.hs0 | 0, Math.floor(so.t / 2)) % 1000) / 1000 >= (J.p[k] ?? .5) * .5) continue;
+        if (c.npc.uuid === a.npc.uuid || c.npc.uuid === b.npc.uuid) continue;
+        const first = tie(c.npc.sim, a.npc.sim), k = first || tie(c.npc.sim, b.npc.sim);
+        if (!k || !J.lines[k]?.join?.length || !canListen(c) ||
+            (mix(c.hs0 | 0, Math.floor(so.t / 2)) % 1000) / 1000 >= (J.p[k] ?? .5) * .5) continue;
         const sd = (c.x - mx) * nx + (c.z - mz) * nz < 0 ? -1 : 1, r = Math.sqrt(Math.max(.5, 1.21 - d * d / 4));
-        const x = mx + nx * sd * r, z = mz + nz * sd * r;
-        if (o.ok && !o.ok(x, z) || !clearPath(c, { x, z, y: c.y }, Math.max(.4, Math.hypot(x - c.x, z - c.z)))) continue;
-        const cx = (a.x + b.x + x) / 3, cz = (a.z + b.z + z) / 3;
-        c.st = m.sc = { x, z, yaw: Math.atan2(cx - x, cz - z), s: 1, peer: a };
-        m.sa.yaw = Math.atan2(cx - a.x, cz - a.z); m.sb.yaw = Math.atan2(cx - b.x, cz - b.z);
-        m.until += 2.5; a.wt += 2.5; b.wt += 2.5; c.wt = m.until - so.t + .25; c._mt = so.t; m.c = c; so.n[k]++;
-        // 끼어든 사람도 한마디 거든다 (그 관계의 맞장구 대사 하나)
-        const Lk = J.lines[k], h = mix(c.hs0 | 0, Math.floor(so.t));
-        if (Lk?.d?.length) so.say.push({ a: c, s: Lk.d[h % Lk.d.length].replace('{n}', a.npc.displayName.slice(1)).replace('{g}', c.npc.districtShort || '동네'), t0: so.t + 1.4, meeting: m });
+        const x = mx + nx * sd * r, z = mz + nz * sd * r, y = (a.y + b.y) / 2;
+        const dist = Math.hypot(x - c.x, z - c.z);
+        if (dist - .15 > (c.spd ?? 1.2) * (m.until - so.t) || o.ok && !o.ok(x, z) ||
+            !clearPath(c, { x, z, y }, Math.max(.4, dist))) continue;
+        const personal = m.personal && onBreak(c);
+        c.st = m.sc = { x, z, yaw: Math.atan2(mx - x, mz - z), s: 1, peer: first ? a : b };
+        c.wt = m.until - so.t + .25;
+        m.c = c; m.joinT = Infinity;
+        m.guest = { person: c.npc, id: c.npc.uuid, friend: c.st.peer, kind: k, personal,
+          end: m.until, left: m.sa.yaw, right: m.sb.yaw };
         break;
       }
     }
     so.live = meetings.length * 2;
     let room = (J.maxMeet || 4) - (so.live >> 1);
     const R2 = Math.min(J.meetR || 11, 4.5) ** 2;
+    if (visible && room > 0) room = reunions(visible,book,now,room,R2);
+    const candidate = tieCandidates(L);
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      if (candidate) {
+        j = candidate(i);
+        if (j === L.length) break;
+      }
       const a = L[i], b = L[j], k = tie(a.npc.sim, b.npc.sim); if (!k) continue;
       a.npc.ties.push([b.npc.displayName, k]); b.npc.ties.push([a.npc.displayName, k]);
       if (room <= 0 || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 > R2 || !free(a, so.t) || !free(b, so.t)) continue;
       const d = Math.hypot(a.x - b.x, a.z - b.z);
       if (d < .7 || d - 1.1 > 4 * (b.spd ?? 1.2)) continue;
       const u = a.npc.uuid, v = b.npc.uuid;
+      if (!u || !v || u === v || !canListen(a) || !canListen(b)) continue;
       const key = u < v ? u + '|' + v : v + '|' + u;
       if (so.cd.get(key) > so.t) continue;
       if (so.cd.size > 4000) for (const [k2, t2] of so.cd) if (t2 < so.t) so.cd.delete(k2);
@@ -800,35 +1353,111 @@ export function create(capBuf, o = {}) {
     const ppl = (so.all || []).filter(a => a.npc?.sim).slice(0, 120); if (!ppl.length) return;
     const ids = ppl.map(a => a.npc.uuid), profiles = Object.fromEntries(ppl.map(a => [a.npc.uuid, { name: a.npc.displayName, age: a.npc.age, job: a.npc.occupation, activity: a.npc.age < 20 && a.activity === 'work_focus' ? 'school' : ACTM[a.activity] || 'out', place: a.npc.sim.home }]));
     mindBusy = true;
+    const requested = visit;
     const c = feed()?.clock?.(); // [NSIM] 서버 피드가 있으면 세계 시계의 게임 시간(서버 다리와 같은 시각)
     fetch(mindsUrl + '/tick', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: c ? c.day * 24 + c.hour : (o.hr?.() ?? 12) + day * 24, ids, profiles }) })
-      .then(r => r.json()).then(j => { for (const [k, v] of Object.entries(j)) minds.set(k, v); if (minds.size > 2000) minds.delete(minds.keys().next().value); }, () => {}).finally(() => { mindBusy = false; });
+      .then(r => r.json()).then(j => { if (visit !== requested) return; for (const [k, v] of Object.entries(j)) minds.set(k, v); if (minds.size > 2000) minds.delete(minds.keys().next().value); }, () => {}).finally(() => { mindBusy = false; });
   }
-  // [NSIM] ?nationsim과 ?minds가 둘 다 켜졌을 때만(5단계, research/nationsim/minds_bridge.py): 말 거는 서버 시민(복제 0, id nsim:<id>:0)의 마음.
+  // [NSIM] 공유 서버가 이미 보낸 복제 0의 생각은 별도 요청 없이 쓴다. 직접 조회는 ?minds 설정 때만 허용한다.
   // 서버가 마음 서버와 이어져 있으면 답(ans.mind)의 생각, 기억 수, 바뀐 일정을 쓰고, 아니면 마음 서버에 같은 id와 서버 사실로 직접 묻는다.
   // 생각은 persona 끝에 붙고 상황판(minds)에도 들어간다. 답이 없으면 사람은 그대로다
   const NS_MIND = { home: 'home', work: 'work', school: 'school', transit: 'transit' };
-  function nsMind(q, ans, act, F) {
+  function nsMind(q, ans, act, F, current) {
     const n = q.npc, c = F.clock?.(), t = c ? c.day * 24 + c.hour : (o.hr?.() ?? 12) + day * 24;
     const got = ans?.mind ? Promise.resolve(ans.mind) : fetch(mindsUrl + '/tick', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: globalThis.AbortSignal?.timeout?.(3000),
       body: JSON.stringify({ t, ids: [n.uuid], profiles: { [n.uuid]: { name: n.displayName, age: n.age, job: n.occupation, activity: NS_MIND[act] || 'out', place: n.sim.home, nsim: n.sim.agent } } }) })
       .then(r => r.json()).then(j => j[n.uuid] || null);
-    return got.then(m => { if (!m?.thought) return; n.sim.mind = m; n.persona += ` 지금 속으로 '${m.thought}' 하고 생각합니다.`; minds.set(n.uuid, m); }, () => {}).then(() => q);
+    return got.then(m => { if (typeof m?.thought !== 'string' || !m.thought || m.thought.length > 160 || !current()) return; n.sim.mind = m; n.persona += ` 지금 속으로 '${m.thought}' 하고 생각합니다.`; minds.set(n.uuid, m); if (minds.size > 2000) minds.delete(minds.keys().next().value); }, () => {}).then(() => current() ? q : null);
   }
-  const api = { retainWalker, get census() { return censusStats; }, get censusOn() { return censusOn; },
-    dispose() { W?.terminate(); censusRows = {}; },
+  // Only a direct question looks this up. Keep the words and even the
+  // topic here. The existing feed takes a numeric ID, never a text message.
+  async function neighborFacts(n,subject) {
+    if (!n?.sim || !so.all?.some(a => a.npc === n)) return;
+    if (!nsOn) {
+      if (n.sim.nsim || channel !== null || subject !== 'company' || !(local || saved) ||
+          globalThis.__game?.online?.inSession || onlineHour() != null) return;
+      const now = localTime();
+      if (localBook(now)?.hasFriend(n.uuid,now)) return {companion:true};
+      return;
+    }
+    const F = feed(), requested = visit, community = F?.communityId?.(), id = n.sim.agent;
+    if (!community || instance !== community || origins.get(n) !== community || !F.ask || !n.sim.nsim || n.sim.replica !== 0 ||
+        !Number.isSafeInteger(id) || id < 0 || n.uuid !== 'nsim:'+id+':0') return;
+    try {
+      const a = await F.ask(id,1200);
+      if (visit === requested && feed() === F && F.communityId() === community && a?.id === id &&
+          a.mind?.id === n.uuid && so.all?.some(actor => actor.npc === n)) return a.mind;
+    } catch { /* A disconnected resident still has the usual local reply. */ }
+  }
+  // Only the locally possessed copy gets this storage key. The visible
+  // actor and every request to the server keep the numeric replica ID.
+  function visitingId(n) {
+    if (!origins?.has(n)) return;
+    const source = origins.get(n);
+    if (source !== (feed()?.communityId?.() ?? null)) return;
+    return source ? (n.streetId || n.uuid) + '@' + source : n.uuid;
+  }
+  // A saved life can be far from its old street. Only the live world
+  // that issued this slot may identify the resident behind it.
+  async function resumeVisitor(uuid,pool,name,card) {
+    const match = /^nsim:(0|[1-9]\d{0,9}):(0|[1-9]\d{0,3})@([a-f0-9]{32})$/.exec(uuid);
+    if (!match || +match[1] > 0xffffffff) return null;
+    const id = +match[1], replica = +match[2], F = feed(), requested = visit;
+    const current = () => F && F === feed() && F.communityId?.() === match[3] && (!requested || requested === visit);
+    if (!current() || card && replica) return null;
+    let g = F.agent?.(id);
+    const valid = () => g?.id === id && Number.isInteger(g.archetype) && g.archetype >= 0 && g.archetype <= 255 &&
+      Object.hasOwn(NS_ACT,g.activity) && Number.isFinite(g.x) && Number.isFinite(g.z) &&
+      (g.hx === undefined || [g.hx,g.hz,g.wx,g.wz].every(Number.isFinite) && Number.isInteger(g.age) && g.age >= 0);
+    const model = ans => nsPerson(g,replica,F.clock?.()?.hour ?? nsH,lastPool || pool,ans).npc;
+    if (g && !valid()) return null;
+    let n = g && model();
+    // A primary representative met through nsTalk may have a server
+    // persona. Older slots only have the displayed name as a cross-check.
+    const needCard = () => card === true || (!replica && card == null && name && n?.displayName !== name);
+    if (!n || needCard()) {
+      if (!F.ask) return null;
+      let a;
+      try { a = await F.ask(id,1200); } catch { return null; }
+      if (!current() || a?.id !== id || !a.archetype || !a.now || !a.home?.length || !a.work?.length || !a.age_band) return null;
+      g = { id, archetype:a.archetype.id, activity:a.now.act, x:a.now.x, z:a.now.z,
+        hx:a.home[0], hz:a.home[1], wx:a.work[0], wz:a.work[1], age:a.age_band.band };
+      if (!valid()) return null;
+      if (!n) n = model();
+      if (needCard()) {
+        if (!a.ko_persona?.name || a.ko_persona.name !== name) return null;
+        n = model(a);
+      }
+    }
+    // Recreate the street identity without changing any visible actor.
+    if (!current() || visitingId(n) !== uuid || name && name !== n.displayName) return null;
+    n.streetId = n.uuid;
+    n.uuid = uuid;
+    return n;
+  }
+  const api = { retainWalker, neighborFacts, visitingId, resumeVisitor, get census() { return censusStats; }, get censusOn() { return censusOn; },
+    dispose() {
+      meals.clear();
+      flushStreet(); globalThis.removeEventListener?.('pagehide',flushStreet);
+      preview?.clear(); local?.clear(); history?.clear(); recent.clear(); visit++;
+      stopWorker(); capacity?.cancel(); wReg = PSn = null; censusRows = {};
+    },
     gen: 0, minds, prep, warm, who, person, tick, region, get P() { return P ||= seoul(); }, get cap() { return (P || seoul())?.cap; }, get seoul() { return seoul(); }, so, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P ||= seoul(), i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true,
     get nsim() { return nsList ? { on: true, hour: nsH, weekend: nsWe, chunks: nsList.size, pop: !!P } : null; }, // [NSIM] 콘솔용
     // [NSIM] 클릭, 대화용: 서버 시민 id의 k번째 대표 사람(피드의 최신 구간에서, 부를 때만 계산). 피드가 없거나 모르는 id면 null
     nsAgent(id, k = 0) { const g = feed()?.agent?.(id); return g ? nsPerson(g, k, feed().clock?.().hour ?? nsH, lastPool) : null; },
     // [NSIM] 대화용: 서버에 그 시민을 물어(feed.ask, 부를 때만 한 번) 시군구 이름, 오늘 일정, 날의 상황으로 더 자세한 사람을 만든다.
-    // 답이 없으면(정적 타일, 끊김, 시간 초과) nsAgent와 같은 사람. 피드가 없으면 null. 반환은 Promise. ?minds도 켜져 있으면 마음(sim.mind, nsMind)을 붙인다
+    // 답이 없으면(정적 타일, 끊김, 시간 초과) nsAgent와 같은 사람. 피드가 없으면 null. 반환은 Promise.
     nsTalk(id, k = 0) {
       const F = feed(); if (!F) return Promise.resolve(null);
+      const requested = visit, community = F.communityId?.();
+      const current = () => (!requested || requested === visit) && F === feed() && community === F.communityId?.();
       return Promise.resolve(F.ask ? F.ask(id) : null).catch(() => null).then(a => {
+        if (!current() || (a?.id != null && a.id !== id)) return null;
         const g = F.agent?.(id) || (a && { id: a.id, archetype: a.archetype.id, activity: a.now.act, x: a.now.x, z: a.now.z, hx: a.home[0], hz: a.home[1], wx: a.work[0], wz: a.work[1], age: a.age_band.band });
         const q = g ? nsPerson(g, k, F.clock?.().hour ?? nsH, lastPool, a || null) : null;
-        return q && mindsUrl && !k ? nsMind(q, a, a?.now?.act ?? g.activity, F) : q;
+        if (!q || k || (a?.mind?.id && a.mind.id !== q.npc.uuid)) return q;
+        return mindsUrl || (community && a?.mind?.id === q.npc.uuid) ? nsMind(q, a, a?.now?.act ?? g.activity, F, current) : q;
       });
     } };
   if (typeof window !== 'undefined') window.__seoulsim = api;

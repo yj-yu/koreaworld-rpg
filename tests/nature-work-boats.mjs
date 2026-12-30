@@ -1,4 +1,7 @@
 // Boats at work on the sea farms: seasons, hours, places clear of the lines, coming and going out of sight, and the cost
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { createSeaFarms } from '../public/nature/sea-farms.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ABALONE, LAVER, OYSTER, NETS, WORK, boatAt, corners, lamps, progress, within } from '../public/nature/work-boats-plan.js';
@@ -98,3 +101,83 @@ for (const name of ['aWbCol', 'aWbLife']) assert(HEAD.includes(name) && PLACE.in
 const index = readFileSync(new URL('../public/nature/index.js', import.meta.url), 'utf8');
 assert(index.includes("import('./work-boats.js')") && !/^import .*work-boats/m.test(index), 'loaded only near a farm');
 console.log(`[OK] ${counts.join(', ')} triangles, ${all * MOST} at most`);
+
+test('Wando working farms retain settled buffers but retry missing sea and ground', async t => {
+  const frames = new Map();
+  let id = 0, terrain = false, shore = null, height = 1, cover = 3;
+  const saved = new Map();
+  for (const [key, value] of Object.entries({
+    requestAnimationFrame(fn) { frames.set(++id, fn); return id; },
+    cancelAnimationFrame(n) { frames.delete(n); },
+    __game: { streamer: { hasTerrainAt: () => terrain } },
+  })) {
+    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    globalThis[key] = value;
+  }
+  t.after(() => {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  const xz = (lat, lon) => [(lon - 126.978) * 88237.38, (37.5665 - lat) * 110950];
+  const [x, z] = xz(34.18, 126.58);
+  const env = {
+    THREE, xz, H: () => height, road: () => false, cover: () => cover,
+    json: async () => JSON.parse(readFileSync(new URL('../public/data/nature/sea-farms.json', import.meta.url))),
+  };
+  const scene = new THREE.Scene();
+  const sea = { stats: { on: true, tide: { range: 2, share: .5 } }, at: () => shore };
+  const farms = createSeaFarms(env, scene, sea);
+  t.after(() => farms.dispose());
+  function advance(n, dx = 0) {
+    for (let i = 0; i < n; i++) {
+      farms.tick(x + dx, z);
+      let budget = 1000;
+      while (frames.size) {
+        assert(--budget > 0);
+        const [key, fn] = frames.entries().next().value;
+        frames.delete(key);
+        fn();
+      }
+    }
+  }
+  advance(1);
+  await Promise.resolve();
+  advance(1);
+  assert(!farms.here);
+  shore = 650;
+  advance(5);
+  assert(farms.here, 'provisional rafts over the water map');
+  terrain = true;
+  cover = 1;
+  advance(5);
+  assert(!farms.here, 'loaded land removes provisional farms');
+  assert.deepEqual([...farms.farms()], []);
+  sea.stats.on = false;
+  advance(1);
+  sea.stats.on = true;
+  cover = 3;
+  advance(1);
+  const mesh = scene.getObjectByName('sea-farms');
+  assert(mesh?.count > 0);
+  const rows = [...farms.farms()];
+  assert.equal(rows.reduce((n, row) => n + row[3].length, 0), mesh.count);
+  const versions = () => [mesh.instanceMatrix, mesh.geometry.attributes.aSf, mesh.geometry.attributes.aSfB].map(a => a.version);
+  const initial = versions();
+  height = 2;
+  advance(42);
+  assert.equal(farms.level, 2, 'water level follows a late height change');
+  assert.deepEqual(versions(), initial);
+  assert.equal([...farms.farms()][0], rows[0], 'the work boat snapshot is still current');
+  advance(21, 12);
+  assert.equal(mesh.position.x, Math.round(x + 12), 'small movements still refresh');
+  assert(mesh.instanceMatrix.version > initial[0]);
+  farms.tick(x + 150, z);
+  assert(frames.size);
+  sea.stats.on = false;
+  advance(1);
+  assert.equal(frames.size, 0);
+  assert(!scene.children.length);
+  assert(!farms.hasFarm(rows[0][0] + ',' + rows[0][1]));
+});

@@ -1,6 +1,8 @@
 import { recorder, loadReplay, saveReplay, poseAt } from './replay.js';
 import { ghostSwitch, review } from './review.js';
 import { racePicker } from '../ui/transport.js';
+import { cup, openCup, sheet, ranks, fill } from './cup.js';
+import { FLOOR, repair } from './prize-rules.js';
 // 서울 리얼로드 스트리트 레이싱 (Push 13~100% 지연 로드, 레이스 외 0 DC, 0 GPU 누수)
 // 원래 src/racing/index.js
 // Vite 번들 밖 모듈(public/phone, public/interact와 같은 방식): 처음 쓸 때 한 번 받는다. 번들 함수와 three.js는 lazy-entry가 globalThis.__koopLib로 넘겨 준다.
@@ -35,10 +37,13 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
   const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
 
   const modalEl = mkEl('div', { id: RI[0], innerHTML: RM.modalHtml }, D.body), hudEl = mkEl('div', { id: RI[1], innerHTML: RM.hudHtml }, D.body), finEl = mkEl('div', { id: RI[2] }, D.body);
-  const [listEl, fxEl, nkEl, tmEl, cnEl, cdEl, arrEl, dltEl, drfEl, daEl, dsEl, banEl] = RM.elIds.split(',').map($);
+  const [listEl, fxEl, nkEl, tmEl, cnEl, cdEl, arrEl, dltEl, drfEl, daEl, dsEl, banEl, posEl] = RM.elIds.split(',').map($);
   const raceMenu = $('rc-act');
   const showGhost = ghostSwitch($('rc-options'));
   let ghost, recording, best, stopReview;
+  let race = null, leaving = null, broke = null; // 상금 레이스 한 판(cup.js), 끝난 뒤 치우는 중인 판, 고치지 못한 내 차
+  const dropRace = now => { if (!race) return; const r = race; race = null; r.end(now); if (!now) leaving = r; };
+  let meet = null; const G = () => globalThis.__game; // 같은 서버 사람들과 모이는 곳(meet.js)
   const pose = {};
   function clearReplay() {
     stopReview?.();
@@ -85,7 +90,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     else D.removeEventListener('click', closeMenu);
   };
   $(RI[3]).onclick = () => toggleModal(false); $(RI[4]).onchange = e => { recTod = !!e.target.checked; };
-  $(RI[5]).onclick = () => act && void startRace(act.circuit.id); $(RI[6]).onclick = () => stopRace();
+  $(RI[5]).onclick = () => again(); $(RI[6]).onclick = () => stopRace();
 
   const REC = { 440: 'race_beep', 880: 'race_go', 660: 'race_cp' }; // 녹음(public/sfx): 카운트다운, 출발, 체크포인트(990 Hz 둘째 음은 녹음에 들어 있음)
   const beep = (f, d = .12, type = RI[16], v = .08) => {
@@ -102,17 +107,26 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
   const vis = (e, v) => { if (e) e.style.display = v || 'none'; }, op = (e, v) => { if (e) e.style.opacity = v; };
   const mkIM = (g, m, n, ex) => { const im = Object.assign(new THREE.InstancedMesh(g, m, n), { frustumCulled: false, ...ex }); root.add(im); return im; };
   const banner = (tx, sm = false, sec = 1.2) => { banEl.textContent = tx; banEl.className = sm ? 'sm' : ''; op(banEl, '1'); if (act) act.bt = sec; };
-  const getCircuits = async () => circuits || (({ fx: fxMap = {}, circuits = [] } = await fetch(assetUrl('data/racing-circuits.json')).then(r => { if (!r.ok) throw Error(r.status); return r.json(); })), circuits);
+  const getCircuits = async () => circuits || (({ fx: fxMap = {}, circuits = [] } = await fetch(assetUrl('data/racing-circuits.json')).then(r => { if (!r.ok) throw Error(r.status); return r.json(); })), await fetch(assetUrl('data/racing-maps.json')).then(r => r.json()).then(m => circuits.forEach(c => { c.way = m[c.id]; })).catch(() => {}), circuits);
 
+  const findMeet = async () => (meet ||= await G()?.online?._live?.()?.meet?.().catch(() => null) || null);
+
+  const linked = () => (G()?.online?.status?.().state || 'offline') !== 'offline';
   async function toggleModal(force) {
     modalOpen = force != null ? !!force : !modalOpen;
     if (modalOpen) {
-      await getCircuits(); const pbs = ldPB(); listEl.innerHTML = '';
+      await findMeet(); await meet?.load(); await getCircuits(); const pbs = ldPB(); listEl.innerHTML = '';
       if (!modalOpen) return false;
-      racePicker(modalEl, listEl, circuits, RM.tods, pbs, fmtT, id => {
+      racePicker(modalEl, listEl, circuits, RM.tods, pbs, fmtT, (id, entry) => {
         toggleModal(false);
-        void startRace(id);
-      });
+        void startRace(id, { entry });
+      }, cup, { get online() { if (!meet) void findMeet(); return linked(); }, open: () => meet?.open() || [],
+        async host(id, group, car) {
+          if (!linked()) return void G()?.online?.join?.();
+          for (let i = 0; i < 40 && modalOpen && !(await findMeet())?.online; i++) await new Promise(r => setTimeout(r, 250)); // 막 붙는 중이면 이어질 때까지 기다린다
+          await meet?.load(); if (modalOpen && meet?.host(id, group, car)) void toggleModal(false);
+        },
+        join(id) { if (meet?.join(id)) void toggleModal(false); } });
       D.pointerLockElement && D.exitPointerLock?.();
     }
     vis(modalEl, modalOpen && 'flex'); return modalOpen;
@@ -218,17 +232,32 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     return true;
   }
 
+  /** R: 기록 연습은 처음부터, 상금 레이스는 코스 위의 가까운 자리로 돌아온다 (참가비를 두 번 내지 않게) */
+  function again() {
+    if (!act) return;
+    if (!race) return void startRace(act.circuit.id);
+    raceMenu.open = false; if (act.phase !== RI[22]) return;
+    act.low = Mn(act.low ?? 100, st.car.hp ?? 100); st.car.hp = 100; // 옮겨 온 차를 고쳐 주는 일(fleet-damage.js)이 끼지 않게. update가 바로 되돌린다
+    const c = st.car, b = race.back(c.pos, act.cpIdx); Object.assign(c, { speed: 0, steer: 0, drift: 0, kickX: 0, kickZ: 0, spin: 0, vy: 0, yaw: b.yaw });
+    c.pos.set(b.x, sAt(b.x, b.z) + .02, b.z); act.px = b.x; act.pz = b.z; race.me.hint = 0;
+  }
+
   async function startRace(id = RI[12], opts = {}) {
     if (act) stopRace(true);
+    dropRace(true); leaving?.end(true); leaving = null;
     raceMenu.open = false;
     const seq = ++raceSeq; clearTimers();
     await getCircuits(); if (seq !== raceSeq) return null;
     const circuit = circuits.find(c => c.id === id) || circuits[0]; if (!circuit) return null;
     vis(finEl); vis(modalEl); modalOpen = false;
     const tod = opts.tod ?? (recTod ? circuit.recTod : null); if (tod != null) env?.applyTod?.(tod);
-    const fl = await ensureFleet(), veh = circuit.vehicle || RI[13]; if (seq !== raceSeq) return null;
+    const entry = opts.meet ? opts.entry : opts.entry ? cup.entry(opts.entry === 'lent' ? circuit.vehicle || RI[13] : opts.entry, opts.entry === 'lent') : null, no = opts.entry && !entry.free ? cup.why(entry, circuit.id) : '';
+    if (no) { onToast?.(no, true); return null; }
+    const fl = await ensureFleet(), veh = entry?.car || circuit.vehicle || RI[13]; if (seq !== raceSeq) return null;
     // 경기 차는 빌린 것: 끝나면 타고 온 차를 연료와 흠집 그대로 돌려준다
-    if (fl.currentId !== veh) { mine ||= { fl, veh: fl.remember?.() }; fl.selectVehicle(veh, true); }
+    if (fl.currentId !== veh || entry?.lent) { mine ||= { fl, veh: fl.remember?.() }; fl.selectVehicle(veh, true); }
+    else if (entry) mine ||= { fl, veh: fl.remember?.() };
+    const hp0 = st.car.hp ?? 100;
     await teleport(circuit.grid.x, circuit.grid.z); await streamer.ensureInitial(circuit.grid.x, circuit.grid.z);
     if (seq !== raceSeq) return null;
     // The gates come first: until they are here the car must not be locked. Without them there is no countdown to unlock it.
@@ -237,26 +266,42 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
       onToast?.('지도를 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.');
     });
     if (!ready) return null;
-    const c = st.car; Object.assign(c, { id: veh, vy: 0, speed: 0, steer: 0, pitch: 0, roll: 0, drift: 0, yaw: circuit.grid.yaw, nitro: 1, boosting: false, raceMode: true, raceLock: !opts.skipCountdown });
-    c.pos.set(circuit.grid.x, sAt(circuit.grid.x, circuit.grid.z) + .02, circuit.grid.z);
+    let cupRace = null;
+    if (entry) {
+      cupRace = await openCup({ THREE, scene, circuit, e: entry, specs: fl.specs, fleet: fl, meet: opts.meet }).catch(e => { console.warn('[race]', e); onToast?.('지도를 불러오지 못했습니다. 연결을 확인하고 다시 시도해 주세요.'); });
+      if (seq !== raceSeq) { cupRace?.end(true); return null; }
+      if (!cupRace || !await cupRace.pay()) { cupRace?.end(true); if (cupRace) onToast?.('참가비가 모자라요', true); stopRace(); clearProps(); return null; }
+      if (seq !== raceSeq) { cupRace.end(true); return null; }
+    }
+    race = cupRace; const grid = race ? { ...circuit.grid, ...race.start } : circuit.grid;
+    const c = st.car; Object.assign(c, { id: veh, vy: 0, speed: 0, steer: 0, pitch: 0, roll: 0, drift: 0, yaw: grid.yaw, nitro: 1, boosting: false, raceMode: true, raceLock: !opts.skipCountdown, floor: race ? FLOOR : 0 });
+    c.pos.set(grid.x, sAt(grid.x, grid.z) + .02, grid.z);
     setMode('drive'); st.pos.copy(c.pos); Object.assign(st, { yaw: c.yaw + PI, camYaw: c.yaw, camPitch: .2, camDist: 10.8, lastMouse: 0 });
     fl.root.position.copy(c.pos); fl.root.rotation.set(0, c.yaw, 0);
-    best = loadReplay(circuit,ldPB()[circuit.id]);
+    best = race ? null : loadReplay(circuit,ldPB()[circuit.id]);
     showGhost.parentElement.hidden = !best;
     if (best) makeGhost(fl.currentSpec);
     recording = recorder();
     recording.sample(0,c);
-    act = { circuit, phase: opts.skipCountdown ? RI[22] : RI[14], cd: opts.skipCountdown ? 0 : 3, lcd: 4, elapsed: 0, lcp: 0, cpIdx: 1, pk: 0, dp: 0, px: c.pos.x, pz: c.pos.z, ps: 0, bt: 0, dt: 0, gf: opts.skipCountdown ? 1.5 : 0 };
+    act = { circuit, phase: opts.skipCountdown ? RI[22] : RI[14], cd: opts.skipCountdown ? 0 : 3, lcd: 4, elapsed: 0, lcp: 0, cpIdx: 1, pk: 0, dp: 0, px: c.pos.x, pz: c.pos.z, ps: 0, bt: 0, dt: 0, gf: opts.skipCountdown ? 1.5 : 0, hp0, wait: !!race };
     lastCm = streamer.committedCount; updateGates(); setPods(opts.skipCountdown ? 5 : 2, !!opts.skipCountdown);
     nkEl.textContent = circuit.nameKo; tmEl.textContent = '00:00.0'; cnEl.textContent = `1/${circuit.checkpoints.length - 1}`;
     vis(drfEl); op(dltEl, '0'); op(fxEl, '0'); vis(fxEl); fxEl.className = ''; vis(hudEl, 'block');
     RC.hids.forEach(i => vis($(i), i === RI[21] ? 'block' : null)); vis($('keys')); op($(RI[20]), '0');
-    opts.skipCountdown ? banner(RI[17], 0, 1) : (banner('3', 0, .95), beep(440, .13));
+    opts.skipCountdown ? banner(RI[17], 0, 1) : race ? banner(fill('출발 준비'), true, 9) : (banner('3', 0, .95), beep(440, .13));
+    posEl.hidden = !race; if (race) { act.place = race.total; posEl.textContent = `${race.total}/${race.total}`; if (opts.skipCountdown) race.go(); }
+    $(RI[5]).firstElementChild.textContent = fill(race ? '코스로 돌아오기' : '재시작');
     return { id: circuit.id, lengthM: circuit.lengthM, checkpoints: circuit.checkpoints.length };
   }
 
   function finishRace() {
-    if (!act) return; act.phase = RI[23]; st.car.raceLock = true; globalThis.__koopOwn?.count('race');
+    if (!act) return;
+    if (race?.meet) { // 거의 같은 때 들어온 사람의 기록이 닿기를 잠깐 기다렸다가 등수를 정한다
+      const time = act.elapsed; race.meet.finish(time); act.phase = RI[23]; st.car.raceLock = true; act.settle = () => { act.settle = null; void finishCup(race.place(time)); };
+      banner(fill('결승선 통과'), true, 1.6); return void sched(() => act?.settle?.(), 1700);
+    }
+    if (race) return void finishCup(1 + race.field.cars.filter(x => x.time != null && x.time <= act.elapsed).length);
+    act.phase = RI[23]; st.car.raceLock = true; globalThis.__koopOwn?.count('race');
     const c = act.circuit, tot = act.elapsed, pbs = ldPB(), prev = Number.isFinite(pbs[c.id]) && pbs[c.id] > 0 ? pbs[c.id] : null;
     const time = +tot.toFixed(3), isNew = prev == null || time < prev;
     const run = recording.finish();
@@ -276,20 +321,48 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     $(RI[7]).onclick = () => void startRace(c.id); $(RI[8]).onclick = () => void startRace(nx.id); $(RI[9]).onclick = () => stopRace();
   }
 
+  /** 상금 레이스의 끝: 돈을 정하고 순위표를 보인다. place 0은 완주하지 못함 */
+  async function finishCup(place) {
+    const seq = raceSeq, c = act.circuit, r = race, tot = act.elapsed, a = act, lost = Mx(0, a.hp0 - (st.car.hp ?? 100)); act.phase = RI[23]; st.car.raceLock = true; if (!place) r.meet?.quit();
+    if (place) globalThis.__koopOwn?.count('race');
+    if (place && place < 4 && !globalThis.__koopSfx?.cue?.('race_fanfare', .55, undefined, undefined, { own: true })) RM.fanfare.forEach((f, i) => sched(() => beep(f, i === 3 ? .28 : .12), i * 110));
+    const o = await r.finish(place, tot, lost).catch(e => { console.warn('[race]', e); return null; });
+    if (!o || seq !== raceSeq) return;
+    a.board = r.meet && (() => finEl.querySelector('.rc-order')?.replaceChildren(...ranks(r.rows(place, tot), fmtT)));
+    if (o.fixed) st.car.hp = a.hp0; else broke = r.e.car;
+    finEl.innerHTML = fmt(RM.finTpl, { nameKo: c.nameKo, nameEn: c.nameEn, rec: '', time: place ? fmtT(tot) : fill('완주 못 함'), delta: '', top: Mr(a.pk), drift: Mr(a.dp), nextKo: '' });
+    finEl.querySelector('.rc-hdr h2 span').textContent = place ? fill('{a}등', { a: place }) : fill('차가 멈춰 완주하지 못했어요');
+    finEl.querySelector('.rc-stat').after(sheet(o, fmtT));
+    raceMenu.open = false; vis(hudEl); vis(finEl, 'flex'); D.pointerLockElement && D.exitPointerLock?.();
+    const re = $(RI[7]), nx = $(RI[8]), why = cup.why(r.e, c.id); re.firstElementChild.textContent = fill(r.meet ? '다시 모으기' : '다시 나가기'); re.lastElementChild.remove(); re.hidden = !!why && !r.meet;
+    nx.textContent = fill('다른 코스 고르기'); re.onclick = () => { if (r.meet) { stopRace(); r.meet.again(); return; } finishOff(); void startRace(c.id, { entry: r.e.lent ? 'lent' : r.e.car }); };
+    nx.onclick = () => { stopRace(true); finishOff(); void toggleModal(true); }; $(RI[9]).onclick = () => stopRace();
+  }
+  /** 수리비를 낸 내 차, 타고 온 차를 돌려준다. 돈이 모자라 못 고친 차는 상한 그대로 남는다 */
+  function finishOff() { if (!mine) return; if (!broke && mine.veh) mine.fl.recall(mine.veh); mine = broke = null; }
+
   function stopRace(silent = false) {
-    raceMenu.open = false;
+    raceMenu.open = false; act?.settle?.(); // 결승선을 넘고 바로 나가도 상금은 정한다
+    race?.meet?.quit();
+    // 달리다 그만두면 참가비는 돌려받지 못하고, 그때까지 상한 것은 물어낸다
+    if (race && act?.phase === RI[22]) {
+      const r = race, lost = Mx(0, act.hp0 - (st.car.hp ?? 100)), bill = repair(r.e, 100 - lost);
+      if (bill) { if (cup.cash() < bill) broke = r.e.car; r.finish(0, act.elapsed, lost).then(o => { if (o.fixed) onToast?.(fill('차 수리비 {a} 냈어요', { a: cup.won(bill) }), true); }, () => {}); }
+    }
+    dropRace(silent);
     raceSeq++; clearTimers(); clearReplay();
     const was = !!act; act = null; modalOpen = false;
     [modalEl, finEl, hudEl, fxEl].forEach(e => vis(e));
     op(dltEl, '0'); op(fxEl, '0'); fxEl.className = '';
     [...RC.sids, 'keys'].forEach(i => { const e = $(i); if (e) e.style.display = ''; });
     if (st.mode !== 'walk') vis($(RI[21]), 'block');
-    st.car.raceLock = st.car.raceMode = st.car.boosting = false; clearProps();
-    if (!silent && mine) { if (mine.veh) mine.fl.recall(mine.veh); mine = null; }
+    st.car.raceLock = st.car.raceMode = st.car.boosting = false; st.car.floor = 0; clearProps();
+    if (!silent) finishOff();
     if (was && !silent) onToast?.(RM.toastEnd); return was;
   }
 
   function update(dt, todId) {
+    if (leaving && leaving.clear(Mn(.1, dt || 0), st.pos)) leaving = null;
     if (!act) return;
     dt = Mn(.1, Mx(0, Number(dt) || 0)); if (!dt) return;
     if (streamer.committedCount !== lastCm) { lastCm = streamer.committedCount; updateGates(); }
@@ -299,12 +372,27 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
     const now = performance.now(), pl = .5 + .5 * Ms(now * .007);
     if (ribM) { ribM.opacity = .28 + pl * .24; trmM.opacity = .78 + pl * .22; chvM.opacity = .62 + pl * .3; }
     const c = st.car, cps = act.circuit.checkpoints, last = cps.length - 1, kmh = Ma(c.speed) * 3.6, drf = c.slip ?? Ma(c.drift || 0), run = act.phase === RI[22];
-    if (act.phase === RI[14]) {
-      const stp = Mc(act.cd -= dt);
+    if (race && act.phase !== RI[14]) {
+      if (run) c.hp = act.low = Mn(act.low ?? 100, c.hp ?? 100); // 코스로 돌아올 때 상한 것이 낫지 않게
+      if (act.phase === RI[23]) act.after = (act.after || 0) + dt;
+      const n = race.frame(dt, act.elapsed + (act.after || 0), c.pos, c.speed);
+      if (run && n !== act.place) { act.place = n; posEl.textContent = `${n}/${race.total}`; }
+      if (act.board && (act.boardT = (act.boardT || 0) - dt) <= 0) { act.boardT = .5; act.board(); }
+      if (run && ((c.hp ?? 100) <= FLOOR || c.wrecked)) return void finishCup(0);
+    }
+    if (act.phase === RI[14] && act.wait) {
+      const set = race.ready(dt, c.pos), m = race.meet;
+      if (m) { // 모두 출발선에 설 때까지 기다리고, 약속한 시각에 함께 출발한다
+        if (set) m.ready(); const left = m.left(), [n, all] = m.waiting(), say = left < Infinity ? fill('곧 출발해요') : fill('다른 플레이어를 기다려요 {a}/{b}', { a: n, b: all });
+        if (left <= 3) { act.wait = false; race.go(-left); act.cd = left; if (left > 2) { banner('3', 0, .95); beep(440, .13); act.lcd = 3; } } else if (say !== act.said) banner(act.said = say, true, 99);
+      } else if (set) { act.wait = false; race.go(); banner('3', 0, .95); beep(440, .13); }
+    } else if (act.phase === RI[14]) {
+      race?.ready(dt, c.pos);
+      const stp = Mc(act.cd = race?.meet ? race.meet.left() : act.cd - dt);
       if (stp < act.lcd && stp >= 1) { act.lcd = stp; setPods(stp === 3 ? 2 : stp === 2 ? 4 : 5); banner(String(stp), 0, .9); beep(440, .13); }
       if (act.cd <= 0) { act.phase = RI[22]; act.gf = 2; c.raceLock = false; setPods(5, true); banner(RI[17], 0, 1); beep(880, .24, RI[15], .07); }
     } else if (run) {
-      act.elapsed += dt; if (act.gf > 0 && (act.gf -= dt) <= 0) setPods(0);
+      act.elapsed = race?.meet ? Mx(0, -race.meet.left()) : act.elapsed + dt; if (act.gf > 0 && (act.gf -= dt) <= 0) setPods(0);
       if (kmh > act.pk) act.pk = kmh;
       const dd = Mr(drf * 105); if (dd >= 8 && kmh > 35) act.dp += dd * dt * 4.5;
       const wp = cps[act.cpIdx];
@@ -313,9 +401,10 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
       moveGhost(act.elapsed*1000,c);
       if (crossed) {
         const p = act.cpIdx, secT = act.elapsed - act.lcp; act.lcp = act.elapsed;
-        const pbs = ldPB(), sk = `${act.circuit.id}_s`, arr = Array.isArray(pbs[sk]) ? pbs[sk] : [], prev = arr[p - 1], d = best ? act.elapsed - best.splits[p - 1]/1000 : secT - (prev ?? (act.circuit.parSec || 55) / last);
-        if (prev == null || secT < prev) { arr[p - 1] = +secT.toFixed(3); pbs[sk] = arr; svJ(PB_KEY, pbs); }
-        dltEl.textContent = (best ? 'PB CP' : 'S') + `${p} ${d <= 0 ? '-' : '+'}${Ma(d).toFixed(2)}s`; dltEl.className = RI[d <= 0 ? 26 : 27]; op(dltEl, '1'); act.dt = 2.4;
+        const pbs = race ? {} : ldPB(), sk = `${act.circuit.id}_s`, arr = Array.isArray(pbs[sk]) ? pbs[sk] : [], prev = arr[p - 1], d = best ? act.elapsed - best.splits[p - 1]/1000 : secT - (prev ?? (act.circuit.parSec || 55) / last);
+        if (prev == null || secT < prev) { arr[p - 1] = +secT.toFixed(3); pbs[sk] = arr; if (!race) svJ(PB_KEY, pbs); }
+        if (race) { const g = race.gap(); dltEl.textContent = g < Infinity ? fill('앞차까지 {a} m', { a: Mr(g) }) : fill('선두'); dltEl.className = RI[g < Infinity ? 27 : 26]; op(dltEl, '1'); act.dt = 2.4; }
+        else dltEl.textContent = (best ? 'PB CP' : 'S') + `${p} ${d <= 0 ? '-' : '+'}${Ma(d).toFixed(2)}s`, dltEl.className = RI[d <= 0 ? 26 : 27], op(dltEl, '1'), act.dt = 2.4;
         if (p >= last) finishRace();
         else { act.cpIdx++; cnEl.textContent = `${act.cpIdx}/${last}`; updateGates(); beep(660, .08); sched(() => beep(990, .12), 75); }
       }
@@ -366,7 +455,8 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
   return {
     get active() { return !!act; }, get modalOpen() { return modalOpen; }, get state() { return act; },
     toggleModal, startRace, stopRace, update,
-    handleKey: code => code === 'KeyR' && act ? (void startRace(act.circuit.id), true) : code === 'Escape' && (modalOpen ? (toggleModal(false), true) : act ? (stopRace(), true) : false),
-    dispose() { stopRace(true); [modalEl, hudEl, finEl].forEach(e => e.remove()); try { aCtx?.close?.(); } catch {} aCtx = null; },
+    handleKey: code => code === 'KeyR' && act ? (again(), true) : code === 'Escape' && (modalOpen ? (toggleModal(false), true) : act ? (stopRace(), true) : false),
+    get cup() { return race; },
+    dispose() { stopRace(true); dropRace(true); leaving?.end(true); [modalEl, hudEl, finEl].forEach(e => e.remove()); try { aCtx?.close?.(); } catch {} aCtx = null; },
   };
 }

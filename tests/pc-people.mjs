@@ -38,10 +38,22 @@ const table = async () => {
   const out = []; for await (const { body, bones, poses, index, prim, person } of citizenRigs()) {
     const [p, u] = ['POSITION', 'TEXCOORD_0'].map(k => prim.getAttribute(k).getArray()), n = p.length / 3, first = index * 48 * bones.bones * 12;
     const rows = Array.from({ length: 48 }, (_, row) => {
+      const idle = row >= 16 && row < 20, hands = [], trousers = [];
       let low = 9, top = -9, hip = 0, hips = 0; const foot = { 16: [0, 0], 19: [0, 0] };
       for (let i = 0; i < n; i++) {
         const a = Math.round(u[i * 2]) >> 8, b = Math.round(u[i * 2]) & 255, w = u[i * 2 + 1], at = k => [0, 1, 2, 3].reduce((s, c) => s + (c < 3 ? p[i * 3 + c] : 1) * (w * poses.readInt16LE((first + (row * 20 + a) * 12 + k * 4 + c) * 2) + (1 - w) * poses.readInt16LE((first + (row * 20 + b) * 12 + k * 4 + c) * 2)) / 2048, 0);
         const y = at(1); low = Math.min(low, y); top = Math.max(top, y); if (a === 0) { hip += y; hips++; } if (foot[a]) { foot[a][0] += at(2); foot[a][1]++; }
+        if (idle && person.classes[i] === 4) trousers.push([at(0), y, at(2)]);
+        if (idle && (a === 9 || a === 13) && w > .8) hands.push([at(0), y, at(2)]);
+      }
+      // On either side of the body, a resting hand should stay outside
+      // the trouser leg, including when the weight shifts to one foot.
+      if (idle) for (const sign of [-1, 1]) {
+        const side = hands.filter(([x]) => x * sign > 0);
+        assert(side.length > 3, body.id + ' missing hand');
+        for (const [x, y, z] of side) for (const [u, v, w] of trousers)
+          if (Math.abs(y - v) < .035 && Math.abs(z - w) < .035)
+            assert((x - u) * sign > 0, body.id + ' hand inside trousers at ' + row);
       }
       return { low, top, hip: hip / hips, step: foot[16][0] / foot[16][1] - foot[19][0] / foot[19][1] };
     }); out.push({ id: body.id, n, triangles: prim.getIndices().getCount() / 3, rows, person });

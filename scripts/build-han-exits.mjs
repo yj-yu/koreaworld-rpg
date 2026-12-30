@@ -1,5 +1,6 @@
 // Opens the deck rails of the Han bridges where a ramp joins them over the water, so that the parapet and its wall
-// do not close the ramp. Writes the rows of src/han-exits.js. Run after scripts/build-han-bridges.mjs.
+// do not close the ramp. Writes the rows of src/han-exits.js and their copy in
+// public/data/han-river.json. Run after scripts/build-han-bridges.mjs.
 // 램프가 다리에 합류하는 구간의 난간을 연다 (src/han-exits.js).
 //   node scripts/build-han-exits.mjs [--dry-run | --check] [--out=DIR]
 import fs from 'node:fs';
@@ -40,10 +41,19 @@ for (const sides of Object.values(found)) sides.forEach((list, i) => {
 });
 const file = path.join(root, 'src/han-exits.js'), before = fs.readFileSync(file, 'utf8');
 const after = before.replace(/^export const rampExits = .*$/m, 'export const rampExits = ' + JSON.stringify(found) + ';');
+// The page reads the copy at the end of each packed row.
+const dataFile = path.join(root, 'public/data/han-river.json'), dataBefore = fs.readFileSync(dataFile, 'utf8'), data = JSON.parse(dataBefore);
+data.packed.forEach((row, i) => {
+  const { gaps, ...rest } = typeof row.at(-1) === 'object' ? row.pop() : {}, more = found[i] ? { ...rest, gaps: found[i] } : rest;
+  if (Object.keys(more).length) row.push(more);
+});
+const dataAfter = JSON.stringify(data) + '\n';
 for (const i in found) console.log(HAN_RIVER.bridges[i][0], JSON.stringify(found[i]));
-if (process.argv.includes('--check')) { if (before !== after) { console.error('run node scripts/build-han-exits.mjs'); process.exit(1); } }
+if (process.argv.includes('--check')) { if (before !== after || dataBefore !== dataAfter) { console.error('run node scripts/build-han-exits.mjs'); process.exit(1); } }
 else if (!process.argv.includes('--dry-run')) {
-  const to = out ? path.join(out, 'src/han-exits.js') : file;
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.writeFileSync(to, after);
+  for (const [f, text] of [[file, after], [dataFile, dataAfter]]) {
+    const to = out ? path.join(out, path.relative(root, f)) : f;
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, text);
+  }
 }

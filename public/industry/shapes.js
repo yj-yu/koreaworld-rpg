@@ -45,6 +45,8 @@ export const KINDS = {
 };
 /** Things a player walks through or under: no solid box. Hulls, tanks and the like stop him */
 export const OPEN = new Set(['goliath', 'jib', 'rack', 'dock', 'gallery', 'carrier', 'stacker', 'torpedo']);
+/** Pieces that stand in the sea: their foot is the drawn water. Filled by public/powersites/kinds.js, which also adds its kinds to the tables above */
+export const AFLOAT = new Set();
 /** What is dropped when the map of the running game has a building there that the plan did not know; tall and rare things stay */
 export const LIGHT = new Set(['column', 'sphere', 'tank', 'rack', 'furnace', 'cracker', 'cooler', 'block', 'plates', 'pile', 'gallery']);
 /** Triangles of a piece in its own axes; `runs` marks the moving parts */

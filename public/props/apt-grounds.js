@@ -14,6 +14,11 @@
 // 문주(경비실마다, 진입로 폭 ≤ 10m): 진입로 양옆 벽돌 기둥 2(6m) + 가로보(밑 5.3m) + 빈 이름판(글자,단지명 없음)
 // 놀이터에 시소 1, 스프링 말 2 추가. 시설은 주차를 다 놓은 뒤 빈 자리에만(칸,놀이터,경비실 배치 그대로), 모두 추정
 // 메시 1개(DC +1): 단위 상자(가운데 원점, Lambert + instanceColor, 기울기 p(로컬 x),r(로컬 z)). 충돌체 없음
+// Mapped playgrounds (OSM, public/grounds/playgrounds): nothing of this layer is put on one, and an estate that has one within ESTATE m of its blocks gets no estimated one.
+import { playgroundsRound, waitForPlaygrounds } from '../grounds/playgrounds/real.js';
+import { standingRound, waitForStanding } from '../grounds/standing/real.js';
+const ESTATE = 30;
+const MAPPED = 40; // 지도에 있는 차단기나 분리수거장이 이 거리(m) 안이면 추정한 것을 놓지 않음
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, warm, mergeParts } = L;
   const { max: Mmax, min: Mmin, round: Mround, atan2: Matan2, hypot: Mhypot, abs: Mabs, floor: Mfloor } = Math;
@@ -48,10 +53,13 @@ export function make(L) {
   function* placeSteps({ coll: own, bAt, rd, H, roads = [] }) {
     const out = [], stalls = [], pgs = [], booths = [], used = []; // used: 놓은 칸,놀이터,경비실 [x, z, 반경]
     const inB = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
-    const clear = (x, z, pad = 0.3) => !inB(x, z) && !rd(x, z, pad, 6) && !used.some(([ux, uz, r]) => (x - ux) ** 2 + (z - uz) ** 2 < r * r);
+    let real = null, things = null; // what the map has: playgrounds, and barriers, bins and toilets
+    const clear = (x, z, pad = 0.3) => !inB(x, z) && !rd(x, z, pad, 6) && !real?.covers(x, z, pad) && !things?.covers(x, z, pad) && !used.some(([ux, uz, r]) => (x - ux) ** 2 + (z - uz) ** 2 < r * r);
     const A = [];
     let k = 0;
     for (const b of own) { if (++k % 64 === 0) yield; const f = isApt(b, H); if (f) A.push({ b, f, cx: (f.a0 + f.a1) / 2 * f.ux - (f.w0 + f.w1) / 2 * f.uz, cz: (f.a0 + f.a1) / 2 * f.uz + (f.w0 + f.w1) / 2 * f.ux }); }
+    if (A.length) { const xs = A.map(a => a.cx), zs = A.map(a => a.cz), x0 = Mmin(...xs), x1 = Mmax(...xs), z0 = Mmin(...zs), z1 = Mmax(...zs); const at = [(x0 + x1) / 2, (z0 + z1) / 2, Mhypot(x1 - x0, z1 - z0) / 2 + 250]; real = playgroundsRound(...at); things = standingRound(...at); }
+    const mapped = cx => real.all.some(([a, b, c, d]) => cx.some(({ b: q }) => a < q.x1 + ESTATE && c > q.x0 - ESTATE && b < q.z1 + ESTATE && d > q.z0 - ESTATE));
     // 단지 묶음(중심 90m 안 이어짐)
     const grp = A.map((_, i) => i), root = i => grp[i] === i ? i : (grp[i] = root(grp[i]));
     for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) if (Mhypot(A[i].cx - A[j].cx, A[i].cz - A[j].cz) < 90) grp[root(i)] = root(j);
@@ -62,7 +70,7 @@ export function make(L) {
     for (const cx of complexes) {
       yield;
       // 놀이터
-      if (cx.length >= 2) {
+      if (cx.length >= 2 && !mapped(cx)) {
         const { b, f } = cx[0], wm = (f.w0 + f.w1) / 2, yawU = Matan2(-f.uz, f.ux);
         found: for (const [e, aE] of [[1, f.a1], [-1, f.a0]]) for (const gap of [4, 8, 12, 16]) {
           const am = aE + e * (gap + 6), xz = (u, v) => [(am + e * u) * f.ux - (wm + v) * f.uz, (am + e * u) * f.uz + (wm + v) * f.ux];
@@ -116,7 +124,7 @@ export function make(L) {
             }
           }
         }
-        if (best) {
+        if (best && !things.has(['arm'], best.x, best.z, MAPPED)) {
           const { x, z, nx, nz } = best, yaw = Matan2(nx, nz), g = H(x, z);
           push(x, g + 1.25, z, yaw, [2.2, 2.5, 2.2], WALL);
           push(x + nx * 1.12, g + 1.55, z + nz * 1.12, yaw, [1.9, 0.8, 0.04], GLASS);
@@ -208,6 +216,7 @@ export function make(L) {
         for (const [x, z, yaw] of cand) {
           const r = fit(x, z, yaw, 2.1, 0.9, 0.3, 0.3);
           if (!r) continue;
+          if (things.has(['station', 'rack'], x, z, MAPPED)) break;
           const [lo, hi] = r, ft = hi + 0.08, Lp = loc(x, z, yaw);
           Lp(0, (ft + lo - 0.1) / 2, 0, [4.2, ft - lo + 0.1, 1.8], CONC);
           Lp(0, ft + 1, -0.88, [4.2, 2, 0.04], MESH);
@@ -253,6 +262,8 @@ export function make(L) {
       //   세운 차 자리로 쓴다(밤에 더 참, 추정). 3 km 밖 청크 기록은 지운다
       compute: function* (ctx) {
         if (!isKr(o, ctx)) return [];
+        yield* waitForPlaygrounds(ctx);
+        yield* waitForStanding(ctx);
         const out = (yield* placeSteps(ctx)).map(({ r, ...it }) => r ? { ...it, ro: r } : it), ud = o.scene?.userData;
         if (ud) {
           const A = ud.aptStalls ||= new Map(), k = ctx.tx + ',' + ctx.tz;

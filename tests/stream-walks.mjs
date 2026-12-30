@@ -42,5 +42,5 @@ assert.equal(yardChains({ tx: 0, tz: -1, chs: [pave], fw: [{ pts: f0.pts, c: 7, 
 
 // 3. 연결: npc.js가 네트에 선을 더하고 낮은 길의 지면과 밀도를 쓴다
 const npc = fs.readFileSync('public/npc/npc.js', 'utf8');
-assert.ok(/streamWalks\(cgcD, n\.tx, n\.tz, CS\)/.test(npc) && /groundLow: lowY/.test(npc) && /cgcY = walkwayY\(d\)/.test(npc) && /c\.pkK \? ambPkM \* c\.pkK/.test(npc));
+assert.ok(/cgcD\.flatMap\(d => streamWalks\(d, n\.tx, n\.tz, CS\)\)/.test(npc) && /groundLow: lowY/.test(npc) && /d\.map\(walkwayY\)/.test(npc) && /c\.pkK \? ambPkM \* c\.pkK/.test(npc));
 console.log(`PASS stream-walks ${JSON.stringify({ lines: fw.map(f => f.pts.length), chains: chains.map(c => Math.round(c.l)) })}`);

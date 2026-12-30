@@ -151,22 +151,27 @@ function wheelAxes(g) {
 }
 // 바퀴 굴림: 차종 정점에서 바퀴(바닥 근처 어두운 정점, 축마다 z로 묶음)를 찾아 축 z(최대 5개), 중심 높이, 반지름, 앞바퀴 중심 x를
 // 재질 uniform으로 두고, 셰이더가 aSig 소수부(바퀴 위상)만큼 바퀴 정점을 돌리고 휠에 바큇살 무늬를 그린다. 새 버퍼,텍스처 없음.
-function wheelMat(base, g, name, TM, lowSpec) {
+function wheelMat(base, g, name, TM, lowSpec, far) {
   const { A, uB, wb, zM } = wheelAxes(g), m = base.clone(), f = base.onBeforeCompile;
   // 등을 가르는 앞뒤 거리: 이륜차(반길이 1 m 미만)는 전조등이 핸들에 있어 더 안쪽이다.
   // 9 m 마을버스는 앞유리가 다른 버스보다 안쪽이다. 음수는 등이 아니라 유리를 가르는 자리다(veh.1.glsl b).
   const uZ = zM < 2.3 ? zM - (zM < 1 ? 0.42 : 0.3) : name === 'traffic-villageBus' ? -4.05 : 0;
   // MeshStandardMaterial.copy resets defines. Preserve the GLB paint mask on detailed vehicle trim.
   if (base.defines.TGLB) m.defines.TGLB = base.defines.TGLB;
+  // The last number of the head lamps is where their slots end. Extra cars of a busy street (index.js) have slots after the parked ones:
+  // all that drive are lit, parked cars say so themselves (pkd in the shader). 0 = this kind has no lamps of its own.
+  const lens = TM.roadLens?.[name]?.slice() || [0, 0, 0, 0, 0, 0, 0, 0]; lens[3] = lens[7] ? 2048 : 0;
   m.onBeforeCompile = s => {
     f(s);
     const U = s.uniforms, none = () => [0, 0, 0, 0, 0, 0, 0, 0];
-    U.uA = { value: A }; U.uW = { value: uB }; U.uZ = { value: uZ }; U.uLens = { value: TM.roadLens?.[name] || none() };
+    U.uA = { value: A }; U.uW = { value: uB }; U.uZ = { value: uZ }; U.uLens = { value: lens };
     if (g.busRows) U.uBusRows.value = g.busRows;
     U.uBusAt = { value: g.busAt || BUS_AT };
     U.uCab = { value: cabinBox(g.cabOf || g, name) || none().slice(2) };
   };
-  // glazing shows the cabin, glazing and paint mirror the building fronts (traffic-ext/car-cabin.js, veh shader CAR_CABIN)
-  if (!lowSpec) { m.defines.CAR_CABIN = 1; if (/Bus/.test(name)) m.defines.CAR_BUS = 1; }
+  // glazing shows the cabin, glazing and paint mirror the building fronts (traffic-ext/car-cabin.js, veh shader CAR_CABIN).
+  // CAR_SEATS: solid seats and people (cars, vans, lorries); a coach keeps its rows of cut-outs, a city bus has a room of its own.
+  // far: beyond 60 m no cabin is drawn, and all kinds keep one shader, so that they stay one draw (app-ext/car-draw.js)
+  if (!lowSpec) { m.defines.CAR_CABIN = 1; if (/Bus/.test(name)) m.defines.CAR_BUS = 1; else if (far || !name.endsWith('coach')) m.defines.CAR_SEATS = 1; }
   return Object.assign(m, { uZ, wR: uB[1] || 0.33, wA: A, wB: wb });
 }

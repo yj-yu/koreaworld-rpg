@@ -1,15 +1,6 @@
 import { PONDS, floors } from '../../public/palaces/pond-plan.js';
-// Share one streamed module between the landscape, collision and walking loops.
-let grounds;
-export async function prepareGrounds(){
-  return grounds ??= await import(/* @vite-ignore */ new URL('palaces/grounds.js',document.baseURI).href);
-}
-export const avoidPalaceProps=p=>grounds?.avoidPalaceProps(p);
-export const pavingHeight=(x,z,h)=>grounds?.pavingHeight(x,z,h)??-Infinity;
-export const ready=()=>!!grounds;
-export const swap=(...args)=>grounds.swap(...args);
-export const connect=(...args)=>grounds.connect(...args);
-export const surround=(...args)=>grounds.surround(...args);
+import { offload } from './palace-live.js';
+export * from './palace-live.js';
 
 export function addBridgePlatforms(entries){
   // Banks, islands and bridges of the ponds
@@ -50,7 +41,7 @@ export function addBridgePlatforms(entries){
 // A single hall references dozens of WebPs. A rejected normal map is
 // otherwise cached by GLTFParser as a missing texture for the whole visit.
 export function schedulePalaceTextures(parser) {
-  if (/(^|\/)models\/khs\/(survey\/)?$/.test(parser.options.path)) grounds?.offload(parser);
+  if (/(^|\/)models\/khs\/(survey\/)?$/.test(parser.options.path)) offload(parser);
   if (!/(^|\/)models\/khs\/$/.test(parser.options.path)) return;
   const loader = parser.textureLoader;
   const load = loader.load.bind(loader);

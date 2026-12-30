@@ -1,0 +1,19 @@
+{
+  "id": "sunchang-gaeksa",
+  "kind": "landmark",
+  "name": "Sunchang Guesthouse (순창객사)",
+  "files": [
+    "models/heroes/sunchang-gaeksa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.138551,
+    35.374822
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0000480000000-35. Documented there and shown: the two surviving halls of 1759, the tablet hall of 3 by 3 bays and the east hall of 5 by 2 bays, each with a hip and gable roof. Read by eye from the official photographs: red columns, green painted beams, carved heads and lotus boards, red gables, the open east hall behind a low stone kerb, boarded walls of the tablet hall, a signboard under its eaves, the lawn with a low iron railing and old conifers. Estimated: which boards and doors fill the walls of the tablet hall, bay widths (fitted to the mapped outline of 34 by 12.5 m), heights, the roof frame, rear side, the strokes on the signboard and the places of the trees. Left out: the lost west hall, gates and side rooms, and the brick floor inside."
+}

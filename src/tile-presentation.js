@@ -16,13 +16,28 @@ export function attachTrees(h) {
 export function detachTrees(h) {
   if (h.p.hs.delete(h) && h.on) {
     h.on = false;
-    h.p.d = 1;
+    if (h.standView) {
+      // The far pool retires missing rows on the next scan. Unchanged
+      // neighbours can keep their visibility if the camera stayed put.
+      // This handle still needs a fresh test if reattached before the scan.
+      h.standView.checked = -1;
+      h.p.scan = true;
+    } else h.p.d = 1;
   }
 }
 
 export function createTilePresentation(scene, pool, free, dispose, mask) {
   const staged = [];
+  // A newer tile can overtake one that never made it to the screen.
+  // Queue the tile once, so both cancellation and reveal release every
+  // remaining stand without retaining the scene until a later tick.
+  function unstage(e) {
+    if (!e.treeAt) return;
+    staged.splice(staged.lastIndexOf(e), 1);
+    e.treeAt = 0;
+  }
   function remove(e) {
+    unstage(e);
     const node = e.group || e.mesh;
     node.removeFromParent();
     free(node);
@@ -48,23 +63,42 @@ export function createTilePresentation(scene, pool, free, dispose, mask) {
 
     const reveal = () => {
       if (e.back) { remove(e.back); e.back = null; }
-      if (e.waiting) {
+      const waiting = e.waiting;
+      if (waiting) {
+        unstage(e);
         e.waiting = false;
         node.visible = true;
         if (e.lakeMesh) e.lakeMesh.visible = true;
+      }
+      if (ranges) {
         for (const h of ranges) {
           if (h.p) attachTrees(h); // treeFill publishes it when in view
-          else h.ok = 1;
+          else if (waiting) h.ok = 1;
         }
+        pool?.shown?.(ranges, node.userData.det);
       }
       mask(e, true);
     };
-    if (!ranges?.some(h => h.q)) return reveal();
+    // A patch can be shown without an upload. Its replacement still
+    // retires those rows. Only the far pool has one entry per tree in both LODs.
+    let pending = false, trees = 0;
+    if (ranges) for (const h of ranges) {
+      if (h.q) pending = true;
+      if (h.p?.im?.treeSlot?.startsWith('far')) trees += h.a.length / 16;
+    }
+    e.treeCount = trees;
+    if (!pending) return reveal();
     e.waiting = true;
     node.visible = false;
     if (e.lakeMesh) e.lakeMesh.visible = false;
-    for (const h of ranges) if (h.p) { detachTrees(h); staged.push(e, h); }
-    pool.stage(ranges, e.tx, e.tz, size, reveal);
+    for (const h of ranges) if (h.p) {
+      detachTrees(h);
+      if (!e.treeAt && !(h.lod || h).cells) { e.treeAt = ranges.length; staged.push(e); }
+    }
+    // If a pending generation was overtaken, only the one still on screen
+    // will be detached when this upload finishes.
+    const back = e.back && (e.back.group || e.back.mesh);
+    pool.stage(ranges, e.tx, e.tz, size, reveal, trees + (e.back?.treeCount || 0), back?.userData?.shell?.length);
   }
 
   function evict(e) {
@@ -76,8 +110,10 @@ export function createTilePresentation(scene, pool, free, dispose, mask) {
   function prepare(ms, now = () => performance.now()) {
     const end = now() + ms;
     while (staged.length) {
-      const h = staged.pop(), e = staged.pop();
-      if (!e.waiting) continue;
+      const e = staged[staged.length - 1];
+      const h = (e.group || e.mesh).userData.shell[--e.treeAt];
+      if (!e.treeAt) staged.pop();
+      if (!h.p || (h.lod || h).cells) continue;
       prepareStands(h);
       if (now() >= end) break;
     }

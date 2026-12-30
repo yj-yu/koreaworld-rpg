@@ -5,10 +5,11 @@
 // The same for the two altars of Sajikdan (public/palaces/survey.js): their edges are walls in the map data and stood as white frames beside the surveyed altars.
 // Usage: node scripts/trim-cheonggyecheon-walls.mjs [--check] [--list]   (rerun after scripts/build-road-structures.mjs)
 import fs from 'node:fs';
-import { setCheonggyeData, inCgcBand } from '../src/cheonggyecheon.js';
+import { inCgcBand } from '../src/cheonggyecheon.js';
+import { loadStreams } from './lib/streams.mjs';
 
 const OUT = new URL('../public/data/road-structures.bin', import.meta.url), CHECK = process.argv.includes('--check'), LIST = process.argv.includes('--list');
-setCheonggyeData(JSON.parse(fs.readFileSync(new URL('../public/data/cheonggyecheon.json', import.meta.url))));
+loadStreams();
 const src = fs.readFileSync(OUT), MAGIC = 0x52545352, BESIDE = 6, ALTARS = [-911, -1014, 24]; // x, z, radius
 if (src.readUInt32LE(0) !== MAGIC) throw new Error('road-structures.bin: bad magic');
 const items = []; let o = 8;

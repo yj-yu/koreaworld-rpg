@@ -9,8 +9,10 @@ import { Color, ShapeUtils, Vector2, Vector3 } from 'three';
 import sharp from 'sharp';
 import { watermarkGlbBuffer } from './glb-watermark.mjs';
 
-export function displayAtlas(width,height){
-  const stride=width*2;
+// Most facades pair each diffuse tile with an emissive copy. With a few
+// small lights use one page and pass their own UVs to retailMesh instead.
+export function displayAtlas(width,height,{paired=true}={}){
+  const stride=paired?width*2:width;
   const pixels=Buffer.alloc(stride*height*3);
   const rects=new Map();
   function cell(name,x,y,w,h,paint){
@@ -25,7 +27,8 @@ export function displayAtlas(width,height){
       const u=(ix+.5)/(w-4),v=(iy+.5)/(h-4);
       const [day,night]=paint(u,v,ix,iy);
       const offset=3*((y+j)*stride+x+i);
-      pixels.set(day,offset); pixels.set(night,offset+width*3);
+      pixels.set(day,offset);
+      if(paired)pixels.set(night,offset+width*3);
     }
   }
   function uv(name,l=0,r=1,b=1,t=0){
@@ -83,7 +86,12 @@ export function retailMesh(id,x0,z0,windows={}){
   function face(points,material){
     emit(Array.isArray(material)?glass:stone,points,material);
   }
-  function emit(b,points,material){
+  function smoothFace(points,material,normals){
+    assert.ok(Array.isArray(material)&&normals.length===points.length&&normals.every(n=>
+      n.length===3&&Math.abs(Math.hypot(...n)-1)<1e-5),'unit vertex normals');
+    emit(glass,points,material,normals);
+  }
+  function emit(b,points,material,normals){
     const textured=b===glass;
     const [a,p,q]=points.map(v=>new Vector3(...v));
     const normal=p.sub(a).cross(q.sub(a)).normalize();
@@ -93,10 +101,11 @@ export function retailMesh(id,x0,z0,windows={}){
     const ids=points.map(([x,y,z],i)=>{
       const xyz=[x-x0,y,z-z0].map(v=>Math.round(v*scale));
       const uv=textured?material[i]:null;
-      // Organic forms can reuse a continuous vertex normal and tint. Flat
-      // frames and all textured panels keep their original vertex layout.
+      // Organic forms may have smooth vertex normals. Textures still
+      // use their existing day and night UVs in the same material.
       const sample=typeof material==='function'?material(x,y,z,normal):null;
-      const color=sample?.color??material,dir=sample?encode(sample.normal):flat;
+      const color=sample?.color??material;
+      const dir=normals?normals[i].map(v=>Math.round(127*v)):sample?encode(sample.normal):flat;
       const key=xyz.join()+'|'+dir.join()+'|'+(uv?uv.join():color);
       if(b.vertices.has(key))return b.vertices.get(key);
       const index=b.pos.length/3;
@@ -105,7 +114,8 @@ export function retailMesh(id,x0,z0,windows={}){
       b.norm.push(...dir);
       if(uv){
         b.day.push(Math.round(65535*uv[0]),Math.round(65535*uv[1]));
-        b.night.push(Math.round(65535*(uv[0]+.5)),Math.round(65535*uv[1]));
+        const [u,v,lightU=u+.5,lightV=v]=uv;
+        b.night.push(Math.round(65535*lightU),Math.round(65535*lightV));
       }else{
         if(!palette.has(color))palette.set(color,new Color(color).toArray().map(v=>Math.round(255*v)));
         b.cols.push(...palette.get(color));
@@ -148,7 +158,7 @@ export function retailMesh(id,x0,z0,windows={}){
     }
     face([[x0,Y,z0],[x0,Y,z1],[x1,Y,z1],[x1,Y,z0]],top);
   }
-  async function finish(image){
+  async function finish(image,prepare){
     const texture=doc.createTexture(id+' interior').setMimeType('image/png').setImage(image);
     glass.mat.setBaseColorTexture(texture).setEmissiveTexture(texture).setEmissiveFactor([1,1,1]);
     glass.mat.getEmissiveTextureInfo().setTexCoord(1);
@@ -186,7 +196,10 @@ export function retailMesh(id,x0,z0,windows={}){
       await MeshoptEncoder.ready;
       io.registerExtensions([EXTMeshoptCompression]).registerDependencies({'meshopt.encoder':MeshoptEncoder});
     }
+    // Finish any site-specific packing before serialising and watermarking
+    // so that geometry is quantised and signed only once.
+    if(prepare)await prepare(doc,io);
     return watermarkGlbBuffer(await io.writeBinary(doc),'models/heroes/'+id+'.glb');
   }
-  return {face,pane,strip,roof,block,detail,finish};
+  return {face,smoothFace,pane,strip,roof,block,detail,finish};
 }

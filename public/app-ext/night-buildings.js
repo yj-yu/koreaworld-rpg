@@ -1,7 +1,7 @@
 // Loaded by URL from src/main.js. The bundle passes its own modules in.
 // A tile holds only the buildings left out of the original skyline.
 // Reuse its material with a simpler box, and retire a tile when the real one arrives.
-export function nightBuildings(scene, skyline, buffer, heightAt, { THREE, planes, inSphere, ROOF_PALETTE, CHUNK_SIZE }) {
+export function nightBuildings(scene, skyline, buffer, heightAt, { THREE, planes, ROOF_PALETTE, CHUNK_SIZE }) {
   const data = new DataView(buffer), tiles = new Map(), live = new Map();
   const key = (x,z) => x*65536+z;
   for (let p=0; p<data.byteLength;) {
@@ -13,12 +13,29 @@ export function nightBuildings(scene, skyline, buffer, heightAt, { THREE, planes
   }
   const root = new THREE.Group();
   root.name = 'Seoul night buildings';
+  root.visible = false;
   scene.add(root);
   const box = new THREE.BoxGeometry(1,1,1).translate(0,.5,0);
   const matrix = new THREE.Matrix4(), color = new THREE.Color();
   // Only visible tiles share the GPU buffers. Keep short runs packed across
   // camera turns, and skip uploads while the visible set stays unchanged.
   const pages=[], capacity=16384;
+  // Both the tile and the draw page overwrite every active slot.
+  // Skip filling thousands of identity matrices and white colours first.
+  const batch=count=>{
+    const mesh=new THREE.InstancedMesh(box,skyline.mat,0);
+    mesh.instanceMatrix=new THREE.InstancedBufferAttribute(new Float32Array(count*16),16);
+    mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(count*3),3);
+    mesh.count=count;
+    return mesh;
+  };
+  // Only hide a whole tile if even its furthest corner lies outside
+  // a plane. Allow for float matrices and keep the existing turn margin.
+  function outside(planes,{min,max},margin) {
+    for (const {normal:{x,y,z},constant} of planes)
+      if (x*(x<0?min.x:max.x)+y*(y<0?min.y:max.y)+z*(z<0?min.z:max.z)+constant < -margin) return true;
+    return false;
+  }
   const before=scene.onBeforeRender;
   scene.onBeforeRender=function(renderer, s, cam) {
     before.apply(this, arguments);
@@ -26,21 +43,26 @@ export function nightBuildings(scene, skyline, buffer, heightAt, { THREE, planes
     const frustum=!cam.isArrayCamera && planes(cam, root.matrixWorld);
     let n=0;
     for (const entry of live.values()) {
-      const {mesh}=entry, {center,radius}=mesh.boundingSphere;
-      const visible=mesh.visible && (!frustum || inSphere(frustum,center.x,center.y,center.z,radius+(entry.at>=0?80:0)));
-      if (!visible) {entry.at=-1;continue;}
+      const {mesh}=entry;
+      if (!mesh.visible || frustum && outside(frustum,mesh.boundingBox,entry.at<0 ? .1 : 80.1)) {entry.at=-1;continue;}
       const start=n;
       if (entry.at!==n) {
         let from=0;
         while (from<mesh.count) {
           const page=Math.floor(n/capacity), offset=n%capacity;
           if (!pages[page]) {
-            const draw=new THREE.InstancedMesh(box,skyline.mat,capacity);
-            draw.setColorAt(0,color);
+            const draw=batch(capacity);
             draw.frustumCulled=false;
+            // At several kilometres two roofs can share a depth value.
+            // Draw after the main skyline in tile order. A page's first
+            // bounding sphere need not describe its current contents.
+            draw.renderOrder=page+1;
             for (const a of [draw.instanceMatrix,draw.instanceColor]) {
-              a.setUsage(THREE.DynamicDrawUsage);
+              // WebGPU resends dynamic attributes every pass. Edits
+              // below already advance the version and mark each range.
+              if (!renderer?.isWebGPURenderer) a.setUsage(THREE.DynamicDrawUsage);
               a.onUpload(()=>a.clearUpdateRanges());
+              a.keepsArray=true;
             }
             pages.push(draw);
             root.add(draw);
@@ -65,7 +87,8 @@ export function nightBuildings(scene, skyline, buffer, heightAt, { THREE, planes
   };
   function add(tile) {
     const {start,count,tx,tz} = tile;
-    const mesh = new THREE.InstancedMesh(box, skyline.mat, count);
+    const mesh=batch(count);
+    let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
     for (let i=0,p=start;i<count;i++,p+=9) {
       const x=data.getInt16(p,true), z=data.getInt16(p+2,true);
       const w=data.getUint8(p+4), d=data.getUint8(p+5), h=data.getUint8(p+6);
@@ -73,6 +96,12 @@ export function nightBuildings(scene, skyline, buffer, heightAt, { THREE, planes
       const y=heightAt(x,z);
       matrix.set(c*w,0,-s*d,x, 0,h+2,0,y-2, s*w,0,c*d,z, 0,0,0,1);
       mesh.setMatrixAt(i,matrix);
+      // Bounds of the rotated footprint. The bottom is two metres
+      // below ground and the translated unit box grows upwards.
+      const ex=(Math.abs(c)*w+Math.abs(s)*d)*.5,ez=(Math.abs(s)*w+Math.abs(c)*d)*.5;
+      x0=Math.min(x0,x-ex); x1=Math.max(x1,x+ex);
+      z0=Math.min(z0,z-ez); z1=Math.max(z1,z+ez);
+      y0=Math.min(y0,y-2); y1=Math.max(y1,y+h);
       const tone=.23+.16*((x*31+z*13)&15)/15;
       const kind=data.getUint8(p+8);
       const roof=ROOF_PALETTE[kind>>3];
@@ -82,12 +111,32 @@ export function nightBuildings(scene, skyline, buffer, heightAt, { THREE, planes
       mesh.setColorAt(i,color);
     }
     mesh.visible=!skyline.isMasked(tx,tz);
-    mesh.computeBoundingSphere();
+    mesh.boundingBox=new THREE.Box3();
+    mesh.boundingBox.min.set(x0,y0,z0);
+    mesh.boundingBox.max.set(x1,y1,z1);
     live.set(key(tx,tz),{mesh,tile,at:-1});
   }
-  let queue=[], lastX, lastZ, lastRadius;
+  let queue=[], lastX, lastZ, lastRadius, retireAt=0;
+  // A wide view can leave several empty pages behind after the camera
+  // turns. Only drop that unused tail. The packed prefix and its offsets
+  // must survive a return without a single reallocation or extra upload.
+  function trimPages() {
+    while (pages.length && !pages[pages.length-1].count) {
+      const draw=pages.pop();
+      root.remove(draw);
+      draw.dispose();
+    }
+    retireAt=0;
+  }
   function update(pos, visible, budget=2) {
     root.visible=visible;
+    if (!visible && pages.length && !pages[pages.length-1].count && (Math.abs(pos.x)>30000 || Math.abs(pos.z)>30000)) {
+      const now=performance.now();
+      if (!retireAt) retireAt=now+3000;
+      else if (now>=retireAt) trimPages();
+      return;
+    }
+    retireAt=0;
     if (!visible) return;
     const x=Math.floor(pos.x/CHUNK_SIZE), z=Math.floor(pos.z/CHUNK_SIZE);
     const radius=pos.y>600?10:8;

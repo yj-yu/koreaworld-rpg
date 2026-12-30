@@ -1,0 +1,19 @@
+{
+  "id": "bonghwa-mansan-house",
+  "kind": "landmark",
+  "name": "Mansan House, Bonghwa (봉화 만산고택)",
+  "files": [
+    "models/heroes/bonghwa-mansan-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.913491,
+    36.940651
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0002790000000-37. Documented there and shown: main house on a closed square, study, detached hall and gate range of 11 bays, built in 1878. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0077309) adds the study of 2 by 1 bays under a hipped roof and the detached hall of 4 by 2 bays with an outer floor. Read by eye from the official photographs: guest quarters of five bays with an open hall, fret lattices between white leaves, ochre right bay, panelled leaves on the left side, scales of roof tiles under the floors, name boards, round bed rimmed with tiles, bench, stone base with steps. Estimated: the front faces east because the mapped long building stands on that side next to the end of the lane; it is mapped 17 m long, eleven bays make 24 m here. Study on the left and detached hall on the right follow the heritage wiki (dh.aks.ac.kr), their distance is a guess, as are all heights, the rear and court sides and the walls. Strokes on the name boards only suggest writing."
+}

@@ -15,6 +15,28 @@ const world = () => {
 };
 const adult = (o = {}) => ({ x: 0, y: 0, z: .4, yaw: 0, hs0: 0, npc: { age: 40, gender: 'm' }, ...o });
 
+// Two samples of a passing crowd walker at a Busan resume point. The second
+// correction looked like a collision even though the player never moved.
+for (const hz of [20, 30, 60]) {
+  const w = world(), a = { walkBy: true, y: .025 }, dt = 3 / hz;
+  for (const [x, z, vx, vz] of [[.1831, -.307, 0, 0], [.16124, -.28536, .05685, .56271], [0, 0, 0, 0]]) {
+    a.x = x; a.z = z;
+    assert.equal(w.contact.meet(a, dt, vx, vz), 0);
+    const step = Math.hypot(a.x - x, a.z - z);
+    assert.ok(Math.hypot(a.x, a.z) > Math.hypot(x, z) && step <= 1.3 * dt + 1e-8);
+    assert.equal(w.contact.recoil, 0);
+    w.contact.walked(1 / hz);
+    assert.equal(Math.hypot(w.st.pos.x, w.st.pos.z), 0, 'the idle player keeps the saved position');
+  }
+  assert.equal(a.shv, undefined);
+  // A running citizen or a player walking into the same crowd still makes contact.
+  a.walkBy = false; a.x = 0; a.z = .4;
+  assert.ok(w.contact.meet(a, dt, 0, -3) > 0 && w.contact.recoil > 0);
+  const moving = world();
+  moving.velVec.z = 1.4;
+  assert.ok(moving.contact.meet({ walkBy: true, x: 0, z: .4 }, dt) > 0 && moving.contact.recoil > 0);
+}
+
 // ---- pushes
 {
   assert.ok(massOf({ age: 8 }) < massOf({ age: 40, gender: 'f' }) && massOf({ age: 40, gender: 'f' }) < massOf({ age: 40, gender: 'm' }));

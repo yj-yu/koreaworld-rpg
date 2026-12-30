@@ -26,6 +26,10 @@ runs:
       with:
         node-version-file: .node-version
         cache: npm
+    - name: Check punctuation in changed text before installing dependencies
+      if: inputs.mode == 'pr' && inputs.job == 'build'
+      shell: bash
+      run: node scripts/strip-middle-dot.mjs --check-changed
     # The three installs do not depend on each other.
     - name: Install dependencies, Playwright and fonts
       shell: bash

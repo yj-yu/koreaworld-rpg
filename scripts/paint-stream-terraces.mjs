@@ -83,7 +83,7 @@ for (const p of lawn) C[p] = LAWN;
 
 let files = 0;
 for (const { f, d } of tiles) {
-  const oi = round((d.x0 - gx0) / CELL), oj = round((d.z0 - gz0) / CELL), file = path.join(CH, f), out = fs.readFileSync(file), at = out.length - d.n * d.n; let hit = 0;
+  const oi = round((d.x0 - gx0) / CELL), oj = round((d.z0 - gz0) / CELL), file = path.join(CH, f), out = fs.readFileSync(file), at = 16 + 2 * d.n * d.n; let hit = 0;
   for (let j = 0; j < d.n; j++) for (let i = 0; i < d.n; i++) { const g = (oj + j) * nx + oi + i, o = at + j * d.n + i; if (C[g] === LAWN && out[o] === 0) { out[o] = LAWN; hit++; } }
   if (hit) { files++; if (!CHECK) fs.writeFileSync(file, out); }
 }

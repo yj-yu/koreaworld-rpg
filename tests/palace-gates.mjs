@@ -8,7 +8,8 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import * as THREE from 'three';
 import { heightAt } from '../scripts/bake-props.mjs';
 import { ChunkCollider } from '../src/streamer.js';
-import { copies } from '../src/landmarks/palace-detail.js';
+import { lightPalace } from '../src/landmarks/night.js';
+import { copies, finish } from '../src/landmarks/palace-detail.js';
 import { releaseAfterUpload } from '../public/lib/picture-release.js';
 import { swap } from '../public/palaces/delivery.js';
 import { loadLandmarks } from './helpers/landmark-block.mjs';
@@ -16,6 +17,28 @@ import { loadLandmarks } from './helpers/landmark-block.mjs';
 const { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } = THREE;
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+// Check the material roles on the actual survey. The plaque and door
+// should remain legible when the recessed woodwork is put into shade.
+{
+  const glb = fs.readFileSync('public/models/khs/gwanghwamun.glb');
+  const {materials} = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+  const colour = id => {
+    const name = 'M_GHM_' + id;
+    assert.ok(materials.some(m => m.name === name), name);
+    const m = new THREE.MeshStandardMaterial({name});
+    finish('gwanghwamun', m);
+    lightPalace('gwanghwamun', new THREE.Mesh(new THREE.BufferGeometry(), m));
+    assert.equal(m.emissiveIntensity, 0);
+    if (id === 'Symbol01A1') assert.ok(Math.abs(m.emissive.g * m.color.g - .8) < 1e-6);
+    if (id === 'HangingBorad1') assert.equal(m.emissive.g, .8);
+    return m.color;
+  };
+  const stone = colour('Gate01A1'), door = colour('Gate02A1'), shade = colour('Symbol01A1');
+  for (const id of ['Gate03A1','Gate04A1','Ws01A1']) assert.ok(colour(id).equals(stone));
+  assert.ok(colour('Fw01A1').equals(door) && !door.equals(stone));
+  assert.ok(shade.g > shade.r && shade.g < colour('Top02A1').g && shade.g < stone.g);
+  assert.ok(colour('HangingBorad1').r > 1);
+}
 // [triangles at most, ridge above the floor, half the width of the open bay, a point on a closed door, half the length of the way through]
 const GATES = { donhwamun: [11000, [16, 18.5], 1.9, 5.6, 9], injeongmun: [6800, [10.3, 11.6], 1.6, 4.4, 7], junghwamun: [6800, [9.7, 10.8], 1.6, 4.5, 7] };
 const TURN = { donhwamun: -.065 };

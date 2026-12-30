@@ -15,5 +15,5 @@
     129.1424002,
     35.1552247
   ],
-  "notes": "Original procedural facade and lighting by scripts/gen-marine-city.mjs. Building outline from OpenStreetMap contributors (ODbL). Heights and levels from https://ko.wikipedia.org/wiki/해운대_아이파크. Estimated silhouette, materials and room lighting. No logos or photo pixels."
+  "notes": "Original geometry and generated lighting by scripts/gen-marine-city.mjs. Plans derived from OpenStreetMap contributors (ODbL). Materials, crown details and occupancy are estimates. See https://ko.wikipedia.org/wiki/해운대_아이파크 and the linked building survey."
 }

@@ -131,10 +131,56 @@ export function activityFields({ maxEntries, validKey, validString, invalid }) {
   const deal = record({ m: name, icon: name, name, price: count, final: count, d: day });
   const biteRun = record({ id: name, day, k: value(v => Number.isInteger(v) && v >= 0 && v <= 4) },
     (a, b) => b.day > a.day || (a.day === b.day && a.id === b.id && b.k > a.k) ? b : a);
-  const mail = record({ week: name, city: name, spot: name, name, msg: name, at: stamp },
+  // Classic postcards omit scene. Replace the complete record on merge so
+  // a newer city stamp never inherits the previous photo's album lookup.
+  const mail = record({ week: name, city: name, spot: name, name, msg: name, at: stamp,
+    scene: optional(value(v => v === true)) },
     (a, b) => b.at > a.at ? b : a);
 
+  // Transfer references only. A stop is resolved against the installed
+  // catalogue before the regional pass can claim a map pin.
+  const sections = new Set(['tourism', 'trails', 'bus', 'ferry', 'delivery']);
+  const routeId = v => key(v) && /^[a-zA-Z0-9-]{1,96}$/.test(v);
+  function routeIds(limit, min = 0) {
+    return value(v => Array.isArray(v) && v.length >= min && v.length <= limit &&
+      v.every(routeId) && new Set(v).size === v.length,
+      (a, b) => [...new Set([...a, ...b])].slice(0, limit));
+  }
+  const passPlan = record({
+    category: value(v => sections.has(v)),
+    ids: routeIds(5, 1),
+  }, local);
+  const checkpoint = record({
+    category: value(v => sections.has(v) || v === 'outings' || v === 'relay'),
+    id: value(routeId),
+    index: count,
+  }, (a, b) => a.category === b.category && a.id === b.id && b.index > a.index ? b : a);
+
+  const passTrip = {
+    merge: checkpoint.merge,
+    read(v, path) {
+      const trip = checkpoint.read(v, path);
+      // Market deliveries have one pickup and one drop-off. A stale
+      // checkpoint past the drop-off would displace a valid pickup.
+      if (trip.category === 'delivery' && trip.id.startsWith('cargo-') && trip.index >= 2) {
+        invalid(path + '.index');
+      }
+      if (trip.category === 'outings') {
+        // Reject an impossible winner before comparing checkpoints. Published
+        // IDs end in their theme, checked against each pack in save-activities.
+        // Leave new themes to the on-demand province loader.
+        const local = /-(?:history|culture|market|green|local)$/.test(trip.id);
+        if ((local && trip.index >= 3) || (trip.id.endsWith('-link') && trip.index >= 4)) {
+          invalid(path + '.index');
+        }
+      }
+      return trip;
+    },
+  };
+
   return {
+    passPlan, passTrip, passFavorites: routeIds(100),
+    passStamps: routeIds(500), passOutings: routeIds(500), passMail: routeIds(1000),
     railKm: record({ km: best, n: count }),
     busFare: map(count), hop,
     review: stamp, stars: stamp,
@@ -148,6 +194,7 @@ export function activityFields({ maxEntries, validKey, validString, invalid }) {
       merge: (a, b) => a && b ? mail.merge(a, b) : a || b,
     },
     hag: map(record({ d: day, n: count })),
+    marketPassport: map(value(v => v === 1 || v === 2, Math.max)),
     hagLog: recent(deal, 5, item => JSON.stringify([item.d, item.m]), (a, b) => b.d.localeCompare(a.d), true),
     finds: record({ snacks: map(stamp), nights: map(day) }),
     errands: record({ cities: map(count), day: map(day), done: count, best: optional(count) }),

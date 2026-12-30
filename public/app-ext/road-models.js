@@ -634,84 +634,6 @@ function school(s, pick) {
   if (!far) for (const y of [2.7, 2.92, 2.12, 2.3, 1.7, 1.95]) { s.box(0, y - .015, -.03, .3, .03, .02, D, { skip: 'f' }); s.box(0, y - .02, -.06, .1, .04, .07, D); }
 }
 
-// Winter snack stall, 2.3 x 1.5 x 2.3 m, serving towards -Z. aFlag: 1 tent colour, 2 price board, 4 bulb, 8 vinyl lit from inside, 16 lit counter.
-function stall(s, pick) {
-  const l = 2.3, d = 1.5, far = s.level === 2, ST = [.72, .73, .74], TUBE = [.55, .55, .55], K = [.13, .13, .14], f = (n, fn) => s.tag({ aFlag: n }, fn), V = WHITE;
-  s.at(0, 0, 0, Math.PI, () => { // front is +Z from here
-    // Cart: steel sheet body on castors, counter with a rolled edge, a splash guard.
-    f(16, () => {
-      s.box(0, .14, -.15, l - .3, .76, d - .55, [.55, .56, .57], { skip: far ? 'tb' : 't' });
-      s.box(0, .9, -.08, l - .2, .05, d - .4, ST, { bevel: pick(.012, 0, 0), skip: far ? 'b' : '' });
-      if (!far) { for (const x of [-.5, 0, .5]) s.plate(x * 1.3, .52, .3265, .58, .62, [.48, .49, .5]); s.box(0, .95, -.52, l - .3, .2, .015, ST); }
-    });
-    if (!far) for (const x of [-.85, .85]) for (const z of [-.5, .2]) s.at(x, .07, z, Math.PI / 2, () => { s.disc(0, 0, .02, .07, pick(10, 6), K); s.disc(0, 0, .02, .07, pick(10, 6), K); s.at(0, 0, 0, Math.PI, () => s.disc(0, 0, .02, .07, pick(10, 6), K)); });
-    // Iron moulds in rows with their handles, one lid open.
-    s.box(.35, .95, 0, .92, .09, .5, K, { skip: 'b' });
-    if (!far) for (let i = 0; i < pick(6, 4); i++) { const x = .35 - .46 + .92 / pick(6, 4) * (i + .5), w = .92 / pick(6, 4) - .02; s.box(x, 1.04, 0, w, .03, .4, [.22, .2, .19], { skip: 'b', bevel: pick(.008, 0) }); s.box(x, 1.052, .26, .016, .014, .14, K); }
-    // Steaming pot with skewers and a lid leaning on it.
-    s.turn(-.5, -.05, far ? [[.2, .95], [.22, 1.17]] : [[.2, .95, ST, 1], [.21, 1.16, ST, 1], [.232, 1.165, ST, 1], [.232, 1.18, ST, 1], [.205, 1.18, ST, 1], [.2, 1.12]], pick(16, 10, 6), ST, { capTop: far });
-    if (!far) { s.at(-.5, 1.125, -.05, 0, () => s.disc(0, 0, 0, .2, pick(16, 10), [.45, .27, .1]), -Math.PI / 2); ring(pick(9, 5), (a, k) => s.bar([-.5 + Math.sin(a) * .1, 1.12, -.05 + Math.cos(a) * .1], [-.5 + Math.sin(a) * .17, 1.27 + (k % 3) * .02, -.05 + Math.cos(a) * .17], .008, .008, [.75, .6, .38])); for (const k of [-1, 1]) s.box(-.5 + k * .245, 1.1, -.05, .04, .03, .09, ST); }
-    // Tray of finished snacks, paper bags.
-    f(16, () => {
-      s.box(-.5, .95, .3, .5, .03, .28, ST, { skip: 'b' });
-      for (let i = 0; i < pick(8, 4); i++) s.at(-.5 - .19 + (i % 4) * .125, .98, i > 3 ? .24 : .33, .3, () => s.box(0, 0, 0, .1, .04, .07, i % 3 ? [.8, .5, .2] : [.7, .38, .13], { skip: 'b', bevel: pick(.012, 0) }));
-      if (!far) s.box(.98, .95, .25, .13, .2, .1, [.78, .66, .45], { taper: .012 });
-    });
-    if (far) s.box(-.5, .98, .3, .42, .04, .2, [.8, .5, .2], { skip: 'b' });
-    // Gas bottle with its collar, behind the cart.
-    s.turn(-.75, -.6, far ? [[.16, .02], [.16, .55], [.06, .68]] : [[.14, 0, [.6, .16, .11], 1], [.155, .04, [.85, .25, .18]], [.16, .12, [.85, .25, .18]], [.16, .5, [.85, .25, .18]], [.11, .6, [.85, .25, .18]], [.05, .63, GALV, 1], [.03, .63, GALV, 1], [.03, .7]], pick(14, 9, 6), [.85, .25, .18]);
-    if (!far) s.turn(-.75, -.6, [[.085, .6], [.09, .73]], pick(10, 7), [.7, .2, .14], { capTop: false });
-    // Tent: tube frame, gabled roof with an overhang, vinyl walls that sag a little, a scalloped valance and the rolled clear flap.
-    for (const x of [-1, 1]) for (const z of [-1, 1]) s.tube([[x * (l / 2 - .05), 0, z * (d / 2 - .05)], [x * (l / 2 - .05), 2.2, z * (d / 2 - .05)]], .025, pick(8, 6, 4), TUBE, { caps: false });
-    if (!far) for (const z of [-1, 1]) s.bar([-l / 2, 2.17, z * (d / 2 - .05)], [l / 2, 2.17, z * (d / 2 - .05)], .035, .035, TUBE, { caps: false });
-    f(9, () => {
-      const X = l / 2 + .1, zb = -d / 2 - .125, zf = d / 2 + .225, top = [[zb, 2.13], [-.05, 2.36], [zf, 2.15]];
-      for (let i = 0; i < 2; i++) { const [a, ya] = top[i], [b, yb] = top[i + 1]; s.quad([-X, ya, a], [-X, yb, b], [X, yb, b], [X, ya, a], V); s.quad([X, ya - .02, a], [X, yb - .02, b], [-X, yb - .02, b], [-X, ya - .02, a], V); }
-      for (const x of [-1, 1]) { const g = [[x * l / 2, 2.14, -d / 2], [x * l / 2, 2.17, d / 2], [x * l / 2, 2.345, -.05]]; s.tri(...g, V); s.tri(...g.slice().reverse(), V); }
-      const wall = (x0, z0, x1, z1, y0, y1, m) => { for (let i = 0; i < m; i++) { const q = t => { const b = Math.sin(t * Math.PI * m) * 0 + (i + t) / m, k = Math.sin(b * Math.PI) * .025; return [x0 + (x1 - x0) * b + (z1 - z0) / 2 * k, z0 + (z1 - z0) * b - (x1 - x0) / 2 * k]; }, [a, b] = q(0), [c, e] = q(1); s.quad([a, y0, b], [c, y0, e], [c, y1, e], [a, y1, b], V); s.quad([c, y0, e], [a, y0, b], [a, y1, b], [c, y1, e], V); } };
-      const m = pick(6, 3, 1);
-      wall(-l / 2, -d / 2, l / 2, -d / 2, .9, 2.14, m); wall(-l / 2, -d / 2, -l / 2, d / 2, .9, 2.15, m); wall(l / 2, -d / 2, l / 2, d / 2, .9, 2.15, m);
-      const w = pick(10, 6, 1); // valance
-      for (let i = 0; i < w; i++) { const a = -l / 2 - .1 + (l + .2) / w * i, b = a + (l + .2) / w, z = zf, p = far ? [[a, 1.95], [b, 1.95], [b, 2.15], [a, 2.15]] : [[a, 1.98], [a + (b - a) * .25, 1.94], [a + (b - a) * .75, 1.94], [b, 1.98], [b, 2.15], [a, 2.15]]; s.face(p.map(([x, y]) => [x, y, z]), V); s.face(p.map(([x, y]) => [x, y, z - .004]).reverse(), V); }
-    });
-    if (!far) { s.tube([[-l / 2 + .05, 1.86, d / 2 - .06], [l / 2 - .05, 1.86, d / 2 - .06]], .075, pick(10, 6), [.86, .9, .92]); for (const x of [-.7, .7]) s.box(x, 1.775, d / 2 - .06, .03, .17, .165, [.5, .5, .5]); }
-    else s.box(0, 1.78, d / 2 - .06, l - .1, .15, .1, [.86, .9, .92], { skip: 'k' });
-    // Price board on the cart front, a bulb on its cord.
-    f(18, () => decal(s, .2, .55, d / 2 - .25 + .01, .7, .5, WHITE)); if (!far) s.box(.2, .285, d / 2 - .262, .73, .53, .018, [.35, .24, .12], { skip: 'k' });
-    f(4, () => s.turn(0, 0, far ? [[.03, 1.87], [.09, 1.95], [.03, 2.03]] : [[.02, 1.86], [.075, 1.9], [.09, 1.95], [.07, 2], [.03, 2.04]], pick(12, 8, 4), [1, .85, .55], { capBottom: true }));
-    if (!far) s.bar([0, 2.04, 0], [0, 2.32, 0], .012, .012, K, { caps: false });
-  });
-}
-
-// Pojangmacha (포장마차), 4.0 x 2.6 x 2.4 m, opening towards -Z like the stall. Every vertex carries aFlag bit 32 so one mesh can hold
-//   the stall and this tent (props-ext/winter-stalls.js hides the shape an instance is not); the low bits mean what they mean for the
-//   stall: 1 tarp colour, 2 menu board, 4 bulb, 8 lit from inside. Sizes are typical of Seoul tents (estimates).
-function pocha(s, pick) {
-  const l = 4.0, d = 2.6, far = s.level === 2, TUBE = [.55, .55, .55], V = WHITE, CLEAR = [.4, .43, .41], F = (n, fn) => s.tag({ aFlag: 32 + n }, fn);
-  F(0, () => s.at(0, 0, 0, Math.PI, () => { // front (the pavement) is +Z from here
-    // tube frame: corner and middle posts, two eave bars
-    for (const x of [-1, 0, 1]) for (const z of [-1, 1]) s.tube([[x * (l / 2 - .05), 0, z * (d / 2 - .05)], [x * (l / 2 - .05), 2.05, z * (d / 2 - .05)]], .025, pick(8, 6, 4), TUBE, { caps: false });
-    // tarp: gabled roof along the length with a short overhang, back and side walls, the lower skirt of the front
-    F(9, () => {
-      const X = l / 2 + .08, zb = -d / 2 - .1, zf = d / 2 + .15, top = [[zb, 2.02], [0, 2.42], [zf, 2.04]];
-      for (let i = 0; i < 2; i++) { const [a, ya] = top[i], [b, yb] = top[i + 1]; s.quad([-X, ya, a], [-X, yb, b], [X, yb, b], [X, ya, a], V); s.quad([X, ya - .02, a], [X, yb - .02, b], [-X, yb - .02, b], [-X, ya - .02, a], V); }
-      for (const x of [-1, 1]) { const g = [[x * l / 2, 2.03, -d / 2], [x * l / 2, 2.05, d / 2], [x * l / 2, 2.4, 0]]; s.tri(...g, V); s.tri(...g.slice().reverse(), V); }
-      const wall = (x0, z0, x1, z1, y0, y1) => { s.quad([x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0], V); s.quad([x1, y0, z1], [x0, y0, z0], [x0, y1, z0], [x1, y1, z1], V); };
-      wall(-l / 2, -d / 2, l / 2, -d / 2, 0, 2.03); wall(-l / 2, -d / 2, -l / 2, d / 2, 0, 2.05); wall(l / 2, -d / 2, l / 2, d / 2, 0, 2.05);
-      // front: a tarp skirt to 0.8 m and a band over the windows, leaving the door gap at one end
-      wall(-l / 2, d / 2, l / 2 - .95, d / 2, 0, .8); wall(-l / 2, d / 2, l / 2, d / 2, 1.85, 2.05);
-    });
-    // clear vinyl windows over the skirt (the dim inside shows through by day), lit from inside at night, with the welted seams of the panels
-    F(8, () => { const y0 = .8, y1 = 1.85, x0 = -l / 2, x1 = l / 2 - .95; s.quad([x0, y0, d / 2 + .005], [x1, y0, d / 2 + .005], [x1, y1, d / 2 + .005], [x0, y1, d / 2 + .005], CLEAR); s.quad([x1, y0, d / 2 - .005], [x0, y0, d / 2 - .005], [x0, y1, d / 2 - .005], [x1, y1, d / 2 - .005], CLEAR); });
-    if (!far) for (const x of [-1.1, 0]) s.box(x, .8, d / 2 + .01, .02, 1.05, .01, [.3, .3, .3]); // box() takes the bottom, not the centre
-    // the door flap rolled up at the gap
-    if (!far) s.tube([[l / 2 - .95, 1.88, d / 2 + .06], [l / 2 - .05, 1.88, d / 2 + .06]], .07, pick(10, 6), [.84, .87, .86]);
-    // menu board on the skirt (cell of the instance kind) and the bulb under the ridge
-    F(2, () => decal(s, -.6, .42, d / 2 + .012, 1.5, .55, WHITE));
-    F(4, () => s.turn(0, 0, far ? [[.03, 2.0], [.09, 2.08], [.03, 2.16]] : [[.02, 1.99], [.075, 2.03], [.09, 2.08], [.07, 2.13], [.03, 2.17]], pick(12, 8, 4), [1, .85, .55], { capBottom: true }));
-  }));
-}
-
 // Double-circuit lattice tower, 50 m. Wires hang 3 m below the arm tips (33, 39 and 45 m) and from the two peaks; the line runs along Z.
 export const TOWER = { H: 50, ARMS: [[.66, 7.5], [.78, 9], [.9, 7.5]], INS: 3, half: y => 4.2 + (1.1 - 4.2) * Math.min(1, y / 45) };
 function tower(s, pick) {
@@ -768,9 +690,8 @@ export const MODELS = {
   shelter: [shelter, { aKind: 0, uv: [.5, .5] }],
   alley: [alley, { uv: [.17, .03], aPart: 0, aGlow: 0 }],
   cabinet: [cabinet], kiosks: [kiosks, { uv: NO_UV, aPart: 0 }], speed: [speed, { uv: NO_UV }],
-  fence: [fence, { uv: NO_UV }], school: [school, { uv: NO_UV }], stall: [stall, { uv: NO_UV, aFlag: 0 }], tower: [tower],
+  fence: [fence, { uv: NO_UV }], school: [school, { uv: NO_UV }], tower: [tower],
   // the stall and the pojangmacha in one geometry (aFlag bit 32 marks the tent): one mesh and one draw for both
-  stallPocha: [(s, p) => { stall(s, p); pocha(s, p); }, { uv: NO_UV, aFlag: 0 }],
 };
 
 // level 0 detailed, 1 standard, 2 far
@@ -797,7 +718,7 @@ const shared = (THREE, name, level) => made.get(name + level) || made.set(name +
 // Use and weather (prop-wear.js). The cabinet has its own (props-ext/cabinet-wear.js). Glass and screens of the shelter stay clean.
 // Its frame is coated and looked after by the city: dust and rain marks, no rust (rust spots sat on the roof edge and on the bench glass).
 const WEAR = { lamp: {}, lampTee: {}, pole: { amount: 1.1 }, signal: {}, shelter: { where: 'step(vKind, .5) + step(6.5, vKind) * step(vKind, 7.5)', amount: .7, rust: false },
-  alley: { where: 'step(-.5, vGlow) + .3 * step(vGlow, -1.5)' }, kiosks: { amount: .7, rust: false }, speed: { amount: .6 }, fence: {}, school: { amount: .6 }, stall: { amount: .6 }, stallPocha: { amount: .6, rust: false }, tower: {} };
+  alley: { where: 'step(-.5, vGlow) + .3 * step(vGlow, -1.5)' }, kiosks: { amount: .7, rust: false }, speed: { amount: .6 }, fence: {}, school: { amount: .6 }, tower: {} };
 // The lens of the alley light shines while the street lights do. Its place in the model tells it apart: far out, facing down.
 function lightLens(m) {
   const glow = { value: 0 }, first = m.onBeforeCompile;
@@ -905,7 +826,8 @@ export function dress(THREE, scene, mesh, name, split) {
   if (mesh.count) mesh.computeBoundingSphere();
   const levels = roadLevels(THREE, scene, mesh, name, split);
   if (name === 'signal') mesh.userData.arm?.(armScale); // the shapes that can take a longer arm are in
-  let lanes, gone; // lights for the lanes without such a pole
+  let lanes, sites, gone; // lights for the lanes without such a pole, and the lamps of squares and pedestrian streets
   if (name === 'pole') import('../props-ext/lane-lamps.js').then(m => { if (!gone) lanes = m.createLaneLamps({ THREE }, scene); }, () => {});
-  mesh.addEventListener('dispose', () => { gone = true; mesh.customDepthMaterial?.dispose(); lanes?.dispose(); levels.dispose(); mesh.geometry.dispose(); });
+  if (name === 'pole') import('../props-ext/site-lamps.js').then(m => { if (!gone) sites = m.createSiteLamps(scene); }, () => {});
+  mesh.addEventListener('dispose', () => { gone = true; mesh.customDepthMaterial?.dispose(); lanes?.dispose(); sites?.dispose(); levels.dispose(); mesh.geometry.dispose(); });
 }

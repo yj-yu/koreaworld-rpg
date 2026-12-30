@@ -22,7 +22,7 @@ export function readResident(id,fix,time,rest,parts) {
   if (!meta.tiles.includes(fix.cell)) return;
   const tile=decodeTile(bytes, meta), i=tile.id.indexOf(Number(id.slice(7)));
   if (i<0 || 'census:'+tile.id[i]!==id || tileKey(tile.x[i]/500,tile.z[i]/500)!==fix.cell) return;
-  const sim=clock(codes instanceof Map ? Uint8Array.from(atob(meta.clock), c => c.charCodeAt(0)) : new Uint8Array(codes));
+  const sim=clock(codes instanceof Map ? Uint8Array.from(atob(meta.clock), c => c.charCodeAt(0)) : new Uint8Array(codes), meta.walks);
   if (sim.head) {
     if (!codes.has(fix.cell)) return;
     sim.put(tile.index,codes.get(fix.cell));

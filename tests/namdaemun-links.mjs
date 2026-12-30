@@ -16,7 +16,12 @@ const read = f => fs.readFileSync(new URL(f,pub));
 const ab = f => Uint8Array.from(read(f)).buffer;
 const json = f => JSON.parse(read(f));
 const saved = globalThis.fetch;
+// Keep the manually positioned geometry probes on provisional routes.
+// Run the real timetable handoff after both base and HD drives so a
+// pending service plan cannot retire the probe in the middle of a drive.
+const schedule = Promise.withResolvers();
 globalThis.fetch = async f => {
+  if (new URL(f, pub).pathname.includes('/bus/')) await schedule.promise;
   try { return new Response(read(f)); }
   catch { return new Response('',{status:404}); }
 };
@@ -220,7 +225,17 @@ try {
   traffic.onTeleport(st.pos);
   await new Promise(setImmediate);
   drive(true);
+  assert.ok(!traffic.busService.on);
+  schedule.resolve();
+  // Wait for real index and route tile reads, then slice the route planner
+  // across ordinary updates until it has taken over the provisional fleet.
+  for (let i=0; i<300 && !traffic.busService.on; i++) {
+    await new Promise(setImmediate);
+    traffic.update(1/30, st.pos);
+  }
+  assert.ok(traffic.busService.on, 'Seoul timetable did not activate');
 } finally {
+  schedule.resolve();
   traffic.dispose();
   globalThis.fetch = saved;
 }

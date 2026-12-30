@@ -1,0 +1,63 @@
+import { CHANGE_MINUTES } from '../../app-ext/regional-transit/planner.js';
+
+// Recover exact minute boundaries such as 490 / 60 without rounding
+// a genuine fraction of the preceding minute up to the next departure.
+export function clockMinute(hours) {
+  const value = hours * 60, nearest = Math.round(value);
+  return (nearest / 60 === hours ? nearest : Math.floor(value)) % 1440;
+}
+
+// The world clock can be paused while a phone trip advances. Keep the
+// local service day on the same axis across all legs, including midnight.
+export function serviceMinute(start, now) {
+  return start + (now - start % 1440 + 1440) % 1440;
+}
+
+export function nextBoarding(journey) {
+  return journey.legs.find(leg => leg.type === 'bus');
+}
+
+export function transferReady(journey, actualArrival) {
+  const walk = journey.legs[0];
+  const walkTime = walk?.type === 'walk' ? walk.arrive - walk.depart : 0;
+  return actualArrival + walkTime + CHANGE_MINUTES;
+}
+
+// Replan from the last confirmed exit. A frozen world clock cannot move
+// back before the simulated arrival. The planner adds each bay's walk and
+// buffer separately, including any walk already covered before a refresh.
+export function departureContext(state, now) {
+  // Only try the longer search after an explicit request. Preserve that
+  // choice when rechecking a missed departure or resuming after an exit.
+  const options = state.extended ? { maxTransfers: 4 } : undefined;
+  if (!state.transfer) return { from: state.origin, minute: now, options };
+  return {
+    from: state.origin,
+    minute: Math.max(state.arrival, serviceMinute(state.plannedAt, now)),
+    options: { ...options, transferArrival: state.arrival }
+  };
+}
+
+export function beginTransfer(state, arrival) {
+  state.transfer = true;
+  state.arrival = arrival;
+  state.transferStop = nextBoarding(state.journey).from;
+  state.ready = transferReady(state.journey, arrival);
+  state.footpath = state.journey.legs[0].type === 'walk' ? state.journey.legs[0] : null;
+}
+
+// Called when opening a plan or confirming a ride, never on the frame loop.
+// Allow for GPS and shelter alignment jitter, while keeping opposite curbs
+// distinct even if both would fit inside the ordinary boarding radius.
+export function platformStatus(position, target, stops, previous) {
+  const distance = Math.hypot(position.x - target.x, position.z - target.z);
+  if (distance > 40) return 'far';
+  if (distance <= 4) return 'ready';
+  const closer = other => other !== target &&
+    Math.hypot(position.x - other.x, position.z - other.z) + 4 < distance;
+  if (previous && closer(previous)) return 'cross';
+  for (const other of stops) {
+    if (other.name === target.name && closer(other)) return 'cross';
+  }
+  return 'ready';
+}

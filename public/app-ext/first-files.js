@@ -6,6 +6,67 @@
 const B = document.baseURI, at = f => new URL(f, B).href, low = { priority: 'low' };
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
 
+let seoulStart = false;
+export function warmGround(load) {
+  // The ground waits for the airfields. Ask for their whole chain of modules in one step.
+  for (const f of ['airports/runtime', 'airports/sites', 'airports/seats', 'airports/cabin', 'app-ext/interior-kit', 'metro/metro-clock']) load(f + '.js').catch(() => {});
+}
+
+// Optional prefetch. Use the streamer's coordinates and keys, including the
+// terrain halo across a tile edge. On a regional start the local atlas lists
+// the available 16 km packs. Nothing here changes terrain or admits travel.
+export async function streetTiles(manifest, sx, sz, { prefix, suffix, ahead, firstAtlas, hd, n3, chunkKey, chunkTerrainOffsets, terrainTileKey }) {
+  ahead('data/seoul-crossings.bin');
+  ahead('data/sign-brands.json');
+  // Four corners reach every pack of road markings for the first nine tiles.
+  hd.then(h => {
+    for (const a of [-1, 1]) for (const b of [-1, 1]) h.hdChunk({ tx: sx + a, tz: sz + b });
+  }).catch(() => {});
+
+  seoulStart = !!manifest.chunks[chunkKey(sx, sz)];
+  if (!seoulStart) {
+    import(at('app-ext/korea-stream.js')).catch(() => {});
+    import(at('app-ext/earcut.js')).catch(() => {});
+    import(at('app-ext/campus-ground.js')).catch(() => {});
+    ahead('data/korea-overview.bin');
+    const atlas = await ahead('data/korea-atlas.json');
+    if (!atlas) return;
+    const catalog = firstAtlas ? firstAtlas(atlas) : JSON.parse(new TextDecoder().decode(atlas)), keys = new Set();
+    for (const a of [-2, 2]) for (const b of [-2, 2]) keys.add([(sx + a) >> 5, (sz + b) >> 5].join());
+    for (const n of ['r', 'xw', 'lc', 'sg', 'm']) {
+      const pairs = catalog[n + 'Tiles'] || [];
+      for (let i = 0; i < pairs.length; i += 2) {
+        const x = pairs[i], z = pairs[i + 1];
+        if (!keys.has([x, z].join())) continue;
+        const version = n === 'sg' && document.documentElement?.dataset?.sg;
+        if (version && /^[a-f0-9]{12}$/.test(version)) ahead(at(`korea/sp${version}_${x}_${z}.bin`));
+        else ahead(`korea/${n}_${x}_${z}.bin`);
+      }
+    }
+    return;
+  }
+
+  const { tiles = [], template = prefix + suffix } = manifest.terrain || {}, own = new Set(tiles);
+  const tile = u => ahead(u, manifest.tileKey?.(u.slice(prefix.length)));
+  // Request the nine visible tiles before their neighbours. Together
+  // they cover 5 by 5, with no need to ask for the centre nine times.
+  n3((a, b) => {
+    const m = manifest.chunks[chunkKey(sx + a, sz + b)];
+    if (!m) return;
+    tile(prefix + m.file);
+    if (m.sFile) tile(prefix + m.sFile);
+    for (const [c, d] of chunkTerrainOffsets(m.tx, m.tz)) {
+      const tx = Math.floor(m.tx / 2) + c, tz = Math.floor(m.tz / 2) + d;
+      if (own.has(terrainTileKey(tx, tz))) tile(template.replace('{tx}', tx).replace('{tz}', tz));
+    }
+  });
+  for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+    if (Math.abs(a) < 2 && Math.abs(b) < 2) continue;
+    const m = manifest.chunks[chunkKey(sx + a, sz + b)];
+    if (m) tile(prefix + m.file);
+  }
+}
+
 const read = async (f, as) => {
   const r = await fetch(at(f), low);
   if (!r.ok) throw Error(f + ' ' + r.status);
@@ -48,7 +109,10 @@ export const when = (k, max) => Promise.race([k === 'calm' ? quiet ||= calm() : 
 // a few dozen at a time so that the tiles of the city keep their place in the line.
 async function street() {
   const [{ files }, { wanted }] = await Promise.all([import(at('app-ext/street-files.js')), import(at('people/switch.js'))]);
-  const left = files.filter(f => wanted() || !f.startsWith('people/')).values(); // nothing that draws people while they are switched off
+  // The Seoul stop survey is requested on approach by traffic. Do not
+  // spend the optional warmup on it before we even know the start tile.
+  const left = files.filter(f => f === 'data/seoul-transit-points.bin'
+    ? seoulStart : wanted() || !f.startsWith('people/')).values();
   await Promise.all(Array.from({ length: 32 }, async () => { for (const f of left) await all([f]); }));
 }
 
@@ -67,5 +131,12 @@ export const start = () => begun ||= (async () => {
     cars: () => all([built ? 'models/traffic-core.fmb' : 'models/traffic-pack.fmb', 'data/traffic-meta.json', 'data/road-links.json', 'data/side-roads.json']),
     street,
   };
-  for (const k in jobs) { try { await jobs[k](); } catch (e) { console.warn('[first files]', e); } has[k] = true; done[k]?.(); }
+  for (const k in jobs) {
+    // After a quick press or a lost tab, give the chosen street the line.
+    // Leave the optional city-wide warmup to the ordinary on-demand loaders.
+    if (k === 'street' && (globalThis.__koopLean || document.getElementById?.('start')?.disabled)) continue;
+    try { await jobs[k](); } catch (e) { console.warn('[first files]', e); }
+    has[k] = true;
+    done[k]?.();
+  }
 })();

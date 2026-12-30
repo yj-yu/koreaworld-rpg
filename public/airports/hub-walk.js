@@ -2,7 +2,7 @@
 // check, security, passport control on international routes, the gate printed on the pass, then the bridge (boarding.js).
 // Arriving passengers walk back up the bridge, collect the suitcase downstairs and leave through the lobby.
 import { GROUND, UPPER, DEPTH, within, level } from './hubs.js';
-import { hubOf, upcoming, flight as flightOf } from './hub-flights.js';
+import { SHUT, hubOf, upcoming, nextDomestic, flight as flightOf } from './hub-flights.js';
 import { local } from './layout.js';
 const { abs, max, min, hypot, atan2, sin, cos, round, ceil, floor } = Math;
 const turns = [[.77, .64, .77], [.77, -.64, .77], [.26, .97, .5], [.26, -.97, .5]];
@@ -22,10 +22,20 @@ export function ground(plan, K) {
   const open = (d, k, y) => { const h = floorAt(d, k, y); return h != null && K.free(d, k, h, .28) ? h : null; };
   /** One frame of walking from (d, k, y) by (dx, dz), in short steps so that nobody runs through a rail. Slides along walls. */
   function move(d, k, y, dx, dz, locked) {
+    if (!dx && !dz) return [d, k, y];
     const n = max(1, ceil(hypot(dx, dz) / .12)), a = dx / n, b = dz / n;
     for (let i = 0; i < n; i++) {
       let done = false;
-      for (const [u, v] of [[a, b], ...turns.map(([c, n, f]) => [(a * c - b * n) * f, (a * n + b * c) * f]), [a, 0], [0, b]]) {
+      // Most strides go straight through. Only compute slide vectors
+      // after a collision, keeping the two axis retries last.
+      for (let j = 0; j < turns.length + 3; j++) {
+        let u = a, v = b;
+        if (j && j <= turns.length) {
+          const turn = turns[j - 1];
+          u = (a * turn[0] - b * turn[1]) * turn[2];
+          v = (a * turn[1] + b * turn[0]) * turn[2];
+        } else if (j === turns.length + 1) v = 0;
+        else if (j === turns.length + 2) u = 0;
         if (!u && !v) continue; const h = open(d + u, k + v, y); if (h == null || locked?.(d + u, k + v, h, d, k)) continue;
         d += u; k += v; y = h; done = true; break;
       }
@@ -99,7 +109,7 @@ export function wayfinder(plan, G) {
     }
     c ||= first(d, k, y) || closest(d, k, y, 8); if (!c || c.cost === Infinity) return null;
     far ||= c.cost + hypot(c.d - d, c.k - k);
-    while (c && run < length) { const last = out.at(-1); run += hypot(c.d - last[0], c.k - last[1]); if (out.length > 1 || hypot(c.d - d, c.k - k) > .4) out.push([c.d, c.k, c.y]); if (c.via) out.push(...c.via); if (!c.next) { out.push(goal); break; } c = c.next; }
+    while (c && run < length) { const last = out[out.length - 1]; run += hypot(c.d - last[0], c.k - last[1]); if (out.length > 1 || hypot(c.d - d, c.k - k) > .4) out.push([c.d, c.k, c.y]); if (c.via) out.push(...c.via); if (!c.next) { out.push(goal); break; } c = c.next; }
     // Straighten the first metres where the floor is free.
     for (let i = min(out.length - 1, 7); i > 1; i--) { const [e, g, h] = out[i]; if (abs(h - y) > .3) continue; const n = ceil(hypot(e - d, g - k) / .15); let ok = true; for (let j = 1; j < n && ok; j++) ok = free(d + (e - d) * j / n, k + (g - k) * j / n, y) && !plan.clear.some(q => abs(q.f.from(d + (e - d) * j / n, k + (g - k) * j / n)[0]) < q.half && q.f.from(d + (e - d) * j / n, k + (g - k) * j / n)[1] > 0 && q.f.from(d + (e - d) * j / n, k + (g - k) * j / n)[1] < DEPTH); if (ok) { out.splice(1, i - 1); break; } }
     return { points: out, far };
@@ -115,14 +125,39 @@ export function hubs(field, api) {
   // api: { view(h) builds or returns the terminal, drop(h), gate (boarding.js), stand(h), time, ui, real() }
   const list = field.terminals.map(t => hubOf(field, t)).filter(Boolean);
   let on = null, st = null, ticket, y = 0, d = 0, k = 0, told = '', toldT = 0, hold = 0, holdKey = '', aimKey = '', path = null, goalText = '', guideT = 0, busy = null, near = null, walkers = null;
-  const now = () => api.time.now() / 1000, trip = () => st.airTrip ||= newTrip(), crew = () => !!globalThis.document?.body?.classList?.contains?.('duty-pilot');
+  let arrivalOnly = null, visit = 0;
+  const now = () => api.time.now() / 1000, trip = () => arrivalOnly || (st.airTrip ||= newTrip()), crew = () => !!globalThis.document?.body?.classList?.contains?.('duty-pilot');
   const say = (toast, text, kind) => { const t = performance.now(); if (text === told && t - toldT < 6000) return; told = text; toldT = t; toast?.(tr(text), kind); };
   function enter(h, who, at) {
     on = h; st = who; ticket = who.tpFrom; [d, k, y] = at; aimKey = ''; near = null; hold = 0; walkers = null; who.hallEye = true; who.vy = 0; api.show(h, true);
-    const J = trip(); if (at[2] < 1) { J.stage = 0; if (J.arrived || J.leaving) J.bag = ''; J.arrived = J.leaving = false; } if (J.flight && J.flight.at <= now() + 5 && !J.arrived) { J.flight = null; J.stage = 0; J.bag = ''; }
+    // A road exit before security keeps the ticket for a return visit.
+    // At a different terminal the same slot can mean another departure,
+    // gate and bag counter. Arrivals no longer carry a departure flight.
+    const issued = who.airTrip?.flight;
+    if (issued?.terminal && issued.terminal !== h.key) who.airTrip = null;
+    else if (issued?.terminal && at[2] < 1) {
+      // On a return from the road the timetable may have recovered from
+      // an offline visit. The same gate and slot can now fly elsewhere.
+      const current = flightOf(h, issued.slot, now(), api.real());
+      if (current.number !== issued.number || current.dest.code !== issued.code) who.airTrip = null;
+    }
+    const J = trip(); if (at[2] < 1) { J.stage = 0; if (J.arrived || J.leaving) J.bag = ''; J.arrived = J.leaving = false; }
+    if (J.flight && J.flight.at <= now() + 5 && !J.arrived) who.airTrip = newTrip();
+  }
+  function closeHall() {
+    visit++;
+    // A nearby hall stays loaded. Neither an interrupted drop nor an
+    // unclaimed suitcase belongs on the belt during the next visit.
+    api.view(on).S.bag = null;
+    arrivalOnly = null;
+    api.show(on, false); api.ui.hide();
+    // Each walker points into the connected navigation graph. An old
+    // baggage offer can also capture the entire rendered terminal.
+    walkers = path = near = busy = null;
+    on = st = null;
   }
   function leave() {
-    if (!on) return; api.show(on, false); api.ui.hide(); if (st) st.hallEye = false; on = st = null; busy = null;
+    if (!on) return; if (st) st.hallEye = false; closeHall();
   }
   const lanes = c => Array.from({ length: c.lanes }, (_, i) => (i - (c.lanes - 1) / 2) * 5.4 + 1.25);
   const hallOf = (e, g) => { for (const c of on.plan.clear) { const [s, t] = c.f.from(e, g); if (abs(s) < c.half + .3 && t > -1.6 && t < DEPTH + 1.6) return { c, s, t }; } };
@@ -140,14 +175,44 @@ export function hubs(field, api) {
 
   // ---- the desks ----
   function checkIn(choice) {
-    const J = trip(); J.flight = { slot: choice.slot, gate: choice.gate, at: choice.at, number: choice.number, letter: choice.letter, time: choice.time, name: choice.dest.name, en: choice.dest.en, code: choice.dest.code, abroad: !!choice.dest.abroad };
-    J.bag = choice.bag === 'drop' ? 'with' : 'hand'; J.seat = choice.seat; J.arrived = false; aimKey = ''; api.aim(on, choice.frame);
+    const J = trip(); J.flight = { terminal: on.key, slot: choice.slot, gate: choice.gate, at: choice.at, number: choice.number, letter: choice.letter, time: choice.time, name: choice.dest.name, en: choice.dest.en, code: choice.dest.code, abroad: !!choice.dest.abroad };
+    J.tag = null; J.bag = choice.bag === 'drop' ? 'with' : 'hand'; J.seat = choice.seat; J.arrived = false; aimKey = ''; api.aim(on, choice.frame);
   }
-  function desk(spot, toast) {
-    const J = trip(), rows = upcoming(on, now(), api.real(), 14, on.plan.passports && on.gates.length > 10 ? 280 : 200).filter((r, i, a) => a.findIndex(o => o.number === r.number && o.dest === r.dest) === i).slice(0, 8);
+  // A road exit may preserve the exact same passenger and ticket. A tap
+  // or an open form must still belong to this visit and this counter.
+  function atDesk(spot, J, issued, opened) {
+    return on && visit === opened && st.airTrip === J && J.flight === issued &&
+      !J.stage && !J.arrived && !busy && !crew() &&
+      abs(spot.y - y) <= 1 && hypot(spot.d - d, spot.k - k) < spot.r;
+  }
+  function desk(spot, toast, J, issued, opened) {
+    if (api.ui.open || !atDesk(spot, J, issued, opened)) return;
+    const time = now(), real = api.real();
+    // Look ahead at most fourteen slots. Stop as soon as the eight distinct
+    // departures on the kiosk are filled, including on a seat reprint.
+    const rows = upcoming(on, time, real, 1, on.plan.passports && on.gates.length > 10 ? 280 : 200);
+    slots: for (let i = 1; i < 14 && rows.length < 8; i++) {
+      const row = flightOf(on, rows[0].slot + i, time, real);
+      for (const prev of rows) if (prev.number === row.number && prev.dest === row.dest) continue slots;
+      rows.push(row);
+    }
     api.ui.checkIn({ plan: on.plan, rows, now, staffed: spot.kind === 'counter', done(c) {
-      if (!on) return; checkIn(c); say(toast, spot.kind === 'counter' && J.bag === 'with' ? '체크인을 마쳤습니다. 짐도 여기서 부칩니다.' : '체크인을 마쳤습니다. 탑승권을 받았습니다.', 'must');
-      if (spot.kind === 'counter' && J.bag === 'with') handIn(spot, toast); else api.ui.pass(J, on.plan, now());
+      // A kiosk can stay open while the old ticket expires or the traveller leaves.
+      if (!atDesk(spot, J, issued, opened)) return;
+      // A different departure can close while the current pass is still valid.
+      const confirmed = now();
+      if (c.at - confirmed <= SHUT) return;
+      // The belt already took this case. Reprinting a seat on the same
+      // departure must not require a second drop or erase its receipt.
+      if (J.bag === 'sent' && issued && issued.slot === c.slot &&
+          issued.number === c.number && issued.code === c.dest.code) {
+        J.seat = c.seat;
+        say(toast, '수하물을 부쳤습니다. 도착지에서 찾으세요.', 'must');
+        api.ui.pass(J, on.plan, confirmed);
+        return;
+      }
+      checkIn(c); say(toast, spot.kind === 'counter' && J.bag === 'with' ? '체크인을 마쳤습니다. 짐도 여기서 부칩니다.' : '체크인을 마쳤습니다. 탑승권을 받았습니다.', 'must');
+      if (spot.kind === 'counter' && J.bag === 'with') handIn(spot, toast); else api.ui.pass(J, on.plan, confirmed);
     } });
   }
   function handIn(spot, toast) { // the case rolls away on the belt behind the desk
@@ -165,12 +230,28 @@ export function hubs(field, api) {
     if (crew()) return null;
     const s = spotAt(api.view(on), d, k, y, ['kiosk', 'counter', 'drop']);
     if (s && J.stage < 1 && !J.arrived) {
-      if (!J.flight) return s.kind === 'drop' ? null : { text: s.kind === 'kiosk' ? '셀프 체크인 하기' : '체크인 하기', line: s.kind === 'kiosk' ? '항공편과 좌석을 고르고 탑승권을 받습니다' : '탑승권을 받고 짐도 함께 부칩니다', run: () => desk(s, toast) };
-      if (J.bag === 'with' && s.kind !== 'kiosk') return s.letter === J.flight.letter ? { text: '수하물 부치기', line: `${s.letter} 카운터, ${J.flight.number}`, run: () => handIn(s, toast) } : { text: '', line: `이 항공편 수하물은 ${J.flight.letter} 카운터에서 받습니다` };
-      if (s.kind === 'kiosk') return { text: '다른 편으로 바꾸기', line: '이미 체크인했습니다', run: () => desk(s, toast) };
+      const issued = J.flight, opened = visit;
+      if (!issued) return s.kind === 'drop' ? null : { text: s.kind === 'kiosk' ? '셀프 체크인 하기' : '체크인 하기', line: s.kind === 'kiosk' ? '항공편과 좌석을 고르고 탑승권을 받습니다' : '탑승권을 받고 짐도 함께 부칩니다', run: () => desk(s, toast, J, issued, opened) };
+      if (J.bag === 'with' && s.kind !== 'kiosk') {
+        if (s.letter !== issued.letter) return { text: '', line: `이 항공편 수하물은 ${issued.letter} 카운터에서 받습니다` };
+        return { text: '수하물 부치기', line: `${s.letter} 카운터, ${issued.number}`, run() {
+          if (api.ui.open || J.bag !== 'with' || !atDesk(s, J, issued, opened) || issued.at - now() <= SHUT - 1) return;
+          handIn(s, toast);
+        } };
+      }
+      if (s.kind === 'kiosk') return { text: '다른 편으로 바꾸기', line: '이미 체크인했습니다', run: () => desk(s, toast, J, issued, opened) };
     }
-    if (J.bag === 'sent' && J.arrived && y < 1) {
-      const S = api.view(on).S; if (S.bag?.at && hypot(S.bag.at[0] - d, S.bag.at[1] - k) < 3.2) return { text: '내 가방 들기', line: J.tag || '', run: () => { S.bag = null; J.bag = ''; aimKey = ''; say(toast, '수하물을 찾았습니다. 나가는 곳으로 가세요.', 'must'); } };
+    if (J.bag === 'sent' && (J.arrived || J.leaving) && y < 1) {
+      const S = api.view(on).S, bag = S.bag;
+      if (bag?.at && hypot(bag.at[0] - d, bag.at[1] - k) < 3.2) {
+        return { text: '내 가방 들기', line: J.tag || '', run() {
+          // A delayed tap must not remove the next suitcase on this belt.
+          if (!on || st.airTrip !== J || S.bag !== bag || !bag.at || y >= 1 ||
+              hypot(bag.at[0] - d, bag.at[1] - k) >= 3.2) return;
+          S.bag = null; J.bag = ''; J.tag = null; aimKey = ''; near = null;
+          say(toast, '수하물을 찾았습니다. 나가는 곳으로 가세요.', 'must');
+        } };
+      }
     }
     return null;
   }
@@ -178,7 +259,9 @@ export function hubs(field, api) {
   // ---- where to go next ----
   function next() {
     const J = trip(), P = on.plan, view = api.view(on), pick = (list, at) => list.reduce((a, b) => hypot(at(b)[0] - d, at(b)[1] - k) < hypot(at(a)[0] - d, at(a)[1] - k) ? b : a), at = s => [s.d, s.k, s.y];
-    if (J.arrived || J.leaving) {
+    // Direct an expired ticket through the remaining one-way checks
+    // before aiming at a belt on a different floor.
+    if (J.arrived || (J.leaving && J.stage >= 3)) {
       if (J.bag === 'sent' && view.S.bag?.at) {
         const b = view.S.bag, goal = [...b.f.to(3.4, 0), GROUND], close = y < 1 && hypot(goal[0] - d, goal[1] - k) < 12;
         if (close && !b.near) { b.near = true; b.t = 28; } // the case comes round a few seconds after its owner
@@ -186,8 +269,10 @@ export function hubs(field, api) {
       }
       return { key: 'exit', text: '나가는 곳', goal: [...P.door.to(0, 2.4), GROUND], end: [...P.door.to(0, -.6), GROUND] };
     }
-    if (!J.flight && !crew()) return J.stage >= 1 ? { key: 'exit', text: '나가는 곳', goal: [...P.door.to(0, 2.4), GROUND], end: [...P.door.to(0, -.6), GROUND] } : { key: 'kiosk', text: '체크인', goal: at(pick(view.spots.filter(s => s.kind === 'kiosk'), at)) };
-    if (!J.flight) return null;
+    if (!J.flight && !J.leaving) {
+      if (crew()) return null;
+      return J.stage >= 1 ? { key: 'exit', text: '나가는 곳', goal: [...P.door.to(0, 2.4), GROUND], end: [...P.door.to(0, -.6), GROUND] } : { key: 'kiosk', text: '체크인', goal: at(pick(view.spots.filter(s => s.kind === 'kiosk'), at)) };
+    }
     if (J.bag === 'with' && J.stage < 1) return { key: 'drop', text: `수하물 부치기, ${J.flight.letter} 카운터`, goal: at(view.spots.filter(s => s.kind === 'drop' && s.letter === J.flight.letter).reduce((a, b) => hypot(b.d - d, b.k - k) < hypot(a.d - d, a.k - k) ? b : a)) };
     const a = y > UPPER - .5 && hallOf(d, k); // the hall is above the counters at Gimpo
     if (J.stage < 3) {
@@ -202,7 +287,7 @@ export function hubs(field, api) {
     if ((guideT -= dt) > 0) return; guideT = .2;
     const v = api.view(on), J = trip(), n = next(); if (J.flight && !J.arrived) api.aim(on, on.gates.find(g => g.gate === J.flight.gate)); if (!n) { v.trail([]); path = null; return; }
     if (n.near) path = { points: [[d, k, y], n.goal], far: hypot(n.goal[0] - d, n.goal[1] - k) };
-    else { if (n.key !== aimKey) { aimKey = n.key; v.way ||= wayfinder(on.plan, v.G); v.way.aim(n.goal); } path = v.way.route(d, k, y, n.goal); if (path && n.end && path.points.at(-1) === n.goal) { path.points.push(n.end); if (hypot(n.end[0] - d, n.end[1] - k) < 3.4 && abs(n.end[2] - y) < .5) path.points = [path.points[0], n.end]; } }
+    else { if (n.key !== aimKey) { aimKey = n.key; v.way ||= wayfinder(on.plan, v.G); v.way.aim(n.goal); } path = v.way.route(d, k, y, n.goal); if (path && n.end && path.points[path.points.length - 1] === n.goal) { path.points.push(n.end); if (hypot(n.end[0] - d, n.end[1] - k) < 3.4 && abs(n.end[2] - y) < .5) path.points = [path.points[0], n.end]; } }
     goalText = n.text; const pts = [];
     if (path) { // chevrons on the floor, 1.8 m apart, starting a little ahead
       let left = 1.6; for (let i = 1; i < path.points.length && pts.length < 14; i++) { const [a, b, h] = path.points[i - 1], [e, g, q] = path.points[i], L = hypot(e - a, g - b); while (left < L && pts.length < 14) { const u = left / L; pts.push([a + (e - a) * u, h + (q - h) * u + .02, b + (g - b) * u, atan2(-(e - a), -(g - b))]); left += 1.8; } left -= L; }
@@ -218,14 +303,25 @@ export function hubs(field, api) {
     if (api.gate.inside) { // on the bridge or in the cabin
       const H0 = api.gate.stand?.hub; if (H0 && on !== H0) { if (on) api.show(on, false); on = H0; st = who; ticket = who.tpFrom; api.show(on, true); aimKey = ''; walkers = null; } // just landed
       const h = api.gate.walk(p, oldX, oldZ, who, toast, dt); if (who.airRide || who.mode !== 'walk') { // off it goes
-        if (on) { const J = who.airTrip; if (J) { J.flight = null; J.stage = 0; J.leaving = false; } api.show(on, false); api.ui.hide(); on = st = null; busy = null; }
+        if (on) { const J = who.airTrip; if (J) { J.flight = null; J.stage = 0; J.leaving = false; } closeHall(); }
         return h;
       }
       if (api.gate.inside) { if (on) { y = p.y - field.y; [d, k] = local(on.t, p.x, p.z); api.ui.hide(); api.view(on).trail([]); } return h; }
       const back = api.gate.left; if (!back) return h;
       api.gate.left = null; const H = list.find(l => l.t === back.t.hub), [e, g] = local(H.t, p.x, p.z);
       if (!on) enter(H, who, [e, g, UPPER]); else { [d, k, y] = [e, g, UPPER]; who.hallEye = true; }
-      const J = trip(); if (back.arrived) { J.arrived = true; J.stage = 3; J.flight = null; aimKey = ''; const S = api.view(on).S; if (J.bag === 'sent') { const b = api.view(on).loops; S.bag = { on: 'loop', f: b[(back.slot || 0) % b.length], t: 0 }; } }
+      // A ticket issued while this flight waited for the destination
+      // must survive both the bridge handoff and the walk to the exit.
+      if (back.arrived && st.airTrip && st.airTrip !== back.trip) arrivalOnly = newTrip();
+      const J = trip();
+      if (back.arrived) {
+        J.arrived = true; J.stage = 3; J.flight = null; aimKey = '';
+        if (J.bag === 'sent') {
+          const { S, loops } = api.view(on);
+          const i = (back.slot ?? 0) % loops.length;
+          S.bag = { on: 'loop', f: loops[i < 0 ? i + loops.length : i], t: 0 };
+        }
+      }
       if (back.missed) { J.flight = null; J.stage = 3; J.leaving = true; aimKey = ''; say(toast, '비행기를 놓쳤습니다. 나가서 다음 편으로 다시 체크인하세요. 부친 짐은 돌려받습니다.', 'must'); if (J.bag === 'sent') { const b = api.view(on).loops; api.view(on).S.bag = { on: 'loop', f: b[0], t: 0 }; } }
       return field.y + y;
     }
@@ -240,21 +336,24 @@ export function hubs(field, api) {
     }
     const J = trip(), v = api.view(on), [e0, g0] = local(on.t, oldX, oldZ), [e1, g1] = local(on.t, p.x, p.z);
     if (crew() && !J.flight && !J.arrived && J.stage < 3) { // aircrew carry a pass for the next flight they can take
-      const r = upcoming(on, now(), api.real(), 60, 190).find(q => !q.dest.abroad); if (r) { checkIn({ ...r, bag: 'hand', seat: null }); J.stage = 3; say(toast, `${r.number}편 승무원 확인. ${r.gate}번 탑승구로 가세요`, 'must'); }
+      const r = nextDomestic(on, now(), api.real()); if (r) { checkIn({ ...r, bag: 'hand', seat: null }); J.stage = 3; say(toast, `${r.number}편 승무원 확인. ${r.gate}번 탑승구로 가세요`, 'must'); }
     }
     let dx = e1 - e0, dz = g1 - g0; d = e0; k = g0;
     if (busy || api.ui.open) dx = dz = 0;
+    { const k = globalThis.__game?.npc?.room?.ease(p.x - oldX, p.z - oldZ) ?? 1; dx *= k; dz *= k; } // held by somebody, or people in the way: npc/room-help.js
     // Belts of the stairs and walkways carry people along.
     for (const e of on.plan.escalators) { const [s, t] = e.f.from(d, k); if (abs(s) < 1.9 && t > -.4 && t < e.run + .4 && abs(level({ ...e }, d, k) - y) < .5) { const up = e.name === 'arrivals' ? s < 0 ? 1 : -1 : s > 0 ? 1 : -1, a = e.f.to(0, 0), b = e.f.to(0, 1); if (e.name !== 'arrivals' || up < 0) { dx += (b[0] - a[0]) * up * dt * .6; dz += (b[1] - a[1]) * up * dt * .6; } } }
     if (abs(y - UPPER) < .1) for (const w of on.plan.walkways) { const [s, t] = w.f.from(d, k); if (s > w.s0 && s < w.s1 && abs(t) < 1.5) { const a = w.f.to(0, 0), b = w.f.to(1, 0), q = (t > 0 ? 1 : -1) * dt * .75; dx += (b[0] - a[0]) * q; dz += (b[1] - a[1]) * q; } }
     [d, k, y] = v.G.move(d, k, y, dx, dz, locked);
-    busy?.step(dt);
     // Out through the road doors.
     const [ds, dt0] = on.plan.door.from(d, k); if (y < 1 && dt0 < -.05 && [-7, 0, 7].some(q => abs(ds - q) < 2.2)) {
-      const h = on, [x, z] = h.world(...h.plan.door.to(ds, -4.6)); if (J.arrived || J.leaving) { if (J.bag === 'sent') say(toast, '찾지 않은 수하물은 항공사가 보관합니다.', 'must'); st.airTrip = null; } else if (J.stage >= 1) st.airTrip = null;
+      const h = on, [x, z] = h.world(...h.plan.door.to(ds, -4.6));
+      if ((J.arrived || J.leaving) && J.bag === 'sent') say(toast, '찾지 않은 수하물은 항공사가 보관합니다.', 'must');
+      if (st.airTrip === J && (J.arrived || J.leaving || J.stage >= 1)) st.airTrip = null;
       p.x = x; p.z = z; leave(); return;
     }
-    stage(dt, toast, v); near = offer(toast); guide(dt);
+    // Check expiry first, even on the last frame of the bag drop.
+    stage(dt, toast, v); busy?.step(dt); near = offer(toast); guide(dt);
     const [x, z] = on.world(d, k); p.x = x; p.z = z; who.hallEye = true; who.vy = 0;
     const b = doorOf(d, k); if (b && b.t > .2 && mayBoard(b.G)) api.board(on, b.G, who);
     return field.y + y;
@@ -267,18 +366,48 @@ export function hubs(field, api) {
       if (i >= 0) {
         const at = (lo, hi, st0) => t > lo && t < hi && J.stage === st0;
         if (at(.1, 1.75, 0)) { key = 'pass' + n; if (!J.flight) say(toast, '탑승권이 없습니다. 먼저 체크인하세요.', 'must'); else if (J.bag === 'with') say(toast, `부칠 짐이 남았습니다. ${J.flight.letter} 카운터에서 수하물을 부치세요.`, 'must'); else if ((hold += dt) > .7) { J.stage = 1; open.set(key, 1); hold = 0; aimKey = ''; say(toast, on.plan.passports ? '탑승권 확인. 보안검색대로 가세요.' : '신분증과 탑승권 확인. 보안검색대로 가세요.', 'must'); } }
-        else if (at(10.4, 13.6, 1)) { key = 'scan' + n; const q = v.checks[n]; if (!q.go) q.go = .01; if ((hold += dt) > 1.8) { const abroad = on.plan.passports && J.flight.abroad; J.stage = abroad ? 2 : 3; open.set(key, 1); hold = 0; aimKey = ''; say(toast, abroad ? '보안검색 통과. 출국심사로 가세요.' : `보안검색 통과. ${J.flight.gate}번 탑승구로 가세요.`, 'must'); } }
-        else if (at(25.6, 27.6, 2)) { key = 'exit' + n; if ((hold += dt) > 1.4) { J.stage = 3; open.set(key, 1); hold = 0; aimKey = ''; say(toast, `출국심사를 마쳤습니다. ${J.flight.gate}번 탑승구로 가세요.`, 'must'); } }
+        else if (at(10.4, 13.6, 1)) {
+          key = 'scan' + n;
+          const q = v.checks[n]; if (!q.go) q.go = .01;
+          if ((hold += dt) > 1.8) {
+            // A missed departure retires the ticket while its owner is
+            // still in this one-way lane. Finish the checks to reach the belt.
+            const abroad = on.plan.passports && (J.flight ? J.flight.abroad : J.missedAbroad);
+            J.stage = abroad ? 2 : 3; open.set(key, 1); hold = 0; aimKey = '';
+            if (abroad) say(toast, '보안검색 통과. 출국심사로 가세요.', 'must');
+            else if (J.flight) say(toast, `보안검색 통과. ${J.flight.gate}번 탑승구로 가세요.`, 'must');
+          }
+        } else if (at(25.6, 27.6, 2)) {
+          key = 'exit' + n;
+          if ((hold += dt) > 1.4) {
+            J.stage = 3; open.set(key, 1); hold = 0; aimKey = '';
+            if (J.flight) say(toast, `출국심사를 마쳤습니다. ${J.flight.gate}번 탑승구로 가세요.`, 'must');
+          }
+        }
       }
       if (t > 17) for (const q of v.checks) q.go = 0;
       if (key !== holdKey) { holdKey = key; hold = 0; }
     } else { holdKey = ''; hold = 0; if (open.size) open.clear(); }
     if (b && b.t > -2.6 && b.t < -.9 && J.stage >= 3 && !J.arrived) {
-      const r = run(J); if (!r) J.leaving || say(toast, '탑승권이 없습니다. 먼저 체크인하세요.', 'must'); else if (r.gate !== b.G.no) say(toast, `여기는 ${b.G.no}번 탑승구입니다. 탑승권의 탑승구는 ${r.gate}번입니다.`, 'must'); else if (!r.open && r.left > SHUTTING) say(toast, `아직 탑승 전입니다. ${clock(r.next)} 뒤에 탑승을 시작합니다.`, 'must');
+      const r = run(J); if (!r) J.leaving || say(toast, '탑승권이 없습니다. 먼저 체크인하세요.', 'must'); else if (r.gate !== b.G.no) say(toast, `여기는 ${b.G.no}번 탑승구입니다. 탑승권의 탑승구는 ${r.gate}번입니다.`, 'must'); else if (!r.open && r.left > SHUT) say(toast, `아직 탑승 전입니다. ${clock(r.next)} 뒤에 탑승을 시작합니다.`, 'must');
     }
-    if (J.flight && !J.arrived && J.stage >= 0) { const r = run(J); if (r.left <= 11) { J.flight = null; if (J.stage >= 1) { J.leaving = true; if (J.bag === 'sent') v.S.bag = { on: 'loop', f: v.loops[0], t: 0 }; } else if (J.bag === 'sent') J.bag = ''; aimKey = ''; say(toast, J.stage >= 1 ? '비행기를 놓쳤습니다. 나가서 다음 편으로 다시 체크인하세요. 부친 짐은 돌려받습니다.' : '비행기를 놓쳤습니다. 다음 편으로 다시 체크인하세요.', 'must'); } }
+    // Retire the printed pass one second after closure, including during a
+    // belt handoff. Its deadline needs no new timetable row each frame.
+    if (J.flight && !J.arrived && J.stage >= 0 && J.flight.at - now() <= SHUT - 1) {
+      if (J.stage >= 1) {
+        // Domestic departures from a mixed terminal skip passport control
+        // even when the departure expires in the security lane.
+        J.missedAbroad = J.flight.abroad;
+        J.flight = null; J.leaving = true;
+        if (J.bag === 'sent') v.S.bag = { on: 'loop', f: v.loops[0], t: 0 };
+      } else {
+        if (busy) { busy = null; v.S.bag = null; }
+        st.airTrip = newTrip();
+      }
+      aimKey = '';
+      say(toast, J.stage >= 1 ? '비행기를 놓쳤습니다. 나가서 다음 편으로 다시 체크인하세요. 부친 짐은 돌려받습니다.' : '비행기를 놓쳤습니다. 다음 편으로 다시 체크인하세요.', 'must');
+    }
   }
-  const SHUTTING = 12;
 
   // ---- people ----
   const ROUND = { 5: 'air-crew', 6: 'air-crew', 7: 'air-patrol' }; // who else walks here than travellers
@@ -289,8 +418,21 @@ export function hubs(field, api) {
     // Travellers on the move: each follows the cells of the net and turns only where it must.
     if (v.way) {
       walkers ||= Array.from({ length: 9 }, (_, i) => ({ i, r: { id: `airport/${field.code}/${on.t.label}/w${i}`, x: 0, z: 0, y: 0, yaw: 0, age: 20 + i * 7 % 50, sex: i % 2 ? '여자' : '남자', col: null, duty: ROUND[i] || false, mode: 'walk' }, c: null, a: 0 }));
+      // All placements in this call see the same floor and player position.
+      // A later call may follow an escalator or a different terminal.
+      let candidates;
       for (const w of walkers) {
-        if (!w.c || hypot(w.d - d, w.k - k) > 70 || abs(w.y - y) > 2) { const near = v.way.cells.filter(c => c.i != null && c.near.length > 5 && abs(c.y - y) < 1 && hypot(c.d - d, c.k - k) < 55 && hypot(c.d - d, c.k - k) > 14); if (!near.length) { w.c = null; v.pull(w.i); continue; } w.c = near[(w.i * 97 + floor(now() * 7)) % near.length]; w.d = w.c.d; w.k = w.c.k; w.y = w.c.y; w.a = w.i * 2.4; w.to = w.c; }
+        if (!w.c || hypot(w.d - d, w.k - k) > 70 || abs(w.y - y) > 2) {
+          candidates ??= v.way.cells.filter(c => {
+            if (c.i == null || c.near.length <= 5 || abs(c.y - y) >= 1) return false;
+            const distance = hypot(c.d - d, c.k - k);
+            return distance < 55 && distance > 14;
+          });
+          if (!candidates.length) { w.c = null; v.pull(w.i); continue; }
+          w.c = candidates[(w.i * 97 + floor(now() * 7)) % candidates.length];
+          w.d = w.c.d; w.k = w.c.k; w.y = w.c.y; w.a = w.i * 2.4; w.to = w.c;
+        }
+        if (w.r.held) { w.r.mode = 'stand'; out.push(w.r); continue; } w.r.mode = 'walk'; // hit, or on the floor: npc/room-reacts.js
         const L = hypot(w.to.d - w.d, w.to.k - w.k); if (L < .3) { let best = null, score = -2; for (const [c, len] of w.to.near) { const s = ((c.d - w.to.d) * sin(w.a) + (c.k - w.to.k) * cos(w.a)) / len + sin(c.d * 1.3 + c.k + w.i) * .12 + (c.near.length > 6 ? .2 : 0); if (s > score) { score = s; best = c; } } if (!best) { w.c = null; v.pull(w.i); continue; } w.a = atan2(best.d - w.to.d, best.k - w.to.k) * 1; w.to = best; }
         else { const s = min(L, dt * 1.15); w.d += (w.to.d - w.d) / L * s; w.k += (w.to.k - w.k) / L * s; }
         const [x, z] = on.world(w.d, w.k), t = w.a - (w.r.yaw - on.t.ry), r = w.r; r.x = x; r.z = z; r.y = field.y + w.y; r.yaw += atan2(sin(t), cos(t)) * min(1, dt * 5); out.push(r);
@@ -299,10 +441,19 @@ export function hubs(field, api) {
     }
     return out;
   }
-  let crowd = null, crowdT = 0;
+  let crowdT = 0;
   return {
-    list, walk, leave, get on() { return on; }, get trip() { return st?.airTrip; }, get at() { return { d, k, y }; }, get path() { return path; }, get next() { return on && next(); }, get offer() { return near; },
-    visitors(t) { const e = min(.1, max(0, t - crowdT)); crowdT = t; crowd = people(e); return crowd; },
+    list, walk, leave, get on() { return on; }, get trip() { return arrivalOnly || st?.airTrip; }, get at() { return { d, k, y }; }, get path() { return path; }, get next() { return on && next(); }, get offer() { return near; },
+    visitors(t) { const e = min(.1, max(0, t - crowdT)); crowdT = t; return people(e); },
+    /** Who comes in for somebody on the floor or for the player: npc/room-help.js. In the axes of the terminal, metres from its middle. */
+    indoor() {
+      const H = on, who = st; if (!H) return null; const G = api.view(H).G, t = H.t;
+      return { kind: 'terminal', where: { type: 'airport', code: field.code }, scene: globalThis.__game?.scene, at: { x: t.x, y: field.y, z: t.z, yaw: atan2(-t.v, t.u) },
+        hit: (e, g, h) => G.open(e, g, h) == null, level: (e, g, h) => G.floorAt(e, g, h, 0),
+        me: () => { const x = -sin(who.camYaw), z = -cos(who.camYaw); return { y, look: [x * t.u + z * t.v, z * t.u - x * t.v] }; },
+        // led out by the road doors
+        out() { if (on !== H) return; const [x, z] = H.world(...H.plan.door.to(0, -4.6)); if (!arrivalOnly) who.airTrip = null; leave(); who.pos.set(x, field.y, z); who.vy = 0; } };
+    },
     /** For tests and the pilot job: put the walker at a point of the terminal. */
     place(e, g, h) { [d, k, y] = [e, g, h]; const [x, z] = on.world(e, g); st.pos.x = x; st.pos.z = z; st.pos.y = field.y + h; aimKey = ''; },
   };

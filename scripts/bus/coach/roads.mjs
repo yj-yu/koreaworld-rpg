@@ -1,6 +1,6 @@
 // 전국 길 그래프: 게임 지도의 도로(cellOf)로 고속버스가 지나는 길을 찾는다. 길은 빠른 차례(고속도로 먼저)로 고르므로 실제 경로가 아니라 추정이다.
 // The whole country's road graph on the game's own roads, fastest path first (an estimate of the way a coach takes).
-import { cellOf, xz } from '../../lib/korea-cells.mjs';
+import { roadReader, xz } from '../../lib/korea-cells.mjs';
 
 const KMH = [95, 55, 42, 32, 20], NEAR = 2000; // 길 등급마다의 표정 속도(추정). 골목(c 4)은 정류장 둘레(m)만 싣는다
 const STEP = 1400;                             // 지나는 점 사이(m)
@@ -8,10 +8,10 @@ export function koreaRoads(stops) {
   const X = [], Z = [], id = new Map(), S = []; // S: 토막 [u, v, 등급, 반폭]
   const node = (x, z) => { const a = Math.round(x), b = Math.round(z); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = id.get((a + i) * 4194304 + b + j); if (k !== undefined) return k; } id.set(a * 4194304 + b, X.length); X.push(x); Z.push(z); return X.length - 1; };
   const at = stops.map(s => xz(s.lon, s.lat)), hot = new Set(); for (const [x, z] of at) for (let i = Math.floor((x - NEAR) / 500); i <= Math.floor((x + NEAR) / 500); i++) for (let j = Math.floor((z - NEAR) / 500); j <= Math.floor((z + NEAR) / 500); j++) hot.add(i + ',' + j);
-  const have = new Set();
+  const have = new Set(), roads = roadReader();
   for (let tx = -300; tx < 820; tx++) for (let tz = -240; tz < 990; tz++) { // 뭍만(제주는 길이 이어지지 않아 뺀다)
     const h = hot.has(tx + ',' + tz);
-    for (const [hw, P, c] of cellOf(tx, tz).r) if (c <= (h ? 4 : 3)) for (let i = 2, u = node(P[0], P[1]); i + 1 < P.length; i += 2) { const v = node(P[i], P[i + 1]); if (u === v) continue; const k = Math.min(u, v) * 8388608 + Math.max(u, v); if (!have.has(k)) { have.add(k); S.push([u, v, c, hw]); } u = v; }
+    for (const [hw, P, c] of roads(tx, tz)) if (c <= (h ? 4 : 3)) for (let i = 2, u = node(P[0], P[1]); i + 1 < P.length; i += 2) { const v = node(P[i], P[i + 1]); if (u === v) continue; const k = Math.min(u, v) * 8388608 + Math.max(u, v); if (!have.has(k)) { have.add(k); S.push([u, v, c, hw]); } u = v; }
   }
   have.clear(); id.clear();
   // 끊긴 끝은 가까운 길에 잇는다
@@ -30,19 +30,72 @@ export function koreaRoads(stops) {
     const mx = (X[u] + X[v]) / 2, mz = (Z[u] + Z[v]) / 2, L = Math.hypot(X[v] - X[u], Z[v] - Z[u]) || 1, dx = (X[v] - X[u]) / L, dz = (Z[v] - Z[u]) / L; let l = 0, r = 0;
     for (const q of around(mx, mz)) { if (q === k || q >= n0 || S[q][2] !== c) continue; const [a, b] = S[q], M = Math.hypot(X[b] - X[a], Z[b] - Z[a]) || 1; if (Math.abs((X[b] - X[a]) * dx + (Z[b] - Z[a]) * dz) / M < .96) continue; const [d, t] = seg(mx, mz, q); if (d < 5 || d > 32 || t <= 0 || t >= 1) continue; const side = dx * (Z[a] + (Z[b] - Z[a]) * t - mz) - dz * (X[a] + (X[b] - X[a]) * t - mx); side > 0 ? r++ : l++; } // z는 남쪽이라 +가 오른쪽
     return l && !r ? [0, 1] : r && !l ? [1, 0] : [0, 0]; };
-  const E = [], add = (u, v, c, w, h) => { if (u !== v) E.push([u, v, Math.hypot(X[u] - X[v], Z[u] - Z[v]), c, w, h]); };
+  // One extra edge per cut. Keep the build's temporary edges in numeric
+  // columns instead of allocating two arrays per road segment.
+  let capacity = n0, count = 0;
+  for (const cuts of cut.values()) capacity += cuts.length;
+  const fromNode = new Uint32Array(capacity), toNode = new Uint32Array(capacity);
+  const length = new Float64Array(capacity), width = new Float64Array(capacity);
+  const roadClass = new Uint8Array(capacity), wrongWay = new Uint8Array(capacity);
+  function add(u, v, c, w, h) {
+    if (u === v) return;
+    const i = count++;
+    fromNode[i] = u;
+    toNode[i] = v;
+    length[i] = Math.hypot(X[u] - X[v], Z[u] - Z[v]);
+    width[i] = h;
+    roadClass[i] = c;
+    wrongWay[i] = w[0] | (w[1] << 1);
+  }
   for (let k = 0; k < n0; k++) { const [u, v, c, h] = S[k], w = wrong(k), C = cut.get(k); if (!C) { add(u, v, c, w, h); continue; } let p = u; for (const [, q] of C.sort((a, b) => a[0] - b[0])) { add(p, q, c, w, h); p = q; } add(p, v, c, w, h); }
+  S.length = 0; grid.clear(); cut.clear();
   // 갈림길 사이를 한 줄로 줄인다
-  const A = Array.from({ length: X.length }, () => []); E.forEach(([u, v], k) => { A[u].push(k); A[v].push(k); });
-  const cost = (e, back) => e[2] / (KMH[e[3]] / 3.6) * (e[4][back ? 1 : 0] ? 25 : 1);
-  const keep = u => A[u].length !== 2 || E[A[u][0]][3] !== E[A[u][1]][3];
-  const chains = [], out = new Map(), used = new Uint8Array(E.length);
-  const walk = (u, k) => { const P = [u], used0 = k; let L = 0, f = 0, b = 0, c = E[k][3], cur = u; for (;;) { const e = E[k]; used[k] = 1; const fwd = e[0] === cur, v = fwd ? e[1] : e[0]; L += e[2]; f += cost(e, !fwd); b += cost(e, fwd); P.push(v); cur = v; if (keep(v) || v === u) break; const n = A[v][0] === k ? A[v][1] : A[v][0]; if (used[n]) break; k = n; }
-    const i = chains.length; chains.push({ P, L, f, b, c, u, v: cur, h: E[used0][5] }); for (const [a, q] of [[u, [cur, f, i, 0]], [cur, [u, b, i, 1]]]) out.has(a) ? out.get(a).push(q) : out.set(a, [q]); };
-  for (let u = 0; u < A.length; u++) if (keep(u)) for (const k of A[u]) if (!used[k]) walk(u, k);
+  // Preserve insertion order at every junction without allocating a JS array per node.
+  const starts = new Uint32Array(X.length + 1);
+  for (let i = 0; i < count; i++) { starts[fromNode[i] + 1]++; starts[toNode[i] + 1]++; }
+  for (let i = 1; i < starts.length; i++) starts[i] += starts[i - 1];
+  const edges = new Uint32Array(starts[X.length]);
+  {
+    const next = starts.slice();
+    for (let i = 0; i < count; i++) {
+      const u = fromNode[i], v = toNode[i];
+      edges[next[u]++] = i;
+      edges[next[v]++] = i;
+    }
+  }
+  const cost = (k, back) => length[k] / (KMH[roadClass[k]] / 3.6) * (wrongWay[k] & (back ? 2 : 1) ? 25 : 1);
+  const keep = u => starts[u + 1] - starts[u] !== 2 || roadClass[edges[starts[u]]] !== roadClass[edges[starts[u] + 1]];
+  const chains = [], out = new Map(), used = new Uint8Array(count);
+  const walk = (u, k) => {
+    const P = [u], h = width[k], c = roadClass[k];
+    let L = 0, f = 0, b = 0, cur = u;
+    for (;;) {
+      used[k] = 1;
+      const fwd = fromNode[k] === cur, v = fwd ? toNode[k] : fromNode[k];
+      L += length[k];
+      f += cost(k, !fwd);
+      b += cost(k, fwd);
+      P.push(v);
+      cur = v;
+      if (keep(v) || v === u) break;
+      const n = edges[starts[v]] === k ? edges[starts[v] + 1] : edges[starts[v]];
+      if (used[n]) break;
+      k = n;
+    }
+    const i = chains.length;
+    chains.push({ P, L, f, b, c, u, v: cur, h });
+    for (const [a, q] of [[u, [cur, f, i, 0]], [cur, [u, b, i, 1]]]) {
+      if (out.has(a)) out.get(a).push(q);
+      else out.set(a, [q]);
+    }
+  };
+  for (let u = 0; u < X.length; u++) if (keep(u)) {
+    for (let i = starts[u]; i < starts[u + 1]; i++) if (!used[edges[i]]) walk(u, edges[i]);
+  }
+
   // 이웃 표를 작은 번호로
   const num = new Map([...out.keys()].map((u, i) => [u, i])), nodes = [...out.keys()], N = nodes.length, off = new Int32Array(N + 1), to = [], w = [], ch = [], bk = [];
-  nodes.forEach((u, i) => { off[i] = to.length; for (const [v, c, k, b] of out.get(u)) { to.push(num.get(v)); w.push(c); ch.push(k); bk.push(b); } }); off[N] = to.length;
+  nodes.forEach((u, i) => { off[i] = to.length; for (const [v, c, k, b] of out.get(u)) { to.push(num.get(v)); w.push(c); ch.push(k); bk.push(b); } }); off[N] = to.length; out.clear();
   const cg = new Map(); chains.forEach((c, i) => { for (let j = 1; j < c.P.length; j++) { const u = c.P[j - 1], v = c.P[j]; for (let a = Math.floor(Math.min(X[u], X[v]) / 200); a <= Math.floor(Math.max(X[u], X[v]) / 200); a++) for (let b = Math.floor(Math.min(Z[u], Z[v]) / 200); b <= Math.floor(Math.max(Z[u], Z[v]) / 200); b++) { const q = a + ',' + b; cg.has(q) ? cg.get(q).push([i, j]) : cg.set(q, [[i, j]]); } } });
   // 큰 덩어리(이어진 길)만 정류장에 쓴다
   const comp = new Int32Array(N).fill(-1); let big = 0, top = 0; for (let s = 0; s < N; s++) if (comp[s] < 0) { const Q = [s]; comp[s] = s; for (const u of Q) for (let k = off[u]; k < off[u + 1]; k++) if (comp[to[k]] < 0) { comp[to[k]] = s; Q.push(to[k]); } if (Q.length > top) { top = Q.length; big = s; } }

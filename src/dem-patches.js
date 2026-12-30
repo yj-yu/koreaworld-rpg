@@ -34,13 +34,13 @@ export function decodeDemPatches(buf) {
   }
   return o === buf.byteLength ? out : [];
 }
-// [height m, weight 0..1] at world x, z (weight falls to 0 over PATCH_FEATHER m at the patch edge), or null outside every patch
-export function patchHeight(ps, x, z) {
+// [height m, weight 0..1] at world x, z (weight falls to 0 over the outer feather in metres), or null outside every patch
+export function patchHeight(ps, x, z, feather = PATCH_FEATHER) {
   for (const p of ps || []) {
     if (x < p.x0 || z < p.z0 || x > p.x1 || z > p.z1) continue;
     const fi = (x - p.x0) / p.cell, fj = (z - p.z0) / p.cell, i = Math.min(p.n - 2, Math.floor(fi)), j = Math.min(p.n - 2, Math.floor(fj)), u = fi - i, v = fj - j, H = p.h, n = p.n, q = j * n + i;
     const h = ((H[q] * (1 - u) + H[q + 1] * u) * (1 - v) + (H[q + n] * (1 - u) + H[q + n + 1] * u) * v) * 0.1;
-    return [h, Math.max(0, Math.min(1, Math.min(x - p.x0, p.x1 - x, z - p.z0, p.z1 - z) / PATCH_FEATHER))];
+    return [h, Math.max(0, Math.min(1, Math.min(x - p.x0, p.x1 - x, z - p.z0, p.z1 - z) / feather))];
   }
   return null;
 }

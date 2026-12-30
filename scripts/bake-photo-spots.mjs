@@ -5,6 +5,7 @@
 // 사용: node scripts/bake-photo-spots.mjs [--check]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { osmStops } from './lib/osm-stops.mjs';
+import { scenicSource } from './journey/scenic-sources.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = p => readFileSync(new URL(p, root), 'utf8');
@@ -53,7 +54,7 @@ const body = `// 자동 생성: node scripts/bake-photo-spots.mjs (손으로 고
 // 근거: data/bus/official/osm-stops.tsv.gz 정류장 이름(OSM via Overture, ODbL). 위치는 근거 정류장 중앙값(추정, 전망 지점과 몇백 m 다를 수 있음).
 // spots: [이름, 종류(v 전망대, h 언덕 위 공원, c 바닷가 공원), 위도, 경도, 근거 정류장 수] (근거 메모는 scripts/bake-photo-spots.mjs PICKS)
 export const PHOTO_DATA = ${JSON.stringify({ version: 1, estimated: true, cities })};
-`;
+` + scenicSource(CITY_DATA.cities, cities, toXZ);
 if (process.argv.includes('--check')) {
   let cur = ''; try { cur = readFileSync(OUT, 'utf8'); } catch {}
   if (cur !== body) { console.error('photo-data.js 가 굽기 결과와 다름: node scripts/bake-photo-spots.mjs'); process.exit(1); }

@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { restoreSurvey } from './lib/municipal-crossings/packs.mjs';
 import { fileURLToPath } from 'node:url';
 import { createKoreaTiles } from './lib/korea-tiles.mjs';
 import { fitRegionalCrossings, encodeCrossingMacros } from './lib/korea-crossings.mjs';
@@ -23,6 +24,7 @@ const fit = fitRegionalCrossings(rows, {
   excluded: (tx, tz) => seoul.has(`${tx},${tz}`),
 });
 const files = encodeCrossingMacros(fit.rows);
+restoreSurvey(files);
 const outDir = path.join(ROOT, 'public/korea'); fs.mkdirSync(outDir, { recursive: true });
 for (const name of fs.readdirSync(outDir).filter(f => /^xw_-?\d+_-?\d+\.bin$/.test(f))) if (!files.has(name)) fs.unlinkSync(path.join(outDir, name));
 for (const [name, bytes] of files) {

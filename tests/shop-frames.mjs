@@ -80,6 +80,13 @@ for (let bay = 0; bay < 400; bay++) for (const state of [0, 1, 2]) for (const li
 const box = { uniforms: {}, vertexShader: '#include <color_vertex>', fragmentShader: '#include <color_fragment>\n#include <emissivemap_fragment>' };
 boardFace(box, { value: 0 });
 assert.ok(box.vertexShader.includes('vBdCode=') && box.fragmentShader.includes('totalEmissiveRadiance+=bdGlow') && box.uniforms.uBdNight);
+// Rebuilding the shop material must preserve the ray-hit shading and its night falloff.
+const source = readFileSync(new URL('../scripts/patches/shop-rooms.mjs', import.meta.url), 'utf8');
+const stairRoom = text => text.match(/float d=min\(min\(dWall,dTop\)[\s\S]*?shLamp=\.1;/)?.[0].replace(/^ +/gm, '');
+const room = stairRoom(glsl);
+assert.ok(room && room.includes('rail=rise-') && room.includes('pool,uNight'), 'rail follows the steps and light stays local');
+for (const copy of [source, shader]) assert.equal(stairRoom(copy), room, 'generated stair bay matches the edited source');
+
 // Stair bays: the boxes stay on the solid wall around the painted doorway and never in it.
 for (const t of ['hR>=.80&&tall>4.1', 'step(t45Sample(shCl.x,shCl.y,97),.45)', 'wellW=mix(1.3,.95,leaf),wellH=mix(2.42,2.12,leaf),wallTo=bayW<3.8?bayW+1.:2.4', 'gd-.325-wellW-.41,by=y-1.67']) assert.ok(glsl.includes(t), 'shop shader changed: ' + t);
 assert.ok(readFileSync(new URL('../src/signs.js', import.meta.url), 'utf8').includes('roomKind(cat, name) || 15'), 'a real shop of unknown trade must reach the shader');

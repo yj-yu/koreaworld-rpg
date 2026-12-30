@@ -65,19 +65,46 @@ export function railReserve(surfaceAt) {
         copy??=a.slice();
         continue;
       }
-      if(copy) copy.set(a.subarray(i,i+16),offset);
+      if(copy) copy.copyWithin(offset,i,i+16);
       offset+=16;
     }
     return copy?copy.subarray(0,offset):a;
   }
-  function refresh(pools) {
-    for(const pool of pools.values()) for(const h of pool.hs) {
-      const a=trim(h.a);
-      if(a===h.a) continue;
-      h.a=a;
-      h.cells=null;
-      pool.d=1;
+  // Street placement stores stems before the species marker shifts x.
+  // Test the same float coordinates as the live instance matrices.
+  function trimStreet(list, xOf) {
+    let copy;
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      if (tree(Math.fround(xOf(t)), Math.fround(t.z), Math.fround(t.y), Math.fround(t.h))) {
+        copy ??= list.slice(0, i);
+      } else if (copy) copy.push(t);
     }
+    return copy || list;
   }
-  return {metro,addMetro,add,blocked,tree,trim,refresh,get version(){return indexed.size;}};
+  function refresh(pools, tiles, streets, xOf, jobs) {
+    // Crowns, trunks and distant stands can share one array. Compact it
+    // once and retire the indices stored on their shared level of detail.
+    const checked = new Map();
+    function update(h, pool) {
+      let a = checked.get(h.a);
+      if (!a) { a = trim(h.a); checked.set(h.a, a); }
+      if (a === h.a) return;
+      h.a = a;
+      (h.lod || h).cells = null;
+      pool.d = 1;
+    }
+    for (const pool of pools.values()) for (const h of pool.hs) update(h, pool);
+    // Trees can wait for a commit as well as for their final upload.
+    // Neither kind belongs to a draw pool when a new track arrives.
+    function waiting(group) {
+      for (const h of group.userData.shell || []) if (h.p) update(h, h.p);
+    }
+    if (tiles) for (const tile of tiles.values()) if (tile.waiting) waiting(tile.group);
+    if (jobs) for (const job of jobs) if (!job.t && job.ready) waiting(job.ready.value);
+    // A signal update or crossing the near ring rebuilds these from the
+    // original list. Remove the same stems there when the railway changes.
+    if (streets) for (const v of streets.values()) v.list = trimStreet(v.list, xOf);
+  }
+  return {metro,addMetro,add,blocked,tree,trim,trimStreet,refresh,get version(){return indexed.size;}};
 }

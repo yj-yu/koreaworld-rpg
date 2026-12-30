@@ -1,6 +1,9 @@
 // The kinds of animals and how they move, in metres and seconds. A breed is a shape of beasts.js or small.js at some size.
 // ESTIMATED: speeds, steps and how near a person may come; walks of grazing cattle and sheep are slow, a step or two every half minute.
 import { BEASTS, far, near } from './beasts.js';
+import { SAFARI_BEASTS, SAFARI_BREEDS, SAFARI_MOVES } from './safari/species.js';
+import { OSTRICH, ZOO_BEASTS, ZOO_BREEDS, ZOO_MOVES } from '../../gardens/zoo/breeds.js';
+import { farOstrich, ostrich } from '../../gardens/zoo/beasts.js';
 import { boards, cat, coop, farCat, farCoop, farFowl, feed, hen, pipes, rooster } from './small.js';
 
 /**
@@ -8,13 +11,14 @@ import { boards, cat, coop, farCat, farCoop, farFowl, feed, hen, pipes, rooster 
  * stride: metres of a full round of steps, speed: m/s, cycle: seconds from one walk to the next
  * notice: metres at which it looks at a person, flee: [metres, how far it steps aside], wag: 0 a slow tail, 1 a dog's
  * rise: gets up when somebody comes, peck: picks at the ground instead of grazing, pitch: how far the body leans when the head goes down
- * bend: turn of the head for each radian of the neck; below 0 it stretches out
+ * bend: turn of the head for each radian of the neck; below 0 it stretches out, bow: radians that the neck goes down at most
  */
 const KIND = {
   joints: {}, hip: 1, drop: 0, stride: 1, speed: .5, cycle: 26, notice: 0, flee: [0, 0], wag: 0, rise: 0, peck: 0, pitch: 0, bend: -.4,
 };
+const SHAPES = { ...BEASTS, ...SAFARI_BEASTS, ...ZOO_BEASTS };
 const beast = (name, more) => {
-  const b = BEASTS[name];
+  const b = SHAPES[name];
   const [tail] = b.trunk;
   return {
     ...KIND, near: () => near(b), far: () => far(b), hip: b.hind.top,
@@ -37,6 +41,9 @@ export const KINDS = {
   boards: { ...KIND, near: boards, far: boards },
   feed: { ...KIND, near: feed, far: feed },
   coop: { ...KIND, near: coop, far: farCoop },
+  ostrich: { ...KIND, ...OSTRICH, near: ostrich, far: farOstrich },
+  ...Object.fromEntries(Object.entries({ ...SAFARI_MOVES, ...ZOO_MOVES }).map(([name, more]) => [name, beast(name, more)])),
+  runner: beast('dog', { drop: .23, stride: 1.15, speed: 2.4, cycle: 9, notice: 6, wag: 1, rise: 1, bend: .3 }), // a dog off its leash
 };
 export const KIND_NAMES = Object.keys(KINDS);
 export const kindIndex = name => KIND_NAMES.indexOf(name);
@@ -61,7 +68,11 @@ export const BREEDS = {
   rooster: { kind: 'rooster', size: [.96, 1.04], reach: .3, roam: .6 },
   dog: { kind: 'dog', size: [.94, 1.06], reach: .55, roam: 0 },
   cat: { kind: 'cat', size: [.95, 1.08], reach: .2, roam: 0 },
+  ...SAFARI_BREEDS,
+  ...ZOO_BREEDS,
+  parkDog: { kind: 'runner', size: [.88, 1.08], reach: .55, roam: 2.4 },
+  lapDog: { kind: 'runner', size: [.5, .6], reach: .3, roam: 1.7 },
 };
 
 /** Shoulder or back height of a breed at size 1, for tests and spacing */
-export const tallOf = kind => (BEASTS[kind] ? Math.max(...BEASTS[kind].trunk.map(r => r[2])) : 0);
+export const tallOf = kind => (SHAPES[kind] ? Math.max(...SHAPES[kind].trunk.map(r => r[2])) : 0);

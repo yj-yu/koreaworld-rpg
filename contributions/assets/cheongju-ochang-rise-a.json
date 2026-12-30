@@ -1,7 +1,7 @@
 {
   "id": "cheongju-ochang-rise-a",
   "kind": "landmark",
-  "name": "Ochang Lake Park, Cheongju High-rise A (청주 오창호수공원 고층동 A)",
+  "name": "Residential tower 107 near Ochang Lake Park, Cheongju",
   "files": [
     "models/heroes/cheongju-ochang-rise-a.glb"
   ],
@@ -15,5 +15,5 @@
     127.4227095,
     36.7137645
   ],
-  "notes": "Original procedural model from scripts/gen-regional-highrises.mjs. KO-OP regional footprint and encoded height. Estimated facade, entrance, floors, lighting and crown. See audit/regional-landmarks/regional-highrises.md."
+  "notes": "Original model and night lighting from scripts/gen-regional-highrises.mjs. Plan based on OpenStreetMap contributors (ODbL). Estimated entrance, facade, roof details and lights. Survey and height sources in audit/regional-landmarks/ilsan-ochang.md."
 }

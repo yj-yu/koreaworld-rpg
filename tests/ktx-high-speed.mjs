@@ -10,7 +10,9 @@ import * as THREE from 'three';
 
 const ROOT = process.cwd(), PUB = path.join(ROOT, 'public') + '/';
 globalThis.window = globalThis;
-globalThis.document = { baseURI: new URL('../public/', import.meta.url).href };
+// Asan has platforms now, so its departure board draws on a canvas
+const ink = new Proxy({}, { get: () => () => {}, set: () => true });
+globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, createElement: () => ({ getContext: () => ink }) };
 globalThis.fetch = async url => {
   const s = String(url).replace(document.baseURI, '').replace(/^\.?\//, ''), fp = path.join(PUB, s);
   if (!s.includes('://') && fs.existsSync(fp)) { const b = fs.readFileSync(fp); return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }
@@ -35,7 +37,7 @@ assert.equal(hsWx(null), HS_V); assert.equal(Math.round(hsWx({ mode: 'snow', sno
 assert.equal(Math.round(hsWx({ mode: 'clear', liveOn: true, liveData: { windSpeedMs: 16 } }) * 3.6), 170); assert.equal(hsWx({ mode: 'rain', liveOn: true, liveData: { windSpeedMs: 5 } }), HS_V);
 console.log('[PASS] 1. curve radius along a run; KTX slows to 230 in snow, 170 in deep snow or a gale');
 // Delays use the date as well as the timetable weekday. A wall-clock date
-// can leave only stopping services inside a ten-minute sample. Replay a
+// can leave only stopping services inside a short sample. Replay a
 // Wednesday with a stop at Cheonan-Asan and a through train (320).
 const realNow = Date.now;
 const wednesday = Date.parse('2026-12-23T12:03:00+09:00');
@@ -53,10 +55,24 @@ const hs = rw => rw.trains.runs.filter(r => r.hs).length;
 console.log(`[info] high-speed runs: Cheonan-Asan ${hs(A)} of ${A.trains.runs.length}, Cheonan (Gyeongbu line) ${hs(B)}, Donghae ${hs(C)}`);
 assert.ok(hs(A) >= 2 && hs(C) === 0, 'the high-speed line found, not the Yeongdong line');
 console.log('[PASS] 2. high-speed line runs');
+// Half an hour: trains that call at Cheonan-Asan brake for its platforms, so the full speed shows on one that runs through
 const TR = A.trains; TR.reset(); let vmax = 0, through = 0, stopping = 0, onHs = { ktx: 0, other: 0 };
-for (let f = 0; f < 6000; f++) {
+// Keep the original ten-minute frequency limit throughout the longer speed sample.
+// reset() clears the active trains but the spawn counters also include loading.
+const counted = () => {
+  const { ktx, mugunghwa, freight } = TR.stats.spawned;
+  return ktx + mugunghwa + freight;
+};
+const ticksPerWindow = 6000, history = new Uint32Array(ticksPerWindow);
+history.fill(counted());
+let peak = 0;
+for (let f = 0; f < 3 * ticksPerWindow; f++) {
   TR.tick(0.1);
-  for (const t of TR.trains) if (t.r.hs) {
+  const slot = f % ticksPerWindow, total = counted();
+  peak = Math.max(peak, total - history[slot]);
+  history[slot] = total;
+  for (const t of TR.trains) {
+    if (!t.r.hs) continue;
     onHs[t.kind === 'ktx' ? 'ktx' : 'other']++;
     vmax = Math.max(vmax, t.v);
     if (t.plan.length) stopping++;
@@ -64,11 +80,11 @@ for (let f = 0; f < 6000; f++) {
   }
 }
 Date.now = realNow;
-console.log(`[info] Cheonan-Asan 10 min: on the high-speed line ${onHs.ktx} KTX samples, ${onHs.other} other, top speed ${(vmax * 3.6).toFixed(0)} km/h`);
-assert.ok(onHs.ktx > 0 && onHs.other === 0 && vmax * 3.6 > 250 && vmax <= HS_V + 1e-6, 'only KTX on the high-speed line, up to 300 km/h');
 assert.ok(stopping > 0 && through * 3.6 > 250, 'observe a stop and a fast non-stop service on the same line');
-const sp = TR.stats.spawned; console.log(`[info] trains in 10 min near Cheonan-Asan: ${JSON.stringify(sp)} (was a train every 15 to 45 s)`);
-assert.ok(sp.ktx + sp.mugunghwa + sp.freight <= 20, 'a realistic number of trains');
+console.log(`[info] Cheonan-Asan 30 min: on the high-speed line ${onHs.ktx} KTX samples, ${onHs.other} other, top speed ${(vmax * 3.6).toFixed(0)} km/h`);
+assert.ok(onHs.ktx > 0 && onHs.other === 0 && vmax * 3.6 > 250 && vmax <= HS_V + 1e-6, 'only KTX on the high-speed line, up to 300 km/h');
+console.log(`[info] Cheonan-Asan peak trains in any 10 min: ${peak}`);
+assert.ok(peak <= 20, 'at most 20 trains in any ten minutes near Cheonan-Asan');
 console.log('[PASS] 3. KTX at 300 km/h on the high-speed line');
 // 4) 기존선 곡선 제한: 천안 경부선(반경 466 m)에서 열차 머리가 그 자리 제한(4.69 sqrt(R) km/h)을 넘지 않음
 //    시계를 빼서 추정 간격의 열차로 본다. 시각표가 제때 도착하면 실제 열차만 드물게 와서 10분 안에 급곡선을 지나는 열차가 없을 수 있다.

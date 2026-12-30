@@ -25,11 +25,14 @@ import { encodeFrame } from './protocol.mjs';
 export async function checkFixtures() {
   const meta=JSON.parse(readFileSync(new URL('../../../public/data/traffic-meta.json',import.meta.url)));
   const g=buildShelterGeometry(meta);
+  // The route map is a separate printed panel on both shelter models.
+  const routeMap=9;
   const {aKind,position,normal}=g.attributes;
   const original=Array.from({length:1+Math.max(...aKind.array)},()=>[]);
   for(let i=0;i<position.count;i++) {
     const kind=aKind.getX(i);
     const rim=kind===6 && Math.abs(normal.getZ(i))<.1;
+    assert.ok(original[kind],'Unexpected shelter surface '+kind);
     original[rim?0:kind].push(position.getX(i),position.getY(i),position.getZ(i));
   }
   const lenses=lampParts(meta,true).filter(p=>p[8]===2);
@@ -69,6 +72,13 @@ export async function checkFixtures() {
         const emitted=prim.getAttribute('POSITION').getArray();
         if (tier==='base' || i>0) assert.equal(emitted.length,original[i].length);
         else assert.ok(emitted.length>original[i].length);
+        if (i===routeMap) {
+          assert.ok(original[i].length>0);
+          assert.equal(node.getName(),'canopy-routemap');
+          const map=mat.getBaseColorTexture();
+          assert.ok(map && map===mat.getEmissiveTexture());
+          assert.equal(prim.getAttribute('TEXCOORD_0').getCount(),emitted.length/3);
+        }
         if (i===6) {
           const normals=prim.getAttribute('NORMAL');
           for(let j=0;j<normals.getCount();j++) assert.ok(Math.abs(normals.getElement(j,[])[2])>.999);

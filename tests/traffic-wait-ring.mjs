@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { bodiesTouch } from '../public/traffic-ext/autopilot.js';
 import { crossSpans, sideLine } from '../public/traffic-ext/junctions.js';
 import { sampleEdgeAt } from '../src/traffic/road-graph.js';
-import { joinTurn, ringSqueeze, waitRing } from '../src/traffic/index.js';
+import { joinTurn, ringSqueeze, turnCrawlSpeed, waitRing } from '../src/traffic/index.js';
 
 const car = (v = 0) => ({ active: true, motion: [0, v], _who: 0, _wr: null, blockT: 5, goT: -9, goQ: undefined });
 const go = (a, o, now) => { const r = waitRing(a, o, now); if (r) { a.goQ = o; a.goT = now; } return r; }; // aheadLimit takes the turn when nothing else holds the car
@@ -76,5 +76,27 @@ Object.assign(c[0], { blockT: 0, goT: 100, goQ: c[1], goS: .6 }); assert.equal(r
   assert.ok(!over(-1.5, 3, 1, 0), 'behind us');
   assert.ok(!over(-3.6, -3, 1, 0), 'past our corner');
   assert.ok(!over(2.2, -1, 0, -1), 'next lane');
+}
+// Gwanghwamun after Gangnam, Sinchon and Jongno. The long sedan is turning
+// west while the autopilot is stopped at the entrance to the same bend.
+{
+  const sedan = { len: 5.035, wid: 1.88, cv: { 7: 1 } };
+  const car = { length: 4.71, width: 1.825 };
+  const ap = { on: true, lsR: sedan, lsT: 15.3, why: [2.072, 0, 2.2, { ref: sedan }] };
+  const crawl = (state = ap, speed = 0, vehicle = car, dot = -.895) => turnCrawlSpeed(sedan, state, speed, vehicle, -4.111, 5.703, dot);
+  assert.equal(crawl(), .25);
+  for (const change of [{ on: false }, { rv: {} }, { kt: {} }, { lsT: 4 }, { lsR: {} },
+    { why: [0, 0, .6] }, { why: [1, 0, 2.2, { ref: {} }] }]) assert.equal(crawl({ ...ap, ...change }), 0);
+  assert.equal(crawl(ap, 0, car, .95), 0, 'following in the same lane');
+  assert.equal(crawl(ap, 0, car, -.5), 0, 'crossing traffic');
+  assert.equal(crawl(ap, .2), 0);
+  assert.equal(crawl(ap, -.2), 0);
+  assert.equal(crawl(ap, 0, { length: 11, width: 2.5 }), 0, 'bus occupies the gap');
+  assert.equal(crawl(ap, 0, null), 0);
+  const limit = .45 + (Math.hypot(sedan.len, sedan.wid) + Math.hypot(car.length, car.width)) / 2;
+  assert.equal(turnCrawlSpeed(sedan, ap, 0, car, limit - .01, 0, -.9), 0);
+  assert.ok(Math.abs(turnCrawlSpeed(sedan, ap, 0, car, 0, limit + .08, -.9) - .08) < 1e-8);
+  sedan.cv = null;
+  assert.equal(crawl(), 0, 'a straight queue keeps its standstill gap');
 }
 console.log('traffic-wait-ring ok');

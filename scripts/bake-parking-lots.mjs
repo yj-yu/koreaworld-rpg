@@ -61,6 +61,8 @@ for (const lot of raw) {
   const hx = MX * sx / 2, hz = MZ * sz / 2;
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
     const ox = (i - (nx - 1) / 2) * MX * sx, oz = (j - (nz - 1) / 2) * MZ * sz, mx = cx + ex[0] * ox + ez[0] * oz, mz = cz + ex[1] * ox + ez[1] * oz;
+    // Yeouido P2 has terrain-following bays in hanriver/yeouido.js.
+    if (Math.hypot(mx+4122.7,mz-4189.7)<1) continue;
     const at = (u, v) => [mx + ex[0] * u + ez[0] * v, mz + ex[1] * u + ez[1] * v];
     const pts = [[0, 0], [hx, hz], [hx, -hz], [-hx, hz], [-hx, -hz], [hx, 0], [-hx, 0], [0, hz], [0, -hz]].map(([u, v]) => at(u * .97, v * .97));
     if (!pts.every(([x, z]) => pip(x, z, p))) { rejBlk++; continue; }

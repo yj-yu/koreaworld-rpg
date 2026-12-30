@@ -450,7 +450,7 @@ export function createScenery({T,scene,collider,sites:[origin],terrain}){
     if(globalThis.__koopWork)return globalThis.__koopWork.run(job);
     while(!job.next().done){ /* synchronous source viewer */ }
   });
-  return {ready,watch,dispose(){
+  return {ready,watch,get ripe(){return !!mesh&&stage==='ripe';},dispose(){
     if(stopped)return;
     stopped=true;
     if(!mesh){job?.return();return;}

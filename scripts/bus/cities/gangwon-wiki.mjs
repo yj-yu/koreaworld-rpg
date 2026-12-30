@@ -18,12 +18,35 @@ export const PAGES = {
 export const plain = s => s.replace(/<ref[^>]*\/>|<ref[\s\S]*?<\/ref>|<!--[\s\S]*?-->/g, '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/\{\{[^{}]*\}\}/g, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\[https?:\S+\s*([^\]]*)\]/g, '$1').replace(/'{2,}/g, '').replace(/&nbsp;/g, ' ').trim();
 
 /** 위키 표 하나 → 병합된 칸을 풀어 놓은 줄들 */
+// Only accept a complete breakdown for one group of route numbers.
+// Notes about holidays, directions and individual departures are not totals.
+export function routeRuns(ids, total, note) {
+  if (ids.length < 2 || !note || new Set(ids).size !== ids.length) return;
+  const counts = new Map();
+  let sum = 0;
+  for (const term of note.split('+')) {
+    const match = /^\s*(\d+(?:-\d+)?번(?:\s*,\s*\d+(?:-\d+)?번)*)\s*(각)?\s*(\d+)회\s*$/.exec(term);
+    if (!match) return;
+    const numbers = match[1].split(',').map(x => x.trim().slice(0, -1));
+    if (numbers.length > 1 && !match[2]) return;
+    const runs = Number(match[3]);
+    if (!Number.isSafeInteger(runs) || !runs) return;
+    for (const no of numbers) {
+      if (!ids.includes(no) || counts.has(no)) return;
+      counts.set(no, runs);
+      sum += runs;
+    }
+  }
+  if (sum === total && counts.size === ids.length) return counts;
+}
+
 export function grid(text) {
   const rows = [], span = []; let row = null;
   const cell = (raw, head) => {
     const m = /^((?:\s*[\w-]+\s*=\s*(?:"[^"]*"|[^\s|"]+))+\s*|\s*)\|(?!\|)/.exec(raw), at = m ? m[1] : '', v = plain(m ? raw.slice(m[0].length) : raw), n = k => +(new RegExp(k + '\\s*=\\s*"?(\\d+)').exec(at)?.[1] || 1);
+    const note = /^\s*\d+\s*회\s*<ref>([^<>]+)<\/ref>\s*$/.exec(raw)?.[1];
     let c = 0; while (row[c] !== undefined) c++;
-    for (let i = 0; i < n('colspan'); i++) { row[c + i] = { v, head, id: raw + rows.length + ':' + c }; if (n('rowspan') > 1) span[c + i] = { cell: row[c + i], left: n('rowspan') - 1 }; }
+    for (let i = 0; i < n('colspan'); i++) { row[c + i] = { v, head, note, id: raw + rows.length + ':' + c }; if (n('rowspan') > 1) span[c + i] = { cell: row[c + i], left: n('rowspan') - 1 }; }
   };
   const next = () => { row = []; rows.push(row); for (const [i, s] of span.entries()) if (s?.left > 0) { row[i] = s.cell; s.left--; } };
   let buf = null, head = false; const flush = () => { if (buf !== null) { if (!row) next(); for (const c of buf.split(head ? /\|\||!!/ : /\|\|/)) cell(c, head); } buf = null; };
@@ -60,7 +83,9 @@ export function wikiRoutes(slug) {
       const one = ar.includes('→') ? 1 : ar.includes('←') ? -1 : 0;
       // "각 2회"로 여러 번호를 한 줄에 적은 표
       const ids = names.filter(s => /^[\d-]+(?:-\d+)?$/.test(s)), label = names.filter(s => !ids.includes(s) && !/^(좌석|일반|순환)$/.test(s)).join(' ');
-      const share = /각/.test(rt) ? 1 : Math.max(1, ids.length) * g.filter(q => q !== r && q[ir] && q[ir] === r[ir] && q[nos.at(-1)] !== r[nos.at(-1)]).length + Math.max(1, ids.length); for (const no of ids.length ? ids : [names.join(' ')]) out.push({ no, label, town: nos.length > 1 ? c(nos[0]).replace(/\s+/g, ' ') : '', title, from: a, to: b, sub: c(im + 2).split('\n')[1] || '', one, via: v, runs: n ? Math.max(1, Math.round(n[1] / share)) : 0 });
+      const exact = n && routeRuns(ids, Number(n[1]), r[ir]?.note);
+      const share = /각/.test(rt) ? 1 : Math.max(1, ids.length) * g.filter(q => q !== r && q[ir] && q[ir] === r[ir] && q[nos.at(-1)] !== r[nos.at(-1)]).length + Math.max(1, ids.length);
+      for (const no of ids.length ? ids : [names.join(' ')]) out.push({ no, label, town: nos.length > 1 ? c(nos[0]).replace(/\s+/g, ' ') : '', title, from: a, to: b, sub: c(im + 2).split('\n')[1] || '', one, via: v, runs: exact?.get(no) ?? (n ? Math.max(1, Math.round(n[1] / share)) : 0) });
     }
   }
   // 갈 때와 올 때의 기점이 달라 두 줄로 적은 노선은 하나로

@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { once } from 'node:events';
+import { Worker } from 'node:worker_threads';
+import { createHash } from 'node:crypto';
 import { parseSync } from 'vite';
 import { publicScriptsIn } from './helpers/public-scripts.mjs';
 import { publicVersions, versionHtml } from '../scripts/vite-public-modules.mjs';
@@ -45,6 +48,17 @@ for (const file of publicScriptsIn('dist').map(f => f.replaceAll('\\', '/'))) {
 }
 assert.ok(modules > 600 && named > 20);
 assert.ok(sent >= 2, 'rock domes and hero signs use the helper worker');
+
+// The chunk worker fetches this entry when a road touches the surveyed
+// bank. A static import through the renderer once gave it the entire
+// browser streamer. Tile 6,14 then failed on document and never settled.
+const chunks = fs.readdirSync('dist/assets');
+const worker = chunks.find(f => /^chunk-worker-[\w-]+\.js$/.test(f));
+const survey = chunks.find(f => /^survey-surface-[\w-]+\.js$/.test(f));
+assert.ok(worker && survey && fs.readFileSync('dist/assets/' + worker, 'utf8').includes(survey));
+const [code] = await once(new Worker('./dist/assets/' + survey), 'exit');
+assert.equal(code, 0, 'load the packed survey without a page');
+
 for (const f of fs.readdirSync('dist/assets').filter(f => f.endsWith('.js')))
   for (const [ref] of fs.readFileSync('dist/assets/' + f, 'utf8').matchAll(/structs\/road-structs\.js[?\w-]*/g)) assert.equal(ref, keyed.get('structs/road-structs.js'));
 
@@ -59,11 +73,33 @@ const links = [...html.matchAll(/rel="preload"[^>]*href="(\.\/[^"]+\?[^"]+)"/g)]
 assert.ok(links.length >= 10);
 for (const link of links) { const { pathname, search } = new URL(link); assert.equal(search.slice(-6), keyOf(fs.readFileSync('dist' + pathname.replace('/koreaworld-rpg', ''))), link); }
 for (const link of links) assert.equal(get(link.replace(/[?&][\w-]{6}$/, '')), link);
+// Check the built lookup, including negative coordinates and gaps in
+// coastal columns. Each file still gets its own six-character version.
+for (const directory of ['heritage-kr', 'civic-kr', 'road-signs', 'junction-names', 'building-names', 'atlas-poi']) {
+  const folder = 'data/' + directory + '/';
+  const names = fs.readdirSync('dist/' + folder).filter(f => /_-?\d+\.json$/.test(f));
+  assert.ok(names.length, folder);
+  for (const name of names) {
+    const file = folder + name;
+    assert.match(get(file), /\?[\w-]{6}$/, file);
+    assert.equal(get(get(file)), get(file));
+  }
+  const missing = folder + '0_99999.json';
+  assert.equal(get(missing), missing);
+}
+
 assert.match(get('data/traffic-meta.json'), /\/data\/traffic-meta\.json\?[\w-]{6}$/);
 assert.match(get('chunks/manifest.json'), /\/chunks\/manifest\.json\?[\w-]{6}$/);
 assert.equal(get(get('data/traffic-meta.json')), get('data/traffic-meta.json'), 'one key, never two');
 assert.equal(get('chunks/c_0_0.bin?AbC1'), 'chunks/c_0_0.bin?AbC1');
 assert.equal(get('index.html.id'), 'index.html.id');
+// Only the mutable trail catalog belongs to the boot key map.
+assert.match(get('data/trails/index.json'), /\/data\/trails\/index\.json\?[\w-]{6}$/);
+assert.doesNotMatch(wrap, /data\/trails\/[0-9a-f]{16}\.json/);
+assert.doesNotMatch(wrap, /data\/local-meals\/[0-9a-f]{16}\.json/);
+const pageKey = JSON.parse(fs.readFileSync('dist/data/trails/index.json')).routes[0].pages[0];
+const detailUrl = 'data/trails/' + pageKey + '.json?v=' + pageKey.slice(0, 10);
+assert.equal(get(detailUrl), detailUrl);
 assert.match(get(new Request(new URL('zones/snu-roads.glb', page))), /\/zones\/snu-roads\.glb\?[\w-]{6}$/, 'model loaders pass a Request');
 // Map tiles: the manifest gives each its key.
 const manifest = JSON.parse(fs.readFileSync('dist/chunks/manifest.json')), tile = tileKeys(manifest, unpackChunkIndex(manifest.chunksP));
@@ -98,7 +134,22 @@ try {
   put('page.js', "import './leaf.js'; export const w = new Worker(new URL('./worker.js', import.meta.url));");
   put('worker.js', "import { a } from './leaf.js'; a();");
   put('leaf.js', 'export const a = 1;'); put('other.js', 'export {};'); put('classic.js', 'var x;');
+  fs.mkdirSync(dir + '/data/trails', { recursive: true });
+  const body = '{"0":{}}', key = createHash('sha256').update(body).digest('hex').slice(0, 16);
+  const detail = 'data/trails/' + key + '.json';
+  put(detail, body);
+  fs.mkdirSync(dir + '/data/local-meals', { recursive: true });
+  const menu = 'data/local-meals/' + key + '.json';
+  put(menu, body);
+  put('data/trails/index.json', '{}');
+  put('data/trails/notes.json', '[]');
   const one = publicVersions(dir); put('leaf.js', 'export const a = 2;'); const two = publicVersions(dir);
+  assert.deepEqual(Object.keys(one.data).sort(), ['data/trails/index.json', 'data/trails/notes.json']);
+  put(menu, body + ' ');
+  assert.throws(() => publicVersions(dir), /Incorrect menu page digest/);
+  put(menu, body);
+  put(detail, body + ' ');
+  assert.throws(() => publicVersions(dir), /Incorrect trail page digest/);
   const changed = [...one.modules.keys()].filter(f => one.modules.get(f) !== two.modules.get(f)).sort();
   assert.deepEqual(changed, ['leaf.js', 'page.js', 'worker.js']);
   assert.match(versionHtml("<!doctype html><script>s.src = new URL('classic.js', b)</script>", one), /new URL\('classic\.js\?[\w-]{6}'/);

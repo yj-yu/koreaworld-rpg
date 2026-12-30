@@ -8,12 +8,14 @@ let base = [];
 
 const unpack = ({ flat, ends, flags }) => {
   let i = 0;
-  return Array.from(ends, (e, k) => {
-    const r = flat.subarray(i, e);
+  const roads = new Array(ends.length);
+  for (let k = 0; k < ends.length; k++) {
+    const e = ends[k], r = flat.subarray(i, e);
     if (flags?.[k]) r.flags = flags[k];
     i = e;
-    return r;
-  });
+    roads[k] = r;
+  }
+  return roads;
 };
 // The country's streets come in the packs the world itself is built from: 32 x 32 squares of 500 m (src/region-pack.js, SKRR).
 async function pack([X, Z, url]) {
@@ -21,18 +23,35 @@ async function pack([X, Z, url]) {
     const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
     if (!r.ok) return [];
     const dv = new DataView(await new Response(r.body.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()), roads = [];
-    if (dv.getUint32(0, true) !== 0x52524b53) return [];
+    // Match the SKRR bounds in src/region-pack.js before sizing any row.
+    const header = 4 + 1025 * 4;
+    if (dv.byteLength < header || dv.getUint32(0, true) !== 0x52524b53 ||
+        dv.getUint32(4, true) !== header || dv.getUint32(header - 4, true) !== dv.byteLength) return [];
     for (let slot = 0; slot < 1024; slot++) {
-      let o = dv.getUint32(4 + slot * 4, true);
-      if (o === dv.getUint32(8 + slot * 4, true)) continue;
+      const o = dv.getUint32(4 + slot * 4, true), end = dv.getUint32(8 + slot * 4, true);
+      if (o === end) continue;
+      if (o + 2 > end || end > dv.byteLength) return [];
       const x = X * TILE + slot % 32 * 500 + 250, z = Z * TILE + (slot >> 5) * 500 + 250;
-      for (let k = dv.getUint16(o, true), p = o + 2; k--;) {
-        const n = dv.getUint16(p + 4, true), road = [dv.getUint8(p), 8];
+      let p = o + 2;
+      for (let k = dv.getUint16(o, true); k--;) {
+        if (p + 6 > end) return [];
+        // Allocate the row once. Growing a short array per road leaves excess capacity
+        // on tens of thousands of rows. Keep full precision for snapping distant junctions.
+        const n = dv.getUint16(p + 4, true);
+        if (n < 2 || p + 6 + n * 4 > end) return [];
+        const road = new Array(2 + n * 2);
+        road[0] = dv.getUint8(p);
+        road[1] = 8;
         const flags = dv.getUint8(p + 1);
         if (flags) road.flags = flags;
-        for (p += 6; road.length < 2 + n * 2; p += 4) road.push(x + dv.getInt16(p, true) * .1, z + dv.getInt16(p + 2, true) * .1);
+        p += 6;
+        for (let i = 2; i < 2 + n * 2; i += 2, p += 4) {
+          road[i] = x + dv.getInt16(p, true) * .1;
+          road[i + 1] = z + dv.getInt16(p + 2, true) * .1;
+        }
         roads.push(road);
       }
+      if (p !== end) return [];
     }
     return roads;
   } catch { return []; }
@@ -83,7 +102,7 @@ self.onmessage = async ({ data }) => {
     const [packs, list] = await Promise.all([Promise.all(tiles.map(pack)), circles(data.rounds)]);
     const roads = unpack(local);
     if (options?.mode === 'walk' && [from,to].some(([x,z]) => Math.hypot(x+21088,z-18867) < 700)) sorae(roads);
-    const sets = [...base, { roads: packs.flat(), reach: 25, regional: true },
+    const sets = [...base, { roads: [].concat(...packs), reach: 25, regional: true },
       { roads, regional: true }];
     way = findWay(streetGraph(routeRounds(sets, list)), from, to, options);
   } catch (e) { console.warn('[route]', e.message); }

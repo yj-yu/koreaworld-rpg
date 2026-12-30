@@ -50,7 +50,20 @@ function world(opens) {
   return { g, H, st, uses, log, lx, n, run, start: async () => { lx.step(.1, ctx); button.onclick(); }, press: () => button.onclick() };
 }
 {
-  const w = world(true); await w.start(); await w.run(400);
+  // Four long, alternating activities (e.g. PC, TV, PC, TV) can fill
+  // 400 seconds by chance. Replay a fixed afternoon in this integration
+  // case only. The 4,000-draw distribution checks above stay independent.
+  const w = world(true);
+  const random = Math.random;
+  let seed = 42;
+  try {
+    Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    await w.start();
+    await w.run(400);
+  } finally {
+    Math.random = random;
+  }
+  assert.ok(w.uses.every((k, i) => !i || k !== w.uses[i - 1]), 'no consecutive repeats');
   assert.equal(w.log.enter, 1, 'goes in once'); assert.ok(w.H.active); assert.ok(w.lx.on);
   assert.ok(new Set(w.uses).size > 2, 'and does several things: ' + w.uses);
   const n0 = w.uses.length;

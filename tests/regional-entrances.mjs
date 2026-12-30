@@ -10,6 +10,12 @@ import '../scripts/lib/world-static.mjs';
 import { ChunkCollider, sampleTri } from '../src/streamer.js';
 import { terracePads } from '../src/korea-stream.js';
 import { approachHeight } from '../src/landmarks/ground-reference.js';
+import { createWalkCamera } from '../public/structs/walk-camera.js';
+import { railNetwork } from '../public/metro/intercity.js';
+import { railEntrances } from '../public/metro/rail-entry.js';
+import { railDoors } from '../public/metro/rail-hubs.js';
+import { shift } from '../public/metro/metro-rail.js';
+import { entrancePoint } from '../public/metro/metro-path.js';
 import { createWalking } from '../src/walking.js';
 
 const id = 'busan-station-ktx';
@@ -21,8 +27,9 @@ const base = JSON.parse(readFileSync('public/data/world-static.json')).landmarkD
 // original station centre (8.41 m) left the first 3 and 4 risers underground.
 const north=[10.9,10.3,9.5,8.5, 9.7,9.4,9.1,8.3, 9.1,9,8.9,8.5];
 const south=[8.8,9.2,9.9,10.8, 9.1,9.5,10.1,11.1, 9.5,10.1,10.7,11.4];
-let graded=false;
+let graded=false, stationMesh;
 const heightAt = (x,z) => {
+  if (stationMesh) return sampleTri(stationMesh,105,105,181980,270980,10,x,z);
   if (!graded) return base;
   if (x>=182050 && x<182080 && z>=271910 && z<271930)
     return sampleTri(north,4,3,182050,271910,10,x,z);
@@ -121,6 +128,82 @@ for (const [z,heel,top] of [[-20,-89.6,-80.35],[48,-89.3,-81.1]]) {
     const stairY=9-tread(x,9,z,0,-1,0);
     assert.ok(Math.abs(deckY-stairY)<.025,'Busan riser '+[z,i,deckY,stairY]);
   }
+}
+{
+  // The current mesh sits lower than the old windows at the south flight.
+  // Model the fall relative to the north stair, with and without detailed
+  // terrain. Both the moving doors and the GLB have to follow the same floor.
+  // Undo the synthetic legacy window before streaming the new mesh.
+  e.y = base;
+  const atlas = JSON.parse(readFileSync('public/data/korea-atlas.json'));
+  const origin = JSON.parse(readFileSync('public/chunks/manifest.json')).origin;
+  const station = railNetwork(origin).stations.find(s => s.name === '부산');
+  const portal = railEntrances({}, new Scene(), null, [station], {collider:coll}, heightAt, []);
+  const ground = new Float32Array(105*105);
+  const padStart = (271920-270980)/10*105 + (182060-181980)/10;
+
+  function checkBusanTerrain(missing) {
+    const anchor = missing ? 14.6 : 8.7;
+    ground.fill(anchor);
+    // A falling plaza, not a fixed sea-level datum. Include the tile edge.
+    for (let j=1; j<=8; j++) for (let i=-4; i<=2; i++)
+      ground[padStart+105*j+i] = anchor-Math.min(missing ? .9 : 1.6,j*(missing ? .45 : .3));
+    const boundary = ground[padStart+105*8-2];
+    terracePads(182,271,ground,new Uint8Array(ground.length),
+      new Uint8Array(ground.length).fill(+missing),atlas.cfg.pads);
+    assert.equal(ground[padStart+105*8-2],boundary,'Busan tile seam');
+    stationMesh = ground;
+    e.nearPromise = Promise.resolve();
+    lm.update(e,null,0,true);
+    assert.ok(Math.abs(e.y-approachHeight(e,heightAt))<.001);
+    traverse();
+
+    // All five street doors share a single sill, even by the south stairs.
+    const {front} = station.hub;
+    station.trackVersion=null;
+    portal.prepare(station,point(-120,20));
+    assert.equal(station.exitX,front.x);
+    assert.equal(station.exitZ,front.z);
+    const doors = railDoors({...front,s:station,scale:1});
+    assert.equal(doors.length,5);
+    for(const door of doors) {
+      const lip = shift(door,0,-2.6);
+      assert.ok(Math.abs(heightAt(lip.x,lip.z)+.035-station.y)<.06,'Busan door '+door.offset);
+      const walk = shift(door,0,-8);
+      for(let i=0;i<=22;i++) {
+        const p=shift(walk,0,i*.25);
+        const foot=new Vector3(p.x,heightAt(p.x,p.z),p.z);
+        assert.ok(!coll.push(foot,.35,foot.y+.5),'blocked Busan gate '+door.offset);
+        if (i===22) {
+          const entered=entrancePoint(door,foot);
+          assert.ok(Math.abs(entered.x)<.01 && entered.z>0 && entered.z<.95);
+        }
+      }
+      station.trackVersion=null;
+      portal.prepare(station,lip);
+      assert.equal(station.trackVersion,null,'do not refit on return to '+door.offset);
+    }
+
+    // Check both camera directions against the packed steps and lintel.
+    for(const [z,heel,top,door] of [[-20,-89.6,-80.35,-79],[48,-89.3,-81.1,-80]]) {
+      for(const v of [z-2.8,z,z+2.8]) for(const u of [heel-.7,(top+heel)/2,top-.4,door-.4]) {
+        const head=point(u,v);
+        head.y = Math.max(heightAt(head.x,head.z),lm.platformAt(head.x,head.z))+1.6;
+        for(const pitch of [.12,.28,.55,.8]) for(const dir of [-1,1]) {
+          const k=dir*Math.cos(pitch);
+          const eye=head.clone().addScaledVector(new Vector3(c*k,Math.sin(pitch),-s*k),7);
+          createWalkCamera(coll)(eye,head,1/30);
+          const boom=eye.sub(head), length=boom.length();
+          const hit=tread(u,head.y-e.y,v,(boom.x*c-boom.z*s)/length,boom.y/length,0);
+          assert.ok(hit>length+.02,'Busan sightline '+[u,v,dir,pitch,length,hit]);
+          // Unobstructed centreline. The camera eases around the edges at each rail.
+          if(dir<0 && pitch===.12 && v===z) assert.ok(length>6.99,'clear view of plaza');
+        }
+      }
+    }
+  }
+  for(const missing of [true,false,true]) checkBusanTerrain(missing);
+  console.log('Busan stairs, live doors and camera on return', walks, peak);
 }
 // The centre of the curved overhang used to come down to 1.30 m.
 // Keep the pedestrian strip clear of the granite name wall as well.

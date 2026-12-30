@@ -7,7 +7,7 @@
 // 고속버스, 시외버스, 공항버스 정류장에서는 행선지를 골라 둘 수 있다(createPicker). 고르면 그리로 가는 버스만 알리고 태운다. 탄 뒤에는 도착지까지 건너뛸 수 있다(편의 기능).
 import { FLANK, FLOOR, SEE, doorOpen, doorPoint, drawDoors, gateZ, isCoach, onBus, oneDoor, stepUp } from './bus-doors.js';
 import { createPicker } from './coach-picker.js';
-import { coachQuote, shortStop } from './bus-net.js';
+import { atCoachPoint, coachImport, coachQuote, shortStop } from './bus-net.js';
 
 const { min, max, abs, hypot, atan2, sin, cos, ceil, floor, round, exp } = Math;
 const NEAR = 14;                  // 정류장에 서 있다고 보는 거리(m)
@@ -105,34 +105,70 @@ export function createBusBoarding(c) {
     if (best == null) return; // 쉘터는 조금 늦게 놓인다. 다음에 다시 본다
     fitted.set(e, e.stopS = max(18, min(e.L - 18, e.stopS + best - 4.28)));
   }
-  function trees(e) {
+  function trees(e, active) {
     const out = [];
     const goes = r => !r?.stop || r.stop.has(e) && (!r.end || r.stop.get(e) !== r.calls.at(-1)); // 실제 노선: 여기 서고, 여기가 끝이 아닌 버스만
-    if (e.nbs) { for (const k of Object.keys(e.nbs)) if (goes(c.routes()[+k])) out.push([+k, upstreamRoute(c.routes()[+k], e)]); }
+    if (e.nbs) {
+      const routes = c.routes();
+      // Timetabled calls cannot dispatch a spare bus. Build only the trees a
+      // live vehicle can use. Numeric order preserves the tie break of e.nbs.
+      const keys = active ? [...active].sort((a, b) => a - b) : Object.keys(e.nbs);
+      for (const key of keys) {
+        const k = +key, route = routes[k];
+        if (route && goes(route)) out.push([k, upstreamRoute(route, e)]);
+      }
+    }
     else if (!e.kr) out.push([-1, upstream(e, nearEdges(P.x, P.z, 4).filter(a => !a.kr), c.banned)]);
     return out;
   }
   const left = (a, tree, e) => a.edge === e ? (a.motion[0] < e.stopS + 1 ? e.stopS - a.motion[0] : NaN) : tree.has(a.edge) ? a.edge.L - a.motion[0] + tree.get(a.edge).d : NaN;
+  const guided = a => !!a.yard;                    // the bus of another player of the channel, moved from their device (shared-bus.js)
+  let SB = null;
   const usable = a => a.active && !a.off && !a.respawn && !a.skid && a.condition !== 0 && a !== c.rider();
+  function guide(bus, tree) {
+    const way = new Map();
+    for (const [edge, link] of tree) way.set(edge, link.n);
+    bus.way = way;
+    // The Seoul fallback bus may already have chosen the wrong exit, even
+    // one link ahead. Keep committed turns and let the usual planner steer.
+    const e = bus.edge, next = way.get(e);
+    if (!next || e.kr || e.nbs || e.ring || e.ys || bus.cv || bus.rc === e ||
+        e.laneRoutes && !e.laneRoutes[bus.lane]?.includes(next)) return;
+    const here = bus.nf === e && bus.nx !== next;
+    const ahead = bus.nx === next && bus.n2e === next && way.has(next) && bus.n2 !== way.get(next);
+    // Allow two body lengths or three seconds before the changed exit (est.).
+    if ((here || ahead) && e.L - bus.motion[0] + (here ? 0 : next.L) >
+        max(2 * bus.len, 3 * bus.motion[1], (here ? e : next).el >= 0 ? 32 : 0))
+      bus.nf = bus.n2e = bus.n3e = null;
+  }
   function claim() {
-    const e = stop, T3 = trees(e);
+    const e = stop, S = c.service?.(), buses = fleet();
+    let active;
+    if (S && e.nbs) {
+      for (const a of buses) {
+        if (!usable(a) || guided(a) || a.edge === e && a.servedStop ||
+            !Object.hasOwn(e.nbs, a.krt) || !fits(a)) continue;
+        (active ??= new Set()).add(a.krt);
+      }
+      if (!active) { gap = 1; return; }
+    }
+    const T3 = trees(e, active);
     let best = null, bd = LOOK + 4 * RED;
-    for (const [k, tree] of T3) for (const a of fleet()) {
-      if (!usable(a) || !fits(a) || k >= 0 && a.krt !== k || a.edge === e && a.servedStop) continue;
+    for (const [k, tree] of T3) for (const a of buses) {
+      if (k >= 0 && a.krt !== k || !usable(a) || guided(a) || !fits(a) || a.edge === e && a.servedStop) continue;
       const d = left(a, tree, e) + (tree.get(a.edge)?.q || 0) * RED;
       if (d >= 0 && d < bd && !(call?.bad === a)) { bd = d; best = [a, tree, k]; }
     }
-    const S = c.service?.();
     if (S) { if (!best) { gap = 1; return; } } else if (bd > FAR) best = send(e, T3) || best;
     if (!best) { gap = 4; none = !fleet().some(a => a.active && !a.off) && ++idle > 2; return; }
     idle = 0;
     const [bus, tree, k] = best; none = false;
-    bus.way = new Map([...tree].map(([a, b]) => [a, b.n]));
-    call = { e, bus, tree, k, spawn: bus.spawnN, t: 0, d0: 0, still: 0, came: false };
+    guide(bus, tree);
+    call = { e, bus, tree, k, route: k >= 0 ? c.routes()[k] : null, spawn: bus.spawnN, t: 0, d0: 0, still: 0, came: false };
   }
   // 안 보이는 길 위에, 멀리 있고 안 보이는 버스를 놓는다. 눈앞에서 생기거나 사라지지 않는다
   function send(e, T3) {
-    const spare = fleet().filter(a => (a.active ? usable(a) && !(a.motion[2] > 0) && !c.inShot(a) && c.unseen(a.motion[4], a.motion[6], P.x, P.z) : !a.off) && !a.c0)
+    const spare = fleet().filter(a => (a.active ? usable(a) && !guided(a) && !(a.motion[2] > 0) && !c.inShot(a) && c.unseen(a.motion[4], a.motion[6], P.x, P.z) : !a.off) && !a.c0)
       .sort((a, b) => (b.active ? hypot(b.motion[4] - P.x, b.motion[6] - P.z) : 1e9) - (a.active ? hypot(a.motion[4] - P.x, a.motion[6] - P.z) : 1e9));
     if (!spare.length) return null;
     const spots = [];
@@ -152,23 +188,34 @@ export function createBusBoarding(c) {
     return null;
   }
   // 고른 행선지로 가는 버스인가 (고르지 않았으면 모두)
-  const fits = a => { const S = c.service?.(); return !S?.wish || isCoach(a) && S.goesTo(c.routes()[a.krt]); };
+  function fits(a) {
+    const S = c.service?.();
+    if (!S?.wish) return true;
+    // A coach can outlive its route while the local road tiles reload.
+    const route = isCoach(a) && c.routes()[a.krt];
+    return !!route && S.goesTo(route);
+  }
   function release() { if (call) { if (call.bus.spawnN === call.spawn) call.bus.way = null; call = null; } }
   function redo(dt) {
     const { bus } = call;
     if ((call.lost = (call.lost || 0) + dt) > 6) return release();
     if (!stop || !(stop.stopS > 0) || (call.look = (call.look || 0) - dt) > 0) return;
     call.look = .5;
-    for (const [k, tree] of trees(stop)) if ((k < 0 || bus.krt === k) && left(bus, tree, stop) >= 0) {
-      bus.way = new Map([...tree].map(([a, b]) => [a, b.n]));
-      Object.assign(call, { e: stop, tree, k, lost: 0 });
+    const active = stop.nbs && Object.hasOwn(stop.nbs, bus.krt) ? [bus.krt] : null;
+    if (stop.nbs && !active) return;
+    for (const [k, tree] of trees(stop, active)) if ((k < 0 || bus.krt === k) && left(bus, tree, stop) >= 0) {
+      guide(bus, tree);
+      Object.assign(call, { e: stop, tree, k, route: k >= 0 ? c.routes()[k] : null, lost: 0 });
       return;
     }
   }
   function follow(dt) {
     const { bus, e, tree } = call, m = bus.motion;
     call.t += dt;
-    if (!usable(bus) || bus.spawnN !== call.spawn) return release();
+    if (!usable(bus) || guided(bus) || bus.spawnN !== call.spawn) return release();
+    // A tile replan can reuse both the stop and the bus's current edge.
+    // The old way overrides normal driving, so retire it before the next turn.
+    if (call.k >= 0 && (bus.krt !== call.k || c.routes()[call.k] !== call.route)) return release();
     // 지방 길 그래프는 걷는 동안 다시 만들어진다(옛 길은 dead). 정류장을 새로 찾아 같은 버스를 이어서 부른다
     if (e.dead || !(e.stopS > 0) || !call.came && Number.isNaN(left(bus, tree, e))) return redo(dt);
     call.lost = 0;
@@ -187,32 +234,150 @@ export function createBusBoarding(c) {
   const mins = d => max(1, ceil(d.min));
   const coming = d => { const m = mins(d), h = floor(m / 60); return tr(T[h ? 'nextH' : 'next'][d.pass.showNo && !d.pass.coach ? 1 : 0]).replace('{no}', label(d.pass.no)).replace('{h}', h).replace('{m}', h ? m % 60 : m); };
   /** 다음 버스가 1분 남을 때까지 버스 시계를 앞으로 돌린다 */
+  const canSkip = d => !call && !d?.bus && d?.min >= 2;
   function skip() {
-    const d = soon[0], S = c.service?.(); if (!S || !d || d.bus || d.min < 2) return false;
-    S.skip(d.min - 1.5); c.toast?.(tr(T.skipped[d.pass.showNo && !d.pass.coach ? 1 : 0]).replace('{no}', label(d.pass.no))); soon = S.due(stop, fleet()); view();
+    if (disposed || !stop || step || c.rider() || st.mode !== 'walk' || st.seat || st.bike || busy()) return false;
+    const shown = soon[0], S = c.service?.();
+    if (!S || jump?.hidden || !canSkip(shown) || findStop() !== stop) return false;
+    // A touch can arrive after a clock change, before the next board refresh.
+    // Only advance to the displayed service if it still leads this queue.
+    const d = S.due(stop, fleet(), 1)[0];
+    if (!canSkip(d) || d.k !== shown.k || d.pass.id !== shown.pass.id ||
+        d.pass.no !== shown.pass.no || d.min > shown.min) {
+      view();
+      return false;
+    }
+    S.skip(d.min - 1.5);
+    c.toast?.(tr(T.skipped[d.pass.showNo && !d.pass.coach ? 1 : 0]).replace('{no}', label(d.pass.no)));
+    view();
     return true;
   }
   const eta = () => call && !call.came ? call.d / PACE : 0;
 
   // ---- 고속버스: 행선지와 건너뛰기 ----
-  let places = [], placesAt = null, placesN = 0;
-  /** 이 정류장에서 고속버스로 갈 수 있는 곳. 노선을 다시 놓을 때만 새로 센다 */
-  // 행선지를 실제 터미널 이름과 시군으로도 찾게 한다 (번들 밖 bus-terminals.js, 고속버스 정류장에 섰을 때만 받고 떠나면 놓는다)
-  let TP = null, tpAsked = false;
-  const terms = L => { if (L.length && !tpAsked) { tpAsked = true; import('./bus-terminals.js').then(m => { TP = m.createTerminalPlaces(); TP.tag(L); }, () => {}); } return TP ? TP.tag(L) : L; };
+  let places = [], placesAt, placesN, service, terminals, opening, CR, disposed = false;
+  // A coach choice belongs to the departure area, not a particular edge.
+  // Keep the coordinates through a tile reload without retaining the route.
+  let departure = '', originX, originZ;
+  function rememberDeparture(S) {
+    departure = S.wish;
+    originX = P.x;
+    originZ = P.z;
+  }
+  // The optional module and its data are visit-scoped. Keep the original
+  // destinations available while alias search is loading or offline.
+  function clearPlaces() {
+    if (!placesN) return;
+    clearTimeout(opening?.timer);
+    opening = null;
+    aliases.clear();
+    terminals?.release();
+    timetable.clear();
+    CR?.release();
+    CR = null;
+    terminals = placesAt = placesN = service = null;
+    places = [];
+    picker.close();
+  }
+  const aliases = coachImport(() => import('./bus-terminals.js'), module => {
+    opening = null;
+    terminals = module.createTerminalPlaces(undefined, () => {
+      if (picker.open && !disposed && !step && !c.rider()) picker.refresh(priced(), service?.minute, passengerAge());
+    });
+    terminals.prefetch(places);
+  }, () => {
+    const visit = opening;
+    visit.timer = setTimeout(() => {
+      if (opening === visit) aliases.request();
+    }, visit.delay);
+    visit.delay = min(60000, visit.delay * 4);
+  });
+  function warmPlaces() {
+    if (terminals || opening || !places.length) return;
+    opening = { delay: 1000 };
+    aliases.request();
+    timetable.request();
+  }
+  const timetable = coachImport(c.loadTimetable ?? (() => import('./coach-real.js')), module => {
+    const real = CR = module.createCoachReal(undefined, () => {
+      if (CR !== real || disposed) return;
+      real.prefetch(places[0]?.from);
+      if (picker.open && !step && !c.rider()) picker.refresh(priced(), service?.minute, passengerAge());
+    });
+    real.prefetch(places[0]?.from);
+  });
   function reach() {
-    const S = c.service?.(); if (!stop || !S?.coach) { TP?.release(); return (places = []); }
-    if (placesAt !== c.routes() || placesN !== stop) { placesAt = c.routes(); placesN = stop; places = S.places(stop); terms(places); if (S.wish && places.length && !places.some(p => p.name === S.wish)) S.wish = ''; }
+    const S = c.service?.();
+    if (disposed || !stop || c.rider() || !S?.coach) { clearPlaces(); return places; }
+    const routes = c.routes();
+    if (placesAt !== routes || placesN !== stop || service !== S) {
+      clearPlaces();
+      placesAt = routes; placesN = stop; service = S;
+      places = S.places(stop);
+      warmPlaces();
+      if (S.wish && places.length && !places.some(p => chosen(S, p))) {
+        if (S.target) armed = false;
+        S.wish = '';
+      }
+      // Reloading the list after each short walk must not move the origin.
+      if (S.wish && places.length && S.wish !== departure) rememberDeparture(S);
+    }
     return places;
   }
   /** 깃든 시민의 나이와 버스 시계로 셈한 고속버스 요금. 목록에 보이는 값과 단말기에서 내는 값이 같다 */
-  const quote = (kind, km) => coachQuote(kind, km, { age: G()?.npc?.life?.n?.age, min: c.service?.()?.minute });
-  const priced = () => terms(reach()).map(p => ({ ...p, fare: quote(p.kind, p.km).n }));
+  // 실제 운행편은 출발 직후에도 그 편의 등급을 적용한다. to: 행선지 이름
+  // origin: 노선의 기점 이름. 공항에서 떠나는 노선이면 공항공사가 실은 요금을 쓴다(service.air, airport-bus.js)
+  const passengerAge = () => G()?.npc?.life?.n?.age;
+  const quote = (kind, km, to, origin, run) => {
+    const S = c.service?.();
+    const o = { age: passengerAge(), min: S?.minute, base: S?.air?.fare(origin, to), run };
+    return to && CR?.quote(places[0]?.from, to, kind, o) || coachQuote(kind, km, o);
+  };
+  const priced = () => {
+    const list = reach();
+    const named = terminals ? terminals.tag(list) : list;
+    const timed = CR ? CR.tag(named, service.minute) : named;
+    if (!timed.length) return [];
+    // One clock and one passenger for the entire board. tag() has already
+    // looked up each listed pair, including negative results. Only a stop
+    // with a different origin needs the original boarding-point lookup.
+    const from = list[0].from, age = passengerAge(), min = service.minute;
+    const options = { age, min, base: 0 };
+    return timed.map(p => {
+      const real = (p.real || p.from !== from) && CR?.quote(from, p.name, p.kind, options);
+      if (real) return { ...p, fare: real.n };
+      options.base = service.air?.fare(p.origin, p.name);
+      return { ...p, fare: coachQuote(p.kind, p.km, options).n };
+    });
+  };
   /** 고른 곳으로 가는 버스가 길 건너 정류장에만 서나 */
-  const far = name => !!name && !!reach().find(p => p.name === name)?.across;
-  const picker = createPicker({ tr, place, pick(name) { const S = c.service?.(); if (S) { S.wish = name; if (name && !armed && !far(name)) wait(true); if (far(name)) armed = false; if (call && !fits(call.bus)) release(); gap = 0; } view(); } });
+  const chosen = (S, p) => p.name === S.wish && atCoachPoint(S.target, p.x, p.z);
+  const far = name => {
+    if (!name) return false;
+    const S = c.service();
+    return !!reach().find(p => chosen(S, p))?.across;
+  };
+  const picker = createPicker({ tr, place, pick(name, point) {
+    const S = c.service?.();
+    if (S) {
+      if (S.select) S.select(name, point);
+      else S.wish = name;
+      rememberDeparture(S);
+      if (far(name)) armed = false;
+      else if (name && !armed) wait(true);
+      if (call && !fits(call.bus)) release();
+      gap = 0;
+    }
+    view();
+  } });
   /** 탄 고속버스의 도착지: 고른 곳이 앞에 있으면 거기, 아니면 종점 */
-  const goal = bus => { const S = c.service?.(), L = isCoach(bus) && S?.line(bus); return L ? L.find(s => s.name === S.wish) || L.at(-1) : null; };
+  const goal = bus => {
+    const S = c.service?.(), L = isCoach(bus) && S?.line(bus);
+    if (!L) return null;
+    const to = L.find(s => s.name === S.wish);
+    if (!to) return L.at(-1);
+    return chosen(S, to) ? to : null;
+  };
   let flying = false;
   async function fly() {
     const bus = c.rider(), to = bus && goal(bus), g = G(); if (!to || flying || !g?.safeTeleport) return false;
@@ -222,6 +387,9 @@ export function createBusBoarding(c) {
   }
 
   // ---- 문 앞 ----
+  // An open door can be for alighting only. A missing timetable still
+  // allows the ordinary simulated buses to pick up passengers.
+  const takes = a => c.service?.()?.at?.(a, a.edge)?.takes !== false;
   /** 지금 걸어가 탈 수 있는 버스 */
   function offer() {
     let best = null, bd = REACH;
@@ -229,7 +397,7 @@ export function createBusBoarding(c) {
     for (const a of fleet()) {
       if (!usable(a) || a.hw || !fits(a) || !a.edge || open(a) < .3 || abs(a.motion[5] - P.y) > 2) continue;
       const [x, z] = doorPoint(a, 0, OUT), d = hypot(x - P.x, z - P.z);
-      if (d < bd && onBus(a, P.x, P.z)[0] > FLANK) { bd = d; best = a; }
+      if (d < bd && onBus(a, P.x, P.z)[0] > FLANK && takes(a)) { bd = d; best = a; }
     }
     return best;
   }
@@ -243,7 +411,7 @@ export function createBusBoarding(c) {
   const busy = () => { const g = G(); return !!(st.metro || st.home || g?.interact?.inside || g?.coll?.airport?.inside || g?.cj?.busy); };
 
   function board(bus, walk = true) {
-    if (step || c.rider() || st.seat) return false;
+    if (step || c.rider() || st.seat || !takes(bus) || !fits(bus)) return false;
     step = { kind: walk ? 'go' : 'in', bus, spawn: bus.spawnN, t: 0, y0: P.y, wait: 0, paid: 0, x: P.x, z: P.z, stuck: 0 };
     armed = false; st.seat = control;
     return true;
@@ -301,13 +469,15 @@ export function createBusBoarding(c) {
       if (far < .25) { s.kind = 'in'; s.y0 = P.y; }
     } else if (s.kind === 'in') {
       const lat = onBus(bus, P.x, P.z)[0], tap = lat < IN + .3;
+      // The route may have changed during the walk or the boarding queue.
+      if (tap && !s.paid && (!takes(bus) || !fits(bus))) s.paid = 3;
       if (tap && !s.paid) { s.paid = 1; s.at = s.t; pay(bus, () => step === s && s.paid === 1).then(ok => { if (step === s && s.paid === 1) { s.paid = ok ? 2 : 3; if (ok) globalThis.__koopSfx?.cue?.('bus_tap', .4, P.x, P.z, { late: true }); } }, () => { s.paid = 3; }); }
       if (s.paid === 1 && s.t - s.at > 8) s.paid = 3; // the reader does not answer: step back out instead of standing in the door for good
       if (s.paid === 3) { s.kind = 'out'; s.gate = 0; s.back = true; }
       else {
         const [x, z] = doorPoint(bus, 0, tap && s.paid < 2 ? IN + .28 : IN), k = max(0, min(1, (OUT - lat) / (OUT - FLANK)));
         const d = stride(x, z, 1.1, dt, s.y0 + (m[5] - s.y0) * k + stepUp(lat));
-        if (s.paid === 2 && d < .05) { end(); c.ride(bus); return true; }
+        if (s.paid === 2 && d < .05) { end(); clearPlaces(); c.ride(bus); return true; }
       }
     } else {
       const [x, z] = doorPoint(bus, s.gate, 2.35), lat = onBus(bus, P.x, P.z)[0], k = max(0, min(1, (lat - IN) / (2.1 - IN)));
@@ -318,7 +488,26 @@ export function createBusBoarding(c) {
     return true;
   }
   // 요금은 문 안 단말기에서 낸다(지하철 개찰구와 같은 지갑). 지갑이 아직 없으면 그냥 탄다
-  const pay = async (bus, active) => { const I = G()?.interact; const to = goal(bus), kind = c.service?.()?.of(bus)?.kind; return I?.busEnter ? I.busEnter(c.no(bus), active, to ? quote(kind, to.km) : null) : true; };
+  const pay = async (bus, active) => {
+    const I = G()?.interact;
+    if (!I?.busEnter) return true;
+    const to = goal(bus), service = c.service?.(), r = service?.of(bus);
+    // Match the selected boarding quote, not the vehicle's live remaining
+    // distance. Never reuse a price from another bay, service class or town.
+    const ticket = to && service?.wish && chosen(service, to) && bus.edge === placesN &&
+      places.find(p => p.across === 0 && p.kind === r?.kind && chosen(service, p) && atCoachPoint(to, p.x, p.z));
+    const coach = to ? quote(r?.kind, ticket ? ticket.km : to.km, to.name, r?.from, service?.run?.(bus)) : null;
+    if (!isCoach(bus) && bus.edge?.kr) {
+      const stop = service?.boardingStop?.(bus);
+      if (stop?.fareArea) return I.busEnter(c.no(bus), active, coach, stop);
+      const source = c.regionalStop?.(bus.edge);
+      if (source) {
+        const fareArea = source.fareArea ?? c.fareAreaAt?.(source);
+        if (fareArea) return I.busEnter(c.no(bus), active, coach, { x: source.x, z: source.z, fareArea });
+      }
+    }
+    return I.busEnter(c.no(bus), active, coach);
+  };
 
   /** 버스 안에서 문으로 나간다. 0 앞문, 1 뒷문. 문이 닫혀 있으면 false */
   function leave(gate = 1) {
@@ -365,7 +554,7 @@ export function createBusBoarding(c) {
   let spot = [0, 0];
 
   // ---- 안내 막대 ----
-  let bar, text, row, btn, jump, dest, shown = '';
+  let bar, style, text, row, btn, jump, dest, shown = '';
   function build() {
     const D = document, css = D.createElement('style');
     css.textContent = `#bus-bar{position:fixed;left:50%;bottom:max(52px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:34;display:grid;gap:8px;width:max-content;min-width:min(260px,calc(100vw - 24px));max-width:min(420px,calc(100vw - 24px));box-sizing:border-box;padding:9px 10px 10px;border:1px solid #b2def64d;border-radius:14px;font:600 14px/1.4 system-ui,sans-serif;color:#f5fbff;background:#0b1d30ed;box-shadow:0 4px 16px #0003}
@@ -374,14 +563,24 @@ export function createBusBoarding(c) {
 #bus-bar kbd{font:600 11px system-ui;margin-left:6px;padding:2px 5px;border-radius:4px;background:#fff3}body.mb-touch #bus-bar kbd{display:none}
 body.mb-touch #bus-bar{bottom:auto;top:max(76px,calc(env(safe-area-inset-top) + 52px));font-size:12px}body.mb-port #bus-bar{top:auto;bottom:calc(172px + env(safe-area-inset-bottom))}
 body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
-    D.head.append(css);
+    D.head.append(css); style = css;
     bar = D.createElement('div'); bar.id = 'bus-bar'; bar.hidden = true; bar.setAttribute('role', 'status');
     text = D.createElement('span'); btn = D.createElement('button'); btn.type = 'button';
     btn.addEventListener('click', e => { e.stopPropagation(); btn.blur(); press(); });
     jump = D.createElement('button'); jump.type = 'button'; jump.className = 'on'; jump.hidden = true;
     jump.addEventListener('click', e => { e.stopPropagation(); jump.blur(); skip(); });
     dest = D.createElement('button'); dest.type = 'button'; dest.className = 'on'; dest.hidden = true;
-    dest.addEventListener('click', e => { e.stopPropagation(); dest.blur(); if (c.rider()) fly(); else picker.toggle(priced(), c.service?.()?.wish || ''); });
+    dest.addEventListener('click', e => {
+      e.stopPropagation(); dest.blur();
+      if (c.rider()) return fly();
+      // Retry expired timetable reads on an explicit open, never on HUD refresh.
+      if (!picker.open) {
+        if (CR) CR.sweep();
+        else if (places.length) timetable.request();
+      }
+      const list = priced(), S = c.service?.();
+      picker.toggle(list, S?.wish || '', S?.target, S?.minute, passengerAge());
+    });
     row = D.createElement('div'); row.append(jump, dest, btn); bar.append(text, row); D.body.append(bar);
   }
   const brief = s => place(shortStop(s)); // 단추에는 '시외버스터미널' 같은 뒷말을 뺀다
@@ -404,7 +603,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
           soon = c.service().due(stop, fleet());
           const later = soon.filter(d => !call || d.bus !== call.bus && (call.came || d.min * 60 > s)) // 불러 둔 버스보다 먼저 온다는 말은 하지 않는다
            .slice(0, call && !call.came ? 2 : 3);
-          skippable = !call && soon[0]?.min >= 2; none = !soon.length && !call;
+          skippable = canSkip(soon[0]); none = !soon.length && !call;
           line = [call && !call.came ? line : '', ...later.map(coming)].filter(Boolean).join(', ') || tr(T[none ? 'off' : 'look']);
         }
         act = none ? '' : armed ? 'waiting' : 'wait'; on = armed;
@@ -414,7 +613,11 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     // 버스 안에서는 실내 막대(bus-cabin.js #bus-walk)에 단추만 보탠다. 막대가 둘이면 겹친다
     const host = bus && document.getElementById('bus-walk');
     if (!to || bus) picker.close();
+    else if (picker.open) picker.tick(service.minute, passengerAge(), priced);
     if (bar && host && btn.parentNode !== host) { host.append(dest, btn); shown = ''; } else if (bar && !host && btn.parentNode !== row) { row.append(dest, btn); shown = ''; }
+    // A short walk across the stop may end before any notice is due.
+    // Build the hidden bar and its listeners only with the first message.
+    if (!bar && !bus && !act && !line) return;
     const key = head + '|' + line + '|' + act + skippable + to;
     if (key === shown) return;
     if (!bar) build();
@@ -426,20 +629,24 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     if (act) { btn.textContent = tr(T[act]); if (act !== 'rung') { const k = document.createElement('kbd'); k.textContent = 'B'; if (host) btn.prepend(k); else btn.append(k); } }
   }
 
+  const hideRider = a => a === c.rider();
   let tick = 0;
   function frame(dt) {
+    if (disposed) return;
     const bus = c.rider(), t = c.trip();
-    drawDoors(c.THREE, c.scene, fleet(), now(), G()?.camera?.position || P, c.uBusDoor, c.night(), a => a === bus && !!t?.cabinInside);
+    drawDoors(c.THREE, c.scene, fleet(), now(), G()?.camera?.position || P, c.uBusDoor, c.night(), bus && t?.cabinInside ? hideRider : undefined);
     if (step && st.seat !== control) step = null;
     if (bus) {
-      armed = false; stop = null;
+      departure = '';
+      armed = false; stop = null; clearPlaces();
+      if (soon.length) soon = [];
       if (call) release();
       if (t.bell) {
         if (t.stops > t.bell.stops) t.bell = null;
         else if (bus.motion[3] > 0 && !(bus.motion[2] > 0) && !bus.servedStop && bus.edge?.stopS - bus.motion[0] > 12) bus.motion[3] = 0;
       }
       // 종점이나 길이 끊긴 곳: 문을 열어 두고 내리기를 기다린다. 30초가 지나면 뒷문으로 내려 준다
-      const lost = c.service?.()?.lost(bus) && bus.motion[1] < 8;
+      const lost = !guided(bus) && c.service?.()?.lost(bus) && bus.motion[1] < 8;
       if (lost) { bus.motion[1] = 0; bus.doorAt ??= now(); hold(bus, 3); }
       const fin = open(bus) >= .5 && (lost ? 2 : c.service?.()?.last(bus));
       if (fin) {
@@ -448,11 +655,36 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       }
       if (t.spot?.out && open(bus) >= .5) leave(t.spot.door === 'front' ? 0 : 1);
     } else {
+      // Touch movement and teleportation have no held movement key. Drop
+      // the old wait before scanning so it cannot pin a distant stop.
+      if (armed && (st.mode !== 'walk' || st.bike || st.seat || busy() || hypot(P.x - spot[0], P.z - spot[1]) > 1.2)) {
+        armed = false;
+        scan = 0;
+      }
       if ((scan -= dt) <= 0) {
         scan = .4;
+        const S = departure && !step && c.service?.();
+        if (S) {
+          const dx = P.x - originX, dz = P.z - originZ;
+          if (S.wish !== departure) departure = '';
+          // Allow the 130 m opposite-bay search and both walking margins.
+          else if (dx * dx + dz * dz > (130 + 2 * NEAR) ** 2) {
+            S.wish = '';
+            departure = '';
+            armed = false;
+          }
+        }
         const e = st.mode === 'walk' && !busy() && !st.bike ? findStop() : null;
         if (!e && stop && !stop.dead && (stop.stopS > 0 || (gone += .4) < 5) && (step || armed)) { /* 정류장 자료를 다시 만드는 동안에는 기다린다 */ }
-        else if (e !== stop) { if (!e || !stop) stay = 0; stop = e; gone = 0; }
+        else if (e !== stop) {
+          // Never let the previous stop's departure survive a short
+          // walk away and back, even when the graph reuses the edge.
+          if (soon.length) soon = [];
+          clearPlaces();
+          if (!e || !stop) stay = 0;
+          stop = e; gone = 0;
+        }
+        if (placesN && !c.service?.()?.coach) clearPlaces();
         if (stop) fit(stop);
         if (call && (call.e !== stop && hypot(at(call.e, call.e.stopS)[0] - P.x, at(call.e, call.e.stopS)[1] - P.z) > 60)) { release(); }
       }
@@ -463,8 +695,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       if (!step && !st.seat && st.mode === 'walk') {
         const here = offer();
         if (armed) {
-          if (MOVE.some(k => G()?.keys?.has(k)) && hypot(P.x - spot[0], P.z - spot[1]) > 1.2) armed = false;
-          else if (here && open(here) > .9) board(here);
+          if (here && open(here) > .9) board(here);
         } else if (here && open(here) > .8) {
           // 열린 앞문으로 걸어 들어간다
           const [lat, z] = onBus(here, P.x, P.z), v = G()?.velVec, m = here.motion;
@@ -477,9 +708,23 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
 
   return {
     frame, open, leave, press, wait, ring, board, skip, fly, get places() { return priced(); },
+    fareAreaAt: c.fareAreaAt ?? (stop => c.service?.()?.fareAreaAt?.(stop)),
+    /** 같은 채널의 다른 플레이어와 같은 버스를 본다. kit: ./shared-bus.js (online/univ-online.js가 함께하기를 켰을 때만 받는다) */
+    share: kit => SB ||= kit.createSharedBus(c), shared: ag => SB?.begin(ag) || null,
     /** 걷지 않고 바로 타기 (점검용) */
-    seat(ag) { end(); return c.ride(ag); },
+    seat(ag) { end(); clearPlaces(); return c.ride(ag); },
     get stepping() { return step?.bus || null; }, get stop() { return stop; }, get call() { return call; }, get armed() { return armed; }, get served() { return served; },
-    dispose() { bar?.remove(); picker.close(); },
+    dispose() {
+      disposed = true;
+      release();
+      soon = [];
+      stop = null;
+      clearPlaces();
+      btn?.remove?.();
+      dest?.remove?.();
+      bar?.remove();
+      style?.remove?.();
+      picker.close();
+    },
   };
 }

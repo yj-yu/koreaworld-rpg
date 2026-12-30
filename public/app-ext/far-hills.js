@@ -24,7 +24,23 @@ export function lattice(x0, z0, origin, tiles) {
       out[j * N + i] = (at(x, y) * (1 - a) + at(x + 1, y) * a) * (1 - b) + (at(x, y + 1) * (1 - a) + at(x + 1, y + 1) * a) * b;
     }
   }
-  return out;
+  return calm(out, N);
+}
+
+// The elevation tiles hold a few false peaks: 1,323 m among cells at sea level drew a horn over Haegeumgang, 116 m high in truth. A
+// point more than RISE above the middle one of the 16 round it at 250 m takes the height of that one. No hill of Korea is that steep on all sides.
+const RISE = 300;
+export function calm(h, n) {
+  const at = [], ring = [];
+  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (max(abs(i), abs(j)) === 2) ring.push(j * n + i);
+  for (let j = 2; j < n - 2; j++) for (let i = 2; i < n - 2; i++) {
+    const k = j * n + i, y = h[k];
+    if (y < RISE || y - min(h[k - 2], h[k + 2], h[k - 2 * n], h[k + 2 * n]) < RISE) continue;
+    const m = ring.map(d => h[k + d]).sort((a, b) => a - b)[8];
+    if (y - m > RISE) at.push(k, m);
+  }
+  for (let q = 0; q < at.length; q += 2) h[at[q]] = max(0, at[q + 1]);
+  return h;
 }
 
 // The parts of a side of one square, by how far it is from the middle and how uneven its ground is. Under loaded tiles

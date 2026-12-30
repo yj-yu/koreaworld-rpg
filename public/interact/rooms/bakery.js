@@ -3,6 +3,7 @@
 import { createKit } from '../room-kit.js';
 import * as A from '../room-goods.js';
 import { spot, flip, settle, downlight, pendant, track, cassette, leafy, pot, clock, clockArt, mix, dots } from './shop-bits.js';
+import { goodsFor } from './real-goods.js';
 const { PI, sin, cos, min, max, abs, floor } = Math;
 
 // Dough: a body along its own length, flat underneath, round or long, straight or bent, with ridges.
@@ -26,6 +27,7 @@ export function bakery({ THREE, name, fit, variant, opt }) {
   const C = (x, y = 2, w = 1, h = 1) => [x, y, w, h], CARD = i => [i % 8, 4 + (i >> 3) * .5, 1, .5];
   const BUN = 0, CRUMB = 1, CROIS = 2, BAGU = 3, LOAF = 4, SALT = 5, SUGAR = 6, CHOC = 7;
   const PAPER = C(3, 7), STRAW = C(4, 3), CHOCO = C(5, 3), TOP = C(6, 3), CREAM = C(7, 3), OVEN = C(4, 7), NAME = [0, 7, 3, .6];
+  const goods = goodsFor(low, { croissant: C(CROIS), cake: C(7, 7) });
   K0.front({ dw: 1.8, dh: 2.3, sill: .42, head: 2.6, frame: steel });
 
   // ---- breads. Each kind knows its shape; the picture gives crust, crumble, cuts
@@ -33,7 +35,7 @@ export function bakery({ THREE, name, fit, variant, opt }) {
     const q = yaw + (rnd() - .5) * .3, c = ['#ffffff', '#fff3e2', '#f3e2cf'][pick(3)], g = .94 + rnd() * .12;
     if (kind === BUN) dough(K, x, y, z, q, C(0), { l: .115 * g, w: .115 * g, h: .062, col: c, tag: 'gloss' });
     else if (kind === CRUMB) dough(K, x, y, z, q, C(1), { l: .12 * g, w: .12 * g, h: .06, col: c, ridge: .02, n: 5 });
-    else if (kind === CROIS) dough(K, x, y, z, q, C(2), { l: .17 * g, w: .085, h: .075, bend: .03, ridge: .07, n: 7, end: 1.7, nu: 8, nv: 16, col: c, tag: 'gloss' });
+    else if (kind === CROIS) goods.put(K, 'croissant', x, y, z, { ry: q + PI / 2, size: 1.2 * g, col: ['#f0d0ac', '#ecc79c', '#e4bb8c'][pick(3)], tag: 'gloss' }) || dough(K, x, y, z, q, C(2), { l: .17 * g, w: .085, h: .075, bend: .03, ridge: .07, n: 7, end: 1.7, nu: 8, nv: 16, col: c, tag: 'gloss' });
     else if (kind === BAGU) dough(K, x, y, z, q, C(3), { l: .46 * g, w: .075, h: .06, end: 5, nu: 8, nv: 10, ridge: .035, n: 9, col: c });
     else if (kind === LOAF) dough(K, x, y, z, q, C(4), { l: .24, w: .115, h: .125, sq: 3.4, end: 12, nu: 12, nv: 10, ridge: .02, n: 6, col: c });
     else if (kind === SALT) dough(K, x, y, z, q, C(5), { l: .15 * g, w: .07, h: .056, ridge: .05, n: 6, end: 2, nu: 8, nv: 12, col: c, tag: 'gloss' });
@@ -90,7 +92,7 @@ export function bakery({ THREE, name, fit, variant, opt }) {
   glass(tx + .36, .95, cz, cl - .06, .84, PI / 2); glow(tx + .29, 1.36, cz, .03, .014, cl - .12, '#fff2dc', 5); for (const y of [.8, 1.1]) { box(tx - .02, y, cz, .58, .012, cl - .08, '#dfe9ec', 'gloss', { bevel: 0, cast: false }); glow(tx + .265, y - .012, cz, .012, .01, cl - .14, '#fff2dc', 2); }
   const cake = (x, y, z, r, h, i) => { const side = [STRAW, CHOCO, CREAM, STRAW][i % 4], top = [TOP, CHOCO, CREAM, TOP][i % 4], tint = ['#ffffff', '#ffffff', '#f7e3e6', '#eaf2da'][i % 4]; cyl(x, y + .004, z, r * 1.22, .008, '#d9b765', 'chrome', { seg: 18 }); lathe(x, y + .008, z, [[r, 0], [r, h - .008], [r * .96, h]], tint, 'gloss', { cell: side, seg: low ? 14 : 22, cap: false }); lathe(x, y + h + .008, z, [[r * .96, 0], [r * .96, .001]], tint, 'matte', { cell: [...(i % 4 === 1 ? CHOCO : CREAM)], seg: low ? 14 : 22 });
     const n = low ? 6 : 8; for (let k = 0; k < n; k++) { const a = k / n * PI * 2, u = x + sin(a) * r * .74, v = z + cos(a) * r * .74; lathe(u, y + h + .008, v, [[.017, 0], [.018, .008], [.006, .02], [.002, .026]], i % 4 === 1 ? '#5a3220' : '#fff8ec', 'gloss', { seg: 7, cap: false }); if (i % 4 !== 2) lathe(u, y + h + .024, v, [[.004, 0], [.0125, .006], [.009, .02], [.002, .028]], i % 4 === 3 ? '#7ea33d' : '#c8202a', 'gloss', { seg: 7, cap: false }); } };
-  const slice = (x, y, z, yaw, i) => { const p = spot(x, z, yaw), h = .07, side = i % 2 ? CHOCO : STRAW, A0 = p(-.055, 0), B0 = p(.05, .033), C0 = p(.05, -.033); // the point looks to the left
+  const slice = (x, y, z, yaw, i) => { if (i % 2 && goods.put(K, 'cake', x, y, z, { ry: yaw - PI / 2, tag: 'gloss' })) return; const p = spot(x, z, yaw), h = .07, side = i % 2 ? CHOCO : STRAW, A0 = p(-.055, 0), B0 = p(.05, .033), C0 = p(.05, -.033); // the point looks to the left
     K.sheet((u, v) => [A0[0] + (B0[0] - A0[0]) * u, y + v * h, A0[1] + (B0[1] - A0[1]) * u], 1, 1, '#fff', '', { cell: side }); K.sheet((u, v) => [C0[0] + (A0[0] - C0[0]) * u, y + v * h, C0[1] + (A0[1] - C0[1]) * u], 1, 1, '#fff', '', { cell: side }); K.sheet((u, v) => [B0[0] + (C0[0] - B0[0]) * u, y + v * h, B0[1] + (C0[1] - B0[1]) * u], 1, 1, '#fff', '', { cell: CREAM });
     K.sheet((u, v) => { const t = max(.05, u), m = [(B0[0] + C0[0]) / 2, (B0[1] + C0[1]) / 2], e = (.5 - v) * t; return [A0[0] + (m[0] - A0[0]) * u + (B0[0] - C0[0]) * e, y + h, A0[1] + (m[1] - A0[1]) * u + (B0[1] - C0[1]) * e]; }, 1, 1, i % 2 ? '#6b3a24' : '#fff', 'gloss', { cell: CREAM }); const [q, w] = p(.028, 0); lathe(q, y + h, w, [[.004, 0], [.012, .006], [.009, .019], [.002, .026]], i % 3 ? '#c8202a' : '#33407a', 'gloss', { seg: 7, cap: false }); };
   for (let i = 0; i < 6; i++) if (rnd() > .1) cake(tx + .02, .525, cz0 + .22 + i * .345, i % 3 ? .1 : .125, .1, i + variant); for (let i = 0; i < 12; i++) if (rnd() > .12) for (const a of [-.09, .1]) slice(tx + a, .806, cz0 + .16 + i * .165, PI / 2 + PI, i >> 2);
@@ -171,6 +173,7 @@ export function bakery({ THREE, name, fit, variant, opt }) {
     at(6, 6, 2, .5, A.sign('쟁반과 집게를 써 주세요', '#f4ead2', '#4a3020')); at(6, 6.5, 2, .5, A.sign('오늘 구운 식빵', main, '#f7ecd2')); at(0, 7, 3, .6, A.sign(name, dark, '#f8e9c8')); at(6, 7, 1, 1, clockArt);
     at(3, 7, 1, 1, (g, w, h) => { g.fillStyle = '#f0e4cc'; g.fillRect(0, 0, w, h); dots(g, r, 90, w, h, ['rgba(160,120,70,.07)', 'rgba(255,255,255,.35)'], 3, 14); }); at(4, 7, 1, 1, (g, w, h) => { g.fillStyle = '#7a2c08'; g.fillRect(0, 0, w, h); for (let i = 0; i < 24; i++) { g.fillStyle = `rgba(255,${150 + r() * 60},60,.16)`; g.beginPath(); g.ellipse(w * r(), h * .2, w * .3, h * .3, 0, 0, 7); g.fill(); } g.fillStyle = '#2a1006'; g.fillRect(0, h * .72, w, h * .05); for (let i = 0; i < 5; i++) { g.fillStyle = '#d98a35'; g.beginPath(); g.ellipse(w * (.12 + i * .19), h * .6, w * .085, h * .17, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(255,214,140,.6)'; g.beginPath(); g.ellipse(w * (.12 + i * .19), h * .52, w * .05, h * .06, 0, 0, 7); g.fill(); } });
     at(5, 7, 1, 1, (g, w, h) => { g.fillStyle = '#26282b'; g.fillRect(0, 0, w, h); g.fillStyle = '#7a1c12'; g.fillRect(w * .15, h * .1, w * .7, h * .2); A.words(g, '210', w / 2, h * .2, w * .6, 22, '#ff8a5a'); for (let i = 0; i < 2; i++) { g.fillStyle = '#c9cdd0'; g.beginPath(); g.arc(w / 2, h * (.5 + i * .28), w * .16, 0, 7); g.fill(); g.fillStyle = '#26282b'; g.fillRect(w / 2 - 2, h * (.4 + i * .28), 4, h * .1); } });
+    goods.paint(at);   // last: the croissant's own picture takes the place of the drawn crust
   };
   return settle(s, { kit: K0, art, W, D, H, solid, seats: [], spots, cast, shelves, counter, c1: main, till: { x: tx + .16, y: th + .036, z: pay - .42, yaw: PI / 2 } });
 }

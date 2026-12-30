@@ -12,6 +12,8 @@ const pack = c => { if (!isHex(c)) return 0; const [r, g, b] = rgb(c); return 1 
 const open = n => { if (!n) return null; n--; const b = n % 12, k = Math.floor(n / 12); return hex([Math.floor(k / 10) / 9 * 255, k % 10 / 9 * 255, b / 11 * 255]); };
 const small = c => (isHex(c) ? rgb(c).reduce((n, x) => n * 4 + Math.round(x / 85), 0) : 0), wide = n => hex([n >> 4, n >> 2 & 3, n & 3].map(x => x * 85));
 export const EXTRA = /^x[0-9a-z]{15}$/;
+/** 함께하는 레이스의 토큰 (racing/meet-rules.js pack) */
+export const RACE = /^q[gjrfx][0-9a-z][0-4][0-9a-z]{12}$/;
 
 export function packExtra(p) {
   if (!p) return ''; let v = 0n; const put = (n, size) => { v = v * BigInt(size) + BigInt(n >= 0 && n < size ? n : 0); };

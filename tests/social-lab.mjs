@@ -63,7 +63,26 @@ assert.equal(K.units.length, 228);
 assert.ok(K.base.risk > 100 && K.base.risk < 200 && K.base.high < K.base.risk, 'extinction risk counts');
 for (const u of K.units) assert.ok(u[7] > 0 && u[7] < 5 && u[8] >= 0 && u[8] <= 4);
 for (let i = 1; i < K.sites.length; i++) assert.ok(K.sites[i].cum >= K.sites[i - 1].cum);
-assert.ok(K.sites.every(s => K.units.find(u => u[0] === s.name)[10] === 0), 'new hospitals go where there is none');
+// Gangwon and Gyeongnam each have a Goseong. Resolve the full province
+// before matching the social table, which stores abbreviated labels.
+const government = J('public/data/gov/korea-gov.json').units;
+const byDistrict = new Map(government.map(u => [u.short + ' ' + u.name, u]));
+assert.equal(byDistrict.size, K.units.length);
+for (const row of K.units) {
+  const key = row[1] + ' ' + row[0];
+  assert.equal(row[10], byDistrict.get(key)?.fac.hospital, key);
+  assert.ok(byDistrict.delete(key), 'duplicate social district ' + key);
+}
+assert.equal(byDistrict.size, 0, 'all governments are represented in the social model');
+for (const site of K.sites) {
+  const unit = government.find(u => u.sido === site.sido && u.name === site.name);
+  assert.ok(unit, site.sido + ' ' + site.name);
+  const matches = K.units.filter(u => u[0] === site.name && u[1] === unit.short);
+  assert.equal(matches.length, 1, 'unique hospital site district');
+  assert.deepEqual(matches[0].slice(2, 4), site.ll);
+  assert.equal(matches[0][10], 0, 'new hospitals go where there is none');
+  assert.equal(unit.fac.hospital, 0, 'national and social hospital counts agree');
+}
 // greedy cover helper
 const g = greedySites({ k: 3, cands: [[0], [1], [2]], cover: c => [[1, 2, 3], [3, 4], [9]][c[0]] });
 assert.deepEqual(g.map(x => x.gainN), [3, 1, 1]);

@@ -64,6 +64,41 @@ assert.equal(M.stats.bytes, 2 * M.bytesAt(2048, 1024, big.first) / 2 + M.bytesAt
 // Little room: everything gets coarser instead of growing past it.
 M.limits.bytes = 1e6; await look(2, () => big.have > 0 && small.have > 0); assert.ok(M.stats.bytes <= 1e6);
 wall.material.map.dispose(); assert.equal(M.stats.models.size, 0, 'a hall that left asks for nothing');
+// An exporter may put identical WebP files at different offsets. Only
+// the image is shared. Each texture keeps its own sampler and UV transform.
+{
+  const file = readFileSync('public/models/khs/' + names[1]), n = file.length;
+  const data = new Uint8Array(3 * n);
+  for (let i = 0; i < 3; i++) data.set(file, i * n);
+  data[2 * n - 1] ^= 1; // same length and header, different final byte
+  const make = () => {
+    const p = { json: { images: [0, 1, 2].map(bufferView => ({ bufferView, mimeType: 'image/webp' })) },
+      viewBytes: i => data.subarray(i * n, (i + 1) * n) };
+    M.streamPictures(p);
+    return p;
+  };
+  const p = make();
+  const [x, y, z] = await Promise.all([0, 1, 2].map(i => p.loadImageSource(i)));
+  assert.equal(p.pictures.length, 2);
+  assert.equal(x.source, z.source);
+  assert.notEqual(x.source, y.source);
+  assert.notEqual(x.source, (await make().loadImageSource(0)).source, 'separate model lifetimes');
+  x.offset.x = .25; x.wrapS = THREE.RepeatWrapping;
+  assert.equal(z.offset.x, 0); assert.equal(z.wrapS, THREE.ClampToEdgeWrapping);
+  const room = new THREE.Mesh(wall.geometry, new THREE.MeshStandardMaterial({ map: x, normalMap: y, emissiveMap: z }));
+  const before = M.stats.sent;
+  M.show(room, p.pictures);
+  const stream = M.streamOf(room);
+  await stream.ready;
+  assert.equal(M.stats.sent - before, 2);
+  assert.equal(open, 0);
+  z.dispose(); assert.equal(M.stats.models.size, 0);
+  globalThis.__game.renderer = { isWebGPURenderer: true };
+  const gpu = make();
+  globalThis.__game.renderer = renderer;
+  assert.notEqual((await gpu.loadImageSource(0)).source, (await gpu.loadImageSource(2)).source);
+  assert.equal(gpu.pictures.length, 2, 'WebGPU budgets each upload separately');
+}
 // The phone also limits small pictures. Each still needs a GPU upload.
 globalThis.matchMedia = () => ({ matches: true });
 const mobile = await import('../public/lib/picture-stream.js?phone');
@@ -76,8 +111,25 @@ for (const uri of ['a', 'b']) {
     room.add(new THREE.Mesh(wall.geometry, new THREE.MeshBasicMaterial({ map })));
   }
   most = 0;
+  // Hold both uploads, then free their slots together. With instantly
+  // available bitmaps the next pair can start before another timer fires.
+  let started, release, uploads = 0;
+  const first = new Promise(done => { started = done; });
+  const packed = new Promise(done => { release = done; });
+  if (uri === 'b') renderer.texPack = { now() {
+    if (++uploads === mobile.limits.jobs) started();
+    return packed;
+  } };
   mobile.show(room, batch.pictures);
   const stream = mobile.streamOf(room);
+  if (uri === 'b') {
+    await first;
+    assert.equal(open, 2);
+    const turn = new Promise(done => setTimeout(() => done(uploads), 0));
+    release(true);
+    assert.ok(await turn >= 4, 'both decoder slots should be reused before the next timer');
+    delete renderer.texPack;
+  }
   await stream.ready;
   assert.equal(most, 2);
   assert.equal(open, 0);

@@ -1,0 +1,11 @@
+{ "note": "Heights that the map gives far too low. Storeys counted by eye in the Kakao road view of June 2026, about 3.5 m each: estimates, not a survey",
+"rows": [
+{"id": "1_0/213", "n": "명동8나길 모퉁이 상가", "was": 4.3, "to": 17.3, "est": true},
+{"id": "1_0/241", "n": "명동8길 신발 상가", "was": 4.3, "to": 10.2, "est": true},
+{"id": "1_0/242", "n": "명동8길 화장품 상가", "was": 4.3, "to": 10.2, "est": true},
+{"id": "1_0/103", "n": "명동성당 사거리 유리 상가", "was": 3.5, "to": 13.5, "est": true},
+{"id": "0_0/150", "n": "남대문로 뒤 유리 상가", "was": 7, "to": 17.5, "est": true},
+{"id": "1_0/358", "n": "명동10길 끝 유리 상가", "was": 7.5, "to": 17.5, "est": true},
+{"id": "1_0/205", "n": "명동8길 곡선 벽 상가", "was": 7, "to": 10.8, "est": true},
+{"id": "1_0/207", "n": "명동8길 석회암 상가", "was": 7, "to": 10.8, "est": true}
+] }

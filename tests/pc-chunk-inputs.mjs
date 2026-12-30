@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseSync } from 'vite';
+import { runAll } from '../src/frame-work.js';
 import { chunkTask,chunkInit,clearChunkTrees } from '../src/streamer.js';
 
 function nodes(name) {
@@ -41,10 +42,18 @@ for (const input of [web,pc]) call(input,'clearChunkTrees');
 const exclusions=[];
 const readers={north:{clearTrees:()=>exclusions.push('sites')},clearTrack:()=>exclusions.push('rail'),
   clearPlazas:()=>exclusions.push('pavement')};
-clearChunkTrees(readers,{});
+runAll(clearChunkTrees(readers,{}));
 assert.deepEqual(exclusions,[]);
-clearChunkTrees(readers,{trees1Mats:new Float32Array(16)});
+runAll(clearChunkTrees(readers,{trees1Mats:new Float32Array(16)}));
 assert.deepEqual(exclusions,['sites','rail','pavement']);
+exclusions.length=0;
+const passes=clearChunkTrees(readers,{trees1Mats:new Float32Array(16)},null,null,null,null,true);
+for (const step of ['sites','rail','pavement']) {
+  assert.equal(passes.next().done,false);
+  assert.deepEqual(exclusions.splice(0),[step]);
+}
+runAll(passes);
+assert.deepEqual(exclusions,[]);
 const args=worker.find(n=>n.id?.name==='buildChunkMesh').params[0];
 const original=new ArrayBuffer(4),sent=original.slice(),correct={3:[[1,2],[0]]};
 const district={roofCaps:new WeakMap([[original,correct]]),
@@ -59,7 +68,7 @@ assert.equal(job.roofParts,17);
 assert.deepEqual(job.walls,[-22,518]);
 assert.equal(job.crossing,496);
 for (const field of keys(args))
-  if (!['ch','structures'].includes(field)) assert.ok(Object.hasOwn(job,field),'Unshared input '+field);
+  if (!['ch','structures','han'].includes(field)) assert.ok(Object.hasOwn(job,field),'Unshared input '+field);
 const local=chunkTask(manifest,district,0,0,{buffer:original});
 assert.equal(local.caps,correct);
 assert.equal(chunkTask(manifest,district,0,0,{buffer:sent}).caps,undefined);

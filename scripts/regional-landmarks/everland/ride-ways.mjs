@@ -11,6 +11,7 @@ import { route as racer, STEP as RACE } from './racing-coaster.mjs';
 import { river } from './river-rapids.mjs';
 import { way as gardenWay } from './garden-train.mjs';
 import { rowsOf, clock, bends, wayWith } from './timetable.mjs';
+import { tourWays } from './tour-ways.mjs';
 
 export function ways() {
   const out = [], X = looper.route(), xf = frames(X.P, X.ups); out.push(wayWith('xtrain', rowsOf(X.P, xf.map(f => f.up), 1.6, true), { floor: 2.8, glide: 8, slow: 16, pull: 4.4 }));
@@ -33,5 +34,6 @@ export function ways() {
   { const L = storm.line(); out.push(wayWith('boatstorm', rowsOf(L, null, 1.6, false), { pull: 3.2, floor: 4, cap: 14, mu: .035, k: .004, slow: 0, start: 1.6, brake: 4 })); }
   for (const k of ['orange', 'yellowEast']) out.push(wayWith(k, rowsOf(belly(slides.line(k), 0), null, 1.4, false), { floor: 3, cap: 10, mu: .04, k: .012, start: 1.4, brake: 4 }));
   out.push(wayWith('boatloop', rowsOf(smooth(aqua.LANES[1].map(([x, z, y]) => [x, y, z]), 1.6), null, 1.4, false), { floor: 3, cap: 17, mu: .03, k: .004, start: 2.4, brake: 6 }));
+  out.push(...tourWays());
   return out;
 }

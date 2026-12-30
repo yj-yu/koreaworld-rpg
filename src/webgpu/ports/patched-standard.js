@@ -101,7 +101,7 @@ export function portStandard(node, shader, material) {
       diffuseColor: val(TSL.diffuseColor, 'vec4'), totalEmissiveRadiance: val(glow, 'vec3'), metalnessFactor: val(TSL.metalness, 'float'), gl_FrontFacing: () => val(TSL.frontFacing, 'bool'), faceDirection: () => val(TSL.faceDirection, 'float'),
       hemisphereLights: { list: i => hemi(hemis[i]) }, directionalLights: { list: i => sun(suns[i]) },
       fogColor: fogValue('color', 'color'), fogNear: fogValue('near', 'float'), fogFar: fogValue('far', 'float'), fogDensity: fogValue('density', 'float'), vFogDepth: () => val(view.z, 'float'),
-    }));
+    }), !!builder.renderer.backend.isWebGPUBackend);
     for (const [k] of maps) f.inputs[k] = () => val(mapNode[k], 'sampler2D');
     return { p, v, f, fog, scope: f.scope(), varyings, packs };
   };

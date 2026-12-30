@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { AREAS, buildingsOf, centre, merged } from '../scripts/snu-station/build.mjs';
+import { raiseRows } from '../scripts/lib/raise-rows.mjs';
+
+assert.equal(raiseRows({ file: 'data/snu-station/heights.json', tag: 'snu-heights', check: true }), 0, 'run node scripts/snu-station/heights.mjs');
 const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const { text } = merged();
 assert.equal(text, read('public/data/building-colors.json'), 'run node scripts/snu-station/build.mjs');

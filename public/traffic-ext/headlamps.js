@@ -2,6 +2,10 @@
 // active vehicle share its full banked transform, even across a detail swap.
 import { farLamps } from './far-lamps.js';
 
+// The dipped beam on the road: metres of road it lights, cut across into strips that bend with the road (one flat sheet sank into
+// every rise and dip, and with the nose of a braking car, and its light then ended in a straight line).
+const REACH = 26, LOW_REACH = 20, STRIPS = 8, LOW_STRIPS = 5, half = s => 1.3 + .24 * s; // half width of the lit road s metres ahead (estimate)
+
 const vertex = `
   attribute vec4 aHead, aTail;
   uniform float uHeight, uTime, uWet;
@@ -14,8 +18,19 @@ const vertex = `
   void main(){
     tint=vec4(0.);cover=0.;
     if(aHead.w==0.){
-      v=position.xz;
-      gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      // One strip of a beam. v = metres to the left of the middle and ahead of the car; aTail = road heights at its four corners.
+      float s=mix(aHead.x,aHead.y,position.z),e=position.x/3.;
+      v=vec2(e*(1.3+.24*s),s);
+      wet=vec3(floor(aHead.z)*.125,fract(aHead.z)*(1.-.45*uWet),e);
+      vec4 on=modelViewMatrix*instanceMatrix*vec4(v.x,mix(mix(aTail.z,aTail.w,position.z),mix(aTail.x,aTail.y,position.z),.5+.5*e),s,1.);
+      // A little toward the eye, over the crown and the paint of the road between the measured corners.
+      float away=length(on.xyz);
+      on.xyz*=1.-min(.4,(.09+.004*away)/max(.1,away));
+      gl_Position=projectionMatrix*on;
+      // The drawn road lies up to a hand's breadth over the one the cars are placed on. Seen from low down the pull above cannot
+      // make up for that, so only the depth is taken a little higher as well: the light itself stays where it is.
+      vec4 up=gl_Position+projectionMatrix*vec4(.22*viewMatrix[1].xyz,0.);
+      gl_Position.z=up.z/up.w*gl_Position.w;
       return;
     }
     // A light of the far traffic (far-lamps.js) runs from one point to another: the first two columns.
@@ -138,14 +153,16 @@ const fragment = `
       gl_FragColor=vec4(tint.rgb*(.88*core+.19*veil+.18*streak),.9*core*cover)*uNight;
       return;
     }
-    float t=v.y,x=v.x+.28*t;
-    float dx=abs(abs(x)-.67-.24*t);
-    float spread=.26+1.62*t;
-    float beam=1.-smoothstep(.0,spread,dx);
-    float spill=1.-smoothstep(.68,1.2+1.75*t,abs(x));
-    float cutoff=mix(.82,1.,1.-smoothstep(-.5,.5,x));
-    float fade=smoothstep(.0,.23,t)*(1.-smoothstep(.35,cutoff,t));
-    gl_FragColor=vec4(vec3(.97,.98,1.)*uNight*fade*(.24*beam+.08*spill),0.);
+    // 추정 (estimate): the pattern of a dipped beam for traffic on the right. Two lamps, brightest some metres ahead, spreading and
+    // fading with distance, reaching further along the kerb than toward oncoming traffic.
+    float s=v.y,x=v.x+.05*s;
+    float w=.5+.13*s,a=(abs(x)-.62)/w,o=x/(1.1+.3*s);
+    float beam=exp2(-1.6*a*a),spill=exp2(-1.8*o*o);
+    float far=mix(26.,17.,smoothstep(-1.6,1.4,x));
+    float fade=smoothstep(.3,4.8,s)*exp2(-.075*s)*(1.-smoothstep(.35*far,far,s));
+    // The body of the car in front takes the light, and it runs out before the sides of the strip.
+    fade*=(1.-smoothstep(wet.x-1.2,wet.x,s))*(1.-smoothstep(.72,1.,abs(wet.z)))*wet.y;
+    gl_FragColor=vec4(vec3(.97,.98,1.)*uNight*fade*(.34*beam+.12*spill),0.);
   }`;
 
 // Read by the new renderer (src/webgpu/ports/water-glsl.js): the bright part of a lens moves by itself, a beam on the road does not.
@@ -155,12 +172,12 @@ const lone = `
   void main(){ gl_FragColor=vec4(tint.w>0.&&dot(tint.rgb,vec3(1.))>.05&&dot(v,v)<1.5+tint.w*tint.w?1.:0.); }`;
 
 export function headlamps(T, root, low, uNight, lenses, Attribute, road) {
-  const cap = low ? 4 : 12, range2 = low ? 900 : 2500;
+  const cap = low ? 4 : 12, range = low ? 36 : 65, range2 = range * range, strips = low ? LOW_STRIPS : STRIPS, reach = low ? LOW_REACH : REACH, beamCap = cap * strips;
   const near = new Array(cap), dist = new Float32Array(cap);
   const farCap = lenses && road ? low ? 500 : 1800 : 0; let far0 = 0, sent = true; // the far lights lie before all others
   // On a wet road the lamps of the cars near by are also drawn in the road: two more instances of the same draw for a car.
-  const lensCap = lenses ? Object.values(lenses).reduce((n, l) => n + 2*l[3], 0) : 0, wetCap = low ? Math.min(80, lensCap) : lensCap, wetOf = new Uint16Array(wetCap >> 1);
-  const count = farCap + cap + wetCap + lensCap;
+  const lensCap = lenses ? Math.max(low ? 560 : 1000, Object.values(lenses).reduce((n, l) => n + 2*l[3], 0)) : 0, wetCap = low ? 80 : 640, wetOf = new Uint16Array(wetCap >> 1);
+  const count = farCap + beamCap + wetCap + lensCap, ground = road?.surfY && roadHeights(road.surfY);
   const geo = new T.PlaneGeometry(6, 1).rotateX(-Math.PI / 2).translate(0, 0, .5);
   const pair = name => {
     if (!lenses) return;
@@ -202,13 +219,13 @@ export function headlamps(T, root, low, uNight, lenses, Attribute, road) {
         const d = (m[4] - x) ** 2 + (m[6] - z) ** 2;
         const im = a.im, j = a.slot;
         if (lenses && im) {
-          // The source array is common to both LODs. It also contains parked
-          // and hidden slots, which must never contribute glare or spill.
-          const l = lenses[im.name];
-          if (j >= im.count || l && j >= l[3]) continue;
+          // The source array is common to both LODs. It also holds parked and hidden slots, which must never contribute glare or
+          // spill: only cars that drive are asked here, the extra cars of a busy street too, whose slots lie after the parked ones.
+          const l = lenses[im.name], lit = l?.[7] > 0; // none on machines without lamps
+          if (j >= im.count) continue;
           const M = im.instanceMatrix.array, at = j*16;
           if (M[at]*M[at] + M[at+2]*M[at+2] < 1e-6) continue;
-          if (l && d < 1200*1200 && lights+2 <= count-cap) {
+          if (lit && d < 1200*1200 && lights+2 <= count-beamCap) {
             pose.matrix.fromArray(M, at);
             const sig = Math.floor(im.sigA[j]) + 1;
             if (damp > .03 && d < 270*270 && pairs < wetOf.length) wetOf[pairs++] = lights;
@@ -229,35 +246,69 @@ export function headlamps(T, root, low, uNight, lenses, Attribute, road) {
         if (n < cap) n++;
       }
       const M = mesh.instanceMatrix.array, H = head?.array, L = tail?.array;
-      for (let i = 0; i < pairs; i++) for (let k = wetOf[i], e = k + 2; k < e && lights < count - cap; k++, lights++) {
+      for (let i = 0; i < pairs; i++) for (let k = wetOf[i], e = k + 2; k < e && lights < count - beamCap; k++, lights++) {
         M.copyWithin(lights*16, k*16, k*16 + 16);
         H.copyWithin(lights*4, k*4, k*4 + 4);
         L.copyWithin(lights*4, k*4, k*4 + 4);
         L[lights*4 + 3] *= -1; // the sign tells the shader this one lies in the road
       }
-      mesh.count = lights + n;
-      for (let i = 0; i < n; i++) {
-        const a = near[i], m = a.motion, o = a._who === 0 && a._wr;
-        let reach = 12;
-        if (o?.active) {
-          const q = o.motion;
-          reach = Math.min(reach, Math.max(.1, (q[4]-m[4])*m[7] + (q[6]-m[6])*m[8] - (o.len+a.len)*.5));
+      mesh.count = lights + n * strips;
+      ground?.next();
+      // A beam comes up and goes out by distance, never at once: at the end of the range, or where the next nearest car takes its place.
+      const last = n === cap ? Math.min(range, Math.sqrt(dist[n - 1])) : range;
+      for (let i = 0, at = lights; i < n; i++) {
+        const a = near[i], m = a.motion, o = a._who === 0 && a._wr, fx = m[7], fz = m[8], nose = a.len * .5, X = m[4] + fx * nose, Z = m[6] + fz * nose;
+        let stop = reach;
+        const block = q => {
+          const p = q.motion, dx = p[4] - X, dz = p[6] - Z, ahead = dx * fx + dz * fz;
+          if (ahead > 0 && ahead - q.len * .5 < stop && Math.abs(dx * fz - dz * fx) < (a.wid + q.wid) * .4 && Math.abs(p[5] - m[5]) < 3) stop = Math.max(.1, ahead - q.len * .5);
+        };
+        if (o?.active) block(o);
+        for (let j = 0; j < agents.length; j++) if (agents[j].active && agents[j] !== a) block(agents[j]);
+        const gain = Math.min(.99, Math.max(0, (last * 1.02 - Math.sqrt(dist[i])) / (last * .25))), k = Math.floor(stop * 8) + gain;
+        // Road heights at half the width left and right, carried on to the edges: the bright middle lies on the road, crown or not.
+        const side = (s, e) => { const w = half(s) * .5 * e, x = X + fx * s + fz * w, z = Z + fz * s - fx * w; return (ground?.at(x, z, a.edge, m, s) ?? m[5] - Math.tan(m[10]) * s) - m[5]; };
+        let l0 = side(0, 1), r0 = side(0, -1);
+        for (let j = 0; j < strips; j++) {
+          const s0 = reach * j / strips, s1 = reach * (j + 1) / strips, l1 = side(s1, 1), r1 = side(s1, -1);
+          pose.matrix.set(fz, 0, fx, X, 0, 1, 0, m[5] + .06, -fx, 0, fz, Z, 0, 0, 0, 1);
+          head?.setXYZW(at, s0, s1, k, 0);
+          tail?.setXYZW(at, 1.5 * l0 - .5 * r0, 1.5 * l1 - .5 * r1, 1.5 * r0 - .5 * l0, 1.5 * r1 - .5 * l1);
+          mesh.setMatrixAt(at++, pose.matrix); l0 = l1; r0 = r1;
         }
-        pose.position.set(m[4], m[5] + .045, m[6]);
-        pose.rotation.set(m[10], m[9], 0, 'YXZ');
-        pose.translateZ(a.len * .5);
-        pose.scale.set(Math.min(1.35, a.wid * .55), 1, reach);
-        pose.updateMatrix();
-        head?.setW(lights + i, 0);
-        mesh.setMatrixAt(lights + i, pose.matrix);
       }
       if (!mesh.count) return;
       send(mesh.instanceMatrix, mesh.count);
-      if (head) send(head, mesh.count);
-      if (lights > far0) send(tail, lights);
+      if (head) { send(head, mesh.count); send(tail, mesh.count); }
       mesh.visible = true;
     },
     dispose() { root.remove(mesh); mesh.dispose(); geo.dispose(); mat.dispose(); }
+  };
+}
+
+// Heights of the road, kept on a grid of 2 m, so that beams that pass over the same road ask for them once. A point that is not known
+// yet is on the plane of the car; 80 points are looked up a frame.
+export function roadHeights(surfY, cell = 2, budget = 80, most = 6000) {
+  let now = new Map(), old = new Map(), left = budget;
+  function node(i, j, edge, m) {
+    const k = ((i & 0xffff) * 65536 + (j & 0xffff)) * 64 + (Math.round(m[5] / 4) & 63); // roads above each other are kept apart
+    let y = now.get(k);
+    if (y === undefined) {
+      if (left <= 0) return old.get(k);
+      left--;
+      y = surfY(edge, i * cell, j * cell, m[5]);
+      now.set(k, y = Math.abs(y - m[5]) < 4 ? y : null);
+      if (now.size >= most) { old = now; now = new Map(); }
+    }
+    return y;
+  }
+  return {
+    next() { left = budget; },
+    at(x, z, edge, m, s) {
+      const i = Math.floor(x / cell), j = Math.floor(z / cell), u = x / cell - i, v = z / cell - j, flat = m[5] - Math.tan(m[10] || 0) * s;
+      const a = node(i, j, edge, m) ?? flat, b = node(i + 1, j, edge, m) ?? flat, c = node(i, j + 1, edge, m) ?? flat, d = node(i + 1, j + 1, edge, m) ?? flat;
+      return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+    },
   };
 }
 

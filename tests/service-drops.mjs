@@ -22,6 +22,37 @@ assert.equal(run([box(3, -5, 12, 5, 22)]).length, 0, 'nor to a low shed');
 assert.equal(run([box(3, -5, 4, 5, 29), box(6, -5, 12, 5, 29)]).length, 1, 'no wire through one house to the next');
 assert.ok(drops(pole(0, 0, [house]))[1].length >= 48, 'telephone and cable reach the house too');
 
+// The first span between the old 20% and 40% probes can cross a
+// narrow wall. Aim for another corner, or omit the lead if none clears.
+{
+  const target = box(12, -2, 20, 2, 30);
+  const obstacle = (top, z1 = 1) => ({ ...box(3.43, -1, 3.53, z1, top), tank: true });
+  for (const x of [0, 215000, -153000]) {
+    const shift = b => ({ ...b, x0: b.x0 + x, x1: b.x1 + x, pts: b.pts.map((v, i) => i % 2 ? v : x + v) });
+    const from = b => pole(x, 0, [target, b].map(shift));
+    const blocked = from(obstacle(29)), [main, phone] = drops(blocked);
+    assert.equal(main.length + phone.length, 0);
+    assert.deepEqual(blocked.ends, []);
+    const alternate = from(obstacle(29, 0));
+    drops(alternate);
+    assert.equal(alternate.ends.length, 1);
+    assert.ok(alternate.ends[0].z > 0, 'a free corner remains');
+    const [high, low] = drops(from(obstacle(26.6)));
+    assert.equal(high.length, 24, 'power clears the lower roof');
+    assert.equal(low.length, 0, 'telecom does not clear the roof');
+    assert.ok(drops(from(obstacle(24))).every(a => a.length), 'both clear a short obstacle');
+  }
+  // A crest sampled above a short roof cannot supply a positive slab
+  // height. It must not make the floor search count down forever.
+  const previous = globalThis.__game;
+  try {
+    globalThis.__game = { heightAt: () => 31 };
+    assert.deepEqual(drops(pole(0, 0, [target])).map(a => a.length), [0, 0]);
+  } finally {
+    globalThis.__game = previous;
+  }
+}
+
 // Spans: heights by the KEPCO rules, at both ends on the insulators
 const a = pole(0, 0), b = pole(0, 35), [far, near] = span(a, b), ys = v => [...v].filter((_, i) => i % 3 === 1);
 assert.equal(far.length / 36, POWER.length + BUNDLES.length * 4, 'each bundle keeps four cables in the distance');
@@ -96,5 +127,15 @@ assert.match(src, /coverAt\(x, z\) === 3\) return true/, 'no pole in the water')
     assert.equal(pool.count, 0);
     pool.release();
   } finally { globalThis.setInterval = every; performance.now = now; globalThis.requestAnimationFrame = frame; globalThis.cancelAnimationFrame = stop; globalThis.__game = game; }
+}
+// A covered market street: no wire through its roof or under it, the high voltage over it stays (street-poles.js roofNear)
+{
+  const roof = top => (x, z) => Math.abs(z - 15) < 4 ? 20 + top : -Infinity, two = more => [pole(0, 0, [], more), pole(0, 30, [], more)];
+  const free = span(...two()), low = span(...two({ roof: roof(7) })), high = span(...two({ roof: roof(11.5) }));
+  assert.ok(low && low[0].length < free[0].length, 'the telecom bundle does not run through the roof');
+  for (const a of low) for (let k = 0; k < a.length; k += 3) assert.ok(Math.abs(a[k + 2] - 15) >= 4 || a[k + 1] > 27);
+  assert.equal(high, null, 'no line where the roof is as high as the wires');
+  const under = pole(0, 0, [house], { roof: () => 27.5 });
+  drops(under); assert.equal(under.ends.length, 0, 'no drop to a wall under the roof');
 }
 console.log('[PASS] service drops: spans, telecom bundles, ties, drops on the walls, the 14 m pole and its transformers');

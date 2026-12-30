@@ -1,6 +1,7 @@
 // Simulation work is independent of UE's graphics settings. These modules
 // live outside the production browser build, including the look-ahead grid.
 import { availableParallelism, totalmem } from 'node:os';
+import { installConversations,cues } from './conversations.mjs';
 
 export function profile(name='auto',threads=availableParallelism(),memory=Math.min(totalmem(),process.constrainedMemory?.()||Infinity)) {
   if (name==='auto') {
@@ -28,18 +29,25 @@ export function installDetail({budget,origin}) {
   const history=new WeakMap(), cells=new Map(), bins=[];
   const span=12, key=(x,z)=>x*1048576+z;
   let used=0, epoch=0,west,east,north,south,reachPad;
-  // One recent fall during player contact. Read it on the existing
-  // pedestrian pass, even though the fallen person has no traffic track.
+  // Resolve the actual neighbour chosen by pedestrianFlow.steer. A
+  // stroller, street prop or far-crowd proxy has no speaking partner here.
+  const walkers=budget.level>=2 ? new WeakMap() : null;
+  let clock=0;
+  // Read even a fallen pedestrian who no longer has a traffic track.
   let fallen=null,contact=null;
   function frame(npc,dt,sample,offset) {
     fallen=contact=null;
     stats.ticks++;
     sampleEdge=sample;
     ownOffset=offset;
+    // An empty district must not retain old tracks (and the walker
+    // chains they point to) in bins we no longer visit.
+    for (let i=0;i<used;i++) bins[i].length=0;
     cells.clear();
     used=0;
     epoch++;
     if (!npc || !(dt>0 && dt<=.2)) return;
+    clock+=dt;
     west=north=Infinity;
     east=south=-Infinity;
     let tracks=0,fastest=0;
@@ -58,6 +66,15 @@ export function installDetail({budget,origin}) {
       const dx=a.x-t.x,dz=a.z-t.z;
       // Reject a teleport, a changed deck, a gap or a new track.
       const ok=t.epoch===epoch-1 && t.id===a.npc?.uuid && dx*dx+dz*dz<=36*dt*dt && Math.abs(a.y-t.y)<1;
+      if (walkers) {
+        if (!ok || t.walk!==a._walk) {
+          if (t.pass) t.pass.over=true;
+          t.nextPass=t.epoch ? clock+.35 : 0;
+          if (a._walk) walkers.set(a._walk,a);
+          t.walk=a._walk;
+        }
+        if (t.pass && (t.pass.over || clock-t.pass.start>1.3)) t.pass=null;
+      }
       t.id=a.npc?.uuid;
       // Use last tick's closest oncoming vehicle. Turning and relaxing
       // follow simulation time, even if several views read the same face.
@@ -80,7 +97,6 @@ export function installDetail({budget,origin}) {
       if (!list) {
         list=bins[used]??=[];
         used++;
-        list.length=0;
         cells.set(idx,list);
       }
       list.push(t);
@@ -269,6 +285,10 @@ export function installDetail({budget,origin}) {
       if (last) exchanges.delete(a);
       return;
     }
+    // The shader clock is wall time. Local playback and the walkers
+    // can advance several steps between renders, or pause together.
+    const now=globalThis.__seoulsim?.so?.t;
+    if (Number.isFinite(now)) time=now;
     // Identities may change in place during a body switch. A new session,
     // a time wrap or a gap in sampling must not replay a stranger's reply.
     if (last && (last.id!==id || last.owner!==owner || time<last.at || time-last.at>1)) {
@@ -346,23 +366,100 @@ export function installDetail({budget,origin}) {
     const q=last.bend===0?posture:tilt<0?Math.min(.49,-tilt/.14):Math.min(.99,.5+tilt/.44);
     return [head+last.yaw*(1-Math.abs(head)/.95),q,smile+last.joy*(1-Math.abs(smile)/.65)];
   }
+  // Walkers have already chosen a passing side. Let the one making
+  // room look over first and the other acknowledge it a beat later.
+  // Only their local faces change. Durations and angles are estimates.
+  function ready(a,t,viewer,owner) {
+    return t?.epoch===epoch && t.id && t.id===a.npc?.uuid && t.id!==owner &&
+      t.walk && t.walk===a._walk && !t.walk.pair && !exchanges.has(a) &&
+      (a.x-viewer.x)**2+(a.z-viewer.z)**2<reach2 && Math.abs(a.y-viewer.y)<2 &&
+      !occupied(a) && !a.st && !a.stall && !a.xg && !a._cp && !a._rd && !a._rb && !a.shv && !a.hH &&
+      !(a.talkT>0 || a.lauW>0 || a.nodWeight>0) && !a.chat && !a.say && !a.hl &&
+      !a.strl && !a._escort && !a.snack && !a.task && !a.drunk && !a.cmp &&
+      (a.ntX||0)**2+(a.ntZ||0)**2<.01 && a.gaitMode===1 &&
+      Number.isFinite(a.yaw) && !risk(a);
+  }
+  const effort=w=>1-w.scale+Math.abs(w.lean)*.6;
+  function acknowledge(a,viewer,owner,head,posture,smile) {
+    const t=history.get(a),w=a._walk;
+    if (!t || !t.pass && !w?.by) return;
+    let pass=t.pass;
+    if (!pass) {
+      if (w.by.by!==w || w.by.tick!==w.tick || t.nextPass>clock || !ready(a,t,viewer,owner)) return;
+      const b=walkers.get(w.by),u=b && history.get(b),q=b?._walk;
+      if (b===a || !u || u.pass || u.nextPass>clock || !ready(b,u,viewer,owner) ||
+          t.id===u.id || w.by!==q) return;
+      const x=b.x-a.x,z=b.z-a.z,d2=x*x+z*z;
+      const ax=w.intentX??w.headingX,az=w.intentZ??w.headingZ;
+      const bx=q.intentX??q.headingX,bz=q.intentZ??q.headingZ;
+      if (!(d2>.75 && d2<10 && Math.abs(a.y-b.y)<.65 &&
+            ax*x+az*z>.15 && bx*x+bz*z<-.15 && ax*bx+az*bz<.25)) return;
+      // A clear crossing or an oncoming walker, never just a queue.
+      const diff=effort(w)-effort(q);
+      if (!(Math.max(effort(w),effort(q))>.025)) return;
+      const first=diff>.04 || Math.abs(diff)<=.04 && t.id<u.id ? a : b;
+      const seed=(Math.imul(a.hs0^b.hs0,2654435761)>>>0)/4294967296;
+      const closing=(t.vx-u.vx)*x+(t.vz-u.vz)*z;
+      const duration=closing>.2 ? Math.max(.70,Math.min(1.1,d2/closing)) : 1;
+      t.pass=u.pass=pass={first:first._walk,second:first===a?q:w,owner,start:clock,seed,duration,
+        nod:Math.abs(diff)>.15 || seed<.3};
+      t.nextPass=u.nextPass=clock+5+seed*4;
+    }
+    if (pass.over) return;
+    const first=pass.first===w,b=walkers.get(first?pass.second:pass.first),u=history.get(b);
+    if (pass.owner!==owner || u?.pass!==pass || !ready(a,t,viewer,owner) ||
+        !ready(b,u,viewer,owner) || Math.abs(a.y-b.y)>.75) {
+      pass.over=true;
+      return;
+    }
+    const age=clock-pass.start,{duration,seed}=pass;
+    // The first walker's face can be turned away or absent from
+    // the view. Never answer before there was a glance to see.
+    if (!first && pass.seen==null) return;
+    const beat=first ? 0 : Math.max(.14+seed*.13,pass.seen+.11);
+    const x=b.x-a.x,z=b.z-a.z,forward=x*Math.sin(a.yaw)+z*Math.cos(a.yaw);
+    const ahead=smooth((forward+.1)/.8);
+    const look=pulse(age,beat,duration*.87)*ahead;
+    if (!first && age<beat+.06 && effort(pass.first)>effort(w)+.12) pass.nod=true;
+    const nod=pass.nod && !first ? pulse(age,beat+.06,.52)*ahead : 0;
+    if (!(look || nod) || Math.abs(head)>.75 || Math.abs(smile)>.55) return;
+    if (first && look>.025) pass.seen??=age;
+    const delta=Math.atan2(x,z)-a.yaw;
+    const angle=Math.max(-.76,Math.min(.76,Math.atan2(Math.sin(delta),Math.cos(delta))));
+    const yaw=head+(angle-head)*look*(first ? .46 : .42);
+    const lean=posture<.5?-posture*.14:(posture-.5)*.44;
+    const tilt=lean+nod*(.043+.022*seed);
+    const q=!nod?posture:tilt<0?Math.min(.49,-tilt/.14):Math.min(.99,.5+tilt/.44);
+    return [yaw,q,smile+(smile<0?0:(first ? .065 : .13)*Math.max(nod,look))];
+  }
+  function risk(actor,holdingHands=false) {
+    const t=history.get(actor);
+    // A routine left-right check only needs the head. An oncoming
+    // vehicle still takes priority over every social pose.
+    return t?.epoch===epoch && t.id===actor.npc?.uuid &&
+      (Math.abs(t.look)>.006 || !holdingHands && t.cross>0);
+  }
   function react(actor,time,head,posture,smile,viewer,owner) {
     const id=actor.npc?.uuid,row=minds.get(id);
-    const t=history.get(actor);
-    const alert=t?.epoch===epoch && t.id===id && (Math.abs(t.look)>.006 || t.cross>0);
+    const alert=risk(actor);
     if (budget.level>=2 && viewer && Number.isFinite(time) && !alert) {
-      const answer=exchange(actor,time,head,posture,smile,viewer,owner);
+      const answer=exchange(actor,time,head,posture,smile,viewer,owner) ||
+        acknowledge(actor,viewer,owner,head,posture,smile);
       if (answer) { gestures.delete(actor); return answer; }
-    } else exchanges.delete(actor);
+    } else {
+      exchanges.delete(actor);
+      const pass=history.get(actor)?.pass;
+      if (pass) pass.over=true;
+    }
     if (!Number.isFinite(time) || actor.ab || actor.kdT>0 || actor.sit ||
         actor.wv>0 || actor.say || actor.chat || actor.nodWeight>0 || actor.gaitMode<0 ||
         Math.abs(smile)>=.65 || Math.abs(head)>.32) {
       gestures.delete(actor);
       return;
     }
-    if (alert && !t.cross && !occupied(actor) && !actor.xg && !actor.st?.peer) {
+    if (alert && !history.get(actor).cross && !occupied(actor) && !actor.xg && !actor.st?.peer) {
       const weight=(1-Math.abs(head)/.32)*(1-Math.abs(smile)/.65);
-      return [head+t.look*weight,posture,smile];
+      return [head+history.get(actor).look*weight,posture,smile];
     }
     if (!row || occupied(actor) || actor.talkT>0 || actor.lauW>0) { gestures.delete(actor); return; }
     let ref=gestures.get(actor);
@@ -407,12 +504,14 @@ export function installDetail({budget,origin}) {
     if (!/^(?:(?:지금\s*)?(?:무슨|어떤)\s*생각\s*(?:중|해|하세요|중이에|하고\s*(?:있어|계세요))?(?:요|세요)?|what(?:'s| is) on your mind|what are you thinking(?: about)?)[?!. ]*$/i.test(text.trim())) return;
     return english?row.en:'“'+row.line+'” 하는 생각이 들었어요.';
   }
-  globalThis.__koopDetail=Object.freeze({budget,stats,frame,approach,minds,recall,react,calendar:{},
+  globalThis.__koopDetail=Object.freeze({budget,stats,frame,approach,minds,recall,react,alert:risk,calendar:{},
     count:(kind,count)=>kinds.has(kind)?Math.round(count*budget.cars):count});
 }
 
 export async function attachDetail(page,url,budget) {
   if (!budget.level) return;
   if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(url)) throw Error('Expected loopback');
-  await page.addInitScript(installDetail,{origin:new URL(url).origin,budget});
+  const origin=new URL(url).origin;
+  await page.addInitScript(installDetail,{origin,budget});
+  if (budget.level>=2) await page.addInitScript(installConversations,{origin,budget,cues});
 }

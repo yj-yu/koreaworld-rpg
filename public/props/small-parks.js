@@ -25,6 +25,10 @@ export const BEACH_AT = [[-58623, 483286], [-63332, 483226], [-59937, 481766], [
 export const BARLEY_AT = [[-38592, 243089]], BARLEY_ON = 1500, BARLEY_OFF = 2000;
 export const BAMBOO_AT = [[658, 248461]], BAMBOO_ON = 1500, BAMBOO_OFF = 2000;
 import { make as makeGardens, NEAR_ON as GD_ON, NEAR_OFF as GD_OFF } from './gardens.js';
+// Mapped playgrounds (OSM, public/grounds/playgrounds) in these parks: their ground, lamps, seats and trees leave them free
+import { playgroundsRound, waitForPlaygrounds } from '../grounds/playgrounds/real.js';
+// ... and so do their lamps and seats where the map has some
+import { mappedPoints } from '../grounds/points/real.js';
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, mergeParts, hash, run } = L;
   const { max: Mmax, min: Mmin, sin: Msin, cos: Mcos, floor: Mfloor, ceil: Mceil, hypot: Mhypot, atan2: Matan2, PI } = Math;
@@ -58,10 +62,11 @@ export function make(L) {
   // [gpu-a shots-1214-f 울산 4] smooth 뒤에도 13시 잔디에 줄 이음선: 1 m 줄 판 윗면이 줄마다 자기 위아래 지반 최고라 비탈에서 줄마다 (기울기 × 1 m) 계단, 그 옆면,그림자가 선
   //   flush(런타임 켬, 기본 끔): 판 윗면 = 네 모서리 지반(양끝 × 줄 위아래 ±0.5 m)에 맞춘 평면(가운데 = 평균 + 0.04 + 비틀림/4, 줄 방향 기울기 p, 가로 기울기 rl)
   //     이웃 줄과 같은 경계선 지반을 쓰므로 계단 없음(곡면 차이만). rl = 로컬 z축(판 길이) 둘레 회전, write가 씀(it.r은 createStreetProps 항목별 반경이라 피함)
-  function* placeSteps({ tx, tz, bAt, rd, H, BY, smooth = false, lamps = false, flush = false }) {
+  function* placeSteps({ tx, tz, bAt, rd, H, BY, smooth = false, lamps = false, flush = false, mapped = null }) {
     const out = [], st = { parks: 0, pavilions: 0, gyms: 0, benches: 0, trees: 0, skipped: 0, ground: 0, cells: 0, ...(lamps ? { lamps: 0 } : {}) };
     const inB = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
-    const ok = (x, z) => !rd(x, z, 0.3, 6) && !inB(x, z);
+    const real = playgroundsRound((tx + 0.5) * C0, (tz + 0.5) * C0, 450);
+    const ok = (x, z) => !rd(x, z, 0.3, 6) && !inB(x, z) && !real.covers(x, z, 0.3);
     // 바닥: 1 m 칸(세계 축) 가운데가 면 안, 칸 가운데와 둘레 8점(귀,변 가운데 ±0.5)이 건물 밖, 가운데가 길(등급 ≤ 6) 0.55 m 밖이고 둘레 8점이 0.05 m 밖이면 칸(0.5 m보다 가는 건물 끝은 들 수 있음). 줄(z)마다 이어진 칸을 12 m 이하 판으로
     //   판 (길이) × 0.3 × 1.02, 윗면 = 양끝 줄 위아래 지반 최고 + 0.04, 줄 방향 기울기. 색: 정자,운동 마당 가운데 5 m 안은 흙색, 나머지 풀색 × 해시 0.92 ~ 1.08
     const CELL9 = [[-0.5, -0.5], [0, -0.5], [0.5, -0.5], [-0.5, 0], [0.5, 0], [-0.5, 0.5], [0, 0.5], [0.5, 0.5]];
@@ -70,7 +75,7 @@ export function make(L) {
       for (let i = 0; i < R.length; i += 2) { x0 = Mmin(x0, R[i]); x1 = Mmax(x1, R[i]); z0 = Mmin(z0, R[i + 1]); z1 = Mmax(z1, R[i + 1]); }
       const hubs = pk.props.filter(q => q[0] <= 1).map(q => [q[1], q[2]]);
       const tone = (x, z) => hubs.some(([a, b]) => Mhypot(x - a, z - b) < 5) ? 1 : 0;
-      const cell = (x, z) => pip(x, z, R) && !rd(x, z, 0.55, 6) && !inB(x, z) && CELL9.every(([a, b]) => !inB(x + a, z + b) && !rd(x + a, z + b, 0.05, 6));
+      const cell = (x, z) => pip(x, z, R) && !real.covers(x, z, 0) && !rd(x, z, 0.55, 6) && !inB(x, z) && CELL9.every(([a, b]) => !inB(x + a, z + b) && !rd(x + a, z + b, 0.05, 6));
       const top = (x, z) => Mmax(H(x, z - 0.5), H(x, z + 0.5)) + 0.04;
       const run = (a, b, z, t) => {
         const k = Mceil((b - a) / 12);
@@ -131,7 +136,7 @@ export function make(L) {
           st.gyms++;
         } else if (k === 2) {
           // 로컬 +z = 공원 안쪽(앞), 등판은 뒤(−z)
-          if (![[-0.8, 0], [0.8, 0], [0, -0.3], [0, 0.3]].every(([a, b]) => ok(...at(a, b)))) { st.skipped++; continue; }
+          if (![[-0.8, 0], [0.8, 0], [0, -0.3], [0, 0.3]].every(([a, b]) => ok(...at(a, b))) || mapped?.('seat', px, pz)) { st.skipped++; continue; }
           const g = H(px, pz);
           box(0, g + 0.45, 0, [1.6, 0.06, 0.45], WOOD);
           box(0, g + 0.75, -0.22, [1.6, 0.4, 0.05], WOOD);
@@ -152,7 +157,7 @@ export function make(L) {
         for (let i = 0; i < R.length; i += 2) { x0 = Mmin(x0, R[i]); x1 = Mmax(x1, R[i]); z0 = Mmin(z0, R[i + 1]); z1 = Mmax(z1, R[i + 1]); }
         const cand = [];
         for (let gx = pk.x - Mceil((pk.x - x0) / LAMP_G) * LAMP_G; gx <= x1; gx += LAMP_G) for (let gz = pk.z - Mceil((pk.z - z0) / LAMP_G) * LAMP_G; gz <= z1; gz += LAMP_G) {
-          if (!inR(gx, gz) || !ok(gx, gz) || !ok(gx + 0.6, gz) || P.some(([a, b]) => Mhypot(a - gx, b - gz) < 2.5)) continue;
+          if (!inR(gx, gz) || !ok(gx, gz) || !ok(gx + 0.6, gz) || P.some(([a, b]) => Mhypot(a - gx, b - gz) < 2.5) || mapped?.('lamp', gx, gz)) continue;
           cand.push([Mhypot(gx - pk.x, gz - pk.z), gx, gz]);
         }
         cand.sort((a, b) => a[0] - b[0]);
@@ -193,7 +198,7 @@ export function make(L) {
       const BY = index(d);
       inner = createStreetProps({
         ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: 16000, radius: [450, 280], move: 60, target: 'coll', col: true,
-        compute: function* (ctx) { return isKr(o, ctx.tx, ctx.tz) ? yield* placeSteps({ ...ctx, BY, smooth: true, lamps: true, flush: true }) : []; },
+        compute: function* (ctx) { if (!isKr(o, ctx.tx, ctx.tz)) return []; yield* waitForPlaygrounds(ctx); return yield* placeSteps({ ...ctx, BY, smooth: true, lamps: true, flush: true, mapped: yield* mappedPoints(ctx) }); },
         // 공원등 머리(lh)는 상자 메시에선 0 크기(자리만), 밤 층이 그림
         write: (it, i, m) => { Q.setFromAxisAngle(UP, it.yaw); if (it.p) Q.multiply(QP.setFromAxisAngle(RX, it.p)); if (it.rl) Q.multiply(QP.setFromAxisAngle(RZ, it.rl)); m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, it.lh ? S.set(1e-4, 1e-4, 1e-4) : S.set(...it.s))); m.setColorAt(i, CC.setRGB(...it.col)); },
         onRebuild: placed => { plant(placed); lit = placed.filter(it => it.lh); dirty = true; },
@@ -267,15 +272,16 @@ export function make(L) {
     let gdz = null;
     // 차밭(보성, 제주 서광)과 대숲(담양 죽녹원), 제주 모래 해변 층: 가까이 갈 때 처음 받아 만들고 멀어지면 해제
     const landLayer = (at, on, off, load) => {
-      let mod = null, asked = false, z = null;
+      let mod = null, asked = false, z = null, here = null;
       return {
         get layer() { return z; },
         update(p) {
           if (!asked && at.some(([x, y]) => Mhypot(p.x - x, p.z - y) < on)) { asked = true; load().then(m => { if (!dead) mod = m.make(L); }).catch(() => { asked = false; }); }
           if (!mod) return;
-          if (z && !mod.siteNear(p, off)) { z.dispose(); z = null; }
-          const site = !z && mod.siteNear(p, on);
-          if (site) z = mod.create(o, site);
+          // 다른 곳 가까이로 바로 옮기면(순간이동, 이웃 해변) 먼저 것을 놓고 그곳을 만듦
+          const site = mod.siteNear(p, on);
+          if (z && (site ? site !== here : !mod.siteNear(p, off))) { z.dispose(); z = null; }
+          if (!z && site) z = mod.create(o, here = site);
         },
         dispose() { z?.dispose(); z = null; },
       };

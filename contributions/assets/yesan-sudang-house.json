@@ -1,0 +1,19 @@
+{
+  "id": "yesan-sudang-house",
+  "kind": "landmark",
+  "name": "Sudang House, Yesan (예산 수당고택)",
+  "files": [
+    "models/heroes/yesan-sudang-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.925053,
+    36.668077
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0002810000000-34. Documented there and shown: house of 1637 renewed in 1846, guest quarters and women's quarters laid out as usual in the region. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0043913) adds the U of the women's quarters with a hall of three bays, the gate range of two, two and three bays before it, the guest quarters of six by three bays beyond the west wall with the order of their rooms, their glazed floor and the pyramid stones under four front posts. Read by eye from the official photographs: squared stones in ochre mortar on the gate range, barred windows, tapered chimney at the corner, clipped shrubs on a low terrace, bed of boulders with an old pine, long open floor with a dark name board. Estimated: one mapped outline gives place, heading and size of the women's quarters. Gate range and guest quarters follow the text and the photographs, their distance is a guess, as are heights, bays in metres and walls. The strokes on the board only suggest writing. Left out: the rooms of half a bay behind the large study, the kitchen beside them and the shrine space at the end of the hall."
+}

@@ -430,9 +430,11 @@ async function visit() {
   walkOff(t);
   await exitStation();
 }
-const clock=Date.now;
+const clock=Date.now, previousGame=globalThis.__game;
 try {
   Date.now=()=>now;
+  const railKm=[];
+  globalThis.__game={...previousGame,st,cities:{recordRailRide(km) { railKm.push(km); }}};
   const sample=['pr','nightly'].includes(process.env.KOOP_TEST_SCOPE);
   let tested=0,rides=0,secondary=0;
   const gates=new Map(), surfaceStations=new Set();
@@ -1310,6 +1312,7 @@ try {
     }
   }
   console.log('[PASS] raised, level and underground mainline side doors');
+  assert.deepEqual(railKm,[],'urban journeys do not enter the express log');
   let intercityTrips=0;
   assert.equal(system.rail.stations.length,63);
   for(const s of system.rail.stations) {
@@ -1377,9 +1380,16 @@ try {
     const track=t.run.tracks[t.dock];
     const limit={ktx:1225,srt:1225,mugunghwa:600}[t.line.brand]/3.6;
     assert.ok(Math.abs(track.sample(track.duration/2).speed-Math.min(limit,Math.sqrt(ACCEL*track.length)))<1e-8);
+    // The review records straight-line kilometres once per express boarding, at walk-off.
+    const dest=t.run.order[t.dock+1], route=t.line.id+' '+s.name+' → '+dest.name;
+    const express=t.line.brand==='ktx' || t.line.brand==='srt';
+    const metres=Math.hypot(dest.x-s.x,dest.z-s.z);
     travel(t);
     assert.equal(t.ride.index,t.dock+1);
+    assert.equal(railKm.length,0,route+' still on board with doors open');
     walkOff(t);
+    assert.equal(railKm.length,express?1:0,route+' walk-off count');
+    if(express) assert.ok(Math.abs(railKm[0]*1000-metres)<.001,route+' station-to-station km');
     if(s.name==='서울') {
       const arrival=st.metro, before=settled.length;
       assert.equal(arrival.station.name,'영등포');
@@ -1403,6 +1413,8 @@ try {
       await exitStation();
       assert.equal(entries,count+1);
     }
+    assert.equal(railKm.length,express?1:0,route+' no extra entry on exit or metro transfer');
+    railKm.length=0;
     // The fare goes by the places of both stations in the stopping order of the line.
     const stop=k=>system.rail.lines[t.line.id].indices.indexOf(k._i-2000),[from,to]=[s,t.run.order[t.dock+1]].map(stop);
     assert.deepEqual(priced,[[t.line.id,from,to]],s.name);
@@ -1413,4 +1425,9 @@ try {
   }
   console.log('[PASS] intercity entrance, platform, boarding, ride and exit',intercityTrips);
   console.log('[PASS]',tested,'stairs,',rides,'station trips, walk-off, exit fare, transfer, terminal and 30 laps');
-} finally { Date.now=clock; system.dispose(); }
+} finally {
+  Date.now=clock;
+  if(previousGame===undefined) delete globalThis.__game;
+  else globalThis.__game=previousGame;
+  system.dispose();
+}

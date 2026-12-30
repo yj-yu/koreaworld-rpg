@@ -16,6 +16,7 @@ function inside(x, z, P) {
 }
 // Loops rather than .some, spreads or closures: lay() runs for every pole while the street tiles load.
 function hit(p, x, y, z) {
+  if (p.roof && y > -Infinity && y < p.roof(x, z)) return true; // no wire through the roof of a covered market street or under it
   const B = p.at(x, z);
   for (let i = 0; i < B.length; i++) { const b = B[i]; if (b.top > y && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && inside(x, z, b.pts)) return true; }
   return false;
@@ -70,6 +71,36 @@ export function span(q, p) {
 // where no window is. public/props-ext/drop-fittings.js draws the bracket and what hangs from it.
 const CORNER = .12, ARM = .3;
 
+// Test the four straight segments that are actually drawn, including
+// Float32 rounding far from Seoul. Five samples on the ideal curve can
+// miss a narrow building or a corner between them.
+function throughBuilding(a, start, obstacles) {
+  const end = start + 24;
+  const x0 = Math.min(a[start], a[end - 3]), x1 = Math.max(a[start], a[end - 3]);
+  const z0 = Math.min(a[start + 2], a[end - 1]), z1 = Math.max(a[start + 2], a[end - 1]);
+  for (const b of obstacles) {
+    if (x1 <= b.x0 || x0 >= b.x1 || z1 <= b.z0 || z0 >= b.z1) continue;
+    const P = b.pts;
+    for (let k = start; k < end; k += 6) {
+      const x = a[k], y = a[k + 1], z = a[k + 2], X = a[k + 3], Y = a[k + 4], Z = a[k + 5];
+      if (Math.min(y, Y) >= b.top || Math.max(x, X) <= b.x0 || Math.min(x, X) >= b.x1 ||
+          Math.max(z, Z) <= b.z0 || Math.min(z, Z) >= b.z1) continue;
+      // A wire can dip through a roof even when it clears both walls.
+      if (Y < b.top && inside(X, Z, P) || k === start && y < b.top && inside(x, z, P)) return true;
+      const dx = X - x, dz = Z - z;
+      for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
+        const ux = P[i] - P[j], uz = P[i + 1] - P[j + 1], det = dx * uz - dz * ux;
+        if (!det) continue;
+        const rx = P[j] - x, rz = P[j + 1] - z, t = (rx * uz - rz * ux) / det;
+        if (t < 0 || t > 1 || y + (Y - y) * t >= b.top) continue;
+        const u = (rx * dz - rz * dx) / det;
+        if (u >= 0 && u <= 1) return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** the drops from a pole to the nearest houses (five at most, within 18 m): power from the rack, telephone and cable from the bundle
  *  under it to the same bracket. Buildings over seven floors take their lines underground.
  *  p.ends: where they end: { x, y, z: foot of the bracket on the wall, ux, uz: along the wall away from its near end, nx, nz: out of it, L: length of the wall, b: the building }. */
@@ -79,13 +110,17 @@ export function drops(p) {
     const B = p.at(p.x + (i % 3 - 1) * 18, p.z + Math.floor(i / 3) * 18 - 18);
     if (seen.includes(B)) continue; // the same cell again: its buildings are in already
     seen.push(B);
-    for (let k = 0; k < B.length; k++) around.add(B[k]);
+    for (let k = 0; k < B.length; k++) {
+      // A bracket is within 18 m, plus its arm and a rounding margin.
+      const b = B[k];
+      if (b.x0 <= p.x + 18.4 && b.x1 >= p.x - 18.4 && b.z0 <= p.z + 18.4 && b.z1 >= p.z - 18.4) around.add(b);
+    }
   }
   for (const b of around) {
     const { pts, top } = b, n = pts.length;
     if (top <= p.y + 3 || top >= p.y + 24 || n < 6 || b.tank || b.ledge || b.bx !== undefined) continue;
     let s = 0;
-    const spots = [];
+    let spots;
     for (let i = 0, j = n - 2; i < n; j = i, i += 2) s += pts[j] * pts[i + 1] - pts[i] * pts[j + 1];
     for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
       const ex = pts[i] - pts[j], ez = pts[i + 1] - pts[j + 1], L = Math.hypot(ex, ez);
@@ -95,21 +130,26 @@ export function drops(p) {
       if ((p.x - pts[j]) * nx + (p.z - pts[j + 1]) * nz < 1) continue;
       for (let side = 0; side < 2; side++) {
         const k = side ? i : j, e = side ? -1 : 1;
-        const ux = ex / L * e, uz = ez / L * e, x = pts[k] + ux * CORNER, z = pts[k + 1] + uz * CORNER, d = Math.hypot(x - p.x, z - p.z);
+        const ux = ex / L * e, uz = ez / L * e, x = pts[k] + ux * CORNER, z = pts[k + 1] + uz * CORNER;
+        if (Math.abs(x - p.x) >= 18 || Math.abs(z - p.z) >= 18) continue;
+        const d = Math.hypot(x - p.x, z - p.z);
         if (!(d < 18)) continue;
         const wx = x + nx * .3, wz = z + nz * .3, W = p.at(wx, wz);
         let wall = false;
         for (let m = 0; m < W.length; m++) { const q = W[m]; if (q !== b && wx > q.x0 && wx < q.x1 && wz > q.z0 && wz < q.z1 && inside(wx, wz, q.pts)) { wall = true; break; } }
-        if (!wall) spots.push([d, { x, z, y: 0, ux, uz, nx, nz, L, b }]);
+        if (!wall) (spots ||= []).push([d, { x, z, y: 0, ux, uz, nx, nz, L, b }]);
       }
     }
-    if (!spots.length) continue;
+    if (!spots) continue;
     // height of a slab between two rows of windows, 4 to 7 m above the street
     let g = H ? H((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) : p.y;
     if (!(g > -1e4)) g = p.y;
-    const h = top - .9 - g, fh = h / Math.max(1, Math.round(h / 3.1));
+    const h = top - .9 - g, floors = Math.max(1, Math.round(h / 3.1)), fh = h / floors;
+    // A mismatched terrain sample at or above roof level cannot
+    // produce a positive floor height. Do not step down indefinitely.
+    if (!(fh > 0)) continue;
     let up = top - .45;
-    for (let y = g + fh; y < top - .8; y += fh) if (y > p.y + 4 && y < p.y + 7) { up = y; break; }
+    for (let i = 0, y = g + fh; i < floors && y < top - .8; i++, y += fh) if (y > p.y + 4 && y < p.y + 7) { up = y; break; }
     if (up < p.y + 2.6) continue;
     for (const q of spots) { q[1].y = Math.min(up, p.y + 7.2); hits.push(q); }
   }
@@ -122,9 +162,11 @@ export function drops(p) {
     const a = BUF[o];
     let j = END[o];
     for (let k = 0; k < 8; k++) { const t = (k + 1 >> 1) / 4; a[j++] = p.x + dx * t; a[j++] = y0 + dh * t - slack * t * (1 - t); a[j++] = p.z + dz * t; }
+    if (throughBuilding(a, END[o], around)) return false;
+    if (p.roof) for (let k = END[o]; k < j; k += 3) if (a[k + 1] < p.roof(a[k], a[k + 2])) return false;
     END[o] = j;
+    return true;
   };
-  const clear = () => { for (let k = 0; k < 5; k++) { const t = DROP_T[k]; if (hit(p, p.x + dx * t, y0 + dh * t - slack * t * (1 - t), p.z + dz * t)) return false; } return true; };
   hits.sort((a, b) => a[0] - b[0]);
   END[0] = END[1] = 0;
   for (const [, m] of hits) {
@@ -134,13 +176,12 @@ export function drops(p) {
     for (let k = 0; k < ends.length; k++) if (ends[k].b === m.b) { twice = true; break; }
     if (twice) continue;
     wire(m, 7.94, .06);
-    if (!clear()) continue;
-    ends.push(m); put(0);
+    if (!put(0)) continue;
+    ends.push(m);
     for (let i = 0, n = 2 + Math.floor(hash(m.z - p.z, m.x - p.x) * 3); i < n; i++) { wire(m, 6 + i * .05, -.1 - i * .03); put(1); }
   }
   return out();
 }
-const DROP_T = [.2, .4, .6, .8, .95];
 
 /** before a pole is shown: its drops and the span from the pole before it on the same road */
 export function lay(p) { p.lines = [drops(p), p.prev && span(p.prev, p)]; }

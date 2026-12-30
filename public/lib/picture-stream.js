@@ -61,27 +61,61 @@ export const levelsToSkip = (w, h, dense, f) => Math.min(Math.max(0, Math.floor(
 
 const models = new Set(), streams = new WeakMap(); // not in userData, which three copies as JSON
 let running = 0, timer = 0, plannedUntil = 0, queue = [], next = 0;
+// A finished decode or upload already yielded to the browser. Fill its slot
+// before the next frame, without a fresh timer per image. Several slots may
+// open together. One pass checks the camera plan and the same job limit.
+let waking = false;
 function wake() {
-  clearTimeout(timer);
-  timer = setTimeout(step, 0);
+  if (waking) return;
+  waking = true;
+  queueMicrotask(() => {
+    waking = false;
+    clearTimeout(timer);
+    step();
+  });
 }
 export const stats = { models, get bytes() { let s = 0; for (const m of models) for (const p of m.pictures) s += p.bytes; return s; }, sent: 0, bias: 0 };
 globalThis.__koopPictures = stats;
+
+// A hall can embed the same WebP many times. Compare views of its own
+// buffer while parsing. Keep only offsets so the model bytes can be freed.
+function embeddedSource(buffers, bytes, source) {
+  let sizes = buffers.get(bytes.buffer);
+  if (!sizes) buffers.set(bytes.buffer, sizes = new Map());
+  let entries = sizes.get(bytes.length);
+  if (!entries) sizes.set(bytes.length, entries = []);
+  for (const entry of entries) {
+    const previous = new Uint8Array(bytes.buffer, entry.offset, bytes.length);
+    let i = 0;
+    while (i < bytes.length && bytes[i] === previous[i]) i++;
+    if (i === bytes.length) return entry.source;
+  }
+  entries.push({ offset: bytes.byteOffset, source });
+  return source;
+}
 
 // Called with the parser of a hall before it reads its pictures (public/palaces/delivery.js).
 export function streamPictures(parser) {
   const renderer = game()?.renderer, Texture = game()?.THREE?.Texture;
   if (!(renderer?.isWebGLRenderer || renderer?.isWebGPURenderer) || !Texture || typeof createImageBitmap === 'undefined' || new URLSearchParams(globalThis.location?.search).get('picstream') === '0') return;
   const images = parser.json.images || [], cache = [], pictures = parser.pictures = [];
+  // WebGL reuses the upload by source and sampling settings. WebGPU stores each texture separately.
+  const buffers = renderer.isWebGLRenderer && parser.viewBytes && new WeakMap();
   parser.loadImageSource = i => (cache[i] ||= (async () => {
     const def = images[i], type = def.mimeType || 'image/webp';
     const bytes = def.bufferView !== undefined && parser.viewBytes ? await parser.viewBytes(def.bufferView) : new Uint8Array(def.bufferView !== undefined ? await parser.getDependency('bufferView', def.bufferView) : await file(new URL(def.uri, new URL(parser.options.path, document.baseURI)).href));
-    const blob = new Blob([bytes], { type });
-    let size = webpSize(bytes);
-    if (!size) { const b = await createImageBitmap(blob, OPTIONS); size = [b.width, b.height]; b.close(); }
-    const picture = create(blob, ...size), texture = new Texture(null);
-    picture.attach(texture); pictures.push(picture);
+    const texture = new Texture(null);
     texture.userData.mimeType = type;
+    let size = webpSize(bytes);
+    if (buffers && size && type === 'image/webp' && def.bufferView !== undefined) {
+      // Only the source is shared. Names, transforms and filters belong to the texture.
+      const source = embeddedSource(buffers, bytes, texture.source);
+      if (source !== texture.source) { texture.source = source; return texture; }
+    }
+    const blob = new Blob([bytes], { type });
+    if (!size) { const b = await createImageBitmap(blob, OPTIONS); size = [b.width, b.height]; b.close(); }
+    const picture = create(blob, ...size);
+    picture.attach(texture); pictures.push(picture);
     return texture;
   })()).then(t => t.userData.taken ? copy(t) : (t.userData.taken = true, t));
   const copy = t => { const c = t.clone(); return c; }; // shares the source, and so the picture

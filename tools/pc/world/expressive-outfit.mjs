@@ -8,13 +8,13 @@ export const hasMotion=part=>!!part.mesh.geometry.morphAttributes.position?.leng
 const frames=18*60;
 // Morph deltas are vectors, never points. The same remap is used when
 // baking world-space GLB targets and head-local Unreal attachments.
-export function* morphLayers({mesh,vertices},matrix) {
+export function* morphLayers({mesh,vertices},matrix,tracks=channels) {
   const g=mesh.geometry;
   if (!g.morphTargetsRelative || mesh.isSkinnedMesh || !mesh.morphTargetDictionary) return;
   const vector=new Matrix3().setFromMatrix4(matrix),normal=new Matrix3().getNormalMatrix(matrix);
   const v=new Vector3(),base=new Vector3();
   for (const [name,id] of Object.entries(mesh.morphTargetDictionary)) {
-    const channel=channels.indexOf(name);
+    const channel=tracks.indexOf(name);
     if (channel<0) continue;
     const p=new Float32Array(3*vertices.length),n=new Float32Array(p.length);
     const dp=g.morphAttributes.position[id],dn=g.morphAttributes.normal[id];

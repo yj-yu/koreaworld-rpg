@@ -15,6 +15,7 @@ import { streetBlock } from './street.mjs';
 import { capabilities,frameWriter,withLayers } from './layers.mjs';
 import { encodeFrame } from './protocol.mjs';
 import { worldFrame } from './frame.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const folder=mkdtempSync(join(tmpdir(),'koop-street-'));
 const paths=[];
@@ -208,7 +209,7 @@ try {
     ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer',
       ...(process.platform==='linux'?['-no-pie']:[])] : ['-O2'];
   const source=fileURLToPath(new URL('../../../apps/unreal/BuildTools/stops.cpp',import.meta.url));
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror',...flags,source,'-o',exe],{stdio:'inherit'});
+  compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,source,'-o',exe],{stdio:'inherit'});
   await small();
   await replacement();
   if (process.argv.includes('--art')) {

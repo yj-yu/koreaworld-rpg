@@ -7,6 +7,7 @@
 // 3) goTo(병원): 떠올라 병원 헬기장에 내린다. 그다음은 응급실(life/er-room.js).
 // 병원 목록과 출처: data/bases/heli/korea.json. 기체: scripts/lib/craft/aircraft-models.mjs 의 medic(병원의 닥터헬기), 119(119 헬기). 도색은 독자 디자인이다.
 // 단순화: 먼 구간은 최대 20초로 줄이고, 병원까지 오래 날아야 하면 나머지 하늘길을 건너뛰고(FLIGHT), 줄을 감는 속도는 실제(초속 1 m 안팎)보다 빠르다.
+import { airBases } from './air-bases.js';
 import { grounded, flies, sooner, reach, byRoad, landing, FLEET, APART, hoistSpot, RANGE, SPEED, SHOW, AWAY } from './air-rules.js';
 import { pathSteps, clear } from './emergency-crew.js';
 import { noVan } from './ambulance-kit.js';
@@ -35,7 +36,9 @@ export function padMesh(THREE) {
 
 export function createAir(c) {
   const { THREE, scene, st, dispatch, coll, toast } = c, P = st.pos, G = () => globalThis.__game;
-  let rows = null, asked = false, lost = false, serial = 0, clk = 0;
+  let serial = 0, clk = 0;
+  const bases = airBases(c, () => clk);
+  const { load } = bases;
   const tries = new Map(), crafts = [];
 
   // ---- 세상에 묻기 ----
@@ -52,12 +55,6 @@ export function createAir(c) {
       let far = 0, p = from; for (const q of L) { far += hypot(q[0] - p[0], q[1] - p[1]); p = q; } return far < 70;
     },
   };
-  function load() {
-    if (asked) return; asked = true; if (!c.asset && !globalThis.document) { lost = true; return; }
-    Promise.resolve().then(() => fetch(c.asset ? c.asset('data/bases/heli.json') : new URL('data/bases/heli.json', document.baseURI))).then(r => r.ok ? r.json() : Promise.reject(Error('heli.json ' + r.status)))
-      .then(j => { rows = j.heli.map(([name, x, z, kind, all, ex, ez, grade]) => ({ name, x, z, kind, all: !!all, hospital: { kind: 'hospital', name, x: ex, z: ez, grade } })); }).catch(e => { lost = true; console.warn('[air]', e); }); // 목록을 받지 못하면 이번에는 구급차만 다닌다
-  }
-
   // ---- 보낼까 ----
   /** 이 환자에게 헬기를 보낼 계획 { base, mode, ... }, 아직 찾는 중이면 'wait', 보내지 않으면 null. must: 구급차로는 병원에 갈 수 없다 */
   function propose(e, { must = false, late = 0 } = {}) {
@@ -72,10 +69,10 @@ export function createAir(c) {
   const away = k => !!k.run || k.H.on && k.H.phase !== 'parked', taken = row => crafts.some(k => away(k) && k.H.home === row); // 병원마다 한 대
   const spare = () => crafts.find(k => !away(k) && !k.H.on) || (crafts.length < FLEET ? null : crafts.find(k => !away(k)));
   function* decide(e, must, late) {
-    while (!rows) { if (lost) return 'list'; yield; }
+    while (!bases.rows) { if (bases.failed) return 'list'; yield; }
     if (crafts.filter(away).length >= FLEET) return 'busy';
     const dark = night(), sky = grounded(G()?.weather); if (sky) return sky;
-    const base = rows.filter(r => flies(r, dark) && !taken(r)).map(r => ({ r, d: hypot(r.x - e.x, r.z - e.z) })).filter(q => must || q.d < RANGE).sort((a, b) => a.d - b.d)[0]; if (!base) return dark ? 'night' : 'far';
+    const base = bases.rows.filter(r => flies(r, dark) && !taken(r)).map(r => ({ r, d: hypot(r.x - e.x, r.z - e.z) })).filter(q => must || q.d < RANGE).sort((a, b) => a.d - b.d)[0]; if (!base) return dark ? 'night' : 'far';
     const hosp = dispatch.nearest?.('hospital', e.x, e.z, 60000), byCar = must || !hosp ? Infinity : byRoad(hosp.d);
     const wins = hoist => late > reach(base.d) || sooner(base.d, hoist, byCar) && (must || e.who === 'player'); if (!wins(false)) return 'road';
     const spot = yield* landing(e, env); if (spot) return { base: base.r, d: base.d, mode: 'land', ...spot };
@@ -100,7 +97,7 @@ export function createAir(c) {
   // 조종사와 부조종사. 가까이서만 그린다
   function pilots(dt) {
     const near = model && G()?.camera?.position && root.position.distanceTo(G().camera.position) < SEEN;
-    if (near && !seats.length && c.pilotWear) for (const i of [0, 1]) { const n = { o: new THREE.Group(), keep: true }; seats.push(n); root.add(n.o); n.o.visible = false; loadPerson(n, look => c.pilotWear(look, `air-${livery}-${serial}-${i}`)); }
+    if (near && !seats.length && c.pilotWear) for (const i of [0, 1]) { const n = { o: new THREE.Group(), keep: true, own: true }; seats.push(n); root.add(n.o); n.o.visible = false; loadPerson(n, look => c.pilotWear(look, `air-${livery}-${serial}-${i}`)); }
     for (const [i, n] of seats.entries()) { n.o.visible = !!near && !!n.d; if (n.o.visible) sitIn(THREE, n, root, cabinOf('heli', root, { height: 3.45 }), i, false, dt); }
   }
   // 병원 헬기장의 착륙판: 지도에는 자리만 있어 옥상의 튀어나온 것 위에 얇은 판을 놓는다(모양은 추정, 자리는 지도 그대로). 헬기가 오가는 동안만 있다
@@ -289,7 +286,7 @@ export function createAir(c) {
   function frame(dt) {
     clk += dt; const t0 = performance.now(); // 자리 찾기는 부른 차례대로, 한 프레임에 1.2 ms까지
     for (const q of tries.values()) if (q.job) {
-      if (q.t === Infinity) q.t = clk; let s; do s = q.job.next(); while (!s.done && rows && performance.now() - t0 < 1.2);
+      if (q.t === Infinity) q.t = clk; let s; do s = q.job.next(); while (!s.done && bases.rows && performance.now() - t0 < 1.2);
       if (s.done) typeof s.value === 'object' ? settle(q, s.value, '') : settle(q, null, s.value); if (performance.now() - t0 >= 1.2) break;
     }
     for (const k of crafts) k.frame(dt);
@@ -297,8 +294,8 @@ export function createAir(c) {
   crafts.push(createCraft(0));
   const lead = () => crafts.find(k => k.run?.who === 'player') || crafts.find(k => k.run) || crafts.find(k => k.H.on) || crafts[0];
   const api = {
-    propose, call, frame, stats, crafts, why: '', get H() { return lead().H; }, get run() { return lead().run; }, get rows() { return rows; }, env, load,
-    dispose() { for (const k of crafts) k.dispose(); },
+    propose, call, frame, stats, crafts, why: '', get H() { return lead().H; }, get run() { return lead().run; }, get rows() { return bases.rows; }, env, load,
+    dispose() { bases.dispose(); tries.clear(); for (const k of crafts) k.dispose(); },
   };
   return api;
 }

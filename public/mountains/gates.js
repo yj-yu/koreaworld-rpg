@@ -17,7 +17,9 @@ export function* gate(s, env, out) {
   const { H } = env; for (let i = 0; i < 48; i++) {
     const a = i * 2.4, d = s.off + 2.5 + i * .35, x = s.x + sin(a) * d, z = s.z + cos(a) * d; yield;
     if (abs(H(x + 1, z) - H(x - 1, z)) + abs(H(x, z + 1) - H(x, z - 1)) > .8 || !env.free(x, z, 1.3)) continue;
-    const n = notice({ park: 1 }, s.day); panel(out, x, H(x, z), z, a, 1.9, 1.05, .9, [[s.name + ' 국립공원', .13], ...n.rows], { edge: n.warn ? [.74, .13, .1] : [.13, .35, .24], roof: true }); return;
+    const n = notice({ park: 1 }, s.day), y = H(x, z);
+    out.marker = { gate: s.name, x, y, z };
+    panel(out, x, y, z, a, 1.9, 1.05, .9, [[s.name + ' 국립공원', .13], ...n.rows], { edge: n.warn ? [.74, .13, .1] : [.13, .35, .24], roof: true }); return;
   }
 }
 /** What the board says when it is read at hour h: a Korean sentence and what fills it in */

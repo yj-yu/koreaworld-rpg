@@ -1,3 +1,5 @@
+import { RAIL_DATA } from '../public/journey/rail-data.js';
+const railCount = RAIL_DATA.stations.length;
 // 전국 여행 요약 카드: 도시 사이 이동 거리 기록(trip-core.js), 요약 수(도시, 맛 지도, 사진 명소, 철도 역), 공유 문구와 클립보드 복사(네트워크 없음),
 // 영어 화면 번역, 퀘스트 창 카드 고리
 import assert from 'node:assert/strict';
@@ -75,12 +77,12 @@ const total = ids.size;
 assert.equal(total, CITY_DATA.cities.length, 'no duplicate destinations');
 assert.ok(total >= 64 && ids.has('충남 부여군'), 'include Buyeo after splitting the pagoda out of Boryeong');
 const j = cd.journeySummary();
-assert.ok(j.cities === 1 && j.total === total && j.foodTotal === 16 && j.photoTotal === 9 && j.railTotal === 39, JSON.stringify(j));
+assert.ok(j.cities === 1 && j.total === total && j.foodTotal === 16 && j.photoTotal === 9 && j.railTotal === railCount, JSON.stringify(j));
 const card = cd.summaryCard();
 assert.equal(card.title, '🗺️ 전국 여행 요약');
 assert.ok(card.got && card.desc.includes(`🎫 도시 1/${total}`) && card.desc.includes(`🧭 도시 사이 약 ${km0} km (1번 이동, 직선 추정)`));
 const txt = cd.shareText();
-assert.equal(txt, `🧭 내 전국 여행: 도시 1/${total}, 맛 지도 ${j.food}/16, 사진 명소 0/9, 철도 역 ${j.rail}/39, 도시 사이 약 ${km0} km (추정)`);
+assert.equal(txt, `🧭 내 전국 여행: 도시 1/${total}, 맛 지도 ${j.food}/16, 사진 명소 0/9, 철도 역 ${j.rail}/${railCount}, 도시 사이 약 ${km0} km (추정)`);
 assert.ok(!/https?:/.test(txt), 'no link, no network');
 // 복사: 클립보드, 실패하면 textarea + execCommand, 그것도 안 되면 문구를 알림에
 assert.equal(await cd.copyShare(), txt); assert.deepEqual(clip, [txt]); assert.equal(toasts.at(-1), '📋 여행 요약을 복사했어요');
@@ -98,7 +100,7 @@ for (const p of [card.title, ...card.desc.split(/<[^>]+>/), '📋 공유 문구 
 assert.deepEqual(left, []);
 globalThis.__i18n = win.__i18n;
 const en = cd.shareText();
-assert.equal(en, `🧭 My trip around Korea: cities 1/${total}, food map ${j.food}/16, photo spots 0/9, rail stops ${j.rail}/39, about ${km0} km between cities (estimated)`);
+assert.equal(en, `🧭 My trip around Korea: cities 1/${total}, food map ${j.food}/16, photo spots 0/9, rail stops ${j.rail}/${railCount}, about ${km0} km between cities (estimated)`);
 delete globalThis.__i18n;
 // 큰 수(쉼표)도 번역됨
 assert.equal(win.__i18n.tr('🧭 도시 사이 약 1,234 km (12번 이동, 직선 추정)'), '🧭 About 1,234 km between cities (12 trips, straight line, estimated)');

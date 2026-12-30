@@ -1,7 +1,8 @@
 // 응급헬기 기장 근무(번들 밖, jobs/duty.js가 부른다): 인계점에 내려 119 구급대원에게 환자를 넘겨받고, 헬기장이 있는 병원까지 난다.
 // 실제 응급의료 전용 헬기도 사고 자리가 아니라 미리 정한 인계점(운동장, 공터)에서 구급차를 만난다. 여기서는 그 목록 대신 신고 둘레에서
 //   헬기가 내릴 만큼 트이고 평평한 곳을 찾는다(traffic-ext/air-rules.js landing, 응급헬기와 같은 규칙). 병원과 헬기장은 data/bases/heli.json의 실제 자리다.
-// 추정과 단순화: 신고의 갈래, 보수, 시간 안에 닿았다고 보는 기준. 구급차 없이 대원 두 사람과 들것만 나와 있고, 병원에서는 내리면 바로 인계한다.
+// 추정과 단순화: 신고의 갈래, 보수(pay.js), 시간 안에 닿았다고 보는 기준. 구급차 없이 대원 두 사람과 들것만 나와 있고, 병원에서는 내리면 바로 인계한다.
+import { airBases } from '../traffic-ext/air-bases.js';
 import { createCrew } from '../traffic-ext/emergency-crew.js';
 import { createStretcher } from '../traffic-ext/ambulance-kit.js';
 import { landing, grounded, flies } from '../traffic-ext/air-rules.js';
@@ -12,6 +13,7 @@ import { medicWear } from '../traffic-ext/ambulance.js';
 import { card } from '../life/carried.js';
 import { crew as uniform } from './wear.js';
 import { choose } from './roles.js';
+import { worth, SEC } from './pay.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, PI, round, ceil } = Math, G = () => globalThis.__game;
 export const RULE = {
@@ -19,7 +21,7 @@ export const RULE = {
   far: [1400, 5200], near: 620,        // 인계점까지의 거리(m), 이만큼 다가가면 내릴 자리를 정한다
   spot: 14, pad: 18, low: .6, slow: .9, // 내린 것으로 보는 거리(m): 인계점, 병원 헬기장. 바닥에서 뜬 높이(m)와 속도(m/s)
   speed: 48, spare: 150,               // 시간 안에 닿았나: 이 속도(m/s)로 나는 시간에 이만큼(초) 더한 것
-  pay: 88000, quick: 24000,
+  quick: .15,                          // 제때 닿은 몫: 보수의 15 % (추정)
 };
 const NAMES = {
   trauma: ['중증 외상 환자 이송', '추락 사고로 크게 다친 환자입니다'], heart: ['급성 심근경색 환자 이송', '가슴 통증으로 쓰러진 환자입니다'], stroke: ['뇌졸중 환자 이송', '한쪽 몸이 마비된 환자입니다'],
@@ -31,8 +33,9 @@ export const hospitalFor = (rows, x, z, night) => rows.filter(r => flies(r, nigh
 
 export function create(c, D) {
   const { THREE, scene, st, coll } = c, crew = createCrew(c), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 }), me = D.me;
-  let J = null, rows = null, clock = 0, told = '', asked = '', waved = 0, old = null;
-  fetch(c.asset ? c.asset('data/bases/heli.json') : new URL('data/bases/heli.json', document.baseURI)).then(r => r.json()).then(j => { rows = j.heli.map(([name, x, z, kind, all]) => ({ name, x, z, kind, all: !!all })); }).catch(e => console.warn('[air]', e));
+  let J = null, clock = 0, told = '', asked = '', waved = 0, old = null;
+  const bases = airBases(c, () => clock);
+  bases.load();
   const night = () => (c.night?.() || 0) > .5, mine = () => st.mode === 'drive' && G()?.fleet?.currentId === 'heli' && !st.car.wrecked ? st.car : null, dist = (x, z) => hypot(me().x - x, me().z - z);
   const cover = (x, z) => G()?.coverAt?.(x, z) ?? 0, ground = (x, z) => c.surf(x, z, c.ground(x, z));
   const env = { ground, cover, road: (x, z) => (coll?.roadAt?.(x, z) ?? -Infinity) > -1e8, open: (x, z, r) => !coll?.hits?.({ x, z }, r) && !exits(x, z).some(e => hypot(e.x - x, e.z - z) < r + 3) && !c.agents.some(a => a.active && hypot(a.motion[4] - x, a.motion[6] - z) < r + 2), *way() { return true; } };
@@ -43,6 +46,7 @@ export function create(c, D) {
 
   function offer(k) {
     const why = grounded(G()?.weather); if (why) { if (clock > waved) { waved = clock + 240; D.say('날씨가 나빠 헬기가 뜨지 못합니다'); } return null; }
+    const rows = bases.rows;
     if (!rows) return null; const kind = choose(RULE.kinds, k.roll());
     for (let i = 0; i < 8; i++) {
       const a = k.roll() * 2 * PI, d = RULE.far[0] + k.roll() * (RULE.far[1] - RULE.far[0]), x = k.x + sin(a) * d, z = k.z + cos(a) * d; if (cover(x, z) === 3 || cover(x, z) === 1) continue;
@@ -86,7 +90,7 @@ export function create(c, D) {
   }
   const left = j => `${max(0, ceil(j.limit - j.t))}초 안에 도착하면 환자에게 좋습니다`;
   function* tale(j) {
-    const total = dist(j.x, j.z) + hypot(j.base.x - j.x, j.base.z - j.z); j.limit = limit(total); j.t = 0;
+    const total = dist(j.x, j.z) + hypot(j.base.x - j.x, j.base.z - j.z); j.limit = limit(total); j.pay = worth('air', SEC.air(total)); j.t = 0;
     show(j, mine() ? '인계점으로 날아가세요' : '헬기에 타세요', j.x, j.z);
     yield* until(j, () => { show(j, mine() ? '인계점으로 날아가세요' : '헬기에 타세요', j.x, j.z); return dist(j.x, j.z) < RULE.near; });
     yield* until(j, () => G()?.streamer?.hasTerrainAt?.(j.x, j.z) !== false, 6); const s = yield* find(j.x, j.z); if (!s) return D.lost('내릴 자리가 없어 구급차가 대신 갔습니다');
@@ -119,19 +123,21 @@ export function create(c, D) {
     D.say('환자를 실었습니다. 병원으로 가세요'); const b = j.base; j.x = b.x; j.z = b.z; j.carry = true;
     const plate = deck(j);
     yield* until(j, () => { if (dist(b.x, b.z) < 450 && G()?.streamer?.hasTerrainAt?.(b.x, b.z) !== false) plate.next(); if (j.all.length && dist(s.x, s.z) > 260) { for (const m of j.all) m.remove(); j.all = []; } show(j, !mine() ? '헬기에 타세요' : dist(b.x, b.z) < 120 ? '병원 헬기장에 내려앉으세요' : '병원으로 가세요', b.x, b.z, b.name); if (mine() && dist(b.x, b.z) >= 120) D.line(left(j)); return !!j.pad && down(b.x, b.z, RULE.pad); });
-    const quick = j.t <= j.limit; old = j.pad; j.pad = null; quit(); D.done({ base: RULE.pay, xp: 420, tip: quick ? RULE.quick : 0, text: quick ? '🚁 환자를 제때 병원에 인계했습니다' : '🚁 환자를 병원에 인계했습니다' })
+    const quick = j.t <= j.limit; old = j.pad; j.pad = null; quit(); D.done({ base: j.pay, xp: 420, tip: quick ? j.pay * RULE.quick : 0, text: quick ? '🚁 환자를 제때 병원에 인계했습니다' : '🚁 환자를 병원에 인계했습니다' })
   }
   function quit() { const j = J; if (!j) return; J = null; told = ''; ask('', null); for (const m of j.all) m.remove(); j.bed?.dispose(); lift(j.pad); }
   function lift(p) { if (!p?.mesh) return; p.mesh.removeFromParent(); p.mesh.geometry.dispose(); p.mesh.material.map.dispose(); p.mesh.material.dispose(); if (p.solid) solidsOf(coll)?.remove(p.solid); if (p === old) old = null; } // 내린 뒤에는 떠날 때까지 둔다
   return {
-    wear: uniform({ shirt: '#3f4a3c', vest: '#2c352b', slacks: '#2c352b' }), crew, offer, quit, get job() { return J; }, holding: () => !!J?.carry, get rows() { return rows; },
+    wear: uniform({ shirt: '#3f4a3c', vest: '#2c352b', slacks: '#2c352b' }), crew, offer, quit, get job() { return J; }, holding: () => !!J?.carry, get rows() { return bases.rows; },
     begin(k) { const j = J = { ...k, dt: 0, all: [], t: 0 }; told = ''; j.tale = tale(j); },
     step(dt) {
-      clock += dt; if (old && dist(old.mesh.position.x, old.mesh.position.z) > 300) lift(old); const j = J; if (!j || !dt) return; j.dt = dt; j.t += dt;
+      clock += dt;
+      if (!bases.rows) bases.load();
+      if (old && dist(old.mesh.position.x, old.mesh.position.z) > 300) lift(old); const j = J; if (!j || !dt) return; j.dt = dt; j.t += dt;
       const C = G()?.fleet; if (C && (C.currentId !== 'heli' || st.car.wrecked)) { quit(); return D.lost(st.car.wrecked ? '헬기가 부서져 임무를 마치지 못했습니다' : '헬기를 떠나 임무를 마치지 못했습니다'); }
       try { if (j.tale.next().done && J === j) quit(); } catch (e) { console.warn('[air]', e); quit(); D.lost('신고를 마쳤습니다'); }
     },
     frame(dt, now, addOb) { crew.frame(dt, addOb); },
-    stop() { quit(); lift(old); crew.dispose(); mat.dispose(); },
+    stop() { bases.dispose(); quit(); lift(old); crew.dispose(); mat.dispose(); },
   };
 }

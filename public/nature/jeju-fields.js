@@ -2,6 +2,7 @@
 //   Drawn only where the ground is farmland (land cover 11, ESA WorldCover) and no road, building or water is in the way. Two instanced meshes, two draw calls,
 //   no shadow, at most 1,150 wall pieces (11,500 triangles) and 420 bushes or hedge rows (8,400 triangles), within 210 m of the player.
 //   ESTIMATED: the field pattern itself (no open map of the walls), wall height of 0.9 to 1.5 m, which fields are groves (a quarter in the south, few elsewhere).
+import { cropDay } from '../lib/jeju-calendar.js';
 import { hash } from './kit.js';
 import { stones } from '../props/jeju-walls.js';
 const { hypot, sin, cos, atan2, PI, floor, ceil, min, max, abs } = Math, W = 1150, T = 420, R = 210, NEAR = 85, U0 = 47, V0 = 33;
@@ -16,7 +17,7 @@ export const grove = (i, j, south) => hash(i, j, 26) < (south ? .27 : .05);
 /** Twelve corners, twenty faces: smooth normals are the corners themselves (the game's three.js build has no icosahedron) */
 export function ico() { const t = (1 + Math.sqrt(5)) / 2, l = hypot(1, t); return { p: [-1, t, 0, 1, t, 0, -1, -t, 0, 1, -t, 0, 0, -1, t, 0, 1, t, 0, -1, -t, 0, 1, -t, t, 0, -1, t, 0, 1, -t, 0, -1, -t, 0, 1].map(v => v / l), i: [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1] }; }
 export function createFields(env, scene) {
-  const { THREE } = env, fill = { value: new THREE.Color(0) }, fruit = { value: 0 }; let walls = null, bush = null, job = null, lx = 1e9, lz = 1e9, age = 0, dead = 0;
+  const { THREE } = env, fill = { value: new THREE.Color(0) }, fruit = { value: 0 }; let walls = null, bush = null, job = null, lx = 1e9, lz = 1e9, age = 0, dead = 0, frame = null;
   const lit = s => { s.uniforms.uFldFill = fill; s.fragmentShader = 'uniform vec3 uFldFill;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uFldFill;'); };
   function build() {
     const box = new THREE.BoxGeometry(1, 1, 1); box.setIndex([...box.index.array].filter((_, i) => i < 18 || i >= 24)); // no underside
@@ -36,7 +37,6 @@ float fldN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   diffuseColor.rgb *= c; }`).replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (length(vViewPosition) < 60.) normal = normalize(normal + 1.1 * (vec3(fldN(vFld * 7.), fldN(vFld * 7. + 9.), fldN(vFld * 7. + 21.)) - .5));'); };
     b.customProgramCacheKey = () => 'jeju-fields-bush-1'; const g = new THREE.BufferGeometry(), I = ico(); g.setAttribute('position', new THREE.Float32BufferAttribute(I.p.map((v, i) => v * (i % 3 === 1 ? 1.25 : 1.3)), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(I.p, 3)); g.setIndex(I.i);
     bush = new THREE.InstancedMesh(g, b, T); for (const [m, n, k] of [[walls, 'jeju-fields', W], [bush, 'jeju-groves', T]]) { m.name = n; m.frustumCulled = false; m.count = 0; m.receiveShadow = true; m.instanceColor = new m.instanceMatrix.constructor(new Float32Array(k * 3).fill(1), 3); scene.add(m); }
-    const n9 = new Date(Date.now() + 324e5); fruit.value = ripe(floor((n9 - Date.UTC(n9.getUTCFullYear(), 0, 1)) / 864e5));
   }
   const farm = (x, z) => env.cover(x, z) === 11;
   // works on spare copies and hands them over whole: 1 ms at a time
@@ -59,15 +59,33 @@ float fldN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
       const s = near ? 1.05 + .4 * hash(i * 13 + e, j * 7 + r, 32) : 1.25, yaw = near ? hash(e, r, 33) * 6 : atan2(-(b[1] - a[1]), b[0] - a[0]), l = near ? s : hypot(b[0] - a[0], b[1] - a[1]) * .47, o = m++ * 16, C = cos(yaw), S = sin(yaw), y = env.H(x, z), sl = near ? 0 : (env.H(x + C * l, z - S * l) - env.H(x - C * l, z + S * l)) / 2; B[o] = C * l; B[o + 1] = sl; B[o + 2] = -S * l; B[o + 5] = s * 1.05; B[o + 8] = S * s; B[o + 10] = C * s; B[o + 12] = x; B[o + 13] = y + s * .75; B[o + 14] = z; B[o + 15] = 1; } yield; }
     for (const [q, M, k] of [[walls, A, n], [bush, B, m]]) { q.instanceMatrix.array.set(M.subarray(0, k * 16)); q.count = k; q.visible = k > 0; q.instanceMatrix.clearUpdateRanges(); q.instanceMatrix.addUpdateRange(0, max(16, k * 16)); q.instanceMatrix.needsUpdate = true; } walls.instanceColor.array.set(K); walls.instanceColor.needsUpdate = true;
   }
-  const step = () => { if (dead || !job) return; const t0 = performance.now(); let r; do r = job.next(); while (!r.done && performance.now() - t0 < 1); if (r.done) job = null; else requestAnimationFrame(step); };
+  function cancelLayout() {
+    if (frame !== null) cancelAnimationFrame(frame);
+    job = frame = null;
+    if (walls) walls.visible = bush.visible = false;
+    lx = 1e9;
+  }
+  function step(layout) {
+    if (layout !== job) return;
+    const t0 = performance.now();
+    let r;
+    do r = layout.next(); while (!r.done && performance.now() - t0 < 1);
+    if (r.done) job = frame = null;
+    else frame = requestAnimationFrame(() => step(layout));
+  }
   return {
     get meshes() { return [walls, bush]; },
     tick(px, pz, ready, lamp) {
-      if (pz < 43e4) { if (walls) walls.visible = bush.visible = false; lx = 1e9; return; } if (lamp) fill.value.copy(lamp).multiplyScalar(.5);
+      if (dead) return;
+      if (pz < 43e4) { cancelLayout(); return; }
+      if (lx !== 1e9 && hypot(px - lx, pz - lz) > R) cancelLayout();
+      fruit.value = ripe(cropDay());
+      if (lamp) fill.value.copy(lamp).multiplyScalar(.5);
       if (job || hypot(px - lx, pz - lz) < 28 && ++age < 40 || !ready({ x: px, z: pz, r: 90 })) return; // ground and roads further out arrive later: look again now and then
       if (!walls) { let any = 0; for (let a = 0; a < 12; a++) any |= farm(px + sin(a * .52) * 120, pz + cos(a * .52) * 120) || farm(px + sin(a * .52) * 50, pz + cos(a * .52) * 50); if (!any) { lx = px; lz = pz; age = 0; return; } build(); }
-      lx = px; lz = pz; age = 0; job = lay(px, pz); requestAnimationFrame(step);
+      lx = px; lz = pz; age = 0; const layout = job = lay(px, pz);
+      frame = requestAnimationFrame(() => step(layout));
     },
-    dispose() { dead = 1; for (const m of [walls, bush]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.dispose(); } },
+    dispose() { dead = 1; cancelLayout(); for (const m of [walls, bush]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.dispose(); } },
   };
 }

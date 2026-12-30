@@ -39,6 +39,19 @@ License summary (see LICENSE, LICENSE-DATA.md and docs/ASSETS.md for full terms)
   Sans, Jua, East Sea Dokdo, Song Myung, Do Hyeon, Nanum Pen Script and
   Noto Emoji, SIL Open Font License 1.1, see
   public/data/sign-fonts/OFL.txt.
+- Horse gaits (public/visit/east/horse/gait.js): footfall patterns, gait
+  choice, stride and body motion ported from "Somewhere, For You" by Ibrahim
+  Sultan, https://github.com/xIBBAx/somewhere-for-you (commit e592c98a9d08),
+  MIT License, Copyright (c) 2026 Ibrahim Sultan. Changed: rewritten in plain
+  JavaScript without its rig and models. The licence text is
+  public/visit/east/horse/LICENSE-MIT.txt and stays with that file.
+- Sail and blade forces (public/visit/east/sail/foil.js): lift and drag
+  curves of a sail and of a NACA 0012 section by angle of attack, and the
+  flat-plate blend past the stall, ported from "By The Lee" (LeeboardTools),
+  https://github.com/leeboardtools/bythelee (commit c5ce159e2c12), Apache License 2.0, Copyright
+  2017 Albert Santos. Changed: the tables and the interpolation rewritten as
+  one small plain JavaScript module; its boat, rig and scene are not used.
+  The licence text is public/visit/east/sail/LICENSE-APACHE.txt.
 - Map, elevation, land cover and public records: ODbL-1.0, CDLA-Permissive-2.0,
   KOGL Type 1, CC-BY-4.0 and CC0-1.0 per upstream provider in docs/ASSETS.md.
 - Bus routes of 14 cities and counties in Gangwon (data/bus/routes/gangwon,

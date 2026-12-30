@@ -486,6 +486,7 @@ import { signsRev, wallSigns } from './wall-signs.js';
 import { onNursery } from './nursery-places.js';
 import { createHouseWalls } from './house-walls.js';
 import { roadModel, roadLevels } from '../app-ext/road-models.js';
+import { dropTurn, nextTurn } from '../lib/build-turn.js';
 // parked car spots of one chunk (+5 m) from the 2 km parking tiles ('ALPK', u16 x, u16 z at .05 m, u8 yaw, u8 kind): [x, z, fx, fz]
 const pkTiles = new Map();
 // bake-alley-parking emits exactly one tile per occupied 4x4 chunk group.
@@ -883,7 +884,7 @@ export function createAlleyLife({ THREE }, scene) {
     }
   }
   function wake() {
-    if (!dead && !raf) raf = requestAnimationFrame(pump);
+    if (!dead && !raf) raf = nextTurn(pump);
   }
   function start(st, tx, tz, k, own) {
     const tile = { tx, tz, own };
@@ -953,7 +954,7 @@ export function createAlleyLife({ THREE }, scene) {
     get count() { return dead ? [0, 0] : [pipes?.count || 0, mirrors?.count || 0]; }, // pipes: the shared box pool total
     dispose() {
       if (dead) return;
-      dead = 1; clearInterval(tick); cancelAnimationFrame(raf);
+      dead = 1; clearInterval(tick); dropTurn(raf);
       tiles.clear();
       clearPosts();
       walls.dispose();

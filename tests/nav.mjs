@@ -89,4 +89,54 @@ for (const id of [cellOf(hot.grid, 100, 50), cellOf(hot.grid, 152, 50), cellOf(h
   const [x, z] = [hot.grid.x0 + id % hot.grid.nx, hot.grid.z0 + Math.floor(id / hot.grid.nx)], c = cellOf(cold.grid, x, z);
   assert.equal(hot.grid.cost[id], cold.grid.cost[c], `cost at ${x},${z}`); assert.equal(hot.grid.blk[id], cold.grid.blk[c], `blocked at ${x},${z}`);
 }
+// 8) 대전복합터미널 승차장 쪽에서 두 동 사이로 걷는다. 연결교와 두 지주는
+// 현장 모델의 치수이고, 양쪽 벽은 시험 구간 밖까지 늘려 돌아갈 수 없게 했다.
+{
+  const box = (a, b, c, d, low) => ({
+    x0: a, x1: b, z0: c, z1: d, pts: [a, c, b, c, b, d, a, d], _landmark: true, low
+  });
+  const bridge = box(-12.1, 21.1, -6.2, 2.4, 76.62);
+  const extra = [bridge, box(-100, -11.4, -50, 50), box(20.6, 100, -50, 50),
+    box(-9.6, -8.4, -3, -1), box(16.4, 17.6, -3, -1)];
+  const site = { streamer: { collider: { extra } }, heightAt: () => 70 };
+  const walk = (from, to, grid) => plan(site, 6, from, 6, to, { cache: false, grid, goalR: 0 });
+  const there = await walk(-28, 12);
+  assert.ok(there.ok && !there.part && (await walk(12, -28, there.grid)).ok, 'walk under the link both ways');
+  const blocked = (grid, x, z) => grid.blk[cellOf(grid, x, z)];
+  for (const x of [-12, -9, 17, 21]) assert.equal(blocked(there.grid, x, -2), 1, 'piers and buildings stay solid');
+  bridge.low = 72.5;
+  assert.ok(!(await walk(-28, 12, there.grid)).ok, 'in-place terrain adjustment invalidates the route');
+  bridge.low = 76.62;
+  for (const heightAt of [undefined, () => null, () => NaN, () => Infinity]) {
+    site.heightAt = heightAt;
+    assert.ok(!(await walk(-28, 12, there.grid)).ok, 'no measured headroom');
+  }
+  // 70.1 rounds down in Float32. Exactly 2.5 m of clearance still blocks.
+  bridge.low = 72.6;
+  site.heightAt = () => 70.1;
+  assert.ok(!(await walk(-28, 12)).ok);
+  site.heightAt = () => 70;
+  bridge._landmark = false;
+  assert.ok(!(await walk(-28, 12)).ok, 'unknown extra stays solid');
+
+  // 같은 차양 아래 오르막. 2.5m 여유인 칸과 외곽 0.45m도 보수적으로 처리한다.
+  const x = 32250, z = 32250, roof = box(x - 6, x + 6, z - 1.6, z + 1.6, 12.5);
+  const hill = { streamer: { collider: { extra: [roof] } }, heightAt: u => 10 + (u - x) / 10, coverAt: u => u === x - 4 ? 3 : 0 };
+  const args = [hill, x - 2, z - 8, x - 2, z + 8];
+  const verify = ({ grid, ok }) => {
+    assert.ok(ok);
+    for (const dz of [-2, 0, 2]) {
+      for (const dx of [-4, -1, 0, 1]) assert.equal(blocked(grid, x + dx, z + dz), +(dx === -4 || dx >= 0), 'water, slope or edge');
+    }
+  };
+  verify(await plan(...args, { cache: false }));
+  warm(hill, x, z);
+  for (let k = 0; k < 2000 && (_q().n || _q().p); k++) await new Promise(done => setTimeout(done, 0));
+  const cached = await plan(...args);
+  assert.ok(cached.grid.tiles);
+  verify(cached);
+  roof.low -= 1;
+  const changed = await plan(...args, { grid: cached.grid });
+  assert.equal(blocked(changed.grid, x - 1, z), 1, 'rebuild warm tiles when low changes');
+}
 console.log('nav ok');

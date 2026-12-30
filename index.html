@@ -4,6 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
   <title>KO-OP 한국: Korean Openworld Opensource Project</title>
+  <meta name="description" content="KO-OP Korea is a free, open-source open-world game in your browser. Walk, drive, take the subway or fly over a Korea built from real map data. 브라우저로 바로 하는 한국 오픈월드 게임." />
+  <!-- 공유 미리보기 (카카오톡, X, 레딧, 슬랙). 링크를 읽는 쪽은 스크립트를 돌리지 않으므로 그림은 전체 주소로 적는다 -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="KO-OP Korea" />
+  <meta property="og:title" content="KO-OP Korea: play an open-world Korea in your browser" />
+  <meta property="og:description" content="Walk, drive, take the subway or fly over a Korea built from real map data. Free, open source, nothing to install. 브라우저로 바로 하는 한국 오픈월드 게임." />
+  <meta property="og:url" content="https://yj-yu.github.io/koreaworld-rpg/" />
+  <meta property="og:image" content="https://yj-yu.github.io/koreaworld-rpg/project/img/share-card.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="A player in a flying suit above the apartments, riverside road and tower of Jamsil, Seoul" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='13' fill='white' font-family='sans-serif' font-weight='900'%3EKO%3C/text%3E%3C/svg%3E" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
@@ -270,7 +285,7 @@
     /* Loading / Title Screen: 밤의 한반도 지도. 해안선은 로딩 진행(--ld-p, main.js setP)만큼 그려지고, 준비가 끝나면 .ld-ready가 붙는다.
        움직임은 opacity와 transform만 쓴다(해안선은 진행 값이 바뀔 때만 다시 그림). 국기 색 #CD2E3A, #0047A0은 작은 태극 표식과 옅은 배경 빛에만 둔다. */
     #loading {
-      --ld-ink: #f4f1ea; --ld-mute: #a3acba; --ld-faint: #6b7483; --ld-line: rgba(244, 241, 234, .13); --ld-gold: #f2c078;
+      --ld-ink: #f4f1ea; --ld-mute: #b4bcc9; --ld-faint: #6b7483; --ld-line: rgba(244, 241, 234, .13); --ld-gold: #f2c078;
       position: fixed; inset: 0; z-index: 90000; display: flex; flex-direction: column; overflow: auto; box-sizing: border-box; color: var(--ld-ink); /* 게임의 어떤 카드보다 위. 그래픽 장치가 멈췄다는 안내(99999)만 이 위에 뜬다 */
       padding: max(60px, env(safe-area-inset-top)) max(clamp(20px, 5vw, 72px), env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(clamp(20px, 5vw, 72px), env(safe-area-inset-left));
       background:
@@ -296,8 +311,13 @@
     .ld-brand svg { width: 18px; height: 18px; flex: none; }
     #loading .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: var(--ld-mute); }
     #loading h1 { margin: 2px 0 0; padding-bottom: .06em; font-size: clamp(44px, 6.2vw, 86px); font-weight: 800; letter-spacing: -.045em; line-height: 1.04; color: var(--ld-ink); background: linear-gradient(180deg, #fff 35%, #b4bdcc 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
-    #loading .slogan { font-size: clamp(15px, 1.35vw, 18px); line-height: 1.5; font-weight: 600; letter-spacing: -.012em; color: var(--ld-ink); max-width: 30em; word-break: keep-all; }
-    #loading .vision { margin-top: -6px; font-size: 13.5px; line-height: 1.55; color: var(--ld-mute); max-width: 34em; word-break: keep-all; }
+    /* 무슨 게임인지 한 줄, 할 수 있는 일 한 줄. 휴대폰에서는 준비가 끝나면 첫 줄만 남겨 시민 고르기와 시작 단추에 자리를 내준다. 대동여지도 문구와 앞으로의 계획은 그 아래 작게 */
+    #loading .pitch { font-size: clamp(17px, 1.6vw, 21px); line-height: 1.4; font-weight: 700; letter-spacing: -.015em; color: var(--ld-ink); max-width: 28em; word-break: keep-all; }
+    #loading .acts { margin-top: -6px; font-size: 14.5px; line-height: 1.55; color: #d3d8df; max-width: 36em; word-break: keep-all; }
+    #loading :is(.slogan, .vision) { font-size: 13px; line-height: 1.55; color: var(--ld-mute); max-width: 40em; word-break: keep-all; }
+    #loading .vision { margin-top: -10px; }
+    /* 브라우저판에서 찍은 실제 놀이 장면. 글자와 지도가 먼저 읽히게 어둡게 깔고 가장자리를 지운다 */
+    .ld-shot { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; opacity: .38; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent 96%); mask-image: linear-gradient(180deg, #000 45%, transparent 96%); }
 
     /* 진행: 칸 너비 가는 선 하나, 그 아래 왼쪽에 지금 하는 일(눌러 펼치면 자세한 단계), 오른쪽에 퍼센트 */
     .ld-prog { position: relative; width: 100%; margin-top: 10px; display: flex; flex-direction: column; gap: 12px; }
@@ -457,7 +477,9 @@
     #loading #ld-loc { min-width: 0; overflow-wrap: anywhere; }
     #loading button:active { filter: brightness(.84); }
     @media (max-width: 760px), (max-height: 570px) {
-      #loading::before, #ld-src, #loading :is(.eyebrow, .rule), #loading.ld-ready :is(.slogan, .vision) { display: none; }
+      #loading::before, #ld-src, #loading :is(.eyebrow, .rule), #loading :is(.slogan, .vision), #loading.ld-ready .acts { display: none; }
+      #loading .pitch { font-size: 16px; line-height: 1.3; margin-top: -4px; } .ld-brand { margin-bottom: -6px; } #loading.ld-ready .ld-prog { margin-top: 0; }
+      .ld-shot { height: 52%; object-position: 76% 50%; } /* 지도 위쪽까지만: 지도는 원래의 어두운 바탕에 둔다 */
       #loading .ld-wrap { width: 100%; max-width: 460px; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 14px; }
       #loading .ld-info { align-items: stretch; gap: 10px; text-align: left; }
       #loading h1 { font-size: 25px; padding-right: 96px; }
@@ -486,6 +508,7 @@
     @media (min-width: 650px) and (max-height: 570px) {
       #loading { padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
       #loading .ld-wrap { grid-template-columns: minmax(0, 1.72fr) minmax(190px, 1fr); gap: 18px; max-width: 890px; align-items: center; }
+      .ld-shot { height: 100%; object-position: 50% 60%; } #loading .pitch { font-size: 14px; }
       #loading .ld-info { gap: 6px; }
       #loading .ld-map { margin-top: 34px; padding: 8px; }
       #loading #kr-svg { max-height: calc(100dvh - 116px); }
@@ -594,6 +617,7 @@
         <div id="map-place" role="group" aria-label="고른 장소" hidden>
           <button type="button" id="mp-set"><span>목적지 찍기</span><small></small></button>
           <button type="button" id="mp-taxi"><span>택시 부르기</span><small></small></button>
+          <button type="button" id="mp-warp"><span>바로 이동</span></button>
         </div>
         <div class="hint"><span id="map-purpose"></span>지도에서 목적지를 선택하거나 검색하세요.</div>
       </div>
@@ -813,7 +837,7 @@
             <button type="button" data-sky="">자동</button><button type="button" data-sky="morning">아침</button><button type="button" data-sky="noon">낮</button><button type="button" data-sky="sunset">노을</button><button type="button" data-sky="night">밤</button>
           </div>
         </div>
-        <div class="ui-row"><div><b id="pref-3">배터리 절약</b><small>초당 30프레임으로 제한해 발열과 배터리 소모를 줄입니다</small></div><button type="button" class="ui-tog" aria-labelledby="pref-3" data-g="bat"><i></i></button></div>
+        <div class="ui-row"><div><b id="pref-3">프레임 제한</b><small>30 FPS로 설정하면 발열과 배터리 소모를 줄일 수 있습니다</small></div><div class="ui-seg" role="group" aria-labelledby="pref-3" data-s="fps"><button type="button" data-v="30">30 FPS</button><button type="button" data-v="60">60 FPS</button></div></div>
         <div class="ui-row"><div><b id="pref-fx">효과음</b><small>발소리, 빗소리, 차 엔진과 충돌 소리</small></div><button type="button" class="ui-tog" aria-labelledby="pref-fx" data-g="fx"><i></i></button></div>
         <div class="ui-row"><div><b id="pref-11">도시 거리 소리</b><small>광역시에서 시장 웅성임/갈매기/버스 소리를 작게 (녹음 없는 합성음)</small></div><button type="button" class="ui-tog" aria-labelledby="pref-11" data-g="snd"><i></i></button></div>
       </section>
@@ -830,7 +854,7 @@
         <details class="ui-group" id="msg-past"><summary><b>지난 메시지</b><small>화면에 띄우지 않은 것도 여기에 남아요</small></summary><ol class="msg-past"></ol></details>
       </section>
       <section><h3>대중교통</h3>
-        <div class="ui-row"><div><b id="pref-bus">실제 버스 시간표</b><small>끄면 모든 노선이 1분에 한 대꼴로 촘촘히 다닙니다</small></div><button type="button" class="ui-tog" aria-labelledby="pref-bus" data-g="bus"><i></i></button></div>
+        <div class="ui-row"><div><b id="pref-bus">실제 버스 시간표</b><small>끄면 1분에 한 대꼴로 다닙니다. 심야버스와 새벽버스는 운행 시간에만 다닙니다</small></div><button type="button" class="ui-tog" aria-labelledby="pref-bus" data-g="bus"><i></i></button></div>
       </section>
       <section><h3>지도</h3>
         <div class="ui-row"><div><b id="pref-8">미니맵</b></div><button type="button" class="ui-tog" aria-labelledby="pref-8" data-g="mini"><i></i></button></div>
@@ -876,11 +900,14 @@
   </div>
   <div id="toast" class="glass"></div>
   <div id="loading">
+    <img class="ld-shot" src="ui/start.webp" alt="" width="1200" height="630" fetchpriority="low" decoding="async" />
     <button type="button" id="ld-lang" translate="no" aria-label="Language">🌐 한국어</button>
     <div class="ld-wrap">
       <div class="ld-info">
         <div class="ld-brand"><svg viewBox="-52 -52 104 104" aria-hidden="true"><g transform="rotate(-56.31)"><circle r="50" fill="#CD2E3A"/><path d="M0-50A25 25 0 0 0 0 0A25 25 0 0 1 0 50A50 50 0 0 1 0-50Z" fill="#0047A0"/></g></svg><div class="eyebrow">KOREAN OPENWORLD OPENSOURCE PROJECT</div></div>
         <h1>KO-OP 한국</h1>
+        <div class="pitch">브라우저에서 바로 하는 한국 오픈월드 게임</div>
+        <div class="acts">실제 지도 위의 거리를 걷고, 운전하고, 지하철을 타고, 날아 보세요</div>
         <div class="slogan">모두가 협동(Co-op)해 한 채씩 이어 그리는 21세기 대동여지도</div>
         <div class="vision">차후에는 서버와 함께 대한민국 전체가 살아 움직이는 시뮬레이션을 지향합니다</div>
         <div class="ld-prog">
@@ -922,6 +949,54 @@
     </div>
     <div id="ld-src">지도 © OpenStreetMap 기여자 (ODbL), 고도 AWS Terrain Tiles, 토지피복 ESA WorldCover 2021 (CC BY 4.0), 재질 Poly Haven (CC0), 건물 바닥 보강 © Overture Maps Foundation (ODbL), 공공데이터 서울 열린데이터광장, 행정안전부, 소상공인시장진흥공단 (공공누리 제1유형), 시민 특성 NVIDIA Nemotron-Personas-Korea (CC BY 4.0), 오픈소스 MIT</div>
   </div>
+  <script data-minify>
+    // 1.6.8 predates the desktop updater. The app supplies both the bridge and the UA.
+    (() => {
+      const app = window.koopDesktop;
+      const ua = /KOOPApp\/1\.6\.8 \(desktop; (win32|darwin)\)/.exec(navigator.userAgent);
+      const platform = app?.platform || ua?.[1];
+      if ((app?.version || (ua && '1.6.8')) !== '1.6.8' || !['win32', 'darwin'].includes(platform)) return;
+      const key = 'koop.desktop.1.6.13.until';
+      try { if (+localStorage.getItem(key) > Date.now()) return; } catch {}
+      const win = platform === 'win32';
+      const dialog = document.createElement('dialog');
+      dialog.id = 'ld-update';
+      dialog.setAttribute('aria-labelledby', 'ld-update-title');
+      dialog.setAttribute('aria-describedby', 'ld-update-info');
+      dialog.innerHTML = `
+        <style>
+          #ld-update { margin:auto; width:min(390px, 85vw); box-sizing:border-box; padding:24px; border:1px solid #ffffff30; border-radius:18px; background:#121a26; color:#f4f1ea; font:14px/1.6 var(--task-font,system-ui); word-break:keep-all }
+          #ld-update::backdrop { background:#030710ad }
+          #ld-update h2 { margin:0; font-size:var(--panel-title,20px) }
+          #ld-update p { margin:10px 0 20px; color:#c8d2df }
+          #ld-update form { display:flex; gap:8px; flex-wrap:wrap; margin:0 }
+          #ld-update :is(button,a) { display:grid; place-items:center; flex:auto; min-height:var(--primary-size,40px); padding:0 12px; border:none; border-radius:9px; background:#ffffff12; color:inherit; font:inherit; cursor:pointer }
+          #ld-update a { background:#f2c078; color:#101620; font-weight:700; text-decoration:none }
+          #ld-update button:last-child { width:100%; background:transparent; color:#c8d2df }
+          #ld-update :is(button,a):hover { filter:brightness(1.15); text-decoration:underline }
+          #ld-update :focus-visible { outline:2px solid white; outline-offset:2px }
+        </style>
+        <h2 id="ld-update-title">KO-OP 1.6.13 업데이트</h2>
+        <p id="ld-update-info">현재 버전은 1.6.8입니다. 설치 파일을 받은 뒤 게임을 종료하고 설치하세요. 다음부터는 앱의 보기 메뉴에서 업데이트할 수 있습니다.</p>
+        <form method="dialog">
+          <button autofocus>나중에</button>
+          <a target="_blank" rel="noopener noreferrer">설치 파일 받기</a>
+          <button value="today">오늘 하루 보지 않기</button>
+        </form>`;
+      const link = dialog.querySelector('a');
+      link.href = 'https://github.com/yj-yu/koreaworld-rpg/releases/download/pc-v1.6.13/KO-OP-1.6.13-' +
+        (win ? 'win-x64.exe' : 'mac-universal.dmg');
+      link.onclick = () => dialog.close();
+      dialog.onclose = () => {
+        dialog.remove();
+        if (dialog.returnValue === 'today') {
+          try { localStorage.setItem(key, new Date().setHours(24, 0, 0, 0)); } catch {}
+        }
+      };
+      document.body.append(dialog);
+      dialog.showModal();
+    })();
+  </script>
   <script data-minify>
     // 로딩 화면(#loading)이 걷히기 전에는 세상의 소리와 키 입력이 새어 나오지 않는다. 세상은 그 뒤에서 이미 돌고 있다.
     // window.__koopPlay: 화면이 걷히면 끝나는 약속. 혼자 뜨는 카드와 창은 이것을 기다렸다가 시간을 잰다.
@@ -1162,7 +1237,7 @@
         '오른쪽 화면을 끌어 시점을 돌리고, 두 손가락으로 벌려 카메라 거리를 바꿉니다.',
         '미니맵을 열고 갈 곳을 누른 뒤 목적지를 찍거나 택시를 불러요.',
         '☰ 메뉴에서 마음에 드는 곳을 저장해 두면 다음에 한 번에 돌아올 수 있습니다.',
-        '휴대폰이 뜨거우면 ☰ 메뉴, 설정에서 배터리 절약을 켜 보세요.',
+        '휴대폰이 뜨거우면 ☰ 메뉴, 설정에서 프레임 제한을 30 FPS로 설정해 보세요.',
         '🎯 자동 비행은 하늘로, 자동 운전은 도로를 따라 목적지까지 이동합니다.',
       ] : [
         '<kbd>/</kbd> 키로 장소 이름이나 초성(ㄱㅎㅁ)을 검색하고 길 안내, 택시나 바로 이동을 선택하세요.',
@@ -1172,7 +1247,7 @@
         '화면을 드래그하세요. 우클릭으로 마우스를 잠그고 Esc로 풀 수 있어요.',
         '<kbd>T</kbd>로 시간대를 바꿔 서울의 야경을 볼 수 있습니다.',
         '<kbd>F1</kbd>을 누르면 모든 단축키를 한눈에 볼 수 있습니다.',
-        '느리면 메뉴, 설정에서 화질을 낮추거나 배터리 절약을 켜 보세요.',
+        '느리면 메뉴, 설정에서 화질을 낮추거나 프레임 제한을 30 FPS로 설정해 보세요.',
       ];
       const scene = document.getElementById('ld-scene'), scenes = [
         '한강 라면에 넣을 계란을 놓고 회의 중…',
@@ -1348,11 +1423,11 @@
       window.__heart = () => { hit('heart'); if (window.__game && window.__game.st) gm('heart.js').then(m => m.toggle()).catch(() => {}); };
       addEventListener('keydown', e => { if (e.shiftKey && e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) window.__heart(); });
       addEventListener('keydown', e => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return; const id = (e.shiftKey ? SH : KM)[e.code]; if (id) hit(id); }, true);
-      const CK = [['[data-sim="twin"]', 'twin'], ['[data-sim="whatif"]', 'whatif'], ['[data-sim="gov"],#mb-gov', 'gov'], ['[data-sim="social"],#mb-social', 'social'], ['#oss-btn', 'fix'], ['[data-a="door"]', 'door']];
+      const CK = [['[data-sim="twin"]', 'twin'], ['[data-sim="whatif"]', 'whatif'], ['[data-sim="gov"],#mb-gov', 'gov'], ['[data-sim="social"],#mb-social', 'social'], ['#oss-btn', 'fix'], ['#mb-powers [data-power=suit]', 'sky'], ['[data-a="door"]', 'door']];
       // 목격담(public/god/sighting.js): 처음 하늘 걸음을 쓸 때 불러온다 (날고 있을 때만 둘레 시민이 올려다본 것을 센다)
       let sgL = 0; const sg = () => { if (!sgL) { sgL = 1; gm('sighting.js').then(m => m.start()).catch(() => { sgL = 0; }); } };
       addEventListener('keydown', e => { if (e.code === 'KeyG' && !e.ctrlKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) sg(); });
-      addEventListener('click', e => { if (e.target?.closest?.('#mb-btn-fly')) sg(); }, true);
+      addEventListener('click', e => { if (e.target?.closest?.('#mb-btn-fly,#mb-powers [data-power=suit]')) sg(); }, true);
       const ck = e => { const t = e.target; if (t && t.closest) for (const [q, id] of CK) if (t.closest(q)) return hit(id); };
       addEventListener('pointerdown', ck, true); addEventListener('click', ck, true);
       (function w(n) { const r = document.getElementById('ui-menu'); if (r) new MutationObserver(() => { if (r.classList.contains('open')) load().then(g => g.menu()).catch(() => {}); }).observe(r, { attributes: true, attributeFilter: ['class'] }); else if (n < 50) setTimeout(() => w(n + 1), 500); })(0);

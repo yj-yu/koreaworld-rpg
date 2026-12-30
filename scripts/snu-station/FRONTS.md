@@ -11,17 +11,30 @@ Every shop on these streets had the same aluminium front. Here a wall of the map
 | West of Gwanak-ro | `gwanak-west.json` | x west of -2255, south of Nambusunhwan-ro: exits 1 to 4, the alleys round Gwanak-gu Office |
 | North | `north.json` | north of Nambusunhwan-ro, x west of -1990: Bongcheon-ro and Haengun-dong |
 | Nakseongdae | `nakseongdae.json` | x east of -1990, both sides of Nambusunhwan-ro, without Sharosu-gil |
+| Jongno 3-ga | `jongno-avenue.json`, `jongno-donhwamun.json`, `jongno-samga.json` | borders and sources in `scripts/jongno/README.md`, files in `data/jongno/fronts/` |
+| Euljiro 3-ga to 5-ga | `jongno-euljiro.json` | x 930 to 2060, z -300 to 330, south of the four Jongno areas. First drafts by `scripts/jongno/old-fronts.mjs`, 448 walls after the street in June 2026: `scripts/euljiro/README.md`. Files in `data/jongno/fronts/` |
+| Myeongdong | `myeongdong.json` | x 345 to 735, z 180 to 690. Files in `data/myeongdong/fronts/`, see `scripts/myeongdong/README.md` |
 | Hongdae, Red Road | `hongdae-red-road.json` | walls within 27 m of the middle of the street and round its plaza (`LINE` in `red-road.js`) |
-| Hongdae, north | `hongdae-station.json` | within 140 m of the Red Road, north of z 1400: towards Hongik Univ. station |
-| Hongdae, south | `hongdae-club.json` | within 140 m, south of z 1400: the club alleys down to Sangsu |
+| Hongdae, north | `hongdae-station.json` | all other streets of the box, north of z 1400: towards Hongik Univ. station |
+| Hongdae, south | `hongdae-club.json` | all other streets of the box, south of z 1400: the club alleys down to Sangsu |
+| Gangnam Station | `gangnam-east.json`, `gangnam-west.json`, `gangnam-south.json` | x 4060 to 4800, z 6940 to 8000: borders and sources in `scripts/gangnam/README.md`, files in `data/gangnam/fronts/` |
+| Sinchon, Yonsei-ro | `sinchon-yonsei.json` | within 40 m of the middle of Yonsei-ro, north of Sinchon-ro |
+| Sinchon, alleys | `sinchon-myeongmul.json` | the alleys on both sides and Myeongmul-geori, north of Sinchon-ro |
+| Sinchon, south | `sinchon-south.json` | south of Sinchon-ro, round the rotary |
+| Konkuk Univ. Station | `konkuk-food.json`, `konkuk-rodeo.json`, `konkuk-lamb.json` | x 7690 to 8340, z 2440 to 3200: borders and sources in `scripts/konkuk/README.md`, files in `data/konkuk/fronts/` |
+| Seongsu Station | `seongsu-station.json`, `seongsu-yeonmu.json`, `seongsu-east.json` | x 6600 to 7285, z 2370 to 2880: borders and sources in `scripts/seongsu/README.md`, files in `data/seongsu/fronts/` |
+| Itaewon Station | `itaewon-north.json`, `itaewon-west.json`, `itaewon-east.json` | x 1040 to 1780, z 3410 to 3850: borders and sources in `scripts/itaewon/README.md`, files in `data/itaewon/fronts/` |
+| Seomyeon, Busan | `seomyeon-first.json`, `seomyeon-youth.json`, `seomyeon-jeonpo.json`, `seomyeon-north.json` | x 183270 to 184300, z 266900 to 268100: `scripts/seomyeon/README.md`, files in `data/seomyeon/fronts/`. Places outside Seoul: `scripts/regional-streets/README.md` |
+| Dongseongno, Daegu | `dongseongno-north.json`, `dongseongno-middle.json`, `dongseongno-south.json` | x 142540 to 143115, z 187690 to 188705: `scripts/dongseongno/README.md`, files in `data/dongseongno/fronts/` |
+| Every other shopping street of Seoul | `data/streets/<key>/fronts.json` | the table in `scripts/streets/areas.mjs`: `scripts/streets/README.md` |
 
-`areaOf()` in `fronts.mjs` decides which wall belongs where. World metres, x east, z south. The files are `data/snu-station/fronts/<area>.json` (Hongdae: `data/hongdae/fronts/`), and the game reads the short copies in `public/data/storefronts/`. Two areas share no file. `DISTRICTS` in `storefronts.js` lists the districts: only the files of the one the player is in are loaded, so a further district costs nothing elsewhere. Change `storefront-kit.js` only when a shape is really missing, and then alone: put it in its own commit and say so.
+`areaOf()` in `fronts.mjs` decides which wall belongs where. World metres, x east, z south. The files are `data/snu-station/fronts/<area>.json` (Hongdae: `data/hongdae/fronts/`, Myeongdong: `data/myeongdong/fronts/`, Sinchon: `data/sinchon/fronts/`, Seongsu: `data/seongsu/fronts/`), and the game reads the short copies in `public/data/storefronts/`. Two areas share no file. `DISTRICTS` in `storefronts.js` lists the districts: only the files of the one the player is in are loaded, so a further district costs nothing elsewhere. Change `storefront-kit.js` only when a shape is really missing, and then alone: put it in its own commit and say so.
 
 ## Work
 
 ```sh
 npx vite --port 5199 --host 127.0.0.1 &
-node scripts/snu-station/walls.mjs walls.json                    # all shop walls with the shops whose sign hangs on each bay (1 minute). Do not commit it. DISTRICT=1 for Hongdae
+node scripts/snu-station/walls.mjs walls.json                    # all shop walls with the shops whose sign hangs on each bay (1 minute). Do not commit it. DISTRICT=1 for Hongdae, 2 Jongno, 3 Gangnam, 4 Myeongdong, 5 Sinchon, or a name: konkuk, seongsu, itaewon
 node scripts/snu-station/fronts.mjs --draft AREA walls.json      # first draft from the names. Walls already in the file are kept
 node scripts/snu-station/fronts.mjs --list AREA walls.json       # wall, bays, shops, and what stands there now
 node scripts/snu-station/fronts.mjs                              # check, write public/data/storefronts/*.json
@@ -33,12 +46,12 @@ The draft is only a start. Go along each street in the pictures, wall by wall, a
 
 One line a wall: `{"at":[x,z],"face":degrees,"bays":[front or null, ...],"note":"..."}`. `at`, `face` and the number of bays come from `walls.mjs`. Bays run from left to right as seen from the street. A front:
 
-- `k`: izakaya, pub, cafe, painted, bistro, brick, grill, snack, noodle, shop, old, clean or dark (`KINDS` in `storefront-kit.js`). Everything else is optional and replaces what the kind brings.
+- `k`: izakaya, pub, cafe, painted, bistro, brick, grill, snack, noodle, shop, old, clean or dark, and for places that have been there for decades nopo, nopotile, nopowood, daepo or dabang (`KINDS` in `storefront-kit.js`). Everything else is optional and replaces what the kind brings.
 - `c` colour of the wall, `trim` of posts and window bars, `hc` of the canopy, `tc` of the band behind the sign, `lc` of lanterns, `pc` of planters, `bc` of banners, as `#rrggbb`.
 - `wall`, `top` (band behind the sign, `null` = the game's board): paint, wood, planks, brick, tile, corrugated, steel, stucco, stone.
-- `win`: grid, big, fold, lowfold, slats, showcase, dark, counter, solid, none. `sill`: height of the wall below it, 0 to 1.3.
+- `win`: grid, big, fold, lowfold, slats, showcase, sash, dark, counter, solid, none. `sill`: height of the wall below it, 0 to 1.3.
 - `hood`: shingle, metal, cloth, stripes, flat, none. `deep`: 0.4 to 1.5 m.
-- `out`: bench, pots, planter, board, banner, crates, step, deck, menu, tub. What does not fit beside the door or would stand on the carriageway is left out by itself.
+- `out`: bench, pots, planter, board, banner, crates, step, deck, menu, tub, stools, chairs, basins, gas, briquettes, drum. What does not fit beside the door or would stand on the carriageway is left out by itself.
 - `lamp`: goose, bulbs, lanterns, globes, strip, or null.
 
 The street follows the same shutters as the rooms. Closed shops switch off lamps and put away their standing signs, loose stock and entrance curtains. Fixed frames and steps stay put. A room marked as open around the clock keeps its display.

@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { alignShaderKeys, GENERATED, groupOf, isSharedList as isList, keepParts, mergeShared } from './lib/json-merge.mjs';
+import { alignShaderKeys, GENERATED, groupOf, isSharedList as isList, keepParts, mergeShared, recountRegistry, REGISTRY } from './lib/json-merge.mjs';
 
 // The branch you stand in, so that a branch older than this script can run a copy from elsewhere.
 const ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
@@ -91,6 +91,15 @@ for (const group of make ? [] : GENERATED.filter(group => [...open].some(file =>
     open.delete(file);
   }
   console.log(`${group.name}: main's copy kept${left.length ? ', except in ' + left.join(', ') : ''}. A PR of its own brings it up to date (scripts/generated-files.mjs).`);
+}
+
+// Git can merge two equal header increments as one while keeping both new rows.
+if (both.has(REGISTRY) && !open.has(REGISTRY) && git('ls-files', '--stage', '--', REGISTRY).startsWith('100644 ')) {
+  const data = git('show', ':' + REGISTRY), counted = recountRegistry(data);
+  if (counted !== data) {
+    fs.writeFileSync(path.join(ROOT, REGISTRY), counted);
+    git('add', REGISTRY);
+  }
 }
 
 const blocked = [...open].filter(file => !STEPS.some(step => step !== playgrounds && step.writes.includes(file)));

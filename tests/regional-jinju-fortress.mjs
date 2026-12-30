@@ -103,6 +103,26 @@ assert.ok(tot.gates === 2 && tot.pavilions === 5 && tot.crenels > tot.pieces, `g
 const [X, Z] = toXZ(35.1890, 128.0790);
 const nearW = all.filter(i => i.s[2] === FM.WALL_T && Math.hypot(i.x - X, i.z - Z) < 120).length;
 assert.ok(nearW >= 20, `wall pieces within 120 m of the shot: ${nearW}`);
+// Both gates used to be solid stone with a dark rectangle painted on each face.
+// Sample the actual rotated boxes all the way from the street into the courtyard.
+for (const { id, x, z, e } of F.gates) {
+  const near = all.filter(it => Math.hypot(it.x - x, it.z - z) < 15 && !it.lh);
+  const occupied = (u, d, h) => {
+    const px = x + u * e.ux + d * e.nx, pz = z + u * e.uz + d * e.nz;
+    const y = Hh(px, pz) + h;
+    return near.some(it => {
+      const c = Math.cos(it.yaw), s = Math.sin(it.yaw), dx = px - it.x, dz = pz - it.z;
+      return Math.abs(y - it.y) <= it.s[1] / 2 &&
+        Math.abs(dx * c - dz * s) <= it.s[0] / 2 &&
+        Math.abs(dx * s + dz * c) <= it.s[2] / 2;
+    });
+  };
+  for (let d = -5; d <= 5; d += 0.25) for (const u of [-1.5, 0, 1.5]) {
+    assert.ok(!occupied(u, d, 1.7), id + ' open at eye height');
+  }
+  for (const side of [-1, 1]) assert.ok(occupied(side * 3, 0, 1.7), id + ' solid pier');
+}
+assert.equal(all.filter(it => it.fallback && it.s[0] === 0.38).length, 18, '5 x 4 perimeter');
 // 3
 const RP = (await import('../public/props/river-parks.js')).make(L);
 const cc2 = new ChunkCollider(); for (const [k, c] of built) cc2.setChunk(k, c.coll);
@@ -119,7 +139,32 @@ glow.value = 1; layer.update(1 / 60, p);
 const lit = layer.fortress.items.filter(i => i.lh).length;
 assert.ok(layer.fortress.heads.visible && layer.fortress.heads.count === Math.min(400, lit) && lit > 0, `night lamps ${layer.fortress.heads.count}/${lit}`);
 const rt = { boxes: fm.count, lamps: layer.fortress.heads.count };
+assert.ok(fm.instanceMatrix.count <= 2048, 'local allocation fits the visible district');
+const landmarks = new THREE.Group(), hero = new THREE.Group();
+landmarks.name = 'seoul-hero-landmarks';
+hero.name = 'lm-near-jinju-jinjuseong-chokseoknu';
+scene.add(landmarks);
+layer.update(1 / 60, p);
+const proxy = layer.fortress.items.findIndex(it => it.fallback && !it.lh);
+assert.ok(proxy >= 0);
+const scale = () => {
+  const m = new THREE.Matrix4();
+  fm.getMatrixAt(proxy, m);
+  return m.getMaxScaleOnAxis();
+};
+const size = scale();
+for (let i = 0; i < 2; i++) {
+  landmarks.add(hero);
+  layer.update(1 / 60, p);
+  assert.ok(scale() < 0.001, 'only the detailed Chokseokru remains');
+  assert.equal(layer.fortress.heads.count, layer.fortress.items.filter(it => it.lh && !it.fallback).length);
+  landmarks.remove(hero);
+  layer.update(1 / 60, p);
+  assert.equal(scale(), size, 'proxy returns after eviction');
+  assert.equal(layer.fortress.heads.count, lit);
+}
 layer.dispose();
+scene.remove(landmarks);
 assert.deepEqual(scene.children, [sl], 'dispose');
 console.log('[PASS] regional-jinju-fortress', JSON.stringify({ ...tot, ringPieces: per, nearShot: nearW, runtime: rt }));
 process.exit(0);

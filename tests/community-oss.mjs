@@ -14,7 +14,7 @@ import {
   parseExternalMapInput,
 } from '../scripts/contrib.mjs';
 import { fixAiPunct, hasAiPunct, AI_PUNCT_NAMES } from '../scripts/lib/ai-punct.mjs';
-import { TEXT_EXTS, SKIP_DIRS } from '../scripts/lib/text-files.mjs';
+import { TEXT_EXTS, sourceDirectory } from '../scripts/lib/text-files.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rd = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -242,7 +242,7 @@ const rd = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, ent.name);
       if (ent.isDirectory()) {
-        if (!SKIP_DIRS.has(ent.name)) walk(full);
+        if (sourceDirectory(ROOT, dir, ent.name)) walk(full);
       } else if (ent.isFile() && (TEXT_EXTS.has(path.extname(ent.name).toLowerCase()) || ent.name === 'LICENSE' || ent.name === 'NOTICE')) {
         const txt = fs.readFileSync(full, 'utf8');
         if (hasAiPunct(txt)) offenders.push(path.relative(ROOT, full));

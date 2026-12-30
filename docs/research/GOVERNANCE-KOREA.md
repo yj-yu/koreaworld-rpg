@@ -11,77 +11,91 @@ the detailed model with simulated citizens ([GOVERNANCE.md](GOVERNANCE.md)); thi
 
 - 시군구 인구 면적: 위키백과 대한민국의 기초자치단체 목록 (행정안전부 주민등록 인구 2025-10-31, 2026-07-01 행정구역), 좌표 Wikidata
 - 시설: Overture Maps places 2026-11-18.0 (경찰, 소방, 병원, 보건소, 학교, 주민센터 읍면사무소, 시군구청, 도서관 15,654곳)
+- 학교와 도서관 보완: 한국교육시설안전원 2026-09, 전국도서관표준데이터 2019~2026, 지역별 최댓값
 - 중앙정부 총지출: 2026년 예산 727.9조원 (2025-12-02 국회 통과 보도)
 - 지방 이전 재원(지방교부세, 국고보조금 등) 비중 36%는 모형 가정. Sector split of the national budget (보건 복지 고용 34%, 의료 인프라 4%, 교육 14%, 공공질서 안전 4%, 교통 SOC 4%, 일반 지방행정 18%, 국방 외교 10%, 산업 R&D 12%) is a game assumption.
-- Facilities are assigned to the si/gun/gu of the nearest anchor point (unit centre plus the game map's sub-places of the same unit; no boundary data in the game yet), 18 points farther than 40 km dropped. Every unit is assumed to have at least one police station, public health centre and city or county office, and at least one fire or rescue centre per 80,000 residents (Overture misses many 119 centres).
+- 시군구 경계와 대조한 시설은 15598곳입니다. 위치가 불확실한 3곳은 가까운 기준점으로, 인구 자료가 없는 신설 구의 53곳은 같은 광역단체 안의 기준점으로 추정합니다. 이 중 40km 안에 기준점이 없는 1곳은 제외합니다. 섬도 소속 군을 확인하면 거리와 관계없이 반영합니다.
+- District boundaries identify 15598 facilities, including islands far from their county seats. For 3 uncertain locations the model estimates the nearest local government. For 53 facilities in districts without population data it limits that estimate to the same province. The 40 km limit on these estimates excludes 1 points.
+- Boundaries / 경계 자료: [Statistics Korea SGIS](https://sgis.kostat.go.kr), KOGL Type 1, modified by [vuski/admdongkor](https://github.com/vuski/admdongkor) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The bake joins the regional October 2026 polygons and the existing simplified July 2026 Seoul polygons to Overture coordinates.
+- Every unit is assumed to have at least one police station, public health centre and city or county office, and at least one fire or rescue centre per 80,000 residents (Overture misses many 119 centres).
 - Demand adds area for travel distance: each km2 counts as 300 people for fire and rescue, 120 for police and health care, 60 for schools. Units without population data (new districts after the July 2026 reorganisation): 인천 검단구, 인천 영종구.
 - The source lists 16 provincial level governments as of 2026-07-01 (Gwangju and South Jeolla merged into 전남광주통합특별시).
 
+## 학교와 도서관 위치 보완 / School and library coverage
+
+서울 밖에서 시군구가 확인된 [한국교육시설안전원 초중등학교 위치](https://www.data.go.kr/data/15159184/fileData.do)와 [전국도서관표준데이터](https://www.data.go.kr/data/15013109/standard.do)를 사용한다. 인구 자료가 없는 지역은 보완하지 않는다. 초등학교, 중학교, 고등학교로 끝나는 이름을 사용하며 분교와 폐교, 휴교 표시는 제외한다. 도서관은 이름이 도서관으로 끝나고 공립이나 교육기관 표시가 있거나 시군구, 읍면동 이름과 맞는 곳만 센다. 작은도서관, 학교 안 도서실, 무인 대출기 등은 제외한다.
+
+같은 시군구, 같은 종류 안에서 이름이 같거나 100 m 이내에 있는 기록은 한 번만 센다. 두 자료를 합산하면 이름이 없는 지도 시설과 중복될 수 있어 종류별로 더 큰 수만 쓴다. 학교는 156개 시군구, 도서관은 46개 시군구에서 수가 늘었다. 도서관이 0곳으로 나오던 12개 시군구도 보완했다. 건물의 현재 운영 여부나 이용 정원은 알 수 없다.
+
+The compiler checks the KOIES school snapshot of September 2026 and national library directory records dated 2019 to 2026 against the district polygons. Only populated districts outside Seoul qualify. Korean school names must end in an elementary, middle or high school designation. Branches and names indicating closures are excluded. Library names must end in the library designation and carry a public or education marker or match a local administrative name. The compiler uses only the names in [the locality index](../../public/data/kr-dong-points.json) for spelling. Its nearest-centre estimates do not assign districts.
+
+Within each district and category, repeated names and sites within 100 m count once. This conservative screen can merge neighbouring campuses. The larger of the directory and Overture counts supplies the model estimate. Adding the two could count the same facility twice because the map points have no names. The model adds 1395 school and 73 library units over the map counts. The estimates cannot establish current operations, ownership, staffing or capacity. Although Seoul's input counts are unchanged, national reference loads and relative scores can shift.
+
 ## Baseline
 
-Nation: satisfaction 59.5, approval 72.2%, population 51,083,424.
+Nation: satisfaction 59.7, approval 73.3%, population 51,083,424.
 
 | Province | Local governments | Population | Satisfaction | Approval |
 |---|---|---|---|---|
-| 경기도 | 31 | 13,724,652 | 57.2 | 67% |
-| 서울특별시 | 25 | 9,313,532 | 59.4 | 73% |
-| 부산광역시 | 16 | 3,246,304 | 62.3 | 78% |
-| 경상남도 | 18 | 3,209,853 | 61.4 | 77% |
-| 전남광주통합특별시 | 27 | 3,175,132 | 62.1 | 77% |
-| 인천광역시 | 9 | 2,992,653 | 57.1 | 67% |
-| 경상북도 | 22 | 2,510,859 | 60.7 | 75% |
-| 대구광역시 | 9 | 2,355,677 | 59.8 | 72% |
-| 충청남도 | 15 | 2,136,678 | 59.7 | 73% |
-| 전북특별자치도 | 14 | 1,726,914 | 63 | 80% |
-| 충청북도 | 11 | 1,592,916 | 61.2 | 76% |
-| 강원특별자치도 | 18 | 1,509,064 | 58.5 | 69% |
-| 대전광역시 | 5 | 1,442,046 | 61.8 | 78% |
-| 울산광역시 | 5 | 1,092,797 | 62.2 | 78% |
-| 제주특별자치도 | 2 | 662,117 | 62.7 | 80% |
-| 세종특별자치시 | 1 | 392,230 | 49 | 47% |
+| 경기도 | 31 | 13,724,652 | 57.5 | 69% |
+| 서울특별시 | 25 | 9,313,532 | 58.8 | 71% |
+| 부산광역시 | 16 | 3,246,304 | 62.4 | 79% |
+| 경상남도 | 18 | 3,209,853 | 62 | 78% |
+| 전남광주통합특별시 | 27 | 3,175,132 | 63.5 | 81% |
+| 인천광역시 | 9 | 2,992,653 | 56.9 | 67% |
+| 경상북도 | 22 | 2,510,859 | 60.5 | 76% |
+| 대구광역시 | 9 | 2,355,677 | 60.7 | 75% |
+| 충청남도 | 15 | 2,136,678 | 60.8 | 76% |
+| 전북특별자치도 | 14 | 1,726,914 | 63.4 | 81% |
+| 충청북도 | 11 | 1,592,916 | 60.1 | 74% |
+| 강원특별자치도 | 18 | 1,509,064 | 59 | 71% |
+| 대전광역시 | 5 | 1,442,046 | 62 | 79% |
+| 울산광역시 | 5 | 1,092,797 | 61.5 | 77% |
+| 제주특별자치도 | 2 | 662,117 | 63.3 | 81% |
+| 세종특별자치시 | 1 | 392,230 | 55.1 | 63% |
 
 Highest satisfaction (load 1.00 = national average):
 
 | 시군구 | 인구 | 면적 km2 | 치안 | 소방 구급 | 의료 | 학교 | 주민 행정 | 도서관 | 만족도 | 주요 불만 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 부산 중구 | 36,645 | 2.83 | 0.11 | 0.28 | 0.21 | 0.40 | 0.38 | 0.71 | 83.9 | 없음 |
-| 경북 울릉군 | 8,757 | 72.87 | 0.10 | 0.23 | 0.34 | 0.33 | 0.11 | 0.18 | 82.8 | 교통 접근성 |
-| 강원 태백시 | 37,305 | 303.47 | 0.36 | 0.33 | 0.31 | 0.26 | 0.28 | 0.46 | 82.2 | 교통 접근성 |
-| 충북 증평군 | 37,084 | 81.81 | 0.33 | 0.47 | 0.30 | 0.62 | 0.28 | 0.72 | 79.9 | 없음 |
-| 대구 중구 | 100,833 | 7.06 | 0.38 | 0.47 | 0.25 | 0.81 | 0.65 | 0.66 | 78.5 | 없음 |
-| 경기 동두천시 | 86,660 | 95.67 | 0.48 | 0.53 | 0.70 | 0.44 | 0.43 | 0.48 | 77.2 | 없음 |
-| 강원 속초시 | 79,827 | 105.72 | 0.45 | 0.78 | 0.36 | 0.64 | 0.59 | 0.54 | 76.8 | 없음 |
-| 충남 계룡시 | 45,986 | 60.72 | 0.37 | 0.49 | 0.93 | 0.51 | 0.47 | 0.40 | 76.4 | 없음 |
-| 대구 남구 | 135,692 | 17.44 | 0.41 | 0.63 | 0.62 | 0.62 | 0.60 | 0.44 | 76 | 없음 |
-| 서울 종로구 | 137,449 | 23.91 | 0.20 | 0.64 | 0.69 | 0.89 | 0.54 | 0.27 | 75.5 | 없음 |
+| 경북 울릉군 | 8,757 | 72.87 | 0.10 | 0.23 | 0.34 | 0.38 | 0.11 | 0.19 | 82.6 | 교통 접근성 |
+| 부산 중구 | 36,645 | 2.83 | 0.12 | 0.28 | 0.28 | 0.78 | 0.46 | 0.74 | 80.6 | 없음 |
+| 인천 옹진군 | 19,648 | 172.48 | 0.23 | 0.54 | 0.23 | 0.66 | 0.17 | 0.12 | 78.6 | 교통 접근성 |
+| 서울 중구 | 118,331 | 9.96 | 0.24 | 0.31 | 0.82 | 0.78 | 0.38 | 0.33 | 78 | 없음 |
+| 대구 중구 | 100,833 | 7.06 | 0.42 | 0.47 | 0.28 | 0.99 | 0.72 | 0.85 | 76.3 | 없음 |
+| 서울 종로구 | 137,449 | 23.91 | 0.27 | 0.47 | 0.83 | 0.89 | 0.54 | 0.29 | 75.5 | 없음 |
+| 충북 증평군 | 37,084 | 81.81 | 0.33 | 0.47 | 0.64 | 1.05 | 0.38 | 0.48 | 75.2 | 없음 |
+| 전남광주 함평군 | 29,514 | 392.1 | 0.43 | 0.98 | 0.50 | 0.51 | 0.15 | 0.38 | 73.7 | 교통 접근성 |
+| 강원 태백시 | 37,305 | 303.47 | 0.51 | 0.42 | 0.75 | 0.54 | 0.39 | 0.48 | 73.6 | 교통 접근성 |
+| 전남광주 완도군 | 44,761 | 396.44 | 0.52 | 1.07 | 0.53 | 0.41 | 0.34 | 0.41 | 73.5 | 교통 접근성 |
 
 Lowest satisfaction:
 
 | 시군구 | 인구 | 면적 km2 | 치안 | 소방 구급 | 의료 | 학교 | 주민 행정 | 도서관 | 만족도 | 주요 불만 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 인천 서해구 | 651,032 | 116.9 | 2.40 | 0.84 | 1.99 | 2.79 | 3.17 | 2.30 | 46 | 치안 인력 |
-| 경기 광주시 | 397,502 | 431.02 | 2.35 | 0.96 | 3.56 | 2.13 | 1.57 | 1.75 | 46.6 | 병원 접근 |
-| 전북 완주군 | 100,490 | 820.98 | 1.00 | 2.02 | 2.84 | 2.05 | 0.65 | 1.64 | 47.4 | 병원 접근 |
-| 경기 시흥시 | 514,702 | 135.79 | 1.76 | 0.88 | 4.21 | 1.68 | 2.84 | 1.67 | 48.3 | 병원 접근 |
-| 경기 남양주시 | 730,395 | 458.05 | 2.45 | 0.93 | 1.91 | 1.70 | 2.64 | 1.84 | 48.4 | 치안 인력 |
-| 세종 세종특별자치시 | 392,230 | 465.96 | 1.98 | 0.97 | 3.55 | 1.05 | 1.68 | 3.52 | 49 | 병원 접근 |
-| 경북 의성군 | 47,938 | 1175.14 | 1.13 | 2.28 | 2.69 | 1.15 | 0.49 | 0.88 | 49.3 | 병원 접근 |
-| 강원 인제군 | 30,927 | 1645.2 | 0.98 | 2.91 | 2.37 | 1.18 | 0.21 | 0.62 | 50.2 | 병원 접근 |
-| 전남광주 광산구 | 388,698 | 222.86 | 1.08 | 0.86 | 2.69 | 2.17 | 1.54 | 5.81 | 50.2 | 병원 접근 |
-| 충남 아산시 | 358,767 | 542.24 | 1.89 | 1.13 | 1.58 | 1.69 | 2.07 | 1.60 | 50.4 | 치안 인력 |
+| 경기 광주시 | 397,502 | 431.02 | 2.33 | 0.96 | 3.57 | 1.39 | 1.57 | 1.83 | 48.3 | 병원 접근 |
+| 인천 서해구 | 651,032 | 116.9 | 2.10 | 0.84 | 1.76 | 1.64 | 4.91 | 1.61 | 50.4 | 치안 인력 |
+| 강원 인제군 | 30,927 | 1645.2 | 0.97 | 2.91 | 2.38 | 1.17 | 0.21 | 0.29 | 51.6 | 병원 접근 |
+| 강원 강릉시 | 206,780 | 1040.34 | 1.32 | 1.39 | 2.64 | 0.90 | 0.76 | 1.25 | 52.2 | 병원 접근 |
+| 강원 홍천군 | 66,209 | 1820.14 | 1.33 | 3.40 | 1.35 | 0.91 | 0.44 | 0.79 | 52.8 | 소방 구급 거리 |
+| 경기 화성시 | 988,166 | 693.92 | 3.25 | 0.96 | 1.33 | 1.07 | 1.73 | 1.48 | 53 | 치안 인력 |
+| 경기 시흥시 | 514,702 | 135.79 | 1.31 | 0.88 | 2.29 | 1.12 | 2.12 | 1.32 | 53.8 | 병원 접근 |
+| 서울 광진구 | 331,786 | 17.06 | 1.18 | 0.79 | 1.72 | 1.95 | 1.18 | 2.30 | 54.1 | 병원 접근 |
+| 경기 하남시 | 327,853 | 93.03 | 1.34 | 0.82 | 1.74 | 1.40 | 1.92 | 1.55 | 54.4 | 병원 접근 |
+| 서울 노원구 | 485,290 | 35.44 | 2.11 | 0.80 | 1.45 | 1.02 | 1.86 | 1.67 | 54.5 | 치안 인력 |
 
 ## National policy experiments
 
 | Policy | Satisfaction | Approval | Revenue (trillion won) | Largest change | Smallest change |
 |---|---|---|---|---|---|
-| 국세 5% 인상 (늘어난 돈은 기존 비율로) | +0.10 | +0.20%p | 36.4 | 제주특별자치도 +0.20 | 세종특별자치시 -0.20 |
-| 국세 5% 인하 | -0.20 | -0.30%p | -36.4 | 세종특별자치시 +0.10 | 강원특별자치도 -0.30 |
-| 지방 이전 비중 +5%p | +0.70 | +1.60%p | 0.0 | 인천광역시 +0.90 | 세종특별자치시 +0.10 |
-| 지방 이전 비중 -5%p | -1.20 | -2.40%p | 0.0 | 세종특별자치시 -0.50 | 서울특별시 -1.30 |
-| 균형발전 배분 최대 (1.0) | +1.30 | +3.60%p | 0.0 | 세종특별자치시 +3.50 | 전북특별자치도 -0.50 |
-| 균형발전 배분 없음 (0) | -0.70 | -1.90%p | 0.0 | 전북특별자치도 +0.10 | 경기도 -1.20 |
-| 교통 SOC +3%p, 산업 R&D -3%p | +1.50 | +3.00%p | 0.0 | 강원특별자치도 +3.20 | 서울특별시 +1.00 |
-| 의료 인프라 +3%p, 일반 지방행정 -3%p | +1.50 | +3.20%p | 0.0 | 인천광역시 +1.70 | 세종특별자치시 +0.60 |
+| 국세 5% 인상 (늘어난 돈은 기존 비율로) | +0.10 | +0.20%p | 36.4 | 경상북도 +0.30 | 서울특별시 +0.00 |
+| 국세 5% 인하 | -0.20 | -0.40%p | -36.4 | 대전광역시 -0.10 | 강원특별자치도 -0.30 |
+| 지방 이전 비중 +5%p | +0.80 | +1.60%p | 0.0 | 세종특별자치시 +0.90 | 강원특별자치도 +0.50 |
+| 지방 이전 비중 -5%p | -1.20 | -2.60%p | 0.0 | 강원특별자치도 -0.90 | 서울특별시 -1.30 |
+| 균형발전 배분 최대 (1.0) | +1.20 | +3.10%p | 0.0 | 세종특별자치시 +3.30 | 전남광주통합특별시 -0.90 |
+| 균형발전 배분 없음 (0) | -0.70 | -1.80%p | 0.0 | 제주특별자치도 +0.30 | 세종특별자치시 -1.60 |
+| 교통 SOC +3%p, 산업 R&D -3%p | +1.50 | +2.90%p | 0.0 | 강원특별자치도 +3.20 | 서울특별시 +1.00 |
+| 의료 인프라 +3%p, 일반 지방행정 -3%p | +1.60 | +3.20%p | 0.0 | 대전광역시 +1.70 | 서울특별시 +1.50 |
 
 Reading: more transfers to local governments raise local service capacity everywhere but cut central programmes
 (welfare, SOC, defence, R&D); balance weighting moves capacity toward under served, mostly rural units, which gain

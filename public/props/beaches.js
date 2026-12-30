@@ -2,7 +2,8 @@
 // (public/nature/sea.js); the sand here fades out before them.
 // Data public/props/beaches-data.js (scripts/bake-beaches.mjs: OSM ODbL beach, coast and rock outlines).
 // One mesh, only near a beach (beach-ground): sand laid on the terrain in GRID m cells of the terrain grid, and uneven basalt on the mapped
-// rocks and in a strip along the coast beside the sand. Colours, the strip of basalt and its shape are estimated.
+// rocks and in a strip along the coast beside the sand. Colours, the strip of basalt and its shape are estimated,
+// but for the outlines read from Sentinel-2 pictures (scripts/lib/beach-outlines.mjs).
 // No collider: the terrain below is what one walks on.
 // Out-of-bundle module: public/props/small-parks.js creates it near a beach (BEACH_ON) and disposes it farther out (BEACH_OFF)
 import { BEACHES } from './beaches-data.js';
@@ -89,7 +90,7 @@ export function make(L) {
   };
   // Sand and rock: [x, y, z, coast, edge, kind] * 3 for each triangle. H(x, z): terrain. gap(x, z): metres to the kerb strip of the nearest street, up to 10
   function* groundSteps(site, H, gap = () => 10, F = fieldOf(site)) {
-    const [, [cx, cz], , basalt, sand, , rocks, [bx0, bz0, bx1, bz1]] = site, out = [];
+    const [, [cx, cz], , basalt, sand, , rocks, [bx0, bz0, bx1, bz1], { low = [], lit } = {}] = site, out = [];
     const bare = v => v[5] === 0 && (v[3] > 4 || v[4] < 0.2), put = (Q, vert) => {
       const pts = []; for (let k = 0; k < Q.length; k += 2) if (!pts.length || Mhypot(Q[k] - pts.at(-1)[0], Q[k + 1] - pts.at(-1)[1]) > 0.02) pts.push([Q[k], Q[k + 1]]);
       if (pts.length < 3) return;
@@ -106,7 +107,8 @@ export function make(L) {
     const T10 = 10, fold = (x, z) => { let m = 0; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const i = Mfloor((x + cx + a) / T10) * T10 - cx, j = Mfloor((z + cz + b) / T10) * T10 - cz; m = Mmax(m, Mabs(H(i, j) + H(i + T10, j + T10) - H(i + T10, j) - H(i, j + T10)) / 4); } return Mmin(m, 0.6); };
     // The sand ends where the ground of the game goes under the sea, also inside the mapped coast
     const sandAt = (x, z) => { const c = F.coast(x, z), h = H(x, z) + fold(x, z) * Mmax(0, Mmin(1, (5 - c) / 6)), m = RING.reduce((t, [a, b]) => t + H(x + a, z + b), h) / 9; return [x, Mmax(h + 0.05, Mmin(m, h + 0.3) * Mmin(1, Mmax(0, (2 - c) / 4))), z, c, Mmin(F.edge(x, z), gap(x, z), (m - 0.18) * 8), 0]; };
-    for (const R of sand) {
+    // lit: the ground itself draws the sand there (public/beach/index.js)
+    for (const R of lit ? [] : sand) {
       let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
       for (let i = 0; i < R.length; i += 2) { x0 = Mmin(x0, R[i]); x1 = Mmax(x1, R[i]); z0 = Mmin(z0, R[i + 1]); z1 = Mmax(z1, R[i + 1]); }
       // Cell lines of the world, so corners meet the corners of the terrain
@@ -115,8 +117,9 @@ export function make(L) {
     // Basalt: how much of it stands at a place, 0 none
     const lump = (x, z, w) => { const n = smooth(x / 7, z / 7) * 0.55 + smooth(x / 2.6 + 30, z / 2.6) * 0.45; return Mmax(0, n - (1 - w) * 0.8) * 2.3 * w + (n > (1 - w) * 0.8 ? hash(Mround(x * 3), Mround(z * 3)) * 0.45 * w : 0); };
     const strip = basalt ? (x, z) => { const c = F.coast(x, z), s = F.edge(x, z); return F.inSand(x, z) || s > 260 ? 0 : Mmax(0, 1 - Mabs(c - 2) / 9) * Mmin(1, s / 14); } : () => 0;
-    const ringW = (x, z) => { for (const R of rocks) if (pip(x, z, R)) return 1; return 0; };
-    const memo = new Map(), rockAt = (x, z) => { const k = Mround(x * 10) * 1e6 + Mround(z * 10); let v = memo.get(k); if (!v) { const w = Mmax(ringW(x, z), strip(x, z)), u = w ? lump(x, z, w) : 0; memo.set(k, v = [x, Mmax(H(x, z), 0) + (u > 0 ? u : -1.6), z, F.coast(x, z), 0, 1, u]); } return v; };
+    // low: rocks that lie awash or barely out of the sand, by their height
+    const ringAt = (x, z) => rocks.findIndex(R => pip(x, z, R)), sides = low.length ? rocks.map(R => edges([R])) : [], rim = (k, x, z) => dist(sides[k], x, z);
+    const memo = new Map(), rockAt = (x, z) => { const k = Mround(x * 10) * 1e6 + Mround(z * 10); let v = memo.get(k); if (!v) { const k = ringAt(x, z), s = strip(x, z), w = k < 0 ? s : low[k] ? Mmin(1, 0.25 + rim(k, x, z) / 7) : 1, u = w ? k >= 0 && low[k] ? Mmax(lump(x, z, w) * low[k], s ? lump(x, z, s) : 0) : lump(x, z, w) : 0; memo.set(k, v = [x, Mmax(H(x, z), 0) + (u > 0 ? u : -1.6), z, F.coast(x, z), 0, 1, u]); } return v; };
     if (!rocks.length && !basalt) return out;
     // Blocks of 8 cells, so most of the ground is passed over; larger cells where there is much rock
     for (let g = ROCK, base = out.length; ; g *= 1.3) {

@@ -17,6 +17,7 @@ let worst = 0;
 for (let k = 0; k < 600; k++) {
   const a = k * .37, d = unit(Math.cos(a), .05 + (k % 19) / 20, Math.sin(a));
   const u = sky({ sunPosition: { value: d }, cloudCoverage: { value: .2 + (k % 5) * .08 }, cloudDensity: { value: .4 + (k % 3) * .2 }, time: { value: k * 3.1 } });
+  u.uLowCloud = { value: k % 2 === 0 };
   worst = Math.max(worst, Math.abs(sunCloud(u) - skyCover(u, d.x, d.y, d.z)), Math.abs(sunCloud(u) - coverAt(u, 0, 0, 0, d.x, d.y, d.z)));
 }
 assert.ok(worst < 1e-9, 'the cover at the sun is the sky\'s own');
@@ -146,7 +147,8 @@ const farJs = readFileSync(new URL('../public/app-ext/far-shadow.js', import.met
 assert.match(farJs, /import \{ patchCloud, createCloudShade \} from '\.\/cloud-shade\.js';/);
 assert.ok(farJs.indexOf('patchCloud(THREE.ShaderChunk)') > farJs.indexOf('if (!patchChunks(THREE.ShaderChunk))'), 'after the far shade is in the text');
 assert.ok(farJs.indexOf('clouds?.update(x, z, altitude, dir, now)') > 0 && farJs.indexOf('clouds?.update(x, z, altitude, dir, now)') < farJs.indexOf('glow?.update?.(x, y, z, now'), 'before the glow');
-assert.match(farJs, /createCloudShade\(\{ THREE, scene, carrier: glow, shadows: \(\) => sun\.castShadow && renderer\.shadowMap\.enabled \}\)/, 'only where the sun draws shadow maps');
+assert.match(farJs, /createCloudShade\(\{ THREE, scene, carrier, shadows: \(\) => sun\.castShadow && renderer\.shadowMap\.enabled \}\)/, 'only where the sun draws shadow maps');
+assert.match(farJs, /carrier = gpu \? \{ light: \{ .* \} \} : glow;/, 'on WebGPU the map does not travel in the light');
 const glowJs = readFileSync(new URL('../public/app-ext/street-glow.js', import.meta.url), 'utf8');
 assert.match(glowJs, /decay: -1, map: target\.texture/); assert.match(glowJs, /return \{\n    light, target,/);
 // by day the glow hands the slot to the shade of buildings only where the sun draws no shadow map, and marks it with a decay of -2

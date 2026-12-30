@@ -99,9 +99,38 @@ async function runtime(chunks) {
   const layer = HL.create({ scene, streamer: streamerOf(), coll: cc, isLowSpec: () => false, heightAt: () => 0, manifest: { origin: O, chunks } });
   for (let f = 0; f < 3000 && (f < 10 || layer.busy); f++) { layer.update(1 / 60, p0); await new Promise(r => setImmediate(r)); }
   const res = { count: layer.mesh?.count || 0, items: layer.items.length, name: layer.mesh?.name };
+  const away = { x: 138959, z: -7885 };
+  const before = layer.mesh;
+  let disposed = 0;
+  for (const mesh of [before, layer.heads]) mesh.addEventListener('dispose', () => disposed++);
+  layer.update(1 / 60, away);
+  assert.equal(disposed, 2);
+  assert.ok(!layer.mesh && !layer.heads && !layer.items.length && !layer.oldTown);
+  for (let f = 0; f < 3000 && (f < 10 || layer.busy); f++) { layer.update(1 / 60, p0); await new Promise(r => setImmediate(r)); }
+  assert.notEqual(layer.mesh, before);
+  assert.equal(layer.mesh.count, res.count, 'same lane coverage on re-entry');
   layer.dispose();
   assert.equal(scene.children.length, 0, 'dispose');
   return res;
+}
+// Leaving while landmark metadata loads must not start any outline requests
+// once the old quarter is gone, even if we later return to the same place.
+{
+  const scene = new THREE.Scene();
+  let finish, reads = 0;
+  const landmarks = () => new Promise(resolve => { finish = resolve; });
+  const layer = (await import('../public/props/hanok-lanes.js')).make({ ...L, landmarks }).create({
+    scene, streamer: streamerOf(), coll: cc, isLowSpec: () => false, heightAt: () => 0, manifest: { origin: O, chunks: {} },
+  });
+  for (let f = 0; f < 300 && !finish; f++) { layer.update(1 / 60, p0); await new Promise(r => setImmediate(r)); }
+  assert.ok(finish, 'requested metadata near Gyochon');
+  layer.update(1 / 60, { x: 138959, z: -7885 });
+  finish({ SEOUL_TOP15_META: [{ id: 'palace-kr-hanok-gyochon-1', collF: true }], readLandmarkColl() { reads++; return []; } });
+  await new Promise(r => setImmediate(r));
+  assert.equal(reads, 0);
+  assert.ok(!layer.mesh && !layer.hero);
+  layer.dispose();
+  assert.equal(scene.children.length, 0);
 }
 const rk = await runtime({});
 assert.ok(rk.count > 100 && rk.count === rk.items && rk.name === 'hanok-lanes', `runtime ${JSON.stringify(rk)}`);

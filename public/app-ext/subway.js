@@ -448,6 +448,8 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   // 지상 2km 안 출구 중 화면에 닿는 것만 GPU로 넘긴다. 캐노피와 유리, 기둥과
   // 배지는 한 쌍이다. 제자리 회전만 하므로 네 모서리와 부속을 모두 포함한 구로 검사한다.
   const frustum = new THREE.Frustum(), view = new THREE.Matrix4(), bound = new THREE.Sphere();
+  // Of the exits inside the picture most stand behind the next block (Gangnam: up to 90,000 triangles a frame).
+  let sight = null;
   function groupView(a, b, fields) {
     const slots = new Uint32Array(a.instanceMatrix.count);
     const attrs = [a.instanceMatrix, b.instanceMatrix, a.instanceColor, b.instanceColor, ...fields].filter(Boolean).map(attr => ({
@@ -466,6 +468,8 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
           if (cull) {
             bound.center.fromArray(mat, i * 16 + 12);
             if (!frustum.intersectsSphere(bound)) continue;
+            const { x, y, z } = bound.center;
+            if (sight?.box(x - radius, y, z - radius, x + radius, y + radius, z + radius)) continue;
           }
           if (slots[n] !== i) changed = true;
           slots[n++] = i;
@@ -506,6 +510,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     if (disposed || !root.visible) return;
     const cull = camera.isCamera && !camera.isArrayCamera;
     if (cull) frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld));
+    sight = cull && camera.userData.main ? globalThis.__koopHorizon : null; // up to date: the tiles asked it just before
     covers.draw(cull); markers.draw(cull);
   }
   function restore() {
@@ -552,23 +557,49 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   // 매 프레임 불리므로 제곱 거리로 비교하고 sqrt는 마지막에 한 번(Math.hypot 대신)
   // 역 좌표는 Float64Array에 모아 둔다: 역 객체마다 모양이 달라 필드를 읽을 때마다 숫자 상자가 새로 생겼다
   let nsD = Infinity, sxK = 0, SX = new Float64Array(0);
+  // The station centre and its main exit compete as a pair. Extra exits
+  // can enter and leave the search when the nearby instances change.
+  const stationD2 = (i, x, z) => {
+    const o = i * 4, ax = SX[o] - x, az = SX[o + 1] - z, ex = SX[o + 2] - x, ez = SX[o + 3] - z;
+    return Mn(ax * ax + az * az, ex * ex + ez * ez);
+  };
+  const exitD2 = (e, x, z) => (e.x - x) ** 2 + (e.z - z) ** 2;
+  let winner = -1, exit, exits, fromX, fromZ, radius2 = 0;
   const nearestSt = (x, z, md) => {
     const n = stations.length;
-    if (sxK !== sxV || SX.length !== n * 4) { sxK = sxV; if (SX.length !== n * 4) SX = new Float64Array(n * 4); for (let i = 0; i < n; i++) { const s = stations[i]; SX[i * 4] = s.x; SX[i * 4 + 1] = s.z; SX[i * 4 + 2] = s.exitX ?? NaN; SX[i * 4 + 3] = s.exitZ ?? NaN; } }
-    let b = -1, bd = md * md;
-    for (let i = 0, o = 0; i < n; i++, o += 4) { const ax = SX[o] - x, az = SX[o + 1] - z, ex = SX[o + 2] - x, ez = SX[o + 3] - z, d = Mn(ax * ax + az * az, ex * ex + ez * ez); if (d < bd) { bd = d; b = i; } }
-    // The nearby instanced exits also lead to their station, even when the
-    // primary entrance is across the railway or several blocks away.
-    for (const e of mapExits) {
-      const d = (e.x - x) ** 2 + (e.z - z) ** 2;
-      if (d < bd) { bd = d; b = e.s._i; }
+    if (sxK !== sxV || SX.length !== n * 4) { winner = -1; sxK = sxV; if (SX.length !== n * 4) SX = new Float64Array(n * 4); for (let i = 0; i < n; i++) { const s = stations[i]; SX[i * 4] = s.x; SX[i * 4 + 1] = s.z; SX[i * 4 + 2] = s.exitX ?? NaN; SX[i * 4 + 3] = s.exitZ ?? NaN; } }
+    const moved2 = (x - fromX) ** 2 + (z - fromZ) ** 2;
+    let best;
+    if (winner >= 0 && exits === mapExits && (moved2 === 0 || moved2 < radius2)) {
+      best = exit ? exitD2(exit, x, z) : stationD2(winner, x, z);
+    } else {
+      winner = -1; exit = null; exits = mapExits;
+      best = Infinity;
+      let second = Infinity;
+      for (let i = 0; i < n; i++) {
+        const d = stationD2(i, x, z);
+        if (d < best) { second = best; best = d; winner = i; }
+        else if (d < second) second = d;
+      }
+      for (const e of mapExits) {
+        const d = exitD2(e, x, z);
+        if (d < best) { second = best; best = d; winner = e.s._i; exit = e; }
+        else if (d < second) second = d;
+      }
+      // Each distance changes by at most the displacement. Stay strictly
+      // inside half the gap, measured from the last full search, even on ties.
+      fromX = x; fromZ = z;
+      radius2 = ((Msq(second) - Msq(best)) * .5) ** 2;
     }
-    nsD = Msq(bd); return b < 0 ? null : stations[b];
+    if (!(best < md * md)) return null;
+    nsD = Msq(best);
+    return stations[winner];
   };
   const getNearestStation = (x, z, md = Infinity) => { const b = nearestSt(x, z, md); return b ? { station: b, dist: nsD } : null; };
 
   const local = s => globalThis.__i18n?.tr?.(s) ?? s;
-  const stationName = st => fmt(local('{n}역'), { n: st.labelName });
+  const baseName = st => st.regional ? st.labelName.replace(/역$/, '') : st.labelName;
+  const stationName = st => fmt(local('{n}역'), { n: baseName(st) });
   const lineNames = st => st.lines.map(lineLbl).join(', ');
   const platformLabel = () => local(cutOn ? '승강장 닫기' : '승강장 보기');
   const togglePlatform = () => toggleCutawayPlatform(cutOn ? false : nearSt);
@@ -664,9 +695,8 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     }
     frameStation();
   }
-  function renderM() {
-    const current=underground?.active?.station,region=current?.regional,rail=current?.intercity;
-    const directory=underground?.catalog || stations;
+  function renderNetwork(current,rail,directory,flt) {
+    const fSet = new Set(flt.map(s => s.id));
     const xOf=s=>rail ? 35+(s.lon-126.3)*170 : sx(s.lon);
     const yOf=s=>rail ? 16+(37.8-s.lat)*133 : sy(s.lat);
     let svg = rail ? '' : fmt(M.svgRiver, { y0: sy(mp[8]), y1: sy(mp[9]), y2: sy(mp[10]), y3: sy(mp[11]) });
@@ -679,9 +709,6 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
       if (pts.length >= 2) svg += fmt(M.svgLine, { pts: pts.join(' '), c: lCol(lid, '#fff'), w: selL === lid ? 4.2 : 2.6 });
     }
 
-    const available=rail && selL!=='ALL' ? railLines[selL].indices.map(i=>directory[i]) : directory;
-    mapWrap.hidden=!!region;
-    const flt = available.filter(s => (!region || s.lines.some(l=>current.lines.includes(l))) && (selL === 'ALL' || s.lines.includes(selL)) && matchKorean(`${s.labelName}역 ${s.gu} ${s.lines.join(' ')}`, sQ)), fSet = new Set(flt.map(s => s.id));
     for (const s of rail ? directory : stations) {
       const a = fSet.has(s.id), cx = xOf(s).toFixed(1), cy = yOf(s).toFixed(1);
       if ((rail ? current : nearSt)?.id === s.id) svg += fmt(M.svgRing, { cx, cy });
@@ -707,6 +734,25 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
         if (stop && fSet.has(stop.id)) highlight(stop, true);
       };
     });
+  }
+  function renderM() {
+    const current=underground?.active?.station,region=current?.regional,rail=current?.intercity;
+    const directory=underground?.catalog || stations;
+    const available=rail && selL!=='ALL' ? railLines[selL].indices.map(i=>directory[i]) : directory;
+    // The walk catalog already covers just this city. Keep the short list of
+    // direct stops on entry, but let a search find stations beyond a change.
+    const direct = region && !sQ.trim();
+    const flt = available.filter(s => {
+      if (selL !== 'ALL' && !s.lines.includes(selL)) return false;
+      if (direct) return s.lines.some(l=>current.lines.includes(l));
+      const labels = region ? lineNames(s) : s.lines.join(' ');
+      return matchKorean(`${baseName(s)}역 ${s.gu} ${labels}`, sQ);
+    });
+    mapWrap.hidden=!!region;
+    // A provincial map shows a list only. Release the previous network
+    // instead of rebuilding hundreds of invisible capital stops on input.
+    if (region) svgE.textContent = '';
+    else renderNetwork(current,rail,directory,flt);
     lstE.innerHTML = '';
     for (const s of flt) {
       const r = mkEl('div', { className: SI[9], innerHTML: fmt(M.rowTpl, { n: s.name.replace(/역$/, ''), gu: s.gu, b: s.lines.map(l => fmt(M.badgeTpl, { c: lCol(l), l: lineLbl(l) })).join(''), dl: M.depthLabel, d: s.depthEst ? "≈"+s.depth : s.depth, id: s.id, cb: M.cutBtn, rb: M.rideBtn }) }, lstE);

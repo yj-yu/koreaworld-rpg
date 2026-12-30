@@ -23,6 +23,7 @@ import { withLayers,frameWriter,capabilities } from './layers.mjs';
 import { writeActivityOrders } from './activity-fixtures.mjs';
 import { installActivities } from './activity-source.mjs';
 import { activityFiles } from './activities.mjs';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const root=mkdtempSync(join(tmpdir(),'koop-activity-'));
 function load(file) {
@@ -226,7 +227,7 @@ try {
   const path=fileURLToPath(new URL('../../../apps/unreal/BuildTools/activities.cpp',import.meta.url));
   const flags=process.argv.includes('--sanitize') ?
     ['-O1','-fsanitize=address,undefined','-fno-omit-frame-pointer','-fno-sanitize-recover=all']:['-O3'];
-  execFileSync(process.env.CXX||'c++',['-std=c++17','-Wall','-Wextra','-Werror','-Wshadow',...flags,path,'-o',bin],{stdio:'inherit'});
+  compile(['-std=c++17','-Wall','-Wextra','-Werror','-Wshadow',...flags,path,'-o',bin],{stdio:'inherit'});
   await exercise('mini');
   const full=await exercise('full'),ultra=await exercise('ultra');
   assert.deepEqual(full.packets,ultra.packets,'tier must not change motion');

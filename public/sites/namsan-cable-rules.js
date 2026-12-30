@@ -11,13 +11,14 @@ const UP = 14, DOWN = 18;
 
 export const isOpen = (h, weather, flash) => h >= OPEN && h < CLOSE && weather !== 'wind' && !flash;
 
-/** 0..1 of the way after t seconds of the ride: gentle start, 3.2 m/s, longer creep into the station */
-export function progress(t) {
-  if (t <= 0) return 0; if (t >= RIDE) return 1;
+/** 0..1 of the way after t seconds of the ride: gentle start, 3.2 m/s, longer creep into the station. ride: its seconds, others for the lines of public/cableways */
+export const EASE = (UP + DOWN) / 2; // seconds that the start and the stop add to a ride at full speed
+export function progress(t, ride = RIDE) {
+  if (t <= 0) return 0; if (t >= ride) return 1;
   const ramp = (x, T) => { const k = x / T; return T * (k * k * k - k * k * k * k / 2); }; // smoothstep speed
-  const all = RIDE - (UP + DOWN) / 2;
+  const all = ride - EASE;
   if (t < UP) return ramp(t, UP) / all;
-  if (t > RIDE - DOWN) return 1 - ramp(RIDE - t, DOWN) / all;
+  if (t > ride - DOWN) return 1 - ramp(ride - t, DOWN) / all;
   return (t - UP / 2) / all;
 }
 
@@ -41,8 +42,8 @@ export function rope(sup, s) {
 export const track = (sup, s) => (rope(sup, max(sup[0][0], s - 1.3)) + rope(sup, min(sup.at(-1)[0], s + 1.3))) / 2;
 
 /** pitch of the hanging cabin in radians: a nod at the start, at each pylon and at the stop. at: seconds of the events */
-export function sway(t, at) {
-  let a = .0035 * sin(t * .9) * min(1, t / 10) * min(1, max(0, RIDE - t) / 8);
+export function sway(t, at, ride = RIDE) {
+  let a = .0035 * sin(t * .9) * min(1, t / 10) * min(1, max(0, ride - t) / 8);
   for (let i = 0; i < at.length; i++) { const d = t - at[i]; if (d > 0 && d < 24) a += (i ? .03 : .018) * exp(-d / 6) * sin(d * 1.35); }
   return a;
 }

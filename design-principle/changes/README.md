@@ -40,4 +40,6 @@ Start screen Continue, the collapsed place card after possessing, and the Busan 
 
 **[서울살이, 사서 갖는 차와 집 / Life in Seoul, owned cars and homes](life-in-seoul/README.md)**
 
+**[내 차로 나가는 상금 레이스 / Prize races in your own car](prize-racing/README.md)**
+
 [디자인 원칙](../ui-ux/README.md)　[Design principles](../ui-ux/README.en.md)

@@ -21,7 +21,7 @@ npm run pc:unreal
 cd apps/unreal
 ```
 
-3. Python 3.10 이상을 사용한다. `doctor`는 로컬에서 하드웨어, 남은 공간과 설치 여부를 읽는다. 외부로 보내지 않는다. 자동 검색에서 원하는 엔진을 찾지 못하면 모든 명령에 `--engine "/path/to/UE_5.x"`를 붙이거나 `UE_ROOT`를 지정한다. 경로는 `Engine` 폴더의 상위다.
+3. Python 3.10 이상을 사용한다. `doctor`는 로컬에서 하드웨어, 남은 공간과 설치 여부를 읽는다. 외부로 보내지 않는다. Mac에서는 Xcode 버전이 엔진이 받는 범위 안인지, Metal 컴파일러가 실제로 실행되는지도 확인한다. 자동 검색에서 원하는 엔진을 찾지 못하면 모든 명령에 `--engine "/path/to/UE_5.x"`를 붙이거나 `UE_ROOT`를 지정한다. 경로는 `Engine` 폴더의 상위다.
 
 ```sh
 python3 BuildTools/prepare.py doctor
@@ -30,7 +30,7 @@ python3 BuildTools/prepare.py all --profile mini
 python3 BuildTools/prepare.py play --profile mini
 ```
 
-4. `verify`는 입력 파일과 시간 순서, 좌표, 해시를 검사한다. `c++`가 있으면 실제 메시 판독기와 거리별 선택 규칙을 별도로 컴파일한다. `all`은 에디터 모듈 빌드, `KoopBake` 임포트, 에디터 게임 모드 시작과 화면 전환 검사를 순서대로 수행한다. 단계별 명령은 `build`, `bake`, `smoke`다. 첫 실행에서는 셰이더 컴파일과 캐시 생성에 시간이 걸린다. 첫 화면이 자동으로 닫히고 `Saved/Koop-smoke.log`에 `KOOP_VIEW_OK`가 남으면 `play`로 연다.
+4. `verify`는 입력 파일과 시간 순서, 좌표, 해시를 검사한다. `c++`나 윈도우의 Visual Studio가 있으면 실제 메시 판독기와 거리별 선택 규칙을 별도로 컴파일한다. `all`은 에디터 모듈 빌드, `KoopBake` 임포트, 에디터 게임 모드 시작과 화면 전환 검사를 순서대로 수행한다. 단계별 명령은 `build`, `bake`, `smoke`다. 첫 실행에서는 셰이더 컴파일과 캐시 생성에 시간이 걸린다. 첫 화면이 자동으로 닫히고 `Saved/Koop-smoke.log`에 `KOOP_VIEW_OK`가 남으면 `play`로 연다.
 
 ### 윈도우에서 한 번에 시작하기
 
@@ -55,7 +55,7 @@ python3 BuildTools/prepare.py play --profile mini
 
 ### 맥 미니와 워크스테이션
 
-- Apple Silicon 맥 미니는 `mini`로 시작한다. 동시 빌드 작업 2개, 1440×900 창, 내부 해상도 비율 75%, 중심 1 km 구역을 먼저 연다. 주변 구역은 C로 켤 수 있다. 이 설정도 빌드와 임포트 과정에서는 전체 소스를 처리한다. 메모리 압박은 활성 상태 보기에서 확인한다.
+- Apple Silicon 맥 미니는 `mini`로 시작한다. 동시 빌드 작업 2개, 1440×900 창, 내부 해상도 100%와 일반 시간 누적 안티에일리어싱(TAA), 중심 1 km 구역을 먼저 연다. 주변 구역은 C로 켤 수 있다. 이 설정도 빌드와 임포트 과정에서는 전체 소스를 처리한다. 메모리 압박은 활성 상태 보기에서 확인한다.
 - 워크스테이션은 `full`로 주변 8개 타일과 원경, 2560×1440, 내부 해상도 비율 100%를 시험한다. 두 프로필은 기기 검증 시작점이다. `--base`는 기본 모델 비교용이다. PC판의 최종 해상도와 세부 표현은 웹 예산과 독립적이다.
 - Node 22.23.3을 PATH에 두면 실행 도구가 날짜와 임금 실험을 활성화한다. 로컬 계산기는 같은 JS 규칙을 쓴다. Node 없이도 평일과 공휴일 표본을 재생한다. 기본 저장은 한국 시각 30분 간격이며 연속 세계의 전체 저장과는 범위가 다르다.
 - 원격 셸에서 `doctor`, `verify`, `build`를 수행할 수 있다. 화면 검증에는 실제 그래픽 세션이 필요하다. 헤드리스 검사만으로 렌더링 성공을 판단하지 않는다.
@@ -124,9 +124,9 @@ python3 BuildTools/prepare.py package
 ```
 
 - `review`는 매번 새 폴더 `Saved/KOOP-Review/<id>/`에 장면 6개와 `Review.json`을 쓴다. 해상도, PNG 구조와 동일 장면 반복 여부를 검사한다. 한글 글꼴, 반사, 교량 하부와 모델 경계는 원본 화면을 보며 확인한다.
-- `benchmark`는 준비 후 시점별 틱 간격, 평균 FPS, 하위 1% 구간, 95와 99백분위 프레임 시간을 `Saved/KOOP-Frames.csv`와 `Saved/KOOP-Benchmark.json`에 남긴다. GPU 비용과 VRAM은 Unreal Insights와 GPU 프로파일러로 따로 확인한다.
+- `benchmark`는 준비하는 10초 동안 여덟 장면을 한 번씩 미리 그려 처음 그릴 때의 멈춤을 측정에서 빼고, 그 뒤 시점별 틱 간격, 평균 FPS, 하위 1% 구간, 95와 99백분위 프레임 시간을 `Saved/KOOP-Frames.csv`와 `Saved/KOOP-Benchmark.json`에 남긴다. GPU 비용과 VRAM은 Unreal Insights와 GPU 프로파일러로 따로 확인한다.
 - `package`는 현재 운영체제용 Development 빌드를 `Saved/Evaluation`에 만든다. 외부 계산기와 Steam SDK는 동봉하지 않는다. Windows용은 Windows 도구 체인에서 따로 검증한다.
-- `python3 BuildTools/tests.py`는 가상 자료로 검사 도구의 오류 처리를 확인한다. `python3 BuildTools/shaders.py`는 재질식 검사를 한다. `DXC`를 [공식 컴파일러](https://github.com/microsoft/DirectXShaderCompiler/releases) 경로로 지정하면 DXIL과 SPIR-V로도 컴파일한다. 언리얼의 재질 조합과 Mac Metal 검사는 에디터에서 진행한다.
+- `python3 BuildTools/tests.py`는 가상 자료로 검사 도구의 오류 처리를 확인한다. `python3 BuildTools/shaders.py`는 재질식 검사를 한다. 컴파일러가 없어도 두 가지는 막는다. 숫자만 고르는 중첩 조건식(`a ? (b ? 1. : 2.) : 3.`)은 64비트 실수로 남아 Mac의 Metal 변환이 중단되므로 `1.f`처럼 적는다. 미분값의 성분을 바로 읽는 식(`ddx(Eye).z`)은 Lumen이 Nanite 메시를 담는 컴퓨트 패스에서 컴파일되지 않으므로 변수에 담은 뒤 읽는다. `DXC`를 [공식 컴파일러](https://github.com/microsoft/DirectXShaderCompiler/releases) 경로로 지정하면 DXIL과 SPIR-V로도 컴파일한다. 언리얼의 재질 조합과 Mac Metal 검사는 에디터에서 진행한다.
 
 ## English
 
@@ -146,8 +146,8 @@ On Windows double-click [`Windows/start-unreal.cmd`](Windows/start-unreal.cmd), 
 
 1. Install UE 5.6 or later in the 5.x series. Follow Epic's [macOS](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine), [Linux](https://dev.epicgames.com/documentation/en-us/unreal-engine/linux-development-requirements-for-unreal-engine) or [Windows](https://dev.epicgames.com/documentation/en-us/unreal-engine/hardware-and-software-specifications-for-unreal-engine) instructions for the matching Xcode and Metal tools, Linux toolchain or C++ workload.
 2. In a repository checkout, run `npm ci`, `npm run pc:unreal` and `cd apps/unreal`. The standalone archive includes `Inputs/`. Unzip it and start in the directory containing `KOOPWorld.uproject`.
-3. Use Python 3.10 or later, or `py -3` on Windows. Set `UE_ROOT` or pass `--engine` with the directory containing `Engine/` if detection picks the wrong version. The doctor prints local hardware and installation details without transmitting them.
-4. Use the commands below. `verify` checks the input pack and compiles the mesh reader and level selection tests when `c++` is available. `all` combines `build`, `bake` and `smoke`. Wait for shader compilation on first use. The game preview closes after the smoke test. Check `Saved/Koop-smoke.log` for `KOOP_VIEW_OK` before starting `play`.
+3. Use Python 3.10 or later, or `py -3` on Windows. Set `UE_ROOT` or pass `--engine` with the directory containing `Engine/` if detection picks the wrong version. The doctor prints local hardware and installation details without transmitting them. On a Mac it also checks that Xcode is within the range the engine accepts and that the Metal compiler runs.
+4. Use the commands below. `verify` checks the input pack and compiles the mesh reader and level selection tests when `c++`, or Visual Studio on Windows, is available. `all` combines `build`, `bake` and `smoke`. Wait for shader compilation on first use. The game preview closes after the smoke test. Check `Saved/Koop-smoke.log` for `KOOP_VIEW_OK` before starting `play`.
 
 ```sh
 python3 BuildTools/prepare.py doctor
@@ -158,7 +158,7 @@ python3 BuildTools/prepare.py benchmark --profile full
 python3 BuildTools/prepare.py package
 ```
 
-The Mac default `mini` limits parallel build actions to two, opens a 1440×900 window at 75% screen percentage and starts with the central kilometre. Baking still processes all source meshes. Check memory pressure in Activity Monitor. The workstation default `full` opens 2560×1440 at 100% with eight surrounding tiles and distant relief. Both profiles are starting points. Use `--base` for a baseline. A remote shell can run doctor, verification and builds. Rendering needs a working graphics session.
+The Mac default `mini` limits parallel build actions to two, opens a 1440×900 window at full resolution with plain temporal anti-aliasing and starts with the central kilometre. Baking still processes all source meshes. Check memory pressure in Activity Monitor. The workstation default `full` opens 2560×1440 at 100% with eight surrounding tiles and distant relief. Both profiles are starting points. Use `--base` for a baseline. A remote shell can run doctor, verification and builds. Rendering needs a working graphics session.
 
 ### Evaluate a device
 
@@ -179,9 +179,9 @@ Drag the timeline or use P and the arrow keys. H changes the day sample, V toggl
 ### Rendering, measurements and packaging
 
 - Run `python3 BuildTools/prepare.py review --profile mini` for six game frames in a new `Saved/KOOP-Review/<id>/` directory with `Review.json`. Add `--english` to repeat. The tool checks PNG integrity, dimensions and duplicates. Check fonts, reflections, bridge undersides and model transitions visually.
-- The benchmark warms up for ten seconds and samples four poses for ten seconds each by day and by night. Save `Saved/KOOP-Frames.csv` and `Saved/KOOP-Benchmark.json` before comparing profiles. Check average FPS, the slowest one percent and the 95th and 99th percentiles by pose. Tick intervals require separate GPU and memory profiling in Unreal Insights.
+- The benchmark warms up for ten seconds, drawing each of the eight views once so that their first use stays out of the samples, then samples four poses for ten seconds each by day and by night. Save `Saved/KOOP-Frames.csv` and `Saved/KOOP-Benchmark.json` before comparing profiles. Check average FPS, the slowest one percent and the 95th and 99th percentiles by pose. Tick intervals require separate GPU and memory profiling in Unreal Insights.
 - Package creates a local Development build for the host OS in `Saved/Evaluation`. Use a Windows toolchain for Win64. The packaged test excludes the external simulation process and Steam SDK.
-- Run `python3 BuildTools/tests.py` to exercise failure handling with synthetic inputs. `python3 BuildTools/shaders.py` examines the material expressions. Set `DXC` to the [official compiler](https://github.com/microsoft/DirectXShaderCompiler/releases) to also compile DXIL and SPIR-V. The editor must still check full material permutations and Metal.
+- Run `python3 BuildTools/tests.py` to exercise failure handling with synthetic inputs. `python3 BuildTools/shaders.py` examines the material expressions. Without a compiler it still rejects two patterns. A nested conditional that chooses only between bare numbers, `a ? (b ? 1. : 2.) : 3.`, can stay a 64-bit float and stops Apple's Metal converter, so write `1.f`. A component read straight off a derivative, `ddx(Eye).z`, does not compile in the compute pass where Lumen captures Nanite meshes, so store the derivative in a variable first. Set `DXC` to the [official compiler](https://github.com/microsoft/DirectXShaderCompiler/releases) to also compile DXIL and SPIR-V. The editor must still check full material permutations and Metal.
 
 ### Cinematic comparison
 
@@ -249,6 +249,8 @@ npm run pc:link -- --radius 1 --editor "$UE_ROOT/Engine/Binaries/Linux/UnrealEdi
 - Start solo play in the temporary local window. It owns the game session. The UE development build reads the camera, pedestrians, vehicles, poses, sky, buildings, furniture and lights. Only mouse look, movement keys, F, G, E, Shift, Space and Ctrl are sent to that game. Use the primary window for forms, menus, purchases and saves. Losing focus or the input heartbeat releases movement. Temporary sessions are the default. To continue a local citizen, specify [the same slot](../../docs/PC-WORLD.md#slots) in both launchers.
 - 실내는 입장 시 정적인 형상과 색을 읽고 등 위치와 밝기를 갱신한다. 화면 속 화면, 글자, 가족과 점원의 애니메이션, 동적 실내 재배치는 포함하지 않는다. 차 문은 닫혀 있다. 차량 부품이 구분된 모델은 바퀴와 조향을 갱신한다. 시민으로 걸을 때는 원본의 직업, 나이와 키 계산으로 모델을 정한다. 인물이 없는 자유 이동에는 기본 모델을 쓴다. 군중의 기본 동작은 원본 관절 자세 표본이다. 고급 리그와 추가 동작, 네이티브 메뉴 전체는 개발 대상이다.
 - Interiors sample static geometry and colour on entry and update lights. Screens, text, animated family and shop staff and live rearrangement of furniture are excluded. Vehicle doors stay closed. Models with separate parts support wheel spin and steering. Walking residents use the original game’s job, age and height rules. Free movement without a resident uses a default model. Crowd models use the game's sampled bone poses. Advanced rigs, extra animation and the full native menus remain work for later stages.
+- 연결 화면은 초당 60장까지 그린다. 연결이 1초에 60개의 상태를 보내므로 그 이상은 같은 장면을 두 번 그릴 뿐이다. 그래픽 프로필은 `BuildTools/graphics.json` 하나를 `prepare.py`와 같이 쓴다. Mac은 `mini`로 시작하고 다른 기기는 엔진 설정을 그대로 둔다. `--graphics mini` 또는 `--graphics full`로 고른다.
+- The linked picture draws at most 60 frames a second. The link carries 60 states a second, so more would only draw one of them twice. The graphics profiles live in `BuildTools/graphics.json`, shared with `prepare.py`. A Mac starts with `mini` and other machines keep the engine's own settings. Choose with `--graphics mini` or `--graphics full`.
 - 개발용 연결은 Shipping 빌드에서 비활성화한다. KWF4에는 카메라, 인물의 모델과 키 배율, 걸음 진행도, 옷의 세대, 바퀴와 차체 자세, 제동과 실내 조명을 담는다. KWO1은 머리와 의상 자세를 전달한다. KWR1은 지형과 실내 형상, KWI2는 세션, 입력 순서, 키와 시점 변화만 담는다. 수신 경로를 파일에서 읽지 않는다. `+X` 북쪽, `+Y` 동쪽, `+Z` 위쪽, 단위 cm다.
 - The development link is disabled in Shipping. KWF4 carries camera, resident model and scale, stride, outfit generation, wheel and vehicle transforms, braking and room lighting. KWO1 carries a fitted head and outfit poses. KWR1 holds regional or indoor geometry. KWI2 contains session and sequence numbers, key mask and camera motion. Packets cannot supply a path. Coordinates are cm with +X north, +Y east and +Z up.
 

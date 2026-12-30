@@ -86,13 +86,29 @@ assert.equal(v.provs.find(p => p.name === '강원').label, `🗺️ 강원 3/${g
 // 모든 시도를 다 모으면 🏆 와 가장 밝은 색
 for (const c of core.cities) if (provOf(c.id) === '제주') { core.saved.cities[c.id] = 1; for (const s of c.spots) core.saved.spots[s.id] = 1; }
 for (const s of cd.scenic) if (provOf(s.city) === '제주') cd.album.add('s:' + s.id, s.name, '🖼️', 1);
+assert.ok(!cd.mapView(K('제주')).detail.got, 'Jeju now has regional tastings to complete');
+for (const s of cd.tasting.spots) if (provOf(s.city) === '제주') cd.tasting.taste(s, 1);
 v = cd.mapView(K('제주'));
 assert.ok(v.detail.got && v.detail.title.startsWith('🏆 제주 수집') && fillOf(v.desc, K('제주')) === LEVEL_FILL[4]);
+
+// Compare the visible tab to the full snapshot for every selection.
+for (let k = -1; k < MAP_DATA.provs.length; k++) {
+  const full = cd.mapView(k);
+  const tab = cd.mapView(k, { stats: false });
+  assert.deepEqual(tab, { ...full, stats: undefined });
+  assert.equal(full.stats['강원'].spots.length, gw.spots.length);
+}
+const preview = collect(['강원', '부산'], {
+  cities: [{ id: '강원 강릉시', name: '강릉', spots: [{ id: 'sea', name: '경포대' }] }],
+  saved: { spots: { sea: 1 } },
+}, '부산');
+assert.deepEqual(preview['강원'], { n: 2, got: 1 });
+assert.deepEqual(preview['부산'].spots, []);
 
 // 5. quests.js 탭
 const q = rd('public/quests/quests.js');
 assert.ok(q.includes("const MTAB = 'map'") && q.includes("textContent: '🗺️ 수집 지도'") && q.includes('tabBtns.push(mapTab)'));
-assert.ok(q.includes('cd.mapView(mapSel)') && q.includes(".jmap [data-prov]") && q.includes('mapSel = mapSel === k ? -1 : k'), 'map and buttons pick a province, same pick closes it');
+assert.ok(q.includes('cd.mapView(mapSel, { stats: false })') && q.includes(".jmap [data-prov]") && q.includes('mapSel = mapSel === k ? -1 : k'), 'map and buttons pick a province, same pick closes it');
 assert.ok(q.indexOf("tab === MTAB") > q.indexOf("tab === GTAB"));
 assert.ok(!/<img|url\(|https?:/.test(rd('public/journey/progress-map-core.js')), 'no external images');
 assert.ok(CATS.map(c => c.key).join() === 'stamps,spots,photos,tastes');

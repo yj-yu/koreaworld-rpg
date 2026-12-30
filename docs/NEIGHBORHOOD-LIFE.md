@@ -1,0 +1,123 @@
+# 이웃이 되는 과정 / How neighbours form
+
+[한국어](#한국어) | [English](#english) | [재현 / Replay](#replay) | [공유 월드 / Shared world](SHARED-WORLD.md) | [기억과 소문 / Memory and rumours](CITIZEN-MEMORY.md)
+
+## 한국어
+
+친구를 한 명 만들어 주는 지시도, 특정 날에 일어날 사건표도 없다. 서로 다른 날에 같은 곳을 찾을 이유가 있고, 그곳에서 둘 다 시간을 내야 다음 선택이 달라진다. 아래의 거리, 시간, 심리 수치와 직업 판단은 모두 **게임 모형의 가정**이다.
+
+### 플레이 중 확인하기
+
+- 혼자 플레이할 때는 휴식 중인 이웃이 대화를 마치는지 지켜본다. 처음 인사할 때 상대가 점심을 먹으러 나왔거나 장을 보는 중이면 그 일과가 화제가 되기도 한다. 다른 날 다시 만나면 인사와 화제가 달라질 수 있다. 각자 행선지가 달라도 보도가 잠시 겹치면 나란히 걷는다. 옆에서 인사를 받기만 한 사람은 아직 친구가 아니다.
+- [공유 서버](SHARED-WORLD.md#run)에서 길에 있는 대표 시민에게 “동네에 친구가 있어요?”, “누구랑 다퉜어요?”, “이직을 생각해요?”라고 물어본다. 그 시민이 겪은 일이 있을 때만 대답이 달라진다. 서버가 없는 게임에서도 로컬 친구에 관해 물을 수 있다.
+- 이름을 소개하거나 이미 한 약속을 지킬 때는 그 대화가 우선이다. 공유 시민에게 근황을 물을 때는 대표 시민의 번호만 조회한다. 이 조회로 질문 내용이나 주제를 보내지 않는다.
+- 같은 번호가 다른 월드에서 다른 사람일 수 있다. 공유 시민과 플레이어 사이의 별명, 약속, 대화와 사고 기억은 현재 방문과 몸에만 남는다. 공유 시민으로 직접 살아갈 때는 월드와 시민 번호, 그 시민을 대표하는 개별 인물 번호로 이 기기의 몸을 구분한다. 이어하기는 같은 월드에 다시 연결해서 그 사람임을 확인할 수 있을 때만 가능하다. 예전 저장에 월드가 없으면 새 월드의 시민에게 그 돈이나 기억을 자동으로 옮기지 않는다. 서버가 바뀌면 창을 닫고 이전 답변이 늦게 도착해도 표시하지 않는다. 공유 시민끼리 쌓은 관계는 서버에서 이어진다. 개인 저장 파일의 기존 이웃과 약속도 그대로 남는다.
+
+### 관찰에서 선택까지
+
+1. **단골이 될 기회**. 공유 서버가 기존 점심과 일부 낮 외출의 목적지를 고를 때만 [지도에서 추린 식사 후보](../research/nationsim/meeting_places.py)를 쓴다. 같은 곳을 다시 찾거나 다른 곳을 탐색한다. 출근, 귀가, 외출 여부와 시간을 바꾸지 않는다.
+2. **우정과 갈등**. 정차 중 시간이 겹쳐도 일자리를 알아보는 시간은 각자 따로 쓴다. 모두 비어 있는 가장 긴 연속 구간에서 왕복 보행 시간을 뺀다. 각자 대화 상대를 고르고 양쪽의 선택이 일치해야 한다. 긴 대화는 하루에 한 쌍당 한 번만 관계에 남는다. 사흘 이상 쌓인 신뢰가 충분하면 친구로 여기고, 심리적으로 지친 사람이 여러 주제에서 반복해서 의견이 갈리면 거리를 둔다. 양쪽의 감정이 다를 수 있다. 시간이 지나면 긴장이 풀리지만 관계를 회복하려면 다시 대화해야 한다.
+3. **동네 모임**. 서로 아는 사람이 지인을 소개할 수 있다. 둘 다 그 소개를 받아들일 여유가 있으면, 방금 소개자와 나눈 안부를 반복할 이유는 작아진다. 앞서 쌓은 신뢰가 클수록 이 효과는 약해진다. 세 사람이 모두 두 명씩 직접 대화한 이력이 있고 한 쌍 이상이 재회했으며 셋 모두 여유가 있어야 잠시 모일 수 있다. 마지막으로 셋이 쉰 일은 모임 날부터 최대 14일간 기억한다. 오래전의 개인적 대화를 잊어도 처음 보는 사이로 다시 소개하지 않는다. 모임 자체로 친밀도가 오르지 않는다. 한 명만 자리를 떠나도 ‘함께 쉬는 중’이라고 말하지 않는다. 다른 날 그중 한 명과 대화를 마치고 서로 편한 사이면 그날만 그 안부를 들을 수 있다.
+4. **직업 판단**. 서로 믿는 성인끼리 이야기한 뒤 다른 직종의 평균 임금, 대략적인 통근 거리, 새 일을 배울 부담을 현 직장과 비교한다. 고민을 미루거나 지인에게 다시 묻거나 다른 날 여유가 있을 때 8분간 스스로 살핀다. 조건이 맞지 않으면 현 직장에 남고, 마음이 기울면 그 분야의 공고를 찾기로 한다. 같은 친구와 다시 대화하면 달라진 통근 조건과 신뢰를 반영한다. 같은 직종을 재평가할 때는 기존 조사 시간과 기한을 유지하고, 지인이 새 직종을 소개하면 처음부터 알아본다. 이 선택은 채용, 자격, 임금, 사업장을 바꾸지 않는다.
+
+큰 월드에서는 관찰 대상을 4주마다 절반씩 바꾼다. 지난 4주에 실제로 관찰한 단골이 다음 관찰 대상에도 남으면, 점심 때 보았다는 이유로 저녁에 혼자 지내는 모습도 살펴볼 수 있다. 사회 관계나 이직 의향을 보고 표본을 고르지 않는다. 관찰에서 빠져도 기존 관계를 지우지 않는다. 이 단골 기록 자체는 서버를 재시작하면 비워진다.
+
+기기의 장부에는 시민 쌍 128개까지 최근 일주일의 활동과 별도로 4주 이내의 친분 표시가 남는다. 대화 원문이나 이동 궤적을 수집하지 않는다. 전체 월드의 시계와 전국 인구 계산은 서버에만 있다. 서버를 끄면 그 시점부터 멈춘다. 기기에서 따로 보낸 시간이나 개인적인 기억을 공용 관계로 합치지 않는다.
+
+## English
+
+Two people may have reasons to return to the same place. Neither owes the other a conversation. The distances, timings, psychological thresholds and occupational estimates below are modelling assumptions. No event calendar, designated pair or friendship quota drives the outcomes.
+
+**Try it.** Watch neighbours finish talking on breaks, then meet on another day. A first greeting can pick up on the listener's current lunch break, shopping trip, cafe stop or park visit. Where an open pavement and both plans permit it, they may walk together even when heading to different activities. Ask a nearby primary resident “Have you made any friends?”, “Did you have a fight?” or “Are you changing jobs?” The ordinary reply remains available without a matching experience. Local play supports the friendship question. The other experiences require a running [shared world](SHARED-WORLD.md#run).
+
+| Decision | Evidence and limits |
+| --- | --- |
+| Return to a stop | The shared server uses existing lunch and eligible midday outings. A 200 m index shortlists two stops. Check distance from the actual anchor, up to 340 m before within-pixel jitter. A daily draw favours the nearer candidate, sometimes the second, and retains independent exploration. A shortlist can miss a closer third option. |
+| Speak or pass | A private, fresh observation places both visitors in 20 m cells. Use the farthest possible separation, at most 100 m, and allow for a return walk at 1.25 m/s. Count only the longest continuous overlap free of private job searches, including when a third neighbour joins. Both people have to choose each other. A quick greeting can matter without counting as a full conversation. |
+| Trust or withdraw | Each mind retains at most eight direct contacts. One exchange per pair per game day can count. Friendship takes at least three distinct days and sufficient trust. Repeated multi-topic disagreement under strain can cause one-sided avoidance. Tension eases with time. Support needs renewed contact. Acquaintances start fading after seven days, established ties after 28. |
+| Introduce or join | A mutual acquaintance can introduce strangers. If both would accept, the appeal of immediately catching up again with the introducer falls in proportion to recency, with a floor for trust. This leaves friendships and advice intact. All three sides need direct history and at least one pair must have met on multiple days. Five free minutes, proximity, mood and the introducer's willingness matter. The last break is remembered for up to 14 days even if an older one-to-one conversation fades. It grants no trust. Present company requires fresh observations of all three. A later conversation can lead to a same-day update about one member. The distinction between a first break and a reunion is kept only while there is live evidence. |
+| Stay or look elsewhere | A trusted exchange exposes a different broad occupation. Compare average pay, distance from home using 1 km cells and learning cost. Further advice or independent initiative can lead to an eight-minute comparison on a subsequent leisure break. A tired or lonely person can choose rest. A cautious worker needs a larger margin to consider changing fields. A later conversation with the same friend can change the estimate and whom they approach without resetting the research time or deadline. A different field needs a new enquiry. No decision grants a vacancy, qualification, income or new workplace. |
+
+### Boundaries and cost
+
+- The device runs the existing [street actors](../public/npc/npc-sim.js). Its [128-pair ledger](../public/npc/citizen-ties.js) stores recent completed activity and a compact recognition marker. A group greeting alone cannot create a friendship. Interruptions do not teach a new topic. There is no new polling loop, population download or client upload of the ledger.
+- Asking about a relevant experience uses the existing numeric agent lookup for a nearby primary representative only. This lookup sends neither text nor topic. The [speaker](../public/npc/neighbor-voice.js) uses a small vocabulary of states. Peer IDs, precise workplaces, private scores and job samples stay out of the answer. Existing private conversations and promises take priority. Personal conversation with a shared-world representative, including introductions, promises and incidents, lasts for this visit in this body. A shared citizen's local body slot is keyed by world instance, agent and replica. Resuming requires the same connected world to identify that citizen again. An older unscoped slot is never assumed to belong to that world. When the server changes, a reused numeric ID cannot inherit a conversation or a late reply. The relationships between residents live on the server. The checks on this route do not change separate optional language-model settings.
+- The [idle observer](../research/nationsim/minds_bridge.py) runs at the existing service cadence, at least five game minutes apart. A maximum of 4,096 stop probes feeds up to eight detailed profiles. At most half the probes revisit a neighbourhood panel, selected from up to 32,768 host-side candidates once per 28 game days. When the population exceeds the candidate budget, split the panel into alternating waves. Renew one every 28 game days. Continuing visitors with a lunch observation in the previous period retain their eligibility for spare leisure slots. This sampling history is temporary. Restarting the server reconstructs the panel from the seed and period, without the leisure counters. A panel change does not erase a relationship. Other probes rotate. A third visitor may join. A spare slot can follow a returning visitor during leisure, without reading their friendships or job goals. Only acknowledged visits consume a stop. A subscribed region takes priority. Idle observation issues no travel commands.
+- The [baker](../research/nationsim/build_meeting_places.py) uses category 0 signs and the map's 40 m built-up mask. It retains a point per eligible 160 m cell, with no business names. The source credits and coordinate frame are in the file. The table is server-only. These are possible meeting sites. Hours, door access, actual occupancy and pedestrian reachability remain unverified.
+- [Checkpoints](../research/seoulsim/society/mind-service.mjs) retain small contact records, the last group, a work lead if present, and simulation time. Fresh stop and job observations are discarded. Neither elapsed wall time during shutdown nor an optional research timer advances shared encounters. Personal save files cannot overwrite the community. Existing macro feedback uses the observed population and sentiment. Simulated meetings never become duplicate device events.
+
+## Replay
+
+```sh
+node tests/shared-history.mjs
+node tests/street-meetings.mjs
+node tests/citizen-drawer.mjs
+node tests/mind-shared-plans.mjs
+node tests/mind-long-ties.mjs
+node tests/mind-circle.mjs
+node tests/mind-work-choices.mjs
+python3 research/nationsim/build_meeting_places.py --check
+python3 research/nationsim/client/check_neighborhood.py --seeds 3 21 42
+python3 research/nationsim/client/check_neighborhood.py --rollover --seeds 3 21 42
+python3 research/nationsim/client/check_neighborhood.py --follow --seeds 3 21 42
+```
+
+The first `check_neighborhood.py` command compares identical synthetic populations of 24,000 per seed over 28 game days. It samples lunch from 11:55 to 13:31 and evenings from 18:00 to 21:54 every six game minutes. Use `--lunch-only` to isolate the earlier window. The control keeps independent destinations and rotating probes. The comparison combines map-based stops and longitudinal observation. Both use the same decision rules and profile cap. The number of actual observations varies. The experiment cannot isolate the effect of either change or estimate contact rates for Korea.
+
+The second command pairs two policy runs per seed on a larger synthetic population of 96,000 at lunchtime. Both observe the same people and the same stops on days 21 to 27, counted from day zero. On day 28 the control refreshes both halves of the panel. The other arm refreshes only one half, with the same draw for that half. Among the pairs that spoke before the change (`beforePairs`), `across` counts those seen speaking again on days 28 to 34. A missed observation does not show that the relationship ended.
+
+The third command watches the 24,000-person neighbourhood for 84 days per seed. `friendsFourWeeksLater` requires a mutual friendship at least 28 days old. Check both memories **before and after** each return conversation. Restart the count if either friendship lapsed. `talkedAfterAvoidance` requires a subsequent conversation where both still remembered each other and neither avoided the other afterwards. `friendsAfterAvoidance` requires mutual friendship after such a conversation. `triosOnMultipleDays` counts the same people gathering on separate days, regardless of who invited them. `triosWithCatchup` counts distinct groups where at least one member could later tell the player about speaking again with one of the other two. The observer checks both speakers at the time of that conversation.
+
+`repeated` counts pairs observed talking on different days. `everMutualFriends` and `everAvoided` count pairs that crossed a threshold at least once. `asked` counts people who formed an intention to ask. `sought` and `compared` count people who began a search and a comparison respectively. `stayed` and `pursuing` count distinct people who showed each preference after the comparison interval. A person may reconsider. `circles` counts distinct trios. `gatherings` counts all breaks together, including `reunions` where the introducer remembers that particular group. A group can form without ever reuniting. The driver runs local NumPy plans and the JS mind service in memory. It does not measure a GPU, frame rate, live server throughput or player enjoyment.
+
+### 관찰된 일과 한계 / Observations and limits
+
+같은 시작 조건으로 3회씩 실행한 합계다. 지인이나 사건은 따로 지정하지 않았다. 대화가 가능했던 관찰 건수 자체가 달라서 이 수치로 실제 주민의 우정 형성률이나 플레이 재미를 추정할 수 없다.
+
+Each arm uses the same three seeds. These are simulated counts across runs, not a survey. The new observation pattern changes who can be seen.
+
+| 28일 합계 / 28-day totals | 이전 목적지와 순환 관찰 / Rotating | 단골 장소와 연속 관찰 / Neighbourhood |
+| --- | ---: | ---: |
+| 정차 관찰 / Stop observations | 1,266 | 9,767 |
+| 대화 / Exchanges | 469 | 3,534 |
+| 여러 날 대화한 쌍 / Pairs on multiple days | 0 | 586 |
+| 서로 친구로 여긴 쌍 / Ever mutual friends | 0 | 98 |
+| 한쪽 이상이 거리를 둔 쌍 / Avoidance on either side | 0 | 5 |
+| 세 사람 모임 / Distinct trios | 0 | 1 |
+| 같은 셋의 재회 / Reunions | 0 | 0 |
+
+직종에 대해 다시 물어볼 생각을 한 사람은 7명, 탐색을 시작한 사람은 2명이었다. 1명은 조건을 비교해 탐색을 계속하기로 했다. 이 표본에서는 잔류 결정과 모임 재결성을 보지 못했다. 두 행동은 조건을 지정한 별도 회귀 검사에서만 확인했다.
+
+Seven considered asking about an occupation again. Two began a search. One compared options and preferred to keep looking. Remaining in the current field and meeting as a trio again occurred in controlled checks only. No one was hired by this model.
+
+### 월 경계의 재관찰 / Sampling across the monthly boundary
+
+9만 6천 명씩 세 표본에서 첫 주에 대화한 810쌍은 두 방식에서 모두 같았다. 둘째 주에도 대화가 관찰된 쌍은 전체를 교체할 때 9쌍, 절반만 교체할 때 49쌍이었다. 관찰이 이어진 횟수로, 우정이 유지된 비율은 알 수 없다.
+
+Across the three larger populations, the first week produced the same 810 talking pairs in both arms. In the next week 9 were seen speaking again under full replacement (1, 4, 4), compared with 49 under staggered replacement (14, 23, 12). This measures repeated observation. It does not establish friendship survival.
+
+### 열두 주 동안 다시 만난 사람 / Twelve weeks of return visits
+
+시민을 미리 짝짓지 않고 표본마다 같은 2만 4천 명을 84일 동안 관찰했다. 28일 실험과 같은 출발점이므로 위 표에 더하지 않는다. 31,570건의 정차 관찰에서 직접 대화 10,597건, 서로 다른 쌍 6,508쌍을 보았다.
+
+These 84-day runs start from the same three neighbourhood populations as the shorter runs. Each follows 24,000 people. They cover 31,570 stop observations and 10,597 conversations between 6,508 distinct pairs. They include the earlier weeks.
+
+| 관찰 결과 / Observation | Seed 3 | Seed 21 | Seed 42 | 합계 / Total |
+| --- | ---: | ---: | ---: | ---: |
+| 여러 날 대화한 쌍 / Pairs on multiple days | 765 | 701 | 702 | 2,168 |
+| 서로 친구로 여긴 쌍 / Ever mutual friends | 116 | 104 | 107 | 327 |
+| 4주 뒤 대화 전에도 친구였던 쌍 / Still friends before speaking after four weeks | 27 | 19 | 24 | 70 |
+| 한쪽 이상이 거리를 둔 쌍 / Avoidance on either side | 8 | 5 | 5 | 18 |
+| 서로를 잊기 전에 다시 대화한 쌍 / Resumed talking before either forgot | 5 | 4 | 1 | 10 |
+| 그 뒤 서로 친구가 된 쌍 / Mutual friends after resuming | 5 | 0 | 0 | 5 |
+| 세 사람 모임 / Distinct trios | 3 | 1 | 3 | 7 |
+| 이후 두 사람이 다시 대화하고 이를 언급할 수 있었던 모임 / Trios with a later two-person catch-up | 3 | 0 | 1 | 4 |
+| 다른 날 다시 모인 세 사람 / Trios seen together on multiple days | 0 | 0 | 0 | 0 |
+
+재회한 날 대화를 시작하기 **전과 후**를 모두 확인했다. 한쪽이라도 친구로 여기지 않았다면 4주 계산을 처음부터 다시 한다. 한때 거리를 뒀던 두 사람이 다시 만났더라도 어느 한쪽이 상대를 잊었다면 대화 재개로 세지 않는다. 친구가 된 5쌍이 갈등 전에도 친구 사이였는지는 이 집계로 알 수 없다. 관측되지 않은 사람의 관계를 추정하지 않는다.
+
+The four-week count resets if either person no longer considers the other a friend before or after an exchange. A later friendship does not imply the two people were friends before the disagreement. We cannot infer relationship outcomes outside these observations.
+
+직종을 다시 물어볼 생각을 한 37명 중 16명이 탐색을 시작했고, 12명이 여유 시간에 조건을 비교했다. 11명은 탐색을 이어갔고 1명은 현직을 택했다. 마지막 사람은 친구의 조언을 두 번 더 듣고 서비스직에 관심이 커졌지만, 직접 따져 보니 직종을 바꿀 만큼 이득이 크지 않았다. 세 사람의 재회는 조건을 지정한 별도 검사에서만 확인했다.
+
+Of 37 workers who considered asking about another occupation, 16 started looking and 12 compared options during free time. Eleven kept looking and one chose to stay. Two more exchanges with a friend made service work more appealing to that worker. When they compared the options, they found too little benefit to switch fields. A second gathering of the same three people occurred only in controlled checks.

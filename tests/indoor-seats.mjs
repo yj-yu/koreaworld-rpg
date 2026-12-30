@@ -22,7 +22,7 @@ const pos = new THREE.Vector3(), person = new THREE.Group(), keys = new Set(), v
 const st = { mode: 'walk', pos, onGround: true, vy: 0, yaw: 0 };
 const getPerson = () => person;
 const motion = createMotion(), mo = motion.mo, av = { ready: true, sit: height => motion.sit(height) };
-const city = await createCityInteract({ st, keys, getPerson, velVec, avatar: () => av, npc: () => null, traffic: () => null, toast() {} });
+const city = await createCityInteract({ st, keys, getPerson, velVec, toXZ: () => [1e6, 1e6], avatar: () => av, npc: () => null, traffic: () => null, toast() {} });
 
 // A cancelled trip leaves the same arrival marker in place. A successful
 // outdoor trip replaces it and must not snap back during the next walk tick.

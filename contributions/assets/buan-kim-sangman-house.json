@@ -1,0 +1,19 @@
+{
+  "id": "buan-kim-sangman-house",
+  "kind": "landmark",
+  "name": "Kim Sang-man House, Buan (부안 김상만 고택)",
+  "files": [
+    "models/heroes/buan-kim-sangman-house.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.679735,
+    35.590115
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 18-0001500000000-35. Documented there and shown: women's quarters, guest quarters, inner guest quarters, store, shed and rebuilt gate range round a square yard, all under straw on well squared timber. The Encyclopedia of Korean Culture (encykorea.aks.ac.kr, E0024334) adds the bays of every range, the way each one faces, the kitchen in the south, the wide hall, the way through the west bay of the shed and the two rooms on each side of the gate. Read by eye from the official photographs: white panels over red clay, barred slits under the eaves, terraces of earth edged with stone, stones to step on, vine on posts, stone mortar, screen wall under straw. Estimated: the map has one outline of 7 by 18 m that fits the women's quarters and gives place and heading. The places of the other ranges follow the text, those of gate and guest quarters are a guess, as are heights, bays in metres and the walls. Left out: the statue in the yard, the lattice of ropes over the straw."
+}

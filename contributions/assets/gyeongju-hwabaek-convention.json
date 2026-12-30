@@ -15,5 +15,5 @@
     129.2879,
     35.83842
   ],
-  "notes": "Outline from OpenStreetMap (ODbL) and an aerial view; front, materials and colours from a photograph on https://korean.visitkorea.or.kr/. Heights, the south walls and the exact drawing on the curved wall are estimated."
+  "notes": "Outline from OpenStreetMap (ODbL) and aerial views. The Korea Tourism Organization and the official photos at https://www.hico.or.kr/img_new/main01.jpg, https://www.hico.or.kr/img_new/main02.jpg and https://www.hico.or.kr/img_new/main03.jpg show folded glazing, vertical panels, a low canopy, a covered arcade and the curved roof. The spans, exact door positions, motif, colours, lighting, south-facing walls, heights and roof service layout are estimates. Only original geometry is included. Rebuild with Blender and node scripts/gen-gyeongbuk10-details.mjs gyeongju-hwabaek-convention."
 }

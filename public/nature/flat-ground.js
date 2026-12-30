@@ -24,8 +24,9 @@ export function noise(x, y) {
   let v = y - j;
   u *= u * (3 - 2 * u);
   v *= v * (3 - 2 * v);
-  const top = cell(i, j) + (cell(i + 1, j) - cell(i, j)) * u;
-  const low = cell(i, j + 1) + (cell(i + 1, j + 1) - cell(i, j + 1)) * u;
+  const left = cell(i, j), below = cell(i, j + 1);
+  const top = left + (cell(i + 1, j) - left) * u;
+  const low = below + (cell(i + 1, j + 1) - below) * u;
   return top + (low - top) * v;
 }
 const step = (a, b, v) => {

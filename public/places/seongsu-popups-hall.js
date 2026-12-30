@@ -100,7 +100,8 @@ export function capsules(THREE, h, x, z, yaw, { sign, body = '#a5522f' }) {
 
 /** A real mirror on a wall that looks towards -z: the hall drawn once more from behind the glass, only while the player is near */
 export function mirror(THREE, K, h, x, y, z, w, hh, near) {
-  const rt = new THREE.WebGLRenderTarget(K.low ? 384 : 800, Math.round((K.low ? 384 : 800) * hh / w), { type: THREE.HalfFloatType }), geo = new THREE.PlaneGeometry(w, hh), t = geo.attributes.uv; for (let i = 0; i < t.count; i++) t.setX(i, 1 - t.getX(i)); geo.rotateY(PI);
+  const rt = new THREE.WebGLRenderTarget(K.low ? 384 : 800, Math.round((K.low ? 384 : 800) * hh / w), { type: THREE.HalfFloatType }), geo = new THREE.PlaneGeometry(w, hh), t = geo.attributes.uv, topFirst = !!K.g?.renderer?.isWebGPURenderer; for (let i = 0; i < t.count; i++) t.setXY(i, 1 - t.getX(i), topFirst ? 1 - t.getY(i) : t.getY(i)); // a picture drawn on WebGPU starts with its top row
+  geo.rotateY(PI);
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: rt.texture, color: '#e4ebe8' })); m.position.set(x, y + hh / 2, z); h.group.add(m); const cam = new THREE.PerspectiveCamera(60, 1, .1, 60), ev = new THREE.Vector3(), eye = new THREE.Vector3(); let e = null, seen = false;
   m.onBeforeRender = (r, s, c) => { if (c !== cam && c.matrixWorld) { eye.setFromMatrixPosition(c.matrixWorld); seen = true; } }; // where the glass was last seen from
   cam.updateProjectionMatrix = function () { if (!e) return; const n = max(.05, e.d); this.near = n; this.far = 60; this.projectionMatrix.makePerspective(e.l, e.r, e.t, e.b, n, 60, this.coordinateSystem, this.reversedDepth); this.projectionMatrixInverse.copy(this.projectionMatrix).invert(); };

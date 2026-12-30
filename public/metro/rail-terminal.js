@@ -1,5 +1,5 @@
 import { railLines } from './intercity.js';
-import { platformTrain } from './metro-rail.js';
+import { DOOR_TIME, DWELL, platformClock } from './metro-rail.js';
 import { furnish, signSheet } from './rail-fittings.js';
 import { softShapes } from './soft-shapes.js';
 import { SATIN, STEEL, TIMBER } from './rail-objects.js';
@@ -182,22 +182,43 @@ export function furnishTerminal({T,root,face,station,path,shell,lights,H,mid,bac
   sheet.build();
   soft.build(material,root);
   if(panes.length) glazed(panes);
-  let second,services;
-  const update=(table,now)=>{
-    if(second===Math.floor(now/1000)) return;
-    second=Math.floor(now/1000);
-    services ||= station.lines.flatMap(id=>table.platforms(station,id).map(p=>{
-      const run=table.runs(p)[0],line=railLines[id];
-      return {run,name:line.name,dest:run.order.at(-1).name,number:platformNumber(station,line,run)};
-    }));
-    const rows=services.map(s=>{
-      const train=platformTrain(s.run,now);
-      return {...s,wait:train.canBoard?0:train.wait};
-    });
-    rows.sort((a,b)=>a.wait-b.wait || a.number-b.number);
-    const hour=globalThis.__game?.hour, minute=Math.floor(hour*60)%1440;
-    board.paint(rows.slice(0,6),hour>=0?String(minute/60|0).padStart(2,'0')+':'+String(minute%60).padStart(2,'0'):'');
-  };
+  const update=terminalDepartures(station,board);
   // Fine shapes near the camera, simple ones further off.
   return Object.assign(update,{aim:(p,d)=>soft.aim(p.x,p.z,d.x,d.z)});
+}
+
+// Retain the clock phase of each service. Keeping even one run here or
+// in a sign's paint arguments pins the whole route after timetable eviction.
+export function terminalDepartures(station,board) {
+  let services,last=-Infinity,refresh=-Infinity,painted,stamp;
+  return (table,now)=>{
+    if(now>=last && now<refresh) return;
+    last=now;
+    services ||= station.lines.flatMap(id=>table.platforms(station,id).map(p=>{
+      const run=table.runs(p)[0],line=railLines[id];
+      return {phase:run.times[run.start],headway:run.headway,name:line.name,
+        dest:run.order.at(-1).name,number:platformNumber(station,line,run)};
+    }));
+    let boundary=Infinity;
+    const rows=services.map(s=>{
+      const t=platformClock(s.phase,s.headway,now);
+      // A one-second wall clock tick can still say 'boarding' after
+      // the doors have shut. Align refreshes to the actual thresholds.
+      const change=t.canBoard ? t.depart-1000 :
+        t.arrival+1000*(DOOR_TIME+(t.age>=DWELL-1 ? s.headway : 0));
+      boundary=Math.min(boundary,change);
+      return {name:s.name,dest:s.dest,number:s.number,wait:t.canBoard?0:t.wait};
+    });
+    // Merge the final countdown tick with the next door transition
+    // rather than uploading two almost identical boards back to back.
+    refresh=boundary<=now+2000 ? boundary : now+1000;
+    rows.sort((a,b)=>a.wait-b.wait || a.number-b.number);
+    if(rows.length>6) rows.length=6;
+    const hour=globalThis.__game?.hour, minute=Math.floor(hour*60)%1440;
+    if(painted && Object.is(minute,stamp) &&
+      rows.every((r,i)=>r.number===painted[i].number && r.wait===painted[i].wait))return;
+    painted=rows;
+    stamp=minute;
+    board.paint(rows,hour>=0?String(minute/60|0).padStart(2,'0')+':'+String(minute%60).padStart(2,'0'):'');
+  };
 }

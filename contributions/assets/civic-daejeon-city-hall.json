@@ -15,5 +15,5 @@
     127.385031,
     36.350415
   ],
-  "notes": "Podium follows the mapped building. Position and outline of the two towers, the link, the roof gardens and the red approach compared with satellite imagery. The lean of the towers was removed by estimate, so their feet can be off by about 2 m. Two basement and 21 upper floors, each split into an east and a west side with the shared part between them: city floor guide, https://www.daejeon.go.kr/drh/DrhContentsHtmlView.do?menuSeq=1848. Heights, podium floors, window rhythm, colours of the walls, entrance glazing, lettering and night lighting are estimates. Hand-drawn lettering, no imagery or logos."
+  "notes": "The podium and red forecourt follow the mapped building and Esri World Imagery at 36.350415, 127.385031. The twin towers, six pairs of windows per side, central link and rows of columns follow Daejeon City's 2017 view at https://commons.wikimedia.org/wiki/File:Daejeon_City_Government_Hall_(17052901).jpg. The city lists 21 floors at https://www.daejeon.go.kr/drh/DrhContentsHtmlView.do?menuSeq=1848. Tower offsets corrected for apparent roof lean are approximate within a few metres. Heights, side walls, details, illumination and the game terrain fit are estimates."
 }

@@ -1,0 +1,149 @@
+// The zip wire at Byeongbangchi, Jeongseon: the day, the hanging cable, the ride down it, and the module itself in a world without a page.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { decodeDemPatches, patchHeight } from '../src/dem-patches.js';
+import { decodeTerrainOverview } from '../src/chunk-format.js';
+import { sampleTri } from '../src/streamer.js';
+import { GAP } from '../public/visit/east/zip/build.js';
+import { visit } from './helpers/east-world.mjs';
+import { EAST } from '../public/visit/east/list.js';
+import { PLACES } from '../public/visit/places.js';
+import * as R from '../public/visit/east/zip/plan.js';
+
+assert.equal(PLACES.filter(p => p.id === 'zip').length, 1); assert.equal(R.PRICE, 35000, 'price as listed');
+{ const e = EAST.find(e => e[0] === 'zip'); assert.ok(Math.abs(e[1] - R.SITE.top[0]) < 1e-6 && Math.abs(e[2] - R.SITE.top[1]) < 1e-6 && e[3] >= 1500, 'wakes from the low end too'); }
+// the two ends on the map are about as far apart as the listed length says
+{ const d = Math.hypot((R.SITE.top[0] - R.SITE.low[0]) * 110950, (R.SITE.top[1] - R.SITE.low[1]) * 88300); assert.ok(d > 900 && d < R.LISTED.long, `${d.toFixed(0)} m on the map`); }
+assert.ok(R.running(9, 7, false, false) && R.running(17.5, 7, false, false) && !R.running(17.5, 1, false, false) && !R.running(8.9, 7, false, false) && !R.running(12, 7, true, false) && !R.running(12, 7, false, true));
+// ---- the cable: fast at both ends, lowest under the straight line in the middle, longer than the span, never climbing
+const l = R.createLine(0, 606, 0, 985, 298, 0, 27.6);
+assert.deepEqual(l.at(0), [0, 606, 0]); assert.deepEqual(l.at(1), [985, 298, 0]); assert.ok(Math.abs(l.y(.5) - (452 - 27.6)) < 1e-9); assert.ok(l.L > Math.hypot(985, 308) && l.L < 1060, `${l.L.toFixed(0)} m of cable`);
+for (let i = 0; i <= 20; i++) assert.ok(l.dy(i / 20) < 0, 'downhill all the way'); assert.ok(Math.abs(l.left(0) - l.L) < 1 && l.left(1) === 0 && l.left(.5) < l.L * .52);
+// the sag gives way where the ground is in the way
+{ const hill = (x) => (x > 700 && x < 800 ? 345 : 0), a = R.fit(0, 606, 0, 985, 298, 0, () => 0, 27.6), b = R.fit(0, 606, 0, 985, 298, 0, hill, 27.6); assert.equal(a.sag, 27.6); assert.ok(b.sag < a.sag); for (let i = 2; i < 39; i++) { const [x, y] = b.at(i / 40); assert.ok(y - hill(x) >= R.LINE.clear - 1e-9); } }
+// A narrow ridge between the old 1/40 samples blocks only one strand.
+// A tight but viable span can still open. Its final metre must clear too.
+{
+  const fit = ground => R.fit(0, 300, 0, 1000, 40, 0, ground, 28, R.LINE.clear, GAP / 2);
+  for (const side of [-1, 1]) {
+    const ridge = (x, z) => side * z > 1 ? Math.max(0, 205 - Math.abs(x - 410) * 8) : 0;
+    assert.equal(fit(ridge), null);
+  }
+  for (const peak of [403.1, 406.9]) {
+    const diagonal = x => Math.max(0, 192 - Math.abs(x - peak) * 8);
+    assert.equal(R.fit(0, 300, 3.1, 1000, 40, 3.1, diagonal, 28), null, 'both ground triangle diagonals');
+  }
+  assert.equal(fit(x => x < 1 ? 295 : 0), null);
+  assert.equal(fit(x => x > 999 ? 35 : 0), null);
+  assert.equal(fit(() => NaN), null);
+  assert.equal(R.fit(0, 100, 0, 1000, 110, 0, () => 0, 28), null);
+  const ridge = x => Math.max(0, 178 - Math.abs(x - 410) * 4);
+  const tight = fit(ridge);
+  assert.ok(tight.sag > 2 && tight.sag < 15);
+  for (let i = 0; i <= 4000; i++) assert.ok(tight.y(i / 4000) - ridge(i / 4) >= R.LINE.clear);
+}
+// ---- the ride: waits at the gate, runs up to about 100 km/h, is braked into the deck, takes about fifty seconds
+{ const r = R.createRide(() => l); for (let i = 0; i < 20 * R.LINE.wait - 1; i++) r.step(.05); assert.equal(r.t, 0); let was = 0, end = 0, mid = 0;
+  for (let i = 0; i < 20 * 200 && !r.done; i++) { r.step(.05); assert.ok(r.t >= was && Number.isFinite(r.v)); was = r.t; if (r.t > .5 && !mid) mid = r.v; if (!r.done) end = r.v; }
+  assert.ok(r.done && r.t === 1); const secs = r.time - R.LINE.wait; assert.ok(secs > 35 && secs < 75, `${secs.toFixed(0)} s`); assert.ok(r.top * 3.6 > 80 && r.top * 3.6 <= R.LISTED.fast, `${(r.top * 3.6).toFixed(0)} km/h at most`);
+  assert.ok(mid > 20 && end < 3, `arrives at ${end.toFixed(1)} m/s`); assert.ok(Math.abs(r.gone - l.L) < 15); const t = r.t; r.step(1); assert.equal(r.t, t);
+  // a heavier rider is a little faster (less air for the weight)
+  const h = R.createRide(() => l, { ...R.LINE, mass: 110 }); while (!h.done) h.step(.05); assert.ok(h.top > r.top); }
+
+// ---- the module: built, light, paid at the board, ridden to the low end, and put away
+const [, lat, lon, , load] = EAST.find(e => e[0] === 'zip'), w = await visit('zip', load, lat, lon, {});
+// the test world is flat: give it the cliff, 300 m over the park, falling away in the first third of the way
+{ const [ax, az] = w.P.A, [bx, bz] = w.P.B, D = Math.hypot(bx - ax, bz - az); w.G.heightAt = (x, z) => { const t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / D / D; return 3 + 300 * Math.max(0, Math.min(1, 1 - (t - .02) * 3)); }; }
+w.set(2026, 10, 10, 13).run(10);
+assert.ok(w.mesh(), 'built'); const tri = [...w.shown].reduce((n, o) => n + (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3, 0), mb = [...w.shown].reduce((n, o) => n + Object.values(o.geometry.attributes).reduce((a, b) => a + b.array.byteLength, 0) + (o.geometry.index?.array.byteLength || 0), 0) / 1e6;
+assert.equal(w.shown.size, 1, 'one mesh'); assert.ok(tri <= 2000, `${tri} triangles`); assert.ok(mb <= .25, `${mb} MB`); assert.ok(w.P.line && w.P.line.D > 900);
+w.go(w.P.spot.low.x + 1, w.P.spot.low.z); assert.ok(!w.offers().some(o => o.icon === '🎫'), 'no ride from the low end'); w.go(w.P.spot.top.x + 1, w.P.spot.top.z); assert.ok(w.offers().some(o => o.icon === '🎫'));
+const real = document.createElement, made = []; document.createElement = () => { const e = { style: {}, textContent: '', remove() { e.gone = true; } }; made.push(e); return e; };
+{
+  const charge = w.K.pay;
+  w.K.pay = async (won, valid) => { await Promise.resolve(); return valid() && charge(won); };
+  for (const [day, hour] of [[10, 20], [11, 13]]) {
+    const pending = w.offers().find(o => o.icon === '🎫').run();
+    w.set(2026, 10, day, hour).run(1);
+    await pending;
+    assert.equal(w.won, 1e6, 'closing time and a new day both cancel a pending ride');
+    assert.ok(!w.P.rider && !w.G.st.seat);
+    w.set(2026, 10, 10, 13).run(1);
+  }
+  const { x, z } = w.P.spot.top;
+  const walked = w.P.go();
+  w.go(x + 2.7, z);
+  await walked;
+  assert.equal(w.won, 1e6, 'walking away before the debit cancels the ticket');
+  assert.ok(!w.P.rider && !w.G.st.seat);
+  w.go(x + 1, z);
+  const switched = w.P.go();
+  w.G.npc = { life: { n: { uuid: 'other' } } };
+  await switched;
+  assert.equal(w.won, 1e6, 'a different visitor cannot pay for the pending ride');
+  assert.ok(!w.P.rider && !w.G.st.seat);
+  w.G.npc = null;
+  w.K.pay = charge;
+}
+await Promise.all([w.P.go(), w.P.go()]); assert.equal(w.won, 1e6 - 35000); const r = w.P.rider; assert.ok(r && w.G.st.seat, 'on the line'); assert.ok(!w.offers().length);
+const sit = s => { for (let t = 0; t < s && w.G.st.seat; t += .05) { w.G.st.seat(.05); w.run(.05); } };
+sit(2); assert.equal(r.t, 0, 'at the gate'); assert.ok(w.pos.y > 303 + R.LINE.tower - 1, 'up on the tower'); sit(20); assert.ok(r.t > .2 && r.v > 15); assert.ok(/\d/.test(made[0].textContent)); const mid = w.pos.y; sit(120);
+assert.ok(r.done); assert.equal(w.P.rider, null); assert.equal(w.G.st.seat, null); assert.ok(mid > w.pos.y); assert.ok(Math.hypot(w.pos.x - w.P.B[0], w.pos.z - w.P.B[1]) < 12, 'set down by the deck'); assert.ok(/최고 시속/.test(w.said.at(-1)), w.said.at(-1)); assert.ok(made[0].gone);
+assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones');
+// Reproduce the obstructed overview, then deliver the local DEM and check the real board, geometry and passenger.
+{
+  const data = name => Uint8Array.from(readFileSync(new URL('../public/data/' + name, import.meta.url))).buffer;
+  const grid = decodeTerrainOverview(data('korea-overview.bin'));
+  const overview = (x, z) => sampleTri(grid.heights, grid.nx, grid.nz, grid.x0, grid.z0, grid.cell, x, z, grid.cover);
+  const heights = decodeDemPatches(data('arihills.bin')), valley = (x, z) => patchHeight(heights, x, z)[0];
+  const top = w.P.spot.top, before = w.won, points = w.xp, pay = w.K.pay;
+  const restored = () => { w.G.heightAt = valley; w.go(top.x, top.z).run(2.1); };
+  w.G.heightAt = overview; w.go(top.x, top.z).run(2.1);
+  assert.equal(w.P.line, null); assert.equal(w.offers().some(o => o.icon === '🎫'), false);
+  assert.ok(w.mesh().skeleton.boneMatrices.slice(5 * 16, 25 * 16).every(x => x === 0), 'no buried steel');
+  await w.P.go(); assert.equal(w.won, before);
+  w.G.heightAt = () => NaN; w.run(2.1);
+  assert.equal(w.P.line, null); assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite));
+  restored();
+  const line = w.P.line, mesh = w.mesh(), bones = mesh.skeleton.boneMatrices;
+  assert.ok(line && w.offers().some(o => o.icon === '🎫'));
+  assert.ok(line.y(0) - line.y(1) > 260 && line.y(0) - line.y(1) < 270);
+  const half = Math.hypot(w.P.A[0] - w.P.B[0], w.P.A[1] - w.P.B[1]) / 40;
+  for (let i = 0; i < 20; i++) for (const end of [-1, 1]) {
+    const k = (5 + i) * 16, p = line.at((i + (end > 0 ? 1 : 0)) / 20);
+    for (const [a, offset] of mesh.position.toArray().entries()) {
+      const actual = offset + bones[k + a + 12] + end * half * bones[k + a + 8];
+      assert.ok(Math.abs(actual - p[a]) < .001, 'steel reaches the next segment without overrunning the beam');
+    }
+  }
+  const side = Math.cos(line.yaw) * GAP / 2, back = Math.sin(line.yaw) * GAP / 2;
+  for (let i = 0; i <= 2000; i++) {
+    const [x, y, z] = line.at(i / 2000);
+    for (const s of [-1, 1]) assert.ok(y - valley(x + side * s, z - back * s) >= R.LINE.clear);
+  }
+  w.K.pay = async (price, valid) => { w.G.heightAt = overview; return valid() && pay(price); };
+  await w.P.go(); assert.equal(w.P.rider, null); assert.equal(w.won, before, 'geometry rechecked before charging');
+  restored();
+  w.K.pay = async (price, valid) => valid() && pay(price);
+  w.G.ensureQuests = async () => ({ addWon(n) { w.won += n; } });
+  await Promise.all([w.P.go(), w.P.go()]);
+  assert.equal(w.won, before - R.PRICE, 'only one ticket');
+  sit(15); assert.ok(w.P.rider.t > 0 && w.pos.y - valley(w.pos.x, w.pos.z) >= R.LINE.clear - R.LINE.hang);
+  w.G.heightAt = overview; sit(.6); await Promise.resolve();
+  assert.equal(w.G.st.seat, null); assert.equal(w.P.rider, null); assert.ok(made.at(-1).gone);
+  assert.equal(w.won, before); assert.equal(w.xp, points); assert.equal(w.pos.x, top.x); assert.equal(w.pos.z, top.z);
+  // A different body cannot collect a delayed refund.
+  restored(); await w.P.go(); sit(7);
+  let finish;
+  w.G.ensureQuests = () => new Promise(resolve => { finish = resolve; });
+  w.G.heightAt = overview; sit(.6);
+  w.G.npc = { life: { n: { uuid: 'other' } } };
+  finish({ addWon(n) { w.won += n; } }); await Promise.resolve();
+  assert.equal(w.won, before - R.PRICE); assert.equal(w.xp, points);
+  w.G.npc = null; w.K.pay = pay; restored();
+}
+// a jump on the map during the ride lets go; nothing runs in the evening
+w.go(w.P.spot.top.x + 1, w.P.spot.top.z); await w.P.go(); assert.ok(w.P.rider); sit(8); const far = w.pos.x + 900; w.G.st.pos.x = far; w.G.st.seat?.(.05); assert.equal(w.P.rider, null); assert.equal(w.G.st.pos.x, far);
+const won = w.won; w.set(2026, 10, 10, 20).run(1); await w.P.go(); assert.ok(/운행하지 않습니다/.test(w.said.at(-1))); assert.equal(w.won, won);
+w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, 'put away'); w.P.dispose(); document.createElement = real;
+console.log('visit-east-zip ok:', tri, 'triangles');

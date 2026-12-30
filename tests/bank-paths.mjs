@@ -29,7 +29,8 @@ const hanging = async low => {
   return { area, high, sunk };
 };
 const before = await hanging(false), after = await hanging(true);
-assert.ok(before.high > 500, 'the stored terrain leaves paths in the air here ' + before.high);
+// 325 m2 since the banks have a 1 m survey and the levee roads their surveyed heights, over 500 before.
+assert.ok(before.high > 250, 'the stored terrain leaves paths in the air here ' + before.high);
 assert.ok(after.high < before.high * .2, `hanging path ${before.high.toFixed()} to ${after.high.toFixed()} m2`);
 assert.ok(after.sunk < 5, 'no path goes under the bank ' + after.sunk);
 

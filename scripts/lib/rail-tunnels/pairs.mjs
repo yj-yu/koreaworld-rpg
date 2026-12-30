@@ -22,7 +22,7 @@ const cross = (p, q, r, s) => {
 
 // fixed: pairs [a, b] that a survey already settled
 export function pairMouths(mouths, fixed = []) {
-  const taken = new Set(fixed.flat()), pairs = fixed.map(([a, b]) => ({ a, b, ...judge(a, b, true), surveyed: true }));
+  const taken = new Set(fixed.flat()), pairs = fixed.map(([a, b]) => ({ a, b, gap: hypot(b.x - a.x, b.z - a.z), ...judge(a, b, true), surveyed: true }));
   const free = mouths.filter(m => !taken.has(m)).sort((a, b) => a.x - b.x), found = [];
   for (let i = 0; i < free.length; i++) for (let j = i + 1; j < free.length && free[j].x - free[i].x <= LONGEST; j++) {
     const v = judge(free[i], free[j]);

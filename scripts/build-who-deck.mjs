@@ -41,7 +41,7 @@ async function translator() {
 
 async function deck() {
   const gz = k => { const b = zlib.gunzipSync(read('public/population-v1/' + k + '.bin')); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-  const meta = JSON.parse(new TextDecoder().decode(gz('index'))), sim = clock(new Uint8Array(gz('clock'))), en = await translator();
+  const meta = JSON.parse(new TextDecoder().decode(gz('index'))), sim = clock(new Uint8Array(gz('clock')), meta.walks), en = await translator();
   sim.advance({ day: 4, slot: 40, weekend: false, vacation: false }); // 마음 모형에는 평일 하루의 근무와 통근 시간을 넣는다
   const adults = [];
   for (const cell of meta.tiles) {

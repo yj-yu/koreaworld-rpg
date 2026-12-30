@@ -293,6 +293,12 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
       seoulTilesByNum,
     });
     await kr.readyP;
+    // The sea layer shares this catalogue instead of copying the pairs into a Set.
+    const cover = kr.atlas.lcTiles;
+    for (let i = 0; i < cover.length; i += 2) {
+      assert.ok(kr.hasCoverTile(cover[i], cover[i + 1]));
+    }
+    assert.equal(kr.hasCoverTile(5000, -5000), false);
     assert.ok((kr.atlas?.mTiles?.length || 0) >= 1400, `Expected >= 700 SKRB macro-tiles in korea-atlas.json, got ${(kr.atlas?.mTiles?.length || 0) / 2}`);
     assert.ok((kr.atlas?.rTiles?.length || 0) >= 1000, `Expected >= 500 SKRR road macro-tiles in korea-atlas.json, got ${(kr.atlas?.rTiles?.length || 0) / 2}`);
 

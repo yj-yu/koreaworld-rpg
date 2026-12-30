@@ -1,6 +1,6 @@
 // Building shade past the edge of the detailed sun shadow.
 //
-// The detailed map follows the view and ends about 210 m ahead at street
+// The detailed map surrounds the player and ends about 140 m away at street
 // level. Streets beyond that edge used to be fully sunlit. A second, wide map
 // holds only what stands still (tower shells, instanced blocks, landmarks), so
 // it is drawn again only after the viewer, the sun or the loaded city moved.
@@ -68,7 +68,7 @@ ${direct}
 }
 
 // Half width of the wide map. A wider one would only be blurrier.
-export const reach = altitude => altitude < 100 ? 768 : 1400;
+export const reach = (altitude, last) => altitude < (last === 768 ? 104 : last === 1400 ? 96 : 100) ? 768 : 1400;
 
 export function createFarShadow({ THREE, scene, sun, renderer, version }) {
   let glow;
@@ -76,8 +76,12 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
   try { glow = patchGlow(THREE.ShaderChunk) && createStreetGlow({ THREE, scene, sun, renderer }); } catch (e) { console.warn('Street glow', e); }
   if (!patchChunks(THREE.ShaderChunk)) { console.warn('Far shadow: shader text changed'); return null; }
   // By day the glow's light is free and carries the shade of the clouds (cloud-shade.js).
+  // On WebGPU a light whose map is new in every picture had every object written again. There the map gets a carrier that is no
+  // light, and src/webgpu/light/cloud-shade.js reads it from the scene.
   let clouds;
-  try { clouds = glow?.light && patchCloud(THREE.ShaderChunk) && createCloudShade({ THREE, scene, carrier: glow, shadows: () => sun.castShadow && renderer.shadowMap.enabled }); } catch (e) { console.warn('Cloud shade', e); }
+  const gpu = renderer.isWebGPURenderer, carrier = gpu ? { light: { visible: true, decay: -1, distance: 0, map: null, shadow: { matrix: new THREE.Matrix4() } } } : glow;
+  try { clouds = carrier?.light && (gpu || patchCloud(THREE.ShaderChunk)) && createCloudShade({ THREE, scene, carrier, shadows: () => sun.castShadow && renderer.shadowMap.enabled }); } catch (e) { console.warn('Cloud shade', e); }
+  if (gpu && clouds) scene.userData.cloudShade = clouds;
   const light = new THREE.DirectionalLight(0, 0), shadow = light.shadow, cam = shadow.camera;
   light.name = 'far-shadow';
   // Quality changes and touch devices switch the sun's shadow. Follow it, so
@@ -119,7 +123,7 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
       still?.update(version(), now);
       shadow.intensity = sun.shadow.intensity;
       if (!light.castShadow) { half = 0; return false; }
-      const S = reach(altitude), v = version(), age = now - last;
+      const S = reach(altitude, half), v = version(), age = now - last;
       const moved = S !== half || Math.hypot(x - cx, z - cz) > S * .1 || from.dot(dir) < .99999;
       // New tiles arrive in bursts. Landmarks have no counter, so look again
       // now and then even when nothing is known to have changed.

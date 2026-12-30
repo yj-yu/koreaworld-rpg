@@ -26,6 +26,51 @@ for (let i = 0; i < geo.index.count; i += 3) {
   const h = A.y - ground(A.x, A.z); assert.ok(h > -.4 && h < 1.9, 'height ' + h);
 }
 assert.equal(bad, 0, bad + ' faces look inward');
+// Run the real update loop without waiting 46 seconds for the cold eviction.
+{
+  const scene = new THREE.Scene(), game = globalThis.__game;
+  game.st = { pos: { x: MID[0], z: MID[1] } };
+  const interval = globalThis.setInterval, timeout = globalThis.setTimeout;
+  let tick, pending, streets;
+  try {
+    globalThis.setInterval = fn => { tick = fn; };
+    globalThis.setTimeout = fn => { pending = fn; };
+    streets = createJeonju({ THREE }, scene);
+    function enter() {
+      game.st.pos.x = MID[0];
+      tick();
+      while (pending) {
+        const next = pending;
+        pending = null;
+        next();
+      }
+      tick();
+      assert.equal(scene.children.length, 1);
+      assert.equal(extra.length, solids.length);
+    }
+    enter();
+    let releases = 0;
+    streets.mesh.geometry.addEventListener('dispose', () => releases++);
+    game.st.pos.x += 2000;
+    tick();
+    assert.equal(extra.length, 0);
+    assert.equal(scene.children.length, 0);
+    enter();
+    assert.equal(releases, 0, 'brief detour keeps prepared streets');
+    game.st.pos.x += 2000;
+    for (let i = 0; i < 46; i++) tick();
+    assert.equal(releases, 1);
+    assert.ok(!streets.mesh, 'cold streets must not retain disposed geometry');
+    enter();
+    assert.equal(releases, 1);
+  } finally {
+    globalThis.setInterval = interval;
+    globalThis.setTimeout = timeout;
+    streets?.dispose();
+  }
+  assert.equal(scene.children.length, 0);
+  assert.equal(extra.length, 0);
+}
 // a drawn road that ends 3.3 m from the middle, 12 cm above the ground beside it: the channel moves in and stays whole
 const off = (x, z) => Math.min(lineDist(TAEJO, x, z), lineDist(EUNHAENG, x, z));
 Object.assign(globalThis.__game.streamer.collider, { roadAt: (x, z) => ground(x, z) + (off(x, z) < 3.3 ? .12 : 0) });

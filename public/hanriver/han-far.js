@@ -3,7 +3,7 @@
 // pools and bridge names were still submitted: about ten draw calls in Myeongdong (phone budget 120).
 // They are hidden while the eye is near the ground and far from the water, and come back before they could show.
 // Seen from above (flight, hills, tall roofs) everything stays. ?hanfar=0 or __koopHanFar = 0 turns this off.
-const NAMES = ['han-river-system', 'hangang-piers', 'hangang-boats', 'hangang-cruiser', 'hangang-pools-water', 'hangang-pools-rim',
+const NAMES = ['han-river-system', 'hangang-piers', 'hangang-boats', 'hangang-pools-water',
   'han-bridge-names', 'han-bridge-name-stones'];
 // Metres. Pools and piers lie within about 300 m of the water, so hide only past 2.3 km and show again under 2.1 km.
 export const HIDE = 2300, SHOW = 2100, LOW = 35, HIGH = 45;

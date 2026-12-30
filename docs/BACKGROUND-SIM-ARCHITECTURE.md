@@ -10,6 +10,8 @@ KO-OP의 백그라운드 시뮬레이션 v2는 브라우저 게임 클라이언�
 
 ### 4계층 폐루프 구조
 
+[공용 월드 설계와 실행](SHARED-WORLD.md#한국어)에서 서버가 실행된 시간만 계산하는 모드와 기기별 생활 관측의 반영 경로를 확인할 수 있다.
+
 1. **미시 시민 이동 계층 (`research/nationsim/backbone.py`, 기본 포트 `8765`)**
    - GPU(RTX 5080 CUDA 12.8) 또는 NumPy CPU에서 200만에서 1,000만 명의 시민 일과, 통근, 통학, 여가, 이동 상태를 1인당 52바이트 구조로 시뮬레이션합니다.
    - 플레이어 접속 시 빠른 활성 틱(`0.25s`), 무접속 시 유휴 틱(`2.0s` 또는 `5.0s`)으로 자동 전환되며, `DaySchedule`을 통해 전국 및 시도별 날씨와 이벤트 충격을 즉시 반영합니다.
@@ -146,6 +148,8 @@ npm run test:bg-sim
 KO-OP Background Simulation v2 runs citizen mobility, Simile interview-grounded citizen minds with PIANO concurrent cognitive control, Seoul 25-gu city macroeconomics and 7-domain live social problems, nationwide 17-sido / 228-sigungu demography and extinction-risk modeling, Pareto counterfactual policy advising, periodic Korean-statistics Kalman calibration, and live reality-gap auditing entirely on the server side with **zero browser client cost** (`src/`, `index.html`, `public/economy/`, `public/social/social-model.js`, `bootJS`, `totalJS`, and Draw Calls remain untouched).
 
 ### Four-Layer Closed-Loop Architecture
+
+See the [shared world design and launcher](SHARED-WORLD.md#english) for the opt-in clock that advances only while served, the device outbox and the regional planning cutoff.
 
 1. **Micro Citizen Mobility Layer (`research/nationsim/backbone.py`, default port `8765`)**
    - Simulates 2M to 10M citizens at 52 bytes per agent on an RTX 5080 GPU (CUDA 12.8) or NumPy CPU fallback.

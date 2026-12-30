@@ -2,7 +2,24 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../src/three-ns.js';
 import { createWeatherSystem } from '../src/weather.js';
-import { BOXES, COUNT, PERIOD, WRAP, createPrecip, dropAt, layerOf, wrap } from '../public/app-ext/precip.js';
+import { BOXES, COUNT, PERIOD, WRAP, createPrecip, dropAt, layerOf, sheetPixels, wrap } from '../public/app-ext/precip.js';
+
+{ // The distant rain texture must leave clear space, including next to lights.
+  let seed = 7, draws = 0;
+  const rgba = sheetPixels(() => { draws++; return (seed = seed * 16807 % 2147483647) / 2147483647; });
+  let clear = 0, bright = 0;
+  for (let i = 1; i < rgba.length; i += 4) {
+    if (rgba[i] === 0) clear++;
+    if (rgba[i] > 128) bright++;
+  }
+  assert.ok(clear > rgba.length / 4 * .65, 'no continuous veil between streaks');
+  assert.ok(bright > rgba.length / 4 * .01, 'enough distinct bright streaks');
+  assert.equal(draws, 2032, 'keep later snow and splash seeds unchanged');
+  // Force every footprint across the lower right corner of the repeating tile.
+  const edge = sheetPixels(() => 1 - 2 ** -32);
+  const n = Math.sqrt(edge.length / 4);
+  assert.ok(edge[4 * n + 1] && edge[4 * (2 * n - 1) + 1], 'wrap both axes');
+}
 
 const wait = ms => new Promise(r => setTimeout(r, ms)), P = new THREE.Vector3(0, 1.7, 0), wind = { x: 2, y: 0, z: 1 };
 const camera = new THREE.PerspectiveCamera(60, 16 / 9, .1, 1000);
@@ -16,6 +33,16 @@ const shown = s => { const n = []; s.traverse(o => { if (o.name.startsWith('prec
   for (const m of ['clear', 'wind', 'haze']) { W.setWeather(m, true); run(3); await wait(30); run(3); assert.equal(names(scene), '', m); }
   W.setWeather('rain', true); run(1); await wait(150); run(3); assert.equal(shown(scene), 'rain,splash');
   W.setWeather('snow', true); run(60); assert.equal(shown(scene), 'snow');
+  const material = scene.getObjectByName('precip-snow').material;
+  const pixels = material.uniforms.uSheet.value.image.data;
+  let holes = 0, flakes = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i] === 0) holes++;
+    if (pixels[i] > 100) flakes++;
+  }
+  assert.ok(holes > pixels.length / 4 * .65, 'clear space between distant flakes even under a lamp');
+  assert.ok(flakes > pixels.length / 4 * .005, 'keep bright flakes');
+  assert.doesNotMatch(material.vertexShader, /grain = .*uPx/, 'zoom cannot change the repeat count');
   W.setWeather('clear', true); run(60); assert.equal(shown(scene), '', 'nothing drawn after it stops');
   assert.equal(names(scene), 'rain,snow,splash');
   W.dispose(); assert.equal(names(scene), '');
@@ -26,6 +53,26 @@ const shown = s => { const n = []; s.traverse(o => { if (o.name.startsWith('prec
   const share = m => [0, 1, 2, 3].map(l => Array.from({ length: m }, (_, i) => layerOf(i)).filter(x => x === l).length / m), a = share(600), b = share(COUNT.rain);
   a.forEach((v, i) => assert.ok(v > 0 && Math.abs(v - b[i]) < .01, 'layer ' + i));
   globalThis.matchMedia = q => ({ matches: /coarse/.test(q) }); assert.equal(n(1), COUNT.rain / 2, 'phone'); delete globalThis.matchMedia;
+  const storm = { k: 1, amt: 1 }, ranges = k => {
+    S.update(.03, P, { ...storm, k }, { ...storm, k }, wind);
+    return ['rain', 'splash', 'snow'].map(key => S.sets[key].mesh.geometry.drawRange.count / 3);
+  };
+  const game = globalThis.__game;
+  try {
+    globalThis.__game = { env: { quality: 'low' }, mobile: { enabled: false } };
+    assert.deepEqual(ranges(1), [12000, 640, 16000], 'desktop Low');
+    globalThis.__game.mobile.enabled = true;
+    assert.deepEqual(ranges(1), [7200, 384, 9600], 'touch Low triangles');
+    assert.deepEqual(ranges(.5), [3600, 192, 4800]);
+    globalThis.matchMedia = () => ({ matches: true });
+    for (const quality of ['med', 'high', 'low']) {
+      globalThis.__game.env.quality = quality;
+      assert.deepEqual(ranges(1), quality === 'low' ? [7200, 384, 9600] : [12000, 640, 16000]);
+    }
+  } finally {
+    globalThis.__game = game;
+    delete globalThis.matchMedia;
+  }
   // 바람과 떨어진 거리는 되감아도 모든 상자에서 이어짐
   for (const [w, h] of BOXES) { assert.equal(PERIOD % w, 0); assert.equal(PERIOD % h, 0); for (let k = 12; k <= 20; k++) assert.equal(WRAP * k / 16 % h, 0); }
   S.dispose();
@@ -48,6 +95,20 @@ const shown = s => { const n = []; s.traverse(o => { if (o.name.startsWith('prec
   run(80); const c = S.sets.splash.mesh.geometry.attributes.aCell.array, sd = S.sets.splash.mesh.geometry.attributes.aSeed.array; let wet = 0;
   for (let i = 0; i < COUNT.splash; i++) { const y = c[i * 12], x = (c[i * 12 + 1] + sd[i * 16]) * 16; if (y < -1e5) assert.ok(x > 2); else { wet++; assert.ok(Math.abs(y - (x < 0 ? .15 : 0)) < 1e-6 && x <= 2); } }
   assert.ok(wet > COUNT.splash * .4, 'splashes ' + wet); assert.equal(S.uniforms.uCover.value, 0);
+  const cell = S.sets.splash.mesh.geometry.attributes.aCell;
+  cell.clearUpdateRanges();
+  const version = cell.version;
+  run(20);
+  assert.equal(cell.version, version, 'unchanged fractional heights need no upload');
+  const gpu = c.slice();
+  globalThis.__game.surfaceAt = () => .37;
+  run(5);
+  assert.equal(cell.updateRanges.length, 1);
+  const [{ start, count }] = cell.updateRanges;
+  assert.ok(count < c.length);
+  gpu.set(c.subarray(start, start + count), start);
+  assert.deepEqual(gpu, c, 'queued updates cover all changes since the previous draw');
+  assert.ok(gpu.includes(Math.fround(.37)), 'late road was sampled');
   roof = () => 5; run(40); assert.equal(S.uniforms.uCover.value, 1, 'under a roof'); assert.equal(shown(scene), 'rain,splash');
   st.hallEye = true; run(10); assert.equal(shown(scene), '', 'indoors'); st.hallEye = false; roof = () => -Infinity; run(60); assert.equal(S.uniforms.uCover.value, 0); assert.equal(shown(scene), 'rain,splash');
   delete globalThis.__game; S.dispose();

@@ -5,15 +5,18 @@
 //   blocks.js    which paddy a place belongs to         uniforms.js numbers for the ground shader
 //   rows.js      where plants stand near the player     plants.js   their mesh
 // The ground is painted by the terrain shader: no mesh, no draw and no texture. Near the player one draw call of at most 9,000 triangles stands on it.
+// Blocks without paddies are asked of ../dryfield: its looks lie behind the numbers of uPad and its plants are instances of the same mesh.
 // The rows, dikes and kinds of farms are those of public/nature/farmland.js, which also lays the bales. Jeju grows no paddy rice to speak of and is left out.
 import { CELL } from '../../nature/farmland-plan.js';
 import { outside } from '../index.js';
 import { latitude } from '../field/calendar.js';
-import { codeOf } from './blocks.js';
+import { LENGTH, createDryfields } from '../dryfield/index.js';
+import { dryNear } from '../dryfield/rows.js';
+import { KEPT, blockCache, codeOf } from './blocks.js';
 import { standsOf } from './look.js';
 import { plantMesh, writePlants } from './plants.js';
 import { secondCrops } from './regions.js';
-import { MOST, plantsNear } from './rows.js';
+import { MOST, REACH, plantsNear } from './rows.js';
 import { SIDE, firstBlock, writeLooks, writeMap } from './uniforms.js';
 
 const SLICE = 1; // ms of a frame while plants are placed
@@ -25,10 +28,17 @@ const HIGH = 14; // metres above the ground from which no plants are placed
 const RICE_LAND = .85; // share of the level blocks beyond the map that are drawn as paddies. ESTIMATED: the rest are greenhouses, orchards and dry fields
 const JEJU = 43e4;
 
+// The terrain uniforms can outlive a scene. Remember the last writer without
+// retaining its renderer, so closing an earlier visit cannot erase a new one.
+const writers = new WeakMap();
+
 export function createPaddies(env, scene) {
   const shared = globalThis.__koopPaddy;
+  // streamer.js makes room for the paddies only; the shader reads zeros where nothing was sent
+  if (shared && shared.uPad.value.length < LENGTH) shared.uPad.value = new Float32Array(LENGTH);
+  const dry = createDryfields(env);
+  const writer = {};
   const stats = { on: false, blocks: 0, plants: 0, ms: 0 };
-  const codes = new Map(); // "i,j" -> number of a block that is known
   const spots = new Map(); // "a,b" -> whether plants may stand there
   const map = new Uint16Array(SIDE * SIDE);
   let stands = null;
@@ -41,30 +51,44 @@ export function createPaddies(env, scene) {
 
   const second = (county, z) => secondCrops(county, latitude(z));
 
-  function codeAt(i, j) {
-    const key = i + ',' + j;
-    const held = codes.get(key);
-    if (held) return held;
-    const farms = scene.userData?.farms;
-    const code = farms ? codeOf(env, farms, i, j, second) : 0;
-    if (code) codes.set(key, code);
-    return code;
+  const cachedCode = blockCache((farms, i, j, block) => codeOf(env, farms, i, j, second, block));
+  const codeAt = (i, j) => cachedCode(scene.userData?.farms, i, j) ?? 0;
+
+  // Read the exact map published to the ground shader, including while
+  // farmland is building its next batch between animation frames.
+  function mapped(i, j) {
+    const pad = shared.uPad.value;
+    return map[i - pad[0] + (j - pad[1]) * SIDE];
   }
 
   function ground(x, z) {
     const pad = shared.uPad.value;
     const i0 = firstBlock(x, CELL);
     const j0 = firstBlock(z, CELL);
-    if (codes.size > 6 * SIDE * SIDE) codes.clear();
     stats.blocks = 0;
+    const list = [];
+    const moved = pad[0] !== i0 || pad[1] !== j0;
+    const ix = Math.floor(x / CELL), iz = Math.floor(z / CELL);
+    // Rows reach 60 m. Only the player's 240 m block and its neighbours
+    // can change them as new terrain arrives.
+    const record = (i, j, k, code) => {
+      if (map[k] !== code && Math.abs(i - ix) <= 1 && Math.abs(j - iz) <= 1) stale = true;
+      map[k] = code;
+    };
     for (let k = 0; k < map.length; k++) {
-      map[k] = codeAt(i0 + k % SIDE, j0 + Math.floor(k / SIDE));
-      if (map[k]) stats.blocks++;
+      const i = i0 + k % SIDE, j = j0 + Math.floor(k / SIDE);
+      const code = codeAt(i, j);
+      if (code === KEPT) list.push([i, j, k]);
+      else record(i, j, k, code);
+      if (code) stats.blocks++;
     }
-    if (writeMap(shared.uPadMap.value, map) || pad[0] !== i0 || pad[1] !== j0) stale = true;
+    dry.look(scene.userData?.farms, x, z, list);
+    if (dry.write(pad, z) || moved) stale = true;
+    for (const [i, j, k] of list) record(i, j, k, dry.code(scene.userData.farms, i, j));
+    writeMap(shared.uPadMap.value, map);
     const county = env.county(x, z);
     const far = county ? second(county.name, z) : { barley: 0, grass: 0 };
-    pad.set([i0, j0, 1, county ? 1 : 0, RICE_LAND, far.barley, far.grass, 0]);
+    pad.set([i0, j0, 1, county ? 1 : 0, RICE_LAND, far.barley, far.grass, dry.beyond()]);
   }
 
   function season(z) {
@@ -91,7 +115,11 @@ export function createPaddies(env, scene) {
 
   function* place(x, z) {
     if (spots.size > KEEP) spots.clear();
-    const list = yield* plantsNear(x, z, { code: codeAt, stands, open, near: env.low ? .7 : 1 });
+    const near = env.low ? .7 : 1;
+    const list = yield* plantsNear(x, z, { code: mapped, stands, open, near });
+    const others = yield* dryNear(x, z, { code: mapped, stands: dry.stands, open, near });
+    for (const p of others) list.push(p);
+    if (list.length > MOST) list.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
     stats.plants = Math.min(list.length, MOST);
     if (!list.length) {
       plants?.mesh.removeFromParent();
@@ -102,26 +130,34 @@ export function createPaddies(env, scene) {
     if (!plants.mesh.parent) scene.add(plants.mesh);
   }
 
-  function pump() {
+  function pump(layout) {
+    if (layout !== job) return;
     raf = 0;
-    if (!job) return;
     const t0 = performance.now();
     let r;
     do r = job.next(); while (!r.done && performance.now() - t0 < SLICE);
     stats.ms = Math.max(stats.ms, performance.now() - t0);
     if (r.done) job = null;
-    else raf = requestAnimationFrame(pump);
+    else raf = requestAnimationFrame(() => pump(layout));
   }
 
-  function off() {
-    if (shared) shared.uPad.value.fill(0);
-    cancelAnimationFrame(raf);
+  function clearPlants() {
+    // A pending ground-level job would otherwise put its mesh back in the air.
+    if (raf) cancelAnimationFrame(raf);
     raf = 0;
     job = null;
     at = null;
     plants?.mesh.removeFromParent();
-    stats.on = false;
     stats.plants = 0;
+  }
+
+  function off() {
+    if (shared && writers.get(shared) === writer) {
+      writers.delete(shared);
+      shared.uPad.value.fill(0);
+    }
+    clearPlants();
+    stats.on = false;
   }
 
   return {
@@ -134,23 +170,35 @@ export function createPaddies(env, scene) {
         return;
       }
       stats.on = true;
+      if (writers.get(shared) !== writer) {
+        writers.set(shared, writer);
+        shared.uPad.value.fill(0); // discard unused dry-field slots from the previous scene
+        dry.forget();
+        when = ''; // another visit may have written a different season
+      }
       season(z);
       ground(x, z);
       if (plants && lamp) plants.uniforms.uPadFill.value.copy(lamp).multiplyScalar(.35);
       if (y - env.H(x, z) > HIGH) {
-        plants?.mesh.removeFromParent();
-        at = null;
+        clearPlants();
         return;
+      }
+      // The terrain already uses the new map. A suspended placement must
+      // not publish rows from two dates, districts or distant locations.
+      if (stale || at && Math.hypot(x - at[0], z - at[1]) > REACH) {
+        spots.clear();
+        clearPlants();
       }
       if (job || !stale && at && Math.hypot(x - at[0], z - at[1]) < MOVED) return;
       stale = false;
       at = [x, z];
-      job = place(x, z);
-      raf ||= requestAnimationFrame(pump);
+      const layout = place(x, z);
+      job = layout;
+      raf = requestAnimationFrame(() => pump(layout));
     },
     dispose() {
       off();
-      codes.clear();
+      dry.dispose();
       spots.clear();
       if (!plants) return;
       plants.mesh.geometry.dispose();

@@ -1,6 +1,7 @@
 // Surveyed roundabouts outside Seoul: the table, the cut in the road tiles, and cars that go round instead of across.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { encodeRounds, decodeRounds } from '../public/structs/roundabouts/codec.js';
 import { ringLine, ringRadius, middle, width } from '../public/structs/roundabouts/ring.js';
 import { putRounds, clearCrossings, crossings } from '../public/structs/roundabouts/cut.js';
@@ -122,7 +123,7 @@ function checkRoutes(o, raw, streaming, at) {
 }
 
 // every roundabout in the real road tiles, as the traffic graph sees it
-const packs = readPacks(new URL('../public/korea', import.meta.url).pathname, json('public/data/korea-atlas.json').rTiles), index = roundIndex(list);
+const packs = readPacks(fileURLToPath(new URL('../public/korea', import.meta.url)), json('public/data/korea-atlas.json').rTiles), index = roundIndex(list);
 
 // The 26 m address width used to cut both SKRB buildings. Follow the
 // actual record ends rather than assuming a particular split count.

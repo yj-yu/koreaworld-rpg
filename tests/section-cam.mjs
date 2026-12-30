@@ -1,6 +1,7 @@
 // 구간단속(traffic-ext/section-cam.js): 평균 속도, 시작과 끝 순간 가운데 무거운 하나, 방향과 높이, 날씨 제한, 실제 길 위의 자리
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { SECTIONS, SEC_MSG, createSectionCam, gateAt, sectionLimit, worst } from '../public/traffic-ext/section-cam.js';
 import { createSchoolCam } from '../public/traffic-ext/school-cam.js';
 import { wetSpeed } from '../public/traffic-ext/regional.js';
@@ -41,8 +42,35 @@ for (const dt of [1 / 60, 1 / 20, .2]) {
 for (const [o, why] of [[{ z: 30 }, '옆길'], [{ deck: 8 }, '고가 위아래의 다른 길'], [{ c: 3 }, '일반 도로'], [{ side: true }, '가로지르는 길'], [{ back: true }, '맞은편']]) { const r = await run(() => 130, o); assert.deepEqual([r.in, r.out], [0, 0], why); }
 for (const car of [{ vid: 'ambulance' }, { vid: 'sedan', ai: {} }]) { G.st.car = car; assert.equal((await run(() => 130)).in, 0); } G.st.car = { vid: 'sedan' };
 
+// A player can switch seats at a bridge gate. The first position seen in
+// the new vehicle is a baseline, never the endpoint of someone else's run.
+for (const change of ['walk', 'auto', 'car', 'driver', 'model', 'brief']) {
+  const C = createSectionCam(() => assert.fail('charged for a different trip'), [S]);
+  let driving = true;
+  const ctx = { drive: () => driving, edgesNear: () => [{ c: 0, w: 11, pts: [-500, 0, 2500, 0] }], yAt: () => 20 };
+  G.st = { car: { vid: 'sedan', pos: { y: 20 } } };
+  const step = (x, dt = .25) => C.update(dt, x, 0, 12, ctx);
+  step(-5); step(5);
+  assert.equal(C.stats.in, 1);
+  for (let x = 10; x <= 1995; x += 5) step(x);
+  if (change === 'car') G.st.car = { ...G.st.car };
+  if (change === 'driver') G.st = { ...G.st };
+  if (change === 'model') G.st.car.vid = 'taxi';
+  if (change === 'auto') { G.st.car.ai = {}; step(1995); G.st.car.ai = null; }
+  if (change === 'walk' || change === 'brief') {
+    driving = false; step(1995, change === 'brief' ? .01 : .25); driving = true;
+  }
+  step(2005);
+  assert.equal(C.stats.out, 0, change);
+  assert.equal(C.run, null, change);
+  // A real pass on the resumed trip must still register, without a cooldown.
+  step(1997); step(2002);
+  assert.equal(C.stats.out, 1, change);
+}
+G.st = { car: { vid: 'sedan', pos: { y: 20 } } };
+
 // 자리: 문마다 게임의 고속도로 위에 있고, 그 길의 달리는 방향이 문의 방위와 같다
-const atlas = JSON.parse(src('public/data/korea-atlas.json')), packs = readPacks(url('public/korea').pathname, atlas.rTiles);
+const atlas = JSON.parse(src('public/data/korea-atlas.json')), packs = readPacks(fileURLToPath(url('public/korea')), atlas.rTiles);
 for (const s of SECTIONS) {
   const straight = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) / 1000; assert.ok(straight < s.km && straight > s.km * .8, s.n + ' 길이 ' + straight);
   for (const g of [s.a, s.b]) {

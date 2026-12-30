@@ -1,0 +1,19 @@
+{
+  "id": "gangjin-byeongyeong-honggyo",
+  "kind": "landmark",
+  "name": "Honggyo Arched Bridge of Byeongyeong Fortress, Gangjin (병영성홍교)",
+  "files": [
+    "models/heroes/gangjin-byeongyeong-honggyo.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.811927,
+    34.721845
+  ],
+  "notes": "Documented (Korea Heritage Service open API, https://www.khs.go.kr , record 21|0001290000000|36; heritage wiki and encyclopedia of the Academy of Korean Studies): one arch of 74 rectangular granite stones in 26 rows, boulders filled in beside it, clay on top, a dragon head with a pearl in its mouth on the crown; published size 4.5 m high, 6.75 m for the arch. Estimated from the one official photograph: width 3.1 m, ring depth, shape of the back, edge stones, length of the boulder walls, all carving. The map data has neither the stream nor the bridge: its heading and a short hollow with still water under it are assumed, and the modern concrete repair and the road bridge beside it are left out."
+}

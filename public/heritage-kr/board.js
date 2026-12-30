@@ -22,7 +22,7 @@ export function board(S, out, at, name, rank, seed) {
     S.box(0, -.3, -.02, half * 2 * .82, 1, .22, POST, { taper: .94 }); S.box(0, .7, 0, half * 2, .62, .05, face, { bottom: true });
   }
   const d = wide ? .036 : .031, [nx, nz] = at.normal(0, 1), [x, z] = at.at(0, d), top = y + (wide ? 1.36 : 1.1);
-  text.forEach((t, i) => out.text(t, x, z, nx, nz, Math.min(half * .94, t.length * size * .29), top - i * size * 1.35, size, CREAM));
-  if (rank) out.text(rank, x, z, nx, nz, Math.min(half * .8, rank.length * size * .19), top - text.length * size * 1.35 - .02, size * .66, GOLD);
+  text.forEach((t, i) => out.text(t, x, z, nx, nz, Math.min(half * .94, t.length * size * .29), top - i * size * 1.35, size, CREAM, 'near'));
+  if (rank) out.text(rank, x, z, nx, nz, Math.min(half * .8, rank.length * size * .19), top - text.length * size * 1.35 - .02, size * .66, GOLD, 'near');
   out.solid(at.x, at.z, Math.min(half, .6), y + 1.4);
 }

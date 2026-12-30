@@ -91,7 +91,7 @@ for (const key of chunks.split(' ')) {
   const x = Math.floor(tx / 2), z = Math.floor(tz / 2), coll = new ChunkCollider();
   const tile = (i, j) => read('chunks/height_' + i + '_' + j + '.bin');
   const dx = tx & 1 ? 1 : -1, dz = tz & 1 ? 1 : -1;
-  self.onmessage({ data: {
+  await self.onmessage({ data: {
     type: 'build', id: 1, key, lod: 'near', buffer, demBuf: tile(x,z),
     extraDemBufs: [tile(x+dx,z), tile(x,z+dz), tile(x+dx,z+dz)],
   } });

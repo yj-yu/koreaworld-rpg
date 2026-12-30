@@ -1,27 +1,34 @@
 // Farm and village animals outside Seoul: Hanwoo and dairy cows at the sheds and in small pens, sheep, cattle and horses on the pastures of real ranches, black
 // goats on slopes in the south, and in the farmyards hens, dogs on a chain and cats.
-//   sheds.js, ranches.js, goats.js, yards.js  which herds there are and where they stand      pen.js, ground.js  fences, slopes, free ground
+//   safari/  the animals of Everland: shapes, coats, herds and hours      public/gardens/zoo/  those of the public zoos
+//   sheds.js, farmyards.js, ranches.js, goats.js, yards.js  which herds there are and where they stand      pen.js, ground.js  fences, slopes, free ground
 //   calendar.js  season and hours             member.js  one animal and what it does next      species.js, coats.js  kinds, sizes, colours
 //   loft.js, beasts.js, small.js, shapes.js   the shapes and the texture they are kept in      motion.js, shader.js  walking, grazing, lying on the GPU
 //   slots.js  who is drawn, and how finely
 // One draw call of at most 8,928 triangles near a herd, half of that on weak devices; nothing in the scene where there are no animals. No shadow pass.
 // A frame writes the time and the place of the player into two uniforms. Twice a second the herds are looked at; the table of the animals is only written when
-// one of them does something else or the ones drawn change. New herds are put on the ground in slices of SLICE ms.
+// one of them does something else or the ones drawn change. Shapes are made and new herds are put on the ground in
+// slices of SLICE ms, which go on between the looks (../between.js).
 import { koreanTime } from '../index.js';
 import { moment } from '../../nature/tidal-flats.js';
-import { doing, sunAt } from './calendar.js';
+import { doing, SEASON, sunAt } from './calendar.js';
+import { farmHerds } from './farmyards.js';
 import { goatHerd } from './goats.js';
 import { change, writeLine } from './member.js';
+import { parkHerds } from './dogparks.js';
 import { ranchHerds } from './ranches.js';
 import { COLUMNS, animalMaterial, animalUniforms } from './shader.js';
 import { CORNERS, FAR, prepare, shapeTexels } from './shapes.js';
+import { safariHerds } from './safari/herds.js';
 import { shedHerd, shedsOf } from './sheds.js';
+import { between } from '../between.js';
 import { MOST, choose, fill } from './slots.js';
 import { yardHerds } from './yards.js';
+import { createZoos } from '../../gardens/zoo/herds.js';
 
 const { abs, hypot, max, min, round } = Math;
 export const SEEN = 260;
-export const SLICE = 1.5; // ms of placing in one look
+export const SLICE = 1.5; // ms of work at a time
 const FLOAT = 1015; // THREE.FloatType, which the game does not ship by name
 const HUSH = 60; // metres: a herd does not go home or come out while somebody is as near as this
 const JUMP = .5; // hours: a clock that moves more than this between two looks was set
@@ -34,7 +41,48 @@ export function createCountryAnimals(env, scene) {
   const ofVillage = new WeakMap(); // village -> plans of its herds
   const ofShed = new Map(); // key -> plan
   let ranches = [];
-  let asked = false;
+  let zoos = null; // (x, z) -> plans, once asked for
+  let request = null, failures = 0, retryAt = 0, loaded = false;
+
+  // Each renderer owns its request. No wake-ups after leaving the region,
+  // and a stalled download cannot supersede the next visit's catalogue.
+  function failed() {
+    retryAt = performance.now() + min(120000, 5000 * 2 ** failures++);
+  }
+
+  async function loadRanches(job) {
+    try {
+      const data = await env.json('country/ranches.json', job.controller.signal);
+      if (job !== request) return;
+      for (const { x, z, r, home, herds } of data.ranches) {
+        if (![x, z, r].every(Number.isFinite) || r <= 0 ||
+            (home && (!Array.isArray(home) || home.length !== 2 || !home.every(Number.isFinite))) ||
+            !herds.length || herds.some(h => !Object.hasOwn(SEASON, h.breed) || !Number.isSafeInteger(h.count) || h.count <= 0)) {
+          throw Error('Invalid ranch data');
+        }
+      }
+      if (!data.ranches.length) throw Error('Empty ranch data');
+      ranches = data.ranches.flatMap(ranchHerds);
+      loaded = true;
+    } catch {
+      if (job === request) failed();
+    } finally {
+      if (job === request) request = null;
+    }
+  }
+
+  function pollRanches() {
+    if (loaded) return;
+    const now = performance.now();
+    if (request && now - request.start >= 30000) {
+      request.controller.abort();
+      request = null;
+      failed();
+    }
+    if (request || now < retryAt) return;
+    request = { controller: new AbortController(), start: now };
+    loadRanches(request);
+  }
   let drawing = prepare(); // the shapes, until all of them are made; begun as soon as the player leaves Seoul
   let farm = null;
   let mesh = null;
@@ -43,8 +91,10 @@ export function createCountryAnimals(env, scene) {
   let start = 0;
   let origin = [0, 0];
   let shown = '';
-  let hourWas = null;
+  let lastTime = null;
   let half = false;
+  let place = [0, 0]; // of the player at the last look
+  const rest = between(() => slice(...place));
 
   const clock = () => performance.now() / 1000 - start;
 
@@ -113,27 +163,30 @@ export function createCountryAnimals(env, scene) {
   // ---- fences and coops stop walkers ----
 
   function block(h, on) {
-    const extra = globalThis.__game?.streamer?.collider?.extra;
-    if (!extra) return;
+    // The old scene can retire after the new collider is installed.
+    const extra = h.owner;
     if (h.solids.length) {
       const old = new Set(h.solids);
       let n = 0;
       for (const e of extra) if (!old.has(e)) extra[n++] = e;
       extra.length = n;
     }
+    const game = globalThis.__game;
+    h.owner = on.length && game?.scene === scene ? game.streamer?.collider?.extra : null;
+    if (!h.owner) { h.solids = []; return; }
     h.solids = on.map(({ x, z, yaw, l, w, h: high }) => {
       const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
       const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [x + c * u * l / 2 + s * v * w / 2, z - s * u * l / 2 + c * v * w / 2]);
       const [xs, zs] = [pts.map(p => p[0]), pts.map(p => p[1])];
       return { pts: new Float32Array(pts.flat()), x0: min(...xs), x1: max(...xs), z0: min(...zs), z1: max(...zs), top: env.H(x, z) + high };
     });
-    extra.push(...h.solids);
+    h.owner.push(...h.solids);
   }
 
   // ---- herds ----
 
   function plansNear(px, pz) {
-    const out = ranches.slice();
+    const out = [...ranches, ...safariHerds(), ...zoos(px, pz), ...parkHerds(px, pz, SEEN), ...farmHerds(px, pz, SEEN, env)];
     farm = farm?.parent ? farm : scene.getObjectByName('farmland');
     for (const p of shedsOf(farm, px, pz, SEEN + 60)) {
       const key = `${round(p.x)},${round(p.z)}`;
@@ -158,14 +211,28 @@ export function createCountryAnimals(env, scene) {
     block(h, solids);
   }
 
+  /** A piece of the shapes, then of the herds that are to be placed, the nearest first. Answers whether anything is left */
+  function slice(px, pz) {
+    const from = performance.now();
+    const more = () => performance.now() - from < SLICE;
+    while (drawing && more()) if (drawing.next().done) drawing = null;
+    const away = h => hypot(h.plan.x - px, h.plan.z - pz) - h.plan.r;
+    const jobs = [...herds.values()].filter(h => h.work).sort((a, b) => away(a) - away(b));
+    for (const h of drawing ? [] : jobs) {
+      while (h.work && more()) if (h.work.steps.next().done) h.work = null;
+    }
+    stats.ms = max(stats.ms, performance.now() - from);
+    return !!drawing || jobs.some(h => h.work);
+  }
+
   /** Brings the list of herds up to date and does a slice of the placing. px, pz: the player */
-  function look(px, pz, day, hour, jump) {
+  function look(px, pz, day, hour, jump, time) {
     const wanted = new Set();
     for (const plan of plansNear(px, pz)) {
       wanted.add(plan.key);
       let h = herds.get(plan.key);
       if (!h) herds.set(plan.key, h = { plan, state: '', members: [], solids: [], work: null, fresh: false });
-      const state = plan.state(day, hour, sunAt(plan.x, plan.z, day));
+      const state = plan.state(day, hour, sunAt(plan.x, plan.z, day, time));
       if (state === h.state) {
         h.work = null;
         continue;
@@ -186,22 +253,16 @@ export function createCountryAnimals(env, scene) {
       block(h, []);
       herds.delete(key);
     }
-    // the nearest herd first
-    const jobs = [...herds.values()].filter(h => h.work).sort((a, b) => hypot(a.plan.x - px, a.plan.z - pz) - a.plan.r - hypot(b.plan.x - px, b.plan.z - pz) + b.plan.r);
-    const from = performance.now();
-    while (drawing && performance.now() - from < SLICE) if (drawing.next().done) drawing = null;
-    for (const h of drawing ? [] : jobs) {
-      while (h.work && performance.now() - from < SLICE) if (h.work.steps.next().done) h.work = null;
-    }
-    stats.ms = max(stats.ms, performance.now() - from);
+    place = [px, pz];
+    if (slice(px, pz)) rest.go();
   }
 
   /** Lets every animal do what the hour says. true when one of them changed */
-  function live(day, hour, jump) {
+  function live(day, hour, jump, time) {
     let changed = false;
     const now = clock();
     for (const h of herds.values()) {
-      const sun = sunAt(h.plan.x, h.plan.z, day);
+      const sun = sunAt(h.plan.x, h.plan.z, day, time);
       for (const a of h.members) if (a.breed && change(a, doing(a, hour, sun), now, jump || h.fresh)) changed = true;
       h.fresh = false;
     }
@@ -216,17 +277,17 @@ export function createCountryAnimals(env, scene) {
 
   /** Every 500 ms. glow: 0 by day to 1 at night, light of the sky and the towns on the animals */
   function tick(px, pz, glow = 0) {
-    if (!asked) {
-      asked = true;
-      env.json('country/ranches.json').then(d => { ranches = d.ranches.flatMap(ranchHerds); }, () => {});
-    }
+    zoos ??= createZoos(env);
+    pollRanches();
     if (!herds.size && !mesh?.parent) start = performance.now() / 1000; // seconds stay small, for the sake of 32 bit numbers
-    const { day, hour } = koreanTime(moment(globalThis.__game));
-    const jump = hourWas === null || min(abs(hour - hourWas), 24 - abs(hour - hourWas)) > JUMP;
-    hourWas = hour;
+    const time = moment(globalThis.__game);
+    const { day, hour } = koreanTime(time);
+    // Continuous midnight is a small step. A saved date can jump months at the same hour.
+    const jump = lastTime === null || abs(time - lastTime) > JUMP * 36e5;
+    lastTime = time;
     half = !!env.low;
-    look(px, pz, day, hour, jump);
-    const changed = live(day, hour, jump);
+    look(px, pz, day, hour, jump, time);
+    const changed = live(day, hour, jump, time);
     const members = [...herds.values()].flatMap(h => h.members);
     // weak devices show every other animal of a herd; fences stay whole
     const list = half ? members.filter((a, i) => !a.breed || i % 2 === 0) : members;
@@ -255,6 +316,9 @@ export function createCountryAnimals(env, scene) {
     herds,
     tick,
     dispose() {
+      request?.controller.abort();
+      request = null;
+      rest.stop();
       hide();
       for (const h of herds.values()) block(h, []);
       herds.clear();

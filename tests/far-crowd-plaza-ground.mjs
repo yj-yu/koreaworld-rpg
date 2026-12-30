@@ -36,7 +36,10 @@ const steps = npc.match(/\n {2}const onSteps = (\(x, z, y\) => \{[^\n]*\});\n/)?
 assert.ok(steps, 'onSteps in npc.js is no longer where this test reads it');
 let kerb = () => -1e9;
 const coll = {}, onSteps = new Function('coll', 'const { abs, max } = Math; return ' + steps)(coll);
-const ground = new Function('swA', 'heightAt', 'onSteps', 'return ' + src)((x, z) => kerb(x, z), heightAt, onSteps);
+const paving = npc.match(/\n {2}const laid = (\(x, z\) => \{[^\n]*\});\n/)?.[1];
+assert.ok(paving, 'laid in npc.js is no longer where this test reads it');
+const laid = new Function('coll', 'heightAt', 'return ' + paving)(coll, heightAt);
+const ground = new Function('swA', 'heightAt', 'onSteps', 'laid', 'return ' + src)((x, z) => kerb(x, z), heightAt, onSteps, laid);
 // what the player stands on where the collider has no surface (main.js surfaceAt): the terrain or the landmark's top over it
 const shown = (x, z) => Math.max(heightAt(x, z), lm.platformAt(x, z));
 
@@ -52,6 +55,13 @@ coll.steps = [{ x: 3000, z: 4000, r: 1, top: () => heightAt(3000, 4000) + .3 }];
 assert.equal(ground(3000, 4000), heightAt(3000, 4000) + .3);
 assert.equal(ground(3002, 4000), heightAt(3002, 4000));
 coll.steps = null;
+// The asphalt of an alley or a crossing lies over the terrain: they stand on it, not up to the ankles in it. No bridge overhead.
+{
+  const h = heightAt(3000, 4000);
+  coll.roadAt = (x, z, most) => [h + .12, h + 5].filter(y => y <= most).pop() ?? -Infinity;
+  assert.equal(ground(3000, 4000), h + .12);
+  coll.roadAt = null;
+}
 
 // 2. The south end of Gwanghwamun Square (the paving in front of the Kyobo building), no kerbed pavement: the flagstones.
 {

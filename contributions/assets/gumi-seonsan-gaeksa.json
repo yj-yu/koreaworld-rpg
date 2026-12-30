@@ -1,0 +1,19 @@
+{
+  "id": "gumi-seonsan-gaeksa",
+  "kind": "landmark",
+  "name": "Seonsan Guesthouse, Gumi (선산객사)",
+  "files": [
+    "models/heroes/gumi-seonsan-gaeksa.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.299178,
+    36.242786
+  ],
+  "notes": "Source: Korea Heritage Service open API (https://www.khs.go.kr), record 21-0002210000000-37. Documented there and shown: one storey of 5 by 4 bays under a hip and gable roof, an entrance in the middle bay of the front, carved boards between the columns with ghost faces on the front and dogs and elephants on the sides, lions on top of the roof; the township office used it from 1914 to 1984. Read by eye from the official photographs: white panels between dark red brown timbers, a red brick foot, layered ikgong heads under deep eaves with two rows of rafters, a small red board over the entrance, a white wall with lattice and granite gate posts on the street side. Estimated: bay widths from the mapped outline (22 by 13 m, read as the eaves), heights, the design and order of the carved creatures (the photographs are too distant to copy them), which bays hold a dog or an elephant, the characters on the board, the rear side, the depth and the even level of the front yard. Left out: the office buildings and the car park behind."
+}

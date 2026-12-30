@@ -1,4 +1,5 @@
 // 서울 밖 작은 기차역: 굽는 도구(역사 고르기, 높이 낮추기, 이웃 역), 저장된 자료, 역사 꾸밈과 역명판의 모양.
+import './small-stations/names.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

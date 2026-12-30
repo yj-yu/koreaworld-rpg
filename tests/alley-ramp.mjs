@@ -1,6 +1,7 @@
 // Steep alleys (hillside golmok) are concrete stamped with anti-slip rings, flat alleys and every wider road stay asphalt.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { alleyNormals } from '../public/structs/pavement.js';
 import { build } from '../scripts/shaders.mjs';
 
 const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -23,9 +24,39 @@ const mix = (a, b, t) => a + (b - a) * t;
 const line = re => { const m = body.match(re); assert.ok(m, 'line ' + re); return m[1]; };
 const js = code => code.replace(/\b(abs|max|min)\(/g, 'Math.$1(');
 
-// Grade read off the drawn surface: the face normal of a plane that rises g metres per metre.
+// Use the normal actually produced by the worker. Crossfall varies
+// independently of longitudinal grade, including opposite slopes at
+// the two edges of the same piece of street.
+assert.ok(body.includes('vec3 fn=vR01N;'));
 const rampSrc = line(/float ramp=([^;]+);/);
-const ramp = (g, far = 30) => new Function('S', 'length', 'fn', 'vR01W', 'cameraPosition', `return ${js(rampSrc.replace('vR01W-cameraPosition', '[vR01W]'))};`)(S, v => Math.hypot(...v), { xz: [0, -g], y: 1 }, far, 0);
+const blend = new Function('S', 'length', 'fn', 'vR01W', 'cameraPosition',
+  'return ' + js(rampSrc.replace('vR01W-cameraPosition', '[vR01W]')));
+function ramp(g, far = 30, crossfall = [0,0,0], turn = false, detail = 0) {
+  const road = {pos:[], norm:[], uv:[], detail:[]};
+  for (let i=0;i<3;i++) for (const side of [1,-1]) {
+    const x=side*2, z=i*4, y=z*g+x*crossfall[i];
+    road.pos.push(...(turn ? [z,y,-x] : [x,y,z]));
+    road.norm.push(0,1,0);
+    road.uv.push(x/5,z/5);
+    road.detail.push(detail);
+  }
+  alleyNormals(road,[0,6,.09]);
+  const values = [];
+  for (let i=0;i<road.norm.length;i+=3) {
+    const [x,y,z] = road.norm.slice(i,i+3);
+    assert.ok(Math.abs(Math.hypot(x,y,z)-1)<1e-6 && y>0);
+    values.push(blend(S, v=>Math.hypot(...v), {xz:[x,z], y}, far, 0));
+  }
+  assert.ok(values.every(v=>Math.abs(v-values[0])<1e-6), 'consistent finish over both triangles');
+  return values[0];
+}
+for (const turn of [false,true]) {
+  const bank = [-.21,.20,.17];
+  assert.equal(ramp(.04,30,bank,turn), 0, 'Seoul Station pickup lane');
+  assert.equal(ramp(-.18,30,bank,turn), 1, 'downhill alley');
+  assert.ok(Math.abs(ramp(.125,30,bank,turn)-.5)<1e-6);
+  assert.equal(ramp(.19,30,bank,turn,1), 0, 'sidewalk unaffected');
+}
 assert.equal(ramp(0), 0, 'a level alley stays asphalt');
 assert.equal(ramp(.08), 0, 'an ordinary slope (8 %) stays asphalt');
 assert.ok(ramp(.125) > .2 && ramp(.125) < .8, 'changes over between 11 and 14 %');
@@ -35,7 +66,6 @@ assert.ok(body.includes('if(ramp>.001){'), 'flat roads skip the pattern');
 // Beyond the near tiles (900 m) wider roads are drawn by this branch too: no concrete there.
 assert.equal(ramp(.2, 600), 1, 'whole inside 600 m');
 assert.equal(ramp(.2, 850), 0, 'gone before the mid tiles');
-assert.ok(body.includes('cross(dFdx(vR01L),dFdy(vR01L))'), 'slope from chunk-local positions (world metres lose precision in a derivative)');
 
 // Rings: 9 cm across in a 12.5 cm cell, a groove about 1.2 cm wide, every other row shifted by half.
 const cells = +line(/vec2 rp=vec2\(vRdUv\.x\*5\.,mod\(vRdUv\.y\*5\.,4096\.\)\)\*([\d.]+);/), radius = +line(/rd=abs\(length\(fract\(rp\)-\.5\)-([\d.]+)\)/);
