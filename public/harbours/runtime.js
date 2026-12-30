@@ -25,6 +25,13 @@ const KIND = {
   cruise: { door: SHAPES.cruiseShip?.doors?.[0] ?? { x: 20.7, z: 50, y: 6.6, w: 2.4 }, hl: 175, hw: 22, top: 95, clear: 180, side: 120, way: 40, see: 9000 },
 };
 const berthDistance2 = (port, p) => (port.at[0] - p.x) ** 2 + (port.at[1] - p.z) ** 2;
+// Match moving-solids.move: it carries the passenger unless the sum of
+// axis displacements exceeds 20 m. Port boats store their poses in Float32.
+function skipsCarry(port, a, b) {
+  if (port.ship) return abs(b.x - a.x) + abs(b.z - a.z) > 20;
+  const f = Math.fround;
+  return abs(f(b.x) - f(a.x)) + abs(f(b.z) - f(a.z)) > 20;
+}
 export const won = n => n.toLocaleString('en-US');
 
 // Bound the rotated deck and pontoon from the actual quay centre. Cruise
@@ -275,6 +282,7 @@ export function createHarbours({ THREE, scene, boats }) {
     }
     if (!S0?.pos) return;
     if (jump) return carryOver(dt);
+    let beforeCarry = null;
     // after a pause (hidden tab, long hitch) the boat has gone on without its passenger: bring them back to their place on it
     if (ride?.pose && S0.mode === 'walk') {
       const R = ride, q = now(R.P.l), b = poseAt(R.P.l, R.P.e, q), a = R.pose;
@@ -294,9 +302,14 @@ export function createHarbours({ THREE, scene, boats }) {
       // Proximity also includes swimmers and neighbouring decks. Only recover
       // a passenger on the last known deck. Someone already on the new deck
       // is handled by the regular scan below.
-      if ((missed || hypot(b.x - a.x, b.z - a.z) > 15) && aboard(S0, a, R.P.K)) {
+      const onDeck = aboard(S0, a, R.P.K);
+      if (onDeck && (missed || skipsCarry(R.P, a, b))) {
         if (missed) { landHere(R.P); return; }
         const s = sin(b.yaw), c = cos(b.yaw); S0.pos.set(b.x + R.at[2] * s + R.at[0] * c, R.at[1], b.z + R.at[2] * c - R.at[0] * s); S0.vy = 0; S0.yaw += b.yaw - a.yaw; S0.camYaw += b.yaw - a.yaw;
+      } else if (onDeck) {
+        // The hull moves after this scan. Measure a walking passenger on
+        // the old deck, even when the stern is outside the new footprint.
+        beforeCarry = a;
       }
     }
     // Incheon and Jeodong have neighbouring routes. Where two deck
@@ -307,13 +320,14 @@ export function createHarbours({ THREE, scene, boats }) {
       const state = now(q.l);
       if (!goes(q.l, state)) continue;
       const pose = poseAt(q.l, q.e, state);
-      if (!aboard(S0, pose, q.K)) continue;
+      if (!(beforeCarry && q === ride.P) && !aboard(S0, pose, q.K)) continue;
       const distance = (pose.x - S0.pos.x) ** 2 + (pose.z - S0.pos.z) ** 2;
       if (q !== ride?.P && distance >= closest) continue;
       P = q; st = state; p = pose; closest = distance;
       if (q === ride?.P) break;
     }
     if (!P) { ride = null; return; }
+    const deck = beforeCarry && ride.P === P ? beforeCarry : p;
     if (!ride || ride.P !== P) { ride = { P, g, owner: S0, stage: st.stage, paid: false }; if (st.stage === 'quay' && has(P)) say('{to}행 배에 탔어요. 곧 출항해요.', { to: nm(other(P)) }); }
     const to = nm(other(P));
     // A background tab can skip the entire fare check at gangway closure.
@@ -329,8 +343,8 @@ export function createHarbours({ THREE, scene, boats }) {
       if (st.stage === 'out') say('출항해요. 갑판과 객실을 마음껏 돌아다니세요.'); else if (st.stage === 'quay') say('{to}에 도착했어요. 승선 다리로 내리세요.', { to: nm(P) });
       ride.stage = st.stage;
     }
-    { const dx = S0.pos.x - p.x, dz = S0.pos.z - p.z, s = sin(p.yaw), c = cos(p.yaw); ride.pose = p; ride.n = st.n; ride.at = [dx * c - dz * s, S0.pos.y, dx * s + dz * c]; }
-    if (st.stage === 'out' && st.sea < 0.8 && has(P)) cut(P, p, false);
+    { const dx = S0.pos.x - deck.x, dz = S0.pos.z - deck.z, s = sin(deck.yaw), c = cos(deck.yaw); ride.pose = p; ride.n = st.n; ride.at = [dx * c - dz * s, S0.pos.y, dx * s + dz * c]; }
+    if (st.stage === 'out' && st.sea < 0.8 && has(P)) cut(P, deck, false);
   }
   function ashore(P) { const Q = P.quay, S0 = G().st; if (!Q) return; const [x, z] = world(Q.pl, Q.at.ashore[0], Q.at.ashore[2]); S0.pos.set(x, Q.at.ashore[1], z); S0.vy = 0; }
   // at sea a passenger in a hurry can go straight to the other harbour
