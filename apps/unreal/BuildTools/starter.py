@@ -1,16 +1,17 @@
-"""Bundle the Windows launcher from a committed KO-OP revision, without game data."""
+"""Bundle a PC launcher from a committed KO-OP revision, without game data."""
 from argparse import ArgumentParser
 from pathlib import Path
 import re
 from subprocess import check_output
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 
 ROOT = Path(__file__).resolve().parents[3]
 WINDOWS = "apps/unreal/Windows/"
+MAC = "apps/unreal/Mac/"
 
 
-def build(output, root=ROOT):
+def build(output, root=ROOT, *, mac=False):
     def git(*args):
         return check_output(["git", *args], cwd=root)
 
@@ -20,6 +21,28 @@ def build(output, root=ROOT):
 
     def source(name):
         return git("show", revision + ":" + name)
+
+    if mac:
+        command = source(MAC + "start-mini.command")
+        if command.count(b"\nrevision=''\n") != 1:
+            raise ValueError("Commit the Mac starter first")
+        command = command.replace(b"\nrevision=''\n", b"\nrevision='" + revision.encode() + b"'\n")
+        # Keep the engine probe usable offline before any game download.
+        helpers = ("apps/unreal/BuildTools/mini_source.py", "apps/unreal/KOOPWorld.uproject",
+                   "apps/unreal/BuildTools/prepare.py", "apps/unreal/BuildTools/review.py",
+                   "apps/unreal/BuildTools/visits.py", "LICENSE", "NOTICE")
+        files = {name: source(name) for name in helpers}
+        guide = source(MAC + "README.md") + f"\nhttps://github.com/yj-yu/koreaworld-rpg/tree/{revision}\n".encode()
+        folder = f"KO-OP Mac mini {revision[:10]}/"
+        executable = ZipInfo(folder + "Start.command")
+        executable.create_system = 3
+        executable.external_attr = 0o100755 << 16
+        with ZipFile(output, "x", compression=ZIP_DEFLATED) as package:
+            package.writestr(executable, command, compress_type=ZIP_DEFLATED)
+            package.writestr(folder + "README.txt", guide)
+            for name, content in files.items():
+                package.writestr(folder + name, content)
+        return revision
 
     command = source(WINDOWS + "start-cinematic.cmd")
     launcher = source(WINDOWS + "start-unreal.ps1")
@@ -41,5 +64,7 @@ def build(output, root=ROOT):
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--mac", action="store_true", help="Build the Mac mini starter instead of the Windows starter")
     parser.add_argument("output", type=Path, help="New .zip file outside the checkout")
-    print(build(parser.parse_args().output))
+    args = parser.parse_args()
+    print(build(args.output, mac=args.mac))

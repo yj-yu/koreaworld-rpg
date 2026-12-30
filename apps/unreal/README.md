@@ -55,6 +55,8 @@ python3 BuildTools/prepare.py play --profile mini
 
 ### 맥 미니와 워크스테이션
 
+저장소가 없으면 [맥 미니 첫 실행 안내](Mac/README.md)를 따른다. 배포할 커밋을 먼저 푸시하고 저장소 루트에서 `python3 apps/unreal/BuildTools/starter.py --mac ../KO-OP-Mac.zip`으로 실행기를 묶는다. 새 ZIP의 `bash Start.command --update`는 이 도구로 설치한 소스만 갱신한다. 개발 저장소의 실행기는 Git 브랜치를 바꾸지 않는다.
+
 - Apple Silicon 맥 미니는 `mini`로 시작한다. 동시 빌드 작업 2개, 1440×900 창, 내부 해상도 100%와 일반 시간 누적 안티에일리어싱(TAA), 중심 1 km 구역을 먼저 연다. 주변 구역은 C로 켤 수 있다. 이 설정도 빌드와 임포트 과정에서는 전체 소스를 처리한다. 메모리 압박은 활성 상태 보기에서 확인한다.
 - 워크스테이션은 `full`로 주변 8개 타일과 원경, 2560×1440, 내부 해상도 비율 100%를 시험한다. 두 프로필은 기기 검증 시작점이다. `--base`는 기본 모델 비교용이다. PC판의 최종 해상도와 세부 표현은 웹 예산과 독립적이다.
 - Node 22.23.3을 PATH에 두면 실행 도구가 날짜와 임금 실험을 활성화한다. 로컬 계산기는 같은 JS 규칙을 쓴다. Node 없이도 평일과 공휴일 표본을 재생한다. 기본 저장은 한국 시각 30분 간격이며 연속 세계의 전체 저장과는 범위가 다르다.
@@ -183,6 +185,8 @@ python3 BuildTools/prepare.py package
 The Mac default `mini` limits parallel build actions to two, opens a 1440×900 window at full resolution with plain temporal anti-aliasing and starts with the central kilometre. Baking still processes all source meshes. Check memory pressure in Activity Monitor. The workstation default `full` opens 2560×1440 at 100% with eight surrounding tiles and distant relief. Both profiles are starting points. Use `--base` for a baseline. A remote shell can run doctor, verification and builds. Rendering needs a working graphics session.
 
 ### Evaluate a device
+
+For a Mac without a checkout, see [Mac mini first launch](Mac/README.md#english). After pushing the revision, run `python3 apps/unreal/BuildTools/starter.py --mac ../KO-OP-Mac.zip` at the repository root. Only a downloaded starter accepts `--update` for an installation it manages. The in-tree launcher never switches branches.
 
 For a Windows PC without a checkout use the [first-run launcher](Windows/README.md#english). After pushing the branch, run `python3 apps/unreal/BuildTools/starter.py ../KO-OP-PC-Windows.zip` from the repository root. The ZIP contains only the launchers, instructions and license information. A new install fetches the exact commit used to build the ZIP. An existing project keeps its current branch. For a rain comparison use `start-cinematic.cmd -Weather rain -At 2026-09-12T19:30:00+09:00`, then repeat with `-Base`.
 

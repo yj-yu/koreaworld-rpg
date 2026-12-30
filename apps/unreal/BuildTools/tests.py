@@ -15,9 +15,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 import live_stats
+import mini_source
 import prepare
 import review
 import shaders
+import starter
 
 
 def chunk(kind, data):
@@ -32,6 +34,106 @@ def image(seed, flat=False):
 
 
 class LocalTools(unittest.TestCase):
+    def test_mini_checkout(self):
+        # Use Git's local transport to exercise filtering and fast forwards.
+        # Never fetch from the project or use a personal working directory.
+        source = self.path / "origin"
+        source.mkdir()
+        git = mini_source.git
+        git(source, "init", "-q")
+        for key, value in (("user.name", "KO-OP fixture"), ("user.email", "local@example.invalid"),
+                           ("commit.gpgsign", "false"), ("uploadpack.allowfilter", "true"),
+                           ("uploadpack.allowanysha1inwant", "true")):
+            git(source, "config", key, value)
+        git(source, "commit", "--allow-empty", "-qm", "prehistory")
+        for name in (*mini_source.REQUIRED, "research/extra/file", "audit/report", "public/car"):
+            file = source / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(b"first")
+        git(source, "add", "-f", ".")
+        git(source, "commit", "-qm", "first")
+        first = git(source, "rev-parse", "HEAD")
+        player = self.path / "새 게임"
+        local = player / "public/car"
+        with patch.object(mini_source, "SOURCE", source.as_uri()):
+            with patch.object(mini_source, "fetch", side_effect=OSError("offline")), self.assertRaises(OSError):
+                mini_source.prepare(player, first)
+            self.assertFalse(player.exists())
+            mini_source.prepare(player, first)
+            self.assertFalse((player / "audit").exists())
+            self.assertFalse((player / "research/extra").exists())
+            self.assertEqual(local.read_bytes(), b"first")
+            (source / "public/car").write_bytes(b"second")
+            git(source, "commit", "-qam", "second")
+            second = git(source, "rev-parse", "HEAD")
+            with patch.object(mini_source, "fetch", side_effect=AssertionError("unexpected network")):
+                mini_source.prepare(player, first)
+                mini_source.prepare(player, second)
+                local.write_bytes(b"team work")
+                with self.assertRaises(ValueError):
+                    mini_source.prepare(player, second, True)
+                self.assertEqual(local.read_bytes(), b"team work")
+                local.write_bytes(b"first")
+                git(player, "checkout", "-qb", "collaboration")
+                with self.assertRaises(ValueError):
+                    mini_source.prepare(player, second, True)
+                git(player, "checkout", "-q", mini_source.BRANCH)
+            saved = player / "keep.txt"
+            saved.write_bytes(b"local")
+            mini_source.prepare(player, second, True)
+            self.assertEqual(local.read_bytes(), b"second")
+            with self.assertRaises(ValueError):
+                mini_source.prepare(player, first, True)
+            self.assertEqual(git(player, "rev-parse", "HEAD"), second)
+            self.assertEqual(saved.read_bytes(), b"local")
+            with self.assertRaises(ValueError):
+                mini_source.prepare(self.path, first)
+            # Migrate the first ZIP's exact shape without moving its branch.
+            old = self.path / "previous"
+            old.mkdir()
+            git(old, "init", "-q")
+            git(old, "remote", "add", "origin", source.as_uri())
+            git(old, "fetch", "--no-tags", "--depth=1", "origin", first)
+            git(old, "checkout", "-qb", mini_source.LEGACY_BRANCH, first)
+            with self.assertRaises(ValueError):
+                mini_source.prepare(old, second, True)
+            with patch.object(mini_source, "LEGACY", first):
+                mini_source.prepare(old, second)
+                self.assertEqual(git(old, "rev-parse", "HEAD"), first)
+                mini_source.prepare(old, second, True)
+                self.assertEqual(git(old, "rev-parse", mini_source.LEGACY_BRANCH), first)
+                self.assertEqual(mini_source.installed(old), (second, False))
+
+    def test_mini_starter(self):
+        revision = "abc1" * 10
+
+        def committed(command, cwd):
+            self.assertEqual(cwd, self.path)
+            if command[1] == "rev-parse":
+                return revision.encode()
+            self.assertEqual(command[:2], ["git", "show"])
+            commit, name = command[2].split(":")
+            self.assertEqual(commit, revision)
+            if name == "apps/unreal/Mac/start-mini.command":
+                return b"#!/bin/bash\nrevision=''\n"
+            return name.encode()
+
+        target = self.path / "starter.zip"
+        with patch.object(starter, "check_output", committed):
+            self.assertEqual(starter.build(target, self.path, mac=True), revision)
+            with self.assertRaises(FileExistsError):
+                starter.build(target, self.path, mac=True)
+        with zipfile.ZipFile(target) as package:
+            folder = "KO-OP Mac mini " + revision[:10] + "/"
+            command = folder + "Start.command"
+            self.assertEqual(package.getinfo(command).external_attr >> 16, 0o100755)
+            self.assertIn(f"revision='{revision}'".encode(), package.read(command))
+            self.assertIn(revision.encode(), package.read(folder + "README.txt"))
+            allow = ("Start.command", "README.txt", "LICENSE", "NOTICE", "apps/unreal/KOOPWorld.uproject",
+                     "apps/unreal/BuildTools/mini_source.py", "apps/unreal/BuildTools/prepare.py",
+                     "apps/unreal/BuildTools/review.py", "apps/unreal/BuildTools/visits.py")
+            self.assertCountEqual(package.namelist(), [folder + name for name in allow])
+
     def test_live_play_intervals(self):
         # Streaming capture with later columns, an unfocused gap and private
         # engine metadata. The summary is numeric and focus-scoped.
