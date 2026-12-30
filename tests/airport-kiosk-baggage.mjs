@@ -148,4 +148,30 @@ for (const left of [SHUT, -1]) {
   now = flight.at;
   tick();
 }
+// A cached mobile action can fire before the first frame after resume.
+// Check the domestic handoff itself, without opening another kiosk dialog.
+timetable = { hub: () => ({ dest, no: '101' }) };
+for (const left of [SHUT, SHUT - .5, SHUT - 1, SHUT - 1.001, -1, SHUT + .001]) {
+  choose(0, 'drop', '14A');
+  const delayed = counter(), { flight } = walker.trip;
+  assert.equal(flight.code, 'RSU');
+  const printed = passes;
+  now = flight.at - left;
+  delayed();
+  if (left > SHUT - 1) {
+    assert.equal(walker.trip.bag, 'sent');
+    assert.match(walker.trip.tag, /^KO\d{6}$/);
+  } else {
+    assert.equal(walker.trip.bag, 'with', 'a closed flight accepted a bag');
+    assert.equal(walker.trip.tag, null);
+    tick();
+    assert.equal(walker.trip.flight, null);
+  }
+  view.spots = [kiosk];
+  now = flight.at + 1;
+  tick(3);
+  assert.equal(view.S.bag, null);
+  assert.equal(passes, printed);
+  assert.equal(walker.trip.flight, null);
+}
 console.log('[PASS] Domestic kiosk changes preserve checked luggage and reject delayed actions');

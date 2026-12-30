@@ -217,7 +217,7 @@ export function hubs(field, api) {
         if (s.letter !== issued.letter) return { text: '', line: `이 항공편 수하물은 ${issued.letter} 카운터에서 받습니다` };
         return { text: '수하물 부치기', line: `${s.letter} 카운터, ${issued.number}`, run() {
           if (!on || st.airTrip !== J || J.flight !== issued || J.bag !== 'with' || J.stage || busy ||
-              abs(s.y - y) > 1 || hypot(s.d - d, s.k - k) >= s.r) return;
+              issued.at - now() <= SHUT - 1 || abs(s.y - y) > 1 || hypot(s.d - d, s.k - k) >= s.r) return;
           handIn(s, toast);
         } };
       }
