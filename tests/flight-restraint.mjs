@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import * as T from '../src/three-ns.js';
 import {flightView} from '../public/airports/flight-view.js';
-import {seats} from '../public/airports/cabin.js';
+import {cabinShape,seats} from '../public/airports/cabin.js';
 import {seatPlan} from '../public/airports/seats.js';
 import {airports} from '../public/airports/layout.js';
-import {beltOn} from '../public/airports/cabin-screens.js';
+import {beltOn,cell} from '../public/airports/cabin-screens.js';
 
 // Exercise the actual camera, prompt and single texture together. Keep
 // the same altitude, position and clock to isolate changes of flight phase.
@@ -40,7 +40,18 @@ try{
   const draw=(dt=.016)=>view.apply(camera,target,dt);
   const keys=new Set();
   draw();
-  const tex=model.getObjectByName('cabin-screens').material.map;
+  const screens=model.getObjectByName('cabin-screens'),tex=screens.material.map;
+  const {index,attributes:{position,uv}}=screens.geometry;
+  const {displays}=cabinShape(T,true);
+  assert.equal(index.count,displays.length*6);
+  // Compare the actual mirrored cabin with each atlas cell, including
+  // the last panel. A bad diagonal can mix two adjacent seat screens.
+  for(const [i,[[a,b,c,d],name]] of displays.entries()){
+    const v=i*4,[u0,v0,u1,v1]=cell(name);
+    assert.deepEqual(index.array.slice(6*i,6*i+6),new Uint16Array([v,v+1,v+2,v,v+2,v+3]));
+    assert.deepEqual(position.array.slice(3*v,3*v+12),new Float32Array([...b,...a,...d,...c]));
+    assert.deepEqual(uv.array.slice(2*v,2*v+8),new Float32Array([u0,1-v1,u1,1-v1,u1,1-v0,u0,1-v0]));
+  }
   const version=tex.version;
   assert.ok(labels.includes('활주로로 이동'));
   assert.equal(lamp.at(-1),'#35404a');

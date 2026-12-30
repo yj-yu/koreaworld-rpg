@@ -5,8 +5,11 @@ export function outerParts(T,body) {
   const {index,attributes,drawRange}=body.geometry;
   const {position}=attributes, ids=index.array;
   const {start,count}=drawRange, end=Math.min(ids.length,start+count);
-  const remap=new Uint32Array(position.count);
-  let vertices=0,indices=0;
+  // Zero marks an unused vertex. The joined airliner still fits in
+  // 16 bits, including its one-based fine model vertex numbers.
+  const Id=position.count>65535?Uint32Array:Uint16Array;
+  const remap=new Id(position.count);
+  let vertices=0,indices=0,first=position.count,last=-1;
   function visible(i){
     return Math.abs(position.getX(ids[i]))>=1.99 ||
       Math.abs(position.getX(ids[i+1]))>=1.99 ||
@@ -16,12 +19,18 @@ export function outerParts(T,body) {
   for(let i=start;i<end;i+=3){
     if(!visible(i))continue;
     indices+=3;
-    for(let k=i;k<i+3;k++)if(!remap[ids[k]])remap[ids[k]]=++vertices;
+    for(let k=i;k<i+3;k++){
+      const id=ids[k];
+      if(remap[id])continue;
+      remap[id]=++vertices;
+      if(id<first)first=id;
+      if(id>last)last=id;
+    }
   }
   const out=new T.BufferGeometry();
   for(const key of ['position','normal','color']){
     const src=attributes[key],dst=new Float32Array(vertices*3);
-    for(let v=0;v<remap.length;v++){
+    for(let v=first;v<=last;v++){
       if(!remap[v])continue;
       const at=(remap[v]-1)*3;
       dst[at]=src.getX(v);

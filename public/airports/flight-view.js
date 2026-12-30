@@ -16,9 +16,9 @@ const moves=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','Arro
 
 
 function screenMesh(T,screens) {
-  const quads=decals();
+  const {displays}=cabinShape(T,true),quads=decals(displays.length);
   // The cabin group is mirrored front to back, so left and right change places.
-  for(const [[a,b,c,d],name] of cabinShape(T,true).displays)quads.add([b,a,d,c],cell(name));
+  for(const [[a,b,c,d],name] of displays)quads.add([b,a,d,c],cell(name));
   const mesh=new T.Mesh(quads.geometry(T,{normals:false}),new T.MeshBasicMaterial({map:screens.texture,toneMapped:false,side:T.DoubleSide}));
   mesh.name='cabin-screens';
   return mesh;
