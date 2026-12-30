@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { TILE, decodeTile, encodeTile, packPoints, tileName, unpackPoints } from '../public/grounds/format.js';
+import { TILE, decodeTile, encodeTile, packPoints, tileName, tileReader, unpackPoints } from '../public/grounds/format.js';
 import { createStore } from '../public/grounds/store.js';
 import { LIFT, arc, line, rectangle, spacing } from '../public/grounds/drape.js';
 import { frame } from '../public/countryside/hill/frame.js';
@@ -17,6 +17,16 @@ const close = (a, b, e = 1e-6, text = '') => assert(Math.abs(a - b) <= e, `${tex
 // tiles
 const rows = [[0, 159999, -1, 63, 64, -64, -65, 1e9], [], [5]];
 assert.deepEqual(decodeTile(encodeTile(rows)), rows);
+// Exercise every one-byte value and both sides of the 28-bit decoder boundary.
+const limits = [Array.from({ length: 128 }, (_, i) => i - 64), [-134217729, -134217728, 134217727, 134217728, -(2 ** 50), 2 ** 50]];
+const packedLimits = encodeTile(limits), reader = tileReader(packedLimits), atFirst = reader.offset();
+assert.deepEqual(reader.row(), limits[0]);
+const atSecond = reader.offset();
+assert.deepEqual(reader.row(), limits[1]);
+reader.finish();
+assert.deepEqual(reader.row([], atFirst), limits[0]);
+assert.deepEqual(reader.row([], atSecond), limits[1]);
+assert.throws(() => decodeTile(packedLimits.subarray(0, -1)), /early/);
 assert.throws(() => encodeTile([[.5]]), /whole/);
 assert.throws(() => decodeTile(encodeTile(rows).slice(0, -1)), /early/);
 assert.throws(() => decodeTile(Uint8Array.of(...encodeTile(rows), 0)), /long/);
