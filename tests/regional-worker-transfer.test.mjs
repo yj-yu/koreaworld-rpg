@@ -190,3 +190,29 @@ test('busy service days transfer once, preserve provenance and leave fallback ru
   assert.throws(() => createPlanner({ stops: { length: 2, positions }, routes: [a] }), RangeError);
   assert.equal(departures[0], 360);
 });
+
+test('repeated local runs transfer calls once without sharing departures or intersecting branches', async () => {
+  const stops = Array(5).fill(point);
+  const routes = [
+    { stops: [4, 1, 2, 0], departures: [360], offsets: [0, 1, 2, 4] },
+    { stops: [4, 1, 2, 0], departures: [400], offsets: [0, 2, 4, 6] },
+    { stops: [4, 3, 2, 0], departures: [420], offsets: [0, 1, 3, 4] },
+    { stops: [4, 3, 2, 0], departures: [440], offsets: [0, 4, 5, 6] }
+  ];
+  const copy = await capture({ stops, routes });
+  const [a, b, c, d] = copy.routes;
+  assert.equal(a.stops.buffer.byteLength, 16);
+  assert.equal(a.stops, b.stops);
+  assert.equal(c.stops, d.stops);
+  assert.notEqual(a.stops.byteOffset, c.stops.byteOffset);
+  for (const [i, line] of copy.routes.entries()) {
+    assert.deepEqual([...line.stops], routes[i].stops);
+    assert.deepEqual(line.departures, routes[i].departures);
+    assert.deepEqual(line.offsets, routes[i].offsets);
+  }
+  const remote = createPlanner({ stops: { length: stops.length, positions: copy.positions }, routes: copy.routes });
+  const local = createPlanner({ stops, routes });
+  for (const time of [360, 361, 401, 421, 441]) {
+    assert.deepEqual(remote.plan(4, 0, time), local.plan(4, 0, time));
+  }
+});

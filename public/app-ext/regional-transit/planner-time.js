@@ -65,17 +65,19 @@ function offsets(route, stops) {
   // avoid charging a full minute of rounding at every stop.
   const speed = route.kind === 'rural' || route.kind === '농어촌' ? 32 : 24;
   let values = new Uint8Array(sequence.length);
+  const p = stops.positions;
   let elapsed = 0;
   for (let i = 1; i < sequence.length; i++) {
-    const a = sequence[i - 1], b = sequence[i], p = stops.positions;
+    const a = sequence[i - 1], b = sequence[i];
     const meters = p ? segmentMeters(p[2 * a], p[2 * a + 1], p[2 * b], p[2 * b + 1])
       : metersBetween(stops[a], stops[b]);
     elapsed += Math.max(1, 0.33 + meters * 1.2 * 0.06 / speed);
-    if (!Number.isFinite(elapsed) || Math.ceil(elapsed) >= DAY) {
+    // Reject non-finite distances and a rounded trip of 24 hours or more.
+    if (!(elapsed <= DAY - 1)) {
       throw new RangeError('Regional trip exceeds one day');
     }
     // Widen once, before rounding a long trip past the byte boundary.
-    if (elapsed > 255 && values instanceof Uint8Array) {
+    if (elapsed > 255 && values.BYTES_PER_ELEMENT === 1) {
       const wide = new Uint16Array(sequence.length);
       wide.set(values);
       values = wide;
@@ -85,10 +87,42 @@ function offsets(route, stops) {
   return values;
 }
 
+// A slot remembers one previous line, never a platform key or a copy
+// of its calls. On collision compare every visit, including loops.
+// Larger networks may still match the first 65535 recorded variants.
+export function matchingRun(routes, recent, i) {
+  const route = routes[i], seq = route.stops;
+  const slot = (seq[0] * 31 + seq.length) % recent.length;
+  const j = recent[slot] - 1;
+  if (i < 65535) recent[slot] = i + 1;
+  if (j < 0 || routes[j].kind !== route.kind) return -1;
+  const prior = routes[j].stops;
+  if (prior.length !== seq.length) return -1;
+  for (let k = 0; k < seq.length; k++) if (prior[k] !== seq[k]) return -1;
+  return j;
+}
+
+// Explicit offsets always go through their own validation. Two services
+// with the same calls still have independent calendars and departure times.
+export function servicesFor(routes, stops) {
+  const services = new Array(routes.length);
+  const recent = new Uint16Array(Math.min(routes.length, 512));
+  for (let i = 0; i < routes.length; i++) {
+    const route = routes[i];
+    const j = route.offsets == null ? matchingRun(routes, recent, i) : -1;
+    services[i] = makeService(route, stops, j < 0 ? null : services[j].elapsed);
+  }
+  return services;
+}
+
 export function serviceFor(route, stops) {
+  return makeService(route, stops);
+}
+
+function makeService(route, stops, shared) {
   const worker = !!stops?.positions;
   const times = departures(route, worker);
-  const elapsed = offsets(route, stops);
+  const elapsed = shared ?? offsets(route, stops);
   const estimated = route.departures == null || route.departuresEstimated === true;
   const travelEstimated = route.offsets == null || route.offsetsEstimated === true;
   const previous = route.previousDepartures == null || route.previousDepartures === route.departures

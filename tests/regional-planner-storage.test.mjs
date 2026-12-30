@@ -200,3 +200,36 @@ test('transfers span adjacent platform words and the final partial word after mi
   assert.equal(planner.plan(0, 31, 1439).arrive, 1449);
   assert.deepEqual(planner.plan(0, 1, 1439), trip);
 });
+
+test('identical platform runs share estimates but retain independent timetables on phone and worker', () => {
+  const points = [127, 127.08, 127.01, 127.03].map(lon => ({ lat: 36, lon }));
+  const positions = Float64Array.from(points.flatMap(p => [p.lat, p.lon]));
+  const routes = [
+    route([0, 1, 3], [], undefined),
+    route(Uint16Array.of(0, 1, 3), [560]),
+    route([0, 1, 3], [720], [0, 2, 5]),
+    route([0, 1, 3], [640]),
+    route([0, 2, 3], [700]),
+    { ...route([0, 2, 3], [710]), kind: 'rural' }
+  ];
+  for (const stops of [points, { length: points.length, positions }]) {
+    const planner = createPlanner({ stops, routes });
+    assert.equal(planner.offsets(0), planner.offsets(1));
+    assert.equal(planner.offsets(1), planner.offsets(3));
+    assert.deepEqual([...planner.offsets(2)], [0, 2, 5]);
+    for (const i of [1, 4, 5]) {
+      assert.deepEqual(planner.offsets(i), serviceFor(routes[i], stops).elapsed);
+    }
+    assert.deepEqual(planner.board(0, 550).map(row => row.depart), [560, 640, 700, 710, 720, null]);
+    assert.equal(planner.plan(0, 3, 550, { maxTransfers: 0 }).legs[0].route, 1);
+    const bad = route([0, 1, 3], [2880]);
+    assert.throws(() => createPlanner({ stops, routes: [routes[0], bad] }), /departures/);
+  }
+});
+
+test('invalid and excessively long segments cannot enter the estimated offset table', () => {
+  for (const lon of [NaN, Infinity, 150]) {
+    const stops = [{ lat: 36, lon: 127 }, { lat: 36, lon }];
+    assert.throws(() => createPlanner({ stops, routes: [route([0, 1], [600])] }), /exceeds one day/);
+  }
+});

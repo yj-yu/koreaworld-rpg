@@ -1,4 +1,4 @@
-import { boardEntry, latestOrigin, nextOrigin, originEstimated, serviceFor } from './planner-time.js';
+import { boardEntry, latestOrigin, nextOrigin, originEstimated, servicesFor } from './planner-time.js';
 import { createWalkIndex } from './planner-walk.js';
 
 export const CHANGE_MINUTES = 2;
@@ -406,7 +406,7 @@ export function createPlanner(pack) {
   const { stops, routes } = pack;
   const count = stops.length;
   const index = buildIndex(count, routes);
-  const services = routes.map(route => serviceFor(route, stops));
+  const services = servicesFor(routes, stops);
   let walk;
 
   // Repeated checks at the same terminal usually have the same order.

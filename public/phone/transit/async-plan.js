@@ -1,3 +1,4 @@
+import { matchingRun } from '../../app-ext/regional-transit/planner-time.js';
 import { platformX, platformZ, projectedX, projectedZ } from '../../app-ext/regional-transit/planner-walk.js';
 
 // Delay the worker and the second index until someone actually asks for
@@ -33,7 +34,7 @@ function initialize(worker, pack) {
   // one owned buffer, never detach the pack used by the on-device fallback.
   // Keep ordinary arrays if a future network outgrows 16-bit stop IDs.
   const transfer = [positions.buffer, shifts.buffer];
-  let calls, shared, cursor = 0;
+  let calls, shared, repeats, cursor = 0;
   // Short rural lists cost less to clone than to describe with another view.
   const minimum = 16;
   let size = 0, offset = 0;
@@ -50,6 +51,16 @@ function initialize(worker, pack) {
       if (!shared) continue;
       if (!(stops instanceof Uint16Array) || stops.buffer !== shared || stops.byteOffset > bytes) shared = null;
       else bytes = Math.max(bytes, stops.byteOffset + stops.byteLength);
+    }
+    if (!shared) {
+      const recent = new Uint16Array(Math.min(pack.routes.length, 512));
+      for (let i = 0; i < pack.routes.length; i++) {
+        const j = matchingRun(pack.routes, recent, i);
+        if (j < 0) continue;
+        repeats ??= new Uint16Array(pack.routes.length);
+        repeats[i] = j + 1;
+        total -= pack.routes[i].stops.length;
+      }
     }
     calls = shared ? new Uint16Array(shared.slice(0, bytes)) : new Uint16Array(total);
     transfer.push(calls.buffer);
@@ -68,10 +79,15 @@ function initialize(worker, pack) {
     }
     return minutes.subarray(start, offset);
   }
-  const routes = pack.routes.map(route => {
+  const routes = new Array(pack.routes.length);
+  for (let i = 0; i < pack.routes.length; i++) {
+    const route = pack.routes[i];
     let stops = route.stops;
     if (shared) {
       stops = new Uint16Array(calls.buffer, stops.byteOffset, stops.length);
+    } else if (repeats?.[i]) {
+      // Share only the worker's private copy. The fallback owns its original.
+      stops = routes[repeats[i] - 1].stops;
     } else if (calls) {
       calls.set(stops, cursor);
       const start = cursor;
@@ -93,8 +109,8 @@ function initialize(worker, pack) {
     if (route.nextDepartures != null) line.nextDepartures = route.nextDepartures;
     if (route.nextEstimated != null) line.nextEstimated = route.nextEstimated;
     if (route.publishedOrigins) line.publishedOrigins = route.publishedOrigins;
-    return line;
-  });
+    routes[i] = line;
+  }
   worker.postMessage({ positions, shifts, routes }, transfer);
 }
 
