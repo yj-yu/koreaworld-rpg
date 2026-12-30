@@ -4,6 +4,8 @@
 
 Real bus routes, stop order, first and last bus and daily runs, one source file per city. Write the file, bake it, and buses in that region follow it. No game code change is needed.
 
+부여군 600번 부여여객행은 같은 번호의 수정상가행과 다른 운행표를 쓴다. 2026-07-16 기준 한국교통안전공단 [노선](https://www.data.go.kr/data/15105964/fileData.do)과 [시간표](https://www.data.go.kr/data/15150451/fileData.do)에서 294000388의 기점 첫차, 막차와 횟수를 사용한다. 양쪽 자료의 이용허락범위는 제한 없음이다. 평일 중간 시각 및 정류장 차례는 추정이다. 충청권 자료를 다시 가져올 때 원본 15150451.csv를 raw/bus에 두고 충청권 생성기를 실행한다. 세 종류의 운행일, 기종점 정류장과 노선 ID가 일치하는 편도 노선만 원문을 사용한다. 타일과 도시 팩 생성 후 `node tests/chungcheong-origin.test.mjs`로 검증한다.
+
 ## 지역에서 하는 일 / Steps for one region
 
 지역 id는 `data/bases/README.md`의 여덟 곳에 `seoul`을 더한 아홉입니다: `seoul`, `gyeonggi-south`, `gyeonggi-north`(인천), `gangwon`, `chungcheong`, `jeolla`, `gyeongbuk`(대구), `gyeongnam`(부산, 울산), `jeju`. 다른 지역의 폴더는 건드리지 않습니다.
