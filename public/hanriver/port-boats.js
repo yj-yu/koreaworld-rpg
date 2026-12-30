@@ -10,6 +10,7 @@
 // Draw call: 어선 3, 여객선 3 (디테일형, 일반형, 원거리형 인스턴스, 보일 때만), 걸어 들어가는 어선 2 (배와 유리), 여객선은 유리 1 추가. 지오메트리는 처음 보일 때 만든다
 // THREE here is src/three-ns.js (picked exports, no InstancedBufferAttribute): a BufferAttribute flagged as instanced is the same thing to the renderer
 const iba = (T, a, n) => { if (T.InstancedBufferAttribute) return new T.InstancedBufferAttribute(a, n); const b = new T.BufferAttribute(a, n); b.isInstancedBufferAttribute = true; b.meshPerAttribute = 1; return b; };
+import { cullToView } from '../props-ext/view-cull.js';
 import { fishingBoat, coastalFerry } from '../traffic-ext/boat-models.js';
 import { boatGeo, boatMaterial, fineOn, litAt } from '../traffic-ext/boat-geometry.js';
 import { openBoat, glassMaterial } from '../traffic-ext/boat-cabins.js';
@@ -37,11 +38,24 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
   // 매어 둔 어선은 불을 끄고, 여객선은 밤에 창 불을 반쯤 켠다(추정)
   const mats = [boatMaterial(THREE), boatMaterial(THREE)], GLOW = [0, 0.5];
   let details = null, asked = false; // the detailed models, fetched when the first boat needs them
+  // The full list remains available to other cameras. Each update
+  // rewrites its entire active prefix, even after a skipped render.
+  function publish(a, n) {
+    if (!n) return;
+    a.clearUpdateRanges();
+    a.addUpdateRange(0, n * a.itemSize);
+    a.needsUpdate = true;
+  }
+  const views = [];
   const mk = (k, lod, cap) => {
     const m = new THREE.InstancedMesh(new THREE.BufferGeometry(), mats[k], cap);
     m.name = NAME[k] + ['', '-far', '-fine'][lod]; m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = iba(THREE, new Float32Array(cap * 3).fill(1), 3);
-    m.userData.build = () => { m.userData.build = null; m.geometry.dispose(); m.geometry = boatGeo(THREE, lod === 2 ? details[['fishingBoat', 'coastalFerry'][k]]() : BUILD[k](lod)); };
+    m.userData.build = () => {
+      m.userData.build = null; m.geometry.dispose();
+      m.geometry = boatGeo(THREE, lod === 2 ? details[['fishingBoat', 'coastalFerry'][k]]() : BUILD[k](lod));
+      views.push(cullToView(scene, m, { moving: true }));
+    };
     scene.add(m); return m;
   };
   const meshes = [0, 1].map(k => mk(k, 0, NEAR[k])), far = [0, 1].map(k => mk(k, 1, CAP[k])), fine = [0, 1].map(k => mk(k, 2, FINE[k]));
@@ -171,7 +185,9 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
       const a = Math.max(top, o);
       for (const [m, n] of [[fine[k], a - o], [meshes[k], near - a], [far[k], S.length - near]]) {
         if (n) m.userData.build?.();
-        m.count = n; m.instanceMatrix.needsUpdate = true; if (!k) m.instanceColor.needsUpdate = true;
+        m.count = n;
+        publish(m.instanceMatrix, n);
+        if (!k) publish(m.instanceColor, n);
       }
     }
     for (const [i, b] of bodies) if (b.seen !== t0) { solidsOf()?.remove(b); bodies.delete(i); }
@@ -273,6 +289,7 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
     leaveFerries();
     for (const b of bodies.values()) solidsOf()?.remove(b);
     bodies.clear();
+    for (const view of views) view.dispose();
     for (const m of api.meshes) { scene.remove(m); m.dispose(); m.geometry.dispose(); }
     mats.forEach(m => m.dispose());
     room[1].material.dispose();

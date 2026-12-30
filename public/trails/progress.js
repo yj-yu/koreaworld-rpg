@@ -214,13 +214,19 @@ export function createProgress(points, { reverse = false, cycling = false } = {}
       endDistance < Math.hypot(anchor.x - endX, anchor.z - endZ));
     const arm = line.segmentAt(alongM);
     const nearest = line.at(alongM, arm);
-    const next = offRoute ? nearest.slice() : line.at(alongM + (cycling ? 80 : 55));
-    // A hairpin or out-and-back can place the lookahead on the return
-    // leg, behind us or even on top of us. Aim at the next vertex until
-    // the target lies ahead again. An exact vertex uses the outgoing arm.
-    if (!offRoute && (next[0] - nearest[0]) * arm.dx + (next[1] - nearest[1]) * arm.dz <= 0) {
-      next[0] = arm.x + arm.dx * arm.size;
-      next[1] = arm.z + arm.dz * arm.size;
+    const lookahead = cycling ? 80 : 55;
+    const next = offRoute ? nearest.slice() : line.at(alongM + lookahead);
+    // On a switchback the return leg can still be ahead of the walker,
+    // but short of the bend along the current heading. Keep the pin at
+    // the bend until we enter the outgoing arm. Preserve right angles
+    // and pins that have yet to reach the bend.
+    const toBend = arm.start + arm.size - alongM;
+    if (!offRoute && toBend < lookahead) {
+      const forward = (next[0] - nearest[0]) * arm.dx + (next[1] - nearest[1]) * arm.dz;
+      if (forward <= 0 || forward < toBend - 1e-6) {
+        next[0] = arm.x + arm.dx * arm.size;
+        next[1] = arm.z + arm.dz * arm.size;
+      }
     }
     const cue = guide(alongM);
     const pace = anchor && motion > 0 && Math.abs(alongM - anchor.alongM) <= allowance

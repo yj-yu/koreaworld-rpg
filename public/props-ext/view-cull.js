@@ -159,8 +159,9 @@ function join(scene, one) {
 
 // mesh: an InstancedMesh, a mesh of instanced geometry or a plain triangle mesh. It must not turn or scale, only move.
 //   count(): its parts now, boxOf: see toCells (in the mesh's own space), plain: parts are triangles. For non-indexed triangles pass makeIndex(vertexCount).
-// Call changed() whenever the parts change.
-export function cullToView(scene, mesh, { count, boxOf, plain, makeIndex, recheck = LOOK }) {
+// Call changed() whenever static parts change. For moving, supply a
+// fixed-capacity rigid InstancedMesh with its geometry sphere computed.
+export function cullToView(scene, mesh, { count, boxOf, plain, makeIndex, recheck = LOOK, moving = false }) {
   const g = mesh.geometry, P = new Float64Array(16), seen = new Float64Array(25), now = new Float64Array(25);
   // where the renderer finds the numbers of an instance
   const slots = plain ? [[g, 'index']] : mesh.isInstancedMesh ? [[mesh, 'instanceMatrix'], [mesh, 'instanceColor']].filter(([o, key]) => o[key]) : Object.keys(g.attributes).filter(k => g.attributes[k].isInstancedBufferAttribute).map(k => [g.attributes, k]);
@@ -168,7 +169,7 @@ export function cullToView(scene, mesh, { count, boxOf, plain, makeIndex, rechec
   let cells = null, on, had, packs = null, room = 0, packed = NONE, ready = false, age = 0, kept = null;
   const sign = (camera, to) => { to.set(camera.matrixWorldInverse.elements); const e = camera.projectionMatrix.elements; to[16] = e[0]; to[17] = e[5]; to[18] = e[8]; to[19] = e[9]; to[20] = e[15]; to.set(mesh.matrixWorld.elements.slice(12, 15), 21); return to; };
   function grow(n) {
-    room = Math.ceil(n * 1.25 / 256) * 256;
+    room = moving ? mesh.instanceMatrix.count : Math.ceil(n * 1.25 / 256) * 256;
     packs = slots.map(([from, name], i) => {
       const a = from[name], k = plain ? 3 : a.itemSize;
       const b = makeIndex ? makeIndex(room * 3) : new a.constructor(new a.array.constructor(room * k), plain ? 1 : k);
@@ -190,6 +191,9 @@ export function cullToView(scene, mesh, { count, boxOf, plain, makeIndex, rechec
       while (i < on.length && on[i] === had[i]) i++;
       if (i === on.length) return;
     }
+    copy(n);
+  }
+  function copy(n) {
     if (n > room) grow(n);
     if (n) slots.forEach(([from, name], i) => {
       const b = packs[i], k = plain ? 3 : b.itemSize;
@@ -206,9 +210,35 @@ export function cullToView(scene, mesh, { count, boxOf, plain, makeIndex, rechec
     live.packs++;
     return packed = n;
   }
+  // Small fleets move every frame. One conservative sphere per rigid
+  // instance, without allocating a new spatial index or changing the
+  // source order. The radius includes the offset of the model centre.
+  function fleet(camera) {
+    const n = mesh.count;
+    if (!n) return;
+    if (!cells) {
+      const cap = mesh.instanceMatrix.count;
+      cells = { of: Uint32Array.from({ length: cap }, (_, i) => i) };
+      had = new Uint8Array(cap);
+    }
+    sidePlanes(camera.projectionMatrix.elements, camera.matrixWorldInverse.elements, mesh.matrixWorld.elements, P);
+    const A = mesh.instanceMatrix.array, sphere = g.boundingSphere, r = sphere.radius + sphere.center.length() + .1;
+    let seenCount = 0;
+    had.fill(0);
+    next: for (let i = 0; i < n; i++) {
+      const o = i * 16, x = A[o + 12], y = A[o + 13], z = A[o + 14];
+      for (let j = 0; j < 16; j += 4) if (P[j] * x + P[j + 1] * y + P[j + 2] * z + P[j + 3] < -r) continue next;
+      had[i] = 1;
+      seenCount++;
+    }
+    if (seenCount > n * MOST) return;
+    copy(seenCount);
+    sign(camera, seen); ready = true;
+  }
   function look(camera) {
     ready = false;
     if (!live.enabled || !mesh.visible || !mesh.parent) return;
+    if (moving) return fleet(camera);
     if (!cells) {
       const n = count();
       if (n < FEW) return;

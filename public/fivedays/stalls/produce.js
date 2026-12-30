@@ -1,22 +1,14 @@
 // Fruit, garlic and onions, red peppers, grain. The fruit is laid out as at the stands by the road (public/countryside/roadside/goods.js), in the order of the seasons.
 // ESTIMATED: what is under which awning, all numbers.
 import { hash } from '../../nature/kit.js';
-import { CROPS, onSale } from '../../countryside/roadside/crops.js';
+import { displayCrops } from '../harvest.js';
+import { CROPS } from '../../countryside/roadside/crops.js';
 import { braids, lay, onGround } from '../../countryside/roadside/goods.js';
 import { CARD, WOOD, counter, pick, sack, sheet, tag, varied, heap } from './parts.js';
 
-const EVERYWHERE = [
-  ['apple', 'tangerine', 'strawberry'], ['apple', 'tangerine', 'strawberry'], ['apple', 'strawberry', 'tangerine'], ['strawberry', 'chamoe', 'apple'], ['chamoe', 'strawberry', 'chamoe'],
-  ['chamoe', 'watermelon', 'plum'], ['peach', 'watermelon', 'corn'], ['grape', 'peach', 'watermelon'], ['apple', 'grape', 'pear'], ['apple', 'persimmon', 'pear'],
-  ['persimmon', 'apple', 'tangerine'], ['tangerine', 'apple', 'pear'],
-];
-const FRUIT = new Set(['chamoe', 'watermelon', 'melon', 'corn', 'strawberry', 'grape', 'peach', 'plum', 'pear', 'apple', 'persimmon', 'jujube', 'tangerine', 'yuja']);
-
 export function fruit(h, { month, day, region, goods }) {
   const { far, near, seed } = h;
-  const own = onSale(region, day, hash(seed, 1, 51));
-  const list = [...EVERYWHERE[month - 1]];
-  if (own && FRUIT.has(own)) list[0] = own; // the county's own first
+  const list = displayCrops(region, month, day, seed);
   const top = counter(h, [.24, .5, .34]);
   const spots = [[-.82, .12], [0, .12], [.82, .12]];
   spots.forEach(([x, z], i) => {

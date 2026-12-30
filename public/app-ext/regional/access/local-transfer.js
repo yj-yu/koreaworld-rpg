@@ -1,7 +1,7 @@
 import { checkAbort } from '../abort.js';
 import { directory, findLocal } from './local-search.js';
 import { read } from '../lookup.js';
-import { sameStop, visitChanges } from './local-rides.js';
+import { sameStop, transferSlot, visitChanges } from './local-rides.js';
 import { transferPlanner } from './local-cells.js';
 import { copyStop, separation } from './plan.js';
 
@@ -182,13 +182,17 @@ function combine(left, right, direct, pairs, existing) {
     if (index >= 0) {
       if (!worse(pairs[index])) continue;
       spare = pairs.splice(index, 1)[0];
-    } else if (pairs.length === LIMIT) {
-      partial = true;
-      if (!worse(pairs[LIMIT - 1])) continue;
-      spare = pairs.pop();
     }
-    const at = pairs.findIndex(worse);
-    pairs.splice(at < 0 ? pairs.length : at, 0, pair);
+    let at = pairs.length;
+    if (at && worse(pairs[at - 1])) at = pairs.findIndex(worse);
+    if (pairs.length === LIMIT) {
+      partial = true;
+      const slot = transferSlot(pairs, pair, at);
+      if (slot === LIMIT) continue;
+      spare = slot === LIMIT - 1 ? pairs.pop() : pairs.splice(slot, 1)[0];
+      if (slot < at) at--;
+    }
+    pairs.splice(at, 0, pair);
     pair = spare;
   }
   return partial;

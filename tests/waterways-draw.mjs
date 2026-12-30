@@ -73,6 +73,34 @@ try {
       inactiveWrites:observer.takeRecords().length };
   });
   assert.deepEqual(result,{ complete:true, restored:true, inactiveWrites:0 });
+  const sequence = await page.evaluate(async () => {
+    const { showBoard } = await import('/journey/waterways/board.js');
+    const row = ['강정','M',40000,10980,74800];
+    function play(site,solve) {
+      document.body.replaceChildren();
+      showBoard(document.body,'강진군',site,() => true,() => {});
+      const grid = document.querySelector('.cw-grid');
+      const board = grid.cloneNode(true);
+      const [hint,reset,leave] = document.querySelectorAll('.md-actions button');
+      if (solve) {
+        for (let i=0;i<16 && !hint.disabled;i++) hint.click();
+        if (!hint.disabled) throw Error('Incomplete board');
+        reset.click();
+        if (!grid.isEqualNode(board)) throw Error('Reset advanced');
+      }
+      leave.click();
+      return board.innerHTML;
+    }
+    const boards = [];
+    for (let i=0;i<5;i++) {
+      const retry = play(row,false);
+      if (retry !== play(row,true)) throw Error('Abandon advanced');
+      boards.push(retry);
+      if (play(row.slice(),false) !== boards[0]) throw Error('Shared progress');
+    }
+    return [new Set(boards).size,play(row,false) === boards[0]];
+  });
+  assert.deepEqual(sequence,[5,true]);
 } finally {
   await browser.close();
 }

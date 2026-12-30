@@ -49,11 +49,15 @@ function slide(y) {
 /** parts: as FALLS of public/nature/jeju-falls.js. frost: metres that a pillar of ice stands out. basin: day's share of water between rains */
 export const FALLS = {
   jiktang: {
+    // KMA monthly precipitation (mm), https://en.wikipedia.org/wiki/Cheorwon_County (1991 to 2020)
+    rain: [18.2, 26.3, 30.8, 69, 102.4, 119, 400, 347.4, 121.2, 49.9, 48.1, 22.1],
     model: 'waterfall-cheorwon-jiktang', at: [38.209925, 127.266268], name: '직탕폭포', height: 105, basin: .72,
     parts: [[-35, -20], [-20, -5], [-5, 10], [10, 24], [24, 38]].map(q => stretch(...q)),
     facts: ['한탄강이 너비 약 80m, 높이 약 3m의 현무암 턱을 넘어 떨어져요', '검은 현무암 기둥인 주상절리가 강바닥을 가로질러 턱을 이뤄요'],
   },
   yongso: {
+    // KMA monthly precipitation (mm), https://en.wikipedia.org/wiki/Sokcho (1991 to 2020). ESTIMATED: nearby coastal station for Osaek
+    rain: [43.5, 45.9, 52.3, 73.3, 88.5, 119.5, 265.6, 298, 200.6, 87.9, 92, 40.1],
     model: 'waterfall-yangyang-osaek-jujeongol', at: [38.0844313, 128.4302428], name: '용소폭포', height: 420, basin: .5,
     parts: [{ h: 6, w: .75, cols: 8, mist: .4, foot: [-.75, .2, 3, 1.9, 1.9],
       // the jet of the model, a little nearer to the eye
@@ -61,6 +65,8 @@ export const FALLS = {
     facts: ['설악산 남쪽 주전골의 붉은 화강암을 타고 물이 둥근 소로 떨어져요', '비가 온 뒤에는 물이 불고, 겨울에는 얼음 기둥이 돼요'],
   },
   yongchu: {
+    // KMA monthly precipitation (mm), https://en.wikipedia.org/wiki/Cheongsong_County (2011 to 2020)
+    rain: [16.8, 24.1, 46.4, 81.7, 56.7, 93.7, 196.6, 174.5, 137.6, 83.8, 37.6, 17.7],
     model: 'waterfall-cheongsong-yongchu', at: [36.399724, 129.164412], name: '주왕산 용추폭포', height: 260, basin: .45,
     // it slides out of a notch towards -x, so u runs along z
     parts: [{ h: 4.6, w: .4, cols: 6, mist: .3, foot: [2.2, 1.43, -4.6, 1.5, 1.4],

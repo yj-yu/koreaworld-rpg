@@ -15,6 +15,26 @@ function build(routes, stops = platforms(8)) {
 }
 
 {
+  // The first boardable call is across the road. The same run returns
+  // to the confirmed exit before continuing to the destination.
+  const stops = platforms(5);
+  stops[2].lon = stops[1].lon + 0.001;
+  const resume = (sequence, offsets, now = 600, departure = 605, bays = stops) =>
+    build([route(sequence, [departure], offsets)], bays)
+      .plan(1, 3, now, { transferArrival: 600, maxTransfers: 0 });
+
+  const trip = resume([2, 1, 3], [0, 3, 10]);
+  assert.deepEqual(trip.legs.map(l => [l.type, l.from, l.start, l.depart, l.arrive]),
+    [['bus', 1, 1, 608, 615]]);
+  assert.equal(trip.estimated, false);
+  assert.equal(resume([1, 2, 1, 3], [0, 5, 8, 12], 604, 600).legs[0].start, 2);
+  assert.equal(resume([2, 3, 1], [0, 5, 8]).legs[0].type, 'walk');
+  const exitOnly = stops.map(s => ({ ...s }));
+  exitOnly[1].name = 'A (하차전용)';
+  assert.equal(resume([2, 1, 3], [0, 3, 10], 600, 605, exitOnly).legs[0].type, 'walk');
+}
+
+{
   const planner = build([
     route([0, 1], [600], [0, 5]),
     route([2, 1, 3, 2], [604], [0, 4, 7, 11]),

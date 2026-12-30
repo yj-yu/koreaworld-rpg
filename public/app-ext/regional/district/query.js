@@ -119,6 +119,10 @@ export function serviceAreas(index, query, romanize) {
   const normalized = query.normalize('NFC');
   if (!/\s|에있는|에서|의/.test(normalized)) return;
   const words = normalized.toLowerCase().trim().split(/\s+/);
+  // Keep an explicit category boundary in 고성 약국 찾기.
+  // Joined shop names such as 고성약국 stay literal.
+  const request = /^찾기$/.test(words.at(-1)) && /^[가-힣ㄱ-ㅎᄀ-ᄒ\s]+$/.test(normalized);
+  if (request) words.pop();
   const separator = words.indexOf('in');
   if (separator > 0 && separator <= 7 && separator < words.length - 1) {
     const kind = category(words.slice(0, separator));
@@ -132,15 +136,17 @@ export function serviceAreas(index, query, romanize) {
   }
   // Only after ordinary district names have had priority. Require a particle
   // and a complete category so a shop name such as 고성약국 remains literal.
-  const text = words.join('');
-  // resolveArea validates the final unit, including phone initials before a particle.
-  if (!/^[가-힣ㄱ-ㅎᄀ-ᄒ]+$/.test(text)) return;
-  for (const match of text.matchAll(/에있는|에서|의/g)) {
+  // Preserve the spaces in ㄱㅇ ㄱㅅ so the first unit still scopes
+  // the second. Only the category may ignore all internal spaces.
+  const text = words.join(' ');
+  if (!/^[가-힣ㄱ-ㅎᄀ-ᄒ ]+$/.test(text)) return;
+  for (const match of text.matchAll(/에 *있 *는|에 *서|의/g)) {
     if (match.index < 2) continue;
-    const suffix = text.slice(match.index + match[0].length).replace(/찾기$/, '');
-    const kind = categories.get(suffix);
+    const suffix = text.slice(match.index + match[0].length).replaceAll(' ', '');
+    const kind = categories.get(request ? suffix : suffix.replace(/찾기$/, ''));
     if (!kind || !index.nearby[kind]) continue;
-    const choices = resolveArea(index, [text.slice(0, match.index)], undefined, kind);
+    const locality = text.slice(0, match.index).trimEnd().split(' ');
+    const choices = resolveArea(index, locality, undefined, kind);
     if (choices) return choices;
   }
 }

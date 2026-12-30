@@ -192,6 +192,8 @@ export function boarding(field,stands,ready,detach,time=clock) {
         if(manual){
           seats?.depart();
           manual.start(booking,stand,seats);
+          // A self-flown aircraft skips the passenger baggage belt.
+          if(bagTag)toast(bagReceipt(bagTag),true);
         }
         else {
           st.airRide=passengerTrip(st,field,t,booking,toast,time,spot,seats,bagTag);
@@ -369,8 +371,18 @@ export function boarding(field,stands,ready,detach,time=clock) {
     }
     return false;
   }
+  // The room key stays fixed for a terminal. Only its owner changes
+  // during the walk from the check-in desk to the cockpit.
+  let crewTerminal,crewKey;
+  function crewSlot() {
+    if(crewTerminal!==inside.t){
+      crewTerminal=inside.t;
+      crewKey=terminalSlot(field,crewTerminal);
+    }
+    return crewKey;
+  }
   function occupied() {
-    return !pilot && !!inside && !!passenger.airCrew?.owner(terminalSlot(field,inside.t));
+    return !pilot && !!inside && !!passenger.airCrew?.owner(crewSlot());
   }
   function use(st,fleet,toast,setMode,force) {
     if(flight && st.mode==='drive')return true;
@@ -413,7 +425,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
     if(!crew)toast(sign('활주로에서 직접 조종합니다.'));
     else {
       const requested=pilot;
-      crew.reserve(terminalSlot(field,inside.t),ok=>{
+      crew.reserve(crewSlot(),ok=>{
         if(requested!==pilot)return;
         if(!ok || time.now()>=run.at*1000 || crew!==st.airCrew){
           cancelPilot();
@@ -504,7 +516,8 @@ export function boarding(field,stands,ready,detach,time=clock) {
   function update(p) {
     if(inside && (passenger.mode!=='walk'||ticket!==passenger.tpFrom||!passenger.hallEye))clear();
     const now=time.now(), loaded=ready();
-    for(const s of stands) {
+    for(let i=0;i<stands.length;i++) {
+      const s=stands[i];
       s.wrecked; // paints a burnt jet
       const active=s===inside, booking=standSchedule(field,s,now);
       const incoming=reservation===s;

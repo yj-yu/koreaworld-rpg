@@ -12,15 +12,21 @@ function pick(key, n) {
 const back = button('back', '뒤로');
 const retry = action => '<b role=alert>노선을 불러오지 못했습니다.</b>' + button(action, '다시 시도');
 
+function usesBoth({ row, at }, a, b) {
+  const call = row[4][at];
+  return row[2] === a[3] && row[3] === a[4] && call[1] === b[3] && call[2] === b[4];
+}
+
 // Two services at the same terminal may use different kerbs. Preserve
 // the shortest example and, if it cannot fit, offer one actual through
 // service of the same kind that reuses an endpoint. Never mix rows.
 export function legServices(data, rows, from, to, stops, leg) {
   const a = stops[leg], b = stops[leg + 1];
   const options = choices(data, rows, undefined, to, a, b);
-  if (stops.length !== MAX_STOPS - 1) return options;
+  if (stops.length < MAX_STOPS - 1) return options;
   function fits(option) {
     const { row, at } = option, [, x, z] = row[4][at];
+    if (stops.length === MAX_STOPS) return usesBoth(option, a, b);
     if ((row[2] !== a[3] || row[3] !== a[4]) && (x !== b[3] || z !== b[4])) return false;
     try {
       insertRide(stops, leg, ridePoints(data, from, option));
@@ -186,17 +192,25 @@ export async function linkGuide(command, value, state, context) {
   let html = previous + back + '<b>' + route(pair) + '</b>';
   html += '<b>게임 노선 자료이며 실시간 운행 정보가 아닙니다.</b>';
   if (noDirectReturn(data.places, pair)) html += '<b>게임에서 이 두 정류장을 반대로 잇는 직행버스는 없습니다. 돌아갈 때는 다른 정류장이나 환승 경로를 찾아보세요.</b>';
+  const included = '<b>이미 승하차 위치가 포함된 구간입니다.</b>';
+  const unavailable = '<b>일정에 같은 장소가 있거나 남은 칸이 부족합니다.</b>';
   services.forEach((option, i) => {
     const { row, at } = option;
     html += '<b>' + kinds[row[0]] + ' ' + enN(row[1]) + '</b>';
     if (at) html += '<b>중간 정류장</b><b>' + row[4].slice(0, at).map(([id]) => name(id)).join(' → ') + '</b>';
     if (row[5]) html += '<b>* 정류장 순서가 추정된 노선입니다.</b>';
+    // A full itinerary cannot accept even one new kerb. Avoid copying
+    // and validating the entire trip just to discover that it is full.
+    if (stops.length === MAX_STOPS) {
+      html += usesBoth(option, stops[leg], stops[leg + 1]) ? included : unavailable;
+      return;
+    }
     try {
       const next = insertRide(stops, leg, points(option));
       if (next.length > stops.length) html += button('linkadd:' + i, '이 구간에 승하차 위치 넣기');
-      else html += '<b>이미 승하차 위치가 포함된 구간입니다.</b>';
+      else html += included;
     } catch {
-      html += '<b>일정에 같은 장소가 있거나 남은 칸이 부족합니다.</b>';
+      html += unavailable;
     }
   });
   return show(html, { ...list, services, index });

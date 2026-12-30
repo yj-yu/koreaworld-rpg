@@ -105,6 +105,27 @@ const categories = new Map([
   ['tourism',sites.concat(pack('tourism'))],
   ['delivery',deliveries.concat(await markets('delivery'))]
 ]);
+// Nearby Chuncheon transfers fill the shortlist before the route through
+// Chungju can reach a bookmarked Pyeongchang line in the fifth slot.
+{
+  const list = categories.get('bus');
+  const target = 'transit-extra-pyeongchang-135';
+  const options = {
+    startId:'bus-yangpyeong-flowers',count:5,budget:400,maxGap:60,
+    favorites:new Set([target])
+  };
+  const plan = circuit(list,options);
+  assert.equal(plan.length,5);
+  assert.equal(plan.at(-1).id,target);
+  assert.deepEqual(circuit(list.toReversed(),options),plan);
+  const ids = plan.map(r=>r.id);
+  assert.ok(resolvePlan(ids,list).total<=options.budget);
+  // A new stamp still outranks a bookmarked route already travelled.
+  const fresh = circuit(list,{...options,done:new Set([target])});
+  assert.equal(fresh.length,5);
+  assert.ok(!fresh.some(r=>r.id===target));
+}
+
 let count = 0;
 for (const [category,list] of categories) {
   for (const first of list) {

@@ -129,11 +129,22 @@ export function circuit(routes,{
     links.set(from,result);
     return result;
   }
-  function advance(prefix,{to,gap}) {
+  const favoriteCount = nodes.reduce((sum,n)=>sum+n.favorite,0);
+  function advance(prefix,{to,gap},depth,best) {
+    // Only prune against a complete plan. Remaining legs may add favorites
+    // but cannot undo a stamp or reduce the transfer distance.
+    if (best) {
+      const seen = prefix.seen+to.seen;
+      if (seen>best.seen) return null;
+      if (seen===best.seen) {
+        const possible = Math.min(favoriteCount,prefix.favorite+to.favorite+count-depth-1);
+        if (possible<best.favorite || (possible===best.favorite && prefix.transfer+gap>best.transfer)) return null;
+      }
+    }
     if (prefix.total+gap+to.km>budget) return null;
     if (prefix.path.some(n=>n.route.id===to.route.id)) return null;
     return onward(prefix,to,gap);
   }
-  const best = itinerarySearch([seed(first)],count,maxWork,compare,p=>neighbors(p.tail),advance);
+  const best = itinerarySearch([seed(first)],count,maxWork,compare,p=>neighbors(p.tail),advance,count>=4);
   return best.path.map(n=>n.route);
 }

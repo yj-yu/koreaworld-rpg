@@ -54,6 +54,21 @@ for (const cycling of [false, true]) {
   }
 }
 
+// A return pin may still be in front of the player while already on
+// the wrong side of the bend. Test both banks and both lookahead lengths.
+for (const cycling of [false, true]) {
+  const lead = cycling ? 80 : 55;
+  for (const reverse of [false, true]) {
+    const track = createProgress([[0, 0], [120, 0], [120, 8], [0, 8]], { cycling, reverse });
+    const z = reverse ? 8 : 0;
+    assert.deepEqual(track.update(10, z, 0).next, [10 + lead, z]);
+    const approach = track.update(120 - lead + 18, z, 6000);
+    assert.deepEqual(approach.next, [120, z]);
+    assert.equal(approach.arrived, false);
+    assert.deepEqual(track.update(120, 8 - z, 13000).next, [120 - lead, 8 - z]);
+  }
+}
+
 // Half a lookahead before an exact turnaround the old pin was coincident
 // with the walker. The outgoing arm becomes current at the turnaround.
 const turnaround = createProgress([[0, 0], [100, 0], [0, 0]]);

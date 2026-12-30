@@ -1,3 +1,4 @@
+import { fieldPuzzle } from './fields.js';
 // Direction bits are north, east, south, west. The board is a game, not
 // a surveyed pipe network. A connected spanning tree guarantees a solution.
 export const side = 4;
@@ -23,7 +24,7 @@ export function flow(board) {
   return wet;
 }
 
-export function puzzle(district, row) {
+export function puzzle(district, row, stage = 0) {
   // Stable even if the directory order or language changes.
   let state = 7;
   for (const char of district + '/' + row.join('/')) state = (Math.imul(state,31)+char.codePointAt(0)) >>> 0;
@@ -31,6 +32,7 @@ export function puzzle(district, row) {
     state = (Math.imul(state,1664525)+1013904223) >>> 0;
     return Math.floor(state / 4294967296 * n);
   };
+  if (stage) return fieldPuzzle(stage,pick,turn);
   const target = Array(size).fill(0);
   // Each undirected edge enters the frontier at most once. Store the
   // source and two direction bits together; the destination is implicit.
@@ -68,8 +70,8 @@ export function puzzle(district, row) {
 
 // Hints restore one canonical tile. Any connected orientation wins.
 // There are exactly 15 pairs of ends, so connecting all 16 cells leaves no leak.
-export function createRound(district,row) {
-  const { target,start } = puzzle(district,row);
+export function createRound(district,row,stage = 0) {
+  const { target,start } = puzzle(district,row,stage);
   const board = start.slice();
   let moves = 0, hints = 0, wet = flow(board);
   function rotate(cell, hint = false) {

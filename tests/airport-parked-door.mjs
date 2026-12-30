@@ -35,4 +35,27 @@ assert.deepEqual(body,original,'the flying aircraft keeps a closed door');
 plane.dispose();
 g.dispose();
 plane.material.dispose();
+
+// Two door intersections take a 16-bit fuselage over the index limit.
+// A removed first face, a long untouched run and a cut at the last face
+// must not change the order or truncate the appended landing gear.
+{
+  const count=65535, pos=new Float32Array(count*3);
+  const idx=Uint16Array.from({length:count},(_,i)=>i);
+  pos.set([2,4,z,2,5,z,2,4,z+.1]);
+  pos.set([1,5,z,2,4,z,2,5,z],pos.length-9);
+  const large={pos,idx,col:new Float32Array(pos.length),norm:new Float32Array(pos.length)};
+  const group=new T.Group();
+  parkedJets(T,{body:large,parts:[{mesh:gear,at:[0,-1,0]}]},group,stands);
+  const [jet]=group.children;
+  const result=jet.geometry.index.array;
+  assert.ok(result instanceof Uint32Array);
+  assert.equal(result.length,count);
+  assert.deepEqual(result.subarray(0,-6),new Uint32Array(idx.subarray(3,-3)));
+  assert.deepEqual([...result.slice(-6)],[count-3,count,count+1,count+2,count+3,count+4]);
+  assert.equal(jet.geometry.attributes.position.getY(count+2),-1);
+  jet.dispose();
+  jet.geometry.dispose();
+  jet.material.dispose();
+}
 console.log('[PASS] Parked jet cut, interpolated edges and independent gear indices');

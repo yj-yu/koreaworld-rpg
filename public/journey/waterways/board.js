@@ -1,5 +1,10 @@
 import { button, element, tr } from '../directory-controls.js';
 import { createRound, side, size } from './puzzle.js';
+import { stages } from './fields.js';
+
+// A facility row belongs to its loaded register. Dropping the register
+// releases the run, even when another district uses the same name.
+const nextStage = new WeakMap();
 
 function tiles(parent) {
   const grid = element('div',parent,null,'cw-grid');
@@ -19,7 +24,8 @@ function tiles(parent) {
 }
 
 export function showBoard(parent, area, row, active, leave) {
-  const round = createRound(area,row);
+  const stage = nextStage.get(row) ?? 0;
+  const round = createRound(area,row,stage);
   const labels = [tr('위쪽'),tr('오른쪽'),tr('아래쪽'),tr('왼쪽')];
   element('p',parent,tr('수로를 돌려 왼쪽 위에서 모든 칸으로 물을 보내세요. 실제 수로와 무관한 퍼즐입니다.'));
   const cells = tiles(parent);
@@ -38,6 +44,7 @@ export function showBoard(parent, area, row, active, leave) {
 
   function draw() {
     const complete = round.wet.size === size;
+    if (complete) nextStage.set(row,(stage+1)%stages);
     if (hint.disabled !== complete) hint.disabled = complete;
     const board = round.board, connected = round.wet;
     cells.forEach((cell,i) => {

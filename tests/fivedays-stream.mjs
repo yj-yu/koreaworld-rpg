@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import * as theme from '../public/fivedays/theme.js';
-import { createMarkets } from '../public/fivedays/markets.js';
+import { createMarkets, WIDE } from '../public/fivedays/markets.js';
 
 // Travel between two distant towns while the national pitch file is still in flight.
 const index = { markets: [
@@ -172,3 +173,48 @@ requests[2].done(rows);
 await Promise.resolve();
 assert.equal(town.pitches[0].x, north.x + 1);
 console.log('Five-day markets recover after outages, bad rows and stalled requests');
+
+// A player can leave the market radius without retiring the countryside layer.
+const visits = [];
+const route = createMarkets(index, signal => new Promise(done => visits.push({ signal, done })));
+route.near(north.x, north.z, 120, 1);
+route.near(north.x, north.z, 120, 2);
+assert(visits[0].signal.aborted);
+route.near(south.x, south.z, 120, 3);
+visits[0].done(rows);
+await Promise.resolve();
+assert.equal(route.list[1].pitches, null);
+route.near(0, 0, 120);
+assert(visits[1].signal.aborted);
+route.near(north.x, north.z, 120, 6);
+visits[2].done(rows);
+await Promise.resolve();
+assert.equal(route.list[0].pitches[0].x, north.x + 1);
+route.away();
+
+// The eastern market is listed first. Preserve that order for ties.
+const pair = createMarkets(index, async () => rows);
+const midX = (north.x + south.x) / 2, midZ = (north.z + south.z) / 2;
+const half = Math.hypot(north.x - midX, north.z - midZ);
+pair.list[1].days = [1, 6];
+assert.equal(pair.onDate(midX, midZ, 1, half), null);
+assert.equal(pair.onDate(midX, midZ, 1, half + 1), pair.list[0]);
+assert.deepEqual(pair.near(midX, midZ, half, 1), pair.list);
+pair.away();
+
+// Compare both queries with a full scan across actual market locations.
+const country = JSON.parse(readFileSync(new URL('../public/data/country/fivedays.json', import.meta.url)));
+const all = createMarkets(country, () => new Promise(() => {}));
+for (const town of all.list) {
+  const x = town.x - 30, z = town.z + 40;
+  for (const date of [town.days[0] || 10, 31]) {
+    const radius = 12000;
+    const distance = m => Math.hypot(m.x - x, m.z - z);
+    const today = all.list.filter(m => m.days.includes(date % 10));
+    const local = today.filter(m => distance(m) < radius + WIDE);
+    assert.deepEqual(all.near(x, z, radius, date), local);
+    const closest = today.filter(m => distance(m) < radius).sort((a, b) => distance(a) - distance(b))[0];
+    assert.equal(all.onDate(x, z, date, radius), closest ?? null);
+  }
+}
+all.away();

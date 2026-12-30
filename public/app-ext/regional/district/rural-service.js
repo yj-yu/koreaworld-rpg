@@ -137,3 +137,26 @@ export function destinations(state) {
   }
   return single.length ? paired.concat(single) : paired;
 }
+
+// Only use listed rides to the same target. Prefer documented service,
+// then the same public number, then the original order.
+export function returnIndex(state,trips) {
+  const {at,opposite,pack:{lines}} = state;
+  const current = trips[at];
+  if (!current?.both) return -1;
+  if (opposite!==undefined) return opposite;
+  const [hub,,line] = current.leg;
+  let best = -1, rank = 4;
+  for (let i=0;i<trips.length;i++) {
+    const {leg,out} = trips[i];
+    if (leg[0]!==hub || out===current.out) continue;
+    const [number,,estimated] = lines[leg[2]];
+    const score = (estimated ? 2 : 0) + Number(number!==lines[line][0]);
+    if (score<rank) {
+      best = i;
+      rank = score;
+      if (!score) break;
+    }
+  }
+  return best;
+}

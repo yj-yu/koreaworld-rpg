@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { dayOf } from '../public/fivedays/calendar.js';
+import { offers } from '../public/fivedays/shop.js';
 import { goodsOf } from '../public/fivedays/goods.js';
 import { BEHIND, KINDS } from '../public/fivedays/kinds.js';
 import { createMarkets, wake } from '../public/fivedays/markets.js';
@@ -40,6 +41,10 @@ for (const kind of Object.keys(KINDS)) {
       }
       assert(built.tris[0] > 0, `${site.k} shows nothing from the road`);
       if (phase === 'open') {
+        if (kind === 'soup') {
+          const first = offers(site.trader, market, month)[0];
+          assert(built.texts.some(([name]) => name === first.name), 'the board must match the first dish');
+        }
         // the seller has a place behind the counter: nothing solid where he stands
         const [a0, b0] = KINDS[kind].stand || BEHIND;
         const [sx, sz] = [x + Math.cos(.7) * a0 + Math.sin(.7) * b0, z - Math.sin(.7) * a0 + Math.cos(.7) * b0];

@@ -13,29 +13,43 @@ function longitudes(ms) {
 }
 /** Phase in degrees and strength of every partial tide at a moment, as over the equator in an ideal ocean. The node of the moon turns in 18.6 years and changes both */
 export function argument(ms) {
+  return harmonics(ms, null);
+}
+
+function component(part, angle, strength) {
+  return part[0] * strength * cos((angle - part[1]) * RAD);
+}
+
+// Forecasts need only the sum. Keep the named pairs for the fitting tool
+// without allocating seven pairs and a lookup table at every sample.
+function harmonics(ms, parts) {
   const { s, h, p, N } = longitudes(ms);
   const t = (ms % 864e5 + 864e5) % 864e5 / 24e4; // degrees the earth has turned since midnight UTC
   const n = N * RAD;
-  const moon = [1 - .037 * cos(n), -2.1 * sin(n)]; // strength, shift in degrees
-  return {
-    M2: [2 * t - 2 * s + 2 * h + moon[1], moon[0]],
-    S2: [2 * t, 1],
-    N2: [2 * t - 3 * s + 2 * h + p + moon[1], moon[0]],
-    K2: [2 * t + 2 * h - 17.7 * sin(n), 1.024 + .286 * cos(n)],
-    K1: [t + h + 90 - 8.9 * sin(n), 1.006 + .115 * cos(n)],
-    O1: [t - 2 * s + h + 270 + 10.8 * sin(n), 1.009 + .187 * cos(n)],
-    P1: [t - h + 270, 1],
+  const sn = sin(n), cn = cos(n);
+  const moon = 1 - .037 * cn, shift = -2.1 * sn;
+  const m2 = 2 * t - 2 * s + 2 * h + shift;
+  const n2 = 2 * t - 3 * s + 2 * h + p + shift;
+  const k2 = 2 * t + 2 * h - 17.7 * sn, k2Strength = 1.024 + .286 * cn;
+  const k1 = t + h + 90 - 8.9 * sn, k1Strength = 1.006 + .115 * cn;
+  const o1 = t - 2 * s + h + 270 + 10.8 * sn, o1Strength = 1.009 + .187 * cn;
+  const p1 = t - h + 270;
+  if (!parts) return {
+    M2: [m2, moon], S2: [2 * t, 1], N2: [n2, moon],
+    K2: [k2, k2Strength], K1: [k1, k1Strength],
+    O1: [o1, o1Strength], P1: [p1, 1],
   };
+  return component(parts[0], m2, moon)
+    + component(parts[1], 2 * t, 1)
+    + component(parts[2], n2, moon)
+    + component(parts[3], k2, k2Strength)
+    + component(parts[4], k1, k1Strength)
+    + component(parts[5], o1, o1Strength)
+    + component(parts[6], p1, 1);
 }
 /** Level for a list of [amplitude, phase] in the order of PARTS, in the unit of the amplitudes */
 export function level(parts, ms) {
-  const A = argument(ms);
-  let sum = 0;
-  for (let i = 0; i < PARTS.length; i++) {
-    const [angle, strength] = A[PARTS[i]];
-    sum += parts[i][0] * strength * cos((angle - parts[i][1]) * RAD);
-  }
-  return sum;
+  return harmonics(ms, parts);
 }
 /** Partial tides of a place, from the three nearest ports. Weights fall with the third power of the distance, so a port keeps its own */
 export function between(ports, lat, lon) {
@@ -65,18 +79,23 @@ export function tideAt(ports, lat, lon, ms) {
 function scanTurns(parts, from, to, nextOnly) {
   const out = nextOnly ? null : [];
   const step = 6e5;
-  let a = level(parts, from - step);
-  let b = level(parts, from);
-  for (let t = from; t < to; t += step) {
+  if (!(from < to)) return out;
+  // Use one UTC grid for all queries. A fitted vertex is at most half
+  // a step from its centre, including across local midnight.
+  const first = Math.ceil((from - step / 2) / step) * step;
+  let a = level(parts, first - step);
+  let b = level(parts, first);
+  for (let t = first; t - step / 2 < to; t += step) {
     const c = level(parts, t + step);
-    if ((b - a) * (c - b) < 0) {
-      const curve = a - 2 * b + c; // the top of the parabola through three readings
+    // If two adjacent readings tie, use the earlier centre only.
+    if ((a < b && b >= c) || (a > b && b <= c)) {
+      const curve = a - 2 * b + c;
       const ms = t + step * (a - c) / curve / 2;
-      // An interpolated extremum may precede the first sample.
-      // Stop only at a strictly future point, without resampling.
-      if (nextOnly) {
-        if (ms > from) return { ms, level: level(parts, ms), high: curve < 0 };
-      } else out.push({ ms, level: level(parts, ms), high: curve < 0 });
+      if (ms >= from && ms < to && (!nextOnly || ms > from)) {
+        const turn = { ms, level: level(parts, ms), high: curve < 0 };
+        if (nextOnly) return turn;
+        out.push(turn);
+      }
     }
     a = b;
     b = c;
@@ -84,12 +103,12 @@ function scanTurns(parts, from, to, nextOnly) {
   return out;
 }
 
-/** High and low waters between two moments: [{ ms, level, high }] */
+/** High and low waters in [from, to): [{ ms, level, high }] */
 export function turns(parts, from, to) {
   return scanTurns(parts, from, to, false);
 }
 
-/** First predicted high or low water strictly after from, or null. */
+/** First predicted high or low water strictly between from and to, or null. */
 export function nextTurn(parts, from, to) {
   return scanTurns(parts, from, to, true);
 }

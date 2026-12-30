@@ -143,17 +143,52 @@ export function collectTile(routes, region, tile, a, b, tileKey, next) {
 // only tied scores (same walk, hops and estimate); retain distinct platforms
 // and service counts. Summing frequencies could double-count departures.
 export const sameStop = (a, b) => a[3] === b[3] && a[4] === b[4] && a[0] === b[0];
-function offer(result, ride) {
+
+// In a full transfer shortlist, protect the best option for each day.
+// Evaluate the insertion in rank order without allocating a thirteenth
+// route record. Return the old slot to reuse, or 12 to reject the insert.
+export function transferSlot(list, candidate, rank) {
+  const first = list[0].counts ?? list[0].days;
+  const tail = rank === 12 ? candidate : list[11];
+  const last = tail.counts ?? tail.days;
+  const discard = rank === 12 ? 12 : 11;
+  if ((!last[0] || first[0]) && (!last[1] || first[1]) && (!last[2] || first[2])) return discard;
+  let seen = 0, spare = -1;
+  for (let i = 0; i <= 12; i++) {
+    const slot = i === rank ? 12 : i < rank ? i : i - 1;
+    const item = slot === 12 ? candidate : list[slot];
+    const days = item.counts ?? item.days;
+    const mask = (days[0] ? 1 : 0) | (days[1] ? 2 : 0) | (days[2] ? 4 : 0);
+    if (!(mask & ~seen)) spare = slot;
+    seen |= mask;
+    if (seen === 7 && i < 12) return discard;
+  }
+  return spare;
+}
+
+function offer(result, ride, selected) {
   // One extra distinct ride beyond the twelve displayed signals truncation.
   const limit = 13;
-  if (result.length === limit && compare(ride, result[limit - 1]) >= 0) return;
-  let i = result.length;
+  if (!selected && result.length === limit && compare(ride, result[limit - 1]) >= 0) return;
+  let i = selected ? Math.min(12, result.length) : result.length;
   while (i && compare(ride, result[i - 1]) < 0) i--;
   for (let j = i - 1; j >= 0 && !compare(ride, result[j]); j--) {
     const r = result[j];
     if (r.no === ride.no && sameStop(r.from, ride.from) && sameStop(r.to, ride.to) &&
         r.counts[0] === ride.counts[0] && r.counts[1] === ride.counts[1] &&
         r.counts[2] === ride.counts[2]) return;
+  }
+  if (selected && result.length >= 12) {
+    const slot = transferSlot(result, ride, i);
+    result[12] = slot === 12 ? ride : result[slot];
+    if (slot === 12) return;
+    for (let j = slot; j < 11; j++) {
+      result[j] = result[j + 1];
+      selected[j] = selected[j + 1];
+    }
+    result.length = 12;
+    selected.length = 11;
+    if (slot < i) i--;
   }
   for (let j = Math.min(result.length, limit - 1); j > i; j--) result[j] = result[j - 1];
   result[i] = ride;
@@ -216,7 +251,7 @@ export function bestRides(routes, a, b, selected, fits, serviceDay) {
     if (!from) continue;
     const ride = { no, estimate, counts, access, hops,
       from: from.stop, to: to.stop, start: from.start, end: to.end };
-    const rank = offer(result, ride);
+    const rank = offer(result, ride, selected);
     if (!selected && fits && (!usable || compare(ride, usable) < 0) && fits(ride)) usable = ride;
     if (selected && rank < 12) {
       for (let i = Math.min(11, selected.length); i > rank; i--) selected[i] = selected[i - 1];

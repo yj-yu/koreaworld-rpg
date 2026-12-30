@@ -69,10 +69,23 @@ for (const parts of locations) {
       assert.deepEqual(nextTurn(parts, from, to), expected);
     }
   }
-  // The first parabolic peak may already have passed at the start of the
-  // window. Skip it and never return a turn exactly at the requested time.
-  const from = Date.UTC(2026, 11, 25);
-  const near = turns(parts, from, from + forecast)[0].ms;
+  // Splitting a day at an arbitrary instant or exactly at a turn must
+  // neither lose nor repeat an event, even for sub-sample windows.
+  const from = Date.UTC(2026, 11, 25, -9);
+  const end = from + 864e5;
+  const day = turns(parts, from, end);
+  const near = day[0].ms;
+  for (const split of [from + 1234567, near, near + 1, end - 1]) {
+    assert.deepEqual([...turns(parts, from, split), ...turns(parts, split, end)], day);
+  }
+  for (const event of day) {
+    const t = event.ms;
+    assert(t >= from && t < end);
+    assert.equal(nextTurn(parts, t - 1, t), null);
+    assert.equal(nextTurn(parts, t, t + 1), null);
+    assert.deepEqual(nextTurn(parts, t - 1, t + 1), event);
+    assert.deepEqual(turns(parts, t, t + 1), [event]);
+  }
   for (const delta of [-1, 0, 1, 30e3, 3e5]) {
     const start = near + delta;
     assert.deepEqual(nextTurn(parts, start, start + forecast),
@@ -81,5 +94,14 @@ for (const parts of locations) {
   assert.equal(nextTurn(parts, from, from), null, 'empty forecast window');
 }
 assert.equal(nextTurn(PARTS.map(() => [0, 0]), noon, noon + forecast), null, 'no changing tide');
+
+// A pure solar tide peaking five minutes after midnight has equal
+// readings on both sides. The earlier centre owns the half-step tie.
+const solar = PARTS.map(k => k === 'S2' ? [1, 2.5] : [0, 0]);
+const peak = { ms: 3e5, level: 1, high: true };
+assert.deepEqual(turns(solar, 0, 6e5), [peak]);
+assert.deepEqual(turns(solar, 3e5, 6e5), [peak]);
+assert.deepEqual(turns(solar, 0, 3e5), []);
+assert.equal(nextTurn(solar, 3e5, 6e5), null);
 
 console.log(`[OK] 14 ports, at most ${worst.toFixed(0)} minutes off on ${HELD_OUT}`);

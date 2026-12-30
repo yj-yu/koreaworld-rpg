@@ -3,7 +3,7 @@ import {airports,local,point} from '../public/airports/layout.js';
 import {boarding,jetX,elbow} from '../public/airports/boarding.js';
 import {aircrew} from '../public/online/aircrew.js';
 import {seatByLabel} from '../public/airports/seat-allocation.js';
-import {terminalSlot,schedule,period,opens,departure,followTimetable,timetable} from '../public/airports/service.js';
+import {bagReceipt,terminalSlot,schedule,period,opens,departure,followTimetable,timetable} from '../public/airports/service.js';
 
 // A suspended tab can resume a whole slot later. A different destination
 // must not consume the old pass, even when the airline reused its number.
@@ -42,7 +42,7 @@ function journey(checked,change,diagonal=false,seated=false) {
   assert.ok(gate.screened&&!gate.booking);
   notes.length=0;
   const ticket=stand.indicators.pass;
-  if(change.startsWith('crew-')){
+  if(change.startsWith('crew-')||change.startsWith('pilot-')){
     step(0,elbow-along());
     step(jetX,0);
     assert.ok(gate.cabin(st));
@@ -55,6 +55,41 @@ function journey(checked,change,diagonal=false,seated=false) {
     if(seated)assert.ok(seat);
     if(seat)assert.ok(st.airCabin.choose(seat));
     try {
+      if(change.startsWith('pilot-')){
+        const offline=change.endsWith('-offline');
+        if(offline)delete st.airCrew;
+        else {
+          crew.update({[vehicleId]:'peer'});
+          gate.update(pos);
+          assert.equal(stand.indicators.occupied,true);
+          crew.update({});
+          gate.update(pos);
+          assert.equal(stand.indicators.occupied,false);
+        }
+        st.car={pos:{set(x,y,z){Object.assign(this,{x,y,z});}}};
+        pos.copy=v=>Object.assign(pos,v);
+        const toggle=()=>gate.use(st,{selectVehicle:noop},toast,mode=>st.mode=mode,false);
+        const receipts=()=>notes.filter(msg=>msg.includes('부친 가방을 받았습니다.'));
+        toggle();
+        if(!offline)crew.reply({vehicleId,ok:true});
+        assert.ok(gate.manual);
+        assert.deepEqual(receipts(),[]);
+        const cancel=change.startsWith('pilot-cancel');
+        if(cancel)toggle();
+        now=cutoff;
+        step(0,0);
+        if(cancel){
+          assert.ok(st.airRide);
+          assert.equal(st.airTrip.tag??null,ticket.tag);
+          assert.deepEqual(receipts(),[]);
+        }else{
+          assert.equal(st.mode,'drive');
+          assert.equal(stand.indicators.pass,null);
+          gate.update(pos);
+          assert.deepEqual(receipts(),checked?[bagReceipt(ticket.tag)]:[]);
+        }
+        return;
+      }
       if(change==='crew-reply'||change==='crew-denied'||change==='crew-swap')claim();
       if(change==='crew-swap'){
         st.airCrew=aircrew(()=>true,new Map());
@@ -130,6 +165,10 @@ try{
   for(const checked of [true,false])for(const change of ['slot','live','same','rollback']){
     journey(checked,change);
     journey(checked,change,true);
+  }
+  for(const checked of [true,false])for(const mode of ['online','offline']){
+    journey(checked,'pilot-'+mode);
+    journey(checked,'pilot-cancel-'+mode);
   }
   for(const checked of [true,false])for(const change of ['crew-click','crew-offline','crew-reply','crew-swap','crew-denied','crew-seat']){
     journey(checked,change);

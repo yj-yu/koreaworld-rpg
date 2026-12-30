@@ -2,7 +2,7 @@ import { tableWeekday } from '../../../lib/kr-holidays.js';
 import { read } from '../lookup.js';
 import { regions,urls } from './village-index.js';
 import { validate } from './village-service.js';
-import { destinations,journeys,localities } from './rural-service.js';
+import { destinations,journeys,localities,returnIndex } from './rural-service.js';
 import { provinces,render } from './village-view.js';
 
 const invalid = ()=>{ throw Error('Invalid village ride selection'); };
@@ -53,8 +53,7 @@ async function select(s,action,signal,load) {
     return {...s,target:id,connections:s.at,at:0};
   }
   if (action!=='reverse') invalid();
-  const trips = journeys(s);
-  const at = s.opposite ?? trips.findIndex(t=>t.out!==trips[s.at].out);
+  const at = returnIndex(s,journeys(s));
   if (at<0) invalid();
   return {...s,at,opposite:s.at};
 }

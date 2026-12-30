@@ -61,6 +61,49 @@ const [m0, m1, f0, f1] = pb.meshes, open = pb.meshes[6], shown = m0.count + f0.c
 assert.ok(m0.count >= 1 && m0.geometry.index?.count > (f0.geometry.index?.count ?? 0), 'the nearest boats use the full model');
 assert.equal(shown, pb.shown[0], 'every selected boat is drawn once'); assert.ok(open.count === 1 && pb.meshes[7].count === 1, 'the boat beside you has its cabin and door open'); const openTris = open.geometry.index.count; assert.ok(openTris > m0.geometry.index.count);
 assert.ok(shown >= 5, `boats shown near a harbour (${shown})`);
+// The view can change without a simulation tick. Keep every intersecting
+// hull and its colour in source order, then restore the simulation buffers.
+{
+  const cam = globalThis.__game.camera = new THREE.PerspectiveCamera(62, 1.5, .1, 3000);
+  const gl = { isWebGLRenderer: true }, frustum = new THREE.Frustum();
+  const vp = new THREE.Matrix4(), matrix = new THREE.Matrix4(), sphere = new THREE.Sphere();
+  cam.position.copy(P); cam.position.y = 4;
+  let dropped = 0, kept = 0;
+  for (let i = 0; i < 24; i++) {
+    if (i === 12) pb.update(.1, P, 'noon');
+    cam.rotation.y = i * Math.PI / 12; cam.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    scene.onBeforeRender(gl, scene, cam);
+    for (const m of [m0, f0]) {
+      const A = m.instanceMatrix, C = m.instanceColor, full = m.count;
+      for (const a of [A, C]) if (full) assert.deepEqual(a.updateRanges, [{ start: 0, count: full * a.itemSize }]);
+      for (const a of Object.values(m.geometry.attributes)) if (a.isInstancedBufferAttribute) a.onUploadCallback();
+      m.onBeforeRender(gl, scene, cam);
+      dropped += full - m.count;
+      let j = 0;
+      for (let k = 0; k < full; k++) {
+        matrix.fromArray(A.array, k * 16);
+        sphere.copy(m.geometry.boundingSphere).applyMatrix4(matrix);
+        const has = j < m.count && matrix.equals(new THREE.Matrix4().fromArray(m.instanceMatrix.array, j * 16));
+        if (frustum.intersectsSphere(sphere)) { assert.ok(has); kept++; }
+        if (has) {
+          assert.deepEqual(m.instanceColor.array.slice(j * 3, j * 3 + 3), C.array.slice(k * 3, k * 3 + 3));
+          j++;
+        }
+      }
+      assert.equal(j, m.count);
+      m.onAfterRender();
+      assert.equal(m.instanceMatrix, A); assert.equal(m.instanceColor, C); assert.equal(m.count, full);
+      const other = cam.clone();
+      other.position.x += 100; other.updateMatrixWorld();
+      m.onBeforeRender(gl, scene, other);
+      assert.equal(m.instanceMatrix, A); assert.equal(m.count, full);
+      m.onAfterRender();
+    }
+  }
+  assert.ok(dropped && kept);
+  delete globalThis.__game.camera;
+}
 // 땅 칸에 걸린 배(가운데가 cover 0)는 빠진다
 const pos = new THREE.Vector3(), M = new THREE.Matrix4(); let onLand = 0;
 for (const m of [m0, f0]) for (let j = 0; j < m.count; j++) { m.getMatrixAt(j, M); pos.setFromMatrixPosition(M); if (Math.hypot(pos.x - lx, pos.z - lz) < 1) onLand++; }

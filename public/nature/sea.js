@@ -480,7 +480,8 @@ export function createSea({ THREE, json }) {
     tex = null;
   }
   let pending, dead = false, X = 1e9, Z = 1e9, seen = 0, next = 0, tex = null;
-  const flats = createTidalFlats({ json }), stats = { maps: 0, ms: 0, on: false, tide: flats.stats };
+  let flats = createTidalFlats({ json });
+  const stats = { maps: 0, ms: 0, on: false, tide: flats.stats };
   function cancel() {
     pending?.controller.abort();
     pending?.steps?.return();
@@ -530,7 +531,10 @@ export function createSea({ THREE, json }) {
     };
     const st = g.streamer, drawn = (a, b) => st.hasTerrainAt(a, b) ? g.coverAt(a, b) : -1;
     const local = kr.north?.seaMap?.(x, z, drawn, land);
-    const place = await flats.settle(g.manifest.origin, x, z, signal);
+    // The previous texture can stay on screen for several frames. Never
+    // change its water level or forecast until the replacement is ready.
+    const candidate = createTidalFlats({ json });
+    const place = await candidate.settle(g.manifest.origin, x, z, signal);
     if (signal.aborted) return false;
     const steps = job.steps = seaMap(x, z, local?.cover || drawn, local?.land || land, undefined, place);
     const r = await (globalThis.__koopWork ? globalThis.__koopWork.run(steps) : (() => { let s; do s = steps.next(); while (!s.done); return s.value; })());
@@ -540,6 +544,8 @@ export function createSea({ THREE, json }) {
     if (!tex) { tex = new THREE.DataTexture(r.data, N, N + M); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; } else { tex.image.data.set(r.data); spent(r.data); }
     tex.needsUpdate = true; U.tSea.value = tex;
     const o = g.manifest.origin, t = seaTone(o.lat - z / o.kz, o.lon + x / o.kx);
+    flats = candidate;
+    stats.tide = flats.stats;
     u.set([...r.box, ...r.wide, t.wave, ...t.deep, t.bed, ...t.fade, t.milk, ...flats.now(g)]); stats.on = true; stats.maps++;
     return true;
   }

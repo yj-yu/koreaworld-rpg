@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CELL, S, createTidalFlats, flatAt, harbour, moment } from '../public/nature/tidal-flats.js';
-import { N, M, seaMap } from '../public/nature/sea.js';
+import { N, M, seaMap, createSea } from '../public/nature/sea.js';
 import { PORTS } from '../public/harbours/ports.js';
 
 const run = it => { let s; do s = it.next(); while (!s.done); return s.value; };
@@ -70,6 +70,66 @@ const [share, metres, , on] = flats.now({ hour: 9 });
 assert(share >= 0 && share <= 1 && metres > 8 && on === 1);
 assert.equal(await flats.settle(origin, ...xz(37.8, 128.95)), null);
 assert.equal(flats.now({ hour: 9 })[3], 0, 'off on the east coast');
+
+// A nearby rebuild keeps the current map visible. Hold the work queue
+// between frames, fail once, then let the replacement complete.
+{
+  const previous = { game: globalThis.__game, sea: globalThis.__koopSea, work: globalThis.__koopWork };
+  const u = new Float32Array(24);
+  const frame = () => new Promise(resolve => setImmediate(resolve));
+  let now = 0, queued;
+  const clock = Object.getOwnPropertyDescriptor(performance, 'now');
+  Object.defineProperty(performance, 'now', { configurable: true, value: () => now });
+  globalThis.__game = { hour: 9, manifest: { origin }, streamer: {
+    hasTerrainAt: () => false, korea: { atlas: { lcTiles: [] }, macroCoverAt: () => 3 },
+  } };
+  globalThis.__koopSea = { tSea: { value: null }, uSea: { value: u } };
+  globalThis.__koopWork = { run: () => new Promise((resolve, reject) => { queued = { resolve, reject }; }) };
+  class DataTexture {
+    constructor(data) { this.image = { data }; }
+    dispose() {}
+  }
+  const sea = createSea({ THREE: { DataTexture } });
+  const map = x => ({ data: new Uint8Array(N * (N + M) * 4), box: [x, 0, .1, 1], wide: [x, 0, 1 / 128] });
+  const [x, z] = xz(37.59, 126.44);
+  try {
+    sea.tick(x, z);
+    await frame();
+    queued.resolve(map(x));
+    await frame();
+    const first = sea.stats.tide.range;
+    assert(first > 8);
+    const to = x + 14000;
+    now += 2000;
+    sea.tick(to, z);
+    await frame();
+    sea.tick(to, z);
+    assert.equal(u[17], Math.fround(first), 'pending map cannot change the visible water');
+    const warn = console.warn;
+    try {
+      console.warn = () => {};
+      queued.reject(new Error('interrupted sea map'));
+      await frame();
+    } finally { console.warn = warn; }
+    assert.equal(sea.stats.tide.range, first, 'failed rebuild keeps the old tide');
+    now += 21000;
+    sea.tick(to, z);
+    await frame();
+    queued.resolve(map(to));
+    await frame();
+    assert.equal(sea.stats.maps, 2);
+    assert.notEqual(sea.stats.tide.range, first);
+    assert.equal(u[17], Math.fround(sea.stats.tide.range));
+    assert.equal(u[0], Math.fround(to));
+  } finally {
+    sea.dispose();
+    if (clock) Object.defineProperty(performance, 'now', clock);
+    else delete performance.now;
+    globalThis.__game = previous.game;
+    globalThis.__koopSea = previous.sea;
+    globalThis.__koopWork = previous.work;
+  }
+}
 
 // ---- the shader ----
 

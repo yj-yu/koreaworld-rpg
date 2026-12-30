@@ -35,8 +35,13 @@ function prepare(craft) {
   const body=compact(craft.body), faces=body.idx, used=body.pos.length/3;
   // Only the door cut changes the body. Keep its coordinates in double
   // precision until all intersections have been computed.
-  const positions=new Array(body.pos.length),indices=[];
-  for(let i=0;i<positions.length;i++)positions[i]=body.pos[i];
+  const positions=new Float64Array(body.pos);
+  // Most faces remain intact. Record only cuts and removals so those
+  // triangles can be copied directly into the final index buffer.
+  const changes=[],indices=[],cuts=[];
+  function coordinate(i,axis) {
+    return i<used?positions[i*3+axis]:cuts[(i-used)*3+axis];
+  }
   // Clip triangles at the left front door only on the stationary copy.
   // The fleet keeps the closed fuselage for pushback and flight.
   const cut=elbow-jetZ;
@@ -54,7 +59,9 @@ function prepare(craft) {
   }
   // Two alternating polygons suffice for all the faces of one jet. Never
   // use the output as input while clipping an edge that crosses the sill.
-  const front=[],back=[],outside=[],normals=[],colors=[];
+  const front=[],back=[],outside=[];
+  const normals=[],colors=[];
+  let size;
   // Original vertices read directly from the packed model. Only the
   // intersections need temporary interpolated normals and colours.
   function interpolate(attr,extra,i,k,t){
@@ -64,54 +71,66 @@ function prepare(craft) {
   }
   function split(poly,axis,value,sign) {
     const inside=poly===front?back:front;
-    inside.length=outside.length=0;
-    for(let j=0;j<poly.length;j++) {
-      const i=poly[j], k=poly[(j+1)%poly.length];
-      const a=(positions[i*3+axis]-value)*sign,b=(positions[k*3+axis]-value)*sign;
-      (a>=0?inside:outside).push(i);
+    let kept=0,removed=0;
+    for(let j=0;j<size;j++) {
+      const i=poly[j], k=poly[(j+1)%size];
+      const a=(coordinate(i,axis)-value)*sign,b=(coordinate(k,axis)-value)*sign;
+      if(a>=0)inside[kept++]=i;else outside[removed++]=i;
       if((a>=0)===(b>=0))continue;
-      const t=a/(a-b),v=positions.length/3;
-      for(let l=0;l<3;l++)positions.push(positions[i*3+l]*(1-t)+positions[k*3+l]*t);
+      const t=a/(a-b),v=used+cuts.length/3;
+      interpolate(positions,cuts,i,k,t);
       interpolate(body.norm,normals,i,k,t);
       interpolate(body.col,colors,i,k,t);
-      inside.push(v);outside.push(v);
+      inside[kept++]=v;outside[removed++]=v;
     }
-    for(let i=2;i<outside.length;i++)indices.push(outside[0],outside[i-1],outside[i]);
+    for(let i=2;i<removed;i++)indices.push(outside[0],outside[i-1],outside[i]);
+    size=kept;
     return inside;
   }
   const planes=[[0,1.15,1],[2,cut-.56,1],[2,cut+.56,-1],[1,3.35,1],[1,5.46,-1]];
-  for(let i=0;i<faces.length;i+=3) {
+  triangles: for(let i=0;i<faces.length;i+=3) {
     const a=faces[i],b=faces[i+1],c=faces[i+2];
+    // Reject whole triangles only up to their first crossing. Later
+    // planes must still see every cut made by the earlier ones.
+    const x=positions[a*3],y=positions[b*3],z=positions[c*3];
+    if(x<1.15&&y<1.15&&z<1.15)continue;
+    const near=x>=1.15&&y>=1.15&&z>=1.15;
+    if(near){
+      const u=positions[a*3+2],v=positions[b*3+2],w=positions[c*3+2];
+      if(Math.max(u,v,w)<cut-.56||Math.min(u,v,w)>cut+.56)continue;
+    }
     // The shortened platform clears the doorway, including its bevel.
     if((atLip(a*3,.695)||atLip(b*3,.695)||atLip(c*3,.695)) &&
        Math.min(positions[a*3+2],positions[b*3+2],positions[c*3+2])>cut+.56) {
-      indices.push(a,b,c);
       continue;
     }
     // Until the first crossing, an intact triangle is either kept whole
     // or still a candidate for removal. Respect plane order so the cut
     // retains the same vertices, winding and interpolated attributes.
     let poly;
-    for(let j=0;j<planes.length;j++) {
+    for(let j=near?1:0;j<planes.length;j++) {
       const plane=planes[j],axis=plane[0],value=plane[1],sign=plane[2];
       if(!poly) {
         const x=(positions[3*a+axis]-value)*sign>=0;
         const y=(positions[3*b+axis]-value)*sign>=0;
         const z=(positions[3*c+axis]-value)*sign>=0;
         if(x&&y&&z)continue;
-        if(!x&&!y&&!z){indices.push(a,b,c);break;}
+        if(!x&&!y&&!z)continue triangles;
         poly=front;
-        poly.length=0;
-        poly.push(a,b,c);
+        size=3;
+        poly[0]=a;poly[1]=b;poly[2]=c;
       }
       poly=split(poly,axis,value,sign);
-      if(!poly.length)break;
+      if(!size)break;
     }
+    // A face fully inside the opening adds no replacement indices.
+    changes.push(i,indices.length);
   }
   // Glass and gear do not touch the door. Write them straight into
   // their final buffers instead of growing four more staging lists.
   const parts=[];
-  let length=positions.length, elements=indices.length;
+  let length=positions.length+cuts.length;
+  let elements=faces.length-3*(changes.length/2)+indices.length;
   function append(mesh,offset){
     if(!mesh)return;
     const data=compact(mesh);
@@ -124,10 +143,16 @@ function prepare(craft) {
   const Index=length/3>65535?Uint32Array:Uint16Array;
   const pos=new Float32Array(length),norm=new Float32Array(length);
   const col=new Float32Array(length),idx=new Index(elements);
-  pos.set(positions);idx.set(indices);
+  pos.set(positions);pos.set(cuts,positions.length);
   norm.set(body.norm);col.set(body.col);
   norm.set(normals,used*3);col.set(colors,used*3);
-  let cursor=indices.length;
+  let cursor=0,source=0,extra=0;
+  for(let i=0;i<changes.length;i+=2){
+    while(source<changes[i])idx[cursor++]=faces[source++];
+    source+=3;
+    while(extra<changes[i+1])idx[cursor++]=indices[extra++];
+  }
+  while(source<faces.length)idx[cursor++]=faces[source++];
   for(const {data,offset,start} of parts){
     norm.set(data.norm,start);col.set(data.col,start);
     if(!offset)pos.set(data.pos,start);

@@ -22,7 +22,7 @@ export function createFall(K, fall) {
   const wide = fall.parts.reduce((w, p) => w + p.w, 0);
   const feet = fall.parts.map(p => p.foot);
   let left = rainOf(G().weather?.mode); // what earlier rain has left in the valley: nobody has watched it, so it starts as the sky looks
-  let wait = 0;
+  let elapsed = 0;
   let day = -1;
   let ice = 0;
   let flow = 0;
@@ -49,14 +49,14 @@ export function createFall(K, fall) {
       if (m.parent !== scene) scene.add(m);
     }
   }
-  function look() {
+  function look(dt) {
     const today = dayOf(K.kst());
     if (today !== day) {
       day = today;
       ice = iceOf(fall, day);
       water.freeze(ice);
     }
-    left = soak(left, rainOf(G().weather?.mode), LOOK);
+    left = soak(left, rainOf(G().weather?.mode), dt);
     flow = flowOf(fall, day, left, ice);
     water.U.uFalFlow.value = .5 + .5 * flow; // the still water of the model lies behind, so the threads must show even when little runs
     const lamp = G().streamer?.mats?.road?.emissive;
@@ -82,7 +82,13 @@ export function createFall(K, fall) {
       const d = away(x, z);
       if (d < LISTEN) out.push({ kind: 'visit', x: px, z: pz, d, r: LISTEN, low: -6, icon: '💧', label: K.L('폭포 살펴보기'), run: tell });
     },
-    step(dt) { if ((wait -= dt) <= 0) { wait = LOOK; look(); } },
+    step(dt) {
+      elapsed += dt;
+      if (day >= 0 && elapsed < LOOK) return;
+      // Sample once after a long frame and integrate the entire interval.
+      look(elapsed);
+      elapsed = 0;
+    },
     dispose() { roar.stop(); water.dispose(); },
   };
 }

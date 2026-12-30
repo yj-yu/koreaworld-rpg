@@ -38,13 +38,14 @@ export function createActs(K) {
       return ok && active(current);
     },
     wait: s => new Promise(r => setTimeout(r, s * 1000)),
-    async buy(won) {
+    async buy(won, available = null) {
       const current = acting || visitor(K);
-      const valid = () => active(current);
+      const valid = () => active(current) && (!available || available());
       if (!valid()) return false;
       const paid = await K.pay(won, valid);
-      if (!valid()) return false;
+      if (!active(current)) return false;
       if (paid) { globalThis.__koopSfx?.cue?.('card_pay', .4); return true; }
+      if (!valid()) return false;
       K.say('돈이 모자라요. {n}원이 필요해요', { n: won.toLocaleString('ko-KR') }); return false;
     },
     away: (spot, r) => hypot(P().x - spot.x, P().z - spot.z) > r,

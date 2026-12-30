@@ -47,6 +47,26 @@ try {
       const a = makeRound(first,options), b = makeRound(second,options);
       assert.equal(b.length,limit,cityId||id);
       assert.equal(new Set([...a,...b].map(c=>c.key)).size,limit*2);
+      for (const deck of [a,b]) {
+        const clues = deck.filter(c=>c.question.includes('[?]'));
+        // The Jeju replay deck has enough choices only for museum admission.
+        const single = cityId || (id==='jj' && deck===b);
+        assert.equal(clues.length,single ? 1 : 2,cityId || id);
+        const subjects = new Set();
+        for (const c of clues) {
+          const [heading,note] = c.question.split('\n');
+          const row = [...first,...second].find(r=>JSON.stringify([r[0],r[6],r[7]])===c.key);
+          assert(heading.endsWith('] '+row[en?3:2]));
+          assert(!subjects.has(row[1]));
+          subjects.add(row[1]);
+          assert.equal(note.replace('[?]',c.options[c.answer]),row[en?5:4]);
+          assert.equal(note.split('[?]').length,2);
+          assert.equal(c.fact,row[en?5:4]);
+          assert.equal(c.source,row[6]);
+          assert.equal(new Set(c.options).size,3);
+          assert(!note.includes(c.options[c.answer]));
+        }
+      }
       for (const c of b) {
         if (cityId) assert.equal(c.cityId,cityId);
         assert.equal(new Set(c.options).size,3);

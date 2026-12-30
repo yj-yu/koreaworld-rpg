@@ -190,6 +190,13 @@ oldDrop();
 assert.equal(retained.bag, 'with');
 walker.offer.run();
 assert.equal(retained.bag, 'sent');
+// The belt still owns the counter. Complete the drop before the next
+// kiosk tap, and check that only this visit printed the updated pass.
+const beforePrint = passes;
+tick(3);
+assert.equal(view.S.bag, null);
+assert.equal(passes, beforePrint + 1);
+assert.equal(walker.trip, retained);
 // A cached mobile action can fire before the first frame after resume.
 // Check the domestic handoff itself, without opening another kiosk dialog.
 timetable = { hub: () => ({ dest, no: '101' }) };

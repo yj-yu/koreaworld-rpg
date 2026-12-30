@@ -37,6 +37,28 @@ test('Gangneung to Uijeongbu keeps the shortest route and the real arrival via G
   assert.deepEqual(trip.access.stops, [...stops.slice(0, 2),
     ['강릉', '시외버스, 추정 위치', 'p', 167746, -20907], ...stops.slice(2)]);
   assert.equal(reads, 3);
+
+  const full = await linkGuide('linkleg', '2', trip.access, context);
+  const reopened = await linkGuide('linkpair', '0', full.access, context);
+  assert.match(reopened.head, /구리.*이미 승하차 위치가 포함된 구간입니다/);
+  assert.doesNotMatch(reopened.head, /linkadd:/);
+});
+
+test('A full Pyeongtaek to Incheon Airport itinerary keeps A8834 alongside shorter 8822', () => {
+  const from = id('평택'), to = id('인천공항1터미널'), rows = board(from);
+  const stops = [
+    ['청주국제공항', '시외버스, 추정 위치', 'p', 45700, 93512],
+    ['수원', '시외버스, 추정 위치', 'p', 3626, 34992],
+    ['평택', '공항버스, 추정 위치', 'p', 9715, 63905],
+    ['인천공항1터미널', '공항버스, 추정 위치', 'p', -46413, 13036],
+    ['성남', '시외버스, 추정 위치', 'p', 13140, 17093]
+  ];
+  const list = () => legServices(data, rows, from, to, stops, 2);
+  const options = list();
+  assert.deepEqual(options.map(o => o.row[1]), ['8822', 'A8834']);
+  assert.deepEqual(insertRide(stops, 2, ridePoints(data, from, options[1])), stops);
+  stops[2][3]++;
+  assert.deepEqual(list(), [options[0]], 'a full itinerary must reuse both kerbs');
 });
 
 test('Jumunjin boarding can reuse the exact kerb without confusing adjacent stops', () => {

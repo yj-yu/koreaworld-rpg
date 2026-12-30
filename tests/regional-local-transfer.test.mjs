@@ -213,3 +213,45 @@ for (const incoming of [true, false]) for (const gap of [180, 300]) for (const c
     assert.deepEqual(pairs.map(p => p.gap), count <= 6 ? [0] : gap <= 200 ? [gap] : []);
   });
 }
+
+// The closest dozen can all be school-day buses. Preserve each calendar
+// without joining the frequencies or stop lists of unrelated lines.
+for (const incoming of [true, false]) for (const early of [true, false]) {
+  test(`keep weekend buses on the ${incoming ? 'first' : 'second'} leg, rare routes added ${early ? 'first' : 'last'}`, async t => {
+    const { route, search, requests } = fixture(t);
+    const add = (no, x, counts) => incoming
+      ? route(no, pin('Start', 1600 + x), b, counts)
+      : route(no, b, pin('End', 6400 - x), counts);
+    function weekend() {
+      add('Sun', 90, [0, 0, 2]);
+      add('Sat', 80, [0, 3, 0]);
+    }
+    if (early) weekend();
+    for (let i = 0; i < 20; i++) add('W' + i, i, [5, 0, 0]);
+    if (!early) weekend();
+    route('Link', incoming ? b : a, incoming ? c : b, [0, 1, 1]);
+    const { pairs, partial } = await search();
+    assert.deepEqual(requests, ['grid', 'tile']);
+    assert.equal(partial, true);
+    assert.deepEqual(pairs.map(p => [incoming ? p.first.no : p.second.no, p.days]), [
+      ['Sat', [false, true, false]], ['Sun', [false, false, true]]
+    ]);
+  });
+}
+
+test('a full list of weekday transfers leaves room for the shortest Sunday connection', async t => {
+  const { route, search } = fixture(t);
+  for (let i = 0; i < 4; i++) {
+    route('A' + i, pin('Start', 1600 + i), b, [2, 0, 0]);
+    route('B' + i, b, pin('End', 6400 - i), [1, 0, 0]);
+  }
+  route('Sunday', pin('Weekend', 1700), b, [0, 0, 1]);
+  route('Long', b, pin('Far', 6100), [0, 0, 2]);
+  route('Short', b, pin('Near', 6300), [0, 0, 2]);
+  const { pairs, partial } = await search();
+  assert.equal(partial, true);
+  assert.equal(pairs.length, 12);
+  assert.equal(pairs[11].second.no, 'Short');
+  assert.deepEqual(pairs[11].days, [false, false, true]);
+  assert.ok(pairs.slice(0, 11).every(p => p.days[0]));
+});
