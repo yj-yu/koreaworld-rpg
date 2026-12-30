@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { airports } from '../public/airports/layout.js';
 import { hubs } from '../public/airports/hub-walk.js';
+import { SHUT } from '../public/airports/hub-flights.js';
 
 const field = airports.find(a => a.code === 'GMP');
 const noop = () => {};
@@ -101,4 +102,50 @@ timetable = { hub() { calls++; return { dest, no: '101' }; } };
 walker.offer.run();
 assert.equal(calls, 14);
 assert.equal(dialog.rows.length, 1);
+
+// The list can stay open while a tab sleeps. A selected departure has
+// its own cutoff even if there is no earlier ticket to expire.
+timetable = undefined;
+function confirmAfterWait(left) {
+  view.spots = [kiosk];
+  tick();
+  walker.offer.run();
+  const row = dialog.rows[0];
+  now = row.at - left;
+  tick();
+  dialog.done({ ...row, bag: 'hand', seat: '15C' });
+  return row;
+}
+const beforeWait = passes;
+for (const left of [SHUT, -1]) {
+  confirmAfterWait(left);
+  assert.equal(walker.trip.flight, null);
+  assert.equal(walker.trip.seat, null);
+  assert.equal(passes, beforeWait);
+}
+const lastOpen = confirmAfterWait(SHUT + .001);
+assert.equal(walker.trip.flight.slot, lastOpen.slot);
+assert.equal(passes, beforeWait + 1);
+now = lastOpen.at;
+tick();
+
+// Changing to a closed earlier flight must not discard the checked case
+// or the seat on the later departure. Check again after the expiry tick.
+for (const left of [SHUT, -1]) {
+  choose(1, 'drop', '14A');
+  counter()();
+  tick(3);
+  const { flight, tag } = walker.trip, printed = passes;
+  assert.match(tag, /^KO\d{6}$/);
+  const earlier = confirmAfterWait(left);
+  assert.ok(earlier.at < flight.at && flight.at - now > SHUT);
+  assert.equal(passes, printed);
+  tick();
+  assert.equal(walker.trip.flight, flight);
+  assert.equal(walker.trip.seat, '14A');
+  assert.equal(walker.trip.bag, 'sent');
+  assert.equal(walker.trip.tag, tag);
+  now = flight.at;
+  tick();
+}
 console.log('[PASS] Domestic kiosk changes preserve checked luggage and reject delayed actions');

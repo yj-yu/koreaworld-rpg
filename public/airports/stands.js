@@ -150,6 +150,17 @@ export function parkedJets(T,craft,root,stands) {
   g.computeBoundingBox();
   const jets=new T.InstancedMesh(g,new T.MeshStandardMaterial({vertexColors:true,metalness:.18,roughness:.4,side:T.DoubleSide}),stands.length);
   jets.name='parked-airliners';
+  const hidden=new T.Matrix4().makeScale(0,0,0);
+  let visibleCount=stands.length,prepared=false;
+  jets.visible=visibleCount>0;
+  // Keep the first upload on approach even if the apron is empty.
+  // Otherwise the first returning aircraft pays for buffers and shaders.
+  const after=jets.onAfterRender;
+  jets.onAfterRender=()=>{
+    prepared=true;
+    jets.visible=visibleCount>0;
+    jets.onAfterRender=after;
+  };
   const boxes=[];
   const clean=new T.Color(0xffffff),burnt=new T.Color(.05,.045,.04);
   stands.forEach((stand,i)=>{
@@ -159,8 +170,8 @@ export function parkedJets(T,craft,root,stands) {
     let [x,z]=point(t,d,jetZ);
     const matrix=new T.Matrix4();
     matrix.makeRotationY(t.ry).setPosition(x-root.position.x,.06-g.boundingBox.min.y,z-root.position.z);
-    const hidden=new T.Matrix4().makeScale(0,0,0),moving=matrix.clone();
-    let last;
+    const moving=matrix.clone();
+    let last,shown=true;
     // The burnt jet stays at the gate until its departure time. The next one is new.
     const id=`jet-${Math.round(x)},${Math.round(z)}`;
     let charred=false;
@@ -176,6 +187,14 @@ export function parkedJets(T,craft,root,stands) {
       return gone;
     }});
     function position(transform) {
+      // A zero-scale instance still submits triangles at the airport origin.
+      // Keep the batch alive while any stand is occupied or taxiing.
+      const visible=transform!==hidden;
+      if(visible!==shown) {
+        shown=visible;
+        visibleCount+=visible?1:-1;
+        if(prepared)jets.visible=visibleCount>0;
+      } else if(!visible)return;
       jets.setMatrixAt(i,transform);
       jets.instanceMatrix.needsUpdate=true;
       // Three caches the batch bounds even when every jet is hidden.
