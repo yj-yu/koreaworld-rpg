@@ -214,44 +214,15 @@ export function kit(shade, { normals = true, paged = false } = {}) {
 }
 
 /** Textured rectangles on one atlas: screens, switch panels, signs. cell is [u0, v0, u1, v1] with v measured down from the top. */
-export function decals(capacity = 0) {
-  // Cabin screens already have a complete display list. Cockpit panels
-  // instead arrive as the instruments are drawn, without a known count.
-  const pos = capacity ? new Float32Array(capacity * 12) : [];
-  const uv = capacity ? new Float32Array(capacity * 8) : [];
-  let panels = 0;
+export function decals() {
+  const pos = [], uv = [], idx = [];
   return {
     /** corners seen from the front: bottom left, bottom right, top right, top left */
-    add(corners, [a, b, c, d]) {
-      if (capacity && panels >= capacity) throw RangeError('Too many atlas panels');
-      let i = panels * 12;
-      for (let j = 0; j < 4; j++) {
-        const p = corners[j];
-        pos[i++] = p[0]; pos[i++] = p[1]; pos[i++] = p[2];
-      }
-      const v = panels++ * 8;
-      uv[v] = uv[v + 6] = a;
-      uv[v + 2] = uv[v + 4] = c;
-      uv[v + 1] = uv[v + 3] = 1 - d;
-      uv[v + 5] = uv[v + 7] = 1 - b;
-    },
-    get count() { return panels; },
+    add(corners, [a, b, c, d]) { const i = pos.length / 3; pos.push(...corners.flat()); uv.push(a, 1 - d, c, 1 - d, c, 1 - b, a, 1 - b); idx.push(i, i + 1, i + 2, i, i + 2, i + 3); },
+    get count() { return idx.length / 6; },
     geometry(T, { normals = true } = {}) {
       const g = new T.BufferGeometry();
-      const buffer = (array, width) => capacity
-        ? new T.BufferAttribute(array.subarray(0, panels * 4 * width), width)
-        : new T.Float32BufferAttribute(array, width);
-      g.setAttribute('position', buffer(pos, 3));
-      g.setAttribute('uv', buffer(uv, 2));
-      // Every panel is a quad. Write its diagonal once into the final
-      // index buffer, without a growing list of JS numbers per cabin.
-      const count = panels * 4, Index = count > 65535 ? Uint32Array : Uint16Array;
-      const idx = new Index(count / 4 * 6);
-      for (let i = 0, j = 0; i < count; i += 4) {
-        idx[j++] = i; idx[j++] = i + 1; idx[j++] = i + 2;
-        idx[j++] = i; idx[j++] = i + 2; idx[j++] = i + 3;
-      }
-      g.setIndex(new T.BufferAttribute(idx, 1));
+      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
       if (normals) g.computeVertexNormals();
       return g;
     },

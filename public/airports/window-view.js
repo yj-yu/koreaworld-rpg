@@ -5,10 +5,7 @@ export function outerParts(T,body) {
   const {index,attributes,drawRange}=body.geometry;
   const {position}=attributes, ids=index.array;
   const {start,count}=drawRange, end=Math.min(ids.length,start+count);
-  // Zero marks unused vertices. The joined airliner fits in 16 bits
-  // even with the one-based IDs used during compaction.
-  const Id=position.count>65535?Uint32Array:Uint16Array;
-  const remap=new Id(position.count);
+  const remap=new Uint32Array(position.count);
   let vertices=0,indices=0;
   function visible(i){
     return Math.abs(position.getX(ids[i]))>=1.99 ||
