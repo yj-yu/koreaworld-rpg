@@ -1,5 +1,6 @@
 // Boards for the player: hire one for the day at the rack, wade in, and ride (board-ride.js). Prompts of the E key only, no panel of its own.
 // Price: shapes/surfing.js (30,000 won for a board with a wetsuit, as of April 2026). Out in daylight only and never under a red flag.
+import { visitor } from '../lib/visitor.js';
 import { daySale } from '../visit/day-sale.js';
 import { startRide } from '../visit/east/ride.js';
 import { createBoardRide } from './board-ride.js';
@@ -34,7 +35,9 @@ export function createRental({ K, b, env, place, piece, water, now, board, hide 
   const lean = () => (held(RIGHT) ? 1 : 0) - (held(LEFT) ? 1 : 0);
   const good = () => {
     const v = now();
-    return !water.dry && surfing(v.t, v.sun) && v.flag !== 'red' && surf(v.sea, v.weather) > 0 && surf(v.sea, v.weather) < 4;
+    if (water.dry || !surfing(v.t, v.sun) || v.flag === 'red') return false;
+    const rating = surf(v.sea, v.weather);
+    return rating > 0 && rating < 4;
   };
 
   function hire(i) {
@@ -46,10 +49,20 @@ export function createRental({ K, b, env, place, piece, water, now, board, hide 
     }, '🏄 보드와 슈트를 하루 빌렸습니다. 물가에서 보드에 엎드려 나가세요');
   }
 
-  function launch() {
-    if (r || !K.onFoot()) return;
+  function entryAt(x, z) {
+    const { s, d } = locate(b, x, z);
+    const edge = place(s, 0);
+    return hypot(edge.x - x, edge.z - z) < 7 && d < 90 ? s : null;
+  }
+
+  function launch(x, z, date, current) {
+    // The queued E-key offer may predate a body change, a trip, the
+    // expiry of the hire or a red flag. Check the same shore again.
+    if (disposed || r || !current() || !K.onFoot() || day() !== date || K.kept.board !== date || !good()) return;
     const p = G().st.pos;
-    const { s } = locate(b, p.x, p.z);
+    if (!(hypot(p.x - x, p.z - z) < 1)) return;
+    const s = entryAt(p.x, p.z);
+    if (s === null) return;
     r = createBoardRide(s, 6);
     const act = startRide(S, {
       sit: 0, doing: null, free: Infinity,
@@ -131,6 +144,7 @@ export function createRental({ K, b, env, place, piece, water, now, board, hide 
   return {
     get ride() { return r; },
     near(x, z, out) {
+      if (disposed) return;
       const offer = (px, pz, reach, icon, label, run, slots) => {
         const d = hypot(px - x, pz - z);
         if (d < reach) out.push({ kind: 'visit', x: px, z: pz, d, r: reach, low: -2, icon, label: K.L(label, slots), run });
@@ -141,7 +155,8 @@ export function createRental({ K, b, env, place, piece, water, now, board, hide 
         return;
       }
       if (!racks.length || !K.onFoot()) return;
-      const mine = K.kept.board === day();
+      const date = day();
+      const mine = K.kept.board === date;
       for (const i of reports) {
         const w = piece(i, 'report');
         if (w) offer(...w, 2.6, '🌊', '오늘의 파도 보기', read);
@@ -151,9 +166,10 @@ export function createRental({ K, b, env, place, piece, water, now, board, hide 
         if (w && hypot(w[0] - x, w[1] - z) < 3.2) offer(...w, 3.2, '🏄', '보드와 슈트 종일 빌리기 {w}원', hire(i), { w: PRICE.toLocaleString() });
       }
       if (!mine || !good()) return;
-      const { s, d } = locate(b, x, z);
-      const edge = place(s, 0);
-      if (hypot(edge.x - x, edge.z - z) < 7 && d < 90) offer(x, z, 1, '🏄', '보드에 엎드려 나가기', launch);
+      if (entryAt(x, z) !== null) {
+        const current = visitor(K);
+        offer(x, z, 1, '🏄', '보드에 엎드려 나가기', () => launch(x, z, date, current));
+      }
     },
     dispose() {
       disposed = true;
