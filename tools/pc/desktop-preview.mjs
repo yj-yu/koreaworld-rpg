@@ -16,6 +16,7 @@ const city = list => new Map([...list.files.values()]
 // Only the two installed packs enter the reserve. Nearby departures are
 // split into small binary pages. A timetable update can replace many at once.
 const recoverable = path => /\.(?:m?js|json|html|css|webmanifest)$/i.test(path)
+  || path === 'chunks/hlod.bin'
   || /^phone\/transit\/boards\/[a-f0-9]+\.bin$/.test(path)
   || (path.endsWith('.bin') && REGION_TILE.test(path));
 
@@ -97,8 +98,16 @@ export function buildPreview(reference, out, { dist=join(root,'dist'), revision,
     writeFileSync(join(out,'app-files.txt'),catalog);
     copyFileSync(join(root,'apps/desktop/files.js'),join(out,'files.cjs'));
     copyFileSync(join(root,'tools/pc/preview/prepare.cjs'),join(out,'prepare.cjs'));
-    writeFileSync(join(out,'Start.cmd'),template('Start.cmd').replace(/\r?\n/g,'\r\n'));
-    writeFileSync(join(out,'Start.command'),template('Start.command').replaceAll('\r',''),{mode:0o755});
+    const launcher = (name,option) => {
+      writeFileSync(join(out,name+'.cmd'),template('Start.cmd').replaceAll('@REPAIR@',option).replace(/\r?\n/g,'\r\n'));
+      writeFileSync(join(out,name+'.command'),template('Start.command').replaceAll('@REPAIR@',option).replaceAll('\r',''),{mode:0o755});
+    };
+    launcher('Start','');
+    if (withCode) {
+      copyFileSync(join(root,'scripts/lib/pack-city-cell.mjs'),join(out,'pack-city-cell.mjs'));
+      writeFileSync(join(out,'map-repair.mjs'),template('map-repair.mjs'));
+      launcher('Repair-Map-Online',' --repair-map');
+    }
     writeFileSync(join(out,'README.txt'),template('README.txt'));
     for (const name of ['NOTICE','LICENSE','LICENSE-DATA.md','docs/ASSETS.md']) {
       mkdirSync(dirname(join(out,name)),{recursive:true});

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import cache from '../apps/desktop/files.js';
 import { desktopFiles } from '../apps/desktop/play.js';
@@ -120,6 +121,62 @@ try {
   fs.mkdirSync(dirname(legacy),{recursive:true});
   fs.writeFileSync(legacy,'trial1');
   assert.equal((await preview.answer(base+'another.glb')).bytes.toString(),'trial1');
+
+  // The offline launcher never downloads. The other launcher fetches only
+  // missing map data for this exact commit. Publish the whole city or none.
+  {
+    const base=join(dir,'old map'), dist=join(dir,'updated map'), kit=join(dir,'repair kit');
+    const revision='e'.repeat(40), home=join(dir,'online'), build='walk';
+    const cell='chunks/c_-2_8.bin', props='data/arch-inst/-2_8.bin', hlod='chunks/hlod.bin';
+    const raw=Buffer.alloc(20); raw.write('SEOU');
+    const packed=Buffer.from(raw); packed.write('SEO3');
+    const arch=Buffer.from([7,8,9]), far=Buffer.from([1,0]);
+    const catalog=(v,entry)=>['build\t'+v,'pack\tbase\t1\t기본\tBase','pack\tseoul\t1\t서울\tSeoul',
+      file('index.html',entry),file(cell,packed,1),file(props,arch,1),file(hlod,far,1),''].join('\n');
+    fs.mkdirSync(join(dist,'chunks'),{recursive:true});
+    fs.writeFileSync(base,catalog('former','old'));
+    fs.writeFileSync(join(dist,'app-files.txt'),catalog(build,html));
+    fs.writeFileSync(join(dist,'index.html'),html);
+    fs.writeFileSync(join(dist,hlod),far);
+    buildPreview(base,kit,{dist,revision,withCode:true});
+    for (const ext of ['cmd','command']) {
+      assert.doesNotMatch(fs.readFileSync(join(kit,'Start.'+ext),'utf8'),/--repair-map|@REPAIR@/);
+      const online=fs.readFileSync(join(kit,'Repair-Map-Online.'+ext),'utf8');
+      assert.match(online,/"walk" --repair-map/);
+      assert.match(online,/NODE_USE_ENV_PROXY/);
+      assert.doesNotMatch(online,/@REPAIR@/);
+      assert.ok(!fs.existsSync(join(out,'Repair-Map-Online.'+ext)));
+    }
+    const {recoverMap}=await import(pathToFileURL(join(kit,'map-repair.mjs')));
+    const install=repair=>setup.prepare({...setupArgs,home,kit,build,repair});
+    assert.throws(()=>install(),/Repair-Map-Online/);
+    const prefix='https://raw.githubusercontent.com/yj-yu/koreaworld-rpg/'+revision+'/public/';
+    let requests=0;
+    const restore=(get)=>install(files=>recoverMap(files,get));
+    for (const path of ['index.html','chunks/../c_-1_3.bin',cell+'?x','data/arch-inst/2_3.bin.js']) {
+      await assert.rejects(recoverMap([{path:cell,size:20},{path,size:10}],()=>requests++),/Finish Base/);
+    }
+    for (const files of [Array(1025).fill({path:cell,size:12}),
+      Array(129).fill({path:props,size:128*1024}),[{path:cell,size:128*1024+1}]])
+      await assert.rejects(recoverMap(files,()=>requests++),/Finish Base/);
+    assert.equal(requests,0);
+    await assert.rejects(restore(()=>Promise.reject(Error('unavailable'))),/Check access/);
+    await assert.rejects(restore(()=>new Response(null,{status:404})),/HTTP 404/);
+    await assert.rejects(restore(()=>new Response(Buffer.alloc(128*1024+1))),/size limit/);
+    await assert.rejects(restore(url=>new Response(url.endsWith(cell)?raw:Buffer.from([7,8,0]))),/Invalid map/);
+    assert.deepEqual(fs.readdirSync(join(home,'KO-OP Preview',build)),[]);
+    const ready=await restore((url,opts)=>{
+      assert.equal(opts.redirect,'error');
+      assert.equal(opts.credentials,'omit');
+      assert.ok(url===prefix+cell || url===prefix+props);
+      requests++;
+      return new Response(url===prefix+cell?raw:arch);
+    });
+    assert.equal(requests,2);
+    for (const bytes of [packed,arch,far])
+      assert.deepEqual(fs.readFileSync(store(join(ready.folder,'game'),cache.digest(bytes))),bytes);
+    assert.ok(install(()=>assert.fail('ready snapshots stay offline')).ready);
+  }
 
   // A new public build can retire a required tile after a kit ships.
   // Only a complete snapshot under this account can fill the gap.

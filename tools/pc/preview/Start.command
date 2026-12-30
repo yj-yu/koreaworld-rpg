@@ -15,7 +15,12 @@ case "$(uname -s)" in
 esac
 if [ ! -x "$app" ]; then echo "Install KO-OP first. See README.txt"; exit 1; fi
 echo "KO-OP Preview @BUILD@. Checking Base game and Seoul landmarks..."
-ELECTRON_RUN_AS_NODE=1 "$app" "$dir/prepare.cjs" "$data" "@BUILD@"
+(
+  if [ -n '@REPAIR@' ] && [ -n "${HTTPS_PROXY:-}${https_proxy:-}" ]; then
+    export NODE_USE_ENV_PROXY="${NODE_USE_ENV_PROXY:-1}"
+  fi
+  ELECTRON_RUN_AS_NODE=1 "$app" "$dir/prepare.cjs" "$data" "@BUILD@"@REPAIR@
+)
 unset ELECTRON_RUN_AS_NODE
 export KOOP_PLAY=1 KOOP_FILES=1 KOOP_URL='https://koop-preview.invalid/?server=off'
 exec "$app" "--user-data-dir=$data/KO-OP Preview/@BUILD@"

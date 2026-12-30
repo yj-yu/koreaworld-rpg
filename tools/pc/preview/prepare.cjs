@@ -1,13 +1,13 @@
 // This is a local tester for a KO-OP development build. The normal game,
 // its catalog, browser storage, model directory and save files stay separate.
-// Use the installed app's own Node runtime, with no download or server.
+// Start uses only local files. Only Repair-Map-Online opts into recovery.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 const { join } = path;
 const { gunzipSync } = require('node:zlib');
 
-function prepare({ home, kit, build, parse, digest, report = () => {} }) {
+function prepare({ home, kit, build, parse, digest, repair, report = () => {} }) {
   if (!home || !path.isAbsolute(home) || !/^[\w-]{1,32}$/.test(build)) throw Error('Expected profile parent and build');
   const text = fs.readFileSync(join(kit,'app-files.txt'),'utf8');
   const list = parse(text);
@@ -108,20 +108,51 @@ function prepare({ home, kit, build, parse, digest, report = () => {} }) {
   }
   fs.mkdirSync(folder,{ recursive:true });
   const temp = fs.mkdtempSync(join(folder,'stage-'));
+  const destination = h => join(temp,'store',h.slice(0,2),h);
+  function publish() {
+    fs.writeFileSync(join(temp,'list.txt'),text);
+    fs.writeFileSync(join(temp,'packs.json'),JSON.stringify(packs));
+    fs.renameSync(temp,game);
+    return result;
+  }
+  function abort(error) {
+    // Only this attempt's private staging directory is ours to remove.
+    fs.rmSync(temp,{recursive:true,force:true,maxRetries:3});
+    throw error;
+  }
+  const missing = [];
+  async function recover() {
+    const pieces = await repair(missing);
+    for (const {hash,size} of missing) {
+      const bytes = pieces.get(hash);
+      if (!Buffer.isBuffer(bytes) || bytes.length !== size || digest(bytes) !== hash)
+        throw Error('Invalid map / 맞지 않는 지도 자료 ' + hash);
+      fs.writeFileSync(destination(hash),bytes,{flag:'wx'});
+      result.changed++;
+    }
+    return publish();
+  }
   try {
     for (let i=0; i<256; i++) fs.mkdirSync(join(temp,'store',i.toString(16).padStart(2,'0')),{ recursive:true });
     let checked=0;
-    for (const {hash,size} of files.values()) {
+    for (const file of files.values()) {
+      const {hash,size} = file;
       let src = source(hash);
-      const dest = join(temp,'store',hash.slice(0,2),hash);
+      const dest = destination(hash);
       if (src && !valid(src,hash,size))
         throw Error('Invalid game file / 손상된 게임 파일 ' + hash);
       if (!src || supplied.has(hash)) src = previous(hash,size) || src;
       if (!src) {
         const data = restore(hash,size);
-        if (!data) throw Error('Finish Base game and Seoul landmarks in KO-OP first. This kit requires matching files.\n먼저 KO-OP에서 기본 파일과 서울 건물을 모두 받으세요. 공개판이 바뀌어도 파일이 없을 수 있습니다.');
-        fs.writeFileSync(dest,data,{flag:'wx'});
-        result.changed++;
+        if (data) {
+          fs.writeFileSync(dest,data,{flag:'wx'});
+          result.changed++;
+        } else if (repair) missing.push(file);
+        else {
+          const hint = fs.existsSync(join(kit,'map-repair.mjs')) ?
+            '\nFor missing map tiles, try Repair-Map-Online. / 지도 파일이 바뀌었다면 Repair-Map-Online을 실행하세요.' : '';
+          throw Error('Finish Base game and Seoul landmarks in KO-OP first. This kit requires matching files.\n먼저 KO-OP에서 기본 파일과 서울 건물을 모두 받으세요. 공개판이 바뀌어도 파일이 없을 수 있습니다.' + hint);
+        }
       } else if (path.dirname(src) === patch) {
         fs.copyFileSync(src,dest,fs.constants.COPYFILE_EXCL);
         result.changed++;
@@ -137,26 +168,23 @@ function prepare({ home, kit, build, parse, digest, report = () => {} }) {
       }
       if (++checked % 5000 === 0) report(checked,files.size);
     }
-    fs.writeFileSync(join(temp,'list.txt'),text);
-    fs.writeFileSync(join(temp,'packs.json'),JSON.stringify(packs));
-    fs.renameSync(temp,game);
+    return missing.length ? recover().catch(abort) : publish();
   } catch (error) {
-    // Only this attempt's private staging directory is ours to remove.
-    fs.rmSync(temp,{recursive:true,force:true,maxRetries:3});
-    throw error;
+    return abort(error);
   } finally {
     if (reserve !== undefined) fs.closeSync(reserve);
   }
-  return result;
 }
 
 if (require.main === module) {
   const { parse, digest } = require('./files.cjs');
-  try {
-    const data = prepare({ home:process.argv[2], kit:__dirname, build:process.argv[3], parse, digest,
+  async function main() {
+    const repair = process.argv[4] === '--repair-map' ? (await import('./map-repair.mjs')).recoverMap : null;
+    const data = await prepare({ home:process.argv[2], kit:__dirname, build:process.argv[3], parse, digest, repair,
       report:(n,total) => console.log(n + ' / ' + total) });
     console.log('KO-OP Preview',data.ready ? 'ready' : JSON.stringify({linked:data.reused,new:data.changed,copied:data.copied}));
-  } catch (error) { console.error(error.message); process.exitCode=1; }
+  }
+  main().catch(error => { console.error(error.message); process.exitCode=1; });
 }
 
 module.exports = { prepare };
