@@ -271,10 +271,25 @@ function journey(f, t) {
     assert.equal(trip.route.target, g); assert.ok(walk(0, elbow) && walk(0, -40)); walk(0, -14); assert.ok(w.on && J().arrived, name + ' back in the terminal');
     assert.ok(follow(() => w.offer?.text === '내 가방 들기', 5200), name + ' the suitcase comes round'); w.offer.run(); assert.equal(J().bag, '');
     assert.ok(follow(() => !w.on, 1600), name + ' out to the road'); assert.equal(st.airTrip, null); assert.ok(!gate.inside && Math.abs(local(t, p.x, p.z)[1] - P.door.to(0, -4.6)[1]) < 2);
+    if (name === 'GMPINTL') {
+      // A second arrival leaves without picking up the case. The same
+      // terminal will still be loaded on the next visit from the road.
+      st.airTrip = { bag: 'sent', tag: 'KO654321' };
+      assert.ok(gate.reserve(g, 0));
+      gate.arrive(g, st, toast, trip.run.slot);
+      assert.ok(walk(0, elbow) && walk(0, -40));
+      walk(0, -14);
+      assert.ok(w.on && J().arrived && hub.view(h).S.bag);
+      w.place(...P.door.to(0, .6), .12);
+      for (let i = 0; i < 20 && w.on; i++) toward(...P.door.to(0, -5), 2);
+      assert.ok(!w.on && !st.airTrip && heard('찾지 않은 수하물은 항공사가 보관합니다'));
+      assert.equal(hub.view(h).S.bag, null);
+    }
   } else { assert.equal(st.airTrip, null, 'an ordinary airport hands the suitcase over'); land.model.dispose(); }
   gate.clear();
   // Too late: sent back to the hall, then out for another flight.
   p.set(x0, f.y, z0); for (let i = 0; i < 120 && !w.on; i++) toward(...P.door.to(0, 1), 2); assert.ok(w.on);
+  assert.equal(hub.view(h).S.bag, null, name + ' no suitcase from a previous visit');
   // A flight can close while a checked bag is moving along the counter belt.
   assert.ok(follow(() => w.offer?.text === '셀프 체크인 하기'));
   w.offer.run(); tick();

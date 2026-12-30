@@ -27,6 +27,12 @@ function hubSchedule(field,t,ms) {
   return h && (nextDomestic(h,ms/1000,real)||upcoming(h,ms/1000,real,1)[0]);
 }
 const place=(field,t)=>field.terminals.indexOf(t.hub||t);
+// Kiosk and baggage checks share the same whole-second fallback slots.
+const twoDigits=n=>n<10?'0'+n:String(n);
+function localClock(at){
+  const s=((at+9*3600)%86400+86400)%86400;
+  return twoDigits(Math.floor(s/3600))+':'+twoDigits(Math.floor(s/60)%60)+':'+twoDigits(s%60);
+}
 export function schedule(field,t,ms) {
   const big=hubSchedule(field,t,ms);
   if(big)return big;
@@ -36,12 +42,15 @@ export function schedule(field,t,ms) {
   const start=slot*period+offset;
   const routes=links[field.code]||['CJU'];
   const flight=real?.(field.code,slot,start,period,terminal,field.terminals.length);
-  const dest=airports.find(a=>a.code===(flight?.to||routes[(slot%routes.length+routes.length)%routes.length]));
+  const code=flight?.to||routes[(slot%routes.length+routes.length)%routes.length];
+  let dest;
+  for(const a of airports)if(a.code===code){dest=a;break;}
   const number='KO'+(flight?.no||100+i*50+terminal*20+slot%20);
   const at=start+departure;
   // A real flight shows its scheduled KST time, the fallback its game departure.
-  const time=flight?.time||new Date((at+9*3600)*1000).toISOString().slice(11,19);
-  return tick({slot,start,dest,number,at,time,real:!!flight},ms/1000);
+  const time=flight?.time||localClock(at);
+  // Allocate the full row once, including fields updated by the stand clock.
+  return tick({slot,start,dest,number,at,time,real:!!flight,elapsed:0,open:false,left:0,next:0},ms/1000);
 }
 
 function tick(run,seconds) {

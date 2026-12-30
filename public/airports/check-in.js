@@ -44,12 +44,24 @@ export function regionalCheckIn(time) {
     // A completed scan can outlive its flight while the tab is suspended.
     // Require a fresh approach before printing a different destination.
     // A bag counter cannot rebook an expired pass, even on first contact.
-    if(at && (drop || at===side) && pass && time && time.now()>=cutoff){
-      side=at;
-      held=dwell;
-      if(pass.tag)return missed(toast);
-      pass=undefined;
-      return toast(tr('탑승 마감 / 입구에서 다음 항공편으로 다시 수속하세요.'));
+    if(at && (drop || at===side) && pass && time){
+      const now=time.now();
+      // A clock correction can reopen the previous departure. Keep the
+      // future ticket and its receipt, but require a fresh bag drop.
+      if(drop && now<cutoff-period*1000){
+        if(at!==side || held>0 && held<dwell)
+          toast(pass.tag?tr('수하물표 {0}').replace('{0}',pass.tag):tr('탑승 준비 중'));
+        side=at;
+        held=dwell;
+        return;
+      }
+      if(now>=cutoff){
+        side=at;
+        held=dwell;
+        if(pass.tag)return missed(toast);
+        pass=undefined;
+        return toast(tr('탑승 마감 / 입구에서 다음 항공편으로 다시 수속하세요.'));
+      }
     }
     if(at!==side){
       side=at;

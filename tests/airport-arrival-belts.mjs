@@ -14,7 +14,7 @@ const destinations=airports.filter(a=>a.code==='GMP'||a.code==='ICN');
 
 // Take a real passenger journey from the departure stand, walk the
 // destination bridge and read the route shown by the arrivals guide.
-function arrive(from,terminal,to,slot,checked=true){
+function arrive(from,terminal,to,slot,checked=true,replacement){
   const tag=checked?'KO000037':null;
   const pass={bag:checked?'sent':'hand',tag};
   const pos=new Vector3(),st={pos,mode:'walk',tpFrom:1,airTrip:terminal.hub?pass:null};
@@ -30,6 +30,11 @@ function arrive(from,terminal,to,slot,checked=true){
   const view={S:{},loops,trail:noop};
   const hall=hubs(h.field,{gate,show:noop,ui:{hide:noop},view:()=>view,time});
   now+=ride.route.duration+1;
+  if(replacement!==undefined){
+    ride.step(.01,new Group(),()=>new Group(),{},new Vector3(),()=>0);
+    assert.equal(st.airRide,ride);
+    st.airTrip=replacement;
+  }
   ride.step(.01,new Group(),()=>new Group(),{airport:gate},new Vector3(),()=>0);
   assert.ok(!st.airRide && gate.inside);
   function step(dx,dz){
@@ -40,6 +45,20 @@ function arrive(from,terminal,to,slot,checked=true){
   }
   step(-jetX,0);
   step(0,-18-elbow);
+  if(replacement!==undefined){
+    assert.ok(!gate.inside && hall.trip.arrived);
+    assert.equal(hall.next.key,'exit');
+    assert.ok(!view.S.bag);
+    if(replacement){
+      assert.equal(st.airTrip,replacement);
+      assert.equal(replacement.flight.number,'KO456');
+      assert.equal(replacement.stage,0);
+      assert.ok(!replacement.arrived);
+      hall.indoor().out();
+      assert.equal(st.airTrip,replacement);
+    }
+    return;
+  }
   assert.ok(st.airTrip.arrived && !gate.inside);
   assert.equal(st.airTrip.tag,tag);
   if(!checked){
@@ -58,6 +77,11 @@ function arrive(from,terminal,to,slot,checked=true){
 
 // A new ticket may replace this flight's pass while scenery is loading.
 // Recovering the destination must not use the new seat or claim number.
+for(const to of destinations){
+  const from=airports.find(a=>a.code==='RSU');
+  arrive(from,from.terminals[0],to,1,false,{flight:{number:'KO456'},bag:'sent',tag:'KO123456',stage:0});
+  arrive(from,from.terminals[0],to,1,true,null);
+}
 {
   const field=code=>airports.find(a=>a.code===code);
   const from=field('RSU'),to=field('CJU');

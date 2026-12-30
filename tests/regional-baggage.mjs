@@ -175,6 +175,25 @@ for (const checked of [false, true]) {
   assert.equal(desk.pass.to, next.dest.code);
   assert.equal(desk.tag, tag ?? null);
   assert.match(desk.seat, /C$/);
+
+  // Correct the clock on first contact with a tagged bag, or on the
+  // final frame of a new drop. Neither belongs to the earlier departure.
+  const ticket = desk.pass;
+  messages.length = reads = 0;
+  if (!checked) visit(bagDropX, 13.4, 15);
+  now = cutoff - 1;
+  visit(bagDropX, 13.4, 1);
+  assert.equal(desk.pass, ticket);
+  assert.equal(desk.tag, tag ?? null);
+  visit(bagDropX, 13.4, 20);
+  assert.equal(desk.tag, tag ?? null, 'no automatic bag transfer after a clock correction');
+  assert.ok(!messages.some(text => text.includes('돌려받')));
+  assert.equal(reads, 0, 'no timetable polling at the bag counter');
+  visit(0, 17, 1);
+  visit(-bagDropX, 13.4, 16);
+  assert.equal(desk.pass, ticket);
+  assert.match(desk.tag, /^KO\d{6}$/);
+  if (checked) assert.equal(desk.tag, tag);
 }
 
 // Unlike a suspended scan, walking back to the kiosk after closure is

@@ -115,7 +115,8 @@ export function hubs(field, api) {
   // api: { view(h) builds or returns the terminal, drop(h), gate (boarding.js), stand(h), time, ui, real() }
   const list = field.terminals.map(t => hubOf(field, t)).filter(Boolean);
   let on = null, st = null, ticket, y = 0, d = 0, k = 0, told = '', toldT = 0, hold = 0, holdKey = '', aimKey = '', path = null, goalText = '', guideT = 0, busy = null, near = null, walkers = null;
-  const now = () => api.time.now() / 1000, trip = () => st.airTrip ||= newTrip(), crew = () => !!globalThis.document?.body?.classList?.contains?.('duty-pilot');
+  let arrivalOnly = null;
+  const now = () => api.time.now() / 1000, trip = () => arrivalOnly || (st.airTrip ||= newTrip()), crew = () => !!globalThis.document?.body?.classList?.contains?.('duty-pilot');
   const say = (toast, text, kind) => { const t = performance.now(); if (text === told && t - toldT < 6000) return; told = text; toldT = t; toast?.(tr(text), kind); };
   function enter(h, who, at) {
     on = h; st = who; ticket = who.tpFrom; [d, k, y] = at; aimKey = ''; near = null; hold = 0; walkers = null; who.hallEye = true; who.vy = 0; api.show(h, true);
@@ -134,6 +135,10 @@ export function hubs(field, api) {
     if (J.flight && J.flight.at <= now() + 5 && !J.arrived) who.airTrip = newTrip();
   }
   function closeHall() {
+    // A nearby hall stays loaded. Neither an interrupted drop nor an
+    // unclaimed suitcase belongs on the belt during the next visit.
+    api.view(on).S.bag = null;
+    arrivalOnly = null;
     api.show(on, false); api.ui.hide();
     // Each walker points into the connected navigation graph. An old
     // baggage offer can also capture the entire rendered terminal.
@@ -280,6 +285,9 @@ export function hubs(field, api) {
       const back = api.gate.left; if (!back) return h;
       api.gate.left = null; const H = list.find(l => l.t === back.t.hub), [e, g] = local(H.t, p.x, p.z);
       if (!on) enter(H, who, [e, g, UPPER]); else { [d, k, y] = [e, g, UPPER]; who.hallEye = true; }
+      // A ticket issued while this flight waited for the destination
+      // must survive both the bridge handoff and the walk to the exit.
+      if (back.arrived && st.airTrip && st.airTrip !== back.trip) arrivalOnly = newTrip();
       const J = trip();
       if (back.arrived) {
         J.arrived = true; J.stage = 3; J.flight = null; aimKey = '';
@@ -314,7 +322,9 @@ export function hubs(field, api) {
     [d, k, y] = v.G.move(d, k, y, dx, dz, locked);
     // Out through the road doors.
     const [ds, dt0] = on.plan.door.from(d, k); if (y < 1 && dt0 < -.05 && [-7, 0, 7].some(q => abs(ds - q) < 2.2)) {
-      const h = on, [x, z] = h.world(...h.plan.door.to(ds, -4.6)); if (J.arrived || J.leaving) { if (J.bag === 'sent') say(toast, '찾지 않은 수하물은 항공사가 보관합니다.', 'must'); st.airTrip = null; } else if (J.stage >= 1) st.airTrip = null;
+      const h = on, [x, z] = h.world(...h.plan.door.to(ds, -4.6));
+      if ((J.arrived || J.leaving) && J.bag === 'sent') say(toast, '찾지 않은 수하물은 항공사가 보관합니다.', 'must');
+      if (st.airTrip === J && (J.arrived || J.leaving || J.stage >= 1)) st.airTrip = null;
       p.x = x; p.z = z; leave(); return;
     }
     // Check expiry first, even on the last frame of the bag drop.
@@ -388,7 +398,7 @@ export function hubs(field, api) {
   }
   let crowdT = 0;
   return {
-    list, walk, leave, get on() { return on; }, get trip() { return st?.airTrip; }, get at() { return { d, k, y }; }, get path() { return path; }, get next() { return on && next(); }, get offer() { return near; },
+    list, walk, leave, get on() { return on; }, get trip() { return arrivalOnly || st?.airTrip; }, get at() { return { d, k, y }; }, get path() { return path; }, get next() { return on && next(); }, get offer() { return near; },
     visitors(t) { const e = min(.1, max(0, t - crowdT)); crowdT = t; return people(e); },
     /** Who comes in for somebody on the floor or for the player: npc/room-help.js. In the axes of the terminal, metres from its middle. */
     indoor() {
@@ -397,7 +407,7 @@ export function hubs(field, api) {
         hit: (e, g, h) => G.open(e, g, h) == null, level: (e, g, h) => G.floorAt(e, g, h, 0),
         me: () => { const x = -sin(who.camYaw), z = -cos(who.camYaw); return { y, look: [x * t.u + z * t.v, z * t.u - x * t.v] }; },
         // led out by the road doors
-        out() { if (on !== H) return; const [x, z] = H.world(...H.plan.door.to(0, -4.6)); leave(); who.airTrip = null; who.pos.set(x, field.y, z); who.vy = 0; } };
+        out() { if (on !== H) return; const [x, z] = H.world(...H.plan.door.to(0, -4.6)); if (!arrivalOnly) who.airTrip = null; leave(); who.pos.set(x, field.y, z); who.vy = 0; } };
     },
     /** For tests and the pilot job: put the walker at a point of the terminal. */
     place(e, g, h) { [d, k, y] = [e, g, h]; const [x, z] = on.world(e, g); st.pos.x = x; st.pos.z = z; st.pos.y = field.y + h; aimKey = ''; },
