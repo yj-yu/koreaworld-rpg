@@ -44,7 +44,7 @@ function phone() {
     assert.equal(el?.tag, 'button', label);
     return el.onclick();
   };
-  return { root, trip, click, book, notices, open: () => mount(root, ctx) };
+  return { root, trip, click, book, notices, open: intent => mount(root, { ...ctx, intent }) };
 }
 
 test('a missing game time leaves a usable refresh action on Cheongsando', () => {
