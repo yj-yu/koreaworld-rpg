@@ -20,7 +20,7 @@ globalThis.fetch = async (url, { signal } = {}) => {
     return fs.existsSync(file) ? new Response(fs.readFileSync(file)) : new Response(null, { status: 404 });
   }
   const pending = Promise.withResolvers();
-  requests.push({ url, signal, send: (status = 200) => pending.resolve(new Response(null, { status })) });
+  requests.push({ url, signal, send: (status = 200, body = null) => pending.resolve(new Response(body, { status })) });
   signal.throwIfAborted();
   signal.addEventListener('abort', () => pending.reject(signal.reason), { once: true });
   return pending.promise;
@@ -105,6 +105,24 @@ for (const first of [true, false]) {
   assert.deepEqual(await build(tx), coarse, 'late imagery cannot overwrite the replacement 404');
   assert.equal(requests.length, initial.length * 2);
   assert.equal(closed, opened);
+}
+
+// A gateway can send headers and then leave its error page streaming.
+// Leaving Mokpo during backoff must release those bodies and suppress retries.
+{
+  const build = await start(), owner = new AbortController();
+  const rejected = assert.rejects(build(tx, owner), { name: 'AbortError' });
+  await turn();
+  const initial = requests.slice();
+  assert.ok(initial.length);
+  let cancelled = 0;
+  for (const r of initial) r.send(503, new ReadableStream({ cancel() { cancelled++; } }));
+  await turn();
+  owner.abort();
+  await rejected;
+  await new Promise(resolve => setTimeout(resolve, 280));
+  assert.equal(requests.length, initial.length, 'no retry after the last reader left');
+  assert.equal(cancelled, initial.length, 'each unused gateway body was released');
 }
 
 // A cancelled view must not start downloads or consume cached results.

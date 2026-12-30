@@ -77,6 +77,12 @@ export function createStore(base = document.baseURI, ask = getJson) {
 
   return {
     get index() { return index; }, tiles,
+    // With no tracks, near() will no longer run to retire old requests.
+    // Keep completed tiles under KEEP for quick trips back.
+    leave() {
+      if (pending.size) for (const [key, job] of pending) cancel(key, job);
+      if (retries.size) retries.clear();
+    },
     /** 가까운 타일을 모두 받기 전에는 null. 노선이 없는 곳은 빈 배열. */
     near(x, z) {
       if (!index) { start('index'); return null; }

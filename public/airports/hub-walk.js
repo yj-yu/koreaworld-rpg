@@ -22,10 +22,20 @@ export function ground(plan, K) {
   const open = (d, k, y) => { const h = floorAt(d, k, y); return h != null && K.free(d, k, h, .28) ? h : null; };
   /** One frame of walking from (d, k, y) by (dx, dz), in short steps so that nobody runs through a rail. Slides along walls. */
   function move(d, k, y, dx, dz, locked) {
+    if (!dx && !dz) return [d, k, y];
     const n = max(1, ceil(hypot(dx, dz) / .12)), a = dx / n, b = dz / n;
     for (let i = 0; i < n; i++) {
       let done = false;
-      for (const [u, v] of [[a, b], ...turns.map(([c, n, f]) => [(a * c - b * n) * f, (a * n + b * c) * f]), [a, 0], [0, b]]) {
+      // Most strides go straight through. Only compute slide vectors
+      // after a collision, keeping the two axis retries last.
+      for (let j = 0; j < turns.length + 3; j++) {
+        let u = a, v = b;
+        if (j && j <= turns.length) {
+          const turn = turns[j - 1];
+          u = (a * turn[0] - b * turn[1]) * turn[2];
+          v = (a * turn[1] + b * turn[0]) * turn[2];
+        } else if (j === turns.length + 1) v = 0;
+        else if (j === turns.length + 2) u = 0;
         if (!u && !v) continue; const h = open(d + u, k + v, y); if (h == null || locked?.(d + u, k + v, h, d, k)) continue;
         d += u; k += v; y = h; done = true; break;
       }
@@ -115,7 +125,7 @@ export function hubs(field, api) {
   // api: { view(h) builds or returns the terminal, drop(h), gate (boarding.js), stand(h), time, ui, real() }
   const list = field.terminals.map(t => hubOf(field, t)).filter(Boolean);
   let on = null, st = null, ticket, y = 0, d = 0, k = 0, told = '', toldT = 0, hold = 0, holdKey = '', aimKey = '', path = null, goalText = '', guideT = 0, busy = null, near = null, walkers = null;
-  let arrivalOnly = null;
+  let arrivalOnly = null, visit = 0;
   const now = () => api.time.now() / 1000, trip = () => arrivalOnly || (st.airTrip ||= newTrip()), crew = () => !!globalThis.document?.body?.classList?.contains?.('duty-pilot');
   const say = (toast, text, kind) => { const t = performance.now(); if (text === told && t - toldT < 6000) return; told = text; toldT = t; toast?.(tr(text), kind); };
   function enter(h, who, at) {
@@ -135,6 +145,7 @@ export function hubs(field, api) {
     if (J.flight && J.flight.at <= now() + 5 && !J.arrived) who.airTrip = newTrip();
   }
   function closeHall() {
+    visit++;
     // A nearby hall stays loaded. Neither an interrupted drop nor an
     // unclaimed suitcase belongs on the belt during the next visit.
     api.view(on).S.bag = null;
@@ -167,8 +178,16 @@ export function hubs(field, api) {
     const J = trip(); J.flight = { terminal: on.key, slot: choice.slot, gate: choice.gate, at: choice.at, number: choice.number, letter: choice.letter, time: choice.time, name: choice.dest.name, en: choice.dest.en, code: choice.dest.code, abroad: !!choice.dest.abroad };
     J.tag = null; J.bag = choice.bag === 'drop' ? 'with' : 'hand'; J.seat = choice.seat; J.arrived = false; aimKey = ''; api.aim(on, choice.frame);
   }
-  function desk(spot, toast) {
-    const J = trip(), issued = J.flight, time = now(), real = api.real();
+  // A road exit may preserve the exact same passenger and ticket. A tap
+  // or an open form must still belong to this visit and this counter.
+  function atDesk(spot, J, issued, opened) {
+    return on && visit === opened && st.airTrip === J && J.flight === issued &&
+      !J.stage && !J.arrived && !busy && !crew() &&
+      abs(spot.y - y) <= 1 && hypot(spot.d - d, spot.k - k) < spot.r;
+  }
+  function desk(spot, toast, J, issued, opened) {
+    if (api.ui.open || !atDesk(spot, J, issued, opened)) return;
+    const time = now(), real = api.real();
     // Look ahead at most fourteen slots. Stop as soon as the eight distinct
     // departures on the kiosk are filled, including on a seat reprint.
     const rows = upcoming(on, time, real, 1, on.plan.passports && on.gates.length > 10 ? 280 : 200);
@@ -179,7 +198,7 @@ export function hubs(field, api) {
     }
     api.ui.checkIn({ plan: on.plan, rows, now, staffed: spot.kind === 'counter', done(c) {
       // A kiosk can stay open while the old ticket expires or the traveller leaves.
-      if (!on || st.airTrip !== J || J.flight !== issued || J.stage || J.arrived || busy) return;
+      if (!atDesk(spot, J, issued, opened)) return;
       // A different departure can close while the current pass is still valid.
       const confirmed = now();
       if (c.at - confirmed <= SHUT) return;
@@ -211,17 +230,17 @@ export function hubs(field, api) {
     if (crew()) return null;
     const s = spotAt(api.view(on), d, k, y, ['kiosk', 'counter', 'drop']);
     if (s && J.stage < 1 && !J.arrived) {
-      if (!J.flight) return s.kind === 'drop' ? null : { text: s.kind === 'kiosk' ? '셀프 체크인 하기' : '체크인 하기', line: s.kind === 'kiosk' ? '항공편과 좌석을 고르고 탑승권을 받습니다' : '탑승권을 받고 짐도 함께 부칩니다', run: () => desk(s, toast) };
+      const issued = J.flight, opened = visit;
+      if (!issued) return s.kind === 'drop' ? null : { text: s.kind === 'kiosk' ? '셀프 체크인 하기' : '체크인 하기', line: s.kind === 'kiosk' ? '항공편과 좌석을 고르고 탑승권을 받습니다' : '탑승권을 받고 짐도 함께 부칩니다', run: () => desk(s, toast, J, issued, opened) };
       if (J.bag === 'with' && s.kind !== 'kiosk') {
-        const issued = J.flight;
         if (s.letter !== issued.letter) return { text: '', line: `이 항공편 수하물은 ${issued.letter} 카운터에서 받습니다` };
         return { text: '수하물 부치기', line: `${s.letter} 카운터, ${issued.number}`, run() {
-          if (!on || st.airTrip !== J || J.flight !== issued || J.bag !== 'with' || J.stage || busy ||
-              issued.at - now() <= SHUT - 1 || abs(s.y - y) > 1 || hypot(s.d - d, s.k - k) >= s.r) return;
+          if (api.ui.open || J.bag !== 'with' || !atDesk(s, J, issued, opened) ||
+              issued.at - now() <= SHUT - 1) return;
           handIn(s, toast);
         } };
       }
-      if (s.kind === 'kiosk') return { text: '다른 편으로 바꾸기', line: '이미 체크인했습니다', run: () => desk(s, toast) };
+      if (s.kind === 'kiosk') return { text: '다른 편으로 바꾸기', line: '이미 체크인했습니다', run: () => desk(s, toast, J, issued, opened) };
     }
     if (J.bag === 'sent' && (J.arrived || J.leaving) && y < 1) {
       const S = api.view(on).S, bag = S.bag;

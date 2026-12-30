@@ -155,8 +155,9 @@ export function nearby(x,z,pad) {
 
 // Until detailed terrain arrives, keep the wheels on the visible pavement.
 export function pavementLevel(x,z) {
-  const a=nearby(x,z,8);
-  if(a && distance(a.area,x,z)<=8) return a.y;
+  // The shoulder extends along both local axes of each rotated strip.
+  const a=nearby(x,z,8*Math.SQRT2);
+  if(a) for(const s of a.area) if(gap(s,x,z)<=8) return a.y;
 }
 
 // One scratch row for the standard 10 m grid and two halo cells per side.

@@ -271,3 +271,19 @@ test('directory handles weekday-only service, empty days and malformed masks', (
   }
   assert.throws(() => stationGroups([to], from, 7), /weekday/);
 });
+
+test('station keys distinguish adjacent columns and keep service masks out of pins', () => {
+  const first = ['가역', -450000, 510000, 1];
+  const next = ['나역', -449999, -510000, 3];
+  const last = ['다역', 450000, 510000, 127];
+  const rows = [first, next, last];
+  const origin = ['출발역', 0, 0];
+  assert.deepEqual(stationGroups(rows, origin, 0).flatMap(g => g.stations), rows);
+  assert.deepEqual(trainStop(first), ['가역', '기차역', 'p', -450000, 510000]);
+  assert.throws(() => stationGroups([...rows, ['다른역', -450000, 510000]], origin, 0), /Duplicate/);
+  for (const name of ['  ', '역'.repeat(101), '가\u200b역', '<역>']) {
+    const station = [name, 10, 20];
+    assert.throws(() => trainStop(station));
+    assert.throws(() => stationGroups([station], origin, 0));
+  }
+});

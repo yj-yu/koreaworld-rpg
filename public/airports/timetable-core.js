@@ -8,12 +8,22 @@ export const WEEKDAY=1, WEEKEND=2;
 // 1970-01-01 was a Thursday. Sunday is 0.
 const weekend=day=>((day+4)%7+7)%7%6===0;
 
-export function decode(table) {
+// Downloaded tables are checked as each origin is expanded. A missing
+// origin tells the loader to keep its fallback and retry on the next visit.
+function valid(a,i,mask) {
+  const min=a[i], no=a[i+2], days=a[i+3];
+  return Number.isInteger(min) && min>=0 && min<1440 && (!i || min>=a[i-4]) &&
+    Number.isInteger(a[i+1]) && Number.isInteger(no) && no>0 && no<10000 &&
+    Number.isInteger(days) && days>0 && days<=mask;
+}
+
+export function decode(table,check=false) {
   const by=new Map();
-  for(const [code,a] of Object.entries(table.dep)) {
+  origin: for(const [code,a] of Object.entries(table.dep)) {
     const lists=[[],[]];
     for(let i=0;i<a.length;i+=4) {
       const flight={min:a[i],to:table.airports[a[i+1]],no:a[i+2],days:a[i+3]};
+      if(check && (!flight.to || flight.to===code || !valid(a,i,3)))continue origin;
       if(flight.days&WEEKDAY)lists[0].push(flight);
       if(flight.days&WEEKEND)lists[1].push(flight);
     }
@@ -111,13 +121,20 @@ export function gateFlight(tt,code,start,period,terminal=0,terminals=1,after) {
 }
 
 // Departures abroad (data/airports/international-flights.json): the same shape, but `days` names real weekdays, 1 for Monday to 64 for Sunday.
-export function decodeAbroad(table) {
-  const codes=Object.keys(table.cities), place=codes.map(c=>({code:c,name:table.cities[c][0],en:table.cities[c][1],abroad:true})), by=new Map();
-  for(const [key,a] of Object.entries(table.dep)) {
+export function decodeAbroad(table,check=false) {
+  const place=[], by=new Map();
+  for(const code of Object.keys(table.cities)) {
+    const names=table.cities[code];
+    if(check && (!/^[A-Z]{3}$/.test(code) || !Array.isArray(names) ||
+        !names[0] || !names[1] || typeof names[0]!=='string' || typeof names[1]!=='string'))return by;
+    place.push({code,name:names[0],en:names[1],abroad:true});
+  }
+  origin: for(const [key,a] of Object.entries(table.dep)) {
     const lists=Array.from({length:7},()=>[]);
     // Weekdays share read-only departures, as in the domestic table.
     for(let i=0;i<a.length;i+=4) {
       const flight={min:a[i],dest:place[a[i+1]],no:a[i+2]};
+      if(check && (!flight.dest || !valid(a,i,127)))continue origin;
       for(let d=0;d<7;d++)if(a[i+3]>>d&1)lists[d].push(flight);
     }
     by.set(key,lists);

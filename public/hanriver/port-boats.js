@@ -189,12 +189,19 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
     const out = [];
     if (!D || !(n >= 1)) return out;
     n = Math.floor(n);
+    // 승선할 수 없는 난파선만 이번 검색에서 뺀다. 대체선이 오면 다음 검색부터 다시 보인다.
+    let blocked = gone;
+    for (const r of wear().recs.values()) {
+      if (!r.wrecked || !r.boat || typeof r.id !== 'string' || !r.id.startsWith('port-')) continue;
+      if (blocked === gone) blocked = new Set(gone);
+      blocked.add(Number(r.id.slice(5)));
+    }
     let cutoff = Infinity;
     for (let i = 0; i < D.n; i++) {
       if (D.kind[i]) continue;
       const u = D.x[i], v = D.z[i], dx = u - x, dz = v - z;
       const d2 = dx * dx + dz * dz;
-      if (d2 >= cutoff || gone.has(i) || (accept && !accept(u, v))) continue;
+      if (d2 >= cutoff || blocked.has(i) || (accept && !accept(u, v))) continue;
       if (n > 32) {
         out.push({ i, d: d2 });
         continue;

@@ -54,6 +54,7 @@ export function createService({ store = createStore(), sitesOf, platforms = () =
   return {
     clock, store, get list() { return list; }, get min() { return min; }, get weekday() { return wd; }, get calls() { return calls; },
     setRuns(r) {
+      if (!r.length) store.leave?.();
       queue.detach();
       list = []; matched = new Set(); calls = new Map(); tiles = null;
       runs = r; dirty = true; job = null; waited = 0;

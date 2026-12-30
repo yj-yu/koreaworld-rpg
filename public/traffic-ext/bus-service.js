@@ -4,7 +4,7 @@
 //    그래서 정류장에서 기다리는 시간이 배차간격과 같다. 실제 시간표는 설정에서 켜고, 기본은 노선마다 1분에 한 대인 촘촘한 배차다(leaves. 심야버스와 새벽버스는 그때도 운행 시간에만 다닌다). 다음 버스까지 건너뛰기(skip)는 버스 시계만 앞으로 돌리는 편의 기능이다.
 // Real city buses: routes are laid over the road graph in their real stop order, and every departure of the day has a place on its route at
 // this minute, so buses appear where and when the timetable says. Waiting at a stop takes the real interval; skip() moves the bus clock on.
-import { COACH, createBusTiles, dayOf, countOf, minuteAt, joinCoach, joinTiles } from './bus-net.js';
+import { COACH, coachImport, createBusTiles, dayOf, countOf, minuteAt, joinCoach, joinTiles } from './bus-net.js';
 import { regionsNear } from './bases.js';
 import { busPath, snapStop } from './regional.js';
 import { atCoachPoint, coachCallScale, remainingCoachCalls, replaceRideRoute } from './bus-net.js';
@@ -165,7 +165,7 @@ export function arcAt(p, d) {
   return a < p.arc.at(-1) + p.seq.at(-1).L ? a : NaN;
 }
 
-export function createBusService({ origin, get }) {
+export function createBusService({ origin, get, loadTimetable = () => import('./coach-real.js') }) {
   const runs = new WeakMap(), done = new Map();
   let ver = 0, passes = [], T = NaN, day = 0, hour0 = NaN, days = [0, 1, 2], ahead = 0, cand = [], tickT = 0, px = 0, pz = 0, web = null, ride = null;
 
@@ -233,8 +233,15 @@ export function createBusService({ origin, get }) {
   }
   /** 같은 일을 조금씩: 다 되기 전까지는 앞의 노선이 그대로 다닌다. 서울 도심은 한 번에 하면 40 ms가 넘는다 */
   const rideId = () => { const q = ride && runs.get(ride); return q ? q.key.slice(0, q.key.indexOf('|')) : ''; };
-  let CR = null, crAsked = false;
-  const realTimes = () => { if (!crAsked) { crAsked = true; import('./coach-real.js').then(m => { CR = m.createCoachReal(undefined, () => ver++); ver++; }, () => {}); } return CR; };
+  let CR = null;
+  const timetable = coachImport(loadTimetable, module => {
+    CR = module.createCoachReal(undefined, () => ver++);
+    ver++;
+  });
+  function realTimes() {
+    if (!CR) timetable.request();
+    return CR;
+  }
   // A getter created inside planSteps can keep the whole search alive
   // through one displayed route, including the reverse graph and leg cache.
   function passHeadway() { return headway(this.r); }
@@ -576,7 +583,7 @@ export function createBusService({ origin, get }) {
     hour0 = h; if (o.days?.some((d, i) => d !== days[i])) days = o.days;
     if (real !== !!o.real) {
       real = !real;
-      if (!real) CR?.release();
+      if (!real) { timetable.clear(); CR?.release(); }
       done.clear(); tickT = 0; ver++;
     }
     if ((tickT -= dt) > 0) return; tickT = .5;
@@ -650,7 +657,7 @@ export function createBusService({ origin, get }) {
     get air() { return air; }, set air(v) { if (air !== v) { air = v; cityReset(); ver++; } },
     tick, plan, planSteps, due, start, headway,
     clear() { cityReset(); clear(); },
-    dispose() { disposeTiles(); CR?.release(); cityReset(); clear(); },
+    dispose() { disposeTiles(); timetable.clear(); CR?.release(); cityReset(); clear(); },
     load(x, z) { cityReset(); load(x, z); },
     /** 서울 둘레 노선을 한 프레임에 1.5 ms씩 놓는다. 다 놓은 프레임에만 노선 목록을 돌려준다 */
     city,

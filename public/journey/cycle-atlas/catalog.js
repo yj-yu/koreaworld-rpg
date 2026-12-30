@@ -32,7 +32,7 @@ export function prepare(data, translate) {
     if (centre) search = normalize(name + ' ' + centre) + search;
     return { lat: 33+y/1e6, lon: 124+x/1e6, road, area, mask, gap, name, search };
   });
-  return { points, areas, roads };
+  return { points, areas, roads, rawAreas: data.areas, rawRoads: data.roads };
 }
 
 export function find(points, { road, required, query, origin }) {

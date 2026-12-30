@@ -1,6 +1,7 @@
 // A cable car or gondola of data/cableways/ropeways.json: its cabins go round by the clock of the world, one buys a ticket at a station, waits for
 // the next cabin and rides in it with the rope, the towers and the speed of the real line.
 //   Wakes near the line, one mesh (view.js); towers and ropes are planned on the terrain of the game (towers.js) and again when finer ground has come.
+import { visitor } from '../lib/visitor.js';
 import { sway } from '../sites/namsan-cable-rules.js';
 import { createSite } from '../visit/east/site.js';
 import { startRide } from '../visit/east/ride.js';
@@ -64,8 +65,11 @@ export function create(K, line) {
   function offers(S, offer) {
     const P = S.P;
     if (me) {
-      if (!me.done && c.at > 0 && c.at < O.legs.length && !c.ride && me.went) offer(P.x, P.z, 3, '🚏', '{name}에서 내리기', () => { me.goal = c.at; }, { name: K.L(O.at[c.at].end.name) });
-      if (me.went) for (const v of views) offer(P.x, P.z, 3, v.high ? '⛰️' : '🏛️', v.high ? '{name} {high}m 보기 ({dir} {km}km)' : '{name} 보기 ({dir} {km}km)', () => turnTo(v), { name: K.L(v.name), high: Math.round(v.high).toLocaleString('en-US'), dir: K.L(v.dir), km: v.km });
+      const ride = me, station = c.at;
+      if (!me.done && c.at > 0 && c.at < O.legs.length && !c.ride && me.went) offer(P.x, P.z, 3, '🚏', '{name}에서 내리기', () => {
+        if (me === ride && !ride.done && !c.ride && c.at === station) ride.goal = station;
+      }, { name: K.L(O.at[c.at].end.name) });
+      if (me.went) for (const v of views) offer(P.x, P.z, 3, v.high ? '⛰️' : '🏛️', v.high ? '{name} {high}m 보기 ({dir} {km}km)' : '{name} 보기 ({dir} {km}km)', () => { if (me === ride) turnTo(v); }, { name: K.L(v.name), high: Math.round(v.high).toLocaleString('en-US'), dir: K.L(v.dir), km: v.km });
       return;
     }
     for (let i = 0; i < O.at.length; i++) {
@@ -73,10 +77,13 @@ export function create(K, line) {
       const g = gate(i), t = tickets.now, why = stopped(line, S.day, G().weather?.mode, G().weather?.flash);
       offer(g.x, g.z, GATE, '🚡', '{name} 안내 보기', () => about(i, why), { name: name() });
       if (why) continue;
-      if (wait) { offer(g.x, g.z, GATE, '🚪', '줄에서 나오기', () => { wait = null; }); continue; }
-      if (t) for (const dir of [1, -1]) { const to = dir > 0 ? O.at.length - 1 : 0; if (to !== i) offer(g.x, g.z, GATE, t.glass ? '💎' : '🚡', '{to} 방면 타기 (표 {n}장)', () => line_(i, dir), { to: K.L(O.at[to].end.name), n: t.left }); }
+      if (wait) { const queued = wait; offer(g.x, g.z, GATE, '🚪', '줄에서 나오기', () => { if (wait === queued) wait = null; }); continue; }
+      // Offers can be retained by the interaction menu after a trip or a character switch.
+      if (hypot(P.x - g.x, P.z - g.z) >= GATE) continue;
+      const current = visitor(K);
+      if (t) for (const dir of [1, -1]) { const to = dir > 0 ? O.at.length - 1 : 0; if (to !== i) offer(g.x, g.z, GATE, t.glass ? '💎' : '🚡', '{to} 방면 타기 (표 {n}장)', () => { if (current() && tickets.now === t) line_(i, dir, current); }, { to: K.L(O.at[to].end.name), n: t.left }); }
       else for (const k of tickets.kinds) offer(g.x, g.z, GATE, k.icon, k.label, () =>
-        S.buy(g, GATE, k.price, () => !me && !wait && !tickets.now && !closed(), () => {
+        S.buy(g, GATE, k.price, () => current() && !me && !wait && !tickets.now && !closed(), () => {
           tickets.issue(k); sound('chae', .3); K.say('🎫 표를 샀습니다. 오늘 {n}번 탈 수 있습니다', { n: k.rides });
         }), tickets.slots(k));
     }
@@ -87,15 +94,16 @@ export function create(K, line) {
     K.say(why ? WHY[why] : '🚡 {name}: 길이 {m}m, {k}인승 {n}대, 편도 {t}분쯤. 오늘은 {a}부터 {b}까지 다닙니다', o);
   }
   const closed = () => stopped(line, S.day, G().weather?.mode, G().weather?.flash);
-  function line_(i, dir) {
+  function line_(i, dir, current = visitor(K)) {
     const g = gate(i);
     if (me || wait || !S.on || !tickets.now || closed() || hypot(S.P.x - g.x, S.P.z - g.z) >= GATE) return;
-    wait = { i, dir, told: false }; queue(S, '');
+    wait = { i, dir, current, ticket: tickets.now, told: false }; queue(S, '');
   }
   /** twice a second while one stands in the line */
   function queue(S, why) {
-    const g = gate(wait.i), P = S.P; if (why || !K.onFoot() || hypot(P.x - g.x, P.z - g.z) > 25 || !tickets.now) { if (why) about(wait.i, why); wait = null; return; }
-    const glass = !!tickets.now.glass, n = C.next(T, wait.i, wait.dir, j => !line.glass || isGlass(line, j) === glass); if (!n) { wait = null; return; }
+    if (!wait.current() || tickets.now !== wait.ticket) { wait = null; return; }
+    const g = gate(wait.i), P = S.P; if (why || !K.onFoot() || hypot(P.x - g.x, P.z - g.z) > 25) { if (why) about(wait.i, why); wait = null; return; }
+    const glass = !!wait.ticket.glass, n = C.next(T, wait.i, wait.dir, j => !line.glass || isGlass(line, j) === glass); if (!n) { wait = null; return; }
     if (n.wait > 0) { if (!wait.told) { wait.told = true; K.say(n.wait > 90 ? '🚡 다음 캐빈이 {m}분 뒤에 들어옵니다' : '🚡 다음 캐빈이 {s}초 뒤에 들어옵니다', { m: Math.round(n.wait / 60), s: Math.ceil(n.wait) }); } return; }
     const w = wait; wait = null; board(n.i, w.i, w.dir);
   }

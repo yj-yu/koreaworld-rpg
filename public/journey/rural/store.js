@@ -12,13 +12,14 @@ function read(storage, actor) {
       Array.isArray(file.players)) throw Error('version');
   const key = 'id/' + actor;
   const state = Object.hasOwn(file.players, key) ? file.players[key] : blank();
-  if (!valid(state)) throw Error('invalid');
   return { file, state, key, raw };
 }
 
 export function load(actor, storage) {
-  try { return read(storage || globalThis.localStorage, actor).state; }
-  catch { return null; }
+  try {
+    const { state } = read(storage || globalThis.localStorage, actor);
+    return valid(state) ? state : null;
+  } catch { return null; }
 }
 
 // Use an origin lock where available so competing tabs cannot double-settle.
@@ -30,6 +31,9 @@ export async function transact(cmd, sample, storage, locks = globalThis.navigato
     const db = storage || globalThis.localStorage;
     const { file, state, key, raw } = read(db, env.actor);
     const result = execute(state, cmd, env);
+    // execute validates the saved state first. Only distinguish a damaged
+    // record from a bad command on failure, not on every successful trip.
+    if (result.error === 'invalid' && !valid(state)) return { error: 'storage' };
     if (result.error) return result;
     if (raw !== db.getItem(KEY)) return { error: 'stale' };
     file.players[key] = result.state;

@@ -183,7 +183,11 @@ export function createHarbours({ THREE, scene, boats }) {
     const F = fareOf(P), to = nm(other(P)), g = G(), owner = g?.st;
     try {
       const q = await wallet(g);
-      if (disposed || busy !== sale || G() !== g || g?.st !== owner || has(P) || !pay(q, F.won)) return;
+      if (disposed || busy !== sale || G() !== g || g?.st !== owner || has(P)) return;
+      // A weather hold or the last sailing can intervene while the purse opens.
+      // Use the same decision as the board, including its locked departures.
+      if (!goes(P.l, now(P.l))) { say(why()); return; }
+      if (!pay(q, F.won)) return;
       issue(P);
       if (F.who) say('{to} 승선권을 샀어요. {who} 요금 {n}원이에요.', { to, who: tr(WHO[F.who]), n: won(F.won) }); else say('{to} 승선권을 샀어요. 타는 곳에서 배에 타세요.', { to });
     } finally { if (busy === sale) busy = null; }

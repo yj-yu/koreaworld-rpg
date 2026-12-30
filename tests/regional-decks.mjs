@@ -48,6 +48,19 @@ for (const { Q } of all) for (let i = 1; i < Q.length; i++) { const l = Math.hyp
 // Each chunk finds the decks it owns, also the part of a record that runs past its edge, and has ground to stand them on.
 const parts = tiles.map(t => deckIndex(decodeDecks(fs.readFileSync(new URL(t + '.bin', dir))))); let seen = 0, far = 0;
 const known = new Set(all.map(d => id(d.Q[0].slice(0, 2), d.Q.at(-1).slice(0, 2))));
+// Myeongchon Bridge in Ulsan was rejoined from two stubs. A sample
+// restricted to already known decks cannot catch a missing replacement.
+{
+  const crossing = [209764.7, 224417], joint = [209926.8, 223956.4];
+  const road = game.get(id(crossing, joint));
+  assert.ok(road, 'Myeongchon crossing');
+  const P = [];
+  for (let i = 0; i < road.p.length; i += 2) P.push([road.p[i], road.p[i + 1]]);
+  const deck = findDeck(parts.flatMap(p => p.decks(419, 448)), P);
+  assert.ok(deck, 'continuous Myeongchon survey');
+  assert.deepEqual(deck.land, road.land);
+  assert.ok(P.every(p => Number.isFinite(deck.survey(...p))));
+}
 for (const { tx, tz, roads } of readPacks(folder, rTiles).values()) {
   if ((tx * 7 + tz) % 23) continue; // a sample spread over the country
   const mine = roads.filter(r => r.fl & 1 && known.has(id(r.pts.slice(0, 2), r.pts.slice(-2)))); if (!mine.length) continue;

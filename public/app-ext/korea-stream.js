@@ -603,9 +603,26 @@ function triangulateLakePoly(outers, holes, lakeY, clipRect, outPos = [], outIdx
   return { pos: outPos, idx: outIdx };
 }
 const fetchR = async (u, s, ms) => {
-  let r = await fetch(u, s ? { signal: s } : undefined);
-  if (!r.ok && r.status !== 404) { await new Promise(f => setTimeout(f, ms)); r = await fetch(u, s ? { signal: s } : undefined); }
-  return r;
+  const options = s ? { signal: s } : undefined;
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(u, options);
+    if (r.ok) return r;
+    // Callers use only the status on failure. A proxy error page can
+    // otherwise keep streaming alongside the retry or the next region.
+    r.body?.cancel().catch(() => {});
+    if (r.status === 404 || attempt) return r;
+    s?.throwIfAborted();
+    await new Promise(resolve => {
+      const timer = setTimeout(done, ms);
+      function done() {
+        clearTimeout(timer);
+        s?.removeEventListener('abort', done);
+        resolve();
+      }
+      s?.addEventListener('abort', done, { once: true });
+    });
+    s?.throwIfAborted();
+  }
 };
 
 function decodeMVT(buf) {

@@ -86,7 +86,7 @@ export function createTourCore(tours, saved, resolveDistrict) {
   if (!saved.tour || typeof saved.tour !== 'object' || Array.isArray(saved.tour)) saved.tour = {};
   const S = saved.tour;
   const byId = id => tours.find(t => t.id === id) || null;
-  let route, act, paused, savedPaused, revision = 0;
+  let route, act, paused, savedPaused, loading, revision = 0;
 
   // Extra walks unlock after the local circuit, whichever catalogue supplied
   // it. Unlike ordinary tours, these pay once per city, including on import.
@@ -114,7 +114,14 @@ export function createTourCore(tours, saved, resolveDistrict) {
   }
 
   function restore() {
+    // Retry can be tapped while a district pack is still arriving. A
+    // second, failed request must not supersede a successful first one.
+    // An import can replace the record with another lap of the same ID.
+    if (loading && act && !route && S.active === act && (S.paused ?? null) === savedPaused &&
+        loading.done === S.done && permitted(act.id)) return loading.promise;
     const token = ++revision;
+    loading?.controller.abort();
+    loading = null;
     if (!S.done || typeof S.done !== 'object' || Array.isArray(S.done)) S.done = {};
     paused = {};
     if (S.paused && typeof S.paused === 'object' && !Array.isArray(S.paused)) {
@@ -134,9 +141,14 @@ export function createTourCore(tours, saved, resolveDistrict) {
     if (isDistrict(entry?.id)) {
       // Save-code drafts must preserve the route without requesting data.
       if (!resolveDistrict) return;
-      return resolveDistrict(entry.id).then(assign).catch(() => {
+      const controller = new AbortController();
+      const promise = resolveDistrict(entry.id, controller.signal).then(assign).catch(() => {
         // Offline: retain progress for retry, pause or the next load.
+      }).finally(() => {
+        if (token === revision) loading = null;
       });
+      loading = { done: S.done, promise, controller };
+      return promise;
     }
     assign(byId(entry?.id));
   }
@@ -160,6 +172,8 @@ export function createTourCore(tours, saved, resolveDistrict) {
       syncPaused();
     }
     ++revision;
+    loading?.controller.abort();
+    loading = null;
     act = S.active = route = null;
   }
   // Cards and dialogs may outlive the state they were rendered from.
@@ -191,8 +205,17 @@ export function createTourCore(tours, saved, resolveDistrict) {
   function step(x, z, now = Date.now()) {
     const t = active(); if (!t) return null;
     if (!permitted(t.id)) { stop(); return null; }
-    const i = t.stops.findIndex((s, j) => !act.got.includes(j) && Math.hypot(s.x - x, s.z - z) < REACH_M);
-    if (i < 0) return null;
+    // Most polls are between stops. Skip the circular test outside
+    // its bounding square, retaining exact edge and stop-order semantics.
+    let i = 0;
+    for (; i < t.stops.length; i++) {
+      const s = t.stops[i];
+      const dx = s.x - x;
+      if (Math.abs(dx) >= REACH_M) continue;
+      const dz = s.z - z;
+      if (Math.abs(dz) < REACH_M && !act.got.includes(i) && Math.hypot(dx, dz) < REACH_M) break;
+    }
+    if (i === t.stops.length) return null;
     act.got.push(i);
     const done = act.got.length === t.stops.length;
     if (done) { S.done[t.id] = now; act = S.active = route = null; }

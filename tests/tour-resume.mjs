@@ -122,6 +122,46 @@ assert.deepEqual(tie.tour.paused[daegu.id], [a.name,b.name]);
 const running = {tour:{active:{id:daegu.id,order:[d.name,b.name,c.name,e.name,a.name],got:[1]}}};
 assert.deepEqual(merge(running,two).tour.active.got, [3,2,0]);
 
+// The retry button can still be visible during an initial load. Share
+// the read only for that save, including on a single-use district walk.
+for (const prefix of ['district:', 'district:walk:']) {
+  const id = prefix + '경북 울릉군';
+  const route = { id, stops: [a, b, c] };
+  const lap = i => ({ tour: {
+    active: { id, order: route.stops.map(s => s.name), got: [i] },
+    done: { '경북 울릉군': 123 },
+  } });
+  const data = lap(0), reads = [];
+  const core = createTourCore([], data, key => {
+    assert.equal(key, id);
+    return new Promise((resolve, reject) => reads.push({ resolve, reject }));
+  });
+  const first = core.restore();
+  assert.equal(core.restore(), first);
+  assert.equal(reads.length, 1);
+  applyInPlace(data, lap(1));
+  const second = core.restore();
+  assert.notEqual(second, first);
+  assert.equal(reads.length, 2);
+  reads[0].resolve(route);
+  await first;
+  assert.equal(core.restore(), second);
+  assert.deepEqual(core.pending.got, [1]);
+  reads[1].reject(Error('offline'));
+  await second;
+  assert.deepEqual(core.pending.got, [1]);
+  const retry = core.restore();
+  assert.equal(core.restore(), retry);
+  assert.equal(reads.length, 3);
+  reads[2].resolve(route);
+  await retry;
+  assert.equal(core.active, route);
+  assert.equal(core.next().i, 2);
+  assert.deepEqual(core.got, [1]);
+  core.stop();
+  assert.deepEqual(core.progress(id), [b.name]);
+}
+
 // Worst case in a normal save: each city stopped with one stop still unvisited.
 const all = {};
 const maximum = createTourCore(tours, all);

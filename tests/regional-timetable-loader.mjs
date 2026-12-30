@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { createStore, KEEP, TILE } from '../public/props-ext/timetable/store.js';
+import { createService } from '../public/props-ext/timetable/service.js';
+import { createStore, decodeTile, KEEP, TILE } from '../public/props-ext/timetable/store.js';
 
 const index = JSON.parse(readFileSync('public/data/regional-trains.json'));
 const base = 'https://example.test/';
@@ -106,4 +107,63 @@ test('a late index cannot replace the successful retry', async t => {
   resolveFirst({ ...index, tiles: [] });
   await flush();
   assert.equal(store.index, index);
+});
+
+const busanRuns = () => decodeTile(data).ways.map(({ p, D, L }) => ({
+  pts: Array.from(D, (_, i) => [p[2 * i], p[2 * i + 1]]), D, L,
+}));
+
+test('leaving the last regional track releases stalled requests before a Busan return', async t => {
+  const tick = clock(t);
+  const pending = [];
+  const store = createStore(base, async (url, signal) => {
+    if (url.pathname.startsWith('/data/')) return index;
+    assert.equal(url.pathname, '/korea/tt_11_16.json');
+    return new Promise(resolve => pending.push({ signal, resolve }));
+  });
+  const service = createService({ store, day: () => 20790 });
+  const step = () => service.step(.25, { px: point[0], pz: point[1], h: 8 });
+  service.setRuns(busanRuns());
+  step();
+  await flush();
+  step();
+  assert.equal(pending.length, 1);
+  service.setRuns(busanRuns());
+  step();
+  assert.equal(pending.length, 1, 'nearby track redraws share the request');
+  assert.equal(pending[0].signal.aborted, false);
+  service.setRuns([]);
+  assert.equal(pending[0].signal.aborted, true);
+  tick(200);
+  service.setRuns(busanRuns());
+  step();
+  assert.equal(pending.length, 2, 're-entry must not wait for the old timeout');
+  pending[1].resolve(data);
+  await flush();
+  const [tile] = store.near(...point);
+  assert.equal(tile.passes.length, data.p.length);
+  step();
+  assert.ok(service.list.length > 0, 'returning to Busan should restore scheduled trains');
+  pending[0].resolve({ w: [], p: [] });
+  await flush();
+  tick(16000);
+  assert.equal(store.near(...point)[0], tile);
+});
+
+test('returning after a failed index starts a fresh visit without a stale backoff', async t => {
+  clock(t);
+  let n = 0;
+  const store = createStore(base, async () => ++n === 1 ? null : index);
+  const service = createService({ store, day: () => 20790 });
+  const step = () => service.step(.25, { px: point[0], pz: point[1], h: 8 });
+  service.setRuns(busanRuns());
+  step();
+  await flush();
+  step();
+  assert.equal(n, 1, 'keep the normal backoff during the visit');
+  service.setRuns([]);
+  service.setRuns(busanRuns());
+  step();
+  await flush();
+  assert.ok(store.index === index);
 });

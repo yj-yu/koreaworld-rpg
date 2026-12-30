@@ -229,7 +229,7 @@ export function createRegional(ui) {
     try {
       const { connections, nearbyConnections } = await import('./connections.js');
       if (state.pack?.stops[state.origin] !== stop || state.screen !== 'loading') return;
-      state.links = nearbyConnections(stop, connections(toXZ, state.pack.hubs));
+      state.links = nearbyConnections(stop, connections(toXZ, state.pack.hubs, stop));
       show('interchange');
     } catch {
       if (state.pack?.stops[state.origin] === stop) show('error');

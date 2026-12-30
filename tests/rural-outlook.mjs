@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { outlook, rankAreas, seasonBreadth } from '../public/journey/rural/outlook.js';
-import { regions } from '../public/journey/rural/places.js';
+import { regions, route } from '../public/journey/rural/places.js';
 import { goods, season } from '../public/journey/rural/products.js';
 import { clock, daily, dailyRange } from '../public/journey/rural/daily.js';
-import { week } from '../public/journey/rural/receipts.js';
-import { blank } from '../public/journey/rural/ledger.js';
+import { week, receiptLimit } from '../public/journey/rural/receipts.js';
+import { load, transact } from '../public/journey/rural/store.js';
+import { blank, execute, valid } from '../public/journey/rural/ledger.js';
 
 const env = { ...clock(new Date(2028, 1, 28, 10)), position:regions.wando };
 const state = blank();
@@ -99,4 +100,68 @@ const series = dailyRange('ulleung', 'squid', env.day, 5);
 series[0].event.name = '';
 assert.ok(series[1].event.name);
 assert.deepEqual(dailyRange('ulleung', 'squid', env.day, 1)[0], daily('ulleung', 'squid', env.day));
+
+// An old or damaged offline record must not silently reset the quantity
+// available today or lose deliveries from the weekly supply panel.
+const day = clock(new Date(2026, 10, 14, 9)).day;
+const item = 'cheongsong/apple';
+const order = { actor: 'a', region: 'cheongsong', crop: 'apple', centre: 0,
+  channel: 'wholesale', quantity: 1 };
+function trade(current, type, date = day) {
+  const position = type === 'take' ? regions.cheongsong : route('cheongsong', 'wholesale')[0];
+  const sampled = { day: date, month: 11, hour: 9, mode: 'drive', actor: 'a', position };
+  const result = execute(current, { ...order, type, rev: current.rev, day: date }, sampled);
+  assert.ok(result.state, result.error);
+  return result.state;
+}
+const first = trade(trade(blank(), 'take'), 'handoff');
+const second = trade(trade(first, 'take'), 'handoff');
+const inTransit = trade(first, 'take');
+const key = day + '/' + item;
+for (const damaged of [
+  { ...first, claimed: {} },
+  { ...first, fulfilled: {} },
+  { ...first, fulfilled: { [key]: 12 } },
+  { ...second, fulfilled: { [key]: 1 } },
+  { ...inTransit, claimed: { [item]: 1 } },
+]) {
+  const raw = JSON.stringify({ version: 1, players: { 'id/a': damaged } });
+  const storage = { getItem: () => raw, setItem: () => { writes++; } };
+  let writes = 0;
+  assert.equal(load('a', storage), null);
+  const sample = () => ({ actor: 'a', day, month: 11, hour: 9, mode: 'drive', position: regions.cheongsong });
+  const result = await transact({ ...order, type: 'take', rev: damaged.rev, day }, sample, storage, null);
+  assert.equal(result.error, 'storage');
+  assert.equal(writes, 0);
+}
+
+// Receipts are a bounded window. Older deliveries still count, returned
+// loads consume allocation, and overnight loads belong to the pickup day.
+const returned = trade(inTransit, 'return');
+assert.ok(valid(returned));
+assert.equal(returned.claimed[item], 2);
+assert.equal(returned.fulfilled[key], 1);
+const tomorrow = trade(inTransit, 'handoff', day + 1);
+assert.deepEqual(tomorrow.claimed, {});
+assert.equal(tomorrow.fulfilled[key], 2);
+assert.equal(week(tomorrow, 'cheongsong', 'apple', day + 1).shipped, 2 * goods.apple.kg);
+const legacy = { ...first };
+delete legacy.receipts;
+delete legacy.fulfilled;
+delete legacy.paidRoutes;
+assert.ok(valid(legacy));
+assert.equal(trade(trade(legacy, 'take'), 'handoff').fulfilled[key], 1);
+let history = second;
+for (let i = 0; i < receiptLimit - 1; i++) {
+  const date = day + 1 + Math.floor(i / 3);
+  history = trade(trade(history, 'take', date), 'handoff', date);
+}
+assert.equal(history.receipts.length, receiptLimit);
+assert.equal(history.receipts.filter(row => row.pickup === day).length, 1);
+assert.equal(history.fulfilled[key], 2);
+assert.ok(valid(JSON.parse(JSON.stringify(history))));
+const rotated = trade(history, 'take', day + 7);
+assert.equal(rotated.fulfilled[key], undefined);
+assert.ok(rotated.receipts.some(row => row.pickup === day));
+assert.ok(valid(rotated));
 console.log('Outlook: weighted production and allocation, regions, leap day and first delivery', here.hubs.size);

@@ -306,12 +306,39 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
   // 14차: 멀티플레이(접속 중)는 시계가 현실 시각이라 근무도 실제 시간으로 흐른다. 4시간 근무는 실제 4시간 30분이고,
   //   가게를 떠나면 그때까지 일한 분만큼 받고 끝난다 (1분 미만은 없던 일). 혼자 할 때는 이제까지처럼 1분에 한 근무.
   const liveNow = () => G.online?.hour != null;
+  // Only compare completed shifts at the same shop. Keep no customer data.
+  let lastShift;
+  function streetChange(x,z) {
+    const id = regionOf(x,z);
+    if (!id) return;
+    const sales = lastShift?.id === id && lastShift.day === kstNow().day ? lastShift.delta : 0;
+    if (!NB) {
+      loadNat().catch(() => {});
+      return { sales };
+    }
+    const r = rIx(id);
+    if (r < 0) return { sales };
+    // Use the last published national snapshot, without recomputing trade
+    // and commuting tables or advancing the economy on the render thread.
+    let jobs = 0;
+    for (let i = 0; i < NB.sectors.length; i++) {
+      const j = r * NB.sectors.length + i;
+      jobs += nst.E[j] - NB.E0[j];
+    }
+    return { price: nhist.at(-1)?.cpiYoY, jobs, sales };
+  }
   function endShift(el) {
     const full = !job.rt || el >= job.total - .5, ph = full ? job.hours : SH.paidHours(el, job.hours, JR.breakMin(job.hours)), mins = Math.floor(ph * 60 + 1e-6);
     job.close?.();
     if (!full && mins < 1) { toast('가게를 떠나서 근무가 취소됐어요'); job = null; return; }
     const gross = full ? job.hourly * job.hours : Math.floor(job.hourly * mins / 60 / 10) * 10, ins = JR.insurance(gross, lifeNow()?.n?.age), pay = gross - ins; G.quests?.addWon?.(pay);
     const cn = full ? job.cu?.length || 0 : job.ci || 0, gr = SH.grade(job.served || 0, cn); (sv.work.rep ||= {})[job.name] = { d: kstNow().day, g: gr }; { const ks = Object.keys(sv.work.rep); if (ks.length > 40) delete sv.work.rep[ks[0]]; }
+    if (full && cn && Number.isFinite(job.sales)) {
+      const id = regionOf(job.x,job.z);
+      const same = id && lastShift?.id === id && lastShift.x === job.x && lastShift.z === job.z;
+      lastShift = { id, x: job.x, z: job.z, day: kstNow().day, sales: job.sales,
+        delta: same ? job.sales - lastShift.sales : 0 };
+    }
     sv.work.n++; sv.work.won += pay; save(); markWorked(); { const l = lifeNow(); if (l?.done && freeJob(l.n)) l.ptDay = l.done; }
     if (!job.rt) { const done = ((clk() - job.h0 + 24) % 24) * 60; (typeof G.npc === 'function' ? G.npc() : G.npc)?.advClock?.(Math.max(0, Math.round(JR.span(job.hours) * 60 - done))); }
     if (cn) { const sv2 = job.served || 0, sl = won(job.sales || 0); toast(gr === 'good' ? `🧾 손님 ${cn}명 가운데 ${sv2}명을 맞았어요 (판 금액 ${sl}). 사장님이 다음에도 와 달래요` : gr === 'bad' ? `🧾 손님 ${cn}명 가운데 ${sv2}명을 맞았어요 (판 금액 ${sl}). 놓친 손님이 많아 한동안 이 가게 공고는 안 보여요` : `🧾 손님 ${cn}명 가운데 ${sv2}명을 맞았어요 (판 금액 ${sl}). 사장님이 수고했대요`); }
@@ -447,7 +474,7 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
   ready();
 
   const api = {
-    B, now, gu: code => { const g = gIx.get(String(code)); return g == null ? null : guView(g); }, guAt: (x, z) => { const g = guOf(x, z); return g < 0 ? null : guView(g); },
+    B, now, streetChange, gu: code => { const g = gIx.get(String(code)); return g == null ? null : guView(g); }, guAt: (x, z) => { const g = guOf(x, z); return g < 0 ? null : guView(g); },
     shop, shopLine, px, offers, takeJob, setPolicy, policy: () => now().policy, project,
     korea: () => loadNat().then(() => (NB ? { B: NB, now: () => (syncNat(), { ...C.indicators(NB, nst), week: wk, hist: nhist }), region: id => regionView(rIx(id)), regionAt: (x, z) => { const id = regionOf(x, z) || (guOf(x, z) >= 0 ? '서울' : null); return id ? regionView(rIx(id)) : null; } } : null)),
     on: (k, f) => { if (k === 'event') listeners.add(f); return () => listeners.delete(f); }, events: () => evs.slice(), render, app,

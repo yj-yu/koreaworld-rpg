@@ -80,7 +80,10 @@ export function decode(raw, distantOnly = false) {
 }
 async function unpack(name, options, distantOnly) {
   const r = await fetch(new URL(`../craft/${name}.bin`, import.meta.url), options);
-  if (!r.ok) throw Error(name + ' ' + r.status);
+  if (!r.ok) {
+    r.body?.cancel().catch(() => {});
+    throw Error(name + ' ' + r.status);
+  }
   return decode(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), distantOnly);
 }
 /**

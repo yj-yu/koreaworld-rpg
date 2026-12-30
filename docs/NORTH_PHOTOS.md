@@ -1417,6 +1417,17 @@ Raymond Cunningham photographed the [noodle house](https://www.flickr.com/photos
 
 The third photograph shows the slide and its stripes, swings, stars, low railings and a white wall. The location is uncertain. The playground uses an open yard behind the [shop row](#kowon-shops). Hidden faces, trees, benches, cart position and hours are interpretations. No source images are shipped.
 
+<a id="unhung-nursery"></a>
+### 평성 운흥리 평안남도양묘장 / South Phyongan Tree Nursery in Unhung-ri
+
+[2020년 11월호 조선 화보](https://assets.korearisk.com/uploads/sites/5/2020/10/dprk-korea-2020-1101.pdf#page=17)는 평성시 운흥리에 있는 양묘장을 소개한다. 골짜기 안쪽에서 보이는 온실 네 쌍과 십자형 통로, 묘목밭, 산기슭 건물의 관계를 참고했다. [조선신보](https://chosonsinbo.com/2020/06/sinbo-k_200608-5/)와 [2020년 6월의 준공 사진](https://koreaisone.wordpress.com/2020/06/17/tree-nursery-fish-farm-inaugurated-in-south-phyongan-province/)에서는 입구 쪽에서 본 두 원형 건물의 지붕과 띠창, 경기질생산장의 박공, 물을 대는 관을 참고했다. 같은 기사 속 둥근 양어지는 안주에 있는 다른 시설이다.
+
+[운흥리](https://www.openstreetmap.org/node/9470396708) 주변에서 길과 지붕이 비슷하게 이어지는 자리를 골랐다. 코페르니쿠스 센티널 2호 영상 가운데 2025년 9월 21일과 2026년 5월 31일에 촬영한 장면을 대조했다. 위성 영상만으로 건물 용도나 개별 출입문을 확인하기 어려워 위치를 추정으로 표시했다. 건물 높이, 현관 간판, 난간, 묘목 종류와 통로 폭은 게임에 맞췄다. 게임의 기존 건물 세 동은 원래 위치를 유지한다.
+
+A [November 2020 photograph](https://assets.korearisk.com/uploads/sites/5/2020/10/dprk-korea-2020-1101.pdf#page=17) shows how four pairs of shade houses, a crossing, outdoor beds and hillside buildings fit in the valley. [Choson Sinbo](https://chosonsinbo.com/2020/06/sinbo-k_200608-5/) and [June 2020 views from the entrance](https://koreaisone.wordpress.com/2020/06/17/tree-nursery-fish-farm-inaugurated-in-south-phyongan-province/) show the round roofs, ribbon windows and twin gables. The circular fishponds in the article are in Anju.
+
+The location is an estimate near [Unhung-ri](https://www.openstreetmap.org/node/9470396708). The position of the crossing and the roof groups is consistent with Copernicus Sentinel-2 L2A scenes S2C_51SYD_20250921_0_L2A and S2A_51SYD_20260531_1_L2A. Heights, entrance sign, railings, plant varieties and path widths are interpretations. The three existing hillside footprints remain in place. The game ships no photographs or satellite tiles.
+
 <a id="rajin-shore-homes"></a>
 
 ### 라진 어촌길 / Rajin Fishing Village Lane

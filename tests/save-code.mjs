@@ -141,7 +141,6 @@ const el = tag => {
 };
 globalThis.document = { createElement: el, getElementById: () => null, head: { appendChild() {} }, body: { appendChild() {}, classList: { toggle() {}, contains: () => false } }, documentElement: { style: { setProperty() {} } } };
 const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
-globalThis.setTimeout = fn => { fn(); return 0; }; globalThis.clearTimeout = () => {};
 globalThis.setInterval = () => ({ unref() {} });
 let clip = '';
 Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async t => { clip = t; }, readText: async () => clip } }, configurable: true });
@@ -271,6 +270,7 @@ assert.deepEqual(resumed.trips, { km: 6, n: 1, at: [6000, 0, '인천'] });
   for (let i = 0; i < 100 && !map.dest; i++) await delay(10);
   const pin = map.dest;
   assert.ok(pin);
+  assert.equal(pin.label, '부여 정림사지 오층석탑');
   const write = localStorage.setItem;
   try {
     localStorage.setItem = () => { throw new Error('storage full'); };

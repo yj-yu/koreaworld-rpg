@@ -112,13 +112,18 @@ export function invoice(lot, day, state) {
 
 // Comparison only. A transaction always calls invoice with a validated lot
 // and derives all inputs again, even if the preview is still visible.
-export function estimate(lot, day, state, atPickup, stops, atSale) {
-  const { region, crop, quantity, channel, centre } = lot;
+export function routeMetres(region, centre, stops) {
   let previous = source(region, centre), metres = 0;
   for (const stop of stops) {
     metres += distance(previous, stop);
     previous = stop;
   }
+  return metres;
+}
+
+export function estimate(lot, day, state, atPickup, stops, atSale, knownMetres) {
+  const { region, crop, quantity, channel, centre } = lot;
+  const metres = knownMetres ?? routeMetres(region, centre, stops);
   const { quality, rate: conversion, ready, due } = storage(lot, atPickup.life, day);
   const market = day === lot.day ? atPickup : atSale ?? daily(region, crop, day);
   // Keep the original lot type through a seasonal change.

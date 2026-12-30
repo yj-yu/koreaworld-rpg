@@ -174,4 +174,46 @@ for (const left of [SHUT, SHUT - .5, SHUT - 1, SHUT - 1.001, -1, SHUT + .001]) {
   assert.equal(passes, printed);
   assert.equal(walker.trip.flight, null);
 }
+function reenter() {
+  Object.assign(pos, {x, z, y: field.y});
+  tick();
+  assert.equal(walker.on, h);
+  tick(); // Entry places the walker. The next update offers the desk.
+}
+// A street visit keeps an unused trip. Old callbacks must not transfer
+// to the next visit, even when the same person returns to the same spot.
+for (const kind of ['kiosk', 'counter']) {
+  view.spots = [{ ...kiosk, kind }];
+  tick();
+  const tap = walker.offer.run;
+  tap();
+  const old = dialog, empty = walker.trip;
+  const confirm = () => old.done({ ...old.rows[0], bag: 'hand', seat: '12A' });
+  walker.place(kiosk.d + 2, kiosk.k, kiosk.y);
+  tap();
+  confirm();
+  assert.equal(dialog, old);
+  assert.equal(empty.flight, null);
+  walker.place(kiosk.d, kiosk.k, kiosk.y);
+  walker.leave();
+  tap();
+  confirm();
+  reenter();
+  assert.equal(walker.trip, empty);
+  tap();
+  confirm();
+  assert.equal(dialog, old);
+  assert.equal(empty.flight, null);
+  walker.offer.run();
+  assert.notEqual(dialog, old);
+}
+choose(0, 'drop', '14A');
+const oldDrop = counter(), retained = walker.trip;
+walker.leave();
+reenter();
+assert.equal(walker.trip, retained);
+oldDrop();
+assert.equal(retained.bag, 'with');
+walker.offer.run();
+assert.equal(retained.bag, 'sent');
 console.log('[PASS] Domestic kiosk changes preserve checked luggage and reject delayed actions');

@@ -106,7 +106,7 @@ const fleet = createFleetManager({ scene: new T.Scene(), st, coll, heightAt: (x,
   const { fetch, performance, setTimeout, clearTimeout } = globalThis;
   const frame = () => fleet.update(1 / 60, new Set(), new T.Vector3());
   const settle = () => new Promise(resolve => setImmediate(resolve));
-  let now = 0, requests = 0, timeout, signal;
+  let now = 0, requests = 0, cancelled = 0, timeout, signal;
   const timers = new Set();
   st.mode = 'walk';
   coll.airport = { inside: true, pushback: () => false };
@@ -121,13 +121,16 @@ const fleet = createFleetManager({ scene: new T.Scene(), st, coll, heightAt: (x,
     globalThis.fetch = async (url, options) => {
       if (!String(url).endsWith('/airliner.bin')) return fetch(url, options);
       requests++;
-      if (requests === 1) return new Response(null, { status: 503 });
+      if (requests === 1) return new Response(new ReadableStream({
+        cancel() { cancelled++; }
+      }), { status: 503 });
       signal = options.signal;
       return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
     };
     frame();
     await settle();
     assert.equal(timers.size, 0);
+    assert.equal(cancelled, 1, "release the stalled error body before the next frame");
     for (now = 1; now < 5000; now += 16) { frame(); await settle(); }
     assert.equal(requests, 1);
     coll.airport.inside = false;

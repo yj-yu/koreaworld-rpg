@@ -40,6 +40,11 @@ export function seatPlan(st,room,run,time,toast){
     if(entry.seen)entry.seen=false;
     else occupied.delete(seat);
   }
+  function dock(place){
+    // A stand can change while the seat plan and its network bids survive.
+    if(ground && ground!==place)occupied.forEach(entry=>{entry.parked=null;});
+    ground=place;
+  }
   function refresh(){
     const crew=st.airCrew;
     crew?.passengers?.(room,bid);
@@ -64,7 +69,7 @@ export function seatPlan(st,room,run,time,toast){
     net,refresh,release,nearest,
     get mine(){return mine;},
     get lastSeat(){return lastSeat;},
-    dock(place){ground=place;},
+    dock,
     assignTicket(requested){
       refresh();
       if(!requested)return;
@@ -76,7 +81,7 @@ export function seatPlan(st,room,run,time,toast){
       // A seated passenger must resolve a late rival in flight, not stand up.
       const ticket=label&&!mine;
       const assigned=ticket?settleTicket(plan,label):undefined;
-      ground?.dispose();ground=null;
+      ground?.dispose();dock(null);
       if(!ticket)refresh();
       if(spot&&!mine)nearest(spot.x,spot.z);
       return assigned;
@@ -92,8 +97,12 @@ export function seatPlan(st,room,run,time,toast){
     },
     peer(e){
       const seat=seats[(e.flight?e.attitude?.seat:e.tx)-1];
-      if(occupied.get(seat)?.peer!==e)return;
-      return ground?{...seat,world:ground.position(seat)}:seat;
+      const entry=occupied.get(seat);
+      if(entry?.peer!==e)return;
+      if(!ground)return seat;
+      // Only the seat determines the parked position, even when the
+      // winning passenger changes. Vacating the seat drops this entry.
+      return entry.parked??={...seat,world:ground.position(seat)};
     },
     close(){ground?.dispose();ground=null;occupied.clear();release();}
   };

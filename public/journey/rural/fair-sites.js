@@ -61,7 +61,14 @@ export function findFair(channel, area) {
 let lastRegion, nearby;
 export function localFairs(area) {
   if (!area.region || area.region !== lastRegion) {
-    nearby = directory.filter(row => serves(unpack(row), area));
+    // The north/south distance is a lower bound on the full distance.
+    // Use the receiving pier for island loads. Local Jeju buyers do not
+    // have a range limit, and boundary cases still need the full check.
+    const centreZ = (37.5665 - area.hub.lat) * 110950;
+    nearby = directory.filter(row => {
+      if (row[1] !== '제주' && Math.abs(row[4] - centreZ) > 90001) return false;
+      return serves(unpack(row), area);
+    });
     lastRegion = area.region;
   }
   return nearby.map(row => ({ channel: 'fair:' + row[0], stop: snapshot(row) }));

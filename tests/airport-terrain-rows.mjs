@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {airports, nearby, distance, grade} from '../public/airports/layout.js';
+import {airports, nearby, distance, grade, point, pavementLevel} from '../public/airports/layout.js';
 import {encodeTerrainTile,decodeTerrainTile} from '../src/chunk-format.js';
 
 // Compare every sample, including halo rows and seams, with a full scan
@@ -33,8 +33,25 @@ function check(field,tx,tz,cell,halo,packed=false){
   return nearest;
 }
 
+// The wheel fallback runs before the terrain arrives. A corner of the
+// eight-metre shoulder can reach farther than eight metres on a world axis.
+function checkPavement(field){
+  for(const s of field.area){
+    for(const pad of [7.99,8.01]){
+      for(const along of [-pad,s.length+pad])for(const side of [-1,1]){
+        const [x,z]=point(s,along,side*(s.width/2+pad));
+        // A corner outside one strip may still be covered by its neighbour.
+        const paved=distance(field.area,x,z)<=8;
+        assert.equal(pavementLevel(x,z),paved?field.y:undefined,
+          field.code+' shoulder at '+x+','+z);
+      }
+    }
+  }
+}
+
 let tiles=0,reused=0,haloOnly=0;
 for(const field of airports){
+  checkPavement(field);
   const {x,z}=field.terminals[0];
   check(field,Math.floor(x/1000),Math.floor(z/1000),20,5);
   let edge={delta:Infinity};

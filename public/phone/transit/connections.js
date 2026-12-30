@@ -17,10 +17,18 @@ const hallNames = new Map([
 const railDetails = RAIL_DATA.stations.map((_, i) =>
   RAIL_DATA.lines.filter(([, , calls]) => calls.includes(i)).map(([, title]) => title).join(', '));
 
-export function connections(project, hubs = []) {
+const reachMeters = 650, hallMeters = 180;
+
+export function connections(project, hubs = [], origin) {
   const points = [], unique = new Set(), rail = new Map();
   function add(kind, name, [x, z], detail = '', reach) {
     if (!Number.isFinite(x) || !Number.isFinite(z) || !name) return;
+    // A reachable hall can borrow lines from a marker outside the search
+    // radius. Skip distant points before allocating keys and station lists.
+    if (origin) {
+      const limit = kind === 'station' ? reachMeters + hallMeters : reachMeters;
+      if (Math.abs(origin.x - x) > limit || Math.abs(origin.z - z) > limit) return;
+    }
     const key = JSON.stringify([kind, name, x, z]);
     if (unique.has(key)) return;
     unique.add(key);
@@ -33,7 +41,7 @@ export function connections(project, hubs = []) {
         // A station hall may be closer than the route marker. Keep its
         // coordinates for navigation, but carry the rail lines across only
         // when both the name and location identify the same station.
-        const match = rail.get(hallNames.get(station) ?? station)?.filter(s => Math.hypot(s.x - x, s.z - z) <= 180);
+        const match = rail.get(hallNames.get(station) ?? station)?.filter(s => Math.hypot(s.x - x, s.z - z) <= hallMeters);
         if (match?.length === 1) detail = match[0].detail;
       }
     }
@@ -67,7 +75,7 @@ export function connections(project, hubs = []) {
 // table in the on-demand transfer module to avoid fetching another pack.
 const passengerCalls = {"가평":[47013,-27516,"ITX-청춘"],"강촌":[57893,-26539,"ITX-청춘"],"광주":[-6027,266358,"ITX-마음, ITX-새마을, 무궁화호"],"구포":[178151,262008,"ITX-마음, ITX-새마을, KTX, 관광열차, 무궁화호"],"군산":[-19209,173881,"ITX-새마을, 관광열차, 무궁화호"],"군위":[155968,155940,"ITX-마음, 무궁화호"],"극락강":[-13041,265237,"ITX-마음, ITX-새마을, 무궁화호"],"김제":[-6574,196814,"ITX-마음, ITX-새마을, KTX, 무궁화호"],"나전":[149151,12913,"관광열차"],"남춘천":[65816,-33008,"ITX-청춘"],"대곡":[-14630,-7201,"무궁화호"],"대전":[40289,136912,"ITX-마음, ITX-새마을, KTX, 무궁화호"],"덕소":[20374,-2263,"ITX-마음, KTX, 무궁화호"],"동백산":[181443,45667,"무궁화호"],"동탄":[10368,40530,"KTX"],"마석":[29454,-9575,"ITX-청춘"],"만종":[80746,23588,"KTX"],"민둥산":[158413,35804,"ITX-마음, 관광열차, 무궁화호"],"별어곡":[155442,32932,"관광열차"],"부발":[45222,33951,"KTX"],"부산":[182140,272005,"ITX-마음, ITX-새마을, KTX, 관광열차, 무궁화호"],"사릉":[17533,-9397,"ITX-청춘"],"삼례":[7747,184454,"ITX-마음, ITX-새마을, 무궁화호"],"삼산":[70740,19327,"무궁화호"],"삼척해변":[193099,10917,"ITX-마음, 무궁화호"],"상봉":[9477,-3373,"ITX-청춘, KTX"],"서원주":[76017,24198,"ITX-마음, KTX, 무궁화호"],"석불":[59728,11816,"무궁화호"],"선평":[153049,27161,"관광열차"],"성환":[13139,72184,"ITX-마음, ITX-새마을, 무궁화호"],"송추":[132,-17108,"무궁화호"],"수서":[11162,9009,"KTX"],"수원":[1924,33340,"ITX-마음, ITX-새마을, KTX, 관광열차, 무궁화호"],"아산":[11144,85920,"ITX-마음, ITX-새마을, 관광열차, 무궁화호"],"아우라지":[153896,10388,"관광열차"],"아화":[182969,185076,"ITX-마음, 무궁화호"],"안양":[-4853,18318,"ITX-마음, ITX-새마을, 무궁화호"],"양동":[68543,16221,"ITX-마음, 무궁화호"],"영등포":[-6221,5636,"ITX-마음, ITX-새마을, KTX, 관광열차, 무궁화호"],"영암":[-39451,311537,"ITX-새마을, 관광열차, 무궁화호"],"오산":[7827,46699,"ITX-새마을, 무궁화호"],"용문":[54416,9353,"ITX-마음, 무궁화호"],"원릉":[-12177,-10673,"무궁화호"],"의정부":[6009,-18984,"무궁화호"],"일신":[62737,13447,"ITX-마음, 무궁화호"],"일영":[-4324,-14889,"무궁화호"],"장동":[1518,312136,"무궁화호"],"장흥":[-3212,-16887,"무궁화호"],"전남장흥":[-5921,321478,"ITX-새마을, 관광열차, 무궁화호"],"전주":[16262,190435,"ITX-마음, ITX-새마을, KTX, 관광열차, 무궁화호"],"정선":[149530,19810,"관광열차"],"조치원":[28051,107122,"ITX-마음, ITX-새마을, 무궁화호"],"지평":[57469,9974,"ITX-마음, 무궁화호"],"진상":[65437,283111,"무궁화호"],"진주":[100608,268100,"ITX-마음, ITX-새마을, KTX, 관광열차, 무궁화호"],"천안":[14886,83989,"ITX-마음, ITX-새마을, 관광열차, 무궁화호"],"청평":[39592,-18751,"ITX-청춘"],"추암":[192296,9775,"ITX-마음, 무궁화호"],"춘천":[65190,-35315,"ITX-청춘"],"퇴계원":[14630,-9076,"ITX-청춘"],"평내호평":[23524,-9619,"ITX-청춘"],"평택":[9450,63852,"ITX-마음, ITX-새마을, 무궁화호"],"평택지제":[8127,60767,"KTX"],"하양":[162410,183822,"ITX-마음, 무궁화호"],"한림정":[161130,248894,"ITX-마음, 무궁화호"],"해남":[-30071,325028,"ITX-새마을, 관광열차, 무궁화호"],"행신":[-12706,-5059,"KTX"]};
 
-export function nearbyConnections(stop, points, radius = 650) {
+export function nearbyConnections(stop, points, radius = reachMeters) {
   const byKind = new Map(), stations = [];
   for (const point of points) {
     const meters = Math.hypot(stop.x - point.x, stop.z - point.z);

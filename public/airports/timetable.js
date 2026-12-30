@@ -19,37 +19,104 @@ async function get(url) {
     try {
       const r=await fetch(url,{signal});
       if(r.ok)return await r.json();
-      if(r.status!==502 && r.status!==504)throw Error('timetable '+r.status);
+      // Clearing the WebView deadline also drops the last pending abort.
+      // Release every unread error body, including non-retryable responses.
       r.body?.cancel().catch(()=>{});
+      if(r.status!==502 && r.status!==504)throw Error('timetable '+r.status);
     } catch(e) {
       if(!(e instanceof TypeError))throw e;
     }
     if(signal.aborted || globalThis.navigator?.onLine===false)throw Error('timetable unavailable');
     const retry=await fetch(url,{signal});
-    if(!retry.ok)throw Error('timetable '+retry.status);
+    if(!retry.ok){
+      retry.body?.cancel().catch(()=>{});
+      throw Error('timetable '+retry.status);
+    }
     return await retry.json();
   } finally {
     if(controller)clearTimeout(timer);
   }
 }
+// A stale deployment can answer 200 with a different row format. Validate
+// indices before publishing any gate or caching a successful download.
+function invalid() {
+  globalThis.dispatchEvent?.(new Event('koop:skew'));
+  throw Error('Unknown airport timetable format');
+}
+function departures(json,international) {
+  const dep=json?.dep;
+  if(!dep || typeof dep!=='object' || Array.isArray(dep))invalid();
+  const origins=Object.keys(dep);
+  if(!origins.length)invalid();
+  const codes=json.airports, known=international?Object.values(tables):codes;
+  if(international) {
+    if(!json.cities || typeof json.cities!=='object' || Array.isArray(json.cities))invalid();
+  } else {
+    // Destination indices are shared by every origin, including routes
+    // to airports with no departures of their own.
+    if(!Array.isArray(codes) || !codes.length || codes.length>airports.length)invalid();
+    // Count each known airport once. A duplicate or unknown code leaves
+    // fewer matches than indices without building a second lookup table.
+    let matches=0;
+    for(const airport of airports)if(codes.includes(airport.code))matches++;
+    if(matches!==codes.length)invalid();
+  }
+  for(const from of origins) {
+    if(!known.includes(from) || !Array.isArray(dep[from]) || !dep[from].length || dep[from].length%4)invalid();
+  }
+  // Expand only the field in view. A bad row at a different airport
+  // must not cancel a good departure here. Remember broken origins until
+  // the next visit retries the file, even if both terminals ask every frame.
+  const broken=new Set(), lists=new Map();
+  let field;
+  return {
+    has:code=>Object.hasOwn(dep,code) && !broken.has(code),
+    get(code) {
+      if(lists.has(code))return lists.get(code);
+      if(!Object.hasOwn(dep,code) || broken.has(code))return;
+      const rows={[code]:dep[code]};
+      const by=international?decodeAbroad({cities:json.cities,dep:rows},true)
+        :decode({airports:codes,dep:rows},true).by;
+      if(!by.has(code)) {
+        broken.add(code);
+        if(broken.size===1) {
+          if(international)askedAbroad=null;
+          else asked=null;
+          globalThis.dispatchEvent?.(new Event('koop:skew'));
+          console.warn('Airport timetable: invalid departures',code);
+        }
+        return;
+      }
+      // Both terminals in Incheon share a field.
+      const next=code.slice(0,3);
+      if(field!==next)lists.clear();
+      field=next;
+      lists.set(code,by.get(code));
+      return lists.get(code);
+    }
+  };
+}
+
 export function loadTimetable(ask=get) {
   return asked||=ask(new URL('data/airports/domestic-flights.json',document.baseURI))
-    .then(useTimetable)
+    .then(json=>setTable({by:departures(json,false)}))
     .catch(e=>{asked=null;console.warn('Airport timetable',e);});
 }
 
-export function useTimetable(json) {
-  table=json&&decode(json);
+export function useTimetable(json) { setTable(json&&decode(json)); }
+function setTable(next) {
+  table=next;
   picks.clear();
   hours.clear(); // GMP and ICN T2 can cache an hour before the domestic table arrives.
 }
 
 // One gate cycle asks many times a second. Keep the answer of each slot.
 export function realFlight(code,slot,start,period,terminal,terminals) {
-  if(!table?.by.has(code))return null;
+  if(!table)return null;
   const key=code+terminal+'/'+slot;
   let flight=picks.get(key);
   if(flight===undefined) {
+    if(!table.by.has(code))return null;
     if(picks.size>48)picks.clear();
     const later=[];
     flight=gateFlight(table,code,start,period,terminal,terminals,later);
@@ -62,13 +129,14 @@ export function realFlight(code,slot,start,period,terminal,terminals) {
 // Flights abroad from Incheon and Gimpo, fetched with the first of the two airports (about 7 KB compressed).
 let abroad, askedAbroad;
 const hours=new Map();
-export function useAbroad(json) {
-  abroad=json&&decodeAbroad(json);
+export function useAbroad(json) { setAbroad(json&&decodeAbroad(json)); }
+function setAbroad(next) {
+  abroad=next;
   hours.clear();
 }
 export function loadAbroad(ask=get) {
   return askedAbroad||=ask(new URL('data/airports/international-flights.json',document.baseURI))
-    .then(useAbroad)
+    .then(json=>setAbroad(departures(json,true)))
     .catch(e=>{askedAbroad=null;console.warn('Airport timetable abroad',e);});
 }
 const HOUR=3600, tables={ICNT1:'ICN1',ICNT2:'ICN2',GMPINTL:'GMP2'};

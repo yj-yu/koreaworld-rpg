@@ -1137,6 +1137,16 @@ At **Kowon shop street**, take the passage to the right of the octagonal windows
 
 The cart outside the noodle house has two checked boxes and a red floral bag. A vendor serves drinks between 09:00 and 18:00 from spring through autumn, except during rain, storms or snow. Reduced motion holds the pose. There is no purchase interaction. [Photographs and placement](NORTH_PHOTOS.md#kowon-court)
 
+### 평성 운흥리 평안남도양묘장 (위치 추정) / South Phyongan Tree Nursery in Unhung-ri (approximate location)
+
+**평성 운흥리 평안남도양묘장**을 검색하면 둥근 건물 두 동과 그 사이의 현관이 보인다. 도로를 따라 안으로 들어가면 초록색 문이 두 개 달린 경기질생산장이 있다. 차광막을 씌운 온실 여덟 동은 길 양쪽으로 네 동씩 갈라진다. 그 맞은편에는 물을 대는 관과 낮은 턱으로 구획을 나눈 야외 묘목밭이 있다.
+
+가운데 갈림길에서 경사진 길로 올라가면 산기슭 건물 세 동을 볼 수 있다. 겨울과 눈 오는 날에는 흙이 드러난다. 건물과 온실은 외관만 보인다. [사진과 위성 영상](NORTH_PHOTOS.md#unhung-nursery)
+
+Search for **South Phyongan Tree Nursery in Unhung-ri**. Follow the road past the circular entrance buildings and the green doors of the substrate workshop. Two groups of four shade houses face the outdoor growing beds. Look for the irrigation pipes along the ends of the rows.
+
+At the crossing, take the uphill path to the three buildings on the high terrace. In winter and in snow, the seedlings give way to exposed soil. The buildings and greenhouses are exteriors. [Photographs and satellite imagery](NORTH_PHOTOS.md#unhung-nursery)
+
 ### 라진 어촌길 / Rajin Fishing Village Lane
 
 **라진 어촌길**을 검색하면 바다에서 언덕으로 올라가는 길가에 선다. 양쪽으로 흰 벽에 푸른 창틀을 댄 단층집이 늘어서 있다. 처마 끝에는 암키와와 수키와가 번갈아 보이고, 큰 지붕 끝에 낮은 부엌채가 붙어 있다. 현관 계단은 땅의 기울기에 맞춰 두 단에서 여섯 단까지 이어진다.

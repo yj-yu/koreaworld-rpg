@@ -33,6 +33,7 @@ import { insam } from '../../public/app-ext/north-world.js';
 import { kumgol } from '../../public/app-ext/north-world.js';
 import { chilbo } from '../../public/app-ext/north-world.js';
 import { kowon } from '../../public/app-ext/north-world.js';
+import { unhung } from '../../public/app-ext/north-world.js';
 import { rimhanLane } from '../../public/app-ext/north-world.js';
 import { taebong, hotelSteps } from '../../public/app-ext/north-world.js';
 import { kilju } from '../../public/app-ext/north-world.js';
@@ -1527,6 +1528,7 @@ seasonalSites.push({...chongjinLake,key:'chongjinLake'},{...chongbongWalk,key:'c
   {...kumgol,key:'kumgol'},
   {...chilbo,key:'chilbo'},
   {...kowon,key:'kowon'},
+  {...unhung,key:'unhung'},
   {...sinhung,key:'sinhung'},
   {...hotelSteps,key:'hotelSteps'});
 seasonalSites.push({...musanCentre,key:'musanCentre'});
@@ -5024,6 +5026,35 @@ for(const p of heritage) {
     assert.equal(local.deck(...landing),undefined);
     assert.ok(!server.parent&&!court.parent);
     assert.equal(local.deck(...gate),undefined);
+  }
+  displayHour=saved;
+}
+
+// Unhung. Turn away during loading and verify both return visits.
+{
+  const {x,z}=unhung,pos={x:-99369.25137,z:-198304.89632};
+  const name='KP Unhung nursery',landing=[x,z];
+  assert.ok(!scene.getObjectByName(name));
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;
+  assert.ok(!scene.getObjectByName(name));
+  const saved=displayHour;
+  for(const hour of [11,13]){
+    displayHour=hour;
+    await local.prime(x,z,collider);
+    local.update(pos,new Map(),collider,()=>({k:'summer'}));
+    const row=scene.getObjectByName(name);
+    assert.ok(row);
+    const summer=row.geometry.drawRange.count;
+    assert.ok(Math.abs(local.deck(...landing)-60.718)<.016);
+    displayHour=22;
+    local.update(pos,new Map(),collider,()=>({k:'bare'}));
+    assert.ok(row.geometry.drawRange.count<summer);
+    assert.ok(row.material.emissiveIntensity>.4);
+    await local.prime(0,0,collider);
+    assert.ok(!row.parent&&!scene.getObjectByName(name));
+    assert.equal(local.deck(...landing),undefined);
   }
   displayHour=saved;
 }
