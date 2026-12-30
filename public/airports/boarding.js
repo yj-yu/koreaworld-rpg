@@ -16,7 +16,7 @@ const scanLine=13.1, scannerHalf=1.12, gateHalf=1.05, bridgeStart=-19;
 const stairHalf=2.1, landingEnd=6.48;
 // A step exactly on the one-metre cabin boundary can round either way
 // when projected back from world coordinates. Use the same limit at takeoff.
-const doorReach=1+1e-7;
+const projectionError=1e-7, doorReach=1+projectionError;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const sign=text=>globalThis.__i18n?.tr?.(text)??text;
 const gateHint=()=>sign('여객청사 정문에서 탑승교를 따라 기내로 들어가세요.');
@@ -235,7 +235,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
       // Use the full stair width only above the first scanner narrowing.
       const half=centre&&k<landingEnd&&nz<landingEnd?stairHalf-1e-6:gateHalf-1e-6;
       if(Math.abs(d-t.door)<half&&Math.abs(nx-t.door)<half&&
-         (centre || open&&(arrival||run)&&k<bridgeStart&&nz<bridgeStart&&k>elbow+4&&nz>elbow+4)){
+         (centre || open&&(arrival||run)&&!leavingHall&&k<bridgeStart&&nz<bridgeStart&&k>elbow+4&&nz>elbow+4)){
         st.vy=0;
         return field.y+floorAt(nz,nx-t.door,t.hub);
       }
@@ -291,13 +291,13 @@ export function boarding(field,stands,ready,detach,time=clock) {
       leavingHall=true;
       if(z< -6)toast(sign('중앙 계단을 내려가 정문으로 곧장 나가세요.'));
     }
-    if(leavingHall && z>=19.8){
+    if(leavingHall && z>=19.8-projectionError){
       leavingHall=false;
       showArrivalGuide(field.code,toast);
     }
     // The gate was released in the lounge. Keep the tag until the
     // passenger crosses the landside end of the belt, even in a long step.
-    if(claimTag && z>=claimLine){
+    if(claimTag && z>=claimLine-projectionError){
       const tag=claimTag;
       claimTag=undefined;
       toast(bagReceipt(tag),true);
@@ -329,7 +329,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
     }
     // A passenger can back through the gate and turn around before the
     // straight bridge. Retire the arrival only once they enter that span.
-    if(leavingHall && run && z<bridgeStart){
+    if(leavingHall && run && z<bridgeStart-projectionError){
       leavingHall=false;
       claimTag=undefined;
     }
