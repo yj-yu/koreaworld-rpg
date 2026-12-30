@@ -1,5 +1,5 @@
 import { button, element, openDirectory, select } from './directory-controls.js';
-import { readSites } from './district-sites-data.js';
+import { requestSites } from './district-sites-data.js';
 
 const kinds = [
   ['주차장', 'Parking'], ['공중화장실', 'Public toilet'],
@@ -32,7 +32,7 @@ export function showSites(route, toXZ) {
   async function load() {
     status.textContent = loading;
     try {
-      const stops = await readSites(route, toXZ, signal);
+      const stops = await requestSites(route, toXZ, signal);
       if (!dialog.open || signal.aborted) return;
       const choices = stops.map(([name],i) => [String(i),(i+1)+'. '+title(name)]);
       const pick = select(dialog, choices);

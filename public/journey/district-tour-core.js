@@ -78,8 +78,32 @@ function matchesAt(name, term, start, offset, count) {
   return true;
 }
 
+// Accept a full administrative prefix without storing alternate names on
+// every stop. Keep the literal lookup too (e.g. a site starting with 제주 도…).
+const provinces = {
+  강원특별자치도: '강원', 강원도: '강원', 경기도: '경기',
+  경상남도: '경남', 경상북도: '경북', 경남도: '경남', 경북도: '경북',
+  전라남도: '전남', 전남도: '전남', 전남광주통합특별시: '전남',
+  전북특별자치도: '전북', 전라북도: '전북', 전북도: '전북',
+  충청남도: '충남', 충청북도: '충북', 충남도: '충남', 충북도: '충북',
+  제주특별자치도: '제주', 제주도: '제주',
+};
+
 export function districtQuery(query, en) {
   const term = fold(query);
+  const literal = matchTerm(term, en);
+  if (term.length < 3 || !/[도시]/.test(term)) return literal;
+  for (const prefix in provinces) {
+    if (!term.startsWith(prefix)) continue;
+    const province = provinces[prefix];
+    const regional = matchTerm(province + term.slice(prefix.length), en);
+    return (district, city, stops) => literal(district, city, stops) ||
+      (district.startsWith(province + ' ') && regional(district, city, stops));
+  }
+  return literal;
+}
+
+function matchTerm(term, en) {
   const translate = /[a-z]/.test(term) && en;
   const partial = /[ㄱ-ㅎ]/.test(term);
   function contains(name, offset = 0) {
@@ -90,7 +114,17 @@ export function districtQuery(query, en) {
     }
     return false;
   }
-  const whole = name => contains(name);
+  const whole = partial ? name => contains(name) : name => name.includes(term);
+  function combined(areas, local, english) {
+    for (let i = 0; i < areas.length; i++) {
+      const area = areas[i];
+      if (!area || area.length >= term.length) continue;
+      if (partial ? !matchesAt(area, term, 0, 0, area.length) : !term.startsWith(area)) continue;
+      const matches = name => contains(name, area.length);
+      if (local.sites.some(matches) || (translate && english.sites.some(matches))) return true;
+    }
+    return false;
+  }
   return (district, city, stops) => {
     if (!term) return true;
     const { local, english } = routeNames(stops, district, city, translate);
@@ -98,13 +132,8 @@ export function districtQuery(query, en) {
     if (translate && (english.areas.some(whole) || english.sites.some(whole))) return true;
     // Only split after a complete area name. Never combine two unrelated
     // stops, or a district from one route with a stop on a different one.
-    const combined = area => {
-      if (!area || area.length >= term.length) return false;
-      if (partial ? !matchesAt(area, term, 0, 0, area.length) : !term.startsWith(area)) return false;
-      const matches = name => contains(name, area.length);
-      return local.sites.some(matches) || (translate && english.sites.some(matches));
-    };
-    return local.areas.some(combined) || !!translate && english.areas.some(combined);
+    return combined(local.areas, local, english) ||
+      !!translate && combined(english.areas, local, english);
   };
 }
 

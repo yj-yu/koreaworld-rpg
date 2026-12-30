@@ -35,3 +35,29 @@ export async function readSites(route, toXZ, signal, read = fetch) {
   }
   return list;
 }
+
+// Keep the dialog alive for Retry. Limit both headers and body parsing,
+// including readers that ignore abort, to the same budget as district walks.
+export async function requestSites(route, toXZ, signal, read = fetch) {
+  signal.throwIfAborted();
+  const request = new AbortController();
+  let timer, cancel;
+  const deadline = new Promise((_, reject) => {
+    cancel = () => {
+      reject(signal.reason);
+      request.abort();
+    };
+    signal.addEventListener('abort', cancel, { once: true });
+    timer = setTimeout(() => {
+      reject(Error('District facilities timeout'));
+      request.abort();
+    }, 15000);
+  });
+  try {
+    return await Promise.race([deadline, readSites(route, toXZ, request.signal, read)]);
+  } finally {
+    clearTimeout(timer);
+    request.abort();
+    signal.removeEventListener('abort', cancel);
+  }
+}

@@ -1,3 +1,6 @@
+import { requestSites, siteFile } from '../public/journey/district-sites-data.js';
+import { readFileSync } from 'node:fs';
+import { getEventListeners } from 'node:events';
 import assert from 'node:assert/strict';
 import { CITY_DATA } from '../public/journey/city-data.js';
 import { createTourCore } from '../public/journey/tour-core.js';
@@ -13,6 +16,30 @@ assert.ok(index.length >= 120);
 assert.equal(new Set(index.map(x => x.province)).size, 9);
 assert.equal(await resolve('district:없는 도시'), null);
 assert.equal(await resolve('부산'), null);
+
+// Formal and historical names use the same routes and completion state.
+const provinceNames = {
+  강원: ['강원특별자치도', '강원도'], 경기: ['경기도'],
+  경남: ['경상남도'], 경북: ['경상북도'], 제주: ['제주특별자치도', '제주도'],
+  전남: ['전라남도'], 전북: ['전북특별자치도', '전라북도'],
+  충남: ['충청남도'], 충북: ['충청북도'],
+};
+for (const entry of index) {
+  const county = entry.city.id.split(' ')[1];
+  for (const prefix of provinceNames[entry.province]) {
+    const query = prefix + ' ' + county + ' ' + entry.row[1][0];
+    assert.deepEqual(filterCircuits(index, { query }), [entry], query);
+  }
+}
+for (const [query, id] of [
+  ['강원도 ㅇㅇㄱ ㅈㄹ', '강원 영월군'],
+  ['전라남도 담양군 남희정', '전남 담양군'],
+  ['경상남도함안말이산', '경남 함안군'],
+]) {
+  assert.deepEqual(filterCircuits(index, { query }).map(item => item.city.id), [id]);
+}
+assert.equal(filterCircuits(index, { query: '전라북도 담양군 남희정' }).length, 0);
+assert.equal(filterCircuits(index, { province: '충남', query: '전라남도 담양군' }).length, 0);
 
 const completed = {};
 for (const [i, item] of index.entries()) {
@@ -120,4 +147,51 @@ assert.equal(recover.active, route);
 assert.deepEqual(recover.got, [1]);
 assert.equal(recover.startIfIdle(legacy.id), null);
 assert.deepEqual(recover.got, [1]);
+// A failed facilities lookup must not close the route or poison its next attempt.
+{
+  const entry = index.find(it => it.city.id === '전남 담양군');
+  const tour = projectCircuit(entry.row, entry.city, toXZ);
+  const file = new URL('../public/journey/district-sites/' + siteFile(entry.city.id), import.meta.url);
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  const parent = new AbortController();
+  const { signal } = parent;
+  const timers = new Set();
+  const original = { setTimeout, clearTimeout };
+  try {
+    globalThis.setTimeout = (callback, ms) => {
+      assert.equal(ms, 15000);
+      timers.add(callback);
+      return callback;
+    };
+    globalThis.clearTimeout = callback => timers.delete(callback);
+    for (const stage of ['headers', 'body']) {
+      let release, child, started = false;
+      const slow = new Promise(resolve => { release = resolve; });
+      const pending = requestSites(tour, toXZ, signal, (url, options) => {
+        child = options.signal;
+        assert.equal(url.href, file.href);
+        if (stage === 'headers') return slow;
+        return { ok: true, json() { started = true; return slow; } };
+      });
+      await Promise.resolve();
+      assert.equal(started, stage === 'body');
+      assert.equal(timers.size, 1);
+      [...timers][0]();
+      await assert.rejects(pending, /timeout/);
+      assert.ok(child.aborted && !signal.aborted);
+      release(stage === 'headers' ? { ok: true, json: () => data } : data);
+      const retry = await requestSites(tour, toXZ, signal, () => ({ ok: true, json: () => data }));
+      assert.deepEqual(retry, data.circuits);
+      assert.equal(timers.size, 0);
+      assert.equal(getEventListeners(signal, 'abort').length, 0);
+    }
+    const pending = requestSites(tour, toXZ, signal, () => new Promise(() => {}));
+    parent.abort();
+    await assert.rejects(pending, { name: 'AbortError' });
+    await assert.rejects(requestSites(tour, toXZ, signal, assert.fail), { name: 'AbortError' });
+    assert.equal(timers.size, 0);
+  } finally {
+    Object.assign(globalThis, original);
+  }
+}
 console.log('[PASS] district circuits, navigation, completion, save restore and interrupted loading', index.length);
