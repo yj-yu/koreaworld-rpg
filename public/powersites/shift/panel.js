@@ -1,5 +1,17 @@
 import { begin, advance, review, preview, exercise, record, restore, HOURS } from './model.js';
 
+const MAX_SAVED_SHIFTS = 4;
+
+function saveShift(book, id, value) {
+  book.delete(id);
+  book.set(id, value);
+  while (book.size > MAX_SAVED_SHIFTS) {
+    const oldest = book.keys().next().value;
+    if (oldest === id) break;
+    book.delete(oldest);
+  }
+}
+
 const jobs = { inspect: '상태 점검', service: '정비 맡기기', check: '복귀 확인', done: '정비 완료', wait: '다음 시간까지 보류' };
 const modes = { follow: '수요 맞춤', reserve: '한 기 예비', economy: '추가 기동 최소화' };
 
@@ -25,7 +37,7 @@ export function showShift(site, doc, q, book, trigger, release) {
   };
   let state;
   const close = () => {
-    if (state?.log.length) book.set(site.id, { ...record(state), weather });
+    if (state?.log.length) saveShift(book, site.id, { ...record(state), weather });
     if (dialog.open) dialog.close();
     dialog.remove();
     dialog.replaceChildren();
