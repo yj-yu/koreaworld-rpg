@@ -15,6 +15,7 @@
 //   공원 면(+3 m) 안이면 화장실,정자로 보고 뺌. 부품마다 바닥 점이 건물 안이거나 길 0.3 m 안이면 그 부품 없음
 // 메시: 단위 상자 block-yards(Lambert + instanceColor, DC +1), 나무 = streamer.addTrees(가로수 풀,재질), 밤 가로등 머리 block-yard-lamp-heads + 빛 웅덩이 block-yard-light-pools(밤에만)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
+import { cullBoxes } from '../props-ext/view-cull.js';
 import { BEACH_SAND } from './beach-keep.js';
 import { make as makeGrounds } from './apt-grounds.js';
 import { boxesRound, waitForPlaygrounds } from '../grounds/playgrounds/real.js';
@@ -846,6 +847,7 @@ export function make(L) {
       }
       dirty = false;
     };
+    let view;
     const inner = createStreetProps({
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), compact: true, maxCount: MAX, radius: [420, 260], move: 60, target: 'coll', col: true,
       // 칸 자리를 scene.userData.aptStalls(키 = 청크 + '#yards')에, 3 km 밖 '#yards' 기록은 지움
@@ -876,7 +878,7 @@ export function make(L) {
         return out;
       },
       write: (it, i, m) => { Q.setFromAxisAngle(UP, it.yaw); if (it.p) Q.multiply(QP.setFromAxisAngle(RX, it.p)); m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s))); m.setColorAt(i, C.setRGB(...it.col)); },
-      onRebuild: placed => { plant(placed); lit = placed.filter(it => it.lh); dirty = true; },
+      onRebuild: placed => { view?.changed(); plant(placed); lit = placed.filter(it => it.lh); dirty = true; },
       onDispose: () => { for (const f of freeT) f(); freeT = []; },
     });
     inner.mesh.name = 'block-yards';
@@ -884,6 +886,8 @@ export function make(L) {
       get items() { return inner.items; }, get busy() { return inner.busy; }, mesh: inner.mesh, heads, get pools() { return pools; }, get trees() { return freeT.length; },
       update(t, p) {
         inner.update(t, p);
+        // warm() removes its own draw hook on first use. Install ours afterwards.
+        if (!view && inner.mesh.frustumCulled) view = cullBoxes(o.scene, inner.mesh);
         if (!src) {
           src = scene.getObjectByName?.('streetlight-pools') || null;
           if (src?.material) { pools = new THREE.InstancedMesh(pg, src.material, LMAX); pools.name = 'block-yard-light-pools'; pools.count = 0; pools.visible = false; pools.renderOrder = src.renderOrder; pools.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(pools); dirty = true; }
@@ -894,7 +898,7 @@ export function make(L) {
         heads.visible = heads.count > 0 && gl > 0.01;
         if (pools) pools.visible = pools.count > 0 && gl > 0.01;
       },
-      dispose() { inner.dispose(); scene.remove(heads); hg.dispose(); hm.dispose(); if (pools) { scene.remove(pools); pools.dispose?.(); } pg.dispose(); },
+      dispose() { view?.dispose(); inner.dispose(); scene.remove(heads); hg.dispose(); hm.dispose(); if (pools) { scene.remove(pools); pools.dispose?.(); } pg.dispose(); },
     };
   };
   // lotCircles: apt-lots 구역 원 [[x, z, r]](예전 ex 형식, 검사용; 런타임은 원 전체 대신 mk로 apt-lots 실제 소품만 뺌)

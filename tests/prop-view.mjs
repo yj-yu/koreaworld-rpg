@@ -24,10 +24,28 @@ const view = cam => frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.proj
   for (let i = 0; i < N; i++) { const a = range(0, 6.283), r = range(2, 55); mesh.setMatrixAt(i, m4.makeTranslation(Math.cos(a) * r, range(0, 6), Math.sin(a) * r)); mesh.setColorAt(i, new THREE.Color(i / 256, 0, 0)); mesh.setMorphAt(i, { morphTargetInfluences: [i / 256] }); }
   const levels = attachLevels({ THREE, scene, mesh, far: () => { const f = box(1); f.morphAttributes.position = [f.attributes.position.clone()]; return f; } });
   await wait(20);
+  // Consume only the ranges a renderer would see. Occasionally skip a
+  // draw so a later swap must preserve the pending upload as well.
+  const sent = new Map();
+  let draws = 0, partial = 0;
   const read = (cam, during) => {
+    draws++;
     const ids = [];
     for (const m of scene.children) if (/-(std|far)$/.test(m.name) && m.count) {
-      const all = m.count; m.onBeforeRender(gl, scene, cam);
+      const all = m.count;
+      if (draws % 3) for (const a of [m.instanceMatrix, m.instanceColor]) {
+        if (!sent.has(a)) sent.set(a, new Float32Array(a.array.length).fill(NaN));
+        const data = sent.get(a), end = all * a.itemSize;
+        assert.ok(a.updateRanges.length <= 1);
+        for (const r of a.updateRanges) {
+          assert.ok(r.count > 0 && r.start + r.count <= end);
+          if (r.count < end) partial++;
+          data.set(a.array.subarray(r.start, r.start + r.count), r.start);
+        }
+        assert.deepEqual(data.subarray(0, end), a.array.subarray(0, end), 'all live rows, including shadows');
+        a.clearUpdateRanges();
+      }
+      m.onBeforeRender(gl, scene, cam);
       for (let i = 0; i < m.count; i++) { const id = Math.round(m.instanceColor.array[i * 3] * 256); ids.push(id); m.getMatrixAt(i, m4); mesh.getMatrixAt(id, pv); assert.deepEqual(m4.elements, pv.elements, 'place and colour belong together'); const w = { morphTargetInfluences: [0] }; m.getMorphAt(i, w); assert.ok(Math.abs(w.morphTargetInfluences[0] - id / 256) < 1e-6, 'and the morph'); }
       m.onAfterRender(); assert.equal(m.count, all, 'the table is whole again after the picture');
     }
@@ -37,6 +55,7 @@ const view = cam => frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.proj
   const check = what => { const has = read(camera); view(camera); for (let i = 0; i < N; i++) { mesh.getMatrixAt(i, m4); sphere.copy(mesh.geometry.boundingSphere).applyMatrix4(m4); if (!has.has(i)) assert.ok(!frustum.intersectsSphere(sphere), `${what}: ${i} is missing`); } least = Math.min(least, has.size); };
   for (let i = 0; i < 180; i++) { camera.rotation.set(range(-.3, .3), i * .035, 0); frame(camera); check('turn'); }
   for (let i = 0; i < 60; i++) { camera.rotation.set(range(-1, 1), range(0, 6.283), 0); camera.position.set(range(-20, 20), 2, range(-20, 20)); frame(camera); check('jump'); }
+  assert.ok(partial > 0, 'a turn can upload just the swapped rows');
   assert.ok(least < N * .45, `little is left out: ${least}`);
   camera.rotation.y += 1; camera.updateMatrixWorld(); assert.equal(read(camera).size, N, 'turned after the test: all');
   frame(camera); const other = new THREE.PerspectiveCamera(90, 1, .1, 100); other.updateMatrixWorld(); assert.equal(read(other).size, N, 'a reflection sees all');

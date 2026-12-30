@@ -33,17 +33,12 @@ for (const [name, hour, secs, least, late] of [['순천', 8, 2700, 3, LATE], ['�
   console.log(`[info] ${name} from ${hour}:00, ${secs / 60} min: ${R.order} timetable trains, ${R.arr.length} arrivals ${R.arr.map(a => `${a.type}${a.no} ${a.due} ${a.err.toFixed(1)}`).join(', ')}; board ${JSON.stringify(textRows(R.rows))}`);
   assert.ok(R.arr.length >= least, `${name}: ${R.arr.length} arrivals`); assert.ok(worst < late, `${name}: ${worst.toFixed(1)} min off the timetable`);
   assert.equal(R.other, 0, `${name}: no invented passenger train`); assert.equal(R.wrong, 0, `${name}: stops only where the timetable says`);
-  // The board prints the scheduled time but orders by departure after delay.
-  // A tie keeps the earlier schedule first, then the lower train index.
-  assert.equal(R.rows.length, 4, `${name}: four upcoming departures`);
-  for (const [i, r] of R.rows.entries()) {
-    const previous = R.rows[i - 1], due = r.dep + r.late;
-    assert.ok(due >= R.min, `${name}: train ${r.no} has already left`);
-    if (previous) {
-      const prior = previous.dep + previous.late;
-      assert.ok(due > prior || (due === prior && (r.dep > previous.dep ||
-        (r.dep === previous.dep && r.train > previous.train))), `${name}: departure order ${previous.no}, ${r.no}`);
-    }
+  assert.equal(R.rows.length, 4);
+  for (const [i, row] of R.rows.entries()) {
+    const departure = row.dep + row.late, prev = R.rows[i - 1];
+    assert.ok(departure >= R.min, name + ': train already left');
+    // Delays can reverse scheduled times. Ties use the timetable, then the train index.
+    if (prev) assert.ok((departure - (prev.dep + prev.late) || row.dep - prev.dep || row.train - prev.train) >= 0, name + ': next departures in order');
   }
   if (name === '순천') {
     assert.ok(R.gap <= BESIDE, `trains stop on the track beside a platform, not one over: ${R.gap.toFixed(1)} m`);

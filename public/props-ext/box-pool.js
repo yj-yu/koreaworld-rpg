@@ -9,7 +9,7 @@
 const MAX = 32000;
 import { wearProp } from '../app-ext/prop-wear.js';
 import { boxSurface } from './box-surface.js';
-import { cullToView, thinShadow } from './view-cull.js';
+import { cullBoxes, thinShadow } from './view-cull.js';
 export function boxPool(THREE, scene) {
   let P = scene.userData.boxPool;
   if (P) { P.refs++; return P; }
@@ -19,11 +19,7 @@ export function boxPool(THREE, scene) {
   // Writes can be coalesced before a draw. Keep the previous dirty span
   // until Three has actually uploaded it, including the first allocation.
   for (const a of [mesh.instanceMatrix, mesh.instanceColor]) { a.onUpload(() => a.clearUpdateRanges()); a.keepsArray = true; }
-  // half the size of a turned box along the axes of the world: half of the sum of its edges there
-  const cull = cullToView(scene, mesh, { count: () => mesh.count, boxOf(i, b) {
-    const A = mesh.instanceMatrix.array, o = i * 16;
-    for (let q = 0; q < 3; q++) { const h = (Math.abs(A[o + q]) + Math.abs(A[o + 4 + q]) + Math.abs(A[o + 8 + q])) / 2; b[q] = A[o + 12 + q] - h; b[q + 3] = A[o + 12 + q] + h; }
-  } });
+  const cull = cullBoxes(scene, mesh);
   const shade = thinShadow(scene, mesh);
   const parts = new Map();
   // Clients reuse scratch arrays, so compare the last packed values, not

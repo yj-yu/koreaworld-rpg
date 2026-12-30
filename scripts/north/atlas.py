@@ -158,6 +158,8 @@ def main():
                  ['과일군 송곡리 과수원', 'Songgok-ri Orchard, Kwail County', 38.417192776, 124.969816504, 'l'],
                  ['청진 사봉 전차정류장', 'Sabong tram stop, Chongjin', 41.759145156, 129.73899719, 'l'],
                  ['만포 문악동 농로', 'Munak Farm Lane, Manpo', 41.210740278, 126.312240961, 'l'],
+                 ['통천 종합상점', 'Tongchon Department Store', 38.954053712, 127.890905768, 'l'],
+                 ['락산 바닷마을', 'Raksan coastal village', 42.124281253, 130.187579296, 'l'],
                  ['라진 어촌길', 'Rajin Fishing Village Lane', 42.200861441, 130.31426363, 'l'],
                  ['단천청년역', 'Tanchon Chongnyon Station', 40.454247821, 128.90547035, 'l'],
                  ['무산군 종합봉사소 (위치 추정)', 'Musan County Service Centre (approximate location)', 42.229087772, 129.214930212, 'l'],

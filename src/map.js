@@ -487,6 +487,7 @@ export function makeMap(manifest, streamer = null, cfg) {
       scBtns.find(b => b.dataset.sc === scope)?.focus?.({ preventScroll: true });
     },
     drawBig(st = curSt, force = false) { large?.draw(st, force); },
+    get bigPainted() { return !!(api.bigOpen && large?.painted); },
     dispose() {
       if (api.bigOpen) api.toggleBig();
       large?.dispose();

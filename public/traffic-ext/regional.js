@@ -2184,7 +2184,9 @@ export function extraShare() {
 
 export function devTraffic(toast) {
   let last = 0, ema = 0, k = 1, slow = 0, fast = 0, told = 1, tT = -1e9;
-  const f = (now, low) => {
+  // cap: the frame cap in use (0: none). A desktop held at 30 frames a second by its owner's choice is not a slow one: its limits
+  //   are the 60 Hz ones stretched to that rhythm. Before, the 33 ms frames of the cap read as slow and half the cars left.
+  const f = (now, low, cap = 0) => {
     const d = last ? now - last : 0; last = now;
     const F = globalThis.__koopDevTraffic;
     if (F > 0 && F < 1) return (k = F); // 시험용 고정 몫
@@ -2192,7 +2194,7 @@ export function devTraffic(toast) {
     if (!(d > 0) || d > 250) return k; // 숨긴 탭, 순간이동 끊김은 빼고 잰다
     ema = ema ? ema + (d - ema) * .03 : d;
     // 60 Hz 화면은 한 프레임이 약 16.7 ms다. 50 fps에서는 현재 교통량을 유지한다.
-    const hi = low ? 36 : 23, lo = low ? 27 : 18;
+    const held = !low && cap > 0 && cap < 60 ? 60 / cap : 1, hi = low ? 36 : 23 * held, lo = low ? 27 : 18 * held;
     slow = ema > hi ? slow + d : 0; fast = ema < lo ? fast + d : 0;
     if (slow > 4000 && k > .5) { k = Math.round(k * 10 - 1) / 10; slow = 0; }
     else if (fast > 15000 && k < 1) { k = Math.round(k * 10 + 1) / 10; fast = 0; }

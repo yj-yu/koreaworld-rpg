@@ -80,11 +80,29 @@ function release(held) {
   held.clear();
 }
 
-// Every frame rewrites the entire live prefix, even after a skipped draw.
+// Send the whole live prefix on a change, even after a skipped draw.
 function upload(attr, count) {
   attr.clearUpdateRanges();
   attr.addUpdateRange(0, count * attr.itemSize);
   attr.needsUpdate = true;
+}
+
+// Parked vehicles keep their pose and even moving vehicles usually keep
+// their paint. Compare at buffer precision before touching the live row.
+function write(attr, row, values) {
+  const start = row * attr.itemSize;
+  for (let i = 0; i < attr.itemSize; i++) {
+    if (attr.array[start + i] === Math.fround(values[i])) continue;
+    attr.array.set(values, start);
+    attr.workChanged = true;
+    break;
+  }
+}
+function publish(attr, count) {
+  if (!attr.workChanged && attr.workCount === count) return;
+  upload(attr, count);
+  attr.workChanged = false;
+  attr.workCount = count;
 }
 
 // kinds: 팩 안 이름들(번호 = 종류), fine: 디테일한 버전의 거리(m), dist: 일반 버전의 거리(m), cap: 종류마다 두 버전 각각의 최대 대수, farCap: 멀리 있는 버전의 최대 대수
@@ -116,14 +134,22 @@ export function workDetail({ THREE, scene, assetUrl, kinds, dist, fine = dist * 
         if (!m) continue;
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.norm, 3, true)); g.setAttribute('color', new THREE.BufferAttribute(m.col, 3)); g.setIndex(new THREE.BufferAttribute(m.idx, 1));
-        const im = new THREE.InstancedMesh(g, mat, max); im.name = 'work-' + name + tag; im.count = 0; im.visible = false; im.frustumCulled = false; im.castShadow = tag !== '-far'; im.receiveShadow = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        const im = new THREE.InstancedMesh(g, mat, max); im.name = 'work-' + name + tag; im.count = 0; im.visible = false; im.frustumCulled = false; im.castShadow = tag !== '-far'; im.receiveShadow = true;
+        // StreamDrawUsage keeps the WebGL hint without forcing a WebGPU
+        // update on every frame. publish() tracks the actual changes.
+        im.instanceMatrix.setUsage(35040);
         im.instanceColor = iba(THREE, new Float32Array(max * 3).fill(1), 3); scene.add(im); to[k] = im;
       }
     }).catch(e => { asked = false; retry = performance.now() + 15000; console.warn('[work-models]', e); });
   }; };
   const askNear = source('models/work-vehicles.fmb', meshes, cap, ''), askMid = source('models/work-vehicles-mid.fmb', mid, cap, '-mid'), askFar = source('models/work-vehicles-far.fmb', far, farCap, '-far');
   let rich = true;
-  const add = (m, M, c) => { if (!m || m.count >= m.instanceMatrix.count) return false; m.setMatrixAt(m.count, M); m.instanceColor.setXYZ(m.count++, c[0], c[1], c[2]); return true; };
+  const add = (m, M, c) => {
+    if (!m || m.count >= m.instanceMatrix.count) return false;
+    write(m.instanceMatrix, m.count, M.elements);
+    write(m.instanceColor, m.count++, c);
+    return true;
+  };
   return {
     meshes, mid, far,
     begin() { near = 0; rich = quality() !== 'low'; for (const m of all()) m.count = 0; },
@@ -138,8 +164,8 @@ export function workDetail({ THREE, scene, assetUrl, kinds, dist, fine = dist * 
         m.visible = m.count > 0;
         if (!m.visible) continue;
         drawn += m.count;
-        upload(m.instanceMatrix, m.count);
-        upload(m.instanceColor, m.count);
+        publish(m.instanceMatrix, m.count);
+        publish(m.instanceColor, m.count);
       }
       if (!fallback) return;
       // Scene movers read every transform, including the slots whose

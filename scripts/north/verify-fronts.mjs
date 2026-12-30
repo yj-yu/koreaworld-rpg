@@ -21,6 +21,8 @@ const myongsasimniBlock=new URL('../../public/app-ext/north-myongsasimni-block.j
 const songgokBlock=new URL('../../public/app-ext/north-songgok-block.js',import.meta.url).href;
 const sabongBlock=new URL('../../public/app-ext/north-sabong-block.js',import.meta.url).href;
 const munakBlock=new URL('../../public/app-ext/north-munak-block.js',import.meta.url).href;
+const tongchonBlock=new URL('../../public/app-ext/north-tongchon-block.js',import.meta.url).href;
+const raksanBlock=new URL('../../public/app-ext/north-raksan-block.js',import.meta.url).href;
 const seafront=new Set(['497,-937','497,-936','498,-936']);
 export function facade(atlas,tx,tz) {
   if((tx===236 || tx===237) && tz===-940)return samjiyon;
@@ -34,6 +36,8 @@ export function facade(atlas,tx,tz) {
   if(tx===-355&&tz===-189)return songgokBlock;
   if(tx===487&&tz===-931)return sabongBlock;
   if(tx===-118&&tz===-809)return munakBlock;
+  if(tx===161&&tz===-308)return tongchonBlock;
+  if(tx===566&&tz===-1012)return raksanBlock;
   if(atlas.fronts.some(([x,z])=>x===tx && z===tz))return shops;
   if(tx===-225 && tz===-106)return haeju;
   if(tx===-201 && tz===-316)return jangchon;
@@ -199,6 +203,39 @@ export async function verifyCounters(w,atlas,manifest) {
     };
     await verifyHotel(w,atlas,render,-225,-106,haeju,-112141,-52683.4,18,175);
     await verifyPohang(w,render);
+    {
+      const tx=566,tz=-1012;
+      assert.equal(w.north.walls(tx,tz),raksanBlock);
+      assert.equal(facade(atlas,tx,tz),raksanBlock);
+      const raw=(await w.buildChunk(tx,tz)).raw;
+      const {buildings,roads}=decodeChunk(raw);
+      const house=buildings.find(b=>b.k===2&&b.flags===84&&b.hEst&&
+        b.pts[0]===283209.5&&b.pts[1]===-505715);
+      assert.ok(house);
+      function point(u,v){
+        return roads.some(({pts})=>{
+          for(let i=0;i<pts.length;i+=2){
+            if(Math.hypot(pts[i]-283210-u,pts[i+1]+505700-v)<.05)return true;
+          }
+        });
+      }
+      assert.ok(point(-23.2,-3.3)&&point(24.3,-7.4)&&point(104,-83.7));
+      assert.ok(!point(112.5,-82.6));
+      const dem=await w.buildTerrain(tx>>1,tz>>1);
+      const one=encodeChunk(tx,tz,[house],[]);
+      const near=await render(one,dem,raksanBlock,'near');
+      const mid=await render(one,dem,raksanBlock,'mid');
+      assert.deepEqual(near.wall,mid.wall);
+      assert(!mid.det&&!mid.coll);
+      assert.equal(near.coll.length,1);
+      assert.ok(near.coll[0].win>0&&near.coll[0].proceduralFacade===0);
+      // Tiles and joinery are on the shared lane mesh. The single
+      // building must not allocate a second set in the near worker.
+      assert.ok(!near.det);
+      const pack=near.wall;
+      assert.ok(pack.pos.every(Number.isFinite)&&pack.norm.every(Number.isFinite));
+      assert.ok(pack.idx.length&&pack.idx.every(i=>i*3<pack.pos.length));
+    }
     await verifyJangchon(w,atlas,render);
     for(const [tx,tz,rows] of counters) {
       const walls=w.north.walls(tx,tz);
@@ -219,6 +256,29 @@ export async function verifyCounters(w,atlas,manifest) {
           return out;
         };
         const plain=await build(homes),shop=await build(shops),mid=await build(shops,'mid');
+        if(walls===tongchonBlock){
+          assert.deepEqual(row,[805611,-1539518,805613,-1539478,10,'shop']);
+          const east=buildings.find(q=>q.pts.length===8&&Math.abs(q.pts[0]-80580.4)<.04&&
+            Math.abs(q.pts[1]+153931.6)<.04);
+          assert.ok(east&&east.k===3&&east.hEst&&east.flags===24);
+          for(const [house,n,count] of [[b,72,38],[east,108,8]]){
+            const one=encodeChunk(tx,tz,[house],[]);
+            const near=await render(one,demBuf,walls,'near');
+            const far=await render(one,demBuf,walls,'mid');
+            assert.deepEqual(near.wall,far.wall);
+            assert.ok(!far.det&&!far.coll&&!near.det);
+            assert.equal(near.coll.length,1);
+            assert.equal(near.coll[0].pts.length,count);
+            assert.equal(near.coll[0].win,n);
+            assert.equal(near.wall.detail.filter(v=>v===7020).length,n*4);
+            for(const a of [near.wall.pos,near.wall.norm])assert.ok(a.every(Number.isFinite));
+            // Leave a measured building on the standard frontage path.
+            const raw=encodeChunk(tx,tz,[{...house,hEst:false}],[]);
+            const a=await render(raw,demBuf,walls,'near'),c=await render(raw,demBuf,shops,'near');
+            assert.deepEqual(a.wall,c.wall);assert.deepEqual(a.coll,c.coll);
+            assert.deepEqual(a.det,c.det);
+          }
+        }
         // The moored restaurant replaces this single estimated box.
         // Its doors, rails and treads load with the quay.
         if(walls===jangja){

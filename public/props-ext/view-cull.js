@@ -163,7 +163,7 @@ function join(scene, one) {
 export function cullToView(scene, mesh, { count, boxOf, plain, makeIndex, recheck = LOOK }) {
   const g = mesh.geometry, P = new Float64Array(16), seen = new Float64Array(25), now = new Float64Array(25);
   // where the renderer finds the numbers of an instance
-  const slots = plain ? [[g, 'index']] : mesh.isInstancedMesh ? [[mesh, 'instanceMatrix'], [mesh, 'instanceColor']] : Object.keys(g.attributes).filter(k => g.attributes[k].isInstancedBufferAttribute).map(k => [g.attributes, k]);
+  const slots = plain ? [[g, 'index']] : mesh.isInstancedMesh ? [[mesh, 'instanceMatrix'], [mesh, 'instanceColor']].filter(([o, key]) => o[key]) : Object.keys(g.attributes).filter(k => g.attributes[k].isInstancedBufferAttribute).map(k => [g.attributes, k]);
   if (g.isInstancedBufferGeometry) g._maxInstanceCount = Infinity; // three would take the length of the first buffer it meets, which may be the copy
   let cells = null, on, had, packs = null, room = 0, packed = NONE, ready = false, age = 0, kept = null;
   const sign = (camera, to) => { to.set(camera.matrixWorldInverse.elements); const e = camera.projectionMatrix.elements; to[16] = e[0]; to[17] = e[5]; to[18] = e[8]; to[19] = e[9]; to[20] = e[15]; to.set(mesh.matrixWorld.elements.slice(12, 15), 21); return to; };
@@ -244,4 +244,13 @@ export function cullToView(scene, mesh, { count, boxOf, plain, makeIndex, rechec
   };
   const leave = join(scene, look);
   return { changed() { cells = null; ready = false; }, dispose: leave, get cells() { return cells; }, get packed() { return ready ? packed : 0; } };
+}
+
+// Unit boxes with a separate instance colour and any rotation or scale.
+export function cullBoxes(scene, mesh) {
+  // half the size of a turned box along the axes of the world: half of the sum of its edges there
+  return cullToView(scene, mesh, { count: () => mesh.count, boxOf(i, b) {
+    const A = mesh.instanceMatrix.array, o = i * 16;
+    for (let q = 0; q < 3; q++) { const h = (Math.abs(A[o + q]) + Math.abs(A[o + 4 + q]) + Math.abs(A[o + 8 + q])) / 2; b[q] = A[o + 12 + q] - h; b[q + 3] = A[o + 12 + q] + h; }
+  } });
 }

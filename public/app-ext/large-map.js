@@ -403,6 +403,9 @@ export default function largeMap(lib, world) {
     draw, show,
     atlas(x,z) { return ensureBigBase(scopeAt(x,z)); },
     get regional() { return regional?.active; },
+    // The canvas holds a whole base, which is opaque (filled before anything else is drawn on it), and no resize has cleared it since.
+    // While it also covers the window the 3D picture behind it cannot be seen (src/main.js, public/lib/panel-cover.js).
+    get painted() { return !!displayed && big.width === displayed.w && big.height === displayed.h; },
     zoomRegion(step) { regional?.zoom(step); },
     centerRegion(x,z) { if (regional?.active) regional.center(x,z); },
     mapPoint(x,z) {

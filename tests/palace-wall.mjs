@@ -63,6 +63,45 @@ for (const [x, z] of [[4, -80], [4, -80], [8, -60], [-20, -150]]) {
   assert.equal(n + wall.plain.count, list.length, 'every piece once');
   assert.ok(n >= near && list.length - n >= far && n <= 9, `${n} surveyed pieces`);
 }
+// A turn can leave every surveyed piece behind the camera. Check the
+// view again after a walk along the wall replaces the nearby pieces.
+{
+  const mesh = wall.fine[0][0], camera = new T.PerspectiveCamera(60, 2, .1, 1000);
+  globalThis.__game.camera = camera;
+  parent.position.set(ox, 0, oz);
+  parent.updateMatrixWorld(true);
+  const draw = (c, gl = true) => {
+    mesh.onBeforeRender({ isWebGLRenderer: gl }, parent, c);
+    const count = mesh.count;
+    mesh.onAfterRender();
+    return count;
+  };
+  for (const z of [-80, -50]) {
+    wall.update({ x: ox + 4, z: oz + z });
+    const all = mesh.count;
+    assert.ok(all > 1);
+    camera.position.set(ox + 30, 42, oz + z);
+    camera.lookAt(ox + 60, 42, oz + z);
+    camera.updateMatrixWorld();
+    assert.equal(draw(camera), 0);
+    assert.equal(mesh.count, all, 'restore the shadow list');
+    assert.equal(draw(camera.clone()), all);
+    assert.equal(draw(camera, false), all);
+    camera.lookAt(ox, 42, oz + z);
+    camera.updateMatrixWorld();
+    assert.equal(draw(camera), all);
+    camera.fov = 22; camera.updateProjectionMatrix();
+    let partial = false;
+    for (let dz = -24; dz <= 24; dz++) {
+      camera.lookAt(ox, 42, oz + z + dz); camera.updateMatrixWorld();
+      const n = draw(camera);
+      if (n > 0 && n < all) partial = true;
+      assert.equal(mesh.count, all);
+    }
+    assert.ok(partial, 'a turn can leave a visible prefix');
+    camera.fov = 60; camera.updateProjectionMatrix();
+  }
+}
 assert.equal(fetched, 1);
 wall.solid(true); wall.solid(true); assert.equal(extra.length, list.length); wall.solid(false); assert.equal(extra.length, 0);
 

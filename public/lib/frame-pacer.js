@@ -12,6 +12,21 @@ export function frameLimit() {
   };
 }
 
+// A window that is still on screen while another one has the keyboard: someone is working next to the game.
+// Nobody steers, so half the pictures do. After `after` ms without focus the cap is `fps` (or the chosen cap,
+// if that is lower), and the chosen cap is back with the frame after focus returns. `off` keeps the chosen
+// cap always: automated browsers (tests, benchmarks, the PC link that draws in another window) and ?away=0.
+export function awayCap({ after = 5000, fps = 30, off = false } = {}) {
+  let left = -1;
+  const away = now => !off && left >= 0 && now - left >= after;
+  return {
+    blur(now) { if (left < 0) left = now; },
+    focus() { left = -1; },
+    away,
+    cap: (now, chosen) => away(now) ? (chosen ? Math.min(chosen, fps) : fps) : chosen,
+  };
+}
+
 // Even frame pacing.
 // Origin: the idea (learn the display refresh, draw on every Nth vsync so frames
 // come at an even rhythm, step the rhythm with growing patience) comes from the

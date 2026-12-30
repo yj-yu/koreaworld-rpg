@@ -21,6 +21,7 @@ import { DEPOT_FINISH, depots } from './depot-sheds.js';
 import { createRailBores } from '../structs/rail-bores/layer.js';
 import { createRailBanks, mastFoot } from '../structs/rail-bank/layer.js';
 import { createParkedTrains } from './parked-trains.js';
+import { cullToView } from './view-cull.js';
 import { axisOrder, cullAlong } from './axis-cull.js';
 import { mergeSpans, pack, railRuns } from './rail-runs.js';
 import { levelRun, stationLevels } from './station-level.js';
@@ -406,7 +407,8 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
   mat.customProgramCacheKey = () => 'railways-v17';
   const mgeo = mastGeo(THREE), mmat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .15, roughness: .65, side: THREE.DoubleSide });
   const lmat = new THREE.LineBasicMaterial({ color: 0x2c2f33 });
-  const sgeo = sleeperGeo(THREE), smat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...C_SL), roughness: .95, metalness: 0 });
+  let sleeperView;
+  const smat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...C_SL), roughness: .95, metalness: 0 });
   // 첫 생성 때 렌더 중 셰이더 컴파일 끊김이 없게 세 재질을 미리 병렬 컴파일 (작은 임시 메시, 장면에는 넣지 않음)
   { const wh = window.__game?.zeroHitch?.warmHidden, tg = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, -9999, 0, .1, -9999, 0, 0, -9999, .1], 3)); tg.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
     if (wh) { const o = new THREE.Group(); o.add(Object.assign(new THREE.Mesh(tg, mat), { receiveShadow: true }), thinLine(new THREE.LineSegments(tg, lmat), .02), new THREE.InstancedMesh(tg, mmat, 1)); wh(o); } }
@@ -477,6 +479,8 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
   const gnd = (x, z, y) => { const h = heightAt(x, z); return Number.isFinite(h) ? h : y; };
   const clear = () => {
     for (const o of [mesh, wires]) { o?.removeFromParent(); o?.geometry.dispose(); }
+    sleeperView?.dispose(); sleeperView = null;
+    sleepers?.geometry.dispose();
     masts?.removeFromParent(); masts?.dispose(); sleepers?.removeFromParent(); sleepers?.dispose(); mesh = masts = wires = sleepers = null;
   };
   // 한 번에 다 만들면 프레임이 끊기므로 생성기로 만들고 update가 프레임마다 3 ms씩 돌린다. 다 만들면 옛 메시와 바꾼다
@@ -1197,10 +1201,21 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
     }
     if (SL.length) {
       const n = Math.min(SLEEPER_MAX, SL.length / 4);
-      sleepers = new THREE.InstancedMesh(sgeo, smat, n); sleepers.name = 'railway-sleepers'; sleepers.frustumCulled = false; sleepers.receiveShadow = true;
+      sleepers = new THREE.InstancedMesh(sleeperGeo(THREE), smat, n); sleepers.name = 'railway-sleepers'; sleepers.frustumCulled = false; sleepers.receiveShadow = true;
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
       for (let i = 0; i < n; i++) sleepers.setMatrixAt(i, m4.compose(v.set(SL[4 * i], SL[4 * i + 1], SL[4 * i + 2]), q.setFromAxisAngle(up, SL[4 * i + 3]), one));
       scene.add(sleepers);
+      // Only yaw varies. A 1.32 m radius covers every horizontal corner
+      // of the 2.6 by .26 m sleeper, even at the edges of the atlas.
+      const rows = sleepers.instanceMatrix.array;
+      sleeperView = cullToView(scene, sleepers, {
+        count: () => n,
+        boxOf(i, b) {
+          const j = i * 16, x = rows[j + 12], y = rows[j + 13], z = rows[j + 14];
+          b[0] = x - 1.32; b[1] = y - .09; b[2] = z - 1.32;
+          b[3] = x + 1.32; b[4] = y + .09; b[5] = z + 1.32;
+        },
+      });
     }
   }
   return api = {
@@ -1316,6 +1331,6 @@ if(vHp.x<-560.&&vHp.x>-700.&&vHp.z>1070.&&vHp.z<1572.&&vHp.y<38.75)deckLight(vHp
         if (bores.moved() || probes.some(([x, z, y]) => Math.abs(gnd(x, z, y) - y) > .5 && Math.abs(gnd(x, z, y) - y) < 200)) { gen = buildGen(px, pz); kick(); }
       }
     },
-    dispose() { dead = true; clearInterval(timer); gen = null; lp = null; dropTurn(raf); clear(); bores.close(); banks.close(); parked.dispose(); signs.dispose(); TR?.dispose(); TR = null; mgeo.dispose(); mmat.dispose(); sgeo.dispose(); smat.dispose(); mat.dispose(); lmat.dispose(); D = null; },
+    dispose() { dead = true; clearInterval(timer); gen = null; lp = null; dropTurn(raf); clear(); bores.close(); banks.close(); parked.dispose(); signs.dispose(); TR?.dispose(); TR = null; mgeo.dispose(); mmat.dispose(); smat.dispose(); mat.dispose(); lmat.dispose(); D = null; },
   };
 }

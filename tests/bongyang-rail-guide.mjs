@@ -58,8 +58,20 @@ test('봉양역 경유지 요약은 중복 정차를 합치고 운행하지 않�
   assert.equal(Object.isFrozen(guide), true);
 });
 
+test('봉양역 안내에서 출발편을 다시 읽지 않고 경유지를 집계한다', () => {
+  const trips = page.trips.slice();
+  let reads = 0;
+  Object.defineProperty(trips, 0, { get() { reads++; return page.trips[0]; } });
+  const guide = bongyangGuide({ ...page, trips }, 1, 3);
+  assert.equal(reads, 1);
+  assert.deepEqual(guide.departures, bongyangDepartures(page, 1));
+  assert.deepEqual(guide.waypoints, bongyangWaypoints(page, 1, 3));
+});
+
 test('잘못된 봉양역 보드와 입력 제한을 거부한다', () => {
   assert.throws(() => bongyangDepartures({ ...page, from: ['제천', 0, 0] }, 1), /봉양역/);
   assert.throws(() => bongyangDepartures(page, 7), /요일/);
+  assert.throws(() => bongyangGuide(page, 7, 0), /요일/);
+  assert.throws(() => bongyangGuide(page, 1, 0), /경유지 제한/);
   assert.throws(() => bongyangWaypoints(page, 1, 0), /경유지 제한/);
 });

@@ -207,13 +207,24 @@ for (const change of ['short', 'swap', 'hidden', 'arrives', 'pause', 'rebuild', 
   assert.equal(h.instanceMatrix.array[5],0);
   assert.ok(coll.hydrantsDown.has('0,10'));
   assert.ok(scene.getObjectByName('road-impact-debris').position.z > 2.4);
-  assert.equal(scene.getObjectByName('road-impact-spray').count,64);
-  tick(380);
-  assert.equal(scene.getObjectByName('road-impact-spray').count,0);
+  const spray = scene.getObjectByName('road-impact-spray');
+  assert.equal(spray.count,64);
+  assert.ok(spray.visible);
+  const tint = spray.instanceColor.version;
+  assert.deepEqual(spray.instanceColor.updateRanges, [{ start: 0, count: 64 * 3 }]);
+  tick(4);
+  assert.equal(spray.instanceColor.version, tint, 'water moves without repainting the same rows');
+  assert.deepEqual(spray.instanceMatrix.updateRanges, [{ start: 0, count: 64 * 16 }]);
+  tick(376);
+  assert.equal(spray.count,0);
+  assert.ok(!spray.visible);
   car.pos.z = 420; tick();
   assert.equal(coll.hydrantsDown.size,0);
   assert.equal(h.instanceMatrix.array[5],1);
+  let released = 0;
+  spray.addEventListener('dispose', () => released++);
   road.dispose();
+  assert.equal(released, 1);
   assert.ok(!scene.getObjectByName('road-impact-spray'));
 }
 {

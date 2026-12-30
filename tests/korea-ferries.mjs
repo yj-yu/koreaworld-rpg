@@ -129,6 +129,14 @@ for (let t = 0; t < Pc; t += 2) {
   if (fs0.at === 'b') { sawB = true; if (fs0.u - F.DWELL - T0.T > 20 && fs0.u - F.DWELL - T0.T < 80) drivingOff = Math.max(drivingOff, st.cars - st.queued[0] - st.aboard[0]); }
   if (t === 20) { assert.equal(CARS.drawn, 0, 'no stand-in car before the street models are in'); scene.add(street); }
   else if (t > 20) assert.equal(CARS.drawn, st.cars, 'every car is drawn');
+  // A crossing grows and shrinks the active prefix of each model. Skip
+  // consuming the ranges for several ticks to exercise a missed render.
+  for (const m of CARS.meshes) if (m.count) {
+    for (const a of [m.instanceMatrix, m.instanceColor, m.geometry.attributes.aSig]) {
+      assert.deepEqual(a.updateRanges, [{ start: 0, count: m.count * a.itemSize }]);
+      if (t % 8 === 0) a.clearUpdateRanges();
+    }
+  }
   for (const m of CARS.meshes) for (let j = 0; j < m.count; j++) { m.getMatrixAt(j, M); pos.setFromMatrixPosition(M); const y = pos.y; if (!(Math.abs(y - 2) < 1e-6 || Math.abs(y - F.DECK_Y) < 0.1)) { deckOK = false; } if (!Number.isFinite(y)) groundOK = false; }
   assert.equal(FM.count, 1, 'one ferry near Mokpo (the other routes are far)');
 }

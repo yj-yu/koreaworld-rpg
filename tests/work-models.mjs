@@ -41,6 +41,29 @@ assert.equal(put(0, 20), false); await wait(); assert.equal(put(0, 20), false); 
 ok = true; d = mk(); d.begin(); put(0, 20); await loaded(2, d.meshes, d.mid, d.far); d.begin();
 assert.deepEqual([20, 30, 35, 70, 80, 150, 160, 170].map(m => put(0, m)), [true, true, true, true, true, true, true, false], 'two detailed, two normal, three far, then the caller keeps its own shape'); assert.equal(put(1, 120), true); d.end();
 assert.deepEqual([d.meshes[0].count, d.mid[0].count, d.far[0].count, d.far[1].count], [2, 2, 3, 1]); assert.ok(d.meshes[0].visible && !d.meshes[1].visible && d.far[1].visible);
+// A parked vehicle can keep both buffers. A moving one can keep the
+// paint. Changes stay pending across frames where the renderer skips it.
+{
+  const { instanceMatrix: pose, instanceColor: paint } = d.far[0];
+  assert.equal(pose.usage, THREE.StreamDrawUsage);
+  const draw = (x, red) => {
+    d.begin();
+    d.put(0, new THREE.Matrix4().makeTranslation(x, 0, 0), [red, .3, .2], 500);
+    d.end();
+    return [pose.version, paint.version];
+  };
+  const [a, b] = draw(123.4, .42);
+  pose.clearUpdateRanges(); paint.clearUpdateRanges();
+  assert.deepEqual(draw(123.4, .42), [a, b]);
+  assert.deepEqual(draw(124, .42), [a + 1, b]);
+  assert.deepEqual(draw(124, .5), [a + 1, b + 1]);
+  d.begin(); d.end();
+  assert.deepEqual(draw(124, .5), [a + 1, b + 1]);
+  assert.deepEqual(pose.updateRanges, [{ start: 0, count: 16 }]);
+  assert.deepEqual(paint.updateRanges, [{ start: 0, count: 3 }]);
+  assert.equal(pose.array[12], 124);
+  assert.equal(paint.array[0], .5);
+}
 // A fourth distant tractor exceeds the three available models. The simple
 // mesh must return with all slots, even after it missed several draws.
 {

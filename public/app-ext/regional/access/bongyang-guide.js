@@ -74,10 +74,9 @@ export function bongyangDepartures(page, day) {
 }
 
 /** 선택한 요일에 봉양역 이후로 가장 자주 등장하는 경유지를 반환한다. */
-export function bongyangWaypoints(page, day, limit = 16) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 64) throw Error('잘못된 경유지 제한');
+function waypointsFromDepartures(departures, limit) {
   const counts = new Map();
-  for (const trip of bongyangDepartures(page, day)) {
+  for (const trip of departures) {
     for (const stop of trip.via) {
       const key = stop.name + '\\u0000' + stop.x + ',' + stop.z;
       const row = counts.get(key) || { name: stop.name, x: stop.x, z: stop.z, count: 0 };
@@ -88,13 +87,20 @@ export function bongyangWaypoints(page, day, limit = 16) {
   return [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ko')).slice(0, limit);
 }
 
+/** 선택한 요일에 봉양역 이후로 가장 자주 등장하는 경유지를 반환한다. */
+export function bongyangWaypoints(page, day, limit = 16) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 64) throw Error('잘못된 경유지 제한');
+  return waypointsFromDepartures(bongyangDepartures(page, day), limit);
+}
+
 /** 시간표 보드가 필요한 UI가 한 번에 사용할 수 있는 봉양역 안내 묶음. */
 export function bongyangGuide(page, day, limit = 16) {
   const departures = bongyangDepartures(page, day);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 64) throw Error('잘못된 경유지 제한');
   return Object.freeze({
     station: BONGYANG,
     day,
     departures,
-    waypoints: bongyangWaypoints(page, day, limit),
+    waypoints: waypointsFromDepartures(departures, limit),
   });
 }

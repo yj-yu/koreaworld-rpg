@@ -168,10 +168,49 @@ async function runtime(chunksM, night) {
     });
     res.tilted = tilted;
   }
+  const m = L2.mesh, gl = { isWebGLRenderer: true }, before = scene.onBeforeRender;
+  m.onBeforeRender(gl, scene); // retire the initial warm-up hook
   uGlow.value = night; L2.update(1 / 60, pp);
   Object.assign(res, { heads: L2.night.heads.visible ? L2.night.heads.count : 0, poolsN: L2.night.pools?.visible ? L2.night.pools.count : 0 });
   assert.equal(L2.mesh.name, 'bridge-details');
+  if (m.count) {
+    const game = globalThis.__game, cam = new THREE.PerspectiveCamera(55, 1, .1, 2000);
+    globalThis.__game = { camera: cam };
+    const matrix = m.instanceMatrix, color = m.instanceColor, n = m.count;
+    let least = n;
+    try {
+      cam.position.set(st.x, H(st.x, st.z) + 4, st.z);
+      for (let i = 0; i < 16; i++) {
+        cam.rotation.y = i * Math.PI / 8;
+        cam.updateMatrixWorld();
+        scene.onBeforeRender(gl, scene, cam);
+        for (const a of Object.values(m.geometry.attributes)) if (a.isInstancedBufferAttribute) a.onUploadCallback();
+        m.onBeforeRender(gl, scene, cam);
+        least = Math.min(least, m.count);
+        assert.equal(m.instanceMatrix === matrix, m.instanceColor === color);
+        m.onAfterRender();
+        assert.equal(m.instanceMatrix, matrix);
+        assert.equal(m.instanceColor, color);
+        assert.equal(m.count, n);
+      }
+      assert.ok(least < n, 'bridge rows outside the picture');
+      const away = { ...pp, x: pp.x + 3000 };
+      for (let f = 0; f < 3000 && (!f || L2.busy); f++) {
+        L2.update(1 / 60, away);
+        await new Promise(r => setImmediate(r));
+      }
+      assert.equal(m.count, 0);
+      m.onBeforeRender(gl, scene, cam);
+      assert.equal(m.instanceMatrix, matrix, 'a rebuild discards the previous view');
+      assert.equal(m.count, 0);
+      m.onAfterRender();
+    } finally {
+      if (game === undefined) delete globalThis.__game;
+      else globalThis.__game = game;
+    }
+  }
   L2.dispose(); scene.remove(src);
+  assert.equal(scene.onBeforeRender, before);
   assert.equal(scene.children.length, 0, 'dispose');
   return res;
 }

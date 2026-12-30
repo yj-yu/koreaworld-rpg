@@ -16,6 +16,17 @@ assert.equal(run(20000, 20), .5, '50 fps holds the current share without oscilla
 assert.equal(run(17000, 1000 / 60), .6, 'a stable 60 Hz display restores one step after 15 s of headroom');
 assert.equal(run(61000, 1000 / 60), 1, '60 fps restores full traffic');
 assert.equal(run(10000, 30, true), 1, 'phones: 33 fps is fine');
+// A cap of 30 frames a second chosen on a desktop (settings, or the default on battery): 33 ms frames are the cap, not the device.
+{
+  const g = devTraffic(() => {});
+  let at = 0, share = 1;
+  const held = (ms, frame, cap = 30) => { for (const end = at + ms; at < end; at += frame) share = g(at, false, cap); return share; };
+  assert.equal(held(60000, 1000 / 30), 1, 'a desktop that holds its 30 fps cap keeps every car');
+  assert.equal(held(8000, 50), .9, 'one that cannot hold the cap still loses cars');
+  assert.equal(held(60000, 50), .5);
+  assert.equal(held(18000, 1000 / 30), .6, 'and gets them back at the capped rhythm');
+  assert.equal(held(4500, 30, 0), .5, 'without a cap 30 ms frames are slow, as before');
+}
 globalThis.__koopDevTraffic = .7; assert.equal(f(t + 16, false), .7, 'fixed share for tests');
 globalThis.__koopDevTraffic = 0; assert.equal(f(t + 32, false), 1, 'off');
 console.log('traffic device scale ok', toasts.length);
