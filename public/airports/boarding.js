@@ -389,7 +389,7 @@ export function boarding(field,stands,ready,detach,time=clock) {
       const [x,z]=point(t,stand.d,jetZ);
       car.pos.set(x,field.y,z);car.yaw=t.ry+Math.PI;
       fleet.selectVehicle('airliner',true);
-      flight={stand,time:0,toast,route:itinerary(field,t,booking.dest)};
+      flight={stand,time:0,lastTime:0,toast,route:itinerary(field,t,booking.dest)};
       st.flightPlan={from:field,to:booking.dest,phase:'fly'};
       st.camYaw=car.yaw;st.camPitch=.28;
       st.pos.copy(car.pos);
@@ -413,7 +413,15 @@ export function boarding(field,stands,ready,detach,time=clock) {
       flight=null;
       return false;
     }
-    flight.time=st.airPilot ? Math.max(flight.time,time.now()/1000-st.airPilot.run.at) : flight.time+dt;
+    if(st.airPilot) {
+      // Follow the passenger clock during pushback. After a backwards
+      // correction, count only new ticks until the schedule catches up.
+      const scheduled=time.now()/1000-st.airPilot.run.at;
+      flight.time=scheduled<flight.time
+        ? flight.time+Math.max(0,Math.min(dt,scheduled-flight.lastTime))
+        : scheduled;
+      flight.lastTime=scheduled;
+    } else flight.time+=dt;
     stand.extend(1-.74*clamp(flight.time/1.6,0,1));
     const pose=route.pose(Math.min(flight.time,route.taxi));
     car.pos.set(pose.x,pose.y,pose.z);

@@ -185,7 +185,7 @@ function checkTaxi(field,t) {
 }
 
 let ms=0;
-function checkGate(a,model,s) {
+function checkGate(a,model,s,online=false) {
   const start=schedule(a,s.t,1800000000000).start;
   const atTime=sec=>{ms=(start+sec)*1000;gate.update(p);};
   const {t}=s, gate=model.boarding;
@@ -314,12 +314,39 @@ function checkGate(a,model,s) {
   use();use();
   crew.reply({vehicleId:slot,ok:true});
   assert.ok(!gate.manual,'late confirmation cannot restore a cancelled reservation');
-  delete st.airCrew;
+  if(!online)delete st.airCrew;
   assert.ok(use());assert.equal(st.mode,'walk','pilot waits for departure');
+  if(online)crew.reply({vehicleId:slot,ok:true});
   atTime(departure);move(0,0);
   assert.equal(st.mode,'drive');assert.equal(st.car.id,'airliner');
   assert.ok(!s.cabin.visible&&!coll.extra.includes(s.hull));
   assert.ok(st.car.pos.distanceTo(vector(jetX,jetZ))<.01);
+  if(online) {
+    const route=itinerary(a,t,st.airPilot.run.dest);
+    const origin=st.airPilot.run.at;
+    const step=(clock,elapsed)=>{
+      ms=(origin+clock)*1000;
+      assert.ok(gate.pushback(st,.1));
+      const pose=route.pose(elapsed);
+      assert.ok(Math.hypot(st.car.pos.x-pose.x,st.car.pos.z-pose.z)<.001,
+        'pilot follows taxi position at '+elapsed+' seconds');
+    };
+    step(3,3);
+    step(-3597,3);
+    step(-3597,3);
+    step(-3596.9,3.1);
+    step(-3596.8,3.2);
+    step(3.2,3.2);
+    step(4,4);
+    ms-=3600000;
+    for(let i=0;i<800;i++) {
+      ms+=100;
+      if(!gate.pushback(st,.1))break;
+    }
+    assert.ok(lineup(st.car.pos.x,st.car.pos.z),'pilot reaches runway despite a sustained rollback');
+    assert.equal(gate.pushback(st,.1),false);
+    return;
+  }
   for(let i=0;i<800 && gate.pushback(st,.1);i++);
   assert.ok(lineup(st.car.pos.x,st.car.pos.z));
   atTime(period+10);
@@ -504,6 +531,7 @@ for(const a of airports) {
     model.fill(T,craft,parkedJets);
     assert.equal(model.root.getObjectByName('parked-airliners').count,model.standsAt.length);
   }
+  if(a.code==='RSU')checkGate(a,model,model.standsAt.find(s=>!s.hub),true);
   for(const s of model.standsAt)if(!s.hub)checkGate(a,model,s);
   for(const o of model.root.children) {
     o.geometry.computeBoundingSphere();
