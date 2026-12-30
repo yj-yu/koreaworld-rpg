@@ -124,7 +124,7 @@ export async function linkGuide(command, value, state, context) {
         return show(menu + retry('linkvia:' + index), list);
       }
     }
-    const { from, via, to } = changes[index];
+    const { from, via, to, boardAt = via } = changes[index];
     const { first, second, gap, estimates } = detail;
     const { arrival, middle, all } = transferPins(data, changes[index], detail, stops, leg);
     const insert = pins => insertTransfer(stops, leg, pins);
@@ -143,7 +143,7 @@ export async function linkGuide(command, value, state, context) {
     let html = menu + back + '<b>' + route({ from, to }) + '</b>' +
       '<b>게임 노선 자료입니다. 시간표와 환승 연결은 보장되지 않습니다.</b>' +
       ride(from, first) + '<b>' + name(via) + ' / ' + distance + ' ' + units(gap) + '</b>' +
-      ride(via, second);
+      ride(boardAt, second);
     if (estimates) html += '<b>정류장 순서가 추정된 노선이 포함됩니다.</b>';
     // Keep the single arrival action on short itineraries too. Preview
     // with the same duplicate and capacity rules used when saving.

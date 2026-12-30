@@ -72,32 +72,34 @@ export function coachOptions(data, graph, origin, destination) {
   const ends = new Array(places.length), onward = new Array(places.length), empty = [];
   let minEnd = Infinity;
   const chord = (p, q) => Math.hypot(p[1] - q[1], p[2] - q[2]);
-  function distance(p, pin) {
-    const dx = p[1] - pin[3], dz = p[2] - pin[4];
-    if (Math.abs(dx) > RADIUS || Math.abs(dz) > RADIUS) return Infinity;
+  function distance(dx, dz) {
+    if (dx * dx + dz * dz > RADIUS * RADIUS) return Infinity;
     return Math.hypot(dx, dz);
   }
   // Bound endpoint distance work by the terminal count, independent of how
   // many incoming services share the same stop. No index outlives a search.
+  const ax = a[3], az = a[4], bx = b[3], bz = b[4];
   for (let id = 0; id < places.length; id++) {
-    const p = places[id], end = distance(p, b);
+    const p = places[id], x = p[1], z = p[2];
+    const end = distance(x - bx, z - bz);
     if (end <= RADIUS) {
       ends[id] = end;
       minEnd = Math.min(minEnd, end);
     }
     if (!p[3]) continue;
-    const start = distance(p, a);
+    const start = distance(x - ax, z - az);
     if (start <= RADIUS) starts.push({ from: id, start });
   }
   if (!starts.length) return { results, changes };
-  const twins = new Map();
-  for (const id of Object.keys(data.twins ?? {})) twins.set(Number(id), data.twins[id]);
+  // The directory already provides a checked, sparse ID lookup. Avoid
+  // copying every shared timetable into a new Map for each search.
+  const twins = data.twins;
   starts.sort((x, y) => x.start - y.start);
   for (const entry of starts) {
     const { from, start } = entry;
     const nearby = onward[from] = [], connections = entry.connections = [];
     visitLinks(graph.links[from], from, places.length, to => {
-      if (places[to][3] || twins.has(to)) connections.push(to);
+      if (places[to][3] || twins?.[to] !== undefined) connections.push(to);
       const end = ends[to];
       if (end === undefined) return;
       nearby.push(to);
@@ -119,7 +121,7 @@ export function coachOptions(data, graph, origin, destination) {
       const targets = nearEnd(via);
       if (targets.length) consider(from, start, via, via, targets);
       // Do not duplicate a transfer when both IDs were on the incoming board.
-      const twin = twins.get(via);
+      const twin = twins?.[via];
       if (twin !== undefined && !connections.includes(twin)) {
         consider(from, start, via, twin, nearEnd(twin));
       }

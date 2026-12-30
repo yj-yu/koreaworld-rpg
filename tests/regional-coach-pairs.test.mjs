@@ -49,6 +49,23 @@ test('one-change results match actual directed boards without loops or direct al
   // Independent reference based on the physical stop, not the generated pairs.
   const shared = data.places.map(([name, x, z], id) =>
     data.places.findIndex(([n, u, v], i) => i !== id && name === n && x === u && z === v));
+  const kerbs = boards.map(() => new Set());
+  for (const [id, rows] of boards.entries()) {
+    for (const [, , x, z, calls] of rows) {
+      kerbs[id].add([x, z].join());
+      for (const [to, u, v] of calls) kerbs[to].add([u, v].join());
+    }
+  }
+  for (const town of ['전주', '아산', '원주', '속초', '운천', '제천']) {
+    const id = data.places.findIndex(p => p[0] === town);
+    const label = town + (town === '운천' ? '시외' : '고속') + '버스터미널';
+    const other = data.places.findIndex(p => p[0] === label);
+    assert.ok(kerbs[id].size);
+    assert.deepEqual(kerbs[id], kerbs[other], town);
+    shared[id] = other;
+    shared[other] = id;
+  }
+  for (const [id, other] of shared.entries()) assert.equal(data.twins[id] ?? -1, other);
   let recovered = 0;
   for (const [i, a] of data.places.entries()) {
     const b = data.places[(97 * i + 53) % data.places.length];
@@ -81,7 +98,7 @@ test('one-change results match actual directed boards without loops or direct al
   assert.ok(recovered > 0);
 });
 
-test('Taein and Sinbuk use the second timetable only for the onward ride', async t => {
+test('Taein, Sinbuk and Jeonju use the second timetable only for the onward ride', async t => {
   const signal = new AbortController().signal;
   let reads = 0;
   t.mock.method(globalThis, 'fetch', async url => {
@@ -90,6 +107,7 @@ test('Taein and Sinbuk use the second timetable only for the onward ride', async
   });
   for (const [start, mid, end] of [
     ['동서울', '태인', '신태인'], ['신태인', '태인', '서울호남'], ['강진', '신북', '목포'],
+    ['정안휴게소', '전주고속버스터미널', '금마'],
   ]) {
     const from = data.places.findIndex(p => p[0] === start), to = data.places.findIndex(p => p[0] === end);
     const { results, changes } = coachOptions(data, graph, place(data.places[from]), place(data.places[to]));

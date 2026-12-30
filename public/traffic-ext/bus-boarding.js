@@ -296,10 +296,10 @@ export function createBusBoarding(c) {
       if (places !== destinations || disposed) return;
       const real = CR = module.createCoachReal(undefined, () => {
         if (CR !== real || disposed) return;
-        real.tag(places, service.minute);
+        real.prefetch(places[0]?.from);
         if (picker.open && !step && !c.rider()) picker.refresh(priced(), service?.minute, passengerAge());
       });
-      real.tag(places, service.minute);
+      real.prefetch(places[0]?.from);
     }, () => {});
   }
   function reach() {
@@ -327,7 +327,18 @@ export function createBusBoarding(c) {
     const list = reach();
     const named = terminals ? terminals.tag(list) : list;
     const timed = CR ? CR.tag(named, service.minute) : named;
-    return timed.map(p => ({ ...p, fare: quote(p.kind, p.km, p.name, p.origin).n }));
+    if (!timed.length) return [];
+    // One clock and one passenger for the entire board. tag() has already
+    // looked up each listed pair, including negative results. Only a stop
+    // with a different origin needs the original boarding-point lookup.
+    const from = list[0].from, age = passengerAge(), min = service.minute;
+    const options = { age, min, base: 0 };
+    return timed.map(p => {
+      const real = (p.real || p.from !== from) && CR?.quote(from, p.name, p.kind, options);
+      if (real) return { ...p, fare: real.n };
+      options.base = service.air?.fare(p.origin, p.name);
+      return { ...p, fare: coachQuote(p.kind, p.km, options).n };
+    });
   };
   /** 고른 곳으로 가는 버스가 길 건너 정류장에만 서나 */
   const chosen = (S, p) => p.name === S.wish && atCoachPoint(S.target, p.x, p.z);

@@ -64,6 +64,8 @@ export function createCoachReal(get = read, changed = null, now = () => performa
     job.controller.abort();
   }
   return {
+    // A nearby stop needs its departure province, not a formatted board.
+    prefetch(from) { ready(from); },
     /** 행선지 목록 [{ name, from, kind }]에 실제 시각표를 붙여 돌려준다. 아직 받지 못했으면 이번에는 그대로 둔다 */
     tag(places, minute = 720) { return places.length && ready(places[0].from) ? tagPlaces(places, db, find, minute) : places; },
     /** 낼 요금 { n, night, real } 또는 null(자료에 없는 쌍, 아직 받지 못함) */

@@ -4,9 +4,26 @@ import { setImmediate as settle } from 'node:timers/promises';
 import test from 'node:test';
 import { createBusBoarding } from '../public/traffic-ext/bus-boarding.js';
 import { createBusService } from '../public/traffic-ext/bus-service.js';
+import { createCoachReal } from '../public/traffic-ext/coach-real.js';
 
 const read = path => JSON.parse(readFileSync(new URL('../public/' + path, import.meta.url)));
 const empty = () => null;
+
+test('warming a closed board reads only the origin and keeps the first displayed fare', async () => {
+  const requests = [];
+  const board = createCoachReal(async file => {
+    requests.push(file);
+    return read('data/coach-real/' + file);
+  }, () => board.prefetch('고현'));
+  for (let i = 0; i < 100; i++) board.prefetch('고현');
+  await settle();
+  assert.deepEqual(requests, ['index.json', 'gyeongnam.json']);
+  const [place] = board.tag([{ from: '고현', name: '김해', kind: 'intercity' }], 600);
+  assert.equal(place.real.next, '11:20');
+  assert.equal(place.real.fare, 12700);
+  board.release();
+  assert.deepEqual(board.loaded, []);
+});
 
 class Element {
   children = [];
