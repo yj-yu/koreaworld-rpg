@@ -17,6 +17,8 @@ function monday(city) {
     { today: 1, yesterday: 0, tomorrow: 2, date: '2026-12-28' });
 }
 
+// At Asan's Gongsu 4-ri platform this 11.2 by 38.4 m offset is exactly
+// 40 m, even though subtracting the world coordinates can round it up.
 {
   const pack = monday('asan');
   const stop = pack.stops.find(s => s.id === 'asan-ASB288010614');
