@@ -68,6 +68,15 @@ function check(parts,start,count){
     assert.ok(cut.index.array.every((v,i)=>v===ids[start+i]),'preserve face order and shared vertices');
   }
 }
+// A small vertex set can still have a visible face beyond offset 0xffff.
+{
+  const geometry=new T.BufferGeometry(), ids=new Uint8Array(3*65537);
+  ids.set([1,2,0,1,0,2],ids.length-6);
+  const attr=new T.BufferAttribute(new Float32Array([0,0,0,2,0,0,0,1,0]),3);
+  for(const key of ['position','normal','color'])geometry.setAttribute(key,attr);
+  geometry.setIndex(new T.BufferAttribute(ids,1));
+  assert.deepEqual(outerParts(T,{geometry}).index.array,new Uint16Array([0,1,2,0,2,1]));
+}
 const coarse=body(''), fine=body('-fine');
 console.log('[PASS] Window exterior triangles for normal, distant and joined detail',
   check([coarse],0,coarse.near*3),
