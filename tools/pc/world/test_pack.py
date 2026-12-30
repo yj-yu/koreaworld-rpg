@@ -154,6 +154,11 @@ class MaterialTests(unittest.TestCase):
                     return {k:v for k,v in arc.digests.items() if k.endswith(".kwt")}
             self.assertEqual(export(), {"Inputs/Unreal/Textures/"+t["name"]+".kwt": t["hash"]
                                          for t in maps.values()})
+            with ZipFile(exporter.OUT / "out.zip") as z:
+                for preset in ("graphics.json", "cinematic.json"):
+                    name = "KOOP/BuildTools/" + preset
+                    self.assertEqual(z.namelist().count(name), 1)
+                    self.assertEqual(z.read(name), (exporter.ROOT / "apps/unreal/BuildTools" / preset).read_bytes())
             (pack / "Textures" / (maps["glow"]["name"]+".kwt")).write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError, "Changed input"):
                 export()

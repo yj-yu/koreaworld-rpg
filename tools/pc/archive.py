@@ -150,18 +150,20 @@ def guide(arc, source):
     """
     text = (source / "README.md").read_text(encoding="utf-8").replace("](../../docs/", "](docs/")
     for target in sorted({found.group(1) for found in LINK.finditer(text)}):
-        arc.add(ROOT if target.startswith("docs/") else source, target)
+        # Some links point directly at an already packaged source or preset.
+        if target not in arc.digests:
+            arc.add(ROOT if target.startswith("docs/") else source, target)
     arc.put("README.md", text.encode("utf-8"))
 
 
 def unreal(arc):
     source = ROOT / "apps/unreal"
     arc.add(source, "KOOPWorld.uproject")
-    guide(arc, source)
     for sub in ("BuildTools", "Source", "Config"):
         for file in sorted((source / sub).rglob("*")):
             if file.suffix in {".h", ".cpp", ".cs", ".py", ".ini"} or file.name in ("skips.mjs", "graphics.json", "cinematic.json"):
                 arc.add(source, file.relative_to(source).as_posix())
+    guide(arc, source)
     pack = OUT / "pc-ue"
     arc.add(pack, "Unreal/World.json", "Inputs/Unreal/World.json")
     world = json.loads((pack / "Unreal/World.json").read_bytes())
