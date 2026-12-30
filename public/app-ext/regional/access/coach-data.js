@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { read } from '../lookup.js';
 import { appendStop, copyStop, MAX_STOPS } from './plan.js';
 
@@ -7,11 +8,11 @@ const safe = name => typeof name === 'string' && name.length <= 100 && !/[<>\p{C
 const validFile = name => typeof name === 'string' && /^[a-f0-9]{20}$/.test(name);
 
 async function load(key, { signal, assetUrl }) {
-  signal.throwIfAborted();
+  checkAbort(signal);
   const file = 'korea/coach-links/' + key + '.json';
   const url = assetUrl ? assetUrl(file) : new URL('../../../' + file, import.meta.url);
   const result = await read(url, signal, 32768);
-  signal.throwIfAborted();
+  checkAbort(signal);
   return result;
 }
 
@@ -123,7 +124,7 @@ export async function changeDetails(data, { from, via, to, boardAt = via }, cont
   const pages = new Map();
   if (boardAt !== via && data.twins?.[via] !== boardAt) throw Error('Invalid shared terminal');
   const [a, b] = await Promise.all([from, boardAt].map(id => board(data, id, context, pages)));
-  context.signal.throwIfAborted();
+  checkAbort(context.signal);
   const onward = [...callsAt(b, to, false)];
   let best;
   for (const first of callsAt(a, via, true)) for (const second of onward) {

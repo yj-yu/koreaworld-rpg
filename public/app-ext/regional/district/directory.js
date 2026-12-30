@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { inArea, loadIndex, loadPage, lookup } from '../lookup.js';
 import { districtLeaves, MAX_PAGES, spatialPlan } from '../indexing.js';
 
@@ -37,7 +38,7 @@ export async function batch(index, table, total, pager, options, io) {
       return [];
     }
     const rows = await io.loadPage(hash, signal, assetUrl);
-    signal.throwIfAborted();
+    checkAbort(signal);
     if (current.distance === undefined) {
       for (const row of rows) if (inArea(area, row[4])) available++;
       return rows;
@@ -92,14 +93,14 @@ function pickerIndex({ version, areas, districts, nearby, sources }) {
 // Retain the index and at most one province only while browsing this mode.
 export async function openDirectory(action, options, io = { loadIndex, loadPage, lookup }) {
   const { signal, labels, pos, previous, assetUrl } = options;
-  signal.throwIfAborted();
+  checkAbort(signal);
   const pager = turn(action, previous, pos);
   action = pager.action;
   if (!/^district:(open|\d+(?::\d+(?::[a-z]+)?)?)$/.test(action)) throw Error('Bad district action');
   const [, target, area, kind] = action.split(':');
   const cached = previous?.district;
   const index = cached?.index ?? pickerIndex(await io.loadIndex(signal));
-  signal.throwIfAborted();
+  checkAbort(signal);
   const provinces = index.districts;
   if (!Array.isArray(provinces) || !Array.isArray(index.areas)) throw Error('Missing district index');
   if (target === 'open') return { index };
@@ -108,7 +109,7 @@ export async function openDirectory(action, options, io = { loadIndex, loadPage,
   if (!entry) throw Error('Unknown province');
   const [name, total, hash] = entry;
   const rows = cached?.province === province ? cached.rows : await io.loadPage(hash, signal, assetUrl);
-  signal.throwIfAborted();
+  checkAbort(signal);
   const ids = new Set();
   let count = 0;
   for (const [id, size] of rows) {
@@ -128,7 +129,7 @@ export async function openDirectory(action, options, io = { loadIndex, loadPage,
   if (!category) throw Error('Unknown category for district');
   const table = districtLeaves(index.nearby[kind], category[2], category[3]);
   const result = await batch(index, table, category[1], pager, { kind, area: id, signal, assetUrl, query: '' }, io);
-  signal.throwIfAborted();
+  checkAbort(signal);
   if (result.rows.some(row => row[4] !== id)) throw Error('Mixed district rows');
   return { ...state, district, category, result, pager };
 }

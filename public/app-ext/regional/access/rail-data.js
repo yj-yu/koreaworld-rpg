@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { read } from '../lookup.js';
 import { copyStop } from './plan.js';
 
@@ -59,12 +60,12 @@ export function validate(page, anchor) {
 }
 
 export async function timetable(anchor, { signal, assetUrl }) {
-  signal.throwIfAborted();
+  checkAbort(signal);
   const [, , , x, z] = copyStop(anchor);
   const path = 'korea/rail-links/' + x + '_' + z + '.json';
   const url = assetUrl ? assetUrl(path) : new URL('../../../' + path, import.meta.url);
   const page = await read(url, signal, 32768);
-  signal.throwIfAborted();
+  checkAbort(signal);
   return validate(page, anchor);
 }
 

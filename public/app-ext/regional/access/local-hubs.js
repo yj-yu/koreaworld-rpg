@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { read, readBytes } from '../lookup.js';
 import { copyStop } from './plan.js';
 import { directory } from './local-search.js';
@@ -23,7 +24,7 @@ function tileReader(signal) {
   let remaining = 384 * 1024, requests = 0, missing;
   const decoder = new TextDecoder();
   return async url => {
-    signal.throwIfAborted();
+    checkAbort(signal);
     const key = String(url);
     if (key === missing) throw unavailable;
     let bytes = cache.get(key);
@@ -34,12 +35,12 @@ function tileReader(signal) {
       } catch (error) {
         // A failed tile may belong only to this centre. Skip every centre
         // that needs it. Stop on a second failure instead of probing an outage.
-        signal.throwIfAborted();
+        checkAbort(signal);
         if (missing !== undefined || error?.name === 'AbortError') throw error;
         missing = key;
         throw unavailable;
       }
-      signal.throwIfAborted();
+      checkAbort(signal);
       if (bytes.length <= remaining) {
         cache.set(key, bytes.buffer.byteLength === bytes.length ? bytes : bytes.slice());
         remaining -= bytes.length;
@@ -76,28 +77,28 @@ function centres(page, origin, target) {
 
 export async function automatic(a, b, context) {
   const { signal, assetUrl } = context;
-  signal.throwIfAborted();
+  checkAbort(signal);
   const start = copyStop(a), end = copyStop(b);
   const origin = cell(start[3], start[4]), target = cell(end[3], end[4]);
   const file = 'korea/bus-hubs/' + pageFor(origin) + '.json';
   const url = assetUrl ? assetUrl(file) : new URL('../../../' + file, import.meta.url);
   const page = await read(url, signal, LIMIT);
-  signal.throwIfAborted();
+  checkAbort(signal);
   const candidates = centres(page, origin, target);
   if (!candidates.length) return { pairs: [], partial: true };
   if (candidates.length === 1) return findTransfer(start, candidates[0], end, context);
   const grid = await read(directory, signal, 24576);
-  signal.throwIfAborted();
+  checkAbort(signal);
   const plan = transferPlanner(grid, start, end);
   const search = { ...context, readTile: tileReader(signal) };
   let incomplete = false;
   for (const centre of candidates) {
     try {
       const result = await findTransfer(start, centre, end, search, plan);
-      signal.throwIfAborted();
+      checkAbort(signal);
       if (result.pairs.length) return incomplete ? { ...result, partial: true } : result;
     } catch (error) {
-      signal.throwIfAborted();
+      checkAbort(signal);
       if (error === unavailable) { incomplete = true; continue; }
       if (error !== exhausted) throw error;
       break;

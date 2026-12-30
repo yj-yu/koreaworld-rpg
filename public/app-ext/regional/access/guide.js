@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { appendStop, candidates, copyStop, MAX_STOPS, RADII } from './plan.js';
 import { categories, nearby, nextNearby } from './nearby.js';
 import { bearing, choices, chooseOrigin, itinerary, types, unavailable } from './view.js';
@@ -19,17 +20,17 @@ function selected(items, key) {
 // No reference chain to prior pages survives a new category or undo.
 export async function accessGuide(action, context) {
   const { previous, signal } = context;
-  signal.throwIfAborted();
+  checkAbort(signal);
   const [prefix, command, value, ...extra] = action.split(':');
   if (prefix !== 'access' || extra.length) throw Error('Invalid access action');
   if (command.startsWith('current')) {
     currentGuide ??= (await import('./current.js')).currentGuide;
-    signal.throwIfAborted();
+    checkAbort(signal);
     return currentGuide(command, value, context);
   }
   if (command.startsWith('trip')) {
     const { tripGuide } = await import('./editor.js');
-    signal.throwIfAborted();
+    checkAbort(signal);
     return tripGuide(command, value, context);
   }
   if (command === 'choose') {
@@ -55,37 +56,37 @@ export async function accessGuide(action, context) {
   }
   if (command.startsWith('local')) {
     const { localGuide } = await import('./local-guide.js');
-    signal.throwIfAborted();
+    checkAbort(signal);
     return localGuide(command, value, state, context);
   }
   if (['ferry', 'ferryleg', 'sail', 'sailto'].includes(command)) {
     const [guide, ports] = await Promise.all([import('./ferry.js'), import('../../../harbours/ports.js')]);
-    signal.throwIfAborted();
+    checkAbort(signal);
     return guide.ferryGuide(command, value, state, context, ports);
   }
   if (command.startsWith('train')) {
     const { trainGuide } = await import('./train-guide.js');
-    signal.throwIfAborted();
+    checkAbort(signal);
     return trainGuide(command, value, state, context);
   }
   if (command.startsWith('link')) {
     const { linkGuide } = await import('./link-guide.js');
-    signal.throwIfAborted();
+    checkAbort(signal);
     return linkGuide(command, value, state, context);
   }
   if (command.startsWith('coach')) {
     const { coachGuide } = await import('./coach.js');
-    signal.throwIfAborted();
+    checkAbort(signal);
     return coachGuide(command, value, state, context);
   }
   if (command.startsWith('bus')) {
     const { busGuide } = await import('./bus.js');
-    signal.throwIfAborted();
+    checkAbort(signal);
     return busGuide(command, value, state, context);
   }
   if (command.startsWith('rail')) {
     const { railGuide } = await import('./rail.js');
-    signal.throwIfAborted();
+    checkAbort(signal);
     return railGuide(command, value, state, context);
   }
   if (stops.length >= MAX_STOPS) throw Error('Stop limit reached');
@@ -101,10 +102,10 @@ export async function accessGuide(action, context) {
     try {
       result = await around(kind);
     } catch {
-      signal.throwIfAborted();
+      checkAbort(signal);
       return unavailable({ base, stops, landing, kind, failed: true });
     }
-    signal.throwIfAborted();
+    checkAbort(signal);
     return showMatches({ base, stops, landing, kind, result }, context, RADII[0]);
   }
   if (command === 'nearpage' && state.result) {
@@ -113,7 +114,7 @@ export async function accessGuide(action, context) {
     const current = forward ? state.next : value === 'prev' && past.at(-1);
     if (!current) throw Error('Invalid nearby page');
     const result = await around(state.kind, current);
-    signal.throwIfAborted();
+    checkAbort(signal);
     const history = forward ? [...past, state.result.current] : past.slice(0, -1);
     return showMatches({ base, stops, landing, result, kind: state.kind, past: history }, context, state.radius);
   }

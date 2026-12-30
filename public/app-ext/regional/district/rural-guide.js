@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { tableWeekday } from '../../../lib/kr-holidays.js';
 import { read } from '../lookup.js';
 import { regions,urls } from './rural-index.js';
@@ -28,7 +29,7 @@ async function select(s,action,signal,load) {
     if (action!=='town'+id || !towns[id]) invalid();
     const [town,file] = towns[id];
     const data = await load(urls[file],signal,32000);
-    signal.throwIfAborted();
+    checkAbort(signal);
     return {...s,town,pack:validate(data,area,town)};
   }
   if (action==='next' || action==='prev') {
@@ -60,7 +61,7 @@ async function select(s,action,signal,load) {
 }
 
 export async function ruralGuide(action,{previous,signal,enN},load=read) {
-  signal.throwIfAborted();
+  checkAbort(signal);
   let state;
   if (action==='open') {
     const day = globalThis.__game?.weekday ?? tableWeekday();
@@ -69,6 +70,6 @@ export async function ruralGuide(action,{previous,signal,enN},load=read) {
     if (!previous?.rural) invalid();
     state = await select(previous.rural,action,signal,load);
   }
-  signal.throwIfAborted();
+  checkAbort(signal);
   return {rows:[],...render(state,enN),rural:state};
 }

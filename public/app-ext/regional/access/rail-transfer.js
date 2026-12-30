@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { read } from '../lookup.js';
 import { trainStop, validate, clock, types, weekdayLabel } from './rail-data.js';
 import { connectionChoices } from './rail-change.js';
@@ -9,11 +10,11 @@ const SIZE = 12, OPTIONS = 4;
 export { fetchPage, pick, nav, describe };
 
 async function fetchPage(key, limit, { signal, assetUrl }) {
-  signal.throwIfAborted();
+  checkAbort(signal);
   const path = 'korea/rail-inbound/' + key + '.json';
   const url = assetUrl ? assetUrl(path) : new URL('../../../' + path, import.meta.url);
   const page = await read(url, signal, limit);
-  signal.throwIfAborted();
+  checkAbort(signal);
   return page;
 }
 
@@ -78,7 +79,7 @@ export async function changeGuide(command, value, state, context) {
         const key = 'to-' + rail.from[1] + '_' + rail.from[2];
         groups = stationGroups(await fetchPage(key, 12288, context), rail.from, day);
       } catch {
-        signal.throwIfAborted();
+        checkAbort(signal);
         return failure();
       }
     }
@@ -106,7 +107,7 @@ export async function changeGuide(command, value, state, context) {
       const inbound = validate(await fetchPage(key, 32768, context), trainStop(dest));
       choices = connectionChoices(rail, inbound, day);
     } catch {
-      signal.throwIfAborted();
+      checkAbort(signal);
       return failure();
     }
     order = resultPage = 0;

@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { fetchPage, pick, nav, describe, stationGroups } from './rail-transfer.js';
 import { trainStop, validate, timetable, weekdayLabel } from './rail-data.js';
 import { connections } from './rail-change.js';
@@ -35,7 +36,7 @@ export async function segmentGuide(command, value, state, context) {
     rows: [], access: { ...common, ...extra }
   });
   const retry = extra => {
-    signal.throwIfAborted();
+    checkAbort(signal);
     return show('<b role=alert>시간표를 불러오지 못했습니다.</b>' +
       button(command + ':' + value, '다시 시도'), extra);
   };

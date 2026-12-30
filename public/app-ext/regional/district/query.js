@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { scopedUnits } from './scoped-units.js';
 import { compact, districtLeaves, initialKey, initialPrefix, MAX_PAGES, namePlan } from '../indexing.js';
 import { loadIndex, loadPage, lookup } from '../lookup.js';
@@ -427,7 +428,7 @@ async function tryAlias(index, options, get, expanded, ranges = index.ko, facili
 // towns with a common school or bus stop name.
 export async function nameSearch(index, options, get = loadPage) {
   const { query, signal, romanize } = options;
-  signal.throwIfAborted();
+  checkAbort(signal);
   if (options.initials) {
     const input = options.initialArea ?? query;
     if (!input.includes('/')) return lookup(index, options, get);
@@ -445,7 +446,7 @@ export async function nameSearch(index, options, get = loadPage) {
     if (full.rows.length || full.partial || cursor?.page || cursor?.score !== undefined) return full;
     count = full.count;
   }
-  signal.throwIfAborted();
+  checkAbort(signal);
   if (separated && !cursor?.joinedName) {
     // Preserve slashes inside a published name after a full district label.
     const suffix = exact && query.includes('/') && query.slice(exact.length).trim();

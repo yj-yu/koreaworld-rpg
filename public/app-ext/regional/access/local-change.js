@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { endpoint } from './local-rides.js';
 import { findTransfer } from './local-transfer.js';
 import { button, itinerary } from './view.js';
@@ -33,7 +34,7 @@ export function transferStops(stops, via, pins, full, auto = false) {
 export async function transferGuide(command, value, state, context) {
   const { base, stops } = state;
   const { signal, enN } = context;
-  signal.throwIfAborted();
+  checkAbort(signal);
   const render = (html, extra, rows = []) => ({
     head: '<nav class=kr>' + html + '</nav>', rows, access: { base, stops, ...extra }
   });
@@ -48,12 +49,12 @@ export async function transferGuide(command, value, state, context) {
         : await findTransfer(stops[via], stops[via + 1], stops[via + 2], context);
       ({ pairs, partial } = result);
     } catch {
-      signal.throwIfAborted();
+      checkAbort(signal);
       return render(legs + '<b role=alert>노선을 불러오지 못했습니다.</b>' +
         button(command + ':' + via, '다시 시도'));
     }
   }
-  signal.throwIfAborted();
+  checkAbort(signal);
   pick(String(via), stops.length - span);
   if (!Array.isArray(pairs) || pairs.length > 12) throw Error('Missing bus connections');
   const title = '<b>' + stops.slice(via, via + span + 1).map(p => enN(p[0])).join(' → ') + '</b>';

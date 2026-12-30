@@ -1,3 +1,4 @@
+import { checkAbort } from './abort.js';
 // One optional guide page; retain only the nearest matching rows.
 import { read } from './lookup.js';
 import { compact, initialPrefix, MAX_ROWS, PAGE_BYTES } from './indexing.js';
@@ -56,7 +57,7 @@ export function findPorts(page, text, { pos, romanize }) {
 export async function portGuide(text, options) {
   const { signal } = options;
   const page = await read(url, signal, PAGE_BYTES);
-  signal.throwIfAborted();
+  checkAbort(signal);
   const rows = findPorts(page, text, options);
   let head = '<nav class=kr><button data-region=close>뒤로</button><button data-region=menu>종류 선택</button>';
   if (rows.length) head += '<button data-region="access:choose">주변 둘러보기</button>';

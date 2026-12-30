@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { read } from '../lookup.js';
 import { departures, timetable, trainStop } from './rail-data.js';
 import { rankStationPairs } from './link-pairs.js';
@@ -38,11 +39,11 @@ export function stations({ v, places, links }) {
 }
 
 export async function loadStations({ assetUrl, signal }) {
-  signal.throwIfAborted();
+  checkAbort(signal);
   const path = 'korea/rail-links/direct.json';
   const url = assetUrl ? assetUrl(path) : new URL('../../../' + path, import.meta.url);
   const data = await read(url, signal, 32768);
-  signal.throwIfAborted();
+  checkAbort(signal);
   return stations(data);
 }
 

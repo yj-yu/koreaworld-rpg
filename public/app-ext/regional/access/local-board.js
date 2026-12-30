@@ -1,3 +1,4 @@
+import { checkAbort } from '../abort.js';
 import { read } from '../lookup.js';
 import { REGIONS } from './local-cells.js';
 import { bucket, decodeLinks } from './bus-page.js';
@@ -36,7 +37,7 @@ export function decodeRoad(rows, anchor) {
 // After a verified shelter miss. Read a single prejoined page in place
 // of the original route tile, including calls crossing its boundary.
 export async function roadBoard(anchor, { signal, assetUrl }) {
-  signal.throwIfAborted();
+  checkAbort(signal);
   const source = anchor[6]?.bus;
   if (typeof source !== 'string' || source.length > 32) return [];
   const parts = source.split('/');
@@ -44,6 +45,6 @@ export async function roadBoard(anchor, { signal, assetUrl }) {
   const path = 'korea/bus-links/road_' + bucket(anchor[3], anchor[4]) + '.json';
   const url = assetUrl ? assetUrl(path) : new URL('../../../' + path, import.meta.url);
   const rows = await read(url, signal, 32768);
-  signal.throwIfAborted();
+  checkAbort(signal);
   return decodeRoad(rows, anchor);
 }
