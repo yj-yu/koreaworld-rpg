@@ -49,7 +49,7 @@ function buildIndex(count, routes) {
   }
   begin.copyWithin(0, 1);
   begin[count] = line.length;
-  return { begin, line, position };
+  return { begin, line, position, maxMark: longest - 1 };
 }
 
 function empty(status) {
@@ -244,20 +244,25 @@ function itinerary(label, services, query, routes, index) {
   return { status: 'ok', legs: trip, arrive: label.arrive, estimated: trip.some(leg => leg.estimated) };
 }
 
-// Store time + 1, so untouched zero, midnight and ended (Infinity) are
-// distinct. Integer service minutes fit exactly in a float. Only frontier
-// labels and the best destination need to retain predecessor chains.
+// Store arrival + 1 so midnight differs from unvisited. A boarding
+// must be before query + 1440 and offsets are below 2880 minutes.
+// Reserve the high sentinel for a reachable line with no remaining run.
+const ENDED = 65535;
 function improves(times, stop, arrive) {
   return !times[stop] || arrive + 1 < times[stop];
 }
 
-function markRoutes(frontier, index, allowed, first) {
+function markRoutes(frontier, index, allowed, first, times) {
   // The first visit fixes tie order. Later visits can lower the starting
   // position without moving a line ahead of others. Store position + 1
   // so a first call at the origin is distinct from an unmarked route.
   const marked = [];
   const { begin, line, position } = index;
+  const count = begin.length - 1;
+  // Reuse the tail of the arrival column for one bit per platform.
+  if (times) times.fill(0, count);
   for (const stop of frontier.keys()) {
+    if (times) times[count + (stop >>> 4)] |= 1 << (stop & 15);
     for (let k = begin[stop]; k < begin[stop + 1]; k++) {
       const r = line[k];
       if (allowed && !allowed[begin.length - 1 + r]) continue;
@@ -276,8 +281,9 @@ function markRoutes(frontier, index, allowed, first) {
 function rideRound(pack, services, index, frontier, best, target, change, query, finalRide, allowed) {
   const improved = finalRide ? null : new Map();
   let deadline = best.result?.arrive;
-  const positions = best.positions;
-  const marked = markRoutes(frontier, index, allowed, positions);
+  const { positions, times } = best;
+  const count = pack.stops.length;
+  const marked = markRoutes(frontier, index, allowed, positions, times);
   for (const route of marked) {
     const first = positions[route] - 1;
     positions[route] = 0;
@@ -307,7 +313,7 @@ function rideRound(pack, services, index, frontier, best, target, change, query,
             label.start = start;
             label.end = end;
           }
-          if (!finalRide) best.times[to] = arrive + 1;
+          if (!finalRide) best.times[to] = arrive === Infinity ? ENDED : arrive + 1;
           if (to === target) {
             best.result = label;
             deadline = arrive;
@@ -315,6 +321,9 @@ function rideRound(pack, services, index, frontier, best, target, change, query,
         }
       }
       if (end === last) break;
+      // Most calls are outside this round's frontier. Only look up
+      // predecessor labels for stops that can actually board here.
+      if (times && !(times[count + (to >>> 4)] & (1 << (to & 15)))) continue;
       const candidate = frontier.get(to);
       if (!candidate) continue;
       const ready = Math.max(query, candidate.arrive + change);
@@ -444,9 +453,9 @@ export function createPlanner(pack) {
     const query = Math.ceil(minute);
     const seed = { arrive: continuing ? Math.ceil(transferArrival) : query };
     if (from === to) return itinerary(seed, services, query, routes, index);
-    const times = maxTransfers || continuing ? new Float32Array(count) : null;
+    const times = maxTransfers || continuing ? new Uint16Array(count + Math.ceil(count / 16)) : null;
     if (times) times[from] = seed.arrive + 1;
-    const best = { times, result: null, positions: new Uint32Array(routes.length) };
+    const best = { times, result: null, positions: column(routes.length, index.maxMark) };
     let frontier = new Map([[from, seed]]);
     if (continuing) {
       // Start at the confirmed exit, even if its original connection was

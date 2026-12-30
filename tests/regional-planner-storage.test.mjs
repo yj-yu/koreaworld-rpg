@@ -7,7 +7,7 @@ const stops = [0, 500, 500, 1000, 1500, 2000].map(x => ({ x, z: 0 }));
 const route = (stops, departures, offsets) => ({ stops, departures, offsets });
 
 test('boarding columns widen independently without losing repeated platform positions', () => {
-  for (const position of [255, 256, 65535, 65536]) {
+  for (const position of [254, 255, 256, 65534, 65535, 65536]) {
     // All earlier visits are at a different platform. The penultimate
     // stop is the only boarding for stop 1 and the maximum stored index.
     const line = route([...Array(position).fill(0), 1, 2], [600], [...Array(position).fill(0), 1, 3]);
@@ -181,4 +181,22 @@ test('the last call remains visible for ended, overnight and explicitly closed s
   assert.deepEqual(view(0), [[0, 0, 1439], [3, 1, 1], [1, 20, 20], [2, null, null]]);
   assert.deepEqual(view(21), [[0, 1439, 1439], [3, 1441, 1441], [1, null, 20], [2, null, null]]);
   assert.deepEqual(view(1440), [[3, 1441, 1441], [0, null, 1439], [1, null, 20], [2, null, null]]);
+});
+
+test('transfers span adjacent platform words and the final partial word after midnight', () => {
+  const platforms = Array.from({ length: 33 }, (_, i) => ({ x: i * 500, z: 0 }));
+  const planner = createPlanner({ stops: platforms, routes: [
+    route([0, 15, 16], [], [0, 3, 4]),
+    route([0, 15, 16], [1439], [0, 3, 4]),
+    route([15, 31], [1444], [0, 5]),
+    route([16, 32], [1445], [0, 2]),
+    route([31, 32, 1], [1448], [0, 1, 5])
+  ] });
+  const trip = planner.plan(0, 1, 1439);
+  assert.equal(trip.arrive, 1453);
+  assert.deepEqual(trip.legs.map(leg => leg.route), [1, 3, 4]);
+  assert.equal(planner.plan(0, 1, 1440).status, 'ended');
+  assert.equal(planner.plan(0, 1, 1439, { maxTransfers: 1 }).status, 'unreachable');
+  assert.equal(planner.plan(0, 31, 1439).arrive, 1449);
+  assert.deepEqual(planner.plan(0, 1, 1439), trip);
 });
