@@ -949,6 +949,8 @@ const owners = [
   [/^src\/landmarks\/ground-reference\.js$/, ['pc-source']],
   // The installed app also loads native panels and capture preloads by path.
   [/^apps\/desktop\/(?:main\.js|package\.json)$/, ['app-files','desktop-picture','desktop-ai','desktop-video']],
+  [/^apps\/desktop\/(?:(?:main|updates|update-source|update-blocks|download)\.js|package\.json)$/, ['desktop-updates']],
+  [/^apps\/desktop\/download\.js$/, ['desktop-ai']],
   [/^(?:apps\/desktop\/(?:street\.js|scene-lights\.js|package\.json)|public\/(?:traffic-ext\/road-patrol\.js|models\/traffic-pack\.fmb))$/, ['desktop-response']],
   [/^(?:apps\/desktop\/(?:main|street|picture|capture|residents|footsteps)\.js|apps\/desktop\/package\.json|tools\/pc\/world\/(?:detail|street-memory|mind-scene)\.mjs)$/, ['desktop-street']],
   [/^apps\/desktop\/(?:play\.js|files\.js|ui\/packs\.html)$/, ['app-files']],

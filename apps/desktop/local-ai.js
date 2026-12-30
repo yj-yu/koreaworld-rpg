@@ -1,7 +1,7 @@
 // Optional local text inference. The renderer can select a known model,
 // never a path, an executable, a URL, a port or command line arguments.
-const { createHash, randomBytes } = require('node:crypto');
-const { createReadStream } = require('node:fs');
+const { randomBytes } = require('node:crypto');
+const { download, sha256 } = require('./download.js');
 const fs = require('node:fs/promises');
 const { execFile, spawn } = require('node:child_process');
 const os = require('node:os');
@@ -29,51 +29,6 @@ const models = {
     hash:'3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597' },
 };
 const bytes = async name => (await fs.stat(name).catch(() => null))?.size || 0;
-async function sha256(file, signal) {
-  const hash = createHash('sha256');
-  for await (const b of createReadStream(file, {signal, highWaterMark:1024 * 1024})) hash.update(b);
-  return hash.digest('hex');
-}
-
-// A partial is never executable or loadable. Recheck every byte after
-// a resume, including the prefix left by an earlier process.
-async function download(fetcher, file, spec, signal, progress) {
-  const part = file + '.part';
-  let offset = await bytes(part);
-  if (offset > spec.size) { await fs.unlink(part); offset = 0; }
-  while (offset < spec.size) {
-    signal.throwIfAborted();
-    const end = Math.min(offset + 16 * 1024 * 1024, spec.size) - 1;
-    const r = await fetcher(spec.url, {
-      headers:{ Range:'bytes=' + offset + '-' + end, 'Accept-Encoding':'identity' },
-      signal:AbortSignal.any([signal, AbortSignal.timeout(240000)]), credentials:'omit', cache:'no-store',
-    });
-    if (r.status === 200) offset = 0;
-    else if (r.status !== 206 || r.headers.get('content-range') !== 'bytes ' + offset + '-' + end + '/' + spec.size) {
-      await r.body?.cancel();
-      throw Error('network');
-    }
-    const stream = await fs.open(part, offset ? 'a' : 'w', 0o600);
-    try {
-      for await (const chunk of r.body) {
-        signal.throwIfAborted();
-        if (offset + chunk.length > spec.size) throw Error('integrity');
-        await stream.writeFile(chunk);
-        offset += chunk.length;
-        progress(offset);
-      }
-    } finally { await stream.close(); }
-    if (offset !== (r.status === 200 ? spec.size : end + 1)) throw Error('network');
-  }
-  progress(offset);
-  if (await sha256(part, signal) !== spec.hash) {
-    await fs.unlink(part);
-    throw Error('integrity');
-  }
-  signal.throwIfAborted();
-  await fs.rename(part, file);
-}
-
 const modelFile = spec => spec.name + '-Q4_K_M.gguf';
 
 // On x64 both models can read their mapped weights directly. The 4B

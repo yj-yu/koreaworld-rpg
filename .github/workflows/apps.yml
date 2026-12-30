@@ -126,6 +126,9 @@ jobs:
         run: |
           if [ -z "$CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; unset CSC_LINK CSC_KEY_PASSWORD; fi
           if [ -n "$APPLE_ID" ] && [ "${{ runner.os }}" = macOS ]; then npm run ${{ matrix.cmd }} -- -c.mac.notarize=true; else npm run ${{ matrix.cmd }}; fi
+      - name: Index final installer for direct updates from any earlier release
+        working-directory: apps/desktop
+        run: node update-blocks.js
       - uses: actions/upload-artifact@v4
         with:
           name: koop-${{ runner.os }}
@@ -133,6 +136,7 @@ jobs:
             apps/desktop/release/*.dmg
             apps/desktop/release/*.zip
             apps/desktop/release/*.exe
+            apps/desktop/release/*.blocks.json
 
   release:
     if: startsWith(github.ref, 'refs/tags/app-v')
@@ -147,4 +151,5 @@ jobs:
             out/**/*.dmg
             out/**/*.zip
             out/**/*.exe
+            out/**/*.blocks.json
             out/**/*.apk

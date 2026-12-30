@@ -12,6 +12,8 @@ They pick up published game changes online. Features built into the app, such as
 
 ## PC 설치판 사용법
 
+[설치판 업데이트와 배포](../docs/PC-UPDATES.md#한국어)
+
 **1.6.5에서 시민에게 바로 묻기**　시민 대화 카드를 열고 F8을 누르세요. 로컬 AI를 설치하지 않아도 ‘지금 하는 일’, ‘다음 일정’, ‘취미’를 물어볼 수 있습니다. 네 번째 질문은 목격한 사건, 동행, 식당 주문 등에 따라 달라집니다. 다음 일정이 15분 이내이고 더 급한 화제가 없으면 ‘남은 시간’이 보입니다. 길에서 “다음 일정까지 얼마나 남았어요?”라고 직접 물어봐도 됩니다. 게임 안의 시계가 기준입니다.
 
 **1.6.6에서 지금의 마음 묻기**　로컬 AI가 있다면 길에서 “지금 제일 뭐 하고 싶으세요?”라고 써 보세요. 허기가 지거나 피곤할 때, 말동무나 기분 전환이 필요할 때 대답이 달라집니다. 대답을 기다리는 사이에 식당에 앉으면 현재 상황에 맞게 답합니다. 이 질문은 약속이나 주문을 만들지 않습니다. 같은 사건을 보고 서로 이야기를 나누는 두 사람은 상대의 말에 맞춰 눈길을 돌리거나 고개를 끄덕입니다. 통화와 응급 처치는 늘 먼저입니다.
@@ -34,7 +36,8 @@ They pick up published game changes online. Features built into the app, such as
 
 ‘다음 일정’ 뒤에는 “얼마나 남았어요?”처럼 짧게 물어봐도 됩니다. 예정이 바뀌면 이전 답을 이어 쓰지 않습니다. 다른 사람으로 바뀌면 작성 중이던 문장도 지웁니다.
 
-- **Windows 업데이트**　녹화 중이면 F9로 저장하고 게임을 완전히 종료하세요. 같은 Windows 계정에서 새 설치 파일을 실행하면 됩니다. 먼저 제거할 필요가 없습니다. 진행 기록과 설정, 내려받은 지역 파일, 녹화 영상은 기존 사용자 폴더에 남습니다. 중요한 진행은 게임 안에서 저장 코드로 한 번 더 보관하세요. 공용 게임 변경은 온라인에서 배포 후 반영되고, 녹화기 같은 앱 기능은 새 설치 파일로 업데이트합니다.
+- **앱 업데이트**　1.6.13부터 Windows와 Mac에서 보기 > 앱 업데이트 확인을 누르세요. 정식 새 버전이 있으면 시작 후 보기 메뉴에도 표시됩니다. 이전 설치 파일을 다운로드 폴더에 두거나 직접 고르면 같은 부분을 다시 받지 않습니다. 예상 용량을 확인하고 받으세요. 같은 메뉴에서 멈추거나 이어받을 수 있습니다. 설치 준비가 끝나면 진행 내용을 저장하고 보기 메뉴에서 설치를 선택하세요. F9 녹화가 끝난 뒤에 업데이트할 수 있습니다.
+- **이전 버전에서 처음 올리기**　게임과 녹화를 종료하고 같은 Windows 계정으로 새 설치 파일을 실행하세요. 기존 버전을 제거할 필요가 없습니다. Mac은 디스크 이미지를 열고 응용 프로그램에서 교체합니다. 사용자 폴더의 진행 기록과 설정, 지역 파일, 로컬 AI, 녹화 영상은 유지됩니다. 중요한 진행은 게임 안에서 저장 코드로도 보관하세요. 공용 게임 변경은 온라인 배포 후 기존 방식으로 반영됩니다.
 - **시작 화질**　일반 PC는 최고, Intel HD와 UHD 내장 그래픽은 보통 낮음으로 시작합니다. 오래된 Intel HD 또는 소프트웨어 방식으로 화면을 그리는 PC에서는 처음 한 번 게임이 최저 화질로 다시 열립니다. 메뉴에서 직접 고른 화질이 있으면 그 선택을 우선합니다. F8에서 사용 중인 그래픽 장치를 확인하세요. 이전 게임 파일을 쓰는 동안에도 설치판 1.4.1은 소프트웨어 렌더러를 확인합니다.
 - **처음 실행**　필요한 지역부터 받거나 전국 받으며 시작을 고릅니다. 플레이 중에는 보기 메뉴의 게임 파일에서 진행 상황을 보고 일시 정지할 수 있습니다. 공개판 `Prq7Sf`의 기본 파일과 서울은 합쳐서 약 0.78 GB, 전국은 약 2.52 GB입니다. 최신 용량은 게임 파일에서 확인하세요. 앱과 캐시, 업데이트 여유까지 4~5 GB를 권장합니다. 게임은 웹 배포를 따라가며, 브라우저에서 하던 진행은 게임의 저장 코드로 옮깁니다.
 - **거리에서 만나는 사람들**　설치판 1.4부터 시민을 직접 만나 “무슨 일이 있었어요?”, “누가 도와줬어요?”, “누가 신고했어요?”, “누구 만났어요?”라고 물어보세요. “그때 뭐 하셨어요?”는 본인의 행동을 묻습니다. 두 사건에 반응한 사람에게는 “그 전에는 무슨 일이 있었어요?”라고 물어볼 수 있습니다. 다른 사람의 통화를 본 것만으로는 신고 여부를 단정하지 않습니다. 기억은 같은 실행 중 게임 시간으로 최대 두 시간입니다. 모델 설치는 필요 없습니다.
@@ -52,6 +55,8 @@ They pick up published game changes online. Features built into the app, such as
 - **화질과 용량**　1080p 모니터라면 F11로 전체 화면에 들어가 도시가 부드럽게 움직인 뒤 F9를 누르세요. 여유가 있는 PC는 최대 1080p 60 FPS(분당 약 91 MB), 보통은 1080p 30 FPS(46 MB), 부하가 크면 720p 30 FPS(23 MB), 소프트웨어 렌더링이면 540p 24 FPS(13 MB)로 시작합니다. 작은 창은 원래 크기를 유지합니다. 게임이나 인코더가 밀리면 녹화 빈도를 먼저 낮추고 안정되면 천천히 회복합니다. 여유 공간이 512 MiB 아래로 내려가면 멈추고 저장합니다.
 
 ## Desktop controls
+
+[Desktop updates and release guide](../docs/PC-UPDATES.md#english)
 
 **Quick questions in 1.6.5**　Open a resident’s conversation card and press F8. Choose Now, Next plan or Hobby without a model download. The fourth button follows the situation, such as a witnessed incident, a walking companion or a shared order. Time left appears within 15 game minutes of the next activity if no other topic takes priority. In the street, ask “How long until your next activity?”
 
@@ -75,7 +80,8 @@ With local AI installed, try Hobby followed by “What do you like about it?” 
 
 Try Next plan followed by “How long is left?” The resident checks the game clock and drops the earlier answer if the plan changes. Switching to another resident clears unfinished messages.
 
-- **Windows updates**　Save any recording with F9, quit the game and run the new installer from the same Windows account. You can install over the previous version. Progress, settings, downloaded areas and recordings stay in your user folders. Keep a private copy of your in-game save code for important progress.
+- **App updates**　From 1.6.13, use View > Check for App Updates on Windows and Mac. View also shows when a newer stable release is available. Keep the previous installer in Downloads or select it to reuse matching data. Check the download size, then start, pause or resume from the same menu. Save your progress before choosing Install update. Finish recording with F9 before updating.
+- **First upgrade from older versions**　Stop recording and quit the game. On Windows, run the new installer from the same account over the previous version. On Mac, open the disk image and replace KO-OP in Applications. Progress, settings, downloaded areas, local models and recordings stay in your user folders. Keep a private copy of your save code for important progress. Published game changes still sync online.
 - **Starting quality**　The app normally opens on Ultra. Intel HD and UHD graphics usually start on Low. With an older Intel HD chip or a software renderer the game reopens once on the lowest WebGL preset. A saved preset takes priority. Check the current renderer with F8. Version 1.4.1 also checks for software rendering when using older game packs.
 - **First launch**　Pick areas or start while downloading the whole country. In public build `Prq7Sf`, the base files plus Seoul take about 0.78 GB and the whole country takes about 2.52 GB. Open View / Game Files to check the latest sizes or pause without leaving the street. Allow 4 to 5 GB including the app, cache and updates. Use the in-game save code to move progress between installations.
 - **People on the street**　From desktop 1.4, ask a resident in person “What happened?”, “Who helped?”, “Who called?” or “Who did you meet?” Ask “What did you do then?” about their own actions. If they reacted to two incidents, try “What happened before that?” Watching somebody on the phone does not reveal who they called. Recent observations last up to two game hours in the same session. No model download is needed.
