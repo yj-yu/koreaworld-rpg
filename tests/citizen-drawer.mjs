@@ -36,7 +36,7 @@ try {
   });
   await page.goto(base);
   for (const file of ['src/ui/ui.css', 'src/npc/npc.css', 'src/mobile-touch.css', 'src/ui/panels.css']) await page.addStyleTag({ path: file });
-  const setupDrawer = async ({id,at,bonds,conversation,wishes,regional} = {}) => {
+  const setupDrawer = async ({id,at,bonds,conversation,wishes,regional,neighbours} = {}) => {
     const core = await import('./npc/core.js'), { create } = await import('./npc/npc-ui.js');
     const { citizenMemory } = await import('./npc/citizen-memory.js');
     const load = file => fetch('data/' + file + '.json').then(r => r.json());
@@ -56,7 +56,7 @@ try {
     const S = { active: [actor], crowd: [], citizens: friends, curGu: npc.districtShort, lastPX: 0, lastPZ: 0, speedMult: 1 };
     const drawerEl = document.getElementById('npc-drawer'), el = id => document.getElementById('ni-' + id);
     const { memoryStorage } = await import('./npc/memory-storage.js');
-    const store = memoryStorage('drawer-test',k => JSON.parse(localStorage.getItem(k)),
+    const store = memoryStorage(neighbours ? 'drawer-visit' : 'drawer-test',k => JSON.parse(localStorage.getItem(k)),
       (k,v) => localStorage.setItem(k,JSON.stringify(v)));
     const memory = new core.MemoryStream(), social = new core.SocialEngine({ journal: store.reload() });
     const bondBook = {}, noop = () => {}, chatMap = new Map(), packets = [];
@@ -79,8 +79,18 @@ try {
     }
     window.at = at || Date.parse('2026-10-15T12:00:00+09:00');
     Date.now = () => window.at;
+    const subjects = [], pAff = new Map();
+    let hold, community = 'a'.repeat(32);
     const drawer = create({
-      ...core, NemotronBridge:Bridge, S, T, ui, NK, NID, NT, social, bondBook, drawerEl, el, KEY: NID[0], hvr: [0, 0], chatMap, pAff: new Map(),
+      visitingId: n => n.uuid + '@' + community,
+      setNav: neighbours ? n => { if (!n) S.ride = null; } : undefined,
+      neighborFacts: (n,topic) => {
+        if (n !== npc || !neighbours) return;
+        if (hold) return hold();
+        subjects.push(topic);
+        return {circle:'together',apart:true,career:{field:'판매',reason:'commute',stage:'seek'}};
+      },
+      ...core, NemotronBridge:Bridge, S, T, ui, NK, NID, NT, social, bondBook, drawerEl, el, KEY: NID[0], hvr: [0, 0], chatMap, pAff,
       tickerEl:document.createElement('div'), H: (k, html) => { el(k).innerHTML = html; }, f: (i, v) => core.fmtTpl(ui.f[i], v), esc: String,
       cls: (e, k, v) => e.classList.toggle(k, !!v), setOpen: v => drawerEl.classList.toggle('open', S.open = v),
       getMem: () => memory, getKey: () => '', actIds: () => [npc.uuid],
@@ -92,6 +102,66 @@ try {
       saveMem: noop, track: noop, bump: noop, show: noop,
       closeDrawer: () => drawerEl.classList.toggle('open', S.open = false),
     });
+    if (neighbours) {
+      npc.sim = {agent:41,replica:0,nsim:true};
+      npc.uuid = 'nsim:41:0';
+      const open = async () => {
+        const greeted = new Promise(resolve => addEventListener('koop:act',resolve,{ once:true }));
+        if (!drawer.openDrawer(npc.uuid)) throw Error('cannot select the visiting speaker');
+        await greeted;
+      };
+      await open();
+      await drawer.sendUtterance('제 별명은 단비예요');
+      const log = [];
+      for (const [question,on] of [['동네 친구가 있어요?',false],['Did you have a fight?',true],['직장을 옮기려고요?',false]]) {
+        window.__i18n = {on,tr:s=>s};
+        await drawer.sendUtterance(question);
+        const reply = chatMap.get(npc.uuid).at(-1);
+        log.push([reply.t,!!reply.visiting,drawerEl.textContent.includes(reply.t)]);
+      }
+      const affinity = pAff.get(npc.uuid);
+      const first = chatMap.get(npc.uuid);
+      const introduced = first.some(m => m.t.includes('단비') && !m.r);
+      // Disconnect while an answer is on its way. A different server
+      // assigns the same numeric ID to a new neighbour.
+      let start, finish;
+      const began = new Promise(resolve => { start = resolve; });
+      hold = () => new Promise(resolve => { finish = resolve; start(); });
+      const waiting = drawer.sendUtterance('동네 친구가 있어요?');
+      await began;
+      chatMap.set(friend.uuid,[{t:'local'}]);
+      const neighbor = chatMap.get(friend.uuid);
+      S.ride = {n:npc,m:1};
+      S.outingHost = npc;
+      drawer.leaveCommunity();
+      if (S.ride || S.outingHost) throw Error('the old world kept giving directions');
+      const closed = !S.open && !S.sel && !pAff.has(npc.uuid) && chatMap.get(friend.uuid) === neighbor;
+      window.at += 61000;
+      await open();
+      finish({circle:'together'});
+      await waiting;
+      const second = chatMap.get(npc.uuid);
+      store.flush();
+      S.ride = {n:friend,m:1};
+      drawer.leaveCommunity();
+      if (S.ride?.n !== friend) throw Error('local directions were cancelled on disconnect');
+      S.ride = null;
+      // The same visitor number can also be selected as a playable body.
+      // A local witness must remember the right player on a return visit.
+      window.__game = { map:{} };
+      const key = NID[0]+'.deed', slots = [];
+      for (const c of ['a','b','a']) {
+        community = c.repeat(32);
+        await drawer.liveAs(npc,true,12.5);
+        const incident = JSON.parse(localStorage.getItem(key) || '{}')[friend.uuid];
+        slots.push([drawer.life?.n?.uuid,incident?.[0] || null]);
+        if (slots.length === 1) localStorage.setItem(key, JSON.stringify({[friend.uuid]:['w','',window.at]}));
+        await drawer.liveAs(null,true);
+        drawer.leaveCommunity();
+      }
+      return {log,subjects,slots,closed,introduced,affinity,separate:first !== second,again:second.map(m => m.t),permanent:!!social.journal.recall(npc.uuid) || !!localStorage.getItem('drawer-visit'),
+        privateLog:JSON.stringify(memory.entries)};
+    }
     if (regional) {
       // The same template in a different region remains a valid contact.
       const base = npc.uuid;
@@ -359,6 +429,24 @@ try {
     }));
     assert.ok(ok,selector+' covered at '+JSON.stringify(page.viewportSize()));
   };
+  const experiences = await page.evaluate(setupDrawer,{neighbours:true});
+  assert.deepEqual(experiences.slots,[['nsim:41:0@'+'a'.repeat(32),null],
+    ['nsim:41:0@'+'b'.repeat(32),null],['nsim:41:0@'+'a'.repeat(32),'w']]);
+  assert.deepEqual(experiences.subjects,['company','strain','career']);
+  assert.match(experiences.log[0][0],/지금 셋이서/);
+  assert.match(experiences.log[1][0],/little space/);
+  assert.match(experiences.log[2][0],/판매직.*출퇴근/);
+  assert.ok(experiences.log.every(([,temporary,shown]) => temporary && shown));
+  assert.ok(experiences.introduced && experiences.affinity > 0,'the visiting neighbour heard our introduction');
+  assert.ok(!experiences.permanent,'no personal journal entry for a visiting speaker');
+  assert.ok(experiences.closed && experiences.separate,'switching communities releases the visiting conversation');
+  assert.ok(experiences.again.length >= 1,'a fresh greeting from the next community');
+  assert.doesNotMatch(experiences.again.join(' '),/단비|세 명|지금 셋이서|little space|판매직/);
+  assert.doesNotMatch(experiences.privateLog,/지금 셋이서|little space|판매직/);
+  console.log('[PASS] A visiting speaker answers from recent experience without writing it into other memories');
+  await page.goto(base);
+  for (const file of ['src/ui/ui.css', 'src/npc/npc.css', 'src/mobile-touch.css', 'src/ui/panels.css']) await page.addStyleTag({ path: file });
+  await page.evaluate(() => localStorage.clear());
   const guide = await page.evaluate(setupDrawer);
   const replies = page.locator('#ni-chat .npc-msg:not(.user)');
   await replies.first().waitFor();

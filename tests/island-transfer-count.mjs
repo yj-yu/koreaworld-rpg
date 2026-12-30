@@ -70,6 +70,7 @@ for (const id of Object.keys(piers)) {
       const [directed] = itineraries(id, time, { target: trip.to });
       assert.equal(directed.end, match.value);
       assert.equal(directed.legs.length, match.count);
+      assert.deepEqual(directed, trip);
     }
     const reverse = oracle(id, time, true);
     for (const from of expected.keys()) {

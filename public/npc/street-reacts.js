@@ -264,8 +264,14 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
   }
 
   // One person, one frame. Returns null when npc.js should go on as always.
-  function step(a, dt, g = null, tx = 0, tz = 0) {
-    if (!a.re && !street.any) return null;
+  // Keep the per-pedestrian idle check small. The event list changes in
+  // place, including events posted by somebody else in this same frame.
+  const events = street.list;
+  function step(a, dt, g, tx, tz) {
+    if (!a.re && !(events ? events.length : street.any)) return null;
+    return respondToStreet(a, dt, g, tx, tz);
+  }
+  function respondToStreet(a, dt, g = null, tx = 0, tz = 0) {
     if (g && (g.ab || hypot(g.x - a.x, g.z - a.z) > 14)) g = null;
     if (g?.re && g.re.ph !== 'glance' && g.re.ph !== 'up') { const f = follow(a, g, dt, tx, tz); if (f !== undefined) return f; }
     else if (a.re?.ph === 'with') { finish(a); return null; }

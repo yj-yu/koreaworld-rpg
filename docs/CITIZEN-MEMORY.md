@@ -1,5 +1,7 @@
 # 시민의 기억과 소문 / Citizen memory and rumours
 
+[이웃의 우정과 갈등, 일과 모임 / Friendship, conflict, work and neighbourhood circles](NEIGHBORHOOD-LIFE.md)
+
 시민에게 소문을 건넨 뒤 다른 사람과 이야기할 시간을 주세요. 두 사람에게 각각 "누구한테 들었어?"라고 물어보세요. 말을 꺼낸 사람과 전해 들은 사람, 처음 듣는 사람의 답이 다릅니다. 같은 시민에게 1분 이상 지나 다시 인사하면 지난 대화 장소를 언급합니다.
 
 Give a citizen a topic, let them meet someone and ask each "Who told you?" The originator, a listener and a stranger answer differently. Greet the same citizen after at least a minute to hear where you last spoke.

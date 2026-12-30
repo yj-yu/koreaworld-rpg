@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 // Hulls and gangways of the floating buildings on the Han river -> public/data/nature/river-floats.json
-// Source: building outlines of the chunks (Overture / OpenStreetMap, ODbL) whose corners stand in the river as the game draws it. Restaurants,
+// Source: data/hangang/float-houses.json (buildings with a shape of their own, public/hanriver/float-shapes.js) and the outlines still in the chunks
+//   (Overture / OpenStreetMap, ODbL) whose corners stand in the river as the game draws it. Restaurants,
 //   marinas, rescue stations and boathouses there float on a pontoon; satellite pictures show one or two gangways from the long side to the bank.
 //   Which side the gangways leave from, their number and the 2 m of open deck round the walls are ESTIMATES.
 //   The river bus piers (hangang-water.json) have pontoons of their own, the Sebitseom islands a model.
-// Output: [x, z, ux, uz, half length, half width, [[s, t, x of the bank, z of the bank], ...]], metres; (ux, uz) along the hull, s along it, t across.
+// Output: houses for public/hanriver/float-houses.js: [x, z, ux, uz, half length, half width, side of the river, kind, storeys], by x. floats: [x, z, ux, uz, half length, half width, [[s, t, x of the bank, z of the bank], ...]], metres; (ux, uz) along the hull, s along it, t across.
 // Usage: node scripts/nature/river-floats.mjs [--check]
 import fs from 'node:fs';
 import { decodeChunk, decodeTerrainTile } from '../../src/chunk-format.js';
 import { setHanRiverData } from '../../src/hanriver.js';
 import { dryHanBank } from '../../src/streamer.js';
+import { isHiddenFootprint } from '../lib/carriageway-buildings.mjs';
 
 const P = new URL('../../public/', import.meta.url), J = f => JSON.parse(fs.readFileSync(new URL(f, P))), { round, floor, hypot, min, max, abs, atan2, cos, sin } = Math;
 const EDGE = 2, REACH = 60, DECK = 4.3, OUT = new URL('data/nature/river-floats.json', P), O = J('chunks/manifest.json').origin;
@@ -23,14 +25,17 @@ const inHan = (x, z) => water.spine.some(([sx, sz, w]) => hypot(x - sx, z - sz) 
 const SEBIT = [37.5117, 126.9958, 170].map((v, i) => i === 0 ? -(v - O.lat) * O.kz : i === 1 ? (v - O.lon) * O.kx : v);
 
 // 1. outlines that stand in the river
-const seen = new Set(), found = [];
+const HOUSES = JSON.parse(fs.readFileSync(new URL('../../data/hangang/float-houses.json', import.meta.url))).houses, seen = new Set(), found = [];
+const HANGING = [12012, 2441]; // the glass rooms under Gwangjin bridge hang from its deck and do not float
+const onPier = (x, z) => water.piers.some(p => abs((x - p.c[0]) * p.u[0] + (z - p.c[1]) * p.u[1]) < p.hl + 4 && abs(-(x - p.c[0]) * p.u[1] + (z - p.c[1]) * p.u[0]) < p.hw + 4);
+for (const { x, z, u, a, b } of HOUSES) if (!onPier(x, z)) found.push([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => [x + u[0] * a * s - u[1] * b * t, z + u[1] * a * s + u[0] * b * t]));
 for (const f of fs.readdirSync(new URL('chunks/', P)).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f)).sort()) {
   const [tx, tz] = f.match(/-?\d+/g).map(Number); if (!inHan(tx * 500 + 250, tz * 500 + 250)) continue;
   for (const b of decodeChunk(buf(fs.readFileSync(new URL('chunks/' + f, P)))).buildings) {
-    const L = []; let x = 0, z = 0; for (let i = 0; i < b.pts.length; i += 2) { L.push([b.pts[i], b.pts[i + 1]]); x += b.pts[i]; z += b.pts[i + 1]; } x /= L.length; z /= L.length;
+    if (isHiddenFootprint(b.pts)) continue; const L = []; let x = 0, z = 0; for (let i = 0; i < b.pts.length; i += 2) { L.push([b.pts[i], b.pts[i + 1]]); x += b.pts[i]; z += b.pts[i + 1]; } x /= L.length; z /= L.length;
     const k = round(x) + ',' + round(z); if (seen.has(k) || !wet(x, z) || !inHan(x, z) || L.filter(p => wet(...p)).length < L.length * .7) continue; seen.add(k);
     if (hypot(x - SEBIT[1], z - SEBIT[0]) < SEBIT[2]) continue;
-    if (water.piers.some(p => abs((x - p.c[0]) * p.u[0] + (z - p.c[1]) * p.u[1]) < p.hl + 4 && abs(-(x - p.c[0]) * p.u[1] + (z - p.c[1]) * p.u[0]) < p.hw + 4)) continue;
+    if (onPier(x, z) || hypot(x - HANGING[0], z - HANGING[1]) < 15 || HOUSES.some(h => h.at && hypot(h.at[0] - x, h.at[1] - z) < 1)) continue;
     found.push(L);
   }
 }
@@ -53,7 +58,7 @@ for (const h of hulls) {
   for (const [ds, dt] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const w = ds ? h.b : h.a, off = w > 9 ? [-w * .45, w * .45] : [0], R = off.map(o => { const s = ds ? ds * h.a : o, t = ds ? o : dt * h.b, g = go(s, t, ds, dt); return g && [s, t, ...g.p, g.q]; }).filter(Boolean); if (!R.length) continue; const q = min(...R.map(r => r[4])) + (ds ? 8 : 0); if (!best || q < best.q) best = { q, R }; }
   h.ways = best ? best.R.map(r => r.slice(0, 4)) : [];
 }
-const r1 = v => round(v * 10) / 10, text = '{"source":"building outlines: Overture Maps / OpenStreetMap contributors, ODbL; hulls and gangways estimated (scripts/nature/river-floats.mjs)","floats":[\n' + hulls.map(h => JSON.stringify([r1(h.x), r1(h.z), +h.u[0].toFixed(4), +h.u[1].toFixed(4), r1(h.a), r1(h.b), h.ways.map(w => w.map(r1))])).join(',\n') + '\n]}\n';
+const r1 = v => round(v * 10) / 10, text = '{"source":"building outlines: Overture Maps / OpenStreetMap contributors, ODbL; hulls and gangways estimated (scripts/nature/river-floats.mjs)","houses":[\n' + HOUSES.filter(h => h.style !== 'none').sort((p, q) => p.x - q.x).map(h => JSON.stringify([h.x, h.z, ...h.u, h.a, h.b, h.r, h.style, h.floors])).join(',\n') + '\n],"floats":[\n' + hulls.map(h => JSON.stringify([r1(h.x), r1(h.z), +h.u[0].toFixed(4), +h.u[1].toFixed(4), r1(h.a), r1(h.b), h.ways.map(w => w.map(r1))])).join(',\n') + '\n]}\n';
 if (process.argv.includes('--check')) { if (fs.readFileSync(OUT, 'utf8') !== text) { console.error('river-floats.json is out of date: node scripts/nature/river-floats.mjs'); process.exit(1); } console.log(`[PASS] river-floats.json, ${hulls.length} hulls`); }
 else { fs.writeFileSync(OUT, text); console.log(`${hulls.length} hulls, ${hulls.filter(h => h.ways.length).length} with a gangway`); }
 if (process.argv.includes('--list')) for (const h of hulls) console.log((O.lat - h.z / O.kz).toFixed(5), (O.lon + h.x / O.kx).toFixed(5), r1(h.a), r1(h.b), h.ways.length, h.ways.map(w => round(hypot(w[2] - h.x, w[3] - h.z))).join());

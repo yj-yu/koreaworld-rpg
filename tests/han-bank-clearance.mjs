@@ -361,13 +361,13 @@ for(const [s,l] of [[14,25],[14,-25],[2,-40]]) {
   // A2 050 crosses 587 and 588 with a measured difference near 6.5 m.
   let under=0;
   n+=through(coll,'northUnder',506,586,project,(x,z)=>{
-    const y=coll.roadAt(x,z,22.8,20.5);
+    const base=ground(x,z), y=coll.roadAt(x,z,base+2.8,base);
     const ceiling=coll.roadCeilAt(x,z,y,y+10);
     if (Number.isFinite(ceiling)) {
       assert.ok(ceiling-y>5,'Ichon underpass clearance '+[x,z,ceiling-y]);
       under++;
     }
-    return 20.5;
+    return base;
   });
   assert.ok(under>25,'Ichon underpass did not pass beneath ramp');
   n+=through(coll,'northEntry',420,800,project,above);

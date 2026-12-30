@@ -20,7 +20,11 @@ import { decodeChunk, decodeTerrainTile } from '../src/chunk-format.js';
 const PUB = path.resolve(import.meta.dirname, '../public'), CHECK = process.argv.includes('--check');
 const WATER = 3, BED = 32, RISE = 4, LAWN = 32, HALF = 6, REACH = 80; // heights in 0.1 m; half side of the square in cells; how far the drawn river runs on past its edge (shoreReach in src/hanriver.js), m
 const read = f => JSON.parse(fs.readFileSync(path.join(PUB, f), 'utf8'));
-const { terrain, grid: { x0, z0, nx, nz, cell } } = read('chunks/manifest.json'), { spine } = read('data/hangang-water.json');
+const { terrain, grid: { x0, z0, nx, nz, cell } } = read('chunks/manifest.json'), { spine: drawn } = read('data/hangang-water.json');
+// At Mapo the drawn river is wider than the river: the 1 m survey (NGII, KOGL Type 1) finds a bank 8 to 13 m high where the land cover says water.
+// So the reach there is the narrower one of the map, and that bank stays.
+const MAPO = [[-4941.3, 3306.3, 920], [-3441.3, 3861.1, 1120], [-2779.5, 4460.2, 1220]], first = drawn.findIndex(p => p[0] > -5790), last = drawn.findIndex(p => p[0] > -2200);
+const spine = [...drawn.slice(0, first), ...MAPO, ...drawn.slice(last)];
 
 const wet = new Uint8Array(nx * nz), high = new Int16Array(nx * nz), tiles = [];
 for (const key of terrain.tiles) {

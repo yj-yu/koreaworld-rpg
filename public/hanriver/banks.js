@@ -10,8 +10,9 @@ import { instanceView, watchPark } from './park-view.js';
 import { bareAt, foliageAt } from '../lib/tree-season.js';
 const { hypot, sin, cos, PI, floor, min, max, abs } = Math;
 
-export const WATER = 3.55, STEP = 5, R = 760, MOVE = 110;
+export const WATER = 3.55, STEP = 5, R = 760, MOVE = 110, HALF = 200; // beyond HALF of where it was built the strip has a section every 5 m, as the data, and every 2.5 m within
 export const SHORE = -1.2, TOE = -8; // the drawn waterline lies 0 to 2 m outside the baked contour, the foot of the strip below it
+export const LEDGE = 3, LEVEL = WATER + .04; // a ledge behind the strip, just over the water, closes the gap to a path whose ground hardly rises. Under higher ground it is hidden
 export const TREAD = 1, FIRST = -8, TREADS = 10; // one step of the 계단식 호안 (estimate: 1 m deep, about 25 cm high)
 const REED_R = 190, REED_CAP = 1400, WILLOW_R = 520, WILLOW_CAP = 90;
 
@@ -289,19 +290,20 @@ export function createHanBanks({ THREE, scene, assetUrl }) {
       const r = runs[ri], st = []; let prev = null, first = idx.length, edge = pos.length;
       for (let s = from * 2; s <= to * 2; s++) {
         const i = min(s >> 1, r.n - 2), t = s / 2 - i, L = a => a[i] + (a[i + 1] - a[i]) * t;
-        const x = L(r.x), z = L(r.z), l = hypot(L(r.nx), L(r.nz)) || 1, nx = L(r.nx) / l, nz = L(r.nz) / l, memo = new Map();
-        const ground = d => { const k = Math.round(d * 20); let y = memo.get(k); if (y === undefined) memo.set(k, y = max(H(x + nx * d, z + nz * d), H(x + nx * d - nz * 1.3, z + nz * d + nx * 1.3), H(x + nx * d + nz * 1.3, z + nz * d - nx * 1.3))); return y; };
-        st.push({ s, i, x, z, nx, nz, W: kind === 2 ? min(L(r.w), 4) : L(r.w), room: L(r.w), ground });
+        const x = L(r.x), z = L(r.z), l = hypot(L(r.nx), L(r.nz)) || 1, nx = L(r.nx) / l, nz = L(r.nz) / l, memo = new Map(), far = hypot(x - px, z - pz) > HALF, e = far ? 2.6 : 1.3;
+        const ground = d => { const k = Math.round(d * 20); let y = memo.get(k); if (y === undefined) memo.set(k, y = max(H(x + nx * d, z + nz * d), H(x + nx * d - nz * e, z + nz * d + nx * e), H(x + nx * d + nz * e, z + nz * d - nx * e))); return y; };
+        st.push({ s, i, x, z, nx, nz, W: kind === 2 ? min(L(r.w), 4) : L(r.w), room: L(r.w), ground, skip: far && s & 1 });
       }
       const { G: grade, T: top } = fit(st.map(a => a.W), st.map(a => a.ground));
       yield;
-      for (const [q, { s, i, x, z, nx, nz, W, room, ground }] of st.entries()) {
-        const u = s * STEP / 2, S = section(kind, W, ground, grade[q], top[q]), end = S.at(-1); S.push([W, end[1] - .35]); // skirt at the lawn
+      for (const [q, { s, i, x, z, nx, nz, W, room, ground, skip }] of st.entries()) {
+        if (skip) continue;
+        const u = s * STEP / 2, S = section(kind, W, ground, grade[q], top[q]), end = S.at(-1); S.push([W, max(end[1] - .35, LEVEL)], [W + LEDGE, LEVEL]); // skirt at the lawn, then the ledge
         // Two vertices per face keep the arrises sharp on steps; a slope shares its normals through the small face angles.
         const base = pos.length / 3, shore = S.find(v => v[1] > WATER)?.[0] ?? 0; let run = 0;
         for (let k = 1; k < S.length; k++) {
-          const [d0, y0] = S[k - 1], [d1, y1] = S[k], len = hypot(d1 - d0, y1 - y0) || 1e-3, riser = kind === 1 && k % 2 === 0 || k === S.length - 1 ? 1 : 0;
-          const up = riser ? 0 : (d1 - d0) / len, back = riser ? -1 : -(y1 - y0) / len, skirt = k === S.length - 1;
+          const [d0, y0] = S[k - 1], [d1, y1] = S[k], len = hypot(d1 - d0, y1 - y0) || 1e-3, skirt = k === S.length - 2, riser = kind === 1 && k % 2 === 0 && k < S.length - 1 || skirt ? 1 : 0;
+          const up = riser ? 0 : (d1 - d0) / len, back = riser ? -1 : -(y1 - y0) / len;
           for (const e of [0, 1]) {
             const d = e ? d1 : d0, y = e ? y1 : y0;
             pos.push(x + nx * d, y, z + nz * d); nor.push(skirt ? nx : nx * back, skirt ? 0 : max(up, riser ? 0 : .1), skirt ? nz : nz * back);

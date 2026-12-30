@@ -10,6 +10,7 @@ import { profile, today, hashStr } from '../../../public/npc/psyche.js';
 import { TOPICS, initialOpinion, deffuant, mediaPull, opinionStats } from './diffusion.mjs';
 import { diffuseCivicNorms } from './cognitive-controller.mjs';
 import { sharedPairs } from './shared-plans.mjs';
+import { rememberExchange } from './shared-ties.mjs';
 import {
   ensureBehavioralHistory,
   recordBriefBehavioralEvents,
@@ -838,18 +839,20 @@ export function ingestWorldBrief(mindsMap, brief, state = {}) {
   };
 }
 
-function addMutualTie(a, b, delta = 0.15) {
+function addMutualTie(a, b, ab, ba) {
   a.ties = normalizeTies(a.ties);
   b.ties = normalizeTies(b.ties);
   const aid = safeStr(a.id);
   const bid = safeStr(b.id);
   if (bid && !DANGEROUS_KEYS.has(bid)) {
     const cur = Object.hasOwn(a.ties, bid) ? a.ties[bid] : 0;
-    a.ties[bid] = round(cl(cur + delta, 0, 1), 3);
+    a.ties[bid] = ab?.trust ?? round(cl(cur + 0.15, 0, 1), 3);
+    if (ab?.avoiding || !a.ties[bid]) delete a.ties[bid];
   }
   if (aid && !DANGEROUS_KEYS.has(aid)) {
     const cur = Object.hasOwn(b.ties, aid) ? b.ties[aid] : 0;
-    b.ties[aid] = round(cl(cur + delta, 0, 1), 3);
+    b.ties[aid] = ba?.trust ?? round(cl(cur + 0.15, 0, 1), 3);
+    if (ba?.avoiding || !b.ties[aid]) delete b.ties[aid];
   }
   if (Object.keys(a.ties).length > MAX_TIES) a.ties = normalizeTies(a.ties, MAX_TIES);
   if (Object.keys(b.ties).length > MAX_TIES) b.ties = normalizeTies(b.ties, MAX_TIES);
@@ -1194,7 +1197,8 @@ export function runSocialRound(mindsMap, opts = {}) {
 
   const roundSalt = `round:${seed}:${Math.floor(t * 10)}`;
   const orderKey = id => hashStr(`${roundSalt}:${id}`);
-  const pairCandidates = sharedPairs(citizens, t, maxPairs);
+  const pairCandidates = o.allowShared === false ? [] : sharedPairs(citizens, t, maxPairs,
+    typeof o.circleScore === 'function' ? o.circleScore : null);
   const used = new Set();
 
   // 1. Existing hot social ties first (bounded, deterministic).
@@ -1262,7 +1266,7 @@ export function runSocialRound(mindsMap, opts = {}) {
   let behavioralEventsAdded = 0;
   const gameDay = worldBrief?.gameDay ?? Math.floor(t / 24);
 
-  for (const [a, b, observedLayer] of pairCandidates) {
+  for (const [a, b, observedLayer, talk] of pairCandidates) {
     const layer = observedLayer || classifyContactLayer(a, b, seed, t);
     layerCounts[layer] = (layerCounts[layer] || 0) + 1;
     for (const m of [a, b]) {
@@ -1272,11 +1276,11 @@ export function runSocialRound(mindsMap, opts = {}) {
       m.contactsByLayer[layer] = (m.contactsByLayer[layer] || 0) + 1;
     }
 
-    addMutualTie(a, b, 0.15);
-    tieUpdates++;
+    if (observedLayer && (!talk || !dialogueEnabled)) continue;
 
     let spreadAB = false;
     let spreadBA = false;
+    const opposed = observedLayer && dialogueEnabled ? new Set() : null;
     if (dialogueEnabled) {
       for (const topic of TOPIC_IDS) {
         const xa = a.opinions[topic];
@@ -1287,21 +1291,38 @@ export function runSocialRound(mindsMap, opts = {}) {
           a.opinions[topic] = round(na, 4);
           b.opinions[topic] = round(nb, 4);
           opinionUpdates++;
+        } else if (opposed && xa * xb < 0 && Math.min(Math.abs(xa), Math.abs(xb)) >= 0.15 &&
+            Math.abs(xa - xb) >= 0.8) {
+          // The two topic lists both contain remote work. It is one difference.
+          opposed.add(topic === 'wfh' ? 'remote' : topic);
         }
       }
+    }
 
+    const ab = observedLayer && rememberExchange(a, b.id, t, opposed?.size);
+    const ba = observedLayer && rememberExchange(b, a.id, t, opposed?.size);
+    addMutualTie(a, b, ab, ba);
+    tieUpdates++;
+    const strained = ab?.avoiding || ba?.avoiding;
+    if (dialogueEnabled) {
       spreadAB = trySpreadNews(a, b, t, seed);
       if (spreadAB) newsSpreads++;
       spreadBA = trySpreadNews(b, a, t, seed);
       if (spreadBA) newsSpreads++;
     }
 
-    if (normsEnabled) {
+    if (normsEnabled && !strained) {
       const nRes = normDiffuser(a, b, layer, t, seed, { worldBrief, normsEnabled: true });
       if (nRes && Number.isFinite(nRes.updates)) normUpdates += nRes.updates;
     }
 
     for (const m of [a, b]) {
+      if (strained) {
+        // Respect either person's need for space. Only that person's mood
+        // takes a hit. Do not infer loneliness relief or help between them.
+        if ((m === a ? ab : ba).avoiding) m.mood = round(cl((m.mood || 0) - 0.03, -1, 1), 4);
+        continue;
+      }
       const isLonely = Boolean(m.psyche?.lonely);
       const delta = isLonely ? 0.08 : 0.03;
       m.mood = round(cl((m.mood || 0) + delta, -1, 1), 4);
@@ -1311,6 +1332,8 @@ export function runSocialRound(mindsMap, opts = {}) {
       }
     }
 
+    if (observedLayer && typeof o.onEncounter === 'function') o.onEncounter(a, b, t);
+    if (strained) continue;
     const bhPair = recordSocialRoundBehavioralEvents(a, b, layer, t, seed, worldBrief, {
       newsSpreadAB: spreadAB,
       newsSpreadBA: spreadBA,

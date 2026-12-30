@@ -44562,16 +44562,16 @@
     {
       "path": "models/heroes/konkuk-street.glb",
       "watermarkId": "models/heroes/konkuk-street.glb",
-      "sha256": "622c649006d768bca99d178174618bb0b6829b970dd91046df7f969d86d36ed7",
-      "bytes": 273128,
+      "sha256": "1cefd1959315fbd2f29145569296562b917c7203976a357a05ef4a2bd41847fa",
+      "bytes": 273172,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 2767,
-      "matchedBits": 1984,
-      "matchRate": 0.717022,
-      "zScore": 22.8317,
+      "geomBits": 2786,
+      "matchedBits": 1994,
+      "matchRate": 0.715721,
+      "zScore": 22.7727,
       "tris": 27585,
       "quantTransforms": [
         {

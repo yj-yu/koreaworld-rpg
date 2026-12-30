@@ -64,6 +64,6 @@ const un = { bc1(D) { const V = new DataView(D.buffer), o = new Float32Array(w *
     for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) { const n = x * 4 + y, k = flip ? +(y > 1) : +(x > 1), m = MOD[t[k]], v = (hi >> n & 1 ? -1 : 1) * m[lo >> n & 1]; o.set(base[k].map(c => Math.max(0, Math.min(255, c + v))), (((b / 16 | 0) * 4 + y) * w + b % 16 * 4 + x) * 3); } } return o; } };
 for (const [n, f] of [['bc1', bc1], ['etc1', etc1]]) { const o = un[n](f(img, w, h)); let e = 0; for (let i = 0; i < w * h; i++) for (let c = 0; c < 3; c++) e += (o[i * 3 + c] - img[i * 4 + c]) ** 2; const db = 10 * Math.log10(255 ** 2 / (e / w / h / 3)); assert.ok(db > 30, `${n}: ${db.toFixed(1)} dB`); }
 
-// ---- what the game's own shop dressing asks (props-ext/storefronts.js) is handed back when the place closes
-const src = fs.readFileSync(new URL('../public/markets/jungbu.js', import.meta.url), 'utf8'); assert.match(src, /dispose\(\) \{[^\n]*before\(\)/);
+// ---- the ground is handed back to the map when the place closes (markets/floor.js), and the shared shops of these lanes stay away
+const src = fs.readFileSync(new URL('../public/markets/jungbu.js', import.meta.url), 'utf8'); assert.match(src, /holdFloor\(/); assert.match(src, /dispose\(\) \{[^\n]*off\?\.\(\)/); assert.ok(!/keepers\(/.test(src));
 console.log(`ok jungbu and bangsan: ${A.length} and ${B.length} places, ${boxes.length} with goods outside`);

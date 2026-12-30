@@ -88,7 +88,9 @@ jobs:
       matrix:
         job: ${{ fromJSON(needs.plan.outputs.jobs) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The flight is flown a second time when only the wall time was over its limit. On a slow runner one flight takes 10.5 minutes
+    # and the build 2.5, so two did not fit in 15 minutes and the job was cancelled instead of judged (PR 3398, PR 3409).
+    timeout-minutes: ${{ matrix.job == 'flight' && 30 || 15 }}
     steps:
       - *objects
       - *checkout

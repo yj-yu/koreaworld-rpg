@@ -82,7 +82,12 @@ try {
       mesh.count = 5; twin.count = 2;
       const shot = async () => { r.setRenderTarget(target); r.render(scene, camera); r.setRenderTarget(null); return [...await r.readRenderTargetPixelsAsync(target, 0, 0, W, W)]; };
       const put = (i, x, y) => { mesh.setMatrixAt(i, m.makeTranslation(x, y, 0)); mesh.instanceMatrix.addUpdateRange(i * 16, 16); mesh.instanceMatrix.needsUpdate = true; };
-      const steps = [() => {}, () => { mesh.count = 700; }, () => { put(3, .5, .55); put(3000, .7, .7); }, () => { mesh.count = 3500; twin.count = 900; }, () => { mark.fill(8); g.attributes.mark.array.fill(8); g.attributes.mark.needsUpdate = true; mesh.count = 90; },
+      // The first allocation already sends the visible matrices.
+      mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16);
+      const steps = [() => {}, () => {
+        if (snug && mesh.instanceMatrix.updateRanges.length) throw Error('Initial matrix range still pending');
+        mesh.count = 700;
+      }, () => { put(3, .5, .55); put(3000, .7, .7); }, () => { mesh.count = 3500; twin.count = 900; }, () => { mark.fill(8); g.attributes.mark.array.fill(8); g.attributes.mark.needsUpdate = true; mesh.count = 90; },
         () => { unset(2); mesh.instanceMatrix.needsUpdate = true; }, () => { twin.count = 4000; }];
       const shots = []; for (const f of steps) { f(); shots.push(await shot()); }
       return { shots, stats, room: snug && mesh.instanceMatrix.koopRoom };

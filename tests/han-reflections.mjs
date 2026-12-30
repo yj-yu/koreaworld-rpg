@@ -221,12 +221,13 @@ assert.ok(!('RIVER_MIRROR' in material.defines) && !u.uMirror);
       continue;
     }
     const w=Math.round(c.getY(i)*255)*2.56+Math.round(c.getZ(i)*255)/100, k=Math.round(c.getX(i)*255);
-    assert.ok(k<=4 && w>=7 && w<=60 && Math.abs(Math.abs(uv.getX(i)-256)-w/2)<.006,'deck edge '+[k,w,uv.getX(i)]);
+    // Kinds 5 to 8 lie side by side on the deck of Gangdong Bridge, measured from their own yellow line.
+    assert.ok(k<=8 && w>=7 && w<=60 && (k>4 || Math.abs(Math.abs(uv.getX(i)-256)-w/2)<.006),'deck edge '+[k,w,uv.getX(i)]);
     kinds.add(k);
   }
   for(const sides of end) assert.deepEqual(sides.slice(2),[1448,1448,1448]);
   // Mapo uses two measured deck meshes instead of the procedural kind 3.
-  assert.deepEqual([...kinds].sort(),[0,1,2,4]);
+  assert.deepEqual([...kinds].sort(),[0,1,2,4,5,6,7,8]);
   const bridge=HAN_BRIDGE_PROFILES[14], deck=bridge.decks[0];
   const station=536, cx=bridge.x1+station*bridge.ux, cz=bridge.z1+station*bridge.uz;
   let cap=0;
@@ -392,7 +393,8 @@ assert.equal((shader.f.match(/shine\+=walkway\(/g)||[]).length,5);
 assert.equal((shader.f.match(/sevit\(shine,nearest,/g)||[]).length,3);
 const {axis,uv,position}=light.geometry.attributes;
 const triangles=light.geometry.index.count/3;
-assert.ok(triangles<10000 && triangles===position.count/2);
+// The surveyed decks (src/han-survey.js) bend where the flat ones ran straight, so their light sweeps have more pieces. So has the measured curve of Mapo Bridge.
+assert.ok(triangles<10700 && triangles===position.count/2);
 assert.equal(axis.count,position.count);
 assert.equal(uv.count,position.count);
 const vec=(a,i)=>new Vector3().fromBufferAttribute(a,i);

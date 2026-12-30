@@ -170,7 +170,11 @@ export function next(leg, time) {
 // paths. Service is FIFO, so a discarded arrival can never win downstream.
 function search(origin, time, target, exitOnly, summary) {
   if (!graph.has(origin) || !Number.isFinite(time) || origin === target) return [];
-  const start = { to: origin, end: time, legs: summary ? 0 : [] };
+  // A single destination only needs the winning itinerary. Keep one
+  // incoming crossing per queued stop until the search is finished.
+  const single = target !== undefined;
+  const compact = single || summary;
+  const start = { to: origin, end: time, legs: compact ? 0 : [] };
   const trips = new Map([[origin, start]]);
   const queue = [start];
   let limit = Infinity;
@@ -180,26 +184,40 @@ function search(origin, time, target, exitOnly, summary) {
     // improved its arrival. Its shorter prefix may save a change later.
     const ready = current.end + (current === start ? 0 : 15);
     if (ready >= limit || (exitOnly && !piers[current.to].island)) continue;
-    const count = (summary ? current.legs : current.legs.length) + 1;
+    const count = (compact ? current.legs : current.legs.length) + 1;
     for (const e of edges(current.to)) {
       const prior = trips.get(e.to);
       if (prior && prior.end <= ready + e.minutes) continue;
       const slot = next(e, ready);
       if (slot.end >= limit || (prior && prior.end <= slot.end)) continue;
-      const legs = summary ? count : [...current.legs, { ...e, ...slot }];
+      const legs = compact ? count : [...current.legs, { ...e, ...slot }];
       if (e.to === target) limit = slot.end;
-      if (prior && (summary ? prior.legs : prior.legs.length) === count) {
+      let trip = prior;
+      if (prior && (compact ? prior.legs : prior.legs.length) === count) {
         // This layer has not started yet. Reuse its queue entry.
         prior.end = slot.end;
         prior.legs = legs;
       } else {
-        const trip = { to: e.to, end: slot.end, legs };
+        trip = { to: e.to, end: slot.end, legs };
         trips.set(e.to, trip);
         queue.push(trip);
       }
+      if (single) {
+        trip.previous = current;
+        trip.edge = e;
+        trip.departure = slot.start;
+      }
     }
   }
-  if (target !== undefined) return trips.has(target) ? [trips.get(target)] : [];
+  if (single) {
+    const result = trips.get(target);
+    if (!result) return [];
+    const legs = new Array(result.legs);
+    for (let step = result; step !== start; step = step.previous) {
+      legs[step.legs - 1] = { ...step.edge, start: step.departure, end: step.end };
+    }
+    return [{ to: target, end: result.end, legs }];
+  }
   trips.delete(origin);
   if (summary) return trips.values();
   return [...trips.values()].sort((a, b) => a.end - b.end);

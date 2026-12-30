@@ -18,8 +18,8 @@ let index;
 const INDEX = 'data/grounds/index.json'; // which tiles there are; the tiles stand beside it
 const root = () => new URL(INDEX, globalThis.document?.baseURI ?? 'http://localhost/');
 
-export async function fetchFile(name) {
-  const r = await fetch(new URL(name, root()));
+export async function fetchFile(name, signal) {
+  const r = await fetch(new URL(name, root()), signal ? { signal } : undefined);
   if (!r.ok) throw new Error(name + ' ' + r.status);
   return name.endsWith('.json') ? r.json() : new Uint8Array(await r.arrayBuffer());
 }
@@ -63,7 +63,20 @@ export function createStore(group, decode, { get = fetchFile, clock = Date.now, 
 
   async function load(gx, gz, k, tile) {
     try {
-      const bytes = await get(tileName(group, gx, gz));
+      // Only the tile belongs to this store. The shared index must survive
+      // another group leaving, even while its response body is in flight.
+      const name = tileName(group, gx, gz);
+      let bytes;
+      if (get === fetchFile && typeof AbortController === 'function') {
+        tile.request = new AbortController();
+        try {
+          bytes = await get(name, tile.request.signal);
+        } finally {
+          tile.request = null;
+        }
+      } else {
+        bytes = await get(name);
+      }
       const current = () => tiles.get(k) === tile;
       if (!current()) return;
       if (indexTile) {
@@ -81,8 +94,15 @@ export function createStore(group, decode, { get = fetchFile, clock = Date.now, 
       }
       Object.assign(tile, read);
     } catch {
-      tile.failed = clock();
+      if (tiles.get(k) === tile) tile.failed = clock();
     }
+  }
+
+  // Remove the owner before signalling cancellation. A delayed response,
+  // including one from a client that ignores abort, cannot publish again.
+  function retire(k, tile) {
+    tiles.delete(k);
+    tile.request?.abort();
   }
 
   const gap = (v, g) => Math.max(g * TILE - v, v - (g + 1) * TILE, 0);
@@ -113,7 +133,7 @@ export function createStore(group, decode, { get = fetchFile, clock = Date.now, 
       }
     }
     for (const [k, tile] of tiles) {
-      if (Math.hypot(gap(x, tile.i), gap(z, tile.j)) > KEEP) tiles.delete(k);
+      if (Math.hypot(gap(x, tile.i), gap(z, tile.j)) > KEEP) retire(k, tile);
     }
     return true;
   }
@@ -153,6 +173,8 @@ export function createStore(group, decode, { get = fetchFile, clock = Date.now, 
       }
       return out;
     },
-    clear: () => tiles.clear(),
+    clear() {
+      for (const [k, tile] of tiles) retire(k, tile);
+    },
   };
 }

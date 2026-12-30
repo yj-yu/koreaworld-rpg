@@ -17,7 +17,7 @@
 export const id = 'han-bridge', R = 200, FINE = 40;
 import { mapoPath } from '../app-ext/mapo-bridge.js';
 import { hash, mix, tint } from './kit.js';
-import { pierStations, haunchAt, mapoPiers, JET } from '../app-ext/han-parts.js'; // the same piers as the bridges themselves
+import { pierStations, haunchAt, mapoPiers, JET, ARCH_FOOT } from '../app-ext/han-parts.js'; // the same piers as the bridges themselves
 const { abs, hypot, atan2, round, max, min, floor, ceil, cos, sin, sqrt, PI } = Math;
 
 const WATER = 3.55, SEG = 40; // river surface of the game, length of one footway site
@@ -33,7 +33,7 @@ export function bridges({ profiles, deckYAt, offsetAt, mapoEdge }) {
     const edge = U.mapo ? (s, e) => mapoEdge(s, e, true) : () => w / 2;
     const pt = (s, l) => { l += off(s); return [x + ux * s - uz * l, z + uz * s + ux * l]; };
     const at = pierStations(bi, U);
-    const lw = round(w * 8.2) / 10, low = bi === 18, pw = low ? lw * .85 : w * (bi === 11 ? .86 : bi === 16 ? .87 : .72), under = low ? s => deckYAt(L, s) - L.t : s => y(s) - U.t - (bi === 16 ? 10.4 : haunchAt(bi, s));
+    const low = bi === 18, pw = low ? 15 : w * (bi === 11 ? .86 : bi === 16 ? .87 : .72), under = low ? s => deckYAt(L, s) - L.t : s => bi === 4 && s >= 124 ? WATER + ARCH_FOOT : y(s) - U.t - (bi === 16 ? 10.4 : haunchAt(bi, s));
     const road = U.mapo ? mapoPath.road(w0) : bi === 9 ? 7.2 : w * 5 / 12;
     const centre = U.mapo ? (s, e) => mapoPiers.centre(mapoEdge, s, e) : null;
     const piers = RAIL.includes(bi) || bi === 13 ? [] : at.filter(U.mapo ? mapoPiers.wet : s => s > w0 + 15 && s < w1 - 15);
@@ -61,7 +61,7 @@ export async function load(env) {
         for (let i = 0; i < n; i++) { const s = b.w0 + SEG * (i + .5), own = v => floor((v - b.w0) / SEG) === i, [x, z] = b.pt(s, e * b.edge(s, e)); all.push({ k: `w${b.bi}-${e > 0 ? 'b' : 'a'}${i}`, x, z, r: SEG / 2, b, s, e, tel: tel.filter(own), ring: ring.filter(own) }); }
       }
     }
-    b.piers.forEach((s, i) => {
+    if (b.bi !== 18) b.piers.forEach((s, i) => {
       // Each Mapo cap has its own footing. Keep only the nearby cap's fine
       // details in range when walking on the opposite side of the bridge.
       const key = `p${b.bi}-${i}`;

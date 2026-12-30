@@ -76,6 +76,12 @@ for (const row of solo) {
 }
 const seven = Object.keys(regions).slice(0,7).map(key => 'rural:' + key);
 const lastSlot = outingOptions({ rows, time, slots:1 });
+assert.deepEqual(outingOptions({ rows, time, slots:0 }), []);
+assert.ok(!lastSlot.some(item => item.kind === 'delivery'));
+const withPort = [...seven.slice(1), 'islands:wando'];
+const continuedSea = searchOutings(lastSlot, { ids:withPort, mode:'sea', index, t });
+assert.ok(continuedSea.some(item => item.append[0] === 'islands:cheong'));
+assert.ok(continuedSea.every(item => item.append.length === 1));
 const remaining = args => searchOutings(lastSlot, { ids:seven, index, t, ...args })
   .filter(item => item.metres);
 const singles = remaining({});
@@ -86,6 +92,23 @@ assert.equal(remaining({ fresh:true, recent:[{kind:'trails',key:rows[0].key}] })
 const tail = 'trails:' + rows[0].key;
 assert.equal(remaining({ids:seven.slice(1).concat(tail)}).length, rows.length - 1);
 assert.equal(remaining({ids:seven.concat(tail)}).length, 0);
+
+// The picker searches each language separately, including the run and
+// section in either spelling. A query cannot straddle two names.
+{
+  const names = new Map([['완도', 'Wando'], ['건다시마', 'Dried Kelp'], ['올레길6', 'Olle Trail 6']]);
+  const search = query => find({ query, t:name => names.get(name) || name });
+  assert.equal(search('도 Wando').length, 0);
+  assert.equal(search('마 Dried').length, 0);
+  assert.equal(search('항완도항').length, 0);
+  assert.ok(search('Dried KELP').some(item => item.ids[0] === 'rural:wando'));
+  // An old entry with a malformed key cannot hide a real port.
+  assert.deepEqual(find({ fresh:true, recent:[{ kind:'islands', key:['cheong'] }] }), all);
+  const walk = search('올레길6 1-1');
+  assert.ok(walk.length);
+  assert.deepEqual(walk, search('OLLE trail 6 1-1'));
+  assert.deepEqual(search('도 Wando'), search('도\nWando'));
+}
 
 const wando = find({ mode:'delivery', query:'Wa Ndo' })[0];
 const chain = find({ mode:'walk' }).find(item => item.ids.length === 3);

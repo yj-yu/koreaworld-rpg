@@ -39,7 +39,7 @@ export function create(ctx) {
   geo.setAttribute('position', aP); geo.setAttribute('normal', aN); geo.setAttribute('color', new T.BufferAttribute(col, 4, true)); geo.setAttribute('aLit', new T.BufferAttribute(lit, 4, true)); geo.boundingSphere = new T.Sphere(new T.Vector3(60, 10, 40), 380);
   for (let i = 0; i < n0; i++) { // walking surfaces, for planks and the glow of the rails: 1 bridge, .5 view deck, .25 the red ramp over the arch
     if (nor[i * 4 + 1] < 90) continue; const x = pos[i * 3] + ORG[0], y = pos[i * 3 + 1], z = pos[i * 3 + 2] + ORG[1], [b, v] = alongBridge(x, z), on = b > START - .1 && b < END + .1 && abs(v) < 2.2; let f = 0;
-    if (on && col[i * 4] > col[i * 4 + 1] * 1.8 && y > DECK - 2.5) f = 64; else if (abs(y - DECK) < .02) f = on ? 255 : 128; lit[i * 4 + 2] = f;
+    if (on && col[i * 4] > col[i * 4 + 1] * 1.8 && y > DECK - 2.5) f = 64; else if (abs(y - (on && b > 140 ? deckY(b) : DECK)) < .02) f = on ? 255 : 128; lit[i * 4 + 2] = f;
   }
   const vec = (a, b) => `vec2(${a.toFixed(4)}, ${b.toFixed(4)})`, axes = i => { const [o, d] = PLANKS[i]; return `vec2(dot(q, ${vec(...d)}), dot(q, ${vec(d[1], -d[0])}))`.replaceAll('q,', `position.xz - ${vec(o[0] - ORG[0], o[1] - ORG[1])},`); };
   const mat = new T.MeshLambertMaterial({ vertexColors: true }); // light at night: x the colours that wander along the arch, y warm lamps
@@ -113,7 +113,7 @@ bool deckP = vWalk.z > .4 && vWalk.z < .6; if (vWalk.z > .4) { vec2 w = vWalk.xy
   function slow(P) {
     glow ||= ctx.scene.getObjectByName('streetlight-pools')?.material?.uniforms?.uGlow || null; U.uNight.value = glow ? min(1, glow.value) : 0;
     let b = -1, bd = 60; for (let i = 0; i < WHEELS.length; i++) { const d = hypot(WHEELS[i][0] - P.x, WHEELS[i][1] - P.z); if (d < bd) { bd = d; b = i; } } if (b !== shown && act < 0) { shown = b; if (b < 0) clearWheel(); else { fill = level = walk.done.includes(b) ? 1 : 0; draw(); } }
-    const [s, v] = alongBridge(P.x, P.z), on = s > -8 && s < 252 && abs(v) < 4 && ctx.st.mode === 'walk' && abs(P.y - deckY(s)) < 1.2; const [a, yes] = crossed(at, s, on); at = a;
+    const [s, v] = alongBridge(P.x, P.z), on = s > -8 && s < END + 3 && abs(v) < 4 && ctx.st.mode === 'walk' && abs(P.y - deckY(s)) < 1.2; const [a, yes] = crossed(at, s, on); at = a;
     if (on && !openAt(ctx.hour) && clockS > told) { told = clockS + 90; ctx.say('선유교와 선유도공원은 06시부터 24시까지 열어요. 지금은 문을 닫은 시간이에요.'); }
     if (yes && openAt(ctx.hour)) { const sv = save(); if (U.uNight.value > .5) { if (!sv.night) { sv.night = 1; ctx.xp(50, '불 켜진 선유교 건너기'); ctx.keep(); ctx.say('🌈 불 켜진 선유교를 걸어서 건넜어요. 빛깔이 아치를 따라 천천히 바뀌어요.'); } } else if (!sv.day) { sv.day = 1; ctx.xp(25, '선유교 건너기'); ctx.keep(); ctx.say('선유교를 걸어서 건넜어요. 해가 지면 아치에 색색의 불이 들어와요.'); } }
   }

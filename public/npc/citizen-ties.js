@@ -95,6 +95,47 @@ export function censusTie(a, b) {
   return a.home_building_id > 0 && a.home_building_id === b.home_building_id ? 'nb' : 0;
 }
 
+// Skip pairs without a shared census ID or a common server household.
+// Each column links a citizen to the next matching ID in street order.
+// Consume rows from left to right so each column is merged in that same
+// order, even for people who share several IDs. Retain only array offsets.
+const censusKeys = ['household_id','school_id','workplace_id','home_building_id'];
+const serverKeys = ['agent'];
+export function tieCandidates(actors) {
+  const n = actors.length;
+  // Small groups cost less to compare directly.
+  if (n < 64 || n > 1024) return;
+  const a = actors[0].npc.sim, census = a.pop === 'census';
+  if (!census && !a.nsim) return;
+  const fields = census ? censusKeys : serverKeys;
+  const next = new Uint16Array(n*fields.length).fill(n);
+  const heads = new Map();
+  for (let k = 0; k < fields.length; k++) {
+    heads.clear();
+    const key = fields[k];
+    let links = 0;
+    for (let i = n-1; i >= 0; i--) {
+      const p = actors[i].npc.sim;
+      if (!k && (census ? p.pop !== 'census' : !p.nsim || p.pop === 'census')) return;
+      const id = p[key];
+      if (census && (key === 'school_id' ? !id : !(id > 0))) continue;
+      const j = heads.get(id);
+      if (j !== undefined) {
+        // The ordinary pass also handles a densely shared site.
+        if (++links * 4 > 3*n) return;
+        next[k*n+i] = j;
+      }
+      heads.set(id,i);
+    }
+  }
+  return i => {
+    const j = census ? Math.min(next[i],next[n+i],next[2*n+i],next[3*n+i]) : next[i];
+    if (j < n) for (let k = i; k < next.length; k += n)
+      if (next[k] === j) next[k] = next[k-i+j];
+    return j;
+  };
+}
+
 const known = new Set(['fam','sch','cow','colleague','friend']);
 export const tipKind = kind => known.has(kind) ? kind : 'nb';
 
@@ -121,6 +162,43 @@ export function canApologize(contact, a, p, now) {
     Math.hypot(a.x - p.x, a.z - p.z) <= 4.5);
 }
 
+// A server assigns its own numbers. Keep incidents with those people in
+// this visit only, even if an older save still has an entry for that ID.
+// Other residents retain their usual body-specific, 200-person history.
+export function streetDeeds(read, write) {
+  let local, visit;
+  function reload() {
+    visit = null;
+    local = Object.create(null);
+    for (const [id, row] of Object.entries(read() || {})) {
+      if (!id.startsWith('nsim:') && Array.isArray(row)) local[id] = row;
+    }
+  }
+  reload();
+  const get = id => visit?.[id] || local[id];
+  function set(id, row) {
+    const records = id.startsWith('nsim:') ? visit ??= Object.create(null) : local;
+    const fresh = !records[id];
+    records[id] = row;
+    if (fresh) {
+      const keys = Object.keys(records);
+      if (keys.length > 200) {
+        keys.sort((a,b) => records[a][2] - records[b][2]);
+        for (let i = 0; i < keys.length - 200; i++) delete records[keys[i]];
+      }
+    }
+    if (records === local) write(local);
+  }
+  function note(id, kind, detail = '') {
+    if (!id || typeof id !== 'string') return;
+    const old = get(id), now = Date.now();
+    if (kind === 'b' && old && old[0] !== 'b' && now - old[2] < 6e8) return;
+    set(id,[kind, detail, now]);
+    return now;
+  }
+  return { get, set, note, reload, leaveCommunity() { visit = null; } };
+}
+
 // A bump isn't a way to make a friend. An apology can undo only this loss.
 // Remember it on this exact deed, never over a newer or protected memory.
 export function settleBump(contact, deed, affinity) {
@@ -132,7 +210,8 @@ export function settleBump(contact, deed, affinity) {
 
 // Completed street encounters between two simulated citizens. The caller
 // verifies presence and completion. No spoken words or player state enter.
-// Model choices: remember three separate days per activity for one week.
+// Model choices: three days per activity in one week. After personal
+// conversations on two days, keep recognition alone for four weeks.
 const HOUR = 3600000, WEEK = 168 * HOUR, LIMIT = 128;
 const time = t => Number.isSafeInteger(t) && t >= 0;
 const tile = n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
@@ -144,12 +223,54 @@ const pair = (a,b) => a < b ? a + '|' + b : b + '|' + a;
 
 export function sharedHistory(saved, now, utcOffset = 9) {
   const day = t => Math.floor((t / HOUR + utcOffset) / 24);
-  const pairs = new Map();
-  function record(a,b,at,place,kind,topic) {
+  const pairs = new Map(), contacts = new Map();
+  // An upper bound avoids building a visible roster after every link
+  // has expired. Individual lookups still check their actual dates.
+  let latestExpiry = 0;
+  // One optional v1 row field [last encounter, square, depth]. A group
+  // greeting (0) is recognition, not a private conversation (1 or 2).
+  const live = (link,at) => link && at >= link[0] && at - link[0] < (link[2] === 2 ? 4*WEEK : WEEK);
+  // Index only the first ID in canonical order. Each pair is tried once,
+  // without testing the memory of every possible pair in a crowd.
+  function index(key,add) {
+    const [id,peer] = key.split('|'), set = contacts.get(id);
+    if (add) {
+      if (set) set.add(peer); else contacts.set(id,new Set([peer]));
+    } else {
+      set.delete(peer);
+      if (!set.size) contacts.delete(id);
+    }
+  }
+  function put(key,events,link) {
+    if (link) latestExpiry = Math.max(latestExpiry,link[0] + (link[2] === 2 ? 4*WEEK : WEEK));
+    if (!!link !== !!pairs.get(key)?.link) index(key,!!link);
+    pairs.delete(key);
+    pairs.set(key,{events,link});
+    if (pairs.size > LIMIT) {
+      const first = pairs.keys().next().value;
+      if (pairs.get(first).link) index(first,false);
+      pairs.delete(first);
+    }
+  }
+  function introduce(a,b,at,place) {
+    if (!time(at) || !tile(place) || a === b || !citizen(a) || !citizen(b)) return false;
+    const key = pair(a,b), row = pairs.get(key);
+    if (row && (live(row.link,at) || row.link?.[0] > at || row.events.at(-1)?.[0] > at)) return false;
+    put(key,row?.events || [],[at,place,0]);
+    return true;
+  }
+  function recognize(a,b,at,place) {
+    if (!time(at) || !tile(place) || a === b || !citizen(a) || !citizen(b)) return;
+    const row = pairs.get(pair(a,b)), link = row?.link;
+    if (!live(link,at) || row.events.at(-1)?.[0] > at) return;
+    if (link[2] === 2) return at - link[0] < WEEK ? 'friend' : 'old';
+    if (link[1] === place) return link[2] ? 'regular' : 'face';
+  }
+  function record(a,b,at,place,kind,topic,personal=false) {
     if (kind !== 'talk' && kind !== 'walk' || !time(at) || !tile(place) ||
         a === b || !citizen(a) || !citizen(b)) return false;
-    const key = pair(a,b), past = pairs.get(key) || [];
-    if (past.length && past.at(-1)[0] > at) return false;
+    const key = pair(a,b), row = pairs.get(key), past = row?.events || [];
+    if (past.at(-1)?.[0] > at || row?.link?.[0] > at) return false;
     const last = past.findLast(e => e[2] === kind);
     // Keep only the latest neighbour topic index, never the dialogue.
     // Older v1 saves have three fields and simply omit this hint.
@@ -164,18 +285,26 @@ export function sharedHistory(saved, now, utcOffset = 9) {
     if (next.filter(e => e[2] === kind).length === 3) next.splice(next.findIndex(e => e[2] === kind), 1);
     if (last?.length === 4) last.pop();
     next.push(subject ? [at,place,kind,topic] : [at,place,kind]);
-    pairs.delete(key);
-    pairs.set(key,next);
-    if (pairs.size > LIMIT) pairs.delete(pairs.keys().next().value);
+    let link = live(row?.link,at) ? row.link : undefined;
+    if (kind === 'talk' && personal) link = [at,place,link?.[2] ? 2 : 1];
+    // A real walk can maintain a friendship. It cannot create one.
+    if (kind === 'walk' && link?.[2] === 2 && at - link[0] < WEEK &&
+        at - link[0] >= 6*HOUR && day(at) !== day(link[0]))
+      link = [at,place,2];
+    put(key,next,link);
     return true;
   }
-  function recall(a,b,at,place) {
+  function recall(a,b,at,place,greeting=false) {
     if (!pairs.size || !time(at) || !tile(place) || a === b || !citizen(a) || !citizen(b)) return null;
-    const past = pairs.get(pair(a,b));
-    if (!past) return null;
-    const ageMs = at - past.at(-1)[0];
+    const past = pairs.get(pair(a,b))?.events;
+    if (!past?.length) return null;
+    const last = past.at(-1), ageMs = at - last[0];
     if (ageMs < 0 || ageMs >= WEEK) return null;
     const result = {talks:0,walks:0,familiar:false,ageMs};
+    // A walk elsewhere and a conversation here do not establish a walk
+    // here. Only recall the latest completed outing, on a different day.
+    if (greeting && last[1] === place && ageMs >= 6*HOUR && day(at) !== day(last[0]))
+      result.lastHere = last[2];
     for (const [t,p,k,topic] of past) {
       if (at - t >= WEEK) continue;
       if (k === 'walk') result.walks++; else result.talks++;
@@ -186,9 +315,13 @@ export function sharedHistory(saved, now, utcOffset = 9) {
   }
   function save(at) {
     const rows = [];
-    if (time(at)) for (const [key,past] of pairs) {
-      const live = past.filter(e => at >= e[0] && at - e[0] < WEEK);
-      if (live.length) rows.push([...key.split('|'), live.map(e => e.slice())]);
+    if (time(at)) for (const [key,{events,link}] of pairs) {
+      const recent = events.filter(e => at >= e[0] && at - e[0] < WEEK);
+      const keep = live(link,at);
+      if (!recent.length && !keep) continue;
+      const row = [...key.split('|'), recent.map(e => e.slice())];
+      if (keep) row.push(link.slice());
+      rows.push(row);
     }
     return {version:1,rows};
   }
@@ -199,7 +332,26 @@ export function sharedHistory(saved, now, utcOffset = 9) {
         if (Array.isArray(e) && time(e[0]) && now >= e[0] && now - e[0] < WEEK)
           record(row[0], row[1], e[0], e[1], e[2], e[3]);
       }
+      const [a,b,,link] = row;
+      if (!Array.isArray(link) || link.length !== 3 || !time(link[0]) || !tile(link[1]) ||
+          ![0,1,2].includes(link[2]) || !live(link,now) || a === b || !citizen(a) || !citizen(b)) continue;
+      const key = pair(a,b), previous = pairs.get(key);
+      if (previous?.link || link[2] && now - link[0] < WEEK &&
+          !previous?.events.some(e => e[0] === link[0] && e[1] === link[1] && (link[2] === 2 || e[2] === 'talk'))) continue;
+      put(key,previous?.events || [],link.slice());
     }
   }
-  return {record,recall,save,clear:() => pairs.clear()};
+  // Only when the person is asked. No persistent reverse index or name.
+  function hasFriend(id,at) {
+    if (!citizen(id) || !time(at)) return false;
+    for (const [key,row] of pairs) {
+      if (row.link?.[2] === 2 && live(row.link,at) && !(row.events.at(-1)?.[0] > at) &&
+          (key.startsWith(id+'|') || key.endsWith('|'+id))) return true;
+    }
+    return false;
+  }
+  return {record,recall,save,introduce,recognize,hasFriend,
+    get hasContacts() { return contacts.size > 0; }, activeAt:at => at < latestExpiry,
+    peers:id => contacts.get(id)?.values(),
+    clear() { pairs.clear(); contacts.clear(); latestExpiry = 0; }};
 }

@@ -65,7 +65,7 @@ export function merchants(K, { most = 10, seen = SEEN, calls = null, prefix = K.
       const c = coll(); if (c) join(c, list, false);
       list = rows.map(r => {
         const id = prefix + '-' + r.id, h = hash(id), trade = r.trade || 'goods', A = APRON[trade] || APRON.goods;
-        return { id, uid: id, h, trade, own: r.work, seat: r.seat, x: r.x, z: r.z, floor: r.y, y: -1e4, yaw: r.yaw, mode: r.seat ? 'sit' : 'stand', age: r.age ?? 38 + h % 36, sex: r.sex ?? (h >>> 8) % 100 < (trade === 'fish' || trade === 'meat' ? 45 : 66) ? '여자' : '남자', duty: r.duty || 'stall', col: r.col ?? A[(h >>> 16) % A.length], p: (h % 100) / 100, key: r.id };
+        return { id, uid: id, h, trade, own: r.work, seat: r.seat, x: r.x, z: r.z, floor: r.y, y: -1e4, yaw: r.yaw, mode: r.seat ? 'sit' : 'stand', age: r.age ?? 38 + h % 36, sex: r.sex ?? ((h >>> 8) % 100 < (trade === 'fish' || trade === 'meat' ? 45 : 66) ? '여자' : '남자'), duty: r.duty || 'stall', col: r.col ?? A[(h >>> 16) % A.length], p: (h % 100) / 100, key: r.id };
       });
       wait = 0;
     },

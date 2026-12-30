@@ -241,7 +241,9 @@ export function hubs(field, api) {
   // ---- where to go next ----
   function next() {
     const J = trip(), P = on.plan, view = api.view(on), pick = (list, at) => list.reduce((a, b) => hypot(at(b)[0] - d, at(b)[1] - k) < hypot(at(a)[0] - d, at(a)[1] - k) ? b : a), at = s => [s.d, s.k, s.y];
-    if (J.arrived || J.leaving) {
+    // Direct an expired ticket through the remaining one-way checks
+    // before aiming at a belt on a different floor.
+    if (J.arrived || (J.leaving && J.stage >= 3)) {
       if (J.bag === 'sent' && view.S.bag?.at) {
         const b = view.S.bag, goal = [...b.f.to(3.4, 0), GROUND], close = y < 1 && hypot(goal[0] - d, goal[1] - k) < 12;
         if (close && !b.near) { b.near = true; b.t = 28; } // the case comes round a few seconds after its owner
@@ -249,8 +251,10 @@ export function hubs(field, api) {
       }
       return { key: 'exit', text: '나가는 곳', goal: [...P.door.to(0, 2.4), GROUND], end: [...P.door.to(0, -.6), GROUND] };
     }
-    if (!J.flight && !crew()) return J.stage >= 1 ? { key: 'exit', text: '나가는 곳', goal: [...P.door.to(0, 2.4), GROUND], end: [...P.door.to(0, -.6), GROUND] } : { key: 'kiosk', text: '체크인', goal: at(pick(view.spots.filter(s => s.kind === 'kiosk'), at)) };
-    if (!J.flight) return null;
+    if (!J.flight && !J.leaving) {
+      if (crew()) return null;
+      return J.stage >= 1 ? { key: 'exit', text: '나가는 곳', goal: [...P.door.to(0, 2.4), GROUND], end: [...P.door.to(0, -.6), GROUND] } : { key: 'kiosk', text: '체크인', goal: at(pick(view.spots.filter(s => s.kind === 'kiosk'), at)) };
+    }
     if (J.bag === 'with' && J.stage < 1) return { key: 'drop', text: `수하물 부치기, ${J.flight.letter} 카운터`, goal: at(view.spots.filter(s => s.kind === 'drop' && s.letter === J.flight.letter).reduce((a, b) => hypot(b.d - d, b.k - k) < hypot(a.d - d, a.k - k) ? b : a)) };
     const a = y > UPPER - .5 && hallOf(d, k); // the hall is above the counters at Gimpo
     if (J.stage < 3) {
@@ -344,8 +348,24 @@ export function hubs(field, api) {
       if (i >= 0) {
         const at = (lo, hi, st0) => t > lo && t < hi && J.stage === st0;
         if (at(.1, 1.75, 0)) { key = 'pass' + n; if (!J.flight) say(toast, '탑승권이 없습니다. 먼저 체크인하세요.', 'must'); else if (J.bag === 'with') say(toast, `부칠 짐이 남았습니다. ${J.flight.letter} 카운터에서 수하물을 부치세요.`, 'must'); else if ((hold += dt) > .7) { J.stage = 1; open.set(key, 1); hold = 0; aimKey = ''; say(toast, on.plan.passports ? '탑승권 확인. 보안검색대로 가세요.' : '신분증과 탑승권 확인. 보안검색대로 가세요.', 'must'); } }
-        else if (at(10.4, 13.6, 1)) { key = 'scan' + n; const q = v.checks[n]; if (!q.go) q.go = .01; if ((hold += dt) > 1.8) { const abroad = on.plan.passports && J.flight.abroad; J.stage = abroad ? 2 : 3; open.set(key, 1); hold = 0; aimKey = ''; say(toast, abroad ? '보안검색 통과. 출국심사로 가세요.' : `보안검색 통과. ${J.flight.gate}번 탑승구로 가세요.`, 'must'); } }
-        else if (at(25.6, 27.6, 2)) { key = 'exit' + n; if ((hold += dt) > 1.4) { J.stage = 3; open.set(key, 1); hold = 0; aimKey = ''; say(toast, `출국심사를 마쳤습니다. ${J.flight.gate}번 탑승구로 가세요.`, 'must'); } }
+        else if (at(10.4, 13.6, 1)) {
+          key = 'scan' + n;
+          const q = v.checks[n]; if (!q.go) q.go = .01;
+          if ((hold += dt) > 1.8) {
+            // A missed departure retires the ticket while its owner is
+            // still in this one-way lane. Finish the checks to reach the belt.
+            const abroad = on.plan.passports && (J.flight ? J.flight.abroad : J.missedAbroad);
+            J.stage = abroad ? 2 : 3; open.set(key, 1); hold = 0; aimKey = '';
+            if (abroad) say(toast, '보안검색 통과. 출국심사로 가세요.', 'must');
+            else if (J.flight) say(toast, `보안검색 통과. ${J.flight.gate}번 탑승구로 가세요.`, 'must');
+          }
+        } else if (at(25.6, 27.6, 2)) {
+          key = 'exit' + n;
+          if ((hold += dt) > 1.4) {
+            J.stage = 3; open.set(key, 1); hold = 0; aimKey = '';
+            if (J.flight) say(toast, `출국심사를 마쳤습니다. ${J.flight.gate}번 탑승구로 가세요.`, 'must');
+          }
+        }
       }
       if (t > 17) for (const q of v.checks) q.go = 0;
       if (key !== holdKey) { holdKey = key; hold = 0; }
@@ -357,6 +377,9 @@ export function hubs(field, api) {
     // belt handoff. Its deadline needs no new timetable row each frame.
     if (J.flight && !J.arrived && J.stage >= 0 && J.flight.at - now() <= SHUT - 1) {
       if (J.stage >= 1) {
+        // Domestic departures from a mixed terminal skip passport control
+        // even when the departure expires in the security lane.
+        J.missedAbroad = J.flight.abroad;
         J.flight = null; J.leaving = true;
         if (J.bag === 'sent') v.S.bag = { on: 'loop', f: v.loops[0], t: 0 };
       } else {

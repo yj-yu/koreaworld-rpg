@@ -17,10 +17,13 @@ export const scenery = {
   'hyundai-seoul': [400, () => import('../nature/hyundai-seoul.js')],
   seonyudo: [700, () => import('../nature/seonyudo.js')],
   ttukseom: [1100, () => import('../nature/ttukseom.js')],
-  seoulsup: [840, () => import('../nature/seoulsup.js')],
+  seoulsup: [890, () => import('../nature/seoulsup.js')],
   // The low-detail stands share the Seoul Forest anchor. The grove
-  // at the edge of the park can still be visible 1,982 m from it on approach.
-  'seoulsup-far': [2100, () => import('../nature/seoulsup-far.js'), 'seoulsup'],
+  // at the edge of the park can still be visible 1,982 m from it on approach,
+  // and the waterworks museum 2,341 m.
+  'seoulsup-far': [2390, () => import('../nature/seoulsup-far.js'), 'seoulsup'],
+  // Community centre, lakeside toilets, waterworks museum and two shelters
+  'seoulsup-halls': [1130, () => import('../nature/seoulsup-halls.js'), 'seoulsup'],
   seouldal: [780, () => import('../nature/seouldal.js')],
   insecthouse: [430, () => import('../nature/insecthouse.js')],
   windhill: [600, () => import('../nature/windhill.js')],
@@ -33,12 +36,12 @@ export const scenery = {
 // metres including approach room. A zero pair is a gap between parks.
 // tests/park-range.mjs derives the limits from the real site footprints.
 const banks = [
-  -38,-25,-38,-19,-34,-16,-28,-13,-34,-11,-34,-9,-18,-9,0,0,0,0,-14,-5,
-  -14,-1,-13,4,-11,20,-7,22,-2,26,1,29,4,34,9,38,12,39,19,41,
+  -39,-25,-39,-19,-34,-16,-28,-13,-34,-11,-34,-9,-18,-9,0,0,0,0,-14,-5,
+  -14,-1,-13,4,-11,20,-7,22,-2,26,1,29,4,34,9,38,12,39,18,41,
   31,41,31,44,33,48,35,54,32,57,32,59,32,59,37,56,45,59,48,61,
   49,61,52,71,52,71,52,71,53,69,48,67,42,63,36,58,32,51,32,45,
-  32,40,28,40,28,38,28,39,30,43,32,56,34,57,36,57,36,59,38,59,
-  39,59,41,57,38,55,29,52,20,46,6,38,0,33,-3,23,-4,9,-4,4,
+  32,40,28,36,28,38,28,39,30,42,32,56,34,57,36,57,36,59,38,59,
+  39,59,44,57,38,56,29,52,20,45,6,38,0,33,-3,23,-4,9,-4,4,
 ];
 export function nearBank({ x, z }, margin = 0) {
   const first = Math.max(0, Math.floor((x - margin) / 500) + 31);

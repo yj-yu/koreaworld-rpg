@@ -611,4 +611,11 @@ assert.ok(!rides({ inputs: null, ref: 'refs/heads/merge-train/1' }) && !rides({}
     for (const event of [{}, labels('full check')]) assert.deepEqual(jobs(event), ['render', 'flight', 'ui']);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
+{
+  const tests = ['market-merchants.mjs', 'market-dongmyo.mjs', 'market-garak.mjs'];
+  const run = f => [...buildPlan([f], tests, () => '').selected.keys()].sort();
+  for (const f of ['dongmyo', 'dongmyo-goods']) assert.deepEqual(run(`public/markets/${f}.js`), ['market-dongmyo.mjs', 'market-merchants.mjs']);
+  assert.deepEqual(run('public/markets/mangwon.js'), ['market-merchants.mjs']);
+  assert.deepEqual(run('public/markets/merchants.js'), [...tests].sort());
+}
 console.log('[PASS] PR test selection, assets, renamed files, docs, deduplication and stale rules');

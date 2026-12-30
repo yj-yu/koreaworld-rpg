@@ -131,12 +131,16 @@ export function createStorefronts({ THREE }, scene) {
   const have = new Map(); // file -> its walls, of the set that stands
   const slot = (x, z) => Math.round(x / 2) + ',' + Math.round(z / 2);
   function changed() { rev++; for (const f of listeners) f(); }
+  let motel = null; const floorTurn = () => scene.userData.marketFloorTurn || 0;
+  const guest = { get rev() { return (motel?.rev || 0) + floorTurn(); }, at: (x, z) => !!motel?.at(x, z) || !!globalThis.__marketFloor?.(x, z, 0) };
   const stats = globalThis.__storefronts = {
     // The fronts of the bays of the wall whose middle is (x, z), as in the data. null until the files of this district have come.
     get ready() { return !!find; }, wallAt: (x, z, nx, nz) => find?.(x, z, nx, nz)?.bays || null,
-    bays: 0, total: 0, triangles: 0, longest: 0, get rev() { return rev + (this.guest?.rev || 0); }, // guest: { rev, at(x, z) }, bays that another module fits out (motels.js)
+    bays: 0, total: 0, triangles: 0, longest: 0, get rev() { return rev + this.guest.rev; },
+    // Bays that another module fits out: a motel (motels.js sets its { rev, at(x, z) }) or a market (markets/floor.js).
+    set guest(g) { motel = g; }, get guest() { return guest; },
     // Does the bay whose middle is near (x, z) have a front of its own?
-    owns(x, z) { for (const a of [0, -1, 1]) for (const b of [0, -1, 1]) for (const p of known.get(Math.round(x / 2) + a + ',' + (Math.round(z / 2) + b)) || []) if (Math.hypot(p[0] - x, p[1] - z) < p[2] * .5) return true; return !!this.guest?.at(x, z); },
+    owns(x, z) { for (const a of [0, -1, 1]) for (const b of [0, -1, 1]) for (const p of known.get(Math.round(x / 2) + a + ',' + (Math.round(z / 2) + b)) || []) if (Math.hypot(p[0] - x, p[1] - z) < p[2] * .5) return true; return this.guest.at(x, z); },
   };
   const tiles = () => { const t = G().streamer.relief?.tiles; return t ? [...t.values()].filter(e => spots.some(b => inTiles(b, e))) : []; };
   // Every bay with a front: [x, z, width, the quad, index of the bay, its front]. Worked out once for each loaded wall geometry.
@@ -169,7 +173,7 @@ export function createStorefronts({ THREE }, scene) {
   }
   function* build(px, pz, dark, rate) {
     const all = [], g = G(), coll = g.streamer.collider;
-    for (const e of tiles()) { for (const b of yield* baysOf(e)) all.push(b); yield; }
+    for (const e of tiles()) { for (const b of yield* baysOf(e)) if (!guest.at(b[0], b[1])) all.push(b); yield; }
     // Only the bays that made it through the range and triangle limits
     // replace ordinary window frames. Never retain a tile in this index.
     const at = new Map();
@@ -249,7 +253,7 @@ export function createStorefronts({ THREE }, scene) {
     if (!job && ++wait >= 12) {
       wait = 0;
       const dark = night.value, rate = g.streamer.windowRates?.[3] ?? 1;
-      const k = [Math.round(p.x / STEP), Math.round(p.z / STEP), shutterKey(dark, rate), ...tiles().map(e => ((e.waiting ? e.back : e)?.group?.userData.shopGeo?.id || 0) + '.' + (e.signMesh?.id || 0))].join();
+      const k = [Math.round(p.x / STEP), Math.round(p.z / STEP), shutterKey(dark, rate), floorTurn(), ...tiles().map(e => ((e.waiting ? e.back : e)?.group?.userData.shopGeo?.id || 0) + '.' + (e.signMesh?.id || 0))].join();
       if (k !== key) { key = k; job = { run: build(p.x, p.z, dark, rate) }; stats.longest = 0; }
     }
     if (!job) return;

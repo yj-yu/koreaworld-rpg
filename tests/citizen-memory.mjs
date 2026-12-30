@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { citizenMemory, greetingWitness, exchangeNews, confideOnce, introduceNeighbour, localPair, MAX_PEOPLE, TTL } from '../public/npc/citizen-memory.js';
 import { memoryStorage } from '../public/npc/memory-storage.js';
-import { canApologize, settleBump, introductionTie } from '../public/npc/citizen-ties.js';
+import { fear } from '../public/npc/dread.js';
+import { canApologize, settleBump, introductionTie, streetDeeds } from '../public/npc/citizen-ties.js';
 import { homeWords, recallLine, witnessLine, streetIntroduction, promiseTurn, promiseHint, promiseReplies, promiseWelcome, streetPromise, rumourTurn } from '../public/npc/memory-lines.js';
 import { SocialEngine, stepNeighborGreeting } from '../public/npc/core.js';
 
@@ -351,6 +352,28 @@ store.dispose();
 for(let i=0;i<10000;i++) j.apply({type:'talk',id:'p'+i,at:i+1,place:'Seoul'});
 assert.equal(j.snapshot().people.length,MAX_PEOPLE);
 assert.equal(j.recall('p0'),undefined);
+// A local walk and a community visit can have the same agent number.
+// Only the local promise survives a reload or leaving the community.
+{
+  const at = Date.parse('2026-12-30T13:00:00+09:00'), local = 'sim:56576', guest = 'nsim:884:0';
+  const home = citizenMemory(), away = home.forCitizen({uuid:guest,sim:{nsim:true}});
+  const keep = (journal,id) => {
+    journal.apply({type:'talk',id,place,at:at-TTL-90000});
+    for (const [action,t] of [['offer',at-TTL-2],['agree',at-TTL-1],['answer',at-1]])
+      journal.apply({type:'promise',action,id,place,at:t});
+    return journal.recall(id)?.promise?.phase;
+  };
+  assert.equal(keep(home,guest),undefined);
+  assert.equal(keep(home,local),'kept');
+  assert.equal(keep(away,guest),'kept');
+  assert.equal(away.recall(local),undefined);
+  const saved = citizenMemory(home.snapshot());
+  assert.equal(saved.recall(local).promise.phase,'kept');
+  assert.equal(saved.recall(guest),undefined);
+  home.leaveCommunity();
+  assert.equal(home.forCitizen({uuid:guest,sim:{nsim:true}}).recall(guest),undefined);
+  assert.equal(home.recall(local).promise.phase,'kept');
+}
 // Cross midnight in Korea, even across a year boundary. Use the actual event
 // and dialogue adapters without waiting for a wall clock or a rendering tick.
 {
@@ -600,6 +623,38 @@ assert.equal(j.recall('p0'),undefined);
   assert.equal(silent.line,'');
   assert.ok(book.apply({...silent.event,id,at:now+TTL}));
   assert.equal(approach(now+TTL+1),undefined);
+}
+// A saved resident and visitors with a reused server ID must never share
+// an incident. React within this visit, including after an apology.
+{
+  const guest = 'nsim:44:0', twin = 'nsim:44:1', me = 'street:44';
+  let disk = { [guest]:['x','',Date.now()], [me]:['j','',Date.now()] }, writes = 0;
+  const deeds = streetDeeds(() => structuredClone(disk), d => { disk = structuredClone(d); writes++; });
+  assert.equal(deeds.get(guest),undefined);
+  assert.equal(deeds.get(me)[0],'j');
+  deeds.note(twin,'x');
+  assert.ok(fear(deeds.get(twin),10,10));
+  assert.equal(deeds.note(twin,'b'),undefined);
+  const stamp = deeds.note(guest,'b');
+  const apology = settleBump({ stamp },deeds.get(guest),0);
+  deeds.set(guest,apology.record);
+  assert.equal(deeds.get(guest)[1],'sorry');
+  assert.equal(writes,0);
+  deeds.note(me,'w');
+  assert.deepEqual(Object.keys(disk),[me]);
+  deeds.leaveCommunity();
+  assert.equal(deeds.get(guest),undefined);
+  assert.equal(fear(deeds.get(twin),10,10),0);
+  assert.equal(deeds.get(me)[0],'w');
+  deeds.note(guest,'j');
+  disk = {};
+  deeds.reload();
+  assert.equal(deeds.get(me),undefined);
+  assert.equal(deeds.get(guest),undefined);
+  for (let i = 0; i < 205; i++) deeds.note('nsim:'+i+':0','h');
+  assert.equal(deeds.get('nsim:0:0'),undefined);
+  assert.equal(deeds.get('nsim:204:0')[0],'h');
+  assert.equal(writes,1);
 }
 // Only the affected, nearby pedestrian can receive this check-in, and only once.
 {

@@ -1,8 +1,8 @@
 import { crew } from './crew.js';
-import { daily } from './daily.js';
+import { daily, marketHours } from './daily.js';
 import { apcs } from './jeju.js';
 import { loadLimit } from './ledger.js';
-import { methods } from './packing.js';
+import { methods, readyDay } from './packing.js';
 import { fairOptions, fairStops, regions } from './places.js';
 import { nearestCentre, preview } from './planner.js';
 import { goods } from './products.js';
@@ -37,11 +37,23 @@ export function fairBoard(state, env, choice = {}) {
   // One crop and release date per picker. Buyers settling on the same day
   // share a production forecast, never a freight allowance or a receipt.
   const markets = [batch];
+  // This load has one pickup date and packing delay. A market's open
+  // hours and next session depend only on its set of calendar digits.
+  const ready = readyDay({ pack, day: env.day });
+  const hour = ready === env.day ? env.hour : 0;
+  const sessions = new Map();
   const rows = [];
   for (const { channel, stop } of fairOptions(region)) {
     const lot = { region, crop, centre, channel, quantity, day: env.day, harvest: duty.harvest };
     if (pack !== 'plain') lot.pack = pack;
-    const bill = preview(lot, env, state, fairStops(region, stop), batch, markets);
+    let mask = 0;
+    for (const digit of stop.digits) mask |= 1 << digit;
+    let hours = sessions.get(mask);
+    if (!hours) {
+      hours = marketHours(stop, ready, hour);
+      sessions.set(mask, hours);
+    }
+    const bill = preview(lot, env, state, fairStops(region, stop), batch, markets, env.day, hours);
     if (!bill) continue;
     const status = !bill.eligible ? 'late' : bill.open ? 'open' : 'closed';
     rows.push({ channel, stop, lot, bill, status, max, selectable: bill.eligible && quantity <= max });

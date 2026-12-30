@@ -73,11 +73,11 @@ Open source leaderboard, 2026-12-30. Points come only from merged work; see [how
 
 | # | Who | Share | Points | This week | Recognition |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 57.3% | 4608.8 | 1413.9 | Pillar |
-| 2 | [eetaekim](https://github.com/eetaekim) | 20.1% | 1614.2 | 1124.8 | Pillar |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.1% | 1138.1 | 568.4 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 3.2% | 254.3 | 133.9 | Core contributor |
-| 5 | [usingcolor](https://github.com/usingcolor) | 2.5% | 205.2 | 205.2 | Core contributor |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 56.9% | 4620.3 | 1425.4 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 20.0% | 1624.8 | 1135.4 | Pillar |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.0% | 1138.3 | 568.6 | Pillar |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 3.1% | 254.3 | 133.9 | Core contributor |
+| 5 | [usingcolor](https://github.com/usingcolor) | 3.1% | 253.7 | 253.7 | Core contributor |
 | 6 | Codex | 1.7% | 138.8 | 138.8 | Core contributor |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.3% | 24.8 | 24.8 | Thanks list |
 | 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.3% | 24.2 |  | Thanks list |
@@ -219,11 +219,11 @@ GitHub 계정 없이 [KO-OP 1.6.8](https://github.com/yj-yu/koreaworld-rpg/relea
 
 | # | 누구 | 비율 | 점수 | 이번 주 | 인정 |
 |---:|---|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 57.3% | 4608.8 | 1413.9 | 기둥 |
-| 2 | [eetaekim](https://github.com/eetaekim) | 20.1% | 1614.2 | 1124.8 | 기둥 |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.1% | 1138.1 | 568.4 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 3.2% | 254.3 | 133.9 | 핵심 기여자 |
-| 5 | [usingcolor](https://github.com/usingcolor) | 2.5% | 205.2 | 205.2 | 핵심 기여자 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 56.9% | 4620.3 | 1425.4 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 20.0% | 1624.8 | 1135.4 | 기둥 |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 14.0% | 1138.3 | 568.6 | 기둥 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 3.1% | 254.3 | 133.9 | 핵심 기여자 |
+| 5 | [usingcolor](https://github.com/usingcolor) | 3.1% | 253.7 | 253.7 | 핵심 기여자 |
 | 6 | Codex | 1.7% | 138.8 | 138.8 | 핵심 기여자 |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 0.3% | 24.8 | 24.8 | 감사 명단 |
 | 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 0.3% | 24.2 |  | 감사 명단 |

@@ -133,17 +133,82 @@ assert.equal(scene.children.length + extra.length, 0);
 // ---- the horn sounds in fog only, once a minute, and not while the sound is off ----
 let blasts = 0;
 const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {} });
-const node = more => ({ connect: q => q, disconnect() {}, ...more });
+const node = more => ({ connect(q) { this.output = q; this.connected = q; return q; }, disconnect() { this.connected = null; }, ...more });
+const tones = [], gains = [], output = node();
 globalThis.__koopAC = {
   state: 'running', currentTime: 0, destination: node(),
-  createGain: () => node({ gain: param() }), createBiquadFilter: () => node({ frequency: param() }),
-  createOscillator: () => { blasts += .5; return node({ frequency: param(), start() {}, stop() {} }); },
+  createGain: () => { const gain = node({ gain: param() }); gains.push(gain); return gain; }, createBiquadFilter: () => node({ frequency: param() }),
+  createOscillator: () => {
+    blasts += .5;
+    const tone = node({ frequency: param(), start() {}, stop(t) { if (t === undefined) this.stops = (this.stops || 0) + 1; } });
+    tones.push(tone); return tone;
+  },
 };
-globalThis.__koopSfx = { on: true };
+globalThis.__koopSfx = { on: true, port: () => ({ ctx: globalThis.__koopAC, out: output }) };
 const horn = createHorn();
 assert(foggy({ mode: 'haze', foggy: true }) && !foggy({ mode: 'clear', foggy: false }));
 for (let t = 0; t < EVERY * 3; t += .5) horn.step(true, t, 100);
 assert.equal(blasts, 3);
 for (let t = EVERY * 3; t < EVERY * 5; t += .5) horn.step(false, t, 100);
 assert.equal(blasts, 3);
+// Each documented horn station releases the sounding nodes as soon as its next visit update
+// finds clear weather, the sound switch off, or the player outside its audible range.
+const realNow = Date.now;
+let seconds = EVERY * 6;
+Date.now = () => seconds * 1000;
+for (const station of GROUPS.filter(([s]) => s.horn)) {
+  const [sx, sz] = K.xz(station[0].lat, station[0].lon);
+  const visit = createLighthouse(K, station);
+  for (const cancel of [
+    () => { globalThis.__game.weather.mode = 'clear'; },
+    () => { globalThis.__koopSfx.on = false; },
+    () => { globalThis.__game.st.pos.x += 1401; },
+    () => { globalThis.__koopAC.state = 'suspended'; },
+  ]) {
+    seconds += EVERY;
+    globalThis.__game.st.pos = { x: sx, z: sz };
+    globalThis.__game.weather.mode = 'fog';
+    globalThis.__koopSfx.on = true;
+    globalThis.__koopAC.state = 'running';
+    const start = tones.length;
+    visit.step(1);
+    assert.equal(tones.length - start, 2);
+    const sounding = tones.slice(start);
+    const gain = gains.at(-1);
+    cancel();
+    seconds += .5;
+    visit.step(1);
+    assert(sounding.every(t => t.stops === 1), `${station[0].id}: both tones stop when a blast is cancelled`);
+    assert.equal(gain.connected, null, 'cancelled signal no longer reaches audio output');
+    assert.equal(gain.output, output, 'signals use the game sound switch');
+    globalThis.__game.st.pos.x = sx;
+    globalThis.__game.weather.mode = 'fog';
+    globalThis.__koopSfx.on = true;
+    globalThis.__koopAC.state = 'running';
+    visit.step(1);
+    assert.equal(tones.length - start, 2, 'restoring conditions does not replay a minute');
+    seconds -= .5;
+  }
+  visit.dispose();
+}
+Date.now = realNow;
+
+// If the wall clock jumps, an unfinished earlier blast must not be replayed or lose
+// ownership of a replacement due to its delayed ended event.
+const jump = createHorn();
+jump.step(true, EVERY * 2, 100);
+const old = tones.slice(-2), ended = old[0].onended;
+jump.step(true, EVERY, 100);
+assert(old.every(t => t.stops === 1));
+const current = tones.slice(-2);
+ended();
+jump.stop();
+jump.stop();
+assert(current.every(t => t.stops === 1), 'late ending cannot lose the current signal or stop it twice');
+jump.step(true, EVERY * 3, 100);
+const natural = tones.slice(-2);
+natural[0].onended();
+assert.equal(gains.at(-1).connected, null, 'a completed blast also disconnects');
+jump.stop();
+assert(natural.every(t => !t.stops), 'a naturally completed signal needs no further stop');
 console.log(`[OK] ${STATIONS.length} lighthouses and ${PIERS.length} breakwater lights`);

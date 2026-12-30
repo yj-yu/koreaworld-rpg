@@ -18,6 +18,7 @@ import numpy as np
 
 from .backend import Backend, hmix, uniform
 from .archetypes import C, STUDENT, CHILD, RETIREE
+from .meeting_places import regular
 
 DAY = 86400.0
 H = 3600.0
@@ -99,8 +100,19 @@ def make_plan(B: Backend, pop, ids, day, table, table_idx=None):
     out_r = B.where(leisure_role, leis_r, shop_r)
     at_work = commuter & (u[6] < 0.4)
     ax, az = B.where(at_work, wx, hx), B.where(at_work, wz, hz)
-    x = B.stack1([hx, wx, wx + 350.0 * j1, wx, hx + out_r * j3, hx, ax + leis_r * j5, hx])
-    z = B.stack1([hz, wz, wz + 350.0 * j2, wz, hz + out_r * j4, hz, az + leis_r * j6, hz])
+    lx, lz, ox, oz = wx + 350.0 * j1, wz + 350.0 * j2, hx + out_r * j3, hz + out_r * j4
+    if getattr(pop, "lunch", None) is not None:
+        # One lookup for an existing lunch or a midday shopping stop. Keep
+        # all decisions to leave, work, rest and return independent of peers.
+        midday = outing & ~leisure_role & (out_s >= 10.5 * H) & (out_s < 14 * H) & (out_r >= 350)
+        eligible = (lunch | midday) & (role != STUDENT) & (role != CHILD)
+        daily = B.where(eligible, B.where(commuter, u[12], u[6]), 1.0)
+        mx, mz = regular(B, pop.lunch, B.where(commuter, wx, hx), B.where(commuter, wz, hz),
+                         daily, j1, j2, B.where(lunch, lx, ox), B.where(lunch, lz, oz))
+        lx, lz = B.where(lunch, mx, lx), B.where(lunch, mz, lz)
+        ox, oz = B.where(midday, mx, ox), B.where(midday, mz, oz)
+    x = B.stack1([hx, wx, lx, wx, ox, hx, ax + leis_r * j5, hx])
+    z = B.stack1([hz, wz, lz, wz, oz, hz, az + leis_r * j6, hz])
     prim = B.where((role == STUDENT) | (role == CHILD), SCHOOL, WORK)
     hm = B.full(n, HOME, "i64")
     act = B.stack1([hm, prim, B.full(n, SHOP, "i64"), prim, B.where(leisure_role, LEISURE, SHOP), hm,

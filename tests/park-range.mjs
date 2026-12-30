@@ -60,11 +60,12 @@ const env = {
   }
   assert.ok(count > 1000 && !nearBank({x:0,z:0}) && !nearBank({x:-2200,z:9400}));
 }
-assert.deepEqual(Object.keys(PARKS), Object.keys(scenery).filter(id => id !== 'seoulsup-far'));
+assert.deepEqual(Object.keys(PARKS), Object.keys(scenery).filter(id => id !== 'seoulsup-far' && id !== 'seoulsup-halls'));
 assert.equal(scenery['seoulsup-far'][2], 'seoulsup');
-assert.ok(!SIGHTS['seoulsup-far'], 'the long view has no separate activity');
+assert.equal(scenery['seoulsup-halls'][2], 'seoulsup');
+assert.ok(!SIGHTS['seoulsup-far'] && !SIGHTS['seoulsup-halls'], 'the long view has no separate activity');
 for (const [id, [R, fetchModule, anchor = id]] of Object.entries(scenery)) {
-  if (id !== 'seoulsup-far') assert.equal(anchor, id);
+  if (!id.startsWith('seoulsup-')) assert.equal(anchor, id);
   assert.deepEqual(SIGHTS[anchor], PARKS[anchor]);
   const m = await fetchModule(), [x, z] = env.xz(...PARKS[anchor]);
   assert.equal(m.id, id);
@@ -92,12 +93,12 @@ for (const [id, [R, fetchModule, anchor = id]] of Object.entries(scenery)) {
     const { far, near } = job.out;
     return { ...s, R: m.R, F: m.FINE, own: m.OWN, far: { n: 3 * far.tris }, near: { n: 3 * near.tris } };
   }
-  for (const id of ['seoulsup', 'insecthouse']) {
+  for (const id of ['seoulsup', 'seoulsup-halls', 'insecthouse']) {
     const m = await scenery[id][1]();
     for (const s of m.sites(null, x, z, 1000)) detailed.set(id + ':' + s.k, [s, m]);
   }
   const sites = far.sites(null, x, z, 1000).filter(s => !s.trees);
-  assert.equal(sites.length, 19);
+  assert.equal(sites.length, 24);
   const tennis = sites.filter(s => /^tennis/.test(s.k));
   assert.deepEqual(tennis.map(s => s.coveredBy), ['seoulsup:tennisA', 'seoulsup:tennisB']);
   assert.equal(tennis[0].L[0][1], tennis[1].L[0][0]);
@@ -224,11 +225,11 @@ assert.deepEqual(errors, []);
     assert.deepEqual([...live], wanted);
   }
   try {
-    await at(2500);
+    await at(2600);
     await at(2000, far);
     await at(790, far, near);
-    await at(1000, far);
-    await at(2300);
+    await at(1020, far);
+    await at(2520);
     await at(500, far, near);
     state.metro = true;
     await at(500);

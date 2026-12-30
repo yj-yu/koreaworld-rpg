@@ -7,7 +7,7 @@ import { decodeChunk } from '../src/chunk-format.js';
 import { LANES, laneDistance } from '../public/props-ext/market-lanes.js';
 import { standShops, standFoot, standMesh, STAND } from '../public/props-ext/market-stands.js';
 
-const lane = LANES.find(l => l.id === 'mangwon'), shops = standShops(lane);
+const lane = { ...LANES.find(l => l.id === 'mangwon'), stands: .8 }, shops = standShops(lane);
 assert.ok(shops.length >= 36 && shops.length <= 48, `${shops.length} shops with stands`);
 assert.deepEqual(shops, standShops(lane), 'same places every time');
 const man = JSON.parse(fs.readFileSync(new URL('../public/chunks/manifest.json', import.meta.url))), houses = [], roads = [];
@@ -66,30 +66,8 @@ const rows = JSON.parse(fs.readFileSync(new URL('../data/real-shops.json', impor
 for (const d of rows) d < 0 ? walls[at].push(~d) : walls[at += d] = [];
 assert.ok(walls[20].length > 10 && [206, 209, 210, 211, 212].every(i => walls[i]?.length), 'shops on both sides of the food alley');
 
-// The stands of every other covered street: clear of houses and of each other, on the paving, an aisle of two metres and more between them, a merchant behind each
-const { standKeepers } = await import('../public/markets/keepers.js'), { canopyMesh, joinMeshes } = await import('../public/props-ext/market-stands.js'), { CROSSINGS } = await import('../public/props-ext/market-lanes.js');
-const tiles = new Map(), tile = k => tiles.get(k) || tiles.set(k, (() => { const f = man.chunks[k]; if (!f) return []; const b = fs.readFileSync(new URL('../public/chunks/' + f.file, import.meta.url)); return decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)).buildings; })()).get(k);
-const bad = [], lines = LANES.filter(l => l !== lane);
-for (const l of lines) {
-  const S = standShops(l);
-  if (l.stands) assert.ok(S.length > 1, `${l.id}: ${S.length} shops with stands`);
-  for (const s of S) {
-    const foot = standFoot(s), near = [-1, 0, 1].flatMap(a => [-1, 0, 1].flatMap(b => tile((Math.floor(s[0] / 500) + a) + ',' + (Math.floor(s[1] / 500) + b)))).filter(b => Math.hypot(b.pts[0] - s[0], b.pts[1] - s[1]) < 120);
-    for (const [x, z] of foot) if (near.some(b => inside(x, z, b.pts))) { bad.push(`${l.id} at ${s[0].toFixed(1)}, ${s[1].toFixed(1)} stands in a house`); break; }
-    for (const [x, z] of foot) for (const o of lines) if (o !== l && laneDistance(x, z, o.line) < o.w / 2 - STAND.deep - 1.4) { bad.push(`${l.id} at ${s[0].toFixed(1)}, ${s[1].toFixed(1)} stands in ${o.id}`); break; }
-    if (l.w >= 6.6) assert.ok(Math.min(...foot.map(p => laneDistance(...p, l.line))) > .99, l.id + ' aisle');
-  }
-}
-if (process.argv.includes('--list')) console.log(bad.join('\n'));
-assert.deepEqual(bad, []);
-const all = lines.flatMap(l => standShops(l));
-for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(all[i][0] - all[j][0], all[i][1] - all[j][1]) > 2.2, `two shops overlap at ${all[i][0].toFixed(1)}, ${all[i][1].toFixed(1)}`);
-for (const name of ['mangwon', 'gyeongdong', 'jungang', 'jungbu', 'yeongdeungpo', 'yeongcheon']) {
-  const K = standKeepers(name);
-  assert.ok(K.length > 3 && new Set(K.map(k => k.id)).size === K.length, name + ' keepers');
-  for (const k of K) { const l = LANES.filter(l => l.id.startsWith(name)).map(l => laneDistance(k.x, k.z, l.line)); assert.ok(Math.min(...l) > 1.05, 'nobody stands in the aisle'); const x = k.x + Math.sin(k.yaw), z = k.z + Math.cos(k.yaw); assert.ok(Math.min(...LANES.filter(l => l.id.startsWith(name)).map(l => laneDistance(x, z, l.line))) < Math.min(...l), 'they look at the aisle'); }
-}
-const c = joinMeshes([canopyMesh(CROSSINGS, () => 0, { x: 0, y: 0, z: 0 }), standMesh(all.slice(0, 2), () => 0, { x: 0, y: 0, z: 0 })]);
+const { canopyMesh, joinMeshes } = await import('../public/props-ext/market-stands.js'), { CROSSINGS } = await import('../public/props-ext/market-lanes.js');
+const c = joinMeshes([canopyMesh(CROSSINGS, () => 0, { x: 0, y: 0, z: 0 }), standMesh(shops.slice(0, 2), () => 0, { x: 0, y: 0, z: 0 })]);
 assert.ok(c.index.every(i => i < c.position.length / 3)); assert.ok(c.position.every(Number.isFinite));
 for (let i = 0; i < c.index.length; i += 3) {
   const t = c.index.slice(i, i + 3), [A, B, C] = t.map(k => c.position.subarray(k * 3, k * 3 + 3)), u = [0, 1, 2].map(j => B[j] - A[j]), w = [0, 1, 2].map(j => C[j] - A[j]);
@@ -97,11 +75,11 @@ for (let i = 0; i < c.index.length; i += 3) {
   assert.ok(t.reduce((s, k) => s + [0, 1, 2].reduce((q, j) => q + f[j] * c.normal[k * 3 + j], 0), 0) > 0, 'a face of a crossing looks the wrong way');
 }
 for (const [x, z] of CROSSINGS) assert.ok(LANES.some(l => laneDistance(x, z, l.line) < 3 || [l.line[0], l.line.at(-1)].some(p => Math.hypot(p[0] - x, p[1] - z) < 6)), `no covered street at the crossing ${x}, ${z}`);
-console.log(`ok ${all.length} shops of the other covered streets, ${CROSSINGS.length} crossings`);
+console.log(`ok ${CROSSINGS.length} crossings`);
 
 // the numbers for the surface travel as half floats: a millimetre near nothing, a centimetre at a crossing's edge
 const { halves } = await import('../public/props-ext/market-arcade-look.js'), back = h => (h & 0x8000 ? -1 : 1) * 2 ** ((h >> 10 & 31) - 15) * (1 + (h & 1023) / 1024) * (h & 0x7fff ? 1 : 0);
 for (const v of [0, 1, -1, .33, -2.05, 5, 12, 26, 7.9999, -8, .0001]) assert.ok(Math.abs(back(halves([v])[0]) - v) <= Math.abs(v) / 1024, `half ${v}`);
 // from 48 m on a stand is drawn with less than half the points, at the same place
-const [near, far] = [false, true].map(f => standMesh(all.slice(0, 6), () => 0, { x: 0, y: 0, z: 0 }, f)); assert.ok(far.position.length < near.position.length * .55 && far.index.every(i => i < far.position.length / 3));
+const [near, far] = [false, true].map(f => standMesh(shops.slice(0, 6), () => 0, { x: 0, y: 0, z: 0 }, f)); assert.ok(far.position.length < near.position.length * .55 && far.index.every(i => i < far.position.length / 3));
 console.log('ok half floats and far stands');

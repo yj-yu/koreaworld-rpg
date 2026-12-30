@@ -5,13 +5,16 @@
  * Piers: every ferry_terminal polygon east of lon 126.80 (the floating terminal buildings, which the chunks already draw as buildings).
  *   Name = its own name or the nearest named ferry_terminal point within 120 m. Kind 'bus' (한강버스 ...) or 'cruise' (others).
  *   Box = oriented bounding rectangle of the polygon (long axis), the runtime draws a pontoon 2.5 m wider around it.
- *   Shore = nearest land vertex (terrain cover != 3) to the box edge, with its ground height; the runtime draws a gangway to it.
+ *   Ways = the link bridges of the map (data/hangang/pier-bridges.json), each { b: end on land, q: [[metres, height], ...] } from the edge
+ *   of the pontoon. Where the bank is high the bridge is a gentle ramp and a stair; heights, stairs and width are estimates from the terrain.
+ *   Shore = the end of the first of them (without one: the nearest land vertex, terrain cover != 3, with its ground height).
  *   Pontoon size, gangway and boat shapes are estimates (generic Han River pontoon and catamaran), not surveyed per pier.
- * Route: the Hangang Bus piers in west to east order along the Han spine (han-river.json), boats run them back and forth.
+ * Lines: the published timetable (data/hangang/bus-timetable.json) as [pier, arrival, departure] of the first run each way, minutes of the day.
  * Usage: node scripts/build-hangang-water.mjs [--check]
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { hanGround } from './lib/han-ground.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), CHECK = process.argv.includes('--check');
 const OUT = path.join(ROOT, 'public/data/hangang-water.json');
@@ -43,6 +46,25 @@ const spineS = (x, z) => {
   return best[1];
 };
 
+// Link bridges. Height along one, from the deck (y0) to the ground at its end: straight where that is gentle, else a stair between two
+// gentle ramps, put where it clears the bank; where nothing clears it the bridge runs over the bank like a taut line.
+const { ground } = hanGround(ROOT), LINKS = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/hangang/pier-bridges.json'), 'utf8')).rows, TOP = 3.55 + 0.8, RAMP = 1 / 12, STAIR = 0.55, r2 = v => Math.round(v * 100) / 100;
+const profile = (G, L) => {
+  const y1 = Math.max(G(L) + 0.05, 3.55 + 0.3), R = y1 - TOP, clear = q => { let w = 1e9, k = 1; for (let d = 0.5; d < L; d += 0.5) { while (k + 1 < q.length && q[k][0] < d) k++; const [a, b] = q[k - 1], [c, e] = q[k]; w = Math.min(w, b + (e - b) * (d - a) / (c - a) - G(d)); } return w; };
+  const flat = [[0, TOP], [L, y1]]; if (Math.abs(R) / L <= 0.125 && clear(flat) > 0) return flat;
+  const w = (R - RAMP * L) / (STAIR - RAMP); let best = null;
+  if (w > 0 && w <= L) for (let a = L - w; a >= 0; a -= 0.5) { const q = [[0, TOP], [a, TOP + RAMP * a], [a + w, TOP + RAMP * a + STAIR * w], [L, y1]].filter((p, i, A) => !i || p[0] - A[i - 1][0] > 0.05), c = clear(q); if (c > 0.03) { best = q; break; } }
+  if (best) return best;
+  const P = [[0, TOP]]; for (let d = 1; d < L; d++) P.push([d, G(d) + 0.2]); P.push([L, y1]);
+  const H = []; for (const p of P) { while (H.length > 1 && (H.at(-1)[1] - H.at(-2)[1]) * (p[0] - H.at(-2)[0]) <= (p[1] - H.at(-2)[1]) * (H.at(-1)[0] - H.at(-2)[0])) H.pop(); H.push(p); }
+  for (let k = 1; k + 1 < H.length;) { const [a, b] = H[k - 1], [c, e] = H[k + 1]; if (H[k][1] - b - (e - b) * (H[k][0] - a) / (c - a) < 0.08 && clear(H.filter((p, i) => i !== k)) > 0.05) H.splice(k, 1); else k++; } return H;
+};
+const ways = (id, bx, bz, ux, uz, a, b) => LINKS.filter(l => l.pier === id).map(l => {
+  const at = ([lo, la]) => { const x = X(lo) - bx, z = Z(la) - bz; return [x * ux + z * uz, -x * uz + z * ux]; }, e = at(l.to), s = Math.max(-a, Math.min(a, e[0])), t = Math.max(-b, Math.min(b, e[1])), W = (p, q) => [bx + ux * p - uz * q, bz + uz * p + ux * q];
+  const [x0, z0] = W(s, t); let [x1, z1] = W(...e), L = Math.hypot(x1 - x0, z1 - z0); const f = Math.min(1, (l.bank || L) / L); x1 = r1(x0 + (x1 - x0) * f); z1 = r1(z0 + (z1 - z0) * f); L = Math.hypot(x1 - x0, z1 - z0);
+  return { b: [x1, z1], q: profile(d => ground(x0 + (x1 - x0) * d / L, z0 + (z1 - z0) * d / L), L).map(p => p.map(r2)) };
+});
+
 const named = src.rows.filter(r => r.c === 'ferry_terminal' && r.n);
 const piers = [];
 for (const r of src.rows) {
@@ -71,23 +93,30 @@ for (const r of src.rows) {
     }
     if (best) shore = best;
   }
-  const over = vtx(bx, bz);
+  const over = vtx(bx, bz), R4 = v => Math.round(v * 1e4) / 1e4, W = ways(r.id, r1(bx), r1(bz), R4(bb.ux), R4(bb.uz), r1((bb.u1 - bb.u0) / 2) + 2.5, r1((bb.v1 - bb.v0) / 2) + 2.5);
   piers.push({
     name: name || '선착장', kind: /한강버스/.test(name || '') ? 'bus' : 'cruise', id: r.id,
     c: [r1(bx), r1(bz)], u: [Math.round(bb.ux * 1e4) / 1e4, Math.round(bb.uz * 1e4) / 1e4], hl: r1((bb.u1 - bb.u0) / 2), hw: r1((bb.v1 - bb.v0) / 2),
-    shore: shore ? [shore[1], shore[2], shore[3]] : null, water: over ? over[1] === 3 : false, s: Math.round(spineS(bx, bz)),
+    shore: W.length ? [...W[0].b, r1(W[0].q.at(-1)[1])] : shore ? [shore[1], shore[2], shore[3]] : null, ...(W.length ? { ways: W } : {}), water: over ? over[1] === 3 : false, s: Math.round(spineS(bx, bz)),
   });
 }
 piers.sort((a, b) => a.s - b.s);
+function lines(piers) {
+  const min = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; }, no = n => { const i = piers.findIndex(p => p.name === `한강버스 ${n}선착장`); if (i < 0) throw new Error('no pier ' + n); return i; };
+  return JSON.parse(fs.readFileSync(path.join(ROOT, 'data/hangang/bus-timetable.json'), 'utf8')).lines.map(l => {
+    const way = (S, M) => S.map(([n, t], i) => { const go = min(t), last = i === S.length - 1, at = i ? min(S[i - 1][1]) + M[i - 1] : go; if (at > go || last && at !== go) throw new Error(`${l.name} ${n}: arrives ${at}, leaves ${go}`); return [no(n), at, go]; });
+    return { name: l.name, runs: l.runs, every: l.every, in: way(l.in, l.minutes), out: way(l.out, [...l.minutes].reverse()) };
+  });
+}
 const out = {
-  source: src.source + '; pontoon, gangway and boat shapes are estimates',
+  source: src.source + ', transportation/segment for the link bridges; pontoon, gangway and boat shapes are estimates',
   waterY: 3.55,
   piers,
-  route: piers.filter(p => p.kind === 'bus').map(p => piers.indexOf(p)),
+  lines: lines(piers),
   spine: spine.map(([x, z, w]) => [r1(x), r1(z), Math.round(w)]),
 };
 const txt = JSON.stringify(out);
 if (CHECK) { const old = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : ''; if (old !== txt) { console.error('[hangang-water] --check: stale, run node scripts/build-hangang-water.mjs'); process.exit(1); } console.log('[hangang-water] --check: clean'); process.exit(0); }
 fs.writeFileSync(OUT, txt);
 for (const p of piers) console.log(p.name, p.kind, p.c, 'len', p.hl * 2, 'wid', p.hw * 2, 'shore', p.shore && Math.round(Math.hypot(p.shore[0] - p.c[0], p.shore[1] - p.c[1])), 'm', 'water', p.water, 's', p.s);
-console.log(`[hangang-water] ${piers.length} piers, route ${out.route.length}, ${txt.length} B`);
+console.log(`[hangang-water] ${piers.length} piers, lines ${out.lines.map(l => l.name).join(', ')}, ${txt.length} B`);

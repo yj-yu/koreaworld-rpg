@@ -145,10 +145,26 @@ export function tagPlaces(places, db, find, minute) {
   });
 }
 
-/** 낼 요금 { n, night, real: true }: 다음 출발의 등급 요금(실제)에 나이 몫(게임 규칙)을 곱한다. 쌍이 없으면 null */
-export function quote(db, find, from, to, kind, { age = null, min = 720 } = {}) {
+// bus-service names scheduled trips "route|absolute minute,occurrence".
+// The occurrence belongs to the vehicle's share of the timetable. A
+// frequent-mode key, an intermediate fare or a stale route has no match.
+function boardedIndex(route, run) {
+  if (!run.r?.tago || !route.deps.length) return -1;
+  const hit = /^coach:(\d+)\|(-?\d+),(\d+)$/.exec(run.key);
+  if (!hit || run.r.id !== 'coach:' + hit[1]) return -1;
+  const slot = route.rids.indexOf(+hit[1]);
+  if (slot < 0) return -1;
+  const minute = minuteOfDay(+hit[2]), stride = route.rids.length;
+  const first = nextIndex(route.deps, minute);
+  const i = first + (slot + stride - first % stride) % stride + stride * Number(hit[3]);
+  return i < route.deps.length && route.deps[i] % DAY === minute ? i : -1;
+}
+
+/** 탑승편이 확인되면 그 편의 등급을, 그 외에는 다음 출발의 등급을 적용한다. */
+export function quote(db, find, from, to, kind, { age = null, min = 720, run } = {}) {
   const r = findPair(db, find, from, to, kind); if (!r) return null;
-  const grade = fareGrade(r, nextIndex(r.deps, minuteOfDay(min)));
+  const boarded = run ? boardedIndex(r, run) : -1;
+  const grade = fareGrade(r, boarded < 0 ? nextIndex(r.deps, minuteOfDay(min)) : boarded);
   const fare = r.fares.get(grade);
   return { n: 100 * Math.round(fare * ageShare(r.kind, age) / 100 + 1e-6), night: db.grades[grade].startsWith('심야'), real: true };
 }

@@ -46,6 +46,11 @@ export function* cycle(k,read,block){
   const tilt=Math.atan((b-a)/1.072),y=(a+b)*.5;
   block(u+.116,y,v,.545,1.789,1.142);
   const q=frame(k,[u,y,v],90,.192,tilt);
+  yield* bicycle(q);
+}
+
+// Shared with the bicycle outside Kowon noodle house.
+export function* bicycle(q){
   for(const d of sides){wheel(q,d);yield;}
   struts(q);
   q.box(-.216,.886,0,.171,.065,.153,iron);

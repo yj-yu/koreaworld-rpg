@@ -8,11 +8,11 @@ Who built KO-OP and how much, as of 2026-12-30. Thank you all. Points come only 
 
 | # | Who | Points | Share | With AI | Commits | Recognition |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4608.8 | 57.3% | 29.2% | 7607 | Pillar |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1614.2 | 20.1% | 14.8% | 3112 | Pillar |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1138.1 | 14.1% | 0.0% | 1404 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 254.3 | 3.2% | 0.0% | 98 | Core contributor |
-| 5 | [usingcolor](https://github.com/usingcolor) | 205.2 | 2.5% | 100.0% | 69 | Core contributor |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4620.3 | 56.9% | 29.1% | 7633 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1624.8 | 20.0% | 14.7% | 3163 | Pillar |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1138.3 | 14.0% | 0.0% | 1410 | Pillar |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 254.3 | 3.1% | 0.0% | 98 | Core contributor |
+| 5 | [usingcolor](https://github.com/usingcolor) | 253.7 | 3.1% | 100.0% | 139 | Core contributor |
 | 6 | Codex | 138.8 | 1.7% | 0.0% | 112 | Core contributor |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.3% | 0.0% | 11 | Thanks list |
 | 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.3% | 0.0% | 6 | Thanks list |
@@ -24,12 +24,12 @@ Who built KO-OP and how much, as of 2026-12-30. Thank you all. Points come only 
 
 | # | Who | Points | Share of the week |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1413.9 | 38.8% |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1124.8 | 30.9% |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 568.4 | 15.6% |
-| 4 | [usingcolor](https://github.com/usingcolor) | 205.2 | 5.6% |
-| 5 | Codex | 138.8 | 3.8% |
-| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 133.9 | 3.7% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1425.4 | 38.4% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1135.4 | 30.6% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 568.6 | 15.3% |
+| 4 | [usingcolor](https://github.com/usingcolor) | 253.7 | 6.8% |
+| 5 | Codex | 138.8 | 3.7% |
+| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 133.9 | 3.6% |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.7% |
 | 8 | [acensia](https://github.com/acensia) | 18.7 | 0.5% |
 | 9 | [codex](https://github.com/codex) | 11.3 | 0.3% |
@@ -174,14 +174,15 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 - 2026-12-24: Thank you for rebuilding Seongsu Bridge with its real wall piers and portals, so the bridge stands where and how it does over the Han.
 - 2026-12-27: Thank you for fitting 182 km of Seoul's elevated roads and ramps to the national road survey, and for giving Hannam Bridge its real slope, piers and green girders.
+- 2026-12-30: Thank you for setting sixteen Han bridges at their surveyed deck height, bringing the Hangang parks and Seoul Forest close to what stands there, down to the shelters and the letters at the gates.
 
-- Main areas: `scripts/lib`, `scripts`, `public/data`, `public/props-ext`
+- Main areas: `scripts/lib`, `public/data`, `scripts`, `tests`
 - Biggest pieces of work:
+  - 2026-12-27 [9184e63](https://github.com/yj-yu/koreaworld-rpg/commit/9184e636db7315f8eacd2938f225c60ff92e391c) Draw the mapped cycleways of the Hangang parks as cycle paths
   - 2026-12-25 [7c006ba](https://github.com/yj-yu/koreaworld-rpg/commit/7c006bae70cda20b3d542c662116ccafc13d1eff) Fit the elevated roads of Seoul and Hannam Bridge to the survey
+  - 2026-12-28 [243086b](https://github.com/yj-yu/koreaworld-rpg/commit/243086b3af0c872596e851fa699361b92c2e62fc) Lay the levee roads on the surveyed banks without touching Yeouido
+  - 2026-12-27 [29a16e5](https://github.com/yj-yu/koreaworld-rpg/commit/29a16e52207a1f19633cec0a2bf165dbe2bfc438) Give the floating buildings of the Han their own look
   - 2026-12-25 [cfe9f90](https://github.com/yj-yu/koreaworld-rpg/commit/cfe9f90b984e418af1af2a8add3cb2b0a3445967) Lay the Cheonggyecheon cycle tracks and close the railings a car fell through
-  - 2026-12-25 [029e180](https://github.com/yj-yu/koreaworld-rpg/commit/029e180930e145e4488a79c6e7bd4d5b3895dc32) fix(cheonggyecheon): fit the plaza and Mojeongyo to the HD road survey
-  - 2026-12-27 [4439028](https://github.com/yj-yu/koreaworld-rpg/commit/4439028f271a55b25f2235a3cdeaf9179b3a599d) feat(seongbukcheon): run the stream from Hansung University to the Cheonggyecheon
-  - 2026-12-27 [2d84da3](https://github.com/yj-yu/koreaworld-rpg/commit/2d84da31250ecb52805d8d18e05f6dd7cb6678ae) feat(yeongju): Seonbichon, Sosuseowon, Sosu Museum and Museom rebuilt after the city's own maps and photos
 
 ### Codex
 
@@ -259,11 +260,11 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 비율 | AI와 함께 | 커밋 | 인정 |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4608.8 | 57.3% | 29.2% | 7607 | 기둥 |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1614.2 | 20.1% | 14.8% | 3112 | 기둥 |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1138.1 | 14.1% | 0.0% | 1404 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 254.3 | 3.2% | 0.0% | 98 | 핵심 기여자 |
-| 5 | [usingcolor](https://github.com/usingcolor) | 205.2 | 2.5% | 100.0% | 69 | 핵심 기여자 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4620.3 | 56.9% | 29.1% | 7633 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1624.8 | 20.0% | 14.7% | 3163 | 기둥 |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1138.3 | 14.0% | 0.0% | 1410 | 기둥 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 254.3 | 3.1% | 0.0% | 98 | 핵심 기여자 |
+| 5 | [usingcolor](https://github.com/usingcolor) | 253.7 | 3.1% | 100.0% | 139 | 핵심 기여자 |
 | 6 | Codex | 138.8 | 1.7% | 0.0% | 112 | 핵심 기여자 |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.3% | 0.0% | 11 | 감사 명단 |
 | 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.3% | 0.0% | 6 | 감사 명단 |
@@ -275,12 +276,12 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 이번 주 비율 |
 |---:|---|---:|---:|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1413.9 | 38.8% |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1124.8 | 30.9% |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 568.4 | 15.6% |
-| 4 | [usingcolor](https://github.com/usingcolor) | 205.2 | 5.6% |
-| 5 | Codex | 138.8 | 3.8% |
-| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 133.9 | 3.7% |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) | 1425.4 | 38.4% |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1135.4 | 30.6% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 568.6 | 15.3% |
+| 4 | [usingcolor](https://github.com/usingcolor) | 253.7 | 6.8% |
+| 5 | Codex | 138.8 | 3.7% |
+| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 133.9 | 3.6% |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.7% |
 | 8 | [acensia](https://github.com/acensia) | 18.7 | 0.5% |
 | 9 | [codex](https://github.com/codex) | 11.3 | 0.3% |
@@ -425,14 +426,15 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 
 - 2026-12-24: 성수대교의 실제 벽식 교각과 출입부를 다시 세워 한강 위 다리가 실제 자리와 모양대로 서도록 해 주셔서 감사합니다.
 - 2026-12-27: 서울 고가도로와 램프 182km를 정밀도로지도의 실측 높이에 맞추고 한남대교의 경사, 교각과 초록색 거더를 실제대로 고쳐 주셔서 감사합니다.
+- 2026-12-30: 한강 다리 열여섯 개를 실측 높이에 맞추고, 한강공원과 서울숲을 쉼터와 출입구 글자까지 실제 모습에 가깝게 고쳐 주셔서 감사합니다.
 
-- 주로 한 곳: `scripts/lib`, `scripts`, `public/data`, `public/props-ext`
+- 주로 한 곳: `scripts/lib`, `public/data`, `scripts`, `tests`
 - 가장 큰 작업:
+  - 2026-12-27 [9184e63](https://github.com/yj-yu/koreaworld-rpg/commit/9184e636db7315f8eacd2938f225c60ff92e391c) Draw the mapped cycleways of the Hangang parks as cycle paths
   - 2026-12-25 [7c006ba](https://github.com/yj-yu/koreaworld-rpg/commit/7c006bae70cda20b3d542c662116ccafc13d1eff) Fit the elevated roads of Seoul and Hannam Bridge to the survey
+  - 2026-12-28 [243086b](https://github.com/yj-yu/koreaworld-rpg/commit/243086b3af0c872596e851fa699361b92c2e62fc) Lay the levee roads on the surveyed banks without touching Yeouido
+  - 2026-12-27 [29a16e5](https://github.com/yj-yu/koreaworld-rpg/commit/29a16e52207a1f19633cec0a2bf165dbe2bfc438) Give the floating buildings of the Han their own look
   - 2026-12-25 [cfe9f90](https://github.com/yj-yu/koreaworld-rpg/commit/cfe9f90b984e418af1af2a8add3cb2b0a3445967) Lay the Cheonggyecheon cycle tracks and close the railings a car fell through
-  - 2026-12-25 [029e180](https://github.com/yj-yu/koreaworld-rpg/commit/029e180930e145e4488a79c6e7bd4d5b3895dc32) fix(cheonggyecheon): fit the plaza and Mojeongyo to the HD road survey
-  - 2026-12-27 [4439028](https://github.com/yj-yu/koreaworld-rpg/commit/4439028f271a55b25f2235a3cdeaf9179b3a599d) feat(seongbukcheon): run the stream from Hansung University to the Cheonggyecheon
-  - 2026-12-27 [2d84da3](https://github.com/yj-yu/koreaworld-rpg/commit/2d84da31250ecb52805d8d18e05f6dd7cb6678ae) feat(yeongju): Seonbichon, Sosuseowon, Sosu Museum and Museom rebuilt after the city's own maps and photos
 
 ### Codex
 

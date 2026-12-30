@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { bends, offsetAt } from '../src/han-geo.js';
+import { surveyed } from '../src/han-survey.js';
 import { spans } from '../public/props-ext/han-tracks.js';
 import { hangangSupports } from './lib/hangang-rail.mjs';
 
@@ -18,7 +19,7 @@ const OUT = argv.find(a => a.startsWith('--out='))?.slice(6);
 const copy = OUT && path.join(path.resolve(OUT), FILE);
 const text = fs.readFileSync(copy && fs.existsSync(copy) ? copy : path.join(ROOT, FILE), 'utf8'), data = JSON.parse(text);
 const count = r => Object.values(r).flat().reduce((n, line) => n + line.length, 0), was = count(data.rail);
-data.rail = spans(data.packed, bends, offsetAt);
+data.rail = spans(data.packed, bends, offsetAt, surveyed);
 data.hangang = hangangSupports(data.packed, data.rail);
 const next = JSON.stringify(data) + '\n', stale = next !== text;
 console.log(`[respan-han-rails] track points ${was} -> ${count(data.rail)}, ${stale ? 'changed' : 'up to date'}`);

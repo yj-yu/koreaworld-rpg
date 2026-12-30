@@ -52,34 +52,51 @@ export function createWalkSurvey({ assetUrl, tileFiles, roadPack }) {
       }
       if (!walks || !roads?.dv) return; // asked for again with a later build
       if (cells.has(at)) return; // Another caller finished the same cell while the files were pending.
-      // Keep up to one neighbouring 3 by 3 window for re-entry only.
-      // A new survey file or changed road bytes invalidate the old result.
-      const saved = recent?.get(at);
-      if (saved) recent.delete(at);
-      if (saved && saved.version === walks.version &&
-          saved.key === slotKey(roads.u8, ...slotRange(roads.dv, tx, tz))) {
-        cells.set(at, saved);
-      } else {
-        const cell = walks.get((tz & 31) << 5 | tx & 31);
-        const value = handOver(cell, roads, tx, tz);
-        cells.set(at, value && walks.version ? { version: walks.version, key: cell.key, value } : value);
-      }
-      if (cells.size > KEEP) {
-        const id = cells.keys().next().value, entry = cells.get(id);
-        cells.delete(id);
-        if (entry?.version) {
-          if (!recent) recent = new Map();
-          recent.set(id, entry);
-          if (recent.size > WINDOW) recent.delete(recent.keys().next().value);
-        }
-      }
+      remember(at, tx, tz, walks, roads);
     },
     overpass: (tx, tz) => crossingAt(overpasses, tx, tz),
-    of(tx, tz) {
-      const result = cells.get(cellKey(tx, tz));
+    of(tx, tz, restore = false) {
+      const at = cellKey(tx, tz);
+      let result = cells.get(at);
+      // The raw chunk caches can outlive our decoded window. At a near
+      // worker handoff, recheck resident sources only. Never fetch or wait
+      // here, even if the original assembly failed to load either pack.
+      if (restore && result === undefined) {
+        const name = packOf(tx, tz);
+        const walks = files.peek?.(name);
+        const roads = walks && roadPack.peek?.(name);
+        if (roads?.dv) {
+          remember(at, tx, tz, walks, roads);
+          result = cells.get(at);
+        }
+      }
       return result?.value || result || null;
     },
   };
+
+  function remember(at, tx, tz, walks, roads) {
+    // Keep up to one neighbouring 3 by 3 window for re-entry only.
+    // A new survey file or changed road bytes invalidate the old result.
+    const saved = recent?.get(at);
+    if (saved) recent.delete(at);
+    if (saved && saved.version === walks.version &&
+        saved.key === slotKey(roads.u8, ...slotRange(roads.dv, tx, tz))) {
+      cells.set(at, saved);
+    } else {
+      const cell = walks.get((tz & 31) << 5 | tx & 31);
+      const value = handOver(cell, roads, tx, tz);
+      cells.set(at, value && walks.version ? { version: walks.version, key: cell.key, value } : value);
+    }
+    if (cells.size > KEEP) {
+      const id = cells.keys().next().value, entry = cells.get(id);
+      cells.delete(id);
+      if (entry?.version) {
+        if (!recent) recent = new Map();
+        recent.set(id, entry);
+        if (recent.size > WINDOW) recent.delete(recent.keys().next().value);
+      }
+    }
+  }
 }
 
 export function handOver(cell, { u8, dv }, tx, tz) {

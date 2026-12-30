@@ -35,16 +35,19 @@ export function indexWalks(buffer) {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   if (bytes.length < 5 || new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true) !== WALK_MAGIC)
     throw Error('Not a footway pack');
-  const offsets = new Map();
   let pos = 4;
   function uint() {
-    let value = 0;
-    for (let shift = 0; shift <= 28; shift += 7) {
+    // Most distances and run lengths occupy a single byte.
+    const first = bytes[pos++];
+    if (first < 128) return first;
+    if (first === undefined) throw Error('Truncated footway pack');
+    let value = first & 127;
+    for (let shift = 7; shift <= 28; shift += 7) {
       const c = bytes[pos++];
       if (c === undefined) throw Error('Truncated footway pack');
       if (shift === 28 && c > 15) throw Error('Invalid footway integer');
-      value += (c & 127) * 2 ** shift;
-      if (c < 128) return value;
+      value |= (c & 127) << shift;
+      if (c < 128) return value >>> 0;
     }
   }
 
@@ -83,18 +86,29 @@ export function indexWalks(buffer) {
     if (decode) return { key, roads };
   }
 
-  for (let count = uint(); count; count--) {
+  // Small packs store one pair per cell. Use direct lookup in dense
+  // towns, where scanning the slot list for every visit would cost more.
+  const count = uint();
+  if (count > 1024) throw Error('Invalid footway slot count');
+  const slots = new Uint16Array(count), dense = count >= 128;
+  const Offset = bytes.length < 65536 ? Uint16Array : Uint32Array;
+  const offsets = new Offset(dense ? 1024 : count);
+  if (!dense) slots.fill(1024);
+  for (let i = 0; i < count; i++) {
     const slot = uint();
-    if (slot >= 1024 || offsets.has(slot)) throw Error('Invalid footway slot');
-    offsets.set(slot, pos);
+    if (slot >= 1024 || (dense ? offsets[slot] : slots.includes(slot)))
+      throw Error('Invalid footway slot');
+    slots[i] = slot;
+    offsets[dense ? slot : i] = pos;
     readCell(false);
   }
   if (pos !== bytes.length) throw Error('Unexpected footway data');
   return {
-    keys: () => offsets.keys(),
+    keys: () => slots.values(),
     get(slot) {
-      const start = offsets.get(slot);
-      if (start === undefined) return;
+      if (!Number.isInteger(slot) || slot < 0 || slot >= 1024) return;
+      const start = offsets[dense ? slot : slots.indexOf(slot)];
+      if (!start) return;
       pos = start;
       return readCell(true);
     },

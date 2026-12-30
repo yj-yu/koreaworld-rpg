@@ -88,12 +88,18 @@ export const wary = kind => (kind === GOOSE ? 42 : 78);
 
 /** The group of a cell, or null. centre: middle of the feeding ground in metres. day changes the places */
 export function groupAt(i, j, site, centre, day, share) {
+  // Both the patch and the distance taper are in [0, 1]. Reject
+  // draws above these bounds before computing the remaining layout.
+  const draw = chance(i, j, day + 3), peak = .8 * share;
+  if (peak >= 0 && draw > peak) return null;
   const x = (i + .2 + .6 * chance(i, j, day + 1)) * CELL;
   const z = (j + .2 + .6 * chance(i, j, day + 2)) * CELL;
   const away = hypot(x - centre[0], z - centre[1]) / site.field[2];
+  const fade = 1 - step(.55, 1, away);
+  if (peak >= 0 && draw > peak * fade) return null;
   // thick patches with bare fields between them
   const patch = .5 + .5 * sin(x / 71 + day) * sin(z / 83 - day * .7);
-  if (chance(i, j, day + 3) > .8 * share * patch * (1 - step(.55, 1, away))) return null;
+  if (draw > peak * patch * fade) return null;
   let pick = chance(i, j, 4);
   let kind = GOOSE;
   for (let k = 0; k < 3; k++) {
@@ -104,8 +110,9 @@ export function groupAt(i, j, site, centre, day, share) {
   const n = kind === GOOSE ? 7 + floor(chance(i, j, 5) * 9) : 2 + floor(chance(i, j, 5) * 3);
   const spread = kind === GOOSE ? 7 : 3.2;
   const birds = [];
+  const turn = chance(i, j, 6) * 2 * PI;
   for (let k = 0; k < n; k++) {
-    const a = k * 2.4 + chance(i, j, 6) * 2 * PI;
+    const a = k * 2.4 + turn;
     const r = spread * ((k + .6) / n) ** .5;
     birds.push({ x: x + cos(a) * r, z: z + sin(a) * r, seed: chance(i, j, 10 + k), young: kind !== GOOSE && k > 1 });
   }

@@ -4,10 +4,12 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { decodeChunk, encodeChunk, decodeTerrainTile, encodeTerrainTile } from '../src/chunk-format.js';
-import { sample, local, centre, northHeight, noryangHeight } from './lib/approach-grade.mjs';
+import { sample, local, centre, bedHeight } from './lib/approach-grade.mjs';
+import { yeouidoGround } from './lib/yeouido-ground.mjs';
 import { prepareRoadData } from './lib/map-road-data.mjs';
 
 const write = process.argv.includes('--write');
+const yeouido = yeouidoGround('.'); // has its own survey
 assert.ok(write !== process.argv.includes('--check'), 'Use --write or --check');
 const { x1, z1, ux, uz } = sample.southAndNorth;
 const { abs, hypot, round } = Math;
@@ -562,10 +564,8 @@ Object.assign(map.laneRoutes ??= {}, routes);
   assert.ok(approach && !duplicates.length);
   const onTop=roads.filter(r=>r.c===4 && dm(r.pts[0])===-740.9 &&
     dm(r.pts.at(-2))===-760.1 && dm(r.pts.at(-1))===5339.3);
-  const walk=[
-    [-733.1,5260.4,21],[-740.1,5278.1,18.8],[-741,5281,18.6],
-    [-756.6,5328.5,18.3],[-757.5,5331.3,18.7],[-760.1,5339.2,21.4]
-  ];
+  // One grade under the surveyed lanes, stairs at both ends.
+  const walk=[[-733.1,5260.4,18.8],[-736.9,5270.1,12.5],[-737.9,5273,12.2],[-756.6,5328.5,8.6],[-757.5,5331.3,8.8],[-761.4,5343.3,11.5]];
   if (onTop.length) {
     assert.equal(onTop.length,1);
     assert.deepEqual(points(approach.pts)[0],[-740.9,5280.4]);
@@ -585,9 +585,9 @@ Object.assign(map.laneRoutes ??= {}, routes);
   }
   const entry=records.findIndex(b=>b[0]===8 && b.readInt32LE(4)===-7331 && b.readInt32LE(8)===52604);
   const extra=[
-    [8,3.6,walk], [9,3.6,[walk[1],walk[4]]],
-    [5,4,[[-733.5,5261.4,0],[-739.9,5277.5,0]]],
-    [5,4,[[-757.6,5331.6,0],[-759.8,5338.3,0]]]
+    [8,3.6,walk], [9,3.6,[walk[2],walk[3]]],
+    [5,4,[[-733.5,5261.4,0],[-736.7,5269.6,0]]],
+    [5,4,[[-757.5,5331.3,0],[-761.1,5342.4,0]]]
   ];
   for (const [i,[type,width,path]] of extra.entries()) {
     const b=Buffer.alloc(4+10*path.length);
@@ -710,7 +710,7 @@ Object.assign(map.laneRoutes ??= {}, routes);
   for (let i=0;i<tile.heights.length;i++) {
     if (tile.cover[i]===3) continue;
     const x=tile.x0+i%tile.n*tile.cell, z=tile.z0+Math.floor(i/tile.n)*tile.cell;
-    tile.heights[i]=noryangHeight(x,z,tile.heights[i]);
+    if (!yeouido(x,z)) tile.heights[i]=bedHeight(x,z,tile.heights[i]);
   }
   stage(path,Buffer.from(encodeTerrainTile(tile)));
 }
@@ -727,7 +727,7 @@ for (const [tx,tz] of [[-3,4],[-2,4],[-2,5],[-1,5]]) {
   for (let i = 0; i < t.heights.length; i++) {
     if (t.cover[i] === 3) continue;
     const x=t.x0+i%t.n*t.cell, z=t.z0+Math.floor(i/t.n)*t.cell;
-    t.heights[i]=northHeight(x,z,t.heights[i]);
+    if (!yeouido(x,z)) t.heights[i]=bedHeight(x,z,t.heights[i]);
   }
   stage(path, Buffer.from(encodeTerrainTile(t)));
 }

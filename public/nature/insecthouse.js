@@ -6,8 +6,8 @@
 //   Outside after photographs: guide map of the park (parks.seoul.go.kr, 2026), mediahub.seoul.go.kr/archives/2013179 (house from the west, butterfly garden from the front)
 //   and /2013178. Both show their gables to the brick walk on their north side: the house one wide gable of glass, a panel of dark wood in its middle and a porch of
 //   concrete slabs leaning forward; the garden two gables on the rough beams of the old water plant, a pink frame and a butterfly on legs before it, IN on the left, OUT on the right.
-//   East of the garden: open beams of the same old plant over a water garden behind a picket fence (photograph /2013178), then toilets and a kiosk (guide map; outline of the
-//   open map; no picture found, so one low storey, walls, doors and signs are an ESTIMATE).
+//   East of the garden: open beams of the same old plant over a water garden behind a picket fence (photograph /2013178), then toilets at both ends of one house and a shop in
+//   its middle (guide map; points and outline of the open map; no picture found, so one low storey, walls, doors and signs are an ESTIMATE).
 //   ESTIMATE: every height (measured in the pictures against the width of the map outline), the long sides and the backs, hedge and benches, the beds in the garden and the
 //   straw over them from November to April. The level ground is scripts/fit-seoul-forest.mjs.
 import { UNWORN, hash, tint, mix } from './kit.js';
@@ -35,20 +35,20 @@ export const sites = (d, x, z, R) => SITES.filter(s => (x - s.x) ** 2 + (z - s.z
 
 const CON = [.66, .64, .59], BASE = [.55, .53, .50], STEEL = [.36, .39, .38], FRAME = [.60, .60, .59], CLAD = [.40, .27, .20], PINK = [.80, .58, .66], BRICK = [.66, .50, .42], GRANITE = [.66, .65, .62], WHITE = [.86, .87, .85], WOOD = [.55, .43, .31], LEAF = [.27, .40, .20], STRAW = [.70, .60, .38], SOIL = [.36, .29, .22];
 // quad that is seen from the side o
-const quad = (S, a, b, c, d, o, col) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], k = (u[1] * v[2] - u[2] * v[1]) * o[0] + (u[2] * v[0] - u[0] * v[2]) * o[1] + (u[0] * v[1] - u[1] * v[0]) * o[2]; return k < 0 ? S.quad(a, d, c, b, col) : S.quad(a, b, c, d, col); };
+export const quad = (S, a, b, c, d, o, col) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], k = (u[1] * v[2] - u[2] * v[1]) * o[0] + (u[2] * v[0] - u[0] * v[2]) * o[1] + (u[0] * v[1] - u[1] * v[0]) * o[2]; return k < 0 ? S.quad(a, d, c, b, col) : S.quad(a, b, c, d, col); };
 export const EAVE = 9, RIDGE = 12, FLOOR2 = 4.2, NAVE = 9;
 
 /** corners p, q, ... on the plane at `at` of a wall: face 'u' stands across the length (points are [v, height]), face 'v' along it ([u, height]); e: the side it looks to */
-const onWall = (face, at, e) => ({ p: (t, h, d = 0) => face === 'u' ? [at + e * d, h, t] : [t, h, at + e * d], o: face === 'u' ? [e, 0, 0] : [0, 0, e] });
-const rect = (S, w, t0, t1, h0, h1, d, col) => quad(S, w.p(t0, h0, d), w.p(t1, h0, d), w.p(t1, h1, d), w.p(t0, h1, d), w.o, col);
-const poly = (S, w, L, d, col) => { for (let i = 1; i + 1 < L.length; i++) { const a = w.p(...L[0], d), b = w.p(...L[i], d), c = w.p(...L[i + 1], d), n = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), m = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); n * w.o[0] + m * w.o[2] < 0 ? S.tri(a, c, b, col) : S.tri(a, b, c, col); } };
+export const onWall = (face, at, e) => ({ p: (t, h, d = 0) => face === 'u' ? [at + e * d, h, t] : [t, h, at + e * d], o: face === 'u' ? [e, 0, 0] : [0, 0, e] });
+export const rect = (S, w, t0, t1, h0, h1, d, col) => quad(S, w.p(t0, h0, d), w.p(t1, h0, d), w.p(t1, h1, d), w.p(t0, h1, d), w.o, col);
+export const poly = (S, w, L, d, col) => { for (let i = 1; i + 1 < L.length; i++) { const a = w.p(...L[0], d), b = w.p(...L[i], d), c = w.p(...L[i + 1], d), n = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), m = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); n * w.o[0] + m * w.o[2] < 0 ? S.tri(a, c, b, col) : S.tri(a, b, c, col); } };
 /** panes of a glass wall: bays n from t0 to t1, rows between the heights H, cut off by top(t). tone(row, bay) is the colour, null leaves the pane out */
-function* glass(S, w, t0, t1, n, H, top, tone, d = 0) {
+export function* glass(S, w, t0, t1, n, H, top, tone, d = 0) {
   for (let i = 0; i < n; i++) { const a = t0 + (t1 - t0) * i / n, b = t0 + (t1 - t0) * (i + 1) / n, A = top(a), B = top(b);
     for (let k = 0; k + 1 < H.length; k++) { const a0 = min(H[k], A), b0 = min(H[k], B), a1 = min(H[k + 1], A), b1 = min(H[k + 1], B), c = (a1 - a0 > .02 || b1 - b0 > .02) && tone(k, i); if (c) quad(S, w.p(a, a0, d), w.p(b, b0, d), w.p(b, b1, d), w.p(a, a1, d), w.o, c); } } yield;
 }
 /** the frame before them: posts and rails, flat strips. rail(h): half length of the rail at that height round the middle m, 0 for none */
-function frame(P, R, w, t0, t1, n, H, top, col, k = .045, d = .05) { P.mark(0, UNWORN); R.mark(0, UNWORN);
+export function frame(P, R, w, t0, t1, n, H, top, col, k = .045, d = .05) { P.mark(0, UNWORN); R.mark(0, UNWORN);
   for (let i = 0; i <= n; i++) { const t = t0 + (t1 - t0) * i / n; if (top(t) - H[0] > .1) quad(P, w.p(t - k, H[0], d), w.p(t + k, H[0], d), w.p(t + k, top(t), d), w.p(t - k, top(t), d), w.o, col); }
   for (const h of H.slice(1, -1)) { let a = t0, b = t1; while (a < b && top(a) < h) a += .1; while (b > a && top(b) < h) b -= .1; if (b - a > .3) rect(R, w, a, b, h - k, h + k, d, col); } P.mark(); R.mark();
 }
@@ -114,7 +114,7 @@ const make = {
     for (const [a, b, c, d] of REST.L) { const u = (a + b) / 2, v = (c + d) / 2; far.box(u, -2.4, v, b - a, H + 2.4, d - c, WALL); far.box(u, H, v, b - a + .5, .34, d - c + .5, DARK, { bottom: true, top: [.50, .50, .49] }); for (let p = a + .8; p < b; p += 1.4) for (let q = c + .8; q < d; q += 1.4) solid(...world(s, min(p, b - .8), min(q, d - .8)), .8, y + H); } yield;
     const w = onWall('u', 1.1, -1), f = onWall('u', -5.4, -1), n = [-cos(YAW), sin(YAW)], text = (t, d, v, k, hw, size, c) => { const [x, z] = world(s, d, v); out.text(t, x, z, ...n, hw, y + k, size, c); };
     for (const [c, d] of [[2.6, 8.8], [-8, -1.9]]) { const m = (c + d) / 2; far.mark(0, .35); for (const e of [-1, 1]) rect(far, w, m + e * 1.5 - .6, m + e * 1.5 + .6, .05, 2.4, .04, [.55, .60, .58]); far.mark(); for (const e of [-1, 1]) for (const k of [-.63, .63]) rect(near, w, m + e * 1.5 + k - .05, m + e * 1.5 + k + .05, .05, 2.5, .06, DARK); rect(far, w, c, d, -2, .05, .5, BASE); quad(far, [1.1, .05, c], [1.1, .05, d], [-5.4, .05, d], [-5.4, .05, c], [0, 1, 0], BASE); quad(far, [-5.4, -2, c], [-5.4, -2, d], [-5.4, .05, d], [-5.4, .05, c], [-1, 0, 0], tint(BASE, .8)); for (let i = 1; i < 6; i++) far.box(-5.4 - i * .32 + .1, -i * .2 - .5, m, .5, .53, 2.6, tint(BASE, 1.1 - i * .03)); }
-    far.mark(0, .45); rect(far, f, 9.4, 12.7, 1, 2.6, .03, [.60, .64, .60]); far.mark(); far.box(-5.75, .85, 11.05, .6, .1, 3.5, WOOD); text('매점', -5.46, 11.05, 2.75, .7, .42, WHITE); text('화장실', 1.03, 5.7, 2.65, .8, .4, WHITE); text('화장실', 1.03, -4.95, 2.65, .8, .4, WHITE);
+    far.mark(0, .45); rect(far, f, -1.4, 2.1, 1, 2.6, .03, [.60, .64, .60]); far.mark(); far.box(-5.75, .85, .35, .6, .1, 3.7, WOOD); text('매점', -5.46, .35, 2.75, .7, .42, WHITE); text('화장실', 1.03, 5.7, 2.65, .8, .4, WHITE); text('화장실', 1.03, -4.95, 2.65, .8, .4, WHITE);
   },
   * garden(s, env, out) { // two glass gables on the old beams, four beds inside
     const { far, near } = out, h = GARDEN.h, on = butterflies(month()), G = (u, v) => env.H(...world(s, u, v)), y = G(0, 0); for (const S of [far, near]) S.at(s.x, y, s.z, YAW); const g = (u, v) => G(u, v) - y, { beam: B, sill: Q, low: E, high: T } = SHELL;

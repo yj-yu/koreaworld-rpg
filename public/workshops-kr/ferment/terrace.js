@@ -16,11 +16,32 @@ const ROWS = 4;
 const COLUMNS = 8;
 const PITCH = [1.12, 1.28];
 const STEP = .22;
+const lidOff = (seed, i) => hash(seed, i, 675) < .75;
+const across = i => (i % COLUMNS - (COLUMNS - 1) / 2) * PITCH[0];
+const along = row => ((ROWS - 1) / 2 - row) * PITCH[1];
+
+// Only the front row can be reached from the yard. Keep the daily starting
+// column, then walk along the row to an open jar away from the other paddle.
+function firstOpen(seed, start, occupied = -1) {
+  for (let n = 0; n < COLUMNS; n++) {
+    const i = (start + n) % COLUMNS;
+    if (i !== occupied && lidOff(seed, i)) return i;
+  }
+  return -1;
+}
+
+export function stirringJar(seed, count, visitor = false, withWorker = false) {
+  const start = ((seed + count) % COLUMNS + COLUMNS) % COLUMNS;
+  const occupied = withWorker ? firstOpen(seed, start) : -1;
+  const i = firstOpen(seed, start + (visitor ? 3 : 0), occupied);
+  return i < 0 ? null : { u: across(i), v: along(0) };
+}
+
 /** Middle, height and paste of every jar; the higher ones behind */
 export const setOut = seed => Array.from({ length: ROWS * COLUMNS }, (_, i) => {
   const row = Math.floor(i / COLUMNS);
   return {
-    i, row, u: (i % COLUMNS - (COLUMNS - 1) / 2) * PITCH[0], v: ((ROWS - 1) / 2 - row) * PITCH[1], y: row * STEP,
+    i, row, u: across(i), v: along(row), y: row * STEP,
     tall: .55 + row * .11 + .1 * hash(seed, i, 671), paste: Math.floor(hash(seed, i, 672) * 3),
   };
 });
@@ -35,7 +56,7 @@ export function* terrace(piece, env, out, { open, brine }) {
   const style = JARS[piece.place.ware === 'gochujang' ? 'west' : 'middle'];
   const mouth = style.line.at(-1)[0];
   for (let row = 0; row < ROWS; row++) {
-    const v = ((ROWS - 1) / 2 - row) * PITCH[1];
+    const v = along(row);
     const top = row * STEP + .08;
     h.far.box(0, -h.drop - .2, v, COLUMNS * PITCH[0] + .3, top + h.drop + .2, PITCH[1] + .01, tint(STONE, .9), { top: tint(STONE, 1.08) });
     for (let k = 0; k < 14; k++) h.near.rock(-4.3 + k * .66, top - .11, v + PITCH[1] / 2, .34, .11, .07, tint(STONE, .75 + .4 * hash(k, row, 673)), { seed: k + row * 20, sides: 5, rows: 1, rough: .15 });
@@ -45,7 +66,7 @@ export function* terrace(piece, env, out, { open, brine }) {
     const c = tint(style.glaze, .85 + .35 * hash(piece.seed, i, 674));
     const [r, foot] = [mouth * tall, y + .08];
     lathe(h.far, u, foot, v, style.line.map(([a, b]) => [a * tall, b * tall]), 7, [tint(c, .85), c, tint(c, 1.18)]);
-    if (open && hash(piece.seed, i, 675) < .75) {
+    if (open && lidOff(piece.seed, i)) {
       // the lid leans on its jar, a net keeps the flies out
       const what = brine && paste ? PASTES[2] : PASTES[paste];
       h.far.bar([u, foot + tall - .05, v], [u, foot + tall - .04, v], r * .93, r * .93, 7, mix(what, [.8, .8, .78], .12), 1);

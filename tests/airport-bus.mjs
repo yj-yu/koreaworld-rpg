@@ -1,6 +1,7 @@
 // 지방 공항 버스 덧자료: 저장소에 넣은 공항공사 줄, 받을 때 보는 조건, 구운 파일과 그 크기, 원본 줄과의 대조, 읽는 쪽과 받았다 놓는 차례.
 // 굽기: scripts/bake-airport-bus.mjs. Listed airport bus times and fares: the reduced source, the baked files, the reader and the lazy loader.
 import assert from 'node:assert/strict';
+import { mock } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { xz } from '../scripts/lib/korea-cells.mjs';
@@ -169,11 +170,86 @@ const at = code => { const s = sites.find(s => s[0] === code), [x, z] = xz(s[5],
   let fail = true; const flaky = createAirportBus(() => svc, f => (fail ? Promise.reject(Error('offline')) : Promise.resolve(read(path.join(OUT, f)))));
   flaky.follow('PUS'); await tick(); await tick(); assert.equal(flaky.code, ''); fail = false; flaky.follow(''); flaky.follow('PUS'); await tick(); await tick(); await tick(); assert.equal(flaky.code, 'PUS'); flaky.follow(''); }
 
+// 같은 공항에 머문 채로 통신이 돌아온 경우. 실제 목록과 시각표를 쓰고 대기 시간만 앞당긴다.
+mock.timers.enable({ apis: ['setTimeout'] });
+try {
+  const step = async ms => { mock.timers.tick(ms); await new Promise(resolve => setImmediate(resolve)); };
+  const svc = { air: null };
+  for (const status of [404, 429, 502, 503, 504, 408]) {
+    const original = globalThis.fetch, calls = [];
+    const trip = createAirportBus(() => svc);
+    try {
+      globalThis.fetch = async url => {
+        const file = url.pathname.split('/').at(-1);
+        calls.push(file);
+        return calls.length === 1 ? new Response(null, { status }) : Response.json(read(path.join(OUT, file)));
+      };
+      trip.follow('PUS'); await step(0);
+      trip.follow('PUS'); await step(1999);
+      assert.deepEqual(calls, ['index.json']);
+      await step(1); await step(60000);
+      if (status === 404 || status === 429) {
+        assert.deepEqual(calls, ['index.json']);
+        assert.equal(svc.air, null);
+      } else {
+        assert.deepEqual(calls, ['index.json', 'index.json', 'PUS.json']);
+        assert.equal(svc.air.fare('김해국제공항', '동대구'), 11600);
+        assert.equal(svc.air.next('김해국제공항', '동대구', 430), 10);
+      }
+    } finally {
+      globalThis.fetch = original;
+      trip.follow('');
+    }
+  }
+
+  const calls = [];
+  let finish, stalled;
+  const slow = createAirportBus(() => svc, async (file, signal) => {
+    calls.push(file);
+    if (calls.length === 2) {
+      stalled = signal;
+      return new Promise(resolve => { finish = resolve; });
+    }
+    return read(path.join(OUT, file));
+  });
+  slow.follow('PUS'); await step(0); await step(8000);
+  assert.ok(stalled.aborted);
+  await step(2000);
+  assert.deepEqual(calls, ['index.json', 'PUS.json', 'PUS.json'], 'retry only the missing file');
+  assert.equal(svc.air.fare('김해국제공항', '동대구'), 11600);
+  finish({ b: [], c: [] }); await step(0);
+  assert.equal(svc.air.fare('김해국제공항', '동대구'), 11600, 'ignore a late answer even at the same airport');
+  slow.follow('');
+
+  for (const leave of [false, true]) {
+    const requests = [];
+    const trip = createAirportBus(() => svc, async file => {
+      requests.push(file);
+      if (file === 'index.json') return index;
+      throw new TypeError('offline');
+    });
+    trip.follow('PUS'); await step(0);
+    if (leave) trip.follow('');
+    await step(2000); await step(60000);
+    assert.deepEqual(requests, leave ? ['index.json', 'PUS.json'] : ['index.json', 'PUS.json', 'PUS.json']);
+    assert.equal(svc.air, null);
+    trip.follow('');
+  }
+
+  let count = 0;
+  const empty = createAirportBus(() => svc, async () => { count++; return { a: [] }; });
+  empty.follow('CJU'); await step(0); await step(60000);
+  assert.equal(count, 1, 'a damaged index waits until the next visit');
+  empty.follow('');
+} finally {
+  mock.timers.reset();
+}
+
 // ---- 붙는 자리: 공항 둘레에서만 부르고, 시작 묶음에 들어가지 않는다 ----
 { const rt = text('public/airports/runtime.js'), svc = text('public/traffic-ext/bus-service.js'), board = text('public/traffic-ext/bus-boarding.js');
   assert.match(rt, /import\('\.\.\/traffic-ext\/airport-bus\.js'\)/); assert.ok(!/^import .*airport-bus/m.test(rt + svc + board), 'only a dynamic import reaches the overlay');
   assert.match(svc, /if \(air\) for \(const r of R\.values\(\)\) air\.amend\(r, SPEED\[r\.kind\]/); assert.match(svc, /set air\(v\) \{ if \(air !== v\) \{ air = v; cityReset\(\); ver\+\+; \} \}/);
-  assert.match(board, /base: c\.service\?\.\(\)\?\.air\?\.fare\(origin, to\)/);
+  assert.match(board, /const S = c\.service\?\.\(\);\s*const o = \{[^\n]*base: S\?\.air\?\.fare\(origin, to\)/);
   for (const f of ['src/main.js', 'src/lazy-entry.js', 'index.html']) if (fs.existsSync(f)) assert.ok(!text(f).includes('airport-bus'), f); }
 
 console.log(`[PASS] airport bus overlay: ${rows.length} listed rows kept, ${index.a.reduce((n, a) => n + a[2], 0)} local routes and ${index.a.reduce((n, a) => n + a[3], 0)} coach lines filled at ${files.length - 1} airports, ${files.reduce((n, f) => n + bytes(f), 0)} B in ${files.length} files`);

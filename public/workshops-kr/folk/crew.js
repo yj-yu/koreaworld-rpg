@@ -3,7 +3,7 @@
 import { working } from '../calendar.js';
 import { blue, DYER } from '../cloth/dye.js';
 import { SEAT } from '../cloth/loom.js';
-import { setOut } from '../ferment/terrace.js';
+import { stirringJar } from '../ferment/terrace.js';
 import { DECK } from '../bamboo/yard.js';
 import { ANVIL } from '../fire/forge.js';
 import { SPEC, middleOf } from '../fire/kiln.js';
@@ -54,8 +54,8 @@ const CREWS = {
   ] : []),
   terrace(p, state, t) {
     if (!state.includes('open') || t.hour > 12) return [];
-    const { u, v } = setOut(p.seed)[(p.seed + t.count) % 8];
-    return [{ role: 'stirrer', u, v: v + .62, yaw: BACK }];
+    const jar = stirringJar(p.seed, t.count);
+    return jar ? [{ role: 'stirrer', u: jar.u, v: jar.v + .62, yaw: BACK }] : [];
   },
   still: (p, state) => (state ? [{ role: 'tender', u: -.35, v: .85, yaw: BACK, floor: .12 }] : []),
   brew: (p, state) => (state === 'rice' || state === 'brew' ? [{ role: 'sorter', u: .4, v: 1.5, yaw: BACK, floor: .12 }] : []),

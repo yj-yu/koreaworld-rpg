@@ -70,6 +70,7 @@ export function createSmallParksSeoul({ THREE }, scene, signal) {
   Promise.all([fetch(new URL('data/seoul-small-parks.json', document.baseURI), { signal }).then(json), fetch(new URL('data/' + known, document.baseURI), { signal }).then(json).then(q => new Set([...q.skip, ...Object.keys(q.osm).map(Number)]), () => null)]).then(([j, grounds]) => {
     if (dead) return;
     PK = (j.p || []).map(([nm, a, P], i) => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let k = 0; k < P.length; k += 2) { x0 = Math.min(x0, P[k]); x1 = Math.max(x1, P[k]); z0 = Math.min(z0, P[k + 1]); z1 = Math.max(z1, P[k + 1]); } return { i, nm, P, play: !!grounds && playable(nm, (x0 + x1) / 2, (z0 + z1) / 2, grounds.has(i)), x0, z0, x1, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 }; });
+    PK = PK.filter(p => p.nm !== '서울함공원'); // the battleship park has its own things: ../sights/seoulham-ships.js
     key = '';
   }, () => {});
   // one park's boxes, trees and posts once its chunks are in: { boxes: [[x, y, z, yaw, sx, sy, sz, col, pitch]], trees: [[x, y, z, kind, h, rot]], coll } or null

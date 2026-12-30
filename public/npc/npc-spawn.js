@@ -150,6 +150,7 @@ export async function ahead(G, bs, { avatar, places }, stop) {
     () => import(new URL('npc/npc-ui.js', D.baseURI).href),
     () => Promise.all([import(new URL('god/body.js', D.baseURI).href), import(new URL('god/descend.js', D.baseURI).href), prepareLifeControls()]),
     async () => {
+      if (bs.u?.startsWith('nsim:')) return; // Contact a server only after the player chooses to resume.
       const [m, { citizenAvatar }, n] = await Promise.all([avatar(), import('./citizen-avatar.js'), G.npc?.resolveCitizen(bs.u, bs)]);
       if (n?.uuid === bs.u && !stop()) await m.preload(n.profile ?? citizenAvatar(n));
     },
@@ -187,7 +188,7 @@ export async function run(G, bs, toast, onReady) {
   if (npc.life) return;
   // 일정 파일과 시작 명단의 버전이 달라도 다른 사람의 지갑과 기억을 열지 않는다.
   const national = bs.u?.startsWith('national:');
-  const remote = national || /^(kr|census):/.test(bs.u);
+  const remote = national || /^(kr|census|nsim):/.test(bs.u);
   const n = remote ? await npc.resolveCitizen(bs.u, bs) : npc.who(bs.u);
   if (npc.life) return;
   if (!bs.u || n?.uuid !== bs.u || !n.plan?.length) {

@@ -128,4 +128,14 @@ assert.match(src, /coverAt\(x, z\) === 3\) return true/, 'no pole in the water')
     pool.release();
   } finally { globalThis.setInterval = every; performance.now = now; globalThis.requestAnimationFrame = frame; globalThis.cancelAnimationFrame = stop; globalThis.__game = game; }
 }
+// A covered market street: no wire through its roof or under it, the high voltage over it stays (street-poles.js roofNear)
+{
+  const roof = top => (x, z) => Math.abs(z - 15) < 4 ? 20 + top : -Infinity, two = more => [pole(0, 0, [], more), pole(0, 30, [], more)];
+  const free = span(...two()), low = span(...two({ roof: roof(7) })), high = span(...two({ roof: roof(11.5) }));
+  assert.ok(low && low[0].length < free[0].length, 'the telecom bundle does not run through the roof');
+  for (const a of low) for (let k = 0; k < a.length; k += 3) assert.ok(Math.abs(a[k + 2] - 15) >= 4 || a[k + 1] > 27);
+  assert.equal(high, null, 'no line where the roof is as high as the wires');
+  const under = pole(0, 0, [house], { roof: () => 27.5 });
+  drops(under); assert.equal(under.ends.length, 0, 'no drop to a wall under the roof');
+}
 console.log('[PASS] service drops: spans, telecom bundles, ties, drops on the walls, the 14 m pole and its transformers');

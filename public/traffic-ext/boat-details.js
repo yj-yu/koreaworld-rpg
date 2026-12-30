@@ -163,15 +163,15 @@ export function carFerry(ramps = true) {
 }
 
 const TEAL = [0.012, 0.27, 0.36], WOOD = [0.2, 0.1, 0.04];
-export function riverBus() {
-  const G = M.riverBus(2), { w, bridge } = G.on, S = spans(bridge);
+export function riverBus(open = false) {
+  const G = M.riverBus(2, open), { w, bridge } = G.on, S = spans(bridge);
   both(s => {
     // hull seams on the outer side, draught marks, step and grab rail at the stern
     tube(G, steps(-15, 5, 4).map(z => [s * 4.815, 0.38, z]), 0.013, [0.03, 0.08, 0.22], PAINT, 3); for (let k = 0; k < 3; k++) for (const z of [-14.6, 6.2]) block(G, s * 4.81, 0.22 + k * 0.15, z, 0.02, 0.04, k % 2 ? 0.12 : 0.22, W);
     // boarding doors: middle joint, handles, sill plate, rail above, landing mat, lamp, buttons
-    for (const z of [-2.52, -2.38]) tube(G, [[s * 4.6, 2.3, z], [s * 4.58, 3.1, z]], 0.02, ST, STEEL, 5); block(G, s * 4.56, 1.6, -2.45, 0.2, 0.06, 2.5, ST, STEEL); mat(G, s * 4.68, 1.604, -2.45, 0.34, 2.3); tube(G, [[s * 4.58, 3.98, -4.2], [s * 4.58, 3.98, -0.7]], 0.025, ST, STEEL, 5); bulkhead(G, s * 4.42, 3.98, -5.6, s); bulkhead(G, s * 4.42, 3.98, 3.2, s); block(G, s * 4.5, 2.6, -0.72, 0.06, 0.24, 0.14, K);
+    if (!open) for (const z of [-2.52, -2.38]) tube(G, [[s * 4.6, 2.3, z], [s * 4.58, 3.1, z]], 0.02, ST, STEEL, 5); block(G, s * 4.56, 1.6, -2.45, 0.2, 0.06, 2.5, ST, STEEL); mat(G, s * 4.68, 1.604, -2.45, 0.34, 2.3); tube(G, [[s * 4.58, 3.98, -4.2], [s * 4.58, 3.98, -0.7]], 0.025, ST, STEEL, 5); bulkhead(G, s * 4.42, 3.98, -5.6, s); bulkhead(G, s * 4.42, 3.98, 3.2, s); block(G, s * 4.5, 2.6, -0.72, 0.06, 0.24, 0.14, K);
     // roof: hand rail, hatches, cable tray, rainwater gutter
-    tube(G, [[s * 4.45, 4.46, -13], [s * 4.45, 4.46, 7.4]], 0.03, [0.02, 0.33, 0.43], PAINT, 4); block(G, s * 1.35, 4.44, -5.6, 0.16, 0.07, 9.4, GR, STEEL); for (const z of [-1.4, -4.2, -7.0]) { tube(G, [[s * 1.02, 4.62, z], [s * 1.35, 4.5, z]], 0.03, OFF, RUBBER, 5); for (const k of [-0.6, -0.3, 0, 0.3, 0.6]) block(G, s * 1.005, 4.5, z + k, 0.02, 0.26, 0.17, GR, STEEL); }
+    tube(G, [[s * 4.45, 4.46, -13], [s * 4.45, 4.46, 7.4]], 0.03, ST, PAINT, 4); block(G, s * 1.35, 4.44, -5.6, 0.16, 0.07, 9.4, GR, STEEL); for (const z of [-1.4, -4.2, -7.0]) { tube(G, [[s * 1.02, 4.62, z], [s * 1.35, 4.5, z]], 0.03, OFF, RUBBER, 5); for (const k of [-0.6, -0.3, 0, 0.3, 0.6]) block(G, s * 1.005, 4.5, z + k, 0.02, 0.26, 0.17, GR, STEEL); }
     for (const z of [-0.4, 0.55]) block(G, s * 3.3, 4.44, z, 0.7, 0.09, 0.7, OFF); vent(G, s * 3.5, 4.44, -5.2, -1, 0.7);
     // bow deck: lockers, coiled lines, cleats, bow step; aft deck: bicycle hoops, bench
     coil(G, s * 2.5, 1.592, 12.9, 0.26, 4); cleat(G, s * 4.55, 1.592, 8.6); cleat(G, s * 4.55, 1.592, -14.2); locker(G, s * 1.3, 1.592, 12.25, 1.0, 0.42, 0.45); for (const k of [0, 1, 2]) { const x = s * (1.5 + k * 0.55); tube(G, [[x, 1.6, -14.9], [x, 2.35, -14.9], [x, 2.35, -14.3], [x, 1.6, -14.3]], 0.026, ST, STEEL, 5); }
@@ -180,9 +180,9 @@ export function riverBus() {
   // wipers on the bridge and the cabin front
   { const q = spans(w).F; for (const f of [0.14, 0.46, 0.78]) wiper(G, bridge, S.F[0] + f, 0.08, 4.98, 5.82); for (const f of [0.2, 0.5, 0.8]) wiper(G, w, q[0] + f, 0.05, 2.34, 3.78); }
   // non-slip bands on both decks, yellow edges, roof joints, ensign staff
-  across(G, steps(-15.2, -13.3, 0.32), 1.598, -4.3, 4.3, [0.2, 0.22, 0.24], 0.03); across(G, steps(11.9, 13.9, 0.32), 1.598, -2.4, 2.4, [0.2, 0.22, 0.24], 0.03); across(G, steps(-12, 0.5, 2.5), 4.444, -4.3, 4.3, [0.01, 0.2, 0.28]); across(G, [-15.42], 1.6, -4.2, 4.2, YEL, 0.05);
-  horn(G, 0.7, 5.98, 5.6); tube(G, [[0, 1.6, -15.4], [0, 3.4, -15.65]], 0.025, W, PAINT, 5); for (const o of [1, -1]) poly(G, [[o * 0.003, 3.35, -15.65], [o * 0.003, 2.85, -15.57], [0.06 + o * 0.003, 2.95, -15.6 - 0.02]], TEAL, DECK, [o, 0, 0]);
-  return G;
+  across(G, steps(-15.2, -13.3, 0.32), 1.598, -4.3, 4.3, [0.2, 0.22, 0.24], 0.03); across(G, steps(11.9, 13.9, 0.32), 1.598, -2.4, 2.4, [0.2, 0.22, 0.24], 0.03); across(G, steps(-12, 0.5, 2.5), 4.444, -4.3, 4.3, [0.5, 0.53, 0.55]); across(G, [-15.42], 1.6, -4.2, 4.2, YEL, 0.05);
+  horn(G, 0.7, 5.98, 5.6); tube(G, [[0, 1.6, -15.4], [0, 3.4, -15.65]], 0.025, W, PAINT, 5); for (const o of [1, -1]) poly(G, [[o * 0.003, 3.35, -15.65], [o * 0.003, 2.85, -15.57], [0.06 + o * 0.003, 2.95, -15.6 - 0.02]], BLUE, DECK, [o, 0, 0]);
+  return open ? G : M.fitRiverBus(G);
 }
 
 export function riverCruiser(open = null) {

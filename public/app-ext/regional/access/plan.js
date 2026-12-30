@@ -9,12 +9,16 @@ export const REGIONS = [
 export const MAX_STOPS = 5;
 export const RADII = [2000, 10000, 30000];
 
+export function checkStopText(name, detail) {
+  if (typeof name !== 'string' || !name.trim() || name.length > 100 ||
+      typeof detail !== 'string' || detail.length > 100 ||
+      /[<>\p{Cc}\p{Cf}]/u.test(name + detail)) throw Error('Invalid stop');
+}
+
 export function copyStop(row) {
   if (!Array.isArray(row) || row[2] !== 'p' ||
-      !Number.isFinite(row[3]) || !Number.isFinite(row[4]) ||
-      typeof row[0] !== 'string' || !row[0].trim() || row[0].length > 100 ||
-      typeof row[1] !== 'string' || row[1].length > 100 ||
-      /[<>\p{Cc}\p{Cf}]/u.test(row[0] + row[1])) throw Error('Invalid stop');
+      !Number.isFinite(row[3]) || !Number.isFinite(row[4])) throw Error('Invalid stop');
+  checkStopText(row[0], row[1]);
   const result = row.slice(0, 5);
   const key = row[6]?.gate ? 'gate' : row[6]?.shore ? 'shore' : 'island';
   const walk = row[6]?.[key];

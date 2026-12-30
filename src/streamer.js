@@ -136,7 +136,7 @@ export function chunkTask(manifest, region, tx, tz, job, source=job.buffer) {
   job.walls = region?.north?.walls(tx,tz);
   // One field for the structures handed over with a chunk: a rail truss in the north, else the tunnels under this
   // chunk (public/structs/korea-tunnels.js). The two never share one.
-  const bores = region?.boresOf?.(tx,tz), decks = region?.decksOf?.(tx,tz), walks = region?.walksOf?.(tx,tz); // public/structs/deck-survey, footways
+  const bores = region?.boresOf?.(tx,tz), decks = region?.decksOf?.(tx,tz), walks = region?.walksOf?.(tx,tz,job.lod === 'near'); // public/structs/deck-survey, footways
   const overpass = region?.overpassOf?.(tx, tz);
   job.crossing = region?.north?.crossing?.(tx,tz) ?? (bores?.length || decks || walks || overpass ? {bores, decks, walks, overpass} : undefined);
   return job;
@@ -2828,15 +2828,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   };
   const enqSign = (k, tx, tz, sg) => {
     if (!signWidthsReady || signQ.has(k)) return;
-    const e = loaded.get(k); if (!e || e.lod !== 'near' || e.signMesh || e.ps === null) return;
+    const e = loaded.get(k); if (!e || e.lod !== 'near' || !e.redo && (e.signMesh || e.ps === null)) return;
     const task = createSignChunkTask(sg, heightAt, sgI, sCtx(e.group, collider.byChunk.get(k), k));
-    if (!task) { e.ps = null; return; }
+    if (!task) { e.ps = null; e.redo = 0; return; }
     signQ.set(k, { k, tx, tz, task });
   };
   // 시작과 순간이동 때 한꺼번에 읽는 청크들은 같은 글자 아틀라스를 쓴다.
   // 글자를 모두 채운 뒤 한 번만 전송하고 밉맵을 만든다.
   let initialAtlas;
-  const attSign = (e, sm, batch = false) => { sgRev++; if (multi) signView(sm, horizon); if (batch) initialAtlas = sm.material.map; else zeroHitch?.initTexture?.(sm.material?.map); e.group.add(sm); e.signMesh = sm; e.ps = null; };
+  const attSign = (e, sm, batch = false) => { sgRev++; if (e.signMesh) { e.signMesh.removeFromParent(); defDisp(e.signMesh); } e.redo = 0; if (multi) signView(sm, horizon); if (batch) initialAtlas = sm.material.map; else zeroHitch?.initTexture?.(sm.material?.map); e.group.add(sm); e.signMesh = sm; e.ps = null; };
   const reqDefSigns = (k, e) => {
     if (e.sf || !(e.m?.sFile || commSignsMap.has(k)) || (!e.m.kr && seoulShops.waiting(k))) return;
     e.sf = true;
@@ -3011,7 +3011,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         let bk = null, bj = null, bd = Infinity;
         for (const [k, j] of signQ) { const d = hasP ? distL(cMid(j.tx), cMid(j.tz)) : 0; if (d < bd) { bd = d; bk = k; bj = j; } }
         if (!bj) break;
-        const e = loaded.get(bk); if (!e || e.lod !== 'near' || e.signMesh || (budget > 0 && hasP && bd > 660)) { cancelSign(bk); continue; }
+        const e = loaded.get(bk); if (!e || e.lod !== 'near' || e.signMesh && !e.redo || (budget > 0 && hasP && bd > 660)) { cancelSign(bk); continue; }
         sw = true;
         if (bj.pm) { const m = bj.pm; bj.pm = null; attSign(e, m); sa = true; cancelSign(bk); if (budget <= 0) continue; break; }
         if (budget <= 0) {
@@ -3139,7 +3139,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     xf.push(...nb);
     const xw = xa?.length || regionalXw?.length ? Float32Array.from([...(xa || []), ...(regionalXw || [])]) : null;
     const b = await runW(chunkTask(manifest,krMod,m.tx,m.tz,{ key:k, lod, buffer:cp, demBuf:dc,
-      extraDemBufs:ex, arch:am?.mask, nbBufs:nb, xw, hd:paint, low:m.kr ? null : lowTiles([dr,...tiles], tSet) },m.kr ? raw : cp), xf);
+      extraDemBufs:ex, arch:am?.mask, nbBufs:nb, xw, hd:paint, low:lowTiles([dr,...tiles], tSet) },m.kr ? raw : cp), xf);
     if (am) b.arch = am.drop(b.archVeto, b.archRoof);
     if (!i && (!cCur(k, lod, tk) || (hasP && farUnp(cMid(m.tx), cMid(m.tz), lodCfg.evictR)))) { dropBuilt(b); return cClr(k, tk); }
     await it.land;
@@ -3416,6 +3416,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const tile = loaded.get(chunkKey(tx, tz));
       return visible ? isTilePresented(tile) : !!tile;
     },
+    // Boards of a tile once more, when a market has come or gone (public/markets/floor.js). The old ones hang until the new ones are ready.
+    redoSigns: k => { const e = loaded.get(k); if (!e?.signMesh) return; e.redo = 1; fetchSigns(k, e.m, true).then(sg => { if (sg && loaded.get(k) === e && e.redo) { cancelSign(k); enqSign(k, e.tx, e.tz, sg); } }).catch(() => {}); },
     signState: (tx, tz) => { const e = loaded.get(chunkKey(tx, tz)); return !e || e.lod !== 'near' ? 0 : e.signMesh || e.ps === null ? 2 : 1; }, // 간판: 0 없음(먼 청크), 1 만드는 중, 2 다 만듦 (일과 목표 가게, public/npc/life-goal.js)
     get rail() { return rail; },
     reserveRail(r) {

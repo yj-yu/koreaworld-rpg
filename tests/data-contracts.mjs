@@ -89,7 +89,7 @@ const buildConsumers = {
   'regional-pass/transit-bus.json': ['public/journey/regional-pass/transit-extra.js'],
   'regional-pass/market-circuits.json': ['public/journey/regional-pass/market-extra.js'],
   'regional-pass/heritage-tourism.json': ['public/journey/regional-pass/heritage-extra.js'],
-  'cycle-atlas/sites.json': ['public/journey/cycle-atlas/view.js'],
+  'cycle-atlas/sites.json': ['public/journey/cycle-atlas/register.js'],
   'regional-pass/heritage-trails.json': ['public/journey/regional-pass/heritage-extra.js'],
   // Survey layers outside Seoul (data/ngii/README.md). Each index is found from the module that reads the packs.
   'safety-zones/index.json': ['public/structs/safety-zones/page.js'],
@@ -874,7 +874,15 @@ const han = json('han-river.json');
 assert.ok(rows(han.spine, point => tuple(point, 3)));
 assert.ok(rows(han.bridges, bridge => bridge.length === 7 && text(bridge[0]) && tuple(bridge.slice(1, 6), 5) && text(bridge[6])));
 assert.deepEqual(han.bridges.map(bridge => bridge[0]), world.hanBridgeNames);
-assert.ok(rows(han.packed, p => [15, 22].includes(p.length) && tuple(p, p.length)));
+// One or two decks of seven numbers. A surveyed bridge ends with its tables: heights, roadways and rail openings, all by rising station.
+const rising = line => Array.isArray(line) && line.length > 0 && line.every((p, i) => tuple(p, 2) && (!i || p[0] > line[i - 1][0]));
+const hanTables = { up: rising, low: rising,
+  ways: w => rows(w, r => rising(r.in) && rising(r.out) && rising(r.n)),
+  gaps: g => Array.isArray(g) && g.length === 2 && g.every(side => side.length % 2 === 0 && side.every((v, i) => Number.isFinite(v) && (!i || v > side[i - 1]))) };
+assert.ok(rows(han.packed, p => {
+  const more = typeof p.at(-1) === 'object' ? p.at(-1) : null, n = more ? p.length - 1 : p.length;
+  return [15, 22].includes(n) && tuple(p.slice(0, n), n) && (!more || Object.keys(more).length > 0 && Object.entries(more).every(([k, v]) => hanTables[k]?.(v)));
+}));
 assert.equal(han.packed.length, han.bridges.length);
 setHanRiverData(han);
 assert.equal(HAN_BRIDGE_PROFILES.length, han.bridges.length);

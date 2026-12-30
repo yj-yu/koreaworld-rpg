@@ -83,6 +83,9 @@ export async function transferGuide(command, value, state, context) {
   const { first, second, gap } = pair;
   const pins = [first.from, first.to];
   if (gap || first.to[0] !== second.from[0]) pins.push(second.from);
+  // A shared stop can have a separate board for each region. Keep the
+  // boarding operator on the single pin used to continue the journey.
+  else if (second.from[6]?.bus) pins[1] = second.from;
   pins.push(second.to);
   if (apply) {
     const next = transferStops(stops, via, pins, command === 'localroute', auto);

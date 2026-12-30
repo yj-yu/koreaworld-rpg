@@ -5,6 +5,7 @@
 // Side streets ended in the middle of the market. Now their surface ends at the edge of the floor, and a path (class 7), a hand wide,
 // hidden under the paving, keeps them joined for people on foot. A street that crosses the market stays whole, unless the lane is `whole`.
 // A lane with `was` has its line moved off the line of the map (to the middle between the house fronts): the street goes along with it.
+// A lane with `alley` is no street of the map: its floor is added.
 //   node scripts/pave-market-lanes.mjs [--check]
 // Afterwards, in this order: add-river-paths, build-turn-links, build-playgrounds, build-station-paint --write, bake-real-shops,
 // gen-worker-tables, build-twin-validation, sync-chunk-index --write. Each of them signs or reads the roads of the tiles.
@@ -54,7 +55,7 @@ function foot(x, z, line) {
   return best;
 }
 // Moves the streets of one tile from the line `was` to `line`. Side streets that an earlier run cut at the old floor are joined again first.
-function move(roads, { was, line }) {
+function move(roads, { was, line, w }) {
   const old = (x, z) => foot(x, z, was).d < .3 && foot(x, z, line).d > .2;
   const on = r => { for (let i = 0; i < r.pts.length; i += 2) if (old(r.pts[i], r.pts[i + 1])) return true; return false; };
   if (!roads.some(on)) return 0;
@@ -63,7 +64,7 @@ function move(roads, { was, line }) {
     if (foot(p[0], p[1], was).d > .3) continue;
     const r = roads.find(q => q.c < WALK && (near(q.pts[0], q.pts[1]) || near(q.pts.at(-2), q.pts.at(-1))));
     if (!r) continue;
-    if (p.length > 2 && foot(x, z, line).d < NEAR + .1) p.splice(-2); // the old cut lies on the new floor
+    if (p.length > 2 && foot(x, z, line).d < Math.max(NEAR, w / 2) + .3) p.splice(-2); // the old cut lies on the new floor
     if (near(r.pts[0], r.pts[1])) r.pts = [...p, ...r.pts.slice(2)];
     else { const back = []; for (let j = p.length - 2; j >= 0; j -= 2) back.push(p[j], p[j + 1]); r.pts = [...r.pts.slice(0, -2), ...back]; }
     roads.splice(i, 1);
@@ -97,6 +98,18 @@ for (const k of keys) {
     for (const p of parts) if (!p.inside && length(p.pts) > 1) more.push({ ...r, pts: p.pts });
     console.log(`[pave-market-lanes] ${id}: ${length(roof[0].pts).toFixed(0)} m of a class ${r.c} street, ${r.w.toFixed(1)} m wide, is a walking street of ${w} m`);
     r.pts = roof[0].pts; r.c = WALK; r.w = w; changed++;
+  }
+  // an alley the map does not have (`alley`), in the tile of its middle
+  for (const { id, w, line, alley } of LANES) {
+    const [x, z] = [0, 1].map(k => (line[0][k] + line.at(-1)[k]) / 2);
+    if (!alley || Math.floor(x / 500) + '_' + Math.floor(z / 500) !== k || c.roads.some(r => r.c === WALK && r.pts.length === line.length * 2 && Math.hypot(r.pts[0] - line[0][0], r.pts[1] - line[0][1]) < .2)) continue;
+    c.roads.push({ ...c.roads.find(r => r.c >= 4 && r.c <= WALK), c: WALK, w, pts: line.flat() }); changed++; console.log(`[pave-market-lanes] ${id}: an alley of ${w} m is added`);
+  }
+  // a floor of an earlier run takes the width its roof has now
+  for (const r of c.roads) for (const { w, line } of LANES) {
+    if (r.c !== WALK || Math.abs(r.w - w) < .06 || length(r.pts) < 8) continue;
+    let on = 0; for (let i = 0; i < r.pts.length; i += 2) if (laneDistance(r.pts[i], r.pts[i + 1], line) < .3) on++;
+    if (on === r.pts.length / 2) { r.w = w; changed++; }
   }
   c.roads.push(...more);
   for (const { id, w, line, whole } of LANES) {

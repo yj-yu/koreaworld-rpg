@@ -11,7 +11,11 @@ import {flightPanel} from '../app-ext/flight-panel.js';
 const door=21-5.3, floor=3.45, eyeHeight=1.6;
 const tr=s=>globalThis.__i18n?.tr?.(s)??s;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const moves=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'];
+const pressed=(keys,a,b)=>keys.has(a)||keys.has(b)?1:0;
+const forward=keys=>pressed(keys,'KeyW','ArrowUp');
+const backward=keys=>pressed(keys,'KeyS','ArrowDown');
+const leftward=keys=>pressed(keys,'KeyA','ArrowLeft');
+const rightward=keys=>pressed(keys,'KeyD','ArrowRight');
 
 
 // The cabin is mirrored front to back. Write the corners in reversed
@@ -181,14 +185,13 @@ export function flightView(T,st,model,pilot,toast){
     say('좌석벨트 표시등이 켜져 가까운 좌석에 앉았습니다.');
   }
   function walk(dt,keys) {
-    const on=(...c)=>c.some(k=>keys.has(k))?1:0;
-    const ahead=on('KeyW','ArrowUp')-on('KeyS','ArrowDown'),left=on('KeyA','ArrowLeft')-on('KeyD','ArrowRight');
+    const ahead=forward(keys)-backward(keys),left=leftward(keys)-rightward(keys);
     if(!ahead&&!left){phase=0;return;}
     // Aisles are walked slowly. Heading 0 looks to the nose, +x is left.
-    const v=(on('ShiftLeft','ShiftRight')?2.4:1.3)/Math.hypot(ahead,left)*Math.min(dt,.1);
+    const v=(pressed(keys,'ShiftLeft','ShiftRight')?2.4:1.3)/Math.hypot(ahead,left)*Math.min(dt,.1);
     const dx=(Math.sin(yaw)*ahead+Math.cos(yaw)*left)*v,dz=-(Math.cos(yaw)*ahead-Math.sin(yaw)*left)*v;
     const front=pilot?flightDeckDoor-.55:flightDeckDoor+.45;
-    const steps=Math.ceil(Math.hypot(dx,dz)/.05),was=me.x+me.z;
+    const steps=Math.ceil(Math.hypot(dx,dz)/.05),startX=me.x,startZ=me.z;
     for(let i=0;i<steps;i++) {
       const z=me.z+dz/steps,x=me.x+dx/steps,room=aisle(z,front),here=aisle(me.z,front);
       if(Math.abs(x)<=here)me.x=x;
@@ -196,7 +199,8 @@ export function flightView(T,st,model,pilot,toast){
       if(room&&Math.abs(me.x)<=room)me.z=z;
       else if(room)me.x-=Math.sign(me.x)*Math.min(Math.abs(dz/steps),Math.abs(me.x)-room+.001);
     }
-    if(was!==me.x+me.z)phase+=v*4.2;
+    // A diagonal stride can change both coordinates but leave their sum unchanged.
+    if(me.x!==startX||me.z!==startZ)phase+=v*4.2;
     if(!pilot&&me.z<flightDeckDoor+.5&&dz<0&&performance.now()-told>5000){told=performance.now();say('조종실 문은 비행 중에 잠겨 있습니다.');}
   }
   const view={
@@ -241,7 +245,7 @@ export function flightView(T,st,model,pilot,toast){
       securePassenger();
       if(!this.inside)return;
       if(at==='up')walk(dt,keys);
-      else if(at==='seat'&&moves.some(k=>keys.has(k)))rise();
+      else if(at==='seat'&&(forward(keys)||backward(keys)||leftward(keys)||rightward(keys)))rise();
     },
     apply(camera,target,dt){
       if(!started){build();show();}

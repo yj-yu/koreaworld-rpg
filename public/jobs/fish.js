@@ -141,13 +141,15 @@ export function create(c, D) {
   const ask = (key, o) => { if (asked === key) return; asked = key; o ? card.show(o) : card.hide(); };
 
   // 부표: 주황 공과 깃대. 셋을 그리기 하나로
+  let transform;
   function draw() {
     if (!T) { if (mesh) mesh.visible = false; return; }
     if (!mesh) {
+      transform = { M: new THREE.Matrix4(), E: new THREE.Euler(), Q: new THREE.Quaternion(), P: new THREE.Vector3(), S: new THREE.Vector3(1, 1, 1), O: new THREE.Vector3() };
       const b = builder(THREE); b.add(new THREE.SphereGeometry(.34, 12, 8), 0xe8501c, 0, .12, 0); b.add(new THREE.CylinderGeometry(.03, .03, 2.1, 6), 0x20242a, 0, 1.1, 0); b.box(0xd8262a, .27, 1.94, 0, .5, .34, .02); b.box(0x20242a, 0, -.5, 0, .16, .5, .16);
       mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55 }); mesh = new THREE.InstancedMesh(b.done(), mat, RULE.buoys); mesh.name = 'net-buoys'; mesh.frustumCulled = false; mesh.castShadow = true; scene.add(mesh);
     }
-    const M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), O = new THREE.Vector3(); mesh.visible = true;
+    const { M, E, Q, P, S, O } = transform; mesh.visible = true;
     T.buoys.forEach((q, i) => { E.set(sin(clock * .9 + i) * .12, i, sin(clock * 1.1 + i * 2) * .14); mesh.setMatrixAt(i, M.compose(P.set(q.x, c.ground(q.x, q.z) + sin(clock * .9 + i) * .08, q.z), Q.setFromEuler(E), q.up ? O : S)); }); mesh.instanceMatrix.needsUpdate = true;
   }
   function trip(C) {
@@ -233,8 +235,20 @@ export function create(c, D) {
     const d = dist(near.x, near.z); return { name: '항구의 어선', line: d < 60 ? D.keys('어선 곁에서 F를 눌러 타세요', '어선 곁에서 탑승 버튼을 누르세요') : '항구로 가세요', x: near.x, z: near.z, acts: d > 150 && (st.mode === 'walk' || st.mode === 'drive') ? [['go', '바로 가기', go]] : [] };
   }
   // 그물 걷기: 빠르게 누르면 감기지만, 줄이 팽팽할 때 더 감으면 미끄러진다
+  function alongside(C, q) {
+    return C && q && !q.up && abs(C.speed) < RULE.slow && dist(q.x, q.z) < RULE.reach;
+  }
+  function offer(q) {
+    ask('haul', {
+      title: '그물 부표에 닿았습니다', button: '그물 걷기',
+      onPress: () => {
+        if (asked !== 'haul' || T?.buoys.find(b => !b.up) !== q || !alongside(boat(), q)) return;
+        ask('', null);
+        haul = { k: 0, t: 0, slip: 0, press: 0, give: 0 };
+      },
+    });
+  }
   function pull(dt, C, q) {
-    if (!haul) { haul = { k: 0, t: 0, slip: 0, press: 0, give: 0 }; ask('', null); }
     C.speed *= max(0, 1 - 3 * dt); if (abs(C.speed) < .1) C.speed = 0; const h = haul, r = wind(h, dt, h.press, h.give, sin(clock * 1.3)); if (h.press) globalThis.__koopSfx?.hold?.('winch', .25, C.pos.x, C.pos.z, { ref: 9, far: 110 }); h.press = h.give = 0;
     if (r === 'slip') D.say('줄이 미끄러져 그물이 도로 내려갔습니다');
     panel({ title: '양망기로 그물을 걷는 중', line: h.t > .62 ? '줄이 팽팽합니다. 잠깐 풀어 주세요' : '눌러서 줄을 감으세요', k: h.k, onKey: w => { if (w === 'pull') h.press++; else h.give++; }, keys: ['감기', '풀어 주기'] });
@@ -250,11 +264,13 @@ export function create(c, D) {
       if (T && G()?.fleet && (G().fleet.currentId !== 'fishing_boat' || st.car.wrecked)) { drop(); T = null; ask('', null); D.lost('조업을 마치지 못했습니다'); }
       if (C && !T && look < 1.9 && (look = 2)) { storm = /wind|fog/.test(grounded(G()?.weather)); T = storm ? null : trip(C); if (T) D.here(); else if (!storm && G()?.streamer?.hasTerrainAt?.(C.pos.x, C.pos.z) && available(C.pos.x, C.pos.z)) { shut.push({ x: C.pos.x, z: C.pos.z }); D.say('이 물가는 바다로 나갈 길이 막혀 있습니다'); } }
       if (T && C) {
-        const q = T.buoys.find(b => !b.up), at = q && dist(q.x, q.z) < RULE.reach && abs(C.speed) < RULE.slow;
-        if (haul && q) pull(dt, C, q); else { drop(); ask(at ? 'haul' : '', at ? { title: '그물 부표에 닿았습니다', button: '그물 걷기', onPress: () => { const b = boat(); if (b && T) { ask('', null); haul = { k: 0, t: 0, slip: 0, press: 0, give: 0 }; } } } : null); }
+        const q = T.buoys.find(b => !b.up);
+        if (!alongside(C, q)) { drop(); ask('', null); }
+        else if (haul) pull(dt, C, q);
+        else if (asked !== 'haul') offer(q);
         if (!q && T.back.length && dist(T.back[0].x, T.back[0].z) < RULE.reach) T.back.shift();
         if (!q && dist(T.home.x, T.home.z) < RULE.home && abs(C.speed) < RULE.slow) { const { kg } = T; T = null; D.done({ base: share(kg), xp: RULE.xp * RULE.buoys, text: `🎣 고기 ${kg}kg을 위판장에 넘겼습니다` }); near = null; look = 25; }
-      } else drop();
+      } else { drop(); ask('', null); }
       draw(); const m = rest(), s = [m.name, m.line, m.x | 0, m.z | 0, m.acts?.length].join('|'); if (s !== told) { told = s; D.show(m); }
     },
     stop() { stopped = true; drop(); ask('', null); card.hide(); T = null; if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.dispose(); mat.dispose(); } },

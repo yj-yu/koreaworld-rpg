@@ -17,17 +17,28 @@ export function recovery(line, at, pos) {
       gap = local.d;
     } else if (!local || local.d >= 100) {
       const cos = Math.cos(pos.lat * Math.PI / 180);
+      // Decoded points lie between 32 and 39 degrees north. Within that
+      // range one degree spans at least 110 km north and 86 km east.
+      // Keep the full search for fixes outside that latitude range.
+      const east = pos.lat >= 32 && pos.lat <= 39 ? 85000 : 0;
+      const p = {};
       for (let i = 1; i < line.points.length; ++i) {
         const a = line.points[i - 1], b = line.points[i];
         if (a.at >= at) break;
+        // Skip only when the whole edge is outside the best distance.
+        // The strict comparison preserves ties on returning sections.
+        if ((Math.min(a.lat, b.lat) - pos.lat) * 110000 > gap ||
+            (pos.lat - Math.max(a.lat, b.lat)) * 110000 > gap ||
+            (Math.min(a.lon, b.lon) - pos.lon) * east > gap ||
+            (pos.lon - Math.max(a.lon, b.lon)) * east > gap) continue;
         const x = (b.lon - a.lon) * cos, y = b.lat - a.lat;
         const u = ((pos.lon - a.lon) * cos * x + (pos.lat - a.lat) * y) / (x*x + y*y);
         const target = Math.min(at, a.at + Math.max(0, Math.min(u, 1)) * (b.at - a.at));
-        const p = { lat: a.lat + y * (target - a.at) / (b.at - a.at),
-          lon: a.lon + (b.lon - a.lon) * (target - a.at) / (b.at - a.at), at: target };
+        p.lat = a.lat + y * (target - a.at) / (b.at - a.at);
+        p.lon = a.lon + (b.lon - a.lon) * (target - a.at) / (b.at - a.at);
         const d = distance(pos, p);
         if (d < gap || d === gap && target > nearest.at) {
-          nearest = p;
+          nearest = { lat: p.lat, lon: p.lon, at: target };
           gap = d;
         }
       }

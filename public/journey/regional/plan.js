@@ -84,7 +84,7 @@ export function offset(origin, point) {
   return { east, north, distance };
 }
 
-const normalize = text => text.toLowerCase().replace(/\s/g, '');
+export const normalize = text => text.toLowerCase().replace(/\s/g, '');
 
 export function candidatePage(ranked, kind, query, page) {
   const needle = normalize(query);
@@ -100,18 +100,25 @@ export function candidatePage(ranked, kind, query, page) {
   return { total, items };
 }
 
+// A trail can have many sections with the same name. Keep translations
+// local to a single search so changing the language never leaves stale hits.
+export function placeLabel(name, t, translations) {
+  let label = translations.get(name);
+  if (!label) {
+    const text = t(name);
+    label = { text, display:normalize(text), local:text === name ? '' : normalize(name) };
+    translations.set(name, label);
+  }
+  return label;
+}
+
 export function candidates(points, selected, start, kind, query, t) {
   const needle = normalize(query);
   const matches = [];
   const translations = new Map();
   for (const point of points) {
     if (kind && point.kind !== kind || selected.includes(point.id)) continue;
-    let label = translations.get(point.name);
-    if (!label) {
-      const text = t(point.name);
-      label = { text, display:normalize(text), local:text === point.name ? '' : normalize(point.name) };
-      translations.set(point.name, label);
-    }
+    const label = placeLabel(point.name, t, translations);
     const name = label.text + (point.suffix || '');
     const suffix = point.suffix ? normalize(point.suffix) : '';
     // A normalized query cannot span the translated and local names.

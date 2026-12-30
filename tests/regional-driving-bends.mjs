@@ -27,6 +27,7 @@ assert.deepEqual(noderizeWays([main, tip, rival], [0, 0, 0])[0][1], tip, 'ambigu
 // Actual two-way roads. The first point in each row was a dangling endpoint
 // in a different rounded graph cell from the next point on the through street.
 const fixtures = [
+  [181949.7, 49662.5, 181950.1, 49662.5], // bridge tip in r_11_3, across the 181950 m cell edge
   [-6346.4, 268467.5, -6345.9, 268467.3], // Gwangju
   [-14881.7, 445087.1, -14882.1, 445086.3], // Jeju
   [-74677.9, 312620.5, -74678.7, 312621.3], // Jeonnam

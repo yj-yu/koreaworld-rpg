@@ -1,6 +1,9 @@
 import { button, element, muted, title, metres } from '../trails/widgets.js';
 import { englishSite } from '../heritage-directory-core.js';
-import { services, prepare, find } from './catalog.js';
+import { services, prepare } from './catalog.js';
+import { matcher } from './query.js';
+import { rank } from './ranking.js';
+import { readRegister } from './register.js';
 
 const field = 'width:100%;box-sizing:border-box;border:0;padding:9px;min-height:44px;' +
   'border-radius:10px;margin:4px 0;font:inherit;background:var(--field);color:var(--ink)';
@@ -24,15 +27,12 @@ export function openStops(root, ctx, back) {
 }
 
 async function showStops(root, ctx, back, signal) {
-  const response = await fetch(new URL('../../data/cycle-atlas/sites.json', import.meta.url), { signal });
-  if (!response.ok) throw Error('Cycling register unavailable');
-  const content = await response.text();
+  const data = await readRegister(signal, ctx.current);
   if (signal.aborted || !ctx.current()) return;
-  if (content.length > 32000) throw Error('Unexpected cycling register size');
   const { t } = ctx;
   const lang = globalThis.__i18n;
   const translate = value => lang?.on ? englishSite(value, lang) : value;
-  const atlas = prepare(JSON.parse(content), translate);
+  const atlas = prepare(data, translate);
   const kinds = services.map(key => t(key));
   const search = element('input', '', field + ';user-select:text;font-size:16px');
   search.type = 'search';
@@ -101,7 +101,8 @@ async function showStops(root, ctx, back, signal) {
       b.setAttribute('aria-pressed', String(on));
       b.textContent = (on ? '✓ ' : '') + kinds[i];
     });
-    matches = find(atlas.points, { road: Number(road.value), required, origin: ctx.position(), query: search.value });
+    matches = rank(atlas.points, { road: Number(road.value), required, origin: ctx.position() },
+      matcher(search.value, atlas));
     draw();
   }
   search.oninput = update;

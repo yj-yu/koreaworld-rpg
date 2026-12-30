@@ -130,11 +130,23 @@ const gangneung = city('kr-gangwon-gangneung', 1);
 assert(search(gangneung, '강릉역', 'rail', 'exit').some(([s]) => s.name === '강릉역건너편'));
 const hall = gangneung.hubs.find(h => h[0] === 'station' && h[1] === '강릉');
 const [x, z] = xy(hall[2], hall[3]);
-const points = connections(xy, [hall, hall, ['station', '강릉역', hall[2] + .02, hall[3]]]);
+const halls = [hall, hall, ['station', '강릉역', hall[2] + .02, hall[3]]];
+const points = connections(xy, halls);
 assert.equal(points.filter(p => p.x === x && p.z === z && p.kind === 'station').length, 1);
 const nearest = nearbyConnections({ x, z }, points).find(c => c.point.kind === 'station');
 assert.equal(nearest.meters, 0);
 assert(nearest.point.detail);
 assert.equal(points.at(-1).detail, '');
 assert.equal(nearbyConnections({ x: NaN, z }, points).length, 0);
+// At the edge of the walking radius the timetable marker is farther
+// away, but the reachable Gangneung hall still needs its rail lines.
+const edge = { x, z: z - 650 };
+const local = connections(xy, halls, edge);
+const expected = nearbyConnections(edge, points);
+const station = expected.find(c => c.point.kind === 'station');
+assert.equal(station.meters, 650);
+assert.equal(station.point.detail, nearest.point.detail);
+assert.deepEqual(nearbyConnections(edge, local), expected);
+assert(!local.some(p => p.z === points.at(-1).z));
+assert(!nearbyConnections({ x, z: edge.z - 1 }, local).some(c => c.point.kind === 'station'));
 console.log('PASS directional hub search, joined IDs, Jeju calendar, ferry aliases and station lines');

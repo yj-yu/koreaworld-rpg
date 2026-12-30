@@ -39,11 +39,29 @@ export function crownColour(kind, now, far = true) {
 
 /** Points along a row, few on even ground: [{ t, y }] */
 export function along(f, { v, from, to }) {
-  const y = t => f.ground(t, v);
-  const most = Math.max(1, Math.round((to - from) / LEAST));
-  for (let n = 1; ; n++) {
-    const P = Array.from({ length: n + 1 }, (_, i) => from + (to - from) * i / n);
-    if (n >= most || P.every((t, i) => !i || [.25, .5, .75].every(q => Math.abs(y(P[i - 1] + (t - P[i - 1]) * q) - y(P[i - 1]) * (1 - q) - y(t) * q) < LOOSE))) return P.map(t => ({ t, y: y(t) }));
+  const span = to - from;
+  const most = Math.max(1, Math.round(span / LEAST));
+  // A trial uses each joint for both adjacent stretches and all three
+  // slope checks. Keep the heights only for this row, never across visits.
+  const first = from + 0; // Match the original interpolation at i = 0, including -0.
+  const start = f.ground(first, v);
+  const points = [{ t: first, y: start }];
+  trial: for (let n = 1; ; n++) {
+    let a = first, low = start;
+    for (let i = 1; i <= n; i++) {
+      const b = from + span * i / n;
+      const high = f.ground(b, v);
+      if (n < most) {
+        for (let q = .25; q < 1; q += .25) {
+          const y = f.ground(a + (b - a) * q, v);
+          if (!(Math.abs(y - low * (1 - q) - high * q) < LOOSE)) continue trial;
+        }
+      }
+      points[i] = { t: b, y: high };
+      a = b;
+      low = high;
+    }
+    return points;
   }
 }
 
@@ -53,14 +71,14 @@ export function hedge(S, f, kind, now, site, row, humps) {
   const humped = humps && ['vase', 'round', 'crown'].includes(kind.form);
   const section = (humped ? HUMPED : SECTIONS)[kind.form];
   const full = now.cover ? 1 : .72 + .28 * Math.max(now.leaf, now.bloom);
-  let P = along(f, row);
+  let P;
   if (humped) {
     const n = 2 * Math.max(1, Math.min(HUMPS, Math.round((row.to - row.from) / kind.step)));
     P = Array.from({ length: n + 1 }, (_, i) => {
       const t = row.from + (row.to - row.from) * i / n;
       return { t, y: f.ground(t, row.v), low: i % 2 ? 1 : .7 };
     });
-  }
+  } else P = along(f, row);
   const colour = crownColour(kind, now);
   const rows = P.map(({ t, y, low = 1 }, i) => {
     const size = low * (now.cover ? 1 : .93 + .14 * hash(seed, i, 201));
@@ -103,7 +121,13 @@ export function film(S, f, kind, row) {
   for (const side of [-1, 1]) {
     const edge = (t, w) => [t, f.ground(t, row.v + side * w) + .09, row.v + side * w];
     const [a, b] = side > 0 ? [.45, 1.35] : [1.35, .45];
-    for (let i = 1; i < P.length; i++) S.quad(edge(P[i - 1].t, a), edge(P[i - 1].t, b), edge(P[i].t, b), edge(P[i].t, a), REFLECT);
+    let left = edge(P[0].t, a), right = edge(P[0].t, b);
+    for (let i = 1; i < P.length; i++) {
+      const nextRight = edge(P[i].t, b), nextLeft = edge(P[i].t, a);
+      S.quad(left, right, nextRight, nextLeft, REFLECT);
+      left = nextLeft;
+      right = nextRight;
+    }
   }
   S.mark();
 }

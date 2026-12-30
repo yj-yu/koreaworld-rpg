@@ -51,6 +51,19 @@ const side = (n, f) => Array.from({ length: n }, (_, i) => ({ s: i * 4, sec: f(i
   assert.ok(simplify([[0, 2, 0, 0], [50, 2.1, 0, 0], [100, 2, 0, 0]]).length === 2);
 }
 
+// Both sides of the lookup threshold, in file order rather than slot order.
+for (const size of [1, 127, 128, 1024]) {
+  const cells = Array.from({ length: size }, (_, i) => {
+    const slot = i * 977 % 1024;
+    return { tx: slot & 31, tz: slot >> 5, key: i, roads: [] };
+  });
+  const index = indexWalks(encodeWalks(cells));
+  assert.deepEqual([...index.keys()], cells.map(c => c.tz * 32 + c.tx));
+  for (const c of cells) assert.equal(index.get(c.tz * 32 + c.tx).key, c.key);
+  for (const missing of [-1, 1024, '0', .5]) assert.equal(index.get(missing), undefined);
+  assert.throws(() => indexWalks(encodeWalks([...cells, cells[0]])), /slot/);
+}
+
 // Round trip, and the direction of a drawn road does not swap its sides.
 {
   const cells = [{ tx: -3, tz: 540, key: 0xfedcba98, roads: [{ i: 2, sides: [[[[0, 3.2, 1, 1.5], [300, 4, 0, 0]]], []] }, { i: 300, sides: [[], [[[5, 0, 0, 0], [90, 0, 0, 0]]]] }] }];
@@ -169,14 +182,15 @@ console.log('regional-footways', { packs: packs.length, kB: Math.round(bytes / 1
 
   // Re-entering the first cell must recheck its road bytes even if the
   // same survey file remains resident after the cell left the live window.
-  for (const change of ['none', 'roads', 'survey']) {
+  for (const restore of [false, true]) for (const change of ['none', 'roads', 'survey']) {
     let version = Symbol(), decodes = 0;
+    let loads = 0;
+    const file = () => ({ version, get(id) { decodes++; return index.get(id); } });
+    const files = () => { loads++; return file(); };
+    const roadPack = () => { loads++; return roads; };
     const cached = createWalkSurvey({
-      tileFiles: limit => limit === 1 ? () => new Set([name]) : () => ({
-        version,
-        get(id) { decodes++; return index.get(id); },
-      }),
-      roadPack: () => roads,
+      tileFiles: limit => limit === 1 ? () => new Set([name]) : files,
+      roadPack,
     });
     for (const id of slots) await cached.ready(...point(id));
     assert.equal(cached.of(...first), null);
@@ -184,9 +198,27 @@ console.log('regional-footways', { packs: packs.length, kB: Math.round(bytes / 1
     if (change === 'roads') u8[start + 9] ^= 1;
     if (change === 'survey') version = Symbol();
     try {
-      await Promise.all([cached.ready(...first), cached.ready(...first)]);
+      if (!restore) {
+        await Promise.all([cached.ready(...first), cached.ready(...first)]);
+        assert.equal(decodes, change === 'none' ? 97 : 98);
+        assert.deepEqual(cached.of(...first), change === 'roads' ? null : expected);
+        continue;
+      }
+      // The raw chunk survived in an LRU and skipped regional assembly.
+      // Missing sources must not lead to a retry during worker dispatch.
+      assert.equal(cached.of(...first, true), null);
+      files.peek = file;
+      assert.equal(cached.of(...first, true), null);
+      roadPack.peek = () => roads;
+      assert.equal(cached.of(...first), null);
+      const value = cached.of(...first, true);
+      assert.deepEqual(value, change === 'roads' ? null : expected);
+      assert.equal(cached.of(...first, true), value);
+      assert.equal(loads, 97 * 2);
       assert.equal(decodes, change === 'none' ? 97 : 98);
-      assert.deepEqual(cached.of(...first), change === 'roads' ? null : expected);
+      await Promise.all([cached.ready(...first), cached.ready(...first)]);
+      assert.equal(cached.of(...first), value);
+      assert.equal(loads, 97 * 2);
     } finally {
       if (change === 'roads') u8[start + 9] ^= 1;
     }

@@ -123,7 +123,7 @@ export function source(region, centre) {
 // for sea shipments, and at the depot for overland deliveries.
 function serviceArea(region) {
   const hub = crossings[region]?.at(-1) || regions[region];
-  return { region, primary: regions[region].market, jeju: region === 'jeju', range: stop => distance(hub, stop) };
+  return { region, hub, primary: regions[region].market, jeju: region === 'jeju', range: stop => distance(hub, stop) };
 }
 
 export function fairOptions(region) {

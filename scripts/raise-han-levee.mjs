@@ -31,6 +31,7 @@
  *       wall); slopes stop at the waterline. Raised slope vertices off every road band on paved or bare cover become grass.
  * Writes: changed int16 heights and covers in every tile file that holds the vertex (halo copies); terrain_overview.bin vertices
  *   that coincide with a changed vertex and held the old value.
+ *   Cycle paths of the parks: grade-han-paths.mjs levels their ground after this step and is a ceiling here.
  * Order: after fix-dem-seams and build-hangang-pools, before smooth-stream-banks (which keeps the levee) and every bake that reads
  *   terrain heights (regen-bldg-derived DEPS). Then rerun build-han-bridges (bridge ends meet the new ground) and
  *   build-road-structures (나들목 passages are cut straight through the crest lines).
@@ -45,6 +46,7 @@ import { hannamRampsCeiling } from './lib/hannam-ramps-grade.mjs';
 import { approachCeiling } from './lib/viaduct-ends.mjs';
 import { crossingCeiling } from './lib/han-crossing.mjs';
 import { laneCap } from './fit-cheongdam-south.mjs';
+import { pathCeiling } from './lib/han-path-ground.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { RFLAG_BRIDGE, decodeChunk } from '../src/chunk-format.js';
@@ -290,9 +292,11 @@ for (const a of JSON.parse(fs.readFileSync(CACHE, 'utf8')).lines) {
 
 // ── profile raster: T = highest levee or ramp profile at each vertex (decimetres, -inf = none) ──
 const T = new Float32Array(N).fill(-Infinity), CREST = new Uint8Array(N), BAND = new Uint8Array(N);
+const EDGE = new Float32Array(N).fill(1e9); // distance from the edge of the nearest crest carriageway
 const RB = new Uint8Array(N), LOW = new Uint8Array(N); // RB: on a crest or ramp carriageway; LOW: on another ground road
 const rampDeck = new Map(); // Ramp carriageway only. The wider shoulders in T can belong to a different road.
-const southCeiling = (x, z) => Math.min(seongsuCeiling(x, z), hannamCeiling(x, z), hannamDaeroCeiling(x, z), hannamRampsCeiling(x, z), approachCeiling(x, z));
+const underPaths = pathCeiling(); // cycle paths along the foot of the levee (grade-han-paths.mjs)
+const southCeiling = (x, z) => Math.min(underPaths(x, z), seongsuCeiling(x, z), hannamCeiling(x, z), hannamDaeroCeiling(x, z), hannamRampsCeiling(x, z), approachCeiling(x, z));
 const underBridge = crossingCeiling(hanJ), ceiling = (x, z) => Math.min(underBridge(x, z), southCeiling(x, z), laneCap(x, z));
 function stamp(ax, az, bx, bz, hw, ya, yb, flat, crestBand) {
   const reach = hw + flat, ext = reach + 20 * SLOPE;
@@ -303,7 +307,9 @@ function stamp(ax, az, bx, bz, hw, ya, yb, flat, crestBand) {
     if (d > ext) continue;
     const y = ya + (yb - ya) * t, p = d <= reach ? y : y - (d - reach) / SLOPE;
     const v = Math.round(Math.min(p, ceiling(x, z)) * 10);
-    if (v > T[g]) T[g] = v;
+    // two carriageways at their own surveyed heights: on the crest the nearer one counts, not the higher one
+    if (crestBand && d <= reach) { if (d - hw < EDGE[g]) { EDGE[g] = d - hw; T[g] = v; } }
+    else if (v > T[g] && !(crestBand && EDGE[g] < 1e9)) T[g] = v;
     if (d <= reach) { BAND[g] = 1; if (crestBand) CREST[g] = 1; }
     if (d <= hw + 1) {
       if (crestBand) RB[g] = 1;

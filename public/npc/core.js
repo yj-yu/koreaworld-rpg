@@ -537,19 +537,34 @@ export function computeAffinity(a, b) {
   return rd(cl(s + ((hashString(pK(a.uuid, b.uuid)) % 19) - 9) / 100, -1, 1));
 }
 
+const visiting = id => typeof id === 'string' && id.startsWith('nsim:');
 export class SocialEngine {
   constructor(o = {}) {
     this.edges = new Map(); this.topics = new Map(); this._cd = new Map(); this.feed = []; this._topic = null; this.journal = o.journal;
     this._r = mulberry32(o.seed ?? 2026); this._s = [0, 0, 0, 0, 0];
   }
-  get activeTopic() { return this.journal ? this.journal.active(Date.now()) : this._topic; }
-  hasTopic(u, t, now = Date.now()) { return this.journal ? !!this.journal.heard(u, now, t) : hasT(this.topics, u, t); }
-  knownTopic(u, now = Date.now()) { return this.journal ? this.journal.heard(u, now)?.text : topT(this.topics, u); }
+  // A shared world can reuse all the same numbers after reconnecting.
+  // Keep its news and encounters out of this body's local history.
+  leaveCommunity() {
+    this.journal?.leaveCommunity();
+    for (const map of [this.edges, this._cd])
+      for (const key of map.keys()) if (visiting(key) || key.includes('|nsim:')) map.delete(key);
+    for (let i = this.feed.length - 1; i >= 0; i--) {
+      const e = this.feed[i];
+      if (visiting(e.speakerUuid) || visiting(e.listenerUuid)) this.feed.splice(i, 1);
+    }
+  }
+  news(id) { return visiting(id) ? this.journal?.visiting : this.journal; }
+  topicAt(now) { return this.journal ? this.journal.visiting?.active(now) || this.journal.active(now) : this._topic; }
+  get activeTopic() { return this.topicAt(Date.now()); }
+  hasTopic(u, t, now = Date.now()) { return this.journal ? !!this.news(u)?.heard(u, now, t) : hasT(this.topics, u, t); }
+  knownTopic(u, now = Date.now()) { return this.journal ? this.news(u)?.heard(u, now)?.text : topT(this.topics, u); }
   getEdge(a, b) { const k = pK(a.uuid, b.uuid); return this.edges.get(k) || this.edges.set(k, mkO(6, [a.uuid, b.uuid, a.displayName, b.displayName, computeAffinity(a, b), 0, 'L1', [], 0])).get(k); }
   injectTopic(n, raw, o = {}) {
     const tp = sanitizeUntrustedText(raw, 64).text.slice(0,64); if (!n || !tp) return null;
     if (this.journal) {
-      if (!this.journal.apply({ type:'seed', id:n.uuid, text:tp, at:o.now ?? Date.now() })) return null;
+      const journal = n.sim?.nsim ? this.journal.forCitizen(n) : this.journal;
+      if (!journal.apply({ type:'seed', id:n.uuid, text:tp, at:o.now ?? Date.now() })) return null;
     } else { addT(this.topics, n.uuid, tp); this._topic = tp; }
     this._s[4]++;
     addM(o.memory, 0, [tp], num(o.now, Date.now()), 0.94, o.lat ?? n.anchors?.home?.lat, o.lon ?? n.anchors?.home?.lon, ['topic', 'seed', tp]);
@@ -561,7 +576,7 @@ export class SocialEngine {
   }
   stepSocialTick(o = {}) {
     const ag = o.agents || [], now = o.now || 0, wallNow = num(o.wallNow, now), rng = (!import.meta.env?.PROD && o.rng) || this._r, maxP = o.maxPairs ?? 3, enc = [], evs = !import.meta.env?.PROD ? [] : null, busy = new Set();
-    const { _cd: cd, _s: s, feed } = this, at = this.journal ? this.journal.active(wallNow) : this._topic, todKo = todKoOf(o.todHour ?? 12.5);
+    const { _cd: cd, _s: s, feed } = this, at = this.topicAt(wallNow), todKo = todKoOf(o.todHour ?? 12.5);
     const knows = id => this.hasTopic(id, at, wallNow), recent = id => this.knownTopic(id, wallNow);
     const ok = x => x && !busy.has(x.npc.uuid) && x.activity !== 'home_rest' && !(x.talkT > 0) &&
       (!o.natural3d || canStop(x) && !x.afterMeet && !(x.chatGap > 0 || x.wt > 0 && x.meetUntil > o.todHour));
@@ -573,17 +588,18 @@ export class SocialEngine {
         const sn = sp.npc, ln = li.npc, pair = [sn.uuid, ln.uuid, sn.displayName, ln.displayName], ed = this.getEdge(sn, ln), fam = cl01((ed.affinity + 1) * 0.5), same = occCat(sn) === occCat(ln);
         const reg = selectHonorificRegister(sn, { ...ln, familiarity: fam, relation: fam >= 0.72 ? 'friend' : '' }, { setting: sp.activity === 'work_focus' ? 'work' : '' }), lvl = reg.level;
         let tp = at && knows(pair[0]) && !knows(pair[1]) ? at : recent(pair[0]);
-        const source = tp && this.journal?.heard(pair[0],wallNow,tp);
+        const journal = this.news(pair[0]);
+        const source = tp && journal?.heard(pair[0],wallNow,tp);
         if (source?.hold) tp = null;
         if (o.natural3d && tp && ed.affinity < 0.06 && sp.clusterId !== li.clusterId && rng() < 0.62) tp = null;
         const pl = plOf(sp, sn);
         let diff = false;
-        if (tp && !this.hasTopic(pair[1], tp, wallNow)) {
+        if (tp && journal === this.news(pair[1]) && !this.hasTopic(pair[1], tp, wallNow)) {
           // Estimated willingness to retell, never a measure of truth. A trusted
           // direct source helps, while each extra intermediary adds hesitation.
           const trust = source ? (source.tie ? .1 : 0) - .1 * Math.max(0,source.hops - 1) : 0;
           const p = cl(0.45 + 0.4 * ed.affinity + trust, 0.2, 0.95);
-          if (rng() < p && (!this.journal || this.journal.apply({type:'share', id:sn.uuid, name:sn.displayName, to:ln.uuid, text:tp, at:wallNow, tie:introductionTie(sn,ln)}))) {
+          if (rng() < p && (!journal || journal.apply({type:'share', id:sn.uuid, name:sn.displayName, to:ln.uuid, text:tp, at:wallNow, tie:introductionTie(sn,ln)}))) {
             if (!this.journal) addT(this.topics, pair[1], tp);
             diff = true; s[3]++; ed.sharedTopics.push(tp);
             if (ed.sharedTopics.length > 8) ed.sharedTopics.shift();

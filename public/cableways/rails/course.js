@@ -7,13 +7,24 @@ export function createCourse(data) {
   const n = data.pts.length / 3, X = new Float64Array(n), Z = new Float64Array(n), F = new Int16Array(n), A = new Float64Array(n), Y = new Float64Array(n); let x = 0, z = 0;
   for (let i = 0; i < n; i++) { x += data.pts[3 * i]; z += data.pts[3 * i + 1]; X[i] = x / 10; Z[i] = z / 10; F[i] = data.pts[3 * i + 2]; if (i) A[i] = A[i - 1] + hypot(X[i] - X[i - 1], Z[i] - Z[i - 1]); }
   const bore = i => F[i] < 0 || i > 0 && F[i - 1] < 0;
+  // The seven-point smoothing window advances in one direction. Reuse its
+  // centreline samples only within a lay pass: terrain tiles can change between passes.
+  const heights = new Float64Array(7), indices = new Int32Array(7);
   const C = {
     length: A[n - 1], n, X, Z, A, Y,
     index(s) { let a = 0, b = n - 1; while (b - a > 1) { const m = (a + b) >> 1; if (A[m] <= s) a = m; else b = m; } return a; },
     /** heights of the points from a to b, both ends included: on the ground, over a bridge from bank to bank, straight through a hill */
     lay(ground, a = 0, b = n - 1) {
       a = max(0, a); b = min(n - 1, b); while (a > 0 && (F[a] || F[a - 1])) a--; while (b < n - 1 && (F[b] || F[b - 1])) b++;
-      const g = i => ground(X[i], Z[i]);
+      indices.fill(-1);
+      const g = i => {
+        const slot = i % 7;
+        if (indices[slot] !== i) {
+          heights[slot] = ground(X[i], Z[i]);
+          indices[slot] = i;
+        }
+        return heights[slot];
+      };
       for (let i = a; i <= b; i++) {
         if (F[i] && F[i - 1]) continue; let t = 0, k = 0; for (let j = max(0, i - 3); j <= min(n - 1, i + 3); j++) if (!F[j] || j === i) { t += g(j); k++; }
         const p = max(0, i - 1), q = min(n - 1, i + 1), L = hypot(X[q] - X[p], Z[q] - Z[p]) || 1, u = (Z[q] - Z[p]) / L * 2.3, v = -(X[q] - X[p]) / L * 2.3;
@@ -21,7 +32,7 @@ export function createCourse(data) {
       }
       for (let i = a; i < b; i++) { // pieces between two banks or two mouths
         if (!F[i]) continue; let j = i + 1; while (j < n - 1 && F[j]) j++;
-        for (let k = i + 1; k < j; k++) { Y[k] = Y[i] + (Y[j] - Y[i]) * (A[k] - A[i]) / (A[j] - A[i]); if (F[k] > 0 && !bore(k)) Y[k] = max(Y[k], g(k) + F[k] / 10 + TOP); }
+        for (let k = i + 1; k < j; k++) { Y[k] = Y[i] + (Y[j] - Y[i]) * (A[k] - A[i]) / (A[j] - A[i]); if (F[k] > 0 && !bore(k)) Y[k] = max(Y[k], ground(X[k], Z[k]) + F[k] / 10 + TOP); }
         i = j - 1;
       }
     },

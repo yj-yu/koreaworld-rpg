@@ -1035,7 +1035,7 @@ self.onmessage = async ({ data: m }) => {
       ? riverModule ??= await import(/* @vite-ignore */ new URL('./survey-surface.js', import.meta.url))
       : null;
     activeTiles=buffers.map(b=>survey?survey.tile(b,decodeBaseTile,m.low):decodeBaseTile(b,1));
-    activeTiles.low = m.low;
+    ht.low = activeTiles.low = m.low; // the river banks as drawn
     const [res, tr] = buildChunkMesh(m, maskHan && survey.bridgeHit(I, overlaps));
     if (I.ready) finish?.(res, tr);
     self.postMessage({ type: 'built', id, key, ...res }, tr);

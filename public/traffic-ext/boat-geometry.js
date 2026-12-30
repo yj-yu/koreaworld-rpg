@@ -3,12 +3,12 @@
 // A model is one indexed geometry: position, normal, vertex colour and `surf` (roughness, window glow), drawn with one boatMaterial, so
 // glossy hulls, matt decks, glass and lit cabin windows cost a single draw call. Levels: 0 normal, 1 far (G.lod: the same boat without rails,
 // ropes and fittings, same outline, colours and size), 2 detailed (G.fine: moulded window frames, rounder small parts, ropes on the
-// bollards, plus the equipment of ./boat-details.js).
+// bollards, plus the equipment of ./boat-details.js), 3 between normal and far (G.few: every part of the normal boat, round ones with fewer sides).
 const { hypot, sin, cos, PI, min, max, abs, round } = Math;
 
 // surf values: [roughness, glow at night]. A glow below 0 is a surface inside a cabin: no direct sun, lit by the cabin lamps day and night
 export const PAINT = [0.36, 0], DECK = [0.88, 0], STEEL = [0.42, 0], RUBBER = [0.95, 0], GLASS = [0.07, 0], CABIN = [0.07, 0.75], LAMP = [0.2, 1.6];
-export const kit = (level = 0) => ({ p: [], n: [], c: [], s: [], i: [], lod: level === 1 ? 1 : 0, fine: level === 2 });
+export const kit = (level = 0) => ({ p: [], n: [], c: [], s: [], i: [], lod: level === 1 ? 1 : 0, fine: level === 2, few: level === 3 });
 // a kit that only notes where the windows, doors and bars of a house go (holes, bars): ./boat-cabin.js opens the walls there
 export const openKit = level => ({ ...kit(level), holes: [], bars: [] });
 
@@ -58,7 +58,7 @@ export function block(G, x, y, z, sx, sy, sz, col, m = PAINT) {
 // round bar through points (rails, masts, wires, pipes)
 export function tube(G, P, r, col, m = STEEL, n = 6) {
   if (G.lod && r < 0.055) return;
-  if (G.lod) n = 4; else if (r < 0.03) n = min(n, 4);
+  if (G.lod) n = 4; else if (G.few) n = 3; else if (r < 0.03) n = min(n, 4);
   const R = P.map((p, k) => {
     const t = unit(sub(P[min(k + 1, P.length - 1)], P[max(k - 1, 0)])), u = unit(cross(t, abs(t[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), w = cross(t, u);
     return Array.from({ length: n }, (_, i) => { const a = i / n * 2 * PI; return [0, 1, 2].map(e => p[e] + (u[e] * cos(a) + w[e] * sin(a)) * r); });
@@ -80,7 +80,7 @@ export function sweep(G, P, w, h, col, m = PAINT) {
 }
 // body of revolution round `axis` ('y' up, 'x', 'z') from profile [[radius, along], ...]; sharp = every step its own edge
 export function lathe(G, c, prof, col, m = PAINT, { axis = 'y', n = 10, sharp = true, ends = true } = {}) {
-  if (G.lod) n = 6; else if (G.fine) n = round(n * 1.4);
+  if (G.lod) n = 6; else if (G.few) n = min(n, 6); else if (G.fine) n = round(n * 1.4);
   const at = (r, h, i) => { const a = i / n * 2 * PI, u = r * cos(a), w = r * sin(a); return axis === 'y' ? [c[0] + u, c[1] + h, c[2] + w] : axis === 'x' ? [c[0] + h, c[1] + u, c[2] + w] : [c[0] + u, c[1] + w, c[2] + h]; };
   const R = prof.map(([r, h]) => Array.from({ length: n }, (_, i) => at(r, h, i)));
   const lo = prof[0][1], hi = prof[prof.length - 1][1], k = axis === 'y' ? 1 : axis === 'x' ? 0 : 2, mid = q => { const o = [...c]; o[k] = c[k] + (sharp ? max(min(lo, hi), min(max(lo, hi), q[k] - c[k])) : (lo + hi) / 2); return o; };
@@ -93,7 +93,7 @@ export function lathe(G, c, prof, col, m = PAINT, { axis = 'y', n = 10, sharp = 
 // ring (life buoy, tyre fender): axis 'x' or 'z'; `alt` paints the four quarter bands of a life buoy
 export function ring(G, c, R, r, axis, col, m = RUBBER, alt = null) {
   if (G.lod) return;
-  const q3 = G.fine ? 4 : 3, n = q3 * 4, k = G.fine ? 7 : 5, P = [];
+  const q3 = G.fine ? 4 : G.few ? 2 : 3, n = q3 * 4, k = G.fine ? 7 : G.few ? 3 : 5, P = [];
   for (let j = 0; j <= n; j++) { const a = j / n * 2 * PI; P.push(Array.from({ length: k }, (_, i) => { const b = i / k * 2 * PI, q = R + r * cos(b), u = q * cos(a), v = q * sin(a), w = r * sin(b); return axis === 'x' ? [c[0] + w, c[1] + v, c[2] + u] : [c[0] + u, c[1] + v, c[2] + w]; })); }
   const A = [col, m], B = [alt || col, m];
   grid(G, P, j => (j % q3 === 0 ? B : A), q => { const e = axis === 'x' ? [0, q[1] - c[1], q[2] - c[2]] : [q[0] - c[0], q[1] - c[1], 0], l = hypot(...e) || 1; return [c[0] + e[0] / l * R, c[1] + e[1] / l * R, c[2] + e[2] / l * R]; }, { loop: true });
@@ -132,7 +132,7 @@ export function deckIn(G, H, o, yd, { th = 0.09, t1 = 0.985, deck, inner, cap, c
 // ── deckhouses ──
 // rounded plan outline: half width hw, from zb to zf, corner radii rb (aft) and rf (forward), centre line cx
 export function plan(G, hw, zb, zf, rb = 0.3, rf = rb, cx = 0) {
-  const n = G.lod ? 2 : max(rb, rf) >= 0.8 ? 6 : 3, P = [], arc = (x, z, r, a0) => { for (let i = 0; i <= n; i++) { const a = a0 + i / n * PI / 2; P.push([cx + x + r * cos(a), z + r * sin(a)]); } };
+  const n = G.lod ? 2 : max(rb, rf) >= 0.8 ? G.few ? 4 : 6 : G.few ? 2 : 3, P = [], arc = (x, z, r, a0) => { for (let i = 0; i <= n; i++) { const a = a0 + i / n * PI / 2; P.push([cx + x + r * cos(a), z + r * sin(a)]); } };
   arc(hw - rf, zf - rf, rf, 0); arc(-hw + rf, zf - rf, rf, PI / 2); arc(-hw + rb, zb + rb, rb, PI); arc(hw - rb, zb + rb, rb, 1.5 * PI);
   return P;
 }
@@ -182,7 +182,7 @@ export function pane(G, W, q0, q1, y0, y1, { frame = [0.08, 0.09, 0.1], glass = 
 export function sheet(G, C, w, h, nn, { frame = [0.08, 0.09, 0.1], glass = [0.05, 0.075, 0.1], m = CABIN, r = 0.1, bead = 0.05 } = {}) {
   const at = (u, v, d) => { const p = mix(mix(C[0], C[1], u / w), mix(C[3], C[2], u / w), v / h); return [p[0] + nn[0] * d, p[1] + nn[1] * d, p[2] + nn[2] * d]; };
   if (G.lod) { poly(G, [at(0, 0, 0.05), at(w, 0, 0.05), at(w, h, 0.05), at(0, h, 0.05)], glass, m, nn); return; }
-  const nc = G.fine ? 3 : 2, loop = (e, d) => { const o = [], R = max(0.01, min(r, w / 2.05, h / 2.05) + e); for (const [cx, cy, a0] of [[w - R + e, h - R + e, 0], [R - e, h - R + e, 1], [R - e, R - e, 2], [w - R + e, R - e, 3]]) for (let i = 0; i <= nc; i++) { const a = (a0 + i / nc) * PI / 2; o.push(at(cx + R * cos(a), cy + R * sin(a), d)); } return o; };
+  const nc = G.fine ? 3 : G.few ? 1 : 2, loop = (e, d) => { const o = [], R = max(0.01, min(r, w / 2.05, h / 2.05) + e); for (const [cx, cy, a0] of [[w - R + e, h - R + e, 0], [R - e, h - R + e, 1], [R - e, R - e, 2], [w - R + e, R - e, 3]]) for (let i = 0; i <= nc; i++) { const a = (a0 + i / nc) * PI / 2; o.push(at(cx + R * cos(a), cy + R * sin(a), d)); } return o; };
   if (glass) poly(G, loop(0, 0.035), glass, m, nn);
   const face = q => [q[0] - nn[0], q[1] - nn[1], q[2] - nn[2]];
   if (bead > 0) grid(G, G.fine ? [loop(0, 0.03), loop(0.012, 0.05), loop(bead * 0.8, 0.05), loop(bead, 0)] : [loop(0, 0.035), loop(bead, 0)], [frame, PAINT], face, { loop: true });

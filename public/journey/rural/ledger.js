@@ -91,6 +91,16 @@ export function loadLimit(state, region, crop, env, pack, batch, duty) {
 
 function reject(error) { return { error }; }
 
+// A restored save may even have the same origin and revision. Compare the
+// displayed consignment by value since storage reparses it for each action.
+function sameLot(current, shown) {
+  return shown && current.region === shown.region && current.crop === shown.crop &&
+    current.channel === shown.channel && current.centre === shown.centre &&
+    current.stage === shown.stage && current.quantity === shown.quantity &&
+    current.day === shown.day && current.slot === shown.slot &&
+    current.harvest === shown.harvest && methodOf(current) === methodOf(shown);
+}
+
 // Commands are atomic, immutable and bound to the actor, current revision,
 // and game date displayed by the panel. Sample the live position on commit.
 export function execute(state, cmd, env) {
@@ -148,18 +158,23 @@ export function execute(state, cmd, env) {
     if (plan && day === plan.day && region === plan.region && crop === plan.crop &&
         channel === plan.channel && centre === plan.centre && pack === methodOf(plan)) delete next.plan;
   } else if (!lot) return reject('empty');
+  // A restored save can reuse a revision at a different depot. Check the
+  // panel's origin even when both consignments share the same destination.
+  else if (cmd.region !== undefined && cmd.region !== lot.region) return reject('stale');
+  else if (cmd.expectedLot !== undefined && !sameLot(lot, cmd.expectedLot)) return reject('stale');
   else if (cmd.type === 'return') {
     // Returning a consignment does not refresh the daily allocation.
     next.lot = null;
   } else if (cmd.type === 'handoff') {
-    const stop = route(lot.region, lot.channel)[lot.stage];
+    const stops = route(lot.region, lot.channel);
+    const stop = stops[lot.stage];
     if (distance(position, handoffPoint(stop, env, radius)) > radius) return reject('away');
     if (!capacity(mode, lot.crop)) return reject('mode');
     const bill = invoice(lot, day, state);
     if (day < bill.ready) return reject('processing');
     if (day > bill.due) return reject('late');
     if (!marketHours(stop, day, hour).open) return reject('closed');
-    if (lot.stage + 1 < route(lot.region, lot.channel).length) {
+    if (lot.stage + 1 < stops.length) {
       next.lot = { ...lot, stage: lot.stage + 1 };
     } else {
       const totals = state.stats[lot.region] || { loads: 0, kg: 0, points: 0 };

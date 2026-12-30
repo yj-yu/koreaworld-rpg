@@ -361,7 +361,7 @@ export function createShopAc({ THREE }, scene) {
         for (const t of pier ? [tp, ...pier.filter(t => t !== tp)] : [0, .6, -.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4].map(dt => tp + dt)) {
           const p = t === tp ? put : spot(t);
           // solid things that came in after the first choice (a street planter, a cabinet): points of the footprint, off the wall itself
-          if (!p || !clearOf(stuff, p[0] + nx * .17, p[1] + nz * .17, yaw, h, d) || shown.some(q => (q[0] - p[0]) ** 2 + (q[2] - p[1]) ** 2 < 6.25)) continue;
+          if (!p || globalThis.__marketFloor?.(p[0], p[1], 0) || !clearOf(stuff, p[0] + nx * .17, p[1] + nz * .17, yaw, h, d) || shown.some(q => (q[0] - p[0]) ** 2 + (q[2] - p[1]) ** 2 < 6.25)) continue;
           if ([-.45, 0, .45].some(a => [.05, .35].some(b2 => coll.hits?.({ x: p[0] + ux * a + nx * b2, z: p[1] + uz * a + nz * b2 }, .12)))) continue;
           body(p).forEach((v, i) => { item[i] = v; });
           return true;

@@ -27,7 +27,7 @@
 //   After dark each counter glows warm round its bulb and the front takes a little of it; the roof sheet dims away from its lamps.
 //   What sits on which counter, and the sizes, are estimates by eye.
 //   Both renderers draw it, the WebGPU one through its general port. Out of the main bundle (public/props-ext, loaded by sign-extras.js).
-import { LANES, LOOKS, CROSSINGS, joints } from './market-lanes.js';
+import { LANES, LOOKS, CROSSINGS, joints, laneDistance } from './market-lanes.js';
 import { canopyMesh, joinMeshes, standShops, standFoot, standMesh, STAND, STAND_GLSL } from './market-stands.js';
 import { boxPool } from './box-pool.js';
 const NAME = /^lm-near-(mangwon|gwangjang)-street$/;
@@ -134,7 +134,7 @@ export function createMarketArcadeLook({ THREE }, scene) {
     const p = g.st?.pos || g.camera?.position, st = g.streamer;
     if (!p || !st?.isChunkLoaded || !st.collider?.extra || !g.heightAt) return;
     const near = LANES.filter(l => l.line.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < FAR)
-      && l.line.every(([x, z]) => st.isChunkLoaded(Math.floor(x / 500), Math.floor(z / 500)))), key = near.map(l => l.id).join() + (scene.userData.marketStands ? '+' : ''); // again once the stands are drawn, for their collision
+      && l.line.every(([x, z]) => st.isChunkLoaded(Math.floor(x / 500), Math.floor(z / 500)))), key = near.map(l => l.id).join() + (scene.userData.marketStands ? '+' : '') + (scene.userData.marketRoofTurn || ''); // again once the stands are drawn, for their collision
     if (key === shown) return;
     shown = key;
     const ex = st.collider.extra;
@@ -144,14 +144,14 @@ export function createMarketArcadeLook({ THREE }, scene) {
     const M = [], C = [], X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), m4 = new THREE.Matrix4();
     const put = (x, y, z, sx, sy, sz, col) => { m4.makeBasis(X.multiplyScalar(sx), Y.multiplyScalar(sy), Z.multiplyScalar(sz)).setPosition(x, y, z); M.push(...m4.elements); C.push(...(col.length ? col : col === 2 ? BLUE : col ? STEEL : MILK)); };
     for (const lane of near) {
-      const R = laneRoof(lane, g.heightAt), own = [];
+      const R = laneRoof(lane, g.heightAt), own = [], roofed = !scene.userData.marketRoofs?.has(lane.id);
       for (const [x, y, z, ax, ay, az, cx, cy, cz, len, thick, wide, col] of R.boxes) {
         X.set(ax, ay, az); Y.set(cx, cy, cz).cross(X).normalize(); Z.crossVectors(X, Y);
         if (Y.y < 0) { Y.negate(); Z.negate(); }
-        put(x, y, z, len, thick, wide, col);
+        if (roofed) put(x, y, z, len, thick, wide, col);
         if (thick === SHEET[1]) own.push([x, z, g.heightAt(x, z) + 2.9, '', 0, 0, 0, 1, 1.1, .9, 1]);
       }
-      for (const [x, z, y0, y1, col] of R.posts) {
+      if (roofed) for (const [x, z, y0, y1, col] of R.posts) {
         X.set(1, 0, 0); Y.set(0, 1, 0); Z.set(0, 0, 1);
         put(x, (y0 + y1) / 2 - .1, z, .12, y1 - y0 + .2, .12, col);
         const pts = new Float32Array([x - .08, z - .08, x + .08, z - .08, x + .08, z + .08, x - .08, z + .08]);
@@ -187,7 +187,7 @@ export function createMarketArcadeLook({ THREE }, scene) {
     O.y = groundAt(O.x, O.z);
     const shops = nearLanes.filter(l => l !== MANGWON).flatMap(l => standShops(l)).filter(q => near(q, STANDS));
     for (const far of [false, true]) { const some = shops.filter(q => near(q, FINE) !== far); for (let i = 0; i < some.length; i += far ? 6 : 2) { parts.push(standMesh(some.slice(i, i + (far ? 6 : 2)), groundAt, O, far)); yield; } }
-    parts.push(canopyMesh(CROSSINGS.filter(q => near(q, FAR) && G().streamer.isChunkLoaded(Math.floor(q[0] / 500), Math.floor(q[1] / 500))), groundAt, O));
+    parts.push(canopyMesh(CROSSINGS.filter(q => near(q, FAR) && !LANES.some(l => scene.userData.marketRoofs?.has(l.id) && laneDistance(q[0], q[1], l.line) < 3) && G().streamer.isChunkLoaded(Math.floor(q[0] / 500), Math.floor(q[1] / 500))), groundAt, O));
     yield;
     const D = joinMeshes(parts); yield;
     if (!D.index.length) { dropKit(); return; }

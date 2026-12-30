@@ -603,9 +603,26 @@ function triangulateLakePoly(outers, holes, lakeY, clipRect, outPos = [], outIdx
   return { pos: outPos, idx: outIdx };
 }
 const fetchR = async (u, s, ms) => {
-  let r = await fetch(u, s ? { signal: s } : undefined);
-  if (!r.ok && r.status !== 404) { await new Promise(f => setTimeout(f, ms)); r = await fetch(u, s ? { signal: s } : undefined); }
-  return r;
+  const options = s ? { signal: s } : undefined;
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(u, options);
+    if (r.ok) return r;
+    // Callers use only the status on failure. A proxy error page can
+    // otherwise keep streaming alongside the retry or the next region.
+    r.body?.cancel().catch(() => {});
+    if (r.status === 404 || attempt) return r;
+    s?.throwIfAborted();
+    await new Promise(resolve => {
+      const timer = setTimeout(done, ms);
+      function done() {
+        clearTimeout(timer);
+        s?.removeEventListener('abort', done);
+        resolve();
+      }
+      s?.addEventListener('abort', done, { once: true });
+    });
+    s?.throwIfAborted();
+  }
 };
 
 function decodeMVT(buf) {
@@ -1688,7 +1705,7 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulOv, seou
   const deckSurvey = createDeckSurvey({ assetUrl, tileFiles }); // surveyed viaducts and bridges
   const plazas = createPlazaGround(); // surveyed toll plazas and rest areas, kept clear of trees
   const trackside = createTrackside({ assetUrl, tileFiles }); // no trees on the railways
-  const walkSurvey = createWalkSurvey({ assetUrl, tileFiles, roadPack: k => roadFiles(k) }); // measured pavements and cycle tracks
+  const walkSurvey = createWalkSurvey({ assetUrl, tileFiles, roadPack: roadFiles }); // measured pavements and cycle tracks
   // Ground at both mouths, from the same DEM tiles as the terrain. A sample taken from the 2 km overview is not kept.
   const mouthGround = async ([x, z], sig) => {
     const [la, lo] = toLL(x, z), fx = l2x(lo, 14), fy = l2y(la, 14), mx = Mf(fx), my = Mf(fy), h16 = await getH16(14, mx, my, sig);

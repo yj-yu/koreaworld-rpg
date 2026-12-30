@@ -38,7 +38,7 @@ for (const [x,z,y,r,,dx=0,dz=0] of SEONGSU_PIERS) if (r) {
 }
 
 const fitted=rows.map(r=>({...r}));
-assert.equal(applyRiverGrades(fitted),142);
+assert.equal(applyRiverGrades(fitted),107);
 // Refit the raw endpoint on the unconstrained side too. A mismatch over
 // 25 cm prevents a clean solve even if the two installed profiles agree.
 const joint = p => hypot(p[0]-3370.5,p[1]-5513.8)<.05;

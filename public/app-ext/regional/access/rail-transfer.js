@@ -1,6 +1,6 @@
 import { checkAbort } from '../abort.js';
 import { read } from '../lookup.js';
-import { trainStop, validate, clock, types, weekdayLabel } from './rail-data.js';
+import { stationKey, trainStop, validate, clock, types, weekdayLabel } from './rail-data.js';
 import { connectionChoices } from './rail-change.js';
 import { appendStop, MAX_STOPS, sameStation } from './plan.js';
 import { button, itinerary } from './view.js';
@@ -28,8 +28,8 @@ export function stationGroups(rows, from, day) {
     const mask = station.length === 3 ? 127 : station[3];
     if (!Number.isInteger(mask) || mask < 1 || mask > 127) throw Error('Invalid transfer days');
     if (!(mask & (1 << day))) continue;
-    const [name, , , x, z] = trainStop(station);
-    const key = x + '_' + z;
+    const key = stationKey(station);
+    const [name, x, z] = station;
     if (seen.has(key)) throw Error('Duplicate station');
     seen.add(key);
     if (x === from[1] && z === from[2]) continue;

@@ -2,12 +2,16 @@
 // the car ferry booths' texts and the Han river piers. The ways out are checked against the drawn sea by scripts/bake-harbours.mjs --check.
 // Run: node tests/harbours.mjs
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { buildHouse, houseSolids, pierHouse } from '../public/hanriver/pier-houses.js';
 import fs from 'node:fs';
+import path from 'node:path';
+import { hanGround } from '../scripts/lib/han-ground.mjs';
 import { PORTS, LINES } from '../public/harbours/ports.js';
 import { LANES } from '../public/harbours/lanes.js';
 import { lines, stateAt, poseAt, STAY, OUT, IN, hhmm } from '../public/harbours/service.js';
 import { plan, solids, build, boardMesh, places, world, inside, gatePass, SIZE } from '../public/harbours/quay.js';
-import { link, onward, pierSolids } from '../public/harbours/river.js';
+import { link, links, onward, pierSolids, bridgeSolids, BUS_FARE, fareSpot } from '../public/harbours/river.js';
 import { SHAPES, createSolids } from '../public/traffic-ext/moving-solids.js';
 const { hypot, sin, cos, atan2, abs, PI, max } = Math, wrap = a => abs(atan2(sin(a), cos(a)));
 const DOOR = { ferry: SHAPES.coastalFerry.doors[0], cruise: SHAPES.cruiseShip?.doors?.[0] ?? { x: 20.7, z: 50, y: 6.6, w: 2.4 } };
@@ -110,6 +114,40 @@ const W = JSON.parse(fs.readFileSync('public/data/hangang-water.json', 'utf8')),
 for (const q of piers) {
   const l = link(q, 17, 6, 1); if (!l) continue; assert.ok(abs(abs(l.es) - 17) < 1e-6 || abs(abs(l.et) - 6) < 1e-6, 'bridge at the edge'); assert.ok(hypot(l.x + l.fx * l.L - q.shore[0], l.z + l.fz * l.L - q.shore[1]) < 0.01);
   assert.equal(onward(l, () => l.y1), null); const on = onward(l, () => l.y1 - 1.5); assert.ok(on && on.k >= 0 && on.k <= 30);
-  for (const side of [1, -1]) for (const g of [null, { s: 6, t: side * 6, w: 2.4 }]) for (const list of Object.values(pierSolids({ a: 17, b: 6, side, l, g }))) if (Array.isArray(list)) for (const r of list) { assert.ok(r.top >= r.low && r.pts.length === 4); for (const v of r.pts.flat()) assert.ok(Number.isFinite(v)); }
+  for (const side of [1, -1]) for (const g of [null, { s: 6, t: side * 6, w: 2.4 }]) for (const list of Object.values({ ...pierSolids({ a: 17, b: 6, side, l: [l], g }), bridge: bridgeSolids(l) })) if (Array.isArray(list)) for (const r of list) { assert.ok(r.top >= r.low && r.pts.length === 4); for (const v of r.pts.flat()) assert.ok(Number.isFinite(v)); }
 }
+// 5. every bridge of the map: a walk from the land to the pontoon and back, on a floor that lies over the ground, gentle or a stair
+const { ground } = hanGround(path.resolve('.')); let bridges = 0, high = 0;
+for (const q of piers) {
+  assert.ok(q.ways?.length, q.name); const top = W.waterY + 0.75, a = q.hl + 2.5, b = q.hw + 2.5, L = links(q, a, b, top); assert.equal(L.length, q.ways.length);
+  for (const l of L) {
+    const S = createSolids(), put = (o, ...at) => S.move(S.add(o), ...at); put(pierSolids({ a, b, side: 1, l: L, g: null }).main, ...[q.c[0], top, q.c[1], ...q.u]); put(bridgeSolids({ ...l, q: l.q.map(([d, y]) => [d, y - top]) }), l.x, top, l.z, l.fx, l.fz);
+    const at = d => [l.x + l.fx * d, l.z + l.fz * d], deep = -1.2, out = {}; assert.ok(abs(l.q.at(-1)[0] - l.L) < 0.1 && abs(l.q[0][1] - top - 0.05) < 1e-6, q.name + ': ends');
+    for (let d = 0.5; d < l.L - 0.5; d += 0.5) { const k = l.q.findIndex(v => v[0] >= d), [d0, y0] = l.q[k - 1], [d1, y1] = l.q[k], y = y0 + (y1 - y0) * (d - d0) / (d1 - d0); assert.ok(y > ground(...at(d)) - 0.02, `${q.name}: in the ground ${d} m from the pontoon`); high = max(high, (y1 - y0) / (d1 - d0)); }
+    for (const [from, to] of [[l.L + 1.5, deep], [deep, l.L + 1.5]]) {
+      let d = from, y = max(ground(...at(d)), S.top(...at(d), 99) ?? -99); for (let k = 0; k < 3000 && abs(to - d) > 0.07; k++) { const P = {}; [P.x, P.z] = at(d + Math.sign(to - d) * 0.06); S.push(P, 0.3, y + RISE, y + RISE, out); d = (P.x - l.x) * l.fx + (P.z - l.z) * l.fz; const f = max(ground(P.x, P.z), S.top(P.x, P.z, y + RISE) ?? -99); assert.ok(f > y - 0.6, `${q.name}: a fall at ${d}`); y = f; }
+      assert.ok(abs(d - to) < 0.1, `${q.name}: stopped ${d} m from the pontoon`);
+    }
+    bridges++;
+  }
+}
+console.log(`[PASS] 5. ${bridges} link bridges walked both ways, steepest stair ${(high * 100).toFixed(0)}%`);
 console.log(`[PASS] 4. ${piers.length} Han river piers`);
+// 6. the buildings of the river bus piers: storeys as published, inside the pontoon with a way round, solid, reached from every bridge, no map block left in them
+{
+  const low = []; let n = 0; for (const q of piers) {
+    const a = q.hl + 2.5, b = q.hw + 2.5, h = pierHouse(q, b); if (q.kind !== 'bus') { assert.equal(h, null); continue; } n++; if (h.floors === 1) low.push(/한강버스 (.+)선착장/.exec(q.name)[1]); else assert.equal(h.floors, 3);
+    assert.ok(h.a + 1.5 < a && h.z - h.w > -b + 1.9 && h.z + h.w + 1.3 < b - 0.8, q.name + ': on the pontoon');
+    const G = buildHouse(h); assert.ok(G.i.length / 3 < 3400 && G.p.every(Number.isFinite)); for (let i = 0; i < G.p.length; i += 3) assert.ok(abs(G.p[i]) < a && G.p[i + 1] >= 0 && G.p[i + 2] > -b && G.p[i + 2] < b, q.name + ': over the edge');
+    const side = -Math.sign(-(q.shore[0] - q.c[0]) * q.u[1] + (q.shore[1] - q.c[1]) * q.u[0]), top = W.waterY + 0.75, L = links(q, a, b, top), S = createSolids(), out = {}, at = (x, z) => [q.c[0] + (q.u[0] * x - q.u[1] * z) * side, q.c[1] + (q.u[1] * x + q.u[0] * z) * side];
+    S.move(S.add(pierSolids({ a, b, side, l: L, g: null }).main), q.c[0], top, q.c[1], ...q.u); S.move(S.add(houseSolids(h)), q.c[0], top, q.c[1], q.u[0] * side, q.u[1] * side);
+    assert.ok(abs(S.top(...at(5, h.z), 99) - top - h.top) < 0.01, q.name + ': roof'); const P = {}; [P.x, P.z] = at(5, h.z + h.w - 0.05); assert.ok(S.push(P, 0.3, top + 0.4, top + 0.4, out), q.name + ': wall');
+    // from the head of each bridge along the land side, round the end and to the river's edge
+    for (const l of L) { const x0 = l.es * side, z0 = l.et * side, land = (h.z - h.w - b) / 2; let [x, z] = [x0 + (abs(abs(l.es) - a) < 0.01 ? -Math.sign(x0) * 1 : 0), abs(abs(l.et) - b) < 0.01 ? -b + 0.8 : z0];
+      for (const [tx, tz] of [[x, land], [h.a + 1.4, land], [h.a + 1.4, b - 0.7], [0, b - 0.7]]) { for (let k = 0; k < 2000 && hypot(tx - x, tz - z) > 0.1; k++) { const d = hypot(tx - x, tz - z), V = {}; [V.x, V.z] = at(x + (tx - x) / d * 0.08, z + (tz - z) / d * 0.08); S.push(V, 0.3, top + 0.4, top + 0.4, out); const X = V.x - q.c[0], Z = V.z - q.c[1]; [x, z] = [(X * q.u[0] + Z * q.u[1]) * side, (Z * q.u[0] - X * q.u[1]) * side]; } assert.ok(hypot(tx - x, tz - z) < 0.2, `${q.name}: stuck at ${x.toFixed(1)}, ${z.toFixed(1)}`); } }
+  }
+  // the fares: asked for on the pontoon, clear of the building
+  assert.deepEqual(BUS_FARE, { adult: 3000, youth: 1800, child: 1100 });
+  for (const q of piers.filter(p => p.kind === 'bus')) { const a = q.hl + 2.5, b = q.hw + 2.5, l = links(q, a, b, W.waterY + 0.75)[0], [side, , ahead] = fareSpot(l, a, b), h = pierHouse(q, b); assert.ok(abs(side) < b - 0.4 && abs(ahead) < a - 0.4 && hypot(ahead - l.es, -side - l.et) < 1.6, q.name + ': fare spot'); const r = -Math.sign(-(q.shore[0] - q.c[0]) * q.u[1] + (q.shore[1] - q.c[1]) * q.u[0]), x = ahead * r, z = -side * r; assert.ok(abs(x) > h.a + 0.3 || abs(z - h.z) > h.w + 0.3, q.name + ': fare spot in the wall'); }
+  assert.deepEqual(low.sort(), ['마곡', '서울숲', '옥수'].sort()); execFileSync(process.execPath, ['scripts/hide-pier-buildings.mjs', '--check']); console.log(`[PASS] 6. ${n} buildings of the river bus piers`);
+}

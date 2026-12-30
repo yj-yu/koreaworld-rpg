@@ -153,6 +153,7 @@ def main():
                  ['단천시 금골1동 비탈길 (위치 추정)', 'Kumgol 1-dong hillside, Tanchon (approximate location)', 40.929376675, 128.816336791, 'l'],
                  ['해칠보 민박마을 (위치 추정)', 'Haechilbo homestay village (approximate location)', 41.033350368, 129.716767995, 'l'],
                  ['고원읍 고원상점거리 (위치 추정)', 'Kowon shop street (approximate location)', 39.44066725, 127.245911711, 'l'],
+                 ['평성 운흥리 평안남도양묘장 (위치 추정)', 'South Phyongan Tree Nursery in Unhung-ri (approximate location)', 39.353878592, 125.851537872, 'l'],
                  ['라진 어촌길', 'Rajin Fishing Village Lane', 42.200861441, 130.31426363, 'l'],
                  ['단천청년역', 'Tanchon Chongnyon Station', 40.454247821, 128.90547035, 'l'],
                  ['무산군 종합봉사소 (위치 추정)', 'Musan County Service Centre (approximate location)', 42.229087772, 129.214930212, 'l'],

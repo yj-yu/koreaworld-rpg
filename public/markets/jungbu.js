@@ -10,6 +10,7 @@ import * as bang from './jungbu-bangsan.js';
 import { GATES, gate, mouth } from './jungbu-gates.js';
 import { cartons, dice } from './jungbu-goods.js';
 import { isOpen } from './jungbu-rules.js';
+import { holdFloor } from './floor.js';
 import { merchants } from './merchants.js';
 import { play } from './jungbu-play.js';
 const { hypot, min, max } = Math;
@@ -46,17 +47,11 @@ export function create(K) {
     men.set(stalls.filter(q => q.lane === 'mid' ? q.i % 4 !== 3 : q.seed < .74).map(q => { const k = q.art.keeper(q); return k && { id: q.lane + Math.round(q.s * 10) + (q.side || ''), ...k, y: K.ground(k.x, k.z), trade: q.part === 'jungbu' ? 'dried' : 'goods', part: q.part, sex: q.seed * 7 % 1 < (q.part === 'jungbu' ? .6 : .4) ? '여자' : '남자', work: ['shelve', null, 'shelve', 'till', 'prep', 'call'].slice(0, q.part === 'jungbu' ? 6 : 4) }; }).filter(Boolean));
     fun = play(K, { stalls, men, open });
   }
-  /** The shop dressing of the street (props-ext/shop-frames.js, shop-fronts.js, awnings) leaves the bays alone that have a front here. It asks props-ext/storefronts.js,
-   *  whose `guest` another module (motels.js) may set at any time: this one answers first and passes the rest on. */
-  let host = null, before = null; const cells = new Map(), spot = (x, z) => Math.round(x / 4) + ',' + Math.round(z / 4);
+  /** The signs, awnings, folding boards and goods that the map puts out by itself keep off these bays and stalls (floor.js). The shops between them keep theirs. */
+  let off = null; const cells = new Map(), spot = (x, z) => Math.round(x / 4) + ',' + Math.round(z / 4);
   function claim() {
-    const o = globalThis.__storefronts; if (!o || o === host) return; let inner = o.guest; before = () => { delete o.guest; o.guest = inner; o.wallAt = wall; };
-    const wall = o.wallAt; for (const q of stalls) if (q.lane !== 'mid') { const k = spot(q.x, q.z); cells.set(k, [...cells.get(k) || [], q]); }
-    const mine = (x, z) => { for (const a of [0, -4, 4]) for (const b of [0, -4, 4]) for (const q of cells.get(spot(x + a, z + b)) || []) { const n = Math.sin(q.yaw), c = Math.cos(q.yaw), u = x - q.x, v = z - q.z; if (Math.abs(u * c - v * n) < q.w / 2 && Math.abs(u * n + v * c) < 1.6) return true; } return false; };
-    const guest = { get rev() { return (inner?.rev || 0) + 1e6; }, at: (x, z) => mine(x, z) || !!inner?.at(x, z) };
-    // and no trade word of the game's own on their boards (props-ext/shop-words.js)
-    const SOLID = Array(48).fill({ win: 'solid' }), ours = (x, z, nx, nz) => stalls.some(q => q.lane !== 'mid' && Math.sin(q.yaw) * nx + Math.cos(q.yaw) * nz > .97 && Math.abs((x - q.x) * nx + (z - q.z) * nz) < .8 && hypot(x - q.x, z - q.z) < 11); o.wallAt = (x, z, nx, nz) => wall?.(x, z, nx, nz) || (ours(x, z, nx, nz) ? SOLID : null);
-    Object.defineProperty(o, 'guest', { configurable: true, enumerable: true, get: () => guest, set: v => { if (v !== guest) inner = v; } }); host = o; for (const h of globalThis.__storefrontsChanged || []) h();
+    if (off) return; for (const q of stalls) { const k = spot(q.x, q.z); cells.set(k, [...cells.get(k) || [], q]); }
+    off = holdFloor(K.scene, (x, z, h = 0) => { if (h > 4.9 || x < 1890 || x > 2060 || z < -210 || z > 225) return false; for (const a of [0, -4, 4]) for (const b of [0, -4, 4]) for (const q of cells.get(spot(x + a, z + b)) || []) { const n = Math.sin(q.yaw), c = Math.cos(q.yaw), u = x - q.x, v = z - q.z, side = Math.abs(u * c - v * n), out = u * n + v * c; if (side < q.w / 2 + .15 && (q.lane === 'mid' ? Math.abs(out) < .9 : out > -1.6 && out < Math.max(1.6, (q.out || q.deep || 0) + .5))) return true; } return false; });
   }
   /** the stretches round x, z into the one mesh */
   function show(x, z) {
@@ -82,7 +77,7 @@ export function create(K) {
       }
       if (!men) return; const at = K.G().st.pos.z > -30 ? 'jungbu' : 'bangsan'; men.step(dt, open(at)); fun.step(dt);
     },
-    dispose() { dead = true; if (host) { before(); if (host.guest === undefined) delete host.guest; for (const h of globalThis.__storefrontsChanged || []) h(); host = null; } fun?.dispose(); men?.clear(); free?.(); if (mesh) K.drop(mesh); else mat?.dispose(); pic.dispose(); parts = null; mesh = null; },
+    dispose() { dead = true; off?.(); off = null; fun?.dispose(); men?.clear(); free?.(); if (mesh) K.drop(mesh); else mat?.dispose(); pic.dispose(); parts = null; mesh = null; },
     get mesh() { return mesh; }, get stalls() { return stalls; }, get men() { return men; }, get parts() { return parts; }, U,
   };
 }

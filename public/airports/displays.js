@@ -1,7 +1,7 @@
 import {scanSeconds} from './checkpoint.js';
 import {monitors,cabinLength} from './cabin.js';
 import {sill,jetX,elbow} from './boarding.js';
-import {closes,period,schedule,boardRow,timetable} from './service.js';
+import {closes,period,schedule,boardRow,timetableVersion} from './service.js';
 
 // One changing texture for the scanner, departure board and cabin clock.
 // Leave the fixed airport/runway atlas alone during the countdown.
@@ -64,10 +64,11 @@ export function gateDisplays(T,root,stand,pt,field) {
     if(hub && !screen.visible)return;
     const {t}=stand,step=Math.min(10,Math.floor(checking/scanSeconds*10));
     const english=document.documentElement?.lang==='en';
-    const source=timetable();
+    // A refreshed table can reuse its picker and the first departure
+    // while changing either of the following flights.
     // The lower two bands carry the departure list. Keep them intact
     // during scanner progress, seat changes and countdowns.
-    const refresh=last.english!==english || last.source!==source || last.real!==run.real ||
+    const refresh=last.english!==english || last.version!==timetableVersion || last.real!==run.real ||
       last.slot!==run.slot || last.number!==run.number || last.to!==run.dest?.code ||
       last.time!==run.time || last.open!==open || last.exit!==exit || last.boarded!==boarded ||
       (!exit && last.closed!==(run.elapsed>=closes));
@@ -77,7 +78,7 @@ export function gateDisplays(T,root,stand,pt,field) {
        last.passSlot===pass?.slot && last.passNumber===pass?.number &&
        last.passTo===pass?.to && last.seat===pass?.label && last.checked===checked)return;
     last.closed=run.elapsed>=closes;
-    last.source=source;last.real=run.real;
+    last.version=timetableVersion;last.real=run.real;
     last.english=english;last.slot=run.slot;last.left=run.left;
     last.screened=screened;last.step=step;last.open=open;
     last.gate=run.gate;last.next=run.next;last.boarded=boarded;
@@ -86,10 +87,12 @@ export function gateDisplays(T,root,stand,pt,field) {
     last.passSlot=pass?.slot;last.passNumber=pass?.number;last.passTo=pass?.to;
     last.seat=pass?.label;last.checked=checked;
     if(!run.hub && !boarded && !exit && run.elapsed>=closes) {
-      const next=schedule(field,t,(run.start+period)*1000);
-      // Query the next service at its start to keep the correct flight,
-      // but use the actual clock for both countdowns until the slot rolls.
-      run={...next,next:run.next,left:run.left+period};
+      // schedule returns a private row. Carry the clock across without
+      // cloning that row again or mutating the stand's shared departure.
+      const current=run;
+      run=schedule(field,t,(current.start+period)*1000);
+      run.next=current.next;
+      run.left=current.left+period;
     }
     const valid=pass && pass.slot===run.slot && pass.number===run.number && pass.to===run.dest.code;
     const seat=valid?tr('탑승권 좌석')+'  '+pass.label:pass?tr('수속 만료'):'';

@@ -23,6 +23,7 @@ st.pos.x = 500; men.step(1, true); assert.ok(!coll.outdoorVisitors, 'far away: g
 // new rows take the place of the old
 men.set(rows.slice(0, 3)); men.step(1, true); assert.equal(coll.outdoorVisitors.length, 3);
 men.busy(men.by(1), 'serve'); men.step(1, true); assert.equal(men.by(1).task, 'serve'); men.busy(men.by(1), null);
+men.set(['남자', '여자'].map((sex, id) => ({ ...rows[id], sex }))); assert.deepEqual(men.list.map(q => q.sex), ['남자', '여자'], 'a given sex is kept');
 men.clear(); folk.clear(); assert.ok(!coll.outdoorVisitors);
 // the same work on every device, and every work of a trade comes up
 for (const t in WORK) { const seen = new Set(Array.from({ length: 80 }, (_, n) => workOf('a', t, n))); assert.equal(seen.size, new Set(WORK[t]).size, t); assert.equal(workOf('a', t, 7), workOf('a', t, 7)); }

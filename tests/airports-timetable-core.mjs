@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { decode, nextDepartures, hourBlock, gateFlight, weekly, destinations, clockText } from '../public/airports/timetable-core.js';
-import { loadTimetable, useTimetable, realFlight } from '../public/airports/timetable.js';
+import { loadAbroad, loadTimetable, useTimetable, realFlight } from '../public/airports/timetable.js';
 import { schedule, boardRow, followTimetable, period, departure } from '../public/airports/service.js';
 import { airports } from '../public/airports/layout.js';
 
@@ -77,6 +77,95 @@ await loadTimetable(() => Promise.reject(Error('offline')));
 console.warn = quiet;
 followTimetable(realFlight);
 assert.deepEqual(legacy('HIN'), before.HIN, 'a failed download leaves the game timetable');
+
+// A 200 response can belong to another version of the game. Never pin a
+// bad index for the rest of this tab, even if only a later board row is bad.
+const overseas = JSON.parse(readFileSync(new URL('../public/data/airports/international-flights.json', import.meta.url)));
+const savedDispatch = globalThis.dispatchEvent;
+const warnings = [], signals = [];
+const corrupt = (data, edit) => {
+  const copy = structuredClone(data);
+  edit(copy);
+  return copy;
+};
+try {
+  globalThis.dispatchEvent = event => signals.push(event.type);
+  console.warn = (label, error) => warnings.push([label, error]);
+  const malformed = [
+    null, { ...table, dep: {} }, overseas,
+    corrupt(table, j => j.airports[j.dep.HIN[1]] = 'XXX'),
+    corrupt(table, j => j.dep.RSU.pop()),
+  ];
+  for (const [i, data] of malformed.entries()) {
+    const pending = loadTimetable(async () => data);
+    assert.equal(loadTimetable(), pending, 'share the first attempt across visits');
+    await pending;
+    assert.equal(warnings.length, i + 1);
+    assert.deepEqual(legacy('HIN'), before.HIN);
+  }
+  const badRows = [
+    ['HIN', 5, table.airports.indexOf('HIN')], ['KUV', 1, table.airports.length],
+    ['CJJ', 4, table.dep.CJJ[0] - 1], ['KPO', 0, 1440], ['KWJ', 2, null], ['YNY', 3, 4],
+  ];
+  for (const [i, [code, at, value]] of badRows.entries()) {
+    await loadTimetable(async () => corrupt(table, j => j.dep[code][at] = value));
+    assert.ok(legacy('CJU').real, 'Jeju still has its own real flights');
+    assert.deepEqual(legacy(code), before[code], 'no partial departure list at ' + code);
+    assert.deepEqual(legacy(code), before[code]);
+    assert.equal(warnings.length, malformed.length + i + 1);
+  }
+  // A second corrupt origin can be reached while the replacement response
+  // is in flight. It must not cancel that request or create another one.
+  const damaged = corrupt(table, j => {
+    j.dep.HIN[1] = -1;
+    j.dep.KUV[1] = -1;
+  });
+  await loadTimetable(async () => damaged);
+  assert.deepEqual(legacy('HIN'), before.HIN);
+  const response = Promise.withResolvers();
+  const retrying = loadTimetable(() => response.promise);
+  assert.deepEqual(legacy('KUV'), before.KUV);
+  assert.equal(loadTimetable(), retrying);
+  assert.ok(legacy('CJU').real);
+  response.resolve(corrupt(table, j => j.dep.YNY[3] = 0));
+  await retrying;
+  assert.ok(legacy('HIN').real && legacy('KUV').real, 'the replacement clears fallback slots');
+  assert.deepEqual(legacy('YNY'), before.YNY);
+
+  const instant = kst('2026-12-23T13:10:00');
+  for (const data of [null, table, corrupt(overseas, j => j.cities[Object.keys(j.cities)[0]] = [])]) {
+    const count = warnings.length;
+    await loadAbroad(async () => data);
+    assert.equal(realFlight.hub('ICNT1', 0, instant, 60), null);
+    assert.equal(warnings.length, count + 1);
+  }
+  for (const [key, terminal, index, value] of [['ICN2', 'ICNT2', 1, -1], ['GMP2', 'GMPINTL', 3, 128]]) {
+    const count = warnings.length;
+    await loadAbroad(async () => corrupt(overseas, j => j.dep[key][index] = value));
+    assert.ok(realFlight.hub('ICNT1', 0, instant, 60)?.dest.abroad);
+    assert.ok(!realFlight.hub(terminal, 0, instant, 60)?.dest.abroad);
+    assert.equal(warnings.length, count + 1);
+  }
+  assert.deepEqual(signals, warnings.map(() => 'koop:skew'));
+  const loaded = loadAbroad(async () => overseas);
+  await loaded;
+  assert.equal(loadAbroad(), loaded);
+  const first = realFlight.hub('ICNT1', 0, instant, 60);
+  assert.ok(first?.dest.abroad);
+  // Exceed the hour cache and visit a different field between the two terminals.
+  for (let i = 1; i <= 30; i++) {
+    for (const key of ['ICNT1', 'ICNT2', 'GMPINTL']) {
+      assert.ok(realFlight.hub(key, 0, instant + i * 3600, 60)?.dest.abroad);
+    }
+  }
+  assert.deepEqual(realFlight.hub('ICNT1', 0, instant, 60), first);
+  assert.ok(legacy('HIN').real, 'the international retry is independent');
+  useTimetable(null);
+} finally {
+  console.warn = quiet;
+  if (savedDispatch) globalThis.dispatchEvent = savedDispatch;
+  else delete globalThis.dispatchEvent;
+}
 // Some webviews have AbortController but no AbortSignal.timeout. Delay the
 // body after headers and run the deadline without waiting four real seconds.
 const saved = {fetch, setTimeout, clearTimeout, AbortSignal};
@@ -104,14 +193,16 @@ try {
   await pending;
   assert.equal(cleared, 1);
   assert.deepEqual(legacy('HIN'), before.HIN);
-  for(const status of [404,429,502,504]) {
+  for(const status of [404,429,502,503,504]) {
     const signals = [];
+    const cancelled = [];
     globalThis.fetch = async (_, {signal}) => {
-      signals.push(signal);
-      return {ok: false, status};
+      const id=signals.push(signal);
+      return {ok:false,status,body:{cancel:async()=>{cancelled.push(id);}}};
     };
     await loadTimetable();
-    assert.equal(signals.length, status >= 500 ? 2 : 1);
+    assert.deepEqual(cancelled,status===502 || status===504 ? [1,2] : [1]);
+    assert.equal(signals.length,cancelled.length);
     assert.ok(signals.every(s => s === signals[0]));
     assert.deepEqual(legacy('HIN'), before.HIN);
   }
@@ -130,7 +221,7 @@ try {
   await loadTimetable();
   assert.equal(signals.length, 2);
   assert.equal(signals[0], signals[1]);
-  assert.equal(cleared, 6);
+  assert.equal(cleared, 7);
 } finally {
   Object.assign(globalThis, saved);
   console.warn = quiet;

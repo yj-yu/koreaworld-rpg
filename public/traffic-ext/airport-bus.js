@@ -4,7 +4,10 @@
 import { amend, decode, fareTo, minutesToNext } from './airport-bus-core.js';
 
 const BASE = '../data/airport-bus/';
-const read = (f, signal) => fetch(new URL(BASE + f, import.meta.url), { signal }).then(r => (r.ok ? r.json() : null));
+const read = (f, signal) => fetch(new URL(BASE + f, import.meta.url), { signal }).then(r => {
+  if (r.status === 408 || [502, 503, 504].includes(r.status)) throw Error(String(r.status));
+  return r.ok ? r.json() : null;
+});
 
 // Only the codes with routes need to survive the first visit. Never
 // cache a partial result if a damaged row follows a usable one.
@@ -21,7 +24,7 @@ function routeCodes(rows) {
 
 /** service(): 지금의 버스 운행(아직 없으면 null), get(파일 이름, 취소 신호) → Promise(JSON 또는 null). 시험에서는 파일을 읽는 함수를 넣는다 */
 export function createAirportBus(service, get = read) {
-  let index = null, code = '', set = null, stop = null, on = null;
+  let index = null, code = '', set = null, stop = null, on = null, timer;
   const api = {
     amend: (r, speed) => !!set && amend(set, r, speed),
     fare: (from, to) => (set ? fareTo(set, from, to) : 0),
@@ -34,20 +37,39 @@ export function createAirportBus(service, get = read) {
     /** 공항 code에 들어섰다(떠났으면 ''). 앞 공항의 자료와 받던 요청은 놓는다 */
     follow(next = '') {
       if (next === code) return;
+      clearTimeout(timer);
       stop?.abort(); stop = null; set = null; detach(); code = next;
-      if (!code) return;
-      const mine = stop = new AbortController(), here = code, live = () => stop === mine && code === here;
-      (async () => {
-        // A late response must not replace the next visit’s cached index.
-        if (!index) {
-          const list = await get('index.json', mine.signal);
-          if (!live()) return;
-          index = routeCodes(list?.a);
+      if (!code || (index && !index.includes(next))) return;
+      // 목록과 공항 자료를 합쳐 8초까지 기다린다. 실패하면 같은 방문에서 한 번만 더 받는다.
+      const load = async retry => {
+        const mine = stop = new AbortController();
+        const failed = () => {
+          if (stop !== mine) return;
+          clearTimeout(timer);
+          stop = null;
+          mine.abort();
+          if (retry) timer = setTimeout(() => load(false), 2000);
+        };
+        timer = setTimeout(failed, 8000);
+        try {
+          if (!index) {
+            const list = await get('index.json', mine.signal);
+            if (stop !== mine) return;
+            index = routeCodes(list?.a);
+          }
+          if (index?.includes(next)) {
+            const file = await get(next + '.json', mine.signal);
+            if (stop !== mine) return;
+            if (file) set = decode(file);
+          }
+        } catch {
+          return failed();
         }
-        if (!index?.includes(here)) return;
-        const file = await get(here + '.json', mine.signal);
-        if (live() && file) { set = decode(file); this.attach(); }
-      })().catch(() => {}); // 받지 못해도 버스는 게임 자료대로 다닌다. 다시 들어서면 다시 받는다
+        clearTimeout(timer);
+        stop = null;
+        if (set) this.attach();
+      };
+      load(true);
     },
     /** 받은 자료를 버스 운행에 붙인다. 운행이 나중에 생기거나 새로 만들어져도 다시 붙게 공항에 있는 동안 불러 준다 */
     attach() { const s = set && service(); if (s && s.air !== api) { detach(); s.air = api; on = s; } },

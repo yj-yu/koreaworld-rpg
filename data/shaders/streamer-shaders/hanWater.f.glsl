@@ -674,7 +674,7 @@ centre=c;\
 }\
 }
       if(abs(o.x-(10378.50))<1.){\
-c=284.00+88.00*clamp(floor((station-(284.00))/88.00+.5),0.,6.);\
+c=214.00+88.00*clamp(floor((station-(214.00))/88.00+.5),0.,10.);\
 q=abs(station-c);\
 if(q<across){\
 across=q;\
@@ -711,22 +711,28 @@ across=q;\
 centre=c;\
 }\
 }
-      if(abs(o.x-(13930.90))<1.){\
-c=250.00+82.00*clamp(floor((station-(250.00))/82.00+.5),0.,4.);\
+      if(abs(o.x-(13932.50))<1.){\
+c=278.00+77.00*clamp(floor((station-(278.00))/77.00+.5),0.,2.);\
 q=abs(station-c);\
 if(q<across){\
 across=q;\
 centre=c;\
 }\
- c=762.00+82.00*clamp(floor((station-(762.00))/82.00+.5),0.,2.);\
+ c=580.00+180.00*clamp(floor((station-(580.00))/180.00+.5),0.,1.);\
+q=abs(station-c);\
+if(q<across){\
+across=q;\
+centre=c;\
+}\
+ c=832.00+77.00*clamp(floor((station-(832.00))/77.00+.5),0.,2.);\
 q=abs(station-c);\
 if(q<across){\
 across=q;\
 centre=c;\
 }\
 }
-      if(abs(o.x-(16578.00))<1.){\
-c=419.00+88.00*clamp(floor((station-(419.00))/88.00+.5),0.,7.);\
+      if(abs(o.x-(16585.60))<1.){\
+c=432.00+125.00*clamp(floor((station-(432.00))/125.00+.5),0.,5.);\
 q=abs(station-c);\
 if(q<across){\
 across=q;\

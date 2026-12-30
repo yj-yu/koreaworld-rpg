@@ -96,8 +96,8 @@ export function createLive(env, scene) {
 
   function clock(P) {
     closures.update(market);
-    const places = market.traders.length ? [...market.pitches, ...market.lorries] : [];
-    parked.update(places, places.length ? market.name : '');
+    if (market.traders.length) parked.update(market.pitches, market.name, market.lorries);
+    else parked.update([], '');
     at.folk.gather(market, P.x, P.z);
     const burst = pop(P);
     const moved = !at.seen || Math.hypot(at.seen[0] - P.x, at.seen[1] - P.z) > 12;

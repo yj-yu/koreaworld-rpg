@@ -323,6 +323,7 @@ const shared = new Map(Object.entries({
   'scripts/fit-seoul-shores.mjs': ['wolyeongji', 'stream-levels', 'road-banks', 'road-terrain'],
   'scripts/audit-road-barriers.mjs': ['road-ramps'],
   'scripts/lib/approach-grade.mjs': ['han-levee','han-bank-clearance','noryang-rail-crossing','road-paint'],
+  'scripts/lib/yeouido-floor.mjs': ['river-paths','han-bank-edges','han-levee','yeouido-slopes'],
   'scripts/lib/deck-forks.mjs': ['road-continuity','han-bank-clearance'],
   'scripts/fit-tower-driveways.mjs': ['tower-driveways'],
   'scripts/fit-approach-lanes.mjs': ['sadang-overpass','hd-zebra-clearance','han-bank-clearance','noryang-rail-crossing','han-levee'],
@@ -405,6 +406,8 @@ const owners = [
   [/^(?:data\/new-estate-walls\.json|scripts\/add-estate-walls\.mjs|scripts\/lib\/regional-new-estates\.json|public\/chunks\/c_|public\/data\/building-colors\.json|public\/props-ext\/facade-relief\.js|public\/structs\/roof-gear\.js|src\/worker-init-data\.js|data\/shaders\/streamer-shaders\/)/, ['estate-walls']],
   [/^(?:public\/(?:structs\/house-types|props-ext\/facade-relief)\.js|src\/chunk-worker\.js|data\/shaders\/streamer-shaders\/wall\.[01]\.1\.glsl)$/, ['house-types', 'facade-relief', 'estate-walls']],
   [/^(?:data\/(?:new-estate-walls|estate-gate-looks)\.json|scripts\/add-estate-gates\.mjs|scripts\/lib\/regional-new-estates\.json|public\/chunks\/(?:c_|manifest)|public\/data\/(?:estate-gates|building-colors)\.json|public\/props-ext\/(?:estate-gates|sign-extras)\.js)/, ['estate-gates']],
+  // 한강공원 나들목 통로: 지도 선, 도로 구조물, 땅 높이, 입구를 막던 작은 지붕
+  [/^(?:scripts\/(?:(?:add|pick)-park-passages|hide-passage-buildings|refit-underpasses|lib\/han-ground)\.mjs|data\/(?:hangang\/park-passages|roads\/park-passage-links)\.json|public\/data\/road-structures\.bin|public\/structs\/road-structs\.js)$/, ['park-passages', 'road-structures', 'river-paths']],
   [/^(?:scripts\/(?:(?:add|fetch)-river-paths|paint-stream-terraces|lib\/river-water)\.mjs|data\/roads\/river-paths\.json|public\/chunks\/(?:c_|height_|manifest)|public\/structs\/road-paint\.js|src\/streamer\.js)/, ['river-paths']],
   [/^(?:scripts\/add-estate-(?:paths|gates)\.mjs|public\/chunks\/(?:c_|manifest)|public\/data\/(?:estate-gates|building-colors)\.json|public\/props-ext\/estate-gates\.js|public\/structs\/road-(?:paint|structs)\.js)/, ['estate-paths']],
   // How long a graphics driver on Windows builds the largest shaders.
@@ -738,10 +741,14 @@ const owners = [
   [/^public\/(?:(?:sights|nature)\/mulbit(?:-\w+)?\.js|data\/(?:sights|nature)\/mulbit\.json)$/, ['sights-mulbit']],
   [/^public\/(?:(?:sights|nature)\/pedalo(?:-\w+)?\.js|data\/(?:sights|nature)\/pedalo\.json)$/, ['sights-pedalo']],
   [/^public\/(?:(?:sights|nature)\/picnic(?:-\w+)?\.js|data\/(?:sights|nature)\/picnic\.json)$/, ['sights-picnic']],
+  [/^public\/sights\/seoulham(?:-ships)?\.js$/, ['sights-seoulham']],
+  // 한강에 뜬 건물: 모양, 자리, 부잔교, 지도에서 뺀 블록
+  [/^(?:public\/(?:hanriver\/(?:float-(?:houses|shapes)|river-pack|fleet-mesh|pier-houses|han-water)|nature\/river-floats|traffic-ext\/(?:boat-geometry|moving-solids))\.js|public\/data\/nature\/river-floats\.json|data\/hangang\/float-houses\.json|scripts\/(?:hide-float-buildings|nature\/river-floats|lib\/han-ground)\.mjs)$/, ['float-houses']],
   [/^public\/(?:(?:sights|nature)\/seonyudo(?:-\w+)?\.js|data\/(?:sights|nature)\/seonyudo\.json)$/, ['sights-seonyudo']],
   [/^public\/(?:(?:sights|nature)\/seouldal(?:-\w+)?\.js|data\/(?:sights|nature)\/seouldal\.json)$/, ['sights-seouldal']],
   [/^public\/(?:(?:sights|nature)\/seoulsup(?:-\w+)?\.js|data\/(?:sights|nature)\/seoulsup\.json)$/, ['sights-seoulsup']],
   [/^public\/(?:sights|nature)\/insecthouse(?:-room)?\.js$/, ['sights-insecthouse']],
+  [/^public\/nature\/seoulsup-halls\.js$/, ['seoul-forest']],
   [/^public\/(?:sights|nature)\/windhill\.js$/, ['nature-windhill']],
   [/^(?:public\/nature\/(?:mountain-courses|hill-walks)\.js|public\/data\/nature\/mountain-courses\.json|scripts\/nature\/mountain-courses\.py)$/, ['nature-mountain-courses']],
   [/^(?:public\/mountains\/[\w-]+\.js|public\/nature\/hill-(?:tops|trails)\.js|data\/mountains\/[\w-]+\.json|scripts\/lib\/mountain-map\.mjs)$/, ['mountain-peaks']],
@@ -780,7 +787,7 @@ const owners = [
   [/^public\/(?:nature|sights)\/jamsu\.js$/, ['nature-jamsu', 'seoul-cyclists']],
   [/^public\/(?:(?:sights|nature)\/sixtythree(?:-\w+)?\.js|data\/(?:sights|nature)\/sixtythree\.json)$/, ['sights-sixtythree']],
   [/^public\/(?:(?:sights|nature)\/ttukseom(?:-\w+)?\.js|data\/(?:sights|nature)\/ttukseom\.json)$/, ['sights-ttukseom']],
-  [/^(?:public\/sights\/index\.js|public\/props-ext\/sign-extras\.js)$/, ['sights-banpo', 'sights-hyundai-seoul', 'sights-insecthouse', 'sights-mulbit', 'sights-pedalo', 'sights-picnic', 'sights-seonyudo', 'sights-seouldal', 'sights-seoulsup', 'sights-sixtythree', 'sights-ttukseom']],
+  [/^(?:public\/sights\/index\.js|public\/props-ext\/sign-extras\.js)$/, ['sights-banpo', 'sights-hyundai-seoul', 'sights-insecthouse', 'sights-mulbit', 'sights-pedalo', 'sights-picnic', 'sights-seonyudo', 'sights-seoulham', 'sights-seouldal', 'sights-seoulsup', 'sights-sixtythree', 'sights-ttukseom']],
   [/^public\/nature\/(?:kit|index)\.js$/, ['nature-far-south', 'countryside-village']],
   [/^(?:public\/countryside\/[\w-]+\.js|public\/data\/country\/(?:v_[\d_-]+\.bin|index\.json)|scripts\/(?:bake-villages\.mjs|lib\/country\/)|tests\/lib\/countryside\.mjs)/, ['countryside-villages', 'countryside-village', 'countryside-yard']],
   // Open grounds outside Seoul: pitches, playgrounds, golf courses, walls and fences.
@@ -979,6 +986,9 @@ const owners = [
   // Loaded on explicit pairing, outside the main import graph.
   [/^(?:(?:public\/nationsim|research\/nationsim\/client)\/(?:nationsim-feed|community)\.js|research\/nationsim\/(?:(?:shared_world|backbone|server|schedule|engine|macro_bridge|minds_bridge)|tests\/test_(?:shared_world|visit_mix|minds))\.py|research\/seoulsim\/society\/(?:mind-service|shared-plans|social-loop)\.mjs|scripts\/run-rtx5080-server\.sh)$/, ['shared-world']],
   [/^research\/(?:seoulsim\/(?:society\/(?:mind-service|shared-plans|social-loop)|macro-service)\.mjs|nationsim\/minds_bridge\.py)$/, ['mind-shared-plans']],
+  [/^research\/(?:seoulsim\/society\/(?:mind-service|shared-(?:circle|plans|ties|voice|work)|social-loop)\.mjs|nationsim\/(?:minds_bridge|meeting_places|plans|population|talk)\.py)$/, ['mind-long-ties', 'mind-work-choices', 'mind-circle']],
+  [/^research\/nationsim\/client\/summarize-neighborhood\.mjs$/, ['mind-long-ties']],
+  [/^public\/npc\/neighbor-voice\.js$/, ['mind-long-ties', 'mind-work-choices', 'mind-circle', 'street-meetings', 'citizen-drawer']],
   [/^public\/npc\/(?:citizen-ties|npc-sim|population-clock)\.js$/, ['shared-history', 'street-meetings']],
   [/^public\/npc\/bond-greeting\.js$/, ['rain-walk']],
   [/^research\/nationsim\/data\/(?:(?:capacity_1km|roadpath_korea|travel_korea)\.npz|kosis_calib\.json)$/, ['nationsim-tiles']],
@@ -1382,6 +1392,13 @@ export function plan(files, tests = suite, read = name => readFileSync('tests/' 
     if (available.has('webgpu-parity.mjs') && webgpuScenes().has(f)) add('webgpu-parity.mjs', f);
     const sibling = basename(f).replace(/\.[^.]+$/, '').replace(/^(?:bake|build|gen)-/, '') + '.mjs';
     if (available.has(sibling) && sibling !== 'index.mjs') add(sibling, f);
+    // public/markets/KEY.js and KEY-*.js belong to tests/market-KEY.mjs. The files all markets share run every market test.
+    const market = /^public\/markets\/([a-z]+)(?:-[\w-]+)?\.js$/.exec(f)?.[1];
+    if (market) {
+      const own = `market-${market}.mjs`, every = /^(?:list|merchants|keepers|voices|rows|walls|floor)$/.test(market);
+      for (const name of tests) if (name === own || name === 'market-merchants.mjs' || every && name.startsWith('market-')) add(name, f);
+    }
+    if (/^public\/markets\/(?:kit|sheets)\//.test(f)) for (const name of tests) if (name === 'market-kit.mjs' || name === 'market-merchants.mjs') add(name, f);
     for (const [pattern, names] of owners) {
       if (pattern.test(f)) for (const name of names) add(name + '.mjs', f);
     }

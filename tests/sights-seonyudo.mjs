@@ -1,4 +1,4 @@
-// Seonyudo Park and Seonyugyo: rules of the water walk, the crossing and the hours; the bridge is one way without a hole from the levee road to the
+// Seonyudo Park and Seonyugyo: rules of the water walk, the crossing and the hours; the bridge is one way without a hole from Yangpyeong-dong to the
 // view deck and down to the park and to the river park, with rails that hold; triangle budgets. Run: node tests/sights-seonyudo.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -42,10 +42,12 @@ const big = N.structure(sculpt(), -7059, 2522).tris; assert.ok(big < 6000, `brid
 const walk = (pts, name) => { let y = pts[0][1]; for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], l = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.ceil(l / .1); for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[2] + (b[2] - a[2]) * k / n, h = Math.max(reg.top(x, z, y + .5), H(x, z) <= y + .5 ? H(x, z) : -1e9); assert.ok(Math.abs(h - y) < .32, `${name}: from ${y.toFixed(2)} to ${h.toFixed(2)} at ${x.toFixed(1)}, ${z.toFixed(1)}`); y = h;
     const p = { x, y, z }, out = {}; reg.push(p, .35, y + .5, y + .5, out); assert.ok(Math.hypot(p.x - x, p.z - z) < .02, `${name}: pushed at ${x.toFixed(1)}, ${z.toFixed(1)}`); for (const [cx, cz, r, top, t] of coll) if (y < top - .05 && Math.abs(cx - x) < r + .3 && Math.abs(cz - z) < r + .3) assert.fail(`${name}: a solid of ${t} at ${x.toFixed(1)}, ${z.toFixed(1)}`); } } return y; };
 const B = (s, x = 0, y = N.DECK) => { const [X, Z] = N.bp(s, x); return [X, y, Z]; }, D = (t, x, y = N.DECK) => { const [X, Z] = N.dp(t, x); return [X, y, Z]; };
-{ const a = B(253); a[1] = H(a[0], a[2]); walk([a, B(230), B(97), B(43), B(-2), D(-3, -2.4), D(-59.9, 0), D(-59.9, 7.5), D(-59.9, 24)], 'levee road to the park'); }
+{ const a = B(368), b = B(N.END, 0, N.deckY(N.END)); a[1] = H(a[0], a[2]); walk([a, B(N.FOOT_S[0], 0, N.FOOT_S[1]), b, B(N.CLIMB[1], 0, N.deckY(N.END)), B(N.CLIMB[0]), B(97), B(43), B(-2), D(-3, -2.4), D(-59.9, 0), D(-59.9, 7.5), D(-59.9, 24)], 'levee road to the park'); }
 { const y = walk([B(200, 0), B(200, 24)], 'stairs of the river park'); assert.ok(y < 8); } { const y = walk([B(206, 0), B(206, -4.5), B(151, -4.5), B(150.5, -6.9), B(205, -6.9)], 'ramp of the river park'); assert.ok(y < 8.2); }
-for (const s of [20, 70, 120, 180, 230]) for (const e of [-1, 1]) { const [x, , z] = B(s, e * 2.1), y = N.deckY(s), p = { x, y, z }; reg.push(p, .35, y + .5, y + .5, {}); assert.ok(Math.abs(N.alongBridge(p.x, p.z)[1]) < 2.05, `rail at ${s}`); }
+for (const s of [20, 70, 120, 180, 230, 262, 300, 340]) for (const e of [-1, 1]) { const [x, , z] = B(s, e * 2.1), y = N.deckY(s), p = { x, y, z }; reg.push(p, .35, y + .5, y + .5, {}); assert.ok(Math.abs(N.alongBridge(p.x, p.z)[1]) < 2.05, `rail at ${s}`); }
 for (const s of [40, 70, 100]) assert.ok(reg.ceil(...B(s).filter((_, i) => i !== 1), 3.2, 30) > 13, 'boats pass under the arch');
+// Olympic-daero and Nodeul-ro pass under it: 4.3 m free below the beam (1.25 m deep) at both edges of every roadway, and no pier stands on one
+for (const [a, b] of [[253.8, 274.2], [279, 300], [322, 334], [337.5, 350.3]]) { for (const s of [a, b]) for (const x of [-3, 0, 3]) { const [X, , Z] = B(s, x); assert.ok(N.deckY(s) - 1.25 - H(X, Z) > 4.3, `road under the bridge at ${s}: ${(N.deckY(s) - 1.25 - H(X, Z)).toFixed(2)} m`); } }
 for (const [x, z] of N.WHEELS) assert.ok(cover(x, z) !== 3); console.log(`[PASS] seonyudo: ${L.length} sites, at most ${most}, ${sum} in all; bridge ${big} triangles; both banks, stairs and ramp walk through`);
 { // The old hand and completion notice must not affect another visit, even at the same wheel.
   const timers = new Map(), schedule = globalThis.setTimeout, clear = globalThis.clearTimeout;

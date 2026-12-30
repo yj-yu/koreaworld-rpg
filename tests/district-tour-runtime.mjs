@@ -198,4 +198,62 @@ assert.deepEqual(recover.got, [1]);
     Object.assign(globalThis, original);
   }
 }
+// Restoration owns the provincial pack request until it is replaced.
+{
+  const id = 'district:walk:경기 가평군';
+  const saved = { tour: { active: { id, got: [] }, done: { '경기 가평군': 1 } } };
+  const original = globalThis.fetch;
+  const reads = [];
+  let startRead;
+  const requested = () => new Promise(resolve => { startRead = resolve; });
+  globalThis.fetch = (url, { signal }) => {
+    assert.ok(url.pathname.endsWith('/walk-local/gg.json'));
+    reads.push(signal);
+    startRead();
+    return new Promise((_, reject) => {
+      signal.addEventListener('abort', () => reject(Error('closed')), { once: true });
+    });
+  };
+  try {
+    const first = requested();
+    const core = createTourCore([legacy], saved, (key, signal) =>
+      resolveDistrict(key, cities, toXZ, signal));
+    await first;
+    for (let i = 0; i < 20; i++) assert.equal(core.pending.id, id);
+    assert.equal(reads.length, 1);
+    const firstLoad = core.restore();
+    assert.equal(core.restore(), firstLoad);
+    assert.equal(reads.length, 1);
+    assert.equal(reads[0].aborted, false);
+    // A save import replaces the active record, even for the same ID.
+    saved.tour.active = { id, got: [] };
+    const second = requested();
+    const retrying = core.restore();
+    assert.ok(reads[0].aborted);
+    await second;
+    assert.equal(reads[1].aborted, false);
+    assert.equal(core.start(legacy.id), legacy);
+    assert.ok(reads[1].aborted);
+    await Promise.all([firstLoad, retrying]);
+    assert.equal(core.active, legacy);
+    assert.equal(core.saved.active.id, legacy.id);
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+// A stop just beyond the square, on the circle or diagonally outside
+// must never count. In overlapping circles take one stop per visit.
+{
+  const stops = [{ name: '가', x: 0, z: 0 }, { name: '나', x: 0, z: 0 }, { name: '다', x: 500, z: 0 }];
+  const core = createTourCore([{ id: '행선지', stops }], {});
+  core.start('행선지');
+  for (const [x,z] of [[120,0],[0,-120],[72,96],[90,90],[-121,0],[NaN,0]]) {
+    assert.equal(core.step(x, z), null);
+  }
+  assert.equal(core.step(72,95.999).i, 0);
+  assert.equal(core.step(0,0).i, 1);
+  assert.equal(core.step(0,0), null);
+  assert.equal(core.step(500,0).done, true);
+}
 console.log('[PASS] district circuits, navigation, completion, save restore and interrupted loading', index.length);

@@ -156,6 +156,7 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
       const near = clear(m[4], m[6], m[7], m[8], ag.len, wid, o.x, o.z, o.tx, o.tz, o.len, o.wid), front = dx * m[7] + dz * m[8];
       if (front < -ag.len / 2 - o.len || o.kind && near < -.4) continue; // 안에 타고 있는 사람은 걸림돌이 아니다
       if (near < .2 && dot0(o, m) > .8 && v > 1.5 && front > 0 && o.v < sp + 3) { const c = near < .04 && o.v > 2 ? max(0, o.v - 5) : max(1, o.v - 2.5); if (c < sp) { sp = c; who = o.kind; ag._wr = o.ref; whoV = o.v; } } // 나란히 가다 좁아지면 물러난다
+      if (o.kind === 1 && o.v > .3 && near < 1.7 && front > 0 && v < 4 && sp > 2.3 && abs(dot0(o, m)) < .7) { sp = 2.3; who = 1; ag._wr = o.ref; whoV = 9; } // 서 있다 움직일 때, 앞을 가로질러 걷는 사람이 1.7 m 안에 있으면 걷는 속도로만 간다(추정)
       if (near < .02) { // 이미 닿아 있다: 떨어지는 쪽으로만 간다. 더 파고들면 선다
         let deep = false;
         for (const p of P) { if (p[4] > 4.5) break; const t = p[4] / pace; if (clear(p[0], p[1], p[2], p[3], ag.len, wid, o.x + o.tx * o.v * t, o.z + o.tz * o.v * t, o.tx, o.tz, o.len, o.wid) < near - .03) deep = true; }

@@ -152,3 +152,42 @@ for (const loading of [false, true]) {
     assert.equal(charges.length, 1);
   });
 }
+
+for (const reason of ['wind', 'fog', 'end']) {
+  test('pending counter payment respects a new service hold: ' + reason, async t => {
+    const { api, game, charges, purse, seek } = client(t);
+    const p = api.ports.find(p => p.id === 'mokpo');
+    seek(p, OUT + 5);
+    let release;
+    game.ensureQuests = () => new Promise(resolve => { release = resolve; });
+    const purchase = api.buy(p);
+    if (reason === 'end') game.hour = 21;
+    else game.weather = reason === 'wind' ? { mode: 'wind' } : { liveOn: true, foggy: true };
+    assert.equal(api.goes(p), false);
+    release(purse);
+    await purchase;
+    assert.deepEqual(charges, []);
+    assert.equal(p.ticket, null);
+    game.weather = null;
+    game.hour = 12;
+    game.ensureQuests = async () => purse;
+    await api.buy(p);
+    assert.equal(charges.length, 1);
+    assert.ok(p.ticket);
+  });
+}
+
+test('a confirmed sailing keeps its fare when weather changes offshore', async t => {
+  const { api, game, charges, purse, seek } = client(t);
+  const p = api.ports.find(p => p.id === 'yeosu');
+  seek(p, STAY + 2);
+  let release;
+  game.ensureQuests = () => new Promise(resolve => { release = resolve; });
+  const purchase = api.buy(p);
+  game.weather = { mode: 'wind' };
+  assert.equal(api.goes(p), true);
+  release(purse);
+  await purchase;
+  assert.equal(charges.length, 1);
+  assert.ok(p.ticket);
+});

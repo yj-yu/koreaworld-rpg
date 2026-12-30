@@ -11,7 +11,10 @@ async function read(url,stops) {
   const timer = setTimeout(() => controller.abort(),15000);
   try {
     const response = await fetch(url,{signal:controller.signal});
-    if (!response.ok) throw Error('Missing map layer');
+    if (!response.ok) {
+      response.body?.cancel().catch(()=>{});
+      throw Error('Missing map layer');
+    }
     // Layer order determines the encoding, including versioned stop URLs.
     if (stops) return await response.json();
     const stream = response.body.pipeThrough(new DecompressionStream('deflate-raw'));

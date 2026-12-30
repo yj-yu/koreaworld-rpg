@@ -1477,17 +1477,26 @@ export function regionalWays(ways) {
     // Only loose bridge and tunnel ends consult this grid. Each end moves
     // at most once and snapping can add tips but never remove one.
     const cell = new Map();
+    let west=Infinity, east=-Infinity, north=Infinity, south=-Infinity;
     for (const r of separate) if (!r.routed) for (const e of [0, 1]) {
       const i = e ? r.length - 2 : 2, x = r[i], z = r[i + 1];
-      if (x % 500 && z % 500 && tips.get(end(r, e)).length === 1)
+      if (x % 500 && z % 500 && tips.get(end(r, e)).length === 1) {
         cell.set(cellKey(Mfloor(x / 50), Mfloor(z / 50)), []);
+        west=Mmin(west,x-.5); east=Mmax(east,x+.5);
+        north=Mmin(north,z-.5); south=Mmax(south,z+.5);
+      }
     }
     if (cell.size) ground.forEach((g, a) => {
       if (!g[0]) return;
       for (let j = 2; j + 3 < g.length; j += 2) {
-        const right = Mfloor(Mmax(g[j], g[j+2]) / 50), bottom = Mfloor(Mmax(g[j+1], g[j+3]) / 50);
-        for (let gx = Mfloor(Mmin(g[j], g[j+2]) / 50); gx <= right; gx++)
-          for (let gz = Mfloor(Mmin(g[j+1], g[j+3]) / 50); gz <= bottom; gz++) {
+        // Most streets are outside the small area containing all loose tips.
+        if (g[j]<west && g[j+2]<west || g[j]>east && g[j+2]>east ||
+            g[j+1]<north && g[j+3]<north || g[j+1]>south && g[j+3]>south) continue;
+        // Include the same half-metre reach used by the projection below.
+        // A loose tip can sit across a 50 m cell boundary from the whole street.
+        const right = Mfloor((Mmax(g[j], g[j+2]) + .5) / 50), bottom = Mfloor((Mmax(g[j+1], g[j+3]) + .5) / 50);
+        for (let gx = Mfloor((Mmin(g[j], g[j+2]) - .5) / 50); gx <= right; gx++)
+          for (let gz = Mfloor((Mmin(g[j+1], g[j+3]) - .5) / 50); gz <= bottom; gz++) {
             const bucket = cell.get(cellKey(gx, gz));
             if (bucket && bucket[bucket.length-1] !== a) bucket.push(a);
           }

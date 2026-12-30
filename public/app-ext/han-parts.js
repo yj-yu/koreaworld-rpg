@@ -41,7 +41,8 @@ export const SPANS = {
   17: seq(74.5, 50, 14), // Yeongdong, 50 m spans
   18: [84, 126, 176, 225, ...seq(285, 90, 7), 884, 922, 959], // Cheongdam, 90 m spans over the river
   21: [...seq(72, 85, 5), ...seq(712, 85, 5)], // Olympic: 300 m cable stayed section, the approach spans estimated
-  24: [...seq(250, 82, 5), 762, 844, 926], // Guri Amsa: 180 m arch, the others estimated
+  24: [...seq(278, 77, 3), 580, 760, 832, ...seq(909, 77, 2)], // Guri Amsa: 180 m arch, 72 m beside it (main bridge 323 m, news.seoul.go.kr/safe/archives/29932), the others estimated
+  25: [300, 350, ...seq(432, 125, 6), 1140, 1190], // Gangdong: 125 m spans within 790 m (structurae.net/structures/gangdong-bridge), centred on the channel (estimate)
 };
 export const pierStations = (bi, { sa, sb }) => {
   if (SPANS[bi]) return SPANS[bi];
@@ -53,14 +54,18 @@ export const pierStations = (bi, { sa, sb }) => {
 export const JET = [350, 920];
 // Extra depth of the concrete boxes over a pier. Wonhyo is curved over its whole 100 m spans, on V shaped piers
 // (encykorea.aks.ac.kr/Article/E0040909). Depths are estimates, on Wonhyo from the shadow on the water.
-export const haunchAt = (bi, s) => bi === 9 ? s > 100 && s < 1200 ? 4 : 2.4 : TYPE[bi] === 'P' ? 1.3 : 0;
+export const haunchAt = (bi, s) => bi === 9 ? s > 100 && s < 1200 ? 4 : 2.4 : bi === 25 ? s > 400 && s < 1100 ? 4.6 : .6 : TYPE[bi] === 'P' ? 1.3 : 0;
+// Tops of the river piers of Seongsan over the water, from its second pier on.
+export const ARCH_FOOT = 6.5;
 const S = [1, -1], T = .05, E = .85;
 const PIER = 0, DECK = 1, STEEL = 2;
 
 // Superstructure: I plate girders, B steel boxes, P prestressed concrete box. All others are boxes.
 const TYPE = { 5: 'I', 9: 'P', 11: 'I', 12: 'I', 14: 'I', 16: 'I', 17: 'I', 19: 'I', 21: 'P', 22: 'I', 23: 'I', 25: 'P', 26: 'P' };
-// Vertex colours are linear. Pale, slightly faded paint on most of them, red on Seongsu and light green on Hannam (photographs of 2022).
-const PAINT = { 8: 0x6a7d82, 12: 0x4c6c80, 13: 0x788684, 14: 0x5a7d20, 16: 0x7c0a08, 17: 0x5c7690, 19: 0x7a867c, 22: 0x6c7f88 };
+// Vertex colours are linear. Pale, slightly faded paint on most of them, red on Seongsu, light green on Hannam, blue on Yeongdong, pale olive on Jamsil, bare beige girders on
+// Cheonho and pale mint on Gwangjin, yellow green on Yanghwa, orange red on Seongsan, sky blue on Dongjak and a pale
+// pinkish grey on Gayang (photographs of 2022).
+const PAINT = { 2: 0x84766f, 4: 0xa03a20, 5: 0x4a6a14, 8: 0x6a7d82, 12: 0x1f7ea8, 13: 0x788684, 14: 0x5a7d20, 16: 0x7c0a08, 17: 0x2b4b80, 19: 0x8a9268, 22: 0x856e4d, 23: 0x7f9490 };
 const mul = (c, k) => ((c >> 16 & 255) * k << 16) | ((c >> 8 & 255) * k << 8) | (c & 255) * k;
 
 // Oblong ring: two straight sides and two half circles. Unit normals only, the radius comes later.
@@ -188,6 +193,27 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
     shafts.push([s, top, yT, half, twin ? spread + r : stem, wT, vee ? wT : sT]); // no drain pipe between the legs
   };
 
+  // Seongsan: a broad pale blue head on a narrower base carries the feet of the arches, about 6.5 m over the water
+  // (photograph of October 2022 named in han-river.js, height read against the surveyed deck).
+  const archPier = s => {
+    const blue = 0x8397a6, half = b.w * .47, y = waterY + ARCH_FOOT, m = y - 3.4;
+    loft(s, 0, waterY - 4, half * .62, 3.4, m, half * .62, 3.4, conc, blue);
+    lid(loft(s, 0, m, half * .66, 3.8, m + 1.5, half, 5.2, mul(blue, .8), blue)[0], mul(blue, .5), down);
+    lid(loft(s, 0, m + 1.5, half, 5.2, y, half, 5.2, blue)[1], mul(blue, .9), up);
+  };
+
+  // Dongjak: three separate round columns on round footings, joined under the girders by a beam. The middle one carries line 4
+  // (photograph of 2022 named in han-river.js, about 5 m thick, their places across the deck are estimated from it).
+  const columns = (s, yT) => {
+    const bot = waterY - 4, wT = waterY + 1, top = yT - .35, r = 2.4; if (top < wT + 4) return;
+    for (const l of [-11.5, 0, 11.5]) {
+      lid(loft(s, l, bot, 3.9, 3.9, wT, 3.9, 3.9, conc)[1], conc, up);
+      lid(loft(s, l, wT - .1, r, r, top, r, r, conc, mul(conc, .75))[1], mul(conc, .5), up);
+    }
+    loft(s, 0, top - 2.2, 12, 1.1, top - .3, 13, 1.1, mul(conc, .6), mul(conc, .7));
+    shafts.push([s, top, yT, 13.9, 13.9, wT, top - 2.2]);
+  };
+
   // Seongsu: a wall across the deck, wider at the top, with a passage above the footing. Proportions from the photograph
   // named in han-river.js. Fitted to the narrower game deck.
   const wallPier = (s, yT) => {
@@ -207,6 +233,15 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
     for (let i = 0; i < legs; i++) loft(s, -base + r + (base - r) * 2 * i / (legs - 1), bot, r, R, mid + .1, r, R, conc, mul(conc, .85));
     lid(loft(s, 0, mid, base, R, top, half, R, mul(conc, .85), mul(conc, .7))[0], mul(conc, .4), down);
     lid(loft(s, 0, top - .05, half, R, top, half, R, mul(conc, .7))[1], mul(conc, .5), up);
+  };
+
+  // Guri Amsa: two legs leaning apart, on the arch piers under a cross beam. Photographs of 2013 and 2014 named in han-river.js,
+  // sizes estimated from them.
+  const splayed = (s, yT, arch) => {
+    const top = yT - .35, half = arch ? 14 : 10, foot = arch ? 9 : 3.4, wT = waterY + 1; if (top < wT + 3) return;
+    lid(loft(s, 0, waterY - 4, foot + 4, 3.4, wT, foot + 4, 3.4, conc)[1], conc, up);
+    for (const e of S) pr(pt(s, foot * e, wT - .1), pt(s, half * e, top), 3.4, 4.4, conc, 0, ax, 4, arch ? 6 : 4.4, uv(PIER, 1, 5));
+    pr(pt(s, -half, top - 1.2), pt(s, half, top - 1.2), arch ? 3.2 : 2.2, 2.4, mul(conc, .8), 0, up, 3.2, 2.4, uv(PIER, 1, 2 * half));
   };
 
   // Parts that only matter within a few hundred metres. Called later, for one bridge at a time.
@@ -253,6 +288,6 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt }) {
       if (sT - wT > 1.5) { box(pt(s + p, l, wT + .3), pt(s + p, l, yT + .3), .2, .2, 0x6d7274); box(pt(s + 1.4, l, wT + .35), pt(s + p + .1, l, wT + .35), .2, .2, 0x6d7274); }
     }
   };
-  return { deck, pier, wallPier, bent, strip, cut, detail, haunch };
+  return { deck, pier, splayed, columns, wallPier, archPier, bent, strip, cut, detail, haunch };
 }
 const NEG = v => [-v[0], -v[1], -v[2]];

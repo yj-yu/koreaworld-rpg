@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { directory } from '../public/journey/rural/fair-directory.js';
 import { fairBoard } from '../public/journey/rural/fair-board.js';
 import { regions, fairOptions, route, source } from '../public/journey/rural/places.js';
 import { blank, available } from '../public/journey/rural/ledger.js';
@@ -58,6 +59,12 @@ let alternatives = 0;
 for (const [region, site] of Object.entries(regions)) {
   const env = envAt(dayOf(2, 28), site);
   const choice = { region, crop: site.crops[0], quantity: 1 };
+  // Price and eligibility checks below only see listed buyers. Compare
+  // the complete list with the independent, single-channel order path,
+  // including sea shipments and local Jeju deliveries.
+  const expected = directory.map(([name]) => 'fair:' + name)
+    .filter(channel => route(region, channel).length);
+  assert.deepEqual(fairOptions(region).map(item => item.channel), ['fair', ...expected]);
   const rows = fairBoard(initial, env, choice);
   check(rows, env, choice);
   for (const row of rows) {

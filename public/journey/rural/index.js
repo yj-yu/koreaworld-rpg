@@ -359,7 +359,7 @@ export function mount(root, ctx) {
     line(root, t('모의 거래입니다. 생산량, 시세, 일정과 거점은 추정치입니다.'));
     if (notice) line(root, notice, true).setAttribute('role', 'status');
     const action = (type, fields) => commit({ ...fields, type, region: state.lot?.region || region,
-      actor: env.actor, rev: state.rev, day: env.day });
+      actor: env.actor, rev: state.rev, day: env.day, expectedLot: state.lot });
     if (state.plan && !state.lot && !receipts && !comparing && !stats) {
       reminder(ui, root, t, state.plan, env, action, plan => {
         region = plan.region; crop = plan.crop; centre = plan.centre || 21;

@@ -17,7 +17,7 @@
 // Outside the bundle: src/street-props-bundle.js fetches this file once and calls make(L).create(o). Node tests and scripts use src/street-poles.js, which passes the same helpers.
 import { thinLine } from '../lib/thin-line.js';
 import * as wire from '../app-ext/service-drops.js';
-import { LANES, laneDistance } from '../props-ext/market-lanes.js';
+import { CROSSINGS, LANES, laneDistance } from '../props-ext/market-lanes.js';
 import { onPlaza } from '../props-ext/red-road-line.js';
 import { onInsadongGil } from '../visit/insadong-line.js';
 import { underground } from './underground-areas.js';
@@ -202,6 +202,17 @@ export function make({ THREE, createStreetProps, pip, hash, segD, run, mergePart
     //   puts over mapped streets (market-lanes.js LANES: Mangwon, Tongin, Yeongcheon), same rule: half the width + 1.5 m
     const inModel = D.arcadeIndex?.(toX, toZ) || (() => false);
     const underRoof = (x, z) => inModel(x, z) || LANES.some(l => laneDistance(x, z, l.line) < l.w / 2 + 1.5);
+    // height of the market roof over a point, for the wires of the poles within a span of it (the ridge of laneRoof and of the raised crossings, market-arcade-look.js)
+    const roofNear = p => {
+      const L = LANES.filter(l => laneDistance(p.x, p.z, l.line) < 60), C = CROSSINGS.filter(q => Math.hypot(q[0] - p.x, q[1] - p.z) < 60);
+      if (!L.length && !C.length) return null;
+      return (x, z) => {
+        let up = 0;
+        for (const l of L) if (laneDistance(x, z, l.line) < l.w / 2 + .3) up = Math.max(up, l.eave + l.w * .15 + .4);
+        for (const q of C) if (Math.hypot(q[0] - x, q[1] - z) < q[2] + .3) up = Math.max(up, 7.5 + q[2] * .2);
+        return up ? heightAt(x, z) + up : -Infinity;
+      };
+    };
     // 전선: LineSegments 1개(기본 LineBasicMaterial, DC +1), 정점 버퍼는 최대치로 한 번 할당 후 drawRange로 개수 조절
     const wirePos = new Float32Array(259200); // 가까운 기둥부터 채운다
     const wireGeo = new THREE.BufferGeometry();
@@ -228,7 +239,7 @@ export function make({ THREE, createStreetProps, pip, hash, segD, run, mergePart
           bAt(x, z).some(b => x > b.x0 - 0.4 && x < b.x1 + 0.4 && z > b.z0 - 0.4 && z < b.z1 + 0.4 && (pip(x, z, b.pts) || edge(x, z, b.pts))) ||
           amongTowers(x, z, heightAt(x, z), bAt);
         const poles = yield* placePolesSteps({ roads: own, index: roads, heightAt, isBlocked });
-        for (const p of poles) { p.at = bAt; wire.lay(p); yield; }
+        for (const p of poles) { p.at = bAt; p.roof = roofNear(p); wire.lay(p); yield; }
         return poles;
       },
       onRebuild(placed, x, z, radius) {

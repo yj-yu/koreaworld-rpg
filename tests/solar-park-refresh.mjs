@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { ChunkCollider } from '../src/streamer.js';
-import { createSolarParks, read } from '../public/nature/solar-parks.js';
+import { createSolarParks, read, across, afloat } from '../public/nature/solar-parks.js';
 
 const scene = new THREE.Scene();
 const collider = new ChunkCollider();
@@ -21,12 +21,56 @@ function centre(box) {
   return { x: (box.x0 + box.x1) / 2, z: (box.z0 + box.z1) / 2 };
 }
 
+// Compare cover and height probes, not just the final water level. A
+// sample on a crossing must count only edges strictly to its right.
+function waterSamples(rings, box) {
+  for (const cover of [() => 3, () => 0, x => x <= (box[0] + box[2]) / 2 ? 3 : 0]) {
+    const height = (x, z) => x % 11 - z % 7;
+    const expected = [], expectedHeights = [];
+    let y = -1e9;
+    for (let j = 1; j < 8; j++) {
+      const z = box[1] + (box[3] - box[1]) * j / 8, X = across(rings, z);
+      for (let i = 1; i < 8; i++) {
+        const x = box[0] + (box[2] - box[0]) * i / 8;
+        if (X.filter(v => v > x).length % 2) {
+          expected.push([x, z]);
+          if (cover(x, z) === 3) {
+            expectedHeights.push([x, z]);
+            y = Math.max(y, height(x, z));
+          }
+        }
+      }
+    }
+    const probes = [], heights = [];
+    const actual = afloat({ rings, box }, (x, z) => {
+      probes.push([x, z]);
+      return cover(x, z);
+    }, (x, z) => {
+      heights.push([x, z]);
+      return height(x, z);
+    });
+    assert.equal(actual, expected.length && expectedHeights.length * 2 >= expected.length ? y + 1 : null);
+    assert.deepEqual(probes, expected);
+    assert.deepEqual(heights, expectedHeights);
+  }
+}
+// Several of the seven columns land exactly on the hole or repeated vertices.
+waterSamples([
+  Int32Array.from([0, 0, 8, 0, 8, 8, 8, 8, 0, 8]),
+  Int32Array.from([2, 2, 6, 2, 6, 6, 2, 6]),
+], [0, 0, 8, 8]);
+
 // Keep the real outlines and production collider. Flat, unobstructed
 // ground makes the repeated layout deterministic even without terrain.
 async function visit(a, b) {
   const url = new URL('data/solar/p_' + a + '_' + b + '.bin', document.baseURI);
   const bytes = readFileSync(url);
-  const [outline] = read(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length))[0];
+  const layouts = read(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+  for (const rings of layouts) {
+    const X = rings[0].filter((_, i) => i % 2 === 0), Z = rings[0].filter((_, i) => i % 2 === 1);
+    waterSamples(rings, [Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)]);
+  }
+  const [outline] = layouts[0];
   const [x, z] = [0, 1].map(k => {
     const coordinates = outline.filter((_, i) => i % 2 === k);
     return (Math.min(...coordinates) + Math.max(...coordinates)) / 2;

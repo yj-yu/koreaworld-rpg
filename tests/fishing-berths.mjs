@@ -4,6 +4,7 @@ import { rng } from '../public/jobs/roles.js';
 import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createPortBoats } from '../public/hanriver/port-boats.js';
+import { card } from '../public/life/carried.js';
 import { create, seaward, returnRoute } from '../public/jobs/fish.js';
 
 const bytes = readFileSync('public/data/port-boats.bin');
@@ -72,6 +73,58 @@ await crossing;
 assert.equal(arrived, 0);
 assert.equal(moved.length, 8);
 console.log('[PASS] berth selection and interrupted fishing trips for', fishing.length, 'boats');
+
+// A berth trip can survive stepping ashore. Its winch belongs to the
+// current buoy only while the skipper is at the helm alongside it.
+{
+  const saved = { ...card }, game = globalThis.__game;
+  const scene = new THREE.Scene(), pos = new THREE.Vector3(), car = { pos, speed: 0 };
+  const st = { mode: 'drive', car };
+  let prompt;
+  card.show = o => { prompt = o; };
+  card.hide = () => { prompt = null; };
+  globalThis.__game = { fleet: { currentId: 'fishing_boat' }, coverAt: () => 3 };
+  const shift = create({ THREE, scene, st, ground: () => 0 },
+    { me: () => pos, here() {}, show() {}, count: 0 });
+  try {
+    for (let i = 0; i < 12; ++i) shift.step(1 / 60);
+    const q = shift.trip.buoys[0];
+    const approach = () => {
+      pos.set(q.x, 0, q.z);
+      car.speed = 0;
+      shift.step(1 / 60);
+      assert.ok(prompt?.onPress);
+    };
+    approach();
+    const old = prompt;
+    st.mode = 'walk';
+    shift.step(1 / 60);
+    assert.equal(prompt, null, 'no winch control ashore');
+    st.mode = 'drive';
+    pos.set(0, 0, 0);
+    old.onPress();
+    assert.equal(shift.haul, null, 'cannot wind at the departure port');
+    approach();
+    car.speed = 4;
+    prompt.onPress();
+    assert.equal(shift.haul, null, 'speed is checked when pressing');
+    approach();
+    prompt.onPress();
+    assert.ok(shift.haul);
+    pos.x += 100;
+    shift.step(1 / 60);
+    assert.equal(shift.haul, null, 'moving away breaks contact with the net');
+    assert.equal(q.up, false);
+    approach();
+    prompt.onPress();
+    assert.ok(shift.haul, 'the same buoy can be approached again');
+  } finally {
+    shift.stop();
+    Object.assign(card, saved);
+    globalThis.__game = game;
+  }
+  assert.equal(scene.children.length, 0);
+}
 
 // Same offline WorldCover raster as port-boats.mjs. Check the legs the
 // player is actually directed along, including the trip back to auction.

@@ -374,7 +374,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     if (late() && !held) { held = due = pending = true; return; } // 재리뷰3 nit 1: 마감 뒤 인스턴스 쓰기,onRebuild는 다음 프레임 첫머리로(연속 두 번은 미루지 않음, 굶음 방지)
     held = false; placed = [];
     // Picked only when something is written: a layer that waits for its next tile used to go through all its items every frame.
-    for (const l of lists) for (const it of l) if (placed.length < maxCount && Mhypot(it.x - x, it.z - z) < (it.r || radius) && !streamer.rail?.blocked(it.x,it.z,it.y)) placed.push(it); // it.r: 항목별 반경(civic 담장)
+    for (const l of lists) for (const it of l) if (placed.length < maxCount && Mhypot(it.x - x, it.z - z) < (it.r || radius) && !streamer.rail?.blocked(it.x,it.z,it.y) && !(ground && globalThis.__marketFloor?.(it.x, it.z, 0))) placed.push(it); // folding signs and pots: not where a market stands (public/markets/floor.js) // it.r: 항목별 반경(civic 담장)
     if (placed.length > mesh.instanceMatrix.count) {
       const n = Mmin(maxCount, 2 ** Math.ceil(Math.log2(placed.length)));
       const m = mesh.instanceMatrix, c = mesh.instanceColor;
@@ -403,10 +403,11 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     bx = x; bz = z;
   }
 
+  const changes = () => streamer.committedCount + (streamer.rail?.version || 0) + (scene.userData?.marketFloorTurn || 0);
   function update(dt, p) {
     if (disposed || !p || streamer.isFastFlight?.()) return;
     const nextRadius = isLowSpec() ? R_LO : R_HI;
-    const commit = streamer.committedCount + (streamer.rail?.version || 0);
+    const commit = changes();
     sinceRebuild += dt;
     if (nextRadius !== radius || !(Mhypot(p.x - bx, p.z - bz) < move) || (commit !== lastCommit && sinceRebuild >= 0.5)) { due = true; lastCommit = commit; sinceRebuild = 0; }
     const t = performance.now(); // 차례표: 주인은 갱신, 남은 오래된 차례표는 무효
@@ -425,7 +426,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
   const api = {
     mesh, update,
     get items() { return placed; },
-    get busy() { return !disposed && (pending || due || streamer.committedCount + (streamer.rail?.version || 0) !== lastCommit); }, // 촬영 대기(main shot)용: 배치 계산 중,재배치 예약,커밋 수 변화를 아직 못 따라잡음
+    get busy() { return !disposed && (pending || due || changes() !== lastCommit); }, // 촬영 대기(main shot)용: 배치 계산 중,재배치 예약,커밋 수 변화를 아직 못 따라잡음
     dispose() {
       if (disposed) return;
       disposed = true; if (F.tok === api) F.tok = 0; //

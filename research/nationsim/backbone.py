@@ -3944,7 +3944,7 @@ class BackboneServer:
             if info is None:
                 return {"agent": None, "error": "unknown id"}
             b.stats["l3_asks"] += 1
-            profile = mind_profile(info, self.hub.regions)
+            profile = mind_profile(info, self.hub.regions, population=b.view.pop_host)
             snap = await loop.run_in_executor(b.net, b.l3_call, int(info["id"]), float(info["game_s"]), profile)
             if snap is None:
                 b.stats["mind_errors"] += 1
@@ -4003,7 +4003,11 @@ class BackboneServer:
 
         loop = asyncio.get_running_loop()
         # Conversation hints cannot assert that a server-side citizen was present.
-        reserved = {"nsim", "activity", "stopX", "stopZ", "stopStart", "stopEnd", "seenAt"}
+        reserved = {"nsim", "activity", "stopX", "stopZ", "stopStart", "stopEnd", "stopKind", "seenAt",
+                    "workSample", "workChoice", "bonds", "circle", "circleEvent"}
+        if agent_idx is not None:
+            # A conversation cannot change a resident's work or social eligibility.
+            reserved.update(("job", "age", "sex", "home", "work", "region", "inc", "ties", "commH", "workH"))
         profile = {k: v for k, v in (extra_profile or {}).items() if k not in reserved} or None
 
         def _build_prof():
@@ -4015,7 +4019,7 @@ class BackboneServer:
                 else:
                     info = talk.agent_info(self.hub.engine, self.hub.regions, agent_idx)
                 if info is not None:
-                    base_prof = mind_profile(info, self.hub.regions)
+                    base_prof = mind_profile(info, self.hub.regions, population=self.hub.engine.pop_host)
             if base_prof is not None and profile is not None:
                 merged = dict(base_prof)
                 merged.update(profile)
@@ -5688,7 +5692,8 @@ def make_backbone_hub(cfg: dict, pre: dict, log=print) -> tuple[TileHub, object 
         )
 
     if cfg["personas"]:
-        pop = population.load_ko_personas(cfg["personas"], R, n=cfg["agents"] if cfg["agents"] > 0 else None, seed=cfg["seed"])
+        pop = population.load_ko_personas(cfg["personas"], R, n=cfg["agents"] if cfg["agents"] > 0 else None,
+                                          seed=cfg["seed"], keep_occupation=bool(cfg.get("shared_world")))
     else:
         pop = population.build(R, cfg["agents"], cfg["seed"])
 
@@ -5709,6 +5714,9 @@ def make_backbone_hub(cfg: dict, pre: dict, log=print) -> tuple[TileHub, object 
         signature = dict(seed=cfg["seed"], people=pop.n, roster=roster.hexdigest(),
                          regions=R.keys, travel=travel_arg, personas=bool(cfg.get("personas")))
         shared = SharedWorld(cfg["state_dir"], signature, hour_s=cfg["shared_hour_s"])
+        if not cfg["synthetic"]:
+            from nationsim.meeting_places import load
+            pop.meta["lunch_revision"], pop.lunch = load()
     clock = shared.clock if shared else WorldClock(origin_utc_ms=cfg["origin_utc_ms"])
     sched = None
     if cfg.get("macro") or cfg.get("regional_schedule") or shared:

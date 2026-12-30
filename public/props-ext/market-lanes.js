@@ -6,13 +6,12 @@
 //   w and eave: width of the roof and height of its lower edge over the ground in metres, judged by eye (추정).
 //   was: the line of the map, where the roof does not follow it (scripts/pave-market-lanes.mjs moves the street under the roof). look: a row of LOOKS below.
 //   whole: the floor of the market runs on over the streets that cross it.
-//   skirt: metres of lower awning sheets on both sides, up to the houses. mix: shares of greens, fruit, fish and dried goods among the stands (추정).
-//   stands: share of the shops that put goods stands out into the street (market-stands.js), open: metres along the line where side streets
-//   come in, kept free. No car parks under these roofs (추정: closed to cars but for deliveries before
-//   opening; the traffic graph does not have these streets).
+//   skirt: metres of lower awning sheets on both sides, up to the houses. alley: a lane the map does not have, seen on satellite pictures; the script adds its floor.
+//   open: metres along the line where side streets come in. No car parks under these roofs (추정: closed to cars but for deliveries before
+//   opening; the traffic graph does not have these streets). The shops along them: ../markets/rows.js. A market that draws its own roof says so with ownRoof() of ../markets/floor.js.
 //   Used by market-arcade-look.js (the roofs), traffic-ext/parked-spots.js and scripts/bake-real-shops.mjs (the ground floors along them are shops wall to wall).
 // How the roofs differ, read by eye from Kakao Map road view inside the markets (Majang 2026-07, Gyeongdong 2025-11, Jungang 2013-03, before its roof is
-//   rebuilt, Tongin 2013-11). arch: a barrel vault instead of a folded one. side, crown and steel: colours, linear. slats: a screen of slats between the posts
+//   rebuilt, Tongin 2013-11). Yeongcheon after photos of the city magazine under its roof (2023-09). arch: a barrel vault instead of a folded one. side, crown and steel: colours, linear. slats: a screen of slats between the posts
 //   over the shop signs, one colour each from the top. The other markets have no road view under their roof and keep the plain milky sheets (추정).
 const GREY = [.2, .22, .23], CLEAR = [.74, .78, .8], RAINBOW = [[.62, .4, .02], [.45, .03, .03], [.03, .2, .07], [.02, .08, .38], GREY];
 export const LOOKS = {
@@ -21,37 +20,42 @@ export const LOOKS = {
   slats: { arch: 1, side: [.66, .61, .5], crown: CLEAR, steel: GREY, slats: [GREY, GREY, GREY, GREY, GREY] },
   cream: { arch: 1, side: [.66, .61, .5], crown: CLEAR, steel: [.12, .13, .14] },
   white: { arch: 1, side: [.68, .71, .72], crown: CLEAR, steel: [.55, .56, .55], slats: RAINBOW },
-  rust: { side: [.24, .19, .13], crown: CLEAR, steel: [.13, .045, .03] },
+  rust: { side: [.52, .48, .4], crown: CLEAR, steel: [.26, .022, .03] },
   arch: { arch: 1 },
+  ribs: { arch: 1, side: [.3, .32, .33], crown: CLEAR, steel: [.2, .21, .22] },
+  film: { arch: 1, side: [.74, .75, .73], crown: [.8, .82, .82], steel: [.5, .51, .5] },
+  olive: { arch: 1, side: [.23, .19, .11], crown: CLEAR, steel: [.3, .32, .32] },
 };
 export const LANES = [
-  { id: 'mangwon', w: 8.4, eave: 6, stands: .8, open: [37, 57, 77, 101, 134, 154, 178, 216.4], line: [[-6374, 1006.5], [-6364.8, 1041.3], [-6359.4, 1061.6], [-6348.3, 1104], [-6334.7, 1155.7], [-6329, 1178.2], [-6319.4, 1216.1], [-6311.4, 1247.4]] },
-  { id: 'tongin', look: 'arch', w: 5.6, eave: 5.2, was: [[-630, -1587], [-682.3, -1575.8], [-703.4, -1573.4], [-757.2, -1565.9], [-772.1, -1574.7]], line: [[-630, -1588.28], [-651.4, -1584.6], [-668.4, -1581.3], [-690.75, -1578.1], [-715, -1575.25], [-734.75, -1572.9], [-750.4, -1570.25], [-757.2, -1569.4], [-772.1, -1574.7], [-794.4, -1575.7], [-817.6, -1576.8]] },
-  { id: 'yeongcheon', w: 7.6, eave: 5.6, line: [[-1505, -477], [-1478.1, -452.5], [-1439.4, -417.3], [-1410.2, -389.9], [-1402.9, -385], [-1380.6, -361], [-1367.1, -353.9]] },
-  { id: 'mangwon-worldcup', w: 7, eave: 5.8, stands: .6, open: [0, 21, 42, 61, 100, 135], line: [[-6432.1, 848], [-6421.5, 866.2], [-6411.9, 883.2], [-6402.7, 899.8], [-6401.4, 902.5], [-6391.1, 938.6], [-6382.6, 972.8], [-6378.9, 987]] },
-  { id: 'gyeongdong-n', look: 'orange', w: 5.6, eave: 5, stands: .6, mix: [.35, .1, .05, .5], open: [29], line: [[5394.2, -1664], [5393.2, -1634.6], [5392.9, -1627.7], [5392.5, -1620.8], [5392.6, -1613.9], [5392.9, -1607], [5392.6, -1600.1], [5391.1, -1593.3], [5390.9, -1590]] },
-  { id: 'gyeongdong-ns', w: 7, eave: 5.6, stands: .75, mix: [.45, .15, .05, .35], open: [], line: [[5390.6, -1582.8], [5385.3, -1481.7]] },
-  { id: 'gyeongdong-ew', look: 'slats', whole: 1, w: 7, eave: 5.6, stands: .75, mix: [.3, .1, .05, .55], open: [38], line: [[5353, -1586.4], [5372.3, -1586], [5390.8, -1586.4], [5516, -1589.5]] },
-  { id: 'gyeongdong-e2', look: 'slats', w: 7, eave: 5.6, stands: .7, mix: [.35, .25, .05, .35], open: [], line: [[5535, -1590.5], [5626, -1596.3]] },
-  { id: 'gyeongdong-sq', look: 'white', w: 7, eave: 5.6, stands: .7, mix: [.4, .25, .1, .25], open: [37, 78, 129, 153], line: [[5348.9, -1479.6], [5385.1, -1478], [5396.1, -1480.5], [5424, -1493.6], [5470.1, -1511.8], [5493.6, -1519.8], [5516, -1527.3]] },
-  { id: 'gyeongdong-s', look: 'orange', w: 8, eave: 6, stands: .7, mix: [.3, .3, .25, .15], open: [122], line: [[5344, -1368.6], [5374, -1375.1], [5454, -1406.7], [5459.1, -1406.1], [5464.1, -1405.4], [5555.2, -1442.4]] },
-  { id: 'gyeongdong-wide', look: 'cream', w: 8, eave: 6, stands: .75, mix: [.25, .5, .1, .15], open: [92], line: [[5570.2, -1448.4], [5583.5, -1453.7], [5657.3, -1479.5]] },
-  { id: 'gyeongdong-m1', w: 5.6, eave: 5, stands: .6, mix: [.3, .5, .05, .15], open: [], line: [[5552.7, -1467.2], [5643.8, -1503.4]] },
-  { id: 'gyeongdong-m2', w: 5.6, eave: 5, stands: .6, mix: [.3, .5, .05, .15], open: [], line: [[5547.3, -1488.2], [5637.1, -1522.7]] },
-  { id: 'jungang', look: 'rust', whole: 1, w: 10.5, eave: 7, stands: .5, mix: [.4, .2, .25, .15], skirt: 2.6, open: [25, 52, 79, 106, 133, 158, 184, 193, 230], was: [[3674.6, -197], [3674.4, -172.3], [3674.2, -145], [3673.9, -118.3], [3673.9, -110.2], [3674, -92.2], [3674.2, -63.7], [3674.4, -39.2], [3674.6, -13.2], [3674.6, -4], [3674.6, -1.4], [3674.8, 33], [3674.9, 37.4], [3675.1, 75], [3675.6, 79]], line: [[3675.2, -197], [3676.3, -60], [3677.5, 0], [3679.3, 79]] },
+  { id: 'mangwon', w: 8.4, eave: 6, open: [37, 57, 77, 101, 134, 154, 178, 216.4], line: [[-6374, 1006.5], [-6364.8, 1041.3], [-6359.4, 1061.6], [-6348.3, 1104], [-6334.7, 1155.7], [-6329, 1178.2], [-6319.4, 1216.1], [-6311.4, 1247.4]] },
+  { id: 'tongin', look: 'arch', w: 5.6, eave: 5.2, was: [[-630, -1587], [-682.3, -1575.8], [-703.4, -1573.4], [-757.2, -1565.9], [-772.1, -1574.7], [-794.4, -1575.7], [-817.6, -1576.8]], line: [[-630, -1588.28], [-651.4, -1584.6], [-668.4, -1581.3], [-690.75, -1578.1], [-715, -1575.25], [-734.75, -1572.9], [-750.4, -1570.25], [-756.5, -1570.6], [-763, -1573.9], [-772.5, -1579.4], [-779, -1580.7], [-800, -1581.3], [-821, -1581.7]] },
+  { id: 'yeongcheon', look: 'olive', whole: 1, w: 9.6, eave: 4.8, open: [], was: [[-1539.8, -509.2], [-1535.2, -504.4], [-1514.9, -486], [-1505, -477], [-1478.1, -452.5], [-1439.4, -417.3], [-1410.2, -389.9], [-1402.9, -385], [-1380.6, -361], [-1367.1, -353.9]], line: [[-1540, -520.5], [-1520.2, -500.8], [-1500.4, -480.2], [-1480.2, -460.3], [-1458.3, -439.3], [-1440.6, -421.9], [-1420.8, -402.8], [-1401.7, -384.2], [-1381.1, -368], [-1362.6, -353.3]] },
+  { id: 'mangwon-worldcup', w: 7, eave: 5.8, open: [0, 21, 42, 61, 100, 135], line: [[-6432.1, 848], [-6421.5, 866.2], [-6411.9, 883.2], [-6402.7, 899.8], [-6401.4, 902.5], [-6391.1, 938.6], [-6382.6, 972.8], [-6378.9, 987]] },
+  { id: 'gyeongdong-n', look: 'orange', w: 5.6, eave: 5, open: [29], line: [[5394.2, -1664], [5393.2, -1634.6], [5392.9, -1627.7], [5392.5, -1620.8], [5392.6, -1613.9], [5392.9, -1607], [5392.6, -1600.1], [5391.1, -1593.3], [5390.9, -1590]] },
+  { id: 'gyeongdong-ns', w: 7, eave: 5.6, open: [], line: [[5390.6, -1582.8], [5385.3, -1481.7]] },
+  { id: 'gyeongdong-ew', look: 'slats', whole: 1, w: 7, eave: 5.6, open: [38], line: [[5353, -1586.4], [5372.3, -1586], [5390.8, -1586.4], [5516, -1589.5]] },
+  { id: 'gyeongdong-e2', look: 'slats', w: 7, eave: 5.6, open: [], line: [[5535, -1590.5], [5626, -1596.3]] },
+  { id: 'gyeongdong-sq', look: 'white', w: 7, eave: 5.6, open: [37, 78, 129, 153], line: [[5348.9, -1479.6], [5385.1, -1478], [5396.1, -1480.5], [5424, -1493.6], [5470.1, -1511.8], [5493.6, -1519.8], [5516, -1527.3]] },
+  { id: 'gyeongdong-s', look: 'orange', w: 8, eave: 6, open: [122], line: [[5344, -1368.6], [5374, -1375.1], [5454, -1406.7], [5459.1, -1406.1], [5464.1, -1405.4], [5555.2, -1442.4]] },
+  { id: 'gyeongdong-wide', look: 'cream', w: 8, eave: 6, open: [92], line: [[5570.2, -1448.4], [5583.5, -1453.7], [5657.3, -1479.5]] },
+  { id: 'gyeongdong-m1', w: 5.6, eave: 5, open: [], line: [[5552.7, -1467.2], [5643.8, -1503.4]] },
+  { id: 'gyeongdong-m2', w: 5.6, eave: 5, open: [], line: [[5547.3, -1488.2], [5637.1, -1522.7]] },
+  { id: 'jungang', look: 'rust', whole: 1, w: 10.5, eave: 7, skirt: 2.6, open: [25, 52, 79, 106, 133, 158, 184, 193, 230], was: [[3674.6, -197], [3674.4, -172.3], [3674.2, -145], [3673.9, -118.3], [3673.9, -110.2], [3674, -92.2], [3674.2, -63.7], [3674.4, -39.2], [3674.6, -13.2], [3674.6, -4], [3674.6, -1.4], [3674.8, 33], [3674.9, 37.4], [3675.1, 75], [3675.6, 79]], line: [[3675.2, -197], [3676.3, -60], [3677.5, 0], [3679.3, 79]] },
   { id: 'majang-w', look: 'red', w: 7, eave: 5.8, line: [[5278.1, -398.3], [5326.8, -387.5], [5440.1, -362.7], [5448.8, -360]] },
   { id: 'majang-e', look: 'red', w: 7, eave: 5.8, line: [[5464.6, -354.9], [5507.1, -331], [5530.3, -317.9], [5560.4, -300.8]] },
   { id: 'majang-ns', look: 'red', w: 7, eave: 5.8, line: [[5655.1, -459.9], [5653.5, -456.7], [5604.8, -371.2], [5563.5, -299], [5533.6, -246.4], [5519.8, -222.1]] },
-  { id: 'jungbu', w: 9, eave: 7, stands: .85, mix: [0, 0, .08, .92], open: [48, 95, 140, 185], was: [[1967, -15.9], [1966, -13.3], [1966.3, -6.6], [1969.6, 0], [1966.9, 7.9], [1970.6, 15.5], [1970.6, 23.2], [1971, 31], [1971.3, 38.7], [1971.7, 46.5], [1972, 54.2], [1972.4, 62], [1972.7, 69.7], [1973.1, 77.5], [1973.4, 85.2], [1973.8, 93], [1974.1, 100.7], [1974.5, 108.4], [1974.8, 116.2], [1975.1, 123.9], [1975.5, 131.7], [1975.8, 139.4], [1976.2, 147.2], [1976.5, 154.9], [1976.9, 162.7], [1977.2, 170.4], [1977.6, 178.2], [1977.9, 185.9], [1978.3, 193.7], [1978.6, 201.4], [1978.9, 208]], line: [[1965.7, -15.9], [1968.6, 35], [1972.6, 100], [1976.7, 170], [1979, 208]] },
+  { id: 'jungbu', look: 'ribs', w: 9, eave: 7, open: [48, 95, 140, 185], was: [[1967, -15.9], [1966, -13.3], [1966.3, -6.6], [1969.6, 0], [1966.9, 7.9], [1970.6, 15.5], [1970.6, 23.2], [1971, 31], [1971.3, 38.7], [1971.7, 46.5], [1972, 54.2], [1972.4, 62], [1972.7, 69.7], [1973.1, 77.5], [1973.4, 85.2], [1973.8, 93], [1974.1, 100.7], [1974.5, 108.4], [1974.8, 116.2], [1975.1, 123.9], [1975.5, 131.7], [1975.8, 139.4], [1976.2, 147.2], [1976.5, 154.9], [1976.9, 162.7], [1977.2, 170.4], [1977.6, 178.2], [1977.9, 185.9], [1978.3, 193.7], [1978.6, 201.4], [1978.9, 208]], line: [[1965.7, -15.9], [1968.6, 35], [1972.6, 100], [1976.7, 170], [1979, 208]] },
   { id: 'jungbu-w1', w: 5.6, eave: 5.6, line: [[1941.4, 35.3], [1963.8, 31.9]] },
   { id: 'jungbu-w2', w: 5.6, eave: 5.6, line: [[1931, 78.4], [1966.7, 78.6]] },
-  { id: 'jungbu-side', w: 6.2, eave: 5.6, stands: .6, mix: [0, 0, .05, .95], open: [66], line: [[1912, 174.3], [1976.5, 168.5], [2037, 163.7]] },
-  { id: 'jungbu-curve', w: 6, eave: 5.8, stands: .6, mix: [0, 0, .05, .95], open: [50, 54, 74], line: [[1947.4, -14.2], [1939.8, 27.3], [1938.2, 35.8], [1937.1, 38.6], [1932.2, 58.6], [1928.5, 73.1]] },
-  { id: 'yeongcheon-n', w: 7.6, eave: 5.6, stands: .5, open: [35], line: [[-1539.8, -509.2], [-1535.2, -504.4], [-1514.9, -486], [-1505.1, -477.1]] },
-  { id: 'yeongdeungpo', w: 10, eave: 7, stands: .5, mix: [.35, .2, .25, .2], open: [0, 23, 118], was: [[-6149.5, 5060.6], [-6153.9, 5083.2], [-6159.7, 5106], [-6164.6, 5128.4], [-6174.9, 5175], [-6175.9, 5182.5], [-6175.2, 5190.4], [-6176.9, 5197.7]], line: [[-6146.3, 5061], [-6153, 5100], [-6160, 5140], [-6165.6, 5170], [-6172.7, 5197.7]] },
-  { id: 'yeongdeungpo-x', w: 8, eave: 5.6, stands: .5, mix: [.35, .2, .25, .2], open: [35, 40, 71, 78, 84], line: [[-6243, 5156.8], [-6207.5, 5166.4], [-6174.9, 5175], [-6134, 5186.1]] },
-  { id: 'yeongdeungpo-w', w: 8, eave: 5.6, stands: .4, open: [46, 112], line: [[-6350.4, 5122.9], [-6329.4, 5134], [-6307.7, 5139.6], [-6243.8, 5156.6]] },
-  { id: 'yeongdeungpo-d', w: 5, eave: 4.8, line: [[-6219.6, 5111.8], [-6208.5, 5161.9]] },
+  { id: 'jungbu-side', look: 'film', w: 6.2, eave: 5.6, open: [66], line: [[1912, 174.3], [1976.5, 168.5], [2037, 163.7]] },
+  { id: 'jungbu-curve', look: 'ribs', w: 6, eave: 5.8, open: [50, 54, 74], line: [[1947.4, -14.2], [1939.8, 27.3], [1938.2, 35.8], [1937.1, 38.6], [1932.2, 58.6], [1928.5, 73.1]] },
+  { id: 'yeongdeungpo', w: 10, eave: 7, open: [0, 23, 118], was: [[-6149.5, 5060.6], [-6153.9, 5083.2], [-6159.7, 5106], [-6164.6, 5128.4], [-6174.9, 5175], [-6175.9, 5182.5], [-6175.2, 5190.4], [-6176.9, 5197.7], [-6181.4, 5204.4], [-6180.1, 5212.4]], line: [[-6146.3, 5061], [-6153, 5100], [-6160, 5140], [-6165.6, 5170], [-6172.7, 5197.7], [-6176.6, 5214.5]] },
+  { id: 'yeongdeungpo-x', w: 8, eave: 7, line: [[-6243, 5156.8], [-6207.5, 5166.4], [-6174, 5175.2]] },
+  { id: 'yeongdeungpo-xe', w: 8, eave: 7, line: [[-6159, 5179.3], [-6134, 5186.1]] },
+  { id: 'yeongdeungpo-w', look: 'cream', w: 8, eave: 5.6, open: [46, 112], line: [[-6350.4, 5122.9], [-6329.4, 5134], [-6307.7, 5139.6], [-6243.8, 5156.6]] },
+  { id: 'yeongdeungpo-d', w: 5.6, eave: 5, line: [[-6219.6, 5111.8], [-6208.5, 5161.9]] },
+  { id: 'yeongdeungpo-g1', look: 'cream', w: 5, eave: 5, line: [[-6245.5, 5162], [-6256.3, 5199]] },
+  { id: 'yeongdeungpo-g2', alley: 1, look: 'cream', w: 5, eave: 5, line: [[-6333, 5143], [-6342.2, 5175]] },
 ];
 // Raised roofs over the crossings of those streets: [x, z, radius, 1 = blue sheets]. Seen on satellite pictures, heights estimated.
 export const CROSSINGS = [
@@ -59,7 +63,7 @@ export const CROSSINGS = [
   [5390.8, -1586.4, 7.5], [5385.1, -1478, 7.5],
   [5326.8, -387.5, 8, 1], [5443, -361.8, 6, 1], [5604.8, -371.2, 6, 1], [5563.5, -299, 8, 1],
   [1968.3, 30.5, 7], [1971.3, 78, 7], [1973.9, 122, 7], [1976.6, 168.5, 7],
-  [-6166.4, 5177, 8], [-6243.4, 5156.7, 7],
+  [-6243.4, 5156.7, 7],
 ];
 // The two covered alleys of Gwangjang market. Their roof and stalls belong to the street model (gwangjang-street.glb), and no road is stored
 //   there, so scripts/bake-real-shops.mjs names every wall along them that opens as a shop. Lines: Overture, as ARCADES in src/districts.js. That the shops stand wall to wall is an estimate (추정).
