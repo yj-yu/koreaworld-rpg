@@ -81,11 +81,18 @@ export function createIndustry(env, scene) {
     open,
     tick(px, pz, ready, lamp, glow) {
       if (dead) return;
-      let nearby = false;
+      let nearby = false, shiftSite = null, best = Infinity;
       for (let i = 0; i < ALL.length; i++) {
         const place = ALL[i], id = place[0], dx = px - place[1], dz = pz - place[2];
         if (dx * dx + dz * dz < (place[3] + REACH) ** 2) {
           nearby = true;
+          if (place[4] && power && dx * dx + dz * dz < (place[3] * 0.8) ** 2 && dx * dx + dz * dz < best) {
+            const candidate = open.get(id);
+            if (candidate?.shiftMoment) {
+              best = dx * dx + dz * dz;
+              shiftSite = candidate;
+            }
+          }
           if (!M || open.get(id)) continue;
           if (place[4] && !power) {
             wakePower();
@@ -115,6 +122,7 @@ export function createIndustry(env, scene) {
         );
       }
       if (!M) return;
+      power?.shift?.visit(shiftSite);
       if (!nearby) {
         if (run) {
           run.dispose();
@@ -128,6 +136,7 @@ export function createIndustry(env, scene) {
     },
     dispose() {
       dead = true;
+      power?.shift?.leave();
       run?.dispose();
       run = null;
       for (const id of pending.keys()) cancel(id);

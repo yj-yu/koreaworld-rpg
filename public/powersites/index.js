@@ -35,7 +35,9 @@ export async function open(env) {
     return now;
   }
   return {
+    shift: shiftAccess(doc),
     attach(site, data) {
+      site.name = data.name;
       site.station = data.station;
       site.seed = Math.floor(hash(data.station.units, [...site.id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) | 0, 7)) * 1e6);
       return site;
@@ -50,6 +52,7 @@ export async function open(env) {
         run.flood = floodOf(sea);
         run.ebb = ebbOf(sea);
       } else if (s.fuel !== 'Nuclear') {
+        site.shiftMoment = q;
         run.load = loads(s, site.seed, grid(q), q);
         run.pace = run.load.reduce((a, b) => a + b, 0) / s.units;
       }
@@ -57,4 +60,49 @@ export async function open(env) {
       return run;
     },
   };
+}
+
+// Called by the existing industry location update. No independent timer.
+function shiftAccess(doc) {
+  const book = new Map();
+  let current, trigger, close, day;
+  function leave() {
+    current = null;
+    day = undefined;
+    trigger?.remove();
+    trigger = null;
+    close?.();
+    close = null;
+  }
+  function visit(site) {
+    if ((current === site && day === site?.shiftMoment?.day) || !globalThis.document?.body) return;
+    leave();
+    if (!site) return;
+    current = site;
+    day = site.shiftMoment.day;
+    const b = document.createElement('button');
+    trigger = b;
+    b.type = 'button';
+    b.textContent = '발전소 모의 교대';
+    b.style.cssText = 'position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 84px);transform:translateX(-50%);z-index:35;min-height:44px;border:1px solid #82cfbd;background:#123c48;color:white;padding:8px 14px;border-radius:12px';
+    document.body.appendChild(b);
+    b.onclick = async () => {
+      if (b.disabled || trigger !== b) return;
+      b.disabled = true;
+      b.textContent = '교대 준비 중';
+      try {
+        const { showShift } = await import('./shift/panel.js');
+        if (trigger !== b || !b.isConnected) return;
+        close?.();
+        const panel = showShift(site, doc, site.shiftMoment, book, b, () => { close = null; });
+        close = panel;
+        b.textContent = '발전소 모의 교대';
+      } catch {
+        b.textContent = '교대 다시 열기';
+      } finally {
+        b.disabled = false;
+      }
+    };
+  }
+  return { visit, leave };
 }
