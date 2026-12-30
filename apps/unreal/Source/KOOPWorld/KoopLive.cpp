@@ -16,6 +16,7 @@
 #include "KoopTrees.h"
 #include "KoopRoad.h"
 #include "KoopLocalLights.h"
+#include "KoopVehicleLights.h"
 
 #include "Async/Async.h"
 #include "Components/DirectionalLightComponent.h"
@@ -56,11 +57,23 @@ static TAutoConsoleVariable<int32> StreetShadowLimit(
 static TAutoConsoleVariable<float> CarDistance(
     TEXT("r.KOOP.VehicleLightDistance"),52.f,
     TEXT("Traffic lighting radius in metres. Driver lights stay active."));
+static TAutoConsoleVariable<int32> TrafficShadowLimit(
+    TEXT("r.KOOP.TrafficShadowLimit"),3,
+    TEXT("Cinematic vehicles with low-beam shadows (0-16). Driver lights are separate."));
+static TAutoConsoleVariable<int32> DriverShadows(
+    TEXT("r.KOOP.DriverShadows"),1,
+    TEXT("Cast shadows from the player's headlights. 0 keeps the beams only."));
 struct FVehicleLenses
 {
     FVector Head;
     FVector Tail;
     float Power;
+};
+struct FVehicleLights
+{
+    FTransform Pose;
+    const FVehicleLenses* Rig;
+    KoopLocalLights::Vehicle Output;
 };
 struct FStreetHead
 {
@@ -499,6 +512,8 @@ struct FKoopLiveView
     void Fixtures(AKoopController* Owner,const KoopStreet::Batch& Layout);
     TMap<FString,FVehicleLenses> Optics;
     TArray<TWeakObjectPtr<USpotLightComponent>> CarPool;
+    KoopLocalLights::Pool<uint32> CarSlots;
+    void Headlights(AKoopController* Owner,TArrayView<const FVehicleLights> Cars);
     double StreetAt = 0;
     TWeakObjectPtr<UProceduralMeshComponent> Room;
     KoopTransport::FView Transport;
@@ -644,6 +659,7 @@ struct FKoopLiveView
         DynamicHeads.Reset();
         for (auto& Spot : CarPool) if (Spot.IsValid()) Spot->DestroyComponent();
         CarPool.Empty();
+        CarSlots = {};
         StreetAt = 0;
         for (auto& Pair : Loaded) Pair.Value.Dispose();
         Loaded.Empty();
@@ -1320,70 +1336,89 @@ void KoopLiveInternal::ReadProps(FPendingRegion& Destination,const FJsonLink& La
     }
 }
 
+void FKoopLiveView::Headlights(AKoopController* Owner,TArrayView<const FVehicleLights> Cars)
+{
+    using KoopLocalLights::Vehicle;
+    const int32 Limit = bCinematic ? FMath::Clamp(TrafficShadowLimit.GetValueOnGameThread(),0,16) : 0;
+    const bool bDriverShadows = DriverShadows.GetValueOnGameThread() != 0;
+    auto Hide = [this](int Slot)
+    {
+        if (CarPool.IsValidIndex(Slot) && CarPool[Slot].IsValid()) CarPool[Slot]->SetVisibility(false);
+    };
+    const auto& Rows = CarSlots.Finish(Limit,KoopLocalLights::Traffic,[&](int Group)
+    {
+        for (int I=0; I<Vehicle::Count; ++I) Hide(Group*Vehicle::Count+I);
+    });
+    for (const auto& Row : Rows)
+    {
+        const auto& Car = Cars[Row.Source];
+        const bool bShadow = Row.Id == 0 ? bDriverShadows : Row.Shadow;
+        for (int I=0; I<Vehicle::Count; ++I)
+        {
+            const int32 Slot = Row.Slot*Vehicle::Count + I;
+            const auto& Output = Car.Output.Lights[I];
+            if (!Output.On()) { Hide(Slot); continue; }
+            const bool bHead = Vehicle::Head(I);
+            const int Side = Vehicle::Side(I);
+            if (!CarPool.IsValidIndex(Slot)) CarPool.SetNum(Slot+1);
+            auto* Spot = CarPool[Slot].Get();
+            if (!Spot)
+            {
+                Spot = NewObject<USpotLightComponent>(Owner);
+                Owner->AddInstanceComponent(Spot);
+                Spot->SetMobility(EComponentMobility::Movable);
+                Spot->SetIntensityUnits(ELightUnits::Candelas);
+                Spot->SetSourceRadius(6.f);
+                Spot->SetAttenuationRadius(bHead ? 3800.f : 430.f);
+                Spot->SetInnerConeAngle(bHead ? 9.f : 24.f);
+                Spot->SetOuterConeAngle(bHead ? 22.f : 58.f);
+                // Fast moving lights leave trails in temporally filtered fog.
+                if (bCinematic) Spot->SetVolumetricScatteringIntensity(0.f);
+                CarPool[Slot] = Spot;
+            }
+            // Original model +Z is UE -X. Steering, pitch and roll already
+            // come from the game, including the driver's reversed model axis.
+            const FVector& Lens = bHead ? Car.Rig->Head : Car.Rig->Tail;
+            const FVector At = Car.Pose.TransformPosition(FVector(Lens.X,Side*Lens.Y,Lens.Z));
+            const FVector Aim = bHead ? FVector(-1.,Side*.045,-.105) : FVector(1.,Side*.24,-.26);
+            const FVector Direction = Car.Pose.TransformVectorNoScale(Aim).GetSafeNormal();
+            Spot->SetWorldLocationAndRotation(At+Direction*6.,Direction.Rotation());
+            Spot->SetCastShadows(bHead && bShadow);
+            Spot->SetLightColor(bHead ? FLinearColor(.82f,.9f,1.f) :
+                Output.Amber ? FLinearColor(1.f,.29f,.018f) : FLinearColor(1.f,.012f,.006f));
+            Spot->SetIntensity(Output.Intensity);
+            Spot->SetVisibility(true);
+            if (!Spot->IsRegistered()) Spot->RegisterComponent();
+        }
+    }
+}
+
 void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Layers)
 {
     const auto& Packet=Layers.Base;
     TMap<FString,TArray<FTransform>> Poses;
     TMap<FString,TArray<FVector2D>> Wheels;
     const auto& F = Packet.State;
-    int32 Active = 0;
+    TArray<FVehicleLights,TInlineAllocator<24>> Cars;
     const double Reach = double(CarDistance.GetValueOnGameThread())*100.;
     const FVector Eye = LivePoint(F.View.Eye);
-    auto Beam = [&](const FVector& At,const FVector& Direction,const FLinearColor& Tint,float Intensity,
-                    bool bHead,bool bDriver)
-    {
-        if (Intensity <= .001f) return;
-        if (CarPool.Num() == Active) CarPool.AddDefaulted();
-        auto* Spot = CarPool[Active].Get();
-        if (!Spot)
-        {
-            Spot = NewObject<USpotLightComponent>(Owner);
-            Owner->AddInstanceComponent(Spot);
-            Spot->SetMobility(EComponentMobility::Movable);
-            Spot->SetIntensityUnits(ELightUnits::Candelas);
-            Spot->SetSourceRadius(6.f);
-            // Fast moving lights leave trails in temporally filtered fog.
-            if (bCinematic) Spot->SetVolumetricScatteringIntensity(0.f);
-            Spot->RegisterComponent();
-            CarPool[Active] = Spot;
-        }
-        ++Active;
-        Spot->SetWorldLocationAndRotation(At+Direction*6.,Direction.Rotation());
-        Spot->SetCastShadows(bHead && (bDriver || (bCinematic && FVector::DistSquared(At,Eye)<2500.*2500.)));
-        Spot->SetLightColor(Tint);
-        Spot->SetAttenuationRadius(bHead ? 3800.f : 430.f);
-        Spot->SetInnerConeAngle(bHead ? 9.f : 24.f);
-        Spot->SetOuterConeAngle(bHead ? 22.f : 58.f);
-        Spot->SetIntensity(Intensity);
-        Spot->SetVisibility(true);
-    };
     auto Add = [&](const FString& ID, const KoopLive::Position& P, float Angle, float Scale,
-                   float Pitch = 0.f, float Roll = 0.f, uint32 Signal = 0, bool bDriver = false)
+                   float Pitch = 0.f, float Roll = 0.f, uint32 Signal = 0, uint32 ActorId = 0, bool bDriver = false)
     {
         if (!Catalog.Contains(ID)) return;
         const auto& Pose = Poses.FindOrAdd(ID).Emplace_GetRef(FRotator(Pitch,Angle,Roll),LivePoint(P),FVector(Scale));
+        // The frame validator reserves zero. It belongs to the player here.
+        if (bInside || bCutaway || (!ActorId && !bDriver)) return;
         const auto* Rig = Optics.Find(ID);
-        if (!Rig || bInside) return;
+        if (!Rig) return;
         const double Distance = FVector::Dist(Eye,Pose.GetLocation());
         if (!bDriver && (!(Distance < Reach) || !FMath::IsFinite(Reach))) return;
         const float Fade = bDriver ? 1.f : 1.f-FMath::SmoothStep(.66f,1.f,float(Distance/Reach));
-        // Original model +Z is UE -X. Pitch, roll and steering were already
-        // resolved by the game, including the driver's reversed model axis.
-        for (const int Side : {-1,1})
-        {
-            const auto S = KoopLive::RoadBeam(Night,F.Weather,bDriver ? F.Brake : 0.f,Signal,Side);
-            const FVector H = Pose.TransformPosition(FVector(Rig->Head.X,Side*Rig->Head.Y,Rig->Head.Z));
-            const FVector T = Pose.TransformPosition(FVector(Rig->Tail.X,Side*Rig->Tail.Y,Rig->Tail.Z));
-            const FVector Ahead = Pose.TransformVectorNoScale(FVector(-1.,Side*.045,-.105)).GetSafeNormal();
-            const FVector Back = Pose.TransformVectorNoScale(FVector(1.,Side*.24,-.26)).GetSafeNormal();
-            if (Side == 1 || Rig->Head.Y > .1)
-                Beam(H,Ahead,FLinearColor(.82f,.9f,1.f),540.f*Fade*Rig->Power*S.Low,true,bDriver);
-            if (Side == 1 || Rig->Tail.Y > .1)
-            {
-                const FLinearColor Tail = S.Amber > 0 ? FLinearColor(1.f,.29f,.018f) : FLinearColor(1.f,.012f,.006f);
-                Beam(T,Back,Tail,9.f*Fade*Rig->Power*FMath::Max(S.Tail,.7f*S.Amber),false,false);
-            }
-        }
+        const auto Output = KoopLocalLights::Project(Night,F.Weather,bDriver ? F.Brake : 0.f,Signal,
+                                                     Fade*Rig->Power,Rig->Head.Y,Rig->Tail.Y);
+        if (!Output.Visible()) return;
+        const int32 Index = Cars.Add(FVehicleLights{Pose,Rig,Output});
+        CarSlots.Add(ActorId,FVector::DistSquared(Pose.GetLocation(),LightFocus),Index,!bDriver && Output.Headlights());
     };
     const bool bHidden=(Layers.Secondary.Options&KoopScene::Hidden)!=0;
     const bool bSeated=(Layers.Secondary.Options&KoopScene::Seated)!=0;
@@ -1393,7 +1428,7 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
     {
         const auto R = KoopLive::DrivenMesh(F);
         const FString ID = FString(TEXT("fleet/")) + UTF8_TO_TCHAR(F.Model);
-        Add(ID,F.Player,R.Yaw,1,R.Pitch,R.Roll,0,true);
+        Add(ID,F.Player,R.Yaw,1,R.Pitch,R.Roll,0,0,true);
         if (F.HasWheels) Wheels.FindOrAdd(ID).Emplace(F.Steer,F.Spin);
     }
     else if (F.Mode == 3 && Layers.HasPose && !bFitted && !bHidden)
@@ -1421,11 +1456,10 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
         if (Crowd.Shown.Contains(I)) continue;
         const auto A = Packet.At(I);
         const FString Key = FString(A.Type == 1 ? TEXT("crowd/") : TEXT("traffic/")) + UTF8_TO_TCHAR(A.Model);
-        Add(Key,A.At,A.Yaw,A.Scale,A.Pitch,A.Roll,A.Signal);
+        Add(Key,A.At,A.Yaw,A.Scale,A.Pitch,A.Roll,A.Signal,A.Type == 2 ? A.Id : 0);
         if (A.Type == 2) Wheels.FindOrAdd(Key).Emplace(A.Steer,A.Spin);
     }
-    for (; Active < CarPool.Num(); ++Active)
-        if (CarPool[Active].IsValid()) CarPool[Active]->SetVisibility(false);
+    Headlights(Owner,MakeArrayView(Cars));
     TMap<FString,KoopTransport::Paint> ServicePaint;
     if (!bBaseOnly && !bInside && Layers.Transport.Count)
     {

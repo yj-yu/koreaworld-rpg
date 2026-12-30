@@ -98,6 +98,10 @@ python3 BuildTools/prepare.py evaluate --profile cinematic
 
 **야간 조명** 실사 모드에서 같은 가로등과 정류장 등은 지도 타일이 바뀌어도 같은 조명 컴포넌트를 쓴다. 카메라를 돌리는 동안에는 플레이어 기준 45 m 안의 등부터 그림자를 켜고, 이미 선택한 등은 51 m에서 해제한다. 혼잡한 곳에서는 더 가까운 등이 우선한다. 언리얼 콘솔에서 `r.KOOP.StreetShadowLimit 12`로 개수 상한을 조절한다(0~64). 0이면 가로등의 빛은 남고 그림자만 꺼진다. 빛 자체의 범위는 `r.KOOP.StreetLightDistance 120`으로 별도 조절한다(단위 m).
 
+차량 등은 공용 게임의 차량 ID, 모델에 맞춘 렌즈, 날씨와 제동 신호를 따른다. 실사 모드는 운전 중인 차와 가까운 일반 차량 3대까지 전조등 그림자를 켠다. 일반 차량의 진입 거리는 25 m, 해제 거리는 29 m다. `r.KOOP.TrafficShadowLimit 3`(0~16대)과 `r.KOOP.DriverShadows 1`(0 또는 1)로 따로 조절한다. 기본 그래픽은 운전자 전조등에만 그림자를 허용한다. 저사양 기기에서는 두 값과 `r.KOOP.StreetShadowLimit`을 모두 0으로 두면 가로등과 차량 조명을 유지하면서 해당 그림자를 끌 수 있다.
+
+비가 오는 부산 야간 예시에서 차에 올라 카메라를 한 바퀴 돌린다. 같은 교차로에서 저속으로 앞뒤로 움직이며 방향지시등, 브레이크등, 두 전조등이 함께 움직이는지 확인한다. `stat unit`과 `stat gpu`를 켜고 해상도와 경로를 유지한 채 그림자 상한만 바꿔 비교한다.
+
 실사 모드의 `KOOP_TILE` 로그에서 파일을 읽고 해석한 시간은 `readMs`, 표시 준비에 걸린 전체 시간은 `stageMs`, 한 틱에서 가장 오래 걸린 준비 시간은 `peakMs`다. `ticks`와 `groups`는 준비에 쓴 틱 수와 모델 그룹 수다. 프레임당 약 2 ms를 목표로 나눠 처리한다. 큰 부품 하나를 처리하거나 컴포넌트를 등록하는 동안에는 목표를 넘을 수 있다. 이 값과 실제 GPU 프레임 시간을 구분한다.
 
 ### 한 번에 기기 확인하기
@@ -200,6 +204,10 @@ Inspect moon and nearby streetlight shadows, volumetric fog and the movement of 
 **Keep authored PC buildings on the original site.** Follow the [landmark workflow](../../docs/PC-LAYERS.md#pc-landmarks). Live loading selects one complete tier in order `ultra → detail → base`. Try `npm run pc:dev -- --direct --place songdo-campustown-rise-a --graphics cinematic` using the browser ID, then add `--base` for comparison. Compatible window grids can add one frame mesh over the original parts and materials if no authored detail exists.
 
 **Night lighting.** In a live cinematic session each street and shelter light keeps its component across tile shifts. Shadows enter within 45 m of the player and retire at 51 m. Nearby lights take priority in crowded areas. Orbiting the camera leaves the ranking alone. Adjust the count with `r.KOOP.StreetShadowLimit 12` in the UE console (0 to 64). Zero keeps the illumination. The light radius is independent, set by `r.KOOP.StreetLightDistance 120` in metres.
+
+Vehicle lighting follows the game's actor IDs, fitted lenses, weather and brake signals. Cinematic shadows cover the driver and up to three nearby vehicles. Traffic enters at 25 m and exits at 29 m. Set `r.KOOP.TrafficShadowLimit 3` (0 to 16 cars) independently of `r.KOOP.DriverShadows 1` (0 or 1). Standard graphics allow only the driver's headlights to cast these shadows. For lower-end hardware, set both values and `r.KOOP.StreetShadowLimit` to 0 to keep all the beams without their local shadows.
+
+In the rainy Busan example, take a car and orbit the camera. Drive slowly back and forth across the same junction. Check both headlights, indicators and brake lights against their vehicle. Use `stat unit` and `stat gpu` with the same resolution and route while changing only the shadow limits.
 
 For cinematic street uploads, `KOOP_TILE` reports file reading and parsing in `readMs`, elapsed preparation in `stageMs`, the largest game-thread slice in `peakMs`, and counts in `ticks` and `groups`. The 2 ms scheduling target is soft. A large section or final registration can exceed it. Measure actual GPU frame times separately.
 

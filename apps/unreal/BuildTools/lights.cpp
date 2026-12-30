@@ -1,6 +1,7 @@
 // Replay the live renderer's slot assignments without an engine SDK.
 #include "../Source/KOOPWorld/Public/KoopLocalLights.h"
 #include "../Source/KOOPWorld/Public/KoopStreet.h"
+#include "../Source/KOOPWorld/Public/KoopVehicleLights.h"
 #include <cassert>
 #include <iostream>
 #include <limits>
@@ -76,11 +77,73 @@ void StreetBudget()
     assert(!Exit[0].Shadow && Exit[1].Shadow && !Exit[2].Shadow && Exit[3].Shadow);
     assert(Retired==92 && Exit[3].Slot==95);
 }
+
+void VehicleLenses()
+{
+    assert(!Project(0,0,0,0,1,75,70).Visible());
+    const auto Bike = Project(1,0,0,0,1,0,0);
+    assert(!Bike.Lights[0].On() && !Bike.Lights[1].On());
+    assert(Bike.Lights[2].On() && Bike.Lights[3].On());
+    const auto Stop = Project(0,0,1,0,1,75,70);
+    assert(!Stop.Headlights() && Stop.Lights[1].On() && Stop.Lights[3].On());
+    for (unsigned Bits=0; Bits<32; ++Bits)
+    for (unsigned Weather=0; Weather<=4; ++Weather)
+    for (float Night : {0.f,.2f,1.f})
+    {
+        const auto Car = Project(Night,Weather,0,Bits,.5f,75,70);
+        for (int I=0; I<Vehicle::Count; ++I)
+        {
+            const auto S = KoopLive::RoadBeam(Night,Weather,0,Bits,Vehicle::Side(I));
+            const auto& Beam = Car.Lights[I];
+            const bool Head = Vehicle::Head(I);
+            const float Power = Head ? 270.f*S.Low : 4.5f*(std::max)(S.Tail,.7f*S.Amber);
+            assert(Beam.Intensity==Power && Beam.Amber==(!Head && S.Amber>0));
+        }
+    }
+}
+
+void TrafficBudget()
+{
+    Pool<unsigned> Cars;
+    auto Stay = [](int){ assert(false); };
+    for (int Frame=0; Frame<120; ++Frame)
+    {
+        // The driver and a brake-only car consume no traffic shadows.
+        Cars.Add(0,0,0,false);
+        Cars.Add(1,1,1,false);
+        for (unsigned I=0; I<4; ++I)
+        {
+            const unsigned Id = Frame%2 ? 5-I : 2+I;
+            const double D = Id==5 && Frame%2 ? 1950. : 2000.;
+            Cars.Add(Id,D*D,int(I+2));
+        }
+        const auto& Rows = Cars.Finish(3,Traffic,Stay);
+        for (const auto& Row : Rows)
+        {
+            assert(Row.Slot==int(Row.Id));
+            assert(Row.Shadow==(Row.Id>=2 && Row.Id<=4));
+        }
+    }
+    Cars.Add(2,2800.*2800.,0);
+    Cars.Add(3,2900.*2900.,1);
+    Cars.Add(4,2600.*2600.,2);
+    Cars.Add(5,1500.*1500.,3);
+    int Hidden = 0;
+    const auto& Near = Cars.Finish(2,Traffic,[&](int){ ++Hidden; });
+    assert(Hidden==2 && Near.size()==4);
+    assert(!Near[0].Shadow && !Near[1].Shadow && Near[2].Shadow && Near[3].Shadow);
+    Cars.Add(50,2600.*2600.,0);
+    const auto& New = Cars.Finish(3,Traffic,[&](int){ ++Hidden; });
+    assert(!New[0].Shadow && New[0].Slot==0 && Hidden==6);
+    assert(Cars.Finish(3,Traffic,[&](int){ ++Hidden; }).empty() && Hidden==7);
+}
 }
 
 int main()
 {
     StreetFixtures();
     StreetBudget();
-    std::cout<<"Verified fixture anchors, tile shifts, stable shadows and slot reuse.\n";
+    VehicleLenses();
+    TrafficBudget();
+    std::cout<<"Verified fixture anchors, rebasing, vehicle beams, shadow limits and slot reuse.\n";
 }
