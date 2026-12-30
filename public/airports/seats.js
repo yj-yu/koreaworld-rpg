@@ -1,7 +1,7 @@
 // Seat IDs follow the actual cabin, including the different letters in each class.
 import {seats,seatNear} from './cabin.js';
 import {seatDirection,seatHint} from './seat-guidance.js';
-import {replacementSeat,settleTicket} from './seat-allocation.js';
+import {replacementSeat,rowStart,seatByLabel,settleTicket} from './seat-allocation.js';
 const id=seat=>seats.indexOf(seat)+1;
 const tr=text=>globalThis.__i18n?.tr?.(text)??text;
 const earlier=(time,key,other,who)=>time<other || time===other && String(key)<String(who);
@@ -118,9 +118,8 @@ export function targetSeat(x,z,yaw,plan){
   // Keep a deliberate look towards a full side. Walking straight, offer
   // the opposite seats if this whole side is occupied. All seats in a row
   // share z and are contiguous, so compare only their lateral distances.
-  let start=seats.indexOf(near), best, distance=Infinity;
-  while(start && seats[start-1].row===near.row)start--;
-  for(let i=start;i<seats.length&&seats[i].row===near.row;i++){
+  let best, distance=Infinity;
+  for(let i=rowStart(near.row);i<seats.length&&seats[i].row===near.row;i++){
     const seat=seats[i], across=seat.side!==near.side;
     if(seat===near || (across && lookingAcross) || plan.busy(seat))continue;
     const delta=Math.abs(seat.x-px);
@@ -138,7 +137,7 @@ export function cabinPrompt(act,plan,printed){
   box.style.cssText='position:fixed;left:50%;transform:translateX(-50%);z-index:30;white-space:nowrap;width:max-content;max-width:calc(100vw - 16px)';
   box.hidden=true;
   document.body.append(box);
-  const preferred=printed&&seats.find(seat=>seat.label===printed);
+  const preferred=printed&&seatByLabel(printed);
   const hint=preferred&&document.createElement('div');
   if(hint){
     plan.preferred=preferred;
@@ -150,7 +149,8 @@ export function cabinPrompt(act,plan,printed){
   const actions=document.createElement('div');
   actions.style.cssText='display:flex;justify-content:center;max-width:calc(100vw - 16px);margin:auto';
   box.append(actions);
-  let row,choices=[],lastNear,lastText,lastKey,lastUp,lastBusy,lastDirection,lastLang,lastLocked;
+  const choices=[];
+  let row,lastNear,lastText,lastKey,lastUp,lastBusy,lastDirection,lastLang,lastLocked;
   let pending=false;
   function button(label,seat,disabled=false){
     const b=document.createElement('button');
@@ -186,7 +186,15 @@ export function cabinPrompt(act,plan,printed){
       const key=touch||locked?'':'E  ';
       if(row?.row!==near?.row || row?.side!==near?.side){
         row=near;
-        choices=near?seats.filter(s=>s.row===near.row&&s.side===near.side).sort((a,b)=>b.x-a.x):[];
+        choices.length=0;
+        if(near){
+          // Both sides are built window first. Show letters in reading
+          // order on the right too, without sorting or a new array.
+          for(let i=rowStart(near.row);i<seats.length&&seats[i].row===near.row;i++){
+            if(seats[i].side===near.side)choices.push(seats[i]);
+          }
+          if(near.side<0)choices.reverse();
+        }
       }
       // No strings, DOM edits or seat filtering for ordinary walking
       // within a half-row. A distant seat can change independently.
