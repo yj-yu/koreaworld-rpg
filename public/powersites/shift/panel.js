@@ -4,6 +4,7 @@ const jobs = { inspect: '상태 점검', service: '정비 맡기기', check: '�
 const modes = { follow: '수요 맞춤', reserve: '한 기 예비', economy: '추가 기동 최소화' };
 
 export function showShift(site, doc, q, book, trigger, release) {
+  for (const [id, entry] of book) if (entry.day !== q.day) book.delete(id);
   const kept = book.get(site.id);
   const weather = kept?.day === q.day ? kept.weather : q;
   const plan = exercise(site, doc, weather);
@@ -22,9 +23,12 @@ export function showShift(site, doc, q, book, trigger, release) {
     b.onclick = fn;
     return b;
   };
+  let state;
   const close = () => {
+    if (state?.log.length) book.set(site.id, { ...record(state), weather });
     if (dialog.open) dialog.close();
     dialog.remove();
+    dialog.replaceChildren();
     release();
     if (trigger.isConnected) trigger.focus();
   };
@@ -48,26 +52,29 @@ export function showShift(site, doc, q, book, trigger, release) {
     add('p', '현재 교대 가능한 설비가 없습니다.', body);
     return close;
   }
-  let state = restore(plan, kept) || begin(plan);
+  const title = add('h3', '', body);
+  title.tabIndex = -1;
+  add('div', '예상 수요', body);
+  const times = add('div', '', body);
+  times.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:4px';
+  const slots = plan.forecast.map((mw, i) => {
+    const slot = add('div', HOURS[i] + ':00', times);
+    slot.style.cssText = 'padding:4px;background:#193e4b;border-radius:5px';
+    add('div', mw + ' MW', slot);
+    return slot;
+  });
+  const controls = add('div', '', body);
+  state = restore(plan, kept) || begin(plan);
   let mode = 'follow', action = 'wait';
   function draw() {
-    body.replaceChildren();
+    controls.replaceChildren();
     const period = state.log.length;
     dialog.scrollTop = 0;
     const finished = period === HOURS.length;
-    const title = add('h3', finished ? '교대 결산' : HOURS[period] + ':00', body);
-    title.tabIndex = -1;
+    title.textContent = finished ? '교대 결산' : HOURS[period] + ':00';
     title.focus({ preventScroll: true });
-    add('div', '예상 수요', body);
-    const times = add('div', '', body);
-    times.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:4px';
-    plan.forecast.forEach((mw, i) => {
-      const slot = add('div', HOURS[i] + ':00', times);
-      slot.style.cssText = 'padding:4px;background:#193e4b;border-radius:5px';
-      if (i === period) slot.style.outline = '2px solid #80f1cc';
-      add('div', mw + ' MW', slot);
-    });
-    const metric = (name, value, parent = body) => {
+    for (let i = 0; i < slots.length; i++) slots[i].style.outline = i === period ? '2px solid #80f1cc' : '';
+    const metric = (name, value, parent = controls) => {
       const line = add('div', '', parent);
       add('span', name, line);
       add('b', ' ' + value, line);
@@ -82,20 +89,20 @@ export function showShift(site, doc, q, book, trigger, release) {
       const { best, saved } = review(state);
       metric('수요 맞춤 권장 정비 시각', best.hour + ':00');
       metric('줄일 수 있는 공급 부족량', saved + ' MWh');
-      if (state.stage !== 'done') add('p', '정비를 마치고 복귀를 확인하세요.', body);
-      else if (saved) add('p', '수요가 낮은 시간에 정비를 시도하세요.', body);
-      else if (state.shortfall) add('p', '정비를 마쳤습니다. 다음 교대에 부족량을 전달하세요.', body);
-      else add('p', '정비와 공급 목표를 모두 달성했습니다.', body);
+      if (state.stage !== 'done') add('p', '정비를 마치고 복귀를 확인하세요.', controls);
+      else if (saved) add('p', '수요가 낮은 시간에 정비를 시도하세요.', controls);
+      else if (state.shortfall) add('p', '정비를 마쳤습니다. 다음 교대에 부족량을 전달하세요.', controls);
+      else add('p', '정비와 공급 목표를 모두 달성했습니다.', controls);
       button('같은 조건으로 다시 연습', () => {
         book.delete(site.id);
         state = begin(plan);
         mode = 'follow';
         draw();
-      }, body);
+      }, controls);
     } else {
       action = state.stage === 'done' ? 'wait' : state.stage;
-      if (state.stage !== 'done') add('small', '점검 후 한 구간 동안 정비하고 다음 구간에 복귀를 확인하세요.', body);
-      const status = add('div', '', body);
+      if (state.stage !== 'done') add('small', '점검 후 한 구간 동안 정비하고 다음 구간에 복귀를 확인하세요.', controls);
+      const status = add('div', '', controls);
       status.setAttribute('aria-live', 'polite');
       const choices = [];
       const update = () => {
@@ -113,9 +120,9 @@ export function showShift(site, doc, q, book, trigger, release) {
         if (r.surplus) metric('초과 발전', r.surplus + ' MW', status);
       };
       if (state.stage !== 'done') {
-        for (const key of [state.stage, 'wait']) choices.push([button(jobs[key], () => { action = key; update(); }, body), key]);
+        for (const key of [state.stage, 'wait']) choices.push([button(jobs[key], () => { action = key; update(); }, controls), key]);
       }
-      const row = add('div', '', body);
+      const row = add('div', '', controls);
       if (plan.heat) add('small', '난방 수요를 먼저 반영합니다.', row);
       for (const [key, label] of Object.entries(modes)) {
         if (key === 'reserve' && (plan.heat || plan.units.length === 1)) continue;
@@ -126,19 +133,22 @@ export function showShift(site, doc, q, book, trigger, release) {
         const next = advance(state, { period, action, mode });
         if (!next) return;
         state = next;
-        book.set(site.id, { ...record(state), weather });
         draw();
-      }, body);
+      }, controls);
     }
     if (state.log.length) {
-      const history = add('details', '', body);
+      const history = add('details', '', controls);
       add('summary', '운전 일지', history);
-      for (const entry of state.log) {
-        const line = add('div', entry.hour + ':00 ', history);
-        add('span', jobs[entry.action], line);
-        add('div', modes[entry.mode], line);
-        add('div', entry.output + ' / ' + entry.target + ' MW', line);
-      }
+      history.ontoggle = () => {
+        if (!history.open || !history.isConnected) return;
+        history.ontoggle = null;
+        for (const entry of state.log) {
+          const line = add('div', entry.hour + ':00 ', history);
+          add('span', jobs[entry.action], line);
+          add('div', modes[entry.mode], line);
+          add('div', entry.output + ' / ' + entry.target + ' MW', line);
+        }
+      };
     }
   }
   try {
