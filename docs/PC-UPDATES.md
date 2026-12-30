@@ -22,6 +22,12 @@
 - 사용자 데이터의 `updates` 폴더에서 대상 해시별로 `.part`를 이어 쓴다. 전체 검증이 끝난 파일만 설치 파일 이름으로 바꾼다. 다음 업데이트에 현재 설치 파일을 쓸 수 있도록 유지한다. 다른 프로그램 파일, 다운로드 폴더 원본, 지역 파일, 세이브, 녹화와 AI는 정리 대상에서 제외한다.
 - 회귀 검사는 저장소 루트에서 `node tests/desktop-updates.mjs`와 `node tests/desktop-ai.mjs`로 실행한다. 배포 전에는 이전 버전에서 실제 조립한 파일이 새 빌드와 일치하는지 확인하고, 서명된 대상 OS에서 설치 후 버전과 저장 기록을 확인한다.
 
+### Windows 설치 검증
+
+공개하기 전에 GitHub Actions의 **Store apps**를 수동 실행할 수 있다. 이전 빌드와 새 빌드의 실행 번호를 각각 `upgrade_from`, `upgrade_to`에 적고 두 EXE 파일의 SHA-256을 `before_sha256`, `after_sha256`에 입력한다. 유지 관리자가 검토한 이 저장소의 빌드만 사용한다. ZIP 전체의 해시와 안에 있는 설치 파일의 해시는 다르다.
+
+이 경로는 지정한 두 결과물을 Windows 임시 실행기에서 확인한다. 이전 앱을 설치하고 게임 파일, 설정, 모델과 브라우저 저장소에 시험 파일을 둔다. 새 설치 파일을 조립하다 멈추고 이어받은 뒤 원본과 일치해야 덮어쓴다. 설치 경로, 실행 파일 버전과 시험 파일 보존 여부를 확인한다. 일반 빌드나 정식 배포는 실행하지 않는다.
+
 ## English
 
 ### Players
@@ -41,6 +47,12 @@
 - Content defines 16 to 128 KiB blocks with a possibly shorter final block. Match by SHA-256 and size, copy local blocks and use HTTP Range for continuous gaps. One target index works across multiple versions. More than 40 gaps or an unusable index leads to a full download offer. If a server ignores Range, obtain fresh consent for the full cost.
 - Resume a digest-specific `.part` under `updates` in user data. Rename only after verifying the complete file. Keep the current installer for future updates. Cleanup excludes unrelated files, originals in Downloads, regions, saves, recordings and AI.
 - Run `node tests/desktop-updates.mjs` and `node tests/desktop-ai.mjs` at the repository root. Before release compare the reconstructed file with the new build, then verify the upgraded version and saves on signed target builds.
+
+### Windows installation check
+
+Before publishing, run **Store apps** manually in GitHub Actions. Set `upgrade_from` and `upgrade_to` to the previous and next workflow run IDs. Supply the SHA-256 of each Windows EXE in `before_sha256` and `after_sha256`. Use only reviewed builds from this repository. The archive has its own, separate hash.
+
+This path checks both artifacts on a disposable Windows runner. It installs the previous app, writes test markers for game files, settings, models and browser storage, interrupts assembly and resumes. It checks the complete new file before running setup and verifies the install path, executable version and markers afterwards. It skips normal builds and publishing.
 
 ## References
 
