@@ -159,34 +159,68 @@ export function pavementLevel(x,z) {
   if(a && distance(a.area,x,z)<=8) return a.y;
 }
 
+// One scratch row for the standard 10 m grid and two halo cells per side.
+// Grading is synchronous and the row never escapes to the codec.
+const gradeRow=new Float64Array(105);
+
 // Local and packed DEM tiles must be graded before either the worker or
 // renderer caches the bytes. The halo uses global coordinates at each seam.
 export function grade(buf,tx,tz,decode,encode) {
-  const a = nearby(tx*1000+500,tz*1000+500,660);
+  // Allow a 100 m halo and the diagonal reach of a rotated 95 m margin.
+  const a = nearby(tx*1000+500,tz*1000+500,600+95*Math.SQRT2);
   if(!a) return buf;
   const t = decode(buf);
-  // At fixed Z the two local projections in gap() change by at most
-  // one metre per metre along X. Include the whole halo and round up by
-  // half a cell so a shoulder on either tile edge is never discarded.
-  const mid=t.x0+(t.n-1)*t.cell/2, limit=95+t.n*t.cell/2;
-  const spans=new Array(a.area.length);
+  // Each strip affects a rectangle extended by 95 m along both of
+  // its local axes. Intersect a horizontal row with those two bands.
+  // Keep the original gap() for the exact height and cover thresholds.
+  const reach=95+1e-6, half=(t.n-1)*t.cell/2, mid=t.x0+half;
+  // Reject whole tiles outside every strip in either local direction.
+  let candidate=false;
+  for(const s of a.area){
+    if(gap(s,mid,t.z0+half)<reach+half*(Math.abs(s.u)+Math.abs(s.v))){
+      candidate=true;
+      break;
+    }
+  }
+  if(!candidate)return buf;
+  const nearest=t.n<=gradeRow.length?gradeRow:new Float64Array(t.n);
+  let touched=false;
   for(let row=0;row<t.n;row++) {
     const z=t.z0+row*t.cell;
-    let count=0;
-    for(const s of a.area)if(gap(s,mid,z)<limit)spans[count++]=s;
-    if(!count)continue;
-    for(let col=0,i=row*t.n;col<t.n;col++,i++) {
-      const x=t.x0+col*t.cell;
-      let d=Infinity;
-      // Inside the paved strip, closer segments cannot change height or cover.
-      for(let j=0;j<count && d>=8;j++)d=Math.min(d,gap(spans[j],x,z));
-      if(d>=95) {
-        // The nearest span cannot approach faster than one cell per step.
-        // Leave the boundary sample for the next iteration.
-        const skip=Math.floor((d-95-1e-6)/t.cell);
-        if(skip>0){col+=skip;i+=skip;}
-        continue;
+    let first=t.n,last=-1;
+    nearest.fill(Infinity);
+    for(const s of a.area){
+      const dx=mid-s.x,dz=z-s.z;
+      const along=dx*s.u+dz*s.v,across=dz*s.u-dx*s.v;
+      const width=s.width/2+reach;
+      if(Math.abs(across)>width+half*Math.abs(s.v) ||
+         Math.max(-along,along-s.length)>reach+half*Math.abs(s.u))continue;
+      let lo=-half,hi=half;
+      if(Math.abs(s.u)>1e-9){
+        const a=(-reach-along)/s.u,b=(s.length+reach-along)/s.u;
+        lo=Math.max(lo,Math.min(a,b));
+        hi=Math.min(hi,Math.max(a,b));
       }
+      if(Math.abs(s.v)>1e-9){
+        const a=(across-width)/s.v,b=(across+width)/s.v;
+        lo=Math.max(lo,Math.min(a,b));
+        hi=Math.min(hi,Math.max(a,b));
+      }
+      const begin=Math.ceil((lo+half)/t.cell),end=Math.floor((hi+half)/t.cell);
+      if(begin>end)continue;
+      first=Math.min(first,begin);
+      last=Math.max(last,end);
+      for(let col=begin;col<=end;col++){
+        if(nearest[col]<8)continue;
+        const d=gap(s,t.x0+col*t.cell,z);
+        if(d<nearest[col])nearest[col]=d;
+      }
+    }
+    for(let col=first;col<=last;col++) {
+      const d=nearest[col];
+      if(d>=95)continue;
+      touched=true;
+      const i=row*t.n+col;
       const f=clamp((d-22)/73,0,1);
       t.heights[i]=a.y+(t.heights[i]-a.y)*f*f*(3-2*f);
       // Grassed shoulders. Urban paving would seed parking stalls, trees
@@ -194,7 +228,7 @@ export function grade(buf,tx,tz,decode,encode) {
       if(d<22)t.cover[i]=d<8?14:2;
     }
   }
-  return encode(t);
+  return touched?encode(t):buf;
 }
 
 // Only aircraft called from the pavement use this heading. Preserve ordinary
