@@ -3,10 +3,10 @@
  "license": "ODbL-1.0",
  "osmBase": "2026-12-20T22:30:17Z",
  "osmWays": 64463,
- "samples": 502727,
+ "samples": 502170,
  "tiles": 412,
- "bytes": 1661914,
- "largest": 30009,
+ "bytes": 1660243,
+ "largest": 30006,
  "provinces": {
   "서울": {
    "mainKm": 0,
