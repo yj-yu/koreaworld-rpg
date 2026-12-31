@@ -25,11 +25,15 @@ export function create(K) {
   function open(p) {
     const mat = paint(K, p.key, U), base = level(p), made = p.art.build(K), mesh = made.B.mesh(made.name, mat), men = merchants(K, { most: 12, seen: 34, calls: p.art.TALK, prefix: 'dongdaemun-' + p.key });
     mesh.visible = false; mat.userData.ready.then(() => { mesh.visible = true; }, e => { console.warn('dongdaemun picture', p.key, e); if (live.get(p.key) === zone) { close(p.key); tick = 12; } }); /* no goods to see, so nothing to walk into either: tried again later */ K.show(mesh); men.set(made.folk); made.folk.forEach((f, i) => { const q = men.list[i]; if (f.guest || f.trade !== 'cloth' && i % 3) { q.duty = q.col = undefined; q.free = !f.guest; } }); // out in the street most wear a coat, only some an apron
-    const free = solids(made.solids.map(s => block(s.pts, s.top))), play = p.art.play?.(K, { ...made, men, open: () => zone.on }) || null, zone = { p, mesh, men, free, off: holdFloor(K.scene, holding(p)), play, on: null, level: base, made: { triangles: made.B.triangles, spots: made.spots } };
+    const free = solids(made.solids.map(s => block(s.pts, s.top))), play = p.art.play?.(K, { ...made, men, open: () => !dead && live.get(p.key) === zone && zone.on && isOpen(p.key, K.hour(), day()) }) || null, zone = { p, mesh, men, free, off: holdFloor(K.scene, holding(p)), play, on: null, level: base, made: { triangles: made.B.triangles, spots: made.spots } };
     return zone;
   }
   function close(key) { const z = live.get(key); if (!z) return; live.delete(key); z.play?.dispose?.(); z.free(); z.off(); z.men.clear(); K.drop(z.mesh); z.mesh.material.dispose(); letGo(key); }
   return {
+    get on() {
+      const { x, z } = K.G().st.pos;
+      return PARTS.some(p => live.has(p.key) && away(p.line, x, z) < WAKE);
+    },
     near(x, z, out) { if (K.onFoot()) for (const q of live.values()) q.play?.near?.(x, z, out, q.on); },
     step(dt) {
       if (dead) return;

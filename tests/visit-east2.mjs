@@ -428,5 +428,50 @@ async function tripTo(id, ...at) {
   w.P.dispose(); }
 // ---- the swing
 { const w = await open('danoje', 2026, 6, 19, 13), s = w.P.spot.swing, [x, z] = [w.P.R.mesh.position.x + s.x, w.P.R.mesh.position.z + s.z]; for (const k in w.P.spot) { const q = w.P.spot[k]; assert.ok(!wet(w.P.R.mesh.position.x + q.x, w.P.R.mesh.position.z + q.z), k + ' on dry ground'); } w.go(x, z); await w.press('🎏'); assert.ok(w.P.swing); w.sit(3); w.G.keys = new Set(['KeyS']); w.sit(.2); assert.ok(!w.P.swing && w.said.some(s => s.includes('각도'))); w.P.dispose(); }
+// The festival pin is closer to the sign than to the swing.
+{
+  const { THINGS, goThing } = await import('../public/ui/things-to-do.js');
+  const { held } = await import('../public/online/gear.js');
+  const id = 'danoje', [title, , pins] = THINGS.flatMap(g => g[1]).find(t => t[2]?.some(p => p[1] === id));
+  const w = await open(id, 2027, 6, 9, 13), { G, P } = w;
+  const move = (x, z) => { G.st.tpFrom = w.pos.clone(); w.go(x, z); return true; };
+  G.ensureSearch = async () => ({ visit: r => move(r[3], r[4]) });
+  G.teleport = async (x, z, fly, opts) => { move(x, z); opts.onMove(); return true; };
+  G.visit = { get: key => key === id ? P : null };
+  const start = async () => assert.ok(await goThing(G, title, pins.find(p => p[1] === id)));
+  const pick = () => G.st.activityTrip.select(w.offers().map(o => ({ ...o, placeId: id })));
+  const at = k => [P.R.mesh.position.x + P.spot[k].x, P.R.mesh.position.z + P.spot[k].z + .9];
+  for (let i = 0; i < 2; i++) {
+    await start();
+    const jump = pick(), target = P.destination();
+    assert.equal(jump.icon, '📍'); assert.match(jump.label, /그네 타기/);
+    assert.ok(!wet(jump.x, jump.z) && !inBuilding(jump.x, jump.z, .4) && !onRoad(jump.x, jump.z, .4));
+    await jump.run(); assert.ok(!P.swing && !G.st.seat, 'arriving does not mount');
+    const ride = pick();
+    assert.equal(ride.label, '그네 타기'); assert.ok(ride.d + target.r < ride.r);
+    if (!i) {
+      assert.ok(held({ gear: 'swing', at: w.pos.clone(), arg: { lean: .1 } }));
+      ride.run(); assert.ok(!P.swing); assert.match(pick().label, /강릉단오제 안내/);
+      G.weather.mode = 'rain'; w.run(.6);
+      ride.run(); assert.ok(!P.swing); assert.match(pick().label, /강릉단오제 안내/);
+      G.weather.mode = 'clear'; w.run(.6);
+    }
+    pick().run(); assert.ok(P.swing && G.st.seat); assert.equal(P.destination(), null);
+    assert.equal(w.offers()[0]?.label, '발 구르기');
+    w.sit(2); G.keys = new Set(['KeyS']); w.sit(.15); G.keys.clear();
+    assert.ok(!P.swing && !G.st.seat);
+    const again = pick(); assert.equal(again.label, '그네 타기');
+    w.go(...at('board')); again.run(); assert.ok(!P.swing, 'the old mount prompt cannot pull a walker back');
+    assert.equal(pick().label, '강릉단오제 안내 보기');
+    w.go(...at('wash')); assert.equal(pick().label, '창포물에 머리 감기');
+  }
+  for (const [month, hour, mode] of [[6, 13, 'rain'], [6, 21, 'clear'], [12, 13, 'clear']]) {
+    await start(); G.weather.mode = mode; w.set(2027, month, 9, hour).run(2);
+    const jump = pick(); assert.equal(jump.icon, '📍'); assert.match(jump.label, /강릉단오제 안내/);
+    await jump.run(); assert.equal(pick().label, '강릉단오제 안내 보기');
+    assert.ok(!P.swing && !G.st.seat);
+  }
+  P.dispose();
+}
 for (const f of ['ride.js', ...IDS.flatMap(d => fs.readdirSync('public/visit/east/' + d).map(f => d + '/' + f))]) assert.ok(!/[\u2013\u2014\u00b7]/.test(fs.readFileSync('public/visit/east/' + f, 'utf8')), f);
 console.log(`visit-east2 ok: ${IDS.length} sights, ${RUN.length} days played`);

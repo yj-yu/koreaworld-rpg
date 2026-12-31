@@ -45,10 +45,10 @@ import { jongju } from '../../public/app-ext/north-world.js';
 import { restaurantRow } from '../../public/app-ext/north-world.js';
 import { phungdok } from '../../public/app-ext/north-world.js';
 import { rimhanLane } from '../../public/app-ext/north-world.js';
-import { taebong, hotelSteps } from '../../public/app-ext/north-world.js';
+import { kioskSites, taebong, hotelSteps } from '../../public/app-ext/north-world.js';
 import { kilju } from '../../public/app-ext/north-world.js';
 import { tanchonStation } from '../../public/app-ext/north-world.js';
-import { verifyShelters } from './verify-stops.mjs';
+import { verifyShelters, verifyStopPads } from './verify-stops.mjs';
 import { paintedCrossings } from '../../public/npc/crosswalk.js';
 import { tactileEnd } from '../../public/props-ext/road-covers.js';
 import { streetSampler } from './street-sampler.mjs';
@@ -1552,6 +1552,7 @@ seasonalSites.push({...chongjinLake,key:'chongjinLake'},{...chongbongWalk,key:'c
   {...hotelSteps,key:'hotelSteps'});
 seasonalSites.push({...musanCentre,key:'musanCentre'});
 seasonalSites.push({...sindo,key:'sindo'});
+for(const p of kioskSites)if(!p.dry)seasonalSites.push({...p,key:'drinks-'+p.x});
 function checkSeasons(p,x,z,obj) {
   const leaves=crowns.get(p.key)?.[1];
   const turf=grassRanges.get(p.key)?.[1];
@@ -5682,6 +5683,7 @@ assert(!requests.includes('north/cars.bin'));
 assert(!requests.includes('north/tram-cars.bin'));
 const stops=JSON.parse(inflate('stops'));
 verifyShelters(stops,atlas);
+await verifyStopPads(stops,points=>streetSampler(w,manifest,points));
 const [sx,sz]=stops[0].map(v=>v/100);
 await local.prime(sx,sz,collider);
 assert.ok(scene.getObjectByName('KP street shelter')?.count);

@@ -122,6 +122,7 @@ export function createRental({ K, b, env, place, piece, water, now, board, hide,
 
   const tell = what => TOLD[what] && K.say(TOLD[what]);
   function reward(metres) {
+    K.fun?.();
     const date = day(), first = !hasDay(K.kept, 'day', date);
     if (first) {
       rememberDay(K.kept, 'day', date);

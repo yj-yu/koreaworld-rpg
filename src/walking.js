@@ -125,7 +125,7 @@ export function createWalking(
       coll.push(P, radius, P.y + .5);
     }
     const terrain = heightAt(P.x, P.z), road = coll.roadAt(P.x, P.z, P.y + .85, P.y);
-    const deck = Mx(road, surfaceAt(P.x, P.z, P.y, 1.2)), roof = P.y > terrain + 1 ? coll.roofAt(P.x, P.z, P.y) : -Infinity;
+    const deck = Mx(road, surfaceAt(P.x, P.z, P.y, 1.2)), roof = P.y > terrain + .5 ? coll.roofAt(P.x, P.z, P.y) : -Infinity;
     const rawG = floor ?? Mx(roof, deck), g = Number.isFinite(rawG) ? rawG : P.y, wasAir = !st.onGround;
     coyoteT = st.onGround ? .12 : Mx(0, coyoteT - dt);
     if (floor==null && keys.has('Space') && (st.onGround || coyoteT > 0)) {

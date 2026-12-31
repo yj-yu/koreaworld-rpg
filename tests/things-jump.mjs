@@ -85,6 +85,32 @@ for (const what of ['집라인', '서핑', '스카이다이빙', '패러글라�
   }
 }
 
+// Markets share blocks and generic map pins with unrelated actions.
+// Travelling from the phone must prefer the selected counter on arrival.
+{
+  const { goThing } = await import('../public/ui/things-to-do.js');
+  const { xz } = await import('../public/visit/places.js');
+  const counters = {
+    'market-gyeongdong': 2, 'market-majang': 1, 'market-mangwon': 1,
+    'market-jungang': 1, 'market-jungbu': 2, 'market-yeongdeungpo': 1,
+    'market-yeongcheon': 1, 'market-garak': 2, 'market-noryangjin': 1,
+    'market-dongdaemun': 2, 'market-dongmyo': 2, 'namdaemun-market': 1, haebangchon: 1,
+  };
+  for (const [id, count] of Object.entries(counters)) {
+    const pins = activities.flatMap(([name, , entries]) =>
+      (entries || []).filter(t => t[3] === id).map(t => [name, t]));
+    assert.equal(pins.length, count, id);
+    for (const [what, pin] of pins) {
+      const pos = {}, st = { mode: 'walk', pos };
+      const game = { st, ensureSearch: async () => ({ visit(row) { [pos.x, pos.z] = row.slice(3, 5); } }) };
+      assert.ok(await goThing(game, what, pin), what);
+      assert.deepEqual([pos.x, pos.z], xz(pin[1], pin[2]));
+      const offer = { placeId: id, d: .5, r: 2, label: what };
+      assert.equal(st.activityTrip.select([{ ...offer, placeId: 'next-door', d: 0 }, offer]), offer);
+    }
+  }
+}
+
 // A guide is local to one walk. Its own second move must survive the city
 // scan while landmarks stream, but not a new trip or a change of body.
 {

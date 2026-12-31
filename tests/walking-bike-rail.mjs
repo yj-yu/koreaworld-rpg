@@ -26,6 +26,16 @@ for (const dt of [.05,.1]) for (const dir of [-1,1]) {
   assert(dir*forward()<=-.39,'bicycle went through the rail');
   assert(Math.abs(side())>.9,'rider did not slide along the rail');
 }
+// A low cap remains under the feet after a landing, including rails
+// shorter than one metre. Walking on the paving must still hit the side.
+keys.clear(); st.bike = false; wall.walkableRoof = true;
+for (const top of [.8, 1.1]) {
+  wall.top = top;
+  at(0,0); P.y = top + .4; st.onGround = false; st.vy = -4;
+  for (let i = 0; i < 12; i++) updateWalk(.05);
+  assert(st.onGround && P.y === top && Math.abs(forward()) < .01);
+}
+keys.add('KeyW'); keys.add('ShiftLeft');
 coll.removeExtra([wall]);
 const push = coll.push.bind(coll);
 let checks = 0;

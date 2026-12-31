@@ -62,6 +62,7 @@ export function worldFrame(g = globalThis.__game) {
   const people=isolated?[]:[g.npc?.active,g.npc?.crowd];
   const guests=secondary && globalThis.__koopScenes.guests;
   if (guests) people.push(guests);
+  const atDoors=guests?.length && globalThis.__koopDetail?.budget?.level>=2 ? new Map() : null;
   for (const group of people) for (const a of group?.[Symbol.iterator] ? group : []) {
     if (!a || a.ab || (person?.uuid && a.npc?.uuid===person.uuid)) continue;
     // Keep the ordinary 48-row model key as the fallback. The optional
@@ -94,9 +95,11 @@ export function worldFrame(g = globalThis.__game) {
       faces.push([k-1,reaction?.[0]??head,reaction?.[1]??pose,reaction?.[2]??mouth,
         seconds,bounded(a.wf??1,.5,1.5),
         dressed?skin:0,dressed?hair:0,dressed?a.c:0,dressed?legs:0,weather??0]);
+      if (passenger && !reaction) atDoors?.set(a,faces.at(-1));
       social?.observe(a,faces.at(-1));
     }
   }
+  if (atDoors) globalThis.__koopScenes.passDoors?.(atDoors);
   const gestures=social?.finish(seen,point);
   const sun = g.env?.sun, moon = sun?.moon, weather = g.weather;
   // A night preset keeps the astronomical sun under the moon record.

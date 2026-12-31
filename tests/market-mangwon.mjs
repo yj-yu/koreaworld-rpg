@@ -44,4 +44,19 @@ for (const id in MOUTHS) {
   for (const s of R.signs) if (s.text && /[가-힣]/.test(s.text)) assert.ok(en[s.text] || en[s.text.replace(/\s+/g, ' ')] || ['망원', '시장', '망원동', '월드컵', '월드컵시장'].includes(s.text), s.text + ' has no English');
 }
 for (const [n, , , , t] of Object.values(MENU)) assert.ok(en[n] && en[t], n + ' / ' + t); for (const [n, w] of Object.values(BAG)) assert.ok(en[n] && w >= 1000, n);
+{
+  const THREE = await import('three'), { table } = await import('../public/markets/mangwon-eat.js'), { makeKit, xz } = await import('../public/visit/kit.js');
+  const [x, z] = xz(37.5568909, 126.9059235), st = { pos: { x, z }, mode: 'walk' }, paid = [], prev = globalThis.__game;
+  let h = 13;
+  globalThis.__game = { st, clockH: () => h, heightAt: () => 0, surfaceAt: () => 0, ensureQuests: async () => ({ stats: () => ({ won: 20000 }), addWon: n => paid.push(n) }) };
+  const kit = makeKit({ THREE, scene: new THREE.Scene(), place: { id: 'market-mangwon' } }), shop = table(kit, all.map(q => ({ q, P: place(q, () => 0) })), () => null);
+  kit.kst = () => new Date('2027-07-03');
+  try {
+    const out = []; shop.near(x, z, out, q => isOpen(q, h, 6)); const [offer] = out; assert.equal(offer.s, 'mangwon/w9');
+    const away = offer.run(); st.pos.x += 9; await away; st.pos.x = x;
+    const late = offer.run(); h = 21; await late; h = 13;
+    assert.deepEqual(paid, []); assert(!st.seat);
+    await offer.run(); assert.deepEqual(paid, [-5000]); assert(st.seat);
+  } finally { shop.dispose(); globalThis.__game = prev; }
+}
 console.log(`ok Mangwon and World Cup markets: ${all.length} shops, ${Math.round(near / all.length)} triangles each from near`);

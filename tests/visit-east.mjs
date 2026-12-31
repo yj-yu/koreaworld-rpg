@@ -95,6 +95,74 @@ for (const [id, ...at] of RUN) {
 { const [, lat, lon, , load] = EAST.find(e => e[0] === 'ganjeolgot'), w = await visit('ganjeolgot', load, lat, lon), at = q => O(Ganj, q), press = async i => { const o = w.offers().find(o => o.icon === i); assert.ok(o, i); o.run(); await new Promise(r => setTimeout(r, 20)); };
   w.set(2026, 12, 26, 12).run(2); w.go(...at(Ganj.DESK)); await press('✍️'); assert.ok(w.P.card); w.go(...at({ x: Ganj.BOX.x - 1.7, z: Ganj.BOX.z })); await press('📮'); assert.equal(w.P.card, null); assert.equal(w.K.kept.cards, 1); w.set(2026, 12, 29, 12).run(1); w.said.length = 0; await press('📮'); assert.ok(w.said[0].startsWith('📬')); }
 
+// The phone starts at the lighthouse. Each jump must land beside the prop
+// without writing, posting or reading anything for the arriving citizen.
+{
+  const { THINGS, goThing } = await import('../public/ui/things-to-do.js');
+  const id = 'ganjeolgot', [, lat, lon, , load] = EAST.find(e => e[0] === id);
+  const row = THINGS.flatMap(([, rows]) => rows).find(r => r[2]?.some(p => p[1] === id));
+  const pin = row[2].find(p => p[1] === id), w = await visit(id, load, lat, lon), { G, P, K } = w;
+  let who = 'A';
+  G.npc = () => ({ life: { n: { uuid: who } } });
+  G.visit = { get: key => key === id ? P : null };
+  const move = (x, z) => { G.st.tpFrom = w.pos.clone(); w.go(x, z); return true; };
+  G.ensureSearch = async () => ({ visit: r => move(r[3], r[4]) });
+  G.teleport = async (x, z, fly, opts) => { move(x, z); opts.onMove(); return true; };
+  const start = async citizen => { who = citizen; assert.ok(await goThing(G, row[0], pin)); };
+  function action(icon) {
+    const a = G.st.activityTrip.select(w.offers().map(o => ({ ...o, placeId: id })));
+    assert.equal(a?.icon, icon, a?.label); return a;
+  }
+  async function approach(label, icon) {
+    const jump = action('📍'), target = P.destination(), count = w.acts.length;
+    assert.ok(jump.label.includes(label), jump.label);
+    dry([jump.x, jump.z], .45, label);
+    for (const s of G.streamer.collider.extra) assert.ok(jump.x < s.x0 - .4 || jump.x > s.x1 + .4 || jump.z < s.z0 - .4 || jump.z > s.z1 + .4, label);
+    await jump.run(); assert.equal(w.acts.length, count, 'moving is not consent');
+    const a = action(icon); assert.ok(a.d + target.r < a.r && a.label.includes(label), 'the whole landing radius is within reach'); return a;
+  }
+  w.set(2026, 12, 23, 12).run(2);
+  await start('A');
+  const pen = await approach('소망엽서 쓰기', '✍️');
+  assert.equal(P.card, null); await pen.run(); const first = P.card; assert.ok(first);
+  await pen.run(); assert.equal(P.card, first, 'a repeated press cannot replace the draft');
+  const post = await approach('엽서 넣기', '📮');
+  assert.equal(K.kept.cards, undefined);
+  const interrupted = post.run(); who = 'B'; await interrupted; await post.run();
+  assert.equal(P.card, null); assert.equal(K.kept.cards, undefined, 'a change of body cancels posting');
+  await start('B');
+  const other = await approach('소망엽서 쓰기', '✍️');
+  const writing = other.run(); who = 'A'; await writing; assert.equal(P.card, first);
+  await start('B'); assert.equal(P.card, null);
+  await (await approach('소망엽서 쓰기', '✍️')).run(); const second = P.card; assert.ok(second);
+  K.kept = JSON.parse(JSON.stringify(K.kept));
+  await start('A'); assert.equal(P.card, first);
+  await (await approach('엽서 넣기', '📮')).run();
+  assert.equal(P.card, null); assert.equal(K.kept.cards, 1);
+  assert.equal(action('📮').label, '소망우체통 보기', 'posting ends the trip without a loop back to the desk');
+  w.set(2026, 12, 24, 12).run(1); await start('B'); assert.equal(P.card, second);
+  await (await approach('엽서 넣기', '📮')).run(); assert.equal(K.kept.cards, 2);
+  // A second send the next day must not postpone the first delivery.
+  await start('A'); await (await approach('소망엽서 쓰기', '✍️')).run();
+  const again = P.card; assert.ok(again && again !== first);
+  await (await approach('엽서 넣기', '📮')).run();
+  assert.ok(!JSON.stringify(K.kept).includes(again), 'only save card numbers');
+  K.kept = JSON.parse(JSON.stringify(K.kept));
+  w.set(2026, 12, 26, 12).run(1); await start('B');
+  assert.ok(action('📍').label.includes('소망엽서 쓰기'), 'no early delivery to a different sender');
+  for (const [citizen, d, wish] of [['A', 26, first], ['B', 27, second], ['A', 27, again]]) {
+    w.set(2026, 12, d, 12).run(1); await start(citizen);
+    const read = await approach('소망우체통 보기', '📮');
+    w.said.length = 0; await read.run(); assert.ok(w.said[0].startsWith('📬'));
+    assert.ok(w.said[0].includes(wish), 'remember what this person actually wrote');
+    await start(citizen); assert.ok(action('📍').label.includes('소망엽서 쓰기'));
+  }
+  K.kept.sent = P.day.n - 3; // saved by the old letter box
+  await (await approach('소망우체통 보기', '📮')).run();
+  assert.equal(K.kept.sent, undefined);
+  P.dispose();
+}
+
 // In lite mode already streamed neighbours can stay at mid detail indefinitely.
 // Exercise the real phone pins, counters, prices and first frame on real land cover.
 {

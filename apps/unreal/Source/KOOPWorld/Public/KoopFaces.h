@@ -190,9 +190,10 @@ struct GroundContact
     static bool Reclining(const KoopSocial::Gesture* Cue)
     {
         return Cue && Cue->Legs && !Cue->Device &&
-            (Cue->Value(Cue->Legs,6)>.01f || Seated(*Cue)>.11f);
+            (std::abs(Cue->Value(Cue->Legs,6))>.01f || Seated(*Cue)>.11f);
     }
     float Closed=0,Weight=0,Lowest=1000;
+    GroundContact()=default;
     GroundContact(const KoopSocial::Gesture* Cue,const Pose& P)
     {
         if (!Cue || !Cue->Legs || Cue->Device) return;
@@ -206,8 +207,10 @@ struct GroundContact
         // Squared chord of the turn, independent of the model's height.
         // At 1.5 radians the eyes close. The palms keep supporting the
         // body while the hips are still well behind the planted heels.
-        const float Tilt=Size>1e-6f && Cue->Value(Cue->Legs,6)>0 ? Change/Size : 0;
-        Closed=std::clamp(Tilt/1.8f,0.f,1.f);
+        // A forward fall needs the same floor under the hands and knees,
+        // but the person reaching for a hand keeps looking at it.
+        const float Tilt=Size>1e-6f ? Change/Size : 0;
+        if (Cue->Value(Cue->Legs,6)>0) Closed=std::clamp(Tilt/1.8f,0.f,1.f);
         const float Back=Seated(*Cue);
         Weight=std::clamp(std::max(Tilt*40,(Back-.11f)*20),0.f,1.f);
     }

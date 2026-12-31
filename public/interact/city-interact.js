@@ -1174,7 +1174,10 @@ export async function createCityInteract(g) {
     if (!await pay(n, fmt(T.paid, { i: icon, name, n: n.toLocaleString() }), here, [kind, [name], label])) return !here();
     const game = start({ sound: sfx, tone, done(n, finished) {
       stopSong = null;
-      if (finished) { boostT = 120; st.walkMul = 1.3; pop('🎳'); }
+      if (finished) {
+        boostT = 120; st.walkMul = 1.3; pop('🎳');
+        dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'fun', icon, k: kind } }));
+      }
       g.toast(fmt(finished ? T.bowl : T.bowlStop, { n }));
     } });
     stopSong = game.close;

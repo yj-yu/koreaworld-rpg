@@ -77,6 +77,11 @@ export async function run({ page, device, side = 'after', url = 'http://localhos
   for (const path of styles) await page.addStyleTag({ path });
   await page.clock.setFixedTime(new Date('2027-07-03T04:00:00Z'));
   await page.evaluate(boot, { touch, lang });
+  if (!capture) await page.evaluate(async () => {
+    const { createLife } = await import('/life/life.js');
+    __game.npc = { simH: 13 }; // Hold game time still while tapping through the catch.
+    await createLife();
+  });
   const press = locator => touch ? locator.tap() : locator.click();
   await press(page.locator('[data-app="play"]'));
   const row = page.getByText(lang === 'en' ? /^Ice fishing$/i : '얼음낚시', { exact: true }).first();
@@ -128,6 +133,7 @@ export async function run({ page, device, side = 'after', url = 'http://localhos
     await page.evaluate(() => step(20));
   }
   const bite = await snapshot();
+  if (!capture) assert.equal(await page.evaluate(() => __game.life.state.n.fun), 80);
   assert.equal(bite[2], 'bite');
   assert.match(bite[1], lang === 'ko' ? /챔질/ : /Strike now/);
   await press(action);
@@ -143,6 +149,9 @@ export async function run({ page, device, side = 'after', url = 'http://localhos
   await press(action);
   await page.evaluate(() => step(7));
   assert.deepEqual((await snapshot()).slice(2), ['sink', 100000, true]);
+  if (!capture) assert.deepEqual(await page.evaluate(() => [
+    __game.life.state.n.fun, JSON.parse(localStorage.getItem('seoulworld-rpg.life.v1')).n.fun,
+  ]), [95, 95], 'one practice catch restores fun exactly once and saves it');
   await page.evaluate(() => { __game.keys.add('KeyW'); step(10); __game.keys.clear(); });
   assert.equal((await snapshot())[4], false);
   // A day ticket from the selected gate takes the same visitor all the
@@ -165,11 +174,44 @@ export async function run({ page, device, side = 'after', url = 'http://localhos
     assert.match((await snapshot())[1], /환선굴 바로 입장 .*4,500원/);
     assert.equal((await snapshot())[3], 100000);
     for (let i = 0; i < 2; i++) {
+      if (i === 1) await page.evaluate(async () => {
+        const { createMobileTouch } = await import('/mobile/mobile.js');
+        const g = __game;
+        g.mobile = createMobileTouch({ st: g.st, keys: g.keys });
+      });
       await press(action);
       await page.waitForFunction(() => __game.st.home?.active && !!__game.st.seat);
       assert.equal((await snapshot())[3], 95500);
       await page.evaluate(() => step(12));
       assert.match((await snapshot())[1], /밖으로 나가기/);
+      if (i === 1) {
+        // Keep the stick against the barrier through a touch press and landing.
+        await page.evaluate(() => {
+          __game.mobile.setLeftStick(1, 0);
+          step(16);
+          document.querySelector('#mb-btn-jump').addEventListener('pointerdown', () => step(1), { once: true });
+        });
+        const jump = page.locator('#mb-btn-jump');
+        assert.ok(await jump.isVisible());
+        assert.equal(await page.locator('#mb-btn-car').isVisible(), false);
+        const btn = await jump.boundingBox(), bar = await page.locator('#cv-ui').boundingBox();
+        assert.ok(bar.y + bar.height <= btn.y, 'exit controls must leave the jump button clear');
+        await press(jump);
+        assert.deepEqual(await page.evaluate(() => {
+          const g = __game, { walker: c, route: r } = g.scene.userData.caves.get('hwanseon').it.room;
+          const height = () => Math.round((c.y - r.y(c.s)) * 100);
+          const up = !g.st.onGround && g.st.vy > 0;
+          g.mobile.setLeftStick(1, 0);
+          step(16);
+          const rail = height();
+          g.mobile.setLeftStick(-1, 0);
+          step(16);
+          g.mobile.dispose();
+          delete g.mobile;
+          document.body.classList.add('mb-touch', 'mb-port');
+          return [up, rail, height(), g.st.onGround, g.keys.has('Space')];
+        }), [true, 105, 0, true, false]);
+      }
       await press(page.locator('#cv-ui button').filter({ hasText: '밖으로 나가기' }));
       await page.waitForFunction(() => !__game.st.home && !__game.st.seat);
       await page.evaluate(() => step(8));

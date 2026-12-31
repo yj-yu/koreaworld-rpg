@@ -39,11 +39,32 @@ export function create(K) {
       if (on) cast.forEach((p, i) => stage(MASKS + i * PLAYER, p, m, .05)); const open = R.isOpen(day) && !S.wet, fight = open && day.h < 18; if (fight) { const f = wrestle(pair, S.t); pair.forEach((p, i) => stage(PAIR + i * PLAYER, p, s, .05)); if (f.n !== round) { round = f.n; fallen = false; } if (f.over && !fallen) { fallen = true; joy = 1.6; const l = heard(S.P, at[0] + s.x, at[1] + s.z, 18); sound('buk', l); sound('cheer', l * .7, .1); } } else S.R.hide(PAIR, 2 * PLAYER);
       S.crowd.step(S.R, dt, on ? 1 : fight ? .75 : open ? .3 : 0, feel); idle += dt; const a = swing ? swing.a : S.t - other.t < .4 ? other.a : .05 * sin(idle * 1.28); S.R.put(SWING, w.x, w.y + TOP, w.z, 0, -a); ring = Math.max(0, ring - dt * .5); S.R.put(BELL, b.x, b.y, b.z, 0, ring * .7 * sin(idle * 9));
     },
-    offers(S, offer) {
-      const p = S.P, o = (k, r, ...a) => offer(at[0] + spot[k].x, at[1] + spot[k].z + (k === 'wash' || k === 'cake' ? .9 : 0), r, ...a); if (S.ride) return offer(p.x, p.z, 1, '💪', '발 구르기', push); o('board', 2.2, '🎏', '강릉단오제 안내 보기', times); if (!season || !R.isOpen(S.day) || S.wet) return;
-      if (S.t - other.t > .4) o('swing', 2, '🎏', '그네 타기', mount); o('wash', 1.6, '🌿', '창포물에 머리 감기', wash); o('cake', 1.7, '🍡', '수리취떡 맛보기', taste); if (act?.id === 'peace' && hypot(p.x - at[0] - spot.masks.x, p.z - at[1] - spot.masks.z) < 11) offer(p.x, p.z, .9, '💃', '함께 덩실덩실', dance);
-    },
+    offers,
     leave() { release?.(); release = null; show.row = null; show.key = ''; act = null; swing = null; },
+  });
+  const festivalOpen = () => season && R.isOpen(S.day) && !S.wet;
+  const vacant = () => S.t - other.t > .4, reach = 2;
+  function offers(S, offer) {
+    const p = S.P, o = (k, r, ...a) => offer(at[0] + spot[k].x, at[1] + spot[k].z + (k === 'wash' || k === 'cake' ? .9 : 0), r, ...a);
+    if (S.ride) return offer(p.x, p.z, 1, '💪', '발 구르기', push);
+    o('board', 2.2, '🎏', '강릉단오제 안내 보기', times);
+    if (!festivalOpen()) return;
+    if (vacant()) o('swing', reach, '🎏', '그네 타기', mount);
+    o('wash', 1.6, '🌿', '창포물에 머리 감기', wash);
+    o('cake', 1.7, '🍡', '수리취떡 맛보기', taste);
+    if (act?.id === 'peace' && hypot(p.x - at[0] - spot.masks.x, p.z - at[1] - spot.masks.z) < 11) offer(p.x, p.z, .9, '💃', '함께 덩실덩실', dance);
+  }
+  // Respect the stall or sign the player walked up to. Otherwise land
+  // just in front of the available swing, or by the sign when closed.
+  S.guide(() => {
+    let target, here;
+    offers(S, (x, z, r, icon, label, run) => {
+      if (here) return;
+      here = hypot(S.P.x - x, S.P.z - z) < r;
+      if (here || run === mount || (!target && run === times)) target = { x, z: here ? z : z + .9, r: here ? r : 1, label };
+    });
+    if (target) target.label = K.L(target.label);
+    return target;
   });
   function stage(b, p, o, up) { if (!p.on) return S.R.hide(b, PLAYER); p.x += o.x; p.z += o.z; p.y += o.y + up; posePlayer(S.R, b, p); }
   /** another player on the swing: it moves with them */
@@ -52,6 +73,7 @@ export function create(K) {
     other.a = a; other.t = S.t; w.at.x = at[0] + s.x; w.at.y = y0 + s.y + TOP - cos(a) * l + .05; w.at.z = at[1] + s.z + sin(a) * l; w.at.yaw = 0; return true;
   }
   function mount() {
+    if (S.busy || S.ride || !festivalOpen() || !vacant() || hypot(S.P.x - at[0] - spot.swing.x, S.P.z - at[1] - spot.swing.z) >= reach) return;
     const w = spot.swing; swing = R.createSwing(); const me = swing, gear = { is: 'swing', lean: me.a }; if (!startRide(S, { sit: .4, doing: 'pole', gear, free: 1.5, place(dt, o) { const e = me.step(dt); gear.lean = me.a; if (e === 'bell') { ring = 1; joy = 1.6; sound('iron', .8); sound('cheer', .5, .2); K.say(S.once('bell', 45) ? '🔔 발끝이 방울에 닿았습니다! 그네터에 환호가 터집니다' : '🔔 또 방울을 울렸습니다!'); } const l = R.ROPE; o.x = at[0] + w.x; o.y = y0 + w.y + TOP - cos(me.a) * l + .05; o.z = at[1] + w.z + sin(me.a) * l; o.yaw = 0; },
       leave(o, interrupted) { swing = null; if (interrupted) return; o.x = at[0] + w.x; o.z = at[1] + w.z + 1.2; S.P.set(o.x, S.ground(o.x, o.z), o.z); K.kept.high = Math.max(K.kept.high || 0, Math.round(me.best)); K.save(); K.say('🎏 가장 높이 오른 각도 {a}도', { a: Math.round(me.best) }); } })) { swing = null; return; } if (!K.kept.swung) { K.kept.swung = 1; K.save(); K.say('🎏 가장 높이 올라 멈추는 순간마다 발을 구르세요. 걸으면 내립니다'); }
   }

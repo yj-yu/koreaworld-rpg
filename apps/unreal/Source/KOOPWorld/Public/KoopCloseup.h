@@ -28,8 +28,10 @@ struct Closeup
     float Weight=0,Yaw=0,Pitch=0,Frown=0,Jaw=0;
     KoopExpression::Weights Curves{};
     const KoopSocial::Gesture* Action=nullptr;
+    GroundContact Ground;
 
-    bool Set(U32 Row,const Gait& G,const Face& F,U32 Id,const KoopSocial::Gesture* Cue=nullptr)
+    bool Set(U32 Row,const Gait& G,const Face& F,U32 Id,const KoopSocial::Gesture* Cue=nullptr,
+             const Rig* Model=nullptr)
     {
         const auto Fits=[](U32 R){ return R<20 || (R>=32 && R<48); };
         if (!Fits(Row) || (G.Weight>0 && !Fits(U32(G.From)))) return false;
@@ -38,7 +40,14 @@ struct Closeup
         if (Weight>0) Previous=FittedStep(U32(G.From),G.From-float(U32(G.From)));
         // Match the blink and glance on either side of a detail change.
         // Map to the fitted portrait's curved upper and lower eyelid arcs.
-        const Expression E(F,Id,Cue);
+        Ground={};
+        if (Cue && Cue->FittedLegs && Model)
+        {
+            Pose P=Model->Sample(Row,G);
+            Cue->Apply(P.V);
+            Ground=GroundContact(Cue,P);
+        }
+        const Expression E(F,Id,Cue,Ground.Closed);
         Action=Cue;
         Curves=E.Curves;
         Frown=E.Frown;

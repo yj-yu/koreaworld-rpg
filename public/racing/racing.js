@@ -296,6 +296,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
 
   function finishRace() {
     if (!act) return;
+    G()?.life?.act?.('fun');
     if (race?.meet) { // 거의 같은 때 들어온 사람의 기록이 닿기를 잠깐 기다렸다가 등수를 정한다
       const time = act.elapsed; race.meet.finish(time); act.phase = RI[23]; st.car.raceLock = true; act.settle = () => { act.settle = null; void finishCup(race.place(time)); };
       banner(fill('결승선 통과'), true, 1.6); return void sched(() => act?.settle?.(), 1700);

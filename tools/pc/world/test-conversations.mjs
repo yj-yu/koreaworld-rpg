@@ -164,6 +164,33 @@ try {
     patient.ab=1;assert.ok(!next().gestures?.some(g=>g[1]===cues.on_stretcher[0]));
     patient.ab=0;patient.fell=null;patient.shv={fall:true};
     assert.equal(byIndex(next(),2),undefined,'a player-assisted fall has a separate clock');
+    // Starting late and then helping must not restart the fall or
+    // turn the nearby helper into the player. Read the contact itself.
+    const hit=patient.shv={fall:true,front:true,t:2.8,k:1};
+    assert.deepEqual(byIndex(next(),2),[2,cues.tumble[0],1,2.8,1,0,0,1,1]);
+    hit.rise=true;
+    hit.offer={k:.68,x:.21,z:-.36,y:.74,side:'L'};
+    const rising=byIndex(next(),2);
+    assert.deepEqual(rising,[2,cues.tumble[0],-1,2.8,1,0,0,1,3,.68,.21,.74,-.36]);
+    hit.offer.y=Infinity;
+    assert.equal(byIndex(next(),2).length,9);
+    hit.k=0;
+    patient.kdT=0;
+    assert.ok(!byIndex(next(),2));
+    const push=patient.shv={fall:false,t:.17,x:.8,z:.6,hard:.74};
+    const bumped=()=>byIndex(next(),2);
+    assert.equal(bumped()[1],cues.bumped[0]);
+    patient.carry={};
+    const left=bumped();
+    assert.deepEqual([left[2],...left.slice(7)],[-1,.8,.6,.74,1]);
+    patient.sbg=1;
+    assert.equal(bumped()[10],0);
+    patient.hH=true;
+    assert.ok(!bumped());
+    patient.hH=false;patient.sbg=0;patient.carry=null;
+    push.t=1.41;
+    assert.ok(!bumped());
+    patient.kdT=9;
     actors(helper);
     helperRole.pose='squat';assert.equal(byIndex(next(),0),undefined);
     for (const [pose,name] of [['duck','cover_head'],['puff','lean_knees'],['part','calm_down'],['film','photo']]) {

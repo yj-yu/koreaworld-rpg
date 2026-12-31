@@ -224,6 +224,6 @@ assert.ok(fs.readFileSync(new URL('../public/ui/things-to-do.js', import.meta.ur
   assert.equal(notices.length, count, 'timeout cannot finish the same game twice');
   await (await purchase())();
   assert.ok(!lane() && ci.open, 'insufficient funds keep only the shop open');
-  assert.deepEqual(events, ['bowl', 'bowl']);
+  assert.deepEqual(events, ['bowl', 'bowl', 'fun']);
 }
 console.log('bowl ok');

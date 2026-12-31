@@ -3,10 +3,100 @@
 // The green frame and landscape panel follow Commons 31721003, 179205627
 // and the divided silver frame follows the street photos in Tongil News
 // 124787. The little paintings are original, with no image downloads.
-function landscapes(T) {
+// Two small landscapes after a view from a Chongjin trolleybus. Repaint
+// the long strips in place, keeping the slab and the white sample below.
+function coast(g,rand,rect,fill){
+  for(const forest of [false,true]){
+    g.save();
+    g.translate(4,forest?172:4);g.scale(2,1);
+    g.beginPath();g.rect(0,0,252,160);g.clip();
+    const sky=g.createLinearGradient(0,0,0,144);
+    sky.addColorStop(0,forest?'#35617a':'#789dc8');
+    sky.addColorStop(.53,forest?'#bccfc5':'#f8eddf');
+    sky.addColorStop(1,forest?'#669b86':'#87a6b5');
+    rect(0,0,252,160,sky);
+    function strokes(x,y,r,palette,n){
+      for(let j=0;j<n;j++){
+        const t=rand()*6.283,u=rand()*r;
+        rect(x+Math.cos(t)*u,y+Math.sin(t)*u*.7,.8+rand()*4,1+rand()*2.4,
+          palette[Math.floor(rand()*palette.length)]);
+      }
+    }
+    for(let j=0;j<3;j++){
+      const edge=[-1,168];
+      for(let x=-1;x<=255;x+=4){
+        const y=42+23*j+13*Math.sin(.047*x-j)+7*Math.cos(.22*x)+rand()*9;
+        edge.push(x,y+(forest?23:0));
+      }
+      fill((forest?['#8fa59b','#6a8880','#335b53']:['#a0aac6','#7584a5','#4b6074'])[j],
+        [...edge,256,175]);
+    }
+    if(forest)ravine(fill,rect,rand,strokes);
+    else blossoms(fill,rect,rand,strokes);
+    g.restore();
+  }
+}
+
+function blossoms(fill,rect,rand,strokes){
+  fill('#a9cede',[158,95,252,76,252,133,72,144]);
+  for(let i=0;i<71;i++)rect(155+rand()*97,96+rand()*35,9*rand(),.88,'#f2f5ea');
+  fill('#304752',[0,85,46,100,134,139,183,106,252,128,256,162,0,162]);
+  const pink=['#de8aa8','#f8afbe','#ffede9','#aa5074','#ea7ca1'];
+  for(let i=0;i<7;i++){
+    const x=39*i-4,y=38+Math.sin(i*8.56)*18+i*10;
+    fill('#403a50',[x-17,162,x-11,162,x+4,y,x-1,y]);
+    for(let j=-2;j<=2;j++){
+      const u=x+14*j,v=y+j*j*3+rand()*19;
+      fill('#53364b',[x-7,y+51,x-5,y+56,u,v]);
+      strokes(u,v+3,21,['#753654','#af426d','#a06b8d'],36);
+      strokes(u,v-4,21,pink,78);
+    }
+  }
+  for(let i=0;i<17;i++)strokes(50+118*rand(),134+28*rand(),15,['#515e65','#728383'],25);
+  for(let i=0;i<28;i++)strokes(252*rand(),148+14*rand(),23,pink,33);
+}
+
+function ravine(fill,rect,rand,strokes){
+  const fern=['#203c38','#4d704b','#9eb759','#5b904c'];
+  const foam=['#cee5de','#fdf7e6','#80b7bc'];
+  fill('#385955',[73,59,118,41,146,53,177,46,208,31,209,117,91,103]);
+  for(let i=0;i<34;i++){
+    const x=91+rand()*121,y=42+rand()*42;
+    fill(i%2?'#486260':'#253d42',[x-8,y+21,x-3,y,x+7,y-3,x+9,y+15]);
+    strokes(x,y-2,15,fern,19);
+  }
+  fill('#253e3e',[128,64,146,58,180,55,194,103,135,99]);
+  fill('#418e9e',[113,93,183,87,181,110,237,156,63,161,141,121]);
+  for(let j=0;j<12;j++)strokes(141+16*Math.sin(j),101+j*5,6+j*2,foam,26);
+  for(let i=0;i<22;i++){
+    const x=i<13?i*8:193+7*(i-13),h=70+rand()*57;
+    const d=rand()*14-8;
+    fill('#243c37',[x,h,x+5,h,x+d+2,-1,x+d-2,-1]);
+    rect(x+1,h-32,1.6,29,'#b6b489');
+    for(let j=0;j<5;j++)strokes(x+d,rand()*h*.83-10,17,fern,36);
+  }
+  for(let i=0;i<25;i++){
+    const x=i%2?4+rand()*103:195+rand()*56,y=103+52*rand();
+    fill('#385453',[x-15,y+9,x-8,y-7,x+9,y-9,x+15,y+6]);
+    strokes(x-3,y-8,15,fern,43);
+  }
+  fill('#82b5b8',[149,56,168,56,172,97,146,97]);
+  for(let i=0;i<24;i++){
+    const x=149+rand()*18;
+    rect(x,56,rand()*1.14+.2,34+rand()*8,foam[i%3]);
+  }
+  for(const x of [108,131,178,185]){
+    strokes(x,58,15,fern,73);
+    strokes(x,86,9,fern,52);
+  }
+  for(let i=0;i<73;i++)rect(86+rand()*110,113+rand()*47,rand()*12,.86,'#8dc5b9');
+  strokes(157,97,14,foam,70);
+}
+
+function landscapes(T,coastal,previous) {
   if(typeof document==='undefined')return null;
-  const canvas=document.createElement('canvas');
-  canvas.width=512;canvas.height=512;
+  const canvas=previous?.image??document.createElement('canvas');
+  if(!previous){canvas.width=512;canvas.height=512;}
   const g=canvas.getContext('2d');
   const rect=(x,y,w,h,col)=>{g.fillStyle=col;g.fillRect(x,y,w,h);};
   const fill=(col,pts)=>{
@@ -16,7 +106,8 @@ function landscapes(T) {
   };
   let state=359;
   const rand=()=>((state=state*16807%2147483647)/2147483647);
-  rect(0,0,512,512,'#ffffff');
+  rect(0,0,512,previous?336:512,'#ffffff');
+  if(previous&&!coastal)rect(0,336,343,176,'#ffffff');
   // Two long views and two smaller, almost square, enamel pictures.
   function view(x,y,w,h,snow,evening) {
     // Crop the narrow portraits to keep the painted moon circular.
@@ -91,10 +182,14 @@ function landscapes(T) {
     }
     g.restore();
   }
-  view(4,4,504,160,true,false);
-  view(4,172,504,160,false,false);
-  view(4,340,162,166,false,true);
-  view(177,340,162,166,true,false);
+  if(coastal)coast(g,rand,rect,fill);
+  else{
+    view(4,4,504,160,true,false);
+    view(4,172,504,160,false,false);
+    view(4,340,162,166,false,true);
+    view(177,340,162,166,true,false);
+  }
+  if(previous){previous.needsUpdate=true;return previous;}
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;
   return map;
@@ -152,6 +247,40 @@ function haeju(box,hits) {
   hits.push([0,.565,3.605,.33,-.35,.505]);
 }
 
+// Stay on the surveyed 4.2 m by 1.5 m pad. The low green seat sits
+// behind the waiting line. In the reference the kerb faces local -z.
+function chongjin(box,hits){
+  const enamel=0x66ba73,cap=0x8bdb89,lip=0x49926a,shade=0x3f875e;
+  const cream=0xf5f1da,low=0xc4c5ae,iron=0x404f4d;
+  box(0,2.331,0,4.157,.146,1.468,enamel);
+  box(0,2.415,0,4.185,.027,1.492,cap);
+  for(const z of [-.716,.716])box(0,2.269,z,4.133,.072,.057,lip);
+  for(const x of [-1.64,0,1.64]){
+    box(x,1.348,.586,.194,1.90,.194,enamel);
+    box(x,2.206,.45,.241,.121,.443,shade);
+    box(x,2.243,0,.144,.081,1.39,lip);
+    box(x,.005,.607,.213,.82,.249,cream);
+    box(x,-.115,.607,.218,.365,.258,low);
+    box(x,.445,.607,.238,.078,.276,lip);
+    box(x,.531,.605,.219,.104,.25,shade);
+    for(const z of [.483,.689])box(x,.908,z,.198,.232,.018,cap);
+    hits.push([x,.607,.242,.278,-.37,2.43]);
+  }
+  for(const side of [-1,1]){
+    const x=side*.82,picture=[6,side>0?6:174,500,156];
+    for(const t of [-1,1]){
+      box(x+t*.651,1.416,.561,.037,.899,.116,iron);
+      box(x,1.416+t*.429,.561,1.266,.041,.116,iron);
+      for(const h of [1.073,1.755])box(x+t*.697,h,.561,.099,.031,.053,iron);
+    }
+    box(x,1.416,.561,1.268,.818,.092,iron,[picture,picture]);
+    box(x,.429,.607,1.441,.084,.257,lip);
+    box(x,.481,.607,1.447,.022,.273,enamel);
+    hits.push([x,.561,1.445,.123,.957,1.875]);
+    hits.push([x,.607,1.448,.275,.356,.509]);
+  }
+}
+
 // Bake each version into a single vertex-coloured geometry. Solid surfaces
 // sample a white texel in the atlas. Panels facing either pavement or road
 // have their own upright UVs. Local +z points away from traffic.
@@ -179,7 +308,7 @@ function frame(T,type) {
     cube.dispose();
     const geometry=new T.BufferGeometry();
     for(const [key,values,size] of [['position',pos,3],['normal',norm,3],['color',colors,3],['uv',tex,2]]) {
-      if(type!==3||key==='position'){
+      if(type<3||key==='position'){
         geometry.setAttribute(key,new T.Float32BufferAttribute(values,size));
       }else{
         const array=key==='normal'?Int8Array.from(values,v=>127*v):
@@ -191,8 +320,9 @@ function frame(T,type) {
     geometry.setIndex(idx);
     return {geometry,hits};
   }
-  if(type===3){
-    haeju(box,hits);
+  if(type>=3){
+    if(type===4)chongjin(box,hits);
+    else haeju(box,hits);
     return finish();
   }
   const sky=[6,6,500,156],lake=[6,174,500,156],sunset=[6,342,158,162],ridge=[179,342,158,162];
@@ -261,16 +391,16 @@ function obstacle(x,y,z,c,s,[u,v,w,d,lo,hi]) {
 export function shelterType([x,z,,,flags]) {
   // Centimetres. Only the unmarked platforms in Haeju use the slab.
   if(flags===4 && x>=-11550000 && x<=-10900000 && z>=-5400000 && z<=-5150000)return 3;
+  if(flags===5 && x>=23800000 && x<=25000000 && z>=-47200000 && z<=-45900000)return 4;
   return flags&2?2:flags&1?0:1;
 }
 
 export function shelters({T,scene,collider,rows,capitalAt,loadWaiting}) {
-  const groups=[],matrix=new T.Matrix4(),capacity=[0,0,0,0];
+  const groups=[],matrix=new T.Matrix4(),capacity=[0,0,0,0,0];
   for(const row of rows)capacity[shelterType(row)]++;
-  let px=Infinity,pz=Infinity,active=[],boxes=[],material,closed=false;
+  let px=Infinity,pz=Infinity,active=[],boxes=[],material,closed=false,coastal=false;
   function make(type) {
     const {geometry,hits}=frame(T,type);
-    material ||= new T.MeshLambertMaterial({vertexColors:true,map:landscapes(T)});
     if(type===3)weathering(material.map);
     const mesh=new T.InstancedMesh(geometry,material,capacity[type]);
     mesh.name='KP street shelter';
@@ -289,6 +419,13 @@ export function shelters({T,scene,collider,rows,capitalAt,loadWaiting}) {
     if(next.length===active.length && next.every((r,i)=>r===active[i]))return;
     clear();
     active=next;
+    // No 292 m neighbourhood includes these stops and another design.
+    // A trip across the country reuses the same 512 px landscape map.
+    if(next.length&&(!material||coastal!==(shelterType(next[0])===4))){
+      coastal=shelterType(next[0])===4;
+      const map=landscapes(T,coastal,material?.map);
+      material ||= new T.MeshLambertMaterial({vertexColors:true,map});
+    }
     for(const row of active) {
       const [a,b,h,angle]=row,type=shelterType(row);
       const {mesh,hits}=groups[type] ||= make(type);

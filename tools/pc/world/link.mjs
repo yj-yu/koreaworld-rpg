@@ -263,7 +263,7 @@ export function connect(page, folder, queue, budget, records,model) {
     if (installed && !tried && layers.canFit) {
       tried=true;
       const setup=closeups(folder,session,budget?.name,undefined,layers.stance?'stance':layers.social);
-      if (setup && await page.evaluate(enableCloseups).catch(()=>false)) residents=setup;
+      if (setup && await page.evaluate(enableCloseups,layers.stance).catch(()=>false)) residents=setup;
     }
     const nearby=frame && residents && await residents.advance(frame,performance.now(),
       token=>page.evaluate(t=>window.__game.residentBody.street.read(t),token),!outfits.busy);

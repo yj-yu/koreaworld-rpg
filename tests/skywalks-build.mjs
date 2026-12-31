@@ -73,6 +73,9 @@ for (const id of ['mir309', 'yeoju', 'daedun', 'mangho']) {
   assert(reg.top(x, z, deck(0) + .5) === -Infinity);
   const p = { x: onLine(line, 0, b.w / 2 - .05)[0], z: onLine(line, 0, b.w / 2 - .05)[1] }, before = p.x;
   assert(reg.push(p, .3, deck(0), deck(0), {}) && p.x !== before, `${id}: the rail lets people through`);
+  const [rx, rz] = onLine(line, 0, b.w / 2), cap = reg.top(rx, rz, deck(0) + 1.5);
+  assert(abs(cap - deck(0) - 1.15) < .12);
+  assert.equal(reg.push({ x: rx, z: rz }, .35, cap + .5, cap + .5, {}), null, id + ': the rail must support a landing');
   // the barrier: shut for whoever comes, open for whoever is still on the bridge
   const gate = () => reg.push(Object.assign({}, { x: onLine(line, half + .5)[0], z: onLine(line, half + .5)[1] }), .3, deck(half) + .02, deck(half) + .02, {});
   solids.bar(true, false); assert(gate(), `${id}: the barrier is open`);

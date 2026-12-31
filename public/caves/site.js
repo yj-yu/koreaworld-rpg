@@ -71,7 +71,9 @@ export function createSite({ THREE, scene }, cave) {
   }
   function onLeave(c, back) {
     if (room === c) room = null;
-    if (back && c.walker.far > cave.open * .9 && !hasDay(K.kept, 'seen', day.n)) { rememberDay(K.kept, 'seen', day.n); K.save(); K.say('🕯️ {name} 관람 구간 {m}m를 끝까지 걸었습니다', { name: K.L(cave.ko), m: cave.open.toLocaleString('en-US') }); K.reward(30); }
+    if (!back || c.walker.far <= cave.open * .9) return;
+    K.fun();
+    if (!hasDay(K.kept, 'seen', day.n)) { rememberDay(K.kept, 'seen', day.n); K.save(); K.say('🕯️ {name} 관람 구간 {m}m를 끝까지 걸었습니다', { name: K.L(cave.ko), m: cave.open.toLocaleString('en-US') }); K.reward(30); }
   }
   /** each frame inside: closing time */
   function onStep(c, dt) {

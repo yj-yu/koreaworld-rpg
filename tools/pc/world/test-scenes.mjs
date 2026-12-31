@@ -249,6 +249,43 @@ async function fixture(exe) {
     geometry(update);
     writeFileSync(join(root,'Open.kwf'),writer.write(opened,3));
 
+    // The same two people face one another on any platform. The visitor
+    // already walking out notices the waiting one first. Keep responses
+    // in the optional face rows and out of the shared passenger records.
+    const frame={}, board={platform:true,mode:'stand',at:{frame,x:.43,z:5,turn:0},lk:{...guest,hs0:17},y:8};
+    const leave={...board,mode:'walk',at:{frame,x:-.43,z:8,turn:Math.PI},lk:{...guest,hs0:53,yaw:.2+Math.PI}};
+    const beforeGuest=JSON.stringify([board,leave]), detail=globalThis.__koopDetail;
+    const meet=(...list)=>{
+      game.npc.metroGuests(.05,list);
+      return worldFrame().faces.map(f=>f.slice(1,4));
+    };
+    const none=[0,0,0];
+    try {
+      globalThis.__koopDetail={budget:{level:1}};
+      assert.deepEqual(meet(leave,board),[none,none]);
+      globalThis.__koopDetail.budget.level=2;
+      const early=meet(leave,board);
+      assert.ok(early[0][0]<0);
+      assert.deepEqual(early[1],none);
+      leave.at.z=6.33;
+      const pair=meet(leave,board);
+      assert.ok(pair[0][0]<0 && pair[1][0]<0 && pair[1][1]>.5 && pair[1][2]>0);
+      assert.deepEqual(meet(board,leave),pair.reverse());
+      assert.deepEqual(meet(leave),[none]);
+      for(const other of [{held:true},{scared:true},{platform:false},{mode:'walk'},
+        {at:{...board.at,frame:{}}},{at:{...board.at,x:1.58}}])
+        assert.deepEqual(meet(leave,{...board,...other}),[none,none]);
+      assert.deepEqual(meet(leave,{...board,y:-1e4}),[none]);
+      const quiet={...board,lk:{...board.lk,hs0:leave.lk.hs0^16}};
+      assert.deepEqual(meet(leave,quiet),[none,none]);
+      const smile=meet(leave,{...board,lk:{...board.lk,hs0:leave.lk.hs0^9}});
+      assert.ok(smile[1][0]<0 && smile[1][1]===0 && smile[1][2]>0);
+      leave.at.z=5;
+      assert.deepEqual(meet(leave,board),[none,none]);
+      leave.at.z=8;
+      assert.equal(JSON.stringify([board,leave]),beforeGuest);
+    } finally { globalThis.__koopDetail=detail; }
+
     body.visible=false;
     st.metro.ride=null;
     st.metro.streetView=true;

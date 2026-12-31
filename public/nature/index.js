@@ -61,11 +61,13 @@ export function left(built, listed, prefix) {
 /** Solids of a walkable strip, in runs of 4 steps: the collider keeps things clear of a whole solid's circle, so a long one would claim the banks */
 // A slanted end advances along the path by skew metres per metre
 // to the right. Match its two edges even when split into short parts.
+// The walker probes half a metre above the feet. Leave 20 cm of step
+// clearance on the cap so a landing or a sloping rail cannot push them off.
 export function strip(P, hw, rail, skew = 0) {
   const out = [], q = (x0, x1, a, b, low, up, o) => ({ low, top: Math.max(a[1], b[1]) + up, rise: [a[0], a[1] + up, b[0], b[1] + up], pts: [[x0, a[0] - .03], [x1, a[0] - .03], [x1, b[0] + .03], [x0, b[0] + .03]], ...o });
   for (let i = 0; i + 1 < P.length; i += 4) {
     const seg = P.slice(i, i + 5), t = (seg[0][0] + seg.at(-1)[0]) / 2, parts = [];
-    for (let j = 0; j + 1 < seg.length; j++) { const a = [seg[j][0] - t, seg[j][1]], b = [seg[j + 1][0] - t, seg[j + 1][1]]; parts.push(q(-hw, hw, a, b, Math.min(a[1], b[1]) - .6, 0)); if (rail) for (const e of [-1, 1]) parts.push(q(e * hw - .04, e * hw + .04, a, b, Math.min(a[1], b[1]) - .2, rail, { in: true, see: true, guard: .5 })); }
+    for (let j = 0; j + 1 < seg.length; j++) { const a = [seg[j][0] - t, seg[j][1]], b = [seg[j + 1][0] - t, seg[j + 1][1]]; parts.push(q(-hw, hw, a, b, Math.min(a[1], b[1]) - .6, 0)); if (rail) for (const e of [-1, 1]) parts.push(q(e * hw - .04, e * hw + .04, a, b, Math.min(a[1], b[1]) - .2, rail, { in: true, see: true, guard: .3 })); }
     if (skew) for (const part of parts) for (const p of part.pts) p[1] += p[0] * skew;
     out.push({ t, parts });
   }

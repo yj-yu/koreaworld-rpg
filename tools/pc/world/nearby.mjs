@@ -3,10 +3,11 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { dresser } from './dresser.mjs';
+import { cues } from './conversations.mjs';
 
 // Serialized by Playwright. Resolve seasonal choices in the existing
 // page, where the live weather uniforms have already been updated.
-export async function enableCloseups() {
+export async function enableCloseups(stance=false) {
   const body=window.__game?.residentBody;
   if (!body) return false;
   const style=await import(new URL('npc/walk-style.js',document.baseURI).href);
@@ -35,9 +36,10 @@ export async function enableCloseups() {
   function sample(a) {
     const clothes=costume(a);
     const code=JSON.stringify([a.avatar,clothes,wears(a)?.season]);
+    const owner=a.npc?.uuid;
     let record=looks.get(a);
-    if (record?.code!==code) {
-      record={code,token:++sequence};
+    if (record?.code!==code || record.owner!==owner) {
+      record={code,owner,token:++sequence};
       looks.set(a,record);
     }
     return {token:record.token};
@@ -47,7 +49,7 @@ export async function enableCloseups() {
     consider(a,k,eye,out,ground=a.y) {
       // Held props and gestures belong to their original rigs.
       if (!a.avatar || a.sit || a.carry || a.ab || a.st && !(a.wt>0) ||
-          a.kdT>0 || a.wv>0 || a.gaitMode<0 || a.fadeMode<0 || !a.lk) return;
+          a.kdT>0 && !stance || a.wv>0 || a.gaitMode<0 || a.fadeMode<0 || !a.lk) return;
       // The guest rig gives its live floor as _gy. A street elevation
       // can be several floors above the platform or carriage.
       const distance=Math.hypot(a.x-eye.x,ground+1.5-eye.y,a.z-eye.z);
@@ -57,7 +59,7 @@ export async function enableCloseups() {
       if (who) seen.add(who);
       const {token}=sample(a);
       pending.set(token,a);
-      out.push([k,token,distance]);
+      out.push(a.kdT>0?[k,token,distance,1]:[k,token,distance]);
     },
     read(token) {
       const a=pending.get(token);
@@ -86,7 +88,16 @@ export function closeups(folder,session,quality,make=dresser,social=false) {
     async advance(frame,now,read,allow=true) {
       if (closed) throw Error('Closed closeups');
       const candidates=frame?.player.mode==='walk' && !frame.player.inside ? frame.candidates??[] : [];
-      const choices=candidates.filter(([,key,d])=>d<(owns(key)?17:13))
+      const choices=candidates.filter(([index,key,d,down])=>{
+        const current=owns(key);
+        if (!(d<(current?17:13))) return false;
+        // Keep a fitted outfit through a fall only while the same
+        // frame actually carries its full-body pose. Don't start a new
+        // fitting for a person on the ground.
+        return !down || social==='stance' && current?.worker?.ready &&
+          frame.gestures?.some(([k,code])=>k===index &&
+            (code===cues.knocked_down[0] || code===cues.on_stretcher[0] || code===cues.tumble[0]));
+      })
         .map(([index,token,d])=>({index,token,score:d-(owns(token)?1.8:0)}))
         .sort((a,b)=>a.score-b.score || a.token-b.token).slice(0,limit);
       for (const s of slots) if (!choices.some(c=>s.token===c.token)) reset(s);

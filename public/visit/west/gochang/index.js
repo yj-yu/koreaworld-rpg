@@ -59,7 +59,7 @@ export function create(K) {
     const p = P(), at = path.find(p.x, p.z); place = at.d < 40 ? at : null; if (!stone?.on || at.d > BESIDE) return;
     const got = lap.step(at.s), k = kept(), quarter = Math.floor(lap.gone / path.length * 4);
     if (got === 'start') { told = 0; K.say('답성놀이를 시작했어요. 성벽을 따라 문 반대쪽까지 돌아요'); }
-    else if (got === 'lap') { k.laps = Math.min(3, (k.laps || 0) + 1); K.reward(R.REWARD[k.laps - 1]); sounds.bell(p.x, p.z); K.say(R.BLESSINGS[k.laps - 1]); told = 0; }
+    else if (got === 'lap') { K.fun?.(); k.laps = Math.min(3, (k.laps || 0) + 1); K.reward(R.REWARD[k.laps - 1]); sounds.bell(p.x, p.z); K.say(R.BLESSINGS[k.laps - 1]); told = 0; }
     else if (got === 'on' && quarter > told) { told = quarter; K.say(['', '성벽 사분의 일을 돌았어요', '성벽 절반을 돌았어요. 고을이 내려다보여요', '조금만 더 가면 한 바퀴예요'][quarter]); }
     if (got) { k.lap = lap.state(); K.save(); }
   }

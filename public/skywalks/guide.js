@@ -48,6 +48,7 @@ export function createGuide(K, b, line, boards) {
     const end = on && abs(t) > half - 4 ? Math.sign(t) : 0;
     if (!on) came = 0; else if (end && !came) came = end; else if (end && end !== came) {
       came = end;
+      K.fun?.();
       if (hasDay(K.kept, 'crossed', day.n)) return;
       rememberDay(K.kept, 'crossed', day.n);
       K.save();

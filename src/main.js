@@ -469,7 +469,7 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   if (e.code === 'KeyR' && R.racing?.handleKey(e.code)) return;
   if (e.code === 'KeyR' && !e.shiftKey && st.mode === 'walk' && !C.raceMode && !D.body.classList.contains('ui-modal')) return void ($('car-btn') ? $('car-btn').click() : toggleCar()); // 25차 비평: 근처 행동과 상관없이 내 차 (위 막대 차 단추와 같은 길)
-  if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && walking.coyoteT <= 0 && !fleet.paraOpen && st.vy < -2) fleet.deployParachute(person);
+  if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && !st.seat?.indoors && walking.coyoteT <= 0 && !fleet.paraOpen && st.vy < -2) fleet.deployParachute(person);
   if (e.code === 'KeyZ' && e.repeat) return;
   if (e.code === 'KeyZ' && !e.shiftKey && map.travelTarget()) return map.travel(map.travelTarget());
   if (e.code === 'KeyZ' && st.mode !== 'drive') toggleAutoFly(e.shiftKey); else keyActions[e.code]?.(e);

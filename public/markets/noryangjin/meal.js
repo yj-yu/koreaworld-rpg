@@ -13,7 +13,7 @@ function material(K, tex) {
 }
 
 export function createMeal(K, F, V, folk) {
-  const { L } = K, mat = material(K, V.pictures()), H = hand(K, mat, 5000), chop = chopsticks(H), C = V.cells, T3 = K.THREE; let seat = null, S = null, busy = false, dead = false;
+  const { L } = K, mat = material(K, V.pictures()), H = hand(K, mat, 5000), chop = chopsticks(H), C = V.cells, T3 = K.THREE; let seat = null, S = null, dead = false;
   const uv = k => ({ uv: C[k] }), CUT = [.26, .84], cut = i => [CUT[0] + (CUT[1] - CUT[0]) * i / M.BITES, CUT[0] + (CUT[1] - CUT[0]) * (i + 1) / M.BITES];
   const lay = (T, k, w, d, a = 0, b = 1) => { const u = C[k]; T.add(new T3.PlaneGeometry(w * (b - a), d), 0xffffff, ((a + b) / 2 - .5) * w, .004, 0, { rx: -PI / 2, uv: [u[0] + (u[2] - u[0]) * a, u[1], u[0] + (u[2] - u[0]) * b, u[3]] }); }, flat = (...q) => H.shape(T => lay(T, ...q));
   const shapes = () => S ||= {
@@ -25,23 +25,66 @@ export function createMeal(K, F, V, folk) {
   };
   // ---- which table is meant: a free seat close to the player
   const roomAt = p => M.ROOMS.find(r => p.x > r.x0 - .5 && p.x < r.x1 + .5 && p.z > r.z0 - .9 && p.z < r.z1 + .9 && p.y > M.F2 - .5);
-  const taken = (t, a, b) => folk.guests.some(q => q.table === t.i && q.seat === a + '/' + b && q.y > -1e3);
-  function free(p) { let best = null, d = 4; for (const t of M.TABLES) { if (hypot(t.x - p.x, t.z - p.z) > 4) continue; if (folk.guests.some(q => q.table === t.i && q.y > -1e3)) continue; for (const [a, b] of M.SEATS) { if (a > 0) continue; const e = hypot(t.x + a - p.x, t.z + b - p.z); if (e < d && !taken(t, a, b)) { d = e; best = { t, a, b }; } } } return best; }
+  // Diners are only drawn near the upstairs visitor. Their tables
+  // remain occupied before the first refresh and while choosing a menu.
+  function free(p, r) {
+    let best = null, d = 4;
+    for (const t of M.TABLES) {
+      if (t.room !== r.i || M.PARTIES.includes(t)) continue;
+      for (const [a, b] of M.SEATS) {
+        const e = hypot(t.x + a - p.x, t.z + b - p.z);
+        if (e < d) { d = e; best = { t, a, b }; }
+      }
+    }
+    return best;
+  }
   const dishes = bag => bag ? M.FISH[bag.k].steam ? [['쪄서 상차림', M.TABLE_FEE + M.STEAM_FEE, 0]] : [['회와 상차림', M.TABLE_FEE, 0], ['회와 상차림, 매운탕까지', M.TABLE_FEE + M.SOUP_FEE, 1]] : [];
   function order(p) {
-    const q = free(p), r = roomAt(p); if (!q || !r) return K.say('빈자리가 없어요. 옆 식당을 보세요'); const bag = K.kept.bag, old = bag && Date.now() - bag.at > M.KEEP_HOURS * 36e5; if (old) { delete K.kept.bag; K.save(); }
+    const r = roomAt(p), q = r && free(p, r); if (!q) return K.say('빈자리가 없어요. 옆 식당을 보세요'); const bag = K.kept.bag, old = bag && Date.now() - bag.at > M.KEEP_HOURS * 36e5; if (old) { delete K.kept.bag; K.save(); }
     const B = old ? null : bag, sub = B ? [L('{name} {kg} kg을 가져왔어요.', { name: L(M.FISH[B.k].name), kg: B.kg }), L('상차림은 한 사람에 {n}원, 쌈 채소와 양념, 밑반찬이 나와요.', { n: won(M.TABLE_FEE) })] : [L('1층에서 활어를 골라 오면 상을 차려 줘요. 그냥 앉아서 모둠회를 시켜도 돼요.')];
-    K.G().interact?.show?.(L(r.name), sub, [...dishes(B).map(([n, w, soup]) => [L(n), w, () => sit(q, r, w, { k: B.k, gift: B.gift, soup, bag: true })]), ...(B ? [] : [[L('모둠회 한 접시'), 40000, () => sit(q, r, 40000, { k: 'mix', soup: 0 })]])]);
+    const current = visitor(K);
+    const menu = B ? dishes(B) : [['모둠회 한 접시', 40000, 0]];
+    K.G().interact?.show?.(L(r.name), sub, menu.map(([name, price, soup]) => [L(name), price, () => {
+      if (!current() || (K.kept.bag || null) !== (B || null)) return;
+      sit(q, r, price, { k: B?.k ?? 'mix', gift: B?.gift, soup });
+    }]));
   }
-  async function sit(q, r, price, m) {
-    if (busy || seat) return; busy = true; const ok = visitor(K), valid = () => !dead && ok() && K.onFoot();
-    try {
-      const bag = K.kept.bag; if (m.bag && !bag) return; if (!await K.pay(price, valid)) { if (valid()) K.say('돈이 모자라요. {n}원이 필요해요', { n: won(price) }); return; }
-      if (m.bag) { delete K.kept.bag; K.save(); } cue('card_pay', .45); shapes();
-      const w = F.world(q.t.x + q.a, q.t.y, q.t.z + q.b), yaw = (q.a < 0 ? PI / 2 : -PI / 2) + F.RY;
-      const c = takeSeat({ x: w[0], y: w[1], z: w[2], yaw, h: SEAT, table: TOP }, { back: .5, up: () => { chop.reset(); if (seat && seat.left + seat.soup > 0) K.say('남은 음식은 두고 일어났어요'); seat = null; }, ready: () => { K.say('젓가락으로 한 점씩 드세요. 움직이면 일어나요'); } });
-      if (!c) { K.reward(0, price); return; } const s = seat = { c, q, r, m, t: 0, came: false, left: M.BITES, soup: m.soup ? M.SPOONS : 0, yaw, in: q.b > 0 ? -1 : 1 }; s.cook = folk.men.by('cook-' + r.i); folk.busy(s.cook, 'serve'); folk.say(s.cook, '금방 차려 드릴게요!');
-    } finally { busy = false; }
+  function sit(q, r, price, m) {
+    if (dead || seat || !K.onFoot() || !M.isOpen('eat', K.hour())) return;
+    const p = F.here(), bag = K.kept.bag, current = visitor(K);
+    if (roomAt(p) !== r || hypot(q.t.x + q.a - p.x, q.t.z + q.b - p.z) >= 4 ||
+        q.t.room !== r.i || M.PARTIES.includes(q.t)) return;
+    const w = F.world(q.t.x + q.a, q.t.y, q.t.z + q.b), yaw = (q.a < 0 ? PI / 2 : -PI / 2) + F.RY;
+    const c = takeSeat({ x: w[0], y: w[1], z: w[2], yaw, h: SEAT, table: TOP }, {
+      back: .5,
+      up() {
+        chop.reset();
+        if (seat?.came && seat.left + seat.soup > 0 && current()) K.say('남은 음식은 두고 일어났어요');
+        seat = null;
+      },
+    });
+    if (!c) return;
+    const s = seat = { c, q, r, m, price, bag, current, t: 0, came: false, left: M.BITES,
+      soup: m.soup ? M.SPOONS : 0, yaw, in: q.a * q.b > 0 ? 1 : -1 };
+    s.cook = folk.men.by('cook-' + r.i);
+    folk.busy(s.cook, 'serve');
+    folk.say(s.cook, '금방 차려 드릴게요!');
+  }
+  // Walking up to the chair and waiting in the kitchen are cancellable.
+  // Charge only at service, with the original order still on this table.
+  async function serve(s) {
+    s.serving = true;
+    const valid = () => !dead && seat === s && s.current() && s.c.on &&
+      K.G().st.seat === s.c && K.kept.bag === s.bag;
+    if (!await K.pay(s.price, valid)) {
+      if (valid()) K.say('돈이 모자라요. {n}원이 필요해요', { n: won(s.price) });
+      s.c.end();
+      return;
+    }
+    if (s.bag) { delete K.kept.bag; K.save(); }
+    s.came = true;
+    cue('card_pay', .45);
+    K.say('젓가락으로 한 점씩 드세요. 움직이면 일어나요');
   }
   /** a place on the table: a to the right of the eater, b away from them */
   const on = (s, a, b, y = 0) => { const n = sin(s.yaw), k = cos(s.yaw), P = s.spot ||= F.world(s.q.t.x + s.q.a, s.q.t.y, s.q.t.z + s.q.b); return [P[0] - k * a + n * b, P[1] + TOP + y, P[2] + n * a + k * b]; };
@@ -54,7 +97,11 @@ export function createMeal(K, F, V, folk) {
   function eaten() { const s = seat; cue('puddle', .1, undefined, undefined, { rate: 1.9 }); if (!s || s.left + s.soup > 0 || s.done) return; s.done = true; const k = K.kept, first = !(k.ate ||= {})[s.m.k]; k.ate[s.m.k] = (k.ate[s.m.k] || 0) + 1; K.save(); K.reward(first ? 40 : 12); K.say(TASTE[s.m.k]); dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'eat', icon: '🍣' } })); folk.say(s.cook, '맛있게 드셨어요? 또 오세요!'); }
   // ---- drawing
   function meals(s, dt) {
-    const S2 = shapes(), P = s.c.job; if (!s.c.on) return; s.t += dt; if (!s.came && s.t > 2.2) { s.came = true; cue('kiosk_tap', .2, undefined, undefined, { rate: .8 }); }
+    if (!s.current() || K.G().st.seat !== s.c) return s.c.end();
+    if (!s.c.on) return;
+    const S2 = shapes(), P = s.c.job;
+    if (s.came || s.t < 2.2) s.t += dt;
+    if (!s.serving && s.t >= 2.2) void serve(s);
     const y = s.yaw, put = (p, a, b, h = 0, o = 0, k = 1) => { const w = on(s, a, b, h); H.put(p, w[0], w[1], w[2], y + o, 0, 0, k); }; const e = s.in; put(S2.dip, .2, .385); put(S2.sides, e * .5, .56); put(S2.bottle, -e * .29, .84); put(S2.cup, -e * .2, .8);
     if (s.came) { const u = smooth((s.t - 2.2) / .5), lift = .12 * (1 - u); if (s.m.k === 'crab') { put(S2.steamed, 0, PLATE, lift); for (let i = 0; i < s.left; i++) { const [a, b] = slot(i, true); put(S2.leg, a, b, lift, i % 2 ? .3 : PI - .3, .8); } } else { put(S2.ends, 0, PLATE, lift); for (let i = 0; i < M.BITES; i++) put((i < s.left ? S2.sashimi : S2.bare)[i], 0, PLATE, lift); } if (s.m.gift) { put(S2.side, -e * .36, .62); put(S2.squirt, -e * .36, .62); } if (s.m.soup) { put(S2.stove, e * .42, .84); put(S2.pot, e * .42, .84, .055); } }
     if (s.came && !s.done || chop.busy) { const r = on(s, .02, .46, .12); chop.step(dt, P, r); chop.draw(P); } else { P.do = 'table'; P.at = null; }

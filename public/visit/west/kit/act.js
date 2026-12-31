@@ -59,7 +59,7 @@ export function createActs(K) {
     },
     away: (spot, r) => hypot(P().x - spot.x, P().z - spot.z) > r,
     /** the first time a thing is done brings more */
-    done(name, first, again = 5) { if (!active()) return false; const k = K.kept, new1 = !k[name]; k[name] = (k[name] || 0) + 1; K.save(); K.reward(new1 ? first : again); return new1; },
+    done(name, first, again = 5) { if (!active()) return false; const k = K.kept, new1 = !k[name]; k[name] = (k[name] || 0) + 1; K.save(); K.fun?.(); K.reward(new1 ? first : again); return new1; },
     dispose() { dead = true; keys.clear(); },
   };
   return acts;

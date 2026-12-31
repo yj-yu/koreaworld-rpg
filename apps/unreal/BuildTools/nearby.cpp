@@ -422,6 +422,41 @@ static void CheckStance(const std::string& Root,const Collection& Table,const Ko
         return std::sqrt(KoopLive::Dot(D,D));
     };
     const auto Rest=V.Transform(16).Origin;
+    for (const std::string Which:{"CoatFloor","CoatCarry","BraceFloor","KneesFront","KneesBack"})
+    {
+        const auto File=Read(Root+Which+".kxl");
+        KoopLayers::Frame Frame;
+        assert(Frame.Open(File.data(),File.size()));
+        const auto* Cue=Frame.Gestures.Find(0);
+        assert(Cue && Cue->Legs && Cue->FittedLegs && Fit.Supports(Cue));
+        const auto A=Frame.Base.At(0);
+        U32 Row=0;
+        const Rig* R=Table.Find(A.Model,Row);
+        assert(R && Row==16);
+        Closeup G;
+        assert(G.Set(Row,Frame.At(0),Frame.AtFace(0),A.Id,Cue,R));
+        const bool Lying=Which=="CoatFloor" || Which=="CoatCarry";
+        assert(Lying ? G.Ground.Closed>.98f : G.Ground.Closed==0);
+        if (Lying || Which=="BraceFloor") assert(G.Ground.Weight>.99f);
+        std::vector<Point> Garment(V.Vertices(false));
+        for (U32 I=0;I<Garment.size();++I) Garment[I]=V.Point(false,16,I).Point;
+        Fit.Move(Cue,[&](U32 I,Point D,Point) {
+            auto& P=Garment[I];
+            P.X+=D.X; P.Y+=D.Y; P.Z+=D.Z;
+        });
+        float Low=1000;
+        for (const auto& P:Garment)
+        {
+            G.Ground.Include(P.Z);
+            Low=std::min(Low,P.Z);
+        }
+        // No release of the outfit, and no lift large enough to
+        // separate a hand from the person pulling it up.
+        assert(std::abs(G.Ground.Lift())<3);
+        assert(std::abs(Low+G.Ground.Lift())<.6f);
+        assert(G.Set(Row,Frame.At(0),Frame.AtFace(0),A.Id));
+        assert(!G.Ground.Lift() && !G.Ground.Closed);
+    }
     float Shallow=0,Deep=0;
     for (const std::string Which:{"ChildLower","ChildKneel","ChildRise",
                                   "Helper","Duck","Separate","SmallBow","DeepBow","RestKnees","LeftLower","RightLower",

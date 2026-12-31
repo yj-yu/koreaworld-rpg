@@ -228,7 +228,7 @@ struct FView
             if (const auto* Fit=Layers.Closeup(C.Motion.Index))
             {
                 Closeup Look;
-                if (HasFaces && Look.Set(C.Row,C.Motion,C.Look,C.Id,Action))
+                if (HasFaces && Look.Set(C.Row,C.Motion,C.Look,C.Id,Action,C.Model))
                 {
                     Used|=1u<<Fit->Slot;
                     auto Guest=F;

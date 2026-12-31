@@ -1771,6 +1771,7 @@ for (const f of walk('public/app-ext')) {
   } else if (/^public\/app-ext\/north-(kiosks|posters|cycle-parking|postboxes|koryo-map|chimchon|furrows|gyenam|yard|kitchen-gardens|kosan|beach|migok|chongjin-lake|jungphyong-green|chongbong|ryonpho-gardens|manpo|haean|majon-beach)\.js$/.test(f)) {
     // Share the compact geometry and rotated footprint builders.
     const expected = ['./north-display-kit.js'];
+    if (f.endsWith('/north-kiosks.js')) expected.push('./north-arm-poses.js', './north-moorings.js', './north-kimchaek-kit.js');
     if (f.endsWith('/north-koryo-map.js')) expected.push('./north-map-letters.js');
     assert.deepEqual(imps, expected);
     const kit = await import('../public/app-ext/north-display-kit.js');

@@ -240,7 +240,7 @@ export function create(K) {
   function told(e) {
     if (e === 'skim' || e === 'clear') sound('slosh', .5); if (e === 'jig') sound('bubble', .25); if (e === 'pull') sound('slosh', .4); if (e === 'bite') { sound('chae', .6); sound('slosh', .5, .05); }
     if (e === 'ground') K.say('미끼가 바닥에 닿았습니다. 조금씩 들었다 놓으세요'); else if (e === 'lost') K.say('놓쳤습니다! 찌가 떨리면 바로 채세요'); else if (e === 'off') K.say('줄이 느슨해져 산천어가 빠져나갔습니다'); else if (e === 'hooked') K.say('물었습니다! 쉬지 말고 당기세요');
-    else if (e === 'catch' && seat.trial) { flop = 0; sound('cheer', near * .6); K.say('🐟 연습에서 {n}cm 산천어를 낚았습니다!', { n: hole.size }); }
+    else if (e === 'catch' && seat.trial) { K.fun?.(); flop = 0; sound('cheer', near * .6); K.say('🐟 연습에서 {n}cm 산천어를 낚았습니다!', { n: hole.size }); }
     else if (e === 'catch') { const k = K.kept; flop = 0; feel.cheer = 1; sound('cheer', near * .6); k.fish = (k.fish || 0) + 1; k.best = Math.max(k.best || 0, hole.size); K.say(S.once('fish', 45) ? '🐟 {n}cm 산천어를 낚았습니다! 옆자리에서 박수가 나옵니다' : '🐟 {n}cm 산천어! 지금까지 {m}마리, 가장 큰 것은 {b}cm', { n: hole.size, m: k.fish, b: k.best }); }
   }
   function pay(direct = false) {

@@ -1,6 +1,7 @@
 // Garak Market (가락시장) and Garak Mall (가락몰): what fills the halls that structs/garak-halls.js opens. Goods, forklifts, merchants, the night auction, buying.
 //   Loaded on approach (visit/index.js) and given back on leaving. Goods and vehicles are one instanced draw (garak-goods.js), the merchants are guests of the street
 //   crowd (merchants.js). Where things stand: garak-lay.js. Auction rules: garak-auction.js. The market never closes, but its parts have their hours.
+import { visitor } from '../lib/visitor.js';
 import { toWorld, toLocal, yard, SOUTH, HALL, SITE } from '../structs/garak-plan.js';
 import { pictures, heap, stock, L as PIC } from './garak-goods.js';
 import { laying, DRIVES, SALE } from './garak-lay.js';
@@ -20,6 +21,36 @@ const within = (h, [a, b]) => a <= b ? h >= a && h < b || b === 24 && a === 0 : 
 
 /** works a generator off a few milliseconds at a time, so that no frame waits for the market */
 async function slices(g, signal) { for (;;) { const t = performance.now(); let r; do { r = g.next(); if (r.done) return r.value; } while (performance.now() - t < 4); await new Promise(f => setTimeout(f, 8)); if (signal?.aborted) return null; } }
+
+const distance = (q, x, z) => {
+  const [s, t] = toLocal(x, z);
+  return hypot(max(0, abs(s - q.s) - q.w + .4), t - q.t);
+};
+
+// One seller changes the offer as soon as a purchase succeeds. A quick
+// second press should never pick up a different bag at a different price.
+export function counterSales(K, men, info, active) {
+  const { L } = K;
+  let busy = false;
+  return async (q, turn = q.turn) => {
+    const current = visitor(K);
+    const valid = () => {
+      if (!active() || !current()) return false;
+      const p = K.G().st.pos;
+      return q.turn === turn && K.onFoot() &&
+        within(K.hour(), info.get(q.id).hours) && distance(q, p.x, p.z) <= 1.7;
+    };
+    if (busy || performance.now() < (q.readyAt ?? 0) || !valid()) return;
+    const [name, price] = SALE[q.line][q.turn % SALE[q.line].length], who = men.by(q.id);
+    busy = true;
+    try {
+      if (!await K.pay(price, valid)) { if (valid()) K.say('돈이 모자라요. {n}원이 필요해요', { n: won(price) }); return; }
+      q.readyAt = performance.now() + 650;
+      cue('card_pay', .4); men.busy(who, 'serve'); setTimeout(() => men.busy(who, null), 4000); men.say(who, ['고맙습니다, 또 오세요!', '좋은 걸로 골라 담았어요!', '덤도 조금 넣었어요!'][q.turn % 3]);
+      const k = K.kept, first = !k.bag; k.bag ||= {}; k.bag[name] = (k.bag[name] || 0) + 1; K.save(); K.say('{s} 샀어요', { s: L(name) }); if (first) void K.reward(20); q.turn++;
+    } finally { busy = false; }
+  };
+}
 
 export async function create(K) {
   const { L } = K, G = K.G, H = heap(yard, toWorld, SOUTH), plan = await slices(laying(H), K.signal), art = plan && await slices(pictures(K.THREE), K.signal); if (!art) return null;
@@ -58,43 +89,41 @@ export async function create(K) {
     }
   }
   // ---- the auction
-  const [ax, az] = toWorld(plan.auction.s, plan.auction.t); let shown = '', guess = null, bell = -1;
+  const [ax, az] = toWorld(plan.auction.s, plan.auction.t); const game = auctionGame(K, ax, az); let shown = '', bell = -1, session;
   function auction() {
     const h = K.hour(), lot = lotAt(h, Date.now() / 1e3), d = hypot(ax - P().x, az - P().z); let lines;
     if (lot) lines = [[L(lot.sale.name) + ' ' + L('경매'), '#7fe0a8', 20], [L(lot.name), '#ffffff', 17], [L('{n}원', { n: won(lot.shown) }), lot.stage === 'sold' ? '#ff6a5a' : '#ffd84a', 25], [lot.stage === 'sold' ? L('낙찰 {n}번', { n: lot.dealer }) : lot.stage === 'call' ? L('응찰 중') : L('{n}상자', { n: lot.boxes }), '#9fd0ff', 18]];
     else { const [, s] = nextSale(h); lines = [[L('다음 경매'), '#7fe0a8', 20], [L(s.name), '#ffffff', 22], [`${String(s.from % 24 | 0).padStart(2, '0')}:${s.from % 1 ? '30' : '00'}`, '#ffd84a', 28]]; }
     const key = lines.map(q => q[0]).join('|'); if (key !== shown && d < 90) { shown = key; art.board(lines); }
-    if (!lot || d > 22) { if (guess && (!lot || lot.n !== guess.n)) guess = null; return; }
+    if (!lot || d > 22) { game.update(null); return; }
+    if (session !== lot.sale) { session = lot.sale; bell = -1; }
+    game.update(lot);
     const caller = men.by('auctioneer'); if (lot.stage === 'call' && bell !== lot.n + .5) { bell = lot.n + .5; men.say(caller, ['자, {0} 나갑니다! 응찰하세요!', '{0}, 얼마 나옵니까!', '{0}, 자 올라갑니다!'].map(t => L(t, { 0: L(lot.name) }))[lot.n % 3], 4); }
-    if (lot.stage === 'sold' && bell !== lot.n) { bell = lot.n; cue('kiosk_tap', .5, ax, az, { rate: 1.3 }); cue('kiosk_tap', .5, ax, az, { rate: 1, delay: .18 }); men.say(caller, L('{n}번, {w}원 낙찰!', { n: lot.dealer, w: won(lot.price) }), 3.5);
-      if (guess?.n === lot.n) settle(lot); guess = null; }
+    if (lot.stage === 'sold' && bell !== lot.n) { bell = lot.n; cue('kiosk_tap', .5, ax, az, { rate: 1.3 }); cue('kiosk_tap', .5, ax, az, { rate: 1, delay: .18 }); men.say(caller, L('{n}번, {w}원 낙찰!', { n: lot.dealer, w: won(lot.price) }), 3.5); }
   }
-  function settle(lot) {
-    const got = score(guess.won, lot.price), k = K.kept, day = floor(K.kst().getTime() / 864e5); if (k.day !== day) { k.day = day; k.paid = 0; }
-    k.guesses = (k.guesses || 0) + 1; if (got > 10) k.right = (k.right || 0) + 1; const pay = got && k.paid < 8; if (pay) k.paid++; K.save();
-    K.say(got > 10 ? '맞혔어요! {n}원에 낙찰됐어요' : got ? '아깝네요. {n}원에 낙찰됐어요' : '이번에는 {n}원에 낙찰됐어요', { n: won(lot.price) }); if (pay) void K.reward(got);
-  }
-  // ---- buying a bag from a merchant
-  const shops = plan.shops.map(q => { const [x, z] = toWorld(q.s, q.t); return { ...q, x, z, turn: 0 }; }); let busy = false;
-  async function buy(q) {
-    if (busy) return; const [name, price] = SALE[q.line][q.turn % SALE[q.line].length], who = men.by(q.id); busy = true;
-    try {
-      if (!await K.pay(price, () => !dead && hypot(P().x - q.x, P().z - q.z) < 6)) { if (!dead) K.say('돈이 모자라요. {n}원이 필요해요', { n: won(price) }); return; }
-      cue('card_pay', .4); men.busy(who, 'serve'); setTimeout(() => men.busy(who, null), 4000); men.say(who, ['고맙습니다, 또 오세요!', '좋은 걸로 골라 담았어요!', '덤도 조금 넣었어요!'][q.turn % 3]);
-      const k = K.kept, first = !k.bag; k.bag ||= {}; k.bag[name] = (k.bag[name] || 0) + 1; K.save(); K.say('{s} 샀어요', { s: L(name) }); if (first) void K.reward(20); q.turn++;
-    } finally { busy = false; }
-  }
+  const shops = plan.shops.map(q => { const [x, z] = toWorld(q.s, q.t); return { ...q, x, z, turn: 0 }; });
+  const buy = counterSales(K, men, info, () => !dead);
   let slow = 0, look = 0, lx = 1e9, lz = 1e9, open = [];
   drive(0); goods.choose(P().x, P().z); fit.pick(P().x, P().z);
   return {
     plan, goods, fit, men, get food() { return food; }, cars, buy, shops, get lit() { return lit; },
     near(x, z, out) {
-      if (dead || !K.onFoot()) return; const h = K.hour(), da = hypot(x - ax, z - az), lot = lotAt(h, Date.now() / 1e3);
-      if (da < 9) {
-        if (lot && lot.stage === 'ask' && guess?.n !== lot.n) lot.choices.forEach((w, i) => out.push({ kind: 'visit', s: 'garak-guess-' + i, x: ax, z: az, d: .2 + i * .1, r: 9, low: -1, icon: '🔨', label: L('{s} 낙찰가 맞히기: {n}원', { s: L(lot.name), n: won(w) }), run: () => { const now = lotAt(K.hour(), Date.now() / 1e3); if (now?.n !== lot.n || now.stage !== 'ask') return K.say('이번 물건은 응찰이 시작됐어요. 다음 물건을 기다려요'); guess = { n: lot.n, won: w }; cue('kiosk_tap', .3); K.say('{n}원으로 적었어요. 낙찰을 기다려요', { n: won(w) }); } }));
-        else if (!lot) { const [wait, s] = nextSale(h); out.push({ kind: 'visit', s: 'garak-next', x: ax, z: az, d: 1, r: 9, low: 0, icon: '🔨', label: L('경매 시간표 보기'), run: () => K.say('다음은 {s} 경매예요. {n}시간쯤 뒤에 시작해요', { s: L(s.name), n: Math.max(1, Math.round(wait)) }) }); }
+      if (dead || !K.onFoot()) return;
+      if (hypot(x - ax, z - az) < 9) game.near(out);
+      const h = K.hour();
+      for (const q of shops) {
+        if (abs(q.x - x) > 8 || abs(q.z - z) > 8) continue;
+        const d = distance(q, x, z);
+        if (d > 1.7) continue;
+        const { hours } = info.get(q.id), turn = q.turn;
+        const prompt = { kind: 'visit', s: 'garak-' + q.id, x: q.x, z: q.z, d: d + .4, r: 2.1, low: -1, icon: '🛍️' };
+        if (!within(h, hours)) {
+          out.push({ ...prompt, low: 0, label: L('영업시간 보기'), run: () => K.say('이 가게는 {a}시부터 {b}시까지 열어요.', { a: hours[0], b: hours[1] }) });
+          continue;
+        }
+        const [name, price] = SALE[q.line][turn % SALE[q.line].length];
+        out.push({ ...prompt, label: L('{s} 사기 ({n}원)', { s: L(name), n: won(price) }), run: () => buy(q, turn) });
       }
-      for (const q of shops) { if (abs(q.x - x) > 8 || abs(q.z - z) > 8) continue; const [s, t] = toLocal(x, z), d = hypot(max(0, abs(s - q.s) - q.w + .4), t - q.t); if (d > 1.7) continue; const r = info.get(q.id); if (!within(h, r.hours)) continue; const [name, price] = SALE[q.line][q.turn % SALE[q.line].length]; out.push({ kind: 'visit', s: 'garak-' + q.id, x: q.x, z: q.z, d: d + .4, r: 2, low: -1, icon: '🛍️', label: L('{s} 사기 ({n}원)', { s: L(name), n: won(price) }), run: () => buy(q) }); }
     },
     step(dt) {
       if (dead) return; const p = P(); drive(dt); men.step(dt, true);
@@ -105,5 +134,81 @@ export async function create(K) {
       }
     },
     dispose() { dead = true; off(); coll()?.removeExtra?.(solids); light(false); men.clear(); art.map.dispose(); words.map.dispose(); K.clear(); heaps.release(); },
+  };
+}
+
+// One street action opens the three prices. No wallet transaction: the
+// player is watching the board, not bidding as a licensed dealer.
+export function auctionGame(K, ax, az) {
+  const { L } = K;
+  let guess = null;
+  const same = (a, b) => a && b && a.n === b.n && a.sale === b.sale;
+  const now = () => lotAt(K.hour(), Date.now() / 1000);
+  const day = () => floor(K.kst().getTime() / 864e5);
+  const close = () => {
+    const p = K.G().st.pos;
+    return K.onFoot() && hypot(p.x - ax, p.z - az) < 9;
+  };
+  function active(lot) {
+    if (!guess) return null;
+    if (!lot || lot.sale !== guess.sale || !guess.current() || !close()) {
+      guess = null;
+    } else if (lot.n !== guess.n) {
+      // On a phone, a tab can skip every frame between the bell and
+      // the next lot. The scanner may come back before the board does.
+      if (lot.n === guess.n + 1 && guess.day === day()) settle(guess);
+      guess = null;
+    }
+    return guess;
+  }
+  function choose(lot) {
+    const current = visitor(K);
+    const [, lo, hi] = lot.sale.lots.find(([name]) => name === lot.name);
+    const hint = L('예상 낙찰가 {a}~{b}원', { a: won(lo), b: won(hi) });
+    const k = K.kept, sub = [hint];
+    if (k.guesses) sub.push(L('지금까지 {n}번 중 {r}번 맞혔어요', { n: k.guesses, r: k.right || 0 }));
+    const rows = lot.choices.map(w => [L('{n}원', { n: won(w) }), null, () => {
+      if (!current() || !close()) return;
+      const live = now();
+      if (!same(lot, live) || live.stage !== 'ask') return K.say('이번 물건은 응찰이 시작됐어요. 다음 물건을 기다려요');
+      if (active(live)) return;
+      guess = { n: lot.n, sale: lot.sale, won: w, price: lot.price, day: day(), current };
+      cue('kiosk_tap', .3); K.say('{n}원으로 적었어요. 낙찰을 기다려요', { n: won(w) });
+    }]);
+    return K.G().interact.show(L('{s} 낙찰가 맞히기 (무료)', { s: L(lot.name) }), sub, rows);
+  }
+  function settle(lot) {
+    const got = score(guess.won, lot.price), k = K.kept, today = day();
+    if (today !== guess.day) return;
+    if (k.day !== today) { k.day = today; k.paid = 0; }
+    k.guesses = (k.guesses || 0) + 1; if (got > 10) k.right = (k.right || 0) + 1; const pay = got && k.paid < 8; if (pay) k.paid++; K.save();
+    K.say(got > 10 ? '맞혔어요! {n}원에 낙찰됐어요' : got ? '아깝네요. {n}원에 낙찰됐어요' : '이번에는 {n}원에 낙찰됐어요', { n: won(lot.price) }); if (pay) void K.reward(got);
+  }
+  return {
+    update(lot) {
+      if (active(lot) && lot.stage === 'sold') { settle(lot); guess = null; }
+    },
+    near(out) {
+      const lot = now(), offer = { kind: 'visit', s: 'garak-guess', x: ax, z: az, d: .2, r: 9, low: -1, icon: '🔨' };
+      if (!lot) {
+        guess = null;
+        out.push({ ...offer, s: 'garak-next', label: L('경매 시간표 보기'), run() {
+          const [wait, s] = nextSale(K.hour());
+          K.say('다음은 {s} 경매예요. {n}시간쯤 뒤에 시작해요', { s: L(s.name), n: Math.max(1, Math.round(wait)) });
+        } });
+        return;
+      }
+      const label = active(lot) ? L('내 예상가 {n}원', { n: won(guess.won) })
+        : lot.stage === 'ask' ? L('{s} 낙찰가 맞히기 (무료)', { s: L(lot.name) })
+        : L('다음 물건까지 {n}초', { n: Math.ceil(LOT - lot.k) });
+      out.push({ ...offer, label, run() {
+        if (!close()) return;
+        const live = now();
+        if (!same(live, lot)) return K.say('물건이 바뀌었어요. 전광판을 다시 확인해 보세요.');
+        if (live.stage === 'ask' && !active(live)) return choose(live);
+        if (live.stage === 'sold') return K.say('이번에는 {n}원에 낙찰됐어요', { n: won(live.price) });
+        K.say('다음 물건까지 {n}초', { n: Math.ceil(LOT - live.k) });
+      } });
+    },
   };
 }

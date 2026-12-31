@@ -2907,6 +2907,62 @@ try{
     assert.equal(collider.extra.length,base+sites.length);
     assert.ok(collider.push(at(0,1.19),.33,y+1));
     for(let i=-2;i<=2;i+=.25)assert.ok(!collider.push(at(i,2.2),.33,y+1));
+    // Keep the same buffers while the sign, food and seller change.
+    // A dry-goods booth can be visible beside a drinks window.
+    for(const [i,site] of sites.entries()){
+      const booth=scene.children[i],g=booth.geometry,sheet=booth.material.map;
+      const step=(k,h)=>{
+        stand.watch(()=>({k}),h);
+        assert.equal(booth.geometry,g);
+        assert.equal(booth.material.map,sheet);
+        assert.equal(collider.extra.length,base+sites.length);
+        const {start,count}=g.drawRange;
+        return [start,count===Infinity?g.index.count:start+count];
+      };
+      const warm=step('summer',12),closed=step('bare',7.99),served=step('bare',8);
+      assert.deepEqual(step('bare',17.99),served);
+      assert.deepEqual(step('bare',18),closed);
+      assert.deepEqual(step('autumn',12),warm);
+      assert.equal(warm[0],0);
+      assert.equal(served[1],g.index.count);
+      if(site.dry){
+        assert.deepEqual(served,warm);
+        assert.deepEqual(closed,warm);
+      }else{
+        assert.equal(served[0],closed[0]);
+        assert.ok(served[0]>0&&served[0]<warm[1]&&warm[1]<closed[1]&&closed[1]<served[1]);
+        for(const cut of [...warm,...closed,...served])assert.equal(cut%3,0);
+        const p=g.attributes.position,n=g.attributes.normal;
+        let reads=0;
+        const winter=(_,lat,y)=>{
+          assert.ok(Math.abs(37.5665-site.z/110950-lat)<.000006);
+          assert.equal(y,site.y);
+          reads++;
+          return {k:'bare'};
+        };
+        const before=p.version;
+        stand.watch(winter,10,{x:site.x,z:site.z+21},200);
+        stand.watch(winter,18,site,200);
+        assert.equal(p.version,before);
+        stand.watch(winter,10,site,0);
+        const start=p.updateRanges[0].start;
+        assert.equal(start,n.updateRanges[0].start);
+        assert.ok(start>3*g.index.getX(closed[1]));
+        const values=p.array.slice(start);
+        stand.watch(winter,10,site,2345);
+        assert.equal(reads,1);
+        assert.equal(p.version,before+2);
+        assert.notDeepEqual(p.array.subarray(start),values);
+        stand.watch(winter,10,site,0);
+        assert.deepEqual(p.array.subarray(start),values);
+        for(let j=warm[1];j<served[1];j++){
+          const v=g.index.getX(j);
+          assert.ok(Math.abs(p.getX(v))<.858);
+          assert.ok(p.getZ(v)<1.44);
+          assert.ok(p.getY(v)>1.17&&p.getY(v)<2.57);
+        }
+      }
+    }
     const {tris,bytes,getReleased}=measure(scene);
     most=Math.max(most,tris);
     largest=Math.max(largest,bytes);

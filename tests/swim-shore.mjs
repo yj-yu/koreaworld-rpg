@@ -39,6 +39,18 @@ for (let i = 0; i < 120; i++) {
 assert.equal(notes.length, 1);
 assert.match(notes[0], /다른 곳/);
 
+// A length earns fun. Floating in place doesn't.
+{
+  const actions = [], st = { mode: 'walk', pos: new Vector3(), yaw: 0, camYaw: Math.PI };
+  const G = { st, season: { month: 8 }, coverAt: () => 3, heightAt: () => 0, life: { act: fx => actions.push(fx) } };
+  const swim = createSwim({ G, THREE: { Vector3, Raycaster } });
+  for (let i = 0; i < 600; i++) st.swim(.05, 0, 0, false);
+  assert.deepEqual(actions, []);
+  for (let i = 0; i < 1000 && st.pos.z < 51; i++) st.swim(.05, 1, 0, true);
+  assert.deepEqual(actions, ['fun', 'fun']);
+  swim.dispose();
+}
+
 // Swim east into a 3 m quay. Its northern end has a low step.
 const st = { mode: 'walk', pos: new Vector3(), yaw: Math.PI / 2, camYaw: -Math.PI / 2 };
 const G = { st, season: { month: 8 }, coverAt: x => x < 8 ? 3 : 0,

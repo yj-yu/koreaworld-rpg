@@ -71,6 +71,7 @@ export function create(K) {
   }
   const dayName = { hen: '닭집', jok: '족발집', off: '순대집', gop: '곱창집', dry: '건생선 가게', rice: '떡집', veg: '채소 가게', noodle: '칼국숫집' };
   return {
+    get on() { return !!stalls; },
     men, get ready() { return !!stalls; }, meshes: () => ({ still, stalls, panes }),
     near(x, z, out) {
       if (!stalls || dead) return; const h = K.hour(), push = (s, o) => out.push({ kind: 'visit', s, x, z, d: 0, r: 1, low: -1, ...o });

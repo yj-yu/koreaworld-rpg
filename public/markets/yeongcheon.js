@@ -38,6 +38,8 @@ export function create(K) {
   }
   const go = () => build().catch(e => console.warn('[yeongcheon]', e));
   const api = {
+    // The scene waits for sign fonts. Keep the arrival action until its stall is ready.
+    get on() { return !!act; },
     get mesh() { return mesh; }, get play() { return act; }, men, folk,
     near(x, z, out) { if (!dead && act && near0 < 40) act.near(x, z, out, open, twist); },
     step(dt) {

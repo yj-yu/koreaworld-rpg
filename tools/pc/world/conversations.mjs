@@ -110,12 +110,42 @@ export function installConversations({origin,budget,cues}) {
   // Keep clocks here only while a visible actor has a job to do.
   let reactions,assisted;
   const poses={squat:'by_fallen',call:'call',film:'photo',duck:'cover_head',part:'calm_down',puff:'lean_knees'};
+  // Use the original contact clock, including an approach that starts
+  // before the hands meet and an interrupted reach. Only send local
+  // coordinates. A person can enter view after the impact.
+  function impact(a,face,range,time,state) {
+    const hit=a.shv,down=hit.fall;
+    if (!Number.isFinite(hit.t) || hit.t<0 || a.fell || a.kdA || a.sit) return;
+    let action;
+    if (down) {
+      if (!(a.kdT>0 && hit.k>=0 && hit.k<=1) || !Number.isFinite(hit.k)) return;
+      const hand=hit.offer,side=hand?.side==='L'?-1:1;
+      const phase=(hit.front?1:0)+(hit.rise?2:0);
+      action=[face[0],cues.tumble[0],side,Math.min(hit.t,cues.tumble[2]),1,0,0,hit.k,phase];
+      if (hand?.k>0 && hand.k<=1 && Number.isFinite(hand.k) && Math.abs(hand.x)<=.55 &&
+          Math.abs(hand.z)<=.55 && Math.abs(hand.y)<=1.8 && [hand.x,hand.y,hand.z].every(Number.isFinite))
+        action.push(hand.k,hand.x,hand.y,hand.z);
+    } else {
+      const hands=available(a,null);
+      if (hands===null || a.st || a.act || a.re || a.hl || a.wsPh || a.specT>0 || a.dgT>0 ||
+          hit.t>cues.bumped[2] || !(hit.hard>=0 && hit.hard<=1) ||
+          !(Math.abs(hit.x)<=1 && Math.abs(hit.z)<=1) || ![hit.x,hit.z,hit.hard].every(Number.isFinite)) return;
+      const start=rise(hit.t/.05),fade=rise((1.4-hit.t)/.35);
+      action=[face[0],cues.bumped[0],hands===-1?-1:1,hit.t,start*fade,.42*beat(hit.t,0,.43),0,
+        hit.x,hit.z,hit.hard,Math.abs(hands)];
+    }
+    if (state?.role!==hit) state={role:hit,npc:a.npc,id:a.npc.uuid};
+    state.t=time;
+    (reactions??=new WeakMap()).set(a,state);
+    return {action,state,range,face:down?face:null,down:down?a:null};
+  }
   function reaction(a,face,time,viewer,owner) {
     const r=a.re,down=a.kdT>0,range=distance(a,viewer);
     if (!Number.isFinite(time) || !a.npc?.uuid || a.npc.uuid===owner || a.ab ||
-        !(range<radius*radius && Math.abs(a.y-viewer.y)<2) || a.shv?.fall) return;
+        !(range<radius*radius && Math.abs(a.y-viewer.y)<2)) return;
     let state=reactions?.get(a);
     if (state && (state.npc!==a.npc || state.id!==a.npc.uuid || time<state.t || time-state.t>.6)) state=null;
+    if (a.shv && (!down || a.shv.fall)) return impact(a,face,range,time,state);
     const seed=variation(a);
     let name,age,w=1,side=1,voice=0,brow=0,patient;
     if (down) {
@@ -259,7 +289,7 @@ export function installConversations({origin,budget,cues}) {
     }
     function observe(a,face,eyes) {
       if (eyes) { eyes.brow=eyes.jaw=eyes.glance=0; eyes.mark=undefined; }
-      if (cues && (a.kdT>0 || a.re?.pose || a.re?.ph==='up' || reactions?.has(a))) {
+      if (cues && (a.kdT>0 || a.shv || a.re?.pose || a.re?.ph==='up' || reactions?.has(a))) {
         const entry=reaction(a,face,simTime,viewer,owner);
         if (entry) {
           past.delete(a);
@@ -1283,7 +1313,7 @@ export function installConversations({origin,budget,cues}) {
           return true;
         }
         if (group[i].linked)
-          return selected.some(g=>g.length===11 && g[0]===action[7] && g[7]===action[0]);
+          return selected.some(g=>g.length===11 && g[1]===cues.reach[0] && g[0]===action[7] && g[7]===action[0]);
         if (action.length!==8 || group[i].greeting || action[1]!==cues.give[0] && action[1]!==cues.take[0]) return true;
         const other=action[1]===cues.give[0]?cues.take[0]:cues.give[0];
         if (selected.some(g=>g[0]===action[7] && g[7]===action[0] && g[1]===other && g[3]===action[3])) return true;
@@ -1299,7 +1329,8 @@ export function installConversations({origin,budget,cues}) {
         if (face) {
           // Gradually centre the gaze on the way down. Release it as
           // the original idle stance takes over again.
-          const t=action[3],keep=action[1]===cues.on_stretcher[0]?0:1-rise(t/.44)*rise((2-t)/.46);
+          const t=action[3],keep=action[1]===cues.tumble[0]?1-rise(action[7]):
+            action[1]===cues.on_stretcher[0]?0:1-rise(t/.44)*rise((2-t)/.46);
           face[1]*=keep;face[3]*=keep;
         }
         state.sent=sample;

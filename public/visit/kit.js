@@ -73,6 +73,8 @@ export function makeKit({ THREE, scene, place }) {
       decline?.(null);
       return false;
     },
+    // Fun belongs to the current player, even on a practice run or a repeat with no XP.
+    fun() { if (!visit.signal.aborted) G()?.life?.act?.('fun'); },
     async reward(xp, won = 0) {
       const current = visitor(K);
       if (!current()) return;

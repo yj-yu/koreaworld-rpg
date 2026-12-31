@@ -37,4 +37,18 @@ for (const k of ['꽈배기 꼬아 보기', '분식 매대에 앉기', '{name} {
 // ground that the map's own clutter leaves to the market: the lane and both shops, but no upper floor and no other street
 const mid = Y.at(120, 0), t = Y.at(6.7, -3.4), far = Y.at(120, 12);
 assert.ok(Y.taken(mid.x, mid.z) && Y.taken(t.x, t.z) && !Y.taken(t.x, t.z, 6) && !Y.taken(far.x, far.z));
+{
+  const THREE = await import('three'), { play } = await import('../public/markets/yeongcheon-play.js'), { makeKit, xz } = await import('../public/visit/kit.js');
+  const [x, z] = xz(37.5711739, 126.9605988), st = { pos: { x, z }, mode: 'walk' }, prev = globalThis.__game;
+  let h = 15;
+  globalThis.__game = { st, clockH: () => h, heightAt: () => 0, surfaceAt: () => 0 };
+  const kit = makeKit({ THREE, scene: new THREE.Scene(), place: { id: 'market-yeongcheon' } }); kit.kst = () => new Date('2027-07-03');
+  const shop = play(kit, {}, () => 0), out = [];
+  try {
+    shop.near(x, z, out, true, true); const [twist] = out;
+    h = 15.5; twist.run(); assert(!st.seat);
+    h = 15; st.pos.x += 9; twist.run(); assert(!st.seat);
+    st.pos.x = x; twist.run(); assert(st.seat);
+  } finally { shop.dispose(); globalThis.__game = prev; }
+}
 console.log(`yeongcheon: ${shops.length} shops, ${named} with their own name, ok`);

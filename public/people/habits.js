@@ -37,7 +37,7 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
 
       // met by the player (public/interact/contact.js): pushed aside, off the feet, or taking the hand that helps up
       const met = c.shv; if (met && !met.fall) { const a = keep('met', 'bumped', null, { arg: met }); if (a && a.hit !== met) { a.hit = met; a.t = 0; } }
-      if (c.kdT > 0 && met?.fall) { keep('down', 'tumble', 'both', { arg: met }); if (met.held && met.k > .2) keep('up', 'hand_up', null, { side: 'R', arg: { point: near(met.held()), held: true, k: Math.min(1, met.k * 2) } }); }
+      if (c.kdT > 0 && met?.fall) keep('down', 'tumble', 'both', { arg: met });
       else if (c.kdT > 0) { if (c.kdT > 1) keep('down', c.fell?.bed ? 'on_stretcher' : 'knocked_down', 'both'); }
       else {
         // At a table the spoon and the cup lie on it already: whoever eats lifts exactly those. street.js moves them with the hand.

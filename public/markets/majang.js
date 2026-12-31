@@ -1,6 +1,7 @@
 // Majang meat market (마장축산물시장) under its three roofs: butchers' fronts with lit cases, cutting tables, signboards, wet asphalt, and the people who work there.
 //   Roof and posts: ../props-ext/market-lanes.js. Where each front stands: majang-plan.js, what stands in it: majang-lay.js, how it is drawn: majang-kit.js.
 //   Loaded on approach (visit/index.js), given back on leaving. Shops keep 8 to 21 h (추정: no official hours found); then lamps go out and the trays are empty.
+import { visitor } from '../lib/visitor.js';
 import { pile, meshes } from './majang-kit.js';
 import { laying, LINES } from './majang-lay.js';
 import { laneDistance } from '../props-ext/market-lanes.js';
@@ -31,10 +32,13 @@ const free = holdFloor(K.scene, mine);
   const light = on => { const l = G().streetlights; if (!l || on === lit) return; lit = on; if (on) (l.areaFronts ||= new Map()).set('market-majang', lamps); else l.areaFronts?.delete('market-majang'); };
   // ---- buying
   const shops = lay.shops.map((q, i) => ({ ...q, turn: i })), hours = h => h >= OPEN[0] && h < OPEN[1]; let busy = false;
-  async function buy(q) {
+  async function buy(q, turn = q.turn) {
+    const current = visitor(K);
+    const valid = () => !dead && current() && q.turn === turn && K.onFoot() && hours(K.hour()) && hypot(P().x - q.x, P().z - q.z) < 1.5;
+    if (!valid()) return;
     if (busy) return; const [name, price] = SALE[q.turn % SALE.length], who = men.by(q.id); busy = true;
     try {
-      if (!await K.pay(price, () => !dead && hypot(P().x - q.x, P().z - q.z) < 6)) { if (!dead) K.say('돈이 모자라요. {n}원이 필요해요', { n: won(price) }); return; }
+      if (!await K.pay(price, valid)) { if (valid()) K.say('돈이 모자라요. {n}원이 필요해요', { n: won(price) }); return; }
       cue('card_pay', .4); men.busy(who, 'serve'); setTimeout(() => men.busy(who, null), 4000); men.say(who, L(['오늘 들어온 거예요, 맛있게 드세요!', '먹기 좋게 썰어 드렸어요!', '포장 다 됐습니다, 또 오세요!'][q.turn % 3]));
       const k = K.kept, first = !k.bag; k.bag ||= {}; k.bag[name] = (k.bag[name] || 0) + 1; K.save(); K.say('{s} 샀어요', { s: L(name) }); if (first) void K.reward(20); q.turn++;
     } finally { busy = false; }
@@ -43,9 +47,14 @@ const free = holdFloor(K.scene, mine);
   return {
     art, lay, men, shops, buy, get lit() { return lit; },
     near(x, z, out) {
-      if (dead || !K.onFoot() || !hours(K.hour())) return; let best = null, bd = 1.5;
+      if (dead || !K.onFoot()) return; let best = null, bd = 1.5;
       for (const q of shops) { const d = hypot(q.x - x, q.z - z); if (d < bd) { bd = d; best = q; } }
-      if (best) { const [name, price] = SALE[best.turn % SALE.length]; out.push({ kind: 'visit', s: 'majang-' + best.id, x: best.x, z: best.z, d: bd + .3, r: 2, low: -1, icon: '🥩', label: L('{s} 사기 ({n}원)', { s: L(name), n: won(price) }), run: () => buy(best) }); }
+      if (!best) return;
+      const turn = best.turn, [name, price] = SALE[turn % SALE.length];
+      const prompt = { kind: 'visit', s: 'majang-' + best.id, x: best.x, z: best.z, d: bd + .3, r: 2, low: -1, icon: '🥩' };
+      if (!hours(K.hour())) return out.push({ ...prompt, low: 0, label: L('영업시간 보기'),
+        run: () => K.say('이 가게는 {a}시부터 {b}시까지 열어요.', { a: OPEN[0], b: OPEN[1] }) });
+      out.push({ ...prompt, label: L('{s} 사기 ({n}원)', { s: L(name), n: won(price) }), run: () => buy(best, turn) });
     },
     step(dt) {
       if (dead) return; const p = P(), open = hours(K.hour()); men.step(dt, open);

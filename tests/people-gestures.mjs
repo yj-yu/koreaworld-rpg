@@ -66,6 +66,52 @@ for (const [i, p] of people.entries()) {
   assert.ok(hips('stand', { sit: true }) < high * .75, `the ${p.name} stands up on the seat`);
 }
 
+// Tumble and offer share one arm. Reconstruct the palm from the
+// posed hand, not from the reach target sent to the solver.
+for (const [i, p] of people.entries()) {
+  const actor = actors[i], scale = p.marks.size, standing = { clip: 'stand', phase: .3 };
+  const palm = side => {
+    const bone = name => new THREE.Vector3(...actor.joint(name + '.' + side));
+    const wrist = bone('Wrist'), f = bone('Middle2').sub(wrist);
+    const normal = f.clone().cross(bone('Index2').sub(bone('Pinky2'))).normalize();
+    return wrist.addScaledVector(f, .98).addScaledVector(normal, (side === 'L' ? .03 : -.03) * scale);
+  };
+  for (const front of [true, false]) {
+    let previous;
+    for (let tick = 0; tick <= 114; tick++) {
+      const rise = tick > 24, k = rise ? (114 - tick) / 90 : tick / 24;
+      actor.apply(standing, [at('tumble', tick / 60, { arg: { front, rise, k } })]);
+      const hands = ['L', 'R'].map(side => actor.joint('Wrist.' + side).slice());
+      for (const [j, hand] of hands.entries()) {
+        if (previous) assert.ok(dist(hand, previous[j]) < .16 * scale, p.name + ' skips the brace at ' + tick);
+        if (tick === 24) assert.ok(hand[1] < .105 * scale && hand[1] > .02 * scale, p.name + ' needs both hands on the ground');
+      }
+      previous = hands;
+    }
+    for (const side of ['L', 'R']) for (const angle of [.15, 1.57, 2.9]) {
+      let wrist, elbow;
+      for (let tick = 0; tick <= 100; tick++) {
+        const k = tick < 45 ? 1 : 1 - (tick - 45) / 90;
+        const offer = { side, k: Math.min(1, tick / 45), width: 1, height: 1,
+          x: (side === 'L' ? .46 : -.46) * Math.sin(angle), y: .62 + .42 * (1 - k), z: .46 * Math.cos(angle) };
+        actor.apply(standing, [at('tumble', 1 + tick / 60, { arg: { front, k, rise: k < 1, offer } })]);
+        const a = actor.joint('Wrist.' + side), b = actor.joint('LowerArm.' + side);
+        if (wrist) {
+          assert.ok(dist(a, wrist) < .09, p.name + ' wrist jumps');
+          assert.ok(dist(b, elbow) < .1, p.name + ' elbow flips');
+        }
+        wrist = a.slice(); elbow = b.slice();
+        const knee = Math.min(actor.joint('LowerLeg.L')[1], actor.joint('LowerLeg.R')[1]);
+        assert.ok(knee > .018 * scale, p.name + ' knee below ground when taking a hand at ' + tick);
+        if (offer.k === 1) {
+          const target = new THREE.Vector3(offer.x, offer.y, offer.z);
+          assert.ok(palm(side).distanceTo(target) < .014, p.name + ' lost the offered hand');
+        }
+      }
+    }
+  }
+}
+
 // 4. hands never jump between frames while an actor starts, changes and stops gestures
 { // a blow counts no further than the drawn arm goes: hand to body centre, plus knuckles and the other one's chest (.17) and one small step (life/blow.js)
   const p = people.find(p => p.name === 'man'), poser = createPoser(bank, p), far = (n, side, arg) => { let b = 0; for (let t = 0; t < .7; t += 1 / 60) { poser.apply({ clip: 'stand', phase: .3 }, [at(n, t, { side, arg })]); for (const k in p.bones) if (/^(Middle|Index|Wrist)/.test(k) && k.endsWith('.' + side)) { const v = where(p, k); if (v[2] > 0) b = Math.max(b, Math.hypot(v[0], v[2])); } } return b; };

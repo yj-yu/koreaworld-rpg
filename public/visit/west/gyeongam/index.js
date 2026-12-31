@@ -45,7 +45,7 @@ export function create(K) {
   }
   function balance(dt) {
     if (!K.onFoot()) return; const p = G().st.pos, f = R.find(p.x, p.z), got = rail.step(dt, f); if (got === 'on') { if (mark < R.MARKS.length && rail.metres >= R.MARKS[mark]) { K.say('레일 위로 {n} m째 걷고 있어요', { n: R.MARKS[mark] }); mark++; } return rail.metres; }
-    if (got === 'off') { const k = K.kept, m = Math.round(best); if (m >= 10) { const record = m > (k.rail || 0); if (record) { k.rail = m; K.save(); K.reward(10 + min(60, m)); } K.say(record ? '레일에서 내려왔어요. {m} m, 새 기록이에요' : '레일에서 내려왔어요. {m} m', { m }); } mark = 0; } return 0;
+    if (got === 'off') { const k = K.kept, m = Math.round(best); if (m >= 10) { K.fun?.(); const record = m > (k.rail || 0); if (record) { k.rail = m; K.save(); K.reward(10 + min(60, m)); } K.say(record ? '레일에서 내려왔어요. {m} m, 새 기록이에요' : '레일에서 내려왔어요. {m} m', { m }); } mark = 0; } return 0;
   }
   let best = 0;
   return createPlace(K, 'gyeongam', {

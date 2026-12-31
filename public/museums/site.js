@@ -58,7 +58,7 @@ export function createSite({ THREE, scene }, museum) {
     read(pieceLines(q, K.L));
     const seen = K.kept.seen ||= {}, all = museum.halls.flatMap(h => h.show);
     if (seen[q.ko]) return;
-    seen[q.ko] = 1; K.save(); K.reward(5);
+    seen[q.ko] = 1; K.save(); K.fun(); K.reward(5);
     if (all.every(p => seen[p.ko])) K.reward(30);
   }
 

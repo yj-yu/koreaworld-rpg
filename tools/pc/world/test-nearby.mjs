@@ -78,6 +78,55 @@ try {
     first[key]=old;
   };
   for (const [k,v] of [['sit',true],['wv',1],['carry',{}],['gaitMode',-2],['fadeMode',-1],['kdT',2]]) testMode(k,v);
+  // A ready fitting may stay through the fall, the lift and the
+  // recovery. A missing pose or a different citizen must release it.
+  {
+    const old=game.residentBody.street;
+    const next=closeups(dir,session,'full',()=>({
+      follow(){},set(){},ready:7,async close(){}
+    }),'stance');
+    let reads=0;
+    const sample=async(t,name,index=0)=>{
+      const f=get();
+      if (name) f.gestures=[[index,cues[name][0],1,1,1,0,0]];
+      await next.advance(f,t,async token=>{reads++;return read(token);});
+      return f.near?.[0];
+    };
+    const held=game.npc.active;
+    const who=first.npc;
+    const oldCrowd=game.npc.crowd;
+    try {
+      globalThis.window={__game:game};
+      globalThis.document={baseURI:new URL('../../../public/',import.meta.url).href};
+      try { await enableCloseups(true); } finally { delete globalThis.window;delete globalThis.document; }
+      game.npc.active=[first];game.npc.crowd=[];
+      first.kdT=4;
+      await sample(0,'knocked_down');
+      assert.equal(await sample(300,'knocked_down'),undefined);
+      first.kdT=0;
+      await sample(320);
+      const resident=await sample(550);
+      assert.ok(resident);
+      first.kdT=3;
+      for (const name of ['knocked_down','on_stretcher','tumble'])
+        assert.deepEqual(await sample(600,name),resident);
+      assert.equal(reads,1);
+      assert.equal(await sample(650,'knocked_down',1),undefined);
+      first.kdT=0;
+      await sample(700);
+      assert.ok(await sample(950));
+      first.kdT=2;
+      first.npc={...who,uuid:'different-owner'};
+      assert.equal(await sample(1000,'knocked_down'),undefined);
+      assert.equal(await sample(1300,'knocked_down'),undefined);
+      assert.equal(reads,2);
+    } finally {
+      delete first.kdT;
+      first.npc=who;game.npc.active=held;game.npc.crowd=oldCrowd;
+      game.residentBody.street=old;
+      await next.close();
+    }
+  }
   game.npc.crowd=[first,{...first}];
   assert.equal(get().candidates.length,2);
   game.npc.crowd=[first];
@@ -162,6 +211,14 @@ try {
       hand[8]=.67;
       assert.ok(!raised.equals(link.write(f,3,channel.motion)),'follow the local point on the window');
     }
+    if (name==='tumble' || name==='bumped') {
+      assert.throws(()=>gestureBlock(f),/Invalid gesture/);
+      const action=f.gestures[0];
+      if (name==='tumble') {
+        action[4]=1;
+        action.push(.93,3,.71,.1,.62,.45);
+      } else action.push(.6,.8,.5,1);
+    }
     if (name==='pick_up') f.gestures[0].push(0,.006,.4,1);
     const bytes=link.write(f,3,channel.motion);
     if (name==='flyer') {
@@ -172,7 +229,7 @@ try {
       continue;
     }
     if (['pick_up','bow','bow_deep','lean_knees','reassure',
-         'knocked_down','on_stretcher','by_fallen','cover_head','calm_down'].includes(name)) {
+         'knocked_down','on_stretcher','by_fallen','cover_head','calm_down','tumble','bumped'].includes(name)) {
       assert.ok(bytes.includes('GST3'));
       assert.equal(bytes.length,acting.length+26*24+48+(name==='pick_up'?56:0));
       assert.equal(gestureBlock(f),undefined,'requires a client with stance support');
@@ -395,6 +452,17 @@ try {
   const stationary=structuredClone(both);
   stationary.actors[0][2]=first.arch+'_16';
   stationary.gait[0]=[0,0,0,0,0];
+  // Use the body's real revision. When a fall has no fitted legs,
+  // the close-up must give way to the standard crowd instead.
+  for (const [key,name,...target] of [
+    ['CoatFloor','knocked_down'],['CoatCarry','on_stretcher'],['BraceFloor','tumble',1,1],
+    ['KneesFront','tumble',1,1,1,0,.62,.46],['KneesBack','tumble',1,0,1,0,.62,.46]
+  ]) {
+    const action=[0,cues[name][0],1,1,1,0,0,...target];
+    const data=link.write({...stationary,gestures:[action]},3,channel.motion);
+    assert.ok(data.includes('GST3'));
+    save(key+'.kxl',data);
+  }
   const atRest=link.write(stationary,3,channel.motion);
   const bend=(name,side=1,t=1,w=1,other=1)=>{
     const hand=[0,cues[name][0],side,t,w,0,0];
@@ -544,6 +612,34 @@ try {
     assert.ok(k>0 && body.length-k===8+24+20*24);
     assert.equal(body.readUInt32LE(k+20),5);
     save(stage+'.kxl',body);
+  }
+  {
+    // Grip coordinates are private to the solver, not actor indices or
+    // new fields in the native layer. Try a second grip and the first again.
+    const grip=onGround('tumble',2.9),hand=grip.gestures[0];
+    hand.push(1,1);
+    const rest=link.write(grip,3);
+    hand.push(1,-.28,.62,.36);
+    const help=link.write(grip,3);
+    assert.equal(help.length,rest.length);
+    assert.ok(help.includes('GST3') && !help.equals(rest));
+    hand[10]=.28;
+    assert.ok(!link.write(grip,3).equals(help));
+    hand[10]=-.28;
+    assert.deepEqual(link.write(grip,3),help);
+    for (const [i,value] of [[7,-.1],[8,4],[9,0],[10,.56],[11,2],[12,NaN]]) {
+      const bad=structuredClone(grip);
+      bad.gestures[0][i]=value;
+      assert.throws(()=>gestureBlock(bad),/Invalid gesture/);
+    }
+    const push=onGround('bumped',.18);
+    push.gestures[0].push(.6,.8,.7,2);
+    assert.ok(link.write(push,3).includes('GST3'));
+    for (const [i,value] of [[3,1.41],[7,-1.1],[8,1.1],[9,-1],[10,3]]) {
+      const bad=structuredClone(push);
+      bad.gestures[0][i]=value;
+      assert.throws(()=>gestureBlock(bad),/Invalid gesture/);
+    }
   }
   save('Helper.kxl',bend('by_fallen'));
   for (const [name,last] of [['by_fallen',91],['calm_down',41]]) {

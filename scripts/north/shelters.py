@@ -55,7 +55,22 @@ def private(t, name):
             or t.get('power') in ('substation', 'plant') or t.get('boundary') == 'military' or OMIT.search(name))
 
 
-def public_nodes(select):
+# Small corrections in centimetres to the model centre, in game x and z.
+# Six pads intersect the current buildings. Two more straddle the kerb.
+# Keep the platform's road tangent and recheck the entire shifted footprint.
+SHELTER_SHIFT = {
+    10313235001: (-28, -191),
+    10309052544: (98, 31),
+    9855885111: (179, -292),
+    8807679755: (-6, 63),
+    8807671164: (352, -171),
+    8807680613: (-67, 62),
+    8807680614: (617, 25),
+    8807713420: (168, 315),
+}
+
+
+def public_nodes(select, shifts=None):
     """Keep selected KP nodes outside the same private areas in both street layers."""
     path = Path('north-korea.osm.pbf')
     with path.open('rb') as f:
@@ -84,7 +99,13 @@ def public_nodes(select):
             if data is not None and geom.contains_xy(border, obj.location.lon, obj.location.lat):
                 candidates.append((obj.id, xy(obj.location), data))
     tree = geom.STRtree(avoid)
-    return [r for r in candidates if not len(tree.query(geom.Point(r[1]), predicate='dwithin', distance=140))]
+
+    def clear(item):
+        fid, pos, _ = item
+        extra = math.hypot(*shifts.get(fid, (0, 0))) / 100 if shifts else 0
+        return not len(tree.query(geom.Point(pos), predicate='dwithin', distance=140 + extra))
+
+    return [item for item in candidates if clear(item)]
 
 
 def platforms():
@@ -95,7 +116,7 @@ def platforms():
                 and (tags.get('bus') == 'yes' or tags.get('trolleybus') == 'yes')):
             # Bit 2 denotes an illustrative exterior, bits 0 and 1 are mapped attributes.
             return 4 | int(tags.get('trolleybus') == 'yes') | (2 if tags.get('bench') == 'yes' else 0)
-    return public_nodes(select)
+    return public_nodes(select, SHELTER_SHIFT)
 
 
 def axes(angle):
@@ -257,7 +278,15 @@ def fit(world, item):
     # check the final encoded footprint on its actual side of the road.
     x, z = (round(v*100) for v in pos)
     deg = round(math.degrees(angle)*100) % 36000
+    dx, dz = SHELTER_SHIFT.get(fid, (0, 0))
+    x += dx
+    z += dz
     p = np.array([x, z])/100
+    if dx or dz:
+        centre = geom.Point(p)
+        if line.distance(centre)-half > 13:
+            return 'setback'
+        near = list(world.near(centre))
     rect = rectangle(p, axes(math.radians(deg/100)), 4.2, 1.5)
     margin = {'road': 1.1, 'bridge': 1.3, 'path': .35, 'building': .45, 'rail': 3.1}
     for kind, _, w, shape, _ in near:

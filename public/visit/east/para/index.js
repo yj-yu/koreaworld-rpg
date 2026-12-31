@@ -154,6 +154,7 @@ export async function create(K, id = R.HOME) {
     if (!f.landed) return; const [m, s] = R.clock(f.t), near = hypot(f.x - field[0], f.z - field[1]) < R.LAND.near, k = K.kept; k.flights = (k.flights || 0) + 1; k.long = Math.max(k.long || 0, round(f.t)); K.save();
     sound(f.rough ? 'slosh' : 'chae', .4);
     if (f.rough) return K.say('💥 거칠게 내려 굴렀습니다. 다친 데는 없습니다. {m}분 {s}초 동안 {far}m를 날았습니다', { m, s, far: round(f.far) });
+    if (!near) K.fun?.();
     const first = near && S.once('spot', 60);
     K.say(near ? (first ? '🪂 착륙장 표지에 정확히 내렸습니다! {m}분 {s}초 동안 {far}m를 날았습니다' : '🪂 착륙장에 내렸습니다. {m}분 {s}초 동안 {far}m를 날았습니다') : '🪂 무사히 내렸습니다. {m}분 {s}초 동안 {far}m를 날았습니다. 착륙장은 강가의 흰 십자 표지입니다', { m, s, far: round(f.far) });
   }

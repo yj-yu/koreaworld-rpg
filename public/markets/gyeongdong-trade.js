@@ -1,5 +1,7 @@
 // Buying at the shops of Gyeongdong Market and of the herb street, and what one cannot walk through.
 //   A press at a shop shows what lies there, with its price on the card. Six herbs make the ssanghwa brew: gather them, and a brewing house boils them.
+import { marketHours } from '../visit/market-table.js';
+import { visitor } from '../lib/visitor.js';
 import { sideCard } from '../god/visit.js';
 const { hypot, abs, max, min } = Math, won = n => n.toLocaleString('en-US');
 /** what goes into the brew (쌍화탕), of the herbs whose pictures lie in the shops. A brewing house adds the rest (추정) */
@@ -33,13 +35,19 @@ export function ours(fronts) {
 /** shops: [{ id, x, z (where a customer stands), face: [x, z], brew, goods: [[name, won]...] }] */
 export function trade(K, men, shops, { open, unit, herbs = false }) {
   let busy = false, dead = false; const P = () => K.G().st.pos, close = s => !dead && hypot(P().x - s.x, P().z - s.z) < 5, L = K.L;
-  const card = (title, text, list, run) => sideCard(`<h4>${esc(title)}</h4><p>${esc(text)}</p>`, list.map(t => ({ t })), run, '다음에', '', K.signal);
+  function card(title, text, list, run) {
+    const current = visitor(K);
+    return sideCard(`<h4>${esc(title)}</h4><p>${esc(text)}</p>`, list.map(t => ({ t })), i => current() && run(i), '다음에', '', K.signal);
+  }
   const cue = (n, v) => globalThis.__koopSfx?.cue?.(n, v);
-  async function deal(s, price, done) {
-    if (busy || !open()) return; busy = true; const who = men.by(s.id);
+  async function deal(s, price, done, own = false) {
+    const current = visitor(K);
+    const valid = () => !dead && current() && K.onFoot() && open() && hypot(P().x - s.x, P().z - s.z) < 1.5 &&
+      (!own || !missing(K.kept).length);
+    if (busy || !valid()) return; busy = true; const who = men.by(s.id);
     try {
-      if (!await K.pay(price, () => close(s))) { if (close(s)) K.say('돈이 모자라요. {n}원이 필요해요', { n: won(price) }); return; }
-      cue('card_pay', .35); men.busy(who, 'serve'); setTimeout(() => men.busy(who, null), 4000); done(who); K.save();
+      if (!await K.pay(price, valid)) { if (valid()) K.say('돈이 모자라요. {n}원이 필요해요', { n: won(price) }); return; }
+      cue('card_pay', .35); men.busy(who, 'serve'); setTimeout(() => men.busy(who, null), 4000); done(who, current); K.save();
     } finally { busy = false; }
   }
   const buy = (s, [name, price]) => deal(s, price, who => {
@@ -48,20 +56,29 @@ export function trade(K, men, shops, { open, unit, herbs = false }) {
     if (left && before && !left.length) K.say('쌍화탕 약재를 다 모았어요. 탕제원에 맡겨 보세요'); else if (left?.length && left.length < before) K.say('{s} 샀어요. 쌍화탕까지 {n}가지 남았어요', { s: L(name), n: left.length }); else K.say('{s} 샀어요', { s: L(name) });
     if (first) void K.reward(20);
   });
-  const drink = (s, own) => deal(s, own ? BOIL : CUP, who => {
+  const drink = (s, own) => deal(s, own ? BOIL : CUP, (who, current) => {
     const k = K.kept, first = !k.cups; if (own) for (const n of BREW) k.herbs[n]--; k.cups = (k.cups || 0) + 1;
     men.say(who, own ? '약재가 좋네요. 금방 달여 드릴게요!' : '뜨거우니 천천히 드세요!'); cue('sizzle', .2);
-    setTimeout(() => { if (close(s)) K.say(own ? '직접 모은 약재로 달인 쌍화탕이에요. 몸이 따뜻해져요' : '진한 쌍화탕 한 잔에 몸이 따뜻해져요'); }, 3500); if (own || first) void K.reward(own ? 80 : 20);
-  });
+    setTimeout(() => { if (current() && close(s)) K.say(own ? '직접 모은 약재로 달인 쌍화탕이에요. 몸이 따뜻해져요' : '진한 쌍화탕 한 잔에 몸이 따뜻해져요'); }, 3500); if (own || first) void K.reward(own ? 80 : 20);
+  }, own);
   function show(s) {
     if (s.brew) { const own = !missing(K.kept).length, list = [L('쌍화탕 한 잔 {n}원', { n: won(CUP) }), ...(own ? [L('모은 약재 달이기 {n}원', { n: won(BOIL) })] : [])]; return card(L('탕제원'), own ? L('약재를 다 모았어요.') : L('쌍화탕에는 {s} 같은 약재가 들어가요. 거리에서 모아 오면 달여 드려요.', { s: missing(K.kept).map(n => L(n)).join(', ') }), list, i => drink(s, i === 1)); }
-    card(L(herbs ? '약재상' : '가게'), L(unit), s.goods.map(([n, w]) => `${L(n)} ${L('{n}원', { n: won(w) })}`), i => buy(s, s.goods[i]));
+    const goods = s.goods.map(([n, w]) => {
+      const price = L('{n}원', { n: won(w) });
+      return L(n) + ' ' + price + (herbs && K.kept.herbs?.[n] ? ' (' + L('보유 중') + ')' : '');
+    });
+    card(L(herbs ? '약재상' : '가게'), L(unit), goods, i => buy(s, s.goods[i]));
   }
   return {
     near(x, z, out) {
-      if (dead || busy || !open() || !K.onFoot()) return; let best = null, bd = 1.5;
+      if (dead || busy || !K.onFoot()) return; let best = null, bd = 1.5;
       for (const s of shops) { if (abs(s.x - x) > 3 || abs(s.z - z) > 3) continue; const d = hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } }
-      if (best) out.push({ kind: 'visit', s: 'gyeongdong-' + best.id, x: best.x, z: best.z, d: bd + .3, r: 1.8, low: -1, icon: best.brew ? '🍵' : '🛍️', label: L(best.brew ? '쌍화탕 마시기' : herbs ? '약재 고르기' : '물건 고르기'), run: () => show(best) });
+      if (!best) return;
+      const prompt = { s: 'gyeongdong-' + best.id, x: best.x, z: best.z, d: bd + .3, r: 1.8 };
+      if (!open()) return marketHours(K, out, prompt, herbs
+        ? '약령시는 09:00~19:00에 열고 일요일에는 쉬어요.'
+        : '경동시장은 08:00~18:00에 열고 격주 일요일에 쉬어요.');
+      out.push({ ...prompt, kind: 'visit', low: -1, icon: best.brew ? '🍵' : '🛍️', label: L(best.brew ? '쌍화탕 마시기' : herbs ? '약재 고르기' : '물건 고르기'), run: () => show(best) });
     },
     buy, drink, show, end() { dead = true; },
   };

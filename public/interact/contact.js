@@ -97,14 +97,47 @@ export function createContact({ st, velVec, coll, G = () => globalThis.__game })
     // nobody runs through somebody who lies there
     const dx = P.x - a.x, dz = P.z - a.z, d = hypot(dx, dz); if (st.mode === 'walk' && !st.seat && d < .6 && d > .01 && abs((a.y ?? P.y) - P.y) < 1.2) { const k = (.6 - d) / d * min(1, 12 * dt); P.x += dx * k; P.z += dz * k; }
     b.rise = a.kdT < RISE; b.k = b.rise ? a.kdT / RISE : min(1, b.t / DOWN);
+    // Once the player actually reaches, let the other person roll
+    // towards that hand. Keep the same arm on the way back down.
+    const r = b.offer;
+    if (r) {
+      const d = st.seat?.doing, p = d?.arg?.offer === r && d.at?.point;
+      if (p && r.live && !(r.returning && r.k > d.arg.k)) {
+        r.returning = false;
+        const x = p.x - a.x, z = p.z - a.z, s = sin(a.yaw || 0), c = cos(a.yaw || 0);
+        r.x = x * c - z * s; r.z = x * s + z * c; r.y = p.y - (a._gy ?? a.y ?? P.y);
+        r.width = r.height = a._size || 1;
+        r.side ||= r.x > .02 ? 'L' : 'R';
+        r.k = d.arg.k;
+      } else if (r.k > 0) r.k = max(0, r.k - dt / .54);
+      else if (!r.live) b.offer = null;
+    }
   }
 
   // The player gives a hand to somebody on the ground: true once they are on the way up.
   async function help(a) {
-    const b = a?.shv, H = G()?.hands; if (!b?.fall || !(a.kdT > RISE) || !H) return false; a.kdT = max(a.kdT, 4);
+    const b = a?.shv, H = G()?.hands; if (!b?.fall || !(a.kdT > RISE) || !H) return false;
     const palm = () => { const dx = P.x - a.x, dz = P.z - a.z, d = hypot(dx, dz) || 1; return { x: a.x + dx / d * .46, y: (a.y ?? P.y) + .62 + .42 * (1 - b.k), z: a.z + dz / d * .46 }; };
     let up = false;
-    await H.do('hand_up', palm, { away: .5, facing: a, touch: () => { up = true; b.held = palm; a.kdT = min(a.kdT, RISE); }, until: () => !(b.k > .3) });
+    const offer = { live: true, k: 0 };
+    await H.do('hand_up', palm, { away: .5, facing: a, reach: .75, back: .54, arg: { offer },
+      valid() {
+        if (a.shv !== b || a.ab || !(a.kdT > (up ? 0 : RISE)) || abs((a.y ?? P.y) - P.y) > .5) return false;
+        // The approach can stop at a fence or the edge of a platform.
+        if (st.seat?.doing && hypot(a.x - P.x, a.z - P.z) > 1.16) return false;
+        if (b.offer !== offer) {
+          // Retrying a cancelled reach should not snap the hand to the ground.
+          if (b.offer?.k > 0) Object.assign(offer, b.offer, { live: true, returning: true });
+          a.kdT = max(a.kdT, 4);
+          b.offer = offer;
+        }
+        return true;
+      },
+      touch() { up = true; b.held = palm; a.kdT = min(a.kdT, RISE); },
+      until: () => !(b.k > .4)
+    });
+    offer.live = false;
+    if (b.held === palm) b.held = null;
     return up;
   }
   return { meet, walked, step, help, get recoil() { return hypot(rx, rz); }, reset() { rx = rz = 0; pushed.clear(); } };

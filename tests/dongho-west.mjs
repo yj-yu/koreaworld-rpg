@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import '../scripts/lib/han-river.mjs';
-import { deckYAt, getWorkerBridges, offsetAt, pushBridgeWalls } from '../src/han-geo.js';
+import { deckHeightAt, deckYAt, getWorkerBridges, offsetAt, pushBridgeWalls } from '../src/han-geo.js';
 import { decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ChunkCollider, initTerrainOverview } from '../src/streamer.js';
@@ -78,6 +78,12 @@ const point = (s,l) => {
 };
 // 두 난간 전체를 25cm마다 확인한다. 각 방향 진출입부만 열려야 한다.
 assert.deepEqual(d.exits[0], [156,191]);
+for (const [s, side, gap] of [[150,-1,false],[170,-1,true],[70,1,true],[100,1,false]]) {
+  const p = point(s,side * (d.w / 2 - .25)), deck = deckYAt(d,s), cap = deck + 1.25;
+  assert(Math.abs(deckHeightAt(p.x,p.z,deck,1.2) - deck) < .01);
+  assert(Math.abs(deckHeightAt(p.x,p.z,cap,1.2) - (gap ? deck : cap)) < .01);
+  assert.equal(pushBridgeWalls(p,.35,cap + .5,{}),null);
+}
 for (let s=d.sA+2.125; s<d.sB-2; s+=.25) {
   const y = deckYAt(d,s)+.6;
   const wall = l => !!pushBridgeWalls(point(s,l),1.7,y,{});

@@ -3,6 +3,7 @@
 //   Things to do: run up the 108 steps against the clock, ride the lift with a grandmother and carry her bundle home, sit on the top step,
 //   ask the map board the way, and in the market an old arcade, a knitting machine, a board game den and a cafe (haebangchon-market.js).
 //   Facts and sources of the shapes: haebangchon-stairs.js, haebangchon-market.js. The people, their words and the records are invented.
+import { visitor } from '../lib/visitor.js';
 import { streetSheets, nightOf } from './haebangchon-art.js';
 import { buildStairs, buildMovers, createLift, STOPZ, toW, toL, U, YAW } from './haebangchon-stairs.js';
 import { buildRoof } from './haebangchon-roof.js';
@@ -117,7 +118,18 @@ export async function create(K) {
   const MAP = [['신흥시장', GATE], ['108계단', w0(0, -5)], ['옥상 달빛 루프탑', roof.door]];
   for (const [x, z] of [[P.board0[0], P.board0[1] - .9], [-2.2, 51]]) add({ ...w0(x, z), r: 1.5, icon: '🗺️', label: '마을 지도 보기', run: async () => { const i = await K.ask('해방촌 마을 지도', '어디로 가 볼까요?', MAP.map(m => m[0])); const m = MAP[i]; if (m && !K.closed && g.map) { g.map.dest = { x: m[1].x, z: m[1].z, label: K.tr(m[0]) }; K.say('지도에 {p} 가는 길을 표시했어요', { p: K.tr(m[0]) }); } } });
   const help = { r: 2.2, icon: '🧺', label: '할머니 짐 들어 드리기', x: 0, z: 0, ok: () => gran?.s === 'wait', run: takeBundle }, give = { r: 1.9, icon: '🧺', label: '짐 건네 드리기', x: 0, z: 0, ok: () => gran?.s === 'door' && gran.held, run: giveBundle };
-  const enterRoom = async id => { const m = await import('./haebangchon-market.js'); if (!K.closed) m.enter(K, save, keep, id).catch(e => console.warn('[haebangchon]', e)); };
+  let entering = false;
+  async function enterRoom(id, door) {
+    if (entering) return;
+    const current = visitor({ G: () => g, signal: K.signal });
+    entering = true;
+    try {
+      const m = await import('./haebangchon-market.js');
+      if (K.closed || !current() || !K.onFoot() || door && K.away(door) >= door.r) return;
+      await m.enter(K, save, keep, id);
+    } catch (e) { console.warn('[haebangchon]', e); }
+    finally { entering = false; }
+  }
   // the lane of the market: comes and goes with the distance, its files too
   let lane = null, laneT = 0, laneWait = false; const told = {};
   const market = dt => {

@@ -8,11 +8,17 @@ export const HALF = [[5211, -1560, herbs, [[10, -3], [10, -4]]], [5400, -1540, g
 
 export function create(K) {
   let site = null, wait = 0;
+  function nearest() {
+    const { x, z } = K.G().st.pos;
+    const d = HALF.map(([a, b]) => Math.hypot(x - a, (z - b) * .2));
+    return d.indexOf(Math.min(...d));
+  }
   return {
+    get on() { return !!site && site.make === HALF[nearest()][2]; },
     near: (x, z, out) => site?.near?.(x, z, out),
     step(dt) {
       site?.step(dt); if ((wait -= dt) > 0) return; wait = .5;
-      const P = K.G().st.pos, d = HALF.map(([x, z]) => Math.hypot(P.x - x, (P.z - z) * .2)), i = d.indexOf(Math.min(...d));
+      const i = nearest();
       if (site && site.make !== HALF[i][2]) { site.dispose(); site = null; } if (!site && HALF[i][3].every(t => K.G().streamer?.isChunkLoaded?.(...t) !== false)) { site = HALF[i][2](K); site.make = HALF[i][2]; }
     },
     dispose() { site?.dispose(); },

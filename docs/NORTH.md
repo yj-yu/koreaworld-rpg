@@ -44,9 +44,9 @@ Near **Mansu Bridge over the Pothong River**, look for route 8 between Hwanggumb
 
 In Hamhung, follow the main road from **Hamhung Corner Flats and Household Goods Shop** towards Seongcheon Bridge. Look for the blue and ivory trolleybus with a thin red stripe below the windows. It stops at 14 positions on the Toksong to Huiyang loop. Watch all three doors open and the two roof poles follow the wires. On dry days from 08:00 to 18:00, look under the white parasol at Seomun for a customer choosing flowers. The [photo and map notes](NORTH_PHOTOS.md#hamhung-trolley) explain which details are inferred. The vehicles are scenery and cannot be boarded.
 
-OpenStreetMap에서 지붕이 표시된 승강장 319곳 중 보도와 지형을 확인할 수 있는 207곳에 차양을 세웠다. 무궤도전차 표시는 119곳, 버스 표시는 88곳이며 의자가 기록된 다섯 곳에는 긴 의자도 놓았다. [평양 정면 사진](https://commons.wikimedia.org/?curid=31721003), [모퉁이 사진](https://commons.wikimedia.org/?curid=179205627)과 [거리의 두 칸 차양](https://www.tongilnews.com/news/articleView.html?idxno=124787)을 바탕으로 외형을 추정했다. 해주에서는 [거리 사진](NORTH_PHOTOS.md#haeju-stops)을 참고해 11곳의 콘크리트 지붕 아래에 의자를 이어 붙였다. 풍경화는 직접 그렸다. 정류소와 가까워지면 그림과 모형을 불러온다.
+OpenStreetMap에서 지붕이 표시된 승강장 319곳 중 보도와 지형을 확인할 수 있는 207곳에 차양을 세웠다. 무궤도전차 표시는 119곳, 버스 표시는 88곳이며 의자가 기록된 다섯 곳에는 긴 의자도 놓았다. [평양 정면 사진](https://commons.wikimedia.org/?curid=31721003), [모퉁이 사진](https://commons.wikimedia.org/?curid=179205627)과 [거리의 두 칸 차양](https://www.tongilnews.com/news/articleView.html?idxno=124787)을 바탕으로 외형을 추정했다. 해주에서는 [거리 사진](NORTH_PHOTOS.md#haeju-stops)을 참고해 11곳의 콘크리트 지붕 아래에 의자를 이어 붙였다. 청진 19곳은 [무궤도전차에서 찍은 사진](NORTH_PHOTOS.md#chongjin-shelters)을 바탕으로 연두색 기둥 사이에 꽃 핀 산과 계곡 그림을 걸었다. 풍경화는 직접 그렸다. 정류소와 가까워지면 그림과 모형을 불러온다.
 
-Of 319 explicitly roofed platforms on OpenStreetMap, 207 had room for shelters on the sampled ground. Of these, 119 carry a trolleybus tag and 88 a bus tag. Five have a mapped bench. The linked images informed the two frames with paintings. Eleven shelters in Haeju have a third design with concrete seats based on a [local photograph](NORTH_PHOTOS.md#haeju-stops). The paintings are original. The layout and materials are estimates and give no indication of current service. Geometry and artwork load only near relevant cells.
+Of 319 explicitly roofed platforms on OpenStreetMap, 207 had room for shelters on the sampled ground. Of these, 119 carry a trolleybus tag and 88 a bus tag. Five have a mapped bench. The linked images informed the two frames with paintings. Eleven shelters in Haeju have a third design with concrete seats based on a [local photograph](NORTH_PHOTOS.md#haeju-stops). In Chongjin, 19 [green shelters](NORTH_PHOTOS.md#chongjin-shelters) display a flowering hillside and a wooded stream. The paintings are original. The layout and materials are estimates and give no indication of current service. Geometry and artwork load only near relevant cells.
 
 평양 중앙광장 중심에서 북쪽으로 약 80m 걸어가면 차양 밑에서 신문을 읽거나 차를 기다리는 사람을 볼 수 있다. 옥류관과 보통문 근처에도 정류소가 있다. [거리 사진](NORTH_PHOTOS.md#stop-passengers)의 차림과 줄 서는 방향을 참고했다. 게임 시각 오전 6시부터 오후 8시 30분 전까지 정류소 76m 안에 들어가면 승객 모형을 읽는다. 의자가 표시된 다섯 곳에서만 사람이 앉는다. 승객은 별도 인구 기록이 없는 가상의 성인이다. 인원과 대기 시간은 연출이며 탑승 기능은 없다.
 
@@ -191,6 +191,10 @@ Search for **Korean Stamp Museum**. Facing the front, look at the left pillar of
 `평양 황금벌역`을 검색하면 봉화거리와 경흥거리가 만나는 곳에서 역으로 이어지는 보도에 선다. 왼쪽 창 사이의 시계는 게임 속 시각을 가리킨다. 붉은 글자 아래 두 단을 올라가면 지붕을 받치는 기둥 사이로 유리문 앞까지 걸을 수 있다. 양쪽 잔디밭의 [화단과 팔각 화분](NORTH_PHOTOS.md#hwanggumbol)은 겨울에 꽃과 잎이 지고 가지가 남는다.
 
 Search for `Hwanggumbol` to arrive on the footpath from the intersection of Ponghwa and Kyonghung streets. The clock between the windows on the left shows the time in the game. Climb the two steps under the red letters and walk between the pillars to the glass doors. In winter, the [flower beds and octagonal planters](NORTH_PHOTOS.md#hwanggumbol) on either side of the path lose their flowers and leaves.
+
+황금벌역 지도 핀에서 동쪽으로 138m, 남쪽으로 49m쯤 가면 녹색 띠를 두른 매점이 있다(39.02723, 125.72783). 나뭇잎이 지면 청량음료 간판이 [군고구마](NORTH_PHOTOS.md#pyongyang-roast)로 바뀐다. 게임 속 아침 8시부터 저녁 6시까지 구이기 옆에 군밤을 담은 흰 그릇과 고구마가 놓인다. 판매창에 다가가면 판매원이 고개를 들고 그릇을 내민다. 물건을 사는 기능은 없다.
+
+About 138 m east and 49 m south of the station pin, look for the kiosk with green trim (39.02723, 125.72783). When the trees shed their leaves, a [roast sweet potato sign](NORTH_PHOTOS.md#pyongyang-roast) replaces the drinks sign. From 8 am to 6 pm in the game, white bowls of chestnuts and a tray of sweet potatoes stand beside the oven. Approach the window to see the seller look up and offer a bowl. There is no purchase action.
 
 ### 화성거리와 라진광장 게시판 / Hwasong Street and Rajin Square
 

@@ -50,7 +50,7 @@ export function createLife({ THREE, env, scene }) {
   const name = p => p.mountain === p.top ? p.top : `${p.mountain} ${p.top}`;
   function reach(p, day) {
     reached = staying;
-    const r = climb(K.kept, p.id, day); if (!r) return; K.save(); if (!r.first) { K.say('{name}에 다시 올랐어요. {n}번째예요.', { name: name(p), n: r.times }); return; }
+    const r = climb(K.kept, p.id, day); if (!r) return; K.save(); K.fun(); if (!r.first) { K.say('{name}에 다시 올랐어요. {n}번째예요.', { name: name(p), n: r.times }); return; }
     K.say(p.listed ? '{name} {m} 정상! 100대 명산 가운데 {k}곳째예요. ({k}/{all})' : '{name} {m} 정상!', { name: name(p), m: metres(p), k: r.got, all: LISTED }); K.reward(p.ele > 1000 ? 60 : 40);
     if (r.all) { K.say('섬과 서울 밖의 100대 명산을 모두 올랐어요!'); K.reward(500); }
   }

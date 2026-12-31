@@ -120,13 +120,13 @@ const jangchonHomes=new URL('./north-jangchon.js',import.meta.url).href;
 // OSM shop=kiosk points facing the nearest walk or street. East and south
 // are game metres, angle is clockwise from the x axis. Finishes are estimates.
 export const kioskSites=[
-  {x:-105102.59,z:-161608.13,y:16.84,angle:60.22},
+  {x:-105102.59,z:-161608.13,y:16.84,lat:39.02309,angle:60.22},
   {x:-106581.37,z:-161629.29,y:11.81,angle:192.20,dry:true},
-  {x:-106730.53,z:-159905.81,y:12.39,angle:283.21},
-  {x:-110309.30,z:-162065.33,y:7.69,angle:137.86},
+  {x:-106730.53,z:-159905.81,y:12.39,lat:39.00774,angle:283.21},
+  {x:-110309.30,z:-162065.33,y:7.69,lat:39.02721,angle:137.86},
   {x:-110301.57,z:-162071.87,y:7.58,angle:137.86,dry:true},
   {x:-110956.43,z:-160503.62,y:12.36,angle:4.11,dry:true},
-  {x:-108183.57,z:-165474.21,y:17.63,angle:341.70},
+  {x:-108183.57,z:-165474.21,y:17.63,lat:39.05793,angle:341.70},
 ];
 // Pyongyang post boxes. Keep the first stand off the roadway and the
 // second outside the apartment fence. The Sinwon box fits between
@@ -2748,6 +2748,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       const light=lightHour();
       gates.current?.watch(light);
       repairs.current?.watch(light,pos);
+      stalls.current?.watch(treeSeason,light,pos);
       drinks.current?.watch(treeSeason,light,pos);
       pens.current?.watch(treeSeason);
       farmBank.current?.watch(treeSeason);

@@ -162,7 +162,7 @@ export async function create(ctx) {
     if (ev === 'go') { cue('race_go', .35); say('출발! 2번 노란 부표로 가세요.'); } else if (ev === 'mark') { cue('race_cp', .35); say(q.next === 2 ? '2번 통과! 다음은 3번 흰 부표입니다.' : '3번 통과! 1번 빨간 부표로 돌아가면 끝입니다.'); }
     else { const s0 = ctx.save('pedalo'), key = r.p.id + (r.kind === 'kayak' ? '-kayak' : ''), best = (s0.best ||= {}), old = best[key], t = Math.round(q.done * 10) / 10; if (!old || t < old) { best[key] = t; ctx.keep(); cue('race_fanfare', .4); say(old ? '세 부표를 {t}초에 돌았어요. 새 기록입니다! 지난 기록은 {b}초.' : '세 부표를 {t}초에 돌았어요. 첫 기록입니다!', { t, b: old }); ctx.xp(old ? 15 : 25, '오리배 기록'); } else { cue('race_cp', .3); say('세 부표를 {t}초에 돌았어요. 가장 빠른 기록은 {b}초입니다.', { t, b: old }); } }
   }
-  function done(used) { const s = ctx.save('pedalo'), first = !s.rode; s.rode = (s.rode || 0) + 1; ctx.keep(); if (first && used > 20) ctx.xp(20, '한강에서 오리배 타기'); say(first ? '발을 땅에 디디니 아직도 흔들리는 것 같아요.' : '다녀왔습니다. 구명조끼는 걸이에 걸어 두세요.'); }
+  function done(used) { const s = ctx.save('pedalo'), first = !s.rode; s.rode = (s.rode || 0) + 1; ctx.keep(); if (used > 20) { G().life?.act?.('fun'); if (first) ctx.xp(20, '한강에서 오리배 타기'); } say(first ? '발을 땅에 디디니 아직도 흔들리는 것 같아요.' : '다녀왔습니다. 구명조끼는 걸이에 걸어 두세요.'); }
 
   // ---- a small line of text: time left, next buoy
   function tellTime(r) {

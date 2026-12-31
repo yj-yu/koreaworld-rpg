@@ -128,6 +128,7 @@ export async function create(K) {
     if (j.phase !== 'landed') return; const near = hypot(j.x - at[0], j.z - at[1]) < 45, k = K.kept; k.jumps = (k.jumps || 0) + 1; K.save(); sound(j.rough ? 'slosh' : 'chae', .4);
     const slots = { s: round(j.fallT), far: round(j.fell).toLocaleString('en-US') };
     if (j.rough) return K.say('💥 거칠게 내려 굴렀습니다. 다친 데는 없습니다. {s}초 동안 {far}m를 자유낙하했습니다', slots);
+    if (!near) K.fun?.();
     const first = near && S.once('spot', 80);
     K.say(near ? (first ? '🪂 십자 표지에 정확히 내렸습니다! {s}초 동안 {far}m를 자유낙하했습니다' : '🪂 강하장에 내렸습니다. {s}초 동안 {far}m를 자유낙하했습니다') : '🪂 무사히 내렸습니다. {s}초 동안 {far}m를 자유낙하했습니다. 강하장은 흰 십자 표지가 있는 곳입니다', slots);
   }

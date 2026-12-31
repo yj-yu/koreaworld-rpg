@@ -58,7 +58,7 @@ function kitFor(s) {
     solid(list) { if (K.closed) return list; for (const b of list) b.pts ||= [b.x0, b.z0, b.x1, b.z0, b.x1, b.z1, b.x0, b.z1]; solids.push(...list); K.coll()?.addExtra(list); return list; },
     unsolid(list) { if (K.closed) return; for (const b of list) { const i = solids.indexOf(b); if (i >= 0) solids.splice(i, 1); } K.coll()?.removeExtra(list); },
     /** E prompt. q is one object kept by the place: { x, z, r, icon, label (Korean source), run }. Call from near() */
-    prompt(out, q) { const d = K.away(q); if (d < q.r && (!q.ok || q.ok())) out.push(Object.assign(q, { kind: 'place', low: q.low ?? -1, s: q, d: d * .5 })); },
+    prompt(out, q) { const d = K.away(q); if (d < q.r && (!q.ok || q.ok())) out.push({ ...q, kind: 'place', placeId: s.id, low: q.low ?? -1, s: q, d: d * .5 }); },
     /** Card with up to three answers at the side. Resolves to the number picked, or -1 */
     async ask(head, text, list, skip = '다음에') {
       if (K.closed || g.st.metro) return -1;

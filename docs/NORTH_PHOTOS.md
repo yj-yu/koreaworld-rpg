@@ -423,12 +423,24 @@ The [drinks kiosk](https://commons.wikimedia.org/?curid=31721107) shows white ri
 
 | 지도에 표시된 매점 / Mapped kiosks | 게임에서의 추정 용도 / Illustrative use |
 | --- | --- |
-| [4816593612](https://www.openstreetmap.org/node/4816593612), [9032354263](https://www.openstreetmap.org/node/9032354263), [9044420270](https://www.openstreetmap.org/node/9044420270), [9767883440](https://www.openstreetmap.org/node/9767883440) | 청량음료 / Drinks |
+| [4816593612](https://www.openstreetmap.org/node/4816593612), [9032354263](https://www.openstreetmap.org/node/9032354263), [9044420270](https://www.openstreetmap.org/node/9044420270), [9767883440](https://www.openstreetmap.org/node/9767883440) | 청량음료, 겨울 군고구마 / Drinks, roasted sweet potatoes in winter |
 | [4816593630](https://www.openstreetmap.org/node/4816593630), [9044420273](https://www.openstreetmap.org/node/9044420273), [9044465357](https://www.openstreetmap.org/node/9044465357) | 잡화 / Dry goods |
 
 OpenStreetMap의 `shop=kiosk` 점이 위치의 근거다. 가까운 산책로나 도로를 향해 판매창을 돌리고, 보행로와 겹치거나 지면 높이 차가 큰 후보는 제외했다. 사진 속 매점과 개별 지점의 일치 여부는 확인하지 못했다. 외벽 치수, 간판 문구, 진열 상품과 가려진 면은 추정했다. 판매와 인구 통계에는 연결하지 않는다.
 
 Locations come from OpenStreetMap `shop=kiosk` nodes. The windows face a nearby path or road. Sites on paths or with large changes in ground height were left out. The photos do not establish which node depicts the photographed kiosk. Dimensions, sign wording, stock and unseen elevations are estimates. These exteriors have no sales or population records.
+
+<a id="pyongyang-roast"></a>
+
+### 평양의 겨울 군고구마 매점 / Winter snack kiosks in Pyongyang
+
+[연합뉴스에 실린 사진 네 장 중 앞 세 장](https://www.yna.co.kr/view/AKR20221108086900535)에서 흰 바탕에 진한 붉은 글자, 미닫이창 아래로 건네는 손, 군밤을 담은 흰 그릇, 붉은 모자와 조끼, 청록색 소매를 참고했다. [겨울 거리 풍경을 소개한 방송](https://imnews.imbc.com/replay/unity/6437040_32256.html)은 평양에서 밤과 고구마를 구워 파는 모습을 설명한다. [간식 사진](https://world.kbs.co.kr/special/northkorea/contents/news/koreatoday_view.htm?No=432481&lang=e)은 밤껍질 사이로 보이는 노란 속과 고구마의 어두운 껍질을 그릴 때 참고했다.
+
+위 표에서 청량음료로 분류한 네 곳에만 겨울 모습을 적용했다. 실제 판매 지점과 시기, 영업시간은 확인하지 못했다. 구이기의 서랍과 선반, 옷 색의 조합, 진열 수량과 판매원의 동작은 추정이다. 사진을 게임에 넣지 않았다.
+
+The first three [Yonhap photographs](https://www.yna.co.kr/view/AKR20221108086900535) show red lettering on white, hands passing a parcel under a sliding sash, white bowls of chestnuts, red caps and vests and a teal sleeve. An [MBC report](https://imnews.imbc.com/replay/unity/6437040_32256.html) describes roasting chestnuts and sweet potatoes in the street. The [KBS food photograph](https://world.kbs.co.kr/special/northkorea/contents/news/koreatoday_view.htm?No=432481&lang=e) informed the yellow splits in the chestnut shells and the dark sweet potato skins.
+
+Only the four drinks kiosks in the table above change in winter. The sites, dates and opening hours of real vendors are unconfirmed. The oven drawers, shelf, colour combinations, quantities and gesture are estimates. All artwork was made in code.
 
 <a id="exhibition-stall"></a>
 
@@ -1216,6 +1228,18 @@ The [view across the square](https://commons.wikimedia.org/wiki/File:Haeju_Hotel
 The [building footprint](https://www.openstreetmap.org/way/1024098227) measures about 66 by 15 m. Height to the upper roof is estimated at 18 m. Mapped heights and floor counts have priority. The depth of the upper level, sides and rear, pipework, steps and curtain colours are estimates. Aerial views and photographs show open ground leading to the [street](https://www.openstreetmap.org/way/104673734). The estimated 70 by 60 m apron excludes a single inferred volume. All mapped building outlines remain.
 
 Copernicus Sentinel-2 L2A, 10 m, 2025-09-21 `S2C_51SYC_20250921_0_L2A` and 2026-09-16 `S2C_51SYC_20260916_0_L2A`.
+
+<a id="chongjin-shelters"></a>
+
+### 청진의 무궤도전차 정류장 / Chongjin trolleybus shelters
+
+[청진의 무궤도전차에서 찍은 사진](https://www.flickr.com/photos/toonsarah/49024720273/)에서 흰 밑동 위의 초록 기둥 세 개와 얇은 지붕, 풍경화 아래 놓인 짐을 살폈다. 왼쪽에는 분홍 꽃이 핀 산을, 오른쪽에는 나무 사이로 물이 흐르는 계곡을 직접 그렸다.
+
+게임에서는 청진에 지붕과 무궤도전차 표시가 있는 승강장 19곳에 이 모습을 적용했다. 사진 속 승강장의 정확한 위치, 다른 정류장의 생김새와 의자 유무는 확인하지 못했다. 보도에 맞춰 처마와 걸상 폭을 조절했다. 청진 다섯 곳, 신의주와 원산, 평양 각 한 곳은 건물과 보도 턱을 피해 게임 안에서 차양과 대기 위치를 0.6~6.2m 옮겼다. 지도 원본의 속성과 운행 정보는 그대로다.
+
+[A photograph through a trolleybus window in Chongjin](https://www.flickr.com/photos/toonsarah/49024720273/) shows three green columns on white feet, a shallow canopy and luggage under two suspended landscapes. The pink hillside and a stream in the woods are new illustrations.
+
+This is a regional interpretation for 19 mapped, covered trolleybus platforms in Chongjin. The precise stop in the photograph, the design of the others and whether each has a seat are unknown. The eaves and seat fit the existing pavement. Five stops in Chongjin and one each in Sinuiju, Wonsan and Pyongyang use small offsets of 0.6 to 6.2 m to clear walls and kerbs. No map tags or services have changed.
 
 <a id="haeju-stops"></a>
 
