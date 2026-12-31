@@ -77,11 +77,12 @@ export function createSnowTracks(T,scene,game){
   const feet=pool(0,low?192:448),tyres=pool(feet.size,cap-feet.size);
   const coll=game.streamer.collider;
   const height=(x,z,y)=>game.surfaceAt(x,z,y,.39);
-  let frame=0,elapsed=0,changed=false,focus,npcBudget,carBudget;
+  let frame=0,elapsed=0,placed=false,focus,npcBudget,carBudget;
   let latestFall=0,latestTime=0;
   // Keep pending uploads bounded even if simulation ticks without rendering.
   function dirty(attr,index){
     const n=attr.itemSize,list=attr.updateRanges,tail=list[list.length-1];
+    if(tail?.count===attr.array.length)return;
     if(tail && tail.start+tail.count===index*n)tail.count+=n;
     else if(list.length<32)attr.addUpdateRange(index*n,n);
     else {attr.clearUpdateRanges();attr.addUpdateRange(0,attr.array.length);}
@@ -108,7 +109,7 @@ export function createSnowTracks(T,scene,game){
     road[k]=coll.kindAt(x,z,true,h)?1:0;
     field.contact(x,h,z,dx,dz,side,len);
     dirty(mesh.instanceMatrix,k);dirty(stamp,k);
-    latestFall=age.x;latestTime=age.y;changed=true;
+    latestFall=age.x;latestTime=age.y;placed=true;
   }
   // Read the planted shoe from the animated ankle and toe. Near citizens
   // share joint rows relative to their group, player bones are scene nodes.
@@ -202,7 +203,7 @@ export function createSnowTracks(T,scene,game){
       field.update(dt,pos,cover,fall);
       age.x+=dt*fall;age.y+=dt;age.z=min(1,max(0,(cover-.06)*2.25));
       elapsed+=dt;if(elapsed<stepTime)return;
-      frame++;focus=pos;changed=false;
+      frame++;focus=pos;placed=false;
       const {st,fleet,traffic,npc}=game;
       if(st.mode==='walk'&&st.onGround&&!st.seat&&!st.bike&&!traffic?.riding&&!st.metro&&!st.inside)
         walk(st,pos.x,pos.y,pos.z);
@@ -231,16 +232,18 @@ export function createSnowTracks(T,scene,game){
       mesh.visible=age.x-latestFall<42 && age.y-latestTime<180;
       if(!mesh.visible){elapsed=0;return;}
       // Retire earlier tracks under ploughs in small slices.
+      let erased=false;
       const M=mesh.instanceMatrix.array;
       for(let i=frame%24;i<mesh.count;i+=24){
         if(!road[i])continue;
         const k=i*16+12;
-        if(clear(M[k],M[k+1],M[k+2])){stamp.setY(i,-1e5);dirty(stamp,i);road[i]=0;changed=true;}
+        if(clear(M[k],M[k+1],M[k+2])){stamp.setY(i,-1e5);dirty(stamp,i);road[i]=0;erased=true;}
       }
-      if(changed){
+      if(placed){
         mesh.count=tyres.count?feet.size+tyres.count:feet.count;
-        mesh.instanceMatrix.needsUpdate=stamp.needsUpdate=true;
+        mesh.instanceMatrix.needsUpdate=true;
       }
+      if(placed||erased)stamp.needsUpdate=true;
       elapsed=0;
     },
     dispose(){field.dispose();scene.remove(mesh);mesh.dispose();plane.dispose();mat.dispose();}

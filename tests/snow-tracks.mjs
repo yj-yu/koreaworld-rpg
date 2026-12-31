@@ -26,8 +26,13 @@ assert.equal(mesh.count,200,'bounded foot pool, four wheel paths in two pieces')
 assert.ok(Math.abs(X(192)+.814)<.001&&Math.abs(X(194)-.814)<.001);
 assert.ok(Z(192)>Z(196)+2);
 car.spawnN++;car.motion[6]=8;tick();assert.equal(mesh.count,200);
+mesh.instanceMatrix.clearUpdateRanges();stamp.clearUpdateRanges();
+const matrixVersion=mesh.instanceMatrix.version, stampVersion=stamp.version;
 cleared=true;for(let i=0;i<25;i++){car.motion[6]+=.3;tick();}
 assert.equal(mesh.count,200);assert.ok(stamp.getY(192)<0,'plough erases old tracks');
+assert.ok(stamp.version>stampVersion && stamp.updateRanges.length>0);
+assert.equal(mesh.instanceMatrix.version,matrixVersion,'plough only changes track age');
+assert.equal(mesh.instanceMatrix.updateRanges.length,0);
 cleared=false;car.active=false;
 game.st.mode='drive';game.st.car={pos,yaw:0};
 game.fleet={snowAxles:{f:1.4,b:-1.3,w:.79},currentId:'sedan'};
@@ -37,6 +42,7 @@ for(let i=0;i<960;i++){pos.z+=i%100<50?.3:-.3;tick();}
 assert.ok(snow.x>42);
 assert.equal(mesh.count,768);
 assert.ok(stamp.updateRanges.length<=32 && mesh.instanceMatrix.updateRanges.length<=32);
+assert.deepEqual(stamp.updateRanges,[{start:0,count:stamp.array.length}],'full upload covers later writes');
 assert.equal(mesh.visible,true);
 for(let i=0;i<850;i++)tick();
 assert.equal(mesh.visible,false,'continued snowfall covers even the newest tyre marks');

@@ -4,8 +4,8 @@
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "license": "CC-BY-SA-4.0",
   "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
-  "totalAssets": 3623,
-  "layer2Assets": 3518,
+  "totalAssets": 3629,
+  "layer2Assets": 3524,
   "unitArchAssets": 105,
   "assets": [
     {
@@ -37875,6 +37875,93 @@
       ]
     },
     {
+      "path": "models/heroes/hanyang-wall-40.glb",
+      "watermarkId": "models/heroes/hanyang-wall-40.glb",
+      "sha256": "bedc7bdef0b75d6a78e80b9e25b8341e5b2465e74370e26eeae60c64889704f3",
+      "bytes": 84232,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 260,
+      "matchedBits": 239,
+      "matchRate": 0.919231,
+      "zScore": 13.5198,
+      "tris": 3754,
+      "quantTransforms": [
+        {
+          "s": [
+            0.004416146043942839,
+            0.004416146043942839,
+            0.004416146043942839
+          ],
+          "t": [
+            6.793186187744141,
+            0.6991672515869141,
+            0.8104248046875
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/hanyang-wall-41.glb",
+      "watermarkId": "models/heroes/hanyang-wall-41.glb",
+      "sha256": "0a675030efa16cf69de1d07761a359161424b41e0a81051f9ae9ed79175e0db9",
+      "bytes": 85532,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 305,
+      "matchedBits": 285,
+      "matchRate": 0.934426,
+      "zScore": 15.1739,
+      "tris": 3842,
+      "quantTransforms": [
+        {
+          "s": [
+            0.004556034032370124,
+            0.004556034032370124,
+            0.004556034032370124
+          ],
+          "t": [
+            4.101378440856934,
+            -7.263750076293945,
+            -1.2526702880859375
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/hanyang-wall-42.glb",
+      "watermarkId": "models/heroes/hanyang-wall-42.glb",
+      "sha256": "cf76b325538c225e06346a9999a99406821632150135f21ec714da1f81f27a7d",
+      "bytes": 118108,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 433,
+      "matchedBits": 381,
+      "matchRate": 0.879908,
+      "zScore": 15.8107,
+      "tris": 5382,
+      "quantTransforms": [
+        {
+          "s": [
+            0.005923351129861384,
+            0.005923351129861384,
+            0.005923351129861384
+          ],
+          "t": [
+            14.025659561157227,
+            1.583749771118164,
+            -9.431800842285156
+          ]
+        }
+      ]
+    },
+    {
       "path": "models/heroes/hanyang-wall-5.glb",
       "watermarkId": "models/heroes/hanyang-wall-5.glb",
       "sha256": "2cb22e910a547535812cc897334d42dd572959877878fd382f18d376f9c934a8",
@@ -38447,6 +38534,35 @@
       "matchRate": 0.868327,
       "zScore": 24.6972,
       "tris": 8684,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0058823529411764705,
+            0.0058823529411764705,
+            0.0058823529411764705
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/heunginjimun-walls.glb",
+      "watermarkId": "models/heroes/heunginjimun-walls.glb",
+      "sha256": "e7ecadd8c223fd142faf382b84e0dd42dff58fcf3680aaa8895d5a984bb56dc9",
+      "bytes": 297572,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 544,
+      "matchedBits": 459,
+      "matchRate": 0.84375,
+      "zScore": 16.0351,
+      "tris": 5733,
       "quantTransforms": [
         {
           "s": [
@@ -53156,17 +53272,17 @@
     {
       "path": "models/heroes/palace-hanok-bukchon-6.glb",
       "watermarkId": "models/heroes/palace-hanok-bukchon-6.glb",
-      "sha256": "2ae29f902cc0bf2e7e70e71e9c649cc864e485071badbf43abbb329a9d2cf034",
-      "bytes": 808492,
+      "sha256": "d537f434e07de6149378394fdcd0a4d2de7d4f17e4a3d9413c524cc93dd6b7c7",
+      "bytes": 895112,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
       "geomMask": 7,
-      "geomBits": 6783,
-      "matchedBits": 5071,
-      "matchRate": 0.747604,
-      "zScore": 40.7849,
-      "tris": 98846,
+      "geomBits": 7470,
+      "matchedBits": 5486,
+      "matchRate": 0.734404,
+      "zScore": 40.5187,
+      "tris": 110088,
       "quantTransforms": [
         {
           "s": [
@@ -53182,9 +53298,79 @@
         },
         {
           "s": [
-            0.0067363271951422655,
-            0.0067363271951422655,
-            0.0067363271951422655
+            0.006743947652404018,
+            0.006743947652404018,
+            0.006743947652404018
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/palace-hanok-bukchon-7.glb",
+      "watermarkId": "models/heroes/palace-hanok-bukchon-7.glb",
+      "sha256": "6c912f3981870bdbafb69d9391b52929678a4f140b89b2096e489a4471980f1f",
+      "bytes": 683568,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 5868,
+      "matchedBits": 3792,
+      "matchRate": 0.646217,
+      "zScore": 22.4012,
+      "tris": 89852,
+      "quantTransforms": [
+        {
+          "s": [
+            0.0224568842298643,
+            0.0224568842298643,
+            0.0224568842298643
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "s": [
+            0.022479429976289954,
+            0.022479429976289954,
+            0.022479429976289954
+          ],
+          "t": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "path": "models/heroes/palace-hanok-bukchon-8.glb",
+      "watermarkId": "models/heroes/palace-hanok-bukchon-8.glb",
+      "sha256": "1d87d7ec78d9486b94ef40b5db840eba89c489a7c2e67807041f4135103c160d",
+      "bytes": 93840,
+      "license": "CC-BY-SA-4.0",
+      "mode": "layer1+layer2",
+      "geomStep": 1,
+      "geomMask": 7,
+      "geomBits": 705,
+      "matchedBits": 506,
+      "matchRate": 0.71773,
+      "zScore": 11.5623,
+      "tris": 10859,
+      "quantTransforms": [
+        {
+          "s": [
+            0.012264570614535782,
+            0.012264570614535782,
+            0.012264570614535782
           ],
           "t": [
             0,

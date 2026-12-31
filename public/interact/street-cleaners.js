@@ -185,7 +185,8 @@ export function streetCleaners(g, loose, show, hireWorker = hire) {
     return best;
   }
   function step(dt, hidden, open) {
-    if (hidden || g.st.mode !== 'walk') { if (beat) leave(); return; }
+    // Skip route selection and the lazy stage import while the people renderer is off.
+    if (hidden || g.st.mode !== 'walk' || !g.avatar?.()?.realistic) { if (beat) leave(); return; }
     if (beat && (distance(p, beat.r) > 65 || abs(p.y - beat.y) > 8)) leave();
     if (!beat) {
       if ((scan -= dt) > 0) return;

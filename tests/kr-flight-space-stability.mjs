@@ -71,6 +71,22 @@ import {
     const P = new THREE.Vector3(0, 100, 0), v = new THREE.Vector3(0, 0, -280);
     // Normal supersonic boom + water skim + night trail
     fx.update(1 / 60, true, P, v, 0, 278, true);
+    const trail = fx.parts[2], ribbon = trail.geometry;
+    assert.deepEqual(ribbon.drawRange, { start: 46 * 6, count: 12 });
+    for (let i = 0; i < 120; i++) {
+      P.z -= 5;
+      fx.update(.1, true, P, v, 0, 278, true);
+    }
+    assert.deepEqual(ribbon.drawRange, { start: 0, count: ribbon.index.count });
+    const colors = ribbon.attributes.color, version = colors.version;
+    assert.deepEqual(colors.array.slice(0, 288), colors.array.slice(288));
+    P.z -= 5;
+    fx.update(.1, true, P, v, 0, 278, true);
+    assert.equal(colors.version, version, 'steady glow reuses both ribbons');
+    for (let i = 0; i < 15; i++) fx.update(.1, true, P, v, 0, 278, false);
+    assert.ok(colors.version > version && !trail.visible);
+    fx.update(.1, true, P, v, 0, 278, true);
+    assert.equal(ribbon.drawRange.count, 12, 'restart excludes old tail');
     // Huge dt and NaN inputs must not throw or corrupt state
     assert.equal(fx.update(10, true, P, v, 0, 278, true), false);
     assert.equal(fx.update(NaN, true, P, v, NaN, NaN, true), false);

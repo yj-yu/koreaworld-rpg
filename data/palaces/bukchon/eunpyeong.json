@@ -1,6 +1,7 @@
 {
  "name": "은평한옥마을 한옥",
  "center": [37.6417,126.9399],
+ "picture": "eunpyeong-atlas", "bases": ["plain","plain","brick","plain","sago"], "all": {"pent": true, "wallBase": "brick"},
  "openBack": 5, "reach": 18, "unseen": {"under":6,"fine":8},
  "houses": {
   "-7,-17/47": {},
@@ -97,6 +98,7 @@
   "-7,-18/10": {"storeys": 2},
   "-7,-18/11": {"storeys": 2},
   "-7,-18/12": {"storeys": 2},
-  "-7,-18/74": {}
+  "-7,-18/74": {},
+  "-7,-17/97": {"storeys": 2}
  }
 }

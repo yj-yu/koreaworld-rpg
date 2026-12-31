@@ -1,0 +1,12 @@
+{ "rows": [
+  {"id":"1_-7/113","n":"성북로31가길 어두운 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"1_-7/116","n":"성북로31가길 밝은 석재 건물","was":3.5,"to":8,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"2_-6/584","n":"성북로23길 어두운 벽돌 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"2_-7/109","n":"성북로 석재 건물","was":7,"to":11.5,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"2_-8/42","n":"성북동 어두운 벽돌 건물","was":3.5,"to":9,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"3_-6/412","n":"성북로 석재 건물","was":3.5,"to":6.5,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"4_-6/111","n":"성북로 밝은 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"4_-6/129","n":"성북로 밝은 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"4_-6/436","n":"성북로 밝은 외벽 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"4_-7/289","n":"성북로14길 어두운 벽돌 건물","was":3.5,"to":7,"est":1,"source":"road view of Kakao Map, June 2026, looked at 2026-12-31, top read in the picture, within about 3 m"}
+] }

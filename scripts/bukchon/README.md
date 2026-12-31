@@ -10,6 +10,8 @@
 | `jaedong.json` | `palace-hanok-bukchon-4` | Jae, Anguk, Songhyeon-dong |
 | `ikseon.json` | `palace-hanok-bukchon-5` | Ikseon-dong |
 | `eunpyeong.json` | `palace-hanok-bukchon-6` | Eunpyeong Hanok Village |
+| `seongbuk.json` | `palace-hanok-bukchon-7` | Seongbuk-dong: the furniture museum, Gilsangsa, Simujang, Suyeon Sanbang, Choi Sunu's old home and the alleys between Seonjam-ro and Seongbuk-ro |
+| `buam.json` | `palace-hanok-bukchon-8` | Buam-dong: Seokpajeong, Mugyewon, Seongbulsa and single houses |
 
 The files are in `data/palaces/bukchon/`. They hold estimates, made from outlines, heights, lanes and the ground.
 
@@ -38,6 +40,8 @@ The files are in `data/palaces/bukchon/`. They hold estimates, made from outline
 | `terrace` | `true` | Dressed stone platform with steps and double eaves, for the main hall of a large house (`shapes-south.mjs`) |
 | `floor` | metres | Raises the floor, for a stone platform |
 | `storeys` | `2` | A second storey over the first, for houses the map gives 7.8 m or more |
+| `pent` | `true` | A tiled skirt roof between the two storeys, as on the new houses of Eunpyeong |
+| `wallBase` | `brick` `sago` | Foot of the court walls when it differs from `base` |
 | `hw`, `pitch`, `eave` | metres, factor, metres | Wall height, roof slope, eaves beyond the outline |
 | `full` | `true` | Real depth near the camera for a public building: posts, beams, door frames, lattice, round rafters, cover tiles, gable timbers. About 4,000 triangles for each 10 x 6 m wing, so keep it to a few buildings and check the 20,000 limit of a PR |
 | `lanes` | `map` | Gives way to the lanes of the map in an area file that has `lanes` of its own (`ikseon.json`) |
@@ -47,6 +51,8 @@ The files are in `data/palaces/bukchon/`. They hold estimates, made from outline
 `unseen`: `{ "under": 6, "fine": 15 }`, metres from the nearest lane beyond which the undersides of eaves, and all fine parts, are left out to save memory.
 `relief`: `true` gives every house of the area light real depth near the camera: posts, rails, door and window frames, the stone foot and every second rafter, only within `unseen.under` of a lane. In narrow alleys set `reach` too (24 m in `ikseon.json`: up to 18,600 more triangles in view, 1.5 MB more file) and count the 20,000 limit of a PR. A house can set `relief` itself (`false` keeps it flat); `full` houses keep their own depth.
 `openBack`: metres from the edge of the nearest lane beyond which yards have no wall. Saves a quarter of the walls in a new village.
+`all`: options for every house of the area. A house's own options win. `bases`: list of `base` values, one picked for each house without its own.
+`picture`: another picture of the same layout in `tex/`, such as `eunpyeong-atlas` (light timber, grey brick) or `buam-atlas` (black brick). Both are recoloured by `atlas-looks.py`.
 `gates`: `[{ "at": [lat, lon], "heading": 180, "kind": "pyeong", "w": 1.8 }]`. `heading` is the way the gate looks, 180 is south.
 
 Houses give way to lanes by themselves: edges move back, and a lane through the middle splits the house. The build prints houses that lose more than half. An `outline` can improve them. Houses listed as `nothing left` stood on the lane: mark them `hide`.

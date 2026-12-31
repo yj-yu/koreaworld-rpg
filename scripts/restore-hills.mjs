@@ -52,7 +52,7 @@ const HILLS = {
   iljasan: { name: '일자산 남쪽 능선', at: [15080, 4700, 600], cut: 1 },
   suseo: { name: '대모산 북동 능선 (수서동)', at: [10760, 9250, 420], cut: 1 },
   dream: { name: '오패산 북쪽 자락 (북서울꿈의숲 전망대)', at: [5370, -5990, 300], cut: 1 },
-  naksan: { name: '낙산', at: [2620, -1500, 340], low: 2, off: [2235, -2450, 90], ridge: [2420, -2270, 2500, -2170, 2530, -2010, 2570, -1850, 2600, -1700, 2700, -1560, 2680, -1400, 2685, -1200, 2700, -1000, 2710, -880], cut: 1 },
+  naksan: { name: '낙산', at: [2620, -1500, 340], low: 2, off: [2235, -2450, 90], ridge: [2420, -2270, 2500, -2170, 2530, -2010, 2570, -1850, 2600, -1700, 2700, -1560, 2680, -1400, 2685, -1200, 2700, -1000, 2710, -880], cut: 1, keep: [2530, -1560, 2610, -1150, 2710, -1280, 2730, -1260, 2690, -640, 2710, -620] },
 };
 for (const q of Object.values(HILLS)) if (q.at) { const [x, z, m] = q.at, f = v => floor(v / 10) * 10, X = q.ridge?.filter((_, i) => !(i % 2)) ?? [x], Z = q.ridge?.filter((_, i) => i % 2) ?? [z]; q.box = [f(min(...X) - m) - 40, f(min(...Z) - m) - 40, f(max(...X) + m) + 40, f(max(...Z) + m) + 40]; }
 const segD = (x, z, a, b, c, d) => { const u = c - a, v = d - b, L = u * u + v * v || 1, t = clamp(((x - a) * u + (z - b) * v) / L); return hypot(a + u * t - x, b + v * t - z); };
@@ -84,6 +84,8 @@ print(json.dumps([round(h(x,z)*10) for z in range(b[1],b[3]+1,10) for x in range
 }
 // metres: tree tops and houses lift the source by about this much, so a gap up to here is not a hill
 const LOW = 4;
+/** keep: boxes x0, z0, x1, z1 where houses or paths changed after the hill was laid (scripts/naksan/): the ground stays as it was merged */
+const kept = ({ keep: K = [] }, x, z) => { for (let i = 0; i < K.length; i += 4) if (x >= K[i] && x <= K[i + 2] && z >= K[i + 1] && z <= K[i + 3]) return true; return false; };
 const clear = ({ off = [] }, x, z) => { let k = 1; for (let i = 0; i < off.length; i += 3) k *= smooth((hypot(x - off[i], z - off[i + 1]) - off[i + 2]) / 60); return k; };
 /** the profile of a hill: (x, z, old height in m) -> new height in m */
 export function profile(q, d) {
@@ -153,6 +155,7 @@ for (const [id, q] of Object.entries(HILLS)) {
   }
   let n = 0, up = 0, down = 0;
   const put = (b, o, x, z, cover) => {
+    if (kept(q, x, z)) return false;
     const k = x + ',' + z, was = d.was[(z - B[1]) / 10 * w + (x - B[0]) / 10]; if (cover === 3 || b.readInt16LE(o) !== was) return false;
     if (!mark.has(k)) { const v = round(E[(z - B[1]) / 10 * w + (x - B[0]) / 10] * 10); if (v !== was) { mark.set(k, v); n++; up = max(up, (v - was) / 10); down = max(down, (was - v) / 10); } }
     if (!mark.has(k)) return false; b.writeInt16LE(mark.get(k), o); return true;

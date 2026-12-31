@@ -1,0 +1,8 @@
+// Written by scripts/naksan/plan.mjs. Do not edit. The way along the wall [x, z, reach] and the square of Naksan Park: what stands there comes from ../visit/naksan-build.js.
+const WAY = [[2724.9,-1535.5,7.8],[2722.9,-1521.8,7.7],[2721,-1508,7.4],[2718.5,-1492.9,7],[2711.7,-1479.1,7.2],[2704.3,-1466.8,7.2],[2696.3,-1455.1,7.2],[2687.6,-1443,7.2],[2677.8,-1432.8,8],[2670,-1423,9.4],[2664.8,-1413.1,9.2],[2661.2,-1401.1,8.1],[2659.5,-1387.7,7.5],[2658.4,-1373.8,7.2],[2657.4,-1359.7,7.2],[2656,-1346.4,7.2],[2656.4,-1334,7.4],[2660.9,-1322.6,8],[2667.5,-1311.7,8.2],[2675.7,-1300.7,8.3],[2684.6,-1288.2,8.2],[2687.7,-1271.8,8.2],[2686.9,-1256.7,7.6],[2684.8,-1242.6,7.2],[2683.8,-1229.8,7.2],[2686.8,-1219.5,7.8],[2694.4,-1210.4,7.6],[2704,-1199.1,7.1],[2711.2,-1184.7,7.4],[2713.3,-1169,7.6],[2713.3,-1153.4,9.4]], SQUARE = [[2541,-1536],[2546,-1543],[2556,-1547],[2565,-1557],[2583,-1543],[2581,-1530],[2587,-1521],[2574,-1508],[2562,-1503],[2550,-1505],[2542,-1513],[2540,-1525]];
+/** True on ground where nothing of the map's own planting, lamps and poles may stand */
+export function onNaksan(x, z) {
+  if (x < 2530 || x > 2745 || z < -1565 || z > -1120) return false; if ((x - 2697) ** 2 + (z + 1141) ** 2 < 12) return true;          // the coffee van
+  for (let i = 1; i < WAY.length; i++) { const [ax, az, r] = WAY[i - 1], dx = WAY[i][0] - ax, dz = WAY[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); if ((x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2 < (r + (WAY[i][2] - r) * t) ** 2) return true; }
+  let o = false; for (let i = 0, j = SQUARE.length - 1; i < SQUARE.length; j = i++) { const [a, b] = SQUARE[i], [c, d] = SQUARE[j]; if (b > z !== d > z && x < a + (c - a) * (z - b) / (d - b)) o = !o; } return o;
+}

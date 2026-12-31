@@ -6,6 +6,7 @@
 import { openBoat, glassMaterial, HELM } from '../traffic-ext/boat-cabins.js';
 import { boatMaterial, fineOn, litAt } from '../traffic-ext/boat-geometry.js';
 import { SHAPES, solidsOf } from '../traffic-ext/moving-solids.js';
+import { uploadTransforms } from '../npc/instance-uploads.js';
 
 const { abs, min, max, hypot, sin, cos, exp, ceil, floor, PI } = Math;
 export const BOAT_ID = 'fishing_boat';
@@ -241,7 +242,7 @@ export function createBoats({ THREE, scene, coll, st, heightAt, tell }) {
     if (mesh && hypot(P.x - drawnX, P.z - drawnZ) < 150) { mesh.visible = mesh.count > 0; return; }
     if (!mesh) {
       mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 7, 5), new THREE.MeshStandardMaterial({ color: 0x4b4a45, roughness: .95, flatShading: true }), CAP);
-      Object.assign(mesh, { name: 'sea-rocks', frustumCulled: false }); scene.add(mesh);
+      mesh.name = 'sea-rocks'; scene.add(mesh);
     }
     drawnX = P.x; drawnZ = P.z; let n = 0; const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
     const near = rocks.list.map(r => [hypot(r.x - P.x, r.z - P.z) - r.r, r]).filter(e => e[0] < SEE).sort((a, b) => a[0] - b[0]);
@@ -255,7 +256,11 @@ export function createBoats({ THREE, scene, coll, st, heightAt, tell }) {
       }
       if (n >= CAP) break;
     }
-    mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.visible = n > 0;
+    mesh.count = n; mesh.visible = n > 0;
+    if (n) {
+      uploadTransforms(mesh, n);
+      mesh.computeBoundingSphere();
+    }
   }
   return {
     model, step, float, solid, stepOff, beside, aboard, handOver, order, voyage, seatCrew, sack, get crew() { return crew; }, get body() { return body; }, show, shallow, load,

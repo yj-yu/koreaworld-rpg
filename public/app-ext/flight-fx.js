@@ -33,7 +33,7 @@ export function createFlightFx(THREE, scene) {
   const trail = add(new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ vertexColors: true, map: glowTex(THREE), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
   const eye = new THREE.Vector3(); let sx0 = 1, sy0 = 0, sz0 = 0;
   trail.onBeforeRender = (r, s, c) => eye.setFromMatrixPosition(c.matrixWorld);
-  let tOn = 0, tFill = 0;
+  let tOn = 0, tFill = 0, colorOn = -1, colorLength = 0;
   const craftFx = createVehicleFx(THREE, scene), feel = createFlightFeel(THREE, craftFx);
   let vap = 0, ringT = 9, shake = 0, boomCd = 0, ac = null;
 
@@ -97,20 +97,37 @@ export function createFlightFx(THREE, scene) {
         for (let r = 0; r < 2; r++) { const o = r * H * 3, k = (r ? .32 : -.32) / sl; hist[o] = P.x - dir.x * 1.1 + sx * k; hist[o + 1] = P.y + .9 - dir.y * 1.1; hist[o + 2] = P.z - dir.z * 1.1 + sz * k; }
         tFill = Mn(H, tFill + 1);
         const n = Mx(2, tFill);
-        for (let r = 0; r < 2; r++) for (let i = 0; i < H; i++) {
+        // 두 띠를 인덱스 버퍼 가운데 경계에 붙여 기존 순서로 한 번에 그린다.
+        const start = H - n, recolor = n !== colorLength || tOn !== colorOn;
+        tg.setDrawRange(start * 6, (n - 1) * 12);
+        for (let r = 0; r < 2; r++) for (let i = 0; i < n; i++) {
           // 접선(앞뒤 점)과 카메라 방향의 외적이 띠의 가로 방향. 거의 나란하면 직전 값을 쓴다.
-          const j = Mn(i, n - 1), o = r * H * 3, h = o + j * 3, a = o + Mx(0, j - 1) * 3, b = o + Mn(n - 1, j + 1) * 3;
+          const o = r * H * 3, h = o + i * 3, a = o + Mx(0, i - 1) * 3, b = o + Mn(n - 1, i + 1) * 3;
           const tx = hist[b] - hist[a], ty = hist[b + 1] - hist[a + 1], tz = hist[b + 2] - hist[a + 2];
           const ex = eye.x - hist[h], ey = eye.y - hist[h + 1], ez = eye.z - hist[h + 2];
           let qx = ty * ez - tz * ey, qy = tz * ex - tx * ez, qz = tx * ey - ty * ex; const ql = Mh(qx, qy, qz);
           if (ql > 1e-4) { sx0 = qx / ql; sy0 = qy / ql; sz0 = qz / ql; }
-          const t = j / (n - 1), q = (r * H + i) * 6, f = .85 * tOn * Mn(1, i * .5) * (1 - t) ** 1.5, w = .42 * (1 - t) ** .6 + .05;
+          const t = i / (n - 1), q = ((r ? H : start) + i) * 6, w = .42 * (1 - t) ** .6 + .05;
           tp[q] = hist[h] + sx0 * w; tp[q + 1] = hist[h + 1] + sy0 * w; tp[q + 2] = hist[h + 2] + sz0 * w;
           tp[q + 3] = hist[h] - sx0 * w; tp[q + 4] = hist[h + 1] - sy0 * w; tp[q + 5] = hist[h + 2] - sz0 * w;
+          if (!recolor || r) continue;
+          const f = .85 * tOn * Mn(1, i * .5) * (1 - t) ** 1.5;
           // 머리는 흰빛에 가깝고 꼬리로 갈수록 푸른빛
           tc[q] = tc[q + 3] = (.4 + .45 * (1 - t)) * f; tc[q + 1] = tc[q + 4] = (.65 + .25 * (1 - t)) * f; tc[q + 2] = tc[q + 5] = f;
         }
-        tg.attributes.position.needsUpdate = tg.attributes.color.needsUpdate = true;
+        // 투명체 정렬에 쓰이는 최초 경계 구에 빈 좌표가 섞이지 않게 한다.
+        if (!tg.boundingSphere && start) {
+          for (let i = 0; i < start; i++) {
+            tp.copyWithin(i * 6, (H - 1) * 6, H * 6);
+            tp.copyWithin((H + n + i) * 6, (H + n - 1) * 6, (H + n) * 6);
+          }
+        }
+        tg.attributes.position.needsUpdate = true;
+        if (recolor) {
+          tc.copyWithin(H * 6, start * 6, H * 6);
+          tg.attributes.color.needsUpdate = true;
+          colorLength = n; colorOn = tOn;
+        }
       }
       shake = Mx(0, shake - dt * 1.6);
       return boomed;

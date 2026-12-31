@@ -1,0 +1,5 @@
+{ "rows": [
+  {"id":"-2_-7/43","n":"백석동1가길 벽돌 건물","was":3.5,"to":10,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"-3_-6/53","n":"창의문로 밝은 벽돌 건물","was":3.5,"to":9,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"},
+  {"id":"-3_-6/77","n":"창의문로 어두운 벽돌 건물","was":3.5,"to":9,"est":1,"source":"road view of Kakao Map, July 2026, looked at 2026-12-31, top read in the picture, within about 3 m"}
+] }

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import { readRocks, BOAT_ID, BOAT_SPEC, BOAT_FUEL } from '../public/app-ext/fleet-boat.js';
+import { createBoats, readRocks, BOAT_ID, BOAT_SPEC, BOAT_FUEL } from '../public/app-ext/fleet-boat.js';
 import { AIR_COST, TRUCK, services } from '../public/interact/air-service.js';
 
 const read = p => fs.readFileSync(new URL('../public/' + p, import.meta.url)), store = new Map();
@@ -19,6 +19,32 @@ assert.ok(rocks.list.length > 1500 && [0, 1, 2].every(k => rocks.list.some(r => 
 assert.ok(rocks.list.every(r => r.pts.length >= 3 && r.x > -250000 && r.x < 450000 && r.z > -130000 && r.z < 510000), 'around Korea');
 const hits = rocks.list.filter(r => rocks.at(r.x, r.z)); assert.ok(hits.length > rocks.list.length * .85, 'centres are found through the grid');
 assert.equal(rocks.at(0, 0), null); assert.equal(readRocks(new ArrayBuffer(20)), null);
+
+// A reef behind the camera can leave the draw list. A later reef must replace both bounds and pending uploads.
+{
+  const scene = new T.Scene(), sea = createBoats({ THREE: T, scene, heightAt: () => 0 });
+  const previous = globalThis.__game;
+  globalThis.__game = { coverAt: () => 3 };
+  sea.rocks = { list: [{ x: 0, z: 300, r: 12 }, { x: 0, z: -3000, r: 30 }], inside: () => true };
+  const camera = new T.PerspectiveCamera(60, 1, .1, 5000);
+  const view = new T.Frustum().setFromProjectionMatrix(camera.projectionMatrix);
+  sea.show({ x: 0, z: 0 }, true);
+  const mesh = scene.getObjectByName('sea-rocks');
+  assert.ok(mesh.frustumCulled && !view.intersectsObject(mesh));
+  assert.equal(mesh.count, 4);
+  const version = mesh.instanceMatrix.version;
+  sea.show({ x: 0, z: -100 }, true);
+  assert.equal(mesh.instanceMatrix.version, version);
+  sea.show({ x: 0, z: -1500 }, true);
+  assert.equal(mesh.visible, false);
+  assert.equal(mesh.instanceMatrix.version, version);
+  sea.show({ x: 0, z: -2500 }, true);
+  assert.ok(mesh.visible && view.intersectsObject(mesh));
+  assert.equal(mesh.count, 7);
+  assert.deepEqual(mesh.instanceMatrix.updateRanges, [{ start: 0, count: 7 * 16 }]);
+  sea.dispose();
+  globalThis.__game = previous;
+}
 
 /** 바다: z < 0 은 물, z >= 0 은 뭍(부두 높이 1.5). 암초는 (0, -300) 둘레 20 m, 벽은 x > 200 */
 function game() {

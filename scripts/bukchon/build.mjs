@@ -16,11 +16,11 @@ import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer
 import { ROOT, around, building, chunk, heightAt, inPoly, segDist, toLL, toXZ } from './site.mjs';
 import { plan, lowest } from './plan.mjs';
 import { hall } from './shapes-west.mjs';
-import { Mesh, Frame, COL, HW, lin, box, doorway, gateHouse, roof, side, slab, steps, stone, tiledWall, wall } from './kit.mjs';
+import { Mesh, Frame, COL, HW, lin, box, doorway, gateHouse, roof, pent, side, slab, steps, stone, tiledWall, wall } from './kit.mjs';
 import { flyingEaves, terrace } from './shapes-south.mjs';
 import { village } from './shapes-namsangol.mjs';
 
-export const AREAS = { gahoe: 1, gyedong: 2, samcheong: 3, jaedong: 4, ikseon: 5, eunpyeong: 6, namsangol: 0 };
+export const AREAS = { gahoe: 1, gyedong: 2, samcheong: 3, jaedong: 4, ikseon: 5, eunpyeong: 6, seongbuk: 7, buam: 8, namsangol: 0 };
 export const idOf = name => AREAS[name] ? `palace-hanok-bukchon-${AREAS[name]}` : `palace-hanok-${name}`;
 const DATA = path.join(ROOT, 'data/palaces/bukchon'), r2 = v => Math.round(v * 100) / 100;
 export const load = area => JSON.parse(fs.readFileSync(path.join(DATA, area + '.json'), 'utf8'));
@@ -68,7 +68,8 @@ export function buildArea(name) {
     c.set(gateHouse(M, F2, Math.max(y, low + .1), low, opt)); anchor(F2, 0, 0, low); report.gates++;
   };
 
-  for (const [key, set] of H0) {
+  for (const [key, own1] of H0) {
+    const set = { ...A.all, ...own1 };
     if (set.hide) continue;
     const relief = !set.full && (set.relief ?? A.relief); M.bare = !!set.bare; M.close = !!relief; open = !!A.houses[key].parts;
     const b = { ...building(key) }; if (set.outline) b.pts = set.outline.map(toXZ);
@@ -83,6 +84,7 @@ export function buildArea(name) {
     if (p.notes.length) report[p.notes[0]].push(key);
     if (!p.wings.length) continue;
     report.houses++;
+    if (A.bases && !set.base) p.base = A.bases[p.H % A.bases.length];
     const { F, floor } = p, one = set.hw ?? HW, hw = set.storeys === 2 ? one * 2 + BAND : one, y1 = floor + hw, eave = set.eave ?? .14;
     p.wings.forEach((w, i) => {
       report.wings++;
@@ -99,6 +101,9 @@ export function buildArea(name) {
         // The game gives a piece to the first outline it lies in, so the anchor needs a spot that only this platform covers
         const [[a0, b0], [a1, b1]] = q, own = [.03, .5, .97].flatMap(k => [[a0 + (a1 - a0) * k, b0 + .1], [a0 + (a1 - a0) * k, b1 - .15], [a0 + .1, b0 + (b1 - b0) * k], [a1 - .15, b0 + (b1 - b0) * k]]).find(([u, v]) => { const g = F.p(u, 0, v); return !coll.some(c => c !== t.c && inPoly(g[0] - ox, g[2] - oz, c.pts)); }) ?? [a0 + .1, b0 + .1];
         anchor(F, ...own, t.low); }
+      // The skirt roof turns the corner where two sides of the wing meet with the same corner
+      const turns = (s, c) => w.sides.some(q => q !== s && (q.d[0] !== s.d[0] || q.d[1] !== s.d[1]) && [q.a, q.b].some(e => Math.hypot(e[0] - c[0], e[1] - c[1]) < .05));
+      if (hw > one && set.pent) for (const s of w.sides) if (s.len > .6) pent(M, F, s.a, s.b, s.d, floor + one + BAND + .3, { open: [turns(s, s.a), turns(s, s.b)] });
       for (const s of w.sides) {
         const L = s.len, P = k => [s.a[0] + (s.b[0] - s.a[0]) * k / L, s.a[1] + (s.b[1] - s.a[1]) * k / L], seed = p.H + i;
         const part = (s0, s1) => { if (s1 - s0 < .1) return; stone(M, F, P(s0), P(s1), low - .4, floor, s.d); 
@@ -122,7 +127,7 @@ export function buildArea(name) {
     for (const q of p.runs) {
       // `openBack`: no wall between two back yards, only along the lanes
       if (A.openBack && !q.gate) { const m = F.p((q.a[0] + q.b[0]) / 2, 0, (q.a[1] + q.b[1]) / 2); if (!(own ?? R.lanes).some(l => segDist(m[0], m[2], l.a, l.b) - l.w / 2 < A.openBack)) continue; }
-      const opt = { h: set.wallH ?? 1.85, base: p.base, upper: set.wallTop ?? 'plaster' }, ln = Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]), dir = [(q.b[0] - q.a[0]) / ln, (q.b[1] - q.a[1]) / ln];
+      const opt = { h: set.wallH ?? 1.85, base: set.wallBase ?? p.base, upper: set.wallTop ?? 'plaster' }, ln = Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]), dir = [(q.b[0] - q.a[0]) / ln, (q.b[1] - q.a[1]) / ln];
       if (!q.gate) { tiled(F, q.a, q.b, opt, q.open); continue; }
       const gw = q.gate === 'soseul' ? 1.45 : 1.02, mid = ln / 2, P = k => [q.a[0] + dir[0] * k, q.a[1] + dir[1] * k];
       if (mid - gw > .3) { tiled(F, q.a, P(mid - gw), opt, [q.open[0], false]); tiled(F, P(mid + gw), q.b, opt, [false, q.open[1]]); }
@@ -194,7 +199,7 @@ function levels(k, ox, oz, flat) {
   return { std: std.idx, idx, list: { std: std.at, far, box: [...cells.values()].flatMap(([a, b, c, d]) => [Math.floor(a), Math.floor(b), Math.ceil(c), Math.ceil(d)]) } };
 }
 /** Two draws: the kit picture and the roof tiles, both shared files in heroes/tex. */
-export async function write({ A, M, ox, oy, oz }, id, picture = A?.atlas ?? 'bukchon-atlas', glow = null) {
+export async function write({ A, M, ox, oy, oz }, id, picture = A?.atlas ?? A?.picture ?? 'bukchon-atlas', glow = null) {
   await MeshoptEncoder.ready; await MeshoptDecoder.ready; await MeshoptSimplifier.ready;
   const doc = new Document(), buf = doc.createBuffer(), scene = doc.createScene(id), tx = {}; let tris = 0, verts = 0, reach = 0;
   doc.createExtension(KHRMeshQuantization).setRequired(true);

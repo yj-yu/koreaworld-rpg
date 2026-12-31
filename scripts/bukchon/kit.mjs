@@ -199,6 +199,21 @@ export function roof(M, F, { U0, U1, V0, V1, y, rise, ends = ['gable', 'gable'],
   return y + rise + .26;
 }
 
+/** Tiled skirt roof on one wall side below an upper storey: y is its line on the wall, `out` how far it stands off.
+ *  open: whether each end turns a corner, where the next side carries on. */
+export function pent(M, F, a, b, dir, y, { out = .78, fall = .4, open = [true, true] } = {}) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], e = open.map(v => v ? out : 0), thick = .13;
+  const P = (k, o, h) => F.p(a[0] + d[0] * k + dir[0] * o, y + h, a[1] + d[1] * k + dir[1] * o), up = Math.hypot(out, fall);
+  M.grid('giwa', [[P(0, 0, 0), P(L, 0, 0)], [P(-e[0], out, -fall), P(L + e[1], out, -fall)]], [[[0, up / TILE], [L / TILE, up / TILE]], [[-e[0] / TILE, 0], [(L + e[1]) / TILE, 0]]]);
+  M.fine = true;
+  M.face('atlas', [P(-e[0], out, -fall - thick), P(L + e[1], out, -fall - thick), P(L + e[1], out, -fall + .02), P(-e[0], out, -fall + .02)], [at('tile', -e[0], 0), at('tile', L + e[1], 0), at('tile', L + e[1], 1), at('tile', -e[0], 1)], COL.white, F.d(...dir));
+  M.face('atlas', [P(-e[0], out, -fall - thick), P(L + e[1], out, -fall - thick), P(L, 0, -fall + .12), P(0, 0, -fall + .12)], [at('raft', -e[0], 0), at('raft', L + e[1], 0), at('raft', L, 1), at('raft', 0, 1)], COL.white, [0, -1, 0]);
+  // A ridge on each turned corner, once: the side that begins there draws it
+  if (open[0]) ridge(M, F, [[a[0], y + .02, a[1]], [a[0] + (dir[0] - d[0]) * out * .97, y - fall + .03, a[1] + (dir[1] - d[1]) * out * .97]], .17, .11, .1, { ends: [false, true] });
+  for (const k of [0, 1]) if (!open[k]) M.face('atlas', [P(k * L, 0, 0), P(k * L, out, -fall), P(k * L, out, -fall - thick), P(k * L, 0, -fall + .12)], BARE, COL.woodDark, F.d(d[0] * (k ? 1 : -1), d[1] * (k ? 1 : -1)));
+  M.fine = false;
+}
+
 const BARE = [PLAIN, PLAIN, PLAIN, PLAIN], RIB = TILE / 4, RAFTER = .4;
 /** Fine parts of a `full` roof: a round cover tile on every row of the tile picture with its end disc, and round rafters below the eaves. */
 function solidRoof(M, F, { tiles, U0, U1, y, rise, ends, cut, wallIn, lift, thick, hd, vc, tg, over, hip, xg, Y }) {
@@ -345,7 +360,8 @@ export function tiledWall(M, F, a, b, low, high, { h = 1.9, base = 'sago', upper
     if (y1 - y0 > .06) stone(M, f, [0, s * hw], [L, s * hw], y0, y1, [0, s]);
     wall(M, f, [0, s * hw], [L, s * hw], y1, ym, [0, s], base);
     if (upper === 'plaster') wall(M, f, [0, s * hw], [L, s * hw], ym, y2, [0, s], 'plain', { hex: 0xe4ddcd });
-    else wall(M, f, [0, s * hw], [L, s * hw], ym, y2, [0, s], upper, { f0: .15, f1: Math.min(1, .15 + (y2 - ym)) });
+    // One row of the picture is 1 m high: a taller wall repeats it, so that the blocks keep their size
+    else for (let y = ym; y < y2 - .01; y += .85) { const top = Math.min(y2, y + .85); wall(M, f, [0, s * hw], [L, s * hw], y, top, [0, s], upper, { f0: .15, f1: .15 + top - y, m0: (y - ym) * .6 }); }
     // Coping: a small tiled roof
     const e = hw + .17, ye = y2 + .02, yr = y2 + .24;
     M.face('giwa', [f.p(0, ye, s * e), f.p(L, ye, s * e), f.p(L, yr, 0), f.p(0, yr, 0)], [[0, 0], [L / TILE, 0], [L / TILE, .3], [0, .3]], COL.tile, [0, 1, 0]);

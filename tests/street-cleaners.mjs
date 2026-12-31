@@ -3,9 +3,10 @@ import { Scene, Group, Vector3 } from 'three';
 import { createLoose, streetLitter } from '../public/interact/loose.js';
 import { cleanerRoute, streetCleaners } from '../public/interact/street-cleaners.js';
 
+const avatar = { realistic: false };
 const scene = new Scene(), pos = new Vector3(), events = [], said = [];
 const st = { mode: 'walk', pos }, g = {
-  st, scene, toast: line => said.push(line),
+  st, scene, avatar: () => avatar, toast: line => said.push(line),
   coll: { sidewalkAt: (x, z) => z > 4 && z < 7 ? 0 : -Infinity, hits: () => false },
   streamer: { roadSegsAround: () => [{ ax: -10, az: 0, bx: 10, bz: 0, w: 8 }] }
 };
@@ -24,6 +25,11 @@ scene.userData.mxSeoul = () => [{ x: 0, z: 5 }];
 assert.equal(cleanerRoute(g), undefined);
 delete scene.userData.mxSeoul;
 assert.ok(cleanerRoute(g));
+go(6);
+await Promise.resolve();
+assert.equal(actor, undefined, 'people off must not start loading a cleaner');
+assert.equal(loose.all.length, 0);
+avatar.realistic = true;
 go(.1);
 await Promise.resolve();
 go(1);
@@ -63,6 +69,14 @@ go(35);
 assert.ok(events.includes('pick_up'));
 assert.deepEqual(loose.all, [story, ball]);
 assert.ok(!streetLitter(story) && !streetLitter(ball));
+avatar.realistic = false;
+go(.1);
+assert.ok(actor.disposed && !scene.children.length, 'release the cleaner when the people renderer stops');
+avatar.realistic = true;
+go(.1);
+await Promise.resolve();
+go(.1);
+assert.ok(!actor.disposed && actor.obj.parent === scene);
 pos.z = 105;
 go(.1);
 assert.ok(actor.disposed);
