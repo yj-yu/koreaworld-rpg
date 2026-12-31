@@ -1,6 +1,7 @@
 // Exercise the shipping camera window on the browser generator's real data.
 #include "../Source/KOOPWorld/Public/KoopSeats.h"
 #include "../Source/KOOPWorld/Public/KoopLayers.h"
+#include "../Source/KOOPWorld/Public/KoopPitch.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -112,9 +113,49 @@ static void Hall()
     assert(!Open(Short));
 }
 
+static void Pitch()
+{
+    namespace P=KoopPitch;
+    std::ifstream Read("pitch.txt");
+    assert(Read);
+    unsigned Count=0;
+    double Area,Height,Down,R,G,B,Total=0.;
+    while (Read>>Area>>Height>>Down>>R>>G>>B)
+    {
+        const double Response=P::Response(Area,Height,Down,.2126*R+.7152*G+.0722*B);
+        assert(Response>0.);
+        Total+=Response;
+        if (++Count%6) continue;
+        float Last=1001.f;
+        // The field does not jump at either edge of the fade. Both the
+        // painted bounce and the inverse-square spot use the same colour.
+        for (int D=0;D<=26000;++D)
+        {
+            const float A=P::Blend(D);
+            const float Drive=P::Drive(Total,.66f,A);
+            const float Emission=.66f*(P::MinimumLens+(1.f-P::MinimumLens)*P::FieldNight(1.f,A));
+            assert(std::abs(Drive*Total+Emission-.66)<.00001);
+            assert(Drive<=Last && (D==0 || Last-Drive<.25f));
+            if (D<=P::Inner) assert(A==1 && Drive>0);
+            if (D>=P::Outer) assert(A==0 && Drive==0);
+            Last=Drive;
+        }
+        assert(std::abs(P::Drive(Total,.363f,1.f)/P::Drive(Total,.66f,1.f)-.55f)<.0001f);
+        assert(P::Drive(Total,0.f,1.f)==0);
+        Total=0.;
+    }
+    assert(Read.eof() && Count>=48 && Count%6==0);
+    assert(P::Warm(P::Wake-1.,false) && !P::Warm(P::Wake,false));
+    assert(P::Warm(P::Sleep-1.,true) && !P::Warm(P::Sleep,true));
+    assert(P::Response(20.,4500.,-.42,.9)==0. && P::Response(1.,8000.,.3,.9)==0.);
+    assert(P::Drive(0.,1.f,1.f)==0.f);
+    std::printf("Pitch: %u real banks, centre response through %u distance samples\n",Count,26001*(Count/6));
+}
+
 int main()
 {
     Hall();
+    Pitch();
     Tiers("dome.kst","Gocheok",16601,true,1.012f,1.390f);
     Tiers("sangam.kst","Sangam",66704,false,.568f,1.080f);
     Tiers("park.kst","Jamsil baseball",23750,false,1.008f,1.090f);

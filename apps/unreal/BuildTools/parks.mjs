@@ -10,6 +10,7 @@ import { encodeMesh } from '../../../tools/pc/ue-mesh.mjs';
 
 export async function verifyParks(index) {
   let checked=0;
+  const fixtures=[];
   for (const park of parks) {
     const row={id:park.id,x:-4,z:996,light:{ramp:[0,.55,1]}};
     const sampled=new Set(),grade=(x,z)=>4+.02*x+.006*z;
@@ -18,7 +19,7 @@ export async function verifyParks(index) {
       return grade;
     });
     assert.ok(sampled.size>1);
-    const {doc,bytes,count}=parkModel({row,park,bed});
+    const {doc,bytes,count,banks}=parkModel({row,park,bed});
     const {positions}=index(bytes,18);
     assert.equal(count,park.capacity);
     assert.equal(positions.size,count);
@@ -33,6 +34,20 @@ export async function verifyParks(index) {
       parent.add(group);
       parent.updateMatrixWorld(true);
       const surfaces=group.children.slice();
+      const centre=new Vector3().setFromMatrixPosition(group.matrixWorld);
+      assert.equal(banks.length,6);
+      fixtures.push(banks.map(b=>[b.area,b.at[2],-b.aim[2],...b.color].join(' ')).join('\n'));
+      assert.equal(new Set(banks.map(b=>b.at.join(','))).size,6);
+      for (const {at,aim,color,area,lenses} of banks) {
+        const point=new Vector3(at[1],at[2],-at[0]).multiplyScalar(.01);
+        const ray=new Vector3(aim[1],aim[2],-aim[0]);
+        assert.ok(point.y>35 && point.y<45 && ray.y<0);
+        assert.ok(Math.abs(ray.length()-1)<.000001);
+        assert.ok(ray.multiplyScalar(point.distanceTo(centre)).add(point).distanceTo(centre)<.00001);
+        assert.equal(lenses,48);
+        assert.ok(area>18 && area<19);
+        assert.deepEqual(color.map(c=>Math.round(c*255)),[255,239,211]);
+      }
       const v=new Vector3();
       for (const mesh of surfaces) {
         const n=nodes.find(n=>n.getName()===mesh.name);
@@ -75,5 +90,6 @@ export async function verifyParks(index) {
       checked+=count;
     } finally { visit.dispose(); }
   }
+  writeFileSync('pitch.txt',fixtures.join('\n')+'\n');
   console.log('[PASS] Park bearings, approach steps, lights and seats',parks.length,checked);
 }

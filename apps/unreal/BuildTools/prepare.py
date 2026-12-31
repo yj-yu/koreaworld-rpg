@@ -531,6 +531,20 @@ def check_pack(directory):
                 ensure(seats and seats[0].get("sourceNode") == "park-chair"
                        and variant.get("parkCook") == base["parkCook"]
                        and variant.get("parkSeats") == base["parkSeats"], "Stale ballpark stand")
+            if "pitchLights" in variant:
+                banks = variant["pitchLights"]
+                ensure(park and seats and "baseHash" in variant and variant["tier"] == "detail"
+                       and 0 < len(banks) <= 8, "Unexpected pitch lighting")
+                centres = set()
+                for bank in banks:
+                    pos, aim, colour = bank["at"], bank["aim"], bank["color"]
+                    ensure(len(pos) == len(aim) == len(colour) == 3 and tuple(pos) not in centres
+                           and all(abs(v) < 20000 for v in pos) and 2500 <= pos[2] < 10000
+                           and -1 <= aim[2] < -.1 and abs(sum(v*v for v in aim)-1.) < .0001
+                           and all(0 <= v <= 1 for v in colour) and 0 < bank["area"] <= 100
+                           and type(bank["lenses"]) is int and 8 <= bank["lenses"] <= 256,
+                           "Invalid pitch light")
+                    centres.add(tuple(pos))
             if hall:
                 lights = variant.get("floods", [])
                 ensure({"gocheok-boards", "gocheok-vault", "gocheok-lenses", "gocheok-floodlights",

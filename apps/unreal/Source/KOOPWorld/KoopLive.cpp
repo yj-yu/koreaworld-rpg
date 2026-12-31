@@ -84,6 +84,9 @@ static TAutoConsoleVariable<int32> TrafficShadowLimit(
 static TAutoConsoleVariable<int32> DriverShadows(
     TEXT("r.KOOP.DriverShadows"),1,
     TEXT("Cast shadows from the player's headlights. 0 keeps the beams only."));
+static TAutoConsoleVariable<int32> PitchLights(
+    TEXT("r.KOOP.PitchLights"),1,
+    TEXT("Use the nearby ballpark lamp banks in cinematic mode. 0 keeps the source paint."));
 struct FVehicleLenses
 {
     FVector Head;
@@ -424,6 +427,7 @@ struct FLoadedRegion
     }
     void Dispose()
     {
+        for (auto& Stand:Stands) Stand.Pitch.Clear();
         Stands.Reset();
         Eaves.Reset();
         SiteLights.Reset();
@@ -965,6 +969,7 @@ struct FKoopLiveView
             {
                 if (Entry.Value.Mesh.IsValid()) Entry.Value.Mesh->SetVisibility(!bInside && !bCutaway);
                 for (auto& Prop : Entry.Value.Props) if (Prop.IsValid()) Prop->SetVisibility(!bInside && !bCutaway);
+                if (bInside || bCutaway) for (auto& Stand:Entry.Value.Stands) Stand.Pitch.Stop(SitePhase,Night);
             }
             if (!bInside) return;
             RoomSerial = State.Serial;
@@ -1292,6 +1297,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
         // A stale bake must leave the existing base stadium playable.
         if (bSeats && (Meshes.Num()!=Parts.Num() ||
             !Stand->Open(Meshes.Last(),Parts.Last()->AsObject()->GetStringField(TEXT("seatPlan"))))) continue;
+        const bool bPark=bSeats && Variant->HasField(TEXT("parkSeats"));
+        const bool bPitch=bPark && Stand->Pitch.Read(*Variant,JsonVector);
         for (int32 I = 0; I < Meshes.Num(); ++I)
         {
             UStaticMesh* Mesh = Meshes[I];
@@ -1308,6 +1315,17 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
             if (Parts.IsValidIndex(I) && Mesh->GetMaterial(0))
             {
                 const auto Part = Parts[I]->AsObject();
+                FString SurfaceName;
+                if (bPark) Part->TryGetStringField(TEXT("sourceNode"),SurfaceName);
+                const bool bField=bPitch && SurfaceName==TEXT("Grass and infield");
+                if (bPitch && (bField || SurfaceName==TEXT("Terraces") || SurfaceName==TEXT("park-chair")))
+                    Batch->SetLightingChannels(true,true,false);
+                if (SurfaceName==TEXT("Backstop"))
+                {
+                    Batch->SetCastShadow(false);
+                    Batch->SetCullDistances(0,17500);
+                }
+                if (SurfaceName==TEXT("Floodlights")) Batch->SetCastShadow(false);
                 auto* Tile=View.Roofs && SiteLights ? View.Roofs->Resolve(*Variant,*Part) : nullptr;
                 auto* Mat = UMaterialInstanceDynamic::Create(Tile ? Tile : Mesh->GetMaterial(0),Owner);
                 if (Moving && Part->HasField(TEXT("wheel")))
@@ -1357,6 +1375,11 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                 else if (bEmission && Clock && Clock->Enabled && SiteLights && BindSiteLight(Part,*Clock,Glow,Site.Light))
                 {
                     Site.Material=Mat;
+                    if (bField && Part->HasField(TEXT("maps")))
+                    {
+                        Stand->Pitch.Field=Mat;
+                        Stand->Pitch.Source=Site.Light;
+                    }
                     Site.SurfaceWeather(View.Wet,View.RainRate,View.Snow);
                     FString Mode;
                     if (Part->TryGetStringField(TEXT("vertexLight"),Mode))
@@ -2041,12 +2064,18 @@ void AKoopController::TickLocalGame()
             const bool bTour=L.Tour(this,Layers.Tour,LivePoint(F.View.Eye));
             L.Interior(this,Packet,bTour || Layers.Secondary.Enclosed(
                 [&L](const KoopScene::Pose& Row){return L.Secondary.Visible(Row);}));
-            if (L.bCinematic && !L.bInside && !L.bCutaway)
-                for (auto& Region:L.Loaded)
+            const bool bLightPitch=!L.bBaseOnly && PitchLights.GetValueOnGameThread()!=0;
+            const FVector SeatEye=LivePoint(F.View.Eye);
+            if (L.bCinematic && !L.bInside && !L.bCutaway) for (auto& Region:L.Loaded)
+            {
+                for (auto& Stand:Region.Value.Stands)
                 {
-                    for (auto& Stand:Region.Value.Stands) Stand.Draw(LivePoint(F.View.Eye));
-                    for (auto& Trim:Region.Value.Eaves) Trim.Draw(LivePoint(F.View.Eye));
+                    Stand.Draw(SeatEye);
+                    if (!Stand.Pitch.Banks.IsEmpty())
+                        Stand.Pitch.Tick(this,Stand.Chairs.Get(),Stand.Site,SeatEye,L.SitePhase,L.Night,bLightPitch);
                 }
+                for (auto& Trim:Region.Value.Eaves) Trim.Draw(SeatEye);
+            }
             if (L.bBaseOnly || L.bInside || !Layers.Activities.Count) L.Activities.Clear();
             else L.Activities.Submit(L.Folder,Layers.Activities,Centre);
             if (L.bCutaway)

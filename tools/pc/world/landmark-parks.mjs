@@ -11,13 +11,14 @@ import { paintParks } from './park-paint.mjs';
 import { canPaint } from './transport-paint.mjs';
 import { scanSeats } from './landmark-sangam.mjs';
 import { append,plan } from './landmark-stands.mjs';
+import { pitchLights } from './pitch-lights.mjs';
 
 const root=new URL('../../../',import.meta.url);
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const inputs=['ballpark','ballpark-entry','ballpark-paint','ballpark-plan','grandstand']
   .map(name=>'src/landmarks/'+name+'.js');
 const rules=['park-sites','park-ground','park-paint','landmark-parks','landmark-sangam',
-  'landmark-stands','transport-paint'].map(name=>'tools/pc/world/'+name+'.mjs');
+  'landmark-stands','transport-paint','pitch-lights'].map(name=>'tools/pc/world/'+name+'.mjs');
 
 // Measure the same ground the live tile will read. Moving an approach
 // over a seam must recook that flight, not the other seven parks.
@@ -119,7 +120,7 @@ export function parkModel({park,row,bed},paint) {
     const material=chair.getMesh().listPrimitives()[0].getMaterial();
     material.setEmissiveFactor(detail.seats.material.emissive.toArray());
     material.setExtras({lampRamp:chairs});
-    return {doc,bytes,count:detail.count};
+    return {doc,bytes,count:detail.count,banks:pitchLights(group)};
   } finally { visitor.dispose(); }
 }
 
@@ -136,7 +137,7 @@ export async function cookParks(sites,parts,cache,writePlan) {
   const sheets=paint ? await paintParks(missing.map(r=>r.park)) : new Map();
   for (const record of missing) {
     const {row,entry}=record,id=row.asset;
-    const {doc,bytes,count}=parkModel(record,sheets.get(row.id));
+    const {doc,bytes,count,banks}=parkModel(record,sheets.get(row.id));
     const base=await parts(id,'base',entry,'prop',null,doc);
     const chair=base.parts.pop();
     if (chair.sourceNode!=='park-chair' || count!==bytes.readUInt32LE(4))
@@ -147,6 +148,7 @@ export async function cookParks(sites,parts,cache,writePlan) {
     writePlan(chair.seatPlan,bytes);
     const sourceHash=sha([base.sourceHash,base.parkCook,chair.hash,chair.seatPlan].join('/'));
     const detail={...base,tier:'detail',sourceHash,baseHash:base.sourceHash,parts:[...base.parts,chair]};
+    if (banks.length) detail.pitchLights=banks;
     groups.set(id,{base,detail,reused:[]});
   }
   return groups;
