@@ -950,7 +950,7 @@ windowRates.value = WINDOW_LIGHT_RATES.noon;
 const sea = globalThis.__koopSea ||= { tSea: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uSea: { value: new Float32Array(24) } };
 // The year of the rice paddies outside Seoul, filled by public/countryside/paddy. All zero: farmland is drawn as before.
 const paddy = globalThis.__koopPaddy ||= { uPad: { value: new Float32Array(8) }, uPadMap: { value: new Uint32Array(72) }, uPadLook: { value: new Uint32Array(56) } };
-const _px = { ...street, ...sea, ...paddy, tLots: { value: lotGrid }, tWall: { value: wallMap }, tSeoulNight, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: eveningFill, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: windowRates, uWet: carWet, uSnow: SNOW_U, uSweep: { value: new Float32Array(24) }, uSnowAge: { value: 0 }, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
+const _px = { uFrostGrid:{value:new Float32Array(68)}, ...street, ...sea, ...paddy, tLots: { value: lotGrid }, tWall: { value: wallMap }, tSeoulNight, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: eveningFill, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: windowRates, uWet: carWet, uSnow: SNOW_U, uSweep: { value: new Float32Array(24) }, uSnowAge: { value: 0 }, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
 // uR01O: 8192 m grid anchor near the camera. Fine world-space detail (wall, roof, road, terrain, ground, shop) reads world position minus this
 // (vR01L, v*L in wvV, vGdW) with an exact anchor phase (r03 in data/streamer-shaders.json), so float precision holds 300 km from the Seoul origin.
 const cl01 = v => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -3641,6 +3641,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (p?.fogNear != null) u.uFogNear.value = p.fogNear;
       if (p?.fogFar != null) u.uFogFar.value = p.fogFar;
     },
+    frostGrid:_px.uFrostGrid.value,
     snowPaths: _px.uSweep.value, updateSnowCrew,
     setWeatherPbr, ensurePbrTextures: () => Promise.race([Promise.all([pbrP, tGlbP]), new Promise(r => setTimeout(r, 25000))]).then(() => pbrTexs) /* late pictures and trees take their place by themselves */, getPbrTextures: () => pbrTexs,
     // Called when the start button is up. A fast line brings the full ground pictures at once, a slow one after the city around the player.

@@ -145,6 +145,8 @@ export function createService(c) {
   }
 
   function* story(j) {
+    const weather = globalThis.__game?.weather;
+    if (weather?.mode === 'snow') yield* wait(j, 1.4 + 4.2 * Math.min(1, weather.snowCover || 0));
     // 1. 부른다. 길 자료를 아직 받는 중이면 몇 번 더 불러 본다
     for (let n = 0; ;) {
       if (!(yield* until(j, () => { if (!((j.t -= j.dt) <= 0)) return false; j.t = 1.2; return send(j); }, SEARCH))) return over(j, 'none');

@@ -2,7 +2,7 @@ export function thaw(c){
   const {g}=c, tiles=new Map();
   // Integrate thermal exposure once for each shade and deck class.
   // A tile visited for the first time inherits the entire weather history.
-  const bins=Array.from({length:6},()=>({melt:0,ice:null}));
+  const bins=Array.from({length:6},()=>({melt:0,water:0,ice:null}));
   let probes=0,last=0;
   function advance(){
     const dt=c.time-last;if(!(dt>0))return;
@@ -11,19 +11,23 @@ export function thaw(c){
     const sun=Math.max(0,Math.sin((h-6)*Math.PI/12))*(1-(g.weather?.cloudO||0));
     bins.forEach((a,i)=>{
       const temp=(g.weather?.liveData?.tempC??-3)+(i%2?5*sun:0)-(i>=4?2:0);
+      const before=a.melt;
       a.melt=Math.min(1,Math.max(0,a.melt+dt*(Math.max(0,temp)/160-c.fall/42)));
+      const meltwater=Math.max(0,a.melt-before)*(c.cover??1);
+      a.water=Math.min(1,Math.max(g.weather?.groundWet||0,a.water*Math.exp(-dt/(temp<0?420:110))+meltwater));
+      if(a.water>.02)c.moist=true;
       if(temp>1)a.ice=false;
-      else if(temp<0)a.ice=a.melt>.14||(g.weather?.groundWet||0)>.14||!!g.weather?.icy;
+      else if(temp<0)a.ice=a.water>.1||(g.weather?.groundWet||0)>.14||!!g.weather?.icy;
     });
   }
   return {
-    update(){probes=0;advance();},
+    update(){probes=0;c.moist=false;advance();},
     sample(s,x,y,z){
       if(s.clean)return;
       const key=Math.floor(x/3)+':'+Math.floor(z/3)+':'+Math.round(y/2);
       let a=tiles.get(key);
       if(!a){
-        if(probes>=5){advance();const a=bins[1];s.snow*=1-a.melt;s.wet=Math.max(s.wet,a.melt);s.ice=a.ice??s.ice;return;}
+        if(probes>=5){advance();const a=bins[1];s.snow*=1-a.melt;s.wet=Math.max(s.wet,a.water);s.ice=a.ice??s.ice;return;}
         if(tiles.size>=512)tiles.delete(tiles.keys().next().value);
         tiles.set(key,a={probe:-1,bin:1});
       }
@@ -41,7 +45,7 @@ export function thaw(c){
       }
       advance();
       const b=bins[a.bin];
-      s.snow*=1-b.melt;s.wet=Math.max(s.wet,b.melt,g.weather?.groundWet||0);
+      s.snow*=1-b.melt;s.wet=Math.max(s.wet,b.water,g.weather?.groundWet||0);
       s.ice=b.ice??s.ice;
     },
     dispose(){tiles.clear();}

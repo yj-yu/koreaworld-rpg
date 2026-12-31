@@ -11,6 +11,10 @@ const { hypot, abs, min, max, floor } = Math;
 const ENGINE = { car: 'engine_car', diesel: 'engine_diesel', moto: 'engine_moto', ev: 'ev_avas' };
 const LOUD = 1.7; // 내 발소리, 빗소리(sfx.js)와 견준 거리 소리 전체 크기. 6 m 앞을 시속 50 km 로 지나는 차가 보통 비보다 조금 크게(그려서 잰 값으로 맞춤)
 
+export function snowMuffle(cover){
+  const k=Math.max(0,Math.min(1,cover||0));
+  return {gain:1-.19*k,cut:18000-8700*k};
+}
 export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd = Math.random, say = null, running = null, engines = null }) {
   // 모든 거리 소리는 낮은 통과(실내, 차 안)와 가벼운 눌림(여러 대가 겹쳐도 찢어지지 않게)을 거친다
   const bus = ctx.createGain(), mute = ctx.createBiquadFilter(), comp = ctx.createDynamicsCompressor?.();
@@ -178,7 +182,8 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
     const e = g.camera?.matrixWorld?.elements; ears.x = P.x; ears.y = (P.y || 0) + (driving ? 1.1 : 1.6); ears.z = P.z; if (e) { ears.rx = e[0]; ears.rz = e[2]; }
     const height = max(0, (P.y || 0) - (g.heightAt?.(P.x, P.z) ?? P.y ?? 0)), open = driving && g.fleet?.currentSpec?.kind === 'moto';
     if (st.metro || st.space || height > 1500) { if (voices.size || Object.keys(loops).length) silence(); ramp(bus.gain, 0, .3); return; } // 지하철 안, 우주
-    inside = indoor || driving || riding; ramp(bus.gain, LOUD * (indoor ? .28 : open ? .8 : driving ? .5 : riding ? .4 : flying ? .55 : 1), .3); ramp(mute.frequency, indoor ? 650 : open ? 18000 : driving || riding ? 1500 : 18000, .3);
+    const damp=snowMuffle(W?.snowCover);
+    inside = indoor || driving || riding; ramp(bus.gain, LOUD * damp.gain * (indoor ? .28 : open ? .8 : driving ? .5 : riding ? .4 : flying ? .55 : 1), .3); ramp(mute.frequency, indoor ? 650 : open ? damp.cut : driving || riding ? 1500 : damp.cut, .3);
     const t = ctx.currentTime, wet = W?.wetCover || 0, rain = W?.mode === 'rain' ? 1 : W?.mode === 'snow' ? .5 : 0, hour = Number(g.hour ?? g.clockH?.()) || 0, A = g.traffic?.agents;
 
     // 무거운 셈(차 고르기, 벽, 바탕음, 장소, 물가)은 때가 겹쳐도 한 화면에 하나만 한다. 나머지는 다음 화면들에서 차례로

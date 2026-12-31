@@ -63,6 +63,9 @@ export function exhaust(T, root, low, uNight) {
         near[j] = a; dist[j] = d;
         if (n < cars) n++;
       }
+      const wind=globalThis.__game?.weather?.liveData;
+      const drift=Math.min(1.8,(wind?.windSpeedMs||0)*.18);
+      const heading=(wind?.windDirDeg||0)*Math.PI/180;
       let c = 0;
       for (let i = 0; i < n; i++) {
         const a = near[i], m = a.motion, v = Math.abs(m[1]) || 0, bike = a.wid < 1, side = a.isBus || bike ? 0 : -.38 * a.wid * .5, sz = bike ? .6 : 1;
@@ -75,7 +78,9 @@ export function exhaust(T, root, low, uNight) {
           pose.rotation.set(m[10], m[9], 0, 'YXZ');
           pose.translateZ(-a.len * .5 - .15 - ph * (.8 + .35 * Math.min(v, 12)));
           pose.translateX(side);
-          pose.position.y += ph * .7;
+          pose.position.y += ph * (.7+.26*k);
+          pose.position.x-=drift*Math.sin(heading)*ph*ph;
+          pose.position.z+=drift*Math.cos(heading)*ph*ph;
           pose.scale.setScalar((.35 + ph * (1.2 + .6 * k)) * sz);
           pose.updateMatrix();
           mesh.setMatrixAt(c, pose.matrix); mesh.setColorAt(c++, col.setRGB(ph, 0, 0)); // phase rides in instanceColor.r

@@ -138,7 +138,7 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   assert.ok(sold(1).includes('붕어빵 3개') && sold(1).includes('군고구마') && !sold(1).includes('찐 옥수수'));
   assert.ok(sold(8).includes('찐 옥수수') && !sold(8).includes('붕어빵 3개') && sold(8).includes('떡볶이'));
   assert.ok(Array.from({ length: 12 }, (_, i) => sold(i + 1).length).every(n => n >= 2), 'something to eat every month');
-  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /const buy = \(k, icon, id = '', kind = k, shopName, active\) => \(J\.menu\[k\] \|\| \[\]\)\.filter\(\(\[name\]\) => inSeason\(name\)/);
+  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /const buy = \(k, icon, id = '', kind = k, shopName, active\) => \(k === 'conv'[^\n]*\n[^\n]*winter\.goods\(\)[^\n]*\n\s*: J\.menu\[k\] \|\| \[\]\)\.filter\(\(\[name\]\) => inSeason\(name\)/);
   // 날짜 철(['MMDD', 'MMDD']): 크리스마스 케이크는 12/15~25, 막대 과자 선물은 11/1~11. city-interact inSeason이 문자열이면 날짜로 본다
   assert.deepEqual(J.season['크리스마스 케이크'], ['1215', '1225']); assert.ok(J.board.food.some(r => r[0] === '동지 팥죽') && J.season['동지 팥죽'][1] === '동지'); assert.deepEqual(J.season['카네이션 바구니'], ['0501', '0515']); assert.ok(J.menu.flower.some(r => r[0] === '졸업식 꽃다발')); assert.ok(J.menu.bakery.some(r => r[0] === '크리스마스 케이크') && J.menu.conv.some(r => r[0] === '막대 초코 과자 선물'));
   assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /typeof r\[0\] === 'string' \? String\(d\.getUTCMonth\(\) \+ 1\)\.padStart\(2, '0'\) \+ String\(d\.getUTCDate\(\)\)/);

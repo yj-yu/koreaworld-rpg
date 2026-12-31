@@ -888,7 +888,9 @@ export async function createCityInteract(g) {
       return false;
     };
   }
-  const buy = (k, icon, id = '', kind = k, shopName, active) => (J.menu[k] || []).filter(([name]) => inSeason(name) && wxOk(name) && noDrink(name) && checkOk(name) && otcOk(name, id)).filter(([name]) => k !== 'dent' || dentalShown(name, rxId(), +g.npc?.()?.life?.n?.age)).filter(([name]) => k !== 'kmed' || chunaShown(name, rxId())).filter(([name]) => vaccineShown(name, patient())).filter(([name]) => k !== 'er' || !J.erInfo.day.includes(name) || outpatientOpen(hourNow(), dayType())).map(([name, n0, fx]) => [name, svcWon(k, agePrice(name, bagWon(name, n0), id), name), fx]).map(([name, n, fx]) => [name, n, async () => {
+  const buy = (k, icon, id = '', kind = k, shopName, active) => (k === 'conv' && globalThis.__game?.weather?.winter
+    ? [...(J.menu[k] || []), ...globalThis.__game.weather.winter.goods().filter(([n]) => !J.menu[k]?.some(([existing]) => existing === n))]
+    : J.menu[k] || []).filter(([name]) => inSeason(name) && wxOk(name) && noDrink(name) && checkOk(name) && otcOk(name, id)).filter(([name]) => k !== 'dent' || dentalShown(name, rxId(), +g.npc?.()?.life?.n?.age)).filter(([name]) => k !== 'kmed' || chunaShown(name, rxId())).filter(([name]) => vaccineShown(name, patient())).filter(([name]) => k !== 'er' || !J.erInfo.day.includes(name) || outpatientOpen(hourNow(), dayType())).map(([name, n0, fx]) => [name, svcWon(k, agePrice(name, bagWon(name, n0), id), name), fx]).map(([name, n, fx]) => [name, n, async () => {
     const at = kind === 'cafe' ? seatAt : undefined, ticket = at ? inside?.people?.ticket?.(name) : active?.ticket?.(name);
     const label = kind === 'street' && shopName ? fmt(shopName, {s:name}) : shopName;
     if (fx === 'bowl') return bowlGame(n, icon, name, kind, label);
@@ -924,7 +926,7 @@ export async function createCityInteract(g) {
   // 자리에서 주문: 장부(tab)에 적고, 홀 직원이 와서 받아 가고 조리 뒤 가져온다(직원이 없는 가게는 잠시 뒤). 음식이 오면 먹기 효과(생활 욕구)
   // 술 마신 뒤 운전(도로교통법 44조, 혈중알코올농도 0.03 % 이상 운전 금지): 마신 뒤 J.dui.ms(실제 5분, 게임 약 3시간, 추정) 안에 차를 몰면 한 번 경고
   let drankAt = 0, duiWarned = false;
-  const drank = name => { if (J.minor?.drinks?.includes(name)) { drankAt = Date.now(); duiWarned = false; } };
+  const drank = name => { globalThis.__game?.weather?.winter?.equip?.(name); if (J.minor?.drinks?.includes(name)) { drankAt = Date.now(); duiWarned = false; } };
   const duiCheck = () => { if (drankAt && !duiWarned && st.mode === 'drive' && Date.now() - drankAt < (J.dui?.ms ?? 3e5)) { duiWarned = true; g.toast(T.duiWarn); } };
   setInterval(duiCheck, 2000)?.unref?.();
   // 음주단속 검문(traffic-ext/roadworks.js)이 묻는다: 마신 뒤 J.dui.ms 안인가
@@ -1793,7 +1795,19 @@ export async function createCityInteract(g) {
     const at = door.front(doorOf(c, st.pos), c), outside = { camYaw: st.camYaw, camPitch: st.camPitch, camDist: st.camDist, yaw: st.yaw };
     st.seat = control; prompt.style.display = 'none'; lastPh = null;
     // Stop work on the room as soon as the guided walk is interrupted.
-    const walked = door.approach(at).then(ok => { if (!ok) mine.cancel = true; return ok; });
+    const walked = door.approach(at).then(async ok => {
+      if (!ok) mine.cancel = true;
+      const game = globalThis.__game, winter = game?.weather?.winter;
+      if (ok && entering === mine && winter?.depth > .2 && !entryCancelled(mine)) {
+        game.hands?.react?.('sleeve', { seconds: .66, still: true });
+        await new Promise(done => setTimeout(done, 660));
+        if (entering !== mine || entryCancelled(mine)) return false;
+        winter.shake?.();
+        game.hands?.react?.('bounce', { seconds: .48, still: true });
+        await new Promise(done => setTimeout(done, 480));
+      }
+      return ok && entering === mine && !entryCancelled(mine);
+    });
     const [mod, spm] = await Promise.all([roomMod ||= import(new URL('interact/interiors.js', D.baseURI).href + retry), real ? loadPeople() : null, indoor()]);
     await Promise.race([mod.ready?.(J.rooms[c.sk]), new Promise(f => setTimeout(f, 2500))]);   // chairs and breads from a file; the room does without them
     // A body swap, boarded bus or teleport can precede the first lazy import.

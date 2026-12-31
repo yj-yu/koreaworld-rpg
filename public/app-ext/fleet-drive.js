@@ -134,6 +134,7 @@ export function createDrive() {
     else S.want = Number.isFinite(S.want) ? S.want + (I.want - S.want) * -Math.expm1(-dt * 25) : I.want;
     const boost = (I.boost ? 1.75 : 1) * (race ? 2.3 : 1) * (I.weak ?? 1), im = 1 / (1 + T.a * T.a / T.k2), ib = 1 / (1 + T.b * T.b / T.k2);
     if (I.hand) S.lockT = .7; else S.lockT = max(0, S.lockT - dt);
+    S.tcs=false;
     let sumX = 0, sumY = 0, slide = 0, wspin = 0, abson = 0;
     const vx0 = vx, vz0 = vz;
     for (let i = 0; i < n; i++) {
@@ -173,6 +174,7 @@ export function createDrive() {
       // 구동력 조절(TCS): 도는 데 쓰고 남은 힘까지만 바퀴에 건다. 부스트를 쓰거나 옆 브레이크로 막 흘리는 동안은 꺼져 바퀴가 헛돈다
       let Df = Fd * share, Dr = Fd * (1 - share);
       if (!I.boost && !S.lockT) { Df = clamp(Df, -Cf, min(Cf * .97, sqrt(max(.03, 1 - (Fyf / Cf) ** 2)) * Cf)); Dr = clamp(Dr, -Cr, min(Cr * .97, sqrt(max(.03, 1 - (Fyr / Cr) ** 2)) * Cr * .9)); }
+      if(I.frozen && !I.hand && !I.boost && Fd>0 && Df+Dr<Fd*.92)S.tcs=true;
       // 앞 축
       let Fxf = Df + Fb * bf; const kf = hypot(Fxf, Fyf) / Cf;
       if (kf > 1) { if (brake > 0) { if (abs(Fxf) > Cf * .8) abson = 1; } else if (Df > Cf * .98) wspin = max(wspin, kf - 1); Fxf /= kf; Fyf /= kf; }
@@ -196,6 +198,8 @@ export function createDrive() {
     }
     const k = min(1, dt * 14);
     S.ax += (sumX / n - S.ax) * k; S.ay += (sumY / n - S.ay) * k;
+    // ABS releases pressure briefly when the contact patch saturates.
+    if(I.frozen && abson && !I.hand)S.brk*=Math.exp(-dt*4);
     S.slide += (slide - S.slide) * min(1, dt * 16); S.spin += (min(1, wspin * 1.6) - S.spin) * min(1, dt * 12); S.abs = abson;
     put(c, vx, vz);
     S.dv = hypot(vx - vx0, vz - vz0);

@@ -214,6 +214,7 @@ export function createEstateGates({ THREE }, scene) {
     return at;
   }
   function rebuild(P) {
+    scene.userData.estateEntries = [];
     const st = G().streamer, coll = st.collider, dark = night(), signs = [], old = solids;
     const near = list.map(g => [hypot(g.at[0] - P.x, g.at[1] - P.z), g]).filter(([d, g]) => d < GATES && st.isChunkLoaded?.(floor(g.at[0] / 500), floor(g.at[1] / 500))).sort((a, b) => a[0] - b[0]);
     const towers = [];
@@ -228,7 +229,7 @@ export function createEstateGates({ THREE }, scene) {
         if (d < NAMES && signs.length < CELLS) signs.push({ ...s, n: g.n, gx: x, gy: y, gz: z, yaw });
       }
       towers.sort((a, b) => a[0] - b[0]);
-      for (const [d, b] of towers) for (const q of towerDoors(b, coll, st.roadSegsAround?.bind(st))) { const f = frame(q.x, q.y, q.z, q.yaw, dark); doorParts(q.h, STONES[b.est] || STONES.charcoal, d < NEAR, f.put, f.solid, q.end); }
+      for (const [d, b] of towers) for (const q of towerDoors(b, coll, st.roadSegsAround?.bind(st))) { scene.userData.estateEntries.push(q); const f = frame(q.x, q.y, q.z, q.yaw, dark); doorParts(q.h, STONES[b.est] || STONES.charcoal, d < NEAR, f.put, f.solid, q.end); }
     }
     if (old.length) coll.removeExtra(old);
     if (solids.length) coll.addExtra(solids);
@@ -246,6 +247,7 @@ export function createEstateGates({ THREE }, scene) {
   return {
     get stats() { return { boxes: count, tris, solids: solids.length, names: cells }; },
     dispose() {
+      delete scene.userData.estateEntries;
       dead = true; clearInterval(tick); if (solids.length) G()?.streamer?.collider?.removeExtra(solids);
       boxes?.clear(KEY); boxes?.release();
       if (names) { names.removeFromParent(); names.geometry.dispose(); names.material.map.dispose(); names.material.dispose(); }

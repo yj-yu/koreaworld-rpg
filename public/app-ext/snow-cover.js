@@ -65,6 +65,7 @@ export function building(o) {
   for (let p = o; p; p = p.parent) if (/^lm-(near|far)-/.test(p.name || '')) return OPEN.test(p.name) ? null : p;
   return null;
 }
+export const fabricRoof = name => /greenhouse|awning|market-tent|canopy|tarpaulin/i.test(name);
 export function takesSnow(o, m) {
   if (!m || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) || m.isMeshToonMaterial) return false;
   let dressing = 0;
@@ -270,6 +271,8 @@ export default function start(snow, wet) {
         done.add(m);
         if (takesSnow(o, m)) {
           const t = { o, m, ...place(o) };
+          // Fabric sheds snow on curved shoulders, leaving irregular seams at the crown.
+          if (fabricRoof(o.name)) t.keep = (t.keep || '') + '*smoothstep(.63,.95,snU+.13*(snG-.5))';
           // the ground of a square comes first, or a player there waits on bare paving for hundreds of small things
           if (onSquare(o)) wait.splice(wait[0]?.stand ? 1 : 0, 0, t); else wait.push(t);
         }

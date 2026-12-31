@@ -27,6 +27,8 @@ uniform float uCity;
 uniform float uUnder;
 uniform float uDense;
 uniform float uWhite;
+uniform float uRadius;
+uniform vec3 uBeamOrigin,uBeamDir;
 uniform vec4 uLamp[${LAMPS}];
 varying vec4 vUv;
 varying vec4 vInfo;
@@ -133,7 +135,7 @@ const SNOW_V = HEAD + `
   vec3 mid = a - t * .5;
   float z = max(-mid.z, .05);
   // 크고 작은 송이: 작은 것이 대부분, 뭉친 큰 송이는 드묾
-  float real = mix(.0028, .0115, rnd * rnd * rnd) * (.7 + .4 * k);
+  float real = uRadius * mix(.0028, .0115, rnd * rnd * rnd) * (.7 + .4 * k);
   // 초점 밖(코앞)은 크고 흐리게
   float blur = .0042 * max(0., 1.7 - z);
   float r = max(real + blur, .72 * uPx * z);
@@ -162,6 +164,16 @@ const SNOW_V = HEAD + `
   // The corners of a large sheet do not all pass under the same lamp.
   vec3 samplePos = mix(p, (vec4(c, 0.) * viewMatrix).xyz, card);
   vLight = lampLight(samplePos) * uWhite;
+  if(uGlow>.02 && card<.5 && uBeamDir.y>0.){
+    vec3 beam=samplePos-uBeamOrigin;
+    float reach=dot(beam.xz,uBeamDir.xz);
+    if(reach>0. && reach<29.){
+      float sideD=abs(dot(beam.xz,vec2(uBeamDir.z,-uBeamDir.x)));
+      float d=length(vec2(sideD-.69,2.2*(beam.y+.027*reach)));
+      float beamK=(1.-smoothstep(.21+.045*reach,.38+.19*reach,d))*(1.-smoothstep(8.,29.,reach));
+      vLight+=vec3(.91,.96,1.)*(2.1*beamK*uGlow);
+    }
+  }
   gl_Position = projectionMatrix * vec4(c, 1.);
   if (z < .2 || alpha < .004) gl_Position = vec4(0., 0., 2., 1.);
 }`;
@@ -296,10 +308,18 @@ export function sheetPixels(rnd) {
 // 스물넷마다 가까운 층 6, 가운데 17, 넓은 장 1(다섯에 하나는 먼 장막): 앞에서부터 잘라도(약한 비) 층 비율이 그대로
 export const layerOf = i => i % 24 === 23 ? ((i / 24 | 0) % 5 === 4 ? 3 : 2) : i % 4 === 1 ? 0 : 1;
 
+export function flakeType(temp=-3){
+  if(!Number.isFinite(temp))temp=-3;
+  const powder=Math.min(1,Math.max(0,(-temp-3)/6));
+  const sleet=Math.min(1,Math.max(0,(temp+.7)/2.3));
+  return {fall:SNOW_FALL*(1-.3*powder+1.55*sleet),
+    radius:1+.34*Math.max(0,1-Math.abs(temp+1)/2)-.27*powder-.36*sleet,
+    drift:.45+.14*powder-.24*sleet};
+}
 export function createPrecip({ THREE, scene, root }) {
   let seed = 7; const rnd = () => { seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0; let t = Math.imul(seed ^ (seed >>> 12), 0x297a2d39); return ((t ^ (t >>> 15)) >>> 0) / 4294967296; };
   const V = () => new THREE.Vector3(), sky = { get value() { return scene.fog?.color || white; } }, white = new THREE.Color(.6, .62, .65);
-  const lamp = new Float32Array(LAMPS * 4), shared = { uOff: { value: V() }, uEye: { value: V() }, uPx: { value: .002 }, uCover: { value: 0 }, uGlow: { value: 0 }, uCity: { value: 0 }, uLamp: { value: lamp }, uSky: sky, uSheet: { value: null } };
+  const lamp = new Float32Array(LAMPS * 4), shared = { uBeamOrigin:{value:V()},uBeamDir:{value:V()},uRadius: {value:1}, uOff: { value: V() }, uEye: { value: V() }, uPx: { value: .002 }, uCover: { value: 0 }, uGlow: { value: 0 }, uCity: { value: 0 }, uLamp: { value: lamp }, uSky: sky, uSheet: { value: null } };
   const sets = {}, cur = V(), last = V(), eye = V(), size = new THREE.Vector2();
   let seen = false, under = 0, underT = 0, lampT = 0, lamps = [], indoor = false, time = 0, cursor = 0;
   const G = () => globalThis.__game;
@@ -398,6 +418,15 @@ export function createPrecip({ THREE, scene, root }) {
     const cov = shared.uCover; cov.value += (under - cov.value) * Math.min(1, dt * 4); if (Math.abs(under - cov.value) < .01) cov.value = under;
     light(p);
     const night = shared.uGlow.value;
+    const car=g?.st?.car,dir=shared.uBeamDir.value;
+    dir.set(0,0,0);
+    if(on.snow&&night>.02&&g?.st?.mode==='drive'&&car?.pos&&Number.isFinite(car.yaw)&&!g.fleet?.isAircraft&&!g.fleet?.isBoat){
+      dir.set(-Math.sin(car.yaw),1,-Math.cos(car.yaw));
+      const reach=(g.fleet?.currentSpec?.length||4.5)*.46;
+      shared.uBeamOrigin.value.copy(car.pos).sub(p);
+      const b=shared.uBeamOrigin.value;
+      b.x+=dir.x*reach;b.z+=dir.z*reach;b.y+=.68;
+    }
     const run = (key, { k, amt }, fall, blow, bright) => {
       const S = sets[key], d = S.u.uDrift.value, v = S.u.uVel.value.set(wind.x * blow, -fall, wind.z * blow);
       d.set(wrap(d.x + v.x * dt, WRAP), wrap(d.y + v.y * dt, WRAP), wrap(d.z + v.z * dt, WRAP));
@@ -410,7 +439,11 @@ export function createPrecip({ THREE, scene, root }) {
       S.u.uTime.value = (time / SPLASH_T) % 4096; S.u.uAmt.value = rain.amt; S.u.uBright.value = 1.1;
       ground(p, 10); S.mesh.visible = !indoor;
     }
-    if (on.snow) run('snow', snow, SNOW_FALL, .45, 1.5 - .3 * night);
+    if (on.snow) {
+      const type = flakeType(g?.weather?.liveData?.tempC);
+      shared.uRadius.value=type.radius;
+      run('snow',snow,type.fall,type.drift,1.5-.3*night);
+    }
   }
   return { get on() { return seen; }, update, sets, uniforms: shared, dispose() { shared.uSheet.value?.dispose(); for (const { mesh } of Object.values(sets)) { root.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); } } };
 }

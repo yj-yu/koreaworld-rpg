@@ -1233,7 +1233,8 @@ function stepWorld(dt, fdt, live, brief) {
   part('subway', subway, dt, P, env.tod); part('weather', weather, dt, P, env.tod); part('interact', R.interact, dt, P, env.tod); part('carjack', R.cj, dt, P, env.tod); st.window?.();
   piece('snow crew', streamer.updateSnowCrew, dt, P, weather, R.streetlights);
   env.setOvercast(Mx(weather.wet || 0, (weather.snow || 0) * .95, weather.cloudO || 0), false, weather.dust || 0, weather.dustY, weather.air);
-  { const f = weather.flash || 0; if (hemi.intensity !== flashI) flashB = hemi.intensity; flashI = hemi.intensity = flashB * (1 + 3 * f); } // 번개: 환경이 바꾼 값(flashB)에 곱해 다시 둠 // 비,눈: 흐린 하늘,부드러운 빛. 비 없이 구름만 낀 날도 실황 전운량만큼 (app-ext/weather.js cloudO)
+  { const f = weather.flash || 0; if (hemi.intensity !== flashI) flashB = hemi.intensity; const snowBounce = Math.min(1,weather.snowCover || 0)*nightUniform.value;
+    flashI = hemi.intensity = flashB * (1 + 3 * f + .135 * snowBounce); } // 번개: 환경이 바꾼 값(flashB)에 곱해 다시 둠 // 비,눈: 흐린 하늘,부드러운 빛. 비 없이 구름만 낀 날도 실황 전운량만큼 (app-ext/weather.js cloudO)
   for (let i = 0; i < streetProps.length; i++) part(propNames[i] ||= 'props ' + i, streetProps[i], dt, P);
   if (palaceGuide) part('palace', palaceGuide, dt);
   else if (!palaceLoading && Math.abs(P.x-palaceX)<1750 && Math.abs(P.z-palaceZ)<1550 && performance.now()>palaceRetry) {

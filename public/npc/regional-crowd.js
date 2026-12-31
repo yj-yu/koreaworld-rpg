@@ -1599,13 +1599,21 @@ export function createShelterWait(riders, opt = {}) {
         if (a._rd !== 10) continue;
         // The offset is fixed until the pavement fit changes. Still
         // check walkability as tiles load, restoring both coordinates.
-        if (a.st?.qk !== q) {
-          const [x0, z0] = q.slots[a._rb.waitPlace];
+        const warm = !q.roof && !!globalThis.__game?.weather?.winter?.warmStop?.(q.x,q.z);
+        if (a.st?.qk !== q || warm !== !!a.st.winterShade) {
+          let [x0, z0] = q.slots[a._rb.waitPlace];
+          if (warm) {
+            const slot=globalThis.__game.weather.winter.queueSlot(a._rb.waitPlace);
+            if(slot){
+              const [u,v]=slot;
+              x0=q.x+q.ux*u+q.nx*v;z0=q.z+q.uz*u+q.nz*v;
+            }
+          }
           const h = Math.imul(a._wh ^ a._wh >>> 16, 0x45d9f3b) >>> 0, j = (h >>> 3) % 100 / 100;
           const du = ((h >>> 10) % 31 - 15) / 100, dn = ((h >>> 15) % 21 - 10) / 100;
           const x = x0 + q.ux * du + q.nx * dn, z = z0 + q.uz * du + q.nz * dn;
           const yaw = q.yaw + (j < .7 ? .35 + .7 * j : -.35 + .5 * j);
-          a.st = { x, z, y: a.y, yaw, s: 1, qk: q, qx: x, qz: z, qYaw: yaw };
+          a.st = { x, z, y: a.y, yaw, s: 1, winterShade: warm, qk: q, qx: x, qz: z, qYaw: yaw };
         }
         const st = a.st;
         if (ctx.ok && !ctx.ok(st.qx, st.qz)) [st.x, st.z] = q.slots[a._rb.waitPlace];

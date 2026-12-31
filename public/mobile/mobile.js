@@ -222,6 +222,10 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   });
   // Keyboard and assistive technology activate the button without a pointer.
   btnBoost.onclick = e => { if (!e.detail) toggleRun(); };
+  const snowBall=mkAct('mb-snow-ball','❄️ 눈뭉치',true), snowSalt=mkAct('mb-snow-salt','🧂 제설제',true);
+  ctxEl.append(snowBall,snowSalt);
+  for(const [btn,code] of [[snowBall,'BracketLeft'],[snowSalt,'BracketRight']])
+    bindHold(btn,down=>{if(down)globalThis.__game?.weather?.winter?.use(code);});
   bindHold(btnJump, v => { jumpHeld = v; }, 'Space');
   bindHold(btnDescend, v => { descendHeld = v; }, 'ControlLeft');
 
@@ -357,6 +361,8 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
       if ((drive.held || runTap || running || vKeys.size) && (D.body.classList.contains('ui-modal') || D.body.classList.contains('photo-mode'))) clearVirtualInputs();
       // Stick changes already sync on input. A held direction can outlive keys.clear().
       if (L.mag > DEAD || boostHeld || running) syncKeys();
+      const surface=globalThis.__game?.weather?.winter;
+      snowBall.hidden=snowSalt.hidden=!(surface?.depth>.15&&st.mode==='walk'&&st.onGround&&!st.seat&&!st.bike);
       refreshContextLabels(); drive.update(frameTime);
       if (lowSpecActive && !small && renderer?.getPixelRatio() > 1) renderer.setPixelRatio(Mn(window.devicePixelRatio || 1, 1));
     }

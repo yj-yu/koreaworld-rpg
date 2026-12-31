@@ -333,6 +333,10 @@ export function heatFeel(ta, rh) {
 // 비, 눈, 먼지, 안개 속 공기: 대비가 1/e로 줄어드는 거리(m). 가시거리(대비 2%, 코슈미더)는 이 값의 3.9배.
 //   비는 시간당 mm, 눈은 시간당 cm로 어림(약한 비 약 6 km, 큰비 약 1.5 km, 보통 눈 약 1 km, 폭설 약 400 m; 관측 범위에 맞춘 추정), 먼지는 초미세먼지 ㎍/㎥에서 어림
 export const KOSCH = 3.912, PICK_RAIN = 8, PICK_SNOW = 1.5, PICK_PM = 90, FOG_SIGHT = 300;
+export function snowSquall(speed,elapsed){
+  const strength=Math.min(1,Math.max(0,(speed-5)/9));
+  return strength*(.5+.5*Math.sin(.46*elapsed+.9*Math.sin(.79*elapsed)))**2;
+}
 export function airLength(mode, { mm = null, cm = null, pm25 = null, pm10 = null, visM = null, foggy = false } = {}) {
   let v = Infinity; const n = (x, d) => (typeof x === 'number' && x >= 0 ? x : d);
   if (mode === 'rain') v = 9000 / Math.pow(Math.max(.3, n(mm, PICK_RAIN)), .55);
@@ -475,7 +479,8 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
   function drawPrecip(dt, x, y, z) {
     const live = autoMode !== null && mode === autoMode || climOn; /* 고른 비, 눈은 가장 세게 */
     if (mode === 'rain') pRain.k = live ? rainK(liveData.precipMm) : 1; else if (mode === 'snow') pSnow.k = live ? snowK(liveData.snowCm) : 1;
-    pRain.amt = wet; pSnow.amt = snow;
+    const under=tracks?.field.sheltered(x,y,z);
+    pRain.amt = under?0:wet; pSnow.amt = under?0:snow;
     if (precip) precip.update(dt, _pf.set(x, y, z), pRain, pSnow, getWindVector(x, y + 15, z, _cw));
     else if (!precipP && (mode === 'rain' || mode === 'snow')) precipP = import(/* @vite-ignore */ new URL('./precip.js', import.meta.url).href).then(m => { if (!gone) precip = m.createPrecip({ THREE, scene, root }); }).catch(e => { console.warn('precip', e); setTimeout(() => { precipP = null; }, 2e4); });
   }
@@ -513,6 +518,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
   }
 
   // haze는 마스크와 대기질 UI가 공유한다. 짙은 안개 여부만 렌더링에 별도로 전달한다.
+  let stormClock=0;
   let airNow = false, foggy = false, air = Infinity, lakeFog = null;
   function setWeather(nextMode, silent = false, instant = false, denseFog = false) {
     const idx = WEATHER_MODES.indexOf(nextMode);
@@ -648,7 +654,8 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
   let tracks, makeTracks, loadingTracks, retryTracks=0;
   function footprints(dt,pos){
     const g=globalThis.__game,cover=Math.max(ground.lying,snowCover);
-    if(!pos || cover<.07 || !g?.streamer?.collider || !g.surfaceAt || g.st.mode==='fly'){
+    const wetCold=(liveData.tempC??20)<3 && Math.max(ground.wet,wetCover)>.05;
+    if(!pos || (cover<.07 && !wetCold && !tracks?.field.moist) || !g?.streamer?.collider || !g.surfaceAt || g.st.mode==='fly'){
       tracks?.dispose();tracks=null;return;
     }
     if(!makeTracks && !loadingTracks && (retryTracks-=dt)<=0){
@@ -692,6 +699,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
     sync(Math.min(1, dt * .8));
     footprints(dt,focusPos);
     const cx = focusPos ? focusPos.x : 0, cy = focusPos ? focusPos.y : 20, cz = focusPos ? focusPos.z : 0;
+    stormClock+=dt;
     const fog = scene.fog;
     if (fog) {
       // main.upFog가 매 프레임 설정하는 시간대와 고도별 시정에서 먼지로는 3%만 감쇠.
@@ -700,7 +708,9 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
       const vis = autoMode !== null && mode === autoMode ? liveData.visM : null;
       if (Number.isFinite(vis) && vis > 0 && fog.near + vis < fog.far) fog.far = Math.max(fog.near + 150, fog.near + vis);
       // 비, 눈, 먼지, 안개는 눈앞부터 거리만큼 흐려짐: 음수 fog.near가 그 길이(scripts/patches/air-depth.mjs). 하늘색과 이어지게 몇 초에 걸쳐 바뀜
-      const auto = known(), want = airLength(mode, { mm: auto ? liveData.precipMm : null, cm: auto ? liveData.snowCm : null, pm25: auto ? liveData.pm25 : null, pm10: auto ? liveData.pm10 : null, visM: auto ? vis : null, foggy });
+      const auto = known(), stillAir = airLength(mode, { mm: auto ? liveData.precipMm : null, cm: auto ? liveData.snowCm : null, pm25: auto ? liveData.pm25 : null, pm10: auto ? liveData.pm10 : null, visM: auto ? vis : null, foggy });
+      const gust=mode==='snow'&&!tracks?.field.sheltered(cx,cy,cz)?snowSquall(liveData?.windSpeedMs||0,stormClock):0;
+      const want=gust>0?1/(1/stillAir+gust/62):stillAir;
       if (want < Infinity || air < Infinity) {
         const k = airNow ? 1 : 1 - Math.exp(-dt / 4), q = 1 / air + (1 / want - 1 / air) * k;
         air = want === Infinity && q < 1 / 12000 ? Infinity : 1 / q;

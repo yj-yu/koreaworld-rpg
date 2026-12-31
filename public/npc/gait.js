@@ -138,7 +138,8 @@ export function idleCue(a, dt, busy, wet, hour, tempC) {
   a.restIn = (9 + r % 11) * Math.min(1.3, Math.max(.7, 1 - .1 * E - .1 * N + .05 * C));
   if (a.wt < 2.5) return 'none';
   let k;
-  if (wet) k = r % 2 ? 'sleeve' : 'look';
+  if (tempC != null && tempC < -2 && !a.soloCanopy && !a.sharedCanopy && r % 3 === 0) k = 'cold_step';
+  else if (wet) k = r % 2 ? 'sleeve' : 'look';
   else if (a.activity === 'exercise_run' || a.activity === 'hike') k = r % 2 ? 'breathe' : 'stretch';
   else if (a.restCue) { a.restCue = 0; k = r % 3 ? 'breathe' : 'hips'; } // 쉬어 가는 어르신: 숨 고르기나 허리에 손
   else if (a.npc?.age < 13) k = r % 2 ? 'bounce' : 'look';
