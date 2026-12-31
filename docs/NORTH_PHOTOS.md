@@ -1649,6 +1649,16 @@ The mapped Sabong stop is about 4.5 metres from the stopping point on the in-gam
 
 The street albums show brick-red rails, green recessed balconies, blue lamp bases, white chains and everyday bicycles. They document Chongjin at city scale. The elevations at these two addresses, shop trades, display goods, back steps, plants, laundry, trees, benches, notice case and the rider's circuit are interpretations. Both spans above the Pyongra Line have estimated clearances and approaches. Only generated infill on the tram path was removed. The game includes no photographs or satellite imagery.
 
+<a id="cart-roads"></a>
+
+### 농로와 비포장 진입로 / Farm tracks and unsealed driveways
+
+[안변의 농로](https://www.openstreetmap.org/way/1156649058)와 [금야의 흙길](https://www.openstreetmap.org/way/1132692282)은 비포장 농로다. [함흥의 진입로](https://www.openstreetmap.org/way/525655501)와 [금야의 진입로](https://www.openstreetmap.org/way/1132395867)에는 비포장 표시가 있고, [모래길](https://www.openstreetmap.org/way/320455491)은 재료까지 적혀 있다. 지도상의 폭과 경로를 따랐다.
+
+[농촌의 밭 사이 길](https://www.flickr.com/photos/toonsarah/albums/72157711795597203/), [길을 고치는 모습](https://www.flickr.com/photos/mytripsmypics/39892911861/), [소달구지 옆의 바닥](https://www.flickr.com/photos/zaruka/albums/72157624980972782/), [논 곁에서 걷는 사람과 풀](https://www.flickr.com/photos/mytripsmypics/28109485079), [함흥 주변의 경작지](https://www.flickr.com/photos/mytripsmypics/55223960803/)에서 흙빛과 자국의 간격, 가장자리의 풀 높이를 참고했다. 사진 속 길을 해당 좌표로 특정할 수 없어 개별 자국의 폭과 색, 자갈과 풀의 위치는 추정했다. 사진은 게임 파일에 넣지 않았다.
+
+The map distinguishes [tracks](https://www.openstreetmap.org/way/1059818057), unsealed driveways and sand. The links above show a farm lane, road repairs, an ox cart, a field margin and farms around Hamhung. They guided soil colour, the worn strips and seed heads. They do not establish the condition of any individual stretch today. Plant and pebble placements are estimates. No photographs ship in the game.
+
 <a id="munak"></a>
 ### 만포 문악동 농로 / Munak Farm Lane, Manpo
 

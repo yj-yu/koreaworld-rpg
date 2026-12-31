@@ -1,4 +1,5 @@
 import { nearSpan } from './north-spans.js';
+import { cartRoads, cartVerge } from './north-cart-book.js';
 // KP terrain, city index and scenery. Only the map and terrain horizon span both datasets.
 // The KR atlas, place lists, administrative identifiers and population pools stay unchanged.
 // Ground trams only. The order of the first eight fields comes from
@@ -1430,6 +1431,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       offset = row[i+3];
     }
   }
+  const cart=cartRoads(file),verge=cartVerge(loadHeritage,scene,signal);
   const page = cache(async name => (await get('p_'+name)).blob(), 12);
   const fetchTile = async (kind, key) => {
     const ref = cells.get(kind+'_'+key);
@@ -2659,6 +2661,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       if (signal.aborted) return;
       controller.abort();
       pending = null;
+      verge.release();
       relief?.dispose();
       river?.dispose();
       panel?.then(bitmap => bitmap?.close());
@@ -2893,9 +2896,14 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     owns: (tx, tz) => tz < -260 ? surf.terrainAt(tx >> 1, tz >> 1)
       : !!(surf.codeAt(tx*C, tz*C) || surf.codeAt(tx*C+250, tz*C) ||
            surf.codeAt(tx*C, tz*C+250) || surf.codeAt(tx*C+250, tz*C+250)),
+    cartRoads:cart.paint,
     async macro(kind, tx, tz) {
       const pick = await vectors(kind+'_'+keyOf(tx >> 5, tz >> 5));
       const slot = (tz & 31)*32+(tx & 31), page = pick ? pick(slot) : null;
+      if(kind==='r'&&page&&page.dv.getUint32(4+4*slot,true)<page.dv.getUint32(8+4*slot,true)){
+        const pending=cart.prepare(tx,tz,cells.get('r_'+keyOf(tx>>5,tz>>5))[0]);
+        if(pending)await pending;
+      }
       if (kind==='m' && page && mostlyGuessed(page.dv,slot)) plain.add(tx*65536+tz);
       return page;
     },
@@ -2914,6 +2922,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       return tile;
     },
     update(pos, loaded, collider, treeSeason, seasonTint) {
+      verge.update(pos,collider,treeSeason);
       relief?.update(pos.x,pos.z);
       if((pos.x-lastX)**2+(pos.z-lastZ)**2>90**2)primeCity(pos.x,pos.z,collider);
       else shelters?.rebuild(pos.x,pos.z);

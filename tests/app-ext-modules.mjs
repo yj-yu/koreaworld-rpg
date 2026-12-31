@@ -2248,8 +2248,16 @@ for (const f of walk('public/app-ext')) {
     // Both the optional map and its road worker share the bridge grades.
     // Only the map reads the lakebed, on entry to a single tile.
     assert.deepEqual(imps, f.endsWith('north-world.js')
-      ? ['./north-spans.js', './north-chongjin-lakebed.js'] : ['./north-spans.js']);
+      ? ['./north-spans.js', './north-cart-book.js', './north-chongjin-lakebed.js'] : ['./north-spans.js']);
     for (const p of imps) assert.ok(fs.existsSync(new URL('../public/app-ext/' + p, import.meta.url)));
+  } else if (f === 'public/app-ext/north-cart-book.js') {
+    assert.deepEqual(imps, ['./north-cart-grids.js']);
+  } else if (f === 'public/app-ext/north-cart-grids.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-cart-traces.js') {
+    assert.deepEqual(imps, []);
+  } else if (f === 'public/app-ext/north-cart-verge.js') {
+    assert.deepEqual(imps, []);
   } else if (f === 'public/app-ext/north-places.js' || f === 'public/app-ext/north-songdowon-aquarium.js') {
     // The aquarium and Kaeson share moving ranges, with separate paint.
     assert.deepEqual(imps, ['./north-orbit.js']);

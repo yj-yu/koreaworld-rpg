@@ -51,4 +51,187 @@ assert.deepEqual(grid,unpackField(Uint8Array.from(legacy).buffer));
 assert.deepEqual([...grid.values],[14,12,12,24,19,14,24,26,20]);
 assert.deepEqual([...grid.cover],[0,1,2,3,4,5,6,7,8]);
 assert.throws(()=>unpackField(Uint8Array.from(packed.subarray(0,-1)).buffer),/size/);
+// Two independent jobs. Only the two cuts of the tagged road are
+// painted. Reusing a coordinate in a different array is not a match.
+{
+  const {traces}=await import('../public/app-ext/north-cart-traces.js');
+  const a={c:5,w:3.2,flags:0},b={...a},empty=traces([b],[1+17*4]);
+  const set=traces([a],[2+12*4]);
+  const left=[[0,0],[3,0]],right=[[5,0],[8,0]];
+  a.trace([left,right]);
+  assert.equal(b.trace,undefined);
+  const ways=[left,structuredClone(left),right].map(pts=>({c:5,pts,w:3.2}));
+  const draw=set(ways),unmarked=empty(ways);
+  const road={pos:new Float32Array(36),idx:new Uint32Array(0),
+    uv:new Float32Array(24),col:new Float32Array(36),detail:new Float32Array(12)};
+  for(const job of [unmarked,draw]){
+    ways.forEach(({pts},i)=>job.add([pts[0],[...pts[1]]],4*i,4));
+    job.end(road,[],()=>3,()=>false,()=>false);
+    if(job===unmarked)assert.ok(!road.detail.some(Boolean));
+  }
+  assert.deepEqual(Array.from(road.detail,v=>v>0),[true,true,true,true,false,false,false,false,true,true,true,true]);
+}
+
+// A farm track, maintenance access and loose sand can have the same width.
+// Keep stale paint off a fitted bridge or a concrete residential street.
+{
+  const {cartRoads}=await import('../public/app-ext/north-cart-book.js');
+  const {fit}=await import('../public/app-ext/north-cart-traces.js');
+  const {quarters}=await import('../public/app-ext/north-cart-grids.js');
+  const [key,mask]=Object.entries(quarters).find(([,m])=>m&&m!==65535);
+  const [gx,gz]=key.split('_').map(Number);
+  const cells=Array.from({length:16},(_,j)=>j);
+  const here=cells.find(i=>mask&(1<<i)),away=cells.find(i=>!(mask&(1<<i)));
+  const where=j=>[gx*32+(j&3)*8,gz*32+(j>>2)*8];
+  const offset=where(here),index=((offset[1]&31)*32+(offset[0]&31))<<17;
+  const bits=[1+12*4,2+17*4+128,3+12*4+384];
+  const read=new TextEncoder().encode(JSON.stringify({[key]:['page',index+bits[0],...bits.slice(1)]}));
+  let n=0;
+  const book=cartRoads(async name=>{n++;assert.equal(name,'cart-roads');return read;});
+  assert.equal(book.prepare(...where(away),'page'),undefined);
+  assert.equal(book.paint(...offset),undefined);
+  assert.equal(n,0);
+  await Promise.all([book.prepare(...offset,'page'),book.prepare(...offset,'page')]);
+  const tag=book.paint(...offset);
+  assert.equal(n,1);assert.deepEqual(tag.list,bits);
+  assert.ok(tag.path.includes('north-cart-traces.js'));
+  assert.equal(book.paint(offset[0]+1,offset[1]),undefined);
+  const streets=[{c:5,w:3.2},{c:1,w:12},{c:5,w:3.7},{c:5,w:3.2},{c:5,w:3.2}];
+  fit(streets,tag.list);
+  assert.deepEqual(streets.map(q=>q.trackBed||0),[1,0,2,0,3]);
+  const covered=[{c:5,w:3.2,flags:1},{c:5,w:3.2},{c:5,w:3.2},{c:5,w:3.2,flags:64}];
+  fit(covered,tag.list);
+  assert.ok(!covered.some(q=>q.trackBed));
+  const old=cartRoads(async()=>read);
+  await old.prepare(...offset,'repacked');
+  assert.equal(old.paint(...offset),undefined);
+  const failed=cartRoads(async()=>{throw new Error('offline');});
+  await failed.prepare(...offset,'page');
+  assert.equal(failed.paint(...offset),undefined);
+}
+
+// Two grades meet along the native diagonal. The terrain fitter can
+// insert a vertex on that diagonal before the tyres are painted.
+{
+  const {tread}=await import('../public/app-ext/north-cart-traces.js');
+  for(const w of [2.5,3.2,3.7,4.6])for(const kind of [1,2,3]){
+    const a=w*.5;
+    const pos=new Float32Array([0,a*.5,a,0,-a*.5,-a,3,1-a*.5,a,3,1+a*.5,-a,1.5,.5-a*.5,0]);
+    const idx=new Uint32Array([1,4,3,4,2,3,1,0,4,4,0,2]);
+    const road={pos,idx,uv:new Float32Array([a*.2,0,-a*.2,0,a*.2,.6,-a*.2,.6,0,.3]),
+      col:new Float32Array(15),detail:new Float32Array(5),norm:new Float32Array(15)};
+    const before=structuredClone(road);
+    const transfers=Object.values(road).map(q=>q.buffer);
+    tread(road,[[0,4,kind,w]]);
+    assert.equal(road.idx,idx);
+    for(const key of ['pos','idx','norm'])assert.deepEqual(road[key],before[key]);
+    assert.equal(road.pos,pos);
+    assert.equal(transfers.length,new Set(transfers).size);
+    for(const array of Object.values(road)){
+      assert.ok(transfers.includes(array.buffer));
+      assert.ok(array.every(Number.isFinite));
+    }
+    const v=road.detail.length;
+    assert.ok(road.idx.every(i=>i<v));
+    assert.equal(road.col.length,v*3);
+    assert.equal(road.norm.length,v*3);
+    assert.equal(road.uv.length,v*2);
+    for(let i=0;i<v;i++){
+      const [x,y,z]=road.pos.subarray(3*i,3*i+3);
+      assert.equal(road.uv[2*i+1],-16-kind);
+      assert.ok(Math.abs(road.detail[i]-w/50)<1e-6);
+      assert.ok(Math.abs(z-road.uv[2*i]*5)<1e-6);
+      const t=x/3;
+      const height=t+.5-z/w<=1?z*.5+t*(1-a):1-.5*z+(1-t)*(-1-a);
+      assert.ok(Math.abs(y-height)<1e-5,[x,z,y,height].join(','));
+    }
+    let area=0;
+    for(let i=0;i<road.idx.length;i+=3){
+      const [[x,,z],[u,,b],[p,,r]]=Array.from(road.idx.subarray(i,i+3),j=>road.pos.subarray(j*3,j*3+3));
+      const signed=(b-z)*(p-x)-(u-x)*(r-z);
+      assert.ok(signed>=0);
+      area+=signed*.5;
+    }
+    assert.ok(Math.abs(area-3*w)<1e-5,area);
+  }
+}
+
+// A narrow verge meeting water, a front step and another road. Only
+// ground between these exclusions can carry a clump or a stone.
+{
+  const {verge}=await import('../public/app-ext/north-cart-traces.js');
+  const {cartVerge}=await import('../public/app-ext/north-cart-book.js');
+  const T=await import('three');
+  const mod=await import('../public/app-ext/north-cart-verge.js');
+  const before=globalThis.__game;
+  const road={pos:new Float32Array(Array.from({length:8},(_,i)=>[100+3*i,10,101.6,100+3*i,10,98.4]).flat())};
+  const transfers=[];
+  verge(road,transfers,[[0,16,1,3.2,0]],
+    (x,z,c)=>c?(Math.abs(x-103)<1?3:Math.abs(x-115)<1?0:11):10.03,x=>x===106,x=>x===109);
+  assert.equal(road.verge.length%2,0);
+  const marks=[...road.verge].filter((_,i)=>i%2===0);
+  assert.deepEqual([...new Set(marks.map(i=>i&1048575))],[8,10,12]);
+  for(const m of marks)if(m&1<<21)assert.equal(m>>22,30);
+  assert.deepEqual(transfers,[road.verge.buffer]);
+  assert.equal(road.verge[0]>>22,30);
+  const scene=new T.Scene(),controller=new AbortController();
+  let open,n=0;
+  const hold=new Promise(ok=>open=ok);
+  const observer=cartVerge(name=>{
+    n++;assert.equal(name,'north-cart-verge.js');
+    return hold;
+  },scene,controller.signal);
+  const collider={hasRoad:(x,z)=>x||z?null:road};
+  const visit=(x,k='summer')=>observer.update({x,z:100},collider,()=>({k}));
+  globalThis.__game={THREE:T};
+  try{
+    visit(405);
+    assert.equal(n,0);
+    visit(112);visit(110);
+    assert.equal(n,1);
+    visit(1100);
+    open(mod);
+    await hold;
+    assert.equal(scene.children.length,0);
+    visit(110);
+    assert.equal(scene.children.length,2);
+    const stems=scene.getObjectByName('north-cart-grasses');
+    assert.ok(stems.count>=4);
+    // The same upward normals should shade both sides of each blade.
+    // A double sided material flips them on the reverse.
+    assert.equal(stems.material.side,T.FrontSide);
+    const tris=stems.geometry.index.array,half=tris.length/2;
+    assert.equal(half%3,0);
+    for(let i=0;i<half;i+=3){
+      assert.equal(tris[i],tris[half+i]);
+      assert.equal(tris[i+1],tris[half+i+2]);
+      assert.equal(tris[i+2],tris[half+i+1]);
+    }
+    let triangles=0;
+    for(const mesh of scene.children)triangles+=mesh.instanceMatrix.count*mesh.geometry.index.count/3;
+    assert.ok(triangles<38000,triangles);
+    const first=stems.instanceMatrix.array.slice();
+    let freed=0;
+    for(const m of scene.children){
+      m.geometry.addEventListener('dispose',()=>freed++);
+      assert.ok(m.instanceMatrix.array.every(Number.isFinite));
+    }
+    visit(122,'bare');
+    assert.notDeepEqual(stems.instanceMatrix.array,first);
+    visit(500);
+    assert.equal(freed,2);
+    assert.equal(scene.children.length,0);
+    visit(110);
+    assert.equal(n,1);
+    assert.deepEqual(scene.getObjectByName('north-cart-grasses').instanceMatrix.array,first);
+    controller.abort();
+    observer.release();
+    visit(110);
+    assert.equal(scene.children.length,0);
+  }finally{
+    observer.release();
+    if(before===undefined)delete globalThis.__game;
+    else globalThis.__game=before;
+  }
+}
 console.log('[PASS] Northern page formats, signed terrain, random access and legacy cells');

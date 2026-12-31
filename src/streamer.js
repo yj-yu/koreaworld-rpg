@@ -136,6 +136,7 @@ export function chunkTask(manifest, region, tx, tz, job, source=job.buffer) {
   job.caps = region?.roofCaps?.get(source);
   job.shops = region?.shopFronts?.get(source); // public/app-ext/region-shops.js
   job.walls = region?.north?.walls(tx,tz);
+  if (job.walls && job.lod==='near') job.cart=region.north.cartRoads?.(tx,tz);
   // One field for the structures handed over with a chunk: a rail truss in the north, else the tunnels under this
   // chunk (public/structs/korea-tunnels.js). The two never share one.
   const bores = region?.boresOf?.(tx,tz), decks = region?.decksOf?.(tx,tz), walks = region?.walksOf?.(tx,tz,job.lod === 'near'); // public/structs/deck-survey, footways
@@ -186,10 +187,15 @@ export function sampleTri(H, nx, nz, x0, z0, cell, x, z, CV) {
   const i = Mf(fx), j = Mf(fz), u = fx - i, v = fz - j, o = j * nx + i;
   return quadH(H[o], H[o + 1], H[o + nx], H[o + nx + 1], u, v, quadFlip(H, CV, o, nx));
 }
+// Use the same triangle under a foot or a planted object as in the
+// rendered mesh, including metre surveys at the river and on the hills.
+export function sampleTerrainTile(t,x,z) {
+  return fineHeight(t,x,z) ?? sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover);
+}
 function readH(x, z, out, idx) {
   const t = getCachedT(x, z), cf = _kr?.rockAt?.(x,z) ?? cgcFloorAt(x, z) ?? (z < -11000 ? _kr?.north?.deck?.(x,z) ?? null : null);
   const h = cf !== null ? cf : t && x >= t.x0 && z >= t.z0 && x <= t.x0 + (t.n - 1.0001) * t.cell && z <= t.z0 + (t.n - 1.0001) * t.cell
-    ? fineHeight(t,x,z) ?? sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, x, z, t.cover)
+    ? sampleTerrainTile(t,x,z)
     : pavementLevel?.(x,z) ?? (inOv(x, z) || (OV && !_kr) ? sampleTri(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z, OV.cover)
       : _kr ? _kr.macroHeightAt(x, z) : 0);
   if (out) { out[idx] = h; return; }
@@ -1073,7 +1079,7 @@ export function makeGeo(pk) {
   if (pk.bs) g.boundingSphere = mkBs(pk.bs); else g.computeBoundingSphere();
   return g;
 }
-const pkBytes = p => p ? SH.ui.stS.ak.reduce((s, k) => s + (p[k]?.byteLength || 0), 0) : 0;
+const pkBytes = p => p ? SH.ui.stS.ak.reduce((s, k) => s + (p[k]?.byteLength || 0), p.verge?.byteLength || 0) : 0;
 const upBytes = b => !b || b.empty ? 0 : b.pos ? pkBytes(b) : SH.ui.stS.pk.reduce((s, k) => s + pkBytes(b[k]), (b.trees0Mats?.byteLength || 0) + (b.trees1Mats?.byteLength || 0));
 function collectDisp(root, out) {
   root.traverse(o => {
@@ -1243,7 +1249,10 @@ export class ChunkCollider {
     return this.kindAt(pos.x, pos.z, true, pos.y, profile) === 1 && (profile.busy || sweptAt(pos));
   }
 
-  constructor() {
+  constructor(terrainAt = heightAt) {
+    // Native sessions own their detailed tile cache. Use it for the
+    // road classification, walking surface and overhead clearance alike.
+    this._terrainAt = terrainAt;
     this.quads = quadsOf; this.byChunk = new Map(); this._n = new Map();
     this._overhang = new Map(); this._cells = new Map();
     this._p = new Map(); this._g = new Map(); this._pg = new Map(); this._wq = []; this._c = []; this._lastRoad = {}; this._rh = {};
@@ -1353,7 +1362,7 @@ export class ChunkCollider {
       let y0 = 0, y1 = 0, d0 = 0, d1 = 0, d2 = 0, surf = ny > .45;
       if (det < 0) {
         y0 = Mn(P[a + 1], P[b + 1], P[c + 1]); y1 = Mx(P[a + 1], P[b + 1], P[c + 1]); d0 = h2(a, b); d1 = h2(b, c); d2 = h2(c, a);
-        surf &&= Mn(d0, d1, d2) > .15 && y1 < heightAt((P[a] + P[b] + P[c]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3) + .95;
+        surf &&= Mn(d0, d1, d2) > .15 && y1 < this._terrainAt((P[a] + P[b] + P[c]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3) + .95;
       }
       const wall = !surf && det < 0 && Ma(ny) <= .45 && (vE(a, b) || vE(b, c) || vE(c, a));
       if (!surf && !wall) continue;
@@ -1611,10 +1620,10 @@ export class ChunkCollider {
   }
   // solids: boats and other moving things (public/traffic-ext/moving-solids.js), set once they are loaded
   onCgcLane(x, z, pad) { return onCgcLane(x, z, pad); } // for the street furniture outside the bundle
-  surfaceAt(x, z, refY = Infinity, step = 1.6) { return Mx(pickY(cgcUnder(x, z, refY) ?? heightAt(x, z), this.roadAt(x, z, refY + step, refY), refY), this.solids?.top(x, z, refY + step) ?? -Infinity); }
+  surfaceAt(x, z, refY = Infinity, step = 1.6) { return Mx(pickY(cgcUnder(x, z, refY) ?? this._terrainAt(x, z), this.roadAt(x, z, refY + step, refY), refY), this.solids?.top(x, z, refY + step) ?? -Infinity); }
   roadCeilAt(x, z, y0, y1) {
     let best = Mn(bridgeCeilAt(x, z, y0, y1, true), this.solids?.ceil(x, z, y0, y1) ?? Infinity), gh = NaN;
-    this._sc(x, z, y => { const bot = y - 1.38; if (y0 < y - .35 && y1 > bot && bot < best) { if (gh !== gh) gh = heightAt(x, z); if (y > gh + 1.8) best = bot; } }); return best;
+    this._sc(x, z, y => { const bot = y - 1.38; if (y0 < y - .35 && y1 > bot && bot < best) { if (gh !== gh) gh = this._terrainAt(x, z); if (y > gh + 1.8) best = bot; } }); return best;
   }
   addExtra(list) { this.extra.push(...list); }
   removeExtra(list) {
@@ -2339,7 +2348,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     return result;
   };
-  const ROAD_PACK = [...TILE, 'packed'];
+  const ROAD_PACK = [...TILE, 'packed', 'verge'];
   const shellFree = g => {
     for (const h of g.userData.shell || []) h.p ? detachTrees(h) : shell.free(h);
     const was = g.userData.roadWas; // after this call the tile's shapes are disposed: then nothing reads the road arrays it replaced
@@ -2961,7 +2970,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   // A queued job keeps its iterator and token until its replacement is ready.
   // A tile that was left before it was drawn: a fast flight throws away one in four.
-  const dropBuilt = b => { for (const k of ['wall', 'det', 'glass', 'shop', 'road']) drop(b?.[k], [...TILE, 'packed']); };
+  const dropBuilt = b => { for (const k of ['wall', 'det', 'glass', 'shop', 'road']) drop(b?.[k], ROAD_PACK); };
   const dropCommit = it => {
     if (it.ready) { const v = it.ready.value; if (it.t) v && shell.free(v); else { shellFree(v); defDisp(v, false); } it.ready = null; }
     else it.prep?.return();

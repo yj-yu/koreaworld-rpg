@@ -2,7 +2,7 @@
 // the game. Never project collision from a decorative PC replacement mesh.
 import { readFileSync } from 'node:fs';
 import { CHUNK_SIZE, TERRAIN_TILE_SIZE as S } from '../../../src/chunk-format.js';
-import { ChunkCollider, createDeckSampler, decodeSurfaceTile, initTerrainOverview, createRoadQueries, pickY, sampleTri } from '../../../src/streamer.js';
+import { ChunkCollider, createDeckSampler, decodeSurfaceTile, initTerrainOverview, createRoadQueries, pickY, sampleTerrainTile } from '../../../src/streamer.js';
 import { deckHeightAt as hanDeck } from '../../../src/han-geo.js';
 import { cgcFloorAt } from '../../../src/cheonggyecheon.js';
 import { manifest, openMap, validTile } from './terrain.mjs';
@@ -12,7 +12,7 @@ import { localWorker } from './local-worker.mjs';
 // tile caches. A headless session holds a separate cache of decoded cells.
 export async function openGround() {
   const previous = { self:globalThis.self, postMessage:globalThis.postMessage };
-  const map = await openMap(), collider = new ChunkCollider(), chunks = new Map(), tiles = new Map();
+  const map = await openMap(), chunks = new Map(), tiles = new Map();
   let closed = false, locked = false, revision = 0;
   const deckHeightAt=createDeckSampler(chunks,()=>revision);
   let contacts;
@@ -91,12 +91,13 @@ export async function openGround() {
       const t=tileAt(x,z);
       if (!t) throw Error('Load physics before moving to '+x+','+z);
       return cgcFloorAt(x,z) ?? map.korea.north?.deck?.(x,z) ??
-        sampleTri(t.heights,t.n,t.n,t.x0,t.z0,t.cell,x,z,t.cover);
+        sampleTerrainTile(t,x,z);
     }
     // The original crowd and route searches look further ahead than a
     // walking avatar. Off-screen terrain queries may use the regional DEM.
     // Player motion above always requires the detailed cell.
     const observerHeight=(x,z)=>tileAt(x,z)?heightAt(x,z):map.korea.macroHeightAt(x,z);
+    const collider=new ChunkCollider(observerHeight);
     function coverAt(x,z) {
       if (map.korea.north?.deck?.(x,z)!=null) return 0;
       const t=tileAt(x,z);

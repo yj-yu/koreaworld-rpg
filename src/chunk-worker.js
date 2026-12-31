@@ -187,7 +187,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
   const yAt=(Y,i,x,z)=>Y[i]??((survey?.apron(x,z,surveyed,ht)??ht(x,z))+Y);
   const ribbon = (P, w, dy, col, det, jFn, off = 0, uvS = .2, u0 = 0) => {
     const hw = w * .5, cols = dy[0] != null ? 1 : w>16?4:w>7?2:1;
-    SM?.r(roadB.p.length/3,P.length*(cols+1),dy);
+    SM?.r(roadB.p.length/3,P.length*(cols+1),dy,P);
     let arc = P.arc || 0;
     for (let i = 0; i < P.length; i++) {
       if (i) arc += sl(P, i);
@@ -981,9 +981,11 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
           y > 560 && (u + j) % 3) continue;
       // Jitter can cross the 5 m half-cell. Check the trunk at its rendered
       // Float32 position, not just the wooded seed. Keep water clearance too.
+      // Cover is an unsigned byte. Exclude 3, 4, 8, 9, 11, 13, 14 and
+      // 16 through 31. Check 33 separately to avoid wrapping to bit 1.
+      const treeExclusions = 0xffff6b18;
       const ground = ht(Math.fround(x), Math.fround(z), 1);
-      if (ground === 3 || ground === 4 || ground === 8 || ground === 9 || ground === 11 || ground === 13 || ground === 14 ||
-          ground >= 16 && ground <= 31 || ground === 33 ||
+      if (ground < 32 && (treeExclusions >>> ground & 1) || ground === 33 ||
           ht(x - 4, z, 1) === 3 || ht(x + 4, z, 1) === 3 || ht(x, z - 4, 1) === 3 || ht(x, z + 4, 1) === 3) continue;
       const rot = rnd(u + 7, j) * 99, c = Mcos(rot) * th, sn = Msin(rot) * th;
       trees[+!pine].push(c, 0, -sn, 0, 0, th, 0, 0, sn, 0, c, 0, x, y, z, 1);
@@ -1005,7 +1007,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
 
   const road = pk(roadB);
   // Finalise road surfaces even when no HD tile is available.
-  SM?.hd(road,hd,transfers,activeTiles,quadFlip);
+  SM?.hd(road,hd,transfers,activeTiles,quadFlip,onRoad,hitsBldg);
   const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, f, b: bridge, pts, ys, s: sidewalkRuns, so, o }) => ({
     c, w, f, o, bridge, pts, ys, sidewalkRuns, sidewalkSide: 1,
     sidewalkSurfaces: so?.map((start, i) => road.pos.subarray(start, start + sidewalkRuns[i].length * 6)),
@@ -1039,7 +1041,7 @@ self.onmessage = async ({ data: m }) => {
     // Only KP chunks carry this URL. Await before binding the job's DEM.
     if (m.walls) m.walls = (await import(/* @vite-ignore */ m.walls)).default;
     const { tx, tz } = m.ch = decodeChunk(m.buffer), [x,z] = PROFILE[6][0];
-    const near = SM?.near?.(tx, tz); if (near) await near; // walls of a shopping street on their way (public/props-ext/street-areas.js)
+    const near = SM?.near?.(tx, tz, m); if (near) await near; // walls of a shopping street on their way (public/props-ext/street-areas.js)
     if (m.roofParts || tx === x && tz === z) m.structures = await import(/* @vite-ignore */ new URL('./station-spans.js', import.meta.url));
     const buffers=[m.demBuf, ...(m.extraDemBufs || [])].filter(Boolean);
     const maskHan=I.hanBridges?.some(b=>overlaps(tx*500+250,tz*500+250,370,b.x0,b.z0,b.x1b,b.z1b));

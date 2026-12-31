@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { Document,NodeIO } from '@gltf-transform/core';
 import { BoxGeometry,CylinderGeometry } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ChunkCollider,decodeSurfaceTile,sampleTri } from '../../../src/streamer.js';
+import { ChunkCollider,decodeSurfaceTile,sampleTerrainTile } from '../../../src/streamer.js';
 import { colorPart,createPropBlocker,LED_Y,placeStreetlights,lampParts } from '../../../src/props/streetlights.js';
 import { shelterPaint } from './shelter-paint.mjs';
 import { shelterId,shelterModel } from './shelter.mjs';
@@ -166,8 +166,8 @@ export function roadLighting(manifest,region,tx,tz,source) {
   const inside=(x,z)=>x>=ox && x<ox+size && z>=oz && z<oz+size;
   const streamer={hasTerrainAt:inside,korea:region.korea};
   const blocked=createPropBlocker({manifest,streamer,coll});
-  const {heights,n,x0,z0,cell,cover}=ground;
-  const heightAt=(x,z)=>sampleTri(heights,n,n,x0,z0,cell,x,z,cover);
+  const {n,x0,z0,cell,cover}=ground;
+  const heightAt=(x,z)=>sampleTerrainTile(ground,x,z);
   const coverAt=(x,z)=>inside(x,z)?cover[Math.round((z-z0)/cell)*n+Math.round((x-x0)/cell)]:3;
   const point=(x,y,z)=>[(oz-z)*100,(x-ox)*100,y*100];
   function include(key,reply) {

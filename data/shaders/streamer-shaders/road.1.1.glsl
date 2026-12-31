@@ -520,7 +520,28 @@ float grit=stNear>.99&&stRoad>.5?.5+stGrain:rdGrit(rdFw);\
 bool lane=fillet||(abs(rdDet)<=.005&&vColor.r-vColor.b<.05);
 if(lane)diffuseColor.rgb=vec3(1.03,1.,.96)*(min(vColor.r,.2)*.78*(uRoadAge>.5?1.32:1.)*(.90+.14*mac)*(.93+.14*grit));
 else diffuseColor.rgb*=(.76+.08*mac)*(.94+.12*grit);
-if(uRoadAge>.5&&rdDet>=-.005){
+// Unsealed access roads use their original fitted ribbon. A negative
+// length code identifies earth, compacted gravel and loose sand. Paint
+// fades by footprint so a pair of tyre tracks never beats at a distance.
+if(rdDet>.04&&rdDet<.1&&vRdUv.y< -16.){
+  float kind=-16.-vRdUv.y, soil=1.-step(1.5,kind);
+  float spread=trN(r03(stPos,.41,1024.)+5.2)-.5;
+  float scattered=trN(r03(stPos,2.7,1024.)-1.1)-.5;
+  float noise=mac-.5, blur=max(.019,.61*rdAx);
+  float transverse=abs(vRdUv.x*5.+.37*spread+.052*scattered);
+  float axle=min(.82,10.8*rdDet)+.15*noise;
+  float offset=abs(transverse-axle);
+  float band=.13+.118*noise+.053*scattered;
+  float wear=1.-S(band-blur,band+blur,offset);
+  float rim=1.-S(band+.04-blur,band+.126+blur,offset);
+  float spine=1.-S(.05+noise*.17,.39+noise*.33+blur,transverse);
+  float grass=soil*spine*S(.28,.71,.5+spread+.34*scattered);
+  float close=1.-S(.22,.54,rdFw);
+  vec3 dirt=diffuseColor.rgb*(1.+.38*noise+.32*scattered);
+  dirt*=1.+close*((.33+.15*soil)*wear-.216*rim);
+  vec3 weeds=vec3(.096,.106,.031)*(.84+.61*grit+scattered*.74);
+  diffuseColor.rgb=mix(dirt,weeds,grass*.83*close);
+}else if(uRoadAge>.5&&rdDet>=-.005){
   vec2 rp=fillet?stPos:vRdUv*5.;
   RoadAge age=roadAge(rp,fillet?stDx:uvDx,fillet?stDy:uvDy,-1.7,1.7,fillet?9.:rp.x,3.,step(rdDet,.005));
   diffuseColor.rgb*=age.tone;

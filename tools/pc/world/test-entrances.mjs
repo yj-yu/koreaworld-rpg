@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { landmarks,landmarkTerrain,placements } from './landmarks.mjs';
+import { landmarks,landmarkTerrain,locations,placements } from './landmarks.mjs';
 
 // The two northern wings share an approach south of their owner tile.
 // Give it a small sloping triangle. Sampling the centre, using a corner
@@ -30,3 +30,16 @@ for (const id of ids) {
   assert.deepEqual(matches[0].location.slice(0,2),fallback.location.slice(0,2));
 }
 console.log('[PASS] Two entrances across a terrain seam, one adjacent read, one owner per building');
+
+// Sea-relative heights are already absolute. At the eastern end of
+// Machang Bridge the land in the source tile is over 23 m above the sea.
+const marine=locations.filter(({site})=>site.seaLevel);
+assert.ok(marine.some(({row})=>row.id==='machang-bridge-east'));
+for (const {row} of marine) {
+  const {id,x,z,y,yOff,tile}=row, h=y+27;
+  const raised={pos:[x-1,h,z-1,x+2,h,z-1,x-1,h,z+2],idx:[0,1,2]};
+  const placed=placements(...tile,raised).find(m=>m.id===id);
+  assert.equal(placed.datum,'source',id);
+  assert.equal(placed.location[2],(y+yOff)*100,id);
+}
+console.log('[PASS] Sea-level landmarks retain their vertical datum',marine.length);

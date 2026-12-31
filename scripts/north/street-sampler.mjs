@@ -52,7 +52,7 @@ export async function streetSampler(w,manifest,points,land=w.north,onRoad){
         if(a!==dx || b!==dz)extraDemBufs.push(await tile(a,b));
       result=null;
       await runWorker({data:{type:'build',lod:'near',buffer:await chunk(tx,tz),nbBufs,demBuf,extraDemBufs,
-        crossing:w.north.crossing?.(tx,tz),walls:w.north.walls(tx,tz)}});
+        cart:w.north.cartRoads?.(tx,tz),crossing:w.north.crossing?.(tx,tz),walls:w.north.walls(tx,tz)}});
       assert.equal(result?.type,'built',result?.message);
       w.north.clearTrees(result);
       collider.setChunk(key,result.coll);

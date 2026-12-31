@@ -222,10 +222,11 @@ export function mk(I, b, h) {
   self.postMessage({ type: 'ready' });
   const ranges=[];
   let seorae;
-  let pavilion;
+  let pavilion, fieldMarks;
   let flares, forks, paint, umyeonNorth, crossings, wallPaint, platforms, below, nodeul, bank, zones, mapoNorth;
   const f = (ch, B, ways, hd, neighbours, dist, nearby, handed) => {
     ranges.length=0;
+    fieldMarks=null;
     deckWays=decksNear=null;
     homes=ways ? homeGrid(ch.buildings) : null;
     // Surveyed safety zones: the pavement leaves them room (f.z), the paint follows once the ground roads are there.
@@ -535,12 +536,15 @@ export function mk(I, b, h) {
     if (ch.tx === -13 && ch.tz === 7) yeouiPortal(B,box);
     crossings=ways && CROSSING_FITS[ch.tx]?.[ch.tz];
     umyeonNorth=ways && ch.tx===6 && ch.tz===18;
+    if(ways && ch.traces)fieldMarks=ch.traces(ways);
   };
   f.curve = (r,pts,near) => {
     if (isBored(r.flags)) { if (near) bored.push({ r, pts }); return []; }
     prepareRamp(r,pts,near,han[15]);
     joinDeck(r,pts,han);
-    return outsidePavement(r,pts);
+    const parts=outsidePavement(r,pts);
+    r.trace?.(parts || [pts]);
+    return parts;
   };
   f.g = (y,d,g,p) => easeGrade(y,d,g,p,han);
   // Code bit 8 covers both expressways on the ground and bridge decks.
@@ -610,13 +614,18 @@ export function mk(I, b, h) {
     return !!(fit?.connector || fit?.through) && stationSignature(ch,hd)===fit.sig;
   };
   f.xw = mappedThrough;
-  f.r = (i,n,y) => {
+  // Kerb corners call this same function with just a vertex range.
+  // Plain road strips also provide the path that owns the first vertex.
+  f.r = (i,n,y,P) => {
+    if(P)fieldMarks?.add(P,i,n);
     // Ground ribbons include raised sidewalks. Bridge decks pass a height
     // profile and must keep their independent grade.
     if (typeof y==='number' && n>1) ranges.push(i,i+n,y);
     else if (nodeul && typeof y!=='number') nodeul.push([i,i+n]);
   };
-  f.hd = (road, hd, transfers,tiles,flip) => {
+  f.hd = (road, hd, transfers,tiles,flip,onRoad,house) => {
+    const marked=fieldMarks;
+    fieldMarks=null;
     if(nodeul && road)nodeulPaint(road,nodeul);
     if(road && seorae?.length)seoraePaint(road,seorae);
     if (!road || !hd && !paint && !umyeonNorth && !crossings && !ranges.length) {
@@ -707,11 +716,21 @@ export function mk(I, b, h) {
       const b = road[keys[i]].buffer;
       if (old[i] !== b) transfers[transfers.indexOf(old[i])] = b;
     }
+    marked?.end(road,transfers,ht,onRoad,house);
   };
   let nearby, treeX, treeZ;
   const registry=I.bldgColors;
   // Walls of the shopping streets come by area, before the first tile that touches one is built.
-  f.near=(tx,tz)=>streets.want(tx*500+250,tz*500+250,350);
+  f.near=(tx,tz,job)=>{
+    const walls=streets.want(tx*500+250,tz*500+250,350);
+    if(!job?.cart)return walls;
+    const {ch,cart}=job;
+    // Only selected northern tiles carry a surface index. Bind it to
+    // this job before the synchronous fitter takes the worker's DEM.
+    return Promise.all([walls,import(cart.path).then(m=>{
+      ch.traces=m.traces(ch.roads,cart.list);
+    },()=>{})]);
+  };
   f.fit=({buildings,tx,tz},veto)=>{
     lowerShops({buildings,tx,tz});
     nearby=undefined; treeX=tx*500; treeZ=tz*500;

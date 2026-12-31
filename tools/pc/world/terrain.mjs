@@ -17,7 +17,7 @@ import { boundary } from '../../../public/app-ext/crossing.js';
 import { possible } from '../../../src/region-travel.js';
 import { createKoreaStreamer } from '../../../src/korea-stream.js';
 import { setHanRiverData } from '../../../src/hanriver.js';
-import { buildTerrainTileMesh, chunkTerrainOffsets, chunkTask, clearChunkTrees, decodeSurfaceTile, lowTiles, sampleTri } from '../../../src/streamer.js';
+import { buildTerrainTileMesh, chunkTerrainOffsets, chunkTask, clearChunkTrees, decodeSurfaceTile, lowTiles, sampleTerrainTile } from '../../../src/streamer.js';
 import { WORLD_STATIC } from '../../../scripts/lib/world-static.mjs';
 import '../../../scripts/lib/han-river.mjs';
 
@@ -199,7 +199,7 @@ export async function openMap() {
       return true;
     }
     function height(x,z) {
-      return sampleTri(bank.heights,bank.n,bank.n,bank.x0,bank.z0,bank.cell,x,z,bank.cover);
+      return sampleTerrainTile(bank,x,z);
     }
     function cover(x,z) {
       const i=Math.round((x-bank.x0)/bank.cell),j=Math.round((z-bank.z0)/bank.cell);

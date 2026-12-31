@@ -29,6 +29,10 @@ if (all) {
   // The movement sweep still visits every original landmark.
   const urban={ulsan:'울산 남구 삼산',chungbuk:'충북 청주시 상당구',
     chungnam:'충남 아산시',jeonbuk:'전북 군산시'};
+  // At the Presidential Archives the only walker stays outside the
+  // 160 m observation radius. Keep that walk in the shared sweep and
+  // check the same city's live thoughts on the government complex street.
+  if (profile(quality).level) urban.sejong='세종 어진동 정부청사';
   const failed=[];
   assert.equal(new Set(places.map(p=>p.province)).size,17);
   for (const {key} of places) {
@@ -158,6 +162,36 @@ try {
   if (capture) {
     mkdirSync('out/pc-motion',{recursive:true});
     writeFileSync(join('out/pc-motion',label+'-city.kwf'),encodeFrame(frame,1,frame.frame));
+  }
+  // Outside a pavement or road the citizen manager falls back to the
+  // collider's terrain. It must see the same live tile as the player.
+  const {ground,st:{pos}}=play, {collider}=ground;
+  let bare=0;
+  for (let i=-6;i<=6;i++) for (let j=-6;j<=6;j++) {
+    const x=pos.x+i*8,z=pos.z+j*8;
+    if (!ground.ready(x,z) || ground.coverAt(x,z)===3) continue;
+    const h=ground.heightAt(x,z);
+    if (collider.roadAt(x,z,h+.9,h)>-1e8 || collider.sidewalkAt(x,z,2)>-1e8) continue;
+    if (ground.surfaceAt(x,z,h,.9)!==h) continue;
+    const feet=collider.surfaceAt(x,z,h,.9);
+    assert.ok(Math.abs(feet-h)<.001,'citizen floor '+feet+' vs '+h+' at '+[x,z]);
+    bare++;
+  }
+  if (!district && place==='busan') assert.ok(bare>0,'off-road samples near Seomyeon');
+  if (place==='gyeongnam' && !district) {
+    // A run in Tongyeong crossed this gap between two pavement samples.
+    // The geographic overview at this point used to put a runner at 149 m.
+    const x=127404.39,z=301620.5;
+    const runner={npc:{uuid:'runner-tongyeong',districtShort:npc.activeGu,age:35},isCrowd:true,
+      arch:'kr-youth-m',x,z,vi:1,d:1,pts:[x,z,x,z-5.5],ch:{c:9},ln:0,wt:0,
+      activity:'exercise_run',spd:1.4,spd0:1.4,hs:1,hs0:1,hM:1.7,yaw:Math.PI,p:0,c:0x879cac,sw:.23};
+    npc.crowd.unshift(runner);
+    onStep.call(npc,1/30,pos,'day','clear');
+    const {actors,tile}=play.frame();
+    const row=actors.find(a=>a[1]==='citizen' &&
+      Math.hypot(a[3]+tile[0]*1000-runner.x,a[5]+tile[1]*1000-runner.z)<.001);
+    assert.ok(row,'runner in the native frame');
+    assert.ok(Math.abs(row[4]-ground.heightAt(runner.x,runner.z))<.04,'runner on the local ground');
   }
 } finally {
   await minds?.close();

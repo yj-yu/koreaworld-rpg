@@ -66,7 +66,8 @@ for (const [la, lo] of [[37.4985, 127.0274], [37.5704, 126.9831], [37.5519, 126.
 }
 assert.ok(tiles === 3 && corners > 1e5 && walls > 100);
 const src = readFileSync(new URL('../src/streamer.js', import.meta.url), 'utf8');
-assert.ok(src.includes("drop(collider._was, ROAD_PACK); collider._was = null;") && src.includes("const ROAD_PACK = [...TILE, 'packed'];"), 'a tile that leaves gives its road arrays back at once');
+assert.ok(src.includes("drop(collider._was, ROAD_PACK); collider._was = null;") && src.includes("const ROAD_PACK = [...TILE, 'packed', 'verge'];"), 'a tile that leaves gives its road arrays back at once');
+assert.ok(src.includes("drop(b?.[k], ROAD_PACK);"), 'an abandoned build returns the road indices and verge markers');
 // A tile that changes its level of detail: the arrays go when the old picture is taken away, or at once when it is not kept on screen.
 assert.ok(src.includes("if (prev && cur.back === prev) (prev.group || prev.mesh).userData.roadWas = was; else drop(was, ROAD_PACK);"), 'a replaced tile gives its road arrays back');
 assert.ok(src.includes("if (was) { g.userData.roadWas = null; queueMicrotask(() => drop(was, ROAD_PACK)); }"), 'the old picture hands the arrays back after it is disposed');

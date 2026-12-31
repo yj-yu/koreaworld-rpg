@@ -128,14 +128,16 @@ function lodStands(h, eye, cells = groupsOf(h)) {
     const far = b && treeDistance(b, eye) >= Math.max(sparse, dense);
     // The common bounds are conservative. Remember whether this patch
     // actually contributed any full trees, including small groups.
-    let allFar = true;
+    let allFar = true, changed = false;
     for (const c of cells) {
       const d = far && !c.thin ? Infinity : treeDistance(c.bounds, eye);
-      c.full = d < (c.dense ? dense : sparse);
-      if (c.full) allFar = false;
-      c.off = c.thin && d > limit;
+      const full = d < (c.dense ? dense : sparse);
+      if (full !== c.full) { c.full = full; changed = true; }
+      if (full) allFar = false;
+      if (c.thin) c.off = d > limit;
     }
     s.far = allFar;
+    s.detailChanged = changed;
   }
   return cells;
 }
@@ -199,8 +201,18 @@ function packStands(p, frustum, eye, same) {
     // Reverse the two corners to test the least favourable point of
     // the patch against each plane. Only split patches need more tests.
     const inside = visible && bounds && inBox(frustum, bounds, 3, 0, 0);
+    // The two densities of a stand have the same bounds. Project
+    // them once even when the edge of the screen cuts the patch.
+    let lastBox, hit;
     if (visible) for (const c of lodStands(h, eye, cells)) {
-      if (c.full || c.off || !inside && !inBox(frustum, c.bounds, 0, 3, 0)) continue;
+      if (c.full || c.off) continue;
+      if (!inside) {
+        if (c.bounds !== lastBox) {
+          lastBox = c.bounds;
+          hit = inBox(frustum, lastBox, 0, 3, 0);
+        }
+        if (!hit) continue;
+      }
       c.frame = frame;
       if (!c.patch) {
         arrivals.push(c);
@@ -231,27 +243,43 @@ function packStands(p, frustum, eye, same) {
   const shift = Math.max(11, Math.ceil(Math.log2(m.array.length / MAX_RANGES)));
   // A patch we reused this frame keeps the result of its last scan. A
   // stand expires when its patch is gone or a later scan skipped it.
-  if (removed) for (const c of active) if (c.patch.checked !== frame || c.frame !== c.patch.scan) {
-    active.delete(c);
-    c.patch = null;
-    for (const row of c.rows) {
-      const last = order.pop(), i = row.slot;
-      row.slot = -1;
-      if (i === order.length) continue;
-      order[i] = last; last.slot = i;
-      m.array.copyWithin(i * 16, order.length * 16, order.length * 16 + 16);
-      if (i < count) {
-        writes = true;
-        markTrees(i * 16, i * 16 + 16, shift);
+  // Vacant positions form a temporary linked list inside the order
+  // array. Each link is replaced by a tree before the next draw.
+  let hole = -1;
+  if (removed) {
+    for (const c of active) if (c.patch.checked !== frame || c.frame !== c.patch.scan) {
+      active.delete(c);
+      c.patch = null;
+      for (const row of c.rows) {
+        const i = row.slot;
+        row.slot = -1;
+        if (i < count) {
+          order[i] = hole;
+          hole = i;
+          writes = true;
+          markTrees(i * 16, i * 16 + 16, shift);
+        }
       }
+    }
+    // Only a survivor beyond the new end needs moving. Fill the
+    // other holes with arrivals and leave the rest of the prefix alone.
+    while (order.length > count) {
+      const row = order.pop();
+      if (row.slot < 0) continue;
+      const i = hole;
+      hole = order[i];
+      order[i] = row;
+      row.slot = i;
+      m.array.copyWithin(i * 16, order.length * 16, order.length * 16 + 16);
     }
   }
   const start = order.length;
   for (const c of arrivals) {
     active.add(c);
     for (const row of c.rows) {
-      row.slot = order.length;
-      order.push(row);
+      row.slot = hole < 0 ? order.length : hole;
+      if (hole >= 0) hole = order[hole];
+      order[row.slot] = row;
       copyTree(m.array, row.slot * 16, c.patch.source, row.i, c.dense ? WIDE : 1);
     }
   }
@@ -303,6 +331,14 @@ export function treePacker(pools, reach = () => 1, phone = () => false) {
         if (h.vis) p.scan = true; // proxy visibility can change independently
         const b = h.b, v = h.vis?.visible === false ? false : inSphere(frustum, b[0], b[1], b[2], b[3]) ? 1
           : shadows && h.lod && Math.hypot(b[0] - x, b[2] - z) <= b[3] + SHADE ? CASTER : false;
+        // Movement can change which stands use the near model. Both
+        // buffers share this decision, even if the distant pool ran first.
+        // Keep any pending ranges until the draw. A shadow centre or a
+        // falling tree can change the matrices independently.
+        if (!ch && moved && v && v === h.on && h.lod && !shadows && !p.im.treeFalls?.size) {
+          lodStands(h, eye);
+          if (!h.lod.detailChanged) continue;
+        }
         if (v !== h.on || v && h.lod && moved) {
           h.on = v;
           // A newly visible tile can consist entirely of distant trees.

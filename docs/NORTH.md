@@ -958,12 +958,17 @@ python "$tools/station-gardens.py" | node "$tools/station-gardens.mjs"
 node "$tools/verify.mjs" --compare-tiles
 python "$tools/settlements.py"
 python "$tools/infill.py"
+python "$tools/cart-roads.py"
 node "$tools/verify.mjs"
 ```
 
-`infill.py`는 배포된 지도 위에 추정한 집을 더하는 마지막 단계다. 앞서 넣은 추정분은 먼저 걷어 내므로 여러 번 실행해도 된다. `atlas.py`를 다시 실행하면 추정한 집이 빠지므로 반드시 뒤이어 실행한다. 작업 폴더의 `tiles/`에는 추정한 집이 없어 `--compare-tiles`는 그 전에만 맞는다. `infill.py --check`는 지도가 있는 구역을 가리고 오차를 잰다.
+`infill.py`는 배포된 지도 위에 추정한 집을 더한다. 앞서 넣은 추정분은 먼저 걷어 내므로 여러 번 실행해도 된다. `atlas.py`를 다시 실행하면 추정한 집이 빠지므로 반드시 뒤이어 실행한다. 작업 폴더의 `tiles/`에는 추정한 집이 없어 `--compare-tiles`는 그 전에만 맞는다. `infill.py --check`는 지도가 있는 구역을 가리고 오차를 잰다.
 
-`infill.py` comes last and adds the estimated houses to the published pages. It strips its own earlier output first, so it can be repeated. Running `atlas.py` drops the houses, so run it again afterwards. The cached `tiles/` lack them, so `--compare-tiles` only matches before this step. `infill.py --check` hides mapped cells and measures the error.
+`infill.py` adds the estimated houses to the published pages. It strips its own earlier output first, so it can be repeated. Running `atlas.py` drops the houses, so run it again afterwards. The cached `tiles/` lack them, so `--compare-tiles` only matches before this step. `infill.py --check` hides mapped cells and measures the error.
+
+집을 넣은 뒤 `cart-roads.py`를 실행한다. OpenStreetMap 원본에서 길의 종류와 폭, 방향, 굴곡을 배포용 도로 조각과 대조해 `public/north/cart-roads.bin`과 `public/app-ext/north-cart-grids.js`를 함께 만든다. 도로 또는 건물 페이지를 다시 묶으면 이 단계도 반복한다. 파일 이름이 일치하지 않는 페이지는 이전 노면으로 보인다.
+
+Run `cart-roads.py` after adding houses. The surface table and its 4 km request mask come from the same OpenStreetMap way records as the published roads. The bake matches each clipped record byte for byte. Repeat after repacking the road or building pages. A mismatched page name keeps the old surface.
 
 `streets.py`의 첫 철도 좌표는 세계 좌표를 10 cm 단위로 기록한 값이다. 다음 점부터는 직전 점과의 차이만 기록한다. 새로 집을 추정할 때는 철로 양옆 8 m를 비운다. 이미 배포한 지도는 `python scripts/north/rail_clearance.py`로 검사한다. 지상 일반철도에서 선로 중심부터 자갈층 가장자리까지 2.3 m, 거기서 집까지 0.5 m를 확보한다. 외곽선이 있는 건물은 유지한다. 고가 선로와 노면전차는 이 검사에서 제외한다.
 
@@ -1270,6 +1275,16 @@ Two workers sort apples between 7.30 am and 5.30 pm in the harvest season. They 
 Search for **Sabong tram stop, Chongjin**. Follow the chain fence along the pavement between the shops and the tracks. Look for flasks and basins in the window and turn past the barber to find the lane at the back. Across the tracks, look for potted plants on the windowsills and quilts draped over the green balcony rails.
 
 Watch the four folding leaves at each of the three doors when a tram stops nearby. A cyclist with a parcel on the rear rack rides around the shops from 6 am to 6 pm, except in rain, snow and storms. Reduced motion holds the cyclist still and keeps the doors shut. [Location and photographs](NORTH_PHOTOS.md#sabong)
+
+### 들길의 바퀴 자국 / Wheel tracks on unpaved roads
+
+강원도 안변의 [들길](https://www.openstreetmap.org/way/1156649058)에서 길 가운데로 걸어 보자. 두 줄 자국이 나란히 굽고 사이사이 풀이 남아 있다. [함흥 외곽](https://www.openstreetmap.org/way/525655501)의 다져진 길은 가운데가 더 옅고 길가에 작은 돌이 보인다. [개성 근교](https://www.openstreetmap.org/way/1059818057)의 밭길과 모래가 덮인 길에도 노면을 칠했다. 가까이 가면 밭 가장자리에 풀잎과 이삭이 보이고 겨울에는 짧게 마른다.
+
+[사진과 지도](NORTH_PHOTOS.md#cart-roads)를 바탕으로 노면을 추정했다. 포장 여부나 길의 등급을 알 수 없는 도로는 그대로 뒀다. 바퀴 자국은 색으로 표현했다. 발이 닿는 높이와 차가 달리는 선은 바뀌지 않는다.
+
+Walk down the [farm track outside Anbyon](https://www.openstreetmap.org/way/1156649058). Two worn strips follow the bends and grass appears between them. The [service lane in Hamhung](https://www.openstreetmap.org/way/525655501) has a firmer centre and scattered gravel. Look for seed heads by the [fields near Kaesong](https://www.openstreetmap.org/way/1059818057). The clumps dry out and shorten in winter.
+
+The surface treatment follows [photographs and mapped tags](NORTH_PHOTOS.md#cart-roads). Roads without surface or grade evidence keep their previous appearance. Wheel marks change the colour. Foot contact and traffic paths stay on the existing road.
 
 ### 만포 문악동 농로 / Munak Farm Lane, Manpo
 

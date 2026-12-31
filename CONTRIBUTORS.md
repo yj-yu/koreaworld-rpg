@@ -4,32 +4,32 @@
 
 [English](#contributors) | [한국어](#기여자)
 
-Who built KO-OP and how much, as of 2026-12-31. Thank you all. Points come only from the git history on `main` (work that passed the quality gate), computed by `scripts/credits.mjs`; nobody, human or AI, writes a number by hand.
+Who built KO-OP and how much, as of 2027-01-01. Thank you all. Points come only from the git history on `main` (work that passed the quality gate), computed by `scripts/credits.mjs`; nobody, human or AI, writes a number by hand.
 
 | # | Who | Points | Share | With AI | Commits | Recognition |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4707.6 | 56.4% | 28.6% | 7696 | Pillar |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1715.5 | 20.6% | 13.9% | 3311 | Pillar |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1171.1 | 14.0% | 0.0% | 1467 | Pillar |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 265.3 | 3.2% | 0.0% | 100 | Core contributor |
-| 5 | [usingcolor](https://github.com/usingcolor) | 253.7 | 3.0% | 100.0% | 139 | Core contributor |
-| 6 | Codex | 138.8 | 1.7% | 0.0% | 112 | Core contributor |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 4854.6 | 55.6% | 27.8% | 7963 | Pillar |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1746.8 | 20.0% | 13.7% | 3418 | Pillar |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1363.6 | 15.6% | 0.0% | 1855 | Pillar |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 285.1 | 3.3% | 0.0% | 113 | Core contributor |
+| 5 | [usingcolor](https://github.com/usingcolor) | 253.7 | 2.9% | 100.0% | 139 | Core contributor |
+| 6 | Codex | 138.8 | 1.6% | 0.0% | 112 | Core contributor |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.3% | 0.0% | 11 | Thanks list |
 | 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.3% | 0.0% | 6 | Thanks list |
 | 9 | [acensia](https://github.com/acensia) | 19.8 | 0.2% | 0.0% | 14 | Thanks list |
 | 10 | [codex](https://github.com/codex) | 11.3 | 0.1% | 0.0% | 3 | Thanks list |
 | 11 | yj-yu | 8.3 | 0.1% | 0.0% | 1 |  |
 
-### This week (2026-12-25 to 2026-12-31)
+### This week (2026-12-26 to 2027-01-01)
 
 | # | Who | Points | Share of the week |
 |---:|---|---:|---:|
-| 1 | [eetaekim](https://github.com/eetaekim) | 1178.6 | 35.3% |
-| 2 | [Youngjae Yu](https://github.com/yj-yu) | 1109.5 | 33.2% |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 509.0 | 15.2% |
-| 4 | [usingcolor](https://github.com/usingcolor) | 235.9 | 7.1% |
-| 5 | Codex | 138.8 | 4.2% |
-| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 131.2 | 3.9% |
+| 1 | [eetaekim](https://github.com/eetaekim) | 1120.9 | 33.6% |
+| 2 | [Youngjae Yu](https://github.com/yj-yu) | 1109.5 | 33.3% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 595.0 | 17.9% |
+| 4 | [usingcolor](https://github.com/usingcolor) | 185.6 | 5.6% |
+| 5 | [Parkprogrammer](https://github.com/Parkprogrammer) | 145.3 | 4.4% |
+| 6 | Codex | 138.8 | 4.2% |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.7% |
 | 8 | [codex](https://github.com/codex) | 11.3 | 0.3% |
 
@@ -145,7 +145,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-22: Thank you for connecting Seoul Station Square to the concourse, gates, intercity trains and metro. You also checked that travelers can walk between platforms on one ticket.
 - 2026-12-31: Thank you for giving Seoul’s markets their own shopfronts, voices and things to do, from a lunch box at Tongin to a night auction at Garak. You also reduced the work needed to draw crowds, rooftops, railways and riverside birds.
 
-- Main areas: `design-principle/changes`, `tests`, `public/traffic-ext`, `public/metro`
+- Main areas: `design-principle/changes`, `tests`, `public/traffic-ext`, `public/markets`
 - Biggest pieces of work:
   - 2026-12-28 [50c187b](https://github.com/yj-yu/koreaworld-rpg/commit/50c187bb5316aa672098d7fb30eac3dfd9230410) Give shops outside Seoul their real names, letters and windows
   - 2026-12-24 [f3b179c](https://github.com/yj-yu/koreaworld-rpg/commit/f3b179cb5dc97cd9fc69407ac8e8ae92a8b5f12d) Put official bus stops nationwide and a per-region kit for real bus routes
@@ -162,13 +162,13 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-21: Thank you for casting shadows from vehicles, streetlights, traffic signals and bus stops and keeping people and vehicle shadows visible on cloudy days.
 - 2026-12-23: Thank you for lamp shadows at night, spray behind cars on wet roads, citizens who open umbrellas in the rain, and snow and rain on landmark forecourts.
 
-- Main areas: `tests`, `public/app-ext`, `apps/unreal`, `public/npc`
+- Main areas: `tests`, `public/app-ext`, `src`, `public/props-ext`
 - Biggest pieces of work:
   - 2026-12-30 [5f545c8](https://github.com/yj-yu/koreaworld-rpg/commit/5f545c8b0a29d8f01190d16177f4bd82632f47d0) 랜드마크가 하나 들어올 때마다 그림자를 전부 다시 만들던 것 고침
   - 2026-12-22 [5e92dff](https://github.com/yj-yu/koreaworld-rpg/commit/5e92dffe5f9be72138a49ac2ff8a0548898e1b69) 밤 가로등 그림자, 젖은 길에서 차 뒤에 이는 물보라
   - 2026-12-16 [22d430c](https://github.com/yj-yu/koreaworld-rpg/commit/22d430c8e7e991ecdfda78d248be425a753329d8) 우주: 지구 궤도 인공위성과 실제 타원 궤도, 고정 시점에서 로켓으로 태양계 탐색
   - 2026-12-22 [d668754](https://github.com/yj-yu/koreaworld-rpg/commit/d6687542c5187b59a984933390d9b00cf03ee7ce) 차량 유리 너머 실내, 유리와 도장에 비치는 길가 건물, 이륜차의 회전 기울임
-  - 2026-12-21 [56ad27f](https://github.com/yj-yu/koreaworld-rpg/commit/56ad27f71a8900e2ccea3c89ce9cb34ba497f526) 창 실시간 반사: 시야를 돌리거나 오르내리거나 걸을 때 반사가 튀고 띠로 켜지던 것을 고침
+  - 2026-12-31 [f1b0778](https://github.com/yj-yu/koreaworld-rpg/commit/f1b0778466198a009f4fc73c8d2697333b4aaf77) 명동과 홍대에 들어설 때 간판과 벽화 그림을 한 번에 그려 끊기던 것 고침
 
 ### [usingcolor](https://github.com/usingcolor)
 
@@ -256,32 +256,32 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 # 기여자
 
-2026-12-31 기준으로 KO-OP를 누가 얼마나 만들었는지 적습니다. 모두 고맙습니다. 점수는 `main`에 들어간(품질 검사를 통과한) git 기록에서만 `scripts/credits.mjs`가 계산하고, 사람이든 AI든 숫자를 손으로 쓰지 않습니다.
+2027-01-01 기준으로 KO-OP를 누가 얼마나 만들었는지 적습니다. 모두 고맙습니다. 점수는 `main`에 들어간(품질 검사를 통과한) git 기록에서만 `scripts/credits.mjs`가 계산하고, 사람이든 AI든 숫자를 손으로 쓰지 않습니다.
 
 | # | 누구 | 점수 | 비율 | AI와 함께 | 커밋 | 인정 |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4707.6 | 56.4% | 28.6% | 7696 | 기둥 |
-| 2 | [eetaekim](https://github.com/eetaekim) | 1715.5 | 20.6% | 13.9% | 3311 | 기둥 |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1171.1 | 14.0% | 0.0% | 1467 | 기둥 |
-| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 265.3 | 3.2% | 0.0% | 100 | 핵심 기여자 |
-| 5 | [usingcolor](https://github.com/usingcolor) | 253.7 | 3.0% | 100.0% | 139 | 핵심 기여자 |
-| 6 | Codex | 138.8 | 1.7% | 0.0% | 112 | 핵심 기여자 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 4854.6 | 55.6% | 27.8% | 7963 | 기둥 |
+| 2 | [eetaekim](https://github.com/eetaekim) | 1746.8 | 20.0% | 13.7% | 3418 | 기둥 |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 1363.6 | 15.6% | 0.0% | 1855 | 기둥 |
+| 4 | [Parkprogrammer](https://github.com/Parkprogrammer) | 285.1 | 3.3% | 0.0% | 113 | 핵심 기여자 |
+| 5 | [usingcolor](https://github.com/usingcolor) | 253.7 | 2.9% | 100.0% | 139 | 핵심 기여자 |
+| 6 | Codex | 138.8 | 1.6% | 0.0% | 112 | 핵심 기여자 |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.3% | 0.0% | 11 | 감사 명단 |
 | 8 | [seunghoonator-png](https://github.com/seunghoonator-png) | 24.2 | 0.3% | 0.0% | 6 | 감사 명단 |
 | 9 | [acensia](https://github.com/acensia) | 19.8 | 0.2% | 0.0% | 14 | 감사 명단 |
 | 10 | [codex](https://github.com/codex) | 11.3 | 0.1% | 0.0% | 3 | 감사 명단 |
 | 11 | yj-yu | 8.3 | 0.1% | 0.0% | 1 |  |
 
-### 이번 주 (2026-12-25 ~ 2026-12-31)
+### 이번 주 (2026-12-26 ~ 2027-01-01)
 
 | # | 누구 | 점수 | 이번 주 비율 |
 |---:|---|---:|---:|
-| 1 | [eetaekim](https://github.com/eetaekim) | 1178.6 | 35.3% |
-| 2 | [Youngjae Yu](https://github.com/yj-yu) | 1109.5 | 33.2% |
-| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 509.0 | 15.2% |
-| 4 | [usingcolor](https://github.com/usingcolor) | 235.9 | 7.1% |
-| 5 | Codex | 138.8 | 4.2% |
-| 6 | [Parkprogrammer](https://github.com/Parkprogrammer) | 131.2 | 3.9% |
+| 1 | [eetaekim](https://github.com/eetaekim) | 1120.9 | 33.6% |
+| 2 | [Youngjae Yu](https://github.com/yj-yu) | 1109.5 | 33.3% |
+| 3 | [lastdefiance20](https://github.com/lastdefiance20) | 595.0 | 17.9% |
+| 4 | [usingcolor](https://github.com/usingcolor) | 185.6 | 5.6% |
+| 5 | [Parkprogrammer](https://github.com/Parkprogrammer) | 145.3 | 4.4% |
+| 6 | Codex | 138.8 | 4.2% |
 | 7 | [YeonwooSung](https://github.com/YeonwooSung) | 24.8 | 0.7% |
 | 8 | [codex](https://github.com/codex) | 11.3 | 0.3% |
 
@@ -397,7 +397,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-22: 서울역 광장에서 대합실과 개찰구를 지나 기차에 오르고 도시철도로 갈아탈 수 있게 해 주셨습니다. 같은 표로 승강장 사이를 오가는 길까지 살펴 주셔서 고맙습니다.
 - 2026-12-31: 통인시장에서 엽전으로 도시락을 채우고 가락시장에서 밤 경매를 구경할 수 있게 가게와 상인, 골목을 세심하게 만들어 주셔서 감사합니다. 군중과 옥상, 철길과 물가의 새를 그리는 부담도 줄여 주셨습니다.
 
-- 주로 한 곳: `design-principle/changes`, `tests`, `public/traffic-ext`, `public/metro`
+- 주로 한 곳: `design-principle/changes`, `tests`, `public/traffic-ext`, `public/markets`
 - 가장 큰 작업:
   - 2026-12-28 [50c187b](https://github.com/yj-yu/koreaworld-rpg/commit/50c187bb5316aa672098d7fb30eac3dfd9230410) Give shops outside Seoul their real names, letters and windows
   - 2026-12-24 [f3b179c](https://github.com/yj-yu/koreaworld-rpg/commit/f3b179cb5dc97cd9fc69407ac8e8ae92a8b5f12d) Put official bus stops nationwide and a per-region kit for real bus routes
@@ -414,13 +414,13 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-21: 자동차, 가로등, 신호등과 정류장에 햇빛 방향을 따르는 그림자를 더하고 구름 낀 낮에도 사람과 차의 그림자가 보이도록 해 주셔서 감사합니다.
 - 2026-12-23: 밤 가로등 아래 사람과 차의 그림자, 젖은 길에서 차 뒤에 이는 물보라, 비 올 때 우산을 드는 시민과 눈비 속 랜드마크 앞마당을 사실적으로 다듬어 주셔서 감사합니다.
 
-- 주로 한 곳: `tests`, `public/app-ext`, `apps/unreal`, `public/npc`
+- 주로 한 곳: `tests`, `public/app-ext`, `src`, `public/props-ext`
 - 가장 큰 작업:
   - 2026-12-30 [5f545c8](https://github.com/yj-yu/koreaworld-rpg/commit/5f545c8b0a29d8f01190d16177f4bd82632f47d0) 랜드마크가 하나 들어올 때마다 그림자를 전부 다시 만들던 것 고침
   - 2026-12-22 [5e92dff](https://github.com/yj-yu/koreaworld-rpg/commit/5e92dffe5f9be72138a49ac2ff8a0548898e1b69) 밤 가로등 그림자, 젖은 길에서 차 뒤에 이는 물보라
   - 2026-12-16 [22d430c](https://github.com/yj-yu/koreaworld-rpg/commit/22d430c8e7e991ecdfda78d248be425a753329d8) 우주: 지구 궤도 인공위성과 실제 타원 궤도, 고정 시점에서 로켓으로 태양계 탐색
   - 2026-12-22 [d668754](https://github.com/yj-yu/koreaworld-rpg/commit/d6687542c5187b59a984933390d9b00cf03ee7ce) 차량 유리 너머 실내, 유리와 도장에 비치는 길가 건물, 이륜차의 회전 기울임
-  - 2026-12-21 [56ad27f](https://github.com/yj-yu/koreaworld-rpg/commit/56ad27f71a8900e2ccea3c89ce9cb34ba497f526) 창 실시간 반사: 시야를 돌리거나 오르내리거나 걸을 때 반사가 튀고 띠로 켜지던 것을 고침
+  - 2026-12-31 [f1b0778](https://github.com/yj-yu/koreaworld-rpg/commit/f1b0778466198a009f4fc73c8d2697333b4aaf77) 명동과 홍대에 들어설 때 간판과 벽화 그림을 한 번에 그려 끊기던 것 고침
 
 ### [usingcolor](https://github.com/usingcolor)
 

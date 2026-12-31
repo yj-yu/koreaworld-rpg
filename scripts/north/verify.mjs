@@ -632,6 +632,26 @@ const sample = async (a, b) => {
   return [heights[q],cover[q],w.getLakeData(tx,tz)?.pos?.length || 0];
 };
 assert.ok(w.north);
+// Distinct road pages on both sides of the origin. Only a tagged
+// class 5 entrance can acquire wheel marks. The side table is optional.
+{
+  const {fit}=await import('../../public/app-ext/north-cart-traces.js');
+  const loads=()=>requests.filter(p=>p==='north/cart-roads.bin').length;
+  assert.equal(loads(),0);
+  assert.equal(w.north.cartRoads(0,0),undefined);
+  for(const [tx,tz,kind] of [[97,-334,1],[96,-522,2],[-40,-174,3],[-83,-96,1]]){
+    const decoded=decodeChunk((await w.buildChunk(tx,tz)).raw);
+    const job=w.north.cartRoads(tx,tz);
+    assert.ok(job?.list.length);
+    fit(decoded.roads,job.list);
+    const marks=decoded.roads.filter(r=>r.trackBed);
+    assert.equal(marks.length,job.list.length);
+    assert.ok(marks.some(r=>r.trackBed===kind));
+    assert.ok(marks.every(r=>r.c===5&&!(r.flags&1)&&r.flags>>6!==1));
+  }
+  assert.equal(loads(),1);
+}
+
 const inside=await locate(), grid=inflate('surface');
 const x0=grid.readInt32LE(4), z0=grid.readInt32LE(8);
 const nx=8*grid.readUInt16LE(12), nz=8*grid.readUInt16LE(14);
