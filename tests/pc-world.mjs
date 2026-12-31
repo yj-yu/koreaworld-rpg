@@ -123,7 +123,27 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
   const {readModel}=await import('../tools/pc/gltf.mjs');
   const {encodeMesh}=await import('../tools/pc/ue-mesh.mjs');
   const {surfaceCoordinates}=await import('../tools/pc/ue-textures.mjs');
-  const {paneCoordinates}=await import('../tools/pc/world/landmark-panes.mjs');
+  const {officeBands,paneCoordinates}=await import('../tools/pc/world/landmark-panes.mjs');
+  // Cropped rooms in Dobong share a draw with swapped UVs. The other
+  // atlas in this test has the same dimensions but no civic office cells.
+  for (const name of ['dobong-gu-office','gwanak-weverpolis','hana-bank-hq']) {
+    const id='models/heroes/'+name;
+    const raw=readFileSync(new URL('../public/'+id+'.glb',import.meta.url));
+    const node=(await readModel(raw,id)).getRoot().listNodes().find(n=>n.getName()===name+'-windows');
+    const prim=node.getMesh().listPrimitives()[0],coords=surfaceCoordinates(prim);
+    const bytes=encodeMesh(node,prim,true,coords);
+    const bands=officeBands(id,node,prim,coords);
+    if (name==='hana-bank-hq') assert.equal(bands,undefined);
+    else {
+      assert.equal(bands.length,48);
+      assert.equal(bands.filter(x=>x&64).length,34);
+      assert.equal(bands.filter(x=>(x&63)>9).length,16);
+      assert.deepEqual(bands.slice(0,6),[73,9,40,106,91,103]);
+      assert.equal(officeBands(id+'-unrelated',node,prim,coords),undefined);
+      assert.equal(officeBands(id,node,prim,{...coords,channels:[coords.channels[0],coords.channels[0]]}),undefined);
+    }
+    assert.deepEqual(encodeMesh(node,prim,true,coords),bytes);
+  }
   for (const name of ['wonju-nhis','cheonan-pentaport-101','songdo-campustown-rise-a','busan-ipark-1','paju-unjeong-rise-a']) {
     const id='models/heroes/'+name;
     const raw=readFileSync(new URL('../public/'+id+'.glb',import.meta.url));

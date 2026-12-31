@@ -579,6 +579,24 @@ class LocalTools(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing"):
             triangle([(0, 0)] * 3)
 
+    def test_office_surface(self):
+        blob = struct.pack("<4sIIIII", b"KWT1", 1024, 1024, 0, 1, 1) + bytes(4*1024*1024)
+        digest = hashlib.sha256(blob).hexdigest()
+        key = hashlib.sha256((digest + "/0|" + digest + "/1|||").encode()).hexdigest()[:24]
+        entry = {"hash": digest, "name": "T_1_" + digest[:24], "uv": 0}
+        folder = self.path / "Textures"
+        folder.mkdir()
+        (folder / (entry["name"] + ".kwt")).write_bytes(blob)
+        part = {"material": "prop", "maps": {"albedo": entry, "glow": {**entry, "uv": 1}}, "surfaceKey": key,
+                "normalScale": 1, "occlusion": 1, "officeBands": [73, 9, 40, 106, 91, 103]*8}
+        self.assertEqual(prepare.check_surface(self.path, part, {}), "_P" + key)
+        for edit in ({"maps": None}, {"alpha": "Blend"}, {"paneGrid": []}, {"officeBands": [9]*47},
+                     {"officeBands": [10]*48}, {"officeBands": [128]*48}, {"officeBands": [9.5]*48},
+                     {"maps": {"albedo": entry, "glow": entry}},
+                     {"maps": {"albedo": entry, "glow": {**entry, "hash": "a"*64, "uv": 1}}}):
+            with self.assertRaisesRegex(ValueError, "office strip"):
+                prepare.check_surface(self.path, {**part, **edit}, {})
+
     def test_current(self):
         def mesh(depth, x, z):
             return bytes(16) + struct.pack("<14f", 350, 425, 3000, 0, 0, 1, depth, 1, x, z, 1, 1, 1, 1)

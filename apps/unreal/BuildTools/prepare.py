@@ -239,6 +239,13 @@ def check_districts(directory, paints, textures):
 def check_surface(directory, part, textures):
     slots = {"albedo": 0, "glow": 0, "normal": 2, "orm": 1, "ao": 1}
     maps = part.get("maps")
+    if "officeBands" in part:
+        bands = part["officeBands"]
+        ensure(isinstance(bands, list) and len(bands) == 48 and
+               all(type(v) is int and 0 <= v < 128 and ((v & 63) == 9 or 20 <= (v & 63) <= 51) for v in bands)
+               and "alpha" not in part and "paneGrid" not in part and set(maps or {}) == {"albedo", "glow"}
+               and maps["albedo"]["uv"] == 0 and maps["glow"]["uv"] == 1
+               and maps["albedo"]["hash"] == maps["glow"]["hash"], "Invalid office strip")
     if "paneGrid" in part:
         grid = part["paneGrid"]
         ensure(isinstance(grid, list) and len(grid) == 4 and
@@ -269,6 +276,9 @@ def check_surface(directory, part, textures):
                    s <= 2 and t <= 2 and len(payload) == 24 + 4*w*h, "Invalid texture data")
             textures[path] = (digest, kind)
         ensure(textures[path] == (digest, mode), "Incorrect colour space or normal convention")
+        if "officeBands" in part and slot == "albedo":
+            with path.open("rb") as sheet:
+                ensure(sheet.read(12) == struct.pack("<4sII", b"KWT1", 1024, 1024), "Invalid office sheet")
     key = hashlib.sha256("|".join(signature).encode()).hexdigest()[:24]
     ensure(part["surfaceKey"] == key, "Outdated material binding")
     return "_P" + key
@@ -625,6 +635,10 @@ def check_pack(directory):
                 ensure(material in ("prop", "terrain", "road", "wall", "shop", "glass", "det", "water"), "Invalid surface")
                 mesh_name = "SM_1_" + material + ("_Both_" if part["twoSided"] else "_Front_") + digest[:24]
                 mesh_name += check_surface(directory, part, textures)
+                if "officeBands" in part:
+                    ensure(group["category"] == "prop" and name.startswith("models/heroes/") and
+                           part.get("sourceNode") == name.rsplit("/", 1)[1] + "-windows" and
+                           part in variants[-1]["parts"], "Unexpected office surface")
                 if "alpha" in part:
                     alpha = part["alpha"]
                     ensure(material == "prop" and ((alpha == "Blend" and not part["nanite"]) or

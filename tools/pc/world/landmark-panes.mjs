@@ -11,6 +11,52 @@ const read=texture=>{
   return (x,y)=>data.readUIntBE(4*(y*width+x),3);
 };
 
+// civic-detail.mjs paints eight 12 m strips with six office bays each.
+// The daylight and illuminated pictures share one 1024 sheet. Recover
+// the actual roller stops and ceiling lamps, including closed offices.
+export function officeBands(id,node,prim,coords) {
+  if (!id.startsWith('models/heroes/') || node.getName()!==id.slice(id.lastIndexOf('/')+1)+'-windows' ||
+      !Number.isSafeInteger(node.getExtras().standardCount) || prim.getMode()!==4 ||
+      coords?.bindings.albedo!==0 || coords.bindings.glow!==1 || Object.keys(coords.bindings).length!==2) return;
+  const mat=prim.getMaterial(),sheet=mat?.getBaseColorTexture();
+  if (mat?.getName()!=='windows' || mat.getAlphaMode()!=='OPAQUE' || sheet?.getMimeType()!=='image/png' ||
+      sheet!==mat.getEmissiveTexture() || sheet.getSize().join('/')!=='1024/1024') return;
+  const pixel=read(sheet),bands=[];
+  for (const y of [2,90,830,918]) for (const x of [2,254]) for (let k=0;k<6;k++) {
+    const sample=j=>pixel(x+41*k+22,y+j);
+    if (sample(2)!==0x869690 || sample(8)!==0x869690) return;
+    const bulb=sample(6);
+    const lamp=(bulb>>16)>217 && ((bulb>>8)&255)>218 && (bulb&255)>207;
+    if (!lamp && bulb!==0x869690) return;
+    let end=9;
+    for (;end<52;end++) {
+      const colour=sample(end);
+      if ((colour>>16)<132 || ((colour>>8)&255)<147 || (colour&255)<144) break;
+    }
+    if (end===52 || (end>9 && end<20)) return;
+    bands.push(end+(lamp?64:0));
+  }
+  // Some parts also contain faces with the atlas halves swapped.
+  // The shader checks both offsets. Require a real paired opening here.
+  const [day,night]=coords.channels,ix=prim.getIndices();
+  if (!ix || ix.getCount()%3) return;
+  const points=new Array(prim.getAttribute('POSITION').getCount());
+  const tops=[2,90,830,918];
+  for (let i=0;i<points.length;i++) {
+    const [u,v]=day.getElement(i,[]),[s,t]=night.getElement(i,[]);
+    if (Math.abs(s-u-.5)>.00002 || Math.abs(t-v)>.00002) continue;
+    const px=u*1024,py=v*1024;
+    const col=px<250?0:1,row=py<86?0:py<500?1:py<914?2:3;
+    const x=px-2-col*252,y=py-tops[row];
+    if (x>=-.02 && x<=244.02 && y>=-.02 && y<=80.02) points[i]={x,y,tile:col+2*row};
+  }
+  for (let j=0;j<ix.getCount();j+=3) {
+    const a=points[ix.getScalar(j)],b=points[ix.getScalar(j+1)],c=points[ix.getScalar(j+2)];
+    if (a && a.tile===b?.tile && a.tile===c?.tile &&
+        Math.abs((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x))>128) return bands;
+  }
+}
+
 function layout(mat,leveled) {
   const day=mat.getBaseColorTexture(),night=mat.getEmissiveTexture();
   if (day?.getMimeType()!=='image/png' || night?.getMimeType()!=='image/png') return;
