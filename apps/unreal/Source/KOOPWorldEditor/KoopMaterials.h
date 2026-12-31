@@ -1558,6 +1558,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             M->PostEditChange();
             return;
         }
+        UMaterialExpression *Paint=nullptr,*Radiance=nullptr;
         if (const auto* Layer = Layers.Find(TEXT("albedo")))
         {
             auto* E = Custom(TEXT("Albedo"), TEXT("return Tint * ColourMap;"), -880);
@@ -1588,6 +1589,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             Input(E, TEXT("ColourMap"), Colour);
             if (Opacity) Opacity->B.Connect(4,Colour);
             Data->BaseColor.Connect(0, E);
+            Paint=E;
         }
         if (const auto* Layer = Layers.Find(TEXT("normal")))
         {
@@ -1625,6 +1627,47 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             Input(E, TEXT("GlowMap"), Sample(*Layer, 410));
             Input(E, TEXT("LensRGB"), Glow);
             Data->EmissiveColor.Connect(0, E);
+            Radiance=E;
+        }
+        if (Style==TEXT("paper") && Paint && Radiance)
+        {
+            // UV1 is the continuous paper cylinder only on a fitted shell.
+            // Original slips and stone apertures have a zero tag. Evaluate
+            // derivatives on all lanes before selecting the local close-up.
+            auto* Skin=Custom(TEXT("Paper fibres"),TEXT(
+                "float2 st=RoadTag-float2(0.,1.);\n"
+                "float2 m=st*float2(1.26,.36);\n"
+                "float px=max(length(ddx(m)),length(ddy(m)));\n"
+                "float focus=1.-smoothstep(.004,.028,px);\n"
+                "[branch] if(RoadTag.y<.5 || focus<=0.) return float4(0.,0.,1.,1.);\n"
+                "float u=st.x*6.28318530718;\n"
+                "float edge=abs(st.y*2.-1.);\n"
+                "float2 warp=sin(float2(3.,5.)*u+st.y*float2(5.,11.));\n"
+                "float2 paper=float2(10.*u,6.2831853*(Ribbon.y*1024.-12.)/18.);\n"
+                "float2 spine=cos(paper)*.5+.5;\n"
+                "spine*=spine; spine*=spine; spine*=spine; spine*=spine;\n"
+                "float fine=1.-smoothstep(.00042,.0019,px);\n"
+                "float2 strands=sin(float2(227.,31.)*u+st.y*float2(18.,576.)+warp*6.);\n"
+                "float mottling=.5*sin(16.*u+st.y*23.+warp.y)+.5*sin(37.*u-st.y*37.+warp.x);\n"
+                "float grain=.036*mottling+.048*fine*strands.x*strands.y;\n"
+                "float gate=1.-smoothstep(.002,.009,px);\n"
+                "float2 slope=gate*(.045*sin(paper)*spine+fine*.056*strands);\n"
+                "float foil=dot(spine,float2(.108,.067)) * gate;\n"
+                "float trans=1.085-.185*edge*edge-foil+grain-.15*smoothstep(.91,1.,edge);\n"
+                "float shade=1.+grain-.5*foil-.14*smoothstep(.925,1.,edge);\n"
+                "return lerp(float4(0.,0.,1.,1.),float4(slope,trans,shade),focus);"),-1980);
+            Skin->OutputType=CMOT_Float4;
+            auto* Fibres=Custom(TEXT("Paper tangent"),TEXT("return normalize(float3(Sheet.xy,1.));"),-1660);
+            Input(Fibres,TEXT("Sheet"),Skin);
+            Data->Normal.Connect(0,Fibres);
+            auto* Pigment=Custom(TEXT("Paper pigment"),TEXT("return Paint*Sheet.w;"),-1380);
+            Input(Pigment,TEXT("Sheet"),Skin);
+            Input(Pigment,TEXT("Paint"),Paint);
+            Data->BaseColor.Connect(0,Pigment);
+            auto* Lit=Custom(TEXT("Paper transmission"),TEXT("return Light*Sheet.z;"),1390);
+            Input(Lit,TEXT("Sheet"),Skin);
+            Input(Lit,TEXT("Light"),Radiance);
+            Data->EmissiveColor.Connect(0,Lit);
         }
     }
     M->PostEditChange();

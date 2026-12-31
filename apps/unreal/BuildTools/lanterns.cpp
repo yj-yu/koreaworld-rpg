@@ -90,10 +90,13 @@ int main()
         {
             assert(P.UV[0]>=Form.U0-.0001 && P.UV[0]<=Form.U1+.0001);
             assert(P.UV[1]>=Form.V0-.0001 && P.UV[1]<=Form.V1+.0001);
+            assert(P.Tags[0]>=0.f && P.Tags[0]<=1.f);
+            assert(P.Tags[1]>=1.f && P.Tags[1]<=2.f);
             assert(P.P[2]<=Form.Up+.0001 && P.P[2]>=-Form.Down-.0001);
             assert(std::hypot(P.P[0],P.P[1])<=Pattern::Radius+.0001);
         }
     }
+    for (const auto& P:L.Rest.Points) assert(!P.Tags[0] && !P.Tags[1]);
     const auto Lamp=Read("yard-bell-lamp.kwm");
     assert(V.Open(Lamp.data(),Lamp.size()) && L.Read(V) && L.Count==1 && L.Rest.Indices==6);
     for (unsigned J=0;J<3;++J) Faces(Wish(L,J));

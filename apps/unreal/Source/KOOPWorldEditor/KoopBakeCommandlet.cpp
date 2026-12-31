@@ -81,7 +81,7 @@ UTexture2D* BakeTexture(const FString& Directory, const TSharedPtr<FJsonObject>&
     return SaveGenerated(Texture) ? Texture : nullptr;
 }
 
-UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>& Part, const FString& Suffix)
+UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>& Part, const FString& Suffix,bool bPaper=false)
 {
     const FString Kind = Part->GetStringField(TEXT("material"));
     const bool DoubleSided = Part->GetBoolField(TEXT("twoSided"));
@@ -113,7 +113,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     FString Alpha;
     Part->TryGetStringField(TEXT("alpha"),Alpha);
     const int32 Slot=KoopSurfaces::YardSlot(*Part);
-    const FString Style=Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
+    const FString Style=bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
         KoopSurfaces::YardProfile(*Part) ? FString(TEXT("yard")) : Kind;
     KoopMaterials::Create(Material, Style, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
                           Part->HasField(TEXT("seatPlan")));
@@ -271,9 +271,13 @@ bool BakePaper(const FString& Directory,const TSharedPtr<FJsonObject>& Part)
     KoopPaper::Layout Layout;
     if (!FFileHelper::LoadFileToArray(Bytes,*FPaths::Combine(Directory,TEXT("Meshes"),SourceName+TEXT(".kwm"))) ||
         !Reader.Open(Bytes.GetData(),Bytes.Num()) || !Layout.Read(Reader)) return false;
-    // Use the identical material graph and its two original maps.
-    UStaticMesh* Base=LoadObject<UStaticMesh>(nullptr,*(ContentRoot+Original+TEXT(".")+Original));
-    UMaterialInterface* Material=Base ? Base->GetMaterial(0) : nullptr;
+    // The hanging rows and the live wish share the original texture
+    // pair. Preserve the baked mask on their attached paper slips.
+    FString Surface,Mask;
+    if (!Part->TryGetStringField(TEXT("surfaceKey"),Surface) || !IsDigest(Surface,24) ||
+        !Part->TryGetStringField(TEXT("alpha"),Mask) || !Mask.StartsWith(TEXT("Mask"))) return false;
+    const FString Graph=TEXT("_Paper_")+Surface+TEXT("_")+Mask+KoopSurfaces::Suffix();
+    UMaterialInterface* Material=BakeMaterial(Directory,Part,Graph,true);
     if (!Material) return false;
     if (Kind==2) return Layout.Count==1 && BakePaperShape(Name,Material,Layout.Styles[1],&Layout);
     auto* Mesh=NewObject<UStaticMesh>(CreatePackage(*Path),*Name,RF_Public | RF_Standalone);

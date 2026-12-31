@@ -169,6 +169,10 @@ inline Mesh Mould(const Pattern& Form,unsigned Level)
             P.P[0]=float(R*C); P.P[1]=float(R*S); P.P[2]=float(Z);
             P.N[0]=float(-C*DHeight/Length); P.N[1]=float(-S*DHeight/Length); P.N[2]=float(DRadius/Length);
             P.UV[0]=Form.U0+(Form.U1-Form.U0)*float(J)/float(Sides); P.UV[1]=V;
+            // Keep UV0 exactly on the original sheet. The second channel
+            // is the continuous cylinder shared by all three sizes.
+            P.Tags[0]=float(J)/float(Sides);
+            P.Tags[1]=1.f+(V-Form.V0)/(Form.V1-Form.V0);
             P.Colour[0]=P.Colour[1]=P.Colour[2]=Tint; P.Colour[3]=1.f;
             Out.Points.push_back(P);
             if (Connect && J<Sides)
