@@ -18,9 +18,9 @@ SHARED = {
     "Wetness": "float", "SnowCover": "float",
 }
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys", "Skyline span"}
-VERTEX_STAGE = VERTEX | {"Skyline motion", "Weather motion"}
+VERTEX_STAGE = VERTEX | {"Skyline motion", "Weather motion", "Windbreak shear", "Windbreak normals"}
 STRIP = {"Metric":"float2", "Eye":"float3", "Ribbon":"float2", "RoadTag":"float2", "PixelSpread":"float"}
-PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould",
+PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
           "Office trace", "Office horizontal", "Office vertical",
           "Turned grain", "Turned pigment", "Turned finish",
           "Shop weather", "Shop pigment", "Shop finish",
@@ -29,6 +29,12 @@ PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth",
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
+    "Windbreak shear": {"LocalCm":"float2", "GradeN":"float", "GradeE":"float"},
+    "Windbreak normals": {"Facing":"float3", "GradeN":"float", "GradeE":"float"},
+    "Windbreak atlas": {"Ribbon":"float2", "Season":"float"},
+    "Windbreak weather": {"Paint":"float3", "Tint":"float3", "Ribbon":"float2", "DyeR":"float", "DyeG":"float",
+                          "DyeB":"float", "SurfaceNormal":"float3", "Wetness":"float", "SnowCover":"float"},
+    "Windbreak transmission": {"Ribbon":"float2", "Colour":"float3", "Season":"float"},
     "Skyline span": STRIP,
     "Skyline motion": STRIP | {"NightAmount":"float"},
     "Skyline radiance": {"Metric":"float2", "Span":"float4", "Tint":"float3", "NightAmount":"float"},
@@ -101,11 +107,13 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name.startswith("Skyline "):
+        if name.startswith(("Skyline ", "Windbreak ")):
             args = EXTRA[name]
         params = ", ".join(ty + " " + key for key, ty in args.items())
         inputs = ", ".join(ty + " " + key + f": TEXCOORD{i}" for i, (key, ty) in enumerate(args.items()))
         ret = "float4" if name in VERTEX | PACKED else "float" if name in SCALAR else "float3"
+        if name == "Windbreak atlas":
+            ret = "float2"
         output = "SV_Position" if name in VERTEX_STAGE else "SV_Target"
         resources = ("Texture2D GridTex; SamplerState GridTexSampler;" if name == "Pavement sample" else "")
         yield name, f"""
@@ -117,7 +125,7 @@ def expressions(header=HEADER):
 float4 main({inputs}) : {output}
 {{
     {ret} result = Expression({', '.join(args)});
-    return {"result" if name in VERTEX | PACKED else "float4(result.xxx, 1)" if name in SCALAR else "float4(result, 1)"};
+    return { {"float4":"result", "float3":"float4(result, 1)", "float2":"float4(result, 0, 1)", "float":"float4(result.xxx, 1)"}[ret] };
 }}
 """
 

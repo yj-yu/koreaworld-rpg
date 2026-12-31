@@ -81,23 +81,25 @@ export function installShops({limit,radius}) {
 
 export const shopBudget=Object.freeze({limit:128,radius:80});
 
-export function shopWriter() {
+// Shared layout of SHP1 and WBR1. A repeated token can only reuse a
+// complete block from this session. Keep the two payload checks separate.
+function instanceWriter(label,limit,check) {
   let stamp,last;
   return sample=>{
     if (!sample) return;
     const [token,rows]=sample;
     if (rows===undefined) return stamp===token?last:undefined;
-    if (!Number.isSafeInteger(token) || token<1 || !Array.isArray(rows) || rows.length>shopBudget.limit)
-      throw Error('Invalid shop sample');
+    if (!Number.isSafeInteger(token) || token<1 || !Array.isArray(rows) || rows.length>limit)
+      throw Error('Invalid '+label+' sample');
     const out=Buffer.alloc(rows.length*60);
-    let prior=-1;
+    let prior=-1,count=0;
     for (const [i,row] of rows.entries()) {
-      const [k,n,e,z,c,s,w,h,d]=row;
-      if (row.length!==15 || !row.every(Number.isFinite) || !Number.isInteger(k) || k<0 || k>=14 || k<prior ||
+      const [k,n,e,z,c,s]=row;
+      count=k===prior?count+1:1;
+      if (row.length!==15 || !row.every(Number.isFinite) || !Number.isInteger(k) || k<0 || k<prior ||
           Math.max(Math.abs(n),Math.abs(e))>500000 || Math.abs(z)>400000 ||
-          Math.abs(c*c+s*s-1)>.00001 || Math.min(w,h,d)<.01 || w>32 || h>32 || d>64 ||
-          row.slice(9,12).some(v=>v<0 || v>8) || row.slice(12).some(v=>v<0 || v>1))
-        throw Error('Invalid shop instance');
+          Math.abs(c*c+s*s-1)>.00001 || !check(row,count))
+        throw Error('Invalid '+label+' instance');
       prior=k;
       let at=out.writeUInt32LE(k,i*60);
       for (let j=1;j<row.length;j++) at=out.writeFloatLE(row[j],at);
@@ -106,4 +108,19 @@ export function shopWriter() {
     last=out.length?out:undefined;
     return last;
   };
+}
+
+export function shopWriter() {
+  return instanceWriter('shop',shopBudget.limit,row=>{
+    const w=row[6],h=row[7],d=row[8];
+    return row[0]<14 && Math.min(w,h,d)>=.01 && w<=32 && h<=32 && d<=64 &&
+      row.slice(9,12).every(v=>v>=0 && v<=8) && row.slice(12).every(v=>v>=0 && v<=1);
+  });
+}
+
+export function windbreakWriter() {
+  return instanceWriter('windbreak',126,([k,,,,,,w,h,d,r,g,b,n,e,year],count)=>
+    k<2 && count<=(k?66:60) && w===d && Math.min(w,h)>=.0001 && Math.max(w,h)<=2 &&
+    Math.min(r,g,b)>=0 && Math.max(r,g,b)<=2 && Math.hypot(n,e)<=.74*w &&
+    Number.isInteger(year) && year>=0 && year<4);
 }

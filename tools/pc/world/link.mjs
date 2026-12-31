@@ -24,6 +24,7 @@ import { installRooms, readRoom } from './rooms.mjs';
 import { installStopLetters } from './stop-letters.mjs';
 import { installStreet } from './street-source.mjs';
 import { installShops,shopBudget } from './shop-layout.mjs';
+import { installWindbreaks,seasons } from './windbreak-source.mjs';
 import { installSkyline } from './windows.mjs';
 import { installScenes } from './scene-source.mjs';
 import { installYards } from './yard-live.mjs';
@@ -172,6 +173,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
   const layers=frameWriter(folder,session,undefined,['full','ultra'].includes(art?.name));
   let rides,requestedTransport=false,activity,requestedActivities=false,wardrobe,riders;
   let scenes,requestedScenes=false,requestedStreet=false,requestedYards=false,requestedShops=false,encodeStreet;
+  let requestedWindbreaks=false;
   const minds=mindChannel(budget,page,model);
   const outfits=art && dresser(folder,session,art.name);
   let residents,tried=false;
@@ -215,6 +217,11 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       requestedShops=true;
       await page.evaluate(installShops,shopBudget).catch(error=>
         console.warn('상점 배치 생략 / Skipping shop fixtures',error.message));
+    }
+    if (installed && layers.windbreaks && !requestedWindbreaks) {
+      requestedWindbreaks=true;
+      await page.evaluate(installWindbreaks,seasons).catch(error=>
+        console.warn('방풍림 생략 / Skipping windbreaks',error.message));
     }
     if (installed && layers.street && !requestedStreet) {
       requestedStreet=true;

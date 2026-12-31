@@ -309,6 +309,101 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Mask->A=bLast;
         return Mask;
     };
+    if (Style==TEXT("windbreak"))
+    {
+        M->SetShadingModel(MSM_TwoSidedFoliage);
+        M->bTangentSpaceNormal=false;
+        M->bUsedWithNanite=false;
+        auto* Bark=Node<UMaterialExpressionTextureSample>(M,-920,760);
+        const auto& Atlas=Layers.FindChecked(TEXT("albedo"));
+        Bark->Texture=Atlas.Texture;
+        Bark->SamplerType=Atlas.Sampler;
+        auto Attribute=[&](int32 Index)
+        {
+            auto* Slot=Node<UMaterialExpressionPerInstanceCustomData>(M,-1810,Index*160);
+            Slot->DataIndex=Index;
+            return Slot;
+        };
+        auto Interpolate=[&](UMaterialExpression* Source,int32 Y)
+        {
+            auto* ToPixel=Node<UMaterialExpressionVertexInterpolator>(M,-1250,Y);
+            ToPixel->Input.Connect(0,Source);
+            return ToPixel;
+        };
+        auto TreeCustom=[&](const TCHAR* Title,const FString& Code,int32 Y)
+        {
+            auto* E=Node<UMaterialExpressionCustom>(M,-670,Y);
+            E->Description=Title;
+            E->Code=Code;
+            E->OutputType=CMOT_Float3;
+            E->Inputs.Reset();
+            return E;
+        };
+        auto* Shift=TreeCustom(TEXT("Windbreak shear"),TEXT(
+            "return float3(0.,0.,dot(LocalCm,float2(GradeN,GradeE)));\n"),-1560);
+        Input(Shift,TEXT("LocalCm"),Tag);
+        Input(Shift,TEXT("GradeN"),Attribute(3));
+        Input(Shift,TEXT("GradeE"),Attribute(4));
+        Data->WorldPositionOffset.Connect(0,Shift);
+
+        auto* Tilt=TreeCustom(TEXT("Windbreak normals"),TEXT(
+            "float3 n = Facing-float3(GradeN,GradeE,0.)*Facing.z;\n"
+            "return n*rsqrt(max(1.e-8,dot(n,n)));\n"),-1250);
+        Input(Tilt,TEXT("Facing"),Node<UMaterialExpressionVertexNormalWS>(M,-1790,-510));
+        Input(Tilt,TEXT("GradeN"),Attribute(6));
+        Input(Tilt,TEXT("GradeE"),Attribute(7));
+        auto* Face=Interpolate(Tilt,-1270);
+        Data->Normal.Connect(0,Face);
+
+        // Two 512 x 320 paintings per row. All four use the original
+        // canvas UV orientation and the same alpha test on both faces.
+        auto* Lookup=TreeCustom(TEXT("Windbreak atlas"),TEXT(
+            "float k = clamp(floor(Season+.5),0.,3.);\n"
+            "return Ribbon*float2(.5,.3125)+float2(frac(k*.5),floor(k*.5)*.5);\n"),540);
+        Lookup->OutputType=CMOT_Float2;
+        Input(Lookup,TEXT("Ribbon"),UV);
+        auto* Season=Interpolate(Attribute(5),420);
+        Input(Lookup,TEXT("Season"),Season);
+        Bark->Coordinates.Connect(0,Lookup);
+        Data->OpacityMask.Connect(4,Bark);
+        auto* Surface=TreeCustom(TEXT("Windbreak weather"),TEXT(
+            "float leaf = smoothstep(.117,.127,Ribbon.x);\n"
+            "float foot = smoothstep(.798,.818,Ribbon.y);\n"
+            "float3 hue = Tint*1.25*float3(DyeR,DyeG,DyeB);\n"
+            "float3 colour = Paint*hue;\n"
+            "float rain = saturate(Wetness)*(1.-.36*leaf);\n"
+            "float facing = saturate(SurfaceNormal.z*.75+.27);\n"
+            "float nest = saturate(.13+1.1*Paint.g-.26*Paint.r);\n"
+            "float gather = saturate(.60*facing+.44*foot+.25*leaf*nest);\n"
+            "float snow = smoothstep(.18,.92,saturate(SnowCover)*gather);\n"
+            "float3 frost = float3(.70,.79,.90)*(.64+.36*saturate(hue));\n"
+            "float rough = lerp(.81-.18*leaf,.48-.21*leaf,rain);\n"
+            "return float4(lerp(colour*(1.-.24*rain),frost,.87*snow),lerp(rough,.88,snow));\n"),860);
+        Surface->OutputType=CMOT_Float4;
+        Input(Surface,TEXT("Paint"),Bark);
+        Input(Surface,TEXT("Tint"),Base);
+        Input(Surface,TEXT("Ribbon"),UV);
+        Input(Surface,TEXT("DyeR"),Interpolate(Attribute(0),0));
+        Input(Surface,TEXT("DyeG"),Interpolate(Attribute(1),140));
+        Input(Surface,TEXT("DyeB"),Interpolate(Attribute(2),280));
+        Input(Surface,TEXT("SurfaceNormal"),Face);
+        Input(Surface,TEXT("Wetness"),Rain);
+        Input(Surface,TEXT("SnowCover"),Snow);
+        auto* Leaf=Half(Surface,false,880);
+        Data->BaseColor.Connect(0,Leaf);
+        Data->Roughness.Connect(0,Half(Surface,true,1050));
+        auto* Thin=TreeCustom(TEXT("Windbreak transmission"),TEXT(
+            "float blade = smoothstep(.117,.127,Ribbon.x);\n"
+            "float winter = 1.-smoothstep(2.,3.,Season);\n"
+            "float leaf = saturate(8.*(Colour.g-.59*Colour.b-.24*Colour.r));\n"
+            "return Colour*(blade*winter*(.12+.53*leaf));\n"),1230);
+        Input(Thin,TEXT("Ribbon"),UV);
+        Input(Thin,TEXT("Colour"),Leaf);
+        Input(Thin,TEXT("Season"),Season);
+        Data->SubsurfaceColor.Connect(0,Thin);
+        M->PostEditChange();
+        return;
+    }
     if (Style==TEXT("frontage"))
     {
         // The shared game owns the lights, paint and hinges. Only

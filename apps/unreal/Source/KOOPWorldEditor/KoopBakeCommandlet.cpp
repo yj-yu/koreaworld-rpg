@@ -115,7 +115,8 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     FString Alpha;
     Part->TryGetStringField(TEXT("alpha"),Alpha);
     const int32 Slot=KoopSurfaces::YardSlot(*Part);
-    const FString Style=KoopSurfaces::ShopProfile(*Part) ? FString(TEXT("frontage")) :
+    const FString Style=KoopSurfaces::Windbreak(*Part) ? FString(TEXT("windbreak")) :
+        KoopSurfaces::ShopProfile(*Part) ? FString(TEXT("frontage")) :
         bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
         KoopSurfaces::YardProfile(*Part) ? FString(TEXT("yard")) : Kind;
     KoopSurfaces::FOfficeSheet Sheet;
@@ -130,7 +131,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
 // Each level is the original model, with no second reduction pass.
 template<class ReaderType>
 bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
-              bool bRecompute,bool bTangents,float ScreenSize,int32 LocalProfile=0)
+              bool bRecompute,bool bTangents,float ScreenSize,int32 LocalProfile=0,bool bWindbreak=false)
 {
     FMeshDescription Desc;
     FStaticMeshAttributes Attr(Desc);
@@ -171,7 +172,10 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
             // Preserve the precision of the local position through world
             // rebasing. Only untextured yard and shop fixtures opt in.
             UVs.Set(Corner,0,LocalProfile ? FVector2f(V.P[0]*.01f,V.P[1]*.01f) : FVector2f(V.UV[0],V.UV[1]));
-            UVs.Set(Corner,1,LocalProfile ? FVector2f(V.P[2]*.01f,float(LocalProfile)) : FVector2f(V.Tags[0],V.Tags[1]));
+            // Windbreaks keep the authored UV0. Their spare channel
+            // carries local centimetres for the ground slope.
+            UVs.Set(Corner,1,bWindbreak ? FVector2f(V.P[0],V.P[1]) :
+                LocalProfile ? FVector2f(V.P[2]*.01f,float(LocalProfile)) : FVector2f(V.Tags[0],V.Tags[1]));
         }
         Desc.CreateTriangle(Group, MakeArrayView(Corners), nullptr);
     }
@@ -463,6 +467,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
          Part->HasField(TEXT("maps")) || Part->HasField(TEXT("alpha")) || bPanes)) return false;
     const int32 Yard=KoopSurfaces::YardProfile(*Part);
     const int32 Shop=KoopSurfaces::ShopProfile(*Part);
+    const bool bWindbreak=KoopSurfaces::Windbreak(*Part);
+    if (Part->HasField(TEXT("windbreak")) && !bWindbreak) return false;
     const FString Revision = KoopSurfaces::MeshRevision(*Part,Seats);
     const FString PackageName = Name + Revision;
     const FString Path = ContentRoot + PackageName;
@@ -495,7 +501,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
     Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, SlotName, SlotName));
     const bool bLods=Check.HasLods();
     if (bLods) Mesh->bAutoComputeLODScreenSize=false;
-    if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f,Shop ? Shop : Yard))
+    if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f,
+                  Shop ? Shop : Yard,bWindbreak))
         return false;
     // A rigid shared mould throughout the stands. Let ISM choose one
     // authored size per chair by projected diameter, including telephoto views.

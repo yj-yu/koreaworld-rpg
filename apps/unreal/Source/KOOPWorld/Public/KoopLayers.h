@@ -8,6 +8,7 @@
 #include "KoopGestures.h"
 #include "KoopYard.h"
 #include "KoopShops.h"
+#include "KoopWindbreaks.h"
 
 // Local development only. A KXL1 envelope keeps an exact KWF4 as its first
 // payload. Each following block is optional, tagged and bounded. No paths,
@@ -25,12 +26,12 @@ enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=
     UmbrellaData=524288u,CupData=1048576u,BagData=2097152u,ScreenData=4194304u,
     // The shared client allocates low bits. Keep this development view
     // at the high end, below the signed bit in the JS bit mask.
-    SkylineData=1u<<25,ShopData=1u<<26,PavementData=1u<<27,HallData=1u<<28,ViewerData=1u<<29,YardData=1u<<30 };
+    WindbreakData=1u<<24,SkylineData=1u<<25,ShopData=1u<<26,PavementData=1u<<27,HallData=1u<<28,ViewerData=1u<<29,YardData=1u<<30 };
 constexpr U32 CycleCamera=8u;
 inline U32 Supported(bool HasRig,bool HasFaces=false,bool HasHandset=false,bool HasFlyer=false,bool HasSkewer=false,bool HasUmbrella=false,bool HasCups=false,bool HasBags=false)
 {
     return LightSchedules | WeatherData | PavementData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData |
-        SceneData | HallData | ViewerData | YardData | StreetData | ShopData | SkylineData | FlightData | PoseData |
+        SceneData | HallData | ViewerData | YardData | StreetData | ShopData | SkylineData | WindbreakData | FlightData | PoseData |
         (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData | GestureData | StanceData |
             (HasHandset ? HandsetData | ScreenData : 0u) | (HasFlyer ? FlyerData : 0u) | (HasSkewer ? SkewerData : 0u) |
             (HasUmbrella ? UmbrellaData : 0u) | (HasCups ? CupData : 0u) | (HasBags ? BagData : 0u) : 0u) : 0u);
@@ -182,6 +183,7 @@ struct Frame
     KoopYard::Sample Yard;
     KoopStreet::Batch Fixtures;
     KoopShops::Batch Shops;
+    KoopWindbreaks::Batch Windbreaks;
     // Default matches the original constant evening estimate on KWF4.
     float Districts[4]={.0855f,.345f,.24495f,.2461f};
     float Rates[4]={.36f,0.f,.36f,.36f};
@@ -232,9 +234,9 @@ struct Frame
         std::memcpy(Words,Data,sizeof(Words));
         const U32 Length=Words[1],N=Words[2];
         Frame Result;
-        if (Length>Size-16 || !N || N>14 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
+        if (Length>Size-16 || !N || N>15 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
         std::size_t Cursor=16+Length;
-        U32 Seen[14]{};
+        U32 Seen[15]{};
         const Byte* PaintBytes=nullptr;
         U32 PaintLength=0;
         for (U32 K=0;K<N;++K)
@@ -316,6 +318,10 @@ struct Frame
             else if (!std::memcmp(Tag,"SHP1",4))
             {
                 if (Result.Base.State.Inside || Result.Base.State.Mode==3 || !Result.Shops.Open(Data+Cursor,Bytes)) return false;
+            }
+            else if (!std::memcmp(Tag,"WBR1",4))
+            {
+                if (Result.Base.State.Inside || Result.Base.State.Mode==3 || !Result.Windbreaks.Open(Data+Cursor,Bytes)) return false;
             }
             else if (!std::memcmp(Tag,"YRD1",4))
             {
@@ -401,8 +407,9 @@ struct Frame
         }
         const bool InScene=Result.Tour.Id || Result.Secondary.Items;
         if ((Result.Viewer || Result.Yard.Flags) && InScene) return false;
-        if (N>11u+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)) return false;
-        if (InScene && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count || Result.Shops.Count)) return false;
+        if (N>11u+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+U32(Result.Windbreaks.Count!=0)) return false;
+        if (InScene && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count ||
+                        Result.Shops.Count || Result.Windbreaks.Count)) return false;
         if (Result.Labels.Items && !Result.Fixtures.Count) return false;
         if (PaintBytes && !Result.Transport.Bind(PaintBytes,PaintLength)) return false;
         // Blocks may arrive in either order. Never pair a face by array

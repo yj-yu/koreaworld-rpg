@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { makeStem } from '../../../public/app-ext/north-belt-wood.js';
 import { paintDocument } from './transport-paint.mjs';
 
-export const seasons=Object.freeze(['spring','summer','autumn','bare']);
+import { seasons } from './windbreak-source.mjs';
 export const stands=Object.freeze(['windbreak-road','windbreak-field']);
 
 async function paint(order) {

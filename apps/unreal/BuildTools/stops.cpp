@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <utility>
 #include <vector>
 
 // Use the actual emitted KXL1 and its embedded KWF4, including unaligned
@@ -73,6 +74,44 @@ int main(int Argc,char** Argv)
         std::memcpy(&BaseSize,Source.data()+5,sizeof(BaseSize));
         assert(BaseSize<=Source.size()-1-KoopFrameReader::Envelope);
         CheckRead(Source.data()+1+KoopFrameReader::Envelope,BaseSize);
+        if (Sample.Windbreaks.Count)
+        {
+            const auto& Trees=Sample.Windbreaks;
+            const auto Road=Trees.At(0),Field=Trees.At(1);
+            assert(Trees.Count==2 && Road.Kind==0 && Field.Kind==1 && Road.Season==2.f);
+            assert(Road.East==1000.f && Field.LocalNorth==.125f && Field.Tint[0]==1.f);
+            // A yaw followed by a ground grade must agree with the local
+            // Y shear on both source axes and on an arbitrary branch.
+            for (const auto& Tree : {Road,Field})
+            {
+                for (const auto& P : {std::pair<float,float>{1.f,0.f},{0.f,1.f},{-1.63f,2.4f}})
+                {
+                    const float N=Tree.Width*(Tree.C*P.first+Tree.S*P.second);
+                    const float E=Tree.Width*(Tree.C*P.second-Tree.S*P.first);
+                    assert(std::abs(Tree.LocalNorth*P.first+Tree.LocalEast*P.second-
+                                    N*Tree.GradeNorth()-E*Tree.GradeEast())<.000001f);
+                }
+            }
+            const auto Offset=Trees.Bytes-Source.data();
+            for (int I=0;I<15;++I)
+            {
+                auto Copy=Source;
+                std::memset(Copy.data()+Offset+4*I,255,4);
+                KoopLayers::Frame Damaged;
+                assert(!Damaged.Open(Copy.data()+1,Copy.size()-1) && !Damaged.Windbreaks.Bytes);
+            }
+            KoopWindbreaks::Batch Bad;
+            assert(!Bad.Open(Trees.Bytes,119));
+            assert(!Road.Valid(61) && !Field.Valid(67));
+            auto Wrong=Road;
+            Wrong.Season=1.75f;
+            assert(!Wrong.Valid(1));
+            Wrong=Field;
+            Wrong.LocalEast=1.f;
+            assert(!Wrong.Valid(1));
+            std::cout<<"WBR1: two seasonal rows, ground shear and 15 damaged fields checked.\n";
+            continue;
+        }
         if (Sample.Shops.Count)
         {
             const auto& Shops=Sample.Shops;

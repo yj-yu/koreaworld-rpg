@@ -11,9 +11,9 @@ import { installStopLetters } from './stop-letters.mjs';
 import { installScenes } from './scene-source.mjs';
 import { sceneFiles } from './scenes.mjs';
 import { installStreet } from './street-source.mjs';
-import { installShops,shopBudget,shopWriter } from './shop-layout.mjs';
+import { installShops,shopBudget,shopWriter,windbreakWriter } from './shop-layout.mjs';
 import { streetBlock } from './street.mjs';
-import { capabilities,frameWriter,withLayers } from './layers.mjs';
+import { capabilities,frameWriter,withLayers,crowdTables } from './layers.mjs';
 import { encodeFrame } from './protocol.mjs';
 import { worldFrame } from './frame.mjs';
 import { compile } from '../../../scripts/lib/cxx.mjs';
@@ -284,6 +284,47 @@ function shopView(batch,writer) {
   delete globalThis.__koopShops;
 }
 
+async function windbreaks(f) {
+  const road=[0,-500,1000,830,.6,.8,.875,1.125,.875,1.1,.98,.88,-.18,.09,2];
+  const field=[1,350,1080,720,1,0,.625,.875,.625,1,.82,.9,.125,-.03,2];
+  const encode=windbreakWriter(),trees=[1,[road,field]],bytes=encode(trees);
+  assert.equal(bytes.length,120);
+  assert.equal(encode([1]),bytes);
+  assert.equal(windbreakWriter()([1]),undefined);
+  assert.equal(encode([2,[]]),undefined);
+  assert.equal(encode([1]),undefined);
+  for (const [j,v] of [[0,2],[1,NaN],[2,Infinity],[5,.5],[6,.001],[7,-1],[12,1],[14,2.5]]) {
+    const row=[...road];row[j]=v;
+    assert.throws(()=>encode([3,[row]]));
+  }
+  assert.throws(()=>encode([4,[field,road]]));
+  assert.throws(()=>encode([5,Array(61).fill(road)]));
+  assert.throws(()=>encode([6,Array(67).fill(field)]));
+  assert.equal(encode([7,[...Array(60).fill(road),...Array(66).fill(field)]]).length,7560);
+  const {viewer,windbreaks}=capabilities,shared=await crowdTables(128);
+  const frame={...f,windbreaks:trees},ack=Buffer.alloc(12);
+  delete frame.street;
+  ack.write('KXA1');ack.writeUInt32LE(128,4);
+  const base=encodeFrame(frame,128,7);
+  for (const mask of [viewer,windbreaks,((1<<25)-1),viewer|windbreaks]) {
+    const writer=frameWriter(folder,128);
+    await writer.prepare(shared);
+    ack.writeUInt32LE(mask,8);
+    writeFileSync(join(folder,'Features.kxl'),ack);
+    const data=writer.write(frame,7);
+    const ready=mask===(viewer|windbreaks);
+    assert.equal(writer.windbreaks,ready);
+    assert.equal(data.includes('WBR1'),ready);
+    if (ready) {
+      assert.deepEqual(data,withLayers(base,{WBR1:bytes}));
+      save(data);
+      assert.equal(writer.write({...frame,windbreaks:[2,[]]},8).includes('WBR1'),false);
+      const room={...frame,player:{...frame.player,inside:true},room:{serial:4,lights:[],ambient:.4}};
+      assert.equal(writer.write(room,9).includes('WBR1'),false);
+    }
+  }
+}
+
 async function small() {
   const scene=new T.Scene(),st={pos:new T.Vector3(-1984,3.5,26001),yaw:0,mode:'walk'};
   globalThis.__game={THREE:T,scene,st,worldFrames:15,clockH:()=>12,keys:new Set(),
@@ -340,6 +381,7 @@ async function small() {
   stops.instanceMatrix.needsUpdate=true;
   assert.equal(streetBlock(worldFrame().fixtures),undefined);
   shopView(batch,writer);
+  await windbreaks(f);
   assert.throws(()=>streetBlock([...rows,rows[0]]));
   assert.throws(()=>streetBlock(Array(65).fill(rows[162])));
   assert.throws(()=>streetBlock([[1,0,0,0,0,0,1]]));

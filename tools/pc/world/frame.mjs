@@ -226,6 +226,8 @@ export function worldFrame(g = globalThis.__game) {
     ...(sceneSample?.labels && {boards:sceneSample}),
     ...(!inside && !secondary && globalThis.__koopStreet && {fixtures:globalThis.__koopStreet(ox,oz)}),
     ...(!inside && !secondary && st.mode!=='fly' && globalThis.__koopShops && {shops:globalThis.__koopShops(ox,oz,pos)}),
+    ...(!inside && !secondary && st.mode!=='fly' && globalThis.__koopWindbreaks &&
+      {windbreaks:globalThis.__koopWindbreaks(ox,oz,pos)}),
     ...(!inside && !secondary && globalThis.__koopActivities && {activity:globalThis.__koopActivities(pos.x,pos.y,pos.z,ox,oz)}),
     ...(!inside && !secondary && globalThis.__koopTransport && {rides:globalThis.__koopTransport(pos.x,pos.y,pos.z,ox,oz)}),
   };

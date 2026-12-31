@@ -4,18 +4,24 @@
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "KoopShops.h"
+#include "KoopWindbreaks.h"
+#include <type_traits>
 #include "KoopSurfaces.h"
 
 // Untrusted frames carry only numeric rows. Package choices, including
 // any artist replacements, come from the locally verified atlas.
-struct FKoopShopLayer
+template<class Layout>
+struct TKoopFixtureLayer
 {
+    using FRow=typename Layout::Element;
+    static constexpr bool bTree=std::is_same_v<Layout,KoopWindbreaks::Batch>;
+    static constexpr uint32 Kinds=bTree ? KoopWindbreaks::Kinds : KoopShops::Kinds;
     struct FType
     {
         TSharedPtr<FJsonObject> Group;
         TSharedPtr<FStreamableHandle> Pending;
         TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Parts;
-        TArray<KoopShops::Row> Last;
+        TArray<FRow> Last;
         bool bRequested=false,bFinished=false;
 
         void Request()
@@ -46,10 +52,10 @@ struct FKoopShopLayer
             if (!Paths.IsEmpty()) Pending=UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
         }
 
-        void Set(const KoopShops::Batch& Rows,uint32 First,int32 Count)
+        void Set(const Layout& Rows,uint32 First,int32 Count)
         {
-            const auto Bytes=Count*sizeof(KoopShops::Row);
-            if (Last.Num()==Count && (!Count || !FMemory::Memcmp(Last.GetData(),Rows.Bytes+First*sizeof(KoopShops::Row),Bytes)))
+            const auto Bytes=Count*sizeof(FRow);
+            if (Last.Num()==Count && (!Count || !FMemory::Memcmp(Last.GetData(),Rows.Bytes+First*sizeof(FRow),Bytes)))
                 return;
             for (auto& Part:Parts)
             {
@@ -60,7 +66,7 @@ struct FKoopShopLayer
                     Batch->ClearInstances();
                     continue;
                 }
-                const bool bPaint=Batch->ComponentHasTag(TEXT("ShopFinish"));
+                const bool bPaint=Batch->ComponentHasTag(bTree ? TEXT("Windbreak") : TEXT("ShopFinish"));
                 int32 Old=Batch->GetInstanceCount();
                 while (Old>Count) Batch->RemoveInstance(--Old);
                 bool bDirty=false;
@@ -68,7 +74,7 @@ struct FKoopShopLayer
                 {
                     const auto Row=Rows.At(First+I);
                     const auto* Prior=I<Old && Last.IsValidIndex(I) ? &Last[I] : nullptr;
-                    if (!Prior || !KoopShops::SameTransform(*Prior,Row))
+                    if (!Prior || !KoopFixtures::SameTransform(*Prior,Row))
                     {
                         const double Yaw=-FMath::RadiansToDegrees(FMath::Atan2(Row.S,Row.C));
                         const FTransform Pose(FRotator(0,Yaw,0),FVector(Row.North,Row.East,Row.Up),
@@ -77,40 +83,55 @@ struct FKoopShopLayer
                         else Batch->AddInstance(Pose);
                         bDirty=true;
                     }
-                    if (bPaint && (!Prior || Prior->Depth!=Row.Depth || Prior->Width!=Row.Width || Prior->Height!=Row.Height))
+                    if (!bPaint) continue;
+                    if constexpr (bTree)
                     {
-                        Batch->SetCustomDataValue(I,6,Row.Depth,false);
-                        Batch->SetCustomDataValue(I,7,Row.Width,false);
-                        Batch->SetCustomDataValue(I,8,Row.Height,false);
+                        if (Prior && !FMemory::Memcmp(Prior,&Row,sizeof(FRow))) continue;
+                        for (int32 J=0;J<3;++J) Batch->SetCustomDataValue(I,J,Row.Tint[J],false);
+                        Batch->SetCustomDataValue(I,3,Row.LocalNorth,false);
+                        Batch->SetCustomDataValue(I,4,Row.LocalEast,false);
+                        Batch->SetCustomDataValue(I,5,Row.Season,false);
+                        Batch->SetCustomDataValue(I,6,Row.GradeNorth(),false);
+                        Batch->SetCustomDataValue(I,7,Row.GradeEast(),false);
                         bDirty=true;
                     }
-                    if (bPaint && (!Prior || !KoopShops::SameLight(*Prior,Row)))
+                    else
                     {
-                        for (int32 J=0;J<3;++J)
+                        if (!Prior || Prior->Depth!=Row.Depth || Prior->Width!=Row.Width || Prior->Height!=Row.Height)
                         {
-                            Batch->SetCustomDataValue(I,J,Row.Tint[J],false);
-                            Batch->SetCustomDataValue(I,J+3,Row.Spill[J],false);
+                            Batch->SetCustomDataValue(I,6,Row.Depth,false);
+                            Batch->SetCustomDataValue(I,7,Row.Width,false);
+                            Batch->SetCustomDataValue(I,8,Row.Height,false);
+                            bDirty=true;
                         }
-                        bDirty=true;
+                        if (!Prior || !KoopShops::SameLight(*Prior,Row))
+                        {
+                            for (int32 J=0;J<3;++J)
+                            {
+                                Batch->SetCustomDataValue(I,J,Row.Tint[J],false);
+                                Batch->SetCustomDataValue(I,J+3,Row.Spill[J],false);
+                            }
+                            bDirty=true;
+                        }
                     }
                 }
                 if (bDirty) Batch->MarkRenderStateDirty();
             }
             Last.SetNumUninitialized(Count);
-            if (Count) FMemory::Memcpy(Last.GetData(),Rows.Bytes+First*sizeof(KoopShops::Row),Bytes);
+            if (Count) FMemory::Memcpy(Last.GetData(),Rows.Bytes+First*sizeof(FRow),Bytes);
         }
     };
 
-    FType Types[KoopShops::Kinds];
+    FType Types[Kinds];
     uint32 Registered=0;
     bool bInvalid=false;
 
     void Register(const TSharedPtr<FJsonObject>& Group)
     {
         double Number=0.;
-        if (!Group->TryGetNumberField(TEXT("shopSlot"),Number)) return;
-        if (!(Number>=0. && Number<KoopShops::Kinds && uint32(Number)==Number) ||
-            !Group->GetStringField(TEXT("id")).StartsWith(TEXT("fixtures/shop-")) || Types[uint32(Number)].Group)
+        if (!Group->TryGetNumberField(bTree ? TEXT("windbreakSlot") : TEXT("shopSlot"),Number)) return;
+        if (!(Number>=0. && Number<Kinds && uint32(Number)==Number) ||
+            !Group->GetStringField(TEXT("id")).StartsWith(bTree ? TEXT("fixtures/windbreak-") : TEXT("fixtures/shop-")) || Types[uint32(Number)].Group)
         {
             bInvalid=true;
             return;
@@ -119,14 +140,14 @@ struct FKoopShopLayer
         ++Registered;
     }
 
-    bool Ready() const { return !bInvalid && Registered==KoopShops::Kinds; }
+    bool Ready() const { return !bInvalid && Registered==Kinds; }
 
     template<class Build>
-    void Apply(const KoopShops::Batch& Rows,Build CreateParts)
+    void Apply(const Layout& Rows,Build CreateParts)
     {
         if (!Ready()) return;
         uint32 First=0;
-        for (uint32 K=0;K<KoopShops::Kinds;++K)
+        for (uint32 K=0;K<Kinds;++K)
         {
             auto& Type=Types[K];
             uint32 End=First;
@@ -159,3 +180,6 @@ struct FKoopShopLayer
         }
     }
 };
+
+using FKoopShopLayer=TKoopFixtureLayer<KoopShops::Batch>;
+using FKoopWindbreakLayer=TKoopFixtureLayer<KoopWindbreaks::Batch>;

@@ -574,7 +574,8 @@ struct FKoopLiveView
     TMap<FIntPoint,FLoadedRegion> Loaded;
     TMap<FString,FJsonLink> Catalog;
     FKoopShopLayer Shops;
-    TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> ShopWeather;
+    FKoopWindbreakLayer Windbreaks;
+    TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> FixtureWeather;
     TMap<FString,FString> TransportArt;
     struct FServicePaint
     {
@@ -779,6 +780,7 @@ struct FKoopLiveView
         else if (!FPackageName::DoesPackageExist(KoopSkyline::FView::Package()))
             Features&=~uint32(KoopLayers::SkylineData);
         if (bBaseOnly || !Shops.Ready()) Features&=~uint32(KoopLayers::ShopData);
+        if (!bCinematic || bBaseOnly || !Windbreaks.Ready()) Features&=~uint32(KoopLayers::WindbreakData);
         if (!Secondary.Available()) Features&=~uint32(KoopLayers::SceneData);
         if (!bCinematic || !(Features&KoopLayers::SceneData) || !Catalog.Contains(FKoopHallLayer::Id()))
             Features&=~uint32(KoopLayers::HallData);
@@ -846,7 +848,8 @@ struct FKoopLiveView
         }
         StreetStamp.Reset();
         Shops.Clear();
-        ShopWeather.Reset();
+        Windbreaks.Clear();
+        FixtureWeather.Reset();
         DynamicHeads.Reset();
         for (auto& Spot : CarPool) if (Spot.IsValid()) Spot->DestroyComponent();
         CarPool.Empty();
@@ -990,7 +993,7 @@ struct FKoopLiveView
                 for (const auto& Light:Pair.Value.SiteLights) Light.SurfaceWeather(Wet,RainRate,Snow);
         if (bNightChanged && SitePhase==3u) ApplySiteLights();
         if (bSurfaceChanged && bCinematic)
-            for (const auto& Surface:ShopWeather) if (Surface.IsValid()) ApplyWeather(Surface.Get());
+            for (const auto& Surface:FixtureWeather) if (Surface.IsValid()) ApplyWeather(Surface.Get());
         for (auto& Pair : Materials) if (Pair.Value.IsValid()) ApplyWeather(Pair.Value.Get());
         for (int32 I = Lamps.Num()-1; I >= 0; --I)
             if (!Lamps[I].IsValid()) Lamps.RemoveAtSwap(I);
@@ -1416,6 +1419,16 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                     Batch->SetCastShadow(false);
                     Batch->SetCullDistances(0,9200);
                 }
+                if (KoopSurfaces::Windbreak(*Part))
+                {
+                    Batch->ComponentTags.Add(TEXT("Windbreak"));
+                    Batch->SetNumCustomDataFloats(8);
+                    Batch->SetCastShadow(false);
+                    // The original game scales down to zero at 176 m.
+                    // Keep a margin for the observer camera and roots.
+                    Batch->SetCullDistances(0,21000);
+                    Batch->SetBoundsScale(1.55f);
+                }
                 FString SurfaceName;
                 if (bPark) Part->TryGetStringField(TEXT("sourceNode"),SurfaceName);
                 const bool bField=bPitch && SurfaceName==TEXT("Grass and infield");
@@ -1434,10 +1447,11 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                 }
                 auto* Tile=View.Roofs && SiteLights ? View.Roofs->Resolve(*Variant,*Part) : nullptr;
                 auto* Mat = UMaterialInstanceDynamic::Create(Tile ? Tile : Mesh->GetMaterial(0),Owner);
-                if (View.bCinematic && Batch->ComponentHasTag(TEXT("ShopFinish")))
+                if (View.bCinematic && (Batch->ComponentHasTag(TEXT("ShopFinish")) ||
+                    Batch->ComponentHasTag(TEXT("Windbreak"))))
                 {
                     View.ApplyWeather(Mat);
-                    View.ShopWeather.Emplace(Mat);
+                    View.FixtureWeather.Emplace(Mat);
                 }
                 if (const int32 Slot=KoopSurfaces::YardSlot(*Part))
                 {
@@ -2085,6 +2099,7 @@ bool AKoopController::LinkLocalGame()
         if (G->GetStringField(TEXT("category")) != TEXT("map"))
             Live->Catalog.Add(G->GetStringField(TEXT("id")),G);
         Live->Shops.Register(G);
+        Live->Windbreaks.Register(G);
         FString TransportKey;
         if (G->TryGetStringField(TEXT("transport"),TransportKey) && TransportKey.Len()==40 &&
             G->GetStringField(TEXT("id")).StartsWith(TEXT("transport/")) &&
@@ -2257,6 +2272,8 @@ void AKoopController::TickLocalGame()
             L.Fixtures(this,L.bInside || L.bCutaway || L.bBaseOnly ? KoopStreet::Batch{} : Layers.Fixtures);
             const bool Outside=!L.bInside && !L.bCutaway;
             L.Shops.Apply(Outside && !L.bBaseOnly ? Layers.Shops : KoopShops::Batch{},
+                [&](const FJsonLink& Group){return LiveBatches(this,L,Group,FVector::ZeroVector);});
+            L.Windbreaks.Apply(Outside && L.bCinematic && !L.bBaseOnly ? Layers.Windbreaks : KoopWindbreaks::Batch{},
                 [&](const FJsonLink& Group){return LiveBatches(this,L,Group,FVector::ZeroVector);});
             L.Windows(Layers,Outside ? Ray : FLinearColor::Black);
             L.Skyline.Update(Outside && !L.bBaseOnly ? Layers.Skyline : 0.f);
