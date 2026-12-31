@@ -60,6 +60,10 @@ for (const id of ['hyochang-park']) {
   const count=detail.yardFinish;
   assert.equal(extra.reduce((n,p)=>n+p.indices,0),count.triangles*3);
   assert.ok(count.caps>0 && count.courses>count.caps && count.rafters>0);
+  assert.equal(count.crowns,3,'One continuous ridge per roof');
+  assert.equal(count.hips,4*count.crowns);
+  assert.equal(count.rakes,count.hips);
+  assert.ok(count.covers>count.crowns*50);
   assert.ok(count.handles>0 && count.handles*28===count.studs && count.ends%14===0);
   assert.equal(await addYardFinish(id,glb,[base],fail,{get:()=>detail}),detail.parts);
   console.log('[PASS] Original place, overlay, winding and tier precedence',id,count);

@@ -73,5 +73,12 @@ export function finish(doc,scene,offset,name,roughness,metal=0) {
     pos.length=tint.length=indices.length=0;
     return faces;
   }
-  return {vertex,join,turn,emit};
+  function seal(ids,hub,flip) {
+    for (let i=0;i<ids.length;i++) {
+      const a=ids[i],b=ids[(i+1)%ids.length];
+      if (flip) indices.push(b,a,hub);
+      else indices.push(a,b,hub);
+    }
+  }
+  return {vertex,join,turn,seal,emit};
 }

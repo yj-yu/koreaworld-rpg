@@ -120,7 +120,8 @@ export async function yardFinish(id,bytes) {
 export function yardRecipe(id,base) {
   if (!art.has(id)) return;
   const hash=createHash('sha256').update(base.sourceHash);
-  for (const file of ['yard-finish.mjs','yard-clay.mjs','yard-surface.mjs','../../../public/places/'+id+'-art.js'])
+  for (const file of ['yard-finish.mjs','yard-clay.mjs','yard-ridges.mjs','yard-surface.mjs',
+    '../../../public/places/'+id+'-art.js'])
     hash.update(readFileSync(new URL(file,import.meta.url),'utf8').replaceAll('\r\n','\n'));
   return {sha256:hash.digest('hex'),credit:base.credit+', KO-OP tools/pc/world/yard-finish.mjs',license:base.license};
 }

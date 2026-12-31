@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { ridges } from './yard-ridges.mjs';
 
 // Read the fall line from each complete tile patch. Two bands that
 // share a seam use the same number of rolls across their changing width.
@@ -133,5 +134,5 @@ export function clay(faces,layer,paint) {
       }
     }
   }
-  return {courses:count,caps,rafters};
+  return {courses:count,caps,rafters,...ridges(faces,layer)};
 }
