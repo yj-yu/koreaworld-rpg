@@ -32,8 +32,12 @@ assert.ok(worst <= .5, `highest step on the wall ${worst.toFixed(2)} m, the feet
 
 // played: lift the stone, walk along, run, pick it up again
 fort.plat = []; game({ x: fort.x, z: fort.z, ground: () => 60, landmarks: [fort], hour: 11 }); const v = await open('gochang', create), G = globalThis.__game, s = v.it.state;
+assert.match(v.destination().label, /돌 머리에/);
 for (const q of s.spots.stairs) assert.ok(Math.hypot(q.x - fort.x, q.z - fort.z) < 30); v.go(s.spots.pile.x, s.spots.pile.z); await v.press('돌 머리에'); assert.ok(v.it.state.stone.on && G.carried.includes('stone_on_head'));
+assert.equal(v.it.destination(), null, 'do not guide the new walker back to drop the stone');
 for (let m = 2; m < 140; m += 2) { const a = s.path.at(m); G.st.pos.set(a.x, a.y, a.z); v.run(.4); } assert.ok(v.it.state.lap.best > 110, JSON.stringify(v.it.state.lap)); assert.ok(v.it.people.list.length > 0, 'others are on the wall'); for (const q of v.it.people.list) assert.ok(s.path.find(q.x, q.z).d < 2, 'they stay on the wall');
-G.velVec.set(5, 0, 0); v.run(6); assert.equal(v.it.state.stone.lying, true, 'running lets it fall'); G.velVec.set(0, 0, 0); G.st.pos.set(v.it.state.stone.x, v.it.state.stone.y, v.it.state.stone.z); await v.press('다시'); assert.ok(v.it.state.stone.on);
+G.velVec.set(5, 0, 0); v.run(6); assert.equal(v.it.state.stone.lying, true, 'running lets it fall'); G.velVec.set(0, 0, 0);
+assert.match(v.destination().label, /다시/); assert.equal(v.destination().x, v.it.state.stone.x);
+G.st.pos.set(v.it.state.stone.x, v.it.state.stone.y, v.it.state.stone.z); await v.press('다시'); assert.ok(v.it.state.stone.on);
 sound(v, 'gochang'); assert.equal(fort.plat.length, 0, 'the floors go away with the place');
 console.log(`visit-west-gochang ok: ${data.pieces.length} pieces, ${path.length.toFixed(0)} m, highest step ${worst.toFixed(2)} m, ${v.triangles} triangles`);

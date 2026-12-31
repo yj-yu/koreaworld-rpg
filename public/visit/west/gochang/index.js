@@ -59,7 +59,7 @@ export function create(K) {
     const p = P(), at = path.find(p.x, p.z); place = at.d < 40 ? at : null; if (!stone?.on || at.d > BESIDE) return;
     const got = lap.step(at.s), k = kept(), quarter = Math.floor(lap.gone / path.length * 4);
     if (got === 'start') { told = 0; K.say('답성놀이를 시작했어요. 성벽을 따라 문 반대쪽까지 돌아요'); }
-    else if (got === 'lap') { k.laps = Math.min(3, (k.laps || 0) + 1); K.reward(R.REWARD[k.laps - 1]); sounds.bell(p.x, p.z); K.say(R.BLESSINGS[k.laps - 1]); told = 0; }
+    else if (got === 'lap') { K.fun?.(); k.laps = Math.min(3, (k.laps || 0) + 1); K.reward(R.REWARD[k.laps - 1]); sounds.bell(p.x, p.z); K.say(R.BLESSINGS[k.laps - 1]); told = 0; }
     else if (got === 'on' && quarter > told) { told = quarter; K.say(['', '성벽 사분의 일을 돌았어요', '성벽 절반을 돌았어요. 고을이 내려다보여요', '조금만 더 가면 한 바퀴예요'][quarter]); }
     if (got) { k.lap = lap.state(); K.save(); }
   }
@@ -78,7 +78,11 @@ export function create(K) {
   function stones() { for (let i = 0; i < MOST; i++) { const q = people.list[i]; if (!q || i >= crowd.stones || q.shown === false || q.y < -1e3) { stage.hide('w' + i); continue; } q.gest = 'none'; stage.put('w' + i, q.x, q.y + (q.sex === '여자' ? 1.625 : 1.755), q.z, q.yaw); } }
 
   start().catch(e => console.warn('[gochang]', e));
-  return {
+  const visit = {
+    destination() {
+      if (dead || !spots || stone && !stone.lying && !(stone.on && kept().laps)) return null;
+      return acts.destination(visit.near, stone?.lying ? stone.at : spots.pile);
+    },
     get state() { return { stone, place, lap: lap?.state(), crowd, spots, path, gate, shake: balance.shake }; }, get mesh() { return stage?.mesh; }, people,
     near(x, z, out) {
       if (!spots || !K.onFoot()) return; const shut = !R.isOpen(K.hour());
@@ -92,4 +96,5 @@ export function create(K) {
     },
     dispose() { dead = true; if (stone?.on) G().hands?.carry(null); if (added) gate.plat = gate.plat.filter(p => !added.includes(p)); people.dispose(); acts.dispose(); stage?.dispose(); K.clear(); },
   };
+  return visit;
 }

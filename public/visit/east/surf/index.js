@@ -2,6 +2,8 @@
 // All of it in the world, on the sea in front of the real beach. The waves are pieces of one mesh that this module moves; the sea itself
 // stays as the ground draws it.
 //   Wakes within reach of the beach. Nothing here runs or is fetched anywhere else in the country. Real and estimated: plan.js.
+import { visitor } from '../../../lib/visitor.js';
+import { hasDay, rememberDay } from '../../day-sale.js';
 import * as R from './plan.js';
 import { rack, board, sitter, crest, foam, wake, bindWaves } from './build.js';
 import { boardAhead, bodyHeight, fitBoard } from './pose.js';
@@ -16,12 +18,14 @@ const { sin, cos, PI, hypot, atan2, min, max, round, abs } = Math, LEFT = ['KeyA
 export async function create(K) {
   const { G } = K, at = K.xz(...R.SITE.at), name = R.SITE.name, down = k => k.some(c => G().keys?.has(c)), F = { x: 0, z: 0, ox: 1, oz: 0, yaw: 0, y: 0 };
   const deck = {}, clock = { value: 0 };
+  const rackRadius = 3.2, info = '서핑 안내 보기', borrow = '보드와 슈트 빌리기 ({won}원)', launch = '보드 들고 바다로 들어가기';
+  const price = { won: R.RENT.toLocaleString('en-US') };
   // Use the same estimated cold-water kit as the surfers waiting along the coast. It is lent only for this ride.
   const suit = { id: 'surf', from: { x: at[0], z: at[1] }, dress(p) {
     delete p.trim; p.acc = {};
     return { gear: { outfit: { wear: ['leggings #16222b', 'track-top #164251'], shoes: 'ankle-boots #141c21' } } };
   } };
-  let sea = null, me = null, spot = null, told = 0, pose = '';
+  let line = 0, sea = null, me = null, spot = null, landing = null, told = 0, pose = '';
   /** the place of (u, v) in the world, and (u, v) of a place */
   const world = (u, v) => [F.x + F.ox * u - F.oz * v, F.z + F.oz * u + F.ox * v], uv = (x, z) => [(x - F.x) * F.ox + (z - F.z) * F.oz, -(x - F.x) * F.oz + (z - F.z) * F.ox];
   const wet = (x, z) => G().coverAt(x, z) === 3;
@@ -59,54 +63,127 @@ export async function create(K) {
       show(); sea.step(min(dt, .1));
     },
     offers(S, offer) {
-      if (me || !spot || !sea) return; const k = K.kept, P = S.P, [u, v] = uv(P.x, P.z);
-      offer(spot.x, spot.z, 3.2, '🏄', '서핑 안내 보기', about);
-      if (k.rent !== S.day.n) offer(spot.x, spot.z, 3.2, '🎫', '보드와 슈트 빌리기 ({won}원)', rent, { won: R.RENT.toLocaleString('en-US') });
-      else if (u > -14 && u < 6 && abs(v) < R.WIDE) offer(P.x, P.z, 3, '🌊', '보드 들고 바다로 들어가기', enter);
+      if (!ready()) return;
+      // Only one button reaches E or a tap. Never put advice ahead of the actual action.
+      if (rented() && atShore()) {
+        if (open()) offer(S.P.x, S.P.z, 3, '🌊', launch, enter);
+        else offer(S.P.x, S.P.z, 3, '🏄', info, about);
+      } else if (!open()) offer(spot.x, spot.z, rackRadius, '🏄', info, about);
+      else if (!rented()) offer(spot.x, spot.z, rackRadius, '🎫', borrow, rent, price);
     },
-    leave() { me = null; sea = null; spot = null; },
+    leave() { me = null; sea = null; spot = null; landing = null; },
   });
   const swell = () => {
     const live = G().weather?.liveData;
     return R.swell(S.day.m, S.day.n, live?.live ? live.waveM : null);
   };
-  let day, line;
+  let day;
   // Keep a wave being ridden intact. The waiting surfers share one break
   // distance for the entire swell, even when the camera moves.
   function refresh() {
     const H = swell();
     if (sea && day === S.day.n && sea.H === H) return;
     day = S.day.n;
-    line = R.breakAt(H * 1.3) + 8;
+    line = min(R.FAR - 16, R.breakAt(H * 1.3) + 8);
     sea = R.createSea(H, day % 97 + 1);
     for (let i = 0; i < 1200; i++) sea.step(.05);
   }
   const how = () => R.state(K.hour(), swell(), G().weather?.mode === 'storm');
+  const ready = () => S.on && !me && spot && sea && K.onFoot();
+  const open = quoted => {
+    const state = how();
+    return (state === 'on' || state === 'flat') && (!quoted || state === quoted);
+  };
+  const rented = () => hasDay(K.kept, 'rent', S.day.n);
+  const atRack = () => hypot(S.P.x - spot.x, S.P.z - spot.z) < rackRadius;
+  function atShore() {
+    const { x, z } = S.P;
+    const [u, v] = uv(x, z);
+    // The last dry strip can be a single step wide. Let the surfer
+    // release the stick on the same patch of sand and go again there.
+    if (landing) {
+      if (landing.day !== S.day.n || !landing.current() || hypot(x - landing.x, z - landing.z) > 4) landing = null;
+      else if (u <= -14 + 1e-6 && S.free(x, z)) return true;
+    }
+    return u > -14 + 1e-6 && u < 6 && abs(v) < R.WIDE;
+  }
+  // The rack moves with the mapped shoreline and clear ground. A day's rental leads straight to dry sand by the water.
+  S.direct(offer => {
+    if (!ready()) return;
+    if (!open()) offer('🏄', info, about);
+    else if (how() === 'flat') {
+      if (rented()) offer('🏄', '잔잔한 바다에서 패들 연습', enter);
+      else offer('🏄', '장비 빌리고 패들 연습 ({won}원)', () => rent('flat'), price);
+    } else if (rented()) offer('🏄', '서핑 시작', enter);
+    else offer('🏄', '장비 빌리고 서핑 시작 ({won}원)', () => rent('on'), price);
+  });
+  S.guide(() => {
+    if (!ready()) return null;
+    const can = open();
+    if (rented() && atShore()) return { x: S.P.x, z: S.P.z, r: 3, label: K.L(can ? launch : info) };
+    if (!rented() || !can) return { x: spot.x, z: spot.z, r: rackRadius, label: can ? K.L(borrow, price) : K.L(info) };
+    const [x, z] = world(-4, 0);
+    return { x, z, r: 3, label: K.L(launch) };
+  });
   function about() {
+    if (!ready() || !(S.quick() || atRack() || rented() && atShore())) return;
     const h = { name, h: swell().toFixed(1) }, s = how();
     K.say(s === 'on' ? '🏄 {name}: 오늘 파도 약 {h}m. 보드와 슈트를 빌려 바다로 나가세요. 파도가 부서지는 곳 바깥에서 돌아서서, 파도가 올 때 저으면 탑니다. 9시~18시'
       : s === 'flat' ? '🏄 {name}: 오늘은 파도가 약 {h}m로 잔잔합니다. 패들 연습은 할 수 있습니다. 9시~18시'
       : s === 'big' ? '🏄 {name}: 오늘 파도는 약 {h}m로 높아 보드를 빌려주지 않습니다' : '🏄 {name}: 지금은 보드를 빌려주지 않습니다. 9시~18시, 풍랑이 없을 때 엽니다', h);
   }
-  function rent() {
-    const s = how(); if (s !== 'on' && s !== 'flat') return about();
-    return S.buy(spot, 3.2, R.RENT, () => !me && ['on', 'flat'].includes(how()) && K.kept.rent !== S.day.n, () => {
-      K.kept.rent = S.day.n; K.save(); sound('chae', .3); K.say('🏄 보드와 슈트를 빌렸습니다. 물가로 가서 바다로 들어가세요');
+  function rent(quoted) {
+    const direct = S.quick();
+    if (!ready() || !direct && !atRack() || rented()) return;
+    // A new swell report can turn the advertised ride into paddle practice during checkout.
+    if (!open(quoted)) return about();
+    return S.buy(spot, rackRadius, R.RENT, () => !me && open(quoted) && !rented(), () => {
+      rememberDay(K.kept, 'rent', S.day.n); K.save(); sound('chae', .3);
+      if (direct && S.quick()) return enter();
+      K.say('🏄 보드와 슈트를 빌렸습니다. 물가로 가서 바다로 들어가세요');
     });
   }
 
   const moved = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60; }, say = (text, slots, gap = 0) => { if (S.t - told < gap) return; told = S.t; K.say(text, slots); };
   function enter() {
-    if (K.kept.rent !== S.day.n) return K.say('🎫 먼저 보드를 빌리세요'); const s = how(); if (s !== 'on' && s !== 'flat') return about();
-    const P = S.P, [u, v] = uv(P.x, P.z);
-    if (me || !sea || !K.onFoot() || u <= -14 || u >= 6 || abs(v) >= R.WIDE) return;
+    if (!ready()) return;
+    if (!rented()) return K.say('🎫 먼저 보드를 빌리세요');
+    if (!atShore() && !S.quick()) return;
+    if (!open()) return about();
     refresh();
-    const m = R.createSurfer(sea, 7, v);
+    const P = S.P, [, v] = uv(P.x, P.z), m = R.createSurfer(sea, 7, S.quick() ? 0 : max(-R.WIDE, min(R.WIDE, v)));
+    let turn = false, paddle = false, limit = false, pivot = 0, aligning = false;
+    // Follow the board, not a timer. The same surfers mark the lineup in the scene.
+    function coach() {
+      if (m.mode !== 'paddle' || m.u < 15) return;
+      if (!paddle && cos(m.a) < -.8) {
+        paddle = true;
+        if (sea.H < R.FLAT) return say(S.touch ? '🌊 스틱을 앞으로 밀어 해변까지 저으세요' : '🌊 W를 눌러 해변까지 저으세요');
+        say(S.touch ? '🌊 해변을 향했어요. 스틱을 앞으로 밀고 있으면 파도를 잡고 일어서요'
+          : '🌊 해변을 향했어요. W를 누르고 있으면 파도를 잡고 일어서요');
+      } else if (!limit && m.u >= R.FAR - 12 && cos(m.a) > 0) {
+        limit = true;
+        say(S.touch ? '🌊 여기까지예요. 스틱을 옆으로 밀어 해변 쪽으로 돌아서세요'
+          : '🌊 여기까지예요. A나 D를 눌러 해변 쪽으로 돌아서세요');
+      } else if (!turn && !paddle && m.u >= line - 4 && cos(m.a) > -.6) {
+        turn = true;
+        say(S.touch ? '🌊 이제 스틱을 옆으로 밀어 해변 쪽으로 돌아서세요'
+          : '🌊 이제 A나 D를 눌러 해변 쪽으로 돌아서세요');
+      }
+    }
     const gear = { is: 'surfboard', lean: 0, down: 0 }, r = startRide(S, {
       sit: .3, doing: 'hands_lap', gear, free: Infinity,
       place(dt, o) {
         if (me !== m || !sea) return false;
-        m.step(min(dt, .1), (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), down(GO) ? 1 : 0, down(GO) || !!G().keys?.has('Space')); if (m.note) note(m);
+        const st = G().st, steer = (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), go = down(GO);
+        // One continuous sideways hold turns the stationary board back
+        // from open water. Stop within one step of shoreward even on slow
+        // touch frames. Release, countersteer or paddle to aim freely.
+        const side = !go && m.mode === 'paddle' && m.u >= 15 ? steer : 0;
+        if (pivot !== side) { pivot = side; aligning = false; }
+        if (side && cos(m.a) > 0) aligning = true;
+        const turnInput = aligning && cos(m.a) < -.995 ? 0 : steer;
+        m.step(min(dt, .1), turnInput, go ? 1 : 0, go || !!G().keys?.has('Space')); if (m.note) note(m); else coach();
         if (m.mode === 'out') return false;
         const [x, z] = world(m.u, m.v), want = m.mode === 'swim' ? 'tread' : m.mode === 'ride' ? (m.stand > 0 ? 'snowboard' : 'fly') : m.sp > .25 ? 'crawl' : 'hands_lap';
         if (want !== pose) {
@@ -122,22 +199,35 @@ export async function create(K) {
         const roll = atan2((sea.lift(u - .25 * s, v - .25 * c) - sea.lift(u + .25 * s, v + .25 * c)) * cos(pitch), .5);
         const a = r.act.arg; a.lean = gear.lean; a.down = gear.down; a.pitch = pitch; a.roll = roll;
         o.x = x; o.z = z; o.yaw = F.yaw + m.a;
+        // Movement is board-relative. Reveal the lineup and follow the turn, leaving free look and the ride alone.
+        if (m.mode === 'paddle' && (go || steer) && (!st.lastMouse || performance.now() - st.lastMouse > 1500)) {
+          const d = o.yaw + PI - st.camYaw, k = min(.2, dt * 2.2);
+          st.camYaw += atan2(sin(d), cos(d)) * k;
+          if (st.camPitch > .35 || st.camPitch < -.2) st.camPitch += (.28 - st.camPitch) * k;
+        }
         o.y = F.y + (pose === 'tread' ? sea.lift(m.u, m.v) : h) + bodyHeight(pose);
         deck.x = F.ox * u - F.oz * v; deck.z = F.oz * u + F.ox * v; deck.y = h + .03; deck.yaw = o.yaw; deck.pitch = pitch; deck.roll = roll;
         return true;
       },
-      leave(o) {
+      leave(o, interrupted) {
         if (me !== m) return; const st = G().st; if (st.costume === suit) st.costume = null;
         me = null; pose = ''; S.R?.hide(BOARD); S.R?.hide(WAKE, 2);
         // The beach may unload on a teleport before the next seat tick. Keep the destination in that case.
-        if (moved(o)) return;
-        const [x, z] = world(2, m.v); o.x = x; o.z = z; S.P.set(x, G().heightAt(x, z), z);
+        if (interrupted || moved(o)) return;
+        // The mapped coast is stepped. Land on clear sand inside the next launch area.
+        const side = max(1 - R.WIDE, min(R.WIDE - 1, m.v));
+        for (const u of [-3, -6, -10, -13, 0, 3]) {
+          const [x, z] = world(u, side);
+          if (!S.free(x, z)) continue;
+          if (m.mode === 'out') landing = { x, z, day: S.day.n, current: visitor(K) };
+          o.x = x; o.z = z; S.P.set(x, S.ground(x, z), z); break;
+        }
         if (m.mode === 'out') K.say(m.best ? '🏄 물가로 나왔습니다. 오늘 가장 긴 파도타기 {far}m. 보드는 오늘 하루 다시 쓸 수 있습니다' : '🏄 물가로 나왔습니다. 보드는 오늘 하루 다시 쓸 수 있습니다', { far: round(m.best?.far || 0) });
       },
     });
-    if (!r) return; me = m; pose = ''; r.act.off = true; G().st.costume ||= suit; sound('slosh', .4);
-    K.say(S.touch ? '🌊 보드에 엎드렸습니다. 스틱을 앞으로 밀면 젓고, 좌우로 방향을 틉니다. 파도가 부서지는 곳 바깥까지 나간 뒤 물가 쪽으로 돌아서세요. 물가로 저어 가면 나옵니다'
-      : '🌊 보드에 엎드렸습니다. W로 젓고 A와 D로 방향을 틉니다. 파도가 부서지는 곳 바깥까지 나간 뒤 물가 쪽으로 돌아서세요. 물가로 저어 가면 나옵니다');
+    if (!r) return; landing = null; me = m; pose = ''; r.act.off = true; G().st.costume ||= suit; sound('slosh', .4);
+    K.say(S.touch ? '🌊 스틱을 위로 미세요. 서퍼들까지 저어 가세요. 해변에 닿으면 내려요.'
+      : '🌊 W를 길게 누르세요. 서퍼들까지 저어 가세요. 해변에 닿으면 내려요.');
   }
   function note(m) {
     const n = m.note, r = m.last;

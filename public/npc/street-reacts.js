@@ -62,6 +62,7 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
   // standing in a queue, waiting for a bus, playing music: they come back to that very spot
   const fixed = a => a.wt > 99 || a._rd || a._np || a.xg || a.pts !== a.ch?.p;
   // staff at a stall and people who sit at a table stay where they are
+  const handsFull = a => a.strl || (a.carry || a.snack) && (a.sbg || a.trl || a._dog || a.activity === 'dog_walk');
   const tied = a => !!(a.stall || a._cp || a.rehearsal || a.ch?.sky || a.ch?.wy || a.sit && !a.st?.trail);
 
   function start(a, e, act, r, d) {
@@ -129,11 +130,16 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
     if (act === 'help' && (e.kind !== 'hit' || a.strl || !mine && role.help > 1)) act = role.call ? 'watch' : 'call';
     if (act === 'film' && role.film > 2 || act === 'call' && role.call > 1) act = 'watch';
     if (act === 'film' && e.kind === 'hit' && role.film > 0) act = 'watch';
-    if (act in role) role[act]++;
+    // A bystander with both hands full cannot raise the telephone.
+    if ((act === 'call' || act === 'film') && (tied(a) || handsFull(a))) act = 'watch';
     if (e.kind === 'hit' && e.player && act !== 'glance') env.witness?.(a);
     // in the middle of a crossing or hailed by the player: no scene, only a faster step
     if (a._crossWalk && !env.ok(a.x, a.z, a)) { if (act === 'flee' || act === 'duck') a.rushT = now + 4; act = 'glance'; r = { ...r, act, dur: 1.5 }; }
-    const n = start(a, e, act, r, d); if (n.act === 'part') join(e, a, () => a.re === n && n.act === 'part' && /startle|part/.test(n.ph));
+    const n = start(a, e, act, r, d);
+    // A crossing can turn any role into a glance. Somebody tied to a
+    // stall stays there even if they were the first to volunteer.
+    if (n.act in role) role[n.act]++;
+    if (n.act === 'part') join(e, a, () => a.re === n && n.act === 'part' && /startle|part/.test(n.ph));
     if (hurry) n.wait = min(n.wait, .12 + .22 * q);
     if (act === 'glance') { n.ph = 'glance'; n.hot = false; return; }
     if (act === 'flee' && e.K.fear < .6) { n.dur = min(n.dur, 2.2 + 2 * q); n.ring = e.K.ring + 3 * q; }
@@ -181,7 +187,33 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
     R.tx = a.x + (e.x - a.x) / d * (L - .5); R.tz = a.z + (e.z - a.z) / d * (L - .5); return true;
   }
   // beside the chest of somebody lying on their back
-  function beside(a, w) { const s = sin(w.yaw), c = cos(w.yaw), x = w.x - s * .35, z = w.z - c * .35, k = (a.x - x) * c - (a.z - z) * s >= 0 ? .72 : -.72; return [x + c * k, z - s * k, x, z]; }
+  function beside(a, w, R, role) {
+    const s = sin(w.yaw), c = cos(w.yaw), x = w.x - s * .35, z = w.z - c * .35;
+    // A companion can arrive after somebody else has knelt at the
+    // chest. Leave the first helper room without crossing the patient.
+    if (!R.flank) {
+      const side = (a.x - x) * c - (a.z - z) * s >= 0 ? 1 : -1;
+      const first = side > 0 ? 1 : 2;
+      R.flank = side * .72;
+      R.along = 0;
+      if (role.sides & first) {
+        const step = (a.x - x) * s + (a.z - z) * c >= 0 ? 1 : -1;
+        for (const d of [step, -step]) {
+          const bit = first * (d > 0 ? 4 : 16);
+          if (role.sides & bit) continue;
+          for (const offset of [.72, 1.32]) {
+            const px = x + c * side * offset + s * d, pz = z - s * side * offset + c * d;
+            if (env.ok(px, pz, a) && clear(a, px, pz)) {
+              role.sides |= bit; R.along = d; R.flank = side * offset; break;
+            }
+          }
+          if (R.along) break;
+        }
+        if (!R.along) return null;
+      } else role.sides |= first;
+    }
+    return [x + c * R.flank + s * R.along, z - s * R.flank + c * R.along, x, z];
+  }
 
   function calm(a, R) {
     if (R.phone) return phoning(R);
@@ -309,11 +341,28 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
       case 'calm': {
         if (R.t < R.dur) return R.pose ? still() : R.kid && R.t > 1.2 ? face(a, R.kid.x, R.kid.z) : face(a, e.x, e.z);
         R.pose = null;
-        if (!R.looked && (e.kind === 'blast' || e.kind === 'fire') && !R.kid && one(a.hs0, e.id, 14) < .4) { R.looked = 1; const role = roleOf(e), q = one(a.hs0, e.id, 15); set(R, 'watch'); R.dur = 6 + 8 * q; R.act2 = !kid(a) && !role.call++ ? 'call' : q < .5 && !kid(a) && role.film++ < 3 ? 'film' : 'watch'; return still(); }
+        if (!R.looked && (e.kind === 'blast' || e.kind === 'fire') && !R.kid && one(a.hs0, e.id, 14) < .4) {
+          R.looked = 1;
+          const role = roleOf(e), q = one(a.hs0, e.id, 15);
+          set(R, 'watch'); R.dur = 6 + 8 * q;
+          R.act2 = kid(a) || R.stay || handsFull(a) ? 'watch' : !role.call ? 'call' : q < .5 && role.film < 3 ? 'film' : 'watch';
+          if (R.act2 in role) role[R.act2]++;
+          return still();
+        }
         if (!R.said && (R.said = 1, talk(a, R))) return still(); if (R.fix && !safe(R.x0, R.z0) && R.t < 60) return face(a, e.x, e.z); set(R, 'back'); return still();
       }
       case 'go': { const r = hypot(R.tx - a.x, R.tz - a.z); if (r < .15 || R.blk > .8 || R.t > 14) { R.v = 0; set(R, 'watch'); return still(); } return toward(a, R, R.tx, R.tz, R.speed, dt); }
       case 'watch': {
+        // The helper may have noticed late, or nobody went over. Let the
+        // first free witness who comes to rest make the missing call.
+        if (R.t > .5 && R.t <= dt + .5 && R.act === 'watch' && !R.act2 && e.kind === 'hit' &&
+            e.who?.kdT > 1 && !e.who.ab && !e.who.fell?.bed && e.who.fell?.state !== 'treating' &&
+            d < 30 && !R.stay && !a.sit && !a._escort && !handsFull(a)) {
+          const role = roleOf(e), age = a.npc?.age ?? 35;
+          if (!role.call && age >= 15 && age < 72) {
+            R.act2 = 'call'; role.call++; R.dur = max(R.dur, 9);
+          }
+        }
         const what = R.act2 || R.act; R.pose = R.t > .5 && !a.sit && /film|call/.test(what) ? what : null; R.hot = what === 'call' && R.t < 6; R.v = 0;
         if (what === 'call' && !R.told && R.t > 1.6) { R.told = 1; if (R.phone) { a.gm = 0; say(a, R.phone, 4.5); } else if (CALL[topic(e)]) say(a, CALL[topic(e)], 3.2); }
         // they make room when it comes closer
@@ -354,13 +403,39 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
         if (w.ab || R.down > 90) { R.pose = null; set(R, 'back'); return still(); }
         if (w.fell && (w.fell.bed || w.fell.state === 'treating')) { R.pose = null; R.act = 'watch'; R.t = 0; R.dur = 14; R.ring = e.K.ring; set(R, spot(a, R) ? 'go' : 'watch'); return still(); }
         if (w.kdT > 0) {
-          const [x, z, cx, cz] = beside(a, w), r = hypot(x - a.x, z - a.z);
+          const target = beside(a, w, R, role);
+          if (!target) { R.act = 'watch'; set(R, 'watch'); return still(); }
+          const [x, z, cx, cz] = target, r = hypot(x - a.x, z - a.z);
           // the one on the ground waits for a helper who is nearly there, and does not jump up while they are being looked after
           if (!w.kdA && role.hold < 13 && (R.down || 0) < 4.5) { role.hold += dt; w.kdT = max(w.kdT, 1.4); }
-          if (r > .22 && !R.down) { if (R.blk > 1.5 || !free(a, x, z) && r < 2.5) { R.act = 'watch'; set(R, 'watch'); return still(); } return toward(a, R, x, z, R.speed, dt); }
+          if (w.kdA || r > (R.down ? .56 : .22)) {
+            // Wait for a landing. A second impact can move a patient
+            // who already had someone beside them.
+            R.down = 0; R.pose = null;
+            if (w.kdA && r < .8) { R.v = 0; return face(a, cx, cz); }
+            if (R.blk > 1.5 || r < 2.5 && !free(a, x, z)) { R.act = 'watch'; set(R, 'watch'); return still(); }
+            return toward(a, R, x, z, R.speed, dt);
+          }
           R.v = 0; R.down = (R.down || 0) + dt; R.pose = 'squat'; if (!R.told && R.down > .8) { R.told = 1; say(a, ASK[a.hs0 & 1], 3.2); } return face(a, cx, cz, 5);
         }
-        R.pose = null; if ((R.up = (R.up || 0) + dt) < 4.2) { const k = hypot(w.x - a.x, w.z - a.z); return k < .9 && free(a, 2 * a.x - w.x, 2 * a.z - w.z) ? toward(a, R, a.x + (a.x - w.x) / k * .5, a.z + (a.z - w.z) / k * .5, .7, dt) : face(a, w.x, w.z); }
+        R.pose = null;
+        if ((R.up = (R.up || 0) + dt) < 4.2) {
+          // Make room without turning our back. At zero separation
+          // take the first small step directly behind the helper.
+          const dx = w.x - a.x, dz = w.z - a.z, k = hypot(dx, dz), gap = .9 - k;
+          const out = k > .001 ? face(a, w.x, w.z) : still();
+          if (gap > .001 && dt > 0) {
+            const step = min(gap, dt * min(.7, R.v + 3.5 * dt, Math.sqrt(5 * gap)));
+            const x = a.x - step * (k > .001 ? dx / k : sin(a.yaw));
+            const z = a.z - step * (k > .001 ? dz / k : cos(a.yaw));
+            if (env.ok(x, z, a) && !env.solid(x, z, a)) {
+              a.x = x; a.z = z; R.v = step / dt; out.mv = true;
+              return out;
+            }
+          }
+          R.v = 0;
+          return out;
+        }
         set(R, 'back'); return still();
       }
       case 'up': { const h = R.friend; if (!R.told && R.t > 1.1) { R.told = 1; say(a, UP[a.hs0 & 1], 3); } if (R.t < R.dur) return h ? face(a, h.x, h.z) : still(); set(R, 'back'); return still(); }
@@ -389,7 +464,13 @@ export function createReacts(street, env, clock = () => performance.now() / 1000
     get busy() { return count > 0; },
     // For life/callers.js. busyness: metres added to the distance when the caller is chosen; who already has the telephone at the ear comes first
     canCall: a => !a.re || !/with|help|up|talk|fetch|fight|part|cower/.test(a.re.ph) && a.re.act !== 'part' && !a.re.punched && !a.re.phone && !a.re.stay && !a.re.kid,
-    busyness(a) { const R = a.re; return !R ? 0 : R.pose === 'call' ? -20 : /startle|flee|duck/.test(R.ph) && /flee|duck/.test(R.act) ? 25 : R.ph === 'watch' ? -6 : 0; },
+    busyness(a) {
+      // Let a willing helper reach the patient when another witness
+      // can report it. Keep the sole witness eligible even with bags.
+      const R = a.re;
+      if (handsFull(a) || R?.ph === 'startle' && R.act === 'help') return 25;
+      return !R ? 0 : R.pose === 'call' ? -20 : /startle|flee|duck/.test(R.ph) && /flee|duck/.test(R.act) ? 25 : R.ph === 'watch' ? -6 : 0;
+    },
     phone(a, p, line) {
       let R = a.re; const runs = R && /startle|flee|duck/.test(R.ph) && /flee|duck/.test(R.act);
       if (!runs) {

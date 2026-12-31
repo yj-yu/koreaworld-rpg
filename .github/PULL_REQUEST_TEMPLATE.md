@@ -23,8 +23,7 @@ Cost: <!-- What it adds for players: `none`, or measured draws, triangles, ms an
 | ![Before](BEFORE_URL) | ![After](AFTER_URL) | ![Diff](DIFF_URL) |
 
 - [ ] For major changes to existing screens, linked Before (latest `origin/main`) and After (feature branch) screenshots with both commit IDs and a bilingual README.
-- [ ] Requested review from at least one Main Contributor. A separate request is optional when the Main Contributor requesting the work personally reviews and explicitly approves the change.
-- [ ] Before merging, recorded explicit approval from at least one Main Contributor on this PR.
+- [ ] Recorded Main Contributor approval or, for explicitly delegated PRs, the scope, evidence and decision of the AI review under AGENTS.md §6.1.
 
 ## Assets only
 - [ ] `npm run assets:check` passes (meters, +Y up, base at y = 0, within budget)

@@ -42,8 +42,8 @@ export function createShopkeeper({ THREE, st, knock, coll, shopAt, G = () => glo
     if (!SHOP.has(o.part) || !there(o)) return;
     if (c) { if (c.shop && !c.todo.includes(o) && hypot(o.x - c.door.x, o.z - c.door.z) < 9) { c.todo.push(o); return true; } return; }
     if (clock < next || rand() > HEARD || hypot(o.x - P.x, o.z - P.z) > FAR) return;
-    let shop = shopAt(o.x0, o.z0, o.y); if (!shop) return; const way = door.find(shop.x, shop.z, shop.nx, shop.nz, 6);          // at low quality only the sign is known: the nearest door on that wall
-    if (!way && door.known) return;
+    let shop = shopAt(o.x0, o.z0, o.y); if (!shop) return; const way = door.find(shop.x, shop.z, shop.nx, shop.nz, shop.door ? .12 : 6);          // at low quality only the sign is known: the nearest door on that wall
+    if (!way && (shop.door || door.known)) return;
     if (way) shop = { name: shop.name, x: way.base[12], z: way.base[14], nx: way.nx, nz: way.nz };
     const at = { x: shop.x + shop.nx * .55, z: shop.z + shop.nz * .55 }, in_ = { x: shop.x - shop.nx * .6, z: shop.z - shop.nz * .6 };
     c = { shop, door: at, front: { x: shop.x + shop.nx * 1.3, z: shop.z + shop.nz * 1.3 }, in: in_, todo: [o], by: o.by, at: clock + WAIT[0] + (WAIT[1] - WAIT[0]) * rand(), n: null, x: in_.x, z: in_.z, y: ground(at.x, at.z, o.y), yaw: atan2(shop.nx, shop.nz), speed: 0, push: 0, slow: 0, left: 0, goal: null, q: null, all: 0, say: '', sayT: 0, act: null, arg: null }; return true;

@@ -677,9 +677,16 @@
       "style": "panel",
       "estimated": [
         "wall",
-        "style"
+        "style",
+        "windows",
+        "bayWidth",
+        "frontage"
       ],
-      "source": "Compared by eye with road view 2026-07: white tile. Colour read by eye."
+      "floors": 3,
+      "bayWidth": 2.6,
+      "windows": "panel",
+      "frontage": 347,
+      "source": "Compared by eye with road view 2026-07: white tile. Colour read by eye. 건축HUB 2026-08 남부순환로 1846 지상 3층. 공개 사진 게시일 2025-04-28 https://blog.naver.com/PostView.naver?logNo=223849342383, 2025-06-23 https://blog.naver.com/PostView.naver?logNo=223908102460. 닭갈비집 위 밝은 사각 타일, 2층과 3층 각각 네 칸의 돌출된 자주색 창틀과 오른쪽 긴 창, 옥상 난간. 긴 창의 용도와 난간 높이는 추정."
     },
     {
       "id": "-5_19/469",
@@ -961,10 +968,10 @@
   {"id":"-5_19/258","at":[-2202.5,9793],"n":"관악로12길 어두운 석재 건물","wall":"#626462","style":"stone","windows":"grid","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
   {"id":"-5_19/259","at":[-2190.8,9795.3],"n":"관악로12길 석재 건물","wall":"#c8b0a0","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
   {"id":"-5_19/261","at":[-2185.4,9782.7],"n":"관악로6길 어두운 벽돌 건물","wall":"#92635a","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
-  {"id":"-5_19/266","at":[-2090.1,9555.8],"n":"남부순환로 밝은 석재 건물","wall":"#dad8d1","style":"stone","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/266","at":[-2090.1,9555.8],"n":"남부순환로 1840","wall":"#dad8d1","style":"stone","windows":"ribbon","estimated":["wall shade","bayWidth","frontage"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30. 건축HUB 2026-08 남부순환로 1840 지상 4층. 공개 사진 게시일 2026-02-03 https://blog.naver.com/PostView.naver?logNo=224169313804, 2026-10-07 https://blog.naver.com/PostView.naver?logNo=224434070776. 화장품점 모서리 위 낮은 베이지색 벽과 흰 창, 3층과 4층의 회백색 가로판과 돌출 턱, 골목 쪽 짙은 회색 세로판. 측면 안쪽의 창과 윗선은 추정.","floors":4,"frontage":344,"bayWidth":4.1},
   {"id":"-5_19/268","at":[-2097.6,9579.4],"n":"관악로16길 어두운 외벽 건물","wall":"#80706c","style":"panel","windows":"ribbon","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
   {"id":"-5_19/269","at":[-2085,9583],"n":"관악로16길 밝은 벽돌 건물","wall":"#c8c2b8","style":"brick","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
-  {"id":"-5_19/271","at":[-2069.5,9563.4],"n":"남부순환로 석재 건물","wall":"#7f7e7b","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
+  {"id":"-5_19/271","at":[-2069.5,9563.4],"n":"남부순환로 1842","wall":"#7f7e7b","style":"stone","windows":"punched","estimated":["wall shade","bayWidth","frontage"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30. 건축HUB 2026-08 남부순환로 1842 지상 4층. 공개 사진 게시일 2026-11-01 https://blog.naver.com/PostView.naver?logNo=224461269926. 햄버거점 위 흰 판재와 돌출 턱, 2층 왼쪽 넓은 가로창과 오른쪽의 좁은 창. 상부 층의 구성은 추정.","floors":4,"frontage":345,"bayWidth":3.8},
   {"id":"-5_19/272","at":[-2054.7,9569],"n":"남부순환로 밝은 석재 건물","wall":"#dad9d1","style":"stone","windows":"punched","estimated":["wall"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
   {"id":"-5_19/274","at":[-2032.7,9576.3],"n":"남부순환로 밝은 석재 건물","wall":"#c3c3bc","style":"stone","windows":"bays","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},
   {"id":"-5_19/277","at":[-2019.6,9586.9],"n":"남부순환로 석재 건물","wall":"#b8b7b1","style":"stone","windows":"punched","estimated":["wall shade"],"source":"road view of Kakao Map, July 2026, looked at 2026-12-30"},

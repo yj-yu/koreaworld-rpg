@@ -1,4 +1,5 @@
 // 예방접종(public/lib/vaccine-rules.js, vaccine-log.js): 태어난 해별 무료 대상, 2027년 확대, 절기, 접종 간격. 실제 병원 카드로도 맞는다
+import { xz as toXZ } from '../public/visit/places.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const mem = new Map();
@@ -67,7 +68,7 @@ const element = () => { const el = { style: {}, children: [], dataset: {}, class
   appendChild(e) { e.parentNode = this; this.children.push(e); return e; }, append(...a) { a.forEach(e => this.appendChild(e)); } }; nodes.push(el); return el; };
 globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, createElement: element, head: element(), body: element(), addEventListener() {} };
 let wallet = 500000, life = { n: { uuid: 'a', age: 67, sex: '여자' } };
-const ci = await createCityInteract({ st: { mode: 'walk', pos: { x: 0, z: 0 } }, npc: () => ({ life }), toLL: () => [37.5, 127], toast: s => toasts.push(s),
+const ci = await createCityInteract({ toXZ, st: { mode: 'walk', pos: { x: 0, z: 0 } }, npc: () => ({ life }), toLL: () => [37.5, 127], toast: s => toasts.push(s),
   quests: async () => ({ stats: () => ({ won: wallet }), addWon: n => { wallet += n; } }) });
 const label = r => r.children[0].textContent, shots = Object.values(VAX);
 const visit = async () => { nodes.length = 0; await ci.run({ kind: 'shop', sk: 'hosp', name: '연세내과의원', icon: '+', x: 0, z: 0, cat: 1, inRoom: true }); return nodes.filter(e => e.className === 'ci-row'); };

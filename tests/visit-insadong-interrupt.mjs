@@ -2,14 +2,14 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { makeKit } from '../public/visit/kit.js';
-import { create } from '../public/visit/insadong.js';
+import { create, rows } from '../public/visit/insadong.js';
 
 const scene = new THREE.Scene(), pos = new THREE.Vector3(632,0,-811), st = { mode:'walk', pos };
 const at = { x:pos.x, y:0, z:pos.z }, stall = { ...at, plate:at, at };
 const flush = () => new Promise(resolve => setImmediate(resolve));
 let cash = 50000, hand, held, next = 0;
 const shown = new Set(), events = new Map(), frames = new Set(), css = new Set();
-const ctx = new Proxy({ createImageData:() => ({data:new Uint8ClampedArray(65536)}), getImageData:() => ({data:new Uint8ClampedArray(65536)}) }, {get:(o,k) => o[k] ?? (() => {})});
+const ctx = new Proxy({ measureText:() => ({width:100}), createImageData:() => ({data:new Uint8ClampedArray(65536)}), getImageData:() => ({data:new Uint8ClampedArray(65536)}) }, {get:(o,k) => o[k] ?? (() => {})});
 function element() {
   return { children:[], style:{}, getContext:() => ctx, remove(){shown.delete(this);}, addEventListener(){}, setAttribute(){},
     append(){}, classList:{toggle(){}}, replaceChildren(...children){ this.children = children; },
@@ -27,6 +27,28 @@ const env = {
 const old = Object.keys(env).map(k => [k,globalThis[k]]);
 Object.assign(globalThis,env);
 try {
+  // Make the normal street builder place its tables against a wall along the lane.
+  {
+    const [x,z,ux,uz] = rows()[45], pts = [[-16,7],[16,7],[16,10],[-16,10]].flatMap(([a,b]) => [x+ux*a-uz*b,z+uz*a+ux*b]);
+    const xx = pts.filter((_,i) => !(i%2)), zz = pts.filter((_,i) => i%2);
+    const wall = { pts, top:8, x0:Math.min(...xx), x1:Math.max(...xx), z0:Math.min(...zz), z1:Math.max(...zz) };
+    const collider = { byChunk:{ get:() => [wall] }, hasRoad:() => true, roadAt:() => 0 };
+    const g = globalThis.__game;
+    Object.assign(g, { heightAt:() => 0, surfaceAt:() => 0, streamer:{ collider, isChunkLoaded:() => true, roadsOfChunk:() => [] } });
+    const K = makeKit({THREE,scene,place:{id:'insadong'}}), m = create(K);
+    K.person = async () => null;
+    assert.equal(m.destination(),null); m.step(.6);
+    for (let i=0; i<90 && !m.stats; i++) await new Promise(r => setTimeout(r,13));
+    m.step(.6); assert.ok(m.mesh);
+    const follow = pattern => {
+      const d = m.destination(), out = [];
+      m.near(d.x,d.z,out); assert.match(d.label,pattern); assert.ok(out.some(a => a.label === d.label && a.d < a.r));
+    };
+    follow(/붓글씨/); K.kept.sheet = 1; follow(/도장/); delete K.kept.sheet;
+    K.hour = () => 22; follow(/쉬기/);
+    m.dispose(); assert.equal(m.destination(),null);
+    delete g.streamer;
+  }
   const open = () => {
     hand = Promise.withResolvers();
     const K = makeKit({THREE,scene,place:{id:'insadong'}}), m = create(K);

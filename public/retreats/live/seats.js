@@ -83,6 +83,7 @@ export function createSeats(K) {
       const { p, s, d } = best;
       const [icon, label] = WORDS[p.role];
       out.push({ kind: 'visit', x: s.x, z: s.z, d, r: 2.4, low: -2, icon, label: K.L(label), run: offer(p, s.x, s.z, 2.4, () => { if (!taken(s)) sit(p, s); }) });
+      return p;
     },
     stop() { S.ride?.stop(); },
   };

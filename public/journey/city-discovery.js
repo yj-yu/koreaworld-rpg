@@ -44,7 +44,8 @@ import { plainView } from '../lib/plain-view.js';
 import { lineIcons } from '../ui/line-icons.js';
 import { placeCat, placeFlock } from './street-animals.js';
 import { createCats, COATS as CAT_COATS, CAT_REWARD } from './cat-core.js';
-import { createSkips, nearWater, waterRay, SKIP_KEY, REC_XP as SKIP_XP, PERIOD as SKIP_PERIOD } from './skip-core.js';
+import { createSkips, waterRay, SKIP_KEY, REC_XP as SKIP_XP, PERIOD as SKIP_PERIOD } from './skip-core.js';
+import { createSkipThrow } from './skip-throw.js';
 import { kstNow as nmKst } from './night-market.js';
 import { QUIZ_DATA } from './quiz-data.js';
 import { VIEW_DATA } from './view-data.js';
@@ -376,8 +377,11 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     }
   });
   // 물수제비(skip-core.js): 물가를 걸을 때(발밑은 땅, 둘레 10 m 안에 물) 작은 칸에 안내와 단추. Shift+K(또는 단추) 한 번에 힘 막대(CSS 로 오르내림),
-  // 한 번 더에 돌을 놓음. 결과는 칸에(3초), 자리 최고 기록을 새로 세우면 '+XP' 알림. 키는 물가에서만 잡음. 알림 '끔'이면 칸도 없음. 그리기 0
+  // 한 번 더에 돌을 놓음. 결과는 칸에(3초), 자리 최고 기록을 새로 세우면 '+XP' 알림. 돌과 물결은 던지는 동안만 그린다.
   const skip = createSkips(core.saved), skBox = D.createElement('div');
+  const thrower = createSkipThrow(G, began => {
+    if (skip.windStart === began) skip.cancel();
+  });
   skBox.id = 'journey-skip';
   const skcss = D.createElement('style');
   skcss.textContent = `#journey-skip{position:fixed;right:16px;bottom:220px;z-index:39;max-width:min(240px,70vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.84);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s;pointer-events:none}#journey-skip.on{opacity:1;transform:none;pointer-events:auto}#journey-skip button{margin-top:4px;padding:3px 10px;border:0;border-radius:8px;background:#2f6fd1;color:#fff;font:inherit;cursor:pointer}#journey-skip .bar{height:8px;margin-top:4px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}#journey-skip .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7dd3fc,#facc15);animation:jsk ${SKIP_PERIOD}s linear infinite}@keyframes jsk{0%{width:0}50%{width:100%}100%{width:0}}`;
@@ -385,10 +389,10 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   let skOn = false, skSig = '', skMsg = null, skMsgT = 0;
   const skPlace = (x, z) => core.cityAt(x, z)?.id || (Math.hypot(x, z) < SEOUL_R ? 'seoul' : 'elsewhere');
   const skName = id => (id === 'seoul' ? '서울' : id === 'elsewhere' ? '그 밖의 물가' : CITY_NAME[id] || id);
-  const skNear = (x, z) => {
+  const skRay = (x, z) => {
     const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
     if (!st || (st.mode !== 'walk' && st.mode !== 'run') || rd || !G?.coverAt || toastLevel === 'off') return false;
-    try { return nearWater(fsWater, x, z); } catch { return false; }
+    try { return waterRay(fsWater, x, z); } catch { return false; }
   };
   const skClaim = e => e?.type !== 'keyup' && keyIs(SKIP_KEY, e) && !/^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '');
   const skKd = e => {
@@ -402,13 +406,14 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     const head = `<b>🪨 물수제비</b>` + (b ? ` <small>이곳 최고 ${b}번</small>` : '');
     const body = skMsg && now < skMsgT ? `<div>${skMsg}</div>`
       : w != null ? `<div><small>한 번 더 누르면 놓기</small></div><div class="bar"><i></i></div>`
-      : `<div><small>${SKIP_KEY.label} 로 돌 던지기</small></div>`;
+      : D.body?.classList?.contains?.('mb-touch')
+        ? '<div><small>던지기를 누른 뒤 막대가 꽉 차면 놓기를 누르세요.</small></div>'
+        : `<div><small>${SKIP_KEY.label} 로 돌 던지기</small></div>`;
     const html = head + body + `<button type="button" data-skip="1">🪨 ${w != null ? '놓기' : '던지기'}</button>`;
     if (html !== skSig) { skSig = html; showCard(skBox, html); }
   }
   skBox.addEventListener?.('click', e => { if (e?.target?.closest?.('[data-skip]') || e?.target?.dataset?.skip) skipNow(); });
-  function checkSkip(x, z, now = Date.now()) {
-    const near = skNear(x, z);
+  function showSkip(near, shore, now) {
     if (near !== skOn) {
       skOn = near; globalThis[near ? 'addEventListener' : 'removeEventListener']?.('keydown', skKd, true);
       // 본 게임 키 처리기에도 '맡은 키'로 알림(src/key-claims.js): Shift+K 는 본래 아바타 꾸미기라, window 에 바로 온 키도 물가에선 물수제비만
@@ -416,10 +421,15 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       if (!near) { skip.cancel(); skSig = ''; skMsg = null; skBox.classList.remove('on'); }
     }
     if (near) { skDraw(now); skBox.classList.add('on'); }
+    else thrower.cancel(shore);
     return near;
   }
+  function checkSkip(x, z, now = Date.now(), shore = !!skRay(x, z)) {
+    return showSkip(shore && thrower.ready(), shore, now);
+  }
   function skipNow(x = G?.st?.pos?.x, z = G?.st?.pos?.z, now = Date.now()) {
-    if (!Number.isFinite(x) || !skNear(x, z)) return null;
+    const ray = Number.isFinite(x) && skRay(x, z);
+    if (!ray || !thrower.ready()) { showSkip(false, !!ray, now); return null; }
     let wx = null; try { wx = G?.weather?.mode ?? null; } catch {}
     const place = skPlace(x, z), ev = skip.press(place, now, wx === 'rain' || wx === 'snow' ? 1 : 0);
     if (!ev.wind) {
@@ -428,7 +438,8 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       if (ev.rec) { toast?.(`🪨 ${skName(place)} 물수제비 새 기록: ${ev.n}번 +${SKIP_XP} XP`); try { reward?.(SKIP_XP, 0); } catch {} }
       save();
     } else skMsg = null;
-    skDraw(now); skBox.classList.add('on');
+    showSkip(true, true, now);
+    thrower.press(ray, ev, now);
     return ev;
   }
   function skipCard() {
@@ -3270,7 +3281,9 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   function pollSkipping(x, z) {
     polledShore = undefined;
     shoreX = x; shoreZ = z;
-    return polledShore = checkSkip(x, z);
+    // Fishing shares the water probe, not the throwing pose. Walking along a bank keeps the line.
+    polledShore = !!skRay(x, z);
+    return checkSkip(x, z, Date.now(), polledShore);
   }
   function pollFishing(x, z) {
     const near = x === shoreX && z === shoreZ ? polledShore : undefined;

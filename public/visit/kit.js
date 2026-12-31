@@ -58,15 +58,23 @@ export function makeKit({ THREE, scene, place }) {
     hour: () => G().clockH?.() ?? 12,
     kst: () => new Date(gameNow() + 9 * 36e5),
     onFoot: () => { const { st, traffic, interact } = G(); return st.mode === 'walk' && !st.metro && !st.seat && !st.home?.active && !traffic?.riding && !interact?.inside; },
-    /** takes won from the purse. false: not enough, nothing taken */
-    async pay(won, valid) {
+    /** False means nothing taken. An optional decline handler gets
+     * the shortfall, or null if payment itself was unavailable. */
+    async pay(won, valid, decline) {
       if (visit.signal.aborted) return false;
       const current = visitor(K);
       const q = await G().ensureQuests?.().catch(() => null);
       if (!current() || valid && !valid()) return false;
-      if (!q?.addWon) return false;
-      return (q.stats?.().won ?? 0) >= won && q.addWon(-won) !== false;
+      const balance = q?.addWon && q.stats?.()?.won;
+      if (Number.isFinite(balance) && Number.isFinite(won) && won >= 0) {
+        if (balance < won) { decline?.(won - balance); return false; }
+        if (q.addWon(-won) !== false) return true;
+      }
+      decline?.(null);
+      return false;
     },
+    // Fun belongs to the current player, even on a practice run or a repeat with no XP.
+    fun() { if (!visit.signal.aborted) G()?.life?.act?.('fun'); },
     async reward(xp, won = 0) {
       const current = visitor(K);
       if (!current()) return;

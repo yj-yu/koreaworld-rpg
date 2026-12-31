@@ -18,8 +18,18 @@ try {
   globalThis.__game = {st,scene,keys,clockH:()=>15,heightAt:()=>0,surfaceAt:()=>0,velVec:new THREE.Vector3(),getPerson:()=>null,
     streamer:{collider,isChunkLoaded:()=>true},ensureQuests:()=>pending?.promise ?? Promise.resolve(wallet)};
   const K = makeKit({THREE,scene,place:{id:'ikseon'}}), m = create(K);
+  assert.equal(m.destination(),null);
   for(let i=0; i<300 && !m.mesh; i++) m.step(.1);
   assert.ok(m.mesh);
+  K.hour = () => 9; assert.match(m.destination().label,/오전 10시/);
+  for (const [h, text] of [[10,/인형 뽑기/],[12,/다과상/],[15,/갈매기살/]]) {
+    K.hour = () => h;
+    const d = m.destination(), out = [];
+    m.near(d.x,d.z,out); assert.match(d.label,text); assert.equal(out[0].label,d.label);
+  }
+  K.kept.meat = 1; assert.match(m.destination().label,/다과상/);
+  K.kept.tea = 1; assert.match(m.destination().label,/인형 뽑기/);
+  delete K.kept.meat; delete K.kept.tea; assert.equal(debit,0);
   const foreign = () => true;
   const { TABLES, TEA, ARCADE, arcadeX } = m.spots;
   for (const [kind,[x,z],price] of [['meat',TABLES[0],PRICE.meat],['tea',TEA,PRICE.cafe],['claw',[arcadeX-.9,ARCADE.z[0]],PRICE.claw]]) {
@@ -28,7 +38,7 @@ try {
     const out=[]; m.near(x,z,out); assert.equal(out.length,1);
     const offer = out[0];
     pending = Promise.withResolvers();
-    const gone = offer.run(); pos.x = offer.x + offer.r + .1;
+    const gone = offer.run(); assert.equal(m.destination(),null); pos.x = offer.x + offer.r + .1;
     pending.resolve(wallet); await gone;
     assert.equal(debit,start); assert.equal(m.session,null); assert.ok(!st.seat);
     pos.set(x,0,z);
@@ -39,12 +49,13 @@ try {
     assert.deepEqual([st.camYaw,st.camPitch,st.camDist],[1,.5,9]);
     pending = null; await offer.run();
     assert.equal(m.session.kind,kind); assert.equal(debit-start,price);
+    if (kind === 'claw') assert.match(m.destination().label,/집게 내리기/);
     if (kind !== 'claw') {
       st.seat(1); keys.add('KeyW'); st.seat(1); keys.clear();
       assert.equal(st.seat,null); assert.equal(m.session,null);
     }
   }
-  m.dispose(); assert.equal(st.seat,null); assert.equal(collider.extra.length,0); assert.equal(scene.children.length,0);
+  m.dispose(); assert.equal(m.destination(),null); assert.equal(st.seat,null); assert.equal(collider.extra.length,0); assert.equal(scene.children.length,0);
 } finally {
   [globalThis.__game,globalThis.__god,globalThis.document] = old;
 }

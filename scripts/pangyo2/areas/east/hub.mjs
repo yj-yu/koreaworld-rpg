@@ -37,7 +37,14 @@ export function build(a) {
   a.walls(offset(whole, -.6), e => shops(a, e, { low: 52, top: F + B, bay: 3, lit: .7, wall: WHITE }));
   a.walls(offset(whole, .1), e => fin(a.b, e, 0, e.len, a.up(F + B) - .9, a.up(F + B) + .5, 0, 1, WHITE)); a.slab(offset(whole, 1), F + B - .9, 0xb9bbb9, { down: true }); a.slab(offset(whole, 1), F + B + .1, 0xb9bbb9);
   // Balcony lines on the plaza side.
-  a.walls(whole, (e, i) => { if (i === 3) for (const [k, s0, s1] of [[1, .25, .8], [2, .05, .62], [3, .3, .95]]) { fin(a.b, e, e.len * s0, e.len * s1, a.up(F + B + k * H) - .2, a.up(F + B + k * H) + .35, 0, 1.7, WHITE); } });
+  a.walls(whole, (e, i) => {
+    if (i !== 3) return;
+    for (const [k, s0, s1] of [[1, .25, .8], [2, .05, .62], [3, .3, .95]]) {
+      const y = F + B + k * H, p = (s, o) => along(S2, I1, s, o);
+      fin(a.b, e, e.len * s0, e.len * s1, a.up(y) - .2, a.up(y) + .35, 0, 1.7, WHITE);
+      a.cap([p(s0), p(s1), p(s1, 1.7), p(s0, 1.7)], y - .2, y + .35);
+    }
+  });
   parapet(a.b, a.ring(back), a.up(LOW), 1.1, WHITE, 0xa8a49a); parapet(a.b, a.ring(offset(front, .5)), a.up(WING), 1.7, WHITE, 0x9a9b98);
   a.walls(front, (e, i) => { if (i === 0) e.quad(a.b, 0, e.len, a.up(LOW), a.up(WING), 0, 0x6c7d85, GLASS); });
   a.slab([along(I1, S2, .02), along(E, S1, .45), along(E, S1, .34), along(K, I1, .82)].map((p, i, r) => along(p, r[(i + 2) % 4], .07)), LOW + .08, 0x667a48);

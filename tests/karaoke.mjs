@@ -1,4 +1,5 @@
 // 실제 실내 충돌, 입장 버튼, 지갑, 리듬게임을 한 경로로 검사한다.
+import { xz as toXZ } from '../public/visit/places.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
@@ -44,11 +45,22 @@ const person = new THREE.Group(), keys = new Set(), pos = new THREE.Vector3();
 const st = { mode: 'walk', pos, camYaw: 0, camPitch: 0.2, yaw: 0 };
 let won = 0, charges = 0;
 const toasts = [];
+let singer = { n:{ uuid:'singer',age:27 } }, finished = 0;
+const signInfo = [[9,0,17,'옥상노래방'],[25,0,2,'서울노래방'],[14,0,3,'동네노래연습장'],
+  [2,0,2,'식당'],[11,0,2,'동네헬스장'],[800.1,0,2,'먼노래방']];
 const wallet = { stats: () => ({ won }), addWon(n) { won += n; charges++; } };
 const ci = await createCityInteract({
   THREE, st, keys, camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene(), velVec: new THREE.Vector3(),
-  getPerson: () => person, heightAt: () => 0, env: { tod: 'noon' }, npc: () => null, toast: t => toasts.push(t), toLL: () => [37, 127], quests: async () => wallet,
+  streamer:{root:{children:[{children:[{userData:{signInfo}}]}]}},
+  toXZ,
+  getPerson: () => person, heightAt: () => 0, env: { tod: 'noon' }, npc: () => ({life:singer}), toast: t => toasts.push(t), toLL: () => [37, 127], quests: async () => wallet,
 });
+globalThis.__game = { life:{ sang:() => finished++ } };
+assert.equal(ci.findOpenShop('kara')?.name,'동네노래연습장');
+assert.equal(ci.findOpenShop('gym')?.name,'동네헬스장');
+signInfo.splice(1,4);
+assert.equal(ci.findOpenShop('kara'),undefined,'only on the roof or out of range');
+signInfo.length = 0;
 const enter = () => ci.run({ kind: 'shop', sk: 'kara', name: '노래방', icon: '🎤', x: 0, z: 0 });
 const all = (cls, el = D.body) => el.children.flatMap(e => e.className === cls ? [e] : all(cls, e));
 const rows = () => all('ci-row');
@@ -138,6 +150,16 @@ for (let i = 0; i < 4; i++) {
     assert.ok(!resizes.has(pad) && !pad.onpointerdown);
     assert.equal(charges, 2);
     assert.equal(frames.size, 0);
+    assert.equal(finished,0,'leaving early is not a finished song');
+  } else {
+    const pad = all('ci-game ci-kara')[0].children.find(el => typeof el.onpointerdown === 'function');
+    now += 2000;
+    [...frames][0]();
+    if (i !== 1) pad.onpointerdown();
+    if (i === 2) singer = {n:{uuid:'other',age:32}};
+    now += 120000;
+    [...frames][0]();
+    assert.equal(finished,i === 3 ? 1 : 0,'must play and finish as the same citizen');
   }
   ci.exitRoom();
 }

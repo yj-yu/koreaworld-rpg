@@ -66,6 +66,52 @@ for (const [i, p] of people.entries()) {
   assert.ok(hips('stand', { sit: true }) < high * .75, `the ${p.name} stands up on the seat`);
 }
 
+// Tumble and offer share one arm. Reconstruct the palm from the
+// posed hand, not from the reach target sent to the solver.
+for (const [i, p] of people.entries()) {
+  const actor = actors[i], scale = p.marks.size, standing = { clip: 'stand', phase: .3 };
+  const palm = side => {
+    const bone = name => new THREE.Vector3(...actor.joint(name + '.' + side));
+    const wrist = bone('Wrist'), f = bone('Middle2').sub(wrist);
+    const normal = f.clone().cross(bone('Index2').sub(bone('Pinky2'))).normalize();
+    return wrist.addScaledVector(f, .98).addScaledVector(normal, (side === 'L' ? .03 : -.03) * scale);
+  };
+  for (const front of [true, false]) {
+    let previous;
+    for (let tick = 0; tick <= 114; tick++) {
+      const rise = tick > 24, k = rise ? (114 - tick) / 90 : tick / 24;
+      actor.apply(standing, [at('tumble', tick / 60, { arg: { front, rise, k } })]);
+      const hands = ['L', 'R'].map(side => actor.joint('Wrist.' + side).slice());
+      for (const [j, hand] of hands.entries()) {
+        if (previous) assert.ok(dist(hand, previous[j]) < .16 * scale, p.name + ' skips the brace at ' + tick);
+        if (tick === 24) assert.ok(hand[1] < .105 * scale && hand[1] > .02 * scale, p.name + ' needs both hands on the ground');
+      }
+      previous = hands;
+    }
+    for (const side of ['L', 'R']) for (const angle of [.15, 1.57, 2.9]) {
+      let wrist, elbow;
+      for (let tick = 0; tick <= 100; tick++) {
+        const k = tick < 45 ? 1 : 1 - (tick - 45) / 90;
+        const offer = { side, k: Math.min(1, tick / 45), width: 1, height: 1,
+          x: (side === 'L' ? .46 : -.46) * Math.sin(angle), y: .62 + .42 * (1 - k), z: .46 * Math.cos(angle) };
+        actor.apply(standing, [at('tumble', 1 + tick / 60, { arg: { front, k, rise: k < 1, offer } })]);
+        const a = actor.joint('Wrist.' + side), b = actor.joint('LowerArm.' + side);
+        if (wrist) {
+          assert.ok(dist(a, wrist) < .09, p.name + ' wrist jumps');
+          assert.ok(dist(b, elbow) < .1, p.name + ' elbow flips');
+        }
+        wrist = a.slice(); elbow = b.slice();
+        const knee = Math.min(actor.joint('LowerLeg.L')[1], actor.joint('LowerLeg.R')[1]);
+        assert.ok(knee > .018 * scale, p.name + ' knee below ground when taking a hand at ' + tick);
+        if (offer.k === 1) {
+          const target = new THREE.Vector3(offer.x, offer.y, offer.z);
+          assert.ok(palm(side).distanceTo(target) < .014, p.name + ' lost the offered hand');
+        }
+      }
+    }
+  }
+}
+
 // 4. hands never jump between frames while an actor starts, changes and stops gestures
 { // a blow counts no further than the drawn arm goes: hand to body centre, plus knuckles and the other one's chest (.17) and one small step (life/blow.js)
   const p = people.find(p => p.name === 'man'), poser = createPoser(bank, p), far = (n, side, arg) => { let b = 0; for (let t = 0; t < .7; t += 1 / 60) { poser.apply({ clip: 'stand', phase: .3 }, [at(n, t, { side, arg })]); for (const k in p.bones) if (/^(Middle|Index|Wrist)/.test(k) && k.endsWith('.' + side)) { const v = where(p, k); if (v[2] > 0) b = Math.max(b, Math.hypot(v[0], v[2])); } } return b; };
@@ -129,6 +175,56 @@ for (const p of people) {
   for (const name of NAMES.filter(x => prop(x).worn)) { kit.wear([{ name, colour: '#445566' }]); assert.ok(kit.worn.meshes.length <= 2, `${name} costs more than two draws`); assert.ok(kit.worn.meshes.length || /beard/.test(name), `${name} made nothing on the ${p.name}`);
     for (const m of kit.worn.meshes) { const a = m.geometry.attributes; for (const k of ['position', 'normal']) assert.ok(a[k].array.every(Number.isFinite), `${name}: broken ${k}`); assert.ok(m.geometry.index.count / 3 < 16000 || name === 'beard-full', `${name}: ${m.geometry.index.count / 3} triangles`); const w = a.skinWeight.array; for (let i = 0; i < w.length; i += 4) assert.ok(Math.abs(w[i] + w[i + 1] + w[i + 2] + w[i + 3] - 255) <= 2, `${name}: loose point`); } }
   kit.wear([{ name: 'beanie' }, { name: 'glasses-round' }, { name: 'mask' }, { name: 'scarf' }, { name: 'backpack' }]); assert.equal(kit.worn.meshes.length, 2, 'five things must share one draw, plus one for the lenses'); kit.dispose(); assert.equal(p.group.children.length, children); assert.deepEqual(hair.geometry.attributes.position.array, before, 'taking a hat off must give the hair back');
+}
+// The lower heel clears the ground throughout the fall. Check the
+// elbows when lying flat and the wrists as the palms take the weight.
+for (const [i, p] of people.entries()) {
+  const poser = actors[i], size = p.marks.size || 1;
+  for (let n = 4; n <= 92; n++) {
+    poser.apply({ clip: 'stand', phase: .3 }, [at('knocked_down', n / 60, { off: Math.max(0, n / 60 - 1) })]);
+    const low = joint => Math.min(where(p, joint + '.L')[1], where(p, joint + '.R')[1]);
+    if (n <= 60) assert.ok(low('Foot') > .04 * size, `${p.name} heel through floor at ${n}`);
+    if (n === 60) assert.ok(low('LowerArm') > .03 * size, `${p.name} leaning through the ground`);
+    // Just before pushing off, both palms must be within reach of the
+    // ground. A single fingertip close to the floor is not enough.
+    if (n === 83) for (const side of ['L', 'R']) {
+      assert.ok(where(p, 'Wrist.' + side)[1] < .067 * size, p.name + ' does not plant the ' + side + ' palm');
+      const tip = where(p, 'Middle3.' + side)[1];
+      assert.ok(tip > 0 && tip < .075 * size, p.name + ' does not open the ' + side + ' hand');
+    }
+    if (n > 60) assert.ok(low('Wrist') > .02 * size, `${p.name} palm through floor at ${n}`);
+  }
+}
+// Getting lifted onto a stretcher must not play the rise beneath a
+// second full-body tilt. Distant walkers use no key, close actors share it.
+for (const [i, p] of people.entries()) for (const key of [undefined, 'down']) {
+  const acts = createActor(), poser = actors[i];
+  const frame = dt => {
+    const list = acts.step(dt);
+    assert.equal(list.length, 1, 'only one pose controls the back');
+    poser.apply({ clip: 'stand', phase: .3 }, list);
+    const head = where(p, 'Head')[1], feet = where(p, 'Foot.L')[1];
+    assert.ok(head > .08 && head < .45 && feet > 0 && feet < .25, `${p.name} changed support at ${head}, ${feet}`);
+    return where(p, 'Wrist.R');
+  };
+  acts.start('knocked_down', { key });
+  let last = frame(1.4);
+  acts.stop('knocked_down'); acts.start('on_stretcher', { key });
+  for (let n = 0; n < 65; n++) {
+    const wrist = frame(1 / 60);
+    assert.ok(dist(wrist, last) < .065, `${p.name} arm jumps on the stretcher`);
+    last = wrist;
+  }
+  // A cancelled transfer can be resumed in either direction.
+  for (const [name, frames] of [['knocked_down', 12], ['on_stretcher', 8], ['knocked_down', 50]]) {
+    acts.stop(name === 'knocked_down' ? 'on_stretcher' : 'knocked_down');
+    acts.start(name, { key });
+    for (let n = 0; n < frames; n++) {
+      const wrist = frame(1 / 60);
+      assert.ok(dist(wrist, last) < .065, `${p.name} arm jumps on release by ${dist(wrist, last)}`);
+      last = wrist;
+    }
+  }
 }
 // the rise from the ground: the feet stay on it, and the back comes up before the knees do, or a coat turns over like a bucket
 for (const [i, p] of people.entries()) {

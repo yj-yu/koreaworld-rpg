@@ -1,8 +1,9 @@
 // The toy and stationery street (문구완구거리, 종로52길): a green lane with orange edges, low awnings on both sides, boards over them, toys in front of every shop.
 //   As in the road view of July 2026: the lane, its arrows, the banner over the entrance, awning colours, covers over closed stands, hand trucks, cartons, balls in nets.
 //   The signs over the shops are the real ones (dongdaemun-signs.js). Estimates: which shop sells what, what stands in front of which shop.
+import { visitor } from '../lib/visitor.js';
 import { builder, shade } from './dongdaemun-art.js';
-import { CAPSULE, TOYS, LANE, GREEN, along, bays, off, prize, rand } from './dongdaemun-rules.js';
+import { CAPSULE, HOURS, TOYS, LANE, GREEN, along, bays, off, prize, rand } from './dongdaemun-rules.js';
 import { FIGS, FRONTS, hang } from './dongdaemun-signs.js';
 import { awning, cartons, seats, parasol } from './dongdaemun-things.js';
 const { max, min, sin, cos, atan2, hypot, floor, round } = Math;
@@ -128,14 +129,16 @@ const TOY_SHOW = 7; // seconds of bubbles
 export function play(K, Z) {
   let busy = false, bubbles = null; const wonOf = n => n.toLocaleString('ko-KR');
   const act = f => async (...a) => { if (busy) return; busy = true; try { await f(...a); } finally { busy = false; } }, poor = who => { if (Z.open()) Z.men.say(who, '돈이 조금 모자라네요'); };
-  const buy = act(async (s, t) => {
-    const who = Z.men.by(s.id); Z.men.busy(who, 'serve'); try { if (!await K.pay(t.won, () => Z.open())) return poor(who); (K.kept.toys ||= {})[t.name] = (K.kept.toys[t.name] || 0) + 1; K.save(); globalThis.__koopSfx?.cue?.('card_pay', .3); if (K.signal.aborted) return; Z.men.say(who, '포장은 봉지로 해 드릴게요'); K.say('{name} 하나를 샀어요', { name: K.L(t.name) }); if (t.id === 'bubble') blow(); } finally { Z.men.busy(who, null); }
+  const buy = act(async (s, t, valid) => {
+    if (!valid()) return;
+    const who = Z.men.by(s.id); Z.men.busy(who, 'serve'); try { if (!await K.pay(t.won, valid)) return void (valid() && poor(who)); (K.kept.toys ||= {})[t.name] = (K.kept.toys[t.name] || 0) + 1; K.save(); globalThis.__koopSfx?.cue?.('card_pay', .3); if (K.signal.aborted) return; Z.men.say(who, '포장은 봉지로 해 드릴게요'); K.say('{name} 하나를 샀어요', { name: K.L(t.name) }); if (t.id === 'bubble') blow(); } finally { Z.men.busy(who, null); }
   });
-  const capsule = act(async () => {
-    if (!await K.pay(CAPSULE.won, () => Z.open())) return void (Z.open() && K.say('동전이 모자라요. 한 번에 {n}원이에요', { n: wonOf(CAPSULE.won) })); const p = prize(Math.random()), k = K.kept, had = k.capsule ||= {}; had[p] = (had[p] || 0) + 1; const n = Object.keys(had).length, all = CAPSULE.prizes.length; K.save(); globalThis.__koopSfx?.cue?.('switch', .4); if (K.signal.aborted) return;
+  const capsule = act(async valid => {
+    if (!valid()) return;
+    if (!await K.pay(CAPSULE.won, valid)) return void (valid() && K.say('동전이 모자라요. 한 번에 {n}원이에요', { n: wonOf(CAPSULE.won) })); const p = prize(Math.random()), k = K.kept, had = k.capsule ||= {}; had[p] = (had[p] || 0) + 1; const n = Object.keys(had).length, all = CAPSULE.prizes.length; K.save(); globalThis.__koopSfx?.cue?.('switch', .4); if (K.signal.aborted) return;
     K.say(had[p] > 1 ? '드르륵, {name}! 또 나왔네요 ({a}/{b}가지)' : '드르륵, {name}! 새로 나왔어요 ({a}/{b}가지)', { name: K.L(p), a: n, b: all }); if (n === all && !k.capsuleAll) { k.capsuleAll = 1; K.save(); K.say('여덟 가지를 다 모았어요!'); K.reward(30); }
   });
-  async function choose(s) { const { sideCard } = await import('../god/visit.js'); if (K.signal.aborted) return; const esc = t => String(t).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'); sideCard(`<h4>${esc(K.L('장난감 고르기'))}</h4><p>${esc(K.L('도매 거리라 낱개도 싸게 팔아요. 무엇을 살까요?'))}</p>`, TOYS.map(t => ({ t: K.L('{name} ({n}원)', { name: K.L(t.name), n: wonOf(t.won) }) })), i => buy(s, TOYS[i]), '다음에', '', K.signal); }
+  async function choose(s, valid) { const { sideCard } = await import('../god/visit.js'); if (!valid()) return; const esc = t => String(t).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'); sideCard(`<h4>${esc(K.L('장난감 고르기'))}</h4><p>${esc(K.L('도매 거리라 낱개도 싸게 팔아요. 무엇을 살까요?'))}</p>`, TOYS.map(t => ({ t: K.L('{name} ({n}원)', { name: K.L(t.name), n: wonOf(t.won) }) })), i => buy(s, TOYS[i], valid), '다음에', '', K.signal); }
   // the bubble gun: one small mesh for a few seconds
   function blow() {
     const { THREE } = K, st = K.G().st; end(); const n = 46, m = new THREE.InstancedMesh(new THREE.SphereGeometry(.05, 7, 5), new THREE.MeshStandardMaterial({ color: 0xdff2ff, transparent: true, opacity: .34, roughness: .08, metalness: .1, envMapIntensity: 2.2, depthWrite: false }), n); m.name = 'dongdaemun-bubbles'; m.frustumCulled = false; K.show(m);
@@ -144,7 +147,29 @@ export function play(K, Z) {
   }
   function end() { if (bubbles) { const { m } = bubbles; bubbles = null; K.drop(m); m.dispose(); } }
   return {
-    near(x, z, out, on) { if (!on || busy) return; let b = null, bd = 1.8; for (const s of Z.spots) { const d = hypot(s.x - x, s.z - z); if (d < bd) { bd = d; b = s; } } if (!b) return; out.push(b.kind === 'capsule' ? { kind: 'visit', s: 'dongdaemun-capsule', x: b.x, z: b.z, d: bd, r: 1.8, low: -1, icon: '🔮', label: K.L('캡슐 뽑기 ({n}원)', { n: wonOf(CAPSULE.won) }), run: capsule } : { kind: 'visit', s: 'dongdaemun-toys', x: b.x, z: b.z, d: bd, r: 1.8, low: -1, icon: '🧸', label: K.L('장난감 고르기'), run: () => choose(b) }); },
+    near(x, z, out, on) {
+      if (busy) return;
+      let b = null, bd = 1.8;
+      for (const s of Z.spots) {
+        const d = hypot(s.x - x, s.z - z);
+        if (d < bd) { bd = d; b = s; }
+      }
+      if (!b) return;
+      const prompt = { kind: 'visit', x: b.x, z: b.z, d: bd, r: 1.8, low: -1 };
+      if (!on) {
+        out.push({ ...prompt, low: 0, s: 'dongdaemun-hours', icon: '🕒', label: K.L('영업시간 보기'),
+          run: () => K.say('이 가게는 {a}시부터 {b}시까지 열어요.', { a: HOURS.toys.from, b: HOURS.toys.to }) });
+        return;
+      }
+      const current = visitor(K);
+      const valid = () => {
+        const p = K.G().st.pos;
+        return current() && Z.open() && K.onFoot() && hypot(b.x - p.x, b.z - p.z) < 1.8;
+      };
+      out.push(b.kind === 'capsule'
+        ? { ...prompt, s: 'dongdaemun-capsule', icon: '🔮', label: K.L('캡슐 뽑기 ({n}원)', { n: wonOf(CAPSULE.won) }), run: () => capsule(valid) }
+        : { ...prompt, s: 'dongdaemun-toys', icon: '🧸', label: K.L('장난감 고르기'), run: () => choose(b, valid) });
+    },
     step(dt) { bubbles?.go(dt); }, dispose: end,
   };
 }

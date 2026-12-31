@@ -52,6 +52,24 @@ import { sculpt } from '../public/nature/kit.js';
 const { abs, hypot, max, min } = Math;
 const caves = JSON.parse(fs.readFileSync(new URL('../public/data/caves/caves.json', import.meta.url))), run = g => { let r; do r = g.next(); while (!r.done); return r.value; };
 const plans = new Map(caves.map(c => [c.id, planRoute(c)]));
+// The handrail at Hwanseongul blocks a walk, supports a jump on either
+// side and lets the visitor step back down without crossing the barrier.
+for (const dt of [.1, 1 / 60]) for (const side of [-1, 1]) {
+  const R = plans.get('hwanseon'), c = createWalker(R);
+  const move = (dir, jump) => {
+    for (let i = 0; i < Math.round(.8 / dt); i++) walk(R, c, dt, 0, dir, R.yaw(c.s) + Math.PI, false, jump);
+  };
+  move(side, false);
+  assert(abs(c.u) < DECK && c.grounded && c.y === R.y(c.s));
+  move(side, true);
+  assert.equal(abs(c.u), DECK);
+  assert(c.grounded && abs(c.y - R.y(c.s) - 1.05) < .001);
+  move(0, true);
+  assert(c.grounded && !c.vy, 'holding jump cannot launch another jump');
+  move(-side, false);
+  assert(abs(c.u) < DECK && c.grounded && c.y === R.y(c.s));
+}
+
 // A straw must cross its support, leave headroom and never float beyond the arch.
 {
   const tips = [];
@@ -209,14 +227,22 @@ assert.equal(drawn.at(-1), room.scene, 'the cave is drawn in place of the city')
 assert.equal(person.parent, scene, 'and the visitor given back to the city after it');
 await wait(() => room.crew);
 assert(npc.guests.length && npc.guestOnly);
+g.keys.add('Space'); st.seat(.1); g.keys.delete('Space');
+assert(st.onGround && !st.vy, 'Seongnyu Cave starts in a 1.3 m crawl');
+let jumped = false;
 g.keys.add('KeyW'); g.keys.add('ShiftLeft');
 for (let i = 0; i < 4000 && room.walker.s < cave.open - 5; i++) {
   st.camYaw = room.route.yaw(room.walker.s) + Math.PI;
+  if (!jumped && room.route.h(room.walker.s) > 4) {
+    g.keys.add('Space'); st.seat(.1); g.keys.delete('Space');
+    assert(!st.onGround && st.vy > 0);
+    jumped = true;
+  }
   assert(st.seat(.1));
   assert(hypot(st.pos.x - gate.x, st.pos.z - gate.z) < 80, 'the body stays near the gate');
   if (i % 40 === 0) renderer.render(scene, g.camera);
 }
-assert(room.walker.s > cave.open - 5.1);
+assert(jumped && room.walker.s > cave.open - 5.1);
 const out = []; st.home.near(out);
 assert(out.some(o => /밖으로/.test(o.label)));
 const { pieces } = room;

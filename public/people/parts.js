@@ -58,7 +58,7 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
   function worn(p, props, names) {
     const list = (props || []).map(x => (typeof x === 'string' ? { name: x } : x)); if (!list.length) return {}; const f = fit(sourceOf({ ...p, list: joints(p, names) }), list);
     const all = [f.solid, f.dark && f.lens].filter(Boolean); if (!all.length) return { beard: f.beard }; const g = new Geometry(), index = []; let n = 0; for (const a of all) { for (const i of a.index) index.push(i + n); n += a.attributes.position[0].length / 3; } g.setIndex(index);
-    for (const k in all[0].attributes) { const w = all[0].attributes[k][1], o = new all[0].attributes[k][0].constructor(n * w); let at = 0; for (const a of all) { o.set(a.attributes[k][0], at); at += a.attributes[k][0].length; } g.setAttribute(k, new STAND_IN.BufferAttribute(o, w)); } return { solid: g, beard: f.beard };
+    for (const k in all[0].attributes) { const w = all[0].attributes[k][1], o = new all[0].attributes[k][0].constructor(n * w); let at = 0; for (const a of all) { o.set(a.attributes[k][0], at); at += a.attributes[k][0].length; } g.setAttribute(k, new STAND_IN.BufferAttribute(o, w)); } return { solid: g, frame: f.frame, beard: f.beard };
   }
   // The hairs of a beard as part of the lashes: the same sheet, always at one spot of the picture that is full of ink.
   const INK = [220 / 1024, 962 / 1024];
@@ -102,6 +102,7 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
       const m = out.kinds.skin, hand = Uint8Array.from({ length: m.position.length / 3 }, (_, i) => { let b = 0; for (let k = 1; k < 4; k++) if (m.weights[i * 4 + k] > m.weights[i * 4 + b]) b = k; return HAND.test(names[m.joints[i * 4 + b]]) ? 1 : 0; });
       m.index = m.index.filter((_, i) => { i -= i % 3; return !(hand[m.index[i]] && hand[m.index[i + 1]] && hand[m.index[i + 2]]); }); out.gloved = true;
     }
+    if (extra.frame) out.frame = extra.frame;
     if (extra.beard) out.beard = whiskers(extra.beard, slots, out.kinds.skin);
     return out;
   }
@@ -269,10 +270,15 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
   }
   const inward = b => ({ p: b.bindP, q: [-b.bindQ[0], -b.bindQ[1], -b.bindQ[2], b.bindQ[3]] }); // from the body into the space of a joint
   async function far(h, sex) {
-    const head = h.bones.find(b => b.name === 'Head').bindP[1]; let rig = 0; rigs.forEach((r, i) => { const d = x => Math.abs(h.leg / head - x.leg / x.head) + (x.sex === sex ? 0 : .02); if (d(r) < d(rigs[rig])) rig = i; }); const ref = rigs[rig], scale = head / ref.head;
-    const K = { ...h.kinds, ...(h.light && { cloth: dense(h.kinds.cloth) }), ...(h.beard && { skin: { ...h.kinds.skin, color: h.beard.tone } }) }, s = SHARE[3], tights = h.slots.reduce((a, u) => Math.max(a, sockOf(u.uSock || 0)?.top || 0), 0), coats = new Set(h.slots.flatMap((u, i) => (/^(coat|puffer|jacket)/.test(u.map) ? [i] : []))), tone = {}, seen = compact(h.kinds.cloth, h.kinds.cloth.index); tuck(seen, h.light ? K.cloth : seen, true, 0); for (const k of ['skin', 'cloth']) tone[k] = compact(k === 'skin' ? K.skin : seen, k === 'skin' ? skinIndex(K.skin, s.skin * (h.gloved ? .7 : 1), .6, [.12, .1, .3]) : garments(seen, s[k], [.15, .02, .1, ['Prune']]));
-    if (K.prop) tone.prop = compact(K.prop, simplify(K.prop, K.prop.index, propRoom(K.prop, 3, h.gloved ? 1.3 : 3), [.1, 0, .2, ['Prune']]));
-    if (K.hair) tone.hair = sheet(K.hair, 1); tone.marks = marks(K.lash, h.slots);
+    const atHead = h.bones.findIndex(b => b.name === 'Head'), skull = h.bones[atHead].bindP, head = skull[1];
+    let rig = 0; rigs.forEach((r, i) => { const d = x => Math.abs(h.leg / head - x.leg / x.head) + (x.sex === sex ? 0 : .02); if (d(r) < d(rigs[rig])) rig = i; }); const ref = rigs[rig], scale = head / ref.head;
+    const K = { ...h.kinds, ...(h.light && { cloth: dense(h.kinds.cloth) }), ...(h.beard && { skin: { ...h.kinds.skin, color: h.beard.tone } }) }, s = SHARE[3], tights = h.slots.reduce((a, u) => Math.max(a, sockOf(u.uSock || 0)?.top || 0), 0), coats = new Set(h.slots.flatMap((u, i) => (/^(coat|puffer|jacket)/.test(u.map) ? [i] : []))), tone = {}, seen = compact(h.kinds.cloth, h.kinds.cloth.index); tuck(seen, h.light ? K.cloth : seen, true, 0);
+    const face = farSkin(K.skin, K.lash, s.skin * (h.gloved ? .7 : 1), skull, h.bones.find(b => b.name === 'Neck')?.bindP);
+    tone.skin = face.mesh;
+    tone.cloth = compact(seen, garments(seen, s.cloth, [.15, .02, .1, ['Prune']]));
+    if (K.prop) tone.prop = compact(K.prop, farProps(K.prop, h.frame, h.gloved, atHead));
+    if (K.hair) tone.hair = sheet(K.hair, 1);
+    tone.marks = marks(K.lash, h.slots, face);
     const names = h.bones.map(b => b.name), order = [...bank.bones, ...names.filter(n => n.startsWith(SHELL))], to = new Int8Array(names.length), move = [];
     names.forEach((n, i) => { let b = h.bones[i]; while (b && !order.includes(b.name)) b = h.bones[names.indexOf(b.parent)]; to[i] = b ? order.indexOf(b.name) : 0; });
     // fingers are laid in a relaxed hand and then belong to the wrist
@@ -280,7 +286,15 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
     const parts = []; let n = 0, t = 0; for (const k in tone) { n += tone[k].position.length / 3; t += tone[k].index.length; }
     const o = { position: new Float32Array(n * 3), normal: new Int8Array(n * 4), color: new Uint8Array(n * 4), joints: new Uint8Array(n * 4), index: new Uint16Array(t) }; let v = 0, ti = 0; o.from = tone.skin.position; const P = [0, 0, 0], N = [0, 0, 0], at = [0, 0, 0], d = [0, 0, 0], w = new Float32Array(FAR_BONES), home = h.bones.map(inward);
     for (const k in tone) {
-      const m = tone[k], c = m.position.length / 3; if (k === 'marks') ink(m, o, tone.skin.position.length / 3, v); else if (k === 'hair' || k === 'prop') { await colours(k, m, h.slots, o.color, v); if (k === 'hair') { m.ink = fringe(m); ink(m, o, tone.skin.position.length / 3, v); } } else { const all = h.light && k === 'cloth' ? K.cloth : compact(K[k], K[k].index), n0 = all.position.length / 3, col = new Uint8Array(n0 * 4); await colours(k, all, h.slots, col, 0); average(all, col, m, o.color, v, k === 'skin' ? 1.35 : 1); tuck(m, K.cloth, k === 'cloth', .014, k === 'skin' ? tights : 0, k === 'cloth' ? coats : null); }
+      const m = tone[k], c = m.position.length / 3; if (k === 'marks') ink(m, o, tone.skin.position.length / 3, v); else if (k === 'hair' || k === 'prop') { await colours(k, m, h.slots, o.color, v); if (k === 'hair') { m.ink = fringe(m); ink(m, o, tone.skin.position.length / 3, v); } } else { const all = h.light && k === 'cloth' ? K.cloth : compact(K[k], K[k].index), n0 = all.position.length / 3, col = new Uint8Array(n0 * 4); await colours(k, all, h.slots, col, 0); average(all, col, m, o.color, v, k === 'skin' ? 1.35 : 1); tuck(m, K.cloth, k === 'cloth', .014, k === 'skin' ? tights : 0, k === 'cloth' ? coats : null, k === 'skin' ? face.throat : undefined); }
+      // Averaging from the full skin also copies the original socket normals.
+      // Light the new cheeks as one surface, without shadows from the eye holes.
+      if (k === 'skin' && face.mouth) {
+        const normal = smooth(m.position, m.index);
+        for (let i = 0; i < normal.length; i += 3) if (m.position[i + 1] >= face.throat) {
+          m.normal[i] = normal[i]; m.normal[i + 1] = normal[i + 1]; m.normal[i + 2] = normal[i + 2];
+        }
+      }
       for (let i = 0; i < c; i++) {
         P[0] = P[1] = P[2] = N[0] = N[1] = N[2] = 0; w.fill(0);
         for (let j = 0; j < 4; j++) { const x = m.weights[i * 4 + j] / 255; if (!x) continue; const b = m.joints[i * 4 + j], { p, q } = home[b], e = pose[b], s = e.spin ||= times(e.q, q); for (let k = 0; k < 3; k++) at[k] = m.position[i * 3 + k] - p[k]; rotate(q, at, at); for (let k = 0; k < 3; k++) at[k] /= scale; rotate(e.q, at, at); for (let k = 0; k < 3; k++) { P[k] += x * (at[k] + e.p[k]); d[k] = m.normal[i * 3 + k]; } rotate(s, d, d); for (let k = 0; k < 3; k++) N[k] += x * d[k]; w[to[b]] += x; }
@@ -292,17 +306,159 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
     o.index = lighter(o, o.index.slice(0, ti), parts, names.map((n, i) => (/^(Head|Neck)$/.test(n) ? to[i] : -1))); o.solid = ti; delete o.from;
     return { rig, scale, mesh: o, spans: parts.map(p => p.slice(0, 3)) }; // which triangles are skin, cloth, prop, hair and marks (tools/pc/world/passer.mjs)
   }
-  // Eyes and brows of the far shape: two bent strips each, a little in front of the face. A face without them looks like a mask.
-  function marks(lash, slots) {
-    const P = lash.position, pick = [], pos = [], colour = [], dark = [], index = [];
-    for (const slot of new Set(lash.slot)) for (const side of [-1, 1]) {
-      const brow = slots[slot].uNear > 0, all = []; for (let i = 0; i < lash.slot.length; i++) if (lash.slot[i] === slot && P[i * 3] * side > 0) all.push(i); if (!all.length) continue;
-      all.sort((a, b) => P[a * 3] - P[b * 3]); const tall = brow ? .0032 : .0042, first = pick.length;
-      for (const k of [.06, .5, .94]) { const mid = all[Math.round(k * (all.length - 1))], x = P[mid * 3], near = all.filter(i => Math.abs(P[i * 3] - x) < .006); let y = 0, z = -9; for (const i of near) { y += P[i * 3 + 1] / near.length; z = Math.max(z, P[i * 3 + 2]); } for (const e of [1, -1]) { pick.push(mid); pos.push(x, y + e * tall - (brow ? 0 : .002), z + .003); colour.push(brow ? slots[slot].uInk : [.05, .042, .038]); dark.push((brow ? .62 * slots[slot].uAmount[0] : .72) * (k === .5 ? 1 : .75)); } }
-      for (const q of [0, 2]) index.push(first + q, first + q + 1, first + q + 2, first + q + 2, first + q + 1, first + q + 3);
+  // A thin frame collapses to a few points when reduced with a pack,
+  // gloves or a mask. Spend part of the same budget on continuous rims.
+  function farProps(m, frame, gloved, head) {
+    const budget = propRoom(m, 3, gloved ? 1.3 : 3), w = [.1, 0, .2, ['Prune']];
+    if (!frame) return simplify(m, m.index, budget, w);
+    const { first, last, wire } = frame, t = m.index, left = budget - wire.length / 3;
+    const face = [], rest = [];
+    for (let i = 0; i < t.length; i += 3) {
+      if (i >= first && i < last) continue;
+      const dst = m.joints[4 * t[i]] === head ? face : rest;
+      dst.push(t[i], t[i + 1], t[i + 2]);
     }
-    const o = take(lash, pick); o.position.set(pos); for (let i = 0; i < pick.length; i++) o.normal.set([0, .1, 1], i * 3); o.index = Uint32Array.from(index); o.tint = colour; o.ink = dark; return o;
+    if (!face.length && !rest.length) return wire;
+    const reserved = rest.length ? Math.ceil(left * .38) : 0;
+    const cap = simplify(m, Uint32Array.from(face), left - reserved, w);
+    const body = simplify(m, Uint32Array.from(rest), Math.max(reserved, left - cap.length / 3), w);
+    return [...wire, ...cap, ...body];
   }
+
+  // The head in a shared walk is only a handful of pixels high until somebody
+  // passes the camera. Keep the profile of that person's own face at both sizes.
+  // Trace the skin round the head, more finely between the temples. The samples
+  // are source vertices, so they keep their skin tone and joint weights.
+  function farSkin(m, lash, total, skull, neck) {
+    const p = m.position, a = lash.position, weights = [.12, .1, .3];
+    const fallback = () => ({ mesh: compact(m, skinIndex(m, total, .6, weights)) });
+    if (!neck || !a.length) return fallback();
+    // The distance from the centre to the outside brow scales with the skull.
+    let w = 0, y = 0, z = 0;
+    for (let i = 0; i < a.length; i += 3) {
+      w = Math.max(w, Math.abs(a[i]));
+      y += a[i + 1]; z += a[i + 2];
+    }
+    y *= 3 / a.length; z *= 3 / a.length;
+    let crown = 0, chin = y, tip = -1;
+    for (let i = 0; i < p.length; i += 3) {
+      if (p[i + 1] > p[crown + 1]) crown = i;
+      const h = p[i + 1] - y;
+      if (h < -2.14 * w || h > 0 || Math.abs(p[i]) > .23 * w) continue;
+      if (p[i + 2] > z - .41 * w) chin = Math.min(chin, p[i + 1]);
+      if (tip < 0 || p[i + 2] > p[tip + 2]) tip = i;
+    }
+    const lower = y - chin, upper = p[crown + 1] - y;
+    if (!(w > 0 && lower > 0 && upper > 0 && tip >= 0)) return fallback();
+
+    // Collar, throat, jaw, mouth, nose, lids, brows and two rings above the brow.
+    // With gloves the skin has a smaller share of the triangle budget.
+    const rows = [neck[1] - .016, chin - .008, chin + .08 * lower, y - .68 * lower,
+      p[tip + 1], y - .12 * lower, y + .16 * upper, y + .51 * upper, y + .83 * upper];
+    const angles = (total < 260 ? [0, 9, 23, 44, 98, 180, 262, 316, 337, 351]
+      : [0, 9, 23, 44, 76, 120, 180, 240, 284, 316, 337, 351]).map(d => d * Math.PI / 180);
+    const cols = angles.length, sin = angles.map(Math.sin), cos = angles.map(Math.cos);
+    const best = new Float32Array(rows.length * cols).fill(-Infinity), at = new Int32Array(best.length).fill(-1);
+    const axis = rows.map((_, r) => skull[2] + (r < 2 ? (neck[2] - skull[2]) * (r ? .62 : 1) : r < 4 ? .38 * w : 0));
+    for (let i = 0; i < p.length; i += 3) {
+      const x = p[i], height = p[i + 1];
+      if (height < rows[0] - .02 || Math.abs(x) > 1.85 * w) continue;
+      for (let r = 0; r < rows.length; r++) {
+        const h = height - rows[r];
+        if (Math.abs(h) > .46 * w) continue;
+        const f = p[i + 2] - axis[r];
+        if (r < 2 && (Math.abs(f) > .92 * w || Math.abs(x) > w)) continue;
+        // Prefer the outer surface over a point inside a nostril or socket.
+        // Penalise vertical drift more heavily to keep neighbouring rows apart.
+        for (let j = 0; j < cols; j++) {
+          const k = r * cols + j, radius = x * sin[j] + f * cos[j], side = x * cos[j] - f * sin[j];
+          const score = radius - (10 * side * side + 18 * h * h) / w;
+          if (radius > 0 && score > best[k]) { best[k] = score; at[k] = i / 3; }
+        }
+      }
+    }
+    at[4 * cols] = tip / 3;
+    if (at.includes(-1)) return fallback();
+    const index = [];
+    function tri(a, b, c) { if (a !== b && a !== c && b !== c) index.push(a, b, c); }
+    for (let r = 0; r < rows.length; r++) for (let j = 0; j < cols; j++) {
+      const u = r * cols + j, v = r * cols + (j + 1) % cols;
+      if (r === rows.length - 1) tri(at[u], at[v], crown / 3);
+      else { tri(at[u], at[v], at[u + cols]); tri(at[v], at[v + cols], at[u + cols]); }
+    }
+
+    // Overlap the neck at the collar, keeping a few anchors on the adjoining
+    // body. Keep the shins and hands when rebuilding the skin below it.
+    const body = [], lock = new Uint8Array(p.length / 3), t = m.index;
+    for (let i = 0; i < t.length; i += 3) {
+      if (p[t[i] * 3 + 1] > rows[1] || p[t[i + 1] * 3 + 1] > rows[1] || p[t[i + 2] * 3 + 1] > rows[1]) continue;
+      body.push(t[i], t[i + 1], t[i + 2]);
+    }
+    for (let i = 0; i < cols; i += 3) lock[at[i]] = 1;
+    const rest = simplify(m, Uint32Array.from(body), .68 * total, weights, lock);
+    for (const i of rest) index.push(i);
+    return { mesh: compact(m, index), throat: rows[0], mouth: { w, y: y - .646 * lower, z: p[tip + 2] - .26 * w } };
+  }
+
+  // Ray from in front, in the bind pose. Put each end of a strip on the
+  // reduced cheek before the shared walk turns it towards the street.
+  function surface({ position: p, index }, x, y, fallback) {
+    let front = -Infinity;
+    for (let i = 0; i < index.length; i += 3) {
+      const a = index[i] * 3, b = index[i + 1] * 3, c = index[i + 2] * 3;
+      const bx = p[b] - p[a], by = p[b + 1] - p[a + 1], cx = p[c] - p[a], cy = p[c + 1] - p[a + 1];
+      const det = bx * cy - by * cx;
+      if (det <= 0) continue;
+      const u = (x - p[a]) * cy - (y - p[a + 1]) * cx, v = bx * (y - p[a + 1]) - by * (x - p[a]);
+      if (u < 0 || v < 0 || u + v > det) continue;
+      front = Math.max(front, p[a + 2] + (u * (p[b + 2] - p[a + 2]) + v * (p[c + 2] - p[a + 2])) / det);
+    }
+    return front > fallback - .035 ? front : fallback;
+  }
+
+  function marks(lash, slots, { mesh, mouth }) {
+    const P = lash.position, pick = [], pos = [], colour = [], dark = [], index = [];
+    const steps = [-1, -.5, 0, .5, 1];
+    function join(first) {
+      for (let q = first; q < pick.length - 2; q += 2) index.push(q, q + 1, q + 2, q + 2, q + 1, q + 3);
+    }
+    for (const slot of new Set(lash.slot)) for (const side of [-1, 1]) {
+      const brow = slots[slot].uNear > 0, all = [];
+      for (let i = 0; i < lash.slot.length; i++) if (lash.slot[i] === slot && P[i * 3] * side > 0) all.push(i);
+      if (!all.length) continue;
+      all.sort((a, b) => P[a * 3] - P[b * 3]);
+      const tall = brow ? .0032 : .0047, first = pick.length;
+      for (const t of steps) {
+        const k = .5 + t * (brow ? .335 : .425), mid = all[Math.round(k * (all.length - 1))], x = P[mid * 3];
+        const near = all.filter(i => Math.abs(P[i * 3] - x) < .006);
+        let y = 0, z = -Infinity;
+        for (const i of near) { y += P[i * 3 + 1] / near.length; z = Math.max(z, P[i * 3 + 2]); }
+        const centre = surface(mesh, x, y, z), ink = brow ? .72 * slots[slot].uAmount[0] : t === 0 ? .95 : .74;
+        for (const e of [1, -1]) {
+          const h = y + e * tall * (1 - .68 * t * t) - (brow ? 0 : .002);
+          pick.push(mid);
+          pos.push(x, h, Math.max(surface(mesh, x, h, z), centre - .0015) + .0038);
+          colour.push(brow ? slots[slot].uInk : [.03, .024, .016]);
+          dark.push(ink * (1 - (k - .5) ** 2));
+        }
+      }
+      join(first);
+    }
+    if (mouth && pick.length) {
+      const { w, y, z } = mouth, first = pick.length;
+      for (const t of steps) for (const e of [1, -1]) {
+        const x = t * w * .4, h = y + (.044 * e * (1 - .73 * t * t) + .023 * t * t) * w;
+        pick.push(pick[0]); // same head joint as the lids
+        pos.push(x, h, surface(mesh, x, h, z) + .0026);
+        colour.push([.18, .048, .039]); dark.push(.72 - .27 * t * t);
+      }
+      join(first);
+    }
+    const o = take(lash, pick); o.position.set(pos);
+    for (let i = 0; i < pick.length; i++) o.normal.set([0, .1, 1], i * 3);
+    o.index = Uint32Array.from(index); o.tint = colour; o.ink = dark; return o;
+  }
+
   // The open edge of the hair above the face ends a little higher and lets the skin through: a closed sheet would be a block over the eyes.
   function fringe({ position: P, index: T }) {
     const n = P.length / 3, edge = new Uint8Array(n), seen = new Map(), key = i => `${Math.round(P[i * 3] * 5e3)} ${Math.round(P[i * 3 + 1] * 5e3)} ${Math.round(P[i * 3 + 2] * 5e3)}`; let top = -9, z = 0; for (let i = 0; i < n; i++) { top = Math.max(top, P[i * 3 + 1]); }
@@ -363,7 +519,9 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
   // Coarse layers no longer lie exactly over each other: what is under another garment goes, and its edge steps back.
   // coats: outer garments. Cloth under one goes in by UNDER, for the few flat panels of a coarse coat cut deep. What lies level with one is under it too, or a light vest shows through at the bust.
   // sock: how far up the skin is dyed as tights. Those legs show between boot and skirt: pushed in as deep as the rest, a leg is a stick.
-  function tuck(m, cloth, own, push = .014, sock = 0, coats = null) {
+  // The far collar sits close on both sides of the neck. Keep the throat
+  // joined to the jaw, with just enough inset to clear the fabric.
+  function tuck(m, cloth, own, push = .014, sock = 0, coats = null, throat = Infinity) {
     const P = m.position, N = m.normal, Q = cloth.position, n = P.length / 3, hidden = new Uint8Array(n), step = .02, grid = new Map(), next = new Int32Array(cloth.slot.length), key = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512, cell = v => Math.floor(v / step);
     for (let i = 0; i < cloth.slot.length; i++) { const k = key(cell(Q[i * 3]), cell(Q[i * 3 + 1]), cell(Q[i * 3 + 2])); next[i] = grid.get(k) ?? -1; grid.set(k, i); }
     const under = (x, y, z, nx, ny, nz, slot) => { // is there cloth close above this place?
@@ -375,14 +533,14 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
     for (let i = 0; i < n; i++) { const l = 1 / (Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1); hidden[i] = under(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3] * l, N[i * 3 + 1] * l, N[i * 3 + 2] * l, m.slot[i]); }
     // A long triangle can have its corners in the boot and under the skirt and still be the calf between them: then places inside it are asked too.
     for (let t = 0; t < T.length; t += 3) {
-      const a = T[t], b = T[t + 1], c = T[t + 2]; if (hidden[a] && hidden[b] && hidden[c]) {
+      const a = T[t], b = T[t + 1], c = T[t + 2]; if (hidden[a] && hidden[b] && hidden[c] && (throat === Infinity || Math.max(P[a * 3 + 1], P[b * 3 + 1], P[c * 3 + 1]) < throat)) {
         const ys = [P[a * 3 + 1], P[b * 3 + 1], P[c * 3 + 1]]; if (Math.max(...ys) - Math.min(...ys) < LONG) continue;
         if (AMONG.every(([f, g, e]) => { for (let q = 0; q < 3; q++) { X[q] = P[a * 3 + q] * f + P[b * 3 + q] * g + P[c * 3 + q] * e; D[q] = N[a * 3 + q] * f + N[b * 3 + q] * g + N[c * 3 + q] * e; } const l = 1 / (Math.hypot(...D) || 1); return under(...X, D[0] * l, D[1] * l, D[2] * l, m.slot[a]); })) continue;
       }
       keep[k++] = a; keep[k++] = b; keep[k++] = c;
     }
     m.index = keep.slice(0, k);
-    if (push) for (let i = 0; i < n; i++) if (hidden[i]) { const d = (P[i * 3 + 1] < sock ? push * .2 : hidden[i] > 1 ? UNDER : push) / (Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1); for (let q = 0; q < 3; q++) P[i * 3 + q] -= N[i * 3 + q] * d; }
+    if (push) for (let i = 0; i < n; i++) if (hidden[i]) { const d = (P[i * 3 + 1] >= throat ? .006 : P[i * 3 + 1] < sock ? push * .2 : hidden[i] > 1 ? UNDER : push) / (Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1); for (let q = 0; q < 3; q++) P[i * 3 + q] -= N[i * 3 + q] * d; }
   }
 
   // Colour of every point: what the near materials show there, averaged over a few centimetres.

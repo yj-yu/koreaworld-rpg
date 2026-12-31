@@ -214,6 +214,7 @@ export async function createVisit(b, scene, env) {
   // ---- the clock ----
 
   const rental = createRental({
+    ready: () => !!R && at > -1e8,
     K, b, env, place, piece, water, now: () => now, board: (x, y, z, yaw, rx, rz) => R.put(bone.board, x - origin[0], y - origin[1], z - origin[2], yaw, rx, rz), hide: () => R?.hide(bone.board),
   });
 

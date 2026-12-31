@@ -1,4 +1,5 @@
 // 처방전(public/lib/prescription.js): 의원 진료 뒤 3일 동안 어느 약국에서나 한 번, 2026과 2027 약값, 가산, 나이, 의료급여. 실제 가게 카드로도 산다
+import { xz as toXZ } from '../public/visit/places.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const mem = new Map();
@@ -41,7 +42,7 @@ const element = () => { const el = { style: {}, children: [], dataset: {}, class
 globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, createElement: element, head: element(), body: element(), addEventListener() {} };
 let wallet = 100000, life = { n: { uuid: 'a', age: 40 } }; const be = uuid => { life = { n: { uuid, age: 40 } }; };
 const quests = { stats: () => ({ won: wallet }), addWon: n => { wallet += n; } };
-const ci = await createCityInteract({ st: { mode: 'walk', pos: { x: 0, z: 0 } }, npc: () => ({ life }), toLL: () => [37.5, 127], quests: async () => quests, toast: (...a) => toasts.push(a) });
+const ci = await createCityInteract({ toXZ, st: { mode: 'walk', pos: { x: 0, z: 0 } }, npc: () => ({ life }), toLL: () => [37.5, 127], quests: async () => quests, toast: (...a) => toasts.push(a) });
 const visit = async (sk, name) => { nodes.length = 0; await ci.run({ kind: 'shop', sk, name, icon: '+', x: 0, z: 0, cat: 1, inRoom: true }); return nodes.filter(e => e.className === 'ci-row'); };
 const labels = rows => rows.map(r => r.children[0].textContent);
 const buy = async row => { const w = wallet; row.onclick(); await nodes.find(e => e.className === 'ci-confirm').onclick(); return w - wallet; };

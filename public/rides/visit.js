@@ -19,7 +19,14 @@ export function createPass({ g, say, hour, people, signal, storage, fare }) {
     const pass = day(), n = price(), q = await game.ensureQuests?.().catch(() => null);
     if (!valid() || pass !== day()) return false;
     if (has()) return true;
-    if (q?.addWon && ((q.stats?.().won ?? 0) < n || q.addWon(-n) === false)) say('지갑에 {n}원이 없어서, 오늘은 신의 권능으로 그냥 들어왔어요.', { n: n.toLocaleString() });
+    // The no-money privilege requires a working wallet. A missing one
+    // must not create a pass or claim that a charge went through.
+    const balance = q?.stats?.()?.won;
+    if (!q?.addWon || !Number.isFinite(balance)) {
+      say('지갑을 열지 못했어요. 잠시 후 다시 결제해 주세요.');
+      return false;
+    }
+    if (balance < n || q.addWon(-n) === false) say('지갑에 {n}원이 없어서, 오늘은 신의 권능으로 그냥 들어왔어요.', { n: n.toLocaleString() });
     else say('종합이용권을 {n}원에 샀어요. 오늘 하루 모든 놀이기구를 탈 수 있어요.', { n: n.toLocaleString() });
     saved.set(storage, pass);
     try { storage.write(pass); } catch {}

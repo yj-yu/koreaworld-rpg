@@ -15,6 +15,37 @@ const eye = (d = 7) => {
 assert.equal(eye(), 7);
 assert.equal(eye(12), 12, 'user zoom stays responsive on open ground');
 const wall = { pts: [501,-4,501.03,-4,501.03,4,501,4], x0:501, x1:501.03, z0:-4, z1:4, top:12 };
+// Start on foot with no traffic pack. Run the browser entry's real setup
+// without its CSS imports or any of the unrelated manager factories.
+{
+  const src = readFileSync(new URL('../src/lazy-entry.js', import.meta.url), 'utf8');
+  const setup = src.slice(src.indexOf('function createLazy('));
+  const slots = setup.match(/const \[([^\]]+)\] = A;/)[1].split(',').map(s => s.trim());
+  const coll = new ChunkCollider(), R = {};
+  const shop = {}, layers = [];
+  const args = { coll, R, setStreetProps: props => layers.push(...props) };
+  const load = file => async () => {
+    assert.equal(file, 'structs/walk-camera.js');
+    return { createWalkCamera };
+  };
+  const create = Function('motionClock', 'modelModule', 'shopLayer', 'return ' + setup)(() => {}, load, ({ coll: world }) => {
+    assert.equal(world, coll);
+    return shop;
+  });
+  create(slots.map(key => args[key]));
+  assert.ok(layers.length === 1 && layers[0] === shop, 'start shop doors before the traffic pack');
+  await Promise.resolve();
+  assert.equal(typeof R.walkCam, 'function', 'protect the first walk before traffic or bus stops load');
+  assert.equal(R.traffic, undefined);
+  const look = () => {
+    const e = target.clone().add(v(7, 1, 0));
+    R.walkCam(e, target, 1 / 60, R.busStops?.stops);
+    return e.x;
+  };
+  assert.equal(look(), 505);
+  coll.byChunk.set('1,0', [wall]);
+  assert.ok(look() < 501, 'a wall that streams in while traffic is pending shields the camera');
+}
 // The elevated vestibule crosses the view near the player. An eye above
 // its bottom edge can still look underneath from ground level.
 {

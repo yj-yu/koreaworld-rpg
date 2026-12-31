@@ -268,6 +268,13 @@ export function installDetail({budget,origin}) {
   const pulse=(age,start,len)=>smooth(1-Math.abs((age-start)*2/len-1));
   const occupied=a=>a.ab || a.kdT>0 || a.sit || a.wv>0 || a.gaitMode<0 || a.grT>0 ||
     a.gesture && a.gesture!=='none' || a.wsPh || a.re || a._crossWalk || a.act;
+  // Posture has separate encodings for bending forward and back.
+  // Add a small lean in radians, leaving an untouched pose bit for bit.
+  function tiltPose(posture,amount) {
+    if (!amount) return posture;
+    const tilt=(posture<.5 ? -posture*.14 : (posture-.5)*.44)+amount;
+    return tilt<0 ? Math.min(.49,-tilt/.14) : Math.min(.99,.5+tilt/.44);
+  }
   function exchange(a,time,head,posture,smile,viewer,owner) {
     const id=a.npc?.uuid;
     const talking=a.talkT>0 && a.w;
@@ -359,12 +366,9 @@ export function installDetail({budget,origin}) {
       exchanges.delete(a);
       return;
     }
-    // Apply the small lean in radians. Posture has separate encodings
-    // for bending forward and back. Preserve authored nods and laughter.
+    // Preserve authored nods and laughter.
     if (a.nodWeight>0 || a.lauW>0 || Math.abs(head)>.95 || Math.abs(smile)>=.65) return;
-    const lean=posture<.5?-posture*.14:(posture-.5)*.44;
-    const tilt=lean+last.bend;
-    const q=last.bend===0?posture:tilt<0?Math.min(.49,-tilt/.14):Math.min(.99,.5+tilt/.44);
+    const q=tiltPose(posture,last.bend);
     return [head+last.yaw*(1-Math.abs(head)/.95),q,smile+last.joy*(1-Math.abs(smile)/.65)];
   }
   // Walkers have already chosen a passing side. Let the one making
@@ -485,10 +489,95 @@ export function installDetail({budget,origin}) {
     const delta=Math.atan2(x,z)-a.yaw;
     const angle=Math.max(-.76,Math.min(.76,Math.atan2(Math.sin(delta),Math.cos(delta))));
     const yaw=head+glanceTurn(t,(angle-head)*look*(first ? .46 : .42));
-    const lean=posture<.5?-posture*.14:(posture-.5)*.44;
-    const tilt=lean+nod*(.043+.022*seed);
-    const q=!nod?posture:tilt<0?Math.min(.49,-tilt/.14):Math.min(.99,.5+tilt/.44);
+    const q=tiltPose(posture,nod*(.043+.022*seed));
     return [yaw,q,smile+(smile<0?0:(first ? .065 : .13)*Math.max(nod,look))];
+  }
+  // A stop has its own small line, with one place per rider. A new
+  // arrival can acknowledge the neighbour who watches them settle in.
+  // Key the memory by the assigned place. Never retain a queue in a face.
+  const waits=walkers && new WeakMap();
+  function atRest(a,t,viewer,owner) {
+    return t?.epoch===epoch && t.id && t.id===a.npc?.uuid && t.id!==owner &&
+      a._rd===10 && !a._bus && a.gaitMode===0 && (a.st.x-a.x)**2+(a.st.z-a.z)**2<.04 &&
+      (a.x-viewer.x)**2+(a.z-viewer.z)**2<reach2 && Math.abs(a.y-viewer.y)<2 &&
+      Number.isFinite(a.yaw) && Math.cos(a.st.yaw-a.yaw)>.94 &&
+      !occupied(a) && !risk(a) && !exchanges.has(a) && !a.st.peer &&
+      !a.chat && !a.say && !a.shv && !a.hl && !a.task && !a.snack && !a._cp && !a.xg &&
+      !a.cmp && !a._escort && !a.hH && !a.stall && !a.strl &&
+      !(a.talkT>0 || a.nodWeight>0 || a.lauW>0);
+  }
+  function stopTurn(a,b) {
+    const angle=Math.atan2(b.x-a.x,b.z-a.z)-a.yaw;
+    return Math.atan2(Math.sin(angle),Math.cos(angle));
+  }
+  function atShelter(a,viewer,owner,head,posture,smile) {
+    const place=a.st,line=place?.qk?.line,t=history.get(a);
+    if (!line) return;
+    if (place.qk.serving || !t || t.epoch!==epoch || !t.id || t.id!==a.npc?.uuid || t.id===owner ||
+        !((a.x-viewer.x)**2+(a.z-viewer.z)**2<reach2) || Math.abs(a.y-viewer.y)>2) {
+      waits.delete(place);
+      return;
+    }
+    let s=waits.get(place);
+    if (!s || s.id!==t.id || s.owner!==owner || clock-s.at>.45) {
+      s={id:t.id,owner,met:-Infinity};
+      waits.set(place,s);
+    }
+    s.at=clock;
+    if (!s.still) {
+      const dx=place.x-a.x,dz=place.z-a.z,d2=dx*dx+dz*dz;
+      if (a.gaitMode===1 && d2<4 && d2>.04 && dx*t.vx+dz*t.vz>.12) s.walk=clock;
+      if (a.gaitMode!==0 || !(d2<.04)) return;
+      s.still=clock;
+    }
+    let pair=s.pair;
+    if (!pair) {
+      // Read the queue once on arrival. No polling or repeat greetings
+      // from people who have been standing here all along. Allow the
+      // four-second watch check on arrival to finish first.
+      if (!(s.still-s.walk<.8) || clock-s.still<.25 || clock-s.still>5.6 ||
+          !atRest(a,t,viewer,owner) || Math.abs(head)>.8) return;
+      s.walk=undefined;
+      const index=line.indexOf(a);
+      if (index<0) return;
+      let best=2.2*2.2,j=-1;
+      for (let i=0;i<line.length;i++) {
+        const b=line[i];
+        if (b._rd===11) return;
+        if (b===a || b.st?.qk!==place.qk || Math.abs(b.y-a.y)>.35) continue;
+        const r=waits.get(b.st),d=(b.x-a.x)**2+(b.z-a.z)**2;
+        if (!r || !(d>.55*.55 && d<best && clock-r.still>.6 && clock-r.at<.25 &&
+            clock-r.met>5 && r.owner===owner && r.id===b.npc?.uuid && r.id!==t.id &&
+            atRest(b,history.get(b),viewer,owner) && Math.abs(stopTurn(b,a))<2.12 && Math.abs(stopTurn(a,b))<2.25)) continue;
+        best=d;j=i;
+      }
+      if (j<0) return;
+      const b=line[j],r=waits.get(b.st);
+      r.walk=undefined;
+      s.met=r.met=clock;
+      const seed=((a.hs0^b.hs0)>>>0)%17/17;
+      pair=s.pair=r.pair={start:clock,lead:r.id,first:j,second:index,seed};
+    }
+    const first=pair.lead===t.id,b=line[first?pair.second:pair.first];
+    const r=b && waits.get(b.st),age=clock-pair.start;
+    if (age>1.28 || pair.over) { s.pair=null; return; }
+    if (line[first?pair.first:pair.second]!==a || b?.st?.qk!==place.qk || r?.pair!==pair ||
+        r.id!==b.npc?.uuid || Math.abs(b.y-a.y)>.35 || !atRest(a,t,viewer,owner) ||
+        !atRest(b,history.get(b),viewer,owner) || Math.abs(head)>.84 || Math.abs(smile)>.6) {
+      pair.over=true;
+      return;
+    }
+    if (!first && pair.seen==null) return;
+    const start=first ? 0 : Math.max(pair.seen+.1,.26+pair.seed*.12);
+    const weight=pulse(age,start,first ? .82 : .78);
+    if (!weight) return;
+    const angle=stopTurn(a,b);
+    const target=Math.max(-.87,Math.min(.87,angle));
+    const yaw=Math.max(-.38,Math.min(.38,target-head))*weight;
+    if (first && Math.abs(yaw)>.022) pair.seen??=age;
+    const nod=first ? 0 : pulse(age,start+.1,.5)*(.025+.018*pair.seed);
+    const pose=tiltPose(posture,nod);
+    return [head+yaw,pose,smile+(smile<0 ? 0 : weight*(first ? .04 : .08))];
   }
   function risk(actor,holdingHands=false) {
     const t=history.get(actor);
@@ -502,10 +591,12 @@ export function installDetail({budget,origin}) {
     const alert=risk(actor);
     if (budget.level>=2 && viewer && Number.isFinite(time) && !alert) {
       const answer=exchange(actor,time,head,posture,smile,viewer,owner) ||
-        acknowledge(actor,viewer,owner,head,posture,smile);
+        (actor._rd===10 ? atShelter(actor,viewer,owner,head,posture,smile) :
+          acknowledge(actor,viewer,owner,head,posture,smile));
       if (answer) { gestures.delete(actor); return answer; }
     } else {
       exchanges.delete(actor);
+      if (actor._rd===10) waits?.delete(actor.st);
       const pass=history.get(actor)?.pass;
       if (pass) pass.over=true;
     }

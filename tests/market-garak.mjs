@@ -54,4 +54,114 @@ for (const s of SALES) for (let n = 0; n < 60; n++) {
   const [, lo, hi] = s.lots.find(l => l[0] === ask.name); assert.ok(ask.price >= lo && ask.price <= hi); assert.equal(ask.choices.filter(c => c === ask.price).length, 1); assert.ok(ask.choices.every(c => c > 0));
   assert.deepEqual(ask.choices.map(c => score(c, ask.price)).filter(v => v === 15).length, 1);
 }
+
+// A single F or touch offer must expose all three prices and no payment.
+// Keep the real clock out of this test, including the closing bell.
+{
+  const { auctionGame, counterSales } = await import('../public/markets/garak.js');
+  const { THINGS } = await import('../public/ui/things-to-do.js');
+  const { xz } = await import('../public/visit/places.js');
+  const pins = THINGS.flatMap(([, rows]) => rows.flatMap(row => row[2] ?? [])).filter(p => p[3] === 'market-garak');
+  assert.equal(pins.length, 2);
+  const [x, z] = P.toWorld(plan.auction.s, plan.auction.t);
+  const point = ([, lat, lon]) => xz(lat, lon);
+  const [ax, az] = point(pins[1]);
+  assert(Math.hypot(ax - x, az - z) < 9);
+  const [s, t] = P.toLocal(...point(pins[0]));
+  assert(plan.shops.some(q => Math.hypot(Math.max(0, Math.abs(s - q.s) - q.w + .4), t - q.t) <= 1.7));
+  const g = { st: { pos: { x: ax, z: az } }, npc: { life: { n: { uuid: 'a' } } }, interact: { show(_, lines, rows) { hint = lines; buttons = rows; } } };
+  const kept = {}, points = [], before = Date.now;
+  let hour = 13, hint, buttons, seconds = 180002;
+  const K = { G: () => g, L: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), kept, onFoot: () => true,
+    reward: n => points.push(n), save() {}, say() {}, kst: () => new Date('2027-07-03'), hour: () => hour };
+  {
+    const source = plan.shops.find(q => Math.hypot(Math.max(0, Math.abs(s - q.s) - q.w + .4), t - q.t) <= 1.7);
+    const q = { ...source, turn: 0 }, alt = { ...q, id: 'next' }, items = SALE[q.line];
+    const stock = new Map([q, alt].map(o => [o.id, { hours: [0, 24] }]));
+    const paid = [], awarded = [];
+    let funds = 1, now = 0;
+    const shop = counterSales({ ...K, kept: {}, reward: n => awarded.push(n),
+      async pay(n, valid) {
+        await Promise.resolve();
+        if (!valid() || funds < n) return false;
+        funds -= n;
+        paid.push(n);
+        return true;
+      },
+    }, { by() {}, busy() {}, say() {} }, stock, () => true);
+    const clock = performance.now;
+    try {
+      performance.now = () => now;
+      [g.st.pos.x, g.st.pos.z] = point(pins[0]);
+      await shop(q);
+      assert.equal(q.turn, 0, 'a failed sale does not lock a retry');
+      funds = 100000;
+      await Promise.all([shop(q), shop(q)]);
+      for (now of [250, 500]) await shop(q);
+      assert.deepEqual(paid, [items[0][1]], 'the next offer is not a second receipt');
+      await shop(alt);
+      now = 700;
+      await shop(q, 0);
+      await shop(q);
+      assert.deepEqual(paid, [items[0][1], items[0][1], items[1][1]]);
+      assert.deepEqual(awarded, [20]);
+    } finally {
+      performance.now = clock;
+      g.st.pos = { x: ax, z: az };
+    }
+  }
+  const board = auctionGame(K, x, z);
+  const offer = () => { const out = []; board.near(out); assert.equal(out.length, 1); return out[0]; };
+  const bell = () => board.update(lotAt(hour, seconds));
+  try {
+    Date.now = () => seconds * 1000;
+    assert.equal(offer().label, '경매 시간표 보기');
+    hour = 20;
+    for (const i of [2, 0, 1]) {
+      const lot = lotAt(hour, seconds);
+      offer().run();
+      assert(hint[0].includes('예상 낙찰가'));
+      assert.deepEqual(buttons.map(([t, fee]) => [t, fee]), lot.choices.map(w => [w.toLocaleString('ko-KR') + '원', null]));
+      buttons[i][2](); buttons[(i + 1) % 3][2]();
+      assert(offer().label.includes(lot.choices[i].toLocaleString('ko-KR')));
+      seconds += 9; assert(!offer().label.includes('무료'));
+      seconds += 5; bell(); bell();
+      seconds += 4;
+    }
+    assert.equal(kept.guesses, 3);
+    assert(hint[1].includes('2번 중'));
+    const first = points.slice();
+    for (const change of [() => { g.st.tpFrom = []; }, () => { g.npc.life.n.uuid += 'x'; }, () => { hour = 23; }]) {
+      hour = 20;
+      offer().run(); buttons[0][2](); change(); seconds += 14; bell(); seconds += 4;
+      assert.equal(kept.guesses, 3, 'same lot number is insufficient after travel, another customer or a different sale');
+    }
+    hour = 20;
+    offer().run(); seconds += 10; buttons[0][2](); seconds += 4; bell();
+    assert.equal(kept.guesses, 3, 'bids were already visible');
+    assert.deepEqual(points, first);
+    // The first frame after restoring a background tab can be the next
+    // lot. Score the previous entry once even if near runs before update.
+    for (const scanFirst of [true, false]) {
+      seconds = (Math.floor(seconds / LOT) + 1) * LOT + 1;
+      const l = lotAt(hour, seconds), n = kept.guesses;
+      offer().run(); buttons[l.choices.indexOf(l.price)][2]();
+      seconds += LOT;
+      if (scanFirst) assert(offer().label.includes('무료'));
+      bell(); offer(); bell();
+      assert.equal(kept.guesses, n + 1);
+      assert(hint.some(line => line.includes(n + '번 중')));
+    }
+    const n = kept.guesses;
+    for (const leave of [
+      () => { g.st.tpFrom = []; seconds += LOT; },
+      () => { g.st.pos.x += 30; seconds += LOT; },
+      () => { seconds += 2 * LOT; },
+    ]) {
+      offer().run(); buttons[0][2]();
+      leave(); bell(); g.st.pos.x = ax;
+      assert.equal(kept.guesses, n, 'discard stale or abandoned guesses');
+    }
+  } finally { Date.now = before; }
+}
 console.log(`market-garak ok: ${sheds} halls opened, ${H.list.length} pieces, ${plan.people.length} people, ${rect.length} solids`);

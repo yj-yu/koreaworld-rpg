@@ -1,5 +1,6 @@
 // Danggol below Taebaeksan: snow figures lit in the evening, a block of snow for the hands, a sled run that really goes downhill.
 import * as R from './plan.js';
+import { visitor } from '../../../lib/visitor.js';
 import { FIGURES, block, sledRun, sled } from './build.js';
 import { createSite } from '../site.js';
 import { startRide } from '../ride.js';
@@ -12,6 +13,7 @@ const NAMES = Object.keys(FIGURES), RUN = NAMES.length, SIGN = RUN + 1, FIG = SI
 export function create(K) {
   const { G } = K, at = K.xz(R.LAT, R.LON), feel = { cheer: 0, hop: 0, clap: 0, film: 0 }, spot = {}, others = [{ off: -1.9, wait: 2, r: null }, { off: 1.9, wait: 7, r: null }];
   let y0 = 0, season = false, contest = false, hill = null, mine = null, B = null, run = null, squeal = 0; const S = createSite(K, {
+    choice: '눈축제 체험 선택',
     at, r: 70, seen: 320, phase: S => (R.inSeason(S.day) ? 2 : R.inContest(S.day) ? 1 : 0),
     *build(S, T) {
       season = R.inSeason(S.day); contest = R.inContest(S.day); y0 = S.ground(...at); const put = (k, x, z, r) => { const q = S.clear(at[0] + x, at[1] + z, r, 60); return spot[k] = { x: q[0], z: q[1], y: S.ground(...q) - y0 }; }, taken = [];
@@ -35,21 +37,74 @@ export function create(K) {
       if (mine) place(SLED, mine.s, 0); else S.R.hide(SLED); if ((squeal -= dt) < 0 && open) { squeal = 7; sound('cheer', heard(S.P, ...at, 40) * .3); }
     },
     offers(S, offer) {
-      if (S.ride) return; const p = S.P, b = spot.board, q = spot.block; offer(b.x, b.z, 2.2, '⛄', '눈축제 안내 보기', about); if (!season && !contest) return; const open = R.isOpen(S.day) || contest && S.day.h > 9 && S.day.h < 18;
-      if (open && B.done < B.all) offer(q.x, q.z, 2.1, '⛏️', '눈덩이 깎기', carve);
-      if (run && R.isOpen(S.day)) { const [x, z] = lane(1.2, 0); if (Math.abs(p.y - y0 - run.y - R.RUN.high) < 1.2) offer(x, z, 3.4, '🛷', '눈썰매 타기', slide); }
+      if (S.ride) return;
+      if (building()) offer(spot.block.x, spot.block.z, 2.1, '⛏️', '눈덩이 깎기', action(false, false));
+      if (run && above()) {
+        const [x, z] = lane(1.2, 0);
+        if (R.isOpen(S.day)) offer(x, z, 3.4, '🛷', '눈썰매 타기', action(false, true));
+        else offer(x, z, 3.4, '⛄', '눈축제 안내 보기', hours);
+      }
+      offer(spot.board.x, spot.board.z, 2.2, '⛄', '눈축제 안내 보기', info);
     },
-    leave() { if (hill) solidsOf()?.remove(hill); hill = null; mine = null; run = null; },
+    leave() { if (hill) solidsOf()?.remove(hill); hill = null; mine = null; run = null; B = null; },
   });
   const lane = (s, off) => [run.x + sin(run.a) * s + cos(run.a) * off, run.z + cos(run.a) * s - sin(run.a) * off];
+  const hours = () => K.say('🛷 눈썰매는 축제 기간 오전 10시부터 오후 5시까지 탑니다');
+  const info = () => season && !R.isOpen(S.day) ? hours() : about();
+  const building = () => B && B.done < B.all && (R.isOpen(S.day) || R.inContest(S.day) && S.day.h > 9 && S.day.h < 18);
+  const above = () => Math.abs(S.P.y - y0 - run.y - R.RUN.high) < 1.2;
+  const near = (x, z, r) => Math.hypot(S.P.x - x, S.P.z - z) < r;
+  const byBlock = () => near(spot.block.x, spot.block.z, 2.1);
+  S.direct?.(offer => {
+    // Do not make someone who opted to carve choose again for every stroke.
+    if (building() && byBlock()) return offer('⛏️', '눈덩이 깎기', action(true, false));
+    if (run && R.isOpen(S.day)) offer('🛷', '눈썰매 타기', action(true, true));
+    if (building()) offer('⛏️', '눈덩이 깎기', action(true, false));
+    if (!season || !R.isOpen(S.day)) offer('⛄', '눈축제 안내 보기', info);
+  });
+  S.guide?.(() => {
+    if (building() && (byBlock() || !run)) return { ...spot.block, r: 2.1, label: K.L('눈덩이 깎기') };
+    if (run && R.isOpen(S.day)) {
+      const [x, z] = lane(1.2, 0);
+      return { x, z, r: 3.4, label: K.L('눈썰매 타기') };
+    }
+    return { ...spot.board, r: 2.2, label: K.L('눈축제 안내 보기') };
+  });
+  function action(quick, sled) {
+    const current = visitor(K), trip = G().st.activityTrip, day = S.day.n, strut = run, block = B;
+    return () => {
+      if (!current() || !S.on || S.ride || !K.onFoot() || day !== S.day.n || strut !== run || block !== B) return;
+      if (quick && (trip !== G().st.activityTrip || !S.quick())) return;
+      if (sled) {
+        if (!run || !R.isOpen(S.day)) return info();
+        const [x, z] = lane(1.2, 0);
+        if (!quick && (!above() || !near(x, z, 3.4))) return;
+        for (let s = 0; s <= R.RUN.top + R.RUN.long + R.RUN.out; s += 3) {
+          if (!S.free(...lane(s, 0))) return K.say('🛷 지금은 눈썰매 길이 막혀 있습니다');
+        }
+        return slide(current);
+      }
+      if (!building()) return info();
+      if (!byBlock()) {
+        if (!quick) return;
+        const b = spot.block;
+        const point = [[0, 1.5], [1.5, 0], [-1.5, 0], [0, -1.5]].find(([dx, dz]) => S.free(b.x + dx, b.z + dz));
+        if (!point) return info();
+        const [dx, dz] = point;
+        S.P.set(b.x + dx, S.ground(b.x + dx, b.z + dz), b.z + dz);
+        G().st.yaw = Math.atan2(-dx, -dz);
+      }
+      carve();
+    };
+  }
   function place(b, s, off) { const [x, z] = lane(s, off), k = Math.atan2(R.heightAt(s - .4) - R.heightAt(s + .4), .8); S.R.put(b, x - at[0], run.y + R.heightAt(s), z - at[1], run.a, k); }
   function sign(T, b) { T.box(b, 0x6d5238, -.7, .7, 0, .08, 1.4, .08).box(b, 0x6d5238, .7, .7, 0, .08, 1.4, .08).box(b, 0x2d5f8f, 0, 1.35, 0, 1.6, .8, .06).box(b, 0xf4f8fb, 0, 1.35, .035, 1.4, .6, .01); }
   function carve() {
     const r = B.stroke(); if (!r) return; G().hands?.react?.('knock', { seconds: .3 }); sound(r === 'chip' ? 'chae' : 'slosh', .4); if (B.done === 1) K.say('⛏️ 서두르면 눈이 부스러집니다. 한 번씩 힘을 주어 깎으세요');
     if (r === 'done') { K.kept.block = S.day.n; feel.cheer = 1; sound('cheer', .5); K.say(S.once('carve', 40) ? '🐇 눈덩이 속에서 토끼가 나왔습니다! 깨끗한 손질 {n}번' : '🐇 오늘의 눈 토끼를 다 깎았습니다', { n: B.clean }); }
   }
-  function slide() {
-    mine = R.createSled(1); const me = mine; if (!startRide(S, { sit: .16, gear: { is: 'sled' }, free: 99, place(dt, o) { const go = me.step(dt), [x, z] = lane(me.s, 0); o.x = x; o.z = z; o.y = y0 + run.y + R.heightAt(me.s) + .06; o.yaw = run.a; return go; }, leave() { mine = null; const v = Math.round(me.top * 3.6), k = K.kept; k.fast = Math.max(k.fast || 0, v); K.say(S.once('sled', 25) ? '🛷 눈바람을 가르며 내려왔습니다! 가장 빠를 때 시속 {v}km' : '🛷 시속 {v}km, 한 번 더 탈까요?', { v }); } })) { mine = null; return; } sound('cheer', .4);
+  function slide(current) {
+    mine = R.createSled(1); const me = mine; if (!startRide(S, { sit: .16, gear: { is: 'sled' }, free: 99, place(dt, o) { const go = me.step(dt), [x, z] = lane(me.s, 0); o.x = x; o.z = z; o.y = y0 + run.y + R.heightAt(me.s) + .06; o.yaw = run.a; return go; }, leave() { mine = null; if (!me.over || !current()) return; const v = Math.round(me.top * 3.6), k = K.kept; k.fast = Math.max(k.fast || 0, v); K.say(S.once('sled', 25) ? '🛷 눈바람을 가르며 내려왔습니다! 가장 빠를 때 시속 {v}km' : '🛷 시속 {v}km, 한 번 더 탈까요?', { v }); } })) { mine = null; return; } sound('cheer', .4);
   }
   function about() { const a = dateOf(R.nextFirst(S.day)), b = dateOf(a.n + 10); K.say(contest ? '⛄ 대학생 눈조각 경연대회가 한창입니다. 눈축제는 {m}월 {d}일부터입니다' : '⛄ 태백산 눈축제 {y}년 {m}월 {d}일~{n}월 {e}일. 눈조각은 밤 10시까지 불을 밝힙니다', { y: a.y, m: a.m, d: a.d, n: b.m, e: b.d }); }
   return S.expose({ spot, get run() { return run; }, get cube() { return B; } });

@@ -1,7 +1,7 @@
 // I-Square C2, 17 Changeop-ro: two office wings of 10 storeys joined by their top two floors around a pond court, and a studio flat tower
 // on a terraced base. Plan: published site plan laid over the mapped outline. Facades follow the published photographs (looked at, not copied).
 // The north, west and south street fronts of the offices follow the elevation drawings only. Storey heights and levels are estimated.
-import { roundCorner, offset, parapet, fin, tube, GLASS, GLOW } from '../../site.mjs';
+import { roundCorner, offset, roofSurface, parapet, fin, tube, GLASS, GLOW } from '../../site.mjs';
 import { lattice, finned, columns, planter, plant, solar } from '../../facades.mjs';
 import { W, R, planOf, climb, shops, gallery, flag, F1, F2, F3, F4, STONE, DARK, WHITE, PAVE } from './kit.mjs';
 
@@ -47,6 +47,7 @@ function offices(a) {
   a.walls(offset(top, .35), e => { wall(e, BAND, 2, true); if (kind(e) !== 'street') fin(a.b, e, 0, e.len, a.up(BAND) - .1, a.up(BAND) + 1.1, 0, .2, 0x4a535b); });
   a.slab(offset(top, .35), BAND - .1, 0x5e4334, { down: true });
   parapet(a.b, a.ring(offset(top, .45)), a.up(ROOF), 1.2, 0x5d6770, 0x9a9b98);
+  a.cap(offset(top, .45), BAND - .1, ROOF);
 
   // White truss behind the glass bridge over the north gap.
   const truss = (p, q) => { const [A, B] = [a.at(p), a.at(q)], at = (k, y) => [A[0] + (B[0] - A[0]) * k, a.up(y), A[1] + (B[1] - A[1]) * k], lo = BAND + 1.6, hi = BAND + H + .6; for (let i = 0; i < 6; i++) tube(a.b, [at(i / 6, i % 2 ? hi : lo), at((i + 1) / 6, i % 2 ? lo : hi)], .16, WHITE, { sides: 4 }); };
@@ -56,6 +57,9 @@ function offices(a) {
   const frame = (u0, u1, v, side, y0, y1) => a.walls(R(side > 0 ? [[u0, v], [u0, v - 9], [u1, v - 9], [u1, v]] : [[u1, v], [u1, v + 9], [u0, v + 9], [u0, v]]), e => {
     const p = planOf(a, e); if (p.nv * side < .8) return;
     const Y0 = a.up(y0), Y1 = a.up(y1), o = 2.1, t = .85;
+    const point = (s, d) => { const [x, , z] = e.p(s, 0, d); return [x, z]; };
+    const ledge = [point(0, 0), point(e.len, 0), point(e.len, o), point(0, o)];
+    roofSurface(a.b, offset(ledge, -.005), Y1 - t, Y1, { decimals: 3 });
     e.quad(a.b, 0, e.len, Y0, Y1, .7, 0x4a677c, GLASS);
     for (const [s0, s1] of [[0, t], [e.len - t, e.len]]) fin(a.b, e, s0, s1, Y0, Y1, 0, o, 0x45474a);
     for (const [k0, k1] of [[Y0, Y0 + t], [Y1 - t, Y1]]) fin(a.b, e, 0, e.len, k0, k1, 0, o, 0x45474a);
@@ -104,7 +108,9 @@ function court(a) {
   // Second floor walk round the water, open below, and its link to the tower.
   const walk = R([[245, 1100], [660, 1100], [674, 1160], [692, 1185], [748, 1205], [748, 1247], [686, 1246], [690, 1296], [325, 1300], [325, 1266], [560, 1266], [592, 1240], [594, 1160], [575, 1130], [262, 1130]]);
   gallery(a, walk, F2, { closed: [0, 4, 7], fascia: 0x74787b });
-  for (const p of [[[245, 1100], [660, 1100], [674, 1130], [262, 1130]], [[575, 1130], [667, 1130], [692, 1185], [690, 1292], [592, 1266]], [[692, 1185], [748, 1205], [748, 1247], [690, 1246]], [[325, 1266], [690, 1266], [690, 1296], [325, 1300]]]) a.mass(R(p), F2 - .95, F2, 0x74787b, { box: false, open: true });
+  // Include the exposed 12 cm fascia in the deck. The bridge crosses
+  // this edge at the same height, without a step up onto the trim.
+  roofSurface(a.b, a.ring(offset(walk, .119)), a.up(F2 - .95), a.up(F2), { decimals: 3 });
   columns(a, R([[290, 1126], [345, 1126], [560, 1126], [602, 1165], [602, 1235], [560, 1272], [490, 1272], [420, 1272], [350, 1272], [668, 1175], [676, 1240], [725, 1226]]), F1, F2 - .95, .5, 0xd9d8d3);
   climb(a, W(756, 1292), W(691, 1272), F1, F2, 3);
   // West steps: from the water up to the upper street, under the link of the offices.

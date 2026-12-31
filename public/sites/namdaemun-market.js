@@ -10,6 +10,7 @@
 //   nights (yugacrew.com, 2016). Which stall stays till 21:30 or opens on Sunday is an estimate.
 // Draws: 1. Each stall has the triangles of its goods and of its blue cover, and the hour decides which of the two is in the index.
 import { streetStallHours } from '../lib/shop-hours.js';
+import { gameNow } from '../lib/game-day.js';
 import { kstDate } from '../lib/kr-holidays.js';
 import { KINDS, BULK, BARGAIN_WON, ASKS, LATE, hash, phase, isOpen, goodsOf, EATEN, bulk, mood, reasons, haggle, bargain } from './namdaemun-market-rules.js';
 import { paint } from './namdaemun-market-art.js';
@@ -31,7 +32,9 @@ const FACE = ['계산기를 세게 두드리고 있어요.', '물건을 개고 �
 
 export async function create(kit) {
   const { THREE, st, g, coll } = kit, G = () => globalThis.__game, renderer = () => g.renderer || G()?.renderer, pause = () => new Promise(r => requestAnimationFrame(r)), tr = kit.tr;
-  const day = floor(Date.now() / 864e5 + .375), today = kstDate(Date.now()), month = () => G()?.month ?? today.m;
+  // Keep the saved Seoul day number, including when the game clock advances
+  // during a visit. A shared world uses the real date again.
+  const marketDay = () => floor(gameNow() / 864e5 + .375), month = () => G()?.month ?? kstDate().m;
   let dead = false, mesh = null, words = null, busy = false, now = '', wait = 0, unglow = null, unsolid = null, unsight = null, hid = [], s = null, f = null, flags = null, frames = null, finds = [], under = () => null, lamps = [], boards = [];
   const stalls = [], solids = [], sellers = [], buyers = [];
   const boxes = []; // buildings near the market: walls to stand before
@@ -220,15 +223,18 @@ export async function create(kit) {
   function hide() { const q = kit.scene.getObjectByName('lm-near-namdaemun-street'); if (q) for (const o of q.children) if (o.visible) { o.visible = false; hid.push(o); } if (hid.length > 8) hid = hid.filter(o => o.parent); }
 
   // ---- play
-  const hours = () => streetStallHours(-62, 770), dow = () => { const w = G()?.weekday; return Number.isInteger(w) ? w : today.wd; };
+  const hours = () => streetStallHours(-62, 770), dow = () => { const w = G()?.weekday; return Number.isInteger(w) ? w : kstDate().wd; };
   const spill = kit.spill([]);
   const state = () => phase(kit.hour(), hours(), dow()), wet = () => ['rain', 'snow'].includes((g.weather?.() ?? G()?.weather)?.mode);
-  const bag = () => kit.note('bag') || {}, mine = () => { const d = kit.note('today'); return d?.day === day ? d : { day, tried: {}, asked: [] }; }, keep = d => kit.note('today', d);
-  const visits = () => (kit.note('days') || []).filter(d => d !== day).length;
-  const till = q => state() === 'sun' || !q.late ? LATE : 21.5, special = () => finds[bargain(finds.length, day)], kindsKept = () => { const b = bag(); return Object.keys(KINDS).filter(k => KINDS[k].slice(2).some(q => b[q[0]])).length; };
+  const bag = () => kit.note('bag') || {}, mine = () => { const day = marketDay(), d = kit.note('today'); return d?.day === day ? d : { day, tried: {}, asked: [] }; }, keep = d => kit.note('today', d);
+  const visits = () => {
+    const day = marketDay();
+    return (kit.note('days') || []).filter(d => d < day).length;
+  };
+  const till = q => state() === 'sun' || !q.late ? LATE : 21.5, special = () => finds[bargain(finds.length, marketDay())], kindsKept = () => { const b = bag(); return Object.keys(KINDS).filter(k => KINDS[k].slice(2).some(q => b[q[0]])).length; };
   async function bought(q, name, n, won) {
     if (!await kit.pay(won, '')) return false; me.serve?.(q, '감사합니다, 또 오세요!');
-    const b = { ...bag() }; b[name] = (b[name] || 0) + n; kit.note('bag', b); const d = kit.note('days') || []; if (!d.includes(day)) kit.note('days', [...d, day].slice(-30));
+    const b = { ...bag() }; b[name] = (b[name] || 0) + n; kit.note('bag', b); const day = marketDay(), d = kit.note('days') || []; if (!d.includes(day)) kit.note('days', [...d, day].slice(-30));
     kit.act(EATEN.includes(q.kind) ? 'eat' : 'gift', KINDS[q.kind][0]); const k = kindsKept();
     if (k === Object.keys(KINDS).length && await kit.once('all', 60)) kit.toast('시장 한 바퀴 완성! 열여섯 가지 가게의 물건이 장바구니에 모였어요.'); else if (await kit.once('first', 10)) kit.toast('첫 장보기! {s}, 까만 봉지에 담아 주셨어요.', { s: tr(name) }); else if (EATEN.includes(q.kind)) kit.toast('{s}, 서서 뜨끈하게 먹었어요.', { s: tr(name) }); else kit.toast('{s}, 까만 봉지에 담아 주셨어요. 열여섯 가게 중 {n}곳의 물건을 모았어요.', { s: tr(name), n: k });
     return true;
@@ -240,30 +246,42 @@ export async function create(kit) {
     if (d.asked.length > 1) return kit.toast('두 집 말을 맞춰 보니 {s} 파는 집이래요. 여기서 {n}m쯤이요.', { s: tr(KINDS[t.kind][1]), n: round(hypot(t.x - q.x, t.z - q.z) / 10) * 10 });
     const dx = t.x - q.x, dz = t.z - q.z; kit.toast(abs(dz) > abs(dx) ? dz > 0 ? '회현역 쪽 어느 집이 오늘 천 원짜리를 푼대요. 한 집 더 물어보세요.' : '큰길 2번 게이트 쪽 어느 집이 오늘 천 원짜리를 푼대요. 한 집 더 물어보세요.' : dx > 0 ? '동쪽 골목 어느 집이 오늘 천 원짜리를 푼대요. 한 집 더 물어보세요.' : '숭례문 쪽 골목 어느 집이 오늘 천 원짜리를 푼대요. 한 집 더 물어보세요.');
   }
+  // A price or an offer can still be on screen when the day changes or
+  // wholesale hours begin. Show the current stock before accepting a new choice.
+  function quote(q, title, sub, rows) {
+    const day = marketDay(), period = state();
+    kit.menu(title, sub, rows.map(([label, price, act]) => [label, price, () => {
+      if (marketDay() === day && state() === period) return act();
+      browse(q);
+      return true;
+    }]));
+  }
   function browse(q) {
+    const p = state();
+    if (!isOpen(q, p)) return kit.toast(hours() ? p === 'sun' ? '이 집은 일요일에 쉬어요. 천막을 걷은 집을 찾아보세요.' : p === 'eve' ? '이 집은 저녁 6시에 닫았어요. 길 가운데 노점은 밤 9시 반까지 해요.' : q.night ? '도매는 평일 밤 10시 반, 소매는 아침 9시 반에 열어요.' : '밤이라 천막으로 덮어 두었어요. 아침 9시 반에 열어요.' : '명절이라 오늘은 시장이 쉬어요.');
     me.serve?.(q);
-    const night = state() === 'night', [icon, name] = KINDS[q.kind], goods = goodsOf(q.kind, month()), low = !night && special() === q, title = kit.fill('{i} {s}', { i: icon, s: tr(name) });
+    const night = p === 'night', [icon, name] = KINDS[q.kind], goods = goodsOf(q.kind, month()), low = !night && special() === q, title = kit.fill('{i} {s}', { i: icon, s: tr(name) });
     const rows = goods.map(([n, won], i) => night ? [kit.fill('{s} 다섯 개 묶음', { s: tr(n) }), bulk(won), () => bought(q, n, BULK.n, bulk(won))]
       : low && !i && !mine().got && !EATEN.includes(q.kind) ? [kit.fill('오늘의 떨이! {s}', { s: tr(n) }), BARGAIN_WON, async () => { if (!await bought(q, n, 1, BARGAIN_WON)) return false; const d = mine(); d.got = 1; keep(d); kit.note('finds', (kit.note('finds') || 0) + 1); if (await kit.once('bargain', 40)) kit.toast('숨은 떨이를 찾았어요! 내일은 다른 집이에요.'); return true; }]
       : EATEN.includes(q.kind) ? [tr(n), won, () => bought(q, n, 1, won)] : [tr(n), won.toLocaleString() + '원', () => { deal(q, n, won, 1, true); return true; }]);
     if (!night) rows.push(['오늘 싸게 파는 집 물어보기', null, () => { tip(q); return true; }]);
     rows.push(['장바구니 보기', null, () => { basket(() => browse(q)); return true; }]);
-    kit.menu(title, night ? ['새벽 도매 시간이에요. 같은 물건 다섯 개부터 팔고, 도매값은 이미 깎은 값이에요.'] : [low && !mine().got ? '한쪽에 빨간 글씨로 떨이라고 적어 두었어요.' : kit.fill('사장님이 {m}', { m: tr(FACE[mood(q.no, day)]) }), EATEN.includes(q.kind) ? '고르면 그 자리에서 담아 줘요.' : '물건을 고르면 값을 물어볼 수 있어요.'], rows);
+    quote(q, title, night ? ['새벽 도매 시간이에요. 같은 물건 다섯 개부터 팔고, 도매값은 이미 깎은 값이에요.'] : [low && !mine().got ? '한쪽에 빨간 글씨로 떨이라고 적어 두었어요.' : kit.fill('사장님이 {m}', { m: tr(FACE[mood(q.no, marketDay())]) }), EATEN.includes(q.kind) ? '고르면 그 자리에서 담아 줘요.' : '물건을 고르면 값을 물어볼 수 있어요.'], rows);
   }
   function deal(q, name, won, n, cash) {
     const list = won * n, why = reasons({ hour: kit.hour(), open: [9.5, till(q)], n, cash, days: visits(), wet: wet() }), tried = mine().tried[q.no];
     const sub = [kit.fill('{s} {n}개, 부르는 값 {w}원', { s: tr(name), n, w: list.toLocaleString() })];
     if (tried !== undefined) sub.push('이 집 흥정은 오늘 한 번 했어요. 내일 또 물어봐 주세요.');
-    else sub.push(kit.fill('깎을 이유: {r}', { r: why.map(([a, p]) => tr(a) + ' ' + p + '%').join(', ') }), kit.fill('사장님이 {m}', { m: tr(FACE[mood(q.no, day)]) }), '이유를 더한 만큼, 기분이 좋으면 8%까지 더 깎아 줘요. 너무 세게 부르면 그날은 끝이에요.');
+    else sub.push(kit.fill('깎을 이유: {r}', { r: why.map(([a, p]) => tr(a) + ' ' + p + '%').join(', ') }), kit.fill('사장님이 {m}', { m: tr(FACE[mood(q.no, marketDay())]) }), '이유를 더한 만큼, 기분이 좋으면 8%까지 더 깎아 줘요. 너무 세게 부르면 그날은 끝이에요.');
     const rows = [[n > 1 ? '한 개만 살게요' : '세 개 살게요', null, () => { deal(q, name, won, n > 1 ? 1 : 3, cash); return true; }], [cash ? '카드로 낼게요' : '현금으로 낼게요', null, () => { deal(q, name, won, n, !cash); return true; }]];
     if (tried === undefined) for (const a of ASKS) rows.push([kit.fill('{p}% 깎아 주세요', { p: a }), null, () => { offer(q, name, won, n, cash, a, list, why); return true; }]);
-    rows.push(['부르는 값에 사기', list, () => bought(q, name, n, list)]); kit.menu(kit.fill('{s} 흥정', { s: tr(name) }), sub, rows);
+    rows.push(['부르는 값에 사기', list, () => bought(q, name, n, list)]); quote(q, kit.fill('{s} 흥정', { s: tr(name) }), sub, rows);
   }
   function offer(q, name, won, n, cash, ask, list, why) {
-    const r = haggle(ask, list, why, mood(q.no, day)), d = mine(); d.tried[q.no] = r.pct; keep(d);
+    const r = haggle(ask, list, why, mood(q.no, marketDay())), d = mine(); d.tried[q.no] = r.pct; keep(d);
     const say = !r.ok ? '아이고, 그 값엔 저도 못 떼 와요. 부르는 값이면 드릴게요.' : r.met ? kit.fill('그건 안 되고, 딱 {p}%까지는 맞춰 드릴게요!', { p: r.pct }) : r.fit ? '아휴, 흥정 잘하시네! 남는 것도 없어요.' : '좋아요! 조금 더 부르셨어도 됐는데, 하하.';
     if (r.ok) kit.sfx('chime');
-    kit.menu(kit.fill('{s} 흥정', { s: tr(name) }), [say, kit.fill('{a}원이 {b}원이 됐어요.', { a: list.toLocaleString(), b: r.won.toLocaleString() })].slice(0, r.ok ? 2 : 1), [[r.ok ? '이 값에 사기' : '부르는 값에 사기', r.won, async () => { if (!await bought(q, name, n, r.won)) return false; if (r.ok) { kit.note('saved', (kit.note('saved') || 0) + list - r.won); if (r.fit && await kit.once('haggler', 20)) kit.toast('흥정의 달인! 사장님 마음을 딱 맞췄어요.'); } return true; }], ['다음에 올게요', null, () => true]]);
+    quote(q, kit.fill('{s} 흥정', { s: tr(name) }), [say, kit.fill('{a}원이 {b}원이 됐어요.', { a: list.toLocaleString(), b: r.won.toLocaleString() })].slice(0, r.ok ? 2 : 1), [[r.ok ? '이 값에 사기' : '부르는 값에 사기', r.won, async () => { if (!await bought(q, name, n, r.won)) return false; if (r.ok) { kit.note('saved', (kit.note('saved') || 0) + list - r.won); if (r.fit && await kit.once('haggler', 20)) kit.toast('흥정의 달인! 사장님 마음을 딱 맞췄어요.'); } return true; }], ['다음에 올게요', null, () => true]]);
   }
 
   // ---- the map board: alleys and gates with their distance; a press shows the way there
@@ -279,8 +297,8 @@ export async function create(kit) {
       if (!mesh || z < 625 || z > 970 || x < -185 || x > 25) return;
       const p = state(); let best = null, bd = 2.3;
       for (const q of stalls) { const vx = x - q.x, vz = z - q.z, v = vx * q.nx + vz * q.nz, u = abs(vx * q.nz - vz * q.nx), d = hypot(max(0, u - (q.w || 2.6) / 2 + .1), (q.centre ? abs(v) : v < 0 ? 9 : v) - q.d / 2); if (d < bd && d > -1) { bd = d; best = q; } }
-      if (!best || abs(st.pos.y - best.y) > 2.5) return; const q = best, open = isOpen(q, p), h = hours();
-      kit.point(out, x, z, { x, z, y: q.y, r: 2.4, low: 0, icon: open ? KINDS[q.kind][0] : '🌙', label: open ? kit.fill('{s} 구경하기', { s: tr(KINDS[q.kind][1]) }) : '천막으로 덮어 둔 가판', run: () => open ? browse(q) : kit.toast(h ? p === 'sun' ? '이 집은 일요일에 쉬어요. 천막을 걷은 집을 찾아보세요.' : p === 'eve' ? '이 집은 저녁 6시에 닫았어요. 길 가운데 노점은 밤 9시 반까지 해요.' : q.night ? '도매는 평일 밤 10시 반, 소매는 아침 9시 반에 열어요.' : '밤이라 천막으로 덮어 두었어요. 아침 9시 반에 열어요.' : '명절이라 오늘은 시장이 쉬어요.') });
+      if (!best || abs(st.pos.y - best.y) > 2.5) return; const q = best, open = isOpen(q, p);
+      kit.point(out, x, z, { x, z, y: q.y, placeId: kit.id, r: 2.4, low: 0, icon: open ? KINDS[q.kind][0] : '🌙', label: open ? kit.fill('{s} 구경하기', { s: tr(KINDS[q.kind][1]) }) : '천막으로 덮어 둔 가판', run: () => browse(q) });
     },
     step(dt) {
       if ((wait -= dt) > 0) return; wait = .5;

@@ -5,8 +5,8 @@
 import * as R from './plan.js';
 import { board, sock, cross, wing, pilot } from './build.js';
 import { createSite } from '../site.js';
+import { visitor, samePlayer } from '../../../lib/visitor.js';
 import { startRide } from '../ride.js';
-import { visitor } from '../../../lib/visitor.js';
 import { sound } from '../sound.js';
 
 const BOARD = 0, SOCK = 1, SOCK2 = 2, CROSS = 3, WING = 4, PILOT = 5, COUNT = 6, SEAT = 1.15;
@@ -18,6 +18,8 @@ export const site = id => ({ create: K => create(K, id) });
 export async function create(K, id = R.HOME) {
   const { G } = K, D = R.SITES[id], at = K.xz(...D.launch), field = K.xz(...D.land), wind = R.windOf(at, field), face = R.facing(wind), name = D.name;
   const high = (x, z) => G().heightAt(x, z), down = k => k.some(c => G().keys?.has(c)), spot = {};
+  const radius = 2.6, reach = 8, info = '활공장 안내 보기', ticket = '2인승 체험 비행 신청 ({won}원)', launch = '달려서 이륙하기';
+  const price = { won: D.price.toLocaleString('en-US') };
   let y0 = 0, flight = null, gauge = null, tick = 0, edge = false;
   const S = createSite(K, {
     at, r: 60, seen: 5200,
@@ -44,10 +46,9 @@ export async function create(K, id = R.HOME) {
       if (flight) show(dt);
     },
     offers(S, offer) {
-      if (flight) return; const b = spot.board, g = spot.go; if (!b) return;
-      offer(b.x, b.z, 2.6, '🪂', '활공장 안내 보기', about);
-      if (K.kept.paid === S.day.n) offer(g.x, g.z, 8, '🪂', '달려서 이륙하기', takeOff);
-      else offer(b.x, b.z, 2.6, '🎫', '2인승 체험 비행 신청 ({won}원)', pay, { won: D.price.toLocaleString('en-US') });
+      if (!ready()) return;
+      const next = paid() && (ok() || near(spot.go, reach)), p = next ? spot.go : spot.board;
+      choices((...args) => offer(p.x, p.z, next ? reach : radius, ...args));
     },
     leave() { flight = null; gauge?.remove(); gauge = null; edge = false; },
   });
@@ -72,19 +73,52 @@ export async function create(K, id = R.HOME) {
     } else return;
     set();
   }
-  const month = () => K.kst().getUTCMonth() + 1, ok = () => R.flying(K.hour(), S.wet, S.wind, D, month());
-  function about() { K.say(ok() ? '🪂 {name}: 해발 {high}m 정상에서 떠서 아래 착륙장에 내립니다. 비행은 {from}~{to}, 비나 눈, 강풍에는 쉽니다' : '🪂 {name}: 지금은 비행하지 않습니다. {from}~{to}, 비나 눈, 강풍이 없을 때 뜹니다', { name, high: D.high, from: R.hhmm(D.open), to: R.hhmm(D.close(month())) }); }
-  function pay() {
-    if (!ok()) return about();
-    return S.buy(spot.board, 2.6, D.price, () => !flight && ok() && K.kept.paid !== S.day.n, () => {
-      K.kept.paid = S.day.n; K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 조종사가 장비를 채워 줍니다. 앞쪽 이륙장으로 가서 이륙하세요');
+  const month = () => K.kst().getUTCMonth() + 1;
+  const ready = () => S.on && !flight && spot.board && K.onFoot();
+  const near = (p, r, direct) => ready() && (direct ? direct() : hypot(S.P.x - p.x, S.P.z - p.z) < r);
+  const paid = () => K.kept.paid === S.day.n;
+  const ok = () => {
+    const m = G().weather?.mode;
+    return R.flying(K.hour(), S.wet || m === 'rain' || m === 'snow', S.wind || m === 'storm', D, month());
+  };
+  S.guide?.(() => {
+    if (!ready()) return null;
+    const runway = paid(), p = runway ? spot.go : spot.board;
+    return { x: p.x, z: p.z, r: runway ? reach : radius, label: !ok() ? K.L(info) : runway ? K.L(launch) : K.L(ticket, price) };
+  });
+  S.direct?.(offer => {
+    const trip = G().st.activityTrip, current = visitor(K);
+    choices(offer, () => trip === G().st.activityTrip && current() && S.quick());
+  });
+  function choices(offer, direct) {
+    if (!ok()) offer('🪂', info, () => about(direct));
+    else if (paid()) offer('🪂', launch, () => takeOff(direct));
+    else offer('🎫', ticket, () => pay(direct), price);
+  }
+  function about(direct) {
+    if (!near(spot.board, radius, direct) && !(paid() && near(spot.go, reach))) return;
+    K.say(ok() ? '🪂 {name}: 해발 {high}m 정상에서 떠서 아래 착륙장에 내립니다. 비행은 {from}~{to}, 비나 눈, 강풍에는 쉽니다' : '🪂 {name}: 지금은 비행하지 않습니다. {from}~{to}, 비나 눈, 강풍이 없을 때 뜹니다', { name, high: D.high, from: R.hhmm(D.open), to: R.hhmm(D.close(month())) }); }
+  function pay(direct) {
+    if (!near(spot.board, radius, direct) || paid()) return;
+    if (!ok()) return about(direct);
+    const owns = samePlayer(K);
+    return S.buy(spot.board, radius, D.price, () => near(spot.board, radius, direct) && ok() && !paid(), () => {
+      if (!owns()) return;
+      K.kept.paid = S.day.n;
+      // If this trip ended just after payment, leave the ticket usable at the regular departure point.
+      if (direct && direct() && ok()) { takeOff(direct); if (flight) return; }
+      K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 조종사가 장비를 채워 줍니다. 앞쪽 이륙장으로 가서 이륙하세요');
     });
   }
 
-  function takeOff() {
-    if (K.kept.paid !== S.day.n) return K.say('🎫 먼저 안내판에서 체험 비행을 신청하세요'); if (!ok()) return about();
-    if (!S.on || !K.onFoot() || flight || hypot(S.P.x - spot.go.x, S.P.z - spot.go.z) >= 8) return;
-    const current = visitor(K), st = G().st, f = R.createFlight(st.pos.x, st.pos.y + SEAT, st.pos.z, face, (x, z) => high(x, z) + SEAT, wind, 6), arg = {};
+  function takeOff(direct) {
+    if (!near(spot.go, reach, direct)) return;
+    if (!paid()) return K.say('🎫 먼저 안내판에서 체험 비행을 신청하세요'); if (!ok()) return about(direct);
+    if (direct) refreshLaunch();
+    const current = visitor(K), st = G().st, { x, z } = direct ? spot.go : st.pos;
+    const y = direct ? high(x, z) : st.pos.y;
+    if (!Number.isFinite(y)) return;
+    const f = R.createFlight(x, y + SEAT, z, face, (x, z) => high(x, z) + SEAT, wind, 6), arg = {};
     const gear = { is: 'wing', lean: 0 }, r = startRide(S, {
       sit: .4, doing: 'hands_lap', arg, gear, free: Infinity,
       place(dt, o) {
@@ -120,6 +154,7 @@ export async function create(K, id = R.HOME) {
     if (!f.landed) return; const [m, s] = R.clock(f.t), near = hypot(f.x - field[0], f.z - field[1]) < R.LAND.near, k = K.kept; k.flights = (k.flights || 0) + 1; k.long = Math.max(k.long || 0, round(f.t)); K.save();
     sound(f.rough ? 'slosh' : 'chae', .4);
     if (f.rough) return K.say('💥 거칠게 내려 굴렀습니다. 다친 데는 없습니다. {m}분 {s}초 동안 {far}m를 날았습니다', { m, s, far: round(f.far) });
+    if (!near) K.fun?.();
     const first = near && S.once('spot', 60);
     K.say(near ? (first ? '🪂 착륙장 표지에 정확히 내렸습니다! {m}분 {s}초 동안 {far}m를 날았습니다' : '🪂 착륙장에 내렸습니다. {m}분 {s}초 동안 {far}m를 날았습니다') : '🪂 무사히 내렸습니다. {m}분 {s}초 동안 {far}m를 날았습니다. 착륙장은 강가의 흰 십자 표지입니다', { m, s, far: round(f.far) });
   }

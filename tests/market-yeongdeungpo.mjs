@@ -39,7 +39,7 @@ const scene = new THREE.Scene(), extra = [], crowd = { outdoorVisitors: undefine
 globalThis.__game = { scene, st, camera: new THREE.PerspectiveCamera(), env: {}, hour, keys: new Set(), streetlights: lights, renderer: { getContext: () => ({ getExtension: () => null }), domElement: {} }, streamer: { collider: crowd, isChunkLoaded: () => true }, surfaceAt: () => 0, heightAt: () => 0 };
 const { SHEETS: S } = { SHEETS }, tables = await import('../public/markets/kit/sheets.js'); await Promise.all(S.map(tables.loadTable));
 const { create } = await import('../public/markets/yeongdeungpo.js'), abort = new AbortController();
-const K = { THREE, scene, place: { id: 'yeongdeungpo' }, signal: abort.signal, G: () => globalThis.__game, L: (s, v) => { for (const k in v || {}) s = s.replaceAll('{' + k + '}', v[k]); return s; }, say() {}, hour: () => hour, ground: () => 0, show: o => (scene.add(o), o), drop() {}, reward: async () => {}, pay: async (n, ok) => { if (ok && !ok() || purse < n) return false; purse -= n; paid.push(n); return true; } };
+const K = { THREE, scene, place: { id: 'yeongdeungpo' }, signal: abort.signal, G: () => globalThis.__game, onFoot: () => st.mode === 'walk' && !st.seat, L: (s, v) => { for (const k in v || {}) s = s.replaceAll('{' + k + '}', v[k]); return s; }, say() {}, hour: () => hour, ground: () => 0, show: o => (scene.add(o), o), drop() {}, reward: async () => {}, pay: async (n, ok) => { await 0; if (ok && !ok() || purse < n) return false; purse -= n; paid.push(n); return true; } };
 const quiet = console.error; console.error = () => {}; const M = await create(K), run = (n, dt = .1) => { for (let i = 0; i < n; i++) M.step(dt); };
 run(400); const { mesh, S: W } = M.test, own = () => scene.children.filter(o => o === mesh || o === M.test.heaps).length; assert.ok(mesh, 'built'); assert.equal(own(), 2, 'the market and its goods: two meshes');
 // its own roofs over four streets, the made up boards of the map keep off the ground floors
@@ -54,10 +54,17 @@ for (let i = 0; i < W.index; i++) assert.ok(W.I[i] < W.verts);
 for (let i = 0; i < W.verts; i++) { const [a, y, c] = W.where(i), x = a - 6240, z = c + 5140; assert.ok(x > -6360 && x < -6125 && z > 5050 && z < 5222 && y > -.5 && y < 13, 'a corner far off ' + [x, y, z, i]); }
 // eat: paid once, no second order while seated, up again with a key
 const near = () => { const o = []; M.near(st.pos.x, st.pos.z, o); return o; }, { ROOM, place, PRICE } = await import('../public/markets/yeongdeungpo-house.js'), [hx, hz] = place(1, -1); assert.ok(ROOM.w > 3); st.pos.set(hx, 0, hz); run(40);
-const [soup] = near(); assert.ok(soup, 'soup is served'); await soup.run(); assert.deepEqual(paid, [PRICE]); assert.equal(near().length, 0); await soup.run(); assert.deepEqual(paid, [PRICE], 'paid once'); assert.ok(st.seat);
+const [soup] = near(); assert.ok(soup, 'soup is served');
+{ const pending = soup.run(); st.pos.x += 9; await pending; st.pos.x = hx; }
+{ const pending = soup.run(); hour = 22.5; await pending; hour = 12; }
+assert.deepEqual(paid, [], 'walked away or the kitchen closed during payment'); assert.equal(st.seat, null);
+await soup.run(); assert.deepEqual(paid, [PRICE]); assert.equal(near().length, 0); await soup.run(); assert.deepEqual(paid, [PRICE], 'paid once'); assert.ok(st.seat);
 for (let i = 0; i < 80; i++) { st.seat?.(.05); M.step(.05); } assert.ok(M.test.eat.food?.left <= 9); globalThis.__game.keys.add('KeyW'); globalThis.__game.keys.add('w'); for (let i = 0; i < 60; i++) { st.seat?.(.05); M.step(.05); } assert.equal(st.seat, null, 'up again'); globalThis.__game.keys.clear();
 hour = 21; globalThis.__game.hour = 21; run(40); assert.ok(lights.areaFronts.get('market-yeongdeungpo').every(q => q.length === 9)); const late = lights.areaFronts.get('market-yeongdeungpo').length; assert.ok(late < 30, 'only the alley is lit after 20:30');
 hour = 3; run(20); assert.ok(!lights.areaFronts.size, 'dark at night'); assert.equal(near().length, 0, 'no soup at night'); assert.equal(M.test.U.yO.value, 0);
+st.activityTrip = { id: K.place.id, close: () => true };
+assert.equal(near()[0]?.label, '영업시간 보기');
+st.activityTrip = null;
 hour = 12; run(20); M.dispose(); scene.remove(mesh); assert.equal(scene.children.length, 0, 'goods left behind'); assert.equal(extra.length, 0, 'collisions left behind'); assert.ok(!crowd.outdoorVisitors?.length, 'people left behind'); assert.ok(!scene.userData.marketRoofs.size && !globalThis.__marketFloor, 'the street of the map is back'); assert.ok(!lights.areaFronts.size);
 // the older west part: every front is built here, off the houses and the middle of the lane; a board only where a name is known, else an awning, a door, a wall or a shutter
 const { WEST_BAYS, WEST_ROWS } = await import('../public/markets/yeongdeungpo-west.js'); for (const id of WEST_ROWS) for (const e of [-1, 1]) assert.equal(WEST_BAYS.filter(q => q.row === id && q.side === e).length, WEST[id][e].length, `fronts of ${id} ${e}`);

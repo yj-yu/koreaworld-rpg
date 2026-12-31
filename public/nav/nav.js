@@ -42,7 +42,7 @@ async function buildGrid(G, x0, z0, x1, z1, C, budget, lazy = false, bg = false)
   const pause = async () => { if (NOW() - t0 > budget || (bg && PLANNING)) { await tick(); t0 = NOW(); } };
   const tA = NOW();
   // 1) 건물: 칸 중심이 다각형 안이거나 변에서 R 안이면 막힘
-  const lists = [];
+  const lists = [], cuts = new Map();
   let overhead;
   buildings(col, x0, z0, x1, z1, (_, list) => lists.push(list));
   if (col?.extra?.length) lists.push(col.extra);
@@ -56,6 +56,7 @@ async function buildGrid(G, x0, z0, x1, z1, C, budget, lazy = false, bg = false)
       for (const q of quads ? quads(b0) : [b0]) {
         const P = q.pts, n = P.length / 2; if (n < 3) continue;
         fillPoly(blk, x0, z0, C, nx, nz, P, R);
+        corners(cuts, blk, x0, z0, C, nx, nz, P, R);
       }
     }
     await pause();
@@ -108,7 +109,7 @@ async function buildGrid(G, x0, z0, x1, z1, C, budget, lazy = false, bg = false)
     if (!(j & 15)) await pause();
   }
   const tH = NOW();
-  const g = { x0, z0, C, nx, nz, blk, kind, hgt, dyn: [], G, tB: tB - tA, tR: tR - tB, tH: tH - tR };
+  const g = { x0, z0, C, nx, nz, blk, cuts: cuts.size ? cuts : null, kind, hgt, dyn: [], G, tB: tB - tA, tR: tR - tB, tH: tH - tR };
   // 연결교와 차양의 low는 절대 높이. 고가도로와 같은 여유를 칸마다 확인한다.
   // 도로를 그린 뒤에 hAt을 써서 물과 경사도 반영하고, 지상 벽과 기둥은 그대로 둔다.
   if (overhead) for (const b of overhead) {
@@ -146,6 +147,35 @@ function fillPoly(blk, x0, z0, C, nx, nz, P, R, blocks) {
     }
   }
 }
+// A corner can protrude between two free cell centres. Block that step in
+// both directions, leaving both cells available for approaches from the side.
+// The bits follow DI and DJ. Only the endpoints of affected steps are stored.
+function corners(cuts, blk, x0, z0, C, nx, nz, P, R) {
+  const r = R / C;
+  const cut = (a, b, d, e) => {
+    if (blk[a] || blk[b]) return;
+    cuts.set(a, (cuts.get(a) || 0) | (1 << d));
+    cuts.set(b, (cuts.get(b) || 0) | (1 << e));
+  };
+  for (let p = 0; p < P.length; p += 2) {
+    const x = (P[p] - x0) / C, z = (P[p + 1] - z0) / C;
+    const i = floor(x), j = floor(z), u = Math.round(x), v = Math.round(z);
+    if (i >= 0 && i+1 < nx && v >= 0 && v < nz && abs(z-v) < r) {
+      const a = v*nx+i;
+      cut(a, a+1, 0, 1);
+    }
+    if (j >= 0 && j+1 < nz && u >= 0 && u < nx && abs(x-u) < r) {
+      const a = j*nx+u;
+      cut(a, a+nx, 2, 3);
+    }
+    if (i < 0 || j < 0 || i+1 >= nx || j+1 >= nz) continue;
+    const a = j*nx+i;
+    if (blk[a] || blk[a+1] || blk[a+nx] || blk[a+nx+1]) continue;
+    if (segD2(x,z,i,j,i+1,j+1) < r*r) cut(a,a+nx+1,4,7);
+    if (segD2(x,z,i,j+1,i+1,j) < r*r) cut(a+nx,a+1,5,6);
+  }
+}
+
 function inPoly(x, z, P) {
   let c = false;
   for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
@@ -249,8 +279,8 @@ export const cellOf = (g, x, z) => { const i = Math.round((x - g.x0) / g.C), j =
 const free = (g, id) => id >= 0 && (hAt(g, id), !g.blk[id]);
 
 // 막히지 않은 가장 가까운 칸 (목적지가 가게 간판처럼 건물 벽 위에 있거나, 집 앵커처럼 건물 안일 때)
-export function nearestFree(g, id, maxR = 40) {
-  if (free(g, id)) return id;
+export function nearestFree(g, id, maxR = 40, goalOK) {
+  if (free(g, id) && (!goalOK || goalOK(...xzOf(g, id)))) return id;
   if (id < 0) return -1;
   const ci = id % g.nx, cj = (id - ci) / g.nx;
   for (let r = 1; r <= maxR; r++) {
@@ -260,7 +290,7 @@ export function nearestFree(g, id, maxR = 40) {
       const i = ci + di, j = cj + dj; if (i < 0 || j < 0 || i >= g.nx || j >= g.nz) continue;
       const k = j * g.nx + i; hAt(g, k); if (g.blk[k]) continue;
       const d = di * di + dj * dj + (g.kind[k] === 1 ? 6 : 0); // 같은 거리면 보도, 땅 쪽 (차도 한가운데 말고)
-      if (d < bd) { bd = d; best = k; }
+      if (d < bd && (!goalOK || goalOK(...xzOf(g, k)))) { bd = d; best = k; }
     }
     if (best >= 0) return best;
   }
@@ -320,8 +350,9 @@ async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
       const uj = (u / nx) | 0, ui = u - uj * nx, hu = hOf(ui, uj); if (hu < bh) { bh = hu; best = u; }
       if (++n > maxExp) break;
       if (!(n & 1023) && NOW() - t0 > budget) { await tick(); t0 = NOW(); }
-      const hu0 = hgt[u], cu = cost[u], gu = gs[u];
+      const hu0 = hgt[u], cu = cost[u], gu = gs[u], cut = g.cuts?.get(u) || 0;
       for (let d = 0; d < 8; d++) {
+        if (cut & (1 << d)) continue;
         const di = DI[d], dj = DJ[d], i = ui + di, j = uj + dj; if (i < 0 || j < 0 || i >= nx || j >= nz) continue;
         const v = j * nx + i; if (state[v] & CLOSED) continue;
         const hv = hgt[v] === hgt[v] ? hgt[v] : hAt(g, v); if (blk[v]) continue;
@@ -351,6 +382,16 @@ function back(state, start, u, nx) {
   return out.reverse();
 }
 
+function crossesCorner(g, a, b) {
+  const mask = g.cuts?.get(a);
+  if (!mask) return false;
+  const dx = b % g.nx - a % g.nx;
+  if (!dx) return mask & (b > a ? 4 : 8);
+  if (b - a === dx) return mask & (dx > 0 ? 1 : 2);
+  const d = (dx > 0 ? 4 : 6) + (b < a ? 1 : 0);
+  return mask & (1 << d);
+}
+
 // 두 칸 사이를 곧게 걸어도 되는지: 지나는 칸이 모두 열려 있고, 곧은 길의 값(칸 값 x 길이)이 A* 길 값보다 크지 않다
 //   (차도를 비스듬히 오래 가로지르거나 보도를 버리고 질러가는 곧은 선을 막는다). lim이 없으면 두 끝 칸 값까지만 허용
 export function los(g, a, b, lim) {
@@ -361,9 +402,19 @@ export function los(g, a, b, lim) {
   for (let k = 1; k <= n; k++) {
     const fi = ai + (bi - ai) * k / n, fj = aj + (bj - aj) * k / n;
     const i = Math.round(fi), id = Math.round(fj) * nx + i;
-    if (!free(g, floor(fj) * nx + floor(fi)) || !free(g, ceil(fj) * nx + ceil(fi))) return false;
+    // Smoothing a bend visits both sides of the cell square. Looking at
+    // only one diagonal can cut a wall corner when reversing direction.
+    const x0 = floor(fi), x1 = ceil(fi), a0 = floor(fj)*nx, a1 = ceil(fj)*nx;
+    if (!free(g, a0+x0) || !free(g, a1+x1)) return false;
+    if (x0 !== x1 && a0 !== a1) {
+      if (!free(g, a0+x1) || !free(g, a1+x0)) return false;
+      // At an exact half-cell one axis can round up while the other
+      // rounds back. A blocked diagonal then looks like two side steps.
+      if (g.cuts && ((g.cuts.get(a0+x0) & 16) || (g.cuts.get(a0+x1) & 64))) return false;
+    }
     if (id !== last) {
       const h = hAt(g, id), di = i - lastI, diagonal = di && id - last !== di;
+      if (crossesCorner(g, last, id)) return false;
       if (g.blk[id] || cliff(g.kind, last, id, abs(h - lastH), diagonal ? g.C * SQRT2 : g.C)) return false;
       // Rounding two increasing coordinates can skip both neighbours at
       // exactly the corner where A* required them to be walkable.
@@ -397,7 +448,7 @@ export function routeCost(g, pts) {
       if (!free(g, id) && last >= 0) return Infinity;
       const c = cellCost(g, id);
       if (last >= 0) {
-        if (id !== last && cliff(g.kind, last, id, abs(hAt(g, id) - hAt(g, last)), g.C * SQRT2)) return Infinity;
+        if (id !== last && (crossesCorner(g, last, id) || cliff(g.kind, last, id, abs(hAt(g, id) - hAt(g, last)), g.C * SQRT2))) return Infinity;
         sum += (prev + c) * .5 * L / n;
         if (c >= 2.2 && prev < 2.2) sum += UNMARKED;
       }
@@ -452,7 +503,12 @@ async function buildTile(G, tx, tz) {
   const g = await buildGrid(G, X - AP, Z - AP, X + CS + AP, Z + CS + AP, 1, 2, false, true);
   const M = CS * CS, blk = new Uint8Array(M), kind = new Uint8Array(M), cost = new Uint8Array(M), hgt = new Float32Array(M);
   for (let j = 0; j < CS; j++) { const o = (j + AP) * g.nx + AP, e = o + CS, d = j * CS; blk.set(g.blk.subarray(o, e), d); kind.set(g.kind.subarray(o, e), d); cost.set(g.cost.subarray(o, e), d); hgt.set(g.hgt.subarray(o, e), d); }
-  return { tx, tz, deps, blk, kind, cost, hgt, t: NOW() };
+  const cuts = [];
+  if (g.cuts) for (const [id, mask] of g.cuts) {
+    const i = id % g.nx - AP, j = floor(id / g.nx) - AP;
+    if (i >= 0 && j >= 0 && i < CS && j < CS) cuts.push(X+i, Z+j, mask);
+  }
+  return { tx, tz, deps, blk, cuts, kind, cost, hgt, t: NOW() };
 }
 async function pump() {
   if (pumping) return; pumping = true;
@@ -489,7 +545,7 @@ function sweep(G) {
   sweeping.unref?.();
 }
 let E0 = null;
-const EMPTY = () => E0 ||= { blk: new Uint8Array(CS * CS), kind: new Uint8Array(CS * CS), cost: new Uint8Array(CS * CS).fill(25), hgt: new Float32Array(CS * CS).fill(NaN) };
+const EMPTY = () => E0 ||= { cuts: [], blk: new Uint8Array(CS * CS), kind: new Uint8Array(CS * CS), cost: new Uint8Array(CS * CS).fill(25), hgt: new Float32Array(CS * CS).fill(NaN) };
 // 캐시만으로 1m 칸 지도를 붙인다. 모자라는 청크가 있으면 null
 function assemble(G, x0, z0, x1, z1) {
   x0 = floor(x0); z0 = floor(z0); x1 = ceil(x1); z1 = ceil(z1);
@@ -509,7 +565,12 @@ function assemble(G, x0, z0, x1, z1) {
       x += n;
     }
   }
-  return { x0, z0, C: 1, nx, nz, blk, kind, cost, hgt, dyn: [], G, tiles: true };
+  const cuts = new Map();
+  for (const { cuts: edges } of T.values()) for (let i = 0; i < edges.length; i += 3) {
+    const x = edges[i], z = edges[i+1], mask = edges[i+2];
+    if (x >= x0 && z >= z0 && x <= x1 && z <= z1) cuts.set((z-z0)*nx+x-x0, mask);
+  }
+  return { x0, z0, C: 1, nx, nz, blk, cuts: cuts.size ? cuts : null, kind, cost, hgt, dyn: [], G, tiles: true };
 }
 
 // 길가 소품(벤치, 기둥, 정류장, 자전거 거치대 등 collider.propObstacles)은 둘레 그림이 자주 바뀌어 캐시에 넣지 않고, 길을 찾을 때마다 얹는다.
@@ -604,7 +665,11 @@ async function plan0(G, sx, sz, tx, tz, o) {
   }
   if (!covers && g.G) props(G, g);
   for (const [x, z, r] of g.dyn) { const c = cellOf(g, x, z); if (c < 0) continue; const ci = c % g.nx, cj = (c - ci) / g.nx, k = ceil(r / g.C); for (let j = cj - k; j <= cj + k; j++) for (let i = ci - k; i <= ci + k; i++) if (i >= 0 && j >= 0 && i < g.nx && j < g.nz && (i - ci) ** 2 + (j - cj) ** 2 <= k * k) g.blk[j * g.nx + i] = 1; }
-  const s = nearestFree(g, cellOf(g, sx, sz), 12), t = nearestFree(g, cellOf(g, tx, tz), o.goalR ?? 40);
+  const s = nearestFree(g, cellOf(g, sx, sz), 12), goal = cellOf(g, tx, tz);
+  // A valid doorway can be narrower than the grid. Prefer a legal cell
+  // nearby, leaving the final position check to the moving walker.
+  let t = nearestFree(g, goal, o.goalR ?? 40, o.goalOK);
+  if (t < 0 && o.goalOK) t = nearestFree(g, goal, o.goalR ?? 40);
   if (s < 0 || t < 0) return { pts: [[tx, tz]], ok: false, part: true, grid: g };
   if (ST) { ST.grid = NOW() - T0; ST.cached = !!g.tiles; }
   const T1 = NOW(), r = await astar(g, s, t, o.budget ?? 4, o.maxExp, o.w);
@@ -660,6 +725,7 @@ function approachKerb(j,p,col) {
 export function walker(G, wo = {}) {
   const st = G.st, keys = G.keys;
   let job = null, w = false, running = false;
+  const tightBend = turn => !st.bike && G.streamer?.collider?.hits?.({ x: turn[0], z: turn[1] }, 2 * 1.3 + .35);
   // 자동생활만 속도를 선택한다. 모바일의 ShiftLeft와 이미 누르고 있던 실제 키는 건드리지 않는다.
   const run = v => {
     if (v && w && job?.canRun) {
@@ -687,14 +753,14 @@ export function walker(G, wo = {}) {
     j.fresh = true;
     const p = st.pos;
     let r = null;
-    try { r = await plan(G, p.x, p.z, j.x, j.z, { goalR: j.goalR, budget: wo.budget }); }
+    try { r = await plan(G, p.x, p.z, j.x, j.z, { goalR: j.goalR, goalOK: j.goalOK, budget: wo.budget }); }
     catch (error) { console.warn('[nv] route', error); }
     j.fresh = false;
     if (job !== j || j.busy || !r) return;
     for (const d of j.grid?.dyn || []) r.grid.dyn.push(d);
     const left = [[p.x, p.z], ...j.pts.slice(j.i)];
     // 그동안 걸은 만큼 새 길도 지금 자리에서 잰다
-    let i = 1; while (i < r.pts.length - 1 && hypot(r.pts[i][0] - p.x, r.pts[i][1] - p.z) < 1.3) i++;
+    let i = 1; while (i < r.pts.length - 1 && hypot(r.pts[i][0] - p.x, r.pts[i][1] - p.z) < 1.3 && !tightBend(r.pts[i])) i++;
     const next = [[p.x, p.z], ...r.pts.slice(i)], was = routeCost(r.grid, left), now = routeCost(r.grid, next);
     if (j.part || was === Infinity || !r.part && was > now * 1.25 + 8) {
       if (r.part && j.settle || r.pts.length < 2) return void replan(j);
@@ -710,13 +776,13 @@ export function walker(G, wo = {}) {
     const p = st.pos;
     let r;
     try {
-      r = await plan(G, p.x, p.z, j.x, j.z, { grid: j.grid, goalR: j.goalR, budget: wo.budget });
+      r = await plan(G, p.x, p.z, j.x, j.z, { grid: j.grid, goalR: j.goalR, goalOK: j.goalOK, budget: wo.budget });
     } catch (error) {
       if (job === j) { console.warn('[nv] route', error); end('failed'); }
       return;
     }
     if (job !== j) return;
-    // A partial route is not a safe place to wait for a conversation.
+    // A partial route is not a safe place for an interaction.
     // With no reachable step, never steer straight at the blocked target.
     if (r.part && (j.settle || r.pts.length < 2)) return end('failed');
     // 산책처럼 꼭 거기가 아니어도 되는 곳은, 길이 곧은 거리보다 한참 길면(큰길 건너편, 담장 너머) 가지 않는다
@@ -733,7 +799,7 @@ export function walker(G, wo = {}) {
     get on() { return !!job; }, get job() { return job; }, get waiting() { return job?.wait === 1; }, get yielding() { return job?.wait === 2; },
     go(x, z, o = {}) {
       if (job) end('stopped');
-      return new Promise(done => { job = { x, z, r: o.r ?? 2, goalR: o.goalR, settle: o.settle, canCross: o.canCross, detour: o.detour, done, pts: null, i: 1, st: 0, stuck: 0, lp: null, busy: false, grid: null }; void replan(job); });
+      return new Promise(done => { job = { x, z, r: o.r ?? 2, goalR: o.goalR, goalOK: o.goalOK, settle: o.settle, canCross: o.canCross, detour: o.detour, done, pts: null, i: 1, st: 0, stuck: 0, lp: null, busy: false, grid: null }; void replan(job); });
     },
     stop() { if (job) end('stopped'); },
     step(dt) {
@@ -746,9 +812,18 @@ export function walker(G, wo = {}) {
       if (j.busy || !j.pts) { press(false); return; }
       // 갈 수 있는 끝(목적지가 건물 안이면 그 앞 칸)에 닿으면 도착으로 친다
       if (j.end && hypot(j.end[0] - p.x, j.end[1] - p.z) < (j.settle ? .45 : 1.4) && j.i >= j.pts.length - 1) return end(j.part || j.settle ? 'failed' : 'arrived');
-      while (j.i < j.pts.length - 1 && hypot(j.pts[j.i][0] - p.x, j.pts[j.i][1] - p.z) < 1.3) j.i++;
-      // 다음 꺾임점이 곧게 보이면 바로 그쪽으로 (지나쳐 되돌아오지 않게)
-      if (j.i < j.pts.length - 1 && j.grid) { const a = cellOf(j.grid, p.x, p.z), b = cellOf(j.grid, ...j.pts[j.i + 1]); if (a >= 0 && b >= 0 && free(j.grid, a) && los(j.grid, a, b)) j.i++; }
+      // Keep the usual 1.3 m shortcut in open space. At a turn with a
+      // wall within two strides, follow the bend before aiming past it.
+      while (j.i < j.pts.length - 1) {
+        const turn = j.pts[j.i];
+        if (turn !== j.testedBend) {
+          j.testedBend = turn;
+          j.tight = tightBend(turn);
+        }
+        if (hypot(turn[0]-p.x, turn[1]-p.z) >= (j.tight ? max(.12, dt*(st.walkMul || 1)) : 1.3)) break;
+        j.i++;
+      }
+      if (!j.tight && j.grid && j.i + 1 < j.pts.length) { const a = cellOf(j.grid, p.x, p.z), b = cellOf(j.grid, ...j.pts[j.i + 1]); if (a >= 0 && b >= 0 && free(j.grid, a) && los(j.grid, a, b)) j.i++; }
       if (j.grid) approachKerb(j,p,G.streamer?.collider);
       const [wx, wz] = j.pts[j.i], want = atan2(wx - p.x, wz - p.z) - PI;
       let dy = want - st.camYaw; dy = atan2(Math.sin(dy), Math.cos(dy));

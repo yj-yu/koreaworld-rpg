@@ -53,6 +53,14 @@ export function create(K) {
     build(c) { bowls = c.bowls = build(c, gate); },
     slow(c) { look(c); visitors(c); for (const q of c.people.list) if (Math.random() < .03) c.people.act(q, q.does, 2.4); },
     step(c, dt) { clock += dt; moving(c, dt); },
+    target() {
+      if (tower?.rule) return bowls.cairn;
+      const k = K.kept;
+      if (k.bowl?.state) return bowls.own;
+      const spike = k.seen !== checked && ice.find(s => s.now > .01);
+      if (spike) return bowls[spike.bowl];
+      return k.bowl ? bowls.cairn : bowls.own;
+    },
     near(c, x, z, out) {
       if (!K.onFoot()) return; const { acts } = c;
       if (tower?.rule) { if (!tower.drop) acts.offer(out, x, z, 'put', bowls.cairn, '🪨', '돌 내려놓기', () => put(c), { r: 2.6 }); return; }

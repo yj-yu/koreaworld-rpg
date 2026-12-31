@@ -5,7 +5,9 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import * as R from '../public/markets/dongdaemun-rules.js';
 
-globalThis.document = { body: { classList: { contains: () => false } } };
+// A nearby shopkeeper may speak as the shutters go up.
+globalThis.document = { body: { classList: { contains: () => false }, append() {} }, head: { append() {} },
+  getElementById: () => null, createElement: () => ({ setAttribute() {}, remove() {}, style: {} }) };
 // the worker that packs the pictures, here a grey dot
 globalThis.Worker = class { postMessage({ url }) { assert(fs.existsSync(new URL(url)), url); queueMicrotask(() => this.onmessage({ data: { out: [{ data: new Uint8Array(4), width: 1, height: 1 }] } })); } terminate() {} };
 const A = await import('../public/markets/dongdaemun-art.js');
@@ -53,11 +55,29 @@ assert.equal(new Set(Array.from({ length: 80 }, (_, i) => R.prize(i / 80))).size
 
 // ---- the whole module: parts wake when near and leave nothing behind
 {
-  const scene = new THREE.Scene(), extra = [], collider = { extra, addExtra: l => extra.push(...l) }; globalThis.__game = { st: { pos: { x: 3112, y: 30, z: -568 }, mode: 'walk' }, streamer: { collider }, hour: 13 };
-  const kit = { ...K, scene, place: { id: 'market-dongdaemun' }, G: () => __game, hour: () => 13, kst: () => new Date(Date.UTC(2026, 11, 30, 13)), onFoot: () => true, show: o => (scene.add(o), o), drop: o => { o.removeFromParent(); o.geometry?.dispose(); }, say() {} };
-  const { create } = await import('../public/markets/dongdaemun.js'), it = create(kit); it.step(1); assert.equal(scene.children.length, 1, 'one mesh, one draw call'); assert(!scene.children[0].visible, 'not before its picture'); await new Promise(r => setTimeout(r)); assert(scene.children[0].visible); assert(extra.length > 60);
+  const scene = new THREE.Scene(), extra = [], collider = { extra, addExtra: l => extra.push(...l) }; globalThis.__game = { camera: new THREE.PerspectiveCamera(), st: { pos: { x: 3112, y: 30, z: -568 }, mode: 'walk' }, streamer: { collider }, hour: 13 };
+  const paid = [];
+  const kit = { ...K, scene, place: { id: 'market-dongdaemun' }, G: () => __game, hour: () => __game.hour, kept: {}, save() {},
+    async pay(n, valid) { await 0; if (!valid()) return false; paid.push(n); return true; }, kst: () => new Date(Date.UTC(2026, 11, 30, 13)), onFoot: () => true, show: o => (scene.add(o), o), drop: o => { o.removeFromParent(); o.geometry?.dispose(); }, say() {} };
+  const { create } = await import('../public/markets/dongdaemun.js'), it = create(kit); assert.equal(it.on, false); it.step(1); assert.equal(it.on, true); assert.equal(scene.children.length, 1, 'one mesh, one draw call'); assert(!scene.children[0].visible, 'not before its picture'); await new Promise(r => setTimeout(r)); assert(scene.children[0].visible); assert(extra.length > 60);
   const spot = it.parts.get('toys').made.spots[0], out = []; it.near(spot.x, spot.z, out); assert.equal(out.length, 1); assert(out[0].run && out[0].label);
+  const { THINGS } = await import('../public/ui/things-to-do.js');
+  const { xz } = await import('../public/visit/places.js');
+  const pins = THINGS.flatMap(([, rows]) => rows.flatMap(r => r[2] ?? [])).filter(p => p[3] === 'market-dongdaemun');
+  const point = ([, lat, lon]) => xz(lat, lon);
+  const [x, z] = point(pins[1]);
+  const near = () => { const a = []; it.near(x, z, a); return a[0]; };
+  Object.assign(__game.st.pos, { x, z }); const capsule = near();
+  assert.equal(capsule.s, 'dongdaemun-capsule');
+  const late = capsule.run(); __game.hour = 19; await late;
+  it.step(.6); assert.equal(near().s, 'dongdaemun-hours');
+  __game.hour = 13; it.step(.6);
+  const left = near().run(); __game.st.pos.x += 2; await left;
+  __game.st.pos.x = x; __game.st.tpFrom = []; await capsule.run();
+  assert.deepEqual(paid, []);
+  const one = near(); await Promise.all([one.run(), one.run()]); assert.deepEqual(paid, [R.CAPSULE.won]);
   __game.st.pos.x = 2597; __game.st.pos.z = -497; for (let i = 0; i < 4; i++) it.step(1); assert.deepEqual([...it.parts.keys()], ['cloth'], 'the far part is given back'); assert(collider.outdoorVisitors?.length > 20, 'merchants in the crowd');
+  const [cx, cz] = point(pins[0]), cloth = []; it.near(cx, cz, cloth); assert.equal(cloth[0]?.s, 'dongdaemun-door');
   it.dispose(); assert.equal(scene.children.length, 0); assert.equal(extra.length, 0); assert(!collider.outdoorVisitors);
 }
 

@@ -13,6 +13,19 @@ import { PART, places, seen as shows, split } from './block-parts.js';
 export { probe };
 
 export const HIDDEN = 27;
+// Draw order of the blocks in the opaque pass: ahead of everything with 0 or more (the map tiles, street detail, the
+// ground), and after the few things that ask to be first with -1 or less (the player, a sky, a market hall).
+// A modelled block stands around the plain building of the map tiles, which stays in place for the far view. Drawn first,
+// the block has written its depth before that building's glass, shop fronts, relief and fins arrive: they fail the depth
+// test and are not shaded. Before, they were shaded in full and covered afterwards (at Gangnam station the plain glass
+// alone was 46% of the picture with 1% of it seen), and the frame takes 2 ms less on an Apple M5 at 1920x1080.
+// The kinds share one order, so among themselves they are drawn as before (node scripts/shade-count.mjs counts it).
+export const ORDER = -.5;
+// Of two equal depths the later draw is kept. Drawn last, a block won those pixels from the plain building; drawn first
+// it would lose them, as thin lines on its glass. One step of depth towards the camera gives them back: what is drawn
+// after the block is seen where it is nearer, as before. In seven views at Gangnam station no pixel differs in five,
+// and 4 and 28 of two million in the others, where dark specks of something behind a block are gone.
+export const NUDGE = -1;
 const KIND = { 'Window frames': 'frames', 'Recessed lights': 'frames', Masonry: 'stone', 'Sky glazing': 'glass', 'Station screens': 'screens' };
 const NAME = /^lm-near-gangnam-(?!.*street$)/, WAIT = 1500, SLICE = 1.5, AT_LEAST = 3, REACH = 600, AHEAD = 200, SPARE = 4;
 // Attributes only one kind has, with their size. Where a block lacks one it reads 0.
@@ -233,7 +246,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
     const first = ready[0].mesh.material, differ = tables(ready.map(e => read(e.mesh.material))), lamp = items.find(e => e.mesh.material.emissiveMap)?.mesh.material;
     if (!differ || items.some(e => e.mesh.material.emissiveMap && e.mesh.material.emissiveMap.channel !== lamp.emissiveMap.channel)) return null;
     const n = Math.ceil(items.length / 16) * 16, names = Object.keys(differ);
-    const m = new THREE.MeshStandardMaterial({ roughness: first.roughness, metalness: first.metalness, envMapIntensity: first.envMapIntensity, side: first.side });
+    const m = new THREE.MeshStandardMaterial({ roughness: first.roughness, metalness: first.metalness, envMapIntensity: first.envMapIntensity, side: first.side, polygonOffset: true, polygonOffsetUnits: NUDGE });
     m.name = 'block ' + page.kind;
     m.defines = { ...first.defines };
     // Placeholders: they switch the picture code on and are never read.
@@ -332,7 +345,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
       if (!look) { drop(made.pop()); continue; }
       page.text = look.text; page.ready = look.ready; page.queue = [...items];
       const mesh = page.mesh = Object.assign(new THREE.Mesh(g, look.m), {
-        name: 'gangnam-blocks-' + kind, isBatchedMesh: true, frustumCulled: false, receiveShadow: true, castShadow: false,
+        name: 'gangnam-blocks-' + kind, renderOrder: ORDER, isBatchedMesh: true, frustumCulled: false, receiveShadow: true, castShadow: false,
         _matricesTexture: page.places, _indirectTexture: page.order, _colorsTexture: null,
         _multiDrawStarts: new Int32Array(total), _multiDrawCounts: new Int32Array(total), _multiDrawCount: 0, raycast() {},
         onBeforeRender: (r, s, camera) => draw(page, r, camera),

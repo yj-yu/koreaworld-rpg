@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { interruptVisitors } from '../public/lib/visitor.js';
+import { startRide } from '../public/visit/east/ride.js';
 import { createSite } from '../public/visit/east/site.js';
 
 function scene() {
@@ -83,14 +84,31 @@ test('stale actions cannot start a trip for another visitor or stop another ride
   second();
   assert.equal(used(), 0);
   assert.equal(action()(), 1);
-  site.ride = {};
+  g.st.mode = 'walk';
+  const board = () => startRide(site, { place() {} });
+  const ride = board();
+  assert.ok(ride?.seated);
   const stop = action();
-  site.ride = {};
+  // A different passenger controller can take the seat before the next
+  // site update. No previous prompt should be offered or remain usable.
+  const seat = g.st.seat;
+  g.st.seat = () => true;
+  const offers = [];
+  site.near(0, 0, offers);
+  assert.deepEqual(offers, []);
   stop();
   assert.equal(used(), 1);
-  site.ride = null;
+  g.st.seat = seat;
+  assert.equal(action()(), 2);
+  ride.stop();
+  const next = board();
+  assert.ok(next?.seated);
+  stop();
+  assert.equal(used(), 2);
+  assert.equal(site.ride, next);
+  next.stop();
   const last = action();
   site.dispose();
   last();
-  assert.equal(used(), 1);
+  assert.equal(used(), 2);
 });

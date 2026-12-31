@@ -71,13 +71,20 @@ export async function create(ctx) {
     const P = st().pos;
     return !dead && here === p && !ride && ctx.foot && abs(P.y - WY - R.DECK.top) <= 1.4 && hypot(x - P.x, z - P.z) <= r;
   }
-  async function board(p, kind, current) {
-    const { x, z } = p.F.out(...R.STEP[kind], {}), valid = () => current() && at(p, x, z, 2.2);
+  async function board(p, kind, current, quoted, arrival) {
+    const { x, z } = p.F.out(...R.STEP[kind], {});
+    const valid = () => current() && (arrival ? !dead && !ride && arrival() : at(p, x, z, 2.2));
     if (!valid()) return true; const s = R.state(p, kind, month(), hour()); if (!s.open) { closed(p, kind, s); return true; }
-    if (board.busy) return true; board.busy = true;
+    // Opening while an hours notice is still on screen must not turn
+    // that notice into a charge. Only a new, priced press can board.
+    if (!quoted || board.busy) return true;
+    board.busy = true;
     const allowed = () => valid() && R.state(p, kind, month(), hour()).open;
     try { if (!await ctx.pay(R.PRICE[kind], null, null, allowed) || !allowed()) return true; } finally { board.busy = false; }
     boat(kind); const o = p.F.out(...R.BERTH[kind], {}), b = R.fresh(o.x, o.z, p.F.yaw), g = G(), S = st(), P = S.pos;
+    // Start the normal boarding motion at the deck, not through the handrail
+    // from the shore. The trip is only needed for admission, not while sailing.
+    if (arrival) { P.set(x, WY + R.DECK.top, z); S.vy = 0; S.onGround = true; }
     ride = { p, kind, b, current, floor: S.camFloor, phase: 'in', t: 0, left: RENTAL(), from: { x: P.x, y: P.y, z: P.z }, at: { x: P.x, y: P.y, z: P.z }, trial: R.trial(), sea: 0, seaT: 0, thud: 0, warned: false, creak: 0 };
     ride.doing = { sit: 0, do: '', side: 'R', upright: true, arg: { ph: 0, lever: 0, push: 0 }, fresh: true };
     const ctl = dt => control(ctl, dt); ctl.focusY = 1.05; ride.ctl = ctl; S.seat = ctl; S.lastMouse = -1e9; S.camPitch = .22; cue('step_run', .4); wake.on(ride);
@@ -155,7 +162,7 @@ export async function create(ctx) {
     if (ev === 'go') { cue('race_go', .35); say('출발! 2번 노란 부표로 가세요.'); } else if (ev === 'mark') { cue('race_cp', .35); say(q.next === 2 ? '2번 통과! 다음은 3번 흰 부표입니다.' : '3번 통과! 1번 빨간 부표로 돌아가면 끝입니다.'); }
     else { const s0 = ctx.save('pedalo'), key = r.p.id + (r.kind === 'kayak' ? '-kayak' : ''), best = (s0.best ||= {}), old = best[key], t = Math.round(q.done * 10) / 10; if (!old || t < old) { best[key] = t; ctx.keep(); cue('race_fanfare', .4); say(old ? '세 부표를 {t}초에 돌았어요. 새 기록입니다! 지난 기록은 {b}초.' : '세 부표를 {t}초에 돌았어요. 첫 기록입니다!', { t, b: old }); ctx.xp(old ? 15 : 25, '오리배 기록'); } else { cue('race_cp', .3); say('세 부표를 {t}초에 돌았어요. 가장 빠른 기록은 {b}초입니다.', { t, b: old }); } }
   }
-  function done(used) { const s = ctx.save('pedalo'), first = !s.rode; s.rode = (s.rode || 0) + 1; ctx.keep(); if (first && used > 20) ctx.xp(20, '한강에서 오리배 타기'); say(first ? '발을 땅에 디디니 아직도 흔들리는 것 같아요.' : '다녀왔습니다. 구명조끼는 걸이에 걸어 두세요.'); }
+  function done(used) { const s = ctx.save('pedalo'), first = !s.rode; s.rode = (s.rode || 0) + 1; ctx.keep(); if (used > 20) { G().life?.act?.('fun'); if (first) ctx.xp(20, '한강에서 오리배 타기'); } say(first ? '발을 땅에 디디니 아직도 흔들리는 것 같아요.' : '다녀왔습니다. 구명조끼는 걸이에 걸어 두세요.'); }
 
   // ---- a small line of text: time left, next buoy
   function tellTime(r) {
@@ -182,16 +189,32 @@ export async function create(ctx) {
     },
   };
 
+  const boardingLabel = (kind, s) => s.open ? tr(kind === 'duck' ? '오리배 타기, 30분 {n}원' : '카약 타기, 30분 {n}원', { n: R.PRICE[kind].toLocaleString('en-US') }) : tr(s.why === 'rest' ? '겨울 휴장, {m}월에 열어요' : s.why === 'season' ? '카약은 6월부터 8월까지' : '영업 {a}시부터 {b}시까지', { m: s.month, a: s.from, b: s.to });
   const once = {}; // stable objects for the E key
   return {
+    destination() {
+      if (dead || !here || !land || ride || !ctx.foot || hypot(ctx.P.x - here.F.x, ctx.P.z - here.F.z) > HIDE) return null;
+      // The step also offers the actual opening hours when the boat is covered.
+      const { x, z } = here.F.out(...R.STEP.duck);
+      return { x, z, r: 2.2, label: boardingLabel('duck', R.state(here, 'duck', month(), hour())) };
+    },
     near(x, z, out) {
       if (dead || !here || !land) return; const p = here, f = p.F, berth = land, same = visitor(ctx), current = () => berth === land && same();
       if (ride) { if (ride.phase !== 'free') return; const r = ride, home = near(r), valid = () => ride === r && current() && st().seat === r.ctl && near(r) === home; if (home) out.push({ kind: 'sight', x, z, d: 0, r: 2, low: -2, icon: '🛟', name: tr('선착장'), label: tr('배를 대고 내리기'), s: once, run: () => Promise.resolve(!valid() || dock()) }); else out.push({ kind: 'sight', x, z, d: 0, r: 2, low: -2, icon: '🛟', name: tr('구조정'), label: tr('구조정을 불러 돌아가기'), s: once, run: () => Promise.resolve(!valid() || call(false)) }); return; }
+      const trip = ctx.arrival?.('pedalo', ...p.root);
+      if (trip && !board.busy && st().pos.y > WY) {
+        const s = R.state(p, 'duck', month(), hour());
+        if (s.open) {
+          const { x, z } = st().pos;
+          const close = () => ctx.arrival('pedalo', ...p.root) === trip && st().pos.y > WY && hypot(st().pos.x - x, st().pos.z - z) <= 1;
+          out.push({ kind: 'sight', x, z, r: 1, d: 0, quick: true, low: -4, icon: '🦆', label: boardingLabel('duck', s), run: () => board(p, 'duck', current, s.open, close) });
+        }
+      }
       if (abs(st().pos.y - WY - R.DECK.top) > 1.4) return;
       for (const kind of p.kayak ? ['duck', 'kayak'] : ['duck']) {
         const o = f.out(...R.STEP[kind], V), d = hypot(o.x - x, o.z - z); if (d > 2.4) continue; const s = R.state(p, kind, month(), hour());
-        const label = s.open ? tr(kind === 'duck' ? '오리배 타기, 30분 {n}원' : '카약 타기, 30분 {n}원', { n: R.PRICE[kind].toLocaleString('en-US') }) : tr(s.why === 'rest' ? '겨울 휴장, {m}월에 열어요' : s.why === 'season' ? '카약은 6월부터 8월까지' : '영업 {a}시부터 {b}시까지', { m: s.month, a: s.from, b: s.to });
-        out.push({ kind: 'sight', x: o.x, z: o.z, d, r: 2.2, low: -1, icon: kind === 'duck' ? '🦆' : '🛶', name: tr(kind === 'duck' ? '오리배' : '카약'), label, run: () => board(p, kind, current) });
+        const label = boardingLabel(kind, s);
+        out.push({ kind: 'sight', x: o.x, z: o.z, d, r: 2.2, low: -1, icon: kind === 'duck' ? '🦆' : '🛶', name: tr(kind === 'duck' ? '오리배' : '카약'), label, run: () => board(p, kind, current, s.open) });
       }
       // at the ticket window: the hours of today
       const o = f.out(4.3, 2.5, V), d = hypot(o.x - x, o.z - z); if (d < 1.6) { const { x, z } = o, s = R.state(p, 'duck', month(), hour()); out.push({ kind: 'sight', x: o.x, z: o.z, d, r: 1.6, low: -1, icon: '🎫', name: tr('오리배 매표소'), label: tr('시간과 요금 보기'), run: () => { if (!current() || !at(p, x, z, 1.6)) return Promise.resolve(true); if (s.open) say('오리배 30분에 {n}원, 구명조끼는 무료입니다. 매표소 옆 끝에 있는 노란 배에 타세요. 오늘은 {b}시에 닫습니다.', { n: R.PRICE.duck.toLocaleString('en-US'), b: s.to }); else closed(p, 'duck', s); return Promise.resolve(true); } }); }

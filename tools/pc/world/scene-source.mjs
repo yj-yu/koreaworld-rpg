@@ -42,6 +42,53 @@ export function installScenes() {
     if (observed && observed.metroGuests===installed) observed.metroGuests=draw;
     observed=commuters=undefined;
   }
+  // A short exchange at the open doorway, timed by the space left
+  // between the two travellers, not by a second station clock. Only
+  // use this frame's passengers and its private copies of their poses.
+  function passDoors(faces) {
+    if(!commuters || faces.size<2) return;
+    const leaving=[],waiting=[];
+    for(const q of commuters) {
+      const a=q.lk, f=faces.get(a), at=q.at;
+      if(!f || !q.platform || !at?.frame || q.held || q.lifted || q.scared ||
+          a.sit || a.shv || a.act || a.say || a.chat || a.nodWeight>0 || a.wv>0 ||
+          Math.abs(f[1])>.23 || Math.abs(f[3])>.55) continue;
+      if(q.mode==='walk' && Math.cos(at.turn)<-.85) leaving.push(q);
+      if(q.mode==='stand' && at.turn===0) waiting.push(q);
+    }
+    function smooth(x) {
+      x=Math.min(1,Math.max(0,x));
+      return x*x*(3-2*x);
+    }
+    for(const q of leaving) for(const p of waiting) {
+      // Doors are at least 4.8 m apart. Skip the second waiting lane,
+      // opposite platform and anyone who has already started forward.
+      if(q.at.frame!==p.at.frame) continue;
+      const x=p.at.x-q.at.x, z=q.at.z-p.at.z;
+      if(!(x>.4 && x<1 && z>.1 && z<3.4)) continue;
+      const a=faces.get(q.lk), b=faces.get(p.lk);
+      const angle=Math.atan2(x,z), seed=((q.lk.hs0^p.lk.hs0)>>>0)%17/17;
+      // Some pass without looking back. A glance may be returned
+      // with only a smile, or a small bow as well.
+      if(seed>.82) continue;
+      const glance=smooth((3.4-z)/.92)*smooth((z-.67)/1.08);
+      const reply=seed>=.65 ? 0 : smooth((2.88-.34*seed-z)/.87)*smooth((z-.1)/1.07);
+      // Ease back before passing. Looking a little ahead beats trying
+      // to keep the other person centred even when shoulder to shoulder.
+      a[1]-=Math.min(.44,a[1]+angle+q.at.turn-Math.PI)*glance*(.7+.2*seed);
+      b[1]-=Math.min(.5,b[1]+angle)*reply*(.86-.18*seed);
+      if(a[3]>=0) a[3]+=.056*glance;
+      if(b[3]>=0) b[3]+=.094*reply;
+      // A little inclination after meeting their gaze. FAC1 stores
+      // forward and backward spine angles in different half ranges.
+      const s=(z-1.38+.21*seed)/.56;
+      if(seed<.4 && Math.abs(s)<1) {
+        const bend=(b[2]<.5?-b[2]*.14:(b[2]-.5)*.44)+(.024+.016*seed)*smooth(1-Math.abs(s));
+        b[2]=bend<0 ? -bend/.14 : Math.min(1,.5+bend/.44);
+      }
+      break;
+    }
+  }
   function request(record,distance) {
     // Hidden chunks expire independently. A prefetched sibling may still be live.
     if (serial-record.last>90) { record.id=id(); record.sent=false; }
@@ -363,7 +410,7 @@ export function installScenes() {
     }
     return {data,aliases,items:group.map(([k,b])=>[k,b.byteLength])};
   }
-  globalThis.__koopScenes={drain,clear,release,
+  globalThis.__koopScenes={drain,clear,release,passDoors,
     sample(ox,oz) {
       try { return sample(ox,oz); }
       catch { release(); clear(); delete globalThis.__koopScenes; console.warn('Unsupported secondary scene'); }

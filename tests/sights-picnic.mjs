@@ -46,6 +46,96 @@ const T = { Euler: class { set() {} } }, saved = {}, ctx = { G: () => game, scen
 const real = Date.now, wait = (ms = 0) => new Promise(r => setTimeout(r, ms)); Date.now = () => Date.UTC(2027, month - 1, 15, 5); let ms = 0; const pnow = performance.now.bind(performance); performance.now = () => pnow() + ms;
 const m = await create(ctx), D = m.debug, cands = () => { const o = []; m.near(st.pos.x, st.pos.z, o); return o; }, run = async re => { ms += 2000; const c = cands().find(c => re.test(c.label)); assert.ok(c, `no ${re} in ${cands().map(c => c.label)} / ${said.at(-1)}`); c.run(); await wait(); }, press = async n => { await wait(25); const e = new Event('keydown', { cancelable: true }); e.code = 'Digit' + n; e.preventDefault = () => {}; dispatchEvent(e); await wait(5); }, play = s => { for (let t = 0; t < s && m.tick; t += .05) { ms += 50; m.tick(.05, st.pos); } }, go = (x, z) => { st.pos.x = x; st.pos.z = z; }, frame = () => st.seat?.(.016);
 assert.equal(m.tick, undefined, 'idle: no work per frame'); assert.ok(D.SHOPS.length >= 11 && D.ZONES.length >= 11);
+// Use the actual activity selector. A successful app rental at the Yeouido
+// lawn must not send the next press straight back to the returns counter.
+{
+  const { arrive } = await import('../public/ui/activity-arrival.js');
+  go(...xz(37.529120, 126.933379)); D.look();
+  const trip = arrive(game, 'picnic', '여의도', st.pos);
+  ctx.arrival = id => id === trip.id && trip.close() ? trip : null;
+  game.scene = { userData: { sights: { destination: () => m.destination() } } };
+  game.teleport = () => assert.fail('the lawn is underfoot');
+  const rent = trip.select(cands());
+  assert.match(rent.label, /22,000.*10,000/);
+  await rent.run(); ms += 2000; D.look();
+  assert.equal(won, 100000 - R.SETS.table.won - R.DEPOSIT);
+  open = false; st.yaw = 1;
+  assert.equal(trip.select(cands()), undefined, 'walk to a clear patch without a return detour');
+  open = true; st.yaw = 0;
+  const spread = trip.select(cands());
+  assert.match(spread?.label ?? '', /펴기/);
+  await spread.run(); play(3);
+  const { x, z } = D.set.at;
+  go(x, z); assert.match(trip.select(cands()).label, /앉기/);
+  go(x, z - 1.25); await run(/정리하기/);
+  assert.match(m.destination().label, /반납/);
+  go(D.shop.rx, D.shop.rz); await trip.select(cands()).run();
+  assert.equal(won, 100000 - R.SETS.table.won);
+  assert.equal(D.set, null);
+  // A second trip goes past the 24 m arrival area. An obstructed
+  // lawn and the time it takes to unroll a mat both have no target.
+  const balance = won, counter = D.shop;
+  const guide = arrive(game, 'picnic', '여의도', st.pos);
+  ctx.arrival = id => id === guide.id && guide.close() ? guide : null;
+  await guide.select(cands()).run();
+  ms += 2000;
+  const scan = () => st.activityTrip?.select(cands());
+  go(...xz(37.529120, 126.933379));
+  go(st.pos.x, st.pos.z + 112); D.look();
+  st.yaw = .3;
+  open = false;
+  assert.equal(scan(), undefined);
+  assert.equal(st.activityTrip === guide, true, 'keep the rental while looking for grass');
+  open = true; st.yaw = 0;
+  await scan().run();
+  scan(); play(3);
+  const spot = D.set.at;
+  go(spot.x, spot.z);
+  assert.match(scan()?.label ?? '', /앉기/);
+  go(spot.x - sin(spot.yaw) * 1.25, spot.z - cos(spot.yaw) * 1.25);
+  await run(/정리하기/);
+  const rack = { x: counter.rx, z: counter.rz, kind: 'pin' };
+  const walk = scan();
+  assert.equal(walk?.label, '반납하러 가기', 'offer the refund route before another spread');
+  const packed = { x: st.pos.x, z: st.pos.z };
+  go(packed.x, packed.z + .99);
+  assert.equal(scan()?.label, walk.label);
+  go(packed.x, packed.z + 1.01);
+  assert.equal(scan(), undefined);
+  assert.ok(cands().some(c => /펴기/.test(c.label)), 'choose another patch instead');
+  for (const d of [50, 40, 125]) {
+    go(counter.x, counter.z + d); D.look();
+    assert.equal(scan(), undefined, 'the route does not buy, jump or return remotely');
+    assert.deepEqual(guide.waypoint, rack, 'guide to the actual rack even when it is out of view');
+  }
+  assert.equal(won, balance - R.SETS.table.won - R.DEPOSIT);
+  await walk.run(); // stale, cannot move the player once they have walked away
+  go(packed.x, packed.z); D.look();
+  assert.equal(D.shop, null, 'the rental rack is outside its drawing range');
+  for (const fail of [async () => false, async () => { throw Error('ground'); }]) {
+    game.teleport = fail;
+    await scan().run();
+    assert.equal(scan()?.label, walk.label, 'a refused move at the mat leaves a retry');
+    assert.deepEqual(guide.waypoint, rack);
+    assert.equal(won, balance - R.SETS.table.won - R.DEPOSIT);
+  }
+  let trips = 0;
+  game.teleport = async (x, z, prepared, { onMove }) => {
+    ++trips; st.tpFrom = [st.pos.x, st.pos.z]; go(x, z); onMove(); return true;
+  };
+  const shortcut = scan();
+  await Promise.all([shortcut.run(), shortcut.run()]);
+  assert.equal(trips, 1);
+  assert.deepEqual([st.pos.x, st.pos.z], [rack.x, rack.z]);
+  assert.equal(won, balance - R.SETS.table.won - R.DEPOSIT, 'the jump cannot refund');
+  const back = scan();
+  assert.match(back?.label ?? '', /반납/, 'the first scan at the rack, before the next shop poll');
+  await back.run(); await back.run(); scan();
+  assert.equal(won, balance - R.SETS.table.won, 'refund only once');
+  assert.equal(st.activityTrip, null, 'release the marker after returning the mat');
+  delete st.activityTrip; delete ctx.arrival; delete game.scene; delete game.teleport;
+  go(0, 0); D.look();
+}
 const shop = D.SHOPS[0]; go(shop.x + 3, shop.z); D.look(); assert.equal(meshes, 1); go(shop.rx, shop.rz);
 won = 100; await run(/빌리기/); await press(2); assert.equal(D.set, null); assert.equal(said.at(-1), 'poor'); // pay refused: nothing handed out
 won = 100000; await run(/빌리기/); await press(2); assert.equal(D.set?.kind, 'tent'); assert.equal(D.hold, 'set'); assert.equal(won, 100000 - R.SETS.tent.won - R.DEPOSIT);

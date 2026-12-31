@@ -52,4 +52,32 @@ assert.equal(R.judge('first', [0, 1.5, 2.6, 4.5, 4.9, 6.3]).grade, 1); assert.eq
 assert.equal(R.setAt(12), 1); assert.equal(R.setAt(15), 0); assert.equal(R.swing(0), 1); assert.equal(R.swing(1), 0); assert.ok(R.swing(-.08) > .4);
 assert.equal(R.program(3, 9.6).on, false, 'the drill in the morning is held elsewhere');
 const src = ['guards.js', 'guards-core.js'].map(f => 'public/visit/' + f).filter(f => fs.existsSync(f)).map(f => fs.readFileSync(f, 'utf8')).join(''); assert.ok(!/[\u2014\u2013\u00B7]/.test(src));
+// Direction and offset come from the loaded gate, including a rotated one.
+{
+  const { create } = await import('../public/visit/guards.js'), { makeKit } = await import('../public/visit/kit.js');
+  const old = [globalThis.__game, globalThis.__god, globalThis.document, globalThis.removeEventListener];
+  const scene = new THREE.Scene(), gate = new THREE.Group(), pos = new THREE.Vector3(32, 0, 10);
+  const K = makeKit({ THREE, scene, place:{ id:'guards' } });
+  const ctx = new Proxy({ measureText:() => ({ width:20 }) }, { get:(o,k) => o[k] ?? (() => {}) });
+  try {
+    globalThis.__god = { s:{}, sv() {} };
+    globalThis.document = { body:{ classList:{ contains:() => false } }, getElementById:() => null, head:{ append() {} }, createElement:() => ({ getContext:() => ctx }) };
+    globalThis.removeEventListener = () => {};
+    globalThis.__game = { st:{ pos, mode:'walk' }, heightAt:() => 0, surfaceAt:() => 0, landmarks:{ entries:[{ id:'gwanghwamun', nearObj:gate }] } };
+    K.person = async () => null; K.kst = () => new Date('2026-12-24T12:00:00Z');
+    const m = create(K); m.step(.6); assert.equal(m.destination(),null);
+    gate.position.set(22,0,-10); gate.rotation.y = .47; scene.add(gate); m.step(.6);
+    for (let i = 0; i < 24 && !m.triangles; i++) await new Promise(r => setTimeout(r, 4));
+    const follow = (hour, pattern) => {
+      K.hour = () => hour; m.step(.6); const d = m.destination(), out = [];
+      pos.set(d.x,0,d.z); m.near(d.x,d.z,out);
+      assert.match(d.label,pattern); assert.ok(out.some(q => q.label === d.label && q.d < q.r));
+    };
+    follow(8,/시간 보기/); follow(12,/큰북/);
+    K.kept.drum = 4; follow(12,/사진 찍기/);
+    m.dispose(); assert.equal(m.destination(), null);
+  } finally {
+    K.clear(); [globalThis.__game, globalThis.__god, globalThis.document, globalThis.removeEventListener] = old;
+  }
+}
 console.log('visit guards ok');

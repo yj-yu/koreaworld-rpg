@@ -7,6 +7,7 @@ import { createGait } from './gait.js';
 import { horse, rail, stride, fitRider, COATS, PARTS, BACK } from './build.js';
 import { board } from '../para/build.js';
 import { createSite } from '../site.js';
+import { visitor } from '../../../lib/visitor.js';
 import { startRide } from '../ride.js';
 import { sound, heard } from '../sound.js';
 
@@ -16,10 +17,13 @@ const GAUGE = ['서 있음', '평보 시속 {v}km', '속보 시속 {v}km', '구�
 
 export async function create(K) {
   const { G } = K, at = K.xz(...R.SITE.at), name = R.SITE.name, high = (x, z) => G().heightAt(x, z), down = k => k.some(c => G().keys?.has(c));
+  const radius = 3, info = '승마 안내 보기', track = '트랙 승마 ({won}원)', field = '초원 승마 ({won}원)';
+  const price = k => ({ won: R.COURSES[k].won.toLocaleString('en-US') }), short = price('track'), long = price('field');
   const home = [0, 0], spot = {}, herd = [];
   let y0 = 0, me = null, gauge = null, shown = 0, told = -99;
   const stand = i => [home[0] + (i - (N - 1) / 2) * 1.9, home[1] + 1.5];
   const S = createSite(K, {
+    choice: '승마 코스 선택',
     at, r: 90, seen: 700,
     *build(S, T) {
       const h = turf(at[0], at[1], 5, 180) || S.clear(at[0], at[1], 4.5, 60); home[0] = h[0]; home[1] = h[1]; y0 = S.ground(...home); const b = S.clear(home[0] - 5.5, home[1] - 1.5, 1.2, 20); spot.x = b[0]; spot.z = b[1]; yield;
@@ -37,9 +41,12 @@ export async function create(K) {
       if (me && (shown -= dt) <= 0 && gauge) { shown = .3; gauge.textContent = K.L(GAUGE[me.h.m.v < .2 ? 0 : min(3, me.h.g.gait + 1)], { v: round(me.h.m.v * 3.6) }); }
     },
     offers(S, offer) {
-      if (me) { if (me.h.m.v < .4) offer(S.P.x, S.P.z, 3, '🐴', '말에서 내리기', () => me?.ride.stop()); return; }
-      if (spot.x == null) return; const won = c => ({ won: R.COURSES[c].won.toLocaleString('en-US') });
-      offer(spot.x, spot.z, 3, '🐴', '승마 안내 보기', about); offer(spot.x, spot.z, 3, '🎫', '트랙 승마 ({won}원)', () => mount('track'), won('track')); offer(spot.x, spot.z, 3, '🎫', '초원 승마 ({won}원)', () => mount('field'), won('field'));
+      if (me) {
+        const rider = me;
+        if (canDismount(rider)) offer(S.P.x, S.P.z, 3, '🐴', '말에서 내리기', () => { if (canDismount(rider)) rider.ride.stop(); });
+        return;
+      }
+      if (ready()) choices((...args) => offer(spot.x, spot.z, radius, ...args));
     },
     leave() { me = null; gauge?.remove(); gauge = null; herd.length = 0; spot.x = null; },
   });
@@ -50,11 +57,31 @@ export async function create(K) {
     for (let i = 0; i < 500; i++) { const d = reach * Math.sqrt(i / 500), a = i * 2.39996, px = x + cos(a) * d, pz = z + sin(a) * d; let ok = green(px, pz); for (let k = 0; ok && k < 8; k++) ok = green(px + cos(k * PI / 4) * r, pz + sin(k * PI / 4) * r); if (ok) return [px, pz]; }
     return null;
   }
-  const ok = () => R.running(K.hour(), S.wet, S.wind), say = (text, slots, gap = 0) => { if (S.t - told < gap) return; told = S.t; K.say(text, slots); };
+  const ok = () => {
+    const m = G().weather?.mode;
+    return R.running(K.hour(), S.wet || m === 'rain' || m === 'snow', S.wind || m === 'storm');
+  };
+  const ready = () => S.on && !me && spot.x != null && K.onFoot();
+  const near = direct => ready() && (direct ? direct() : hypot(S.P.x - spot.x, S.P.z - spot.z) < radius);
+  // Let the rider settle in the saddle before the same input can get off.
+  const canDismount = r => me === r && S.ride === r.ride && S.t >= r.dismountAt && G().st.mode === 'walk' && !moved(r.ride.o) && r.h.m.v < .4;
+  const say = (text, slots, gap = 0) => { if (S.t - told < gap) return; told = S.t; K.say(text, slots); };
   /** a horse back at the rail, at once */
   function back(h) { const [x, z] = stand(h.i), m = h.m; m.x = x; m.z = z; m.yaw = PI; m.v = 0; m.want = 0; m.rate = 0; m.auto = m.stuck = false; }
   const waiting = h => !h.m.auto && !h.m.stuck && hypot(h.m.x - stand(h.i)[0], h.m.z - stand(h.i)[1]) < 3;
-  function about() {
+  S.guide?.(() => ready() ? { x: spot.x, z: spot.z, r: radius, label: ok() && herd.some(waiting) ? K.L(track, short) : K.L(info) } : null);
+  S.direct?.(offer => {
+    const trip = G().st.activityTrip, current = visitor(K);
+    choices(offer, () => trip === G().st.activityTrip && current() && S.quick());
+  });
+  function choices(offer, direct) {
+    if (!ok() || !herd.some(waiting)) return offer('🐴', info, () => about(direct));
+    offer('🎫', track, () => mount('track', direct), short);
+    offer('🎫', field, () => mount('field', direct), long);
+  }
+  function about(direct) {
+    if (!near(direct)) return;
+    if (ok() && !herd.some(waiting)) return K.say('🐴 말들이 아직 돌아오는 중입니다. 잠시 뒤에 오세요');
     K.say(ok() ? '🐴 {name}: 제주마를 타고 직접 고삐를 잡습니다. 트랙 승마는 가까운 곳에서 평보와 속보, 초원 승마는 목장 멀리까지 구보로 달립니다. 9시~18시, 비나 강풍에는 쉽니다'
       : '🐴 {name}: 지금은 말을 태우지 않습니다. 9시~18시, 비나 강풍이 없을 때 탑니다', { name });
   }
@@ -67,12 +94,15 @@ export async function create(K) {
     if (g.falls && me?.h === h) sound('hoof', (.1 + .04 * g.gait) * heard(S.P, m.x, m.z));
   }
   const moved = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60; };
-  function mount(kind) {
-    if (me) return; if (!ok()) return about(); const h = herd.find(waiting), course = R.COURSES[kind]; if (!h) return K.say('🐴 말들이 아직 돌아오는 중입니다. 잠시 뒤에 오세요');
-    return S.buy(spot, 3, course.won, () => !me && ok() && waiting(h), () => saddle(h, kind, course));
+  function mount(kind, direct) {
+    if (!near(direct)) return;
+    const h = herd.find(waiting), course = R.COURSES[kind];
+    if (!ok() || !h) return about(direct);
+    const current = visitor(K), valid = () => current() && near(direct) && ok() && waiting(h);
+    return S.buy(spot, radius, course.won, valid, () => { if (valid()) saddle(h, kind, course); });
   }
   function saddle(h, kind, course) {
-    const m = h.m, gear = { is: 'horse', lean: 0 }, arg = { saddle: P.seat, lean: 0 }, r = { h, kind, ride: null, gone: false }; m.far = 0; m.top = 0;
+    const m = h.m, gear = { is: 'horse', lean: 0 }, arg = { saddle: P.seat, lean: 0 }, r = { h, kind, ride: null, gone: false, dismountAt: S.t + .75 }; m.far = 0; m.top = 0;
     r.ride = startRide(S, {
       sit: 0, doing: 'horse', arg, gear, free: Infinity,
       place(dt, o) {
@@ -84,8 +114,8 @@ export async function create(K) {
         gear.lean = arg.lean = .05 * h.g.w[1] + .16 * (h.g.w[2] + h.g.w[3]);
         return true;
       },
-      leave(o) {
-        if (me !== r) return; me = null; gauge?.remove(); gauge = null; if (r.gone) return back(h);
+      leave(o, interrupted) {
+        if (me !== r) return; me = null; gauge?.remove(); gauge = null; if (interrupted || r.gone || moved(o)) return back(h);
         // down on the left side, as one gets off a horse; the horse walks back to the rail
         const x = m.x + cos(m.yaw) * .9, z = m.z - sin(m.yaw) * .9; o.x = x; o.z = z; S.P.set(x, high(x, z), z); m.want = 0; m.auto = true; sound('chae', .25);
         const slots = { far: round(m.far).toLocaleString('en-US'), v: round(m.top * 3.6) };

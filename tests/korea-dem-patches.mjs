@@ -115,8 +115,8 @@ console.log(`[PASS] 3. blocked network: first build overview, the rebuild stands
 // Terrarium service always wins, for the fast and the detailed terrain alike.
 {
   const oldFetch = globalThis.fetch, seen = [];
-  const world = async () => {
-    const stream = createKoreaStreamer({ manifest: man, assetUrl: p => p });
+  const world = async seoulTilesByNum => {
+    const stream = createKoreaStreamer({ manifest: man, assetUrl: p => p, seoulTilesByNum });
     await stream.readyP;
     return async (tx, tz, fast = true) => decodeTerrainTile(await stream.buildTerrain(tx, tz, undefined, fast), true);
   };
@@ -175,12 +175,34 @@ console.log(`[PASS] 3. blocked network: first build overview, the rebuild stands
         assert.ok(Math.abs(h - hAt(tile, ...p)) < 3, 'abrupt step at ' + p);
       }
     }
+    const third = await here(9, 17, fast);
     const west = await here(10, 17, fast), east = await here(11, 17, fast);
+    // The white footbridge is at 68 m. The coarse overview could rise
+    // through its deck and push walkers sideways between the two shops.
+    assert.ok(Math.abs(hAt(west, 10580, 17120) - 62.2) < .11, 'I-Square pond court');
+    for (let z = 17030; z <= 17100; z += 10) assert.ok(hAt(west, 10600, z) < 65, 'clear below the bridge at ' + z);
+    assert.ok(Math.abs(hAt(third, 9320, 17170) - 77.5) < .11, 'third valley street');
+    for (let z = 17000; z <= 18000; z += 10) for (let x = 9980; x <= 10020; x += 10) {
+      assert.equal(hAt(third, x, z), hAt(west, x, z), 'terrace margin at ' + [x, z]);
+    }
     for (let z = 17580; z <= 18000; z += 10) for (let x = 10980; x <= 11020; x += 10) {
       assert.equal(hAt(west, x, z), hAt(east, x, z), 'Pangyo shared margin at ' + [x, z]);
     }
   }
   assert.deepEqual(seen, ['data/pangyo.bin'], 'Pangyo shares the first offline request');
+  // A cold arrival loads Seoul's edge too. Blending the recorded
+  // samples a second time changes the reference for every pad in a tile.
+  const seoul = new Map();
+  for (const tx of [8, 9, 10]) {
+    const bytes = fs.readFileSync(path.join(ROOT, 'public/chunks', `height_${tx}_16.bin`));
+    seoul.set(tx * 65536 + 16, decodeTerrainTile(Uint8Array.from(bytes).buffer, true));
+  }
+  const joined = await world(seoul);
+  for (const [tx, level] of [[9, 134.5], [10, 129.1]]) {
+    const tile = await joined(tx, 17), x = tx * 1000 + 50;
+    assert.ok(Math.abs(hAt(tile, x, 17050) - level) < .11, 'reference for Pangyo tile ' + tx);
+    assert.equal(hAt(tile, x, 17000), hAt(seoul.get(tx * 65536 + 16), x, 17000));
+  }
   torn = true;
   const broken = await world();
   assert.ok(hAt(await broken(146, 22), 146260, 22670) > 640, 'damaged crop leaves the overview usable');
@@ -194,6 +216,7 @@ console.log(`[PASS] 3. blocked network: first build overview, the rebuild stands
   for (const fast of [true, false]) {
     assert.equal(hAt(await detailed(146, 22, fast), 146260, 22670), 222);
     assert.equal(hAt(await detailed(124, 66, fast), 124040, 66470), 222);
+    assert.equal(hAt(await detailed(9, 17, fast), 9050, 17050), 222, 'live third valley terrain');
     const liveSquare = await detailed(11, 18, fast);
     assert.equal(hAt(liveSquare, 11670, 18290), 222, 'live heights are retained');
   }

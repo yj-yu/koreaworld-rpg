@@ -15,6 +15,15 @@ export function createActs(K) {
       if (busy || !active()) return; const d = hypot(spot.x - x, spot.z - z); if (d > r) return; let s = keys.get(id); if (!s) keys.set(id, s = {});
       out.push({ kind: 'visit', s, x: spot.x, z: spot.z, d: max(0, d), r, low, icon, label: K.L(words, slots), run });
     },
+    // Only on request. Use the same hours, stage and label as E at the chosen
+    // spot. Never pass an action callback or the mutable model to the guide.
+    destination(near, point) {
+      if (!point || busy || !active() || !K.onFoot()) return null;
+      const out = [];
+      near(point.x, point.z, out);
+      const q = out.find(o => o.d === 0);
+      return q ? { x: q.x, z: q.z, r: q.r, label: q.label } : null;
+    },
     /** f runs alone; a second press meanwhile does nothing */
     only: f => async (...a) => {
       if (busy || !active()) return;
@@ -50,7 +59,7 @@ export function createActs(K) {
     },
     away: (spot, r) => hypot(P().x - spot.x, P().z - spot.z) > r,
     /** the first time a thing is done brings more */
-    done(name, first, again = 5) { if (!active()) return false; const k = K.kept, new1 = !k[name]; k[name] = (k[name] || 0) + 1; K.save(); K.reward(new1 ? first : again); return new1; },
+    done(name, first, again = 5) { if (!active()) return false; const k = K.kept, new1 = !k[name]; k[name] = (k[name] || 0) + 1; K.save(); K.fun?.(); K.reward(new1 ? first : again); return new1; },
     dispose() { dead = true; keys.clear(); },
   };
   return acts;

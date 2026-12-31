@@ -35,14 +35,30 @@ for (const f of files) {
 // Optional fourth height is the floor below the covered walkway.
 const surfaces = {
   'pangyo1-southwest': [[-109.3, -3, 26.3], [-107, -3, 25.3]],
-  'pangyo2-east-hub': [[15.2, 68, 26], [16, 66, 24.3]],
+  'pangyo2-east-hub': [
+    [15.2, 68, 26], [16, 66, 24.3], [19.5, -6.5, 20.45, 2.5], [6.5, 41, 16.25, 12.05], // stacked balconies
+  ],
   'pangyo1-square': [
     [91, -72, 45.83], [113, -50, 47.43], [-115, -44, 48.5], [108, -34, 12.63],
     [-90, -52, 46.4], [-106, 23, 43.11], // raised beds on the two roof gardens
   ],
   'pangyo1-avenue-hill': [[51, -115, 27.6], [33, -99, 31], [46, -77, 10.4], [80, -44, 29.5]],
-  'pangyo1-campus': [[-214, -189, 26.6], [-201, -187, 28.2]],
-  'pangyo2-east-c1': [[-7, -77, 42.85], [-8, -62, 45.85]],
+  'pangyo1-campus': [[-214, -189, 26.6], [-201, -187, 28.2], [266, 112.5, 11.9]],
+  'pangyo1-innovalley': [[-124.5, 6.5, 33.8, 12.7]],
+  'pangyo1-seven': [
+    [-82, -46.5, 4.8], [-53.5, 34, .4], [-45, 62, 6.7, 5.6], // link, sunken bed and skylight
+    [-103.5, 46.5, 46.95, 45.2], [-35, -53, 50.2, 46.6], // pergola and stair head
+  ],
+  'pangyo1-avenue-south': [[-254.5, -27, 44.99, 41.19]],
+  'pangyo2-loop': [[-7.92, -49.45, 43.5, 7.9], [127, -67.5, 10.4, 9.4]],
+  'pangyo2-south': [[83, -257.5, 19.2, 10.6], [-23.5, 90.5, -7.4], [-26, 83.5, -.4, -7.4]],
+  'pangyo2-west': [[6, 64, 33.7]],
+  'pangyo2-east-c1': [
+    [-7, -77, 42.85], [-8, -62, 45.85], [-12.5, -37, 16.6], [-3, 17, 16.6], [-21, 24.5, 5.8, .4],
+  ],
+  'pangyo2-east-c2': [[7, -24, 36.7, 5.8], [-54.5, -9.5, 46.4, 5.8], [-56.5, -6.5, 46.4, .4]],
+  'pangyo3-a2': [[48, -36.5, 38.3, 34.7], [-88, -11.5, 34.9, 31.3]],
+  'pangyo3-a3': [[-49.5, 7, 62.9, 57.9], [-36, -45.5, 67.9, 67.1]],
   'pangyo3-school': [[-50, 0, 12.7], [-45, -5, 13.73], [-46, -13, 14.5]],
   'pangyo3-core': [[-41, -79, 13.95, 10.4], [45, -13, 13.95, 10.4]],
 };
@@ -63,6 +79,15 @@ try {
       assert.ok(Math.abs(at() - roof) < .02, `${id} roof at ${x}, ${z}`);
       if (floor !== undefined) assert.ok(Math.abs(at(floor) - floor) < .02, `${id} walkway at ${x}, ${z}`);
     }
+  }
+  // The far box spans the recess at the end of the white truss.
+  // Test the walking radius too. The correct floor alone used to throw
+  // the walker off the side when passing the flats.
+  const m = manager.get('pangyo2-east-c1');
+  for (const y of [.4, 5.8]) for (let z = 29.5; z >= 23; z -= .25) {
+    const p = { x: m.x - 21.7, z: m.z + z };
+    assert.ok(Math.abs(coll.roofAt(p.x, p.z, m.y + y) - m.y - y) < .02, `C1 walkway at ${z}, level ${y}`);
+    assert.ok(!coll.push(p, .35, m.y + y + .5), `C1 wall at ${z}, level ${y}`);
   }
 } finally {
   globalThis.document = document;

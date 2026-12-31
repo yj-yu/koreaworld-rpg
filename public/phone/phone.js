@@ -1262,9 +1262,10 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     play: [() => {
       if (!TD) { tdLoad(); return card(T.loading, ''); }
       const leave = () => close(), jump = (what, t) => () => TD.goThing(G, what, t, { toast, leave });
-      return TD.THINGS.map(([title, rows]) => { const list = rows.filter(r => r[2]?.length); return list.length ? card(esc(title), list.map(([what, where, to]) => to.length === 1
+      const how = D.body.classList.contains('mb-touch') ? '도착하면 동작과 요금을 확인하고 오른쪽 손 모양이나 가게 버튼을 누르세요.' : '도착하면 동작과 요금을 확인하고 F 키를 누르세요.';
+      return note(how) + TD.THINGS.map(([title, rows]) => { const list = rows.filter(r => r[2]?.length); return list.length ? card(esc(title), list.map(([what, where, to]) => to.length === 1
         ? row('📍', what, esc(where), '›', jump(what, to[0]))
-        : `<div class=ph-do><b>${esc(what)}</b><small>${esc(where)}</small><div>${to.map(t => btn(esc(t[0]), jump(what, t), 'k')).join('')}</div></div>`).join('')) : ''; }).join('') + note('누르면 그곳으로 바로 이동해요. 메뉴의 도움말에도 같은 목록이 있어요.');
+        : `<div class=ph-do><b>${esc(what)}</b><small>${esc(where)}</small><div>${to.map(t => btn(esc(t[0]), jump(what, t), 'k')).join('')}</div></div>`).join('')) : ''; }).join('');
     }],
     feed: [() => FD ? FD.render(ui, { profile, face }) : (fdLoad(), card(T.loading, ''))],
     // AI 신의 시선: Claude, GPT, Gemini, 모두의 AI 호환, 5080 서버 백본, 오프라인 분석(public/phone/ai.js, 처음 열 때 받음)
@@ -1599,7 +1600,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const gd = window.__god, got = () => sv.gift || gd?.s?.gift;
       if (!got()) G.ensureQuests().then(Q => { if (!got() && Q.addWon(FA.gift)) { sv.gift = 1; if (gd?.s) { gd.s.gift = 1; gd.sv?.(); } msg(T.telco, T.giftMsg); } data.q = Q; refresh(); });
       else quests();
-      render();
+      // The directory is static. Keep its translated rows and scroll
+      // position on return, but rebuild a loading card or a call.
+      if (cur !== 'play' || call || scr.dataset.page !== 'play' || !view.querySelector('.ph-do')) render();
     } else {
       // 입력은 바로 돌려주되 폰이 내려가는 동안에는 뒤쪽 HUD를 가린다.
       detachRegional?.();

@@ -123,6 +123,7 @@ struct FDisplay
     KoopExpression::Weights Previous{};
     float PreviousJaw=0,PreviousFrown=0;
     uint32 Requested=0,Session=0,Last=0;
+    float Lift=0;
     void Clear()
     {
         for (auto* Ptr : {&Body,&Head})
@@ -133,6 +134,7 @@ struct FDisplay
         Loading=TFuture<FReady>();
         Worn.Reset();
         Requested=Session=Last=0;
+        Lift=0;
     }
     void Visible(bool On)
     {
@@ -205,6 +207,7 @@ struct FDisplay
         PreviousJaw=PreviousFrown=0;
         Worn=MoveTemp(Item);
         Last=0;
+        Lift=0;
         return true;
     }
     void AnimateFace(uint32 Tick,const KoopCrowd::Closeup* Guest)
@@ -273,7 +276,6 @@ struct FDisplay
             return false;
         }
         const auto& V=Worn->View;
-        const FTransform Root(FRotator(0,F.Yaw,0),Vec(F.Player));
         const uint32 A=Guest ? Guest->Current.A : KoopOutfit::Pose(F);
         const uint32 B=Guest ? Guest->Current.B : (A/16)*16+(A+1)%16;
         const float Alpha=Guest ? Guest->Current.Alpha :
@@ -305,8 +307,11 @@ struct FDisplay
                     Normals[int32(I)]+=Vec(D);
                 });
             if (Guest) Worn->Collar.Turn(V,*Guest,Vertices,Normals);
+            // Measure the surface of the actual coat and shoes after posing.
+            auto Ground=Guest ? Guest->Ground : KoopCrowd::GroundContact{};
             for (int32 I=0;I<N;++I)
             {
+                Ground.Include(float(Vertices[I].Z));
                 Normals[I]=Normals[I].GetSafeNormal();
                 if (Normals[I].IsNearlyZero()) Normals[I]=FVector::UpVector;
                 FVector T,U;
@@ -314,8 +319,12 @@ struct FDisplay
                 Tangents[I]=FProcMeshTangent(T,false);
             }
             Body->UpdateMeshSection(0,Vertices,Normals,TArray<FVector2D>(),TArray<FColor>(),Tangents);
+            Lift=Ground.Lift();
             AnimateFace(F.Simulation,Guest);
         }
+        // A draw can repeat the simulation tick. Move the head and the
+        // body together and reuse the correction with the cached vertices.
+        const FTransform Root(FRotator(0,F.Yaw,0),Vec(F.Player)+FVector(0,0,Lift));
         Body->SetWorldTransform(Root);
         if (Head.IsValid())
         {

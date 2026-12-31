@@ -247,6 +247,22 @@ export async function checkJourney(page, touch, sample) {
     }
     await press('#ui-menu .ui-x');
     await checkWalk(page, touch);
+    if (touch) {
+      // While a modal is open the walking controls are hidden. Bring Powers
+      // back in time for Escape to return focus, without spending the wish.
+      const receipt = () => page.evaluate(() => window.__game.life.state.miracle);
+      const before = await receipt();
+      await press('#mb-btn-power');
+      await press('#mb-powers [data-power=miracle]');
+      const dialog = page.locator('#god-miracle');
+      await dialog.locator('label').first().tap({ timeout: 15000 });
+      await sample('miracle');
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'detached', timeout: 5000 });
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'mb-btn-power');
+      assert.deepEqual(await receipt(), before);
+      await checkWalk(page, true);
+    }
   }
   if (wants('map')) {
     await press('#mini');

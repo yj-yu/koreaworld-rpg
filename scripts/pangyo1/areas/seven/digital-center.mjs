@@ -52,12 +52,18 @@ export const east = { lot: [[10843, 18203], [10847, 18199], [10868, 18188], [108
   // Tower C.
   const tc = office(a, C, { base, lobby: LOBBY, floors: F, h: H, back: 2.4, posts: 1e9, front: { lit: .3, bay: 3.8 }, skin: clear, spec: { ...BLUE, glass: 0x37708a }, hex: 0xdfe2e0, soffit: 0xa9b0b2, core: null });
   columns(a, feet(C, [[0, .06], [0, .3], [0, .5], [1, .1], [1, .5], [1, .9], [2, .25], [2, .5], [2, .75], [3, .1], [3, .5], [3, .9]]), lo + 1, y0, .85, 0x9aa1a4);
-  const wc = part(C, .42, .82, .04, .24); a.walls(wc, e => e.quad(a.b, 0, e.len, a.up(tc), a.up(tc + 3.6), 0, 0xe4e5e3)); a.slab(wc, tc + 3.6, 0xeceded);
+  const wc = part(C, .42, .82, .04, .24); a.walls(wc, e => e.quad(a.b, 0, e.len, a.up(tc), a.up(tc + 3.6), 0, 0xe4e5e3)); a.slab(wc, tc + 3.6, 0xeceded); a.cap(wc, tc, tc + 3.6);
   machines(a, part(C, .06, .38, .08, .3), tc, 5); a.slab(part(C, .4, .96, .36, .92), tc + .1, 0xb0705a); a.slab(part(C, .05, .38, .4, .9), tc + .1, 0x66794a);
   const G = [[10904.5, 18191.5], [10913, 18188.6], [10920, 18208.6], [10913.5, 18211]]; pergola(a, G, tc + .5, 6, { w: .35, rim: .5 });
   // Two-storey halls between the towers, and the brick terrace over the car park ramp west of them.
   const mid = [[10850, 18202], [10870, 18192], [10876, 18182], [10884.5, 18174], [10888.5, 18196.5], [10853, 18208.4]], link = [[10840, 18203], [10849.6, 18202.6], [10861, 18229], [10848, 18234]];
-  for (const [ring, y, floor] of [[mid, y0 - .4, 0x7f888b], [link, base + 5, 0xb0705a]]) { a.walls(ring, e => shopfront(a, e, { low: lo, top: y + .3, bay: 3 })); a.slab(ring, y, floor); }
-  for (const [r, y] of [[[mid[0], mid[1], mid[4], mid[5]], y0 - .4], [[mid[1], mid[3], mid[4]], y0 - .4], [link, base + 5]]) a.mass(r, lo, y + .3, 0x7f9196);
+  for (const [ring, y, floor] of [[mid, y0 - .4, 0x7f888b], [link, base + 5, 0xb0705a]]) {
+    a.walls(ring, e => {
+      shopfront(a, e, { low: lo, top: y + .3, bay: 3 });
+      a.lip(e, y - .2, y + .3, -.01, .1);
+    });
+    a.slab(ring, y, floor);
+  }
+  for (const [r, y] of [[[mid[0], mid[1], mid[4], mid[5]], y0 - .4], [[mid[1], mid[3], mid[4]], y0 - .4], [link, base + 5]]) a.mass(r, lo, y + .3, 0x7f9196, { roof: y });
   return { h: high(a, B, top + 2.2) };
 } };

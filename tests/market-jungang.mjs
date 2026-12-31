@@ -19,6 +19,12 @@ await Promise.all(SHEETS.map(loadTable));
 { // hours: day 8 to 21, tables on the street 18 to 23, the passage below 7:30 to 24
   assert.deepEqual([7.9, 8, 20.9, 21].map(P.isOpen), [false, true, true, false]); assert.deepEqual([17.9, 18, 22.9, 23].map(P.isNight), [false, true, true, false]); assert.deepEqual(A.OPEN, [7.5, 24]);
 }
+for (const [kind, end] of [['fish', 23], ['clay', 19]]) {
+  const stall = { kind, x: 1, z: 3, r: 1.2 };
+  assert(A.availableAt(stall, stall, end - .01));
+  assert(!A.availableAt(stall, stall, end));
+  assert(!A.availableAt(stall, { x: 3, z: 3 }, end - .01));
+}
 { // where things stand
   const read = await createRealChunkReader(), at = {}, inB = (x, z) => { const k = Math.floor(x / 500) + '_' + Math.floor(z / 500); at[k] ||= buildingQuery(read(...k.split('_').map(Number))?.coll || [], .02); return at[k](x, z); };
   assert(P.STALLS.length > 80); assert.equal(new Set(P.STALLS.map(s => s.id)).size, P.STALLS.length); const kinds = new Set(P.STALLS.map(s => s.kind)); for (const k of Object.keys(P.TRADE)) if (k !== 'corn') assert(kinds.has(k), k);

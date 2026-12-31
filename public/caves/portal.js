@@ -63,8 +63,11 @@ export function createPortal(K, { gate, rock }) {
     out.leaf = meshOf(F, 'cave-gate');
     const all = solidsOf(), a = gate.mouth[0] / 2;
     if (!all) return;
-    for (const [x0, x1, z0, z1, h] of [[-a - 4, a + 4, -8, -.2, 6], [a + 2.3, a + 4.5, 1.4, 3.4, 2.4]]) {
-      const solid = all.add([{ low: -2, top: h, in: true, see: true, guard: 1, pts: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]] }]);
+    // Match the ticket roof and the two handrails, keeping the middle open.
+    const parts = [[-a - 4, a + 4, -8, -.2, 6], [a + 2.3, a + 4.5, 1.45, 3.35, 2.56]];
+    for (const x of [-a - .3, a + .3]) parts.push([x - .04, x + .04, .4, 3.6, 1]);
+    for (const [x0, x1, z0, z1, h] of parts) {
+      const solid = all.add([{ low: -2, top: h - .05, in: true, see: true, guard: .3, pts: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]] }]);
       all.move(solid, gate.x, y, gate.z, sin(gate.yaw), cos(gate.yaw));
       solids.push(solid);
     }

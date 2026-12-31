@@ -8,6 +8,33 @@ const USE = { // 몫, 짧게, 길게 (초)
 };
 const MEAL = /^(breakfast|lunch|dinner)_local$/;
 
+// After three different days, try this familiar gesture near its last hour.
+// These short poses are estimates. They do not replace sleep, a meal, urgent
+// needs or an outing, and never spend money, use a camera or contact someone.
+const HABITS = {
+  cook:['cook',12], family:['cook',12], nap:['nap',35], read:['read',65],
+  water:['water',6], snack:['snack',7], shower:['wash',10], fit:['run',25], song:['mic',20],
+};
+
+export function familiarAtHome(record, day, c, can, last) {
+  if (!Array.isArray(record) || record.length !== 8 || record[7] !== 3 || record[4] >= day ||
+      !Object.hasOwn(HABITS, record[3]) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(record[5]) ||
+      c.sleeping || c.meeting || c.b[3] !== 'home') return;
+  const [k,s] = HABITS[record[3]];
+  if (k === last || !can.has(k)) return;
+  const h = c.h % 24;
+  if (k === 'cook') {
+    // The next regular step still seats the person at the table.
+    if (!MEAL.test(c.b[2]) || last === 'sit' || last === 'dishes' || c.n.age < 13) return;
+  } else {
+    if (c.b[2] !== 'home_rest' || (k === 'mic' || k === 'run') && (h >= 22 || h < 7)) return;
+    const [hh,mm] = record[5].split(':').map(Number);
+    const gap = Math.abs(h - (hh + mm / 60));
+    if (Math.min(gap,24-gap) > 1) return;
+  }
+  return { k, s };
+}
+
 /** 다음 집 안 일 { k, s(초) }. c: { sleeping, b: 일과 행, h, age }, can: 이 집에서 할 수 있는 일 Set, last: 바로 앞에 한 일 */
 export function nextAtHome(c, can, last, random = Math.random) {
   const span = (a, b) => a + (b - a) * random();

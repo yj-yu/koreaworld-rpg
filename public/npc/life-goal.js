@@ -4,7 +4,8 @@
 //   (signs.js signInfo, 아직 간판이 없는 청크는 streamer.shopsAt), 종류 나누기는 city-interact.json shop 정규식 (city-interact.js shopNear와 같은 규칙).
 //   간판이 붙은 1, 2층 가게(E로 들어갈 수 있음)를 먼저 고르고, 간판 앞 1.5 m를 목표로 둔다. 장보기는 집을 목표로 두지 않는다.
 //   거리만 보는 단순화이며 실제 단골, 가격 비교는 넣지 않았다 (추정).
-import { isOpenAt } from '../lib/shop-hours.js';
+import { isOpenAt, kindOf, tradeList, shopClockId, signClockId } from '../lib/shop-hours.js';
+import { gameDay } from '../lib/game-day.js';
 import { shopTiles } from './shop-tiles.js';
 
 const CS = 500, hyp = Math.hypot;
@@ -15,11 +16,7 @@ export const SHOP_KINDS = {
   errand_shop: [['mart', 'grocer', 'butcher', 'side'], ['conv', 'bakery', 'flower', 'book']],
   social_chat: [['cafe']],
 };
-export function kindOf(re, notFood, name, cat) {
-  let hit = re.find(([, r]) => !r || r.test(name));
-  if (cat === 0 && notFood?.includes(hit?.[0])) hit = re.at(-1);
-  return hit && (hit[1] || cat === 0 ? hit[0] : 'info');
-}
+export { kindOf };
 // 후보 가운데 고르기 (순수 함수, node 시험): 종류 묶음 순서 > 간판(E로 들어감) > 거리
 // 14차 비평: 이름은 마트, 카페여도 그 일을 할 수 없는 곳 ('신용전기.마트'가 장보기, 프린트 카페가 카페 쉬기)
 export const NOT_FOR = {
@@ -49,10 +46,10 @@ export function pickKind(list, act, kinds, ax, az, R, open = () => true) {
 //   그래서 (1) 한 번 만든 청크 간판은 시야 밖으로 나가도 기억하고(최근 64 청크), (2) 간판이 곧 실릴 청크(플레이어 640 m 안)가 있으면
 //   기다렸다가 간판 가게에서 고르고, (3) 한 일과 칸에서 고른 목표는 끝까지 지키며, 간판 없는 목표는 간판이 실리면
 //   60 m 안 같은 이름 간판으로만 다듬고, 없으면 그 가게를 칸의 제외 목록에 넣어 다시 고르지 않는다 (track).
-export const shopId = s => s.name + '@' + Math.round(s.sx ?? s.x) + ',' + Math.round(s.sz ?? s.z);
+export const shopId = shopClockId;
 
 export function createLifeGoals(g, ci) {
-  const re = ci.shop.map(([k, r]) => [k, r && new RegExp(r, 'i')]), raw = shopTiles(g, 96), kc = new Map();
+  const re = tradeList(ci), raw = shopTiles(g, 96), kc = new Map();
   const kind = (name, cat) => { const key = cat + name; let k = kc.get(key); if (k === undefined) { k = kindOf(re, ci.notFood, name, cat); if (kc.size > 5000) kc.clear(); kc.set(key, k); } return k; };
   const ck = (x, z) => Math.floor(x / CS) + ',' + Math.floor(z / CS);
   // 만든 청크 간판 기억 (청크 키 -> signInfo 행들). 간판 메시마다 가장 많은 간판이 든 청크로 묶는다
@@ -80,7 +77,7 @@ export function createLifeGoals(g, ci) {
     const dc = Number.isFinite(px) ? hyp((tx + .5) * CS - px, (tz + .5) * CS - pz) : 0;
     return v === 1 && dc <= 640 || v === 0 && Number.isFinite(px) && dc <= 450 ? 1 : 0;
   }
-  const signRow = s => { const n = hyp(s[5], s[6]) || 1; return { name: s[3], k: kind(s[3], s[4]), cat: s[4], sx: s[0], sz: s[1], nx: s[5] / n, nz: s[6] / n, sy: s[2], sign: 1 }; };
+  const signRow = s => { const n = hyp(s[5], s[6]) || 1; return { name: s[3], clockId: signClockId(s), k: kind(s[3], s[4]), cat: s[4], sx: s[0], sz: s[1], nx: s[5] / n, nz: s[6] / n, sy: s[2], sign: 1 }; };
   function eachSign(x, z, R, f) {
     for (let tx = Math.floor((x - R) / CS) - 1; tx <= Math.floor((x + R) / CS) + 1; tx++) for (let tz = Math.floor((z - R) / CS) - 1; tz <= Math.floor((z + R) / CS) + 1; tz++)
       for (const s of signs.get(tx + ',' + tz) || []) if (hyp(s[0] - x, s[1] - z) <= R) f(s);
@@ -117,7 +114,7 @@ export function createLifeGoals(g, ci) {
     if (inBldg(s.sx + s.nx * 1.2, s.sz + s.nz * 1.2) && !inBldg(s.sx - s.nx * 1.2, s.sz - s.nz * 1.2)) d = -1.2;
     return Object.assign(s, { x: s.sx + s.nx * d, z: s.sz + s.nz * d });
   }
-  const openAt = h => s => isOpenAt(s.k, h, ci, Date.now(), s.name + '@' + Math.round(s.sx ?? s.x) + ',' + Math.round(s.sz ?? s.z));
+  const openAt = h => s => isOpenAt(s.k, h, ci, undefined, shopId(s));
   // act의 가게 목표. 돌려줌: 가게 { name, k, x, z, sign } | null(둘레에 없음) | undefined(자료나 간판을 기다리는 중)
   //   o.rej: 이 칸에서 뺀 가게(shopId), o.late: 30초 넘게 기다렸으면(느린 기기) 간판을 더 기다리지 않는다
   function shop(act, ax, az, h, px, pz, o = {}) {
@@ -142,6 +139,15 @@ export function createLifeGoals(g, ci) {
       const now = Date.now();
       st.t0 ??= now; st.rej ||= new Set();
       let s = st.s;
+      // A streamed-out sign can stay the goal, but a closed shop cannot.
+      // Check the date too, even when the clock still shows the same hour.
+      const day = gameDay(now), minute = Math.floor(h * 60);
+      if (st.day !== day || st.minute !== minute) {
+        st.day = day; st.minute = minute;
+        if (s ? !openAt(h)(s) : st.none) {
+          st.s = s = null; st.none = false; st.t = -Infinity;
+        }
+      }
       if (s?.sign || s?.held || now - (st.t || 0) < 800) return s || null;
       st.t = now;
       if (s) {
@@ -151,10 +157,16 @@ export function createLifeGoals(g, ci) {
         if (state(Math.floor(s.x / CS), Math.floor(s.z / CS), px, pz) !== 2) return s;
         // 간판이 실렸다: 60 m 안 같은 이름 간판으로 다듬고, 없으면 60 m 안 같은 종류 묶음의 연 간판 가게로 한 번만 옮긴다.
         //   그것도 없으면 목록 자리를 지킨다 (E는 목록 자리에서 받는다, city-interact.js). 16차: 목표는 한 번, 60 m 안에서만 움직인다
+        const op = openAt(h);
         let b = null, bd = 60;
-        eachSign(s.x, s.z, 60, r => { const d = hyp(r[0] - s.x, r[1] - s.z); if (r[3] === s.name && r[7] <= 1 && d < bd) { bd = d; b = r; } });
+        eachSign(s.x, s.z, 60, r => {
+          const d = hyp(r[0] - s.x, r[1] - s.z);
+          if (r[3] !== s.name || r[7] > 1 || d >= bd) return;
+          const candidate = signRow(r);
+          if (!st.rej.has(shopId(candidate)) && op(candidate)) { bd = d; b = r; }
+        });
         if (!b) {
-          const grp = (SHOP_KINDS[act] || []).find(k => k.includes(s.k)) || [s.k], op = openAt(h), no = NOT_FOR[act];
+          const grp = (SHOP_KINDS[act] || []).find(k => k.includes(s.k)) || [s.k], no = NOT_FOR[act];
           bd = 60; eachSign(s.x, s.z, 60, r => { const d = hyp(r[0] - s.x, r[1] - s.z); if (r[7] > 1 || d >= bd) return; const c = signRow(r); if (grp.includes(c.k) && !no?.test(c.name) && !st.rej.has(shopId(c)) && op(c)) { bd = d; b = r; } });
         }
         if (b) return st.s = stand(signRow(b));

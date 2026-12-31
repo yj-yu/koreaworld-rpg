@@ -38,6 +38,17 @@ export function createBoxSet(THREE, scene, name, max, surface) {
       }
       mesh.count = n; mesh.visible = n > 0;
     },
+    // An arriving front can cover a run while we are still assembling
+    // the next frame. Retire those instances without losing the neighbours.
+    cut(start, end) {
+      if (!mesh?.visible || start < 0 || start >= end || start >= mesh.count) return;
+      const n = mesh.count, next = Math.min(n, end);
+      mesh.count -= next - start;
+      if (next < n) for (const [a, k] of [[mesh.instanceMatrix, 16], [mesh.instanceColor, 3]]) {
+        a.array.copyWithin(start * k, next * k, n * k);
+        a.addUpdateRange(start * k, (n - next) * k); a.needsUpdate = true;
+      }
+    },
     hide() { if (mesh) mesh.visible = false; },
     dispose() { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh?.material.dispose(); mesh = null; },
   };

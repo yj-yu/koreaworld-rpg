@@ -1,4 +1,5 @@
 // 우체국(lib/post-rates.js, lib/mail-log.js, interact/post-office.js): 요금, 근무일로 세는 배달 날짜, 등기 조회, 우체통. 실제 가게 카드로도 부친다
+import { xz as toXZ } from '../public/visit/places.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const mem = new Map();
@@ -43,7 +44,7 @@ const element = () => { const el = { style: {}, children: [], dataset: {}, class
   appendChild(e) { e.parentNode = this; this.children.push(e); return e; }, append(...a) { a.forEach(e => this.appendChild(e)); } }; nodes.push(el); return el; };
 globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, createElement: element, head: element(), body: element(), addEventListener() {} };
 let wallet = 10000; const life = { n: { uuid: 'a', age: 40 } };
-const ci = await createCityInteract({ st: { mode: 'walk', pos: { x: 0, z: 0 } }, env: { tod: 'day' }, npc: () => ({ life }), toLL: () => [37.5, 127], toast: s => toasts.push(s),
+const ci = await createCityInteract({ toXZ, st: { mode: 'walk', pos: { x: 0, z: 0 } }, env: { tod: 'day' }, npc: () => ({ life }), toLL: () => [37.5, 127], toast: s => toasts.push(s),
   quests: async () => ({ stats: () => ({ won: wallet }), addWon: n => { if (wallet + n < 0) return false; wallet += n; } }) });
 const visit = async () => { nodes.length = 0; await ci.run({ kind: 'shop', sk: 'bank', name: '마포우체국', icon: '🏦', x: 0, z: 0, cat: 4, inRoom: true }); return nodes.filter(e => e.className === 'ci-row'); };
 const buy = async name => { const w = wallet; (await visit()).find(r => r.children[0].textContent === name).onclick(); await nodes.find(e => e.className === 'ci-confirm').onclick(); return w - wallet; };

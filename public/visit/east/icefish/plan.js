@@ -36,7 +36,7 @@ export function createHole(rnd = Math.random) {
     press() {
       const gap = h.t - h.last; h.last = h.t;
       if (h.state === 'skim') { if (--h.left <= 0) { h.state = 'sink'; return 'clear'; } return 'skim'; }
-      if (h.state === 'wait') { h.lift = 1; const good = gap > .6 && gap < 2.4; h.charm += good ? 1 : -.4; return good ? 'jig' : 'wild'; }
+      if (h.state === 'wait') { h.lift = 1; const good = gap > .6 && gap < 2.4; h.charm = Math.max(0, h.charm + (good ? 1 : -.4)); return good ? 'jig' : 'wild'; }
       if (h.state === 'bite') { h.state = 'pull'; h.up = 0; h.size = Math.round(20 + 15 * rnd() ** 1.6); return 'hooked'; }
       if (h.state === 'pull') { h.up++; if (h.up < PULL) return 'pull'; h.state = 'done'; return 'catch'; }
       return '';

@@ -42,6 +42,7 @@ export function createLighthouse(K, group) {
   let wait = 0;
   let line = -1;
   let lamps = null;
+  let door = null;
 
   function lift(unit) {
     if (unit.solid) G().streamer?.collider?.removeExtra([unit.solid]);
@@ -56,6 +57,7 @@ export function createLighthouse(K, group) {
     unit.foot = y;
     lift(unit);
     const r = unit.reach;
+    if (unit === main) door = { x: x + sin(a) * (r + 1), z: z + cos(a) * (r + 1) };
     const pts = new Float32Array(16);
     for (let i = 0; i < 8; i++) { pts[i * 2] = x + sin(i / 8 * 2 * PI) * r; pts[i * 2 + 1] = z + cos(i / 8 * 2 * PI) * r; }
     unit.solid = { pts, x0: x - r, z0: z - r, x1: x + r, z1: z + r, top: y + u.high * .6, visit: 1 };
@@ -85,13 +87,18 @@ export function createLighthouse(K, group) {
   }
   return {
     get state() { return { units, pool, horn }; },
+    destination() {
+      if (!door || !K.onFoot()) return null;
+      // The Daejin door faces a mapped building. Stand beside it, inside reading distance.
+      const off = s.id === 'daejin' ? 2.5 : 0;
+      return { x: door.x + off, z: door.z + off, r: DOOR - hypot(off, off), label: K.L('등대 안내 읽기') };
+    },
     near(px, pz, out) {
-      if (main.foot === null || !K.onFoot()) return;
-      const [dx, dz] = [main.x + sin(a) * (main.reach + 1), main.z + cos(a) * (main.reach + 1)];
-      const d = hypot(px - dx, pz - dz);
-      if (d < DOOR) out.push({ kind: 'visit', x: dx, z: dz, d, r: DOOR, low: -2, icon: '🗼', label: K.L('등대 안내 읽기'), run: read });
+      if (!door || !K.onFoot()) return;
+      const d = hypot(px - door.x, pz - door.z);
+      if (d < DOOR) out.push({ kind: 'visit', x: door.x, z: door.z, d, r: DOOR, low: -2, icon: '🗼', label: K.L('등대 안내 읽기'), run: read });
     },
     step(dt) { if ((wait -= dt) <= 0) { wait = LOOK; look(); } },
-    dispose() { horn.stop(); for (const unit of units) lift(unit); pool.dispose(); },
+    dispose() { door = null; horn.stop(); for (const unit of units) lift(unit); pool.dispose(); },
   };
 }

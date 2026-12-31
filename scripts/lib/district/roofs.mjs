@@ -56,8 +56,8 @@ export function roofCollisions({ b, coll }, near) {
     return cap ? { ...c, h: round(cap.y) } : c;
   });
 
-  function add(ring, low, top, fall) {
-    const points = ring.map(p => p.map(round));
+  function add(ring, low, top, fall, decimals = 2) {
+    const points = ring.map(p => p.map(v => +v.toFixed(decimals)));
     for (const pts of pieces(points)) {
       out.push({ pts, low: round(low), h: round(top), ...(fall && { fall }) });
     }
@@ -69,10 +69,10 @@ export function roofCollisions({ b, coll }, near) {
       add([ring[i], ring[j], inner[j], inner[i]], y, y + h);
     }
   }
-  for (const { ring, low, top, fall, housing } of surfaces) {
+  for (const { ring, low, top, fall, housing, decimals } of surfaces) {
     // prism() also draws planters, signs and trim on the street.
     if (housing && !rims.some(r => Math.abs(r.y - low) < .15 && ring.every(p => near(r, ...p)[0] < .65))) continue;
-    add(ring, low, top, fall);
+    add(ring, low, top, fall, decimals);
   }
   return out;
 }

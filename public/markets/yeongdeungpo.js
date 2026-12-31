@@ -53,6 +53,7 @@ export async function create(K) {
   function lamps(on) { const l = K.G()?.streetlights; if (!l || lit === (on || null)) return; lit = on || null; if (!on) { l.areaFronts?.delete(KEY); return; } (l.areaFronts ||= new Map()).set(KEY, shops.filter(b => b.trade && (on === 'all' || b.k === 'd')).map(b => [b.x + Math.sin(b.yaw) * .6, b.z + Math.cos(b.yaw) * .6, K.ground(b.x, b.z) + 2.6, '', 0, Math.sin(b.yaw), Math.cos(b.yaw), 1, 1.1])); }
   const cook = () => men.list.filter(q => /-dL/.test(q.id)).sort((a, b) => hypot(a.x - ROOM.x, a.z - ROOM.z) - hypot(b.x - ROOM.x, b.z - ROOM.z))[0];
   return {
+    get on() { return !!mesh; },
     near(x, z, out) { if (mesh && !dead) eat.near(x, z, out, K.hour(), t => { const q = cook(); if (q) men.say(q, t, 5); }); },
     test: { get mesh() { return mesh; }, get heaps() { return heaps; }, S, U, men, all, eat, get made() { return made; } },
     step(dt) {

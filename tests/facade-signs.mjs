@@ -274,11 +274,18 @@ for (const c of builtChunks) {
     assert.equal(pharmacies, 3);
     assert.ok(finishes.size >= 3, 'clinic and pharmacy panels should not all match');
   }
-  const task = createSignChunkTask(shops, () => 0, 0.08, ctx);
+  let checks = 0, most = 0;
+  const task = createSignChunkTask(shops, () => 0, 0.08, { ...ctx, plain(b) { checks++; return ctx.plain(b); } });
   assert.ok(task && task.total === 0);
   // 계획도 시간 예산(deadline 0)으로 나뉘어 여러 step에 걸쳐 끝남
   let planSteps = 0;
-  while (!task.total && !task.done && planSteps < 20000) { task.step(0, 1, () => 0.5); planSteps++; }
+  while (!task.total && !task.done && planSteps < 20000) {
+    checks = 0;
+    task.step(0, 1, () => 0.5);
+    most = Math.max(most, checks);
+    planSteps++;
+  }
+  assert.ok(most > 0 && most <= 256, c.label + ': model checks in a single sign planning step ' + most);
   assert.ok(planSteps > 1, 'sign planning must be time-sliced');
   assert.equal(task.total, placed.length);
   let tMesh = null;

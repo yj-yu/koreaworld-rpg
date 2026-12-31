@@ -54,6 +54,215 @@ try {
     delete globalThis.__koopDetail;
   }
   await attach('full');
+  // Only the game can initiate a rescue. Read the same actors and
+  // timers when they enter the camera halfway through one.
+  {
+    const patient=actor(461,0),helper=actor(462,1),caller=actor(463,-2);
+    const event={kind:'hit',who:patient};
+    patient.hdY=.75;
+    patient.kdT=9;
+    patient.kdA=true;
+    const helperRole=helper.re={ph:'help',e:event};
+    const call=caller.re={ph:'watch',e:event,phone:'emergency',pose:'call',t:.5};
+    actors(helper,caller,patient);
+    const tick=(dt=.05)=>{
+      game.npc.simTime=so.t+dt;
+      return step(dt,false);
+    };
+    const shown=(f,i,name)=>{
+      const g=byIndex(f,i);
+      assert.equal(g?.[1],cues[name][0],name);
+      assert.equal(g.length,7);
+      assert.ok(g.every(Number.isFinite));
+      return g;
+    };
+    const next=()=>{
+      call.t+=.05;
+      if (helperRole.pose) helperRole.down+=.05;
+      return tick();
+    };
+    // The solo fainting scene has a direction marker instead of a
+    // conversation partner. Lower one hand before resting on both knees.
+    const mark=patient.st={scene:'faint',loud:true,peer:{x:0,z:3}};
+    const scene={kind:'faint',loud:true,w:1.4,cast:[patient],held:new Map([[patient,mark]])};
+    patient.kdT=0;patient.kdA=false;
+    patient.act={name:'touch',hold:true,arg:{point:[-.02,1.28,.16]}};
+    game.npc.scenes={live:[scene],speechAge:a=>a===patient ? .4 : undefined};
+    actors(patient);
+    const lead=sample(14);
+    assert.equal(byIndex(lead,0)?.[1],cues.touch[0]);
+    assert.ok(byIndex(lead,0)[6]>0);
+    patient.act={name:'lean_knees',hold:true};
+    const tired=sample(26);
+    assert.ok(shown(tired,0,'lean_knees')[4]>.9);
+    for (const [carry,sbg,side,free] of [[{},0,-1,1],[null,1,1,1],[{},1,1,0]]) {
+      Object.assign(patient,{carry,sbg});
+      const g=byIndex(sample(18),0);
+      assert.deepEqual([g?.[1],g?.[7]],[cues.lean_knees[0],free]);
+      if (free) assert.equal(g[2],side);
+    }
+    patient.carry=null;patient.sbg=0;
+    scene.w=.03;
+    const last=sample(9);
+    assert.ok(!(byIndex(last,0)?.[4]>.1));
+    patient.act=null;patient.st=null;patient.kdT=9;patient.kdA=true;
+    delete game.npc.scenes;
+    actors(helper,caller,patient);
+    tick();
+    const start=next();
+    assert.ok(shown(start,2,'knocked_down')[4]<1);
+    assert.ok(start.faces[2][1]>.6 && start.faces[2][1]<.75);
+    assert.equal(byIndex(start,0),undefined);
+    patient.kdA=false;
+    helperRole.pose='squat';helperRole.down=0;
+    const knee=shown(next(),0,'by_fallen');
+    for (let i=0;i<21;i++) next();
+    const near=next();
+    assert.ok(knee[4]<shown(near,0,'by_fallen')[4]);
+    assert.equal(shown(near,2,'knocked_down')[3],1);
+    assert.equal(near.faces[2][1],0);
+    assert.equal(patient.hdY,.75);
+    assert.equal(shown(near,1,'call')[2],1);
+    helperRole.told=1;helper.gl='asking';helper.gm=so.t+3.2-(helperRole.down-.8);
+    call.told=1;caller.gl=call.phone;caller.gm=so.t+4.5-(call.t-1.6);
+    const help=next();
+    assert.ok(shown(help,0,'by_fallen')[6]>0 && shown(help,1,'call')[6]>0);
+    assert.ok(!JSON.stringify(help.gestures).includes('emergency'));
+    // The hand already carrying a bag stays by the hip. A helper with
+    // two bags can still bend and ask a question.
+    for (const [carry,sbg,side,free] of [[{},0,-1,1],[{},1,1,0],[null,1,1,1]]) {
+      Object.assign(helper,{carry,sbg});
+      const g=byIndex(next(),0);
+      assert.deepEqual([g?.[1],g?.[2],g?.[7]],[cues.by_fallen[0],side,free]);
+      assert.ok(g[6]>0 && g[4]>.95);
+    }
+    helper.task='tray';
+    assert.equal(byIndex(next(),0),undefined);
+    helper.task=null;
+    helper.sbg=0;
+    caller.gl='different speaker';assert.equal(shown(next(),1,'call')[6],0);
+    caller.carry={};assert.equal(shown(next(),1,'call')[2],-1);
+    caller.sbg=1;assert.equal(byIndex(next(),1),undefined);
+    patient.kdT=.55;
+    assert.ok(Math.abs(shown(next(),2,'knocked_down')[3]-1.5)<1e-6);
+    patient.kdT=0;helperRole.pose=null;helperRole.up=.05;
+    const releasing=next();
+    assert.equal(byIndex(releasing,2),undefined);
+    const lower=shown(releasing,0,'by_fallen')[4];
+    assert.ok(lower>0 && lower<1);
+    for (let i=0;i<12;i++) next();
+    assert.ok(!byIndex(next(),0)?.[4]);
+    patient.re={ph:'up',friend:helper,e:event,told:1,t:1.65};
+    patient.gl='answer';patient.gm=so.t+2.45;
+    assert.ok(byIndex(next(),2)?.[6]>0);
+    patient.re=null;
+    patient.kdT=9;patient.fell={bed:{}};
+    assert.equal(shown(next(),2,'on_stretcher')[4],1);
+    patient.ab=1;assert.ok(!next().gestures?.some(g=>g[1]===cues.on_stretcher[0]));
+    patient.ab=0;patient.fell=null;patient.shv={fall:true};
+    assert.equal(byIndex(next(),2),undefined,'a player-assisted fall has a separate clock');
+    // Starting late and then helping must not restart the fall or
+    // turn the nearby helper into the player. Read the contact itself.
+    const hit=patient.shv={fall:true,front:true,t:2.8,k:1};
+    assert.deepEqual(byIndex(next(),2),[2,cues.tumble[0],1,2.8,1,0,0,1,1]);
+    hit.rise=true;
+    hit.offer={k:.68,x:.21,z:-.36,y:.74,side:'L'};
+    const rising=byIndex(next(),2);
+    assert.deepEqual(rising,[2,cues.tumble[0],-1,2.8,1,0,0,1,3,.68,.21,.74,-.36]);
+    hit.offer.y=Infinity;
+    assert.equal(byIndex(next(),2).length,9);
+    hit.k=0;
+    patient.kdT=0;
+    assert.ok(!byIndex(next(),2));
+    const push=patient.shv={fall:false,t:.17,x:.8,z:.6,hard:.74};
+    const bumped=()=>byIndex(next(),2);
+    assert.equal(bumped()[1],cues.bumped[0]);
+    patient.carry={};
+    const left=bumped();
+    assert.deepEqual([left[2],...left.slice(7)],[-1,.8,.6,.74,1]);
+    patient.sbg=1;
+    assert.equal(bumped()[10],0);
+    patient.hH=true;
+    assert.ok(!bumped());
+    patient.hH=false;patient.sbg=0;patient.carry=null;
+    push.t=1.41;
+    assert.ok(!bumped());
+    patient.kdT=9;
+    actors(helper);
+    helperRole.pose='squat';assert.equal(byIndex(next(),0),undefined);
+    for (const [pose,name] of [['duck','cover_head'],['puff','lean_knees'],['part','calm_down'],['film','photo']]) {
+      helper.re={e:event,ph:'watch',t:1.5,pose};
+      next();shown(next(),0,name);
+      helper.sbg=1;
+      const one=byIndex(next(),0);
+      assert.deepEqual([one?.[1],one?.[2],one?.[7]],[cues[name][0],1,1]);
+      helper.carry={};
+      const both=byIndex(next(),0);
+      if (pose==='film') assert.equal(both,undefined);
+      else assert.deepEqual([both?.[1],both?.[7]],[cues[name][0],0]);
+      helper.carry=null;helper.sbg=0;
+    }
+    helper.gaitMode=1;
+    assert.equal(byIndex(next(),0),undefined);
+    helper.gaitMode=0;
+    // A crouching helper never uses a place the casualty did not get.
+    patient.shv=null;patient.x=8;
+    helper.re={e:event,ph:'help',pose:'squat',down:2};
+    const others=Array.from({length:6},(_,i)=>Object.assign(actor(470+i,2),{re:{e:event,ph:'duck',pose:'duck',t:1}}));
+    actors(...others,helper,patient);
+    next();const full=next();
+    assert.equal(full.gestures.length,6);
+    shown(full,7,'knocked_down');
+    assert.equal(byIndex(full,6),undefined,'helper is too far away');
+    patient.x=14;
+    assert.equal(byIndex(next(),7),undefined);
+    // The same visual slot can hold a different citizen next time.
+    // Forget the old role even if the other person has also fallen.
+    actors(helper,patient);
+    patient.x=.05;
+    shown(next(),0,'by_fallen');
+    patient.npc=actor(487,0).npc;
+    for (let i=0;i<16;i++) {
+      const recycled=next();
+      shown(recycled,1,'knocked_down');
+      assert.equal(byIndex(recycled,0),undefined,'do not kneel by an unrelated citizen');
+    }
+    helper.re={e:{kind:'hit',who:patient},ph:'help',pose:'squat',down:1.4};
+    let previous=shown(next(),0,'by_fallen')[3];
+    for (let i=0;i<220;i++) {
+      helper.re.down+=.05;
+      const g=shown(next(),0,'by_fallen');
+      assert.ok(Math.abs(g[3]-previous-.05)<1e-6,'the helper keeps moving while the ambulance is on its way');
+      assert.equal(g[6],0,'do not repeat the question');
+      previous=g[3];
+    }
+    patient.fell={state:'treating'};
+    assert.equal(byIndex(next(),0),undefined,'give the crew space');
+    patient.fell.bed={};
+    const carried=next();
+    assert.equal(byIndex(carried,0),undefined);
+    assert.ok(shown(carried,1,'on_stretcher')[3]<.1);
+    for (let i=0;i<8;i++) next();
+    const lifted=shown(next(),1,'on_stretcher')[3];
+    patient.fell=null;
+    helper.re=null;
+    const lowerArm=shown(next(),1,'on_stretcher')[3];
+    assert.ok(Math.abs(lowerArm-lifted)<.055);
+    const partway=shown(next(),1,'on_stretcher')[3];
+    assert.ok(partway<lowerArm);
+    patient.fell={bed:{}};
+    assert.ok(Math.abs(shown(next(),1,'on_stretcher')[3]-partway)<.055);
+    for (let i=0;i<15;i++) next();
+    patient.fell=null;patient.kdT=1.4;
+    for (let i=0;i<8;i++) {
+      const lowered=shown(next(),1,'on_stretcher');
+      assert.ok(Math.abs(lowered[3]-.68*(1-i/8))<1e-6);
+      patient.kdT-=.05;
+    }
+    assert.ok(shown(next(),1,'knocked_down')[3]>=1);
+    delete game.npc.simTime;
+    actors();
+  }
   // Use the game's grip. Rain alone does not put an umbrella over
   // everyone, and a colour left on a reused actor is not a grip.
   {

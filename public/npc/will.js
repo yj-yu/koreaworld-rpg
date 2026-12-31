@@ -1,4 +1,4 @@
-import { homeMealSlot, hourSeconds } from './daily-life.js';
+import { homeMealSlot, hourSeconds, onlineHour, walkHours } from './daily-life.js';
 // 시민의 의지 (번들 밖 모듈, npc-life.js가 자동 생활에서 쓴다)
 //   무엇을 할지: 효용 기반 욕구 AI(needs-based utility AI, Mark 2009)에 하루 계획(routines.json, Generative Agents식 계획)과
 //   성격 5요인(psyche.js b5 z점수)을 얹는다. 몇 초마다 할 일 후보에 점수를 매겨 가장 높은 것을 고르고,
@@ -11,11 +11,13 @@ import { homeMealSlot, hourSeconds } from './daily-life.js';
 //   (해시 + 성격: 외향은 노래방, PC방, 개방은 책방, 영화관, 사진관, 신경성은 늘 가던 편의점).
 //   수치는 놀이 규칙이며 실측이 아니다 (추정). 문구: public/data/npc/life.json will
 import { cinemaWon } from '../lib/cinema-fare.js';
-import { isOpenAt, subKind } from '../lib/shop-hours.js';
+import { gameDay, gameNow } from '../lib/game-day.js';
+import { isOpenAt, shopClockId, signClockId, subKind } from '../lib/shop-hours.js';
 import { isMeal, mealBoard, mealPrice } from '../lib/meal-options.js';
 import { REGIONS } from '../lib/kr-life-economy.js';
 import { daysToPay } from '../lib/kr-holidays.js';
 import { shopTiles } from './shop-tiles.js';
+import { SHOP_KINDS } from './life-goal.js';
 const { hypot, min, max, abs } = Math;
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const jit = (id, k) => (h32(id + k) % 1000) / 1000;
@@ -28,8 +30,9 @@ const FOR = {
   hyg: { kinds: ['bath'], fx: 'wash' },
 };
 // 계획 활동이 도착 뒤 무엇을 하는지
+const groceries = SHOP_KINDS.errand_shop[0];
 const PLAN_DO = {
-  lunch_local: { need: 'hun' }, cafe_break: { need: 'ene' }, errand_shop: { kinds: ['conv', 'bakery', 'flower', 'book'] },
+  lunch_local: { need: 'hun' }, cafe_break: { need: 'ene' }, errand_shop: { kinds: SHOP_KINDS.errand_shop.flat() },
   exercise_run: { stroll: 1, fx: 'fit' }, hike: { stroll: 1, fx: 'fit' }, park_leisure: { stroll: 1 }, dog_walk: { stroll: 1 },
   social_chat: { talk: 1 }, work_focus: { stay: 1 }, home_rest: { stay: 1, home: 1 }, commute_transit: { stay: 1 },
 };
@@ -101,14 +104,18 @@ export function createPace(g, secondsPerHour) {
 
 export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () => [], affinity, secondsPerHour = 3600 }) {
   const [O, C, E, , N] = b5, uuid = n.uuid, seen = new Map(); // 오늘 들른 가게 (x,z 키 -> 게임 시각)
-  let cur = null, lastH = -1, scale = secondsPerHour;
+  let cur = null, lastH = -1, lastDay, scale = secondsPerHour, hoursPerMetre;
   const kc = new Map(), previous = new Map(); // 오늘 간 가게 종류 횟수와 업종별 마지막 주문
+  const resetToday = h => {
+    const day = gameDay();
+    if (lastDay !== day || h < lastH - 12) { seen.clear(); kc.clear(); }
+    lastDay = day; lastH = h;
+  };
   const aff = k => (jit(uuid, 'k' + k) - .5) * .5 + (k === 'kara' || k === 'pc' ? .2 * E : 0) + (k === 'book' || k === 'cinema' || k === 'photo' ? .2 * O : 0) + (k === 'conv' ? .1 * N : 0);
   // 다음 월급날(lib/kr-holidays.js payDay: 25일, 쉬는 날이면 그 전 평일)까지 남은 날 (한국 날짜). 하루 몫 = 지갑 / 남은 날
-  // 일과 예측만 돌릴 때는 실제 시간, npc-life는 게임 시계(한 시간에 90초)를 전달한다.
-  // 보도 우회(추정 15%)와 실제 걷기 배율을 반영하고 입구 반경은 걷는 거리에서 뺀다.
+  // 보도 우회(추정 15%)를 반영하고 입구 반경은 걷는 거리에서 뺀다.
   const speed = () => g.st?.bike ? 6.5 : 1.4 * (g.st?.walkMul || 1);
-  const walkH = (d, r = 4.5) => max(0, d - r) * 1.15 / speed() / scale;
+  const walkH = (d, r = 4.5) => max(0, d - r) * 1.15 * hoursPerMetre;
   const blocked = new Map();
   const unavailable = key => (blocked.get(key) || 0) > performance.now();
   const failed = q => {
@@ -117,6 +124,10 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
     cur = null;
   };
   const STAYH = { food: .6, noodle: .5, meat: .9, chicken: .8, burger: .4, snack: .35, bakery: .25, conv: .15, cafe: .5, kara: 1.2, pc: 1.2, cinema: 2, book: .6, photo: .4, bath: 1, flower: .2 };
+  // 장보기는 빵집과 같은 15분으로 추정한다. 식재료는 점심 한 끼로 세지 않는다.
+  for (const k of groceries) STAYH[k] = STAYH.bakery;
+  const visitHours = (k, d) => walkH(d) + STAYH[k] + walkH(d, 18);
+  const mayReturn = (key, h) => !unavailable('shop:' + key) && (!seen.has(key) || h - seen.get(key) >= .5);
   // 간판으로 가게 찾기 (wish.js와 같은 규칙: 1층 간판만, 간판 이름으로 종류를 나눈다)
   // 간판 글씨는 가까운 청크에만 만들어지므로, 청크의 가게 목록(streamer.shopsAt: 간판과 같은 실제 가게 자료)도 미리 받아 둔다.
   //   목록에는 층 높이가 없어 위층 가게도 들어 있다: 그 건물 입구까지 가는 것으로 친다 (단순화)
@@ -134,7 +145,7 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
   }
   function nearby(p, tb) {
     // 가장 빠른 편의점(.15시간)도 왕복할 수 없는 거리는 뺀다. 2.3 = 보도 우회 1.15 x 왕복.
-    const R = min(650, 18 + max(0, tb - STAYH.conv) * speed() * scale / 2.3);
+    const R = min(650, 18 + max(0, tb - STAYH.conv) / hoursPerMetre / 2.3);
     const bands = Array.from({ length: 1 + Math.floor(R / CELL) }, () => ({ shops: [], tiles: [], parts: [] }));
     const range = (x, z, span) => {
       const d = hypot(max(0, x - p.x, p.x - x - span), max(0, z - p.z, p.z - z - span));
@@ -212,10 +223,13 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
   // 청소년보호법 (만 19세 미만, city-interact.json minor): 술집은 안 가고, PC방, 노래방은 22시부터 9시까지 못 들어간다 (가게 카드와 같은 규칙)
   const young = +n.age >= 0 && +n.age < 19, MN = ci?.minor || { nightKinds: ['pc', 'kara'], night: [22, 9] };
   const barred = (k, t) => young && (k === 'pub' || MN.nightKinds?.includes(k) && ((t %= 24) >= MN.night[0] || t < MN.night[1]));
-  const open = ({ k, x, z, name }, h) => !barred(k, h) && isOpenAt(k, h, ci, Date.now(), name + '@' + Math.round(x) + ',' + Math.round(z));
+  const hoursKey = s => s.sign && s.row ? signClockId(s.row) : shopClockId(s);
+  const openAt = (k, h, id) => !barred(k, h) && isOpenAt(k, h, ci, undefined, id);
+  const open = (s, h) => openAt(s.k, h, hoursKey(s));
   function canVisit(s, h) {
-    if (!open(s, h)) return false;
-    const id = s.name + '@' + Math.round(s.x) + ',' + Math.round(s.z), now = Date.now();
+    const id = hoursKey(s);
+    if (!openAt(s.k, h, id)) return false;
+    const now = gameNow();
     const arrival = h + walkH(s.d), finish = arrival + STAYH[s.k] - 1e-6;
     const ok = t => !barred(s.k, t) && isOpenAt(s.k, t % 24, ci, now + Math.floor(t / 24) * 864e5, id);
     return ok(arrival) && ok(finish);
@@ -224,13 +238,14 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
   function priceOf(k, fx, { won = Infinity, h = 12, day = Infinity, ratio = 1, rain } = {}, board = ci?.board?.[k]) {
     const meal = ci?.meal?.[k];
     const menu = board || ci?.menu?.[k] || (meal ? [[...meal, 'eat']] : []);
-    const want = fx || ACTION[k] || (board || meal ? 'eat' : menu[0]?.[2]), local = board || ci?.svcRegion?.kinds?.includes(k);
+    const shopping = !fx && groceries.includes(k);
+    const want = fx || (shopping && 'eat') || ACTION[k] || (board || meal ? 'eat' : menu[0]?.[2]), local = board || ci?.svcRegion?.kinds?.includes(k);
     const wx = g.weather, t = wx?.feelsC ?? wx?.liveData?.tempC;
     const hotMeal = rain || wx?.mode === 'rain' || wx?.mode === 'snow' || t < 8;
     let best = null, score = -Infinity;
     for (const [name, base, action] of menu) {
       const effect = board ? 'eat' : action;
-      if (effect !== want || ci.season?.[name] || want === 'eat' && !isMeal(k,name)) continue;
+      if (effect !== want || ci.season?.[name] || want === 'eat' && !shopping && !isMeal(k,name)) continue;
       let price = base;
       if (k === 'cinema') price = cinemaWon(name, { age: n.age, h }) ?? base;
       if (local) price = mealPrice(price, ratio);
@@ -282,10 +297,10 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
           classify(s, p);
         }
         const k = s.k; if (!base.has(k)) continue;
-        const need = walkH(s.d) + STAYH[k] + walkH(s.d, 18);
+        const need = visitHours(k, s.d);
         if (need > tb) continue;
         const key = pointKey(s.x, s.z), last = seen.get(key);
-        if (unavailable('shop:' + key) || last != null && h - last < .5) continue;
+        if (!mayReturn(key, h)) continue;
         if (k === 'photo' && subKind(k, ci, s.name) === 'studio') continue;
         const pr = order(k, s.label.board); if (!pr) continue;
         const pinned = target?.key === key && target.name === s.name && target.k === k;
@@ -300,7 +315,7 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
     if (!best) return null;
     const { x, z, d, k, name, icon } = best;
     const s = best.sign && best.row;
-    const shop = { x, z, d, k, name, icon, key: pointKey(x, z), item };
+    const shop = { x, z, d, k, name, icon, clockId: hoursKey(best), key: pointKey(x, z), item };
     if (s && Math.abs(hypot(s[5],s[6])-1)<.01) shop.front = {x:s[5],z:s[6],y:s[2]};
     return shop;
   }
@@ -325,8 +340,10 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
    */
   function choose(c, s) {
     scale = hourSeconds(secondsPerHour); // 후보 가게마다 시간을 다시 묻지 않는다.
+    // lifeHour uses distance on foot and elapsed time while staying in the shop.
+    hoursPerMetre = c.travel === 'walk' && onlineHour() == null ? walkHours(1) : 1 / speed() / scale;
     const { b, h } = c, p = s.p, act = b[2], obA = OBLIG.test(act), ob = obA && !c.done, late = max(0, min(1, (h - b[0]) / max(.25, b[1] - b[0]))), cand = [];
-    if (h < lastH - 12) { seen.clear(); kc.clear(); } lastH = h; // 새 날
+    resetToday(h);
     if (c.sleeping) {
       const sleep = { k: 'stay', u: 1, why: 'stay', t: { x: c.tx, z: c.tz, r: 25 }, do: { stay: 1 }, plan: 1 };
       return unavailable(goalKey(sleep)) ? null : sleep;
@@ -341,7 +358,7 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
       if (!market) {
         const O = g.traffic?.regional && g.manifest?.origin;
         const sido = O && g.streamer?.korea?.detectRegion?.(O.lat - p.z / O.kz, O.lon + p.x / O.kx)?.sido;
-        market = { p, area: nearby(p, free), orders: new Map(), day: s.won / daysToPay(), won: s.won, h, tb: free, rain: c.rain, ratio: MEAL_BY[sido] ?? 1 };
+        market = { p, orders: new Map(), day: s.won / daysToPay(), won: s.won, h, tb: free, rain: c.rain, ratio: MEAL_BY[sido] ?? 1 };
       }
       return market;
     };
@@ -351,15 +368,19 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
       const a = c.an;
       if (!a?.shop || !ci || !Number.isFinite(s.won) || s.won < 0) return null;
       const x = a.sx ?? c.tx, z = a.sz ?? c.tz, k = a.shop, name = a.label, m = mk();
-      const item = priceOf(k, F?.fx, m, mealBoard(ci, k, name) || ci.board?.[k]);
+      // HUD 목표도 같은 상점이다. 휴무, 도착과 마감, 복귀 시간, 실패한 길과 최근 구매를 다시 확인한다.
+      const d = hypot(x - p.x, z - p.z), key = pointKey(x, z);
+      if (!F.kinds.includes(k) || !(visitHours(k, d) <= free) || !mayReturn(key, h) ||
+          !canVisit({ x, z, d, k, name, clockId: a.clockId }, h)) return null;
+      const item = priceOf(k, F.fx, m, mealBoard(ci, k, name) || ci.board?.[k]);
       if (!item?.[2]) return null;
-      const shop = { x, z, d: hypot(x - p.x, z - p.z), k, name, icon: ci.re.find(([kk]) => kk === k)?.[2] || '🏬', key: pointKey(x, z), item };
+      const shop = { x, z, d, k, name, clockId: a.clockId, icon: ci.re.find(([kk]) => kk === k)?.[2] || '🏬', key, item };
       const f = a.front; if (f && Math.abs(hypot(f.x, f.z) - 1) < .01) shop.front = f;
       return shop;
     };
     const pick = (F, meal) => {
       if (!ci || !Number.isFinite(s.won) || s.won < 0 || free < STAYH.conv) return null;
-      mk();
+      mk().area ||= nearby(p, free);
       // 점심 계획을 따를 때와 허기를 달랠 때 같은 조건이면 동네를 다시 찾지 않는다.
       if (lastFor === F && lastMeal === meal) return lastPick;
       lastFor = F; lastMeal = meal;
@@ -437,7 +458,7 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
     visitSeconds: k => STAYH[k] * hourSeconds(secondsPerHour),
     same: (a, b) => goalKey(a) === goalKey(b) && a.do?.shop?.name === b.do?.shop?.name,
     set cur(q) { cur = q; }, get cur() { return cur; },
-    seen: (key, h, k, item) => { seen.set(key, h); if (k) kc.set(k, (kc.get(k) || 0) + 1); if (item) previous.set(k, item[0]); },
+    seen: (key, h, k, item) => { resetToday(h); seen.set(key, h); if (k) kc.set(k, (kc.get(k) || 0) + 1); if (item) previous.set(k, item[0]); },
     talked: u => u && talked.set(u, performance.now()),
     priceOf,
   };

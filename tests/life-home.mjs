@@ -1,7 +1,7 @@
 // 일정 따라가기: 집에 있을 시간이면 실제 집 안으로 들어가 지내고, 나갈 시간이면 나온다. 문을 못 열면 예전처럼 문 앞에 머문다.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { nextAtHome, homeDoor } from '../public/home/homebody.js';
+import { nextAtHome, homeDoor, familiarAtHome } from '../public/home/homebody.js';
 
 // 1) 고르기
 const all = new Set(['sleep', 'nap', 'sit', 'tv', 'rest', 'read', 'pc', 'console', 'water', 'air', 'plant', 'laundry', 'dishes', 'wash', 'exit', 'cook', 'dress', 'lights']);
@@ -14,6 +14,33 @@ assert.ok(share({}, 'tv') > share({}, 'read'), 'TV takes the largest part');
 assert.ok(share({ age: 75 }, 'tv') > share({ age: 30 }, 'tv'));
 assert.equal(share({ h: 23.5 }, 'laundry'), 0, 'no laundry at night');
 assert.equal(nextAtHome(c(), new Set(['exit'])), null);
+// At home after the third day. These are quiet poses, so there is no
+// fabricated meal, call, photo, wage, workout or credit for playing again.
+const memory = (action,clock = '20:30',count = 3) => ['2026-12-21','library',0,action,'2026-12-23',clock,'',count];
+const habitual = (row, opts = {}, can = all, last, day = '2026-12-24') =>
+  familiarAtHome(row,day,c({n:{age:29},...opts}),can,last);
+const book = memory('read');
+assert.equal(habitual(book).k,'read');
+assert.equal(habitual(book,{h:0.5}),undefined);
+assert.equal(habitual(memory('read','23:45'),{h:0.5}).k,'read');
+assert.equal(habitual(book,{},all,'read'),undefined);
+assert.equal(habitual(book,{},all,null,'2026-12-22'),undefined);
+assert.equal(habitual(book,{},all,null,'2026-12-23'),undefined);
+assert.equal(habitual(memory('read','20:00',2)),undefined);
+for (const row of [[],null,memory('flash'),memory('talk'),memory('read','25:60'),memory('cook')])
+  assert.equal(habitual(row),undefined);
+for (const opt of [{sleeping:true},{meeting:true},{b:[18,24,'work_focus','home']},{b:[18,24,'home_rest','work']}])
+  assert.equal(habitual(book,opt),undefined);
+const dinner = {b:[19,20,'dinner_local','home']};
+assert.equal(habitual(book,dinner),undefined);
+assert.equal(habitual(memory('cook'),dinner).k,'cook');
+assert.equal(habitual(memory('family'),dinner,all,'sit'),undefined);
+assert.equal(habitual(memory('cook'),{...dinner,n:{age:9}}),undefined);
+assert.equal(habitual(memory('song')),undefined,'no microphone');
+for (const [a,k] of [['song','mic'],['fit','run']]) {
+  assert.equal(habitual(memory(a),{},new Set([k])).k,k);
+  assert.equal(habitual(memory(a,'22:30'),{h:22.5},new Set([k])),undefined);
+}
 // 2) 문: 그 시민의 집과 같은 건물이고 가까울 때만
 assert.equal(homeDoor({ x: 0, z: 0 }, { x: 0, z: 0 }, { home: { x: 500, z: 0 } }), null, "somebody else's home");
 assert.equal(homeDoor({ x: 0, z: 0 }, { x: 0, z: 0 }, {}), null);
@@ -48,6 +75,16 @@ function world(opens) {
   const ctx = { ff: 0, n, b: n.plan[0], an: n.anchors.home, tx: 0, tz: 0, d: 0, h: 14, done: true, fin() {}, adv() {}, orders: null };
   const run = async (s, o = {}) => { for (let t = 0; t < s; t += .1) { lx.step(.1, { ...ctx, ...o }); await rest(); } };
   return { g, H, st, uses, log, lx, n, run, start: async () => { lx.step(.1, ctx); button.onclick(); }, press: () => button.onclick() };
+}
+{
+  const w = world(true);
+  const row = memory('read','14:15');
+  w.g.life.state.afterWish = row;
+  const before = JSON.stringify(w.g.life.state);
+  await w.start();
+  await w.run(4);
+  assert.equal(w.uses[0],'read','a familiar book at the same hour');
+  assert.equal(JSON.stringify(w.g.life.state),before,'a quiet pose never counts as a real activity');
 }
 {
   // Four long, alternating activities (e.g. PC, TV, PC, TV) can fill

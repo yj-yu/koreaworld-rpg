@@ -41,6 +41,7 @@ export function create(K) {
       const a = ride ? ride.swing.angle : idle * cos(clock * 2 * Math.PI / R.period) + .012 * sin(clock * .7); c.stage.put('ropes', spot.x, spot.top, spot.z, 0, -a); c.stage.put('bell', spot.bell.x, spot.bell.y + .57, spot.bell.z, 0, .5 * exp(-rung * 1.1) * sin(rung * 7), 0);
       if (ride && ride.swing.best > .5) for (const q of c.people.list) if (q.gest === 'none' && sin(clock * 3 + q.x) > .98) c.people.act(q, ride.rang ? 'cheer' : 'clap', 2);
     },
+    target() { return ride ? null : spot; },
     near(c, x, z, out) {
       if (ride) { c.acts.offer(out, x, z, 'push', { x, z }, '🎐', '발 구르기', () => push(c)); return; } if (!K.onFoot()) return; const [a, b] = SWING, h = R.hours(month());
       if (open()) c.acts.offer(out, x, z, 'mount', { x: a, z: b }, '🎐', '그네 타기', mount(c), { r: 2.2 }); else c.acts.offer(out, x, z, 'shut', { x: a, z: b }, '🎐', '그네', () => K.say('광한루원은 8시부터 {h}시까지 열어요', { h: h[1] }), { r: 2.2 });

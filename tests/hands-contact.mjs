@@ -58,6 +58,53 @@ for (const hz of [20, 30, 60]) {
   await null; await null; await null; assert.ok(touched > 5, 'the hand needs time to get there'); assert.equal(up, true); assert.equal(r.st.seat, null, 'and lets go');
   const gap = Math.hypot(b.x - r.st.pos.x, b.z - r.st.pos.z); assert.ok(gap < 1.6 && gap >= TOUCH - .1, `close enough to hold a hand, ${gap} m`);
 }
+// The other hand starts reaching before contact. A cancelled offer
+// pulls back on the same side, even on an immediate second attempt.
+for (const stop of ['cancel', 'retry', 'away', 'recycle', 'stairs', 'after']) {
+  const w = world(), dt = 1 / 60;
+  const hit = { t: 1, fall: true, front: true, k: 1 };
+  const a = adult({ z: .96, yaw: Math.PI / 2, shv: hit, kdT: 4, _size: .93 });
+  w.npc.active.push(a); w.npc.crowd.push(a);
+  const advance = () => {
+    w.st.seat?.(dt);
+    a.kdT = Math.max(0, a.kdT - dt);
+    w.contact.step(dt);
+  };
+  const job = w.contact.help(a);
+  for (let i = 0; i < 120 && !(hit.offer?.k > .6); i++) advance();
+  const hand = hit.offer;
+  assert.ok(hand.k > .6 && hand.k < 1 && !hit.held && !hit.rise);
+  assert.ok(Math.abs(hand.x - .46) < .001 && Math.abs(hand.z) < .001);
+  assert.equal(hand.side, 'L');
+  if (stop === 'after') {
+    for (let i = 0; i < 60 && !hit.held; i++) advance();
+    assert.ok(hit.held);
+    for (let i = 0; i < 6; i++) advance(); // past the short minimum hold in hands.js
+  }
+  const before = hand.k;
+  if (stop === 'away') a.z += 2;
+  else if (stop === 'recycle') a.shv = undefined;
+  else if (stop === 'stairs') a.y += 2;
+  else w.keys.add('KeyW');
+  advance();
+  assert.equal(w.st.seat, null, stop);
+  assert.equal(await job, stop === 'after');
+  assert.ok(!hit.held && !hand.live);
+  if (stop !== 'recycle') assert.ok(hand.k <= before && hand.k > before - .04);
+  if (stop === 'retry') {
+    w.keys.clear();
+    const retry = w.contact.help(a);
+    advance();
+    assert.ok(hit.offer.k > before - .09);
+    for (let i = 0; i < 260; i++) advance();
+    assert.equal(await retry, true);
+    assert.ok(!a.shv);
+  } else {
+    for (let i = 0; i < 45; i++) advance();
+    if (stop !== 'recycle') assert.ok(!hit.offer);
+    if (stop !== 'after') assert.ok(a.kdT > 1.5);
+  }
+}
 // ---- hands
 {
   const w = world(), p = { x: 0, y: 1.1, z: 2 }, seen = []; let done = null;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import * as M from '../public/markets/noryangjin/plan.js';
-import { shapes } from '../public/visit/kit.js';
+import { shapes, xz } from '../public/visit/kit.js';
 
 const inPoly = (pts, x, z) => { let s = 0; for (let i = 0; i < pts.length; i++) { const [a, b] = pts[i], [c, d] = pts[(i + 1) % pts.length], k = Math.sign((c - a) * (z - b) - (d - b) * (x - a)); if (k && s && k !== s) return false; s ||= k; } return true; };
 const ground = () => -.6, solid = M.solidParts(ground), stairs = M.stairParts();
@@ -77,9 +77,143 @@ if (fs.existsSync(new URL('../public/markets/merchants.js', import.meta.url))) {
   let hour = 13; const kept = {}, K = { THREE, scene, shapes: () => shapes(THREE), G: () => G, place: { id: 'market-noryangjin' }, signal: new AbortController().signal, L: (s, o) => { for (const k in o || {}) s = s.replaceAll('{' + k + '}', o[k]); return s; }, say: s => said.push(s), hour: () => hour, kst: () => new Date(Date.UTC(2026, 11, 29, hour)), onFoot: () => true, kept, save() {}, reward() {}, async pay(n, ok) { await 0; if (ok && !ok() || purse < n) return false; purse -= n; paid.push(n); return true; } };
   const { create } = await import('../public/markets/noryangjin.js'), before = scene.children.length, I = create(K), s = M.STALLS.find(q => q.trade === 'live' && q.z > 5);
   const stand = (x, y, z) => { const [a, b] = M.toWorld(x, z); st.pos.set(a, 10 + y, b); I.step(.3); }, near = () => { const o = []; I.near(st.pos.x, st.pos.z, o); return o; };
+  // Both a cold arrival and a revisit above the roof land at the same
+  // live fish counter. No later step should pull a walker down the stairs.
+  const { THINGS } = await import('../public/ui/things-to-do.js');
+  const [, lat, lon] = THINGS.flatMap(([, entries]) => entries.flatMap(r => r[2] ?? [])).find(p => p[3] === 'market-noryangjin');
+  const [fx, fz] = xz(lat, lon), trip = () => [0, 0, performance.now(), 'search', fx, fz];
+  for (const y of [0, 11.6]) {
+    st.tpFrom = trip(); st.pos.set(fx, 10 + y, fz); st.vy = -5; I.step(.3);
+    assert.equal(st.pos.y, 10 + M.F1); assert.equal(st.vy, 0);
+    assert.equal(near()[0].label, '활어 고르기');
+    st.pos.y = 10 + M.F2; I.step(.3); assert.equal(st.pos.y, 10 + M.F2, 'only once per jump');
+  }
+  st.tpFrom = trip(); st.tpFrom[4] += 1; I.step(.3); assert.equal(st.pos.y, 10 + M.F2);
+  st.tpFrom = trip(); st.tpFrom[3] = 'travel'; I.step(.3); assert.equal(st.pos.y, 10 + M.F2);
   stand(...(([x, z]) => [x, M.F1, z])(M.at(s, 0, .7))); assert.equal(I.place, 'hall'); assert(lamp.intensity > 0, 'light over the player'); const [first] = near(); assert.equal(first.label, '활어 고르기'); first.run(); assert(rows.length > 1); rows[0][2](); const price = rows[0][1]; assert(price > 0);
+  const stale = rows[0][2];
+  st.tpFrom = trip(); await stale(); assert.deepEqual(paid, [], 'old offer cannot follow a jump');
+  near()[0].run(); rows[0][2]();
   const buy = rows[0][2]; await Promise.all([buy(), buy()]); assert.equal(paid.filter(n => n === price).length, 1, 'one fish is paid once'); assert(kept.bag); await buy(); assert.equal(paid.length, 1, 'one fish in the hand at a time');
-  hour = 3.4; stand(M.SITES.live, M.F1, 6); assert.equal(I.sale.id, 'live'); hour = 13; stand(60, 0, 80); assert.equal(I.place, ''); assert.equal(lamp.intensity, 0, 'the light goes out outside');
+  // A press on the joystick during the approach must not eat a fish or
+  // pay for a table that never served it. Run the actual seat controller.
+  const bag = kept.bag, bank = purse;
+  let tray;
+  K.show = mesh => (tray = mesh);
+  I.folk.say = () => {}; // No speech bubble DOM in this harness.
+  const upstairs = near()[0];
+  assert.equal(upstairs.label, '2층 식당으로 가기');
+  st.tpFrom = trip();
+  const oldPosition = st.pos.clone();
+  upstairs.run();
+  assert(st.pos.equals(oldPosition), 'a stale button cannot move a returning customer');
+  hour = 23;
+  assert.equal(near()[0].label, '식당은 9시부터 23시까지');
+  near()[0].run();
+  assert(st.pos.equals(oldPosition)); assert.equal(purse, bank);
+  hour = 13;
+  const goUp = near()[0];
+  goUp.run(); goUp.run(); I.step(.3);
+  const landing = I.F.here();
+  assert(Math.abs(landing.y - M.F2) < .01, 'the second floor, not the roof');
+  assert.equal(near()[0].label, '상 차려 먹기');
+  assert(!st.seat); assert.equal(purse, bank); assert.equal(kept.bag, bag);
+  near()[0].run();
+  rows[0][2]();
+  assert(st.seat, 'a free table is accessible from the landing');
+  assert(I.settling && I.reservesKey, 'do not call a car while approaching the chair');
+  st.seat.end();
+  assert(!I.settling && !I.reservesKey);
+  assert.equal(kept.bag, bag);
+  // The guest list refreshes every half second. A party may be culled
+  // downstairs, then take its seats while the price dialog is open.
+  const table = M.TABLES[0], diners = I.folk.guests.filter(q => q.table === table.i);
+  assert(M.PARTIES.includes(table) && diners.length === 2);
+  st.walkPhase = 0;
+  const order = (arrive = false) => {
+    stand(table.x - 1.4, M.F2, table.z - .2);
+    if (arrive) for (const q of diners) q.y = -1e4;
+    const action = near()[0];
+    assert.equal(action.label, '상 차려 먹기');
+    action.run();
+    return rows[0][2];
+  };
+  const tick = (steps, until = () => false) => {
+    for (let i = 0; i < steps && !until(); i++) {
+      st.seat?.(.05);
+      I.meal.step(.05, I.F.here());
+    }
+  };
+  const old = order();
+  st.tpFrom = trip();
+  await old();
+  assert(!st.seat, 'an order cannot follow a trip');
+  const confirm = order(true);
+  for (const q of diners) q.y = q.floor;
+  await confirm();
+  assert(st.seat, 'an arriving party must not silently cancel this meal');
+  assert.equal(I.meal.seat.q.t.room, table.room);
+  assert(!M.PARTIES.includes(I.meal.seat.q.t));
+  G.keys.add('KeyW'); tick(5); G.keys.clear();
+  assert(!st.seat); assert.equal(kept.bag, bag); assert.equal(purse, bank);
+
+  // Stand up while the kitchen is preparing the order.
+  await order()(); tick(160, () => st.seat?.on);
+  assert(st.seat?.on); tick(23);
+  assert(I.reservesKey && I.settling, 'the order is still in the kitchen');
+  st.seat.end();
+  assert.equal(kept.bag, bag); assert.equal(purse, bank);
+  const retry = order(), fee = rows[0][1];
+  await Promise.all([retry(), retry()]);
+  tick(160, () => st.seat?.on);
+  assert(st.seat?.on); tick(50);
+  await Promise.resolve(); await Promise.resolve();
+  assert(tray?.visible && I.meal.seat.came); assert.equal(kept.bag, undefined);
+  assert.equal(purse, bank - fee);
+  assert.deepEqual(paid, [price, fee]);
+  assert(!I.settling && I.reservesKey, 'the hand becomes usable as the meal arrives');
+  soil = 11.65;
+  assert(!I.needsRefresh(), 'fine terrain must not dispose of a paid meal');
+  for (let i = 0; i < M.BITES; i++) {
+    assert.equal(near()[0].label, '초장에 찍어 한 점');
+    near()[0].run(); tick(5);
+    assert.equal(near().length, 0);
+    assert(I.reservesKey, 'a rapid second press belongs to the chopsticks');
+    tick(90, () => !I.meal.seat || I.meal.seat.done || near().length > 0);
+  }
+  assert(I.meal.seat.done && I.reservesKey);
+  st.seat.end();
+  assert(!I.reservesKey);
+  assert(I.needsRefresh(), 'apply the delayed ground correction after standing up');
+  soil = 10;
+  await retry(); assert(!st.seat); assert.equal(purse, bank - fee);
+  hour = 3.4; stand(M.SITES.live, M.F1, 6); assert.equal(I.sale.id, 'live');
+  // One real auction round, and the next one across a suspended tab.
+  const realNow = Date.now;
+  let seconds = 180002;
+  I.folk.call = () => {};
+  try {
+    Date.now = () => seconds * 1000;
+    const round = () => {
+      const l = M.lotAt(I.sale, seconds);
+      const action = near()[0];
+      action.run();
+      assert.equal(rows.length, 3);
+      const g = rows[M.choices(l).indexOf(l.won)];
+      assert.equal(g[1], null);
+      g[2](); rows[0][2]();
+    };
+    const bell = () => { for (let i = 0; i < 7; i++) I.step(.05); };
+    round(); seconds += 12; bell();
+    assert.equal(kept.right, 1);
+    seconds += 8; round(); seconds += M.LOT; bell(); bell();
+    assert.equal(kept.right, 2);
+    round(); st.tpFrom = trip(); seconds += M.LOT; bell();
+    assert.equal(kept.right, 2);
+    round(); seconds += M.LOT * 2; bell();
+    assert.equal(kept.right, 2);
+  } finally { Date.now = realNow; }
+  hour = 13; stand(60, 0, 80); assert.equal(I.place, ''); assert.equal(lamp.intensity, 0, 'the light goes out outside');
   assert(!I.needsRefresh()); stand(72, M.F1, 18); assert.equal(I.place, 'hall'); const y0 = st.pos.y; soil = 11.65; assert(I.needsRefresh(), 'the hall stands up again when finer ground comes'); assert(st.pos.y >= y0 + 1.65, 'and takes the player along'); soil = 10;
   I.dispose(); assert.equal(scene.children.length, before, 'no mesh is left'); assert.equal((coll.outdoorVisitors || []).filter(q => String(q.id).startsWith('nor-')).length, 0, 'nobody is left standing');
   const left = coll.solids?.list ?? coll.solids?.all ?? []; assert.equal([...(left.values?.() ?? left)].length, 0, 'no wall is left');

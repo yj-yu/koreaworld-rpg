@@ -1,8 +1,37 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { reunionWalk, tableCompanion, mealRoute, sharedOrder, orderStop, atMealDoor, finishFriendWalk } from '../public/npc/bond-greeting.js';
+import { reunionWalk, tableCompanion, mealRoute, sharedOrder, orderStop, atMealDoor, stepMealWait, finishFriendWalk } from '../public/npc/bond-greeting.js';
 import { turnStride } from '../public/npc/gait.js';
 import { pedestrianFlow, rainWalk, recentRain, rainGreetingBit, walkGreeting, OTHER_STREET, SHARED_STREET, FRIEND_STREET, MEET_STREET, offerRoom, canJoinWalk, canPauseAlone, pauseAtWaypoint, isWalkOffer } from '../public/npc/walking.js';
+
+// A light delays the outward walk, or the shop closes while we are at the door.
+{
+  let open = true;
+  const shop = {name:'cafe', sk:'cafe', x:2, z:5}, walk = {shop}, meal = {walk,shop};
+  const actor = {wt:0, _np:{meal}}, serving = s => s === shop && open;
+  open = false;
+  stepMealWait(actor,meal,serving,true);
+  assert.equal(actor.wt,0);
+  assert.ok(!atMealDoor(walk,actor,shop));
+  open = true;
+  stepMealWait(actor,meal,serving,true);
+  assert.equal(actor.wt,6);
+  assert.ok(atMealDoor(walk,actor,shop));
+  actor.wt = 4.5;
+  stepMealWait(actor,meal,serving);
+  assert.equal(actor.wt,4.5,'checking an open shop does not restart a wait');
+  open = false;
+  stepMealWait(actor,meal,serving);
+  assert.equal(actor.wt,0);
+  assert.ok(!atMealDoor(walk,actor,shop));
+  open = true;
+  stepMealWait(actor,meal,serving,true);
+  actor.xg = 1; actor.wt = .04;
+  stepMealWait(actor,meal,serving);
+  actor.wt = .3; open = false;
+  stepMealWait(actor,meal,serving);
+  assert.equal(actor.wt,.3,'closing must not release the return crossing');
+}
 
 // A shared table is scoped to the receipt's world, owner, friend and
 // branch, even when the next sign on the pavement has the same name.

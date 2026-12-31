@@ -52,6 +52,18 @@ const mesh = (S, name) => { const d = S.done(), o = new Obj({ dispose() { this.g
 const ctx = { G: () => g, scene, sculpt, mesh, st, tr: (s, o) => o ? s.replace(/\{(\w+)\}/g, (m, k) => o[k] ?? m) : s, say: (s, o) => told.push(ctx.tr(s, o)), cue: n => cues.push(n), save: id => saved[id] ||= {}, keep() {}, xp: async n => { xp += n; }, pay: async n => won >= n && (won -= n, true), month: 7, hour: 15, get foot() { return st.mode === 'walk' && !st.seat; } };
 const P = await (await import('../public/sights/pedalo.js')).create(ctx), F = R.frame(by.ttukseom), stand = (s, a) => { const o = F.out(s, a); st.pos.set(o.x, R.WATER + .5, o.z); }, cand = () => { const o = []; P.near(st.pos.x, st.pos.z, o); return o.sort((a, b) => a.d - b.d)[0]; }, run = (s, dt = 1 / 30) => { for (let t = 0; t < s; t += dt) { st.seat?.(dt); P.tick(dt, st.pos); } };
 st.pos.set(0, 5, 0); run(1); assert.equal(scene.list.size, 0, 'nothing drawn far away'); stand(...R.STEP.duck); run(1); assert.equal(scene.list.size, 2); let c = cand(); assert.match(c.label, /25,000/);
+// A prompt captured before opening is information, never a payment authorisation.
+for (const kind of ['duck', 'kayak']) {
+  stand(...R.STEP[kind]); ctx.hour = 7;
+  const notice = cand();
+  assert.match(notice.label, /영업/);
+  ctx.hour = 15;
+  await notice.run();
+  assert.equal(won, 100000, 'the displayed hours had no price');
+  assert(!P.ride && !st.seat);
+  assert.match(cand().label, /원/);
+}
+stand(...R.STEP.duck);
 won = 100; await c.run(); assert(!P.ride && won === 100, 'no money, no boat'); won = 100000; await c.run(); assert.equal(won, 75000); assert(P.ride && st.seat); await c.run(); assert.equal(won, 75000, 'pays once');
 run(5); assert.equal(P.ride.phase, 'free'); assert(abs(st.pos.y - R.WATER - R.SEAT.duck[1]) < .1); assert.equal(st.seat.doing.do, 'pedalo'); keys.add('KeyW'); run(22); keys.clear(); assert(P.ride.b.v > 1); assert(hypot(st.pos.x - F.out(...R.STEP.duck).x, st.pos.z - F.out(...R.STEP.duck).z) > 10); assert(cues.includes('gear'));
 c = cand(); assert.match(c.label, /구조정/); await c.run(); assert.equal(P.ride.phase, 'tow'); run(60); assert(!P.ride && !st.seat, 'back on the jetty'); assert(abs(st.pos.y - R.WATER - .5) < 1e-6 && hypot(st.pos.x - F.out(...R.STEP.duck).x, st.pos.z - F.out(...R.STEP.duck).z) < .1); assert(xp >= 20);

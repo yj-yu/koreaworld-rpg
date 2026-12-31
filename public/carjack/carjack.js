@@ -2102,7 +2102,13 @@ export function createCarjack(g) {
     begin(ag); return true;
   }
   // 두 팔에 짐을 들었거나 길에서 만난 사람의 일이 눈앞에 있으면 F는 차가 아니라 그쪽이다
-  const full = () => !!G().loose?.load, met = () => G().interact?.current?.kind === 'meet';
+  const full = () => !!G().loose?.load, met = () => {
+    const city = G().interact;
+    // A pending trip is not a prompt. Yield F only to the activity the
+    // city has selected, including the frame between two vehicle scans.
+    return city?.current?.kind === 'meet' || G().visit?.settling || G().visit?.reservesKey || st.activityTrip?.preparing?.() || (city?.current?.activity === true &&
+      !!st.activityTrip && st.mode === 'walk' && !st.seat && !city.open && !city.inside);
+  };
   let scanT = 0, scanT2 = 0, near = null;
   // 거리 교통 생활(택시 승강장, 버스 승차, 배달 오토바이 가게 앞 정차): 같은 폴더의 번들 밖 모듈
   let street = null; import('./street-traffic.js').then(m => { street = m.createStreetTraffic({ THREE }); }).catch(() => {});

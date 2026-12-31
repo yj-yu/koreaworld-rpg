@@ -3,8 +3,8 @@
 // or when another city is asked for. Until it arrives, and for a station the table does not know, every answer
 // is null and the caller keeps its estimate. Reading: metro-times-core.js.
 import { openMetroTimes, flowHours, gateShut } from './metro-times-core.js';
-import { dayType } from '../lib/shop-hours.js';
-import { gameDay, gameNow } from '../lib/game-day.js';
+import { metroService } from '../lib/kr-holidays.js';
+import { gameDay } from '../lib/game-day.js';
 
 export const CITIES = ['busan', 'daegu', 'daejeon', 'gwangju'];
 const IDLE = 120000;
@@ -47,11 +47,7 @@ export const releaseMetroTimes = drop;
 export const readMetroTimesWith = fn => { read = fn; drop(); };
 
 // Trains after midnight still belong to the day before: before 04:00 on the game clock (h) it is yesterday's table.
-export function serviceDay(h) {
-  const wd = globalThis.__game?.weekday;
-  if (Number.isInteger(wd)) return dayType(0, h < 4 ? (wd + 6) % 7 : wd);
-  return dayType(gameNow() - (h < 4 ? 864e5 : 0));
-}
+export function serviceDay(h) { return metroService(h).type; }
 
 /** The gate of a provincial station (metro-path.js regionalStations) at hour h: { first, last } in minutes and
  *  whether it is shut. late: an hour the last train is held to on a special night (0 for none). */

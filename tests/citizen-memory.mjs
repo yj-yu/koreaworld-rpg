@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { citizenMemory, greetingWitness, exchangeNews, confideOnce, introduceNeighbour, localPair, MAX_PEOPLE, TTL } from '../public/npc/citizen-memory.js';
+import { citizenMemory, playerMeeting, leaveMeeting, endMeetings, greetingGain, greetingWitness, exchangeNews, confideOnce, introduceNeighbour, localPair, MAX_PEOPLE, TTL } from '../public/npc/citizen-memory.js';
 import { memoryStorage } from '../public/npc/memory-storage.js';
+import { meant } from '../public/npc/greet-back.js';
 import { fear } from '../public/npc/dread.js';
 import { canApologize, settleBump, introductionTie, streetDeeds } from '../public/npc/citizen-ties.js';
 import { homeWords, recallLine, witnessLine, streetIntroduction, promiseTurn, promiseHint, promiseReplies, promiseWelcome, streetPromise, rumourTurn } from '../public/npc/memory-lines.js';
@@ -42,14 +43,60 @@ assert.equal(restored.active(100+TTL),null);
 const place = 'Mapo';
 const start = {type:'talk',id:a.uuid,place,at:100,comforted:true,text:'private'};
 const intro = {type:'introduce',id:a.uuid,to:b.uuid,place,at:60102,name:a.displayName};
+// One face, one visit. Passing a friend, waving and then stopping to talk
+// have the same total as going straight to the conversation.
+{
+  const actor = { npc:a }, book = citizenMemory();
+  const first = playerMeeting(actor,100);
+  assert.equal(greetingGain(first,.01),.01);
+  assert.equal(greetingGain(first,.02),.01);
+  assert.equal(greetingGain(first,.02),0);
+  assert.equal(greetingGain(first,.04),.02);
+  assert.equal(first.gain,.04);
+  assert.equal(greetingGain(first,.01),0);
+  for (let i=0;i<=13;i++) {
+    const at = 100 + i*61000, m = playerMeeting(actor,at);
+    assert.equal(m,first);
+    assert.equal(book.apply({type:'talk',id:a.uuid,place,at,continuing:m.talked}),i===0);
+    m.talked = true;
+  }
+  assert.equal(book.recall(a.uuid).visits,1);
+  assert.equal(book.snapshot().people[0].playerMeeting,undefined);
+  const player = { x:0, y:0, z:0, yaw:0 };
+  Object.assign(actor,{x:0, y:1, z:8.8});
+  assert.ok(meant(player,actor.x,actor.y,actor.z,Math.PI)<90);
+  assert.ok(Math.hypot(actor.z,actor.y*2.2)>9);
+  leaveMeeting(actor,player);
+  assert.equal(greetingGain(playerMeeting(actor,900000),.01),0);
+  actor.z = 9;
+  leaveMeeting(actor,player);
+  assert.equal(playerMeeting(actor,900000),first);
+  actor.z = 9.1;
+  leaveMeeting(actor,player);
+  const second = playerMeeting(actor,900000);
+  assert.equal(greetingGain(second,.04),.04);
+  assert.equal(book.apply({type:'talk',id:a.uuid,place,at:900000,continuing:second.talked}),true);
+  assert.equal(book.recall(a.uuid).visits,2);
+  assert.notEqual(playerMeeting(actor,900000+TTL),second);
+  actor.npc=b;
+  const next = playerMeeting(actor,900000+TTL);
+  assert.equal(next.id,b.uuid);
+  endMeetings([actor,{}]); // the shop door closes behind you
+  assert.notEqual(playerMeeting(actor,900001+TTL),next);
+  actor.z = 1;
+  actor.y = 3; // upstairs
+  leaveMeeting(actor,player);
+  assert.equal(actor.playerMeeting,null);
+}
 const first = citizenMemory();
-first.apply(start);
+assert.equal(first.apply(start),true);
 assert.equal(first.apply(intro),null);
 const greet = (m,n,at,where=place) => recallLine('',true,m.recall(n.uuid),null,at,where);
 assert.ok(!greet(first,a,60099).includes('고마웠어요'));
 assert.ok(!greet(first,a,60100,'Jongno').includes('고마웠어요'));
 assert.ok(greet(first,a,60100).includes('고마웠어요'));
-first.apply({type:'talk',id:a.uuid,place,greeting:true,at:60100});
+assert.equal(first.apply({type:'talk',id:a.uuid,place,greeting:true,at:60100}),true);
+assert.equal(first.apply(start),null,'a late reply does not start another encounter');
 const localStory = citizenMemory(JSON.parse(JSON.stringify(first.snapshot())));
 assert.equal(localStory.hasLocal(place,60100),true);
 assert.equal(localStory.apply({...intro,at:60000}),null);

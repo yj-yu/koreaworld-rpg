@@ -55,12 +55,32 @@ assert.deepEqual([[13, 10], [12, 10], [12, 16], [14, 16]].map(([n, h]) => isOpen
 const said = [], paid = [], won = []; let up = true, money = 60000, now = d(2026, 12, 30);
 globalThis.__game = { st: { pos: { x: 0, y: 0, z: 0 } } };
 const { play } = await import('../public/markets/jungbu-play.js');
-const K = { kept: {}, kst: () => now, L: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v?.[k] ?? ''), say: (s, v) => said.push(K.L(s, v)), save() {}, signal: new AbortController().signal, hour: () => 10, async pay(n, ok) { await 0; if (!ok() || money < n) return false; money -= n; paid.push(n); return true; }, async reward(xp, w) { won.push([xp, w]); } };
+const buyer = { st: {}, npc: { life: { n: { uuid: 'a' } } } };
+const K = { place: { id: 'market-jungbu' }, G: () => buyer, onFoot: () => true, kept: {}, kst: () => now, L: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v?.[k] ?? ''), say: (s, v) => said.push(K.L(s, v)), save() {}, signal: new AbortController().signal, hour: () => 10, async pay(n, ok) { await 0; if (!ok() || money < n) return false; money -= n; paid.push(n); return true; }, async reward(xp, w) { won.push([xp, w]); } };
 const men = { list: [], busy() {}, say() {} }, fun = play(K, { stalls: [...A.map(q => ({ ...q, part: 'jungbu', art: lane })), ...B.map(q => ({ ...q, part: 'bangsan', art: bang }))], men, open: () => up });
-const s = fun.list[0]; await Promise.all([fun.buy(s, 'anchovy'), fun.buy(s, 'anchovy')]); assert.deepEqual(paid, [GOODS.anchovy.won], 'two quick presses pay once');
+const s = fun.list[0];
+for (const stall of [s, fun.list.find(b => b.q.part === 'bangsan')]) {
+  buyer.st.pos = { x: stall.x, z: stall.z };
+  const pending = fun.buy(stall, stall.q.kind.buy); buyer.st.pos.x += 9; await pending;
+  buyer.st.pos.x = stall.x;
+  const { visitor } = await import('../public/lib/visitor.js'), here = visitor(K);
+  buyer.npc.life.n.uuid += 'b'; await fun.buy(stall, stall.q.kind.buy, here);
+  assert.deepEqual(paid, [], 'left during payment or another person chose from an old card');
+  assert.equal(K.kept.jungbu?.bag, undefined);
+}
+buyer.st.pos = { x: s.x, z: s.z }; await Promise.all([fun.buy(s, 'anchovy'), fun.buy(s, 'anchovy')]); assert.deepEqual(paid, [GOODS.anchovy.won], 'two quick presses pay once');
 for (const id of STOCK) await fun.buy(s, id); await fun.buy(s, 'kelp'); assert.equal(won.length, 1, 'one reward a day'); assert.ok(money >= 0);
 now = d(2026, 12, 31); assert.deepEqual(fun.errand().stock, [], 'a new day, a new errand'); up = false; const had = money; await fun.buy(s, 'kelp'); assert.equal(money, had, 'nothing is sold after closing');
-{ const out = []; fun.near(s.x, s.z, out); assert.equal(out.length, 0); up = true; fun.near(s.x, s.z, out); assert.equal(out.length, 1); }
+{
+  const out = []; fun.near(s.x, s.z, out); assert.equal(out.length, 0);
+  for (const part of ['jungbu', 'bangsan']) {
+    const at = fun.list.find(b => b.q.part === part), near = [];
+    buyer.st.activityTrip = { id: K.place.id, close: () => true };
+    fun.near(at.x, at.z, near);
+    assert.equal(near[0].label, '영업시간 보기'); near[0].run();
+    assert(said.at(-1).includes(part === 'jungbu' ? '05:00' : '15:00')); assert.equal(money, had);
+  }
+  buyer.st.activityTrip = null; up = true; fun.near(s.x, s.z, out); assert.equal(out.length, 1); }
 for (const id of STOCK) assert.ok(fun.list.some(q => ({ anchovy: ['anchovy', 'shrimp'], pollack: ['pollack', 'gulbi'], laver: ['laver'] })[id === 'kelp' ? 'laver' : id].includes(q.q.kind.buy)), id + ' is sold somewhere');
 
 // ---- the sheet, four bits a texel: decoded again it must look like the drawn picture

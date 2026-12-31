@@ -87,11 +87,14 @@ export function grip(body,bones,scale,kind='phone') {
     if (name==='photo' || name==='text') {
       // Two hands flank the screen. A single wrist would point the lens
       // into the other hand, particularly for a portrait of two friends.
-      const other=side<0?right:left;
-      other.update();
-      // Stay in the original hand until the second hand closes in.
       const blend=.5*w*w*(3-2*w);
-      p.lerp(other.object.position,blend);
+      // A witness with a bag holds the phone in just one hand.
+      // Keep the lens facing the street without averaging in the bag.
+      if (!contact?.spare) {
+        const other=side<0?right:left;
+        other.update();
+        p.lerp(other.object.position,blend);
+      }
       // The wrists can turn past opposite rotations on the way up.
       // Aim the screen at the reader instead of averaging that half turn.
       const half=name==='photo'?.05:.18;

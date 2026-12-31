@@ -123,7 +123,7 @@ for (const [k, f] of Object.entries(calls)) {
 assert.deepEqual(errors, [], 'placement functions');
 
 // ── ② 런타임 생성 층: 가짜 scene,streamer(root,mats,roadWaysAround,hasTerrainAt),collider로 8개 레이어를 update ──
-const { createAllStreetProps } = await import('../src/street-props-bundle.js');
+const { createAllStreetProps, shopLayer } = await import('../src/street-props-bundle.js');
 // 실외기 층은 번들 밖(public/props/wall-units.js)이라 document.baseURI = public/ 로 URL 적재까지 함께 봄
 const oldDocument = globalThis.document, ctx2d = new Proxy({}, { get: (t, k) => k in t ? t[k] : () => ({ width: 1, data: new Uint8ClampedArray(4), addColorStop() {} }) });
 globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => ctx2d }) };
@@ -137,12 +137,24 @@ const streamer = {
   *roadWaysAround(x, z, r) { if (x - r < 500 && x + r > 0 && z - r < 500 && z + r > 0) yield* own; },
 };
 const scene = new THREE.Scene(), game = {};
-const layers = createAllStreetProps({
+const street = {
   scene, streamer, coll, isLowSpec: () => false, heightAt: H,
   manifest: { origin: { lat: 0, lon: 0, kx: 111320, kz: 110950 }, zones: [], playgrounds: { '0,0': ctx.pg } },
-}, game);
-assert.equal(layers.length, 8);
+};
 const p = { x: 250, y: 0, z: 250 }, live = {};
+// The player can walk while roads are loading. This layer must survive the
+// switch to the normal props list, including any open shop doors.
+const shopFronts = shopLayer(street);
+for (let f = 0; f < 3000 && !scene.userData.shopEntrances; f++) {
+  shopFronts.update(1 / 60, p);
+  await new Promise(r => setImmediate(r));
+}
+const entries = scene.userData.shopEntrances;
+assert.ok(entries, 'doors publish before the rest of the street');
+const layers = createAllStreetProps({ ...street, shopFronts }, game);
+assert.equal(layers.length, 8);
+assert.ok(shopFronts.mesh && game.boards.life.mesh === shopFronts.mesh, 'reuse the same frontage mesh');
+assert.ok(scene.userData.shopEntrances === entries, 'preserve live doors');
 // 프레임 사이에 마이크로태스크를 비움, 공용 프레임 예산(F.end)은 queueMicrotask로 풀림(브라우저 프레임과 같은 동작)
 for (let f = 0; f < 3000 && layers.some(l => !l.items.length); f++) {
   for (const l of layers) l.update(1 / 60, p);

@@ -2,8 +2,9 @@
 //   The meal is written into the same mesh behind everything else, so it needs no draw of its own. Price, dishes and furniture are estimates (추정).
 import { KIND as K, OPEN } from './yeongdeungpo-kit.js';
 import { HOUSE, ROOFS, beside, LINES } from './yeongdeungpo-plan.js';
+import { visitor } from '../lib/visitor.js';
 import { TEXT } from './yeongdeungpo-signs.js';
-import { takeSeat, chopsticks, toWorld, cue } from '../visit/market-table.js';
+import { marketHours, takeSeat, chopsticks, toWorld, cue } from '../visit/market-table.js';
 const { sin, cos, PI, atan2, hypot, min, max } = Math, TOP = .74, SEAT = .45, BITES = 9, STEEL = 0xc3c7c8;
 export const PRICE = 9000;
 const W = HOUSE.s1 - HOUSE.s0;
@@ -46,11 +47,13 @@ function dishes(S, x, y, z, left) {
 }
 export function meals(kit, S, origin, y, open) {
   const chop = chopsticks({ shape: () => null, along() {}, put() {} }), spot = place(MINE.x, MINE.z), bowl = place(MINE.x - .02, TABLES[0][1] + .15), G = kit.G; let chair = null, food = null, busy = false, dead = false;
-  const L = place(MINE.x, TABLES[0][1]);
+  const L = place(MINE.x, TABLES[0][1]), reach = 2.4;
   async function order(cook) {
-    if (busy || chair) return; busy = true;
+    if (busy || chair) return;
+    const here = visitor(kit), valid = () => !dead && here() && kit.onFoot() && open(kit.hour()) && hypot(L[0] - G().st.pos.x, L[1] - G().st.pos.z) < reach;
+    if (!valid()) return; busy = true;
     try {
-      if (!await kit.pay(PRICE, () => !dead && !G().st.seat)) { if (!dead) kit.say('돈이 모자라요. 국밥 한 그릇은 9,000원이에요'); return; }
+      if (!await kit.pay(PRICE, valid)) { if (valid()) kit.say('돈이 모자라요. 국밥 한 그릇은 9,000원이에요'); return; }
       cue('card_pay', .4); food = { t: 0, left: BITES, wait: 0 };
       chair = takeSeat({ x: spot[0], y: y(), z: spot[1], yaw: MINE.yaw, h: SEAT, table: TOP }, { up: () => { chop.reset(); chair = food = null; }, ready: () => { G().st.camYaw = MINE.yaw + PI; } });
       if (!chair) { food = null; await kit.reward(0, PRICE); return; } // somebody pushed in between: the money comes back
@@ -59,7 +62,14 @@ export function meals(kit, S, origin, y, open) {
   }
   return {
     get chair() { return chair; }, get food() { return food; }, order,
-    near(x, z, out, h, cook) { if (chair || busy || !open(h)) return; const d = hypot(L[0] - x, L[1] - z); if (d < 2.4) out.push({ kind: 'visit', s: MINE, x: L[0], z: L[1], d, r: 2.4, low: -1, icon: '🍲', label: kit.L('순대국밥 먹기 (9,000원)'), run: () => order(cook) }); },
+    near(x, z, out, h, cook) {
+      if (chair || busy) return;
+      const d = hypot(L[0] - x, L[1] - z);
+      if (d >= reach) return;
+      const at = { s: MINE, x: L[0], z: L[1], d, r: reach };
+      if (!open(h)) return marketHours(kit, out, at, '순대국밥은 매일 09:00~22:30에 드실 수 있어요.');
+      out.push({ ...at, kind: 'visit', low: -1, icon: '🍲', label: kit.L('순대국밥 먹기 (9,000원)'), run: () => order(cook) });
+    },
     /** true: something was written behind the goods */
     step(dt) {
       if (!chair || !food) return false; const job = chair.job, Y = y() + TOP; if (chair.on) { food.t += dt;

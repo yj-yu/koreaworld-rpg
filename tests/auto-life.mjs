@@ -173,6 +173,7 @@ delete globalThis.__game.online;
 const entries = [], writes = [];
 const memory = {
   S: {active:nearby, crowd:[], curGu:'관악구'}, social:{journal:citizenMemory()},
+  findAg: id => nearby.find(a => a.npc.uuid === id),
   pAff: affinity, st: { pos: player }, toLL: (x, z) => [37 + x, 127 + z],
   getMem: peer => { assert.equal(peer, known.npc); return entries; },
   addMem: (list, ...args) => list.push(args),
@@ -196,6 +197,9 @@ assert.match(entries[0][0], /Kim.*Ada.*Morning!/);
 assert.deepEqual(entries[0].slice(3, 5), [37, 127]);
 assert.ok(entries[0][5].includes('p'), 'the active body saves this memory');
 assert.deepEqual(writes, [['Kim', .14]]);
+rememberGreeting(memory, self, known.npc, 'See you!');
+assert.equal(affinity.get('Kim'), .14, 'the same visit earns familiarity only once');
+assert.equal(entries.length, 2, 'the second remark still belongs in memory');
 const seenAgain = citizenMemory(memory.social.journal.snapshot()).recall('Kim');
 assert.equal(seenAgain.visits, 1);
 assert.equal(seenAgain.place, '관악구');
@@ -511,6 +515,32 @@ assert.equal(meeting(12), stranger, 'do not pick a familiar person twice in succ
   blocked = false;
   curb = 1.89;
   assert.equal(order(),null,'part of the body is already over the kerb');
+  assert.deepEqual(shopApproach(game,sh),{x:4,z:1,r:1},'stand one step nearer the wall to clear the kerb');
+  const fast = () => beginOrder(game,wallet,w,sh,context,true,fire,true);
+  assert.equal(fast(),null,'fast travel must respect a loaded carriageway');
+  curb = 0;
+  col.inTrafficLane = (x,z,y) => y === 2 && z >= 1.89;
+  assert.deepEqual(shopApproach(game,sh),{x:4,z:1,r:1},'the shared alley ends at the traffic lane');
+  assert.equal(order(),null,'the lane reaches one shoulder');
+  col.inTrafficLane = () => false;
+  assert.deepEqual(shopApproach(game,sh),{x:4,z:1.5,r:1},'shared alley at this height');
+  assert.ok(order());
+  const push = col.push;
+  col.push = p => p.z < .6 || push(p);
+  wall = true;
+  assert.equal(shopApproach(game,sh),null,'no approach with a wall across the threshold');
+  assert.equal(fast(),null,'fast travel cannot pay through the wall');
+  wall = false;
+  col.push = push;
+  col.roadReady = () => false;
+  assert.ok(fast(),'fast travel at the actual door may precede road data');
+  pos.z = -1;
+  assert.equal(fast(),null,'the wrong side of the wall is never the door');
+  pos.z = 1.5;
+  col.roadReady = () => true;
+  delete col.inTrafficLane;
+  curb = 12;
+  assert.equal(shopApproach(game,{...sh,front:{...sh.front,y:11}}),null,'wrong floor');
   assert.equal(wallet.state.won,20000);
   curb = 12;
   const t = await pavementStep(game,{shop:sh});

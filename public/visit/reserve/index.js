@@ -61,6 +61,27 @@ export const centre = (PLAN, parts = {}) => ({
     function letGo() { asked = false; const m = miles; miles = null; m?.close?.(); }
 
     return {
+      destination() {
+        if (dead || busy || miles?.busy || !K.onFoot()) return null;
+        const k = kept(), p = K.G().st.pos;
+        if (k.out) return null;
+        // Reception first, then the nearest unfinished exercise, in any order.
+        let best, d = Infinity;
+        for (const s of Day.left(k)) {
+          if (Day.blocked(k, s.id)) continue;
+          const q = s.id === 'miles' ? arena.desk : doors[s.id];
+          if (!q) continue;
+          const gap = hypot(q.x - p.x, q.z - p.z);
+          if (gap < d) { best = s; d = gap; }
+        }
+        if (best?.id === 'miles') {
+          const { x, z } = arena.desk, out = [];
+          miles?.near(x, z, out);
+          return { x, z, r: out[0]?.r ?? REACH, label: out[0]?.label ?? K.L('마일즈 장비 받기') };
+        }
+        const { x, z } = doors[best?.id ?? 'reception'];
+        return { x, z, r: REACH, label: K.L(best?.name ?? '퇴소하기') };
+      },
       near(x, z, out) {
         const k = kept(), at = (id, q, icon, label, run) => { const d = hypot(q.x - x, q.z - z); if (d < REACH) out.push({ kind: 'visit', s: q, x: q.x, z: q.z, d, r: REACH, low: -1, icon, label: K.L(label), run }); };
         for (const id in rooms) {

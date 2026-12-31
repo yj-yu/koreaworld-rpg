@@ -51,6 +51,7 @@ export function create(K) {
       const [x, z] = place(-.55); if (mat) c.stage.put('mat', x, spots.y + .03, z, roof.yaw, 0, 0, [mat.n / R.HANDFULS * 1.7, 1, 1]); else if (made) { c.stage.hide('mat'); const [a, b] = place(.2); c.stage.put('roll', a, spots.y + .26, b, roof.yaw); }
       if (working()) { const [a, b] = place(-1.5); c.stage.put('mat2', a, spots.y + .03, b + .02, roof.yaw, 0, 0, [.15 + clock / 40 % 1 * .8, 1, 1]); } else c.stage.hide('mat2');
     },
+    target() { return { x: spots.mat[0], z: spots.mat[1] }; },
     near(c, x, z, out) {
       if (!K.onFoot() || lift) return; const spot = { x: spots.mat[0], z: spots.mat[1] };
       if (made) c.acts.offer(out, x, z, 'send', spot, '🌾', '엮은 이엉 지붕으로 올리기', send(c), { r: 2.4 });

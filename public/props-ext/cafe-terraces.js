@@ -144,10 +144,54 @@ const made = {};
 const geometry = (THREE, kind, lv) => made[kind * 3 + lv] ||= soften(toGeometry(THREE, shape(terraceSet, lv, kind)));
 
 const hash = (x, z) => { const s = sin(floor(x * 4) * 12.9898 + floor(z * 4) * 78.233) * 43758.5453; return s - floor(s); };
+// gen_streets.py plastic: a square table with four legs, four backless stools and sometimes
+// two stacked crates behind a stool. The model stores each side separately. Match a complete
+// set in the same cells as the cafe tables. On a slope each stool can sit at its own height.
+function plasticSet(t, cells) {
+  const dist = (p, q) => hypot(p.x - q.x, p.z - q.z);
+  const rim = [], legs = [], seats = [], sides = [], crates = [], panels = [];
+  for (let i = floor((t.x - 1.2) / 2); i <= floor((t.x + 1.2) / 2); i++) for (let j = floor((t.z - 1.2) / 2); j <= floor((t.z + 1.2) / 2); j++) for (const p of cells.get(i + ',' + j) || []) {
+    const r = dist(p, t), y = t.b[4] - p.b[4];
+    if (r > 1.2 || abs(y) > .85) continue;
+    const w = hypot(p.w, p.d); // length of a vertical face, regardless of yaw
+    if (abs(r - .375) < .06 && abs(w - .75) < .06 && p.h < .085 && abs(y) < .05) rim.push(p);
+    else if (abs(r - .424) < .09 && w < .11 && abs(p.h - .62) < .045 && abs(y - .04) < .05) legs.push(p);
+    else if (!p.h && abs(r - .7) < .06 && min(p.w, p.d) > .27 && max(p.w, p.d) < .5 && abs(p.w - p.d) < .075) seats.push(p);
+    else if (abs(p.h - .42) < .045 && abs(w - .32) < .06) sides.push(p);
+    else if (!p.h && abs(r - .9) < .06 && min(p.w, p.d) > .30 && max(p.w, p.d) < .66) crates.push(p);
+    else if ((abs(p.h - .6) < .045 || abs(p.h - .3) < .045) && (abs(w - .5) < .06 || abs(w - .35) < .06)) panels.push(p);
+  }
+  if (rim.length !== 4 || legs.length !== 16 || seats.length !== 4) return;
+  const all = [t, ...rim, ...legs, ...seats];
+  for (const s of seats) {
+    // A quarter turn around the table must land on the next seat.
+    const u = (s.x - t.x) / .7, v = (s.z - t.z) / .7;
+    if (!seats.some(p => hypot(p.x - t.x + .7 * v, p.z - t.z - .7 * u) < .09)) return;
+    if (!rim.some(p => hypot(p.x - t.x - .375 * u, p.z - t.z - .375 * v) < .07)) return;
+    if (legs.filter(p => hypot(p.x - t.x - .3 * (u - v), p.z - t.z - .3 * (u + v)) < .09).length !== 4) return;
+    const faces = sides.filter(p => abs(dist(p, s) - .16) < .05 && abs(p.b[4] - s.b[4]) < .04);
+    if (faces.length !== 4) return;
+    all.push(...faces);
+  }
+  if (crates.length) {
+    const [a, b] = crates;
+    if (crates.length !== 2 || dist(a, b) > .05 || abs(abs(a.b[4] - b.b[4]) - .3) > .045 || !seats.some(p => abs(dist(a, p) - .2) < .06)) return;
+    // A side shared by both crates can be welded into one piece.
+    const faces = panels.filter(p => abs(dist(p, a) - (hypot(p.w, p.d) > .425 ? .175 : .25)) < .06 &&
+      crates.some(q => abs(p.b[4] - q.b[4]) < .04));
+    if (faces.reduce((n, p) => n + (p.h > .45 ? 2 : 1), 0) !== 8) return;
+    all.push(...crates, ...faces);
+  }
+  return all.map(p => p.r);
+}
 /** The sets in one mesh of a street model. bb: root -> [x0, y0, z0, x1, y1, z1, vertex] in world metres (street-clear.js), colour(vertex) -> linear rgb.
- *  Returns [{ x, y, z, yaw, kind, roots, post }], post = the root of the table column. A generator, for the callers' time slices. */
-export function* findSets(bb, colour) {
-  const cells = new Map(), tops = [], posts = [], topCells = new Map(), postCells = new Map();
+ *  Returns [{ x, y, z, yaw, kind, roots, post }], post = the root of the table column. With inside, also returns { buried: true, roots }
+ *  for complete plastic sets centred inside buildings. A generator, for the callers' time slices. */
+export function* findSets(bb, colour, inside) {
+  // One top and four stools with five faces each, four legs with four faces each.
+  if (bb.size < 41) inside = null;
+  if (!colour && !inside) return [];
+  const cells = new Map(), squares = [], tops = [], posts = [], topCells = new Map(), postCells = new Map();
   // tops and posts also by 2 m cell, with their place in the list: a match within 7 cm is looked up nearby instead of in the
   // whole list, and taken in list order, so the result is the same as a walk through the whole list
   const file = (grid, k, p) => { if (grid.has(k)) grid.get(k).push(p); else grid.set(k, [p]); };
@@ -163,12 +207,21 @@ export function* findSets(bb, colour) {
     if (max(w, d) > 2.7 || h > 1.7) continue;
     const p = { r, b, x, z, w, h, d, i: 0 }, k = floor(x / 2) + ',' + floor(z / 2);
     file(cells, k, p);
+    if (inside && !h && min(w, d) > .7 && max(w, d) < 1.11 && abs(w - d) < .075) squares.push(p);
+    if (!colour) continue;
     if (h < .07 && max(w, d) < .86 && min(w, d) > .7) { // the files store positions in steps of up to 4 cm
       p.i = tops.length; tops.push(p); file(topCells, k, p);
     } else if (max(w, d) < .11 && h > .6 && h < 1) { p.i = posts.length; posts.push(p); file(postCells, k, p); }
   }
   yield;
   const taken = new Set(), out = [];
+  for (const t of squares) {
+    if ((++n & 3) === 0) yield;
+    const roots = plasticSet(t, cells);
+    if (!roots || !inside(t) || roots.some(r => taken.has(r))) continue;
+    for (const r of roots) taken.add(r);
+    out.push({ buried: true, roots });
+  }
   for (const t of tops) {
     if ((++n & 3) === 0) yield;
     if (taken.has(t.r)) continue;

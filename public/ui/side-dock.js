@@ -49,6 +49,8 @@ body.mb-touch #city-quiz .qz-o{display:grid;grid-template-columns:repeat(auto-fi
 body.mb-touch #city-quiz .qz-o button{padding:5px 7px;min-height:34px;justify-content:center}
 body.mb-touch #city-quiz .qz-f{margin-top:3px}
 body.mb-touch:has(#toast[style*='opacity: 1']) #ui-nearby:not([open]){visibility:hidden}
+body.mb-touch #ui-nearby:has(#journey-skip.on) summary,
+body.mb-touch #ui-nearby #journey-skip button{min-height:44px}
 #journey-post:not(.on){display:none}
 #journey-post.on{padding:8px 12px;border-radius:10px}
 #journey-post button{font:inherit;color:#fff;background:#28579d;cursor:pointer;border:none;border-radius:9px;padding:5px 10px}
@@ -224,10 +226,18 @@ function activityTray() {
   const tray = D.createElement('details');
   tray.id = 'ui-nearby';
   tray.innerHTML = '<summary><span>주변 활동</span><b></b></summary><div></div>';
-  const list = tray.lastElementChild, count = tray.querySelector('b');
+  const list = tray.lastElementChild, count = tray.querySelector('b'), title = tray.querySelector('span');
+  let stones = false;
   D.body.appendChild(tray);
   const update = () => {
-    const n = list.querySelectorAll(':scope > .on').length;
+    const active = list.querySelectorAll(':scope > .on'), n = active.length;
+    // At an otherwise empty shore the closed tray is the only sign of play.
+    // Keep the list folded and restore its shared name when other games appear.
+    const onlySkip = n === 1 && active[0].id === 'journey-skip';
+    if (stones !== onlySkip) {
+      stones = onlySkip;
+      title.textContent = stones ? '🪨 물수제비' : '주변 활동';
+    }
     // 23차: 놀이 카드 class가 바뀔 때마다(초당 1 ~ 2번) 같은 값을 다시 쓰던 것. 바뀔 때만 쓴다
     if (count.textContent !== String(n)) count.textContent = String(n);
     if (tray.hidden !== (n === 0)) tray.hidden = n === 0;

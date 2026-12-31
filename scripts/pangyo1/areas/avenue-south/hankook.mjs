@@ -30,6 +30,7 @@ export function build(a) {
   const disc = Array.from({ length: 18 }, (_, i) => [11290 + Math.cos(i * Math.PI / 9) * 8.4, 18171 + Math.sin(i * Math.PI / 9) * 8.4]);
   a.walls(disc, e => e.quad(a.b, 0, e.len, a.up(top), a.up(top + 1.1), 0, 0xd9dcdb)); a.slab(disc, top + 1.1, 0x86a0a9); a.mass(disc, top, top + 1.1, 0xb9c4c6, { box: false, open: true });
   const hall = rect(11282, 11315, 18151, 18163); a.walls(hall, e => shopfront(a, e, { low: top, top: top + 3.8, bay: 4, lit: .4, wall: 0xe3e6e5 })); a.slab(offset(hall, 1), top + 3.8, 0xdfe2e0); a.slab(offset(hall, 1), top + 3.6, 0xc4c6c2, { down: true }); a.mass(hall, top, top + 3.8, 0xc3cbcc, { open: true });
+  a.cap(offset(hall, 1), top + 3.6, top + 3.8);
   const stair = rect(11319.4, 11326, 18144.6, 18152), lo = groundSpan(ring)[0] - 2;
   a.walls(stair, e => { e.quad(a.b, 0, e.len, a.up(lo), a.up(top - 1.2), 0, 0xaab4bd); for (let k = 1; k < 10; k++) e.quad(a.d, 0, e.len, a.up(lo + k * 4.4), a.up(lo + k * 4.4) + .05, .02, 0x838d96); });
   a.slab(stair, top - 1.2, 0x9aa4ac); a.mass(stair, lo, top - 1.2, 0xaab4bd, { box: false });

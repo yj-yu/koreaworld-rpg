@@ -28,6 +28,12 @@ export function entry(e, area, district = 'snu-station') {
   out.style = e.style; out.detail = e.detail || [];
   for (const k of ['floors', 'bayWidth', 'windows', 'frontage']) if (e[k]) out[k] = e[k];
   if (e.estimated?.length) out.estimated = e.estimated;
+  // A measured floor count need not equal the existing lit window grid.
+  // Signs and room capacity use this grid, even behind decorative trim.
+  if (e.windowRows) {
+    out.floors = e.windowRows;
+    out.estimated = e.estimated.map(k => k === 'windowRows' ? 'floors' : k);
+  }
   out.area = district + '/' + area;
   return out;
 }

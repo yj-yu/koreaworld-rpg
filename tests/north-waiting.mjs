@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import * as T from '../src/three-ns.js';
+import { readFar } from '../public/app-ext/north-tiers.js';
 import { restoreFigure } from '../public/app-ext/north-world.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { bakePassengers } from '../scripts/north/stop-passengers.mjs';
@@ -9,6 +10,8 @@ import {shelters,shelterType} from '../public/app-ext/north-stops.js';
 import * as crowd from '../public/app-ext/north-waiting.js';
 
 const unpack=key=>inflateRawSync(readFileSync(new URL('../public/north/'+key+'.bin',import.meta.url)));
+const farIndices=unpack('people-far');
+readFar(farIndices.buffer.slice(farIndices.byteOffset,farIndices.byteOffset+farIndices.byteLength));
 const file=readFileSync(new URL('../public/north/stop-passengers.bin',import.meta.url));
 assert(file.length<62000);
 const data=inflateRawSync(file),bytes=restoreFigure(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));
@@ -69,11 +72,12 @@ const game={weather:{feelsC:24}};
 // A second metal face behind a mural used to hide wedges of the image
 // when position precision ran out near large world coordinates.
 const checked=new Set();
-function mural(mesh,flags){
-  if(checked.has(flags))return;
-  checked.add(flags);
+function mural(mesh,flags,coastal){
+  const key=coastal?'Chongjin':flags;
+  if(checked.has(key))return;
+  checked.add(key);
   const g=mesh.geometry,{position:p,uv}=g.attributes;
-  for(const x of flags&3?[0]:[-1.225,1.225]){
+  for(const x of coastal?[-.82,.82]:flags&3?[0]:[-1.225,1.225]){
     let surfaces=0;
     for(let i=0;i<p.count;i+=4){
       const indices=[i,i+1,i+2,i+3],xs=indices.map(k=>p.getX(k)),ys=indices.map(k=>p.getY(k));
@@ -165,8 +169,16 @@ for(const row of rows){
   const renderer=shelters({T,scene,collider,rows:[row]});
   const pos={x:x+6,z:z+2};
   renderer.rebuild(x,z);passenger.update(pos,[row],8,game,1);
-  const slab=shelterType(row)===3;
-  if(!slab)mural(scene.getObjectByName('KP street shelter'),flags);
+  const slab=shelterType(row)===3,coastal=shelterType(row)===4;
+  if(!slab)mural(scene.getObjectByName('KP street shelter'),flags,coastal);
+  // Include every projection below 2 m, even the paint band on the
+  // centre column. Leave room for quantisation at distant coordinates.
+  let edge=Infinity;
+  if(coastal){
+    const p=scene.getObjectByName('KP street shelter').geometry.attributes.position;
+    for(let i=0;i<p.count;i++)if(p.getY(i)<2)edge=Math.min(edge,p.getZ(i));
+    assert.ok(edge>.455&&edge<.48);
+  }
   const candidates=crowd.positions(row,true);
   assert.equal(scene.children.length,1+candidates.length);
   for(const a of candidates){
@@ -182,6 +194,10 @@ for(const row of rows){
       const du=Math.abs(u+C*mm[i]+S*mm[i+2]),dv=v+C*mm[i+2]-S*mm[i];
       assert(du<2.1 && dv>-.75 && dv<.45,'Outside surveyed pad or through mural');
       if(!(flags&3))assert(du>.6,'Narrowed centre opening');
+      if(coastal){
+        const far=j=>Math.max(0,C*mm[i+j+2]-S*mm[i+j]);
+        assert(dv+far(n*3)+far(n*6)+.05<edge,'Passenger too close to seat or column');
+      }
       if(slab)assert(du<1.701&&dv<.397,'Clipped concrete support or seat');
       if((flags&2) && a.type!==4 && mm[i+1]<475)assert(du>1.49||dv<-.01,'Standing on a seat');
     }
@@ -195,7 +211,7 @@ for(const row of rows){
   passenger.dispose();renderer.dispose();
   assert(!scene.children.length&&!collider.extra.length);
 }
-assert.equal(checked.size,4);
+assert.equal(checked.size,5);
 assert.equal(reading,5);
 assert(people>rows.length*2);
 console.log('[PASS] KP stops',rows.length,'shelters,',people,'poses,',reading,'readers, clear aisles');

@@ -15,9 +15,10 @@ const format=2;
 // src/worker-tables.js imports these in every region. Hash each complete
 // source when observed, including frontage modules outside scripts/lib.
 const tables=new Set([
-  'data/annexes.json','data/real-shops.json',
+  'data/annexes.json','data/real-shops.json','data/shop-wall-boxes.json',
   'scripts/jongno/avenue-fronts.mjs','scripts/jongno/nakwon-fronts.mjs',
   'scripts/snu-station/bongcheon-ro-fronts.mjs','scripts/snu-station/gwanak-ro-fronts.mjs',
+  'scripts/snu-station/corner-fronts.mjs','scripts/snu-station/east-fronts.mjs','scripts/snu-station/north-fronts.mjs',
   'scripts/snu-station/sharosu-fronts.mjs','scripts/snu-station/upper-fronts.mjs','scripts/snu-station/west-fronts.mjs'
 ]);
 const valid=file=>typeof file==='string' && !file.split('/').some(x=>!x || x==='.' || x==='..') &&

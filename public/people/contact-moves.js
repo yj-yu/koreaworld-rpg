@@ -28,20 +28,77 @@ const LIST = {
     o.spine((.16 + .50 * h) * z * k, -(.22 + .30 * h) * x * k, -(.10 + .26 * h) * x * k);
     o.head(-(.22 + .3 * h) * z * k + .16 * h * z * late, .18 * x * late, .2 * x * k);
     const fling = k * clamp(h * 1.5 - .15, 0, 1);
-    if (fling > .02) both((s, q) => { const out = x * q > 0 ? .6 : 1; o.hand(s, { off: [.30 * out + .10, -.50 + .32 * h, .34 - .20 * z], palm: [-.4, -.8, .2], fingers: [.55, .1, .8], pole: [.7, -.7, -.5], hand: 'palm', k: fling }); });
+    if (fling > .02) both((s, q) => {
+      if (a.none || a.one && s !== o.side) return;
+      const out = x * q > 0 ? .6 : 1; o.hand(s, { off: [.30 * out + .10, -.50 + .32 * h, .34 - .20 * z], palm: [-.4, -.8, .2], fingers: [.55, .1, .8], pole: [.7, -.7, -.5], hand: 'palm', k: fling });
+    });
     if (a.guard) o.hand(a.guard, { off: [-.16, -.26, .50], palm: AHEAD, fingers: [-.25, .9, .1], pole: [.8, -.9, -.1], hand: 'palm', k: min(1, k * 1.6) });
     o.mood({ brows: .7 * k, open: .35 * h * k, blink: .7 * k * (t < .16 ? 1 : 0) });
   }, .05],
   // Knocked off the feet. arg.k: 0 standing, 1 on the ground. arg.front: falls on hands and knees, otherwise on the seat.
   tumble: [(o, t) => {
     const a = o.arg || {}, k = smooth(clamp(a.k ?? 1, 0, 1)), S = o.scale, H = o.joint('Hips')[1], g = o.floor, up = a.rise ? 1 : 0;
+    const r = a.offer, reach = r?.k > 0 ? smooth(min(1, r.k)) : 0;
+    const X = reach && r.x / .46, Z = reach && r.z / .46;
+    const angle = reach && atan2(abs(X), Z);
+    const twist = reach && (r.side === 'L' ? reach : -reach) * min(.72, angle);
+    const slide = (.5 + .5 * k) * reach;
+    // Guide each palm to one target. Blending two independently
+    // solved arms can send the elbow across the chest.
+    const floor = smooth(k) * (1 - reach);
+    const support = (s, q) => {
+      const h = reach && r.side === s ? reach : 0;
+      const weight = min(1, floor * (1 + 2.5 * reach) + 3.5 * h);
+      if (!weight) return;
+      const shoulder = o.joint('UpperArm.' + s), free = 1 - floor - h;
+      const bump = h * (1 - h);
+      const turn = h * min(2.5, angle), left = sin(turn), ahead = cos(turn);
+      const x = free * (shoulder[0] + q * .07 * S) + floor * q * (a.front ? .22 : .275) * S + (h ? h * r.x / r.width : 0) + .34 * q * bump * S;
+      const y = free * (shoulder[1] - .91 * o.arm) + floor * (g - .003 * S) + (h ? h * r.y / r.height : 0) + .12 * bump * S;
+      const z = free * (shoulder[2] + .08 * S) + floor * (a.front ? .84 : -.45) * S + (h ? h * r.z / r.width : 0);
+      // Transport an outward elbow from an arm hanging down to the
+      // line of the reach. A fixed pole can line up with the hand
+      // when it passes under the shoulder, flipping the elbow.
+      const dx = x - shoulder[0], dy = y - shoulder[1], dz = z - shoulder[2];
+      const span = max(.03, hypot(dx, dy, dz) - dy);
+      const arc = .34 + turn * .77;
+      const out = q * cos(arc), back = -sin(arc);
+      const bend = (out * dx + back * dz) / span;
+      const pole = o.along('Chest', [out - bend * dx, span * bend, back - bend * dz], -1);
+      pole[0] *= q;
+      o.hand(s, { point: [x, y, z], palm: [(-.85 + .75 * floor) * ahead, -.3 - .7 * floor, .85 * left],
+        fingers: [.37 * floor + left, -.79 * free + .18 * floor + .25 * h, ahead * (1 - .52 * free)],
+        pole, via: 'grip', hand: h > .5 ? 'shaft' : 'flat', k: weight });
+    };
+    const feet = ['L', 'R'].map(s => [o.joint('Foot.' + s).slice(), o.turned('Foot.' + s)]);
+    // When the knees come down, pivot at the toes instead of
+    // folding the shins over flat shoes. The offsets are estimates.
+    const curl = a.front ? .82 * floor : 0;
+    const h = sin(curl / 2), c = cos(curl / 2);
+    const lift = 2 * h * (.178 * c - .086 * h) * S;
+    const roll = 2 * h * (.178 * h + .086 * c) * S;
+    // Bring the pelvis over the feet when reaching forwards, or the
+    // knees will be pushed through the ground before the hand arrives.
     if (a.front) {
-      o.hips(0, (g + .42 * S - H) * k, .10 * S * k); o.spine(1.05 * k); o.head(-.55 * k);
-      both((s, q) => o.hand(s, { point: [q * .19 * S, g + .02, .62 * S], palm: [-.1, -1, 0], fingers: [-.1, -.1, 1], pole: [.9, .2, -.5], hand: 'flat', k: clamp(k * 1.5 - .3, 0, 1) }));
+      const z = o.joint('Hips')[2];
+      o.tilt((1.45 * (1 - reach) + .25 * Z * reach) * k);
+      o.hips(.08 * X * slide * S, (g + (.414 + .06 * Z * reach) * S - H) * k + H - o.joint('Hips')[1], (.17 - .12 * reach + .084 * Z * reach) * S * k + .9 * roll + z - o.joint('Hips')[2], false);
+      o.spine(.19 * k + .25 * max(0, Z) * reach, twist); o.head(-.42 * k + .32 * reach);
     } else {
-      o.hips(0, (g + .115 * S - H) * k, -.40 * S * k); o.spine(-.30 * k + .85 * up * k * (1 - k) * 4); o.head(.30 * k);
-      both((s, q) => o.hand(s, { point: [q * .27 * S, g + .02, -.66 * S], palm: [-.1, -1, 0], fingers: [.45, -.1, .7], pole: [.5, 0, -1], hand: 'flat', k: clamp(k * 1.5 - .4, 0, 1) }));
+      o.hips(.08 * X * slide * S, (g + (.074 + (.16 + .09 * max(0, Z)) * reach) * S - H) * k, (-.42 + .39 * reach + .03 * Z * reach) * S * k, false);
+      o.spine((-.62 * k + .85 * up * k * (1 - k) * 4) * (1 - reach) + .66 * max(0, Z) * reach, twist); o.head(.30 * k - .23 * reach);
     }
+    both((s, q) => {
+      const [p, rot] = feet[q > 0 ? 0 : 1];
+      if (curl) {
+        p[1] += lift; p[2] += roll;
+        const [x, y, z, w] = rot;
+        rot[0] = c * x + h * w; rot[1] = c * y - h * z;
+        rot[2] = c * z + h * y; rot[3] = c * w - h * x;
+      }
+      o.foot(s, p, rot, 1, a.front ? [q * .13, 0, 1] : [q * .16, 1, .7]);
+      support(s, q);
+    });
     const ache = k * exp(-t / 1.6); o.mood({ frown: .5 * ache, blink: .8 * ache, open: .3 * ache, sad: .3 * k });
   }, .06],
   // arg.point: where the partner's hand is. Somebody is helped up, or helps.

@@ -185,3 +185,63 @@ console.log('automatic orders use real menus, weather, prices and one neighborho
   state.p.x = 1400;
   assert.ok(!choose()?.do.shop, 'loaded data does not start an order from a past location');
 }
+
+// HUD에서 고정한 목표와 지금 동네에서 고른 가게에 같은 방문 조건을 적용한다.
+{
+  const { beginOrder } = await import('../public/npc/npc-life.js');
+  const { setGameDay } = await import('../public/lib/game-day.js');
+  const { isMeal } = await import('../public/lib/meal-options.js');
+  const data = file => JSON.parse(readFileSync(new URL('../public/' + file, import.meta.url)));
+  const catalog = data('data/city-interact.json'), rows = data('chunks/s_-5_18.json');
+  catalog.re = catalog.shop.map(([k, re, icon]) => [k, re && new RegExp(re, 'i'), icon]);
+  const p = { x: 18, z: 1, y: 0 }, signInfo = [];
+  const g = { st: { mode: 'walk', pos: p }, life: { state: { n: {} } },
+    streamer: { root: { children: [{ children: [{ userData: { signInfo } }] }] } } };
+  const n = { uuid: 'shopper', age: 31 }, real = Date.now, game = globalThis.__game;
+  const w = await createWill({ g, n, ci: catalog, secondsPerHour: 90 });
+  const wallet = { state: { won: 80000 }, addWon(v) { this.state.won += v; return true; } };
+  const choose = c => w.choose(c, { p, won: wallet.state.won, need: {} });
+  const coffee = (h, end = h+3) => ({ n, b: [h,end,'cafe_break'], h, tx:18, tz:0,
+    an: { label:'모퉁이카페', shop:'cafe', sx:18, sz:0 } });
+  try {
+    Date.now = () => Date.UTC(2026,5,12,3);
+    globalThis.__game = {};
+    assert.equal(choose(coffee(12)).do.shop.name,'모퉁이카페');
+    assert.ok(!choose(coffee(23))?.do.shop, '폐점 뒤');
+    assert.ok(!choose(coffee(21.9))?.do.shop, '머무는 중 마감');
+    assert.ok(!choose(coffee(12,12.1))?.do.shop, '다음 일정까지 시간이 부족하다');
+    p.z = 995;
+    assert.ok(!choose(coffee(12))?.do.shop, '왕복 시간이 부족하다');
+    p.z = 1;
+    signInfo.push([25,0,3,'다른카페',0]);
+    setGameDay('2026-06-14',true);
+    assert.equal(choose(coffee(12)).do.shop.name,'다른카페','휴무일엔 같은 동네의 연 가게');
+    setGameDay(null,true);
+    w.failed(choose(coffee(12)));
+    assert.equal(choose(coffee(12)).do.shop.name,'다른카페','실패한 길로 되돌아가지 않는다');
+    signInfo.length = 0;
+
+    // 시장과 마트는 장보기 대상이다. 사 온 식재료를 식당에서 먹는 한 끼로 세지 않는다.
+    for (const [name,k,point] of [['제일농산','grocer'],['하늘소축산','butcher'],['이마트','mart',[44,0]],['우리반찬','side',[55,0]]]) {
+      const [x,z] = point || rows.find(row=>row[4]===name);
+      p.x = x; p.z = z+1;
+      const c = { n, b:[12,15,'errand_shop'], h:12, tx:x, tz:z, an:{ label:name, shop:k, sx:x, sz:z } };
+      const q = choose(c), shop = q.do.shop;
+      assert.equal(shop.k,k);
+      assert.ok(Number.isFinite(w.visitSeconds(k)) && w.visitSeconds(k)>0);
+      assert.ok(catalog.menu[k].some(row=>row[0]===shop.item[0] && row[1]===shop.item[1]));
+      assert.equal(isMeal(k,shop.item[0]),false);
+      const before = wallet.state.won;
+      assert.ok(!w.choose(c,{ p, won:0, need:{} })?.do.shop,'잔액이 부족하다');
+      const order = beginOrder(g,wallet,w,shop,c,true,()=>{});
+      assert.equal(wallet.state.won,before,'도착만으로는 지출하지 않는다');
+      assert.ok(order.finish({...c,h:12.1}));
+      assert.ok(!order.finish({...c,h:12.2}));
+      assert.equal(wallet.state.won,before-shop.item[1],'실제 메뉴 값으로 한 번만 결제');
+      assert.ok(!choose({...c,h:12.2})?.do.shop,'방금 산 물건을 곧바로 또 사지 않는다');
+    }
+  } finally {
+    Date.now = real; setGameDay(null,true); globalThis.__game = game;
+  }
+  console.log('[PASS] scheduled shop visits and grocery receipts');
+}

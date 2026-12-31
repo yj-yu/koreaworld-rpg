@@ -1,6 +1,7 @@
 import { sampleEdgeAt } from '../../../src/traffic/road-graph.js';
 import { ownOff } from '../../../src/traffic/lanes.js';
 import assert from 'node:assert/strict';
+import { createShelterWait } from '../../../public/npc/regional-crowd.js';
 import { pedestrianFlow } from '../../../public/npc/walking.js';
 import { profile,installDetail,attachDetail } from './detail.mjs';
 
@@ -437,4 +438,79 @@ for (const change of [
   assert.ok(looks.slice(38).flat().every(quiet));
 }
 console.log('[PASS] Passing walkers exchange a glance once, then yield to the original poses');
+// Keep the shelter's real standing spots, including its offset and yaw.
+// The second person walks the last metre and checks the time first.
+function settle(name,reverse=false,change) {
+  const fps=30;
+  const people=Array.from({length:2},(_,i)=>({
+    npc:{uuid:'rider-'+i},x:-3-i*.3,z:4+i*.2,y:1,hs0:7*i,hs:1,gaitMode:0
+  }));
+  const wait=createShelterWait(null,{seoul:1});
+  for (let t=1;t<=24;t++) wait.frame(1,t,18.2,[{x:-2,z:4,tx:1,tz:0}],[],people,{px:0,pz:0,unseen:()=>true});
+  const [a,b]=people,active=reverse?[b,a]:[a,b];
+  for (const p of people) Object.assign(p,{x:p.st.x,z:p.st.z,yaw:p.st.yaw});
+  const eye={x:0,y:1,z:0},dt=1/fps;
+  const game={worldFrames:0,st:{mode:'walk',pos:eye,yaw:0},
+    camera:{position:eye,quaternion:{x:0,y:0,z:0,w:1},aspect:1.6,fov:60},
+    manifest:{origin:{lat:37,lon:127,kx:88000,kz:111000}},
+    npc:{active,crowd:[],visualPose:()=>[0,0,game.worldFrames*dt,0],life:{n:{uuid:'viewer'}}}};
+  const rows=[];
+  installDetail({budget:profile(name)});
+  try {
+    for (let i=0;i<fps*8;i++) {
+      const time=i*dt;
+      b.z=b.st.z+Math.max(0,1-time);
+      b.gaitMode=time<1 ? 1 : 0;
+      b.gesture=time>=1 && time<5 ? 'watch' : 'none';
+      game.worldFrames++;
+      if (change) change(i,a,b,game,wait);
+      globalThis.__koopDetail?.frame(game.npc,dt);
+      const sample=worldFrame(game);
+      if (i===Math.round(fps*5.55)) {
+        assert.deepEqual(worldFrame(game),sample);
+        assert.ok(!JSON.stringify(sample).includes('rider-'));
+      }
+      const faces=sample.faces.map(f=>f.slice(1,4));
+      rows.push(reverse?faces.reverse():faces);
+    }
+  } finally { delete globalThis.__koopDetail; }
+  return rows;
+}
+for (const name of ['shared','mini']) assert.ok(settle(name).flat().every(quiet));
+for (const name of ['full','ultra']) {
+  const rows=settle(name);
+  assert.deepEqual(settle(name,true),rows);
+  assert.ok(rows.slice(0,150).flat().every(quiet),'finish looking at the watch');
+  const start=rows.findIndex(([a])=>a[0]<-.02),reply=rows.findIndex(([,b])=>b[0]>.02);
+  assert.ok(start>150 && reply-start>=6 && reply-start<16);
+  assert.ok(rows.some(([,b])=>b[1]>.5),'small answering nod');
+  assert.ok(rows.slice(191).flat().every(quiet));
+}
+for (const change of [
+  a=>{ a._rd=11; },
+  (a,b,g,wait)=>{
+    // A bus just opened its door, before the first person steps out.
+    const bus={slot:2,active:true,isBus:true,len:11,spawnN:1,doorAt:1,_dw:10,
+      edge:{id:3},motion:[0,0,9,0,-2.5,0,4,0,1]};
+    wait.frame(.05,25,18.2,[{x:-2,z:4,tx:1,tz:0}],[bus],[a,b],{px:0,pz:0,unseen:()=>true});
+    assert.equal(wait.stats.calls,1);
+    assert.equal(a._rd,10);
+    assert.equal(b._rd,10);
+    a.yaw=a.st.yaw;
+    b.yaw=b.st.yaw;
+  },
+  a=>{ a.wsPh=true; },
+  a=>{ a.npc={uuid:'replacement'}; },
+  a=>{ a.y+=3; },
+  a=>{ a.st={...a.st}; },
+  a=>{ a.st.qk.line.reverse(); },
+  a=>{ a.st.qk.line.shift(); },
+  (a,b,g)=>{ g.npc.life.n.uuid='changed'; },
+  (a,b,g)=>{ g.st.pos.x+=30; }
+]) {
+  const rows=settle('full',false,(i,a,b,g,w)=>{ if (i===157) change(a,b,g,w); });
+  assert.ok(rows.slice(150,157).some(([a])=>a[0]<-.02));
+  assert.ok(rows.slice(157).flat().every(quiet));
+}
+console.log('[PASS] Neighbours at a bus shelter acknowledge an arrival, wait for idle gestures and stop at boarding');
 await import('./test-conversations.mjs');

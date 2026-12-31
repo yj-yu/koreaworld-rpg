@@ -348,6 +348,71 @@ static void CheckHandset(const std::string& Root,const Collection& Table)
     std::cout<<"[PASS] One handset, handoff, crowd and fitted portrait grip\n";
 }
 
+static void CheckRescue(const std::string& Root,const Collection& Table)
+{
+    float Fall=0,Down=0,Sitting=0;
+    for (const std::string Which:{"Fall","Down","Sitting","Upright","Stretcher"})
+    {
+        const auto File=Read(Root+Which+".kxl");
+        KoopLayers::Frame Frame;
+        assert(Frame.Open(File.data(),File.size()));
+        const auto* Cue=Frame.Gestures.Find(0);
+        U32 Row=0;
+        const auto A=Frame.Base.At(0);
+        const auto* R=Table.Find(A.Model,Row);
+        assert(R && Row==16 && Cue && Cue->Legs && !Cue->FittedLegs && !Cue->Device);
+        const auto G=Frame.At(0);
+        auto P=R->Sample(Row,G);
+        Cue->Apply(P.V);
+        auto Face=Frame.AtFace(0);
+        assert(R->Detailed);
+        if (Which!="Upright") assert(GroundContact::Reclining(Cue));
+        float Top=-1e5f;
+        for (const U32 Season:{0u,U32(Midseason),U32(Winter)})
+        {
+            Face.Flags=Season;
+            float Palm[2]{},Tip[]={1e5f,1e5f};
+            U32 Count[2]{};
+            GroundContact Ground(Cue,P);
+            const Expression E(Face,A.Id,Cue,Ground.Closed);
+            float Low=1e5f;
+            for (U32 I=0;I<R->Rest.size();++I)
+            {
+                const auto X=E.Skin(*R,E.Animate(*R,I),P,Row,G,Face);
+                Ground.Include(X.P[2]);
+                const auto& V=R->Rest[I];
+                const U32 Joint=U32(V.UV[0])>>8;
+                if ((Joint==9 || Joint==13) && !Hidden(V,Face))
+                {
+                    const U32 Side=Joint==13;
+                    Palm[Side]+=X.P[2];
+                    ++Count[Side];
+                    Tip[Side]=std::min(Tip[Side],X.P[2]);
+                }
+                Low=std::min(Low,X.P[2]);
+                Top=std::max(Top,X.P[2]*A.Scale);
+            }
+            const float Floor=(Low+Ground.Lift())*A.Scale;
+            if (Which!="Upright") assert(Floor>0 && Floor<1);
+            if (Which=="Down" || Which=="Stretcher") assert(E.Openness<.1f);
+            if (Which=="Upright") assert(Ground.Closed<.05f);
+            // The crowd rig keeps the resting curl. Check both the
+            // contact point and the centre of each visible hand.
+            if (Which=="Sitting") for (U32 J=0;J<2;++J)
+            {
+                assert(Count[J]>5);
+                assert((Tip[J]+Ground.Lift())*A.Scale<2);
+                assert((Palm[J]/Count[J]+Ground.Lift())*A.Scale<4.6f);
+            }
+        }
+        if (Which=="Fall") Fall=Top;
+        if (Which=="Down") { Down=Top;assert(Down<45 && Fall>Down+25); }
+        if (Which=="Sitting") { Sitting=Top;assert(Sitting>Down+35); }
+        if (Which=="Upright") assert(Top>Sitting+25);
+        if (Which=="Stretcher") assert(Top<45);
+    }
+}
+
 static void CheckStance(const std::string& Root,const Collection& Table,const KoopOutfit::View& V,
     const KoopSocial::Fit& Fit)
 {
@@ -357,9 +422,44 @@ static void CheckStance(const std::string& Root,const Collection& Table,const Ko
         return std::sqrt(KoopLive::Dot(D,D));
     };
     const auto Rest=V.Transform(16).Origin;
+    for (const std::string Which:{"CoatFloor","CoatCarry","BraceFloor","KneesFront","KneesBack"})
+    {
+        const auto File=Read(Root+Which+".kxl");
+        KoopLayers::Frame Frame;
+        assert(Frame.Open(File.data(),File.size()));
+        const auto* Cue=Frame.Gestures.Find(0);
+        assert(Cue && Cue->Legs && Cue->FittedLegs && Fit.Supports(Cue));
+        const auto A=Frame.Base.At(0);
+        U32 Row=0;
+        const Rig* R=Table.Find(A.Model,Row);
+        assert(R && Row==16);
+        Closeup G;
+        assert(G.Set(Row,Frame.At(0),Frame.AtFace(0),A.Id,Cue,R));
+        const bool Lying=Which=="CoatFloor" || Which=="CoatCarry";
+        assert(Lying ? G.Ground.Closed>.98f : G.Ground.Closed==0);
+        if (Lying || Which=="BraceFloor") assert(G.Ground.Weight>.99f);
+        std::vector<Point> Garment(V.Vertices(false));
+        for (U32 I=0;I<Garment.size();++I) Garment[I]=V.Point(false,16,I).Point;
+        Fit.Move(Cue,[&](U32 I,Point D,Point) {
+            auto& P=Garment[I];
+            P.X+=D.X; P.Y+=D.Y; P.Z+=D.Z;
+        });
+        float Low=1000;
+        for (const auto& P:Garment)
+        {
+            G.Ground.Include(P.Z);
+            Low=std::min(Low,P.Z);
+        }
+        // No release of the outfit, and no lift large enough to
+        // separate a hand from the person pulling it up.
+        assert(std::abs(G.Ground.Lift())<3);
+        assert(std::abs(Low+G.Ground.Lift())<.6f);
+        assert(G.Set(Row,Frame.At(0),Frame.AtFace(0),A.Id));
+        assert(!G.Ground.Lift() && !G.Ground.Closed);
+    }
     float Shallow=0,Deep=0;
     for (const std::string Which:{"ChildLower","ChildKneel","ChildRise",
-                                  "SmallBow","DeepBow","RestKnees","LeftLower","RightLower",
+                                  "Helper","Duck","Separate","SmallBow","DeepBow","RestKnees","LeftLower","RightLower",
                                   "LeftPickup","RightPickup","LeftBusy","RightBusy","CatchOwner"})
     {
         const auto File=Read(Root+Which+".kxl");
@@ -369,6 +469,8 @@ static void CheckStance(const std::string& Root,const Collection& Table,const Ko
         assert(Cue && Fit.Supports(Cue));
         if (Which=="CatchOwner") { assert(!Cue->Legs && Cue->Device);continue; }
         assert(Cue->Legs && Cue->FittedLegs);
+        assert(!GroundContact::Reclining(Cue));
+        assert(GroundContact::Seated(*Cue)==0);
         const float Drop=Rest.Z-Cue->Head().Origin.Z;
         if (Which.rfind("Child",0)==0)
         {
@@ -381,6 +483,32 @@ static void CheckStance(const std::string& Root,const Collection& Table,const Ko
             assert(Foot<.1f);
             if (Which=="ChildKneel") assert(Drop>35 && Drop<60);
             else assert(Drop>15 && Drop<32);
+        }
+        if (Which=="Helper" || Which=="Duck") assert(Drop>45 && Drop<70 && !Cue->Device);
+        if (Which=="Separate")
+        {
+            // The peacemaker steps between two people with both palms
+            // out. Check how far the two hands reach.
+            assert(std::abs(Drop)<3 && !Cue->Device);
+            U32 Row=0;
+            const auto* R=Table.Find(Frame.Base.At(0).Model,Row);
+            assert(R && Row==16);
+            const auto G=Frame.At(0);
+            auto P=R->Sample(Row,G);
+            const auto Original=P;
+            Cue->Apply(P.V);
+            float Reach[2]{};
+            U32 Count[2]{};
+            for (const auto& Vtx:R->Rest)
+            {
+                const U32 Bone=U32(Vtx.UV[0])>>8;
+                if (Bone!=9 && Bone!=13) continue;
+                const U32 I=Bone==9?0:1;
+                Reach[I]+=R->Skin(Vtx,Original,Row,G).P[0]-R->Skin(Vtx,P,Row,G).P[0];
+                ++Count[I];
+            }
+            for (U32 I=0;I<2;++I) assert(Count[I]>0 && Reach[I]/Count[I]>20);
+            continue;
         }
         if (Which=="SmallBow") Shallow=Drop;
         if (Which=="DeepBow") Deep=Drop;
@@ -534,6 +662,7 @@ static void CheckGestures(const std::string& Root)
         assert(!Fit.Open(Invalid.data(),Invalid.size(),V,F.Session,Curves));
     }
     assert(Fit.Open(H.data(),H.size(),V,F.Session,Curves));
+    CheckRescue(Root,Detailed);
     CheckStance(Root,Table,V,Fit);
     // The first version carried only the arm weights. It still supports
     // an ordinary gesture, but cannot bend a fitted outfit at the knees.

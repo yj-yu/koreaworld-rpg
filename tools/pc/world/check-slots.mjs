@@ -68,7 +68,7 @@ let expectedWon=432100+REWARD.arrive[1]+REWARD.spot[1];
 const block=planAt(resident,12.5);
 const homeXp=kind==='national' && block[2]==='home_rest' && block[3]==='home'?slotReward(block[2]).xp:0;
 const expectedXp=123+REWARD.arrive[0]+REWARD.spot[0]+homeXp;
-let firstStamp,native,hover,portrait;
+let firstStamp,native,hover,portrait,miracle;
 initial.setItem(RESUME,JSON.stringify({u:resident.uuid,nm:resident.displayName,
   pl:host.district,h:12.5,t:now,lat,lon,cell}));
 initial.setItem(QUEST,JSON.stringify({won:432100,xp:123}));
@@ -80,6 +80,46 @@ async function closeTab(page) {
   // An ordinary window close asks the document to unload. Playwright's
   // default hard close may destroy a busy WebGL renderer before pagehide.
   await Promise.all([page.waitForEvent('close'),page.close({runBeforeUnload:true})]);
+}
+
+// Answer once through Powers. Both the receipt and the reply must survive handoff
+// without triggering a second need change, reward or diary entry on the other client.
+async function checkMiracle(page,first) {
+  await page.waitForFunction(()=>window.__game.life?.state?.n);
+  await page.evaluate(async first=>{
+    const ui=await window.__game.ensureUi();
+    // Use the test resident's leisure wish. Finish it once through the same
+    // callbacks as a book or a complete song, without touching the wallet.
+    if (first) Object.assign(window.__game.life.state.n,{hun:75,ene:75,fun:1,soc:75,hyg:75});
+    ui.open('quick');
+    document.querySelector('#ui-god').closest('details').open=true;
+  },first);
+  const dialog=page.locator('#god-miracle');
+  await page.locator('[data-gp=miracle]').click();
+  if (first) {
+    await dialog.locator('label').first().click();
+    await dialog.locator('button.primary').click();
+  }
+  await page.locator('#god-miracle.answered').waitFor();
+  assert.equal(await dialog.locator('input').count(),0);
+  const reply=await dialog.locator('blockquote').innerText();
+  if (!first) await dialog.locator('.yesterday').waitFor();
+  await dialog.locator('header button').click();
+  await page.evaluate(()=>window.__game.ui.close());
+  const state=await page.evaluate(first=>{
+    const {life}=window.__game;
+    if (first) {
+      if (life.state.miracle[3]==='song') life.sang();
+      else dispatchEvent(new CustomEvent('koop:act',{detail:{fx:'read'}}));
+    }
+    return life.state;
+  },first);
+  assert.equal(state.log.filter(([,line])=>line===reply).length,1);
+  assert.deepEqual(state.afterWish.slice(0,4),state.miracle);
+  assert.equal(state.afterWish[7],1);
+  const result={receipt:state.miracle,reply,memory:state.afterWish};
+  if (first) miracle=result;
+  else assert.deepEqual(result,miracle);
 }
 
 async function visit(slot,byTab) {
@@ -218,6 +258,7 @@ async function visit(slot,byTab) {
     },QUEST);
     assert.deepEqual(after,[expectedWon,expectedWon,1]);
     console.log('Phone credit',byTab?'first activation':'reopened',expectedWon-cash);
+    await checkMiracle(page,byTab);
     // Test both the user closing the tab and the UE process exiting.
     if (byTab) await closeTab(page);
     await session.finish();
@@ -230,6 +271,8 @@ async function visit(slot,byTab) {
     assert.equal(JSON.parse(rows[QUEST]).won,expectedWon);
     assert.deepEqual(JSON.parse(rows[ECONOMY]).tl,order);
     assert.equal(JSON.parse(rows[POWERS]).gift,1);
+    assert.deepEqual(JSON.parse(rows['seoulworld-rpg.life.v1']).miracle,miracle.receipt);
+    assert.deepEqual(JSON.parse(rows['seoulworld-rpg.life.v1']).afterWish,miracle.memory);
     assert.equal(JSON.parse(rows[PHONE]).gift,1);
     assert.deepEqual(JSON.parse(rows[SPEND.key])[0],payment.receipt);
     assert.deepEqual(JSON.parse(rows[SPEND.monthKey]),payment.month);

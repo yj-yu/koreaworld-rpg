@@ -112,7 +112,7 @@ export function createKit(scene, env) {
             if (!goes) a.why ||= 'over';
             return goes;
           },
-          leave: at => finish(a.why || (last && hypot(st().pos.x - last[0], st().pos.z - last[1]) > JUMP ? 'moved' : 'left'), at),
+          leave: (at, interrupted) => finish(interrupted ? 'moved' : a.why || 'left', at),
         });
         if (!ride) {
           act = null;

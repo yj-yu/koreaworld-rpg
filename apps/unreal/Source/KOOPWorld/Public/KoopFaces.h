@@ -1,6 +1,7 @@
 #pragma once
 
 #include "KoopCrowd.h"
+#include <algorithm>
 
 // Use the same procedural eyes, mouth, mask, glasses and material classes
 // as npc-geo.js. No references to a specific citizen in this table.
@@ -170,6 +171,55 @@ inline bool AddMotion(Collection& C,const Byte* Data,std::size_t Size)
 
 // Evaluate facial motion once per actor. Blink timing stays with the
 // session-local actor through changes of instance slot and render distance.
+// One GST3 stance can put a citizen on the ground or on a stretcher.
+// Use the change in the hips' up axis in the same space as Pose::V.
+// Bows turn the spine only. Deep crouches keep the feet in place.
+struct GroundContact
+{
+    // Standing back up takes the hips behind the heels while still
+    // lowered. A deep bow also rocks back but stays at standing height.
+    // A kneel puts the hips almost directly above the heels.
+    static float Seated(const KoopSocial::Gesture& Cue)
+    {
+        const float Back=-Cue.Value(Cue.Legs,11);
+        const float Drop=-Cue.Value(Cue.Legs,7);
+        return Drop>Back && Back>Drop*.28f ? Back : 0.f;
+    }
+    // The fallback rows all stand or walk. Preserve a fallen person's
+    // place even if another walker passes between them and the camera.
+    static bool Reclining(const KoopSocial::Gesture* Cue)
+    {
+        return Cue && Cue->Legs && !Cue->Device &&
+            (std::abs(Cue->Value(Cue->Legs,6))>.01f || Seated(*Cue)>.11f);
+    }
+    float Closed=0,Weight=0,Lowest=1000;
+    GroundContact()=default;
+    GroundContact(const KoopSocial::Gesture* Cue,const Pose& P)
+    {
+        if (!Cue || !Cue->Legs || Cue->Device) return;
+        float Change=0,Size=0;
+        for (U32 I=4;I<7;++I)
+        {
+            const float D=Cue->Value(Cue->Legs,I);
+            Change+=D*D;
+            Size+=P.V[I]*P.V[I];
+        }
+        // Squared chord of the turn, independent of the model's height.
+        // At 1.5 radians the eyes close. The palms keep supporting the
+        // body while the hips are still well behind the planted heels.
+        // A forward fall needs the same floor under the hands and knees,
+        // but the person reaching for a hand keeps looking at it.
+        const float Tilt=Size>1e-6f ? Change/Size : 0;
+        if (Cue->Value(Cue->Legs,6)>0) Closed=std::clamp(Tilt/1.8f,0.f,1.f);
+        const float Back=Seated(*Cue);
+        Weight=std::clamp(std::max(Tilt*40,(Back-.11f)*20),0.f,1.f);
+    }
+    void Include(float Z) { if (Weight>0 && Z<Lowest) Lowest=Z; }
+    // Local centimetres. Check the final clothing surface, including
+    // the winter coat, and keep the correction out of gameplay.
+    float Lift() const { return Weight*std::clamp(.3f-Lowest,-7.f,10.f); }
+};
+
 struct Expression
 {
     struct Rotation
@@ -186,7 +236,7 @@ struct Expression
         X=std::abs(X)/W;
         return X>=1 ? 0 : 1-X*X*(3-2*X);
     }
-    Expression(const Face& F,U32 Id,const KoopSocial::Gesture* Cue=nullptr)
+    Expression(const Face& F,U32 Id,const KoopSocial::Gesture* Cue=nullptr,float Closed=0)
     {
         Head.Set(F.Yaw);
         Bend=F.Posture<.5f ? -F.Posture*.14f : (F.Posture-.5f)*.44f;
@@ -201,13 +251,14 @@ struct Expression
             const float DoubleClose=Close(When-.32f,.06f);
             if (DoubleClose>Blink) Blink=DoubleClose;
         }
+        Blink=std::max(Blink,Closed);
         Openness=1-.92f*Blink;
         // Small saccades between glances, as in npc-geo.js.
         // Ease through centre. A tiny change in the sign of the head
         // angle must not move the pupils from one side to the other.
         const float Idle=(Fract(std::sin(std::floor(F.Time/(1.3f+Seed*1.7f))*7.13f+Seed*31)*4375)-.5f)*.4f;
         const float Focus=Close(F.Yaw,.32f);
-        Gaze=Idle*Focus+(F.Yaw>0 ? .45f : -.45f)*(1-Focus);
+        Gaze=(Idle*Focus+(F.Yaw>0 ? .45f : -.45f)*(1-Focus))*(1-Closed);
         const float Joy=F.Smile>0 ? F.Smile : 0;
         const float Raw=Blink+.105f*Joy*(1-Blink);
         const float Lid=Raw>1 ? 1 : (Raw<0 ? 0 : Raw);

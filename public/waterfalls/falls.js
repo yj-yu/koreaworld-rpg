@@ -49,6 +49,7 @@ function slide(y) {
 /** parts: as FALLS of public/nature/jeju-falls.js. frost: metres that a pillar of ice stands out. basin: day's share of water between rains */
 export const FALLS = {
   jiktang: {
+    bank: [48, 16], // dry ground on the east bank. The map puts all five pools in the river.
     // KMA monthly precipitation (mm), https://en.wikipedia.org/wiki/Cheorwon_County (1991 to 2020)
     rain: [18.2, 26.3, 30.8, 69, 102.4, 119, 400, 347.4, 121.2, 49.9, 48.1, 22.1],
     model: 'waterfall-cheorwon-jiktang', at: [38.209925, 127.266268], name: '직탕폭포', height: 105, basin: .72,

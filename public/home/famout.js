@@ -130,20 +130,26 @@ export function start(G = window.__game) {
     const N = npc(), n = N?.life?.n, h = N?.simH, p0 = G.st?.pos;
     if (!body || body.none || !n || n.uuid !== body.n?.uuid || h == null || !p0) return clear();
     const dk = F.dayKey(); if (N.rest !== body.rest || dk !== body.dk) { body.rest = N.rest; body.dk = dk; for (const p of body.people) { p.c.plan = N.rest ? F.restPlan(p.c) : F.weekPlan(p.c); p.w = F.homeWins(p.c); } } /* 쉬는 날이나 날짜가 바뀌면 일과도 (npc.js restSync가 plan을 바꿨다. 평일 휴무는 work-day.js offDay) */
-    const near = !G.home?.room && !N.guestOnly && hypot(p0.x - body.home.x, p0.z - body.home.z) <= SEE, list = [];
+    const room = G.home?.room;
+    const near = !room && !N.guestOnly && hypot(p0.x - body.home.x, p0.z - body.home.z) <= SEE;
+    let changed = false, list;
     for (const p of body.people) {
       const o = near ? onWay(p, h) : null, home = F.famHomeAt(p.c, h);
       const way = o && o.ak && o.ak !== 'home' ? wayTo(p, o.ak) : null, c = way && at(way, min(o.s, way[way.length - 1][2]));
       (home || c ? N.hide.add(p.c.uuid) : N.hide.delete(p.c.uuid));
+      // Indoors this runs on the existing one-second family clock. Pass the
+      // street actors to their own home only when someone comes or goes.
+      if (room && !room.visit && N.ready && p.indoors !== home) { p.indoors = home; changed = true; }
       if (!c) continue;
       const q = p.q ||= { npc: p.c, id: p.c.uuid, x: 0, y: 0, z: 0, yaw: 0, mode: 'walk', p: 0 };
       q.x = c[0]; q.z = c[1]; q.y = G.heightAt?.(c[0], c[1]) ?? p0.y; if (G.surfaceAt) { const y = G.surfaceAt(c[0], c[1], q.y + .6, 1.2); if (Math.abs(y - q.y) < .6) q.y = y; } /* 그려진 바닥 위에 선다 */ q.yaw = o.out ? c[2] : c[2] + Math.PI;
-      list.push(q);
+      (list ||= []).push(q);
       const key = q.id + (o.out ? 'o' : 'b') + floor(h);
       if (!hello.has(key) && hypot(p0.x - q.x, p0.z - q.z) < 3) { hello.add(key); say(p.c, o.out); }
     }
-    if (!G.home?.room && !N.guestOnly && (list.length || mine.length)) { N.guests = list; mine = list; } /* 집 안, 가게 안(shop-people.js)은 그쪽 손님을 그린다 */
-    if (list.length) raf = requestAnimationFrame(frame);
+    if (changed) G.home.syncFamily?.(n, body.people.filter(p => p.indoors).map(p => p.c));
+    if (!room && !N.guestOnly && (list || mine.length)) N.guests = mine = list || [];
+    if (list) raf = requestAnimationFrame(frame);
   }
   function clear() { if (mine.length) { const NP = npc(); if (NP && !G.home?.room && !NP.guestOnly) NP.guests = []; mine = []; } }
   function say(c, out) {

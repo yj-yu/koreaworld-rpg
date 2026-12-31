@@ -8,7 +8,7 @@ export function holdFloor(scene, test) {
   const u = scene.userData, all = u.marketFloor ||= new Set(), G = () => globalThis.__game;
   const turn = hit => {
     u.marketFloorTurn = (u.marketFloorTurn || 0) + 1;
-    globalThis.__marketFloor = all.size ? (x, z, h = 0) => { for (const t of all) if (t(x, z, h)) return true; return false; } : undefined;
+    globalThis.__marketFloor = all.size ? (x, z, h = 0, key) => { for (const t of all) if (t(x, z, h, key)) return true; return false; } : undefined;
     if (u.streetGoods) u.streetGoods.v++;
     for (const f of globalThis.__storefrontsChanged || []) f();
     for (const k of hit) G()?.streamer?.redoSigns?.(k);
@@ -16,8 +16,15 @@ export function holdFloor(scene, test) {
   // tiles with a board of the map in the way. They come back without it, and with it when the market has gone.
   const hit = new Set(), H = G()?.heightAt;
   for (const [k, e] of G()?.streamer?.relief?.tiles || []) if (e.signMesh?.userData.signInfo?.some(s => test(s[0], s[1], H ? s[2] - H(s[0], s[1]) : 0))) hit.add(k);
-  all.add(test); turn(hit);
-  return () => { if (all.delete(test)) turn(hit); };
+  // Tiles streamed in after the stalls opened have no old boards to scan.
+  // Remember their keys too, including a tile with every board hidden.
+  const covers = (x, z, h, key) => {
+    if (!test(x, z, h)) return false;
+    if (key != null) hit.add(key);
+    return true;
+  };
+  all.add(covers); turn(hit);
+  return () => { if (all.delete(covers)) turn(hit); };
 }
 /** The strip along a line: holdFloor(scene, strip([[x, z], ...], 5.5)). below: metres over the street up to which the market's own fronts reach */
 export function strip(line, reach, below = 4.9) {

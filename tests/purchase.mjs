@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { LEAVES, purchase } from '../public/npc/purchase.js';
+import { shopAtFront } from '../public/interact/doorway.js';
 import { HELD } from '../public/people/props.js';
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8'), kinds = JSON.parse(read('public/data/city-interact.json')).rooms;
@@ -18,5 +19,13 @@ assert.ok(Math.abs(iced(true) - .4) < .01 && Math.abs(iced(false) - .75) < .01, 
 for (const kind of ['bank', 'hosp', 'hair', 'gym', 'kara', undefined]) assert.equal(purchase(kind, 0), null);
 const a = purchase('cafe', 0), b = purchase('cafe', 0); assert.notEqual(a, b, 'each has its own');
 // habits.js shows the thing itself, npc.js forgets it when somebody else takes that place
-assert.match(read('public/people/habits.js'), /buy \? \[buy\.id, buy\.colour\]/); assert.match(read('public/npc/npc.js'), /a\.buy\.who !== n\) a\.buy = undefined/); assert.match(read('public/interact/city-interact.js'), /sk: best\.sk, x: D\[i\]/);
+assert.match(read('public/people/habits.js'), /buy \? \[buy\.id, buy\.colour\]/); assert.match(read('public/npc/npc.js'), /a\.buy\.who !== n\) a\.buy = undefined/);
+// Older streets have flat glass coordinates and a separate sign. A customer
+// takes the purchase from the door they walked to, even off the sign centre.
+assert.match(read('public/interact/city-interact.js'), /return shopAtFront\(out, p, g\.scene\?\.userData, isOpen, customer\)/);
+const sign = { name: '다방', sk: 'cafe', x: 4, z: 3, nx: 0, nz: 1, signY: 3.2 };
+const front = shopAtFront([sign], { x: 5, y: 0, z: 4.6 }, { shopDoors: [3, 3, 0, -1, 5, 3.2, 0, 1] }, () => true, true);
+assert.deepEqual([front.sk, front.x, front.z, front.door], [sign.sk, 5, 3.2, true]);
+assert.ok(a && HELD[a.id]);
+assert.deepEqual(purchase(front.sk, 0), a);
 console.log('purchases ok:', Object.keys(LEAVES).length, 'shop kinds,', shapes.size, 'shapes');

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { decodeChunk } from '../src/chunk-format.js';
+import { THINGS, goThing } from '../public/ui/things-to-do.js';
+import { nextGameDay, setGameDay } from '../public/lib/game-day.js';
 import { createKit } from '../public/sites/kit.js';
 import { create } from '../public/sites/namdaemun-market.js';
 import { arcade, GATE } from '../public/sites/namdaemun-arcade.js';
@@ -28,7 +30,11 @@ const scene = new THREE.Scene(), st = { pos: new THREE.Vector3(-60, 0, 760), mod
 globalThis.__game = { hour: 12, weekday: 3, month: 12, st, scene, streamer: { isChunkLoaded: () => true, collider: coll }, env: { dark: 0 }, weather: { mode: 'clear' } };
 const g = { THREE, st, scene, coll, toXZ: () => [0, 0], heightAt: () => 0, toast: s => toasts.push(s), quests: async () => null };
 const api = { hour: () => hour, pay: async n => { if (n > won) return false; won -= n; paid++; return true; }, show: (title, sub, rows) => { menu = { title, sub, rows }; }, sfx() {} };
-const base = createKit(g, api), kit = Object.assign(Object.create(base), { note: (k, v) => base.note('t', k, v), once: (k, x) => base.once('t', k, x), spill: r => base.spill('t', r) });
+// Thursday, well outside holiday closures. Both purchases happen on this
+// game day and count as just one previous visit when the date advances.
+const realNow = Date.now, morning = Date.parse('2027-06-10T00:30:00Z');
+Date.now = () => morning;
+const kit = createKit(g, api).scope('namdaemun-market');
 const site = await create(kit), turn = async n => { for (let i = 0; i < n; i++) { site.step(1); await new Promise(r => setImmediate(r)); } };
 for (let i = 0; i < 4000 && !scene.userData.namdaemun; i++) await turn(1);
 await turn(3);
@@ -77,6 +83,73 @@ const at = q => { st.pos.set(q.x + q.nx * 1.4, 0, q.z + q.nz * 1.4); const out =
 const snacks = stalls.filter(q => q.kind === 'snack'), presses = snacks.map(q => at(q).find(o => /떡볶이/.test(o.label))), p = presses.find(Boolean); assert.ok(p, 'one can press at the snack stall'); p.run(); const plate = menu.rows[0]; assert.ok(plate[1] >= 1000); await plate[2](); assert.equal(paid, 1); assert.equal(won, 100000 - plate[1]);
 won = 0; assert.equal(await plate[2](), false); assert.equal(paid, 1, 'no money, nothing sold');
 { const b = boards[0], out = []; st.pos.set(b.x, 0, b.z); site.near(b.x, b.z, out); out.find(o => o.icon === '🗺️').run(); assert.ok(menu.rows.length >= 7 && menu.rows.every(r => /^\d+m$/.test(r[1]))); }
+
+// Come in via the same activity row and site scanner as the phone. A nearby
+// tourist activity may register first while the market is still loading.
+{
+  const game = globalThis.__game;
+  const [title,, [pin]] = THINGS.flatMap(([, rows]) => rows).find(r => r[0] === '남대문시장 장보기');
+  game.ensureSearch = async () => ({ visit(row) { st.pos.set(row[3], 0, row[4]); return { ok: true }; } });
+  hour = 9.5;
+  delete game.weekday;
+  delete game.month;
+  won = 100000;
+  const enter = async () => {
+    assert.ok(await goThing(game, title, pin));
+    const { x, z } = st.pos;
+    assert.ok(!coll.hits(st.pos, .45) && !solid(x, z, .45), 'the market pin needs standing room outside buildings and stalls');
+    const out = [{ kind: 'visit', label: 'other', d: 0, r: 2 }];
+    site.near(x, z, out);
+    const shop = st.activityTrip.select(out);
+    assert.equal(shop.kind, 'site');
+    assert.equal(shop.placeId, 'namdaemun-market');
+    return shop;
+  };
+  const prices = async () => {
+    const shop = await enter();
+    assert.match(shop.label, /걸어 둔 옷/);
+    shop.run();
+    await menu.rows.find(([item]) => item === '기모 바지')[2]();
+    return menu.rows.filter(([item]) => item.endsWith('% 깎아 주세요'));
+  };
+  try {
+    const first = await prices();
+    assert.equal(first.length, 4);
+    assert.equal(won, 100000, 'reading prices is free');
+    await first[0][2]();
+    const [, price, buy] = menu.rows[0];
+    assert.ok(price > 0 && price < 12000);
+    await buy();
+    assert.equal(won, 100000 - price);
+    assert.equal((await prices()).length, 0, 'returning on the same day gives no second haggle');
+    const oldPrice = menu.rows.at(-1)[2];
+    nextGameDay();
+    await oldPrice();
+    assert.equal(won, 100000 - price, 'a stale quote cannot charge a visitor');
+    const tomorrow = await prices();
+    assert.equal(tomorrow.length, 4, 'the following game day allows another offer');
+    assert.match(menu.sub.join(' '), /단골 2%/);
+    nextGameDay();
+    await tomorrow[0][2]();
+    assert.equal((await prices()).length, 4, "yesterday's menu cannot use today's offer");
+    assert.match(menu.sub.join(' '), /단골 2%/, 'browsing alone earns no more discount');
+    nextGameDay(); // Sunday
+    hour = 19;
+    const covered = await enter();
+    assert.equal(covered.label, '천막으로 덮어 둔 가판');
+    covered.run();
+    assert.equal(won, 100000 - price);
+    game.online = { hour };
+    assert.match((await enter()).label, /걸어 둔 옷/, 'a shared clock reads Thursday evening');
+  } finally {
+    setGameDay(null, true);
+    Date.now = realNow;
+    delete game.online;
+    game.weekday = 3;
+    game.month = 12;
+    hour = 12;
+  }
+}
 
 // ---- closed: covers, and nothing behind after leaving
 hour = 20; await turn(2); assert.equal(me.state, 'eve'); hour = 12;

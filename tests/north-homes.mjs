@@ -79,6 +79,33 @@ assert.deepEqual(tilted.wall,distant.wall);
 assert.ok(tilted.wall.detail.includes(-10000));
 assert.ok(!distant.det && !distant.coll);
 
+// Angled roofs at two Float32 grid spacings. Reusing a rod's side
+// normals once flipped two cuts at the end of a mast stay.
+for(const [pts,tv]of [
+  [[308642.7,-240417.3,308653.5,-240419.2,308654.5,-240413.9,308643.7,-240412],true],
+  [[258101,-579963,258110.6,-579960.2,258108.7,-579953.7,258099.1,-579956.5],false],
+]){
+  const home=(finish,h,lod='near')=>build(true,2,finish,pts,2,h,lod);
+  const roof=h=>home(6,h);
+  const near=await roof(5),mid=await home(6,5,'mid');
+  assert.deepEqual(near.wall,mid.wall);
+  assert.equal(near.coll.length,1);
+  assert.ok(!mid.det&&!mid.coll);
+  const top=m=>Math.max(...m.det.pos.filter((_,i)=>i%3===1));
+  assert.ok(top(near)>6.14);
+  assert.equal(top(near)>7,tv);
+  assert.ok(top(await home(8,5))<6,'keep the traditional tile roof');
+  assert.ok(top(await roof(7.5))<8.5,'keep the taller building');
+  const {pos,idx,norm}=near.det;
+  const point=i=>new T.Vector3().fromArray(pos,i*3);
+  for(let j=0;j<idx.length;j+=3){
+    const p=point(idx[j]),b=point(idx[j+1]),c=point(idx[j+2]);
+    if(Math.max(p.y,b.y,c.y)<=5.7)continue;
+    const n=b.sub(p).cross(c.sub(p));
+    for(let k=0;k<3;k++)assert.ok(n.dot(new T.Vector3().fromArray(norm,3*idx[j+k]))>1e-6);
+  }
+}
+
 // A long livestock building has a high ventilation band and a
 // single door in each end. It must never acquire office windows.
 const byre=[18,18,69,18,69,27,18,27];

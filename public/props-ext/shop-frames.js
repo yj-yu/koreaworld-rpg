@@ -23,7 +23,10 @@
 import { sample } from './facade-relief.js';
 import { bayKey, PLATE } from './cafe-fronts.js';
 import { boxList, createBoxSet, partsOff } from './box-set.js';
+import { shopEntry } from '../lib/shop-entries.js';
 import { doorSteps } from './shop-steps.js';
+import { createShopClock } from './shop-clock.js';
+import { gwanakEntrance, gwanakWall } from './gwanak-steps.js';
 import { dropTurn, nextTurn } from '../lib/build-turn.js';
 
 export const RANGE = 46, HEIGHT = 4.2, MAX = 9000;
@@ -50,9 +53,12 @@ export const shutterKey = (dark, rate) => dark > .85 ? rate.toFixed(2) + dark.to
 // putRoom in src/signs.js packs ten trades per quad. A longer wall must
 // never read the first shop of the next quad (four vertices, stride 16).
 export const roomSlot = (vertex, bay) => bay >= 0 && bay < 10 ? vertex * 4 + bay : -1;
-export function shopShut(f, i, dark, rate, open) {
+export function shopShut(f, i, dark, rate, open, hours, fallback) {
   const [, , , , , , , , , first, dir, count, seed, row, quad] = f;
-  const always = open?.has(roomSlot(quad, dir > 0 ? i : count - 1 - i));
+  const slot = roomSlot(quad, dir > 0 ? i : count - 1 - i);
+  const trading = hours?.get(slot) ?? fallback;
+  if (trading !== undefined) return !trading;
+  const always = open?.has(slot);
   return shuttered(seed, first + i * dir, row, dark, rate, always);
 }
 
@@ -65,7 +71,7 @@ export function shopFronts(position, normal, uv, px, pz, range = RANGE) {
     if (Math.min(ax, bx) > px + range || Math.max(ax, bx) < px - range || Math.min(az, bz) > pz + range || Math.max(az, bz) < pz - range) continue;
     const n = Math.round(Math.abs(uv[j + 2] - uv[j])), len = Math.hypot(bx - ax, bz - az), k = Math.hypot(normal[i], normal[i + 2]);
     const block = Math.floor(uv[j + 1] / 512), height = position[i + 10] - position[i + 1];
-    if (n < 1 || len < 2.6 || block < 1 || height < 1.8 || !(k > 0)) continue;
+    if (n < 1 || (len < 2.6 && !shopEntry(len, ax, az, bx, bz)) || block < 1 || height < 1.8 || !(k > 0)) continue;
     const nx = normal[i] / k, nz = normal[i + 2] / k, rx = nz, rz = -nx;
     const forward = (bx - ax) * rx + (bz - az) * rz > 0, u = Math.round(uv[j]), v = Math.round(uv[j + 2]);
     // The last number is the bay where src/signs.js starts to count the rooms of real shops (putRoom).
@@ -324,12 +330,32 @@ export function plateParts(width, bay, look) {
 export function createShopFrames({ THREE }, scene) {
   const Q = new URLSearchParams(globalThis.location?.search), game = () => globalThis.__game;
   if (Q.get('relief') === '0') return { dispose() {} };
+  const clock = createShopClock();
   const stats = globalThis.__shopFrames = { bays: 0, bars: 0, boards: 0, budget: 1.5, longest: 0, busy: false };
   const set = createBoxSet(THREE, scene, 'shop-frames', MAX, {
     roughness: .42, metalness: .35, customProgramCacheKey: () => 'shop-boards-2',
     onBeforeCompile: shader => boardFace(shader, game()?.streamer?.relief?.night || { value: 0 }),
   });
-  let job = null, key = '', raf = 0, dead = false, wait = 0;
+  let job = null, key = '', raf = 0, dead = false, wait = 0, current, hours, fitted = 0;
+  const entrance = gwanakEntrance(shopFronts);
+  let flight = null, reduced = false, landings = [];
+  // Frame assembly is time-sliced. On a late district load, retire the
+  // old landing and bars of that bay as soon as its new glass is visible.
+  const listeners = globalThis.__storefrontsChanged ||= new Set();
+  function clearSills() {
+    const front = globalThis.__storefronts;
+    if (!front?.sills?.size) return;
+    let cut = 0;
+    for (const range of landings) {
+      const [x, z, a, b] = range;
+      if (a >= b) continue;
+      if (front.sillAt(x, z)) {
+        set.cut(a - cut, b - cut); cut += b - a;
+        range[2] = range[3] = 0;
+      } else { range[2] -= cut; range[3] -= cut; }
+    }
+  }
+  listeners.add(clearSills);
 
   // shop walls of the loaded chunks around the camera. A chunk being replaced still shows its old walls.
   function walls(tiles, x, z) {
@@ -343,18 +369,24 @@ export function createShopFrames({ THREE }, scene) {
   }
   // Signs near the camera, in the layout of the street signs' userData.rects, and the main entrances.
   function signsNear(tiles, x, z) {
-    const rects = [], porches = [];
+    const rects = [], porches = [], sources = [];
     let rev = '';
     for (const e of tiles.values()) {
       if (Math.abs(x - (e.tx + .5) * 500) > 300 + RANGE || Math.abs(z - (e.tz + .5) * 500) > 300 + RANGE) continue;
-      const r = e.signMesh?.userData.rects;
-      rev += '|' + (e.signMesh?.id || 0) + ':' + (r?.length || 0);
+      const shown = e.waiting ? e.back : e, mesh = shown?.signMesh;
+      const r = mesh?.userData.rects;
+      rev += '|' + (mesh?.id || 0) + ':' + (r?.length || 0);
+      sources.push([e.tx + ',' + e.tz, shown, mesh]);
       if (r) rects.push(r);
       const blds = game().streamer.collider?.byChunk?.get(e.tx + ',' + e.tz);
       if (blds) porches.push(blds);
     }
     const floor = globalThis.__floorSigns; // trade words, see shop-words.js
-    return { rects, porches, words: floor?.rects || [], rev: rev + '|' + (floor?.rev || 0) };
+    const current = () => sources.every(([id, shown, mesh]) => {
+      const tile = tiles.get(id);
+      return (tile?.waiting ? tile.back : tile) === shown && shown?.signMesh === mesh;
+    });
+    return { rects, porches, current, words: floor?.rects || [], rev: rev + '|' + (floor?.rev || 0) };
   }
   function* build(px, pz, geos, night, rate, { rects, porches, words }) {
     const bays = [], signs = [], doors = [], named = [], reach = RANGE + 12;
@@ -376,7 +408,7 @@ export function createShopFrames({ THREE }, scene) {
         if ((px - f[0]) * f[4] + (pz - f[1]) * f[5] < -STEP) continue;
         for (let i = 0; i < f[11]; i++) {
           const mid = (i + .5) * f[8], d = Math.hypot(f[0] + f[2] * mid - px, f[1] + f[3] * mid - pz);
-          if (d < RANGE) bays.push([d, f, i, open, cafe, garage]);
+          if (d < RANGE) bays.push([d, f, i, open, cafe, garage, g.userData?.hours]);
         }
       }
       yield;
@@ -392,11 +424,13 @@ export function createShopFrames({ THREE }, scene) {
     // No word on any board near the camera: they are still loading, so no board counts as one whose sign was taken off.
     const loaded = bays.some(([, f, i]) => worded(f, i) && !isLobby(f[12], f[9] + i * f[10]));
     yield;
-    const list = boxList(), styled = globalThis.__storefronts;
+    const list = boxList(), styled = globalThis.__storefronts, runs = [];
     const ways = [];          // doors of open shops: x, z, and the way out (interact/shopkeeper.js)
-    let count = 0, boards = 0, steps = 0;
+    // Shared steps go in first: they must survive the parts budget.
+    flight?.draw(list, true);
+    let count = 0, boards = 0, steps = list.count;
     const H = game().heightAt;
-    for (const [d, f, i, open, cafe, garage] of bays) {
+    for (const [d, f, i, open, cafe, garage, hours] of bays) {
       const [x, z, rx, rz, nx, nz, y, height, width, first, dir, , seed, , , start] = f, bay = first + i * dir;
       const ky = height / HEIGHT, light = sample(seed, bay, 31) >= .61, s = i * width, own = [];
       let real = false;
@@ -407,24 +441,36 @@ export function createShopFrames({ THREE }, scene) {
         if (y1 > 3.1 && y0 < 4.15) { own.push([t - r[4], t + r[4], y0, y1]); real ||= taken(t, width, bay - start); }
       }
       const cx = x + rx * (s + width / 2), cz = z + rz * (s + width / 2), porch = doors.some(p => Math.hypot(p[0] - cx, p[1] - cz) < p[2] + width / 2);
-      const stair = porch || real ? null : stairOf(width, seed, bay, height), look = cafe?.get(bayKey(f, i)), plain = look !== undefined;
+      const shared = flight && i >= 2 && gwanakWall(x, z, nx, nz, width, f[11], y);
+      const stair = porch || real || shared && styled?.owns(cx, cz) ? null : stairOf(width, seed, bay, height), look = cafe?.get(bayKey(f, i)), plain = look !== undefined;
       if (styled?.guest?.at(cx, cz)) continue; // fitted out down to the ground (motels.js)
       const metal = look?.wood ? [.17, .092, .048] : light && !look ? [.30, .29, .27] : [.052, .058, .064];
+      const begin = list.count;
+      let run;
       // Doors that hang above the pavement of a slope get steps.
       const climb = stair => {
-        if (porch || !H) return;
+        if (porch || !H || shared) return;
         const from = stair ? stair.well[0] : leaf(width, bay), to = stair ? stair.well[1] : from + .95;
+        const m = s + from + .475, offset = list.count;
+        if (!stair && styled?.sillAt?.(x + rx * m, z + rz * m)) return;
+        if (!stair && styled?.thresholds?.length) {
+          if (styled.thresholds.some(t => Math.hypot(t.x - x - rx * m, t.z - z - rz * m) < .02)) return;
+        }
         for (const [x0, x1, y0, y1, d0, depth, [r, g, b], lift] of doorSteps(s + from, s + to, (t, o) => H(x + rx * t + nx * o, z + rz * t + nz * o) - y, d < CLOSE)) {
           const t = (x0 + x1) / 2;
           list.add(x + rx * t + nx * d0, y + (y0 + y1) / 2, z + rz * t + nz * d0, rx, rz, nx, nz, x1 - x0, y1 - y0, depth, r, g, b, lift);
           steps++;
+        }
+        if (!stair && list.count > offset) {
+          run = [x + rx * m, z + rz * m, begin, list.count];
+          runs.push(run);
         }
       };
       // This shop has a front of its own (storefronts.js): only the steps and the way out of its door are needed here.
       if (!stair && styled?.owns(cx, cz)) {
         if (list.count + 12 > MAX) break;
         climb(null);
-        if (!porch && !shopShut(f, i, night, rate, open)) { const t = s + leaf(width, bay) + .475; ways.push(x + rx * t, z + rz * t, nx, nz); }
+        if (!porch && !shopShut(f, i, night, rate, open, hours)) { const t = s + leaf(width, bay) + .475; ways.push(x + rx * t, z + rz * t, nx, nz); }
         continue;
       }
       let parts = boardParts(width, seed, bay, own, d < CLOSE, porch, stair);
@@ -433,7 +479,7 @@ export function createShopFrames({ THREE }, scene) {
       if (plain) parts = [...parts.filter(p => p[3] < 3.1), ...plateParts(width, bay, look)]; // brick instead of board, caps and lamps
       if (stair) parts.push(...stairParts(width, seed, bay, stair, metal, d < CLOSE));
       if (list.count + parts.length > MAX) break;
-      const shut = shopShut(f, i, night, rate, open);
+      const shut = shopShut(f, i, night, rate, open, hours);
       const board = parts.find(p => p[2] === BOARD[0] && p[3] === BOARD[1] && !p[4]);
       if (board) {
         board[6] = boardCode(seed, bay, board[6], worded(f, i) ? 1 : loaded ? 2 : 0, !shut);
@@ -460,29 +506,57 @@ export function createShopFrames({ THREE }, scene) {
         const t = s + (x0 + x1) / 2;
         list.add(x + rx * t, y + (y0 + y1) / 2 * ky, z + rz * t, rx, rz, nx, nz, x1 - x0, (y1 - y0) * ky, depth, r, g, b);
       }
+      if (run) run[3] = list.count;
       if (!(++count & 7)) yield;
     }
-    return { list, count, boards, steps, ways };
+    return { list, count, boards, steps, ways, runs };
   }
   function tick(budget = stats.budget) {
     const g = game(), st = g?.streamer;
     if (dead || !st?.relief || !g.camera) return;
-    if (partsOff(g, Q.get('relief'))) { set.hide(); key = ''; job = null; return; }
+    clock(g);
+    const low = partsOff(g, Q.get('relief')), next = entrance.read(g);
+    if (next !== flight || reduced !== low) {
+      flight = next; reduced = low; current = job = null; key = ''; wait = 10;
+      if (low) {
+        landings = [];
+        // Reduced mode skips the door scan. Release the old street's
+        // positions so shopFor can use its normal sign-based fallback.
+        if (g.scene) g.scene.userData.shopDoors = [];
+        // Real stairs remain walkable on a phone. All ordinary trim stays off.
+        if (flight) {
+          const list = boxList(); flight.draw(list, false); set.show(list);
+        } else set.hide();
+        entrance.show(flight, st.collider);
+      }
+    }
+    if (low) return;
+    // A fitted front can arrive while the ordinary frames are half built.
+    // Recheck the affected bays before showing boards over the new glass.
+    const rev = globalThis.__storefronts?.rev || 0;
+    if (fitted !== rev) {
+      fitted = rev; current = job = null; key = ''; wait = 10;
+    }
     const { x, z } = g.camera.position;
     if (!job && ++wait >= 10) {
       wait = 0;
       const dark = st.relief.night?.value ?? 0, rate = st.windowRates?.[3] ?? 1, geos = walls(st.relief.tiles, x, z), near = signsNear(st.relief.tiles, x, z);
-      const k = [Math.round(x / STEP), Math.round(z / STEP), shutterKey(dark, rate), near.rev, globalThis.__storefronts?.rev || 0, ...geos.map(o => o.id + (o.userData.cafe?.size ? 'c' : '') + (o.userData.garage?.size ? 'g' : ''))].join();
-      if (k !== key) { key = k; stats.longest = 0; job = build(x, z, geos, dark, rate, near); }
+      const k = [Math.round(x / STEP), Math.round(z / STEP), shutterKey(dark, rate), st.relief.hoursRevision, near.rev, rev, ...geos.map(o => o.id + (o.userData.cafe?.size ? 'c' : '') + (o.userData.garage?.size ? 'g' : ''))].join();
+      if (k !== key) { key = k; stats.longest = 0; job = build(x, z, geos, dark, rate, near); current = near.current; hours = st.relief.hoursRevision; }
+    }
+    // Retiring a visible tile can change its doors, signs and shutter
+    // positions between two slices of the generator. Restart on new data.
+    if (job && (hours !== st.relief.hoursRevision || !current())) {
+      current = job = null; key = ''; wait = 10;
     }
     stats.busy = !!job;
     if (!job) return;
     const t0 = performance.now();
-    do { const r = job.next(); if (r.done) { set.show(r.value.list); if (g.scene) g.scene.userData.shopDoors = r.value.ways; stats.bays = r.value.count; stats.boards = r.value.boards; stats.steps = r.value.steps; stats.bars = r.value.list.count; job = null; stats.busy = false; break; } } while (performance.now() - t0 < budget);
+    do { const r = job.next(); if (r.done) { landings = r.value.runs; set.show(r.value.list); entrance.show(flight, st.collider); if (g.scene) g.scene.userData.shopDoors = r.value.ways; stats.bays = r.value.count; stats.boards = r.value.boards; stats.steps = r.value.steps; stats.bars = r.value.list.count; current = job = null; stats.busy = false; break; } } while (performance.now() - t0 < budget);
     stats.longest = Math.max(stats.longest, performance.now() - t0);
   }
   stats.tick = tick;
   const loop = () => { if (dead) return; raf = nextTurn(loop); tick(); };
   if (typeof requestAnimationFrame === 'function') raf = nextTurn(loop);
-  return { tick, dispose() { dead = true; dropTurn(raf); set.dispose(); } };
+  return { tick, dispose() { dead = true; listeners.delete(clearSills); dropTurn(raf); entrance.show(null); set.dispose(); } };
 }

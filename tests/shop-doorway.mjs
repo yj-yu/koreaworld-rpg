@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
+import { ChunkCollider } from '../src/streamer.js';
+import { createWalkCamera } from '../public/structs/walk-camera.js';
 import { buildInterior, LAYER } from '../public/interact/interiors.js';
 import { createDoorway, doorOf, freeWay, tallThings, ZOOM } from '../public/interact/doorway.js';
 import { createShopDoor, FRAMELESS } from '../public/interact/shop-door.js';
@@ -24,8 +26,9 @@ assert.deepEqual([doorOf({ x: 0, z: 0 }, { x: 3, y: 0, z: 4 }).x, doorOf({ x: 0,
 assert.equal(doorOf({ x: 0, z: 0, nx: 0, nz: 1 }, { x: 0, y: 0, z: -4 }).z, -4, 'never through the building');
 
 // ---- the picture outside the glass
-for (const aspect of [1100 / 620, 1, 390 / 844]) {
-  const plan = shotsFor(aspect), s = shell(10, plan), v = new THREE.Vector3();
+for (const aspect of [1100 / 620, 1, 390 / 844]) for (const rise of [0, 4.2, 7]) {
+  const plan = shotsFor(aspect), s = shell(10, { ...plan, rise }), v = new THREE.Vector3();
+  near(s.pos[1], -rise - .03, 1e-6, 'pavement stays below the window');
   assert.equal(plan.turns.length, aspect > 1.05 ? 1 : 2);
   assert.ok(s.index.length / 3 < 3000 && s.uv.every(x => x >= 0 && x <= 1));
   // Every point must show exactly what the game camera saw in that direction.
@@ -75,6 +78,13 @@ frame(0); near(G.last.yaw, stop.heading + Math.PI, 1e-6, 'turned to the street')
 assert.equal(await shot, true); assert.deepEqual([st.camYaw, st.camPitch, st.camDist, ...st.pos.toArray(), camera.fov], kept, 'nothing of it stays'); assert.equal(person.visible, true);
 assert.equal(view.attach(room), true); const pane = room.group.getObjectByName('street-view');
 assert.ok(pane.layers.isEnabled(LAYER) && !pane.layers.isEnabled(0) && pane.material.toneMapped === false && pane.material.map.colorSpace === THREE.SRGBColorSpace);
+const upstairs = createStreetView({ THREE, LAYER, renderer, aim: door.aim, doc: D });
+const shot2 = upstairs.capture({ eye: [st.pos.x, 4.2, st.pos.z], yaw: stop.heading, rise: 4.2 }, 12.5, 'clear');
+frame(0);
+assert.ok(await shot2 && upstairs.attach(room));
+near(upstairs.mesh.geometry.getAttribute('position').getY(0), -4.23, 1e-5, 'captured street below the window');
+assert.deepEqual([st.camYaw, st.camPitch, st.camDist, ...st.pos.toArray(), camera.fov], kept);
+upstairs.mesh.removeFromParent(); upstairs.drop();
 // A black or lost picture keeps the plain panes
 flat = true; const dark = createStreetView({ THREE, LAYER, renderer, aim: door.aim, doc: D }), bad = dark.capture({ eye: st.pos.toArray(), yaw: 0 }, 12); frame(0);
 assert.equal(await bad, false); assert.equal(dark.attach(room), false); flat = false;
@@ -131,6 +141,76 @@ door.stepOut(stop); frame(); keys.add('KeyA'); assert.equal(frame(), false, 'the
   for (n = 0; !ok && n++ < 200;) { tick(); await null; if (leaf.open > .05) { const h = d2.doing?.at.point; assert.deepEqual(d2.doing?.do, ['use_at']); assert.ok(Math.hypot(h.x - st.pos.x, h.z - st.pos.z) < .95, 'the hand stays on it'); } } assert.ok(leaf.open > 1.1 && n < 75, `open ${leaf.open.toFixed(2)} after ${n} frames`); assert.ok(st.pos.x > .95, 'a step back');
   d2.release(); d2.shut(); assert.deepEqual([...m.instanceMatrix.array], base); assert.equal(d2.doing, null);
   ok = false; d2.stepOut(to).then(() => { ok = true; }); for (n = 0; !ok && n++ < 200;) { tick(); await null; open = Math.max(open, leaf.open); } assert.ok(open > 1.1 && st.pos.x > 2); for (n = 0; n < 600; n++) tick(); assert.deepEqual([...m.instanceMatrix.array], base, 'it fell shut'); assert.equal(scene.userData.doorsInUse.size, 0);
+  // Narrow pavement like the one in front of 코코호도 in Bongcheon.
+  // Exercise the road classifier and the compressed walking camera together.
+  const coll = new ChunkCollider();
+  coll.setChunk('0,0', [{ pts: [-4,-4,0,-4,0,5,-4,5], x0: -4, x1: 0, z0: -4, z1: 5, top: 8 }]);
+  const road = (x, y, detail) => coll.setRoad('0,0', {
+    pos: [x,y,0, x,y,4, 8,y,4, 8,y,0], norm: [0,1,0, 0,1,0, 0,1,0, 0,1,0],
+    idx: [0,1,2, 0,2,3], detail: Array(4).fill(detail),
+  });
+  const trip = { riding: false }, guided = createDoorway({ D, g: { ...g, coll, traffic: () => trip }, st, leaf, getGame: () => G });
+  const P = st.pos;
+  for (const fps of [15, 60, 120]) for (const [edge, level, detail] of [[1.16, 0, 1024], [1.9, 0, 1024], [1.9, 5, 1024], [1.9, 0, 0]]) {
+    const dt = 1 / fps, lane = !level && detail >= 10;
+    road(edge, level, detail);
+    P.set(.76, 0, 1.72);
+    Object.assign(st, { yaw: to.heading, camYaw: to.heading + Math.PI, camPitch: .16, camDist: 7 });
+    const done = guided.stepOut(to);
+    assert.ok(!coll.inTrafficLane(P.x, P.z, P.y), 'safe first step below the fade');
+    for (let i = 0; i < 2 * fps && guided.busy; i++) {
+      guided.step(dt);
+      assert.ok(!coll.inTrafficLane(P.x, P.z, P.y), 'stays off the traffic lane at ' + fps);
+    }
+    assert.equal(guided.busy, false);
+    assert.equal(await done, true);
+    if (lane) assert.ok(P.x <= edge - .349 && P.x >= .75, 'space before the kerb');
+    else assert.ok(P.x > 2, 'pass a shared alley or a road on another level');
+    const focus = P.clone(); focus.y += 1.6;
+    const eye = focus.clone().add(new THREE.Vector3(-7 * Math.cos(st.camPitch), 7 * Math.sin(st.camPitch), 0));
+    createWalkCamera(coll)(eye, focus, dt);
+    assert.ok(eye.x > .1 && eye.x < P.x, 'camera clear of the wall');
+    const frame = new THREE.Matrix4(); m.getMatrixAt(0, frame);
+    const local = eye.applyMatrix4(frame.invert());
+    assert.ok(Math.abs(local.x) > .475 || Math.abs(local.z) > .1, 'camera clear of the glass');
+    for (let i = 0; i < fps * 5; i++) guided.tick(dt);
+    assert.equal(scene.userData.doorsInUse.size, 0, 'the door closes behind the player');
+  }
+  // Pulling a door makes the player take a step back, also on narrow paving.
+  road(1.01, 0, 1024); P.set(.76, 0, 1.72);
+  const handle = guided.front(doorOf(c, P), c);
+  const approached = guided.approach(handle);
+  guided.step(1 / 60); assert.equal(await approached, true);
+  const pulled = guided.pull();
+  for (let i = 0; i < 24; i++) { guided.step(1 / 15); assert.ok(P.x < 1.01); }
+  await pulled; assert.ok(leaf.open > 1.1); guided.release(); guided.shut();
+  // The first placement at a corner can itself be in the lane.
+  road(.4, 0, 1024); P.set(.9, 0, 4.4);
+  guided.stepOut(to);
+  assert.deepEqual(P.toArray(), [.9, 0, 4.4]);
+  assert.equal(scene.userData.doorsInUse.size, 0); guided.release();
+  // Boarding before the hand has pulled the door must also release it.
+  P.set(.76, 0, 1.72);
+  const cancelled = guided.approach(guided.front(doorOf(c, P), c));
+  assert.equal(scene.userData.doorsInUse.size, 1);
+  trip.riding = true;
+  assert.equal(guided.step(1 / 60), false);
+  assert.equal(await cancelled, false);
+  assert.equal(scene.userData.doorsInUse.size, 0);
+  trip.riding = false;
+  guided.approach(guided.front(doorOf(c, P), c));
+  guided.release(); // A cancelled load before the next animation frame.
+  assert.equal(scene.userData.doorsInUse.size, 0);
+  // A trip accepted during the dip must not pull the player back to the door.
+  for (const mode of ['drive', 'walk']) {
+    st.mode = mode; trip.riding = mode === 'walk'; P.set(120, 30, 40);
+    assert.equal(await guided.stepOut(to), false);
+    assert.deepEqual(P.toArray(), [120, 30, 40]);
+    assert.equal(guided.busy, false);
+    assert.equal(scene.userData.doorsInUse.size, 0);
+  }
+  trip.riding = false; P.set(2, 0, 1.5);
+
   const other = make(); other.take(0, 1.5, 1, 0); assert.ok(!d2.front(doorOf(c, st.pos), c).leaf, 'somebody else has it in hand: in as before'); other.shut(); m.removeFromParent(); assert.ok(!d2.front(doorOf(c, st.pos), c).leaf, 'no door drawn: in as before');
 }
 for (const x of [room, ...rooms]) x.dispose();

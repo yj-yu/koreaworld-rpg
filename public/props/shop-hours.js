@@ -9,9 +9,10 @@
 // 번들 밖 모듈(public/props, totalJS 밖): 두 층이 import로 같이 받음
 // 하루 쉬는 가게 (전국 공통, 추정: 업종별 휴무 통계 없음): 24시간 가게가 아닌 칸 가운데 DAY_OFF.weekly(도심, 읍내) 몫은 한 주에 하루
 //   정기 휴무(DAY_OFF.days [요일 0 일 .. 6 토, 몫]: 일요일, 월요일이 흔함), 설날과 추석 당일(lib/shop-hours.js lunarDay)에는 DAY_OFF.lunar 몫이
-//   하루 종일 셔터를 내린다. 날짜는 실제 KST 날짜, __game.weekday(0 ~ 6)가 있으면 그 요일(점검용, 명절 없음)
+//   하루 종일 셔터를 내린다. 날짜는 게임의 KST 날짜, __game.weekday(0 ~ 6)가 있으면 그 요일(점검용, 명절 없음)
 export const DAY_OFF = { weekly: [0.15, 0.25], days: [[0, 0.45], [1, 0.4], [2, 0.15]], lunar: [0.7, 0.85] };
 export const OPEN = 10, DT_CL = [21.5, 23.5], TOWN_CL = [19.5, 21.5], ALLDAY = [0.1, 0.05], DENSE = 24, CELL = 20;
+import { gameNow } from '../lib/game-day.js';
 import { kstDate } from '../lib/kr-holidays.js';
 import { lunarDay } from '../lib/shop-hours.js';
 
@@ -28,16 +29,28 @@ export function shopKey(it) {
   return fract(Math.sin(a * 12.9898 + it.yaw * 78.233 + 3.1) * 43758.5453);
 }
 
-// 오늘 요일과 명절 여부 (1분 캐시; 검사가 날짜를 거꾸로 넘기므로 차이는 절댓값)
-let dc = null, dcT = 0, dcW;
+// 같은 시각에 다른 날로 넘어가도 낮 유리와 셔터를 함께 다시 그린다.
+const kstDay = t => Math.floor((t + 9 * 36e5) / 864e5);
+export function shopQuarter() {
+  const h = clockHour();
+  return h === null ? -1 : kstDay(gameNow()) * 96 + Math.floor(h * 4);
+}
+// 한 번 그리는 모든 칸에 같은 날짜를 쓴다. 가게마다 게임 날짜를 다시 읽지 않는다.
+export function shopClock() {
+  const t = gameNow();
+  return { h: clockHour(), t, closesAt: (r, dense) => closesAt(r, dense, t) };
+}
+
+// 오늘 요일과 명절 여부
+let dc = null, dcDay, dcW;
 function today(t) {
-  const g = globalThis.__game?.weekday;
-  if (dc && Math.abs(t - dcT) < 60000 && dcW === g) return dc;
-  dcT = t; dcW = g;
+  const day = kstDay(t), g = globalThis.__game?.weekday;
+  if (dc && day === dcDay && dcW === g) return dc;
+  dcDay = day; dcW = g;
   return (dc = { wd: Number.isInteger(g) ? g : kstDate(t).wd, lunar: lunarDay(t) });
 }
 // 그 가게(열쇠 해시 r, 24시간 가게 아님)가 오늘 하루 쉬나. 몫은 r에서 떼어 낸 다른 해시로 골라 닫는 시각과 엮이지 않음
-export function dayOff(r, dense, t = Date.now()) {
+export function dayOff(r, dense, t = gameNow()) {
   const c = today(t), i = dense ? 0 : 1, v = fract(r * 7919.37 + 0.123);
   if (c.lunar && v < DAY_OFF.lunar[i]) return true;
   if (v >= DAY_OFF.weekly[i]) return false;
@@ -46,14 +59,14 @@ export function dayOff(r, dense, t = Date.now()) {
   return false;
 }
 // 닫는 시각: 24시간 가게는 Infinity, 오늘 쉬는 가게는 0 (하루 종일 닫힘)
-export function closesAt(r, dense, t = Date.now()) {
+export function closesAt(r, dense, t = gameNow()) {
   const p = dense ? ALLDAY[0] : ALLDAY[1], [a, b] = dense ? DT_CL : TOWN_CL;
   return r < p ? Infinity : dayOff(r, dense, t) ? 0 : a + (r - p) / (1 - p) * (b - a);
 }
 export const isOpen = (h, cl) => cl === Infinity || h >= OPEN && h < cl;
 
 // items 가운데 pick(it)인 가게 칸 항목마다 닫는 시각 Map(it → cl). 도심 = 그 칸 CELL m 격자 3 × 3(60 m) 안 dense(it) 항목(가게 칸 흔적) DENSE개 이상
-export function closingTimes(items, pick, dense = pick) {
+export function closingTimes(items, pick, dense = pick, t = gameNow()) {
   const P = items.filter(pick), g = new Map(), k = (i, j) => i * 65536 + j;
   for (const it of items.filter(dense)) { const q = k(Math.floor(it.x / CELL), Math.floor(it.z / CELL)); g.set(q, (g.get(q) || 0) + 1); }
   const out = new Map();
@@ -61,7 +74,7 @@ export function closingTimes(items, pick, dense = pick) {
     const i = Math.floor(it.x / CELL), j = Math.floor(it.z / CELL);
     let n = 0;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) n += g.get(k(i + a, j + b)) || 0;
-    out.set(it, closesAt(shopKey(it), n >= DENSE));
+    out.set(it, closesAt(shopKey(it), n >= DENSE, t));
   }
   return out;
 }

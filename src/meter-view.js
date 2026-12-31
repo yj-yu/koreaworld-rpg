@@ -1,5 +1,5 @@
-// Low detail on small screens. Keep the source DEM, collision and the close
-// triangles intact. Only the renderer sees an alternative at long range.
+// Near and far ranges share the same vertices. The renderer chooses
+// one range at a time. The survey and collision meshes stay intact.
 import { regroup, split } from './clusters.js';
 import { patchHalf } from './chunk-decode.js';
 import { spent } from './spent.js';
@@ -11,9 +11,9 @@ const BASE = 101 * 101, FACES = END * END * 6;
 // Both surfaces interpolate the very same centimetre samples. Subtracting
 // any plane preserves their difference, so the spread of the residuals
 // bounds even errors between samples. Keep paving to the close tolerance.
-function detailed(h, i, size) {
+function detailed(h, i, size, tolerance) {
   const color = h.length > COUNT ? (h[COUNT + (i >> 3)] >> ((i & 7) * 2)) & 3 : -1;
-  const limit = size * (color > 0 ? 2 : 45);
+  const limit = size * (color > 0 ? 2 : tolerance);
   const a = h[i], d = h[i + size * (GRID + 1)] - a, s = h[i + size] - h[i + size * GRID];
   const x = (d + s) * .5, z = (d - s) * .5;
   let lo = 0, hi = 0;
@@ -31,14 +31,14 @@ function detailed(h, i, size) {
 
 // Mark leaf corners. A second pass sees every split required by the
 // neighbours. Adjacent patches, close or far, agree at every metre.
-function distant(h, out, marks, leaves, slots) {
+function distant(h, out, marks, leaves, slots, tolerance) {
   marks.fill(0);
   let n = 0, end = 0;
   // Follow the same 4 m grid as the close mesh, starting two metres
   // inside the square. Its cells can omit their centre or shared
   // midpoints. Only divide where those vertices still exist.
   function square(a, w) {
-    const keep = detailed(h, a, w), u = w / 2, v = GRID * u;
+    const keep = detailed(h, a, w, tolerance), u = w / 2, v = GRID * u;
     if (keep && w > 2 && slots[a + u + v]) {
       square(a, u); square(a + u, u); square(a + v, u); square(a + u + v, u);
       return;
@@ -88,23 +88,22 @@ function distant(h, out, marks, leaves, slots) {
   return n;
 }
 
-// The render mesh is already packed. Recover a local grid address from
-// each retained vertex so both versions can use that one allocation.
-// The survey and the mesh used for collisions are never touched.
+// On low mobile detail, recover the local address of each packed vertex.
+// A full grid already has every sample in row order.
 export function* meterView(pack, sliced, rgb) {
-  const { pos, idx, meter } = pack;
+  const { pos, idx, meter, fullMeter } = pack;
   const vertices = pos.length / 3;
-  // Extra indices must fit both the vertex bytes that packing released
-  // and the colour bytes saved on this upload. With float colour (HDR)
-  // keep only the near indices. Eight words per full vertex, 23 B packed.
-  // The vertical faces after the grids have the same vertex count
-  // before and after packing, so they cannot fund extra indices.
+  // Extra indices must fit within the nine colour bytes saved per vertex.
+  // Keep the second, tighter bound on low mobile detail. Only vertices
+  // omitted from the regular grid count there, never the vertical faces.
   const last = meter[meter.length - 1];
   const omitted = BASE + meter.length * COUNT - last.base - last.count;
-  const extra = rgb ? Math.min(omitted * 8, Math.floor(vertices * 9 / 4)) : 0;
+  const saved = rgb ? Math.floor(vertices * 9 / 4) : 0;
+  const extra = fullMeter ? saved : Math.min(omitted * 8, saved);
   const coarse = new Uint32Array((100 * 100 - meter.length * 25) * 6);
   const slots = new Uint16Array(COUNT), marks = new Uint8Array(COUNT);
   const leaves = new Uint16Array(625), out = new Uint16Array(FACES);
+  if (fullMeter) slots.fill(1);
   let src = 0, offset = 0, total = idx.length;
   for (const patch of meter) {
     if (sliced) yield;
@@ -113,20 +112,19 @@ export function* meterView(pack, sliced, rgb) {
     offset += first - src;
     src = end;
     const x = pos[base * 3], z = pos[base * 3 + 2];
-    slots.fill(0);
+    if (!fullMeter) slots.fill(0);
     let lo = Infinity, hi = -Infinity;
     for (let i = 0, at = base * 3; i < count; i++, at += 3) {
-      const k = (pos[at + 2] - z) * GRID + pos[at] - x;
-      slots[k] = i + 1;
+      if (!fullMeter) slots[(pos[at + 2] - z) * GRID + pos[at] - x] = i + 1;
       lo = Math.min(lo, pos[at + 1]); hi = Math.max(hi, pos[at + 1]);
     }
     patch.lo = lo; patch.hi = hi;
     if (!extra) continue;
     if (sliced) yield;
-    const n = distant(h, out, marks, leaves, slots);
+    const n = distant(h, out, marks, leaves, slots, fullMeter ? 12 : 45);
     if (n >= .86 * (end - first)) continue; // one range on rough patches
     if (sliced) yield;
-    for (let i = 0; i < n; i++) {
+    if (!fullMeter) for (let i = 0; i < n; i++) {
       const slot = slots[out[i]];
       if (!slot) throw Error('Missing survey corner');
       out[i] = slot - 1;
@@ -143,7 +141,8 @@ export function* meterView(pack, sliced, rgb) {
   const base = pos.subarray(0, BASE * 3);
   const sorted = yield* regroup(base, coarse, sliced);
   const blocks = yield* split(base, sorted, null, sliced, RUN, FEW, SPAN);
-  const cut = new Uint32Array(blocks.data.length + (edges?.length || 0) + meter.length * 8), box = new Float32Array(cut.buffer);
+  const cells = 4, stride = fullMeter ? (1 + cells * cells) * 8 : 8;
+  const cut = new Uint32Array(blocks.data.length + (edges?.length || 0) + meter.length * stride), box = new Float32Array(cut.buffer);
   const far = new Uint32Array(cut.length / 4), away = new Uint8Array(cut.length / 8);
   // Prefer the alternatives that save the most triangles per index.
   const budget = idx.length + extra;
@@ -169,27 +168,58 @@ export function* meterView(pack, sliced, rgb) {
     at += sides.length;
     o += edges.length;
   }
+  const start = fullMeter ? o : -1;
   for (const p of meter) {
     if (sliced) yield;
     const x = pos[p.base * 3], z = pos[p.base * 3 + 2];
     box[o] = x; box[o + 1] = p.lo; box[o + 2] = z; cut[o + 3] = at;
     box[o + 4] = x + END; box[o + 5] = p.hi; box[o + 6] = z + END; cut[o + 7] = p.end - p.first;
-    data.set(idx.subarray(p.first, p.end), at);
-    at += p.end - p.first;
+    if (fullMeter) {
+      // Wind back along alternate rows to join adjacent ranges.
+      // The close view keeps every triangle and the original diagonals.
+      for (let row = 0; row < cells; row++) {
+        const top = Math.round(row * END / cells), bottom = Math.round((row + 1) * END / cells);
+        for (let col = 0; col < cells; col++) {
+          const cell = o + (row * cells + col + 1) * 8;
+          const side = row & 1 ? cells - 1 - col : col;
+          const left = Math.round(side * END / cells), right = Math.round((side + 1) * END / cells);
+          let lo = Infinity, hi = -Infinity;
+          for (let j = top; j <= bottom; j++) {
+            const a = (p.base + j * GRID + left) * 3;
+            for (let k = a + 1; k <= a + 1 + (right - left) * 3; k += 3) {
+              lo = Math.min(lo, pos[k]); hi = Math.max(hi, pos[k]);
+            }
+          }
+          box[cell] = x + left; box[cell + 1] = lo; box[cell + 2] = z + top; cut[cell + 3] = at;
+          box[cell + 4] = x + right; box[cell + 5] = hi; box[cell + 6] = z + bottom;
+          for (let j = top; j < bottom; j++) {
+            const i = p.first + (j * END + left) * 6;
+            for (let k = i; k < i + (right - left) * 6; k++) data[at++] = idx[k];
+          }
+          cut[cell + 7] = at - cut[cell + 3];
+        }
+      }
+    } else {
+      data.set(idx.subarray(p.first, p.end), at);
+      at += p.end - p.first;
+    }
     if (p.alt) {
       far[o / 4] = next; far[o / 4 + 1] = p.alt.length;
       for (let i = 0; i < p.alt.length; i++) data[next++] = p.base + p.alt[i];
       p.alt = null;
     }
-    o += 8;
+    o += stride;
   }
-  if (at !== idx.length || next !== total) throw Error('Incomplete survey tile');
+  if (at !== idx.length || next !== total || o !== cut.length) throw Error('Incomplete survey tile');
   pack.meter = null;
   // The single-mesh fallback and the page's full draw both stop before
   // the alternatives. No render pass may ever draw both at once.
   pack.idx = data.subarray(0, at);
   spent(idx);
-  return { src: data, cut, bands: { near: at, far, away } };
+  // A visible span can start on at most every other cell. A far
+  // square replaces all of them with a single span.
+  const cap = fullMeter ? start / 8 + meter.length * Math.ceil(cells * cells / 2) : cut.length / 8;
+  return { src: data, cut, bands: { near: at, far, away, start, stride, cap } };
 }
 
 // Distance to the nearest point on the ground square, independent of yaw.
@@ -199,7 +229,8 @@ export function farPatch(bands, box, o, cam) {
   const m = cam.matrixWorld.elements, i = o / 8;
   const dx = Math.max(0, box[o] - m[12], m[12] - box[o + 4]);
   const dz = Math.max(0, box[o + 2] - m[14], m[14] - box[o + 6]);
-  const near = Math.max(320, 210 * Math.abs(cam.projectionMatrix.elements[5])) + (bands.away[i] ? 0 : 32);
+  const f = Math.abs(cam.projectionMatrix.elements[5]);
+  const near = (bands.start >= 0 ? Math.max(420, 335 * f) : Math.max(320, 210 * f)) + (bands.away[i] ? 0 : 32);
   bands.away[i] = dx * dx + dz * dz > near * near ? 1 : 0;
   return bands.away[i];
 }

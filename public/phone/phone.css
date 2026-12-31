@@ -486,6 +486,10 @@ body.mb-touch #ph:has(#ph-chat) .ph-hb::before { top: -16px; }
 #ph .ph-agenda b, #ph .ph-agenda small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #ph .ph-agenda b { font-size:4.1cqw; font-weight:750; }
 /* Keep the destination readable next to the balance on a narrow phone. */
+#ph .ph-agenda button:first-child small {
+  white-space:normal; overflow-wrap:anywhere; word-break:keep-all;
+}
+#ph .ph-agenda button:first-child small > span { display:inline-block; max-width:100%; }
 #ph .ph-agenda button:first-child b {
   white-space:normal; overflow-wrap:anywhere; word-break:keep-all; text-wrap:balance; line-height:1.22;
   display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical;
@@ -845,9 +849,14 @@ body.ui-modal #ph-nav { visibility: hidden; }
 }
 
 /* 액티비티 앱: 장소가 여럿인 줄은 이름 아래에 장소 단추를 늘어놓는다 */
-#ph .ph-do { padding: 9px 4px; border-bottom: 1px solid rgba(255, 255, 255, .06); font-size: 13px; }
+#ph .ph-do { padding: 12px 4px; border-bottom: 1px solid var(--line); font-size: 15px; }
 #ph .ph-do > b, #ph .ph-do > small { display: block; }
-#ph .ph-do > small { opacity: .72; line-height: 1.35; margin-top: 2px; }
+#ph .ph-do > small { margin-top: 3px; }
 #ph .ph-do > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
-#ph .ph-do .btn { width: auto; margin: 0; min-height: 34px; padding: 7px 12px; font-size: 12.5px; border-radius: 999px; }
-#ph [data-page=play] .row .t small { white-space: normal; line-height: 1.35; }
+#ph .ph-do .btn { width: auto; min-width: 44px; max-width: 100%; min-height: 44px; margin: 0; padding: 7px 12px; border-radius: 999px; white-space: normal; overflow-wrap: anywhere; }
+#ph [data-page=play] .row .t b { font-size: 15px; }
+#ph [data-page=play] :is(.row .t small, .ph-do > small, .note) {
+  color: var(--dim); font-size: 13.5px; line-height: 1.45; white-space: normal;
+  word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty;
+}
+#ph [data-page=play] .ph-c > .note { margin-bottom: 12px; }

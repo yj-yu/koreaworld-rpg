@@ -466,4 +466,59 @@ for (const uploaded of [false, true]) {
     assert.deepEqual(drawn(), expected, 'a detached grove left a tree in the next frame');
   } finally { performance.now = clock; }
 }
+// A distant-only patch may arrive after the tick, before the draw that
+// consumes the near buffers. Preserve both the pending upload and its
+// shadow prefix. A short move within one LOD cell still changes shade.
+{
+  const cam = new OrthographicCamera(-240, 240, 60, -60, .1, 800);
+  cam.updateMatrixWorld();
+  const pools = ['pineC', 'farC', 'pineT'].map(slot => {
+    const im = treeInstances(undefined, material, 12);
+    im.treeSlot = slot;
+    return { im, hs: new Set() };
+  });
+  const pack = treePacker(pools), [crown, far, trunk] = pools;
+  const place = (z, xs) => {
+    const a = new Float32Array(xs.length * 16), lod = { pine: true };
+    xs.forEach((x, i) => new Matrix4().makeScale(6, 6, 6).setPosition(x, 0, z).toArray(a, i * 16));
+    const handles = pools.map(p => ({ p, a, lod, b: [47, 0, z, 62], on: false }));
+    handles.forEach(attachTrees);
+    return handles;
+  };
+  const buffers = () => [crown, trunk].map(({ im }) => {
+    const m = im.instanceMatrix;
+    return [im.count, m.version, m.updateRanges.map(r => [r.start, r.count]), ...m.array.subarray(0, im.count * 16)];
+  });
+  place(-20, [0, 94]);
+  pack(cam, true);
+  assert.equal(crown.near, 1);
+  const before = buffers(), distant = place(-390, [0, 20]);
+  pack(cam, true);
+  assert.equal(far.im.count, 2);
+  assert.deepEqual(buffers(), before, 'empty full-detail handles rewrote the local trees');
+  pack(cam, true, { x: 4, y: 0, z: 0 });
+  const third = place(-510, [40]);
+  pack(cam, true, { x: 4, y: 0, z: 0 });
+  assert.equal(crown.near, 2);
+  assert.equal(trunk.near, 2);
+  pack(cam, false);
+  const low = buffers();
+  distant.forEach(detachTrees);
+  pack(cam, false);
+  assert.equal(far.im.count, 1);
+  assert.deepEqual(buffers(), low, 'retiring a distant range uploaded the near buffer');
+  cam.position.set(40, 0, -486);
+  cam.updateMatrixWorld();
+  pack(cam, true);
+  assert.equal(crown.im.count, 1);
+  assert.equal(crown.near, 1);
+  assert.equal(trunk.im.instanceMatrix.array[14], -510);
+  assert.equal(far.im.count, 0);
+  third.forEach(detachTrees);
+  pack(cam, true);
+  for (const { im } of pools) {
+    assert.equal(im.count, 0);
+    im.dispose();
+  }
+}
 console.log('Tree stand replay and proxy transitions passed');

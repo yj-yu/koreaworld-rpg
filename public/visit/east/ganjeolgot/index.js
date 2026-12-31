@@ -1,5 +1,6 @@
 // Ganjeolgot: write a card, drop it into the five metre letter box; on the first of January drones, fireworks and the first sun of the mainland.
 import * as R from './plan.js';
+import { visitor } from '../../../lib/visitor.js';
 import { createSite } from '../site.js';
 import { createCrowd, rows, settle } from '../crowd.js';
 import { createGlow, shells } from '../glow.js';
@@ -13,8 +14,23 @@ import { speak, bubble } from '../../../street/encounters.js';
 const BOX = 0, FLAP = 1, SET = 2, CROWD = 3, RED = 0xc4202a, DARK = 0x7d1219, CREAM = 0xf1ead8;
 export function create(K) {
   const { THREE, G } = K, at = K.xz(R.LAT, R.LON), X = u => at[0] + u, Z = v => at[1] + v, show = createShow(), count = createCount(), feel = {}, SUNWARD = Math.atan2(Math.sin(118 * Math.PI / 180), -Math.cos(118 * Math.PI / 180));
-  let y0 = 0, sun = null, flap = 0, since = null, flight = null, fire = null, list = null, popped = 0, wave = 0, card = null, pick = 0, beat = 0, ny = '', shot = null;
+  let y0 = 0, sun = null, flap = 0, since = null, flight = null, fire = null, list = null, popped = 0, wave = 0, finished = null, beat = 0, ny = '', shot = null;
   const voice = { x: X(R.STAGE.x), y: 0, z: Z(R.STAGE.z), height: 2.6 }, slot = () => ({ x: X(R.BOX.x) - 1.02, y: y0 + 1.32, z: Z(R.BOX.z) });
+  const desk = { x: X(R.DESK.x), z: Z(R.DESK.z), r: 1.9 }, box = { x: slot().x - .7, z: slot().z, r: 2.1 };
+  const pen = '소망엽서 쓰기 (무료)', drop = '엽서 넣기', view = '소망우체통 보기';
+  // The visit save can be shared by several citizens. Store template
+  // numbers, never the text. Keep the first receipt per mailing day.
+  // A newer card cannot postpone yesterday's delivery.
+  function sender() {
+    const npc = G().npc, id = (typeof npc === 'function' ? npc() : npc)?.life?.n?.uuid;
+    return id == null ? 'guest' : 'p:' + id;
+  }
+  const mail = () => K.kept.mail?.[sender()];
+  const card = () => R.CARDS[mail()?.draft] ?? null;
+  const due = sent => sent > 0 && R.arrived(sent, S.day.n);
+  const receipt = () => mail()?.posted?.find(([day]) => due(day));
+  const arrived = () => !!receipt() || due(K.kept.sent); // older saves have one anonymous receipt
+  const near = p => Math.hypot(S.P.x - p.x, S.P.z - p.z) < p.r;
   const S = createSite(K, {
     at: [X(R.BOX.x), Z(R.BOX.z)], r: 60, seen: 380,
     phase: S => !!newYear(S.day),
@@ -40,10 +56,19 @@ export function create(K) {
       if ((wave -= dt) < 0) { wave = 4 + Math.random() * 4; sound('surf', .2 * heard(p, X(110), Z(10), 60)); }
     },
     offers(S, offer) {
-      offer(X(R.DESK.x), Z(R.DESK.z), 1.9, '✍️', '소망엽서 쓰기 (무료)', write); const q = slot(); if (card) offer(q.x - .7, q.z, 2.1, '📮', '엽서 넣기', post); else offer(q.x - .7, q.z, 2.1, '📮', '소망우체통 보기', look);
+      const draft = card(), posting = draft && !arrived();
+      if (!draft) offer(desk.x, desk.z, desk.r, '✍️', pen, write);
+      offer(box.x, box.z, box.r, '📮', posting ? drop : view, posting ? post : look);
       if (ny === 'day' && S.day.h >= 7) offer(X(R.DESK.x), Z(R.DESK.z + 3), 1.6, '🥣', '새해 떡국 받기 (무료)', () => S.act(async () => { if (!G().hands?.react?.('spoon', { seconds: 5 })) return; await S.wait(4.8); S.once('soup', 30); K.say('🥣 바닷바람 속에서 먹는 떡국이라 더 뜨끈합니다'); }));
     },
     leave() { flight = fire = null; list = null; },
+  });
+  // The lighthouse pin is closer to the box than the desk. Aim just
+  // outside the solid table and keep a separate tap for every action.
+  S.guide(() => {
+    const action = arrived() || (finished && finished === G().st.activityTrip && !card()) ? view : card() ? drop : null;
+    return action ? { x: box.x, z: box.z, r: 2, label: K.L(action) }
+      : { x: desk.x, z: desk.z - .85, r: 1, label: K.L(pen) };
   });
   /** the box: a column with rounded top, the slot with its flap on the side of the land, the mark of a letter instead of the emblem of the post */
   function letterbox(T) {
@@ -53,19 +78,47 @@ export function create(K) {
     T.box(FLAP, CREAM, -.02, -.1, 0, .03, .22, 1.0);
   }
   function write() {
-    S.act(async () => {
-      const ok = await G().hands.do('use_at', { x: X(R.DESK.x), y: S.P.y + .84, z: Z(R.DESK.z) }, { away: .62, hand: 'pinch', palm: [-.3, -.9, .1], times: 5, push: .02, hold: 2.2, reach: .5 }).catch(() => false); if (!ok) return;
-      card = R.CARDS[pick++ % R.CARDS.length]; K.say('✍️ "{w}" 라고 적었습니다. 우체통에 넣으면 진짜로 배달됩니다', { w: K.L(card) });
+    if (card() || !near(desk)) return;
+    return S.act(async live => {
+      const current = visitor(K), k = K.kept;
+      const ok = await G().hands.do('use_at', { x: desk.x, y: S.P.y + .84, z: desk.z }, { away: .62, hand: 'pinch', palm: [-.3, -.9, .1], times: 5, push: .02, hold: 2.2, reach: .5 }).catch(() => false);
+      if (!ok || !live() || !current() || k !== K.kept || !K.onFoot() || !near(desk) || card()) return;
+      const entry = ((k.mail ||= {})[sender()] ||= {});
+      entry.draft = (k.nextCard ?? k.cards ?? 0) % R.CARDS.length;
+      k.nextCard = (entry.draft + 1) % R.CARDS.length;
+      K.save();
+      K.say('✍️ "{w}" 라고 적었습니다. 우체통에 넣으면 진짜로 배달됩니다', { w: K.L(card()) });
     });
   }
   function post() {
-    S.act(async () => {
-      const ok = await G().hands.do('use_at', slot(), { away: .7, reach: .5, hold: .5, touch: () => { flap = 1; sound('iron', .5); } }).catch(() => false); if (!ok || !card) return; card = null; const k = K.kept; k.sent = S.day.n; k.cards = (k.cards || 0) + 1; K.say(S.once('post', 25) ? '📮 엽서가 떨어지는 소리가 났습니다. 사흘쯤 뒤에 도착합니다' : '📮 {n}번째 엽서를 부쳤습니다', { n: k.cards });
+    if (!card() || arrived() || !near(box)) return;
+    return S.act(async live => {
+      const current = visitor(K), entry = mail();
+      const ok = await G().hands.do('use_at', slot(), { away: .7, reach: .5, hold: .5, touch: () => { flap = 1; sound('iron', .5); } }).catch(() => false);
+      if (!ok || !live() || !current() || entry !== mail() || !K.onFoot() || !near(box) || !card() || arrived()) return;
+      const posted = entry.posted ||= [];
+      if (!posted.some(([day]) => day === S.day.n)) posted.push([S.day.n, entry.draft]);
+      delete entry.draft;
+      finished = G().st.activityTrip;
+      const k = K.kept; k.cards = (k.cards || 0) + 1; K.say(S.once('post', 25) ? '📮 엽서가 떨어지는 소리가 났습니다. 사흘쯤 뒤에 도착합니다' : '📮 {n}번째 엽서를 부쳤습니다', { n: k.cards });
     });
   }
   function look() {
-    const k = K.kept, a = dayNumber(S.day.y, 1, 1), days = a + (S.day.y % 4 ? 365 : 366) - S.day.n; if (k.sent && R.arrived(k.sent, S.day.n)) { delete k.sent; K.save(); return K.say('📬 지난번에 부친 엽서가 잘 도착했다고 합니다'); }
+    if (!near(box)) return;
+    const k = K.kept, entry = mail(), a = dayNumber(S.day.y, 1, 1), days = a + (S.day.y % 4 ? 365 : 366) - S.day.n;
+    const letter = receipt();
+    if (letter) {
+      entry.posted.splice(entry.posted.indexOf(letter), 1);
+      if (!entry.posted.length && entry.draft == null) delete k.mail[sender()];
+      finished = G().st.activityTrip;
+      K.save();
+      return K.say('📬 "{w}" 엽서가 잘 도착했대요', { w: K.L(R.CARDS[letter[1]]) });
+    }
+    if (due(k.sent)) {
+      delete k.sent; finished = G().st.activityTrip;
+      K.save(); return K.say('📬 지난번에 부친 엽서가 잘 도착했다고 합니다');
+    }
     K.say(newYear(S.day) === 'day' ? '📮 높이 5m 소망우체통입니다. 오늘 첫 해는 {t}에 뜹니다' : '📮 높이 5m 소망우체통입니다. 새해 첫 해까지 {d}일 남았습니다', { t: clock(sun.rise), d: days });
   }
-  return S.expose({ programme: show, get card() { return card; }, get flight() { return flight; } });
+  return S.expose({ programme: show, get card() { return card(); }, get flight() { return flight; } });
 }

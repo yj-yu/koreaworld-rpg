@@ -3,14 +3,20 @@ import { readFileSync } from 'node:fs';
 import { REGIONS } from '../public/journey/regional-pass/relay/directory.js';
 import { orderPack, packProgress, recommend, serviceRecord } from '../public/journey/regional-pass/relay/dispatch.js';
 import { validate } from '../public/journey/regional-pass/relay/packs.js';
+import { deliveryCount, rounds } from '../public/journey/regional-pass/relay/rounds.js';
 import { openDesk } from '../public/journey/regional-pass/relay/sheet.js';
 
 // Compare complete, paginated province listings against the bounded selector.
 // Exercise mixed completion, a missing player position and repeated pickup cells.
+const listings = new Map();
 for (const region of REGIONS) {
   const url = new URL('../public/journey/regional-pass/relay/packs/'+region.id+'.json', import.meta.url);
-  const routes = Object.freeze(JSON.parse(readFileSync(url, 'utf8')));
-  assert.ok(validate(region,routes));
+  const direct = Object.freeze(JSON.parse(readFileSync(url, 'utf8')));
+  assert.ok(validate(region,direct));
+  // The province desk also lists the rounds made from these deliveries.
+  const routes = Object.freeze([...direct,...rounds(region,direct)]);
+  assert.equal(routes.length,deliveryCount(region));
+  listings.set(region,routes);
   const partial = routes.filter((_,i)=>i%3===0).map(r=>r.id);
   for (const done of [new Set(), new Set(partial), new Set(routes.map(r=>r.id))]) {
     const { completed, total, km } = serviceRecord(routes,done);
@@ -32,8 +38,7 @@ for (const region of REGIONS) {
 // Exercise the actual page controls at the boundary between fresh and
 // completed routes. Seven fresh deliveries leave one on the second page.
 const province = REGIONS.find(r=>r.count>12);
-const file = new URL('../public/journey/regional-pass/relay/packs/'+province.id+'.json',import.meta.url);
-const pack = JSON.parse(readFileSync(file,'utf8'));
+const pack = listings.get(province);
 const controls = [];
 function el(tag,text) {
   const item = { tag, text, value:'', replaceChildren(){}, setAttribute(k,v){ this[k]=v; } };
@@ -75,10 +80,11 @@ for (const left of [7,0]) {
 }
 // A delivery can finish while a player chooses a province or inspects a
 // route. Progress replaces passMail with a new array after each first stamp.
-const national = REGIONS.flatMap(region=>JSON.parse(readFileSync(
-  new URL('../public/journey/regional-pass/relay/packs/'+region.id+'.json',import.meta.url)
-)).map(route=>route.id));
-assert.equal(national.length,726);
+const all = REGIONS.flatMap(region=>listings.get(region));
+assert.equal(all.filter(route=>!route.round).length,726);
+assert.equal(all.filter(route=>route.round).length,264);
+const national = all.map(route=>route.id);
+assert.equal(new Set(national).size,national.length);
 const saved = {};
 let reads = 0, mail = national.filter(id=>!pack.some(row=>row.id===id));
 Object.defineProperty(saved,'passMail',{get(){reads++;return mail;}});

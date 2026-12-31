@@ -9,7 +9,7 @@ import { PLACES } from './places.js';
 const LEAVE = 1.25;          // a place sleeps again this much farther out than it wakes
 
 export function createVisit({ THREE }, scene) {
-  const g = () => globalThis.__game, live = new Map(); let dead = false, tools;
+  const g = () => globalThis.__game, live = new Map(); let dead = false, tools, accepted;
   function near(x, z, out) {
     for (const p of live.values()) {
       const first = out.length;
@@ -19,13 +19,18 @@ export function createVisit({ THREE }, scene) {
         const current = visitor(p.kit);
         for (let i = first; i < out.length; i++) {
           const q = out[i];
-          if (q.run) out[i] = { ...q, run: (...args) => current() && q.run(...args) };
+          if (q.run) out[i] = { ...q, placeId: p.id, run: (...args) => {
+            if (!current()) return false;
+            if (p.it && 'settling' in p.it) accepted = { p, current };
+            return q.run(...args);
+          } };
         }
       } catch (e) { out.length = first; fail(p, e); }
     }
   }
   function fault(p, e) { if (!p.told) { p.told = 1; console.warn('[visit]', p.id, e); } }
   function release(p) {
+    if (accepted?.p === p) accepted = null;
     const { it, kit } = p;
     p.it = p.kit = null;
     try { it?.dispose?.(); } catch (e) { fault(p, e); }
@@ -90,6 +95,10 @@ export function createVisit({ THREE }, scene) {
   const stop = followNearby(scene, { period: 1, scan, near, step });
   const api = {
     live, get(id) { return live.get(id)?.it; },
+    // The far landing can be outside the phone shortcut. Only a site where
+    // this visitor actually acted may keep E and F between offers.
+    get settling() { return !!accepted?.current() && !!accepted.p.it?.settling; },
+    get reservesKey() { return !!accepted?.current() && !!accepted.p.it?.reservesKey; },
     dispose() {
       if (dead) return;
       dead = true; stop();

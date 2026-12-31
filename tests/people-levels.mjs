@@ -7,12 +7,12 @@ import * as THREE from 'three';
 import { Store, chipBuffer, createBatches, inShadow, layoutOf, dataTexture, rowUploads } from '../public/people/batch.js';
 import { createMaterials } from '../public/people/materials.js';
 import { SHARE } from '../public/people/parts.js';
-import { QUALITY, placeRange } from '../public/people/levels.js';
+import { QUALITY, createCastQueue, placeRange } from '../public/people/levels.js';
 import { patternPoints } from '../public/people/props.js';
 import { panelsOf } from '../public/people/shape.js';
 import { SLOTS } from '../public/people/parts-layout.js';
 import { createFlock } from '../public/people/flock.js';
-import { arrival, castLooks } from '../public/people/walkers.js';
+import { arrival, canMeet, castLooks } from '../public/people/walkers.js';
 
 // A mesh becoming ready must not dither a nearby pedestrian or defer the
 // switch to a full body. The simulation still owns its separate opacity.
@@ -26,6 +26,59 @@ import { arrival, castLooks } from '../public/people/walkers.js';
   assert.equal(arrival(mid, 0, 24), .5);
   assert.equal(arrival(mid, .1, 35), .5);
   assert.equal(arrival(mid, .2, 14), 1);
+}
+
+// Even with a steady queue of personal clothing, people coming down
+// the pavement get their first body. A model is shared by many walkers.
+{
+  const queue = createCastQueue(), shape = () => ({ asking: -1, failed: 0 });
+  const back = shape(), across = shape(), beside = shape(), gone = shape();
+  for (const s of [back, across, beside, gone]) queue.add(s);
+  const starts = [];
+  let finish;
+  const load = (s, level) => {
+    assert.equal(level, 3);
+    starts.push(s);
+    return new Promise(resolve => { finish = resolve; });
+  };
+  queue.notice(back, 16 ** 2, 0);
+  assert.equal(queue.start(0, 1, true, load), false, 'leave distant walkers for idle time');
+  queue.notice(beside, 2, 0);
+  assert.equal(queue.start(0, 2, true, load), false, 'no third regular job');
+  assert.equal(queue.start(0, 1, true, load), false, 'discard stale view');
+  queue.notice(across, 100, 1); queue.notice(beside, 9, 1); queue.notice(across, 25, 1);
+  assert.ok(queue.start(1, 1, true, load));
+  assert.equal(starts[0], beside);
+  queue.notice(across, 2, 1);
+  assert.equal(queue.start(1, 1, true, load), false, 'a personal body gets the next turn');
+  queue.notice(across, 2, 1);
+  assert.equal(queue.start(1, 1, false, load), false, 'only one shared shape at a time');
+  beside.failed = 8; finish(); await Promise.resolve();
+  queue.notice(beside, 1, 2); queue.notice(across, 12, 2);
+  assert.ok(queue.start(2, 1, true, load)); assert.equal(starts[1], across);
+  across.mesh = {}; finish(); await Promise.resolve();
+  queue.notice(gone, 1, 3); queue.remove(gone); gone.dead = true;
+  assert.equal(queue.start(3, 1, true, load), false);
+  assert.ok(queue.start(3, 0, false, load)); assert.equal(starts[2], back);
+  back.mesh = {}; finish(); await Promise.resolve();
+  assert.equal(queue.start(4, 0, false, load), false);
+  queue.notice(beside, 9, 8);
+  assert.ok(queue.start(8, 1, false, load)); assert.equal(starts[3], beside);
+  beside.dead = true; finish(); await Promise.resolve();
+  assert.equal(queue.start(9, 0, false, load), false);
+}
+{
+  const shape = {}, w = { m: { shape }, born: -1, ready: 0, show: 1 };
+  assert.equal(canMeet(w), false);
+  shape.mesh = {};
+  assert.equal(canMeet(w), false, 'not placed yet');
+  arrival(w, 0, 3);
+  assert.ok(canMeet(w));
+  w.body = { seen: true, shown: false };
+  assert.equal(canMeet(w), false, 'still waiting for the first close pose');
+  w.body.shown = true; assert.ok(canMeet(w));
+  w.body.seen = w.body.shown = false; assert.ok(canMeet(w), 'turning around');
+  shape.mesh = null; assert.equal(canMeet(w), false, 'graphics context recovery');
 }
 
 // Somebody in a leaning seat, drawn from the baked walks: the stored rotation is the turn of the body times the lean, as people with joints of their own have it
@@ -200,10 +253,53 @@ if (packs) {
     for (let i = 0; i < cloth.slot.length; i++) if (cloth.slot[i] === s && cloth.position[i * 3] > 0 && cloth.position[i * 3 + 1] < a[1] && cloth.position[i * 3 + 2] > a[2] + .05) { let w = 0, sum = 0; for (let k = i * 4; k < i * 4 + 4; k++) { sum += cloth.weights[k]; if (cloth.joints[k] === foot) w += cloth.weights[k]; } assert.equal(sum, 255); front++; if (w > 200) most++; }
     assert(front > 1 && most > front * .8, `${name}-${sex}: ${most} of ${front} points of the hem follow the foot`);
   }
+  // From a side street we can see the gap between an eye and the cheek.
+  // Cast towards the actual triangles of the shared walk, including the
+  // lower skin budget when gloves are worn. Distances here are in metres.
+  function faceContact({ mesh: { position, index }, spans, scale }) {
+    const range = kind => spans.find(([k]) => k === kind);
+    const [, start, end] = range('skin'), [, from, to] = range('marks');
+    const point = i => new THREE.Vector3().fromArray(position, 3 * index[i]);
+    const skin = [];
+    for (let i = start; i < end; i += 3) skin.push([point(i), point(i + 1), point(i + 2)]);
+    const ray = new THREE.Ray(), hit = new THREE.Vector3();
+    let top = -Infinity, bottom = Infinity;
+    function contact(p) {
+      ray.origin.copy(p); ray.origin.z++;
+      let z = -Infinity;
+      for (const [a, b, c] of skin) if (ray.intersectTriangle(a, b, c, true, hit)) z = Math.max(z, hit.z);
+      const gap = (p.z - z) * scale;
+      assert(gap > 0 && gap < .008, `face detail is ${gap * 1000} mm from the skin`);
+      top = Math.max(top, p.y); bottom = Math.min(bottom, p.y);
+    }
+    for (let i = from; i < to; i += 3) {
+      const a = point(i), b = point(i + 1), c = point(i + 2);
+      contact(a); contact(b); contact(c); contact(a.add(b).add(c).multiplyScalar(1 / 3));
+    }
+    assert((top - bottom) * scale > .045, 'the mouth and brows both survive at street distance');
+  }
+  {
+    const winter = await P.build({ ...look, shape: { child: .95 }, props: ['gloves', 'backpack', 'glasses-square'] }, 3);
+    faceContact(winter);
+    const { mesh: { position, index }, spans } = winter;
+    const [, a, b] = spans.find(([k]) => k === 'marks'), [, l, r] = spans.find(([k]) => k === 'prop');
+    let brow = -Infinity;
+    for (let i = a; i < b; i++) brow = Math.max(brow, position[index[i] * 3 + 1]);
+    for (const side of [-1, 1]) {
+      const rim = new Set();
+      for (let i = l; i < r; i++) {
+        const k = index[i] * 3;
+        if (position[k + 1] > brow - .07 && position[k] * side > .02) rim.add(k);
+      }
+      assert(rim.size >= 12, 'both spectacle rims survive alongside a backpack and gloves');
+    }
+  }
+
   // a long coat stays outside the knee that swings ahead: how far trousers that show stand off it
   { const { createBody } = await import('../public/people/pose.js'), bank = openMotion(read('public/avatar-assets/motion.bin'));
     for (const sex of ['f', 'm']) { // the full pack: the light one has too few points for this measure
       const dressed = { ...look, sex, ...faceFor(5, { sex, age: 40 }), shape: { heavy: .24, tall: .05 }, wear: [{ name: 'slacks' }, { name: 'sweater' }, { name: 'coat-mac' }], shoes: { name: 'derby' } }, h = await P.harvest(dressed), info = await P.build(dressed, 3), body = createBody(THREE, bank, info), m = h.kinds.cloth, n = m.slot.length, M = new Float32Array(200 * 12), at = new Float32Array(n * 3), up = new Float32Array(n * 3);
+      faceContact(info);
       const of = name => h.slots.findIndex(u => (u.uMap || u.map) === `${name}-${sex}-c`), coat = of('coat-mac'), legs = of('slacks'); assert(coat > 0 && legs > 0); let most = 0; const outer = m.index.filter(v => m.slot[v] === coat);
       for (const phase of [.1, .2, .6, .65, .7, .75]) {
         body.play(bank.clips.get('callR'), phase); body.settle(); body.world(); body.write(M, 0);

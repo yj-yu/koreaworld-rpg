@@ -25,6 +25,7 @@ export function create(K) {
       yield;
       const sign = S.clear(...W(far.s - 6, far.q + 5), .4), rel = ([x, z], y) => [x - mid[0], y - y0, z - mid[1]], sg = rel(sign, S.ground(...sign)); T.box(STILL, 0x6d5238, sg[0], sg[1] + .6, sg[2], .08, 1.2, .08).box(STILL, 0xf3e6c8, sg[0], sg[1] + 1.35, sg[2], 1.2, .7, .05).box(STILL, 0xb8343a, sg[0], sg[1] + 1.55, sg[2] + .03, 1.0, .12, .01);
       far.sign = sign;
+      if (far.launch) far.point = W(far.s, far.q + 1.6);
       if (!season) { S.crowd = createCrowd(T, CROWD, [], [0, 0, 0]); S.mesh(CROWD, mid[0], y0, mid[1], { reach: 160 }); S.R.put(STILL, 0, 0, 0); return; }
       for (const [i, [kind, , , k]] of R.FLOATS.entries()) { lantern(T, BIG + i, kind, k); yield; } for (let i = 0; i < R.KEEP; i++) small(T, OWN + i, i); yield;
       const places = [];
@@ -64,17 +65,7 @@ export function create(K) {
       feel.film = lit ? .3 : 0; feel.cheer = show.row ? .3 : 0; S.crowd.step(S.R, dt, S.wet ? 0 : R.OPEN(day) ? lit ? 1 : .4 : 0, feel); if ((lap -= dt) < 0) { lap = 3.4; sound('slosh', near * .25); }
     },
     offers(S, offer) {
-      offer(...far.sign, 2.4, '🏮', '유등축제 안내 보기', about);
-      if (!season) return;
-      if (far.launch && R.LIGHTS(S.day) && S.day.h < 23) {
-        const landing = far, [x, z] = W(far.s, far.q + 1.6);
-        offer(x, z, 3, '🏮', '유등 만들어 띄우기 {w}원', () => float(x, z, landing), { w: R.PRICE.float.toLocaleString() });
-      }
-      if (gate && R.OPEN(S.day)) for (const north of [true, false]) {
-        const [x, z] = W(R.BRIDGE.s, north ? bank.n - 4 : bank.s + 4);
-        const bar = gate;
-        offer(x, z, 3.4, '🎫', '사랑다리 건너기 {w}원', () => cross(x, z, north, bar), { w: R.PRICE.bridge.toLocaleString() });
-      }
+      choices((p, r, ...args) => offer(...p, r, ...args));
     },
     leave() {
       if (gate) crossing.reg.remove(gate);
@@ -83,6 +74,34 @@ export function create(K) {
       own.length = 0;
       skyline.clear();
     },
+  });
+  const distance = ([x, z]) => Math.hypot(S.P.x - x, S.P.z - z);
+  const available = type => season && R.OPEN(S.day) && (type === 'float' ? far.launch && R.LIGHTS(S.day) : !!gate);
+  const fare = type => ({ w: R.PRICE[type].toLocaleString() });
+  function choices(offer) {
+    if (available('float')) {
+      const landing = far, p = far.point;
+      offer(p, 3, '🏮', '유등 만들어 띄우기 {w}원', () => float(p, landing), fare('float'));
+    }
+    if (available('bridge')) for (const north of [true, false]) {
+      const bar = gate, p = W(R.BRIDGE.s, north ? bank.n - 4 : bank.s + 4);
+      offer(p, 3.4, '🎫', '사랑다리 건너기 {w}원', () => cross(p, north, bar), fare('bridge'));
+    }
+    offer(far.sign, 2.4, '🏮', '유등축제 안내 보기', about);
+  }
+  S.direct(offer => {
+    let local = false;
+    choices((p, r, ...args) => { if (distance(p) < r) { local = true; offer(...args); } });
+    if (!local && !available('float')) offer('🏮', '유등축제 안내 보기', about);
+  });
+  S.guide(() => {
+    let target, best = Infinity;
+    choices((p, r, icon, label, run, slots) => {
+      // Prefer a nearby counter, otherwise the lantern landing while lit.
+      const score = distance(p) < r ? 0 : p === far.sign ? Infinity : p === far.point ? 1 : distance(p);
+      if (!target || score < best) { best = score; target = { x: p[0], z: p[1], r, label: K.L(label, slots) }; }
+    });
+    return target;
   });
   function bridge(T) {
     const reg = solidsOf();
@@ -100,8 +119,11 @@ export function create(K) {
     deck = add(parts);
     gate = add(bars);
   }
-  function cross(x, z, north, bar) {
-    return S.buy({ x, z }, 3.4, R.PRICE.bridge, () => gate === bar && R.OPEN(S.day), () => {
+  // An app shortcut uses the same physical landing as a walk-up sale.
+  const onBank = (p, radius) => distance(p) < radius && S.free(...p) && G().coverAt(S.P.x, S.P.z) !== 3;
+  function cross(p, north, bar) {
+    const valid = () => gate === bar && available('bridge') && onBank(p, 3.4);
+    return S.buy({ x: p[0], z: p[1] }, 3.4, R.PRICE.bridge, valid, () => {
       if (gate !== bar || !S.on) return;
       ticket = passage(bank, north, visitor(K));
       crossing.reg.remove(gate);
@@ -112,28 +134,29 @@ export function create(K) {
       K.say('🌉 사랑다리가 열렸습니다. 유등 사이로 남강을 걸어서 건너 보세요');
     });
   }
-  function float(x, z, landing) {
+  function float(p, landing) {
     return S.act(async live => {
       const current = visitor(K), day = S.day.n;
       const valid = () => live() && current() && K.onFoot() && far === landing && day === S.day.n &&
-        R.LIGHTS(S.day) && S.day.h < 23 && Math.hypot(S.P.x - x, S.P.z - z) < 3;
+        available('float') && onBank(p, 3);
+      if (!valid()) return;
+      // Check the bank and the festival again after writing, before any debit.
+      const w = R.WISHES[wish % R.WISHES.length];
+      K.say('🏮 등에 "{w}"이라고 적습니다', { w: K.L(w) });
+      G().hands?.react?.('tie_shoe', { seconds: 3 });
+      await S.wait(2.6);
       if (!valid()) return;
       if (!await K.pay(R.PRICE.float, valid)) {
         if (valid()) K.say('가진 돈이 모자랍니다');
         return;
       }
-      if (!valid()) return;
-      const w = R.WISHES[wish++ % R.WISHES.length];
-      K.say('🏮 등에 "{w}"이라고 적습니다', { w: K.L(w) });
-      G().hands?.react?.('tie_shoe', { seconds: 3 });
-      await S.wait(2.6);
       if (!live() || !current()) return;
-      const i = (wish - 1) % R.KEEP;
+      const i = wish++ % R.KEEP;
       own[i] = { s: far.s, q: far.q - 2.5, t: 0, k: i * 1.7 };
       sound('slosh', .5);
       K.say(S.once('float', 40) ? '🏮 작은 유등이 물결을 타고 큰 등들 사이로 흘러갑니다' : '🏮 유등 하나가 더 강물에 떠갑니다');
     });
   }
-  function about() { const a = dateOf(R.nextFirst(S.day)), b = dateOf(a.n + 15); K.say(season ? '🏮 진주남강유등축제, 10월 {b}일까지. 등은 18시부터 자정까지 켜집니다' : '🏮 다음 진주남강유등축제는 {y}년 10월 {a}일부터 {b}일까지로 예상합니다', { y: a.y, a: a.d, b: b.d }); }
+  function about() { if (season && !available('float')) return K.say('🏮 유등 띄우기는 18~23시, 사랑다리는 13~23시에 이용할 수 있습니다'); const a = dateOf(R.nextFirst(S.day)), b = dateOf(a.n + 15); K.say(season ? '🏮 진주남강유등축제, 10월 {b}일까지. 등은 18시부터 자정까지 켜집니다' : '🏮 다음 진주남강유등축제는 {y}년 10월 {a}일부터 {b}일까지로 예상합니다', { y: a.y, a: a.d, b: b.d }); }
   return S.expose({ programme: show, own, get bank() { return bank; } });
 }

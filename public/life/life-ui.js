@@ -2,13 +2,13 @@
 // 가구, 벽지, 바닥, 사용 효과: public/data/life-ui.json
 import { shade } from './life.js';
 import { monthOf } from '../god/body.js';
+import { gameDay as kstDay } from '../lib/game-day.js';
 import { creditNote } from '../lib/credit-paydays.js';
 const D = document, U = p => new URL(p, D.baseURI).href, $ = id => D.getElementById(id);
 const { max, min, round, floor, hypot, random } = Math;
 const cl = (v, a = 0, b = 100) => max(a, min(b, v));
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const fill = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
-const kstDay = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 
 export async function mountUi(c) {
   const { G, sv, save, toast, has, addWon, home, contacts, homeD, atHome, log, addMl, mls, moodScore, moodOf, lvl, gainSk, addNeeds, metric, checkGoal, refreshGu, pill } = c;
@@ -18,16 +18,24 @@ export async function mountUi(c) {
   // 창 -----------------------------------------------------------------------------------------------------------
   const win = D.createElement('div'); win.id = 'life-win'; win.setAttribute('role', 'dialog'); win.setAttribute('aria-modal', 'true');
   win.setAttribute('aria-labelledby', 'lf-title'); win.inert = true; D.body.appendChild(win);
-  let opener;
+  let opener, reading;
   let open = false, tab = 'me', sel = null, placing = null, cv = null, raf = 0, me = { x: 3.5, y: 3.5, tx: 3.5, ty: 3.5, bub: '', bt: 0 };
   const A = {}; let aid = 0; const on = fn => { const k = 'a' + aid++; A[k] = fn; return k; };
   win.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && A[b.dataset.a]) { e.stopPropagation(); A[b.dataset.a](); } });
   function show(t) { if (!open) opener = D.activeElement; win.inert = false; open = true; if (t) tab = t; win.classList.add('on'); D.exitPointerLock?.(); refreshGu(); render(); win.querySelector("nav .on")?.focus({ preventScroll: true }); }
-  function close() { open = false; placing = null; sel = null; win.classList.remove('on'); win.inert = true; opener?.focus?.({ preventScroll: true }); cancelAnimationFrame(raf); raf = 0; }
+  function close() {
+    if (reading) { reading.abort(); reading = null; win.querySelector('.lf-wish')?.remove(); }
+    // Each page rebuild replaces translated rows. Drop their old source nodes
+    // at close so a short diary does not wait for the next global sweep.
+    if (open) globalThis.__i18n?.releaseDetached?.();
+    open = false; placing = null; sel = null; win.classList.remove('on'); win.inert = true;
+    opener?.focus?.({ preventScroll: true }); cancelAnimationFrame(raf); raf = 0;
+  }
   const bar = (v, c) => `<span class=lf-bar><i style="width:${cl(v).toFixed(0)}%;background:${c}"></i></span>`;
   const won = n => fill(T.won, { n: round(n).toLocaleString() });
 
   function render() {
+    reading?.abort(); reading = null;
     for (const k in A) delete A[k]; aid = 0; sv.dec = decor();
     const focused = win.contains?.(D.activeElement) ? D.activeElement : null;
     const oldBody = win.querySelector('.lf-bd');
@@ -36,7 +44,15 @@ export async function mountUi(c) {
     const scroll = same ? oldBody.scrollTop : 0;
     const tabs = T.tabs.map(([k, l]) => `<button aria-pressed="${k === tab}" class="${k === tab ? 'on' : ''}" data-a="${on(() => { tab = k; sel = null; placing = null; render(); })}">${l}</button>`).join('');
     win.innerHTML = `<div class=lf-hd><b id=lf-title>${T.title}</b><nav>${tabs}</nav><button class=lf-x aria-label="닫기" data-a="${on(close)}">✕</button></div><div class=lf-bd data-tab="${tab}">${body()}</div>`;
-    G.screens?.life(win, (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n);
+    reading = new AbortController();
+    const { signal } = reading;
+    G.screens?.life(win, (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n, signal);
+    const notes = tab === 'diary' && win.querySelector('.lf-wish');
+    if (notes) {
+      addEventListener('koop:gameday', render, { once:true, signal });
+      import('../god/after-wish.js').then(m => !signal.aborted && m.diary(notes, G, close, signal))
+        .catch(() => { if (!signal.aborted) notes.remove(); });
+    }
     if (financeOpen) win.querySelector('.lf-finance').open = true;
     win.querySelector('.lf-bd').scrollTop = scroll;
     if (focused) {
@@ -95,7 +111,12 @@ export async function mountUi(c) {
         + `<h4>${T.goalChange}</h4><div class="lf-asps sm">${pick}</div>`;
     }
     if (tab === 'skill') return `<p class=lf-note>${T.skillNote}</p>` + J.skills.map(([k, i, n]) => { const l = lvl(k), x = sv.sk[k] || 0, a = 20 * (l - 1) ** 2, b = 20 * l ** 2; return `<div class=lf-need><span>${i} ${n}</span>${bar(l >= 10 ? 100 : (x - a) / (b - a) * 100, '#8b5cf6')}<em>${fill(T.lv, { l })}</em></div>`; }).join('');
-    if (tab === 'diary') { if (sv.day !== kstDay()) { sv.day = kstDay(); sv.log = []; } return `<h4>${T.diaryH} (${sv.day})</h4>` + (sv.log.slice().reverse().map(([t, x]) => `<div class=lf-log><small>${t}</small>${esc(x)}</div>`).join('') || `<p class=lf-note>${T.diaryNone}</p>`); }
+    if (tab === 'diary') {
+      if (sv.day !== kstDay()) { sv.day = kstDay(); sv.log = []; }
+      const notes = sv.miracle ? '<div class="lf-wish" translate="no"></div>' : '';
+      return notes + `<h4>${T.diaryH} (${sv.day})</h4>` + (sv.log.slice().reverse().map(([t, x]) =>
+        `<div class=lf-log><small>${t}</small>${esc(x)}</div>`).join('') || `<p class=lf-note>${T.diaryNone}</p>`);
+    }
     // 우리 집
     const h = home();
     if (!h) return `<p class=lf-note>${T.noHome}</p><button class=lf-btn data-a="${on(() => { close(); G.phone?.().then(p => p.go?.('home')); })}">${T.openPhoneHome}</button>`;
@@ -213,13 +234,21 @@ export async function mountUi(c) {
   // 가구 사용: 그 앞까지 걸어가서 효과
   function useItem(i) {
     const o = sv.room.it[i], a = o && ITEM[o[0]], u = a && J.uses[a[9]]; if (!u) return;
+    const room = sv.room;
     if (!atHome()) return toast(fill(T.farHome, { d: round(homeD()) + 'm' }));
     const [w, d] = dims(o[0], o[3]); me.tx = cl(o[1] + w + 0.4, 0.4, N - 0.4); me.ty = cl(o[2] + d / 2, 0.4, N - 0.4);
     if (o[1] + w >= N) { me.tx = cl(o[1] + w / 2, 0.4, N - 0.4); me.ty = cl(o[2] + d + 0.4, 0.4, N - 0.4); }
     setTimeout(async () => {
-      if (a[9] === 'cook') { if (!(await addWon(-J.cookCost))) return toast(T.noMoney); toast(fill(T.cooked, { p: J.cookCost.toLocaleString() })); }
+      if (room !== sv.room || !room.it.includes(o) || !atHome()) return;
+      if (a[9] === 'cook') {
+        const paid = await addWon(-J.cookCost, room);
+        if (room !== sv.room) return;
+        if (!paid) return toast(T.noMoney);
+        toast(fill(T.cooked, { p: J.cookCost.toLocaleString() }));
+      }
       const [verb, need, ml, sk, xp, emo] = u;
       addNeeds(need); if (ml) addMl(ml); gainSk(sk, xp);
+      c.remember(a[9]);
       if (a[9] === 'sleep') { // 깃든 동안 하늘은 그 사람의 시계를 따른다. 밤이면 시계를 아침까지 넘기고 낮이나 함께하기에서는 그대로 둔다 (public/home/home.js 와 같은 규칙)
         const N = typeof G.npc === 'function' ? G.npc() : G.npc, h = N?.life ? N.simH : null;
         if (h == null) { G.env?.applyTod?.(3); toast(T.slept); }

@@ -126,6 +126,16 @@ function solver(bank,rig,fitted) {
     const opts={side:side<0?'L':'R',w:prior?1:w};
     if (name==='selfie') opts.arg={pair:true};
     if (name==='map_point') opts.arg={age:t*2};
+    if (name==='knocked_down' && t>1) opts.off=t-1;
+    if (contact?.spare!=null) opts.arg={one:contact.spare===1,none:contact.spare===0};
+    if (contact?.impact) {
+      const {offer}=contact.impact;
+      if (offer) {
+        offer.height=scale*(fitted?1:contact.height);
+        offer.width=scale*(fitted?1:contact.width);
+      }
+      opts.arg=contact.impact;
+    }
     if (prior) {
       // Solve both poses from the same step. A wave leans the spine,
       // which would otherwise displace the target of the reaching arm.
@@ -172,7 +182,7 @@ function solver(bank,rig,fitted) {
         // The rigid hand rests on its edge. The fitted hands reach with
         // their fingertips, with different bends on either wrist.
         arg:{point:[(x+(fitted?.018:.012)*side)/d,(y+clearance)/h,(fitted?z:z-.02)/d],brace}});
-    } else if (contact?.stance) pose.push(at(name,t,opts));
+    } else if (contact?.stance || contact?.spare!=null) pose.push(at(name,t,opts));
     else if (contact?.local) pose.push(at(name,t,{...opts,arg:{point:contact.local}}));
     else if (contact) {
       pose.push(touch(contact,opts.side,t,opts.w,scale,fitted));
@@ -439,7 +449,14 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
     const action=actions[code-1];
     const ground=action==='pick_up',paper=action==='flyer',snack=action==='snack';
     const bow=action==='bow' || action==='bow_deep';
-    const bend=ground || bow || action==='lean_knees' || action==='reassure';
+    const tumble=action==='tumble',bumped=action==='bumped';
+    const prone=tumble || action==='knocked_down' || action==='on_stretcher';
+    const bend=bumped || ground || bow || action==='lean_knees' || action==='reassure' ||
+      prone || action==='by_fallen' || action==='cover_head' || action==='calm_down';
+    // An eight-value street reaction carries the number of spare
+    // hands, never a partner index. The native matrix count stays fixed.
+    const flexible=action==='by_fallen' || action==='cover_head' || action==='calm_down' || action==='lean_knees';
+    const loaded=values.length===8 && (flexible || action==='photo');
     const joined=values.length===11 && action==='reach';
     const local=action==='touch',rain=action==='umbrella';
     const prior=!local && values.length===10 && {name:action==='text'?'selfie':'wave',t:values[8],w:values[9]};
@@ -456,13 +473,20 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
         ground ? values.length!==11 || Math.abs(values[7])>.6 || Math.abs(values[8])>.15 ||
           values[9]<.1 || values[9]>.8 || ![0,1].includes(values[10]) :
         local ? values.length!==10 || values.slice(7).some(n=>Math.abs(n)>2) :
+        tumble ? w!==1 || (values.length!==9 && values.length!==13) ||
+          values[7]<0 || values[7]>1 || ![0,1,2,3].includes(values[8]) ||
+          values.length===13 && (values[9]<=0 || values[9]>1 || Math.abs(values[10])>.55 ||
+            Math.abs(values[11])>1.8 || Math.abs(values[12])>.55) :
+        bumped ? values.length!==11 || Math.abs(values[7])>1 || Math.abs(values[8])>1 ||
+          values[9]<0 || values[9]>1 || ![0,1,2].includes(values[10]) :
+        loaded ? values[7]!==1 && (!flexible || values[7]!==0) :
         bend ? values.length!==7 && !held :
         values.length!==7 && values.length!==8 && !held && !prior && !joined) || !values.every(Number.isFinite) || !Number.isInteger(index) ||
         values.length===8 && values[7]===-1 ||
         prior && ((values[7]===-1 ? action!=='wave_small' && action!=='text' : action!=='high_five' && action!=='take') ||
           prior.t<0 || prior.t>6 || prior.w<=0 || prior.w>1) ||
         index<=previous || !Number.isInteger(code) || code<0 || code>actions.length ||
-        Math.abs(side)!==1 || t<0 || t>6 || w<0 || w>1 || (!code && w) ||
+        Math.abs(side)!==1 || t<0 || t>(cues[action]?.[2]??6) || w<0 || w>1 || (!code && w) ||
         brow<0 || brow>1 || voice<0 || voice>1) throw Error('Invalid gesture');
     previous=index;
     while (cursor<frame.gait.length && frame.gait[cursor][0]<index) cursor++;
@@ -470,7 +494,7 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
     if (gait?.[0]!==index || actor?.[1]!=='citizen' || frame.faces[cursor]?.[0]!==index)
       throw Error('Missing gesture actor');
     const [arch,n]=actor[2].split('_'),row=Number(n);
-    const paired=!rain && !local && !bend && values.length>7 && values[7]!==-1;
+    const paired=!rain && !local && !bend && !loaded && values.length>7 && values[7]!==-1;
     const other=paired && frame.gestures.find(g=>g[0]===values[7]);
     const receipt=paired && action==='take' && actions[other?.[1]-1]==='flyer';
     const pass=paired && !receipt && (action==='give' || action==='take' && other?.[1]!==code);
@@ -501,8 +525,15 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
     } else if (receipt) {
       if (values.length!==8 || other.length!==7 || !Number.isInteger(values[7])) throw Error('Invalid flyer reply');
       if (!flyers) continue;
+    } else if (tumble) {
+      const offer=values.length===13 && {side:side<0?'L':'R',k:values[9],x:values[10],y:values[11],z:values[12]};
+      contact={stance:[],width:actor[8]*width,height:actor[8],
+        impact:{k:values[7],front:values[8]&1,rise:values[8]&2,offer}};
+    } else if (bumped) {
+      contact={stance:[],impact:{x:values[7],z:values[8],hard:values[9],one:values[10]===1,none:!values[10]}};
     } else if (ground) contact={ground:true,stance:[],x:values[7],y:values[8],z:values[9],
       brace:values[10],width:actor[8]*width,height:actor[8]};
+    else if (loaded) contact={stance:bend?[]:undefined,spare:values[7]};
     else if (bend && stance) contact={stance:[]};
     else if (local) contact={local:values.slice(7)};
     else if (joined) {
@@ -520,9 +551,9 @@ export function gestureBlock(frame,bank,rigs,readFit,devices,stance,flyers,skewe
     if (!devices && (held || holdsPhone(name))) continue;
     const phones=(rain ? !closed : snack || paper || ground || held || holdsPhone(name) || contact?.transfer?.show) ? [] : undefined;
     const fitting=frame.near?.find(r=>r[0]===index);
-    // A finder can jog after the owner. Keep only the finger grip in
-    // that stride and its crossfade, never a greeting or a paired reach.
-    const canRun=rain || held && !code && stance;
+    // A finder can jog after the owner, and a fall can interrupt a
+    // run. Never apply a greeting or paired reach to a running stride.
+    const canRun=rain || bumped || prone || held && !code && stance;
     const arms=(!rain || umbrellas) && (row<20 || canRun && row>=32 && row<48) &&
       (!gait[4] || gait[2]===0 || gait[2]===1 || canRun && gait[2]===2) && (w || prior || held || ground);
     function emit(parts,tips) {

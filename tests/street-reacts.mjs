@@ -150,4 +150,136 @@ for (const [x, y] of [[1.15, 0], [1.65, 3]]) {
   w.run(2); for (const call of calls) call.stop();
   w.run(3); assert.equal(a.re.mate, c); assert.equal(c.re.mate, a);
 }
+// Only somebody who actually goes to help counts. A pedestrian still
+// crossing, or a vendor staying at the stall, leaves the next two free
+// to approach and call. Keep the event and volunteers' choices fixed.
+for (const busy of [{ _crossWalk: true }, { stall: 'shop', st: {} }]) {
+  const w = world(), v = w.add(2, 0, { kdT: 9 });
+  const first = w.add(busy._crossWalk ? 4.25 : 1, 4, { ...busy, hs0: 1 });
+  const helper = w.add(2, 3, { hs0: 1 }), caller = w.add(2, -4, { hs0: 5 });
+  const e = w.S.post('hit', 2, 0, { who: v }); e.id = 1;
+  w.run(.1);
+  assert.equal(first.re.act, busy._crossWalk ? 'glance' : 'watch');
+  assert.equal(helper.re.act, 'help');
+  assert.equal(caller.re.act, 'call');
+  w.run(4);
+  assert.equal(helper.re.pose, 'squat');
+  assert.equal(caller.re.pose, 'call');
+}
+// A shopper carrying a bag in each hand can stay by the patient.
+// Someone with a free hand should raise the phone instead.
+{
+  const w = world(), v = w.add(2, 0, { kdT: 9 });
+  const h = w.add(1, 4, { hs0: 1 }), busy = w.add(2, 3, { hs0: 1, carry: { w: .082 }, sbg: 1 });
+  const caller = w.add(2, -4, { hs0: 5, carry: { w: .082 } });
+  const e = w.S.post('hit', 2, 0, { who: v }); e.id = 1;
+  w.run(.1);
+  assert.equal(h.re.act, 'help');
+  assert.equal(busy.re.act, 'watch');
+  assert.equal(caller.re.act, 'call');
+  assert.ok(w.R.busyness(h) > w.R.busyness(caller));
+  w.run(4);
+  assert.equal(caller.re.pose, 'call');
+}
+// Two people can meet at exactly the same point as one of them
+// gets up. The helper backs away on the pavement, without dividing
+// by the distance to the person who has just stood up.
+{
+  const w = world(), v = w.add(2, 0, { kdT: 9 });
+  const h = w.add(1, 4, { hs0: 1 });
+  const e = w.S.post('hit', 2, 0, { who: v }); e.id = 1;
+  w.run(4);
+  assert.equal(h.re.pose, 'squat');
+  v.x = h.x; v.z = h.z; v.kdT = DT / 2;
+  w.run(1.9);
+  assert.ok(Number.isFinite(h.x + h.z + h.yaw));
+  assert.ok(hy(v.x - h.x, v.z - h.z) > .55);
+  assert.equal(w.off, 0);
+}
+// The person can be knocked further along the pavement while a
+// helper is approaching. Wait for the landing and close the new gap.
+{
+  const w = world(), v = w.add(2, 0, { kdT: 9 });
+  const h = w.add(1, 4, { hs0: 1 });
+  const e = w.S.post('hit', 2, 0, { who: v }); e.id = 1;
+  w.run(4);
+  assert.equal(h.re.pose, 'squat');
+  v.kdA = true;
+  w.run(.45, () => {
+    v.z += 4 * DT;
+    assert.notEqual(h.re.pose, 'squat');
+  });
+  v.kdA = false;
+  w.run(2);
+  assert.equal(h.re.pose, 'squat');
+  const gap = hy(v.x - h.x, v.z - h.z);
+  assert.ok(gap > .4 && gap < 1.3);
+}
+// Helpers arriving on the same side must not kneel inside each other.
+// They also need to leave room while moving past the patient's head.
+for (const poles of [[], [[1.28, -1.35]]]) {
+  const w = world({ poles }), v = w.add(2, 0, { kdT: 9 });
+  const a = w.add(1, 4, { cmp: v.npc.uuid }), b = w.add(1, -4, { cmp: v.npc.uuid });
+  const e = w.S.post('hit', 2, 0, { who: v }); e.id = 1;
+  let gap = Infinity, clear = Infinity, together = 0;
+  w.run(6, () => {
+    if (a.re?.pose === 'squat' && b.re?.pose === 'squat') {
+      gap = Math.min(gap, hy(a.x - b.x, a.z - b.z)); together++;
+    }
+    for (const h of [a, b]) clear = Math.min(clear, hy(h.x - v.x, h.z - v.z));
+  });
+  assert.ok(together * DT > 1);
+  assert.ok(gap > .58, 'gap between helpers ' + gap);
+  assert.ok(clear > .4, 'steps on the patient ' + clear);
+}
+// After a short backward step they can see the response, including
+// when the pavement ends or a pole stands directly behind them.
+for (const other of ['normal', 'kerb', 'pole']) {
+  const poles = [], w = world({ poles }), v = w.add(2, 0, { kdT: 9 });
+  const h = w.add(1, 4, { hs0: 1 });
+  const e = w.S.post('hit', 2, 0, { who: v }); e.id = 1;
+  w.run(4);
+  assert.equal(h.re.pose, 'squat');
+  const x = h.x = other === 'kerb' ? .001 : 1, z = h.z = 0;
+  h.yaw = Math.PI / 2;
+  v.x = x + .56; v.z = z; v.kdT = DT / 2;
+  if (other === 'pole') poles.push([x - .35, z]);
+  let turn = 0;
+  w.run(1, () => {
+    turn = Math.max(turn, Math.abs(h.yaw - Math.PI / 2));
+  });
+  assert.ok(turn < .01);
+  assert.equal(w.off, 0);
+  if (other === 'normal') assert.ok(Math.abs(hy(v.x - h.x, v.z - h.z) - .9) < .01);
+  else assert.ok(hy(h.x - x, h.z - z) < .01);
+}
+// A helper may arrive after the witnesses have all stopped.
+for (const reported of [false, true]) {
+  const w = world(), v = w.add(2, 0, { kdT: 9 });
+  const busy = w.add(1, 4, { hs0: 2, carry: { w: .082 }, sbg: 1 });
+  const a = w.add(1, -4, { hs0: 2 }), b = w.add(2, 5, { hs0: 8 });
+  const h = w.add(2, 3, { hs0: 1 });
+  const caller = reported && w.add(2, -6, { hs0: 5 });
+  const e = w.S.post('hit', 2, 0, { who: v }); e.id = 1;
+  w.run(.1);
+  assert.equal(a.re.act, 'watch');
+  assert.equal(b.re.act, 'watch');
+  assert.equal(h.re.act, 'help');
+  w.run(4);
+  assert.equal(h.re.pose, 'squat');
+  assert.equal(busy.re.pose, null);
+  assert.equal([a, b].filter(p => p.re.pose === 'call').length, reported ? 0 : 1);
+  if (caller) assert.equal(caller.re.pose, 'call');
+}
+// This witness does not feel able to approach the patient. Calling
+// from a safe distance is still possible, unless the crew is there.
+for (const treating of [false, true]) {
+  const w = world(), v = w.add(2, 0, { kdT: 9, fell: treating && { state: 'treating' } });
+  const a = w.add(1, -4, { hs0: 2 });
+  const e = w.S.post('hit', 2, 0, { who: v }); e.id = 1;
+  w.run(.1);
+  assert.equal(a.re.act, 'watch');
+  w.run(4);
+  assert.equal(a.re.pose, treating ? null : 'call');
+}
 console.log('street reactions ok');

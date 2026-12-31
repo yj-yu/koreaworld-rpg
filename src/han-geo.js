@@ -273,20 +273,37 @@ export function bridgeSurfaceAt(x, z, latTol = 1.5, maxY = Infinity, routing = f
 // The player stands on the paving or cycle lane. Test the finished level
 // against maxY before picking a deck, including when passing below it.
 export function deckHeightAt(x, z, curY = Infinity, maxStep = 2.8) {
-  return surface(x, z, 1, curY + maxStep, false, true) ?? -Infinity;
+  return surface(x, z, 1, curY + maxStep, false, true, curY) ?? -Infinity;
 }
 
-function surface(x, z, latTol, maxY, routing, paving) {
+// The openings in the side barrier must also be open when landing from above.
+function railGap(d, s, side) {
+  const gaps = d.exits?.[side > 0 ? 1 : 0];
+  if (gaps) for (let i = 0; i < gaps.length; i += 2) if (s >= gaps[i] && s <= gaps[i + 1]) return true;
+  return false;
+}
+
+function surface(x, z, latTol, maxY, routing, paving, feet) {
   let best = null;
   forDecks(x, z, 0, (_, d, s, sl, lat) => {
     // 잠실 측도는 북단 램프만 자동 경로에 들어오면 남쪽으로 연결되지 않는다.
     if (routing && d.manual) return;
     if (s >= (d.apron?.[0] ?? d.sA)-.01 && s <= d.sB+.01 && (d.mapo ? lat <= mapoEdge(s,sl,true)+latTol && lat+latTol>=mapoEdge(s,sl) : lat <= d.w * 0.5 + latTol)) {
-      let y = deckYAt(d, s, sl);
+      const top = deckYAt(d, s, sl);
+      let y = top;
       if (paving && d.mapo && s >= mapoPath.start) {
         const v = lat - mapoPath.road(s);
         if (v >= 0) y += v >= mapoPath.centre - mapoPath.half && lat <= mapoCycleEdge(s,sl,mapoEdge)
           ? mapoPath.cycle : mapoPath.walk;
+      }
+      // The upper tube is inset from the slab edge. Leave road, spawn
+      // and routing probes at their usual level, and never pull a walker
+      // up from the paving underneath a rail.
+      if (paving && feet !== Infinity && feet > y + .5 && s >= d.sA + 1.5 && s <= d.sB - 1.5) {
+        const side = sl < 0 ? -1 : 1, cap = top + (d.mapo ? 2.28 : 1.25);
+        const centre = d.mapo ? mapoEdge(s, sl, true) - .15 - .56 : d.w * .5 - .25;
+        if (cap <= maxY && feet >= cap - .25 && Math.abs(lat - centre) <= .12 &&
+            (!d.side || d.side === side) && !railGap(d, s, side)) y = cap;
       }
       if (y <= maxY && (best === null || y > best)) best = y;
     }
@@ -318,8 +335,7 @@ export function pushBridgeWalls(p, r, y, hitOut) {
     const top = deckYAt(d, s, sl), hw = d.mapo ? mapoEdge(s,sl,true)-.15 : d.w * 0.5, sg = sl < 0 ? -1 : 1, out = lat > hw + 0.18;
     if (d.side && sg!==d.side) return;
     if (y >= (out ? top - d.t : top - 0.35) && y <= top + (d.mapo ? 2.28 : 1.25) && lat > hw - r && lat < hw + r) {
-      const gap=d.exits?.[sg>0?1:0];
-      if (gap) for (let i=0;i<gap.length;i+=2) if (s>=gap[i] && s<=gap[i+1]) return;
+      if (railGap(d, s, sg)) return;
       const dl = (out ? hw + r + 0.01 : hw - r - 0.01) - lat, dir = sg * (out ? 1 : -1);
       p.x += b.nx * sg * dl; p.z += b.nz * sg * dl;
       hit = hitOut; hit.nx = b.nx * dir; hit.nz = b.nz * dir; hit.b = d;

@@ -1,4 +1,5 @@
 // 치과(public/lib/dental-copay.js): 2026과 2027 값, 치과병원, 나이, 의료급여, 가산, 한 해 한 번 스케일링, 레진 나이. 실제 가게 카드로도 산다
+import { xz as toXZ } from '../public/visit/places.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const mem = new Map();
@@ -53,7 +54,7 @@ const element = () => { const el = { style: {}, children: [], dataset: {}, class
   appendChild(e) { e.parentNode = this; this.children.push(e); return e; }, append(...a) { a.forEach(e => this.appendChild(e)); } }; nodes.push(el); return el; };
 globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, createElement: element, head: element(), body: element(), addEventListener() {} };
 let wallet = 200000, life; const be = (uuid, age) => { life = { n: { uuid, age } }; };
-const ci = await createCityInteract({ st: { mode: 'walk', pos: { x: 0, z: 0 } }, npc: () => ({ life }), toLL: () => [37.5, 127], toast: (...a) => toasts.push(a),
+const ci = await createCityInteract({ toXZ, st: { mode: 'walk', pos: { x: 0, z: 0 } }, npc: () => ({ life }), toLL: () => [37.5, 127], toast: (...a) => toasts.push(a),
   quests: async () => ({ stats: () => ({ won: wallet }), addWon: n => { wallet += n; } }) });
 const visit = async () => { nodes.length = 0; await ci.run({ kind: 'shop', sk: 'hosp', name: '바른치과의원', icon: '+', x: 0, z: 0, cat: 1, inRoom: true }); return nodes.filter(e => e.className === 'ci-row'); };
 const label = r => r.children[0].textContent, labels = rows => rows.map(label);

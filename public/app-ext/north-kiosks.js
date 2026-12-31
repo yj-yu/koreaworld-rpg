@@ -2,9 +2,13 @@
 // directions and ground levels live with the map. These fittings are
 // illustrative. One packed mesh per booth and one atlas for the whole row.
 import { workshop, footprint } from './north-display-kit.js';
+import {rings} from './north-arm-poses.js';
+import {rod} from './north-moorings.js';
+import {frame,portrait} from './north-kimchaek-kit.js';
 
-const concrete=[132,84,120,72], pane=[4,84,120,164], wall=[388,172,116,76];
-const list=[388,84,116,72], packet=[132,172,120,76], tin=[260,84,120,164];
+const concrete=[132,84,120,72], pane=[4,84,120,72], wall=[388,172,116,76];
+const list=[388,84,116,72], packet=[260,172,120,76], tin=[260,84,120,72];
+const roastSign=[4,176,240,64];
 const drinkSign=[4,4,240,64], shopSign=[260,4,182,64];
 const tau=Math.PI*2;
 
@@ -47,26 +51,50 @@ function paint(T) {
   grain(wall,370,1,.12);
   gradient(tin,'#bebfc3','#e0e6eb','#f9fcff','#d7e2df');
   for(let i=263;i<379;i+=12){
-    fill('#59615b66',i,82,2,168);
-    fill('#ffffffa0',i+2,82,2,168);
+    fill('#59615b66',i,82,2,76);
+    fill('#ffffffa0',i+2,82,2,76);
   }
   grain(tin,460,1.2,.19);
   // Light from across the street over the deep green half-blinds.
   gradient(pane,'#183232','#49706d','#6b9a8c','#509380','#254f4a');
-  for(let i=5;i<124;i+=3)fill('#c3dac128',i,85,1,161);
+  for(let i=5;i<124;i+=3)fill('#c3dac128',i,85,1,71);
   for(const x of [21,45,91]){
-    line('#c3f3ea19',12,x+20,92,x-10,237);
-    line('#edfff22b',1.5,x+30,90,x,236);
+    line('#c3f3ea19',12,x+20,92,x+5,155);
+    line('#edfff22b',1.5,x+30,90,x+15,155);
   }
   fill('#e9e2c7',385,81,122,78);
   fill('#a64030',397,90,98,9);
   for(let j=105;j<151;j+=9) {
     fill('#596050',398,j,20+next()*39,3);fill('#975341',474,j,18,3);
   }
-  fill('#eecc87',129,169,126,82);
-  for(const y of [175,238])fill('#bd4832',134,y,116,5);
-  disc('#da562b',192,201,14);
-  for(let i=0;i<3;i++)line(['#7fa591','#316855','#174941'][i],6,137,213+i*8,175,198+i*8,207,216+i*7,247,195+i*10);
+  g.save();g.translate(128,0);
+    fill('#eecc87',129,169,126,82);
+    for(const y of [175,238])fill('#bd4832',134,y,116,5);
+    disc('#da562b',192,201,14);
+    for(let i=0;i<3;i++)line(['#7fa591','#316855','#174941'][i],6,137,213+i*8,175,198+i*8,207,216+i*7,247,195+i*10);
+  g.restore();
+
+  // The four hand-lettered blocks read "roast sweet potato".
+  const [x,y,w,h]=roastSign,ink='#922719';
+  gradient(roastSign,'#d5cec1','#fffef4','#fffdf2','#e8e0c9');
+  grain(roastSign,440,.9,.14);
+  for(const a of [x+4,x+w-4])for(const b of [y+4,y+h-4])disc('#63655e',a,b,1.4);
+  g.save();g.translate(x+17,y+9);
+  const pen=(...p)=>line(ink,5,...p);
+  pen(5,3,34,2,33,15);pen(1,20,40,20);pen(21,21,21,33);pen(7,30,7,43,37,42);
+  g.translate(54,0);
+  pen(5,6,34,5,33,29);pen(18,21,18,39);pen(1,40,40,39);
+  g.translate(54,0);
+  pen(5,5,34,4,33,21);pen(1,28,40,27);pen(20,28,20,44);
+  g.translate(54,0);
+  pen(2,7,21,6,21,37,2,38,2,7);pen(31,2,31,44);pen(32,21,40,21);
+  g.restore();
+  // A second, smaller card hangs above the roaster.
+  fill('#f9ebc9',450,10,54,47);
+  const brush=(...p)=>line(ink,2.85,...p);
+  brush(457,18,473,18,472,27);brush(455,30,475,30);brush(465,30,465,38);brush(458,37,458,48,473,48);
+  brush(480,17,480,32,490,32,490,17);brush(480,24,490,24);
+  brush(495,17,495,33);brush(495,24,500,24);brush(484,37,495,37,495,48,484,48,484,37);
 
   // Brush-like strokes on the enamel plates. No dependency on an installed
   // Korean font or a network font arriving before the first frame.
@@ -118,7 +146,7 @@ function shell({face,box,front},trim,dry) {
   box(0,.045,0,3.89,.51,2.46,clear,concrete);
   box(0,.298,0,3.93,.062,2.5,0xd2cec1);
   box(0,.349,0,3.86,.073,2.405,trim);
-  box(0,1.494,-.157,3.79,2.236,2.04,porcelain,wall);
+  box(0,1.494,-.287,3.79,2.236,1.78,porcelain,wall);
   box(0,1.47,-1.177,3.806,2.185,.045,chalk,wall);
   // Narrow folded ribs are shaded separately, including the wall seen
   // through the side lane and the back facing the neighbouring block.
@@ -160,7 +188,7 @@ function shell({face,box,front},trim,dry) {
 
   // Deep shadow in the opening. The side panels carry the reflections
   // and the two central windows have slid aside to serve the pavement.
-  box(0,1.738,.875,3.72,1.242,.055,shade);
+  box(0,1.738,.619,3.72,1.242,.055,shade);
   for(const [y,h] of [[.776,.826],[2.423,.241]]){
     box(0,y,1.028,3.765,h,.294,chalk,wall);
     for(let j=-10;j<=10;j++)box(j*.177,y,1.181,.024,h,.026,0xe4e6de);
@@ -192,10 +220,10 @@ function shell({face,box,front},trim,dry) {
   for(const s of [-1,1])box(s*.717,1.085,1.254,.038,.176,.13,steel);
   const width=dry ? .83 : 1.25;
   box(0,2.398,1.215,width+.037,.355,.097,0x55625b);
-  front(0,2.398,1.27,width,.325,clear,dry?shopSign:drinkSign);
 }
 
 function counter({face,front,box,barrel},dry) {
+  front(0,2.398,1.27,dry ? .83 : 1.25,.325,clear,dry?shopSign:drinkSign);
   // Even the near edge of the little price card is inside the sash.
   box(-.499,2.063,1.037,.353,.23,.024,0xbfb493);
   front(-.499,2.063,1.052,.337,.22,clear,list);
@@ -288,17 +316,212 @@ function counter({face,front,box,barrel},dry) {
   }
 }
 
+// Turn the long axis away from the next potato. Cut through the top
+// two facets to expose the flesh between strips of blackened skin.
+function tuber(k,x,y,z,yaw,i){
+  const t=frame(k,[x,y,z],yaw),russet=i%2?0x793a37:0x964039;
+  const skin=[0x462228,russet,0x70332a,0x4e2a2a],char=0x37252a;
+  rings(t,[[.004,-.029,0,.045,.016],[.002,-.014,0,.076,.029,skin[i%4]],
+    [0,.013,0,.082,.033,russet],[-.006,.027,0,.056,.019,0x683128],
+    [-.012,.033,0,.024,.006,char]],7);
+  function patch(a,b,c,d,tone){
+    t.face(a,b,c,null,tone);t.face(a,c,d,null,tone);
+  }
+  patch([-.043,.022,.025],[.036,.026,.021],[.021,.037,-.009],
+    [-.031,.036,-.009],i%3?0xffca64:0x4b2621);
+  patch([-.058,.018,.027],[-.029,.011,.034],[-.034,.022,.027],
+    [-.052,.025,.022],char);
+}
+
+function bowl(k,x,y,z,nuts){
+  const {barrel}=k;
+  barrel(x,z,[[y,.055,0xc2b8a9],[y+.009,.057,porcelain],[y+.049,.102,0x647e89],
+    [y+.058,.109,chalk],[y+.066,.112,0xfbf7e6],[y+.067,.106,0xece6d4],
+    [y+.03,.069]],13);
+  if(!nuts)return;
+  for(let i=0;i<12;i++){
+    const a=i*2.4,d=Math.sqrt(i%7)*.031;
+    const u=x+Math.cos(a)*d,v=z+Math.sin(a)*d,b=y+(i<7?.03:.057);
+    const top=i%3?0xf7c465:0x361b13;
+    barrel(u,v,[[b,.012,0x4d2c1e],[b+.011,.019,0x6b3324],
+      [b+.023,.017,0x391c13],[b+.029,.011,top],[b+.033,.005]],6);
+  }
+}
+
+function roast(k){
+  const {front,box}=k;
+  front(0,2.398,1.27,1.25,.325,clear,roastSign);
+  // Three pull-out trays, a heat shield and a slotted vent.
+  box(-.553,1.521,.931,.478,.572,.455,0x626564);
+  for(let j=0;j<3;j++){
+    const z=j===2?1.26:1.16,y=1.36+j*.169;
+    box(-.553,y,z-.081,.446,.143,.161,0x333130);
+    box(-.553,y,z,.436,.129,.032,steel);
+    box(-.553,y-.025,z+.021,.419,.056,.015,0x777575);
+    for(const x of [-.647,-.459])box(x,y,z+.043,.019,.035,.065,smoke);
+    box(-.553,y,z+.076,.231,.03,.035,0x693f2d);
+    for(const x of [-.74,-.366])front(x,y+.026,z+.017,.019,.019,smoke);
+  }
+  box(-.553,1.806,.963,.493,.028,.51,silver);
+  for(let i=0;i<6;i++)box(-.725+.069*i,1.276,1.163,.036,.034,.012,shade);
+}
+
+function display(k){
+  const {box}=k;
+  // A shallow tray rests just behind the edge of the serving ledge.
+  box(.577,1.247,1.193,.472,.026,.413,0x925d3e);
+  for(const d of [-1,1]){
+    box(.577+d*.23,1.283,1.193,.019,.07,.409,0xd7a26b);
+    box(.577,1.284,1.193+d*.199,.448,.071,.014,0xc08c57);
+  }
+  // Slip paper, a narrow shelf and a row of canisters behind the till.
+  box(0,2.012,.801,1.619,.031,.267,0x875f3d);
+  box(0,2.013,.94,1.624,.047,.022,0xbe9962);
+  for(const d of [-1,1]){
+    box(d*.766,1.94,.753,.043,.134,.172,steel);
+    for(let i=0;i<4;i++){
+      const x=d*(.254+i*.134);
+      for(let j=0;j<3;j++)box(x,2.052+j*.043,.814,.123,.043,.194,
+        [0xbfa46f,0xdac299,0xf1ddaa][j]);
+      box(x,2.094,.914,.013,.131,.009,0x845424);
+    }
+  }
+  for(let i=0;i<5;i++){
+    const x=.394+i*.095;
+    k.barrel(x,.789,[[1.718,.04,0x28544e],[1.746,.041,0xe4c88d],
+      [1.852,.042,i%2?red:0x305941],[1.868,.046,steel],[1.885,.044]],9);
+  }
+  box(.576,1.694,.788,.484,.048,.214,0xb58559);
+  box(.576,1.62,.706,.397,.099,.066,0x887057);
+  // A card over the oven, right above the serving bowls.
+  box(-.394,1.911,1.105,.242,.149,.028,0x794f34);
+  k.front(-.394,1.911,1.121,.226,.136,clear,[452,12,50,43]);
+  for(const x of [-.479,-.309])rod(k,[x,2.061,1.084],[x,1.963,1.131],.006,0x946641);
+  box(-.394,2.054,1.002,.224,.022,.181,steel);
+  for(let i=0;i<10;i++){
+    const j=i%5;
+    tuber(k,.407+j*.085,1.289,i<5?1.099:1.281,75+i*19%27,i);
+  }
+  for(let i=0;i<4;i++)tuber(k,.454+i*.081,1.343,1.202,73+i*8,i);
+  tuber(k,.467,1.384,1.193,28,5);
+  tuber(k,.659,1.387,1.235,-23,7);
+  for(let i=0;i<3;i++)bowl(k,-.16,1.234+.025*i,1.228,i===2);
+}
+
+function server(k,teal){
+  const skin=0xe7ad85,vest=teal?0x137678:0xb22323,white=0xfffbee;
+  const fold=teal?0x19888b:0xc62c2d;
+  const p=frame(k,[.097,0,.928]);
+  rings(p,[[0,1.194,-.02,.151,.119],[0,1.343,-.008,.165,.115,vest],
+    [0,1.466,.006,.196,.133,fold],[0,1.553,.002,.191,.111,vest],
+    [0,1.605,0,.084,.074,vest],[0,1.604,0,.062,.067,white],
+    [0,1.675,.029,.051,.05,skin]],12);
+  for(const d of [-1,1]){
+    // Reflect both the collar and its winding.
+    const lapel=(a,b,c,col)=>d===1?p.face(a,b,c,null,col):p.face(c,b,a,null,col);
+    const mid=[0,1.417,.145],side=[d*.085,1.571,.098],top=[0,1.598,.087];
+    lapel(mid,side,top,white);
+    const tip=[d*.043,1.502,.14],edge=[d*.111,1.576,.091];
+    const neck=[d*.044,1.612,.076],tab=[d*.009,1.573,.106];
+    lapel(tip,edge,tab,0xe6e6df);
+    lapel(tab,edge,neck,white);
+    rings(p,[[d*.203,1.263,.054,.052,.063],[d*.211,1.298,.049,.061,.073,0xd5d2c6],
+      [d*.185,1.464,.003,.066,.076,white],[d*.165,1.535,0,.048,.065,white],
+      [d*.159,1.567,0,.021,.022,0xe7e3d9]]);
+  }
+  p.box(.091,1.481,.124,.081,.043,.009,porcelain);
+  p.box(.093,1.487,.13,.053,.007,.006,vest);
+  for(const y of [1.363,1.307])p.box(0,y,.112,.014,.014,.009,0xf2c880);
+  const neckStart=k.count;
+  const head=frame(p,[0,1.725,.042],8,-.184);
+  // The shared portrait normally uses a double-sided material.
+  // Split the bent lashes and fringe for separate normals here.
+  portrait({...head,face(a,b,c,d,col,uv,shade){
+    head.face(a,b,c,null,col,uv,shade);
+    if(d)head.face(a,c,d,null,col,uv,shade);
+    else if(shade==null)head.face(c,b,a,null,col,uv);
+  }},skin,0);
+  // The side cap is folded to a crest, with pale piping on both edges.
+  rings(head,[[0,.069,-.017,.116,.119],[0,.081,-.017,.117,.121,vest],
+    [0,.091,-.017,.116,.119,white],[0,.15,-.025,.091,.111,vest],
+    [0,.18,-.036,.051,.094,teal?0x449795:0xd43b30],[0,.198,-.046,.011,.08,vest],
+    [0,.203,-.047,.003,.071,teal?0x9bd1b9:0xf48d6a]],12);
+  const elbowStart=k.count;
+  for(const d of [-1,1]){
+    const arm=frame(p,[d*.21,1.299,.051],d*23,-1.28);
+    rings(arm,[[0,-.032,0,.041,.039],[0,.036,0,.063,.065,white],
+      [0,.114,0,.052,.05,0xe7e2cd],[0,.181,0,.042,.041,white],
+      [0,.197,0,.047,.04,0xd0d1c0],[0,.214,0,.048,.041,white],
+      [0,.214,0,.029,.03,skin],[0,.248,0,.031,.024,skin],
+      [-d*.009,.285,0,.044,.026,skin],[-d*.022,.333,0,.033,.021,0xd69876],
+      [-d*.03,.348,0,.017,.012,skin]]);
+    rod(p,[d*.109,1.381,.296],[d*.087,1.426,.318],.012,skin);
+  }
+  bowl(k,.097,1.391,1.27,true);
+  return [neckStart,elbowStart];
+}
+
+// At the counter the seller looks up and tips both forearms about
+// the same elbow line. The bowl and fingers stay in the same frame.
+// Copy only these vertices, once, when approached during winter.
+function greeting(g,[neck,elbow]){
+  const {position,normal}=g.attributes;
+  const first=neck*3,rest=position.array.slice(first),light=normal.array.slice(first);
+  function rotate(start,finish,cy,cz,pitch,yaw){
+    const c=Math.cos(pitch),s=Math.sin(pitch),u=Math.cos(yaw),v=Math.sin(yaw);
+    for(let i=start;i<finish;i+=3){
+      const x=rest[i]-.097,y=rest[i+1]-cy,z=rest[i+2]-cz,d=z*c-y*s;
+      const j=first+i;
+      position.array[j]=.097+x*u-d*v;
+      position.array[j+1]=cy+y*c+z*s;
+      position.array[j+2]=cz+x*v+d*u;
+      const a=light[i],b=light[i+1],f=light[i+2],h=f*c-b*s;
+      normal.array[j]=Math.round(a*u-h*v);
+      normal.array[j+1]=Math.round(b*c+f*s);
+      normal.array[j+2]=Math.round(a*v+h*u);
+    }
+  }
+  const arms=(elbow-neck)*3;
+  return now=>{
+    const t=now*.001,lift=.5-.5*Math.cos(t*1.34);
+    rotate(0,arms,1.631,.949,lift*.252-.066,.126*Math.sin(t*.826));
+    rotate(arms,rest.length,1.299,.979,lift*.142-.036,0);
+    for(const buf of [position,normal]){
+      buf.clearUpdateRanges();buf.addUpdateRange(first,rest.length);buf.needsUpdate=true;
+    }
+  };
+}
+
 // Local +z points out to the pavement. The collision follows the cabin,
 // leaving space below the eaves and in front of the serving ledge.
 export function createScenery({T,scene,collider,sites}) {
   const map=paint(T);
   const material=new T.MeshLambertMaterial({map,vertexColors:true});
   const meshes=[],hits=sites.map(p=>footprint(p,1.95,-1.23,1.26,2.8));
-  for(const {x,z,y,angle,dry} of sites) {
-    const kit=workshop(T);
-    shell(kit,dry?0x28595e:0x08624b,dry);
+  const windows=[];
+  for(const {x,z,y,lat,angle,dry} of sites) {
+    const kit=workshop(T,256,[510,34,0,0]);
+    // Pack the common shell between the two displays. Each season is
+    // one continuous index range. The closed shop omits food and staff.
     counter(kit,dry);
-    const mesh=new T.Mesh(kit.finish(),material);
+    const first=kit.count;
+    shell(kit,dry?0x28595e:0x08624b,dry);
+    const last=kit.count;
+    let open,joints;
+    if(!dry){
+      roast(kit);
+      open=kit.count;
+      display(kit);
+      joints=server(kit,angle>180);
+    }
+    const g=kit.finish();
+    if(!dry){
+      const at=v=>g.index.array.findIndex(i=>i>=v);
+      const winterStart=at(first),summerEnd=at(last),closed=at(open);
+      g.setDrawRange(0,summerEnd);
+      windows.push({g,x,y,z,lat,winterStart,summerEnd,closed,joints});
+    }
+    const mesh=new T.Mesh(g,material);
     mesh.name=dry?'KP streetside kiosk':'KP drinks kiosk';
     mesh.position.set(x,y,z);
     mesh.rotation.y=-angle*tau/360;
@@ -309,14 +532,34 @@ export function createScenery({T,scene,collider,sites}) {
     scene.add(mesh);
   }
   collider?.addExtra(hits);
-  return {dispose(){
+  let season,day;
+  function watch(read,hour,pos,now){
+    if(!windows.length)return;
+    const when=Date.now(),date=Math.floor((when+32400000)/86400000);
+    if(read&&(read!==season||date!==day)){
+      day=date;season=read;
+      for(const booth of windows)booth.winter=read(when,booth.lat,booth.y).k==='bare';
+    }
+    hour??=globalThis.__game?.clockH?.()??12;
+    for(const booth of windows){
+      const {g,winter,winterStart,summerEnd,closed,x,z}=booth;
+      const start=winter?winterStart:0;
+      const end=winter?(hour>=8&&hour<18?g.index.count:closed):summerEnd;
+      if(g.drawRange.start!==start||g.drawRange.count!==end-start)g.setDrawRange(start,end-start);
+      if(winter&&end===g.index.count&&pos&&(pos.x-x)**2+(pos.z-z)**2<20**2){
+        booth.greet??=greeting(g,booth.joints);
+        booth.greet(now??performance.now());
+      }
+    }
+  }
+  return {watch,dispose(){
     if(!meshes.length)return;
     collider?.removeExtra(hits);
     for(const mesh of meshes){
       scene.remove(mesh);
       mesh.geometry.dispose();
     }
-    meshes.length=0;
+    meshes.length=windows.length=0;
     material.dispose();
     map.dispose();
   }};

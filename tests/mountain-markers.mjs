@@ -92,6 +92,49 @@ try {
   }
   assert.ok(remote > 100);
   console.log('[PASS] course signs', total, 'beyond the old activity radius', remote);
+  // At Jungsan-ri and Yuilsa the near road mesh covers all six possible
+  // board positions. The arrival pins are offset from the mapped trailhead.
+  const head = id => data.P.find(s => s.rows?.some(c => c.id === id));
+  const maps = (x, z, y) => check(x, z, y).filter(p => p.s?.course);
+  const { free, cover, H } = env;
+  env.free = () => false;
+  for (const [id, x, z] of [['jungsanri', 67960.78, 250793.16], ['yuilsa', 170383.47, 50090.15]]) {
+    const s = head(id), { solid } = place(s, courses.build);
+    assert.deepEqual(solid, [], 'no posts on a road or pavement');
+    assert.ok(worth(x, z, 800, env.markers));
+    const [p] = maps(x, z);
+    assert.equal(p?.label, '등산로 안내도', id);
+    assert.deepEqual([p.x, p.z], [s.x, s.z]);
+    p.run();
+    assert.ok(messages.at(-1).includes(s.rows[0].end));
+    const count = messages.length;
+    assert.equal(maps(s.x + 6, s.z).length, 0);
+    assert.equal(maps(x, z, 906).length, 0);
+    p.run();
+    globalThis.__game.st.mode = 'drive';
+    assert.equal(maps(x, z).length, 0);
+    p.run();
+    globalThis.__game.st.mode = 'walk';
+    env.markers.delete(s.k);
+    assert.equal(maps(x, z).length, 0);
+    p.run();
+    assert.equal(messages.length, count, 'discard a prompt after moving, boarding or unloading');
+  }
+  const s = head('sangwonsa');
+  env.cover = () => 3;
+  assert.equal(place(s, courses.build).marker, undefined, 'no trail map on water');
+  env.cover = cover;
+  // A board on the far side of the road has its own height and position.
+  env.free = (x, z) => x > s.x + 3.5;
+  env.H = (x, z) => x > s.x + 2 ? 904 : 900;
+  const { marker, solid } = place(s, courses.build);
+  assert.equal(solid.length, 2);
+  assert.deepEqual(maps(140219.08, -24490.88).map(p => p.label), ['등산로 안내도']);
+  assert.deepEqual(maps(s.x, s.z).map(p => p.label), ['안내판 읽기'], 'board wins when both are in range');
+  assert.deepEqual(maps(s.x, s.z, 896).map(p => p.label), ['등산로 안내도']);
+  assert.equal(maps(marker.x, marker.z, 904)[0].s, marker);
+  env.markers.clear();
+  Object.assign(env, { free, H });
   for (const g of GATES) {
     const [x, z] = xz(g.lat, g.lon);
     const s = { ...g, x, z, day: { m: 7, d: 22 } };

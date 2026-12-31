@@ -7,6 +7,7 @@
 // V 키로 시점을 바꾼다: 따라가기(우주선 뒤), 고정: 태양계(카메라는 그대로 있고 로켓만 움직인다), 고정: 천체(로켓이 있는 천체 둘레).
 // 지구 자전은 그리니치 항성시로 돌려 낮과 밤이 실제 시각과 맞는다. 지구 해안선은 Natural Earth(퍼블릭 도메인).
 import { loadCraft, byDistance } from '../app-ext/craft-pack.js';
+import { samePlayer, visitor } from '../lib/visitor.js';
 import { planetElements, orbitPointEcl, planetEcl, moonEcl, SATS, satDir, satDirAt, satNodeRad, altU } from './orbits.js';
 const D = globalThis.document, M = Math, PI = M.PI, RAD = PI / 180, J2000 = 946728e6;
 const NARO = [34.4319, 127.5347]; // 나로우주센터 (전남 고흥 외나로도), 발사대 위치는 근사
@@ -186,7 +187,8 @@ function nearTick() {
   if (mode || !G.st) return;
   const [x, z] = naroXZ(), d = M.hypot(G.st.pos.x - x, G.st.pos.z - z);
   if (d < 2600) { if (!pad && (d > 900 || findSite())) { if (site) buildPad(); } else if (pad) placePad(); } else if (d > 4200 && pad) dropPad();
-  if (d < 450 && pad) { const b = el('sp-btn', '🚀 나로호 타기<small>Shift+L</small>', 'button'); b.onclick = () => go(); } else rmEl('sp-btn');
+  const trip = G.st.activityTrip;
+  if (d < 450 && pad && !(trip?.id === 'naro' && typeof globalThis.__spaceGo === 'function' && trip.close())) { const b = el('sp-btn', '🚀 나로호 타기<small>Shift+L</small>', 'button'); b.onclick = () => go(); } else rmEl('sp-btn');
 }
 
 // ---------- 입력 ----------
@@ -235,17 +237,29 @@ function bindInput(on) {
 const launch = { t: -10, cam: null, s1Free: false, s1v: null, prev: null, white: 0, fov: 65, exp: 1, dir: null };
 let going = false; // the trip to the pad takes seconds: a second press then would start the countdown over after lift-off
 export async function go() {
-  if (mode || going) return;
+  if (mode || going) return false;
+  const ctx = { G: () => G }, same = samePlayer(ctx), { metro, tpFrom } = G.st;
+  let current = visitor(ctx);
+  // Only a jump made here can hand the launch to its new arrival.
+  // A later map choice, replacement citizen or cancelled jump wins.
+  async function travel(x, z) {
+    const moved = await G.teleport(x + 60, z + 60, false, {
+      onMove() { if (same()) current = visitor(ctx); },
+    });
+    return moved !== false && current();
+  }
   going = true;
   try {
     const [x, z] = naroXZ();
     if (M.hypot(G.st.pos.x - x, G.st.pos.z - z) > 600) {
       toast('🚀 나로우주센터로 가는 중');
-      await G.streamer.ensureInitial(x, z); await G.teleport(x + 60, z + 60);
+      await G.streamer.ensureInitial(x, z);
+      if (!current() && !(metro && same() && G.st.metro === metro && G.st.tpFrom === tpFrom)) return false;
+      if (!await travel(x, z)) return false;
     }
     if (!findSite()) site = [x, z];
     if (!pad) buildPad(); placePad();
-    if (M.hypot(G.st.pos.x - site[0], G.st.pos.z - site[1]) > 200) await G.teleport(site[0] + 60, site[1] + 60);
+    if (M.hypot(G.st.pos.x - site[0], G.st.pos.z - site[1]) > 200 && !await travel(...site)) return false;
   } finally { going = false; }
   if (G.ui?.isOpen) G.ui.close(); // a menu opened on the way would lie over the launch and keep its keys
   if (G.st.mode !== 'walk') G.setMode('walk');

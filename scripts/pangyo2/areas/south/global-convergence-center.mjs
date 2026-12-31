@@ -67,7 +67,12 @@ export function build(a) {
   for (const r of yards) { a.mass(r, 56, Q, STONE, { box: false }); a.floor(r, Q); }
 
   const top = ROOF + .6, HEX = 0x93a5b0, base = r => groundSpan(r)[0] - 3;
-  for (const r of [[W, S, K[0], N], [N, K[0], K[1], K[2]], [N, K[3], K[4]], [M, SE, NE, J[2]], [J[2], NE, NW, J[0]]]) a.mass(r, base(r), top, HEX);
+  for (const r of [[W, S, K[0], N], [N, K[0], K[1], K[2]], [N, K[3], K[4]], [M, SE, NE, J[2]]]) a.mass(r, base(r), top, HEX);
+  // The upper wall steps back around the entrance and the lower glass lobby.
+  const wing = [J[2], NE, NW, J[0]];
+  a.mass(wing, base(wing), top, HEX, { roof: Q });
+  a.cap([...wing, J[1]], Q, ROOF);
+  a.cap(lobby, Q, Q + 7);
   a.mass(over, SOFFIT, top, HEX, { open: true });
   return { h: top - G };
 }

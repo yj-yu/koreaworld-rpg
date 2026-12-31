@@ -143,6 +143,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-22: Thank you for distinguishing isolated spikes from recurring slow frames in distant crowds while keeping the performance budget in place.
 - 2026-12-22: Thank you for drawing distinct icons for climbing, descending and landing on a phone. You kept the screen reader labels and documented eight before and after views.
 - 2026-12-22: Thank you for connecting Seoul Station Square to the concourse, gates, intercity trains and metro. You also checked that travelers can walk between platforms on one ticket.
+- 2026-12-31: Thank you for giving Seoul’s markets their own shopfronts, voices and things to do, from a lunch box at Tongin to a night auction at Garak. You also reduced the work needed to draw crowds, rooftops, railways and riverside birds.
 
 - Main areas: `design-principle/changes`, `tests`, `public/traffic-ext`, `public/metro`
 - Biggest pieces of work:
@@ -394,6 +395,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-22: 멀리 있는 군중을 처리할 때 한 번 튄 시간과 반복되는 지연을 구별해 주셨습니다. 성능 기준은 지키면서 같은 문제가 이어지는지 알 수 있게 해 주셔서 고맙습니다.
 - 2026-12-22: 휴대폰에서 상승과 하강, 착지를 구별할 수 있도록 비행 버튼을 새로 그려 주셨습니다. 화면 낭독기로 들을 수 있는 이름과 여덟 가지 전후 비교도 남겨 주셔서 감사합니다.
 - 2026-12-22: 서울역 광장에서 대합실과 개찰구를 지나 기차에 오르고 도시철도로 갈아탈 수 있게 해 주셨습니다. 같은 표로 승강장 사이를 오가는 길까지 살펴 주셔서 고맙습니다.
+- 2026-12-31: 통인시장에서 엽전으로 도시락을 채우고 가락시장에서 밤 경매를 구경할 수 있게 가게와 상인, 골목을 세심하게 만들어 주셔서 감사합니다. 군중과 옥상, 철길과 물가의 새를 그리는 부담도 줄여 주셨습니다.
 
 - 주로 한 곳: `design-principle/changes`, `tests`, `public/traffic-ext`, `public/metro`
 - 가장 큰 작업:

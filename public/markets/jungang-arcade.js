@@ -8,6 +8,7 @@ import { lin, tools } from './jungang-build.js';
 const { sin, cos, PI, hypot, max, min, abs } = Math, G = () => globalThis.__game;
 export const OPEN = [7.5, 24], CRAFT = [10, 19], FISH = [11, 23];
 const within = ([a, b], h) => h >= a && h < b;
+export const availableAt = (s, p, h) => within(s.kind === 'fish' ? FISH : CRAFT, h) && hypot(s.x - p.x, s.z - p.z) < s.r;
 export const W = 1.7, LEN = 30, FAR = 22, HIGH = 2.55, BAY = 3.3, DEEP = 1.9, ROOM = 3.4;
 /** Every shop: middle of its front, side it looks to (yaw), what it is. open: a room one can walk into */
 export const SHOPS = [
@@ -98,13 +99,17 @@ export async function enter(K) {
   const g = G(), h = K.hour(); if (!within(OPEN, h)) { K.say('지하 통로는 7시 30분부터 24시까지 열어요'); return null; }
   const current = visitor(K), P = g.st.pos, low = !!g.mobile?.lowSpecActive, A = { THREE: K.THREE, g, signal: K.signal, get closed() { return K.signal.aborted || !current(); }, cue: (n, v) => globalThis.__koopSfx?.cue?.(n === 'door' ? 'door_open' : n, v), low, hour: K.hour, stick: () => { const v = g.mobile?.moveVector; return v ? [v.side, -v.fwd] : [0, 0]; }, tr: s => K.L(s), site: { id: 'jungang-arcade' }, x: P.x, z: P.z };
   let plan = null, H = null, act = null, busy = false; const { openHall } = await import('../places/hall.js'); if (A.closed) return null;
-  const pay = async won => { if (busy || act) return false; busy = true; try { const ok = await K.pay(won, () => H.active); if (!H.active) return false; if (!ok) K.say('돈이 모자라요. {n}원이 필요해요', { n: won.toLocaleString('ko-KR') }); else A.cue('card_pay', .45); return ok; } finally { busy = false; } };
-  async function fish(s) { if (!await pay(PRICE.fish)) return; const p = H.pose({ x: s.x - sin(s.yaw) * .28, z: s.z - cos(s.yaw) * .28, yaw: s.yaw }, { seat: .45, doing: 'spoon', arg: { tip: [-.04, .79, .42], lift: 0, weight: 1 }, stop: '다 먹었어요', onEnd() { act = null; if (p.t > 6) { K.say('광어가 쫄깃하고 달아요. 초장에 찍으니 더 맛있어요'); K.reward(20); } } }); act = p; p.eats = 1; }
-  async function clay(s) { if (!await pay(PRICE.clay)) return; const p = H.pose({ x: s.x - sin(s.yaw) * .28, z: s.z - cos(s.yaw) * .28, yaw: s.yaw }, { seat: .43, doing: 'table', stop: '그만두기', onEnd() { act = null; if (p.done) { const k = K.kept; k.cups = (k.cups || 0) + 1; K.save(); K.reward(30); K.say('머그컵 하나를 빚었어요. 구워서 다음에 드릴게요 (지금까지 {n}개)', { n: k.cups }); } else K.say('흙이 다시 주저앉았어요'); plan.clay.scale.set(1.2, .35, 1.2); } }); act = p; p.turns = 1; K.say('물레가 돌아요. 손을 떼지 말고 천천히 끌어 올려요'); }
+  const pay = async (s, won) => {
+    const valid = () => H.active && !A.closed && !H.posed && availableAt(s, H.at, K.hour());
+    if (busy || act || !valid()) return false; busy = true;
+    try { const ok = await K.pay(won, valid); if (!valid()) return false; if (!ok) K.say('돈이 모자라요. {n}원이 필요해요', { n: won.toLocaleString('ko-KR') }); else A.cue('card_pay', .45); return ok; } finally { busy = false; }
+  };
+  async function fish(s) { if (!await pay(s, PRICE.fish)) return; const p = H.pose({ x: s.x - sin(s.yaw) * .28, z: s.z - cos(s.yaw) * .28, yaw: s.yaw }, { seat: .45, doing: 'spoon', arg: { tip: [-.04, .79, .42], lift: 0, weight: 1 }, stop: '다 먹었어요', onEnd() { act = null; if (p.t > 6) { K.say('광어가 쫄깃하고 달아요. 초장에 찍으니 더 맛있어요'); K.reward(20); } } }); act = p; p.eats = 1; }
+  async function clay(s) { if (!await pay(s, PRICE.clay)) return; const p = H.pose({ x: s.x - sin(s.yaw) * .28, z: s.z - cos(s.yaw) * .28, yaw: s.yaw }, { seat: .43, doing: 'table', stop: '그만두기', onEnd() { act = null; if (p.done) { const k = K.kept; k.cups = (k.cups || 0) + 1; K.save(); K.reward(30); K.say('머그컵 하나를 빚었어요. 구워서 다음에 드릴게요 (지금까지 {n}개)', { n: k.cups }); } else K.say('흙이 다시 주저앉았어요'); plan.clay.scale.set(1.2, .35, 1.2); } }); act = p; p.turns = 1; K.say('물레가 돌아요. 손을 떼지 말고 천천히 끌어 올려요'); }
   H = await openHall(A, {
     name: '신당창작아케이드', async build(THREE, o) {
       plan = await build(THREE, o, K);
-      plan.near = (p, out) => { if (act && H?.posed !== act) act = null; if (act) return; for (const s of plan.spots) { const ok = within(s.kind === 'fish' ? FISH : CRAFT, K.hour()); if (!ok || hypot(s.x - p.x, s.z - p.z) > s.r) continue; H.offer(out, s.kind === 'fish' ? { x: s.x, z: s.z, r: s.r, icon: '🍣', label: K.L('모둠회 한 접시 먹기 ({n}원)', { n: '20,000' }), run: () => fish(s) } : { x: s.x, z: s.z, r: s.r, icon: '🏺', label: K.L('물레로 머그컵 빚기 ({n}원)', { n: '15,000' }), run: () => clay(s) }); } };
+      plan.near = (p, out) => { if (act && H?.posed !== act) act = null; if (act) return; for (const s of plan.spots) { if (!availableAt(s, p, K.hour())) continue; H.offer(out, s.kind === 'fish' ? { x: s.x, z: s.z, r: s.r, icon: '🍣', label: K.L('모둠회 한 접시 먹기 ({n}원)', { n: '20,000' }), run: () => fish(s) } : { x: s.x, z: s.z, r: s.r, icon: '🏺', label: K.L('물레로 머그컵 빚기 ({n}원)', { n: '15,000' }), run: () => clay(s) }); } };
       plan.tick = (dt, p) => {
         if (act?.eats) { const t = act.t % 3.2; act.arg.lift = t < .8 ? 0 : t < 1.6 ? (t - .8) / .8 : t < 2.1 ? 1 : max(0, 1 - (t - 2.1) / .8); if (act.t > 24) H.stand(); }
         if (act?.turns) { const k = min(1, act.t / 11); plan.clay.rotation.y += dt * 9; plan.clay.scale.set(1.2 - .2 * k + .03 * sin(act.t * 7) * (1 - k), .35 + .75 * k, 1.2 - .2 * k); if (k === 1 && !act.done) { act.done = true; setTimeout(() => act && H.stand(), 900); } }

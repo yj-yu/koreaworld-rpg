@@ -43,4 +43,138 @@ assert.equal(full, 3); assert.equal(r.all, true); assert.equal(C.press(k, 'jongm
 assert.equal(k.pass, '2027-01-23'); assert.equal(C.holds(k, 'jongmyo', '2027-01-23'), 'pass'); assert.equal(C.holds(k, 'jongmyo', '2027-01-24'), '');
 // words and marks
 const files = ['tickets.js', 'tickets-core.js'].map(f => 'public/visit/' + f).filter(f => fs.existsSync(f)); for (const f of files) assert.ok(!/[\u2014\u2013\u00B7]/.test(fs.readFileSync(f, 'utf8')), f);
+// Exercise actual activity jumps, offers, hand contact, receipts, stamp book and the moving Jongmyo booth.
+// Stand-ins are the graphics context, clear flat paving, the attendant's body and the wallet.
+{
+  const THREE = await import('three');
+  const { THINGS, goThing } = await import('../public/ui/things-to-do.js');
+  const { createHands } = await import('../public/interact/hands.js'), { makeKit } = await import('../public/visit/kit.js');
+  const [title, , options] = THINGS.flatMap(([, rows]) => rows).find(([name]) => name.includes('궁궐 입장권'));
+  const pins = options.filter(pin => pin[3] === 'tickets');
+  assert.equal(pins.length, 5);
+  assert.deepEqual(options.filter(pin => pin[1] === 'guards'), [['광화문', 'guards']]);
+  const env = ['document','window','innerWidth','innerHeight','devicePixelRatio','__game','__god','__i18n','setTimeout'];
+  const old = env.map(key => globalThis[key]), real = Date.now;
+  const ctx = new Proxy({ createLinearGradient: () => ({ addColorStop() {} }) }, { get: (o, k) => o[k] ?? (() => {}) });
+  const el = () => ({ children: [], classList:{ add() {}, contains() { return false; } }, style:{}, append() {}, setAttribute() {}, remove() {}, getContext: () => ctx });
+  const pos = new THREE.Vector3(), st = { pos, mode:'walk', yaw:0, walkPhase:0, onGround:true };
+  const scene = new THREE.Scene(), player = { uuid:'one', age:32 };
+  let clock = 12, spent = 0, shift = false, rewards = 0;
+  const collider = { addExtra() {}, removeExtra() {}, hits: p =>
+    Math.hypot(p.x + 57, p.z + 1103) < 2.5 || shift && Math.hypot(p.x - 1449, p.z + 606) < 3.5 };
+  function move(x,z,prepared=false,options) {
+    st.tpFrom = [pos.x,pos.z,performance.now(),'travel',x,z];
+    pos.set(x,0,z);
+    // The real teleport gives the local trip its new origin before
+    // awaiting scenery. A different trip must still release the hotkey.
+    options?.onMove?.();
+    return true;
+  }
+  const game = {
+    st, scene, camera:new THREE.PerspectiveCamera(), npc:{ life:{ n:player } },
+    hands:createHands({st,keys:new Set(),velVec:new THREE.Vector3()}), streamer:{ collider },
+    heightAt: () => 0, surfaceAt: () => 0, clockH: () => clock,
+    ensureSearch: async () => ({visit: row => move(row[3],row[4])}), teleport:move,
+    ensureQuests: async () => ({ stats:() => ({ won:100000 }), addWon: d => { spent -= d; } }),
+  };
+  Object.assign(globalThis,{ window:globalThis, document:{ head:el(), body:el(), createElement:el, getElementById() {} },
+    innerWidth:390, innerHeight:844, devicePixelRatio:1, __god:{ s:{}, sv() {} }, __game:game });
+  const K = makeKit({ THREE,scene,place:{id:'tickets'} });
+  K.person = async p => ({...p,y:0,step() {},leave() {}});
+  let site;
+  try {
+    const { create } = await import('../public/visit/tickets.js');
+    const english = JSON.parse(fs.readFileSync(new URL('../public/i18n/en.json', import.meta.url)));
+    const timers = [], flush = () => timers.splice(0).forEach(fn=>fn());
+    globalThis.setTimeout = fn => timers.push(fn);
+    site = create(K); game.visit = {get: id => id === 'tickets' ? site : null};
+    K.reward = () => { rewards++; };
+    const tick = async () => { flush(); site.step(8); flush(); await Promise.resolve(); };
+    const pick = () => {
+      const out = []; site.near(pos.x,pos.z,out);
+      return st.activityTrip.select(out.map(o => ({ ...o, placeId:'tickets' })));
+    };
+    const press = async action => {
+      assert.ok(action?.run);
+      const job = action.run();
+      for (let i=0; i<140 && st.seat; i++) { st.seat(.05); await Promise.resolve(); }
+      assert.ok(!st.seat);
+      await job;
+    };
+    const jump = async pin => { assert.ok(await goThing(game,title,pin)); await tick(); return pick(); };
+    const follow = async () => {
+      const a = pick(), trip = st.activityTrip;
+      assert.equal(a?.icon,'📍');
+      const moving = press(a);
+      assert.ok(trip.pending(), 'the palace still owns input immediately after its own move');
+      await moving;
+      assert.ok(st.activityTrip && st.activityTrip !== trip, 'next palace action is attached');
+      await tick();
+      return pick();
+    };
+
+    Date.now = () => at('2026-12-24');
+    for (const pin of pins) {
+      const id = Object.keys(C.PALACES).find(id => C.PALACES[id].name === pin[0]);
+      const en = id === 'changdeokgung'; globalThis.__i18n = en ? {tr:s => english[s] ?? s} : null;
+      const before = spent, price = C.PALACES[id].won;
+      shift = id === 'jongmyo';
+      const palace = site.palaces.find(p => p.id === id);
+      let ticket = await jump(pin);
+      if (shift) {
+        assert.equal(ticket.icon,'📍', 'Jongmyo redirects to the relocated window');
+        ticket = await follow();
+      }
+      assert.equal(ticket?.s, palace.windows[0], id);
+      assert.ok(ticket.d < .02 && ticket.label.includes(price.toLocaleString('en-US')), ticket.label);
+      assert.equal(spent,before);
+      await press(ticket);
+      assert.equal(spent,before+price);
+      assert.equal(K.kept.day[id],'2026-12-24');
+      await ticket.run();
+      assert.equal(spent,before+price,'a stale ticket cannot charge twice');
+      await tick();
+      const show = await follow();
+      assert.equal(show?.label,en?'Show your ticket':'표 보여 주기');
+      await press(show); await tick();
+      assert.equal(K.kept.shown[id],'2026-12-24');
+      const after = rewards;
+      await show.run(); assert.equal(rewards,after);
+      const stamp = await follow();
+      if (id === 'gyeongbokgung') assert.ok(Math.hypot(stamp.s.X - stamp.s.x, stamp.s.Z - stamp.s.z) >= 2.5);
+      assert.equal(stamp?.label,en?'Press the stamp':'기념 도장 찍기');
+      await press(stamp);
+      assert.ok(K.kept.stamps?.[id]);
+      await tick();
+      assert.equal(pick()?.label,en?'Look at the stamp book':'도장 수첩 보기');
+      await jump(pin); assert.equal((await follow()).icon,'📖');
+      assert.equal(spent,before+price);
+    }
+    assert.equal(K.kept.pass,'2027-01-23');
+    const total = spent;
+    for(const pin of pins) {
+      const id = Object.keys(C.PALACES).find(id => C.PALACES[id].name === pin[0]);
+      Date.now = () => at(C.PALACES[id].shut===1?'2026-12-21':'2026-12-22');
+      let closed = await jump(pin); if (closed?.icon==='📍') closed=await follow();
+      assert.equal(closed.label,'매표소에 물어보기');
+      await press(closed);
+    }
+    Date.now = () => at('2027-02-04');
+    const changed = await jump(pins[0]); clock = 8;
+    await press(changed); assert.equal(pick().label,'매표소에 물어보기');
+    clock = 12;
+    const abandoned = pick().run();
+    st.tpFrom = {};
+    for (let i = 0; i < 120 && st.seat; i++) st.seat(.05);
+    await abandoned;
+    assert.equal(spent, total, 'leaving before card contact cancels payment');
+    player.age = 20;
+    const free = await jump(pins[0]); assert.equal(free.label,'무료 입장권 받기');
+    player.age = 32; await press(free); assert.equal(spent,total,'a stale free offer must not charge');
+    player.age = 20; await press(pick()); assert.equal(spent,total);
+    assert.equal(K.kept.day.gyeongbokgung,'2027-02-04');
+  } finally {
+    site?.dispose(); Date.now=real; env.forEach((key,i)=>{ globalThis[key]=old[i]; });
+  }
+}
 console.log('visit tickets ok');

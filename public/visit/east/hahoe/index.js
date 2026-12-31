@@ -4,5 +4,11 @@ import { createFire } from './fire.js';
 
 export function create(K) {
   const play = createPlay(K), fire = createFire(K);
-  return { play, fire, near(x, z, out) { play.near(x, z, out); fire.near(x, z, out); }, step(dt) { play.step(dt); fire.step(dt); }, dispose() { play.dispose(); fire.dispose(); } };
+  return {
+    play, fire,
+    near(x, z, out) { play.near(x, z, out); fire.near(x, z, out); },
+    destination() { return (play.far <= fire.far ? play : fire).destination(); },
+    step(dt) { play.step(dt); fire.step(dt); },
+    dispose() { play.dispose(); fire.dispose(); },
+  };
 }

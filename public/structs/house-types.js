@@ -8,6 +8,7 @@
 //     Balconies hang on the sunny side only. The back shows the windows of kitchens, bathrooms and stairs.
 //   higher ones: mostly built after 2005, clad like the registered new estates (window patterns 9 to 11, scripts/add-estate-walls.mjs).
 // Everything here is an estimate (추정). No data set lists the paint or the cladding of these buildings.
+import { fixedShopBands, shopBand } from '../lib/shop-entries.js';
 const { floor, imul } = Math;
 
 export const HUE = .03, STEP = .0002, SCHEMES = 24, SUM = 2.31;
@@ -85,4 +86,78 @@ export function skin(wc, x, z, k, h) {
   if (p < .82) return [brick ? wc : of(BRICK, q), of(RENDER, t)];
   if (p < .9 && brick) return;
   return [of(RENDER, q), of(RENDER, q)];
+}
+
+// Shared with facade-relief.js. These are the wall shader's sill and
+// lintel heights in fractions of a storey and its ordinary window classes.
+export const SILL = [.16, .23, .24, .41, .23, .20, .24, .24, .26], LINTEL = [.90, .80, .79, .82, .79, .84, .76, .92, .82];
+export const cladClass = h => { const f = h * 611 - Math.floor(h * 611); return f < .4 ? 0 : f < .62 ? 5 : f < .82 ? 1 : 2; };
+export const plainClass = rb => rb < -.055 ? cladClass(rb) : rb < .018 ? 5 : rb < .048 ? 3 : rb < .088 ? 1 : rb < .125 ? 2 : 4;
+
+// Some street shops leave a much shorter first row of windows than the
+// others. Divide the space above them across all the remaining floors.
+// Use a common head around corners. These proportions are estimates.
+function shopFloors(p, uv, detail, colors, start, ground, b, keep, pad) {
+  const rows = b.fl, span = b.top - .9 - ground;
+  if (b.open || b.sg || b.ridge || rows < 3 || rows > 6 || span > 19 || fixedShopBands(b)) return;
+  const heads = Object.values(b.tops), high = Math.max(...heads), rise = high - ground;
+  const first = shopBand(high, b.top - .9, rows, 2);
+  // Only a compressed first row, with almost level storefronts. Keep
+  // split levels and shops tall enough to swallow a whole row.
+  if (!(first - high >= 2.35 && rise >= span / rows * 1.3 && high - Math.min(...heads) <= .2)) return;
+  if (keep.some(([x, z, u, v]) => u >= b.x0 - pad && x <= b.x1 + pad && v >= b.z0 - pad && z <= b.z1 + pad)) return;
+
+  // Each wall has three pairs of vertices: foot, first division and top.
+  // Skirts and caps have no window UV. Validate the whole block first.
+  const faces = [];
+  let shops = 0;
+  for (let i = start / 3; i < p.length / 3; i++) {
+    const v = uv[2 * i + 1];
+    if (v < 512) continue;
+    const base = Math.floor(v / 512) * 512 + 16, shop = v === base + 1;
+    if (uv[2 * i + 11] !== base + rows || uv[2 * i + 3] !== v) return;
+    if (shop) {
+      if (uv[2 * i + 5] !== base + 2) return;
+      shops++;
+    } else if (v > base || Math.abs(p[3 * i + 7] - ground - 3.2) > .001) return;
+    // The tallest automatic upper board is 82 cm. Leave a centimetre
+    // for the reveal at each edge, including the other side of a corner.
+    const k = 3 * (i + 4), r = colors[k], blue = colors[k + 2];
+    const type = plainClass((r - blue) / Math.max(r + colors[k + 1] + blue, 1e-4));
+    if ((first - high) * Math.min(SILL[type], 1 - LINTEL[type]) < .422) return;
+    faces.push(i);
+    i += 5;
+  }
+  if (!shops || shops !== heads.length) return;
+  b.shopHead = high; // automatic boards follow the new floor divisions
+  for (const i of faces) {
+    const base = Math.floor(uv[2 * i + 1] / 512) * 512 + 16, shop = uv[2 * i + 1] === base + 1;
+    const y = shop ? first : high;
+    for (const j of [i, i + 1]) {
+      // Preserve height above local terrain at each end, including slopes.
+      const k = 3 * j + 7;
+      detail[j + 2] += y - p[k];
+      p[k] = y;
+      if (shop) {
+        // Carry the same grid down to lower shop heads. The short strip
+        // lies in the solid band above the preceding row's lintel.
+        uv[2 * j + 1] = base + 1 + (p[k - 6] - high) / (first - high);
+      } else {
+        uv[2 * j + 1] = base + (p[k - 6] - ground) / rise;
+        uv[2 * j + 5] = base + 1;
+      }
+    }
+  }
+}
+
+// Keep the old layout when the public sidecar is absent or from an
+// earlier game. Look up wall anchors only once per tile.
+export function floorFit(tables, tx, tz) {
+  const fixed = tables?.[24];
+  if (!tables?.[21]?.[tx + ',' + tz] || fixed?.v !== 2 || !Array.isArray(fixed.boxes) || !fixed.boxes.length || !(fixed.pad > 0) || !Array.isArray(fixed.dm) || !fixed.dm.length) return;
+  const x = 500 * tx, z = 500 * tz;
+  const keep = fixed.boxes.filter(([a, b, c, d]) => c >= x - 500 && a <= x + 1000 && d >= z - 500 && b <= z + 1000);
+  for (const [u, v] of fixed.dm) if (Math.abs(u / 10 - x - 250) < 750 && Math.abs(v / 10 - z - 250) < 750)
+    keep.push([u / 10, v / 10, u / 10, v / 10]);
+  return (p, uv, detail, colors, start, ground, b) => shopFloors(p, uv, detail, colors, start, ground, b, keep, fixed.pad);
 }

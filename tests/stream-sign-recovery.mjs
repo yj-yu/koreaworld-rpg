@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { THREE, S, manifest, overviewBuf, createZeroHitch, getJ, tick } from '../scripts/stream-test-world.mjs';
+import { holdFloor } from '../public/markets/floor.js';
 import { shopRows } from '../src/worker-init-data.js';
 
 const community = [[3, 20, 0, 1, 'market'], [35, 12, 0, 2, 'clinic']];
@@ -85,4 +86,47 @@ for (const tx of [0, 1, -1]) {
   const names = new Set((await stream.shopsAt(tx, 0)).map(s => s[4]));
   assert.ok(tile.signMesh.userData.signNames.filter(n => names.has(n)).length > 100);
 }
-console.log('[PASS] Seoul shop recovery, clipped or invalid rows, retry delay, shared lookups and sign placement');
+
+// A stall can hide the front in the middle of a row or the entire tile.
+// The windows beside it must follow their own tenants through both swaps.
+const tile = stream.relief.tiles.get('0,0'), geo = tile.group.userData.shopGeo;
+const signs = () => tile.signMesh.userData.signInfo;
+const slots = () => {
+  const names = new Map(), ids = geo.userData.occupants;
+  for (let i = 0; i < ids.length; i += 2) names.set(ids[i], signs()[ids[i + 1]][3]);
+  return names;
+};
+const refresh = async () => { await tick(); stream.flushCommits(0); };
+globalThis.__game = { streamer: stream, heightAt: S.heightAt };
+const original = slots(), rows = signs(), ids = geo.userData.occupants;
+const i = ids.findIndex((n, j) => j % 2 && n > 0 && n < rows.length - 1);
+assert.ok(i > 0);
+const bay = ids[i - 1], [x, z] = rows[ids[i]];
+const leave = holdFloor(scene, (px, pz) => Math.abs(px - x) < .01 && Math.abs(pz - z) < .01);
+await tick();
+stream.flushCommits(1); // only part of this tile has been baked
+assert.equal(signs(), rows);
+assert.equal(geo.userData.occupants, ids);
+await refresh();
+assert.ok(signs().length < rows.length && Array.from(signs()).every(Boolean));
+assert.ok(!slots().has(bay));
+for (const [key, name] of slots()) assert.equal(name, original.get(key));
+leave();
+await refresh();
+assert.deepEqual(slots(), original);
+const clear = holdFloor(scene, () => true);
+await refresh();
+assert.ok(!tile.signMesh && !geo.userData.occupants);
+assert.equal(stream.signState(0, 0), 2);
+// Another roof arrived while no ordinary boards were visible.
+const last = holdFloor(scene, () => true);
+clear();
+await refresh();
+assert.ok(!tile.signMesh);
+last();
+await refresh();
+assert.deepEqual(slots(), original);
+assert.equal(group.children.filter(m => m.userData.isSign).length, 1);
+delete globalThis.__game;
+
+console.log('[PASS] Market fronts, Seoul shop recovery, clipped or invalid rows, retry delay, shared lookups and sign placement');

@@ -34,6 +34,7 @@ export function build(a) {
     if (hill) { finned(a, e, { y0: F3, floors: 1, h: F4 - F3, bay: 3, wall: BASE, dark: 0x707476, glass: 0x55626a, proud: .15 }); return; }
     e.quad(a.b, 0, e.len, a.up(F3), a.up(F4), 0, 0x3f5450, GLASS);
     for (const y of [F3, F4 - .5]) fin(a.b, e, 0, e.len, a.up(y), a.up(y) + .5, 0, .5, WHITE);
+    a.lip(e, F4 - .5, F4, 0, .5);
     for (let s = 0; s < e.len; s += 1.3) fin(a.b, e, s, s + .16, a.up(F3 + .5), a.up(F4 - .5), 0, .4, WHITE);
     if (nu > .3 && nv > .3 && e.len > 40) { // red box
       const flip = planOf(a, { len: 0, p: e.p }).v > v, s0 = flip ? 2 : e.len - 33, s1 = flip ? 33 : e.len - 2, y0 = a.up(F3 - .6), y1 = a.up(F4 + .2), o = 2.2;
@@ -45,6 +46,7 @@ export function build(a) {
   });
 
   // Mall roof with a garden and the skylight.
+  a.cap(mall, F3, F4);
   parapet(a.b, a.ring(mall), a.up(F4), 1.1, WHITE, 0x9b9d9a);
   a.slab(R([[805, 445], [890, 350], [1040, 250], [1125, 362], [1235, 480], [1240, 545], [1082, 700], [985, 596], [905, 672], [805, 635]]), F4 + .06, 0x71805a);
   const sky = R([[850, 520], [965, 405], [1085, 402], [1190, 500], [1180, 533], [1055, 552], [985, 540], [930, 490], [862, 545]]);
@@ -66,6 +68,9 @@ export function build(a) {
       folded(a, sub, { y0: F4, floors: glassTop ? 6 : 7, h: H });
       if (glassTop) finned(a, sub, { y0: F4 + 6 * H, floors: 1, h: H, bay: 1.7, band: .3, every: 1e3, proud: .05, wall: WHITE, glass: 0x5c7680, dark: 0xaab4b8 });
     });
+    // The two upper bars turn around the courtyard. Keep their
+    // recesses open over the garden instead of spanning them with boxes.
+    a.cap(ring, F4, TOP);
     parapet(a.b, a.ring(ring), a.up(TOP), 1.2, WHITE, 0xa3a49f);
   };
   bar(flats, false); bar(hotel, true);
@@ -84,8 +89,13 @@ export function build(a) {
   climb(a, W(885, 760), W(900, 705), a.ground(...W(885, 760)), F1, 5, 0xc9c6bd);
   prism(a, R([[800, 690], [905, 690], [900, 712], [800, 712]]), F1 - 3, F1, PAVE);
 
-  const S = 0xcfd1cf, solid = (pts, lo, hi, hex = S, open = false, box = true) => a.mass(R(pts), lo, hi, hex, { open, box, roof: hi > TOP ? TOP : hi });
-  solid([[1025, 72], [1338, 438], [1335, 610], [1000, 640], [825, 250]], 50, F4, BASE); solid([[825, 250], [1000, 560], [900, 640], [800, 688], [688, 688], [603, 645], [592, 510], [600, 450]], 54, F4, BASE);
+  const S = 0xcfd1cf, solid = (pts, lo, hi, hex = S, open = false, box = true) => a.mass(R(pts), lo, hi, hex, { open, box, roof: Math.min(hi, F4) });
+  solid([[1025, 72], [1338, 438], [1335, 610], [1000, 640], [825, 250]], 50, F4, BASE);
+  // The white bridge reaches the shopfront at v=640. The far box spans
+  // the recess, but people on the bridge must fit beside the flats.
+  const west = [[825, 250], [1000, 560], [900, 640], [800, 688], [688, 688], [603, 645], [592, 510], [600, 450]];
+  a.mass(R(west), 54, F4, BASE, { roof: F1 });
+  a.cap(R([...west.slice(0, 3), [800, 640], [797, 688], ...west.slice(4)]), F1, F3);
   solid([[1335, 610], [1080, 838], [1030, 790], [900, 640], [1000, 600]], 50, F3, BASE, false, false);
   solid([[905, 680], [1000, 560], [1335, 610], [1058, 866]], F3, F4, S, true); solid([[905, 680], [1000, 560], [1335, 610], [1058, 866]], 52, F1, PAVE, false, false);
   solid([[800, 640], [905, 680], [900, 712], [800, 712]], F1 - 5, F1, PAVE, false, false);

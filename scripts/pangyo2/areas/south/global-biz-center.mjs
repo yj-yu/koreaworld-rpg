@@ -46,7 +46,7 @@ export function build(a) {
   // Colonnade along the street and the west side of C.
   const porch = [along(C[3], C[0], 0, 0), along(C[3], C[0], 1, 0), along(C[0], C[1], 1, 0)], out = offset(C, 3.4);
   const roof = [[porch[0], porch[1], out[0], out[3]], [porch[1], porch[2], out[1], out[0]]];
-  for (const r of roof) { a.slab(r, BASE - .4, 0xcfd2d2); a.slab(r, BASE - 1.1, WHITE, { down: true }); }
+  for (const r of roof) { a.cap(r, BASE - 1.1, BASE - .4); a.slab(r, BASE - .4, 0xcfd2d2); a.slab(r, BASE - 1.1, WHITE, { down: true }); }
   a.walls(out, (e, i) => {
     if (i !== 0 && i !== 3) return;
     fin(a.b, e, 0, e.len, a.up(BASE) - 1.3, a.up(BASE) - .3, -.3, 0, WHITE);

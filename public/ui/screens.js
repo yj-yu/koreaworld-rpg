@@ -97,13 +97,16 @@ export function screens(game, ic) {
     shell.classList.add('world');
   }
 
-  function footer(shell) {
+  function footer(shell, signal) {
     const foot = document.createElement('div');
     foot.className = 'world-foot';
     const where = document.createElement('span');
     // 21차: 장소는 HUD처럼 쉼표로 ('Yeouido-dong, Yeongdeungpo-gu'), 시계는 창이 열린 동안 1초마다 맞춘다 (열 때 시각에 멈춰 있었다)
     const put = () => { const t = [$('ui-clock')?.textContent, game.place().filter(Boolean).join(', ')].filter(Boolean).join('   '); if (where.textContent !== t) where.textContent = t; };
     put(); const iv = setInterval(() => foot.isConnected ? put() : clearInterval(iv), 1000);
+    // My Life keeps its shell connected while closed. Stop this page's clock
+    // immediately on close or redraw, even when another tab takes its place.
+    signal?.addEventListener('abort', () => clearInterval(iv), { once:true });
     foot.append(where);
     shell.append(foot);
     return foot;
@@ -155,11 +158,11 @@ export function screens(game, ic) {
     }
   }
 
-  function life(shell, person) {
+  function life(shell, person, signal) {
     header(shell, 0);
     const nav = shell.querySelector('nav');
     const main = shell.querySelector('.lf-bd');
-    const foot = footer(shell);
+    const foot = footer(shell, signal);
     button(foot, '일기 보기', () => nav.children[4].click(), ic('book'));
     button(foot, '인생 목표', () => nav.children[2].click(), ic('goal'));
     if (main.dataset.tab !== 'me') return;

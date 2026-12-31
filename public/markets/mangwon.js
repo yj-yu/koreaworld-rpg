@@ -51,6 +51,7 @@ export function create(K) {
       for (const id of IDS) { const F = frame(id), line = Array.from({ length: Math.floor(F.length / 4) + 1 }, (_, i) => { const q = F.at(i * 4); return [q.x, q.z]; }); held.push(holdFloor(K.scene, strip(line, 6.2, 4.9))); }
       for (const a of all) a.P ||= place(a.q, (x, z) => K.ground(x, z)); signs = boards(K, [...boardsOf(all), ...roofs.flatMap(r => r.R.signs)]);
     },
+    get on() { return !!roofs.length; },
     near(x, z, out) { eat.near(x, z, out, open); },
     dispose() { dead = true; men.clear(); folk.clear(); eat.dispose(); signs?.dispose(); for (const f of held) f?.(); const ex = coll()?.extra; if (ex) for (const s of solid) { const i = ex.indexOf(s); if (i >= 0) ex.splice(i, 1); } for (const r of roofs) { r.mesh.removeFromParent(); r.mesh.geometry.dispose(); } look.m.dispose(); look.depth.dispose(); stock?.removeFromParent(); stock?.geometry.dispose(); goods.release(); },
   };

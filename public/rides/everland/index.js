@@ -73,7 +73,7 @@ export async function createEverland({ THREE, scene, assetUrl, signal, data }) {
     for (const R of gates) {
       const d = hypot(x - R.x, z - R.z); if (d > R.r || abs(st.pos.y - R.y) > 9) continue;
       const [kind, s] = R.kinds.map(k => [k, now(k)]).sort((p, q) => p[1].on - q[1].on || p[1].left - q[1].left)[0], r = tr(R.name), label = s.shut ? tr('{r} 권능으로 한 번 돌리기', { r }) : s.on ? tr('{r} {n}초 뒤 탑승', { r, n: ceil(s.left / 5) * 5 }) : tr('{r} 타기', { r });
-      out.push({ kind: 'ride', x: R.x, z: R.z, d: d / 4, r: R.r, icon: R.icon || (R.bay ? '🌊' : '🎢'), name: r, label: s.shut || s.on || ticket.has() ? label : label + ' (' + tr('종합이용권 {n}원', { n: ticket.price().toLocaleString() }) + ')', run: () => player.board(kind, () => hypot(st.pos.x - R.x, st.pos.z - R.z) <= R.r && abs(st.pos.y - R.y) <= 9) });
+      out.push({ kind: 'ride', x: R.x, z: R.z, d: d / 4, r: R.r, icon: R.icon || (R.bay ? '🌊' : '🎢'), name: r, label: s.on || ticket.has() ? label : label + ' (' + tr('종합이용권 {n}원', { n: ticket.price().toLocaleString() }) + ')', run: () => player.board(kind, () => hypot(st.pos.x - R.x, st.pos.z - R.z) <= R.r && abs(st.pos.y - R.y) <= 9) });
     }
   }
   return {

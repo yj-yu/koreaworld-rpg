@@ -10,6 +10,14 @@ const wrap = a => a - 2 * PI * Math.round(a / (2 * PI));
 export const cue = (n, g = .4, x, z, o) => globalThis.__koopSfx?.cue?.(n, g, x, z, o);
 export const won = n => n.toLocaleString('ko-KR');
 
+// A closed counter stays quiet for passers-by. Someone who chose this
+// market in Activities can still ask for hours right at the counter.
+export function marketHours(K, out, at, description) {
+  const trip = K.G().st.activityTrip;
+  if (!trip || trip.id !== K.place.id || !trip.close()) return;
+  out.push({ ...at, kind: 'visit', icon: '🕒', low: 0, label: K.L('영업시간 보기'), run: () => K.say(description) });
+}
+
 // ---- the picture sheet: 16 signs of 320 x 64 on the left, 48 pictures of 64 x 64 on the right
 const W = 1024, H = 512;
 export const signUv = i => [((i & 1) * 320 + 1) / W, 1 - ((i >> 1) * 64 + 63) / H, ((i & 1) * 320 + 319) / W, 1 - ((i >> 1) * 64 + 1) / H];

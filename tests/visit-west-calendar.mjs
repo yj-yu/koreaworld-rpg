@@ -54,12 +54,15 @@ try {
   assert.equal(await v.ready(), spring);
   date('2026-11-02');
   const cart = await v.ready();
+  assert.equal(spring.destination(), null);
+  assert.match(cart.destination().label, /직접 굽기/);
   assert(cart.c.winter);
   assert(spring.c.K.signal.aborted);
   const buyer = cart.c.spots.buyer;
   v.pos.set(buyer.x, 30, buyer.z);
   const won = g.purse.won;
   await v.press('직접 굽기');
+  assert.match(cart.destination().label, /칼집/);
   date('2027-05-08');
   assert.equal(await v.ready(), cart);
   for (let i = 0; i < CUTS; i++) await v.press('칼집');
@@ -81,6 +84,7 @@ try {
   const roof = await w.ready();
   assert.equal(roof.people.list.length, 5);
   const [x, z] = roof.c.spots.mat;
+  assert.deepEqual([roof.destination().x, roof.destination().z], [x, z]);
   w.pos.set(x, 40, z);
   let t = 1000;
   performance.now = () => t;
@@ -89,12 +93,17 @@ try {
   assert.equal(await w.ready(), roof);
   for (let i = 1; i < HANDFULS; i++) { t += 700; await w.press('한 줌'); }
   assert.equal(await w.ready(), roof);
+  assert.match(roof.destination().label, /올리기/);
   await w.press('올리기');
+  assert.equal(roof.destination(), null);
   assert.equal(await w.ready(), roof);
   for (let i = 0; i < 15; i++) w.tick(.1);
   const ropes = await w.ready();
   assert.equal(globalThis.__god.s.visit.nagan.rows, 1);
   assert.notEqual(ropes.c.roof.x, roof.c.roof.x);
+  assert.equal(roof.destination(), null);
+  assert.match(ropes.destination().label, /새끼/);
+  assert.deepEqual([ropes.destination().x, ropes.destination().z], ropes.c.spots.mat);
   assert.equal(ropes.people.list.length, 1);
   village.online = { hour: 13 };
   assert.notEqual(await w.ready(), ropes);

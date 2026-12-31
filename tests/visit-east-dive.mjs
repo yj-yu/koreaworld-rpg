@@ -41,7 +41,15 @@ for (const { alt } of R.JUMPS) {
 const [, lat, lon, , load] = EAST.find(e => e[0] === 'dive'), w = await visit('dive', load, lat, lon, {}), [bx, bz] = w.K.xz(lat, lon); w.go(bx + 20, bz + 20).set(2026, 12, 27, 13).run(8);
 assert.ok(w.mesh(), 'built'); const tri = [...w.shown].reduce((n, o) => n + (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3, 0), mb = [...w.shown].reduce((n, o) => n + Object.values(o.geometry.attributes).reduce((a, b) => a + b.array.byteLength, 0) + (o.geometry.index?.array.byteLength || 0), 0) / 1e6;
 assert.equal(w.shown.size, 1, 'one mesh'); assert.ok(tri <= 2500, `${tri} triangles`); assert.ok(mb <= .3, `${mb} MB`);
-w.go(w.P.spot.board.x + 1, w.P.spot.board.z); assert.equal(w.offers().filter(o => o.icon === '🎫').length, 2, 'two heights on sale'); w.go(w.P.spot.plane.x, w.P.spot.plane.z); assert.ok(!w.offers().some(o => o.icon === '🛩️'));
+// A tap and E share the first action. Secondary choices must still use their own price.
+const prompt = () => w.offers()[0];
+w.K.onFoot = () => w.G.st.mode === 'walk' && !w.G.st.seat && !w.G.st.metro;
+w.go(w.P.spot.board.x + 1, w.P.spot.board.z);
+const buy = prompt(); assert.equal(buy.icon, '🎫'); assert.match(buy.label, /2,300/);
+assert.match(w.offers()[1].label, /3,300/);
+w.go(bx, bz); const counter = w.P.destination();
+assert.equal(counter.x, w.P.spot.board.x); assert.equal(counter.z, w.P.spot.board.z); assert.equal(counter.label, buy.label);
+w.go(counter.x, counter.z); assert.equal(w.offers().filter(o => o.icon === '🎫').length, 2, 'two heights on sale'); w.go(w.P.spot.plane.x, w.P.spot.plane.z); assert.ok(!w.offers().some(o => o.icon === '🛩️'));
 w.P.boardPlane(); assert.ok(!w.G.st.costume); assert.equal(w.P.jump, null, 'no seat without a jump paid'); assert.ok(/신청하세요/.test(w.said.at(-1)));
 const real = document.createElement, made = []; document.createElement = () => { const e = { style: {}, textContent: '', remove() { e.gone = true; } }; made.push(e); return e; };
 const desk = () => w.go(w.P.spot.board.x, w.P.spot.board.z).offers().filter(o => o.icon === '🎫');
@@ -53,6 +61,8 @@ const desk = () => w.go(w.P.spot.board.x, w.P.spot.board.z).offers().filter(o =>
   await left;
   assert.equal(w.won, before, 'walking away cancels a pending jump before debit');
   assert.ok(!w.K.kept.paid);
+  const storm = desk()[1].run(); w.G.weather.mode = 'storm'; await storm;
+  assert.equal(w.won, before); assert.equal(prompt().icon, '🪂'); w.G.weather.mode = 'clear';
   const [first, second] = desk();
   await Promise.all([first.run(), second.run(), first.run()]);
   assert.equal(w.K.kept.paid.alt, R.JUMPS[0].alt);
@@ -60,7 +70,13 @@ const desk = () => w.go(w.P.spot.board.x, w.P.spot.board.z).offers().filter(o =>
   assert.equal(before - w.won, R.JUMPS[0].won, 'one ticket, including a stale alternate altitude');
   w.K.pay = charge;
 }
-w.go(w.P.spot.plane.x, w.P.spot.plane.z); assert.equal(w.won, 1e6 - 440000); assert.ok(w.offers().some(o => o.icon === '🛩️')); w.P.boardPlane(); const j = w.P.jump; assert.ok(j && w.G.st.seat, 'aboard');
+w.go(bx, bz); const plane = w.P.destination(); assert.equal(plane.x, w.P.spot.plane.x); assert.equal(plane.z, w.P.spot.plane.z);
+w.go(plane.x, plane.z); const board = prompt(); assert.equal(board.icon, '🛩️'); assert.equal(plane.label, board.label);
+w.go(counter.x, counter.z); await buy.run(); board.run(); assert.ok(!w.P.jump && w.K.kept.paid, 'a stale tap neither charges nor boards');
+w.go(plane.x, plane.z); w.G.st.metro = true; board.run(); assert.equal(w.P.jump, null); w.G.st.metro = false;
+w.hour = 18; board.run(); assert.equal(w.P.jump, null); assert.equal(prompt().icon, '🪂'); w.hour = 13;
+assert.equal(w.won, 1e6 - 440000); prompt().run(); assert.equal(w.P.destination(), null);
+const j = w.P.jump; assert.ok(j && w.G.st.seat, 'aboard');
 const sit = (s, keys = []) => { w.G.keys = new Set(keys); for (let t = 0; t < s && w.G.st.seat; t += .05) { w.G.st.seat(.05); w.run(.05); } w.G.keys = new Set(); };
 sit(30); assert.equal(j.phase, 'climb'); assert.ok(j.agl > 60 && Math.abs(w.pos.y + 1.15 - j.y) < 1e-6, `climbing: ${j.agl.toFixed(0)} m up`); assert.ok(!w.offers().length); assert.ok(/\d/.test(made[0].textContent), 'the gauge shows numbers');
 const a = w.G.st.seat.doing, suit = w.G.st.costume;
@@ -105,11 +121,35 @@ assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones');
 // a jump on the map during the climb lets go; nothing flies in the evening
 for (const loan of [null, { id: 'other' }]) {
   w.G.st.costume = loan; w.won = 1e6;
-  await desk()[1].run(); w.go(w.P.spot.plane.x, w.P.spot.plane.z); w.P.boardPlane(); assert.ok(w.P.jump);
+  assert.deepEqual(w.P.destination(), counter);
+  // On a second visit the app honours a valid ticket, or sells the other height and starts in one action.
+  if (loan) await desk()[1].run();
+  w.go(bx, bz); w.G.st.activityTrip = { id: w.P.K.place.id, name: '스카이다이빙', close: () => true };
+  if (!loan) {
+    // Leave the choice open, unload the airfield and re-enter on the
+    // same day without changing the visitor, pin, quoted fee or altitude.
+    let menu;
+    const interact = w.G.interact, old = w.offers()[1];
+    w.G.interact = { show(_title, _info, choices) { menu = choices; } };
+    const chooser = prompt(); chooser.run();
+    assert.ok(menu?.[1][0].includes('3,300'));
+    const payAgain = menu[1][2];
+    w.go(bx + 9000, bz).run(1); assert.equal(w.shown.size, 0);
+    w.go(bx, bz).run(8); assert.ok(prompt()?.quick);
+    menu = null;
+    chooser.run(); assert.equal(menu, null, 'an old menu cannot reopen on a new stand');
+    await payAgain(); await old.run();
+    assert.equal(w.won, 1e6); assert.ok(!w.P.jump && !w.K.kept.paid);
+    w.G.interact = interact;
+  }
+  const start = w.offers()[loan ? 0 : 1]; assert.ok(start.quick); assert.equal(start.icon, loan ? '🛩️' : '🎫');
+  if (!loan) assert.match(start.label, /3,300.*550,000/);
+  await Promise.all([start.run(), start.run()]); assert.ok(w.P.jump && w.G.st.seat); assert.equal(w.won, 1e6 - R.JUMPS[1].won);
+  assert.equal(w.K.kept.paid, null); delete w.G.st.activityTrip;
   sit(5); assert.equal(w.G.st.costume.id, loan?.id || 'tandem');
   const far = w.pos.x + 900; w.G.st.pos.x = far; w.G.st.seat?.(.05);
   assert.equal(w.P.jump, null); assert.equal(w.G.st.pos.x, far); assert.equal(w.G.st.costume, loan);
 }
-w.set(2026, 12, 27, 20).run(1); await w.P.pay(R.JUMPS[0]); assert.ok(/지금은 강하하지 않습니다/.test(w.said.at(-1)));
+w.go(counter.x, counter.z).set(2026, 12, 27, 20).run(1); assert.equal(prompt().icon, '🪂'); prompt().run(); assert.ok(/지금은 강하하지 않습니다/.test(w.said.at(-1)));
 w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, 'put away'); w.P.dispose(); document.createElement = real;
 console.log('visit-east-dive ok:', tri, 'triangles');

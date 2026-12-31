@@ -80,4 +80,107 @@ for (const f of fs.readdirSync(new URL('../public/markets/', import.meta.url)).f
   const on = covers(S); assert.equal(on(...S.P(75, 15), 3), true); assert.equal(on(...S.P(75, 1), 1), false);
   assert.doesNotMatch(fs.readFileSync(new URL('../scripts/blender/dongmyo/signs.py', import.meta.url), 'utf8'), /\d{3,4}-\d{4}/);
 }
+// Enter from the actual phone row. The clothing pile or the hall door
+// should win even if another tourist action was discovered first.
+{
+  const { THINGS, goThing } = await import('../public/ui/things-to-do.js');
+  const { create } = await import('../public/markets/dongmyo.js');
+  const { inPoly, segD } = await import('../scripts/lib/korea-cells.mjs');
+  const { inBuilding, onRoad, wet } = await import('./helpers/east-world.mjs');
+  const [what,, pins] = THINGS.flatMap(g => g[1]).find(row => row[0] === '벼룩시장 구경');
+  const scene = new THREE.Scene(), pos = new THREE.Vector3(), said = [];
+  let day = 3, hour = 14, paid = 0, moved = 0, owner = 'first';
+  const id = 'market-dongmyo', G = globalThis.__game = {
+    npc: () => ({ life: { n: { uuid: owner } } }),
+    st: { pos, mode: 'walk' }, camera: new THREE.PerspectiveCamera(60, 1.6, .1, 5000), streamer: { collider: { extra: [] } },
+    ensureSearch: async () => ({ visit(row) { pos.set(row[3], 0, row[4]); moved++; return { ok: true }; } }),
+  };
+  const K = { THREE, scene, place: { id }, kept: {}, signal: new AbortController().signal,
+    G: () => G, ground: () => 0, show: o => (scene.add(o), o), drop: o => scene.remove(o),
+    onFoot: () => true, kst: () => new Date(Date.UTC(2027, 0, day, hour)), hour: () => hour,
+    L: s => s, say: s => said.push(s), save() {}, pay: async (n, valid) => valid() && !!++paid,
+  };
+  const original = globalThis.fetch, image = globalThis.createImageBitmap;
+  const site = create(K);
+  G.visit = { get: key => key === id ? site : null };
+  globalThis.fetch = async u => ({ ok: true, blob: async () => null, arrayBuffer: async () => {
+    const b = fs.readFileSync(new URL(u)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+  } });
+  globalThis.createImageBitmap = async () => ({ width: 8, height: 8, close() {} });
+  function press() {
+    const out = [];
+    site.near(pos.x, pos.z, out);
+    return G.st.activityTrip.select([{ kind: 'visit', d: 0, r: 4, label: 'other' },
+      ...out.map(o => ({ ...o, placeId: id }))]);
+  }
+  async function visit(which) {
+    assert.ok(await goThing(G, what, pins[which]));
+    for (let i = 0; i < 250 && (which ? !site.site?.F : !site.site?.S); i++) {
+      site.step(.2);
+      await new Promise(r => setImmediate(r));
+    }
+    assert.ok(which ? site.site?.F : site.site?.S, 'the selected market loaded');
+    site.step(.6);
+    assert.ok(!inBuilding(pos.x, pos.z, .45) && !wet(pos.x, pos.z) && !onRoad(pos.x, pos.z, .45),
+      'stand off the road and outside buildings');
+    // The stands are rotated. Check their actual edges, including
+    // the last one back to the first vertex, with the player's radius.
+    assert.ok(G.streamer.collider.extra.length > 0);
+    for (const { pts } of G.streamer.collider.extra) {
+      assert.ok(!inPoly(pos.x, pos.z, pts));
+      for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+        assert.ok(segD(pos.x, pos.z, pts[i], pts[i + 1], pts[j], pts[j + 1]) >= .45, 'stand outside the market tables');
+      }
+    }
+    return press();
+  }
+  try {
+    const dig = await visit(0);
+    assert.equal(dig?.label, '옷더미 뒤져 보기');
+    assert.equal(site.site.state, 'full');
+    await dig.run();
+    assert.ok(site.play.hold && !paid);
+    const buy = press();
+    day = 4;
+    site.step(.6);
+    assert.equal(site.site.state, 'few');
+    hour = 18;
+    site.step(.6);
+    await buy.run();
+    assert.equal(paid, 0, 'a stale action cannot buy from a closed stall');
+    const hours = press();
+    assert.equal(hours?.label, '동묘 벼룩시장 영업시간 보기');
+    await hours.run();
+    assert.match(said.at(-1), /오후 6시/);
+    hour = 12;
+    site.step(.6);
+    assert.equal(press()?.label, '옷더미 뒤져 보기');
+    await press().run();
+    const previous = press();
+    owner = 'second';
+    await previous.run();
+    assert.equal(paid, 0, 'a different visitor cannot pay the old offer');
+    assert.equal(press(), undefined, 'the first citizen’s trip has ended');
+    await (await visit(0)).run();
+    const current = press();
+    await Promise.all([current.run(), current.run()]);
+    await current.run();
+    assert.equal(paid, 1, 'one purchase, even after a late double tap');
+    day = 5;
+    const gate = await visit(1);
+    assert.equal(gate?.label, '서울풍물시장 영업시간 보기');
+    await gate.run();
+    assert.match(said.at(-1), /화요일/);
+    day = 6;
+    site.step(.6);
+    const entrance = press();
+    assert.equal(entrance?.label, '서울풍물시장 들어가기');
+    day = 5; await entrance.run();
+    assert.equal(site.hall, null, 'a weekday offer expires when the hall closes');
+    assert.equal(moved, 3);
+  } finally {
+    site.dispose(); delete globalThis.__game;
+    globalThis.fetch = original; globalThis.createImageBitmap = image;
+  }
+}
 console.log('market-dongmyo ok'); process.exit(0);

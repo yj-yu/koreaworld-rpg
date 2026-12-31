@@ -15,7 +15,8 @@
 //   cafe-fronts.js, the open bays of car repair and hardware shops from garages.js, the rooms of laundries from laundries.js. All are drawn by the same two meshes.
 import { bared, cafeFronts, cafePieces } from './cafe-fronts.js';
 import { garageFronts, garagePieces, garages } from './garages.js';
-import { aptSide, aptWall, schemeOf } from '../structs/house-types.js';
+import { aptSide, aptWall, schemeOf, plainClass, SILL, LINTEL } from '../structs/house-types.js';
+export { cladClass, SILL, LINTEL } from '../structs/house-types.js';
 import { coins, LAUNDRY, LAUNDRY_KIT, laundryFronts, laundryPieces } from './laundries.js';
 import { COARSE, cullToView, texel } from './view-cull.js';
 import { GARAGE, WORK, WORKS, collector, isBay as isWorkBay, workBays } from './workshop-fronts.js';
@@ -29,7 +30,7 @@ const cl = (v, a, b) => v < a ? a : v > b ? b : v;
 
 // Openings per wall class, as fractions of a bay and a storey. The same numbers as in the wall shader.
 // 0 dark curtain wall, 1 render or tile, 2 ribbon window, 3 apartment, 4 brick, 5 office thirds, 6 metal panel, 7 upright piers, 8 columns of a new apartment tower (its bedrooms: openWidth)
-export const FRAME = [.07, .21, .02, .12, .24, .09, .12, .18, .10]; export const SILL = [.16, .23, .24, .41, .23, .20, .24, .24, .26], LINTEL = [.90, .80, .79, .82, .79, .84, .76, .92, .82];
+export const FRAME = [.07, .21, .02, .12, .24, .09, .12, .18, .10];
 // recess, sill projection (m), upright bars and rail (fractions of the bay and storey, -1 = none), metal brightness
 const PART = [
   [.12, 0, .5, -1, .245, .05], [.18, .07, .5, -1, .64, .30], [.16, .05, .5, -1, .245, .09], [.17, .06, .37, .63, -1, .34],
@@ -82,7 +83,7 @@ export function wallClass(r, g, b, D, seed, x, z, base) {
       if (px > 1633 && px < 2067 && pz > 2403 && pz < 2870 && sample(seed, -29, -31) < .7 && base > 18 + sample(seed, -43, -47) * 20) return [1, ...CHEER[i]];
     } else if (rb < -.075 && sample(seed, -29, -31) < .6) return [4, ...BRICKS[i & 3]];
   }
-  return [rb < -.055 ? cladClass(rb) : rb < .018 ? 5 : rb < .048 ? 3 : rb < .088 ? 1 : rb < .125 ? 2 : 4, r, g, b];
+  return [plainClass(rb), r, g, b];
 }
 // plant floors with louvres have no windows
 export function louvre(c, row) {
@@ -97,7 +98,6 @@ const CLAD = [[0, .5, .45, .375], [.16, .4, .39, .37], [.34, .44, .455, .47], [.
 // cladClass in the wall shader): white render, bare concrete, near-black tile, perforated sheet in silver and dark, deep green tile.
 const STREET = [[.10, .64, .635, .615], [.19, .37, .365, .35], [.26, .07, .075, .08], [.33, .47, .48, .49], [.36, .13, .135, .14], [.40, .10, .145, .12]];
 const fine = (h, k) => h * k - Math.floor(h * k);
-export const cladClass = h => { const f = fine(h, 611); return f < .4 ? 0 : f < .62 ? 5 : f < .82 ? 1 : 2; };
 export function cladding(r, g, b) {
   const h = (r - b) / Math.max(r + g + b, 1e-4), q = -h * 10 - .55, f = fine(h, 1733), s = STREET.find(c => f < c[0]);
   if (s) return s.slice(1);

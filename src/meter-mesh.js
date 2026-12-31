@@ -4,7 +4,7 @@ import { surveyEdges } from './meter-seams.js';
 const paving=[null,[.155,.16,.165],[.355,.327,.283],[.32,.117,.085]];
 // Optional 50 m patches replace the matching 25 coarse quads.
 // true keeps all samples addressable by row. 'packed' is for rendering only.
-export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=100, compact=false, rims) {
+export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=100, compact=false, rims, render=false) {
   if (!fine?.size && !rims) return base;
   const seams = surveyEdges(base, fine, ox, oz, size, rims);
   if (!fine?.size) {
@@ -43,9 +43,11 @@ export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=1
   let n=0,p=base.pos.length,patches=0;
   const row=(size+1)*3, C=base.col;
   const used = compact === 'packed' ? new Uint16Array(2601) : null;
-  // Keep the start of each complete survey square for the near and far
-  // index ranges. Both draw the packed vertices produced here.
-  const meter = used && size === 100 ? [] : null;
+  // Draw both ranges from the same vertices. For a full survey this
+  // is only worthwhile in a rendering batch with at least 120k faces.
+  // Standalone meshes, game queries and PC exports keep the source layout.
+  const fullMeter = !compact && render && fine.size >= 24;
+  const meter = (used || fullMeter) && size === 100 ? [] : null;
   for(let j=0;j<size;j++) for(let i=0;i<size;i++){
     const h=fine.get(Math.floor((ox+i*10)/50)*2048+Math.floor((oz+j*10)/50));
     if(!h){
@@ -97,7 +99,10 @@ export function refineMeter(base, fine, ox=base.tx*1000, oz=base.tz*1000, size=1
   seams.write(pos, norm, col, idx, p, n);
   if(base.bs) base.bs[3]+=15;
   const mesh = {...base,pos,norm,col,idx};
-  if (meter) mesh.meter = meter;
+  if (meter) {
+    mesh.meter = meter;
+    mesh.fullMeter = fullMeter;
+  }
   return mesh;
 }
 

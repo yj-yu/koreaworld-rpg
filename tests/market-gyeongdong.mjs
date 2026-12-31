@@ -46,7 +46,7 @@ for (const [P, name, most] of [[A, 'herb', 60], [B, 'market', 450]]) {
 // ---- the whole module
 const scene = new THREE.Scene(), extra = [], collider = { extra, addExtra: l => extra.push(...l), removeExtra: l => { for (const s of l) { const i = extra.indexOf(s); assert(i >= 0); extra.splice(i, 1); } } };
 let hour = 13, day = 3, won = 1e5, paid = 0; const said = [], kept = {}; globalThis.__game = { st: { pos: { x: 5204, y: 0, z: -1500 }, mode: 'walk' }, streamer: { collider } };
-const K = { THREE, scene, place: { id: 'market-gyeongdong' }, G: () => __game, L: (s, v) => { for (const k in v || {}) s = s.replaceAll('{' + k + '}', v[k]); return s; }, say: (s, v) => said.push(K.L(s, v)), hour: () => hour, kst: () => new Date(Date.UTC(2026, 11, 27 + day, hour)), ground: () => 0, onFoot: () => true, signal: new AbortController().signal, kept, save() {}, reward: async () => {}, pay: async n => won >= n && (won -= n, paid++, true), show: o => (scene.add(o), o), drop: o => o.removeFromParent() };
+const K = { THREE, scene, place: { id: 'market-gyeongdong' }, G: () => __game, L: (s, v) => { for (const k in v || {}) s = s.replaceAll('{' + k + '}', v[k]); return s; }, say: (s, v) => said.push(K.L(s, v)), hour: () => hour, kst: () => new Date(Date.UTC(2026, 11, 27 + day, hour)), ground: () => 0, onFoot: () => true, signal: new AbortController().signal, kept, save() {}, reward: async () => {}, async pay(n, valid) { await 0; return valid() && won >= n && (won -= n, paid++, true); }, show: o => (scene.add(o), o), drop: o => o.removeFromParent() };
 const { walls, trade, ours, BREW, CUP, BOIL, missing } = await import('../public/markets/gyeongdong-trade.js');
 {
   const w = walls(K, A.solids, () => 0); w.step(true); assert(extra.length > 10 && extra.length < 200, 'only what is near: ' + extra.length); const n = extra.length; w.step(true); assert.equal(extra.length, n);
@@ -54,9 +54,18 @@ const { walls, trade, ours, BREW, CUP, BOIL, missing } = await import('../public
   const men = { by: () => ({}), busy() {}, say() {} }, shop = { id: 'a', x: 0, z: 0, goods: BREW.map(n => [n, 9000]) }, brew = { id: 'b', x: 9, z: 0, brew: true, goods: [] }, open = () => hour >= 9 && hour < 19, t = trade(K, men, [shop, brew], { open, unit: '한 봉지 600그램 값이에요.', herbs: true });
   Object.assign(__game.st.pos, { x: 0, z: 0 }); const at = (x, h) => { hour = h; const o = []; t.near(x, 0, o); return o; };
   assert.equal(at(.4, 13)[0].label, '약재 고르기'); assert.equal(at(9.2, 13)[0].label, '쌍화탕 마시기'); assert.equal(at(4, 13).length, 0); assert.equal(at(0, 20).length, 0, 'shut'); hour = 13;
+  __game.st.activityTrip = { id: K.place.id, close: () => true };
+  const closed = at(0, 20);
+  assert.equal(closed[0].label, '영업시간 보기'); closed[0].run(); assert(said.at(-1).includes('09:00'));
+  __game.st.activityTrip.close = () => false; assert.equal(at(0, 20).length, 0);
+  __game.st.activityTrip = null; hour = 13;
+  const late = t.buy(shop, shop.goods[0]); hour = 19; await late; hour = 13;
+  const moved = t.buy(shop, shop.goods[0]); __game.st.pos.x = 2; await moved; __game.st.pos.x = 0;
+  const stale = t.buy(shop, shop.goods[0]); __game.st.tpFrom = []; await stale;
+  assert.equal(paid, 0, 'orders must still belong to a customer at an open counter');
   const double = [t.buy(shop, shop.goods[0]), t.buy(shop, shop.goods[0])]; await Promise.all(double); assert.equal(paid, 1, 'a double press pays once'); assert.equal(won, 91000);
   for (const g of shop.goods.slice(1)) await t.buy(shop, g); assert.equal(missing(kept).length, 0); assert(said.at(-1).startsWith('쌍화탕 약재를 다'));
-  Object.assign(__game.st.pos, { x: 9 }); let before = won; await t.drink(brew, true); assert.equal(before - won, BOIL); assert.equal(missing(kept).length, BREW.length, 'the herbs are used up'); before = won; await t.drink(brew, false); assert.equal(before - won, CUP);
+  Object.assign(__game.st.pos, { x: 9 }); let before = won; await t.drink(brew, true); assert.equal(before - won, BOIL); assert.equal(missing(kept).length, BREW.length, 'the herbs are used up'); before = won; await t.drink(brew, true); assert.equal(won, before, 'cannot reuse spent herbs'); await t.drink(brew, false); assert.equal(before - won, CUP);
   won = 100; await t.drink(brew, false); assert.equal(won, 100); assert(said.at(-1).includes('모자라')); __game.st.pos.x = 50; won = 1e5; t.end(); assert.equal(at(0, 13).length, 0);
 }
 // the ground floor of our shops is ours, the street, the floors above and the houses between are not

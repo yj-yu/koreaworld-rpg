@@ -179,6 +179,7 @@ export function createSwim({ G, toast, THREE }) {
     }
     return null;
   }
+  let swum = 0;
   const bank = bankGuide(waterAt, surfaceAt, CLIMB, toast);
   const stop = () => { byWall = false; bank.cancel(); on = false; climb = null; st.swimP = null; st.camFloor = undefined; };
   const dispose = () => {
@@ -213,7 +214,7 @@ export function createSwim({ G, toast, THREE }) {
     if (!on) {
       // 물 위 다리나 둑 위, 혹은 떨어지는 중이면 걷기(중력)에 맡기고, 수면 가까이 오면 헤엄치기 시작
       if (!w || dry(w)) return false;
-      on = true; vy = Mx(-12, Mn(0, st.vy || 0)); spd = Mn(1.2, Mh(G.velVec?.x || 0, G.velVec?.z || 0) * .3); ph = 0;
+      swum = 0; on = true; vy = Mx(-12, Mn(0, st.vy || 0)); spd = Mn(1.2, Mh(G.velVec?.x || 0, G.velVec?.z || 0) * .3); ph = 0;
       if (!told) { told = true; toast?.('수영: 이동하면 평영, 달리기는 자유형. 물가로 가면 올라옵니다'); }
       if (!w.han && !seaTold) { const O = G.origin || G.manifest?.origin, la = O ? O.lat - P.z / O.kz : 37.5665, lo = O ? O.lon + P.x / O.kx : 126.978; /* 바다 안전 알림(세션에 한 번) */
         if (classifyWaterBody({ lat: la, lon: lo }) !== 'river') { const W = G.weather ?? globalThis.__game?.weather, k9 = new Date(Date.now() + 9 * 36e5), gh = globalThis.__game?.clockH?.(), hh = gh >= 0 ? gh : k9.getUTCHours() + k9.getUTCMinutes() / 60;
@@ -241,7 +242,7 @@ export function createSwim({ G, toast, THREE }) {
     spd += (tgt - spd) * Mn(1, dt0 * (tgt > spd ? 2.2 : .9));
     const fx = Ms(st.yaw), fz = Mc(st.yaw), fl = w.f || [0, 0];
     const vx = fx * spd + fl[0], vz = fz * spd + fl[1], nx = P.x + vx * dt0, nz = P.z + vz * dt0;
-    const w2 = swimWater(nx, nz, now);
+    const x0 = P.x, z0 = P.z, w2 = swimWater(nx, nz, now);
     // query() can still describe the previous metre. Do not swim into steep terrain.
     const wall = high(nx, nz, w.S);
     if (w2 && !wall) { P.x = nx; P.z = nz; }
@@ -261,6 +262,11 @@ export function createSwim({ G, toast, THREE }) {
     }
     bank.update(P, w.S, mv && (!w2 || wall), now, st.yaw);
     G.streamer?.collider?.push?.(P, .35, P.y + .5);
+    // One pool length. Neither drifting nor swimming into a wall counts.
+    if (mv) {
+      swum += Mn(spd * dt0, Mh(P.x - x0, P.z - z0));
+      if (swum >= 25) { swum -= 25; G.life?.act?.('fun'); }
+    }
     // 높이: 수면 - 잠김 깊이에 스프링으로 붙는다. 다리에서 뛰어내리면 물속으로 들어갔다가 떠오른다
     const sink = SINK[k], bob = Ms(now * 2.1) * .03 + (k === 1 ? Ms(ph * PI * 2) * .05 : 0);
     vy += ((w.S - sink + bob - P.y) * 14 - vy * 5) * dt0; P.y += vy * dt0;

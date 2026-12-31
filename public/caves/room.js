@@ -73,7 +73,7 @@ export async function enterCave({ K, cave, low, asleep, onStep, near, onLeave })
   function place() {
     s.pos.set(zero.x + c.x, zero.y + c.y, zero.z + c.z);
     px = s.pos.x; pz = s.pos.z;
-    s.yaw = c.yaw; s.vy = 0; s.onGround = true;
+    s.yaw = c.yaw; s.vy = c.vy; s.onGround = c.grounded;
   }
   const live = () => !over && valid() && s.home === home && s.seat === control && s.mode === 'walk' && hypot(s.pos.x - px, s.pos.z - pz) < 3;
 
@@ -84,7 +84,7 @@ export async function enterCave({ K, cave, low, asleep, onStep, near, onLeave })
     let ahead = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), right = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft');
     if (stick && hypot(...stick) > .15) { right = stick[0]; ahead = -stick[1]; }
     const x = c.x, z = c.z;
-    walk(R, c, dt, ahead, right, s.camYaw, key.has('ShiftLeft') || key.has('ShiftRight'));
+    walk(R, c, dt, ahead, right, s.camYaw, key.has('ShiftLeft') || key.has('ShiftRight'), key.has('Space'));
     g.velVec?.set((c.x - x) / dt, 0, (c.z - z) / dt);
     const k = segmentOf(c.s, segment);
     if (k !== segment) shift(k);
@@ -137,7 +137,7 @@ export async function enterCave({ K, cave, low, asleep, onStep, near, onLeave })
     camera.near = kept.near; camera.updateProjectionMatrix();
     pieces.dispose(); flight?.dispose(); material.dispose(); scene.clear();
     if (back) {
-      s.pos.set(from.x, from.y, from.z); s.yaw = cave.gate.yaw; s.camYaw = s.yaw + PI; s.camPitch = kept.camPitch; s.vy = 0;
+      s.pos.set(from.x, from.y, from.z); s.yaw = cave.gate.yaw; s.camYaw = s.yaw + PI; s.camPitch = kept.camPitch; s.vy = 0; s.onGround = true;
       g.velVec?.set(0, 0, 0);
       const p = g.getPerson?.();
       if (p) { p.visible = true; p.position.copy(s.pos); p.rotation.set(0, s.yaw, 0); }

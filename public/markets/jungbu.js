@@ -77,6 +77,7 @@ export function create(K) {
     signs = list.length ? boards(K, list) : null; old?.dispose();
   }
   return {
+    get on() { return !!fun; },
     near(x, z, out) { if (fun && K.onFoot()) fun.near(x, z, out); },
     step(dt) {
       if (dead) return;

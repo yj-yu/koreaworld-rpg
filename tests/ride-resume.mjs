@@ -33,12 +33,33 @@ try {
     step();
     const live = p.live, gate = live.gates?.[0];
     if (gate) pos.set(gate.x, gate.y, gate.z);
-    else pos.set(live.X + 57.55, live.Y + 2, live.Z + 51.2);
+    else {
+      const { DOORS } = await import('../public/rides/magic-island.js');
+      const [x, z] = DOORS[0], doors = [];
+      pos.set(live.X + x, live.Y + 3, live.Z + z); step();
+      providers[0].near(pos.x, pos.z, doors);
+      const entrance = doors.find(o => o.rideGate);
+      assert.ok(entrance?.kind === 'gate' && entrance.label.includes('종합이용권'));
+      pos.set(live.X + 57.55, live.Y + 2, live.Z + 51.2);
+    }
     step();
     const origin = pos.clone(), n = bills.length;
+    // A loader error must not issue a fake day pass. Retry the same
+    // live ride below with a real wallet, then reuse the paid pass.
+    const wallet = game.ensureQuests, offers = [];
+    game.ensureQuests = async () => { throw Error('wallet unavailable'); };
+    providers[0].near(pos.x, pos.z, offers);
+    await offers.find(x => x.kind === 'ride').run();
+    assert.ok(!st.seat, 'a failed payment did not start a ride');
+    assert.equal(bills.length, n);
+    game.ensureQuests = wallet;
     const board = async () => {
       const out = []; providers[0].near(pos.x, pos.z, out);
-      await out.find(x => x.kind === 'ride').run();
+      const offer = out.find(x => x.kind === 'ride'), first = bills.length === n;
+      await offer.run();
+      // The after-hours launch costs the same day pass as a normal boarding.
+      if (first) assert.ok(offer.label.includes('종합이용권 ' + (-bills[n]).toLocaleString() + '원'), p.name);
+      else assert.ok(!offer.label.includes('종합이용권'), p.name);
       assert.ok(st.seat && st.airView && !person.visible, p.name);
       return (live.player || live).ride.kind;
     };

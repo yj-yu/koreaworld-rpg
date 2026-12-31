@@ -5,7 +5,7 @@ import { decodeDemPatches, patchHeight } from '../src/dem-patches.js';
 import { decodeTerrainOverview } from '../src/chunk-format.js';
 import { sampleTri } from '../src/streamer.js';
 import { GAP } from '../public/visit/east/zip/build.js';
-import { visit } from './helpers/east-world.mjs';
+import { visit, onRoad } from './helpers/east-world.mjs';
 import { EAST } from '../public/visit/east/list.js';
 import { PLACES } from '../public/visit/places.js';
 import * as R from '../public/visit/east/zip/plan.js';
@@ -54,16 +54,29 @@ for (let i = 0; i <= 20; i++) assert.ok(l.dy(i / 20) < 0, 'downhill all the way'
 const [, lat, lon, , load] = EAST.find(e => e[0] === 'zip'), w = await visit('zip', load, lat, lon, {});
 // the test world is flat: give it the cliff, 300 m over the park, falling away in the first third of the way
 { const [ax, az] = w.P.A, [bx, bz] = w.P.B, D = Math.hypot(bx - ax, bz - az); w.G.heightAt = (x, z) => { const t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / D / D; return 3 + 300 * Math.max(0, Math.min(1, 1 - (t - .02) * 3)); }; }
+w.K.ground = (x, z) => w.G.heightAt(x, z);
+w.K.onFoot = () => w.G.st.mode === 'walk' && !w.G.st.seat && !w.G.st.metro;
 w.set(2026, 10, 10, 13).run(10);
 assert.ok(w.mesh(), 'built'); const tri = [...w.shown].reduce((n, o) => n + (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3, 0), mb = [...w.shown].reduce((n, o) => n + Object.values(o.geometry.attributes).reduce((a, b) => a + b.array.byteLength, 0) + (o.geometry.index?.array.byteLength || 0), 0) / 1e6;
 assert.equal(w.shown.size, 1, 'one mesh'); assert.ok(tri <= 2000, `${tri} triangles`); assert.ok(mb <= .25, `${mb} MB`); assert.ok(w.P.line && w.P.line.D > 900);
 w.go(w.P.spot.low.x + 1, w.P.spot.low.z); assert.ok(!w.offers().some(o => o.icon === '🎫'), 'no ride from the low end'); w.go(w.P.spot.top.x + 1, w.P.spot.top.z); assert.ok(w.offers().some(o => o.icon === '🎫'));
+// The tap and E key both select only the first candidate, even when info and tickets tie.
+const first = () => w.offers().sort((a, b) => (a.low || 0) - (b.low || 0) || a.d - b.d).find(o => o.d <= o.r);
+const ticket = first(); assert.equal(ticket.icon, '🎫', 'first button actually buys a ride');
+w.go(...w.P.A); const topGuide = w.P.destination();
+assert.equal(topGuide.label, ticket.label); assert.equal(topGuide.x, w.P.spot.top.x); assert.equal(topGuide.z, w.P.spot.top.z);
+assert.equal(onRoad(topGuide.x, topGuide.z), false, 'walk to a clear launch board');
+await ticket.run(); assert.equal(w.won, 1e6, 'the tower pin is outside the counter radius');
+w.go(w.P.spot.low.x, w.P.spot.low.z); assert.equal(first()?.icon, '🧗'); assert.deepEqual(w.P.destination(), topGuide);
+w.go(topGuide.x, topGuide.z); w.G.st.mode = 'drive'; await ticket.run(); assert.equal(w.won, 1e6); w.G.st.mode = 'walk';
+w.G.weather.mode = 'rain'; await ticket.run(); assert.equal(w.won, 1e6); assert.equal(first().icon, '🧗');
+assert.equal(w.P.destination().label, first().label); w.G.weather.mode = 'clear';
 const real = document.createElement, made = []; document.createElement = () => { const e = { style: {}, textContent: '', remove() { e.gone = true; } }; made.push(e); return e; };
 {
   const charge = w.K.pay;
   w.K.pay = async (won, valid) => { await Promise.resolve(); return valid() && charge(won); };
   for (const [day, hour] of [[10, 20], [11, 13]]) {
-    const pending = w.offers().find(o => o.icon === '🎫').run();
+    const pending = first().run();
     w.set(2026, 10, day, hour).run(1);
     await pending;
     assert.equal(w.won, 1e6, 'closing time and a new day both cancel a pending ride');
@@ -71,13 +84,13 @@ const real = document.createElement, made = []; document.createElement = () => {
     w.set(2026, 10, 10, 13).run(1);
   }
   const { x, z } = w.P.spot.top;
-  const walked = w.P.go();
+  const walked = first().run();
   w.go(x + 2.7, z);
   await walked;
   assert.equal(w.won, 1e6, 'walking away before the debit cancels the ticket');
   assert.ok(!w.P.rider && !w.G.st.seat);
   w.go(x + 1, z);
-  const switched = w.P.go();
+  const switched = first().run();
   w.G.npc = { life: { n: { uuid: 'other' } } };
   await switched;
   assert.equal(w.won, 1e6, 'a different visitor cannot pay for the pending ride');
@@ -85,7 +98,7 @@ const real = document.createElement, made = []; document.createElement = () => {
   w.G.npc = null;
   w.K.pay = charge;
 }
-await Promise.all([w.P.go(), w.P.go()]); assert.equal(w.won, 1e6 - 35000); const r = w.P.rider; assert.ok(r && w.G.st.seat, 'on the line'); assert.ok(!w.offers().length);
+await Promise.all([first().run(), ticket.run()]); assert.equal(w.won, 1e6 - 35000); const r = w.P.rider; assert.ok(r && w.G.st.seat, 'on the line'); assert.ok(!w.offers().length); assert.equal(w.P.destination(), null);
 const sit = s => { for (let t = 0; t < s && w.G.st.seat; t += .05) { w.G.st.seat(.05); w.run(.05); } };
 sit(2); assert.equal(r.t, 0, 'at the gate'); assert.ok(w.pos.y > 303 + R.LINE.tower - 1, 'up on the tower'); sit(20); assert.ok(r.t > .2 && r.v > 15); assert.ok(/\d/.test(made[0].textContent)); const mid = w.pos.y; sit(120);
 assert.ok(r.done); assert.equal(w.P.rider, null); assert.equal(w.G.st.seat, null); assert.ok(mid > w.pos.y); assert.ok(Math.hypot(w.pos.x - w.P.B[0], w.pos.z - w.P.B[1]) < 12, 'set down by the deck'); assert.ok(/최고 시속/.test(w.said.at(-1)), w.said.at(-1)); assert.ok(made[0].gone);
@@ -101,7 +114,7 @@ assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones');
   w.G.heightAt = overview; w.go(top.x, top.z).run(2.1);
   assert.equal(w.P.line, null); assert.equal(w.offers().some(o => o.icon === '🎫'), false);
   assert.ok(w.mesh().skeleton.boneMatrices.slice(5 * 16, 25 * 16).every(x => x === 0), 'no buried steel');
-  await w.P.go(); assert.equal(w.won, before);
+  first().run(); assert.match(w.said.at(-1), /안전거리/); assert.equal(w.won, before);
   w.G.heightAt = () => NaN; w.run(2.1);
   assert.equal(w.P.line, null); assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite));
   restored();
@@ -122,28 +135,116 @@ assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones');
     for (const s of [-1, 1]) assert.ok(y - valley(x + side * s, z - back * s) >= R.LINE.clear);
   }
   w.K.pay = async (price, valid) => { w.G.heightAt = overview; return valid() && pay(price); };
-  await w.P.go(); assert.equal(w.P.rider, null); assert.equal(w.won, before, 'geometry rechecked before charging');
+  await first().run(); assert.equal(w.P.rider, null); assert.equal(w.won, before, 'geometry rechecked before charging');
   restored();
   w.K.pay = async (price, valid) => valid() && pay(price);
   w.G.ensureQuests = async () => ({ addWon(n) { w.won += n; } });
-  await Promise.all([w.P.go(), w.P.go()]);
+  await Promise.all([first().run(), ticket.run()]);
   assert.equal(w.won, before - R.PRICE, 'only one ticket');
   sit(15); assert.ok(w.P.rider.t > 0 && w.pos.y - valley(w.pos.x, w.pos.z) >= R.LINE.clear - R.LINE.hang);
   w.G.heightAt = overview; sit(.6); await Promise.resolve();
   assert.equal(w.G.st.seat, null); assert.equal(w.P.rider, null); assert.ok(made.at(-1).gone);
   assert.equal(w.won, before); assert.equal(w.xp, points); assert.equal(w.pos.x, top.x); assert.equal(w.pos.z, top.z);
+  // Local terrain and a blocked side of the deck: actually finish the trip and keep an existing outfit.
+  restored(); const free = w.P.free, [bx, bz] = w.P.B;
+  const byDeck = (x, z) => Math.hypot(x - bx, z - bz) < 12;
+  w.P.free = (x, z) => !byDeck(x, z) && free(x, z);
+  await first().run(); assert.equal(w.won, before); assert.equal(w.P.rider, null);
+  assert.equal(first().icon, '🧗'); first().run(); assert.match(w.said.at(-1), /내릴 곳/);
+  // If the deck instead becomes blocked mid-ride, return to the board and refund exactly this ride.
+  w.P.free = free; restored(); await first().run(); sit(8);
+  assert.ok(w.P.rider); w.P.free = (x, z) => !byDeck(x, z) && free(x, z);
+  sit(120); await Promise.resolve();
+  assert.equal(w.G.st.seat, null); assert.equal(w.won, before); assert.equal(w.xp, points);
+  assert.equal(w.pos.x, top.x); assert.equal(w.pos.z, top.z); assert.match(w.said.at(-1), /내릴 곳/);
+  w.P.free = free; restored();
+  // Take the actual ride from the app pin with no walk to the desk.
+  const { THINGS, goThing } = await import('../public/ui/things-to-do.js');
+  const [what, , [pin]] = THINGS.flatMap(g => g[1]).find(row => row[0] === '집라인');
+  w.G.ensureSearch = async () => ({ visit(row) { w.go(row[3], row[4]); return { ok: true }; } });
+  await goThing(w.G, what, pin);
+  const staleTrip = first();
+  assert(staleTrip.quick && staleTrip.label.includes(R.PRICE.toLocaleString('en-US')));
+  w.pos.z += 28;
+  await staleTrip.run();
+  assert.equal(w.won, before);
+  assert(!w.P.rider);
+  await goThing(w.G, what, pin);
+  await staleTrip.run();
+  assert.equal(w.won, before, 'an action from a prior selection is not a purchase');
+  // Opening the phone on a new save can leave 30,000 won against the
+  // 35,000 won fare. The player needs to know what would let them ride.
+  {
+    const { makeKit } = await import('../public/visit/kit.js');
+    const { pay } = makeKit(w.K), saved = w.K.pay, wallet = w.G.ensureQuests;
+    w.K.pay = pay;
+    w.G.ensureQuests = async () => ({ stats: () => ({ won: 30000 }), addWon() { assert.fail('overdraft'); } });
+    for (const quote of [NaN, -1]) assert.equal(await pay(quote), false);
+    await first().run();
+    assert.match(w.said.at(-1), /5,000원.*생활/);
+    assert.equal(w.P.rider, null);
+    w.G.ensureQuests = async () => { throw Error('wallet unavailable'); };
+    await first().run();
+    assert.match(w.said.at(-1), /결제.*다시/);
+    assert.equal(w.P.rider, null);
+    assert.equal(w.won, before);
+    w.K.pay = saved; w.G.ensureQuests = wallet;
+  }
+  let returns = 0;
+  w.G.teleport = async (x, z) => { if (++returns === 1) return false; if (returns === 2) throw Error('travel failed'); w.go(x, z); };
+  const suit = w.G.st.costume = { id: 'job' };
+  await Promise.all([first().run(), first().run()]); const run = w.P.rider; assert.ok(run);
+  sit(15);
+  const px = bx + 6 * Math.cos(line.yaw), pz = bz - 6 * Math.sin(line.yaw);
+  w.P.free = (x, z) => Math.hypot(x - px, z - pz) > 1 && free(x, z);
+  sit(120); assert.ok(run.done); assert.equal(w.G.st.seat, null); assert.equal(w.P.rider, null);
+  w.G.st.activityTrip = null;
+  assert.ok(byDeck(w.pos.x, w.pos.z) && w.P.free(w.pos.x, w.pos.z), 'a clear landing beside the deck');
+  assert.equal(w.pos.y, valley(w.pos.x, w.pos.z)); assert.equal(w.G.st.costume, suit);
+  assert.equal(w.won, before - R.PRICE); assert.equal(w.xp, points); assert.match(w.said.at(-1), /도착했습니다/);
+  w.P.free = free; w.G.st.costume = null;
+  const returnOffer = first();
+  assert.match(returnOffer.label, /출발장.*무료/);
+  w.G.npc = { life: { n: { uuid: 'other' } } };
+  await returnOffer.run(); assert.equal(returns, 0, 'the return belongs to the visitor who landed');
+  w.G.npc = null;
+  await returnOffer.run(); assert.equal(returns, 1); assert.equal(first().label, returnOffer.label, 'retry if the jump fails');
+  await first().run();
+  assert.equal(first()?.label, returnOffer.label, 'retry if the jump rejects');
+  await Promise.all([first().run(), returnOffer.run()]); assert.equal(returns, 3, 'a double tap only jumps once');
+  assert.ok(Math.hypot(w.pos.x - top.x, w.pos.z - top.z) < 2.6);
+  assert.equal(first()?.icon, '🎫'); assert.equal(w.P.rider, null, 'back at the tower without reboarding');
+  assert.equal(w.won, before - R.PRICE); assert.equal(w.xp, points);
+  w.go(px, pz); await returnOffer.run(); assert.equal(returns, 3, 'the return is not reusable');
+  delete w.G.teleport;
   // A different body cannot collect a delayed refund.
-  restored(); await w.P.go(); sit(7);
+  restored(); await first().run(); sit(7);
   let finish;
   w.G.ensureQuests = () => new Promise(resolve => { finish = resolve; });
   w.G.heightAt = overview; sit(.6);
   w.G.npc = { life: { n: { uuid: 'other' } } };
   finish({ addWon(n) { w.won += n; } }); await Promise.resolve();
-  assert.equal(w.won, before - R.PRICE); assert.equal(w.xp, points);
+  assert.equal(w.won, before - 2 * R.PRICE); assert.equal(w.xp, points);
   w.G.npc = null; w.K.pay = pay; restored();
+  // The other vehicle can also drop us off before the next site tick.
+  await goThing(w.G, what, pin);
+  const remaining = w.won;
+  await first().run(); sit(.15);
+  assert.ok(w.P.rider && w.P.ride);
+  w.G.st.seat = null;
+  w.pos.x += 6;
+  const stop = w.pos.clone();
+  w.run(.05);
+  assert.ok(!w.P.rider && !w.P.ride && made.at(-1).gone, 'no orphaned zipline or speed display');
+  assert.deepEqual(w.pos, stop);
+  await goThing(w.G, what, pin);
+  assert.ok(first()?.quick && first().label.includes(R.PRICE.toLocaleString('en-US')), 'show the next fare without charging');
+  assert.equal(w.won, remaining - R.PRICE);
+  assert.equal(w.xp, points);
 }
 // a jump on the map during the ride lets go; nothing runs in the evening
-w.go(w.P.spot.top.x + 1, w.P.spot.top.z); await w.P.go(); assert.ok(w.P.rider); sit(8); const far = w.pos.x + 900; w.G.st.pos.x = far; w.G.st.seat?.(.05); assert.equal(w.P.rider, null); assert.equal(w.G.st.pos.x, far);
-const won = w.won; w.set(2026, 10, 10, 20).run(1); await w.P.go(); assert.ok(/운행하지 않습니다/.test(w.said.at(-1))); assert.equal(w.won, won);
+w.go(w.P.spot.top.x + 1, w.P.spot.top.z); await first().run(); assert.ok(w.P.rider); sit(8); const far = w.pos.x + 900; w.G.st.pos.x = far; w.G.st.seat?.(.05); assert.equal(w.P.rider, null); assert.equal(w.G.st.pos.x, far);
+const won = w.won; w.go(topGuide.x, topGuide.z).set(2026, 10, 10, 20).run(1);
+assert.equal(first()?.icon, '🧗'); assert.equal(w.P.destination().label, first().label); first().run(); assert.ok(/운행하지 않습니다/.test(w.said.at(-1))); assert.equal(w.won, won);
 w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, 'put away'); w.P.dispose(); document.createElement = real;
 console.log('visit-east-zip ok:', tri, 'triangles');

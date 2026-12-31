@@ -45,13 +45,14 @@ export function create(K) {
   }
   function balance(dt) {
     if (!K.onFoot()) return; const p = G().st.pos, f = R.find(p.x, p.z), got = rail.step(dt, f); if (got === 'on') { if (mark < R.MARKS.length && rail.metres >= R.MARKS[mark]) { K.say('레일 위로 {n} m째 걷고 있어요', { n: R.MARKS[mark] }); mark++; } return rail.metres; }
-    if (got === 'off') { const k = K.kept, m = Math.round(best); if (m >= 10) { const record = m > (k.rail || 0); if (record) { k.rail = m; K.save(); K.reward(10 + min(60, m)); } K.say(record ? '레일에서 내려왔어요. {m} m, 새 기록이에요' : '레일에서 내려왔어요. {m} m', { m }); } mark = 0; } return 0;
+    if (got === 'off') { const k = K.kept, m = Math.round(best); if (m >= 10) { K.fun?.(); const record = m > (k.rail || 0); if (record) { k.rail = m; K.save(); K.reward(10 + min(60, m)); } K.say(record ? '레일에서 내려왔어요. {m} m, 새 기록이에요' : '레일에서 내려왔어요. {m} m', { m }); } mark = 0; } return 0;
   }
   let best = 0;
   return createPlace(K, 'gyeongam', {
     boards: BOARDS, shadow: false, centre: [K.place.x, K.place.z], ready: () => wall(80, -1) < 3 && wall(200, -1) < 3,
     build(c) { spots = c.spots = build(c, wall); }, slow(c) { strollers(c); if (sweet && sweet.part !== 'done' && c.acts.away(spots.guest, 3)) sweet = null; },
     step(c, dt) { clock += dt; cook(c, dt); const m = balance(dt); if (m) best = m; for (const q of c.people.list) if (q.wait > 0 && (q.wait -= dt) <= 0) stroll(c, q); },
+    target() { return sweet?.part === 'done' ? spots.story : spots.guest; },
     near(c, x, z, out) {
       if (!K.onFoot()) return; const { acts } = c;
       if (sweet && sweet.part !== 'done') acts.offer(out, x, z, 'next', spots.guest, '🍬', { melt: '소다 넣기', foam: '부풀어 오르는 중', cool: '누름판으로 누르기', flat: '별 모양 찍기' }[sweet.part], () => next(c), { r: 2 });

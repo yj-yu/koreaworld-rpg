@@ -184,8 +184,11 @@ for (const [wd, h] of [[3, 14], [3, 20], [5, 20], [3, 23]]) {
   await frames(30 * 12);
   tNpc = nNpc = 0; aNpc = ambT(); const ab = farCrowdSampler(ambT);
   // People walk in and out of the 80 m circle for minutes at a time, so count over a minute, not six seconds
+  // On the Odongdo causeway, a walker can spend the first minute
+  // going out along an 80 m path. Include the return at midday.
+  const seconds = h === 14 && process.argv[4] === '--causeway' ? 120 : 60;
   let onBeachTile = 0;
-  let s = 0, s80 = 0, sp = 0, n = 0; for (let k = 0; k < 60; k++) { await frames(30); if (k < 6) ab.mark(30); const L = npc.crowd.filter(a => !a.ab); s += L.length; s80 += L.filter(a => Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length; sp += L.filter(a => a.ch?.pr).length;
+  let s = 0, s80 = 0, sp = 0, n = 0; for (let k = 0; k < seconds; k++) { await frames(30); if (k < 6) ab.mark(30); const L = npc.crowd.filter(a => !a.ab); s += L.length; s80 += L.filter(a => Math.hypot(a.x - st.pos.x, a.z - st.pos.z) < 80).length; sp += L.filter(a => a.ch?.pr).length;
     for (const a of L) if (a.ch?.beach && a.ch.tx === TX && a.ch.tz === TZ) onBeachTile++;
     n++; }
   await settleFarCrowd(ab, () => frames(30), { get: () => [tNpc, nNpc, aNpc], set: (t, n, a) => { tNpc = t; nNpc = n; aNpc = a; } });

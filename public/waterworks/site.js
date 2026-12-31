@@ -220,6 +220,12 @@ export function createWork(K, work, tide = null, offerWater) {
   return {
     get made() { return made; },
     get release() { return release; },
+    destination() {
+      if (!made?.sign || !K.onFoot()) return null;
+      // The board moves with the finer terrain. Stand in front of it, not inside the post.
+      const { x, z, yaw } = made.sign, [mx, mz] = axis.mid;
+      return { x: mx + x + Math.sin(yaw), z: mz + z + Math.cos(yaw), r: 2, label: K.L('안내판 읽기') };
+    },
     near(x, z, out) {
       offerWater?.(K, work.id, x, z, out);
       if (!made || !K.onFoot()) return;

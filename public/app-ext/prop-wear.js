@@ -21,7 +21,7 @@
 // the 8 nearest lit fronts, per vertex and by where the face looks. The strengths are estimates, set so that a grey post beside
 // a lamp looks about as bright against the paving as it does with the map.
 import { three } from './prop-levels.js';
-import { openShare, unsigned } from './street-glow.js';
+import { openShare, signFronts, unsigned } from './street-glow.js';
 
 const RANGE = [30, 64]; // metres: past the second one only the dirt round the foot is left
 
@@ -57,19 +57,17 @@ export function nearFronts(rows, x, z, k, open, out) {
   }
   return out;
 }
-let rows = [], rowsAt = [1e9, 1e9, -1e9], placed = -1e9;
+let rows = [], rowsAt = [1e9, 1e9, -1e9], placed = -1e9, hours = 0;
 const shops = { list: new Float32Array(FRONTS * 8), get value() {
   const g = globalThis.__game, lights = g?.streetlights, glow = lights?.glow || 0, eye = g?.camera?.position, out = this.list;
   // streetlights.mapped can only be set. Its effect is that the pools on the ground are not drawn.
   if (!eye || !lights || lights.pools?.material.uniforms?.uPool?.value === 0 || !(glow > .01)) { if (out[3]) out.fill(0); return out; }
-  const now = performance.now();
-  if (now - placed < 100) return out; // once for all props of a frame
+  const now = performance.now(), revision = g.streamer?.relief?.hoursRevision ?? 0;
+  if (now - placed < 100 && hours === revision) return out; // once for all props of a frame
   placed = now;
-  if (Math.hypot(eye.x - rowsAt[0], eye.z - rowsAt[1]) > 20 || now - rowsAt[2] > 4000) {
-    const x = Math.round(eye.x / 20) * 20, z = Math.round(eye.z / 20) * 20, signs = [];
-    const add = list => { for (const s of list || []) if (s[7] === 1 && Math.abs(s[0] - x) < 80 && Math.abs(s[1] - z) < 80) signs.push(s); };
-    for (const tile of g.streamer?.root?.children || []) for (const o of tile.children) add(o.userData.signInfo);
-    for (const list of lights.areaFronts?.values() || []) add(list);
+  if (revision !== hours || Math.hypot(eye.x - rowsAt[0], eye.z - rowsAt[1]) > 20 || now - rowsAt[2] > 4000) {
+    hours = revision;
+    const x = Math.round(eye.x / 20) * 20, z = Math.round(eye.z / 20) * 20, signs = signFronts(g, x, z, 80, true);
     rows = signs.concat(unsigned(signs, g.streamer?.litShops?.(x, z)));
     rowsAt = [eye.x, eye.z, now];
   }

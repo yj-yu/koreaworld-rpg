@@ -1,5 +1,6 @@
 // The mask play in the yard of the hall: six scenes and the dance of all, a small band, calls in time with it, alms for the old woman.
 import * as R from './plan.js';
+import { visitor } from '../../../lib/visitor.js';
 import { dress, CAST, WHO } from './masks.js';
 import { createCast, pose } from './dance.js';
 import { createSite } from '../site.js';
@@ -28,16 +29,45 @@ export function createPlay(K) {
       const n = Math.floor(t / R.SMALL); if (n !== part) { part = n; if (scene.id !== 'jung' || n % 2) for (const v of R.BEATS[n % 9]) sound(v, near * (v === 'kkwaenggwari' ? .35 : .6)); if (n % 36 === 0) sound('jing', near * .5); }
       laugh = Math.max(0, laugh - dt); const s = scene.t; feel.clap = scene.id === 'together' ? 1 : s < 2.5 ? .8 : 0; feel.film = .22; feel.cheer = laugh > 0 ? laugh / 2 : scene.id === 'jung' && s > 13 && s < 15 ? .5 : 0; feel.hop = .4; S.crowd.step(S.R, dt, 1, feel);
     },
-    offers(S, offer) {
-      const p = S.P; if (!show.row) return offer(at[0], at[1] + 5, 7, '🎭', '탈놀이 시간 보기', times); if (S.far > 10 || !scene) return;
-      if (scene.id === 'halmi' && scene.t > 17 && given !== S.day.n + ':' + show.turn) { const h = cast[WHO.halmi]; offer(at[0] + h.x, at[1] + h.z, 3.4, '🪙', '할미 쪽박에 {w}원 넣기', alms, { w: R.ALMS.toLocaleString() }); }
-      if (scene.id === 'together') offer(p.x, p.z, .9, '💃', '함께 덩실덩실', dance); offer(p.x, p.z, 1, '📣', '"얼쑤!" 추임새 넣기', shout);
-    },
+    offers(S, offer) { choices(offer); },
     leave() { show.row = null; show.key = ''; scene = null; },
   });
+  const nearYard = () => Math.hypot(S.P.x - at[0], S.P.z - at[1]) < 10;
+  const now = () => S.day.n + ':' + show.turn;
+  function choices(offer) {
+    if (!show.row) return offer(at[0], at[1] + 5, 7, '🎭', '탈놀이 시간 보기', times);
+    if (!nearYard() || !scene) return;
+    const p = S.P, current = visitor(K), key = now(), part = scene.id;
+    const here = () => current() && S.on && K.onFoot() && nearYard() && show.row && key === now() && scene?.id === part;
+    if (part === 'together') offer(p.x, p.z, .9, '💃', '함께 덩실덩실', () => { if (here()) dance(); });
+    offer(p.x, p.z, 1, '📣', '"얼쑤!" 추임새 넣기', () => { if (here()) shout(); });
+    if (part === 'halmi' && scene.t > 17 && given !== key) {
+      const h = cast[WHO.halmi];
+      const close = () => here() && given !== key && Math.hypot(p.x - at[0] - h.x, p.z - at[1] - h.z) < 3.4;
+      offer(at[0] + h.x, at[1] + h.z, 3.4, '🪙', '할미 쪽박에 {w}원 넣기', () => alms(close, key), { w: R.ALMS.toLocaleString() });
+    }
+  }
+  S.direct?.(offer => {
+    choices((x, z, r, ...action) => { if (Math.hypot(S.P.x - x, S.P.z - z) < r) offer(...action); });
+  });
+  S.guide?.(() => ({
+    x: at[0], z: at[1] + 5, r: 5,
+    label: K.L(!show.row ? '탈놀이 시간 보기' : scene?.id === 'together' ? '함께 덩실덩실' : '"얼쑤!" 추임새 넣기'),
+  }));
   function shout() { const r = R.call(show.t); calls++; if (r.good) good++; G().hands?.react?.(r.good ? 'clap' : 'cheer', { seconds: .9 }); laugh = r.good ? 2 : .6; sound('cheer', r.good ? .5 : .2); if (r.good) sound('kkwaenggwari', .4, .05); if (calls === 1) K.say(r.good ? '📣 장단에 딱 맞았습니다! 광대가 어깨를 들썩입니다' : '📣 장구 소리에 맞춰 외쳐 보세요'); else if (good === 6 && r.good) { S.once('call', 35); K.say('📣 추임새 여섯 번이 장단에 맞았습니다. 귀명창 소리를 듣겠어요'); } }
   function dance() { G().hands?.react?.('dance', { seconds: 6 }); laugh = 2; sound('cheer', .5); if (S.once('dance', 30)) K.say('💃 광대들과 한데 어울려 춤을 췄습니다'); }
-  function alms() { S.act(async () => { const key = S.day.n + ':' + show.turn; if (!await K.pay(R.ALMS)) return K.say('가진 돈이 모자랍니다'); given = key; G().hands?.react?.('give', { seconds: 1.4 }); await S.wait(.7); sound('chae', .5); laugh = 2; K.say('🪙 할미가 쪽박을 흔들며 덩실 춤을 춥니다'); S.once('alms', 10); }); }
+  function alms(close, key) {
+    return S.act(async live => {
+      const valid = () => live() && close();
+      if (!valid()) return;
+      if (!await K.pay(R.ALMS, valid)) { if (valid()) K.say('가진 돈이 모자랍니다'); return; }
+      if (!valid()) return;
+      given = key; G().hands?.react?.('give', { seconds: 1.4 });
+      const current = visitor(K); await S.wait(.7);
+      if (!live() || !current()) return;
+      sound('chae', .5); laugh = 2; K.say('🪙 할미가 쪽박을 흔들며 덩실 춤을 춥니다'); S.once('alms', 10);
+    });
+  }
   function times() { const n = nextOf([R.PLAY], S.day); if (n) K.say(n.in ? '🎭 하회별신굿탈놀이 상설공연, 다음은 {m}월 {d}일 {w}요일 {t}입니다. 무료' : '🎭 하회별신굿탈놀이 상설공연이 오늘 {t}에 있습니다. 무료', { m: n.date.m, d: n.date.d, w: K.L(DOW[n.date.dow]), t: clock(n.row.from) }); }
   return S.expose({ programme: show, cast, get scene() { return scene; }, get score() { return { calls, good }; } });
 }

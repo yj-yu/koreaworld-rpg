@@ -111,6 +111,7 @@ const said = [];
 const K = { THREE, scene, G: () => globalThis.__game, xz: (lat, lon) => xz(lon, lat), L: (t, v = {}) => Object.entries(v).reduce((s, [k, q]) => s.replaceAll(`{${k}}`, q), t), say: (t, v) => said.push(K.L(t, v)), onFoot: () => true };
 const group = GROUPS.find(g => g[0].id === 'sokcho');
 const it = createLighthouse(K, group);
+assert.equal(it.destination(), null);
 it.step(1);
 assert.equal(scene.children.length, 1, 'the tower and both pier lights are one mesh');
 assert.equal(extra.length, 3);
@@ -128,6 +129,19 @@ assert.equal(offers.length, 1);
 offers[0].run();
 assert.match(said[0], /^속초등대: /);
 it.dispose();
+assert.equal(it.destination(), null);
+for (const id of ['sokcho', 'daejin']) {
+  const site = createLighthouse(K, GROUPS.find(g => g[0].id === id));
+  site.step(1);
+  const at = site.destination(), door = site.state.units[0], out = [];
+  assert(Math.hypot(at.x - door.x, at.z - door.z) > door.reach, 'outside the tower wall');
+  near(at.x, at.z, c => {
+    for (const p of c.b) assert(!inPoly(at.x, at.z, p), 'can stand in front of the lighthouse');
+  });
+  site.near(at.x, at.z, out);
+  assert(out.some(o => o.label === at.label && o.d + at.r <= o.r + 1e-6));
+  site.dispose();
+}
 assert.equal(scene.children.length + extra.length, 0);
 
 // ---- the horn sounds in fog only, once a minute, and not while the sound is off ----

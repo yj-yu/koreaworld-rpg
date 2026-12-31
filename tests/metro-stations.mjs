@@ -18,7 +18,63 @@ import { measure, trackBetween, ACCEL, DECK, platformTrain, trainRoom } from '..
 import { createMetroWalk } from '../public/metro/metro-walk.js';
 import { setImmediate as tick } from 'node:timers/promises';
 import make from '../public/app-ext/subway.js';
-import { aimSeat, places } from '../public/metro/metro-passengers.js';
+import { aimSeat, createCrowd, places } from '../public/metro/metro-passengers.js';
+
+// The pitch is symmetric. Looking only at which openings are occupied
+// misses two people swapping doors at opposite ends of the train.
+for(const intercity of [false,true]) for(const from of [false,true]) for(const to of [false,true]) {
+  const train=new THREE.Group(), platform=new THREE.Group(), edge=27;
+  const c=createCrowd(train,platform,edge,0), riders=[];
+  const run={id:'local',order:['a','b','c','d'].map(id=>({id,intercity})),
+    platforms:[from,to,to,to].map(island=>({island}))};
+  train.position.set(4,3,-2);
+  train.rotation.y=.77;
+  function frame(i,t) {
+    platform.rotation.y=train.rotation.y+(run.platforms[i].island?Math.PI:0);
+    platform.position.copy(train.position);
+    platform.translateZ(-edge-1.7);
+    c.update(13,t,false,run,i);
+    riders.length=0;
+    c.collect(riders,train.position);
+  }
+  const previous=new Map();
+  let crossings=0;
+  function check(t) {
+    for(const q of riders) {
+      if(q.mode==='sit' || q.id.includes('/wait/')) continue;
+      const p=previous.get(q);
+      if(p) {
+        const d=Math.hypot(q.x-p.x,q.z-p.z),turn=q.yaw-p.yaw;
+        assert.ok(d<=2.2/60 && Math.cos(turn)>.997,'continuous position and heading');
+        if(p.platform!==q.platform) {
+          const at=platform.worldToLocal(new THREE.Vector3(q.x,q.y,q.z));
+          assert.ok(t>=.8 && t<9 && Math.abs(at.z-edge-.14)<.04,'through the open sill');
+          crossings++;
+        }
+      }
+      previous.set(q,{x:q.x,z:q.z,yaw:q.yaw,platform:q.platform});
+    }
+  }
+  frame(0,9);
+  const aboard=riders.filter(q=>q.id.includes('/a/in/'));
+  assert.equal(aboard.length,3);
+  for(const q of aboard) previous.set(q,{x:q.x,z:q.z,yaw:q.yaw,platform:q.platform});
+  for(let f=-30;f<=540;f++) {
+    frame(1,f/60);
+    assert.ok(aboard.every(q=>riders.includes(q)));
+    check(f/60);
+  }
+  assert.equal(crossings,6);
+  assert.ok(aboard.every(q=>q.platform && q.mode==='stand'));
+  // A blocked boarding lane must not create a second passenger on
+  // top of the one on the floor when the next station comes into view.
+  const stay=riders.find(q=>q.id.endsWith('/b/in/0'));
+  stay.held=true;
+  frame(2,9);
+  assert.ok(riders.includes(stay) && !stay.platform && !riders.some(q=>q.id.endsWith('/c/in/0')));
+  frame(3,-1);
+  assert.ok(riders.includes(stay) && !riders.some(q=>q.id.endsWith('/c/in/0')));
+}
 
 // Neither end of a clear gallery may vanish at a fixed walking distance.
 const corridor=measure([0,8,24,80].map(z=>({x:0,y:0,z,yaw:0})));

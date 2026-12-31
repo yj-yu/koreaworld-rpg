@@ -32,6 +32,7 @@ function chassis(frames,kit,ground,x,z,width,front,back){
   });
   let end;
   return {
+    point:(u,v,w)=>[x+a*u+c*v+f*w,y+b*u+d*v+h*w,z+e*v+k*w],
     wheel:(u,w)=>g(u,w)-y-u*dx-w*dz,
     finish(){end=kit.count;},
   };
@@ -204,6 +205,7 @@ export function digger(kit,ground,frames){
     rod(kit,[x,.762,1.004],[x,.582,1.284],.011,steel);
   }
   base.finish();
+  return base.point;
 }
 
 // Short forward-control lorry seen alongside the harvesting crews.
@@ -271,7 +273,14 @@ export function lorry(kit,ground,frames,heap){
     const [x,y]=profile[i];
     return [x,y+.092*sin(i+j*4)-.194*(j===0||j===5),-.977+j*.801];
   };
-  for(let i=0;i<5;i++)for(let j=0;j<5;j++)
-    face(row(i,j),row(i,j+1),row(i+1,j+1),row(i+1,j),0xfff1ce,heap);
+  // Wrap the tray once, with continuous texels even on its slopes.
+  const [u,v,w,h]=heap;
+  const cut=i=>w*i/5,across=i=>h*(profile[i][0]-profile[0][0])/1.984;
+  for(let i=0;i<5;i++)for(let j=0;j<5;j++){
+    const art=[u+cut(j),v+h-across(i+1),w/5,across(i+1)-across(i)];
+    face(row(i,j),row(i,j+1),row(i+1,j+1),row(i+1,j),0xfff1ce,art);
+  }
   base.finish();
+  // Keep the same diagonal and ground tilt for the loose crop.
+  return Array.from({length:6},(_,i)=>Array.from({length:6},(_,j)=>base.point(...row(i,j))));
 }

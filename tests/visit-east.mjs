@@ -95,6 +95,136 @@ for (const [id, ...at] of RUN) {
 { const [, lat, lon, , load] = EAST.find(e => e[0] === 'ganjeolgot'), w = await visit('ganjeolgot', load, lat, lon), at = q => O(Ganj, q), press = async i => { const o = w.offers().find(o => o.icon === i); assert.ok(o, i); o.run(); await new Promise(r => setTimeout(r, 20)); };
   w.set(2026, 12, 26, 12).run(2); w.go(...at(Ganj.DESK)); await press('✍️'); assert.ok(w.P.card); w.go(...at({ x: Ganj.BOX.x - 1.7, z: Ganj.BOX.z })); await press('📮'); assert.equal(w.P.card, null); assert.equal(w.K.kept.cards, 1); w.set(2026, 12, 29, 12).run(1); w.said.length = 0; await press('📮'); assert.ok(w.said[0].startsWith('📬')); }
 
+// The phone starts at the lighthouse. Each jump must land beside the prop
+// without writing, posting or reading anything for the arriving citizen.
+{
+  const { THINGS, goThing } = await import('../public/ui/things-to-do.js');
+  const id = 'ganjeolgot', [, lat, lon, , load] = EAST.find(e => e[0] === id);
+  const row = THINGS.flatMap(([, rows]) => rows).find(r => r[2]?.some(p => p[1] === id));
+  const pin = row[2].find(p => p[1] === id), w = await visit(id, load, lat, lon), { G, P, K } = w;
+  let who = 'A';
+  G.npc = () => ({ life: { n: { uuid: who } } });
+  G.visit = { get: key => key === id ? P : null };
+  const move = (x, z) => { G.st.tpFrom = w.pos.clone(); w.go(x, z); return true; };
+  G.ensureSearch = async () => ({ visit: r => move(r[3], r[4]) });
+  G.teleport = async (x, z, fly, opts) => { move(x, z); opts.onMove(); return true; };
+  const start = async citizen => { who = citizen; assert.ok(await goThing(G, row[0], pin)); };
+  function action(icon) {
+    const a = G.st.activityTrip.select(w.offers().map(o => ({ ...o, placeId: id })));
+    assert.equal(a?.icon, icon, a?.label); return a;
+  }
+  async function approach(label, icon) {
+    const jump = action('📍'), target = P.destination(), count = w.acts.length;
+    assert.ok(jump.label.includes(label), jump.label);
+    dry([jump.x, jump.z], .45, label);
+    for (const s of G.streamer.collider.extra) assert.ok(jump.x < s.x0 - .4 || jump.x > s.x1 + .4 || jump.z < s.z0 - .4 || jump.z > s.z1 + .4, label);
+    await jump.run(); assert.equal(w.acts.length, count, 'moving is not consent');
+    const a = action(icon); assert.ok(a.d + target.r < a.r && a.label.includes(label), 'the whole landing radius is within reach'); return a;
+  }
+  w.set(2026, 12, 23, 12).run(2);
+  await start('A');
+  const pen = await approach('소망엽서 쓰기', '✍️');
+  assert.equal(P.card, null); await pen.run(); const first = P.card; assert.ok(first);
+  await pen.run(); assert.equal(P.card, first, 'a repeated press cannot replace the draft');
+  const post = await approach('엽서 넣기', '📮');
+  assert.equal(K.kept.cards, undefined);
+  const interrupted = post.run(); who = 'B'; await interrupted; await post.run();
+  assert.equal(P.card, null); assert.equal(K.kept.cards, undefined, 'a change of body cancels posting');
+  await start('B');
+  const other = await approach('소망엽서 쓰기', '✍️');
+  const writing = other.run(); who = 'A'; await writing; assert.equal(P.card, first);
+  await start('B'); assert.equal(P.card, null);
+  await (await approach('소망엽서 쓰기', '✍️')).run(); const second = P.card; assert.ok(second);
+  K.kept = JSON.parse(JSON.stringify(K.kept));
+  await start('A'); assert.equal(P.card, first);
+  await (await approach('엽서 넣기', '📮')).run();
+  assert.equal(P.card, null); assert.equal(K.kept.cards, 1);
+  assert.equal(action('📮').label, '소망우체통 보기', 'posting ends the trip without a loop back to the desk');
+  w.set(2026, 12, 24, 12).run(1); await start('B'); assert.equal(P.card, second);
+  await (await approach('엽서 넣기', '📮')).run(); assert.equal(K.kept.cards, 2);
+  // A second send the next day must not postpone the first delivery.
+  await start('A'); await (await approach('소망엽서 쓰기', '✍️')).run();
+  const again = P.card; assert.ok(again && again !== first);
+  await (await approach('엽서 넣기', '📮')).run();
+  assert.ok(!JSON.stringify(K.kept).includes(again), 'only save card numbers');
+  K.kept = JSON.parse(JSON.stringify(K.kept));
+  w.set(2026, 12, 26, 12).run(1); await start('B');
+  assert.ok(action('📍').label.includes('소망엽서 쓰기'), 'no early delivery to a different sender');
+  for (const [citizen, d, wish] of [['A', 26, first], ['B', 27, second], ['A', 27, again]]) {
+    w.set(2026, 12, d, 12).run(1); await start(citizen);
+    const read = await approach('소망우체통 보기', '📮');
+    w.said.length = 0; await read.run(); assert.ok(w.said[0].startsWith('📬'));
+    assert.ok(w.said[0].includes(wish), 'remember what this person actually wrote');
+    await start(citizen); assert.ok(action('📍').label.includes('소망엽서 쓰기'));
+  }
+  K.kept.sent = P.day.n - 3; // saved by the old letter box
+  await (await approach('소망우체통 보기', '📮')).run();
+  assert.equal(K.kept.sent, undefined);
+  P.dispose();
+}
+
+// In lite mode already streamed neighbours can stay at mid detail indefinitely.
+// Exercise the real phone pins, counters, prices and first frame on real land cover.
+{
+  const { THINGS } = await import('../public/ui/things-to-do.js');
+  const { arrive } = await import('../public/ui/activity-arrival.js');
+  const pins = THINGS.flatMap(([, rows]) => rows.flatMap(([, , dest]) => dest || []));
+  const low = JSON.parse(fs.readFileSync('public/data/streamer-shaders.json')).ui.lods.low.nearR;
+  const previous = globalThis.__koopLean;
+  try {
+    for (const [id, lean, price, gear] of [['sail', 1, 30000, 'dinghy'], ['surf', 2, 30000, 'surfboard'], ['horse', 2, 12000, 'horse']]) {
+      const [, lat, lon, , load] = EAST.find(([key]) => key === id);
+      const [, a, b] = pins.find(([, p, , key]) => (key || p) === id);
+      const w = await visit(id, load, typeof a === 'string' ? lat : a, b ?? lon);
+      const { P, G, pos } = w, { streamer } = G;
+      w.set(2027, 6, 1, 12);
+      const { x, z } = pos, tx = Math.floor(x / 500), tz = Math.floor(z / 500);
+      const radius = low * (lean === 1 ? .8 : .62);
+      let local = true, streamed = true, terrain = true, warm = true;
+      streamer.roadsOfChunk = (i, j) => Math.hypot(i * 500 + 250 - x, j * 500 + 250 - z) <= radius &&
+        (local || i !== tx || j !== tz) ? [] : null;
+      streamer.isChunkLoaded = () => streamed;
+      streamer.groundReady = (a, b) => terrain || (x === a && z === b);
+      streamer.collider.warmAt = () => warm;
+      const trip = arrive(G, id, id, pos);
+      const wait = why => { w.run(.7); assert(!P.on && !w.offers().length, id + ' waits for ' + why); };
+      globalThis.__koopLean = 0;
+      wait('full detail normally');
+      globalThis.__koopLean = lean;
+      G.st.activityTrip = null;
+      wait('a player request');
+      G.st.activityTrip = trip;
+      pos.x += 25; wait('the correct arrival area'); pos.x = x;
+      streamed = false; wait('the surrounding chunks');
+      streamed = true; local = false; wait('local roads');
+      local = true; terrain = false; wait('terrain');
+      terrain = true; warm = false; wait('the collider');
+      warm = true;
+      w.run(3);
+      let choices;
+      G.interact = { show(title, text, rows) { choices = rows; } };
+      const offer = trip.select(w.offers()), fee = price.toLocaleString('en-US');
+      assert(offer?.quick, id + ' offers a start');
+      if (id === 'horse') {
+        await offer.run();
+        assert.equal(w.won, 1e6, 'opening the course menu is free');
+        assert.equal(choices.length, 2);
+        await choices.find(([label]) => label.includes(fee))[2]();
+      } else {
+        assert(offer.label.includes(fee));
+        await offer.run();
+      }
+      assert.equal(w.won, 1e6 - price);
+      assert.equal(G.st.seat?.doing.gear.is, gear);
+      assert(G.st.seat(.05), id + ' can start the ride');
+      P.dispose();
+    }
+  } finally {
+    if (previous === undefined) delete globalThis.__koopLean;
+    else globalThis.__koopLean = previous;
+  }
+}
+
 const files = ['', ...fs.readdirSync('public/visit/east', { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name + '/')].flatMap(d => fs.readdirSync('public/visit/east/' + d).filter(f => f.endsWith('.js')).map(f => 'public/visit/east/' + d + f));
 for (const f of files) assert.ok(!/[\u2013\u2014\u00b7]/.test(fs.readFileSync(f, 'utf8')), f);
 console.log(`visit-east ok: ${EAST.length} sights, ${files.length} files, ${RUN.length} days played`);

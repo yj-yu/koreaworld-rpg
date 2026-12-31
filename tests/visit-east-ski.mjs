@@ -214,6 +214,83 @@ async function shop(w, kind) {
   delete w.G.interact;
 }
 
+// An activity trip can rent and put on equipment in one action, even when the actual
+// app pin falls on a roof. The ordinary desk tests below start with a fresh purse.
+async function appStart(w, id, bx, bz, kind) {
+  const { K, G, P } = w, { st } = G, { kept, pay } = K, before = w.won, pos = w.pos.clone(), yaw = st.yaw;
+  K.kept = {};
+  K.pay = async (n, valid) => { await Promise.resolve(); return valid() && pay(n); };
+  let close = true;
+  st.activityTrip = { id: K.place.id, name: id, close: () => close && Math.hypot(w.pos.x - bx, w.pos.z - bz) < 24 };
+  w.go(bx, bz);
+  const choices = () => w.offers().filter(o => o.quick), gear = kind === 'ski' ? '🎿' : '🏂';
+  const pick = icon => choices().find(o => o.icon === icon);
+  assert.ok(choices().length, id + ' has an action at the app pin');
+  if (!P.slopes) {
+    assert.equal(choices().length, 1); await choices()[0].run();
+    assert.match(w.said.at(-1), /쉬는 철/); assert.equal(w.won, before);
+  } else {
+    const { rent, pass } = R.price(id, P.day), quote = pick(gear);
+    assert.ok(quote.label.includes(rent.toLocaleString('en-US')));
+    assert.ok(pick('🎫').label.includes(pass.toLocaleString('en-US')));
+    if (id === R.HOME) {
+      close = false; await quote.run(); close = true;
+      interruptVisitors(st); await quote.run();
+      const away = pick(gear).run(); close = false; await away; close = true;
+      G.weather.mode = 'storm'; w.run(1); await choices()[0].run();
+      assert.match(w.said.at(-1), /강풍/); G.weather.mode = 'clear';
+      w.set(2026, 12, 27, 3).run(1); await choices()[0].run();
+      assert.match(w.said.at(-1), /정설|쉽니다/);
+      w.set(2026, 12, 27, 13).run(1);
+      const clear = P.free; P.free = () => false;
+      await pick(gear).run(); assert.match(w.said.at(-1), /눈밭/); P.free = clear;
+      assert.equal(w.won, before); assert.ok(!K.kept.gear && !P.ride);
+    }
+    const first = pick(gear), other = pick(kind === 'ski' ? '🏂' : '🎿');
+    await Promise.all([first.run(), other.run()]);
+    assert.equal(w.won, before - rent, id + ' one rental, no automatic lift purchase');
+    assert.equal(P.glide?.kind, kind); assert.equal(st.costume.id, 'snow-' + kind);
+    st.seat(.05); w.run(.05);
+    assert.ok(P.slopes.at(w.pos.x, w.pos.z) > .3 && P.free(w.pos.x, w.pos.z), id + ' starts on clear snow');
+    const x = w.pos.x + Math.sin(st.yaw) * 2.5, z = w.pos.z + Math.cos(st.yaw) * 2.5;
+    assert.ok(P.slopes.at(x, z) > .3 && P.free(x, z), id + ' faces clear snow for the first push');
+    assert.ok(Math.hypot(w.pos.x - bx, w.pos.z - bz) < 24, id + ' stays within reach of the app pin');
+    assert.equal(choices().length, 0);
+    const off = w.offers()[0]; assert.equal(off.icon, '🧦'); off.run(); assert.equal(P.ride, null); assert.equal(st.costume, null);
+    assert.ok(pick('🎫'), id + ' can re-equip or buy a pass right where the equipment came off');
+    const here = w.pos.clone();
+    if (id === R.HOME) {
+      // A different rental may have the same name, icon, day and price.
+      // Test the single prompt and the real grouped callback independently.
+      let menu;
+      const interact = G.interact, stale = pick(gear);
+      G.interact = { show(_title, _info, rows) { menu = rows; } };
+      choices()[0].run(); assert.ok(menu?.length >= 2);
+      const wear = menu.find(([text]) => text.includes('신기'));
+      assert.ok(wear);
+      K.kept.gear = { ...K.kept.gear };
+      await stale.run(); await wear[2]();
+      assert.ok(!P.glide && !P.ride, 'the old offer cannot bind new gear');
+      assert.equal(w.won, before - rent);
+      G.interact = interact;
+    }
+    const ticket = pick('🎫'); await Promise.all([ticket.run(), ticket.run()]);
+    assert.equal(K.kept.pass, R.clock(P.day) + R.PASS_HOURS);
+    assert.ok(!pick('🎫')); assert.match(pick(gear).label, /신기/);
+    await pick(gear).run(); st.seat(.05); w.run(.05);
+    assert.equal(P.glide?.kind, kind); assert.equal(w.won, before - rent - pass);
+    assert.ok(w.pos.distanceTo(here) < .01, id + ' re-equipping stays put');
+    const lift = w.offers()[0]; assert.ok(['🚡', '🚠'].includes(lift.icon), id + ' can board while wearing gear');
+    const remove = w.offers().find(o => o.icon === '🧦');
+    assert.ok(remove && lift.low < remove.low, 'the lift wins the sorted tap prompt, dismount stays available');
+    off.run(); assert.equal(P.glide?.kind, kind, 'stale dismount');
+    lift.run(); assert.equal(P.lift?.kind, kind); assert.equal(P.glide, null);
+    P.ride.stop(); assert.equal(st.seat, null);
+    if (process.env.SHOW) console.log('activity', id, kind, Math.round(Math.hypot(w.pos.x - bx, w.pos.z - bz)), 'm');
+  }
+  delete st.activityTrip; K.kept = kept; K.pay = pay; w.won = before; st.pos.copy(pos); st.yaw = yaw;
+}
+
 // ---- the module: built in season and out of it, light, and put away
 const real = { fetch: globalThis.fetch, make: document.createElement, base: document.baseURI }, ctx = new Proxy({}, { get: (t, k) => (k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : typeof k === 'string' && /^[a-z]/.test(k) ? () => {} : undefined), set: () => true });
 globalThis.fetch = async u => ({ ok: true, json: async () => JSON.parse(fs.readFileSync(new URL('../public/data/ski/' + String(u).split('/').pop(), import.meta.url), 'utf8')) }); document.baseURI = 'http://x/'; document.createElement = t => (t === 'canvas' ? { width: 0, height: 0, getContext: () => ctx } : real.make(t));
@@ -229,6 +306,7 @@ for (const at of [[2026, 12, 27, 13], [2026, 7, 15, 13]]) {
   } assert.ok(tri <= 33000, `${tri} triangles kept`); assert.ok(mb <= 2.6, `${mb} MB`); assert.equal(!!w.P.slopes, winter); assert.ok(SLOTS * BONES <= 220 && FAR <= 240);
   if (winter) { assert.ok(w.P.skiers.slots.filter(Boolean).length > 5, 'people near the base'); assert.ok(w.P.skiers.mesh.count + w.P.skiers.far.length > 0); assert.equal(globalThis.__koopSea.uSea.value[3], -2, 'the ground shows the snow'); }
   if (process.env.SHOW) console.log(at.join(' '), tri, mb.toFixed(2), w.offers().map(o => o.label));
+  await appStart(w, R.HOME, bx, bz, 'ski');
   const label = () => w.offers().map(o => o.icon).join('');
   w.go(w.P.spot.board.x + 1, w.P.spot.board.z); assert.ok(label().includes('🎿'), 'the board'); assert.ok(!label().includes('🎫')); { const d = w.P.doors[0]; w.go(d.x + d.nx, d.z + d.nz); assert.ok(label().includes('🚪'), 'the way into the ski house, where passes are sold'); }
   if (winter) {
@@ -260,6 +338,15 @@ for (const at of [[2026, 12, 27, 13], [2026, 7, 15, 13]]) {
     assert.equal(typeof act.arg.poseRide, 'function'); assert.deepEqual(structuredClone(act.gear), act.gear, 'gear stays plain');
     assert.ok(w.G.st.costume.dress({}).gear.over.some(x => x.startsWith('helmet-ski ')));
     const off = w.offers().find(o => o.icon === '🧦'); assert.ok(off, 'the board comes off when it stands'); off.run(); assert.equal(w.P.glide, null); assert.equal(w.G.st.seat, null); assert.equal(w.G.st.costume, null);
+    // A change of citizen before the next walk tick must clear the skis
+    // without saving the old rider's distance or XP on the new citizen.
+    const oldNpc = w.G.npc, oldSave = w.K.kept, xp = w.xp;
+    w.P.wear('board'); w.P.glide.far = 31;
+    w.G.npc = { life: { n: { uuid: 'next-rider' } } }; w.K.kept = {};
+    w.P.ride.stop();
+    assert.equal(w.P.glide, null); assert.equal(w.G.st.costume, null);
+    assert.deepEqual(w.K.kept, {}); assert.equal(w.xp, xp);
+    w.G.npc = oldNpc; w.K.kept = oldSave;
     // a jump on the map while gliding: the ride lets go and does not pull the player back
     const loan = w.G.st.costume = { id: 'another-outfit' };
     w.P.wear('board'); assert.ok(w.P.glide); const far = [w.pos.x + 500, w.pos.z]; w.G.st.pos.x = far[0]; w.G.st.seat?.(.05); assert.equal(w.P.glide, null, 'let go'); assert.equal(w.G.st.pos.x, far[0]); assert.equal(w.G.st.seat, null); w.go(a.x, a.z);
@@ -276,6 +363,7 @@ for (const id of OTHER) {
   const [, lat, lon, , load] = EAST.find(e => e[0] === 'ski-' + id), d = JSON.parse(fs.readFileSync(new URL(`../public/data/ski/${id}.json`, import.meta.url), 'utf8'));
   const w = await visit('ski-' + id, load, lat, lon, { at: W.xz ? undefined : null }), [bx, bz] = w.K.xz(...d.base); w.go(bx + 30, bz + 30).set(2026, 12, 27, 13).run(8);
   assert.ok(w.mesh() && w.P.slopes, id + ' built'); assert.equal(w.shown.size, 3); for (const d of w.P.doors) { w.go(d.x + d.nx, d.z + d.nz); assert.ok(w.offers().some(o => o.icon === '🚪'), id + ' has a door'); }
+  await appStart(w, id, bx, bz, OTHER.indexOf(id) % 2 ? 'ski' : 'board');
   const l = w.P.lifts[w.P.lifts.length - 1], a = l.line.at(1); await shop(w, 'ski'); w.go(a.x, a.z); w.P.lift1(l); assert.ok(w.P.lift, id + ' lift');
   for (let t = 0; t < l.length / l.rule.v + 6; t += .05) { w.G.st.seat?.(.05); w.run(.05); } await new Promise(r => setTimeout(r, 5)); assert.equal(w.P.lift, null, id + ' arrives'); assert.equal(w.P.glide?.kind, 'ski', id + ' skis on at the top');
   assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), id + ' bones'); for (let k = 0; k < 400; k++) { w.run(.05); assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), id + ' bones while people get on and off'); } w.G.st.seat = null; w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, id + ' put away'); w.P.dispose();

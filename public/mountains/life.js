@@ -28,6 +28,8 @@ function courseText(site) {
   return site.rows.map(c => c.start + ' - ' + c.end + ' ' + (c.len / 1000).toFixed(1) + 'km').join(', ');
 }
 
+const markerRange = (m, x, y, z) => Math.abs(m.y - y) < 6 ? hypot(m.x - x, m.z - z) : Infinity;
+
 export function createLife({ THREE, env, scene }) {
   const K = makeKit({ THREE, scene, place: { id: 'peaks' } }), G = K.G, clouds = createClouds(THREE, scene); let here = null, reached = null, hiker = null, valley = 0, fog = 0, stood = 0;
   /** the summit within r of the player, on its ground of now */
@@ -48,7 +50,7 @@ export function createLife({ THREE, env, scene }) {
   const name = p => p.mountain === p.top ? p.top : `${p.mountain} ${p.top}`;
   function reach(p, day) {
     reached = staying;
-    const r = climb(K.kept, p.id, day); if (!r) return; K.save(); if (!r.first) { K.say('{name}에 다시 올랐어요. {n}번째예요.', { name: name(p), n: r.times }); return; }
+    const r = climb(K.kept, p.id, day); if (!r) return; K.save(); K.fun(); if (!r.first) { K.say('{name}에 다시 올랐어요. {n}번째예요.', { name: name(p), n: r.times }); return; }
     K.say(p.listed ? '{name} {m} 정상! 100대 명산 가운데 {k}곳째예요. ({k}/{all})' : '{name} {m} 정상!', { name: name(p), m: metres(p), k: r.got, all: LISTED }); K.reward(p.ele > 1000 ? 60 : 40);
     if (r.all) { K.say('섬과 서울 밖의 100대 명산을 모두 올랐어요!'); K.reward(500); }
   }
@@ -99,11 +101,16 @@ export function createLife({ THREE, env, scene }) {
             guideAction(K, t.p, () => !reached?.() && here?.p === t.p && stoneAt(here)));
         }
       }
-      if (env.markers) for (const m of env.markers.values()) {
-        if (Math.abs(m.y - G().st.pos.y) >= 6) continue;
-        const d = hypot(m.x - x, m.z - z);
+      if (env.markers) for (const [key, m] of env.markers) {
+        const y = G().st.pos.y;
+        let at = m, d = markerRange(m, x, y, z);
         if (m.gate && d < 9) put(m, d, 9, '📋', '입산 안내판 보기', () => K.say(...reading(today(), hour())));
-        if (m.course && d < 6) put(m, d, 6, '🪧', '안내판 읽기', () => K.say(courseText(m.course)));
+        if (!m.course) continue;
+        if (d >= 6 && m.start) { at = m.start; d = markerRange(at, x, y, z); }
+        if (d < 6) put(at, d, 6, at.trailMap ? '🗺️' : '🪧', at.trailMap ? '등산로 안내도' : '안내판 읽기', () => {
+          const p = G().st.pos;
+          if (K.onFoot() && env.markers.get(key) === m && markerRange(at, p.x, p.y, p.z) < 6) K.say(courseText(m.course));
+        });
       }
     },
     dispose() { leave(); clouds.dispose(); K.clear(); },

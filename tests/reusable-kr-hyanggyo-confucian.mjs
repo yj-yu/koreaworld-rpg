@@ -178,6 +178,18 @@ const O = getManifestOrigin();
 const distM = (lat1, lon1, lat2, lon2) => Math.hypot((lon1 - lon2) * O.kx, (lat2 - lat1) * O.kz);
 
 const existingHeroes = Array.isArray(worldStatic.heroLandmarks) ? worldStatic.heroLandmarks : [];
+// A dedicated model can move to a surveyed site while the reusable catalog
+// still describes its original estimate. Measure world clearance at the model.
+const placements = catalog.landmarks.map(({ hero }) => {
+  const model = metaDoc.meta?.find(m => m.id === hero.id);
+  if (model?.glb !== `models/heroes/${hero.id}.glb`) return hero;
+  const sites = existingHeroes.filter(h => h.id === hero.id);
+  assert.equal(sites.length, 1, `${hero.id}: expected one dedicated placement`);
+  const [site] = sites;
+  assert.ok(Number.isFinite(site.lat) && site.lat > 33 && site.lat < 39, `${hero.id}: invalid placement latitude`);
+  assert.ok(Number.isFinite(site.lon) && site.lon > 124 && site.lon < 132, `${hero.id}: invalid placement longitude`);
+  return site;
+});
 const catalogIdSet = new Set(catalog.landmarks.map(e => e.hero.id));
 assert.equal(catalogIdSet.size, catalog.landmarks.length, 'hyanggyo-confucian.json: duplicate landmark IDs detected');
 assert.equal(catalogIdSet.has('incheon-bupyeonghyanggyo-daeseongjeon'), false, 'must avoid existing Bupyeong Hyanggyo');
@@ -266,10 +278,14 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
     }
   }
 
-  // Clearance >= 250 m vs all sibling sites.
+  // Keep the 250 m spacing between schools in both the catalog and the game.
+  const site = placements[i];
   for (let j = i + 1; j < catalog.landmarks.length; j++) {
     const other = catalog.landmarks[j];
-    const d = distM(hero.lat, hero.lon, other.hero.lat, other.hero.lon);
+    const d = Math.min(
+      distM(hero.lat, hero.lon, other.hero.lat, other.hero.lon),
+      distM(site.lat, site.lon, placements[j].lat, placements[j].lon),
+    );
     if (d < minSiblingClearance) minSiblingClearance = d;
     assert.ok(d >= 250, `${id} vs ${other.hero.id}: distance ${d.toFixed(1)} m < 250 m`);
   }
@@ -277,7 +293,7 @@ for (let i = 0; i < catalog.landmarks.length; i++) {
   // Clearance >= 250 m vs all other landmarks in world-static.json.
   for (const h of existingHeroes) {
     if (catalogIdSet.has(h.id) || !sharedOnly([{ hero: h }]).length) continue;
-    const d = distM(hero.lat, hero.lon, h.lat, h.lon);
+    const d = distM(site.lat, site.lon, h.lat, h.lon);
     if (d < minHeroClearance) minHeroClearance = d;
     assert.ok(d >= 250, `${id} vs existing ${h.id}: distance ${d.toFixed(1)} m < 250 m`);
   }

@@ -53,4 +53,19 @@ const phones = S => S.all.filter(a => a.re?.phone);
   S.run(12, () => got.length); assert.ok(got[0]?.name, 'a citizen reported it'); const a = S.all.find(q => q.npc.uuid === got[0].key); assert.ok(Math.hypot(a.x, a.z + 2) > 9, 'from a distance');
   S.fires.length = 0; events.clear(); S.C.collapse({ who: 'citizen', key: 'x', pos: { x: 1, y: 0, z: 0 } }); S.run(.5); assert.equal(events.list[0]?.kind, 'hit');
 }
+// 가까운 사람이 양손에 짐을 들고 있으면 빈손이 있는 행인이 신고한다.
+// 다른 목격자가 없을 때는 여전히 한 명이 신고할 수 있다.
+for (const people of [2, 1]) {
+  const S = street({ people }), got = [];
+  S.run(.2);
+  const [shopper, passer] = S.all;
+  Object.assign(shopper, { x: 0, z: 0, carry: { w: .082 }, sbg: 1 });
+  if (passer) Object.assign(passer, { x: 2, z: 0, carry: { w: .082 } });
+  S.W.call({ id: 'bags', kind: 'hitrun', x: 0, y: 0, z: -3, done: (ok, c) => got.push([ok, c.by?.key]) });
+  S.run(2);
+  assert.equal(phones(S).length, 1);
+  assert.equal(phones(S)[0].npc.uuid, (passer || shopper).npc.uuid);
+  S.run(12);
+  assert.deepEqual(got, [[true, (passer || shopper).npc.uuid]]);
+}
 console.log('[PASS] witness: one caller, a second caller, nobody near, merged and cancelled calls, a caller who has to run first');

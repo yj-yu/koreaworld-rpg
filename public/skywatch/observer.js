@@ -1,5 +1,6 @@
 // A visitor in the dome: stands beside the telescope, looks about, bends down to the eyepiece and asks for the next thing. Walking off first leaves the eyepiece, then
 //   the room, and puts the player back where the stairs began. The place, the sky and the telescope belong to site.js.
+import { visitor } from '../lib/visitor.js';
 import { createEyepiece } from './eyepiece.js';
 
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
@@ -18,7 +19,7 @@ function catalogue() {
 export function enter(K, room, view, left) {
   const G = K.G();
   const { st } = G;
-  const from = st.pos.clone();
+  const from = st.pos.clone(), sameTrip = visitor(K);
   const small = !!G.mobile?.lowSpecActive || G.env?.quality === 'low';
   const eyepiece = createEyepiece(K.THREE, K.scene, small);
   const ahead = [sin(room.mount), cos(room.mount)];
@@ -37,18 +38,22 @@ export function enter(K, room, view, left) {
   st.camYaw = room.mount - PI;
   st.camPitch = -.35;
 
+  // Returning to the same hill can move by less than the room's radius.
+  // A replacement seat or a different visitor also owns the camera now.
+  const inRoom = () => st.seat === hold && sameTrip() && st.mode === 'walk' &&
+    hypot(st.pos.x - stand[0], st.pos.z - stand[2]) <= 40;
   function end(back = true) {
     if (over) return;
+    const returnToStairs = back && inRoom();
     over = true;
     eyepiece.dispose();
     if (st.seat === hold) st.seat = null;
-    if (back) { st.pos.copy(from); st.vy = 0; st.onGround = true; }
-    left();
+    if (returnToStairs) { st.pos.copy(from); st.vy = 0; st.onGround = true; }
+    left(returnToStairs);
   }
   function hold(dt) {
     if (over) return false;
-    // a jump on the map or a change of body ends the visit there and leaves the place alone
-    if (st.mode !== 'walk' || hypot(st.pos.x - stand[0], st.pos.z - stand[2]) > 40) { end(false); return false; }
+    if (!inRoom()) { end(false); return false; }
     t += dt;
     if (t > free && MOVE.some(k => G.keys?.has(k))) {
       if (!looking) { end(); return false; }
@@ -82,6 +87,7 @@ export function enter(K, room, view, left) {
     wait() { eyepiece.hide(); painted = ''; },
     step(dt) {
       if (over) return;
+      if (!inRoom()) return end(false);
       const { camera } = G;
       // the room is too small for a camera behind the back: look through the visitor's own eyes
       st.camPitch = min(.9, max(-1.35, st.camPitch));

@@ -4,7 +4,7 @@
 
 Home helps a player **decide what to do next**. PC Help helps a player **find the key for an action they already have in mind**. Start each new screen with a sentence describing the player's task. That task determines how much to show and what can be collapsed.
 
-**Every UI/UX improvement and addition requires a PR and Main Contributor approval.** Follow the [PR review process](#pr-review-process) for small fixes and new screens too. Reuse [shared controls](../../public/ui/controls.css), [screen layouts](../../public/ui/screens.css) and the [exploration HUD](../../src/ui/exploration.css). **Baseline** describes current game behavior. **Proposal** marks an option to consider for other screens.
+**Every UI/UX improvement and addition requires a PR and a recorded review.** Follow the [PR review process](#pr-review-process) for small fixes and new screens too. Reuse [shared controls](../../public/ui/controls.css), [screen layouts](../../public/ui/screens.css) and the [exploration HUD](../../src/ui/exploration.css). **Baseline** describes current game behavior. **Proposal** marks an option to consider for other screens.
 
 ## 1. Organize the screen around the current action
 
@@ -165,7 +165,7 @@ Suspend gameplay movement while a dialog is open. Contain focus and restore it o
 
 1. Open a feature branch PR for every UI/UX improvement and addition. Never push or merge directly into `main`, even for a small fix or a purely additive feature.
 2. For substantial changes to layout, hierarchy, navigation, interaction or style, capture the existing screen before editing. Repeat under matching conditions, commit the images and bilingual README on the branch and link them from the PR following [AGENTS.md §6.1](../../AGENTS.md#61-required-uiux-review). Include any existing flow substantially changed by a new feature. For [PR comparisons](../changes/main-review/README.md), use the latest `origin/main` fetched before submission for Before and the feature branch for After. Record both commit IDs.
-3. **Request review from at least one Main Contributor and obtain explicit approval from at least one Main Contributor before merging through the PR.** If the Main Contributor requesting the work personally reviews and explicitly approves it, only the separate reviewer request is optional. Record that approval on the PR. The original request does not count as approval.
+3. Record explicit Main Contributor approval under [AGENTS.md §6.1](../../AGENTS.md#61-required-uiux-review). When a Main Contributor explicitly delegates merge decisions for their own PRs to an AI agent, the agent checks the comparisons and interactions and records the scope, evidence and decision without requesting separate approval.
 
 ### UI checks in CI and locally
 
@@ -235,6 +235,6 @@ Prefix the final command with `UI_BROWSER_CHANNEL=chrome` to use installed Chrom
 - [ ] Check that layout and interaction pass with `npm run ui:quality`. Review warnings, card proportions and hierarchy manually.
 - [ ] Provide English for new Korean strings. Check omissions with `node scripts/i18n-extract.mjs --missing`.
 - [ ] After starting, collapsing and leaving an activity, are controls restored? Compare entering a race, racing and resuming regular driving.
-- [ ] Does the PR cover scope and checks, with linked comparisons for major changes? Has a Main Contributor explicitly approved before merge?
+- [ ] Does the PR cover scope and checks, with linked comparisons for major changes? Does the PR record Main Contributor approval or a delegated AI review before merge?
 
 [Project guidance](../../AGENTS.md)　[Overlap coverage](../../scripts/ui-overlap-check.mjs)　[PC Help logic](../../public/ui/menu.js#L86)

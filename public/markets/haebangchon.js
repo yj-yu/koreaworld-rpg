@@ -61,7 +61,11 @@ export function createMarket(K, { room, told = {} }) {
 
   // ---- things to do
   const P = [], g = K.g; let sat = null, line = 0;
-  for (const f of F) if (ROOMS[f.kind]) { const [id, icon, label] = ROOMS[f.kind]; P.push({ x: f.x + f.nx * .75, z: f.z + f.nz * .75, r: 1.7, icon, label, id, run: () => room(id) }); }
+  for (const f of F) if (ROOMS[f.kind]) {
+    const [id, icon, label] = ROOMS[f.kind];
+    const door = { x: f.x + f.nx * .75, z: f.z + f.nz * .75, r: 1.7, icon, label, id, run: () => room(id, door) };
+    P.push(door);
+  }
   const sit = (q, o, turn = PI) => { sat = K.hold({ x: q.x, y: y(q), z: q.z, yaw: q.yaw }, { focusY: 1.15, ...o, onStop: () => { sat = null; } }); g.st.camYaw = q.yaw + turn; return sat; };
   const eat = (id, won, label, icon, key, words) => {
     const q = plan.seats.find(s => s.id === id), shop = men => { let b = null, d = 9; for (const m of men?.list || []) { const e = hypot(m.x - q.x, m.z - q.z); if (e < d) b = m, d = e; } return b; };

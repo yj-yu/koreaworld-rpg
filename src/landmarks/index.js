@@ -1,7 +1,7 @@
 import { giveUp } from '../spent.js';
 import { runAll } from '../frame-work.js';
 import { meshoptModule, modelModule, modelTask } from '../model-module.js';
-import {addBridgePlatforms, schedulePalaceTextures} from './palace-grounds.js';
+import {addBridgePlatforms, authoredFootprints, localPolyFootprint, schedulePalaceTextures} from './palace-grounds.js';
 // 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷, 테이퍼/돔/처마/트러스 복합 조형, 2-Tier LOD, Zero-GC, 무누수)
 import * as THREE from '../three-ns.js';
 import { wetFrontage, streetIrradiance, eveningWall, prepareLandmarkMaterial, measurePanes } from '../surface-highlights.js';
@@ -855,24 +855,6 @@ function rotPolyFootprint(x, z, lx0, lx1, lz0, lz1, ry, top) {
   return localPolyFootprint(x, z, [lx0, lx1, lz0, lz1], ry, top, true);
 }
 
-// 임의 ry 회전 로컬 다각형 [[lx,lz],...] → 세계 폴리곤 pts + AABB (A04 세계평화의문 오목 날개 끝 본체)
-// Rectangles use their four bounds directly. Avoid a separate list and
-// four temporary points per wall when an entire block loads at once.
-function localPolyFootprint(x, z, local, ry, top, rect = false) {
-  const cs = Math.cos(ry), sn = Math.sin(ry), count = rect ? 4 : local.length;
-  const pts = new Float32Array(count * 2);
-  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  for (let j = 0; j < count; j++) {
-    const lx = rect ? local[j === 1 || j === 2 ? 1 : 0] : local[j][0];
-    const lz = rect ? local[j < 2 ? 2 : 3] : local[j][1];
-    const wx = pts[j * 2] = x + lx * cs + lz * sn;
-    const wz = pts[j * 2 + 1] = z - lx * sn + lz * cs;
-    if (wx < x0) x0 = wx; if (wx > x1) x1 = wx;
-    if (wz < z0) z0 = wz; if (wz > z1) z1 = wz;
-  }
-  return { pts, x0, x1, z0, z1, top, _landmark: true };
-}
-
 // 숭례문,흥인지문: 홍예문 통로(-passW/2..+passW/2)를 비우고 좌우 육축,성곽 날개,옹성 호만 충돌 처리
 function buildHanyangGateFootprints(x, z, gy, o) {
   const ry = o.ry, hw = o.baseW * 0.5, hd = o.baseD * 0.5, hp = o.passW * 0.5;
@@ -940,33 +922,7 @@ function disposeGlb(obj) {
 
 function buildLandmarkFootprints(lm, gy) {
   const { id, x, z, h } = lm;
-  if (lm.coll) {
-    const ry = lm.ry || 0, lifts = lm.roofLift;
-    return lm.coll.map(c => {
-      const rect = Array.isArray(c), low = rect ? c[6] : c.low;
-      const angle = (rect ? c[5] : c.ry) ?? ry, top = gy + ((rect ? c[4] : c.h) ?? h);
-      const fp = localPolyFootprint(x, z, rect ? c : c.pts, angle, top, rect);
-      // The optional lower edge, like the top, is relative to the landmark.
-      if (low != null) fp.low = gy + low;
-      // Straight blocks that fill their outline up to the roof hide what stands behind them (src/horizon.js).
-      else if (/^gangnam-(?!.*street)/.test(id)) fp.solid = true;
-      else if (c.solid) fp.solid = gy + c.solid; // closed only up to here
-      // Wings of one complex can have separate entrances and roofs.
-      // An overpass or its canopy must not call a lift from the street.
-      if (lm.walkableRoof) fp.walkableRoof = true;
-      if (lifts) {
-        const lift = c.lift !== false && (Array.isArray(lifts) ? lifts[c.lift ?? 0] : lifts);
-        fp.roofLift = lift;
-        // Measure from this surface. The ground can stream in later
-        // and move both this roof and the covered floor together.
-        if (lift?.level != null) fp.liftRise = gy + lift.level - fp.top;
-      }
-      // A mono-pitch roof falls away from the first edge of the rotated
-      // polygon. Share the worker roof profile used by push and roofAt.
-      if (c.fall) fp.ridge = [...fp.pts.subarray(0, 4), ...c.fall, 0];
-      return fp;
-    });
-  }
+  if (lm.coll) return authoredFootprints(lm, gy);
   if (HANYANG_GATE_SPECS[id]) return buildHanyangGateFootprints(x, z, gy, HANYANG_GATE_SPECS[id]);
   if (id === 'dokripmun') {
     // 홍예문 통로(-passW/2..+passW/2)를 비우고 좌우 육축 + 영은문 주초만 충돌 처리
@@ -1821,7 +1777,7 @@ export function* landmarkSteps({
         e.plat = plat;
         const guards = e.footprints = rails.map(([pts, low, top]) => {
           const fp = localPolyFootprint(e.x, e.z, pts, 0, e.y + top);
-          fp.low = e.y + low;
+          fp.low = e.y + low; fp.walkableRoof = true;
           return fp;
         });
         footprints.push(...guards);

@@ -63,6 +63,9 @@ body.hm-in #hm-ui.mini,body.ci-inside #ci-ui.mini{display:flex;padding:3px;borde
       if (stick.right + 4 <= b.left + b.dx) x = stick.right + 4;
       else y = stick.top - b.h - 4;
     }
+    // 동굴 안에서는 난간에 오르는 점프와 나가기 버튼을 함께 쓴다.
+    const jump = mobile && bar.id === 'cv-ui' && doc.getElementById('mb-btn-jump')?.getBoundingClientRect();
+    if (jump?.width && x + b.w > jump.left - 4 && y + b.h > jump.top - 4) y = jump.top - b.h - 4;
     // 앉기, 씻기 등 진행 중인 행동은 오른쪽 아래에 둔다. 조작판이 그 자리에 있으면 바로 위로 옮긴다.
     const activity = bar.id === 'hm-ui' && doc.getElementById('hm-action');
     const [left, top] = move(x, y, b);

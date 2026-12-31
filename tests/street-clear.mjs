@@ -159,6 +159,42 @@ try {
   loaded.get('0,0').lod = 'near';
   tick(); drain(); check(pending, 67);
 
+  // gen_streets.py plastic. Each box face is disconnected. Rotate the set across a
+  // shop wall so that an entire stool sticks out. No colour attribute is needed.
+  group.clear();
+  const table = (x, seats = 4, y = 0) => {
+    const pos = [], ix = [];
+    const box = (u, v, w, d, h, base = 0, lid = true) => {
+      const g = new THREE.BoxGeometry(w, h, d).translate(u, base + h / 2, v), start = pos.length / 3;
+      pos.push(...g.attributes.position.array);
+      for (const i of g.index.array) {
+        const up = g.attributes.normal.getY(i);
+        if (!up || lid && up > 0) ix.push(start + i);
+      }
+    };
+    box(0, 0, .75, .75, .04, .62);
+    for (const u of [-.3, .3]) for (const v of [-.3, .3]) box(u, v, .05, .05, .62, 0, false);
+    for (const [u, v] of [[-.7, 0], [.7, 0], [0, -.7], [0, .7]].slice(0, seats)) box(u, v, .32, .32, .42, u / 5);
+    for (const base of [0, .3]) box(0, -.9, .5, .35, .3, base);
+    box(.8, .7, .32, .32, .42); // loose stool by the set
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix);
+    const m = new THREE.Mesh(g);
+    m.position.set(x, y, 135); m.rotation.y = .42; group.add(m);
+    return g;
+  };
+  const wall = x => ({ x0: x - .4, x1: x + 2, z0: 133, z1: 137, top: 4,
+    pts: [x - .4, 133, x + 2, 133, x + 2, 137, x - .4, 137] });
+  collider.setChunk('0,0', [wall(155), wall(165), wall(170)]);
+  const obstacle = wall(160);
+  collider.addExtra([obstacle]); collider.propObstacles = [obstacle];
+  const buried = table(155), open = table(160), incomplete = table(165, 3), roof = table(170, 4, 4);
+  tick(); drain();
+  assert.equal(buried.drawRange.count, 5 * 6, 'only the loose stool remains, no stool or crate through the wall');
+  for (const g of [open, incomplete, roof]) assert.equal(g.drawRange.count, Infinity, 'keep outdoor, ambiguous and rooftop furniture');
+  assert.ok(scene.userData.streetGoods.by.get(group).every(([x]) => x > 155), 'no obstacle from the stool outside the wall');
+  collider.removeExtra([obstacle]); collider.propObstacles = null; collider.setChunk('0,0', null);
+
   const detached = replace(82); tick();
   root.removeFromParent(); drain(); tick();
   assert.deepEqual(collider.extra, [other]);

@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import { lcAt } from '../scripts/lib/korea-landcover.mjs';
+import { xz } from '../public/visit/kit.js';
+import { THINGS } from '../public/ui/things-to-do.js';
 import { FALLS, jiktangLip } from '../public/waterfalls/falls.js';
 import { pillars } from '../public/waterfalls/ice.js';
 import { WATERFALLS } from '../public/waterfalls/list.js';
@@ -101,5 +104,43 @@ for (const [id, fall] of Object.entries(FALLS)) {
   water.freeze(0);
   assert.equal(water.meshes().length, 1, 'the ice is gone in spring');
   water.dispose();
+}
+// A dry viewpoint for the river-wide falls. The ordinary prompt at the foam stays available.
+{
+  const fall = FALLS.jiktang, scene = new THREE.Scene(), [x, z] = xz(...fall.at);
+  const pin = THINGS.flatMap(([, rows]) => rows.flatMap(([,, pins]) => pins || [])).find(p => p[3] === 'fall-jiktang');
+  assert(pin, 'the activity app offers the viewpoint');
+  const [px, pz] = xz(pin[1], pin[2]);
+  const g = { st: { pos: { x: px, z: pz } }, weather: { mode: 'clear' } };
+  const out = [], said = [];
+  const it = createFall({
+    THREE, scene, xz, G: () => g, kst: () => new Date(Date.UTC(2027, 6, 15)),
+    L: text => text, say: line => said.push(line), onFoot: () => true,
+  }, fall);
+  assert.equal(it.destination(), null);
+  const model = new THREE.Group();
+  model.name = 'lm-near-' + fall.model;
+  model.position.set(x, 0, z);
+  model.add(new THREE.Group());
+  scene.add(model);
+  it.step(1);
+  const at = it.destination();
+  assert(![13, 255].includes(lcAt(px, pz)), 'the actual phone pin stands on mapped dry land');
+  assert(Math.hypot(at.x - px, at.z - pz) < at.r, 'arrive within reach of the action');
+  assert(![13, 255].includes(lcAt(at.x, at.z)), 'viewpoint stands on mapped dry land');
+  it.near(x, z, out);
+  assert.equal(out.length, 0, 'not at the river centre');
+  g.weather.mode = 'storm';
+  it.step(120);
+  it.near(px, pz, out);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].label, at.label);
+  out[0].run();
+  assert.match(said[0], /비가 와서/, 'the bank prompt reflects the elapsed rain at the falls');
+  const [fx, , fz] = fall.parts[0].foot;
+  it.near(x + fx, z + fz, out);
+  assert.equal(out.length, 2);
+  it.dispose();
+  assert.equal(it.destination(), null);
 }
 console.log(`[OK] ${WATERFALLS.length} waterfalls run, swell and freeze`);

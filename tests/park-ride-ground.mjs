@@ -121,8 +121,16 @@ for (let k = 0; k < draken.T * 10; k++) {
 assert.ok(clearance > 0);
 assert.equal(stream.collider.extra.length, 2);
 assert.equal(index[38041], 25360);
+// Admission needs a real balance even after hours. Supplying the wallet
+// after a failed attempt must still let the same visitor buy one day pass.
+await offer().run();
+assert.ok(!st.seat && !st.airView);
+let won = 300000, charges = 0;
+const wallet = { stats: () => ({ won }), addWon(n) { assert.ok(n < 0 && won + n >= 0); won += n; charges++; return true; } };
+globalThis.__game.ensureQuests = async () => wallet;
 await offer().run();
 assert.ok(st.seat);
+assert.equal(charges, 1);
 const ref = st.pos.clone();
 // Mimic a changed grid without modifying or cloning any of the streamer's terrain buffers.
 const height = stream.terrainHeightAt;
@@ -135,6 +143,7 @@ assert.deepEqual(index, original);
 sync(track); sync(merry); tick();
 await offer().run();
 assert.ok(st.seat && Math.abs(st.pos.y - ref.y - 4) < .02);
+assert.equal(charges, 1, 'resyncing the terrain must not charge for another pass');
 const cached = stream.groundReady;
 stream.groundReady = () => false;
 tick();
@@ -169,6 +178,7 @@ for (const g of seoul.gates) {
   assert.ok(st.pos.y > height(st.pos.x, st.pos.z));
   seoul.player.leave();
 }
+assert.equal(charges, 2, 'all three Seoul Land rides share the second park pass');
 const [top, drop] = seoul.gates;
 stream.groundReady = (x, z) => x < drop.x - 10 || x > drop.x + 10;
 step();

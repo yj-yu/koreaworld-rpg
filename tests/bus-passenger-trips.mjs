@@ -116,6 +116,48 @@ for (const seoul of [false, true]) {
   assert.equal(other._bus,null);
   assert.equal(line.stats.boarded,0);
 }
+// Somebody at the door can come back. Don't send the people still
+// waiting to their neighbour's spot, even when only z would change.
+for (const tx of [0, .6]) {
+  const wait = createShelterWait(null, {seoul:1});
+  const stops = [{x:-2,z:4,tx,tz:Math.sqrt(1-tx*tx)}], ctx = {px:0,pz:0,unseen:()=>true};
+  const crowd = Array.from({length:9}, (_,i)=>({x:-3-i*.3,z:4+i*.2,y:0,hs0:i*7}));
+  const bus = {slot:2,active:true,isBus:true,len:11,spawnN:1,doorAt:1,_dw:10,
+    edge:{id:3},motion:[0,0,9,0,-2.5,0,4,0,1]};
+  const step = (t,atStop=false)=>wait.frame(1,t,18.2,stops,atStop?[bus]:[],crowd,ctx);
+  for (let t=1;t<=90;t++) step(t);
+  const line = wait.spots[0].line, [first,...others] = line;
+  assert.ok(others.length>=2);
+  const targets = new Map(line.map(a=>[a,[a.st.x,a.st.z]]));
+  const stays = a=>assert.deepEqual([a.st.x,a.st.z], targets.get(a));
+  // Recheck the pavement without baking a temporary obstruction into
+  // the place. A northbound stop can change just one coordinate.
+  const {slots} = wait.spots[0];
+  ctx.ok=()=>false;
+  step(90.1);
+  line.forEach((a,i)=>assert.deepEqual([a.st.x,a.st.z], slots[i]));
+  ctx.ok=()=>true;
+  step(90.2);
+  line.forEach(stays);
+  step(91,true);
+  assert.equal(first._rd,11);
+  others.forEach(stays);
+  step(92);
+  assert.equal(first._rd,10);
+  line.forEach(stays);
+  bus.doorAt++;
+  step(93,true);
+  assert.equal(first._rd,11);
+  first.ab=1;
+  step(94,true);
+  assert.equal(wait.stats.boarded,1);
+  for (let t=95;t<=104;t++) step(t);
+  others.forEach(stays);
+  assert.equal(line.length,targets.size);
+  const joined=line.find(a=>!targets.has(a));
+  assert.ok(joined);
+  for (const a of others) assert.ok(Math.hypot(a.st.x-joined.st.x,a.st.z-joined.st.z)>.6);
+}
 // Seoul shelters (scene.userData.xsS) queue too: more people wait, a city bus (edge without kr) takes them, a regional one does not
 {
   const { WAIT_SEOUL, waitTarget } = await import('../public/npc/regional-crowd.js');

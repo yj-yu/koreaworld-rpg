@@ -100,7 +100,13 @@ function* lookout(site, env, out) {
 
 // board at the start: the park, each course from here with its length, under a small roof
 function* head(site, env, out) {
-  const { tx, tz } = site, at = spot(env, site.x, site.z, -tz, tx, [3.2, -3.2, 4.2, -4.2, 5.5, -5.5], .9); if (!at) return; yield;
+  // The mapped start can be on a pavement with no room for a physical
+  // sign. Keep its route and footing independent of the roadside board.
+  const start = env.cover(site.x, site.z) === 3 ? null :
+    { x: site.x, z: site.z, y: env.H(site.x, site.z), course: site, trailMap: true };
+  const { tx, tz } = site, at = spot(env, site.x, site.z, -tz, tx, [3.2, -3.2, 4.2, -4.2, 5.5, -5.5], .9);
+  if (!at) { if (start) out.marker = start; return; }
+  yield;
   // turned half towards whoever sets out
   const [x, z] = at, y = max(env.H(x - tx, z - tz), env.H(x + tx, z + tz)), l = hypot(site.x - x, site.z - z), f = atan2((site.x - x) / l - tx, (site.z - z) / l - tz), nx = sin(f), nz = cos(f), o = out.far.at(x, y, z, f), w = tint(BROWN, 1.1);
   for (const e of [-1.05, 1.05]) { o.box(e, -.6, 0, .14, 3.1, .14, w); out.solid(x + cos(f) * e, z - sin(f) * e, .12, y + 2.5); }
@@ -109,6 +115,6 @@ function* head(site, env, out) {
   const X = x + nx * .05, Z = z + nz * .05, ax = cos(f), az = -sin(f);
   out.text(site.rows[0].park, X, Z, nx, nz, .8, y + 1.76, .18, CREAM);
   site.rows.slice(0, 3).forEach((c, i) => { const v = y + 1.46 - i * .22; out.text(`${c.start} - ${c.end}`, X - ax * .28, Z - az * .28, nx, nz, .58, v, .135, CREAM); out.text(`${(c.len / 1000).toFixed(1)}km`, X + ax * .62, Z + az * .62, nx, nz, .26, v, .135, [.95, .82, .3]); });
-  out.marker = { x, y, z, course: site };
+  out.marker = { x, y, z, course: site, start };
   out.text('정해진 탐방로를 이용합시다', X, Z, nx, nz, .8, y + .84, .09, CREAM);
 }

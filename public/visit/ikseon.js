@@ -365,6 +365,23 @@ export function create(K) {
     if (t < 45 && C.open('meat', K.hour())) { smoke.at ||= TABLES.map(([x, z]) => [x, top(x, z) + TOP + .05, z]); smoke.step(dt, smoke.at, S?.kind === 'meat' && S.list.some(q => q.state === 'grill' && q.heat[q.side] > 1.2) ? 2.2 : 1); } else smoke.off();
     if (S && K.G().st.seat !== S.control) stop(); if (S) { moveStep(dt); S?.step(dt); } if (prize && bag) prizeStep(dt);
   }
-  return { near, step, stat, get session() { return S; }, get mesh() { return mesh; }, get shelf() { return shelf; }, spots: { TABLES, TEA, ARCADE, get arcadeX() { return arcadeX; } }, play: { grill, tea, claw: play },
+  function destination() {
+    if (dead || !mesh || paying) return null;
+    const { x, z } = P(), out = [];
+    if (S) {
+      near(x, z, out);
+      return out.length ? { x, z, r: 1, label: out[0].label } : null;
+    }
+    const h = K.hour(), k = K.kept;
+    const options = [
+      ['meat', k.meat, TABLES[0][0] + R[0] * .8, TABLES[0][1] + R[1] * .8, '숯불에 갈매기살 굽기 ({w}원)'],
+      ['cafe', k.tea, TEA[0] + .78, TEA[1], '마당에 앉아 다과상 받기 ({w}원)'],
+      ['claw', k.toys, arcadeX - 1, ARCADE.z[0] - .16, '인형 뽑기 ({w}원)'],
+    ].filter(([which]) => C.open(which, h));
+    if (!options.length) return { x: arcadeX - 1, z: ARCADE.z[0] - .16, r: 1, label: K.L('오락실은 오전 10시에 열어요.') };
+    const [which, , px, pz, text] = options.find(([, done]) => !done) || options[0];
+    return { x: px, z: pz, r: 1, label: K.L(text, { w: C.PRICE[which].toLocaleString() }) };
+  }
+  return { destination, near, step, stat, get session() { return S; }, get mesh() { return mesh; }, get shelf() { return shelf; }, spots: { TABLES, TEA, ARCADE, get arcadeX() { return arcadeX; } }, play: { grill, tea, claw: play },
     dispose() { dead = true; stop(); dropPrize(); const ex = K.G().streamer?.collider?.extra; if (ex) for (const c of solids) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); } clearCast(); mesh = null; K.clear(); } };
 }

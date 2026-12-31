@@ -120,6 +120,7 @@ idle(); assert.equal(requests.length, 0); assert.equal(intervals.size, 0); asser
 // A slow first visit finishes after a fresh visit has already started.
 gate = defer(); P.set(x, 5, z); poll();
 const late = api.all.map(s => s.wait); await pause(() => requests.length === 3);
+assert.equal(api.destination('pedalo'), null, 'the previous pier cannot survive a pending import');
 far(); idle(); assert(requests.every(r => r.signal.aborted));
 const delayed = gate; gate = null; P.set(x + 180, 5, z); await ready();
 const boat = entry('pedalo').made; boat.force({ month: 7, hour: 14 }); poll();
@@ -145,6 +146,8 @@ shadow.removeFromParent(); shadow.position.x += 65; poll(); assert.equal(shadow.
 shadow.geometry.dispose(); shadow.material.dispose();
 assert.equal(walks, 0); other.removeFromParent();
 const first = board(); assert.equal(boat.animate, true); assert.equal(frames.size, 0);
+const target = ({ x, z, r, label }) => ({ x, z, r, label });
+assert.deepEqual(api.destination('pedalo'), target(first));
 g.interact = service(); poll(); assert.equal(candidates(old).length, 0); assert.equal(g.interact.providers.length, 1);
 waiting = defer(); const paying = first.run(); P.x += 10; waiting.resolve(); await paying;
 assert.equal(won, 200000); assert.equal(st.seat, null);
@@ -153,7 +156,7 @@ assert.equal(won, 200000); assert.equal(st.seat, null);
 waiting = null; const m = movers(), update = m.update, body = solidsOf(); assert.equal(body.list.length, 1);
 const c = board(); await Promise.all([c.run(), c.run()]); assert.equal(won, 200000 - PRICE.duck);
 const ctl = st.seat; for (let i = 0; i < 120; i++) { ctl(.05); flush(); }
-assert.equal(boat.ride.phase, 'free'); assert.equal(chips.size, 1);
+assert.equal(api.destination('pedalo'), null); assert.equal(boat.ride.phase, 'free'); assert.equal(chips.size, 1);
 m.update(now, P); assert.equal(m.out.boats.filter(b => b.kind === 'pedalo').length, 1);
 const later = get(/내리기|구조정/), previous = m.update;
 g.streamer.collider = collider(); st.seat = () => true; const another = st.seat;
@@ -183,6 +186,8 @@ d = await goShop();
 const before = won; await rent.run(); assert.equal(won, before); assert.equal(d.set, null);
 const lateCard = get(/빌리기/).run(); await choose(1); await lateCard;
 assert.equal(won, before - SETS.table.won - DEPOSIT); assert.equal(d.hold, 'set');
+now += 2000;
+assert.deepEqual(api.destination('picnic'), target(get(/반납/)));
 P.set(shop.x, 5, shop.z - 900); assert(!inRange(picnic, P, 40));
 st.metro = {}; scene.userData.nearby.below(P);
 assert.equal(d.hold, 'set'); assert.equal(candidates().length, 0); assert(!api.ctx.foot);
@@ -192,7 +197,8 @@ assert(entry('picnic').on && d.hold === 'set'); assert.equal(queued(), 0);
 now += 2000; st.yaw = 0; P.set(shop.x, 5, shop.z); poll(); assert(lawnAt(parks, P.x, P.z + 1.7)); await get(/펴기/).run();
 for (let i = 0; i < 42; i++) flush();
 assert.equal(queued(), 1); assert.equal(frames.size, 0); assert(storage.has('koop.picnic'));
-const mat = d.set.at; P.set(mat.x, 5, mat.z); await get(/앉기/).run();
+const mat = d.set.at; P.set(mat.x, 5, mat.z);
+assert.deepEqual(api.destination('picnic'), target(get(/앉기/))); await get(/앉기/).run();
 // 가까운 곳으로 이동하거나 같은 자리에서 몸이 바뀌어도 옛 좌석이 조작을 가져가지 않는다.
 const seated = st.seat; P.x += 1.4; st.tpFrom = [mat.x, mat.z, now, 'travel']; st.camDist = 8;
 const destination = P.clone(); assert.equal(seated(.05), false);
@@ -240,5 +246,73 @@ for (let i = 0; i < 4; i++) { await goShop(); assert.equal(candidates().length, 
 assert.equal(g.interact.providers.length, 1); api.dispose(); api.dispose();
 assert.equal(scene.userData.sights, undefined); assert.equal(intervals.size, 0);
 api = createSights(scene); await goShop(); assert.equal(g.interact.providers.length, 1);
+// The former shared Yeouido pin could not even load the pier. Start on dry land,
+// then follow the live target on foot. Neither rendering a guide nor asking about
+// a closed winter rental may charge a visitor.
+const move = (lat, lon) => { const [x, z] = xz(lat, lon); P.set(x, 5, z); };
+move(37.5283, 126.9330); assert(!inRange(pedalo, P));
+const saved = won;
+const shortcut = () => candidates().find(c => c.quick);
+function arrive(id) {
+  const { x, z } = P;
+  return st.activityTrip = { id, close: () => Math.hypot(P.x - x, P.z - z) <= 24 };
+}
+async function quickStart(id, cost, price) {
+  const before = won, pin = P.clone();
+  assert(!shortcut()); arrive('other'); assert(!shortcut());
+  const trip = arrive(id);
+  P.x += 25; assert(!shortcut()); P.copy(pin);
+  P.y += 10; assert(!shortcut()); P.copy(pin);
+  g.swim = { on: true }; assert(!shortcut()); g.swim = null;
+  for (const change of ['cancel', 'person', 'walk', 'closed']) {
+    const q = shortcut(); assert(q && q.d === 0 && q.r === 1 && q.low === -4);
+    assert.match(q.label, price); assert.equal(won, before);
+    waiting = defer(); const pay = q.run();
+    if (change === 'cancel') arrive(id);
+    if (change === 'person') g.npc.life.n.uuid = 'someone-else';
+    if (change === 'walk') P.x += 2;
+    if (change === 'closed') g.hour = 3;
+    waiting.resolve(); await pay; waiting = null;
+    assert.equal(won, before); assert.equal(st.seat, null);
+    st.activityTrip = trip; g.npc.life.n.uuid = 'next'; P.copy(pin); g.hour = 14;
+  }
+  P.x += 2;
+  const q = shortcut();
+  await Promise.all([q.run(), q.run()]); st.activityTrip = null;
+  assert.equal(won, before - cost);
+}
+
+for (const month of [1, 7]) {
+  move(37.525220, 126.938164); await ready();
+  const current = entry('pedalo').made; current.force({ month, hour: 14 }); poll();
+  if (month === 1) { arrive('pedalo'); assert(!shortcut()); st.activityTrip = null; }
+  const aim = scene.userData.sights.destination('pedalo');
+  assert(aim && Math.hypot(P.x - aim.x, P.z - aim.z) > 18);
+  assert.deepEqual(aim, { ...frame(places.find(p => p.id === 'yeouido')).out(...STEP.duck), r: 2.2, label: aim.label });
+  P.set(aim.x, WATER + DECK.top, aim.z); poll();
+  const action = get(month === 1 ? /겨울 휴장/ : /오리배 타기/);
+  assert.deepEqual(aim, target(action)); if (month === 1) await action.run();
+  assert.equal(won, saved); assert.equal(st.seat, null);
+  far(); assert.equal(api.destination('pedalo'), null);
+}
+move(37.529120, 126.933379); await ready();
+const rack = api.destination('picnic');
+assert(rack && Math.hypot(P.x - rack.x, P.z - rack.z) < 23);
+P.set(rack.x, 5, rack.z); poll();
+assert.deepEqual(rack, target(get(/빌리기/)));
+g.hour = 8; arrive('picnic'); assert(!shortcut()); st.activityTrip = null; api.ctx.save('picnic').kite = 1; assert.match(api.destination('picnic').label, /시부터/);
+await get(/시부터/).run(); assert.equal(won, saved);
+st.metro = {}; assert.equal(api.destination('picnic'), null); st.metro = null;
+g.hour = 14; move(37.525220, 126.938164); await ready();
+const jetty = entry('pedalo').made; jetty.force({ month: 7 }); poll();
+await quickStart('pedalo', PRICE.duck, /25,000/);
+assert.equal(st.seat, jetty.ride.ctl); assert.equal(P.y, WATER + DECK.top);
+for (let i = 0; i < 120; i++) { st.seat(.05); flush(); }
+assert.equal(jetty.ride.phase, 'free'); far(); assert.equal(st.seat, null);
+move(37.529120, 126.933379); await ready();
+await quickStart('picnic', SETS.table.won + DEPOSIT, /22,000.*10,000/);
+assert.equal(entry('picnic').made.debug.hold, 'set');
+assert.equal(entry('picnic').made.debug.set.kind, 'table');
 api.dispose(); idle(); assert.equal(intervals.size, 0);
+assert.equal(api.destination('picnic'), null);
 console.log('sights-range ok');

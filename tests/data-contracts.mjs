@@ -149,6 +149,8 @@ const buildConsumers = {
   'god/vignettes.json': ['public/god/vignette.js'],
   // 깃든 사람의 오늘 소원 (번들 밖 public/god/wish.js)
   'god/wishes.json': ['public/god/wish.js'],
+  // The letter and the diary share the same on-demand catalog.
+  'god/prayers.json': ['public/god/after-wish.js'],
   // 이어지는 이야기 (번들 밖 public/god/day.js)
   'god/stories.json': ['public/god/day.js'],
   // 폰 피드: 시뮬레이션 세계의 창 (번들 밖 public/phone/feed.js)

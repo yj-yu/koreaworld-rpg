@@ -395,5 +395,24 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>5.5?.6:sK>4.5?1.15:sK>1.5
     const open = openAt(10, 21); person('master', spots.write?.master, { age: 68, body: 'm' }, 'polite', open); person('hotteok', spots.carts.find(c => hypot(c.x - p.x, c.z - p.z) < 34)?.seller, { age: 54, body: 'f' }, 'prep', open); face();
   }
   function dispose() { dead = true; job = null; endBun(); if (shown) show(false); K.clear(); built?.geo.dispose(); mesh?.material.dispose(); tex?.dispose(); }
-  return { near, step, dispose, spots, get mesh() { return mesh; }, get stats() { return scene.userData.insadong; }, get bun() { return bun; }, buy, buyTea, buyIce, puff, bite, writeIt, carveIt, redrawSheet };
+  function destination() {
+    if (dead || !shown || busy) return null;
+    const p = st().pos, out = [];
+    if (bun) {
+      near(p.x, p.z, out);
+      return out.length ? { x: p.x, z: p.z, r: 1, label: out[0].label } : null;
+    }
+    const closest = list => list.reduce((a, b) => !a || hypot(p.x - b.x, p.z - b.z) < hypot(p.x - a.x, p.z - a.z) ? b : a, null);
+    // The live street builder may omit individual stalls. Never guide to a fallback building.
+    const { write, seal, ice, carts } = spots, k = K.kept;
+    const shop = openAt(10, 21) && ((!k.sheet && write) || (!k.seal && seal) || (!k.hotteok && closest(carts)) || ice || write || seal || closest(carts));
+    if (shop) {
+      near(shop.x, shop.z, out);
+      const a = out.find(v => v.kind === 'visit' && v.d < .01);
+      return a ? { x: shop.x, z: shop.z, r: a.r, label: a.label } : null;
+    }
+    const s = closest(spots.seats);
+    return s ? { x: s.x + .8 * sin(s.yaw), z: s.z + .8 * cos(s.yaw), r: .4, label: L('돌에 앉아 쉬기') } : null;
+  }
+  return { destination, near, step, dispose, spots, get mesh() { return mesh; }, get stats() { return scene.userData.insadong; }, get bun() { return bun; }, buy, buyTea, buyIce, puff, bite, writeIt, carveIt, redrawSheet };
 }

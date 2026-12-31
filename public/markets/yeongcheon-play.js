@@ -28,6 +28,9 @@ export function play(K, men, y) {
 
   // ---- seven turns
   function start() {
+    if (dead || job || !K.onFoot() || !Y.twistOpen(K.hour(), K.kst().getUTCDay())) return;
+    const [a, b] = own(shop, G().st.pos.x, G().st.pos.z);
+    if (!(a > -3.9 && a < -.6 && b > .2 && b < 2.4)) return;
     const p = W(shop, BOARD, 0, .74), c = takeSeat({ x: p[0], y: K.ground(p[0], p[2]), z: p[2], yaw: shop.yaw + PI, stand: true }, { back: .02, up: () => { job = null; }, ready: () => { if (job) { job.on = true; men.say(men.by('bake'), '딱 일곱 바퀴예요. 돌아가는 걸 세다가 놓아요!', 5); } } });
     if (c) job = { c, on: false, n: 0, piece: 0, rest: .8, best: 0, done: [] };
   }
@@ -69,7 +72,7 @@ export function play(K, men, y) {
       if (!K.onFoot()) return; if (bag?.left) put('eat', x, z, 2.2, 3, 0, '🥨', L('{name} 하나 먹기 ({n}개 남음)', { name: L(Y.SELL[bag.k].name), n: bag.left }), eat);
       const [a, b] = own(shop, x, z);
       if (b > .2 && b < 2.4 && Math.abs(a) < 3.9) {
-        if (!twist) put('shut', shop.x, shop.z, 1.5, 3, 0, '🌙', L('꽈배기집은 일요일을 빼고 7시부터 15시 30분까지'), () => K.say('오늘 만든 꽈배기가 다 팔렸어요. 아침에 다시 오세요'));
+        if (!twist) put('shut', shop.x, shop.z, 1.5, 3, 0, '🌙', L('꽈배기집은 일요일을 빼고 7시부터 15시 30분까지'), () => K.say('꽈배기집은 일요일을 빼고 7시부터 15시 30분까지'));
         else if (a < -.6) put('turn', ...[0, 2].map(i => W(shop, BOARD, 0, .7)[i]), hypot(a - BOARD, b - .7) * .6, 1.6, -1, '🥨', L('꽈배기 꼬아 보기'), start);
         else if (!bag?.left) { const i = TRAYS.reduce((m, t, k) => Math.abs(t - a) < Math.abs(TRAYS[m] - a) ? k : m, 0), k = ['twist', 'rice', 'bean'][i], I = Y.SELL[k], p = W(shop, TRAYS[i], 0, .4); put('buy' + k, p[0], p[2], hypot(a - TRAYS[i], b - .7) * .5, 1.6, -1, '🥨', L('{name} {n}개 사기 ({w}원)', { name: L(I.name), n: I.n, w: won(I.won) }), () => buy(k)); }
       }

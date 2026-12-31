@@ -161,12 +161,48 @@ export class CityLightNode extends DirectionalLightNode {
 export const useCityLights = () => { DirectionalLight.registerNode(CityLightNode); PointLight.registerNode(HallLightNode); };
 
 // Runs before the world is drawn.
-const seen = { version: -1, low: [], signs: 0, open: 1, time: -1e9, looked: -1e9 }, eye = new Vector3(), cars = [];
+const seen = { version: -1, low: [], signs: 0, open: 1, hours: 0, time: -1e9, looked: -1e9 }, eye = new Vector3(), cars = [];
 let list = [], poles = [], avenue = null;
+// Keep the sign of the displayed tile until its replacement is on the card.
+function* shownSigns(streamer) {
+  const tiles = streamer?.relief?.tiles;
+  if (tiles) {
+    for (const e of tiles.values()) {
+      const data = (e.waiting ? e.back : e)?.signMesh?.userData;
+      if (data) yield data;
+    }
+  } else for (const tile of streamer?.root?.children || []) for (const o of tile.children) yield o.userData;
+}
+
+// The single lamps also light the board itself. The signInfo rows precede
+// blades and roof signs in signNames.lamps. Check the mount before using it.
+function scheduled({ info, lit, hours }, open) {
+  if (!hours?.size) return { info, lit };
+  const fronts = [];
+  let boards = lit;
+  for (let i = 0; i < info.length; i++) {
+    const s = info[i], on = s[7] === 1 && !s[10] ? hours.get(s) : undefined;
+    if (typeof on !== 'boolean') { fronts.push(s); continue; }
+    if (on) { const row = s.slice(); row[10] = true; fronts.push(row); }
+    const b = lit?.[i];
+    if (!b || b[5] || b[0] !== s[0] + s[5] * .3 || b[2] !== s[1] + s[6] * .3 || b[3] !== s[5] || b[4] !== s[6]) continue;
+    if (on && open === 1) continue;
+    if (boards === lit) boards = lit.slice();
+    if (!on) { boards[i] = null; continue; }
+    // stillLamps multiplies the combined board light by the street's open
+    // share (at least .2). This particular shop is known to be open.
+    const copy = boards[i] = b.slice();
+    for (let j = 6; j <= 8; j++) copy[j] /= open;
+  }
+  return { info: fronts, lit: boards === lit ? lit : boards.filter(Boolean) };
+}
 function shopSigns(game) {
   const out = [];
   let count = 0;
-  for (const tile of game?.streamer?.root?.children || []) for (const { userData: u } of tile.children) if (u.signInfo) { out.push({ info: u.signInfo, lit: u.signNames?.lamps }); count += u.signInfo.length; }
+  for (const u of shownSigns(game?.streamer)) if (u.signInfo) {
+    out.push({ info: u.signInfo, lit: u.signNames?.lamps, hours: u.serviceHours });
+    count += u.signInfo.length;
+  }
   // Lit fronts of modelled blocks and street modules, the list that the ground map reads.
   const lights = game?.streetlights;
   for (const info of [...lights?.areaFronts?.values() || [], lights?.paintedFronts || []]) { out.push({ info }); for (const s of info) count += s[8] ?? 1.2; }
@@ -185,15 +221,19 @@ export const cityLamps = {
     camera.getWorldPosition(eye);
     grid.limit = tier.lamps;
     const away = () => Math.hypot(eye.x - middle.value.x, eye.z - middle.value.z);
-    if (now - seen.looked > 3000) {
+    const hours = game?.streamer?.relief?.hoursRevision ?? 0, changed = hours !== seen.hours;
+    if (changed || now - seen.looked > 3000) {
       seen.looked = now;
       const place = game.scene?.getObjectByName('seoul-hero-landmarks')?.children.find(o => o.name === 'lm-near-gangnam-street'), mesh = place?.getObjectByName('Street_Glow_Emissive') || null;
       if (mesh !== avenue) { avenue = mesh; poles = mesh ? screens(mesh) : []; seen.version = -1; }
       const [found, count] = shopSigns(game), open = openShare(game.clockH?.());
-      if (Math.abs(count - seen.signs) > .01 || Math.abs(open - seen.open) > .05) { list = found; seen.signs = count; seen.open = open; seen.version = -1; }
+      if (changed || Math.abs(count - seen.signs) > .01 || Math.abs(open - seen.open) > .05) {
+        list = found.map(s => scheduled(s, open));
+        seen.signs = count; seen.open = open; seen.hours = hours; seen.version = -1;
+      }
     }
     const low = lights?.lowLamps || [], other = seen.version !== lights?.version || low[0] !== seen.low[0] || low[1] !== seen.low[1];
-    if ((other || away() > WALK) && (now - seen.time > 250 || away() > SIGHT)) {
+    if (changed || (other || away() > WALK) && (now - seen.time > 250 || away() > SIGHT)) {
       grid.center(eye.x, eye.y, eye.z);
       middle.value.set(...grid.middle);
       grid.begin(0);

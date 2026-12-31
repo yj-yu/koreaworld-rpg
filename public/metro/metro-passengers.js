@@ -5,8 +5,8 @@
 import { rows, seatAcross } from './metro-coach.js';
 import { isRestDay } from '../lib/kr-holidays.js';
 export const benches=[-12,-2.4,2.4,12];
-const seats=[[2.92,1],[-2.4,-1],[-1.88,1],[12.52,1],[-11.48,-1],[1.88,-1],
-  [1.36,1],[-2.92,-1],[-12.52,1],[11.48,-1]];
+const seats=[[2.92,1.063],[-2.4,-1.063],[-1.88,1.063],[12.52,1.063],[-11.48,-1.063],[1.88,-1.063],
+  [1.36,1.063],[-2.92,-1.063],[-12.52,1.063],[11.48,-1.063]];
 // Express seats: the row, and the seat centre across the coach.
 const coachSeats=[[3.32,1.135],[-2.4,-.675],[-1.48,.675],[12,-1.135],[-11.08,1.135],[1.48,-1.135],
   [1.48,.675],[-3.32,-1.135],[-12.92,1.135],[11.08,-.675]];
@@ -32,6 +32,14 @@ export function aimSeat(intercity,x,z,dx,dz,pitch,busy) {
 }
 const doors=[4.8,-4.8,9.6,-9.6,0], coachDoors=[9.6,-9.6,0];
 const progress=t=>Math.max(0,Math.min(1,t));
+const ease=t=>t*t*(3-2*t);
+// Take a short step at either end, keeping the longer stride in the
+// middle below the 2.2 m/s gait limit, even while stepping aside.
+function walk(t) {
+  if(t<=0 || t>=1) return progress(t);
+  const end=Math.min(t,1-t), d=end<.12 ? end*end/.24 : end-.06;
+  return t<.5 ? d/.88 : 1-d/.88;
+}
 
 // Riders by a door at an hour (estimate). Weekends and public holidays have
 // no commute, so the hours of the rush carry the daytime number.
@@ -39,9 +47,9 @@ export const ridersAt=(h,rest)=>!rest && (h>=7 && h<10 || h>=17 && h<20) ? 5 : h
 
 export function createCrowd(train,platform,edge,y) {
   const guests=new Map(), kept=new Map(), other=new Set();
-  let intercity,hour,rest,age,closed,route,stop,previous,mine;
+  let intercity,hour,rest,age,closed,route,stop,previous,mine,side,last;
   const riders=()=>ridersAt(hour,rest);
-  const seatOf=i=>{const [x,s]=(intercity?coachSeats:seats)[i];return [x,intercity?s:s*1.063];};
+  const seatOf=i=>(intercity?coachSeats:seats)[i];
   // Citizens in their seats now. The player's own seat stays theirs, also
   // when a busier hour begins during the ride.
   function taken(q) {
@@ -57,10 +65,17 @@ export function createCrowd(train,platform,edge,y) {
       stop=next;
       rest=isRestDay();
       route=run.id;
-      const from=run.order[index-1] ?? (run.lap && run.order.at(-2));
+      // Both local axes point the other way on an island. While the
+      // station changes under a moving train, keep the old door and
+      // the rider's place in the car until the train actually stops.
+      const prior=index>0 ? index-1 : run.lap ? run.order.length-2 : -1;
+      const from=run.order[prior];
+      side=run.platforms?.[index]?.island ? -1 : 1;
+      last=from ? (run.platforms?.[prior]?.island ? -1 : 1) : side;
       previous=from ? route+'/'+from.id+'/in/' : stop+'/out/';
       // Keep the actual pose and clothing records of everyone on board.
-      other.clear();
+      // A missing passenger who took a different door stays absent on arrival.
+      for(const id of other) if(!id.startsWith(previous)) other.delete(id);
       for (const [id,q] of kept) if (!q.held) kept.delete(id);
       for (const [id,q] of guests) {
         if (id.startsWith(route+'/seat/') || id.startsWith(previous)) continue;
@@ -73,6 +88,8 @@ export function createCrowd(train,platform,edge,y) {
   function collect(out,eye) {
     if(!route || closed || !platform.visible) return;
     const count=riders();
+    const car=train.rotation.y, deck=platform.rotation.y;
+    const tc=Math.cos(car), ts=Math.sin(car), pc=Math.cos(deck), ps=Math.sin(deck);
     function add(id,frame,x,z,turn,mode) {
       let q=guests.get(id);
       // hit or fighting (npc/room-reacts.js): they stay where that began, in the train or on the platform
@@ -86,22 +103,28 @@ export function createCrowd(train,platform,edge,y) {
       at.frame=frame; at.x=x; at.z=z; at.turn=turn;
       put(q,frame,x,z,turn,mode);
     }
+    // Change rooms at the sill, not when the first or last step starts.
+    // This also keeps a passenger behind closed glass out of reach.
+    function through(id,u,v,turn,mode) {
+      if(v<=.14) add(id,platform,u,edge+v,turn,mode);
+      else add(id,train,u*side,(v-1.7)*side,turn+(side<0?Math.PI:0),mode);
+    }
     function lying(x) {
       for(const m of [guests,kept]) for(const q of m.values())
-        if(q.held && !q.lifted && q.at.frame===train && Math.abs(q.at.x-x)<1.5 && q.at.z<.4) return true;
+        if(q.held && !q.lifted && q.at.frame===train && Math.abs(q.at.x-x)<1.5 && side*q.at.z<.4) return true;
       return false;
     }
     function put(q,frame,x,z,turn,mode) {
-      const yaw=frame.rotation.y, c=Math.cos(yaw), s=Math.sin(yaw);
+      const on=frame===platform, c=on?pc:tc, s=on?ps:ts;
       const origin=frame.position;
       q.x=origin.x+c*x+s*z;
       q.z=origin.z-s*x+c*z;
-      q.platform=frame===platform;
+      q.platform=on;
       q.y=origin.y+(q.platform?y:0);
       // Skip the distant platform during the run, or the departing
       // carriage when viewed from the station.
       if ((q.x-eye.x)**2+(q.z-eye.z)**2>48**2) return;
-      q.yaw=yaw+turn;
+      q.yaw=(on?deck:car)+turn;
       q.mode=mode;
       out.push(q);
     }
@@ -113,21 +136,29 @@ export function createCrowd(train,platform,edge,y) {
     }
     const boarding=intercity?coachDoors:doors;
     for(let i=0;i<Math.min(count,boarding.length);i++) {
-      const x=boarding[i];
-      const leave=progress((age-.94-i*.085)/2.55);
-      const board=progress((age-4-i*.13)/3.25);
-      // Waiting passengers stay on the platform. Passengers who have
-      // already boarded move with the train, even during acceleration.
+      const x=boarding[i], u=side*x, across=side!==last;
+      // Stagger the turn as well as the first step. The busiest doors
+      // are not all next to each other. Durations are estimates.
+      const delay=(3*i%5)*.11;
+      const leave=walk((age-(across ? .16 : .94)-delay)/((across?4.3:3.45)+.04*i));
+      const board=walk((age-4.22-delay-i*.06)/3.25);
       const incoming=stop+'/in/'+i, outgoing=previous+i;
-      // Turn to the door as it opens, then pass the boarding queue.
-      if(leave===0) add(outgoing,train,x+.43,-.8,Math.PI*progress(age/.8),'stand');
-      else add(outgoing,platform,x+.43-.8*progress(leave*4),edge+.9-leave*6,Math.PI,leave<1?'walk':'stand');
-      // nobody boards onto somebody who lies there
-      if(!guests.has(incoming) && lying(x+.43)) other.add(incoming);
-      if(other.has(incoming)) {} // took another door
-      else if(board===1) add(incoming,train,x+.43,-.8,0,'stand');
-      else add(incoming,platform,x+.43,edge-4.3+board*5.2,0,board>0?'walk':'stand');
-      add(stop+'/wait/'+i,platform,x+1.58,edge-2.44,0,'stand');
+      // If the exit changes sides, walk the extra 1.6 m across the aisle.
+      // Otherwise turn as the doors open and curve around the queue.
+      if(!other.size || !other.has(outgoing)) {
+        if(!leave) {
+          const turn=across ? 0 : ease(progress((age+.34-delay)/1.25));
+          add(outgoing,train,x+.43*last,-.8*last,(last<0?Math.PI:0)+turn*Math.PI,'stand');
+        } else {
+          const d=leave*(across?7.6:6), t=across ? 1 : Math.min(1,d/2.8);
+          const yaw=Math.PI+(t<1?Math.atan(6*.86/2.8*t*(1-t)):0);
+          through(outgoing,u+.43-.86*ease(t),(across?2.5:.9)-d,yaw,leave<1?'walk':'stand');
+        }
+      }
+      // Nobody boards onto somebody who lies there.
+      if(!guests.has(incoming) && lying(x+.43*side)) other.add(incoming);
+      if(!other.size || !other.has(incoming)) through(incoming,u+.43,-4.3+board*5.2,0,board>0 && board<1?'walk':'stand');
+      add(stop+'/wait/'+i,platform,u+1.58,edge-2.44,0,'stand');
     }
   }
   return {update,collect,taken,sit(q) { mine=q; }};

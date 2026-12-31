@@ -1,4 +1,5 @@
 // Exercise the real shop action through the age boundary, with the shop open.
+import { xz as toXZ } from '../../public/visit/places.js';
 import assert from 'node:assert/strict';
 import { createCityInteract } from '../../public/interact/city-interact.js';
 
@@ -27,10 +28,15 @@ export async function checkShopAge(J, sk, name, message) {
       }
       globalThis.document = {baseURI:new URL('../../public/', import.meta.url).href,
         createElement:element, head:element(), body:element()};
+      const game = globalThis.__game;
+      game.sites = null;
       const ci = await createCityInteract({
-        st:{mode:'walk',pos:{x:0,z:0}}, npc:()=>({life:{n:{age}}}), toLL:()=>[37.5,127],
+        toXZ, st:{mode:'walk',pos:{x:0,z:0}}, npc:()=>({life:{n:{age}}}), toLL:()=>[37.5,127],
         quests:async()=>({stats:()=>({won:100000})})
       });
+      // Let the lazy site registry attach before the test restores window.
+      await import('../../public/sites/index.js');
+      assert.ok(game.sites?.list.length, 'nearby sites registered with map coordinates');
       await ci.run({kind:'shop',sk,name,icon:'+',x:0,z:0,cat:1});
       const rows = nodes.filter(el=>el.className==='ci-row').map(el=>el.children[0].textContent);
       assert.ok(nodes.some(el=>el.className==='ci-hd' && el.children[0].textContent==='+ '+name));

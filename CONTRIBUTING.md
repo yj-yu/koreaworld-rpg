@@ -35,7 +35,7 @@ See [how reviewers check the current merge and report regressions](docs/PR-REVIE
 
 Open a **Draft PR** if work is still in progress. Drafts must stay unmerged even when CI passes. When your work is complete, select **Ready for review** or open a regular PR directly. If more work is needed, select **Convert to draft**.
 
-A regular PR is ready to merge once [`verify` passes on the latest changes](.github/workflows/README.md) and any required [UI/UX approval](AGENTS.md#61-required-uiux-review) is recorded. AI agents need the author's explicit permission to mark another person's draft ready or merge it.
+A regular PR is ready to merge once [`verify` passes on the latest changes](.github/workflows/README.md) and any required [UI/UX review](AGENTS.md#61-required-uiux-review) is recorded. AI agents need the author's explicit permission to mark another person's draft ready or merge it.
 
 ## Credit
 
@@ -67,7 +67,7 @@ PR 전에는 `npm run check`와 `npm run perf:quick`을 돌려 주세요. 간판
 
 작업 중이면 **Draft PR**로 열어 주세요. Draft는 CI가 통과해도 머지하지 않습니다. 작업을 마치면 작성자가 **Ready for review**로 전환하거나 처음부터 일반 PR로 엽니다. 추가 작업이 필요하면 **Convert to draft**로 되돌려 주세요.
 
-일반 PR은 [최신 변경에 대한 `verify` 검사](.github/workflows/README.md)를 통과하고 필요한 [UI/UX 승인](AGENTS.md#61-uiux-변경-필수-지침)을 기록한 뒤 머지할 수 있습니다. AI 에이전트가 다른 사람의 Draft를 해제하거나 해당 PR을 머지하려면 작성자의 명시적 허락이 필요합니다.
+일반 PR은 [최신 변경에 대한 `verify` 검사](.github/workflows/README.md)를 통과하고 필요한 [UI/UX 검토 결과](AGENTS.md#61-uiux-변경-필수-지침)을 기록한 뒤 머지할 수 있습니다. AI 에이전트가 다른 사람의 Draft를 해제하거나 해당 PR을 머지하려면 작성자의 명시적 허락이 필요합니다.
 
 ### 기여 기록
 

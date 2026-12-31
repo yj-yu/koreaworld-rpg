@@ -1,6 +1,8 @@
 // node tests/convenience-front.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { coversSign, keepTileRows, storeIndex } from '../scripts/lib/convenience-clearance.mjs';
+import { streetPropsNear } from '../public/interact/city-interact.js';
 import { validateBytes } from 'gltf-validator';
 import { parseGlbGeometries } from '../src/glb-lite.js';
 
@@ -8,9 +10,59 @@ const name = 'seoul-convenience-front';
 const read = file => fs.readFileSync(new URL('../public/' + file, import.meta.url));
 const catalog = JSON.parse(read('data/rooftop-props-meta.json'));
 const slot = catalog.files.indexOf(name);
+// Terrain refits change tile order. A relocated or missing prop must
+// still stop the write even when the two arrays have the same length.
+{
+  const shop = [slot, 3400.2, 32.2, -2540.6, .31], sign = [5, 3300.3, 28, -2600, -.8], post = [7, 3100, 29, -2780, 2];
+  const label = [...shop, 'west'], next = [...shop, 'east'];
+  const source = [label, sign, next, post], tile = [post, shop, shop, sign], blocked = new Set([label, next]);
+  assert.deepEqual(keepTileRows(source, tile, blocked, '3_-3'), [post, sign]);
+  assert.deepEqual(keepTileRows(source, tile, new Set(), '3_-3'), tile);
+  assert.throws(() => keepTileRows(source, tile, new Set([next]), '3_-3'), /Ambiguous/);
+  for (const bad of [[post, shop, sign], [post, shop, post, sign], [post, shop, shop.with(2, 33), sign]])
+    assert.throws(() => keepTileRows(source, bad, blocked, '3_-3'), /Outdated/);
+}
 assert.equal(slot, JSON.parse(read('chunks/bake-meta.json')).names.indexOf(name));
 assert.ok(JSON.parse(read('chunks/bake_4_7.json')).some(row => row[0] === slot), 'Gangnam storefront placement');
 assert.ok(JSON.parse(read('data/city-interact.json')).slots.some(([key, action]) => key === name && action === 'conv'));
+
+// Across the zero line a board on the same wall still covers this
+// store. A different wall, an upper floor and a clear bay stay available.
+const one = [slot, -.5, 10, 0, 0], other = [slot, 12, 10, 0, 0], door = [17, -.5, 10, 0, 0];
+const board = [ [0,0,0,0,0,0,0,1,1,0], 2.5, .9, .65, 13.2, 13.85, 1 ];
+assert.ok(coversSign(one, board));
+assert.ok(!coversSign([slot, -.5, 10, 0, Math.PI], board));
+assert.ok(!coversSign([slot, -.5, 10, 1, 0], board));
+assert.ok(!coversSign([slot, -.5, 9, 0, 0], board));
+assert.ok(!coversSign([slot, -.5, 10, 0, 0, .5], board));
+assert.ok(!coversSign(one, [...board.slice(0, 6), 2]));
+// Gangnam, 9,15. The restaurant board clears the roof by 8 cm, but its glass leaf is behind a display window.
+{
+  const wall = [0, 0, 10, 14.2, 14.12, 28, 0, 1, 1, 0, 13.2, {}, 1];
+  wall[18] = 0;
+  const sign = [wall, 5.47, .77, .62, 13.51, 14.13, 1], uv = [11, 4112, 14, 4112];
+  const store = [slot, 6.6, 10, 0, 0], next = [slot, 3.3, 10, 0, 0];
+  assert.deepEqual([...storeIndex([store, next], slot)([sign], undefined, uv)], [store]);
+  assert.equal(coversSign(next, sign, [10, 4112, 13, 4112]), true, 'door on the other side of the bay');
+  assert.equal(coversSign(store, sign), false, 'no known shop window');
+  assert.equal(coversSign(store, [...sign.slice(0, 6), 2], uv), false);
+  wall[11].porch = [6.6, .2, .5];
+  assert.equal(coversSign(store, sign, uv), false, 'main entrance, no shop door');
+}
+const rows = [one, other, door], blocked = storeIndex(rows, slot)([board, board]);
+assert.deepEqual([...blocked], [one]);
+const kept = rows.filter(r => !blocked.has(r));
+assert.deepEqual(kept, [other, door]);
+const near = (rows, x) => {
+  const stores = rows.filter(r => r[0] === slot), out = [];
+  const array = stores.flatMap(([, x, y, z]) => [1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]);
+  const props = { name, visible: true, count: stores.length, instanceMatrix: { array } };
+  streetPropsNear(JSON.parse(read('data/city-interact.json')).slots, n => n === name ? props : null, x, 0, out, 12, 10);
+  return out;
+};
+assert.equal(near(rows, -.5)[0].kind, 'conv');
+assert.deepEqual(near(kept, -.5), [], 'no stale shop action');
+assert.deepEqual(near(kept, 12), near(rows, 12), 'the next shop keeps its entrance');
 
 const bytes = read('models/' + name + '.glb');
 const { issues } = await validateBytes(bytes);
