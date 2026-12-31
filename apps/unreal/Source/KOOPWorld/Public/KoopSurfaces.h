@@ -36,8 +36,9 @@ inline FString Suffix()
 
 // A static mesh retains a reference to its original material. Change
 // both package names together, keeping the input KWM and logical ID intact.
-inline FString MeshRevision(const FString& Kind, bool bBucket, bool bPanes=false)
+inline FString MeshRevision(const FString& Kind, bool bBucket, bool bPanes=false, const FString& Seats=FString())
 {
+    if (!Seats.IsEmpty()) return TEXT("_Seat_")+Seats.Left(24)+Suffix();
     if (bPanes) return TEXT("_Pane")+Suffix();
     if (bBucket) return Suffix();
     for (const auto* Style : Styles) if (Kind == Style) return Suffix();

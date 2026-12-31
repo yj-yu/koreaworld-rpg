@@ -393,6 +393,30 @@ def check_light(record, site=False):
                "Invalid landmark lighting")
 
 
+def check_seats(directory, digest):
+    ensure(isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest), "Invalid seat plan")
+    path = directory / "Meshes" / (digest + ".kst")
+    ensure(path.is_file() and 40 <= path.stat().st_size <= 16 + 8*4096 + 16*131072, "Missing seat plan")
+    data = path.read_bytes()
+    magic, count, blocks, stride = struct.unpack_from("<4sIII", data)
+    start = 16 + 8*blocks
+    ensure(hashlib.sha256(data).hexdigest() == digest and magic == b"KST1" and 0 < count <= 131072
+           and 0 < blocks <= 4096 and stride == 16 and len(data) == start + stride*count,
+           "Broken seat plan")
+    seen = set()
+    cursor = start
+    for x, y, z, n in struct.iter_unpack("<hhhH", data[16:start]):
+        ensure(0 < n <= 4096 and -16 <= min(x, y, z) and max(x, y, z) < 16
+               and cursor + stride*n <= len(data) and (x, y, z) not in seen, "Invalid seating block")
+        seen.add((x, y, z))
+        positions = set()
+        for a, b, c, plate in struct.iter_unpack("<HHH8xH", data[cursor:cursor+stride*n]):
+            ensure(plate < 64 and (a, b, c) not in positions, "Invalid or duplicate chair")
+            positions.add((a, b, c))
+        cursor += stride*n
+    ensure(cursor == len(data), "Incomplete seat plan")
+
+
 def check_pack(directory):
     data = json.loads((directory / "World.json").read_bytes())
     skips = (directory / "Skips.kws").read_bytes()
@@ -445,11 +469,20 @@ def check_pack(directory):
             transport_keys.add(transport)
         for variant in variants:
             ensure(variant["tier"] in data["tiers"], "Unknown tier")
+            seats = [p for p in variant["parts"] if "seatPlan" in p]
+            additions = 2 if seats else 1
+            if seats:
+                ensure(len(seats) == 1 and seats[0] is variant["parts"][-1] and "baseHash" in variant
+                       and group["id"] == "models/heroes/jamsil-stadium" and group["category"] == "prop"
+                       and all(p["material"] == "prop" and p["twoSided"] and "maps" not in p
+                               and "alpha" not in p for p in variant["parts"][-2:]), "Invalid seating layer")
+                check_seats(directory, seats[0]["seatPlan"])
             if "baseHash" in variant:
                 base = variants[-1]
-                ensure(name.startswith("models/heroes/") and variant["tier"] == "detail" and
-                       variant["baseHash"] == base["sourceHash"] and variant["parts"][:-1] == base["parts"] and
-                       variant["parts"][-1] not in base["parts"], "Stale or duplicated landmark detail")
+                ensure(group["id"].startswith("models/heroes/") and variant["tier"] == "detail" and
+                       variant["baseHash"] == base["sourceHash"] and variant["parts"][:-additions] == base["parts"] and
+                       all(part not in base["parts"] for part in variant["parts"][-additions:]),
+                       "Stale or duplicated landmark detail")
             if "package" in variant:
                 ensure(variant["tier"] != "base" and re.fullmatch(r"/Game/KOOP/Art/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+", variant["package"])
                        and variant["sourceHash"] == variants[-1]["sourceHash"] and variant["credit"] and variant["license"],

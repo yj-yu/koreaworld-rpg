@@ -31,7 +31,9 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
       .map(file=>sha(readFileSync(new URL(file,import.meta.url))))]));
   // Reprofiling a mullion need not invalidate every prop in the country.
   const frameRules=sha(readFileSync(new URL('world/landmark-art.mjs',import.meta.url)));
-  let reuseFrames=false;
+  const standRules=sha(['world/landmark-stands.mjs','../../src/landmarks/jamsil-seats.js']
+    .map(file=>sha(readFileSync(new URL(file,import.meta.url)))).join('/'));
+  let reuseFrames=false, reuseStand=false;
   const models=new Map(),verified=new Map(),surfaces=new Map();
   let hit=0,miss=0;
   if (!force) {
@@ -41,6 +43,7 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
       if (bytes && proof.hash===sha(bytes)) {
         const scene=JSON.parse(bytes);
         reuseFrames=proof.frameRules===frameRules;
+        reuseStand=proof.standRules===standRules;
         for (const group of scene.groups)
           for (const v of group.variants)
             if (!v.package && v.parts?.length && ['studio','prop'].includes(group.category))
@@ -87,17 +90,22 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
   }
   function frames(id,base) {
     const prior=models.get(id+'/detail');
-    if (!reuseFrames || !prior?.baseHash || prior.baseHash!==base.sourceHash || base.images ||
-        prior.parts.length!==base.parts.length+1) return;
-    const cap=prior.parts.at(-1);
-    if (cap.maps || !check(cap,false)) return;
+    if (!prior?.baseHash || prior.baseHash!==base.sourceHash || base.images) return;
+    const extra=prior.parts.slice(base.parts.length);
+    const seats=extra.at(-1)?.seatPlan;
+    if (seats) {
+      if (!reuseStand || extra.length!==2 || !/^[a-f0-9]{64}$/.test(seats)) return;
+      const bytes=read(join(folder,'Meshes',seats+'.kst'));
+      if (!bytes || sha(bytes)!==seats) return;
+    } else if (!reuseFrames || extra.length!==1) return;
+    if (extra.some(p=>p.maps || !check(p,false))) return;
     ++hit;
     // Only reuse the overlay. Live base parts own all material bindings.
-    return {...prior,parts:[...base.parts,cap]};
+    return {...prior,parts:[...base.parts,...extra]};
   }
   function finish() {
     mkdirSync(dirname(receipt),{recursive:true});
-    writeChanged(receipt,JSON.stringify({converter,frameRules,hash:sha(readFileSync(world))})+'\n');
+    writeChanged(receipt,JSON.stringify({converter,frameRules,standRules,hash:sha(readFileSync(world))})+'\n');
     return {hit,miss};
   }
   // The source painter still runs. Reuse the expensive upload format

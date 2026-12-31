@@ -9,6 +9,7 @@
 #include "Materials/MaterialExpressionFresnel.h"
 #include "Materials/MaterialExpressionAdd.h"
 #include "Materials/MaterialExpressionMultiply.h"
+#include "Materials/MaterialExpressionPerInstanceCustomData.h"
 #include "Materials/MaterialExpressionComponentMask.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionDepthFade.h"
@@ -49,7 +50,7 @@ struct FLayer
 };
 
 inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const TMap<FString, FLayer>& Layers,
-    const FString& Alpha, bool bPanes=false)
+    const FString& Alpha, bool bPanes=false, bool bSeats=false)
 {
     M->PreEditChange(nullptr);
     M->SetShadingModel(MSM_DefaultLit);
@@ -218,6 +219,85 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Input(E, TEXT("SnowCover"), Snow);
         return E;
     };
+    if (bSeats)
+    {
+        // Four shared floats per chair. Keep the same RGB and plate number
+        // across every triangle, including the hollow handhold and bolts.
+        auto PerChair=[&](int32 Index)
+        {
+            auto* Attribute=Node<UMaterialExpressionPerInstanceCustomData>(M,-1500,Index*170);
+            Attribute->DataIndex=Index;
+            auto* Varying=Node<UMaterialExpressionVertexInterpolator>(M,-1140,Index*170);
+            Varying->Input.Connect(0,Attribute);
+            return Varying;
+        };
+        // Reconstruct the enamel digits only on the original plate UV island.
+        // Filter the strokes before the plate becomes a single pixel.
+        auto* Colour=Custom(TEXT("Seat enamel"),TEXT(
+            "float2 aa=fwidth(Ribbon)*float2(2.f,1.f);\n"
+            "if(Ribbon.x<=0.f) return 2.f*Tint*float3(SeatR,SeatG,SeatB);\n"
+            "float2 p=(Ribbon-.5f)*float2(2.f,1.f);\n"
+            "float num=round(Plate)+1.f;\n"
+            "if(num>=10.f){\n"
+            "    float tens=floor(num*.1f);\n"
+            "    num=p.x<0.f?tens:num-tens*10.f;\n"
+            "    p.x+=p.x<0.f?.235f:-.235f;\n"
+            "}\n"
+            "int digit=(int)num;\n"
+            "if(digit==9){digit=6;p=-p;}\n"
+            "float x=p.x,y=p.y;\n"
+            "float dx=abs(x)-.14f;\n"
+            "float top=abs(length(p-float2(0.f,.134f))-.127f);\n"
+            "float bottom=abs(length(p+float2(0.f,.118f))-.142f);\n"
+            "float s=0.f;\n"
+            "if(digit==0){\n"
+            "    s=abs(length(float2(x,max(abs(y)-.11f,0.f)))-.15f);\n"
+            "}else if(digit==1){\n"
+            "    s=length(float2(x-.022f,max(0.f,abs(y)-.251f)));\n"
+            "    s=min(s,length(p-float2(clamp(x,-.125f,.145f),-.254f)));\n"
+            "    float2 a=p-float2(-.105f,.158f),b=float2(.127f,.097f);\n"
+            "    s=min(s,length(a-b*saturate(dot(a,b)/dot(b,b))));\n"
+            "}else if(digit==2){\n"
+            "    s=max(top,.179f-y);\n"
+            "    float2 mid=float2(.125f,.038f);\n"
+            "    float2 c=float2(-.136f,-.239f);\n"
+            "    float2 slope=c-mid;\n"
+            "    s=min(s,length(p-mid-slope*saturate(dot(p-mid,slope)/dot(slope,slope))));\n"
+            "    s=min(s,length(float2(x-.126f,max(abs(y-.087f)-.047f,0.f))));\n"
+            "    s=min(s,length(p-float2(clamp(x,-.136f,.14f),-.255f)));\n"
+            "}else if(digit==3){\n"
+            "    s=min(max(top,min(.19f-y,-x)),max(bottom,min(y+.17f,-x)));\n"
+            "}else if(digit==4){\n"
+            "    float2 a=p-float2(.068f,.248f),b=float2(-.218f,-.343f);\n"
+            "    s=length(a-b*saturate(dot(a,b)/dot(b,b)));\n"
+            "    s=min(s,length(float2(x-.075f,max(abs(y)-.25f,0.f))));\n"
+            "    s=min(s,length(float2(max(dx,0.f),y+.094f)));\n"
+            "}else if(digit==5){\n"
+            "    s=max(bottom,min(y+.17f,-x));\n"
+            "    s=min(s,length(float2(x+.12f,max(abs(y-.137f)-.113f,0.f))));\n"
+            "    s=min(s,length(float2(max(abs(x)-.12f,0.f),y-.25f)));\n"
+            "    s=min(s,length(float2(max(abs(x+.064f)-.055f,0.f),y-.018f)));\n"
+            "}else if(digit==6){\n"
+            "    s=min(bottom,max(abs(length(p-float2(.006f,.112f))-.15f),.113f-y));\n"
+            "    s=min(s,length(float2(x+.144f,max(abs(y)-.115f,0.f))));\n"
+            "}else if(digit==7){\n"
+            "    float2 a=p-float2(.141f,.25f),b=float2(-.204f,-.503f);\n"
+            "    s=min(length(a-b*saturate(dot(a,b)/dot(b,b))),length(float2(max(dx,0.f),y-.25f)));\n"
+            "}else{\n"
+            "    s=min(bottom,top);\n"
+            "}\n"
+            "float width=max(max(aa.x,aa.y)*.58f,.002f);\n"
+            "float ink=1.f-smoothstep(.052f-width,.052f+width,s);\n"
+            "ink=lerp(ink,.145f, smoothstep(.09f,.32f,width));\n"
+            "return lerp(float3(.78354f,.76052f,.64448f),float3(.00913f,.01850f,.03560f),ink);\n"),-680);
+        Input(Colour,TEXT("SeatR"),PerChair(0));
+        Input(Colour,TEXT("SeatG"),PerChair(1));
+        Input(Colour,TEXT("SeatB"),PerChair(2));
+        Input(Colour,TEXT("Plate"),PerChair(3));
+        Data->BaseColor.Connect(0,Colour);
+        M->PostEditChange();
+        return;
+    }
     if (Style==TEXT("footshade"))
     {
         // The station positions these planes under shoes and bench seats.

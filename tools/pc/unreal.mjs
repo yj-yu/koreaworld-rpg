@@ -17,6 +17,7 @@ import { treeKinds, treeModel } from './world/tree-art.mjs';
 import { wornProp } from './world/wear-art.mjs';
 import { landmarkDetail } from './world/landmark-art.mjs';
 import { paneCoordinates } from './world/landmark-panes.mjs';
+import { stadium, stadiumDetail } from './world/landmark-stands.mjs';
 export { encodeMesh,toUE };
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -65,9 +66,9 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     metadata: manifest.metadata, share: manifest.share, tiers: manifest.tiers, light: manifest.light, entrance: manifest.entrance,
     groups: [], layout: JSON.parse(read(manifest.props)), days: JSON.parse(read(manifest.replay)) };
   let triangles = 0, count = 0;
-  async function parts(id, tier, entry, category, input) {
+  async function parts(id, tier, entry, category, input, prepared) {
     const images = {};
-    const doc = await readModel(input ?? read(entry),id,(uri,bytes)=>{ images[uri]=sha(bytes); });
+    const doc = prepared ?? await readModel(input ?? read(entry),id,(uri,bytes)=>{ images[uri]=sha(bytes); });
     const source = doc.getRoot();
     if (source.listScenes().length !== 1 || source.listAnimations().length) throw Error('expected a static scene');
     const parts = [], nodes = [];
@@ -155,24 +156,37 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
       }
     }
     // Authored detail wins. A generated landmark tier reuses the exact base
-    // parts and adds a single mesh, without a second model or placement.
+    // parts without a second model or placement.
     if (id !== manifest.light && !generated.has(id) && !variants.some(v => v.tier === 'detail')) {
       try {
         const hero=id.startsWith('models/heroes/');
         const at = variants.findIndex(v => v.tier === 'base');
         const overlay=hero && cache.frames(id,variants[at]);
-        const made = overlay ? null : hero ? await landmarkDetail(id,read(assets.base)) :
-          treeKinds[id] ? await treeModel(id) : await wornProp(id,read(assets.base));
-        if (made || overlay) {
-          const cached=overlay || cache.get(id,'detail',made.entry);
-          const detail=cached ?? await parts(id,'detail',made.entry,'prop',made.glb);
-          if (cached) {
-            for (const part of cached.parts) { triangles+=part.indices/3; ++count; }
-          } else if (hero) {
-            const base=variants[at];
+        let detail=overlay, cached=overlay;
+        if (!detail && id===stadium) {
+          const {doc,bytes}=stadiumDetail();
+          const seatPlan=sha(bytes);
+          detail=await parts(id,'detail',{license:'CC-BY-SA-4.0',
+            credit:'KO-OP (yj-yu/koreaworld-rpg), original stadium and estimated seating'},'prop',null,doc);
+          if (detail.parts.length!==2) throw Error('Expected a terrace and one chair');
+          detail.sourceHash=sha([assets.base.sha256,seatPlan,...detail.parts.map(p=>p.hash)].join('/'));
+          detail.parts[1].seatPlan=seatPlan;
+          writeChanged(join(geom,seatPlan+'.kst'),bytes);
+        } else if (!detail) {
+          const made=hero ? await landmarkDetail(id,read(assets.base)) :
+            treeKinds[id] ? await treeModel(id) : await wornProp(id,read(assets.base));
+          if (made) {
+            cached=cache.get(id,'detail',made.entry);
+            detail=cached ?? await parts(id,'detail',made.entry,'prop',made.glb);
+          }
+        }
+        if (detail) {
+          const base=variants[at];
+          const reused=cached ? detail.parts : hero ? base.parts : [];
+          for (const part of reused) { triangles+=part.indices/3; ++count; }
+          if (!cached && hero) {
             detail.baseHash=base.sourceHash;
             detail.parts.unshift(...base.parts);
-            for (const part of base.parts) { triangles+=part.indices/3; ++count; }
           }
           variants.splice(at,0,detail);
         }

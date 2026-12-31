@@ -507,6 +507,26 @@ class LocalTools(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Texture changed"):
             prepare.check_surface(self.path, part, {})
 
+    def test_seat_plan(self):
+        folder = self.path / "Meshes"
+        folder.mkdir(exist_ok=True)
+        data = struct.pack("<4sIIIhhhH8H", b"KST1", 1, 1, 16, -3, 4, 0, 1, 33, 22, 67, 0, 1, 2, 3, 63)
+
+        def sample(payload):
+            key = hashlib.sha256(payload).hexdigest()
+            (folder / (key + ".kst")).write_bytes(payload)
+            prepare.check_seats(self.path, key)
+
+        sample(data)
+        for at in (0, 4, 8, 12, 16, 22, 38):
+            changed = bytearray(data)
+            changed[at] ^= 128
+            with self.assertRaises(ValueError):
+                sample(changed)
+        for bad in ("../seats", "a"*64, "a"*24, None):
+            with self.assertRaises(ValueError):
+                prepare.check_seats(self.path, bad)
+
     def test_pane_surface(self):
         blob = struct.pack("<4sIIIII4B", b"KWT1", 1, 1, 0, 0, 1, 65, 52, 30, 255)
         digest = hashlib.sha256(blob).hexdigest()

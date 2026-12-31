@@ -1,6 +1,8 @@
 #include "KoopBakeCommandlet.h"
 #include "KoopMaterials.h"
 #include "KoopSurfaces.h"
+#include "KoopSeats.h"
+#include "KoopSeatPlan.h"
 #include "KoopSkips.h"
 #include "KoopMesh.h"
 #include "KwtReader.h"
@@ -104,7 +106,8 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     UMaterial* Material = NewObject<UMaterial>(Pkg, *Name, RF_Public | RF_Standalone);
     FString Alpha;
     Part->TryGetStringField(TEXT("alpha"),Alpha);
-    KoopMaterials::Create(Material, Kind, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")));
+    KoopMaterials::Create(Material, Kind, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
+                          Part->HasField(TEXT("seatPlan")));
     return SaveGenerated(Material) ? Material : nullptr;
 }
 
@@ -154,7 +157,12 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
         for (const auto& Pair:Maps->Values)
             if (Pair.Value->AsObject()->GetIntegerField(TEXT("uv"))!=0) return false;
     }
-    const FString Revision = KoopSurfaces::MeshRevision(Kind,Part->HasField(TEXT("lampRamp")),bPanes);
+    FString Seats;
+    if (Part->HasField(TEXT("seatPlan")) &&
+        (!Part->TryGetStringField(TEXT("seatPlan"),Seats) || !IsDigest(Seats,64) ||
+         Kind!=TEXT("prop") || !Part->GetBoolField(TEXT("twoSided")) ||
+         Part->HasField(TEXT("maps")) || Part->HasField(TEXT("alpha")) || bPanes)) return false;
+    const FString Revision = KoopSurfaces::MeshRevision(Kind,Part->HasField(TEXT("lampRamp")),bPanes,Seats);
     const FString PackageName = Name + Revision;
     const FString Path = ContentRoot + PackageName;
     if (FPackageName::DoesPackageExist(Path))
@@ -165,7 +173,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
         !Reader.Open(Data.GetData(), Data.Num()) ||
         Part->GetNumberField(TEXT("vertices")) != Reader.Vertices ||
         Part->GetNumberField(TEXT("indices")) != Reader.Indices) return false;
-    UMaterial* Material = BakeMaterial(Directory, Part, Suffix + Revision);
+    UMaterial* Material = BakeMaterial(Directory, Part, Seats.IsEmpty() ? Suffix+Revision :
+        TEXT("_Seat")+KoopSurfaces::Suffix());
     if (!Material) return false;
 
     FMeshDescription Desc;
@@ -213,6 +222,15 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
 
     UPackage* Package = CreatePackage(*Path);
     auto* Mesh = NewObject<UStaticMesh>(Package, *PackageName, RF_Public | RF_Standalone);
+    if (!Seats.IsEmpty())
+    {
+        auto* Plan=NewObject<UKoopSeatPlan>(Mesh);
+        Plan->Digest=Seats;
+        KoopSeats::Stand Check;
+        if (!FFileHelper::LoadFileToArray(Plan->Bytes,*FPaths::Combine(Directory,TEXT("Meshes"),Seats+TEXT(".kst"))) ||
+            !Check.Open(Plan->Bytes.GetData(),Plan->Bytes.Num())) return false;
+        Mesh->AddAssetUserData(Plan);
+    }
     Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, SlotName, SlotName));
     auto& Build = Mesh->AddSourceModel().BuildSettings;
     Build.bRecomputeNormals = Part->GetBoolField(TEXT("recalcNormals"));

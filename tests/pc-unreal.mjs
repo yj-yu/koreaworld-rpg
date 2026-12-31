@@ -56,7 +56,8 @@ try {
     ['/utf-8','/FoC:\\tmp\\','/std:c++20','/O2','a.cpp','/Fea.exe']);
   assert.throws(()=>toMsvc(['-fsanitize=address'],''),/CXX/);
   const exe = join(dir, process.platform === 'win32' ? 'verify.exe' : 'verify');
-  for (const probe of ['check', 'overlay', 'pace', 'skips', 'lights', 'actor_updates']) {
+  run(process.execPath, [join(tools, 'seats.mjs')], out);
+  for (const probe of ['check', 'overlay', 'pace', 'skips', 'lights', 'actor_updates', 'seats']) {
     compile(['-std=c++17','-Wall','-Wextra','-Werror',join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
   }

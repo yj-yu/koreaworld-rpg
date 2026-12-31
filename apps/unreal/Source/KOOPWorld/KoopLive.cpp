@@ -13,6 +13,7 @@
 #include "KoopSceneLayer.h"
 #include "KoopDistrictView.h"
 #include "KoopLandmark.h"
+#include "KoopSeatLayer.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "KoopTrees.h"
@@ -405,6 +406,7 @@ struct FLoadedRegion
     int32 Level = KoopScenery::Empty;
     TArray<FStreetHead> Streets;
     TArray<FSiteLight> SiteLights;
+    TArray<FKoopSeatLayer> Stands;
     TWeakObjectPtr<UProceduralMeshComponent> Mesh;
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Props;
     void Move(const FVector& By)
@@ -414,6 +416,7 @@ struct FLoadedRegion
     }
     void Dispose()
     {
+        Stands.Reset();
         SiteLights.Reset();
         if (Mesh.IsValid()) Mesh->DestroyComponent();
         for (auto& Batch : Props) if (Batch.IsValid()) Batch->DestroyComponent();
@@ -1228,7 +1231,7 @@ namespace KoopLiveInternal
 FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJsonLink& Group,
                           const FVector& Offset, TArray<FPartMotion>* Moving = nullptr, bool bOnlyArt=false,
                           const KoopLandmark::Schedule* Clock=nullptr,TArray<FSiteLight>* SiteLights=nullptr,
-                          bool bStage=false)
+                          bool bStage=false,FKoopSeatLayer* Stand=nullptr)
 {
     FInstanceList Result;
     if (!Group) return Result;
@@ -1237,6 +1240,9 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
         const auto Variant = Value->AsObject();
         if (View.bBaseOnly && Variant->GetStringField(TEXT("tier")) != TEXT("base")) continue;
         if (bOnlyArt && Variant->GetStringField(TEXT("tier"))==TEXT("base")) continue;
+        const auto& Parts=Variant->GetArrayField(TEXT("parts"));
+        const bool bSeats=!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan"));
+        if (bSeats && (!Stand || !View.bCinematic || !bStage || Parts.Num()<3)) continue;
         TArray<UStaticMesh*> Meshes;
         if (Variant->HasField(TEXT("package")))
         {
@@ -1250,7 +1256,6 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
         }
         else
         {
-            const auto& Parts = Variant->GetArrayField(TEXT("parts"));
             for (const auto& Part : Parts)
             {
                 auto* Mesh = KoopSurfaces::LoadPart(*Part->AsObject());
@@ -1259,7 +1264,10 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
             }
             if (Meshes.IsEmpty() || Meshes.Num() != Parts.Num()) continue;
         }
-        const auto& Parts = Variant->GetArrayField(TEXT("parts"));
+        // Test the entire attachment before constructing any components.
+        // A stale bake must leave the existing base stadium playable.
+        if (bSeats && (Meshes.Num()!=Parts.Num() ||
+            !Stand->Open(Meshes.Last(),Parts.Last()->AsObject()->GetStringField(TEXT("seatPlan"))))) continue;
         for (int32 I = 0; I < Meshes.Num(); ++I)
         {
             UStaticMesh* Mesh = Meshes[I];
@@ -1269,6 +1277,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Batch->SetCanEverAffectNavigation(false);
             Batch->SetStaticMesh(Mesh);
+            if (bSeats && I==Meshes.Num()-1) Stand->Bind(Batch);
+            if (bSeats && I==Meshes.Num()-2) Batch->SetCullDistances(0,24000);
             FPartMotion Motion;
             if (Parts.IsValidIndex(I) && Mesh->GetMaterial(0))
             {
@@ -1399,6 +1409,7 @@ void FKoopLiveView::PrefetchProps()
     TSet<FSoftObjectPath> Paths;
     auto Include=[&](const FString& Package)
     {
+        if (Package.IsEmpty()) return;
         FSoftObjectPath Path(Package+TEXT(".")+FPaths::GetCleanFilename(Package));
         if (!Path.ResolveObject()) Paths.Add(MoveTemp(Path));
     };
@@ -1410,6 +1421,9 @@ void FKoopLiveView::PrefetchProps()
         {
             const auto Variant=Value->AsObject();
             if (bBaseOnly && Variant->GetStringField(TEXT("tier"))!=TEXT("base")) continue;
+            const auto& Parts=Variant->GetArrayField(TEXT("parts"));
+            if (!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan")) &&
+                (!bCinematic || Set.Transforms.Num()!=1)) continue;
             FString Package;
             if (Variant->TryGetStringField(TEXT("package"),Package))
             {
@@ -1428,15 +1442,22 @@ void FKoopLiveView::PrefetchProps()
 void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,FVector Offset)
 {
     auto& Prepared=TileUpload.Prepared;
+    FKoopSeatLayer Stand;
     auto Batches=LiveBatches(Owner,*this,Catalog.FindRef(Set.Asset),Offset,nullptr,false,
-                             &Set.Clock,&Prepared.SiteLights,true);
+                             &Set.Clock,&Prepared.SiteLights,true,Set.Transforms.Num()==1 ? &Stand : nullptr);
     if (Set.bTree && Set.Asset!=TreeIDs[0] && Batches.IsEmpty())
         Batches=LiveBatches(Owner,*this,Catalog.FindRef(TreeIDs[0]),Offset,nullptr,false,
                             nullptr,nullptr,true);
     for (auto& B : Batches) if (B.IsValid())
     {
+        if (B==Stand.Chairs) continue;
         if (Set.bTree) B->SetCastShadow(false);
         B->AddInstances(Set.Transforms,false,false,false);
+    }
+    if (Stand.Chairs.IsValid())
+    {
+        Stand.Site=Set.Transforms[0];
+        Prepared.Stands.Add(MoveTemp(Stand));
     }
     Prepared.Props.Append(Batches);
 }
@@ -1903,6 +1924,9 @@ void AKoopController::TickLocalGame()
             L.Secondary.Submit(Layers.Labels.Items ? Layers.Labels : Layers.Secondary);
             L.Interior(this,Packet,Layers.Secondary.Enclosed(
                 [&L](const KoopScene::Pose& Row){return L.Secondary.Visible(Row);}));
+            if (L.bCinematic && !L.bInside && !L.bCutaway)
+                for (auto& Region:L.Loaded)
+                    for (auto& Stand:Region.Value.Stands) Stand.Draw(LivePoint(F.View.Eye));
             if (L.bBaseOnly || L.bInside || !Layers.Activities.Count) L.Activities.Clear();
             else L.Activities.Submit(L.Folder,Layers.Activities,Centre);
             if (L.bCutaway)

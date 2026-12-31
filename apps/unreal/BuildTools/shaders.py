@@ -24,6 +24,7 @@ EXTRA = {
     "Weather motion": {name: "float3" for name in ("NearPhase","FarPhase","Breeze","ViewRay","ViewRise","Fall")},
     "Weather opacity": {"Fall":"float3","Visibility":"float"},
     "Portrait polish": {"SourceFinish": "float"},
+    "Seat enamel": {name: "float" for name in ("SeatR", "SeatG", "SeatB", "Plate")},
     "Pane sampling": {"Grid":"float3", "Band":"float", "Metal":"float"},
     "Pane depth": {"Eye":"float3", "Pane":"float3", "Paint":"float3"},
     "Pane finish": {"Pane":"float3", "Finish":"float", "RainRate":"float"},

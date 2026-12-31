@@ -86,8 +86,14 @@ UStaticMesh* ReadMesh(const FString& Package)
 
 FString KoopSurfaces::PartPackage(const FJsonObject& Part)
 {
+    FString Seats;
+    if (Part.TryGetStringField(TEXT("seatPlan"),Seats))
+    {
+        if (Seats.Len()!=64) return FString();
+        for (const TCHAR C:Seats) if (!FChar::IsHexDigit(C)) return FString();
+    }
     return AssetRoot + Part.GetStringField(TEXT("name")) +
-        MeshRevision(Part.GetStringField(TEXT("material")),Part.HasField(TEXT("lampRamp")),Part.HasField(TEXT("paneGrid")));
+        MeshRevision(Part.GetStringField(TEXT("material")),Part.HasField(TEXT("lampRamp")),Part.HasField(TEXT("paneGrid")),Seats);
 }
 
 bool KoopSurfaces::BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& Part)
@@ -104,9 +110,10 @@ bool KoopSurfaces::BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& P
 UStaticMesh* KoopSurfaces::LoadPart(const FJsonObject& Part)
 {
     const FString Package = PartPackage(Part);
+    if (Package.IsEmpty()) return nullptr;
     UStaticMesh* Mesh = ReadMesh(Package);
     // Retain the same fallback for older local inspection bakes in both modes.
-    if (!Mesh)
+    if (!Mesh && !Part.HasField(TEXT("seatPlan")))
     {
         const FString Legacy = AssetRoot + Part.GetStringField(TEXT("name"));
         if (Legacy != Package) Mesh = ReadMesh(Legacy);
@@ -231,6 +238,8 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
         const int32 Level = Tier == TEXT("ultra") ? 2 : Tier == TEXT("detail") ? 1 : 0;
         if (Model && !Model->Batches[Level].IsEmpty()) continue;
         const auto& Parts = Variant->GetArrayField(TEXT("parts"));
+        // This inspection scene has no live camera window for seating.
+        if (!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan"))) continue;
         TArray<UStaticMesh*> Meshes;
         const bool bAuthored = Variant->HasField(TEXT("package"));
         if (bAuthored)
