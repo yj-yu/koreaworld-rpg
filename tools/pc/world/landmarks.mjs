@@ -65,6 +65,7 @@ export function placements(tx,tz,terrain) {
     const height = (live ?? row.y) + yOff;
     if (!Number.isFinite(height)) throw Error('Missing ground for ' + id);
     return { id,asset, light:row.light, location:[(tz*size-z)*100,(x-tx*size)*100,height*100],
+      ...(row.skyline && {skyline:row.skyline}),
       yaw: -ry*180/Math.PI, scale:[scale,scale,scale], datum:live == null ? 'source' : 'terrain',
       approxPosition, approxDims, approxFacade };
   });

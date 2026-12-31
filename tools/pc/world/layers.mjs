@@ -18,7 +18,7 @@ import { limbs,limbTurn,unrealTurn } from './suit-pose.mjs';
 export const capabilities=Object.freeze({gait:1,windows:2,atmosphere:4,faces:8,near:16,transport:32,paint:64,
   activities:128,districts:256,landmarks:512,scene:1024,street:2048,flight:4096,pose:8192,social:16384,handsets:32768,stance:65536,
   flyers:131072,skewers:262144,umbrellas:524288,cups:1048576,bags:2097152,screen:4194304,
-  shops:1<<26,pavement:1<<27,hall:1<<28,viewer:1<<29,yards:1<<30});
+  skyline:1<<25,shops:1<<26,pavement:1<<27,hall:1<<28,viewer:1<<29,yards:1<<30});
 // KXA1 keeps the shared client bits intact. The previous development
 // renderer always offered the spectator view in bit 23 and optionally
 // yards in bit 24. Its bits 21 and 22 requested ice and the indoor hall.
@@ -295,7 +295,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   async function prepare(shared) {
     enabled|=capabilities.windows|capabilities.atmosphere|capabilities.pavement|capabilities.hall|capabilities.viewer|capabilities.yards|capabilities.transport|capabilities.paint|
       capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street|capabilities.flight|
-      capabilities.pose|capabilities.shops;
+      capabilities.pose|capabilities.shops|capabilities.skyline;
     try {
       const data=shared??await crowdTables(session,social);
       const {table,faces,tracks}=data;
@@ -382,7 +382,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
       catch { console.warn('기본 동작 유지 / Keeping the original crowd pose'); }
     }
     if ((advertised&capabilities.windows) && !frame.player.inside) blocks.WIN1=windowBlock(frame,
-      !!(advertised&capabilities.districts),!!(advertised&capabilities.landmarks));
+      !!(advertised&capabilities.districts),!!(advertised&capabilities.landmarks),!!(advertised&capabilities.skyline));
     if (advertised&capabilities.flight) blocks.FLT1=flightBlock(frame);
     if (advertised&capabilities.pose) blocks.PSE1=poseBlock(frame);
     if (advertised&capabilities.atmosphere) {
@@ -415,6 +415,10 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     get transport(){return !!(advertised&capabilities.transport);},
     get street(){return !!(advertised&capabilities.street);},
     get shops(){return !!(advertised&capabilities.shops);},
+    get skyline(){
+      const all=capabilities.windows|capabilities.districts|capabilities.landmarks|capabilities.skyline;
+      return (advertised&all)===all;
+    },
     get scene(){return !!(advertised&capabilities.scene);},
     get hall(){return !!(advertised&capabilities.hall);},
     get yards(){return !!(advertised&capabilities.yards);},

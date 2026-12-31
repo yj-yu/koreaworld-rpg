@@ -24,6 +24,7 @@ import { installRooms, readRoom } from './rooms.mjs';
 import { installStopLetters } from './stop-letters.mjs';
 import { installStreet } from './street-source.mjs';
 import { installShops,shopBudget } from './shop-layout.mjs';
+import { installSkyline } from './windows.mjs';
 import { installScenes } from './scene-source.mjs';
 import { installYards } from './yard-live.mjs';
 import { sceneFiles } from './scenes.mjs';
@@ -201,10 +202,15 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       window.dispatchEvent(new MouseEvent('mouseup'));
     }, [dx,dy]);
   });
-  let serial = 0, past = -1, fault, pending, indoor = 0, installed = false;
+  let serial = 0, past = -1, fault, pending, indoor = 0, installed = false, requestedSkyline = false;
   async function tick(force = false) {
     if (fault) throw fault;
     const bytes=readInput(input);
+    if (installed && layers.skyline && !requestedSkyline) {
+      requestedSkyline=true;
+      await page.evaluate(installSkyline).catch(error=>
+        console.warn('옥상 조명 생략 / Skipping skyline lights',error.message));
+    }
     if (installed && layers.shops && !requestedShops) {
       requestedShops=true;
       await page.evaluate(installShops,shopBudget).catch(error=>

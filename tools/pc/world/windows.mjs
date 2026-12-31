@@ -52,16 +52,37 @@ export function landmarkPhase({sky,lat,lon}) {
   return phase==='night'?2:phase==='sunset'?1:0;
 }
 
-export function windowBlock(frame,districts=false,landmarks=false) {
+// Installed only in the private game window when Unreal requests the
+// original roof lighting. The same uniform drives both near and far art.
+export function installSkyline() {
+  let group,lights;
+  globalThis.__koopSkyline=()=>{
+    const scene=globalThis.__game?.scene;
+    if (!scene) return;
+    if (!group || group.parent!==scene) {
+      group=scene.children.find(o=>o.name==='seoul-hero-landmarks');
+      lights=undefined;
+    }
+    if (!group) return;
+    if (!lights || lights.parent!==group) lights=group.children.find(o=>o.name==='lm-roof-lights');
+    const value=lights?.material?.uniforms?.gain?.value?.r;
+    if (Number.isFinite(value) && value>=0 && value<=1) return group.visible && lights.visible ? value : 0;
+  };
+}
+
+export function windowBlock(frame,districts=false,landmarks=false,skyline=false) {
   const rates=frame.sky?.windowRates??offlineRates(frame);
   if (!rates) return;
   if (!Array.isArray(rates) || rates.length!==4) throw Error('Invalid occupancy vector');
-  const block=Buffer.alloc(districts?(landmarks?36:32):16);
+  const gain=skyline && landmarks && districts ? frame.sky?.skyline : undefined;
+  const extra=Number.isFinite(gain) && gain>=0 && gain<=1;
+  const block=Buffer.alloc(extra?40:districts?(landmarks?36:32):16);
   if (districts) {
     const hour=lightHour(frame.sky?.pinned??null)??frame.sky?.hour??12;
     if (!Number.isFinite(hour)) throw Error('Invalid district hour');
     districtLight(hour).forEach((v,i)=>block.writeFloatLE(v,16+4*i));
     if (landmarks) block.writeUInt32LE(landmarkPhase(frame),32);
+    if (extra) block.writeFloatLE(gain,36);
   }
   for(let i=0;i<4;i++) {
     if (!Number.isFinite(rates[i]) || rates[i]<0 || rates[i]>1) throw Error('Invalid occupancy estimate');

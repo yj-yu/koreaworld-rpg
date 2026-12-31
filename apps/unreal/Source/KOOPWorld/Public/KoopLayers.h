@@ -25,12 +25,12 @@ enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=
     UmbrellaData=524288u,CupData=1048576u,BagData=2097152u,ScreenData=4194304u,
     // The shared client allocates low bits. Keep this development view
     // at the high end, below the signed bit in the JS bit mask.
-    ShopData=1u<<26,PavementData=1u<<27,HallData=1u<<28,ViewerData=1u<<29,YardData=1u<<30 };
+    SkylineData=1u<<25,ShopData=1u<<26,PavementData=1u<<27,HallData=1u<<28,ViewerData=1u<<29,YardData=1u<<30 };
 constexpr U32 CycleCamera=8u;
 inline U32 Supported(bool HasRig,bool HasFaces=false,bool HasHandset=false,bool HasFlyer=false,bool HasSkewer=false,bool HasUmbrella=false,bool HasCups=false,bool HasBags=false)
 {
     return LightSchedules | WeatherData | PavementData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData |
-        SceneData | HallData | ViewerData | YardData | StreetData | ShopData | FlightData | PoseData |
+        SceneData | HallData | ViewerData | YardData | StreetData | ShopData | SkylineData | FlightData | PoseData |
         (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData | GestureData | StanceData |
             (HasHandset ? HandsetData | ScreenData : 0u) | (HasFlyer ? FlyerData : 0u) | (HasSkewer ? SkewerData : 0u) |
             (HasUmbrella ? UmbrellaData : 0u) | (HasCups ? CupData : 0u) | (HasBags ? BagData : 0u) : 0u) : 0u);
@@ -186,6 +186,7 @@ struct Frame
     float Districts[4]={.0855f,.345f,.24495f,.2461f};
     float Rates[4]={.36f,0.f,.36f,.36f};
     U32 LandmarkPhase=3u; // Day, sunset, night, or legacy without a schedule.
+    float Skyline=-1.f; // Absent on older links. Zero is an explicit lights-out.
     Air Atmosphere{};
     bool HasAir=false;
     Pavement Ground{};
@@ -253,10 +254,16 @@ struct Frame
                 if (Bytes!=sizeof(Result.Rates))
                 {
                     constexpr U32 Prefix=sizeof(Result.Rates)+sizeof(Result.Districts);
-                    if (Bytes==Prefix+sizeof(Result.LandmarkPhase))
+                    constexpr U32 PhaseEnd=Prefix+sizeof(Result.LandmarkPhase);
+                    if (Bytes==PhaseEnd || Bytes==PhaseEnd+sizeof(Result.Skyline))
                     {
                         std::memcpy(&Result.LandmarkPhase,Data+Cursor+Prefix,sizeof(Result.LandmarkPhase));
                         if (Result.LandmarkPhase>2u) return false;
+                        if (Bytes>PhaseEnd)
+                        {
+                            std::memcpy(&Result.Skyline,Data+Cursor+PhaseEnd,sizeof(Result.Skyline));
+                            if (!KoopLive::Level(Result.Skyline)) return false;
+                        }
                     }
                     else if (Bytes!=Prefix) return false;
                     std::memcpy(Result.Districts,Data+Cursor+sizeof(Result.Rates),sizeof(Result.Districts));

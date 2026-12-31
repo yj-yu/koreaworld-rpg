@@ -13,9 +13,10 @@ import { atlasSheets,districtSheets,withDistricts,stageDistricts } from './distr
 import { canPaint } from './transport-paint.mjs';
 import { encodeFrame } from './protocol.mjs';
 import { frameWriter,crowdTables,capabilities,withLayers,skyBlock } from './layers.mjs';
-import { windowBlock,landmarkPhase } from './windows.mjs';
+import { windowBlock,landmarkPhase,installSkyline } from './windows.mjs';
+import { placements,landmarks as sites } from './landmarks.mjs';
 import { schedule,lightsFor } from './landmark-light.mjs';
-import { Color } from 'three';
+import { Color,Scene,Group,Mesh } from 'three';
 import { Document } from '@gltf-transform/core';
 import { compile } from '../../../scripts/lib/cxx.mjs';
 import { python } from '../../../scripts/lib/python.mjs';
@@ -85,9 +86,43 @@ async function compatibility() {
   assert.deepEqual(extended.subarray(0,32),WIN1);
   save('LandmarkFirst.kxl',withLayers(base,{WIN1:extended,ATM1}));
   save('LandmarkLast.kxl',withLayers(base,{ATM1,WIN1:extended}));
-  const {windows,districts,landmarks}=capabilities;
+  const scene=new Scene(),group=new Group(),fixture=new Mesh();
+  group.name='seoul-hero-landmarks';
+  fixture.name='lm-roof-lights';
+  fixture.material.uniforms={gain:{value:{r:.18375}}};
+  scene.add(group);
+  globalThis.__game={scene};
+  try {
+    installSkyline();
+    assert.equal(globalThis.__koopSkyline(),undefined);
+    group.add(fixture);
+    assert.equal(globalThis.__koopSkyline(),.18375);
+    fixture.visible=false;
+    assert.equal(globalThis.__koopSkyline(),0);
+    scene.remove(group);
+    assert.equal(globalThis.__koopSkyline(),undefined);
+  } finally {
+    delete globalThis.__koopSkyline;
+    delete globalThis.__game;
+  }
+  const source=JSON.parse(readFileSync(new URL('../../../public/data/landmarks-meta.json',import.meta.url))).skyline.trim.lines;
+  let segments=0;
+  for (const [id,lines] of Object.entries(source)) {
+    const entry=sites.find(s=>s.id===id);
+    const rows=placements(...entry.tile,{pos:[],idx:[],entranceHeights:new Map([[id,87.5]])});
+    const placed=rows.find(r=>r.id===id);
+    assert.deepEqual(placed.skyline,lines);
+    assert.equal(placed.location[2],100*((entry.fixed?entry.y:87.5)+entry.yOff));
+    segments+=lines.length;
+  }
+  assert.ok(segments>0);
+  for (const gain of [NaN,Infinity,1.01,-.01,undefined]) {
+    assert.equal(windowBlock({...frame,sky:{...frame.sky,skyline:gain}},true,true,true).length,36);
+  }
+  const {windows,districts,landmarks,skyline}=capabilities;
   const crowd=await crowdTables(75);
-  for (const feature of [0,windows,windows|landmarks,windows|districts,windows|districts|landmarks]) {
+  for (const feature of [0,windows,windows|landmarks,windows|districts,windows|districts|landmarks,
+      windows|skyline,windows|districts|landmarks|skyline]) {
     const channel=frameWriter(directory,75);
     await channel.prepare(crowd);
     const ack=Buffer.alloc(12);
@@ -95,15 +130,19 @@ async function compatibility() {
     save('Features.kxl',ack);
     for (const [id,pinned] of ['noon','night','sunset'].entries()) {
       frame.sky.pinned=pinned;
+      frame.sky.skyline=[0,1,.18375][id];
       const packet=channel.write(frame,1);
       const legacy=!(feature&districts),full=!legacy && !!(feature&landmarks);
-      const win=windowBlock(frame,!legacy,full);
-      assert.equal(win.length,full?36:legacy?16:32);
+      const roof=full && !!(feature&skyline);
+      const win=windowBlock(frame,!legacy,full,roof);
+      assert.equal(win.length,roof?40:full?36:legacy?16:32);
+      if (roof) assert.equal(win.readFloatLE(36),Math.fround(frame.sky.skyline));
       if (full) assert.equal(win.readUInt32LE(32),[0,2,1][id]);
       assert.deepEqual(packet,feature?withLayers(base,{WIN1:win}):base);
-      if (feature) save(legacy?'Legacy.kxl':(full?'Lamp':'')+id+'.kxl',packet);
+      if (feature) save(legacy?'Legacy.kxl':(roof?'Roof':full?'Lamp':'')+id+'.kxl',packet);
     }
   }
+  console.log('[PASS] Skyline source and shared placement',Object.keys(source).length,segments);
   const flags=process.argv.includes('--sanitize')?['-O1','-fsanitize=address,undefined',
     '-fno-omit-frame-pointer','-fno-sanitize-recover=all']:['-O2'];
   compile(['-std=c++17','-Wall','-Wextra','-Werror','-Wshadow',

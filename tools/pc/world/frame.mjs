@@ -212,6 +212,7 @@ export function worldFrame(g = globalThis.__game) {
       // Capture the actual facade uniform, including presets and partial
       // loads. Its update cadence can differ from the game clock.
       windowRates: g.streamer?.windowRates,
+      ...(!inside && !secondary && globalThis.__koopSkyline && {skyline:globalThis.__koopSkyline()}),
       night: g.env?.tod === 'night', moonAltitude: optional(moon?.alt),
       moonAzimuth: optional(moon?.az), moonFraction: optional(moon?.frac),
       wind: wind && finite(wind.x,wind.y,wind.z) ? [wind.x,wind.y,wind.z] : [0,0,0],

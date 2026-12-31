@@ -89,7 +89,17 @@ int main(int Argc,char** Argv)
         auto Lights=Load(Dir+"Lamp"+std::to_string(I)+".kxl");
         assert(Frame.Open(Lights.data(),Lights.size()));
         assert(Frame.LandmarkPhase==(I==0?0u:I==1?2u:1u));
-        assert(Frame.Open(Legacy.data(),Legacy.size()) && Frame.LandmarkPhase==3u);
+        assert(Frame.Skyline<0);
+        auto Strip=Load(Dir+"Roof"+std::to_string(I)+".kxl");
+        assert(Frame.Open(Strip.data(),Strip.size()));
+        assert(Frame.LandmarkPhase==(I==0?0u:I==1?2u:1u));
+        assert(Frame.Skyline==(I==0?0.f:I==1?1.f:.18375f));
+        for (const float Invalid:{-1.f,1.1f,std::numeric_limits<float>::quiet_NaN()})
+        {
+            std::memcpy(Strip.data()+Strip.size()-4,&Invalid,4);
+            assert(!Frame.Open(Strip.data(),Strip.size()));
+        }
+        assert(Frame.Open(Legacy.data(),Legacy.size()) && Frame.LandmarkPhase==3u && Frame.Skyline<0);
         for (const auto Bad : {3u,0xffffffffu,0x7fc00000u})
         {
             std::memcpy(Lights.data()+Lights.size()-4,&Bad,4);
