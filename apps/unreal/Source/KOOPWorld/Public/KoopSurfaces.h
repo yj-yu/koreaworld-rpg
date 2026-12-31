@@ -1,6 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
+#include "Misc/Crc.h"
+#include "KoopLandmark.h"
 #include "KoopFrame.h"
 
 class UStaticMesh;
@@ -59,6 +61,35 @@ inline int32 YardSlot(const FJsonObject& Part)
     return int32(Value);
 }
 
+// One seven-bit value per opening from the original painted sheet.
+// Keep the 21 bit words exactly representable as material constants.
+struct FOfficeSheet
+{
+    FLinearColor Rows[4];
+    uint32 Revision=0;
+
+    bool Read(const FJsonObject& Part)
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Values=nullptr;
+        if (!Part.TryGetArrayField(TEXT("officeBands"),Values) || !Values || Values->Num()!=48) return false;
+        double Codes[48];
+        for (int32 I=0;I<48;++I)
+        {
+            const auto& Entry=(*Values)[I];
+            if (!Entry.IsValid() || Entry->Type!=EJson::Number || !Entry->TryGetNumber(Codes[I])) return false;
+        }
+        KoopLandmark::Offices Sheet;
+        if (!Sheet.Set(Codes)) return false;
+        Revision=FCrc::MemCrc32(Sheet.Words,sizeof(Sheet.Words));
+        for (int32 I=0;I<4;++I)
+        {
+            const auto* P=Sheet.Words[I];
+            Rows[I]=FLinearColor(float(P[0]),float(P[1]),float(P[2]),float(P[3]));
+        }
+        return true;
+    }
+};
+
 // A static mesh retains a reference to its original material. Change
 // both package names together, keeping the input KWM and logical ID intact.
 inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
@@ -68,6 +99,11 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
     if (Slot==6) return TEXT("_Brook")+Suffix();
     if (Yard) return TEXT("_Yard")+FString::FromInt(Yard)+Suffix();
     if (!Seats.IsEmpty()) return TEXT("_Seat_")+Seats.Left(24)+Suffix();
+    if (Part.HasField(TEXT("officeBands")))
+    {
+        FOfficeSheet Sheet;
+        if (Sheet.Read(Part)) return FString::Printf(TEXT("_Office%08X"),Sheet.Revision)+Suffix();
+    }
     if (Part.HasField(TEXT("paneGrid"))) return TEXT("_Pane")+Suffix();
     if (Part.HasField(TEXT("lampRamp"))) return Suffix();
     const FString Kind=Part.GetStringField(TEXT("material"));

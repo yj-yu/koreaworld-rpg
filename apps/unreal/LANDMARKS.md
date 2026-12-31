@@ -15,6 +15,8 @@
 
 ### 장면별 확인
 
+- **관악구청과 광화문 D타워**는 시네마틱으로 창 옆을 걸어 보세요. 블라인드는 창가에 남고 칸막이와 책상, 천장등은 보는 위치에 따라 가려집니다. 낮과 밤, 원거리와 기본 설정을 비교하세요. [공공건물 원본](../../scripts/lib/civic-detail.mjs)의 실내 그림을 바꾸면 [변환기](../../tools/pc/world/landmark-panes.mjs)의 `officeBands`도 확인합니다. 같은 그림의 두 영역에 UV 두 개를 그대로 쓰고, 첫 6비트는 블라인드 끝 행, 다음 1비트는 천장등 모양입니다. 반대 방향의 면과 다른 그림은 그대로 둡니다. 깊이 1.55 m는 시각 효과를 위한 추정값입니다.
+
 - **관악 위버폴리스**에서 한 칸부터 세 칸까지 창짝과 가로대가 낮과 밤에 같은 위치인지 봅니다. [금속 창틀](../../tools/pc/world/landmark-art.mjs)은 원본 두 이미지 영역에서 끝까지 이어지는 선에만 맞춥니다. 야간 조명용 두 번째 UV를 유지하고, 환기구와 이미 입체인 난간, 창턱은 그대로 둡니다.
 
 - **봉은사 야간 조명**은 연동 모드에서 시네마틱과 Nanite가 켜졌을 때 확인합니다. 등 아래를 걸으며 `r.KOOP.LanternLights 0`과 `1`을 비교합니다. 등 자체의 발광은 두 경우 모두 원본 시계를 따릅니다. 에디터가 등 위치와 크기, 원본의 발광 이미지에서 구한 빛의 색을 8.4m 구역별로 저장합니다. 가까운 바닥만 비추는 그림자 없는 조명은 최대 9개를 재사용합니다. 실내로 들어가거나 멀어질 때 꺼지는지, 다시 올 때 중복이 없는지 확인합니다.
@@ -38,6 +40,8 @@
 4. After pulling browser changes, run `pc:impact` against the previous trace first. Use `pc:sync` to refresh the inputs and `--check` to confirm. An editor-only change can still require compiling the editor and baking the affected assets while the input pack stays current. Follow the [launch guide](README.md#english).
 
 ### Scene checks
+
+- **Gwanak District Office and D Tower in Gwanghwamun** use parallax only in the cinematic view. Walk past the glass. The blind stays at the front while partitions occlude desks and lamps. Check night, distance and base settings. If the [civic kit](../../scripts/lib/civic-detail.mjs) changes, check `officeBands` in the [converter](../../tools/pc/world/landmark-panes.mjs). It keeps both UVs on the original sheet. Six low bits hold the roller stop row and one bit records a painted luminaire. Reversed pairs and other drawings keep the original coordinates. The 1.55 m recess is a visual estimate.
 
 - **Gwanak Weverpolis** has one to three lights per opening. Compare the rails against both the day and night drawings. The [metalwork](../../tools/pc/world/landmark-art.mjs) follows continuous strips common to both halves. Retain the second UV set for evening light. Leave louvres, existing balcony rails and sill caps alone.
 

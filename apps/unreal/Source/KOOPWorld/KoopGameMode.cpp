@@ -115,6 +115,12 @@ FString KoopSurfaces::PartPackage(const FJsonObject& Part,bool bPaper)
 
 bool KoopSurfaces::BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& Part)
 {
+    if (Part.HasField(TEXT("officeBands")))
+    {
+        // The room sits behind the real glass. Never send rain to it.
+        Mat->SetScalarParameterValue(TEXT("OfficeDepth"),1.f);
+        return false;
+    }
     const TArray<TSharedPtr<FJsonValue>>* Values=nullptr;
     if (!Part.TryGetArrayField(TEXT("paneGrid"),Values) || !Values || Values->Num()!=4) return false;
     double Grid[4];

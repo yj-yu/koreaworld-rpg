@@ -12,6 +12,7 @@
 #include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionPerInstanceCustomData.h"
 #include "Materials/MaterialExpressionComponentMask.h"
+#include "Materials/MaterialExpressionConstant4Vector.h"
 #include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionDepthFade.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
@@ -51,7 +52,7 @@ struct FLayer
 };
 
 inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const TMap<FString, FLayer>& Layers,
-    const FString& Alpha, bool bPanes=false, bool bSeats=false)
+    const FString& Alpha, bool bPanes=false, bool bSeats=false, const FLinearColor* Office=nullptr)
 {
     M->PreEditChange(nullptr);
     M->SetShadingModel(MSM_DefaultLit);
@@ -1433,6 +1434,168 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             Data->BaseColor.Connect(0,Half(Pigment,false,-650));
             Data->Roughness.Connect(0,Half(Coating,true,210));
             Data->Normal.Connect(0,Half(Coating,false,550));
+            M->PostEditChange();
+            return;
+        }
+        if (Office)
+        {
+            auto* Eye=Node<UMaterialExpressionWorldPosition>(M,-1230,-2420);
+            Eye->WorldPositionShaderOffset=WPT_CameraRelative;
+            auto* Ray=Custom(TEXT("Office trace"),TEXT(
+                "// UV0 and UV1 are real image coordinates. Resolve visibility once for\n"
+                "// both sheets. Reject signs, mixed triangles and sub-pixel offices.\n"
+                "float4 original=float4(0.f,0.f,1.f,1.f);\n"
+                "float2 p=Ribbon*1024.f;\n"
+                "float2 gap=(RoadTag-Ribbon-float2(.5f,0.f))*1024.f;\n"
+                "float2 sx=ddx(p),sy=ddy(p),px=abs(sx)+abs(sy);\n"
+                "float3 dx=ddx(Eye)*.01f,dy=ddy(Eye)*.01f;\n"
+                "float2 mismatch=abs(gap)+fwidth(gap);\n"
+                "float focus=saturate(Amount)*(1.f-smoothstep(.56f,1.72f,max(px.x,px.y)));\n"
+                "float det=sx.x*sy.y-sx.y*sy.x;\n"
+                "[branch] if (focus<=0.f || any(mismatch>.07f) || abs(det)<1.e-9f) return original;\n"
+                "// Two columns and four rows in the civic kit. Glyphs, slats and other\n"
+                "// surfaces sit beyond their two-texel gutters.\n"
+                "float top=p.y<500.f ? 2.f : 830.f;\n"
+                "float left=p.x<250.f ? 2.f : 254.f;\n"
+                "float2 st=p-float2(left,top+88.f*step(86.f,p.y-top));\n"
+                "[branch] if (any(st<-.02f) || any(st>float2(244.02f,80.02f))) return original;\n"
+                "float4 words=p.y<500.f ? UpperA : LowerA;\n"
+                "if (p.y-top>=86.f) words=p.y<500.f ? UpperB : LowerB;\n"
+                "uint k=min(5u,uint(max(0.f,st.x)*(1.f/41.f)));\n"
+                "uint which=2u*uint(p.x>=250.f)+uint(k>=3u);\n"
+                "uint code=(uint(words[which]+.5f)>>(7u*(k%3u)))&127u;\n"
+                "float stop=float(code&63u);\n"
+                "float lamp=float(code>>6u);\n"
+                "float width=k==5u ? 39.f : 41.f;\n"
+                "float2 q=st-float2(41.f*float(k),0.f);\n"
+                "float2 aa=clamp(px*.55f,.045f,1.f);\n"
+                "float2 lip=float2(q.x-1.65f,width-.55f-q.x);\n"
+                "float mask=smoothstep(-aa.x,.65f+aa.x,min(lip.x,lip.y));\n"
+                "float blind=stop>9.f ? 1.f-smoothstep(stop-aa.y,stop+.5f+aa.y,q.y) : 0.f;\n"
+                "// Solve metres per texel on this specific wall. Cropped storeys and a\n"
+                "// mirrored facade need no extra mesh attribute or absolute world origin.\n"
+                "float3 u=(dx*sy.y-dy*sx.y)/det;\n"
+                "float3 v=(dy*sx.x-dx*sy.x)/det;\n"
+                "float3 n=cross(u,v);\n"
+                "float3 eye=Eye*rsqrt(max(1.e-6f,dot(Eye,Eye)));\n"
+                "float incidence=abs(dot(n,eye))*rsqrt(max(dot(n,n),1.e-11f));\n"
+                "focus*=smoothstep(.09f,.26f,incidence);\n"
+                "float2 ray=float2(dot(u,eye),dot(v,eye))/max(float2(dot(u,u),dot(v,v)),.00001f);\n"
+                "ray=clamp(ray/max(incidence,.21f),-91.f,91.f);\n"
+                "// Intersect the back wall, partitions, ceiling and floor. At grazing\n"
+                "// angles project the source side return into the gap, never another bay.\n"
+                "float2 low=float2(1.7f,stop);\n"
+                "float2 high=float2(width-.60f,67.f);\n"
+                "float2 limits=lerp(q-low,high-q,step(0.f,ray));\n"
+                "float2 hits=max(0.f,limits)/max(abs(ray),.0001f);\n"
+                "float depth=1.55f;\n"
+                "float t=min(depth,min(hits.x,hits.y));\n"
+                "float2 hit=clamp(q+ray*t,low,high);\n"
+                "float2 side=1.f-smoothstep(.005f,.14f,hits-t);\n"
+                "float z=t/depth;\n"
+                "float returnWidth=1.f-z;\n"
+                "float ceiling=side.y*(1.f-step(0.f,ray.y));\n"
+                "float lower=side.y-ceiling;\n"
+                "float tucked=stop>9.f ? 1.f : 0.f;\n"
+                "float under=ceiling*tucked;\n"
+                "ceiling*=1.f-tucked;\n"
+                "hit.x=lerp(hit.x,lerp(2.3f,width-1.f,step(0.f,ray.x)),side.x);\n"
+                "hit.y=lerp(hit.y,8.7f-7.6f*returnWidth,ceiling);\n"
+                "hit.y=lerp(hit.y,67.f+12.f*returnWidth,lower);\n"
+                "// The cabinets are on the back wall. Sample the underside from the\n"
+                "// hem itself and the floor from the unoccupied centre of the same bay.\n"
+                "hit.y=lerp(hit.y,stop-1.45f,under);\n"
+                "hit.x=lerp(hit.x,.51f*width,lower);\n"
+                "// Keep the drawable roller at the mouth. The lamp, desk and cabinets\n"
+                "// recede behind it. Tiny ribs and the rolled hem disappear before aliasing.\n"
+                "float open=mask*(1.f-blind);\n"
+                "float hem=(1.f-smoothstep(.16f,.56f+aa.y,abs(q.y-stop+.4f)))*tucked;\n"
+                "float fine=1.f-smoothstep(.21f,.84f,px.y);\n"
+                "float slats=sin(1.57079633f*(q.y-.6f));\n"
+                "float cloth=1.f+fine*(.095f*slats-.32f*hem);\n"
+                "float edge=1.f-smoothstep(0.f,2.75f,min(lip.x,lip.y));\n"
+                "float reach=1.f-smoothstep(0.f,4.8f,q.y-stop);\n"
+                "float border=1.f-.2f*edge-.22f*reach*tucked;\n"
+                "float reveal=(1.f-.38f*side.x)*(1.f-.14f*lower-.44f*under);\n"
+                "// The original sliver of desk projects slightly ahead of the wall.\n"
+                "// Trim the lip, shade its underside and let it meet the reveals.\n"
+                "float trim=1.f-smoothstep(.1f,.47f+aa.y,abs(hit.y-57.45f));\n"
+                "float toe=1.f-smoothstep(.04f,.57f+aa.y,abs(hit.y-61.4f));\n"
+                "float groove=1.f-smoothstep(.02f,.26f+aa.y,abs(hit.y-56.4f));\n"
+                "float contact=1.f-smoothstep(0.f,2.2f,abs(hit.y-62.2f));\n"
+                "reveal*=1.f-.22f*contact+fine*(.18f*trim-.2f*toe-.11f*groove);\n"
+                "// Recessed fluorescent diffusers and the reveal at the pane. The lamp\n"
+                "// gain never turns a room on. The night sample still controls emission.\n"
+                "float box=max(abs(hit.x-20.5f)-13.5f,abs(hit.y-6.5f)-1.5f);\n"
+                "float rim=1.f-smoothstep(.08f,.25f+max(aa.x,aa.y),abs(box-.28f));\n"
+                "float cells=sin(6.283185f*hit.x);\n"
+                "float lightbox=1.f-smoothstep(-.2f,.2f+aa.y,box);\n"
+                "float grate=1.f-smoothstep(.18f,.69f,px.x);\n"
+                "float diffuser=lamp*ceiling*grate*(lightbox*(.04f+.108f*cells)-.30f*rim);\n"
+                "reveal*=1.f+diffuser;\n"
+                "float strip=1.f-smoothstep(.0f,.25f+aa.x,abs(q.x-1.04f));\n"
+                "float jamb=1.f-smoothstep(.04f,.32f+aa.x,abs(q.x-1.68f));\n"
+                "border*=1.f+grate*(.32f*strip-.36f*jamb);\n"
+                "float rail=1.f-smoothstep(.01f,.52f+aa.y,abs(q.y-stop+.82f));\n"
+                "cloth*=1.f+.16f*fine*rail*tucked;\n"
+                "\n"
+                "float spread=1.f-smoothstep(8.f,31.f,hit.y);\n"
+                "float lit=lamp*spread*(1.f-.40f*side.x);\n"
+                "float day=lerp(cloth,(.84f+.12f*returnWidth+.095f*lit)*reveal,open)*border;\n"
+                "float night=lerp(cloth,(.985f+.124f*lit)*reveal,open)*border;\n"
+                "float2 offset=(hit-q)*open;\n"
+                "return float4(offset*(focus/1024.f),lerp(float2(1.f,1.f),clamp(float2(day,night),.17f,1.29f),focus));"),-2240);
+            Ray->OutputType=CMOT_Float4;
+            Input(Ray,TEXT("Eye"),Eye);
+            Input(Ray,TEXT("Amount"),Param(TEXT("OfficeDepth"),0,-2170));
+            const TCHAR* Keys[]={TEXT("UpperA"),TEXT("UpperB"),TEXT("LowerA"),TEXT("LowerB")};
+            for (int32 I=0;I<4;++I)
+            {
+                auto* Row=Node<UMaterialExpressionConstant4Vector>(M,-1140,-1870+I*180);
+                Row->Constant=Office[I];
+                Input(Ray,Keys[I],Row);
+            }
+            // Use the original gradients for each sheet. Differentiating a
+            // change in visible wall would turn it into a blurred stripe.
+            auto* X=Custom(TEXT("Office horizontal"),TEXT("return float4(ddx(Ribbon),ddx(RoadTag));"),-2740);
+            auto* Y=Custom(TEXT("Office vertical"),TEXT("return float4(ddy(Ribbon),ddy(RoadTag));"),-2510);
+            X->OutputType=Y->OutputType=CMOT_Float4;
+            auto Pair=[&](UMaterialExpression* Value,bool bSecond,int32 H)
+            {
+                auto* Mask=Node<UMaterialExpressionComponentMask>(M,-150,H);
+                Mask->Input.Connect(0,Value);
+                Mask->R=Mask->G=!bSecond;
+                Mask->B=Mask->A=bSecond;
+                return Mask;
+            };
+            auto* Offset=Pair(Ray,false,-2010);
+            auto Apply=[&](bool bNight,int32 H)
+            {
+                auto* Address=Node<UMaterialExpressionAdd>(M,90,H);
+                Address->A.Connect(0,bNight ? Tag : UV);
+                Address->B.Connect(0,Offset);
+                auto* Tex=Sample(Layers.FindChecked(bNight ? TEXT("glow") : TEXT("albedo")),H);
+                Tex->MaterialExpressionEditorX=340;
+                Tex->Coordinates.Connect(0,Address);
+                Tex->MipValueMode=TMVM_Derivative;
+                Tex->CoordinatesDX.Connect(0,Pair(X,bNight,H+160));
+                Tex->CoordinatesDY.Connect(0,Pair(Y,bNight,H+310));
+                auto* Light=Node<UMaterialExpressionMultiply>(M,650,H);
+                Light->A.Connect(0,Tex);
+                if (bNight) Light->B.Connect(0,Glow);
+                else Light->B.Connect(0,Base);
+                auto* Gain=Node<UMaterialExpressionComponentMask>(M,340,H+310);
+                Gain->Input.Connect(0,Ray);
+                Gain->R=Gain->G=false;
+                Gain->B=!bNight;
+                Gain->A=bNight;
+                auto* Result=Node<UMaterialExpressionMultiply>(M,920,H);
+                Result->A.Connect(0,Light);
+                Result->B.Connect(0,Gain);
+                return Result;
+            };
+            Data->BaseColor.Connect(0,Apply(false,-1620));
+            Data->EmissiveColor.Connect(0,Apply(true,-1020));
             M->PostEditChange();
             return;
         }

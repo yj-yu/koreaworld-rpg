@@ -19,6 +19,7 @@ SHARED = {
 }
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys"}
 PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould",
+          "Office trace", "Office horizontal", "Office vertical",
           "Giwa relief", "Giwa gradients", "Giwa pigment", "Giwa finish",
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
@@ -39,6 +40,8 @@ EXTRA = {
     "Brook current": {"Phase": "float"},
     "Brook ripples": {"Current": "float4"},
     "Pane sampling": {"Grid":"float3", "Band":"float", "Metal":"float"},
+    "Office trace": {"Eye":"float3", "Amount":"float", "UpperA":"float4", "UpperB":"float4",
+                     "LowerA":"float4", "LowerB":"float4"},
     "Pane depth": {"Eye":"float3", "Pane":"float3", "Paint":"float3"},
     "Pane finish": {"Pane":"float3", "Finish":"float", "RainRate":"float"},
     "Giwa relief": {"Eye":"float3"},

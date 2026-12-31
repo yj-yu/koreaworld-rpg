@@ -116,8 +116,11 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     const int32 Slot=KoopSurfaces::YardSlot(*Part);
     const FString Style=bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
         KoopSurfaces::YardProfile(*Part) ? FString(TEXT("yard")) : Kind;
+    KoopSurfaces::FOfficeSheet Sheet;
+    const bool bOffice=Part->HasField(TEXT("officeBands"));
+    if (bOffice && !Sheet.Read(*Part)) return nullptr;
     KoopMaterials::Create(Material, Style, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
-                          Part->HasField(TEXT("seatPlan")));
+                          Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr);
     return SaveGenerated(Material) ? Material : nullptr;
 }
 
@@ -371,6 +374,19 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
     for (const TCHAR C : Kind) if (!FChar::IsAlpha(C)) return false;
 
     const bool bPanes=Part->HasField(TEXT("paneGrid"));
+    if (Part->HasField(TEXT("officeBands")))
+    {
+        KoopSurfaces::FOfficeSheet Sheet;
+        if (bPanes || Kind!=TEXT("prop") || Part->HasField(TEXT("alpha")) ||
+            !Part->HasTypedField<EJson::Object>(TEXT("maps")) || !Sheet.Read(*Part)) return false;
+        const auto Maps=Part->GetObjectField(TEXT("maps"));
+        if (Maps->Values.Num()!=2 || !Maps->HasTypedField<EJson::Object>(TEXT("albedo")) ||
+            !Maps->HasTypedField<EJson::Object>(TEXT("glow"))) return false;
+        const auto Day=Maps->GetObjectField(TEXT("albedo"));
+        const auto Night=Maps->GetObjectField(TEXT("glow"));
+        if (Day->GetIntegerField(TEXT("uv"))!=0 || Night->GetIntegerField(TEXT("uv"))!=1 ||
+            Day->GetStringField(TEXT("name"))!=Night->GetStringField(TEXT("name"))) return false;
+    }
     if (bPanes)
     {
         if (Kind!=TEXT("prop") || Part->HasField(TEXT("alpha")) ||

@@ -36,6 +36,28 @@ int main(int Argc,char** Argv)
     assert(Count>0);
     assert(KoopLayers::Supported(false)&KoopLayers::DistrictData);
     assert(KoopLayers::Supported(false)&KoopLayers::LandmarkData);
+    KoopLandmark::Offices Offices;
+    double Codes[48];
+    for (int Pass=0;Pass<66;++Pass)
+    {
+        for (int I=0;I<48;++I)
+        {
+            const int K=(Pass+I)%66;
+            Codes[I]=(K%33==0 ? 9 : 19+K%33)+(K>=33 ? 64 : 0);
+        }
+        assert(Offices.Set(Codes));
+        for (int Row=0;Row<4;++Row) for (int Side=0;Side<2;++Side) for (int Bay=0;Bay<6;++Bay)
+        {
+            const float F=float(Offices.Words[Row][2*Side+(Bay>=3)]);
+            const unsigned Value=(unsigned(F+.5f)>>(7*(Bay%3)))&127u;
+            assert(Value==Codes[12*Row+6*Side+Bay]);
+        }
+    }
+    for (double Bad:{-1.,0.,10.,19.,25.1,52.,116.,128.,std::numeric_limits<double>::quiet_NaN()})
+    {
+        Codes[47]=Bad;
+        assert(!Offices.Set(Codes));
+    }
     KoopLandmark::Schedule Clock,Extra;
     KoopLandmark::Light Light;
     const double Tint[]={.76,.72,.68},Original[]={.38,.36,.34};
