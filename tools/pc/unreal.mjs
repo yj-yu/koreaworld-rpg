@@ -18,6 +18,7 @@ import { wornProp } from './world/wear-art.mjs';
 import { landmarkDetail } from './world/landmark-art.mjs';
 import { paneCoordinates } from './world/landmark-panes.mjs';
 import { stadium, sangam, stadiumDetail } from './world/landmark-stands.mjs';
+import { domeSource } from './world/hall-inputs.mjs';
 export { encodeMesh,toUE };
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -198,6 +199,18 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     product.groups.push({ id, category: id === manifest.light ? 'studio' : 'prop', variants });
   }
   if (national) {
+    // Keep the tour out of the street catalogue and actor transforms.
+    if (manifest.assets[domeSource]) {
+      try {
+        const {domeGroup}=await import('./world/landmark-dome.mjs');
+        const cooked=await domeGroup(parts,cache,
+          (id,data)=>writeChanged(join(geom,id+'.kst'),data),manifest.assets[domeSource].base.sha256);
+        if (cooked) {
+          product.groups.push(cooked.group);
+          for (const part of cooked.reused) { triangles+=part.indices/3; ++count; }
+        }
+      } catch (error) { console.warn('Keeping only the outdoor stadium',domeSource,error.message); }
+    }
     product.profile = profile;
     const placed = sites.map(({row})=>row);
     if (placed.some(row=>!manifest.assets[row.asset])) throw Error('Unresolved landmark model');

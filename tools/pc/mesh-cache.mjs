@@ -5,6 +5,7 @@ import { readFileSync,writeFileSync,mkdirSync,renameSync,unlinkSync } from 'node
 import { createHash,randomUUID } from 'node:crypto';
 import { dirname,join } from 'node:path';
 import { heroImages } from './hero-images.mjs';
+import { hallId } from './world/hall-inputs.mjs';
 
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 function read(file) {
@@ -98,9 +99,13 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
     if (!prior?.baseHash || prior.baseHash!==base.sourceHash || base.images) return;
     const extra=prior.parts.slice(base.parts.length);
     const seats=extra.at(-1)?.seatPlan;
+    if (id===hallId && (!seats || extra.length!==1)) return;
     if (seats) {
-      if (!Object.hasOwn(standRules,id) || priorStands?.[id]!==standRules[id] ||
-          extra.length!==2 || !/^[a-f0-9]{64}$/.test(seats)) return;
+      // The indoor model already includes all generator digests in its
+      // base hash. Outdoor GLBs use their own attachment rules.
+      if (id!==hallId && (!Object.hasOwn(standRules,id) ||
+          priorStands?.[id]!==standRules[id] || extra.length!==2)) return;
+      if (!/^[a-f0-9]{64}$/.test(seats)) return;
       const bytes=read(join(folder,'Meshes',seats+'.kst'));
       if (!bytes || sha(bytes)!==seats) return;
     } else if (!reuseFrames || extra.length!==1) return;

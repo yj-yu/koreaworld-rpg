@@ -490,18 +490,29 @@ def check_pack(directory):
         for variant in variants:
             ensure(variant["tier"] in data["tiers"], "Unknown tier")
             seats = [p for p in variant["parts"] if "seatPlan" in p]
-            additions = 2 if seats else 1
+            hall = name == "halls/gocheok-dome"
+            additions = 2 if seats and not hall else 1
+            if hall:
+                lights = variant.get("floods", [])
+                ensure(len(lights) == 8 and lights == variants[-1]["floods"] and
+                       (variant["tier"] == "base" or seats), "Missing hall or roof lights")
+                for lamp in lights:
+                    pos, direction = lamp["at"], lamp["aim"]
+                    ensure(len(pos) == len(direction) == 3 and all(abs(v) < 20000 for v in pos) and
+                           0 < pos[2] < 10000 and -1 <= direction[2] < 0 and
+                           abs(sum(v*v for v in direction)-1.) < .0001, "Invalid dome light")
             if seats:
                 ensure(len(seats) == 1 and seats[0] is variant["parts"][-1] and "baseHash" in variant
                        and group["category"] == "prop" and not seats[0]["nanite"]
                        and all(p["material"] == "prop" and p["twoSided"] and "maps" not in p
-                               and "alpha" not in p for p in variant["parts"][-2:]), "Invalid seating layer")
-                formats = {"models/heroes/jamsil-stadium": b"KST1", "models/heroes/worldcup": b"KST2"}
+                               and "alpha" not in p for p in variant["parts"][-additions:]), "Invalid seating layer")
+                formats = {"models/heroes/jamsil-stadium": b"KST1", "models/heroes/worldcup": b"KST2",
+                           "halls/gocheok-dome": b"KST2"}
                 ensure(formats.get(group["id"]) == check_seats(directory, seats[0]["seatPlan"]),
                        "Seat plan belongs to a different stand")
             if "baseHash" in variant:
                 base = variants[-1]
-                ensure(group["id"].startswith("models/heroes/") and variant["tier"] == "detail" and
+                ensure((hall or name.startswith("models/heroes/")) and variant["tier"] == "detail" and
                        variant["baseHash"] == base["sourceHash"] and variant["parts"][:-additions] == base["parts"] and
                        all(part not in base["parts"] for part in variant["parts"][-additions:]),
                        "Stale or duplicated landmark detail")

@@ -1,7 +1,7 @@
 // Installed only in the local PC process, after SCN1 negotiation. A scene
 // supplies drawables and light values, never executable code, HTML or saves.
 // The source keeps its route, doors, simulation, camera and all input logic.
-export function installScenes() {
+export function installScenes(dome=false) {
   const g=globalThis.__game,T=g?.THREE;
   if (!T || !g.st || !g.camera) return false;
   const world=new T.Matrix4(),instance=new T.Matrix4(),rotation=new T.Quaternion();
@@ -9,7 +9,7 @@ export function installScenes() {
   let slots=new WeakMap(),shapes=new WeakMap(),plates=new WeakMap();
   let serial=0,next=0,active=false,observed,commuters,draw,installed;
   const queued=new Map();
-  let prepared,signs;
+  let prepared,signs,room;
   const warm=new Set();
   const published=new Map();
   const id=()=>{
@@ -280,8 +280,36 @@ export function installScenes() {
     });
     return {labels:true,flags:1,sky:0,key:0,rows,pending:queued.size>0};
   }
+  function tour(control,ox,oz) {
+    const interior=control?.indoor?.();
+    if (interior?.kind!=='hall' || !interior.scene?.isScene) return;
+    const scene=interior.scene;
+    if (room?.scene!==scene) {
+      const bowl=scene.getObjectByName('gocheok-vault')?.parent;
+      const sky=scene.children.find(m=>m.isHemisphereLight);
+      if (!bowl || !sky || !bowl.getObjectByName('gocheok-turf')) return;
+      bowl.updateWorldMatrix(true,false);
+      const a=bowl.matrixWorld.elements;
+      if (a.some((x,i)=>i<12 && x!==(i%5===0?1:0))) return;
+      const seats=bowl.children.reduce((n,m)=>n+
+        (m.isInstancedMesh && m.name.startsWith('gocheok-seats-') ? m.count : 0),0);
+      if (!seats) return;
+      room={scene,sky,seats,x:a[12],y:a[13],z:a[14]};
+    }
+    const seated=!!control.netPose?.()?.sit;
+    const hidden=g.cj?.fp || g.st.camDist<=.45;
+    return {flags:(hidden?2:0)|(seated?4:0),sky:room.sky.intensity,
+      centre:[room.x-ox,room.y,room.z-oz],seats:room.seats};
+  }
   function sample(ox,oz) {
     const t=g.st.metro,view=t?.cross?.view || t?.view;
+    if (dome && !t && g.st.mode==='walk' && g.st.home?.active &&
+        g.st.home.K?.site?.id==='gocheok') {
+      if (active) {clear();release();}
+      const hall=tour(g.st.seat,ox,oz);
+      if (hall) return {flags:hall.flags,hall};
+    }
+    room=undefined;
     if (!view?.scene?.isScene || g.st.mode!=='walk') {
       if (!t && globalThis.__koopStopLetters) {
         if (active && !signs) { clear();release(); }

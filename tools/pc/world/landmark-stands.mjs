@@ -63,7 +63,7 @@ function sample(detail) {
 // The cell table and records use UE axes and metres. KST1 has the
 // compact near-only pool. KST2 stores width, then two length-prefixed
 // KWM1 moulds to install as real screen-size LODs on the same mesh.
-function plan(detail) {
+export function plan(detail) {
   const blocks=sample(detail), stride=detail.levels ? 18 : 16;
   const bytes=Buffer.alloc(16+8*blocks.length+stride*detail.count);
   bytes.write(detail.levels ? 'KST2':'KST1');
@@ -91,7 +91,7 @@ function plan(detail) {
 
 // Feed the same normalized attributes and transforms to encodeMesh as
 // the GLB path. The game makes some triangles as collapsed quads.
-function append(doc,scene,mesh) {
+export function append(doc,scene,mesh) {
   const {geometry:g,material:m}=mesh, p=g.getAttribute('position');
   const prim=doc.createPrimitive();
   const attr=(a,type)=>doc.createAccessor().setType(type).setArray(a.array).setNormalized(a.normalized);

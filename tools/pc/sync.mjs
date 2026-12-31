@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { packSeason } from './world/tree-art.mjs';
+import { hallInputs } from './world/hall-inputs.mjs';
 import { python } from '../../scripts/lib/python.mjs';
 import { runtimeFiles } from './runtime-index.mjs';
 import { districtInputs } from './world/district-paint.mjs';
@@ -110,7 +111,7 @@ export function liveArt(folder=root) {
     // the trees are grown from the browser's (world/tree-art.mjs)
     'src/season.js','public/props-ext/tree-grow.js','public/props-ext/street-trees.js','public/props-ext/street-tree-work.js','public/textures',
     // The live UE bake also runs the browser's procedural building modules.
-    'src/landmarks','public/landmarks','src/surface-highlights.js',
+    'src/landmarks','public/landmarks','src/surface-highlights.js',...hallInputs,
     ...districtInputs(folder),...transportInputs,'tools/pc','out/pc/detail','out/pc/ultra','out/pc/actors'];
   // Explicit inputs such as glow.js are already fingerprinted on their own.
   // Don't read them again while walking a parent model directory.

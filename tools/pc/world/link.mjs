@@ -217,7 +217,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     }
     if (installed && layers.scene && !requestedScenes) {
       requestedScenes=true;
-      if (await page.evaluate(installScenes).catch(()=>false)) scenes=sceneFiles(folder,page);
+      if (await page.evaluate(installScenes,layers.hall).catch(()=>false)) scenes=sceneFiles(folder,page);
     }
     let frame = await page.evaluate(worldFrame);
     if (changeView) await changeView(frame);
@@ -232,7 +232,10 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     }
     if (scenes && frame) {
       try {
-        if (frame.street && frame.boards) frame.labels=scenes.frame(frame.boards);
+        if (frame.secondary?.hall) {
+          scenes.frame();
+          frame.hall=frame.secondary.hall;
+        } else if (frame.street && frame.boards) frame.labels=scenes.frame(frame.boards);
         else frame.scene=scenes.frame(frame.secondary);
       }
       catch (error) {
@@ -273,7 +276,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
         activity=activityFiles(folder,wardrobe,riders);
       }
     }
-    if (rides && frame && !frame.player.inside && !frame.scene) {
+    if (rides && frame && !frame.player.inside && !frame.scene && !frame.hall) {
       try {
         frame.transport=rides(frame.rides);
         if (layers.paint) frame.paint=liveryBlock(frame.rides);

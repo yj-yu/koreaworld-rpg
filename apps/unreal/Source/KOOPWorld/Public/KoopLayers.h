@@ -20,10 +20,10 @@ using KoopLive::U32;
 enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=8u, NearbyData=16u,
     TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u, LandmarkData=512u, SceneData=1024u, StreetData=2048u,
     FlightData=4096u,PoseData=8192u,GestureData=16384u,HandsetData=32768u,StanceData=65536u,FlyerData=131072u,SkewerData=262144u,
-    UmbrellaData=524288u,CupData=1048576u,PavementData=2097152u };
+    UmbrellaData=524288u,CupData=1048576u,PavementData=2097152u,HallData=4194304u };
 inline U32 Supported(bool HasRig,bool HasFaces=false,bool HasHandset=false,bool HasFlyer=false,bool HasSkewer=false,bool HasUmbrella=false,bool HasCups=false)
 {
-    return LightSchedules | WeatherData | PavementData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | StreetData | FlightData | PoseData |
+    return LightSchedules | WeatherData | PavementData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | HallData | StreetData | FlightData | PoseData |
         (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData | GestureData | StanceData |
             (HasHandset ? HandsetData : 0u) | (HasFlyer ? FlyerData : 0u) | (HasSkewer ? SkewerData : 0u) |
             (HasUmbrella ? UmbrellaData : 0u) | (HasCups ? CupData : 0u) : 0u) : 0u);
@@ -170,6 +170,7 @@ struct Frame
     KoopTransport::Batch Transport;
     KoopActivity::Batch Activities;
     KoopScene::Scene Secondary,Labels;
+    KoopScene::Hall Tour{};
     KoopStreet::Batch Fixtures;
     // Default matches the original constant evening estimate on KWF4.
     float Districts[4]={.0855f,.345f,.24495f,.2461f};
@@ -295,6 +296,12 @@ struct Frame
             {
                 if (Result.Base.State.Inside || !Result.Fixtures.Open(Data+Cursor,Bytes)) return false;
             }
+            else if (!std::memcmp(Tag,"HLL1",4))
+            {
+                if (Bytes!=sizeof(Result.Tour)) return false;
+                std::memcpy(&Result.Tour,Data+Cursor,Bytes);
+                if (!Result.Tour.Valid(Result.Base.State)) return false;
+            }
             else if (!std::memcmp(Tag,"SCN1",4))
             {
                 if (Result.Base.State.Mode!=1 || Result.Base.State.Inside ||
@@ -352,7 +359,16 @@ struct Frame
             Cursor+=Bytes;
         }
         if (Cursor!=Size) return false;
-        if (Result.Secondary.Items && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count)) return false;
+        if (Result.Tour.Id)
+        {
+            if (Result.Secondary.Items || Result.HasGround) return false;
+            // A cooked interior also isolates the world and uses the same
+            // seating and camera flags as an ordinary secondary scene.
+            Result.Secondary.Options=Result.Tour.Options;
+            Result.Secondary.Ambient=Result.Tour.Ambient;
+        }
+        const bool InScene=Result.Tour.Id || Result.Secondary.Items;
+        if (InScene && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count)) return false;
         if (Result.Labels.Items && !Result.Fixtures.Count) return false;
         if (PaintBytes && !Result.Transport.Bind(PaintBytes,PaintLength)) return false;
         // Blocks may arrive in either order. Never pair a face by array
@@ -385,7 +401,7 @@ struct Frame
         if (Result.Gestures.Count)
         {
             if (!Result.FaceCount || Result.Base.State.Mode!=1 || Result.Base.State.Inside ||
-                Result.Secondary.Items) return false;
+                InScene) return false;
             U32 J=0;
             for (U32 I=0;I<Result.Gestures.Count;++I)
             {

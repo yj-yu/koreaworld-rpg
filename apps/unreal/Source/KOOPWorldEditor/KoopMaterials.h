@@ -220,10 +220,18 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Input(E, TEXT("SnowCover"), Snow);
         return E;
     };
+    auto Half=[&](UMaterialExpression* From,bool bLast,int32 Y)
+    {
+        auto* Mask=Node<UMaterialExpressionComponentMask>(M,-170,Y);
+        Mask->Input.Connect(0,From);
+        Mask->R=Mask->G=Mask->B=!bLast;
+        Mask->A=bLast;
+        return Mask;
+    };
     if (bSeats)
     {
-        // Four shared floats per chair. Keep the same RGB and plate number
-        // across every triangle, including the hollow handhold and bolts.
+        // The source sets seat colours and width independently. Preserve
+        // the fixed size of the hall's enamel tags on the curved shell.
         auto PerChair=[&](int32 Index)
         {
             auto* Attribute=Node<UMaterialExpressionPerInstanceCustomData>(M,-1500,Index*170);
@@ -235,9 +243,15 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         // Reconstruct the enamel digits only on the original plate UV island.
         // Filter the strokes before the plate becomes a single pixel.
         auto* Colour=Custom(TEXT("Seat enamel"),TEXT(
-            "float2 aa=fwidth(Ribbon)*float2(2.f,1.f);\n"
-            "if(Ribbon.x<=0.f) return 2.f*Tint*float3(SeatR,SeatG,SeatB);\n"
-            "float2 p=(Ribbon-.5f)*float2(2.f,1.f);\n"
+            "bool inlay=Ribbon.x>2.f;\n"
+            "float3 shell=2.f*Tint*(Ribbon.x<-.5f?float3(1.f,1.f,1.f):float3(SeatR,SeatG,SeatB));\n"
+            "float2 tile=inlay?float2((Ribbon.x-8.f)*ChairWidth+.5f,Ribbon.y):Ribbon;\n"
+            "float2 p=(tile-.5f)*float2(2.f,1.f);\n"
+            "float2 aa=max(fwidth(p),.0001f);\n"
+            "if(Ribbon.x<=0.f) return shell;\n"
+            "float2 inset=(float2(1.f,.5f)-abs(p))/aa;\n"
+            "float mask=inlay?saturate(min(inset.x,inset.y)+.5f):1.f;\n"
+            "if(mask<=0.f) return shell;\n"
             "float num=round(Plate)+1.f;\n"
             "if(num>=10.f){\n"
             "    float tens=floor(num*.1f);\n"
@@ -290,12 +304,44 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "float width=max(max(aa.x,aa.y)*.58f,.002f);\n"
             "float ink=1.f-smoothstep(.052f-width,.052f+width,s);\n"
             "ink=lerp(ink,.145f, smoothstep(.09f,.32f,width));\n"
-            "return lerp(float3(.78354f,.76052f,.64448f),float3(.00913f,.01850f,.03560f),ink);\n"),-680);
+            "float3 label=lerp(float3(.78354f,.76052f,.64448f),float3(.00913f,.01850f,.03560f),ink);\n"
+            "return lerp(shell,label,mask);\n"),-680);
         Input(Colour,TEXT("SeatR"),PerChair(0));
         Input(Colour,TEXT("SeatG"),PerChair(1));
         Input(Colour,TEXT("SeatB"),PerChair(2));
         Input(Colour,TEXT("Plate"),PerChair(3));
+        Input(Colour,TEXT("ChairWidth"),PerChair(4));
         Data->BaseColor.Connect(0,Colour);
+        M->bTangentSpaceNormal=false;
+        auto* Finish=Custom(TEXT("Seat mould"),TEXT(
+            "float3 n=dot(SurfaceNormal,SurfaceNormal)>.000001f?normalize(SurfaceNormal):float3(0.f,0.f,1.f);\n"
+            "float footprint=length(fwidth(Pcm));\n"
+            "bool frame=Ribbon.x<-.5f;\n"
+            "bool plate=Ribbon.x>0.f && Ribbon.x<=2.f;\n"
+            "float rough=frame?.33f:plate?.29f:Resin;\n"
+            "float band=1.f-smoothstep(.065f,.34f,footprint);\n"
+            "[branch] if(band>0.f && !plate){\n"
+            "    // Relief follows the object across the 1 km origin shift.\n"
+            "    float3 cm=Pcm-100.f*floor(Pcm*.01f);\n"
+            "    float3 q=frac(cm*float3(1.71f,1.93f,1.57f));\n"
+            "    float3 grain=sin(6.2831853f*q) * cos(6.2831853f*q.yzx);\n"
+            "    float3 slope=grain-n*dot(grain,n);\n"
+            "    n=normalize(n+band*slope*(frame?.014f:.041f));\n"
+            "    rough+=.046f*band*grain.x;\n"
+            "}\n"
+            "return float4(n,saturate(rough));"),-220);
+        auto* SeatNormal=Node<UMaterialExpressionVertexInterpolator>(M,-1100,970);
+        SeatNormal->Input.Connect(0,Node<UMaterialExpressionVertexNormalWS>(M,-1550,970));
+        Input(Finish,TEXT("SurfaceNormal"),SeatNormal);
+        Input(Finish,TEXT("Resin"),Roughness);
+        Finish->OutputType=CMOT_Float4;
+        Data->Normal.Connect(0,Half(Finish,false,-120));
+        Data->Roughness.Connect(0,Half(Finish,true,70));
+        auto* Hardware=Custom(TEXT("Seat hardware"),TEXT(
+            "return Ribbon.x<-.5f?lerp(.16f,.79f,smoothstep(.04f,.52f,Tint.r*2.f)):Metal;"),370);
+        Input(Hardware,TEXT("Metal"),Metallic);
+        Hardware->OutputType=CMOT_Float1;
+        Data->Metallic.Connect(0,Hardware);
         M->PostEditChange();
         return;
     }
@@ -458,14 +504,6 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         M->PostEditChange();
         return;
     }
-    auto Half=[&](UMaterialExpression* From,bool bLast,int32 Y)
-    {
-        auto* Mask=Node<UMaterialExpressionComponentMask>(M,-170,Y);
-        Mask->Input.Connect(0,From);
-        Mask->R=Mask->G=Mask->B=!bLast;
-        Mask->A=bLast;
-        return Mask;
-    };
     const FString Soil = TEXT(
         "// Tileable snow and damp patches. Derive the pixel footprint before\n"
         "// wrapping. Fixed integer periods keep the field continuous on recenter.\n"

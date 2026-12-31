@@ -16,7 +16,7 @@ import { limbs,limbTurn,unrealTurn } from './suit-pose.mjs';
 
 export const capabilities=Object.freeze({gait:1,windows:2,atmosphere:4,faces:8,near:16,transport:32,paint:64,
   activities:128,districts:256,landmarks:512,scene:1024,street:2048,flight:4096,pose:8192,social:16384,handsets:32768,stance:65536,
-  flyers:131072,skewers:262144,umbrellas:524288,cups:1048576,pavement:2097152});
+  flyers:131072,skewers:262144,umbrellas:524288,cups:1048576,pavement:2097152,hall:4194304});
 export const maxResidents=4;
 export function nearBlock(frame) {
   if (!frame.near?.length) return;
@@ -183,6 +183,28 @@ export function poseBlock(frame) {
   return bytes;
 }
 
+// HLL1 transmits a fixed local room ID and origin, never a path,
+// model, canvas or instance buffer. All positions stay in this tile.
+export function hallBlock(frame) {
+  if (!frame.hall || frame.player.inside || frame.player.mode!=='walk') return;
+  const {flags,seats,sky,centre}=frame.hall;
+  if (![0,2,4,6].includes(flags) || !Number.isInteger(seats) || seats<1 || seats>131072 ||
+      !Number.isFinite(sky) || sky<0 || sky>12 || !Array.isArray(centre) ||
+      centre.length!==3 || !centre.every(Number.isFinite)) return;
+  const origin=toUE(...centre),p=toUE(...frame.player.position);
+  const bytes=Buffer.alloc(28);
+  bytes.writeUInt32LE(1); // Gocheok tour
+  bytes.writeUInt32LE(flags,4);
+  bytes.writeUInt32LE(seats,8);
+  bytes.writeFloatLE(sky,12);
+  for (let k=0;k<3;++k) {
+    const v=Math.fround(origin[k]);
+    if (!Number.isFinite(v) || Math.abs(v-Math.fround(p[k]))>(k===2?5000:20000)) return;
+    bytes.writeFloatLE(v,16+4*k);
+  }
+  return bytes;
+}
+
 export function withLayers(base,blocks) {
   const list=Object.entries(blocks).filter(([,data])=>data?.length);
   if (!list.length) return base;
@@ -215,7 +237,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   const ready=join(folder,'Features.kxl');
   let enabled=0,advertised=0,next=0,bank,rigs;
   async function prepare(shared) {
-    enabled|=capabilities.windows|capabilities.atmosphere|capabilities.pavement|capabilities.transport|capabilities.paint|
+    enabled|=capabilities.windows|capabilities.atmosphere|capabilities.pavement|capabilities.hall|capabilities.transport|capabilities.paint|
       capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street|capabilities.flight|capabilities.pose;
     try {
       const data=shared??await crowdTables(session,social);
@@ -303,15 +325,19 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     if (advertised&capabilities.pose) blocks.PSE1=poseBlock(frame);
     if (advertised&capabilities.atmosphere) {
       const sky=skyBlock(frame);
-      const local=(advertised&capabilities.pavement) && pavementBlock(frame,sky);
+      const local=!frame.hall && (advertised&capabilities.pavement) && pavementBlock(frame,sky);
       if (local) blocks.ATM2=local;
       else blocks.ATM1=sky;
     }
-    if ((advertised&capabilities.scene) && !frame.player.inside) blocks.SCN1=frame.scene;
-    if ((advertised&capabilities.transport) && !frame.player.inside && !blocks.SCN1) blocks.MOV1=frame.transport;
+    if ((advertised&capabilities.scene) && !frame.player.inside) {
+      if (advertised&capabilities.hall) blocks.HLL1=hallBlock(frame);
+      if (!blocks.HLL1) blocks.SCN1=frame.scene;
+    }
+    const outside=!frame.player.inside && !blocks.SCN1 && !blocks.HLL1;
+    if ((advertised&capabilities.transport) && outside) blocks.MOV1=frame.transport;
     if ((advertised&capabilities.paint) && blocks.MOV1) blocks.MPT1=frame.paint;
-    if ((advertised&capabilities.activities) && !frame.player.inside && !blocks.SCN1) blocks.ACT1=frame.activities;
-    if ((advertised&capabilities.street) && !frame.player.inside && !blocks.SCN1) blocks.STR1=frame.street;
+    if ((advertised&capabilities.activities) && outside) blocks.ACT1=frame.activities;
+    if ((advertised&capabilities.street) && outside) blocks.STR1=frame.street;
     if (blocks.STR1 && (advertised&capabilities.scene)) blocks.SGN1=frame.labels;
     return withLayers(base,blocks);
   }
@@ -322,6 +348,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     get transport(){return !!(advertised&capabilities.transport);},
     get street(){return !!(advertised&capabilities.street);},
     get scene(){return !!(advertised&capabilities.scene);},
+    get hall(){return !!(advertised&capabilities.hall);},
     get activities(){return !!(advertised&capabilities.activities);},
     get paint(){return !!(advertised&capabilities.paint);}};
 }

@@ -210,7 +210,7 @@ async function fixture(exe) {
     const writer=frameWriter(root,126,()=>1000);
     const ack=Buffer.alloc(12);
     ack.write('KXA1');ack.writeUInt32LE(126,4);
-    ack.writeUInt32LE(capabilities.scene|capabilities.activities|capabilities.transport,8);
+    ack.writeUInt32LE(capabilities.scene|capabilities.hall|capabilities.activities|capabilities.transport,8);
     current.scene=block;
     assert.deepEqual(writer.write(current,1),encodeFrame(current,126,1));
     await writer.prepare();
@@ -220,6 +220,11 @@ async function fixture(exe) {
     const first=writer.write(current,2);
     assert.ok(writer.scene && first.includes('SCN1') && !first.includes('ACT1') && !first.includes('MOV1'));
     writeFileSync(join(root,'Shut.kwf'),first);
+    const hall={seats:16601,flags:0,sky:2.6,centre:current.player.position};
+    const tour=writer.write({...current,hall},2);
+    assert.ok(writer.hall && tour.includes('HLL1') && !tour.includes('SCN1') &&
+      !tour.includes('ACT1') && !tour.includes('MOV1'));
+    assert.deepEqual(writer.write({...current,hall:{...hall,sky:13}},2),first);
 
     st.metro.ride={seated:true};st.metro.hideSelf=true;
     const guest={arch:'kr-office-m',phase:.37,gaitMode:1,x:st.pos.x,z:st.pos.z,y:3.7,_gy:8,yaw:.2};

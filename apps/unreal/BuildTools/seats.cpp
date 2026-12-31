@@ -1,5 +1,6 @@
 // Exercise the shipping camera window on the browser generator's real data.
 #include "../Source/KOOPWorld/Public/KoopSeats.h"
+#include "../Source/KOOPWorld/Public/KoopLayers.h"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -15,14 +16,14 @@ static std::uint64_t Key(Point P)
     return (Axis(P.X)<<42)|(Axis(P.Y)<<21)|Axis(P.Z);
 }
 
-static void Sangam()
+static void Tiers(bool Dome)
 {
-    std::ifstream File("sangam.kst",std::ios::binary);
+    std::ifstream File(Dome?"dome.kst":"sangam.kst",std::ios::binary);
     std::vector<Byte> Bytes((std::istreambuf_iterator<char>(File)),{});
     Stand View;
     assert(View.Open(Bytes.data(),Bytes.size()) && View.HasLods());
-    assert(View.Count()==66704u && !View.Visible());
-    assert(View.Lod(0).Indices==66 && View.Lod(1).Indices==12);
+    assert(View.Count()==(Dome?16601u:66704u) && !View.Visible());
+    assert(View.Lod(0).Indices==(Dome?1074u:66u) && View.Lod(1).Indices==(Dome?84u:12u));
     const auto TableEnd=16u+8u*(U32(Bytes[8])+256u*Bytes[9]);
     const auto LodAt=TableEnd+18u*View.Count();
     assert(!View.Open(Bytes.data(),Bytes.size()-1));
@@ -33,7 +34,7 @@ static void Sangam()
         Bytes[At]^=128;
     }
     assert(View.Open(Bytes.data(),Bytes.size()));
-    const Point Eye{68.f,0.f,7.f};
+    const Point Eye{Dome?36.f:68.f,0.f,7.f};
     std::unordered_set<std::uint64_t> Seen;
     U32 Writes=0, Slices=0;
     float Narrow=1.f, Wide=1.f;
@@ -62,18 +63,50 @@ static void Sangam()
         assert(Writes>Last && Writes-Last<=Upload && View.Visible()==Writes);
         ++Slices;
     }
-    assert(Narrow<.9f && Wide>1.f && Seen.size()==View.Count());
+    assert((Dome?Wide>1.38f:Narrow<.9f && Wide>1.f) && Seen.size()==View.Count());
     for (int I=0;I<300;++I) View.Visit({float(I),-44.f,15.f},Add);
     View.Visit({Leave-1.f,0,0},Add);
     assert(Writes==View.Count() && View.Visible()==Writes);
     View.Visit({Leave+1.f,0,0},Add);
     assert(!View.Visible());
-    std::printf("Sangam %u distinct chairs in %u slices, three screen sizes, no repeat uploads\n",Writes,Slices);
+    std::printf("%s %u distinct chairs in %u slices, three screen sizes, no repeat uploads\n",
+                Dome?"Gocheok":"Sangam",Writes,Slices);
+}
+
+static void Hall()
+{
+    assert(KoopLayers::Supported(false)&KoopLayers::HallData);
+    using Bytes=std::vector<Byte>;
+    const auto Read=[](const char* Path)
+    {
+        std::ifstream File(Path,std::ios::binary);
+        return Bytes(std::istreambuf_iterator<char>(File),{});
+    };
+    KoopLayers::Frame Frame;
+    const auto Open=[&](const Bytes& B){ return Frame.Open(B.data(),B.size()); };
+    const auto Enter=Read("hall.kwf"),Walk=Read("walk.kwf");
+    assert(!Open(Read("duplicate.kwf")));
+    assert(Open(Enter) && Frame.Tour.Id==1 && Frame.Tour.Seats==16601 && Frame.Secondary.Options==6);
+    assert(Frame.Tour.Origin.X==-100000 && Frame.Tour.Origin.Y==100000 && Frame.Tour.Origin.Z==2000);
+    assert(Frame.Secondary.Ambient==2.6f);
+    assert(Open(Walk) && Frame.Tour.Id==1 && !Frame.Secondary.Options);
+    assert(Frame.Tour.Origin.X==0 && Frame.Tour.Origin.Y==0 && Frame.Tour.Origin.Z==2000);
+    for (unsigned I=0;I<7;I++)
+    {
+        Bytes Bad=Walk;
+        std::memset(Bad.data()+Bad.size()-28+4*I,255,4);
+        assert(!Open(Bad) && !Frame.Tour.Id);
+    }
+    Bytes Short=Walk;
+    Short.pop_back();
+    assert(!Open(Short));
 }
 
 int main()
 {
-    Sangam();
+    Hall();
+    Tiers(true);
+    Tiers(false);
     std::ifstream File("seats.kst",std::ios::binary);
     std::vector<Byte> Bytes((std::istreambuf_iterator<char>(File)),{});
     Stand View;

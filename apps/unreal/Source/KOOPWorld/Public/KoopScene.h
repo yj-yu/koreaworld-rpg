@@ -12,6 +12,22 @@ using KoopLive::U32;
 using P=KoopLive::Position;
 inline constexpr U32 Limit=4096, MaxFile=20u*1024*1024;
 enum Flags : U32 { Exterior=1, Hidden=2, Seated=4 };
+// Cooked walkable hall. The browser owns entry, world placement, camera,
+// collision, visibility of the avatar and all transitions. No file input.
+struct Hall
+{
+    U32 Id=0,Options=0,Seats=0;
+    float Ambient=0;
+    P Origin{};
+    bool Valid(const KoopLive::Frame& F) const
+    {
+        return Id==1 && !(Options&~U32(Hidden|Seated)) && Seats>0 && Seats<=131072 &&
+            Ambient>=0 && Ambient<=12 && F.Mode==1 && !F.Inside && KoopLive::Valid(Origin) &&
+            std::abs(Origin.X-F.Player.X)<=20000 && std::abs(Origin.Y-F.Player.Y)<=20000 &&
+            std::abs(Origin.Z-F.Player.Z)<=5000;
+    }
+};
+static_assert(sizeof(Hall)==28);
 enum Kind : U32 { Solid, Pane, Lamp, Plate, Tunnel, Contact, StyleCount };
 inline bool Id(U32 Value) { return Value && Value<=0x7fffffffu; }
 struct Pose

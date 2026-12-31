@@ -14,6 +14,7 @@
 #include "KoopDistrictView.h"
 #include "KoopLandmark.h"
 #include "KoopSeatLayer.h"
+#include "KoopHallLayer.h"
 #include "KoopPavement.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -584,6 +585,7 @@ struct FKoopLiveView
     KoopTransport::FView Transport;
     KoopActivity::FView Activities;
     KoopScene::FView Secondary;
+    FKoopHallLayer Hall;
     KoopDistrict::FView Districts;
     TFuture<FIncoming> Furniture;
     uint32 RoomSerial = 0;
@@ -688,6 +690,8 @@ struct FKoopLiveView
             Crowd.Flyers.Ready(),Crowd.Skewers.Ready(),Crowd.Umbrellas.Ready(),Crowd.Cups.Ready() && Crowd.Iced.Ready());
         if (!bCinematic) Features&=~uint32(KoopLayers::PavementData);
         if (!Secondary.Available()) Features&=~uint32(KoopLayers::SceneData);
+        if (!bCinematic || !(Features&KoopLayers::SceneData) || !Catalog.Contains(FKoopHallLayer::Id()))
+            Features&=~uint32(KoopLayers::HallData);
         if (!Catalog.Contains(TEXT("fixtures/bus-canopy")) || !Catalog.Contains(TEXT("fixtures/campus-led")))
             Features&=~uint32(KoopLayers::StreetData);
         TArray<uint8> Ack;
@@ -727,6 +731,8 @@ struct FKoopLiveView
         Transport.Clear();
         Activities.Clear();
         Secondary.Clear();
+        Hall.Release();
+        Hall.Exterior.Reset();
         // ReadPaint and Districts.Read run once per pack, before the
         // first session. Release the bindings and keep both catalogues.
         for (auto& Pair:VehiclePaint)
@@ -931,6 +937,7 @@ struct FKoopLiveView
     }
     void PrefetchProps();
     void StageGroup(AKoopController* Owner,const FSiteInstances& Set,FVector Offset);
+    bool Tour(AKoopController* Owner,const KoopScene::Hall& Request,const FVector& Eye);
     void Animate(AKoopController* Owner, const KoopLayers::Frame& Layers);
     void Interior(AKoopController* Owner, const KoopLive::Packet& Packet,bool Isolated)
     {
@@ -1245,6 +1252,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
         if (bOnlyArt && Variant->GetStringField(TEXT("tier"))==TEXT("base")) continue;
         const auto& Parts=Variant->GetArrayField(TEXT("parts"));
         const bool bSeats=!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan"));
+        const bool bHall=bSeats && Group->GetStringField(TEXT("id"))==FKoopHallLayer::Id();
         if (bSeats && (!Stand || !View.bCinematic || !bStage || Parts.Num()<3)) continue;
         TArray<UStaticMesh*> Meshes;
         if (Variant->HasField(TEXT("package")))
@@ -1281,7 +1289,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
             Batch->SetCanEverAffectNavigation(false);
             Batch->SetStaticMesh(Mesh);
             if (bSeats && I==Meshes.Num()-1) Stand->Bind(Batch);
-            if (bSeats && I==Meshes.Num()-2) Batch->SetCullDistances(0,24000);
+            if (bSeats && !bHall && I==Meshes.Num()-2)
+                Batch->SetCullDistances(0,Stand->Window.HasLods()?int32(KoopSeats::Leave*100):24000);
             FPartMotion Motion;
             if (Parts.IsValidIndex(I) && Mesh->GetMaterial(0))
             {
@@ -1342,7 +1351,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                     Mat->SetScalarParameterValue(TEXT("LensR"),Glow.X);
                     Mat->SetScalarParameterValue(TEXT("LensG"),Glow.Y);
                     Mat->SetScalarParameterValue(TEXT("LensB"),Glow.Z);
-                    const bool bSelfLit = Part->HasField(TEXT("powered")) && Part->GetBoolField(TEXT("powered"));
+                    const bool bSelfLit = bHall || (Part->HasField(TEXT("powered")) && Part->GetBoolField(TEXT("powered")));
                     Mat->SetScalarParameterValue(TEXT("Night"),bSelfLit ? 1.f : View.Night);
                     if (!bSelfLit && bOnlyArt)
                     {
@@ -1364,6 +1373,65 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
     }
     return Result;
 }
+}
+
+bool FKoopLiveView::Tour(AKoopController* Owner,const KoopScene::Hall& Request,const FVector& Eye)
+{
+    if (!bCinematic || bBaseOnly) return false;
+    if (!Request.Id)
+    {
+        if (!Hall.Parts.IsEmpty()) Hall.Leave();
+        if (!Hall.Near(Eye))
+        {
+            if (Hall.Pending || Hall.bFailed) Hall.Release();
+            return false;
+        }
+    }
+    if (Hall.bFailed) return false;
+    const auto Group=Catalog.FindRef(FKoopHallLayer::Id());
+    if (!Group) return false;
+    const auto& Tiers=Group->GetArrayField(TEXT("variants"));
+    if (Tiers.Num()!=2) return false;
+    const auto Tier=Tiers[0]->AsObject();
+    if (!Hall.Ready(Tier) || !Request.Id) return false;
+    const FVector Origin=LivePoint(Request.Origin);
+    if (Hall.Parts.IsEmpty())
+    {
+        // Acquire the complete tier first. Do not close the city around
+        // a camera with no ground or show stale seats after an update.
+        Hall.Origin=Origin;
+        Hall.Parts=LiveBatches(Owner,*this,Group,Origin,nullptr,true,nullptr,nullptr,true,&Hall.Stand);
+        const TArray<TSharedPtr<FJsonValue>>* Lights=nullptr;
+        if (Hall.Stand.Chairs.IsValid() && Hall.Stand.Window.Count()==Request.Seats &&
+            Tier->TryGetArrayField(TEXT("floods"),Lights) && Lights->Num()==8)
+        {
+            for (const auto& Row:*Lights)
+            {
+                FKoopHallLayer::FBank Bank;
+                if (!JsonVector(Row->AsObject(),TEXT("at"),Bank.At) ||
+                    !JsonVector(Row->AsObject(),TEXT("aim"),Bank.Direction) ||
+                    Bank.At.GetAbsMax()>20000. || Bank.At.Z<=0 || Bank.Direction.Z>=0 ||
+                    !FMath::IsNearlyEqual(Bank.Direction.SizeSquared(),1.,.001)) break;
+                Hall.Banks.Add(Bank);
+            }
+        }
+        if (Hall.Banks.Num()!=8)
+        {
+            Hall.Leave();
+            Hall.bFailed=true;
+            return false;
+        }
+        for (auto& Part:Hall.Parts)
+        {
+            if (Part!=Hall.Stand.Chairs) Part->AddInstance(FTransform::Identity);
+            Part->SetVisibility(true);
+        }
+        Hall.Stand.Site=FTransform::Identity;
+        Hall.Illuminate(Owner,Request.Ambient);
+    }
+    else Hall.Place(Origin);
+    Hall.Stand.Draw(Eye);
+    return true;
 }
 
 void FKoopLiveView::Fixtures(AKoopController* Owner,const KoopStreet::Batch& Layout)
@@ -1462,6 +1530,8 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
         Stand.Site=Set.Transforms[0];
         Prepared.Stands.Add(MoveTemp(Stand));
     }
+    if (bCinematic && !bBaseOnly && Set.Asset==TEXT("models/heroes/gocheok-dome") && !Batches.IsEmpty())
+        Hall.Exterior=Batches[0];
     Prepared.Props.Append(Batches);
 }
 
@@ -1925,7 +1995,8 @@ void AKoopController::TickLocalGame()
             const float Dust=Air.Dust*Layers.Atmosphere.Yellow;
             Sky->SetLightColor(FLinearColor(1.f,1.f-.11f*Dust,1.f-.29f*Dust));
             L.Secondary.Submit(Layers.Labels.Items ? Layers.Labels : Layers.Secondary);
-            L.Interior(this,Packet,Layers.Secondary.Enclosed(
+            const bool bTour=L.Tour(this,Layers.Tour,LivePoint(F.View.Eye));
+            L.Interior(this,Packet,bTour || Layers.Secondary.Enclosed(
                 [&L](const KoopScene::Pose& Row){return L.Secondary.Visible(Row);}));
             if (L.bCinematic && !L.bInside && !L.bCutaway)
                 for (auto& Region:L.Loaded)

@@ -24,10 +24,10 @@ struct FKoopSeatLayer
     void Bind(UInstancedStaticMeshComponent* Batch)
     {
         Chairs=Batch;
-        Batch->SetNumCustomDataFloats(4);
+        Batch->SetNumCustomDataFloats(5);
         if (Window.HasLods())
         {
-            Batch->SetCullDistances(0,36000);
+            Batch->SetCullDistances(0,int32(KoopSeats::Leave*100));
             return;
         }
         Batch->SetCullDistances(0,2000);
@@ -59,6 +59,7 @@ struct FKoopSeatLayer
                 Paints.Add(Seat.Green);
                 Paints.Add(Seat.Blue);
                 Paints.Add(float(Seat.Label));
+                Paints.Add(Seat.Width);
             }
             else Changes.Emplace(Index,FLinearColor(Seat.Red,Seat.Green,Seat.Blue,float(Seat.Label)));
         });
@@ -78,7 +79,7 @@ struct FKoopSeatLayer
             if (!Previous) Batch->PreAllocateInstancesMemory(int32(Window.Count()));
             const auto Ids=Batch->AddInstancesById(Added,false,false);
             for (int32 I=0;I<Ids.Num();++I)
-                Batch->SetCustomDataById(Ids[I],MakeArrayView(Paints.GetData()+4*I,4));
+                Batch->SetCustomDataById(Ids[I],MakeArrayView(Paints.GetData()+5*I,5));
             Added.Reset();
             Paints.Reset();
             return;
@@ -95,6 +96,7 @@ struct FKoopSeatLayer
             Batch->SetCustomDataValue(Paint.Key,1,Paint.Value.G,false);
             Batch->SetCustomDataValue(Paint.Key,2,Paint.Value.B,false);
             Batch->SetCustomDataValue(Paint.Key,3,Paint.Value.A,false);
+            Batch->SetCustomDataValue(Paint.Key,4,1.f,false);
         }
         Batch->MarkRenderStateDirty();
         Changes.Reset();

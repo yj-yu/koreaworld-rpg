@@ -7,6 +7,7 @@ import { stadiumSeats } from '../../../src/landmarks/jamsil-seats.js';
 import { visitWorldcup } from '../../../src/landmarks/worldcup.js';
 import { sangam, stadiumDetail } from '../../../tools/pc/world/landmark-stands.mjs';
 import { encodeMesh } from '../../../tools/pc/ue-mesh.mjs';
+import { verifyDome } from './hall.mjs';
 
 function index(bytes,stride) {
   assert.equal(bytes.readUInt32LE(12),stride);
@@ -150,3 +151,4 @@ function checkSangam() {
   console.log('[PASS] Sangam three moulds, poses, night tint and projected plates',positions.size,checked);
 }
 checkSangam();
+verifyDome(index);

@@ -18,13 +18,15 @@ SHARED = {
     "Wetness": "float", "SnowCover": "float",
 }
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys"}
-PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish"}
+PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
     "Weather motion": {name: "float3" for name in ("NearPhase","FarPhase","Breeze","ViewRay","ViewRise","Fall")},
     "Weather opacity": {"Fall":"float3","Visibility":"float"},
     "Portrait polish": {"SourceFinish": "float"},
-    "Seat enamel": {name: "float" for name in ("SeatR", "SeatG", "SeatB", "Plate")},
+    "Seat enamel": {name: "float" for name in ("SeatR", "SeatG", "SeatB", "Plate", "ChairWidth")},
+    "Seat mould": {"SurfaceNormal": "float3", "Resin": "float"},
+    "Seat hardware": {"Metal": "float"},
     "Pane sampling": {"Grid":"float3", "Band":"float", "Metal":"float"},
     "Pane depth": {"Eye":"float3", "Pane":"float3", "Paint":"float3"},
     "Pane finish": {"Pane":"float3", "Finish":"float", "RainRate":"float"},
@@ -49,7 +51,7 @@ EXTRA = {
 }
 SCALAR = {"District roughness", "District metal", "Weather opacity", "Roughness", "Metalness", "Occlusion", "Wet gravel", "Water roughness",
           "Portrait polish", "Portrait reflection", "Portrait jewellery", "Station roughness", "Station metal",
-          "Passenger contact"}
+          "Passenger contact", "Seat hardware"}
 
 
 def expressions(header=HEADER):
