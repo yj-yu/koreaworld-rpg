@@ -1,9 +1,11 @@
+import { testPractice } from './yard-dispatch.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { nearest } from '../public/countryside/town/yard-records.js';
 const data = JSON.parse(readFileSync('public/data/country/yard-records.json'));
 const [x,z] = data.rows[1];
+testPractice(data.rows,{x,z});
 const host = 'http://localhost:19306';
 const chrome = process.env.CHROMIUM_PATH;
 const browser = await chromium.launch(chrome ? { executablePath:chrome } :
@@ -60,6 +62,51 @@ try {
     await dialog.locator('section button').first().waitFor();
     const status = await page.locator('#yard-guide [role=status]').innerText();
     assert(status.includes(english ? 'Reported' : '농기계 자료 기준일'));
+    await click('농기계 배정 연습','Equipment allocation');
+    const stock = page.locator('section .md-filters button');
+    const send = page.locator('section .md-actions button');
+    assert.equal(await stock.count(),4);
+    assert(await send.isDisabled());
+    await stock.first().tap();
+    assert(await send.isEnabled());
+    await click('다른 임대소','Other yards');
+    await click('보유 대수','Units recorded');
+    await click('농기계 배정 연습','Equipment allocation');
+    assert.equal(await stock.first().getAttribute('aria-pressed'),'true');
+    await page.evaluate(()=>{ window.current = false; });
+    await send.tap();
+    assert.equal(await stock.first().isDisabled(),false);
+    await page.evaluate(()=>{ window.current = true; });
+    await send.tap();
+    assert(await stock.first().isDisabled());
+    // The first and last orders exercise the short and long card labels.
+    // Repeat the middle rounds in-page to avoid many touch round trips.
+    assert.equal(await dialog.evaluate(d=>{
+      const tray = d.querySelector('section');
+      const next = () => tray.querySelector('.md-actions button');
+      const buttons = () => [...tray.querySelectorAll('.md-filters button')];
+      for (let i=1;i<=12;i++) {
+        if (d.scrollWidth>d.clientWidth+1 || !buttons()[0].disabled) return i;
+        const old = next();
+        old.click();
+        old.click();
+        if (i===12) break;
+        if (next().disabled===false || buttons().length!==4) return i;
+        buttons()[0].click();
+        if (i>=8) {
+          if (!next().disabled) return i;
+          buttons()[1].click();
+        }
+        if (next().disabled) return i;
+        next().click();
+      }
+      return 0;
+    }),0);
+    assert((await page.locator('section').innerText()).includes(english ? 'First score' : '첫 도전 점수'));
+    await click('새로운 배정표','New requests');
+    assert.equal(await stock.count(),4);
+    assert(await send.isDisabled());
+    assert.equal(await page.evaluate(() => window.map.dest),undefined);
     await click('농작업 퀴즈','Farm quiz');
     const answers = page.locator('section .md-filters button');
     await answers.nth(1).tap();

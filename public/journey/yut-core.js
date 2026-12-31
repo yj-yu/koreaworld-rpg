@@ -1,3 +1,4 @@
+import { createPlanner, opponent } from './yut-rematch.js';
 // 윷놀이 (DOM 없음, three 없음, node 테스트 가능): 지방 도시 명소,공원에서 낮에 동네 어르신과 한 판(말 둘씩 빠른 판)
 // 윷가락 4개, 저마다 평평한 쪽이 위로 FLAT_P(0.6, 둥근 등 쪽보다 잘 엎어짐: 놀이용 추정). 평평한 쪽 수 1 도, 2 개, 3 걸, 4 윷, 0 모.
 //   표시한 가락 하나만 평평하면 빽도(뒤로 한 칸). 윷,모,잡기는 한 번 더. 던진 결과는 모아 두고 하나씩 말에 씀
@@ -52,6 +53,7 @@ export function stepPath(pos, n, prev = null) {
   return { to: at, path };
 }
 
+let planner;
 export function createYut(saved) {
   if (!saved.yut || typeof saved.yut !== 'object' || Array.isArray(saved.yut)) saved.yut = {};
   const S = saved.yut;
@@ -94,7 +96,7 @@ export function createYut(saved) {
   }
   function endTurn(g) { g.turn = 1 - g.turn; g.queue = []; g.canThrow = true; }
   // 옮기기: 결과 qi 를 말 i 에. 돌려줌 { caught, stacked, out, again, win }
-  function move(g, qi, i) {
+  function applyMove(g, qi, i) {
     if (g.winner >= 0 || g.canThrow && !g.queue.length) return null;
     const s = g.turn, n = g.queue[qi], p = g.pieces[s][i];
     if (n === undefined || !p || !legal(g, s, i, n)) return null;
@@ -111,20 +113,33 @@ export function createYut(saved) {
     }
     if (g.pieces[s].every(q => q.pos === 'OUT')) {
       g.winner = s; ev.win = true;
-      const c = S.cities[g.city] ||= { w: 0, p: 0, t: 0 };
-      c.p++;
-      if (s === 0) { c.w++; if (!c.t) { c.t = Date.now(); ev.goal = { first: true, city: g.city, n: Object.values(S.cities).filter(v => v.t).length }; } }
       return ev;
     }
     // 쓸 결과가 없고 더 던질 수 없으면 차례 넘김
     if (!g.canThrow && (!g.queue.length || !choices(g).length)) endTurn(g);
     return ev;
   }
+  // The planner shares the complete movement rules. Only committing
+  // a move in the live game may change the player's city record.
+  function move(g, qi, i) {
+    const ev = applyMove(g, qi, i);
+    if (ev?.win) {
+      const c = S.cities[g.city] ||= { w: 0, p: 0, t: 0 };
+      c.p++;
+      if (g.turn === 0) { c.w++; if (!c.t) { c.t = Date.now(); ev.goal = { first: true, city: g.city, n: Object.values(S.cities).filter(v => v.t).length }; } }
+    }
+    return ev;
+  }
   // 어르신 수: 잡기 > 나기 > 지름길 모서리,방 > 업기 > 가장 멀리, 상대 말 1 ~ 3 칸 앞에 서는 것은 조금 피함
   const dist = pos => { if (pos === null) return 0; if (pos === 'OUT') return 30; const r = stepPath(pos, 30); return 30 - (r.path.indexOf('O0') + 1 || 30); };
   function aiPick(g) {
     const s = g.turn, cs = choices(g, s);
-    if (!cs.length) return null;
+    if (!cs.length || g.winner >= 0) return null;
+    const style = s === 1 && opponent(g.city, S.cities[g.city]?.w);
+    if (style) {
+      planner ||= createPlanner(stepPath, odds());
+      return planner(g, style, cs, choices, applyMove);
+    }
     let best = null, bs = -Infinity;
     for (const c of cs) {
       let v = dist(c.to) - dist(g.pieces[s][c.i].pos);

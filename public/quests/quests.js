@@ -796,6 +796,12 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
             if (cd.findsCard) { const v = cd.findsCard(); addCard(v.got, v.title, v.desc, v.go ? [['🍢 야시장으로', () => { toggle(false); v.go(); }]] : []); }
             // 물수제비: 물가에서 Shift+K 두 번, 자리마다 최고 기록
             if (cd.skipCard) { const v = cd.skipCard(); addCard(v.got, v.title, v.desc, []); }
+            addCard(false, '이삿날', '이웃 여덟 명의 짐을 싣고, 새집을 꾸미고, 짜장면 한 그릇을 나눠요.', [
+              guide('이사 돕기', async () => {
+                const { showMovingDay } = await import('../journey/move/open.js');
+                return () => showMovingDay(cd);
+              }, '이삿날 수첩을 열지 못했습니다.'),
+            ]);
             // 고양이 도감: 지방 도시 골목의 길고양이와 친해진 털 무늬
             if (cd.catsCard) { const v = cd.catsCard(); addCard(v.got, v.title, v.desc, []); }
             // 시장 심부름: 광역시 전통시장 가게 주인의 작은 배달

@@ -68,3 +68,66 @@ bad(row => row[2].push(row[2][0]));
 bad(row => row[2][0][0] = 99);
 bad(row => row[2][0][1] = 20000);
 console.log('Fishing notes, district totals, bilingual examples and quiz attempts passed');
+
+// Recompute answers from the packed survey, without the exercise helpers.
+import { catalogue, fieldSet, fieldSession, topics } from '../public/countryside/harbour/fieldwork.js';
+const sum = a => a.reduce((x,y) => x+y,0);
+for (const english of [false,true]) {
+  const rows = catalogue(data,english);
+  let reversals = 0;
+  for (const home of entries) for (const topic of topics) {
+    const covered = new Set();
+    for (let edition=0; edition<13; edition++) {
+      const set = fieldSet(rows,home,topic,edition);
+      assert.equal(set.length,6);
+      assert.equal(set[0].row.area,home);
+      assert.equal(new Set(set.map(q=>q.row.area)).size,6);
+      for (const q of set) {
+        const { row, choices, answer } = q;
+        covered.add(row.area);
+        const [kinds,years,samples] = data.districts[row.area];
+        assert.equal(new Set(choices).size,choices.length);
+        if (topic === 'balance') {
+          assert.equal(choices[answer],(q.column==='years' ? years : kinds)[q.hidden]);
+        } else if (topic === 'share') {
+          const shares = choices.map(c => {
+            const counts = data.districts[c.area][0];
+            return counts[q.id]/sum(counts);
+          });
+          assert.ok(shares[answer] > shares[1-answer]);
+          if (choices[answer].kinds[q.id] < choices[1-answer].kinds[q.id]) reversals++;
+        } else if (topic === 'years') {
+          const target = sum(years)*q.quarters/4;
+          assert.ok(sum(years.slice(0,answer)) < target);
+          assert.ok(sum(years.slice(0,answer+1)) >= target);
+          assert.equal(choices[answer],2020+answer);
+        } else {
+          assert.equal(choices[answer],sum(kinds)-sum(samples.map(pair=>pair[1])));
+        }
+      }
+    }
+    assert.equal(covered.size,62);
+    const set = fieldSet(rows,home,topic);
+    const quiz = fieldSession(set);
+    assert.equal(quiz.retry(),false);
+    assert.equal(quiz.pick(set[0],-1),null);
+    assert.equal(quiz.pick(set[0],set[0].choices.length),null);
+    for (const [i,q] of set.entries()) {
+      const pick = i%2 ? q.answer : (q.answer+1)%q.choices.length;
+      assert.equal(quiz.pick(q,pick).correct,Boolean(i%2));
+      assert.equal(quiz.pick(q,pick),null);
+    }
+    assert.equal(quiz.score,3);
+    assert.equal(quiz.retry(),true);
+    assert.equal(quiz.size,3);
+    assert.equal(quiz.pick(set[0],set[0].answer),null);
+    while (quiz.current()) {
+      const q = quiz.current();
+      assert.ok(quiz.pick(q,q.answer).correct);
+    }
+    assert.equal(quiz.retry(),false);
+    assert.equal(quiz.score,3);
+  }
+  assert.ok(reversals>0);
+}
+console.log('Survey lab, all districts and first-attempt scores passed');

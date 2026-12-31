@@ -13,7 +13,7 @@ function source(dialog) {
   link.style.display = 'block';
 }
 
-function guide(container, active, notes) {
+function guide(container, active, notes, data, english, name) {
   const labels = {
     categories:tr('어업 종류별 기록'),
     examples:tr('단일 품목 기록 예시'),
@@ -30,6 +30,19 @@ function guide(container, active, notes) {
   function show() {
     container.replaceChildren();
     if (rounds.length) action(tr('기록 비교 퀴즈'), play);
+    action(tr('해안 조사 실습'),async () => {
+      const token = container.firstChild;
+      try {
+        const { openFieldwork } = await import('./field-guide.js');
+        if (active() && token === container.firstChild) {
+          openFieldwork({ container, action, show, data, english, name, area:notes.area });
+        }
+      } catch {
+        if (active() && token === container.firstChild) {
+          element('p',container,tr('어장 조사 자료를 불러오지 못했습니다.'));
+        }
+      }
+    });
     for (const key of ['categories','examples','revisions','districts']) {
       const values = notes[key];
       if (!values.length) continue;
@@ -94,7 +107,8 @@ export async function openSurvey(site) {
       const response = await fetch(url,{ signal });
       if (!response.ok) throw Error('Survey unavailable');
       const english = window.__i18n?.on;
-      const notes = districtNotes(await response.json(),site.county,english);
+      const data = await response.json();
+      const notes = districtNotes(data,site.county,english);
       if (!active()) return;
       if (!notes) {
         status.textContent = tr('이 지역에 연결된 과거 어장 자료가 없습니다.');
@@ -104,7 +118,7 @@ export async function openSurvey(site) {
       const area = name(notes.area);
       for (const item of notes.districts) item.label = name(item.label);
       status.textContent = area + ' / ' + tr('전체 기록 행 수') + ' ' + notes.count;
-      guide(body,active,notes);
+      guide(body,active,notes,data,english,name);
     } catch {
       if (!active()) return;
       status.textContent = tr('어장 조사 자료를 불러오지 못했습니다.');

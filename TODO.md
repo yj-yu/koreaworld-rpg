@@ -116,6 +116,10 @@ First version: the citizen with the deepest bond, one hall, three jobs. Builds o
 
 ### 이삿날 / Moving day
 
+진행 중. J에서 도시 놀이의 이사 돕기를 열면 가상 이웃 여덟 명의 사다리차 퍼즐, 짐 싣기, 하차와 가구 배치, 식사, 수첩에서 새집 3D 재방문을 할 수 있습니다. 월드에서 실제 시민의 거주지를 바꾸는 단계는 남아 있습니다.
+
+In progress. Open Help with a move in the city play section of J to run a ladder truck, pack, unload, furnish and revisit eight fictional homes in 3D after dinner. Changing a resident's address in the live world is still open.
+
 이웃의 이사를 돕습니다. 사다리차가 창문으로 상자를 내리고, 나는 트럭 짐칸에 무거운 것부터 빈틈없이 쌓습니다. 상자에서 나온 물건으로 이 사람이 어떻게 살았는지 알게 되고, 새집에서는 바닥에 앉아 짜장면을 먹습니다. 다음에 그 동네에 가면 그 사람이 정말 그 집에 삽니다.
 
 첫 판: 짐 열 개, 트럭 한 대, 같은 구 안의 이사. 이어 쓸 것: `public/interact/hands.js`, `public/interact/loose.js`, `public/home`.

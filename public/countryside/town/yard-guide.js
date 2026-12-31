@@ -1,3 +1,4 @@
+import { workshop } from './yard-workshop.js';
 import { openDirectory, element, button, select, tr } from '../../journey/directory-controls.js';
 import { validate, nearest } from './yard-records.js';
 import { names, round } from './yard-quiz.js';
@@ -49,6 +50,7 @@ export function openYard({ place, active, signal, map, release }) {
     const game = stock && action(bar, tr('농작업 퀴즈'), quiz);
     element('small', body, tr('전국농기계임대정보표준데이터'));
     element('small', body, tr('게임 속 위치와 장비는 추정입니다. 현재 대여 가능 여부는 알 수 없습니다.'));
+    const assignment = workshop({rows,place,action,panel,areaName,reset:()=>reset(counts)});
     if (stock) inventory();
     else nearby(0);
 
@@ -62,6 +64,8 @@ export function openYard({ place, active, signal, map, release }) {
     }
     function inventory() {
       reset(counts);
+      const practice = element('div',panel,null,'md-actions');
+      action(practice,tr('농기계 배정 연습'),assignment);
       for (const [i, value] of stock.entries()) {
         const line = element('div', panel, null, 'md-bar');
         action(line, tr(names[i]), () => nearby(i));

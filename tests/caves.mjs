@@ -1,5 +1,6 @@
 // Caves outside Seoul: every fact names its source, the plan adds up to the published figures, gates stand on the map, and the days of rest follow their rules.
 import assert from 'node:assert/strict';
+import { checkFieldNotes } from './cave-notes.mjs';
 import { checkFlights } from './cave-flight.mjs';
 import { checkCrew } from './cave-crew.mjs';
 import { checkAcoustics } from './cave-acoustics.mjs';
@@ -96,6 +97,7 @@ for (const c of baked) {
   }
 }
 for (const s of ['rest', 'flood', 'early', 'late', 'shut']) assert(en[closedText(s, [101, 1231, 9, 18])[0]]);
+checkFieldNotes(baked, en);
 checkAcoustics(baked);
 checkCrew(baked);
 checkFlights(baked);

@@ -4,6 +4,7 @@ import { daySale, hasDay, rememberDay } from '../visit/day-sale.js';
 import { pause } from '../visit/pause.js';
 import { createDay } from '../visit/east/when.js';
 import { visitor } from '../lib/visitor.js';
+import { makeNotebook, noteSight } from './field-notes.js';
 import { createPortal } from './portal.js';
 import { asleep, hoursOn, stateOf } from './rules.js';
 import { airLine, boardLines, closedText, sightLines } from './text.js';
@@ -19,8 +20,9 @@ const RIDE = {
 export function createSite({ THREE, scene }, cave) {
   const K = makeKit({ THREE, scene, place: { id: 'cave-' + cave.id } }), { gate } = cave, clock = createDay();
   const at = { x: gate.x + sin(gate.yaw) * (gate.mouth ? 2.2 : 0), z: gate.z + cos(gate.yaw) * (gate.mouth ? 2.2 : 0) };
+  const book = makeNotebook(cave);
   const portal = gate.mouth && createPortal(K, cave);
-  let day = clock.step(K.hour(), Date.now()), state = 'open', left = 0, room = null, entering = false, reading = false, warned = false, dead = false;
+  let day = clock.step(K.hour(), Date.now()), state = 'open', left = 0, room = null, entering = false, reading = null, warned = false, dead = false;
 
   const live = () => K.G().weather?.liveData;
   function look() {
@@ -30,10 +32,29 @@ export function createSite({ THREE, scene }, cave) {
   look();
   const row = () => hoursOn(cave, day), paid = () => hasDay(K.kept, 'ticket', day.n);
 
-  async function read(lines) {
-    if (reading) return;
-    reading = true;
-    try { for (const [text, slots] of lines) { if (K.signal.aborted) return; K.say(text, slots); await pause(K.signal, READ); } } finally { reading = false; }
+  async function read(lines, current = null) {
+    // Another inspection supersedes a delayed clue. Leaving the room,
+    // restoring a save or changing characters must silence it too.
+    if (reading && !current) return;
+    if (reading?.notice) {
+      // Never interrupt entry notices, especially no-photo restrictions.
+      reading.pending = { lines, current };
+      return;
+    }
+    const request = { notice: !current };
+    reading = request;
+    try {
+      for (const [text, slots] of lines) {
+        if (K.signal.aborted || reading !== request || (current && !current())) return;
+        K.say(text, slots);
+        await pause(K.signal, READ);
+      }
+    } finally {
+      if (reading === request) {
+        reading = null;
+        if (request.pending) read(request.pending.lines, request.pending.current);
+      }
+    }
   }
   function atGate() {
     const date = day.n, trip = K.G().st.activityTrip;
@@ -70,7 +91,7 @@ export function createSite({ THREE, scene }, cave) {
     } catch (e) { console.warn('[caves]', cave.id, e); room = null; } finally { entering = false; }
   }
   function onLeave(c, back) {
-    if (room === c) room = null;
+    if (room === c) { room = null; reading = null; }
     if (!back || c.walker.far <= cave.open * .9) return;
     K.fun();
     if (!hasDay(K.kept, 'seen', day.n)) { rememberDay(K.kept, 'seen', day.n); K.save(); K.say('🕯️ {name} 관람 구간 {m}m를 끝까지 걸었습니다', { name: K.L(cave.ko), m: cave.open.toLocaleString('en-US') }); K.reward(30); }
@@ -81,19 +102,28 @@ export function createSite({ THREE, scene }, cave) {
     left = TICK; look();
     if (state === 'shut' || state === 'flood' || state === 'rest' || state === 'early') { K.say(state === 'flood' ? '🕯️ 물이 불어나 모두 밖으로 나왔습니다' : '🕯️ 관람 시간이 끝나 밖으로 나왔습니다'); c.leave(); return; }
     const r = row();
-    if (!warned && r && day.h > r[3] - WARN) { warned = true; K.say('🕯️ 곧 문을 닫습니다. 출구로 나가 주세요'); }
+    if (!warned && r && day.h > r[3] - WARN) { warned = true; reading = null; K.say('🕯️ 곧 문을 닫습니다. 출구로 나가 주세요'); }
   }
   /** E key inside */
   function inside(c, out) {
     const { s } = c.walker, add = (d, r, icon, label, run, slots) => out.push({ kind: 'visit', d, r, icon, label: K.L(label, slots), run });
     if (s < 7) add(s, 7, '🚪', '밖으로 나가기', () => c.leave());
-    for (const f of cave.sights) { const d = abs(f.at - s); if (d < 5) add(d, 5, '🔦', '{name} 살펴보기', () => study(f), { name: K.L(f.ko) }); }
+    for (const f of cave.sights) { const d = abs(f.at - s); if (d < 5) add(d, 5, '🔦', '{name} 살펴보기', inspection(c, f), { name: K.L(f.ko) }); }
     if (s > cave.open - 7) add(cave.open - s, 7, '🚪', '관람을 마치고 밖으로 나가기', () => c.leave());
   }
-  function study(f) {
-    read(sightLines(f, K.L));
-    const seen = K.kept.sights ||= {};
-    if (!seen[f.at]) { seen[f.at] = 1; K.save(); K.reward(5); }
+  function inspection(c, f) {
+    const owns = visitor(K), slot = K.kept;
+    const current = () => !dead && room === c && !c.over && owns() && K.kept === slot;
+    return () => {
+      if (!current() || !(abs(c.walker.s - f.at) < 5)) return;
+      const seen = slot.sights ||= {};
+      const first = !seen[f.at];
+      const note = noteSight(book, slot, f, K.L);
+      if (first) seen[f.at] = 1;
+      if (first || note.changed) K.save();
+      if (first) K.reward(5);
+      read([...sightLines(f, K.L), ...note.lines], current);
+    };
   }
 
   return {

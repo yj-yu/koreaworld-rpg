@@ -68,6 +68,19 @@ try {
     }
     await answers.first().tap();
     await dialog.locator('article').first().waitFor();
+    await click('해안 조사 실습','Coastal survey lab');
+    await click('건수와 비율 구별하기','Compare proportions');
+    for (let i=1; i<=6; i++) {
+      assert.equal(await answers.count(),3);
+      assert.ok(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth+1));
+      if (english) assert.doesNotMatch(await dialog.locator('section').innerText(),/[가-힣]/);
+      await answers.first().tap();
+      assert.match(await dialog.locator('section').innerText(),/×/);
+      if (i<6) await click('다음 문제','Next question');
+    }
+    await click('주제 목록','Topics');
+    await click('도감으로 돌아가기','Back to notes');
+    assert.equal(count,3);
     await page.evaluate(() => { window.__game.st.tpFrom = {}; });
     await answers.first().tap();
     assert(await dialog.locator('article').count() > 0);

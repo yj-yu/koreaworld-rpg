@@ -1,3 +1,4 @@
+import { readMoves, mergeMoves } from './move/record.js';
 import { readCapsule, mergeCapsule } from './capsule-core.js';
 // Optional SWJ1 fields. Keep the shape and merge rule together. Reading builds
 // a detached copy, so a failed merge cannot change a running activity.
@@ -180,6 +181,14 @@ export function activityFields({ maxEntries, validKey, validString, invalid }) {
   };
 
   return {
+    movingHomes: {
+      read(v, path) {
+        const clean = readMoves(v);
+        if (!clean) invalid(path);
+        return clean;
+      },
+      merge: mergeMoves,
+    },
     capsule: {
       read(v, path) {
         const clean = readCapsule(v);

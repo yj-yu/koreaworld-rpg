@@ -1,8 +1,6 @@
 import {decodeTransit} from './transit-extra.js';
 // Regional Pass journeys, not timetables. Station coordinates are the
 // existing RAIL_DATA points (OSM contributors, ODbL / Wikidata, CC0).
-// The route test checks the named line and both stations against that
-// source. Keep the large nationwide station index off the bus screen.
 const stations = {
   gangneung: ['강릉', 'Gangneung', 37.76402, 128.89927],
   donghae: ['동해', 'Donghae', 37.49798, 129.12276],
@@ -90,6 +88,25 @@ const journeys = [
   ['from-cheongdo', 'cheongdo', 'wondong', 'gyeongbu', 'yangsan-2']
 ];
 
+// The seventh field adds a same-station change before the final train.
+function change(origin, firstLine, hub, destination, line, final) {
+  journeys.push(['via-'+hub+'-'+origin+'-'+destination,origin,destination,line,final,null,hub,firstLine]);
+}
+for (const [origin,first] of [
+  ['chungju','chungbuk'], ['jecheon','chungbuk'],
+  ['gwangjusongjeong','ktx-honam'], ['mokpo','ktx-honam'],
+  ['jeonju','ktx-jeolla'], ['namwon','ktx-jeolla'], ['yeosuexpo','ktx-jeolla']
+]) {
+  change(origin,first,'osong','jinju','ktx-gyeongjeon','jinju-380');
+  change(origin,first,'osong','miryang','ktx-gyeongjeon','miryang-6-1');
+}
+for (const origin of ['daegu','busan','cheongdo','gupo','yeongdong']) {
+  change(origin,'gyeongbu','miryang','jinju','ktx-gyeongjeon','jinju-380');
+}
+for (const origin of ['daejeon','gimcheongumi','masan','changwonjungang']) {
+  change(origin,'ktx-gyeongjeon','miryang','wondong','gyeongbu','yangsan-2');
+}
+
 const base = 'transit-extra-';
 export const relayPrefix = base + 'rail-';
 const stationName = station => station[0].endsWith('역') ? station[0] : station[0] + '역';
@@ -101,12 +118,12 @@ function separation(a, b) {
 }
 
 function build(spec, buses) {
-  const [key, origin, destination, line, final, initial] = spec;
+  const [key, origin, destination, line, final, initial, hub, firstLine] = spec;
   const first = initial && buses.get(base + initial);
   const last = buses.get(base + final);
   if (!last || (initial && !first)) return null;
   const from = stations[origin], to = stations[destination];
-  const [ko, en] = lines[line], start = stationName(from), end = stationName(to);
+  const start = stationName(from), end = stationName(to), via = stations[hub];
   const stops = [], awards = new Map();
   const sources = new Set();
   function ride(bus) {
@@ -123,8 +140,13 @@ function build(spec, buses) {
     const gap = separation(stops.at(-1), from);
     if (gap < 240 || gap > 3000) return null;
   }
-  stops.push([start + ', ' + ko + ' → ' + end,
-    from[1] + ', ' + en + ' → ' + to[1], from[2], from[3]]);
+  function train(a,b,service) {
+    const [ko,en] = lines[service];
+    stops.push([stationName(a) + ', ' + ko + ' → ' + stationName(b),
+      a[1] + ', ' + en + ' → ' + b[1], a[2], a[3]]);
+  }
+  if (via) train(from,via,firstLine);
+  train(via || from,to,line);
   const board = last.stops[0], gap = separation(to, board);
   if (gap > 3000) return null;
   if (gap > 240) stops.push([end + ', 하차', to[1] + ', Leave train', to[2], to[3]]);
@@ -133,7 +155,7 @@ function build(spec, buses) {
   const prefix = first ? first.stops[0][0] + ' → ' : '';
   const prefixEn = first ? first.stops[0][1] + ' → ' : '';
   return {
-    id: relayPrefix + key, stops, awards, line, from, to,
+    id: relayPrefix + key, stops, awards, line, from, to, ...(via && {via,firstLine}),
     area: last.area, areaEn: last.areaEn,
     name: '철도 연계, ' + prefix + start + ' → ' + finish[0],
     en: 'Rail relay, ' + prefixEn + from[1] + ' → ' + finish[1],
@@ -146,7 +168,7 @@ function build(spec, buses) {
 // retire normally, but a missing component must leave the save retryable.
 function relayBuses(id) {
   const spec = journeys.find(row=>relayPrefix+row[0]===id);
-  return new Set(spec ? spec.slice(4).map(key=>base+key) : []);
+  return new Set(spec ? spec.slice(4,6).filter(Boolean).map(key=>base+key) : []);
 }
 
 export function railRelays(routes, id) {
@@ -156,6 +178,7 @@ export function railRelays(routes, id) {
     if (id && id !== relayPrefix + spec[0]) continue;
     const route = build(spec, buses);
     if (route) result.push(route);
+    else if (id) throw Error('Rail interchange unavailable');
   }
   return result;
 }

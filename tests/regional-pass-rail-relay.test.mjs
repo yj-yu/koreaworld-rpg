@@ -33,12 +33,12 @@ function mockPack(t) {
 }
 
 test('each journey connects real station pairs and complete forward bus sequences',()=>{
-  assert.equal(routes.length,33);
-  assert.equal(new Set(routes.map(r=>r.id)).size,33);
+  assert.equal(routes.length,56);
+  assert.equal(new Set(routes.map(r=>r.id)).size,56);
   assert.equal(routes.filter(r=>r.awards.size===2).length,5);
   for (const r of routes) {
     const line = RAIL_DATA.lines.find(l=>l[0]===r.line);
-    for (const [name,,lat,lon] of [r.from,r.to]) {
+    for (const [name,,lat,lon] of [r.via || r.from,r.to]) {
       const id = RAIL_DATA.stations.findIndex(s=>s[0]===name);
       assert.ok(line[2].includes(id),name);
       assert.deepEqual(RAIL_DATA.stations[id],[name,lat,lon]);
@@ -88,8 +88,8 @@ test('expanded catalogue is searchable, original journeys and their saves are un
   assert.deepEqual(all.slice(0,buses.length),buses);
   assert.equal(fetch.mock.callCount(),1);
   const planner = createPlanner(all,{favorites:new Set(),done:new Set(),toXZ});
-  assert.equal(planner.select({query:'철도 연계'}).count,33);
-  assert.equal(planner.select({query:'rail relay'}).count,33);
+  assert.equal(planner.select({query:'철도 연계'}).count,56);
+  assert.equal(planner.select({query:'rail relay'}).count,56);
   assert.equal(planner.select({query:'철도 연계 강릉'}).items[0].route.id,relayPrefix+'highlands');
   for (const route of routes) assert.deepEqual(await extend('bus',undefined,route.id),[route]);
   assert.deepEqual(await extend('bus',undefined,buses[0].id),[buses[0]]);
@@ -292,4 +292,61 @@ test('a mismatched bus snapshot cannot erase an active rail save',async t=>{
     retry.dispose();
   }
   assert.equal(calls.mock.callCount(),4);
+});
+
+
+test('both trains serve the change station and the bus begins at the arrival end',()=>{
+  const changes = routes.filter(r=>r.via);
+  assert.equal(changes.length,23);
+  assert.equal(routes.filter(r=>!r.via).length,33);
+  for (const r of changes) {
+    const line = RAIL_DATA.lines.find(l=>l[0]===r.firstLine);
+    assert.notEqual(r.line,r.firstLine);
+    for (const [i,station] of [r.from,r.via].entries()) {
+      const [name,en,lat,lon] = station;
+      assert.ok(line[2].some(id=>RAIL_DATA.stations[id][0]===name));
+      assert.ok(RAIL_DATA.stations.some(s=>s[0]===name && s[1]===lat && s[2]===lon));
+      assert.deepEqual(r.stops[i].slice(2),[lat,lon]);
+      assert.ok(r.stops[i][1].startsWith(en));
+    }
+    assert.ok(r.stops[0][1].endsWith(r.via[1]));
+    assert.ok(r.stops[1][1].endsWith(r.to[1]));
+    const ctx = session(), pass = createPass(ctx);
+    pass.start('bus',r);
+    assert.equal(pass.step(...point(r.from)),true);
+    assert.equal(pass.step(...point(r.to)),false);
+    assert.equal(pass.step(...point(r.via)),true);
+    assert.equal(pass.step(...point(r.via)),false);
+    assert.equal(ctx.saved.passStamps,undefined);
+  }
+});
+
+test('a moved interchange keeps a known journey retryable but retired IDs still clear',async t=>{
+  const route = routes.find(r=>r.id===relayPrefix+'nakdong');
+  let pack = structuredClone(snapshot);
+  t.mock.method(globalThis,'fetch',async()=>({ok:true,json:async()=>pack}));
+  const ids = [...route.awards.values()];
+  for (const [index,id] of ids.entries()) {
+    pack = structuredClone(snapshot);
+    const row = pack.lines.find(([area,slug])=>'transit-extra-'+area+'-'+slug===id);
+    // The same line still exists, but this version no longer serves the station.
+    row[4].at(index ? 0 : -1).splice(2,2,37.5,127);
+    const trip = {category:'bus',id:route.id,index:2};
+    const ctx = session({passTrip:trip});
+    const pending = await connect(ctx);
+    assert.equal(pending.active,null);
+    assert.deepEqual(ctx.saved.passTrip,trip);
+    assert.equal(ctx.writes,0);
+    pending.dispose();
+    pack = snapshot;
+    const retry = await connect(ctx);
+    assert.equal(retry.active.index,2);
+    assert.deepEqual(retry.active.route,route);
+    retry.dispose();
+  }
+  const retired = session({passTrip:{category:'bus',id:relayPrefix+'retired',index:1}});
+  const pass = await connect(retired);
+  assert.equal(pass.active,null);
+  assert.equal(retired.saved.passTrip,undefined);
+  pass.dispose();
 });
