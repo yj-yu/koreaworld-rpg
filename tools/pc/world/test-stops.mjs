@@ -140,6 +140,54 @@ async function replacement() {
   console.log('[PASS] Fixture reference, native package, custom GLB, fallback and stale art');
 }
 
+async function shops() {
+  const {shopIds}=await import('./shop-models.mjs');
+  const {fixtureGroup,lampModel}=await import('./lamps.mjs');
+  const {NodeIO}=await import('@gltf-transform/core');
+  const {encodeMesh}=await import('../ue-mesh.mjs');
+  const {checkFixture,decodeActor}=await import('./art.mjs');
+  const {buildShopFrontGeometries}=await import('../../../src/shop-fronts.js');
+  assert.equal(new Set(shopIds).size,14);
+  const io=new NodeIO(),total=[0,0];
+  for (const [slot,id] of shopIds.entries()) {
+    const read=(key,tier,entry,category,bytes)=>({tier,entry,bytes});
+    const {variants:[hi,base]}=await fixtureGroup(id,read);
+    assert.equal(base.tier,'base');
+    assert.equal(hi.tier,'detail');
+    assert.deepEqual(await lampModel(false,id),base.bytes);
+    const match=await checkFixture({...hi.entry,baseSha256:base.entry.sha256},base.bytes,hi.bytes,id);
+    assert.equal(match.sha256,hi.entry.sha256);
+    let low=0;
+    for (const [level,variant] of [base,hi].entries()) {
+      const root=(await io.readBinary(variant.bytes)).getRoot();
+      const [node]=root.listNodes(),[p]=node.getMesh().listPrimitives();
+      const mesh=decodeActor(encodeMesh(node,p));
+      const count=mesh.indices.length/3;
+      assert.ok(count>low && count<8000);
+      low=count;
+      total[level]+=count;
+      if (slot!==0 && slot!==3) continue;
+      // A single paired draw in the game folds the other half behind
+      // the wall. A door here must never include the folded shutter.
+      const pool=buildShopFrontGeometries(level+1);
+      const g=pool[0],cut=g.userData.pair;
+      const original=slot===3 ? g.index.array.subarray(cut) : g.index.array.subarray(0,cut);
+      assert.equal(original.length,mesh.indices.length);
+      const positions=p.getAttribute('POSITION');
+      for (const [i,j] of original.entries()) {
+        const v=positions.getElement(p.getIndices().getScalar(i),[]);
+        const point=new T.Vector3().fromBufferAttribute(g.attributes.position,j);
+        if (slot===3) point.z*=-1;
+        assert.ok(point.distanceTo(new T.Vector3(...v))<1e-6);
+      }
+      pool.forEach(item=>item.dispose());
+    }
+  }
+  await assert.rejects(lampModel(false,'fixtures/shop-unknown'));
+  assert.ok(total[0]<20000 && total[1]<40000);
+  console.log('[PASS] Shop fixtures, matching bounds, folded box and door, triangles',total);
+}
+
 async function small() {
   const scene=new T.Scene(),st={pos:new T.Vector3(-1984,3.5,26001),yaw:0,mode:'walk'};
   globalThis.__game={THREE:T,scene,st,worldFrames:15,clockH:()=>12,keys:new Set(),
@@ -212,6 +260,7 @@ try {
   compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,source,'-o',exe],{stdio:'inherit'});
   await small();
   await replacement();
+  await shops();
   if (process.argv.includes('--art')) {
     const { checkFixtures }=await import('./check-street.mjs');
     await checkFixtures();

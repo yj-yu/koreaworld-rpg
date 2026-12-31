@@ -56,6 +56,10 @@ function alley(detail) {
 }
 
 export async function lampModel(detail,id,art) {
+  if (id?.startsWith('fixtures/shop-')) {
+    const {shopModel}=await import('./shop-models.mjs');
+    return shopModel(detail,id);
+  }
   if (id===shelterId) return shelterModel(detail,data,art);
   if (![lampId,alleyId,teeId].includes(id)) throw Error('Unknown street fixture');
   const doc=new Document(), buffer=doc.createBuffer(), scene=doc.createScene();
@@ -107,13 +111,26 @@ export async function lampGroups(parts,overrides) {
   return groups;
 }
 
+export async function fixtureGroups(parts,overrides) {
+  // Keep the storefront builder out of regional road worker imports.
+  const {shopIds}=await import('./shop-models.mjs');
+  const groups=await lampGroups(parts,overrides);
+  for (const [slot,id] of shopIds.entries()) {
+    const group=await fixtureGroup(id,parts,overrides);
+    groups.push({...group,shopSlot:slot});
+  }
+  return groups;
+}
+
 // Like a vehicle or landmark, keep the generated reference after any
 // installed hand-made tier. The live renderer can lose a package mid-trip.
 export async function fixtureGroup(id,parts,overrides,art) {
-  if (!fixtures.includes(id)) throw Error('Unknown fixture');
+  const shop=id?.startsWith('fixtures/shop-');
+  if (!fixtures.includes(id) && !shop) throw Error('Unknown fixture');
   const variants=[],reference=await lampModel(false,id,art);
   const make=(tier,bytes)=>parts(id,tier,{sha256:createHash('sha256').update(bytes).digest('hex'),
-    credit:'KO-OP, traffic-meta, src/props, tools/pc/world',license:'AGPL-3.0'},'prop',bytes);
+    credit:shop ? 'KO-OP, public/props/shop-fronts.js and shop-alley-shapes.js' :
+      'KO-OP, traffic-meta, src/props, tools/pc/world',license:'AGPL-3.0'},'prop',bytes);
   let detail=false;
   if (overrides) {
     const {native,models,dir}=overrides;
